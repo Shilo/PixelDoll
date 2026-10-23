@@ -192,10 +192,12 @@ Each zip has a `README.txt` with a quick start for that engine. Copy the whole f
 ## Good to know
 
 - **Activity** (toolbar) lists running jobs with **Stop** and **Cancel**, and your balance.
-- Parallel jobs adjust automatically to your active PixelLab plan: up to 10 for Tier 2 or 20 for Tier 3. Other plans use a
-  conservative default of 3 because the public API does not expose their exact limit. Activity shows the detected setting.
+- Parallel jobs use maintained plan defaults: Free/Trial 1, Tier 1 8, Tier 2 10, and Tier 3+ 20. Unknown plans use a
+  fallback of 3. Activity shows a short “jobs at once” footnote; there is no setting to change.
   If PixelLab is busy with work from its website, Aseprite or another app, your requests stay queued and retry after a
   wait. Accepted generations keep running; unknown outcomes are not automatically resent, to avoid duplicate charges.
+- A Free/Trial key is valid. PixelDoll shows a plan requirement before you start a workflow that needs an upgrade.
+  You can keep using available generation tools and all local dressing, recoloring and export features.
 - With PixelDoll open in two tabs, one tab runs the jobs ("Working in another tab"). Keep it open.
 - Keys: Space play/pause · 1–4 face south/east/north/west (1–8 on 8-direction characters, in the order of the direction
   buttons) · 0 all directions · , and . step one frame.
