@@ -28,7 +28,15 @@ maximum on Tier 1 and a 512 px per-side maximum on Tier 2 and above.
 
 Compute the requirement before the first generation request, not after charging an allowed first step. Preserve it in queue metadata and recheck every actual request before transport. Optional grid repairs do not increase an otherwise eligible workflow's minimum. Their own explicit action is priced and checked separately. Do not change packing or quality gates merely to fit a lower tier.
 
+Explicit Studio repair can divide one facing across Tier 1 canvases without resizing the target frames or standing reference. The quote includes every batch. Each request uses its own protected copy of the same reference. PixelDoll evaluates the assembled facing before saving, including palette drift between batches. Tier 2 can use a larger single canvas when it fits. If one full frame plus its reference cannot fit within 256 px per side, the action still needs Tier 2. Draft and imported frozen-grid workflows are separate from explicit repair.
+
+Explicit repairs that pass hard quality checks save automatically. A complete candidate flagged by those checks is kept locally for comparison in Moves; it does not replace accepted artwork or enter exports until the user chooses **Use repaired frames**. **Keep current** leaves the old frames intact. Neither decision sends a repair request, and hiding the review leaves it available after reload. Previously queued work waits for the decision. Malformed or incomplete output cannot replace a facing. A new paid attempt is always a separate user action.
+
 PixelDoll checks the plan before creating new equipment or extending it with a new anchored edit. A skeleton-only pose of existing artwork can follow a different workflow. See the [Trial account observations](research/2026-11-17-free-tier/README.md) for the tested requests.
+
+**Redraw item** is an explicit alternative using `/edit-images-v2`. PixelDoll requires Tier 1 for this action. It uses a single square sheet through 512 px at native resolution, with an estimated 10, 15, or 25 generations depending on the sheet size. Unlike Repair item, the provider can redraw any part of the submitted sheet. PixelDoll extracts equipment only within the local stencil and keeps the original body. Grip, alignment, or silhouette can still change inside the stencil, so a complete usable redraw always goes to comparison before it can replace the current facing. Estimates are not live billing guarantees.
+
+PixelDoll estimates Redraw and inpaint separately. Tier 2 live testing returned the quoted charges for an eight-frame 80 px worn item (240×240, 10 generations) and a padded 112 px held item (336×336, 15 generations) on both routes. Free and Tier 1 behavior was exercised with offline fixtures, not live credentials.
 
 `TierNeed` and `tierDecision` are shared by UI and queue policy. Required takes precedence over recommended; recommendations never block or change queue requirements. A successful unknown account is not labeled Free or promised access. Missing or failed initial checks hold restricted queue requests until verification succeeds.
 
