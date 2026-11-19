@@ -28,6 +28,8 @@ maximum on Tier 1 and a 512 px per-side maximum on Tier 2 and above.
 
 Compute the requirement before the first generation request, not after charging an allowed first step. Preserve it in queue metadata and recheck every actual request before transport. Optional grid repairs do not increase an otherwise eligible workflow's minimum. Their own explicit action is priced and checked separately. Do not change packing or quality gates merely to fit a lower tier.
 
+Explicit Studio repair can divide one facing across Tier 1 canvases without resizing the target frames or standing reference. The quote includes every batch. Each request uses its own protected copy of the same reference. PixelDoll evaluates the assembled facing before saving, including palette drift between batches. Tier 2 can use a larger single canvas when it fits. If one full frame plus its reference cannot fit within 256 px per side, the action still needs Tier 2. Draft and imported frozen-grid workflows are separate from explicit repair.
+
 PixelDoll checks the plan before creating new equipment or extending it with a new anchored edit. A skeleton-only pose of existing artwork can follow a different workflow. See the [Trial account observations](research/2026-11-17-free-tier/README.md) for the tested requests.
 
 `TierNeed` and `tierDecision` are shared by UI and queue policy. Required takes precedence over recommended; recommendations never block or change queue requirements. A successful unknown account is not labeled Free or promised access. Missing or failed initial checks hold restricted queue requests until verification succeeds.
