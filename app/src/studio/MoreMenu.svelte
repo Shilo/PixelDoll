@@ -31,6 +31,7 @@
 	import { activityStatus } from './activityStatus.svelte.ts';
 	import { releaseNews } from './releaseNews.svelte.ts';
 	import ReleaseNewsDot from './ReleaseNewsDot.svelte';
+	import { cloudNeedsAttention } from './cloudAttention.svelte.ts';
 	import { ui, doc, store, undo, redo } from './state.svelte.ts';
 	import {
 		Archive,
@@ -185,7 +186,9 @@
 			}}
 			><Settings2 size={18} aria-hidden="true" /><span class="row-name"
 				>{openerLabel(t('export.sheet.settings'))}</span
-			><KeyShortcut keys={SETTINGS_KEYS} class="row-aside faint small" /><SurfaceChevron /></button
+			>{#if cloudNeedsAttention()}<span class="attention-dot" aria-hidden="true"></span><span
+					class="sr">{t('cloudSave.attention')}</span
+				>{/if}<KeyShortcut keys={SETTINGS_KEYS} class="row-aside faint small" /><SurfaceChevron /></button
 		>
 		<LanguagePicker />
 		<MenuDisclosure sectionKey="more-wardrobe-settings" label={t('toolbar.wardrobeSettings')}>
@@ -362,6 +365,13 @@
 </div>
 
 <style>
+	.attention-dot {
+		flex: none;
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: var(--bu-accent);
+	}
 	@container (max-width: 300px) {
 		.wardrobe-status {
 			display: none;
