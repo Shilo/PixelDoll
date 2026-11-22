@@ -8,6 +8,7 @@
 	"include": [
 		"test/**/*.ts",
 		"scripts/release/**/*.ts",
+		"../services/sync-token/worker.ts",
 		"src/version.d.ts",
 		"src/whisper.d.ts",
 		"src/file-system-access.d.ts",
