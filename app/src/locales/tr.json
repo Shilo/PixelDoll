@@ -2511,7 +2511,7 @@
 				"bodyStep": "Gövde boyutu {step} px adımlarla artmalı ({min}, {next}, …, {max}).",
 				"frameRange": "Kare boyutu {min}–256 aralığında tam piksel olmalı.",
 				"seed": "Seed değeri negatif olmayan, güvenli bir tam sayı olmalı.",
-				"promptRequired": "Bir karakter istemi girin.",
+				"promptRequired": "Karakterinizi tarif edin.",
 				"promptLength": "İstemin tamamı en fazla 2.000 karakter olmalı.",
 				"frameRoom": "{frame} px kare, {body} px gövdenin çevresinde {min} px değerinden az yer bırakır. Karakterin bazı bölümleri sığmayabilir."
 			}

@@ -161,7 +161,7 @@ test('every model limit comes from the MODELS table, in the form and before spen
 	expect(bodyErrors(170, 'v3').map((e) => e.message)).toEqual([
 		'Body size must use 4 px steps (32, 36, …, 256).'
 	]);
-	const d = { ...newCharacterDraft(), body: 172, model: 'pro' as const };
+	const d = { ...newCharacterDraft(), prompt: 'A knight', body: 172, model: 'pro' as const };
 	expect(draftErrors(d).map((e) => e.message)).toContain(proError);
 	expect(draftErrors({ ...d, body: 168 })).toEqual([]);
 	expect(draftErrors({ ...d, model: 'v3' })).toEqual([]);

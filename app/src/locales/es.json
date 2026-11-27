@@ -2511,7 +2511,7 @@
 				"bodyStep": "El tamaño del cuerpo debe ir en pasos de {step} px ({min}, {next}, …, {max}).",
 				"frameRange": "El marco debe ser de {min} a 256 píxeles enteros.",
 				"seed": "La semilla debe ser un número entero seguro y no negativo.",
-				"promptRequired": "Escribe un prompt para el personaje.",
+				"promptRequired": "Describe tu personaje.",
 				"promptLength": "El prompt completo debe tener 2000 caracteres o menos.",
 				"frameRoom": "Un marco de {frame} px deja menos espacio que {min} px alrededor de un cuerpo de {body} px. Puede que partes del personaje no quepan."
 			}

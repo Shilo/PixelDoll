@@ -75,6 +75,7 @@ async function setup(page: Page) {
 	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 	const sheet = page.getByRole('dialog', { name: 'New character', exact: true });
 	await sheet.getByRole('textbox', { name: 'Name', exact: true }).fill('Local library name only');
+	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A calm face');
 	const closedAdvanced = sheet.locator('details.advanced:not([open]) > summary');
 	if (await closedAdvanced.count()) await closedAdvanced.click(); // Seed is under Advanced
 	await sheet.getByRole('textbox', { name: 'Seed', exact: true }).fill('343');
@@ -148,16 +149,26 @@ test('underwear is default and base clothing changes the exact outgoing prompt',
 	const clothing = sheet.getByRole('radiogroup', { name: 'Base clothing' });
 	const underwear = clothing.getByRole('radio', { name: 'Underwear', exact: true });
 	const nothingWorn = clothing.getByRole('radio', { name: 'Nothing worn', exact: true });
+	const create = sheet.getByRole('button', { name: /^Create character ·/ });
+	const details = sheet.getByRole('textbox', { name: 'Details', exact: true });
 	await expect(underwear).toBeChecked();
-	expect((await submit()).description).toBe(UNDERWEAR_BODY);
+	// The untouched template in either base clothing describes no character yet, so nothing can be bought.
+	await details.fill('');
+	await expect(create).toBeDisabled();
+	await nothingWorn.click();
+	await expect(create).toBeDisabled();
+	await underwear.click();
+	await details.fill('A calm face');
+	expect((await submit()).description).toBe(`A calm face\n${UNDERWEAR_BODY}`);
 	await underwear.focus();
 	await page.keyboard.press('ArrowRight');
 	await expect(nothingWorn).toBeChecked();
-	expect((await submit()).description).toBe(BASE_BODY);
+	expect((await submit()).description).toBe(`A calm face\n${BASE_BODY}`);
 	await underwear.click();
-	expect((await submit()).description).toBe(UNDERWEAR_BODY);
+	expect((await submit()).description).toBe(`A calm face\n${UNDERWEAR_BODY}`);
 	await sheet.getByRole('tab', { name: 'Prompt', exact: true }).click();
 	await sheet.getByRole('textbox', { name: 'Exact prompt', exact: true }).fill(BASE_BODY);
+	await expect(create).toBeDisabled();
 	await sheet.getByRole('tab', { name: 'Appearance', exact: true }).click();
 	await expect(nothingWorn).toBeChecked();
 	await sheet.getByLabel('Skin', { exact: true }).selectOption('Tan');

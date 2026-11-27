@@ -2520,7 +2520,7 @@
 				"bodyStep": "O tamanho do corpo precisa seguir incrementos de {step} px ({min}, {next}, …, {max}).",
 				"frameRange": "O quadro deve estar entre {min} e 256 pixels inteiros.",
 				"seed": "A seed deve ser um número inteiro seguro e não negativo.",
-				"promptRequired": "Digite um prompt para o personagem.",
+				"promptRequired": "Descreva seu personagem.",
 				"promptLength": "O prompt completo deve ter no máximo 2.000 caracteres.",
 				"frameRoom": "Um quadro de {frame} px deixa menos espaço que {min} px ao redor de um corpo de {body} px. Partes do personagem podem não caber."
 			}

@@ -665,7 +665,8 @@ test('visible size fields, auto frame, preset deselection and preview positions 
 	await expect(sheet.getByRole('button', { name: /^Create character ·/ })).toBeDisabled();
 	await body.fill('64');
 	await frame.fill('80');
-	await expect(sheet.locator('.creator-validation')).toHaveCount(0);
+	// Only the untouched appearance is left to fix.
+	await expect(sheet.locator('.creator-validation')).toHaveText('Describe your character.');
 });
 
 test('appearance tooltips stay next to their trigger and inside the viewport', async ({ page }) => {
@@ -1953,6 +1954,9 @@ test('switching the model keeps Advanced open and base clothing shows both choic
 	await model.selectOption('v3');
 	await expect(body).toHaveAttribute('max', '256');
 	await expect(sheet.locator('.field-error')).toHaveCount(0);
+	// Without the reference image the untouched template still needs a description.
+	await expect(sheet.getByRole('button', { name: /^Create character/ })).toBeDisabled();
+	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A calm face');
 	await expect(sheet.getByRole('button', { name: /^Create character/ })).toBeEnabled();
 	await expect(sheet.locator('details.advanced')).toHaveAttribute('open', '');
 	await expect(sheet.getByRole('combobox', { name: 'Outline', exact: true })).toBeVisible();

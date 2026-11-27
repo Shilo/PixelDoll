@@ -2439,7 +2439,7 @@
 				"bodyStep": "身体尺寸必须使用 {step} px 步长（{min}、{next}、…、{max}）。",
 				"frameRange": "帧尺寸必须为 {min}–256 个整像素。",
 				"seed": "种子必须是非负的安全整数。",
-				"promptRequired": "请输入角色提示词。",
+				"promptRequired": "请描述你的角色。",
 				"promptLength": "完整提示词必须不超过 2,000 个字符。",
 				"frameRoom": "{frame} px 帧在 {body} px 身体周围留出的空间少于 {min} px。角色的部分内容可能放不下。"
 			}

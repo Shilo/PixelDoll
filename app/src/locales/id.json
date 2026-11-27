@@ -2439,7 +2439,7 @@
 				"bodyStep": "Ukuran tubuh harus mengikuti kelipatan penambahan {step} px ({min}, {next}, …, {max}).",
 				"frameRange": "Ukuran frame harus {min}–256 piksel utuh.",
 				"seed": "Seed harus berupa bilangan bulat nonnegatif dalam rentang yang aman.",
-				"promptRequired": "Masukkan prompt karakter.",
+				"promptRequired": "Jelaskan karakter Anda.",
 				"promptLength": "Panjang prompt lengkap maksimal 2.000 karakter.",
 				"frameRoom": "Frame {frame} px menyisakan ruang kurang dari {min} px di sekitar tubuh {body} px. Sebagian karakter mungkin tidak muat."
 			}

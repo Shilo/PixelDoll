@@ -2511,7 +2511,7 @@
 				"bodyStep": "Die Grundkörpergröße muss in Schritten von {step} px angegeben werden ({min}, {next}, …, {max}).",
 				"frameRange": "Die Frame-Größe muss {min}–256 ganze Pixel betragen.",
 				"seed": "Der Seed muss eine sicher darstellbare, nicht negative Ganzzahl sein.",
-				"promptRequired": "Gib einen Prompt für die Figur ein.",
+				"promptRequired": "Beschreibe deine Figur.",
 				"promptLength": "Der vollständige Prompt darf höchstens 2.000 Zeichen lang sein.",
 				"frameRoom": "Ein {frame} px großer Frame lässt weniger Platz als {min} px um einen {body} px großen Körper. Teile der Figur passen eventuell nicht hinein."
 			}

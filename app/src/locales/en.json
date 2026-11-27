@@ -2511,7 +2511,7 @@
 				"bodyStep": "Body size must use {step} px steps ({min}, {next}, …, {max}).",
 				"frameRange": "Frame must be {min}–256 whole pixels.",
 				"seed": "Seed must be a safe, non-negative whole number.",
-				"promptRequired": "Enter a character prompt.",
+				"promptRequired": "Describe your character.",
 				"promptLength": "The complete prompt must be 2,000 characters or fewer.",
 				"frameRoom": "A {frame} px frame leaves less room than {min} px around a {body} px body. Parts of the character may not fit."
 			}

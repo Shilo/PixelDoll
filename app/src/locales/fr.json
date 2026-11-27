@@ -2511,7 +2511,7 @@
 				"bodyStep": "Choisissez une taille de corps par pas de {step} px ({min}, {next}, …, {max}).",
 				"frameRange": "Le cadre doit être compris entre {min} et 256 pixels entiers.",
 				"seed": "La seed doit être un entier positif ou nul, dans la plage des entiers représentables sans perte de précision.",
-				"promptRequired": "Saisissez un prompt de personnage.",
+				"promptRequired": "Décrivez votre personnage.",
 				"promptLength": "Le prompt complet doit faire 2 000 caractères au maximum.",
 				"frameRoom": "Un cadre de {frame} px laisse moins de place que {min} px autour d’un corps de {body} px. Certaines parties du personnage risquent de ne pas tenir."
 			}

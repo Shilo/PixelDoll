@@ -174,6 +174,7 @@ test('all 57 supported four-pixel body sizes map exactly and every unsupported i
 	for (let body = 32; body <= 256; body++) {
 		const frame = autoFrame(body),
 			draft = newCharacterDraft();
+		draft.prompt = 'A knight';
 		draft.body = body;
 		if (body % 4) {
 			expect(sizeErrors(body, frame)).not.toEqual([]);
@@ -288,7 +289,7 @@ test('all camera values propagate through source, registration and raw requests,
 test('blank and explicit seeds keep their intended request semantics and reject invalid values locally', async () => {
 	const max = Number.MAX_SAFE_INTEGER - 100_000;
 	for (const seed of ['0', '1', '321', String(max)]) {
-		const draft = newCharacterDraft();
+		const draft = { ...newCharacterDraft(), prompt: 'A knight' };
 		draft.seed = seed;
 		expect(draftErrors(draft)).toEqual([]);
 		const calls = createPlan({ ...specOf(plans[0]), seed: Number(seed) });
@@ -301,7 +302,7 @@ test('blank and explicit seeds keep their intended request semantics and reject 
 		for (const call of moves.filter((call) => call.path === '/animate-with-skeleton-v3'))
 			expect(call.body).toHaveProperty('seed', Number(seed) + 101);
 	}
-	const blank = newCharacterDraft();
+	const blank = { ...newCharacterDraft(), prompt: 'A knight' };
 	expect(draftErrors(blank)).toEqual([]);
 	for (const call of createPlan(specOf(plans[0]), true))
 		if (call.body) expect(JSON.parse(JSON.stringify(call.body))).not.toHaveProperty('seed');

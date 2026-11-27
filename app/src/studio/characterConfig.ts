@@ -498,8 +498,10 @@ export function draftErrors(d: CharacterDraft): LocalizedError[] {
 					)
 				]
 			: []),
-		...(!d.prompt.trim()
-			? [new LocalizedError('Enter a character prompt.', 'create.config.errors.promptRequired')]
+		// The base body line alone is the untouched template and would buy a generic character nobody described; a reference
+		// image describes the look by itself.
+		...(!d.prompt.trim() || (!d.reference && isBaseBody(d.prompt))
+			? [new LocalizedError('Describe your character.', 'create.config.errors.promptRequired')]
 			: d.prompt.length > 2000
 				? [
 						new LocalizedError(
