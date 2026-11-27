@@ -86,7 +86,7 @@ async function setup(page: Page) {
 			if (await closed.count()) await closed.click(); // The form is remounted after discarding the attempt.
 			await sheet.getByRole('textbox', { name: 'Seed', exact: true }).fill(String(343 + before));
 		}
-		await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
+		await sheet.getByRole('button', { name: /^Create character ·/ }).click();
 		await expect.poll(() => posted.length).toBe(before + 1);
 		await expect(sheet).toContainText('Offline matrix capture complete');
 		const body = posted[before];
@@ -206,7 +206,7 @@ test('every body preset, custom size, and manual/auto frame has the correct sour
 	await expect(body).toHaveValue('73'); // Invalid custom input is explained rather than silently rounded.
 	await expect(body).toHaveAttribute('step', '4');
 	await expect(frame).toHaveAttribute('step', '1');
-	await expect(sheet.getByRole('button', { name: 'Create character', exact: true })).toBeDisabled();
+	await expect(sheet.getByRole('button', { name: /^Create character ·/ })).toBeDisabled();
 	await expect(sheet.locator('.creator-validation')).toContainText('4');
 	expect(posted).toEqual([]);
 	for (const [size, expectedFrame] of [

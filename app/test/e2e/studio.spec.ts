@@ -3188,7 +3188,7 @@ test('studio demo: base colors, Create size and direction pricing, stripped dev 
 		.click();
 	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 	const cost = async () => {
-		const value = await page.locator('dialog .foot-note').textContent();
+		const value = await page.locator('dialog .sheet-foot .btn.primary .cost').textContent();
 		assert.ok(value, 'Create cost is shown');
 		return value;
 	};
@@ -6206,7 +6206,7 @@ test('a stopped character creation whose paid review cannot be read offers a fre
 	const sheet = page.getByRole('dialog', { name: 'New character', exact: true });
 	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A plain human');
 	await sheet.getByRole('button', { name: 'Side-scroller 2', exact: true }).click();
-	await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
+	await sheet.getByRole('button', { name: /^Create character ·/ }).click();
 	await page
 		.getByLabel('Paste your Secret API key', { exact: true })
 		.fill('offline-fixture-not-a-real-key');

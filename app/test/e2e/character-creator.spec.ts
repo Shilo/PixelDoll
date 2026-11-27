@@ -96,7 +96,7 @@ test('four overlapping creations keep independent rows and only the uninterrupte
 	const sheet = await open(page);
 	const name = sheet.getByRole('textbox', { name: 'Name', exact: true });
 	const details = sheet.getByRole('textbox', { name: 'Details', exact: true });
-	const create = sheet.getByRole('button', { name: 'Create character', exact: true });
+	const create = sheet.getByRole('button', { name: /^Create character ·/ });
 	const ready = sheet.getByRole('button', { name: 'Start dressing up', exact: true });
 	const library = page.getByRole('complementary', { name: 'Your characters' });
 	const row = (seed: number) =>
@@ -316,7 +316,7 @@ test.describe('creation safety', () => {
 			await sheet.getByRole('textbox', { name: 'Seed', exact: true }).fill('4242');
 		};
 		await configure('Keep my outfit');
-		await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
+		await sheet.getByRole('button', { name: /^Create character ·/ }).click();
 		await connect(page);
 		await expect(sheet.getByRole('button', { name: 'Start dressing up', exact: true })).toBeVisible(
 			{ timeout: 120_000 }
@@ -354,7 +354,7 @@ test.describe('creation safety', () => {
 			.click();
 		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 		await configure('Separate character');
-		await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
+		await sheet.getByRole('button', { name: /^Create character ·/ }).click();
 		await expect(sheet.getByRole('button', { name: 'Start dressing up', exact: true })).toBeVisible(
 			{ timeout: 120_000 }
 		);
@@ -444,7 +444,7 @@ test('Add a move queues behind the running move and runs it next', async ({ page
 	const sheet = await open(page);
 	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A plain human');
 	await sheet.getByRole('button', { name: 'Side-scroller 2', exact: true }).click();
-	await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
+	await sheet.getByRole('button', { name: /^Create character ·/ }).click();
 	await connect(page);
 	await sheet
 		.getByRole('button', { name: 'Start dressing up', exact: true })
@@ -524,7 +524,7 @@ test('a failed required measurement stops the queued idle without paying for an 
 	const sheet = await open(page);
 	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A plain human');
 	await sheet.getByRole('button', { name: 'Side-scroller 2', exact: true }).click();
-	await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
+	await sheet.getByRole('button', { name: /^Create character ·/ }).click();
 	await connect(page);
 	// Creation reads the standing joints and makes no animation, so it completes; the failure belongs to the move.
 	await expect(sheet.getByRole('button', { name: 'Start dressing up', exact: true })).toBeVisible({
@@ -662,7 +662,7 @@ test('visible size fields, auto frame, preset deselection and preview positions 
 	await expect(sheet.getByRole('status').and(sheet.locator('.creator-validation'))).toContainText(
 		'whole pixels'
 	);
-	await expect(sheet.getByRole('button', { name: 'Create character', exact: true })).toBeDisabled();
+	await expect(sheet.getByRole('button', { name: /^Create character ·/ })).toBeDisabled();
 	await body.fill('64');
 	await frame.fill('80');
 	await expect(sheet.locator('.creator-validation')).toHaveCount(0);
@@ -828,7 +828,7 @@ test('all direction presets, reverse mirrors and source promotion keep a valid p
 	}
 	for (const dir of ['N', 'NE', 'E', 'SE', 'S'])
 		await sheet.getByRole('button', { name: `${dir} direction`, exact: true }).click();
-	await expect(sheet.getByRole('button', { name: 'Create character', exact: true })).toBeDisabled();
+	await expect(sheet.getByRole('button', { name: /^Create character ·/ })).toBeDisabled();
 	await expect(sheet.getByRole('status').and(sheet.locator('.creator-validation'))).toContainText(
 		'Choose at least one direction'
 	);
@@ -1425,9 +1425,7 @@ for (const viewport of [
 		expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(viewport.width);
 		await page.keyboard.press('Escape');
 		await expect(sheet).toBeVisible();
-		const footer = await sheet
-			.getByRole('button', { name: 'Create character', exact: true })
-			.boundingBox();
+		const footer = await sheet.getByRole('button', { name: /^Create character ·/ }).boundingBox();
 		expect(footer!.y + footer!.height).toBeLessThanOrEqual(viewport.height);
 		const appearanceGap = await sheet
 			.getByRole('textbox', { name: 'Details', exact: true })
@@ -1613,7 +1611,7 @@ function offlineCreation(config: CreationCase) {
 		const exact = await sheet
 			.getByRole('textbox', { name: 'Exact prompt', exact: true })
 			.inputValue();
-		await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
+		await sheet.getByRole('button', { name: /^Create character ·/ }).click();
 		await connect(page);
 		// The standing views show as soon as the draw lands, while the skeleton step is still running.
 		await expect(sheet.locator('.review-grid figure')).toHaveCount(config.rows, {
@@ -1838,7 +1836,7 @@ test('Standard creates from a south sprite and registers all views with V3', asy
 		buffer: Buffer.from(await encodePngBytes(sprite))
 	});
 	await expect(sheet.getByText('south.png', { exact: true })).toBeVisible();
-	await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
+	await sheet.getByRole('button', { name: /^Create character ·/ }).click();
 	await connect(page);
 	await expect(sheet.getByRole('button', { name: 'Start dressing up', exact: true })).toBeVisible();
 	const draw = api.calls.find(

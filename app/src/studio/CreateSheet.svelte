@@ -448,14 +448,15 @@
 				>{t('create.sheet.estimated', { gens: gensRange })} · {t('common.keepsRunning')}</span
 			>
 		{:else}
-			<span class="foot-note creator-cost" title={t('create.sheet.costTitle')}>~{gensRange}</span>
-			<span class="api-action"
+			<!-- The tooltip sits outside the button: a disabled button swallows hovers in Chromium. -->
+			<span class="api-action" title={t('create.sheet.costTitle')}
 				><button
 					class="bu-action btn primary lg"
 					data-variant="primary"
 					disabled={!!errors.length || enhancing || referenceLoading}
 					onclick={go}
-					>{accepted.length ? t('create.sheet.createAnyway') : t('create.sheet.create')}</button
+					>{accepted.length ? t('create.sheet.createAnyway') : t('create.sheet.create')}
+					<span class="cost">~{gensRange}</span></button
 				></span
 			>
 		{/if}

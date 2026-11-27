@@ -1204,11 +1204,6 @@ dialog.sheet.center.character-sheet {
 .character-sheet .sheet-foot {
 	justify-content: flex-end;
 }
-.character-sheet .creator-cost {
-	color: var(--text-3);
-	margin-right: 0;
-	white-space: nowrap;
-}
 dialog.sheet.bottom {
 	width: 100%;
 	max-width: 100%;
@@ -1403,7 +1398,8 @@ dialog.sheet.bottom .foot-note {
 	white-space: normal;
 	line-height: 1.25;
 }
-.recovery-options .cost {
+.recovery-options .cost,
+.character-sheet .sheet-foot .cost {
 	white-space: nowrap;
 }
 dialog.sheet.bottom .sheet-foot .recovery-options .btn.primary {
