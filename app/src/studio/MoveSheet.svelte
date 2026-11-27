@@ -15,6 +15,7 @@
 	import DirectionCompass from './DirectionCompass.svelte';
 	import Help from './Help.svelte';
 	import ModelSelect from './ModelSelect.svelte';
+	import { moveModelLabels, modelLabel } from './modelLabels.ts';
 	import Sprite from './Sprite.svelte';
 	import SourcePreview from './SourcePreview.svelte';
 	import PlaybackPicker from './experience/PlaybackPicker.svelte';
@@ -242,11 +243,6 @@
 	// Advanced is a second column on a centered sheet with room for two, and an accordion otherwise.
 	const roomy = new MediaQuery('min-width: 840px');
 	const sideBySide = $derived(roomy.current && (ui.size === 'expanded' || ui.size === 'medium'));
-	const MODEL_TEXT: Record<MoveAnimationModel, WhisperKey> = {
-		'skeleton-v3': 'moveSheet.models.skeletonV3',
-		v3: 'moveSheet.models.v3',
-		pixminimax: 'moveSheet.models.pixminimax'
-	};
 	const ITEM_DRAWING_TEXT = {
 		anchor: 'creationSettings.itemDrawings.anchor',
 		skeleton: 'creationSettings.itemDrawings.skeleton',
@@ -627,7 +623,7 @@
 	);
 	const advancedNote = $derived(
 		[
-			t(MODEL_TEXT[model]),
+			modelLabel(moveModelLabels, model),
 			itemDrawing === 'default' ? '' : t(ITEM_DRAWING_TEXT[itemDrawing]),
 			targetDirs.some(
 				(direction) =>
@@ -1691,7 +1687,7 @@
 			value={model}
 			options={moveModels.map((option) => ({
 				value: option,
-				label: t(MODEL_TEXT[option]),
+				label: t(moveModelLabels[option]),
 				disabled: option !== model && !fitsKept(option)
 			}))}
 			cost={modelCost}
@@ -2126,7 +2122,7 @@
 		{@const review = skeletonReview.review}
 		<div class="form">
 			<p>
-				{nice(review.id)} · {t(MODEL_TEXT['skeleton-v3'])} · {t('moveSheet.framesValue', {
+				{nice(review.id)} · {t(moveModelLabels['skeleton-v3'])} · {t('moveSheet.framesValue', {
 					count: skeletonReview.estimate.frames
 				})}
 			</p>
@@ -2838,9 +2834,8 @@
 	}
 	.advanced-note {
 		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
+		white-space: normal;
 		font-weight: 400;
 		font-size: var(--fs-sm);
 	}

@@ -32,6 +32,8 @@
 	import { errorMessage, LocalizedError, type Message } from '../lib/message.ts';
 	import { DEFAULT_MOVE, DIRECTIONS } from '../lib/rig/rig.ts';
 	import { moveLabel } from './model.ts';
+	import { moveModelLabels, stateModelLabels } from './modelLabels.ts';
+	import { stateModels } from './creationSettings.ts';
 	import { displayMove } from './displayMove.ts';
 	import { ChevronRight, Import } from './icons.ts';
 	import ImportMovesPane from './ImportMovesPane.svelte';
@@ -399,7 +401,6 @@
 
 	// The open Model list prices every model for this draft, once per draft; it is checked again when opened after a change.
 	type ModelCosts = Partial<Record<StateGenerationModel, StateGenerationCost | null>>;
-	const MODELS: readonly StateGenerationModel[] = ['pro', 'pro-flash', 'pixen'];
 	const listDraft = () => ({
 		key: app.key,
 		version: views?.version,
@@ -419,7 +420,7 @@
 		const draft = listDraft();
 		if (modelCosts && sameDraft(modelCosts.draft, draft)) return;
 		modelCosts = { draft };
-		void quoteStateModels(projectId, { clip, frame }, description, reference, MODELS).then(
+		void quoteStateModels(projectId, { clip, frame }, description, reference, stateModels).then(
 			(costs) => {
 				if (modelCosts?.draft === draft) modelCosts = { draft, costs };
 			},
@@ -602,7 +603,7 @@
 						<p class="notice warn small" role="status">
 							{t('creationSettings.fallback', {
 								setting: t('create.form.model'),
-								value: t('create.form.models.pro.label')
+								value: t(stateModelLabels.pro)
 							})}
 						</p>
 					{/if}
@@ -612,11 +613,7 @@
 							<span class="label">{t('create.form.model')}</span>
 							<ModelSelect
 								value={model}
-								options={[
-									{ value: 'pro', label: t('create.form.models.pro.label') },
-									{ value: 'pro-flash', label: t('create.form.models.proFlash.label') },
-									{ value: 'pixen', label: 'V3 (Pixen)' }
-								]}
+								options={stateModels.map((value) => ({ value, label: t(stateModelLabels[value]) }))}
 								cost={modelCost}
 								onopen={priceModels}
 								onpick={(next) => {
@@ -626,6 +623,7 @@
 								disabled={!!busy || referenceLoading}
 							/>
 						</label>
+						<p class="faint small">{t('stateGeneration.modelHelp')}</p>
 					</details>
 				{/if}
 				{#if quote}
@@ -638,7 +636,7 @@
 								</p>
 							{:else}
 								<p>{t('stateGeneration.localOnly')}</p>
-								{#if guided}<p>{t('moveSheet.models.skeletonV3')}</p>{/if}
+								{#if guided}<p>{t(moveModelLabels['skeleton-v3'])}</p>{/if}
 							{/if}
 							{#if quote.plan.endpoint === '/transfer-outfit-v2'}<p>
 									{t('stateGeneration.transfer')}

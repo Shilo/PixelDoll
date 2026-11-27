@@ -55,7 +55,9 @@
 >
 	<!-- The field names the chosen model itself: <selectedcontent> would copy its price in, and Svelte's mirroring of it
 	froze the page once prices appeared in the options. -->
-	{#if rich}<button>{options.find((option) => option.value === value)?.label}</button>{/if}
+	{#if rich}<button>{options.find((option) => option.value === value)?.label ?? value}</button>{/if}
+	{#if !options.some((option) => option.value === value)}<option {value} disabled>{value}</option
+		>{/if}
 	{#each options as option (option.value)}
 		{@const price = rich && listing && !option.disabled ? cost(option.value) : undefined}
 		<option value={option.value} disabled={option.disabled}
@@ -74,6 +76,11 @@
 		display: flex;
 		align-items: baseline;
 		gap: 12px;
+	}
+	.model-name {
+		min-inline-size: 0;
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 	.model-cost {
 		margin-inline-start: auto;

@@ -7,7 +7,7 @@
 	import { default as ApiPeek } from './ApiPeek.svelte';
 	import { balancePlan, cancelPlan, queuedPlan } from './apiPlans.ts';
 	import { queue, type JobRec } from '../lib/pixellab/queue.ts';
-	import { jobLabel as nice, jobStateText as stateText } from './activityLabels.ts';
+	import { jobLabel as nice, jobModelLabel, jobStateText as stateText } from './activityLabels.ts';
 	import { app, refreshBalance } from '../lib/app.svelte.ts';
 	import { localizedPlanRestriction, requestTier } from '../lib/pixellab/plans.ts';
 	import { displayError, displayMessage } from '../lib/i18n.ts';
@@ -371,7 +371,8 @@
 						<li>
 							<span class="bu-ring ring" class:spin={waiting} style:--p={pct(r)} aria-hidden="true"
 							></span><span class="act-main"
-								><span class="api-action"><b>{nice(r)}</b></span><span class="muted small"
+								><span class="api-action"><b>{nice(r)}</b></span>{@render modelNote(r)}<span
+									class="muted small"
 									>{[
 										waiting
 											? t('activity.waitingForPixelLab')
@@ -411,7 +412,7 @@
 					{#each queued as r (r.id)}
 						<li>
 							<span class="bu-ring ring"></span><span class="act-main"
-								><b>{nice(r)}</b><span class="muted small"
+								><b>{nice(r)}</b>{@render modelNote(r)}<span class="muted small"
 									>{r.waitingForPlan
 										? planWait(r.waitingForPlan)
 										: Math.max(r.nextAt, $queue.capacityRetryAt) > now
@@ -448,7 +449,7 @@
 									style="color:var(--ok)"
 								/>{:else}<CircleAlert size={16} style="color:var(--bad)" />{/if}
 							<span class="act-main"
-								><b>{nice(r)}</b>
+								><b>{nice(r)}</b>{@render modelNote(r)}
 								{#if r.state === 'failed' || r.state === 'lost'}
 									<!-- The problem's own title says what happened, so the state word is not repeated above it. -->
 									<ProblemNotice
@@ -506,7 +507,7 @@
 							>{#each jobs.slice(0, 50) as r (r.id)}
 								{@const error = errorText(r)}
 								<tr
-									><td>{r.label}</td><td class="mono">{r.endpoint}</td><td
+									><td>{r.label}{@render modelNote(r)}</td><td class="mono">{r.endpoint}</td><td
 										title={error || undefined}
 										>{stateText(r.state)}{r.attempts > 1
 											? ` ${t('activity.attempt', { attempt: formatNumber(r.attempts) })}`
@@ -520,6 +521,11 @@
 		</details>
 	</div>
 </Sheet>
+
+{#snippet modelNote(job: JobRec)}
+	{@const model = jobModelLabel(job)}
+	{#if model}<span class="muted small model-note">{model}</span>{/if}
+{/snippet}
 
 {#snippet workRow(label: string, status: string, open?: () => void, dismiss?: () => void)}
 	<li>
@@ -540,6 +546,13 @@
 {/snippet}
 
 <style>
+	.model-note {
+		display: block;
+		overflow-wrap: anywhere;
+	}
+	.ledger td:first-child {
+		min-inline-size: 11rem;
+	}
 	.act-main {
 		overflow-wrap: anywhere;
 	}

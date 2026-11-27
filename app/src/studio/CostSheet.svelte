@@ -18,6 +18,13 @@
 	import { errorMessage } from '../lib/message.ts';
 	import { displayMessage } from '../lib/i18n.ts';
 	import { displayMove } from './displayMove.ts';
+	import {
+		characterModelHelp,
+		characterModelLabels,
+		modelLabel,
+		moveModelLabels,
+		stateModelLabels
+	} from './modelLabels.ts';
 	import { currentCreationSettings, currentItemDrawing } from './settingsDefaults.svelte.ts';
 	import { closeSettingsCost, settingsNavigation } from './settingsNavigation.svelte.ts';
 	import { characterDraftWithDefaults } from './creationSettings.ts';
@@ -57,12 +64,6 @@
 	/** A practical ceiling for typed counts, so the steppers always step; far above any real project. */
 	const MAX_COUNT = 9999;
 	const WEST: DirectionName[] = ['north-west', 'west', 'south-west'];
-	const MODEL_TEXT: Record<string, WhisperKey> = {
-		'skeleton-v3': 'moveSheet.models.skeletonV3',
-		v3: 'moveSheet.models.v3',
-		pixminimax: 'moveSheet.models.pixminimax',
-		import: 'costSheet.imported'
-	};
 	const nameOf = (projectId: string) =>
 		store.projects.find((p) => p.id === projectId)?.name ?? t('common.character');
 	const defaults = () => ({
@@ -271,12 +272,6 @@
 						covered: formatNumber(covered),
 						n: formatNumber(moves)
 					});
-	const stateRoute = (route: string) =>
-		route === 'pixen'
-			? 'V3 (Pixen)'
-			: route === 'pro-flash'
-				? t('create.form.models.proFlash.label')
-				: t('create.form.models.pro.label');
 	const tipText = (tip: Tip) =>
 		tip.kind === 'mirror'
 			? t('costSheet.tips.mirror')
@@ -564,18 +559,23 @@
 								>
 							</div>{/if}
 						<!-- Model is an advanced choice in New character too, so the planner keeps it in Details. -->
-						{#if scope === 'new'}<label class="control">
-								<span>{t('create.form.model')}</span>
+						{#if scope === 'new'}<div class="control model-control">
+								<label for="cost-character-model">{t('create.form.model')}</label>
 								<select
-									class="bu-input tier"
+									id="cost-character-model"
+									class="bu-input"
+									aria-describedby="cost-character-model-help"
 									value={plan.model}
 									onchange={(e) => chooseModel(e.currentTarget.value as CharacterModel)}
 								>
 									{#each MODEL_IDS as model (model)}<option value={model}
-											>{MODELS[model].label}</option
+											>{t(characterModelLabels[model])}</option
 										>{/each}
 								</select>
-							</label>{/if}
+								<span id="cost-character-model-help" class="faint small"
+									>{t(characterModelHelp[plan.model])}</span
+								>
+							</div>{/if}
 						<div class="line">
 							<span class="label"
 								>{t('costSheet.setup')}<span class="faint small"
@@ -606,7 +606,10 @@
 												>{moveName(index)}<span class="faint small"
 													>{t('costSheet.moveSetting', {
 														frames: formatNumber(row.frames),
-														model: t(MODEL_TEXT[row.model])
+														model:
+															row.model === 'import'
+																? t('costSheet.imported')
+																: modelLabel(moveModelLabels, row.model)
 													})}</span
 												></span
 											>{@render cost(row.gens)}</summary
@@ -695,7 +698,10 @@
 										t('costSheet.stateSetting', {
 											count: inputs.states,
 											n: formatNumber(inputs.states),
-											route: stateRoute(result.states.route)
+											route: modelLabel(
+												stateModelLabels,
+												result.states.route === 'managed' ? 'pro' : result.states.route
+											)
 										}),
 										result.states.route === 'pro-flash' && t('costSheet.flashAsPro'),
 										result.states.assumed && t('costSheet.stateAssumed')
@@ -882,6 +888,11 @@
 	}
 	.link-row {
 		border-radius: 0;
+	}
+	.control.model-control {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		align-items: start;
 	}
 	.label {
 		display: grid;

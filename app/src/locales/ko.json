@@ -2492,20 +2492,20 @@
 			},
 			"models": {
 				"v3": {
-					"label": "V3",
-					"help": "균형 잡힌 비율."
+					"label": "스타일 조절 (V3)",
+					"help": "텍스트로 그리는 스프라이트의 외곽선과 세부 묘사를 선택해요."
 				},
 				"standard": {
-					"label": "스탠더드",
+					"label": "템플릿 사용 (Standard)",
 					"help": "템플릿이나 정면을 향한 스프라이트를 사용해 8방향 이미지를 그립니다."
 				},
 				"pro": {
-					"label": "Pro",
-					"help": "프롬프트를 더 충실히 따르며 비용이 몇 배예요."
+					"label": "텍스트와 참조 이미지 (Pro)",
+					"help": "텍스트만 쓰거나 스타일을 안내할 이미지를 추가해요."
 				},
 				"proFlash": {
-					"label": "Pro Flash",
-					"help": "큰 머리와 짧은 다리의 치비 스타일이며 비용은 약 세 배예요."
+					"label": "원본 크기 (Pro Flash)",
+					"help": "치비 스타일로 스프라이트를 그리고 나머지 방향은 V3로 만들어요."
 				}
 			},
 			"outlines": {
@@ -2773,13 +2773,13 @@
 		"describeMotion": "움직임 설명",
 		"motionOnly": "몸체의 움직임만 설명하세요. 무기와 소품은 아이템으로 추가하세요.",
 		"motionModel": "모션 모델",
-		"motionModelHelp": "Skeleton v3는 몸과 장비에 같은 포즈를 사용해요. V3와 PixMiniMax는 몸을 먼저 그리고, 이후 PixelDoll이 장비에 사용할 포즈를 찾아요.",
+		"motionModelHelp": "Skeleton V3는 몸과 장비에 같은 포즈를 사용해요. V3와 PixMiniMax는 몸을 먼저 그리고, 이후 PixelDoll이 장비에 사용할 포즈를 찾아요.",
 		"itemDrawing": "이 동작의 아이템",
 		"itemDrawingDefault": "기본({method})",
 		"models": {
-			"skeletonV3": "Skeleton V3",
-			"v3": "V3",
-			"pixminimax": "PixMiniMax"
+			"skeletonV3": "포즈 공유 (Skeleton V3)",
+			"v3": "짧은 애니메이션 (V3)",
+			"pixminimax": "더 긴 애니메이션 (PixMiniMax)"
 		},
 		"frames": "프레임",
 		"framesHelp": "선택지는 이 모델과 캐릭터의 캔버스({canvas} px)에 맞춰 달라져요. 기본 옵션은 PixelDoll의 기본 프레임 수를 사용해요.",
@@ -3029,7 +3029,9 @@
 		"background": "이 창을 닫고 계속 작업할 수 있어요. 준비되면 알려 드려요.",
 		"readyToReview": "검토할 상태: {name}",
 		"failedOpen": "확인이 필요한 상태: {name}. 열어서 이유를 확인하세요.",
-		"generatingProgress": "상태 생성 중… {done}/{total}"
+		"generatingProgress": "상태 생성 중… {done}/{total}",
+		"pixenModel": "텍스트로만 편집 (Pixen)",
+		"modelHelp": "Pro는 텍스트와 참조 이미지를 함께 쓸 수 있어요. Pro Flash는 둘 중 하나를, Pixen은 텍스트만 사용해요."
 	},
 	"stateJointFit": {
 		"busy": "관절을 이미 측정 중입니다. 완료되면 다시 시도하세요.",
@@ -3408,7 +3410,7 @@
 		},
 		"someMoves": "동작 {n}개 중 {covered}개",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Pro Flash는 Pro로 계산",
+		"flashAsPro": "Pro로 계산",
 		"stateAssumed": "상태 설정 기준",
 		"recordedUsage": "기록된 사용량",
 		"savedArtworkOnly": "저장된 아트만",

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { characterModelLabels, moveModelLabels, stateModelLabels } from './modelLabels.ts';
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { getLocale, t, type WhisperKey } from 'svelte-whisper';
@@ -214,7 +215,7 @@
 				{
 					id: 'character-model',
 					label: 'create.form.model',
-					names: ['V3', 'Pro', 'Pro Flash', 'Standard']
+					terms: Object.values(characterModelLabels)
 				},
 				{ id: 'body-size', label: 'create.form.bodySize' },
 				{ id: 'frame-size', label: 'create.form.frameSize' },
@@ -238,7 +239,7 @@
 				{
 					id: 'move-model',
 					label: 'moveSheet.motionModel',
-					names: ['V3', 'PixMiniMax', 'Skeleton V3']
+					terms: Object.values(moveModelLabels)
 				},
 				{ id: 'move-frames', label: 'moveSheet.frames', terms: ['creationSettings.automatic'] }
 			]
@@ -251,7 +252,7 @@
 				{
 					id: 'state-model',
 					label: 'create.form.model',
-					names: ['Pro', 'Pro Flash', 'V3', 'Pixen', 'V3 (Pixen)']
+					terms: Object.values(stateModelLabels)
 				}
 			]
 		},

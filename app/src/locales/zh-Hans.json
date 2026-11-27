@@ -2492,20 +2492,20 @@
 			},
 			"models": {
 				"v3": {
-					"label": "V3",
-					"help": "均衡的比例。"
+					"label": "风格控制 (V3)",
+					"help": "为用文字生成的精灵图选择描边和细节。"
 				},
 				"standard": {
-					"label": "标准",
+					"label": "基于模板 (Standard)",
 					"help": "使用模板或你的正面精灵图绘制八个方向的视图。"
 				},
 				"pro": {
-					"label": "Pro",
-					"help": "更贴近提示词，但费用是默认模型的数倍。"
+					"label": "文字和参考图 (Pro)",
+					"help": "可以只用文字，也可以添加图像来引导风格。"
 				},
 				"proFlash": {
-					"label": "Pro Flash",
-					"help": "大头短腿的 Q 版风格，费用约为默认模型的三倍。"
+					"label": "原生尺寸 (Pro Flash)",
+					"help": "绘制一张 Q 版精灵图，再用 V3 生成其他朝向。"
 				}
 			},
 			"outlines": {
@@ -2773,13 +2773,13 @@
 		"describeMotion": "描述动作",
 		"motionOnly": "只描述身体动作。武器和道具请通过装备添加。",
 		"motionModel": "运动模型",
-		"motionModelHelp": "Skeleton v3 为身体和装备使用相同的姿势。V3 和 PixMiniMax 会先绘制身体，再由 PixelDoll 检测装备所用的姿势。",
+		"motionModelHelp": "Skeleton V3 为身体和装备使用相同的姿势。V3 和 PixMiniMax 会先绘制身体，再由 PixelDoll 检测装备所用的姿势。",
 		"itemDrawing": "此动作中的装备",
 		"itemDrawingDefault": "默认（{method}）",
 		"models": {
-			"skeletonV3": "Skeleton V3",
-			"v3": "V3",
-			"pixminimax": "PixMiniMax"
+			"skeletonV3": "共用姿势 (Skeleton V3)",
+			"v3": "短动作 (V3)",
+			"pixminimax": "更长动作 (PixMiniMax)"
 		},
 		"frames": "帧",
 		"framesHelp": "选项会随此模型和角色的画布（{canvas} px）变化。默认选项使用 PixelDoll 预设的帧数。",
@@ -3029,7 +3029,9 @@
 		"background": "你可以关闭此窗口继续工作。完成后会通知你。",
 		"readyToReview": "可以检查{name}了。",
 		"failedOpen": "{name}需要处理。打开查看原因。",
-		"generatingProgress": "正在生成状态… {done}/{total}"
+		"generatingProgress": "正在生成状态… {done}/{total}",
+		"pixenModel": "仅文字编辑 (Pixen)",
+		"modelHelp": "Pro 可同时使用文字和参考图。Pro Flash 只能选其一。Pixen 只使用文字。"
 	},
 	"stateJointFit": {
 		"busy": "正在测量关节。请在测量完成后重试。",
@@ -3408,7 +3410,7 @@
 		},
 		"someMoves": "{n} 个动作中的 {covered} 个",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Pro Flash 按 Pro 计算",
+		"flashAsPro": "按 Pro 计算",
 		"stateAssumed": "按你的状态设置",
 		"recordedUsage": "已记录用量",
 		"savedArtworkOnly": "仅已保存的美术",

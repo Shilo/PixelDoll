@@ -2564,20 +2564,20 @@
 			},
 			"models": {
 				"v3": {
-					"label": "V3",
-					"help": "Ausgewogene Proportionen."
+					"label": "Stiloptionen (V3)",
+					"help": "Wähle Umriss und Detailgrad für Sprites aus Text."
 				},
 				"standard": {
-					"label": "Standard",
+					"label": "Mit Vorlage (Standard)",
 					"help": "Zeichnet acht Ansichten anhand einer Vorlage oder deines Sprites in Vorderansicht."
 				},
 				"pro": {
-					"label": "Pro",
-					"help": "Hält sich genauer an den Prompt, kostet aber ein Mehrfaches."
+					"label": "Text und Referenz (Pro)",
+					"help": "Nutze Text allein oder füge eine Bildreferenz für den Stil hinzu."
 				},
 				"proFlash": {
-					"label": "Pro Flash",
-					"help": "Chibi-Stil mit großem Kopf und kurzen Beinen, für ungefähr das Dreifache der Kosten."
+					"label": "Native Größe (Pro Flash)",
+					"help": "Zeichnet ein Sprite im Chibi-Stil und erstellt die übrigen Ansichten mit V3."
 				}
 			},
 			"outlines": {
@@ -2850,13 +2850,13 @@
 		"describeMotion": "Beschreibe die Bewegung",
 		"motionOnly": "Beschreibe nur die Körperbewegung. Füge Waffen und Requisiten als Gegenstände hinzu.",
 		"motionModel": "Bewegungsmodell",
-		"motionModelHelp": "Skeleton v3 verwendet dieselben Posen für Körper und Ausrüstung. V3 und PixMiniMax zeichnen zuerst den Körper. Danach ermittelt PixelDoll die Posen für die Ausrüstung.",
+		"motionModelHelp": "Skeleton V3 verwendet dieselben Posen für Körper und Ausrüstung. V3 und PixMiniMax zeichnen zuerst den Körper. Danach ermittelt PixelDoll die Posen für die Ausrüstung.",
 		"itemDrawing": "Gegenstände in dieser Animation",
 		"itemDrawingDefault": "Standard ({method})",
 		"models": {
-			"skeletonV3": "Skeleton V3",
-			"v3": "V3",
-			"pixminimax": "PixMiniMax"
+			"skeletonV3": "Gemeinsame Posen (Skeleton V3)",
+			"v3": "Kurze Animationen (V3)",
+			"pixminimax": "Längere Animationen (PixMiniMax)"
 		},
 		"frames": "Frames",
 		"framesHelp": "Die Auswahl passt zu diesem Modell und der Leinwand des Charakters ({canvas} px). Die Standardoption behält PixelDolls voreingestellte Framezahl.",
@@ -3110,7 +3110,9 @@
 		"background": "Du kannst dies schließen und weiterarbeiten. Du wirst benachrichtigt, sobald er fertig ist.",
 		"readyToReview": "{name} ist bereit zur Prüfung.",
 		"failedOpen": "{name} braucht deine Aufmerksamkeit. Öffne ihn, um den Grund zu sehen.",
-		"generatingProgress": "Zustand wird generiert… {done}/{total}"
+		"generatingProgress": "Zustand wird generiert… {done}/{total}",
+		"pixenModel": "Nur Textanweisungen (Pixen)",
+		"modelHelp": "Pro kann Text und eine Referenz verwenden. Pro Flash verwendet eines davon. Pixen verwendet nur Text."
 	},
 	"stateJointFit": {
 		"busy": "Die Gelenke werden bereits bestimmt. Versuche es danach erneut.",
@@ -3507,7 +3509,7 @@
 		},
 		"someMoves": "{covered} von {n} Animationen",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Pro Flash wie Pro berechnet",
+		"flashAsPro": "Wie Pro berechnet",
 		"stateAssumed": "Aus deinen Zustand-Einstellungen",
 		"recordedUsage": "Erfasster Verbrauch",
 		"savedArtworkOnly": "Nur gespeicherte Grafiken",

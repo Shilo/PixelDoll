@@ -2564,20 +2564,20 @@
 			},
 			"models": {
 				"v3": {
-					"label": "V3",
-					"help": "Proportions équilibrées."
+					"label": "Réglages du style (V3)",
+					"help": "Choisis le contour et le niveau de détail des sprites créés à partir du texte."
 				},
 				"standard": {
-					"label": "Standard",
+					"label": "Basé sur un gabarit (Standard)",
 					"help": "Dessine huit vues à partir d’un gabarit ou de votre sprite de face."
 				},
 				"pro": {
-					"label": "Pro",
-					"help": "Suit le prompt de plus près, mais coûte plusieurs fois plus cher que le modèle par défaut."
+					"label": "Texte et référence (Pro)",
+					"help": "Utilise le texte seul ou ajoute une image pour guider le style."
 				},
 				"proFlash": {
-					"label": "Pro Flash",
-					"help": "Style chibi, avec une grande tête et des jambes courtes, pour environ trois fois le coût du modèle par défaut."
+					"label": "Taille native (Pro Flash)",
+					"help": "Dessine un sprite de style chibi et crée les autres vues avec V3."
 				}
 			},
 			"outlines": {
@@ -2850,13 +2850,13 @@
 		"describeMotion": "Décrivez le mouvement",
 		"motionOnly": "Décrivez uniquement le mouvement du corps. Ajoutez les armes et accessoires comme objets.",
 		"motionModel": "Modèle de mouvement",
-		"motionModelHelp": "Skeleton v3 utilise les mêmes poses pour le corps et l’équipement. V3 et PixMiniMax dessinent d’abord le corps, puis PixelDoll détecte les poses pour l’équipement.",
+		"motionModelHelp": "Skeleton V3 utilise les mêmes poses pour le corps et l’équipement. V3 et PixMiniMax dessinent d’abord le corps, puis PixelDoll détecte les poses pour l’équipement.",
 		"itemDrawing": "Objets de cette animation",
 		"itemDrawingDefault": "Par défaut ({method})",
 		"models": {
-			"skeletonV3": "Skeleton V3",
-			"v3": "V3",
-			"pixminimax": "PixMiniMax"
+			"skeletonV3": "Poses partagées (Skeleton V3)",
+			"v3": "Animations courtes (V3)",
+			"pixminimax": "Animations plus longues (PixMiniMax)"
 		},
 		"frames": "Images",
 		"framesHelp": "Les choix correspondent à ce modèle et au canevas du personnage ({canvas} px). L'option par défaut garde le nombre d'images prédéfini de PixelDoll.",
@@ -3110,7 +3110,9 @@
 		"background": "Vous pouvez fermer cette fenêtre et continuer à travailler. Vous serez averti quand il sera prêt.",
 		"readyToReview": "Vous pouvez vérifier {name}.",
 		"failedOpen": "{name} demande votre attention. Ouvrez-le pour savoir pourquoi.",
-		"generatingProgress": "Génération de l’état… {done}/{total}"
+		"generatingProgress": "Génération de l’état… {done}/{total}",
+		"pixenModel": "Retouche par texte seul (Pixen)",
+		"modelHelp": "Pro peut combiner texte et référence. Pro Flash utilise l’un ou l’autre. Pixen utilise uniquement du texte."
 	},
 	"stateJointFit": {
 		"busy": "La mesure des articulations est déjà en cours. Réessayez ensuite.",
@@ -3507,7 +3509,7 @@
 		},
 		"someMoves": "{covered} sur {n} animations",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Pro Flash calculé comme Pro",
+		"flashAsPro": "Calculé comme Pro",
 		"stateAssumed": "Selon vos réglages d’états",
 		"recordedUsage": "Utilisation enregistrée",
 		"savedArtworkOnly": "Visuels enregistrés uniquement",

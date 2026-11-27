@@ -2573,20 +2573,20 @@
 			},
 			"models": {
 				"v3": {
-					"label": "V3",
-					"help": "Proporções equilibradas."
+					"label": "Controles de estilo (V3)",
+					"help": "Escolha o contorno e o nível de detalhe dos sprites criados a partir de texto."
 				},
 				"standard": {
-					"label": "Padrão",
+					"label": "Baseado em molde (Standard)",
 					"help": "Desenha oito vistas usando um molde ou seu sprite de frente."
 				},
 				"pro": {
-					"label": "Pro",
-					"help": "Segue o prompt com mais fidelidade, mas custa várias vezes mais."
+					"label": "Texto e referência (Pro)",
+					"help": "Use só texto ou adicione uma imagem para guiar o estilo."
 				},
 				"proFlash": {
-					"label": "Pro Flash",
-					"help": "Estilo chibi, com cabeça grande e pernas curtas, por cerca de três vezes o custo."
+					"label": "Tamanho nativo (Pro Flash)",
+					"help": "Desenha um sprite no estilo chibi e cria as outras vistas com V3."
 				}
 			},
 			"outlines": {
@@ -2859,13 +2859,13 @@
 		"describeMotion": "Descreva o movimento",
 		"motionOnly": "Descreva apenas o movimento do corpo. Adicione armas e acessórios como itens.",
 		"motionModel": "Modelo de movimento",
-		"motionModelHelp": "Skeleton v3 usa as mesmas poses para o corpo e o equipamento. V3 e PixMiniMax desenham o corpo primeiro. Depois, o PixelDoll detecta as poses para o equipamento.",
+		"motionModelHelp": "Skeleton V3 usa as mesmas poses para o corpo e o equipamento. V3 e PixMiniMax desenham o corpo primeiro. Depois, o PixelDoll detecta as poses para o equipamento.",
 		"itemDrawing": "Itens nesta animação",
 		"itemDrawingDefault": "Padrão ({method})",
 		"models": {
-			"skeletonV3": "Skeleton V3",
-			"v3": "V3",
-			"pixminimax": "PixMiniMax"
+			"skeletonV3": "Poses compartilhadas (Skeleton V3)",
+			"v3": "Animações curtas (V3)",
+			"pixminimax": "Animações mais longas (PixMiniMax)"
 		},
 		"frames": "Quadros",
 		"framesHelp": "As opções cabem neste modelo e na tela do personagem ({canvas} px). A opção padrão mantém a contagem de quadros predefinida do PixelDoll.",
@@ -3119,7 +3119,9 @@
 		"background": "Você pode fechar isto e continuar trabalhando. Avisaremos quando estiver pronto.",
 		"readyToReview": "Você já pode revisar {name}.",
 		"failedOpen": "{name} precisa de atenção. Abra para ver o motivo.",
-		"generatingProgress": "Gerando estado… {done}/{total}"
+		"generatingProgress": "Gerando estado… {done}/{total}",
+		"pixenModel": "Edição só com texto (Pixen)",
+		"modelHelp": "Pro pode usar texto e uma referência. Pro Flash usa um dos dois. Pixen usa apenas texto."
 	},
 	"stateJointFit": {
 		"busy": "A medição das articulações já está em andamento. Tente novamente quando terminar.",
@@ -3516,7 +3518,7 @@
 		},
 		"someMoves": "{covered} de {n} animações",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Pro Flash calculado como Pro",
+		"flashAsPro": "Calculado como Pro",
 		"stateAssumed": "Pelas suas configurações de estados",
 		"recordedUsage": "Uso registrado",
 		"savedArtworkOnly": "Só arte salva",

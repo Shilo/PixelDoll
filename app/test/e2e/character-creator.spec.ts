@@ -1868,7 +1868,12 @@ test('switching the model keeps Advanced open and base clothing shows both choic
 	const sheet = await open(page);
 	await sheet.locator('details.advanced > summary').click();
 	const model = sheet.getByRole('combobox', { name: 'Model', exact: true });
-	await expect(model.locator('option')).toHaveText(['V3', 'Pro', 'Pro Flash', 'Standard']);
+	await expect(model.locator('option')).toHaveText([
+		'Style controls (V3)',
+		'Text and reference (Pro)',
+		'Native-size art (Pro Flash)',
+		'Template-based (Standard)'
+	]);
 	const drop = sheet.getByRole('button', { name: 'Add image', exact: true });
 	await model.selectOption('standard');
 	await expect(drop).toBeVisible();

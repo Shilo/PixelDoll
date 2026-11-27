@@ -2,6 +2,7 @@
 	import { tick, untrack } from 'svelte';
 	import { SegmentedControl } from '@shilo/bronze-ui/svelte';
 	import { t } from 'svelte-whisper';
+	import { stateModelLabels } from './modelLabels.ts';
 	import { app } from '../lib/app.svelte.ts';
 	import { composeCell, layerFrame } from '../lib/compose/compose.ts';
 	import { errorMessage, message, type Message } from '../lib/message.ts';
@@ -500,9 +501,11 @@
 							<summary>{t('common.advanced')}</summary>
 							<label class="label" for={`${form}-model`}>{t('create.form.model')}</label>
 							<select id={`${form}-model`} class="bu-select" bind:value={draft.model}>
-								<option value="pro">Pro</option>
-								<option value="pro-flash" disabled={!!reference}>Pro Flash</option>
-								<option value="pixen" disabled={!!reference}>Pixen</option>
+								<option value="pro">{t(stateModelLabels.pro)}</option>
+								<option value="pro-flash" disabled={!!reference}
+									>{t(stateModelLabels['pro-flash'])}</option
+								>
+								<option value="pixen" disabled={!!reference}>{t(stateModelLabels.pixen)}</option>
 							</select>
 						</details>
 					</div>

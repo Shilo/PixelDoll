@@ -2564,20 +2564,20 @@
 			},
 			"models": {
 				"v3": {
-					"label": "V3",
-					"help": "Dengeli oranlar."
+					"label": "Stil ayarları (V3)",
+					"help": "Metinden çizilen sprite'lar için dış çizgiyi ve ayrıntıyı seçin."
 				},
 				"standard": {
-					"label": "Standart",
+					"label": "Şablonla çizim (Standard)",
 					"help": "Bir şablon veya öne bakan sprite’ınızı kullanarak sekiz görünüm çizer."
 				},
 				"pro": {
-					"label": "Pro",
-					"help": "İstemi daha yakından takip eder ancak birkaç kat daha pahalıdır."
+					"label": "Metin ve referans (Pro)",
+					"help": "Yalnızca metin kullanın veya stili yönlendiren bir görsel ekleyin."
 				},
 				"proFlash": {
-					"label": "Pro Flash",
-					"help": "Büyük başlı ve kısa bacaklı Chibi tarzı; yaklaşık üç kat daha pahalıdır."
+					"label": "Doğal boyut (Pro Flash)",
+					"help": "Chibi tarzında bir sprite çizer ve diğer görünümleri V3 ile oluşturur."
 				}
 			},
 			"outlines": {
@@ -2850,13 +2850,13 @@
 		"describeMotion": "Hareketi tarif edin",
 		"motionOnly": "Yalnızca gövdenin hareketini tarif edin. Silah ve aksesuarları eşya olarak ekleyin.",
 		"motionModel": "Hareket modeli",
-		"motionModelHelp": "Skeleton v3, gövde ve ekipman için aynı pozları kullanır. V3 ve PixMiniMax önce gövdeyi çizer, ardından PixelDoll ekipman için pozları belirler.",
+		"motionModelHelp": "Skeleton V3, gövde ve ekipman için aynı pozları kullanır. V3 ve PixMiniMax önce gövdeyi çizer, ardından PixelDoll ekipman için pozları belirler.",
 		"itemDrawing": "Bu animasyondaki eşyalar",
 		"itemDrawingDefault": "Varsayılan ({method})",
 		"models": {
-			"skeletonV3": "Skeleton V3",
-			"v3": "V3",
-			"pixminimax": "PixMiniMax"
+			"skeletonV3": "Ortak pozlar (Skeleton V3)",
+			"v3": "Kısa animasyonlar (V3)",
+			"pixminimax": "Daha uzun animasyonlar (PixMiniMax)"
 		},
 		"frames": "Kareler",
 		"framesHelp": "Seçenekler bu modele ve karakterin tuvaline ({canvas} px) uyar. Varsayılan seçenek PixelDoll'un hazır kare sayısını korur.",
@@ -3110,7 +3110,9 @@
 		"background": "Bunu kapatıp çalışmaya devam edebilirsiniz. Hazır olduğunda size haber verilir.",
 		"readyToReview": "İncelemeye hazır: {name}.",
 		"failedOpen": "İlgilenmeniz gerekiyor: {name}. Nedenini görmek için açın.",
-		"generatingProgress": "Durum oluşturuluyor… {done}/{total}"
+		"generatingProgress": "Durum oluşturuluyor… {done}/{total}",
+		"pixenModel": "Yalnızca metinle düzenleme (Pixen)",
+		"modelHelp": "Pro, metni ve referansı birlikte kullanabilir. Pro Flash bunlardan birini, Pixen ise yalnızca metni kullanır."
 	},
 	"stateJointFit": {
 		"busy": "Eklem ölçümü zaten sürüyor. Tamamlandığında tekrar deneyin.",
@@ -3507,7 +3509,7 @@
 		},
 		"someMoves": "Animasyon: {covered}/{n}",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Pro Flash, Pro olarak hesaplandı",
+		"flashAsPro": "Pro olarak hesaplandı",
 		"stateAssumed": "Durum ayarlarınıza göre",
 		"recordedUsage": "Kayıtlı kullanım",
 		"savedArtworkOnly": "Yalnızca kayıtlı görseller",

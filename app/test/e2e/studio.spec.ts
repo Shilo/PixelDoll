@@ -5028,14 +5028,18 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	const model = move.getByRole('combobox', { name: 'Motion model' });
 	const slider = move.getByRole('slider', { name: 'Frames' });
 	await expect(model).toHaveValue('skeleton-v3');
-	await expect(model.getByRole('option')).toHaveText(['PixMiniMax', 'Skeleton V3', 'V3']);
+	await expect(model.getByRole('option')).toHaveText([
+		'Longer moves (PixMiniMax)',
+		'Shared poses (Skeleton V3)',
+		'Short moves (V3)'
+	]);
 	// The open list prices each model; the closed field keeps only the chosen name, and Generate shows the same price.
 	await model.click();
-	const listed = model.getByRole('option', { name: /^PixMiniMax ~\d+ gens$/ });
+	const listed = model.getByRole('option', { name: /^Longer moves \(PixMiniMax\) ~\d+ gens$/ });
 	const price = (await listed.locator('.model-cost').textContent())!;
 	await listed.click();
 	await expect(model).toHaveValue('pixminimax');
-	await expect(model.getByRole('button')).toHaveText('PixMiniMax');
+	await expect(model.getByRole('button')).toHaveText('Longer moves (PixMiniMax)');
 	await expect(move.getByRole('button', { name: /^Generate / })).toContainText(price);
 	await model.selectOption('skeleton-v3');
 	await slider.press('Home');

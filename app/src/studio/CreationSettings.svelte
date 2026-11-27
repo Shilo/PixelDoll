@@ -21,6 +21,12 @@
 		type CreationSettings
 	} from './creationSettings.ts';
 	import { displayError } from '../lib/i18n.ts';
+	import {
+		characterModelHelp,
+		characterModelLabels,
+		moveModelLabels,
+		stateModelLabels
+	} from './modelLabels.ts';
 	import PromptSuggestionsEditor from './PromptSuggestionsEditor.svelte';
 	import type { SuggestionListKey } from './promptSuggestionDefaults.ts';
 	import { slotProfileLabelKeys } from './slots.ts';
@@ -41,14 +47,6 @@
 	let errorRevision = $state(-1);
 	const automaticFrame = $derived(autoFrame(character.body));
 	const moveFrames = $derived(preferredMoveFrameCounts(move.model));
-	const characterNames = {
-		v3: 'V3',
-		pro: 'Pro',
-		'pro-flash': 'Pro Flash',
-		standard: 'Standard'
-	} satisfies Record<CharacterModel, string>;
-	const moveNames = { pixminimax: 'PixMiniMax', 'skeleton-v3': 'Skeleton V3', v3: 'V3' };
-	const stateNames = { pro: 'Pro', 'pro-flash': 'Pro Flash', pixen: 'V3 (Pixen)' };
 	const methodNames = {
 		auto: 'creationSettings.automatic',
 		skel: 'generationDetails.method.skeletonPose',
@@ -142,7 +140,8 @@
 						character.model
 					)}
 			>
-				{#each MODEL_IDS as option (option)}<option value={option}>{characterNames[option]}</option
+				{#each MODEL_IDS as option (option)}<option value={option}
+						>{t(characterModelLabels[option])}</option
 					>{/each}
 			</select>
 		{/snippet}
@@ -236,6 +235,7 @@
 			</select>
 		{/snippet}
 		{@render field('character-model', 'create.form.model', model)}
+		<p class="bu-muted note">{t(characterModelHelp[character.model])}</p>
 		{@render field('body-size', 'create.form.bodySize', body)}
 		{@render field('frame-size', 'create.form.frameSize', frame)}
 		{#if character.frame !== 'auto'}{@render field(
@@ -259,7 +259,8 @@
 						move.model
 					)}
 			>
-				{#each moveModels as option (option)}<option value={option}>{moveNames[option]}</option
+				{#each moveModels as option (option)}<option value={option}
+						>{t(moveModelLabels[option])}</option
 					>{/each}
 			</select>
 		{/snippet}
@@ -300,6 +301,7 @@
 			</select>
 		{/snippet}
 		{@render field('move-model', 'moveSheet.motionModel', model)}
+		<p class="bu-muted note">{t('moveSheet.motionModelHelp')}</p>
 		{@render field('move-frames', 'moveSheet.frames', frames)}
 		{#if move.frames === 'auto'}
 			<p class="bu-muted note">{t('creationSettings.automaticFramesHelp')}</p>
@@ -322,11 +324,13 @@
 						stateChoices.model
 					)}
 			>
-				{#each stateModels as option (option)}<option value={option}>{stateNames[option]}</option
+				{#each stateModels as option (option)}<option value={option}
+						>{t(stateModelLabels[option])}</option
 					>{/each}
 			</select>
 		{/snippet}
 		{@render field('state-model', 'create.form.model', model)}
+		<p class="bu-muted note">{t('stateGeneration.modelHelp')}</p>
 	{:else}
 		{#snippet method(inputId: string)}
 			<select
@@ -397,6 +401,10 @@
 		gap: 12px;
 		min-block-size: 48px;
 		padding-block: 4px;
+	}
+	.preference[data-setting$='-model'] {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 4px;
 	}
 	.preference :is(input, select) {
 		inline-size: 100%;

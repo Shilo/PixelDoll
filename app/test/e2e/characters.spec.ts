@@ -3823,7 +3823,7 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	).toBeVisible();
 	await newState.getByRole('switch', { name: 'Edit this pose' }).check();
 	await ridingIdea.click();
-	await expect(newState.getByText('Skeleton V3', { exact: true })).toBeVisible();
+	await expect(newState.getByText('Shared poses (Skeleton V3)', { exact: true })).toBeVisible();
 	const beforeRide = posts.length;
 	await newState.getByRole('button', { name: 'Generate State', exact: true }).click();
 	const ridingRow = panel.getByRole('button', { name: 'Riding Ready to review', exact: true });
@@ -4376,13 +4376,15 @@ test('a State interrupted after its first batch sends only the unqueued views af
 	// The open list quotes every model; the closed field keeps only the chosen name, and the footer shows the same price.
 	const model = panel.getByRole('combobox', { name: 'Model', exact: true });
 	await model.click();
-	const listed = model.getByRole('option', { name: /^Pro Flash ~\d+ gens$/ });
+	const listed = model.getByRole('option', { name: /^Native-size art \(Pro Flash\) ~\d+ gens$/ });
 	const price = (await listed.locator('.model-cost').textContent())!;
 	// Exact and estimated prices share one unit.
-	await expect(model.getByRole('option', { name: /^V3 \(Pixen\) \d+ gens?$/ })).toBeVisible();
+	await expect(
+		model.getByRole('option', { name: /^Text-only edits \(Pixen\) \d+ gens?$/ })
+	).toBeVisible();
 	await listed.click();
 	await expect(model).toHaveValue('pro-flash');
-	await expect(model.getByRole('button')).toHaveText('Pro Flash');
+	await expect(model.getByRole('button')).toHaveText('Native-size art (Pro Flash)');
 	const generate = panel.getByRole('button', { name: 'Generate State', exact: true });
 	await expect(generate).toBeEnabled();
 	await expect(panel.locator('.state-footer strong')).toHaveText(price);

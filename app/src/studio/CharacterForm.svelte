@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { characterModelHelp, characterModelLabels, modelLabel } from './modelLabels.ts';
 	import { onMount, tick } from 'svelte';
 	import { SegmentedControl } from '@shilo/bronze-ui/svelte';
 	import Help from './Help.svelte';
@@ -92,18 +93,6 @@
 		Pale: 'create.form.traitOptions.pale'
 	};
 	const optionText = (option: string) => (OPTION_TEXT[option] ? t(OPTION_TEXT[option]) : option);
-	const MODEL_TEXT: Record<CharacterModel, { label: WhisperKey; help: WhisperKey }> = {
-		v3: { label: 'create.form.models.v3.label', help: 'create.form.models.v3.help' },
-		standard: {
-			label: 'create.form.models.standard.label',
-			help: 'create.form.models.standard.help'
-		},
-		pro: { label: 'create.form.models.pro.label', help: 'create.form.models.pro.help' },
-		'pro-flash': {
-			label: 'create.form.models.proFlash.label',
-			help: 'create.form.models.proFlash.help'
-		}
-	};
 	const modelId = $derived(
 		MODEL_IDS.includes(d.model as CharacterModel) ? (d.model as CharacterModel) : 'v3'
 	);
@@ -143,7 +132,7 @@
 	);
 	const advancedNote = $derived(
 		[
-			model === MODELS.v3 ? '' : t(MODEL_TEXT[modelId].label),
+			model === MODELS.v3 ? '' : modelLabel(characterModelLabels, d.model ?? 'v3'),
 			model.styleHints && d.outline
 				? t('create.form.outlineNote', {
 						outline: styleText(
@@ -527,7 +516,10 @@
 						aria-label={t('create.form.model')}
 						value={d.model ?? 'v3'}
 						onchange={(e) => (d.model = e.currentTarget.value as CharacterModel)}
-						>{#each MODEL_IDS as id (id)}<option value={id}>{t(MODEL_TEXT[id].label)}</option
+						>{#if d.model && !Object.hasOwn(characterModelLabels, d.model)}
+							<option value={d.model} disabled>{d.model}</option>
+						{/if}{#each MODEL_IDS as id (id)}<option value={id}
+								>{t(characterModelLabels[id])}</option
 							>{/each}</select
 					>
 				</div>
@@ -564,15 +556,15 @@
 								>{/each}</select
 						>
 					</div>
-				{:else}
-					<p class="faint small">
+				{/if}
+				<!-- An unknown saved model keeps its own name in the list; V3's help and sizes would misdescribe it. -->
+				{#if modelId === (d.model ?? 'v3')}<p class="faint small">
 						{t('create.form.modelSummary', {
-							help: t(MODEL_TEXT[modelId].help),
+							help: t(characterModelHelp[modelId]),
 							min: model.body.min,
 							max: model.body.max
 						})}
-					</p>
-				{/if}
+					</p>{/if}
 				<div class="trait-row">
 					<Help
 						title={t('generationDetails.settings.seed')}
@@ -763,9 +755,8 @@
 	}
 	.advanced-note {
 		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
+		white-space: normal;
 		font-weight: 400;
 		font-size: var(--fs-sm);
 	}

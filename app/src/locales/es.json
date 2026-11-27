@@ -2564,20 +2564,20 @@
 			},
 			"models": {
 				"v3": {
-					"label": "V3",
-					"help": "Proporciones equilibradas."
+					"label": "Controles de estilo (V3)",
+					"help": "Elige el contorno y el detalle de los sprites creados a partir de texto."
 				},
 				"standard": {
-					"label": "Estándar",
+					"label": "Con plantilla (Standard)",
 					"help": "Dibuja ocho vistas a partir de una plantilla o de tu sprite visto de frente."
 				},
 				"pro": {
-					"label": "Pro",
-					"help": "Sigue el prompt con más fidelidad, pero cuesta varias veces más."
+					"label": "Texto y referencia (Pro)",
+					"help": "Usa solo texto o añade una imagen que guíe el estilo."
 				},
 				"proFlash": {
-					"label": "Pro Flash",
-					"help": "Estilo chibi, con cabeza grande y piernas cortas. Cuesta aproximadamente el triple."
+					"label": "Tamaño nativo (Pro Flash)",
+					"help": "Dibuja un sprite de estilo chibi y crea las demás vistas con V3."
 				}
 			},
 			"outlines": {
@@ -2850,13 +2850,13 @@
 		"describeMotion": "Describe el movimiento",
 		"motionOnly": "Describe solo el movimiento del cuerpo. Añade las armas y los accesorios como objetos.",
 		"motionModel": "Modelo de movimiento",
-		"motionModelHelp": "Skeleton v3 usa las mismas poses para el cuerpo y el equipo. V3 y PixMiniMax dibujan primero el cuerpo. Después, PixelDoll detecta las poses para el equipo.",
+		"motionModelHelp": "Skeleton V3 usa las mismas poses para el cuerpo y el equipo. V3 y PixMiniMax dibujan primero el cuerpo. Después, PixelDoll detecta las poses para el equipo.",
 		"itemDrawing": "Objetos en esta animación",
 		"itemDrawingDefault": "Predeterminado ({method})",
 		"models": {
-			"skeletonV3": "Skeleton V3",
-			"v3": "V3",
-			"pixminimax": "PixMiniMax"
+			"skeletonV3": "Poses compartidas (Skeleton V3)",
+			"v3": "Animaciones cortas (V3)",
+			"pixminimax": "Animaciones más largas (PixMiniMax)"
 		},
 		"frames": "Fotogramas",
 		"framesHelp": "Las opciones encajan con este modelo y el lienzo del personaje ({canvas} px). La opción predeterminada mantiene la cantidad de fotogramas predefinida de PixelDoll.",
@@ -3110,7 +3110,9 @@
 		"background": "Puedes cerrar esto y seguir trabajando. Te avisaremos cuando esté listo.",
 		"readyToReview": "Puedes revisar {name}.",
 		"failedOpen": "{name} necesita tu atención. Ábrelo para ver por qué.",
-		"generatingProgress": "Generando estado… {done}/{total}"
+		"generatingProgress": "Generando estado… {done}/{total}",
+		"pixenModel": "Edición solo con texto (Pixen)",
+		"modelHelp": "Pro puede usar texto y una referencia. Pro Flash usa uno de los dos. Pixen solo usa texto."
 	},
 	"stateJointFit": {
 		"busy": "Ya se están midiendo las articulaciones. Vuelve a intentarlo cuando termine.",
@@ -3507,7 +3509,7 @@
 		},
 		"someMoves": "{covered} de {n} animaciones",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Pro Flash calculado como Pro",
+		"flashAsPro": "Calculado como Pro",
 		"stateAssumed": "Según tu configuración de estados",
 		"recordedUsage": "Uso registrado",
 		"savedArtworkOnly": "Solo arte guardado",

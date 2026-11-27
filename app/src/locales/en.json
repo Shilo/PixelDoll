@@ -2564,20 +2564,20 @@
 			},
 			"models": {
 				"v3": {
-					"label": "V3",
-					"help": "Balanced proportions."
+					"label": "Style controls (V3)",
+					"help": "Choose the outline and detail for sprites drawn from text."
 				},
 				"standard": {
-					"label": "Standard",
+					"label": "Template-based (Standard)",
 					"help": "Draws eight views using a template or your front-facing sprite."
 				},
 				"pro": {
-					"label": "Pro",
-					"help": "Follows the prompt more closely, at several times the cost."
+					"label": "Text and reference (Pro)",
+					"help": "Use text alone or add artwork to guide the style."
 				},
 				"proFlash": {
-					"label": "Pro Flash",
-					"help": "A chibi style with a big head and short legs, at about three times the cost."
+					"label": "Native-size art (Pro Flash)",
+					"help": "Draws a chibi-style sprite and uses V3 for the other views."
 				}
 			},
 			"outlines": {
@@ -2850,13 +2850,13 @@
 		"describeMotion": "Describe the motion",
 		"motionOnly": "Describe body motion only. Add weapons and props as items.",
 		"motionModel": "Motion model",
-		"motionModelHelp": "Skeleton v3 uses shared poses for the body and equipment. V3 and PixMiniMax draw the body first, then PixelDoll finds poses for equipment.",
+		"motionModelHelp": "Skeleton V3 uses shared poses for the body and equipment. V3 and PixMiniMax draw the body first, then PixelDoll finds poses for equipment.",
 		"itemDrawing": "Items on this move",
 		"itemDrawingDefault": "Default ({method})",
 		"models": {
-			"skeletonV3": "Skeleton V3",
-			"v3": "V3",
-			"pixminimax": "PixMiniMax"
+			"skeletonV3": "Shared poses (Skeleton V3)",
+			"v3": "Short moves (V3)",
+			"pixminimax": "Longer moves (PixMiniMax)"
 		},
 		"frames": "Frames",
 		"framesHelp": "Choices fit this model and the character's {canvas} px canvas. The default keeps PixelDoll's preset frame count.",
@@ -3110,7 +3110,9 @@
 		"background": "You can close this and keep working. You’ll be notified when it’s ready.",
 		"readyToReview": "{name} is ready to review.",
 		"failedOpen": "{name} needs attention. Open it to see why.",
-		"generatingProgress": "Generating State… {done}/{total}"
+		"generatingProgress": "Generating State… {done}/{total}",
+		"pixenModel": "Text-only edits (Pixen)",
+		"modelHelp": "Pro can use text and a reference. Pro Flash uses one or the other. Pixen uses text only."
 	},
 	"stateJointFit": {
 		"busy": "Joint fitting is already in progress. Try again when it finishes.",
@@ -3507,7 +3509,7 @@
 		},
 		"someMoves": "{covered} of {n} moves",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Pro Flash priced as Pro",
+		"flashAsPro": "Priced as Pro",
 		"stateAssumed": "From your State settings",
 		"recordedUsage": "Recorded usage",
 		"savedArtworkOnly": "Saved artwork only",

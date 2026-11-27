@@ -2492,20 +2492,20 @@
 			},
 			"models": {
 				"v3": {
-					"label": "V3",
-					"help": "バランスの取れた頭身です。"
+					"label": "スタイル調整 (V3)",
+					"help": "テキストから描くスプライトの輪郭線と細かさを選べます。"
 				},
 				"standard": {
-					"label": "スタンダード",
+					"label": "テンプレートを使用 (Standard)",
 					"help": "テンプレートまたは正面を向いたスプライトを使って、8方向の画像を描きます。"
 				},
 				"pro": {
-					"label": "Pro",
-					"help": "プロンプトにより忠実に従いますが、費用は数倍かかります。"
+					"label": "テキストと参照画像 (Pro)",
+					"help": "テキストだけでも、スタイルの参考になる画像を添えても使えます。"
 				},
 				"proFlash": {
-					"label": "Pro Flash",
-					"help": "頭が大きく脚が短いちびキャラのスタイルで、費用は約3倍です。"
+					"label": "ネイティブサイズ (Pro Flash)",
+					"help": "ちびキャラ風のスプライトを描き、V3で残りの向きを作ります。"
 				}
 			},
 			"outlines": {
@@ -2773,13 +2773,13 @@
 		"describeMotion": "動きを説明",
 		"motionOnly": "体の動きだけを説明してください。武器や小道具はアイテムとして追加します。",
 		"motionModel": "モーションのモデル",
-		"motionModelHelp": "Skeleton v3 は体と装備に同じポーズを使います。V3 と PixMiniMax は先に体を描き、その後 PixelDoll が装備用のポーズを検出します。",
+		"motionModelHelp": "Skeleton V3 は体と装備に同じポーズを使います。V3 と PixMiniMax は先に体を描き、その後 PixelDoll が装備用のポーズを検出します。",
 		"itemDrawing": "このモーションのアイテム",
 		"itemDrawingDefault": "デフォルト（{method}）",
 		"models": {
-			"skeletonV3": "Skeleton V3",
-			"v3": "V3",
-			"pixminimax": "PixMiniMax"
+			"skeletonV3": "ポーズを共有 (Skeleton V3)",
+			"v3": "短いモーション (V3)",
+			"pixminimax": "長いモーション (PixMiniMax)"
 		},
 		"frames": "フレーム",
 		"framesHelp": "選択肢はこのモデルとキャラクターのキャンバス（{canvas} px）に合わせて変わります。デフォルトでは PixelDoll のプリセットのフレーム数を使用します。",
@@ -3029,7 +3029,9 @@
 		"background": "閉じて作業を続けられます。完成したらお知らせします。",
 		"readyToReview": "{name}を確認できます。",
 		"failedOpen": "{name}の確認が必要です。開いて理由を確認してください。",
-		"generatingProgress": "ステートを生成中… {done}/{total}"
+		"generatingProgress": "ステートを生成中… {done}/{total}",
+		"pixenModel": "テキストのみで編集 (Pixen)",
+		"modelHelp": "Proはテキストと参照画像を併用できます。Pro Flashはどちらか一方、Pixenはテキストのみを使います。"
 	},
 	"stateJointFit": {
 		"busy": "関節を計測中です。完了してからもう一度お試しください。",
@@ -3408,7 +3410,7 @@
 		},
 		"someMoves": "{n}モーション中{covered}個",
 		"stateSetting": "{n}・{route}",
-		"flashAsPro": "Pro Flash は Pro として計算",
+		"flashAsPro": "Pro として計算",
 		"stateAssumed": "ステートの設定から",
 		"recordedUsage": "記録された使用量",
 		"savedArtworkOnly": "保存済みのアートのみ",

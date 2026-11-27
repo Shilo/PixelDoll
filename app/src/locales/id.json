@@ -2492,20 +2492,20 @@
 			},
 			"models": {
 				"v3": {
-					"label": "V3",
-					"help": "Proporsi seimbang."
+					"label": "Kontrol gaya (V3)",
+					"help": "Pilih garis tepi dan detail untuk sprite yang dibuat dari teks."
 				},
 				"standard": {
-					"label": "Standar",
+					"label": "Dengan templat (Standard)",
 					"help": "Menggambar delapan tampilan menggunakan templat atau sprite yang menghadap ke depan."
 				},
 				"pro": {
-					"label": "Pro",
-					"help": "Mengikuti prompt lebih dekat, dengan biaya beberapa kali lipat."
+					"label": "Teks dan referensi (Pro)",
+					"help": "Gunakan teks saja atau tambahkan gambar untuk memandu gaya."
 				},
 				"proFlash": {
-					"label": "Pro Flash",
-					"help": "Gaya chibi berkepala besar dan berkaki pendek, dengan biaya sekitar tiga kali lipat."
+					"label": "Ukuran asli (Pro Flash)",
+					"help": "Menggambar sprite bergaya chibi dan memakai V3 untuk tampilan lainnya."
 				}
 			},
 			"outlines": {
@@ -2773,13 +2773,13 @@
 		"describeMotion": "Deskripsikan gerakannya",
 		"motionOnly": "Jelaskan gerakan tubuh saja. Tambahkan senjata dan properti sebagai item.",
 		"motionModel": "Model gerakan",
-		"motionModelHelp": "Skeleton v3 memakai pose yang sama untuk tubuh dan perlengkapan. V3 dan PixMiniMax menggambar tubuh terlebih dahulu, lalu PixelDoll mendeteksi pose untuk perlengkapan.",
+		"motionModelHelp": "Skeleton V3 memakai pose yang sama untuk tubuh dan perlengkapan. V3 dan PixMiniMax menggambar tubuh terlebih dahulu, lalu PixelDoll mendeteksi pose untuk perlengkapan.",
 		"itemDrawing": "Item pada animasi ini",
 		"itemDrawingDefault": "Default ({method})",
 		"models": {
-			"skeletonV3": "Skeleton V3",
-			"v3": "V3",
-			"pixminimax": "PixMiniMax"
+			"skeletonV3": "Pose bersama (Skeleton V3)",
+			"v3": "Animasi pendek (V3)",
+			"pixminimax": "Animasi lebih panjang (PixMiniMax)"
 		},
 		"frames": "Frame",
 		"framesHelp": "Pilihannya sesuai dengan model ini dan kanvas karakter ({canvas} px). Opsi default memakai jumlah frame bawaan PixelDoll.",
@@ -3029,7 +3029,9 @@
 		"background": "Anda dapat menutup ini dan terus bekerja. Anda akan diberi tahu saat sudah siap.",
 		"readyToReview": "{name} siap ditinjau.",
 		"failedOpen": "{name} perlu perhatian. Buka untuk melihat alasannya.",
-		"generatingProgress": "Menghasilkan keadaan… {done}/{total}"
+		"generatingProgress": "Menghasilkan keadaan… {done}/{total}",
+		"pixenModel": "Edit hanya dengan teks (Pixen)",
+		"modelHelp": "Pro bisa memakai teks dan referensi. Pro Flash memakai salah satunya. Pixen hanya memakai teks."
 	},
 	"stateJointFit": {
 		"busy": "Pengukuran sendi sedang berlangsung. Coba lagi setelah selesai.",
@@ -3408,7 +3410,7 @@
 		},
 		"someMoves": "{covered} dari {n} animasi",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Pro Flash dihitung sebagai Pro",
+		"flashAsPro": "Dihitung sebagai Pro",
 		"stateAssumed": "Dari pengaturan Keadaan Anda",
 		"recordedUsage": "Penggunaan tercatat",
 		"savedArtworkOnly": "Hanya gambar tersimpan",
