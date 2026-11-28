@@ -18,13 +18,8 @@
 	import { errorMessage } from '../lib/message.ts';
 	import { displayMessage } from '../lib/i18n.ts';
 	import { displayMove } from './displayMove.ts';
-	import {
-		characterModelHelp,
-		characterModelLabels,
-		modelLabel,
-		moveModelLabels,
-		stateModelLabels
-	} from './modelLabels.ts';
+	import ModelPicker from './ModelPicker.svelte';
+	import { characterPrices, choiceLabel } from './modelPickers.ts';
 	import { currentCreationSettings, currentItemDrawing } from './settingsDefaults.svelte.ts';
 	import { closeSettingsCost, settingsNavigation } from './settingsNavigation.svelte.ts';
 	import { characterDraftWithDefaults } from './creationSettings.ts';
@@ -560,21 +555,15 @@
 							</div>{/if}
 						<!-- Model is an advanced choice in New character too, so the planner keeps it in Details. -->
 						{#if scope === 'new'}<div class="control model-control">
-								<label for="cost-character-model">{t('create.form.model')}</label>
-								<select
+								<label for="cost-character-model">{t('modelPicker.title')}</label>
+								<ModelPicker
+									picker="character"
 									id="cost-character-model"
-									class="bu-input"
-									aria-describedby="cost-character-model-help"
 									value={plan.model}
-									onchange={(e) => chooseModel(e.currentTarget.value as CharacterModel)}
-								>
-									{#each MODEL_IDS as model (model)}<option value={model}
-											>{t(characterModelLabels[model])}</option
-										>{/each}
-								</select>
-								<span id="cost-character-model-help" class="faint small"
-									>{t(characterModelHelp[plan.model])}</span
-								>
+									prices={characterPrices({ ...creation, body: plan.body }, true)}
+									alike
+									onpick={chooseModel}
+								/>
 							</div>{/if}
 						<div class="line">
 							<span class="label"
@@ -609,7 +598,7 @@
 														model:
 															row.model === 'import'
 																? t('costSheet.imported')
-																: modelLabel(moveModelLabels, row.model)
+																: choiceLabel('move', row.model)
 													})}</span
 												></span
 											>{@render cost(row.gens)}</summary
@@ -698,8 +687,8 @@
 										t('costSheet.stateSetting', {
 											count: inputs.states,
 											n: formatNumber(inputs.states),
-											route: modelLabel(
-												stateModelLabels,
+											route: choiceLabel(
+												'state',
 												result.states.route === 'managed' ? 'pro' : result.states.route
 											)
 										}),

@@ -23,6 +23,7 @@ import {
 	type Page,
 	type TestInfo
 } from '@playwright/test';
+import { modelPicker } from './model-picker.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { unzip, zip } from '../../src/lib/store/zip.ts';
@@ -1123,17 +1124,17 @@ test('Settings saves creation choices across reload and resets them by scope', a
 		await tab.getByRole('button', { name: 'Settings…', exact: true }).click();
 	};
 	const choices = [
-		['Character', 'character-model', 'pro', 'v3', 'select'],
+		['Character', 'character-model', 'pro', 'v3', 'picker'],
 		['Character', 'body-size', '68', '64', 'input'],
 		['Character', 'frame-size', 'custom', 'auto', 'select'],
 		['Character', 'custom-frame', '112', null, 'input'],
 		['Character', 'direction-presets', 'four', 'eight', 'select'],
 		['Character', 'base-clothing', 'none', 'underwear', 'select'],
-		['Move', 'move-model', 'v3', 'skeleton-v3', 'select'],
+		['Move', 'move-model', 'v3', 'skeleton-v3', 'picker'],
 		['Move', 'move-frames', '6', 'auto', 'select'],
-		['Move', 'item-drawing', 'sheet', 'skeleton', 'select'],
-		['State', 'state-model', 'pixen', 'pro', 'select'],
-		['Item', 'item-method', 'anchor', 'auto', 'select']
+		['Move', 'item-drawing', 'sheet', 'skeleton', 'picker'],
+		['State', 'state-model', 'pixen', 'pro', 'picker'],
+		['Item', 'item-method', 'anchor', 'auto', 'picker']
 	] as const;
 	const controlAt = async (section: string, field: string, tab = page) => {
 		const settings = sheet(tab);
@@ -1141,13 +1142,15 @@ test('Settings saves creation choices across reload and resets them by scope', a
 			.getByRole('navigation', { name: 'Settings', exact: true })
 			.getByRole('button', { name: section, exact: true });
 		if ((await sectionButton.getAttribute('aria-current')) !== 'page') await sectionButton.click();
-		return settings.locator(`[data-setting="${field}"] :is(select, input)`);
+		return settings.locator(`[data-setting="${field}"] :is(select, input, .model-trigger)`);
 	};
 	const assertChoices = async (saved: boolean, tab = page) => {
-		for (const [section, field, value, initial] of choices) {
+		for (const [section, field, value, initial, tag] of choices) {
 			const control = await controlAt(section, field, tab);
 			const expected = saved ? value : initial;
 			if (expected === null) await expect(control).toHaveCount(0);
+			// An AI model picker holds its chosen ID as the trigger's value.
+			else if (tag === 'picker') await expect(control).toHaveAttribute('value', expected);
 			else await expect(control).toHaveValue(expected);
 		}
 	};
@@ -1156,15 +1159,12 @@ test('Settings saves creation choices across reload and resets them by scope', a
 	await openSettings();
 	await controlAt('Character', 'character-model');
 	await expect(settings.locator('[data-setting] > label')).toHaveText([
-		'Model',
+		'AI model',
 		'Body size',
 		'Frame size',
 		'Direction',
 		'Base clothing'
 	]);
-	// base-select draws its picker icon inside the field, so the shared inset keeps the caret at the edge.
-	if (await page.evaluate(() => CSS.supports('appearance', 'base-select')))
-		await expect(await controlAt('Character', 'character-model')).toHaveCSS('padding-right', '8px');
 	await controlAt('Move', 'move-model');
 	await expect(
 		settings.getByRole('combobox', { name: 'Frames', exact: true }).locator('option:checked')
@@ -1173,16 +1173,16 @@ test('Settings saves creation choices across reload and resets them by scope', a
 		settings.getByText(/Walking and custom moves usually start at 8 frames/)
 	).toBeVisible();
 	const itemMethod = await controlAt('Item', 'item-method');
-	await expect(itemMethod.locator('option:checked')).toHaveText('Automatic');
-	await expect(
-		settings.getByText('Uses Skeleton posing when supported. Otherwise, uses Frame editing.')
-	).toBeVisible();
+	await expect(itemMethod).toHaveAccessibleName('AI model: Choose for me, Automatic');
 	await assertChoices(false);
 	for (const [section, field, value, , tag] of choices) {
 		const control = await controlAt(section, field);
 		if (tag === 'input') {
 			await control.fill(value);
 			await control.press('Tab');
+		} else if (tag === 'picker') {
+			await control.click();
+			await page.locator(`.model-menu:popover-open [role=menuitemradio][value="${value}"]`).click();
 		} else await control.selectOption(value);
 	}
 	const suggestions = (tab = page) =>
@@ -1237,15 +1237,13 @@ test('Settings saves creation choices across reload and resets them by scope', a
 		.getByRole('alertdialog', { name: 'Reset Item settings?' })
 		.getByRole('button', { name: 'Reset this page', exact: true })
 		.click();
-	await expect(settings.getByRole('combobox', { name: 'Animation method' })).toHaveValue('auto');
-	await expect(sheet(second).getByRole('combobox', { name: 'Animation method' })).toHaveValue(
-		'auto'
-	);
+	await expect(modelPicker(settings)).toHaveAttribute('value', 'auto');
+	await expect(modelPicker(sheet(second))).toHaveAttribute('value', 'auto');
 	await expect(titles(second).first()).toHaveValue('iron knight helmet');
 	await picker.selectOption('hair');
 	await expect(titles().first()).toHaveValue('short spiky hair');
 	await second.close();
-	await expect(await controlAt('Character', 'character-model')).toHaveValue('pro');
+	await expect(await controlAt('Character', 'character-model')).toHaveAttribute('value', 'pro');
 	await expect(titles().first()).toHaveValue('Saved look');
 	const frame = await controlAt('Character', 'custom-frame');
 	await frame.fill('72');
@@ -4230,9 +4228,7 @@ test('Advanced picks a qualified template for a registered character and shows i
 	await expect(pill).not.toHaveAttribute('data-described');
 	await expect(move.getByText(/getting-up skeleton-v3 template/)).toBeVisible();
 	// The picker belongs to Skeleton V3 alone.
-	await move
-		.getByRole('combobox', { name: 'Motion model', exact: true })
-		.selectOption('pixminimax');
+	await modelPicker(move).selectOption('pixminimax');
 	await expect(move.getByRole('combobox', { name: 'More templates', exact: true })).toHaveCount(0);
 });
 
@@ -4308,7 +4304,9 @@ test('New item submits with Ctrl+Enter or Cmd+Enter without replacing plain Retu
 	await newItem(page, 'Head');
 	await page.getByRole('button', { name: 'Copy the demo body', exact: true }).click();
 	const item = page.getByRole('dialog', { name: 'New item', exact: true });
-	await expect(item.getByRole('status').filter({ hasText: 'Using Frame editing' })).toBeVisible();
+	await expect(
+		item.getByRole('status').filter({ hasText: 'Using Draw on standing views' })
+	).toBeVisible();
 	const prompt = item.getByRole('textbox', { name: 'What is it?', exact: true });
 	const make = item.getByRole('button', { name: /^Make/ });
 	const connect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
@@ -5023,21 +5021,22 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await description.fill('jumping in place');
 	const advanced = move.getByRole('button', { name: /^Advanced/ });
 	await advanced.click();
-	const model = move.getByRole('combobox', { name: 'Motion model' });
+	const model = modelPicker(move);
 	const slider = move.getByRole('slider', { name: 'Frames' });
-	await expect(model).toHaveValue('skeleton-v3');
-	await expect(model.getByRole('option')).toHaveText([
-		'Longer moves (PixMiniMax)',
-		'Shared poses (Skeleton V3)',
-		'Short moves (V3)'
-	]);
-	// The open list prices each model; the closed field keeps only the chosen name, and Generate shows the same price.
-	await model.click();
-	const listed = model.getByRole('option', { name: /^Longer moves \(PixMiniMax\) ~\d+ gens$/ });
-	const price = (await listed.locator('.model-cost').textContent())!;
+	await expect(model).toHaveAttribute('value', 'skeleton-v3');
+	// The open list prices each model; the closed field keeps only the chosen use, and Generate shows the same price.
+	await model.open();
+	await expect(model.rows).toHaveCount(3);
+	const listed = model.menu.locator('[value="pixminimax"]');
+	await expect(listed).toHaveAccessibleName(/^Complex actions, PixMiniMax, ~\d+ gens/);
+	await expect(model.menu.locator('[value="skeleton-v3"]')).toHaveAccessibleName(
+		/^Pose-guided motion, Skeleton V3, .*Recommended/
+	);
+	await expect(model.menu.locator('[value="v3"]')).toHaveAccessibleName(/^Simple actions, V3, /);
+	const price = (await listed.locator('.row-price').textContent())!;
 	await listed.click();
-	await expect(model).toHaveValue('pixminimax');
-	await expect(model.getByRole('button')).toHaveText('Longer moves (PixMiniMax)');
+	await expect(model).toHaveAttribute('value', 'pixminimax');
+	await expect(model).toContainText('Complex actions');
 	await expect(move.getByRole('button', { name: /^Generate / })).toContainText(price);
 	await model.selectOption('skeleton-v3');
 	await slider.press('Home');
@@ -5081,7 +5080,7 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await defaultsTab.close();
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	await expect(description).toHaveValue('jumping in place');
-	await expect(model).toHaveValue('skeleton-v3');
+	await expect(model).toHaveAttribute('value', 'skeleton-v3');
 	await expect(move.getByRole('checkbox', { name: new RegExp(vest.name) })).toHaveCount(0);
 	await expect(applied).toHaveCount(0);
 	await cast.click();
@@ -5109,7 +5108,7 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await cast.click();
 	await expect(slider).toHaveAttribute('aria-valuetext', '6 frames');
 	await advanced.click();
-	await expect(model).toHaveValue('v3');
+	await expect(model).toHaveAttribute('value', 'v3');
 	await model.selectOption('pixminimax');
 	await expect(move).toContainText(/Saved Frames is unavailable here.*Automatic \(8 frames\)/i);
 	await model.selectOption('v3');
@@ -5132,26 +5131,26 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
 	await openClipTool(page, /^Redraw/);
 	if (!(await model.isVisible())) await advanced.click();
-	await expect(model).toHaveValue('skeleton-v3');
+	await expect(model).toHaveAttribute('value', 'skeleton-v3');
 	await move.getByRole('button', { name: 'Close', exact: true }).click();
 	await equipmentMode(page, 'States');
 	await page.getByRole('button', { name: 'New State…', exact: true }).click();
 	const state = page.getByRole('dialog', { name: 'New State', exact: true });
 	await state.getByRole('switch', { name: 'Edit this pose' }).check();
-	await expect(state.getByRole('combobox', { name: 'Model', exact: true })).toHaveValue('pixen');
-	await state.getByRole('combobox', { name: 'Model', exact: true }).selectOption('pro');
+	await expect(modelPicker(state)).toHaveAttribute('value', 'pixen');
+	await modelPicker(state).selectOption('pro');
 	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: 'New State…', exact: true }).click();
 	await state.getByRole('switch', { name: 'Edit this pose' }).check();
-	await expect(state.getByRole('combobox', { name: 'Model', exact: true })).toHaveValue('pixen');
+	await expect(modelPicker(state)).toHaveAttribute('value', 'pixen');
 	await page.keyboard.press('Escape');
 	await newItem(page, 'Head');
 	const item = page.getByRole('dialog', { name: 'New item', exact: true });
-	await expect(item.getByRole('combobox', { name: 'Animation method' })).toHaveValue('anchor');
-	await item.getByRole('combobox', { name: 'Animation method' }).selectOption('skel');
+	await expect(modelPicker(item)).toHaveAttribute('value', 'anchor');
+	await modelPicker(item).selectOption('skel');
 	await page.keyboard.press('Escape');
 	await newItem(page, 'Head');
-	await expect(item.getByRole('combobox', { name: 'Animation method' })).toHaveValue('anchor');
+	await expect(modelPicker(item)).toHaveAttribute('value', 'anchor');
 	await page.keyboard.press('Escape');
 	await equipmentMode(page, 'Moves');
 	await page.locator('.project-btn').click();
@@ -8141,9 +8140,7 @@ async function generateNewSkeletonMove(page: Page, template: string) {
 	const sheet = page.getByRole('dialog', { name: 'New move', exact: true });
 	await sheet.getByRole('button', { name: template, exact: true }).click();
 	await sheet.getByRole('button', { name: /^Advanced/ }).click();
-	await sheet
-		.getByRole('combobox', { name: 'Motion model', exact: true })
-		.selectOption('skeleton-v3');
+	await modelPicker(sheet).selectOption('skeleton-v3');
 	await sheet.getByRole('button', { name: /^Generate / }).click();
 	return sheet;
 }
@@ -8548,25 +8545,23 @@ test('a custom move replacement keeps its name and reviews eligible equipment an
 	);
 	await expect(replace).toBeEnabled();
 	const advanced = sheet.getByRole('button', { name: /^Advanced/ });
-	await expect(advanced).toContainText('V3');
+	await expect(advanced).toContainText('Simple actions');
 	await expect(sheet.getByText('Kept: 8 frames', { exact: true })).toBeVisible();
-	await expect(
-		sheet.getByRole('combobox', { name: 'Motion model', exact: true })
-	).not.toBeVisible();
+	await expect(modelPicker(sheet)).not.toBeVisible();
 	await advanced.click();
 	await expect(sheet.getByRole('slider', { name: 'Frames', exact: true })).toHaveCount(0);
 	await expect(sheet.getByText('Kept: 8 frames', { exact: true })).toBeVisible();
-	const model = sheet.getByRole('combobox', { name: 'Motion model', exact: true });
-	await expect(model).toHaveValue('v3');
+	const model = modelPicker(sheet);
+	await expect(model).toHaveAttribute('value', 'v3');
 	await expect(sheet).toContainText('No items included');
 	await east.click();
-	await expect(model).toHaveValue('skeleton-v3');
+	await expect(model).toHaveAttribute('value', 'skeleton-v3');
 	await expect(sheet.getByRole('textbox', { name: 'Describe the replacement' })).toHaveValue(
 		'Step sideways and shift weight to the leading foot'
 	);
 	await model.selectOption('pixminimax');
 	await east.click();
-	await expect(model).toHaveValue('pixminimax');
+	await expect(model).toHaveAttribute('value', 'pixminimax');
 	await model.selectOption('skeleton-v3');
 	await expect(sheet.getByRole('button', { name: 'End frame', exact: true })).toBeDisabled();
 	const start = sheet.getByRole('button', { name: 'Start frame', exact: true });
@@ -8604,7 +8599,7 @@ test('a custom move replacement keeps its name and reviews eligible equipment an
 	await expect(loop).not.toBeChecked();
 	await expect(add.getByRole('slider', { name: 'Frames', exact: true })).toBeVisible();
 	const addAdvanced = add.getByRole('button', { name: /^Advanced/ });
-	const addModel = add.getByRole('combobox', { name: 'Motion model', exact: true });
+	const addModel = modelPicker(add);
 	if (!(await addModel.isVisible())) await addAdvanced.click();
 	await addModel.selectOption('v3');
 	const frameTabs = add.getByRole('tablist', { name: 'Start and end frames', exact: true });
@@ -8825,7 +8820,7 @@ test('targeted move replacement scopes views, estimates and retained drafts befo
 	await expect(sheet.getByRole('button', { name: /^Replace Walk views/ })).toContainText(
 		'Connect PixelLab'
 	);
-	const model = sheet.getByRole('combobox', { name: 'Motion model', exact: true });
+	const model = modelPicker(sheet);
 	if (!(await model.isVisible())) await sheet.getByRole('button', { name: /^Advanced/ }).click();
 	await expect(
 		sheet.getByRole('group', { name: 'Start and end frames East', exact: true })
@@ -11050,7 +11045,7 @@ test('move review gates item selection and shows live estimates without spending
 	await expect(review.getByText(/silhouette bottom differs up to 4 px/)).toBeVisible();
 	await review.getByRole('button', { name: /^Review Skeleton V3.*~/ }).click();
 	const retry = page.getByRole('dialog', { name: /^Redraw / });
-	await expect(retry.getByRole('combobox', { name: 'Motion model' })).toHaveValue('skeleton-v3');
+	await expect(modelPicker(retry)).toHaveAttribute('value', 'skeleton-v3');
 	await expect(retry.getByRole('switch', { name: 'Loop', exact: true })).not.toBeChecked();
 	await expect(retry.getByRole('button', { name: /^Replace Walk views/ })).toContainText('~6 gens');
 	await retry.getByRole('button', { name: 'Close', exact: true }).click();

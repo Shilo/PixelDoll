@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { characterModelHelp, characterModelLabels, modelLabel } from './modelLabels.ts';
+	import ModelPicker from './ModelPicker.svelte';
+	import { characterPrices, choiceLabel } from './modelPickers.ts';
 	import { onMount, tick } from 'svelte';
 	import { SegmentedControl } from '@shilo/bronze-ui/svelte';
 	import Help from './Help.svelte';
@@ -26,7 +27,6 @@
 		characterReference,
 		characterReferenceIssue,
 		DETAILS,
-		draftErrors,
 		isNudeBase,
 		MODEL_IDS,
 		MODELS,
@@ -132,7 +132,7 @@
 	);
 	const advancedNote = $derived(
 		[
-			model === MODELS.v3 ? '' : modelLabel(characterModelLabels, d.model ?? 'v3'),
+			model === MODELS.v3 ? '' : choiceLabel('character', d.model ?? 'v3'),
 			model.styleHints && d.outline
 				? t('create.form.outlineNote', {
 						outline: styleText(
@@ -157,7 +157,6 @@
 			.join(' · ')
 	);
 	const preset = $derived(presetOf(d));
-	const errors = $derived(draftErrors(d));
 	let promoted = $state<DirectionName | undefined>();
 	const announcement = $derived(
 		promoted ? t('create.form.ownView', { direction: displayDirectionShort(promoted) }) : ''
@@ -511,17 +510,13 @@
 			>
 			<div>
 				<div class="trait-row">
-					<Help title={t('create.form.model')} text={t('create.form.modelHelp')} /><select
-						class="bu-input input"
-						aria-label={t('create.form.model')}
+					<Help title={t('modelPicker.title')} text={t('create.form.modelHelp')} /><ModelPicker
+						picker="character"
 						value={d.model ?? 'v3'}
-						onchange={(e) => (d.model = e.currentTarget.value as CharacterModel)}
-						>{#if d.model && !Object.hasOwn(characterModelLabels, d.model)}
-							<option value={d.model} disabled>{d.model}</option>
-						{/if}{#each MODEL_IDS as id (id)}<option value={id}
-								>{t(characterModelLabels[id])}</option
-							>{/each}</select
-					>
+						prices={characterPrices(d)}
+						alike
+						onpick={(id) => (d.model = id)}
+					/>
 				</div>
 				{#if model.styleHints}
 					<div class="trait-row">
@@ -557,13 +552,9 @@
 						>
 					</div>
 				{/if}
-				<!-- An unknown saved model keeps its own name in the list; V3's help and sizes would misdescribe it. -->
+				<!-- An unknown saved model has no limits of its own to state; V3's would misdescribe it. -->
 				{#if modelId === (d.model ?? 'v3')}<p class="faint small">
-						{t('create.form.modelSummary', {
-							help: t(characterModelHelp[modelId]),
-							min: model.body.min,
-							max: model.body.max
-						})}
+						{t('create.form.modelBodySize', { min: model.body.min, max: model.body.max })}
 					</p>{/if}
 				<div class="trait-row">
 					<Help
@@ -582,7 +573,6 @@
 		</details>
 	</section>
 </div>
-{#if errors.length}<p class="creator-validation" role="status">{displayError(errors[0])}</p>{/if}
 
 <style>
 	.creator-grid {
@@ -764,14 +754,12 @@
 		padding-left: 0;
 		gap: 10px;
 	}
-	.creator-message,
-	.creator-validation {
+	.creator-message {
 		color: var(--text-2);
 		font-size: var(--fs-sm);
 		line-height: 1.5;
 		overflow-wrap: anywhere;
 	}
-	.creator-validation,
 	.field-error {
 		color: var(--danger-text, var(--text-2));
 	}

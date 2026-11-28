@@ -14,8 +14,8 @@
 	import Sheet from './Sheet.svelte';
 	import DirectionCompass from './DirectionCompass.svelte';
 	import Help from './Help.svelte';
-	import ModelSelect from './ModelSelect.svelte';
-	import { moveModelLabels, modelLabel } from './modelLabels.ts';
+	import ModelPicker from './ModelPicker.svelte';
+	import { choiceLabel, type OptionPrice } from './modelPickers.ts';
 	import Sprite from './Sprite.svelte';
 	import SourcePreview from './SourcePreview.svelte';
 	import PlaybackPicker from './experience/PlaybackPicker.svelte';
@@ -91,6 +91,7 @@
 		moveMotionFrames,
 		moveTemplate,
 		isAuthoredAction,
+		itemFitEstimates,
 		moveEstimate
 	} from './movePricing.ts';
 	import { MOVE_TEMPLATES } from '../lib/pixellab/routes.ts';
@@ -243,11 +244,6 @@
 	// Advanced is a second column on a centered sheet with room for two, and an accordion otherwise.
 	const roomy = new MediaQuery('min-width: 840px');
 	const sideBySide = $derived(roomy.current && (ui.size === 'expanded' || ui.size === 'medium'));
-	const ITEM_DRAWING_TEXT = {
-		anchor: 'creationSettings.itemDrawings.anchor',
-		skeleton: 'creationSettings.itemDrawings.skeleton',
-		sheet: 'creationSettings.itemDrawings.sheet'
-	} as const satisfies Record<ItemDrawing, WhisperKey>;
 	// Advanced starts open when a restored draft already changed something there, so no choice is hidden.
 	let advancedOpen = $state(
 		draft?.advancedOpen ??
@@ -301,7 +297,11 @@
 			: suggestions
 	);
 	let loopChoice = $state<boolean | undefined>(draft?.loop);
-	let itemDrawingChoice = $state<ItemDrawing | 'default' | undefined>(draft?.itemDrawing);
+	// A draft from before the choice was always shown may still say 'default': it meant Settings' method, even on a
+	// replacement whose saved move chose another.
+	let itemDrawingChoice = $state<ItemDrawing | undefined>(
+		draft?.itemDrawing === 'default' ? currentItemDrawing() : draft?.itemDrawing
+	);
 	const defaultItemDrawing = $derived(currentItemDrawing());
 	let frameReferences = $state<MoveFrameReferences<PickedReference>>(draft?.frameReferences ?? {});
 	let referenceDirection = $state<DirectionName>();
@@ -319,8 +319,9 @@
 			(replacing ? (savedMove?.moveLoop ?? savedMove?.loop) : undefined) ??
 			templateLoops(action)
 	);
+	// New moves start with Settings' method; the move keeps the method it is saved with.
 	const itemDrawing = $derived(
-		itemDrawingChoice ?? (replacing ? savedMove?.itemDrawing : undefined) ?? 'default'
+		itemDrawingChoice ?? (replacing ? savedMove?.itemDrawing : undefined) ?? defaultItemDrawing
 	);
 	const draftRegeneration = $derived.by(() => {
 		const reference = draft?.regeneration;
@@ -623,8 +624,8 @@
 	);
 	const advancedNote = $derived(
 		[
-			modelLabel(moveModelLabels, model),
-			itemDrawing === 'default' ? '' : t(ITEM_DRAWING_TEXT[itemDrawing]),
+			choiceLabel('move', model),
+			itemDrawing === defaultItemDrawing ? '' : choiceLabel('itemMove', itemDrawing),
 			targetDirs.some(
 				(direction) =>
 					frameReferences[direction]?.start ||
@@ -763,16 +764,64 @@
 		return moveEstimate(m, { ...motion, items: [], dirs: targetDirs });
 	}
 	const formEstimate = $derived(estimateFor(model, motion) ?? null);
-	function modelCost(option: MoveAnimationModel) {
+	function modelPrice(option: MoveAnimationModel): OptionPrice | undefined {
 		// Like Generate, a managed character's Skeleton V3 price waits for a connection to check its motion.
-		if (managedFor(option) && (!app.key || app.keyRejected)) return '';
+		if (managedFor(option) && (!app.key || app.keyRejected)) return { kind: 'connect' };
 		const estimate = estimateFor(option);
 		if (estimate === undefined)
-			return t(
-				accessFor(managedFor(option))?.error ? 'common.unavailable' : 'stateGeneration.quoting'
-			);
-		return estimate ? t('moves.estimate', { gens: formatNumber(Math.ceil(estimate.gens)) }) : '';
+			return { kind: accessFor(managedFor(option))?.error ? 'unavailable' : 'pending' };
+		if (!estimate) return;
+		// Whole generations, like the Generate button.
+		const gens = Math.ceil(estimate.gens);
+		return { kind: 'priced', min: gens, max: gens };
 	}
+	const modelPrices = $derived(
+		pricingModels
+			? Object.fromEntries(
+					moveModels.flatMap((option) => {
+						const price = modelPrice(option);
+						return price ? [[option, price]] : [];
+					})
+				)
+			: {}
+	);
+	// Fitting the worn items to this move is offered after it is made; each method's price is estimated here so the choice
+	// is informed. A plan that cannot be made yet shows as unavailable instead of a guess, and the cheapest is only marked
+	// when every method covers the same items and views.
+	let pricingItems = $state(false);
+	const itemFit = $derived.by(
+		(): { prices: Partial<Record<ItemDrawing, OptionPrice>>; comparable: boolean } => {
+			if (!pricingItems || !m || !id || !targetDirs.length || !formEstimate)
+				return { prices: {}, comparable: false };
+			const all = (price: OptionPrice) => ({
+				prices: Object.fromEntries(itemDrawings.map((option) => [option, price])),
+				comparable: false
+			});
+			try {
+				const worn = Object.values(doc.items).filter(
+					(item): item is string => !!item && item !== m.rig.baseItem
+				);
+				const fit = itemFitEstimates(m, { id, frames: formEstimate.frames }, targetDirs, worn);
+				if (!fit || itemDrawings.every((option) => !fit.gens[option])) return all({ kind: 'none' });
+				return {
+					prices: Object.fromEntries(
+						itemDrawings.map((option): [ItemDrawing, OptionPrice] => {
+							const gens = Math.ceil(fit.gens[option]);
+							return [
+								option,
+								option === 'sheet' && fit.sheetUnknown
+									? { kind: 'varies' }
+									: { kind: 'priced', min: gens, max: gens }
+							];
+						})
+					),
+					comparable: !fit.partial
+				};
+			} catch {
+				return all({ kind: 'unavailable' });
+			}
+		}
+	);
 	const dirs = $derived(targetDirs.length);
 	const specAccess = (spec: MoveSpec | undefined) => {
 		try {
@@ -1679,18 +1728,22 @@
 {#snippet advancedFields()}
 	<div class="advanced-field">
 		<div class="advanced-label">
-			<label for={`${advancedId}-model`}>{t('moveSheet.motionModel')}</label>
-			<Help iconOnly title={t('moveSheet.motionModel')} text={t('moveSheet.motionModelHelp')} />
+			<label for={`${advancedId}-model`}>{t('modelPicker.title')}</label>
+			<Help iconOnly title={t('modelPicker.title')} text={t('moveSheet.motionModelHelp')} />
 		</div>
-		<ModelSelect
+		<ModelPicker
+			picker="move"
 			id={`${advancedId}-model`}
 			value={model}
-			options={moveModels.map((option) => ({
-				value: option,
-				label: t(moveModelLabels[option]),
-				disabled: option !== model && !fitsKept(option)
-			}))}
-			cost={modelCost}
+			prices={modelPrices}
+			unavailable={Object.fromEntries(
+				moveModels
+					.filter((option) => option !== model && !fitsKept(option))
+					.map((option) => [
+						option,
+						t('modelPicker.keptFrames', { count: formatNumber(keptFrames ?? 0) })
+					])
+			)}
 			onopen={() => (pricingModels = true)}
 			onpick={chooseModel}
 		/>
@@ -1740,22 +1793,16 @@
 				text={t('creationSettings.itemDrawingHelp')}
 			/>
 		</div>
-		<select
+		<ModelPicker
+			picker="itemMove"
 			id={`${advancedId}-item-drawing`}
-			class="bu-select input"
 			value={itemDrawing}
-			onchange={(event) =>
-				(itemDrawingChoice = event.currentTarget.value as ItemDrawing | 'default')}
-		>
-			<option value="default"
-				>{t('moveSheet.itemDrawingDefault', {
-					method: t(ITEM_DRAWING_TEXT[defaultItemDrawing])
-				})}</option
-			>
-			{#each itemDrawings as option (option)}<option value={option}
-					>{t(ITEM_DRAWING_TEXT[option])}</option
-				>{/each}
-		</select>
+			prices={itemFit.prices}
+			compare={itemFit.comparable}
+			onopen={() => (pricingItems = true)}
+			onpick={(choice) => (itemDrawingChoice = choice)}
+		/>
+		<p class="faint small">{t('modelPicker.itemMoveNote')}</p>
 	</div>
 	{#if frameDirection && m}
 		{@const direction = frameDirection}
@@ -2122,7 +2169,7 @@
 		{@const review = skeletonReview.review}
 		<div class="form">
 			<p>
-				{nice(review.id)} · {t(moveModelLabels['skeleton-v3'])} · {t('moveSheet.framesValue', {
+				{nice(review.id)} · {choiceLabel('move', 'skeleton-v3')} · {t('moveSheet.framesValue', {
 					count: skeletonReview.estimate.frames
 				})}
 			</p>

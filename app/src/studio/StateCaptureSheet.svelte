@@ -32,7 +32,7 @@
 	import { errorMessage, LocalizedError, type Message } from '../lib/message.ts';
 	import { DEFAULT_MOVE, DIRECTIONS } from '../lib/rig/rig.ts';
 	import { moveLabel } from './model.ts';
-	import { moveModelLabels, stateModelLabels } from './modelLabels.ts';
+	import { choiceLabel, MODEL_NAMES, type OptionPrice } from './modelPickers.ts';
 	import { stateModels } from './creationSettings.ts';
 	import { displayMove } from './displayMove.ts';
 	import { ChevronRight, Import } from './icons.ts';
@@ -61,7 +61,7 @@
 		type PreparedState
 	} from './stateGeneration.ts';
 	import type { StateGenerationCost, StateGenerationModel } from './stateGenerationPlan.ts';
-	import ModelSelect from './ModelSelect.svelte';
+	import ModelPicker from './ModelPicker.svelte';
 	import { stateCostText } from './stateCost.ts';
 	import { ridingStatePlan } from './ridingStatePlan.ts';
 	import { generateState } from './stateJobs.svelte.ts';
@@ -430,12 +430,38 @@
 			}
 		);
 	}
-	function modelCost(option: StateGenerationModel) {
-		if (!connected || !modelCosts || !sameDraft(modelCosts.draft, listDraft())) return;
-		if (!modelCosts.costs) return t('stateGeneration.quoting');
-		const cost = modelCosts.costs[option];
-		return cost ? stateCostText(cost) : t('common.unavailable');
-	}
+	// While the list is open, a change to the draft prices the models again (priceModels skips an unchanged draft).
+	let listOpen = $state(false);
+	$effect(() => {
+		if (listOpen) priceModels();
+	});
+	const modelPrices = $derived.by((): Partial<Record<StateGenerationModel, OptionPrice>> => {
+		const all = (price: OptionPrice) =>
+			Object.fromEntries(stateModels.map((option) => [option, price]));
+		if (!connected) return all({ kind: 'connect' });
+		if (!modelCosts || !sameDraft(modelCosts.draft, listDraft())) return {};
+		const costs = modelCosts.costs;
+		if (!costs) return all({ kind: 'pending' });
+		return Object.fromEntries(
+			stateModels.map((option): [StateGenerationModel, OptionPrice] => {
+				// Pixen takes no picture, so a picture-only edit leaves it nothing to do.
+				if (option === 'pixen' && reference && !description.trim())
+					return [option, { kind: 'unfit' }];
+				const cost = costs[option];
+				return [
+					option,
+					cost
+						? {
+								kind: 'priced',
+								min: cost.minGenerations,
+								max: cost.maxGenerations,
+								fixed: cost.kind === 'fixed'
+							}
+						: { kind: 'unavailable' }
+				];
+			})
+		);
+	});
 
 	function generate() {
 		if (!quote || !formReady || busy) return;
@@ -602,28 +628,29 @@
 					{#if !modelEdited && savedModel !== undefined && initialModel !== savedModel}
 						<p class="notice warn small" role="status">
 							{t('creationSettings.fallback', {
-								setting: t('create.form.model'),
-								value: t(stateModelLabels.pro)
+								setting: t('modelPicker.title'),
+								value: choiceLabel('state', 'pro')
 							})}
 						</p>
 					{/if}
 					<details class="disclosure" bind:open={advancedOpen}>
 						<summary><ChevronRight size={14} />{t('common.advanced')}</summary>
-						<label class="field">
-							<span class="label">{t('create.form.model')}</span>
-							<ModelSelect
+						<div class="field">
+							<label class="label" for={`${formId}-model`}>{t('modelPicker.title')}</label>
+							<ModelPicker
+								picker="state"
+								id={`${formId}-model`}
 								value={model}
-								options={stateModels.map((value) => ({ value, label: t(stateModelLabels[value]) }))}
-								cost={modelCost}
-								onopen={priceModels}
+								prices={modelPrices}
+								onopen={() => (listOpen = true)}
+								onclose={() => (listOpen = false)}
 								onpick={(next) => {
 									modelEdited = true;
 									model = next;
 								}}
 								disabled={!!busy || referenceLoading}
 							/>
-						</label>
-						<p class="faint small">{t('stateGeneration.modelHelp')}</p>
+						</div>
 					</details>
 				{/if}
 				{#if quote}
@@ -636,7 +663,7 @@
 								</p>
 							{:else}
 								<p>{t('stateGeneration.localOnly')}</p>
-								{#if guided}<p>{t(moveModelLabels['skeleton-v3'])}</p>{/if}
+								{#if guided}<p>{MODEL_NAMES.skeletonV3}</p>{/if}
 							{/if}
 							{#if quote.plan.endpoint === '/transfer-outfit-v2'}<p>
 									{t('stateGeneration.transfer')}

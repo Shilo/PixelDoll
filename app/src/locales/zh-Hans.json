@@ -133,14 +133,7 @@
 		"saveFailed": "无法保存此选项。请重试。",
 		"incompatible": "请将帧数设为自动，或选择新模型支持的帧数。",
 		"framesHelp": "可用帧数取决于角色的画布大小。",
-		"methodHelp": "支持时使用「{pose}」，否则使用「{edit}」。",
-		"itemDrawing": "动作中的装备",
-		"itemDrawingHelp": "在动作帧上绘制会让装备贴合动作本身的画面。摆出单独的身体会单独为装备制作动画，因此可能偏移几个像素。一次绘制所有视图比摆姿势花费更多、比在动作帧上绘制花费更少，并且保存前你可以先检查结果。它适合 80 到 128 px、四个朝向的角色所穿戴的装备；其他装备会在动作帧上绘制，手持装备会摆出姿势。",
-		"itemDrawings": {
-			"anchor": "在动作帧上绘制",
-			"skeleton": "摆出单独的身体",
-			"sheet": "一次绘制所有视图"
-		}
+		"itemDrawingHelp": "在动作帧上绘制会让装备贴合动作本身的画面。摆出单独的身体会单独为装备制作动画，因此可能偏移几个像素。一次绘制所有视图比摆姿势花费更多、比在动作帧上绘制花费更少，并且保存前你可以先检查结果。它适合 80 到 128 px、四个朝向的角色所穿戴的装备；其他装备会在动作帧上绘制，手持装备会摆出姿势。"
 	},
 	"settings": {
 		"mountPreviewPlay": "播放坐骑预览",
@@ -2489,24 +2482,6 @@
 				"side": "横版 2 向",
 				"unique": "独立 8 向"
 			},
-			"models": {
-				"v3": {
-					"label": "风格控制 (V3)",
-					"help": "为用文字生成的精灵图选择描边和细节。"
-				},
-				"standard": {
-					"label": "基于模板 (Standard)",
-					"help": "使用模板或你的正面精灵图绘制八个方向的视图。"
-				},
-				"pro": {
-					"label": "文字和参考图 (Pro)",
-					"help": "可以只用文字，也可以添加图像来引导风格。"
-				},
-				"proFlash": {
-					"label": "原生尺寸 (Pro Flash)",
-					"help": "绘制一张 Q 版精灵图，再用 V3 生成其他朝向。"
-				}
-			},
 			"outlines": {
 				"default": "默认（黑色）"
 			},
@@ -2571,11 +2546,9 @@
 			"directionsHelp": "选择要保留和制作动画的视图。V3 首先创建全部八个原始视图。附带的镜像按钮会镜像水平配对的视图；蓝色镜像按钮标记派生视图，因此手会在那里互换（主手剑会出现在左手中）。使用独立 8 向创建的角色会保留每只手。关闭它会使用该视图的原始图像。若只需要一个朝向，请选择“横版 2 向”并关闭“西”。",
 			"directionPresets": "朝向预设",
 			"facingDirections": "朝向",
-			"model": "模型",
 			"modelHelp": "绘制角色的 PixelLab 模型。每个模型接受自己的身体尺寸和选项，因此控件会随之变化。每个模型都会以 V3 注册角色，因此动作和装备的工作方式相同。",
 			"outlineHelp": "Character V3 的描边风格指导。模型可能不会完全遵循。",
 			"detailHelp": "Character V3 的细节级别指导。模型可能不会完全遵循。",
-			"modelSummary": "{help} 身体尺寸 {min}–{max} px。",
 			"seedHelp": "控制角色生成的随机起点。稍后添加的动作会选择自己的种子。它不会随机化某个特定特征。留空可使用新种子。重复使用可能得到相似结果，但不保证像素完全相同。",
 			"random": "随机",
 			"enhanceError": {
@@ -2594,7 +2567,8 @@
 				"tooLarge": "请选择不超过 {max} × {max} 像素的参考图。",
 				"increaseBody": "增大身体尺寸以容纳此参考图，或选择更小的图像。",
 				"increaseFrame": "增大帧尺寸以容纳此参考图，或选择更小的精灵图。"
-			}
+			},
+			"modelBodySize": "基础身体尺寸：{min}–{max} px。"
 		},
 		"sheet": {
 			"gensRange": "{lo}–{hi} 次生成",
@@ -2618,7 +2592,8 @@
 			"estimated": "预计 {gens}",
 			"costTitle": "每个朝向的站立视图；之后可添加待机、行走和其他动作。缺少站立关节可能会略微增加费用",
 			"create": "创建角色",
-			"createAnyway": "仍然创建"
+			"createAnyway": "仍然创建",
+			"describeFirst": "请先描述你的角色"
 		}
 	},
 	"moveSheet": {
@@ -2771,15 +2746,8 @@
 		"templateUnavailable": "模板需要已注册到 PixelLab 的角色上的 Skeleton V3 动作，且不能有起始帧。",
 		"describeMotion": "描述动作",
 		"motionOnly": "只描述身体动作。武器和道具请通过装备添加。",
-		"motionModel": "运动模型",
 		"motionModelHelp": "Skeleton V3 为身体和装备使用相同的姿势。V3 和 PixMiniMax 会先绘制身体，再由 PixelDoll 检测装备所用的姿势。",
 		"itemDrawing": "此动作中的装备",
-		"itemDrawingDefault": "默认（{method}）",
-		"models": {
-			"skeletonV3": "共用姿势 (Skeleton V3)",
-			"v3": "短动作 (V3)",
-			"pixminimax": "更长动作 (PixMiniMax)"
-		},
 		"frames": "帧",
 		"framesHelp": "选项会随此模型和角色的画布（{canvas} px）变化。默认选项使用 PixelDoll 预设的帧数。",
 		"framesDefault": {
@@ -2871,14 +2839,6 @@
 		}
 	},
 	"newItem": {
-		"methods": {
-			"skel": {
-				"help": "先为站立视图换装一次，然后用角色的骨架（Skeleton animation V3）将该设计摆到每个动作上。各处保持同一设计；手持装备会跟随手部。"
-			},
-			"anchor": {
-				"help": "直接编辑每个动作的帧（Edit animation V2），并以站立设计为锚点。适用于摆姿势会严重弯曲装备的情况，例如僵硬的披风。之后的动作使用相同方法。"
-			}
-		},
 		"footNote": "约 {minutes} 分钟。你可以继续工作。",
 		"makeLabel": "制作装备",
 		"make": "制作",
@@ -2903,8 +2863,6 @@
 		"colorHint": "颜色提示",
 		"anyColor": "任意",
 		"checksNote": "一致性检查会自动运行。如果检测到问题，你可以选择保留装备或请求付费重试。未经你的请求，不会运行质量重试或修复。",
-		"method": "动画方法",
-		"automatic": "自动（{method}）",
 		"plan": "{calls} 次 PixelLab 调用 · {cells} 帧 · {route}。每个计划批次只运行一次。未通过的检查会等待你查看。",
 		"planCanvas": "{calls} 次 PixelLab 调用 · {cells} 帧 · {route} · {cell} px 画布，确保长武器不会被截断。每个计划批次只运行一次。未通过的检查会等待你查看。",
 		"swatches": {
@@ -3028,9 +2986,7 @@
 		"background": "你可以关闭此窗口继续工作。完成后会通知你。",
 		"readyToReview": "可以检查{name}了。",
 		"failedOpen": "{name}需要处理。打开查看原因。",
-		"generatingProgress": "正在生成状态… {done}/{total}",
-		"pixenModel": "仅文字编辑 (Pixen)",
-		"modelHelp": "Pro 可同时使用文字和参考图。Pro Flash 只能选其一。Pixen 只使用文字。"
+		"generatingProgress": "正在生成状态… {done}/{total}"
 	},
 	"stateJointFit": {
 		"busy": "正在测量关节。请在测量完成后重试。",
@@ -3763,5 +3719,131 @@
 		"addMoveBody": "为角色加入动画，例如 Idle、Walk 或 Attack。",
 		"addStateTitle": "添加状态",
 		"addStateBody": "创建一个**新的静止姿势**作为动作的起点，例如攻击的起手、行走中途或坐姿。"
+	},
+	"modelPicker": {
+		"title": "AI 模型",
+		"itemMoveTitle": "此动作中的装备",
+		"itemMoveSettingsTitle": "动作中的装备",
+		"automatic": "自动",
+		"recommended": "推荐",
+		"lowestCost": "成本最低",
+		"price": {
+			"pending": "正在查询费用…",
+			"unavailable": "不可用",
+			"connect": "连接后查看",
+			"varies": "因任务而异",
+			"none": "无需适配"
+		},
+		"itemMoveNote": "按当前穿戴的装备估算。新动作默认使用你在设置中的选择。",
+		"character": {
+			"v3": {
+				"label": "转向一致",
+				"detail": "角色转向时，手持装备等细节保持稳定。",
+				"con": "阴影偏重，颜色可能偏移。"
+			},
+			"pro": {
+				"label": "精确的角色设计",
+				"detail": "在每个朝向都遵循详细描述或草图。",
+				"con": "费用最高，且偏向 Q 版。"
+			},
+			"proFlash": {
+				"label": "低成本风格控制",
+				"detail": "以低于 Pro 的费用绘制有风格的正面视图，再由 V3 转向。",
+				"con": "只有正面应用风格，且偏向 Q 版。"
+			},
+			"standard": {
+				"label": "经济型风格化精灵",
+				"detail": "简单、风格化的精灵，比例不那么夸张。",
+				"con": "细节最少，体型受限。"
+			}
+		},
+		"move": {
+			"pixminimax": {
+				"label": "复杂动作",
+				"detail": "富有表现力的攻击和多段动作，最多 40 帧。",
+				"con": "可能改变角色朝向。"
+			},
+			"skeletonV3": {
+				"label": "姿势引导动作",
+				"detail": "遵循姿势序列，包括预设或导入的姿势。",
+				"con": "自定义动作需要额外渲染一次。"
+			},
+			"v3": {
+				"label": "简单动作",
+				"detail": "根据描述低成本生成短动作。",
+				"con": "可能出现类似烟雾的杂点。"
+			}
+		},
+		"state": {
+			"pro": {
+				"label": "精确调整姿势",
+				"detail": "在各视图中遵循详细指令，也可附加图片。",
+				"con": "每次请求费用最高。"
+			},
+			"proFlash": {
+				"label": "低成本姿势编辑",
+				"detail": "根据描述或图片以更低费用编辑姿势。",
+				"con": "可能漏掉姿势中的细节。"
+			},
+			"pixen": {
+				"label": "简单姿势编辑",
+				"detail": "以最低价格尝试简单的姿势变化。",
+				"con": "可能漏掉指令中的细节。"
+			}
+		},
+		"look": {
+			"pro": {
+				"label": "最精准的外观改造",
+				"detail": "遵循详细修改，还可同时使用图片。",
+				"con": "每次请求费用最高。"
+			},
+			"proFlash": {
+				"label": "低成本外观改造",
+				"detail": "根据描述以更低费用重做外观。",
+				"con": "只能使用文字。"
+			},
+			"pixen": {
+				"label": "最低成本草稿",
+				"detail": "以最低价格尝试简单的新外观。",
+				"con": "可能漏掉指令中的细节。"
+			}
+		},
+		"item": {
+			"auto": {
+				"label": "帮我选择",
+				"detail": "选择适合此装备和角色的适配方式。",
+				"con": "对适配方式的控制更少。"
+			},
+			"skel": {
+				"label": "在每个动作中复用",
+				"detail": "在站立视图上绘制一次设计，再为每个动作摆好姿势。",
+				"con": "装备可能略微错位。"
+			},
+			"anchor": {
+				"label": "画在站立视图上",
+				"detail": "直接在站立视图上绘制，贴合更紧密。",
+				"con": "后续动作通常费用更高。"
+			}
+		},
+		"itemMove": {
+			"anchor": {
+				"label": "最精确的贴合",
+				"detail": "直接在该动作自己的帧上绘制装备。",
+				"con": "通常费用更高。"
+			},
+			"skeleton": {
+				"label": "低成本贴合",
+				"detail": "让现有装备设计随角色动作摆出姿势。",
+				"con": "装备可能略微错位。"
+			},
+			"sheet": {
+				"label": "单图贴合",
+				"detail": "在一张图上绘制所有视图的穿戴装备，以节省费用。",
+				"con": "仅限 4 个朝向、80 到 128 px 的角色。"
+			}
+		},
+		"keptFrames": "无法匹配保留的 {count} 帧。",
+		"removePicture": "移除图片后才能使用此模型。",
+		"needsPoses": "此角色的此装备无法使用。"
 	}
 }

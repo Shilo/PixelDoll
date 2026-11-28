@@ -133,14 +133,7 @@
 		"saveFailed": "Pilihan ini tidak dapat disimpan. Coba lagi.",
 		"incompatible": "Pilih Otomatis atau jumlah bingkai yang didukung model baru.",
 		"framesHelp": "Jumlah bingkai yang tersedia bergantung pada ukuran kanvas karakter.",
-		"methodHelp": "Menggunakan {pose} jika didukung. Jika tidak, menggunakan {edit}.",
-		"itemDrawing": "Item pada animasi",
-		"itemDrawingHelp": "Menggambar pada frame animasi menyesuaikan item dengan gambar animasi itu sendiri. Memberi pose pada tubuh terpisah menganimasikan item secara tersendiri, sehingga item bisa bergeser beberapa piksel. Menggambar semua tampilan sekaligus lebih mahal daripada memberi pose dan lebih murah daripada menggambar pada frame animasi, dan Anda memeriksanya sebelum disimpan. Cocok untuk item yang dikenakan pada karakter empat arah berukuran 80 hingga 128 px; item lain digambar pada frame animasi, dan item yang dipegang diberi pose.",
-		"itemDrawings": {
-			"anchor": "Gambar pada frame animasi",
-			"skeleton": "Pose tubuh terpisah",
-			"sheet": "Gambar semua tampilan sekaligus"
-		}
+		"itemDrawingHelp": "Menggambar pada frame animasi menyesuaikan item dengan gambar animasi itu sendiri. Memberi pose pada tubuh terpisah menganimasikan item secara tersendiri, sehingga item bisa bergeser beberapa piksel. Menggambar semua tampilan sekaligus lebih mahal daripada memberi pose dan lebih murah daripada menggambar pada frame animasi, dan Anda memeriksanya sebelum disimpan. Cocok untuk item yang dikenakan pada karakter empat arah berukuran 80 hingga 128 px; item lain digambar pada frame animasi, dan item yang dipegang diberi pose."
 	},
 	"settings": {
 		"mountPreviewPlay": "Putar pratinjau tunggangan",
@@ -2489,24 +2482,6 @@
 				"side": "Gulir samping 2 arah",
 				"unique": "8 arah unik"
 			},
-			"models": {
-				"v3": {
-					"label": "Kontrol gaya (V3)",
-					"help": "Pilih garis tepi dan detail untuk sprite yang dibuat dari teks."
-				},
-				"standard": {
-					"label": "Dengan templat (Standard)",
-					"help": "Menggambar delapan tampilan menggunakan templat atau sprite yang menghadap ke depan."
-				},
-				"pro": {
-					"label": "Teks dan referensi (Pro)",
-					"help": "Gunakan teks saja atau tambahkan gambar untuk memandu gaya."
-				},
-				"proFlash": {
-					"label": "Ukuran asli (Pro Flash)",
-					"help": "Menggambar sprite bergaya chibi dan memakai V3 untuk tampilan lainnya."
-				}
-			},
 			"outlines": {
 				"default": "Bawaan (hitam)"
 			},
@@ -2571,11 +2546,9 @@
 			"directionsHelp": "Pilih tampilan yang ingin dipertahankan dan dianimasikan. V3 terlebih dahulu membuat kedelapan tampilan asli. Tombol cermin di sebelah arah membalik tampilan pasangannya secara horizontal. Tombol biru menandai tampilan hasil cerminan, sehingga tangan bertukar sisi di sana (pedang di Tangan utama terlihat di tangan kiri). Karakter dengan 8 arah unik mempertahankan masing-masing tangan. Nonaktifkan cerminan untuk memakai gambar asli arah itu. Untuk satu arah hadap, pilih Gulir samping 2 arah lalu nonaktifkan B.",
 			"directionPresets": "Prasetel arah",
 			"facingDirections": "Arah hadap",
-			"model": "Model",
 			"modelHelp": "Model PixelLab yang menggambar karakter. Pilihan ukuran tubuh dan opsi berbeda untuk tiap model, jadi kontrolnya ikut berubah. Semua model mendaftarkan karakter dengan V3, sehingga animasi dan item bekerja dengan cara yang sama.",
 			"outlineHelp": "Petunjuk gaya garis tepi untuk Character V3. Model mungkin tidak mengikutinya secara persis.",
 			"detailHelp": "Petunjuk tingkat detail untuk Character V3. Model mungkin tidak mengikutinya secara persis.",
-			"modelSummary": "{help} Ukuran tubuh {min}–{max} px.",
 			"seedHelp": "Menentukan titik awal acak untuk pembuatan karakter. Animasi yang ditambahkan nanti memilih seed masing-masing. Seed tidak mengacak satu ciri tertentu. Biarkan kosong untuk memakai seed baru. Menggunakan seed yang sama dapat memberi hasil serupa, tetapi tidak menjamin piksel yang identik.",
 			"random": "Acak",
 			"enhanceError": {
@@ -2594,7 +2567,8 @@
 				"tooLarge": "Pilih referensi berukuran maksimal {max} × {max} px.",
 				"increaseBody": "Perbesar ukuran tubuh agar referensi ini muat, atau pilih gambar yang lebih kecil.",
 				"increaseFrame": "Perbesar ukuran frame agar referensi ini muat, atau pilih sprite yang lebih kecil."
-			}
+			},
+			"modelBodySize": "Ukuran tubuh {min}–{max} px."
 		},
 		"sheet": {
 			"gensRange": "{lo}–{hi} generasi",
@@ -2618,7 +2592,8 @@
 			"estimated": "Perkiraan {gens}",
 			"costTitle": "Membuat tampilan berdiri dari semua arah. Tambahkan animasi diam, berjalan, dan lainnya setelah itu. Sendi pose berdiri yang tidak ditemukan mungkin menambah sedikit biaya",
 			"create": "Buat karakter",
-			"createAnyway": "Tetap buat"
+			"createAnyway": "Tetap buat",
+			"describeFirst": "Jelaskan karakter Anda dulu"
 		}
 	},
 	"moveSheet": {
@@ -2771,15 +2746,8 @@
 		"templateUnavailable": "Templat memerlukan gerakan Skeleton V3 pada karakter yang terdaftar di PixelLab, tanpa bingkai awal.",
 		"describeMotion": "Deskripsikan gerakannya",
 		"motionOnly": "Jelaskan gerakan tubuh saja. Tambahkan senjata dan properti sebagai item.",
-		"motionModel": "Model gerakan",
 		"motionModelHelp": "Skeleton V3 memakai pose yang sama untuk tubuh dan perlengkapan. V3 dan PixMiniMax menggambar tubuh terlebih dahulu, lalu PixelDoll mendeteksi pose untuk perlengkapan.",
 		"itemDrawing": "Item pada animasi ini",
-		"itemDrawingDefault": "Default ({method})",
-		"models": {
-			"skeletonV3": "Pose bersama (Skeleton V3)",
-			"v3": "Animasi pendek (V3)",
-			"pixminimax": "Animasi lebih panjang (PixMiniMax)"
-		},
 		"frames": "Frame",
 		"framesHelp": "Pilihannya sesuai dengan model ini dan kanvas karakter ({canvas} px). Opsi default memakai jumlah frame bawaan PixelDoll.",
 		"framesDefault": {
@@ -2871,14 +2839,6 @@
 		}
 	},
 	"newItem": {
-		"methods": {
-			"skel": {
-				"help": "Memasang perlengkapan pada tampilan berdiri sekali, lalu menerapkan desain itu ke setiap animasi dengan kerangka karakter (Skeleton animation V3). Desainnya tetap sama di semua animasi, dan item yang dipegang mengikuti tangan."
-			},
-			"anchor": {
-				"help": "Mengedit langsung frame tiap animasi (Edit animation V2), dengan desain pose berdiri sebagai acuan. Alternatif jika pengaturan pose membuat item melengkung tidak wajar, misalnya jubah kaku. Animasi berikutnya memakai metode yang sama."
-			}
-		},
 		"footNote": "Sekitar {minutes} menit. Anda bisa terus bekerja.",
 		"makeLabel": "Buat item",
 		"make": "Buat",
@@ -2903,8 +2863,6 @@
 		"colorHint": "Petunjuk warna",
 		"anyColor": "Bebas",
 		"checksNote": "Pemeriksaan konsistensi berjalan otomatis. Jika ada masalah, Anda memilih untuk menyimpan item atau meminta percobaan ulang berbayar. Tidak ada percobaan ulang atau perbaikan kualitas tanpa permintaan Anda.",
-		"method": "Metode animasi",
-		"automatic": "Otomatis ({method})",
 		"plan": "{calls} panggilan PixelLab · {cells} frame · {route}. Setiap batch terencana dijalankan sekali. Jika pemeriksaan gagal, proses menunggu tinjauan Anda.",
 		"planCanvas": "{calls} panggilan PixelLab · {cells} frame · {route} · kanvas {cell} px agar senjata panjang tidak terpotong. Setiap batch terencana dijalankan sekali. Jika pemeriksaan gagal, proses menunggu tinjauan Anda.",
 		"swatches": {
@@ -3028,9 +2986,7 @@
 		"background": "Anda dapat menutup ini dan terus bekerja. Anda akan diberi tahu saat sudah siap.",
 		"readyToReview": "{name} siap ditinjau.",
 		"failedOpen": "{name} perlu perhatian. Buka untuk melihat alasannya.",
-		"generatingProgress": "Menghasilkan keadaan… {done}/{total}",
-		"pixenModel": "Edit hanya dengan teks (Pixen)",
-		"modelHelp": "Pro bisa memakai teks dan referensi. Pro Flash memakai salah satunya. Pixen hanya memakai teks."
+		"generatingProgress": "Menghasilkan keadaan… {done}/{total}"
 	},
 	"stateJointFit": {
 		"busy": "Pengukuran sendi sedang berlangsung. Coba lagi setelah selesai.",
@@ -3763,5 +3719,131 @@
 		"addMoveBody": "Animasikan karakter Anda, misalnya Idle, Walk, atau Attack.",
 		"addStateTitle": "Tambah status",
 		"addStateBody": "Buat **pose diam baru** sebagai awal animasi, seperti ancang-ancang serangan, langkah di tengah berjalan, atau sikap duduk."
+	},
+	"modelPicker": {
+		"title": "Model AI",
+		"itemMoveTitle": "Item di animasi ini",
+		"itemMoveSettingsTitle": "Item di animasi",
+		"automatic": "Otomatis",
+		"recommended": "Disarankan",
+		"lowestCost": "Termurah",
+		"price": {
+			"pending": "Memeriksa biaya…",
+			"unavailable": "Tidak tersedia",
+			"connect": "Hubungkan untuk cek",
+			"varies": "Tergantung pekerjaan",
+			"none": "Tidak ada yang perlu disesuaikan"
+		},
+		"itemMoveNote": "Perkiraan untuk item yang sedang dikenakan. Animasi baru dimulai dengan pilihan Anda di Pengaturan.",
+		"character": {
+			"v3": {
+				"label": "Putaran konsisten",
+				"detail": "Menjaga detail seperti perlengkapan yang dipegang tetap stabil saat karakter berputar.",
+				"con": "Cenderung berbayang tebal dan warna bisa bergeser."
+			},
+			"pro": {
+				"label": "Desain karakter spesifik",
+				"detail": "Mengikuti deskripsi detail atau sketsa di setiap arah.",
+				"con": "Paling mahal dan cenderung bergaya chibi."
+			},
+			"proFlash": {
+				"label": "Kontrol gaya lebih murah",
+				"detail": "Menggambar tampilan depan bergaya dengan biaya lebih rendah dari Pro, lalu V3 memutarnya.",
+				"con": "Hanya menata gaya tampilan depan dan cenderung bergaya chibi."
+			},
+			"standard": {
+				"label": "Sprite bergaya hemat",
+				"detail": "Sprite sederhana bergaya khas dengan proporsi yang tidak terlalu dilebih-lebihkan.",
+				"con": "Paling sedikit detail dan membatasi bentuk tubuh."
+			}
+		},
+		"move": {
+			"pixminimax": {
+				"label": "Aksi kompleks",
+				"detail": "Serangan ekspresif dan animasi multilangkah, hingga 40 frame.",
+				"con": "Bisa mengubah arah hadap karakter."
+			},
+			"skeletonV3": {
+				"label": "Gerakan berpanduan pose",
+				"detail": "Mengikuti urutan pose, termasuk pose preset atau hasil impor.",
+				"con": "Gerakan kustom perlu render tambahan."
+			},
+			"v3": {
+				"label": "Aksi sederhana",
+				"detail": "Animasi pendek dari deskripsi dengan biaya rendah.",
+				"con": "Bisa menambahkan bercak liar mirip asap."
+			}
+		},
+		"state": {
+			"pro": {
+				"label": "Perubahan pose spesifik",
+				"detail": "Mengikuti instruksi detail di semua tampilan, juga dengan gambar.",
+				"con": "Paling mahal per permintaan."
+			},
+			"proFlash": {
+				"label": "Edit pose lebih murah",
+				"detail": "Mengedit pose dari deskripsi atau gambar dengan biaya lebih rendah.",
+				"con": "Bisa melewatkan detail pada pose."
+			},
+			"pixen": {
+				"label": "Edit pose sederhana",
+				"detail": "Mencoba perubahan pose sederhana dengan harga terendah.",
+				"con": "Bisa melewatkan detail dalam instruksi Anda."
+			}
+		},
+		"look": {
+			"pro": {
+				"label": "Ubah tampilan paling akurat",
+				"detail": "Mengikuti perubahan detail dan bisa memakai gambar sebagai pendamping.",
+				"con": "Paling mahal per permintaan."
+			},
+			"proFlash": {
+				"label": "Ubah tampilan lebih murah",
+				"detail": "Mengubah tampilan dari deskripsi dengan biaya lebih rendah.",
+				"con": "Hanya bekerja dari teks."
+			},
+			"pixen": {
+				"label": "Draf termurah",
+				"detail": "Mencoba tampilan baru yang sederhana dengan harga terendah.",
+				"con": "Bisa melewatkan detail dalam instruksi Anda."
+			}
+		},
+		"item": {
+			"auto": {
+				"label": "Pilihkan untuk saya",
+				"detail": "Memilih metode penyesuaian yang cocok untuk item dan karakter ini.",
+				"con": "Kontrol Anda atas penyesuaian lebih sedikit."
+			},
+			"skel": {
+				"label": "Pakai di setiap animasi",
+				"detail": "Menggambar desain sekali pada tampilan berdiri, lalu memberinya pose untuk setiap animasi.",
+				"con": "Perlengkapan bisa sedikit bergeser dari tempatnya."
+			},
+			"anchor": {
+				"label": "Gambar di tampilan berdiri",
+				"detail": "Menggambar langsung pada tampilan berdiri agar pas.",
+				"con": "Animasi berikutnya biasanya lebih mahal."
+			}
+		},
+		"itemMove": {
+			"anchor": {
+				"label": "Penyesuaian paling akurat",
+				"detail": "Menggambar perlengkapan langsung pada frame animasi itu sendiri.",
+				"con": "Biasanya lebih mahal."
+			},
+			"skeleton": {
+				"label": "Penyesuaian lebih murah",
+				"detail": "Memberi pose pada desain item yang ada mengikuti gerakan karakter.",
+				"con": "Perlengkapan bisa sedikit bergeser dari tempatnya."
+			},
+			"sheet": {
+				"label": "Penyesuaian satu lembar",
+				"detail": "Menggambar perlengkapan yang dikenakan untuk semua tampilan dalam satu lembar agar hemat.",
+				"con": "Hanya karakter 4 arah, 80 hingga 128 px."
+			}
+		},
+		"keptFrames": "Tidak cocok dengan {count} frame yang dipertahankan.",
+		"removePicture": "Hapus gambar untuk memakai model ini.",
+		"needsPoses": "Tidak tersedia untuk item ini pada karakter ini."
 	}
 }

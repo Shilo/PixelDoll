@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { characterModelLabels, moveModelLabels, stateModelLabels } from './modelLabels.ts';
+	import { pickerSearch } from './modelPickers.ts';
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { getLocale, t, type WhisperKey } from 'svelte-whisper';
@@ -214,8 +214,8 @@
 			entries: [
 				{
 					id: 'character-model',
-					label: 'create.form.model',
-					terms: Object.values(characterModelLabels)
+					label: 'modelPicker.title',
+					...pickerSearch('character')
 				},
 				{ id: 'body-size', label: 'create.form.bodySize' },
 				{ id: 'frame-size', label: 'create.form.frameSize' },
@@ -238,8 +238,8 @@
 			entries: [
 				{
 					id: 'move-model',
-					label: 'moveSheet.motionModel',
-					terms: Object.values(moveModelLabels)
+					label: 'modelPicker.title',
+					...pickerSearch('move')
 				},
 				{ id: 'move-frames', label: 'moveSheet.frames', terms: ['creationSettings.automatic'] }
 			]
@@ -251,8 +251,8 @@
 			entries: [
 				{
 					id: 'state-model',
-					label: 'create.form.model',
-					terms: Object.values(stateModelLabels)
+					label: 'modelPicker.title',
+					...pickerSearch('state')
 				}
 			]
 		},
@@ -263,12 +263,8 @@
 			entries: [
 				{
 					id: 'item-method',
-					label: 'newItem.method',
-					terms: [
-						'creationSettings.automatic',
-						'generationDetails.method.skeletonPose',
-						'generationDetails.method.frameEditing'
-					]
+					label: 'modelPicker.title',
+					...pickerSearch('item')
 				}
 			]
 		},

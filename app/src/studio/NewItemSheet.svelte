@@ -9,6 +9,8 @@
 	import type { EnhanceSpec } from './promptEnhance.ts';
 	import ReferenceField from './ReferenceField.svelte';
 	import TierNotice from './TierNotice.svelte';
+	import ModelPicker from './ModelPicker.svelte';
+	import { choiceLabel, type OptionPrice } from './modelPickers.ts';
 	import PoseIssues from './PoseIssues.svelte';
 	import { app } from '../lib/app.svelte.ts';
 	import { tierDecision } from '../lib/pixellab/plans.ts';
@@ -49,7 +51,7 @@
 	import type { RigCtx } from '../lib/items/run.ts';
 	import { padOf, type Method } from '../lib/items/items.ts';
 	import { rigReady } from '../lib/rig/setup.ts';
-	import { ChevronDown, ChevronRight, Import, Info, Sparkles, TriangleAlert } from './icons.ts';
+	import { ChevronRight, Import, Info, Sparkles, TriangleAlert } from './icons.ts';
 	import ImportItemsPane from './ImportItemsPane.svelte';
 	import ImportFoot from './ImportFoot.svelte';
 	import { ItemImporter } from './itemImporter.svelte.ts';
@@ -157,14 +159,15 @@ ${name}` !== typedAtStart || reference !== openedReference
 			return null;
 		}
 	});
+	const planWith = (ctx: RigCtx, choice: Method | '') =>
+		itemRoute.plan(ctx.rec.manifest.rig, ctx, {
+			...input,
+			...(choice ? { method: choice } : {})
+		});
 	const planned = $derived.by(() => {
 		try {
 			if (!context) return { plan: null, error: '', method, fallback: false };
-			const planFor = (choice: Method | '') =>
-				itemRoute.plan(context.rec.manifest.rig, context, {
-					...input,
-					...(choice ? { method: choice } : {})
-				});
+			const planFor = (choice: Method | '') => planWith(context, choice);
 			if (!changedMethod && savedMethod === 'skel' && automatic === 'anchor')
 				return { plan: planFor('anchor'), error: '', method: 'anchor' as const, fallback: true };
 			return { plan: planFor(method), error: '', method, fallback: false };
@@ -177,16 +180,30 @@ ${name}` !== typedAtStart || reference !== openedReference
 		...(planned.method ? { method: planned.method } : {})
 	});
 	const plan = $derived(planned.plan);
+	// Each method's price for this item, planned like the chosen one; a method this item cannot take shows why instead.
+	const methodPrices = $derived.by((): Partial<Record<'auto' | Method, OptionPrice>> => {
+		if (!context) return {};
+		const priceOf = (choice: Method | ''): OptionPrice => {
+			try {
+				const gens = planWith(context, choice).gens;
+				return { kind: 'priced', min: gens, max: gens };
+			} catch {
+				return { kind: 'unavailable' };
+			}
+		};
+		return {
+			auto: priceOf(''),
+			anchor: priceOf('anchor'),
+			...(automatic === 'skel' ? { skel: priceOf('skel') } : {})
+		};
+	});
 	const tierBlocked = $derived(
 		tierDecision(app.balance, { required: plan?.minimumTier ?? 0 }).kind === 'required'
 	);
 	const canMake = $derived(
 		!!prompt.trim() && !busy && !referenceLoading && !!plan?.calls && !tierBlocked
 	);
-	const METHODS: Record<Method, { label: WhisperKey; help: WhisperKey }> = {
-		skel: { label: 'generationDetails.method.skeletonPose', help: 'newItem.methods.skel.help' },
-		anchor: { label: 'generationDetails.method.frameEditing', help: 'newItem.methods.anchor.help' }
-	};
+	const methodId = $props.id();
 	const referenceMax = $derived.by(() => {
 		if (!m) return { width: 256, height: 256 };
 		const pad = padOf(
@@ -401,8 +418,8 @@ ${name}` !== typedAtStart || reference !== openedReference
 		{#if planned.fallback}
 			<p class="notice warn small" role="status">
 				{t('creationSettings.fallback', {
-					setting: t('newItem.method'),
-					value: planned.method ? t(METHODS[planned.method].label) : t('creationSettings.automatic')
+					setting: t('modelPicker.title'),
+					value: choiceLabel('item', planned.method || 'auto')
 				})}
 			</p>
 		{/if}
@@ -518,27 +535,24 @@ ${name}` !== typedAtStart || reference !== openedReference
 							placeholder={suggestedName || t('newItem.title')}
 						/></label
 					>
-					{#if automatic && (automatic === 'skel' || method === 'skel')}
-						<label class="field"
-							><span class="label small">{t('newItem.method')}</span>
-							<span class="select-wrap boxed"
-								><select
-									class="bu-select select"
-									value={planned.method}
-									onchange={(event) => {
-										changedMethod = true;
-										method = event.currentTarget.value as Method | '';
-									}}
-									><option value=""
-										>{t('newItem.automatic', { method: t(METHODS[automatic].label) })}</option
-									>{#each Object.entries(METHODS) as [id, x] (id)}<option
-											value={id}
-											disabled={id === 'skel' && automatic !== 'skel'}>{t(x.label)}</option
-										>{/each}</select
-								><ChevronDown size={12} /></span
-							>
-						</label>
-						<p class="faint small">{t(METHODS[planned.method || automatic].help)}</p>
+					{#if automatic}
+						<div class="field">
+							<label class="label small" for={`${methodId}-method`}>{t('modelPicker.title')}</label>
+							<ModelPicker
+								picker="item"
+								id={`${methodId}-method`}
+								value={planned.method || 'auto'}
+								prices={methodPrices}
+								resolved={automatic || undefined}
+								unavailable={automatic !== 'skel'
+									? { skel: t('modelPicker.needsPoses') }
+									: undefined}
+								onpick={(choice) => {
+									changedMethod = true;
+									method = choice === 'auto' ? '' : choice;
+								}}
+							/>
+						</div>
 					{/if}
 					{#if plan}<p class="faint small">
 							{plan.cell

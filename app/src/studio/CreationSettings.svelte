@@ -3,30 +3,21 @@
 	import {
 		BODY_STEP,
 		MODELS,
-		MODEL_IDS,
 		PRESETS,
 		autoFrame,
 		bodyErrors,
-		sizeErrors,
-		type CharacterModel
+		sizeErrors
 	} from './characterConfig.ts';
 	import {
-		itemDrawings,
-		itemMethods,
-		moveModels,
+		characterDraftWithDefaults,
 		preferredMoveFrameCounts,
 		saveCreationSettings,
-		stateModels,
 		type CreationSection,
 		type CreationSettings
 	} from './creationSettings.ts';
 	import { displayError } from '../lib/i18n.ts';
-	import {
-		characterModelHelp,
-		characterModelLabels,
-		moveModelLabels,
-		stateModelLabels
-	} from './modelLabels.ts';
+	import ModelPicker from './ModelPicker.svelte';
+	import { characterPrices, PICKERS, type OptionPrice, type Picker } from './modelPickers.ts';
 	import PromptSuggestionsEditor from './PromptSuggestionsEditor.svelte';
 	import type { SuggestionListKey } from './promptSuggestionDefaults.ts';
 	import { slotProfileLabelKeys } from './slots.ts';
@@ -47,16 +38,14 @@
 	let errorRevision = $state(-1);
 	const automaticFrame = $derived(autoFrame(character.body));
 	const moveFrames = $derived(preferredMoveFrameCounts(move.model));
-	const methodNames = {
-		auto: 'creationSettings.automatic',
-		skel: 'generationDetails.method.skeletonPose',
-		anchor: 'generationDetails.method.frameEditing'
-	} as const;
-	const itemDrawingNames = {
-		anchor: 'creationSettings.itemDrawings.anchor',
-		skeleton: 'creationSettings.itemDrawings.skeleton',
-		sheet: 'creationSettings.itemDrawings.sheet'
-	} as const;
+	// Settings has no job to price: the character defaults can be priced as drafted, other choices depend on the job.
+	const varies = (picker: Picker) =>
+		Object.fromEntries(
+			PICKERS[picker].options.map((option): [string, OptionPrice] => [
+				option.id,
+				{ kind: 'varies' }
+			])
+		);
 	const id = $props.id();
 	const itemProfiles = (
 		Object.keys(slotProfileLabelKeys) as (keyof typeof slotProfileLabelKeys)[]
@@ -74,8 +63,8 @@
 	function change<Section extends CreationSection>(
 		scope: Section,
 		update: Partial<CreationSettings[Section]>,
-		input: HTMLInputElement | HTMLSelectElement,
-		previous: string | number
+		input?: HTMLInputElement | HTMLSelectElement,
+		previous?: string | number
 	) {
 		try {
 			if (saveCreationSettings(localStorage, scope, update)) {
@@ -108,7 +97,7 @@
 			error = t('creationSettings.saveFailed');
 		}
 		errorRevision = creationSettingsRevision();
-		input.value = String(previous);
+		if (input) input.value = String(previous);
 	}
 </script>
 
@@ -128,22 +117,14 @@
 <fieldset disabled={!valid} aria-label={t('creationSettings.defaults')}>
 	{#if section === 'characters'}
 		{#snippet model(inputId: string)}
-			<select
+			<ModelPicker
+				picker="character"
 				id={inputId}
-				class="bu-select select"
 				value={character.model}
-				onchange={({ currentTarget }) =>
-					change(
-						'characters',
-						{ model: currentTarget.value as CharacterModel },
-						currentTarget,
-						character.model
-					)}
-			>
-				{#each MODEL_IDS as option (option)}<option value={option}
-						>{t(characterModelLabels[option])}</option
-					>{/each}
-			</select>
+				prices={characterPrices(characterDraftWithDefaults(character))}
+				alike
+				onpick={(next) => change('characters', { model: next })}
+			/>
 		{/snippet}
 		{#snippet clothing(inputId: string)}
 			<select
@@ -234,8 +215,7 @@
 					>{/each}
 			</select>
 		{/snippet}
-		{@render field('character-model', 'create.form.model', model)}
-		<p class="bu-muted note">{t(characterModelHelp[character.model])}</p>
+		{@render field('character-model', 'modelPicker.title', model)}
 		{@render field('body-size', 'create.form.bodySize', body)}
 		{@render field('frame-size', 'create.form.frameSize', frame)}
 		{#if character.frame !== 'auto'}{@render field(
@@ -247,22 +227,13 @@
 		{@render field('base-clothing', 'create.form.baseClothing', clothing)}
 	{:else if section === 'moves'}
 		{#snippet model(inputId: string)}
-			<select
+			<ModelPicker
+				picker="move"
 				id={inputId}
-				class="bu-select select"
 				value={move.model}
-				onchange={({ currentTarget }) =>
-					change(
-						'moves',
-						{ model: currentTarget.value as CreationSettings['moves']['model'] },
-						currentTarget,
-						move.model
-					)}
-			>
-				{#each moveModels as option (option)}<option value={option}
-						>{t(moveModelLabels[option])}</option
-					>{/each}
-			</select>
+				prices={varies('move')}
+				onpick={(next) => change('moves', { model: next })}
+			/>
 		{/snippet}
 		{#snippet frames(inputId: string)}
 			<select
@@ -283,82 +254,45 @@
 			</select>
 		{/snippet}
 		{#snippet itemDrawing(inputId: string)}
-			<select
+			<ModelPicker
+				picker="itemMove"
 				id={inputId}
-				class="bu-select select"
+				label={t('modelPicker.itemMoveSettingsTitle')}
 				value={move.itemDrawing}
-				onchange={({ currentTarget }) =>
-					change(
-						'moves',
-						{ itemDrawing: currentTarget.value as CreationSettings['moves']['itemDrawing'] },
-						currentTarget,
-						move.itemDrawing
-					)}
-			>
-				{#each itemDrawings as option (option)}<option value={option}
-						>{t(itemDrawingNames[option])}</option
-					>{/each}
-			</select>
+				prices={varies('itemMove')}
+				onpick={(next) => change('moves', { itemDrawing: next })}
+			/>
 		{/snippet}
-		{@render field('move-model', 'moveSheet.motionModel', model)}
-		<p class="bu-muted note">{t('moveSheet.motionModelHelp')}</p>
+		{@render field('move-model', 'modelPicker.title', model)}
 		{@render field('move-frames', 'moveSheet.frames', frames)}
 		{#if move.frames === 'auto'}
 			<p class="bu-muted note">{t('creationSettings.automaticFramesHelp')}</p>
 		{:else if move.model === 'v3'}
 			<p class="bu-muted note">{t('creationSettings.framesHelp')}</p>
 		{/if}
-		{@render field('item-drawing', 'creationSettings.itemDrawing', itemDrawing)}
-		<p class="bu-muted note">{t('creationSettings.itemDrawingHelp')}</p>
+		{@render field('item-drawing', 'modelPicker.itemMoveSettingsTitle', itemDrawing)}
 	{:else if section === 'states'}
 		{#snippet model(inputId: string)}
-			<select
+			<ModelPicker
+				picker="state"
 				id={inputId}
-				class="bu-select select"
 				value={stateChoices.model}
-				onchange={({ currentTarget }) =>
-					change(
-						'states',
-						{ model: currentTarget.value as CreationSettings['states']['model'] },
-						currentTarget,
-						stateChoices.model
-					)}
-			>
-				{#each stateModels as option (option)}<option value={option}
-						>{t(stateModelLabels[option])}</option
-					>{/each}
-			</select>
+				prices={varies('state')}
+				onpick={(next) => change('states', { model: next })}
+			/>
 		{/snippet}
-		{@render field('state-model', 'create.form.model', model)}
-		<p class="bu-muted note">{t('stateGeneration.modelHelp')}</p>
+		{@render field('state-model', 'modelPicker.title', model)}
 	{:else}
 		{#snippet method(inputId: string)}
-			<select
+			<ModelPicker
+				picker="item"
 				id={inputId}
-				class="bu-select select"
 				value={item.method}
-				onchange={({ currentTarget }) =>
-					change(
-						'items',
-						{ method: currentTarget.value as CreationSettings['items']['method'] },
-						currentTarget,
-						item.method
-					)}
-			>
-				{#each itemMethods as option (option)}<option value={option}
-						>{t(methodNames[option])}</option
-					>{/each}
-			</select>
+				prices={varies('item')}
+				onpick={(next) => change('items', { method: next })}
+			/>
 		{/snippet}
-		{@render field('item-method', 'newItem.method', method)}
-		{#if item.method === 'auto'}
-			<p class="bu-muted note">
-				{t('creationSettings.methodHelp', {
-					pose: t(methodNames.skel),
-					edit: t(methodNames.anchor)
-				})}
-			</p>
-		{/if}
+		{@render field('item-method', 'modelPicker.title', method)}
 	{/if}
 </fieldset>
 {#if error && valid && errorRevision === creationSettingsRevision()}<p class="note" role="alert">
@@ -402,7 +336,8 @@
 		min-block-size: 48px;
 		padding-block: 4px;
 	}
-	.preference[data-setting$='-model'] {
+	/* An AI model picker names its use and its model, so it takes the whole row under its label. */
+	.preference:has(:global(.model-trigger)) {
 		grid-template-columns: minmax(0, 1fr);
 		gap: 4px;
 	}

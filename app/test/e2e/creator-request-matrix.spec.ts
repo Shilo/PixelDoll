@@ -218,7 +218,7 @@ test('every body preset, custom size, and manual/auto frame has the correct sour
 	await expect(body).toHaveAttribute('step', '4');
 	await expect(frame).toHaveAttribute('step', '1');
 	await expect(sheet.getByRole('button', { name: /^Create character ·/ })).toBeDisabled();
-	await expect(sheet.locator('.creator-validation')).toContainText('4');
+	await expect(sheet.locator('.create-blocker')).toContainText('4');
 	expect(posted).toEqual([]);
 	for (const [size, expectedFrame] of [
 		[48, 64],

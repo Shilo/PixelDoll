@@ -139,14 +139,7 @@
 		"saveFailed": "Impossible d’enregistrer ce choix. Réessayez.",
 		"incompatible": "Choisissez Automatique ou un nombre d’images compatible avec le nouveau modèle.",
 		"framesHelp": "Le nombre d’images disponible dépend de la taille du canevas du personnage.",
-		"methodHelp": "Utilise {pose} si possible. Sinon, utilise {edit}.",
-		"itemDrawing": "Objets dans les animations",
-		"itemDrawingHelp": "Dessiner sur les images de l’animation ajuste les objets à son propre dessin. Poser un corps séparé anime les objets à part, ils peuvent donc se décaler de quelques pixels. Dessiner toutes les vues d’un coup coûte plus que poser un corps et moins que dessiner sur les images, et vous vérifiez le résultat avant son enregistrement. Cela convient aux objets portés sur des personnages à quatre directions de 80 à 128 px ; les autres objets sont dessinés sur les images, et les objets tenus sont posés.",
-		"itemDrawings": {
-			"anchor": "Dessiner sur les images",
-			"skeleton": "Poser un corps séparé",
-			"sheet": "Dessiner toutes les vues d’un coup"
-		}
+		"itemDrawingHelp": "Dessiner sur les images de l’animation ajuste les objets à son propre dessin. Poser un corps séparé anime les objets à part, ils peuvent donc se décaler de quelques pixels. Dessiner toutes les vues d’un coup coûte plus que poser un corps et moins que dessiner sur les images, et vous vérifiez le résultat avant son enregistrement. Cela convient aux objets portés sur des personnages à quatre directions de 80 à 128 px ; les autres objets sont dessinés sur les images, et les objets tenus sont posés."
 	},
 	"settings": {
 		"mountPreviewPlay": "Lire l’aperçu de la monture",
@@ -2561,24 +2554,6 @@
 				"side": "Défilement horizontal · 2",
 				"unique": "8 vues distinctes"
 			},
-			"models": {
-				"v3": {
-					"label": "Réglages du style (V3)",
-					"help": "Choisis le contour et le niveau de détail des sprites créés à partir du texte."
-				},
-				"standard": {
-					"label": "Basé sur un gabarit (Standard)",
-					"help": "Dessine huit vues à partir d’un gabarit ou de votre sprite de face."
-				},
-				"pro": {
-					"label": "Texte et référence (Pro)",
-					"help": "Utilise le texte seul ou ajoute une image pour guider le style."
-				},
-				"proFlash": {
-					"label": "Taille native (Pro Flash)",
-					"help": "Dessine un sprite de style chibi et crée les autres vues avec V3."
-				}
-			},
 			"outlines": {
 				"default": "Par défaut (noir)"
 			},
@@ -2643,11 +2618,9 @@
 			"directionsHelp": "Choisissez les vues à conserver et à animer. V3 crée d’abord les huit vues d’origine. Un bouton miroir reprend la vue opposée sur l’axe horizontal. S’il est bleu, la vue est en miroir et les mains y sont inversées : une épée en main principale apparaît dans la main gauche. Le préréglage « 8 vues distinctes » garde les objets dans la même main. Pour rétablir le visuel d’origine d’une vue, désactivez son bouton miroir. Pour garder une seule direction, choisissez « Défilement horizontal · 2 » et désactivez la direction ouest.",
 			"directionPresets": "Préréglages de directions",
 			"facingDirections": "Orientations",
-			"model": "Modèle",
 			"modelHelp": "Le modèle PixelLab dessine le personnage. Chaque modèle accepte ses propres tailles de corps et options, ce qui change les réglages proposés. Tous les personnages sont enregistrés avec V3, pour que les animations et les objets fonctionnent de la même manière.",
 			"outlineHelp": "Indication de style de contour pour Character V3. Le modèle peut ne pas la suivre exactement.",
 			"detailHelp": "Indication de niveau de détail pour Character V3. Le modèle peut ne pas la suivre exactement.",
-			"modelSummary": "{help} Taille du corps {min}–{max} px.",
 			"seedHelp": "Contrôle le point de départ aléatoire de la génération du personnage. Les animations ajoutées plus tard choisissent leurs propres seeds. Cela ne rend pas aléatoire un trait en particulier. Laissez vide pour une nouvelle seed. La réutiliser peut donner des résultats similaires, mais ne garantit pas des pixels identiques.",
 			"random": "Aléatoire",
 			"enhanceError": {
@@ -2666,7 +2639,8 @@
 				"tooLarge": "Choisissez une référence de {max} × {max} px maximum.",
 				"increaseBody": "Augmentez la taille du corps pour y faire tenir cette référence ou choisissez une image plus petite.",
 				"increaseFrame": "Agrandissez l’image d’animation pour y faire tenir cette référence ou choisissez un sprite plus petit."
-			}
+			},
+			"modelBodySize": "Taille du corps : {min}–{max} px."
 		},
 		"sheet": {
 			"gensRange": "{lo}–{hi} gén.",
@@ -2691,7 +2665,8 @@
 			"estimated": "Estimation : {gens}",
 			"costTitle": "Inclut les vues debout dans toutes les directions. Ajoutez ensuite l’attente, la marche et d’autres animations. Trouver une articulation manquante dans une vue debout peut coûter un peu plus.",
 			"create": "Créer le personnage",
-			"createAnyway": "Créer quand même"
+			"createAnyway": "Créer quand même",
+			"describeFirst": "Décrivez d’abord votre personnage"
 		}
 	},
 	"moveSheet": {
@@ -2848,15 +2823,8 @@
 		"templateUnavailable": "Les modèles exigent un mouvement Skeleton V3 sur un personnage enregistré auprès de PixelLab, sans image de départ.",
 		"describeMotion": "Décrivez le mouvement",
 		"motionOnly": "Décrivez uniquement le mouvement du corps. Ajoutez les armes et accessoires comme objets.",
-		"motionModel": "Modèle de mouvement",
 		"motionModelHelp": "Skeleton V3 utilise les mêmes poses pour le corps et l’équipement. V3 et PixMiniMax dessinent d’abord le corps, puis PixelDoll détecte les poses pour l’équipement.",
 		"itemDrawing": "Objets de cette animation",
-		"itemDrawingDefault": "Par défaut ({method})",
-		"models": {
-			"skeletonV3": "Poses partagées (Skeleton V3)",
-			"v3": "Animations courtes (V3)",
-			"pixminimax": "Animations plus longues (PixMiniMax)"
-		},
 		"frames": "Images",
 		"framesHelp": "Les choix correspondent à ce modèle et au canevas du personnage ({canvas} px). L'option par défaut garde le nombre d'images prédéfini de PixelDoll.",
 		"framesDefault": {
@@ -2952,14 +2920,6 @@
 		}
 	},
 	"newItem": {
-		"methods": {
-			"skel": {
-				"help": "Génère l’équipement une fois en pose debout, puis l’adapte à chaque animation avec le squelette du personnage (Skeleton animation V3). Le visuel reste cohérent et les objets tenus suivent la main."
-			},
-			"anchor": {
-				"help": "Retouche directement les images de chaque animation (Edit animation V2) à partir du visuel en pose debout. Utile si le squelette déforme trop un objet, comme une cape rigide. Les prochaines animations utiliseront la même méthode."
-			}
-		},
 		"footNote": "Environ {minutes} min. Vous pouvez continuer à travailler.",
 		"makeLabel": "Créer l’objet",
 		"make": "Créer",
@@ -2984,8 +2944,6 @@
 		"colorHint": "Indication de couleur",
 		"anyColor": "Sans préférence",
 		"checksNote": "Les contrôles de cohérence sont automatiques. En cas de problème, vous choisissez de garder l’objet ou de demander une nouvelle tentative payante. Aucune relance ni réparation liée à la qualité ne démarre sans votre demande.",
-		"method": "Méthode d’animation",
-		"automatic": "Automatique ({method})",
 		"plan": "Appels PixelLab : {calls} · images : {cells} · {route}. Chaque lot prévu s’exécute une seule fois. Si un contrôle échoue, le résultat attend votre vérification.",
 		"planCanvas": "Appels PixelLab : {calls} · images : {cells} · {route} · zone de {cell} px pour éviter toute coupure des armes longues. Chaque lot prévu s’exécute une seule fois. Si un contrôle échoue, le résultat attend votre vérification.",
 		"swatches": {
@@ -3109,9 +3067,7 @@
 		"background": "Vous pouvez fermer cette fenêtre et continuer à travailler. Vous serez averti quand il sera prêt.",
 		"readyToReview": "Vous pouvez vérifier {name}.",
 		"failedOpen": "{name} demande votre attention. Ouvrez-le pour savoir pourquoi.",
-		"generatingProgress": "Génération de l’état… {done}/{total}",
-		"pixenModel": "Retouche par texte seul (Pixen)",
-		"modelHelp": "Pro peut combiner texte et référence. Pro Flash utilise l’un ou l’autre. Pixen utilise uniquement du texte."
+		"generatingProgress": "Génération de l’état… {done}/{total}"
 	},
 	"stateJointFit": {
 		"busy": "La mesure des articulations est déjà en cours. Réessayez ensuite.",
@@ -3867,5 +3823,131 @@
 		"addMoveBody": "Animez votre personnage, par exemple avec Idle, Walk ou Attack.",
 		"addStateTitle": "Ajoutez un état",
 		"addStateBody": "Créez une **nouvelle pose fixe** d’où partiront des animations, comme l’élan d’une attaque, un pas en pleine marche ou une position assise."
+	},
+	"modelPicker": {
+		"title": "Modèle d’IA",
+		"itemMoveTitle": "Objets dans cette animation",
+		"itemMoveSettingsTitle": "Objets dans les animations",
+		"automatic": "Automatique",
+		"recommended": "Recommandé",
+		"lowestCost": "Le moins cher",
+		"price": {
+			"pending": "Vérification du coût…",
+			"unavailable": "Indisponible",
+			"connect": "Connecter pour vérifier",
+			"varies": "Variable selon la tâche",
+			"none": "Rien à ajuster"
+		},
+		"itemMoveNote": "Estimation pour les objets portés. Les nouvelles animations reprennent votre choix dans les Réglages.",
+		"character": {
+			"v3": {
+				"label": "Rotations cohérentes",
+				"detail": "Garde stables les détails, comme l’équipement tenu, quand le personnage tourne.",
+				"con": "Tend vers un ombrage marqué et les couleurs peuvent varier."
+			},
+			"pro": {
+				"label": "Designs précis",
+				"detail": "Suit des descriptions détaillées ou un croquis dans chaque direction.",
+				"con": "Coûte le plus cher et tend vers le style chibi."
+			},
+			"proFlash": {
+				"label": "Style maîtrisé à moindre coût",
+				"detail": "Dessine une vue de face stylisée pour moins cher que Pro, puis V3 la fait pivoter.",
+				"con": "Ne stylise que la vue de face et tend vers le style chibi."
+			},
+			"standard": {
+				"label": "Sprites stylisés économiques",
+				"detail": "Des sprites simples et stylisés aux proportions moins exagérées.",
+				"con": "Le moins détaillé et limite les morphologies."
+			}
+		},
+		"move": {
+			"pixminimax": {
+				"label": "Actions complexes",
+				"detail": "Attaques expressives et animations en plusieurs étapes, jusqu’à 40 images.",
+				"con": "Peut changer l’orientation du personnage."
+			},
+			"skeletonV3": {
+				"label": "Mouvement guidé par poses",
+				"detail": "Suit une séquence de poses, y compris des poses prédéfinies ou importées.",
+				"con": "Un mouvement personnalisé demande un rendu de plus."
+			},
+			"v3": {
+				"label": "Actions simples",
+				"detail": "Animations courtes à partir d’une description, à faible coût.",
+				"con": "Peut ajouter des traces parasites semblables à de la fumée."
+			}
+		},
+		"state": {
+			"pro": {
+				"label": "Changements de pose précis",
+				"detail": "Suit des instructions détaillées sur toutes les vues, avec une image en plus.",
+				"con": "Coûte le plus cher par requête."
+			},
+			"proFlash": {
+				"label": "Retouches de pose économiques",
+				"detail": "Modifie les poses à partir d’une description ou d’une image, pour moins cher.",
+				"con": "Peut manquer des détails de la pose."
+			},
+			"pixen": {
+				"label": "Retouches de pose simples",
+				"detail": "Tente un changement de pose simple au prix le plus bas.",
+				"con": "Peut manquer des détails de vos instructions."
+			}
+		},
+		"look": {
+			"pro": {
+				"label": "Relooking le plus fidèle",
+				"detail": "Suit des changements détaillés et peut aussi utiliser une image.",
+				"con": "Coûte le plus cher par requête."
+			},
+			"proFlash": {
+				"label": "Relooking économique",
+				"detail": "Retravaille l’apparence à partir d’une description, pour moins cher.",
+				"con": "Fonctionne uniquement avec du texte."
+			},
+			"pixen": {
+				"label": "Ébauche la moins chère",
+				"detail": "Tente une nouvelle apparence simple au prix le plus bas.",
+				"con": "Peut manquer des détails de vos instructions."
+			}
+		},
+		"item": {
+			"auto": {
+				"label": "Choisir pour moi",
+				"detail": "Choisit la méthode d’ajustement adaptée à cet objet et à ce personnage.",
+				"con": "Vous laisse moins de contrôle sur l’ajustement."
+			},
+			"skel": {
+				"label": "Réutiliser partout",
+				"detail": "Dessine le design une fois sur les vues debout, puis le pose sur chaque animation.",
+				"con": "L’équipement peut être légèrement décalé."
+			},
+			"anchor": {
+				"label": "Dessiner sur les vues debout",
+				"detail": "Dessine directement sur les vues debout pour un ajustement précis.",
+				"con": "Les animations suivantes coûtent souvent plus."
+			}
+		},
+		"itemMove": {
+			"anchor": {
+				"label": "Ajustement le plus précis",
+				"detail": "Dessine l’équipement directement sur les images de l’animation.",
+				"con": "Coûte généralement plus."
+			},
+			"skeleton": {
+				"label": "Ajustement économique",
+				"detail": "Pose le design existant de l’objet selon le mouvement du personnage.",
+				"con": "L’équipement peut être légèrement décalé."
+			},
+			"sheet": {
+				"label": "Ajustement sur une planche",
+				"detail": "Dessine l’équipement porté de toutes les vues sur une seule planche pour réduire le coût.",
+				"con": "Personnages à 4 directions uniquement, de 80 à 128 px."
+			}
+		},
+		"keptFrames": "Incompatible avec les {count} images conservées.",
+		"removePicture": "Retirez l’image pour utiliser ce modèle.",
+		"needsPoses": "Indisponible pour cet objet sur ce personnage."
 	}
 }

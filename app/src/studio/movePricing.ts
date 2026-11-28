@@ -2,11 +2,15 @@
 // queue, transport or storage, so the lazily loaded cost estimate can price hypothetical characters without them.
 import type { CreateSpec, MoveSpec } from './create.ts';
 import type { DirectionName, Manifest } from '../lib/store/manifest.ts';
-import { ACTIONS, authoredPoses, fromApi } from '../lib/rig/poses.ts';
+import type { ItemDrawing, Rig, RigAnimation } from '../lib/rig/rig.ts';
+import type { Item } from '../lib/store/manifest.ts';
+import { ACTIONS, authoredPoses, fromApi, hasAll } from '../lib/rig/poses.ts';
 import { poseCallGens } from '../lib/rig/clips.ts';
 import {
 	anchorable,
+	canSheet,
 	ITEM_SHEET_CHANGED,
+	itemDrawingFor,
 	itemPoseGens,
 	itemSheetLayout,
 	planAnchoredMove,
@@ -265,4 +269,63 @@ export function moveEstimate(
 					);
 				}, 0);
 	return { gens: body + items, body, items, frames: n, minutes: 4 + s.items.length * 3 };
+}
+
+/**
+ * What fitting the worn items to a move about to be made would cost by each Items-on-this-move choice, before the move
+ * exists: priced like the cost estimate, on a stand-in of the move with its frame count, and a choice an item cannot take
+ * is priced by the route it falls back to. Each item is priced over the views it can be fitted in; `partial` says some
+ * item misses some of the move's views, so the choices may not cover the same work. A sheet's crop is only measured on
+ * the drawn move, so when a sheet might fit a crop but not whole frames its price is unknown (`sheetUnknown`).
+ */
+export function itemFitEstimates(
+	m: Manifest,
+	move: { id: string; frames: number },
+	dirs: readonly DirectionName[],
+	worn: readonly string[]
+): { gens: Record<ItemDrawing, number>; partial: boolean; sheetUnknown: boolean } | undefined {
+	const items = worn.flatMap((id) => {
+		const item = extendable(m, id);
+		return item ? [item] : [];
+	});
+	if (!items.length || !dirs.length) return;
+	const stand: RigAnimation = {
+		id: move.id,
+		cells: move.frames,
+		loop: true,
+		frames: Array.from({ length: move.frames }, (_, cell) => ({ cell, ms: 100 }))
+	};
+	const rig: Rig = {
+		...m.rig,
+		animations: [...m.rig.animations.filter((a) => a.id !== move.id), stand]
+	};
+	const plan: Manifest = { ...m, rig };
+	let partial = false,
+		sheetUnknown = false;
+	const fit = (item: Item, choice: ItemDrawing, dressed: DirectionName[]) => {
+		const sheet = { anim: move.id, cell: m.rig.cell, frames: move.frames };
+		const route = itemDrawingFor(plan, item, { itemDrawing: choice }, choice, dressed, sheet);
+		if (choice === 'sheet' && route !== 'sheet' && canSheet(plan, item, dressed))
+			sheetUnknown = true;
+		if (route === 'sheet')
+			return itemSheetLayout(m.rig.cell, dressed.length, move.frames)?.gens ?? 0;
+		if (route === 'anchor')
+			return planGens(planAnchoredMove(rig, item, move.id, dressed), m.rig.cell);
+		// Posing needs the standing joints of each view; a view without them is not posed.
+		const posed = dressed.filter((d) => hasAll(m.rig.rest?.[d]?.keypoints));
+		if (posed.length < dressed.length) partial = true;
+		return posed.length ? itemPoseGens(rig, item, move.id, move.frames, posed, m) : 0;
+	};
+	// A view without the item's standing design is never fitted.
+	const priced = (choice: ItemDrawing) =>
+		items.reduce((sum, item) => {
+			const dressed = dirs.filter((d) => !!item.dressed?.[d]);
+			if (dressed.length < dirs.length) partial = true;
+			return dressed.length ? sum + fit(item, choice, dressed) : sum;
+		}, 0);
+	return {
+		gens: { anchor: priced('anchor'), skeleton: priced('skeleton'), sheet: priced('sheet') },
+		partial,
+		sheetUnknown
+	};
 }

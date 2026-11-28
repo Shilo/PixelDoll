@@ -139,14 +139,7 @@
 		"saveFailed": "Die Auswahl konnte nicht gespeichert werden. Versuche es erneut.",
 		"incompatible": "Wähle für die Frames Automatisch oder eine Anzahl, die das neue Modell unterstützt.",
 		"framesHelp": "Die verfügbaren Frame-Anzahlen hängen von der Leinwandgröße der Figur ab.",
-		"methodHelp": "Verwendet {pose}, wenn unterstützt. Andernfalls wird {edit} verwendet.",
-		"itemDrawing": "Gegenstände in Animationen",
-		"itemDrawingHelp": "Auf den Frames der Animation gezeichnet passen Gegenstände zu ihrer eigenen Grafik. Mit einem separaten Körper posiert werden Gegenstände eigenständig animiert und können um einige Pixel verrutschen. Alle Ansichten auf einmal zu zeichnen kostet mehr als das Posieren und weniger als das Zeichnen auf den Frames, und du prüfst das Ergebnis, bevor es gespeichert wird. Das eignet sich für getragene Gegenstände an Figuren mit vier Blickrichtungen und 80 bis 128 px; andere Gegenstände werden auf den Frames gezeichnet, gehaltene posiert.",
-		"itemDrawings": {
-			"anchor": "Auf Animations-Frames zeichnen",
-			"skeleton": "Separaten Körper posieren",
-			"sheet": "Alle Ansichten auf einmal zeichnen"
-		}
+		"itemDrawingHelp": "Auf den Frames der Animation gezeichnet passen Gegenstände zu ihrer eigenen Grafik. Mit einem separaten Körper posiert werden Gegenstände eigenständig animiert und können um einige Pixel verrutschen. Alle Ansichten auf einmal zu zeichnen kostet mehr als das Posieren und weniger als das Zeichnen auf den Frames, und du prüfst das Ergebnis, bevor es gespeichert wird. Das eignet sich für getragene Gegenstände an Figuren mit vier Blickrichtungen und 80 bis 128 px; andere Gegenstände werden auf den Frames gezeichnet, gehaltene posiert."
 	},
 	"settings": {
 		"mountPreviewPlay": "Reittier-Vorschau abspielen",
@@ -2561,24 +2554,6 @@
 				"side": "Seitenansicht · 2",
 				"unique": "8 eigene Ansichten"
 			},
-			"models": {
-				"v3": {
-					"label": "Stiloptionen (V3)",
-					"help": "Wähle Umriss und Detailgrad für Sprites aus Text."
-				},
-				"standard": {
-					"label": "Mit Vorlage (Standard)",
-					"help": "Zeichnet acht Ansichten anhand einer Vorlage oder deines Sprites in Vorderansicht."
-				},
-				"pro": {
-					"label": "Text und Referenz (Pro)",
-					"help": "Nutze Text allein oder füge eine Bildreferenz für den Stil hinzu."
-				},
-				"proFlash": {
-					"label": "Native Größe (Pro Flash)",
-					"help": "Zeichnet ein Sprite im Chibi-Stil und erstellt die übrigen Ansichten mit V3."
-				}
-			},
 			"outlines": {
 				"default": "Standard (schwarz)"
 			},
@@ -2643,11 +2618,9 @@
 			"directionsHelp": "Wähle die Ansichten, die du behalten und animieren möchtest. V3 erstellt zunächst alle acht Originalansichten. Die zugehörigen Spiegelschaltflächen spiegeln die waagerecht gegenüberliegende Ansicht. Eine blaue Schaltfläche markiert eine abgeleitete Ansicht: Dort tauschen die Hände die Seiten (ein Schwert in der Haupthand erscheint links). Mit „8 eigene Ansichten“ erstellte Figuren behalten ihre Handzuordnung. Wenn du die Spiegelung ausschaltest, wird die Originalgrafik der Ansicht verwendet. Für nur eine Blickrichtung wähle „Seitenansicht · 2“ und schalte W aus.",
 			"directionPresets": "Vorgaben für Blickrichtungen",
 			"facingDirections": "Blickrichtungen",
-			"model": "Modell",
 			"modelHelp": "Das PixelLab-Modell, das die Figur zeichnet. Jedes Modell unterstützt eigene Grundkörpergrößen und Optionen, daher ändern sich die Einstellungen mit dem Modell. Alle Modelle registrieren die Figur mit V3, damit Animationen und Gegenstände gleich funktionieren.",
 			"outlineHelp": "Vorgabe für den Konturstil bei Character V3. Das Modell kann davon abweichen.",
 			"detailHelp": "Vorgabe für den Detailgrad bei Character V3. Das Modell kann davon abweichen.",
-			"modelSummary": "{help} Grundkörpergröße: {min}–{max} px.",
 			"seedHelp": "Bestimmt den zufälligen Ausgangspunkt der Figurengenerierung. Später hinzugefügte Animationen verwenden eigene Seeds. Der Seed steuert kein einzelnes Merkmal. Lass das Feld für einen neuen Seed leer. Derselbe Seed kann ähnliche Ergebnisse liefern, garantiert aber keine identischen Pixel.",
 			"random": "Zufällig",
 			"enhanceError": {
@@ -2666,7 +2639,8 @@
 				"tooLarge": "Wähle ein Referenzbild mit höchstens {max} × {max} px.",
 				"increaseBody": "Vergrößere den Körper, damit das Referenzbild hineinpasst, oder wähle ein kleineres Bild.",
 				"increaseFrame": "Vergrößere den Frame, damit das Referenzbild hineinpasst, oder wähle ein kleineres Sprite."
-			}
+			},
+			"modelBodySize": "Grundkörpergröße {min}–{max} px."
 		},
 		"sheet": {
 			"gensRange": "{lo}–{hi} Generierungen",
@@ -2691,7 +2665,8 @@
 			"estimated": "Geschätzt: {gens}",
 			"costTitle": "Enthält die Standansichten in allen Blickrichtungen. Idle, Gehen und weitere Animationen fügst du danach hinzu. Ein fehlendes Gelenk in der Standpose kann etwas mehr kosten",
 			"create": "Figur erstellen",
-			"createAnyway": "Trotzdem erstellen"
+			"createAnyway": "Trotzdem erstellen",
+			"describeFirst": "Beschreibe zuerst deine Figur"
 		}
 	},
 	"moveSheet": {
@@ -2848,15 +2823,8 @@
 		"templateUnavailable": "Vorlagen brauchen eine Skeleton-V3-Animation für eine bei PixelLab registrierte Figur, ohne Startframe.",
 		"describeMotion": "Beschreibe die Bewegung",
 		"motionOnly": "Beschreibe nur die Körperbewegung. Füge Waffen und Requisiten als Gegenstände hinzu.",
-		"motionModel": "Bewegungsmodell",
 		"motionModelHelp": "Skeleton V3 verwendet dieselben Posen für Körper und Ausrüstung. V3 und PixMiniMax zeichnen zuerst den Körper. Danach ermittelt PixelDoll die Posen für die Ausrüstung.",
 		"itemDrawing": "Gegenstände in dieser Animation",
-		"itemDrawingDefault": "Standard ({method})",
-		"models": {
-			"skeletonV3": "Gemeinsame Posen (Skeleton V3)",
-			"v3": "Kurze Animationen (V3)",
-			"pixminimax": "Längere Animationen (PixMiniMax)"
-		},
 		"frames": "Frames",
 		"framesHelp": "Die Auswahl passt zu diesem Modell und der Leinwand des Charakters ({canvas} px). Die Standardoption behält PixelDolls voreingestellte Framezahl.",
 		"framesDefault": {
@@ -2952,14 +2920,6 @@
 		}
 	},
 	"newItem": {
-		"methods": {
-			"skel": {
-				"help": "Stattet die Standansichten einmal aus und überträgt das Design dann mit dem Skelett der Figur auf jede Animation (Skeleton animation V3). Das Design bleibt überall gleich. Gehaltene Gegenstände folgen der Hand."
-			},
-			"anchor": {
-				"help": "Bearbeitet die Frames jeder Animation direkt (Edit animation V2) und orientiert sich am Design der Standpose. Eine Alternative, wenn die Posen einen Gegenstand zu stark verformen, etwa einen steifen Umhang. Spätere Animationen verwenden dieselbe Methode."
-			}
-		},
 		"footNote": "Ca. {minutes} Min. Du kannst weiterarbeiten.",
 		"makeLabel": "Gegenstand erstellen",
 		"make": "Erstellen",
@@ -2984,8 +2944,6 @@
 		"colorHint": "Farbvorgabe",
 		"anyColor": "Beliebig",
 		"checksNote": "Die Konsistenz wird automatisch geprüft. Wenn Probleme auffallen, entscheidest du, ob du den Gegenstand behältst oder einen kostenpflichtigen Neuversuch anforderst. Ohne deine Anfrage laufen keine Qualitätsversuche oder Reparaturen.",
-		"method": "Animationsmethode",
-		"automatic": "Automatisch ({method})",
 		"plan": "{calls} PixelLab-Aufrufe · {cells} Frames · {route}. Jeder geplante Stapel läuft einmal. Fehlgeschlagene Prüfungen warten auf deine Begutachtung.",
 		"planCanvas": "{calls} PixelLab-Aufrufe · {cells} Frames · {route} · {cell} px Zeichenfläche, damit lange Waffen nicht abgeschnitten werden. Jeder geplante Stapel läuft einmal. Fehlgeschlagene Prüfungen warten auf deine Begutachtung.",
 		"swatches": {
@@ -3109,9 +3067,7 @@
 		"background": "Du kannst dies schließen und weiterarbeiten. Du wirst benachrichtigt, sobald er fertig ist.",
 		"readyToReview": "{name} ist bereit zur Prüfung.",
 		"failedOpen": "{name} braucht deine Aufmerksamkeit. Öffne ihn, um den Grund zu sehen.",
-		"generatingProgress": "Zustand wird generiert… {done}/{total}",
-		"pixenModel": "Nur Textanweisungen (Pixen)",
-		"modelHelp": "Pro kann Text und eine Referenz verwenden. Pro Flash verwendet eines davon. Pixen verwendet nur Text."
+		"generatingProgress": "Zustand wird generiert… {done}/{total}"
 	},
 	"stateJointFit": {
 		"busy": "Die Gelenke werden bereits bestimmt. Versuche es danach erneut.",
@@ -3867,5 +3823,131 @@
 		"addMoveBody": "Animiere deine Figur, zum Beispiel mit Idle, Walk oder Attack.",
 		"addStateTitle": "Zustand hinzufügen",
 		"addStateBody": "Erstelle eine **neue Standpose** als Start für Animationen, etwa das Ausholen zum Angriff, einen Schritt mitten im Gehen oder eine Sitzhaltung."
+	},
+	"modelPicker": {
+		"title": "KI-Modell",
+		"itemMoveTitle": "Gegenstände in dieser Animation",
+		"itemMoveSettingsTitle": "Gegenstände in Animationen",
+		"automatic": "Automatisch",
+		"recommended": "Empfohlen",
+		"lowestCost": "Am günstigsten",
+		"price": {
+			"pending": "Kosten werden geprüft…",
+			"unavailable": "Nicht verfügbar",
+			"connect": "Zum Prüfen verbinden",
+			"varies": "Je nach Auftrag",
+			"none": "Nichts anzupassen"
+		},
+		"itemMoveNote": "Geschätzt für die angelegten Gegenstände. Neue Animationen starten mit deiner Auswahl aus den Einstellungen.",
+		"character": {
+			"v3": {
+				"label": "Konsistente Drehungen",
+				"detail": "Hält Details wie gehaltene Ausrüstung stabil, während sich die Figur dreht.",
+				"con": "Neigt zu starker Schattierung, und Farben können abweichen."
+			},
+			"pro": {
+				"label": "Genaue Figurendesigns",
+				"detail": "Folgt detaillierten Beschreibungen oder einer Skizze in jeder Blickrichtung.",
+				"con": "Kostet am meisten und neigt zum Chibi-Stil."
+			},
+			"proFlash": {
+				"label": "Günstigere Stilkontrolle",
+				"detail": "Zeichnet eine Vorderansicht im gewünschten Stil günstiger als Pro, dann dreht V3 sie.",
+				"con": "Stilisiert nur die Vorderansicht und neigt zum Chibi-Stil."
+			},
+			"standard": {
+				"label": "Günstige stilisierte Sprites",
+				"detail": "Einfache, stilisierte Sprites mit weniger übertriebenen Proportionen.",
+				"con": "Am wenigsten detailliert und schränkt Körperformen ein."
+			}
+		},
+		"move": {
+			"pixminimax": {
+				"label": "Komplexe Aktionen",
+				"detail": "Ausdrucksstarke Angriffe und mehrstufige Animationen mit bis zu 40 Frames.",
+				"con": "Kann die Blickrichtung der Figur ändern."
+			},
+			"skeletonV3": {
+				"label": "Posengeführte Bewegung",
+				"detail": "Folgt einer Posenfolge, auch mit vorgegebenen oder importierten Posen.",
+				"con": "Eigene Bewegungen brauchen einen zusätzlichen Rendervorgang."
+			},
+			"v3": {
+				"label": "Einfache Aktionen",
+				"detail": "Kurze Animationen aus einer Beschreibung zu geringen Kosten.",
+				"con": "Kann vereinzelte rauchartige Flecken hinzufügen."
+			}
+		},
+		"state": {
+			"pro": {
+				"label": "Genaue Posenänderungen",
+				"detail": "Folgt detaillierten Anweisungen über alle Ansichten, auch mit einem Bild.",
+				"con": "Kostet pro Anfrage am meisten."
+			},
+			"proFlash": {
+				"label": "Günstigere Posenbearbeitung",
+				"detail": "Bearbeitet Posen günstiger anhand einer Beschreibung oder eines Bildes.",
+				"con": "Kann Details der Pose übersehen."
+			},
+			"pixen": {
+				"label": "Einfache Posenbearbeitung",
+				"detail": "Versucht eine einfache Posenänderung zum niedrigsten Preis.",
+				"con": "Kann Details deiner Anweisungen übersehen."
+			}
+		},
+		"look": {
+			"pro": {
+				"label": "Genaueste Umgestaltung",
+				"detail": "Folgt detaillierten Änderungen und kann zusätzlich ein Bild verwenden.",
+				"con": "Kostet pro Anfrage am meisten."
+			},
+			"proFlash": {
+				"label": "Günstigere Umgestaltung",
+				"detail": "Gestaltet das Aussehen günstiger anhand einer Beschreibung um.",
+				"con": "Funktioniert nur mit Text."
+			},
+			"pixen": {
+				"label": "Günstigster Entwurf",
+				"detail": "Versucht ein einfaches neues Aussehen zum niedrigsten Preis.",
+				"con": "Kann Details deiner Anweisungen übersehen."
+			}
+		},
+		"item": {
+			"auto": {
+				"label": "Automatisch wählen",
+				"detail": "Wählt die Anpassungsmethode, die zu diesem Gegenstand und dieser Figur passt.",
+				"con": "Du hast weniger Kontrolle über die Anpassung."
+			},
+			"skel": {
+				"label": "Für jede Animation nutzen",
+				"detail": "Zeichnet das Design einmal auf die Standansichten und posiert es dann für jede Animation.",
+				"con": "Ausrüstung kann leicht verrutscht sitzen."
+			},
+			"anchor": {
+				"label": "Auf Standansichten zeichnen",
+				"detail": "Zeichnet direkt auf die Standansichten, damit alles genau sitzt.",
+				"con": "Spätere Animationen kosten meist mehr."
+			}
+		},
+		"itemMove": {
+			"anchor": {
+				"label": "Genaueste Passform",
+				"detail": "Zeichnet die Ausrüstung direkt auf die Frames der Animation.",
+				"con": "Kostet meist mehr."
+			},
+			"skeleton": {
+				"label": "Günstigere Passform",
+				"detail": "Posiert das vorhandene Design des Gegenstands mit der Bewegung der Figur.",
+				"con": "Ausrüstung kann leicht verrutscht sitzen."
+			},
+			"sheet": {
+				"label": "Passform auf einem Blatt",
+				"detail": "Zeichnet getragene Ausrüstung für alle Ansichten auf einem Blatt, um Kosten zu sparen.",
+				"con": "Nur Figuren mit 4 Blickrichtungen und 80 bis 128 px."
+			}
+		},
+		"keptFrames": "Passt nicht zu den {count} behaltenen Frames.",
+		"removePicture": "Entferne das Bild, um dieses Modell zu nutzen.",
+		"needsPoses": "Für diesen Gegenstand an dieser Figur nicht verfügbar."
 	}
 }

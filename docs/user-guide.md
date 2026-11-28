@@ -80,7 +80,9 @@ Character menu → **New character…**
    toggle retained views. Attached mirror buttons derive that view from its horizontal partner. Select the opposite
    mirror button to reverse the source. Removing a source makes its remaining partner independent. **Unique 8** has no mirrors.
 5. Check **Camera**. **Advanced** holds the **Model**, Outline and Detail hints for supported models, and the **Seed**.
-   Choose **Style controls (V3)**, **Text and reference (Pro)**, **Native-size art (Pro Flash)**, or **Template-based (Standard)**.
+   **AI model** lists each model by what it is good for, with its real name, a downside and its price for this draft; one
+   is marked **Recommended** and the cheapest clear choice **Lowest cost**: **Consistent character turns** (V3), **Specific
+   character designs** (Pro), **Lower-cost style control** (Pro Flash) or **Budget stylized sprites** (Standard).
    Pro Flash draws in a chibi style. The generation estimate reflects the selected model. The form adjusts to the
    chosen model, and a body size it cannot draw is flagged before anything is spent. Leave **Seed** blank for a fresh
    variation, or enter a non-negative whole seed. The seed affects
@@ -337,7 +339,7 @@ or **Slash** below the field. Typing deselects the preset; picking a preset clea
 
 For a newly generated State with no joint measurements, select it under **Start from** in Create Move. Choose **Check joint fitting cost**, then **Measure joints** if you want to proceed. Check the marks on each view before choosing **Save joints**. This is a separate charge from generating the Move. Saving joints doesn't change the State's artwork or fit equipment.
 
-In **States**, choose **Add a state...**. **New** edits your Standing artwork with PixelLab. Name the State, describe the change, and optionally attach a reference. **Advanced** offers **Text and reference (Pro)**, **Native-size art (Pro Flash)**, and **Text-only edits (Pixen)**. Pro Flash uses a reference instead of written instructions when one is attached. Pixen does not take a reference. **Check cost** shows the estimate for the planned requests before **Generate State** spends anything. Pro creates a State in your PixelLab account when it can verify the exact managed source and you aren't providing a reference. Otherwise it plans a local edit. Review the generated views before saving; equipment and joint measurements aren't copied. If a request stops, check Activity before trying again. Discarding does not refund generations or delete a State from PixelLab. PixelDoll doesn't switch to another paid route after submitting.
+In **States**, choose **Add a state...**. **New** edits your Standing artwork with PixelLab. Name the State, describe the change, and optionally attach a reference. **Advanced** offers **Specific pose changes** (Pro), **Lower-cost pose edits** (Pro Flash) and **Simple pose edits** (Pixen), each with its price. Pro Flash uses a reference instead of written instructions when one is attached. Pixen does not take a reference. **Check cost** shows the estimate for the planned requests before **Generate State** spends anything. Pro creates a State in your PixelLab account when it can verify the exact managed source and you aren't providing a reference. Otherwise it plans a local edit. Review the generated views before saving; equipment and joint measurements aren't copied. If a request stops, check Activity before trying again. Discarding does not refund generations or delete a State from PixelLab. PixelDoll doesn't switch to another paid route after submitting.
 
 If a local edit finishes some batches before the rest enter the queue, reopen **New** and choose **Check remaining cost** when offered. Use the original PixelLab key. **Generate remaining views** keeps the completed views and sends only views that haven't been queued. PixelDoll won't offer this option when it can't verify which requests were sent.
 

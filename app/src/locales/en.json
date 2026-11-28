@@ -139,14 +139,7 @@
 		"saveFailed": "Could not save this choice. Try again.",
 		"incompatible": "Set Frames to Automatic or choose a count supported by the new model.",
 		"framesHelp": "Available frame counts depend on the character canvas size.",
-		"methodHelp": "Uses {pose} when supported. Otherwise, uses {edit}.",
-		"itemDrawing": "Items on moves",
-		"itemDrawingHelp": "Drawing on move frames fits items to the move's own art. Posing a separate body animates items on their own, so they can drift a few pixels. Drawing all views at once costs more than posing and less than drawing on move frames, and you review it before it is saved. It suits worn items on four-direction characters of 80 to 128 px; other items are drawn on move frames, and held items are posed.",
-		"itemDrawings": {
-			"anchor": "Draw on move frames",
-			"skeleton": "Pose a separate body",
-			"sheet": "Draw all views at once"
-		}
+		"itemDrawingHelp": "Drawing on move frames fits items to the move's own art. Posing a separate body animates items on their own, so they can drift a few pixels. Drawing all views at once costs more than posing and less than drawing on move frames, and you review it before it is saved. It suits worn items on four-direction characters of 80 to 128 px; other items are drawn on move frames, and held items are posed."
 	},
 	"settings": {
 		"mountPreviewPlay": "Play mount preview",
@@ -2561,24 +2554,6 @@
 				"side": "Side-scroller 2",
 				"unique": "Unique 8"
 			},
-			"models": {
-				"v3": {
-					"label": "Style controls (V3)",
-					"help": "Choose the outline and detail for sprites drawn from text."
-				},
-				"standard": {
-					"label": "Template-based (Standard)",
-					"help": "Draws eight views using a template or your front-facing sprite."
-				},
-				"pro": {
-					"label": "Text and reference (Pro)",
-					"help": "Use text alone or add artwork to guide the style."
-				},
-				"proFlash": {
-					"label": "Native-size art (Pro Flash)",
-					"help": "Draws a chibi-style sprite and uses V3 for the other views."
-				}
-			},
 			"outlines": {
 				"default": "Default (black)"
 			},
@@ -2643,11 +2618,9 @@
 			"directionsHelp": "Choose the views to keep and animate. V3 first creates all eight original views. Attached mirror buttons mirror a horizontal partner; a blue mirror button marks a derived view, so hands swap there (a Main hand sword appears in the left hand). Characters made with Unique 8 keep each hand. Turning it off uses that view’s original artwork. For one facing, choose Side-scroller 2 and turn W off.",
 			"directionPresets": "Direction presets",
 			"facingDirections": "Facing directions",
-			"model": "Model",
 			"modelHelp": "The PixelLab model that draws the character. Each model accepts its own body sizes and options, so the controls change with it. Every model registers the character with V3, so moves and items work the same.",
 			"outlineHelp": "Outline style guidance for Character V3. The model may not follow it exactly.",
 			"detailHelp": "Detail level guidance for Character V3. The model may not follow it exactly.",
-			"modelSummary": "{help} Body size {min}–{max} px.",
 			"seedHelp": "Controls the random starting point for character generation. Moves added later pick their own seeds. It does not randomize one specific trait. Leave blank for a fresh seed. Reusing it can give similar results, but does not guarantee identical pixels.",
 			"random": "Random",
 			"enhanceError": {
@@ -2666,7 +2639,8 @@
 				"tooLarge": "Choose a reference no larger than {max} × {max} px.",
 				"increaseBody": "Increase Body size to fit this reference, or choose smaller artwork.",
 				"increaseFrame": "Increase Frame to fit this reference, or choose a smaller sprite."
-			}
+			},
+			"modelBodySize": "Body size {min}–{max} px."
 		},
 		"sheet": {
 			"gensRange": "{lo}–{hi} gens",
@@ -2691,7 +2665,8 @@
 			"estimated": "Estimated {gens}",
 			"costTitle": "The standing views in every direction; add idle, walk and other moves afterward. A missing standing joint may cost a little more",
 			"create": "Create character",
-			"createAnyway": "Create anyway"
+			"createAnyway": "Create anyway",
+			"describeFirst": "Describe your character first"
 		}
 	},
 	"moveSheet": {
@@ -2848,15 +2823,8 @@
 		"templateUnavailable": "Templates need a Skeleton V3 move on a character registered with PixelLab, with no start frame.",
 		"describeMotion": "Describe the motion",
 		"motionOnly": "Describe body motion only. Add weapons and props as items.",
-		"motionModel": "Motion model",
 		"motionModelHelp": "Skeleton V3 uses shared poses for the body and equipment. V3 and PixMiniMax draw the body first, then PixelDoll finds poses for equipment.",
 		"itemDrawing": "Items on this move",
-		"itemDrawingDefault": "Default ({method})",
-		"models": {
-			"skeletonV3": "Shared poses (Skeleton V3)",
-			"v3": "Short moves (V3)",
-			"pixminimax": "Longer moves (PixMiniMax)"
-		},
 		"frames": "Frames",
 		"framesHelp": "Choices fit this model and the character's {canvas} px canvas. The default keeps PixelDoll's preset frame count.",
 		"framesDefault": {
@@ -2952,14 +2920,6 @@
 		}
 	},
 	"newItem": {
-		"methods": {
-			"skel": {
-				"help": "Dresses the standing views once, then poses that design onto each move with the character’s skeleton (Skeleton animation V3). Keeps one design everywhere; held items follow the hand."
-			},
-			"anchor": {
-				"help": "Edits each move’s frames directly (Edit animation V2), anchored on the standing design. An alternative when posing bends an item badly, such as a stiff cape. Later moves use the same method."
-			}
-		},
 		"footNote": "About {minutes} min. You can keep working.",
 		"makeLabel": "Make item",
 		"make": "Make",
@@ -2984,8 +2944,6 @@
 		"colorHint": "Color hint",
 		"anyColor": "Any",
 		"checksNote": "Consistency checks run automatically. If issues are detected, you choose whether to keep the item or request a paid retry. No quality retries or repairs run without your request.",
-		"method": "Animation method",
-		"automatic": "Automatic ({method})",
 		"plan": "{calls} PixelLab calls · {cells} frames · {route}. Each planned batch runs once. Failed checks wait for your review.",
 		"planCanvas": "{calls} PixelLab calls · {cells} frames · {route} · {cell} px canvas so long weapons are never cut off. Each planned batch runs once. Failed checks wait for your review.",
 		"swatches": {
@@ -3109,9 +3067,7 @@
 		"background": "You can close this and keep working. You’ll be notified when it’s ready.",
 		"readyToReview": "{name} is ready to review.",
 		"failedOpen": "{name} needs attention. Open it to see why.",
-		"generatingProgress": "Generating State… {done}/{total}",
-		"pixenModel": "Text-only edits (Pixen)",
-		"modelHelp": "Pro can use text and a reference. Pro Flash uses one or the other. Pixen uses text only."
+		"generatingProgress": "Generating State… {done}/{total}"
 	},
 	"stateJointFit": {
 		"busy": "Joint fitting is already in progress. Try again when it finishes.",
@@ -3867,5 +3823,131 @@
 		"addMoveBody": "Animate your character, such as Idle, Walk or Attack.",
 		"addStateTitle": "Add a state",
 		"addStateBody": "Make a **new still pose** to start moves from, such as an attack wind-up, mid-walk step or sitting stance."
+	},
+	"modelPicker": {
+		"title": "AI model",
+		"itemMoveTitle": "Items on this move",
+		"itemMoveSettingsTitle": "Items on moves",
+		"automatic": "Automatic",
+		"recommended": "Recommended",
+		"lowestCost": "Lowest cost",
+		"price": {
+			"pending": "Checking cost…",
+			"unavailable": "Unavailable",
+			"connect": "Connect to check",
+			"varies": "Varies by job",
+			"none": "Nothing to fit"
+		},
+		"itemMoveNote": "Estimated for the items you are wearing. New moves start with your Settings choice.",
+		"character": {
+			"v3": {
+				"label": "Consistent character turns",
+				"detail": "Keeps details like held gear steady as the character turns.",
+				"con": "Leans heavily shaded and colors can shift."
+			},
+			"pro": {
+				"label": "Specific character designs",
+				"detail": "Follows detailed descriptions or a sketch in every direction.",
+				"con": "Costs the most and leans chibi."
+			},
+			"proFlash": {
+				"label": "Lower-cost style control",
+				"detail": "Draws a styled front view for less than Pro, then V3 turns it.",
+				"con": "Styles only the front and leans chibi."
+			},
+			"standard": {
+				"label": "Budget stylized sprites",
+				"detail": "Simple, stylized sprites with less exaggerated proportions.",
+				"con": "Least detailed and limits body shapes."
+			}
+		},
+		"move": {
+			"pixminimax": {
+				"label": "Complex actions",
+				"detail": "Expressive attacks and multi-step moves, up to 40 frames.",
+				"con": "Can change the character’s facing."
+			},
+			"skeletonV3": {
+				"label": "Pose-guided motion",
+				"detail": "Follows a pose sequence, including preset or imported poses.",
+				"con": "Custom motion needs an extra render."
+			},
+			"v3": {
+				"label": "Simple actions",
+				"detail": "Short moves from a description at low cost.",
+				"con": "Can add stray smoke-like marks."
+			}
+		},
+		"state": {
+			"pro": {
+				"label": "Specific pose changes",
+				"detail": "Follows detailed instructions across views, with a picture too.",
+				"con": "Costs the most per request."
+			},
+			"proFlash": {
+				"label": "Lower-cost pose edits",
+				"detail": "Edits poses from a description or a picture for less.",
+				"con": "Can miss details in the pose."
+			},
+			"pixen": {
+				"label": "Simple pose edits",
+				"detail": "Tries a simple pose change at the lowest price.",
+				"con": "Can miss details in your instructions."
+			}
+		},
+		"look": {
+			"pro": {
+				"label": "Most accurate makeover",
+				"detail": "Follows detailed changes and can use a picture alongside them.",
+				"con": "Costs the most per request."
+			},
+			"proFlash": {
+				"label": "Lower-cost makeover",
+				"detail": "Reworks the look from a description for less.",
+				"con": "Works from text only."
+			},
+			"pixen": {
+				"label": "Lowest-cost draft",
+				"detail": "Tries a simple new look at the lowest price.",
+				"con": "Can miss details in your instructions."
+			}
+		},
+		"item": {
+			"auto": {
+				"label": "Choose for me",
+				"detail": "Picks the fitting method that suits this item and character.",
+				"con": "Gives you less control over fitting."
+			},
+			"skel": {
+				"label": "Reuse on every move",
+				"detail": "Draws the design once on the standing views, then poses it for each move.",
+				"con": "Gear can sit slightly out of place."
+			},
+			"anchor": {
+				"label": "Draw on standing views",
+				"detail": "Draws directly on the standing views for a close fit.",
+				"con": "Later moves usually cost more."
+			}
+		},
+		"itemMove": {
+			"anchor": {
+				"label": "Most accurate fit",
+				"detail": "Draws the gear right on the move’s own frames.",
+				"con": "Usually costs more."
+			},
+			"skeleton": {
+				"label": "Lower-cost fit",
+				"detail": "Poses the existing item design with the character’s movement.",
+				"con": "Gear can sit slightly out of place."
+			},
+			"sheet": {
+				"label": "One-sheet fit",
+				"detail": "Draws worn gear for all views in one sheet to save cost.",
+				"con": "Only 4-direction characters, 80 to 128 px."
+			}
+		},
+		"keptFrames": "Can’t match the {count} kept frames.",
+		"removePicture": "Remove the picture to use this model.",
+		"needsPoses": "Not available for this item on this character."
 	}
 }

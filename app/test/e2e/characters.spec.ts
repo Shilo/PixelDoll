@@ -25,6 +25,7 @@ import { splitBase } from '../../src/lib/dress/regions.ts';
 import { composeCell } from '../../src/lib/compose/compose.ts';
 import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import { DEFAULT_MOVE, playlist } from '../../src/lib/rig/rig.ts';
+import { modelPicker } from './model-picker.ts';
 
 const ID = 'f6a0bdc5-354e-4682-8df3-55fc3d118737';
 const moreOptions = 'button[popovertarget="experience-options"]';
@@ -3271,17 +3272,15 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await page.getByRole('button', { name: 'Idle', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
 	await move.getByRole('button', { name: /^Advanced/ }).click();
-	await move
-		.getByRole('combobox', { name: 'Motion model', exact: true })
-		.selectOption('skeleton-v3');
-	const drawing = move.getByRole('combobox', { name: 'Items on this move', exact: true });
-	await expect(drawing.locator('option:checked')).toHaveText('Default (Pose a separate body)');
-	await expect(drawing.locator('option')).toHaveText([
-		'Default (Pose a separate body)',
-		'Draw on move frames',
-		'Pose a separate body',
-		'Draw all views at once'
-	]);
+	await modelPicker(move).selectOption('skeleton-v3');
+	// The move starts with the Settings method and lists each method's practical use and estimated fitting cost.
+	const drawing = modelPicker(move, 'Items on this move');
+	await expect(drawing).toHaveAttribute('value', 'skeleton');
+	await drawing.open();
+	await expect(drawing.rows).toHaveCount(3);
+	await expect(drawing.rows.nth(0)).toHaveAccessibleName(/^Most accurate fit, Pro, .*Recommended/);
+	await expect(drawing.rows.nth(1)).toHaveAccessibleName(/^Lower-cost fit, Skeleton V3, /);
+	await expect(drawing.rows.nth(2)).toHaveAccessibleName(/^One-sheet fit, Pro, /);
 	await drawing.selectOption('anchor');
 	await page.getByRole('button', { name: /^Generate / }).click();
 	const review = page.getByRole('dialog', { name: 'Review move', exact: true });
@@ -3534,7 +3533,7 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	await moveSheet.getByRole('button', { name: 'Slash', exact: true }).click();
 	await moveSheet.getByRole('button', { name: /^Advanced/ }).click();
-	await moveSheet.getByRole('combobox', { name: 'Motion model' }).selectOption('skeleton-v3');
+	await modelPicker(moveSheet).selectOption('skeleton-v3');
 	await pickStart('Idle');
 	await previousStartFrame.click();
 	await previousStartFrame.click();
@@ -3823,7 +3822,7 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	).toBeVisible();
 	await newState.getByRole('switch', { name: 'Edit this pose' }).check();
 	await ridingIdea.click();
-	await expect(newState.getByText('Shared poses (Skeleton V3)', { exact: true })).toBeVisible();
+	await expect(newState.getByText('Skeleton V3', { exact: true })).toBeVisible();
 	const beforeRide = posts.length;
 	await newState.getByRole('button', { name: 'Generate State', exact: true }).click();
 	const ridingRow = panel.getByRole('button', { name: 'Riding Ready to review', exact: true });
@@ -4374,17 +4373,19 @@ test('a State interrupted after its first batch sends only the unqueued views af
 	await panel.getByRole('textbox', { name: 'Instructions' }).fill('Hold a torch');
 	await panel.getByText('Advanced', { exact: true }).click();
 	// The open list quotes every model; the closed field keeps only the chosen name, and the footer shows the same price.
-	const model = panel.getByRole('combobox', { name: 'Model', exact: true });
-	await model.click();
-	const listed = model.getByRole('option', { name: /^Native-size art \(Pro Flash\) ~\d+ gens$/ });
-	const price = (await listed.locator('.model-cost').textContent())!;
-	// Exact and estimated prices share one unit.
-	await expect(
-		model.getByRole('option', { name: /^Text-only edits \(Pixen\) \d+ gens?$/ })
-	).toBeVisible();
+	const model = modelPicker(panel);
+	await model.open();
+	const listed = model.menu.locator('[value="pro-flash"]');
+	await expect(listed).toHaveAccessibleName(/^Lower-cost pose edits, Pro Flash, ~\d+ gens$/);
+	const price = (await listed.locator('.row-price').textContent())!;
+	// Exact and estimated prices share one unit, and the cheapest choice for this draft is marked.
+	await expect(model.menu.locator('[value="pixen"]')).toHaveAccessibleName(
+		/^Simple pose edits, Pixen, \d+ gens?, Lowest cost$/
+	);
 	await listed.click();
-	await expect(model).toHaveValue('pro-flash');
-	await expect(model.getByRole('button')).toHaveText('Native-size art (Pro Flash)');
+	await expect(model).toHaveAttribute('value', 'pro-flash');
+	await expect(model).toContainText('Lower-cost pose edits');
+	await expect(model).toContainText('Pro Flash');
 	const generate = panel.getByRole('button', { name: 'Generate State', exact: true });
 	await expect(generate).toBeEnabled();
 	await expect(panel.locator('.state-footer strong')).toHaveText(price);

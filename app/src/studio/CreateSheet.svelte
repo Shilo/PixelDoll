@@ -49,7 +49,7 @@
 	import { Check, TriangleAlert } from './icons.ts';
 	import { displayDirection, displayDirectionInSentence } from './displayDirection.ts';
 	import { displayMove } from './displayMove.ts';
-	import { displayMessage } from '../lib/i18n.ts';
+	import { displayError, displayMessage } from '../lib/i18n.ts';
 	import { PreflightWarning, errorText, message } from '../lib/message.ts';
 	import { formatNumber, getLocale, t } from 'svelte-whisper';
 	import ProblemNotice from './ProblemNotice.svelte';
@@ -79,6 +79,15 @@
 		issues.flatMap((issue) => (issue instanceof PreflightWarning ? [issue.id] : []))
 	);
 	const errors = $derived(issues.filter((issue) => !(issue instanceof PreflightWarning)));
+	// The first thing stopping Create, said beside the button so it is in view on every screen size.
+	const blocker = $derived(
+		errors[0]?.translation.key === 'create.config.errors.promptRequired'
+			? t('create.sheet.describeFirst')
+			: errors[0]
+				? displayError(errors[0])
+				: ''
+	);
+	const blockerId = $props.id();
 	const enhanceScope = `enhance:${crypto.randomUUID()}`;
 	const enhanceTargets = $derived(
 		(['details', 'prompt'] as const).map((target) => ({
@@ -448,11 +457,15 @@
 				>{t('create.sheet.estimated', { gens: gensRange })} · {t('common.keepsRunning')}</span
 			>
 		{:else}
+			{#if blocker}<span class="foot-note create-blocker" id={blockerId} aria-live="polite"
+					>{blocker}</span
+				>{/if}
 			<!-- The tooltip sits outside the button: a disabled button swallows hovers in Chromium. -->
 			<span class="api-action" title={t('create.sheet.costTitle')}
 				><button
 					class="bu-action btn primary lg"
 					data-variant="primary"
+					aria-describedby={blocker ? blockerId : undefined}
 					disabled={!!errors.length || enhancing || referenceLoading}
 					onclick={go}
 					>{accepted.length ? t('create.sheet.createAnyway') : t('create.sheet.create')}

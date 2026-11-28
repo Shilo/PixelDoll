@@ -1204,6 +1204,11 @@ dialog.sheet.center.character-sheet {
 .character-sheet .sheet-foot {
 	justify-content: flex-end;
 }
+/* Why Create is disabled sits right beside it, not across the footer. */
+.character-sheet .sheet-foot > .create-blocker {
+	margin-inline-end: 0;
+	text-align: end;
+}
 dialog.sheet.bottom {
 	width: 100%;
 	max-width: 100%;
