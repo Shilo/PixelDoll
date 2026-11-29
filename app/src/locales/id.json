@@ -2038,6 +2038,7 @@
 		"cleared": "{jobs} dibersihkan. Pekerjaan yang masih digunakan oleh draf atau proses pembuatan karakter atau penambahan animasi yang aktif tetap disimpan.",
 		"clearedWithImages": "{jobs} dan {images} dibersihkan. Pekerjaan yang masih digunakan oleh draf atau proses pembuatan karakter atau penambahan animasi yang aktif tetap disimpan.",
 		"findingJoints": "Mencari sendi",
+		"findingJointsFor": "Mencari sendi: {name}",
 		"titleItemCall": "{name}: permintaan {index} dari {total}",
 		"titleItemView": "{item}: {move}, {direction}",
 		"titleSetup": "{name}: penyiapan karakter",

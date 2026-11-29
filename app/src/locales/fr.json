@@ -2102,6 +2102,7 @@
 		"cleared": "Effacé : {jobs}. Les tâches encore utilisées par vos brouillons, une création ou une animation en cours sont conservées.",
 		"clearedWithImages": "Effacé : {jobs} et {images}. Les tâches encore utilisées par vos brouillons, une création ou une animation en cours sont conservées.",
 		"findingJoints": "Recherche des articulations",
+		"findingJointsFor": "Recherche des articulations : {name}",
 		"titleItemCall": "{name} : requête {index} sur {total}",
 		"titleItemView": "{item} : {move}, {direction}",
 		"titleSetup": "{name} : configuration du personnage",

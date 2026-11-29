@@ -2102,6 +2102,7 @@
 		"cleared": "Cleared {jobs}. Jobs your drafts or a running create or move still use are kept.",
 		"clearedWithImages": "Cleared {jobs} and {images}. Jobs your drafts or a running create or move still use are kept.",
 		"findingJoints": "Finding joints",
+		"findingJointsFor": "Finding joints: {name}",
 		"titleItemCall": "{name}: request {index} of {total}",
 		"titleItemView": "{item}: {move}, {direction}",
 		"titleSetup": "{name}: character setup",

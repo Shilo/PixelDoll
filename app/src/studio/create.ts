@@ -458,6 +458,15 @@ export const FINDING_JOINTS: JobLabel = {
 	text: 'Finding joints',
 	title: message('activity.findingJoints')
 };
+/** What each running flow's Activity scope works on (such as "Hurt · Steel sword"), so its joint checks name it. */
+const scopeSubjects = new Map<string, string>();
+export function nameActivityScope(scope: string | undefined, subject: string) {
+	if (scope) scopeSubjects.set(scope, subject);
+}
+export const jobTitle = (jobLabel: Exclude<JobLabel, string>, activityScope?: string) => {
+	const subject = jobLabel === FINDING_JOINTS && activityScope && scopeSubjects.get(activityScope);
+	return subject ? message('activity.findingJointsFor', { name: subject }) : jobLabel.title;
+};
 export async function run(
 	req: Req,
 	jobLabel: JobLabel,
@@ -508,7 +517,7 @@ export async function run(
 	}
 	const rec = await queue.enqueue(req, {
 		label,
-		...(typeof jobLabel === 'string' ? {} : { title: jobLabel.title }),
+		...(typeof jobLabel === 'string' ? {} : { title: jobTitle(jobLabel, activityScope) }),
 		tag,
 		cache,
 		resumeSafe,

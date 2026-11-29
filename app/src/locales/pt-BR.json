@@ -2111,6 +2111,7 @@
 		"cleared": "Remoção concluída: {jobs}. Foram mantidas as tarefas ainda usadas por rascunhos ou pela criação de um personagem ou de uma animação em andamento.",
 		"clearedWithImages": "Remoção concluída: {jobs} e {images}. Foram mantidas as tarefas ainda usadas por rascunhos ou pela criação de um personagem ou de uma animação em andamento.",
 		"findingJoints": "Detectando articulações",
+		"findingJointsFor": "Detectando articulações: {name}",
 		"titleItemCall": "{name}: solicitação {index} de {total}",
 		"titleItemView": "{item}: {move}, {direction}",
 		"titleSetup": "{name}: configuração do personagem",

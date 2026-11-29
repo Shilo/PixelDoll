@@ -2102,6 +2102,7 @@
 		"cleared": "Se borraron {jobs}. Se conservan las tareas que aún usan tus borradores o una creación o animación en curso.",
 		"clearedWithImages": "Se borraron {jobs} y {images}. Se conservan las tareas que aún usan tus borradores o una creación o animación en curso.",
 		"findingJoints": "Buscando articulaciones",
+		"findingJointsFor": "Buscando articulaciones: {name}",
 		"titleItemCall": "{name}: solicitud {index} de {total}",
 		"titleItemView": "{item}: {move}, {direction}",
 		"titleSetup": "{name}: configuración del personaje",

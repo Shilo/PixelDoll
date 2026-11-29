@@ -2102,6 +2102,7 @@
 		"cleared": "Entfernt: {jobs}. Aufträge, die noch für Entwürfe, Figurenerstellung oder Animationen benötigt werden, bleiben erhalten.",
 		"clearedWithImages": "Entfernt: {jobs} und {images}. Aufträge, die noch für Entwürfe, Figurenerstellung oder Animationen benötigt werden, bleiben erhalten.",
 		"findingJoints": "Gelenke werden gesucht",
+		"findingJointsFor": "Gelenke werden gesucht: {name}",
 		"titleItemCall": "{name}: Anfrage {index} von {total}",
 		"titleItemView": "{item}: {move}, {direction}",
 		"titleSetup": "{name}: Figur einrichten",

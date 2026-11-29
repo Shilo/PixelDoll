@@ -2038,6 +2038,7 @@
 		"cleared": "정리 완료: {jobs}. 초안이나 실행 중인 생성 또는 동작이 아직 사용하는 작업은 유지돼요.",
 		"clearedWithImages": "정리 완료: {jobs}, {images}. 초안이나 실행 중인 생성 또는 동작이 아직 사용하는 작업은 유지돼요.",
 		"findingJoints": "관절 찾는 중",
+		"findingJointsFor": "관절 찾는 중: {name}",
 		"titleItemCall": "{name}: 요청 {index}/{total}",
 		"titleItemView": "{item}: {move}, {direction}",
 		"titleSetup": "{name}: 캐릭터 설정",

@@ -2102,6 +2102,7 @@
 		"cleared": "Temizlendi: {jobs}. Taslaklarınızın veya devam eden karakter ya da animasyon üretiminin kullandığı işler korunur.",
 		"clearedWithImages": "Temizlendi: {jobs} ve {images}. Taslaklarınızın veya devam eden karakter ya da animasyon üretiminin kullandığı işler korunur.",
 		"findingJoints": "Eklemler bulunuyor",
+		"findingJointsFor": "Eklemler bulunuyor: {name}",
 		"titleItemCall": "{name}: istek {index}/{total}",
 		"titleItemView": "{item}: {move}, {direction}",
 		"titleSetup": "{name}: karakter kurulumu",

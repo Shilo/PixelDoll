@@ -2038,6 +2038,7 @@
 		"cleared": "已清除 {jobs}。仍被草稿或正在进行的创建、动作任务使用的任务会保留。",
 		"clearedWithImages": "已清除 {jobs}和 {images}。仍被草稿或正在进行的创建、动作任务使用的任务会保留。",
 		"findingJoints": "正在查找关节",
+		"findingJointsFor": "正在查找关节：{name}",
 		"titleItemCall": "{name}：第 {index} 个请求，共 {total} 个",
 		"titleItemView": "{item}：{move}，{direction}",
 		"titleSetup": "{name}：角色设置",

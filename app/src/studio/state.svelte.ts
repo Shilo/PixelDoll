@@ -5797,6 +5797,15 @@ export async function startMove(projectId: string, spec: MoveSpec, announce = tr
 				if (current() && !failed) moving.progress = p;
 			},
 			reviewedItems = spec.itemReview;
+		const shown = viewing(projectId) ? store.project?.manifest : undefined;
+		flow.nameActivityScope(
+			spec.activityScope,
+			displayMoveJob(
+				shown ? displayMove(spec.id, shown.rig.animations) : moveName,
+				spec,
+				shown?.items
+			)
+		);
 		const result = reviewedItems
 			? await flow.addMove(projectId, spec, progress, async () => {
 					// The pipeline mutates its raw spec. Clear the reactive copy too, including any cached property read by the sheet.

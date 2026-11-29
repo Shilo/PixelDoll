@@ -2038,6 +2038,7 @@
 		"cleared": "{jobs}を消去しました。下書きや、実行中のキャラクター作成・モーション生成で使用しているジョブは残しています。",
 		"clearedWithImages": "{jobs}と{images}を消去しました。下書きや、実行中のキャラクター作成・モーション生成で使用しているジョブは残しています。",
 		"findingJoints": "関節を検出中",
+		"findingJointsFor": "関節を検出中: {name}",
 		"titleItemCall": "{name}：リクエスト {index}/{total}",
 		"titleItemView": "{item}：{move}、{direction}",
 		"titleSetup": "{name}：キャラクターのセットアップ",
