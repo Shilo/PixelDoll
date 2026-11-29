@@ -22,6 +22,8 @@
 	import { historyText } from './historyText.ts';
 	import { activityStatus } from './activityStatus.svelte.ts';
 	import { characterFacts } from './model.ts';
+	import { PRE_RELEASE } from './previewNotice.ts';
+	import { openSettings } from './settingsNavigation.svelte.ts';
 	import {
 		ui,
 		doc,
@@ -92,7 +94,6 @@
 	const facts = $derived(m && characterFacts(m));
 	const name = $derived(characterName());
 	const prompt = $derived(m?.items.find((it) => it.id === m.rig.baseItem)?.prompt ?? '');
-	const characterCount = $derived(store.projects.filter((p) => !p.dev).length);
 	const VIEWS = [
 		['preview', 'toolbar.viewPreview', Eye],
 		['topdown', 'toolbar.viewTopDown', Layers2],
@@ -188,6 +189,9 @@
 		void panelSide;
 		// Reposition after translated labels change, before a stale offset can cover adjacent actions.
 		void t('toolbar.viewSide');
+		// The name and the character's facts widen the start controls without resizing their stretched column, for example
+		// once a character reopened by a refresh finishes loading.
+		void [name, m];
 		const header = node.parentElement!;
 		const update = () => {
 			node.style.removeProperty('--view-shift');
@@ -320,11 +324,12 @@
 			{#if panelSide === 'left'}{@render panelToggle()}{/if}
 			<h1 class="sr">{name}</h1>
 			<button
-				class="name-menu project-btn"
+				class="name-menu project-btn bu-action"
 				{@attach contextMenu(oncharacteractions)}
 				popovertarget="project-menu"
 				aria-haspopup="menu"
 				data-trail="toolbar.characterMenu"
+				disabled={!m}
 				onclick={() => void refreshProjects()}
 				><span class="name-line"
 					><span class="name-text"><CharacterName id={doc.id} {name} /></span>
@@ -334,19 +339,26 @@
 							.map(displayMessage)
 							.join(' · ')}</span
 					>{/if}</button
-			>{:else}<span class="brand"><PersonStanding size={20} />PixelDoll</span><span
-				class="brand-divider"
-				aria-hidden="true"
-			></span>
-			<h1 class="screen-title">{t('common.characters')}</h1>
-			<span class="screen-count num"
-				><span aria-hidden="true">{formatNumber(characterCount)}</span><span class="sr"
-					>{t('toolbar.characterCount', {
-						count: characterCount,
-						n: formatNumber(characterCount)
-					})}</span
-				></span
-			>{/if}
+			>
+		{:else}
+			<h1 class="sr">{t('common.characters')}</h1>
+			<button
+				class="identity bu-action"
+				type="button"
+				data-trail="toolbar.about"
+				aria-haspopup="dialog"
+				aria-label={t('settings.about')}
+				title={`v${__APP_VERSION__}${
+					PRE_RELEASE && !import.meta.env.DEV ? ` · ${t('versionRow.preRelease')}` : ''
+				}\n${t('settings.about')}`}
+				onclick={() => openSettings('about')}
+			>
+				<span class="app-mark" aria-hidden="true"><PersonStanding size={20} /></span>
+				<span class="brand">
+					<span class="name-line"><span class="name-text brand-name">PixelDoll</span></span>
+				</span>
+			</button>
+		{/if}
 	</div>
 	{#if experience.screen === 'studio'}
 		<!-- A view switch over one stage, not tabs with panels: pressed toggle buttons. -->
@@ -366,6 +378,7 @@
 					aria-controls="world-stage"
 					aria-label={label}
 					title={label}
+					disabled={!m}
 					onpointerdown={(event) => (activationPointer = event.pointerType)}
 					onclick={(event) => changeMode(id, event)}
 					><span class="bu-tab-label"
@@ -562,6 +575,46 @@
 </div>
 
 <style>
+	/* The identity opens Settings' About page: a standard quiet Bronze button, sized around the mark and one label
+	   instead of the header's padded action. More specific than the header's .bu-action sizing, so the icon and text
+	   keep their positions. */
+	.experience-header .identity {
+		display: flex;
+		align-items: center;
+		justify-content: flex-start;
+		gap: 4px;
+		min-width: 0;
+		max-width: 100%;
+		min-height: 44px;
+		padding: 0;
+		text-align: left;
+	}
+	.identity:focus-visible {
+		outline: 2px solid var(--bu-focus);
+		outline-offset: 2px;
+	}
+	.app-mark {
+		display: grid;
+		flex: 0 0 44px;
+		min-height: 44px;
+		place-items: center;
+	}
+	.brand {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		/* The name menu's inset, so the app name starts where a character's name does. On phones the identity's gap
+		   supplies it instead, as it does beside the back button. */
+		padding: 0 4px;
+	}
+	:global(.phone-layout) .brand {
+		padding-inline: 0;
+	}
+	@media (max-width: 360px) {
+		.experience-header .identity {
+			gap: 0;
+		}
+	}
 	.row > :global(svg:first-child) {
 		flex: none;
 	}

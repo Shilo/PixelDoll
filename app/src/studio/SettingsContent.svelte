@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { getLocale, t, type WhisperKey } from 'svelte-whisper';
+	import { formatNumber, getLocale, t, type WhisperKey } from 'svelte-whisper';
 	import { exportFormatNames } from './exportFormatNames.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { revealSetting } from './settingsReveal.ts';
@@ -363,6 +363,13 @@
 		.map((group) => available.filter(({ id }) => group.includes(id)))
 		.filter((group) => group.length);
 	const canReset = $derived(!workspaceCopy && !settingsNavigation.fromExport);
+	const searchable = $derived(
+		available.flatMap((section) =>
+			section.entries
+				.filter((entry) => entry.id !== 'reset' || canReset)
+				.map((entry) => ({ section, entry }))
+		)
+	);
 	const wide = new MediaQuery('(min-width: 660px) and (min-height: 520px)');
 	const active = $derived(
 		available.find(
@@ -415,21 +422,18 @@
 	const matches = $derived.by(() => {
 		const locale = getLocale() || 'en';
 		const words = normalize(query.trim(), locale).split(/\s+/);
-		return available.flatMap((section) =>
-			section.entries.flatMap((entry) => {
-				if (entry.id === 'reset' && !canReset) return [];
-				const text = normalize(
-					[
-						...[entry.label, ...('terms' in entry ? (entry.terms ?? []) : [])].map((key) => t(key)),
-						...(entry.id === 'reset' ? [] : [t(section.label)]),
-						...(entry.id === 'about' && $pwa.enabled ? [t('versionRow.checkForUpdates')] : []),
-						...('names' in entry ? (entry.names ?? []) : [])
-					].join(' '),
-					locale
-				);
-				return words.every((word) => text.includes(word)) ? [{ section, entry }] : [];
-			})
-		);
+		return searchable.filter(({ section, entry }) => {
+			const text = normalize(
+				[
+					...[entry.label, ...('terms' in entry ? (entry.terms ?? []) : [])].map((key) => t(key)),
+					...(entry.id === 'reset' ? [] : [t(section.label)]),
+					...(entry.id === 'about' && $pwa.enabled ? [t('versionRow.checkForUpdates')] : []),
+					...('names' in entry ? (entry.names ?? []) : [])
+				].join(' '),
+				locale
+			);
+			return words.every((word) => text.includes(word));
+		});
 	});
 
 	// openSettings(section, entry): bring that row into view once its page has rendered, then forget the request.
@@ -520,7 +524,7 @@
 			type="search"
 			readonly={busy || reviewingBackup}
 			aria-label={t('settings.search')}
-			placeholder={t('experience.placeholderSearch')}
+			placeholder={t('search.placeholder', { total: formatNumber(searchable.length) })}
 			bind:this={search}
 			bind:value={query}
 		/>

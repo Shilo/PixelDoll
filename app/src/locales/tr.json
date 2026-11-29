@@ -913,10 +913,6 @@
 			"one": "{n} üretim hakkı",
 			"other": "{n} üretim hakkı"
 		},
-		"characterCount": {
-			"one": "{n} karakter",
-			"other": "{n} karakter"
-		},
 		"version": "Sürüm {version}",
 		"rename": "Yeniden adlandırın…",
 		"setUpCharacter": "Karakteri hazırlayın…",
@@ -1035,7 +1031,6 @@
 		"noMatchingCharacters": "Eşleşen karakter bulunamadı",
 		"yourCharacters": "Karakterleriniz",
 		"searchCharacters": "Karakter arayın",
-		"placeholderSearch": "Arayın",
 		"customizeName": "Şu karakteri özelleştirin: {name}",
 		"selectName": "Şu karakteri seçin: {name}",
 		"moreActionsFor": "{name} için diğer işlemler",
@@ -1058,7 +1053,6 @@
 		"materialUnavailable": "Zemin malzemesi kullanılamıyor. Sabit sahne gösteriliyor.",
 		"sceneUnavailable": "Canlı sahne kullanılamıyor. Tekrar denemek için sayfayı yenileyin.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Karakter önizlemesi. Yönü WASD veya ok tuşlarıyla değiştirin. F bineği gösterir. Görünümü değiştirmek için 1, 2, 3 tuşlarını kullanın.",
-		"loadingCharacter": "Karakter yükleniyor…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"one": "{count} eşya gizli: {move} kareleri eksik",
@@ -3740,6 +3734,7 @@
 		"stageSide": "Yandan kaydırmalı test dünyası. Hareket etmek için A/D, sol ve sağ ok tuşları, tıklama veya sürükleme kullanın; Shift hızlı koşturur. Sağ tık veya E saldırır, Boşluk zıplar, F biner veya iner. 1, 2, 3 tuşları görünümü değiştirir."
 	},
 	"search": {
+		"placeholder": "Arayın ({total})",
 		"wardrobe": "Gardıropta ara",
 		"outfits": "Kıyafetlerde ara",
 		"moves": "Animasyonlarda ara",

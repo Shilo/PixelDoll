@@ -62,6 +62,7 @@
 	} from './state.svelte.ts';
 	import { panelSettings, watchPanelSettings } from './panelSettings.svelte.ts';
 	import { panelSwipe } from './panelSwipe.ts';
+	import StageLoading from './StageLoading.svelte';
 	import { WORLDS, worldArt } from './config.ts';
 	import { heroScale, placeWorld } from './geometry.ts';
 	import {
@@ -87,6 +88,7 @@
 	import type { DirectionName, Item } from '../../lib/store/manifest.ts';
 	import { workspaceCopy } from '../../lib/store/workspace-mode.ts';
 	import { app } from '../../lib/app.svelte.ts';
+	let { restoringCharacter }: { restoringCharacter: boolean } = $props();
 	let search = $state('');
 	let rows = $state<HTMLDivElement>();
 	let castDirection = $state(1);
@@ -836,7 +838,9 @@
 					: 'experience.workspaceCopyPixelLabOff'
 			)}
 		</div>{/if}
-	{#if experience.screen === 'characters'}
+	{#if restoringCharacter}
+		<StageLoading />
+	{:else if experience.screen === 'characters'}
 		<!-- Keyboard focus on this game region scopes selection shortcuts. -->
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 		<div
@@ -931,7 +935,7 @@
 						flush
 						bind:value={search}
 						label={t('experience.searchCharacters')}
-						placeholder={t('experience.placeholderSearch')}
+						total={searchTotal}
 						clearLabel={t('search.clear')}
 						summary={t('search.results', {
 							count: list.length + pending.length,

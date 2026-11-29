@@ -10,7 +10,11 @@ export function watchListSpacer(
 		set(
 			Math.max(
 				0,
-				list.clientHeight - last.offsetHeight - parseFloat(getComputedStyle(list).paddingBottom)
+				// Fractional height: offsetHeight rounds an expanded disclosure, so it reserves a fraction of a pixel too
+				// little and the pinned header's text repaints at a different device pixel between states.
+				list.clientHeight -
+					last.getBoundingClientRect().height -
+					parseFloat(getComputedStyle(list).paddingBottom)
 			)
 		)
 	);

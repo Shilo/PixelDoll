@@ -1,12 +1,13 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { formatNumber, t } from 'svelte-whisper';
 	import { Search, X } from './icons.ts';
 	// One search field for the Studio's lists. The owner decides when it is worth showing (searchVisibility.svelte.ts)
 	// and filters its own rows; this only edits the query and clears it again.
 	let {
 		value = $bindable(''),
 		label,
-		placeholder = label,
+		total,
 		clearLabel,
 		summary = '',
 		shown = true,
@@ -16,7 +17,7 @@
 	}: {
 		value?: string;
 		label: string;
-		placeholder?: string;
+		total: number;
 		clearLabel: string;
 		summary?: string;
 		shown?: boolean;
@@ -46,7 +47,7 @@
 					class="bu-input"
 					type="search"
 					bind:this={input}
-					{placeholder}
+					placeholder={t('search.placeholder', { total: formatNumber(total) })}
 					aria-label={label}
 					autocomplete="off"
 					autocapitalize="off"

@@ -130,34 +130,6 @@
 	) {
 	display: none !important;
 }
-.brand {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	font-weight: 600;
-	font-size: 15px;
-	white-space: nowrap;
-}
-/* The first label starts where the icons of the bar's 44px controls start, so both outer edges look equally padded. */
-.selection .header-start {
-	padding-left: 12px;
-}
-/* The group gap spaces the divider like any other item. */
-.brand-divider {
-	flex: none;
-	width: 1px;
-	height: 20px;
-	background: var(--bu-line);
-}
-.screen-title {
-	margin: 0;
-	font: 400 19px/1.2 var(--bu-display);
-	white-space: nowrap;
-}
-.screen-count {
-	color: var(--bu-muted);
-	font-size: 13px;
-}
 .name-menu {
 	display: flex;
 	max-width: none;
@@ -175,8 +147,14 @@
 	text-align: left;
 	cursor: pointer;
 }
-.name-menu:hover .name-line svg {
-	color: var(--bu-accent);
+/* The standard quiet button states, sized around the name and facts rather than one label. At least as specific as
+   .experience-header .bu-action so its label padding and centering do not move the text. */
+.experience-header .name-menu {
+	align-items: flex-start;
+	justify-content: center;
+	gap: 4px;
+	min-width: 0;
+	padding: 0 4px;
 }
 .name-menu:focus-visible {
 	outline: 2px solid var(--bu-focus);
@@ -210,9 +188,6 @@
 }
 .phone-layout .name-line .name-text {
 	font-size: 18px;
-}
-.phone-layout .screen-title {
-	font-size: 17px;
 }
 /* View switch: underline tabs, preferably centered over the character (Toolbar.svelte centerOnStage). The buttons
    touch, so the whole row is clickable; padding gives the labels their spacing. */
@@ -293,15 +268,6 @@
 .phone-layout .selection-create :is(.new-character-label, svg[data-surface-chevron]) {
 	display: none;
 }
-.phone-layout.selection .screen-title {
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-@media (max-width: 400px) {
-	.selection :is(.brand, .brand-divider) {
-		display: none;
-	}
-}
 /* To keep the character name readable, less essential actions move into More in Toolbar.svelte's priority order.
    Share's popover then points at More. */
 .experience[data-overflow~='undo'] .header-undo,
@@ -359,11 +325,6 @@
 	.phone-layout .name-line .name-text {
 		font-size: 16px;
 	}
-	/* The screen title carries the bar; the brand returns from 361px. */
-	.brand,
-	.brand-divider {
-		display: none;
-	}
 }
 
 /* ---------- stage ---------- */
@@ -415,7 +376,17 @@
 .world-loading {
 	position: absolute;
 	inset: 50% 0 auto;
-	text-align: center;
+	display: flex;
+	justify-content: center;
+	translate: 0 -50%;
+}
+.world-loading .spin {
+	animation: spin 1.2s linear infinite;
+}
+.world-loading-label {
+	position: absolute;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
 /* The playback bar sits under the feet, centered on the character. */
 .experience-playback {
@@ -820,7 +791,8 @@
 }
 /* Not shown: a quiet disclosure under the shown slots, with compact rows that Show or drag back into the list. */
 .not-shown {
-	margin: 0 0 12px;
+	/* Include the trailing space in the section height measured by the list spacer. */
+	padding-bottom: 12px;
 }
 .not-shown-toggle {
 	display: flex;

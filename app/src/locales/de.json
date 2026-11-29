@@ -913,10 +913,6 @@
 			"one": "{n} Generierung",
 			"other": "{n} Generierungen"
 		},
-		"characterCount": {
-			"one": "{n} Figur",
-			"other": "{n} Figuren"
-		},
 		"version": "Version {version}",
 		"rename": "Umbenennen…",
 		"setUpCharacter": "Figur einrichten…",
@@ -1035,7 +1031,6 @@
 		"noMatchingCharacters": "Keine passenden Figuren",
 		"yourCharacters": "Deine Figuren",
 		"searchCharacters": "Figuren suchen",
-		"placeholderSearch": "Suchen",
 		"customizeName": "{name} anpassen",
 		"selectName": "{name} auswählen",
 		"moreActionsFor": "Weitere Aktionen für {name}",
@@ -1058,7 +1053,6 @@
 		"materialUnavailable": "Das Bodenmaterial ist nicht verfügbar. Die statische Szene wird angezeigt.",
 		"sceneUnavailable": "Die Live-Szene ist nicht verfügbar. Lade die Seite neu.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Figurenvorschau. Ändere die Blickrichtung mit WASD oder den Pfeiltasten. F zeigt das Reittier. Die Tasten 1, 2 und 3 wechseln die Ansicht.",
-		"loadingCharacter": "Figur wird geladen…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"one": "{count} Gegenstand ausgeblendet: Bilder für {move} fehlen",
@@ -3740,6 +3734,7 @@
 		"stageSide": "Testwelt in Seitenansicht. Bewege dich mit A/D, den Pfeiltasten links/rechts, per Klick oder durch Ziehen; Umschalt sprintet. Rechtsklick oder E greift an, die Leertaste springt, F sitzt auf oder ab. Die Tasten 1, 2 und 3 wechseln die Ansicht."
 	},
 	"search": {
+		"placeholder": "Suchen ({total})",
 		"wardrobe": "Garderobe durchsuchen",
 		"outfits": "Outfits durchsuchen",
 		"moves": "Animationen durchsuchen",

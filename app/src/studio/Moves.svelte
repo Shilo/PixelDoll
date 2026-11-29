@@ -185,7 +185,7 @@
 	<ListSearch
 		bind:value={query}
 		label={t(kind === 'state' ? 'search.states' : 'search.moves')}
-		placeholder={t('experience.placeholderSearch')}
+		total={rowTotal}
 		clearLabel={t('search.clear')}
 		summary={t('search.results', { count: rowMatches, total: rowTotal })}
 		shown={visibility.visible}

@@ -913,10 +913,6 @@
 			"one": "{n} gen",
 			"other": "{n} gens"
 		},
-		"characterCount": {
-			"one": "{n} character",
-			"other": "{n} characters"
-		},
 		"version": "Version {version}",
 		"rename": "Rename…",
 		"setUpCharacter": "Set up character…",
@@ -1035,7 +1031,6 @@
 		"noMatchingCharacters": "No matching characters",
 		"yourCharacters": "Your characters",
 		"searchCharacters": "Search characters",
-		"placeholderSearch": "Search",
 		"customizeName": "Customize {name}",
 		"selectName": "Select {name}",
 		"moreActionsFor": "More actions for {name}",
@@ -1058,7 +1053,6 @@
 		"materialUnavailable": "Ground material unavailable. Showing the static scene.",
 		"sceneUnavailable": "Live scene unavailable. Reload to try again.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Character preview. WASD or arrows change facing. F shows the mount. Keys 1, 2, 3 switch views.",
-		"loadingCharacter": "Loading character…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"one": "{count} item hidden: missing {move} frames",
@@ -3740,6 +3734,7 @@
 		"stageSide": "Side-scroller test world. A/D, left and right arrows, click or drag to move; Shift sprints. Right-click or E attacks, Space jumps, F mounts. Keys 1, 2, 3 switch views."
 	},
 	"search": {
+		"placeholder": "Search ({total})",
 		"wardrobe": "Search wardrobe",
 		"outfits": "Search outfits",
 		"moves": "Search moves",
