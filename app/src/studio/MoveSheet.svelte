@@ -136,7 +136,11 @@
 	import type { Img } from '../lib/image/png.ts';
 	import { opaqueBox } from '../lib/rig/normalize.ts';
 	import { app } from '../lib/app.svelte.ts';
-	import { GENERATION_RECOMMENDATION, tierDecision } from '../lib/pixellab/plans.ts';
+	import {
+		GENERATION_RECOMMENDATION,
+		tierDecision,
+		trialMayUseUsd
+	} from '../lib/pixellab/plans.ts';
 	import TierNotice from './TierNotice.svelte';
 	import { displayError, displayMessage, errorMessage } from '../lib/i18n.ts';
 	import {
@@ -1805,6 +1809,9 @@
 				<span>
 					{t('moveSheet.checkpoint.initialEstimate', { minutes: formatNumber(est.minutes) })}
 				</span>
+				{#if !tierBlocked(requiredTier) && trialMayUseUsd(app.balance)}
+					<span>{t('tierNotice.usdFunding')}</span>
+				{/if}
 			</span>
 		{/if}
 		<span class="api-action move-action">

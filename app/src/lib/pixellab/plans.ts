@@ -12,7 +12,7 @@ export const PLAN_JOB_LIMITS = {
 } as const;
 
 /** Published monthly prices (USD) and generation allowances per tier, for cost estimates only; /balance reports neither.
- *  `low` is the lowest advertised discounted price. Sources and date: docs/pixellab-plans.md. */
+ *  `low` is the discounted monthly price in the dated snapshot. See docs/pixellab-plans.md. */
 export const PLAN_PRICES = {
 	1: { low: 9, list: 12, generations: 2000 },
 	2: { low: 22, list: 24, generations: 5000 },
@@ -35,6 +35,9 @@ export function accountTier(balance: Balance | null): number | null {
 	if (/^(free(?:\s*\/\s*trial)?|free\s+trial|trial)(?:\b|$)/i.test(plan)) return 0;
 	return null;
 }
+
+export const trialMayUseUsd = (balance: Balance | null): boolean =>
+	accountTier(balance) === 0 && (balance?.credits?.usd ?? 0) > 0;
 
 export const GENERATION_RECOMMENDATION = {
 	tier: 1,

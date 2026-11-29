@@ -630,7 +630,7 @@ export function movePlan(
 								path: spec.redrawItem ? '/edit-images-v2' : '/inpaint-v3',
 								label: `${item.name} ${direction} · ${spec.redrawItem ? 'redraw' : 'repair'} equipment`,
 								generations: batch.gens,
-								note: `${batch.w}×${batch.h}, frames ${batch.start + 1}–${batch.start + batch.count}. ${spec.redrawItem ? `Sends an unmasked sheet with a matching reference. PixelDoll limits what it keeps and always asks before replacing your frames. If billed in dollars, the minimum is ${batch.gens === 10 ? '$0.080' : batch.gens === 15 ? '$0.115' : '$0.150'}; the actual charge may be higher.` : 'Uses one protected matching-direction reference. The body remains unchanged. Complete repairs with blocking visual issues are held for your review.'}`
+								note: `${batch.w}×${batch.h}, frames ${batch.start + 1}–${batch.start + batch.count}. ${spec.redrawItem ? `Sends an unmasked sheet with a matching reference. PixelDoll limits what it keeps and always asks before replacing your frames. Estimated USD charge if billed in dollars: ${batch.gens === 10 ? '$0.080' : batch.gens === 15 ? '$0.115' : '$0.150'}. The actual charge may differ.` : 'Uses one protected matching-direction reference. The body remains unchanged. Complete repairs with blocking visual issues are held for your review.'}`
 							},
 							({ t, displayDirection }) =>
 								t(
@@ -647,7 +647,7 @@ export function movePlan(
 								return spec.redrawItem
 									? t('apiPeek.plan.redrawEquipmentNote', {
 											...range,
-											minimum: formatNumber(
+											estimatedUsd: formatNumber(
 												batch.gens === 10 ? 0.08 : batch.gens === 15 ? 0.115 : 0.15,
 												{
 													style: 'currency',

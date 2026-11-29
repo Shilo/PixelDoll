@@ -13,7 +13,7 @@ const clearSavedKey = () => {
 	} catch {}
 };
 
-let keyRevision = 0;
+let keyRevision = $state(0);
 export const getKeyRevision = () => keyRevision;
 const stored = workspaceCopy ? '' : readSavedKey();
 rememberDebugKey(stored);

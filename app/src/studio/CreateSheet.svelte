@@ -2,7 +2,8 @@
 	import { characterRange } from './modelPickers.ts';
 	import Sheet from './Sheet.svelte';
 	import TierNotice from './TierNotice.svelte';
-	import { GENERATION_RECOMMENDATION } from '../lib/pixellab/plans.ts';
+	import { GENERATION_RECOMMENDATION, trialMayUseUsd } from '../lib/pixellab/plans.ts';
+	import { app } from '../lib/app.svelte.ts';
 	import { customize } from './experience/state.svelte.ts';
 	import { default as ApiPeek } from './ApiPeek.svelte';
 	import { routes } from '../lib/pixellab/routes.ts';
@@ -510,6 +511,9 @@
 		{:else}
 			{#if blocker}<span class="foot-note create-blocker" id={blockerId} aria-live="polite"
 					>{blocker}</span
+				>{/if}
+			{#if !blocker && trialMayUseUsd(app.balance)}<span class="foot-note"
+					>{t('tierNotice.usdFunding')}</span
 				>{/if}
 			<!-- The tooltip sits outside the button: a disabled button swallows hovers in Chromium. -->
 			<span class="api-action" title={t('create.sheet.costTitle')}

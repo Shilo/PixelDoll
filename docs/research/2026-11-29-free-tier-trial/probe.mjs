@@ -176,7 +176,7 @@ const quotes = {
     label: "Generate a Pixen State draft",
     scope: "One body pose draft · South · 64 px frame · text only",
     estimate: `${pixen.cost.minGenerations} gen for the edit`,
-    basis: `One optional, separately approved South joint check adds ${EST} gen (${pixenFit} total) if the new State will start another Move. Clean Trial use remains unverified.`,
+    basis: `One optional, separately approved South joint check adds ${EST} gen (${pixenFit} total) if the new State will start another Move. One live Trial State edit reported 1 generation. Funding for later requests may differ.`,
   },
   managed: {
     label: "Generate a managed Pro State",
@@ -184,7 +184,7 @@ const quotes = {
       "Pro · Standing frame · text only, up to 1,000 characters · exact 64 px parent with eight remote views · South kept",
     estimate: `${managedGens} gens`,
     basis:
-      "One managed request for the whole parent. An older 48 px Trial request produced eight views and the balance fell by 10 gens. Current 64 px Trial charging remains unverified. If the parent cannot be verified, the local Pro route is eligible on Trial and uses its own quote. Joint fitting has its own quote.",
+      "One managed request for the whole parent. An older 48 px Trial request produced eight views and the balance fell by 10 gens. Current 64 px Trial charging remains unverified. If the parent cannot be verified, the local Pro route has its own quote. A 64 px Trial example on that route reported 10 generations. Joint fitting has its own quote.",
   },
 };
 

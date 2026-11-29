@@ -63,6 +63,7 @@
 	import type { StateGenerationCost, StateGenerationModel } from './stateGenerationPlan.ts';
 	import ModelPicker from './ModelPicker.svelte';
 	import { stateCostText } from './stateCost.ts';
+	import { trialMayUseUsd } from '../lib/pixellab/plans.ts';
 	import { ridingStatePlan } from './ridingStatePlan.ts';
 	import { generateState } from './stateJobs.svelte.ts';
 	import { stateAttempts } from './stateRecovery.ts';
@@ -715,11 +716,12 @@
 
 {#snippet footer()}
 	<div class="state-footer">
-		<p class="muted small">
+		<p class="muted small" id={`${formId}-offer`}>
 			{#if !editing}
 				<span>{t('stateCapture.noCredits')}</span>
 			{:else if quote}
 				<strong>{stateCostText(quote.plan.cost)}</strong>
+				{#if trialMayUseUsd(app.balance)}<span>{t('tierNotice.usdFunding')}</span>{/if}
 			{:else if pricing}
 				<span>{t('stateGeneration.quoting')}</span>
 			{:else}
@@ -745,6 +747,7 @@
 					type="button"
 					disabled={!!busy || !formReady || !quote}
 					data-trail="stateCapture.generate"
+					aria-describedby={`${formId}-offer`}
 					onclick={generate}>{t('stateGeneration.generate')}</button
 				>
 			{/if}

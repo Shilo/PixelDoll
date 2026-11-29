@@ -413,7 +413,7 @@
 		"connectedRemembered": "Conectado · Clave guardada en este dispositivo.",
 		"connectedForTab": "Conectado solo en esta pestaña.",
 		"thisGeneration": "Esta generación",
-		"freePlanNotice": "Tu clave es válida. Generar equipamiento requiere PixelLab Tier 1 o superior. Con Free/Trial puedes crear personajes y animaciones del cuerpo, importar, vestir, cambiar colores y exportar. Se siguen aplicando los límites y costos de generación.",
+		"freePlanNotice": "Tu clave es válida. Generar equipamiento nuevo requiere PixelLab Tier 1 o superior. Con Free/Trial puedes crear personajes y animaciones del cuerpo, importar, vestir, cambiar colores y exportar. Se siguen aplicando los límites y costos de generación.",
 		"sharedOriginWarning": "Esta copia de PixelDoll se ejecuta en una carpeta de {host}, un sitio que comparten otros proyectos de GitHub Pages. Cualquiera de sus páginas podría leer una clave guardada. Deja desactivada la opción «Recordar en este dispositivo» o usa PixelDoll desde su propia dirección.",
 		"titleConnectPixelLab": "Conectar PixelLab",
 		"generationProvider": "PixelLab permite generar contenido con IA en PixelDoll.",
@@ -425,6 +425,7 @@
 		"copyKey": "Copiar",
 		"demoNoAccount": "No necesitas una cuenta para la demo.",
 		"resumePurchase": "Al conectarte, empieza la generación de {name}.",
+		"confirmGeneration": "Confirmar generación",
 		"sentOnlyToApiPixellabAi": "Solo se envía a api.pixellab.ai.",
 		"forgetKey": "Olvidar clave",
 		"forgetTitle": "¿Olvidar la clave de PixelLab?",
@@ -1874,6 +1875,7 @@
 		}
 	},
 	"tierNotice": {
+		"usdFunding": "PixelLab puede usar créditos en USD si tu saldo de generaciones no cubre esta solicitud.",
 		"unverifiedTitle": "Plan sin verificar",
 		"checkingTitle": "Comprobando el plan de PixelLab",
 		"unverified": "No se pudo verificar tu plan. Las solicitudes restringidas quedan en espera hasta que se verifique la cuenta.",
@@ -2078,7 +2080,7 @@
 			"pollNote": "Sigue comprobando esta tarea enviada.",
 			"conceptNote": "La ilustración subida va primero, antes de los fotogramas del personaje. Su resultado no se usa.",
 			"redrawEquipment": "{item} {direction} · redibujar equipamiento",
-			"redrawEquipmentNote": "{width}×{height}, fotogramas {from}–{to}. Envía una hoja sin máscara con una referencia correspondiente. PixelDoll limita lo que conserva y siempre pregunta antes de reemplazar tus fotogramas. Si se factura en dólares, el mínimo es {minimum}; el cargo real puede ser mayor.",
+			"redrawEquipmentNote": "{width}×{height}, fotogramas {from}–{to}. Envía una hoja sin máscara con una referencia correspondiente. PixelDoll limita lo que conserva y siempre pregunta antes de reemplazar tus fotogramas. Cargo estimado si se factura en USD: {estimatedUsd}. El cargo real puede variar.",
 			"gridRepairNote": "{width}×{height}, fotogramas {from}–{to}. Usa una referencia protegida de la dirección correspondiente. El cuerpo no cambia. Las reparaciones completas con problemas visuales bloqueantes se retienen para tu revisión.",
 			"itemSheet": "{item}: {directions}, una hoja",
 			"itemSheetNote": "{width}×{height}: una fila por vista, primero su diseño de pie y luego {frames} fotogramas de la animación, cada uno recortado a {cellWidth}×{cellHeight} px. El cuerpo no cambia. PixelDoll pregunta antes de guardar, conserva solo las vistas que pasan sus controles y enumera las demás. Un intento; cualquier reintento de pago necesita tu acción."

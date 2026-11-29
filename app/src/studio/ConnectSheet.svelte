@@ -6,7 +6,14 @@
 	import { displayMessage } from '../lib/i18n.ts';
 	import { balanceFacts } from './report.svelte.ts';
 	import { onDestroy, onMount, tick } from 'svelte';
-	import { app, setKey, replaceKey, forgetKey, refreshBalance } from '../lib/app.svelte.ts';
+	import {
+		app,
+		setKey,
+		replaceKey,
+		forgetKey,
+		refreshBalance,
+		getKeyRevision
+	} from '../lib/app.svelte.ts';
 	import { ApiError } from '../lib/pixellab/client.ts';
 	import Sheet from './Sheet.svelte';
 	import SettingsItemToggle from './SettingsItemToggle.svelte';
@@ -25,7 +32,7 @@
 	import { Copy, ExternalLink, RefreshCw, TriangleAlert } from './icons.ts';
 	import RichMessage from './RichMessage.svelte';
 	import NoticeLink from './NoticeLink.svelte';
-	import { accountTier, tierDecision } from '../lib/pixellab/plans.ts';
+	import { accountTier, tierDecision, trialMayUseUsd } from '../lib/pixellab/plans.ts';
 	import TierNotice from './TierNotice.svelte';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { readSavedKey, SAVED_KEY } from '../lib/shared-auth.ts';
@@ -47,6 +54,12 @@
 	let replacementError = $state<WhisperKey>();
 	let replacementFailure = $state<unknown>();
 	let limitedAccess = $state(false);
+	let fundingRevision = $state<number>();
+	let connectionInterrupted = $state(false);
+	const purchaseInterrupted = $derived(
+		connectionInterrupted || (fundingRevision !== undefined && fundingRevision !== getKeyRevision())
+	);
+	let confirmFundingButton = $state<HTMLButtonElement>();
 	let connectionFailed = $state(false);
 	let firstOpen = $state(false);
 	let guideIntro = $state<HTMLParagraphElement>();
@@ -59,7 +72,7 @@
 			? t('connectSheet.titleReplace')
 			: app.keyRejected
 				? t('connectSheet.reconnect')
-				: showForm || limitedAccess
+				: showForm || limitedAccess || purchaseInterrupted || fundingRevision !== undefined
 					? t('connectSheet.titleConnectPixelLab')
 					: t('usage.title')
 	);
@@ -125,7 +138,18 @@
 						? 'connectSheet.keyRejected'
 						: 'connectSheet.balanceError';
 			}
-		} else await setKey(nextKey, save, activity);
+		} else {
+			const verification = setKey(nextKey, save, activity);
+			const revision = getKeyRevision();
+			await verification;
+			if (closed) return;
+			if (revision !== getKeyRevision()) {
+				checking = false;
+				clearPendingConnection();
+				connectionInterrupted = true;
+				return;
+			}
+		}
 		if (closed) return;
 		checking = false;
 		connectionFailed = !!app.balanceError && !app.keyRejected;
@@ -136,7 +160,21 @@
 				tierDecision(app.balance, { required: minimumTier }).kind === 'required');
 		if (tierDecision(app.balance, { required: minimumTier }).kind === 'required')
 			clearPendingConnection();
-		else if (!limitedAccess) finishConnection();
+		else if (!limitedAccess && purchase && trialMayUseUsd(app.balance)) {
+			fundingRevision = getKeyRevision();
+			await tick();
+			confirmFundingButton?.focus();
+		} else if (!limitedAccess) finishConnection();
+	}
+	function confirmFunding() {
+		if (
+			fundingRevision !== getKeyRevision() ||
+			needsKey ||
+			app.balanceError ||
+			tierDecision(app.balance, { required: minimumTier }).kind === 'required'
+		)
+			return;
+		finishConnection();
 	}
 	function finishConnection() {
 		if (!closeSettingsAccount()) connected();
@@ -210,7 +248,7 @@
 
 <Sheet
 	{title}
-	footer={showForm ? connectFooter : undefined}
+	footer={showForm && !purchaseInterrupted ? connectFooter : undefined}
 	back={settingsNavigation.accountOpen ? closeSettingsAccount : undefined}
 	backTo={t('export.sheet.settings')}
 	onclose={() => (ui.sheet = null)}
@@ -237,7 +275,14 @@
 		/>
 	{/snippet}
 
-	{#if !showForm}
+	{#if purchaseInterrupted}
+		<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
+			{t('connectSheet.connectionChanged')}
+		</p>
+		<button class="bu-action btn" data-variant="quiet" onclick={() => (ui.sheet = null)}
+			>{t('common.cancel')}</button
+		>
+	{:else if !showForm}
 		<PixelLabUsage label={t('usage.generations')}>
 			{#snippet actions()}
 				<span class="api-action">
@@ -266,7 +311,29 @@
 			{t(app.remembered ? 'connectSheet.connectedRemembered' : 'connectSheet.connectedForTab')}
 		</p>
 		<TierNotice {minimumTier} feature={t('connectSheet.thisGeneration')} />
-		{#if accountTier(app.balance) === 0}
+		{#if fundingRevision !== undefined && purchase}
+			<p id={purchaseHint}><strong>{purchase.name}</strong></p>
+			<p class="bu-notice" data-size="compact" data-tone="warning" id={purchaseCost}>
+				{t('tierNotice.usdFunding')}
+			</p>
+			<div class="field-row">
+				<button class="bu-action btn" data-variant="quiet" onclick={() => (ui.sheet = null)}
+					>{t('common.cancel')}</button
+				>
+				<button
+					class="bu-action btn"
+					data-variant="primary"
+					bind:this={confirmFundingButton}
+					aria-describedby={`${purchaseHint} ${purchaseCost}`}
+					data-trail="connect.confirmFunding"
+					disabled={!!app.balanceError ||
+						tierDecision(app.balance, { required: minimumTier }).kind === 'required'}
+					onclick={confirmFunding}
+					>{t('connectSheet.confirmGeneration')}
+					<span class="cost">~{purchaseEstimate}</span></button
+				>
+			</div>
+		{:else if accountTier(app.balance) === 0}
 			<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
 				{t('connectSheet.freePlanNotice')}
 			</p>
@@ -290,36 +357,36 @@
 				{/if}
 			</div>
 		{/if}
-		<div class="field-row">
-			<button
-				class="bu-action btn sm"
-				data-variant="outline"
-				bind:this={replaceButton}
-				aria-label={t('connectSheet.replaceKey')}
-				data-trail="connect.replaceKey"
-				onclick={() => {
-					replacing = true;
-					remember = app.remembered;
-					void focusKey();
-				}}>{t('connectSheet.replaceKey')}</button
-			>
-			<button
-				class="bu-action btn sm"
-				data-variant="outline"
-				data-trail="connect.forget"
-				onclick={forget}>{t('connectSheet.forgetKey')}</button
-			>
-		</div>
-		<a
-			class="small"
-			href={accountUrl}
-			data-trail="connect.openAccount"
-			target="_blank"
-			rel="noreferrer"
-			aria-describedby={externalHint}
-			>{t('connectSheet.openAccount')}
-			<ExternalLink size={16} aria-hidden="true" style="display:inline" /></a
-		>
+		{#if fundingRevision === undefined}<div class="field-row">
+				<button
+					class="bu-action btn sm"
+					data-variant="outline"
+					bind:this={replaceButton}
+					aria-label={t('connectSheet.replaceKey')}
+					data-trail="connect.replaceKey"
+					onclick={() => {
+						replacing = true;
+						remember = app.remembered;
+						void focusKey();
+					}}>{t('connectSheet.replaceKey')}</button
+				>
+				<button
+					class="bu-action btn sm"
+					data-variant="outline"
+					data-trail="connect.forget"
+					onclick={forget}>{t('connectSheet.forgetKey')}</button
+				>
+			</div>
+			<a
+				class="small"
+				href={accountUrl}
+				data-trail="connect.openAccount"
+				target="_blank"
+				rel="noreferrer"
+				aria-describedby={externalHint}
+				>{t('connectSheet.openAccount')}
+				<ExternalLink size={16} aria-hidden="true" style="display:inline" /></a
+			>{/if}
 	{:else}
 		{#snippet secret()}<strong>{t('connectSheet.secretLabel')}</strong>{/snippet}
 		{#snippet copy()}

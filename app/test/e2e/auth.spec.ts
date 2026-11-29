@@ -486,6 +486,95 @@ test('Forget in Reconnect discards the action waiting for a key', async ({ page 
 	await expect(page.locator('[data-resumed-generation]')).toHaveCount(0);
 });
 
+test('Connect asks for purchase confirmation when a Trial account may use USD credits', async ({
+	page,
+	context
+}, info) => {
+	let holdTrialBalance: Promise<void> | undefined;
+	await context.route('https://api.pixellab.ai/v2/balance', async (route) => {
+		const trial = route.request().headers().authorization === `Bearer ${key}`;
+		if (trial) await holdTrialBalance;
+		return route.fulfill({
+			json: {
+				subscription: trial
+					? { type: 'generations', status: 'trial', generations: 0, total: 40 }
+					: { type: 'generations', status: 'active', generations: 50, total: 2000 },
+				credits: { type: 'usd', usd: 2 }
+			}
+		});
+	});
+	await openStudio(
+		page,
+		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
+	);
+	const dialog = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
+	const resumed = page.locator('[data-resumed-generation]');
+	async function submitPurchase() {
+		await page.evaluate(async () => {
+			const appPath = '/src/lib/app.svelte.ts';
+			const studioPath = '/src/studio/state.svelte.ts';
+			const { forgetKey } = await import(appPath);
+			const { withKey, generationPurchase } = await import(studioPath);
+			forgetKey();
+			withKey(
+				() => document.body.setAttribute('data-resumed-generation', ''),
+				0,
+				generationPurchase('Steel helmet · Walk', 10)
+			);
+		});
+		await dialog.getByLabel('Paste your Secret API key', { exact: true }).fill(key);
+		await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
+	}
+	const confirm = dialog.getByRole('button', { name: /^Confirm generation.*~10 gens$/ });
+	async function connectPurchase() {
+		await submitPurchase();
+		await expect(confirm).toBeFocused();
+		await expect(confirm).toHaveAccessibleDescription(/Steel helmet · Walk.*USD credits/);
+		await expect(resumed).toHaveCount(0);
+	}
+	async function replaceConnectedKey() {
+		await page.evaluate(async () => {
+			const appPath = '/src/lib/app.svelte.ts';
+			const { setKey } = await import(appPath);
+			await setKey('synthetic-replacement', false);
+		});
+	}
+	const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true });
+	await connectPurchase();
+	await cancel.click();
+	await expect(dialog).toBeHidden();
+	await expect(resumed).toHaveCount(0);
+	await connectPurchase();
+	await replaceConnectedKey();
+	await expect(dialog.getByRole('status')).toContainText('The connection changed while checking');
+	await expect(confirm).toHaveCount(0);
+	await expect(resumed).toHaveCount(0);
+	await cancel.click();
+
+	let release!: () => void;
+	holdTrialBalance = new Promise<void>((resolve) => (release = resolve));
+	try {
+		const trialRequest = page.waitForRequest(
+			(request) =>
+				request.url() === 'https://api.pixellab.ai/v2/balance' &&
+				request.headers().authorization === `Bearer ${key}`
+		);
+		await submitPurchase();
+		await trialRequest;
+		await replaceConnectedKey();
+	} finally {
+		release();
+		holdTrialBalance = undefined;
+	}
+	await expect(dialog.getByRole('status')).toContainText('The connection changed while checking');
+	await expect(resumed).toHaveCount(0);
+	await cancel.click();
+
+	await connectPurchase();
+	await confirm.click();
+	await expect(resumed).toHaveCount(1);
+});
+
 for (const remembered of [true, false]) {
 	test(`shared token: another app forgets a ${remembered ? 'remembered' : 'session-only'} connection${remembered ? '' : ' without BroadcastChannel'}`, async ({
 		page,

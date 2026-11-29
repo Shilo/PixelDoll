@@ -26,11 +26,24 @@ Maintain endpoint restrictions and account concurrency in [`app/src/lib/pixellab
 | 2    |        $24 |                     $22 |                 5,000 | $0.0044 to $0.0048 |
 | 3    |        $50 |             no discount |                10,000 |            $0.0050 |
 
-## Public PixelLab references
+## Studio tier policy and public evidence
 
-PixelLab publishes its request and response formats in the [REST v2 API documentation](https://api.pixellab.ai/v2/docs).
-Its [Inpaint v3 limitations](https://www.pixellab.ai/docs/tools/inpaint-v3#limitations) list a 256 px per-side
-maximum on Tier 1 and a 512 px per-side maximum on Tier 2 and above.
+The [REST v2 Trial eligibility matrix](research/2026-11-29-free-tier-trial/tier-0-endpoints.md) records what is known for the public API. Its evidence column distinguishes publicly documented constraints and observed results.
+
+`ENDPOINT_MINIMUM_TIERS` intentionally lists only supported operations that PixelDoll restricts. All paths below are POSTs under `/v2`.
+
+| Endpoint                                                    | Minimum tier |
+| ----------------------------------------------------------- | -----------: |
+| `/edit-animation-v2`, including standing and anchored edits |            1 |
+| `/transfer-outfit-v2`                                       |            1 |
+| `/inpaint-v3`, both sides at most 256 px                    |            1 |
+| `/inpaint-v3`, either side over 256 px, up to 512 px        |            2 |
+
+The [live Trial evidence](research/2026-11-29-free-tier-trial/live-tier-0.md) records completed samples for local Pro State, Pixen State, standalone PixMiniMax and standalone Animations V3. Earlier public-API tests observed Trial completion for V3 character creation, raw Skeleton V3 and a 48 px managed State. A result establishes access for the sampled inputs and account. The public [Pro editing tool page](https://www.pixellab.ai/docs/tools/edit-image-pro) and [PixMiniMax catalog entry](https://www.pixellab.ai/pixellab-api) list paid-tier requirements for their tools. Use the evidence matrix to distinguish the documented limits from REST behavior observed on Trial.
+
+Tier 0 requests remain subject to balance, concurrency, Trial limits and availability. A generation estimate cannot predict whether PixelLab will use subscription generations or USD credits. When USD credits are present on a Trial account, Studio discloses the possibility at the paid action. If Connect would resume a pending purchase, the user reviews the target and estimate and confirms after connecting.
+
+PixelDoll leaves the priced and reviewed local Pro State and appearance edits, item sheets, and **Redraw item** available on Trial. Older queued item sheets and redraws retain their saved plan hold. To use the updated eligibility, stop work that is confirmed unsent and review a new estimate. An accepted or uncertain attempt never triggers a fallback request.
 
 ## Workflow preflight and notices
 
@@ -44,7 +57,7 @@ Explicit repairs that pass hard quality checks save automatically. A complete ca
 
 PixelDoll checks the plan before creating new equipment or extending it with a new anchored edit. A skeleton-only pose of existing artwork can follow a different workflow. See the [Trial account observations](research/2026-11-17-free-tier/README.md) for the tested requests.
 
-**Redraw item** uses `/edit-images-v2`. It uses a single square sheet through 512 px at native resolution, with an estimated 10, 15, or 25 generations depending on the sheet size. The provider can redraw any part of the submitted sheet. PixelDoll extracts equipment only within the local stencil and keeps the original body. Grip, alignment, or silhouette can still change inside the stencil, so a complete usable redraw always goes to comparison before it can replace the current facing. If billed in dollars, the corresponding minimum charges are $0.080, $0.115, and $0.150. The actual charge may be higher.
+**Redraw item** uses `/edit-images-v2`. It uses a single square sheet through 512 px at native resolution, with an estimated 10, 15, or 25 generations depending on the sheet size. The provider can redraw any part of the submitted sheet. PixelDoll extracts equipment only within the local stencil and keeps the original body. Grip, alignment, or silhouette can still change inside the stencil, so a complete usable redraw always goes to comparison before it can replace the current facing. If billed in dollars, the corresponding estimates are $0.080, $0.115, and $0.150. The actual charge may differ.
 
 PixelDoll estimates Redraw and inpaint separately. Tier 2 live testing returned the quoted charges for an eight-frame 80 px worn item (240×240, 10 generations) and a padded 112 px held item (336×336, 15 generations) on both routes. Free and Tier 1 behavior was exercised with offline fixtures, not live credentials.
 

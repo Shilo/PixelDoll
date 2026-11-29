@@ -406,7 +406,7 @@
 		"connectedRemembered": "接続済みです。キーはこのデバイスに記憶しました。",
 		"connectedForTab": "このタブで接続済みです。",
 		"thisGeneration": "今回の生成",
-		"freePlanNotice": "キーは有効です。装備の生成にはPixelLabのTier 1以上が必要です。Free/Trialでも、キャラクターや素体のモーションの作成、インポート、着せ替え、色の変更、エクスポートができます。生成回数の上限や料金は、Free/Trialでも適用されます。",
+		"freePlanNotice": "キーは有効です。新しい装備の生成にはPixelLabのTier 1以上が必要です。Free/Trialでも、キャラクターや素体のモーションの作成、インポート、着せ替え、色の変更、エクスポートができます。生成回数の上限や料金は、Free/Trialでも適用されます。",
 		"sharedOriginWarning": "このPixelDollは、他のGitHub Pagesプロジェクトと同じサイト（{host}）内のフォルダーで動作しています。キーを記憶すると、それらのプロジェクトのページからも読み取れます。ここでは「このデバイスに記憶する」をオフのままにするか、PixelDollの専用アドレスから使ってください。",
 		"titleConnectPixelLab": "PixelLabに接続",
 		"generationProvider": "PixelDoll の AI 生成には PixelLab を使用します。",
@@ -418,6 +418,7 @@
 		"copyKey": "コピー",
 		"demoNoAccount": "デモにアカウントは不要です。",
 		"resumePurchase": "接続すると「{name}」の生成が始まります。",
+		"confirmGeneration": "生成を確認",
 		"sentOnlyToApiPixellabAi": "api.pixellab.aiにのみ送信されます。",
 		"forgetKey": "キーを削除",
 		"forgetTitle": "PixelLab のキーを削除しますか？",
@@ -1817,6 +1818,7 @@
 		}
 	},
 	"tierNotice": {
+		"usdFunding": "生成の利用枠でこのリクエストをまかなえない場合、PixelLabは米ドルクレジットを使用することがあります。",
 		"unverifiedTitle": "プランを確認できません",
 		"checkingTitle": "PixelLabのプランを確認中",
 		"unverified": "プランを確認できませんでした。制限のあるリクエストは、アカウントの確認が成功するまで待機します。",
@@ -2016,7 +2018,7 @@
 			"pollNote": "この送信済みジョブの確認を続けます。",
 			"conceptNote": "アップロードしたアートワークがキャラクターのフレームより先に送られます。その出力は使用しません。",
 			"redrawEquipment": "{item} {direction}・装備を描き直す",
-			"redrawEquipmentNote": "{width}×{height}、フレーム {from}–{to}。マスクなしのシートと一致する参照画像を送信します。PixelDollは保持する内容を制限し、フレームを置き換える前に必ず確認します。ドル課金の場合、最低額は{minimum}で、実際の請求はそれより高くなる場合があります。",
+			"redrawEquipmentNote": "{width}×{height}、フレーム {from}–{to}。マスクなしのシートと一致する参照画像を送信します。PixelDollは保持する内容を制限し、フレームを置き換える前に必ず確認します。米ドル課金の場合の見積もりは{estimatedUsd}です。実際の請求額は異なる場合があります。",
 			"gridRepairNote": "{width}×{height}、フレーム {from}–{to}。同じ向きの保護された参照画像1枚を使います。素体は変更しません。視覚的な問題が残る修復は確認用に保留されます。",
 			"itemSheet": "{item}：{directions}、シート1枚",
 			"itemSheetNote": "{width}×{height}：向きごとに1行で、最初に立ち姿のデザイン、続いてモーションの{frames}フレームを、それぞれ{cellWidth}×{cellHeight} pxに切り出して並べます。体は変わりません。PixelDollは保存前に確認し、チェックに合格した向きだけを残して、ほかの向きを一覧にします。1回だけ試行し、有料の再試行にはあなたの操作が必要です。"
