@@ -29,7 +29,7 @@ Open **More options → Connect PixelLab**, or the account entry in the characte
 
 ## What "gens" cost
 
-A gen is one PixelLab generation from your account's monthly allowance. Creation and item actions show an estimated price beside or inside their button. Enhance uses about 0.05 gens per request. Typical prices:
+A gen is one unit of PixelLab generation usage. Creation and item actions show an estimated price beside or inside their button. Enhance uses about 0.05 gens per request. Typical prices:
 
 | Action                                                       | About                                                                                                           |
 | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
