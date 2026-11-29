@@ -8022,7 +8022,7 @@ test('failed anchored moves offer cache-only recovery without an API key or a ne
 	await reloadStudio(page);
 	await equipmentMode(page, 'Moves');
 	await page
-		.getByRole('button', { name: 'Walk · Steel longsword Failed: tap for details' })
+		.getByRole('button', { name: 'Walk · Steel longsword · East Failed: tap for details' })
 		.click();
 	const sheet = page.getByRole('dialog', { name: 'New move', exact: true });
 	await expect(sheet.getByRole('button', { name: /^Generate again/ })).toContainText('~10 gens');
@@ -11180,8 +11180,12 @@ test('move review gates item selection and shows live estimates without spending
 	await expect(choice.rows.nth(0)).toHaveAccessibleName(
 		/^Reuse the design, Skeleton V3, .*Recommended/
 	);
-	await expect(choice.rows.nth(1)).toHaveAccessibleName(/^Redraw on this move, Pro, /);
-	await expect(choice.rows.nth(2)).toHaveAccessibleName(/^Redraw all directions at once, Pro, /);
+	// A held weapon is redrawn around its hand with Inpaint V3, and cannot take the all-at-once sheet.
+	await expect(choice.rows.nth(1)).toHaveAccessibleName(/^Redraw on this move, Inpaint V3, /);
+	await expect(choice.rows.nth(2)).toHaveAccessibleName(
+		/^Redraw all directions at once, Inpaint V3, /
+	);
+	await expect(choice.rows.nth(2)).toContainText(`Not possible for ${fixture.itemName}.`);
 	await choice.selectOption('anchor');
 	const method = item.locator('..').locator('.model-trigger');
 	await expect(method).toContainText('Redraw on this move');
