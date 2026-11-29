@@ -1476,7 +1476,7 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 	});
 	await expect(resetResult).toBeDisabled();
 	// The item fitting default is found by its choices' names and by everyday words for gear.
-	for (const word of ['redraw', 'reuse', 'weapon', 'gear']) {
+	for (const word of ['redraw', 'reuse', 'weapon', 'gear', 'sword', 'armor']) {
 		await search.fill(word);
 		await expect(
 			settings.locator('.search-result').filter({ hasText: 'Adding items to moves' })
