@@ -3940,6 +3940,7 @@
 		"unchanged": "此导出已是最新版本。",
 		"replaceFolder": "此次导出将替换此文件夹中的所有文件。",
 		"publicRepository": "此仓库为公开仓库。任何人都能看到导出的文件。",
+		"internalRepository": "此 GitHub 企业的所有成员都能看到导出的文件。",
 		"protected": "此分支需要审核。PixelDoll 将创建拉取请求。",
 		"changed": "目标已更改，发布前请重新检查。",
 		"repository": "仓库",

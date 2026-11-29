@@ -3940,6 +3940,7 @@
 		"unchanged": "Ekspor ini sudah terbaru.",
 		"replaceFolder": "Semua file di folder ini akan digantikan oleh ekspor.",
 		"publicRepository": "Repositori ini bersifat publik. Siapa pun dapat melihat file ekspor.",
+		"internalRepository": "Semua anggota perusahaan GitHub ini dapat melihat file yang diekspor.",
 		"protected": "Branch ini perlu ditinjau. PixelDoll akan membuka pull request.",
 		"changed": "Tujuan berubah. Tinjau lagi sebelum memublikasikan.",
 		"repository": "Repositori",

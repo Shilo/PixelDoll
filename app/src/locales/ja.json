@@ -3940,6 +3940,7 @@
 		"unchanged": "このエクスポートは最新です。",
 		"replaceFolder": "このフォルダー内のすべてのファイルがエクスポートで置き換わります。",
 		"publicRepository": "このリポジトリーは公開されています。だれでもファイルを閲覧できます。",
+		"internalRepository": "この GitHub Enterprise のメンバー全員がエクスポートしたファイルを閲覧できます。",
 		"protected": "このブランチにはレビューが必要です。PixelDoll がプルリクエストを作成します。",
 		"changed": "公開先が変更されました。公開する前に再確認してください。",
 		"repository": "リポジトリー",

@@ -197,6 +197,8 @@
 			{#if existing}<p>{t('github.replaceFolder')}</p>{/if}
 			{#if repo.visibility === 'public' || (!repo.visibility && !repo.private)}
 				<p>{t('github.publicRepository')}</p>
+			{:else if repo.visibility === 'internal'}
+				<p>{t('github.internalRepository')}</p>
 			{/if}
 			{#if pullRequest}<p role="status">{t('github.protected')}</p>{/if}
 		{:else if signedIn}

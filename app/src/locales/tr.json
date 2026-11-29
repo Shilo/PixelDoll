@@ -4047,6 +4047,7 @@
 		"unchanged": "Bu dışa aktarma zaten güncel.",
 		"replaceFolder": "Bu klasördeki tüm dosyalar dışa aktarılan dosyalarla değiştirilecek.",
 		"publicRepository": "Bu depo herkese açık. Dışa aktarılan dosyaları herkes görebilir.",
+		"internalRepository": "Bu GitHub kuruluşunun tüm kurumsal üyeleri dışa aktarılan dosyaları görebilir.",
 		"protected": "Bu dal inceleme gerektiriyor. PixelDoll bir pull request açacak.",
 		"changed": "Hedef değişti. Yayımlamadan önce tekrar inceleyin.",
 		"repository": "Depo",

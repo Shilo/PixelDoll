@@ -4055,6 +4055,7 @@
 		"unchanged": "Esta exportação já está atualizada.",
 		"replaceFolder": "A exportação substituirá todos os arquivos desta pasta.",
 		"publicRepository": "O repositório é público. Qualquer pessoa pode ver os arquivos exportados.",
+		"internalRepository": "Todos os membros desta empresa do GitHub podem ver os arquivos exportados.",
 		"protected": "Este branch exige revisão. O PixelDoll abrirá um pull request.",
 		"changed": "O destino mudou. Revise-o antes de publicar.",
 		"repository": "Repositório",

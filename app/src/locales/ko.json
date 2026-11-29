@@ -3940,6 +3940,7 @@
 		"unchanged": "이 내보내기는 이미 최신이에요.",
 		"replaceFolder": "이 폴더의 모든 파일이 내보낸 파일로 바뀌어요.",
 		"publicRepository": "공개 저장소예요. 누구나 내보낸 파일을 볼 수 있어요.",
+		"internalRepository": "이 GitHub 엔터프라이즈의 모든 구성원이 내보낸 파일을 볼 수 있어요.",
 		"protected": "이 브랜치는 검토가 필요해요. PixelDoll이 풀 리퀘스트를 열어요.",
 		"changed": "대상이 변경됐어요. 게시하기 전에 다시 검토하세요.",
 		"repository": "저장소",
