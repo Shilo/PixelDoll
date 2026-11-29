@@ -260,9 +260,18 @@ test('refresh restores Customize by character ID without mounting Characters', a
 						document.documentElement.dataset.mountedCharacters = 'true';
 		}).observe(document, { childList: true, subtree: true });
 	});
+	await page.setViewportSize({ width: 900, height: 900 });
 	await page.reload();
 	await expect(modes(page)).toBeVisible();
 	await expect(page.locator('.name-text')).toHaveText('Renamed in storage');
+	// The view switch is placed before the name loads and must move clear of it once it does.
+	await expect
+		.poll(async () => {
+			const name = (await page.locator('.project-btn').boundingBox())!,
+				views = (await modes(page).boundingBox())!;
+			return views.x - (name.x + name.width);
+		})
+		.toBeGreaterThanOrEqual(12);
 	await expect(page.locator('html')).not.toHaveAttribute('data-mounted-characters', 'true');
 	await expect(modes(page).getByRole('button', { name: 'Preview', exact: true })).toHaveAttribute(
 		'aria-pressed',

@@ -189,6 +189,9 @@
 		void panelSide;
 		// Reposition after translated labels change, before a stale offset can cover adjacent actions.
 		void t('toolbar.viewSide');
+		// The name and the character's facts widen the start controls without resizing their stretched column, for example
+		// once a character reopened by a refresh finishes loading.
+		void [name, m];
 		const header = node.parentElement!;
 		const update = () => {
 			node.style.removeProperty('--view-shift');
