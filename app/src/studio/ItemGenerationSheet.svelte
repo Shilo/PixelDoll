@@ -1,3 +1,7 @@
+<script lang="ts" module>
+	let selectionToReview: { projectId: string; clipId: string; selected: string[] } | undefined;
+</script>
+
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { t } from 'svelte-whisper';
@@ -5,11 +9,22 @@
 	import ItemGenerationList, { type ItemGenerationRow } from './ItemGenerationList.svelte';
 	import ItemGenerationFooter from './ItemGenerationFooter.svelte';
 	import { displayMove } from './displayMove.ts';
-	import { clipMissingItems, pickedOffers, seeded } from './itemGeneration.ts';
-	import { pendingClipItems, savedClipItemGeneration } from './savedClipItemGeneration.ts';
+	import { formatList } from './displayDirectionProblem.ts';
+	import { pickedOffers, seeded } from './itemGeneration.ts';
+	import { savedClipItemGeneration } from './savedClipItemGeneration.ts';
 	import { itemOfferAccess } from './itemOfferAccess.ts';
-	import { doc, queueMoves, store, ui, withKey } from './state.svelte.ts';
+	import {
+		doc,
+		generationPurchase,
+		queueMoves,
+		store,
+		toast,
+		ui,
+		withKey
+	} from './state.svelte.ts';
 	import { displayNestedMessage } from '../lib/i18n.ts';
+	import { message } from '../lib/message.ts';
+	import { stableStringify } from '../lib/image/hash.ts';
 
 	// Equipment for a saved move or State, chosen together from its View and edit window.
 	const projectId = untrack(() => doc.id);
@@ -17,7 +32,14 @@
 	const project = $derived(doc.id === projectId ? store.project : null);
 	const manifest = $derived(project?.manifest);
 	const name = $derived(displayMove(clipId, manifest?.rig.animations ?? []));
-	let selected = $state<string[]>([]);
+	let selected = $state<string[]>(
+		untrack(() =>
+			selectionToReview?.projectId === projectId && selectionToReview.clipId === clipId
+				? selectionToReview.selected
+				: []
+		)
+	);
+	selectionToReview = undefined;
 	let list = $state<HTMLDivElement>();
 	const generation = $derived(savedClipItemGeneration(project, projectId, clipId));
 	const rows: ItemGenerationRow[] = $derived(
@@ -33,21 +55,35 @@
 
 	function generate() {
 		if (ui.waitingForTab || !specs.length || access.error) return;
-		const approved = $state.snapshot(specs);
-		withKey(() => {
-			// Connecting or another tab's handoff can take a while: skip items queued or finished meanwhile, so a stale
-			// request cannot stop the rest of the batch.
-			const missing = new Set(
-				manifest ? clipMissingItems(manifest, clipId).map((item) => item.id) : []
-			);
-			const pending = pendingClipItems(projectId, clipId);
-			const fresh = approved.filter((spec) =>
-				spec.items.every((id) => missing.has(id) && !pending.has(id))
-			);
-			if (doc.id !== projectId || !fresh.length) return;
-			void queueMoves(projectId, seeded(fresh));
-			ui.sheet = 'move';
-		}, access.minimumTier);
+		const picked = chosen.map(({ item }) => item.id);
+		const approved = stableStringify(specs);
+		const minimumTier = access.minimumTier;
+		withKey(
+			() => {
+				if (doc.id !== projectId) return;
+				const fresh = pickedOffers(
+					savedClipItemGeneration(store.project, projectId, clipId).rows,
+					picked
+				);
+				const freshAccess = itemOfferAccess(store.project?.manifest, fresh.specs);
+				if (!fresh.specs.length) return;
+				if (
+					stableStringify(fresh.specs) !== approved ||
+					freshAccess.minimumTier !== minimumTier ||
+					freshAccess.error
+				) {
+					selectionToReview = { projectId, clipId, selected: picked };
+					ui.itemGeneration = clipId;
+					ui.sheet = 'itemGeneration';
+					toast(message('stateGeneration.changed'), { tone: 'warning', report: false });
+					return;
+				}
+				void queueMoves(projectId, seeded(fresh.specs));
+				ui.sheet = 'move';
+			},
+			minimumTier,
+			generationPurchase(`${formatList(chosen.map(({ item }) => item.name))} · ${name}`, total)
+		);
 	}
 	let focused = false;
 	$effect(() => {

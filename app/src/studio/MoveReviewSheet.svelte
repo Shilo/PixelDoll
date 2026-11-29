@@ -13,12 +13,14 @@
 	import { ChevronLeft, ChevronRight, Pause, Play } from './icons.ts';
 	import { displayDirection } from './displayDirection.ts';
 	import { displayMove } from './displayMove.ts';
+	import { formatList } from './displayDirectionProblem.ts';
 	import { bodyQualityNote } from './model.ts';
 	import { croppedBacking } from './experience/thumbnails.svelte.ts';
 	import { readMoveCandidateImages, skeletonMoveReview, unposedItemMoves } from './create.ts';
 	import { setupRedoMoves } from '../lib/rig/setup.ts';
 	import { clipItemOffer, pickedOffers } from './itemGeneration.ts';
 	import { itemOfferAccess } from './itemOfferAccess.ts';
+	import { stableStringify } from '../lib/image/hash.ts';
 	import { moveAnimationModel, moveFrames } from './movePricing.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import { moveTemplatePrompt } from './moveAnimationOptions.ts';
@@ -30,6 +32,7 @@
 	import { formDrafts } from './formDrafts.ts';
 	import {
 		doc,
+		generationPurchase,
 		moveReviewBlocked,
 		openProject,
 		queueMoves,
@@ -245,12 +248,22 @@
 	function animate() {
 		if (busy || ui.waitingForTab || !specs.length || access.error) return;
 		const approved = $state.snapshot(specs);
-		withKey(() => {
-			if (doc.id !== projectId || busy) return;
-			busy = true;
-			void queueMoves(projectId, approved);
-			ui.sheet = 'move';
-		}, access.minimumTier);
+		withKey(
+			() => {
+				if (doc.id !== projectId || busy) return;
+				if (stableStringify(specs) !== stableStringify(approved)) {
+					ui.returnTo = null;
+					ui.itemGeneration = id;
+					ui.sheet = 'itemGeneration';
+					return;
+				}
+				busy = true;
+				void queueMoves(projectId, approved);
+				ui.sheet = 'move';
+			},
+			access.minimumTier,
+			generationPurchase(`${formatList(chosen.map(({ item }) => item.name))} · ${name}`, total)
+		);
 	}
 </script>
 
