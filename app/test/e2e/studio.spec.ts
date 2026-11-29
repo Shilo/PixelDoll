@@ -3153,6 +3153,23 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	await colorTab('Leather vest').click();
 	await expect(colorTab('Leather vest')).toHaveAttribute('aria-current', 'true');
 	await expect.poll(() => sectionTop('Leather vest')).toBeLessThanOrEqual(1);
+	const vestBody = colorsList
+		.locator('section')
+		.filter({ has: page.getByRole('heading', { name: 'Leather vest', exact: true }) })
+		.locator('.section-body');
+	await expect(vestBody).toHaveAttribute('data-bu-fade', '');
+	const outlineFits = await vestBody
+		.getByRole('radio', { name: 'Original' })
+		.first()
+		.evaluate((swatch) => {
+			const mask = swatch.closest('.section-body')!.getBoundingClientRect();
+			const { left } = swatch.getBoundingClientRect();
+			const { outlineWidth, outlineOffset } = getComputedStyle(swatch);
+			return left - mask.left >= parseFloat(outlineWidth) + parseFloat(outlineOffset);
+		});
+	expect(outlineFits, 'the pinned section mask leaves room for the leading swatch outline').toBe(
+		true
+	);
 	await colorsList.evaluate((list) => {
 		(list as HTMLElement).scrollTop = (list as HTMLElement).scrollHeight;
 	});

@@ -265,6 +265,11 @@
 </div>
 
 <style>
+	/* The sticky fade masks this box when pinned. Extend it around swatch outlines without shifting the swatches. */
+	.section-body {
+		margin: 0 -5px -5px;
+		padding: 0 5px 5px;
+	}
 	/* The section head stays visible while scrolling, so the status stays with the name, which truncates first. */
 	.not-worn {
 		flex: none;
