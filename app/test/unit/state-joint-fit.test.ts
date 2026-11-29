@@ -81,6 +81,7 @@ describe('move starting pose guidance', () => {
 		['Start seated? No, walk upright.', false, 'uncertain'],
 		['Start seated and then wave one hand.', false, 'sitting'],
 		['Start seated, then start running.', false, 'sitting'],
+		['Start from sitting then stand up or start from standing', false, 'uncertain'],
 		['Start seated, then stand and walk.', false, 'sitting'],
 		['Start seated, but then start walking.', false, 'sitting'],
 		['Wave one hand', false, undefined]
@@ -101,6 +102,8 @@ describe('move starting pose guidance', () => {
 		expect(matchingMoveStates(project, 'sitting', ['south', 'east'])).toEqual([]);
 		expect(matchingMoveStates(project, 'sitting', ['south'])).toEqual([state]);
 		expect(matchingMoveStates(project, 'riding', ['south'])).toEqual([]);
+		images.set(south, makeImg(64, 64));
+		expect(matchingMoveStates(project, 'sitting', ['south'])).toEqual([]);
 		images.delete(south);
 		expect(matchingMoveStates(project, 'sitting', ['south'])).toEqual([]);
 		images.set(south, body(140));

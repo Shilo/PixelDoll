@@ -1,5 +1,6 @@
 import { DEFAULT_MOVE, type DirectionName, type RigAnimation } from '../lib/rig/rig.ts';
 import { stateClipBase } from '../lib/rig/poses.ts';
+import { opaqueBox } from '../lib/rig/normalize.ts';
 import type { Project } from '../lib/store/manifest.ts';
 import { clipNameId } from './clipName.ts';
 import { resolveMoveSource } from './moveSource.ts';
@@ -33,7 +34,8 @@ export function moveStartingPose(
 ): StartingPose | 'uncertain' | undefined {
 	if (usesBuiltInMotion) return;
 	const [first, boundary, ...later] = text.trim().split(/([,.:;!?\n]+)/);
-	const clause = first.split(/\s+(?:and\s+)?then\s+/i, 1)[0].trim();
+	const [initial, ...sequence] = first.split(/\s+(?:and\s+)?then\s+/i);
+	const clause = initial.trim();
 	const hasStartCue = startCue.test(clause);
 	const opening = clause.replace(startCue, '');
 	const pose = poseNamed(opening.replace(posePrefix, '').replace(/\s+(?:pose|position)$/i, ''));
@@ -44,7 +46,13 @@ export function moveStartingPose(
 	if (
 		(explicitPose || standing) &&
 		(boundary?.includes('?') ||
-			later.some((part) => startCue.test(part.trim().replace(correctionPrefix, ''))))
+			later.some((part) => startCue.test(part.trim().replace(correctionPrefix, ''))) ||
+			[...sequence, ...later].some((part) =>
+				part
+					.split(/\s+(?:or|but)\s+/i)
+					.slice(1)
+					.some((alternative) => startCue.test(alternative.trim().replace(correctionPrefix, '')))
+			))
 	)
 		return 'uncertain';
 	if (explicitPose) return pose;
@@ -78,7 +86,7 @@ export function matchingMoveStates(
 			directions.every((direction) => {
 				const view = source.views[direction];
 				const image = view && images.get(view.image);
-				return image?.w === w && image.h === h;
+				return image?.w === w && image.h === h && !!opaqueBox(image);
 			})
 		);
 	});
