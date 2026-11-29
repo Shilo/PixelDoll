@@ -1,6 +1,7 @@
 import {
+	authKV,
 	githubTokenSource,
-	signInUrl,
+	invalidateSignIn,
 	type GitHubCredentials,
 	type GitHubGrantStore
 } from './auth/auth.ts';
@@ -10,33 +11,33 @@ import { SyncError } from './providers/types.ts';
 
 const store = new IndexedSyncStore();
 const key = 'github-grant';
-const auth = {
-	set: (key: string, value: unknown) => store.put('kv', `auth:${key}`, value),
-	take: <T>(key: string) => store.take<T>('kv', `auth:${key}`)
-};
 
-const lock = <T>(work: () => Promise<T>): Promise<T> => {
+export function withGitHubGrantLock<T>(work: () => Promise<T>): Promise<T> {
 	if (!navigator.locks)
 		throw new SyncError('failed', 'This browser cannot safely share a GitHub sign-in across tabs.');
 	return navigator.locks.request('pixeldoll-github-grant', work) as Promise<T>;
-};
+}
 
 const grants: GitHubGrantStore = {
 	read: () => store.get('kv', key),
 	write: (grant) => store.put('kv', key, grant),
-	lock
+	lock: withGitHubGrantLock
 };
 
 export async function connectGitHub() {
-	location.assign(await signInUrl('github', auth));
+	await (await import('./client.ts')).connect('github');
 }
 
-export function saveGitHubGrant(grant: GitHubCredentials) {
-	return lock(() => grants.write(grant));
+/** The callback already holds the grant lock when saving. */
+export function writeGitHubGrant(grant: GitHubCredentials) {
+	return grants.write(grant);
 }
 
 export function disconnectGitHub() {
-	return lock(() => store.del('kv', key));
+	return withGitHubGrantLock(async () => {
+		await invalidateSignIn('github', authKV(store));
+		await store.del('kv', key);
+	});
 }
 
 export const githubInstallUrl = () =>

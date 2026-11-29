@@ -2,12 +2,14 @@
 // which holds their client secrets. Dropbox issues refresh tokens to PKCE clients directly.
 // Only GitHub stores its expiring access token alongside the refresh token, because rotation invalidates both.
 import { SYNC_CONFIG, redirectUri } from '../config.ts';
+import type { IndexedSyncStore } from '../core/store.ts';
 import { browserTransport, type Transport } from '../providers/http.ts';
 import { SyncError, type TokenSource } from '../providers/types.ts';
 import { challenge, randomToken } from './pkce.ts';
 
 /** Key-value storage for pending sign-ins (the Lead backs it with IndexedDB "pixeldoll-sync"). */
 export interface AuthKV {
+	get<T>(key: string): Promise<T | undefined>;
 	set(key: string, value: unknown): Promise<void>;
 	/** Read and remove a pending sign-in atomically across tabs. */
 	take<T>(key: string): Promise<T | undefined>;
@@ -15,6 +17,30 @@ export interface AuthKV {
 
 export type SignInProvider = 'google' | 'dropbox';
 export type OAuthProvider = SignInProvider | 'github';
+type SignInScope = 'personal' | 'github';
+
+export interface AuthStore extends AuthKV {
+	lock<T>(scope: SignInScope, work: () => Promise<T>, committing?: boolean): Promise<T>;
+	/** Called while holding the lock for this connection. */
+	save(credentials: Credentials | GitHubCredentials): Promise<void>;
+}
+
+export function authKV(store: IndexedSyncStore): AuthKV {
+	return {
+		get: (key) => store.get('kv', `auth:${key}`),
+		set: (key, value) => store.put('kv', `auth:${key}`, value),
+		take: (key) => store.take('kv', `auth:${key}`)
+	};
+}
+
+const signInScope = (provider: OAuthProvider): SignInScope =>
+	provider === 'github' ? 'github' : 'personal';
+const latest = (scope: SignInScope) => `latest:${scope}`;
+
+/** The caller holds the lock for this connection while replacing or removing it. */
+export async function invalidateSignIn(scope: SignInScope, kv: AuthKV): Promise<void> {
+	await kv.take(latest(scope));
+}
 
 export interface Credentials {
 	provider: SignInProvider;
@@ -41,6 +67,7 @@ type SyncConfig = typeof SYNC_CONFIG;
 /** SyncError messages the UI tells apart from provider failures. */
 export const NOT_CONFIGURED = 'not-configured';
 export const CANCELED = 'canceled';
+export const SUPERSEDED = 'superseded';
 /** The user unticked the Google Drive permission on Google's consent screen. */
 export const NO_DRIVE_ACCESS = 'no-drive-access';
 
@@ -69,21 +96,26 @@ function requireConfig(provider: OAuthProvider, config: SyncConfig) {
 
 export async function signInUrl(
 	provider: OAuthProvider,
-	kv: AuthKV,
+	kv: AuthStore,
 	config: SyncConfig = SYNC_CONFIG,
 	redirect: string = redirectUri()
 ): Promise<string> {
 	requireConfig(provider, config);
 	const verifier = randomToken();
 	const state = randomToken();
-	await kv.set(`pending:${state}`, { provider, verifier, created: Date.now() } satisfies Pending);
-	const common = {
-		response_type: 'code',
-		redirect_uri: redirect,
-		state,
-		code_challenge: await challenge(verifier),
-		code_challenge_method: 'S256'
-	};
+	const scope = signInScope(provider);
+	const code_challenge = await challenge(verifier);
+	const common = await kv.lock(scope, async () => {
+		await kv.set(`pending:${state}`, { provider, verifier, created: Date.now() } satisfies Pending);
+		await kv.set(latest(scope), state);
+		return {
+			response_type: 'code',
+			redirect_uri: redirect,
+			state,
+			code_challenge,
+			code_challenge_method: 'S256'
+		};
+	});
 	if (provider === 'google') {
 		const params = new URLSearchParams({
 			...common,
@@ -113,10 +145,10 @@ export async function signInUrl(
 	return `https://www.dropbox.com/oauth2/authorize?${params}`;
 }
 
-/** Finishes a sign-in redirect. Undefined when `url` is not a sign-in callback. The caller stores the credentials. */
+/** Consumes the callback once and saves the credentials only if the attempt is still current. */
 export async function completeSignIn(
 	url: URL,
-	kv: AuthKV,
+	kv: AuthStore,
 	config: SyncConfig = SYNC_CONFIG,
 	transport: Transport = browserTransport,
 	redirect: string = redirectUri()
@@ -126,6 +158,34 @@ export async function completeSignIn(
 	const pending = await kv.take<Pending>(`pending:${state}`);
 	if (!pending)
 		throw new SyncError('failed', 'This sign-in was already finished or was not started here.');
+	const scope = signInScope(pending.provider);
+	const isCurrent = async () => (await kv.get<string>(latest(scope))) === state;
+	if (!(await isCurrent())) throw new SyncError('failed', SUPERSEDED);
+	// Leave the connection lock free during the exchange so another tab can connect or disconnect.
+	const result = await exchangeSignIn(url, pending, config, transport, redirect).then(
+		(credentials) => ({ credentials }),
+		(error: unknown) => ({ error })
+	);
+	return kv.lock(
+		scope,
+		async () => {
+			if (!(await isCurrent())) throw new SyncError('failed', SUPERSEDED);
+			await invalidateSignIn(scope, kv);
+			if ('error' in result) throw result.error;
+			await kv.save(result.credentials);
+			return result.credentials;
+		},
+		true
+	);
+}
+
+async function exchangeSignIn(
+	url: URL,
+	pending: Pending,
+	config: SyncConfig,
+	transport: Transport,
+	redirect: string
+): Promise<Credentials | GitHubCredentials> {
 	if (Date.now() - pending.created > PENDING_LIFE_MS)
 		throw new SyncError('failed', 'The sign-in took too long. Please connect again.');
 	requireConfig(pending.provider, config);

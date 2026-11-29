@@ -1,7 +1,14 @@
 // Cloud Sync in a running app: the connection, one syncing tab per browser (Web Lock "pixeldoll-sync"), the triggers,
 // and the actions Settings offers. Loaded only by dynamic import (connection.ts decides when).
-import { completeSignIn, signInUrl, stripCallback, tokenSource } from './auth/auth.ts';
-import type { AuthKV, Credentials, OAuthProvider } from './auth/auth.ts';
+import {
+	authKV,
+	completeSignIn,
+	invalidateSignIn,
+	signInUrl,
+	stripCallback,
+	tokenSource
+} from './auth/auth.ts';
+import type { AuthStore, Credentials, OAuthProvider } from './auth/auth.ts';
 import { Engine, type ConflictNote, type Status } from './core/engine.ts';
 import { IndexedSyncStore, MemoryStore } from './core/store.ts';
 import { pixeldollLibrary } from './pixeldoll.ts';
@@ -31,9 +38,27 @@ export interface CloudState {
 
 const timing = new SyncSchedule();
 const store = new IndexedSyncStore();
-const kv: AuthKV = {
-	set: (key, value) => store.put('kv', `auth:${key}`, value),
-	take: (key) => store.take('kv', `auth:${key}`)
+function withPersonalSignInLock<T>(work: () => Promise<T>): Promise<T> {
+	return navigator.locks
+		? (navigator.locks.request('pixeldoll-sync-sign-in', work) as Promise<T>)
+		: work();
+}
+
+const auth: AuthStore = {
+	...authKV(store),
+	lock: (scope, work, committing) =>
+		scope === 'github'
+			? import('./github-connection.ts').then(({ withGitHubGrantLock }) =>
+					withGitHubGrantLock(work)
+				)
+			: committing
+				? serial(() => withPersonalSignInLock(work))
+				: withPersonalSignInLock(work),
+	save: async (saved) => {
+		if (saved.provider === 'github')
+			await (await import('./github-connection.ts')).writeGitHubGrant(saved);
+		else await store.put('kv', 'credentials', saved);
+	}
 };
 const channel =
 	typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('pixeldoll:sync');
@@ -183,6 +208,12 @@ export function syncNow(): Promise<unknown> {
 			schedule();
 			notifyApplied();
 		}));
+}
+
+/** Retry can also recover a connection that failed before its engine was initialized. */
+export async function retrySync() {
+	if (!engine) await serial(reload);
+	return syncNow();
 }
 
 function schedule() {
@@ -388,14 +419,12 @@ async function finishSignIn() {
 	if (!url.searchParams.has('state')) return;
 	history.replaceState(history.state, '', stripCallback(url).href);
 	try {
-		const signedIn = await completeSignIn(url, kv);
+		const signedIn = await completeSignIn(url, auth);
 		if (!signedIn) return;
 		if (signedIn.provider === 'github') {
-			await (await import('./github-connection.ts')).saveGitHubGrant(signedIn);
 			if ((await credentials())?.provider === 'github') channel?.postMessage({ connected: true });
 			return;
 		}
-		await serial(() => store.put('kv', 'credentials', signedIn));
 		channel?.postMessage({ connected: true });
 	} catch (error) {
 		publish(
@@ -408,7 +437,7 @@ async function finishSignIn() {
 // ---- actions ----
 
 export async function connect(kind: OAuthProvider) {
-	location.assign(await signInUrl(kind, kv));
+	location.assign(await signInUrl(kind, auth));
 }
 
 export async function connectTeamLibrary(repo: GitHubRepository, writes: boolean) {
@@ -416,15 +445,23 @@ export async function connectTeamLibrary(repo: GitHubRepository, writes: boolean
 		if (!repo.private || (writes && !repo.canPush))
 			throw new SyncError('failed', 'Choose a private GitHub repository with the required access.');
 		if (await credentials()) throw new SyncError('failed', 'Disconnect the current library first.');
-		const session = await (await import('./github-connection.ts')).githubSession();
-		if (!session) throw new SyncError('reconnect', 'Connect GitHub again.');
-		const saved: TeamConnection = {
-			provider: 'github',
-			accountId: session.accountId,
-			repo,
-			writes
-		};
-		await store.put('kv', 'credentials', saved);
+		const { githubSession, withGitHubGrantLock } = await import('./github-connection.ts');
+		const saved = await withGitHubGrantLock(async () => {
+			const session = await githubSession();
+			if (!session) throw new SyncError('reconnect', 'Connect GitHub again.');
+			const connection: TeamConnection = {
+				provider: 'github',
+				accountId: session.accountId,
+				repo,
+				writes
+			};
+			await invalidateSignIn('github', auth);
+			await withPersonalSignInLock(async () => {
+				await invalidateSignIn('personal', auth);
+				await store.put('kv', 'credentials', connection);
+			});
+			return connection;
+		});
 		await connectEngine(saved);
 		lead();
 		channel?.postMessage({ connected: true });
@@ -433,7 +470,10 @@ export async function connectTeamLibrary(repo: GitHubRepository, writes: boolean
 }
 
 async function forget() {
-	await store.del('kv', 'credentials');
+	await withPersonalSignInLock(async () => {
+		await invalidateSignIn('personal', auth);
+		await store.del('kv', 'credentials');
+	});
 	engine = provider = active = undefined;
 	leaveLeader(false);
 	timing.takeWrites();
@@ -488,7 +528,12 @@ function withCurrentEngine<T>(action: (current: Engine) => Promise<T>) {
 	const expected = active;
 	return serial(async () => {
 		if (expected?.provider === 'github' && !expected.writes) return undefined;
-		if (!engine || !sameConnection(await credentials(), expected)) return undefined;
+		if (
+			!engine ||
+			!sameConnection(active, expected) ||
+			!sameConnection(await credentials(), expected)
+		)
+			return undefined;
 		return action(engine);
 	});
 }

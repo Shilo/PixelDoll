@@ -5,10 +5,11 @@ import {
 	NOT_CONFIGURED,
 	completeSignIn,
 	githubTokenSource,
+	invalidateSignIn,
 	signInUrl,
 	stripCallback,
 	tokenSource,
-	type AuthKV,
+	type AuthStore,
 	type Credentials,
 	type GitHubCredentials,
 	type OAuthProvider
@@ -29,17 +30,28 @@ const DRIVE = 'https://www.googleapis.com/auth/drive.file';
 
 afterEach(() => vi.restoreAllMocks());
 
-function memoryKV(): AuthKV & { map: Map<string, unknown> } {
+function memoryKV() {
 	const map = new Map<string, unknown>();
+	const saved = new Map<'personal' | 'github', Credentials | GitHubCredentials>();
+	const running = new Map<string, Promise<unknown>>();
 	return {
 		map,
+		saved,
+		get: async <T>(key: string) => structuredClone(map.get(key)) as T | undefined,
 		set: async (key, value) => void map.set(key, structuredClone(value)),
 		take: async <T>(key: string) => {
 			const value = map.get(key) as T | undefined;
 			map.delete(key);
 			return value;
-		}
-	};
+		},
+		lock<T>(scope: 'personal' | 'github', work: () => Promise<T>) {
+			const next = (running.get(scope) ?? Promise.resolve()).then(work, work);
+			running.set(scope, next);
+			return next;
+		},
+		save: async (credentials) =>
+			void saved.set(credentials.provider === 'github' ? 'github' : 'personal', credentials)
+	} satisfies AuthStore & { map: typeof map; saved: typeof saved };
 }
 
 type Reply = Response | Error | (() => Response | Promise<Response>);
@@ -114,7 +126,8 @@ test('every sign-in gets its own state and verifier', async () => {
 	const a = await startSignIn('google', kv);
 	const b = await startSignIn('google', kv);
 	expect(a.state).not.toBe(b.state);
-	expect(kv.map.size).toBe(2);
+	expect(kv.map.has(`pending:${a.state}`)).toBe(true);
+	expect(kv.map.has(`pending:${b.state}`)).toBe(true);
 });
 
 test('a Google callback exchanges the code through the endpoint once and reads the email', async () => {
@@ -162,6 +175,80 @@ test('two callbacks in flight use one authorization code exchange', async () => 
 	expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
 	expect(calls).toHaveLength(1);
 });
+
+test.each(['newer callback', 'disconnect', 'canceled newer callback'] as const)(
+	'an in-flight callback cannot replace the connection after %s',
+	async (change) => {
+		const kv = memoryKV();
+		await kv.save({ provider: 'google', accountId: 'connected', refreshToken: 'connected' });
+		const first = await startSignIn('google', kv);
+		let start!: () => void;
+		const started = new Promise<void>((resolve) => (start = resolve));
+		let reply!: (response: Response) => void;
+		const held = new Promise<Response>((resolve) => (reply = resolve));
+		const { transport } = fakeTransport(
+			() => {
+				start();
+				return held;
+			},
+			ok({ access_token: 'dropbox', refresh_token: 'new' }),
+			ok({ account_id: 'dbid:new' })
+		);
+		const finish = (url: URL) => completeSignIn(url, kv, CONFIG, transport, REDIRECT);
+
+		const slow = finish(callback(first.state));
+		await started;
+		let expected: string | undefined;
+		if (change === 'newer callback') {
+			const second = await startSignIn('dropbox', kv);
+			await finish(callback(second.state));
+			expected = 'dbid:new';
+			expect(kv.saved.get('personal')?.accountId).toBe(expected);
+		} else if (change === 'canceled newer callback') {
+			const second = await startSignIn('dropbox', kv);
+			await expect(finish(callback(second.state, { error: 'access_denied' }))).rejects.toThrow(
+				CANCELED
+			);
+			expected = 'connected';
+		} else {
+			await kv.lock('personal', async () => {
+				await invalidateSignIn('personal', kv);
+				kv.saved.delete('personal');
+			});
+		}
+		reply(ok({ refresh_token: 'old', scope: DRIVE, id_token: idToken({ sub: 'old' }) }));
+		await expect(slow).rejects.toThrow('superseded');
+		expect(kv.saved.get('personal')?.accountId).toBe(expected);
+		await expect(finish(callback(first.state))).rejects.toThrow(/already finished/);
+	}
+);
+
+test.each(['personal', 'github'] as const)(
+	'%s disconnect leaves the other sign-in current',
+	async (scope) => {
+		const kv = memoryKV();
+		const personal = await startSignIn('google', kv);
+		const github = await startSignIn('github', kv);
+		await kv.lock(scope, () => invalidateSignIn(scope, kv));
+		const { transport, calls } =
+			scope === 'github'
+				? fakeTransport(
+						ok({ refresh_token: 'valid', scope: DRIVE, id_token: idToken({ sub: '1' }) })
+					)
+				: fakeTransport(
+						ok({ access_token: 'github', refresh_token: 'valid', expires_in: 28800 }),
+						ok({ id: 13, login: 'sprite-maker' })
+					);
+		const finish = (state: string) =>
+			completeSignIn(callback(state), kv, CONFIG, transport, REDIRECT);
+		await expect(finish(scope === 'personal' ? personal.state : github.state)).rejects.toThrow(
+			'superseded'
+		);
+		expect(calls).toHaveLength(0);
+		await finish(scope === 'personal' ? github.state : personal.state);
+		expect([...kv.saved.keys()]).toEqual([scope === 'personal' ? 'github' : 'personal']);
+	}
+);
 
 test('a Google grant without Drive access is refused', async () => {
 	const { kv, state } = await startSignIn('google');
