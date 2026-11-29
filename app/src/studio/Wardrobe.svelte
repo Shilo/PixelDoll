@@ -1,9 +1,12 @@
 <script lang="ts" module>
+	import { SvelteMap } from 'svelte/reactivity';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
 	// Survives tab switches (the list unmounts) so returning to Wardrobe keeps the reader's place, for the same character
 	// and only while no other view has picked a different category meanwhile.
 	let memory: { id: string; open: number; group: string; scroll: number } | null = null;
+	// Keep placements across Wardrobe tab switches, for this Studio session.
+	const tileOrders = new SvelteMap<string, ReadonlyMap<string, number>>();
 </script>
 
 <script lang="ts">
@@ -351,6 +354,50 @@
 		});
 	});
 	const sections = $derived([...own, ...fromOthers]);
+
+	type Section = (typeof sections)[number];
+	const wardrobeKey = (key: string) => JSON.stringify([doc.id, key]);
+	const offerTileKey = (item: Item, sourceId: string) => 'offer:' + itemKey(item, sourceId);
+	function tilesFor(section: Section) {
+		const order = tileOrders.get(wardrobeKey(section.key));
+		const items = section.items.map((item) => {
+			const offer = item.copiedFrom && offerTileKey(item, doc.id);
+			const key = 'own:' + item.id;
+			return {
+				kind: 'own' as const,
+				key,
+				position: offer && order?.has(offer) && !order.has(key) ? offer : key,
+				item
+			};
+		});
+		const drafts = section.pending.map((gen) => {
+			const key = 'draft:' + gen.draft.spec.id;
+			return { kind: 'draft' as const, key, position: key, gen };
+		});
+		const offers = section.others.map((entry) => ({
+			kind: 'shared' as const,
+			key: sharedKey(entry),
+			position: offerTileKey(entry.item, entry.sourceId),
+			entry
+		}));
+		const tiles = [...items, ...drafts, ...offers];
+		if (order)
+			tiles.sort(
+				(a, b) => (order.get(a.position) ?? order.size) - (order.get(b.position) ?? order.size)
+			);
+		return tiles;
+	}
+	// A saved copy takes over its offer's position and starts with its visible artwork already enabled.
+	function wearShared(entry: SharedItem) {
+		if (shared.adding) return;
+		const section = sections.find((s) => s.key === entry.item.slot);
+		if (section && !isDemo())
+			tileOrders.set(
+				wardrobeKey(section.key),
+				new Map(tilesFor(section).map((tile, index) => [tile.position, index]))
+			);
+		void addShared(entry);
+	}
 	/** This character's slots Wardrobe doesn't show, listed under Not shown at the bottom. */
 	const notShown = $derived(
 		m
@@ -1172,7 +1219,7 @@
 											>{/if}</button
 									>
 								{/if}
-								{#each s.items as it (it.id)}
+								{#snippet ownedTile(it: Item, artKey: string)}
 									{@const on = doc.items[it.slot] === it.id && !doc.drafts[it.slot]}
 									{@const marks = marksOf(it)}
 									{@const shownHidden = marks.some((x) => x.kind === 'hidden')}
@@ -1223,8 +1270,11 @@
 											onclick={(event) =>
 												chooses ? tapDimmed(it, event.currentTarget) : wear(it.id)}
 										>
-											<span class="bu-tile-art tile-art" aria-hidden="true" {@attach lazyArt(it.id)}
-												>{#if seen.has(it.id)}<Thumb
+											<span
+												class="bu-tile-art tile-art"
+												aria-hidden="true"
+												{@attach lazyArt(artKey)}
+												>{#if view.project && seen.has(artKey)}<Thumb
 														project={view.project}
 														item={it}
 														box={64}
@@ -1257,8 +1307,8 @@
 											}}><EllipsisVertical size={18} /></button
 										>
 									</div>
-								{/each}
-								{#each s.pending as x (x.draft.spec.id)}
+								{/snippet}
+								{#snippet draftTile(x: (typeof gens)[number])}
 									{@const p = genProgress(x, $queue.jobs)}
 									{@const info = generationStatus(
 										x,
@@ -1382,8 +1432,8 @@
 											}}><EllipsisVertical size={18} /></button
 										>
 									</div>
-								{/each}
-								{#each s.others as x (sharedKey(x))}
+								{/snippet}
+								{#snippet sharedTile(x: SharedItem, artKey: string)}
 									{@const key = sharedKey(x)}
 									{@const adding = shared.adding === key}
 									{@const remake = x.fit === 'remake'}
@@ -1395,17 +1445,19 @@
 											data-selected={ui.selected === key || undefined}
 											data-tile={key}
 											data-trail="wardrobe.sharedItem"
-											data-dim={remake || adding || undefined}
+											data-dim={remake || undefined}
 											aria-label={tileName(x.item.name, marks)}
 											aria-busy={adding}
-											aria-disabled={!!shared.adding || undefined}
 											aria-haspopup={remake ? 'menu' : undefined}
 											aria-expanded={remake ? menuOpen && menuFor === key : undefined}
 											onclick={(e) =>
-												remake ? openMenu(e.currentTarget.parentElement!) : addShared(x)}
+												remake ? openMenu(e.currentTarget.parentElement!) : wearShared(x)}
 										>
-											<span class="bu-tile-art tile-art" aria-hidden="true" {@attach lazyArt(key)}
-												>{#if seen.has(key)}<SharedThumb entry={x} />{/if}</span
+											<span
+												class="bu-tile-art tile-art"
+												aria-hidden="true"
+												{@attach lazyArt(artKey)}
+												>{#if seen.has(artKey)}<SharedThumb entry={x} box={64} />{/if}</span
 											><span class="bu-tile-label tile-name">{x.item.name}</span>
 											<TileMarks {marks} />
 										</button>
@@ -1424,6 +1476,18 @@
 											}}><EllipsisVertical size={18} /></button
 										>
 									</div>
+								{/snippet}
+								{#each tilesFor(s) as tile (tile.key)}
+									{#if tile.kind === 'own'}
+										{@render ownedTile(
+											tile.item,
+											tile.position === tile.key ? tile.item.id : wardrobeKey(tile.position)
+										)}
+									{:else if tile.kind === 'draft'}
+										{@render draftTile(tile.gen)}
+									{:else}
+										{@render sharedTile(tile.entry, wardrobeKey(tile.position))}
+									{/if}
 								{/each}
 								{#if !hasGear && !s.fromOthers}
 									<button
