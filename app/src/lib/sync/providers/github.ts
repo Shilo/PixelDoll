@@ -151,7 +151,8 @@ export class GitHubProvider implements Provider {
 			this.repo.defaultBranch,
 			'Sync PixelDoll team library',
 			paths,
-			head
+			head,
+			() => this.checkRepository(true)
 		);
 		switch (result.kind) {
 			case 'requires-pull-request':

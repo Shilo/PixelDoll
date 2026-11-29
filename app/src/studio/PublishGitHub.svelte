@@ -62,6 +62,8 @@
 			signedIn = true;
 			api = new GitHubApi(session.token);
 			repos = (await api.listRepositories()).filter((entry) => entry.canPush);
+			const selected = repo?.id;
+			repo = repos.find((entry) => entry.id === selected);
 		});
 	}
 
@@ -92,10 +94,11 @@
 				problem = t('github.changed');
 				return;
 			}
-			repo = fresh;
 			const { branch: current } = await github.getBranch(fresh, branch);
-			reviewPath = folder.trim();
-			existing = !!(await github.getTreePath(destination, current.treeSha, reviewPath));
+			const path = folder.trim();
+			existing = !!(await github.getTreePath(fresh, current.treeSha, path));
+			repo = { ...fresh, canOpenPullRequest: destination.canOpenPullRequest };
+			reviewPath = path;
 			pullRequest = current.protected;
 			head = current;
 		});
@@ -107,12 +110,6 @@
 		const expectedHead = head;
 		if (!github || !destination || !expectedHead) return;
 		void run(async () => {
-			const fresh = await github.getRepository(destination);
-			if (fresh.id !== destination.id || !fresh.canPush || fresh.private !== destination.private) {
-				head = undefined;
-				problem = t('github.changed');
-				return;
-			}
 			completedFiles = 0;
 			const published = await github.exportSubtree({
 				repo: destination,
@@ -122,12 +119,11 @@
 				message: `chore(pixeldoll): export ${fileId}`,
 				mode: pullRequest ? 'pull-request' : 'direct',
 				expectedHead,
+				expectedRepository: destination,
 				onFile: (count) => (completedFiles = count)
 			});
 			if (published.kind === 'requires-pull-request') {
 				pullRequest = true;
-				head = published.head;
-				problem = t('github.protected');
 				return;
 			}
 			if (published.kind === 'conflict') {
@@ -199,8 +195,10 @@
 			<p><strong>{repo.owner}/{repo.name}</strong> · <bdi>{head.name}</bdi></p>
 			<p><bdi>{reviewPath}</bdi></p>
 			{#if existing}<p>{t('github.replaceFolder')}</p>{/if}
-			{#if !repo.private}<p>{t('github.publicRepository')}</p>{/if}
-			{#if pullRequest}<p>{t('github.protected')}</p>{/if}
+			{#if repo.visibility === 'public' || (!repo.visibility && !repo.private)}
+				<p>{t('github.publicRepository')}</p>
+			{/if}
+			{#if pullRequest}<p role="status">{t('github.protected')}</p>{/if}
 		{:else if signedIn}
 			{#if repos.length}
 				<label

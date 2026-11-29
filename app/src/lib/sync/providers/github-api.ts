@@ -17,7 +17,9 @@ export interface GitHubRepository extends GitHubRepositoryRef {
 	id: number;
 	defaultBranch: string;
 	private: boolean;
+	visibility?: 'public' | 'private' | 'internal';
 	canPush: boolean;
+	canOpenPullRequest?: boolean;
 }
 
 export interface GitHubBranchOption {
@@ -75,18 +77,33 @@ interface RepositoryResponse {
 	name: string;
 	default_branch: string;
 	private: boolean;
+	visibility?: GitHubRepository['visibility'];
 	permissions?: { push: boolean };
 }
 
-function repository(repo: RepositoryResponse): GitHubRepository {
+interface Installation {
+	id: number;
+	permissions?: { contents?: string; pull_requests?: string };
+}
+
+function repository(
+	repo: RepositoryResponse,
+	permissions?: Installation['permissions']
+): GitHubRepository {
 	return {
 		id: repo.id,
 		owner: repo.owner.login,
 		name: repo.name,
 		defaultBranch: repo.default_branch,
-		private: repo.private,
-		canPush: repo.permissions?.push === true
+		private: repo.visibility === undefined ? repo.private : repo.visibility === 'private',
+		...(repo.visibility && { visibility: repo.visibility }),
+		canPush: repo.permissions?.push === true && (!permissions || permissions.contents === 'write'),
+		...(permissions && { canOpenPullRequest: permissions.pull_requests === 'write' })
 	};
+}
+
+function visibility(repo: GitHubRepository) {
+	return repo.visibility ?? (repo.private ? 'private' : 'public');
 }
 
 function repoPath(repo: GitHubRepositoryRef) {
@@ -272,15 +289,21 @@ export class GitHubApi {
 
 	async listRepositories(): Promise<GitHubRepository[]> {
 		const repositories = new Map<number, GitHubRepository>();
-		for await (const { installations } of this.pages<{ installations: { id: number }[] }>(
+		for await (const { installations } of this.pages<{ installations: Installation[] }>(
 			'/user/installations?per_page=100'
 		)) {
-			for (const { id } of installations) {
+			for (const { id, permissions } of installations) {
 				for await (const page of this.pages<{ repositories: RepositoryResponse[] }>(
 					'/user/installations/' + id + '/repositories?per_page=100'
 				)) {
 					for (const repo of page.repositories) {
-						repositories.set(repo.id, repository(repo));
+						const candidate = repository(repo, permissions);
+						const previous = repositories.get(repo.id);
+						if (
+							!previous ||
+							(candidate.canPush && (!previous.canPush || candidate.canOpenPullRequest === true))
+						)
+							repositories.set(repo.id, candidate);
 					}
 				}
 			}
@@ -478,15 +501,30 @@ export class GitHubApi {
 		branch: string,
 		message: string,
 		build: (head: GitHubBranch, validateOnly?: boolean) => Promise<string | { conflict: string }>,
-		review = false
+		{
+			review,
+			checkRepository
+		}: { review?: boolean; checkRepository?: () => Promise<string | void> } = {}
 	): Promise<GitHubExportResult> {
+		async function protectedDestination(head: GitHubBranch): Promise<GitHubWriteResult> {
+			// Export must still match the confirmed folder before offering a different publish action.
+			if (review === false) {
+				const validation = await build(head, true);
+				if (typeof validation !== 'string')
+					return { kind: 'conflict', path: validation.conflict, head };
+			}
+			return { kind: 'requires-pull-request', head };
+		}
+
 		let { branch: head } = await this.getBranch(repo, branch);
 		for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
-			if (!review && head.protected) return { kind: 'requires-pull-request', head };
+			if (!review && head.protected) return protectedDestination(head);
 			const tree = await build(head);
 			if (typeof tree !== 'string') return { kind: 'conflict', path: tree.conflict, head };
 			if (tree === head.treeSha) return { kind: 'unchanged', head };
 			const sha = await this.createCommit(repo, message, tree, head.sha);
+			const changed = await checkRepository?.();
+			if (changed) return { kind: 'conflict', path: changed, head };
 
 			// Check again before publishing, including ref rewrites to ancestors Git considers fast-forwards.
 			const { branch: latest } = await this.getBranch(repo, branch);
@@ -514,6 +552,8 @@ export class GitHubApi {
 					if (typeof updated !== 'string')
 						return { kind: 'conflict', path: updated.conflict, head: current, reviewBranch };
 				}
+				const changed = await checkRepository?.();
+				if (changed) return { kind: 'conflict', path: changed, head: current, reviewBranch };
 				const pr = await this.json<{ number: number; html_url: string }>(
 					repoPath(repo) + '/pulls',
 					'Open GitHub pull request from ' + reviewBranch,
@@ -533,22 +573,25 @@ export class GitHubApi {
 					url: pr.html_url
 				};
 			}
-			if (latest.protected) return { kind: 'requires-pull-request', head: latest };
+			if (latest.protected) return protectedDestination(latest);
 
 			const response = await this.patchRef(repo, branch, sha);
 			if (response.ok) return { kind: 'committed', sha, treeSha: tree };
-			if (response.status === 403 || response.status === 422) {
-				const body = await response.clone().text();
-				if (/GH006|GH013|protected branch|repository rule violations/i.test(body)) {
-					await response.body?.cancel();
-					return { kind: 'requires-pull-request', head: latest };
-				}
-			}
-			if (response.status === 409 || response.status === 422) {
+			const rejected = response.status === 403 || response.status === 422;
+			const rejection = rejected ? await response.clone().text() : '';
+			const needsReview =
+				/changes must be made through a pull request|pull request is required/i.test(rejection);
+			if (needsReview || response.status === 409 || response.status === 422) {
 				const { branch: current } = await this.getBranch(repo, branch);
-				if (current.sha === sha) return { kind: 'committed', sha, treeSha: tree };
-				if (current.protected) return { kind: 'requires-pull-request', head: current };
-				if (current.sha !== head.sha) {
+				if (current.sha === sha) {
+					await response.body?.cancel();
+					return { kind: 'committed', sha, treeSha: tree };
+				}
+				if (needsReview || current.protected) {
+					await response.body?.cancel();
+					return protectedDestination(current);
+				}
+				if (current.sha !== head.sha && !/GH006|GH013/i.test(rejection)) {
 					await response.body?.cancel();
 					head = current;
 					continue;
@@ -565,36 +608,43 @@ export class GitHubApi {
 		branch: string,
 		message: string,
 		changes: readonly GitHubPathChange[],
-		expectedHead?: GitHubBranch
+		expectedHead?: GitHubBranch,
+		checkRepository?: () => Promise<void>
 	): Promise<GitHubWriteResult> {
 		if (expectedHead && expectedHead.name !== branch)
 			throw new SyncError('failed', 'The selected GitHub branch changed.');
 		checkWritePaths(changes.map(({ path }) => path));
 		const originals = new Map<string, GitHubTreeEntry | null>();
-		const result = await this.write(repo, branch, message, async (head) => {
-			const edits: GitHubTreeChange[] = [];
-			for (const { path, bytes } of changes) {
-				const entry = await this.findPath(repo, head.treeSha, path, true);
-				if (
-					entry &&
-					(entry.type !== 'blob' || (entry.mode !== '100644' && entry.mode !== '100755'))
-				)
-					throw new SyncError('failed', 'A GitHub file path is occupied: ' + path);
+		const result = await this.write(
+			repo,
+			branch,
+			message,
+			async (head) => {
+				const edits: GitHubTreeChange[] = [];
+				for (const { path, bytes } of changes) {
+					const entry = await this.findPath(repo, head.treeSha, path, true);
+					if (
+						entry &&
+						(entry.type !== 'blob' || (entry.mode !== '100644' && entry.mode !== '100755'))
+					)
+						throw new SyncError('failed', 'A GitHub file path is occupied: ' + path);
 
-				if (!originals.has(path))
-					originals.set(
-						path,
-						expectedHead && expectedHead.sha !== head.sha
-							? await this.findPath(repo, expectedHead.treeSha, path, true)
-							: entry
-					);
-				const sha = bytes === null ? null : await this.putBlob(repo, bytes);
-				if ((entry?.sha ?? null) === sha) continue;
-				if (!sameEntry(originals.get(path) ?? null, entry)) return { conflict: path };
-				edits.push({ path, mode: entry?.mode ?? '100644', type: 'blob', sha });
-			}
-			return edits.length ? this.createTree(repo, edits, head.treeSha) : head.treeSha;
-		});
+					if (!originals.has(path))
+						originals.set(
+							path,
+							expectedHead && expectedHead.sha !== head.sha
+								? await this.findPath(repo, expectedHead.treeSha, path, true)
+								: entry
+						);
+					const sha = bytes === null ? null : await this.putBlob(repo, bytes);
+					if ((entry?.sha ?? null) === sha) continue;
+					if (!sameEntry(originals.get(path) ?? null, entry)) return { conflict: path };
+					edits.push({ path, mode: entry?.mode ?? '100644', type: 'blob', sha });
+				}
+				return edits.length ? this.createTree(repo, edits, head.treeSha) : head.treeSha;
+			},
+			{ checkRepository }
+		);
 		if (result.kind === 'pull-request')
 			throw new SyncError('failed', 'Unexpected GitHub pull request.');
 		return result;
@@ -609,9 +659,20 @@ export class GitHubApi {
 		entries: readonly ZipEntry[];
 		mode: 'direct' | 'pull-request';
 		expectedHead?: GitHubBranch;
+		expectedRepository?: GitHubRepository;
 		onFile?: (completed: number) => void;
 	}): Promise<GitHubExportResult> {
-		const { repo, branch, folder, message, entries, mode, expectedHead, onFile } = options;
+		const {
+			repo,
+			branch,
+			folder,
+			message,
+			entries,
+			mode,
+			expectedHead,
+			expectedRepository,
+			onFile
+		} = options;
 		checkWritePaths([folder]);
 		const folders = pathParts(folder);
 		if (folders[0]?.toLowerCase() === 'pixeldoll-sync')
@@ -624,9 +685,24 @@ export class GitHubApi {
 			);
 		if (expectedHead && expectedHead.name !== branch)
 			throw new SyncError('failed', 'The GitHub destination branch changed.');
+		if (mode === 'pull-request' && expectedRepository?.canOpenPullRequest === false)
+			throw new SyncError('failed', 'The PixelDoll GitHub App needs Pull requests write access.');
+
+		const checkRepository =
+			expectedRepository &&
+			(async () => {
+				const fresh = await this.getRepository(repo);
+				if (
+					fresh.id !== expectedRepository.id ||
+					!fresh.canPush ||
+					visibility(fresh) !== visibility(expectedRepository)
+				)
+					return folder;
+			});
 
 		let original: GitHubTreeEntry | null | undefined;
 		let subtree: string | undefined;
+		let checked = false;
 		// Keep the original destination fixed across retries. Graft one directory name at a time so
 		// replacements use GitHub's documented same-path semantics and preserve every sibling.
 		return this.write(
@@ -634,6 +710,11 @@ export class GitHubApi {
 			branch,
 			message,
 			async (head, validateOnly) => {
+				if (!checked) {
+					const changed = await checkRepository?.();
+					if (changed) return { conflict: changed };
+					checked = true;
+				}
 				if (original === undefined)
 					original = await this.findPath(repo, expectedHead?.treeSha ?? head.treeSha, folder, true);
 				const parents: (string | undefined)[] = [];
@@ -674,7 +755,7 @@ export class GitHubApi {
 				}
 				return sha;
 			},
-			mode === 'pull-request'
+			{ review: mode === 'pull-request', checkRepository }
 		);
 	}
 }

@@ -27,6 +27,7 @@ interface FakeRepo {
 	name: string;
 	defaultBranch: string;
 	private: boolean;
+	visibility?: 'public' | 'private' | 'internal';
 	canPush: boolean;
 	blobs: Map<string, Buffer>;
 	trees: Map<string, TreeEntry[]>;
@@ -79,6 +80,10 @@ export class GitHubFake {
 	readonly requests: GitHubFakeRequest[] = [];
 	readonly repos = new Map<string, FakeRepo>();
 	readonly installations = new Map<number, Set<number>>();
+	readonly installationPermissions = new Map<
+		number,
+		{ contents?: 'read' | 'write'; pull_requests?: 'read' | 'write' }
+	>();
 	/** Small pages let tests exercise Link pagination without giant fixtures. */
 	pageSize = 2;
 	beforeRequest?: (request: GitHubFakeRequest) => Response | void;
@@ -91,6 +96,7 @@ export class GitHubFake {
 		name: string;
 		defaultBranch?: string;
 		private?: boolean;
+		visibility?: FakeRepo['visibility'];
 		canPush?: boolean;
 		installationId?: number;
 		protected?: boolean;
@@ -247,6 +253,7 @@ export class GitHubFake {
 			if (!name) {
 				const installations = [...this.installations.keys()].map((id) => ({
 					id,
+					permissions: this.installationPermissions.get(id),
 					repository_selection: 'selected'
 				}));
 				return this.page(url, installations, (items) => ({
@@ -264,6 +271,7 @@ export class GitHubFake {
 					name: repo.name,
 					default_branch: repo.defaultBranch,
 					private: repo.private,
+					visibility: repo.visibility,
 					permissions: { push: repo.canPush, pull: true }
 				}));
 			return this.page(url, repositories, (items) => ({
@@ -282,6 +290,7 @@ export class GitHubFake {
 				name: repo.name,
 				default_branch: repo.defaultBranch,
 				private: repo.private,
+				visibility: repo.visibility,
 				permissions: { push: repo.canPush, pull: true }
 			});
 		if (method !== 'GET' && !repo.canPush)

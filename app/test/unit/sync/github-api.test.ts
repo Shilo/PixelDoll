@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { GitHubApi } from '../../../src/lib/sync/providers/github-api.ts';
+import { GitHubApi, type GitHubRepository } from '../../../src/lib/sync/providers/github-api.ts';
+import { GitHubProvider } from '../../../src/lib/sync/providers/github.ts';
 import { GitHubFake, githubThrottle } from './fakes/github-fake.ts';
 
 const text = (value: string) => new TextEncoder().encode(value);
@@ -30,16 +31,19 @@ function fixture(protectedBranch = false) {
 	};
 	const exportHero = (
 		mode: 'direct' | 'pull-request' = 'direct',
-		expectedHead?: Awaited<ReturnType<typeof head>>
+		expectedHead?: Awaited<ReturnType<typeof head>>,
+		folder = 'art/hero',
+		expectedRepository?: GitHubRepository
 	) =>
 		api.exportSubtree({
 			repo: target,
 			branch,
-			folder: 'art/hero',
+			folder,
 			entries: [file('sprites/body.png', 'body'), file('manifest.json', '{}')],
 			message: 'Export hero',
 			mode,
-			expectedHead
+			expectedHead,
+			expectedRepository
 		});
 	return { fake, repo, api, head, read, exportHero, sleeps };
 }
@@ -89,6 +93,30 @@ describe('GitHub REST', () => {
 		const latest = await head();
 		fake.truncatedTrees.add(latest.treeSha);
 		await expect(api.getTree(target, latest.treeSha)).rejects.toMatchObject({ code: 'failed' });
+	});
+
+	it('distinguishes internal visibility and installation permissions from repository push access', async () => {
+		const { fake, repo, api, exportHero } = fixture(true);
+		repo.visibility = 'internal';
+		fake.installationPermissions.set(1, { contents: 'read', pull_requests: 'read' });
+		const [readOnly] = await api.listRepositories();
+		expect(readOnly).toMatchObject({
+			private: false,
+			visibility: 'internal',
+			canPush: false,
+			canOpenPullRequest: false
+		});
+		expect(await api.getRepository(target)).toMatchObject({
+			private: false,
+			visibility: 'internal'
+		});
+		fake.installationPermissions.set(1, { contents: 'write', pull_requests: 'read' });
+		const [writable] = await api.listRepositories();
+		expect(writable.canPush).toBe(true);
+		await expect(exportHero('pull-request', undefined, 'art/hero', writable)).rejects.toThrow(
+			'Pull requests write access'
+		);
+		expect(fake.requests.every(({ method }) => method === 'GET')).toBe(true);
 	});
 
 	it('creates a binary blob once per repository and decodes GitHub line breaks', async () => {
@@ -185,6 +213,89 @@ describe('GitHub REST', () => {
 		expect(fake.requests.filter(({ method }) => method === 'PATCH')).toHaveLength(1);
 	});
 
+	it('requires another preview when protection appears after a previously empty destination changes', async () => {
+		const { fake, repo, head, read, exportHero } = fixture();
+		const preview = await head();
+		fake.beforeRequest = ({ method }) => {
+			if (method === 'PATCH') {
+				fake.commitFiles(repo, branch, { 'art/new-hero/user.txt': 'keep' });
+				repo.branches.get(branch)!.protected = true;
+			}
+		};
+		expect(await exportHero('direct', preview, 'art/new-hero')).toMatchObject({
+			kind: 'conflict',
+			path: 'art/new-hero'
+		});
+		expect(await exportHero('direct', preview, 'art/new-hero')).toMatchObject({
+			kind: 'conflict',
+			path: 'art/new-hero'
+		});
+		expect(await read('art/new-hero/user.txt')).toBe('keep');
+		expect(repo.pulls).toEqual([]);
+	});
+
+	it('offers a pull request for a PR-required rule and surfaces unrelated ruleset failures', async () => {
+		const { fake, head, exportHero } = fixture();
+		const preview = await head();
+		fake.beforeRequest = ({ method }) => {
+			if (method === 'PATCH')
+				return Response.json(
+					{
+						message:
+							'GH013: Repository rule violations. Changes must be made through a pull request.'
+					},
+					{ status: 403 }
+				);
+		};
+		expect(await exportHero('direct', preview)).toEqual({
+			kind: 'requires-pull-request',
+			head: preview
+		});
+		fake.beforeRequest = ({ method }) => {
+			if (method === 'PATCH')
+				return Response.json(
+					{ message: 'GH013: Repository rule violations. File path restricted.' },
+					{ status: 422 }
+				);
+		};
+		await expect(exportHero('direct', preview)).rejects.toThrow('File path restricted');
+		expect(fake.requests.some(({ path }) => path.endsWith('/pulls'))).toBe(false);
+	});
+
+	it.each(['direct', 'pull-request'] as const)(
+		'rechecks export visibility before publishing a %s ref',
+		async (mode) => {
+			const { fake, repo, api, head, exportHero } = fixture();
+			const destination = await api.getRepository(target);
+			const preview = await head();
+			fake.afterResponse = ({ method, path }, response) => {
+				if (method === 'POST' && path.endsWith('/git/commits') && response.ok)
+					repo.visibility = 'internal';
+			};
+			expect(await exportHero(mode, preview, 'art/hero', destination)).toMatchObject({
+				kind: 'conflict',
+				path: 'art/hero'
+			});
+			expect((await head()).sha).toBe(preview.sha);
+			expect(repo.branches.size).toBe(1);
+		}
+	);
+
+	it('rechecks private team library visibility after uploading the commit objects', async () => {
+		const { fake, repo, api, head } = fixture();
+		const provider = new GitHubProvider(api, await api.getRepository(target));
+		const preview = await head();
+		fake.afterResponse = ({ method, path }, response) => {
+			if (method === 'POST' && path.endsWith('/git/commits') && response.ok)
+				repo.visibility = 'internal';
+		};
+		await expect(
+			provider.commitBatch([{ path: 'object.bin', bytes: text('new') }])
+		).rejects.toThrow('team library destination or its write access changed');
+		expect((await head()).sha).toBe(preview.sha);
+		expect(fake.requests.some(({ method }) => method === 'PATCH')).toBe(false);
+	});
+
 	it('commits grouped writes and deletes together while concurrent independent groups both survive', async () => {
 		const { api, fake, read } = fixture();
 		const second = new GitHubApi(async () => 'second-org-member', {
@@ -240,6 +351,23 @@ describe('GitHub REST', () => {
 		});
 		expect(await read('art/hero/touch-up.png')).toBe('review this too');
 		expect(repo.branches.size).toBe(2);
+		expect(repo.pulls).toEqual([]);
+	});
+
+	it('skips opening a PR if visibility changes as the review branch is published', async () => {
+		const { repo, fake, api, head, exportHero } = fixture(true);
+		const destination = await api.getRepository(target);
+		const preview = await head();
+		fake.afterResponse = ({ method, path }, response) => {
+			if (method === 'POST' && path.endsWith('/git/refs') && response.ok)
+				repo.visibility = 'internal';
+		};
+		expect(await exportHero('pull-request', preview, 'art/hero', destination)).toMatchObject({
+			kind: 'conflict',
+			path: 'art/hero',
+			reviewBranch: expect.any(String)
+		});
+		expect((await head()).sha).toBe(preview.sha);
 		expect(repo.pulls).toEqual([]);
 	});
 
