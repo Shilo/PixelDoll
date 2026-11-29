@@ -3950,6 +3950,7 @@
 				"con": "The weapon can change a little between moves."
 			},
 			"fallsBack": "Not possible for {items}. Redrawn instead.",
+			"fallsBackReuse": "Not possible for {items}. Reused instead.",
 			"leavesOut": "Leaves out {items}: not possible here."
 		},
 		"keptFrames": "Can’t match the {count} kept frames.",

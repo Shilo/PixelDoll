@@ -39,8 +39,10 @@
 				const notes = [
 					short[choice] &&
 						t('modelPicker.itemMove.leavesOut', { items: formatList(short[choice]) }),
-					fallback[choice] &&
-						t('modelPicker.itemMove.fallsBack', { items: formatList(fallback[choice]) })
+					fallback[choice]?.redraw &&
+						t('modelPicker.itemMove.fallsBack', { items: formatList(fallback[choice].redraw) }),
+					fallback[choice]?.reuse &&
+						t('modelPicker.itemMove.fallsBackReuse', { items: formatList(fallback[choice].reuse) })
 				].filter(Boolean);
 				return notes.length ? [[choice, notes.join(' ')]] : [];
 			})

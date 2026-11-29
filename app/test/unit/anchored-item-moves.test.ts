@@ -471,40 +471,48 @@ test.each([false, true])(
 	}
 );
 
-test('a redraw from the registered rest design snaps to that design and derives its dyes', async () => {
-	const ctx = await fixture(8),
-		m = ctx.rec.manifest,
-		item = m.items[1];
-	// An item posed from the rest design has no standing clip; its design is its dressed reference on the rest body.
-	const body = m.items[0].layers[0].cells!.stand_any_name!.east![0]!;
-	m.rig.rest = { east: { image: body, keypoints: [] }, west: { image: body, keypoints: [] } };
-	const reference = toChroma(ctx.project.images.get(body)!, 'green');
-	for (const x of [20, 21]) reference.data.set([120, 120, 120, 255], (18 * 64 + x) * 4);
-	const hash = await cellHash(reference);
-	ctx.project.images.set(hash, reference);
-	ledger.blobs.set(
-		hash.slice(7),
-		new Blob([(await encodePngBytes(reference)) as Uint8Array<ArrayBuffer>])
-	);
-	item.route = 'skeleton-pose';
-	delete item.standing;
-	item.dressed = { east: hash, west: hash };
-	item.layers[0].cells = {};
-	item.coverage = [];
-	item.materials = [];
-	m.materials = m.materials.filter((material) => material.owner !== item.id);
-	const stored = structuredClone(ctx.rec);
-	vi.mocked(saveItem).mockImplementationOnce(async (_id, _item, _images, _ladder, guard) =>
-		guard!(stored)
-	);
-	ledger.colors = Array.from({ length: 8 }, () => [113, 122, 125, 255]);
+// A standing id that no longer names a one-frame clip also redraws from the rest design (itemDesignClip).
+test.each([
+	['no standing clip', undefined],
+	['a stale standing id', 'removed_standing']
+])(
+	'a redraw from the registered rest design snaps to that design and derives its dyes (%s)',
+	async (_, standing) => {
+		const ctx = await fixture(8),
+			m = ctx.rec.manifest,
+			item = m.items[1];
+		// An item posed from the rest design has no standing clip; its design is its dressed reference on the rest body.
+		const body = m.items[0].layers[0].cells!.stand_any_name!.east![0]!;
+		m.rig.rest = { east: { image: body, keypoints: [] }, west: { image: body, keypoints: [] } };
+		const reference = toChroma(ctx.project.images.get(body)!, 'green');
+		for (const x of [20, 21]) reference.data.set([120, 120, 120, 255], (18 * 64 + x) * 4);
+		const hash = await cellHash(reference);
+		ctx.project.images.set(hash, reference);
+		ledger.blobs.set(
+			hash.slice(7),
+			new Blob([(await encodePngBytes(reference)) as Uint8Array<ArrayBuffer>])
+		);
+		item.route = 'skeleton-pose';
+		if (standing) item.standing = standing;
+		else delete item.standing;
+		item.dressed = { east: hash, west: hash };
+		item.layers[0].cells = {};
+		item.coverage = [];
+		item.materials = [];
+		m.materials = m.materials.filter((material) => material.owner !== item.id);
+		const stored = structuredClone(ctx.rec);
+		vi.mocked(saveItem).mockImplementationOnce(async (_id, _item, _images, _ladder, guard) =>
+			guard!(stored)
+		);
+		ledger.colors = Array.from({ length: 8 }, () => [113, 122, 125, 255]);
 
-	await animateAnchoredItem(ctx, item, 'custom_18', ['east'], 77);
-	const [, saved, images] = vi.mocked(saveItem).mock.calls[0],
-		frames = saved.layers[0].cells!.custom_18!.east!;
-	const at = (18 * 64 + 20) * 4;
-	expect(images.get(frames[0]!)!.data.slice(at, at + 4)).toEqual(
-		new Uint8ClampedArray([120, 120, 120, 255])
-	);
-	expect(stored.manifest.materials.find((m) => m.owner === saved.id)?.ramp).toEqual(['#787878']);
-});
+		await animateAnchoredItem(ctx, item, 'custom_18', ['east'], 77);
+		const [, saved, images] = vi.mocked(saveItem).mock.calls[0],
+			frames = saved.layers[0].cells!.custom_18!.east!;
+		const at = (18 * 64 + 20) * 4;
+		expect(images.get(frames[0]!)!.data.slice(at, at + 4)).toEqual(
+			new Uint8ClampedArray([120, 120, 120, 255])
+		);
+		expect(stored.manifest.materials.find((m) => m.owner === saved.id)?.ramp).toEqual(['#787878']);
+	}
+);

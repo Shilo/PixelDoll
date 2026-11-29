@@ -77,8 +77,28 @@ test('a choice that some items cannot take names them and the route they get ins
 		}
 	];
 	const { routes, fallback } = fitPrices(rows);
-	expect(fallback).toEqual({ skeleton: ['Sword'], sheet: ['Cap', 'Sword'] });
+	expect(fallback).toEqual({
+		skeleton: { redraw: ['Sword'] },
+		sheet: { redraw: ['Cap', 'Sword'] }
+	});
 	expect(plannedFit(routes.sheet!)).toEqual({ model: 'Pro + Inpaint V3' });
+});
+
+test('a redraw choice that poses some items with their saved design says they are reused', () => {
+	const rows: FitRow[] = [
+		{
+			name: 'Cape',
+			fits: {
+				skeleton: offer('cape', 3, ['skeleton']),
+				anchor: offer('cape', 3, ['skeleton']),
+				sheet: offer('cape', 3, ['skeleton'])
+			}
+		}
+	];
+	expect(fitPrices(rows).fallback).toEqual({
+		anchor: { reuse: ['Cape'] },
+		sheet: { reuse: ['Cape'] }
+	});
 });
 
 test('a choice that covers only some items names the ones its price leaves out', () => {

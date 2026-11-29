@@ -2009,15 +2009,17 @@ function restDesignOf(ctx: RigCtx, item: Item, dir: DirectionName): Img | undefi
 }
 /** Each view's standing design colors, the witnesses a redrawn frame's colors are snapped to (snapToStanding). */
 function standingPalettesOf(ctx: RigCtx, item: Item, dirs: readonly DirectionName[]) {
+	const design = itemDesignClip(ctx.rec.manifest.rig, item, dirs);
 	return new Map(
 		dirs.map((dir) => {
-			const standing = item.standing
-				? item.layers.flatMap((layer) => {
-						const hash = layer.cells?.[item.standing!]?.[dir]?.[0],
-							image = hash && ctx.project.images.get(hash);
-						return image ? [image] : [];
-					})
-				: [restDesignOf(ctx, item, dir) ?? []].flat();
+			const standing =
+				design === 'rest'
+					? [restDesignOf(ctx, item, dir) ?? []].flat()
+					: item.layers.flatMap((layer) => {
+							const hash = design && layer.cells?.[design]?.[dir]?.[0],
+								image = hash && ctx.project.images.get(hash);
+							return image ? [image] : [];
+						});
 			const counts = colorCounts(standing);
 			// A dense palette does not provide discrete shade witnesses and can be expensive to compare per frame.
 			return [dir, counts.size <= 256 ? [...counts.keys()] : []];
@@ -2044,7 +2046,9 @@ function snapToStanding(
 			manifest: { ...ctx.rec.manifest }
 		};
 		const restCells: Partial<Record<DirectionName, Sha256[]>> = {};
-		if (!item.standing)
+		// The same design the redraw ran from: a stale standing id still redraws from the rest design.
+		const design = itemDesignClip(ctx.rec.manifest.rig, item, [...standingPalettes.keys()]);
+		if (design === 'rest')
 			for (const dir of standingPalettes.keys()) {
 				const design = restDesignOf(ctx, item, dir);
 				if (!design) continue;
@@ -2056,9 +2060,12 @@ function snapToStanding(
 			...item,
 			layers: item.layers.map((l, i) => ({
 				...l,
-				cells: item.standing
-					? { [item.standing]: l.cells?.[item.standing] ?? {} }
-					: { rest: i ? {} : restCells }
+				cells:
+					design === 'rest'
+						? { rest: i ? {} : restCells }
+						: design
+							? { [design]: l.cells?.[design] ?? {} }
+							: {}
 			}))
 		};
 		deriveMaterials(reference, [standing]);

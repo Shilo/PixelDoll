@@ -3950,6 +3950,7 @@
 				"con": "L’arme peut changer un peu entre les mouvements."
 			},
 			"fallsBack": "Impossible pour {items}. Redessiné à la place.",
+			"fallsBackReuse": "Impossible pour {items}. Réutilisé à la place.",
 			"leavesOut": "Sans {items} : impossible ici."
 		},
 		"keptFrames": "Incompatible avec les {count} images conservées.",

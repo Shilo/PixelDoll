@@ -3950,6 +3950,7 @@
 				"con": "Silah hareketler arasında biraz değişebilir."
 			},
 			"fallsBack": "{items} için mümkün değil. Bunun yerine yeniden çizilir.",
+			"fallsBackReuse": "{items} için mümkün değil. Bunun yerine yeniden kullanılır.",
 			"leavesOut": "{items} hariç: burada mümkün değil."
 		},
 		"keptFrames": "Saklanan kare sayısıyla eşleşemez: {count}.",

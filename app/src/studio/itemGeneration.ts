@@ -78,13 +78,14 @@ export type FitOffers = Record<ItemDrawing, FitOffer>;
 export type FitRow = { name: string; fits: FitOffers };
 
 /** Each choice's combined price for these rows, the routes its plans really run (so it names the model that does the work),
- *  the rows it cannot reach (`short`, left out of its price) and the rows that run another route instead (`fallback`), so a
+ *  the rows it cannot reach (`short`, left out of its price) and the rows that run another route instead (`fallback`, by
+ *  whether that route reuses or redraws the design), so a
  *  choice never stands for work it does not do. */
 export function fitPrices(rows: FitRow[]) {
 	const prices: Partial<Record<ItemDrawing, OptionPrice>> = {};
 	const routes: Partial<Record<ItemDrawing, ItemFitMethod[]>> = {};
 	const short: Partial<Record<ItemDrawing, string[]>> = {};
-	const fallback: Partial<Record<ItemDrawing, string[]>> = {};
+	const fallback: Partial<Record<ItemDrawing, Partial<Record<'redraw' | 'reuse', string[]>>>> = {};
 	const coverage = new Set<string>();
 	for (const choice of itemDrawings) {
 		const covered = rows.filter(({ fits }) => fits[choice]?.gens != null);
@@ -95,12 +96,17 @@ export function fitPrices(rows: FitRow[]) {
 		routes[choice] = [...new Set(offers.flatMap((offer) => offer.methods))];
 		const missed = rows.filter((row) => !covered.includes(row)).map(({ name }) => name);
 		if (missed.length) short[choice] = missed;
-		const other = covered
-			.filter(({ fits }) =>
-				fits[choice]!.methods.some((method) => ITEM_FIT_ROUTES[method].does !== choice)
-			)
-			.map(({ name }) => name);
-		if (other.length) fallback[choice] = other;
+		for (const { name, fits } of covered) {
+			const other = fits[choice]!.methods.filter(
+				(method) => ITEM_FIT_ROUTES[method].does !== choice
+			);
+			if (!other.length) continue;
+			// Named by what really happens to the item: posed with its saved design, or drawn again.
+			const runs = other.every((method) => ITEM_FIT_ROUTES[method].does === 'skeleton')
+				? 'reuse'
+				: 'redraw';
+			((fallback[choice] ??= {})[runs] ??= []).push(name);
+		}
 		coverage.add(
 			offers
 				.flatMap((offer) =>

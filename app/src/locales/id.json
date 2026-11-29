@@ -3845,6 +3845,7 @@
 				"con": "Senjata bisa sedikit berubah antar gerakan."
 			},
 			"fallsBack": "Tidak bisa untuk {items}. Digambar ulang sebagai gantinya.",
+			"fallsBackReuse": "Tidak bisa untuk {items}. Dipakai ulang sebagai gantinya.",
 			"leavesOut": "Tanpa {items}: tidak bisa di sini."
 		},
 		"keptFrames": "Tidak cocok dengan {count} frame yang dipertahankan.",

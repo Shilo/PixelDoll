@@ -3950,6 +3950,7 @@
 				"con": "Die Waffe kann sich zwischen Bewegungen leicht ändern."
 			},
 			"fallsBack": "Nicht möglich für {items}. Wird stattdessen neu gezeichnet.",
+			"fallsBackReuse": "Nicht möglich für {items}. Wird stattdessen wiederverwendet.",
 			"leavesOut": "Ohne {items}: hier nicht möglich."
 		},
 		"keptFrames": "Passt nicht zu den {count} behaltenen Frames.",
