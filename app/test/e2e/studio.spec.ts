@@ -13545,6 +13545,7 @@ test('Fix frames: download, edit, review, replace, Undo and Restore for an item 
 
 	await importPng(await edit(3 * 64 + 31, 12));
 	await review.getByRole('button', { name: /^Replace 1 frame/ }).click();
+	await expect(sheet.getByRole('button', { name: 'Restore original · 1' })).toBeVisible();
 	await page.reload();
 	await expect(page.locator('.name-text')).toHaveText('Adventurer copy');
 	await page.getByRole('button', { name: 'More options for Steel helmet' }).click();

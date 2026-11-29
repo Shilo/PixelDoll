@@ -534,7 +534,8 @@ test('unselected demo shows its facts after reload', async ({ page }, info) => {
 	await expect.poll(cents).toBeGreaterThan(three);
 	await estimate.getByRole('radio', { name: 'Saved hero', exact: true }).check();
 	await estimate.locator('details.details > summary').click();
-	await expect(estimate.getByText('Recorded setup spend', { exact: true })).toBeVisible();
+	const setupSpend = estimate.locator('.line').filter({ hasText: 'Recorded setup spend' });
+	await expect(setupSpend).toContainText('0 gens');
 	await estimate.getByRole('button', { name: 'Set up character', exact: true }).click();
 	await expect(estimate).toHaveCount(0);
 	const setup = page.getByRole('dialog', { name: 'Set up character', exact: true });
