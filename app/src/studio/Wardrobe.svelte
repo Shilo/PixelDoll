@@ -20,7 +20,7 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import { equipped, handSide, hiddenSlots, twoHanded } from '../lib/compose/compose.ts';
 	import { experience } from './experience/state.svelte.ts';
-	import { edgeFade, stickyFade } from '@shilo/bronze-ui/svelte';
+	import { edgeFade, scrollToTop, stickyFade } from '@shilo/bronze-ui/svelte';
 	import { scrollToSection, sectionInView, stickyTopOf } from './sectionScroll.ts';
 	import {
 		crop,
@@ -59,6 +59,7 @@
 		genOf,
 		genProgress,
 		openNewItem,
+		randomize,
 		randomizeGroup,
 		groupRandomChoices,
 		shared,
@@ -108,7 +109,9 @@
 		EyeOff,
 		GripVertical,
 		Pencil,
+		PersonStanding,
 		Plus,
+		RotateCcw,
 		Shuffle
 	} from './icons.ts';
 
@@ -121,6 +124,8 @@
 	let query = $state('');
 	let spacer = $state(0);
 	let notShownCurrent = $state(false);
+	/** Equipped, above the first slot, is what the list shows at its top: its rail entry is current until a slot is. */
+	let equippedCurrent = $state(false);
 	// The group the list itself last reported; any other change to ui.group came from elsewhere and scrolls to it.
 	// Mount decides the first position (restore or show), so neither effect below acts on the initial values.
 	let reported = untrack(() => ui.group);
@@ -170,14 +175,19 @@
 		!isDemo() &&
 		!!extendable(m, it.id) &&
 		!pendingMoves(doc.id, it.id).some((spec) => spec.id === ui.anim);
-	/** Pricing runs only on the tap (it is too slow for every render): no offer here (no joints for this move) wears. */
-	function tapDimmed(it: NonNullable<typeof m>['items'][number], tile: HTMLElement) {
+	/** Pricing runs only on the tap (it is too slow for every render): no offer here (no joints for this move) wears.
+	 *  `around` runs the wear, now or from the menu's Wear row (the Equipped picker keeps the list in place). */
+	function tapDimmed(
+		it: NonNullable<typeof m>['items'][number],
+		tile: HTMLElement,
+		around: (change: () => void) => void = (change) => change()
+	) {
 		if (
 			m &&
 			clipItemOffer(m, it.id, ui.anim, currentItemDrawing(), { images: store.project?.images })
 		)
-			choice?.show(it.id, tile);
-		else wear(it.id);
+			choice?.show(it.id, tile, around);
+		else around(() => wear(it.id));
 	}
 	/** Items being drawn on a saved move or State: their tiles show a ring and the share done (the one drawing now) or Queued. */
 	const itemJobs = $derived(characterItemJobs(doc.id, $queue.jobs));
@@ -354,6 +364,91 @@
 		});
 	});
 	const sections = $derived([...own, ...fromOthers]);
+	/** Slots with something on, drafts included: what the Equipped reset takes off in one Undo step. */
+	const wornSlots = $derived(own.filter((s) => s.worn).map((s) => s.key));
+	/** What a slot wears now, for its Equipped cell: the worn draft (its first frame, else its preview, like its
+	 *  tile), else the worn saved item. */
+	function wornIn(key: string) {
+		const draft = doc.drafts[key];
+		if (draft) {
+			const result = store.results[draft];
+			const frame = result?.thumbnail;
+			return {
+				name: gens.find((g) => g.draft.spec.id === draft)?.input.name ?? '',
+				project: result?.preview,
+				item: result?.preview?.manifest.items.find((it) => it.id === draft),
+				thumbnail: frame ? crop(frame) : null
+			};
+		}
+		const item = m?.items.find((i) => i.id === doc.items[key]);
+		return item ? { name: item.name, project: view.project, item, thumbnail: null } : null;
+	}
+	/** Takes a slot off from its header reset, keeping focus in the header when the reset hides itself. */
+	function takeOff(slots: string[], button: HTMLElement) {
+		if (document.activeElement === button) {
+			let next = button.nextElementSibling;
+			while (next instanceof HTMLButtonElement && next.disabled) next = next.nextElementSibling;
+			(next instanceof HTMLElement
+				? next
+				: button.parentElement?.querySelector<HTMLElement>('h3 button, h3')
+			)?.focus({ preventScroll: true });
+		}
+		clearSlots(slots);
+	}
+	const uid = $props.id();
+	const equippedTitle = `${uid}-equipped`;
+	let picker = $state<HTMLElement>();
+	let pickerFor = $state(''),
+		pickerProject = $state(''),
+		pickerOpen = $state(false);
+	const pickerEntry = $derived(own.find((s) => s.key === pickerFor));
+	const closePicker = () => picker?.hidePopover();
+	// A slot gone from the list (hidden or deleted elsewhere, Undo), another character or a query hiding Equipped closes the
+	// picker rather than act on a ghost.
+	$effect(() => {
+		if (pickerOpen && (!pickerEntry || searching || doc.id !== pickerProject)) closePicker();
+	});
+	/** A change made from the picker is shown in place: the selection it makes is not revealed in the list below. Only that
+	 *  change's own selection is spared (tick resolves once the reveal effect has seen it). */
+	let inPlace = false;
+	function keepInPlace(change: () => void) {
+		inPlace = true;
+		change();
+		void tick().then(() => (inPlace = false));
+	}
+	function fromPicker(change: () => void) {
+		closePicker();
+		keepInPlace(change);
+	}
+	/** Wears an item from the picker; a dimmed one opens its own menu on the slot's cell, as its tile would. */
+	function pick(it: Item) {
+		const cell = list?.querySelector<HTMLElement>(`[data-equipped-slot="${CSS.escape(it.slot)}"]`);
+		closePicker();
+		if (offMove(it) && choosable(it) && cell) tapDimmed(it, cell, keepInPlace);
+		else keepInPlace(() => wear(it.id));
+	}
+	/** Jumps from the picker to the slot's section, handing focus to its header there unless focus moved on meanwhile. */
+	async function showAll(key: string) {
+		const project = doc.id,
+			cell = list?.querySelector<HTMLElement>(`[data-equipped-slot="${CSS.escape(key)}"]`);
+		closePicker();
+		await show(key);
+		const focus = document.activeElement,
+			header = list?.querySelector<HTMLElement>(`[data-slot-button="${CSS.escape(key)}"]`),
+			box = list?.getBoundingClientRect(),
+			at = header?.getBoundingClientRect();
+		// Not after the person moved on: another character, a reopened picker, focus elsewhere, or a scroll they stopped short.
+		if (
+			doc.id === project &&
+			!pickerOpen &&
+			(focus === cell || focus === document.body) &&
+			box &&
+			at &&
+			at.top >= box.top &&
+			at.bottom <= box.bottom
+		)
+			header?.focus({ preventScroll: true });
+	}
 
 	type Section = (typeof sections)[number];
 	const wardrobeKey = (key: string) => JSON.stringify([doc.id, key]);
@@ -514,6 +609,11 @@
 		const notShownSection = list.querySelector<HTMLElement>('.not-shown');
 		notShownCurrent =
 			!!notShownSection && notShownSection.getBoundingClientRect().top <= stickyTopOf(list);
+		const firstSlot = list.querySelector<HTMLElement>('section[data-group]');
+		equippedCurrent =
+			!!list.querySelector('.equipped-section') &&
+			!!firstSlot &&
+			firstSlot.getBoundingClientRect().top > stickyTopOf(list);
 		if (current !== ui.group) {
 			reported = current;
 			ui.group = current;
@@ -547,7 +647,9 @@
 			spy();
 		});
 	});
-	async function show(id: string, instant = false) {
+	/** `top`: the first slot rests at the very top of the list (opening a character), above it Equipped; any other request
+	 *  for the first slot brings its own header to the top. */
+	async function show(id: string, instant = false, top = false) {
 		const section = list?.querySelector<HTMLElement>(`[data-group="${CSS.escape(id)}"]`);
 		if (!list || !section) return;
 		notShownCurrent = false;
@@ -555,7 +657,7 @@
 		ui.group = id;
 		if (instant) {
 			void scrollToSection(list, section, {
-				first: id === sections[0]?.key,
+				first: top && id === sections[0]?.key,
 				instant: true
 			});
 			remember();
@@ -568,6 +670,19 @@
 		} finally {
 			suppressSpy = false;
 			remember();
+		}
+	}
+	/** Bring Equipped back to the top of the list, smoothly like a slot. */
+	async function showEquipped() {
+		const section = list?.querySelector<HTMLElement>('.equipped-section');
+		if (!list || !section) return;
+		equippedCurrent = true;
+		suppressSpy = true;
+		try {
+			await scrollToTop(list, section);
+		} finally {
+			suppressSpy = false;
+			spy();
 		}
 	}
 	/** Bring a tile fully into view below its category's sticky header, focus ring included. */
@@ -597,8 +712,9 @@
 		const id = ui.group;
 		const open = ui.wardrobeOpenRevision;
 		if (id !== reported || open !== reportedOpen) {
+			const opened = open !== reportedOpen;
 			reportedOpen = open;
-			void tick().then(() => show(id, true));
+			void tick().then(() => show(id, true, opened));
 		}
 	});
 	$effect(() => {
@@ -611,6 +727,10 @@
 			return;
 		}
 		if (untrack(() => revealed.open === open && revealed.key === key)) return;
+		if (inPlace) {
+			revealed = { open, key };
+			return;
+		}
 		void tick().then(() => {
 			if (ui.wardrobeOpenRevision === open && ui.selected === key && reveal(key))
 				revealed = { open, key };
@@ -620,7 +740,13 @@
 		// Keep the current slot visible in a rail that scrolls.
 		const id = ui.group;
 		rail
-			?.querySelector(notShownCurrent ? '[data-not-shown]' : `[data-rail="${CSS.escape(id)}"]`)
+			?.querySelector(
+				notShownCurrent
+					? '[data-not-shown]'
+					: equippedCurrent
+						? '[data-rail-equipped]'
+						: `[data-rail="${CSS.escape(id)}"]`
+			)
 			?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 	});
 	$effect(() => {
@@ -650,7 +776,7 @@
 			else if (memory?.id === doc.id && memory.open === open && memory.group === group)
 				list.scrollTop = memory.scroll;
 			else {
-				void show(group, true);
+				void show(group, true, true);
 				// A selection in the category just shown (a reviewed item) is revealed in it; one elsewhere stays put.
 				const tile = list.querySelector(`[data-tile="${CSS.escape(ui.selected)}"]`);
 				if (tile?.closest(`[data-group="${CSS.escape(group)}"]`) && reveal(ui.selected))
@@ -924,7 +1050,10 @@
 		const at = y - box.top + list.scrollTop;
 		const excluded = list.querySelector<HTMLElement>('.not-shown');
 		if (excluded && at >= excluded.offsetTop) return null;
-		for (const section of list.querySelectorAll<HTMLElement>('section:not([data-own])'))
+		// Equipped, above the first slot, reads as the top of the list: a slot dropped there moves first.
+		for (const section of list.querySelectorAll<HTMLElement>(
+			'section:not([data-own], .equipped-section)'
+		))
 			if (at >= section.offsetTop && at <= section.offsetTop + section.offsetHeight) return null;
 		const shown = [...list.querySelectorAll<HTMLElement>('section[data-own]')];
 		const bounds = shown.map((el) => el.offsetTop);
@@ -934,7 +1063,8 @@
 			: (list.querySelector<HTMLElement>('.not-shown')?.offsetTop ?? list.scrollHeight);
 		if (last) bounds.push(end);
 		else bounds.push(0);
-		if (at < bounds[0] - SLACK || at > end + SLACK) return null;
+		const top = list.querySelector('.equipped-section') ? 0 : bounds[0] - SLACK;
+		if (at < top || at > end + SLACK) return null;
 		let gap = 0;
 		bounds.forEach((b, i) => {
 			if (Math.abs(b - at) < Math.abs(bounds[gap] - at)) gap = i;
@@ -1087,6 +1217,328 @@
 	});
 </script>
 
+<!-- One slot's tiles (Empty, its items, drafts and other characters' offers, or New): the same tiles in the list and in
+	 the Equipped picker, menus included. `picked`: a choice wears in place and closes the picker. -->
+{#snippet slotTiles(s: Section, picked: boolean)}
+	{@const lower = getLocale() === 'en' ? s.label.toLowerCase() : s.label}
+	{@const count = s.fromOthers ? s.others.length : s.items.length + s.pending.length}
+	{@const hasGear = count > 0 || s.others.length > 0 || s.worn}
+	<div
+		class="slot-tiles"
+		data-rows
+		role="group"
+		aria-label={t('wardrobe.labelItems', { label: s.label })}
+	>
+		{#if !s.fromOthers && hasGear}
+			<button
+				class="bu-tile item-tile"
+				data-variant="empty"
+				data-row="empty:{s.key}"
+				data-trail="wardrobe.empty"
+				aria-pressed={!s.worn}
+				aria-label={t('wardrobe.emptyLower', { lower })}
+				onclick={() => (picked ? fromPicker(() => clearSlots([s.key])) : clearSlots([s.key]))}
+				><span class="bu-tile-art tile-art" aria-hidden="true"><Ban size={26} /></span><span
+					class="bu-tile-label">{t('wardrobe.empty')}</span
+				>{#if !s.worn}<span class="tile-marks" aria-hidden="true"
+						><span class="bu-tile-check" title={t('wardrobe.titleNothingWornHere')}><Check /></span
+						></span
+					>{/if}</button
+			>
+		{/if}
+		{#snippet ownedTile(it: Item, artKey: string)}
+			{@const on = doc.items[it.slot] === it.id && !doc.drafts[it.slot]}
+			{@const marks = marksOf(it)}
+			{@const shownHidden = marks.some((x) => x.kind === 'hidden')}
+			{@const away = !shownHidden && offMove(it)}
+			{@const chooses = offMove(it) && choosable(it)}
+			{@const job = jobOf(it.id)}
+			{@const jobMove = job && displayMove(job.clip, m?.rig.animations ?? [])}
+			<!-- The ⋮ is a sibling of the tile, never nested in it; right-click and Shift+F10 open the same menu. -->
+			<div
+				class="tile-wrap hover-actions"
+				role="none"
+				{@attach (node) =>
+					untrack(() =>
+						slotDrag(node, {
+							...dragOptions({ key: s.key, label: it.name, hidden: false, item: it }),
+							menu: openMenu,
+							allowStart: (target) =>
+								target instanceof Element &&
+								!!target.closest('.item-tile') &&
+								!!m &&
+								itemSlotTargets(m, it).length > 0
+						})
+					)}
+			>
+				<button
+					class="bu-tile item-tile"
+					data-selected={ui.selected === it.id || armedItem === it.id || undefined}
+					data-item-armed={armedItem === it.id || undefined}
+					data-tile={it.id}
+					data-trail="wardrobe.item"
+					data-dim={shownHidden || away || undefined}
+					aria-pressed={on}
+					aria-haspopup={chooses ? 'menu' : undefined}
+					aria-expanded={chooses ? choiceOpen && choiceFor === it.id : undefined}
+					aria-label={tileName(
+						it.name,
+						marks,
+						away ? t('wardrobe.notShownInMove') : undefined,
+						job?.status === 'drawing'
+							? t('wardrobe.itemDrawing', {
+									move: jobMove!,
+									percent: formatPercent(job.percent / 100)
+								})
+							: job
+								? t('wardrobe.itemQueued', { move: jobMove! })
+								: undefined
+					)}
+					onclick={(event) =>
+						picked ? pick(it) : chooses ? tapDimmed(it, event.currentTarget) : wear(it.id)}
+				>
+					<span class="bu-tile-art tile-art" aria-hidden="true" {@attach lazyArt(artKey)}
+						>{#if view.project && seen.has(artKey)}<Thumb
+								project={view.project}
+								item={it}
+								box={64}
+							/>{/if}{#if job}<span
+								class="bu-ring ring generation-ring"
+								style:--p={job.status === 'drawing' ? job.percent : undefined}
+							></span>{/if}</span
+					>{#if job}<span class="generation-caption"
+							><span class="generation-time bu-muted small num" aria-hidden="true"
+								>{job.status === 'drawing'
+									? formatPercent(job.percent / 100)
+									: t('generation.status.queued')} · {jobMove}</span
+							><span class="bu-tile-label tile-name">{it.name}</span></span
+						>{:else}<span class="bu-tile-label tile-name">{it.name}</span>{/if}
+					<TileMarks {marks} />
+				</button>
+				<button
+					class="bu-tile-more tile-more hover-actions-button"
+					popovertarget="item-menu"
+					aria-haspopup="menu"
+					aria-expanded={menuOpen && menuFor === it.id}
+					data-trail="wardrobe.itemMenu"
+					aria-label={t('wardrobe.moreOptionsForName', { name: it.name })}
+					title={t('wardrobe.titleOptions')}
+					onclick={() => {
+						// The same ⋮ toggles the menu closed; another tile's ⋮ reopens it for that tile.
+						if (menuOpen && menuFor !== it.id) document.getElementById('item-menu')?.hidePopover();
+						menuFor = it.id;
+					}}><EllipsisVertical size={18} /></button
+				>
+			</div>
+		{/snippet}
+		{#snippet draftTile(x: (typeof gens)[number])}
+			{@const p = genProgress(x, $queue.jobs)}
+			{@const info = generationStatus(
+				x,
+				$queue.jobs,
+				now,
+				!!app.key,
+				$queue.paused,
+				outcomeFormatters
+			)}
+			{@const status = displayMessage(info.text)}
+			{@const on = doc.drafts[x.draft.spec.slot] === x.draft.spec.id}
+			{@const preview = store.results[x.draft.spec.id]?.preview}
+			{@const previewItem = preview?.manifest.items.find((it) => it.id === x.draft.spec.id)}
+			{@const firstFrame = store.results[x.draft.spec.id]?.thumbnail}
+			{@const thumbnail = firstFrame ? crop(firstFrame) : null}
+			<!-- a draft tile wears the draft like a saved item (display only, while it loads or awaits review) -->
+			<div
+				class="tile-wrap hover-actions"
+				role="none"
+				oncontextmenu={(event) => {
+					event.preventDefault();
+					openMenu(event.currentTarget);
+				}}
+			>
+				<button
+					class="bu-tile item-tile"
+					data-selected={ui.selected === `gen:${x.draft.spec.id}` || undefined}
+					data-tile="gen:{x.draft.spec.id}"
+					data-trail="wardrobe.generation"
+					aria-label={x.phase === 'running'
+						? t('wardrobe.generationTileRunning', {
+								name: x.input.name,
+								percent: formatPercent(p.pct / 100),
+								status
+							})
+						: on
+							? t('wardrobe.generationTileWearing', { name: x.input.name, status })
+							: t('wardrobe.generationTile', { name: x.input.name, status })}
+					aria-pressed={x.phase === 'running' ? on : undefined}
+					aria-haspopup={x.phase !== 'running' ? 'dialog' : undefined}
+					onclick={() => {
+						if (x.phase !== 'running') {
+							if (picked) closePicker();
+							void openGenerationReview(x.draft.spec.id);
+						} else if (picked) fromPicker(() => wearDraft(x.draft.spec.id));
+						else wearDraft(x.draft.spec.id);
+					}}
+					onkeydown={(event) => {
+						if (event.key === 'F10' && event.shiftKey) {
+							event.preventDefault();
+							openMenu(event.currentTarget.parentElement!);
+						}
+					}}
+				>
+					<span class="bu-tile-art tile-art" aria-hidden="true">
+						<span class="generation-artwork" class:generating={x.phase === 'running'}>
+							{#if thumbnail}<Sprite
+									img={thumbnail}
+									k={1}
+									w={thumbnail.w}
+									h={thumbnail.h}
+									fitToBox
+									label={x.input.name}
+								/>
+							{:else if preview && previewItem}<Thumb
+									project={preview}
+									item={previewItem}
+									box={x.phase === 'running' ? 12 : 40}
+								/>
+							{:else if x.phase === 'failed'}<CircleAlert size={24} />
+							{:else if x.phase !== 'running'}<GroupIcon group={s.key} surface="thumbnail" />{/if}
+						</span>
+						{#if x.phase === 'running'}<span class="bu-ring ring generation-ring" style:--p={p.pct}
+							></span>{/if}
+					</span>
+					{#if x.phase === 'running'}<span
+							class="generation-percent bu-muted small num"
+							aria-hidden="true">{formatPercent(p.pct / 100)}</span
+						>{/if}
+					<span class="generation-caption">
+						<span class="generation-time bu-muted small num" aria-hidden="true">{status}</span>
+						<span class="bu-tile-label tile-name">{x.input.name}</span>
+					</span>
+					<TileMarks
+						marks={sortMarks([
+							on && wornMark,
+							info.attention && { kind: 'check', label: status, text: status }
+						])}
+					/>
+				</button>
+				{#if x.phase === 'running'}<span
+						class="sr"
+						role="progressbar"
+						aria-label={t('wardrobe.nameProgress', { name: x.input.name })}
+						aria-valuenow={p.pct}
+						aria-valuemin={0}
+						aria-valuemax={100}
+						aria-valuetext={t('wardrobe.generationProgress', {
+							percent: formatPercent(p.pct / 100),
+							status
+						})}
+					></span>{/if}
+				<button
+					class="bu-tile-more tile-more hover-actions-button"
+					popovertarget="item-menu"
+					aria-haspopup="menu"
+					aria-expanded={menuOpen && menuFor === 'gen:' + x.draft.spec.id}
+					data-trail="wardrobe.generationMenu"
+					title={t('wardrobe.titleOptions')}
+					aria-label={t('wardrobe.moreOptionsForName', { name: x.input.name })}
+					onclick={() => {
+						if (menuOpen && menuFor !== 'gen:' + x.draft.spec.id)
+							document.getElementById('item-menu')?.hidePopover();
+						menuFor = 'gen:' + x.draft.spec.id;
+					}}><EllipsisVertical size={18} /></button
+				>
+			</div>
+		{/snippet}
+		{#snippet sharedTile(x: SharedItem, artKey: string)}
+			{@const key = sharedKey(x)}
+			{@const adding = shared.adding === key}
+			{@const remake = x.fit === 'remake'}
+			{@const marks = sharedMarks(x)}
+			<!-- Like an own tile: the tile wears it (on the demo, in a saved copy), the ⋮ explains how it fits. -->
+			<div class="tile-wrap hover-actions" role="none" {@attach contextMenu(openMenu)}>
+				<button
+					class="bu-tile item-tile shared-tile"
+					data-selected={ui.selected === key || undefined}
+					data-tile={key}
+					data-trail="wardrobe.sharedItem"
+					data-dim={remake || undefined}
+					aria-label={tileName(x.item.name, marks)}
+					aria-busy={adding}
+					aria-haspopup={remake ? 'menu' : undefined}
+					aria-expanded={remake ? menuOpen && menuFor === key : undefined}
+					onclick={(e) =>
+						remake
+							? openMenu(e.currentTarget.parentElement!)
+							: picked
+								? fromPicker(() => wearShared(x))
+								: wearShared(x)}
+				>
+					<span class="bu-tile-art tile-art" aria-hidden="true" {@attach lazyArt(artKey)}
+						>{#if seen.has(artKey)}<SharedThumb entry={x} box={64} />{/if}</span
+					><span class="bu-tile-label tile-name">{x.item.name}</span>
+					<TileMarks {marks} />
+				</button>
+				<button
+					class="bu-tile-more tile-more hover-actions-button"
+					popovertarget="item-menu"
+					aria-haspopup="menu"
+					aria-expanded={menuOpen && menuFor === key}
+					data-trail="wardrobe.sharedItemMenu"
+					aria-label={t('wardrobe.moreOptionsForName', { name: x.item.name })}
+					title={t('wardrobe.titleOptions')}
+					onclick={() => {
+						if (menuOpen && menuFor !== key) document.getElementById('item-menu')?.hidePopover();
+						menuFor = key;
+					}}><EllipsisVertical size={18} /></button
+				>
+			</div>
+		{/snippet}
+		{#each tilesFor(s) as tile (tile.key)}
+			{#if tile.kind === 'own'}
+				{@render ownedTile(
+					tile.item,
+					tile.position === tile.key ? tile.item.id : wardrobeKey(tile.position)
+				)}
+			{:else if tile.kind === 'draft'}
+				{@render draftTile(tile.gen)}
+			{:else}
+				{@render sharedTile(tile.entry, wardrobeKey(tile.position))}
+			{/if}
+		{/each}
+		{#if !hasGear && !s.fromOthers}
+			<button
+				class="bu-tile item-tile"
+				data-variant="add"
+				data-trail="wardrobe.newItemTile"
+				aria-label={t('wardrobe.newLowerItem', { lower })}
+				onclick={() => {
+					if (picked) closePicker();
+					openNewItem(s.key);
+				}}
+				><span class="bu-tile-art tile-art" aria-hidden="true"><Plus size={26} /></span><span
+					class="bu-tile-label">{t('common.new')}</span
+				></button
+			>
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet wornArt(on: ReturnType<typeof wornIn>, key: string, box: number)}
+	{#if on?.thumbnail}<Sprite
+			img={on.thumbnail}
+			k={1}
+			w={on.thumbnail.w}
+			h={on.thumbnail.h}
+			fitToBox
+			label={on.name}
+		/>{:else if on?.item && on.project}<Thumb
+			project={on.project}
+			item={on.item}
+			{box}
+		/>{:else}<GroupIcon group={key} surface="thumbnail" />{/if}
+{/snippet}
+
 {#if m && view.project}
 	<div class="wardrobe">
 		<ListSearch
@@ -1105,6 +1557,88 @@
 				onscroll={scrolled}
 				{@attach stickyFade({ inside: 10, outside: 10 })}
 			>
+				{#if !searching && own.length}
+					<!-- What is on now, one fixed cell per shown slot in Wardrobe order: equipping changes a cell, never the grid. -->
+					<section class="slot-section equipped-section" aria-labelledby={equippedTitle}>
+						<div class="bu-section-head" data-current={equippedCurrent || undefined}>
+							<PersonStanding aria-hidden="true" />
+							<h3 class="bu-section-title" id={equippedTitle} tabindex="-1">
+								{t('wardrobe.equippedTitle')}
+							</h3>
+							<span class="bu-section-count"
+								><span aria-hidden="true">{formatNumber(wornSlots.length)}</span><span class="sr"
+									>{t('wardrobe.wornCount', {
+										count: wornSlots.length,
+										n: formatNumber(wornSlots.length)
+									})}</span
+								></span
+							>
+							{#if wornSlots.length}
+								<button
+									class="bu-action section-action"
+									data-variant="quiet"
+									aria-label={t('wardrobe.takeOffAll')}
+									title={t('wardrobe.takeOffAll')}
+									data-trail="wardrobe.takeOffAll"
+									onclick={(e) => takeOff(wornSlots, e.currentTarget)}
+									><RotateCcw size={16} /></button
+								>
+							{/if}
+							<button
+								class="bu-action section-action"
+								data-variant="quiet"
+								aria-label={t('common.randomLook')}
+								title={t('toolbar.titleRandomLookItemsAndColors')}
+								data-trail="wardrobe.randomLook"
+								onclick={randomize}><Shuffle size={16} /></button
+							>
+							<button
+								class="bu-action section-action"
+								data-variant="quiet"
+								aria-label={t('newItem.title')}
+								title={t('newItem.title')}
+								data-trail="wardrobe.equippedNewItem"
+								onclick={() => openNewItem(own[0].key, { wear: true })}><Plus size={18} /></button
+							>
+						</div>
+						<ul class="equipped-slots" role="list" aria-label={t('wardrobe.equippedTitle')}>
+							{#each own as s (s.key)}
+								{@const on = wornIn(s.key)}
+								<li>
+									<button
+										class="bu-tile equipped-slot"
+										data-variant={on ? undefined : 'empty'}
+										data-equipped-slot={s.key}
+										data-trail="wardrobe.equippedSlot"
+										popovertarget="equipped-picker"
+										aria-haspopup="dialog"
+										aria-expanded={pickerOpen && pickerFor === s.key}
+										aria-label={on
+											? t('wardrobe.equippedSlotWorn', { label: s.label, name: on.name })
+											: t('wardrobe.equippedSlotEmpty', { label: s.label })}
+										title={on ? on.name : undefined}
+										onclick={() => {
+											// The picker's tile grid is as wide as the list's, so its tiles are the same size.
+											const grid = list?.querySelector<HTMLElement>(
+												'section[data-own] .slot-tiles'
+											);
+											if (grid)
+												picker?.style.setProperty('--picker-tiles', `${grid.clientWidth}px`);
+											// The same cell toggles the picker closed; another cell reopens it for its slot.
+											if (pickerOpen && pickerFor !== s.key) closePicker();
+											pickerFor = s.key;
+											pickerProject = doc.id;
+										}}
+										><span class="bu-tile-art equipped-art" aria-hidden="true"
+											>{@render wornArt(on, s.key, 32)}</span
+										><span class="bu-tile-label equipped-name" aria-hidden="true">{s.label}</span
+										></button
+									>
+								</li>
+							{/each}
+						</ul>
+					</section>
+				{/if}
 				{#each filteredSections as s (s.key)}
 					{@const lower = getLocale() === 'en' ? s.label.toLowerCase() : s.label}
 					{@const count = s.fromOthers ? s.others.length : s.items.length + s.pending.length}
@@ -1120,7 +1654,7 @@
 							class="bu-section-head"
 							data-current={(drag?.source.item
 								? itemDrop === s.key
-								: !notShownCurrent && ui.group === s.key) || undefined}
+								: !notShownCurrent && !equippedCurrent && ui.group === s.key) || undefined}
 							data-slot-head={!s.fromOthers || undefined}
 							data-armed={armed === s.key || undefined}
 							data-dragged={(!drag?.source.item && drag?.source.key === s.key) || undefined}
@@ -1169,6 +1703,17 @@
 									></span
 								>{/if}
 							{#if !s.fromOthers && hasGear}
+								{#if s.worn}
+									<button
+										class="bu-action section-action"
+										data-variant="quiet"
+										aria-label={t('wardrobe.takeOffLower', { lower })}
+										title={t('wardrobe.takeOffLower', { lower })}
+										data-trail="wardrobe.takeOffSlot"
+										onclick={(e) => takeOff([s.key], e.currentTarget)}
+										><RotateCcw size={16} /></button
+									>
+								{/if}
 								<button
 									class="bu-action section-action"
 									data-variant="quiet"
@@ -1194,313 +1739,7 @@
 							{#if s.holder}<p class="section-note faint small">
 									{t('wardrobe.heldBy', { name: s.holder.name })}
 								</p>{/if}
-							<div
-								class="slot-tiles"
-								data-rows
-								role="group"
-								aria-label={t('wardrobe.labelItems', { label: s.label })}
-							>
-								{#if !s.fromOthers && hasGear}
-									<button
-										class="bu-tile item-tile"
-										data-variant="empty"
-										data-row="empty:{s.key}"
-										data-trail="wardrobe.empty"
-										aria-pressed={!s.worn}
-										aria-label={t('wardrobe.emptyLower', { lower })}
-										onclick={() => clearSlots([s.key])}
-										><span class="bu-tile-art tile-art" aria-hidden="true"><Ban size={26} /></span
-										><span class="bu-tile-label">{t('wardrobe.empty')}</span>{#if !s.worn}<span
-												class="tile-marks"
-												aria-hidden="true"
-												><span class="bu-tile-check" title={t('wardrobe.titleNothingWornHere')}
-													><Check /></span
-												></span
-											>{/if}</button
-									>
-								{/if}
-								{#snippet ownedTile(it: Item, artKey: string)}
-									{@const on = doc.items[it.slot] === it.id && !doc.drafts[it.slot]}
-									{@const marks = marksOf(it)}
-									{@const shownHidden = marks.some((x) => x.kind === 'hidden')}
-									{@const away = !shownHidden && offMove(it)}
-									{@const chooses = offMove(it) && choosable(it)}
-									{@const job = jobOf(it.id)}
-									{@const jobMove = job && displayMove(job.clip, m?.rig.animations ?? [])}
-									<!-- The ⋮ is a sibling of the tile, never nested in it; right-click and Shift+F10 open the same menu. -->
-									<div
-										class="tile-wrap hover-actions"
-										role="none"
-										{@attach (node) =>
-											untrack(() =>
-												slotDrag(node, {
-													...dragOptions({ key: s.key, label: it.name, hidden: false, item: it }),
-													menu: openMenu,
-													allowStart: (target) =>
-														target instanceof Element &&
-														!!target.closest('.item-tile') &&
-														!!m &&
-														itemSlotTargets(m, it).length > 0
-												})
-											)}
-									>
-										<button
-											class="bu-tile item-tile"
-											data-selected={ui.selected === it.id || armedItem === it.id || undefined}
-											data-item-armed={armedItem === it.id || undefined}
-											data-tile={it.id}
-											data-trail="wardrobe.item"
-											data-dim={shownHidden || away || undefined}
-											aria-pressed={on}
-											aria-haspopup={chooses ? 'menu' : undefined}
-											aria-expanded={chooses ? choiceOpen && choiceFor === it.id : undefined}
-											aria-label={tileName(
-												it.name,
-												marks,
-												away ? t('wardrobe.notShownInMove') : undefined,
-												job?.status === 'drawing'
-													? t('wardrobe.itemDrawing', {
-															move: jobMove!,
-															percent: formatPercent(job.percent / 100)
-														})
-													: job
-														? t('wardrobe.itemQueued', { move: jobMove! })
-														: undefined
-											)}
-											onclick={(event) =>
-												chooses ? tapDimmed(it, event.currentTarget) : wear(it.id)}
-										>
-											<span
-												class="bu-tile-art tile-art"
-												aria-hidden="true"
-												{@attach lazyArt(artKey)}
-												>{#if view.project && seen.has(artKey)}<Thumb
-														project={view.project}
-														item={it}
-														box={64}
-													/>{/if}{#if job}<span
-														class="bu-ring ring generation-ring"
-														style:--p={job.status === 'drawing' ? job.percent : undefined}
-													></span>{/if}</span
-											>{#if job}<span class="generation-caption"
-													><span class="generation-time bu-muted small num" aria-hidden="true"
-														>{job.status === 'drawing'
-															? formatPercent(job.percent / 100)
-															: t('generation.status.queued')} · {jobMove}</span
-													><span class="bu-tile-label tile-name">{it.name}</span></span
-												>{:else}<span class="bu-tile-label tile-name">{it.name}</span>{/if}
-											<TileMarks {marks} />
-										</button>
-										<button
-											class="bu-tile-more tile-more hover-actions-button"
-											popovertarget="item-menu"
-											aria-haspopup="menu"
-											aria-expanded={menuOpen && menuFor === it.id}
-											data-trail="wardrobe.itemMenu"
-											aria-label={t('wardrobe.moreOptionsForName', { name: it.name })}
-											title={t('wardrobe.titleOptions')}
-											onclick={() => {
-												// The same ⋮ toggles the menu closed; another tile's ⋮ reopens it for that tile.
-												if (menuOpen && menuFor !== it.id)
-													document.getElementById('item-menu')?.hidePopover();
-												menuFor = it.id;
-											}}><EllipsisVertical size={18} /></button
-										>
-									</div>
-								{/snippet}
-								{#snippet draftTile(x: (typeof gens)[number])}
-									{@const p = genProgress(x, $queue.jobs)}
-									{@const info = generationStatus(
-										x,
-										$queue.jobs,
-										now,
-										!!app.key,
-										$queue.paused,
-										outcomeFormatters
-									)}
-									{@const status = displayMessage(info.text)}
-									{@const on = doc.drafts[x.draft.spec.slot] === x.draft.spec.id}
-									{@const preview = store.results[x.draft.spec.id]?.preview}
-									{@const previewItem = preview?.manifest.items.find(
-										(it) => it.id === x.draft.spec.id
-									)}
-									{@const firstFrame = store.results[x.draft.spec.id]?.thumbnail}
-									{@const thumbnail = firstFrame ? crop(firstFrame) : null}
-									<!-- a draft tile wears the draft like a saved item (display only, while it loads or awaits review) -->
-									<div
-										class="tile-wrap hover-actions"
-										role="none"
-										oncontextmenu={(event) => {
-											event.preventDefault();
-											openMenu(event.currentTarget);
-										}}
-									>
-										<button
-											class="bu-tile item-tile"
-											data-selected={ui.selected === `gen:${x.draft.spec.id}` || undefined}
-											data-tile="gen:{x.draft.spec.id}"
-											data-trail="wardrobe.generation"
-											aria-label={x.phase === 'running'
-												? t('wardrobe.generationTileRunning', {
-														name: x.input.name,
-														percent: formatPercent(p.pct / 100),
-														status
-													})
-												: on
-													? t('wardrobe.generationTileWearing', { name: x.input.name, status })
-													: t('wardrobe.generationTile', { name: x.input.name, status })}
-											aria-pressed={x.phase === 'running' ? on : undefined}
-											aria-haspopup={x.phase !== 'running' ? 'dialog' : undefined}
-											onclick={() =>
-												x.phase !== 'running'
-													? void openGenerationReview(x.draft.spec.id)
-													: wearDraft(x.draft.spec.id)}
-											onkeydown={(event) => {
-												if (event.key === 'F10' && event.shiftKey) {
-													event.preventDefault();
-													openMenu(event.currentTarget.parentElement!);
-												}
-											}}
-										>
-											<span class="bu-tile-art tile-art" aria-hidden="true">
-												<span class="generation-artwork" class:generating={x.phase === 'running'}>
-													{#if thumbnail}<Sprite
-															img={thumbnail}
-															k={1}
-															w={thumbnail.w}
-															h={thumbnail.h}
-															fitToBox
-															label={x.input.name}
-														/>
-													{:else if preview && previewItem}<Thumb
-															project={preview}
-															item={previewItem}
-															box={x.phase === 'running' ? 12 : 40}
-														/>
-													{:else if x.phase === 'failed'}<CircleAlert size={24} />
-													{:else if x.phase !== 'running'}<GroupIcon
-															group={s.key}
-															surface="thumbnail"
-														/>{/if}
-												</span>
-												{#if x.phase === 'running'}<span
-														class="bu-ring ring generation-ring"
-														style:--p={p.pct}
-													></span>{/if}
-											</span>
-											{#if x.phase === 'running'}<span
-													class="generation-percent bu-muted small num"
-													aria-hidden="true">{formatPercent(p.pct / 100)}</span
-												>{/if}
-											<span class="generation-caption">
-												<span class="generation-time bu-muted small num" aria-hidden="true"
-													>{status}</span
-												>
-												<span class="bu-tile-label tile-name">{x.input.name}</span>
-											</span>
-											<TileMarks
-												marks={sortMarks([
-													on && wornMark,
-													info.attention && { kind: 'check', label: status, text: status }
-												])}
-											/>
-										</button>
-										{#if x.phase === 'running'}<span
-												class="sr"
-												role="progressbar"
-												aria-label={t('wardrobe.nameProgress', { name: x.input.name })}
-												aria-valuenow={p.pct}
-												aria-valuemin={0}
-												aria-valuemax={100}
-												aria-valuetext={t('wardrobe.generationProgress', {
-													percent: formatPercent(p.pct / 100),
-													status
-												})}
-											></span>{/if}
-										<button
-											class="bu-tile-more tile-more hover-actions-button"
-											popovertarget="item-menu"
-											aria-haspopup="menu"
-											aria-expanded={menuOpen && menuFor === 'gen:' + x.draft.spec.id}
-											data-trail="wardrobe.generationMenu"
-											title={t('wardrobe.titleOptions')}
-											aria-label={t('wardrobe.moreOptionsForName', { name: x.input.name })}
-											onclick={() => {
-												if (menuOpen && menuFor !== 'gen:' + x.draft.spec.id)
-													document.getElementById('item-menu')?.hidePopover();
-												menuFor = 'gen:' + x.draft.spec.id;
-											}}><EllipsisVertical size={18} /></button
-										>
-									</div>
-								{/snippet}
-								{#snippet sharedTile(x: SharedItem, artKey: string)}
-									{@const key = sharedKey(x)}
-									{@const adding = shared.adding === key}
-									{@const remake = x.fit === 'remake'}
-									{@const marks = sharedMarks(x)}
-									<!-- Like an own tile: the tile wears it (on the demo, in a saved copy), the ⋮ explains how it fits. -->
-									<div class="tile-wrap hover-actions" role="none" {@attach contextMenu(openMenu)}>
-										<button
-											class="bu-tile item-tile shared-tile"
-											data-selected={ui.selected === key || undefined}
-											data-tile={key}
-											data-trail="wardrobe.sharedItem"
-											data-dim={remake || undefined}
-											aria-label={tileName(x.item.name, marks)}
-											aria-busy={adding}
-											aria-haspopup={remake ? 'menu' : undefined}
-											aria-expanded={remake ? menuOpen && menuFor === key : undefined}
-											onclick={(e) =>
-												remake ? openMenu(e.currentTarget.parentElement!) : wearShared(x)}
-										>
-											<span
-												class="bu-tile-art tile-art"
-												aria-hidden="true"
-												{@attach lazyArt(artKey)}
-												>{#if seen.has(artKey)}<SharedThumb entry={x} box={64} />{/if}</span
-											><span class="bu-tile-label tile-name">{x.item.name}</span>
-											<TileMarks {marks} />
-										</button>
-										<button
-											class="bu-tile-more tile-more hover-actions-button"
-											popovertarget="item-menu"
-											aria-haspopup="menu"
-											aria-expanded={menuOpen && menuFor === key}
-											data-trail="wardrobe.sharedItemMenu"
-											aria-label={t('wardrobe.moreOptionsForName', { name: x.item.name })}
-											title={t('wardrobe.titleOptions')}
-											onclick={() => {
-												if (menuOpen && menuFor !== key)
-													document.getElementById('item-menu')?.hidePopover();
-												menuFor = key;
-											}}><EllipsisVertical size={18} /></button
-										>
-									</div>
-								{/snippet}
-								{#each tilesFor(s) as tile (tile.key)}
-									{#if tile.kind === 'own'}
-										{@render ownedTile(
-											tile.item,
-											tile.position === tile.key ? tile.item.id : wardrobeKey(tile.position)
-										)}
-									{:else if tile.kind === 'draft'}
-										{@render draftTile(tile.gen)}
-									{:else}
-										{@render sharedTile(tile.entry, wardrobeKey(tile.position))}
-									{/if}
-								{/each}
-								{#if !hasGear && !s.fromOthers}
-									<button
-										class="bu-tile item-tile"
-										data-variant="add"
-										data-trail="wardrobe.newItemTile"
-										aria-label={t('wardrobe.newLowerItem', { lower })}
-										onclick={() => openNewItem(s.key)}
-										><span class="bu-tile-art tile-art" aria-hidden="true"><Plus size={26} /></span
-										><span class="bu-tile-label">{t('common.new')}</span></button
-									>
-								{/if}
-							</div>
+							{@render slotTiles(s, false)}
 						</div>
 					</section>
 				{/each}
@@ -1712,6 +1951,62 @@
 					{/if}
 				</div>
 			</div>
+			<!-- One shared slot picker, its arrow on the Equipped cell that opened it (like the slot menu). -->
+			<div
+				id="equipped-picker"
+				class="menu bu-popover-anchor equipped-picker"
+				data-placement="bottom"
+				popover
+				role="dialog"
+				aria-label={pickerEntry
+					? t('wardrobe.labelItems', { label: pickerEntry.label })
+					: undefined}
+				bind:this={picker}
+				onfocusout={(e) => {
+					// Tab or Shift+Tab out of the picker closes it, like the menus; outside clicks are the popover's light dismiss.
+					const to = e.relatedTarget;
+					// A press on a cell moves focus there first; its own click toggles the picker. A tile's own menu opened from
+					// the picker stays over it.
+					if (
+						pickerOpen &&
+						to instanceof HTMLElement &&
+						!picker?.contains(to) &&
+						!to.matches('[popovertarget="equipped-picker"]:active') &&
+						!to.closest('#item-menu, #item-choice')
+					)
+						closePicker();
+				}}
+				ontoggle={(e) => {
+					pickerOpen = e.newState === 'open';
+					popoverFocus(e, false);
+					// Opens on what the slot wears now (Empty when bare), like a menu on its current choice.
+					const slot = pickerFor;
+					if (pickerOpen)
+						requestAnimationFrame(() => {
+							if (!pickerOpen || pickerFor !== slot) return;
+							(
+								picker?.querySelector<HTMLElement>('[aria-pressed="true"]') ??
+								picker?.querySelector<HTMLElement>('button')
+							)?.focus();
+						});
+				}}
+			>
+				<PopoverArrow />
+				<div class="menu-surface bu-popover-surface bu-floating">
+					{#if pickerEntry && pickerOpen}
+						{@const s = pickerEntry}
+						{@render slotTiles(s, true)}
+						<button
+							class="row bu-action picker-all"
+							data-variant="quiet"
+							data-trail="wardrobe.pickerAll"
+							onclick={() => void showAll(s.key)}
+							><span class="row-name">{t('wardrobe.allLabelItems', { label: s.label })}</span
+							><ChevronRight size={16} aria-hidden="true" /></button
+						>
+					{/if}
+				</div>
+			</div>
 			<p class="sr" aria-live="polite">{announcement}</p>
 			<!-- Always mounted: a ⋮ click opens it in the same task, before the chosen item renders into it. -->
 			<ItemMenu
@@ -1743,6 +2038,21 @@
 					{@attach edgeFade({ axis: 'y', size: 24 })}
 				>
 					<ul class="slot-rail-list" data-arrows>
+						{#if !searching && own.length}<li>
+								<!-- Always first and never sortable: Equipped is not a slot. -->
+								<button
+									class="bu-action slot-tab"
+									data-variant="rail"
+									data-rail-equipped
+									data-trail="wardrobe.railEquipped"
+									aria-current={equippedCurrent ? 'true' : undefined}
+									tabindex={equippedCurrent ? 0 : -1}
+									onclick={() => void showEquipped()}
+									><PersonStanding size={24} aria-hidden="true" /><span class="bu-rail-label"
+										>{t('wardrobe.equippedTitle')}</span
+									><i class="bu-rail-dot" aria-hidden="true"></i></button
+								>
+							</li>{/if}
 						{#each filteredSections as s (s.key)}
 							<li>
 								<button
@@ -1755,11 +2065,13 @@
 									data-armed={armed === s.key || undefined}
 									data-dragged={(!drag?.source.item && drag?.source.key === s.key) || undefined}
 									data-filled={s.worn || undefined}
-									aria-current={!notShownCurrent && ui.group === s.key ? 'true' : undefined}
+									aria-current={!notShownCurrent && !equippedCurrent && ui.group === s.key
+										? 'true'
+										: undefined}
 									aria-label={s.worn ? t('wardrobe.equipped', { label: s.label }) : s.label}
 									aria-haspopup={!s.fromOthers ? 'menu' : undefined}
 									aria-expanded={!s.fromOthers ? slotMenuOpen && slotFor === s.key : undefined}
-									tabindex={!notShownCurrent && ui.group === s.key ? 0 : -1}
+									tabindex={!notShownCurrent && !equippedCurrent && ui.group === s.key ? 0 : -1}
 									onclick={(event) => {
 										event.preventDefault();
 										show(s.key);

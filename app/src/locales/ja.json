@@ -970,7 +970,16 @@
 		"generationTile": "{name}、{status}",
 		"generationProgress": "{percent}、{status}",
 		"itemDrawing": "{move}用に描画中、{percent}",
-		"itemQueued": "{move}用に待機中"
+		"itemQueued": "{move}用に待機中",
+		"equippedTitle": "装備中",
+		"wornCount": {
+			"other": "{n}個を装備中"
+		},
+		"takeOffAll": "すべて外す",
+		"takeOffLower": "{lower}のアイテムを外す",
+		"equippedSlotWorn": "{label}：{name}",
+		"equippedSlotEmpty": "{label}：なし",
+		"allLabelItems": "{label}のアイテムをすべて表示"
 	},
 	"welcome": {
 		"createYourCharacter": "キャラクターを作成"

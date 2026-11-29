@@ -39,6 +39,8 @@
 	/** The character and move or State the menu was opened for: its price and action never follow a later change. */
 	let projectId = $state(''),
 		clip = $state('');
+	/** How the Wear row's change runs (the opener may keep its list in place). */
+	let around: (change: () => void) => void = (change) => change();
 	const m = $derived(store.project?.manifest);
 	const it = $derived(m?.items.find((item) => item.id === itemId));
 	const move = $derived(displayMove(clip, m?.rig.animations ?? []));
@@ -57,7 +59,8 @@
 	const access = $derived(itemOfferAccess(m, offer?.specs ?? []));
 
 	/** Opens the menu for an item, anchored to its tile. */
-	export function show(id: string, tile: HTMLElement) {
+	export function show(id: string, tile: HTMLElement, wrap?: (change: () => void) => void) {
+		around = wrap ?? ((change) => change());
 		itemId = id;
 		projectId = doc.id;
 		clip = ui.anim;
@@ -164,7 +167,7 @@
 					data-trail="itemChoice.wear"
 					onclick={() => {
 						close();
-						wear(it.id);
+						around(() => wear(it.id));
 					}}
 					>{#if on}<CircleCheck size={16} aria-hidden="true" />{t('common.takeOff')}{:else}<Circle
 							size={16}

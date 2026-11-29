@@ -997,7 +997,17 @@
 		"generationTile": "{name}, {status}",
 		"generationProgress": "{percent}, {status}",
 		"itemDrawing": "wird für {move} gezeichnet, {percent}",
-		"itemQueued": "wartet darauf, für {move} gezeichnet zu werden"
+		"itemQueued": "wartet darauf, für {move} gezeichnet zu werden",
+		"equippedTitle": "Angelegt",
+		"wornCount": {
+			"one": "{n} Gegenstand angelegt",
+			"other": "{n} Gegenstände angelegt"
+		},
+		"takeOffAll": "Alles ablegen",
+		"takeOffLower": "Ablegen: {lower}",
+		"equippedSlotWorn": "{label}: {name}",
+		"equippedSlotEmpty": "{label}: leer",
+		"allLabelItems": "Alle Gegenstände anzeigen: {label}"
 	},
 	"welcome": {
 		"createYourCharacter": "Erstelle deine Figur"

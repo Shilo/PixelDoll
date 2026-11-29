@@ -1000,7 +1000,17 @@
 		"generationTile": "{name}, {status}",
 		"generationProgress": "{percent}, {status}",
 		"itemDrawing": "sendo desenhado para {move}, {percent}",
-		"itemQueued": "na fila para {move}"
+		"itemQueued": "na fila para {move}",
+		"equippedTitle": "Equipado",
+		"wornCount": {
+			"one": "{n} item equipado",
+			"other": "{n} itens equipados"
+		},
+		"takeOffAll": "Tirar tudo",
+		"takeOffLower": "Tirar item: {lower}",
+		"equippedSlotWorn": "{label}: {name}",
+		"equippedSlotEmpty": "{label}: vazio",
+		"allLabelItems": "Ver todos os itens: {label}"
 	},
 	"welcome": {
 		"createYourCharacter": "Criar seu personagem"

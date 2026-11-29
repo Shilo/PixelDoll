@@ -693,8 +693,13 @@ test('screen transitions preserve world keyboard focus while creator fields rema
 	await expect(world(page)).toHaveAttribute('data-facing', 'west');
 	for (const mode of ['Preview', 'Top-down', 'Side-scroller']) {
 		await page.getByRole('button', { name: mode, exact: true }).click();
-		await page.getByRole('button', { name: 'Random look', exact: true }).click();
-		await expect(world(page)).toBeFocused();
+		// A dress step to undo, made without touching the bar (Random look lives in Wardrobe's Equipped header).
+		await page.evaluate(async () => {
+			const path = '/src/studio/state.svelte.ts',
+				state = await import(path);
+			state.randomize();
+		});
+		await world(page).focus();
 		await page.keyboard.down('a');
 		await expect(world(page)).toHaveAttribute('data-facing', 'west');
 		await page.keyboard.up('a');
@@ -704,10 +709,6 @@ test('screen transitions preserve world keyboard focus while creator fields rema
 		await expect(world(page)).toBeFocused();
 	}
 	await page.getByRole('button', { name: 'Preview', exact: true }).click();
-	const random = page.getByRole('button', { name: 'Random look', exact: true });
-	await random.focus();
-	await page.keyboard.press('Enter');
-	await expect(random).toBeFocused();
 	// The prompt moved into the name menu, which Escape closes before the world leaves for Characters.
 	await page.locator('.name-menu').click();
 	const menu = page.locator('#project-menu');
@@ -938,12 +939,10 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await page.keyboard.press('Escape');
 	await expect(toggle).toHaveAccessibleName('Mount settings');
 	await expect(toggle).toHaveAttribute('aria-haspopup', 'dialog');
-	// Mount settings sits right of Inspect. While music plays, Audio sits immediately before Random look.
+	// Mount settings sits right of Inspect. While music plays, Audio sits immediately before Share.
 	await expect(page.locator('.playback-bar .playback-inspect + .test-mount-toggle')).toHaveCount(1);
 	await expect(
-		page.locator(
-			'.header-actions > .header-undo + .header-redo + .header-audio + .header-random + .header-share'
-		)
+		page.locator('.header-actions > .header-undo + .header-redo + .header-audio + .header-share')
 	).toHaveCount(1);
 	// F shows and hides the mount in Preview too.
 	await world(page).focus();
@@ -3593,7 +3592,7 @@ for (const screen of [
 		});
 	});
 
-test('category Random is one named undo step and Random look stays reachable on a 320 px phone', async ({
+test('category Random is one named undo step and Equipped keeps Random look reachable on a 320 px phone', async ({
 	page
 }) => {
 	// Not about onboarding: the first-visit tips are already done.
@@ -3647,12 +3646,15 @@ test('category Random is one named undo step and Random look stays reachable on 
 			)
 			.toBe(true);
 	}
-	await expect(page.locator('.header-random')).toBeHidden();
+	await page
+		.locator('#wardrobe-list')
+		.evaluate((list) => list.scrollTo({ top: 0, behavior: 'instant' }));
+	await page
+		.locator('.equipped-section')
+		.getByRole('button', { name: 'Random look', exact: true })
+		.click();
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
 	const menu = page.locator('#experience-options');
-	await menu.getByRole('button', { name: 'Random look', exact: true }).click();
-	await expect(menu).toBeHidden();
-	await page.getByRole('button', { name: 'More options', exact: true }).click();
 	await expect(menu.getByRole('button', { name: 'Undo Random look', exact: true })).toBeEnabled();
 	await page.keyboard.press('Escape');
 });

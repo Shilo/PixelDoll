@@ -970,7 +970,16 @@
 		"generationTile": "{name}, {status}",
 		"generationProgress": "{percent}, {status}",
 		"itemDrawing": "{move}용으로 그리는 중, {percent}",
-		"itemQueued": "{move}용으로 대기 중"
+		"itemQueued": "{move}용으로 대기 중",
+		"equippedTitle": "착용 중",
+		"wornCount": {
+			"other": "아이템 {n}개 착용 중"
+		},
+		"takeOffAll": "모두 벗기",
+		"takeOffLower": "{lower} 아이템 벗기",
+		"equippedSlotWorn": "{label}: {name}",
+		"equippedSlotEmpty": "{label}: 비어 있음",
+		"allLabelItems": "{label} 아이템 모두 보기"
 	},
 	"welcome": {
 		"createYourCharacter": "캐릭터 만들기"

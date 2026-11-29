@@ -997,7 +997,17 @@
 		"generationTile": "{name}, {status}",
 		"generationProgress": "{percent}, {status}",
 		"itemDrawing": "{move} için çiziliyor, {percent}",
-		"itemQueued": "{move} için sırada"
+		"itemQueued": "{move} için sırada",
+		"equippedTitle": "Takılı",
+		"wornCount": {
+			"one": "{n} eşya takılı",
+			"other": "{n} eşya takılı"
+		},
+		"takeOffAll": "Hepsini çıkarın",
+		"takeOffLower": "Eşyayı çıkarın: {lower}",
+		"equippedSlotWorn": "{label}: {name}",
+		"equippedSlotEmpty": "{label}: Boş",
+		"allLabelItems": "Tüm eşyaları gösterin: {label}"
 	},
 	"welcome": {
 		"createYourCharacter": "Karakterinizi oluşturun"

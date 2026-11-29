@@ -970,7 +970,16 @@
 		"generationTile": "{name}, {status}",
 		"generationProgress": "{percent}, {status}",
 		"itemDrawing": "sedang digambar untuk {move}, {percent}",
-		"itemQueued": "dalam antrean untuk {move}"
+		"itemQueued": "dalam antrean untuk {move}",
+		"equippedTitle": "Terpasang",
+		"wornCount": {
+			"other": "{n} item terpasang"
+		},
+		"takeOffAll": "Lepas semua",
+		"takeOffLower": "Lepas item {lower}",
+		"equippedSlotWorn": "{label}: {name}",
+		"equippedSlotEmpty": "{label}: kosong",
+		"allLabelItems": "Semua item {label}"
 	},
 	"welcome": {
 		"createYourCharacter": "Buat karakter Anda"

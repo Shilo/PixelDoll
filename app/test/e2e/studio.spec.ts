@@ -378,7 +378,7 @@ test('Audio settings start after a gesture and preserve independent levels and m
 	expect(loop.wrapError).toBeLessThan(1e-5);
 	expect(loop.levelDifference).toBeLessThan(0.2);
 	expect(loop.seamStep).toBeLessThan(loop.nearbyStep);
-	await expect(page.locator('.header-audio + .header-random')).toBeVisible();
+	await expect(page.locator('.header-audio + .header-share')).toBeVisible();
 	await shortcut.click();
 	await expect(master).toBeChecked();
 	await expect(musicSwitch).toBeChecked();
@@ -2687,6 +2687,8 @@ test('studio demo: slot header dragging and not-shown restoration are tolerant a
 	await page.getByRole('button', { name: 'Pause', exact: true }).click();
 	await page.clock.install();
 	const list = page.locator('#wardrobe-list');
+	// From the top of the list, Head's header sits under Equipped, clear of the edge where a drag scrolls the list.
+	await list.evaluate((element) => element.scrollTo({ top: 0, behavior: 'instant' }));
 	const keys = () =>
 		list
 			.locator('section[data-own]')
@@ -2951,17 +2953,31 @@ test('studio demo: touch slot headers scroll before a hold and drag after arming
 	await page.screenshot({ path: test.info().outputPath('slot-drag-390-dark.png') });
 	await touch('touchMove', [{ ...start, y: listTop + 4 }]);
 	await page.clock.runFor(16);
+	// Held at the top edge, the list scrolls up to Equipped, which reads as the top of the list: the drop lands there.
+	for (
+		let frame = 0;
+		frame < 300 && (await list.evaluate((element) => element.scrollTop)) > 0;
+		frame++
+	)
+		await page.clock.runFor(16);
+	expect(
+		await page.evaluate(
+			({ x, y }) => !!document.elementFromPoint(x, y)?.closest('.equipped-section'),
+			{ x: start.x, y: listTop + 4 }
+		)
+	).toBe(true);
 	await touch('touchEnd', []);
 	await page.clock.runFor(32);
 	await expect.poll(keys).toEqual(['hair', ...original.filter((key) => key !== 'hair')]);
-	// The slot moved to the top is brought into view at the list's top.
-	await expect
-		.poll(async () => {
-			const hairBox = (await section(page, 'Hair').boundingBox())!;
-			const listBox = (await list.boundingBox())!;
-			return Math.round(hairBox.y - listBox.y);
-		})
-		.toBeLessThan(4);
+	// Dropped over Equipped, the slot moved first: it shows right under Equipped, which follows the new order.
+	await expect(section(page, 'Hair')).toBeInViewport();
+	await expect(
+		page
+			.locator('[data-equipped-slot]')
+			.evaluateAll((cells) =>
+				cells.slice(0, 2).map((cell) => (cell as HTMLElement).dataset.equippedSlot)
+			)
+	).resolves.toEqual(['hair', 'head']);
 	await expect(page.locator('.slot-drag-preview')).not.toBeVisible();
 	await expect(page.locator('#slot-menu')).not.toBeVisible();
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
@@ -3110,6 +3126,42 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	await page.keyboard.press('Control+Shift+Z');
 	assert.equal(await pressed('Wizard hat'), 'true');
 	step('undo / redo (button + shortcut)');
+
+	// Equipped holds one cell per shown slot; a cell's picker wears in place, a header reset takes off its slot, and the
+	// Equipped reset takes off everything in one Undo step.
+	const equipped = page.getByRole('list', { name: 'Equipped', exact: true });
+	await expect(equipped.getByRole('button')).toHaveCount(10);
+	const wardrobeList = page.locator('#wardrobe-list');
+	await wardrobeList.evaluate((list) => list.scrollTo({ top: 0, behavior: 'instant' }));
+	const headCell = equipped.getByRole('button', { name: 'Head: Wizard hat', exact: true });
+	await headCell.click();
+	const slotPicker = page.getByRole('dialog', { name: 'Head items', exact: true });
+	// Picker tiles are named like their Wardrobe tiles, statuses (missing frames) included.
+	await expect(slotPicker.getByRole('button', { name: /^Wizard hat(,|$)/ })).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(slotPicker).toBeHidden();
+	await expect(headCell).toBeFocused();
+	await headCell.click();
+	await slotPicker.getByRole('button', { name: 'Steel helmet', exact: true }).click();
+	await expect(slotPicker).toBeHidden();
+	assert.equal(await pressed('Steel helmet'), 'true');
+	// Worn in place: the list stays at Equipped instead of revealing the item's tile.
+	expect(await wardrobeList.evaluate((list) => list.scrollTop)).toBe(0);
+	const takeOffHead = page.getByRole('button', { name: 'Take off head item', exact: true });
+	await takeOffHead.click();
+	assert.equal(await pressed('Empty head'), 'true');
+	await expect(takeOffHead).toHaveCount(0);
+	await page.getByRole('button', { name: 'Take off all', exact: true }).click();
+	await expect(equipped.getByRole('button', { name: /: empty$/ })).toHaveCount(10);
+	await expect(page.getByRole('button', { name: 'Take off all', exact: true })).toHaveCount(0);
+	await page.getByRole('button', { name: /^Undo/ }).click();
+	await expect(
+		equipped.getByRole('button', { name: 'Hair: Messy brown hair', exact: true })
+	).toBeVisible();
+	assert.equal(await pressed('Empty head'), 'true');
+	for (let i = 0; i < 2; i++) await page.getByRole('button', { name: /^Undo/ }).click();
+	assert.equal(await pressed('Wizard hat'), 'true');
+	step('Equipped picks per slot and its resets take off one slot or everything in one step');
 
 	await equipmentGroup(page, 'Main hand');
 	await expect(page.getByRole('heading', { name: 'Main hand', exact: true })).toBeVisible();
@@ -3655,15 +3707,14 @@ for (const [name, viewport] of [
 				).toBeVisible();
 				await p.keyboard.press('Escape');
 			}
-			// Phones up to 430 px keep Random look in More.
-			if (await p.locator('.header-random').isVisible()) await p.locator('.header-random').click();
-			else {
-				await p.getByRole('button', { name: 'More options', exact: true }).click();
-				await p
-					.locator('#experience-options')
-					.getByRole('button', { name: 'Random look', exact: true })
-					.click();
-			}
+			// Random look sits in Wardrobe's Equipped header at every size.
+			await p
+				.locator('#wardrobe-list')
+				.evaluate((list) => list.scrollTo({ top: 0, behavior: 'instant' }));
+			await p
+				.locator('.equipped-section')
+				.getByRole('button', { name: 'Random look', exact: true })
+				.click();
 			// Narrow phones keep Undo in More.
 			if (await p.locator('.header-undo').isVisible())
 				assert.ok(
@@ -12391,6 +12442,10 @@ test('item tiles open their own menu by ⋮, right-click and Shift+F10, and Esca
 	await page.addInitScript(() => localStorage.setItem('pixeldoll.wardrobe.showDemo', '1'));
 	await editableCopy(page);
 	await equipmentGroup(page, 'Head');
+	// At the very top of the list, under Equipped, Head's first tiles sit wholly below its own header.
+	await page
+		.locator('#wardrobe-list')
+		.evaluate((list) => list.scrollTo({ top: 0, behavior: 'instant' }));
 	const head = section(page, 'Head');
 	// The character's own tile: once it is deleted, the demo's own Wizard hat is offered from the demo instead, in the
 	// same grid.
@@ -13040,7 +13095,9 @@ test('explicit item opens reveal shared IDs and quiet refresh keeps the selected
 			.poll(() =>
 				list.evaluate((element) => {
 					const tile = element.querySelector('[data-tile="hat_wizard"]')!.getBoundingClientRect();
-					const header = element.querySelector('.bu-section-head')!.getBoundingClientRect();
+					const header = element
+						.querySelector('[data-group="head"] .bu-section-head')!
+						.getBoundingClientRect();
 					return tile.top >= header.bottom && tile.bottom <= element.getBoundingClientRect().bottom;
 				})
 			)

@@ -29,7 +29,6 @@
 		openProject,
 		undo,
 		redo,
-		randomize,
 		refreshProjects,
 		characterName,
 		isDemo
@@ -46,7 +45,6 @@
 		Activity,
 		PersonStanding,
 		Copy,
-		Dices,
 		Eye,
 		Layers2,
 		Mountain,
@@ -225,7 +223,7 @@
 		};
 	}
 	/** Keep Export reachable while there is room by moving presentation shortcuts first. */
-	const OVERFLOW = ['undo', 'redo', 'random', 'share', 'fullscreen', 'audio', 'export'] as const;
+	const OVERFLOW = ['undo', 'redo', 'share', 'fullscreen', 'audio', 'export'] as const;
 	/** The narrowest a truncated character name may get before the next action moves into More. */
 	const MIN_NAME = 96;
 	let fitFrame = 0;
@@ -407,15 +405,6 @@
 				onclick={() => step(redo, undoButton)}><Redo2 size={20} /></button
 			>
 			<AudioSettingsButton />
-			<button
-				class="bu-action header-random"
-				data-trail="toolbar.randomLook"
-				data-variant="quiet"
-				aria-label={t('common.randomLook')}
-				title={t('toolbar.titleRandomLookItemsAndColors')}
-				disabled={!m}
-				onclick={randomize}><Dices size={20} /></button
-			>
 			<button
 				class="bu-action header-share"
 				data-trail="toolbar.share"

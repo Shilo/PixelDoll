@@ -37,6 +37,7 @@
 		store,
 		isDemo,
 		startItem,
+		wearDraft,
 		withKey,
 		copyDemo,
 		busySlots,
@@ -264,9 +265,12 @@ ${name}` !== typedAtStart || reference !== openedReference
 	async function make(i: typeof input, consent?: Parameters<typeof startItem>[1]) {
 		formDrafts.item = undefined;
 		busy = true;
+		const wearNew = ui.newItem.wear;
 		try {
 			ui.sheet = null;
-			await startItem(i, consent);
+			const id = await startItem(i, consent);
+			// Started from Wardrobe's Equipped: the new item goes on as it generates.
+			if (id && wearNew) wearDraft(id);
 			ui.tab = 'wardrobe';
 		} finally {
 			busy = false;

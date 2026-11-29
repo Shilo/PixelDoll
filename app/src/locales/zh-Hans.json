@@ -970,7 +970,16 @@
 		"generationTile": "{name}，{status}",
 		"generationProgress": "{percent}，{status}",
 		"itemDrawing": "正在为{move}绘制，{percent}",
-		"itemQueued": "排队中，将为{move}绘制"
+		"itemQueued": "排队中，将为{move}绘制",
+		"equippedTitle": "已装备",
+		"wornCount": {
+			"other": "已装备 {n} 件"
+		},
+		"takeOffAll": "全部卸下",
+		"takeOffLower": "卸下{lower}装备",
+		"equippedSlotWorn": "{label}：{name}",
+		"equippedSlotEmpty": "{label}：空",
+		"allLabelItems": "全部{label}装备"
 	},
 	"welcome": {
 		"createYourCharacter": "创建你的角色"

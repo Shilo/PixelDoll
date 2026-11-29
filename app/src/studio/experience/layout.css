@@ -117,7 +117,6 @@
 }
 .experience
 	:is(
-		.mobile-random,
 		.mobile-undo,
 		.mobile-redo,
 		.mobile-share,
@@ -306,7 +305,6 @@
    Share's popover then points at More. */
 .experience[data-overflow~='undo'] .header-undo,
 .experience[data-overflow~='redo'] .header-redo,
-.experience[data-overflow~='random'] .header-random,
 .experience[data-overflow~='share'] .header-share,
 .experience[data-overflow~='export'] .header-export,
 .experience[data-overflow~='audio'] .header-audio,
@@ -315,7 +313,6 @@
 }
 .experience[data-overflow~='undo'] .mobile-undo,
 .experience[data-overflow~='redo'] .mobile-redo,
-.experience[data-overflow~='random'] .mobile-random,
 .experience[data-overflow~='share'] .mobile-share,
 .experience[data-overflow~='export'] .mobile-export,
 .experience[data-overflow~='audio'] .mobile-audio,
@@ -339,10 +336,10 @@
 		display: none;
 	}
 	/* Phone portrait widths always start with the first four of that order in More, so the bar never flashes them. */
-	.phone-layout :is(.header-undo, .header-redo, .header-random, .header-share) {
+	.phone-layout :is(.header-undo, .header-redo, .header-share) {
 		display: none !important;
 	}
-	.phone-layout:not(.selection) :is(.mobile-undo, .mobile-redo, .mobile-random, .mobile-share) {
+	.phone-layout:not(.selection) :is(.mobile-undo, .mobile-redo, .mobile-share) {
 		display: flex !important;
 	}
 	.phone-layout:not(.selection) .mobile-sep {
@@ -740,6 +737,65 @@
 	width: 44px;
 	height: 44px;
 	margin: -6px -6px -6px -2px;
+}
+/* In a narrow list (a 320 or 360 px phone, a phone on its side) three header actions leave the title too little room:
+   the visible count gives way first, while its spoken count stays. */
+.wardrobe .section-list {
+	container: wardrobe-list / inline-size;
+}
+@container wardrobe-list (max-width: 250px) {
+	.bu-section-head .bu-section-count {
+		min-width: 0;
+		/* Takes back the header gap before it, so the title gets all of the room. */
+		margin-inline-start: -8px;
+	}
+	.bu-section-head .bu-section-count > [aria-hidden='true'] {
+		display: none;
+	}
+}
+/* Equipped: one fixed 44 by 64 px tile per shown slot on every screen, its art over its name. 44 px is the touch minimum,
+   and with 5 px gaps four fit the 320 px sheet list, five a 375 px one and seven the desktop panel (measured). The grid
+   changes only when a slot is shown, hidden or moved. */
+.equipped-slots {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, 44px);
+	justify-content: space-between;
+	gap: 6px 5px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.equipped-slot {
+	justify-content: flex-start;
+	gap: 2px;
+	width: 44px;
+	height: 64px;
+	padding: 4px 2px 3px;
+}
+.equipped-art {
+	flex: none;
+	width: 100%;
+	height: 32px;
+}
+/* The slot picker is as wide as the list's tile grid (Wardrobe.svelte sets it), so its tiles match the list's. */
+.studio-app .equipped-picker.menu {
+	width: min(calc(var(--picker-tiles, 296px) + 14px), calc(100vw - 16px));
+}
+/* Up to two lines (Main hand), smaller than a tile name so short slot names stay on one. */
+.equipped-name {
+	display: -webkit-box;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+	font-size: 10px;
+	line-height: 1.15;
+}
+.equipped-picker .picker-all {
+	width: 100%;
+	margin-top: 6px;
+	justify-content: space-between;
 }
 .bu-section-head[data-slot-head] > .bu-section-title {
 	overflow: visible;

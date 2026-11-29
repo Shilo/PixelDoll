@@ -428,6 +428,8 @@ export const ui = $state({
 		referenceFrom?: Img;
 		/** The item the new one replaces once kept, named in the form. */
 		supersedes?: { id: string; name: string };
+		/** Wear the new item as it generates (started from Wardrobe's Equipped). */
+		wear?: boolean;
 	},
 	anim: '',
 	dir: 'south' as DirectionName,
@@ -4462,7 +4464,7 @@ export async function startItem(input: NewItemInput, consent?: ItemAttemptConsen
 	}
 	itemStarting++; // counted from the click, before the draft exists, so this tab keeps the jobs meanwhile
 	try {
-		await startItemDraft(input, consent);
+		return await startItemDraft(input, consent);
 	} finally {
 		itemStarting--;
 	}
@@ -4549,6 +4551,7 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 	if (replaced && doc.drafts[replaced.draft.spec.slot] === replaced.draft.spec.id)
 		delete doc.drafts[replaced.draft.spec.slot];
 	void runGen(g, ctx, true);
+	return g.draft.spec.id;
 }
 async function runGen(g: Gen, ctx?: Awaited<ReturnType<typeof loadProject>>, announce = false) {
 	const id = g.draft.spec.id;
@@ -5092,6 +5095,7 @@ export function openNewItem(
 		route?: Item['route'];
 		referenceFrom?: Img;
 		supersedes?: { id: string; name: string };
+		wear?: boolean;
 	}
 ) {
 	ui.newItem = {
@@ -5102,6 +5106,7 @@ export function openNewItem(
 		reuseMethod: prefill?.route !== undefined,
 		...(prefill?.referenceFrom ? { referenceFrom: prefill.referenceFrom } : {}),
 		...(prefill?.supersedes ? { supersedes: prefill.supersedes } : {}),
+		...(prefill?.wear ? { wear: true } : {}),
 		// Trying an item again keeps the animation method it was made with.
 		...(prefill?.route === 'ea2-anchor'
 			? { method: 'anchor' as const }

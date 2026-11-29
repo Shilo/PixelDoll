@@ -250,7 +250,10 @@ for (const tier of [3, 1] as const)
 			}
 			await activity.getByRole('button', { name: 'Close', exact: true }).click();
 			// A dress step made while setup runs survives the reload its finish makes.
-			await page.locator('.header-random').click();
+			await page
+				.locator('.equipped-section')
+				.getByRole('button', { name: 'Random look', exact: true })
+				.click();
 			await expect(page.locator('.header-undo')).toHaveAccessibleName('Undo Random look');
 			await page.locator('.project-btn').click();
 			await page.getByRole('menuitem', { name: 'Set up character…', exact: true }).click();

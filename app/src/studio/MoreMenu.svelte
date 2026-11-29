@@ -31,7 +31,7 @@
 	import { activityStatus } from './activityStatus.svelte.ts';
 	import { releaseNews } from './releaseNews.svelte.ts';
 	import ReleaseNewsDot from './ReleaseNewsDot.svelte';
-	import { ui, doc, store, undo, redo, randomize } from './state.svelte.ts';
+	import { ui, doc, store, undo, redo } from './state.svelte.ts';
 	import {
 		Archive,
 		MonitorDown,
@@ -48,7 +48,6 @@
 		Redo2,
 		Undo2,
 		Activity,
-		Dices,
 		Download,
 		Grid2x2,
 		PawPrint,
@@ -98,16 +97,6 @@
 		<hr />
 		<!-- Character actions: demo editing and actions moved from the toolbar on smaller screens. -->
 		{#if studio}<DemoCopyRow id={doc.id} close={closeOptions} menuItem={false} />{/if}
-		{#if studio}<button
-				class="row bu-action mobile-random"
-				data-trail="more.randomLook"
-				data-variant="quiet"
-				disabled={!m}
-				onclick={() => {
-					closeOptions();
-					randomize();
-				}}><Dices size={18} /><span class="row-name">{t('common.randomLook')}</span></button
-			>{/if}
 		{#if studio}<button
 				class="row bu-action mobile-undo"
 				data-trail="more.undo"
