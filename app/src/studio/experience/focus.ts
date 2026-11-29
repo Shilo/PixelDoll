@@ -13,11 +13,13 @@ import {
 
 /** Capture actual activation; WebKit pointer clicks need not focus a button. */
 let trigger: HTMLElement | null = null;
-export function rememberActivation(event: Event) {
+export function rememberActivation(event: Event | HTMLElement) {
 	const target =
-		event.target instanceof Element
-			? event.target.closest<HTMLElement>('button,a,[role=button]')
-			: null;
+		event instanceof HTMLElement
+			? event
+			: event.target instanceof Element
+				? event.target.closest<HTMLElement>('button,a,[role=button]')
+				: null;
 	if (!target) return;
 	const popover = target.closest<HTMLElement>('[popover]');
 	// A popover shared by many invokers (the per-tile item menu) answers to the one that opened it.

@@ -7,6 +7,9 @@ import { experience } from '../experience/state.svelte.ts';
 import { missingMoves } from '../model.ts';
 import { tips, type TipId } from './tips.svelte.ts';
 import { fullyVisible } from './visibility.ts';
+import { cloudSyncUsed } from '../cloudSyncAttention.svelte.ts';
+import { SYNC_CONFIG } from '../../lib/sync/config.ts';
+import { openSettings } from '../settingsNavigation.svelte.ts';
 
 export type Side = 'bottom' | 'top' | 'left' | 'right';
 
@@ -19,6 +22,8 @@ export interface TipSpec {
 	anchor: () => HTMLElement | null;
 	/** The preferred side; with no room the tip flips to the opposite side, then across. Default: below. */
 	placement?: Side;
+	/** Optional direct shortcut, with the normal tip dismissal still available. */
+	action?: { label: WhisperKey; run: () => void };
 	/** Sides to try, in order, when the preferred one has no room (instead of opposite, then across). */
 	fallbacks?: Side[];
 	/** The control fades in only on hover (a row's ⋮): the tip may point at it anyway and keeps it shown meanwhile. */
@@ -146,6 +151,25 @@ export const catalog: TipSpec[] = [
 		after: ['customize'],
 		doneWhen: () => own().length > 0,
 		doneOn: '.selection-create, .new-character-row'
+	},
+	{
+		id: 'cloud-sync',
+		title: 'tips.cloudSyncTitle',
+		body: () => 'tips.cloudSyncBody',
+		anchor: () => first('.experience-header [popovertarget="experience-options"]'),
+		onePerVisit: true,
+		when: () =>
+			experience.screen === 'characters' &&
+			import.meta.env.MODE !== 'agent' &&
+			import.meta.env.MODE !== 'test' &&
+			!!(
+				SYNC_CONFIG.dropboxAppKey ||
+				((SYNC_CONFIG.googleClientId || SYNC_CONFIG.githubClientId) && SYNC_CONFIG.tokenEndpoint)
+			) &&
+			own().length > 0 &&
+			!cloudSyncUsed(),
+		doneWhen: cloudSyncUsed,
+		action: { label: 'tips.cloudSyncAction', run: () => openSettings('cloud', 'cloud-sync') }
 	},
 	{
 		id: 'pixellab',

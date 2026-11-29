@@ -13,6 +13,7 @@
 		type Placement
 	} from '@floating-ui/dom';
 	import { t } from 'svelte-whisper';
+	import { rememberActivation } from '../experience/focus.ts';
 	import PopoverArrow from '../PopoverArrow.svelte';
 	import { Ellipsis, EllipsisVertical, Lightbulb, X } from '../icons.ts';
 	import type { Side } from './catalog.svelte.ts';
@@ -22,6 +23,7 @@
 		anchor,
 		title,
 		body,
+		action,
 		placement = 'bottom',
 		fallbacks,
 		reveal = false,
@@ -33,6 +35,7 @@
 		anchor: HTMLElement;
 		title: string;
 		body: string;
+		action?: { label: string; run: () => void };
 		placement?: Side;
 		fallbacks?: Side[];
 		/** Keep a hover-only control (a row's ⋮) shown while the tip points at it. */
@@ -117,6 +120,7 @@
 	// the control: Tab from the control reaches it, Tab from it carries on after the control, and Shift+Tab walks back
 	// the same way.
 	let close = $state<HTMLButtonElement>();
+	let actionButton = $state<HTMLButtonElement>();
 	const tabbable =
 		'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]';
 	function after(el: HTMLElement) {
@@ -137,18 +141,24 @@
 				: document.activeElement === el;
 			if (!into) return;
 			event.preventDefault();
-			button.focus();
+			(event.shiftKey ? button : (actionButton ?? button)).focus();
 		};
 		addEventListener('keydown', fromControl, true);
 		return () => removeEventListener('keydown', fromControl, true);
 	});
 	function closeKeys(event: KeyboardEvent) {
 		if (event.key !== 'Tab') return;
-		const next = event.shiftKey ? anchor : after(anchor);
+		const next = event.shiftKey ? (actionButton ?? anchor) : after(anchor);
 		// Past the last control, Tab leaves the page as usual.
 		if (!next) return;
 		event.preventDefault();
 		next.focus();
+	}
+
+	function actionKeys(event: KeyboardEvent) {
+		if (event.key !== 'Tab') return;
+		event.preventDefault();
+		(event.shiftKey ? anchor : close)?.focus();
 	}
 
 	const titleId = $props.id();
@@ -191,6 +201,23 @@
 					{#each parts as part, index (index)}{#if index % 2}<strong>{@render text(part)}</strong
 							>{:else}{@render text(part)}{/if}{/each}
 				</p>
+				{#if action}
+					<button
+						type="button"
+						class="bu-action tip-action"
+						data-variant="outline"
+						bind:this={actionButton}
+						tabindex="-1"
+						onkeydown={actionKeys}
+						onclick={(event) => {
+							event.stopPropagation();
+							const run = action?.run;
+							rememberActivation(anchor);
+							ondismiss();
+							run?.();
+						}}>{action.label}</button
+					>
+				{/if}
 			</div>
 			<button
 				type="button"
@@ -271,6 +298,17 @@
 		line-height: 1.4;
 		color: var(--bu-muted);
 		text-wrap: pretty;
+	}
+	.tip-action {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		padding: 4px 12px;
+		font-size: var(--fs-sm);
+		min-height: 44px;
+		height: auto;
+		margin-block-start: 8px;
+		white-space: normal;
 	}
 	.tip-close {
 		flex: none;
