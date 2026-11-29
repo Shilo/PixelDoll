@@ -13595,3 +13595,91 @@ test('a deleted item comes back from the notice, the history and the Trash after
 	await settings.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(tile()).toHaveCount(1);
 });
+
+test('studio demo: Not shown keeps its header steady while toggling', async ({
+	context,
+	page
+}, info) => {
+	const finish = await demoGuard(context);
+	await page.addInitScript(() => {
+		localStorage.setItem('pixeldoll.agentKey', 'off');
+		localStorage.setItem('pixeldoll.visited', '1');
+	});
+	await openDemo(page);
+	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+	const list = page.locator('#wardrobe-list');
+	const toggle = page.getByRole('button', { name: /^Not shown \d+$/ });
+	await expect(toggle).toBeVisible();
+	const settle = () =>
+		page.evaluate(
+			() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+		);
+	const measure = () =>
+		list.evaluate((element) => {
+			const wrap = element.querySelector<HTMLElement>('.not-shown')!;
+			const spacer = element.querySelector<HTMLElement>('.list-spacer')!;
+			const head = wrap.querySelector<HTMLElement>('.bu-section-head')!;
+			const button = wrap.querySelector<HTMLElement>('.not-shown-toggle')!;
+			const title = wrap.querySelector<HTMLElement>('.bu-section-title')!;
+			const box = (target: Element) => {
+				const rect = target.getBoundingClientRect();
+				return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+			};
+			const view = element.getBoundingClientRect();
+			return {
+				expanded: button.getAttribute('aria-expanded'),
+				content: wrap.getBoundingClientRect().height + spacer.getBoundingClientRect().height,
+				head: box(head),
+				button: box(button),
+				title: box(title),
+				view: box(element),
+				contentRight: view.left + element.clientWidth
+			};
+		});
+	const steady = (
+		before: Awaited<ReturnType<typeof measure>>,
+		after: Awaited<ReturnType<typeof measure>>
+	) => {
+		for (const part of ['head', 'button', 'title'] as const)
+			for (const field of ['x', 'y', 'width', 'height'] as const)
+				expect(
+					Math.abs(after[part][field] - before[part][field]),
+					`${part}.${field} while toggling`
+				).toBeLessThanOrEqual(0.01);
+		expect(after.button.x + after.button.width).toBeLessThanOrEqual(after.contentRight + 0.5);
+	};
+	for (const size of [
+		{ width: 393, height: 853 },
+		{ width: 1280, height: 720 }
+	]) {
+		await page.setViewportSize(size);
+		await settle();
+		// Start collapsed and pinned at the top of the list, where the disclosure used to slip.
+		if ((await toggle.getAttribute('aria-expanded')) === 'true') {
+			await toggle.click();
+			await settle();
+		}
+		await list.evaluate((element) => {
+			element.scrollTop = element.querySelector<HTMLElement>('.not-shown')!.offsetTop;
+		});
+		await settle();
+		const collapsed = await measure();
+		expect(collapsed.expanded).toBe('false');
+		await page.screenshot({ path: info.outputPath(`not-shown-${size.width}-collapsed.png`) });
+		await toggle.click();
+		await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+		await settle();
+		const expanded = await measure();
+		await page.screenshot({ path: info.outputPath(`not-shown-${size.width}-expanded.png`) });
+		steady(collapsed, expanded);
+		// The list must reserve the room the disclosure gains, or a pinned header moves by a fraction of a pixel and
+		// its text repaints at a different device pixel. A section taller than the viewport needs its full height.
+		if (expanded.content < collapsed.view.height)
+			expect(Math.abs(expanded.content - collapsed.content)).toBeLessThanOrEqual(0.01);
+		await toggle.click();
+		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		await settle();
+		steady(collapsed, await measure());
+	}
+	finish();
+});
