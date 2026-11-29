@@ -230,9 +230,10 @@ export const meanSideGens = (w: number, h: number, top = 336) => {
 	const side = (w + h) / 2;
 	return side <= 256 ? 10 : side <= top ? 15 : 25;
 };
-/** The highest mean side an edit-images-v2 item sheet was billed 15 for: 392x284 (338) and 495x207 (351) billed 15, 392x360
- *  (376) billed 25. The sheet is quoted on these receipts so its price matches the charge. */
-const SHEET_TOP_15 = 351;
+/** The highest mean side an edit-images-v2 item sheet was billed 15 for: 405x207 (306), 405x228 (316.5), 392x284 (338),
+ *  495x207 (351) and 495x210 (352.5) billed 15, 392x360 (376) billed 25. The sheet is quoted on these receipts so its price
+ *  matches the charge; a mean between 352.5 and 376 has no receipt and is quoted 25, which never undercharges. */
+const SHEET_TOP_15 = 352.5;
 
 /** The grid layout explicit equipment repairs (regridClip) and the frozen-grid fallback inside moves are sent and priced with.
  * Keep the qualified GRID_COLS layout unless another column count is strictly cheaper: fewer gens, or the same gens on a lower

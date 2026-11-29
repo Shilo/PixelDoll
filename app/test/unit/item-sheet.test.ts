@@ -144,9 +144,15 @@ test('the sheet is priced by its mean side on its own receipts, and inpaint keep
 	expect(meanSideGens(336, 336)).toBe(15);
 	expect(meanSideGens(392, 270)).toBe(15); // receipt: 15
 	expect(meanSideGens(337, 336)).toBe(25);
-	// Sheet receipts: 392x284 (mean 338) and 495x207 (mean 351) billed 15, 392x360 billed 25.
+	// Sheet receipts: 405x207, 405x228, 392x284, 495x207 and 495x210 (80 px Leather cap on Walk, mean 352.5) billed 15,
+	// 392x360 billed 25.
+	expect(itemSheetLayout({ w: 45, h: 69 }, 3, 8)).toMatchObject({ w: 405, h: 207, gens: 15 });
+	expect(itemSheetLayout({ w: 45, h: 76 }, 3, 8)).toMatchObject({ w: 405, h: 228, gens: 15 });
 	expect(itemSheetLayout({ w: 98, h: 142 }, 2, 3)).toMatchObject({ w: 392, h: 284, gens: 15 });
 	expect(itemSheetLayout({ w: 55, h: 69 }, 3, 8)).toMatchObject({ w: 495, h: 207, gens: 15 });
+	expect(itemSheetLayout({ w: 55, h: 70 }, 3, 8)).toMatchObject({ w: 495, h: 210, gens: 15 });
+	// No receipt between 352.5 and 376: quoted 25, never low.
+	expect(itemSheetLayout({ w: 55, h: 71 }, 3, 8)).toMatchObject({ w: 495, h: 213, gens: 25 });
 	expect(itemSheetLayout({ w: 98, h: 120 }, 3, 3)).toMatchObject({ w: 392, h: 360, gens: 25 });
 	// The inpaint grid and Redraw prices are unchanged.
 	expect(gridEstimate({ w: 84, h: 84 }, 15, 1).gens).toBe(15);
