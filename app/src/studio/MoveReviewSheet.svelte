@@ -334,6 +334,9 @@
 		<ItemFitPicker
 			value={choice}
 			rows={quoteRows(equipment, selected)}
+			running={Object.keys(overrides).length
+				? [...new Set(chosen.flatMap(({ offer }) => offer?.methods ?? []))]
+				: undefined}
 			disabled={busy || !!ui.waitingForTab}
 			onpick={(value) => {
 				picked = value;

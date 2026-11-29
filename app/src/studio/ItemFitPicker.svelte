@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { ItemDrawing } from '../lib/rig/rig.ts';
+	import type { ItemFitMethod } from './create.ts';
 	import { itemDrawings } from './creationSettings.ts';
 	import { fitPrices, type FitRow } from './itemGeneration.ts';
 	import { plannedFit } from './modelPickers.ts';
@@ -13,6 +14,7 @@
 		onpick,
 		label,
 		triggerText,
+		running,
 		disabled
 	}: {
 		value: ItemDrawing;
@@ -20,6 +22,8 @@
 		onpick: (choice: ItemDrawing) => void;
 		label?: string;
 		triggerText?: string;
+		/** The routes the chosen items will run when some have their own choice: the field names those models instead. */
+		running?: readonly ItemFitMethod[];
 		disabled?: boolean;
 	} = $props();
 	const id = $props.id();
@@ -56,6 +60,7 @@
 			})
 		)
 	);
+	const fieldModel = $derived(running?.length ? plannedFit(running)?.model : undefined);
 </script>
 
 {#if !triggerText}<label class="label small" for={id}>{t('modelPicker.title')}</label>{/if}
@@ -70,6 +75,7 @@
 	{unavailable}
 	{cautions}
 	{planned}
+	{fieldModel}
 	{disabled}
 	{onpick}
 />

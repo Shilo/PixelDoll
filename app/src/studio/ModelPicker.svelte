@@ -29,6 +29,7 @@
 		triggerText,
 		resolved,
 		planned,
+		fieldModel,
 		alike = false,
 		compare = true,
 		disabled = false,
@@ -55,6 +56,8 @@
 		/** What a choice really runs for this job when it differs from the catalog: its model, and its upside and downside
 		 *  when every part of the job shares them. */
 		planned?: Partial<Record<Id, { model: string; detail?: WhisperKey; con?: WhisperKey }>>;
+		/** The models the job will really run when that is not the chosen option's (such as per-item choices), for the field. */
+		fieldModel?: string;
 		/** Every price range widens for the same possible extras, so Lowest cost may compare their ends pairwise. */
 		alike?: boolean;
 		/** False when the choices would not do the same work for this job, so no price is called the lowest. */
@@ -82,7 +85,7 @@
 		t(planned?.[option.id as Id]?.detail ?? option.detail);
 	const conOf = (option: (typeof options)[number]) =>
 		t(planned?.[option.id as Id]?.con ?? option.con);
-	const shownModel = $derived(current ? modelOf(current) : String(value));
+	const shownModel = $derived(fieldModel ?? (current ? modelOf(current) : String(value)));
 	const cheapest = $derived(
 		prices && compare
 			? lowestCost(
