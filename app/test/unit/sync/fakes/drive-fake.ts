@@ -43,6 +43,8 @@ interface Node {
 }
 
 const notFound = () => json(404, { error: { code: 404, errors: [{ reason: 'notFound' }] } });
+const conflict = () =>
+	json(409, { error: { code: 409, errors: [{ reason: 'fileIdAlreadyExists' }] } });
 const unquote = (value: string) => value.replace(/\\(.)/g, '$1');
 const CLAUSE =
 	/appProperties has \{ key='([^']*)' and value='([^']*)' \}|'([^']*)' in parents|trashed = (true|false)|mimeType (!?=) '([^']*)'|name = '((?:[^'\\]|\\.)*)'/g;
@@ -74,6 +76,7 @@ export class DriveFake extends FakeHttp {
 	uploadRanges: (string | null)[] = [];
 	private clock = 0;
 	private ids = 0;
+	private generated = new Set<string>();
 	private sessions = new Map<
 		string,
 		{
@@ -146,15 +149,28 @@ export class DriveFake extends FakeHttp {
 		};
 	}
 
+	private checkCreate({ id, parents }: Partial<Node>) {
+		if (id && this.nodes.has(id)) return conflict();
+		if (id && !this.generated.has(id)) return json(400, {});
+		for (const parent of parents ?? ['root']) {
+			if (parent === 'root') continue;
+			const folder = this.nodes.get(parent);
+			if (!folder || folder.trashed || folder.mimeType !== FOLDER) return notFound();
+		}
+	}
+
 	/** Create a file or replace `id`'s content, as an upload's final request does. */
 	private commit(id: string | undefined, metadata: Partial<Node>, bytes: Uint8Array) {
 		const old = id ? this.nodes.get(id) : undefined;
 		if (id && !old) return notFound();
+		if (!id) {
+			const error = this.checkCreate(metadata);
+			if (error) return error;
+		}
 		if (this.used() - (old?.bytes?.length ?? 0) + bytes.length > this.quota)
 			return json(403, { error: { code: 403, errors: [{ reason: 'storageQuotaExceeded' }] } });
 		if (old) Object.assign(old, { bytes, version: old.version + 1, modifiedTime: this.now() });
-		const node =
-			old ?? this.create({ name: metadata.name ?? 'Untitled', parents: metadata.parents, bytes });
+		const node = old ?? this.create({ ...metadata, name: metadata.name ?? 'Untitled', bytes });
 		return json(200, this.resource(node));
 	}
 
@@ -173,6 +189,12 @@ export class DriveFake extends FakeHttp {
 
 		if (url.pathname === '/drive/v3/about')
 			return json(200, { user: { emailAddress: this.email } });
+		if (url.pathname === '/drive/v3/files/generateIds' && method === 'GET') {
+			const count = Number(url.searchParams.get('count') ?? 10);
+			const ids = Array.from({ length: count }, () => `id${++this.ids}`);
+			for (const generated of ids) this.generated.add(generated);
+			return json(200, { ids });
+		}
 		if (!upload && !id && method === 'GET') {
 			const q = url.searchParams.get('q') ?? '';
 			const all = [...this.nodes.values()].filter((node) => matches(q, node));
@@ -188,7 +210,7 @@ export class DriveFake extends FakeHttp {
 			const metadata = JSON.parse(new TextDecoder().decode(body)) as Partial<Node> & {
 				name: string;
 			};
-			return json(200, this.resource(this.create(metadata)));
+			return this.checkCreate(metadata) ?? json(200, this.resource(this.create(metadata)));
 		}
 		if (!upload && id) {
 			const node = this.nodes.get(id);
@@ -241,10 +263,15 @@ export class DriveFake extends FakeHttp {
 		}
 		if (upload && type === 'resumable') {
 			if (id && !this.nodes.has(id)) return notFound();
+			const metadata = JSON.parse(new TextDecoder().decode(body)) as Partial<Node>;
+			if (!id) {
+				const error = this.checkCreate(metadata);
+				if (error) return error;
+			}
 			const key = String(this.sessions.size + 1);
 			this.sessions.set(key, {
 				id,
-				metadata: JSON.parse(new TextDecoder().decode(body)),
+				metadata,
 				length: Number(new Headers(init?.headers).get('x-upload-content-length'))
 			});
 			const session = new URL(url);
