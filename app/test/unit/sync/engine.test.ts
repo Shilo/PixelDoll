@@ -188,6 +188,94 @@ describe('sync engine', () => {
 		expect(remote.stats.puts).toBe(0);
 	});
 
+	it('waits for a partially listed ancestry before merging concurrent edits', async () => {
+		const { remote, desktop, phone } = await pair();
+		remote.putLog.length = 0;
+		edit(desktop, (c) => (item(c, 'helmet').color = 'gold'));
+		expect(await desktop.sync()).toBe('synced');
+		const intermediate = remote.putLog.find((path) => path.startsWith('revs/'))!;
+		edit(desktop, (c) => (c.manifest.name = 'Paladin'));
+		expect(await desktop.sync()).toBe('synced');
+		edit(phone, (c) => (item(c, 'boots').color = 'red'));
+		const working = phone.library.get(C);
+
+		const list = remote.list.bind(remote);
+		remote.list = async (prefix) =>
+			(await list(prefix)).filter((entry) => entry.path !== intermediate);
+		remote.resetStats();
+		expect(await phone.sync()).toBe('failed');
+		expect(phone.library.get(C)).toEqual(working);
+		expect(remote.stats.puts).toBe(0);
+		expect(remote.stats.lists).toBe(2);
+
+		remote.list = list;
+		expect(await phone.sync()).toBe('synced');
+		expect(await desktop.sync()).toBe('synced');
+		expect(phone.library.get(C)).toEqual(desktop.library.get(C));
+		expect(phone.library.get(C).manifest.name).toBe('Paladin');
+		expect(item(phone.library.get(C), 'helmet').color).toBe('gold');
+		expect(item(phone.library.get(C), 'boots').color).toBe('red');
+	});
+
+	it('rebuilds cached ancestor revisions with their artwork and deletion metadata', async () => {
+		const { remote, desktop } = await pair();
+		const original = desktop.library.get(C);
+		desktop.library.remove(C);
+		expect(await desktop.sync()).toBe('synced');
+		desktop.library.save(C, await character(desktop, 'Paladin'));
+		expect(await desktop.sync()).toBe('synced');
+		remote.files.clear();
+		expect(await desktop.sync()).toBe('missing');
+		await desktop.engine.rebuild();
+		expect(await desktop.sync()).toBe('synced');
+
+		const fresh = new Device(remote);
+		expect(await fresh.sync()).toBe('synced');
+		const history = await fresh.engine.history(C);
+		expect(history.map(({ current, deleted }) => [current, deleted])).toEqual([
+			[true, false],
+			[false, true],
+			[false, false]
+		]);
+		expect(history.every(({ at }) => typeof at === 'number')).toBe(true);
+		expect(await fresh.engine.restore(C, history[1].id)).toBe(false);
+		expect(await fresh.engine.restore(C, history[2].id)).toBe(true);
+		expect(fresh.library.get(C)).toEqual(original);
+	});
+
+	it('rebuilds the current character when historical artwork or an ancestor is unavailable', async () => {
+		const { remote, desktop } = await pair();
+		const missingArt = item(desktop.library.get(C), 'helmet').cells![0].slice(7);
+		const [oldest] = await desktop.engine.history(C);
+		edit(desktop, (c) => (c.manifest.name = 'Squire'));
+		expect(await desktop.sync()).toBe('synced');
+		desktop.library.save(C, await character(desktop, 'Paladin'));
+		expect(await desktop.sync()).toBe('synced');
+		const { device } = (await desktop.store.get<{ device: string }>('kv', 'state:first'))!;
+		await desktop.store.del('revs', device + ':' + oldest.id);
+		desktop.library.blobs.delete(missingArt);
+		remote.files.clear();
+		expect(await desktop.sync()).toBe('missing');
+		await desktop.engine.rebuild();
+		expect(await desktop.sync()).toBe('synced');
+
+		const fresh = new Device(remote);
+		expect(await fresh.sync()).toBe('synced');
+		expect(fresh.library.get(C)).toEqual(desktop.library.get(C));
+		expect((await fresh.engine.history(C)).map(({ depth }) => depth)).toEqual([3]);
+		expect([...remote.files.keys()].filter((path) => path.startsWith('revs/'))).toHaveLength(2);
+
+		// Concurrent edits made after the rebuild share a newer base than the missing ancestor.
+		edit(desktop, (c) => (item(c, 'helmet').color = 'gold'));
+		edit(fresh, (c) => (item(c, 'boots').color = 'red'));
+		expect(await desktop.sync()).toBe('synced');
+		expect(await fresh.sync()).toBe('synced');
+		expect(await desktop.sync()).toBe('synced');
+		expect(fresh.library.get(C)).toEqual(desktop.library.get(C));
+		expect(item(fresh.library.get(C), 'helmet').color).toBe('gold');
+		expect(item(fresh.library.get(C), 'boots').color).toBe('red');
+	});
+
 	it('T9 pauses when the cloud is full and resumes when space returns', async () => {
 		const { remote, desktop, phone } = await pair();
 		remote.quota = remote.used();
@@ -585,6 +673,35 @@ describe('sync engine on GitHub', () => {
 		expect(await author.sync()).toBe('synced');
 		expect(await reader.sync()).toBe('synced');
 		expect(reader.library.get(C)).toEqual(author.library.get(C));
+	});
+
+	it('rebuilds the marker, ancestor revisions and heads in one GitHub commit', async () => {
+		const { device, fake, provider } = team();
+		const author = device();
+		author.library.save(C, await character(author, 'Knight'));
+		expect(await author.sync()).toBe('synced');
+		edit(author, (c) => (c.manifest.name = 'Paladin'));
+		expect(await author.sync()).toBe('synced');
+
+		const editor = provider();
+		await editor.refresh();
+		const entries = await Promise.all(
+			['', 'devices/', 'packs/', 'objects/', 'revs/' + C + '/'].map((prefix) => editor.list(prefix))
+		);
+		await editor.commitBatch(entries.flat().map(({ path }) => ({ path, bytes: null })));
+		expect(await author.sync()).toBe('missing');
+		await author.engine.rebuild();
+		fake.requests.length = 0;
+		expect(await author.sync()).toBe('synced');
+		expect(fake.requests.filter(({ method }) => method === 'PATCH')).toHaveLength(1);
+
+		const reader = device(false);
+		expect(await reader.sync()).toBe('synced');
+		expect(reader.library.get(C).manifest.name).toBe('Paladin');
+		const history = await reader.engine.history(C);
+		expect(history).toHaveLength(2);
+		expect(await reader.engine.restore(C, history[1].id)).toBe(true);
+		expect(reader.library.get(C).manifest.name).toBe('Knight');
 	});
 
 	it.each([false, true])(

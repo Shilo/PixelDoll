@@ -147,6 +147,8 @@ const revId = (r: Pick<Rev, 'record' | 'parents' | 'deleted' | 'body' | 'conflic
 const digestOf = (body: unknown, conflicts: ConflictNote[]) =>
 	body === undefined ? Promise.resolve(null) : sha256(stableStringify({ b: body, c: conflicts }));
 const noteKey = (note: ConflictNote) => stableStringify([note.path, note.aRev, note.bRev]);
+const revisionPath = (rev: Rev) =>
+	'revs/' + rev.record + '/' + [rev.depth, rev.id, ...rev.parents].join('.') + '.json.gz';
 const hex = /^[0-9a-f]{64}$/;
 const safeRecord = /^[a-z0-9-]{1,80}$/;
 const invalidPath = Symbol();
@@ -227,6 +229,7 @@ export class Engine {
 	async rebuild() {
 		this.state = await this.load();
 		this.state.missing = false;
+		this.formatChecked = false;
 		this.forgetRemote();
 		await this.save();
 	}
@@ -267,28 +270,65 @@ export class Engine {
 		return true;
 	}
 
-	/** Earlier revisions of a character, newest first (the cloud listing plus what this device made). */
+	/** Verified versions of a character, newest first. A live version needs all of its artwork to be restorable. */
 	async history(record: string): Promise<Version[]> {
+		if (!safeRecord.test(record)) return [];
 		this.state = await this.load();
 		await this.remote.refresh?.();
-		const graph = await this.graph(record, true);
+		this.dag.clear();
+		this.art.clear();
+		const graph = await this.graph(record);
 		const current = this.state.records[record]?.base;
-		const out = new Map<string, Version>();
-		for (const [id, node] of graph) out.set(id, { id, depth: node.depth, current: id === current });
-		for (const id of this.state.pending) {
-			const rev = await this.cachedRevision(id);
-			if (rev?.record === record) out.set(id, { id, depth: rev.depth, current: id === current });
+		const local = await this.cachedAncestry(
+			current ? [current, ...this.state.pending] : this.state.pending
+		);
+		const ids = new Set(graph.keys());
+		for (const rev of local.values()) if (rev.record === record) ids.add(rev.id);
+		const out: Version[] = [];
+		const verified = new Map<string, boolean>();
+		let index: Map<string, string[]> | undefined;
+		for (const id of ids) {
+			const rev = await this.rev(record, id).catch((error: unknown) => {
+				if (error instanceof SyncError && error.code === 'update') return undefined;
+				throw error;
+			});
+			if (!rev || (!rev.deleted && this.library.check(rev.body) !== 'ok')) continue;
+			let restorable = true;
+			for (const hash of rev.deleted ? [] : this.library.refs(rev.body)) {
+				if (!verified.has(hash)) {
+					if (await this.verifiedLocalArt(hash)) verified.set(hash, true);
+					else {
+						if (!index) {
+							await this.loadPacks();
+							index = this.packIndex();
+						}
+						verified.set(hash, !!(await this.packedArt(hash, index.get(hash))));
+					}
+				}
+				if (!verified.get(hash)) {
+					restorable = false;
+					break;
+				}
+			}
+			if (restorable)
+				out.push({
+					id,
+					depth: rev.depth,
+					current: id === current,
+					at: rev.at,
+					deleted: rev.deleted
+				});
 		}
-		for (const entry of out.values()) {
-			const rev = await this.cachedRevision(entry.id);
-			if (rev) Object.assign(entry, { at: rev.at, deleted: rev.deleted });
-		}
-		return [...out.values()].sort((x, y) => y.depth - x.depth || (x.id < y.id ? 1 : -1));
+		return out.sort((x, y) => y.depth - x.depth || (x.id < y.id ? 1 : -1));
 	}
 
 	/** Make revision `id` the character's current version: an ordinary edit on top of what is there now. */
 	async restore(record: string, id: string) {
+		if (!safeRecord.test(record) || !hex.test(id)) return false;
 		this.state = await this.load();
+		await this.remote.refresh?.();
+		this.dag.clear();
+		this.art.clear();
 		const rev = await this.rev(record, id);
 		if (!rev || rev.deleted || this.library.check(rev.body) !== 'ok') return false;
 		const { bodies } = await this.library.read();
@@ -424,16 +464,22 @@ export class Engine {
 	}
 
 	/** One listing gives a character's whole graph: names carry depth and parents. */
-	private async graph(record: string, refresh = false) {
+	private async graph(record: string) {
 		let graph = this.dag.get(record);
-		if (!graph || refresh) {
+		if (!graph) {
 			graph = new Map();
 			const prefix = `revs/${record}/`;
 			for (const entry of await this.remote.list(prefix)) {
 				const [depth, id, ...parents] = entry.path
 					.slice(prefix.length, -'.json.gz'.length)
 					.split('.');
-				if (hex.test(id) && parents.every((p) => hex.test(p)))
+				if (
+					entry.path.endsWith('.json.gz') &&
+					/^[1-9][0-9]*$/.test(depth) &&
+					Number.isSafeInteger(Number(depth)) &&
+					hex.test(id) &&
+					parents.every((p) => hex.test(p))
+				)
 					graph.set(id, { depth: Number(depth), parents, path: entry.path });
 			}
 			this.dag.set(record, graph);
@@ -449,11 +495,26 @@ export class Engine {
 		return this.store.put('revs', `${this.state.device}:${revision.id}`, revision);
 	}
 
+	private async cachedAncestry(roots: Iterable<string>) {
+		const stack = [...roots];
+		const revisions = new Map<string, Rev>();
+		const seen = new Set<string>();
+		while (stack.length) {
+			const id = stack.pop()!;
+			if (seen.has(id)) continue;
+			seen.add(id);
+			const rev = await this.cachedRevision(id);
+			if (!rev) continue;
+			revisions.set(id, rev);
+			stack.push(...rev.parents);
+		}
+		return revisions;
+	}
+
 	private async node(record: string, id: string) {
 		const known = await this.cachedRevision(id);
 		if (known) return known.record === record ? known : undefined;
-		const graph = await this.graph(record);
-		return graph.get(id) ?? (await this.graph(record, true)).get(id);
+		return (await this.graph(record)).get(id);
 	}
 
 	/** A revision with its items expanded, from this device's cache or the cloud (verified against its id). */
@@ -492,7 +553,11 @@ export class Engine {
 			!Array.isArray(rev.parents) ||
 			!rev.parents.every((parent) => typeof parent === 'string' && hex.test(parent)) ||
 			!Array.isArray(rev.conflicts) ||
-			!rev.conflicts.every((note) => Array.isArray(note?.path))
+			!rev.conflicts.every((note) => Array.isArray(note?.path)) ||
+			!Number.isSafeInteger(rev.depth) ||
+			rev.depth < 1 ||
+			!Number.isFinite(rev.at) ||
+			revisionPath(rev) !== path
 		)
 			return undefined;
 		let body: unknown;
@@ -569,27 +634,41 @@ export class Engine {
 		}
 		return false;
 	}
-	private async ancestors(record: string, id: string) {
-		const out = new Map<string, number>(),
-			stack = [id];
+	private async ancestors(record: string, head: Rev) {
+		const depths = new Map<string, number>();
+		const stack = [{ id: head.id, limit: head.depth }];
+		let missingDepth = 0;
 		while (stack.length) {
-			const x = stack.pop()!;
-			if (out.has(x)) continue;
-			const node = await this.node(record, x);
-			if (!node) continue; // an unlisted ancestor ends the walk: the merge becomes two-way
-			out.set(x, node.depth);
-			stack.push(...node.parents);
+			const { id, limit } = stack.pop()!;
+			if (depths.has(id)) continue;
+			const node = id === head.id ? head : await this.node(record, id);
+			if (!node) {
+				missingDepth = Math.max(missingDepth, limit);
+				continue;
+			}
+			if (node.depth > limit || (node.depth === 1 && node.parents.length))
+				throw new IncompleteRecord('A character has invalid revision ancestry.');
+			depths.set(id, node.depth);
+			for (const parent of node.parents) stack.push({ id: parent, limit: node.depth - 1 });
 		}
-		return out;
+		return { depths, missingDepth };
 	}
 	/** Nearest common ancestor: the deepest shared revision, ties broken by id so every device picks the same one. */
 	private async lca(record: string, a: Rev, b: Rev) {
-		const A = await this.ancestors(record, a.id),
-			B = await this.ancestors(record, b.id);
+		const A = await this.ancestors(record, a),
+			B = await this.ancestors(record, b);
 		let best: string | undefined;
-		for (const [id, depth] of A)
-			if (B.has(id) && (!best || depth > A.get(best)! || (depth === A.get(best)! && id > best)))
+		let bestDepth = 0;
+		for (const [id, depth] of A.depths) {
+			if (B.depths.has(id) && (depth > bestDepth || (depth === bestDepth && best && id > best))) {
 				best = id;
+				bestDepth = depth;
+			}
+		}
+		const missingDepth = Math.max(A.missingDepth, B.missingDepth);
+		// A gap at or above the chosen depth can hide the real common base or change the tie-break.
+		if (missingDepth && missingDepth >= bestDepth)
+			throw new IncompleteRecord('The cloud is missing part of a character’s revision history.');
 		if (!best) return undefined;
 		const base = await this.rev(record, best);
 		if (!base) throw new IncompleteRecord('A common revision is missing or damaged.');
@@ -758,10 +837,8 @@ export class Engine {
 	private async download(hashes: string[]): Promise<Map<string, Uint8Array> | undefined> {
 		const out = new Map<string, Uint8Array>();
 		const missing: string[] = [];
-		for (const hash of new Set(hashes)) {
-			const bytes = await this.library.blob(hash);
-			if (!bytes || !(await this.library.verify(hash, bytes))) missing.push(hash);
-		}
+		for (const hash of new Set(hashes))
+			if (!(await this.verifiedLocalArt(hash))) missing.push(hash);
 		if (!missing.length) return out;
 		await this.loadPacks();
 		const index = this.packIndex();
@@ -771,6 +848,11 @@ export class Engine {
 			out.set(hash, data);
 		}
 		return out;
+	}
+
+	private async verifiedLocalArt(hash: string) {
+		const bytes = await this.library.blob(hash);
+		return bytes && (await this.library.verify(hash, bytes)) ? bytes : undefined;
 	}
 
 	private packIndex() {
@@ -864,25 +946,40 @@ export class Engine {
 
 	private async push(batch?: UploadBatch) {
 		const state = this.state;
-		const pending: Rev[] = [];
-		for (const id of state.pending) {
-			const rev = await this.cachedRevision(id);
-			if (rev) pending.push(rev);
+		const pending = new Map<string, Rev>();
+		const history = new Set<string>();
+		if (state.verifying) {
+			const heads = new Set(
+				Object.values(state.records).flatMap(({ base }) => (base ? [base] : []))
+			);
+			const queued = new Set(state.pending);
+			const ancestry = await this.cachedAncestry([...heads, ...queued]);
+			for (const rev of [...ancestry.values()].sort((a, b) => a.depth - b.depth)) {
+				pending.set(rev.id, rev);
+				// Older revision metadata still connects the graph when its historical artwork is gone.
+				if (!heads.has(rev.id) && (rev.up || !queued.has(rev.id))) history.add(rev.id);
+			}
+		} else {
+			for (const id of state.pending) {
+				const rev = await this.cachedRevision(id);
+				if (rev) pending.set(id, rev);
+			}
 		}
-		if (pending.length) {
+		if (pending.size) {
 			const required = new Map<Rev, string[]>();
 			const existing = new Set<string>();
 			const optional = new Set<string>();
-			for (const rev of pending) {
-				if (this.failures.has(rev.record)) continue;
+			const blocked = (rev: Rev) => this.failures.has(rev.record) && !history.has(rev.id);
+			for (const rev of pending.values()) {
+				if (blocked(rev)) continue;
 				try {
 					const published =
 						(batch || state.verifying) && (await this.graph(rev.record)).get(rev.id);
 					if (published) {
 						// Two teammates can make the same revision, or a ref update can succeed without a response.
-						if (batch && !(await this.readRevision(rev.record, rev.id, published.path)))
+						if (await this.readRevision(rev.record, rev.id, published.path)) existing.add(rev.id);
+						else if (batch)
 							throw new IncompleteRecord('A revision in the team library is damaged.');
-						existing.add(rev.id);
 					}
 					const body = rev.deleted ? undefined : await this.expand(rev.body, rev.up);
 					if (!rev.deleted && (body == null || this.library.check(body) !== 'ok'))
@@ -892,15 +989,16 @@ export class Engine {
 						for (const hash of this.library.refs([conflict.a, conflict.b])) optional.add(hash);
 				} catch (error) {
 					if (!(error instanceof IncompleteRecord)) throw error;
-					this.failures.set(rev.record, error.message);
+					if (history.has(rev.id)) state.pending = state.pending.filter((id) => id !== rev.id);
+					else this.failures.set(rev.record, error.message);
 				}
 			}
 			const needed = new Set<string>();
 			for (const [rev, hashes] of required)
-				if (!this.failures.has(rev.record)) for (const hash of hashes) needed.add(hash);
+				if (!blocked(rev)) for (const hash of hashes) needed.add(hash);
 			const available = await this.uploadArt(needed, optional, batch);
 			for (const [rev, hashes] of required)
-				if (!this.failures.has(rev.record) && hashes.some((hash) => !available.has(hash)))
+				if (!history.has(rev.id) && !blocked(rev) && hashes.some((hash) => !available.has(hash)))
 					this.failures.set(rev.record, 'A character is missing verified artwork.');
 
 			if (batch || state.verifying)
@@ -908,12 +1006,8 @@ export class Engine {
 					const match = /^objects\/([0-9a-f]{64})\.json\.gz$/.exec(entry.path);
 					if (match) this.remoteObjects.add(match[1]);
 				}
-			for (const rev of pending) {
-				if (this.failures.has(rev.record)) continue;
-				if (existing.has(rev.id)) {
-					await this.pushedRevision(rev, batch);
-					continue;
-				}
+			for (const rev of required.keys()) {
+				if (blocked(rev)) continue;
 				const refs = (rev.body as { manifest?: { items?: string[] } } | null)?.manifest?.items;
 				const items = Array.isArray(refs) ? refs : [];
 				for (const ref of items) {
@@ -926,9 +1020,10 @@ export class Engine {
 					);
 					this.remoteObjects.add(hash);
 				}
-				const name = [rev.depth, rev.id, ...rev.parents].join('.');
-				const { up: _up, ...file } = rev;
-				await this.put(`revs/${rev.record}/${name}.json.gz`, await packJson(file), batch);
+				if (!existing.has(rev.id)) {
+					const { up: _up, ...file } = rev;
+					await this.put(revisionPath(rev), await packJson(file), batch);
+				}
 				await this.pushedRevision(rev, batch);
 				if (!batch) await this.save(); // An interrupted non-atomic push resumes here.
 			}
@@ -980,8 +1075,8 @@ export class Engine {
 				available.add(hash);
 				continue;
 			}
-			const data = await this.library.blob(hash);
-			if (!data || !(await this.library.verify(hash, data))) continue;
+			const data = await this.verifiedLocalArt(hash);
+			if (!data) continue;
 			batch.push({ name: `${hash}.png`, data });
 			available.add(hash);
 			size += data.length;
