@@ -1382,7 +1382,8 @@
 		"notes": {
 			"title": "Notas de exportación",
 			"artworkWarning": "Algunas imágenes requieren revisión. Consulta las notas de exportación antes de usarlas.",
-			"checkArtwork": "Revisa estas imágenes antes de usarlas: {names}.",
+			"acceptedArtwork": "Observaciones gráficas aceptadas",
+			"acceptedFinding": "{item} ({view}): {reason}",
 			"checkBody": "Revisa los fotogramas del cuerpo: {names}.",
 			"rigIssue": "{move} · Dirección: {direction}",
 			"missingRpg": "Faltan algunas imágenes en las hojas de caminata.",

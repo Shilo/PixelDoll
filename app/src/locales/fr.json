@@ -1382,7 +1382,8 @@
 		"notes": {
 			"title": "Notes d’export",
 			"artworkWarning": "Certains visuels doivent être vérifiés. Consultez les notes d’export avant de les utiliser.",
-			"checkArtwork": "Vérifiez ces visuels avant de les utiliser : {names}.",
+			"acceptedArtwork": "Observations acceptées sur les sprites",
+			"acceptedFinding": "{item} ({view}) : {reason}",
 			"checkBody": "Vérifiez les images du corps : {names}.",
 			"rigIssue": "{move}, orientation {direction}",
 			"missingRpg": "Certains visuels manquent dans les feuilles de sprites de marche.",

@@ -27,6 +27,7 @@ import { playbackClips } from '../runtime/timeline.js';
 import { projectExportIdentity } from './identity.ts';
 
 import { actionSheets, type ActionSheetOptions } from './sheets.ts';
+import { acceptedAppearanceNotes, hasAppearanceReview } from './appearance.ts';
 
 /** Engines whose runtime consumes the pre-cut moving-attack fragments. */
 export const ACTION_LAYER_ENGINES: readonly Engine[] = [
@@ -80,6 +81,7 @@ export interface ExportResult {
 	errorMessages?: (Message | undefined)[];
 	/** Display messages keyed by an English warning; the warning itself stays English in the ZIP's notes. */
 	warningMessages?: Map<string, Message>;
+	appearanceNotes?: { text: string; display: Message }[];
 	problem?: string;
 	problemMessage?: Message;
 	/** `filesOnly` builds: the same files with another export time. Only text that embeds the manifest changes, so the
@@ -212,6 +214,9 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 	const identities = new Map(
 		playbackClips(src.manifest.rig.animations).map(({ key, id }) => [key, id])
 	);
+	const composites = rpg
+		? new Map(m.items.filter(hasAppearanceReview).map(({ id }) => [id, new Set<string>()]))
+		: undefined;
 	const opts = o.actionLayering;
 	delete m.actionLayers;
 	for (const item of m.items) for (const layer of item.layers) delete layer.actionSheets;
@@ -270,10 +275,16 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 		try {
 			const walk = walkMove(src.manifest, o.rpgWalk);
 			const clips = playbackClips(src.manifest.rig.animations);
-			const r = rpgMakerFiles(p, m, rpg, {
-				publicWalkId: clips.find(({ key }) => key === walk?.id)?.id ?? null,
-				sourceKeys: new Map(clips.map(({ id, key }) => [id, key]))
-			});
+			const r = rpgMakerFiles(
+				p,
+				m,
+				rpg,
+				{
+					publicWalkId: clips.find(({ key }) => key === walk?.id)?.id ?? null,
+					sourceKeys: new Map(clips.map(({ id, key }) => [id, key]))
+				},
+				composites
+			);
 			files.push(...r.files);
 			warnings.push(...r.warnings);
 			for (const [text, display] of r.warningMessages) warningMessages.set(text, display);
@@ -372,6 +383,7 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 			: {}),
 		warnings,
 		warningMessages,
+		appearanceNotes: acceptedAppearanceNotes(p, m, identities, composites),
 		errors,
 		errorMessages,
 		...(o.filesOnly || folder
@@ -427,15 +439,18 @@ export async function exportZip(
 	o: ExportOptions,
 	notes?: string[],
 	noteMessages?: Map<string, Message>
-) {
+): Promise<ExportResult & { zip: Uint8Array | null }> {
 	const r = await exportFiles(p, o);
 	const warningMessages = new Map([...(noteMessages ?? []), ...(r.warningMessages ?? [])]);
 	const warnings = [...new Set([...(notes ?? []), ...r.warnings])];
 	if (r.errors.length) return { ...r, warnings, warningMessages, zip: null };
-	if (notes && warnings.length)
+	const sections = notes && warnings.length ? [warnings.join('\n')] : [];
+	const appearance = r.appearanceNotes?.map(({ text }) => text) ?? [];
+	if (appearance.length) sections.push(['Accepted artwork findings', ...appearance].join('\n'));
+	if (sections.length)
 		r.entries.push({
 			name: 'Export notes.txt',
-			data: new TextEncoder().encode(warnings.join('\n'))
+			data: new TextEncoder().encode(sections.join('\n\n'))
 		});
 	const oversized = () => ({
 		entries: [],

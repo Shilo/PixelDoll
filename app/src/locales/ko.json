@@ -1341,7 +1341,8 @@
 		"notes": {
 			"title": "내보내기 참고 사항",
 			"artworkWarning": "확인이 필요한 아트워크가 있어요. 사용 전에 내보내기 참고 사항을 보세요.",
-			"checkArtwork": "사용 전에 이 아트워크를 확인해 주세요: {names}.",
+			"acceptedArtwork": "수락한 아트워크 점검 항목",
+			"acceptedFinding": "{item}({view}): {reason}",
 			"checkBody": "몸체 프레임을 확인해 주세요: {names}.",
 			"rigIssue": "{move} {direction} 방향",
 			"missingRpg": "걷기 시트에 빠진 아트워크가 있어요.",

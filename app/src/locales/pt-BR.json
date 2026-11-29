@@ -1387,7 +1387,8 @@
 		"notes": {
 			"title": "Notas de exportação",
 			"artworkWarning": "Parte da arte precisa de revisão. Consulte as notas de exportação antes de usá-la.",
-			"checkArtwork": "Confira esta arte antes de usá-la: {names}.",
+			"acceptedArtwork": "Observações de arte aceitas",
+			"acceptedFinding": "{item} ({view}): {reason}",
 			"checkBody": "Confira os quadros do corpo: {names}.",
 			"rigIssue": "{move} na direção {direction}",
 			"missingRpg": "Parte da arte está ausente nas folhas de caminhada.",

@@ -13,7 +13,7 @@ import { decodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { baseHashOf, cellHash } from '../../src/lib/rig/rig.ts';
 import { defaultExportSettings } from '../../src/lib/store/export-settings.ts';
 import { readCharacterZip } from '../../src/lib/store/import.ts';
-import { CURRENT_FORMAT, type Project } from '../../src/lib/store/manifest.ts';
+import { CURRENT_FORMAT, type ItemQa, type Project } from '../../src/lib/store/manifest.ts';
 import { unzip } from '../../src/lib/store/zip.ts';
 
 async function project(): Promise<Project> {
@@ -165,6 +165,112 @@ const exportOptions = {
 	baked: true
 };
 
+function acceptedQa(clips: ItemQa['clips']): ItemQa {
+	return { ...acceptedSummary, cells: {}, clips, rerolls: 0 };
+}
+
+const acceptedSummary = {
+	status: 'accepted',
+	minKeyKept: 1,
+	maxKeyOutside: 0,
+	minAreaRatio: 1,
+	maxAreaCV: 0,
+	maxPaletteDist: 0,
+	clipPx: 0
+} as const;
+
+test('layered ZIP and Project folder carry the same scoped accepted artwork findings', async () => {
+	const source = await project();
+	const [, hair, hat] = source.manifest.items;
+	source.manifest.rig.animations[0].exportId = 'rest-loop';
+	hair.exportId = 'curly-hair';
+	hair.standing = 'idle';
+	hair.qa = acceptedQa({ 'idle/south': { ...acceptedSummary, detailReviewFrames: 1, clipPx: 1 } });
+	hair.designWarnings = [
+		'D1 keyframe rest/south/0: 18 % gray smudges in a colorful design',
+		'D1 keyframe idle/north/0: a dark patch not seen in the other views, possibly not part of the design',
+		'global design note containing private-prompt-sentinel'
+	];
+	hat.qa = acceptedQa({ 'idle/south': { ...acceptedSummary, status: 'warn', fillReviewClips: 1 } });
+	const options = { ...exportOptions, engine: 'godot' as const, baked: false };
+	const zip = await buildExport(source, options);
+	const folder = await buildExport(source, { ...options, layout: 'folder', baked: true });
+	if (zip.kind !== 'requested' || folder.kind !== 'requested') throw new Error('Export failed.');
+	expect(zip.appearanceNotes).toEqual(folder.appearanceNotes);
+	expect(zip.appearanceNotes?.map(({ display }) => display.vars)).toMatchObject(
+		Array.from({ length: 2 }, () => ({
+			item: 'hair',
+			view: { vars: { move: { move: 'idle' }, direction: { direction: 'south' } } }
+		}))
+	);
+	const entry = (await unzip(zip.zip!)).get('Export notes.txt');
+	const folderEntry = folder.entries.find(({ name }) => name === 'Export notes.txt');
+	expect(folderEntry?.data).toEqual(entry);
+	expect(folder.retime?.('2026-02-02T00:00:00.000Z')?.at(-1)).toEqual(folderEntry);
+	expect(new TextDecoder().decode(entry)).toBe(
+		'Accepted artwork findings\n' +
+			'hair (curly-hair), rest-loop facing south: The design has gray smudges\n' +
+			'hair (curly-hair), rest-loop facing south: A detail of the design is missing or recolored in some frames'
+	);
+	expect(zip.warnings).toEqual([]);
+});
+
+test.each(['rpg-maker', 'rpg-maker-xp'] as const)(
+	'%s reports findings only where the written composite contains the art',
+	async (engine) => {
+		const source = await project();
+		const { rig, items } = source.manifest;
+		rig.directions = [
+			{ id: 'south' },
+			{ id: 'east' },
+			{ id: 'north' },
+			{ id: 'west', mirrorOf: 'east' }
+		];
+		rig.animations[0] = { ...rig.animations[0], id: 'default', kind: 'state' };
+		rig.animations.push(
+			{ ...rig.animations[0], id: 'hit', kind: 'move' },
+			{
+				id: 'walk',
+				kind: 'move',
+				cells: 5,
+				loop: true,
+				frames: Array.from({ length: 5 }, (_, cell) => ({ cell, ms: 100 }))
+			}
+		);
+		for (const item of items) {
+			const south = item.layers[0].cells!.idle.south;
+			item.layers[0].cells = {
+				default: { south, east: south, north: south },
+				hit: { south },
+				walk: { south: Array.from({ length: 5 }, () => south![0]) }
+			};
+		}
+		items[1].qa = acceptedQa({
+			'default/south': { ...acceptedSummary, detailReviewFrames: 1 },
+			'hit/south': { ...acceptedSummary, fillReviewClips: 1 },
+			'walk/south': { ...acceptedSummary, fillReviewClips: 1 }
+		});
+		const shown = await buildExport(source, {
+			...exportOptions,
+			engine,
+			look: { items: { hair: 'hair' }, variants: {} }
+		});
+		if (shown.kind !== 'requested') throw new Error('Export failed.');
+		expect(shown.appearanceNotes?.map(({ text }) => text)).toEqual([
+			'hair (hair), standing facing south: A detail of the design is missing or recolored in some frames'
+		]);
+		expect(shown.warnings.join('\n')).toContain('hit is left out');
+		// The hat is opaque over every hair pixel in this synthetic outfit.
+		const covered = await buildExport(source, {
+			...exportOptions,
+			engine,
+			look: { items: { hair: 'hair', head: 'hat' }, variants: {} }
+		});
+		if (covered.kind !== 'requested') throw new Error('Export failed.');
+		expect(covered.appearanceNotes).toEqual([]);
+	}
+);
+
 test.each([
 	'generic',
 	'godot',
@@ -247,6 +353,9 @@ test('a missing equipment frame is left empty without losing the rest of the exp
 	const cells = source.manifest.items[1].layers[0].cells!.idle!.south!;
 	const missing = `sha256:${'a'.repeat(64)}` as const;
 	cells[0] = missing;
+	source.manifest.items[1].qa = acceptedQa({
+		'idle/south': { ...acceptedSummary, detailReviewFrames: 1 }
+	});
 	source.manifest.rig.rest = { north: { image: missing, keypoints: [] } };
 	source.manifest.items[1].dressed = { south: missing };
 	const result = await buildExport(source, { ...exportOptions, engine: 'generic' });
@@ -259,6 +368,7 @@ test('a missing equipment frame is left empty without losing the rest of the exp
 	const notes = new TextDecoder().decode((await unzip(result.zip!)).get('Export notes.txt'));
 	expect(notes).toContain('Missing body reference images');
 	expect(notes).toContain('hair: Missing reference images');
+	expect(notes).not.toContain('Accepted artwork findings');
 	expect(cells[0]).toBe(missing);
 	expect(source.manifest.rig.rest.north?.image).toBe(missing);
 	expect(source.manifest.items[1].dressed.south).toBe(missing);

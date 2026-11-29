@@ -258,6 +258,7 @@
 		files: string[];
 		warnings: string[];
 		warningMessages?: Map<string, Message>;
+		appearanceNotes: { text: string; display: Message }[];
 		kind: 'requested' | 'recovery' | 'failed';
 		problem?: string;
 		problemMessage?: Message;
@@ -322,13 +323,6 @@
 				: t('export.outfits.current')
 	);
 	const items = $derived(m ? m.items.filter((i) => i.slot !== 'body') : []);
-	const reviewItems = $derived(
-		m
-			? m.items
-					.filter((i) => i.designWarnings?.length || (i.qa && i.qa.status !== 'pass'))
-					.map((i) => i.name)
-			: []
-	);
 	const PLAY_ONCE = $derived(t('export.settings.playOnce'));
 	const DRESSED_SHEETS = $derived(t('export.settings.dressed'));
 	const ACTION_LAYERS = $derived(t('export.settings.actionLayers'));
@@ -634,6 +628,7 @@
 					files: r.entries.map((x) => x.name),
 					warnings: r.warnings,
 					warningMessages: r.kind === 'failed' ? undefined : r.warningMessages,
+					appearanceNotes: r.kind === 'requested' ? (r.appearanceNotes ?? []) : [],
 					kind: r.kind,
 					problem: r.problem,
 					problemMessage: r.problemMessage,
@@ -657,6 +652,7 @@
 					zip: null,
 					files: [],
 					warnings: [],
+					appearanceNotes: [],
 					kind: 'failed',
 					problem: 'Could not prepare this export.',
 					problemMessage: message('export.problem.prepareFailed'),
@@ -673,7 +669,12 @@
 	const kb = $derived(result?.zip ? Math.max(1, Math.round(result.zip.length / 1024)) : null);
 	const pendingExport = $derived((busy && ready) || saving || refreshing);
 	const hasNotes = $derived(
-		!!(reviewItems.length || gaps.length || result?.warnings.length || result?.rigIssues.length)
+		!!(
+			result?.appearanceNotes.length ||
+			gaps.length ||
+			result?.warnings.length ||
+			result?.rigIssues.length
+		)
 	);
 	const problem = $derived(
 		result ? (result.problemMessage ? displayMessage(result.problemMessage) : result.problem) : ''
@@ -1068,7 +1069,7 @@
 									}
 								)}
 							</p>{/if}
-						{#if reviewItems.length || result.rigIssues.length}
+						{#if result.appearanceNotes.length || result.rigIssues.length}
 							<p class="bu-notice" data-size="compact" data-tone="warning">
 								<TriangleAlert size={14} aria-hidden="true" /><span
 									>{t('export.notes.artworkWarning')}</span
@@ -1079,9 +1080,14 @@
 							<details class="disclosure" bind:this={notesDetails}>
 								<summary><ChevronRight size={14} />{t('export.notes.title')}</summary>
 								<div class="small">
-									{#if reviewItems.length}<p>
-											{displayNote(message('export.notes.checkArtwork', { names: reviewItems }))}
-										</p>{/if}
+									{#if result.appearanceNotes.length}
+										<p>{t('export.notes.acceptedArtwork')}</p>
+										<ul>
+											{#each result.appearanceNotes as finding (finding.text)}
+												<li>{displayNote(finding.display)}</li>
+											{/each}
+										</ul>
+									{/if}
 									{#if result.rigIssues.length}<p>
 											{displayNote(message('export.notes.checkBody', { names: result.rigIssues }))}
 										</p>{/if}
