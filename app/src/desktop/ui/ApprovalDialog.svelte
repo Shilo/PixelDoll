@@ -1,0 +1,81 @@
+<script lang="ts">
+	import { formatNumber, t } from 'svelte-whisper';
+	import { desktopText as text } from '../../locales/desktop/index.ts';
+	import ConfirmDialog from '../../studio/ConfirmDialog.svelte';
+
+	let {
+		approval,
+		answer
+	}: {
+		approval: {
+			id: string;
+			purpose: string;
+			generations: number;
+			usd?: number;
+			clientLabel?: string;
+		};
+		answer: (approved: boolean) => void;
+	} = $props();
+
+	let answered = false;
+	const requester = $derived(approval.clientLabel?.trim());
+	const gens = $derived(
+		text('upToGens', {
+			gens: text(approval.generations === 1 ? 'generation' : 'generations', {
+				count: formatNumber(approval.generations)
+			})
+		})
+	);
+	const cost = $derived(
+		approval.usd === undefined
+			? gens
+			: text('costWithUsd', {
+					gens,
+					usd: formatNumber(approval.usd, {
+						style: 'currency',
+						currency: 'USD',
+						currencyDisplay: 'code',
+						maximumFractionDigits: 4
+					})
+				})
+	);
+
+	function respond(approved: boolean) {
+		if (answered) return;
+		answered = true;
+		answer(approved);
+	}
+</script>
+
+<ConfirmDialog
+	title={text('approveTitle')}
+	action={text('approve', { cost })}
+	cancel={t('common.cancel')}
+	onconfirm={() => respond(true)}
+	oncancel={() => respond(false)}
+>
+	<p class="requester">
+		{text('requestFrom', {
+			app: requester && requester !== 'AI app' ? requester : text('genericRequester')
+		})}
+	</p>
+	<p class="purpose">
+		{text('purposeProvided')}<br />
+		<bdi>{approval.purpose}</bdi>
+	</p>
+	{#snippet actionButton(label, disabled, activate)}
+		<button type="button" class="bu-btn" data-variant="primary" {disabled} onclick={activate}>
+			{label}
+		</button>
+	{/snippet}
+</ConfirmDialog>
+
+<style>
+	.purpose,
+	.purpose {
+		overflow-wrap: anywhere;
+	}
+	.requester {
+		padding-block-start: var(--bu-space-2);
+	}
+</style>

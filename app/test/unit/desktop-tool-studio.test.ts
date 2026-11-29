@@ -1,0 +1,242 @@
+import { readFile } from 'node:fs/promises';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { mcpResult } from '../../src/desktop/mcp-result.ts';
+import { loadFixture } from '../../src/lib/compose/fixture.ts';
+import { queue, type JobRec } from '../../src/lib/pixellab/queue.ts';
+import type { Project } from '../../src/lib/store/manifest.ts';
+import type { Message } from '../../src/lib/message.ts';
+import * as evidence from '../../src/studio/automation/evidence.ts';
+import { callTool } from '../../src/studio/automation/tools.ts';
+
+const { doc, openProject, view, paidActivity, gens, commit, redo, undo, save, download } =
+	vi.hoisted(() => {
+		const doc = {
+			id: 'fixture:s2',
+			loading: false,
+			error: '',
+			variants: {},
+			items: {},
+			drafts: {},
+			undo: [] as { label: Message }[],
+			redo: [] as { label: Message }[]
+		};
+		return {
+			doc,
+			gens: [] as {
+				draft: { rigId: string; spec: { id: string; slot: string } };
+				phase: 'review';
+			}[],
+			commit: vi.fn(),
+			view: { project: null as Project | null, items: {} },
+			paidActivity: vi.fn(),
+			redo: vi.fn<(onApplied?: () => void) => Promise<void>>(),
+			undo: vi.fn<(onApplied?: () => void) => Promise<void>>(),
+			save: vi.fn(),
+			download: vi.fn(),
+			openProject: vi.fn(async (id: string) => {
+				doc.id = id;
+			})
+		};
+	});
+vi.mock('../../src/lib/app.svelte.ts', () => ({ app: {} }));
+vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
+vi.mock('../../src/studio/download.svelte.ts', () => ({ downloadCharacterZip: download }));
+vi.mock('../../src/studio/automation/paid/index.ts', () => ({ paidActivity }));
+vi.mock('../../src/studio/state.svelte.ts', () => ({
+	DEMO: 'fixture:s2',
+	commit,
+	creates: [],
+	doc,
+	gens,
+	moving: { queued: [], spec: null },
+	openingProjectId: () => '',
+	openProject,
+	paidStudioReady: () => true,
+	prepareWorkspaceExport: save,
+	readCharacterForExport: () => ({ project: view.project }),
+	redo,
+	store: {
+		get project() {
+			return view.project;
+		},
+		projects: [{ id: 'fixture:s2' }, { id: 'rig-other' }]
+	},
+	undo,
+	view
+}));
+
+beforeEach(() => {
+	doc.id = 'fixture:s2';
+	doc.undo = [];
+	doc.redo = [];
+	vi.resetAllMocks();
+	openProject.mockImplementation(async (id: string) => {
+		doc.id = id;
+	});
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+async function openDemoFixture() {
+	const fixture = new URL('../../public/fixtures/s2/', import.meta.url);
+	const project = await loadFixture((file) => readFile(new URL(file, fixture)));
+	view.project = project;
+	view.items = { body: project.manifest.rig.baseItem };
+	return project;
+}
+
+test('renders real demo frames and checks that another client cannot edit the wrong character', async () => {
+	const project = await openDemoFixture();
+	const { signal } = new AbortController();
+	const result = await callTool(
+		'render_frames',
+		{
+			characterId: doc.id,
+			move: 'walk',
+			directions: ['south', 'west'],
+			frames: [0]
+		},
+		signal,
+		'first'
+	);
+	expect(result.data).toMatchObject({ characterId: 'fixture:s2', move: 'walk', loop: true });
+	expect(result.images).toHaveLength(1);
+	const page = result.images![0].page;
+	expect(page.columns).toEqual(['south', 'west']);
+	expect(page.rows).toHaveLength(1);
+	for (const cell of page.rows[0].cells) {
+		expect(cell.covered).toBe(true);
+		expect(cell.measured?.box).toBeTruthy();
+	}
+
+	const slot = project.manifest.slots.find(({ class: kind }) => kind !== 'base')!.id;
+	gens.push({ draft: { rigId: doc.id, spec: { id: 'draft-one', slot } }, phase: 'review' });
+	await callTool('set_outfit', { characterId: doc.id, wear: ['draft-one'] }, signal, 'first');
+	expect(doc.drafts).toEqual({ [slot]: 'draft-one' });
+	expect(commit).not.toHaveBeenCalled();
+	gens.length = 0;
+
+	await callTool('open_character', { characterId: 'rig-other' }, signal, 'second');
+	await expect(
+		callTool('set_outfit', { characterId: 'fixture:s2' }, signal, 'first')
+	).rejects.toThrow('is not the open character');
+	expect(openProject).toHaveBeenCalledOnce();
+});
+
+test('can return the worn and source sheets by evidence index within the MCP image cap', async () => {
+	const project = await openDemoFixture();
+	const item = project.manifest.items.find(({ id }) => id === 'sword_steel')!;
+	item.dressed = { south: project.images.keys().next().value! as `sha256:${string}` };
+	const { signal } = new AbortController();
+	const args = {
+		characterId: doc.id,
+		itemId: item.id,
+		move: 'walk',
+		directions: ['south'],
+		frames: [0],
+		source: true
+	};
+	const encode = vi.spyOn(evidence, 'encodeSheet').mockResolvedValue('cG5n');
+	const all = await callTool('inspect_item', args, signal);
+	expect(all.images?.map(({ page }) => page.kind)).toEqual(['item', 'worn', 'source']);
+	await expect(mcpResult(all)).resolves.toMatchObject({
+		content: [{ type: 'text' }, { type: 'image' }, { type: 'text' }]
+	});
+	expect(encode).toHaveBeenCalledExactlyOnceWith(all.images![0].page);
+
+	for (const [imageIndex, kind] of [
+		[1, 'worn'],
+		[2, 'source']
+	] as const) {
+		encode.mockClear();
+		const result = await callTool('inspect_item', { ...args, imageIndex }, signal);
+		expect(result.images?.map(({ page }) => page.kind)).toEqual([kind]);
+		expect(result.data).toMatchObject({
+			evidence: [{ kind: 'item' }, { kind: 'worn' }, { kind: 'source' }]
+		});
+		await expect(mcpResult(result)).resolves.toMatchObject({
+			content: [{ type: 'text' }, { type: 'image' }]
+		});
+		expect(encode).toHaveBeenCalledExactlyOnceWith(result.images![0].page);
+	}
+
+	encode.mockResolvedValue('a'.repeat(100 * 1024));
+	const large = await callTool('inspect_item', { ...args, imageIndex: 2 }, signal);
+	await expect(mcpResult(large)).resolves.toMatchObject({
+		content: [{ type: 'text' }, { type: 'text', text: expect.stringContaining('omittedImages') }]
+	});
+	await expect(callTool('inspect_item', { ...args, imageIndex: 3 }, signal)).rejects.toThrow(
+		'imageIndex'
+	);
+});
+
+test.each(['undo', 'redo'] as const)(
+	'%s requires Studio to confirm that the step applied',
+	async (name) => {
+		await openDemoFixture();
+		const run = name === 'undo' ? undo : redo;
+		const { signal } = new AbortController();
+		const args = { characterId: doc.id };
+		const entry = { label: { key: 'common.undo' } as Message };
+		doc[name] = [entry];
+		run.mockImplementationOnce(async () => {
+			// An obsolete step is dropped after Studio refuses it.
+			doc[name] = [];
+		});
+		await expect(callTool(name, args, signal)).rejects.toMatchObject({ code: 'failed' });
+		expect(save).not.toHaveBeenCalled();
+
+		doc[name] = [entry];
+		run.mockImplementationOnce(async (applied) => {
+			doc[name] = [];
+			doc[name === 'undo' ? 'redo' : 'undo'] = [entry];
+			applied?.();
+		});
+		await expect(callTool(name, args, signal)).resolves.toMatchObject({ data: { saved: true } });
+		expect(save).toHaveBeenCalledOnce();
+	}
+);
+
+test.each([
+	['saved', 'started'],
+	['recovery', 'recovery_started'],
+	['pending', 'pending'],
+	['failed', 'failed']
+])('reports export download status %s as %s', async (status, result) => {
+	const { signal } = new AbortController();
+	const args = { characterId: doc.id };
+	download.mockResolvedValue(status);
+	await expect(callTool('export_character', args, signal)).resolves.toEqual({
+		data: { ...args, result }
+	});
+});
+
+test('only returns queue jobs tied to the caller’s paid receipts', async () => {
+	const job = {
+		id: 'job-one',
+		state: 'running',
+		activityScope: 'paid:one',
+		label: 'Creating item',
+		gens: 1,
+		usd: 0.01,
+		jobs: []
+	} as unknown as JobRec;
+	const snapshot = queue.snapshot();
+	const mock = vi.spyOn(queue, 'snapshot').mockReturnValue({ ...snapshot, jobs: [job] });
+	paidActivity.mockImplementation(async (session) => ({
+		agentWork: session === 'first' ? [{ activityId: 'paid:one', outcome: 'running' }] : [],
+		budget: null
+	}));
+	const { signal } = new AbortController();
+	try {
+		const args = { ids: [job.id] };
+		const result = await callTool('get_activity', args, signal, 'first');
+		expect(result.data).toMatchObject({ matched: [{ id: job.id }], stillRunning: true });
+		expect(paidActivity).toHaveBeenCalledWith('first', [job.id, job.activityScope], [job.id]);
+		await expect(callTool('get_activity', args, signal, 'second')).rejects.toMatchObject({
+			code: 'not_found'
+		});
+	} finally {
+		mock.mockRestore();
+	}
+});

@@ -1,0 +1,41 @@
+# Desktop MCP bridge
+
+The package, library, and console executable are named `pixeldoll-mcp`, `pixeldoll_mcp`, and `pixeldoll-mcp`, respectively.
+
+```rust
+use pixeldoll_mcp::{Broker, BridgeError, Call};
+
+// Start on the GUI's Tokio runtime, after single-instance arbitration.
+let broker = Broker::new()?; // Result<Broker, BridgeError>
+let call = broker.next().await; // Option<Call>
+// Call has public String fields id, session, name and a serde_json::Value arguments field.
+if let Some(call) = call {
+    broker.reply(&call.id, result).await?; // result is a serde_json::Value
+}
+```
+
+Wrap the broker in an `Arc` to share it across GUI commands. Keep one pending consumer of `next` to receive calls in queue order. `reply` accepts a complete MCP call result object with `content` and optional `isError`. Replies for requests that timed out or disconnected return `BridgeError::UnknownCall`. They can be discarded because the Studio job and receipt have their own lifetime.
+
+The renderer should poll continuously and dispatch ordinary calls asynchronously. The broker also emits two control events through `next`. Both carry `arguments: {}` and require no reply.
+
+- `$cancel` carries the original call ID and session. Abort renderer work waiting to begin. A started paid job may still have an Activity entry and receipt.
+- `$session.closed` carries a fresh ID and the closing session ID. Clear that session's grants and cancel its queued work. The companion sends this event on orderly stdio shutdown after it dispatched work. An abrupt exit still cancels pending calls when their IPC connections close.
+
+`broker.set_enabled(enabled: bool) -> Result<(), BridgeError>` persists the explicit connection choice. Call it with `true` only after the owner opts in via the GUI. For Disconnect, call it with `false` before removing registration entries. The crate also exports `set_enabled(enabled: bool) -> Result<(), BridgeError>`, `is_enabled() -> Result<bool, BridgeError>`, and `state_directory() -> Result<PathBuf, BridgeError>` for native integration. Remove the file `enabled-v1` in that directory on uninstall. Consent survives ordinary app quit so an approved AI host can reopen the app. A missing marker means disabled.
+
+The shell builds a GUI executable named `pixeldoll.exe` on Windows and `pixeldoll` elsewhere, installed as a sibling of the console executable. The companion invokes it directly with `--mcp-hidden`. The shell owns instance arbitration and decides how to handle a duplicate hidden launch without changing a visible window. Both binaries should run as the installing user.
+
+The console binary uses `pixeldoll_mcp::serve_stdio().await -> Result<(), BridgeError>`. Catalog discovery works while the GUI is closed and before consent is granted. Calls require consent and a compatible broker.
+
+## Transport and trust
+
+- Windows rejects remote named-pipe connections and restricts the pipe DACL to the interactive logon SID. Both ends compare peer logon SIDs and the peer process image with the expected installed sibling. The Windows consent directory is `%LOCALAPPDATA%\PixelDoll MCP`, created with a per-user ACL.
+- Unix uses a mode-0700 rendezvous directory, a mode-0600 socket, a listener lock and kernel peer credentials. Linux and macOS additionally verify the peer executable. The consent directory is `PixelDoll MCP` under the platform's local application data directory.
+- An AI client authorizes itself by invoking the installed companion under the user's account. The installation and user account are the trust boundary. An arbitrary process with the same OS account can invoke that binary while access is enabled, and can modify user-owned files. Studio remains responsible for paid approvals, budget limits and receipts.
+- Each tool call uses its own connection. Cold startup is bounded to 20 seconds and a dispatched call to 120 seconds. Frames are length-prefixed and limited to 64 KiB for calls and 2 MiB for replies. Use bounded previews for images and use Activity polling for longer jobs. After a lost result, a later call opens a fresh connection. Check Activity for the original call's outcome.
+- The GUI starts without inheriting the MCP console or stdio. On Windows the launcher requests job breakaway where allowed. If the host job forbids breakaway, a detached child can still be subject to the host's job lifetime. An independently opened GUI is outside that launch relationship. On Unix the GUI starts in its own session.
+- Local diagnostics keep the last static bridge error in `last-error.log` under the private state directory once it exists. Request data, reply data, and process paths are excluded.
+
+## Test isolation
+
+Build both binaries with `test-isolation` (enable `pixeldoll-mcp/test-isolation` in the GUI crate) to require an existing absolute directory in `PIXELDOLL_DESKTOP_TEST_ROOT`. Consent and diagnostics live under its `mcp` subdirectory. The endpoint uses a root-derived test namespace separate from the production namespace. Production builds ignore this variable.

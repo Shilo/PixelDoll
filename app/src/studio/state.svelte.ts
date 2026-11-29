@@ -1346,32 +1346,49 @@ function bump() {
 }
 /** A delete is undone by its recovery entry, not by a dress snapshot: it is the last step, so every older step is only
  *  reachable after the thing is back. Redo is cleared rather than replaying a deletion. */
-export async function undo() {
+export async function undo(
+	/* @automation-only */ onApplied?: () => void /* @end-automation-only */
+) {
 	const e = doc.undo.at(-1);
 	if (!e || waitForStep()) return;
 	if (e.trash) {
 		const id = doc.id;
 		// The step stays on its stack while the restore runs; a restore drops it (dropTrashSteps), a refusal keeps it.
 		await whileStepping(async () => {
-			if (await restoreDeleted(e.trash!)) historyOf(id).redo = [];
+			if (await restoreDeleted(e.trash!)) /* @automation-only */ {
+				/* @end-automation-only */
+				historyOf(id).redo = [];
+				/* @automation-only */
+				onApplied?.();
+			} /* @end-automation-only */
 		});
 		return;
 	}
-	if (e.edit) return applyEdit(e, false);
+	if (e.edit)
+		return applyEdit(e, false /* @automation-only */, onApplied /* @end-automation-only */);
 	const back = snap();
 	doc.undo = doc.undo.slice(0, -1);
 	restore(e);
 	doc.redo = [...doc.redo, { label: e.label, snap: back, from: slotsNow() }];
+	/* @automation-only */
+	onApplied?.();
+	/* @end-automation-only */
 }
-export async function redo() {
+export async function redo(
+	/* @automation-only */ onApplied?: () => void /* @end-automation-only */
+) {
 	const e = doc.redo.at(-1);
 	if (!e || waitForStep()) return;
-	if (e.edit) return applyEdit(e, true);
+	if (e.edit)
+		return applyEdit(e, true /* @automation-only */, onApplied /* @end-automation-only */);
 	if (!e.snap) return;
 	const back = snap();
 	doc.redo = doc.redo.slice(0, -1);
 	restore(e);
 	doc.undo = [...doc.undo, { label: e.label, snap: back, from: slotsNow() }];
+	/* @automation-only */
+	onApplied?.();
+	/* @end-automation-only */
 }
 /** A step that writes the saved record is running: the next Undo or Redo waits for it instead of overtaking it. */
 let stepping = false;
@@ -1424,7 +1441,11 @@ function clearRedo(id: string) {
  *  the write lands, so a write that fails or never finishes never loses it. A finished Redo always rejoins Undo; a finished
  *  Undo joins Redo unless a new action cleared Redo meanwhile. The history is the character's own, also when another
  *  character was opened meanwhile. */
-function applyEdit(e: UndoStep, redoing: boolean) {
+function applyEdit(
+	e: UndoStep,
+	redoing: boolean /* @automation-only */,
+	onApplied?: () => void /* @end-automation-only */
+) {
 	const id = doc.id,
 		[from, to] = redoing ? (['redo', 'undo'] as const) : (['undo', 'redo'] as const),
 		clears = redoClears.get(id) ?? 0;
@@ -1434,6 +1455,9 @@ function applyEdit(e: UndoStep, redoing: boolean) {
 			without(id, from, e)();
 			const history = historyOf(id);
 			if (redoing || (redoClears.get(id) ?? 0) === clears) history[to] = [...history[to], e];
+			/* @automation-only */
+			onApplied?.();
+			/* @end-automation-only */
 		},
 		without(id, from, e)
 	);
@@ -4331,6 +4355,12 @@ const saveGens = () =>
 const runningGens = new SvelteSet<string>();
 const generationControllers = new Map<string, AbortController>();
 const generationRuns = new Map<string, Promise<void>>();
+/* @automation-only */
+export const paidItemCompletion = (id: string) =>
+	import.meta.env.MODE === 'desktop' || import.meta.env.MODE === 'webmcp'
+		? generationRuns.get(id)
+		: undefined;
+/* @end-automation-only */
 const cancellationRequested = new Set<string>();
 let loading: Promise<void> | null = null,
 	gensReady = false,
@@ -4342,6 +4372,13 @@ let loading: Promise<void> | null = null,
 	mirrorAt = 0;
 let itemStarting = $state(0);
 let studioStartup = $state<'loading' | 'ready' | 'failed'>('loading');
+/* @automation-only */
+export const paidStudioReady = () =>
+	(import.meta.env.MODE === 'desktop' || import.meta.env.MODE === 'webmcp') &&
+	studioStartup === 'ready' &&
+	!hmrReloading &&
+	!doc.loading;
+/* @end-automation-only */
 // A failed read rejects: an empty list would let the next save overwrite the stored drafts and cleanUp prune their records.
 const readGens = async () =>
 	uniqueBy(
@@ -4510,6 +4547,9 @@ interface ItemAttemptConsent {
 	keyRevision?: number;
 	joints?: ItemJointQuote;
 	replaces?: { id: string; reviewed: string };
+	/* @automation-only */
+	paidScope?: string;
+	/* @end-automation-only */
 }
 export async function startItem(input: NewItemInput, consent?: ItemAttemptConsent) {
 	if (hmrReloading) return false;
@@ -4608,6 +4648,13 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 		status: GENERATION_PHASES.starting,
 		requestText: REQUEST_TEXT
 	});
+	/* @automation-only */
+	if (
+		(import.meta.env.MODE === 'desktop' || import.meta.env.MODE === 'webmcp') &&
+		consent?.paidScope
+	)
+		g.draft.activityScope = consent.paidScope;
+	/* @end-automation-only */
 	const index = replaced ? gens.indexOf(replaced) : -1;
 	if (replaced) gens.splice(index, 1, g);
 	else gens.push(g);
@@ -5034,7 +5081,8 @@ const drop = (g: Gen) => {
 export async function acceptGen(
 	g: Gen,
 	auto = false,
-	keep?: 'finished' | 'available'
+	keep?: 'finished' | 'available' /* @automation-only */,
+	guardNavigation?: boolean /* @end-automation-only */
 ): Promise<boolean> {
 	const id = g.draft.spec.id;
 	// A background auto-save never pops Activity open in a follower tab; the draft stays ready to review there.
@@ -5069,7 +5117,11 @@ export async function acceptGen(
 		const worn = doc.drafts[item.slot] === id;
 		await saveGens();
 		// a draft saving itself never cancels the open of another character the user just started
-		if (auto ? viewing(g.draft.rigId) : doc.id === g.draft.rigId) {
+		if (
+			auto /* @automation-only */ || guardNavigation /* @end-automation-only */
+				? viewing(g.draft.rigId)
+				: doc.id === g.draft.rigId
+		) {
 			if (ui.selected === `gen:${id}`) ui.selected = item.id;
 			await openProject(
 				doc.id,
@@ -5082,7 +5134,12 @@ export async function acceptGen(
 		if (replaced) {
 			await repointItem(g.draft.rigId, replaced.id, item.id);
 			// The open character updates its live outfit too; a closed one changes only in its stored record.
-			if (doc.id === g.draft.rigId && itemById(replaced.id)) await removeItem(replaced.id);
+			if (
+				doc.id === g.draft.rigId &&
+				itemById(replaced.id) /* @automation-only */ &&
+				(!guardNavigation || viewing(g.draft.rigId)) /* @end-automation-only */
+			)
+				await removeItem(replaced.id);
 			else await trashStoredItem(g.draft.rigId, replaced.id, replaced.name);
 		}
 		if (doc.id !== g.draft.rigId) {
@@ -5674,6 +5731,13 @@ function withActivityScope<T extends { seed: number; activityScope?: string }>(
 	spec: T,
 	kind: string
 ): T {
+	/* @automation-only */
+	if (
+		(import.meta.env.MODE === 'desktop' || import.meta.env.MODE === 'webmcp') &&
+		spec.activityScope?.startsWith('paid:')
+	)
+		return { ...spec };
+	/* @end-automation-only */
 	const prefix = `${kind}:${spec.seed}:`;
 	return {
 		...spec,

@@ -1,0 +1,165 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { JobRec } from '../../src/lib/pixellab/queue.ts';
+import { GRANT_DURATION_MS, Grant } from '../../src/studio/automation/paid/ledger.ts';
+
+beforeEach(() => {
+	vi.resetModules();
+	vi.stubEnv('MODE', 'desktop');
+});
+afterEach(() => {
+	vi.unstubAllEnvs();
+	vi.restoreAllMocks();
+});
+
+async function queueFixture(
+	api: (...args: unknown[]) => Promise<unknown>,
+	beforeSend?: () => void
+) {
+	const { Queue, authorizePaidScope } = await import('../../src/lib/pixellab/queue.ts');
+	const records = new Map<string, JobRec>();
+	let now = 100;
+	const deps = {
+		all: async () => [...records.values()].map((record) => structuredClone(record)),
+		get: async (id: string) => structuredClone(records.get(id)),
+		put: async (id: string, record: JobRec) => {
+			records.set(id, structuredClone(record));
+			if (record.state === 'submitting' && record.requestStarted) beforeSend?.();
+		},
+		api: api as <T>() => Promise<T>,
+		locks: null,
+		online: () => true,
+		now: () => now
+	};
+	const connect = async () => {
+		const queue = new Queue(deps);
+		await queue.load();
+		queue.setKey('offline-unit-test-credential');
+		queue.setBalance(
+			{
+				credits: { type: 'usd', usd: 0 },
+				subscription: {
+					type: 'generations',
+					status: 'active',
+					plan: 'Tier 3: fixture',
+					generations: 100,
+					total: 100
+				}
+			},
+			queue.key
+		);
+		return queue;
+	};
+	return { authorizePaidScope, connect, records, forward: () => (now += 60_000) };
+}
+
+const request = { method: 'POST', path: '/create-character-v3', body: { seed: 42 } } as const;
+const activityScope = 'paid:test-fixture';
+
+test('a grant expiring after the send marker is saved still prevents the POST', async () => {
+	const api = vi.fn(async () => ({}));
+	const now = Date.now();
+	const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+	const grant = new Grant(1, 5);
+	grant.activate();
+	const h = await queueFixture(api, () => {
+		clock.mockReturnValue(now + GRANT_DURATION_MS);
+	});
+	const queue = await h.connect();
+	const revoke = h.authorizePaidScope(activityScope, () => grant.active);
+	const job = await queue.enqueue(request, { activityScope });
+	await queue.tick();
+	expect(h.records.get(job.id)).toMatchObject({ state: 'canceled', requestStarted: false });
+	expect(api).not.toHaveBeenCalled();
+	expect(revoke()).toEqual({ postInvoked: false });
+});
+
+test.each([
+	{ path: '/create-character-v3', status: 429, body: { detail: 'Account is busy' } },
+	{
+		path: '/characters/animations',
+		status: 500,
+		body: { detail: 'Failed to start any animation jobs' }
+	}
+])(
+	'a $status refusal stops automation POSTs and keeps Studio retries',
+	async ({ path, status, body }) => {
+		const { ApiError } = await import('../../src/lib/pixellab/client.ts');
+		const api = vi.fn(async (_key, method) => {
+			if (method !== 'POST') return {};
+			throw new ApiError(status, 'retry', body.detail, body);
+		});
+		const posts = () => api.mock.calls.filter(([, method]) => method === 'POST');
+		const h = await queueFixture(api);
+		const queue = await h.connect();
+		const revoke = h.authorizePaidScope(activityScope, () => true);
+		const job = await queue.enqueue({ ...request, path }, { activityScope });
+		await queue.tick();
+		expect(h.records.get(job.id)).toMatchObject({ state: 'failed', requestStarted: true });
+		expect(h.records.get(job.id)?.costUnknown).toBeUndefined();
+		h.forward();
+		await queue.tick();
+		expect(posts()).toHaveLength(1);
+		expect(revoke()).toEqual({ postInvoked: true });
+		const studio = await queue.enqueue({ ...request, path, body: { seed: 43 } });
+		await queue.tick();
+		expect(h.records.get(studio.id)).toMatchObject({ state: 'queued', requestStarted: false });
+		h.forward();
+		await queue.tick();
+		expect(posts()).toHaveLength(3);
+	}
+);
+
+test('interrupted approval allows polling accepted jobs after restart but blocks unpaid stages', async () => {
+	const api = vi.fn(async (_key, method, path) => {
+		if (method === 'POST') return { background_job_id: 'fixture-job' };
+		if (path === '/background-jobs/fixture-job') return { status: 'processing' };
+		throw new Error('Unexpected mock API call');
+	});
+	const h = await queueFixture(api);
+	const original = await h.connect();
+	const revoke = h.authorizePaidScope(activityScope, () => true);
+	const job = await original.enqueue(request, { activityScope });
+	await original.tick();
+	expect(h.records.get(job.id)).toMatchObject({ state: 'running' });
+	revoke();
+	const resumed = await h.connect();
+	h.forward();
+	await resumed.tick();
+	expect(api.mock.calls.filter(([, method]) => method === 'POST')).toHaveLength(1);
+	expect(api).toHaveBeenCalledWith(
+		expect.any(String),
+		'GET',
+		'/background-jobs/fixture-job',
+		undefined,
+		undefined,
+		expect.anything()
+	);
+	await expect(
+		resumed.enqueue({ ...request, body: { seed: 43 } }, { activityScope })
+	).rejects.toThrow(/approval ended/);
+	expect((await resumed.enqueue(request, { activityScope })).id).toBe(job.id);
+});
+
+test('a lost POST remains a receipt after restart even under renewed approval', async () => {
+	const { ApiError } = await import('../../src/lib/pixellab/client.ts');
+	const api = vi.fn(async () => {
+		throw new ApiError(502, 'retry', 'mock gateway timeout');
+	});
+	const h = await queueFixture(api);
+	const original = await h.connect();
+	const revoke = h.authorizePaidScope(activityScope, () => true);
+	const job = await original.enqueue(request, { activityScope });
+	await original.tick();
+	expect(h.records.get(job.id)).toMatchObject({ state: 'lost' });
+	revoke();
+	const resumed = await h.connect();
+	const renewed = h.authorizePaidScope('paid:renewed-approval', () => true);
+	expect(await resumed.enqueue(request, { activityScope: 'paid:renewed-approval' })).toMatchObject({
+		id: job.id,
+		state: 'lost'
+	});
+	h.forward();
+	await resumed.tick();
+	expect(api).toHaveBeenCalledTimes(1);
+	renewed();
+});

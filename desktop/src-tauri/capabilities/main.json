@@ -1,0 +1,16 @@
+{
+  "identifier": "desktop-main",
+  "description": "The bundled Studio webview can use the desktop connection commands.",
+  "local": true,
+  "webviews": ["main"],
+  "permissions": [
+    "allow-desktop-next",
+    "allow-desktop-reply",
+    "allow-desktop-show",
+    "allow-desktop-clients",
+    "allow-desktop-enabled",
+    "allow-desktop-connect",
+    "allow-desktop-disconnect",
+    "allow-desktop-setup"
+  ]
+}

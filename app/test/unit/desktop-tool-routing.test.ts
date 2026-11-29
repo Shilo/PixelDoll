@@ -1,0 +1,121 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import catalog from '../../src/studio/automation/catalog.json';
+import { installAutomation } from '../../src/studio/automation/bridge.ts';
+import { callTool } from '../../src/studio/automation/tools.ts';
+
+const { handlers, activity, paidHandler } = vi.hoisted(() => ({
+	handlers: {
+		open_character: vi.fn(),
+		set_outfit: vi.fn()
+	},
+	activity: vi.fn(),
+	paidHandler: vi.fn()
+}));
+vi.mock('../../src/studio/automation/freeTools.ts', () => ({ freeTools: handlers }));
+vi.mock('../../src/studio/automation/activity.ts', () => ({ getActivity: activity }));
+vi.mock('../../src/studio/automation/paid/index.ts', () => ({
+	paidTools: { create_item: paidHandler }
+}));
+
+function deferred<T>() {
+	let resolve!: (value: T) => void;
+	const promise = new Promise<T>((done) => {
+		resolve = done;
+	});
+	return { promise, resolve };
+}
+
+afterEach(() => {
+	vi.resetAllMocks();
+	vi.unstubAllGlobals();
+});
+
+test('discovers the shared catalog and reports registrations without loading a handler', async () => {
+	const signal = new AbortController().signal;
+	const registerTool = vi.fn();
+	const browser = {} as {
+		pixeldoll?: { tools(): { name: string; inputSchema: { type: string } }[] };
+	};
+	const dataset = {};
+	vi.stubGlobal('window', browser);
+	vi.stubGlobal('document', { modelContext: { registerTool }, documentElement: { dataset } });
+	const uninstall = installAutomation();
+	try {
+		expect(browser.pixeldoll!.tools().map(({ name }) => name)).toEqual(
+			catalog.map(({ name }) => name)
+		);
+		browser.pixeldoll!.tools()[0].inputSchema.type = 'altered';
+		expect(browser.pixeldoll!.tools()[0].inputSchema.type).toBe('object');
+		await vi.waitFor(() => expect(dataset).toEqual({ webmcp: String(catalog.length) }));
+		expect(new Set(registerTool.mock.calls.map(([tool]) => tool.name)).size).toBe(catalog.length);
+		expect(registerTool.mock.calls[0][1].signal.aborted).toBe(false);
+		expect(handlers.open_character).not.toHaveBeenCalled();
+		await expect(callTool('constructor', {}, signal)).rejects.toMatchObject({ code: 'not_found' });
+	} finally {
+		uninstall();
+	}
+	expect(browser.pixeldoll).toBeUndefined();
+	expect(registerTool.mock.calls[0][1].signal.aborted).toBe(true);
+});
+
+test('validates explicit character guards and snapshots arguments before queueing calls across clients', async () => {
+	const { signal } = new AbortController();
+	await expect(callTool('set_outfit', { wear: ['hat'] }, signal)).rejects.toThrow(
+		'needs "characterId"'
+	);
+	await expect(callTool('open_character', null, signal)).rejects.toThrow('must be an object');
+	await expect(
+		callTool('open_character', { characterId: 'one', extra: true }, signal)
+	).rejects.toThrow('unknown property');
+	await expect(
+		callTool('open_character', JSON.parse('{"characterId":"one","__proto__":{}}'), signal)
+	).rejects.toThrow('unknown property');
+
+	const started = deferred<void>();
+	const finish = deferred<{ data: string }>();
+	handlers.open_character.mockImplementation(() => {
+		started.resolve();
+		return finish.promise;
+	});
+	handlers.set_outfit.mockResolvedValue({ data: 'outfit' });
+	activity.mockResolvedValue({ data: 'activity' });
+	const opening = callTool('open_character', { characterId: 'one' }, signal, 'first');
+	await started.promise;
+	const mutable = { characterId: 'one', wear: ['hat'] };
+	const editing = callTool('set_outfit', mutable, signal, 'second');
+	mutable.wear[0] = 'boots';
+	try {
+		await expect(callTool('get_activity', {}, signal, 'second')).resolves.toEqual({
+			data: 'activity'
+		});
+		expect(handlers.set_outfit).not.toHaveBeenCalled();
+	} finally {
+		finish.resolve({ data: 'opened' });
+	}
+	await expect(opening).resolves.toEqual({ data: 'opened' });
+	await expect(editing).resolves.toEqual({ data: 'outfit' });
+	expect(handlers.set_outfit).toHaveBeenCalledWith(
+		{ characterId: 'one', wear: ['hat'] },
+		signal,
+		'second'
+	);
+	expect(activity).toHaveBeenCalledWith({}, signal, 'second');
+});
+
+test('cancels queued tools before invoking any handler and passes the caller to paid tools', async () => {
+	const running = deferred<{ data: string }>();
+	handlers.open_character.mockReturnValue(running.promise);
+	paidHandler.mockResolvedValue({ data: 'quote' });
+	const controller = new AbortController();
+	const signal = new AbortController().signal;
+	const call = callTool('open_character', { characterId: 'one' }, signal);
+	const args = { characterId: 'one', slot: 'head', prompt: 'hat', dryRun: true };
+	const canceled = callTool('create_item', args, controller.signal, 'first');
+	controller.abort();
+	running.resolve({ data: 'opened' });
+	await call;
+	await expect(canceled).rejects.toMatchObject({ code: 'canceled' });
+	expect(paidHandler).not.toHaveBeenCalled();
+	await expect(callTool('create_item', args, signal, 'second')).resolves.toEqual({ data: 'quote' });
+	expect(paidHandler).toHaveBeenCalledWith(args, signal, 'second');
+});

@@ -1,0 +1,5 @@
+/bin/
+/bin-isolated/
+/dist-isolated/
+/dist-webmcp/
+target/

@@ -656,6 +656,13 @@
 					{/snippet}
 				</SettingsItemSegmented>
 				<div data-setting="language" tabindex="-1"><LanguagePicker settings /></div>
+				<!-- @automation-only -->
+				{#if import.meta.env.MODE === 'desktop' && '__TAURI__' in window && !workspaceCopy}
+					{#await import('../desktop/ui/ConnectAiApps.svelte') then { default: ConnectAiApps }}
+						<ConnectAiApps />
+					{/await}
+				{/if}
+				<!-- @end-automation-only -->
 				{#if tipsEnabled}
 					<SettingsItemButton
 						data-setting="tips"

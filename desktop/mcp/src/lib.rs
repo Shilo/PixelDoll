@@ -1,0 +1,57 @@
+mod broker;
+mod ipc;
+mod server;
+mod state;
+
+use std::{io, path::PathBuf};
+
+pub use broker::{Broker, Call};
+pub use server::serve_stdio;
+pub use state::{is_enabled, set_enabled, state_directory};
+
+#[derive(Debug, Clone, thiserror::Error, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BridgeError {
+    #[error("AI access is disabled. Enable it in the PixelDoll desktop app.")]
+    Disabled,
+    #[error("The PixelDoll connection could not authenticate its local peer.")]
+    Unauthorized,
+    #[error("The PixelDoll bridge version is incompatible. Reopen or reinstall PixelDoll.")]
+    Incompatible,
+    #[error(
+        "The installed PixelDoll application could not be launched. Check the desktop installation."
+    )]
+    Launch,
+    #[error("PixelDoll did not become ready in time. Open the desktop app and try again.")]
+    StartupTimeout,
+    #[error(
+        "PixelDoll disconnected during the call. Check Activity for its outcome before retrying."
+    )]
+    Disconnected,
+    #[error("PixelDoll did not answer in time. Check Activity for its outcome before retrying.")]
+    CallTimeout,
+    #[error("PixelDoll is handling too many calls. Try again shortly.")]
+    Busy,
+    #[error("The request or response exceeded the PixelDoll bridge size limit.")]
+    TooLarge,
+    #[error("The PixelDoll bridge received an invalid request or response.")]
+    InvalidMessage,
+    #[error("The PixelDoll call is no longer pending.")]
+    UnknownCall,
+    #[error("PixelDoll could not access its private connection settings.")]
+    State,
+    #[error("PixelDoll could not open its private connection.")]
+    Transport,
+    #[error("The PixelDoll MCP protocol could not start.")]
+    Protocol,
+}
+
+pub fn log_error(error: &BridgeError) {
+    state::log_error(error);
+}
+
+fn sibling(name: &str) -> io::Result<PathBuf> {
+    let mut path = std::env::current_exe()?.canonicalize()?;
+    path.set_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    Ok(path)
+}

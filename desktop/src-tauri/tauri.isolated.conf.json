@@ -1,0 +1,10 @@
+{
+  "identifier": "app.pixeldoll.desktop-test",
+  "build": {
+    "frontendDist": "../dist-isolated"
+  },
+  "bundle": {
+    "active": false,
+    "externalBin": ["../bin-isolated/pixeldoll-mcp"]
+  }
+}

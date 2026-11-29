@@ -1,7 +1,7 @@
 // Part of `npm run build` (and so CI): fails if the build folder (dist/, or an e2e run's own, dist-dir.ts) carries dev
 // or agent-key code, an .env file or a source map (file or inline). Prints file names only, never the matched content.
 // Same check as PixelLab Backpack's scripts/dist-guard.mjs.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join, sep } from 'node:path';
 import { distDir } from '../dist-dir.ts';
 import { pwaCategory, studioMusicAsset } from '../pwa-build.ts';
@@ -31,7 +31,9 @@ const MARKERS = [
 const DEV_UI = ['data-local-developer-rigs', '8-dir held dress: every direction dressed once'];
 const bad = [];
 let startupPolicies = 0;
-const dist = distDir();
+const isolatedDesktop = process.argv.includes('--desktop-isolated');
+const desktop = isolatedDesktop || process.argv.includes('--desktop');
+const dist = desktop ? `../desktop/dist${isolatedDesktop ? '-isolated' : ''}` : distDir();
 for (const rel of readdirSync(dist, { recursive: true })) {
 	const file = join(dist, rel);
 	if (!statSync(file).isFile()) continue;
@@ -62,47 +64,62 @@ for (const rel of readdirSync(dist, { recursive: true })) {
 		}
 	}
 }
-if (startupPolicies !== 1)
-	bad.push(`${join(dist, 'assets')}: missing or duplicated isolated startup policy`);
-try {
-	const worker = join(dist, 'sw.js');
-	const inventory = JSON.parse(/^const FILES = (.*);$/m.exec(readFileSync(worker, 'utf8'))?.[1]);
-	if (
-		inventory.some(({ path }) => ['releases', 'metadata'].includes(pwaCategory(path.split('?')[0])))
-	)
-		bad.push(
-			`${worker}: release notes and deployment metadata must stay outside the offline inventory`
+function checkPwa() {
+	if (startupPolicies !== 1)
+		bad.push(`${join(dist, 'assets')}: missing or duplicated isolated startup policy`);
+	try {
+		const worker = join(dist, 'sw.js');
+		const inventory = JSON.parse(/^const FILES = (.*);$/m.exec(readFileSync(worker, 'utf8'))?.[1]);
+		if (
+			inventory.some(({ path }) =>
+				['releases', 'metadata'].includes(pwaCategory(path.split('?')[0]))
+			)
+		)
+			bad.push(
+				`${worker}: release notes and deployment metadata must stay outside the offline inventory`
+			);
+		const expected = readdirSync(new URL('../src/locales/', import.meta.url))
+			.filter((name) => name.endsWith('.json') && name !== 'en.json')
+			.map((name) => name.slice(0, -5))
+			.sort();
+		const locales = inventory.filter((file) => Object.hasOwn(file, 'locale'));
+		const validHash = (file) => /^[a-f0-9]{64}$/.test(file.hash);
+		if (
+			JSON.stringify(locales.map((file) => file.locale).sort()) !== JSON.stringify(expected) ||
+			locales.some(
+				(file) =>
+					file.optional !== true || !/^assets\/[^/]+\.js$/.test(file.path) || !validHash(file)
+			) ||
+			new Set(locales.map((file) => file.path)).size !== locales.length
+		)
+			bad.push(`${worker}: expected exactly one verified optional chunk per non-English locale`);
+		const audio = inventory.filter(
+			(file) => file.optional === true && !Object.hasOwn(file, 'locale')
 		);
-	const expected = readdirSync(new URL('../src/locales/', import.meta.url))
-		.filter((name) => name.endsWith('.json') && name !== 'en.json')
-		.map((name) => name.slice(0, -5))
-		.sort();
-	const locales = inventory.filter((file) => Object.hasOwn(file, 'locale'));
-	const validHash = (file) => /^[a-f0-9]{64}$/.test(file.hash);
-	if (
-		JSON.stringify(locales.map((file) => file.locale).sort()) !== JSON.stringify(expected) ||
-		locales.some(
-			(file) => file.optional !== true || !/^assets\/[^/]+\.js$/.test(file.path) || !validHash(file)
-		) ||
-		new Set(locales.map((file) => file.path)).size !== locales.length
-	)
-		bad.push(`${worker}: expected exactly one verified optional chunk per non-English locale`);
-	const audio = inventory.filter(
-		(file) => file.optional === true && !Object.hasOwn(file, 'locale')
-	);
-	const music = audio.find((file) => studioMusicAsset.test(file.path));
-	const playback = audio.find((file) => /^assets\/[^/]+\.js$/.test(file.path));
-	if (audio.length !== 2 || !playback || !music || !audio.every(validHash))
-		bad.push(`${worker}: expected verified optional playback JavaScript and content-hashed music`);
-	const html = join(dist, 'index.html');
-	const resources = [
-		...readFileSync(html, 'utf8').matchAll(/\b(?:src|href)=["']([^"']+)["']/g)
-	].map(([, path]) => path.replace(/^\.?\//, '').split('?')[0]);
-	if ((music && resources.includes(music.path)) || (playback && resources.includes(playback.path)))
-		bad.push(`${html}: optional audio is referenced by the app shell`);
-} catch {
-	bad.push(`${join(dist, 'sw.js')}: missing or malformed offline inventory`);
+		const music = audio.find((file) => studioMusicAsset.test(file.path));
+		const playback = audio.find((file) => /^assets\/[^/]+\.js$/.test(file.path));
+		if (audio.length !== 2 || !playback || !music || !audio.every(validHash))
+			bad.push(
+				`${worker}: expected verified optional playback JavaScript and content-hashed music`
+			);
+		const html = join(dist, 'index.html');
+		const resources = [
+			...readFileSync(html, 'utf8').matchAll(/\b(?:src|href)=["']([^"']+)["']/g)
+		].map(([, path]) => path.replace(/^\.?\//, '').split('?')[0]);
+		if (
+			(music && resources.includes(music.path)) ||
+			(playback && resources.includes(playback.path))
+		)
+			bad.push(`${html}: optional audio is referenced by the app shell`);
+	} catch {
+		bad.push(`${join(dist, 'sw.js')}: missing or malformed offline inventory`);
+	}
 }
+if (desktop) {
+	const html = readFileSync(join(dist, 'index.html'), 'utf8');
+	if (existsSync(join(dist, 'sw.js')) || /rel=["']manifest|src=["'][^"']*install\.js/.test(html))
+		bad.push(`${dist}: desktop must have no PWA installation or service worker`);
+} else checkPwa();
 if (bad.length) {
 	console.error(`dist guard: ${bad.length} problem(s) in ${dist}/\n${bad.join('\n')}`);
 	process.exit(1);

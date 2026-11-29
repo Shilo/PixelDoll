@@ -7,7 +7,7 @@ import { defineConfig, normalizePath, type Plugin } from 'vite';
 import { agentApiBase, localSameOrigin, resolveAgentKey } from './agent-key.ts';
 import { appVersion } from './version.ts';
 import { randomUUID } from 'node:crypto';
-import { pwaBuild } from './pwa-build.ts';
+import { copyReleaseFiles, pwaBuild } from './pwa-build.ts';
 import { distDir } from './dist-dir.ts';
 
 // Dev-only fixtures (s1, s4rig, s5): served at /fixtures/<name>/... by the dev server, never copied into dist.
@@ -135,6 +135,11 @@ const DEBUG_LOG = ['log', 'flags', 'sanitize'].map((name) =>
 const STARTUP_UPDATE = normalizePath(
 	fileURLToPath(new URL('./src/lib/startup-update.ts', import.meta.url))
 );
+const OPTIONAL_STARTUP = [
+	'/desktop/start.ts',
+	'/desktop/approvals.ts',
+	'/studio/automation/bridge.ts'
+];
 function startupChunk() {
 	let startup: Set<string> | undefined;
 	return (
@@ -169,7 +174,15 @@ function startupPreload(): Plugin {
 					files.add(file);
 					next.imports.forEach(add);
 				};
-				chunk.dynamicImports.forEach(add);
+				for (const file of chunk.dynamicImports) {
+					const entry = bundle[file];
+					if (
+						entry?.type === 'chunk' &&
+						entry.moduleIds.some((id) => OPTIONAL_STARTUP.some((suffix) => id.endsWith(suffix)))
+					)
+						continue;
+					add(file);
+				}
 				chunk.imports.forEach((file) => files.delete(file)); // Vite already preloads the entry's static imports
 				return [...files].map((file) => ({
 					tag: 'link',
@@ -181,12 +194,56 @@ function startupPreload(): Plugin {
 	};
 }
 
+const DESKTOP_DIST = fileURLToPath(new URL('../desktop/dist/', import.meta.url));
+const WEBMCP_DIST = fileURLToPath(new URL('../desktop/dist-webmcp/', import.meta.url));
+const APP_SOURCE = normalizePath(fileURLToPath(new URL('./src/', import.meta.url)));
+
+function webSource(): Plugin {
+	return {
+		name: 'pixeldoll-web-source',
+		apply: 'build',
+		enforce: 'pre',
+		transform(source, id) {
+			if (!id.startsWith(APP_SOURCE) || !source.includes('@automation-only')) return;
+			// Remove these additions before Svelte and the bundler build their import graph and assign names.
+			const code = source
+				.replace(/\/\* @automation-only \*\/[\s\S]*?\/\* @end-automation-only \*\//g, '')
+				.replace(/<!-- @automation-only -->[\s\S]*?<!-- @end-automation-only -->/g, '');
+			if (/[@](?:end-)?automation-only/.test(code))
+				throw new Error(`Unmatched automation source markers in ${id}`);
+			return { code, map: null };
+		}
+	};
+}
+
+function desktopBuild(): Plugin {
+	let output: string;
+	return {
+		name: 'pixeldoll-desktop',
+		apply: 'build',
+		configResolved: (config) => {
+			output = resolve(config.root, config.build.outDir);
+		},
+		transformIndexHtml: {
+			order: 'pre',
+			handler: (html) =>
+				html
+					// The packaged webview receives its policy from tauri.conf.json.
+					.replace(/<meta\s+http-equiv="Content-Security-Policy"[^>]*>\s*/i, '')
+					.replace(/<link\s+rel="manifest"[^>]*>\s*/i, '')
+		},
+		writeBundle: () =>
+			copyReleaseFiles(fileURLToPath(new URL('../releases/', import.meta.url)), output)
+	};
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ command, mode }) => {
 	if (command === 'build' && mode === 'agent')
 		throw new Error('mode "agent" is dev-server only; never build with it');
 	const { version, commit } = appVersion(fileURLToPath(new URL('.', import.meta.url)));
 	const build = randomUUID();
+	const desktop = mode === 'desktop';
 	const agent = command === 'serve' && mode === 'agent',
 		envFile = agent ? agentEnvFile() : '',
 		apiBase = agent ? localApi(envFile) : undefined;
@@ -201,11 +258,13 @@ export default defineConfig(({ command, mode }) => {
 		base: './', // ponytail: relative base so GitHub Pages subpath just works
 		envDir: false, // never load .env files: nothing reaches import.meta.env, in any mode
 		plugins: [
+			!desktop && mode !== 'webmcp' && webSource(),
 			svelte(),
 			devTools(),
 			startupPreload(),
 			agent && agentKey(envFile, apiBase),
-			command === 'build' && pwaBuild({ build, version, commit })
+			desktop && desktopBuild(),
+			command === 'build' && !desktop && pwaBuild({ build, version, commit })
 		],
 		// Vite ignores only test-results/. A run with its own TEST_OUTPUT_DIR (test-results-*, as in .gitignore) streams trace
 		// files all run long; watched, they saturate the dev server's CPU and later dev-server specs time out.
@@ -213,7 +272,8 @@ export default defineConfig(({ command, mode }) => {
 		server: { watch: { ignored: ['**/test-results*/**', '**/.svelte-check/**'] } },
 		// Early observation must not import the chunk that mounts Studio or connects its generation queue.
 		build: {
-			outDir: distDir(),
+			outDir: desktop ? DESKTOP_DIST : mode === 'webmcp' ? WEBMCP_DIST : distDir(),
+			emptyOutDir: desktop || mode === 'webmcp' ? true : undefined,
 			rolldownOptions: {
 				output: {
 					codeSplitting: {

@@ -125,6 +125,10 @@ async function zipOf({ project, look, record }: DownloadSource, mark: MarkStep) 
 }
 
 const pending = new Set<string>();
+/* @automation-only */
+const reportDownloadResult =
+	import.meta.env.MODE === 'desktop' || import.meta.env.MODE === 'webmcp';
+/* @end-automation-only */
 
 function downloadFailed(
 	action: DownloadAction,
@@ -158,7 +162,10 @@ async function download(
 	build: (mark: MarkStep) => Promise<Awaited<ReturnType<typeof zipOf>> & { name: string }>
 ) {
 	const key = `${action}:${id}`;
-	if (pending.has(key)) return;
+	if (pending.has(key))
+		return /* @automation-only */ reportDownloadResult
+			? 'pending'
+			: undefined; /* @end-automation-only */
 	pending.add(key);
 	toast(message('download.preparing', { label }), { pending: true });
 	let step: DownloadStep = 'source';
@@ -169,7 +176,9 @@ async function download(
 				tone: 'danger',
 				facts: { download: action, step }
 			});
-			return;
+			return /* @automation-only */ reportDownloadResult
+				? 'failed'
+				: undefined; /* @end-automation-only */
 		}
 		step = 'save';
 		saveZip(zip, recovery ? `${name}-recovered-artwork.zip` : `${name}.pixeldoll.zip`);
@@ -181,8 +190,14 @@ async function download(
 					: message('download.started'),
 			{ tone: recovery || hasNotes ? 'warning' : 'info' }
 		);
+		/* @automation-only */
+		return reportDownloadResult ? (recovery ? 'recovery' : 'saved') : undefined;
+		/* @end-automation-only */
 	} catch (e) {
 		downloadFailed(action, label, e, step);
+		/* @automation-only */
+		return reportDownloadResult ? 'failed' : undefined;
+		/* @end-automation-only */
 	} finally {
 		pending.delete(key);
 	}

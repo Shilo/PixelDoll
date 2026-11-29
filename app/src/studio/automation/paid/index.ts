@@ -1,0 +1,493 @@
+import { app, getKeyRevision } from '../../../lib/app.svelte.ts';
+import { sha256, stableStringify } from '../../../lib/image/hash.ts';
+import { accountTier, tierDecision } from '../../../lib/pixellab/plans.ts';
+import { authorizePaidScope, live, queue } from '../../../lib/pixellab/queue.ts';
+import * as db from '../../../lib/store/db.ts';
+import type { StoredProject } from '../../../lib/store/project.ts';
+import { hasCompleteCells } from '../../../lib/dress/dress.ts';
+import type { DirectionName } from '../../../lib/store/manifest.ts';
+import { planRate, usdOf } from '../../costEstimate.ts';
+import { creates, gens, moving, paidStudioReady } from '../../state.svelte.ts';
+import {
+	AgentError,
+	checkAbort,
+	type Json,
+	type ToolHandler,
+	type ToolResult
+} from '../contract.ts';
+import { askApproval, type ApprovalAnswer } from './approval.ts';
+import { claimReceipt, Grant, receiptView, type Receipt, type Outcome } from './ledger.ts';
+import { characterPlan, equipmentPlan, itemPlan, movePlan } from './plans.ts';
+
+type Args = Record<string, unknown>;
+type Request = {
+	activityId: string;
+	answer: ApprovalAnswer | 'pending' | 'failed';
+	generations: number;
+	approxUsd: number;
+};
+type Session = {
+	grant?: Grant;
+	label?: string;
+	request?: Request;
+	pending?: AbortController;
+	refusals: number;
+};
+type StoredReceipt = Receipt & { owner: string };
+type Receipts = Record<string, StoredReceipt>;
+const sessions = new Map<string, Session>();
+const active = new Set<string>();
+const RECEIPTS = 'studio-paid-receipts';
+const BROWSER_SESSION = `webmcp:${crypto.randomUUID()}`;
+const rateUsd = (generations: number) =>
+	usdOf(generations, planRate(accountTier(app.balance) ?? 1));
+
+function sessionId(session?: string) {
+	return session || (import.meta.env.MODE === 'webmcp' ? BROWSER_SESSION : undefined);
+}
+
+/** A transport may supply a client label for the approval dialog and revoke its scope on disconnect. */
+export function labelPaidSession(id: string, label: string) {
+	sessionFor(id).label = label
+		.replace(/[\p{Cc}\p{Cf}]/gu, '')
+		.trim()
+		.slice(0, 80);
+}
+
+export function revokePaidSession(id: string) {
+	const session = sessions.get(id);
+	sessions.delete(id);
+	session?.pending?.abort();
+}
+
+export function revokeAllPaidSessions() {
+	for (const id of sessions.keys()) revokePaidSession(id);
+}
+
+function sessionFor(id: string) {
+	let session = sessions.get(id);
+	if (!session) {
+		session = { refusals: 0 };
+		sessions.set(id, session);
+	}
+	return session;
+}
+
+function budgetView(session?: Session) {
+	const grant = session?.grant;
+	return {
+		...(grant && grant.revision === getKeyRevision() && app.key && !app.keyRejected
+			? grant.view()
+			: { active: false, approved: 0, remaining: 0, expiresAt: null }),
+		request: session?.request ?? null
+	};
+}
+
+function preflight(minimumTier: number) {
+	if (!paidStudioReady())
+		throw new AgentError('Studio is still loading or unavailable. Check PixelDoll.', 'not_ready');
+	if (window.top !== window)
+		throw new AgentError('Open PixelDoll in its own window for spending.', 'not_ready');
+	if (!app.key || app.keyRejected || app.key !== queue.key)
+		throw new AgentError('Connect your PixelLab account in PixelDoll first.', 'needs_user');
+	if (queue.role === 'follower')
+		throw new AgentError('Another PixelDoll tab runs generation jobs. Use that window.', 'busy');
+	if (tierDecision(app.balance, { required: minimumTier }).kind === 'required')
+		throw new AgentError(`This requires PixelLab Tier ${minimumTier} or higher.`, 'needs_user');
+}
+
+const ask: ToolHandler = async (args, signal, session) => {
+	const id = sessionId(session);
+	if (!id) throw new AgentError('Reconnect this AI app before requesting spending.', 'not_ready');
+	checkAbort(signal);
+	preflight(0);
+	const scope = sessionFor(id);
+	if (scope.refusals >= 2)
+		throw new AgentError(
+			'The user declined twice. Ask before requesting spending again.',
+			'needs_user'
+		);
+	if (scope.pending) throw new AgentError('A spending approval is already pending.', 'busy');
+	const generations = Number(args.generations);
+	const purpose = typeof args.purpose === 'string' ? args.purpose.trim() : '';
+	if (!purpose) throw new AgentError('Explain what the generations will be used for.');
+	let grant: Grant;
+	try {
+		grant = new Grant(getKeyRevision(), generations);
+	} catch {
+		throw new AgentError(
+			'Enter a budget from 0.01 to 500 generations, with up to two decimal places.'
+		);
+	}
+	const request: Request = {
+		activityId: crypto.randomUUID(),
+		answer: 'pending',
+		generations,
+		approxUsd: rateUsd(generations)
+	};
+	const controller = new AbortController();
+	const stopWatching = queue.subscribe(({ role }) => {
+		if (role === 'follower' || grant.revision !== getKeyRevision() || app.key !== queue.key)
+			controller.abort();
+	});
+	scope.pending = controller;
+	try {
+		const decision = askApproval(
+			{
+				id: request.activityId,
+				purpose,
+				generations,
+				usd: request.approxUsd,
+				clientLabel: scope.label || (import.meta.env.MODE === 'webmcp' ? 'Browser AI' : 'AI app')
+			},
+			AbortSignal.any([signal, controller.signal])
+		);
+		scope.request = request;
+		void decision
+			.then((answer) => {
+				const valid =
+					sessions.get(id) === scope &&
+					!controller.signal.aborted &&
+					!signal.aborted &&
+					grant.revision === getKeyRevision() &&
+					!!app.key &&
+					!app.keyRejected;
+				request.answer = valid ? answer : 'canceled';
+				if (request.answer === 'allowed') {
+					grant.activate();
+					scope.grant = grant;
+				}
+				if (request.answer === 'denied' || request.answer === 'timeout') scope.refusals++;
+			})
+			.finally(() => {
+				stopWatching();
+				scope.pending = undefined;
+			});
+		return { data: { ...request, budget: budgetView(scope) } };
+	} catch {
+		stopWatching();
+		scope.pending = undefined;
+		throw new AgentError('A spending prompt could not open. Check PixelDoll.', 'needs_user');
+	}
+};
+
+const readReceipts = async () => (await db.get<Receipts>('projects', RECEIPTS)) ?? {};
+
+async function saveReceipt(key: string, receipt: StoredReceipt, patch: Partial<Receipt>) {
+	const saved = await db.update<Receipts>('projects', RECEIPTS, (rows = {}) => {
+		const current = rows[key];
+		if (current?.activityId !== receipt.activityId) return rows;
+		if (terminal(current.outcome) && patch.outcome && patch.outcome !== current.outcome)
+			return rows;
+		return { ...rows, [key]: { ...current, ...patch } };
+	});
+	return saved[key];
+}
+
+const terminal = (state: Outcome) =>
+	state === 'created' || state === 'saved' || state === 'discarded' || state === 'canceled';
+
+/** Resolve outputs from Studio's durable data and its queue ledger. Never expose API bodies or errors. */
+async function observed(receipt: StoredReceipt, finishedHere = false) {
+	if (terminal(receipt.outcome)) return receipt;
+	if (receipt.started === false)
+		return active.has(receipt.activityId) ? receipt : { ...receipt, outcome: 'canceled' as const };
+	const { characterId, activityId, kind, moveId } = receipt;
+	const jobs = queue.snapshot().jobs.filter((job) => job.activityScope === activityId);
+	const rec = await db.get<StoredProject>('projects', characterId);
+	const m = rec?.manifest;
+	const draft =
+		kind === 'item' ? gens.find((g) => g.draft.activityScope === activityId) : undefined;
+	const targetId = draft?.draft.spec.id ?? receipt.targetId;
+	const item = targetId && m?.items.find((item) => item.id === targetId);
+	const review = moveId && rec?.moveReviews?.[moveId];
+	const body = m?.items.find((item) => item.id === m.rig.baseItem);
+	const recorded = (hash: string, jobId?: string) =>
+		jobs.some(
+			(job) =>
+				`sha256:${job.requestHash}` === hash && (!jobId || job.jobs.some(({ id }) => id === jobId))
+		);
+	const directions = (receipt.price.directions ?? []) as DirectionName[];
+	let outcome: Outcome = receipt.outcome;
+	if (kind === 'character' && m) outcome = 'created';
+	else if (kind === 'item' && item) outcome = 'saved';
+	else if (kind === 'move' && review && review.spec.activityScope === activityId)
+		outcome = 'review';
+	else if (
+		kind === 'move' &&
+		moveId &&
+		body?.provenance.some(
+			(p) =>
+				p.produced.some((cell) => cell.startsWith(`${moveId}/`)) && recorded(p.requestHash, p.jobId)
+		)
+	)
+		outcome = 'saved';
+	else if (
+		kind === 'equipment' &&
+		m &&
+		item &&
+		moveId &&
+		directions.length &&
+		directions.every((dir) => hasCompleteCells(m, item, moveId, dir))
+	)
+		outcome = 'saved';
+	else if (jobs.some((job) => job.state === 'lost')) outcome = 'unknown';
+	else if (draft?.canceled) outcome = jobs.some(live) ? 'running' : 'canceled';
+	else if (
+		draft?.phase === 'review' ||
+		(moving.spec?.activityScope === activityId && moving.repairReview)
+	)
+		outcome = 'review';
+	else if (
+		draft?.phase === 'failed' ||
+		creates.some((run) => run.spec.activityScope === activityId && run.error) ||
+		(moving.spec?.activityScope === activityId && moving.error)
+	)
+		outcome = 'failed';
+	else if (jobs.some(live) || (!finishedHere && active.has(activityId)))
+		outcome = jobs.length ? 'running' : outcome;
+	else if (outcome === 'review') outcome = 'discarded';
+	else if (finishedHere || outcome === 'queued' || outcome === 'running') outcome = 'stopped';
+	const submitted = jobs.filter((job) => job.method === 'POST');
+	return {
+		...receipt,
+		targetId,
+		outcome,
+		mayHaveUnknownCharge:
+			receipt.mayHaveUnknownCharge === true ||
+			submitted.some((job) => job.costUnknown || job.state === 'lost'),
+		reportedGenerations: Math.max(
+			receipt.reportedGenerations ?? 0,
+			submitted.reduce((sum, job) => sum + job.gens, 0)
+		)
+	};
+}
+
+function publicReceipt(receipt: StoredReceipt) {
+	const { owner: _owner, ...safe } = receipt;
+	return receiptView(safe);
+}
+
+async function refreshReceipt(key: string, receipt: StoredReceipt, finishedHere = false) {
+	const updated = await observed(receipt, finishedHere);
+	if (
+		!active.has(receipt.activityId) &&
+		(updated.outcome !== receipt.outcome ||
+			updated.targetId !== receipt.targetId ||
+			updated.reportedGenerations !== receipt.reportedGenerations ||
+			updated.mayHaveUnknownCharge !== receipt.mayHaveUnknownCharge)
+	) {
+		const { outcome, targetId, reportedGenerations, mayHaveUnknownCharge } = updated;
+		return saveReceipt(key, receipt, {
+			outcome,
+			targetId,
+			reportedGenerations,
+			mayHaveUnknownCharge
+		});
+	}
+	return updated;
+}
+
+export async function paidActivity(
+	session?: string,
+	activityIds: readonly string[] = [],
+	presentedIds: readonly string[] = []
+): Promise<{ agentWork: Json[]; budget: Json }> {
+	const id = sessionId(session);
+	if (!id) return { agentWork: [], budget: budgetView() };
+	const scope = sessions.get(id);
+	const owner = await sha256(id);
+	const rows = Object.entries(await readReceipts())
+		.filter(([, row]) => {
+			// Target IDs and IDs derived from them cannot recover another connection's receipt.
+			if (row.owner !== owner) return presentedIds.includes(row.activityId);
+			return (
+				!activityIds.length ||
+				activityIds.includes(row.activityId) ||
+				(!!row.targetId && activityIds.includes(row.targetId))
+			);
+		})
+		.sort(([, a], [, b]) => b.startedAt.localeCompare(a.startedAt))
+		.slice(0, 30);
+	const receipts = await Promise.all(
+		rows.map(async ([key, row]) => publicReceipt(await refreshReceipt(key, row)))
+	);
+	return {
+		agentWork: [...(scope?.request ? [{ kind: 'budget', ...scope.request }] : []), ...receipts],
+		budget: budgetView(scope)
+	};
+}
+
+const startView = async (
+	key: string,
+	row: StoredReceipt,
+	scope?: Session
+): Promise<ToolResult> => ({
+	data: {
+		...publicReceipt(await refreshReceipt(key, row)),
+		budget: budgetView(scope),
+		repeated: true
+	}
+});
+
+function verifyReplay(row: StoredReceipt, owner: string, fingerprint: string) {
+	// If the first reply was lost entirely, matching arguments or request IDs cannot prove receipt access.
+	if (row.owner !== owner)
+		throw new AgentError(
+			'This request already has a receipt. Review it in PixelDoll Activity before buying again.',
+			'busy'
+		);
+	if (row.fingerprint !== fingerprint)
+		throw new AgentError(
+			'This requestId is bound to different arguments. Use a new ID for new work.'
+		);
+}
+
+function handler(
+	kind: Receipt['kind'],
+	prepare: (
+		args: Args,
+		signal: AbortSignal
+	) => ReturnType<typeof movePlan> | ReturnType<typeof characterPlan>
+): ToolHandler {
+	return async (args, signal, session) => {
+		checkAbort(signal);
+		const id = sessionId(session);
+		const scope = id ? sessions.get(id) : undefined;
+		const { dryRun, requestId, ...input } = args;
+		const fingerprint = await sha256(stableStringify({ kind, input }));
+		// An omitted id still deduplicates the same arguments across timeouts and process restarts.
+		const key =
+			typeof requestId === 'string' && requestId.trim()
+				? `id:${await sha256(requestId.trim())}`
+				: `auto:${fingerprint}`;
+		const owner = id ? await sha256(id) : '';
+		if (!dryRun) {
+			if (!id) throw new AgentError('Reconnect this AI app to start work.', 'not_ready');
+			const earlier = (await readReceipts())[key];
+			if (earlier) {
+				verifyReplay(earlier, owner, fingerprint);
+				return startView(key, earlier, scope);
+			}
+		}
+		if (!paidStudioReady())
+			throw new AgentError('Studio is still loading or unavailable.', 'not_ready');
+		const revision = getKeyRevision();
+		const result = await prepare(args, signal);
+		checkAbort(signal);
+		if ('blocked' in result) return { data: { started: false, ...result.blocked } };
+		const { plan } = result;
+		const price = {
+			...plan.price,
+			maxGenerations: plan.maximum,
+			approxMaxUsd: rateUsd(plan.maximum)
+		};
+		if (!Number.isFinite(plan.maximum) || plan.maximum <= 0)
+			throw new AgentError('A maximum generation estimate is unavailable for this work.', 'budget');
+		if (dryRun) return { data: { started: false, dryRun: true, ...price } };
+		preflight(plan.tier);
+		const grant = scope?.grant;
+		if (!grant?.active || grant.revision !== revision || getKeyRevision() !== revision)
+			throw new AgentError('Call request_budget and wait for approval before starting.', 'budget');
+		const refund = grant.reserve(plan.maximum);
+		if (!refund)
+			throw new AgentError(
+				`This can use up to ${plan.maximum} generations. The current budget is too small.`,
+				'budget'
+			);
+		const receipt: StoredReceipt = {
+			owner,
+			fingerprint,
+			kind,
+			price,
+			activityId: `paid:${crypto.randomUUID()}`,
+			...(typeof requestId === 'string' && requestId.trim() ? { requestId: requestId.trim() } : {}),
+			characterId: plan.characterId,
+			name: plan.name,
+			targetId: plan.targetId,
+			moveId: plan.moveId,
+			startedAt: new Date().toISOString(),
+			started: false,
+			outcome: 'queued'
+		};
+		active.add(receipt.activityId);
+		let rows: Receipts;
+		try {
+			rows = await db.update<Receipts>('projects', RECEIPTS, (current = {}) =>
+				claimReceipt(current, key, receipt)
+			);
+		} catch (error) {
+			active.delete(receipt.activityId);
+			refund();
+			throw error;
+		}
+		const claimed = rows[key];
+		if (claimed.activityId !== receipt.activityId) {
+			active.delete(receipt.activityId);
+			refund();
+			verifyReplay(claimed, owner, fingerprint);
+			return startView(key, claimed, scope || undefined);
+		}
+		const approved = () =>
+			sessions.get(id!) === scope &&
+			!!scope &&
+			scope.grant === grant &&
+			grant.active &&
+			!signal.aborted &&
+			getKeyRevision() === revision &&
+			!!app.key &&
+			app.key === queue.key &&
+			!app.keyRejected &&
+			queue.role !== 'follower';
+		let closeScope: ReturnType<typeof authorizePaidScope>;
+		try {
+			if (approved()) {
+				await saveReceipt(key, receipt, { started: true });
+				receipt.started = true;
+			}
+			if (!receipt.started || !approved()) {
+				const canceled = await saveReceipt(key, receipt, { outcome: 'canceled', started: false });
+				active.delete(receipt.activityId);
+				refund();
+				return {
+					data: { ...publicReceipt(canceled), budget: budgetView(scope || undefined) }
+				};
+			}
+			closeScope = authorizePaidScope(receipt.activityId, approved);
+		} catch (error) {
+			active.delete(receipt.activityId);
+			refund();
+			throw error;
+		}
+		const complete = async () => {
+			try {
+				await plan.start({
+					receipt,
+					revision,
+					setTarget: async (targetId) => {
+						receipt.targetId = targetId;
+						await saveReceipt(key, receipt, { targetId });
+					}
+				});
+			} finally {
+				if (!closeScope().postInvoked) refund();
+				active.delete(receipt.activityId);
+				await refreshReceipt(key, (await readReceipts())[key], true);
+			}
+		};
+		void complete().catch(() =>
+			console.error('PixelDoll paid work stopped. Check its activity receipt.')
+		);
+		return {
+			data: { ...publicReceipt(receipt), budget: budgetView(scope || undefined) }
+		};
+	};
+}
+
+export const paidTools = {
+	request_budget: ask,
+	create_character: handler('character', characterPlan),
+	create_item: handler('item', itemPlan),
+	add_move: handler('move', movePlan),
+	pose_equipment: handler('equipment', equipmentPlan)
+} satisfies Record<string, ToolHandler>;

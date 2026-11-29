@@ -1,0 +1,209 @@
+// Shared by every adapter, with no browser or Studio initialization.
+import type { Evidence } from './evidence.ts';
+import type { Manifest } from '../../lib/store/manifest.ts';
+import { validEquipment } from '../../lib/runtime/paperdoll.js';
+import { LocalizedError } from '../../lib/message.ts';
+import { jobError } from './jobError.ts';
+
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+export interface JsonSchema {
+	type: 'object' | 'string' | 'number' | 'integer' | 'boolean' | 'array';
+	description?: string;
+	properties?: Record<string, JsonSchema>;
+	required?: string[];
+	items?: JsonSchema;
+	enum?: readonly (string | number)[];
+	minimum?: number;
+	maximum?: number;
+	minLength?: number;
+	maxLength?: number;
+	maxItems?: number;
+	additionalProperties?: boolean | JsonSchema;
+}
+export interface ToolResult {
+	data: Json;
+	/** Contact sheets of real frames; adapters deliver them as images. */
+	images?: Evidence[];
+}
+
+export interface ToolMetadata {
+	name: string;
+	title: string;
+	description: string;
+	inputSchema: JsonSchema;
+	annotations: {
+		readOnlyHint: boolean;
+		consequentialHint: boolean;
+		untrustedContentHint: boolean;
+		destructiveHint: boolean;
+		openWorldHint: boolean;
+	};
+}
+export type ToolHandler = (
+	args: Record<string, unknown>,
+	signal: AbortSignal,
+	session?: string
+) => Promise<ToolResult>;
+
+/** A refusal the agent can act on: what was wrong and what to do next. Never carries secrets. */
+export class AgentError extends Error {
+	constructor(
+		message: string,
+		readonly code:
+			| 'invalid'
+			| 'not_found'
+			| 'not_ready'
+			| 'needs_user'
+			| 'budget'
+			| 'busy'
+			| 'canceled'
+			| 'failed'
+			| 'unsupported' = 'invalid'
+	) {
+		super(message);
+	}
+}
+
+/** Unexpected errors can contain request details. Log that the call failed without copying the error. */
+export const FAILED =
+	'PixelDoll could not finish this call. Nothing paid was resent; check get_activity before trying again.';
+export function errorData(e: unknown): { error: string; code: AgentError['code'] | 'failed' } {
+	if (e instanceof AgentError) return { error: e.message, code: e.code };
+	if (e instanceof LocalizedError) {
+		const providerText =
+			e.translation.key === 'create.errors.requestStopped' ||
+			e.translation.key === 'create.errors.requestStoppedResume';
+		return { error: providerText ? (jobError(e) ?? FAILED) : e.message, code: 'failed' };
+	}
+	console.error('PixelDoll agent tool failed');
+	return { error: FAILED, code: 'failed' };
+}
+
+export function checkAbort(signal: AbortSignal) {
+	if (signal.aborted) throw new AgentError('The call was canceled.', 'canceled');
+}
+
+/** Runs tasks one at a time in call order, so two calls never interleave their reads and writes of the Studio. A task whose
+ *  signal aborted while it waited is not run. */
+export function serial() {
+	let tail: Promise<unknown> = Promise.resolve();
+	return <T>(task: () => Promise<T>, signal?: AbortSignal): Promise<T> => {
+		const run = tail.then(() => {
+			if (signal?.aborted) throw new AgentError('The call was canceled before it ran.', 'canceled');
+			return task();
+		});
+		tail = run.catch(() => undefined);
+		return run;
+	};
+}
+
+/** What set_outfit changes, all checked before anything is applied: saved items by slot (null takes the slot off) and worn
+ *  drafts by slot (null takes the draft off). */
+export interface OutfitChange {
+	items: Record<string, string | null>;
+	drafts: Record<string, string | null>;
+}
+export function planOutfit(o: {
+	manifest: Manifest;
+	drafts: readonly { id: string; slot: string }[];
+	wear: readonly string[];
+	takeOff: readonly string[];
+}): OutfitChange {
+	const m = o.manifest;
+	const change: OutfitChange = { items: {}, drafts: {} },
+		claimed = new Map<string, string>();
+	const baseSlot = m.slots.find((slot) => slot.class === 'base')?.id ?? 'body';
+	const claim = (slot: string, by: string) => {
+		const other = claimed.get(slot);
+		if (other !== undefined && other !== by)
+			throw new AgentError(`"${other}" and "${by}" both use slot "${slot}"; pick one.`);
+		claimed.set(slot, by);
+	};
+	for (const slot of o.takeOff) {
+		if (!validEquipment(m, slot, null)) throw new AgentError(`No slot "${slot}".`, 'not_found');
+		if (slot === baseSlot) throw new AgentError('The base body cannot be taken off.');
+		claim(slot, `takeOff ${slot}`);
+		change.items[slot] = null;
+		change.drafts[slot] = null;
+	}
+	for (const id of o.wear) {
+		const draft = o.drafts.find((d) => d.id === id);
+		const item = draft ? undefined : m.items.find((it) => it.id === id);
+		const slot = (draft ?? item)?.slot;
+		if (
+			!slot ||
+			id === m.rig.baseItem ||
+			slot === baseSlot ||
+			!validEquipment(m, slot, draft ? null : id)
+		)
+			throw new AgentError(`No item or draft "${id}" on this character.`, 'not_found');
+		claim(slot, id);
+		if (draft) change.drafts[slot] = id;
+		else {
+			change.items[slot] = id;
+			change.drafts[slot] = null;
+		}
+	}
+	return change;
+}
+
+/** Checks agent input against the tool's schema: an agent's arguments are never trusted. */
+export function validate(schema: JsonSchema, value: unknown, path = 'input'): void {
+	const fail = (why: string) => {
+		throw new AgentError(`${path} ${why}`);
+	};
+	switch (schema.type) {
+		case 'object': {
+			if (typeof value !== 'object' || value === null || Array.isArray(value))
+				fail('must be an object');
+			const record = value as Record<string, unknown>;
+			const prototype = Object.getPrototypeOf(record);
+			if (prototype !== Object.prototype && prototype !== null) fail('must be a plain object');
+			for (const key of schema.required ?? [])
+				if (!Object.hasOwn(record, key) || record[key] === undefined) fail(`needs "${key}"`);
+			for (const [key, v] of Object.entries(record)) {
+				if (key === '__proto__' || key === 'constructor' || key === 'prototype')
+					fail(`has unknown property "${key}"`);
+				if (v === undefined) continue;
+				const property =
+					schema.properties && Object.hasOwn(schema.properties, key)
+						? schema.properties[key]
+						: undefined;
+				if (property) validate(property, v, `${path}.${key}`);
+				else if (typeof schema.additionalProperties === 'object')
+					validate(schema.additionalProperties, v, `${path}.${key}`);
+				else if (schema.additionalProperties !== true) fail(`has unknown property "${key}"`);
+			}
+			return;
+		}
+		case 'array':
+			if (!Array.isArray(value)) fail('must be an array');
+			if (schema.maxItems !== undefined && (value as unknown[]).length > schema.maxItems)
+				fail(`may have at most ${schema.maxItems} entries`);
+			if (schema.items)
+				for (const [i, item] of (value as unknown[]).entries())
+					validate(schema.items, item, `${path}[${i}]`);
+			return;
+		case 'string':
+			if (typeof value !== 'string') fail('must be a string');
+			if (schema.minLength !== undefined && (value as string).length < schema.minLength)
+				fail(`must have at least ${schema.minLength} characters`);
+			if (schema.maxLength !== undefined && (value as string).length > schema.maxLength)
+				fail(`may be at most ${schema.maxLength} characters`);
+			break;
+		case 'boolean':
+			if (typeof value !== 'boolean') fail('must be true or false');
+			return;
+		case 'number':
+		case 'integer':
+			if (typeof value !== 'number' || !Number.isFinite(value)) fail('must be a number');
+			if (schema.type === 'integer' && !Number.isInteger(value)) fail('must be a whole number');
+			if (schema.minimum !== undefined && (value as number) < schema.minimum)
+				fail(`must be at least ${schema.minimum}`);
+			if (schema.maximum !== undefined && (value as number) > schema.maximum)
+				fail(`must be at most ${schema.maximum}`);
+			break;
+	}
+	if (schema.enum && !schema.enum.includes(value as string | number))
+		fail(`must be one of ${schema.enum.map((v) => JSON.stringify(v)).join(', ')}`);
+}

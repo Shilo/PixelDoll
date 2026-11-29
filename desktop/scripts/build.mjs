@@ -1,0 +1,64 @@
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const desktop = fileURLToPath(new URL('../', import.meta.url));
+const app = join(desktop, '../app');
+const run = (command, args, cwd = desktop, env = process.env) =>
+	execFileSync(command, args, { cwd, stdio: 'inherit', env });
+const node = (args, cwd, env) => run(process.execPath, args, cwd, env);
+
+const args = process.argv.slice(2);
+const isolated = args.includes('--isolated');
+const bundleArgs = args.filter((arg) => arg !== '--isolated');
+const explicitTarget = bundleArgs.find((arg) => arg.startsWith('--target='))?.slice('--target='.length);
+const targetIndex = bundleArgs.indexOf('--target');
+const target =
+	explicitTarget ??
+	(targetIndex !== -1 ? bundleArgs[targetIndex + 1] : undefined) ??
+	/^host: (.+)$/m.exec(execFileSync('rustc', ['-vV'], { encoding: 'utf8' }))?.[1];
+if (!target || !/^[a-z0-9_-]+$/.test(target)) throw new Error('Expected a Rust platform target.');
+const suffix = target.includes('windows') ? '.exe' : '';
+
+node(['scripts/sync-runtime.mjs', '--check'], app);
+node([
+	'node_modules/vite/bin/vite.js', 'build', '--mode', 'desktop',
+	...(isolated ? ['--outDir', '../desktop/dist-isolated'] : [])
+], app);
+node(['scripts/dist-guard.mjs', isolated ? '--desktop-isolated' : '--desktop'], app);
+
+const output = join(desktop, 'target', isolated ? 'mcp-isolated' : 'mcp');
+run('cargo', [
+	'build',
+	'--release',
+	'--locked',
+	'--manifest-path',
+	'mcp/Cargo.toml',
+	'--target',
+	target,
+	'--target-dir',
+	output,
+	...(isolated ? ['--features', 'test-isolation'] : [])
+]);
+const bin = join(desktop, isolated ? 'bin-isolated' : 'bin');
+mkdirSync(bin, { recursive: true });
+copyFileSync(
+	join(output, target, 'release', `pixeldoll-mcp${suffix}`),
+	join(bin, `pixeldoll-mcp-${target}${suffix}`)
+);
+
+const cli = join(desktop, 'node_modules/@tauri-apps/cli');
+const { bin: tauriBin } = JSON.parse(readFileSync(join(cli, 'package.json'), 'utf8'));
+const tauriArgs = [
+	join(cli, tauriBin.tauri),
+	'build',
+	'--ci',
+	...(isolated
+		? ['--features', 'test-isolation', '--config', 'src-tauri/tauri.isolated.conf.json']
+		: []),
+	...bundleArgs
+];
+node(tauriArgs, desktop, isolated
+	? { ...process.env, CARGO_TARGET_DIR: join(desktop, 'target', 'shell-isolated') }
+	: process.env);

@@ -1,0 +1,280 @@
+import { queue, type JobRec } from '../../lib/pixellab/queue.ts';
+import {
+	creates,
+	doc,
+	genProgress,
+	gens,
+	moving,
+	openingProjectId,
+	paidStudioReady,
+	store,
+	type Gen
+} from '../state.svelte.ts';
+import { AgentError, checkAbort, type Json, type ToolHandler } from './contract.ts';
+import { jobError } from './jobError.ts';
+
+export function pollDelay(ms: number, signal: AbortSignal) {
+	if (signal.aborted) return Promise.resolve();
+	return new Promise<void>((resolve) => {
+		const done = () => {
+			clearTimeout(timer);
+			signal.removeEventListener('abort', done);
+			resolve();
+		};
+		const timer = setTimeout(done, ms);
+		signal.addEventListener('abort', done, { once: true });
+	});
+}
+
+export async function ready(signal: AbortSignal) {
+	const loading = () => !paidStudioReady() || !!openingProjectId();
+	for (let i = 0; i < 100 && loading(); i++) {
+		await pollDelay(100, signal);
+		checkAbort(signal);
+	}
+	checkAbort(signal);
+	if (loading())
+		throw new AgentError('PixelDoll is still loading. Try again shortly.', 'not_ready');
+}
+
+const draftOutcome = ({ phase, canceled, draft }: Gen) =>
+	draft.acceptedAt ? 'saved' : canceled ? 'canceled' : phase;
+
+export function draftSummary(g: Gen, jobs: JobRec[]) {
+	const result = store.results[g.draft.spec.id];
+	return {
+		id: g.draft.spec.id,
+		activityId: g.draft.activityScope ?? null,
+		characterId: g.draft.rigId,
+		name: g.input.name,
+		slot: g.input.slot,
+		prompt: g.input.prompt,
+		phase: g.phase,
+		outcome: draftOutcome(g),
+		percent: genProgress(g, jobs).pct,
+		status: g.status,
+		error: jobError(g.error),
+		worn: doc.id === g.draft.rigId && doc.drafts[g.draft.spec.slot] === g.draft.spec.id,
+		qaWarnings: result?.qa?.warnings ?? [],
+		failedCalls: result?.qa ? [...result.qa.failCalls.values()].flat() : []
+	};
+}
+
+type ActivityEntry = Record<string, Json>;
+const isEntry = (value: Json): value is ActivityEntry =>
+	typeof value === 'object' && value !== null && !Array.isArray(value);
+const active = (entry: ActivityEntry) =>
+	entry.running === true ||
+	entry.answer === 'pending' ||
+	[entry.outcome, entry.state].some(
+		(state) =>
+			state === 'pending' || state === 'queued' || state === 'submitting' || state === 'running'
+	);
+const revision = (entries: ActivityEntry[]) =>
+	JSON.stringify(
+		entries.map(
+			({
+				id,
+				activityId,
+				state,
+				outcome,
+				running,
+				answer,
+				error,
+				reportedGenerations,
+				mayHaveUnknownCharge,
+				generations,
+				usd,
+				costUnknown,
+				targetId,
+				percent,
+				step
+			}) => [
+				id,
+				activityId,
+				state,
+				outcome,
+				running,
+				answer,
+				error,
+				reportedGenerations,
+				mayHaveUnknownCharge,
+				generations,
+				usd,
+				costUnknown,
+				targetId,
+				percent,
+				step
+			]
+		)
+	);
+
+const ACTIVITY_LIMIT = 30;
+
+async function activity(ids: string[], session?: string) {
+	const { paidActivity } = await import('./paid/index.ts');
+	const snapshot = queue.snapshot();
+	const moveId = (characterId: string, id: string) => `move:${characterId}/${id}`;
+	const targets: [string, string | undefined][] = [
+		...snapshot.jobs.map((job): [string, string | undefined] => [job.id, job.activityScope]),
+		...creates.map(({ id, spec }): [string, string | undefined] => [id, spec.activityScope]),
+		...moving.queued.map(({ projectId, spec }): [string, string | undefined] => [
+			moveId(projectId, spec.id),
+			spec.activityScope
+		])
+	];
+	if (moving.spec)
+		targets.push([moveId(moving.projectId, moving.spec.id), moving.spec.activityScope]);
+	const scopes = targets.flatMap(([target, scope]) =>
+		scope && ids.includes(target) ? [scope] : []
+	);
+	const { agentWork, budget } = await paidActivity(session, [...new Set([...ids, ...scopes])], ids);
+	const workEntries = agentWork.filter(isEntry);
+	const owned = new Set(workEntries.map((entry) => entry.activityId));
+	const visible = (scope?: string) => !scope?.startsWith('paid:') || owned.has(scope);
+	const matches = (...keys: (Json | undefined)[]) =>
+		!ids.length || keys.some((key) => typeof key === 'string' && ids.includes(key));
+	let truncated = false;
+	const recent = <T>(entries: T[]) => {
+		truncated ||= entries.length > ACTIVITY_LIMIT;
+		return entries.slice(0, ACTIVITY_LIMIT);
+	};
+	const work = recent(
+		workEntries.filter((entry) => matches(entry.id, entry.activityId, entry.targetId))
+	);
+	const itemDrafts = recent(
+		gens
+			.filter(
+				({ draft }) => visible(draft.activityScope) && matches(draft.spec.id, draft.activityScope)
+			)
+			.reverse()
+	).map((g) => draftSummary(g, snapshot.jobs));
+	const characterCreations = recent(
+		creates
+			.filter(
+				({ id, spec, projectId }) =>
+					visible(spec.activityScope) && matches(id, spec.activityScope, projectId)
+			)
+			.reverse()
+	).map(({ id, spec, projectId, running, progress, error }) => ({
+		id,
+		activityId: spec.activityScope ?? null,
+		characterId: projectId || null,
+		name: spec.name,
+		outcome: running ? 'running' : error ? 'failed' : projectId ? 'created' : 'stopped',
+		step: progress?.step ?? null,
+		error: jobError(error)
+	}));
+	const moveEntry = (projectId: string, spec: { id: string; activityScope?: string }) => ({
+		id: moveId(projectId, spec.id),
+		activityId: spec.activityScope ?? null,
+		characterId: projectId,
+		move: spec.id
+	});
+	const current =
+		moving.spec && visible(moving.spec.activityScope)
+			? moveEntry(moving.projectId, moving.spec)
+			: null;
+	const move =
+		current && matches(current.id, current.activityId)
+			? {
+					...current,
+					running: !moving.done && !moving.error,
+					done: moving.done,
+					step: moving.progress?.step ?? null,
+					error: jobError(moving.error)
+				}
+			: null;
+	const queuedMoves = recent(
+		moving.queued
+			.filter(({ spec }) => visible(spec.activityScope))
+			.map(({ projectId, spec }) => ({ ...moveEntry(projectId, spec), state: 'queued' }))
+			.filter((entry) => matches(entry.id, entry.activityId))
+	);
+	const jobs = recent(
+		snapshot.jobs
+			.filter((job) => visible(job.activityScope) && matches(job.id, job.activityScope))
+			.sort(
+				(a, b) =>
+					Number(ids.includes(b.id)) - Number(ids.includes(a.id)) || b.createdAt - a.createdAt
+			)
+	).map(({ id, state, label, activityScope, gens, usd, costUnknown, error, jobs }) => ({
+		id,
+		state,
+		label,
+		activityId: activityScope ?? null,
+		generations: gens,
+		usd,
+		costUnknown: !!costUnknown,
+		error: jobError(jobs.find((job) => job.error)?.error ?? error)
+	}));
+	return {
+		tabRole: snapshot.role,
+		paused: snapshot.paused,
+		jobs: snapshot.counts,
+		session: {
+			generations: snapshot.sessionGens,
+			usd: snapshot.sessionUsd,
+			unpricedCalls: snapshot.sessionUnknown
+		},
+		agentWork: work,
+		budget,
+		itemDrafts,
+		characterCreations,
+		move,
+		queuedMoves,
+		queue: jobs,
+		truncated
+	};
+}
+
+function matching(
+	state: Awaited<ReturnType<typeof activity>>,
+	ids: string[],
+	strict: boolean
+): ActivityEntry[] {
+	const entries = [
+		...state.agentWork,
+		...state.itemDrafts,
+		...state.characterCreations,
+		...(state.move ? [state.move] : []),
+		...state.queuedMoves,
+		...state.queue
+	];
+	if (!ids.length) return entries;
+	return ids.map((id) => {
+		const entry = entries.find(
+			(entry) =>
+				entry.id === id || entry.activityId === id || ('targetId' in entry && entry.targetId === id)
+		);
+		if (!entry && strict)
+			throw new AgentError(`No activity with id "${id}". Call get_activity.`, 'not_found');
+		return entry ?? { activityId: id, outcome: 'not_found' };
+	});
+}
+
+export const getActivity: ToolHandler = async (args, signal, session) => {
+	await ready(signal);
+	const ids = (args.ids as string[] | undefined) ?? [];
+	let state = await activity(ids, session);
+	let entries = matching(state, ids, true);
+	const initial = revision(entries);
+	let changed = false;
+	const until = Date.now() + 1000 * Number(args.waitSeconds ?? 0);
+	while (!changed && entries.some(active) && Date.now() < until) {
+		await pollDelay(Math.min(1000, until - Date.now()), signal);
+		checkAbort(signal);
+		state = await activity(ids, session);
+		entries = matching(state, ids, false);
+		changed = revision(entries) !== initial;
+	}
+	checkAbort(signal);
+	return {
+		data: {
+			...state,
+			...(ids.length ? { matched: entries } : {}),
+			stillRunning: entries.some(active),
+			changed
+		} as Json
+	};
+};

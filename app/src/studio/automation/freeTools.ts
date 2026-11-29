@@ -1,0 +1,804 @@
+import { LocalizedError, message } from '../../lib/message.ts';
+import { app } from '../../lib/app.svelte.ts';
+import { displayMessage } from '../../lib/i18n.ts';
+import { queue } from '../../lib/pixellab/queue.ts';
+import { accountTier } from '../../lib/pixellab/plans.ts';
+import { makeImg } from '../../lib/image/png.ts';
+import {
+	equipped,
+	cellImg,
+	composeCell,
+	layerFrame,
+	over,
+	settleHands,
+	unionFrame,
+	rigFrame,
+	type Frame
+} from '../../lib/compose/compose.ts';
+import { SWATCHES, recolor, variantRampOf } from '../../lib/dress/dress.ts';
+import { validEquipment } from '../../lib/runtime/paperdoll.js';
+import type { Item, Preset, Project } from '../../lib/store/manifest.ts';
+import { generationDetails } from '../../lib/store/generation.ts';
+import { DEFAULT_MOVE, type DirectionName } from '../../lib/rig/rig.ts';
+import {
+	DEMO,
+	applyPreset,
+	commit,
+	doc,
+	gens,
+	openingProjectId,
+	openProject,
+	prepareWorkspaceExport,
+	readCharacterForExport,
+	readGenReview,
+	redo,
+	refreshProjects,
+	savePreset,
+	setVariant,
+	store,
+	undo,
+	view
+} from '../state.svelte.ts';
+import { categories } from '../slots.ts';
+import { healthOf } from '../model.ts';
+import { downloadCharacterZip } from '../download.svelte.ts';
+import {
+	checkWork,
+	coverageOf,
+	drawnCell,
+	planEvidence,
+	type SheetCell,
+	type SheetSpec
+} from './evidence.ts';
+import { DefectDigest } from './defects.ts';
+import {
+	AgentError,
+	checkAbort,
+	planOutfit,
+	type Json,
+	type ToolHandler,
+	type ToolResult
+} from './contract.ts';
+import { reviewFor, reviewOf, withReview, moveFacts } from './reviews.ts';
+import { draftSummary, ready } from './activity.ts';
+/** A character as the Studio shows it: the open one live (with its worn drafts), any other read from its save with its
+ *  saved outfit and colors, without opening it. */
+interface Look {
+	id: string;
+	open: boolean;
+	project: Project;
+	outfit: Preset['items'];
+	variants: Preset['variants'];
+}
+async function look(characterId: unknown, signal: AbortSignal): Promise<Look> {
+	await ready(signal);
+	const id = typeof characterId === 'string' && characterId ? characterId : doc.id;
+	if (id === doc.id) {
+		if (!view.project) throw new AgentError('No character is open.', 'not_ready');
+		return {
+			id,
+			open: true,
+			project: view.project,
+			outfit: { ...view.items },
+			variants: { ...doc.variants }
+		};
+	}
+	const read = await readSavedCharacter(id);
+	checkAbort(signal);
+	const m = read.project.manifest,
+		saved = read.current ?? m.presets[0] ?? { items: { body: m.rig.baseItem }, variants: {} };
+	return {
+		id,
+		open: false,
+		project: recolor(read.project, saved.variants),
+		outfit: settleHands(m, saved.items).items,
+		variants: { ...saved.variants }
+	};
+}
+
+/** render_frames for a move review: the candidate's body frames from its saved record, with its checks and identity. */
+async function renderReview(
+	args: Record<string, unknown>,
+	signal: AbortSignal
+): Promise<ToolResult> {
+	await ready(signal);
+	if (args.outfit !== undefined)
+		throw new AgentError('A move review shows the body alone: leave outfit out.');
+	const id = typeof args.characterId === 'string' && args.characterId ? args.characterId : doc.id;
+	if (!id) throw new AgentError('No character is open.', 'not_ready');
+	const { project, record } = await readSavedCharacter(id);
+	const candidate = reviewFor(record, String(args.move));
+	const p = await withReview(project, candidate),
+		move = candidate.spec.id;
+	checkAbort(signal);
+	const { images, evidence, defects } = frameSheet(p, {
+		move,
+		dirs: dirsOf(p, args.directions),
+		frames: args.frames as number[] | undefined,
+		scale: Number(args.scale ?? 4),
+		views: [
+			{
+				label: `${p.manifest.name}: ${move} review`,
+				kind: 'frames',
+				outfit: baseOutfit(p)
+			}
+		]
+	});
+	return {
+		data: { characterId: id, move, review: await reviewOf(candidate), evidence, defects },
+		images
+	};
+}
+
+/** The open character, for tools that change it. `guard` (an agent's characterId) must name it: a person who opened another
+ *  character meanwhile must never see the agent's edit land there. */
+function editing(guard: unknown): { id: string; project: Project } {
+	const id = doc.id;
+	if (guard !== id || openingProjectId())
+		throw new AgentError(
+			`"${guard}" is not the open character ("${id}"). Call open_character first, so the user sees what changes.`,
+			'invalid'
+		);
+	if (doc.error || !store.project) throw new AgentError('No character is open.', 'not_ready');
+	return { id, project: store.project };
+}
+/** After an edit: whether the dress state is saved (a failed save was shown to the person). */
+const saved = async () => {
+	try {
+		await prepareWorkspaceExport();
+		return { saved: true };
+	} catch (error) {
+		if (!(error instanceof LocalizedError)) throw error;
+		return { saved: false };
+	}
+};
+
+const moveOf = (p: Project, id: unknown) => {
+	const moves = p.manifest.rig.animations;
+	const move = moves.find((m) => m.id === (id ?? DEFAULT_MOVE)) ?? (id ? undefined : moves[0]);
+	if (!move)
+		throw new AgentError(
+			`No move "${String(id)}". Moves: ${moves.map((m) => m.id).join(', ')}.`,
+			'not_found'
+		);
+	return move;
+};
+
+const dirsOf = (p: Project, wanted: unknown): DirectionName[] => {
+	const all = p.manifest.rig.directions.map((d) => d.id);
+	if (!Array.isArray(wanted) || !wanted.length) return all;
+	for (const d of wanted)
+		if (!all.includes(d))
+			throw new AgentError(`No direction "${d}". Directions: ${all.join(', ')}.`, 'not_found');
+	return all.filter((d) => wanted.includes(d));
+};
+
+/** One item's layers alone, in the shared frame so they line up with composites. */
+function itemOnly(
+	p: Project,
+	it: Item,
+	anim: string,
+	dir: DirectionName,
+	cell: number,
+	frame: Frame
+) {
+	const out = makeImg(frame.w, frame.h);
+	let any = false;
+	const layers = [...it.layers].sort(
+		(a, b) => Number(a.role === 'fg') - Number(b.role === 'fg') || a.z - b.z
+	);
+	for (const layer of layers) {
+		const im = cellImg(p, layer, anim, dir, cell);
+		if (!im) continue;
+		const f = layerFrame(p.manifest.rig, layer);
+		over(out, im, frame.x - f.x, frame.y - f.y);
+		any = true;
+	}
+	return any ? out : null;
+}
+
+/** The base body alone. */
+const baseOutfit = (p: Project): Preset['items'] => {
+	const m = p.manifest;
+	return { [m.slots.find((s) => s.class === 'base')?.id ?? 'body']: m.rig.baseItem };
+};
+
+interface RenderOptions {
+	move: string;
+	dirs: DirectionName[];
+	frames?: number[];
+	scale: number;
+	views: {
+		label: string;
+		kind: Exclude<SheetSpec['kind'], 'source'>;
+		outfit: Preset['items'];
+		only?: Item;
+	}[];
+	source?: Item;
+}
+
+/** The frame every view of a call shares: the rig frame and the layers its views can draw, so unworn equipment with a large
+ *  padding does not enlarge every composed frame. */
+function sharedFrame(m: Project['manifest'], o: RenderOptions): Frame {
+	const items = new Set<Item>(o.source ? [o.source] : []);
+	for (const { only, outfit } of o.views) {
+		if (only) {
+			items.add(only);
+			continue;
+		}
+		const on = new Set(equipped(m, outfit).map((it) => it.id));
+		for (const it of m.items)
+			if (on.has(it.id) || (it.variantOf && on.has(it.variantOf))) items.add(it);
+	}
+	return unionFrame([
+		rigFrame(m.rig),
+		...[...items].flatMap((it) => it.layers.map((l) => layerFrame(m.rig, l)))
+	]);
+}
+
+function frameSheet(p: Project, o: RenderOptions) {
+	const m = p.manifest;
+	const anim = moveOf(p, o.move),
+		frame = sharedFrame(m, o);
+	const cells = [...new Set(o.frames?.length ? o.frames : Array(anim.cells).keys())];
+	for (const cell of cells)
+		if (!Number.isInteger(cell) || cell < 0 || cell >= anim.cells)
+			throw new AgentError(`Frame ${cell} is outside ${anim.id} (0 to ${anim.cells - 1}).`);
+	if (!cells.length) throw new AgentError(`Move "${anim.id}" has no frames.`, 'not_ready');
+	checkWork(o.views.length * o.dirs.length * cells.length, frame);
+	// The first view is the one checked for detached pixels (the item alone, or the composite); its cells outline them.
+	// Each frame is composed once here to measure and check it, then again only when its page is painted.
+	const digest = new DefectDigest();
+	const pivot = { x: frame.x, y: frame.y };
+	const specs: SheetSpec[] = o.views.map(({ label, kind, only, outfit }, index) => {
+		const rows = o.dirs.map((dir) => {
+			const coverage = coverageOf(m, { only, outfit }, anim.id, dir);
+			return {
+				label: dir,
+				cells: cells.map((cell): SheetCell => {
+					const draw = only
+						? () => itemOnly(p, only, anim.id, dir, cell, frame)
+						: () => composeCell(p, outfit, anim.id, dir, cell, frame);
+					const fields = coverage(cell);
+					const image = draw();
+					const marks =
+						index === 0 && fields.covered ? digest.add({ direction: dir, frame: cell, image }) : [];
+					return drawnCell(draw, image, { ...fields, ...(marks.length ? { marks } : {}) });
+				})
+			};
+		});
+		// A single frame compares all views side by side.
+		return cells.length === 1
+			? {
+					label,
+					kind,
+					pivot,
+					axes: { rows: 'frame', columns: 'direction' },
+					columns: o.dirs,
+					rows: [{ label: `frame ${cells[0]}`, cells: rows.map((row) => row.cells[0]) }]
+				}
+			: {
+					label,
+					kind,
+					pivot,
+					axes: { rows: 'direction', columns: 'frame' },
+					columns: cells.map(String),
+					rows
+				};
+	});
+	const source = o.source;
+	// Only the views the item was designed on: the others have no source to show.
+	const dressed = source ? o.dirs.filter((dir) => source.dressed?.[dir]) : [];
+	if (source && dressed.length) {
+		const rig = rigFrame(m.rig);
+		const nativeFrames = [rig, ...source.layers.map((l) => layerFrame(m.rig, l))];
+		specs.push({
+			label: `${source.name} source (dressed views)`,
+			kind: 'source',
+			axes: { rows: '', columns: 'direction' },
+			columns: dressed,
+			rows: [
+				{
+					label: 'source',
+					cells: dressed.map((dir) => {
+						const image = p.images.get(source.dressed![dir]!) ?? null;
+						if (!image) return { image, covered: false };
+						const native = nativeFrames.find(({ w, h }) => w === image.w && h === image.h) ?? rig;
+						return {
+							image,
+							covered: true,
+							offset: { x: frame.x - native.x, y: frame.y - native.y }
+						};
+					})
+				}
+			]
+		});
+	}
+	const pages = planEvidence(specs, frame, o.scale);
+	return {
+		images: pages.map(({ spec, meta }) => ({
+			label: meta.label,
+			width: meta.width,
+			height: meta.height,
+			scale: meta.scale,
+			page: spec
+		})),
+		evidence: pages.map(({ meta }) => meta),
+		defects: digest.result() as unknown as Json
+	};
+}
+
+function qaOf(it: Item) {
+	const q = it.qa;
+	if (!q) return null;
+	const { cells, clips, ...summary } = q;
+	return {
+		...summary,
+		measuredFrames: Object.keys(cells).length,
+		moves: Object.fromEntries(
+			Object.entries(clips).map(([clip, c]) => [
+				clip,
+				{
+					status: c.status,
+					strayPx: c.strayPx ?? 0,
+					shiftedFrames: c.shiftedFrames ?? 0,
+					hand: c.hand ?? null
+				}
+			])
+		)
+	};
+}
+
+function itemSummary(p: Project, it: Item, outfit: Preset['items']) {
+	const m = p.manifest,
+		cost = generationDetails(m, it).cost;
+	return {
+		id: it.id,
+		name: it.name,
+		slot: it.slot,
+		status: it.status ?? null,
+		health: healthOf(m, it),
+		worn: (outfit[it.slot] ?? null) === it.id,
+		moves: Object.keys(it.layers[0]?.cells ?? {}),
+		qaStatus: it.qa?.status ?? null,
+		cost: { generations: cost.generations, usd: cost.usd, unknownCalls: cost.unknown ?? 0 }
+	};
+}
+
+export function draftOn(args: Record<string, unknown>) {
+	const draft = gens.find(
+		(g) => g.draft.rigId === args.characterId && g.draft.spec.id === args.draftId
+	);
+	if (!draft)
+		throw new AgentError(
+			`No draft "${String(args.draftId)}" on that character. Call get_activity.`,
+			'not_found'
+		);
+	return draft;
+}
+
+export async function listed(id: string) {
+	if (store.projects.some((p) => p.id === id)) return;
+	if (!(await refreshProjects()))
+		throw new AgentError('PixelDoll could not read the saved characters.', 'not_ready');
+	if (!store.projects.some((p) => p.id === id))
+		throw new AgentError(`No character "${id}". Call list_characters.`, 'not_found');
+}
+
+async function readSavedCharacter(id: string) {
+	await listed(id);
+	const result = await readCharacterForExport(id);
+	if (result.missingImages || result.dressUnread)
+		throw new AgentError(
+			'Saved artwork or outfit could not be read. Check the Studio.',
+			'not_ready'
+		);
+	return result;
+}
+
+const GUIDE = [
+	'Start with list_characters and inspect_character. Copy the demo to get an editable character.',
+	'Use render_frames for PNG evidence and inspect_item for quality details.',
+	'Open the character before editing its outfit and pass its id with every edit.',
+	'Run a dry run to price paid work, request a budget, then follow its activityId with get_activity.',
+	'Pass a requestId to paid calls so a retained receipt can be replayed. Check Activity before retrying an unknown outcome.',
+	'Review item drafts with inspect_item and move candidates with render_frames review true before making a decision.'
+].join('\n');
+export const freeTools: Record<string, ToolHandler> = {
+	async pixeldoll_overview(_args, signal, session) {
+		await ready(signal);
+		return {
+			data: {
+				app: 'PixelDoll',
+				version: __APP_VERSION__,
+				guide: GUIDE,
+				connection: { connected: !!app.key && !app.keyRejected, tier: accountTier(app.balance) },
+				openCharacter: doc.id ? { id: doc.id, name: view.project?.manifest.name ?? '' } : null,
+				budget: (await (await import('./paid/index.ts')).paidActivity(session)).budget,
+				tabRole: queue.role
+			}
+		};
+	},
+	async list_characters(_args, signal) {
+		await ready(signal);
+		if (!(await refreshProjects()))
+			throw new AgentError('PixelDoll could not read the saved characters.', 'not_ready');
+		return {
+			data: {
+				open: doc.id,
+				characters: store.projects.map((p) => ({
+					id: p.id,
+					name: p.name,
+					demo: p.demo,
+					savedAt: p.savedAt,
+					facts: (p.facts ?? null) as Json
+				}))
+			}
+		};
+	},
+	async inspect_character(args, signal) {
+		const c = await look(args.characterId, signal),
+			p = c.project,
+			m = p.manifest;
+		const jobs = queue.snapshot().jobs;
+		const { addMove, moveReviews } = await moveFacts(c.id, p);
+		const moveAvailability: Json = addMove.canAdd
+			? { canAdd: true }
+			: { canAdd: false, code: addMove.code, reason: addMove.reason };
+		const data = {
+			id: c.id,
+			name: m.name,
+			open: c.open,
+			editable: !c.id.startsWith('fixture:'),
+			frame: m.rig.cell,
+			view: m.rig.view ?? null,
+			directions: m.rig.directions.map((d) => ({ id: d.id, mirrorOf: d.mirrorOf ?? null })),
+			moves: m.rig.animations.map((a) => ({
+				id: a.id,
+				name: a.name ?? a.id,
+				frames: a.cells,
+				loop: a.loop,
+				loopIntent: a.moveLoop ?? null,
+				playback: a.frames
+			})),
+			categories: categories(m).map((cat) => ({
+				slot: cat.key,
+				label: cat.label,
+				hidden: cat.hidden,
+				worn: c.outfit[cat.key] ?? null
+			})),
+			items: m.items
+				.filter((it) => it.id !== m.rig.baseItem && !it.variantOf)
+				.map((it) => itemSummary(p, it, c.outfit)),
+			colors: m.materials.map((mat) => ({
+				material: mat.id,
+				label: mat.label,
+				variants: Object.keys(mat.variants),
+				current: c.variants[mat.id] ?? null
+			})),
+			swatches: Object.keys(SWATCHES),
+			outfits: m.presets.map((o) => ({ id: o.id, name: o.name })),
+			drafts: gens.filter((g) => g.draft.rigId === c.id).map((g) => draftSummary(g, jobs)),
+			addMove: moveAvailability,
+			moveReviews
+		};
+		if (args.images !== true) return { data };
+		checkAbort(signal);
+		const move = moveOf(p, args.move);
+		const { images, evidence, defects } = frameSheet(p, {
+			move: move.id,
+			dirs: dirsOf(p, undefined),
+			scale: Number(args.scale ?? 4),
+			views: [
+				{
+					label: `${m.name}: ${move.id}, current outfit`,
+					kind: 'frames',
+					outfit: c.outfit
+				}
+			]
+		});
+		return { data: { ...data, evidence, defects }, images };
+	},
+	async inspect_item(args, signal) {
+		await ready(signal);
+		if (!!args.itemId === !!args.draftId)
+			throw new AgentError('Give one saved itemId or one draftId.');
+		if (args.draftId && !args.characterId) throw new AgentError('Give characterId with draftId.');
+		const itemId = args.draftId ?? args.itemId;
+		const draft = args.draftId ? draftOn(args) : undefined;
+		// A draft's frames are its own preview project: nothing to open or read.
+		if (draft?.phase === 'review' && !store.results[draft.draft.spec.id])
+			await readGenReview(draft);
+		checkAbort(signal);
+		const preview = draft ? store.results[draft.draft.spec.id]?.preview : null;
+		if (draft && !preview)
+			throw new AgentError(
+				`Draft "${draft.draft.spec.id}" has no frames yet (phase ${draft.phase}).`,
+				'not_found'
+			);
+		const c = preview ? null : await look(args.characterId, signal);
+		const p = preview ?? c!.project,
+			m = p.manifest;
+		const it = m.items.find((x) => x.id === itemId);
+		if (!it)
+			throw new AgentError(
+				draft
+					? `Draft "${String(itemId)}" has no frames yet (phase ${draft.phase}).`
+					: `No item "${String(itemId)}" on character "${c!.id}".`,
+				'not_found'
+			);
+		const move = moveOf(p, args.move),
+			dirs = dirsOf(p, args.directions),
+			frames = args.frames as number[] | undefined,
+			scale = Number(args.scale ?? 4);
+		const { images, evidence, defects } = frameSheet(p, {
+			move: move.id,
+			dirs,
+			frames,
+			scale,
+			views: [
+				{
+					label: `${it.name} alone: ${move.id}`,
+					kind: 'item',
+					outfit: {},
+					only: it
+				},
+				{
+					label: `${it.name} on the base body: ${move.id}`,
+					kind: 'worn',
+					outfit: { ...baseOutfit(p), [it.slot]: it.id }
+				}
+			],
+			...(args.source === true ? { source: it } : {})
+		});
+		const imageIndex = args.imageIndex as number | undefined;
+		if (imageIndex !== undefined && imageIndex >= images.length)
+			throw new AgentError(`imageIndex is outside the evidence list (0 to ${images.length - 1}).`);
+		return {
+			data: {
+				...(draft ? draftSummary(draft, queue.snapshot().jobs) : itemSummary(p, it, c!.outfit)),
+				prompt: it.prompt ?? null,
+				route: it.route ?? null,
+				qa: qaOf(it) as Json,
+				designWarnings: it.designWarnings ?? [],
+				frameEdits: it.frameEdits?.length ?? 0,
+				evidence,
+				defects
+			},
+			images: imageIndex === undefined ? images : [images[imageIndex]]
+		};
+	},
+	async render_frames(args, signal) {
+		if (args.review === true) return renderReview(args, signal);
+		const c = await look(args.characterId, signal),
+			p = c.project;
+		const outfit = { ...c.outfit };
+		for (const [slot, id] of Object.entries((args.outfit ?? {}) as Record<string, unknown>)) {
+			if (
+				(id !== null && typeof id !== 'string') ||
+				!validEquipment(p.manifest, slot, id as string | null)
+			)
+				throw new AgentError(`No item "${String(id)}" in slot "${slot}".`, 'not_found');
+			outfit[slot] = id as string | null;
+		}
+		const move = moveOf(p, args.move);
+		const { images, evidence, defects } = frameSheet(p, {
+			move: move.id,
+			dirs: dirsOf(p, args.directions),
+			frames: args.frames as number[] | undefined,
+			scale: Number(args.scale ?? 4),
+			views: [{ label: `${p.manifest.name}: ${move.id}`, kind: 'frames', outfit }]
+		});
+		return {
+			data: {
+				characterId: c.id,
+				move: move.id,
+				playback: move.frames,
+				loop: move.loop,
+				loopIntent: move.moveLoop ?? null,
+				outfit: outfit as Json,
+				evidence,
+				defects
+			},
+			images
+		};
+	},
+	async open_character(args, signal) {
+		await ready(signal);
+		const id = String(args.characterId);
+		await listed(id);
+		checkAbort(signal);
+		if (doc.id !== id) await openProject(id);
+		await ready(signal);
+		if (doc.id !== id || doc.error)
+			throw new AgentError(`Character "${id}" could not be opened. Check the Studio.`, 'not_ready');
+		return { data: { id, name: store.project?.manifest.name ?? '' } };
+	},
+	async copy_demo_character(_args, signal) {
+		await ready(signal);
+		const demo = await readSavedCharacter(DEMO);
+		const { saveCopy } = await import('../create.ts');
+		checkAbort(signal);
+		const id = await saveCopy(demo.project, 'Adventurer copy', 'walk');
+		const refreshed = await refreshProjects();
+		return {
+			data: {
+				characterId: id,
+				open: doc.id === id,
+				libraryRefreshed: refreshed
+			}
+		};
+	},
+	async set_outfit(args, signal) {
+		await ready(signal);
+		const { id, project } = editing(args.characterId),
+			m = project.manifest;
+		const change = planOutfit({
+			manifest: m,
+			drafts: gens
+				.filter((g) => g.draft.rigId === id && g.phase !== 'failed')
+				.map((g) => ({ id: g.draft.spec.id, slot: g.draft.spec.slot })),
+			wear: (args.wear as string[] | undefined) ?? [],
+			takeOff: (args.takeOff as string[] | undefined) ?? []
+		});
+		const edits = Object.entries(change.items).filter(
+			([slot, itemId]) => (doc.items[slot] ?? null) !== itemId
+		);
+		const names = edits.flatMap(([, itemId]) =>
+			itemId ? [m.items.find((it) => it.id === itemId)!.name] : []
+		);
+		const drafts = Object.entries(change.drafts).filter(
+			([slot, draftId]) => (doc.drafts[slot] ?? null) !== draftId
+		);
+		const before = { ...doc.items, ...doc.drafts };
+		const requestedItems = { ...doc.items, ...change.items };
+		const slots = Object.keys({ ...change.items, ...change.drafts });
+		if (!edits.length && !drafts.length)
+			return {
+				data: {
+					changed: false,
+					changes: [],
+					unchanged: slots,
+					alsoTookOff: [],
+					worn: { ...view.items }
+				}
+			};
+		if (edits.length)
+			commit(
+				names.length
+					? message('history.wear', { name: names.join(', ') })
+					: message('history.takeOff'),
+				() => {
+					for (const [slot, itemId] of edits) doc.items[slot] = itemId;
+				},
+				{ quiet: true }
+			);
+		// Studio treats draft previews as temporary. A preview-only change should not consume an Undo step.
+		for (const [slot, draftId] of drafts)
+			if (draftId) doc.drafts[slot] = draftId;
+			else delete doc.drafts[slot];
+		const after = { ...doc.items, ...doc.drafts };
+		const changes = [...new Set([...Object.keys(before), ...Object.keys(after)])].flatMap(
+			(slot) => {
+				const from = before[slot] ?? null,
+					to = after[slot] ?? null;
+				return from === to ? [] : [{ slot, from, to }];
+			}
+		);
+		const alsoTookOff = Object.entries(requestedItems).flatMap(([slot, item]) =>
+			item && !doc.items[slot] ? [{ slot, item }] : []
+		);
+		return {
+			data: {
+				worn: { ...view.items } as Json,
+				changed: changes.length > 0,
+				changes,
+				unchanged: slots.filter((slot) => !changes.some((change) => change.slot === slot)),
+				alsoTookOff,
+				...(edits.length ? await saved() : {})
+			}
+		};
+	},
+	async set_color(args, signal) {
+		await ready(signal);
+		const { project } = editing(args.characterId);
+		const mat = project.manifest.materials.find((x) => x.id === args.material);
+		if (!mat) throw new AgentError(`No material "${String(args.material)}".`, 'not_found');
+		if (mat.linkTo)
+			throw new AgentError(`This material follows "${mat.linkTo}". Set that material instead.`);
+		const v = args.variant as string | undefined;
+		if (v !== undefined) {
+			const swatch = v.startsWith('tint:') ? v.slice(5) : v;
+			const inherited =
+				!Object.hasOwn(mat.variants, v) &&
+				(v in mat.variants || (swatch in SWATCHES && !Object.hasOwn(SWATCHES, swatch)));
+			if (inherited || !Array.isArray(variantRampOf(mat, v)))
+				throw new AgentError('Use a listed variant or swatch, #rrggbb, or tint:<swatch|#rrggbb>.');
+		}
+		setVariant(mat.id, v ?? null);
+		return { data: { material: mat.id, variant: v ?? null, ...(await saved()) } };
+	},
+	async apply_outfit(args, signal) {
+		await ready(signal);
+		const { project } = editing(args.characterId);
+		const outfit = project.manifest.presets.find((o) => o.id === args.outfitId);
+		if (!outfit) throw new AgentError(`No outfit "${String(args.outfitId)}".`, 'not_found');
+		const clearedDrafts = Object.keys(doc.drafts).length;
+		applyPreset(outfit);
+		doc.drafts = {};
+		return {
+			data: {
+				outfitId: outfit.id,
+				clearedDrafts,
+				worn: { ...view.items } as Json,
+				...(await saved())
+			}
+		};
+	},
+	async save_outfit(args, signal) {
+		await ready(signal);
+		const { project } = editing(args.characterId);
+		const name = String(args.name).trim();
+		if (!name) throw new AgentError('input.name must not be empty.');
+		savePreset(name);
+		return { data: { outfitId: project.manifest.presets.at(-1)!.id, ...(await saved()) } };
+	},
+	async undo(args, signal) {
+		await ready(signal);
+		editing(args.characterId);
+		const step = doc.undo.at(-1);
+		if (!step) throw new AgentError('Nothing to undo.');
+		let applied = false;
+		await undo(() => {
+			applied = true;
+		});
+		if (!applied || doc.id !== args.characterId)
+			throw new AgentError(
+				'PixelDoll could not report a confirmed undo. Check the Studio.',
+				'failed'
+			);
+		return {
+			data: {
+				undone: displayMessage(step.label),
+				canUndo: doc.undo.length > 0,
+				canRedo: doc.redo.length > 0,
+				...(await saved())
+			}
+		};
+	},
+	async redo(args, signal) {
+		await ready(signal);
+		editing(args.characterId);
+		const step = doc.redo.at(-1);
+		if (!step) throw new AgentError('Nothing to redo.');
+		let applied = false;
+		await redo(() => {
+			applied = true;
+		});
+		if (!applied || doc.id !== args.characterId)
+			throw new AgentError(
+				'PixelDoll could not report a confirmed redo. Check the Studio.',
+				'failed'
+			);
+		return {
+			data: {
+				redone: displayMessage(step.label),
+				canUndo: doc.undo.length > 0,
+				canRedo: doc.redo.length > 0,
+				...(await saved())
+			}
+		};
+	},
+	async export_character(args, signal) {
+		await ready(signal);
+		const id = typeof args.characterId === 'string' && args.characterId ? args.characterId : doc.id;
+		await listed(id);
+		checkAbort(signal);
+		const status = await downloadCharacterZip(id);
+		if (!status)
+			throw new AgentError('Download status is unavailable in this build.', 'unsupported');
+		const result =
+			status === 'saved' ? 'started' : status === 'recovery' ? 'recovery_started' : status;
+		return { data: { result, characterId: id } };
+	}
+};
