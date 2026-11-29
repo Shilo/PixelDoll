@@ -209,6 +209,7 @@
 	] as const;
 	const g = $derived(experienceLayout(viewportWidth, viewportHeight));
 	let panelProgress = $state<number | null>(null);
+	let panelFit = $state.raw<{ open: typeof g; closed: typeof g }>();
 	const closedLayout = $derived(experienceLayout(viewportWidth, viewportHeight, false));
 	const stageLayout = $derived(
 		panelProgress === null || g.panelOnly ? g : slideStage(g, closedLayout, panelProgress)
@@ -666,7 +667,11 @@
 		if (!open) motion.reverse();
 		experience.panelClosing = !open;
 		panelMotion = motion;
-		if (!g.panelOnly) panelProgress = open ? 0 : 1;
+		if (!g.panelOnly) {
+			panelProgress = open ? 0 : 1;
+			// Freeze the fit endpoints before the playback bar can remeasure as the stage changes width.
+			if (!g.sheet) panelFit = { open: g, closed: closedLayout };
+		}
 		motion.onfinish = () => {
 			if (panelMotion === motion) stopPanelMotion();
 		};
@@ -693,6 +698,7 @@
 		clearTimeout(panelSettle);
 		panelSettle = 0;
 		panelProgress = null;
+		panelFit = undefined;
 		const motion = panelMotion;
 		panelMotion = undefined;
 		experience.panelClosing = false;
@@ -1065,6 +1071,8 @@
 			<WorldStage
 				place={stageLayout}
 				{inputLayout}
+				{panelFit}
+				{panelProgress}
 				onframe={panelProgress === null ? undefined : samplePanel}
 				stageRoom={g.stage.r - g.stage.l - 2 * g.edge}
 				onmode={changeMode}

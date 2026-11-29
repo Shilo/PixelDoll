@@ -29,7 +29,7 @@
 	import type { DirectionName, Item } from '../../lib/store/manifest.ts';
 	import { bakedFrame, unionFrame, type Frame } from '../../lib/compose/compose.ts';
 	import { paintedFrame, reachFrame, actorScale, previewBounds, framePosition } from './bounds.ts';
-	import { inspectionLineup, planLineup } from './lineup.ts';
+	import { inspectionLineup, planLineup, slideLineup } from './lineup.ts';
 	import {
 		cameraFramePosition,
 		sceneArtFits,
@@ -103,6 +103,8 @@
 		missing = $bindable(null),
 		place,
 		inputLayout,
+		panelFit,
+		panelProgress,
 		onframe,
 		stageRoom,
 		onmode,
@@ -111,6 +113,8 @@
 		missing: { clip: string; direction: DirectionName; items: Item[] } | null;
 		place: Layout;
 		inputLayout: Layout;
+		panelFit?: { open: Layout; closed: Layout };
+		panelProgress: number | null;
 		onframe?: () => void;
 		stageRoom: number;
 		onmode: (mode: WorldMode) => void;
@@ -328,6 +332,25 @@
 			return p.direction === direction && p.kind === selected.kind && p.clip === selected.clip;
 		});
 	});
+	function previewLineup(place: Layout, body: Frame, dpr: number, room = heroRoom(place)) {
+		return planLineup({
+			available: lineupDirections,
+			selected: ui.dir,
+			body,
+			reach: reach ?? body,
+			room,
+			width: place.stage.r - place.stage.l,
+			dpr
+		});
+	}
+	const panelRows = $derived(
+		panelFit && fitFrame && experience.mode === 'preview'
+			? {
+					open: previewLineup(panelFit.open, fitFrame, ui.dpr),
+					closed: previewLineup(panelFit.closed, fitFrame, ui.dpr)
+				}
+			: null
+	);
 	const keys = new Set<string>();
 	let position: Vector = { x: 0, y: 0 },
 		camera: Vector = { x: 0, y: 0 },
@@ -1029,22 +1052,16 @@
 			g.imageSmoothingEnabled = false;
 			// The feet sit just above the playback bar in every view; only a Preview lineup lifts them to clear its ring.
 			const anchor = { x: place.feet.x, y: place.feet.y };
-			const room = heroRoom(place);
 			const live = experience.mode !== 'preview';
+			const room = heroRoom(place);
 			const inspecting = !live && experience.sceneZoom !== null;
+			const sliding =
+				panelRows && panelProgress !== null
+					? slideLineup(panelRows.open, panelRows.closed, panelProgress, dpr)
+					: null;
 			// Preview fills a wide stage with a lineup of facings; the live views keep one moving actor.
 			const fittedRow =
-				!live && fitFrame
-					? planLineup({
-							available: lineupDirections,
-							selected: ui.dir,
-							body: fitFrame,
-							reach: reach ?? fitFrame,
-							room,
-							width: place.stage.r - place.stage.l,
-							dpr
-						})
-					: null;
+				!live && fitFrame ? (sliding?.lineup ?? previewLineup(place, fitFrame, dpr, room)) : null;
 			const row =
 				inspecting && fittedRow && fitFrame
 					? inspectionLineup({
@@ -1090,24 +1107,30 @@
 			// The world image, sky and side floor share one horizon: the eye line of the characters as drawn
 			// (geometry.ts placeWorld), so a lineup's smaller scale pulls the whole world back with it.
 			const heroNow = fitFrame ? Math.round(fitFrame.y * fit) : experience.heroHeight;
+			const projectionHeight =
+				fitFrame && sliding && !inspecting ? fitFrame.y * sliding.fit : heroNow;
 			const art = worldArt(ui.theme);
-			let backdrop = placeWorld(place, art, anchor, heroNow),
+			let backdrop = placeWorld(place, art, anchor, projectionHeight),
 				lift = 0;
 			// A lineup's floor ring reaches below the feet; raise the characters (and the world with them) so the ring
 			// keeps a comfortable gap above the playback bar.
-			if (fittedRow && fitFrame && fittedRow.facings.length > 1) {
+			const ringWeight =
+				sliding && panelRows?.open.facings.length === 1 && panelRows.closed.facings.length > 1
+					? 1 - (panelProgress ?? 1)
+					: fittedRow && fittedRow.facings.length > 1
+						? 1
+						: 0;
+			if (fitFrame && ringWeight > 0) {
+				const ringFit = sliding && !inspecting ? sliding.fit : fit;
 				const below =
-					ringRadius(fitFrame.w, fittedRow.scale) *
-					ringFlatness(EYE * heroNow, backdrop.scale, art.focal);
-				lift = Math.max(
-					0,
-					Math.ceil(
-						below + RING_STROKE / 2 + 1 / dpr + RING_GAP - (place.playbackTop - place.feet.y)
-					)
-				);
+					ringRadius(fitFrame.w, ringFit) *
+					ringFlatness(EYE * projectionHeight, backdrop.scale, art.focal);
+				const clearance =
+					below + RING_STROKE / 2 + 1 / dpr + RING_GAP - (place.playbackTop - place.feet.y);
+				lift = Math.ceil(Math.max(0, clearance) * ringWeight);
 				if (lift) {
 					anchor.y -= lift;
-					backdrop = placeWorld(place, art, anchor, heroNow);
+					backdrop = placeWorld(place, art, anchor, projectionHeight);
 				}
 			}
 			if (lift !== experience.lift) experience.lift = lift;

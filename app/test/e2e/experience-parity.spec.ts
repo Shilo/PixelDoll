@@ -3960,6 +3960,9 @@ test('customization panel docks on either side, gives the stage its width back a
 		await new Promise(requestAnimationFrame);
 		await Promise.all(panel.getAnimations().map((animation) => animation.finished));
 		await new Promise(requestAnimationFrame);
+		const world = document.querySelector<HTMLElement>('.world-stage')!;
+		const fittedLineup = () => [world.dataset.lineup, world.dataset.sceneFit];
+		const originalLineup = fittedLineup();
 		// Capture the animation at creation. Chromium can still report zero active effects on the first
 		// frame of a reversed Web Animation, especially when the full suite keeps the browser busy.
 		const animate = panel.animate;
@@ -3977,10 +3980,14 @@ test('customization panel docks on either side, gives the stage its width back a
 		const duration = Number(slide?.effect?.getTiming().duration);
 		if (slide) {
 			slide.pause();
-			slide.currentTime = duration / 2;
 		}
-		await new Promise(requestAnimationFrame);
-		await new Promise(requestAnimationFrame);
+		const lineups = [];
+		for (const progress of [0.65, 0.35, 0.5]) {
+			if (slide) slide.currentTime = duration * progress;
+			await new Promise(requestAnimationFrame);
+			await new Promise(requestAnimationFrame);
+			lineups.push(fittedLineup());
+		}
 		const stage = document.querySelector('.experience-stage')!.getBoundingClientRect();
 		const playback = document.querySelector('.experience-playback')!.getBoundingClientRect();
 		const sample = {
@@ -3989,7 +3996,9 @@ test('customization panel docks on either side, gives the stage its width back a
 			sliding: originalDuration >= 100,
 			state: slide?.playState,
 			stage: stage.width,
-			playback: playback.width
+			playback: playback.width,
+			lineups,
+			originalLineup
 		};
 		slide?.finish();
 		return sample;
@@ -3998,6 +4007,8 @@ test('customization panel docks on either side, gives the stage its width back a
 	expect(closing.stage).toBeGreaterThan(originalStage.width);
 	expect(closing.stage).toBeLessThan(1440);
 	expect(closing.playback).toBeCloseTo(closing.stage, 0);
+	expect(closing.originalLineup[0]).toBeTruthy();
+	expect(closing.lineups).toEqual(Array(3).fill(closing.originalLineup));
 	await expect(rail).toBeHidden();
 	expect((await stage.boundingBox())!.width).toBe(1440);
 	await toggle.click();
