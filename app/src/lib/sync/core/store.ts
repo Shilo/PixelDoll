@@ -32,24 +32,39 @@ export class MemoryStore implements SyncStore {
 export class IndexedSyncStore implements SyncStore {
 	private db?: Promise<IDBDatabase>;
 	private open() {
-		return (this.db ??= new Promise((resolve, reject) => {
+		if (this.db) return this.db;
+		const opening = new Promise<IDBDatabase>((resolve, reject) => {
 			const request = indexedDB.open(SYNC_DATABASE, 1);
+			let blocked = false;
 			request.onupgradeneeded = () => {
 				for (const name of STORES)
 					if (!request.result.objectStoreNames.contains(name))
 						request.result.createObjectStore(name);
 			};
 			request.onsuccess = () => {
+				const db = request.result;
+				if (blocked) {
+					db.close();
+					return;
+				}
 				// Delete local work removes this database: let it, and open again on the next use.
-				request.result.onversionchange = () => {
-					request.result.close();
-					this.db = undefined;
+				db.onversionchange = () => {
+					db.close();
+					if (this.db === opening) this.db = undefined;
 				};
-				resolve(request.result);
+				resolve(db);
 			};
 			request.onerror = () => reject(request.error);
-			request.onblocked = () => reject(new Error('Cloud Sync storage is held by another tab.'));
-		}));
+			request.onblocked = () => {
+				blocked = true;
+				reject(new Error('Cloud Sync storage is held by another tab.'));
+			};
+		});
+		this.db = opening;
+		void opening.catch(() => {
+			if (this.db === opening) this.db = undefined;
+		});
+		return opening;
 	}
 	private async run<T>(
 		store: SyncStoreName,

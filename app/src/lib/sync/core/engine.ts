@@ -196,8 +196,10 @@ export class Engine {
 		this.dag.clear();
 		this.art.clear();
 		this.failures.clear();
+		let loaded = false;
 		try {
 			this.state = await this.load();
+			loaded = true;
 			this.remoteObjects = new Set(this.state.objects);
 			if (this.state.missing && this.remote.kind !== 'github') return (this.status = 'missing');
 			await this.remote.refresh?.();
@@ -218,11 +220,12 @@ export class Engine {
 		} catch (error) {
 			this.error = error instanceof Error ? error.message : String(error);
 			const code = error instanceof SyncError ? error.code : 'failed';
-			if (code === 'missing' && this.state) this.state.missing = true;
+			if (code === 'missing' && loaded) this.state.missing = true;
 			this.status = code;
 			if (!(error instanceof SyncError)) console.error('Cloud Sync failed', error);
 		} finally {
-			if (this.state) {
+			// Another tab may have updated storage since this engine last ran.
+			if (loaded) {
 				this.state.objects = [...this.remoteObjects];
 				await this.save();
 			}

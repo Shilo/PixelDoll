@@ -1,5 +1,5 @@
 // The research's twelve sync scenarios and its robustness cases, against the simulated cloud folder.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Engine, type Rev } from '../../../src/lib/sync/core/engine.ts';
 import { GitHubApi } from '../../../src/lib/sync/providers/github-api.ts';
 import { GitHubProvider } from '../../../src/lib/sync/providers/github.ts';
@@ -26,6 +26,17 @@ const edit = (device: Device, change: (c: Character) => void) => {
 const item = (c: Character, id: string) => c.manifest.items.find((i) => i.id === id)!;
 
 describe('sync engine', () => {
+	it('does not save an old device snapshot when reading the current one fails', async () => {
+		const { desktop } = await pair();
+		const put = vi.spyOn(desktop.store, 'put');
+		vi.spyOn(desktop.store, 'get').mockRejectedValueOnce(
+			new Error('Could not read device metadata')
+		);
+		expect(await desktop.sync()).toBe('failed');
+		expect(put).not.toHaveBeenCalled();
+		expect(await desktop.sync()).toBe('synced');
+	});
+
 	it('T1 downloads a new character with identical artwork', async () => {
 		const { desktop, phone } = await pair();
 		expect(phone.library.get(C)).toEqual(desktop.library.get(C));
