@@ -76,6 +76,8 @@ export interface ExportOptions {
 }
 export interface ExportResult {
 	entries: ZipEntry[];
+	/** Entries used to reopen the original editable project in PixelDoll. */
+	editableEntries?: readonly ZipEntry[];
 	bundle?: RuntimeBundle;
 	warnings: string[];
 	errors: string[];
@@ -371,6 +373,7 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 	});
 	return {
 		entries,
+		editableEntries: projectFiles,
 		...(runtime && runtimeEngine
 			? {
 					bundle: {
