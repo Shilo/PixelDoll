@@ -900,7 +900,7 @@
 }
 .item-tile {
 	--tile-padding: 4px;
-	--tile-caption-line: 13.5px;
+	--tile-caption-line: 12px;
 	--tile-caption-gap: 2px;
 	--tile-caption-surface: var(--bu-surface);
 	display: grid;
@@ -917,7 +917,6 @@
 }
 .tile-caption {
 	position: relative;
-	isolation: isolate;
 	z-index: 1;
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
@@ -925,26 +924,12 @@
 	width: 100%;
 	line-height: var(--tile-caption-line);
 }
-/* The fade covers only the intersection of the caption and the art box. */
-.tile-caption::before {
-	content: '';
-	position: absolute;
-	z-index: -1;
-	pointer-events: none;
-	inset: 0 0 auto;
-	height: max(0px, 100% - var(--tile-caption-line) - var(--tile-caption-gap));
-	background: linear-gradient(
-		to bottom,
-		transparent,
-		var(--tile-caption-surface) 18%,
-		var(--tile-caption-surface) 76%,
-		transparent
-	);
+.tile-caption.with-diacritics {
+	line-height: 14.5px;
 }
-@media (forced-colors: active) {
-	.tile-caption::before {
-		forced-color-adjust: none;
-	}
+.item-tile:not([data-variant='add'], [data-variant='empty']) .tile-caption {
+	-webkit-text-stroke: 3px var(--tile-caption-surface);
+	paint-order: stroke fill;
 }
 .item-tile .bu-tile-label {
 	display: -webkit-box;

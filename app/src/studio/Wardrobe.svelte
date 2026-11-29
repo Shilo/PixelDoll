@@ -1035,10 +1035,18 @@
 	});
 </script>
 
-{#snippet tileCaption(name: string, item = true)}
-	<span class="tile-caption"
-		><span class={['bu-tile-label', { 'tile-name': item }]}>{name}</span></span
+{#snippet tileCaption(name: string, item = true, status?: string)}
+	<!-- Accents can reach into the preceding line's descenders at the compact line height. -->
+	<span
+		class="tile-caption"
+		class:generation-caption={status !== undefined}
+		class:with-diacritics={/\p{M}/u.test((name + (status ?? '')).normalize('NFD'))}
 	>
+		{#if status !== undefined}<span class="generation-time bu-muted small num" aria-hidden="true"
+				>{status}</span
+			>{/if}
+		<span class={['bu-tile-label', { 'tile-name': item }]}>{name}</span>
+	</span>
 {/snippet}
 
 {#if m && view.project}
@@ -1232,13 +1240,13 @@
 														class="bu-ring ring generation-ring"
 														style:--p={job.status === 'drawing' ? job.percent : undefined}
 													></span>{/if}</span
-											>{#if job}<span class="tile-caption generation-caption"
-													><span class="generation-time bu-muted small num" aria-hidden="true"
-														>{job.status === 'drawing'
-															? formatPercent(job.percent / 100)
-															: t('generation.status.queued')} · {jobMove}</span
-													><span class="bu-tile-label tile-name">{it.name}</span></span
-												>{:else}{@render tileCaption(it.name)}{/if}
+											>{@render tileCaption(
+												it.name,
+												true,
+												job
+													? `${job.status === 'drawing' ? formatPercent(job.percent / 100) : t('generation.status.queued')} · ${jobMove}`
+													: undefined
+											)}
 											<TileMarks {marks} />
 										</button>
 										<button
@@ -1343,12 +1351,7 @@
 													class="generation-percent bu-muted small num"
 													aria-hidden="true">{formatPercent(p.pct / 100)}</span
 												>{/if}
-											<span class="tile-caption generation-caption">
-												<span class="generation-time bu-muted small num" aria-hidden="true"
-													>{status}</span
-												>
-												<span class="bu-tile-label tile-name">{x.input.name}</span>
-											</span>
+											{@render tileCaption(x.input.name, true, status)}
 											<TileMarks
 												marks={sortMarks([
 													on && wornMark,

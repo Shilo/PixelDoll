@@ -588,7 +588,7 @@ async function expectGenerationTileGeometry(tile: Locator, running = true) {
 			}
 		};
 	});
-	expect(bounds.height).toBe(103.5);
+	expect(bounds.height).toBe(102);
 	expect(bounds.height).toBe(bounds.emptyHeight);
 	expect(bounds.width).toBeCloseTo(bounds.emptyWidth, 1);
 	expect(bounds.draftArtSize).toEqual(running ? [12, 12] : bounds.artSize);
@@ -6459,22 +6459,30 @@ test('long item and outfit names leave wardrobe controls inside the desktop side
 	await expect(page.locator('.world-actors').first()).toBeVisible();
 	const name =
 		'Polished copper clockwork adventurer ceremonial full helmet with a very long descriptive name';
-	await page.evaluate((name) => {
-		const s = (
-			window as unknown as { __studio: { ui: { playing: boolean }; store: { project: any } } }
-		).__studio;
-		s.ui.playing = false;
-		const p = s.store.project,
-			head = p.manifest.items.find((i: { slot: string }) => i.slot === 'head');
-		s.store.project = {
-			...p,
-			manifest: {
-				...p.manifest,
-				items: p.manifest.items.map((i: { id: string }) => (i.id === head.id ? { ...i, name } : i)),
-				presets: p.manifest.presets.map((v: object, n: number) => (n === 0 ? { ...v, name } : v))
-			}
-		};
-	}, name);
+	const accentedName = 'Calça Ắnh ÁÉÂÏ̈ with a long two-line embroidered pattern';
+	await page.evaluate(
+		({ name, accentedName }) => {
+			const s = (
+				window as unknown as { __studio: { ui: { playing: boolean }; store: { project: any } } }
+			).__studio;
+			s.ui.playing = false;
+			const p = s.store.project;
+			const [head, otherHead] = p.manifest.items.filter((i: { slot: string }) => i.slot === 'head');
+			s.store.project = {
+				...p,
+				manifest: {
+					...p.manifest,
+					items: p.manifest.items.map((i: { id: string }) => {
+						if (i.id === head.id) return { ...i, name };
+						if (i.id === otherHead.id) return { ...i, name: accentedName };
+						return i;
+					}),
+					presets: p.manifest.presets.map((v: object, n: number) => (n === 0 ? { ...v, name } : v))
+				}
+			};
+		},
+		{ name, accentedName }
+	);
 	const wear = page.locator('.equipment-scroll').getByRole('button', { name, exact: true });
 	await expect(wear).toBeVisible();
 	await expect(wear).toHaveAttribute('aria-pressed', 'true');
@@ -6484,13 +6492,15 @@ test('long item and outfit names leave wardrobe controls inside the desktop side
 			const box = button.getBoundingClientRect(),
 				label = button.querySelector('.bu-tile-label')!,
 				text = label.getBoundingClientRect(),
-				caption = button.querySelector('.tile-caption')!,
+				style = getComputedStyle(label),
 				art = button.querySelector('.tile-art')!.getBoundingClientRect();
 			return {
-				lines: text.height / parseFloat(getComputedStyle(label).lineHeight),
-				lineHeight: parseFloat(getComputedStyle(label).lineHeight),
-				fadeHeight: parseFloat(getComputedStyle(caption, '::before').height),
-				fadeTop: parseFloat(getComputedStyle(caption, '::before').top),
+				lines: text.height / parseFloat(style.lineHeight),
+				lineHeight: parseFloat(style.lineHeight),
+				strokeWidth: style.getPropertyValue('-webkit-text-stroke-width'),
+				strokeColor: style.getPropertyValue('-webkit-text-stroke-color'),
+				paintOrder: style.paintOrder,
+				tileColor: getComputedStyle(button).backgroundColor,
 				clearance: text.top - art.bottom,
 				height: box.height,
 				artSize: [art.width, art.height],
@@ -6501,16 +6511,20 @@ test('long item and outfit names leave wardrobe controls inside the desktop side
 	});
 	expect(tileLayout.item.lines).toBe(2);
 	expect(tileLayout.empty.lines).toBe(1);
-	expect(tileLayout.item.lineHeight).toBe(13.5);
-	expect(tileLayout.item.clearance).toBe(-11.5);
+	expect(tileLayout.item.lineHeight).toBe(12);
+	expect(tileLayout.item.clearance).toBe(-10);
 	expect(tileLayout.empty.clearance).toBe(2);
-	expect(tileLayout.item.fadeTop).toBe(0);
-	expect(tileLayout.item.fadeHeight).toBe(-tileLayout.item.clearance);
-	expect(tileLayout.empty.fadeHeight).toBe(0);
+	expect(tileLayout.item.strokeWidth).toBe('3px');
+	expect(tileLayout.item.strokeColor).toBe(tileLayout.item.tileColor);
+	expect(tileLayout.item.paintOrder).toMatch(/^stroke\b/);
+	expect(tileLayout.empty.strokeWidth).toBe('0px');
 	expect(tileLayout.item.height).toBe(tileLayout.empty.height);
 	expect(tileLayout.item.artSize).toEqual(tileLayout.empty.artSize);
 	expect(tileLayout.item.insets).toEqual([5, 5, 5]);
 	expect(tileLayout.empty.insets).toEqual(tileLayout.item.insets);
+	const accented = page.locator('.equipment-scroll .item-tile').filter({ hasText: accentedName });
+	await expect(accented.locator('.bu-tile-label')).toHaveCSS('line-height', '14.5px');
+	await expect(accented).toHaveCSS('height', `${tileLayout.item.height}px`);
 	const dimensions = await page.locator('.equipment-rail').evaluate((side) => {
 		const box = side.getBoundingClientRect();
 		// The outer rail permits the documented 8px focus/swatch paint overflow.
