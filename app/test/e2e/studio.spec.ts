@@ -12571,10 +12571,13 @@ test('item tiles open their own menu by ⋮, right-click and Shift+F10, and Esca
 	// A press on a tile while the menu is open only dismisses the menu: it never also wears or takes off that tile.
 	const helmet = head.getByRole('button', { name: /^Steel helmet(,|$)/ });
 	const helmetWorn = (await helmet.getAttribute('aria-pressed'))!;
+	// Center the tile first so neither the sticky Head header nor the menu anchored beside it covers its press.
+	await helmet.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+	await page.mouse.move(0, 0);
 	await more.click();
 	await expect.poll(() => menuOpen(page)).toBe(true);
 	await expect(items.first()).toBeFocused();
-	await helmet.click();
+	await helmet.click({ position: { x: 8, y: 8 } });
 	await expect.poll(() => menuOpen(page)).toBe(false);
 	await expect(helmet).toHaveAttribute('aria-pressed', helmetWorn);
 	// The next press acts as usual (pressed twice, so the outfit is unchanged).
