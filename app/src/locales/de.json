@@ -2497,6 +2497,7 @@
 			"moveAnimationFrames": "Das Modell und die Leinwandgröße unterstützen keine {frames} Frames. Wähle eine unterstützte Anzahl.",
 			"describeMove": "Beschreibe diese Animation, bevor du sie generierst.",
 			"partialSaved": "{reason} Die fertigen Ansichten wurden gespeichert ({views}).",
+			"partialPoseSaved": "{reason} Die fertigen Frames wurden gespeichert ({views}). Erneutes Generieren erstellt nur die noch benötigten Gruppen.",
 			"partialSavedNewFrames": "{reason} Die fertigen Ansichten wurden gespeichert ({views}). „Neue Frames generieren“ fordert nur fehlende Frames an.",
 			"partialSavedRetry": "{reason} Die fertigen Ansichten wurden gespeichert ({views}). Bei einer neuen Generierung werden nur die fehlenden Ansichten angefordert.",
 			"partialSavedRedraw": "{reason} Die fertigen Frames wurden gespeichert ({views}). Erneutes Generieren zeichnet alle Frames der unvollständigen Ansichten neu, zum angezeigten Preis.",

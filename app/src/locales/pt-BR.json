@@ -2506,6 +2506,7 @@
 			"moveAnimationFrames": "Este modelo e tamanho de tela não aceitam {frames} quadros. Escolha uma quantidade compatível.",
 			"describeMove": "Descreva esta animação antes de gerar.",
 			"partialSaved": "{reason} As vistas concluídas foram salvas ({views}).",
+			"partialPoseSaved": "{reason} Os quadros concluídos foram salvos ({views}). Gerar de novo solicita apenas os lotes que faltam.",
 			"partialSavedNewFrames": "{reason} As vistas concluídas foram salvas ({views}). Gerar novos quadros solicita apenas os que faltam.",
 			"partialSavedRetry": "{reason} As vistas concluídas foram salvas ({views}). Gerar novamente solicita apenas as que faltam.",
 			"partialSavedRedraw": "{reason} Os quadros concluídos foram salvos ({views}). Gerar de novo redesenha todos os quadros das vistas incompletas, pelo preço mostrado.",

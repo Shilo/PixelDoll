@@ -25,12 +25,12 @@ import {
 	PRO_RECEIPTS,
 	proDrawGens
 } from './movePricing.ts';
-import { poseBatches, poseCallGens } from '../lib/rig/clips.ts';
+import { poseCallGens } from '../lib/rig/clips.ts';
 import {
 	gridEstimate,
-	repairGridLayout,
+	itemPoseBatches,
+	itemPoseBatchGens,
 	repairGridPlan,
-	frozenGrid,
 	planItem,
 	planAnchoredMove,
 	itemSheetLayout,
@@ -635,21 +635,20 @@ export function movePlan(
 						)
 					);
 			} else
-				for (const batch of poseBatches(frames)) {
-					const cells = Array.from(
-						{ length: batch.count },
-						(_, i) => `${spec.id}/${direction}/${batch.start + i}`
-					);
-					const grid = frozenGrid(poseRig, item, cells);
+				for (const call of itemPoseBatches({ ...m, rig: poseRig }, item, spec.id, frames, [
+					direction
+				])) {
+					if (call.kept) continue;
+					const start = +call.cells[0].split('/')[2],
+						count = call.cells.length,
+						grid = call.kind === 'grid';
 					calls.push(
 						shown(
 							{
 								method: 'POST',
 								path: grid ? '/inpaint-v3' : '/animate-with-skeleton-v3',
-								label: `${item.name} ${direction} · frames ${batch.start + 1}–${batch.start + batch.count}`,
-								generations: grid
-									? repairGridLayout(item.layers[0]?.cell ?? m.rig.cell, batch.count, 1).gens
-									: planGens([{ kind: 'pose', cells }]),
+								label: `${item.name} ${direction} · frames ${start + 1}–${start + count}`,
+								generations: itemPoseBatchGens(call, item.layers[0]?.cell ?? m.rig.cell),
 								note: grid
 									? 'Dresses the frozen body frames instead of following suspicious imported joints. Protected standing references and garment masks preserve the design. One attempt per planned batch; any paid retry requires your action.'
 									: 'Sends this item’s dressed reference, stored base rest keypoints and selected move poses, appearance, action, direction and seed. One attempt per planned batch; any paid retry or repair requires your action.'
@@ -658,8 +657,8 @@ export function movePlan(
 								t('apiPeek.plan.framesRange', {
 									item: item.name,
 									direction: displayDirection(direction),
-									from: formatNumber(batch.start + 1),
-									to: formatNumber(batch.start + batch.count)
+									from: formatNumber(start + 1),
+									to: formatNumber(start + count)
 								}),
 							({ t }) => t(grid ? 'apiPeek.plan.gridBatchNote' : 'apiPeek.plan.poseBatchNote')
 						)

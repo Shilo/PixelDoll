@@ -25,7 +25,14 @@ import {
 	type Draft,
 	type RigCtx
 } from '../../src/lib/items/run.ts';
-import { draftQueueIds } from '../../src/studio/apiPlans.ts';
+import { draftQueueIds, movePlan } from '../../src/studio/apiPlans.ts';
+import {
+	addMove,
+	itemMoveReviewMatches,
+	reviewItemMove,
+	type MoveSpec
+} from '../../src/studio/create.ts';
+import { moveEstimate } from '../../src/studio/movePricing.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
 
 const ledger = vi.hoisted(() => ({
@@ -37,7 +44,7 @@ const ledger = vi.hoisted(() => ({
 	next: 0,
 	enqueues: 0,
 	project: null as StoredProject | null,
-	output: null as null | ((req: Req) => Promise<Img[]>)
+	output: null as null | ((req: Req) => Promise<Img[] | 'lost'>)
 }));
 vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 	requestIdentity: async (req: Req) => ({
@@ -61,7 +68,7 @@ vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 			const id = `automatic-${ledger.next++}`,
 				outputs = await ledger.output!(req),
 				results = [];
-			for (const [index, im] of outputs.entries()) {
+			for (const [index, im] of (outputs === 'lost' ? [] : outputs).entries()) {
 				const sha = `${id}-${index}`,
 					bytes = await encodePngBytes(im);
 				ledger.blobs.set(sha, new Blob([bytes as Uint8Array<ArrayBuffer>]));
@@ -87,13 +94,15 @@ vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 				params,
 				inputs,
 				requestHash: id,
-				state: 'done',
+				state: outputs === 'lost' ? 'lost' : 'done',
 				attempts: 1,
 				nextAt: 0,
 				createdAt: 1,
 				gens: req.path === '/animate-with-skeleton-v3' ? 2 : 10,
 				usd: 0,
-				jobs: [{ id: `${id}-job`, done: true, status: 'completed', results }]
+				jobs:
+					outputs === 'lost' ? [] : [{ id: `${id}-job`, done: true, status: 'completed', results }],
+				...(outputs === 'lost' ? { gens: 0, costUnknown: true } : {})
 			} as JobRec;
 			ledger.identities.set(fingerprint, id);
 			ledger.records.set(id, rec);
@@ -104,6 +113,8 @@ vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 	}
 }));
 vi.mock('../../src/lib/store/db.ts', () => ({
+	get: async (_store: string, id: string) =>
+		ledger.project?.id === id ? structuredClone(ledger.project) : undefined,
 	getBlob: async (sha: string) => ledger.blobs.get(sha),
 	async updateCharacter(
 		_id: string,
@@ -1407,45 +1418,148 @@ test('a long accepted-item move makes one request for each planned batch and kee
 	}
 });
 
-test('a long move keeps the finished batch of a direction when its later batch fails', async () => {
-	const f = await fixture(),
-		rig = f.ctx.rec.manifest.rig,
-		animation = rig.animations[0],
-		points = rig.rest!.south!.keypoints;
-	animation.cells = 18;
-	animation.frames = Array.from({ length: 18 }, (_, cell) => ({ cell, ms: 100 }));
-	animation.sources!.south!.keypoints = Array(18).fill(points);
-	animation.sources!.south!.measured = Array(18).fill(points);
-	const bodyHash = rig.rest!.south!.image;
-	f.ctx.rec.manifest.items[0].layers[0].cells!.walking!.south = Array(18).fill(bodyHash);
-	f.ctx.rec.skeletons = Object.fromEntries(
-		Array.from({ length: 18 }, (_, i) => [`walking/south/${i}`, fromApi(points, rig.cell)])
-	);
-	ledger.project = structuredClone(f.ctx.rec);
-	const old = ledger.project.manifest.items.find((i) => i.id === f.item.id)!;
-	const before = structuredClone(old.layers[0].cells?.walking?.south ?? []);
-	let calls = 0;
-	// The second batch comes back malformed: the first, paid and verified, used to be thrown away with it.
-	ledger.output = async (req) =>
-		++calls === 2
-			? []
-			: Array((req.body as { keypoints: unknown[] }).keypoints.length).fill(f.missing);
-	await expect(poseItemClip(f.ctx, f.item, 'walking')).rejects.toMatchObject({
-		savedDirs: [],
-		savedFrames: [{ dir: 'south', frames: Array.from({ length: 9 }, (_, i) => i) }]
-	});
-	expect(ledger.requests).toHaveLength(2);
-	const saved = ledger.project!.manifest.items.find((i) => i.id === f.item.id)!;
-	const row = saved.layers[0].cells!.walking!.south!;
-	expect(row).toHaveLength(18);
-	expect(saved.provenance.at(-1)?.produced).toHaveLength(9);
-	expect(
-		Array.from({ length: 18 }, (_, i) => !!saved.coverage?.includes(`walking/south/${i}`))
-	).toEqual(
-		Array.from({ length: 18 }, (_, i) => i < 9 || !!old.coverage?.includes(`walking/south/${i}`))
-	);
-	expect(row.slice(9)).toEqual(before.length ? before.slice(9) : Array(9).fill(null));
-});
+test.each(['malformed', 'lost'] as const)(
+	'a long move keeps only the completed batch after a %s outcome and reload',
+	async (failure) => {
+		const f = await fixture(),
+			rig = f.ctx.rec.manifest.rig,
+			animation = rig.animations[0],
+			points = rig.rest!.south!.keypoints;
+		animation.cells = 18;
+		animation.frames = Array.from({ length: 18 }, (_, cell) => ({ cell, ms: 100 }));
+		animation.sources!.south!.keypoints = Array(18).fill(points);
+		animation.sources!.south!.measured = Array(18).fill(points);
+		const bodyHash = rig.rest!.south!.image;
+		f.ctx.rec.manifest.items[0].layers[0].cells!.walking!.south = Array(18).fill(bodyHash);
+		f.ctx.rec.manifest.items[0].regions = 'shirt-shorts';
+		f.ctx.rec.skeletons = Object.fromEntries(
+			Array.from({ length: 18 }, (_, i) => [`walking/south/${i}`, fromApi(points, rig.cell)])
+		);
+		// The last frame had current artwork from an earlier edit.
+		const previousRow = Array<`sha256:${string}` | null>(18).fill(null);
+		previousRow[17] = f.item.layers[0].cells!.default.south![0];
+		f.item.layers[0].cells!.walking = { south: previousRow };
+		f.item.coverage = ['walking/south/17'];
+		ledger.project = structuredClone(f.ctx.rec);
+		const old = ledger.project.manifest.items.find((i) => i.id === f.item.id)!;
+		const before = structuredClone(old.layers[0].cells?.walking?.south ?? []);
+		let calls = 0;
+		// A response without usable frames may be charged, as may a request with an unknown outcome.
+		ledger.output = async (req) =>
+			++calls === 2
+				? failure === 'lost'
+					? 'lost'
+					: []
+				: Array((req.body as { keypoints: unknown[] }).keypoints.length).fill(f.missing);
+		const stopped = poseItemClip(f.ctx, f.item, 'walking', () => {}, 76);
+		await expect(stopped).rejects.toMatchObject({
+			savedDirs: [],
+			savedFrames: [{ dir: 'south', frames: Array.from({ length: 9 }, (_, i) => i) }],
+			reason: {
+				translation: {
+					key:
+						failure === 'lost'
+							? 'itemRoute.errors.requestLost'
+							: 'itemRoute.errors.poseFramesMalformed'
+				}
+			}
+		});
+		expect(ledger.requests).toHaveLength(2);
+		const saved = ledger.project!.manifest.items.find((i) => i.id === f.item.id)!;
+		const row = saved.layers[0].cells!.walking!.south!;
+		expect(row).toHaveLength(18);
+		expect(saved.provenance.at(-1)?.produced).toHaveLength(9);
+		expect(
+			Array.from({ length: 18 }, (_, i) => !!saved.coverage?.includes(`walking/south/${i}`))
+		).toEqual(
+			Array.from({ length: 18 }, (_, i) => i < 9 || !!old.coverage?.includes(`walking/south/${i}`))
+		);
+		expect(row.slice(9)).toEqual(before.length ? before.slice(9) : Array(9).fill(null));
+
+		// A newly approved seed after reload should buy only the unfinished batch.
+		const reloaded = structuredClone(ledger.project!);
+		const retry: MoveSpec = {
+			id: 'walking',
+			frames: 18,
+			items: [saved.id],
+			itemsOnly: true,
+			seed: 77
+		};
+		const fit = (seed: number, savedOnly = false) =>
+			poseItemClip(
+				{ ...f.ctx, rec: reloaded, project: { ...f.ctx.project, manifest: reloaded.manifest } },
+				reloaded.manifest.items.find((i) => i.id === saved.id)!,
+				'walking',
+				() => {},
+				seed,
+				undefined,
+				undefined,
+				savedOnly
+			);
+		await expect(fit(76)).rejects.toThrow();
+		await expect(fit(76, true)).rejects.toThrow();
+		expect(ledger.requests).toHaveLength(2);
+		expect(ledger.project).toEqual(reloaded);
+
+		expect(moveEstimate(reloaded.manifest, retry).items).toBe(3);
+		expect(movePlan(reloaded, retry).filter((call) => call.method === 'POST')).toMatchObject([
+			{ path: '/animate-with-skeleton-v3', label: expect.stringContaining('10–18'), generations: 3 }
+		]);
+		expect(itemMoveReviewMatches(reloaded.manifest, retry)).toBe(false);
+		await expect(addMove(reloaded.id, retry)).rejects.toMatchObject({
+			translation: { key: 'create.errors.characterItemPriceChanged' }
+		});
+		expect(ledger.requests).toHaveLength(2);
+		const reviewed = reviewItemMove(reloaded.manifest, retry);
+		expect(itemMoveReviewMatches(reloaded.manifest, reviewed)).toBe(true);
+
+		// An explicit retry can also be lost. Store its exact consent before its first request.
+		const cleanOutput = ledger.output;
+		ledger.output = async () => 'lost';
+		const saveApproval = vi.fn(async () => {
+			expect(ledger.requests).toHaveLength(2);
+			expect(reviewed.itemPoseApproval?.batches).toHaveLength(1);
+			expect(reviewed.itemReview).toBeUndefined();
+		});
+		await expect(addMove(reloaded.id, reviewed, undefined, saveApproval)).rejects.toMatchObject({
+			translation: { key: 'itemRoute.errors.requestLost' }
+		});
+		expect(saveApproval).toHaveBeenCalledOnce();
+		const approved = structuredClone(reviewed);
+		expect(itemMoveReviewMatches(reloaded.manifest, approved)).toBe(true);
+		expect(itemMoveReviewMatches(reloaded.manifest, { ...approved, seed: 78 })).toBe(false);
+		expect(itemMoveReviewMatches(reloaded.manifest, { ...approved, itemMethod: 'anchor' })).toBe(
+			false
+		);
+		const changed = structuredClone(reloaded.manifest);
+		changed.items[0].layers[0].cells!.walking!.south![0] = 'sha256:changed';
+		expect(itemMoveReviewMatches(changed, approved)).toBe(false);
+		expect(moveEstimate(changed, retry).items).toBe(6);
+		const changedRoute = structuredClone(reloaded.manifest);
+		changedRoute.items.find((item) => item.id === saved.id)!.route = 'ea2-anchor';
+		expect(itemMoveReviewMatches(changedRoute, approved)).toBe(false);
+
+		// Replaying it stays free, and the next reviewed attempt still preserves the first batch.
+		await expect(addMove(reloaded.id, approved)).rejects.toMatchObject({
+			translation: { key: 'itemRoute.errors.requestLost' }
+		});
+		expect(ledger.requests).toHaveLength(3);
+		expect(ledger.project).toEqual(reloaded);
+		expect(moveEstimate(reloaded.manifest, retry).items).toBe(3);
+		ledger.output = cleanOutput;
+		const next = reviewItemMove(reloaded.manifest, { ...retry, seed: 78 });
+		await addMove(reloaded.id, next);
+		expect(ledger.requests).toHaveLength(4);
+		const finished = ledger.project!.manifest.items.find((i) => i.id === saved.id)!;
+		expect(finished.layers[0].cells!.walking!.south!.slice(0, 9)).toEqual(row.slice(0, 9));
+		expect(finished.provenance.map((p) => p.jobId)).toEqual([
+			saved.provenance[0].jobId,
+			[...ledger.records.values()][3].jobs[0].id
+		]);
+		expect(itemMoveReviewMatches(ledger.project!.manifest, next)).toBe(true);
+		expect(moveEstimate(ledger.project!.manifest, retry).items).toBe(0);
+	}
+);
 
 test.each(['empty', 'count', 'canvas'] as const)(
 	'malformed accepted-item %s output fails after one request and keeps existing artwork',

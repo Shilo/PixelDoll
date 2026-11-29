@@ -2497,6 +2497,7 @@
 			"moveAnimationFrames": "This model and canvas don’t support {frames} frames. Choose a supported frame count.",
 			"describeMove": "Describe this move before generating it.",
 			"partialSaved": "{reason} The finished views were saved ({views}).",
+			"partialPoseSaved": "{reason} The finished frames were saved ({views}). Generating again requests only the batches still needed.",
 			"partialSavedNewFrames": "{reason} The finished views were saved ({views}); Generate new frames requests only the missing ones.",
 			"partialSavedRetry": "{reason} The finished views were saved ({views}). Generating again requests only the missing ones.",
 			"partialSavedRedraw": "{reason} The finished frames were saved ({views}). Generating again redraws every frame of the views that are not complete, at the price it shows.",

@@ -2424,6 +2424,7 @@
 			"moveAnimationFrames": "このモデルとキャンバスサイズでは{frames}フレームに対応していません。対応するフレーム数を選んでください。",
 			"describeMove": "生成する前に、このモーションを説明してください。",
 			"partialSaved": "{reason} 完了したビューは保存しました（{views}）。",
+			"partialPoseSaved": "{reason} 完成したフレームは保存しました（{views}）。もう一度生成すると、残りのフレームのグループだけが生成されます。",
 			"partialSavedNewFrames": "{reason} 完了したビューは保存しました（{views}）。［新しいフレームを生成］では、不足しているビューだけをリクエストします。",
 			"partialSavedRetry": "{reason} 完了したビューは保存しました（{views}）。再生成すると、不足しているビューだけをリクエストします。",
 			"partialSavedRedraw": "{reason} 完成したフレームは保存しました（{views}）。もう一度生成すると、未完成の向きのフレームをすべて表示中の価格で描き直します。",

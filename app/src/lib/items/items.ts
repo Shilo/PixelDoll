@@ -81,6 +81,7 @@ import { expectsWaistBand, waistBandEvidence } from './design-consistency.ts';
 import { torsoConsistency } from './torso-consistency.ts';
 import { importedPoseIssues } from '../rig/pose-review.ts';
 import { LocalizedError } from '../message.ts';
+import { stableStringify } from '../image/hash.ts';
 
 const automaticRepairPrefix = 'Automatic equipment repair is unavailable: ';
 const automaticRepairSuffix = '. Existing artwork was kept; manual review is needed.';
@@ -809,16 +810,78 @@ export function itemPosePlan(
 	anim: string,
 	frames: number,
 	dirs: DirectionName[]
-): { kind: CallKind; cells: string[] }[] {
+): { kind: 'grid' | 'pose'; cells: CellKey[] }[] {
 	return dirs.flatMap((dir) =>
 		poseBatches(frames).map((batch) => {
-			const cells = Array.from({ length: batch.count }, (_, index) =>
-				cellKey(anim, dir, batch.start + index)
+			const cells = Array.from(
+				{ length: batch.count },
+				(_, index) => cellKey(anim, dir, batch.start + index) as CellKey
 			);
 			return { kind: frozenGrid(rig, item, cells) ? 'grid' : 'pose', cells };
 		})
 	);
 }
+
+/** Plan of the existing move's pending batches. Coverage alone cannot prove that a batch used these inputs. */
+export function itemPoseBatches(
+	m: Manifest,
+	item: Item,
+	anim: string,
+	frames: number,
+	dirs: DirectionName[]
+) {
+	const { rig } = m;
+	const slot = requireSlot(m, item.slot);
+	const calls = itemPosePlan(rig, { ...item, slotConfig: slot }, anim, frames, dirs);
+	const move = rig.animations.find((a) => a.id === anim);
+	if (poseBatches(frames).length < 2 || move?.cells !== frames)
+		return calls.map((call) => ({ ...call, inputs: undefined, kept: false }));
+	const base = m.items.find((candidate) => candidate.id === rig.baseItem);
+	const covered = new Set(item.coverage);
+	return calls.map((call) => {
+		const dir = call.cells[0].split('/')[1] as DirectionName;
+		const rest = rig.rest?.[dir];
+		const inputs = stableStringify({
+			version: 1,
+			kind: call.kind,
+			body: call.cells.map((key) => base?.layers[0].cells?.[anim]?.[dir]?.[+key.split('/')[2]]),
+			baseHash: rig.baseHash,
+			cell: rig.cell,
+			view: rig.view,
+			rest,
+			joints: call.cells.map((key) => cellKeypoints(rig, key)),
+			measured: call.cells.map((key) => move.sources?.[dir]?.measured?.[+key.split('/')[2]]),
+			dressed: item.dressed?.[dir],
+			prompt: item.prompt,
+			key: item.key,
+			route: item.route,
+			slot,
+			layerCell: item.layers[0]?.cell
+		});
+		const source = item.qa?.cells[call.cells[0]]?.provenance;
+		const receipt = source === undefined ? undefined : item.provenance[source];
+		const kept =
+			!!receipt &&
+			!receipt.replaced &&
+			receipt.itemPoseInputs === inputs &&
+			receipt.produced.length === call.cells.length &&
+			call.cells.every(
+				(key, i) =>
+					receipt.produced[i] === key &&
+					covered.has(key) &&
+					item.qa?.cells[key]?.provenance === source
+			);
+		return { ...call, inputs, kept };
+	});
+}
+
+export const itemPoseBatchGens = (
+	call: { kind: 'grid' | 'pose'; cells: readonly string[] },
+	cell: Rig['cell']
+) =>
+	call.kind === 'grid'
+		? repairGridLayout(cell, call.cells.length, 1).gens
+		: poseCallGens(call.cells.length);
 
 /** Accepted skeleton-pose items with standing designs for the requested independently drawn views. */
 export const posable = (m: Manifest, dirs: readonly DirectionName[] = []) =>
@@ -1133,14 +1196,7 @@ export function itemPoseGens(
 		anim,
 		frames,
 		dirs
-	).reduce(
-		(sum, call) =>
-			sum +
-			(call.kind === 'grid'
-				? repairGridLayout(cell, call.cells.length, 1).gens
-				: poseGensFor(call.cells.length)),
-		0
-	);
+	).reduce((sum, call) => sum + itemPoseBatchGens(call, cell), 0);
 }
 
 /** Clips (anim × generated dir) packed whole into calls: design call ≤ cap cells, later calls ≤ cap − 1 + 1 anchor cell. */
