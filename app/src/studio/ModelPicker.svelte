@@ -75,11 +75,11 @@
 		const first = all.find((option) => option.id === recommended);
 		return first ? [first, ...all.filter((option) => option !== first)] : all;
 	});
-	const showTip = $derived(!!current && !triggerText);
 	const isRecommended = (option: (typeof options)[number]) =>
 		recommended === undefined ? !!option.recommended : option.id === recommended;
 	const name = $derived(label ?? t(PICKERS[picker].title));
 	const current = $derived(pickerOption(picker, value));
+	const showTip = $derived(!!current && !triggerText);
 	const shownValue = $derived(current ? t(current.label) : t('modelPicker.price.unavailable'));
 	const shownModel = $derived(current ? modelName(current, resolved) : String(value));
 	const cheapest = $derived(
