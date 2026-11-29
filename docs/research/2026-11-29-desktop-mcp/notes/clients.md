@@ -7,13 +7,13 @@ Research dated 2026-11-29. Local availability estimates use only `Get-Command` a
 | Client | Evidence on this machine |
 | --- | --- |
 | Claude Code | `claude` resolves to `.local\bin\claude.exe`. `%USERPROFILE%\.claude.json` exists. |
-| Claude Desktop | `%LOCALAPPDATA%\AnthropicClaude\Claude.exe`, the roaming config, and a `Claude-3p` config exist. Both tested MSIX package identity patterns and their package-specific config paths were absent. The active desktop config is unresolved. |
-| Codex CLI, Desktop, and IDE | The npm `codex.ps1` shim resolves. Codex and ChatGPT package-directory patterns, the default Codex TOML, and the `openai.chatgpt-*` VS Code extension directory exist. |
-| T3 Code | This research ran in T3 Code. An executable matched the T3 pattern under `%LOCALAPPDATA%\Programs`, and both roaming and `.t3` state paths exist. |
+| Claude Desktop | The installed executable reports 7.37095.0. The roaming config and a `Claude-3p` config exist. The tested MSIX patterns were absent. The active desktop config is unresolved. |
+| Codex CLI, Desktop, and IDE | The npm `codex.ps1` shim resolves. Windows reports OpenAI.Codex 26.1120.6357.0 and OpenAI.ChatGPT-Desktop 1.2026.190.0. The default Codex TOML and the `openai.chatgpt-*` VS Code extension directory exist. |
+| T3 Code | This research ran in T3 Code. The installed executable reports 0.1.14-nightly.20261129.5425. Both roaming and `.t3` state paths exist. |
 | OpenCode | `opencode.exe` resolves in `.local\bin`. `.config\opencode` exists. The tested Desktop executable path was absent. |
-| Cursor | The editor executable and `cursor`, `agent`, and `cursor-agent` commands were found. |
-| VS Code | `code.cmd` and the editor executable were found. The Copilot harness version and sign-in state are unverified. |
-| Gemini CLI | The npm PowerShell and CMD shims were found. |
+| Cursor | Editor 3.12.30 and CLI 2026.07.20-8cc9c0b. |
+| VS Code | Editor 1.148.0. The standalone Copilot CLI shim reported that Copilot CLI was missing. The editor harness and sign-in remain unverified. |
+| Gemini CLI | Gemini CLI 0.52.0. |
 | Windsurf / Devin Desktop, Zed | No command or executable at the tested paths. Documented, untested. |
 
 ## Registration, isolation, and diagnostics
@@ -45,7 +45,7 @@ The examples use `EXE` for the full installed path to PixelDoll’s stdio execut
 ### OpenCode
 
 - **Register by major version.** Both versions document global `~/.config/opencode/opencode.json` or `.jsonc`; the Windows default expands beneath `%USERPROFILE%` when `XDG_CONFIG_HOME` is unset. V1 uses `{"mcp":{"pixeldoll":{"type":"local","command":["EXE"],"enabled":true}}}`. V2 uses `{"mcp":{"servers":{"pixeldoll":{"type":"local","command":["EXE"]}}}}` and supports `opencode mcp add pixeldoll -- "EXE"`. V2 connects configured servers automatically and uses `disabled: true` to stop one. [V1 MCP docs](https://github.com/anomalyco/opencode/blob/dev/services/site/src/docs/v1/content/mcp-servers.mdx), [V2 MCP docs](https://opencode.ai/docs/mcp-servers/), [V2 config](https://opencode.ai/docs/config/)
-- **Isolate and diagnose.** V1 documents `OPENCODE_CONFIG=<scratch-file>` for `opencode run`, with global settings still loaded. Upstream tracks this override as ignored by V2. For V2, a scratch project or a temporary `XDG_CONFIG_HOME` are supported config locations. Account for the shared background service when verifying which environment and configuration the session actually uses. Start a fresh test session. V2 documents `opencode debug paths log` and a default `~/.local/share/opencode/log/opencode.log` with `role=server` entries. [V1 config](https://github.com/anomalyco/opencode/blob/dev/services/site/src/docs/v1/content/config.mdx), [V2 override tracking](https://github.com/anomalyco/opencode/issues/36990), [XDG behavior](https://github.com/anomalyco/opencode/issues/53559), [CLI reference](https://opencode.ai/docs/cli/), [Troubleshooting](https://opencode.ai/docs/troubleshooting/)
+- **Isolate and diagnose.** V1 documents `OPENCODE_CONFIG=<scratch-file>` for `opencode run`, with global settings still loaded. Upstream tracks this override as ignored by V2. For V2, use a scratch project or temporary `XDG_CONFIG_HOME`. The installed 2.2.6 CLI exposes `--standalone` to use a private server instead of the background service. V2 documents `opencode debug paths log` and a default `~/.local/share/opencode/log/opencode.log` with `role=server` entries. [V1 config](https://github.com/anomalyco/opencode/blob/dev/services/site/src/docs/v1/content/config.mdx), [V2 override tracking](https://github.com/anomalyco/opencode/issues/36990), [XDG behavior](https://github.com/anomalyco/opencode/issues/53559), [CLI reference](https://opencode.ai/docs/cli/), [Troubleshooting](https://opencode.ai/docs/troubleshooting/)
 
 ### Cursor
 

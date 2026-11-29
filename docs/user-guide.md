@@ -3,6 +3,20 @@
 PixelDoll makes a pixel-art character you can dress up. Every hat, top or weapon is its own layer, so your game can swap
 them at runtime. The pictures are drawn by [PixelLab](https://pixellab.ai) using your PixelLab account.
 
+## Use the Windows desktop app with AI apps
+
+The desktop preview targets a per-user Windows installer. Run the PixelDoll setup `.exe` and open **PixelDoll** from the Start menu. If you're building the installer from source, follow the [desktop build instructions](architecture/desktop-mcp.md#build-the-windows-installer).
+
+1. Open **Settings > General > Connect AI apps**. Select **Connect** to set up the detected apps marked **Ready to connect**. If an app needs manual setup, use **Copy setup** and follow that client's configuration instructions. If the list is empty, open the AI app once and select **Check again**.
+2. Reload the client's MCP configuration or start a fresh session. Ask, “Use PixelDoll to list my characters and show me a preview of the demo.” The desktop connection is designed to open PixelDoll on demand, including when its window is closed. [Client setup and troubleshooting](agent-integration.md)
+3. For generation, connect your PixelLab key in desktop PixelDoll and review the spending request there. If the AI app loses its connection during a job, check PixelDoll **Activity** before asking it to retry. A request already sent to PixelLab may finish and charge your account.
+
+Desktop PixelDoll has its own local library. To bring over characters from the website or PWA, export a Library backup there and restore it in the desktop app. Connected apps can read and edit the desktop library and may send tool results, including previews, to their AI provider. [Library backups](#library-backups)
+
+For phone access, first try a PixelDoll tool on the Windows host. Then connect to that host's Claude Code session with Claude Remote Control, or pair the ChatGPT mobile app with the host for Codex. Keep the host online and use PixelDoll on the host to approve spending. [Phone setup](agent-integration.md#use-your-phone-through-the-desktop-host)
+
+To stop access, choose **Disconnect** in **Connect AI apps** and remove any entries you added by hand. Before uninstalling, back up any desktop characters you want to keep. Uninstall **PixelDoll** from Windows **Settings > Apps > Installed apps**. The installer is designed to clean up registrations it owns. [Desktop verification status](known-issues.md#desktop-app-and-mcp)
+
 ## Try the demo
 
 The app opens to **Characters**, including the bundled demo and characters saved on this device. Choose **Customize** to dress the selected character. Clicking an already-selected character also opens customization. The demo needs no account: you can dress it, recolor it, save outfits and export it. Creating characters and items requires a PixelLab key.

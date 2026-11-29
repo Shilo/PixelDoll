@@ -19,6 +19,12 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
   until reload; a reload or a new tab then loads normally. No PixelDoll worker code runs in that window, and a person
   reopening by hand is far slower. The end-to-end test waits for activation before reopening (2026-11-10 stress runs).
 
+## Desktop app and MCP
+
+- **Windows packaging is the first target.** Claude Code and Codex CLI cold-launched the isolated desktop build and received real Studio previews. Two SDK clients shared one Studio library and recovered after termination in an isolated test. Installed upgrades and uninstall cleanup, the remaining live clients, macOS and Linux, and phone access through a desktop host still need verification. [Desktop research and verification](research/2026-11-29-desktop-mcp/README.md)
+- **Some client profiles need manual setup.** Alternate Claude Desktop installations, custom T3 Code provider homes, or multiple candidate configurations can make detection ambiguous. Use the active client's configuration and reload it before trying a tool. If an installation path changes, update the client's command to the new location. [Client setup](agent-integration.md)
+- **Previews have a size limit.** A client can receive metadata with the preview omitted when it exceeds the response limit. Ask for fewer frames or directions, or a smaller scale. Use Studio Export for full-size artwork. [Desktop tool workflow](agent-integration.md#use-the-tools)
+
 ## PixelLab credits and API
 
 - **Credits are real money.** Query the balance before paid work. Creating a character costs about 2–5 gens up to a

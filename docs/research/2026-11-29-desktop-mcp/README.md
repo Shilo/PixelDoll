@@ -30,6 +30,8 @@ The production build and its distribution guard passed before changes with Node 
 
 An unchanged second build had the same normalized file paths, exact raw size for each file, and required and optional PWA inventories. The build UUID changed content hashes through the import graph. Total gzip size differed by 34 bytes (6,479,638 and 6,479,604 bytes). Compare raw bytes and normalized inventories for growth, and report gzip against this measured variation.
 
+The first implementation build preserved the inventory and increased startup asset size by 122 raw bytes because its mode guards ran after component compilation. The default Vite build now strips the marked automation additions before compiling shared source. The final comparison matched all 260 paths and their individual raw sizes, 172 required and 11 optional PWA entries, and all 17 startup references. Total gzip size was 6,479,589 bytes, 49 bytes below the first baseline. Run `node docs/research/2026-11-29-desktop-mcp/web-parity.mjs compare <web-output> work/desktop-mcp/web-before.json` from the repository root to repeat the comparison.
+
 The Pages baseline has no active WebMCP integration. The separately maintained feature at `3661262e5` is the browser automation baseline. Preserve that adapter in a feature-enabled build while keeping the default web graph free of both it and the desktop code. [WebMCP notes](notes/webmcp.md) · [Repository notes](notes/repository.md)
 
 ## Research notes
@@ -38,6 +40,54 @@ The Pages baseline has no active WebMCP integration. The separately maintained f
 - [Board overlap](notes/board.md)
 - [Client registration](notes/clients.md)
 
+## Spike findings
+
+Both Windows spikes routed an isolated free tool to a hidden webview from a fully closed app. Claude Code 2.1.332 and Codex CLI 0.172.0 interpreted the rendered PNG from each spike. Tauri's tool call-to-result time was 942 ms for Claude Code and 513 ms for Codex. Electron completed the Codex tool call in 165 ms and had one earlier 28.4 s startup outlier. These were small fixtures using separate app processes and profiles per launcher. They do not establish shared-instance behavior or hidden Studio job progress. [Tauri results](tauri-spike.md) · [Electron results](electron-spike.md)
+
+The independent challenges reproduced multiple app instances and failed recovery on an established broken pipe. Both supported Unicode paths when the configured absolute path matched the launcher. A moved launcher invalidated its old command. The shared app needs a private rendezvous, independently owned client sessions, bounded startup, and automatic reconnect on a subsequent call. An in-flight paid call returns an error and keeps its receipt when its connection drops. [Tauri challenge](tauri-challenge.md) · [Electron challenge](electron-challenge.md)
+
 ## Decision
 
-Pending the competing cold-start spikes and their independent challenge.
+Use Tauri 2 with a bundled Rust stdio MCP executable and private OS IPC. Cold start and image delivery worked in the preferred shell and short hidden scheduling worked on WebView2. Electron's documented throttling control remains a fallback if a hidden Studio queue fails qualification. Its measured package footprint is larger and its spike still needed shared-instance and restart handling. Wails shares the system-webview constraints.
+
+Use one Studio webview and one desktop profile per user, with a fixed Windows origin of `http://tauri.localhost`. Keep MCP session handling and transport in the installed companion process using the Rust SDK. Serve a stable catalog derived from the TypeScript registry. Run handlers in Studio, including its queue and library. Require PixelDoll approval, reserve the quoted cost, and keep durable receipts. Prefer bundled previews with bounded native PNG content and activity polling for longer tasks.
+
+Use distinct build modes for desktop and browser automation. Keep the default Pages output and PWA inventory unchanged. Package Windows first and configure macOS and Linux builds with platform verification pending. The Windows installer must unregister only entries owned by the installed app.
+
+## Implementation owners
+
+| Workstream | Files |
+| --- | --- |
+| App shell and installer | `desktop/src-tauri/` |
+| Native MCP and internal IPC | `desktop/mcp/` |
+| Registration and uninstall cleanup logic | `desktop/registration/` |
+| Registry and browser adapters | `app/src/studio/automation/`, except paid files |
+| Paid tools and approval state | `app/src/studio/automation/paid/` and the narrowly scoped shared queue hooks |
+| Connect and approval UI | `app/src/desktop/ui/` and `app/src/locales/desktop/` |
+| Build variants and runtime wiring | `desktop/` root scripts and configs, `app/src/main.ts`, `app/src/studio/Studio.svelte`, and `app/src/desktop/` outside `ui/` |
+
+[Connection sheet brief](connection-sheet.md)
+
+## Windows verification
+
+The Windows x64 NSIS preview installer built on 2026-11-29. It is unsigned, 9,571,419 bytes, and available in this checkout at `desktop/src-tauri/target/release/bundle/nsis/PixelDoll_0.1.0_x64-setup.exe`. SHA-256 `3116e45ce06fb7f85c4c6cbb5ce581dfa4d91786c4eea46ef5438d66edd2f632` identifies this build.
+
+The isolated package-pair test passed cold catalog discovery, fixture registration and exact-byte disconnect, two concurrent SDK clients sharing one GUI and library, and PNG delivery. Both forced GUI exit and renderer reload interrupted a live request and the same client session recovered. Paid mocks covered denied and accepted budgets, an ambiguous POST, and a successful hidden Character V3 job. The hidden job submitted once, polled four times, downloaded eight views, saved a character, and recorded 3 generations. Replays submitted no duplicate POST and the run spent no live PixelLab generations. Seven native MCP tests, 24 registration fixture tests, and 3,995 app unit tests passed. The optional `webmcp` build compiled successfully. [Reproduction](../../../desktop/test/README.md)
+
+### Live client matrix
+
+The CLI trials began with PixelDoll fully closed, used only scratch configuration, allowed the free `render_frames` tool, and asked for a garment color from the bundled demo. Times include model inference. These trials used the isolated build of the integrated app.
+
+| Date | Client | Setup | Result and redacted log fields |
+| --- | --- | --- | --- |
+| 2026-11-29 | Claude Code 2.1.332 | `claude -p --strict-mcp-config --mcp-config <scratch-file>` | `code: 0`, `image: true`, `colors: [red]`, `guiAlive: true`, 23.1 s. |
+| 2026-11-29 | Codex CLI 0.172.0 | `codex exec --ephemeral --ignore-user-config` with per-run `mcp_servers.pixeldoll_test` overrides and closed stdin | `code: 0`, `image: true`, `colors: [red]`, `guiAlive: false` after host exit, 17.6 s. Initial probes timed out before discovery with stdin left open. |
+| 2026-11-29 | OpenCode 2.2.6 | `opencode run --standalone --format json` with temporary XDG state and an exact tool allowlist | Public free-model probe ended with `step_start` and `error` before a tool call. |
+| 2026-11-29 | Gemini CLI 0.52.0 | `gemini mcp list` with temporary `GEMINI_CLI_HOME` and an isolated `pixeldoll_test` entry | `pixeldoll_test Connected`, exit 0. Discovery only. |
+
+### Not verified
+
+- Installed NSIS upgrade and uninstall in an isolated Windows profile, and native release signing.
+- Claude Desktop, Codex Desktop and IDE, and T3 Code with both providers. The work used isolated registration fixtures and left the owner's app configurations and processes alone. OpenCode's public free-model probe ended before any tool call. Cursor, VS Code, Gemini CLI, Windsurf and Zed have no recorded live image calls. Devin's native config format remains unverified. [Configuration and versions](notes/clients.md)
+- macOS and Linux packaging and runtime, phone-to-host operation, and all native window sizes, themes and keyboard behavior.
+- Windows host job objects can terminate the GUI they launched if they forbid breakaway. When abrupt companion exit prevents a close notification, an existing paid grant can remain usable by already queued work until its 15-minute expiry. Disconnect revokes active grants.

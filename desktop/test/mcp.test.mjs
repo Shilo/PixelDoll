@@ -1,0 +1,679 @@
+import assert from 'node:assert/strict';
+import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { isAbsolute, join, relative } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { promisify } from 'node:util';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+
+const windows = process.platform === 'win32';
+const origin = 'http://tauri.localhost';
+const balanceUrl = 'https://api.pixellab.ai/v2/balance';
+const characterUrl = 'https://api.pixellab.ai/v2/create-character-v3';
+const jobUrl = 'https://api.pixellab.ai/v2/background-jobs/desktop-fixture-job';
+const directions = ['south', 'south-east', 'east', 'north-east', 'north', 'north-west', 'west', 'south-west'];
+const storageUrls = Object.fromEntries(directions.map((dir) => [dir, `https://cdn.pixellab.ai/desktop-fixture/${dir}.png`]));
+const processingPolls = 3;
+const childTimeout = 35_000;
+const exec = promisify(execFile);
+
+const studioWindowApi = String.raw`
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class StudioWindow {
+	public delegate bool WindowVisitor(IntPtr hwnd, IntPtr param);
+	[DllImport("user32.dll")]
+	private static extern bool EnumWindows(WindowVisitor visit, IntPtr param);
+	[DllImport("user32.dll")]
+	private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
+	private static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int capacity);
+	[DllImport("user32.dll")]
+	public static extern bool IsWindowVisible(IntPtr hwnd);
+	[DllImport("user32.dll")]
+	public static extern bool ShowWindowAsync(IntPtr hwnd, int command);
+
+	public static IntPtr Find(uint owner) {
+		var windows = new List<IntPtr>();
+		EnumWindows((hwnd, _) => {
+			uint processId;
+			GetWindowThreadProcessId(hwnd, out processId);
+			if (processId == owner) {
+				var title = new StringBuilder(128);
+				GetWindowText(hwnd, title, title.Capacity);
+				if (title.ToString() == "PixelDoll") windows.Add(hwnd);
+			}
+			return true;
+		}, IntPtr.Zero);
+		if (windows.Count != 1) throw new InvalidOperationException("Expected one native PixelDoll window, found " + windows.Count);
+		return windows[0];
+	}
+}
+`;
+
+async function until(label, read, timeout = 20_000) {
+	const deadline = Date.now() + timeout;
+	do {
+		const value = await read();
+		if (value) return value;
+		await delay(100);
+	} while (Date.now() < deadline);
+	throw new Error(`Timed out waiting for ${label}.`);
+}
+
+async function binary(key, marker) {
+	const file = process.env[key];
+	assert(isAbsolute(file ?? ''), `Set ${key} to an absolute isolated build executable path.`);
+	const bytes = await readFile(file);
+	assert(bytes.includes('PIXELDOLL_DESKTOP_TEST_ROOT') && bytes.includes(marker), `Use an isolated build for ${key}.`);
+	return file;
+}
+
+async function listen(server) {
+	const ready = once(server, 'listening');
+	server.listen(0, '127.0.0.1');
+	await ready;
+	return server.address().port;
+}
+
+async function fixture(t) {
+	const [guiSource, mcpSource] = await Promise.all([
+		binary('PIXELDOLL_DESKTOP_TEST_GUI', 'app.pixeldoll.desktop-test'),
+		binary('PIXELDOLL_DESKTOP_TEST_MCP', 'pixeldoll-mcp-v1-test-')
+	]);
+	const parent = new URL('../target/', import.meta.url);
+	await mkdir(parent, { recursive: true });
+	const location = await realpath(parent);
+	const root = await mkdtemp(join(location, 'mcp fixture ア-'));
+	const bin = join(root, 'bin');
+	const gui = join(bin, 'pixeldoll.exe');
+	const launcher = join(bin, 'pixeldoll-mcp.exe');
+	const clients = new Set();
+	const devtools = new Set();
+	// Reject proxy traffic from the moment the packaged page launches, including before CDP attaches.
+	const proxy = createServer((socket) => socket.destroy());
+	const portReservation = createServer();
+	let cleanupPromise;
+
+	async function processSnapshot() {
+		const { stdout } = await exec(
+			'powershell.exe',
+			[
+				'-NoProfile', '-NonInteractive', '-Command',
+				"[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); " +
+				"ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process -Filter \"Name = 'pixeldoll.exe' OR Name = 'pixeldoll-mcp.exe' OR Name = 'msedgewebview2.exe'\" | Select-Object ProcessId,ParentProcessId,ExecutablePath)"
+			],
+			{ windowsHide: true, timeout: 10_000 }
+		);
+		return JSON.parse(stdout || '[]');
+	}
+
+	const owns = (entry, path) => entry.ExecutablePath?.toLowerCase() === path.toLowerCase();
+	const appProcesses = async () => (await processSnapshot()).filter((entry) => owns(entry, gui));
+	async function stopOwned(path) {
+		for (const { ProcessId } of (await processSnapshot()).filter((entry) => owns(entry, path))) {
+			try {
+				process.kill(ProcessId);
+			} catch (error) {
+				if (error.code !== 'ESRCH') throw error;
+			}
+		}
+	}
+
+	async function cleanup() {
+		for (const cdp of devtools) cdp.close();
+		try {
+			await Promise.allSettled([...clients].map((client) => client.close()));
+			await stopOwned(launcher);
+			await stopOwned(gui);
+			await until('owned app processes to exit', async () => (await appProcesses()).length === 0);
+			assert.equal(relative(location, root).startsWith('..'), false);
+			await rm(root, { force: true, recursive: true, maxRetries: 20, retryDelay: 100 });
+		} finally {
+			proxy.close();
+			portReservation.close();
+		}
+	}
+
+	const clean = () => (cleanupPromise ??= cleanup());
+	const signals = ['SIGINT', 'SIGTERM'];
+	const onSignal = () => {
+		void clean()
+			.catch((error) => console.error('Desktop fixture cleanup failed.', error.message))
+			.finally(() => process.exit(1));
+	};
+	for (const signal of signals) process.once(signal, onSignal);
+	t.after(async () => {
+		for (const signal of signals) process.removeListener(signal, onSignal);
+		await clean();
+	});
+
+	await Promise.all(
+		['home', 'appdata', 'localappdata', 'xdg/config', 'xdg/data', 'bin'].map((dir) =>
+			mkdir(join(root, dir), { recursive: true })
+		)
+	);
+	await Promise.all([copyFile(guiSource, gui), copyFile(mcpSource, launcher)]);
+	const original = '{\n  "mcpServers": { "fixture-other": { "command": "fixture-only" } }\n}\n';
+	const config = join(root, 'home', '.claude.json');
+	await Promise.all([writeFile(config, original), writeFile(join(bin, 'claude.exe'), '')]);
+	const [proxyPort, debugPort] = await Promise.all([listen(proxy), listen(portReservation)]);
+	await new Promise((resolve, reject) => portReservation.close((error) => error ? reject(error) : resolve()));
+	const env = {
+		PIXELDOLL_DESKTOP_TEST_ROOT: root,
+		WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: [
+			`--remote-debugging-port=${debugPort}`,
+			'--remote-debugging-address=127.0.0.1',
+			`--proxy-server=http://127.0.0.1:${proxyPort}`,
+			'--proxy-bypass-list=<-loopback>;tauri.localhost;ipc.localhost',
+			'--disable-background-networking',
+			'--disable-quic'
+		].join(' ')
+	};
+
+	async function connect() {
+		assert(!cleanupPromise, 'The desktop fixture is shutting down.');
+		const client = new Client({ name: 'PixelDoll desktop integration', version: '1.0.0' });
+		const transport = new StdioClientTransport({
+			command: launcher,
+			cwd: root,
+			env,
+			stderr: 'pipe'
+		});
+		const errors = [];
+		transport.stderr?.on('data', (chunk) => {
+			if (errors.length < 8) errors.push(String(chunk).trim());
+		});
+		clients.add(client);
+		try {
+			await client.connect(transport, { timeout: childTimeout });
+		} catch (error) {
+			throw new Error(`MCP initialize failed. ${errors.join(' ')}`, { cause: error });
+		}
+		return client;
+	}
+
+	async function openApp() {
+		assert(!cleanupPromise, 'The desktop fixture is shutting down.');
+		const child = spawn(gui, ['--mcp-hidden'], {
+			cwd: root, env: { ...getDefaultEnvironment(), ...env }, stdio: 'ignore'
+		});
+		await once(child, 'spawn');
+	}
+
+	async function cdpListener() {
+		const { stdout } = await exec('netstat.exe', ['-ano', '-p', 'TCP'], { windowsHide: true, timeout: 5000 });
+		return stdout.split(/\r?\n/).map((line) => line.trim().split(/\s+/))
+			.find((fields) => fields[1] === `127.0.0.1:${debugPort}` && fields[2] === '0.0.0.0:0');
+	}
+
+	async function attach() {
+		const endpoint = `http://127.0.0.1:${debugPort}/json/list`;
+		const targets = await until('the Studio CDP endpoint', async () => {
+			let response;
+			try {
+				response = await fetch(endpoint, { redirect: 'error', signal: AbortSignal.timeout(1000) });
+			} catch (error) {
+				if (error.cause?.code === 'ECONNREFUSED' || error.name === 'TimeoutError') return false;
+				throw error;
+			}
+			assert(response.ok, `Unexpected CDP HTTP status ${response.status}.`);
+			const pages = (await response.json()).filter((entry) =>
+				entry.type === 'page' && entry.url.startsWith(`${origin}/`) && entry.webSocketDebuggerUrl
+			);
+			if (!pages.length) return false;
+			assert(pages.length < 2, 'One WebView2 process should have one Studio page.');
+			const listener = await cdpListener();
+			if (!listener) return false;
+			const processes = await processSnapshot();
+			const owner = processes.find((entry) => entry.ProcessId === Number(listener.at(-1)));
+			if (!owner) return false;
+			assert(owner.ExecutablePath?.toLowerCase().endsWith('\\msedgewebview2.exe'), 'CDP listener is not WebView2.');
+			const seen = new Set();
+			let ancestor = owner;
+			while (ancestor && !owns(ancestor, gui) && !seen.has(ancestor.ProcessId)) {
+				seen.add(ancestor.ProcessId);
+				ancestor = processes.find((entry) => entry.ProcessId === ancestor.ParentProcessId);
+			}
+			assert(ancestor && owns(ancestor, gui), 'CDP listener is not a child of this fixture.');
+			return pages;
+		}, 45_000);
+		const target = new URL(targets[0].webSocketDebuggerUrl);
+		assert.equal(target.host, `127.0.0.1:${debugPort}`);
+		assert.equal(target.protocol, 'ws:');
+		const cdp = new Cdp(target);
+		devtools.add(cdp);
+		await cdp.ready;
+		return cdp;
+	}
+
+	async function waitForAppExit() {
+		await until('the isolated app and WebView2 listener to exit', async () =>
+			(await appProcesses()).length === 0 && !(await cdpListener())
+		);
+	}
+
+	async function studioWindow(processId, hide = false) {
+		const { stdout } = await exec(
+			'powershell.exe',
+			[
+				'-NoProfile', '-NonInteractive', '-Command',
+				`$app = Get-Process -Id ${processId} -ErrorAction Stop; ` +
+				`if ($app.Path -ine '${gui.replaceAll("'", "''")}') { throw 'Unexpected desktop fixture executable.' }; ` +
+				`Add-Type -TypeDefinition @'\n${studioWindowApi}\n'@\n` +
+				'$window = [StudioWindow]::Find($app.Id); ' +
+				(hide ? '[StudioWindow]::ShowWindowAsync($window, 0)' : '[StudioWindow]::IsWindowVisible($window)')
+			],
+			{ windowsHide: true, timeout: 10_000 }
+		);
+		assert.match(stdout.trim(), /^(True|False)$/);
+		return stdout.trim() === 'True';
+	}
+
+	return { appProcesses, attach, config, connect, launcher, openApp, original, stopApp: () => stopOwned(gui), studioWindow, waitForAppExit };
+}
+
+class Cdp {
+	#socket;
+	#nextId = 0;
+	#pending = new Map();
+	#intercept;
+	mocks = { balance: 0, creates: 0, createMode: 'blocked', polls: 0, successCalls: [], unexpected: [] };
+
+	constructor(url) {
+		this.#socket = new WebSocket(url);
+		this.ready = new Promise((resolve, reject) => {
+			const timer = setTimeout(() => reject(new Error('Timed out opening the isolated CDP socket.')), 5000);
+			this.#socket.addEventListener('open', () => { clearTimeout(timer); resolve(); }, { once: true });
+			this.#socket.addEventListener('error', () => {
+				clearTimeout(timer);
+				reject(new Error('Could not open the isolated CDP socket.'));
+			}, { once: true });
+		});
+		this.#socket.addEventListener('message', ({ data }) => {
+			const message = JSON.parse(data);
+			this.#pending.get(message.id)?.(message);
+			if (message.method === 'Fetch.requestPaused') {
+				void this.#intercept(message.params).catch((error) => this.mocks.unexpected.push(error.message));
+			}
+		});
+		this.#socket.addEventListener('close', () => {
+			for (const settle of this.#pending.values()) settle({ error: { message: 'CDP socket closed.' } });
+		});
+	}
+
+	close() {
+		this.#socket.close();
+	}
+
+	send(method, params = {}) {
+		assert.equal(this.#socket.readyState, WebSocket.OPEN, 'CDP socket is closed.');
+		const id = ++this.#nextId;
+		return new Promise((resolve, reject) => {
+			const timer = setTimeout(() => {
+				this.#pending.delete(id);
+				reject(new Error(`CDP ${method} timed out.`));
+			}, 10_000);
+			this.#pending.set(id, ({ result, error }) => {
+				clearTimeout(timer);
+				this.#pending.delete(id);
+				if (error) reject(new Error(`CDP ${method}: ${error.message}`));
+				else resolve(result);
+			});
+			this.#socket.send(JSON.stringify({ id, method, params }));
+		});
+	}
+
+	async evaluate(expression) {
+		const { result, exceptionDetails } = await this.send('Runtime.evaluate', {
+			expression, awaitPromise: true, returnByValue: true
+		});
+		if (exceptionDetails) throw new Error(result.description ?? exceptionDetails.text);
+		return result.value;
+	}
+
+	invoke(command, args = {}) {
+		return this.evaluate(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)})`);
+	}
+
+	async prepareCharacterImages(size) {
+		// Use the opaque silhouette and transparent margins from the offline creator fixture.
+		const images = await this.evaluate(`Array.from({ length: ${directions.length} }, (_, index) => {
+			const size = ${size};
+			const canvas = document.createElement('canvas');
+			canvas.width = canvas.height = size;
+			const ctx = canvas.getContext('2d');
+			ctx.fillStyle = 'rgb(' + (140 + index * 9) + ', 100, 80)';
+			ctx.fillRect(Math.floor(size * 0.35), Math.floor(size * 0.14),
+				Math.floor(size * 0.58) - Math.floor(size * 0.35),
+				Math.floor(size * 0.87) - Math.floor(size * 0.14));
+			return canvas.toDataURL('image/png').split(',')[1];
+		})`);
+		this.mocks.images = new Map(Object.values(storageUrls).map((url, index) => [url, Buffer.from(images[index], 'base64')]));
+	}
+
+	async mockPixelLab(assertHidden, size) {
+		this.#intercept = async ({ request: { url, method, postData }, requestId }) => {
+			const { createMode } = this.mocks;
+			const balance = url === balanceUrl && ['GET', 'OPTIONS'].includes(method);
+			const create = createMode !== 'blocked' && url === characterUrl && ['POST', 'OPTIONS'].includes(method);
+			const poll = createMode === 'success' && url === jobUrl && ['GET', 'OPTIONS'].includes(method);
+			const download = this.mocks.polls > processingPolls && this.mocks.images?.has(url) && method === 'GET';
+			if (!balance && !create && !poll && !download) {
+				this.mocks.unexpected.push(`${method} ${new URL(url).pathname}`);
+				await this.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
+				return;
+			}
+			const preflight = method === 'OPTIONS';
+			let response;
+			if (preflight) response = new Response(null, { status: 204 });
+			else if (balance) {
+				this.mocks.balance++;
+				response = Response.json({
+					subscription: { type: 'generations', status: 'active', generations: 42, total: 100 },
+					credits: { usd: 0 }
+				});
+			} else if (create && createMode === 'ambiguous') {
+				this.mocks.creates++;
+				response = Response.json({ detail: 'Fixture service unavailable after submission.' }, { status: 503 });
+			} else {
+				this.mocks.successCalls.push(`${method} ${url}`);
+				if (create || poll) await assertHidden();
+				const id = new URL(jobUrl).pathname.split('/').at(-1);
+				if (create) {
+					this.mocks.creates++;
+					assert.deepEqual(JSON.parse(postData).image_size, { width: size, height: size });
+					response = Response.json({ background_job_id: id });
+				} else if (poll) {
+					const processing = ++this.mocks.polls <= processingPolls;
+					response = Response.json({
+						id, status: processing ? 'processing' : 'completed', created_at: '',
+						...(processing ? {} : {
+							usage: { type: 'generations', generations: 3 },
+							last_response: { storage_urls: storageUrls }
+						})
+					});
+				} else {
+					response = new Response(this.mocks.images.get(url), { headers: { 'Content-Type': 'image/png' } });
+				}
+			}
+			await this.send('Fetch.fulfillRequest', {
+				requestId,
+				responseCode: response.status,
+				responseHeaders: Object.entries({
+					'Access-Control-Allow-Origin': origin,
+					'Access-Control-Allow-Headers': 'authorization,content-type',
+					'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+					'Content-Type': response.headers.get('content-type') ?? 'application/json'
+				}).map(([name, value]) => ({ name, value })),
+				...(preflight ? {} : { body: Buffer.from(await response.arrayBuffer()).toString('base64') })
+			});
+		};
+		await this.send('Fetch.enable', { patterns: [{ urlPattern: 'https://*.pixellab.ai/*' }] });
+	}
+}
+
+async function runTool(client, name, args = {}) {
+	try {
+		return await client.callTool({ name, arguments: args }, undefined, { timeout: childTimeout });
+	} catch (error) {
+		throw new Error(`${name}: ${error.message}`, { cause: error });
+	}
+}
+
+function data(result) {
+	assert(!result.isError, JSON.stringify(result.content));
+	const block = result.content.find(({ type }) => type === 'text');
+	assert(block, 'Expected the Studio tool data block.');
+	return JSON.parse(block.text);
+}
+
+function png(result) {
+	const block = result.content.find(({ type }) => type === 'image');
+	assert.equal(block?.mimeType, 'image/png');
+	const bytes = Buffer.from(block.data, 'base64');
+	assert.deepEqual(bytes.subarray(0, 8), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+	assert.equal(bytes.toString('ascii', 12, 16), 'IHDR');
+	assert(bytes.readUInt32BE(16) > 0 && bytes.readUInt32BE(20) > 0);
+	assert.equal(bytes.toString('ascii', bytes.length - 8, bytes.length - 4), 'IEND');
+	return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+}
+
+function errorMatching(result, expected) {
+	assert.equal(result.isError, true);
+	assert.match(JSON.stringify(result.content), expected);
+}
+
+async function holdRender(cdp, { width, height }) {
+	await cdp.evaluate(`(() => {
+		const canvas = typeof OffscreenCanvas === 'undefined' ? HTMLCanvasElement : OffscreenCanvas;
+		const method = canvas === HTMLCanvasElement ? 'toBlob' : 'convertToBlob';
+		const original = canvas.prototype[method];
+		const control = { held: false };
+		window.__desktopTestRender = control;
+		canvas.prototype[method] = function (...args) {
+			const type = method === 'toBlob' ? args[1] : args[0]?.type;
+			if (type === 'image/png' && this.width === ${width} && this.height === ${height}) {
+				control.held = true;
+				return method === 'toBlob' ? undefined : new Promise(() => {});
+			}
+			return original.apply(this, args);
+		};
+	})()`);
+}
+
+async function expectInterruption(call) {
+	const outcome = await call;
+	if (outcome.error) assert.match(outcome.error.message, /disconnected during the call/i);
+	else errorMatching(outcome.result, /disconnected during the call/i);
+}
+
+async function answerBudget(client, cdp, { generations, purpose }, approve) {
+	const request = data(await runTool(client, 'request_budget', { generations, purpose }));
+	assert.equal(request.answer, 'pending');
+	assert(request.activityId, 'The budget request must return an activity ID.');
+	const selector = approve ? 'button[data-variant="primary"]' : 'button[data-trail="confirm.cancel"]';
+	await until('the budget approval dialog', () => cdp.evaluate(`(() => {
+		const dialog = [...document.querySelectorAll('dialog[open][role="alertdialog"]')]
+			.find((element) => element.textContent.includes(${JSON.stringify(purpose)}));
+		const button = dialog?.querySelector(${JSON.stringify(selector)});
+		if (!button || button.disabled) return false;
+		button.click();
+		return true;
+	})()`));
+	const answer = await until('the budget decision in Activity', async () => {
+		const activity = data(await runTool(client, 'get_activity', { ids: [request.activityId] }));
+		const entry = activity.matched[0];
+		return entry.answer !== 'pending' && entry.answer;
+	});
+	assert.equal(answer, approve ? 'allowed' : 'denied');
+}
+
+test('isolated desktop MCP cold start, shared Studio, recovery, registration and hidden generation', {
+	skip: windows ? false : 'WebView2 CDP and owned-process checks require Windows.',
+	timeout: 300_000
+}, async (t) => {
+	const f = await fixture(t);
+	const a = await f.connect();
+	const catalog = await a.listTools();
+	const names = new Set(catalog.tools.map(({ name }) => name));
+	for (const name of ['list_characters', 'inspect_character', 'render_frames', 'copy_demo_character', 'request_budget']) {
+		assert(names.has(name), `Missing MCP tool ${name}.`);
+	}
+	errorMatching(await runTool(a, 'list_characters'), /disabled/i);
+	assert.deepEqual(await f.appProcesses(), [], 'Discovery and disabled calls leave the desktop app closed.');
+
+	await f.openApp();
+	let cdp = await f.attach();
+	assert.deepEqual((await cdp.invoke('desktop_clients')).map(({ id, status }) => ({ id, status })), [
+		{ id: 'claude-code', status: 'ready' }
+	]);
+	const setup = JSON.parse(await cdp.invoke('desktop_setup', { clientId: 'claude-code' }));
+	assert.equal(setup.mcpServers.pixeldoll.command, f.launcher);
+	assert.equal(await readFile(f.config, 'utf8'), f.original, 'Copy setup only enables consent.');
+	const connected = await cdp.invoke('desktop_connect');
+	assert(connected.some(({ id, changed, recoveryAvailable }) => id === 'claude-code' && changed && recoveryAvailable));
+	assert.equal((await cdp.invoke('desktop_clients')).find(({ id }) => id === 'claude-code')?.status, 'connected');
+	const registered = JSON.parse(await readFile(f.config, 'utf8'));
+	assert.equal(registered.mcpServers.pixeldoll.command, f.launcher);
+	assert.equal(registered.mcpServers['fixture-other'].command, 'fixture-only');
+	assert(!(await cdp.invoke('desktop_connect')).some(({ changed }) => changed), 'Connect is idempotent.');
+	const disconnected = await cdp.invoke('desktop_disconnect');
+	assert(disconnected.some(({ id, changed }) => id === 'claude-code' && changed));
+	assert.equal(await readFile(f.config, 'utf8'), f.original, 'Disconnect restores the fixture bytes.');
+	errorMatching(await runTool(a, 'list_characters'), /disabled/i);
+	await cdp.invoke('desktop_connect');
+	cdp.close();
+	await f.stopApp();
+	await f.waitForAppExit();
+	t.diagnostic('Registration, disconnection, and closed-app discovery passed.');
+
+	const b = await f.connect();
+	const [listA, listB] = (await Promise.all([runTool(a, 'list_characters'), runTool(b, 'list_characters')])).map(data);
+	assert.deepEqual(listA.characters, listB.characters);
+	const demo = listA.characters.find(({ demo }) => demo);
+	assert(demo, 'The packaged demo must be available from both clients.');
+	const [owner] = await until('one app for both concurrent cold calls', async () => {
+		const apps = await f.appProcesses();
+		return apps.length === 1 && apps;
+	});
+	const inspected = data(await runTool(a, 'inspect_character', { characterId: demo.id }));
+	const renderArgs = {
+		characterId: demo.id,
+		move: inspected.moves[0].id,
+		directions: [inspected.directions[0].id],
+		frames: [0],
+		scale: 1
+	};
+	const [copy, rendered] = await Promise.all([
+		runTool(a, 'copy_demo_character'),
+		runTool(b, 'render_frames', renderArgs)
+	]);
+	assert.equal(data(rendered).characterId, demo.id);
+	const dimensions = png(rendered);
+	const { characterId } = data(copy);
+	assert(characterId && characterId !== demo.id);
+	const opened = data(await runTool(a, 'open_character', { characterId }));
+	assert.equal(opened.id, characterId);
+	assert.equal(data(await runTool(b, 'list_characters')).open, characterId, 'Both clients see one live Studio.');
+	await a.close();
+	assert.equal(data(await runTool(b, 'inspect_character', { characterId })).editable, true);
+	assert.deepEqual((await f.appProcesses()).map(({ ProcessId }) => ProcessId), [owner.ProcessId]);
+	t.diagnostic('Two clients shared one Studio and received the demo PNG.');
+
+	cdp = await f.attach();
+	const callRender = () => runTool(b, 'render_frames', renderArgs).then(
+		(result) => ({ result }),
+		(error) => ({ error })
+	);
+	const waitForRender = () => until('the in-flight MCP call at the PNG encoder', () => cdp.evaluate('window.__desktopTestRender.held'));
+	await holdRender(cdp, dimensions);
+	const interrupted = callRender();
+	await waitForRender();
+	cdp.close();
+	await f.stopApp();
+	await expectInterruption(interrupted);
+	await f.waitForAppExit();
+
+	const recovered = data(await runTool(b, 'list_characters'));
+	assert(recovered.characters.some(({ id }) => id === characterId), 'The same host reconnects to the saved library.');
+	png(await runTool(b, 'render_frames', renderArgs));
+	t.diagnostic('An interrupted call failed clearly and the same session recovered.');
+
+	cdp = await f.attach();
+	const [paidOwner] = await f.appProcesses();
+	assert(paidOwner, 'The recovered desktop fixture has a running GUI.');
+	const windowVisible = () => f.studioWindow(paidOwner.ProcessId);
+	const assertHidden = async () => assert.equal(await windowVisible(), false, 'The native Studio window must stay hidden.');
+	const bodySize = 48;
+	await cdp.mockPixelLab(assertHidden, bodySize);
+	await cdp.evaluate("localStorage.setItem('pixellabApiKey', 'desktop-test-fixture-token')");
+	await holdRender(cdp, dimensions);
+	const reloading = callRender();
+	await waitForRender();
+	await cdp.send('Page.reload');
+	await expectInterruption(reloading);
+	await until('the mocked balance check', () => cdp.mocks.balance > 0);
+	await until('Studio to recognize the mock account', async () => {
+		const result = await runTool(b, 'pixeldoll_overview');
+		return !result.isError && data(result).connection.connected;
+	});
+	t.diagnostic('Reloading the webview interrupted a held call and the same MCP session recovered.');
+	const create = {
+		name: 'Desktop test fixture',
+		details: 'Short brown hair, brown eyes, round face',
+		bodySize,
+		directions: 'four',
+		requestId: 'desktop-test-character',
+		acceptWarnings: true
+	};
+	const quote = data(await runTool(b, 'create_character', { ...create, dryRun: true }));
+	assert(quote.dryRun && quote.maxGenerations > 0);
+	const generations = Math.ceil(quote.maxGenerations);
+	await answerBudget(b, cdp, { generations, purpose: 'Decline the fixture generation budget' }, false);
+	errorMatching(await runTool(b, 'create_character', create), /request_budget/i);
+	assert.equal(cdp.mocks.creates, 0);
+	assert.deepEqual(cdp.mocks.unexpected, []);
+
+	await answerBudget(b, cdp, { generations, purpose: 'Approve the fixture generation budget' }, true);
+	cdp.mocks.createMode = 'ambiguous';
+	const started = data(await runTool(b, 'create_character', create));
+	assert.equal(started.started, true);
+	assert(started.activityId);
+	const activityArgs = { ids: [started.activityId] };
+	await until('the ambiguous mock submission to settle', async () => {
+		const activity = data(await runTool(b, 'get_activity', activityArgs));
+		return activity.queue.some(({ state }) => state === 'lost') && activity.matched[0].mayHaveUnknownCharge;
+	});
+	const replay = data(await runTool(b, 'create_character', create));
+	assert.equal(replay.activityId, started.activityId);
+	assert.equal(replay.repeated, true);
+	assert.equal(replay.mayHaveUnknownCharge, true);
+	assert.equal(cdp.mocks.creates, 1, 'The ambiguous submission and explicit replay share one POST.');
+	assert.deepEqual(cdp.mocks.unexpected, [], 'Only declared mock routes were requested.');
+	t.diagnostic('Denied and accepted budgets and an ambiguous receipt passed without a duplicate POST.');
+
+	const success = { ...create, name: 'Hidden test character', requestId: 'desktop-test-hidden-character' };
+	await answerBudget(b, cdp, { generations, purpose: 'Approve the hidden fixture generation' }, true);
+	await until('the native budget approval window to be visible', windowVisible);
+	assert.equal(await f.studioWindow(paidOwner.ProcessId, true), true, 'Hide the visible Studio window.');
+	await until('the native Studio window to hide', async () => !(await windowVisible()));
+	await cdp.prepareCharacterImages(bodySize);
+	cdp.mocks.createMode = 'success';
+	const hidden = data(await runTool(b, 'create_character', success));
+	assert.equal(hidden.started, true);
+	assert(hidden.activityId);
+	const completed = await until('the hidden character generation to complete', async () => {
+		assert.deepEqual(cdp.mocks.unexpected, [], 'Only declared mock routes were requested.');
+		const activity = data(await runTool(b, 'get_activity', { ids: [hidden.activityId], waitSeconds: 2 }));
+		const receipt = activity.matched[0];
+		assert(!['failed', 'canceled', 'stopped', 'unknown'].includes(receipt.outcome), JSON.stringify(activity));
+		return receipt.outcome === 'created' && receipt;
+	}, 55_000);
+	assert.equal(completed.reportedGenerations, 3);
+	assert.equal(completed.mayHaveUnknownCharge, false);
+	const saved = data(await runTool(b, 'list_characters')).characters.find(({ id }) => id === completed.characterId);
+	assert.equal(saved?.name, success.name);
+	const hiddenReplay = data(await runTool(b, 'create_character', success));
+	assert.equal(hiddenReplay.activityId, hidden.activityId);
+	assert.equal(hiddenReplay.repeated, true);
+	assert.equal(hiddenReplay.outcome, 'created');
+	await assertHidden();
+	assert.equal(cdp.mocks.creates, 2, 'Each approved generation submitted exactly once.');
+	const calls = cdp.mocks.successCalls;
+	assert.deepEqual(calls.slice(0, processingPolls + 2), [
+		`POST ${characterUrl}`,
+		...Array(processingPolls + 1).fill(`GET ${jobUrl}`)
+	]);
+	assert.deepEqual(calls.slice(processingPolls + 2).sort(),
+		Object.values(storageUrls).map((url) => `GET ${url}`).sort());
+	assert.deepEqual(cdp.mocks.unexpected, [], 'Only declared mock routes were requested.');
+	t.diagnostic('The hidden Studio finished the mock job after three processing polls, saved the character, and reused its receipt.');
+});
