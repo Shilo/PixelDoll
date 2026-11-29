@@ -77,6 +77,10 @@ describe('move starting pose guidance', () => {
 		['Start seated, but start standing first.', false, 'uncertain'],
 		['Start seated, but actually the character starts standing.', false, 'uncertain'],
 		['Start standing. Actually start seated, then wave.', false, 'uncertain'],
+		['Start seated, or start standing and wave.', false, 'uncertain'],
+		['Start seated? No, walk upright.', false, 'uncertain'],
+		['Start seated and then wave one hand.', false, 'sitting'],
+		['Start seated, then start running.', false, 'sitting'],
 		['Start seated, then stand and walk.', false, 'sitting'],
 		['Start seated, but then start walking.', false, 'sitting'],
 		['Wave one hand', false, undefined]
