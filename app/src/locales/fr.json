@@ -404,7 +404,6 @@
 		"randomCharacterColors": "Choisir les couleurs du personnage au hasard",
 		"resetLowerColors": "Réinitialiser les couleurs : {lower}",
 		"resetCharacterColors": "Rétablir les couleurs du personnage",
-		"titleResetToOriginalColors": "Rétablir les couleurs d’origine",
 		"wearSomethingToChangeItsColors": "Portez un objet pour changer ses couleurs.",
 		"changedCount": {
 			"one": "{n} couleur modifiée",
@@ -412,7 +411,8 @@
 		},
 		"resetAllColors": "Réinitialiser toutes les couleurs",
 		"randomAllColors": "Toutes les couleurs au hasard",
-		"materialOf": "{owner} : {material}"
+		"materialOf": "{owner} : {material}",
+		"materialChanged": "{owner} : {material}, modifié"
 	},
 	"connectSheet": {
 		"keyRejected": "PixelLab n’a pas accepté cette clé. Saisissez une nouvelle clé API pour vous reconnecter.",

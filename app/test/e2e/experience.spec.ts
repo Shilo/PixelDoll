@@ -345,6 +345,7 @@ test('real wardrobe, None, Undo, exact colors, outfits and item details remain c
 	await expect(hatOptions).toBeFocused();
 	await panels(page).getByRole('tab', { name: 'Colors', exact: true }).click();
 	const beforeColors = await actorPixels(page);
+	await page.locator('.color-sections .color-tile').first().click();
 	await page.getByRole('radio', { name: 'azure', exact: true }).first().click();
 	await expect(page.getByRole('radio', { name: 'azure', exact: true }).first()).toHaveAttribute(
 		'aria-checked',

@@ -404,7 +404,6 @@
 		"randomCharacterColors": "Karakter için rastgele renkler",
 		"resetLowerColors": "{lower} renklerini sıfırlayın",
 		"resetCharacterColors": "Karakter renklerini sıfırlayın",
-		"titleResetToOriginalColors": "Özgün renklere dönün",
 		"wearSomethingToChangeItsColors": "Renklerini değiştirmek için karaktere bir eşya giydirin.",
 		"changedCount": {
 			"one": "{n} renk değiştirildi",
@@ -412,7 +411,8 @@
 		},
 		"resetAllColors": "Tüm renkleri sıfırlayın",
 		"randomAllColors": "Tüm renkler rastgele",
-		"materialOf": "{owner}: {material}"
+		"materialOf": "{owner}: {material}",
+		"materialChanged": "{owner}: {material}, değiştirildi"
 	},
 	"connectSheet": {
 		"keyRejected": "PixelLab bu anahtarı kabul etmedi. Yeniden bağlanmak için yeni bir API anahtarı girin.",

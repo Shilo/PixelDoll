@@ -397,14 +397,14 @@
 		"randomCharacterColors": "キャラクターの色をランダムに",
 		"resetLowerColors": "{lower}の色をリセット",
 		"resetCharacterColors": "キャラクターの色をリセット",
-		"titleResetToOriginalColors": "元の色に戻す",
 		"wearSomethingToChangeItsColors": "色を変えるには、何かを装備してください。",
 		"changedCount": {
 			"other": "{n}個の色を変更済み"
 		},
 		"resetAllColors": "すべての色をリセット",
 		"randomAllColors": "すべての色をランダムに",
-		"materialOf": "{owner}：{material}"
+		"materialOf": "{owner}：{material}",
+		"materialChanged": "{owner}：{material}、変更済み"
 	},
 	"connectSheet": {
 		"keyRejected": "PixelLabがこのキーを受け付けませんでした。再接続するには、新しいAPIキーを入力してください。",

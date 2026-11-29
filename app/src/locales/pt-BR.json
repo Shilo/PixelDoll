@@ -404,7 +404,6 @@
 		"randomCharacterColors": "Sortear cores do personagem",
 		"resetLowerColors": "Restaurar cores: {lower}",
 		"resetCharacterColors": "Restaurar cores do personagem",
-		"titleResetToOriginalColors": "Restaurar cores originais",
 		"wearSomethingToChangeItsColors": "Equipe um item para mudar suas cores.",
 		"changedCount": {
 			"one": "{n} cor alterada",
@@ -412,7 +411,8 @@
 		},
 		"resetAllColors": "Redefinir todas as cores",
 		"randomAllColors": "Sortear todas as cores",
-		"materialOf": "{owner}: {material}"
+		"materialOf": "{owner}: {material}",
+		"materialChanged": "{owner}: {material}, alterado"
 	},
 	"connectSheet": {
 		"keyRejected": "O PixelLab não aceitou esta chave. Insira uma nova chave de API para reconectar.",

@@ -397,14 +397,14 @@
 		"randomCharacterColors": "Acak warna karakter",
 		"resetLowerColors": "Atur ulang warna {lower}",
 		"resetCharacterColors": "Atur ulang warna karakter",
-		"titleResetToOriginalColors": "Kembalikan warna asli",
 		"wearSomethingToChangeItsColors": "Kenakan item untuk mengubah warnanya.",
 		"changedCount": {
 			"other": "{n} warna diubah"
 		},
 		"resetAllColors": "Atur ulang semua warna",
 		"randomAllColors": "Acak semua warna",
-		"materialOf": "{owner}: {material}"
+		"materialOf": "{owner}: {material}",
+		"materialChanged": "{owner}: {material}, diubah"
 	},
 	"connectSheet": {
 		"keyRejected": "PixelLab menolak kunci ini. Masukkan kunci API baru untuk menyambungkan kembali.",

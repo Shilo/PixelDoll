@@ -3243,18 +3243,21 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 
 	const before = await stage();
 	await equipmentMode(page, 'Colors');
-	// The Colors rail lists Equipped, then exactly the worn sections in Wardrobe's order, and both follows and
-	// drives the list.
+	// The Colors rail lists exactly the worn sections in Wardrobe's order, and both follows and drives the list.
 	const colorsList = page.locator('.color-sections');
 	const colorsRail = page.getByRole('navigation', { name: 'Color categories', exact: true });
 	const colorTabs = colorsRail.getByRole('button');
 	const colorTab = (name: string) => colorsRail.getByRole('button', { name, exact: true });
+	const colorSection = (name: string) =>
+		colorsList
+			.locator('section[data-owner]')
+			.filter({ has: page.getByRole('heading', { name, exact: true }) });
+	// A palette tile's name gains ", changed" while its color differs from the original.
+	const colorTile = (owner: string, material: string) =>
+		colorsList.getByRole('button', { name: new RegExp(`^${owner}: ${material}(, changed)?$`) });
 	const sectionTop = async (name: string) => {
 		const [section, box] = await Promise.all([
-			page
-				.locator('.color-sections section')
-				.filter({ has: page.getByRole('heading', { name, exact: true }) })
-				.boundingBox(),
+			colorSection(name).boundingBox(),
 			colorsList.boundingBox()
 		]);
 		return Math.round(section!.y - box!.y);
@@ -3262,7 +3265,6 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	expect(
 		await colorTabs.evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute('aria-label')))
 	).toEqual([
-		'Equipped',
 		'Character',
 		'Wizard hat',
 		'Messy brown hair',
@@ -3274,21 +3276,18 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	await colorTab('Leather vest').click();
 	await expect(colorTab('Leather vest')).toHaveAttribute('aria-current', 'true');
 	await expect.poll(() => sectionTop('Leather vest')).toBeLessThanOrEqual(1);
-	const vestBody = colorsList
-		.locator('section')
-		.filter({ has: page.getByRole('heading', { name: 'Leather vest', exact: true }) })
-		.locator('.section-body');
+	const vestBody = colorSection('Leather vest').locator('.section-body');
 	await expect(vestBody).toHaveAttribute('data-bu-fade', '');
 	const outlineFits = await vestBody
-		.getByRole('radio', { name: 'Original' })
+		.locator('.color-tile')
 		.first()
-		.evaluate((swatch) => {
-			const mask = swatch.closest('.section-body')!.getBoundingClientRect();
-			const { left } = swatch.getBoundingClientRect();
-			const { outlineWidth, outlineOffset } = getComputedStyle(swatch);
+		.evaluate((tile) => {
+			const mask = tile.closest('.section-body')!.getBoundingClientRect();
+			const { left } = tile.getBoundingClientRect();
+			const { outlineWidth, outlineOffset } = getComputedStyle(tile);
 			return left - mask.left >= parseFloat(outlineWidth) + parseFloat(outlineOffset);
 		});
-	expect(outlineFits, 'the pinned section mask leaves room for the leading swatch outline').toBe(
+	expect(outlineFits, 'the pinned section mask leaves room for the leading tile outline').toBe(
 		true
 	);
 	await colorsList.evaluate((list) => {
@@ -3306,31 +3305,37 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	await expect(colorTabs.last()).toBeFocused();
 	await expect(colorTabs.last()).toHaveAttribute('aria-current', 'true');
 	await page.keyboard.press('ArrowUp');
-	await expect(colorTabs.nth(5)).toBeFocused();
-	await expect(colorTabs.nth(5)).toHaveAttribute('aria-current', 'true');
+	await expect(colorTabs.nth(4)).toBeFocused();
+	await expect(colorTabs.nth(4)).toHaveAttribute('aria-current', 'true');
 	await expect(colorsRail.locator('[tabindex="0"]')).toHaveCount(1);
 	step(
 		'colors rail lists worn categories in Wardrobe order and jumps, follows and keys through them'
 	);
-	await page.locator('.colors .swatch[aria-label="azure"]').first().click();
+	// A palette tile opens its material's choices in one shared picker.
+	const shirtTile = colorTile('Character', 'Shirt');
+	await shirtTile.click();
+	const shirtPicker = page.getByRole('dialog', { name: 'Character: Shirt', exact: true });
+	await expect(shirtPicker.getByRole('radio', { checked: true })).toBeFocused();
+	await shirtPicker.locator('.swatch[aria-label="azure"]').click();
 	await expect.poll(stage).not.toBe(before);
-	assert.equal(
-		await page.locator('.colors .swatch[aria-label="azure"]').first().getAttribute('aria-checked'),
+	await expect(shirtPicker.locator('.swatch[aria-label="azure"]')).toHaveAttribute(
+		'aria-checked',
 		'true'
 	);
+	await page.keyboard.press('Escape');
+	await expect(shirtPicker).toBeHidden();
+	await expect(shirtTile).toBeFocused();
 	step('recolor changes the stage pixels');
 
-	// Equipped: a tile shows its material's color and opens the same choices in place, open while comparing.
-	await colorTab('Equipped').click();
-	const capeTile = colorsList
-		.locator('.colors-overview')
-		.getByRole('button', { name: 'Red cape: Cloth', exact: true });
+	// A tile shows its material's color and recolors in place, its picker open while comparing.
+	const capeTile = colorTile('Red cape', 'Cloth');
 	const capeRamp = () =>
 		capeTile
 			.locator('.color-tile-ramp i')
 			.first()
 			.evaluate((i) => getComputedStyle(i).backgroundColor);
 	const capeBefore = await capeRamp();
+	await expect(capeTile.locator('.color-tile-dot')).toHaveCount(0);
 	await capeTile.click();
 	const colorPicker = page.getByRole('dialog', { name: 'Red cape: Cloth', exact: true });
 	await expect(colorPicker.getByRole('radio', { checked: true })).toBeFocused();
@@ -3345,22 +3350,19 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 			return [...rows.values()];
 		})
 	).toEqual([5, 5, 4]);
-	const overviewCount = colorsList.locator(
-		'.colors-overview > .bu-section-head .bu-section-count > [aria-hidden]'
-	);
-	const changedBefore = Number(await overviewCount.textContent());
+	const capeCount = colorSection('Red cape').locator('.bu-section-count > [aria-hidden]');
+	const changedBefore = Number(await capeCount.textContent());
 	await colorPicker.getByRole('radio', { name: 'moss', exact: true }).click();
 	await expect.poll(capeRamp).not.toBe(capeBefore);
-	// The changed count follows in Equipped's header.
-	await expect(overviewCount).toHaveText(String(changedBefore + 1));
+	// The section's changed count and the tile's dot follow.
+	await expect(capeCount).toHaveText(String(changedBefore + 1));
+	await expect(capeTile).toHaveAccessibleName('Red cape: Cloth, changed');
+	await expect(capeTile.locator('.color-tile-dot')).toHaveCount(1);
 	await expect(colorPicker).toBeVisible();
-	await expect(
-		colorsList
-			.locator('section')
-			.filter({ has: page.getByRole('heading', { name: 'Red cape', exact: true }) })
-			.getByRole('radiogroup', { name: 'Cloth color', exact: true })
-			.getByRole('radio', { name: 'moss', exact: true })
-	).toHaveAttribute('aria-checked', 'true');
+	await expect(colorPicker.getByRole('radio', { name: 'moss', exact: true })).toHaveAttribute(
+		'aria-checked',
+		'true'
+	);
 	// Its own color well previews on the tile while dragged and commits once.
 	const mossRamp = await capeRamp();
 	const dialogWell = colorPicker.locator('input[type="color"]');
@@ -3377,14 +3379,15 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	await expect.poll(capeRamp).toBe(mossRamp);
 	await page.getByRole('button', { name: /^Undo/ }).click();
 	await expect.poll(capeRamp).toBe(capeBefore);
-	step('Colors Equipped tiles recolor in place from their own picker');
+	step('Colors tiles recolor in place from their own picker');
 
 	// The custom picker previews while it is dragged, but only its close adds one undo step.
-	const pickWell = page.locator('.colors .swatch.pick').first();
+	await shirtTile.click();
+	const pickWell = shirtPicker.locator('.swatch.pick');
 	const picker = pickWell.locator('input[type="color"]');
 	const picked = '#3366cc';
 	const azureStage = await stage();
-	const azureSwatch = page.locator('.colors .swatch[aria-label="azure"]').first();
+	const azureSwatch = shirtPicker.locator('.swatch[aria-label="azure"]');
 	const { width, height } = (await azureSwatch.boundingBox())!;
 	await expect(pickWell).toHaveCSS('width', `${width}px`);
 	await expect(pickWell).toHaveCSS('height', `${height}px`);
@@ -3403,41 +3406,52 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 		.toBe('rgb(51, 102, 204)');
 	await picker.evaluate((input) => input.dispatchEvent(new Event('change', { bubbles: true })));
 	await expect(pickWell).toHaveAttribute('data-selected', 'true');
+	// Undo sits outside the picker, so pressing it closes the picker; the tile reopens it.
 	await page.getByRole('button', { name: /^Undo/ }).click();
+	await expect(shirtPicker).toBeHidden();
+	await shirtTile.click();
 	await expect(pickWell).not.toHaveAttribute('data-selected', 'true');
-	assert.equal(
-		await page.locator('.colors .swatch[aria-label="azure"]').first().getAttribute('aria-checked'),
-		'true',
-		'one undo step takes back the whole drag'
+	await expect(azureSwatch, 'one undo step takes back the whole drag').toHaveAttribute(
+		'aria-checked',
+		'true'
 	);
 	await page.getByRole('button', { name: /^Undo/ }).click();
-	assert.equal(
-		await page.locator('.colors .swatch').first().getAttribute('aria-checked'),
-		'true',
+	await shirtTile.click();
+	await expect(
+		shirtPicker.locator('.swatch').first(),
 		'the drag was the only step after the swatch'
-	);
-	// The Character section's own actions (its Equipped group repeats them).
-	const characterSection = colorsList.locator('section[data-owner]').first();
-	const resetCharacterColors = characterSection.getByRole('button', {
-		name: 'Reset character colors',
-		exact: true
-	});
-	const randomCharacterColors = characterSection.getByRole('button', {
-		name: 'Random character colors',
-		exact: true
-	});
-	await expect(resetCharacterColors).toHaveCount(0);
-	await azureSwatch.click();
-	await expect(resetCharacterColors).toBeVisible();
-	expect((await resetCharacterColors.boundingBox())!.x).toBeLessThan(
-		(await randomCharacterColors.boundingBox())!.x
-	);
-	await resetCharacterColors.press('Enter');
-	await expect(resetCharacterColors).toHaveCount(0);
-	await expect(randomCharacterColors).toBeFocused();
-	await expect(page.locator('.colors .swatch').first()).toHaveAttribute('aria-checked', 'true');
-	await page.locator('.colors .swatch[aria-label="azure"]').first().click();
+	).toHaveAttribute('aria-checked', 'true');
+	await page.keyboard.press('Escape');
+	await expect(shirtPicker).toBeHidden();
 	step('a dragged custom color previews live and commits as one undo step');
+
+	// Each section header opens its menu: Reset is offered only while a color is changed, and the Character menu
+	// also holds every listed color at once.
+	const colorMenu = page.getByRole('menu', { name: 'Actions for Character', exact: true });
+	await colorSection('Character').getByRole('button', { name: 'Character', exact: true }).click();
+	await expect(colorMenu).toBeVisible();
+	expect(await colorMenu.getByRole('menuitem').allTextContents()).toEqual([
+		'Random character colors',
+		'Reset character colors',
+		'Random all colors',
+		'Reset all colors'
+	]);
+	await expect(
+		colorMenu.getByRole('menuitem', { name: 'Reset character colors', exact: true })
+	).toHaveAttribute('aria-disabled', 'true');
+	await page.keyboard.press('Escape');
+	await expect(colorMenu).toBeHidden();
+	await shirtTile.click();
+	await shirtPicker.locator('.swatch[aria-label="azure"]').click();
+	await page.keyboard.press('Escape');
+	await colorSection('Character').locator('.color-section-head').click({ button: 'right' });
+	await expect(colorMenu).toBeVisible();
+	await colorMenu.getByRole('menuitem', { name: 'Reset character colors', exact: true }).click();
+	await expect(colorMenu).toBeHidden();
+	await expect(shirtTile).toHaveAccessibleName('Character: Shirt');
+	await page.getByRole('button', { name: /^Undo/ }).click();
+	await expect(shirtTile).toHaveAccessibleName('Character: Shirt, changed');
+	step('section menus reset and randomize their colors, the Character menu all of them');
 
 	await equipmentMode(page, 'Outfits');
 	await page.getByRole('button', { name: 'Save current look', exact: true }).click();
@@ -3553,7 +3567,7 @@ test('studio demo: base colors, Create size and direction pricing, stripped dev 
 	// ---- B15: base colors, Create options, offline banner ----
 	await equipmentMode(page, 'Colors');
 	assert.deepEqual(
-		(await page.locator('.equipment-scroll .colors .mat > .muted').allTextContents()).slice(0, 3),
+		(await page.locator('.color-sections .color-tile-label').allTextContents()).slice(0, 3),
 		['Shirt', 'Shorts', 'Skin']
 	);
 	step('base colors: Shirt, Shorts and Skin recolor separately');
@@ -3997,25 +4011,19 @@ test('a color reset survives an immediate reload inside the autosave delay', asy
 		localStorage.setItem('pixeldoll.visited', '1');
 	});
 	await openStudio(page, '/#/');
-	const azure = () =>
-		page
-			.locator('.colors .swatches')
-			.filter({ has: page.locator('[aria-label="azure"]') })
-			.first()
-			.locator('[aria-label="azure"]');
+	// The first palette tile (Character: Shirt) opens its choices in the shared color picker.
+	const shirtTile = page.locator('.color-sections .color-tile').first();
+	const colorPicker = page.locator('#color-picker');
+	const azure = () => colorPicker.locator('.swatch[aria-label="azure"]');
 	await equipmentMode(page, 'Colors');
+	await shirtTile.click();
 	await azure().click();
 	await expect(azure()).toHaveAttribute('aria-checked', 'true');
 	await reloadStudio(page); // azure is now the saved state (openProject awaits the save)
 	await equipmentMode(page, 'Colors');
+	await shirtTile.click();
 	await expect(azure()).toHaveAttribute('aria-checked', 'true');
-	await page
-		.locator('.colors .swatches')
-		.filter({ has: page.locator('[aria-label="azure"]') })
-		.first()
-		.locator('.swatch')
-		.first()
-		.click();
+	await colorPicker.locator('.swatch').first().click();
 	await expect(azure()).toHaveAttribute('aria-checked', 'false');
 	const loaded = page.waitForEvent('load');
 	await page.evaluate(() => {
@@ -4024,6 +4032,7 @@ test('a color reset survives an immediate reload inside the autosave delay', asy
 	await loaded;
 	await enterStudio(page);
 	await equipmentMode(page, 'Colors');
+	await shirtTile.click();
 	await expect(azure()).toHaveAttribute('aria-checked', 'false');
 });
 
@@ -5134,12 +5143,14 @@ test('free item color matching is offline, scoped, persistent and preserves save
 	// The saved recolor survives: the item's colors live in the Colors tab, which Recolor in its actions menu opens.
 	await pane.getByRole('button', { name: 'Item actions', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'Recolor', exact: true }).click();
+	await page
+		.locator(`.color-sections [data-owner="${fixture.itemId}"] .color-tile`)
+		.first()
+		.click();
 	await expect(
-		page
-			.locator(`.color-sections [data-owner="${fixture.itemId}"]`)
-			.getByRole('radio', { name: 'azure', exact: true })
-			.first()
+		page.locator('#color-picker').getByRole('radio', { name: 'azure', exact: true })
 	).toHaveAttribute('aria-checked', 'true');
+	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
 	const sheet = page.getByRole('dialog', { name: 'Export', exact: true });
 	await sheet.getByRole('radio', { name: /PNG \+ JSON/ }).click();
@@ -12948,8 +12959,12 @@ test('tile status shows on the tile and in its name, and Recolor opens the itemâ
 	const canvas = unworn.locator('canvas');
 	const pixels = () => canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL());
 	const before = await pixels();
-	const swatch = unworn.getByRole('radio', { name: 'azure', exact: true }).first();
-	const picker = unworn.locator('input[type="color"]').first();
+	// Its first palette tile opens the shared color picker; Undo, outside it, closes it.
+	const hatTile = unworn.locator('.color-tile').first();
+	const colorPicker = page.locator('#color-picker');
+	const swatch = colorPicker.getByRole('radio', { name: 'azure', exact: true });
+	const picker = colorPicker.locator('input[type="color"]');
+	await hatTile.click();
 	await picker.evaluate((input: HTMLInputElement) => {
 		input.value = '#00ff00';
 		input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -12962,7 +12977,9 @@ test('tile status shows on the tile and in its name, and Recolor opens the itemâ
 	await expect(swatch).toBeChecked();
 	await page.getByRole('button', { name: /^Undo/ }).click();
 	await expect.poll(pixels).toBe(before);
+	await hatTile.click();
 	await swatch.click();
+	await page.keyboard.press('Escape');
 
 	await equipmentGroup(page, 'Head');
 	await expect(hat).toHaveAttribute('aria-pressed', 'false');
@@ -12976,6 +12993,7 @@ test('tile status shows on the tile and in its name, and Recolor opens the itemâ
 	await expect(hat).toHaveAttribute('aria-pressed', 'true');
 	await hat.click({ button: 'right' });
 	await itemMenu(page).getByRole('menuitem', { name: 'Recolor', exact: true }).click();
+	await hatTile.click();
 	await expect(swatch).toBeChecked();
 	await expect(unworn.getByText('Not worn', { exact: true })).toHaveCount(0);
 });

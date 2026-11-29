@@ -404,7 +404,6 @@
 		"randomCharacterColors": "Random character colors",
 		"resetLowerColors": "Reset {lower} colors",
 		"resetCharacterColors": "Reset character colors",
-		"titleResetToOriginalColors": "Reset to original colors",
 		"wearSomethingToChangeItsColors": "Wear something to change its colors.",
 		"changedCount": {
 			"one": "{n} color changed",
@@ -412,7 +411,8 @@
 		},
 		"resetAllColors": "Reset all colors",
 		"randomAllColors": "Random all colors",
-		"materialOf": "{owner}: {material}"
+		"materialOf": "{owner}: {material}",
+		"materialChanged": "{owner}: {material}, changed"
 	},
 	"connectSheet": {
 		"keyRejected": "PixelLab didn’t accept this key. Enter a new API key to reconnect.",

@@ -1,17 +1,17 @@
 <script lang="ts">
 	import { formatNumber, t } from 'svelte-whisper';
 	import { message } from '../lib/message.ts';
-	// The character and worn items have a continuous color list. Wardrobe Recolor can bring one unworn item into it.
+	// The character and worn items each show their materials as palette tiles; a tile opens that material's colors in
+	// place. Wardrobe Recolor can bring one unworn item into the list.
 	import { onDestroy, tick } from 'svelte';
-	import { edgeFade, scrollToTop, stickyFade } from '@shilo/bronze-ui/svelte';
+	import { edgeFade, stickyFade } from '@shilo/bronze-ui/svelte';
 	import { variantOf, variantRampOf } from '../lib/dress/dress.ts';
 	import type { Material } from '../lib/store/manifest.ts';
-	import Colors from './Colors.svelte';
+	import { contextMenu } from '../lib/input/contextMenu.ts';
 	import GroupIcon from './GroupIcon.svelte';
 	import MaterialSwatches from './MaterialSwatches.svelte';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import { popoverFocus } from './experience/focus.ts';
-	import { stickyTopOf } from './sectionScroll.ts';
 	import ListSearch from './ListSearch.svelte';
 	import Thumb from './Thumb.svelte';
 	import { matchesSearch } from '../lib/search/match.ts';
@@ -21,7 +21,7 @@
 	import { scrollToSection, sectionInView } from './sectionScroll.ts';
 	import { categories } from './slots.ts';
 	import { ui, doc, store, view, randomizeColors, resetColors } from './state.svelte.ts';
-	import { Link, Palette, RotateCcw, Shuffle } from './icons.ts';
+	import { EllipsisVertical, Link, RotateCcw, Shuffle } from './icons.ts';
 
 	const m = $derived(store.project?.manifest);
 	let target = $state.raw<typeof ui.colorsFocus>(null);
@@ -64,12 +64,13 @@
 					.filter((s) => s.mats.length)
 			: []
 	);
+	type Section = (typeof sections)[number];
 	let list = $state<HTMLElement>();
 	let rail = $state<HTMLElement>();
 	// Room under the last section so Recolor can still bring it to the top, as in Wardrobe.
 	let spacer = $state(0);
 	let query = $state('');
-	// A matching section keeps all of its ramps: "shirt" should reveal that item's full color controls, not pick ramps.
+	// A matching section keeps all of its materials: "shirt" should reveal that item's full palette, not pick tiles.
 	// The item Recolor opened stays listed, so the shortcut lands without discarding the person's search.
 	const matched = $derived(
 		query.trim()
@@ -84,14 +85,7 @@
 	});
 	// The section in view (or just chosen), which the rail highlights and focuses.
 	let active = $state('');
-	// ---------- Current colors: one tile per material listed below, each opening its choices in place ----------
-	/** Shown above the item sections while nothing filters them. */
-	const overview = $derived(!query.trim() && sections.length > 0);
-	/** Current colors is what the list shows at its top: its rail entry is current until an item's section is. */
-	let overviewCurrent = $state(false);
-	const allMats = $derived(sections.flatMap((s) => s.mats));
 	const anyChanged = $derived(sections.some((s) => s.changed));
-	const changedTotal = $derived(sections.reduce((n, s) => n + s.changedCount, 0));
 	const anyFree = $derived(sections.some((s) => s.free));
 	/** The ramp a material shows now: its color (followed through a link, the picker's preview included) or its own. */
 	function rampNow(mat: Material) {
@@ -111,34 +105,51 @@
 			? t('colorSections.materialOf', { owner: owner.name, material: owner.names[at] })
 			: (m?.materials.find((x) => x.id === id)?.label ?? '');
 	};
+
+	// ---------- one shared color picker, opened from a palette tile ----------
 	let picker = $state<HTMLElement>();
 	let pickerFor = $state(''),
 		pickerProject = $state(''),
 		pickerOpen = $state(false);
 	const pickerEntry = $derived.by(() => {
-		for (const s of sections) {
+		for (const s of matched) {
 			const at = s.mats.findIndex((x) => x.id === pickerFor);
 			if (at >= 0) return { s, mat: s.mats[at], name: s.names[at] };
 		}
 		return undefined;
 	});
 	const closePicker = () => picker?.hidePopover();
-	// A material gone (its item taken off, Undo), another character or a query hiding the overview closes the picker.
+	// A material gone (its item taken off, Undo, a query) or another character closes the picker rather than act on a ghost.
 	$effect(() => {
-		if (pickerOpen && (!pickerEntry || !overview || doc.id !== pickerProject)) closePicker();
+		if (pickerOpen && (!pickerEntry || doc.id !== pickerProject)) closePicker();
 	});
-	async function showOverview() {
-		const section = list?.querySelector<HTMLElement>('.colors-overview');
-		if (!list || !section) return;
-		overviewCurrent = true;
-		suppressSpy = true;
-		try {
-			await scrollToTop(list, section);
-		} finally {
-			suppressSpy = false;
-			spy();
-		}
+
+	// ---------- one shared section menu: an item's Random and Reset (and every color's, from Character) ----------
+	let menu = $state<HTMLElement>();
+	let menuFor = $state(''),
+		menuOpen = $state(false);
+	const menuEntry = $derived(matched.find((s) => s.it.id === menuFor));
+	const closeMenu = () => menu?.hidePopover();
+	$effect(() => {
+		if (menuOpen && !menuEntry) closeMenu();
+	});
+	/** Opens a section's menu on its ⋮ (a right-click or long press on the header, or its ⋮ itself). */
+	function openMenu(id: string, more: HTMLElement | null | undefined) {
+		if (!more) return;
+		closeMenu();
+		menuFor = id;
+		more.focus({ preventScroll: true });
+		menu?.showPopover({ source: more });
 	}
+	const randomMessage = (s: Section) =>
+		s.base
+			? message('colorSections.randomCharacterColors')
+			: message('colorSections.randomLowerColors', { lower: s.name });
+	const resetMessage = (s: Section) =>
+		s.base
+			? message('colorSections.resetCharacterColors')
+			: message('colorSections.resetLowerColors', { lower: s.name });
+
 	let suppressSpy = false,
 		spyFrame = 0;
 	const scrolled = () => (spyFrame ||= requestAnimationFrame(spy));
@@ -152,21 +163,12 @@
 			matched[0]?.it.id ?? active
 		);
 		if (current !== active) active = current;
-		const first = list.querySelector<HTMLElement>('[data-owner]');
-		overviewCurrent =
-			!!list.querySelector('.colors-overview') &&
-			!!first &&
-			first.getBoundingClientRect().top > stickyTopOf(list);
 	}
 	onDestroy(() => {
 		cancelAnimationFrame(spyFrame);
-		// Closed before it leaves the page, so its placement stops with it.
+		// Closed before they leave the page, so their placement stops with them.
 		closePicker();
-	});
-	// Current colors appearing or leaving above the items changes which section the list starts on.
-	$effect(() => {
-		void overview;
-		void tick().then(scrolled);
+		closeMenu();
 	});
 	/** Jump the list to one item, as the rail does; the spy stays off until a smooth scroll ends so passing sections never
 	 *  flicker the highlight. */
@@ -174,13 +176,8 @@
 		const section = list?.querySelector<HTMLElement>(`[data-owner="${CSS.escape(id)}"]`);
 		if (!list || !section) return;
 		active = id;
-		overviewCurrent = false;
 		if (instant) {
-			// With Current colors above it, even the first item lands at its own heading.
-			void scrollToSection(list, section, {
-				first: !overview && id === matched[0]?.it.id,
-				instant: true
-			});
+			void scrollToSection(list, section, { first: id === matched[0]?.it.id, instant: true });
 			return;
 		}
 		suppressSpy = true;
@@ -204,9 +201,7 @@
 	$effect(() => {
 		const id = active;
 		rail
-			?.querySelector(
-				overviewCurrent ? '[data-color-rail-overview]' : `[data-color-rail="${CSS.escape(id)}"]`
-			)
+			?.querySelector(`[data-color-rail="${CSS.escape(id)}"]`)
 			?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 	});
 	$effect(() => {
@@ -231,55 +226,6 @@
 	});
 </script>
 
-<!-- An owner's changed count, Reset (only when something is changed) and Random: in its section header and in its
-	 Equipped group. -->
-{#snippet ownerActions(s: (typeof sections)[number])}
-	{@const randomColorsMessage = s.base
-		? message('colorSections.randomCharacterColors')
-		: message('colorSections.randomLowerColors', { lower: s.name })}
-	{@const resetColorsMessage = s.base
-		? message('colorSections.resetCharacterColors')
-		: message('colorSections.resetLowerColors', { lower: s.name })}
-	<span class="bu-section-count"
-		><span aria-hidden="true">{formatNumber(s.changedCount)}</span><span class="sr"
-			>{t('colorSections.changedCount', {
-				count: s.changedCount,
-				n: formatNumber(s.changedCount)
-			})}</span
-		></span
-	>
-	{#if s.changed}
-		<button
-			class="bu-action section-action"
-			data-variant="quiet"
-			aria-label={t(resetColorsMessage.key, resetColorsMessage.vars)}
-			title={t('colorSections.titleResetToOriginalColors')}
-			onclick={(e) => {
-				const button = e.currentTarget;
-				// The reset leaves once nothing is changed: focus stays in its row.
-				if (document.activeElement === button) {
-					const next = s.free
-						? (button.nextElementSibling as HTMLButtonElement)
-						: button.parentElement?.querySelector<HTMLElement>('[tabindex="-1"]');
-					next?.focus({ preventScroll: true });
-				}
-				resetColors(
-					s.mats.map((x) => x.id),
-					resetColorsMessage
-				);
-			}}><RotateCcw size={16} /></button
-		>
-	{/if}
-	<button
-		class="bu-action section-action"
-		data-variant="quiet"
-		aria-label={t(randomColorsMessage.key, randomColorsMessage.vars)}
-		title={t(randomColorsMessage.key, randomColorsMessage.vars)}
-		disabled={!s.free}
-		onclick={() => randomizeColors([s.it.id], randomColorsMessage)}><Shuffle size={16} /></button
-	>
-{/snippet}
-
 <div class="panel-stack">
 	<ListSearch
 		bind:value={query}
@@ -296,125 +242,69 @@
 			onscroll={scrolled}
 			{@attach stickyFade({ inside: 10, outside: 10 })}
 		>
-			{#if overview}
-				<section class="slot-section colors-overview" aria-labelledby="colors-overview-title">
-					<div class="bu-section-head" data-current={overviewCurrent || undefined}>
-						<Palette aria-hidden="true" />
-						<h3 class="bu-section-title" id="colors-overview-title" tabindex="-1">
-							{t('wardrobe.equippedTitle')}
-						</h3>
-						<span class="bu-section-count"
-							><span aria-hidden="true">{formatNumber(changedTotal)}</span><span class="sr"
-								>{t('colorSections.changedCount', {
-									count: changedTotal,
-									n: formatNumber(changedTotal)
-								})}</span
-							></span
-						>
-						{#if anyChanged}
-							<button
-								class="bu-action section-action"
-								data-variant="quiet"
-								aria-label={t('colorSections.resetAllColors')}
-								title={t('colorSections.resetAllColors')}
-								data-trail="colors.resetAll"
-								onclick={(e) => {
-									const button = e.currentTarget;
-									if (document.activeElement === button)
-										(button.nextElementSibling as HTMLElement | null)?.focus({
-											preventScroll: true
-										});
-									resetColors(
-										allMats.map((x) => x.id),
-										message('colorSections.resetAllColors')
-									);
-								}}><RotateCcw size={16} /></button
-							>
-						{/if}
-						<button
-							class="bu-action section-action"
-							data-variant="quiet"
-							aria-label={t('colorSections.randomAllColors')}
-							title={t('colorSections.randomAllColors')}
-							data-trail="colors.randomAll"
-							disabled={!anyFree}
-							onclick={() =>
-								randomizeColors(
-									sections.map((s) => s.it.id),
-									message('colorSections.randomAllColors')
-								)}><Shuffle size={16} /></button
-						>
-					</div>
-					<div class="colors-overview-groups">
-						{#each sections as s (s.it.id)}
-							<div
-								class="colors-overview-group"
-								role="group"
-								aria-labelledby="colors-overview-{s.it.id}"
-							>
-								<div class="colors-overview-owner">
-									<GroupIcon group={s.it.slot} surface="inline" /><span
-										class="colors-overview-name small"
-										id="colors-overview-{s.it.id}"
-										tabindex="-1">{s.name}</span
-									>{#if s.unworn}<span class="faint small">{t('colorSections.notWorn')}</span>{/if}
-									{@render ownerActions(s)}
-								</div>
-								<ul class="color-tiles" role="list">
-									{#each s.mats as mat, mi (mat.id)}
-										<li>
-											<button
-												class="bu-tile color-tile"
-												data-color-tile={mat.id}
-												data-trail="colors.tile"
-												popovertarget="color-picker"
-												aria-haspopup="dialog"
-												aria-expanded={pickerOpen && pickerFor === mat.id}
-												aria-label={t('colorSections.materialOf', {
-													owner: s.name,
-													material: s.names[mi]
-												})}
-												onclick={() => {
-													// The same tile toggles the picker closed; another tile reopens it for its material.
-													if (pickerOpen && pickerFor !== mat.id) closePicker();
-													pickerFor = mat.id;
-													pickerProject = doc.id;
-												}}
-												><span class="color-tile-ramp" aria-hidden="true"
-													>{#each rampNow(mat) as c, i (i)}<i style:background={c}></i>{/each}</span
-												><span class="bu-tile-label color-tile-name" aria-hidden="true"
-													>{#if mat.linkTo}<Link size={10} />{/if}<span class="color-tile-label"
-														>{s.names[mi]}</span
-													></span
-												></button
-											>
-										</li>
-									{/each}
-								</ul>
-							</div>
-						{/each}
-					</div>
-				</section>
-			{/if}
 			{#each matched as s (s.it.id)}
-				<section class="slot-section" data-owner={s.it.id} aria-labelledby="colors-{s.it.id}">
+				<!-- Hovering anywhere in the section shows its ⋮ on desktop (hoverActions.css); touch always shows it. -->
+				<section
+					class="slot-section hover-actions-section"
+					data-owner={s.it.id}
+					aria-labelledby="colors-{s.it.id}"
+				>
 					<div
-						class="bu-section-head"
-						data-current={(!overviewCurrent && active === s.it.id) || undefined}
+						class="bu-section-head color-section-head"
+						data-current={active === s.it.id || undefined}
+						{@attach contextMenu((head) =>
+							openMenu(s.it.id, head.querySelector<HTMLElement>('.section-more'))
+						)}
 					>
-						<GroupIcon group={s.it.slot} surface="header" />
 						<h3
 							class="bu-section-title"
 							id="colors-{s.it.id}"
 							tabindex="-1"
+							aria-label={s.name}
 							aria-describedby={s.unworn ? `colors-status-${s.it.id}` : undefined}
 						>
-							{s.name}
+							<!-- The whole title opens the menu, like a Wardrobe slot header. -->
+							<button
+								class="bu-action section-menu color-section-menu"
+								data-trail="colors.sectionMenu"
+								popovertarget="color-menu"
+								aria-haspopup="menu"
+								aria-expanded={menuOpen && menuFor === s.it.id}
+								aria-label={s.name}
+								aria-describedby="colors-count-{s.it.id}"
+								onclick={() => {
+									// The same header toggles the menu closed; another header reopens it for its item.
+									if (menuOpen && menuFor !== s.it.id) closeMenu();
+									menuFor = s.it.id;
+								}}
+								><GroupIcon group={s.it.slot} surface="header" /><span class="section-menu-name"
+									>{s.name}</span
+								>{#if s.unworn}<span class="muted small not-worn" id="colors-status-{s.it.id}"
+										>{t('colorSections.notWorn')}</span
+									>{/if}<span class="bu-section-count" id="colors-count-{s.it.id}"
+									><span aria-hidden="true">{formatNumber(s.changedCount)}</span><span class="sr"
+										>{t('colorSections.changedCount', {
+											count: s.changedCount,
+											n: formatNumber(s.changedCount)
+										})}</span
+									></span
+								></button
+							>
 						</h3>
-						{#if s.unworn}<span class="muted small not-worn" id="colors-status-{s.it.id}"
-								>{t('colorSections.notWorn')}</span
-							>{/if}
-						{@render ownerActions(s)}
+						<button
+							class="bu-action section-action section-more hover-actions-button"
+							data-variant="quiet"
+							data-trail="colors.sectionMore"
+							popovertarget="color-menu"
+							aria-haspopup="menu"
+							aria-expanded={menuOpen && menuFor === s.it.id}
+							aria-label={t('experience.moreActionsFor', { name: s.name })}
+							title={t('experience.moreActionsFor', { name: s.name })}
+							onclick={() => {
+								if (menuOpen && menuFor !== s.it.id) closeMenu();
+								menuFor = s.it.id;
+							}}><EllipsisVertical size={18} /></button
+						>
 					</div>
 					<div class="section-body">
 						{#if s.unworn && view.project}
@@ -422,7 +312,40 @@
 								<Thumb project={view.project} item={s.it} box={48} />
 							</span>
 						{/if}
-						<Colors only={s.it.id} />
+						<ul class="color-tiles" role="list">
+							{#each s.mats as mat, mi (mat.id)}
+								{@const changed = doc.variants[mat.id] !== undefined}
+								<li>
+									<button
+										class="bu-tile color-tile"
+										data-color-tile={mat.id}
+										data-trail="colors.tile"
+										popovertarget="color-picker"
+										aria-haspopup="dialog"
+										aria-expanded={pickerOpen && pickerFor === mat.id}
+										aria-label={changed
+											? t('colorSections.materialChanged', {
+													owner: s.name,
+													material: s.names[mi]
+												})
+											: t('colorSections.materialOf', { owner: s.name, material: s.names[mi] })}
+										onclick={() => {
+											// The same tile toggles the picker closed; another tile reopens it for its material.
+											if (pickerOpen && pickerFor !== mat.id) closePicker();
+											pickerFor = mat.id;
+											pickerProject = doc.id;
+										}}
+										><span class="color-tile-ramp" aria-hidden="true"
+											>{#each rampNow(mat) as c, i (i)}<i style:background={c}></i>{/each}</span
+										><span class="color-tile-name" aria-hidden="true"
+											>{#if mat.linkTo}<Link size={10} />{/if}<span class="color-tile-label"
+												>{s.names[mi]}</span
+											>{#if changed}<span class="color-tile-dot"></span>{/if}</span
+										></button
+									>
+								</li>
+							{/each}
+						</ul>
 					</div>
 				</section>
 			{/each}
@@ -449,23 +372,6 @@
 					{@attach edgeFade({ axis: 'y', size: 24 })}
 				>
 					<ul class="slot-rail-list" data-arrows>
-						{#if overview}<li>
-								<!-- Always first: Current colors is not an item. -->
-								<button
-									class="bu-action slot-tab"
-									data-variant="rail"
-									data-color-rail-overview
-									data-trail="colors.railOverview"
-									aria-label={t('wardrobe.equippedTitle')}
-									data-filled={anyChanged || undefined}
-									aria-current={overviewCurrent ? 'true' : undefined}
-									tabindex={overviewCurrent ? 0 : -1}
-									onclick={() => void showOverview()}
-									><Palette size={24} aria-hidden="true" /><span class="bu-rail-label"
-										>{t('wardrobe.equippedTitle')}</span
-									><i class="bu-rail-dot" aria-hidden="true"></i></button
-								>
-							</li>{/if}
 						{#each matched as s (s.it.id)}
 							<li>
 								<button
@@ -473,10 +379,10 @@
 									data-variant="rail"
 									data-color-rail={s.it.id}
 									data-filled={s.changed || undefined}
-									aria-current={!overviewCurrent && active === s.it.id ? 'true' : undefined}
+									aria-current={active === s.it.id ? 'true' : undefined}
 									aria-label={s.name}
 									aria-describedby={s.unworn ? `colors-status-${s.it.id}` : undefined}
-									tabindex={!overviewCurrent && active === s.it.id ? 0 : -1}
+									tabindex={active === s.it.id ? 0 : -1}
 									onclick={() => void show(s.it.id)}
 									><GroupIcon group={s.it.slot} surface="rail" /><span class="bu-rail-label"
 										>{s.name}</span
@@ -489,8 +395,103 @@
 			</div>
 		{/if}
 	</div>
-	<!-- One shared color picker, its arrow on the Current colors tile that opened it. It stays open while colors are
-	     compared, and focus leaving it does not close it: the system color picker takes focus. -->
+	<!-- One shared section menu, its arrow on the ⋮ of the section that opened it. -->
+	<div
+		id="color-menu"
+		class="menu bu-popover-anchor"
+		data-placement="bottom-end"
+		popover
+		role="menu"
+		aria-label={menuEntry ? t('experience.actionsFor', { name: menuEntry.name }) : undefined}
+		bind:this={menu}
+		onfocusout={(e) => {
+			// Tab or Shift+Tab out of the menu closes it, like the other menus; a press on its own opener toggles it.
+			const to = e.relatedTarget;
+			if (
+				menuOpen &&
+				to instanceof HTMLElement &&
+				!menu?.contains(to) &&
+				!to.matches('[popovertarget="color-menu"]:active')
+			)
+				closeMenu();
+		}}
+		ontoggle={(e) => {
+			menuOpen = e.newState === 'open';
+			popoverFocus(e);
+		}}
+	>
+		<PopoverArrow />
+		<div class="menu-surface bu-popover-surface bu-floating">
+			{#if menuEntry && menuOpen}
+				{@const s = menuEntry}
+				{@const random = randomMessage(s)}
+				{@const reset = resetMessage(s)}
+				<button
+					class="row bu-action"
+					data-variant="quiet"
+					role="menuitem"
+					data-trail="colors.menuRandom"
+					aria-disabled={!s.free || undefined}
+					onclick={() => {
+						if (!s.free) return;
+						closeMenu();
+						randomizeColors([s.it.id], random);
+					}}><Shuffle size={16} aria-hidden="true" />{t(random.key, random.vars)}</button
+				>
+				<button
+					class="row bu-action"
+					data-variant="quiet"
+					role="menuitem"
+					data-trail="colors.menuReset"
+					aria-disabled={!s.changed || undefined}
+					onclick={() => {
+						if (!s.changed) return;
+						closeMenu();
+						resetColors(
+							s.mats.map((x) => x.id),
+							reset
+						);
+					}}><RotateCcw size={16} aria-hidden="true" />{t(reset.key, reset.vars)}</button
+				>
+				{#if s.base}
+					<!-- Character, listed first, also holds every listed color at once. -->
+					<hr />
+					<button
+						class="row bu-action"
+						data-variant="quiet"
+						role="menuitem"
+						data-trail="colors.menuRandomAll"
+						aria-disabled={!anyFree || undefined}
+						onclick={() => {
+							if (!anyFree) return;
+							closeMenu();
+							randomizeColors(
+								sections.map((x) => x.it.id),
+								message('colorSections.randomAllColors')
+							);
+						}}><Shuffle size={16} aria-hidden="true" />{t('colorSections.randomAllColors')}</button
+					>
+					<button
+						class="row bu-action"
+						data-variant="quiet"
+						role="menuitem"
+						data-trail="colors.menuResetAll"
+						aria-disabled={!anyChanged || undefined}
+						onclick={() => {
+							if (!anyChanged) return;
+							closeMenu();
+							resetColors(
+								sections.flatMap((x) => x.mats.map((mat) => mat.id)),
+								message('colorSections.resetAllColors')
+							);
+						}}><RotateCcw size={16} aria-hidden="true" />{t('colorSections.resetAllColors')}</button
+					>
+				{/if}
+			{/if}
+		</div>
+	</div>
+	<!-- One shared color picker, its arrow on the palette tile that opened it. It stays open while colors are compared, and
+	     focus leaving it does not close it: the system color picker takes focus. -->
 	<div
 		id="color-picker"
 		class="menu bu-popover-anchor color-picker"
@@ -535,7 +536,7 @@
 </div>
 
 <style>
-	/* The sticky fade masks this box when pinned. Extend it around swatch outlines without shifting the swatches. */
+	/* The sticky fade masks this box when pinned. Extend it around tile outlines without shifting the tiles. */
 	.section-body {
 		margin: 0 -5px -5px;
 		padding: 0 5px 5px;

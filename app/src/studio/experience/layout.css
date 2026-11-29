@@ -759,61 +759,39 @@
 .equipped-picker .menu-surface {
 	scrollbar-gutter: stable;
 }
-/* Colors' Equipped: each listed owner's materials under a row with its own count, Reset and Random. A tile is a swatch's
-   ramp at the swatch's height (24 px, 44 px for touch) above a one-line name band, framed by the tile's rim. */
-.colors-overview-groups {
-	display: flex;
-	flex-direction: column;
-	gap: 10px;
-	/* Room for the leading tile's focus ring inside the sticky fade, like a section body. */
-	margin: 0 -5px;
-	padding: 0 5px;
-}
-.colors-overview-owner {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	min-height: 32px;
-	margin-bottom: 4px;
-	color: var(--bu-muted);
-}
-.colors-overview-owner .section-action {
-	margin-block: -6px;
-}
-.colors-overview-name {
-	flex: 1;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
+/* Colors: each item's materials as palette tiles, three to a row in the desktop panel and at most that wide (122 px)
+   elsewhere, so a wide tablet sheet adds columns instead of stretching ramps, and the narrowest phones get two. A
+   tile insets its ramp like a Wardrobe tile insets its art (4 px, then a 2 px gap) over one line of name, with a dot at
+   the line's end when that color is changed; the name truncates before the dot. */
 .color-tiles {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
+	display: grid;
+	grid-template-columns: repeat(
+		auto-fill,
+		minmax(clamp(80px, calc((100% - 16px) / 3), 122px), 1fr)
+	);
+	gap: 8px;
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
 .color-tile {
-	--color-ramp: 24px;
-	justify-content: flex-start;
-	gap: 0;
-	width: 64px;
-	height: calc(var(--color-ramp) + 20px);
-	padding: 0;
-	overflow: hidden;
-}
-@media (pointer: coarse) {
-	.color-tile {
-		--color-ramp: 44px;
-	}
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: 28px auto;
+	place-content: stretch;
+	place-items: stretch;
+	gap: 2px;
+	width: 100%;
+	padding: 4px;
+	/* The Studio root is 15px: Wardrobe's 10px caption, honoring a larger root font. */
+	font-size: calc(2rem / 3);
+	line-height: 1.2;
+	text-align: left;
 }
 .color-tile-ramp {
 	display: flex;
-	flex: none;
-	width: 100%;
-	height: var(--color-ramp);
+	overflow: hidden;
+	border-radius: calc(var(--bu-radius-control) - 3px);
 }
 .color-tile-ramp > i {
 	flex: 1;
@@ -821,22 +799,30 @@
 .color-tile-name {
 	display: flex;
 	align-items: center;
-	justify-content: center;
-	gap: 2px;
-	width: 100%;
-	height: 18px;
-	padding: 0 4px;
-	font-size: 11px;
-	line-height: 14px;
+	gap: 4px;
+	min-width: 0;
+	padding-inline: 2px;
 }
 .color-tile-name > svg {
 	flex: none;
 }
 .color-tile-label {
+	flex: 1;
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+.color-tile-dot {
+	flex: none;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--bu-accent);
+}
+/* A Colors header opens its menu like a Wardrobe slot header, but never drags. */
+.color-section-menu {
+	cursor: pointer;
 }
 /* One hover and press for every color control (tiles, swatches and the well): the ramp itself brightens, then darkens. */
 :is(.color-tile:hover .color-tile-ramp, .swatch:hover) {
