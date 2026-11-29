@@ -1,5 +1,8 @@
 # PixelDoll
 
+**Dress up your 2D game characters with pixel-perfect paper dolling.** Generate swappable, frame-aligned equipment layers
+with PixelLab AI and export them to any game engine.
+
 Create animated pixel-art characters with gear your game can swap at runtime. PixelDoll makes **paper dolls** by
 keeping the body and each item on separate layers that line up across frames and facing directions.
 
