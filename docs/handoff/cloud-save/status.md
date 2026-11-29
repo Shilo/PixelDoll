@@ -29,6 +29,8 @@ The parent roadmap card is in Progress for live provider registration and verifi
 
 ### Branch CI follow-up
 
+All 18 PR checks passed on the final application and test revision, `d37e5043e`, including all 16 browser shards.
+
 [Shard 13 on `1e0254f10`](https://github.com/Shilo/PixelDoll/actions/runs/46311933313/job/141500059376) passed 31 cases
 and failed the busy PWA update test. Its setup clicked a new Equipped picker and expected a Wardrobe toggle's
 pressed state. The branch took the matching locator correction from main's `e775c158e`. The focused test,
