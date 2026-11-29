@@ -2971,18 +2971,13 @@ for (const auto of [false, true])
 						if (this.name === 'projects' && key === 'studio-drafts') {
 							IDBObjectStore.prototype.put = put;
 							const transaction = this.transaction;
-							Object.defineProperty(transaction, 'oncomplete', {
-								set(callback: (this: IDBTransaction, event: Event) => void) {
-									transaction.addEventListener(
-										'complete',
-										(event) => {
-											host.shareAccept.held = true;
-											host.shareAccept.release = () => callback.call(transaction, event);
-										},
-										{ once: true }
-									);
-								}
-							});
+							// update() registers completion before its read succeeds and queues this write.
+							const complete = transaction.oncomplete;
+							if (!complete) throw new Error('Missing draft transaction completion handler');
+							transaction.oncomplete = (event) => {
+								host.shareAccept.held = true;
+								host.shareAccept.release = () => complete.call(transaction, event);
+							};
 						}
 						return request;
 					};
