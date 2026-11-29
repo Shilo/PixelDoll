@@ -3633,6 +3633,7 @@
 	},
 	"search": {
 		"placeholder": "검색 ({total})",
+		"placeholderFavorites": "즐겨찾기 검색 ({total})",
 		"wardrobe": "옷장 검색",
 		"outfits": "코디 검색",
 		"moves": "동작 검색",

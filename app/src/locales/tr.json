@@ -3735,6 +3735,7 @@
 	},
 	"search": {
 		"placeholder": "Arayın ({total})",
+		"placeholderFavorites": "Favorilerde arayın ({total})",
 		"wardrobe": "Gardıropta ara",
 		"outfits": "Kıyafetlerde ara",
 		"moves": "Animasyonlarda ara",

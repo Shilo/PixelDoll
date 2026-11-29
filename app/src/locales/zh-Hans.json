@@ -3633,6 +3633,7 @@
 	},
 	"search": {
 		"placeholder": "搜索（{total}）",
+		"placeholderFavorites": "搜索收藏（{total}）",
 		"wardrobe": "搜索衣橱",
 		"outfits": "搜索套装",
 		"moves": "搜索动作",

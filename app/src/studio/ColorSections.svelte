@@ -4,19 +4,23 @@
 	// The character and worn items have a continuous color list. Wardrobe Recolor can bring one unworn item into it.
 	import { onDestroy, tick } from 'svelte';
 	import { edgeFade, stickyFade } from '@shilo/bronze-ui/svelte';
+	import { contextMenu } from '../lib/input/contextMenu.ts';
 	import Colors from './Colors.svelte';
 	import GroupIcon from './GroupIcon.svelte';
 	import ListSearch from './ListSearch.svelte';
+	import RowActions from './RowActions.svelte';
 	import Thumb from './Thumb.svelte';
 	import { matchesSearch } from '../lib/search/match.ts';
 	import { watchListSpacer } from './listSpacer.ts';
 	import { itemMaterialNames } from './materialNames.ts';
-	import { createSearchVisibility } from './searchVisibility.svelte.ts';
+	import { createFavoriteSearch } from './searchVisibility.svelte.ts';
+	import type { ItemFavorites } from './itemFavorites.svelte.ts';
 	import { scrollToSection, sectionInView } from './sectionScroll.ts';
 	import { categories } from './slots.ts';
 	import { ui, doc, store, view, randomizeColors, resetColors } from './state.svelte.ts';
-	import { RotateCcw, Shuffle } from './icons.ts';
+	import { RotateCcw, Shuffle, Star } from './icons.ts';
 
+	let { favorites }: { favorites: ItemFavorites } = $props();
 	const m = $derived(store.project?.manifest);
 	let target = $state.raw<typeof ui.colorsFocus>(null);
 	const targeted = $derived(target?.project === doc.id ? target?.item : undefined);
@@ -61,14 +65,37 @@
 	// Room under the last section so Recolor can still bring it to the top, as in Wardrobe.
 	let spacer = $state(0);
 	let query = $state('');
+	const favoritesOnly = $derived.by(() => search.active);
+	let revealingUnfavorited = $state(false);
+	let searchField: ListSearch;
+	let railActions: RowActions;
+	let menuFor = $state('');
+	const favoriteSections = $derived(sections.filter((s) => !s.base && favorites.has(s.it.id)));
+	const scope = $derived(favoritesOnly ? favoriteSections : sections);
 	// A matching section keeps all of its ramps: "shirt" should reveal that item's full color controls, not pick ramps.
 	// The item Recolor opened stays listed, so the shortcut lands without discarding the person's search.
 	const matched = $derived(
 		query.trim()
-			? sections.filter((s) => s.it.id === targeted || matchesSearch([s.name, ...s.names], query))
-			: sections
+			? scope.filter((s) => s.it.id === targeted || matchesSearch([s.name, ...s.names], query))
+			: scope
 	);
-	const search = createSearchVisibility({
+	const menuSection = $derived(matched.find((s) => s.it.id === menuFor));
+	function openActions(id: string, source: HTMLElement) {
+		menuFor = id;
+		source.focus({ preventScroll: true });
+		railActions.show(source);
+	}
+	async function toggleFavorite(id: string, close: () => void) {
+		close();
+		if (favorites.toggle(id) && favoritesOnly) {
+			await tick();
+			searchField.focusFavorites();
+		}
+	}
+	const search = createFavoriteSearch({
+		favorites: () => favorites,
+		favoriteTotal: () => favoriteSections.length,
+		suspended: () => revealingUnfavorited,
 		element: () => list,
 		total: () => sections.length,
 		query: () => query,
@@ -112,6 +139,7 @@
 	$effect(() => {
 		void doc.id;
 		query = '';
+		revealingUnfavorited = false;
 	});
 	// A rail always highlights one of the sections it lists; a search that hides it moves to the first still shown.
 	$effect(() => {
@@ -134,7 +162,10 @@
 		const request = ui.colorsFocus;
 		if (!request || !list) return;
 		const { project, item } = request;
-		if (doc.id === project) target = request;
+		if (doc.id === project) {
+			target = request;
+			revealingUnfavorited = favorites.only && !favorites.has(item);
+		}
 		void tick().then(() => {
 			if (ui.colorsFocus !== request) return;
 			ui.colorsFocus = null;
@@ -149,11 +180,19 @@
 
 <div class="panel-stack">
 	<ListSearch
+		bind:this={searchField}
 		bind:value={query}
+		{favoritesOnly}
 		label={t('search.colors')}
 		total={sections.length}
+		favoriteTotal={favoriteSections.length}
+		onToggleFavorites={(active) => {
+			revealingUnfavorited = false;
+			favorites.setOnly(active);
+		}}
+		onSearchLayout={search.setLayoutVisible}
 		clearLabel={t('search.clear')}
-		summary={t('search.results', { count: matched.length, total: sections.length })}
+		summary={t('search.results', { count: matched.length, total: scope.length })}
 		shown={search.visible}
 	/>
 	<div class="color-panes">
@@ -172,15 +211,34 @@
 					? message('colorSections.resetCharacterColors')
 					: message('colorSections.resetLowerColors', { lower })}
 				<section class="slot-section" data-owner={s.it.id} aria-labelledby="colors-{s.it.id}">
-					<div class="bu-section-head" data-current={active === s.it.id || undefined}>
-						<GroupIcon group={s.it.slot} surface="header" />
+					<div
+						class="bu-section-head"
+						data-current={active === s.it.id || undefined}
+						data-slot-head={!s.base || undefined}
+					>
+						{#if s.base}<GroupIcon group={s.it.slot} surface="header" />{/if}
 						<h3
 							class="bu-section-title"
 							id="colors-{s.it.id}"
 							tabindex="-1"
+							aria-label={s.name}
 							aria-describedby={s.unworn ? `colors-status-${s.it.id}` : undefined}
 						>
-							{s.name}
+							{#if s.base}
+								{s.name}
+							{:else}
+								<button
+									class="bu-action section-menu"
+									type="button"
+									aria-haspopup="menu"
+									aria-describedby={s.unworn ? `colors-status-${s.it.id}` : undefined}
+									data-trail="colorSections.itemMenu"
+									onclick={(event) => openActions(s.it.id, event.currentTarget)}
+									><GroupIcon group={s.it.slot} surface="header" /><span class="section-menu-name"
+										>{s.name}</span
+									></button
+								>
+							{/if}
 						</h3>
 						{#if s.unworn}<span class="muted small not-worn" id="colors-status-{s.it.id}"
 								>{t('colorSections.notWorn')}</span
@@ -227,7 +285,9 @@
 				</section>
 			{/each}
 			{#if !matched.length}
-				{#if query.trim()}
+				{#if favoritesOnly && !favoriteSections.length}
+					<p class="muted">{t('wardrobe.noFavorites')}</p>
+				{:else if query.trim()}
 					<p class="muted">{t('colors.noMatchingColors')}</p>
 				{:else}
 					<p class="muted">{t('colorSections.wearSomethingToChangeItsColors')}</p>
@@ -258,8 +318,12 @@
 									aria-current={active === s.it.id ? 'true' : undefined}
 									aria-label={s.name}
 									aria-describedby={s.unworn ? `colors-status-${s.it.id}` : undefined}
+									aria-haspopup={s.base ? undefined : 'menu'}
 									tabindex={active === s.it.id ? 0 : -1}
 									onclick={() => void show(s.it.id)}
+									{@attach s.base
+										? undefined
+										: contextMenu((source) => openActions(s.it.id, source))}
 									><GroupIcon group={s.it.slot} surface="rail" /><span class="bu-rail-label"
 										>{s.name}</span
 									></button
@@ -271,9 +335,33 @@
 			</div>
 		{/if}
 	</div>
+	<RowActions name={menuSection?.name ?? ''} menuClass="item-menu" bind:this={railActions}>
+		{#snippet actions(close)}
+			{#if menuSection}
+				{@const id = menuSection.it.id}
+				<button
+					class="row bu-action"
+					data-variant="quiet"
+					role="menuitem"
+					data-trail="itemActions.favorite"
+					onclick={() => void toggleFavorite(id, close)}
+					><Star size={16} aria-hidden="true" />{favorites.has(id)
+						? t('wardrobe.removeFavorite')
+						: t('wardrobe.addFavorite')}</button
+				>
+			{/if}
+		{/snippet}
+	</RowActions>
 </div>
 
 <style>
+	.bu-section-head[data-slot-head] {
+		padding-block: 6px;
+	}
+	.section-menu {
+		margin-block: 0;
+		cursor: pointer;
+	}
 	/* The sticky fade masks this box when pinned. Extend it around swatch outlines without shifting the swatches. */
 	.section-body {
 		margin: 0 -5px -5px;

@@ -46,8 +46,7 @@
 	import { slotDrag } from './slotDrag.ts';
 	import { displayNestedMessage } from './nestedMessage.ts';
 	import { sharedItemsHidden } from './wardrobeVisibility.svelte.ts';
-	import { createSearchVisibility } from './searchVisibility.svelte.ts';
-	import { watchSizes } from './watchSizes.ts';
+	import { createFavoriteSearch } from './searchVisibility.svelte.ts';
 	import {
 		ui,
 		doc,
@@ -95,8 +94,8 @@
 	import ItemChoiceMenu from './ItemChoiceMenu.svelte';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import ListSearch from './ListSearch.svelte';
-	import { itemSuccessor, popoverFocus, selectedTab } from './experience/focus.ts';
-	import { preferenceStore } from './experience/preferenceStore.ts';
+	import { itemSuccessor, popoverFocus } from './experience/focus.ts';
+	import type { ItemFavorites } from './itemFavorites.svelte.ts';
 	import {
 		ArrowDown,
 		ArrowUp,
@@ -111,31 +110,18 @@
 		GripVertical,
 		Pencil,
 		Plus,
-		Shuffle,
-		Star
+		Shuffle
 	} from './icons.ts';
 
 	const outcomeFormatters = { render: displayNestedMessage, formatNumber };
+	let { initialScroll, favorites }: { initialScroll?: number; favorites: ItemFavorites } = $props();
 	const m = $derived(store.project?.manifest);
 	const formatList = (parts: string[]) =>
 		new Intl.ListFormat(getLocale(), { type: 'unit' }).format(parts);
 	let list = $state<HTMLElement>();
 	let rail = $state<HTMLElement>();
 	let query = $state('');
-	let favoritesOnly = $state(false);
-	let favorites = $state.raw<string[]>([]);
-	let favoritesButton = $state<HTMLButtonElement>();
-	const favoritesStore = $derived(
-		preferenceStore(`pixeldoll.wardrobeFavorites:${doc.id}`, (text) => {
-			const ids: unknown = JSON.parse(text ?? '[]');
-			return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
-		})
-	);
-	$effect(() => {
-		const preferences = favoritesStore;
-		favorites = preferences.read();
-		return preferences.watch(() => (favorites = preferences.read()));
-	});
+	const favoritesOnly = $derived.by(() => searchVisibility.active);
 	let spacer = $state(0);
 	let notShownCurrent = $state(false);
 	// The group the list itself last reported; any other change to ui.group came from elsewhere and scrolls to it.
@@ -224,7 +210,7 @@
 		const from = it.copiedFrom?.name;
 		return sortMarks([
 			doc.items[it.slot] === it.id && !doc.drafts[it.slot] && wornMark,
-			favorites.includes(it.id) && {
+			favorites.has(it.id) && {
 				kind: 'favorite',
 				label: t('wardrobe.favorite'),
 				text: t('wardrobe.favorite')
@@ -277,17 +263,8 @@
 		await land();
 	}
 	async function toggleFavorite(id: string) {
-		const add = !favorites.includes(id);
-		const land = !add && favoritesOnly ? itemSuccessor(id) : undefined;
-		const result = favoritesStore.update((saved) =>
-			add ? (saved.includes(id) ? saved : [...saved, id]) : saved.filter((item) => item !== id)
-		);
-		if (!result.saved) {
-			toast(message('wardrobe.favoriteSaveFailed'));
-			return;
-		}
-		favorites = result.preferences;
-		await land?.();
+		const land = favoritesOnly && favorites.has(id) ? itemSuccessor(id) : undefined;
+		if (favorites.toggle(id)) await land?.();
 	}
 	const menuItem = $derived(m?.items.find((i) => i.id === menuFor));
 	const sharedHidden = $derived(sharedItemsHidden(doc.id));
@@ -443,7 +420,9 @@
 	);
 	/** Search and Favorites narrow the same list and rail without changing their order. */
 	const searching = $derived(query.trim() !== '');
-	const hasFavorites = $derived(own.some((s) => s.items.some((it) => favorites.includes(it.id))));
+	const favoriteTotal = $derived(
+		own.reduce((count, s) => count + s.items.filter((it) => favorites.has(it.id)).length, 0)
+	);
 	const filteredSections = $derived.by(() => {
 		if (!searching && !favoritesOnly) return sections;
 		return sections
@@ -451,7 +430,7 @@
 				if (favoritesOnly)
 					s = {
 						...s,
-						items: s.items.filter((it) => favorites.includes(it.id)),
+						items: s.items.filter((it) => favorites.has(it.id)),
 						pending: [],
 						others: []
 					};
@@ -481,27 +460,24 @@
 		filteredSections.reduce((n, s) => n + s.items.length + s.pending.length + s.others.length, 0)
 	);
 	// The summary counts Not shown as one row: a hidden slot can match a category word without being a searchable item.
-	const summaryTotal = $derived(searchTotal + (notShown.length ? 1 : 0));
+	const summaryTotal = $derived(
+		favoritesOnly ? favoriteTotal : searchTotal + (notShown.length ? 1 : 0)
+	);
 	const summaryShown = $derived(searchShown + (filteredNotShown.length ? 1 : 0));
-	const searchVisibility = createSearchVisibility({
+	const searchVisibility = createFavoriteSearch({
+		favorites: () => favorites,
+		favoriteTotal: () => favoriteTotal,
 		element: () => list,
 		total: () => searchTotal,
 		query: () => query,
-		filterActive: () => favoritesOnly,
 		reserve: () => spacer,
 		// Only Empty and New tiles: nothing to search, so never show the field even though the slots scroll.
 		canSearch: () => searchTotal > 0
-	});
-	const showFavoriteControl = $derived(searchVisibility.visible && (hasFavorites || favoritesOnly));
-	$effect.pre(() => {
-		if (!showFavoriteControl && document.activeElement === favoritesButton)
-			selectedTab()?.focus({ preventScroll: true });
 	});
 	// A query belongs to the character whose items it filters.
 	$effect(() => {
 		void doc.id;
 		query = '';
-		favoritesOnly = false;
 	});
 	/** Every corner icon another character's item shows here, each with the words its tooltip and ⋮ menu give. */
 	function sharedMarks(x: SharedItem): Mark[] {
@@ -545,7 +521,6 @@
 	const sharedMissing = (x: SharedItem) =>
 		m ? displayMessage(missingFramesNote(m, { ...x.item, coverage: x.cells as CellKey[] })) : '';
 	const sectionId = (id: string) => `wardrobe-${id.replace(/\s+/g, '-').toLowerCase()}`;
-	let { initialScroll }: { initialScroll?: number } = $props();
 
 	function remember() {
 		if (list)
@@ -1150,37 +1125,17 @@
 
 {#if m && view.project}
 	<div class="wardrobe" data-favorites-only={favoritesOnly || undefined}>
-		{#snippet favoriteFilter()}
-			{#if showFavoriteControl}
-				<button
-					class="bu-action favorites-filter"
-					data-variant="outline"
-					data-wardrobe-favorites-active={favoritesOnly || undefined}
-					aria-pressed={hasFavorites ? favoritesOnly : undefined}
-					bind:this={favoritesButton}
-					onclick={() => (favoritesOnly = !favoritesOnly)}
-					{@attach (node) =>
-						watchSizes([node], () =>
-							untrack(() => {
-								// Compact sheets hide the whole search row in CSS. Leave the shortlist before it gets stuck there.
-								if (favoritesOnly && !node.getClientRects().length) favoritesOnly = false;
-							})
-						)}
-					>{#if hasFavorites}<Star size={16} aria-hidden="true" />{t(
-							'wardrobe.favorites'
-						)}{:else}{t('wardrobe.showAllItems')}{/if}</button
-				>
-			{/if}
-		{/snippet}
 		<ListSearch
 			bind:value={query}
+			{favoritesOnly}
 			label={t('search.wardrobe')}
 			total={searchTotal}
 			clearLabel={t('search.clear')}
 			summary={t('search.results', { count: summaryShown, total: summaryTotal })}
 			shown={searchVisibility.visible}
-			filter={favoriteFilter}
-			filterActive={favoritesOnly}
+			{favoriteTotal}
+			onToggleFavorites={favorites.setOnly}
+			onSearchLayout={searchVisibility.setLayoutVisible}
 		/>
 		<div class="wardrobe-panes">
 			<div
@@ -1591,7 +1546,7 @@
 				{/each}
 				{#if (searching || favoritesOnly) && !filteredSections.length && !filteredNotShown.length}
 					<p class="muted">
-						{favoritesOnly && !hasFavorites
+						{favoritesOnly && !favoriteTotal
 							? t('wardrobe.noFavorites')
 							: t('wardrobe.noMatchingItems')}
 					</p>
@@ -1827,7 +1782,7 @@
 					: undefined}
 				onremove={(id) => void remove(id)}
 				onmove={(id, target) => void moveTileFromMenu(id, target)}
-				favorite={favorites.includes(menuFor)}
+				favorite={favorites.has(menuFor)}
 				ontogglefavorite={(id) => void toggleFavorite(id)}
 				bind:open={menuOpen}
 			/>
@@ -1935,10 +1890,6 @@
 {/if}
 
 <style>
-	.favorites-filter {
-		min-block-size: 44px;
-		flex: none;
-	}
 	.wardrobe[data-favorites-only] :is(.section-menu, .slot-tab[data-sortable]) {
 		cursor: pointer;
 	}

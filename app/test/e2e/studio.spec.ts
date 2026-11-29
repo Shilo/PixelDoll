@@ -2204,14 +2204,35 @@ test.describe('Wardrobe favorites', () => {
 
 		await reloadStudio(page);
 		await expect(filter).toBeVisible();
+		await expect(filter).toHaveText('');
+		const idleColor = await filter.evaluate((button) => getComputedStyle(button).color);
+		const idleBackground = await filter.evaluate(
+			(button) => getComputedStyle(button).backgroundColor
+		);
 		expect(await tileOrder()).toEqual(original);
 		await filter.click();
 		await expect(filter).toHaveAttribute('aria-pressed', 'true');
+		await expect(filter).toHaveCSS('color', idleColor);
+		await expect(filter).not.toHaveCSS('background-color', idleBackground);
+		await expect(search).toHaveAttribute('placeholder', 'Search favorites (2)');
 		await expect(tiles).toHaveCount(2);
 		await expect(section(page, 'Head')).toBeVisible();
 		await expect(section(page, 'Hair')).toBeVisible();
 		await search.fill('wizard');
 		await expect(hair).toHaveCount(0);
+		await expect(search).toHaveAttribute('placeholder', 'Search favorites (2)');
+		const clear = page.getByRole('button', { name: 'Clear search', exact: true });
+		const inputBox = (await search.boundingBox())!;
+		const clearBox = (await clear.boundingBox())!;
+		const starBox = (await filter.boundingBox())!;
+		expect(clearBox.x + clearBox.width).toBeCloseTo(starBox.x);
+		expect(starBox.x + starBox.width).toBeCloseTo(inputBox.x + inputBox.width);
+		expect(starBox.y).toBeCloseTo(inputBox.y);
+		expect(starBox.height).toBeCloseTo(inputBox.height);
+		await clear.click();
+		await expect(search).toBeFocused();
+		await expect(hair).toBeVisible();
+		await search.fill('wizard');
 		await search.press('Escape');
 		await expect(hair).toBeVisible();
 
@@ -2220,8 +2241,7 @@ test.describe('Wardrobe favorites', () => {
 		await expect(search).toBeHidden();
 		await expect(tiles).toHaveCount(original.length);
 		await page.setViewportSize(viewport);
-		await expect(filter).toHaveAttribute('aria-pressed', 'false');
-		await filter.click();
+		await expect(filter).toHaveAttribute('aria-pressed', 'true');
 
 		await page.setViewportSize({ width: 1440, height: 2400 });
 		await expect(search).toBeVisible();
@@ -2245,6 +2265,65 @@ test.describe('Wardrobe favorites', () => {
 		await showAll.click();
 		await expect(showAll).toHaveCount(0);
 		await expect(filter).toHaveCount(0);
+		expect(await tileOrder()).toEqual(original);
+
+		await hat.click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Add to favorites' }).click();
+		await filter.click();
+		await equipmentMode(page, 'Colors');
+		await expect(filter).toHaveCount(0);
+		await equipmentMode(page, 'Wardrobe');
+		await expect(filter).toHaveAttribute('aria-pressed', 'true');
+		await hat.click();
+		await equipmentMode(page, 'Colors');
+		const colors = page.getByRole('searchbox', { name: 'Search colors', exact: true });
+		const colorsList = page.locator('.color-sections');
+		await colorsList.evaluate((list) => {
+			list.style.maxHeight = '80px';
+		});
+		const colorRail = page.getByRole('navigation', { name: 'Color categories', exact: true });
+		const hatColor = colorRail.getByRole('button', { name: 'Wizard hat', exact: true });
+		const vestColor = colorRail.getByRole('button', { name: 'Leather vest', exact: true });
+		await expect(filter).toHaveAttribute('aria-pressed', 'true');
+		await expect(colors).toHaveAttribute('placeholder', 'Search favorites (1)');
+		await expect(hatColor).toBeVisible();
+		await expect(vestColor).toHaveCount(0);
+		const hatHeader = colorsList.getByRole('button', { name: 'Wizard hat', exact: true });
+		await hatHeader.click();
+		const removeFavorite = page.getByRole('menuitem', { name: 'Remove from favorites' });
+		await expect(removeFavorite).toHaveCSS('justify-content', 'flex-start');
+		await removeFavorite.press('Escape');
+		await expect(hatHeader).toBeFocused();
+		await filter.click();
+
+		await vestColor.click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Add to favorites' }).click();
+		await filter.click();
+		await expect(colors).toHaveAttribute('placeholder', 'Search favorites (2)');
+		await expect(vestColor).toBeVisible();
+		await hatColor.press('Shift+F10');
+		await page.getByRole('menuitem', { name: 'Remove from favorites' }).click();
+		await expect(hatColor).toHaveCount(0);
+		await expect(filter).toBeFocused();
+		await expect(colors).toHaveAttribute('placeholder', 'Search favorites (1)');
+
+		await equipmentMode(page, 'Wardrobe');
+		await expect(filter).toHaveAttribute('aria-pressed', 'true');
+		await expect(search).toHaveAttribute('placeholder', 'Search favorites (1)');
+		await expect(page.getByRole('button', { name: /^Leather vest,.*favorite/i })).toBeVisible();
+		await expect(hat).toHaveCount(0);
+		await reloadStudio(page);
+		await expect(filter).toHaveAttribute('aria-pressed', 'true');
+		await expect(search).toHaveAttribute('placeholder', 'Search favorites (1)');
+
+		await equipmentMode(page, 'Colors');
+		await colorsList.evaluate((list) => {
+			list.style.maxHeight = '80px';
+		});
+		await expect(filter).toHaveAttribute('aria-pressed', 'true');
+		await filter.click();
+		await equipmentMode(page, 'Wardrobe');
+		await expect(filter).toHaveAttribute('aria-pressed', 'false');
 		expect(await tileOrder()).toEqual(original);
 		finish();
 	});

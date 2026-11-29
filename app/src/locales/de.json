@@ -3735,6 +3735,7 @@
 	},
 	"search": {
 		"placeholder": "Suchen ({total})",
+		"placeholderFavorites": "Favoriten suchen ({total})",
 		"wardrobe": "Garderobe durchsuchen",
 		"outfits": "Outfits durchsuchen",
 		"moves": "Animationen durchsuchen",

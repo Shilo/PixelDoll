@@ -3633,6 +3633,7 @@
 	},
 	"search": {
 		"placeholder": "Cari ({total})",
+		"placeholderFavorites": "Cari favorit ({total})",
 		"wardrobe": "Cari di lemari",
 		"outfits": "Cari setelan",
 		"moves": "Cari animasi",

@@ -3743,6 +3743,7 @@
 	},
 	"search": {
 		"placeholder": "Buscar ({total})",
+		"placeholderFavorites": "Buscar nos favoritos ({total})",
 		"wardrobe": "Buscar no guarda-roupa",
 		"outfits": "Buscar trajes",
 		"moves": "Buscar animações",

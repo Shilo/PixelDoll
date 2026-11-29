@@ -1,6 +1,7 @@
 // Keeps a list's search field honest: it appears once the unfiltered list is longer than a glance, and it stays
 // while a query is active, even when the filter leaves nothing behind.
 import { searchFieldVisible } from '../lib/search/visibility.ts';
+import type { ItemFavorites } from './itemFavorites.svelte.ts';
 
 export function createSearchVisibility(options: {
 	element: () => HTMLElement | undefined;
@@ -45,16 +46,48 @@ export function createSearchVisibility(options: {
 	});
 	return {
 		get visible() {
-			return (
-				options.filterActive?.() ||
-				searchFieldVisible({
-					query: options.query(),
-					overflowing,
-					total: options.total(),
-					minItems: options.minItems,
-					canSearch: options.canSearch?.()
-				})
-			);
+			return searchFieldVisible({
+				query: options.query(),
+				overflowing,
+				total: options.total(),
+				minItems: options.minItems,
+				canSearch: options.canSearch?.()
+			});
+		}
+	};
+}
+
+export function createFavoriteSearch(
+	options: Omit<Parameters<typeof createSearchVisibility>[0], 'filterActive'> & {
+		favorites: () => ItemFavorites;
+		favoriteTotal: () => number;
+		suspended?: () => boolean;
+	}
+) {
+	let inLayout = $state(false);
+	let activeProject = $state<string>();
+	const visibility = createSearchVisibility({ ...options, filterActive: () => active });
+	const wasActive = $derived(activeProject === options.favorites().projectId);
+	// A tab with no eligible favorites bypasses the saved scope. Keep a way out if the last match is removed while active.
+	const active: boolean = $derived(
+		options.favorites().only &&
+			inLayout &&
+			(visibility.visible || wasActive) &&
+			!options.suspended?.() &&
+			(options.favoriteTotal() > 0 || wasActive)
+	);
+	$effect(() => {
+		activeProject = active ? options.favorites().projectId : undefined;
+	});
+	return {
+		get visible() {
+			return visibility.visible || active;
+		},
+		get active() {
+			return active;
+		},
+		setLayoutVisible(visible: boolean) {
+			inLayout = visible;
 		}
 	};
 }

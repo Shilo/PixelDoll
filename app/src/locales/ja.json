@@ -3633,6 +3633,7 @@
 	},
 	"search": {
 		"placeholder": "検索（{total}）",
+		"placeholderFavorites": "お気に入りを検索（{total}）",
 		"wardrobe": "装備を検索",
 		"outfits": "コーデを検索",
 		"moves": "モーションを検索",

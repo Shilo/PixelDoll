@@ -121,7 +121,7 @@ export function itemSuccessor(id: string) {
 			: null;
 		// The heading takes focus only from script, so it never joins the Tab order.
 		heading?.setAttribute('tabindex', '-1');
-		return heading ?? document.querySelector<HTMLElement>('[data-wardrobe-favorites-active]');
+		return heading ?? document.querySelector<HTMLElement>('[data-favorites-filter-active]');
 	});
 }
 export function restoreTrigger(target: HTMLElement | null) {
