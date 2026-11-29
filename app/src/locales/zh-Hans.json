@@ -399,7 +399,6 @@
 		"resetCharacterColors": "重置角色颜色",
 		"titleResetToOriginalColors": "重置为原始颜色",
 		"wearSomethingToChangeItsColors": "穿上装备后才能更改其颜色。",
-		"currentColors": "使用中的颜色",
 		"changedCount": {
 			"other": "已更改 {n} 种颜色"
 		},

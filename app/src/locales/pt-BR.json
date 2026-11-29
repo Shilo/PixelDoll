@@ -406,7 +406,6 @@
 		"resetCharacterColors": "Restaurar cores do personagem",
 		"titleResetToOriginalColors": "Restaurar cores originais",
 		"wearSomethingToChangeItsColors": "Equipe um item para mudar suas cores.",
-		"currentColors": "Cores em uso",
 		"changedCount": {
 			"one": "{n} cor alterada",
 			"other": "{n} cores alteradas"

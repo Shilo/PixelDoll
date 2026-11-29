@@ -399,7 +399,6 @@
 		"resetCharacterColors": "Atur ulang warna karakter",
 		"titleResetToOriginalColors": "Kembalikan warna asli",
 		"wearSomethingToChangeItsColors": "Kenakan item untuk mengubah warnanya.",
-		"currentColors": "Warna yang dipakai",
 		"changedCount": {
 			"other": "{n} warna diubah"
 		},

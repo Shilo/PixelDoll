@@ -231,6 +231,55 @@
 	});
 </script>
 
+<!-- An owner's changed count, Reset (only when something is changed) and Random: in its section header and in its
+	 Equipped group. -->
+{#snippet ownerActions(s: (typeof sections)[number])}
+	{@const randomColorsMessage = s.base
+		? message('colorSections.randomCharacterColors')
+		: message('colorSections.randomLowerColors', { lower: s.name })}
+	{@const resetColorsMessage = s.base
+		? message('colorSections.resetCharacterColors')
+		: message('colorSections.resetLowerColors', { lower: s.name })}
+	<span class="bu-section-count"
+		><span aria-hidden="true">{formatNumber(s.changedCount)}</span><span class="sr"
+			>{t('colorSections.changedCount', {
+				count: s.changedCount,
+				n: formatNumber(s.changedCount)
+			})}</span
+		></span
+	>
+	{#if s.changed}
+		<button
+			class="bu-action section-action"
+			data-variant="quiet"
+			aria-label={t(resetColorsMessage.key, resetColorsMessage.vars)}
+			title={t('colorSections.titleResetToOriginalColors')}
+			onclick={(e) => {
+				const button = e.currentTarget;
+				// The reset leaves once nothing is changed: focus stays in its row.
+				if (document.activeElement === button) {
+					const next = s.free
+						? (button.nextElementSibling as HTMLButtonElement)
+						: button.parentElement?.querySelector<HTMLElement>('[tabindex="-1"]');
+					next?.focus({ preventScroll: true });
+				}
+				resetColors(
+					s.mats.map((x) => x.id),
+					resetColorsMessage
+				);
+			}}><RotateCcw size={16} /></button
+		>
+	{/if}
+	<button
+		class="bu-action section-action"
+		data-variant="quiet"
+		aria-label={t(randomColorsMessage.key, randomColorsMessage.vars)}
+		title={t(randomColorsMessage.key, randomColorsMessage.vars)}
+		disabled={!s.free}
+		onclick={() => randomizeColors([s.it.id], randomColorsMessage)}><Shuffle size={16} /></button
+	>
+{/snippet}
+
 <div class="panel-stack">
 	<ListSearch
 		bind:value={query}
@@ -252,7 +301,7 @@
 					<div class="bu-section-head" data-current={overviewCurrent || undefined}>
 						<Palette aria-hidden="true" />
 						<h3 class="bu-section-title" id="colors-overview-title" tabindex="-1">
-							{t('colorSections.currentColors')}
+							{t('wardrobe.equippedTitle')}
 						</h3>
 						<span class="bu-section-count"
 							><span aria-hidden="true">{formatNumber(changedTotal)}</span><span class="sr"
@@ -303,11 +352,14 @@
 								role="group"
 								aria-labelledby="colors-overview-{s.it.id}"
 							>
-								<p class="colors-overview-owner small muted" id="colors-overview-{s.it.id}">
-									<GroupIcon group={s.it.slot} surface="inline" /><span class="colors-overview-name"
-										>{s.name}</span
-									>{#if s.unworn}<span class="faint">{t('colorSections.notWorn')}</span>{/if}
-								</p>
+								<div class="colors-overview-owner">
+									<GroupIcon group={s.it.slot} surface="inline" /><span
+										class="colors-overview-name small"
+										id="colors-overview-{s.it.id}"
+										tabindex="-1">{s.name}</span
+									>{#if s.unworn}<span class="faint small">{t('colorSections.notWorn')}</span>{/if}
+									{@render ownerActions(s)}
+								</div>
 								<ul class="color-tiles" role="list">
 									{#each s.mats as mat, mi (mat.id)}
 										<li>
@@ -345,13 +397,6 @@
 				</section>
 			{/if}
 			{#each matched as s (s.it.id)}
-				{@const lower = s.name}
-				{@const randomColorsMessage = s.base
-					? message('colorSections.randomCharacterColors')
-					: message('colorSections.randomLowerColors', { lower })}
-				{@const resetColorsMessage = s.base
-					? message('colorSections.resetCharacterColors')
-					: message('colorSections.resetLowerColors', { lower })}
 				<section class="slot-section" data-owner={s.it.id} aria-labelledby="colors-{s.it.id}">
 					<div
 						class="bu-section-head"
@@ -369,44 +414,7 @@
 						{#if s.unworn}<span class="muted small not-worn" id="colors-status-{s.it.id}"
 								>{t('colorSections.notWorn')}</span
 							>{/if}
-						<span class="bu-section-count"
-							><span aria-hidden="true">{formatNumber(s.changedCount)}</span><span class="sr"
-								>{t('colorSections.changedCount', {
-									count: s.changedCount,
-									n: formatNumber(s.changedCount)
-								})}</span
-							></span
-						>
-						{#if s.changed}
-							<button
-								class="bu-action section-action"
-								data-variant="quiet"
-								aria-label={t(resetColorsMessage.key, resetColorsMessage.vars)}
-								title={t('colorSections.titleResetToOriginalColors')}
-								onclick={(e) => {
-									const button = e.currentTarget;
-									if (document.activeElement === button) {
-										const next = s.free
-											? (button.nextElementSibling as HTMLButtonElement)
-											: button.parentElement?.querySelector('h3');
-										next?.focus({ preventScroll: true });
-									}
-									resetColors(
-										s.mats.map((x) => x.id),
-										resetColorsMessage
-									);
-								}}><RotateCcw size={16} /></button
-							>
-						{/if}
-						<button
-							class="bu-action section-action"
-							data-variant="quiet"
-							aria-label={t(randomColorsMessage.key, randomColorsMessage.vars)}
-							title={t(randomColorsMessage.key, randomColorsMessage.vars)}
-							disabled={!s.free}
-							onclick={() => randomizeColors([s.it.id], randomColorsMessage)}
-							><Shuffle size={16} /></button
-						>
+						{@render ownerActions(s)}
 					</div>
 					<div class="section-body">
 						{#if s.unworn && view.project}
@@ -448,13 +456,13 @@
 									data-variant="rail"
 									data-color-rail-overview
 									data-trail="colors.railOverview"
-									aria-label={t('colorSections.currentColors')}
+									aria-label={t('wardrobe.equippedTitle')}
 									data-filled={anyChanged || undefined}
 									aria-current={overviewCurrent ? 'true' : undefined}
 									tabindex={overviewCurrent ? 0 : -1}
 									onclick={() => void showOverview()}
 									><Palette size={24} aria-hidden="true" /><span class="bu-rail-label"
-										>{t('colorSections.currentColors')}</span
+										>{t('wardrobe.equippedTitle')}</span
 									><i class="bu-rail-dot" aria-hidden="true"></i></button
 								>
 							</li>{/if}

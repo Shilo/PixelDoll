@@ -406,7 +406,6 @@
 		"resetCharacterColors": "Karakter renklerini sıfırlayın",
 		"titleResetToOriginalColors": "Özgün renklere dönün",
 		"wearSomethingToChangeItsColors": "Renklerini değiştirmek için karaktere bir eşya giydirin.",
-		"currentColors": "Kullanılan renkler",
 		"changedCount": {
 			"one": "{n} renk değiştirildi",
 			"other": "{n} renk değiştirildi"

@@ -406,7 +406,6 @@
 		"resetCharacterColors": "Reset character colors",
 		"titleResetToOriginalColors": "Reset to original colors",
 		"wearSomethingToChangeItsColors": "Wear something to change its colors.",
-		"currentColors": "Colors in use",
 		"changedCount": {
 			"one": "{n} color changed",
 			"other": "{n} colors changed"

@@ -798,27 +798,29 @@
 	font-size: 10px;
 	line-height: 1.15;
 }
-/* Colors' Current colors: each listed item's materials under its name, groups side by side as they fit, one fixed 64 by
-   56 px tile per material showing the ramp in use over the material's name. */
-/* Room for the leading tile's focus ring inside the sticky fade, like a section body. */
+/* Colors' Equipped: each listed owner's materials under a row with its own count, Reset and Random. A tile is a swatch's
+   ramp at the swatch's height (24 px, 44 px for touch) above a one-line name band, framed by the tile's rim. */
 .colors-overview-groups {
 	display: flex;
-	flex-wrap: wrap;
-	gap: 10px 16px;
+	flex-direction: column;
+	gap: 10px;
+	/* Room for the leading tile's focus ring inside the sticky fade, like a section body. */
 	margin: 0 -5px;
 	padding: 0 5px;
-}
-.colors-overview-group {
-	max-width: 100%;
 }
 .colors-overview-owner {
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	margin: 0 0 6px;
-	min-width: 0;
+	min-height: 32px;
+	margin-bottom: 4px;
+	color: var(--bu-muted);
+}
+.colors-overview-owner .section-action {
+	margin-block: -6px;
 }
 .colors-overview-name {
+	flex: 1;
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -832,20 +834,25 @@
 	padding: 0;
 	list-style: none;
 }
-/* The ramp in use fills the tile edge to edge above a one-line name band; the tile's own rim and radius frame both. */
 .color-tile {
+	--color-ramp: 24px;
 	justify-content: flex-start;
 	gap: 0;
 	width: 64px;
-	height: 56px;
+	height: calc(var(--color-ramp) + 20px);
 	padding: 0;
 	overflow: hidden;
+}
+@media (pointer: coarse) {
+	.color-tile {
+		--color-ramp: 44px;
+	}
 }
 .color-tile-ramp {
 	display: flex;
 	flex: none;
 	width: 100%;
-	height: 36px;
+	height: var(--color-ramp);
 }
 .color-tile-ramp > i {
 	flex: 1;
@@ -869,6 +876,13 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+/* One hover and press for every color control (tiles, swatches and the well): the ramp itself brightens, then darkens. */
+:is(.color-tile:hover .color-tile-ramp, .swatch:hover) {
+	filter: brightness(1.12);
+}
+:is(.color-tile:active .color-tile-ramp, .swatch:active) {
+	filter: brightness(0.86);
 }
 /* As wide as five swatches (Original, then the presets and the well wrap in rows of five), so no row leaves a gap. The
    title wraps inside that width rather than widening it. */
