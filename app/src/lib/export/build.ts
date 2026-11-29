@@ -153,7 +153,11 @@ async function requestedExport(
 			for (const gap of coverageGaps(manifest, item)) {
 				const [move, direction] = gap.split('/') as [string, DirectionName];
 				const count = manifest.rig.animations.find(({ id }) => id === move)!.cells;
-				const missing = missingFrames(manifest, item, move, direction).length;
+				// A populated layer still ships when its authoring coverage record is incomplete.
+				const missing = missingFrames(manifest, item, move, direction).filter(
+					(frame) => !item.layers.some((layer) => layer.cells?.[move]?.[direction]?.[frame])
+				).length;
+				if (!missing) continue;
 				const label = `${exportedClips.get(move) ?? move} facing ${direction}`;
 				const view = message('export.notes.rigIssue', { move: { move }, direction: { direction } });
 				if (missing === count) whole.push({ label, view });

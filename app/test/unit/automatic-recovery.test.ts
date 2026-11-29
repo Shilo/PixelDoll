@@ -1680,8 +1680,10 @@ test('another attempt cannot buy the same long item move while its first review 
 			itemsOnly: true,
 			seed
 		});
-	const started = Promise.withResolvers<void>();
-	const release = Promise.withResolvers<void>();
+	let markStarted!: () => void;
+	let release!: () => void;
+	const started = new Promise<void>((resolve) => (markStarted = resolve));
+	const released = new Promise<void>((resolve) => (release = resolve));
 	let locked = false;
 	vi.stubGlobal('navigator', {
 		locks: {
@@ -1701,17 +1703,17 @@ test('another attempt cannot buy the same long item move while its first review 
 	ledger.output = async (req) =>
 		Array((req.body as { keypoints: unknown[] }).keypoints.length).fill(f.dressed);
 	const first = addMove(f.ctx.rec.id, reviewed(81), undefined, async () => {
-		started.resolve();
-		await release.promise;
+		markStarted();
+		await released;
 	});
 	try {
-		await Promise.race([started.promise, first]);
+		await Promise.race([started, first]);
 		await expect(addMove(f.ctx.rec.id, reviewed(82))).rejects.toMatchObject({
 			translation: { key: 'directionsSheet.waitForGeneration' }
 		});
 		expect(ledger.requests).toHaveLength(0);
 	} finally {
-		release.resolve();
+		release();
 		try {
 			await first;
 		} finally {

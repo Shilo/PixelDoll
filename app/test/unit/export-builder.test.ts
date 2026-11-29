@@ -360,6 +360,7 @@ test('a missing equipment frame is left empty without losing the rest of the exp
 	source.manifest.items[1].dressed = { south: missing };
 	const result = await buildExport(source, { ...exportOptions, engine: 'generic' });
 	expect(result.kind).toBe('requested');
+	if (result.kind !== 'requested') throw new Error(result.errors.join('\n'));
 	expect(result.warnings).toContain('hair: 1 frame was left empty.');
 	const imported = await readCharacterZip(result.zip!);
 	expect(imported.project.manifest.items[1].layers[0].cells!.idle!.south).toEqual([null]);
