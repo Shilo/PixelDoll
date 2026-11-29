@@ -1022,7 +1022,6 @@
 		"materialUnavailable": "Material lantai tidak tersedia. Adegan statis ditampilkan.",
 		"sceneUnavailable": "Adegan langsung tidak tersedia. Muat ulang untuk mencoba lagi.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Pratinjau karakter. Ubah arah hadap dengan WASD atau tombol panah. F menampilkan tunggangan. Beralih tampilan dengan tombol 1, 2, 3.",
-		"loadingCharacter": "Memuat karakter…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"other": "{count} item disembunyikan: bingkai {move} tidak lengkap"

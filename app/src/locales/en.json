@@ -1051,7 +1051,6 @@
 		"materialUnavailable": "Ground material unavailable. Showing the static scene.",
 		"sceneUnavailable": "Live scene unavailable. Reload to try again.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Character preview. WASD or arrows change facing. F shows the mount. Keys 1, 2, 3 switch views.",
-		"loadingCharacter": "Loading character…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"one": "{count} item hidden: missing {move} frames",

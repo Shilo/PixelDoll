@@ -431,7 +431,11 @@ test('a shared custom category appears before adoption and stays after wearing a
 	await page.keyboard.press('Tab');
 	await expect(menuHideDemo).toBeFocused();
 	await page.keyboard.press('Tab');
-	await expect(page.getByRole('button', { name: 'Back up library', exact: true })).toBeFocused();
+	await expect(
+		page
+			.locator('#experience-options')
+			.getByRole('button', { name: 'Back up library', exact: true })
+	).toBeFocused();
 	await page.keyboard.press('Tab');
 	await expect(page.getByRole('button', { name: 'Activity…', exact: true })).toBeFocused();
 	for (let step = 0; step < 3; step++) await page.keyboard.press('Shift+Tab');
@@ -863,6 +867,8 @@ test('the demo lists items from other characters and wears one in a saved copy o
 	});
 	await threeCharacters(page);
 	await page.evaluate(() => localStorage.setItem('pixeldoll.studio.project', 'fixture:s2'));
+	// A refresh in Customize reopens this tab's character; from Characters it opens the last one used.
+	await page.getByRole('button', { name: 'Characters', exact: true }).click();
 	await reloadStudio(page);
 	await expect(page.locator('.project-btn')).not.toContainText('Adventurer copy');
 	await equipmentGroup(page, 'Head');

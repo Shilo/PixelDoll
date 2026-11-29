@@ -216,6 +216,17 @@ describe('nonblocking startup reload opportunity', () => {
 		}
 	);
 
+	it("stays open through the app's own history step but cancels on the next one", async () => {
+		const app = await documentEnvironment();
+		app.observe();
+		app.open();
+		app.policy.expectAppTraversal();
+		app.event('popstate');
+		expect(() => app.policy.assertStartupUpdate()).not.toThrow();
+		app.event('popstate');
+		expect(app.policy.claimStartupUpdate()).toBe(false);
+	});
+
 	it('ignores captured child blur from programmatic focus but permanently cancels on window blur', async () => {
 		const app = await documentEnvironment();
 		app.observe();

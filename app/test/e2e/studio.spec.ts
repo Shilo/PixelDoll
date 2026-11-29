@@ -7648,7 +7648,6 @@ test('reload restores failed create, move and setup for review without paid subm
 		localStorage.setItem('pixeldoll.locale', 'fr');
 	});
 	await page.reload();
-	await page.locator('.customize-action').click();
 	await expect(page.locator('.world-actors').first()).toBeVisible();
 	await page.evaluate(() => {
 		(window as unknown as { __studio: { ui: { sheet: string } } }).__studio.ui.sheet = 'move';
@@ -12952,8 +12951,6 @@ for (const width of [1280, 390])
 		await equipmentMode(page, 'Wardrobe');
 		await atTop();
 		await page.reload();
-		await expect(page.locator('.customize-action')).toBeEnabled({ timeout: 20_000 });
-		await page.locator('.customize-action').click();
 		await atTop();
 	});
 
@@ -13425,7 +13422,7 @@ test('Fix frames: download, edit, review, replace, Undo and Restore for an item 
 	await importPng(await edit(3 * 64 + 31, 12));
 	await review.getByRole('button', { name: /^Replace 1 frame/ }).click();
 	await page.reload();
-	await page.getByRole('button', { name: 'Customize Adventurer copy' }).first().click();
+	await expect(page.locator('.name-text')).toHaveText('Adventurer copy');
 	await page.getByRole('button', { name: 'More options for Steel helmet' }).click();
 	await page.getByRole('menuitem', { name: /^View and edit/ }).click();
 	const itemPane = page.locator('dialog.item-detail[open]');

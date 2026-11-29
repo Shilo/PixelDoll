@@ -1022,7 +1022,6 @@
 		"materialUnavailable": "无法加载地面材质，正在显示静态场景。",
 		"sceneUnavailable": "实时场景不可用，请重新加载页面后再试。",
 		"characterPreviewWASDOrArrowsChangeFacing": "角色预览。使用 WASD 或方向键更改朝向。按 F 显示坐骑。按键 1、2、3 切换视图。",
-		"loadingCharacter": "正在加载角色…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"other": "已隐藏 {count} 件物品：缺少 {move} 的帧"
