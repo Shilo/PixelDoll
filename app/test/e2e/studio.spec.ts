@@ -584,7 +584,7 @@ async function expectGenerationTileGeometry(tile: Locator, running = true) {
 			}
 		};
 	});
-	expect(bounds.height).toBe(102);
+	expect(bounds.height).toBe(112);
 	expect(bounds.height).toBe(bounds.emptyHeight);
 	expect(bounds.width).toBeCloseTo(bounds.emptyWidth, 1);
 	for (const line of [bounds.name, bounds.time]) {
@@ -6473,6 +6473,28 @@ test('long item and outfit names leave wardrobe controls inside the desktop side
 	const wear = page.locator('.equipment-scroll').getByRole('button', { name, exact: true });
 	await expect(wear).toBeVisible();
 	await expect(wear).toHaveAttribute('aria-pressed', 'true');
+	const tileLayout = await wear.evaluate((tile) => {
+		const empty = tile.closest('.slot-tiles')!.querySelector('.item-tile[data-variant="empty"]')!;
+		const layout = (button: Element) => {
+			const box = button.getBoundingClientRect(),
+				label = button.querySelector('.bu-tile-label')!,
+				text = label.getBoundingClientRect(),
+				art = button.querySelector('.tile-art')!.getBoundingClientRect();
+			return {
+				lines: text.height / parseFloat(getComputedStyle(label).lineHeight),
+				clearance: text.top - art.bottom,
+				artSize: [art.width, art.height],
+				insets: [text.left - box.left, box.right - text.right, box.bottom - text.bottom]
+			};
+		};
+		return { item: layout(tile), empty: layout(empty) };
+	});
+	expect(tileLayout.item.lines).toBe(2);
+	expect(tileLayout.empty.lines).toBe(1);
+	expect(tileLayout.item.clearance).toBeGreaterThanOrEqual(3);
+	expect(tileLayout.item.artSize).toEqual(tileLayout.empty.artSize);
+	expect(tileLayout.item.insets).toEqual([7, 7, 7]);
+	expect(tileLayout.empty.insets).toEqual(tileLayout.item.insets);
 	const dimensions = await page.locator('.equipment-rail').evaluate((side) => {
 		const box = side.getBoundingClientRect();
 		// The outer rail permits the documented 8px focus/swatch paint overflow.

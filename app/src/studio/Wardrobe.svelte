@@ -109,6 +109,7 @@
 		Shuffle
 	} from './icons.ts';
 
+	const artSize = 66;
 	const outcomeFormatters = { render: displayNestedMessage, formatNumber };
 	const m = $derived(store.project?.manifest);
 	const formatList = (parts: string[]) =>
@@ -1041,7 +1042,7 @@
 </script>
 
 {#if m && view.project}
-	<div class="wardrobe">
+	<div class="wardrobe" style:--wardrobe-art-size="{artSize}px">
 		<ListSearch
 			bind:value={query}
 			label={t('search.wardrobe')}
@@ -1227,7 +1228,7 @@
 												>{#if seen.has(it.id)}<Thumb
 														project={view.project}
 														item={it}
-														box={64}
+														box={artSize}
 													/>{/if}{#if job}<span
 														class="bu-ring ring generation-ring"
 														style:--p={job.status === 'drawing' ? job.percent : undefined}

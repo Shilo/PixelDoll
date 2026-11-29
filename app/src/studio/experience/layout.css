@@ -899,10 +899,24 @@
 	grid-template-columns: repeat(auto-fill, minmax(max(92px, calc((100% - 24px) / 4)), 1fr));
 }
 .item-tile {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: var(--wardrobe-art-size) 30px;
+	justify-items: center;
+	gap: 3px;
 	width: 100%;
-	/* A fixed height around a fixed 64 px art box, so item art keeps whole-pixel scales at every column count. */
-	height: 102px;
-	font-size: 13px;
+	padding: 5px 6px 6px;
+}
+.item-tile .bu-tile-label {
+	display: -webkit-box;
+	align-self: end;
+	width: 100%;
+	font-size: var(--fs-sm);
+	line-height: 15px;
+	white-space: normal;
+	overflow-wrap: break-word;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
 }
 /* A real item's tile with its ⋮ beside it (a sibling control): the ⋮ sits in the tile's top-right corner, where menus
    usually open, the worn check and status top-left. Its compact target leaves the rest of the tile for equipping. */
@@ -946,12 +960,10 @@
 	position: static;
 	pointer-events: auto;
 }
-/* A fixed 64 px art box: item art draws at the largest whole-pixel scale that fits (Thumb box). */
+/* The caption has its own row so a wrapped name leaves the whole art box visible. */
 .item-tile .bu-tile-art {
-	flex: none;
-	width: min(100%, 64px);
-	height: 64px;
-	margin-block: auto;
+	width: min(100%, var(--wardrobe-art-size));
+	height: var(--wardrobe-art-size);
 }
 .item-tile .bu-tile-art > svg {
 	stroke-width: 1.5;
@@ -987,23 +999,19 @@
 	line-height: 1.2;
 }
 .generation-caption {
-	position: relative;
-	flex: none;
+	display: grid;
+	align-self: end;
 	width: 100%;
 	min-width: 0;
-	height: 1.25em;
-	line-height: 1.25em;
+	line-height: 15px;
 }
-.generation-caption .tile-name {
+.item-tile .generation-caption .tile-name {
 	display: block;
-	line-height: inherit;
+	white-space: nowrap;
 }
 .generation-time {
-	position: absolute;
-	bottom: 100%;
-	left: 0;
-	right: 0;
-	line-height: 1.2;
+	min-width: 0;
+	line-height: inherit;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;

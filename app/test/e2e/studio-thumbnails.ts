@@ -693,10 +693,10 @@ test.describe('responsive item thumbnail fitting', () => {
 						await expect(tile.locator('.tile-art svg')).toBeAttached();
 						continue;
 					}
-					// Art that fits the 64 px art box draws at a whole device-pixel scale; larger art shrinks to fit the box.
-					const small = shape.artW <= 64 && shape.artH <= 64,
+					// Art that fits the 66 px art box draws at a whole device-pixel scale; larger art shrinks to fit the box.
+					const small = shape.artW <= 66 && shape.artH <= 66,
 						dpr = await page.evaluate(() => devicePixelRatio),
-						k = Math.max(1, Math.floor(Math.min(64 / shape.artW, 64 / shape.artH) * dpr));
+						k = Math.max(1, Math.floor((66 / Math.max(shape.artW, shape.artH)) * dpr));
 					await expect
 						.poll(() =>
 							tile.evaluate((el, small) => {
@@ -766,7 +766,7 @@ test.describe('responsive item thumbnail fitting', () => {
 						for (let y = 0; y < screenshot.h; y++)
 							for (let x = 0; x < screenshot.w; x++) {
 								const i = (y * screenshot.w + x) * 4;
-								// Art shrunk below 2 CSS px (the 3 px wide tall line in a 64 px box) blends with the tile, so match its tint.
+								// Art shrunk below 2 CSS px (the 3 px wide tall line) blends with the tile, so match its tint.
 								if (screenshot.data[i + 2] - screenshot.data[i] > 60) {
 									x0 = Math.min(x0, x);
 									y0 = Math.min(y0, y);

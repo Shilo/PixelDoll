@@ -111,7 +111,7 @@ components:
   item-tile:
     textColor: "{colors.text}"
     rounded: "{rounded.control}"
-    padding: "6px 6px 9px"
+    padding: "5px 6px 6px"
     height: "112px"
   item-tile-selected:
     textColor: "{colors.accent}"
@@ -229,7 +229,8 @@ A warm neutral palette (charcoal and parchment) with one bronze accent and four 
 - **Character size.** The largest whole-device-pixel scale that fills 75% of the free stage height (header to playback bar) on Customize and about 60% on Characters, at most 62% of the stage width. The feet sit 14px above the playback bar in every view.
 - **Bottom sheet.** Phones (760px wide or less) and portrait tablets (1024px wide or less) use a bottom sheet of `clamp(45% of the height, 240px, height - 250px)` with a decorative handle, and the view tabs float under the bar as an icon row. On Characters the cast list starts at 60% of the height. Short landscape (540px tall or less) keeps the side rail. A phone too short for a 200px sheet (a phone held sideways) moves the panel beside the stage when a 200px stage still fits; otherwise the sheet keeps 200px when the stage still fits above it, and hides until the window grows when it does not (never a 1-199px sheet).
 - **Panel.** Full-width underline tabs Wardrobe, Colors, Outfits and Moves, with no title rows below them. Wardrobe and Colors are each one continuous list with sticky section headers; Outfits ends with a "Save current look" row and Moves with "Add a move".
-- **Equipment grid.** At most four columns of tiles at least 88px wide (84px on phones), up to 112px tall, with 8px gaps.
+- **Equipment grid.** At most four columns of tiles at least 88px wide (92px in the bottom sheet), 112px tall, with 8px gaps.
+- **Wardrobe tile captions.** A 66px art box sits above a fixed two-line caption area. Names align to the bottom and wrap up to two lines, with the same side and bottom padding for items, Empty, and New. Draft tiles and items with active jobs use the first line for status. The separate caption area adds 10px to each tile row and keeps text clear of the artwork.
 - **New character.** A full-screen form: four columns on wide desktop (size guide, appearance, body geometry, directions), three at 1250px, two at 1000px, stacked on phones. Cost and Create stay in the action footer.
 - **Key scene breakpoints:** 360, 400, 600, 760, 900, 1000, 1024 (portrait), 1100 and 1920px wide; 540px tall. The creator also uses 1250px wide and 500px tall.
 - **Spacing rhythm.** Bronze steps of 4, 8, 12, 16, 20, 24 and 32px, with gaps of 8 to 16px inside panels.
