@@ -24,9 +24,13 @@ For Cursor, VS Code and Copilot, Gemini CLI, Windsurf, or Zed, use the setup off
 
 Ask the client to call `pixeldoll_overview`, `list_characters`, then `render_frames` for a small preview. These operations use the local desktop library and need no PixelLab key. Continue listing with `nextCursor` if there are more characters. Use `imageIndex` to fetch another preview page with the same arguments. If a page is too large to return, request fewer frames or directions, or a smaller scale. For item review, inspect the draft and pass the returned `candidateId` with the review decision.
 
+For a large character, `inspect_character` provides a `pagination` entry for each incomplete list. Use its section name and `nextOffset` to continue. If an individual entry is split, use `entry.nextPart` to retrieve its remaining JSON fragments in order before advancing to the next entry.
+
 For paid work, connect PixelLab in PixelDoll. Ask for a `dryRun` estimate, then have the AI app call `request_budget` with the proposed generations and purpose. Review the reason and cap in PixelDoll on the host. The AI app can check the approval with `get_activity`. When it starts approved work, keep the returned `activityId` and use `get_activity` to follow the job and receipt. PixelLab account charges are separate from your AI app subscription.
 
 Have the client generate a random v4 UUID for `requestId` before any paid start and retain it with the exact tool arguments. If it loses its connection, it can call `get_activity` with the original activity ID, or repeat that exact request and UUID to recover the retained receipt. A paid request already sent can finish or charge. If neither recovery identifier is available, check **Activity** in PixelDoll before asking for new work. Follow-up requests with a different ID can start new paid work and need a current budget.
+
+If PixelDoll reports a damaged receipt, check **Activity** for the original job and charge before asking for new work. PixelDoll retains the request key to prevent duplicate submission and keeps queue records when it cannot reconcile their charges.
 
 If tools are missing, open a fresh client session and verify the active configuration and the absolute executable path. If the catalog appears but a call fails, check that the desktop connection is enabled. Open PixelDoll directly to check the installation, then try a free tool again. Inspect the client's MCP output if the problem persists. [Client diagnostics](research/2026-11-29-desktop-mcp/notes/clients.md#registration-isolation-and-diagnostics)
 

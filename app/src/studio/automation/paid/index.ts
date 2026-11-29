@@ -17,7 +17,16 @@ import {
 	type ToolResult
 } from '../contract.ts';
 import { askApproval, type ApprovalAnswer } from './approval.ts';
-import { claimReceipt, Grant, receiptView, type Receipt, type Outcome } from './ledger.ts';
+import {
+	claimReceipt,
+	Grant,
+	isReceiptRecord,
+	isStoredReceipt,
+	receiptView,
+	type Receipt,
+	type Outcome,
+	type StoredReceipt
+} from './ledger.ts';
 import { characterPlan, equipmentPlan, itemPlan, movePlan } from './plans.ts';
 
 type Args = Record<string, unknown>;
@@ -34,8 +43,6 @@ type Session = {
 	pending?: AbortController;
 	refusals: number;
 };
-type StoredReceipt = Receipt & { owner: string; replayByRequestId?: true };
-type Receipts = Record<string, StoredReceipt>;
 const sessions = new Map<string, Session>();
 const active = new Set<string>();
 const RECEIPTS = 'studio-paid-receipts';
@@ -173,13 +180,29 @@ const ask: ToolHandler = async (args, signal, session) => {
 	}
 };
 
-const readReceipts = async () => (await db.get<Receipts>('projects', RECEIPTS)) ?? {};
+const readReceipts = () => db.get<unknown>('projects', RECEIPTS);
+const damagedReceipt = () =>
+	new AgentError(
+		'PixelDoll found a damaged receipt. Check Activity for submitted jobs before requesting this work again.',
+		'needs_user'
+	);
+
+function requireReceipt(row: unknown) {
+	if (!isStoredReceipt(row)) throw damagedReceipt();
+	return row;
+}
+
+function requireReceiptRecords(value: unknown = {}) {
+	if (!isReceiptRecord(value)) throw damagedReceipt();
+	return value;
+}
 
 async function saveReceipt(key: string, receipt: StoredReceipt, patch: Partial<Receipt>) {
 	const { reportedGenerations, mayHaveUnknownCharge, ...status } = patch;
-	const saved = await db.update<Receipts>('projects', RECEIPTS, (rows = {}) => {
+	const saved = await db.update<Record<string, unknown>>('projects', RECEIPTS, (value) => {
+		const rows = requireReceiptRecords(value);
 		const current = rows[key];
-		if (current?.activityId !== receipt.activityId) return rows;
+		if (!isStoredReceipt(current) || current.activityId !== receipt.activityId) return rows;
 		const keepOutcome =
 			terminal(current.outcome) && status.outcome && status.outcome !== current.outcome;
 		return {
@@ -198,7 +221,10 @@ async function saveReceipt(key: string, receipt: StoredReceipt, patch: Partial<R
 			}
 		};
 	});
-	return saved[key];
+	const current = saved[key];
+	return isStoredReceipt(current) && current.activityId === receipt.activityId
+		? current
+		: undefined;
 }
 
 const terminal = (state: Outcome) =>
@@ -326,12 +352,18 @@ async function refreshReceipt(
 /** Cleanup supplies the whole settled scope so saving the receipt can precede deleting any of its jobs. */
 export async function reconcilePaidActivity(activityId: string, jobs: JobRec[]): Promise<boolean> {
 	if (active.has(activityId)) return false;
-	const entry = Object.entries(await readReceipts()).find(
-		([, row]) => row.activityId === activityId
+	const rows = await readReceipts();
+	if (!isReceiptRecord(rows)) return false;
+	const entries = Object.entries(rows).filter(
+		([, row]) => isReceiptRecord(row) && row.activityId === activityId
 	);
-	if (!entry) return false;
-	const receipt = await refreshReceipt(...entry, false, jobs);
-	return receipt.outcome !== 'review';
+	// Keep the queue's charge evidence when the receipt is missing, damaged, or ambiguous.
+	if (entries.length !== 1) return false;
+	const [[key, row]] = entries;
+	if (!isStoredReceipt(row) || (!row.started && jobs.some((job) => job.method === 'POST')))
+		return false;
+	const receipt = await refreshReceipt(key, row, false, jobs);
+	return !!receipt && receipt.outcome !== 'review';
 }
 
 export async function paidActivity(
@@ -343,7 +375,9 @@ export async function paidActivity(
 	if (!id) return { agentWork: [], budget: budgetView() };
 	const scope = sessions.get(id);
 	const owner = await sha256(id);
-	const rows = Object.entries(await readReceipts())
+	// Filter for presentation only. The stored keys still prevent duplicate paid requests.
+	const rows = Object.entries(requireReceiptRecords(await readReceipts()))
+		.filter((entry): entry is [string, StoredReceipt] => isStoredReceipt(entry[1]))
 		.filter(([, row]) => {
 			// Target IDs and IDs derived from them cannot recover another connection's receipt.
 			if (row.owner !== owner) return presentedIds.includes(row.activityId);
@@ -355,11 +389,12 @@ export async function paidActivity(
 		})
 		.sort(([, a], [, b]) => b.startedAt.localeCompare(a.startedAt))
 		.slice(0, 30);
-	const receipts = await Promise.all(
-		rows.map(async ([key, row]) => publicReceipt(await refreshReceipt(key, row)))
-	);
+	const receipts = await Promise.all(rows.map(([key, row]) => refreshReceipt(key, row)));
 	return {
-		agentWork: [...(scope?.request ? [{ kind: 'budget', ...scope.request }] : []), ...receipts],
+		agentWork: [
+			...(scope?.request ? [{ kind: 'budget', ...scope.request }] : []),
+			...receipts.filter((row) => row !== undefined).map(publicReceipt)
+		],
 		budget: budgetView(scope)
 	};
 }
@@ -370,7 +405,7 @@ const startView = async (
 	scope?: Session
 ): Promise<ToolResult> => ({
 	data: {
-		...publicReceipt(await refreshReceipt(key, row)),
+		...publicReceipt(requireReceipt(await refreshReceipt(key, row))),
 		budget: budgetView(scope),
 		repeated: true
 	}
@@ -408,8 +443,9 @@ function handler(
 		const owner = id ? await sha256(id) : '';
 		if (!dryRun) {
 			if (!id) throw new AgentError('Reconnect this AI app to start work.', 'not_ready');
-			const earlier = (await readReceipts())[key];
-			if (earlier) {
+			const records = requireReceiptRecords(await readReceipts());
+			if (Object.hasOwn(records, key)) {
+				const earlier = requireReceipt(records[key]);
 				verifyReplay(earlier, owner, fingerprint);
 				return startView(key, earlier, scope);
 			}
@@ -456,17 +492,17 @@ function handler(
 			outcome: 'queued'
 		};
 		active.add(receipt.activityId);
-		let rows: Receipts;
+		let claimed: StoredReceipt;
 		try {
-			rows = await db.update<Receipts>('projects', RECEIPTS, (current = {}) =>
-				claimReceipt(current, key, receipt)
+			const rows = await db.update<Record<string, unknown>>('projects', RECEIPTS, (current) =>
+				claimReceipt(requireReceiptRecords(current), key, receipt)
 			);
+			claimed = requireReceipt(rows[key]);
 		} catch (error) {
 			active.delete(receipt.activityId);
 			refund();
 			throw error;
 		}
-		const claimed = rows[key];
 		if (claimed.activityId !== receipt.activityId) {
 			active.delete(receipt.activityId);
 			refund();
@@ -487,11 +523,13 @@ function handler(
 		let closeScope: ReturnType<typeof authorizePaidScope>;
 		try {
 			if (approved()) {
-				await saveReceipt(key, receipt, { started: true });
+				requireReceipt(await saveReceipt(key, receipt, { started: true }));
 				receipt.started = true;
 			}
 			if (!receipt.started || !approved()) {
-				const canceled = await saveReceipt(key, receipt, { outcome: 'canceled', started: false });
+				const canceled = requireReceipt(
+					await saveReceipt(key, receipt, { outcome: 'canceled', started: false })
+				);
 				active.delete(receipt.activityId);
 				refund();
 				return {
@@ -515,13 +553,16 @@ function handler(
 					revision,
 					setTarget: async (targetId) => {
 						receipt.targetId = targetId;
-						await saveReceipt(key, receipt, { targetId });
+						requireReceipt(await saveReceipt(key, receipt, { targetId }));
 					}
 				});
 			} finally {
 				if (!closeScope().postInvoked) refund();
 				active.delete(receipt.activityId);
-				await refreshReceipt(key, (await readReceipts())[key], true);
+				const records = requireReceiptRecords(await readReceipts());
+				const current = requireReceipt(records[key]);
+				if (current.activityId !== receipt.activityId) throw damagedReceipt();
+				requireReceipt(await refreshReceipt(key, current, true));
 			}
 		};
 		void complete().catch(() =>

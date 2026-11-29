@@ -49,6 +49,15 @@ export async function mcpResult(result: ToolResult): Promise<McpResult> {
 		if (fits(preview)) return preview;
 	} catch {
 		console.warn('PixelDoll could not encode an MCP preview.');
+		return {
+			content: [
+				text({
+					code: 'imageEncodingFailed',
+					error: 'PixelDoll could not encode the preview. Check the requested frames in Studio.'
+				})
+			],
+			isError: true
+		};
 	}
 	return response;
 }

@@ -21,6 +21,7 @@ const fixture = vi.hoisted(() => ({
 		draft: { rigId: string; spec: { id: string }; activityScope?: string };
 		phase: string;
 	}[],
+	beforeUpdate: undefined as (() => void) | undefined,
 	onCommit: undefined as (() => void) | undefined,
 	failedWrite: false,
 	postInvoked: true,
@@ -49,6 +50,7 @@ vi.mock('../../src/lib/store/db.ts', () => ({
 	get: async (_store: string, key: string) => structuredClone(fixture.records.get(key)),
 	update: async (_store: string, key: string, update: (value: unknown) => unknown) => {
 		if (fixture.failedWrite) throw new Error('Mock storage unavailable');
+		fixture.beforeUpdate?.();
 		const result = update(structuredClone(fixture.records.get(key)));
 		fixture.records.set(key, structuredClone(result));
 		fixture.onCommit?.();
@@ -96,6 +98,7 @@ beforeEach(() => {
 	fixture.gens.length = 0;
 	fixture.failedWrite = false;
 	fixture.postInvoked = true;
+	fixture.beforeUpdate = undefined;
 	fixture.onCommit = undefined;
 	fixture.revision = 0;
 	const top = {};
@@ -339,6 +342,71 @@ describe('desktop paid tools', () => {
 			reportedGenerations: 1.5,
 			mayHaveUnknownCharge: true
 		});
+	});
+
+	test.each([
+		['missing timestamp', (row: object) => ({ ...row, startedAt: undefined })],
+		['missing price', (row: object) => ({ ...row, price: undefined })],
+		['undefined receipt', () => undefined]
+	])('isolates a paid receipt with %s and preserves its claim and jobs', async (_name, damage) => {
+		await approve();
+		const { data: damaged } = await start('client-a', 'damaged');
+		const { data: valid } = await start('client-a', 'valid');
+		const { activityId: damagedId } = damaged as { activityId: string };
+		const { activityId: validId } = valid as { activityId: string };
+		await vi.waitFor(async () =>
+			expect((await paidActivity('client-a')).agentWork).toEqual(
+				expect.arrayContaining([
+					expect.objectContaining({ activityId: damagedId, outcome: 'stopped' }),
+					expect.objectContaining({ activityId: validId, outcome: 'stopped' })
+				])
+			)
+		);
+		const rows = fixture.records.get('studio-paid-receipts') as Record<string, object>;
+		const [damagedKey] = Object.keys(rows);
+		const badRow = damage(rows[damagedKey]);
+		Object.assign(rows, { [damagedKey]: badRow });
+
+		expect((await paidActivity('client-a')).agentWork).toEqual([
+			expect.objectContaining({ kind: 'budget' }),
+			expect.objectContaining({ activityId: validId })
+		]);
+		const jobs = (activityScope: string) =>
+			[{ activityScope, method: 'POST', state: 'done', gens: 1.5 }] as JobRec[];
+		await expect(reconcilePaidActivity(damagedId, jobs(damagedId))).resolves.toBe(false);
+		await expect(reconcilePaidActivity(validId, jobs(validId))).resolves.toBe(true);
+		expect((await paidActivity('client-a')).agentWork[1]).toMatchObject({
+			activityId: validId,
+			reportedGenerations: 1.5
+		});
+		const stored = fixture.records.get('studio-paid-receipts');
+		expect(Object.hasOwn(stored as object, damagedKey)).toBe(true);
+		expect(stored).toEqual(expect.objectContaining({ [damagedKey]: badRow }));
+
+		await approve();
+		await expect(start('client-a', 'damaged')).rejects.toThrow(/damaged receipt/i);
+		expect((await paidActivity('client-a')).budget).toMatchObject({ remaining: 5 });
+		expect(fixture.start).toHaveBeenCalledTimes(2);
+	});
+
+	test('an unreadable receipt claimed after preflight blocks dispatch and refunds the reservation', async () => {
+		await approve();
+		await start('client-a');
+		await vi.waitFor(async () =>
+			expect((await paidActivity('client-a')).agentWork[1]).toMatchObject({ outcome: 'stopped' })
+		);
+		const storeKey = 'studio-paid-receipts';
+		const [requestKey] = Object.keys(fixture.records.get(storeKey) as object);
+		fixture.records.delete(storeKey);
+		fixture.beforeUpdate = () => {
+			fixture.beforeUpdate = undefined;
+			fixture.records.set(storeKey, { [requestKey]: undefined });
+		};
+
+		await expect(start('client-a')).rejects.toThrow(/damaged receipt/i);
+		expect(fixture.records.get(storeKey)).toStrictEqual({ [requestKey]: undefined });
+		expect((await paidActivity('client-a')).budget).toMatchObject({ remaining: 3 });
+		expect(fixture.start).toHaveBeenCalledTimes(1);
 	});
 
 	test('failing to store a receipt and replacing the credential during commit both block dispatch', async () => {

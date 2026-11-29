@@ -1,3 +1,4 @@
+import { DIRECTIONS, type DirectionName } from '../../../lib/rig/rig.ts';
 import type { Json } from '../contract.ts';
 
 export const MAX_GENERATIONS = 500;
@@ -90,6 +91,60 @@ export interface Receipt {
 	price: Record<string, Json>;
 }
 
+export type StoredReceipt = Receipt & { owner: string; replayByRequestId?: true };
+
+export function isReceiptRecord(value: unknown): value is Record<string, unknown> {
+	return (
+		!!value &&
+		typeof value === 'object' &&
+		(Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)
+	);
+}
+
+const kinds: readonly Kind[] = ['character', 'item', 'move', 'equipment'];
+const outcomes: readonly Outcome[] = [
+	'queued',
+	'running',
+	'review',
+	'created',
+	'saved',
+	'discarded',
+	'failed',
+	'canceled',
+	'stopped',
+	'unknown'
+];
+const optionalString = (value: unknown) => value === undefined || typeof value === 'string';
+const usage = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+
+export function isStoredReceipt(value: unknown): value is StoredReceipt {
+	if (!isReceiptRecord(value) || !isReceiptRecord(value.price)) return false;
+	const { directions } = value.price;
+	return (
+		typeof value.owner === 'string' &&
+		typeof value.fingerprint === 'string' &&
+		typeof value.activityId === 'string' &&
+		value.activityId.startsWith('paid:') &&
+		typeof value.characterId === 'string' &&
+		typeof value.name === 'string' &&
+		typeof value.startedAt === 'string' &&
+		Number.isFinite(Date.parse(value.startedAt)) &&
+		typeof value.started === 'boolean' &&
+		kinds.includes(value.kind as Kind) &&
+		outcomes.includes(value.outcome as Outcome) &&
+		optionalString(value.requestId) &&
+		optionalString(value.targetId) &&
+		optionalString(value.moveId) &&
+		(value.replayByRequestId === undefined || value.replayByRequestId === true) &&
+		(value.reportedGenerations === undefined || usage(value.reportedGenerations)) &&
+		(value.mayHaveUnknownCharge === undefined || typeof value.mayHaveUnknownCharge === 'boolean') &&
+		(directions === undefined
+			? value.kind !== 'equipment'
+			: Array.isArray(directions) &&
+				directions.every((direction) => DIRECTIONS.includes(direction as DirectionName)))
+	);
+}
+
 export function receiptView(receipt: Receipt) {
 	const { fingerprint: _fingerprint, targetId, price, ...summary } = receipt;
 	return {
@@ -99,11 +154,11 @@ export function receiptView(receipt: Receipt) {
 	};
 }
 
-/** The first admitted fingerprint owns this request id even after a crash or an uncertain send. */
-export function claimReceipt<T extends Receipt>(
-	receipts: Record<string, T>,
+/** A stored key stays claimed even if its receipt is damaged. Keep the raw row for charge recovery. */
+export function claimReceipt(
+	receipts: Record<string, unknown>,
 	key: string,
-	receipt: T
-): Record<string, T> {
+	receipt: StoredReceipt
+) {
 	return Object.hasOwn(receipts, key) ? receipts : { ...receipts, [key]: receipt };
 }

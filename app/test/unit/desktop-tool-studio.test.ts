@@ -174,6 +174,92 @@ test('lists a large library page by page and reports an invalidated cursor', asy
 	}
 });
 
+test('pages a large wardrobe within the MCP cap and keeps image indices independent', async () => {
+	const { manifest } = await openDemoFixture();
+	const { signal } = new AbortController();
+	const original = await callTool('inspect_character', {}, signal);
+	type ItemSummary = { id: string; name: string; slot: string };
+	type Inspection = {
+		items: ItemSummary[];
+		pagination?: Record<string, { total: number; nextOffset: number | null }>;
+	};
+	const read = (result: typeof original) => result.data as Inspection;
+	expect(read(original).pagination).toBeUndefined();
+	const sword = manifest.items.find(({ id }) => id === 'sword_steel')!;
+	const summary = read(original).items.find(({ id }) => id === sword.id)!;
+	const copies = Array.from({ length: 320 }, (_, index) => ({
+		...sword,
+		id: `wardrobe-sword-${index}`,
+		name: `Sword ${index} 🗡️ "Festival" \\ ${'式典用の剣'.repeat(35)}`
+	}));
+	manifest.items.push(...copies);
+	const expected = [
+		...read(original).items,
+		...copies.map(({ id, name }) => ({ ...summary, id, name }))
+	];
+	const unlimited = JSON.stringify({ ...(original.data as object), items: expected });
+	expect(
+		Buffer.byteLength(JSON.stringify({ content: [{ type: 'text', text: unlimited }] }))
+	).toBeGreaterThan(100 * 1024);
+
+	const first = await callTool('inspect_character', {}, signal);
+	const items: ItemSummary[] = [...read(first).items];
+	let nextOffset = read(first).pagination!.items.nextOffset;
+	expect(nextOffset).toBe(items.length);
+	expect(read(first).pagination!.items.total).toBe(expected.length);
+	await expect(mcpResult(first)).resolves.not.toHaveProperty('isError');
+	while (nextOffset !== null) {
+		const page = await callTool(
+			'inspect_character',
+			{ section: 'items', offset: nextOffset },
+			signal
+		);
+		await expect(mcpResult(page)).resolves.not.toHaveProperty('isError');
+		expect(page.data).not.toHaveProperty('moves');
+		const current = read(page);
+		expect(current.items.length).toBeGreaterThan(0);
+		items.push(...current.items);
+		nextOffset = current.pagination!.items.nextOffset;
+		expect(nextOffset).toBe(items.length < expected.length ? items.length : null);
+	}
+	expect(items).toEqual(expected);
+
+	manifest.rig.animations.find(({ id }) => id === 'walk')!.cells = 32;
+	const args = { images: true, move: 'walk', scale: 2 };
+	const all = await callTool('inspect_character', args, signal);
+	expect(all.images!.length).toBeGreaterThan(1);
+	const selected = await callTool(
+		'inspect_character',
+		{ ...args, imageIndex: 1, section: 'items', offset: items.length - 1 },
+		signal
+	);
+	expect(selected.images!.map(({ label }) => label)).toEqual([all.images![1].label]);
+	expect(selected.data).toMatchObject({
+		items: [expected.at(-1)],
+		evidence: (all.data as { evidence: unknown }).evidence,
+		pagination: { items: { total: expected.length, nextOffset: null } }
+	});
+
+	const last = copies.at(-1)!;
+	last.name = '🗡️"'.repeat(6000);
+	const entryArgs = { section: 'items', offset: items.length - 1 };
+	const parts: string[] = [];
+	let part: number | null = 0;
+	while (part !== null) {
+		const page = await callTool(
+			'inspect_character',
+			part === 0 ? entryArgs : { ...entryArgs, part },
+			signal
+		);
+		await expect(mcpResult(page)).resolves.not.toHaveProperty('isError');
+		const { entry } = page.data as { entry: { json: string; nextPart: number | null } };
+		parts.push(entry.json);
+		expect(entry.nextPart).toBe(entry.nextPart === null ? null : parts.length);
+		part = entry.nextPart;
+	}
+	expect(JSON.parse(parts.join(''))).toEqual({ ...expected.at(-1), name: last.name });
+});
+
 test('can return the worn and source sheets by evidence index within the MCP image cap', async () => {
 	const project = await openDemoFixture();
 	const item = project.manifest.items.find(({ id }) => id === 'sword_steel')!;

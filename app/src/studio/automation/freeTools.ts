@@ -372,6 +372,68 @@ function itemSummary(p: Project, it: Item, outfit: Preset['items']) {
 	};
 }
 
+const INSPECT_PAGE_ROWS = 50;
+// Reserve space for the rig facts, evidence metadata and the MCP response envelope.
+const INSPECT_PAGE_BYTES = 32 * 1024;
+const INSPECT_PART_LENGTH = 4096;
+const inspectEncoder = new TextEncoder();
+
+function characterSections(args: Record<string, unknown>) {
+	const { section, part } = args;
+	const start = Number(args.offset ?? 0);
+	if (section === undefined && (args.offset !== undefined || part !== undefined))
+		throw new AgentError('Give a section when using offset or part.');
+	const lists: Record<string, Json> = {};
+	const pagination: Record<string, Json> = {};
+	let remaining = INSPECT_PAGE_BYTES;
+	let entry: Json | undefined;
+	return {
+		add<T>(key: string, rows: T[], summarize: (row: T) => Json) {
+			if (section !== undefined && section !== key) return;
+			const total = rows.length;
+			if (start > total || (part !== undefined && start === total))
+				throw new AgentError('The offset is outside this section. Start again at offset 0.');
+
+			const page: Json[] = [];
+			let offset = start;
+			while (offset < Math.min(start + INSPECT_PAGE_ROWS, total)) {
+				const row = summarize(rows[offset]);
+				const json = JSON.stringify(row);
+				// MCP wraps this JSON in a text block, escaping quotes and backslashes again.
+				const bytes = inspectEncoder.encode(JSON.stringify(json)).length;
+				if (part !== undefined || (section === key && !page.length && bytes > remaining)) {
+					// A rare oversized entry can be read in full, even when it cannot fit on its own.
+					const chars = [...json];
+					const from = Number(part ?? 0) * INSPECT_PART_LENGTH;
+					if (from >= chars.length)
+						throw new AgentError('The part is outside this entry. Start again at part 0.');
+					const to = from + INSPECT_PART_LENGTH;
+					offset++;
+					entry = {
+						offset: start,
+						part: Number(part ?? 0),
+						json: chars.slice(from, to).join(''),
+						nextPart: to < chars.length ? Number(part ?? 0) + 1 : null
+					};
+					break;
+				}
+				if (bytes > remaining) break;
+				remaining -= bytes;
+				page.push(row);
+				offset++;
+			}
+			lists[key] = page;
+			if (section === key || offset < total)
+				pagination[key] = { total, nextOffset: offset < total ? offset : null };
+		},
+		result() {
+			if (Object.keys(pagination).length) lists.pagination = pagination;
+			if (entry) lists.entry = entry;
+			return lists;
+		}
+	};
+}
+
 export function draftOn(args: Record<string, unknown>) {
 	const draft = gens.find(
 		(g) => g.draft.rigId === args.characterId && g.draft.spec.id === args.draftId
@@ -467,6 +529,39 @@ export const freeTools: Record<string, ToolHandler> = {
 		const moveAvailability: Json = addMove.canAdd
 			? { canAdd: true }
 			: { canAdd: false, code: addMove.code, reason: addMove.reason };
+		const sections = characterSections(args);
+		sections.add('moves', m.rig.animations, (a) => ({
+			id: a.id,
+			name: a.name ?? a.id,
+			frames: a.cells,
+			loop: a.loop,
+			loopIntent: a.moveLoop ?? null,
+			playback: a.frames
+		}));
+		sections.add('categories', categories(m), (cat) => ({
+			slot: cat.key,
+			label: cat.label,
+			hidden: cat.hidden,
+			worn: c.outfit[cat.key] ?? null
+		}));
+		sections.add(
+			'items',
+			m.items.filter((it) => it.id !== m.rig.baseItem && !it.variantOf),
+			(it) => itemSummary(p, it, c.outfit)
+		);
+		sections.add('colors', m.materials, (mat) => ({
+			material: mat.id,
+			label: mat.label,
+			variants: Object.keys(mat.variants),
+			current: c.variants[mat.id] ?? null
+		}));
+		sections.add('outfits', m.presets, (o) => ({ id: o.id, name: o.name }));
+		sections.add(
+			'drafts',
+			gens.filter((g) => g.draft.rigId === c.id),
+			(g) => draftSummary(g, jobs)
+		);
+		sections.add('moveReviews', moveReviews, (review) => review);
 		const data = {
 			id: c.id,
 			name: m.name,
@@ -475,34 +570,9 @@ export const freeTools: Record<string, ToolHandler> = {
 			frame: m.rig.cell,
 			view: m.rig.view ?? null,
 			directions: m.rig.directions.map((d) => ({ id: d.id, mirrorOf: d.mirrorOf ?? null })),
-			moves: m.rig.animations.map((a) => ({
-				id: a.id,
-				name: a.name ?? a.id,
-				frames: a.cells,
-				loop: a.loop,
-				loopIntent: a.moveLoop ?? null,
-				playback: a.frames
-			})),
-			categories: categories(m).map((cat) => ({
-				slot: cat.key,
-				label: cat.label,
-				hidden: cat.hidden,
-				worn: c.outfit[cat.key] ?? null
-			})),
-			items: m.items
-				.filter((it) => it.id !== m.rig.baseItem && !it.variantOf)
-				.map((it) => itemSummary(p, it, c.outfit)),
-			colors: m.materials.map((mat) => ({
-				material: mat.id,
-				label: mat.label,
-				variants: Object.keys(mat.variants),
-				current: c.variants[mat.id] ?? null
-			})),
 			swatches: Object.keys(SWATCHES),
-			outfits: m.presets.map((o) => ({ id: o.id, name: o.name })),
-			drafts: gens.filter((g) => g.draft.rigId === c.id).map((g) => draftSummary(g, jobs)),
 			addMove: moveAvailability,
-			moveReviews
+			...sections.result()
 		};
 		if (args.images !== true) return { data };
 		checkAbort(signal);
