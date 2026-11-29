@@ -4617,7 +4617,7 @@ export async function acceptItemIssues(
 			: message('state.nameAcceptedAsIs', { name: reviewed.name })
 	);
 }
-async function openItemReview(projectId: string, itemId: string, anim?: string) {
+export async function openItemReview(projectId: string, itemId: string, anim?: string) {
 	await openProject(projectId);
 	const item = store.project?.manifest.items.find((item) => item.id === itemId);
 	if (doc.id !== projectId || !item) return;

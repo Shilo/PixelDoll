@@ -11089,6 +11089,35 @@ test('move review gates item selection and shows live estimates without spending
 	await expect(pendingWork.locator('li').filter({ hasText: /^Walk/ })).toContainText(
 		'Ready to review'
 	);
+	// An item whose checks need a look, such as after a fit with item issues, is listed too, with Open.
+	const needsLook = (on: boolean) =>
+		page.evaluate(
+			async ({ name, on }) => {
+				const statePath = '/src/studio/state.svelte.ts';
+				const s = await import(statePath);
+				const w = window as unknown as { keptProject?: unknown };
+				if (!on) {
+					s.store.project = w.keptProject;
+					return;
+				}
+				const project = (w.keptProject = s.store.project);
+				s.store.project = {
+					...project,
+					manifest: {
+						...project.manifest,
+						items: project.manifest.items.map((item: { name: string; qa?: object }) =>
+							item.name === name ? { ...item, qa: { ...item.qa, status: 'warn' } } : item
+						)
+					}
+				};
+			},
+			{ name: fixture.itemName, on }
+		);
+	await needsLook(true);
+	const lookRow = pendingWork.locator('li').filter({ hasText: fixture.itemName });
+	await expect(lookRow).toContainText('Needs a look');
+	await expect(lookRow.getByRole('button', { name: /^Open / })).toBeVisible();
+	await needsLook(false);
 	await pendingWork.getByRole('button', { name: /^Open Walk/ }).click();
 	const review = page.getByRole('dialog', { name: 'Review move', exact: true });
 	await expect(review).toBeVisible();

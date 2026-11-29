@@ -18,7 +18,7 @@
 	import { jobProblem } from './report.svelte.ts';
 	import { paidRetryLeads, recordProblemKind } from './problemSummary.ts';
 	import { displayMove } from './displayMove.ts';
-	import { displayMoveJob } from './model.ts';
+	import { displayMoveJob, HEALTH_LABEL, healthOf } from './model.ts';
 	import { displayDirection } from './displayDirection.ts';
 	import type { MoveSpec } from './create.ts';
 	import {
@@ -37,7 +37,10 @@
 		toast,
 		canReturnToCreator,
 		returnToCreator,
-		openMoveReview
+		openMoveReview,
+		openItemReview,
+		isDemo,
+		pendingMoves
 	} from './state.svelte.ts';
 	async function clear() {
 		let n: Awaited<ReturnType<typeof cleanUp>>;
@@ -106,9 +109,21 @@
 				!(movingPending && moving.projectId === doc.id && movingPending.id === candidate.spec.id)
 		)
 	);
+	// Items of the open character whose checks need a look (Wardrobe's badge), such as after a fit with item issues.
+	const itemReviews = $derived.by(() => {
+		const m = store.project?.manifest;
+		if (!m || isDemo()) return [];
+		return m.items.filter(
+			(item) =>
+				item.id !== m.rig.baseItem &&
+				healthOf(m, item) === 'look' &&
+				!pendingMoves(doc.id, item.id).length
+		);
+	});
 	const flowsPending = $derived(
 		creatingPending.length ||
 			moveReviews.length ||
+			itemReviews.length ||
 			movingPending ||
 			setupPending ||
 			generatingItems.length ||
@@ -263,6 +278,13 @@
 							`${jobName(doc.id, candidate.spec)} · ${characterName(doc.id)}`,
 							t('activity.readyToReview'),
 							() => openMoveReview(candidate.spec.id)
+						)}
+					{/each}
+					{#each itemReviews as item (item.id)}
+						{@render workRow(
+							`${item.name} · ${characterName(doc.id)}`,
+							displayMessage(HEALTH_LABEL.look),
+							() => void openItemReview(doc.id, item.id)
 						)}
 					{/each}
 					{#if setupPending}
