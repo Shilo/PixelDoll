@@ -34,6 +34,10 @@ and failed the busy PWA update test. Its setup clicked a new Equipped picker and
 pressed state. The branch took the matching locator correction from main's `e775c158e`. The focused test,
 including its keyboard assertions, passed locally with the production build and dist guard.
 
+Main's README rewrite overlapped the branch's earlier Cloud Sync paragraph. The branch now uses main's published
+README. The sign-in helper and its storage policy remain documented in the [Cloud Sync architecture](../../architecture/cloud-sync.md)
+and [D34](../../../PLAN.md).
+
 ## Re-audit
 
 - Reproduced and fixed Drive create duplication and stale folder IDs, Dropbox deletion races and lost upload receipts,
