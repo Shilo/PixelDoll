@@ -177,7 +177,7 @@ for (const tier of [3, 1] as const)
 			await page.getByRole('switch', { name: 'Review pose setup after import' }).check();
 			await page.getByRole('button', { name: 'Import character', exact: true }).click();
 			const setup = page.getByRole('dialog', { name: 'Set up character', exact: true });
-			await expect(setup).toContainText('41 unique body frames · 4.35 gens estimated');
+			await expect(setup).toContainText('41 body frames to check before registration.');
 			const before = await projectSnapshot(page, name);
 			expect(before.ready).toBe(false);
 			if (tier === 3)

@@ -9,14 +9,21 @@ import {
 	type Progress
 } from './create.ts';
 import { attachImportedRig, rigReady, setupPlan, type SetupPlan } from '../lib/rig/setup.ts';
-import { DEFAULT_MOVE, DIRECTIONS, cellHash, type Keypoint, type Sha256 } from '../lib/rig/rig.ts';
+import {
+	DEFAULT_MOVE,
+	DIRECTIONS,
+	cellHash,
+	rigArtworkVersion,
+	type Keypoint,
+	type Sha256
+} from '../lib/rig/rig.ts';
 import { retainMoveChoices } from '../lib/store/identity.ts';
 import { skeletonInput } from '../lib/rig/estimate.ts';
 import { png, routes } from '../lib/pixellab/routes.ts';
 import { PLAN_JOB_LIMITS } from '../lib/pixellab/plans.ts';
 import { queue, requestIdentity } from '../lib/pixellab/queue.ts';
 import { loadProject, type StoredProject } from '../lib/store/project.ts';
-import type { Provenance } from '../lib/store/manifest.ts';
+import type { Project, Provenance } from '../lib/store/manifest.ts';
 import { encodePngBytes } from '../lib/image/pngraw.ts';
 import { sha256, stableStringify } from '../lib/image/hash.ts';
 import * as db from '../lib/store/db.ts';
@@ -41,6 +48,7 @@ export interface SetupSpec {
 	looks: string;
 	seed: number;
 	inputs?: string;
+	approvedGens?: number;
 	activityScope?: string;
 }
 
@@ -55,8 +63,8 @@ async function approvedSetupPlan(saved: Awaited<ReturnType<typeof loadProject>>,
 	const plan = await savedSetupPlan(saved, spec.restAnim);
 	if (spec.inputs && spec.inputs !== (await setupInputs(plan)))
 		throw new LocalizedError(
-			'A standing reference changed during setup.',
-			'setup.errors.referenceChanged'
+			'The character changed since setup was reviewed.',
+			'setup.errors.bodyChanged'
 		);
 	return plan;
 }
@@ -113,12 +121,42 @@ async function jointCheckGens(plan: SetupPlan, done: Set<string>): Promise<numbe
 export async function setupResumeGens(spec: SetupSpec): Promise<number> {
 	const saved = await loadProject(spec.projectId),
 		{ project } = saved;
-	const plan = await approvedSetupPlan(saved, spec),
-		done = completed();
+	return setupRemainingGens(project, await approvedSetupPlan(saved, spec), spec);
+}
+
+async function setupRemainingGens(project: Project, plan: SetupPlan, spec: SetupSpec) {
+	const done = completed();
 	let gens = await jointCheckGens(plan, done);
 	if (!done.has((await requestIdentity(await registration(project, plan, spec))).requestHash))
 		gens += 0.25;
 	return +gens.toFixed(2);
+}
+
+async function requiredSetupHashes(project: Project, plan: SetupPlan): Promise<Set<string>> {
+	const { items, rig } = project.manifest;
+	const layer = items.find((i) => i.id === rig.baseItem)?.layers[0];
+	const rows = rig.directions.flatMap(({ id, mirrorOf }) => {
+		if (mirrorOf) return [];
+		const cells = layer?.cells?.[plan.restAnim]?.[id] ?? [];
+		return (plan.restAnim === DEFAULT_MOVE ? cells : cells.slice(0, 1)).filter(Boolean) as Sha256[];
+	});
+	const views = await Promise.all(Object.values(plan.rest).map((image) => cellHash(image!)));
+	return new Set([...views, ...rows]);
+}
+
+/** An alternate must remove the failed image from both registration and the required anchor frames. */
+export async function setupRecoveryChoices(project: Project, choices: string[], hashes: string[]) {
+	const plans = await Promise.allSettled(
+		choices.map(async (id) => ({
+			id,
+			required: await requiredSetupHashes(project, await setupPlan(project, id))
+		}))
+	);
+	return plans.flatMap((result) =>
+		result.status === 'fulfilled' && !hashes.some((hash) => result.value.required.has(hash))
+			? [result.value.id]
+			: []
+	);
 }
 /** API-free: true when this setup's registration already finished without a usable character (or stopped), so retrying the
  *  same seed would only replay it. A new seed then buys one new registration (0.25 gen); every joint check is reused. */
@@ -240,6 +278,14 @@ export async function setupCharacter(
 			'setup.errors.looksRequired'
 		);
 	const plan = await approvedSetupPlan(saved, spec);
+	if (
+		spec.approvedGens !== undefined &&
+		(await setupRemainingGens(project, plan, spec)) > spec.approvedGens
+	)
+		throw new LocalizedError(
+			'The setup price changed. Review the new estimate before continuing.',
+			'setup.errors.priceChanged'
+		);
 	if (plan.reconnect) return reconnect(saved, plan, spec, progress);
 	if (!plan.frames.size && !plan.known?.size)
 		throw new LocalizedError(
@@ -254,19 +300,9 @@ export async function setupCharacter(
 		observations: Provenance[] = new Array(frames.length),
 		// A standing view, the standing move's first frame or a Default frame without joints stops setup; any other frame only
 		// skips its move (attachImportedRig).
-		standingViews = new Set(Object.values(plan.rest)),
-		layer = project.manifest.items.find((i) => i.id === project.manifest.rig.baseItem)?.layers[0],
-		required = (move: string) =>
-			Object.values(layer?.cells?.[move] ?? {}).flatMap((cells) =>
-				(move === DEFAULT_MOVE ? (cells ?? []) : (cells ?? []).slice(0, 1)).filter(
-					(hash): hash is Sha256 => !!hash
-				)
-			),
-		standingHashes = new Set<string>([
-			...(await Promise.all(Object.values(plan.rest).map((im) => cellHash(im!)))),
-			...required(plan.restAnim),
-			...(plan.restAnim === DEFAULT_MOVE ? required(DEFAULT_MOVE) : [])
-		]);
+		standingHashes = await requiredSetupHashes(project, plan),
+		standingViews = new Set(Object.values(plan.rest));
+	const failedStanding = new Set<string>();
 	let next = 0,
 		failure: { error: unknown } | undefined;
 	// Bound prepared work by the largest supported plan; the shared queue applies the actual account and busy-account limits.
@@ -280,11 +316,13 @@ export async function setupCharacter(
 						[hash, im] = frames[index];
 					try {
 						const k = await joints(im, true, undefined, spec.activityScope);
-						if (!k && (standingViews.has(im) || standingHashes.has(hash)))
+						if (!k && (standingHashes.has(hash) || standingViews.has(im))) {
+							failedStanding.add(hash);
 							throw new LocalizedError(
-								'PixelLab could not find all 18 valid joints on a standing frame. Existing artwork is unchanged; redraw that frame in Fix frames or choose a clearer standing view, then resume setup.',
+								'PixelLab could not find all 18 valid joints on a standing frame.',
 								'setup.errors.jointsMissing'
 							);
+						}
 						if (failure) return;
 						const request = routes.estimateSkeleton(png(await b64(skeletonInput(im).image)));
 						if (failure) return;
@@ -310,7 +348,14 @@ export async function setupCharacter(
 			}
 		)
 	);
-	if (failure) throw failure.error;
+	if (failure) {
+		const { error } = failure;
+		if (error instanceof LocalizedError && error.translation.key === 'setup.errors.jointsMissing')
+			throw new LocalizedError(error.message, error.translation.key, {
+				hashes: [...failedStanding]
+			});
+		throw error;
+	}
 	provenance.push(...observations);
 	const { id, record } = await register(saved, plan, spec, progress);
 	provenance.push(record);
@@ -337,7 +382,11 @@ export async function setupCharacter(
 			);
 		}
 	await db.updateCharacter(spec.projectId, blobs, (current: StoredProject | undefined) => {
-		if (!current || current.manifest.rig.baseHash !== spec.baseHash)
+		if (
+			!current ||
+			rigArtworkVersion(current.manifest.rig, current.character) !==
+				rigArtworkVersion(rec.manifest.rig, rec.character)
+		)
 			throw new LocalizedError(
 				'The character changed during setup. Its current work has been kept.',
 				'setup.errors.characterChanged'

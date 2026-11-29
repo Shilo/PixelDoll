@@ -1833,7 +1833,7 @@
 					startLoading ||
 					endLoading ||
 					(!review && !!addAccess.error) ||
-					(!!settingUp.spec && !settingUp.done) ||
+					(!!settingUp.spec && !settingUp.done && !settingUp.error) ||
 					(!needsConnection && tierBlocked(requiredTier))}
 				aria-describedby={[
 					tierBlocked(requiredTier) ? 'move-action-tier' : '',

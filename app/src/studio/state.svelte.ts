@@ -3327,11 +3327,16 @@ async function withItemStep<T>(
 export async function replaceFrames(prepared: PreparedFrames, name: string) {
 	const request = openRequest,
 		{ projectId, plan } = prepared;
+	assertSetupIdle(projectId);
 	const { step } = await withItemStep(
 		projectId,
 		plan.itemId,
 		message('fixFrames.title'),
-		async (beforeWrite) => (await framesModule()).saveFrames(prepared, beforeWrite)
+		async (beforeWrite) => {
+			const frames = await framesModule();
+			assertSetupIdle(projectId);
+			return frames.saveFrames(prepared, beforeWrite);
+		}
 	);
 	await refreshSaved(projectId, request);
 	if (step)
@@ -3381,6 +3386,7 @@ export async function restoreFrames(projectId: string, itemId: string) {
 	const request = openRequest;
 	try {
 		await flushSave();
+		assertSetupIdle(projectId);
 		const { result: count, step } = await withItemStep(
 			projectId,
 			itemId,
@@ -6361,6 +6367,10 @@ let setupRunning = $state(false),
 	setupRevision = 0;
 /** A setup (perhaps one resumed from a closed tab) runs here, so another cannot start yet. */
 export const setupBusy = () => setupRunning;
+export function assertSetupIdle(projectId: string) {
+	if (settingUp.spec?.projectId === projectId && !settingUp.done && !settingUp.error)
+		throw new LocalizedError('Wait for setup to finish.', 'directionsSheet.waitForGeneration');
+}
 export async function startSetup(spec: SetupSpec, announce = true) {
 	if (hmrReloading) return;
 	if (setupRunning) {

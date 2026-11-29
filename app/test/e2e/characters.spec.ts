@@ -3174,9 +3174,12 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 		.setInputFiles({ name: 'hero.zip', mimeType: 'application/zip', buffer: Buffer.from(data) });
 	await page.getByRole('switch', { name: 'Review pose setup after import' }).check();
 	await page.getByRole('button', { name: 'Import character', exact: true }).click();
-	await expect(page.getByRole('dialog')).toContainText('0.35 gens estimated');
+	await expect(page.getByRole('button', { name: /^Set up.*0.35 gens$/ })).toBeEnabled();
 	await expect(page.getByLabel('Existing appearance')).toHaveValue('red hair, blue coat and boots');
 	await page.getByRole('button', { name: /^Set up.*0.35 gens$/ }).click();
+	const connection = page.getByRole('dialog', { name: 'Connect PixelLab' });
+	await expect(connection).toContainText('Connecting starts generation for Rig parity fixture.');
+	await expect(connection.getByRole('button', { name: /^Connect/ })).toContainText('0.35 gens');
 	await page
 		.getByLabel('Paste your Secret API key', { exact: true })
 		.fill('test-only-not-a-real-key');
@@ -3214,7 +3217,9 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await page.locator('.project-btn').click();
 	await page.getByRole('menuitem', { name: 'Set up character…', exact: true }).click();
 	const setup = page.getByRole('dialog', { name: 'Set up character', exact: true });
-	await expect(setup).toContainText('0.25 gens estimated');
+	await expect(
+		setup.getByRole('button', { name: /^Reconnect to PixelLab.*0.25 gens$/ })
+	).toBeEnabled();
 	await expect(setup.getByRole('combobox', { name: 'Standing reference' })).toHaveCount(0);
 	const appearance = setup.getByRole('textbox', { name: /Existing appearance/ });
 	await expect(appearance).toHaveValue('red hair, blue coat and boots');
@@ -3229,10 +3234,7 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	// Setting up a rigged character again only reconnects it: no joint check, and every pose, anchor and skeleton stays.
 	const rigged = await read(),
 		checks = posts.filter((p) => p.path.endsWith('/estimate-skeleton')).length;
-	await expect(setup).toContainText(
-		'Reconnecting keeps every pose, item fit and frame as they are. 0.25 gens estimated'
-	);
-	await setup.getByRole('button', { name: /^Set up.*0.25 gens$/ }).click();
+	await setup.getByRole('button', { name: /^Reconnect to PixelLab.*0.25 gens$/ }).click();
 	await expect(setup).toContainText(
 		'Ready. You can add equipment and moves fitted to this character.',
 		{ timeout: 30_000 }

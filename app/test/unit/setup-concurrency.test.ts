@@ -5,7 +5,7 @@ import type { JobRec } from '../../src/lib/pixellab/queue.ts';
 import type { Req } from '../../src/lib/pixellab/routes.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import type { SetupPlan } from '../../src/lib/rig/setup.ts';
-import type { Keypoint, Sha256 } from '../../src/lib/rig/rig.ts';
+import { cellHash, type Keypoint, type Sha256 } from '../../src/lib/rig/rig.ts';
 import type { Project, Provenance } from '../../src/lib/store/manifest.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
 import {
@@ -78,7 +78,7 @@ async function fixture(count: number) {
 	for (let index = 0; index < count; index++) {
 		const image = makeImg(64, 64);
 		image.data.set([index % 256, Math.floor(index / 256), 90, 255], 0);
-		frames.set(`sha256:${index.toString(16).padStart(64, '0')}`, image);
+		frames.set(await cellHash(image), image);
 	}
 	const rest = Object.fromEntries(
 		['south', 'east', 'north', 'west'].map((direction) => [
@@ -156,6 +156,16 @@ async function fixture(count: number) {
 	);
 	return { spec, plan, records, saved: () => saved };
 }
+
+test('an increased setup quote stops before buying checks or registration', async () => {
+	const f = await fixture(2);
+	mocks.b64.mockImplementation(async (image: Img) => btoa(String(frameId(image))));
+	await expect(setupCharacter({ ...f.spec, approvedGens: 0.25 }, () => {})).rejects.toMatchObject({
+		translation: { key: 'setup.errors.priceChanged' }
+	});
+	expect(mocks.joints).not.toHaveBeenCalled();
+	expect(mocks.run).not.toHaveBeenCalled();
+});
 
 test('411 distinct setup checks use a bounded window and preserve every frame, keypoint and provenance association', async () => {
 	const f = await fixture(411),
@@ -329,6 +339,8 @@ test('setup keeps identical cached provenance requests and resume-safe flags whe
 	await setupCharacter(f.spec, () => {});
 	const requests = mocks.run.mock.calls.map((call) => structuredClone(call));
 	const provenance = structuredClone(mocks.attach.mock.calls[0][3]);
+	const { project } = await mocks.load();
+	mocks.load.mockResolvedValue({ rec: f.saved(), project });
 	mocks.run.mockClear();
 	mocks.attach.mockClear();
 	await setupCharacter(f.spec, () => {});

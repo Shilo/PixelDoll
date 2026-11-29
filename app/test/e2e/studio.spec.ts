@@ -7783,7 +7783,7 @@ test('the priced rig setup preflight names a move it will skip for an empty fram
 	await page.locator('.project-btn').click();
 	await page.getByRole('menuitem', { name: 'Set up character…', exact: true }).click();
 	const setup = page.getByRole('dialog', { name: 'Set up character', exact: true });
-	await expect(setup).toContainText(/unique body frames · [\d.]+ gens estimated/);
+	await expect(setup).toContainText(/\d+ body frames to check before registration/);
 	await expect(
 		setup.getByText(
 			'Cross punch will be skipped: each has an empty frame, so nothing is spent on it. Fix those frames or make the moves again to animate items on them.',

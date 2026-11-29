@@ -31,7 +31,15 @@ import { pendingStateName, stateCaptureNameIssue } from './moveActions.svelte.ts
 import { fromApi, stateClipName } from '../lib/rig/poses.ts';
 import { moveLabel } from './model.ts';
 import { withClipWriteLock } from './clipName.ts';
-import { doc, flushSave, openProject, syncStoredProject, toast, ui } from './state.svelte.ts';
+import {
+	assertSetupIdle,
+	doc,
+	flushSave,
+	openProject,
+	syncStoredProject,
+	toast,
+	ui
+} from './state.svelte.ts';
 import {
 	stateAttempts,
 	stateContinuationBatches,
@@ -636,6 +644,7 @@ export async function startState(
 
 async function beginState(prepared: PreparedState, token: string, riding: boolean) {
 	const { projectId, source: sourceFrame, id, description, model, reference } = prepared;
+	assertSetupIdle(projectId);
 	if (prepared.keyRevision !== getKeyRevision()) throw changed();
 	const fresh = await prepareState(
 		projectId,
@@ -1005,6 +1014,7 @@ export async function saveState(review: StateReview, riding = false): Promise<vo
 
 async function publishState(review: StateReview, riding: boolean): Promise<void> {
 	const { projectId, id } = review;
+	assertSetupIdle(projectId);
 	assertSelected(projectId);
 	await flushSave();
 	const { rec, project } = await loadProject(projectId);

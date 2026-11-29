@@ -22,6 +22,7 @@ import { paddedPoses, poseBatches, rawClip } from '../../src/lib/rig/clips.ts';
 import { itemRoute, padOf, planItem, posable } from '../../src/lib/items/items.ts';
 import { baseCell, defaultMethod } from '../../src/lib/items/run.ts';
 import { coverage } from '../../src/studio/itemRoute.ts';
+import { setupRecoveryChoices } from '../../src/studio/setup.ts';
 import { Queue, type JobRec } from '../../src/lib/pixellab/queue.ts';
 
 const pose = (dx = 0): Keypoint[] =>
@@ -64,6 +65,36 @@ async function source() {
 		)
 	).project;
 }
+
+test('standing recovery rejects alternatives that retain any of the failed images', async () => {
+	const project = await source();
+	const { animations } = project.manifest.rig;
+	const cells = project.manifest.items[0].layers[0].cells!;
+	const first = cells.default.south![0]!;
+	const variant = async (red: number) => {
+		const image = structuredClone(project.images.get(first)!);
+		const pixel = image.data.findIndex((value, i) => i % 4 === 3 && value === 255);
+		image.data[pixel - 3] = red;
+		const hash = await cellHash(image);
+		project.images.set(hash, image);
+		return hash;
+	};
+	const second = await variant(125),
+		clear = await variant(150);
+	cells.default.east = [second];
+	for (const [id, east] of [
+		['partial-fix', second],
+		['clear-pose', clear]
+	] as const) {
+		animations.push({ id, kind: 'state', cells: 1, loop: false, frames: [{ cell: 0, ms: 100 }] });
+		cells[id] = { south: [clear], east: [east], north: [clear], west: [clear] };
+	}
+	await expect(
+		setupRecoveryChoices(project, ['partial-fix', 'clear-pose'], [first, second])
+	).resolves.toEqual(['clear-pose']);
+	project.manifest.rig.rest = { east: { image: second, keypoints: [] } };
+	await expect(setupRecoveryChoices(project, ['clear-pose'], [second])).resolves.toEqual([]);
+});
 
 test('setting up an import keeps the exact generated move poses, skeletons, and anchors', async () => {
 	const project = await source();

@@ -13,7 +13,13 @@ export const formDrafts: {
 		method?: import('../lib/items/items.ts').Method;
 	};
 	character?: CharacterDraft;
-	setup?: { projectId: string; looks: string; restAnim: string; failedReference?: string };
+	setup?: {
+		projectId: string;
+		looks: string;
+		restAnim: string;
+		failedReference?: string;
+		recoveryAlternates?: string[];
+	};
 	move?: {
 		projectId: string;
 		reopen?: true;
