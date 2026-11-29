@@ -2590,6 +2590,19 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	await disclosure.click();
 	await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
 	await expect(hiddenShortcut).toHaveAttribute('aria-current', 'true');
+	const note = list.locator('.not-shown-note');
+	await expect(note).toBeHidden();
+	await list.evaluate((element) => {
+		element.scrollTop = element.scrollHeight;
+	});
+	const listY = (await list.boundingBox())!.y;
+	expect(Math.abs((await disclosure.boundingBox())!.y - listY)).toBeLessThanOrEqual(1);
+	await expect(disclosure).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
+	const reopened = (await disclosure.boundingBox())!;
+	expect(Math.abs(reopened.y - listY)).toBeLessThanOrEqual(1);
+	expect((await note.boundingBox())!.y).toBeGreaterThanOrEqual(reopened.y + reopened.height);
 	await list.evaluate((element) => {
 		element.scrollTop = element.querySelector<HTMLElement>(
 			'section[data-own]:last-of-type'
@@ -2603,7 +2616,6 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	await expect(hiddenShortcut).toHaveAttribute('aria-current', 'true');
 	await hiddenShortcut.click();
 	await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
-	const note = list.locator('.not-shown-note');
 	expect(await note.evaluate((element) => element.clientHeight)).toBeLessThanOrEqual(
 		await note.evaluate((element) => Math.ceil(parseFloat(getComputedStyle(element).lineHeight)))
 	);

@@ -820,7 +820,8 @@
 }
 /* Not shown: a quiet disclosure under the shown slots, with compact rows that Show or drag back into the list. */
 .not-shown {
-	margin: 0 0 12px;
+	/* Include the trailing space in the section height measured by the list spacer. */
+	padding-bottom: 12px;
 }
 .not-shown-toggle {
 	display: flex;
