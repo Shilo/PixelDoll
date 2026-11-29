@@ -143,7 +143,8 @@
 		queueQuickFit(
 			doc.id,
 			anim.id,
-			missing.map((item) => item.id),
+			// Only the items this offer fits: an unrelated item already queued on the move must not cancel the click.
+			[...poseItems],
 			poseOffer.specs,
 			poseTier
 		);
