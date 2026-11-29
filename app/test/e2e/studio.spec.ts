@@ -536,6 +536,8 @@ async function expectGenerationTileGeometry(tile: Locator, running = true) {
 			time = element.querySelector('.generation-time')!,
 			ring = element.querySelector('.generation-ring')?.getBoundingClientRect(),
 			percent = element.querySelector('.generation-percent')?.getBoundingClientRect();
+		const art = element.querySelector('.tile-art')!.getBoundingClientRect(),
+			draftArt = element.querySelector('.generation-artwork')!.getBoundingClientRect();
 		const line = (node: Element) => {
 			const box = node.getBoundingClientRect(),
 				style = getComputedStyle(node);
@@ -555,6 +557,8 @@ async function expectGenerationTileGeometry(tile: Locator, running = true) {
 		return {
 			height: rect.height,
 			width: rect.width,
+			artSize: [art.width, art.height],
+			draftArtSize: [draftArt.width, draftArt.height],
 			emptyHeight: emptyRect.height,
 			emptyWidth: emptyRect.width,
 			left: rect.left,
@@ -587,6 +591,7 @@ async function expectGenerationTileGeometry(tile: Locator, running = true) {
 	expect(bounds.height).toBe(112);
 	expect(bounds.height).toBe(bounds.emptyHeight);
 	expect(bounds.width).toBeCloseTo(bounds.emptyWidth, 1);
+	expect(bounds.draftArtSize).toEqual(running ? [12, 12] : bounds.artSize);
 	for (const line of [bounds.name, bounds.time]) {
 		expect(line.height).toBeCloseTo(line.lineHeight, 1);
 		expect(line.whiteSpace).toBe('nowrap');

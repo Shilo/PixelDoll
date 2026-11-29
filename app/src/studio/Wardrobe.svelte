@@ -19,14 +19,7 @@
 	import { experience } from './experience/state.svelte.ts';
 	import { edgeFade, stickyFade } from '@shilo/bronze-ui/svelte';
 	import { scrollToSection, sectionInView, stickyTopOf } from './sectionScroll.ts';
-	import {
-		crop,
-		HEALTH_LABEL,
-		healthOf,
-		missingFramesNote,
-		notShownIn,
-		unfitText
-	} from './model.ts';
+	import { HEALTH_LABEL, healthOf, missingFramesNote, notShownIn, unfitText } from './model.ts';
 	import { itemKey } from '../lib/equipment/copy.ts';
 	import { matchesSearch } from '../lib/search/match.ts';
 	import { ownedItemKeys, type SharedItem } from '../lib/equipment/shared.ts';
@@ -87,6 +80,7 @@
 	import Sprite from './Sprite.svelte';
 	import GroupIcon from './GroupIcon.svelte';
 	import SharedThumb from './SharedThumb.svelte';
+	import { croppedThumbnail, fitCroppedThumbnail } from './experience/thumbnails.svelte.ts';
 	import ItemMenu from './ItemMenu.svelte';
 	import ItemChoiceMenu from './ItemChoiceMenu.svelte';
 	import PopoverArrow from './PopoverArrow.svelte';
@@ -1276,7 +1270,8 @@
 										(it) => it.id === x.draft.spec.id
 									)}
 									{@const firstFrame = store.results[x.draft.spec.id]?.thumbnail}
-									{@const thumbnail = firstFrame ? crop(firstFrame) : null}
+									{@const thumbnail = firstFrame ? croppedThumbnail(firstFrame) : null}
+									{@const draftArtSize = x.phase === 'running' ? 12 : artSize}
 									<!-- a draft tile wears the draft like a saved item (display only, while it loads or awaits review) -->
 									<div
 										class="tile-wrap hover-actions"
@@ -1314,19 +1309,19 @@
 											}}
 										>
 											<span class="bu-tile-art tile-art" aria-hidden="true">
-												<span class="generation-artwork" class:generating={x.phase === 'running'}>
+												<span
+													class={['generation-artwork', { generating: x.phase === 'running' }]}
+													style:--draft-art-size="{draftArtSize}px"
+												>
 													{#if thumbnail}<Sprite
 															img={thumbnail}
-															k={1}
-															w={thumbnail.w}
-															h={thumbnail.h}
-															fitToBox
+															{...fitCroppedThumbnail(draftArtSize, thumbnail, ui.dpr)}
 															label={x.input.name}
 														/>
 													{:else if preview && previewItem}<Thumb
 															project={preview}
 															item={previewItem}
-															box={x.phase === 'running' ? 12 : 40}
+															box={draftArtSize}
 														/>
 													{:else if x.phase === 'failed'}<CircleAlert size={24} />
 													{:else if x.phase !== 'running'}<GroupIcon
@@ -1406,7 +1401,7 @@
 												remake ? openMenu(e.currentTarget.parentElement!) : addShared(x)}
 										>
 											<span class="bu-tile-art tile-art" aria-hidden="true" {@attach lazyArt(key)}
-												>{#if seen.has(key)}<SharedThumb entry={x} />{/if}</span
+												>{#if seen.has(key)}<SharedThumb entry={x} box={artSize} />{/if}</span
 											><span class="bu-tile-label tile-name">{x.item.name}</span>
 											<TileMarks {marks} />
 										</button>

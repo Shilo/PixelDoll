@@ -3,6 +3,7 @@
 	import type { Item, Project } from '../lib/store/manifest.ts';
 	import { crop, thumbCell } from './model.ts';
 	import { ui } from './state.svelte.ts';
+	import { fitCroppedThumbnail } from './experience/thumbnails.svelte.ts';
 	import Sprite from './Sprite.svelte';
 	import GroupIcon from './GroupIcon.svelte';
 	// `box`: a square art box in CSS px. Art that fits draws at the largest whole device-pixel scale inside it, so every
@@ -12,18 +13,10 @@
 		const c = thumbCell(project, item);
 		return c && crop(c);
 	});
-	const k = $derived(
-		im && box && im.w <= box && im.h <= box
-			? Math.max(1, Math.floor(Math.min(box / im.w, box / im.h) * ui.dpr))
-			: 0
-	);
 </script>
 
-{#if im && k}<Sprite img={im} {k} w={im.w} h={im.h} label={item.name} />{:else if im}<Sprite
+{#if im}<Sprite
 		img={im}
-		k={1}
-		w={im.w}
-		h={im.h}
-		fitToBox
+		{...fitCroppedThumbnail(box, im, ui.dpr)}
 		label={item.name}
 	/>{:else}<GroupIcon group={item.slot} surface="thumbnail" />{/if}

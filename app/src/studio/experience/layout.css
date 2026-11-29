@@ -971,12 +971,10 @@
 .generation-artwork {
 	display: grid;
 	place-items: center;
-	width: 40px;
-	height: 40px;
+	width: var(--draft-art-size);
+	height: var(--draft-art-size);
 }
 .generation-artwork.generating {
-	width: 12px;
-	height: 12px;
 	overflow: hidden;
 }
 .generation-artwork.generating svg {

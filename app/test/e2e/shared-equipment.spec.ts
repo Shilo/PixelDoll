@@ -629,6 +629,12 @@ test('another character’s item on the same body is worn for free, survives rel
 		/^Traveling wizard hat, free from Twin, missing frames in \d+ moves?$/
 	);
 	await expect(hat).not.toHaveAttribute('aria-pressed');
+	const artSize = (tile: Locator) =>
+		tile.locator('.tile-art canvas').evaluate((canvas: HTMLCanvasElement) => {
+			const { width, height } = canvas.getBoundingClientRect();
+			return [canvas.width, canvas.height, width, height];
+		});
+	const offeredArtSize = await artSize(hat);
 	await hat.click();
 	await expect(page.locator('.bu-toast')).toContainText(
 		'Copied Traveling wizard hat from Twin. No generations used.'
@@ -641,6 +647,7 @@ test('another character’s item on the same body is worn for free, survives rel
 		.and(ownTile(page));
 	await expect(own).toHaveAttribute('aria-pressed', 'true');
 	await expect(own).toHaveAttribute('data-selected');
+	expect(await artSize(own)).toEqual(offeredArtSize);
 	await expect(tiles).toHaveCount(2);
 	await expect(tiles.filter({ hasText: 'Traveling wizard hat' })).toHaveCount(0);
 	// The copy's details credit the character it was made for.
