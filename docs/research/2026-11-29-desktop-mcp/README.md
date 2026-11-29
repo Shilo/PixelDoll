@@ -100,6 +100,8 @@ The updated isolated Windows integration test passed in 39.7 seconds, including 
 
 The hardened pair also passed new cold runs in the Codex Desktop bundled app-server, Gemini CLI 0.52.0 on pinned Node 24.22.1, and OpenCode 2.2.6. Each returned the same PNG bytes. The app-server exited cleanly with no stderr diagnostic on the rerun. Gemini and OpenCode sent the image to deterministic localhost providers. The production companion listed all 25 tools in 154 ms without starting Studio.
 
+The hardening browser run passed 324 of 505 cases. During that run, a hot update split Studio between `state.svelte.ts?t=1795982283891` and the unversioned URL imported by the tests. The latter saw a separate empty store. The final Vite change strips the automation graph from ordinary dev as well as production. The fresh run of `npm run e2e -- --all --last-failed --workers=3` passed all 181 affected cases. A fresh dev-server probe confirmed the ordinary entry and queue did not reference automation and Studio imported the canonical state module. The final production comparison matched every raw size and precache entry, and 170 byte-level checks passed. Gzip differed by 35 bytes in aggregate from the reference build with different release metadata and a different build UUID.
+
 ### Not verified
 
 - The production installer in a fresh Windows profile, the interactive installer and shortcuts, the delete-data option, and release signing. The isolated NSIS exercise used a separate test identifier and the installed WebView2 runtime.
