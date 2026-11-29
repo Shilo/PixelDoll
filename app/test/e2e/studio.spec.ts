@@ -3176,7 +3176,7 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 
 	const before = await stage();
 	await equipmentMode(page, 'Colors');
-	// The Colors rail lists Current colors, then exactly the worn sections in Wardrobe's order, and both follows and
+	// The Colors rail lists Colors in use, then exactly the worn sections in Wardrobe's order, and both follows and
 	// drives the list.
 	const colorsList = page.locator('.color-sections');
 	const colorsRail = page.getByRole('navigation', { name: 'Color categories', exact: true });
@@ -3195,7 +3195,7 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	expect(
 		await colorTabs.evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute('aria-label')))
 	).toEqual([
-		'Current colors',
+		'Colors in use',
 		'Character',
 		'Wizard hat',
 		'Messy brown hair',
@@ -3253,8 +3253,8 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	);
 	step('recolor changes the stage pixels');
 
-	// Current colors: a tile shows its material's color and opens the same choices in place, open while comparing.
-	await colorTab('Current colors').click();
+	// Colors in use: a tile shows its material's color and opens the same choices in place, open while comparing.
+	await colorTab('Colors in use').click();
 	const capeTile = colorsList
 		.locator('.colors-overview')
 		.getByRole('button', { name: 'Red cape: Cloth', exact: true });
@@ -3267,8 +3267,23 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	await capeTile.click();
 	const colorPicker = page.getByRole('dialog', { name: 'Red cape: Cloth', exact: true });
 	await expect(colorPicker.getByRole('radio', { checked: true })).toBeFocused();
+	// Original, the presets and the well wrap in rows of five, with no gap left at the end of a row.
+	expect(
+		await colorPicker.locator('.swatch').evaluateAll((swatches) => {
+			const rows = new Map<number, number>();
+			for (const swatch of swatches) {
+				const top = Math.round(swatch.getBoundingClientRect().top);
+				rows.set(top, (rows.get(top) ?? 0) + 1);
+			}
+			return [...rows.values()];
+		})
+	).toEqual([5, 5, 4]);
+	const overviewCount = colorsList.locator('.colors-overview .bu-section-count > [aria-hidden]');
+	const changedBefore = Number(await overviewCount.textContent());
 	await colorPicker.getByRole('radio', { name: 'moss', exact: true }).click();
 	await expect.poll(capeRamp).not.toBe(capeBefore);
+	// The changed count follows: in Colors in use and in the item's own header.
+	await expect(overviewCount).toHaveText(String(changedBefore + 1));
 	await expect(colorPicker).toBeVisible();
 	await expect(
 		colorsList
@@ -3293,7 +3308,7 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	await expect.poll(capeRamp).toBe(mossRamp);
 	await page.getByRole('button', { name: /^Undo/ }).click();
 	await expect.poll(capeRamp).toBe(capeBefore);
-	step('Current colors tiles recolor in place from their own picker');
+	step('Colors in use tiles recolor in place from their own picker');
 
 	// The custom picker previews while it is dragged, but only its close adds one undo step.
 	const pickWell = page.locator('.colors .swatch.pick').first();

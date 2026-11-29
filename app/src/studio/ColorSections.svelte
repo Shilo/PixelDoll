@@ -56,7 +56,9 @@
 							mats,
 							names: itemMaterialNames(it, mats, m),
 							free: mats.some((x) => !x.linkTo),
-							changed: mats.some((x) => doc.variants[x.id] !== undefined)
+							changed: mats.some((x) => doc.variants[x.id] !== undefined),
+							/** Materials whose color is changed from their default (Original or saved color). */
+							changedCount: mats.filter((x) => doc.variants[x.id] !== undefined).length
 						};
 					})
 					.filter((s) => s.mats.length)
@@ -89,6 +91,7 @@
 	let overviewCurrent = $state(false);
 	const allMats = $derived(sections.flatMap((s) => s.mats));
 	const anyChanged = $derived(sections.some((s) => s.changed));
+	const changedTotal = $derived(sections.reduce((n, s) => n + s.changedCount, 0));
 	const anyFree = $derived(sections.some((s) => s.free));
 	/** The ramp a material shows now: its color (followed through a link, the picker's preview included) or its own. */
 	function rampNow(mat: Material) {
@@ -252,10 +255,10 @@
 							{t('colorSections.currentColors')}
 						</h3>
 						<span class="bu-section-count"
-							><span aria-hidden="true">{formatNumber(allMats.length)}</span><span class="sr"
-								>{t('colorSections.materialCount', {
-									count: allMats.length,
-									n: formatNumber(allMats.length)
+							><span aria-hidden="true">{formatNumber(changedTotal)}</span><span class="sr"
+								>{t('colorSections.changedCount', {
+									count: changedTotal,
+									n: formatNumber(changedTotal)
 								})}</span
 							></span
 						>
@@ -325,10 +328,12 @@
 													pickerFor = mat.id;
 													pickerProject = doc.id;
 												}}
-												><span class="swatch color-tile-ramp" aria-hidden="true"
+												><span class="color-tile-ramp" aria-hidden="true"
 													>{#each rampNow(mat) as c, i (i)}<i style:background={c}></i>{/each}</span
 												><span class="bu-tile-label color-tile-name" aria-hidden="true"
-													>{#if mat.linkTo}<Link size={10} />{/if}{s.names[mi]}</span
+													>{#if mat.linkTo}<Link size={10} />{/if}<span class="color-tile-label"
+														>{s.names[mi]}</span
+													></span
 												></button
 											>
 										</li>
@@ -364,6 +369,14 @@
 						{#if s.unworn}<span class="muted small not-worn" id="colors-status-{s.it.id}"
 								>{t('colorSections.notWorn')}</span
 							>{/if}
+						<span class="bu-section-count"
+							><span aria-hidden="true">{formatNumber(s.changedCount)}</span><span class="sr"
+								>{t('colorSections.changedCount', {
+									count: s.changedCount,
+									n: formatNumber(s.changedCount)
+								})}</span
+							></span
+						>
 						{#if s.changed}
 							<button
 								class="bu-action section-action"
@@ -436,12 +449,13 @@
 									data-color-rail-overview
 									data-trail="colors.railOverview"
 									aria-label={t('colorSections.currentColors')}
+									data-filled={anyChanged || undefined}
 									aria-current={overviewCurrent ? 'true' : undefined}
 									tabindex={overviewCurrent ? 0 : -1}
 									onclick={() => void showOverview()}
 									><Palette size={24} aria-hidden="true" /><span class="bu-rail-label"
 										>{t('colorSections.currentColors')}</span
-									></button
+									><i class="bu-rail-dot" aria-hidden="true"></i></button
 								>
 							</li>{/if}
 						{#each matched as s (s.it.id)}
@@ -450,6 +464,7 @@
 									class="bu-action slot-tab"
 									data-variant="rail"
 									data-color-rail={s.it.id}
+									data-filled={s.changed || undefined}
 									aria-current={!overviewCurrent && active === s.it.id ? 'true' : undefined}
 									aria-label={s.name}
 									aria-describedby={s.unworn ? `colors-status-${s.it.id}` : undefined}
@@ -457,7 +472,7 @@
 									onclick={() => void show(s.it.id)}
 									><GroupIcon group={s.it.slot} surface="rail" /><span class="bu-rail-label"
 										>{s.name}</span
-									></button
+									><i class="bu-rail-dot" aria-hidden="true"></i></button
 								>
 							</li>
 						{/each}

@@ -399,9 +399,9 @@
 		"resetCharacterColors": "Atur ulang warna karakter",
 		"titleResetToOriginalColors": "Kembalikan warna asli",
 		"wearSomethingToChangeItsColors": "Kenakan item untuk mengubah warnanya.",
-		"currentColors": "Warna saat ini",
-		"materialCount": {
-			"other": "{n} material"
+		"currentColors": "Warna yang dipakai",
+		"changedCount": {
+			"other": "{n} warna diubah"
 		},
 		"resetAllColors": "Atur ulang semua warna",
 		"randomAllColors": "Acak semua warna",

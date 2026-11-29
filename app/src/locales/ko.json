@@ -399,9 +399,9 @@
 		"resetCharacterColors": "캐릭터 색상 초기화",
 		"titleResetToOriginalColors": "원래 색상으로 초기화",
 		"wearSomethingToChangeItsColors": "색상을 바꾸려면 아이템을 착용해 보세요.",
-		"currentColors": "현재 색상",
-		"materialCount": {
-			"other": "재질 {n}개"
+		"currentColors": "사용 중인 색상",
+		"changedCount": {
+			"other": "색상 {n}개 변경됨"
 		},
 		"resetAllColors": "모든 색상 초기화",
 		"randomAllColors": "모든 색상 무작위",

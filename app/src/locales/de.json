@@ -406,10 +406,10 @@
 		"resetCharacterColors": "Figurenfarben zurücksetzen",
 		"titleResetToOriginalColors": "Originalfarben wiederherstellen",
 		"wearSomethingToChangeItsColors": "Leg einen Gegenstand an, um seine Farben zu ändern.",
-		"currentColors": "Aktuelle Farben",
-		"materialCount": {
-			"one": "{n} Material",
-			"other": "{n} Materialien"
+		"currentColors": "Verwendete Farben",
+		"changedCount": {
+			"one": "{n} Farbe geändert",
+			"other": "{n} Farben geändert"
 		},
 		"resetAllColors": "Alle Farben zurücksetzen",
 		"randomAllColors": "Alle Farben zufällig",

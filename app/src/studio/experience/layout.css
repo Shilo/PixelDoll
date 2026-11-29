@@ -740,7 +740,7 @@
 }
 /* In a narrow list (a 320 or 360 px phone, a phone on its side) three header actions leave the title too little room:
    the visible count gives way first, while its spoken count stays. */
-.wardrobe .section-list {
+:is(.wardrobe .section-list, .color-sections) {
 	container: wardrobe-list / inline-size;
 }
 @container wardrobe-list (max-width: 250px) {
@@ -832,41 +832,65 @@
 	padding: 0;
 	list-style: none;
 }
+/* The ramp in use fills the tile edge to edge above a one-line name band; the tile's own rim and radius frame both. */
 .color-tile {
 	justify-content: flex-start;
-	gap: 3px;
+	gap: 0;
 	width: 64px;
 	height: 56px;
-	padding: 5px 4px 3px;
+	padding: 0;
+	overflow: hidden;
 }
-/* A swatch's ramp at the tile's width. */
-.color-tile .color-tile-ramp {
+.color-tile-ramp {
+	display: flex;
 	flex: none;
 	width: 100%;
-	height: 20px;
+	height: 36px;
+}
+.color-tile-ramp > i {
+	flex: 1;
 }
 .color-tile-name {
-	display: -webkit-box;
-	white-space: normal;
-	overflow-wrap: anywhere;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
-	line-clamp: 2;
-	font-size: 10px;
-	line-height: 1.15;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 2px;
+	width: 100%;
+	height: 18px;
+	padding: 0 4px;
+	font-size: 11px;
+	line-height: 14px;
 }
 .color-tile-name > svg {
-	display: inline;
-	margin-right: 2px;
-	vertical-align: -1px;
+	flex: none;
 }
+.color-tile-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+/* As wide as five swatches (Original, then the presets and the well wrap in rows of five), so no row leaves a gap. The
+   title wraps inside that width rather than widening it. */
 .studio-app .color-picker.menu {
-	width: min(300px, calc(100vw - 16px));
+	width: max-content;
+	max-width: calc(100vw - 16px);
+}
+.color-picker .swatches {
+	max-width: calc(5 * 44px + 4 * 6px);
+}
+@media (pointer: coarse) {
+	.color-picker .swatches {
+		max-width: calc(5 * 48px + 4 * 6px);
+	}
 }
 .color-picker .menu-surface {
 	padding: 10px 12px 12px;
 }
 .color-picker-title {
+	width: 0;
+	min-width: 100%;
+	overflow-wrap: anywhere;
 	margin: 0 0 8px;
 	font-weight: 600;
 	font-size: var(--fs-sm);

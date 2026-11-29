@@ -406,8 +406,11 @@
 		"resetCharacterColors": "Reset character colors",
 		"titleResetToOriginalColors": "Reset to original colors",
 		"wearSomethingToChangeItsColors": "Wear something to change its colors.",
-		"currentColors": "Current colors",
-		"materialCount": { "one": "{n} material", "other": "{n} materials" },
+		"currentColors": "Colors in use",
+		"changedCount": {
+			"one": "{n} color changed",
+			"other": "{n} colors changed"
+		},
 		"resetAllColors": "Reset all colors",
 		"randomAllColors": "Random all colors",
 		"materialOf": "{owner}: {material}"
