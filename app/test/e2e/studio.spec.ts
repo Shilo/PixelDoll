@@ -13195,8 +13195,9 @@ test('item tiles open their own menu by ⋮, right-click and Shift+F10, and Esca
 	// A press on a tile while the menu is open only dismisses the menu: it never also wears or takes off that tile.
 	const helmet = head.getByRole('button', { name: /^Steel helmet(,|$)/ });
 	const helmetWorn = (await helmet.getAttribute('aria-pressed'))!;
-	// Center the tile first so neither the sticky Head header nor the menu anchored beside it covers its press.
-	await helmet.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+	// Head at the top of the list first: its tiles sit wholly below its header, and the hat's menu has room to open
+	// below the hat instead of beside it, over the helmet's press (Equipped above Head leaves it too little room).
+	await equipmentGroup(page, 'Head');
 	await page.mouse.move(0, 0);
 	await more.click();
 	await expect.poll(() => menuOpen(page)).toBe(true);
@@ -13612,7 +13613,8 @@ for (const width of [1280, 390])
 		const atTop = async () => {
 			await expect(list).toBeVisible();
 			await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBe(0);
-			await expect(page.locator('[data-rail="head"]')).toHaveAttribute('aria-current', 'true');
+			// Equipped sits above the first slot, so the top of the list is Equipped.
+			await expect(page.locator('[data-rail-equipped]')).toHaveAttribute('aria-current', 'true');
 		};
 		await atTop();
 		await equipmentGroup(page, 'Back');
@@ -13810,8 +13812,11 @@ test('Wardrobe lands on a category picked while closed and reveals tiles below t
 			},
 			{ key, sticky }
 		);
+	// Equipped sits above the first slot: its rail entry brings the list back to the top.
+	const equippedRail = rail.locator('[data-rail-equipped]');
+	await equippedRail.click();
 	await expect(list).toHaveJSProperty('scrollTop', 0);
-	expect(await atTop(keys[0]), 'first header at rest').toBe(true);
+	await expect(equippedRail).toHaveAttribute('aria-current', 'true');
 	for (const [index, key] of keys.entries()) {
 		const shortcut = railButtons.nth(index);
 		await shortcut.click();
@@ -13820,7 +13825,7 @@ test('Wardrobe lands on a category picked while closed and reveals tiles below t
 		await list.evaluate((element) => (element.scrollTop += 16));
 		expect(await atTop(key, true), `${key} while scrolling`).toBe(true);
 	}
-	await railButtons.first().click();
+	await equippedRail.click();
 	await expect(list).toHaveJSProperty('scrollTop', 0);
 	await equipmentGroup(page, 'Back');
 	await equipmentMode(page, 'Colors');
