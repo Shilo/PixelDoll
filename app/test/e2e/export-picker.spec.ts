@@ -541,7 +541,7 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 	).toBeNull();
 	await expect(connect.getByLabel('Paste your Secret API key', { exact: true })).toBeEmpty();
 	expect(copyRequests).toEqual([]);
-	await expect(connect.getByRole('checkbox', { name: 'Remember on this device' })).toHaveCount(0);
+	await expect(connect.getByRole('switch', { name: 'Remember on this device' })).toHaveCount(0);
 	await connect.getByLabel('Paste your Secret API key', { exact: true }).fill(copyKey);
 	await connect.getByRole('button', { name: 'Connect', exact: true }).click();
 	await expect(connect).toBeHidden();
@@ -710,9 +710,14 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 		buffer: archive
 	});
 	await expect(copy.locator('.workspace-banner')).toBeVisible();
-	// A backup carries no view: open Workspace Alpha in Top-down the way a person would.
-	await copy.getByRole('button', { name: /^Workspace Alpha / }).click();
-	await copy.getByRole('button', { name: 'Customize Workspace Alpha', exact: true }).last().click();
+	// A backup carries no view. Select Workspace Alpha if the copy opened on a different character.
+	const characters = copy.getByRole('complementary', { name: 'Your characters', exact: true });
+	const alpha = characters.getByRole('button', { name: /^Workspace Alpha / });
+	await expect(characters.getByRole('button', { name: /^Customize / })).toBeEnabled();
+	await expect(alpha).toBeVisible();
+	if ((await alpha.getAttribute('aria-pressed')) === 'false') await alpha.click();
+	await expect(alpha).toHaveAttribute('aria-pressed', 'true');
+	await characters.getByRole('button', { name: 'Customize Workspace Alpha', exact: true }).click();
 	await copy
 		.getByRole('group', { name: 'Character view', exact: true })
 		.getByRole('button', { name: 'Top-down', exact: true })
@@ -2062,8 +2067,15 @@ test('Settings search opens the shared Export settings from the Studio menu', as
 	await page.getByRole('button', { name: 'Settings…', exact: true }).click();
 	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
 	const search = settings.getByRole('searchbox', { name: 'Search settings' });
+	// The Project folder is the only browser-dependent entry in the full Settings index.
+	const folderAvailable = await page.evaluate(
+		() => 'showDirectoryPicker' in globalThis || 'brave' in navigator
+	);
+	const placeholder = `Search (${folderAvailable ? 47 : 46})`;
+	await expect(search).toHaveAttribute('placeholder', placeholder);
 	await search.fill('no such preference');
 	await expect(settings.getByRole('status')).toHaveText('No settings match your search.');
+	await expect(search).toHaveAttribute('placeholder', placeholder);
 	await search.fill('moving attack layers');
 	await settings.getByRole('button', { name: /Moving attack layers/ }).click();
 	const actionLayers = settings.getByRole('checkbox', { name: 'Moving attack layers' });
@@ -2299,7 +2311,9 @@ for (const corruption of ['null-list', 'sparse-array'] as const)
 		);
 		await page.getByRole('button', { name: 'Export', exact: true }).click();
 		const dialog = page.getByRole('dialog');
-		await expect(dialog.locator('.notice.warn')).toContainText('Broken library character');
+		await expect(
+			dialog.locator('.bu-notice[data-size="compact"][data-tone="warning"]')
+		).toContainText('Broken library character');
 		await expect(dialog.getByRole('alert')).toHaveCount(0);
 		await dialog.getByRole('button', { name: 'Settings', exact: true }).click();
 		const walk = dialog.getByRole('checkbox', { name: 'Walk', exact: true });
@@ -2362,7 +2376,9 @@ test('invalid move names still allow artwork recovery and storage outages do not
 	});
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
 	await expect(
-		dialog.locator('.notice.warn').filter({ hasText: 'Some moves from this character' })
+		dialog
+			.locator('.bu-notice[data-size="compact"][data-tone="warning"]')
+			.filter({ hasText: 'Some moves from this character' })
 	).toBeVisible();
 	await expect(dialog.getByRole('button', { name: 'Reset export settings' })).toHaveCount(0);
 	await expect(dialog.getByRole('button', { name: 'Download artwork ZIP' })).toBeEnabled();
@@ -2406,6 +2422,12 @@ test('quick download reports a missing module, then recovers working images afte
 	expect(fields.get('details')).toContain('Download: Character ZIP');
 	expect(fields.get('details')).toContain('Message key: common.loadFailed');
 	expect(fields.get('details')).toContain('Service worker: not controlling page');
+	// The step, the import's own failure, and the presses that led there.
+	expect(fields.get('details')).toContain('Download step: builder');
+	expect(fields.get('details')).toContain('Error type: LoadError, caused by TypeError');
+	expect(fields.get('details')).toMatch(
+		/Recent actions \(newest first, time before the problem\):\n- \d+ s: press characterMenu\.download in Characters\n/
+	);
 	expect(fields.get('details')).not.toContain('Character:');
 	expect([...fields.values()].join('\n')).not.toContain('Export settings test');
 
@@ -3648,8 +3670,8 @@ test('Share popover follows the selected move, direction and Animate switch on d
 	await selectShareClip(popover, 'Everything');
 	await fixedLayout(smallLayout);
 	await expect(page.getByRole('button', { name: 'Share character' })).toBeHidden();
-	// The audio control and the panel toggle leave no room for Export here, so it moves into More. The bar still fits.
-	await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeHidden();
+	// Export keeps its place; Full screen and Audio move into More first. The bar still fits.
+	await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeVisible();
 	await headerFits();
 	await page.screenshot({ path: testInfo.outputPath('share-grid-320.png') });
 	await selectShareClip(popover, 'Walk');
@@ -3677,9 +3699,9 @@ test('Share popover follows the selected move, direction and Animate switch on d
 	await popover.getByRole('combobox', { name: 'Direction' }).selectOption('south');
 	await page.setViewportSize({ width: 320, height: 390 });
 	await expect(page.getByRole('button', { name: 'Share character' })).toBeHidden();
-	// The panel toggle and audio control leave no room for Export on a 320 px bar; Full screen stays.
-	await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeHidden();
-	await expect(page.getByRole('button', { name: 'Enter full screen', exact: true })).toBeVisible();
+	// A 320 px bar keeps Export and moves Full screen into More.
+	await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Enter full screen', exact: true })).toBeHidden();
 	await headerFits();
 	expect(
 		(await popover.boundingBox())!.y + (await popover.boundingBox())!.height
@@ -3783,7 +3805,7 @@ test('Share resets to Standing when switching characters', async ({ page, contex
 	await popover.getByRole('combobox', { name: 'Size' }).selectOption('4');
 	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
-	await page.getByRole('menuitem', { name: 'Make editable copy', exact: true }).click();
+	await page.getByRole('button', { name: 'Make editable copy', exact: true }).click();
 	await expect(page.locator('.project-btn')).toContainText('Adventurer copy');
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
 	const download = page.waitForEvent('download');
@@ -4053,7 +4075,9 @@ test('export picker has accessible categories, local icons and a native GDevelop
 	expect(apiRequests).toEqual([]);
 });
 
-test('RPG Maker walk choice updates the downloaded omissions note', async ({ page }, info) => {
+test('RPG Maker walk choice updates omissions and accepted artwork findings', async ({
+	page
+}, info) => {
 	const dev = info.config.projects.find((project) => project.name === 'browser-selftests')!.use
 		.baseURL!;
 	await page.addInitScript(() => {
@@ -4078,6 +4102,8 @@ test('RPG Maker walk choice updates the downloaded omissions note', async ({ pag
 			{ rig } = manifest,
 			body = manifest.items.find((item) => item.id === rig.baseItem)!;
 		const walk = rig.animations.find((move) => move.id === 'walk')!;
+		const vest = manifest.items.find((item) => item.id === 'vest_leather')!;
+		vest.designWarnings = ['D1 keyframe walk/south/0: 18 % gray smudges in a colorful design'];
 		rig.animations.push({ ...walk, id: 'walk-sneak' });
 		body.layers[0].cells!['walk-sneak'] = structuredClone(body.layers[0].cells!.walk);
 		const oldBase = rig.baseHash;
@@ -4089,6 +4115,16 @@ test('RPG Maker walk choice updates the downloaded omissions note', async ({ pag
 	});
 	await page.getByRole('button', { name: 'Export', exact: true }).first().click();
 	const dialog = page.getByRole('dialog');
+	await dialog.getByRole('radio', { name: 'Godot', exact: true }).check();
+	await expect(
+		dialog.getByText('Some artwork needs a check. See Export notes before using it.')
+	).toBeVisible();
+	await dialog.getByText('Export notes', { exact: true }).click();
+	await expect(
+		dialog.getByText('Leather vest (Walk facing south): The design has gray smudges', {
+			exact: true
+		})
+	).toBeVisible();
 	await dialog.getByRole('radio', { name: 'RPG Maker', exact: true }).check();
 	const walk = dialog.getByRole('combobox', { name: 'Walk move' });
 	await expect(walk).toHaveValue('walk');
@@ -4106,6 +4142,7 @@ test('RPG Maker walk choice updates the downloaded omissions note', async ({ pag
 	const notes = new TextDecoder().decode(entries.get('Export notes.txt')!);
 	expect(notes).toContain('RPG Maker: walk, cross-punch are left out');
 	expect(notes).not.toContain('walk-sneak');
+	expect(notes).not.toContain('Accepted artwork findings');
 });
 
 test('a sheet whose code fails to load closes, says so in French and can be tried again', async ({

@@ -14,6 +14,7 @@
 	import { fitMethodLabel, hasOtherWays, quickFitOffer } from './itemFitLabels.ts';
 	import { openerLabel } from './openerLabel.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
+	import { redrawItem } from './redrawItem.ts';
 	import { displayMove } from './displayMove.ts';
 	import { displayDirectionInSentence } from './displayDirection.ts';
 	import {
@@ -24,8 +25,8 @@
 		moving,
 		queueQuickFit,
 		toast,
-		openNewItem,
 		openItemGeneration,
+		pendingMoves,
 		openCopyForSelf,
 		shared,
 		copyFromSource
@@ -52,12 +53,15 @@
 			missing.map((item) => item.name)
 		)
 	);
+	const fitItems = $derived(
+		missing.filter((item) => !pendingMoves(doc.id, item.id).some((spec) => spec.id === anim?.id))
+	);
 	// The note describes the preview, but making frames completes the eligible views of the move.
 	const poseOffer = $derived(
 		m && anim
 			? quickFitOffer(
 					m,
-					missing.map((item) => item.id),
+					fitItems.map((item) => item.id),
 					anim.id,
 					currentItemDrawing(),
 					{ redo: setupRedoMoves(store.exportRecord), images: store.project?.images }
@@ -119,7 +123,7 @@
 	);
 	// Items the note neither offers nor explains, and items whose offer leaves out a shown view, get their own way on.
 	const otherMissing = $derived([
-		...missing.filter((item) => !poseItems.has(item.id) && !unposedIds.has(item.id)),
+		...fitItems.filter((item) => !poseItems.has(item.id) && !unposedIds.has(item.id)),
 		...partialItems
 	]);
 	const freeCopy = $derived(missing.find((i) => shared.free[i.id]));
@@ -136,11 +140,13 @@
 			moving.projectId === doc.id &&
 			moving.spec.id === anim?.id &&
 			!moving.done &&
-			!moving.error
+			!moving.error &&
+			missing.some((item) => moving.spec?.items.includes(item.id)) &&
+			!poseSpecs.some((spec) => spec.items.every((id) => !moving.spec?.items.includes(id)))
 	);
 
 	function makePose() {
-		if (!poseOffer?.specs.length || !anim) {
+		if (!poseOffer?.specs.length || !anim || poseBlocked || ui.waitingForTab) {
 			toast(poseOffer?.error || t('common.unavailable'), { tone: 'warning', report: false });
 			return;
 		}
@@ -215,9 +221,7 @@
 							><button
 								class="bu-action btn sm primary"
 								data-variant="primary"
-								disabled={(!!moving.spec && !moving.done) ||
-									!poseOffer?.specs.length ||
-									poseBlocked}
+								disabled={ui.waitingForTab || !poseOffer?.specs.length || poseBlocked}
 								aria-describedby={poseBlocked ? 'stage-pose-tier' : undefined}
 								onclick={makePose}
 								>{t('itemGeneration.methodOnMove', {
@@ -270,11 +274,8 @@
 						<button
 							class="bu-action btn sm"
 							data-variant="outline"
-							onclick={() =>
-								copyOnly
-									? openCopyForSelf(remake)
-									: openNewItem(remake.slot, { slot: remake.slot, prompt: remake.prompt })}
-							>{copyOnly ? t('itemMenu.remake') : t('stageNote.makeItAgain')}</button
+							onclick={() => (copyOnly ? openCopyForSelf(remake) : redrawItem(remake))}
+							>{copyOnly ? t('itemMenu.remake') : t('itemMenu.newVersion')}</button
 						>
 					{/if}
 				{/if}

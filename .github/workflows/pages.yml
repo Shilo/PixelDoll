@@ -1,24 +1,33 @@
-# CI on every push and PR that changes what ships (check, unit tests, keyless browser tests, build + dist guard); on push to main also deploy app/dist to GitHub Pages.
+# CI on every push and PR that changes what ships (check, unit tests, keyless browser tests, build + dist guard).
+# Pushes to main deploy app/dist to GitHub Pages. Manual runs deploy only from main with deploy=true.
 # Enable Pages once: Settings > Pages > Source = "GitHub Actions". No secrets or env: the PixelLab key never touches CI.
 name: CI and Pages
+# Deploy requests get their own run name so the release script can tell them from check-only manual runs. GitHub uses
+# the usual commit-message name when this is empty.
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy && 'Deploy release notes' || '' }}
 
 # The site is built from app/ alone. Keep these paths equal to SHIPPED in app/version.ts so every deploy bumps the version.
 # GitHub checks only a push's first 300 changed files against them, so push large docs-only sweeps apart from app/ changes.
 on:
   push:
-    branches: ['**'] # GitHub ignores `paths` for tag pushes, so tags would run everything
+    branches: ["**"] # GitHub ignores `paths` for tag pushes, so tags would run everything
     paths: [app/**, .github/workflows/pages.yml]
   pull_request:
     paths: [app/**, .github/workflows/pages.yml]
   workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy to GitHub Pages from main after CI passes
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 # A newer push to the same branch or PR supersedes its running checks; main always finishes so every deploy is tested.
-# Manual runs get their own group: they never deploy, so they must not replace a pending deployable push.
+# Manual checks, manual deploys and pushes have separate groups so their pending runs stay independent.
 concurrency:
-  group: ci-${{ github.event_name == 'workflow_dispatch' && 'manual-' || '' }}${{ github.ref }}
+  group: ci-${{ github.event_name == 'workflow_dispatch' && (inputs.deploy && 'manual-deploy-' || 'manual-') || '' }}${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -36,16 +45,16 @@ jobs:
           filter: blob:none
       - uses: actions/setup-node@v7
         with:
-          node-version: '24.22.1'
+          node-version: "24.22.1"
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci
       - run: npm run check
       - run: npm test
       - run: npm run build
-      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy))
         uses: actions/configure-pages@v6
-      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy))
         uses: actions/upload-pages-artifact@v5
         with:
           path: app/dist
@@ -72,7 +81,7 @@ jobs:
           filter: blob:none
       - uses: actions/setup-node@v7
         with:
-          node-version: '24.22.1'
+          node-version: "24.22.1"
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci
@@ -95,10 +104,12 @@ jobs:
           if-no-files-found: ignore
 
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy))
     needs: [build, e2e]
     runs-on: ubuntu-24.04
     permissions:
+      contents: read
+      deployments: read
       pages: write
       id-token: write
     concurrency:
@@ -108,5 +119,37 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # Deploy only forward: a build older than the live site (a slower run finishing after a newer one, or a release
+      # redeploy overtaken by a push) is skipped, so the site never rolls back. A pending deploy that a later one replaced
+      # is caught up by the next deploy, as before.
+      - name: Check the build moves the site forward
+        id: forward
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILT_SHA: ${{ github.sha }}
+        run: |
+          # The live build is the newest deployment that ever succeeded with a page URL (a later deploy marks it inactive).
+          # This job's own record is not successful yet, so it never counts. Every lookup must succeed: an API error fails
+          # the job instead of letting an unchecked build through.
+          set -euo pipefail
+          ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/deployments?environment=github-pages&per_page=100" --jq '.[].id')
+          live_sha=''
+          for id in $ids; do
+            statuses=$(gh api --paginate "repos/$GITHUB_REPOSITORY/deployments/$id/statuses?per_page=100" --jq '.[] | select(.state == "success" and (.environment_url // "") != "") | .id')
+            if [[ -n "$statuses" ]]; then
+              live_sha=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id" --jq '.sha')
+              break
+            fi
+          done
+          status=identical
+          if [[ -n "$live_sha" && "$live_sha" != "$BUILT_SHA" ]]; then
+            status=$(gh api "/repos/$GITHUB_REPOSITORY/compare/$live_sha...$BUILT_SHA" --jq '.status')
+          fi
+          if [[ "$status" == ahead || "$status" == identical ]]; then
+            echo 'deploy=true' >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipping Pages deploy: $BUILT_SHA is $status relative to the live $live_sha."
+          fi
       - id: deployment
+        if: steps.forward.outputs.deploy == 'true'
         uses: actions/deploy-pages@v5

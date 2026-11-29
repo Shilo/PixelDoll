@@ -49,6 +49,7 @@ export interface RestoredFrom {
 
 export const OUTDATED =
 	'This character was saved by an earlier preview version and is no longer supported.';
+export class ProjectNotFoundError extends Error {}
 
 export const listProjects = async () =>
 	(await db.all<StoredProject>('projects')).filter(
@@ -134,7 +135,7 @@ export async function loadProject(
 	signal?.throwIfAborted();
 	const rec = await db.get<StoredProject>('projects', id);
 	signal?.throwIfAborted();
-	if (!rec) throw new Error(`project ${id} not found`);
+	if (!rec) throw new ProjectNotFoundError(`project ${id} not found`);
 	if (!supportedFormat(rec.manifest?.format)) throw new Error(OUTDATED);
 	rec.manifest.exportId ??= defaultCharacterExportId(id);
 	const images = new Map<string, Img>();
@@ -264,6 +265,21 @@ function removeItems(rec: DressedRecord, itemIds: ReadonlySet<string>) {
 		for (const material of materials) delete preset.variants[material];
 	}
 	rec.savedAt = new Date().toISOString();
+}
+
+/** Point outfits and the current look at a replacement item, so removing the old one keeps them dressed. */
+export async function repointItem(id: string, from: string, to: string) {
+	await db.update<DressedRecord>('projects', id, (rec) => {
+		if (!rec) throw new Error(`project ${id} not found`);
+		for (const preset of [
+			...rec.manifest.presets,
+			...(rec.dress?.current ? [rec.dress.current] : [])
+		])
+			for (const slot of Object.keys(preset.items))
+				if (preset.items[slot] === from) preset.items[slot] = to;
+		rec.savedAt = new Date().toISOString();
+		return rec;
+	});
 }
 
 /** What a deletion keeps for a restore: the entry, and any old entries it pushes past the cap. */

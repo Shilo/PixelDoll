@@ -1,5 +1,6 @@
 <script lang="ts" module>
-	import type { DirectionName } from '../lib/store/manifest.ts';
+	import type { DirectionName, Manifest } from '../lib/store/manifest.ts';
+	import type { ItemDrawing } from '../lib/rig/rig.ts';
 	type Section = 'moves' | 'quality' | 'outfit' | 'about';
 	/** Where the window was when it handed over to a sheet with a way back (Fix frames, Edit appearance), so coming back
 	 *  shows the same move, facing, sections and scroll position instead of starting over. */
@@ -10,6 +11,9 @@
 		outfitDir: DirectionName;
 		open: Record<Section, boolean>;
 		scroll: number;
+		chosen?: string[];
+		choice?: ItemDrawing;
+		overrides?: Partial<Record<string, ItemDrawing>>;
 	} | null = null;
 </script>
 
@@ -30,14 +34,16 @@
 	import { formatNumber, getLocale, t } from 'svelte-whisper';
 	import ReportButton from './ReportButton.svelte';
 	import { displayMessage, displayNestedMessage, errorMessage } from '../lib/i18n.ts';
-	import type { Message } from '../lib/message.ts';
+	import { message, type Message } from '../lib/message.ts';
+	import { stableStringify } from '../lib/image/hash.ts';
+	import { loadProject } from '../lib/store/project.ts';
 	import { displayDirection, displayDirectionInSentence } from './displayDirection.ts';
 	import { displayMove } from './displayMove.ts';
 	import { displayKey } from './displayKey.ts';
 	import { coverageGaps, moveDirs } from '../lib/dress/dress.ts';
 	import { hidesOf, oppositeHands, twoHanded } from '../lib/compose/compose.ts';
-	import { SLOTS, canPoseItem } from '../lib/items/items.ts';
-	import { DEFAULT_MOVE, type ItemDrawing } from '../lib/rig/rig.ts';
+	import { canPoseItem, repairGridPlan, SLOTS } from '../lib/items/items.ts';
+	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import {
 		gapMoves,
 		keepWithoutRefusal,
@@ -45,9 +51,16 @@
 		restorableViews,
 		type ItemPaletteRepairPlan
 	} from '../lib/items/run.ts';
-	import { itemMoveOffer, moveMinimumTier, unposedItemMoves, type MoveSpec } from './create.ts';
+	import {
+		itemMoveOffer,
+		itemMoveReviewMatches,
+		moveMinimumTier,
+		unposedItemMoves,
+		type MoveSpec
+	} from './create.ts';
 	import { setupRedoMoves } from '../lib/rig/setup.ts';
 	import { extendable } from './movePricing.ts';
+	import { redrawItem } from './redrawItem.ts';
 	import { seeded, itemClipDrawn } from './itemGeneration.ts';
 	import { clipFitOffers, fitPriceLabel } from './itemFitLabels.ts';
 	import { playbackClips } from '../lib/runtime/timeline.js';
@@ -102,6 +115,8 @@
 		copyDemo,
 		moveItemToSlot,
 		withKey,
+		generationPurchase,
+		openProject,
 		startMove,
 		queueMoves,
 		pendingMoves,
@@ -265,8 +280,8 @@
 		gaps.filter((g) => g.startsWith(`${animId}/`)).map((g) => g.split('/')[1])
 	);
 	const redo = $derived(setupRedoMoves(store.exportRecord));
-	const offerTier = (offer: { specs: MoveSpec[] } | null) =>
-		m ? Math.max(0, ...(offer?.specs ?? []).map((s) => moveMinimumTier(m, s))) : 0;
+	const offerTier = (offer: { specs: MoveSpec[] } | null, manifest = m) =>
+		manifest ? Math.max(0, ...(offer?.specs ?? []).map((s) => moveMinimumTier(manifest, s))) : 0;
 	const tierBlocked = (required: number) =>
 		tierDecision(app.balance, { required }).kind === 'required';
 	// Work already running for this item stays visible in the list instead of leaving a lower count with no explanation.
@@ -274,9 +289,9 @@
 		m && it ? [...new Set(pendingMoves(doc.id, it.id).map((spec) => spec.id))] : []
 	);
 	const savedDrawing = $derived(currentItemDrawing());
-	let picked = $state<ItemDrawing>();
+	let picked = $state<ItemDrawing | undefined>(resumed?.choice);
 	const choice = $derived(picked ?? savedDrawing);
-	let overrides = $state<Partial<Record<string, ItemDrawing>>>({});
+	let overrides = $state<Partial<Record<string, ItemDrawing>>>(resumed?.overrides ?? {});
 	const fitsByMove = $derived.by(() => {
 		if (!m || !it || isDemo()) return [];
 		const { id: itemId } = it;
@@ -315,7 +330,7 @@
 	);
 	// The staged move starts picked when it is missing, else the first one: a selection never spends, and the button names
 	// the total before anything is bought.
-	let chosen = $state<string[] | null>(null);
+	let chosen = $state<string[] | null>(resumed?.chosen ?? null);
 	const selected = $derived(
 		(chosen ?? (eligible.includes(ui.anim) ? [ui.anim] : eligible.slice(0, 1))).filter((id) =>
 			eligible.includes(id)
@@ -330,14 +345,43 @@
 		chosen = checked ? [...selected, id] : selected.filter((move) => move !== id);
 	}
 	function generateMoves() {
-		if (!missingOffer?.specs.length || missingOffer.gens == null || tierBlocked(missingTier))
+		if (!it || !missingOffer?.specs.length || missingOffer.gens == null || tierBlocked(missingTier))
 			return;
 		const projectId = doc.id,
-			specs = seeded($state.snapshot(missingOffer.specs));
-		withKey(() => {
-			void queueMoves(projectId, specs);
-			ui.sheet = 'move';
-		}, missingTier);
+			approved = stableStringify(missingOffer.specs),
+			tier = missingTier,
+			saved = {
+				...viewResume(),
+				chosen: [...selected],
+				choice,
+				overrides: $state.snapshot(overrides)
+			};
+		withKey(
+			() => {
+				const project = store.project;
+				if (doc.id !== projectId || !project || ui.selected !== saved.id) return;
+				const { manifest, images } = project;
+				const pending = new Set(pendingMoves(projectId, saved.id).map((spec) => spec.id));
+				const redo = setupRedoMoves(store.exportRecord);
+				const freshSpecs = saved.chosen.flatMap((id) => {
+					if (pending.has(id)) return [];
+					const fits = clipFitOffers(manifest, saved.id, id, { redo, images });
+					return fits[saved.overrides?.[id] ?? saved.choice ?? currentItemDrawing()]?.specs ?? [];
+				});
+				const fresh = itemMoveOffer(manifest, freshSpecs, redo);
+				if (stableStringify(fresh.specs) !== approved || offerTier(fresh, manifest) !== tier) {
+					reviewAgain(saved);
+					return;
+				}
+				void queueMoves(projectId, seeded(fresh.specs));
+				ui.sheet = 'move';
+			},
+			tier,
+			generationPurchase(
+				`${it.name} · ${formatList(selected.map((id) => displayMove(id, moveRefs)))}`,
+				Math.ceil(missingOffer.gens)
+			)
+		);
 	}
 	// Every move and State the body has, with the directions this item lacks there (same rules as clipMissingItems).
 	const clips = $derived(
@@ -372,28 +416,48 @@
 	);
 	// A copy without its own standing design cannot be extended to more moves: only an item made for this character can.
 	const remakeOnly = $derived(!!m && !!it?.copiedFrom && !extendable(m, it.id));
+	// An own item without a saved design to pose has no way onto its missing moves: a new version for this character does.
+	const newVersion = $derived(
+		!!m &&
+			!!it &&
+			!isDemo() &&
+			!!incomplete &&
+			!!it.prompt &&
+			!it.copiedFrom &&
+			!extendable(m, it.id)
+	);
 
 	// ---------- quality and one-view fixes ----------
-	const repairSpec = $derived(
-		m &&
-			it &&
-			anim &&
-			canPoseItem(m, it, [sourceDir]) &&
-			it.key &&
-			it.dressed?.[sourceDir] &&
-			anim.sources?.[sourceDir]?.keypoints?.length === anim.cells
-			? {
-					id: anim.id,
-					frames: anim.cells,
-					items: [it.id],
-					dirs: [sourceDir],
-					itemMethod: 'grid' as const,
-					preferTierOneRepair: (accountTier(app.balance) ?? 1) < 2 ? (true as const) : undefined,
-					itemsOnly: true as const,
-					seed: 0
-				}
-			: null
-	);
+	function repairSpecFor(
+		manifest: Manifest | undefined,
+		itemId: string,
+		clipId: string,
+		direction: DirectionName
+	): MoveSpec | null {
+		const item = manifest?.items.find((entry) => entry.id === itemId);
+		const clip = manifest?.rig.animations.find((entry) => entry.id === clipId);
+		if (
+			!clip ||
+			!manifest ||
+			!item ||
+			!canPoseItem(manifest, item, [direction]) ||
+			!item.key ||
+			!item.dressed?.[direction] ||
+			clip.sources?.[direction]?.keypoints?.length !== clip.cells
+		)
+			return null;
+		return {
+			id: clip.id,
+			frames: clip.cells,
+			items: [item.id],
+			dirs: [direction],
+			itemMethod: 'grid',
+			preferTierOneRepair: (accountTier(app.balance) ?? 1) < 2 ? true : undefined,
+			itemsOnly: true,
+			seed: 0
+		};
+	}
+	const repairSpec = $derived(repairSpecFor(m, id, animId, sourceDir));
 	const repairOffer = $derived(m && repairSpec ? itemMoveOffer(m, [repairSpec], redo) : null);
 	const redrawOffer = $derived(
 		m && repairSpec
@@ -458,22 +522,71 @@
 			return { ...choice, help: notes.filter(Boolean).join(' '), tier: offerTier(choice.offer) };
 		})
 	);
-	const repairBusy = $derived(
-		(!!moving.spec && !moving.done) || (!!settingUp.spec && !settingUp.done)
-	);
+	const repairInProgress = () =>
+		(!!moving.spec && !moving.done) || (!!settingUp.spec && !settingUp.done);
+	const repairBusy = $derived(repairInProgress());
 	// Free local accepts wait only for work on this character that involves this item (itemAcceptWaits).
 	const acceptWaits = $derived(!!it && itemAcceptWaits(it.id, doc.id, moving, settingUp));
 	function repairFrames(offer: typeof repairOffer, tier: number) {
-		if (!offer?.specs[0]) return;
+		if (!m || !it || !offer?.specs[0] || offer.gens == null || repairBusy || tierBlocked(tier))
+			return;
 		const projectId = doc.id,
-			spec = {
-				...$state.snapshot(offer.specs[0]),
-				seed: 1 + Math.floor(Math.random() * 1_000_000)
-			};
-		withKey(() => {
-			void startMove(projectId, spec);
+			approved = $state.snapshot(offer.specs[0]),
+			redraw = approved.redrawItem,
+			saved = viewResume(),
+			direction = sourceDir,
+			needsConnection = !app.key || app.keyRejected;
+		const proceed = async () => {
+			const returnSheet = ui.sheet;
+			const current = () =>
+				doc.id === projectId &&
+				ui.selected === saved.id &&
+				ui.sheet === returnSheet &&
+				!repairInProgress();
+			if (!current()) return;
+			// Connect replaces this component. Rebuild from saved inputs and the current account, rather than this
+			// window's last rendered offer.
+			const latest = needsConnection ? await loadProject(projectId) : undefined;
+			if (!current()) return;
+			const manifest = latest?.project.manifest ?? store.project?.manifest;
+			const item = manifest?.items.find((entry) => entry.id === saved.id);
+			const next = repairSpecFor(manifest, saved.id, approved.id, direction);
+			if (next && redraw) {
+				next.preferTierOneRepair = undefined;
+				next.redrawItem = true;
+			}
+			const latestRedo = setupRedoMoves(latest?.rec ?? store.exportRecord);
+			const fresh = manifest && next ? itemMoveOffer(manifest, [next], latestRedo) : null;
+			const cell = item?.layers[0]?.cell ?? manifest?.rig.cell;
+			if (
+				!manifest ||
+				!cell ||
+				!next ||
+				!fresh?.specs.length ||
+				fresh.gens !== offer.gens ||
+				moveMinimumTier(manifest, next) !== tier ||
+				!itemMoveReviewMatches(manifest, approved, latestRedo) ||
+				(approved.preferTierOneRepair !== next.preferTierOneRepair &&
+					stableStringify(
+						repairGridPlan(cell, approved.frames, approved.preferTierOneRepair, redraw)
+					) !==
+						stableStringify(repairGridPlan(cell, next.frames, next.preferTierOneRepair, redraw)))
+			) {
+				if (needsConnection) await openProject(projectId, { quiet: true });
+				if (current()) reviewAgain(saved);
+				return;
+			}
+			void startMove(projectId, seeded([approved])[0]);
 			ui.sheet = 'move';
-		}, tier);
+		};
+		withKey(
+			() => void proceed().catch((error) => toast(errorMessage(error), { tone: 'warning', error })),
+			tier,
+			generationPurchase(
+				`${it.name} · ${moveName} · ${formatList(mirrorFacings.map(directionName))}`,
+				Math.ceil(offer.gens)
+			)
+		);
 	}
 	let colorPlan = $state<ItemPaletteRepairPlan | null>(null);
 	let colorBusy = $state(false);
@@ -749,17 +862,29 @@
 	$effect(() => {
 		if (resumed && body) scroller()?.scrollTo({ top: resumed.scroll });
 	});
-	/** Hand over to a sheet that comes back here, remembering where the window was. */
-	function leaveFor(go: () => void) {
-		resume = {
+	function viewResume(): NonNullable<typeof resume> {
+		return {
 			id,
 			anim: animId,
 			dir: facing,
 			outfitDir: outfitFacing,
 			open: $state.snapshot(open),
-			scroll: scroller()?.scrollTop ?? 0
+			scroll: scroller()?.scrollTop ?? 0,
+			choice: picked,
+			overrides: $state.snapshot(overrides)
 		};
+	}
+	/** Hand over to a sheet that comes back here, remembering where the window was. */
+	function leaveFor(go: () => void) {
+		resume = viewResume();
 		go();
+	}
+	function reviewAgain(saved: NonNullable<typeof resume>) {
+		if (ui.sheet !== 'item') {
+			resume = saved;
+			ui.sheet = 'item';
+		}
+		toast(message('stateGeneration.changed'), { tone: 'warning', report: false });
 	}
 	async function reveal(section: Section) {
 		open[section] = true;
@@ -855,7 +980,6 @@
 		{#if m && it}<ItemActions
 				{m}
 				{it}
-				worn={on}
 				inDetails
 				label={t('itemPane.itemActions')}
 				bind:picking={pickingSlot}
@@ -875,6 +999,7 @@
 				class="bu-action btn item-wear"
 				data-variant={on ? 'outline' : 'primary'}
 				data-item-wear-toggle
+				data-trail="itemPane.wear"
 				onclick={() => wear(it!.id)}
 			>
 				{on ? t('common.takeOff') : t('common.wear')}
@@ -942,6 +1067,7 @@
 					{#if hiddenNow}<button
 							class="bu-action btn plain"
 							data-variant="quiet"
+							data-trail="itemPane.stopHiding"
 							onclick={() => {
 								showHiddenItem(it.slot);
 								// The row goes away: keep the keyboard in the body, on where hiding is set.
@@ -955,24 +1081,33 @@
 			{/if}
 
 			{#if callout}
-				<p class="notice small item-callout" class:warn={callout.tone === 'warn'} role="status">
-					<span>{callout.text}</span>
+				<p
+					class="bu-notice item-callout"
+					data-size="compact"
+					data-tone={callout.tone === 'warn' ? 'warning' : 'neutral'}
+					role="status"
+				>
+					{#if callout.tone === 'warn'}<TriangleAlert size={16} aria-hidden="true" />{/if}<span
+						>{callout.text}</span
+					>
 					{#if callout.action}
 						{@const action = callout.action}
 						<button
 							class="bu-action btn plain callout-link"
 							data-variant="quiet"
+							data-trail="itemPane.calloutAction"
 							onclick={() => action.run()}>{action.label}</button
 						>
 					{/if}
 				</p>
 			{/if}
 			{#if !isDemo() && pendingBlocks}
-				<p class="notice small" role="status">
+				<p class="bu-notice" data-size="compact" data-tone="neutral" role="status">
 					{t('itemPane.pendingWorkBusy')}
 					<button
 						class="bu-action btn plain callout-link"
 						data-variant="quiet"
+						data-trail="itemPane.viewPendingWork"
 						onclick={() => void openPendingWork({ flows: true })}
 						>{openerLabel(t('deleteSheet.viewPendingWork'))}<SurfaceChevron /></button
 					>
@@ -999,8 +1134,19 @@
 						bind:open={open.moves}
 					>
 						<div class="window-body">
-							{#if restorable.length || copyOffer}
+							{#if restorable.length || copyOffer || newVersion}
 								<div class="tool-list">
+									{#if newVersion}<ToolRow
+											{...{
+												icon: RefreshCw,
+												label: t('itemMenu.newVersion'),
+												detail: t('itemPane.newVersionDetail', { name: it.name }),
+												aside: '',
+												opens: true,
+												trail: 'itemPane.newVersion',
+												onclick: () => redrawItem(it)
+											}}
+										/>{/if}
 									{#if restorable.length}<ToolRow
 											{...{
 												icon: RotateCcw,
@@ -1011,6 +1157,7 @@
 												}),
 												aside: t('common.free'),
 												disabled: !!shared.adding,
+												trail: 'itemPane.restoreStanding',
 												onclick: () => restoreFromDesign(it.id)
 											}}
 										/>{/if}
@@ -1026,12 +1173,17 @@
 												}),
 												aside: t('common.free'),
 												disabled: !!shared.adding,
+												trail: 'itemPane.copyFromSource',
 												onclick: () => copyFromSource(it.id)
 											}}
 										/>{/if}
 								</div>
 							{/if}
-							{#each unposedMoves as { note }, i (i)}<p class="notice warn small">
+							{#each unposedMoves as { note }, i (i)}<p
+									class="bu-notice"
+									data-size="compact"
+									data-tone="warning"
+								>
 									{displayNestedMessage(note)}
 								</p>{/each}
 							{#if fitsByMove.length && !copyOffer}
@@ -1054,6 +1206,7 @@
 										type="button"
 										class="bu-action btn plain select-all"
 										data-variant="quiet"
+										data-trail="itemPane.selectAllMoves"
 										onclick={() => (chosen = all ? [] : [...eligible])}
 										>{t(all ? 'itemPane.clearSelection' : 'itemPane.selectAllMoves')}</button
 									>
@@ -1146,11 +1299,12 @@
 							</fieldset>
 							{#if isDemo() && incomplete}
 								<!-- Why nothing here can be picked: the demo never spends; its copy can. -->
-								<p class="notice small demo-missing">
+								<p class="bu-notice demo-missing" data-size="compact" data-tone="neutral">
 									<span>{t('itemPane.demoMissing')}</span>
 									<button
 										class="bu-action btn plain callout-link"
 										data-variant="quiet"
+										data-trail="itemPane.editDemoCopy"
 										onclick={() => {
 											const itemId = id;
 											void copyDemo().then(
@@ -1166,11 +1320,18 @@
 								</p>
 							{/if}
 							{#if eligible.length && !copyOffer}
-								{#if missingOffer?.error}<p class="notice warn small" role="status">
+								{#if missingOffer?.error}<p
+										class="bu-notice"
+										data-size="compact"
+										data-tone="warning"
+										role="status"
+									>
 										{displayMessage(missingOffer.error)}
 									</p>{/if}
 								{#each missingOffer?.unposed ?? [] as note, i (i)}
-									<p class="notice warn small">{displayNestedMessage(note)}</p>
+									<p class="bu-notice" data-size="compact" data-tone="warning">
+										{displayNestedMessage(note)}
+									</p>
 								{/each}
 								<PoseIssues issues={missingOffer?.poseIssues ?? []} />
 								{#if missingTier}<TierNotice
@@ -1189,6 +1350,7 @@
 										aria-describedby={tierBlocked(missingTier)
 											? 'item-missing-tier'
 											: 'item-missing-help'}
+										data-trail="itemPane.generateMoves"
 										onclick={generateMoves}
 									>
 										{selected.length
@@ -1233,11 +1395,14 @@
 								</div>
 							{/if}
 							{#if findings}
-								<ul class="findings">
-									{#each reasons as reason (reason)}<li>
-											<TriangleAlert size={14} aria-hidden="true" />{reason}
-										</li>{/each}
-								</ul>
+								<div class="finding-group">
+									<h4>{t('itemPane.artworkFindings')}</h4>
+									<ul class="findings">
+										{#each reasons as reason (reason)}<li>
+												<TriangleAlert size={14} aria-hidden="true" />{reason}
+											</li>{/each}
+									</ul>
+								</div>
 							{/if}
 							{#if notes.length}
 								<div class="finding-group">
@@ -1252,6 +1417,7 @@
 													class="bu-action btn plain finding-link"
 													data-variant="quiet"
 													title={t('itemPane.titleShowThisFrame')}
+													data-trail="itemPane.showFitFrame"
 													onclick={() => {
 														// A fit is judged on the body: show the frame on the stage, which the sheet covers.
 														showFrame(note.anim, note.dir, note.frame);
@@ -1272,6 +1438,7 @@
 											detail: t('itemPane.remakeFits', { name: m.name }),
 											aside: '',
 											opens: true,
+											trail: 'itemPane.remake',
 											onclick: () => openCopyForSelf(it)
 										}}
 									/>
@@ -1286,6 +1453,7 @@
 											<button
 												class="bu-action btn plain callout-link"
 												data-variant="quiet"
+												data-trail="itemPane.reviewMissingMoves"
 												onclick={() => void reveal('moves')}
 												>{t('itemPane.reviewMissingMoves')}</button
 											>
@@ -1312,12 +1480,18 @@
 														: t('itemPane.acceptsTheCurrentArtworkWithoutSpendingCredits'),
 													aside: t('common.free'),
 													disabled: acceptingIssues || acceptWaits,
+													trail: 'itemPane.accept',
 													onclick: () => void acceptIssues(!!gaps.length)
 												}}
 											/>
 										</div>
 									{/if}
-									{#if acceptanceError}<p class="notice bad small" role="alert">
+									{#if acceptanceError}<p
+											class="bu-notice"
+											data-size="compact"
+											data-tone="danger"
+											role="alert"
+										>
 											{displayMessage(acceptanceError)}<ReportButton error={acceptanceError} />
 										</p>{/if}
 								</div>
@@ -1333,13 +1507,14 @@
 										detail: t('itemPane.fixFramesDetail', { move: moveName }),
 										aside: t('common.free'),
 										opens: true,
+										trail: 'itemPane.fixFrames',
 										onclick: () => leaveFor(() => openFrames(it.id, animId, 'item'))
 									}}
 								/>
 							</div>
 							{#if hasFixTools}<div class="fix-view">
 									<div class="fix-head">
-										<h4>{t('itemPane.fixOneView')}</h4>
+										<h4>{t('itemPane.fixOneView', { move: moveName })}</h4>
 										{#if !isDemo() && m.rig.directions.length > 1}
 											<label class="fix-facing">
 												<span>{t('itemPane.facing')}</span>
@@ -1384,6 +1559,7 @@
 													aside: t('common.free'),
 													disabled: colorBusy || repairBusy,
 													describedby: mirrored ? 'item-fix-scope' : undefined,
+													trail: 'itemPane.matchColors',
 													onclick: () => void matchColors()
 												}}
 											/>{/if}
@@ -1408,6 +1584,7 @@
 															: mirrored
 																? 'item-fix-scope'
 																: undefined,
+														trail: 'itemPane.fixView',
 														onclick: () => repairFrames(choice.offer, choice.tier)
 													}}
 												/>
@@ -1416,7 +1593,12 @@
 									</div>
 									{#if !isDemo() && repairSpec}
 										{#each fixChoices as choice (choice.id)}
-											{#if choice.offer?.error}<p class="notice warn small" role="status">
+											{#if choice.offer?.error}<p
+													class="bu-notice"
+													data-size="compact"
+													data-tone="warning"
+													role="status"
+												>
 													{displayMessage(choice.offer.error)}
 												</p>{/if}
 											{#if choice.tier}<TierNotice
@@ -1426,12 +1608,17 @@
 												/>{/if}
 										{/each}
 									{/if}
-									{#if colorError}<p class="notice bad small">
+									{#if colorError}<p class="bu-notice" data-size="compact" data-tone="danger">
 											<TriangleAlert size={14} />{displayMessage(colorError)}<ReportButton
 												error={colorError}
 											/>
 										</p>{/if}
-									{#if colorDone}<p class="notice small" role="status">
+									{#if colorDone}<p
+											class="bu-notice"
+											data-size="compact"
+											data-tone="neutral"
+											role="status"
+										>
 											{t('itemPane.colorsMatched', {
 												pixels: t('itemPane.pixels', {
 													count: colorDone.pixels,
@@ -1479,6 +1666,7 @@
 												detail: t('itemPane.makeForSlotDetail', { slot: slotName(otherHand) }),
 												aside: '',
 												opens: true,
+												trail: 'itemPane.makeForOtherHand',
 												onclick: () =>
 													openNewItem(otherHand, { slot: otherHand, prompt: it.prompt })
 											}}
@@ -1492,6 +1680,7 @@
 										type="checkbox"
 										role="switch"
 										checked={twoHanded(m, it)}
+										data-trail="itemPane.twoHanded"
 										onchange={() => toggleTwoHanded(it.id)}
 									/>
 								</label>
@@ -1507,6 +1696,7 @@
 									data-variant="quiet"
 									aria-haspopup="dialog"
 									aria-label={t('itemPane.openOutfit', { name: it.name })}
+									data-trail="itemPane.openOutfit"
 									disabled={!outfitCell}
 									onclick={() =>
 										(viewer = {
@@ -1540,6 +1730,7 @@
 											data-variant="quiet"
 											aria-label={t('itemPane.turnLeft')}
 											title={t('itemPane.turnLeft')}
+											data-trail="itemPane.turnLeft"
 											onclick={() => turnOutfit(-1)}
 											><ChevronLeft size={18} aria-hidden="true" /></button
 										>
@@ -1562,6 +1753,7 @@
 											data-variant="quiet"
 											aria-label={t('itemPane.turnRight')}
 											title={t('itemPane.turnRight')}
+											data-trail="itemPane.turnRight"
 											onclick={() => turnOutfit(1)}
 											><ChevronRight size={18} aria-hidden="true" /></button
 										>
@@ -1600,6 +1792,7 @@
 											data-variant="outline"
 											aria-label={t('itemPane.resetOrder')}
 											title={t('itemPane.resetOrder')}
+											data-trail="itemPane.resetOrder"
 											onclick={() => void resetOrder()}
 											><RotateCcw size={18} aria-hidden="true" /></button
 										>{/if}
@@ -1610,6 +1803,7 @@
 										aria-label={t('itemPane.sendBackward')}
 										title={t('itemPane.sendBackward')}
 										disabled={!neighbors?.behind || hiddenNow}
+										data-trail="itemPane.sendBackward"
 										onclick={() => void stepLayer(-1)}
 										><ArrowDown size={18} aria-hidden="true" /></button
 									>
@@ -1620,6 +1814,7 @@
 										aria-label={t('itemPane.bringForward')}
 										title={t('itemPane.bringForward')}
 										disabled={!neighbors?.ahead || hiddenNow}
+										data-trail="itemPane.bringForward"
 										onclick={() => void stepLayer(1)}
 										><ArrowUp size={18} aria-hidden="true" /></button
 									>
@@ -1889,7 +2084,7 @@
 	}
 	h4 {
 		margin: 0;
-		font-size: var(--fs-sm);
+		font-size: 14px;
 		font-weight: 600;
 	}
 
@@ -1897,7 +2092,7 @@
 	.tool-list {
 		display: grid;
 		border: 1px solid var(--bu-line);
-		border-radius: 10px;
+		border-radius: 8px;
 		overflow: hidden;
 	}
 	/* Moves & States */
@@ -1924,10 +2119,11 @@
 		margin: 0;
 		padding-block-end: 6px;
 		border-block-end: 1px solid var(--bu-line);
-		font-size: var(--fs-sm, 13px);
+		font-size: 14px;
 		font-weight: 600;
 	}
 	.clip-group-head small {
+		font-size: 12px;
 		font-weight: 400;
 		color: var(--text-2);
 	}

@@ -69,6 +69,8 @@
 		b64,
 		bodyMoveIssue,
 		partialMoveFrameIssue,
+		longItemPose,
+		reviewItemMove,
 		resolveMoveMotionSource,
 		moveRigReady,
 		reservedMove,
@@ -116,6 +118,7 @@
 		openProject,
 		pendingMoves,
 		withKey,
+		generationPurchase,
 		takeImport
 	} from './state.svelte.ts';
 	import ImportMovesPane from './ImportMovesPane.svelte';
@@ -159,18 +162,38 @@
 	let rec = $state.raw<StoredProject | null>(null);
 	// The character whose record was last read: until it is, readiness is unknown and nothing claims setup is needed.
 	let recFor = $state('');
+	let recAttempt = $state.raw<{ failure: typeof moving.error; seed?: number }>({ failure: '' });
+	let recError = $state('');
 	// Re-read after a failure (a move saves its body and finished item views before failing, and Try again is priced from
 	// them) and after Frame size replaced the character.
 	$effect(() => {
 		const id = doc.id;
-		void moving.error;
+		const failure = moving.error;
+		const seed = moving.spec?.seed;
 		void store.project;
 		void moving.done;
+		let current = true;
 		if (!isDemo())
-			void db.get<StoredProject>('projects', id).then((r) => {
-				rec = r ?? null;
-				recFor = id;
-			});
+			void db.get<StoredProject>('projects', id).then(
+				(r) => {
+					if (!current) return;
+					rec = r ?? null;
+					recFor = id;
+					recAttempt = { failure, seed };
+					recError = '';
+				},
+				(error: unknown) => {
+					if (!current) return;
+					rec = null;
+					recFor = failure ? id : '';
+					recAttempt = { failure, seed };
+					recError = displayError(error);
+					if (!failure) toast(errorMessage(error), { tone: 'danger', error });
+				}
+			);
+		return () => {
+			current = false;
+		};
 	});
 	const ok = $derived(!!m && moveRigReady(rec ? { ...rec, manifest: m } : null));
 	const sourceClips = $derived(playbackClips(m?.rig.animations ?? []));
@@ -547,6 +570,8 @@
 		key: string;
 		source?: MoveSpec['motionSource'];
 		error?: string;
+		/** The probe's own failure, for Report. */
+		cause?: unknown;
 	}>();
 	let motionProbe = $state(0);
 	const managedMotionId = $derived(
@@ -589,7 +614,8 @@
 				if (!controller.signal.aborted) managedMotion = { id, key, source };
 			},
 			(error: unknown) => {
-				if (!controller.signal.aborted) managedMotion = { id, key, error: displayError(error) };
+				if (!controller.signal.aborted)
+					managedMotion = { id, key, error: displayError(error), cause: error };
 			}
 		);
 		return () => controller.abort();
@@ -790,9 +816,9 @@
 		}
 	});
 	const dirs = $derived(targetDirs.length);
-	const specAccess = (spec: MoveSpec | undefined) => {
+	const specAccess = (spec: MoveSpec | undefined, manifest = m) => {
 		try {
-			return { tier: m && spec ? moveMinimumTier(m, spec) : 0, error: '' };
+			return { tier: manifest && spec ? moveMinimumTier(manifest, spec) : 0, error: '' };
 		} catch (error) {
 			return { tier: 0, error: displayError(error) };
 		}
@@ -874,17 +900,35 @@
 					(errorKey(moving.error) === 'itemRoute.errors.itemMoveSaveConflict' ||
 						errorKey(moving.error) === 'itemRoute.errors.itemMoveSaveConflictAlso'))
 	);
-	const retrySpec = $derived<MoveSpec | undefined>(
-		moving.spec
-			? {
-					...moving.spec,
-					reuseItemFrames: undefined,
-					measurementRecovery: undefined,
-					bodyPaletteRepair: undefined
-				}
-			: undefined
+	const retryQuote = $derived.by((): { spec?: MoveSpec; error?: string } => {
+		if (!moving.spec) return {};
+		const spec = {
+			...moving.spec,
+			reuseItemFrames: undefined,
+			measurementRecovery: undefined,
+			bodyPaletteRepair: undefined,
+			recoveryQuote: undefined,
+			moveReplay: undefined,
+			itemPoseApproval: undefined
+		};
+		if (!longItemPose(spec)) return { spec };
+		if (
+			recFor !== moving.projectId ||
+			recAttempt.failure !== moving.error ||
+			recAttempt.seed !== spec.seed
+		)
+			return {};
+		if (!rec) return { error: recError };
+		try {
+			return { spec: reviewItemMove(rec.manifest, spec) };
+		} catch (error) {
+			return { error: displayError(error) };
+		}
+	});
+	const retrySpec = $derived(retryQuote.spec);
+	const retryAccess = $derived(
+		retryQuote.error ? { tier: 0, error: retryQuote.error } : specAccess(retrySpec, rec?.manifest)
 	);
-	const retryAccess = $derived(specAccess(retrySpec));
 	const retryPlan = $derived(
 		moving.error && retrySpec && !retryAccess.error
 			? movePlan(rec, { ...retrySpec, seed: undefined })
@@ -894,7 +938,11 @@
 	const recoveryAccess = $derived(specAccess(moving.spec ?? undefined));
 	const recoveryTier = $derived(recoveryAccess.tier);
 	const retryGens = $derived(
-		Math.ceil(retryPlan.reduce((sum, call) => sum + (call.generations ?? 0), 0))
+		Math.ceil(
+			retrySpec && longItemPose(retrySpec)
+				? (retrySpec.itemReview?.gens ?? 0)
+				: retryPlan.reduce((sum, call) => sum + (call.generations ?? 0), 0)
+		)
 	);
 	const ownQueued = $derived(moving.queued.filter((q) => q.projectId === moving.projectId));
 	// Another character's failed move holds every new move until its attempt is resolved.
@@ -926,11 +974,11 @@
 			minimumFractionDigits: 3,
 			maximumFractionDigits: 3
 		});
-	let recovery = $state<MeasurementRecoveryPlan | null>(null);
+	let recovery = $state.raw<MeasurementRecoveryPlan | null>(null);
 	let recoveryError = $state.raw<Message | string>('');
 	let recoveryChecking = $state(false);
 	let recoveryUnavailable = $state.raw<Message[]>([]);
-	let colorRepair = $state<BodyPaletteRepairPlan | null>(null);
+	let colorRepair = $state.raw<BodyPaletteRepairPlan | null>(null);
 	// Frames are decoded images: keep them raw rather than deeply proxied.
 	let keep = $state.raw<KeepBodyPlan | null>(null);
 	let paid = $state.raw<MovePaidReview | null>(null);
@@ -957,9 +1005,6 @@
 	// A free way on (keep, recover or resume what was paid for) leads, so the paid Generate again is secondary to it.
 	const freeWayOn = $derived(hasFrameRecovery || !!paid?.options.some((option) => !option.paid));
 	const keepK = $derived(Math.max(1, Math.floor(ui.dpr * (ui.size === 'compact' ? 1 : 1.5))));
-	const recoveryItemGens = $derived(
-		recovery && m && moving.spec ? moveEstimate(m, moving.spec).items : 0
-	);
 	const ledgerStates = $derived($queue.jobs.map((r) => `${r.id}:${r.state}`).join('|'));
 	$effect(() => {
 		void ledgerStates; // Re-check finished siblings without decoding PNGs on every progress poll.
@@ -980,42 +1025,59 @@
 		if (mine && error && spec && !moving.done && spec.itemMethod !== 'grid') {
 			recoveryChecking = true;
 			paidLoading = true;
-			void Promise.all([reviewMoveRecovery(projectId, spec), reviewMoveResults(projectId, spec)])
-				.then(([review, results]) => {
+			void reviewMoveRecovery(projectId, spec)
+				.then((review) => {
 					if (!current) return;
 					recovery = review.recovery ?? null;
 					colorRepair = review.colorRepair ?? null;
 					keep = review.keep ?? null;
 					recoveryUnavailable = review.unavailableMessages ?? [];
+				})
+				.catch((error: unknown) => {
+					if (current) recoveryError = errorMessage(error);
+				})
+				.finally(() => {
+					if (current) recoveryChecking = false;
+				});
+			void reviewMoveResults(projectId, spec)
+				.then((results) => {
+					if (!current) return;
 					paid = results ?? null;
-					paidLoading = false;
 				})
 				.catch((error: unknown) => {
 					console.error('move review', error);
 					if (current) paidUnread = true;
 				})
 				.finally(() => {
-					if (current) {
-						recoveryChecking = false;
-						paidLoading = false;
-					}
+					if (current) paidLoading = false;
 				});
 		}
 		return () => {
 			current = false;
 		};
 	});
-	function retryChecks() {
-		if (!moving.spec || !recovery) return;
+	function showChangedRecovery(error: unknown) {
+		paidReads++;
+		// Connect unmounts this sheet. The returned sheet owns its new review, and the shared toast survives that mount.
+		toast(errorMessage(error), { tone: 'danger', error });
+	}
+
+	function continueRecovery<T extends MeasurementRecoveryPlan>(
+		plan: T | null,
+		run: (projectId: string, spec: MoveSpec, plan: T) => Promise<void>
+	) {
+		if (!moving.spec || !plan) return;
 		const projectId = moving.projectId,
 			spec = $state.snapshot(moving.spec),
-			reviewed = $state.snapshot(recovery);
-		withKey(() => {
+			gens = +(plan.gens + (plan.equipment?.gens ?? 0)).toFixed(2);
+		const go = () => {
 			ui.sheet = 'move';
-			void retryMoveMeasurements(projectId, spec, reviewed).catch((e) => {
-				recoveryError = errorMessage(e);
-			});
-		}, recoveryTier);
+			void run(projectId, spec, plan).catch(showChangedRecovery);
+		};
+		if (gens) {
+			const name = displayMoveJob(nice(spec.id), { ...spec, itemsOnly: true }, m?.items);
+			withKey(go, plan.equipment?.tier ?? 0, generationPurchase(name, gens));
+		} else go();
 	}
 
 	// A new seed while a reviewed request is still at PixelLab would buy that view again before its result is known.
@@ -1025,11 +1087,28 @@
 	/** A reviewed way on keeps the move's seed, so completed requests are reused; only a paid one needs the key. Make room
 	 *  adjusts the frame first (free; this stopped move waits for it) and then continues the same move. */
 	function choosePaid(option: MovePaidOption) {
+		const prior = moving.spec;
 		const projectId = moving.projectId,
 			spec = $state.snapshot(option.spec),
 			change = option.change && { ...option.change },
 			reviewed = option.reviewed && $state.snapshot(option.reviewed);
+		const stillStopped = () =>
+			!!prior &&
+			moving.spec === prior &&
+			moving.projectId === projectId &&
+			!!moving.error &&
+			!moving.done;
+		const reopen = () => {
+			if (moving.projectId === projectId && moving.error && !moving.done) ui.sheet = 'move';
+			showChangedRecovery(
+				new LocalizedError(
+					'The character or move changed. Reopen the review before continuing.',
+					'moveSheet.checkpoint.changed'
+				)
+			);
+		};
 		const go = () => {
+			if (!stillStopped()) return reopen();
 			ui.sheet = 'move';
 			void (async () => {
 				if (change) {
@@ -1037,23 +1116,51 @@
 						await adjustCharacter(projectId, change, {
 							stoppedMove: true,
 							quiet: true,
-							expect: reviewed
+							expect: reviewed,
+							continuing: spec
 						});
 					} catch (error) {
 						// Changed since this review (another tab): the planned change and its price no longer apply.
-						recoveryError =
-							error instanceof LocalizedError &&
-							error.translation.key === 'adjustFrame.errors.changed'
-								? message('moveSheet.checkpoint.changed')
-								: errorMessage(error);
+						showChangedRecovery(error);
 						return;
 					}
+					if (!stillStopped()) return reopen();
 				}
 				await startMove(projectId, spec);
 			})();
 		};
-		if (option.paid) withKey(go, retryTier);
+		if (option.paid) withKey(go, 0, generationPurchase(jobName(spec), option.gens));
 		else go();
+	}
+	function generateMoveAgain() {
+		const prior = moving.spec;
+		if (
+			!prior ||
+			!retrySpec ||
+			(longItemPose(retrySpec) && !retryGens) ||
+			paidRunning ||
+			retryAccess.error ||
+			tierBlocked(retryTier)
+		)
+			return;
+		const projectId = moving.projectId;
+		const spec = {
+			...$state.snapshot(retrySpec),
+			attempt: undefined,
+			seed: 1 + Math.floor(Math.random() * 1_000_000)
+		};
+		withKey(
+			() => {
+				if (moving.spec !== prior || moving.projectId !== projectId || !moving.error) {
+					toast(message('genCard.estimateFailed'), { tone: 'warning' });
+					return;
+				}
+				void startMove(projectId, spec);
+				ui.sheet = 'move';
+			},
+			retryTier,
+			retryGens ? generationPurchase(jobName(spec), retryGens) : undefined
+		);
 	}
 	// Make room from the room warning: free; the form keeps every choice and its warnings are checked again.
 	let enlarging = $state(false);
@@ -1080,19 +1187,6 @@
 		void keepMoveBody(projectId, spec, reviewed).catch((e) => {
 			recoveryError = errorMessage(e);
 		});
-	}
-
-	function matchColors() {
-		if (!moving.spec || !colorRepair) return;
-		const projectId = moving.projectId,
-			spec = $state.snapshot(moving.spec),
-			reviewed = $state.snapshot(colorRepair);
-		withKey(() => {
-			ui.sheet = 'move';
-			void matchMoveBodyColors(projectId, spec, reviewed).catch((e) => {
-				recoveryError = errorMessage(e);
-			});
-		}, recoveryTier);
 	}
 
 	function rememberMoveForm(projectId: string) {
@@ -1161,7 +1255,8 @@
 					void confirm().catch((error: unknown) =>
 						toast(errorMessage(error), { tone: 'warning', error })
 					),
-				offer.tier
+				offer.tier,
+				generationPurchase(jobName(offer.review), Math.ceil(offer.estimate.gens))
 			);
 			return;
 		}
@@ -1198,10 +1293,28 @@
 		const minimumTier = addTier;
 		const approvedDirs = [...targetDirs];
 		const quotedKey = app.key;
+		const needsConnection = !quotedKey || app.keyRejected;
 		const confirm = async () => {
+			if (doc.id !== projectId || pendingMoves(projectId).some((entry) => entry.id === spec.id))
+				return;
 			if (needsManagedQuote && (app.key !== quotedKey || !spec.motionSource)) {
 				toast(message('genCard.estimateFailed'), { tone: 'warning' });
 				return;
+			}
+			if (needsConnection && !spec.reviewRegeneration) {
+				const current = store.project?.manifest;
+				if (
+					!current ||
+					(spec.startFrom && !moveSourceMatches(current, spec.startFrom, approvedDirs)) ||
+					stableStringify(moveEstimate(current, { ...spec, dirs: approvedDirs })) !==
+						stableStringify(estimate) ||
+					moveMinimumTier(current, spec) !== minimumTier
+				) {
+					if (formDrafts.move?.projectId === projectId) formDrafts.move.reopen = true;
+					ui.sheet = 'move';
+					toast(message('stateGeneration.changed'), { tone: 'warning', report: false });
+					return;
+				}
 			}
 			if (spec.reviewRegeneration) {
 				const latest = await db.get<StoredProject>('projects', projectId);
@@ -1238,7 +1351,8 @@
 				void confirm().catch((error: unknown) =>
 					toast(errorMessage(error), { tone: 'warning', error })
 				),
-			minimumTier
+			minimumTier,
+			generationPurchase(jobName(spec), Math.ceil(estimate.gens))
 		);
 	}
 	function chooseAction(next: string) {
@@ -1553,14 +1667,19 @@
 			{/each}
 		</select>
 	</label>
-	<button class="bu-action" data-variant="quiet" type="button" onclick={device}
-		>{t('moveSheet.fromDevice')}</button
+	<button
+		class="bu-action"
+		data-variant="quiet"
+		type="button"
+		data-trail="move.frameFromDevice"
+		onclick={device}>{t('moveSheet.fromDevice')}</button
 	>
 	{#if kind === 'end' ? frameReference?.start || standingImage : model !== 'skeleton-v3' && frameReference?.end}
 		<button
 			class="bu-action"
 			data-variant="quiet"
 			type="button"
+			data-trail="move.copyFrame"
 			onclick={() => {
 				close();
 				copyFrame(direction, kind);
@@ -1576,6 +1695,7 @@
 		<button
 			class="bu-action btn primary"
 			data-variant="primary"
+			data-trail="move.done"
 			onclick={() => {
 				void dismissMove();
 				ui.sheet = null;
@@ -1586,6 +1706,7 @@
 				class="bu-action btn"
 				data-variant="outline"
 				disabled={moving.resolvingRepair || queue.role === 'follower'}
+				data-trail="move.keepCurrent"
 				onclick={() => void resolveRepairReview(false)}>{t('moveSheet.review.keepCurrent')}</button
 			>{/if}
 		<button
@@ -1594,6 +1715,7 @@
 			disabled={moving.resolvingRepair ||
 				queue.role === 'follower' ||
 				(!moving.repairApplied && nothingChosen)}
+			data-trail="move.useRepairs"
 			onclick={() => void resolveRepairReview(true, keepFailed)}
 			>{moving.repairApplied
 				? t('moveSheet.review.finish')
@@ -1607,37 +1729,33 @@
 		>
 	{:else if progress && moving.error}
 		<div class="recovery-actions">
-			<button class="bu-action btn plain" data-variant="quiet" onclick={() => leaveFailedMove(true)}
-				>{t('common.discard')}</button
+			<button
+				class="bu-action btn plain"
+				data-variant="quiet"
+				data-trail="move.discard"
+				onclick={() => leaveFailedMove(true)}>{t('common.discard')}</button
 			>
 			<div class="recovery-options">
 				{#if !moving.spec?.itemsOnly && ok}
 					<button
 						class="bu-action btn"
 						data-variant="outline"
+						data-trail="move.newSetup"
 						onclick={() => leaveFailedMove(false)}>{t('moveSheet.newSetup')}</button
 					>
 				{/if}
 				<span class="api-action"
 					><button
-						class="bu-action btn"
-						class:primary={!freeWayOn}
+						class={['bu-action btn', { primary: !freeWayOn }]}
 						data-variant={freeWayOn ? 'outline' : 'primary'}
-						disabled={!!retryAccess.error || tierBlocked(retryTier) || paidRunning}
+						disabled={!retrySpec ||
+							(longItemPose(retrySpec) && !retryGens) ||
+							!!retryAccess.error ||
+							tierBlocked(retryTier) ||
+							paidRunning}
 						aria-describedby={tierBlocked(retryTier) ? 'move-retry-tier' : undefined}
-						onclick={() =>
-							moving.spec &&
-							withKey(() => {
-								void startMove(moving.projectId, {
-									...$state.snapshot(moving.spec!),
-									reuseItemFrames: undefined,
-									measurementRecovery: undefined,
-									bodyPaletteRepair: undefined,
-									attempt: undefined,
-									seed: 1 + Math.floor(Math.random() * 1_000_000)
-								});
-								ui.sheet = 'move';
-							}, retryTier)}
+						data-trail="move.retry"
+						onclick={generateMoveAgain}
 						>{t('common.generateAgain')}{#if retryGens}
 							<span class="cost">{t('moves.estimate', { gens: formatNumber(retryGens) })}</span
 							>{/if}</button
@@ -1648,8 +1766,11 @@
 		<!-- new seed re-rolls body + item poses (R6 P2-7) -->
 	{:else if progress}
 		<span class="foot-note" id="sheet-exit-note">{t('common.keepsRunning')}</span>
-		<button class="bu-action btn" data-variant="outline" onclick={() => (ui.moveFormOpen = true)}
-			>{t('moveSheet.queueAnother')}</button
+		<button
+			class="bu-action btn"
+			data-variant="outline"
+			data-trail="move.queueAnother"
+			onclick={() => (ui.moveFormOpen = true)}>{t('moveSheet.queueAnother')}</button
 		>
 	{:else if ok}
 		{@const review = skeletonReview?.review}
@@ -1676,6 +1797,7 @@
 					(!!settingUp.spec && !settingUp.done) ||
 					(!needsConnection && tierBlocked(requiredTier))}
 				aria-describedby={tierBlocked(requiredTier) ? 'move-action-tier' : undefined}
+				data-trail="move.generate"
 				onclick={go}
 				><span>
 					{t(
@@ -1759,7 +1881,13 @@
 				{/each}
 			</select>
 			{#if templateNote === 'error'}
-				<p class="notice warn small" id={`${advancedId}-template-note`} role="status">
+				<p
+					class="bu-notice"
+					data-size="compact"
+					data-tone="warning"
+					id={`${advancedId}-template-note`}
+					role="status"
+				>
 					<CircleAlert size={14} />{templateAccess?.error}
 				</p>
 			{:else if templateNote === 'blocked'}
@@ -2026,7 +2154,7 @@
 				ui.moveFormOpen = false;
 			}}
 		/>{/if}
-	{#if holder}<p class="notice small">
+	{#if holder}<p class="bu-notice" data-size="compact" data-tone="neutral">
 			<CircleAlert size={14} /><span
 				>{moving.repairReview
 					? t('moveSheet.review.heldBy', { character: holder })
@@ -2034,12 +2162,17 @@
 			><button
 				class="bu-action btn sm"
 				data-variant="outline"
+				data-trail="move.openCharacter"
 				onclick={() => void openProject(moving.projectId)}
 				>{t('moveSheet.open', { character: holder })}</button
 			>
 		</p>{/if}
 	{#if mine && ui.moveFormOpen && moving.repairReview}
-		<button class="bu-action btn" data-variant="outline" onclick={() => (ui.moveFormOpen = false)}
+		<button
+			class="bu-action btn"
+			data-variant="outline"
+			data-trail="move.backToReview"
+			onclick={() => (ui.moveFormOpen = false)}
 			>{redrawing ? t('moveSheet.review.redrawTitle') : t('moveSheet.review.repairTitle')}</button
 		>
 	{/if}
@@ -2060,7 +2193,11 @@
 						: t('moveSheet.review.repairIssues')}
 					{t('moveSheet.review.noCost')}
 				</p>{/if}
-			{#if repairReview.kept && !moving.repairApplied}<p class="notice warn small">
+			{#if repairReview.kept && !moving.repairApplied}<p
+					class="bu-notice"
+					data-size="compact"
+					data-tone="warning"
+				>
 					{displayNestedMessage(
 						message('moveSheet.review.stopped', {
 							frames: repairReview.kept.map((index) => formatNumber(index + 1)),
@@ -2070,7 +2207,11 @@
 					)}
 					{#if repairReview.stoppedBy}{displayNestedMessage(repairReview.stoppedBy)}{/if}
 				</p>{/if}
-			{#if repairReview.skipped?.length}<p class="small notice">
+			{#if repairReview.skipped?.length}<p
+					class="bu-notice"
+					data-size="compact"
+					data-tone="neutral"
+				>
 					<CircleAlert size={14} /><span
 						>{t('moveSheet.review.skippedViews', {
 							views: repairReview.skipped.map(directionLabel).join(', ')
@@ -2125,7 +2266,7 @@
 					</ul>
 				</details>{/if}
 			{#if moving.error}<ProblemNotice error={moving.error} />{/if}
-			{#if queue.role === 'follower'}<p class="notice small">
+			{#if queue.role === 'follower'}<p class="bu-notice" data-size="compact" data-tone="neutral">
 					{redrawing
 						? t('moveSheet.review.redrawInManagingTab')
 						: t('moveSheet.review.repairInManagingTab')}
@@ -2149,7 +2290,7 @@
 			{#if review.approvedDirs?.some((dir) => moving.spec?.animation?.references?.[dir]?.end)}
 				<p class="small">{t('moveSheet.endFrame')}: {t('moveSheet.endUnavailable')}</p>
 			{/if}
-			{#if review.replace}<p class="notice small">
+			{#if review.replace}<p class="bu-notice" data-size="compact" data-tone="neutral">
 					{t('moveSheet.redrawHidesEquipment')}
 					{t('moveSheet.redrawOtherMoves')}
 				</p>{/if}
@@ -2207,7 +2348,12 @@
 						})}
 					</p>{/if}{/if}
 			{#if moving.error}
-				{#if retryAccess.error || recoveryAccess.error}<p class="notice warn small" role="status">
+				{#if retryAccess.error || recoveryAccess.error}<p
+						class="bu-notice"
+						data-size="compact"
+						data-tone="warning"
+						role="status"
+					>
 						{retryAccess.error || recoveryAccess.error}
 					</p>{/if}
 				{#if retryTier || recoveryTier}<TierNotice
@@ -2221,6 +2367,7 @@
 				{#if moving.error && !moving.done && !recoveryAccess.error}<button
 						class="bu-action btn primary frame-recovery-action"
 						data-variant="primary"
+						data-trail="move.useSaved"
 						onclick={() =>
 							moving.spec &&
 							void startMove(moving.projectId, {
@@ -2234,10 +2381,9 @@
 			{#if paid && moving.spec && (paid.options.length || paid.views.some((view) => view.state !== 'ready'))}<PaidReview
 					review={paid}
 					name={nice(moving.spec.id)}
-					blocked={!!retryAccess.error || tierBlocked(retryTier)}
 					onchoose={choosePaid}
 				/>{/if}
-			{#if recoveryUnavailable.length}<p class="notice small">
+			{#if recoveryUnavailable.length}<p class="bu-notice" data-size="compact" data-tone="neutral">
 					{recoveryUnavailable.map(displayNestedMessage).join(' ')}
 				</p>{/if}
 			{#if ownQueued.length}<p class="muted small">
@@ -2271,7 +2417,11 @@
 										})}
 									/>{/each}
 							</div>
-							{#each view.warnings as warning (warning)}<p class="notice warn small">
+							{#each view.warnings as warning (warning)}<p
+									class="bu-notice"
+									data-size="compact"
+									data-tone="warning"
+								>
 									<CircleAlert size={14} />{bodyQualityNote(warning, t)}
 								</p>{/each}
 						</div>
@@ -2279,12 +2429,13 @@
 					{#if moving.error && !moving.done}<button
 							class="bu-action btn primary frame-recovery-action"
 							data-variant="primary"
+							data-trail="move.keepFrames"
 							onclick={keepBody}>{t('moveSheet.keepFrames')}</button
 						>{/if}
 				</section>
 			{/if}
 			{#if recovery}
-				<p class="notice warn small">
+				<p id="move-recovery-cost" class="bu-notice" data-size="compact" data-tone="warning">
 					{[
 						t('moveSheet.recovery.reuse'),
 						recovery.checks
@@ -2294,9 +2445,9 @@
 									usd: usd(recovery.usd)
 								})
 							: t('moveSheet.recovery.noRequests'),
-						recoveryItemGens
+						recovery.equipment?.gens
 							? t('moveSheet.recovery.items', {
-									gens: formatNumber(Math.ceil(recoveryItemGens))
+									gens: formatNumber(recovery.equipment.gens)
 								})
 							: ''
 					]
@@ -2306,14 +2457,17 @@
 				{#if moving.error && !moving.done}<button
 						class="bu-action btn primary frame-recovery-action"
 						data-variant="primary"
-						disabled={!!recoveryAccess.error || tierBlocked(recoveryTier)}
-						aria-describedby={tierBlocked(recoveryTier) ? 'move-retry-tier' : undefined}
-						onclick={retryChecks}
+						disabled={tierBlocked(recovery.equipment?.tier ?? 0)}
+						aria-describedby={tierBlocked(recovery.equipment?.tier ?? 0)
+							? 'move-recovery-cost move-retry-tier'
+							: 'move-recovery-cost'}
+						data-trail="move.retryChecks"
+						onclick={() => continueRecovery(recovery, retryMoveMeasurements)}
 						>{recovery.checks ? t('moveSheet.retryChecks') : t('moveSheet.reuseCached')}</button
 					>{/if}
 			{/if}
 			{#if colorRepair}
-				<p class="notice warn small">
+				<p id="move-color-recovery-cost" class="bu-notice" data-size="compact" data-tone="warning">
 					{[
 						t('moveSheet.color.match', {
 							pixels: t('moveSheet.color.pixels', { count: colorRepair.changedPixels }),
@@ -2329,7 +2483,7 @@
 						}),
 						colorRepair.itemGens
 							? t('moveSheet.color.items', {
-									gens: formatNumber(Math.ceil(colorRepair.itemGens))
+									gens: formatNumber(colorRepair.itemGens)
 								})
 							: '',
 						t('moveSheet.color.kept')
@@ -2340,25 +2494,40 @@
 				{#if moving.error && !moving.done}<button
 						class="bu-action btn primary frame-recovery-action"
 						data-variant="primary"
-						disabled={!!recoveryAccess.error || tierBlocked(recoveryTier)}
-						aria-describedby={tierBlocked(recoveryTier) ? 'move-retry-tier' : undefined}
-						onclick={matchColors}>{t('moveSheet.matchColors')}</button
+						disabled={tierBlocked(colorRepair.equipment?.tier ?? 0)}
+						aria-describedby={tierBlocked(colorRepair.equipment?.tier ?? 0)
+							? 'move-color-recovery-cost move-retry-tier'
+							: 'move-color-recovery-cost'}
+						data-trail="move.matchColors"
+						onclick={() => continueRecovery(colorRepair, matchMoveBodyColors)}
+						>{t('moveSheet.matchColors')}</button
 					>{/if}
 			{/if}
 			{#if recoveryError}<ProblemNotice error={recoveryError} />{/if}
-			{#if paidUnread}<p class="notice warn small">{t('paidReview.loadFailed')}</p>
-				<button class="bu-action" type="button" data-variant="quiet" onclick={() => paidReads++}
-					>{t('common.tryAgain')}</button
+			{#if paidUnread}<p class="bu-notice" data-size="compact" data-tone="warning">
+					{t('paidReview.loadFailed')}
+				</p>
+				<button
+					class="bu-action"
+					type="button"
+					data-variant="quiet"
+					data-trail="move.retryPaidRead"
+					onclick={() => paidReads++}>{t('common.tryAgain')}</button
 				>{/if}
-			{#each moving.warnings as warning (warning)}<p class="notice warn small">
+			{#each moving.warnings as warning (warning)}<p
+					class="bu-notice"
+					data-size="compact"
+					data-tone="warning"
+				>
 					<CircleAlert size={14} />{bodyQualityNote(warning, t)}
 				</p>{/each}
 			{#if skeletonOffer && !tierBlocked(skeletonOffer.tier)}
-				<p class="notice small">
+				<p class="bu-notice" data-size="compact" data-tone="neutral">
 					<span>{t('moveSheet.skeleton.hint')}</span>
 					<button
 						class="bu-action btn sm"
 						data-variant="outline"
+						data-trail="move.skeletonReview"
 						onclick={() => (reviewingSkeletonFor = moving.spec)}
 					>
 						{t('moveSheet.skeleton.title')}
@@ -2375,12 +2544,13 @@
 	{:else if !isDemo() && !ok && recFor !== doc.id}
 		<!-- Still reading the character: no setup notice flashes before readiness is known. -->
 	{:else if isDemo() || !ok}
-		<p class="notice small">
+		<p class="bu-notice" data-size="compact" data-tone="neutral">
 			<CircleAlert size={14} />{isDemo() ? t('moveSheet.demo') : t('moveSheet.needsSetup')}
 		</p>
 		{#if !isDemo()}<button
 				class="bu-action btn primary"
 				data-variant="primary"
+				data-trail="move.setup"
 				onclick={() => (ui.sheet = 'setup')}
 				>{openerLabel(t('setup.title'))}<SurfaceChevron /></button
 			>{/if}
@@ -2388,7 +2558,7 @@
 		<div class="form move-form" class:redraw-form={replacing} class:split={showAdvanced}>
 			<div class="move-main">
 				{#if frameFallback}
-					<p class="notice warn small" role="status">
+					<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
 						{t('creationSettings.fallback', {
 							setting: t('moveSheet.frames'),
 							value: t('creationSettings.autoFrames', { count: defaultFrames })
@@ -2456,12 +2626,22 @@
 										</div>
 									{/each}
 								</div>
-								{#if fitReview.unchecked.length}<p class="notice warn small" role="status">
+								{#if fitReview.unchecked.length}<p
+										class="bu-notice"
+										data-size="compact"
+										data-tone="warning"
+										role="status"
+									>
 										{t('stateJointFit.notChecked', {
 											directions: displayDirectionList(fitReview.unchecked)
 										})}
 									</p>{/if}
-								{#if fitReview.notFitted.length}<p class="notice warn small" role="status">
+								{#if fitReview.notFitted.length}<p
+										class="bu-notice"
+										data-size="compact"
+										data-tone="warning"
+										role="status"
+									>
 										{t('stateJointFit.notFitted', {
 											directions: displayDirectionList(fitReview.notFitted)
 										})}
@@ -2470,6 +2650,7 @@
 									class="bu-action"
 									data-variant="primary"
 									disabled={fitBusy}
+									data-trail="move.saveFit"
 									onclick={saveFit}
 								>
 									{t('stateJointFit.save')}
@@ -2478,7 +2659,12 @@
 									{t('moveSheet.skeleton.back')}
 								</button>
 							{:else if fitQuote}
-								<button class="bu-action" data-variant="primary" onclick={measureFit}>
+								<button
+									class="bu-action"
+									data-variant="primary"
+									data-trail="move.measureFit"
+									onclick={measureFit}
+								>
 									{t('stateJointFit.measure')}
 									<span class="cost"
 										>{fitQuote.generations
@@ -2491,6 +2677,7 @@
 									class="bu-action"
 									data-variant="outline"
 									disabled={fitBusy}
+									data-trail="move.checkFitCost"
 									onclick={checkFitCost}
 								>
 									{t(
@@ -2502,7 +2689,12 @@
 									)}
 								</button>
 							{/if}
-							{#if fitError}<p class="notice small" role="alert">
+							{#if fitError}<p
+									class="bu-notice"
+									data-size="compact"
+									data-tone="neutral"
+									role="alert"
+								>
 									{displayNestedMessage(fitError)}
 								</p>{/if}
 						</div>
@@ -2562,7 +2754,12 @@
 											? selectedDirs.filter((selected) => selected !== dir)
 											: [...selectedDirs, dir])}
 								/>
-								<p class="notice warn small" id="move-redraw-warning">
+								<p
+									class="bu-notice"
+									data-size="compact"
+									data-tone="warning"
+									id="move-redraw-warning"
+								>
 									{t('moveSheet.redrawHidesEquipment')}
 									{#if affectedMirrors}{t('moveSheet.redrawMirrors', {
 											directions: affectedMirrors
@@ -2643,6 +2840,7 @@
 								data-variant="quiet"
 								aria-expanded={advancedOpen}
 								aria-controls="{advancedId}-advanced"
+								data-trail="move.advanced"
 								onclick={() => void toggleAdvanced()}
 								><ChevronRight size={14} />{t('common.advanced')}{#if advancedNote}<span
 										class="faint advanced-note">{advancedNote}</span
@@ -2660,7 +2858,12 @@
 						{/if}
 					</div>
 					{#if motionAccess?.error}
-						<p class="notice warn small"><CircleAlert size={14} />{motionAccess.error}</p>
+						<p class="bu-notice" data-size="compact" data-tone="warning">
+							<CircleAlert size={14} />{motionAccess.error}<ReportButton
+								error={motionAccess.cause}
+								tone="warning"
+							/>
+						</p>
 						<button
 							class="bu-action"
 							type="button"
@@ -2668,12 +2871,18 @@
 							onclick={() => motionProbe++}>{t('common.tryAgain')}</button
 						>
 					{/if}
-					{#if reservedMove(id, replacing)}<p class="notice warn small">
+					{#if reservedMove(id, replacing)}<p
+							class="bu-notice"
+							data-size="compact"
+							data-tone="warning"
+						>
 							<CircleAlert size={14} />{displayError(reservedMove(id, replacing))}
-						</p>{:else if motionIssue}<p class="notice warn small">
+						</p>{:else if motionIssue}<p class="bu-notice" data-size="compact" data-tone="warning">
 							<CircleAlert size={14} />{displayError(motionIssue)}
 						</p>{:else if preflight.length}{#each preflight as warning (warning.id)}<p
-								class="notice warn small"
+								class="bu-notice"
+								data-size="compact"
+								data-tone="warning"
 							>
 								<CircleAlert size={14} />{displayError(warning)}
 							</p>
@@ -2682,17 +2891,32 @@
 									class="bu-action btn"
 									data-variant="outline"
 									disabled={enlarging || !!frameEditsBlocked(doc.id)}
+									data-trail="move.makeRoom"
 									onclick={() => void room()}>{t('moveSheet.makeRoom')}</button
 								>
-								{#if enlargeError}<p class="notice bad small" role="alert">
+								{#if enlargeError}<p
+										class="bu-notice"
+										data-size="compact"
+										data-tone="danger"
+										role="alert"
+									>
 										{displayError(enlargeError)}<ReportButton error={enlargeError} />
 									</p>{/if}
-							{/if}{/each}{:else if pendingIds.includes(id)}<p class="notice small">
+							{/if}{/each}{:else if pendingIds.includes(id)}<p
+							class="bu-notice"
+							data-size="compact"
+							data-tone="neutral"
+						>
 							<CircleAlert size={14} />{t('moveSheet.alreadyQueued', { move: nice(id) })}
 						</p>{:else if busy}<p class="faint small">
 							{t('moveSheet.waitsForCurrent')}
 						</p>{/if}
-					{#if addAccess.error}<p class="notice warn small" role="status">
+					{#if addAccess.error}<p
+							class="bu-notice"
+							data-size="compact"
+							data-tone="warning"
+							role="status"
+						>
 							{addAccess.error}
 						</p>{/if}
 					<TierNotice
@@ -2806,7 +3030,7 @@
 		align-items: center;
 		gap: 8px 12px;
 	}
-	.redraw-directions .notice {
+	.redraw-directions .bu-notice {
 		flex: 1 1 125px;
 	}
 	.move-cost-note {

@@ -418,7 +418,8 @@ Phaser, GDevelop and RPG Maker; **Assets** lists Aseprite and PNG + JSON. Export
 free and runs on your device. Turn on **Include dressed character sheets** to get a ready-made sheet per outfit.
 
 If some frames or equipment are missing, check **Export notes** for what was left out. Build warnings also appear in
-`Export notes.txt` inside the ZIP. Your saved character is unchanged.
+`Export notes.txt` inside the ZIP and the published Project folder. Accepted artwork findings name the item, move and
+facing to inspect.
 If the selected format cannot be built, or the export is too large, **Download artwork ZIP** saves the source PNGs
 PixelDoll can read, along with a frame list. It does not include full alignment or game settings and is not a game-ready
 export or an editable PixelDoll copy. If there is no readable artwork, there is no ZIP to download.
@@ -431,6 +432,24 @@ a layered prefab, sliced sprites and animation assets; follow its package requir
 native atlas data and a Container runtime. GDevelop includes an editable project with registered Sprite frames and an embedded
 controller event: open `gdevelop/game.json` and Preview, or follow its README to copy the objects and event into your project.
 These integrations keep the layers synchronized and expose equipment and outfit controls.
+
+To try the bundled Adventurer in a blank Godot 4 project, extract its Godot ZIP into `res://characters/Adventurer/`.
+Attach this script to the root of a new Node2D scene and run it with **Run Current Scene** (F6).
+
+```gdscript
+extends Node2D
+
+func _ready():
+    var doll = preload("res://characters/Adventurer/godot/Paperdoll.tscn").instantiate()
+    doll.position = Vector2(160, 120)
+    add_child(doll)
+    doll.play_anim("walk", "south")
+    doll.set_preset("base-only")
+    doll.equip("main_hand", "sword_steel")
+```
+
+Change `"sword_steel"` to `""` and run the scene again to see the same walk with an empty main hand. For your own export,
+look up the IDs in `manifest.json`.
 
 RPG Maker has no equipment layers, so it gets one finished walking sheet per outfit (current look and saved outfits), at your
 character's own size: the standing view and the walk steps picked from your walk move. Choose **RPG Maker**; it uses **Standard**

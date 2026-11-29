@@ -27,6 +27,7 @@
 	} from './geometry.ts';
 	import { floorRing, RING_GAP, RING_STROKE } from './floorRing.ts';
 	import { LoaderCircle } from '../icons.ts';
+	import StageLoading from './StageLoading.svelte';
 	import { displayDirection, displayDirectionInSentence } from '../displayDirection.ts';
 	import type { DirectionName, Item } from '../../lib/store/manifest.ts';
 	import { bakedFrame, unionFrame, type Frame } from '../../lib/compose/compose.ts';
@@ -1911,7 +1912,7 @@
 	<canvas class="world-sky" bind:this={sky} aria-hidden="true"></canvas>
 	<canvas class="world-ground" bind:this={floor} aria-hidden="true"></canvas>
 	<canvas class="world-actors" bind:this={canvas} aria-hidden="true"></canvas>
-	{#if doc.loading}<span class="world-loading">{t('worldStage.loadingCharacter')}</span>{/if}
+	{#if doc.loading}<StageLoading />{/if}
 </div>
 <!-- One bottom-anchored stack: the movement hint always sits above the fallback note, whatever the note wraps to.
      In Preview it also clears the playback bar, whose top is --playback-top. -->

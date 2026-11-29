@@ -1,4 +1,22 @@
 {
+	"releaseNews": {
+		"title": "Novidades",
+		"unseen": "Atualização não lida",
+		"fixed": "Correções",
+		"allChanges": "Todas as alterações",
+		"allChangesCount": {
+			"one": "Todas as alterações ({n})",
+			"other": "Todas as alterações ({n})"
+		},
+		"fullDiff": "Ver a comparação completa no GitHub",
+		"new": "Novos recursos",
+		"improved": "Melhorias",
+		"pastUpdates": "Atualizações anteriores",
+		"loadError": "Não foi possível carregar as notas da versão.",
+		"empty": "Ainda não foi publicada nenhuma atualização.",
+		"notice": "Novidades do PixelDoll",
+		"open": "Abrir"
+	},
 	"recentlyDeleted": {
 		"empty": "Nada aqui. Personagens, itens, categorias, movimentos e estados que você mover para a lixeira ficam até 30 dias.",
 		"kept": "Guardado por até 30 dias, até 50 entradas.",
@@ -361,7 +379,7 @@
 		"demoRenameLocked": "Faça uma cópia editável para renomear a demo"
 	},
 	"characterName": {
-		"demo": "(Demo)"
+		"demo": "(demo)"
 	},
 	"colors": {
 		"follows": "Segue {name}",
@@ -373,6 +391,7 @@
 		"categories": "Categorias de cores"
 	},
 	"colorSections": {
+		"notWorn": "Não equipado",
 		"randomLowerColors": "Sortear cores: {lower}",
 		"randomCharacterColors": "Sortear cores do personagem",
 		"resetLowerColors": "Restaurar cores: {lower}",
@@ -405,6 +424,7 @@
 		"secretLabel": "Secret",
 		"copyKey": "Copiar",
 		"demoNoAccount": "Você não precisa de conta para usar a demo.",
+		"resumePurchase": "A conexão inicia a geração de {name}.",
 		"sentOnlyToApiPixellabAi": "A chave é enviada apenas para api.pixellab.ai.",
 		"forgetKey": "Esquecer chave",
 		"forgetTitle": "Esquecer a chave do PixelLab?",
@@ -483,6 +503,7 @@
 		"cancelSaveError": "Não foi possível salvar o cancelamento. Mantenha esta aba aberta e tente novamente.",
 		"preparing": "Preparando seu item",
 		"remake": "Fazer cópia para este personagem…",
+		"newVersion": "Criar nova versão…",
 		"makeForSlot": "Criar um item para o espaço {slot}…",
 		"demoDeleteLocked": "Os itens da demo não podem ir para a lixeira",
 		"cancelItem": "Cancelar item",
@@ -493,6 +514,7 @@
 	},
 	"itemPane": {
 		"movesSection": "Movimentos e estados",
+		"newVersionDetail": "Redesenha {name}, com o preço antes. O novo o substitui.",
 		"outfitSection": "Traje",
 		"technicalDetails": "Detalhes técnicos",
 		"openSprite": "Ampliar {title}",
@@ -532,7 +554,6 @@
 		"matchingColors": "Ajustando cores…",
 		"matchItemColors": "Ajustar cores do item",
 		"recolor": "Mudar cores",
-		"recolorWearFirst": "Vista para mudar as cores",
 		"whenWornHide": "Ocultar outros itens ao usar",
 		"iD": "ID",
 		"slot": "Espaço",
@@ -601,8 +622,8 @@
 		"missingView": "Falta",
 		"hiddenWhenWorn": "Usar {names} oculta este item.",
 		"clipsIncomplete": {
-			"one": "{n} movimento incompleto",
-			"other": "{n} movimentos incompletos"
+			"one": "{n} incompleto",
+			"other": "{n} incompletos"
 		},
 		"complete": "Completo",
 		"clipNoFrames": "Ainda sem quadros",
@@ -653,7 +674,8 @@
 		"turnRight": "Girar para a direita",
 		"facingLabel": "Virado para {direction}",
 		"matchViewColors": "Ajustar cores da vista {direction}",
-		"fixOneView": "Corrigir uma vista",
+		"artworkFindings": "Problemas no item inteiro",
+		"fixOneView": "Corrigir uma vista de {move}",
 		"outfitPreviewUnworn": "{name} no visual como se estivesse vestido, virado para {direction}",
 		"openOutfit": "Abrir {name} no visual em tamanho real",
 		"outfitTitle": "{name} no visual",
@@ -830,8 +852,7 @@
 		},
 		"makingMissingFrames": "Gerando os quadros de equipamento que faltam",
 		"makeYourOwn": "Criar o seu",
-		"labelMakeMissingEquipmentFrames": "Gerar quadros de equipamento que faltam",
-		"makeItAgain": "Gerar novamente…"
+		"labelMakeMissingEquipmentFrames": "Gerar quadros de equipamento que faltam"
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "Cópia do espaço de trabalho · PixelDoll",
@@ -883,11 +904,6 @@
 			"0": "{n} gerações",
 			"one": "{n} geração",
 			"other": "{n} gerações"
-		},
-		"characterCount": {
-			"0": "{n} personagens",
-			"one": "{n} personagem",
-			"other": "{n} personagens"
 		},
 		"version": "Versão {version}",
 		"rename": "Renomear…",
@@ -1001,7 +1017,6 @@
 		"noMatchingCharacters": "Nenhum personagem encontrado",
 		"yourCharacters": "Seus personagens",
 		"searchCharacters": "Buscar personagens",
-		"placeholderSearch": "Buscar",
 		"customizeName": "Personalizar {name}",
 		"selectName": "Selecionar {name}",
 		"moreActionsFor": "Mais ações para {name}",
@@ -1024,7 +1039,6 @@
 		"materialUnavailable": "O material do chão não está disponível. A cena estática é exibida.",
 		"sceneUnavailable": "A cena ao vivo não está disponível. Recarregue a página para tentar de novo.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Prévia do personagem. Use WASD ou as setas para mudar de direção. F mostra a montaria. Use as teclas 1, 2 e 3 para alternar as vistas.",
-		"loadingCharacter": "Carregando personagem…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"one": "{count} item oculto: faltam quadros de {move}",
@@ -1228,7 +1242,8 @@
 			"unavailable": "Exportação indisponível",
 			"sourceOnly": "Somente PNGs originais",
 			"noZip": "Nenhum ZIP disponível",
-			"readyNotes": "Pronto · consulte as notas de exportação",
+			"readyNotes": "Pronto ·",
+			"seeNotes": "consulte as notas de exportação",
 			"free": "Grátis · inclui uma cópia editável",
 			"downloadArtwork": "Baixar ZIP com a arte",
 			"downloadSize": "Baixar ZIP · {size} KB",
@@ -1357,10 +1372,11 @@
 			"title": "Notas de exportação",
 			"artworkWarning": "Parte da arte precisa de revisão. Consulte as notas de exportação antes de usá-la.",
 			"checkArtwork": "Confira esta arte antes de usá-la: {names}.",
+			"acceptedArtwork": "Observações de arte aceitas",
+			"acceptedFinding": "{item} ({view}): {reason}",
 			"checkBody": "Confira os quadros do corpo: {names}.",
 			"rigIssue": "{move} na direção {direction}",
 			"missingRpg": "Parte da arte está ausente nas folhas de caminhada.",
-			"missingEmpty": "Os quadros ausentes ficam vazios.",
 			"technical": "Detalhes técnicos",
 			"currentSettings": "Configurações atuais",
 			"files": "Arquivos incluídos",
@@ -2156,7 +2172,7 @@
 		"needsKey": "precisa da sua chave",
 		"recent": "Recentes",
 		"tierHint": "Este fluxo requer o plano Tier {tier} ou superior do PixelLab. Confira seu plano e saldo antes de tentar novamente. Uma tarefa com falha não confirma, por si só, que há um problema no plano.",
-		"session": "Nesta sessão: {cost}. Algumas animações são cobradas em dólares, não em gerações. O saldo acima é o total real.",
+		"session": "Nesta sessão: {cost}.",
 		"clearFollower": "Limpe o histórico na aba do PixelDoll que está executando as tarefas",
 		"clear": "Limpar encerradas",
 		"ledger": {
@@ -2411,6 +2427,7 @@
 			"pendingJointChecksChanged": "As verificações de articulações pendentes mudaram. Revise os quadros exatos e o custo novamente.",
 			"selectedEquipmentLongerAvailable": "O equipamento selecionado não está mais disponível.",
 			"onlyExistingItemFrames": "Esta revisão só funciona para quadros de itens que já existem.",
+			"itemMoveFrameCountChanged": "O movimento salvo ou sua quantidade de quadros mudou. Reabra o item para revisar o movimento atual.",
 			"moveMissingInvalidStored": "As articulações salvas desta animação estão ausentes ou são inválidas. Configure as poses antes de gerar equipamentos. Nenhuma geração foi solicitada.",
 			"keepingReviewedBodyFrames": "Manter os quadros do corpo revisados salva apenas o corpo. Nenhuma solicitação foi enviada.",
 			"characterItemPriceChanged": "O personagem, o item ou o preço mudou. Abra o item novamente e confira a estimativa atual antes de gerar. Nenhuma solicitação paga foi feita.",
@@ -2477,6 +2494,7 @@
 			"moveAnimationFrames": "Este modelo e tamanho de tela não aceitam {frames} quadros. Escolha uma quantidade compatível.",
 			"describeMove": "Descreva esta animação antes de gerar.",
 			"partialSaved": "{reason} As vistas concluídas foram salvas ({views}).",
+			"partialPoseSaved": "{reason} Os quadros concluídos foram salvos ({views}). Gerar de novo solicita apenas os lotes que faltam.",
 			"partialSavedNewFrames": "{reason} As vistas concluídas foram salvas ({views}). Gerar novos quadros solicita apenas os que faltam.",
 			"partialSavedRetry": "{reason} As vistas concluídas foram salvas ({views}). Gerar novamente solicita apenas as que faltam.",
 			"partialSavedRedraw": "{reason} Os quadros concluídos foram salvos ({views}). Gerar de novo redesenha todos os quadros das vistas incompletas, pelo preço mostrado.",
@@ -2605,7 +2623,6 @@
 			"baseClothingHelp": "A roupa íntima branca lisa faz parte da base e pode aparecer por baixo de peças abertas. Alterações no prompt exato podem substituir essa orientação. Confira na arte gerada o que ficou coberto.",
 			"nothingWorn": "Sem roupa",
 			"underwear": "Roupa íntima",
-			"editPrompt": "Editar prompt exato",
 			"exactPrompt": "Prompt exato",
 			"sizeGuide": "Guia de tamanho",
 			"geometrySection": "Tamanho e câmera do personagem",
@@ -2713,9 +2730,9 @@
 		"customStartKeep": "Manter o padrão",
 		"customStartContinue": "Continuar",
 		"removeEndFrame": "Remover quadro final",
-		"changeLoopTitle": "Alterar Repetir e redefinir os quadros finais?",
+		"changeLoopTitle": "Alterar a repetição e redefinir os quadros finais?",
 		"changeLoopWarning": "Isso substitui os quadros finais personalizados desta animação pelas configurações automáticas.",
-		"changeLoopAccept": "Alterar Repetir",
+		"changeLoopAccept": "Alterar a repetição",
 		"makeRoom": "Abrir espaço",
 		"frameRoom": "Esta animação pode passar do quadro de {frame} px: o personagem tem {below} px abaixo dos pés. Abra espaço de graça primeiro ou gere a animação mesmo assim.",
 		"skeleton": {
@@ -2919,6 +2936,7 @@
 			"invalidItemGridSheet": "O PixelLab retornou uma grade de item inutilizável. Era esperada exatamente uma folha. A arte existente foi mantida.",
 			"invalidItemGridLayout": "O PixelLab retornou uma grade de item inutilizável. A folha tem o layout de quadros errado. A arte existente foi mantida.",
 			"savedFramesUnavailable": "Não há quadros prontos que correspondam ao corpo e ao equipamento atuais. Nenhuma geração foi solicitada.",
+			"unverifiedSavedBatch": "Não foi possível verificar os dados originais de um lote salvo de “{item}”. Seus quadros foram preservados. Nenhuma geração foi solicitada.",
 			"itemMoveSaveConflict": "Este personagem ou item mudou enquanto seus quadros eram gerados. A arte existente foi mantida; os quadros prontos continuam em Atividade.",
 			"itemMoveSaveConflictAlso": "Este personagem ou item mudou enquanto seus quadros eram gerados. A arte existente foi mantida; os quadros prontos continuam em Atividade. Outra vista também parou: {reason}",
 			"keepWithoutStanding": "Faltam quadros deste item na animação da qual ele foi desenhado, então ele não pode ser mantido sem ela. Mostre essa animação e use Reparar item ou Redesenhar item se aparecerem, ou crie o item de novo.",
@@ -2949,6 +2967,7 @@
 		"defaultIdea": "um chapéu de couro",
 		"shortcut": "Use Ctrl+Enter ou Cmd+Enter para criar o item.",
 		"useOffHand": "Usar mão secundária",
+		"replaces": "Substitui {name} quando você mantiver. O antigo, com suas cores e configurações, vai para a Lixeira.",
 		"ideas": "Ideias",
 		"colorHint": "Sugestão de cor",
 		"anyColor": "Qualquer cor",
@@ -3491,7 +3510,7 @@
 		"actionLabel": "Relatar este problema",
 		"actionLabelFor": "Relatar este problema: {name}",
 		"title": "Relatar este problema",
-		"intro": "Isso abre uma issue pública no GitHub só com o texto abaixo. Não inclui imagens, prompts, nomes nem chaves. Você publica com sua conta do GitHub.",
+		"intro": "Nunca inclui suas imagens, prompts, nomes, arquivos nem sua chave do PixelLab. Você revisa no GitHub antes de publicar.",
 		"preview": "Prévia do relatório",
 		"copy": "Copiar relatório",
 		"copied": "Copiado",
@@ -3555,6 +3574,8 @@
 		}
 	},
 	"itemGeneration": {
+		"standingDesignsNeeded": "Primeiro, é preciso ter um desenho na pose em pé.",
+		"allPending": "Os itens que faltam já estão em andamento. Acompanhe o progresso em Atividade.",
 		"open": "Gerar itens",
 		"title": "Gerar itens para {move}",
 		"inProgress": "Em andamento",
@@ -3699,6 +3720,7 @@
 		"stageSide": "Mundo de teste em rolagem lateral. A/D, setas esquerda e direita, clique ou arraste para mover; Shift dispara. Botão direito ou E ataca, Espaço pula, F monta. As teclas 1, 2 e 3 trocam a visualização."
 	},
 	"search": {
+		"placeholder": "Buscar ({total})",
 		"wardrobe": "Buscar no guarda-roupa",
 		"outfits": "Buscar trajes",
 		"moves": "Buscar animações",
@@ -3822,11 +3844,11 @@
 		"playOnStage": "Tocar no palco",
 		"showOnStage": "Mostrar no palco",
 		"framesSection": "Quadros e qualidade",
-		"itemsSection": "Itens",
+		"itemsSection": "Itens do guarda-roupa",
 		"fixFramesDetail": "Edite cada quadro de {move} no seu app de desenho.",
 		"redrawDetail": "Redesenhe {move} nas direções que escolher, com preço antes.",
 		"captureDetail": "Salve um quadro de {move} como novo estado.",
-		"itemsDetail": "Desenhe os itens usados que ainda faltam em {move}.",
+		"itemsDetail": "Escolha os itens do guarda-roupa que ainda faltam em {move}.",
 		"itemsComplete": "Todos os itens estão desenhados.",
 		"itemsUnavailable": "Itens não podem ser desenhados aqui.",
 		"frames": "Quadros",
@@ -3835,7 +3857,8 @@
 		"exportId": "ID de exportação",
 		"gone": "Este movimento não está mais salvo.",
 		"itemDrawn": "Desenhado",
-		"itemMissing": "Faltando"
+		"itemMissing": "Faltando",
+		"cantDrawOnMoves": "Ainda não pode ser desenhado nos movimentos"
 	},
 	"tips": {
 		"customizeTitle": "Vista a demo",

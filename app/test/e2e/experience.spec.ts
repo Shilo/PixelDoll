@@ -474,7 +474,7 @@ test('creator validation stays real; Cancel and Escape restore the native opener
 	await page.keyboard.press('Enter');
 	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 	const creator = page.getByRole('dialog', { name: 'New character', exact: true });
-	const create = creator.getByRole('button', { name: /^Create character ·/ });
+	const create = creator.getByRole('button', { name: 'Create character', exact: true });
 	await creator.getByRole('tab', { name: 'Prompt', exact: true }).click();
 	await creator.getByRole('textbox', { name: 'Exact prompt', exact: true }).fill('');
 	await expect(create).toBeDisabled();

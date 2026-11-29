@@ -38,7 +38,7 @@
 		type ExportSettings
 	} from '../lib/store/export-settings.ts';
 	import type { DirectionName, Engine } from '../lib/store/manifest.ts';
-	import { ui, doc, store, toast } from './state.svelte.ts';
+	import { ui, doc, store, toast, currentLook } from './state.svelte.ts';
 	import { displayMove } from './displayMove.ts';
 	import { ChevronRight, Download, Settings2, TriangleAlert } from './icons.ts';
 	import ExportVersionCard from './ExportVersionCard.svelte';
@@ -46,6 +46,7 @@
 	import ReportButton from './ReportButton.svelte';
 	import type { WhisperKey } from 'svelte-whisper';
 	import { displayMessage } from '../lib/i18n.ts';
+	import { clipCounts } from './model.ts';
 	import { message, type Message } from '../lib/message.ts';
 	import { ACTION_LAYER_ENGINES, type NoteTerm } from '../lib/export/export.ts';
 	import { displayDirectionInSentence } from './displayDirection.ts';
@@ -230,6 +231,11 @@
 	let ready = $state(false);
 	let saveError = $state<Message | null>(null);
 	let loadError = $state<Message | null>(null);
+	/** For Report: the failures behind saveError and loadError, and the format a failed save tried to choose (the control
+	 *  then shows the previous one again). */
+	let saveCause = $state.raw<unknown>(),
+		loadCause = $state.raw<unknown>(),
+		saveFormat = $state.raw<Engine>();
 	let invalidPreferences = $state(false);
 	let content = $state<HTMLDivElement>();
 	// Settings' Reset buttons reuse this page's loaded preferences instead of reading them again.
@@ -252,6 +258,7 @@
 		files: string[];
 		warnings: string[];
 		warningMessages?: Map<string, Message>;
+		appearanceNotes: { text: string; display: Message }[];
 		kind: 'requested' | 'recovery' | 'failed';
 		problem?: string;
 		problemMessage?: Message;
@@ -260,6 +267,8 @@
 		requestedWarnings?: (Message | string)[];
 		retryable?: boolean;
 		rigIssues: Message[];
+		/** The exception behind a failed preparation, for Report. */
+		cause?: unknown;
 	} | null>(null);
 	let busy = $state(false);
 	let attempt = $state(0);
@@ -314,12 +323,11 @@
 				: t('export.outfits.current')
 	);
 	const items = $derived(m ? m.items.filter((i) => i.slot !== 'body') : []);
+	// Studio also flags saved reviews whose findings cannot be attributed to exact artwork in this package.
 	const reviewItems = $derived(
-		m
-			? m.items
-					.filter((i) => i.designWarnings?.length || (i.qa && i.qa.status !== 'pass'))
-					.map((i) => i.name)
-			: []
+		(m?.items ?? [])
+			.filter((item) => item.designWarnings?.length || (item.qa && item.qa.status !== 'pass'))
+			.map((item) => item.name)
 	);
 	const PLAY_ONCE = $derived(t('export.settings.playOnce'));
 	const DRESSED_SHEETS = $derived(t('export.settings.dressed'));
@@ -405,6 +413,7 @@
 				ready = false;
 				invalidPreferences = error instanceof InvalidExportSettings;
 				console.warn('Could not load export settings', error);
+				loadCause = error;
 				loadError = invalidPreferences
 					? message('export.settings.loadInvalid')
 					: message('export.settings.loadFailed');
@@ -485,7 +494,11 @@
 		} catch (e) {
 			if (input && input.type !== 'radio') input.checked = !checked;
 			console.warn('Could not save export settings', e);
-			if (sequence === writeSequence) saveError = message('export.settings.saveFailed');
+			if (sequence === writeSequence) {
+				saveError = message('export.settings.saveFailed');
+				saveCause = e;
+				saveFormat = optimisticEngine;
+			}
 		} finally {
 			pendingWrites--;
 			onSaving?.(saving);
@@ -507,10 +520,10 @@
 				input.focus({ preventScroll: true });
 		}
 	}
-	// B10 (T1 P1-1): views a move or an item doesn't have are empty in the sheets; say so before the download
-	// RPG Maker sheets use only the standing view and the walk, and their export warns about walk views itself
+	// The layered export supplies its own coverage notes. RPG Maker needs the Studio estimate for the selected
+	// standing and walking views, since it bakes only parts of those clips.
 	const gaps = $derived.by(() => {
-		if (!m) return [];
+		if (!m || !rpg) return [];
 		const out: Message[] = [],
 			walk = rpgWalk;
 		const facing = (key: string) => {
@@ -519,26 +532,13 @@
 		};
 		const used = (key: string) => {
 			const [move, dir] = key.split('/');
-			return (
-				!rpg || ((move === DEFAULT_MOVE || move === walk) && (RPG_ROWS as string[]).includes(dir))
-			);
+			return (move === DEFAULT_MOVE || move === walk) && (RPG_ROWS as string[]).includes(dir);
 		};
-		if (!rpg)
-			for (const a of m.rig.animations) {
-				const d = moveDirs(m, a.id);
-				if (d.length < m.rig.directions.length)
-					out.push(
-						message('export.gaps.dirs', {
-							move: { move: a.id },
-							directions: d.map((direction): NoteTerm => ({ direction }))
-						})
-					);
-			}
 		// RPG Maker draws only the outfits it exports (current look and saved outfits), so an item none of them wears is not in a sheet
 		const worn = new Set(
 			[doc.items, ...outfits.map((x) => x.items)].flatMap((o) => Object.values(o))
 		);
-		for (const it of rpg ? items.filter((i) => worn.has(i.id)) : items) {
+		for (const it of items.filter((i) => worn.has(i.id))) {
 			const whole: string[] = [];
 			for (const g of coverageGaps(m, it).filter(used)) {
 				const [move, dir] = g.split('/') as [string, DirectionName],
@@ -573,7 +573,7 @@
 		if (!p || !ready || saving) return;
 		busy = true;
 		result = null;
-		const look = { items: $state.snapshot(doc.items), variants: $state.snapshot(doc.variants) };
+		const look = currentLook(p.manifest);
 		const snapshot = { ...p, manifest: structuredClone(p.manifest) };
 		const actionLayering = exportActionLayering(
 			doc.id,
@@ -621,6 +621,7 @@
 					files: r.entries.map((x) => x.name),
 					warnings: r.warnings,
 					warningMessages: r.kind === 'failed' ? undefined : r.warningMessages,
+					appearanceNotes: r.kind === 'requested' ? (r.appearanceNotes ?? []) : [],
 					kind: r.kind,
 					problem: r.problem,
 					problemMessage: r.problemMessage,
@@ -644,11 +645,13 @@
 					zip: null,
 					files: [],
 					warnings: [],
+					appearanceNotes: [],
 					kind: 'failed',
 					problem: 'Could not prepare this export.',
 					problemMessage: message('export.problem.prepareFailed'),
 					retryable: true,
-					rigIssues: []
+					rigIssues: [],
+					cause: e
 				};
 				busy = false;
 			});
@@ -659,7 +662,13 @@
 	const kb = $derived(result?.zip ? Math.max(1, Math.round(result.zip.length / 1024)) : null);
 	const pendingExport = $derived((busy && ready) || saving || refreshing);
 	const hasNotes = $derived(
-		!!(reviewItems.length || gaps.length || result?.warnings.length || result?.rigIssues.length)
+		!!(
+			reviewItems.length ||
+			result?.appearanceNotes.length ||
+			gaps.length ||
+			result?.warnings.length ||
+			result?.rigIssues.length
+		)
 	);
 	const problem = $derived(
 		result ? (result.problemMessage ? displayMessage(result.problemMessage) : result.problem) : ''
@@ -671,13 +680,32 @@
 			result.kind === 'recovery'
 				? `${name}-recovered-artwork.zip`
 				: `${name}-${engine}.pixeldoll.zip`;
-		saveZip(result.zip, filename);
+		try {
+			saveZip(result.zip, filename);
+		} catch (error) {
+			console.error('export save', error);
+			toast(message('download.failedRetry', { label: name }), {
+				tone: 'danger',
+				error,
+				facts: { exportFormat: engine, step: 'save' }
+			});
+			return;
+		}
 		toast(
 			result.kind === 'recovery'
 				? message('export.toast.artworkStarted')
 				: message('download.started')
 		);
 		if (result.kind === 'requested') ui.sheet = null;
+	}
+	let notesDetails = $state<HTMLDetailsElement>();
+	/** The footer's notes link opens the notes and brings them into view, so a warning is one press away. */
+	function showNotes() {
+		if (!notesDetails) return;
+		notesDetails.open = true;
+		const summary = notesDetails.querySelector('summary');
+		summary?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+		summary?.focus({ preventScroll: true });
 	}
 </script>
 
@@ -694,16 +722,27 @@
 					: result?.kind === 'failed'
 						? t('export.sheet.noZip')
 						: hasNotes
-							? t('export.sheet.readyNotes')
-							: t('export.sheet.free')}</span
+							? ''
+							: t(
+									'export.sheet.free'
+								)}{#if ready && !pendingExport && result?.kind !== 'recovery' && result?.kind !== 'failed' && hasNotes}<span
+				>{t('export.sheet.readyNotes')}
+				<button type="button" class="btn link notes-link" onclick={showNotes}
+					>{t('export.sheet.seeNotes')}</button
+				></span
+			>{/if}</span
 	>
 	{#if ready && !pendingExport && result?.kind === 'failed' && result.retryable}
-		<button class="bu-action btn primary lg" data-variant="primary" onclick={() => attempt++}
-			>{t('common.tryAgain')}</button
+		<button
+			class="bu-action btn primary lg"
+			data-variant="primary"
+			data-trail="export.retry"
+			onclick={() => attempt++}>{t('common.tryAgain')}</button
 		>
 	{:else}<button
 			class="bu-action btn primary lg"
 			data-variant="primary"
+			data-trail="export.download"
 			onclick={download}
 			disabled={pendingExport || !ready || !result?.zip}
 			><Download size={16} aria-hidden="true" />{(ready && busy) || refreshing
@@ -717,31 +756,50 @@
 {/snippet}
 
 {#snippet preferencesStatus(inSettings = false)}
-	{#if loadError || saveError}<p class="notice bad small" role="alert">
+	{#if loadError || saveError}<p
+			class="bu-notice"
+			data-size="compact"
+			data-tone="danger"
+			role="alert"
+		>
 			<TriangleAlert size={14} aria-hidden="true" />{saveError
 				? displayMessage(saveError)
 				: loadError
 					? displayMessage(loadError)
-					: ''}<ReportButton area="Export" error={saveError || loadError} />
+					: ''}<ReportButton
+				area="Export"
+				error={saveError ? (saveCause ?? saveError) : (loadCause ?? loadError)}
+				message={saveError || loadError || undefined}
+				facts={{ exportFormat: (saveError && saveFormat) || engine }}
+			/>
 		</p>{/if}
 	{#if invalidPreferences}
 		<p class="bu-muted settings-description">
 			{t('export.settings.resetHint')}
 		</p>
 		{#if inSettings}
-			<SettingsItemButton onclick={resetSettings} disabled={saving || refreshing}
-				>{t('export.settings.reset')}</SettingsItemButton
+			<SettingsItemButton
+				data-trail="export.resetSettings"
+				onclick={resetSettings}
+				disabled={saving || refreshing}>{t('export.settings.reset')}</SettingsItemButton
 			>
 		{:else}
-			<button class="bu-action btn" onclick={resetSettings} disabled={saving || refreshing}
-				>{t('export.settings.reset')}</button
+			<button
+				class="bu-action btn"
+				data-trail="export.resetSettings"
+				onclick={resetSettings}
+				disabled={saving || refreshing}>{t('export.settings.reset')}</button
 			>
 		{/if}
 	{/if}
 	{#if !ready && refreshing}<p class="bu-muted settings-description" role="status">
 			{t('export.settings.loading')}
 		</p>{/if}
-	{#each catalog.warningMessages as warning}<p class="notice warn small">
+	{#each catalog.warningMessages as warning}<p
+			class="bu-notice"
+			data-size="compact"
+			data-tone="warning"
+		>
 			<TriangleAlert size={14} aria-hidden="true" />{displayMessage(warning)}
 		</p>{/each}
 {/snippet}
@@ -885,7 +943,7 @@
 					<fieldset class="export-picker" aria-label={t('export.settings.format')}>
 						{#each GROUPS as group (group.id)}
 							<section aria-labelledby={`export-${group.id}`}>
-								<h3 class="label" id={`export-${group.id}`}>{t(group.name)}</h3>
+								<h3 class="section-title" id={`export-${group.id}`}>{t(group.name)}</h3>
 								<div class="export-targets">
 									{#each group.targets as e (e.id)}
 										{#snippet target()}
@@ -962,7 +1020,9 @@
 					<ProjectFolderButton onopen={() => openSettings('export', 'project-folder')} />
 					{#if ready && !pendingExport && (result?.kind === 'recovery' || result?.kind === 'failed')}
 						<p
-							class="notice {result.kind === 'recovery' ? 'warn' : 'bad'} small"
+							class="bu-notice"
+							data-size="compact"
+							data-tone={result.kind === 'recovery' ? 'warning' : 'danger'}
 							role={result.kind === 'recovery' ? 'status' : 'alert'}
 						>
 							<TriangleAlert size={14} aria-hidden="true" />
@@ -974,7 +1034,9 @@
 								{result.warnings.map(displayWarning).join(' ')}</span
 							>{#if result.kind === 'failed'}<ReportButton
 									area="Export"
-									error={result.problemMessage}
+									error={result.cause ?? result.problemMessage}
+									message={result.problemMessage}
+									facts={{ exportFormat: engine }}
 								/>{/if}
 						</p>
 					{/if}
@@ -993,7 +1055,7 @@
 										directions: t('export.count.directions', {
 											count: m.rig.directions.length
 										}),
-										moves: t('export.count.moves', { count: m.rig.animations.length }),
+										moves: clipCounts(m).map(displayMessage).join(' · '),
 										items: t('export.count.items', { count: items.length }),
 										outfits: t('export.count.outfits', {
 											count: outfits.length
@@ -1001,20 +1063,30 @@
 									}
 								)}
 							</p>{/if}
-						{#if reviewItems.length || result.rigIssues.length}
-							<p class="notice warn small">
+						{#if reviewItems.length || result.appearanceNotes.length || result.rigIssues.length}
+							<p class="bu-notice" data-size="compact" data-tone="warning">
 								<TriangleAlert size={14} aria-hidden="true" /><span
 									>{t('export.notes.artworkWarning')}</span
 								>
 							</p>
 						{/if}
 						{#if hasNotes}
-							<details class="disclosure">
+							<details class="disclosure" bind:this={notesDetails}>
 								<summary><ChevronRight size={14} />{t('export.notes.title')}</summary>
 								<div class="small">
-									{#if reviewItems.length}<p>
+									{#if reviewItems.length}
+										<p>
 											{displayNote(message('export.notes.checkArtwork', { names: reviewItems }))}
-										</p>{/if}
+										</p>
+									{/if}
+									{#if result.appearanceNotes.length}
+										<p>{t('export.notes.acceptedArtwork')}</p>
+										<ul>
+											{#each result.appearanceNotes as finding (finding.text)}
+												<li>{displayNote(finding.display)}</li>
+											{/each}
+										</ul>
+									{/if}
 									{#if result.rigIssues.length}<p>
 											{displayNote(message('export.notes.checkBody', { names: result.rigIssues }))}
 										</p>{/if}
@@ -1023,7 +1095,7 @@
 										</ul>{/if}
 									{#if gaps.length}
 										<p>
-											{rpg ? t('export.notes.missingRpg') : t('export.notes.missingEmpty')}
+											{t('export.notes.missingRpg')}
 										</p>
 										<ul>
 											{#each gaps as gap}<li>{displayNote(gap)}</li>{/each}
@@ -1056,7 +1128,7 @@
 					{/if}
 					{#if result?.kind !== 'recovery'}<hr class="bu-separator export-divider" />
 						<section aria-labelledby="export-settings-summary">
-							<h3 class="label" id="export-settings-summary">
+							<h3 class="section-title" id="export-settings-summary">
 								{t('export.notes.currentSettings')}
 							</h3>
 							<dl class="export-summary small">
@@ -1110,6 +1182,11 @@
 {/if}
 
 <style>
+	/* Reads as one sentence: the link sits after an ordinary space, not the footer's gap and button padding. */
+	.notes-link {
+		min-height: 24px;
+		padding-inline: 0;
+	}
 	.export-page {
 		display: flex;
 		flex-direction: column;

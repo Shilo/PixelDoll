@@ -101,6 +101,7 @@ import {
 	bodyComponents,
 	clipQa,
 	MISSING_JOINTS,
+	poseBatches,
 	poseCallGens,
 	rawClip,
 	type ClipQa
@@ -117,11 +118,10 @@ import {
 	itemSheetTier,
 	itemSheetWindows,
 	posable,
-	poseGens,
 	repairGridPlan,
 	planAnchoredMove,
 	itemPlanMinimumTier,
-	itemPosePlan,
+	itemPoseBatches,
 	poseFitIssues
 } from '../lib/items/items.ts';
 import { requireSlot } from '../lib/items/slots.ts';
@@ -211,6 +211,7 @@ import {
 	IMPORTED_MOTION,
 	isAuthoredAction,
 	itemJointHashes,
+	itemMoveFrameIssue,
 	moveAnimationModel,
 	moveDirections,
 	moveEstimate,
@@ -244,6 +245,8 @@ export interface CreateSpec {
 	projectId?: string;
 	/** A new registration of the same drawn views after a registration returned no usable character (absent: `seed`). */
 	registrationSeed?: number;
+	/** Recovery may reuse these exact results and buy only the remaining reviewed steps. */
+	approvedRecovery?: CreateRecoveryApproval;
 	/** Preflight warnings (PreflightWarning ids) the user chose to generate past. */
 	acceptedWarnings?: string[];
 	/** Rows the drawn views sit above the fixed floor (canvasLift), chosen from the sizes when the creation starts: characters
@@ -335,6 +338,28 @@ interface GenerationRecovery {
 	tail: Promise<void>;
 }
 const measurementRecoveries = new WeakMap<AbortSignal, GenerationRecovery>();
+interface MoveReplayView {
+	direction: Direction;
+	gens: number;
+	receipts: { id: string; hash: string }[];
+}
+interface MoveReplayApproval {
+	input: string;
+	views: MoveReplayView[];
+}
+const reviewedMoveReplays = new WeakMap<AbortSignal, MoveReplayView>();
+interface CreateRecoveryApproval {
+	drawHash: string;
+	receipts: MoveReplayView['receipts'];
+	register: boolean;
+	checks: number;
+}
+const reviewedCreateRuns = new WeakMap<AbortSignal, CreateRecoveryApproval>();
+const missingCreateReceipt = () =>
+	new LocalizedError(
+		'A paid result is missing from this browser’s storage.',
+		'create.errors.resultMissingStorage'
+	);
 /** A request a review would still have to buy: nothing is sent while a flow is priced or reviewed from the cache. */
 class Unpaid extends Error {
 	constructor(
@@ -346,7 +371,11 @@ class Unpaid extends Error {
 }
 /** One direction replayed from the request cache only: the completed records it reused and the joint checks still unbought. */
 interface DryRun {
+	/** A persisted continuation can already have submitted requests that were still unbought in its review. */
+	resuming?: { scope: string; receipts: MoveReplayView['receipts'] };
 	records: JobRec[];
+	/** In-flight requests a creation review priced as already submitted. */
+	inFlight?: JobRec[];
 	checks: number;
 	unmeasured: boolean;
 	/** A joint check of this replay is still at PixelLab, so what follows it is not known yet. */
@@ -403,13 +432,25 @@ async function requestMatches(req: Req): Promise<JobRec[]> {
 }
 /** The completed record a real run of `req` would reuse, or why it cannot: Unpaid, or the stopped record it would replay. */
 async function dryRecord(req: Req, label: string, dry: DryRun): Promise<JobRec> {
-	const matches = await requestMatches(req);
+	let matches = await requestMatches(req);
+	if (dry.resuming) {
+		const { scope, receipts } = dry.resuming;
+		// Reconstruct the approved quote. Dispatch still goes through the queue, which reuses live or done
+		// submissions and surfaces terminal outcomes without resending.
+		matches = matches.filter(
+			(record) => record.activityScope !== scope || receipts.some(({ id }) => id === record.id)
+		);
+	}
 	const done = matches.find((r) => r.state === 'done');
 	if (done) {
 		if (!dry.records.includes(done)) dry.records.push(done);
 		return done;
 	}
-	if (matches.some(live)) throw new Unpaid(req.path, true);
+	const active = matches.find(live);
+	if (active) {
+		dry.inFlight?.push(active);
+		throw new Unpaid(req.path, true);
+	}
 	const stopped = dry.reopensCanceled
 		? matches.find((r) => !reopenableCancellation(r)) // the real run's rule, without its attempt number
 		: matches[0];
@@ -433,7 +474,8 @@ export async function parallelGeneration<T>(
 	attempt?: number,
 	recovery?: GenerationRecovery,
 	minimumTier = 0,
-	cacheOnly?: CacheOnly
+	cacheOnly?: CacheOnly,
+	replay?: MoveReplayView[]
 ): Promise<T[]> {
 	const scope = new AbortController();
 	if (cacheOnly) cacheOnlyRuns.set(scope.signal, cacheOnly);
@@ -441,10 +483,16 @@ export async function parallelGeneration<T>(
 	if (recovery) measurementRecoveries.set(scope.signal, recovery);
 	generationMinimumTiers.set(scope.signal, minimumTier);
 	return Promise.all(
-		tasks.map(async (task) => {
+		tasks.map(async (task, index) => {
 			try {
 				scope.signal.throwIfAborted();
-				return await task(scope.signal);
+				const view = replay?.[index];
+				if (!view) return await task(scope.signal);
+				const signal = AbortSignal.any([scope.signal]);
+				reviewedMoveReplays.set(signal, view);
+				generationMinimumTiers.set(signal, minimumTier);
+				if (Number.isSafeInteger(attempt)) generationAttempts.set(signal, attempt!);
+				return await task(signal);
 			} catch (e) {
 				scope.abort(e);
 				throw e;
@@ -482,6 +530,42 @@ export async function run(
 	const label = typeof jobLabel === 'string' ? jobLabel : jobLabel.text;
 	const dry = signal && dryRuns.get(signal);
 	if (dry) return dryRecord(req, label, dry);
+	const createReview = signal && reviewedCreateRuns.get(signal);
+	if (createReview) {
+		const { requestHash } = await requestIdentity(req);
+		const expected = createReview.receipts.find(({ hash }) => hash === requestHash);
+		if (expected) {
+			const saved = queue
+				.snapshot()
+				.jobs.find((r) => r.id === expected.id && r.requestHash === requestHash);
+			if (!saved) throw missingCreateReceipt();
+			const result = live(saved) ? await queue.settled(saved.id) : saved;
+			if (result.state !== 'done') throw missingCreateReceipt();
+			return result;
+		}
+		if (req.method === 'POST') {
+			if (req.path === '/estimate-skeleton' && createReview.checks > 0) createReview.checks--;
+			else if (req.path === '/create-character-v3' && createReview.register)
+				createReview.register = false;
+			else throw missingCreateReceipt();
+		}
+	}
+	const replay = signal && reviewedMoveReplays.get(signal);
+	if (replay) {
+		const { requestHash } = await requestIdentity(req);
+		signal?.throwIfAborted();
+		const expected = replay.receipts.find((r) => r.hash === requestHash);
+		if (expected) {
+			const saved = queue
+				.snapshot()
+				.jobs.find(
+					(r) => r.id === expected.id && r.requestHash === requestHash && r.state === 'done'
+				);
+			if (!saved) throw changedMoveReplay();
+			return saved;
+		}
+		if (!replay.gens) throw changedMoveReplay();
+	}
 	const cacheOnly = signal && cacheOnlyRuns.get(signal);
 	if (cacheOnly) {
 		const reviewed = (r: JobRec) => !cacheOnly.receipts || cacheOnly.receipts.has(r.id);
@@ -1313,6 +1397,8 @@ export interface CreatePaidOption extends PaidOption {
 export interface CreatePaidReview extends PaidReview {
 	options: CreatePaidOption[];
 }
+const CREATE_REGISTRATION_GENS = 0.25;
+
 /** API-free review of a stopped creation, replayed from the request cache: the drawn views it bought, and whether it can finish
  *  from them for free, with a new registration of the same views, or only with a new draw (the sheet's Try again). Undefined
  *  when nothing was drawn yet or the character is already saved. */
@@ -1345,25 +1431,30 @@ export async function reviewCreateResults(spec: CreateSpec): Promise<CreatePaidR
 	const options: CreatePaidOption[] = [];
 	const paid = outcome instanceof PaidStepError ? outcome.paid : undefined;
 	if (outcome instanceof Unpaid) {
-		const gens = unpaidCreateGens(outcome, dry);
+		const { approved, gens } = pricedCreateRecovery(spec, base, outcome, dry);
 		options.push({
 			id: 'resume',
 			label: message('createReview.resume'),
 			gens,
 			paid: gens > 0,
 			primary: true,
-			spec
+			spec: approved
 		});
 	} else if (paid && paid.step !== 'draw' && paid.recordId !== base.id) {
 		// The drawn views are fine: register them again with a new registration seed, keeping the paid draw.
+		const { approved, gens } = pricedCreateRecovery(
+			{ ...spec, registrationSeed: salt(spec.registrationSeed ?? spec.seed) },
+			base,
+			new Unpaid('/create-character-v3')
+		);
 		options.push({
 			id: 'register',
 			label: message('createReview.register'),
 			detail: message('createReview.registerDetail'),
-			gens: 0.25,
+			gens,
 			paid: true,
 			primary: true,
-			spec: { ...spec, registrationSeed: salt(spec.registrationSeed ?? spec.seed) }
+			spec: approved
 		});
 	} else if (paid?.step === 'draw' && paid.failure === 'overflow')
 		options.push(...(await placementOptions(spec, drawn, base)));
@@ -1379,21 +1470,36 @@ export async function reviewCreateResults(spec: CreateSpec): Promise<CreatePaidR
 /** A creation replayed from the request cache only: the records it reused, and why it stopped (undefined: it completed). */
 async function replayCreate(spec: CreateSpec): Promise<{ dry: DryRun; outcome: unknown }> {
 	const scope = new AbortController(),
-		dry: DryRun = { records: [], checks: 0, unmeasured: false, running: false };
+		dry: DryRun = { records: [], inFlight: [], checks: 0, unmeasured: false, running: false };
 	dryRuns.set(scope.signal, dry);
 	try {
 		await createCharacter(spec, undefined, undefined, scope.signal);
 		return { dry, outcome: undefined };
 	} catch (error) {
+		if (!(error instanceof Unpaid) && !(error instanceof PaidStepError)) throw error;
 		return { dry, outcome: error };
 	}
 }
-/** Everything a replay bought is reused; only an unbought registration (0.25) and joint checks are still charged. */
-const unpaidCreateGens = (outcome: Unpaid, dry: DryRun) =>
-	+(
-		(outcome.path === '/create-character-v3' && !outcome.running ? 0.25 : 0) +
-		dry.checks * EST
-	).toFixed(2);
+/** An unbought or in-flight registration can still lead to joint checks, as can an uncached character lookup. */
+function pricedCreateRecovery(spec: CreateSpec, draw: JobRec, outcome?: Unpaid, dry?: DryRun) {
+	const registration = outcome?.path === '/create-character-v3';
+	const jointsUnknown = registration || outcome?.path.startsWith('/characters/');
+	const register = registration && !outcome.running;
+	// Until the managed joints arrive, every independently drawn view can need a check.
+	const checks = jointsUnknown
+		? spec.directions.filter((d) => !d.mirrorOf).length
+		: (dry?.checks ?? 0);
+	const receipts = receiptsOf([draw, ...(dry?.records ?? []), ...(dry?.inFlight ?? [])]).map(
+		({ id, requestHash: hash }) => ({ id, hash })
+	);
+	return {
+		approved: {
+			...spec,
+			approvedRecovery: { drawHash: draw.requestHash, receipts, register, checks }
+		},
+		gens: +((register ? CREATE_REGISTRATION_GENS : 0) + checks * EST).toFixed(2)
+	};
+}
 /** Ways on for drawn views that do not fit their frame. The paid draw does not depend on the frame or the placement
  *  (drawRequest), so the same views are placed again, raised in the same frame or in the smallest larger frame they fit,
  *  and only their new registration (and any joint check) is bought: each choice is priced by a replay from the cache. */
@@ -1447,8 +1553,13 @@ async function placementOptions(
 		const { dry, outcome } = await replayCreate(candidate.spec);
 		// The paid draw must be reused, never bought again; anything but a completion or an unbought step is no way on.
 		if (dry.records[0]?.id !== base.id || (outcome && !(outcome instanceof Unpaid))) continue;
-		const gens = outcome instanceof Unpaid ? unpaidCreateGens(outcome, dry) : 0;
-		options.push({ ...candidate, gens, paid: gens > 0, primary: !options.length });
+		const { approved, gens } = pricedCreateRecovery(
+			candidate.spec,
+			base,
+			outcome instanceof Unpaid ? outcome : undefined,
+			dry
+		);
+		options.push({ ...candidate, spec: approved, gens, paid: gens > 0, primary: !options.length });
 	}
 	return options;
 }
@@ -1558,9 +1669,26 @@ export async function createCharacter(
 	if (referenceIssue && blockingIssues([referenceIssue], spec.acceptedWarnings).length)
 		throw referenceIssue;
 	const creationSpec = await sha256(
-		stableStringify({ ...spec, projectId: undefined, activityScope: undefined })
+		stableStringify({
+			...spec,
+			projectId: undefined,
+			activityScope: undefined,
+			approvedRecovery: undefined
+		})
 	);
 	if (await completedCreation(projectId, creationSpec)) return projectId; // completion may have committed before its UI acknowledgment
+	const approved = signal && dryRuns.has(signal) ? undefined : spec.approvedRecovery;
+	if (approved) {
+		const jobs = queue.snapshot().jobs;
+		if (
+			approved.receipts.some(
+				({ id, hash }) => !jobs.some((r) => r.id === id && r.requestHash === hash)
+			)
+		)
+			throw missingCreateReceipt();
+		signal ??= new AbortController().signal;
+		reviewedCreateRuns.set(signal, { ...approved });
+	}
 	const looks = creationLooks(spec),
 		view = spec.view ?? 'low top-down';
 	// 1. Draw the eight rotations before the shared rig registration.
@@ -1569,8 +1697,11 @@ export async function createCharacter(
 		spec.model === 'standard' && spec.reference
 			? { ...spec, reference: await padStandardReference(spec.reference, spec.size) }
 			: spec;
+	const draw = drawRequest(drawSpec, spec.seed);
+	if (approved && (await requestIdentity(draw)).requestHash !== approved.drawHash)
+		throw missingCreateReceipt();
 	const base = await run(
-		drawRequest(drawSpec, spec.seed),
+		draw,
 		{
 			text: `${spec.name} · creating`,
 			title: message('activity.titleDrawing', { name: spec.name })
@@ -1841,6 +1972,8 @@ export interface MoveSpec {
 	finishedViews?: true;
 	/** The records a review replayed for a free choice (keepUnposed, finishedViews): its run reuses exactly these. */
 	reviewedReceipts?: string[];
+	/** Receipt identities and priced directions of a continuation reviewed from the request cache. */
+	moveReplay?: MoveReplayApproval;
 	/** The attempt a reviewed continuation runs as (default: the seed). A new one reopens requests the stopped attempt
 	 *  canceled before sending (queue autoCanceledAttempts), so they are sent instead of replayed as stopped. */
 	attempt?: number;
@@ -1865,6 +1998,8 @@ export interface MoveSpec {
 	redrawItem?: true;
 	reuseItemFrames?: true;
 	itemReview?: { gens: number; artwork: string };
+	/** Durable consent for a long skeleton fit. The job ledger then resumes the exact seed. */
+	itemPoseApproval?: { input: string; batches: string[] };
 	poseStyle?: 'visible-side-v1';
 	measurementRecovery?: {
 		id: string;
@@ -1880,6 +2015,8 @@ export interface MoveSpec {
 		checkHashes: string[];
 		rigVersion: string;
 	};
+	/** Exact cached body and equipment included with a joint-check or color recovery. */
+	recoveryQuote?: { rawHashes: string[]; equipment?: RecoveryEquipment };
 }
 const recoverySpecHash = (spec: MoveSpec) =>
 	sha256(stableStringify({ ...spec, measurementRecovery: undefined, activityScope: undefined }));
@@ -1981,7 +2118,7 @@ export const moveLooks = (rec: Pick<StoredProject, 'manifest' | 'character'>) =>
 export const reservedMove = (id: string, existingMove = false) =>
 	id === DEFAULT_MOVE || (id === 'standing' && !existingMove)
 		? new LocalizedError(
-				'Standing is a reserved State. Name the move something else.',
+				'Standing is reserved for the standing state. Name the move something else.',
 				'create.errors.reservedMove'
 			)
 		: undefined;
@@ -2002,6 +2139,55 @@ interface BodyPaletteStats {
 	remainingOutliers: number;
 	changedFrames: number;
 }
+interface RecoveryEquipment {
+	gens: number;
+	tier: number;
+	artwork: string;
+}
+
+function recoveryEquipment(m: Manifest, spec: MoveSpec): RecoveryEquipment | undefined {
+	if (!spec.items.length) return undefined;
+	const dirs = approvedMoveDirections(m, spec);
+	const items = spec.items.map((id) => {
+		const item = m.items.find((i) => i.id === id);
+		if (!item) throw changedMoveReplay();
+		return {
+			id,
+			prompt: item.prompt,
+			route: item.route,
+			dressed: item.dressed,
+			key: item.key,
+			cell: item.layers[0]?.cell,
+			slot: requireSlot(m, item.slot)
+		};
+	});
+	return {
+		gens: moveEstimate(m, spec).items,
+		tier: moveMinimumTier(m, spec),
+		artwork: stableStringify({ dirs, items })
+	};
+}
+
+function assertRecoveryEquipment(m: Manifest, spec: MoveSpec, published: boolean) {
+	const reviewed = spec.recoveryQuote?.equipment;
+	if (!reviewed) {
+		if (spec.recoveryQuote && spec.items.length) throw changedMoveReplay();
+		return;
+	}
+	const current = recoveryEquipment(
+		m,
+		published && !spec.itemsOnly
+			? { ...spec, frames: moveFrames(m, spec), itemsOnly: true, replace: undefined }
+			: spec
+	);
+	if (
+		!current ||
+		current.artwork !== reviewed.artwork ||
+		current.tier > reviewed.tier ||
+		current.gens > reviewed.gens
+	)
+		throw changedMoveReplay();
+}
 export interface MeasurementRecoveryPlan {
 	recordIds: string[];
 	checkHashes: string[];
@@ -2010,6 +2196,7 @@ export interface MeasurementRecoveryPlan {
 	usd: number;
 	rigVersion: string;
 	rawHashes: string[];
+	equipment?: RecoveryEquipment;
 	palette?: BodyPaletteStats;
 }
 export interface BodyPaletteRepairPlan extends MeasurementRecoveryPlan, BodyPaletteStats {
@@ -2296,11 +2483,7 @@ async function inspectBodyPaletteRepair(
 	return {
 		...plan,
 		...plan.palette,
-		itemGens: poseGens(
-			spec.items.length,
-			moveFrames(rec.manifest, spec),
-			moveDirections(rec.manifest, spec.dirs).length
-		)
+		itemGens: plan.equipment?.gens ?? 0
 	};
 }
 /** API-free review of exact cached body renders. Consent never applies to an unrelated image or regenerated body. */
@@ -2624,6 +2807,7 @@ async function inspectMeasurementRecovery(
 		usd: +(needed.size * 0.00513).toFixed(5),
 		rigVersion,
 		rawHashes,
+		equipment: recoveryEquipment(rec.manifest, spec),
 		...(spec.bodyPaletteRepair ? { palette } : {})
 	};
 }
@@ -2895,6 +3079,8 @@ export function skeletonMoveReview(
 }
 
 export function moveMinimumTier(manifest: Manifest, spec: MoveSpec): number {
+	const frameIssue = itemMoveFrameIssue(manifest, spec);
+	if (frameIssue) throw frameIssue;
 	if (spec.reuseItemFrames) return 0;
 	const existing = manifest.rig.animations.find((animation) => animation.id === spec.id),
 		redraw = spec.replace || !existing,
@@ -2936,16 +3122,54 @@ export function moveMinimumTier(manifest: Manifest, spec: MoveSpec): number {
 			const calls =
 				spec.itemMethod === 'anchor'
 					? planAnchoredMove(manifest.rig, item, spec.id, dirs)
-					: itemPosePlan(
-							rig,
-							{ ...item, slotConfig: requireSlot(manifest, item.slot) },
+					: itemPoseBatches(
+							{ ...manifest, rig },
+							item,
 							spec.id,
 							frames,
-							dirs
-						);
+							dirs,
+							spec.replaceItemFrames ? spec.seed : undefined
+						).filter((call) => !call.kept);
 			return itemPlanMinimumTier(calls, item.layers[0]?.cell ?? rig.cell, true);
 		})
 	);
+}
+
+export const longItemPose = (spec: MoveSpec) =>
+	!!(spec.itemsOnly && !spec.replace && !spec.itemMethod && poseBatches(spec.frames).length > 1);
+
+function itemPoseApproval(m: Manifest, spec: MoveSpec) {
+	const dirs = moveDirections(m, spec.dirs);
+	const calls = spec.items.flatMap((id) => {
+		const item = m.items.find((candidate) => candidate.id === id);
+		if (!item) return [];
+		return itemPoseBatches(
+			m,
+			item,
+			spec.id,
+			spec.frames,
+			dirs,
+			spec.replaceItemFrames ? spec.seed : undefined
+		).map((call) => ({
+			id: stableStringify([id, call.cells]),
+			inputs: [item.route, call.inputs],
+			needed:
+				!call.kept &&
+				(spec.replaceItemFrames ||
+					!hasCompleteCells(m, item, spec.id, call.cells[0].split('/')[1] as DirectionName))
+		}));
+	});
+	return {
+		input: stableStringify({
+			id: spec.id,
+			frames: spec.frames,
+			dirs,
+			items: spec.items,
+			seed: spec.seed,
+			calls: calls.map(({ id, inputs }) => [id, inputs])
+		}),
+		batches: calls.filter((call) => call.needed).map((call) => call.id)
+	};
 }
 
 /** Bind a delayed item-only click to its priced artwork. Other queued moves may update this item's unrelated clips. */
@@ -2960,6 +3184,8 @@ export function reviewItemMove(
 			'Only existing item frames can use this review.',
 			'create.errors.onlyExistingItemFrames'
 		);
+	const frameIssue = itemMoveFrameIssue(m, spec);
+	if (frameIssue) throw frameIssue;
 	const dirs = moveDirections(m, spec.dirs);
 	if (
 		spec.itemMethod !== 'anchor' &&
@@ -3075,6 +3301,10 @@ export function reviewItemMove(
 				: undefined,
 			preferTierOneRepair: spec.preferTierOneRepair,
 			redrawItem: spec.redrawItem,
+			poseBatches:
+				longItemPose(spec) && !spec.measureItemJoints
+					? itemPoseApproval(m, { ...spec, seed: 0 })
+					: undefined,
 			// The redraw and sheet prompts read the slot (its creative hint and behavior): a change must refuse a resumed request
 			// before it is rebuilt with another identity and paid for again.
 			redrawSlots:
@@ -3091,6 +3321,16 @@ export function itemMoveReviewMatches(
 	spec: MoveSpec,
 	redo: readonly string[] = []
 ): boolean {
+	if (itemMoveFrameIssue(m, spec)) return false;
+	if (spec.itemPoseApproval) {
+		if (!longItemPose(spec) || spec.itemReview) return false;
+		const approval = itemPoseApproval(m, spec);
+		return (
+			approval.input === spec.itemPoseApproval.input &&
+			approval.batches.every((batch) => spec.itemPoseApproval!.batches.includes(batch))
+		);
+	}
+	if (longItemPose(spec) && !spec.itemReview && !spec.reuseItemFrames) return false;
 	if (!spec.itemReview) return !spec.reviewedMoveItems;
 	const reviewed = reviewItemMove(m, spec, redo).itemReview!;
 	return (
@@ -3110,13 +3350,14 @@ function itemMovePosePlan(m: Manifest, spec: MoveSpec) {
 		const dirs = moveDirections(m, spec.dirs).filter(
 			(dir) => spec.replaceItemFrames || !hasCompleteCells(m, item, spec.id, dir)
 		);
-		return itemPosePlan(
-			m.rig,
-			{ ...item, slotConfig: requireSlot(m, item.slot) },
+		return itemPoseBatches(
+			m,
+			item,
 			spec.id,
 			move.cells,
-			dirs
-		);
+			dirs,
+			spec.replaceItemFrames ? spec.seed : undefined
+		).filter((call) => !call.kept);
 	});
 }
 
@@ -3337,9 +3578,10 @@ export function addMove(
 	onReviewed?: () => Promise<void>
 ) {
 	const work = () => addMoveUnlocked(projectId, spec, onProgress, onReviewed);
-	return spec.itemsOnly && !spec.measureItemJoints
-		? work()
-		: withClipWriteLock(projectId, spec.id, work);
+	// Joint measurement writes the clip, and simultaneous long fits could buy the same missing batches.
+	return !spec.itemsOnly || spec.measureItemJoints || longItemPose(spec)
+		? withClipWriteLock(projectId, spec.id, work)
+		: work();
 }
 
 async function addMoveUnlocked(
@@ -3415,7 +3657,19 @@ async function addMoveUnlocked(
 		const warning = blockingIssues(movePreflightWarnings(loaded, spec), spec.acceptedWarnings)[0];
 		if (warning) throw warning;
 	}
+	const existing = rec.manifest.rig.animations.find((a) => a.id === spec.id);
+	// Saved-frame recovery only reattaches completed equipment requests, never a new or replaced body clip.
+	if (
+		spec.reuseItemFrames &&
+		((reviewedItemRoute(spec) && !spec.itemReview) || !spec.itemsOnly || !existing || spec.replace)
+	)
+		throw new LocalizedError(
+			'Saved equipment recovery needs an existing move and its equipment only. No generation was requested.',
+			'create.errors.savedEquipmentRecoveryNeeds'
+		);
 	const assertReview = (m: Manifest) => {
+		const frameIssue = itemMoveFrameIssue(m, spec);
+		if (frameIssue) throw frameIssue;
 		if (!itemMoveReviewMatches(m, spec, setupRedoMoves(rec))) {
 			throw new LocalizedError(
 				'This character, item or price changed. Reopen the item and review its current estimate before generating. No paid request was made.',
@@ -3430,8 +3684,7 @@ async function addMoveUnlocked(
 			'Review the item redraw and its estimate before generating. No request was made.',
 			'create.errors.reviewItemRedrawFirst'
 		);
-	const dirs = approvedMoveDirections(rec.manifest, spec),
-		existing = rec.manifest.rig.animations.find((a) => a.id === spec.id);
+	const dirs = approvedMoveDirections(rec.manifest, spec);
 	if (
 		spec.measureItemJoints &&
 		(!spec.fitItem ||
@@ -3443,15 +3696,6 @@ async function addMoveUnlocked(
 				(!spec.itemReview || spec.reuseItemFrames)))
 	)
 		throw changedMoveCandidate();
-	// Saved-frame recovery only reattaches completed equipment requests, never a new or replaced body clip.
-	if (
-		spec.reuseItemFrames &&
-		((reviewedItemRoute(spec) && !spec.itemReview) || !spec.itemsOnly || !existing || spec.replace)
-	)
-		throw new LocalizedError(
-			'Saved equipment recovery needs an existing move and its equipment only. No generation was requested.',
-			'create.errors.savedEquipmentRecoveryNeeds'
-		);
 	if (
 		spec.itemMethod === 'sheet' &&
 		(!spec.itemSheet ||
@@ -3531,7 +3775,7 @@ async function addMoveUnlocked(
 			'A new move needs every independently drawn direction.',
 			'create.errors.newMoveNeedsEvery'
 		);
-	const frameIssue = partialMoveFrameIssue(rec.manifest, spec, dirs.length);
+	const frameIssue = !spec.itemsOnly && partialMoveFrameIssue(rec.manifest, spec, dirs.length);
 	if (frameIssue) throw frameIssue;
 	if (!spec.itemMethod && !spec.itemsOnly && spec.items.length) {
 		const eligible = new Set(posable(rec.manifest, dirs).map((item) => item.id));
@@ -3543,6 +3787,7 @@ async function addMoveUnlocked(
 	}
 	const intent = spec.measurementRecovery ?? spec.bodyPaletteRepair;
 	const published = await publishedMoveRecovery(rec, spec);
+	assertRecoveryEquipment(rec.manifest, spec, published);
 	const minimumTier = moveMinimumTier(rec.manifest, spec);
 	const blocked =
 		!spec.reuseItemFrames && minimumTier > 0
@@ -3551,6 +3796,12 @@ async function addMoveUnlocked(
 	if (blocked) throw localizedPlanRestriction(blocked) ?? new Error(blocked);
 	const recovery =
 		intent && !published ? await measurementRecoveryPlan(projectId, spec) : undefined;
+	if (
+		recovery &&
+		spec.recoveryQuote &&
+		stableStringify(recovery.rawHashes) !== stableStringify(spec.recoveryQuote.rawHashes)
+	)
+		throw changedMoveReplay();
 	if (!published && (spec.replace || !existing)) {
 		const candidate = await addBodyClip(projectId, spec, onProgress, recovery);
 		if (candidate) return { warnings: candidate.warnings, moveReview: spec.id };
@@ -3586,14 +3837,20 @@ async function addMoveUnlocked(
 	const fresh = await loadProject(projectId),
 		frames = fresh.rec.manifest.rig.animations.find((a) => a.id === spec.id)!.cells;
 	assertReview(fresh.rec.manifest);
-	if (spec.itemReview && !reviewedItemRoute(spec) && !spec.reviewedMoveItems) {
+	if (
+		spec.itemReview &&
+		!reviewedItemRoute(spec) &&
+		(!spec.reviewedMoveItems || longItemPose(spec))
+	) {
 		const reviewed = spec.itemReview;
+		if (longItemPose(spec)) spec.itemPoseApproval = itemPoseApproval(fresh.rec.manifest, spec);
 		delete spec.itemReview;
 		try {
 			await onReviewed();
 		} catch (error) {
 			// A resume may reuse the operation's own saved frames after durable consent.
 			spec.itemReview = reviewed;
+			delete spec.itemPoseApproval;
 			throw error;
 		}
 	}
@@ -3633,21 +3890,18 @@ async function addMoveUnlocked(
 			done: 0,
 			total: spec.itemMethod
 				? plan.dirs.length
-				: itemPosePlan(
-						fresh.rec.manifest.rig,
-						{
-							...item,
-							slotConfig: requireSlot(fresh.rec.manifest, item.slot)
-						},
+				: itemPoseBatches(
+						fresh.rec.manifest,
+						item,
 						spec.id,
 						frames,
-						plan.dirs
-					).length
+						plan.dirs,
+						spec.replaceItemFrames ? spec.seed : undefined
+					).filter((call) => !call.kept).length
 		};
 	}
 	const itemTotal = Object.values(perItem).reduce((total, item) => total + item.total, 0);
-	// Finished views were saved; Try again skips complete views unless it replaces the move, which redraws every view.
-	// A view saved only in part is not complete: Try again redraws all of its frames at its shown price, so the stop says so.
+	// A long skeleton fit keeps completed batches. Anchored requests still retry the full incomplete view.
 	const partialSaved = (error: unknown): never => {
 		if (!(error instanceof PartialMoveError)) throw error;
 		if (error.savedFrames.length) {
@@ -3675,8 +3929,12 @@ async function addMoveUnlocked(
 				)
 			];
 			throw new LocalizedError(
-				`${errorText(error.reason)} The finished frames were saved (${english})${spec.replace ? '.' : '. Generating again redraws every frame of the views that are not complete, at the price it shows.'}`,
-				spec.replace ? 'create.errors.partialSaved' : 'create.errors.partialSavedRedraw',
+				`${errorText(error.reason)} The finished frames were saved (${english}).`,
+				spec.replace
+					? 'create.errors.partialSaved'
+					: spec.itemMethod
+						? 'create.errors.partialSavedRedraw'
+						: 'create.errors.partialPoseSaved',
 				{ reason: errorMessage(error.reason), views: saved }
 			);
 		}
@@ -3726,6 +3984,7 @@ async function addMoveUnlocked(
 				'create.errors.itemChangedWasRemoved'
 			);
 		assertArtwork(ctx.rec.manifest, plan.id, plan.dirs);
+		assertRecoveryEquipment(ctx.rec.manifest, spec, true);
 		if (spec.itemMethod === 'anchor')
 			await animateAnchoredItem(ctx, it, spec.id, plan.dirs, spec.seed, tick, {
 				savedOnly: spec.reuseItemFrames,
@@ -3783,7 +4042,8 @@ async function addMoveUnlocked(
 				plan.dirs,
 				spec.activityScope,
 				!!spec.reuseItemFrames,
-				itemTitle(ctx.rec.manifest, it)
+				itemTitle(ctx.rec.manifest, it),
+				spec.replaceItemFrames ? spec.seed : undefined
 			).catch(partialSaved);
 	}
 	const saved = (await loadProject(projectId)).rec;
@@ -4380,14 +4640,19 @@ export const keepableUnposed = (
 						v.error?.paid.failure === 'stopped' &&
 						v.error.paid.step === '/estimate-skeleton')))
 	);
-async function replayView(plan: BodyClipPlan, d: Direction): Promise<ReplayedView> {
+async function replayView(
+	plan: BodyClipPlan,
+	d: Direction,
+	resuming?: DryRun['resuming']
+): Promise<ReplayedView> {
 	const scope = new AbortController(),
 		dry: DryRun = {
 			records: [],
 			checks: 0,
 			unmeasured: false,
 			running: false,
-			reopensCanceled: true
+			reopensCanceled: true,
+			resuming
 		};
 	dryRuns.set(scope.signal, dry);
 	const priced = (gens: number) => +(dry.checks * EST + gens).toFixed(2);
@@ -4424,6 +4689,57 @@ async function replayView(plan: BodyClipPlan, d: Direction): Promise<ReplayedVie
 			};
 		throw error;
 	}
+}
+const changedMoveReplay = () =>
+	new LocalizedError(
+		'The character or saved results changed. Review the move and its current cost again.',
+		'moveSheet.checkpoint.changed'
+	);
+
+const moveReplayInput = (rec: StoredProject, spec: MoveSpec) =>
+	sha256(
+		stableStringify({
+			rig: moveRigVersion(rec),
+			looks: moveLooks(rec),
+			tier: moveMinimumTier(rec.manifest, spec),
+			spec: { ...spec, activityScope: undefined, moveReplay: undefined }
+		})
+	);
+
+function moveReplayViews(views: readonly ReplayedView[]): MoveReplayView[] {
+	return views.map(({ d, gens, records }) => ({
+		direction: d,
+		gens,
+		receipts: records
+			.map(({ id, requestHash }) => ({ id, hash: requestHash }))
+			.sort((a, b) => a.id.localeCompare(b.id))
+	}));
+}
+
+async function moveReplayApproval(
+	{ rec, spec }: BodyClipPlan,
+	views: readonly ReplayedView[]
+): Promise<MoveReplayApproval> {
+	return { input: await moveReplayInput(rec, spec), views: moveReplayViews(views) };
+}
+
+/** Check the simulated reframe and its exact saved receipts before changing the character. Dispatch still replays
+ * the quote and checks the receipts as each request is reached. */
+export async function assertReframedMoveReplay(rec: StoredProject, spec: MoveSpec): Promise<void> {
+	const approval = spec.moveReplay;
+	if (!approval || (await moveReplayInput(rec, spec)) !== approval.input) throw changedMoveReplay();
+	const completed = new Map(
+		queue
+			.snapshot()
+			.jobs.filter((record) => record.state === 'done')
+			.map((record) => [record.requestHash, record.id])
+	);
+	if (
+		approval.views.some(({ receipts }) =>
+			receipts.some(({ id, hash }) => completed.get(hash) !== id)
+		)
+	)
+		throw changedMoveReplay();
 }
 /** The planned price of the step a replay could not take from the cache and of every step of that view after it. */
 function unpaidGens({ rec, spec, model, authored, n }: BodyClipPlan, e: Unpaid): number {
@@ -4571,7 +4887,7 @@ async function makeRoomOption(
 		gens,
 		paid: gens > 0,
 		primary,
-		spec,
+		spec: { ...spec, moveReplay: await moveReplayApproval(next, views) },
 		change: { size: change.size, dy: change.dy },
 		reviewed: rec
 	};
@@ -4634,6 +4950,9 @@ const resumeSpec = (spec: MoveSpec, change: Partial<MoveSpec> = {}): MoveSpec =>
 	reuseItemFrames: undefined,
 	measurementRecovery: undefined,
 	bodyPaletteRepair: undefined,
+	recoveryQuote: undefined,
+	moveReplay: undefined,
+	activityScope: undefined,
 	attempt: salt(),
 	...change
 });
@@ -4710,14 +5029,15 @@ export async function reviewMoveResults(
 			gens: total(views),
 			paid: total(views) > 0,
 			primary: true,
-			spec: plan.spec
+			spec: { ...plan.spec, moveReplay: await moveReplayApproval(plan, views) }
 		});
 	if (lifted.length && lifted.length + rerolled.length === failed.length) {
 		const candidate = resumeSpec(plan.spec, {
 			motionLift: { ...plan.spec.motionLift, ...lifts },
 			...(rerolled.length ? { reroll } : {})
 		});
-		const gens = total(await replay(candidate)),
+		const replayed = await replay(candidate),
+			gens = total(replayed),
 			raised = lifted.flatMap((d) => lifts[d]!.filter(Boolean));
 		const px = Math.max(...raised);
 		options.push({
@@ -4742,7 +5062,10 @@ export async function reviewMoveResults(
 			gens,
 			paid: gens > 0,
 			primary: true,
-			spec: candidate
+			spec: {
+				...candidate,
+				moveReplay: await moveReplayApproval({ ...plan, spec: candidate }, replayed)
+			}
 		});
 	}
 	const enlarge = await makeRoomOption(
@@ -4757,7 +5080,8 @@ export async function reviewMoveResults(
 		const all = { ...reroll };
 		for (const d of lifted) all[d] = { ...all[d], motion: salt(all[d]?.motion) };
 		const candidate = resumeSpec(plan.spec, { reroll: all }),
-			gens = total(await replay(candidate)),
+			replayed = await replay(candidate),
+			gens = total(replayed),
 			changed = [...rerolled, ...lifted];
 		options.push({
 			id: 'reroll',
@@ -4765,7 +5089,10 @@ export async function reviewMoveResults(
 			detail: message('moveReview.rerollDetail'),
 			gens,
 			paid: gens > 0,
-			spec: candidate
+			spec: {
+				...candidate,
+				moveReplay: await moveReplayApproval({ ...plan, spec: candidate }, replayed)
+			}
 		});
 	}
 	if (keepableUnposed(views)) {
@@ -4881,6 +5208,30 @@ async function addBodyClip(
 		name = m.name;
 	const plan = bodyClipPlan(rec, project, spec),
 		{ model, authored } = plan;
+	assertRecoveryEquipment(m, spec, false);
+	const approval = spec.moveReplay;
+	if (approval) {
+		if ((await moveReplayInput(rec, spec)) !== approval.input) throw changedMoveReplay();
+		const replayed = await Promise.all(
+			dirs.map((dir) => {
+				const view = approval.views.find(({ direction }) => direction === dir);
+				return replayView(
+					plan,
+					dir,
+					spec.activityScope && view
+						? { scope: spec.activityScope, receipts: view.receipts }
+						: undefined
+				);
+			})
+		);
+		if (
+			replayed.some(
+				(view) => view.state === 'running' || view.running || view.state === 'failed'
+			) ||
+			stableStringify(moveReplayViews(replayed)) !== stableStringify(approval.views)
+		)
+			throw changedMoveReplay();
+	}
 	if (
 		spec.startFrom &&
 		(!moveSourceFitsGeometry(m, spec.startFrom) ||
@@ -4950,7 +5301,8 @@ async function addBodyClip(
 					spec.attempt ?? spec.seed,
 					recoveryState,
 					minimumTier,
-					cacheOnly
+					cacheOnly,
+					spec.moveReplay?.views
 				)
 			: [];
 	const clips = await parallelGeneration(
@@ -4971,7 +5323,8 @@ async function addBodyClip(
 		spec.attempt ?? spec.seed,
 		recoveryState,
 		minimumTier,
-		cacheOnly
+		cacheOnly,
+		spec.moveReplay?.views
 	);
 
 	onProgress({ step: 'save', done: 0, total: 1, recIds: [] });

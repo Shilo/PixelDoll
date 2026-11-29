@@ -1,4 +1,21 @@
 {
+	"releaseNews": {
+		"title": "Yang baru",
+		"unseen": "Pembaruan belum dibaca",
+		"fixed": "Perbaikan",
+		"allChanges": "Semua perubahan",
+		"allChangesCount": {
+			"other": "Semua perubahan ({n})"
+		},
+		"fullDiff": "Lihat perbandingan lengkap di GitHub",
+		"new": "Fitur baru",
+		"improved": "Penyempurnaan",
+		"pastUpdates": "Pembaruan sebelumnya",
+		"loadError": "Catatan rilis tidak dapat dimuat.",
+		"empty": "Belum ada pembaruan yang diterbitkan.",
+		"notice": "Yang baru di PixelDoll",
+		"open": "Buka"
+	},
 	"recentlyDeleted": {
 		"empty": "Tempat sampah kosong. Karakter, item, kategori, gerakan, dan status yang Anda pindahkan ke sini disimpan hingga 30 hari.",
 		"kept": "Disimpan hingga 30 hari, maksimal 50 entri.",
@@ -355,7 +372,7 @@
 		"demoRenameLocked": "Buat salinan yang bisa diedit untuk mengganti nama demo"
 	},
 	"characterName": {
-		"demo": "(Demo)"
+		"demo": "(demo)"
 	},
 	"colors": {
 		"follows": "Mengikuti {name}",
@@ -367,6 +384,7 @@
 		"categories": "Kategori warna"
 	},
 	"colorSections": {
+		"notWorn": "Tidak dipakai",
 		"randomLowerColors": "Acak warna {lower}",
 		"randomCharacterColors": "Acak warna karakter",
 		"resetLowerColors": "Atur ulang warna {lower}",
@@ -399,6 +417,7 @@
 		"secretLabel": "Secret",
 		"copyKey": "Salin",
 		"demoNoAccount": "Demo tidak memerlukan akun.",
+		"resumePurchase": "Menyambungkan akun akan mulai membuat {name}.",
 		"sentOnlyToApiPixellabAi": "Hanya dikirim ke api.pixellab.ai.",
 		"forgetKey": "Lupakan kunci",
 		"forgetTitle": "Lupakan kunci PixelLab?",
@@ -474,6 +493,7 @@
 		"cancelSaveError": "Pembatalan tidak dapat disimpan. Biarkan tab ini terbuka dan coba lagi.",
 		"preparing": "Menyiapkan item Anda",
 		"remake": "Buat salinan untuk karakter ini…",
+		"newVersion": "Buat versi baru…",
 		"makeForSlot": "Buat untuk slot {slot}…",
 		"demoDeleteLocked": "Item demo tidak bisa dipindahkan ke tempat sampah",
 		"cancelItem": "Batalkan item",
@@ -484,6 +504,7 @@
 	},
 	"itemPane": {
 		"movesSection": "Gerakan dan keadaan",
+		"newVersionDetail": "Menggambar ulang {name}, harga ditampilkan dulu. Yang baru menggantikannya.",
 		"outfitSection": "Setelan",
 		"technicalDetails": "Detail teknis",
 		"openSprite": "Perbesar {title}",
@@ -521,7 +542,6 @@
 		"matchingColors": "Mencocokkan warna…",
 		"matchItemColors": "Cocokkan warna item",
 		"recolor": "Warnai ulang",
-		"recolorWearFirst": "Pakai dulu untuk mengubah warnanya",
 		"whenWornHide": "Sembunyikan item lain saat dipakai",
 		"iD": "ID",
 		"slot": "Slot perlengkapan",
@@ -587,7 +607,7 @@
 		"missingView": "Hilang",
 		"hiddenWhenWorn": "Memakai {names} menyembunyikan item ini.",
 		"clipsIncomplete": {
-			"other": "{n} gerakan belum lengkap"
+			"other": "{n} belum lengkap"
 		},
 		"complete": "Lengkap",
 		"clipNoFrames": "Belum ada frame",
@@ -632,7 +652,8 @@
 		"turnRight": "Putar ke kanan",
 		"facingLabel": "Menghadap {direction}",
 		"matchViewColors": "Cocokkan warna tampilan {direction}",
-		"fixOneView": "Perbaiki satu tampilan",
+		"artworkFindings": "Temuan untuk seluruh item",
+		"fixOneView": "Perbaiki satu tampilan dalam {move}",
 		"outfitPreviewUnworn": "{name} di pakaian seolah dipakai, menghadap {direction}",
 		"openOutfit": "Buka {name} di pakaian dalam ukuran penuh",
 		"outfitTitle": "{name} di pakaian",
@@ -807,8 +828,7 @@
 		},
 		"makingMissingFrames": "Membuat frame perlengkapan yang belum ada",
 		"makeYourOwn": "Buat sendiri",
-		"labelMakeMissingEquipmentFrames": "Buat frame perlengkapan yang belum ada",
-		"makeItAgain": "Buat ulang…"
+		"labelMakeMissingEquipmentFrames": "Buat frame perlengkapan yang belum ada"
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "Salinan ruang kerja · PixelDoll",
@@ -858,9 +878,6 @@
 		"redoAction": "Ulangi {action}",
 		"generationsRemaining": {
 			"other": "{n} generasi"
-		},
-		"characterCount": {
-			"other": "{n} karakter"
 		},
 		"version": "Versi {version}",
 		"rename": "Ganti nama…",
@@ -970,7 +987,6 @@
 		"noMatchingCharacters": "Tidak ada karakter yang cocok",
 		"yourCharacters": "Karakter Anda",
 		"searchCharacters": "Cari karakter",
-		"placeholderSearch": "Cari",
 		"customizeName": "Sesuaikan {name}",
 		"selectName": "Pilih {name}",
 		"moreActionsFor": "Tindakan lainnya untuk {name}",
@@ -993,7 +1009,6 @@
 		"materialUnavailable": "Material lantai tidak tersedia. Adegan statis ditampilkan.",
 		"sceneUnavailable": "Adegan langsung tidak tersedia. Muat ulang untuk mencoba lagi.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Pratinjau karakter. Ubah arah hadap dengan WASD atau tombol panah. F menampilkan tunggangan. Beralih tampilan dengan tombol 1, 2, 3.",
-		"loadingCharacter": "Memuat karakter…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"other": "{count} item disembunyikan: bingkai {move} tidak lengkap"
@@ -1190,7 +1205,8 @@
 			"unavailable": "Ekspor tidak tersedia",
 			"sourceOnly": "Hanya PNG sumber",
 			"noZip": "ZIP tidak tersedia",
-			"readyNotes": "Siap · Lihat catatan ekspor",
+			"readyNotes": "Siap ·",
+			"seeNotes": "Lihat catatan ekspor",
 			"free": "Gratis · Menyertakan salinan yang bisa diedit",
 			"downloadArtwork": "Unduh ZIP gambar",
 			"downloadSize": "Unduh ZIP · {size} KB",
@@ -1312,10 +1328,11 @@
 			"title": "Catatan ekspor",
 			"artworkWarning": "Sebagian gambar perlu diperiksa. Lihat Catatan ekspor sebelum memakainya.",
 			"checkArtwork": "Periksa gambar berikut sebelum memakainya: {names}.",
+			"acceptedArtwork": "Temuan grafis yang diterima",
+			"acceptedFinding": "{item} ({view}): {reason}",
 			"checkBody": "Periksa frame tubuh: {names}.",
 			"rigIssue": "{move} menghadap {direction}",
 			"missingRpg": "Sebagian gambar tidak ada di sprite sheet berjalan.",
-			"missingEmpty": "Frame yang tidak ada dibiarkan kosong.",
 			"technical": "Detail teknis",
 			"currentSettings": "Pengaturan saat ini",
 			"files": "File yang disertakan",
@@ -2082,7 +2099,7 @@
 		"needsKey": "memerlukan kunci Anda",
 		"recent": "Terbaru",
 		"tierHint": "Alur kerja memerlukan PixelLab Tier {tier} atau lebih tinggi. Periksa paket dan saldo sebelum mencoba lagi. Satu pekerjaan yang gagal belum tentu berarti paket Anda bermasalah.",
-		"session": "Sesi ini: {cost}. Biaya sebagian animasi ditagih dalam dolar, bukan generasi. Saldo di atas mencerminkan total sebenarnya.",
+		"session": "Sesi ini: {cost}.",
 		"clearFollower": "Bersihkan di tab PixelDoll yang menjalankan pekerjaan",
 		"clear": "Bersihkan yang selesai",
 		"ledger": {
@@ -2330,6 +2347,7 @@
 			"pendingJointChecksChanged": "Pemeriksaan sendi yang tertunda berubah. Tinjau lagi frame yang bersangkutan dan biayanya.",
 			"selectedEquipmentLongerAvailable": "Perlengkapan yang dipilih tidak lagi tersedia.",
 			"onlyExistingItemFrames": "Tinjauan ini hanya dapat digunakan untuk frame item yang sudah ada.",
+			"itemMoveFrameCountChanged": "Gerakan tersimpan atau jumlah bingkainya berubah. Buka kembali item untuk meninjau gerakan saat ini.",
 			"moveMissingInvalidStored": "Data sendi tersimpan untuk animasi ini tidak lengkap atau tidak valid. Siapkan posenya sebelum membuat perlengkapan. Tidak ada generasi yang diminta.",
 			"keepingReviewedBodyFrames": "Mempertahankan frame tubuh yang ditinjau hanya menyimpan tubuh. Tidak ada permintaan yang dikirim.",
 			"characterItemPriceChanged": "Karakter, item, atau harga ini berubah. Buka kembali item dan tinjau perkiraan terbaru sebelum memulai generasi. Tidak ada permintaan berbayar yang dikirim.",
@@ -2396,6 +2414,7 @@
 			"moveAnimationFrames": "Model dan ukuran kanvas ini tidak mendukung {frames} frame. Pilih jumlah frame yang didukung.",
 			"describeMove": "Deskripsikan animasi ini sebelum membuatnya.",
 			"partialSaved": "{reason} Tampilan yang selesai sudah disimpan ({views}).",
+			"partialPoseSaved": "{reason} Frame yang selesai sudah disimpan ({views}). Membuat lagi hanya meminta kelompok frame yang masih dibutuhkan.",
 			"partialSavedNewFrames": "{reason} Tampilan yang selesai sudah disimpan ({views}). Buat frame baru hanya meminta frame yang belum ada.",
 			"partialSavedRetry": "{reason} Tampilan yang selesai sudah disimpan ({views}). Membuat ulang hanya meminta tampilan yang belum ada.",
 			"partialSavedRedraw": "{reason} Frame yang selesai sudah disimpan ({views}). Membuat lagi akan menggambar ulang semua frame dari tampilan yang belum lengkap, dengan harga yang ditampilkan.",
@@ -2524,7 +2543,6 @@
 			"baseClothingHelp": "Pakaian dalam putih polos adalah bagian dari tubuh dasar dan mungkin terlihat melalui pakaian yang terbuka. Mengedit prompt final dapat mengesampingkan petunjuk ini. Periksa bagian tubuh yang tertutup pada hasilnya.",
 			"nothingWorn": "Tanpa pakaian",
 			"underwear": "Pakaian dalam",
-			"editPrompt": "Edit prompt final",
 			"exactPrompt": "Prompt final",
 			"sizeGuide": "Panduan ukuran",
 			"geometrySection": "Ukuran karakter dan kamera",
@@ -2631,9 +2649,9 @@
 		"customStartKeep": "Pertahankan bawaan",
 		"customStartContinue": "Lanjutkan",
 		"removeEndFrame": "Hapus frame akhir",
-		"changeLoopTitle": "Ubah Ulangi dan atur ulang frame akhir?",
+		"changeLoopTitle": "Ubah pengulangan dan atur ulang frame akhir?",
 		"changeLoopWarning": "Ini mengganti frame akhir khusus animasi ini dengan pengaturan otomatis.",
-		"changeLoopAccept": "Ubah Ulangi",
+		"changeLoopAccept": "Ubah pengulangan",
 		"makeRoom": "Beri ruang",
 		"frameRoom": "Animasi ini bisa melewati frame {frame} px: karakter hanya punya {below} px di bawah kakinya. Beri ruang secara gratis dulu, atau tetap buat animasinya.",
 		"skeleton": {
@@ -2829,6 +2847,7 @@
 			"invalidItemGridSheet": "PixelLab mengembalikan kisi item yang tidak bisa digunakan. Seharusnya hanya ada satu lembar. Gambar yang ada tetap disimpan.",
 			"invalidItemGridLayout": "PixelLab mengembalikan kisi item yang tidak bisa digunakan. Lembar memiliki tata letak frame yang salah. Gambar yang ada tetap disimpan.",
 			"savedFramesUnavailable": "Frame selesai yang cocok dengan tubuh dan perlengkapan saat ini tidak tersedia. Tidak ada pembuatan yang diminta.",
+			"unverifiedSavedBatch": "Masukan asli untuk sekumpulan bingkai tersimpan pada “{item}” tidak dapat diverifikasi. Bingkainya dipertahankan. Tidak ada permintaan pembuatan.",
 			"itemMoveSaveConflict": "Karakter atau item ini berubah saat frame-nya sedang dibuat. Gambar yang ada tetap disimpan; frame yang selesai tetap ada di Aktivitas.",
 			"itemMoveSaveConflictAlso": "Karakter atau item ini berubah saat frame-nya sedang dibuat. Gambar yang ada tetap disimpan; frame yang selesai tetap ada di Aktivitas. Tampilan lain juga berhenti: {reason}",
 			"keepWithoutStanding": "Item ini kehilangan frame pada animasi yang menjadi dasar desainnya, jadi tidak dapat disimpan tanpa animasi itu. Tampilkan animasi itu lalu gunakan Perbaiki item atau Gambar ulang item jika tersedia, atau buat item lagi.",
@@ -2858,7 +2877,8 @@
 		"placeholder": "misalnya {idea}",
 		"defaultIdea": "topi kulit",
 		"shortcut": "Tekan Ctrl+Enter atau Cmd+Enter untuk membuat item.",
-		"useOffHand": "Gunakan Tangan sekunder",
+		"useOffHand": "Gunakan tangan sekunder",
+		"replaces": "Menggantikan {name} setelah disimpan. Yang lama, beserta warna dan pengaturannya, dipindahkan ke Tempat sampah.",
 		"ideas": "Ide",
 		"colorHint": "Petunjuk warna",
 		"anyColor": "Bebas",
@@ -3382,7 +3402,7 @@
 		"actionLabel": "Laporkan masalah ini",
 		"actionLabelFor": "Laporkan masalah ini: {name}",
 		"title": "Laporkan masalah ini",
-		"intro": "Ini membuka issue publik di GitHub yang hanya berisi teks di bawah. Tidak ada gambar, prompt, nama, atau kunci yang disertakan. Anda mengirimkannya dengan akun GitHub Anda.",
+		"intro": "Tidak pernah menyertakan gambar, prompt, nama, file, atau kunci PixelLab Anda. Anda meninjaunya di GitHub sebelum mengirim.",
 		"preview": "Pratinjau laporan",
 		"copy": "Salin laporan",
 		"copied": "Disalin",
@@ -3446,6 +3466,8 @@
 		}
 	},
 	"itemGeneration": {
+		"standingDesignsNeeded": "Desain dalam pose berdiri diperlukan terlebih dahulu.",
+		"allPending": "Item yang belum ada sedang diproses. Lihat perkembangannya di Aktivitas.",
 		"open": "Buat item",
 		"title": "Buat item untuk {move}",
 		"inProgress": "Sedang diproses",
@@ -3587,6 +3609,7 @@
 		"stageSide": "Dunia uji gulir samping. Gunakan A/D, panah kiri dan kanan, klik, atau seret untuk bergerak; Shift untuk lari cepat. Klik kanan atau E menyerang, Spasi melompat, F naik atau turun. Tombol 1, 2, 3 mengganti tampilan."
 	},
 	"search": {
+		"placeholder": "Cari ({total})",
 		"wardrobe": "Cari di lemari",
 		"outfits": "Cari setelan",
 		"moves": "Cari animasi",
@@ -3694,7 +3717,7 @@
 	"characterWindow": {
 		"actions": "Aksi karakter",
 		"open": "Buka karakter",
-		"frameSection": "Bingkai & Arah",
+		"frameSection": "Bingkai & arah",
 		"costSection": "Biaya",
 		"adjustFrameDetail": "Ubah ukuran bingkai atau posisi karakter di dalamnya.",
 		"directionsDetail": "Pilih arah mana yang digambar dan mana yang mencerminkan arah lain.",
@@ -3707,12 +3730,12 @@
 		"actions": "Aksi gerakan atau status",
 		"playOnStage": "Putar di panggung",
 		"showOnStage": "Tampilkan di panggung",
-		"framesSection": "Frame & Kualitas",
-		"itemsSection": "Item",
+		"framesSection": "Frame & kualitas",
+		"itemsSection": "Item di lemari",
 		"fixFramesDetail": "Edit setiap frame {move} di aplikasi gambarmu.",
 		"redrawDetail": "Gambar ulang {move} di arah yang kamu pilih, dengan harga lebih dulu.",
 		"captureDetail": "Simpan satu frame {move} sebagai status baru.",
-		"itemsDetail": "Gambar item yang dipakai dan masih hilang dari {move}.",
+		"itemsDetail": "Pilih item di lemari yang masih belum digambar untuk {move}.",
 		"itemsComplete": "Semua item sudah digambar.",
 		"itemsUnavailable": "Item tidak bisa digambar di sini.",
 		"frames": "Frame",
@@ -3721,7 +3744,8 @@
 		"exportId": "ID ekspor",
 		"gone": "Gerakan ini tidak lagi tersimpan.",
 		"itemDrawn": "Digambar",
-		"itemMissing": "Hilang"
+		"itemMissing": "Hilang",
+		"cantDrawOnMoves": "Belum bisa digambar pada gerakan"
 	},
 	"tips": {
 		"customizeTitle": "Dandani demo",

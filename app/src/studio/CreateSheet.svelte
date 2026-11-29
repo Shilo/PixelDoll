@@ -40,6 +40,7 @@
 	import {
 		ui,
 		creates,
+		generationPurchase,
 		createPresentation,
 		startCreate,
 		discardCreate,
@@ -88,7 +89,8 @@
 				? displayError(errors[0])
 				: ''
 	);
-	const blockerId = $props.id();
+	const costId = $props.id();
+	const blockerId = costId + '-blocker';
 	const enhanceScope = `enhance:${crypto.randomUUID()}`;
 	const enhanceTargets = $derived(
 		(['details', 'prompt'] as const).map((target) => ({
@@ -136,10 +138,14 @@
 		const draft = $state.snapshot(d);
 		delete draft.enhanceOnConnect;
 		formDrafts.character = draft;
-		withKey(() => {
-			formDrafts.character = { ...draft, enhanceOnConnect: target };
-			ui.sheet = 'create';
-		});
+		withKey(
+			() => {
+				formDrafts.character = { ...draft, enhanceOnConnect: target };
+				ui.sheet = 'create';
+			},
+			0,
+			generationPurchase(`${t('create.form.enhance')} · ${formSpec.name}`, 0.05)
+		);
 	}
 	const running = $derived(!!creating && !creating.projectId && !creating.error);
 	const stepIx = $derived(CREATE_STEPS.findIndex((s) => s.id === creating?.progress?.step));
@@ -195,8 +201,12 @@
 		if (!creating) return;
 		const id = creating.id,
 			spec = $state.snapshot(option.spec);
-		if (option.paid) withKey(() => void startCreate(spec, true, id));
-		else void startCreate(spec, true, id);
+		const go = () => {
+			if (creates.some((attempt) => attempt.id === id && attempt.error && !attempt.running))
+				void startCreate(spec, true, id);
+		};
+		if (option.paid) withKey(go, 0, generationPurchase(spec.name, option.gens));
+		else go();
 	}
 	let frame = $state(0);
 	$effect(() => {
@@ -213,10 +223,17 @@
 			seed: d.seed ? Number(d.seed) : freshSeed(),
 			...(accepted.length ? { acceptedWarnings: [...accepted] } : {})
 		};
-		withKey(() => {
-			formDrafts.character = undefined;
-			void startCreate(spec, true);
-		});
+		withKey(
+			() => {
+				formDrafts.character = undefined;
+				void startCreate(spec, true);
+			},
+			0,
+			{
+				name: spec.name,
+				estimate: message('create.sheet.gensRange', { lo: formatNumber(lo), hi: formatNumber(hi) })
+			}
+		);
 	}
 	const gensRange = $derived(
 		t('create.sheet.gensRange', { lo: formatNumber(lo), hi: formatNumber(hi) })
@@ -292,7 +309,7 @@
 	{#if creating?.projectId}
 		{@const name = result?.manifest.name ?? creating.spec.name}
 		<div class="create-review">
-			<h3 style="font-size:var(--fs-title)">
+			<h3>
 				{t('create.sheet.ready', { name })}
 			</h3>
 			{#if result}
@@ -376,9 +393,15 @@
 						name={creating.spec?.name ?? ''}
 						busy={creating.running}
 						onchoose={choosePaid}
-					/>{:else if paidUnread}<p class="notice warn small">{t('paidReview.loadFailed')}</p>
-					<button class="bu-action" type="button" data-variant="quiet" onclick={() => paidReads++}
-						>{t('common.tryAgain')}</button
+					/>{:else if paidUnread}<p class="bu-notice" data-size="compact" data-tone="warning">
+						{t('paidReview.loadFailed')}
+					</p>
+					<button
+						class="bu-action"
+						type="button"
+						data-variant="quiet"
+						data-trail="create.retryPaidRead"
+						onclick={() => paidReads++}>{t('common.tryAgain')}</button
 					>{/if}
 			{:else}
 				<p class="muted small">
@@ -405,8 +428,11 @@
 	{#snippet footer()}
 		{#if creating?.projectId}
 			<span class="foot-note">{t('create.sheet.saved')}</span>
-			<button class="bu-action btn primary lg" data-variant="primary" onclick={open}
-				>{t('create.sheet.startDressing')}</button
+			<button
+				class="bu-action btn primary lg"
+				data-variant="primary"
+				data-trail="create.startDressing"
+				onclick={open}>{t('create.sheet.startDressing')}</button
 			>
 		{:else if creating?.error}
 			<div class="recovery-actions">
@@ -414,6 +440,7 @@
 					class="bu-action btn plain"
 					data-variant="quiet"
 					disabled={creating.running}
+					data-trail="create.discard"
 					onclick={async () => {
 						if (
 							creating &&
@@ -429,6 +456,7 @@
 						class="bu-action btn"
 						data-variant="outline"
 						disabled={creating.running}
+						data-trail="create.editSetup"
 						onclick={() => creating && discardCreate(creating.id)}
 						>{t('create.sheet.editSetup')}</button
 					>
@@ -437,20 +465,41 @@
 							class="bu-action btn primary"
 							data-variant="primary"
 							disabled={creating.running}
+							data-trail="create.generateAgain"
+							aria-describedby={costId}
 							onclick={() => {
 								if (!creating) return;
 								const id = creating.id;
 								const spec = {
 									...$state.snapshot(creating.spec),
+									approvedRecovery: undefined,
 									projectId: undefined,
 									seed: freshSeed()
 								};
-								withKey(() => void startCreate(spec, true, id));
+								withKey(
+									() => {
+										if (
+											creates.some(
+												(attempt) => attempt.id === id && attempt.error && !attempt.running
+											)
+										)
+											void startCreate(spec, true, id);
+									},
+									0,
+									{
+										name: spec.name,
+										estimate: message('create.sheet.gensRange', {
+											lo: formatNumber(lo),
+											hi: formatNumber(hi)
+										})
+									}
+								);
 							}}
 							>{t('common.generateAgain')}
-							<span class="cost">{t('create.sheet.estimated', { gens: gensRange })}</span></button
+							<span class="cost" aria-hidden="true">~{gensRange}</span></button
 						></span
 					>
+					<span id={costId} hidden>{t('create.sheet.estimated', { gens: gensRange })}</span>
 				</div>
 			</div>
 			<!-- new seed: the same one re-reads the cached (bad) results (R6 P2-7) -->
@@ -467,12 +516,13 @@
 				><button
 					class="bu-action btn primary lg"
 					data-variant="primary"
-					aria-describedby={blocker ? blockerId : undefined}
+					aria-describedby={blocker ? blockerId + ' ' + costId : costId}
 					disabled={!!errors.length || enhancing || referenceLoading}
+					data-trail="create.generate"
 					onclick={go}
 					>{accepted.length ? t('create.sheet.createAnyway') : t('create.sheet.create')}
-					<span class="cost">~{gensRange}</span></button
-				></span
+					<span class="cost" aria-hidden="true">~{gensRange}</span></button
+				><span id={costId} hidden>{t('create.sheet.estimated', { gens: gensRange })}</span></span
 			>
 		{/if}
 	{/snippet}

@@ -1,4 +1,22 @@
 {
+	"releaseNews": {
+		"title": "Was ist neu?",
+		"unseen": "Ungelesenes Update",
+		"fixed": "Behoben",
+		"allChanges": "Alle Änderungen",
+		"allChangesCount": {
+			"one": "Alle Änderungen ({n})",
+			"other": "Alle Änderungen ({n})"
+		},
+		"fullDiff": "Vollständigen Vergleich auf GitHub ansehen",
+		"new": "Neu",
+		"improved": "Verbessert",
+		"pastUpdates": "Frühere Updates",
+		"loadError": "Die Versionshinweise konnten nicht geladen werden.",
+		"empty": "Es wurden noch keine Updates veröffentlicht.",
+		"notice": "Was ist neu in PixelDoll?",
+		"open": "Öffnen"
+	},
 	"recentlyDeleted": {
 		"empty": "Der Papierkorb ist leer. Charaktere, Gegenstände, Kategorien, Bewegungen und Zustände, die du in den Papierkorb verschiebst, bleiben bis zu 30 Tage lang hier.",
 		"kept": "bis zu 30 Tage lang aufbewahrt, bis zu 50 Einträge.",
@@ -373,6 +391,7 @@
 		"categories": "Farbkategorien"
 	},
 	"colorSections": {
+		"notWorn": "Nicht getragen",
 		"randomLowerColors": "Zufallsfarben: {lower}",
 		"randomCharacterColors": "Zufällige Figurenfarben",
 		"resetLowerColors": "Farben zurücksetzen: {lower}",
@@ -405,6 +424,7 @@
 		"secretLabel": "Secret",
 		"copyKey": "Kopieren",
 		"demoNoAccount": "Für die Demo brauchst du kein Konto.",
+		"resumePurchase": "Beim Verbinden beginnt die Generierung für {name}.",
 		"sentOnlyToApiPixellabAi": "Der Schlüssel wird nur an api.pixellab.ai gesendet.",
 		"forgetKey": "Schlüssel entfernen",
 		"forgetTitle": "PixelLab-Schlüssel entfernen?",
@@ -483,6 +503,7 @@
 		"cancelSaveError": "Der Abbruch konnte nicht gespeichert werden. Lass diesen Tab offen und versuch es noch einmal.",
 		"preparing": "Dein Gegenstand wird vorbereitet",
 		"remake": "Kopie für diese Figur…",
+		"newVersion": "Neue Version erstellen…",
 		"makeForSlot": "Für {slot} erstellen…",
 		"demoDeleteLocked": "Die Gegenstände der Demo können nicht in den Papierkorb",
 		"cancelItem": "Gegenstand abbrechen",
@@ -493,6 +514,7 @@
 	},
 	"itemPane": {
 		"movesSection": "Bewegungen und Zustände",
+		"newVersionDetail": "Zeichnet {name} neu, mit Preis vorab. Die neue Version ersetzt sie.",
 		"outfitSection": "Outfit",
 		"technicalDetails": "Technische Details",
 		"openSprite": "{title} vergrößern",
@@ -532,7 +554,6 @@
 		"matchingColors": "Farben werden abgeglichen…",
 		"matchItemColors": "Gegenstandsfarben abgleichen",
 		"recolor": "Umfärben",
-		"recolorWearFirst": "Zum Umfärben zuerst anziehen",
 		"whenWornHide": "Andere Gegenstände beim Tragen ausblenden",
 		"iD": "ID",
 		"slot": "Ausrüstungsplatz",
@@ -601,8 +622,8 @@
 		"missingView": "Fehlt",
 		"hiddenWhenWorn": "Beim Tragen von {names} ausgeblendet.",
 		"clipsIncomplete": {
-			"one": "{n} Bewegung unvollständig",
-			"other": "{n} Bewegungen unvollständig"
+			"one": "{n} unvollständig",
+			"other": "{n} unvollständig"
 		},
 		"complete": "Vollständig",
 		"clipNoFrames": "Noch keine Frames",
@@ -653,7 +674,8 @@
 		"turnRight": "Nach rechts drehen",
 		"facingLabel": "Blickrichtung {direction}",
 		"matchViewColors": "Farben der Ansicht {direction} abgleichen",
-		"fixOneView": "Eine Ansicht korrigieren",
+		"artworkFindings": "Befunde zum gesamten Gegenstand",
+		"fixOneView": "Eine Ansicht in {move} korrigieren",
 		"outfitPreviewUnworn": "{name} im Outfit, als ob getragen, Blickrichtung {direction}",
 		"openOutfit": "{name} im Outfit in voller Größe öffnen",
 		"outfitTitle": "{name} im Outfit",
@@ -830,8 +852,7 @@
 		},
 		"makingMissingFrames": "Fehlende Ausrüstungsframes werden erstellt",
 		"makeYourOwn": "Selbst erstellen",
-		"labelMakeMissingEquipmentFrames": "Fehlende Ausrüstungsframes erstellen",
-		"makeItAgain": "Neu erstellen…"
+		"labelMakeMissingEquipmentFrames": "Fehlende Ausrüstungsframes erstellen"
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "Arbeitsbereichskopie · PixelDoll",
@@ -882,10 +903,6 @@
 		"generationsRemaining": {
 			"one": "{n} Generierung",
 			"other": "{n} Generierungen"
-		},
-		"characterCount": {
-			"one": "{n} Figur",
-			"other": "{n} Figuren"
 		},
 		"version": "Version {version}",
 		"rename": "Umbenennen…",
@@ -998,7 +1015,6 @@
 		"noMatchingCharacters": "Keine passenden Figuren",
 		"yourCharacters": "Deine Figuren",
 		"searchCharacters": "Figuren suchen",
-		"placeholderSearch": "Suchen",
 		"customizeName": "{name} anpassen",
 		"selectName": "{name} auswählen",
 		"moreActionsFor": "Weitere Aktionen für {name}",
@@ -1021,7 +1037,6 @@
 		"materialUnavailable": "Das Bodenmaterial ist nicht verfügbar. Die statische Szene wird angezeigt.",
 		"sceneUnavailable": "Die Live-Szene ist nicht verfügbar. Lade die Seite neu.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Figurenvorschau. Ändere die Blickrichtung mit WASD oder den Pfeiltasten. F zeigt das Reittier. Die Tasten 1, 2 und 3 wechseln die Ansicht.",
-		"loadingCharacter": "Figur wird geladen…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"one": "{count} Gegenstand ausgeblendet: Bilder für {move} fehlen",
@@ -1225,7 +1240,8 @@
 			"unavailable": "Export nicht verfügbar",
 			"sourceOnly": "Nur Quell-PNGs",
 			"noZip": "Kein ZIP verfügbar",
-			"readyNotes": "Bereit · siehe Exporthinweise",
+			"readyNotes": "Bereit ·",
+			"seeNotes": "siehe Exporthinweise",
 			"free": "Kostenlos · enthält eine bearbeitbare Kopie",
 			"downloadArtwork": "Grafiken als ZIP herunterladen",
 			"downloadSize": "ZIP herunterladen · {size} KB",
@@ -1352,10 +1368,11 @@
 			"title": "Exporthinweise",
 			"artworkWarning": "Einige Grafiken solltest du prüfen. Lies vor der Verwendung die Exporthinweise.",
 			"checkArtwork": "Prüfe diese Grafiken vor der Verwendung: {names}.",
+			"acceptedArtwork": "Akzeptierte Befunde zur Grafik",
+			"acceptedFinding": "{item} ({view}): {reason}",
 			"checkBody": "Prüfe die Frames des Grundkörpers: {names}.",
 			"rigIssue": "{move}, Blickrichtung: {direction}",
 			"missingRpg": "In den Geh-Spritesheets fehlen einige Grafiken.",
-			"missingEmpty": "Fehlende Frames bleiben leer.",
 			"technical": "Technische Details",
 			"currentSettings": "Aktuelle Einstellungen",
 			"files": "Enthaltene Dateien",
@@ -2147,7 +2164,7 @@
 		"needsKey": "braucht deinen Schlüssel",
 		"recent": "Letzte Aufträge",
 		"tierHint": "Dieser Ablauf braucht mindestens PixelLab Tier {tier}. Prüfe vor einem neuen Versuch Tarif und Kontostand. Ein fehlgeschlagener Auftrag allein bedeutet nicht, dass es am Tarif liegt.",
-		"session": "Diese Sitzung: {cost}. Einige Animationen werden in US-Dollar statt in Generierungen abgerechnet. Maßgeblich ist der Kontostand oben.",
+		"session": "Diese Sitzung: {cost}.",
 		"clearFollower": "Entferne die Einträge in dem PixelDoll-Tab, in dem die Aufträge laufen",
 		"clear": "Abgeschlossene entfernen",
 		"ledger": {
@@ -2402,6 +2419,7 @@
 			"pendingJointChecksChanged": "Die ausstehenden Gelenkprüfungen haben sich geändert. Prüfe die betroffenen Frames und ihre Kosten erneut.",
 			"selectedEquipmentLongerAvailable": "Die ausgewählte Ausrüstung ist nicht mehr verfügbar.",
 			"onlyExistingItemFrames": "Diese Prüfung ist nur für vorhandene Gegenstandsframes möglich.",
+			"itemMoveFrameCountChanged": "Die gespeicherte Bewegung oder ihre Frameanzahl hat sich geändert. Öffne den Gegenstand erneut, um die aktuelle Bewegung zu prüfen.",
 			"moveMissingInvalidStored": "Für diese Animation fehlen gültige gespeicherte Gelenkpunkte. Richte die Posen ein, bevor du Ausrüstung generierst. Es wurde keine Generierung angefordert.",
 			"keepingReviewedBodyFrames": "Beim Behalten geprüfter Grundkörperframes wird nur der Grundkörper gespeichert. Es wurde keine Anfrage gesendet.",
 			"characterItemPriceChanged": "Diese Figur, der Gegenstand oder der Preis hat sich geändert. Öffne den Gegenstand erneut und prüfe die aktuelle Schätzung vor dem Generieren. Es wurde keine kostenpflichtige Anfrage gesendet.",
@@ -2468,6 +2486,7 @@
 			"moveAnimationFrames": "Das Modell und die Leinwandgröße unterstützen keine {frames} Frames. Wähle eine unterstützte Anzahl.",
 			"describeMove": "Beschreibe diese Animation, bevor du sie generierst.",
 			"partialSaved": "{reason} Die fertigen Ansichten wurden gespeichert ({views}).",
+			"partialPoseSaved": "{reason} Die fertigen Frames wurden gespeichert ({views}). Erneutes Generieren erstellt nur die noch benötigten Gruppen.",
 			"partialSavedNewFrames": "{reason} Die fertigen Ansichten wurden gespeichert ({views}). „Neue Frames generieren“ fordert nur fehlende Frames an.",
 			"partialSavedRetry": "{reason} Die fertigen Ansichten wurden gespeichert ({views}). Bei einer neuen Generierung werden nur die fehlenden Ansichten angefordert.",
 			"partialSavedRedraw": "{reason} Die fertigen Frames wurden gespeichert ({views}). Erneutes Generieren zeichnet alle Frames der unvollständigen Ansichten neu, zum angezeigten Preis.",
@@ -2596,7 +2615,6 @@
 			"baseClothingHelp": "Schlichte weiße Unterwäsche ist Teil des Grundkörpers und kann durch offene Kleidung sichtbar bleiben. Änderungen am exakten Prompt können diese Vorgabe überschreiben. Prüfe, welche Körperstellen das Ergebnis bedeckt.",
 			"nothingWorn": "Keine Kleidung",
 			"underwear": "Unterwäsche",
-			"editPrompt": "Exakten Prompt bearbeiten",
 			"exactPrompt": "Exakter Prompt",
 			"sizeGuide": "Größenübersicht",
 			"geometrySection": "Figurengröße und Perspektive",
@@ -2910,6 +2928,7 @@
 			"invalidItemGridSheet": "PixelLab hat ein unbrauchbares Gegenstandsraster geliefert. Erwartet war genau ein Sheet. Die vorhandene Grafik bleibt erhalten.",
 			"invalidItemGridLayout": "PixelLab hat ein unbrauchbares Gegenstandsraster geliefert. Das Sheet hat ein falsches Frame-Layout. Die vorhandene Grafik bleibt erhalten.",
 			"savedFramesUnavailable": "Fertige Frames, die zum aktuellen Grundkörper und zur Ausrüstung passen, sind nicht verfügbar. Es wurde keine Generierung angefordert.",
+			"unverifiedSavedBatch": "Die ursprünglichen Eingaben eines gespeicherten Batches für „{item}“ lassen sich nicht prüfen. Die Frames wurden beibehalten. Es wurde keine Generierung angefordert.",
 			"itemMoveSaveConflict": "Diese Figur oder dieser Gegenstand hat sich geändert, während die Frames generiert wurden. Die vorhandenen Grafiken wurden behalten; fertige Frames bleiben unter „Aktivität“.",
 			"itemMoveSaveConflictAlso": "Diese Figur oder dieser Gegenstand hat sich geändert, während die Frames generiert wurden. Die vorhandenen Grafiken wurden behalten; fertige Frames bleiben unter „Aktivität“. Eine weitere Ansicht wurde ebenfalls gestoppt: {reason}",
 			"keepWithoutStanding": "Diesem Gegenstand fehlen Frames in der Animation, aus der er entworfen ist, daher kann er nicht ohne sie behalten werden. Zeige diese Animation und nutze „Gegenstand reparieren“ oder „Gegenstand neu zeichnen“, falls angeboten, oder erstelle den Gegenstand erneut.",
@@ -2940,6 +2959,7 @@
 		"defaultIdea": "ein Lederhut",
 		"shortcut": "Erstelle den Gegenstand mit Strg+Enter oder Cmd+Enter.",
 		"useOffHand": "Nebenhand verwenden",
+		"replaces": "Ersetzt {name}, sobald du es behältst. Das alte kommt mit seinen Farben und Einstellungen in den Papierkorb.",
 		"ideas": "Ideen",
 		"colorHint": "Farbvorgabe",
 		"anyColor": "Beliebig",
@@ -3482,7 +3502,7 @@
 		"actionLabel": "Dieses Problem melden",
 		"actionLabelFor": "Dieses Problem melden: {name}",
 		"title": "Dieses Problem melden",
-		"intro": "Öffnet ein öffentliches GitHub-Issue nur mit dem Text unten. Bilder, Prompts, Namen und Schlüssel sind nicht enthalten. Du veröffentlichst es mit deinem GitHub-Konto.",
+		"intro": "Enthält nie deine Bilder, Prompts, Namen, Dateien oder deinen PixelLab-Schlüssel. Du prüfst ihn auf GitHub, bevor du ihn veröffentlichst.",
 		"preview": "Vorschau der Meldung",
 		"copy": "Meldung kopieren",
 		"copied": "Kopiert",
@@ -3546,6 +3566,8 @@
 		}
 	},
 	"itemGeneration": {
+		"standingDesignsNeeded": "Zuerst ist ein Design in der Standpose nötig.",
+		"allPending": "Die fehlenden Gegenstände sind bereits in Arbeit. Den Fortschritt findest du unter Aktivität.",
 		"open": "Gegenstände generieren",
 		"title": "Gegenstände für {move} generieren",
 		"inProgress": "Läuft",
@@ -3690,6 +3712,7 @@
 		"stageSide": "Testwelt in Seitenansicht. Bewege dich mit A/D, den Pfeiltasten links/rechts, per Klick oder durch Ziehen; Umschalt sprintet. Rechtsklick oder E greift an, die Leertaste springt, F sitzt auf oder ab. Die Tasten 1, 2 und 3 wechseln die Ansicht."
 	},
 	"search": {
+		"placeholder": "Suchen ({total})",
 		"wardrobe": "Garderobe durchsuchen",
 		"outfits": "Outfits durchsuchen",
 		"moves": "Animationen durchsuchen",
@@ -3813,11 +3836,11 @@
 		"playOnStage": "Auf der Bühne abspielen",
 		"showOnStage": "Auf der Bühne zeigen",
 		"framesSection": "Frames & Qualität",
-		"itemsSection": "Gegenstände",
+		"itemsSection": "Gegenstände in der Garderobe",
 		"fixFramesDetail": "Jeden Frame von {move} in deinem Grafikprogramm bearbeiten.",
 		"redrawDetail": "{move} in den gewählten Blickrichtungen neu zeichnen, vorher mit Preis.",
 		"captureDetail": "Einen Frame von {move} als neuen Zustand speichern.",
-		"itemsDetail": "Die getragenen Gegenstände zeichnen, die {move} noch fehlen.",
+		"itemsDetail": "Wähle Gegenstände aus der Garderobe, die für {move} noch fehlen.",
 		"itemsComplete": "Jeder Gegenstand ist dafür gezeichnet.",
 		"itemsUnavailable": "Gegenstände lassen sich hier nicht dafür zeichnen.",
 		"frames": "Frames",
@@ -3826,7 +3849,8 @@
 		"exportId": "Export-ID",
 		"gone": "Diese Bewegung ist nicht mehr gespeichert.",
 		"itemDrawn": "Gezeichnet",
-		"itemMissing": "Fehlt"
+		"itemMissing": "Fehlt",
+		"cantDrawOnMoves": "Kann noch nicht in Bewegungen gezeichnet werden"
 	},
 	"tips": {
 		"customizeTitle": "Demo einkleiden",

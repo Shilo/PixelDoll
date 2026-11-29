@@ -87,7 +87,7 @@ async function setup(page: Page) {
 			if (await closed.count()) await closed.click(); // The form is remounted after discarding the attempt.
 			await sheet.getByRole('textbox', { name: 'Seed', exact: true }).fill(String(343 + before));
 		}
-		await sheet.getByRole('button', { name: /^Create character ·/ }).click();
+		await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
 		await expect.poll(() => posted.length).toBe(before + 1);
 		await expect(sheet).toContainText('Offline matrix capture complete');
 		const body = posted[before];
@@ -149,7 +149,7 @@ test('underwear is default and base clothing changes the exact outgoing prompt',
 	const clothing = sheet.getByRole('radiogroup', { name: 'Base clothing' });
 	const underwear = clothing.getByRole('radio', { name: 'Underwear', exact: true });
 	const nothingWorn = clothing.getByRole('radio', { name: 'Nothing worn', exact: true });
-	const create = sheet.getByRole('button', { name: /^Create character ·/ });
+	const create = sheet.getByRole('button', { name: 'Create character', exact: true });
 	const details = sheet.getByRole('textbox', { name: 'Details', exact: true });
 	await expect(underwear).toBeChecked();
 	// The untouched template in either base clothing describes no character yet, so nothing can be bought.
@@ -217,7 +217,7 @@ test('every body preset, custom size, and manual/auto frame has the correct sour
 	await expect(body).toHaveValue('73'); // Invalid custom input is explained rather than silently rounded.
 	await expect(body).toHaveAttribute('step', '4');
 	await expect(frame).toHaveAttribute('step', '1');
-	await expect(sheet.getByRole('button', { name: /^Create character ·/ })).toBeDisabled();
+	await expect(sheet.getByRole('button', { name: 'Create character', exact: true })).toBeDisabled();
 	await expect(sheet.locator('.create-blocker')).toContainText('4');
 	expect(posted).toEqual([]);
 	for (const [size, expectedFrame] of [

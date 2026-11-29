@@ -239,7 +239,9 @@ test('accepted equipment estimates the actual safe route and prices held targets
 	expect(moveEstimate(ctx.rec.manifest, offer).items).toBe(10);
 	expect(moveMinimumTier(ctx.rec.manifest, offer)).toBe(1);
 	expect(moveMinimumTier(ctx.rec.manifest, { ...offer, items: [] })).toBe(0);
-	expect(moveMinimumTier(ctx.rec.manifest, { ...offer, replace: true })).toBe(0);
+	expect(() => moveMinimumTier(ctx.rec.manifest, { ...offer, replace: true })).toThrow(
+		'The saved move or its frame count changed'
+	);
 	const replacement = {
 		...offer,
 		id: 'walking',
@@ -248,6 +250,7 @@ test('accepted equipment estimates the actual safe route and prices held targets
 		itemReview: undefined,
 		replace: true
 	};
+	expect(moveMinimumTier(ctx.rec.manifest, replacement)).toBe(0);
 	expect(moveEstimate(ctx.rec.manifest, replacement).items).toBe(3);
 	expect(movePlan(ctx.rec, replacement).filter((call) => call.label?.startsWith('Robe '))).toEqual([
 		expect.objectContaining({ path: '/animate-with-skeleton-v3', generations: 3 })

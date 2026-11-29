@@ -160,6 +160,25 @@ export const moveFrames = (m: Manifest, s: MoveFrameSpec) => {
 	);
 };
 
+/** Equipment-only work uses the existing body's grid. A delayed quote must still name that same frame count. */
+export function itemMoveFrameIssue(
+	m: Manifest,
+	spec: Pick<MoveSpec, 'id' | 'itemsOnly' | 'replace' | 'frames' | 'animation'>
+) {
+	if (!spec.itemsOnly) return;
+	const move = m.rig.animations.find((animation) => animation.id === spec.id);
+	if (
+		!move ||
+		spec.replace ||
+		move.cells !== spec.frames ||
+		(spec.animation?.frameCount !== undefined && spec.animation.frameCount !== move.cells)
+	)
+		return new LocalizedError(
+			'The saved move or its frame count changed. Reopen the item to review the current move.',
+			'create.errors.itemMoveFrameCountChanged'
+		);
+}
+
 const verifiedPixminimaxSquareCosts: Partial<Record<number, readonly number[]>> = {
 	32: [1, 1, 1, 1, 1, 1, 1, 2, 2, 2],
 	48: [1, 1, 1, 2, 2, 2, 2, 3, 3, 4],
@@ -222,7 +241,9 @@ export function moveEstimate(
 		| 'replaceItemFrames'
 	>
 ) {
-	const n = moveFrames(m, s),
+	const frameIssue = itemMoveFrameIssue(m, s);
+	if (frameIssue) throw frameIssue;
+	const n = s.itemsOnly ? s.frames : moveFrames(m, s),
 		model = moveAnimationModel(s),
 		dirs = moveDirections(m, s.dirs).length,
 		poseRig = s.replace
@@ -283,7 +304,16 @@ export function moveEstimate(
 						sum +
 						(s.itemMethod === 'anchor'
 							? planGens(planAnchoredMove(m.rig, item, s.id, targets), m.rig.cell)
-							: itemPoseGens(poseRig, item, s.id, n, targets, m))
+							: itemPoseGens(
+									poseRig,
+									item,
+									s.id,
+									n,
+									targets,
+									s.replace
+										? m
+										: { savedMove: m, replacementSeed: s.replaceItemFrames ? 0 : undefined }
+								))
 					);
 				}, 0);
 	const items = fitting + (s.measureItemJoints ? itemJointHashes(m, s).length * EST : 0);

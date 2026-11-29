@@ -58,6 +58,7 @@ tracked on `main`; links in these docs point to that commit. README images: [med
 
 ## Current review handoffs and research
 
+- [PixelDoll example games](research/2026-11-28-example-games.md) compares repository layouts and ranks 12 paper-doll game concepts, including four ways to use a land-and-flight mount. It recommends Guild Trials for a wardrobe-first pilot or Saddle Sprint for a mount-first pilot.
 - [Simplicity-first review of the whole app](handoff/simplicity-first-app-review.md): brief for a paired Claude and GPT session to review every surface for clutter, clarity and readability, using the practices from the [item details rework](design/2026-11-26-item-details/README.md), then make them permanent in the usability principles and AGENTS.md.
 - [Engine priority (2026-11-26)](research/2026-11-26-engine-priority.md) ranks Phaser (with Phaser AE as the default Phaser export), then Godot 4, then Unity 6 for PixelDoll's 2D, pixel-art and AI-built-game niche, from jam, itch.io, Steam and npm data.
 - [Automatic project-folder publishing](research/2026-11-26-project-folder-sync/README.md) tested a real Edge folder grant end to end with Godot: automatic one-way publishing after saves, restart with "Allow on every visit", crash and lock recovery, conflict pause and stable engine sidecars. Recommends a Chromium project folder with automatic updates, ZIP everywhere, one-way only and no native edition yet, now implemented as an optional Project folder in Settings > Export with its design goals.
@@ -71,6 +72,7 @@ tracked on `main`; links in these docs point to that commit. README images: [med
 - [PixelDoll state authoring study](research/2026-11-18-pixeldoll-states/README.md) proposes reusable poses, shared playback, state-derived move generation and independent removal. It includes an interactive layout comparison and runtime probe.
 
 - [Item details rework](design/2026-11-26-item-details/README.md): study of two earlier attempts, the layer-order and hide findings, the decisions with rejected alternatives, and live verification behind the current item window.
+- [Simplicity-first app review](design/2026-11-27-simplicity-review/README.md): surface inventory, independent design findings, decisions, and before-and-after evidence.
 - [First-run onboarding: tips](design/onboarding.md): why PixelDoll onboards with a few self-ending tips pointed at real
   controls instead of a welcome screen, slideshow or tour; the reusable tips module, per-tip saved state, placement,
   accessibility, and best practices for future onboarding.

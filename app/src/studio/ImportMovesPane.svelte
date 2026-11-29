@@ -6,6 +6,7 @@
 	import ZipDrop from './ZipDrop.svelte';
 	import { formatNumber, t } from 'svelte-whisper';
 	import { displayError, displayNestedMessage } from '../lib/i18n.ts';
+	import { message } from '../lib/message.ts';
 	import type { MoveImportRow } from '../lib/rig/moveImport.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import { croppedBacking } from './experience/thumbnails.svelte.ts';
@@ -15,7 +16,17 @@
 	import { moveMinimumTier, movePreflightWarnings, moveRigReady, type MoveSpec } from './create.ts';
 	import { formatList } from './displayDirectionProblem.ts';
 	import { importableMove as importable, type MoveImporter } from './moveImporter.svelte.ts';
-	import { doc, queueMoves, store, ui, withKey } from './state.svelte.ts';
+	import {
+		doc,
+		generationPurchase,
+		openImport,
+		pendingMoves,
+		queueMoves,
+		store,
+		toast,
+		ui,
+		withKey
+	} from './state.svelte.ts';
 
 	let {
 		importer,
@@ -94,13 +105,33 @@
 	}
 	function useMotion(row: MoveImportRow) {
 		const offer = motionOffer(row);
-		if (!offer || offer.error || !review) return;
-		const { projectId } = review;
-		withKey(() => {
-			if (doc.id !== projectId) return;
-			void queueMoves(projectId, [offer.spec]);
-			onqueued();
-		}, offer.tier);
+		if (!offer || offer.error || offer.gens == null || !review) return;
+		const { projectId, rec, files } = review;
+		const entry = ui.sheet === 'stateCapture' ? 'states' : 'moves';
+		withKey(
+			() => {
+				const current = store.project?.manifest;
+				if (
+					doc.id !== projectId ||
+					pendingMoves(projectId).some((spec) => spec.id === offer.spec.id)
+				)
+					return;
+				if (
+					!current ||
+					current.rig.baseHash !== rec.manifest.rig.baseHash ||
+					moveEstimate(current, offer.spec).gens !== offer.gens ||
+					moveMinimumTier(current, offer.spec) !== offer.tier
+				) {
+					openImport(entry, files);
+					toast(message('stateGeneration.changed'), { tone: 'warning', report: false });
+					return;
+				}
+				void queueMoves(projectId, [offer.spec]);
+				onqueued();
+			},
+			offer.tier,
+			generationPurchase(row.targetName ?? label(row), Math.ceil(offer.gens))
+		);
 	}
 </script>
 
@@ -123,7 +154,12 @@
 		<p class="faint small">{t('moveImport.editHint')}</p>
 	{:else}
 		{@const fit = review.plan.fit}
-		<p class={fit.same ? 'notice small' : 'notice warn small'} role="status">
+		<p
+			class="bu-notice"
+			data-size="compact"
+			data-tone={fit.same ? 'neutral' : 'warning'}
+			role="status"
+		>
 			{fit.same
 				? fit.differing
 					? t('moveImport.fit.near', { count: fit.differing })
@@ -188,15 +224,20 @@
 								>{t('moveImport.row.missing', { items: itemNames(missing(row)) })}</span
 							>{/if}
 						{#if offer}
-							{#if offer.error}<span class="notice warn small">{offer.error}</span>
+							{#if offer.error}<span class="bu-notice" data-size="compact" data-tone="warning"
+									>{offer.error}</span
+								>
 							{:else}
-								{#each offer.warnings ?? [] as warning (warning.id)}<span class="notice warn small"
-										>{displayError(warning)}</span
+								{#each offer.warnings ?? [] as warning (warning.id)}<span
+										class="bu-notice"
+										data-size="compact"
+										data-tone="warning">{displayError(warning)}</span
 									>{/each}
 								<button
 									class="bu-action btn motion"
 									data-variant="outline"
 									disabled={busy}
+									data-trail="importMoves.useMotion"
 									onclick={() => useMotion(row)}
 									>{offer.warnings?.length
 										? t('moveSheet.checkpoint.generateAnyway', {
@@ -215,11 +256,16 @@
 				</li>
 			{/each}
 		</ul>
-		{#if importer.blocked}<p class="notice warn small" role="status">
+		{#if importer.blocked}<p
+				class="bu-notice"
+				data-size="compact"
+				data-tone="warning"
+				role="status"
+			>
 				{displayError(importer.blocked)}
 			</p>{/if}
 	{/if}
-	{#if importer.error}<p class="notice bad small" role="alert">
+	{#if importer.error}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
 			{displayNestedMessage(importer.error)}{#if importer.cause}<ReportButton
 					error={importer.cause}
 				/>{/if}

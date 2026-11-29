@@ -7,8 +7,15 @@
 	import { formDrafts } from './formDrafts.ts';
 	import { setupPlan, rigReady, type SetupPlan } from '../lib/rig/setup.ts';
 	import * as db from '../lib/store/db.ts';
-	import type { StoredProject } from '../lib/store/project.ts';
-	import { SETUP_STEPS, setupGens, setupRegistrationStuck, setupResumeGens } from './setup.ts';
+	import { loadProject, type StoredProject } from '../lib/store/project.ts';
+	import {
+		SETUP_STEPS,
+		savedSetupPlan,
+		setupGens,
+		setupRegistrationStuck,
+		setupResumeGens
+	} from './setup.ts';
+	import { app } from '../lib/app.svelte.ts';
 	import { freshSeed } from './characterConfig.ts';
 	import {
 		ui,
@@ -17,6 +24,8 @@
 		settingUp,
 		moving,
 		creates,
+		generationPurchase,
+		toast,
 		startSetup,
 		setupBusy,
 		dismissSetup,
@@ -30,7 +39,7 @@
 	import { formatList } from './displayDirectionProblem.ts';
 	import { moveName, setupWarningNote } from './model.ts';
 	import { displayMessage, errorMessage } from '../lib/i18n.ts';
-	import type { Message } from '../lib/message.ts';
+	import { message, type Message } from '../lib/message.ts';
 	import { displayNestedMessage } from './nestedMessage.ts';
 	import { formatNumber, getLocale, t } from 'svelte-whisper';
 	import ProblemNotice from './ProblemNotice.svelte';
@@ -167,7 +176,7 @@
 		};
 	});
 	function go() {
-		if (!m || !plan || !looks.trim()) return;
+		if (!m || !plan || shownGens === undefined || !looks.trim()) return;
 		const spec = {
 			projectId: doc.id,
 			baseHash: m.rig.baseHash,
@@ -175,12 +184,61 @@
 			looks: looks.trim(),
 			seed: 1 + Math.floor(Math.random() * 2_000_000)
 		};
+		const quote = shownGens;
+		const checkingAfterConnect = !app.key || app.keyRejected;
 		formDrafts.setup = { projectId: doc.id, looks, restAnim };
-		withKey(() => {
+		const proceed = async () => {
+			if (doc.id !== spec.projectId) return;
+			const returnTo = ui.sheet;
+			if (checkingAfterConnect) {
+				const saved = await loadProject(spec.projectId);
+				const fresh = await setupGens(await savedSetupPlan(saved, spec.restAnim));
+				if (doc.id !== spec.projectId || ui.sheet !== returnTo) return;
+				ui.sheet = 'setup';
+				if (saved.project.manifest.rig.baseHash !== spec.baseHash || fresh !== quote) {
+					toast(message('stateGeneration.changed'), { tone: 'warning', report: false });
+					return;
+				}
+			}
 			if (!setupBusy()) formDrafts.setup = undefined;
-			void startSetup(spec);
 			ui.sheet = 'setup';
-		}); // refused (a resumed setup runs): keep the choices
+			void startSetup(spec);
+		};
+		withKey(
+			() =>
+				void proceed().catch((error: unknown) =>
+					toast(errorMessage(error), { tone: 'warning', error })
+				),
+			0,
+			generationPurchase(`${m.name} · ${displayMove(spec.restAnim, moveRefs)}`, quote)
+		);
+	}
+	function resumeSetup() {
+		const prior = settingUp.spec;
+		if (!prior || !settingUp.error) return;
+		const quote = stuck ? 0.25 : resumeGens;
+		if (quote === null) return;
+		const spec = { ...$state.snapshot(prior), ...(stuck ? { seed: freshSeed() } : {}) };
+		const needsConnection = !app.key || app.keyRejected;
+		withKey(
+			() => {
+				if (settingUp.spec !== prior || !settingUp.error) return;
+				const returnTo = ui.sheet;
+				if (!needsConnection) void startSetup(spec);
+				else
+					void setupResumeGens(spec).then(
+						(fresh) => {
+							if (ui.sheet !== returnTo || settingUp.spec !== prior || !settingUp.error) return;
+							ui.sheet = 'setup';
+							if (fresh === quote) void startSetup(spec);
+							else toast(message('stateGeneration.changed'), { tone: 'warning', report: false });
+						},
+						(error: unknown) => toast(errorMessage(error), { tone: 'warning', error })
+					);
+			},
+			0,
+			quote && m ? generationPurchase(m.name, quote) : undefined
+		);
 	}
 </script>
 
@@ -226,6 +284,7 @@
 			class="bu-action"
 			data-variant="quiet"
 			aria-haspopup="dialog"
+			data-trail="setup.appearance"
 			onclick={() => {
 				formDrafts.setup = { projectId: doc.id, looks, restAnim };
 				openAppearance(doc.id, undefined, 'setup');
@@ -237,7 +296,7 @@
 		<div class="api-action">
 			<span class="small muted">{t('setup.rigSetup')}</span>
 		</div>
-		{#if settingUp.done}<p class="notice ok">
+		{#if settingUp.done}<p class="bu-notice" data-size="compact" data-tone="success">
 				<Check size={16} />{t('setup.ready')}
 			</p>
 		{:else}
@@ -258,7 +317,11 @@
 				error={settingUp.error}
 				report={{ area: 'Rig setup' }}
 			/>{/if}
-		{#each settingUp.warnings as warning (warning)}<p class="notice warn small">
+		{#each settingUp.warnings as warning (warning)}<p
+				class="bu-notice"
+				data-size="compact"
+				data-tone="warning"
+			>
 				<TriangleAlert size={14} /><span
 					>{setupWarningNote(warning, t, displayDirection, (move) =>
 						displayMove(move, moveRefs)
@@ -266,7 +329,7 @@
 				>
 			</p>{/each}
 	{:else}
-		{#if ready}<p class="notice ok small">
+		{#if ready}<p class="bu-notice" data-size="compact" data-tone="success">
 				<Check size={16} />{t('setup.alreadyRigged')}
 			</p>{/if}
 		<!-- A reconnect finds no joints: the rig it keeps is explained by the ready note above. -->
@@ -308,7 +371,7 @@
 				>{t(ready ? 'setup.appearanceSaveHelp' : 'setup.appearanceHelp')}</span
 			></label
 		>
-		{#if savedNote}<p class="notice ok small" role="status">
+		{#if savedNote}<p class="bu-notice" data-size="compact" data-tone="success" role="status">
 				<Check size={16} />{t('setup.descriptionSaved')}
 			</p>{/if}
 		{#if plan?.reconnect}<p class="faint small">
@@ -323,24 +386,28 @@
 					connection: formatNumber(0.25)
 				})}
 			</p>{/if}
-		{#if plan?.skipped.length}<p class="notice warn small">
+		{#if plan?.skipped.length}<p class="bu-notice" data-size="compact" data-tone="warning">
 				<TriangleAlert size={14} /><span
 					>{t('setup.willSkip', {
 						moves: formatList(plan.skipped.map((move) => displayMove(move, moveRefs)))
 					})}</span
 				>
 			</p>{/if}
-		{#each plan?.warnings ?? [] as warning (warning)}<p class="notice warn small">
+		{#each plan?.warnings ?? [] as warning (warning)}<p
+				class="bu-notice"
+				data-size="compact"
+				data-tone="warning"
+			>
 				<TriangleAlert size={14} /><span
 					>{setupWarningNote(warning, t, displayDirection, (move) =>
 						displayMove(move, moveRefs)
 					)}</span
 				>
 			</p>{/each}
-		{#if error}<p class="notice warn small" role="alert">
+		{#if error}<p class="bu-notice" data-size="compact" data-tone="warning" role="alert">
 				<TriangleAlert size={16} /><span>{displayNestedMessage(error)}</span>
 			</p>{/if}
-		{#if busyElsewhere}<p class="notice small">
+		{#if busyElsewhere}<p class="bu-notice" data-size="compact" data-tone="neutral">
 				{t('setup.busyElsewhere')}
 			</p>{/if}
 	{/if}
@@ -349,6 +416,7 @@
 		{#if mine && settingUp.done}<button
 				class="bu-action btn primary"
 				data-variant="primary"
+				data-trail="setup.startDressing"
 				onclick={async () => {
 					if (!(await dismissSetup())) return;
 					customize();
@@ -356,13 +424,19 @@
 				}}>{t('create.sheet.startDressing')}</button
 			>
 		{:else if mine && settingUp.error}
-			{#if resumePriceError && !stuck}<p class="notice warn small" role="status">
+			{#if resumePriceError && !stuck}<p
+					class="bu-notice"
+					data-size="compact"
+					data-tone="warning"
+					role="status"
+				>
 					{t('setup.resumePriceUnknown', { reason: displayMessage(resumePriceError) })}
 				</p>{/if}
 			<div class="recovery-actions">
 				<button
 					class="bu-action btn plain"
 					data-variant="quiet"
+					data-trail="setup.discard"
 					onclick={async () => {
 						if ((await dismissSetup()) && ui.sheet === 'setup') ui.sheet = null;
 					}}>{t('common.discard')}</button
@@ -373,15 +447,9 @@
 							class="bu-action btn"
 							class:primary={stuck || resumeGens !== null}
 							data-variant={stuck || resumeGens !== null ? 'primary' : 'outline'}
-							onclick={() =>
-								settingUp.spec &&
-								withKey(
-									() =>
-										void startSetup({
-											...$state.snapshot(settingUp.spec!),
-											...(stuck ? { seed: freshSeed() } : {})
-										})
-								)}
+							disabled={!stuck && resumeGens === null}
+							data-trail="setup.retry"
+							onclick={resumeSetup}
 							>{#if stuck}{t('setup.newRegistration')}
 								<span class="cost">{t('moves.estimate', { gens: formatNumber(0.25) })}</span
 								>{:else}{t('setup.resume')}
@@ -398,12 +466,14 @@
 					class="bu-action btn"
 					data-variant="outline"
 					disabled={!looksChanged || saving}
+					data-trail="setup.saveDescription"
 					onclick={save}>{t('setup.saveDescription')}</button
 				>{/if}<span class="api-action"
 				><button
 					class="bu-action btn primary"
 					data-variant="primary"
 					disabled={!plan || !looks.trim() || busyElsewhere}
+					data-trail="setup.start"
 					onclick={go}
 					>{t('setup.setUp')}
 					<span class="cost"

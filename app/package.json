@@ -12,6 +12,7 @@
 		"dev:agent": "vite --mode agent --port 5199 --strictPort",
 		"build": "vite build && node scripts/dist-guard.mjs",
 		"preview": "vite preview",
+		"release": "node scripts/release/main.ts",
 		"check": "node scripts/check-cache.mjs && svelte-check --tsconfig ./tsconfig.app.json --incremental && tsc -p tsconfig.node.json && tsc -p tsconfig.test.json && svelte-whisper check --usage src && prettier --check --cache .",
 		"format": "prettier --write .",
 		"selftest": "npm test",
@@ -20,6 +21,7 @@
 		"bench": "node scripts/bench.ts"
 	},
 	"devDependencies": {
+		"@anthropic-ai/sdk": "1.14.0",
 		"@playwright/test": "1.65.0",
 		"@sveltejs/vite-plugin-svelte": "7.3.1",
 		"@tsconfig/svelte": "5.0.8",
@@ -35,7 +37,7 @@
 	"dependencies": {
 		"@floating-ui/dom": "1.8.0",
 		"@lucide/svelte": "1.81.0",
-		"@shilo/bronze-ui": "https://github.com/Shilo/bronze-ui/releases/download/v0.3.15/shilo-bronze-ui-0.3.15.tgz",
+		"@shilo/bronze-ui": "https://github.com/Shilo/bronze-ui/releases/download/v0.3.16/shilo-bronze-ui-0.3.16.tgz",
 		"gifenc": "1.0.3",
 		"svelte-whisper": "github:Shilo/svelte-whisper#v2.3.0"
 	},

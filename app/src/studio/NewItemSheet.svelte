@@ -11,6 +11,7 @@
 	import TierNotice from './TierNotice.svelte';
 	import PoseIssues from './PoseIssues.svelte';
 	import { app } from '../lib/app.svelte.ts';
+	import { message } from '../lib/message.ts';
 	import { tierDecision } from '../lib/pixellab/plans.ts';
 	import { default as ApiPeek } from './ApiPeek.svelte';
 	import { itemPlan } from './apiPlans.ts';
@@ -28,7 +29,7 @@
 	import { untrack } from 'svelte';
 	import { handSide } from '../lib/compose/compose.ts';
 	import { referenceKey } from '../lib/image/chroma.ts';
-	import { itemMethod, itemRoute, newItemSpec } from './itemRoute.ts';
+	import { itemMethod, itemRoute, newItemSpec, type NewItemInput } from './itemRoute.ts';
 	import {
 		ui,
 		doc,
@@ -97,6 +98,10 @@ ${name}` !== typedAtStart || reference !== openedReference
 	// Make copy for self opens with the item's first frame attached, read like a picked file so it is sized for this
 	// item's canvas.
 	const referenceFrom = untrack(() => (draft ? undefined : ui.newItem.referenceFrom));
+	/** Redraw: the item this one replaces once kept, while it stays in the same category. */
+	const supersedes = untrack(() => (draft ? undefined : ui.newItem.supersedes));
+	const supersedeSlot = untrack(() => ui.newItem.slot);
+	const redrawRoute = untrack(() => ui.newItem.redrawRoute);
 	if (referenceFrom) {
 		referenceLoading = true;
 		void (async () => {
@@ -124,10 +129,12 @@ ${name}` !== typedAtStart || reference !== openedReference
 	const fullPrompt = $derived(`${prompt.trim()}${color ? `, ${color} colored` : ''}`);
 	const suggestedName = $derived(name.trim() || itemNameFrom(prompt));
 	const itemName = $derived(suggestedName || 'New item');
+	const replacing = $derived(supersedes && slot === supersedeSlot ? supersedes : undefined);
 	const input = $derived({
 		name: itemName,
 		slot,
 		prompt: fullPrompt,
+		...(replacing ? { supersedes: replacing.id } : {}),
 		...(reference
 			? {
 					reference: { base64: reference.base64, width: reference.width, height: reference.height }
@@ -149,10 +156,18 @@ ${name}` !== typedAtStart || reference !== openedReference
 			return null;
 		}
 	});
+	const plannedInput = $derived<NewItemInput>({
+		...input,
+		...(replacing && redrawRoute === 'ea2-anchor'
+			? { method: 'anchor' as const }
+			: replacing && redrawRoute === 'skeleton-pose' && automatic === 'skel'
+				? { method: 'skel' as const }
+				: {})
+	});
 	const planned = $derived.by(() => {
 		try {
 			return {
-				plan: context ? itemRoute.plan(context.rec.manifest.rig, context, input) : null,
+				plan: context ? itemRoute.plan(context.rec.manifest.rig, context, plannedInput) : null,
 				error: ''
 			};
 		} catch (error) {
@@ -168,7 +183,11 @@ ${name}` !== typedAtStart || reference !== openedReference
 	);
 	const referenceMax = $derived.by(() => {
 		if (!m) return { width: 256, height: 256 };
-		const pad = padOf(slotDef(m, slot) ?? slot, automatic || undefined, m.rig.cell);
+		const pad = padOf(
+			slotDef(m, slot) ?? slot,
+			plannedInput.method ?? automatic ?? undefined,
+			m.rig.cell
+		);
 		return {
 			width: Math.min(256, m.rig.cell.w + 2 * pad),
 			height: Math.min(256, m.rig.cell.h + 2 * pad)
@@ -250,7 +269,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 		}
 	}
 	function go() {
-		if (!canMake) return;
+		if (!canMake || !plan || !m) return;
 		busy = true;
 		formDrafts.item = {
 			projectId: doc.id,
@@ -262,11 +281,12 @@ ${name}` !== typedAtStart || reference !== openedReference
 			name,
 			...(reference ? { reference } : {})
 		};
-		const i = $state.snapshot(input);
-		const consent = plan
-			? { projectId: doc.id, gens: plan.gens, rig: JSON.stringify(m!.rig) }
-			: undefined;
-		withKey(() => void make(i, consent), plan?.minimumTier ?? 0);
+		const i = $state.snapshot(plannedInput);
+		const consent = { projectId: doc.id, gens: plan.gens, rig: JSON.stringify(m.rig) };
+		withKey(() => void make(i, consent), plan.minimumTier, {
+			name: i.name,
+			estimate: message('generationDetails.gens', { value: formatNumber(plan.gens) })
+		});
 	}
 	function promptKeydown(event: KeyboardEvent) {
 		if (
@@ -294,6 +314,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 			data-variant="primary"
 			disabled={!canMake}
 			aria-describedby={tierBlocked ? 'new-item-tier' : undefined}
+			data-trail="newItem.make"
 			onclick={go}
 			>{t('newItem.make')}
 			<span class="cost">{t('moves.estimate', { gens: plan ? formatNumber(plan.gens) : '–' })}</span
@@ -328,7 +349,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 					{
 						scope: 'item-make',
 						label: t('newItem.makeLabel'),
-						plan: itemPlan(context, input)
+						plan: itemPlan(context, plannedInput)
 					}
 				]}
 			/>{/if}
@@ -336,7 +357,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 
 	{#if importing}<ImportItemsPane {importer} onmake={makeFrom} />{/if}
 	{#if isDemo()}
-		<div class="notice small">
+		<div class="bu-notice" data-size="compact" data-tone="neutral">
 			<Sparkles size={16} />
 			<span>{t('newItem.demo')}</span>
 		</div>
@@ -344,12 +365,14 @@ ${name}` !== typedAtStart || reference !== openedReference
 			<button
 				class="bu-action btn primary"
 				data-variant="primary"
+				data-trail="newItem.createCharacter"
 				onclick={() => (ui.sheet = 'create')}
 				>{openerLabel(t('welcome.createYourCharacter'))}<SurfaceChevron /></button
 			>
 			<button
 				class="bu-action btn copy-demo"
 				data-variant="outline"
+				data-trail="newItem.copyDemo"
 				onclick={useCopy}
 				disabled={busy}
 			>
@@ -364,15 +387,19 @@ ${name}` !== typedAtStart || reference !== openedReference
 			feature={t('newItem.feature')}
 		/>
 		<PoseIssues issues={plan?.poseIssues ?? []} />
-		{#if rec && !rigReady(rec)}<p class="notice small">
+		{#if replacing}<p class="small bu-muted">
+				{t('newItem.replaces', { name: replacing.name })}
+			</p>{/if}
+		{#if rec && !rigReady(rec)}<p class="bu-notice" data-size="compact" data-tone="neutral">
 				<TriangleAlert size={16} /><span>{t('newItem.needsSetup')}</span><button
 					class="bu-action btn small"
 					data-variant="outline"
+					data-trail="newItem.setup"
 					onclick={() => (ui.sheet = 'setup')}
 					>{openerLabel(t('setup.title'))}<SurfaceChevron /></button
 				>
 			</p>{/if}
-		{#if planned.error}<p class="notice warn small" role="alert">
+		{#if planned.error}<p class="bu-notice" data-size="compact" data-tone="warning" role="alert">
 				<TriangleAlert size={16} /><span>{planned.error}</span>
 			</p>{/if}
 		<div class="form">
@@ -438,10 +465,11 @@ ${name}` !== typedAtStart || reference !== openedReference
 				hint={t('newItem.referenceHint')}
 				disabled={busy}
 			/>
-			{#if offHandHint}<p class="notice small">
+			{#if offHandHint}<p class="bu-notice" data-size="compact" data-tone="neutral">
 					<Info size={16} /><span>{t('newItem.offHandHint')}</span><button
 						class="bu-action btn sm"
 						data-variant="outline"
+						data-trail="newItem.useOffHand"
 						onclick={() => (group = 'off_hand')}>{t('newItem.useOffHand')}</button
 					>
 				</p>{/if}
@@ -455,6 +483,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 						role="radio"
 						aria-checked={!color}
 						tabindex={!color ? 0 : -1}
+						data-trail="newItem.anyColor"
 						onclick={() => (color = '')}>{t('newItem.anyColor')}</button
 					>
 					{#each Object.entries(SWATCHES) as [n, hex] (n)}
@@ -466,6 +495,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 							aria-label={displaySwatch(n)}
 							title={displaySwatch(n)}
 							style:background={hex}
+							data-trail="newItem.color"
 							onclick={() => (color = n)}
 						></button>
 					{/each}

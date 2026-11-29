@@ -22,6 +22,8 @@
 	import { historyText } from './historyText.ts';
 	import { activityStatus } from './activityStatus.svelte.ts';
 	import { characterFacts } from './model.ts';
+	import { PRE_RELEASE } from './previewNotice.ts';
+	import { openSettings } from './settingsNavigation.svelte.ts';
 	import {
 		ui,
 		doc,
@@ -92,7 +94,6 @@
 	const facts = $derived(m && characterFacts(m));
 	const name = $derived(characterName());
 	const prompt = $derived(m?.items.find((it) => it.id === m.rig.baseItem)?.prompt ?? '');
-	const characterCount = $derived(store.projects.filter((p) => !p.dev).length);
 	const VIEWS = [
 		['preview', 'toolbar.viewPreview', Eye],
 		['topdown', 'toolbar.viewTopDown', Layers2],
@@ -188,6 +189,9 @@
 		void panelSide;
 		// Reposition after translated labels change, before a stale offset can cover adjacent actions.
 		void t('toolbar.viewSide');
+		// The name and the character's facts widen the start controls without resizing their stretched column, for example
+		// once a character reopened by a refresh finishes loading.
+		void [name, m];
 		const header = node.parentElement!;
 		const update = () => {
 			node.style.removeProperty('--view-shift');
@@ -224,10 +228,8 @@
 			node.style.removeProperty('--view-shift');
 		};
 	}
-	/** Optional actions that move into More as the bar runs out of room, one at a time in their left-to-right order;
-	 *  Full screen goes only when nothing else is left to move. Phone portrait widths start with the first four already
-	 *  there (layout.css), so this order is the only priority. */
-	const OVERFLOW = ['undo', 'redo', 'random', 'share', 'export', 'fullscreen'] as const;
+	/** Keep Export reachable while there is room by moving presentation shortcuts first. */
+	const OVERFLOW = ['undo', 'redo', 'random', 'share', 'fullscreen', 'audio', 'export'] as const;
 	/** The narrowest a truncated character name may get before the next action moves into More. */
 	const MIN_NAME = 96;
 	let fitFrame = 0;
@@ -247,6 +249,8 @@
 		if (experience.screen === 'studio')
 			for (const action of OVERFLOW) {
 				if (!crowded()) break;
+				if (action === 'audio' && !header.querySelector('.header-audio')?.checkVisibility())
+					continue;
 				moved.push(action);
 				root.dataset.overflow = moved.join(' ');
 			}
@@ -300,6 +304,7 @@
 		data-variant="quiet"
 		aria-expanded={panelOpen}
 		aria-controls="customization-rail"
+		data-trail="toolbar.panel"
 		aria-label={t('experience.customization')}
 		title={t('experience.customization')}
 		onclick={onpanel}><PanelIcon size={20} aria-hidden="true" /></button
@@ -310,6 +315,7 @@
 	<div class="header-start">
 		{#if experience.screen === 'studio'}<button
 				class="bu-action header-back"
+				data-trail="toolbar.characters"
 				data-variant="quiet"
 				aria-label={t('common.characters')}
 				title={t('common.characters')}
@@ -318,10 +324,12 @@
 			{#if panelSide === 'left'}{@render panelToggle()}{/if}
 			<h1 class="sr">{name}</h1>
 			<button
-				class="name-menu project-btn"
+				class="name-menu project-btn bu-action"
 				{@attach contextMenu(oncharacteractions)}
 				popovertarget="project-menu"
 				aria-haspopup="menu"
+				data-trail="toolbar.characterMenu"
+				disabled={!m}
 				onclick={() => void refreshProjects()}
 				><span class="name-line"
 					><span class="name-text"><CharacterName id={doc.id} {name} /></span>
@@ -331,19 +339,26 @@
 							.map(displayMessage)
 							.join(' · ')}</span
 					>{/if}</button
-			>{:else}<span class="brand"><PersonStanding size={20} />PixelDoll</span><span
-				class="brand-divider"
-				aria-hidden="true"
-			></span>
-			<h1 class="screen-title">{t('common.characters')}</h1>
-			<span class="screen-count num"
-				><span aria-hidden="true">{formatNumber(characterCount)}</span><span class="sr"
-					>{t('toolbar.characterCount', {
-						count: characterCount,
-						n: formatNumber(characterCount)
-					})}</span
-				></span
-			>{/if}
+			>
+		{:else}
+			<h1 class="sr">{t('common.characters')}</h1>
+			<button
+				class="identity bu-action"
+				type="button"
+				data-trail="toolbar.about"
+				aria-haspopup="dialog"
+				aria-label={t('settings.about')}
+				title={`v${__APP_VERSION__}${
+					PRE_RELEASE && !import.meta.env.DEV ? ` · ${t('versionRow.preRelease')}` : ''
+				}\n${t('settings.about')}`}
+				onclick={() => openSettings('about')}
+			>
+				<span class="app-mark" aria-hidden="true"><PersonStanding size={20} /></span>
+				<span class="brand">
+					<span class="name-line"><span class="name-text brand-name">PixelDoll</span></span>
+				</span>
+			</button>
+		{/if}
 	</div>
 	{#if experience.screen === 'studio'}
 		<!-- A view switch over one stage, not tabs with panels: pressed toggle buttons. -->
@@ -359,13 +374,15 @@
 					class="bu-action"
 					data-variant="tab"
 					aria-pressed={experience.mode === id}
+					data-trail="toolbar.viewMode"
 					aria-controls="world-stage"
 					aria-label={label}
 					title={label}
+					disabled={!m}
 					onpointerdown={(event) => (activationPointer = event.pointerType)}
 					onclick={(event) => changeMode(id, event)}
 					><span class="bu-tab-label"
-						><Icon size={18} aria-hidden="true" /><span
+						><Icon size={20} aria-hidden="true" /><span
 							class="view-label bu-tab-text"
 							data-text={label}>{label}</span
 						></span
@@ -383,34 +400,38 @@
 			<button
 				class="bu-action header-undo"
 				class:slot-gone={!undoText}
+				data-trail="toolbar.undo"
 				data-variant="quiet"
 				aria-label={undoText ?? t('common.undo')}
 				title={undoText ?? t('common.undo')}
 				disabled={!undoText}
 				bind:this={undoButton}
-				onclick={() => step(undo, redoButton)}><Undo2 size={18} /></button
+				onclick={() => step(undo, redoButton)}><Undo2 size={20} /></button
 			>
 			<button
 				class="bu-action header-redo"
 				class:slot-gone={!redoText}
+				data-trail="toolbar.redo"
 				data-variant="quiet"
 				aria-label={redoText ?? t('common.redo')}
 				title={redoText ?? t('common.redo')}
 				disabled={!redoText}
 				bind:this={redoButton}
-				onclick={() => step(redo, undoButton)}><Redo2 size={18} /></button
+				onclick={() => step(redo, undoButton)}><Redo2 size={20} /></button
 			>
 			<AudioSettingsButton />
 			<button
 				class="bu-action header-random"
+				data-trail="toolbar.randomLook"
 				data-variant="quiet"
 				aria-label={t('common.randomLook')}
 				title={t('toolbar.titleRandomLookItemsAndColors')}
 				disabled={!m}
-				onclick={randomize}><Dices size={18} /></button
+				onclick={randomize}><Dices size={20} /></button
 			>
 			<button
 				class="bu-action header-share"
+				data-trail="toolbar.share"
 				data-variant="outline"
 				aria-label={t('toolbar.shareCharacter')}
 				title={t('common.share')}
@@ -420,6 +441,7 @@
 			>
 			<button
 				class="bu-action header-export"
+				data-trail="toolbar.export"
 				data-variant="outline"
 				aria-label={t('toolbar.export')}
 				title={t('toolbar.export')}
@@ -459,8 +481,14 @@
 			<div class="menu-prompt">
 				<p class="menu-sec">{t('common.prompt')}</p>
 				<p class="menu-prompt-text">{prompt}</p>
-				<button class="row" role="menuitem" aria-label={copyMessage} onclick={copyPrompt}
-					><Copy size={16} /><span class="row-name">{copyMessage}</span></button
+				<button
+					class="row bu-action"
+					data-variant="quiet"
+					role="menuitem"
+					aria-label={copyMessage}
+					data-trail="characterPicker.copyPrompt"
+					onclick={copyPrompt}
+					><Copy size={18} aria-hidden="true" /><span class="row-name">{copyMessage}</span></button
 				>
 			</div>
 			<hr />
@@ -473,6 +501,7 @@
 					data-variant="row"
 					role="menuitemradio"
 					aria-checked={p.id === doc.id}
+					data-trail="characterPicker.pick"
 					aria-label={p.name}
 					onclick={() => pick(p.id)}
 				>
@@ -488,21 +517,25 @@
 		<NewCharacterButton row />
 		<!-- Each character's own ⋮ above has Rename, Make copy with new look and Move to Trash; Set up is the open one's. -->
 		{#if !isDemo()}<button
-				class="row"
+				class="row bu-action"
+				data-variant="quiet"
 				role="menuitem"
 				aria-label={t('toolbar.setUpCharacter')}
+				data-trail="characterPicker.setup"
 				onclick={() => sheet('setup')}
-				><PersonStanding size={16} /><span class="row-name"
+				><PersonStanding size={18} aria-hidden="true" /><span class="row-name"
 					>{openerLabel(t('toolbar.setUpCharacter'))}</span
 				><SurfaceChevron /></button
 			>{/if}
 		<hr />
 		<button
-			class="row"
+			class="row bu-action"
+			data-variant="quiet"
 			role="menuitem"
 			aria-label={app.key ? t('toolbar.pixelLabAccount') : t('toolbar.connectPixelLab2')}
+			data-trail="characterPicker.connect"
 			onclick={() => sheet('connect')}
-			><KeyRound size={16} /><span class="row-name"
+			><KeyRound size={18} aria-hidden="true" /><span class="row-name"
 				>{openerLabel(app.key ? t('toolbar.pixelLabAccount') : t('toolbar.connectPixelLab2'))}</span
 			>
 			{#if app.balance}<span class="faint small num"
@@ -513,27 +546,85 @@
 				>{/if}<SurfaceChevron /></button
 		>
 		<button
-			class="row"
+			class="row bu-action"
+			data-variant="quiet"
 			role="menuitem"
 			aria-label={t('activity.title')}
+			data-trail="characterPicker.activity"
 			onclick={() => sheet('activity')}
-			><Activity size={16} /><span class="row-name">{openerLabel(t('activity.title'))}</span
+			><Activity size={18} aria-hidden="true" /><span class="row-name"
+				>{openerLabel(t('activity.title'))}</span
 			>{#if active}<span class="badge accent">{formatNumber(active)}</span>{/if}<SurfaceChevron
 			/></button
 		>
 		<button
-			class="row"
+			class="row bu-action"
+			data-variant="quiet"
 			role="menuitem"
 			aria-label={t('toolbar.characterSelection')}
+			data-trail="characterPicker.allCharacters"
 			onclick={() => {
 				close();
 				characters();
-			}}><House size={16} /><span class="row-name">{t('toolbar.characterSelection')}</span></button
+			}}
+			><House size={18} aria-hidden="true" /><span class="row-name"
+				>{t('toolbar.characterSelection')}</span
+			></button
 		>
 	</div>
 </div>
 
 <style>
+	/* The identity opens Settings' About page: a standard quiet Bronze button, sized around the mark and one label
+	   instead of the header's padded action. More specific than the header's .bu-action sizing, so the icon and text
+	   keep their positions. */
+	.experience-header .identity {
+		display: flex;
+		align-items: center;
+		justify-content: flex-start;
+		gap: 4px;
+		min-width: 0;
+		max-width: 100%;
+		min-height: 44px;
+		padding: 0;
+		text-align: left;
+	}
+	.identity:focus-visible {
+		outline: 2px solid var(--bu-focus);
+		outline-offset: 2px;
+	}
+	.app-mark {
+		display: grid;
+		flex: 0 0 44px;
+		min-height: 44px;
+		place-items: center;
+	}
+	.brand {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		/* The name menu's inset, so the app name starts where a character's name does. On phones the identity's gap
+		   supplies it instead, as it does beside the back button. */
+		padding: 0 4px;
+	}
+	:global(.phone-layout) .brand {
+		padding-inline: 0;
+	}
+	@media (max-width: 360px) {
+		.experience-header .identity {
+			gap: 0;
+		}
+	}
+	.row > :global(svg:first-child) {
+		flex: none;
+	}
+	/* Match the toolbar breakpoint where Share and Export hide their labels. */
+	@media (max-width: 1199px) {
+		:is(.header-share, .header-export) > :global(svg:first-child) {
+			width: 20px;
+			height: 20px;
+		}
+	}
 	.project-choices {
 		gap: 0;
 	}

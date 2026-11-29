@@ -34,12 +34,14 @@
 				class="bu-action btn checkpoint-dismiss"
 				data-variant="quiet"
 				disabled={dismiss.disabled}
+				data-trail="itemGeneration.dismiss"
 				onclick={dismiss.onclick}>{dismiss.label}</button
 			>{/if}
 		<button
 			class="bu-action btn primary checkpoint-primary"
 			data-variant="primary"
 			{disabled}
+			data-trail="itemGeneration.submit"
 			onclick={onsubmit}
 		>
 			{count

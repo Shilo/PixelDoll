@@ -39,6 +39,7 @@ export class MoveImporter {
 		plan: MoveImportPlan;
 		clips: readonly RigAnimation[];
 		frames: Map<string, Img>;
+		files: File[];
 	}>();
 	chosen = $state<string[]>([]);
 	readonly blocked = $derived(this.review ? moveImportBlocked(this.review.projectId) : '');
@@ -86,7 +87,7 @@ export class MoveImporter {
 				const image = hash && imported.project.images.get(hash);
 				if (image) frames.set(row.id, image);
 			}
-			this.review = { projectId, rec, plan, clips: m.rig.animations, frames };
+			this.review = { projectId, rec, plan, clips: m.rig.animations, frames, files: [...files] };
 			this.chosen = plan.rows.filter(importableMove).map((row) => row.id);
 		} catch (e) {
 			if (!this.gone) this.fail(e);

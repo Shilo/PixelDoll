@@ -32,7 +32,7 @@
 	// The "+" well shows the color while it is dragged, before the picker commits it.
 	const shownPick = (mat: Material) => {
 		const preview = doc.colorPreview?.id === mat.id ? doc.colorPreview.value : '';
-		const used = chosen(mat);
+		const used = doc.variants[mat.id];
 		return preview || (used?.startsWith('#') ? used : '');
 	};
 	// One undo step and one save when the picker closes, never one per dragged pixel.
@@ -66,6 +66,7 @@
 				{#if mat.linkTo}
 					<span class="faint small">{t('colors.follows', { name: nameOf(mat.linkTo) })}</span>
 				{:else}
+					{@const picked = shownPick(mat)}
 					<div
 						class="swatches"
 						role="radiogroup"
@@ -74,7 +75,7 @@
 						<button
 							class="swatch"
 							role="radio"
-							aria-checked={!doc.variants[mat.id]}
+							aria-checked={!picked && !doc.variants[mat.id]}
 							tabindex={!doc.variants[mat.id] || doc.variants[mat.id]?.startsWith('#') ? 0 : -1}
 							title={mat.defaultVariant ? t('colors.titleSavedColor') : t('colors.titleOriginal')}
 							aria-label={mat.defaultVariant
@@ -93,7 +94,7 @@
 								<button
 									class="swatch"
 									role="radio"
-									aria-checked={doc.variants[mat.id] === name}
+									aria-checked={!picked && doc.variants[mat.id] === name}
 									tabindex={doc.variants[mat.id] === name ? 0 : -1}
 									title={label}
 									aria-label={label}
@@ -105,10 +106,11 @@
 						{/each}
 						<label
 							class="swatch pick"
+							data-selected={picked ? 'true' : undefined}
 							title={t('colors.titlePickAnyColor')}
-							style:background={shownPick(mat)}
+							style:background={picked}
 						>
-							{#if !shownPick(mat)}<Plus size={14} />{/if}
+							{#if !picked}<Plus size={14} />{/if}
 							<span class="sr">{t('colors.titlePickAnyColor')}</span>
 							<input
 								type="color"
@@ -124,3 +126,10 @@
 		{/each}
 	{/if}
 </div>
+
+<style>
+	.swatch.pick:has(input:focus-visible) {
+		outline: 2px solid var(--bu-focus);
+		outline-offset: 3px;
+	}
+</style>

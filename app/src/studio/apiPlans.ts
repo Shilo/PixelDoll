@@ -18,6 +18,7 @@ import {
 	fixedPoses,
 	EST,
 	itemJointHashes,
+	itemMoveFrameIssue,
 	moveDirections,
 	moveFrames,
 	moveAnimationModel,
@@ -27,13 +28,13 @@ import {
 	PRO_RECEIPTS,
 	proDrawGens
 } from './movePricing.ts';
-import { poseBatches, poseCallGens } from '../lib/rig/clips.ts';
+import { poseCallGens } from '../lib/rig/clips.ts';
 import {
 	gridEstimate,
 	clipKeypoints,
-	repairGridLayout,
+	itemPoseBatches,
+	itemPoseBatchGens,
 	repairGridPlan,
-	frozenGrid,
 	planItem,
 	planAnchoredMove,
 	itemSheetLayout,
@@ -51,6 +52,7 @@ import type { JobRec } from '../lib/pixellab/queue.ts';
 import { characterId } from '../lib/pixellab/library.ts';
 import { hasCompleteCells } from '../lib/dress/dress.ts';
 import type { DirectionName } from '../lib/rig/rig.ts';
+import { errorKey } from '../lib/message.ts';
 import type { Translate } from 'svelte-whisper';
 
 export interface PeekCall {
@@ -391,13 +393,13 @@ export function movePlan(
 	rec: Pick<StoredProject, 'manifest' | 'character'> | null,
 	spec: Omit<MoveSpec, 'seed'> & { seed?: number }
 ): PeekCall[] {
-	if (!rec || spec.reuseItemFrames) return [];
+	if (!rec || spec.reuseItemFrames || itemMoveFrameIssue(rec.manifest, spec)) return [];
 	const m = rec.manifest,
 		bodyNeeded =
 			spec.itemMethod !== 'grid' &&
 			(spec.replace || !m.rig.animations.some((a) => a.id === spec.id)),
 		calls: PeekCall[] = [],
-		frames = moveFrames(m, spec),
+		frames = spec.itemsOnly ? spec.frames : moveFrames(m, spec),
 		model = moveAnimationModel(spec),
 		poseRig = bodyNeeded
 			? { ...m.rig, animations: m.rig.animations.filter((animation) => animation.id !== spec.id) }
@@ -660,22 +662,33 @@ export function movePlan(
 							}
 						)
 					);
-			} else
-				for (const batch of poseBatches(frames)) {
-					const cells = Array.from(
-						{ length: batch.count },
-						(_, i) => `${spec.id}/${direction}/${batch.start + i}`
+			} else {
+				let batches;
+				try {
+					batches = itemPoseBatches(
+						{ ...m, rig: poseRig },
+						item,
+						spec.id,
+						frames,
+						[direction],
+						spec.replaceItemFrames ? spec.seed : undefined
 					);
-					const grid = frozenGrid(poseRig, item, cells);
+				} catch (error) {
+					if (errorKey(error) === 'itemRoute.errors.unverifiedSavedBatch') return [];
+					throw error;
+				}
+				for (const call of batches) {
+					if (call.kept) continue;
+					const start = +call.cells[0].split('/')[2],
+						count = call.cells.length,
+						grid = call.kind === 'grid';
 					calls.push(
 						shown(
 							{
 								method: 'POST',
 								path: grid ? '/inpaint-v3' : '/animate-with-skeleton-v3',
-								label: `${item.name} ${direction} · frames ${batch.start + 1}–${batch.start + batch.count}`,
-								generations: grid
-									? repairGridLayout(item.layers[0]?.cell ?? m.rig.cell, batch.count, 1).gens
-									: planGens([{ kind: 'pose', cells }]),
+								label: `${item.name} ${direction} · frames ${start + 1}–${start + count}`,
+								generations: itemPoseBatchGens(call, item.layers[0]?.cell ?? m.rig.cell),
 								note: grid
 									? 'Dresses the frozen body frames instead of following suspicious imported joints. Protected standing references and garment masks preserve the design. One attempt per planned batch; any paid retry requires your action.'
 									: 'Sends this item’s dressed reference, stored base rest keypoints and selected move poses, appearance, action, direction and seed. One attempt per planned batch; any paid retry or repair requires your action.'
@@ -684,13 +697,14 @@ export function movePlan(
 								t('apiPeek.plan.framesRange', {
 									item: item.name,
 									direction: displayDirection(direction),
-									from: formatNumber(batch.start + 1),
-									to: formatNumber(batch.start + batch.count)
+									from: formatNumber(start + 1),
+									to: formatNumber(start + count)
 								}),
 							({ t }) => t(grid ? 'apiPeek.plan.gridBatchNote' : 'apiPeek.plan.poseBatchNote')
 						)
 					);
 				}
+			}
 		}
 	}
 	return [...calls, ...lifecycle()];

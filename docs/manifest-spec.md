@@ -275,7 +275,8 @@ export interface ItemQa {
   maxKeyOutside: number; // observed outside-body share; evaluation config supplies route-specific tolerance
   shiftedFrames: number; // frames whose best integer shift != 0; must be 0
   minAreaRatio: number; // cell area / clip median, >= 0.5
-  maxAreaCV: number; // per clip, <= 0.15
+  maxAreaCV: number; // observed variation; contextual quality thresholds may allow more
+  sizeReviewClips?: number; // clips whose area variation triggered the G5 review
   maxPaletteDist: number; // worst clip/call segment vs evaluation's design palette, <= 15
   clipPx: number; // historical name: border-contact count for review, not pixels proven cropped
   grip?: { R: number; L: number; amb: number; none: number }; // held items (gripSide counts)
