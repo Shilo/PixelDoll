@@ -219,6 +219,7 @@ export interface QaSummary {
 	maxKeyOutside: number;
 	minAreaRatio: number;
 	maxAreaCV: number;
+	sizeReviewClips?: number; // clips whose area variation triggered G5
 	maxPaletteDist: number;
 	clipPx: number; // historical name: border-contact observations, not a measurement of pixels lost outside the frame
 	handedness?: 'ok' | 'switched';

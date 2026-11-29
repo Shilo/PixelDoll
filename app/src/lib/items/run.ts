@@ -2595,6 +2595,7 @@ function mergeRetainedQa(
 	] as const)
 		if (before[key]) next[key] = (next[key] ?? 0) + Math.min(before[key], retained);
 	for (const key of [
+		'sizeReviewClips',
 		'heldLoopReviewClips',
 		'heldHangReviewClips',
 		'motionReviewClips',

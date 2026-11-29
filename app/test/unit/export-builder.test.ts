@@ -185,7 +185,10 @@ test('layered ZIP and Project folder carry the same scoped accepted artwork find
 	source.manifest.rig.animations[0].exportId = 'rest-loop';
 	hair.exportId = 'curly-hair';
 	hair.standing = 'idle';
-	hair.qa = acceptedQa({ 'idle/south': { ...acceptedSummary, detailReviewFrames: 1, clipPx: 1 } });
+	// The numeric size variation cannot be attributed to a QA finding from this summary.
+	hair.qa = acceptedQa({
+		'idle/south': { ...acceptedSummary, detailReviewFrames: 1, clipPx: 1, maxAreaCV: 0.25 }
+	});
 	hair.designWarnings = [
 		'D1 keyframe rest/south/0: 18 % gray smudges in a colorful design',
 		'D1 keyframe idle/north/0: a dark patch not seen in the other views, possibly not part of the design',

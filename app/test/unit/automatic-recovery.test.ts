@@ -1601,9 +1601,7 @@ test.each(['malformed', 'lost'] as const)(
 			status: 'accepted',
 			footwearReviewFrames: 9
 		});
-		expect(
-			clipAppearanceFindings(finished.qa!.clips['walking/south'], 'walking/south', f.rig)
-		).toContain('G12');
+		expect(clipAppearanceFindings(finished.qa!.clips['walking/south'])).toContain('G12');
 		expect(finished.layers[0].cells!.walking!.south!.slice(0, 9)).toEqual(row.slice(0, 9));
 		expect(finished.provenance.map((p) => p.jobId)).toEqual([
 			saved.provenance[0].jobId,
@@ -1649,9 +1647,7 @@ test.each([false, true])(
 		const saved = ledger.project!.manifest.items.find((item) => item.id === f.item.id)!;
 		const summary = saved.qa!.clips['walking/south'];
 		expect(summary.status).toBe('fail');
-		expect(clipAppearanceFindings(summary, 'walking/south', f.rig).includes('G5')).toBe(
-			areaChanged
-		);
+		expect(clipAppearanceFindings(summary).includes('G5')).toBe(areaChanged);
 		for (const [index, layer] of old.layers.entries())
 			expect(saved.layers[index].cells!.walking!.south!.slice(0, 9)).toEqual(
 				layer.cells!.walking!.south!.slice(0, 9)

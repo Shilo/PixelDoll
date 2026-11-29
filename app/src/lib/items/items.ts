@@ -2824,7 +2824,8 @@ function evaluateQa(
 
 	// per clip: presence, stability, placement, handedness
 	const clips: ClipQa[] = [];
-	let heldLoopReviewClips = 0,
+	let sizeReviewClips = 0,
+		heldLoopReviewClips = 0,
 		heldHangReviewClips = 0,
 		motionReviewClips = 0,
 		fillReviewClips = 0;
@@ -3029,12 +3030,14 @@ function evaluateQa(
 			// A held flag waves and a flame flickers while the part in the hand stays the same: review, not a failure (2026-11-07
 			// audit: a waving banner failed 6 of 6 clips, a flickering torch 4 of 6). A shield that shrinks changes at the grip too.
 			else if (motionOverride) reviewMotion();
-			else
+			else {
+				sizeReviewClips++;
 				(slot.class === 'held' && steadyGrip()
 					? (m: string) => warnings.push(m)
 					: (m: string) => flag(cs[0].call, m))(
 					`G5 ${clip}: area CV ${cv.toFixed(2)} > ${cvMax.toFixed(2)}`
 				);
+			}
 		}
 		// placement: centroid spread relative to the slot anchor (info)
 		const anc = slot.anchor
@@ -3329,6 +3332,7 @@ function evaluateQa(
 				? { rawKeyReviewFrames: cells.filter((c) => c.rawKeyOutside).length }
 				: {}),
 			...(heldLoopReviewClips ? { heldLoopReviewClips } : {}),
+			...(sizeReviewClips ? { sizeReviewClips } : {}),
 			...(heldHangReviewClips ? { heldHangReviewClips } : {}),
 			...(motionReviewClips ? { motionReviewClips } : {}),
 			...(fillReviewClips ? { fillReviewClips } : {})

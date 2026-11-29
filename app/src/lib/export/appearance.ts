@@ -180,7 +180,7 @@ export function acceptedAppearanceNotes(
 				const paletteEdited = item.paletteRepairs?.some(
 					(edit) => edit.anim === anim.id && edit.dir === sourceDirection
 				);
-				for (const code of clipAppearanceFindings(summary, clip, rig, expectedHand))
+				for (const code of clipAppearanceFindings(summary, expectedHand))
 					if (code !== 'G6' || !paletteEdited) add(code);
 			}
 		}

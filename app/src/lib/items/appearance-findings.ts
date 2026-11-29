@@ -1,6 +1,6 @@
 import { message } from '../message.ts';
-import type { QaSummary, Rig } from '../store/manifest.ts';
-import { GATES, isAction } from './items.ts';
+import type { QaSummary } from '../store/manifest.ts';
+import { GATES } from './items.ts';
 
 /** Appearance observations with wording shared by item review and export. */
 const appearanceFindings = {
@@ -47,13 +47,12 @@ export function appearanceFinding(code: keyof typeof appearanceFindings) {
 /** The saved clip-direction summary can locate these observations, but cannot locate their individual frames. */
 export function clipAppearanceFindings(
 	summary: QaSummary & { hand?: 'r' | 'l' | '?' },
-	clip: string,
-	rig: Rig,
 	expectedHand?: 'r' | 'l'
 ) {
+	// Saved size variation alone cannot establish the original QA decision, which also uses body movement and occlusion.
 	return (
 		[
-			[!summary.unmeasured && summary.maxAreaCV > GATES.areaCV && !isAction(clip, rig), 'G5'],
+			[summary.sizeReviewClips, 'G5'],
 			[!summary.unmeasured && summary.maxPaletteDist > GATES.paletteDist, 'G6'],
 			[expectedHand && summary.hand && summary.hand !== '?' && summary.hand !== expectedHand, 'G8'],
 			[summary.heldLoopReviewClips, 'heldLoop'],
