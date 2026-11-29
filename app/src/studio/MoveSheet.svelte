@@ -114,6 +114,7 @@
 		openProject,
 		pendingMoves,
 		withKey,
+		generationPurchase,
 		takeImport
 	} from './state.svelte.ts';
 	import ImportMovesPane from './ImportMovesPane.svelte';
@@ -988,12 +989,16 @@
 		const projectId = moving.projectId,
 			spec = $state.snapshot(moving.spec),
 			reviewed = $state.snapshot(recovery);
-		withKey(() => {
-			ui.sheet = 'move';
-			void retryMoveMeasurements(projectId, spec, reviewed).catch((e) => {
-				recoveryError = errorMessage(e);
-			});
-		}, recoveryTier);
+		withKey(
+			() => {
+				ui.sheet = 'move';
+				void retryMoveMeasurements(projectId, spec, reviewed).catch((e) => {
+					recoveryError = errorMessage(e);
+				});
+			},
+			recoveryTier,
+			recovery.gens ? generationPurchase(jobName(spec), recovery.gens) : undefined
+		);
 	}
 
 	// A new seed while a reviewed request is still at PixelLab would buy that view again before its result is known.
@@ -1003,11 +1008,19 @@
 	/** A reviewed way on keeps the move's seed, so completed requests are reused; only a paid one needs the key. Make room
 	 *  adjusts the frame first (free; this stopped move waits for it) and then continues the same move. */
 	function choosePaid(option: MovePaidOption) {
+		const prior = moving.spec;
 		const projectId = moving.projectId,
 			spec = $state.snapshot(option.spec),
 			change = option.change && { ...option.change },
 			reviewed = option.reviewed && $state.snapshot(option.reviewed);
 		const go = () => {
+			if (
+				!prior ||
+				moving.spec !== prior ||
+				moving.projectId !== projectId ||
+				(!moving.done && !moving.error)
+			)
+				return;
 			ui.sheet = 'move';
 			void (async () => {
 				if (change) {
@@ -1030,8 +1043,27 @@
 				await startMove(projectId, spec);
 			})();
 		};
-		if (option.paid) withKey(go, retryTier);
+		if (option.paid) withKey(go, retryTier, generationPurchase(jobName(spec), option.gens));
 		else go();
+	}
+	function generateMoveAgain() {
+		const prior = moving.spec;
+		if (!prior || !retrySpec || paidRunning || retryAccess.error || tierBlocked(retryTier)) return;
+		const projectId = moving.projectId;
+		const spec = {
+			...$state.snapshot(retrySpec),
+			attempt: undefined,
+			seed: 1 + Math.floor(Math.random() * 1_000_000)
+		};
+		withKey(
+			() => {
+				if (moving.spec !== prior || moving.projectId !== projectId || !moving.error) return;
+				void startMove(projectId, spec);
+				ui.sheet = 'move';
+			},
+			retryTier,
+			retryGens ? generationPurchase(jobName(spec), retryGens) : undefined
+		);
 	}
 	// Make room from the room warning: free; the form keeps every choice and its warnings are checked again.
 	let enlarging = $state(false);
@@ -1140,7 +1172,8 @@
 					void confirm().catch((error: unknown) =>
 						toast(errorMessage(error), { tone: 'warning', error })
 					),
-				offer.tier
+				offer.tier,
+				generationPurchase(jobName(offer.review), Math.ceil(offer.estimate.gens))
 			);
 			return;
 		}
@@ -1178,10 +1211,28 @@
 		const minimumTier = addTier;
 		const approvedDirs = [...targetDirs];
 		const quotedKey = app.key;
+		const needsConnection = !quotedKey || app.keyRejected;
 		const confirm = async () => {
+			if (doc.id !== projectId || pendingMoves(projectId).some((entry) => entry.id === spec.id))
+				return;
 			if (needsManagedQuote && (app.key !== quotedKey || !spec.motionSource)) {
 				toast(message('genCard.estimateFailed'), { tone: 'warning' });
 				return;
+			}
+			if (needsConnection && !spec.reviewRegeneration) {
+				const current = store.project?.manifest;
+				if (
+					!current ||
+					(spec.startFrom && !moveSourceMatches(current, spec.startFrom, approvedDirs)) ||
+					stableStringify(moveEstimate(current, { ...spec, dirs: approvedDirs })) !==
+						stableStringify(estimate) ||
+					moveMinimumTier(current, spec) !== minimumTier
+				) {
+					if (formDrafts.move?.projectId === projectId) formDrafts.move.reopen = true;
+					ui.sheet = 'move';
+					toast(message('stateGeneration.changed'), { tone: 'warning', report: false });
+					return;
+				}
 			}
 			if (spec.reviewRegeneration) {
 				const latest = await db.get<StoredProject>('projects', projectId);
@@ -1218,7 +1269,8 @@
 				void confirm().catch((error: unknown) =>
 					toast(errorMessage(error), { tone: 'warning', error })
 				),
-			minimumTier
+			minimumTier,
+			generationPurchase(jobName(spec), Math.ceil(estimate.gens))
 		);
 	}
 	function chooseAction(next: string) {
@@ -1618,19 +1670,7 @@
 						disabled={!!retryAccess.error || tierBlocked(retryTier) || paidRunning}
 						aria-describedby={tierBlocked(retryTier) ? 'move-retry-tier' : undefined}
 						data-trail="move.retry"
-						onclick={() =>
-							moving.spec &&
-							withKey(() => {
-								void startMove(moving.projectId, {
-									...$state.snapshot(moving.spec!),
-									reuseItemFrames: undefined,
-									measurementRecovery: undefined,
-									bodyPaletteRepair: undefined,
-									attempt: undefined,
-									seed: 1 + Math.floor(Math.random() * 1_000_000)
-								});
-								ui.sheet = 'move';
-							}, retryTier)}
+						onclick={generateMoveAgain}
 						>{t('common.generateAgain')}{#if retryGens}
 							<span class="cost">{t('moves.estimate', { gens: formatNumber(retryGens) })}</span
 							>{/if}</button

@@ -10,6 +10,7 @@
 		outfitDir: DirectionName;
 		open: Record<Section, boolean>;
 		scroll: number;
+		chosen?: string[];
 	} | null = null;
 </script>
 
@@ -29,13 +30,14 @@
 	import { formatNumber, getLocale, t } from 'svelte-whisper';
 	import ReportButton from './ReportButton.svelte';
 	import { displayMessage, displayNestedMessage, errorMessage } from '../lib/i18n.ts';
-	import type { Message } from '../lib/message.ts';
+	import { message, type Message } from '../lib/message.ts';
+	import { stableStringify } from '../lib/image/hash.ts';
 	import { displayDirection, displayDirectionInSentence } from './displayDirection.ts';
 	import { displayMove } from './displayMove.ts';
 	import { displayKey } from './displayKey.ts';
 	import { coverageGaps, moveDirs } from '../lib/dress/dress.ts';
 	import { hidesOf, oppositeHands, twoHanded } from '../lib/compose/compose.ts';
-	import { SLOTS } from '../lib/items/items.ts';
+	import { repairGridPlan, SLOTS } from '../lib/items/items.ts';
 	import {
 		gapMoves,
 		keepWithoutRefusal,
@@ -46,6 +48,7 @@
 	import {
 		missingItemMoves,
 		itemMoveOffer,
+		itemMoveReviewMatches,
 		moveMinimumTier,
 		unposedItemMoves,
 		type MoveSpec
@@ -105,6 +108,7 @@
 		copyDemo,
 		moveItemToSlot,
 		withKey,
+		generationPurchase,
 		startMove,
 		queueMoves,
 		pendingMoves,
@@ -294,7 +298,7 @@
 	);
 	// The staged move starts picked when it is missing, else the first one: a selection never spends, and the button names
 	// the total before anything is bought.
-	let chosen = $state<string[] | null>(null);
+	let chosen = $state<string[] | null>(resumed?.chosen ?? null);
 	const selected = $derived(
 		(chosen ?? (eligible.includes(ui.anim) ? [ui.anim] : eligible.slice(0, 1))).filter((id) =>
 			eligible.includes(id)
@@ -312,14 +316,37 @@
 		chosen = checked ? [...selected, id] : selected.filter((move) => move !== id);
 	}
 	function generateMoves() {
-		if (!missingOffer?.specs.length || missingOffer.gens == null || tierBlocked(missingTier))
+		if (!it || !missingOffer?.specs.length || missingOffer.gens == null || tierBlocked(missingTier))
 			return;
 		const projectId = doc.id,
-			specs = seeded($state.snapshot(missingOffer.specs));
-		withKey(() => {
-			void queueMoves(projectId, specs);
-			ui.sheet = 'move';
-		}, missingTier);
+			approved = stableStringify(missingOffer.specs),
+			tier = missingTier,
+			saved = { ...viewResume(), chosen: [...selected] };
+		withKey(
+			() => {
+				if (doc.id !== projectId || !it || ui.selected !== saved.id) return;
+				const current = eligible.filter((id) => saved.chosen.includes(id));
+				const fresh =
+					m &&
+					itemMoveOffer(
+						m,
+						missingMoves.filter((spec) => current.includes(spec.id)),
+						redo
+					);
+				if (!fresh?.specs.length) return;
+				if (stableStringify(fresh.specs) !== approved || offerTier(fresh) !== tier) {
+					reviewAgain(saved);
+					return;
+				}
+				void queueMoves(projectId, seeded(fresh.specs));
+				ui.sheet = 'move';
+			},
+			tier,
+			generationPurchase(
+				`${it.name} · ${formatList(selected.map((id) => displayMove(id, moveRefs)))}`,
+				Math.ceil(missingOffer.gens)
+			)
+		);
 	}
 	// Every move and State the body has, with the directions this item lacks there (same rules as clipMissingItems).
 	const clips = $derived(
@@ -455,16 +482,42 @@
 	// Free local accepts wait only for work on this character that involves this item (itemAcceptWaits).
 	const acceptWaits = $derived(!!it && itemAcceptWaits(it.id, doc.id, moving, settingUp));
 	function repairFrames(offer: typeof repairOffer, tier: number) {
-		if (!offer?.specs[0]) return;
+		if (!m || !it || !offer?.specs[0] || offer.gens == null || repairBusy || tierBlocked(tier))
+			return;
 		const projectId = doc.id,
-			spec = {
-				...$state.snapshot(offer.specs[0]),
-				seed: 1 + Math.floor(Math.random() * 1_000_000)
-			};
-		withKey(() => {
-			void startMove(projectId, spec);
-			ui.sheet = 'move';
-		}, tier);
+			approved = $state.snapshot(offer.specs[0]),
+			redraw = approved.redrawItem,
+			saved = viewResume();
+		withKey(
+			() => {
+				if (doc.id !== projectId || !m || !it || ui.selected !== saved.id || repairBusy) return;
+				const fresh = redraw ? redrawOffer : repairOffer;
+				const next = fresh?.specs[0];
+				const cell = it.layers[0]?.cell ?? m.rig.cell;
+				if (
+					!fresh ||
+					!next ||
+					fresh.gens !== offer.gens ||
+					offerTier(fresh) !== tier ||
+					!itemMoveReviewMatches(m, approved, redo) ||
+					(approved.preferTierOneRepair !== next.preferTierOneRepair &&
+						stableStringify(
+							repairGridPlan(cell, approved.frames, approved.preferTierOneRepair, redraw)
+						) !==
+							stableStringify(repairGridPlan(cell, next.frames, next.preferTierOneRepair, redraw)))
+				) {
+					reviewAgain(saved);
+					return;
+				}
+				void startMove(projectId, seeded([approved])[0]);
+				ui.sheet = 'move';
+			},
+			tier,
+			generationPurchase(
+				`${it.name} · ${moveName} · ${formatList(mirrorFacings.map(directionName))}`,
+				Math.ceil(offer.gens)
+			)
+		);
 	}
 	let colorPlan = $state<ItemPaletteRepairPlan | null>(null);
 	let colorBusy = $state(false);
@@ -740,9 +793,8 @@
 	$effect(() => {
 		if (resumed && body) scroller()?.scrollTo({ top: resumed.scroll });
 	});
-	/** Hand over to a sheet that comes back here, remembering where the window was. */
-	function leaveFor(go: () => void) {
-		resume = {
+	function viewResume(): NonNullable<typeof resume> {
+		return {
 			id,
 			anim: animId,
 			dir: facing,
@@ -750,7 +802,18 @@
 			open: $state.snapshot(open),
 			scroll: scroller()?.scrollTop ?? 0
 		};
+	}
+	/** Hand over to a sheet that comes back here, remembering where the window was. */
+	function leaveFor(go: () => void) {
+		resume = viewResume();
 		go();
+	}
+	function reviewAgain(saved: NonNullable<typeof resume>) {
+		if (ui.sheet !== 'item') {
+			resume = saved;
+			ui.sheet = 'item';
+		}
+		toast(message('stateGeneration.changed'), { tone: 'warning', report: false });
 	}
 	async function reveal(section: Section) {
 		open[section] = true;

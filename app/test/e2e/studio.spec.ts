@@ -9343,6 +9343,11 @@ test('stage makes all missing item views while explicit repair stays on the curr
 	await expect(make.locator('[data-surface-chevron]')).toHaveCount(0);
 	await make.click();
 	const connect = page.getByRole('dialog', { name: 'Connect PixelLab' });
+	await expect(
+		connect.getByRole('button', { name: 'Connect', exact: true })
+	).toHaveAccessibleDescription(
+		`Connecting starts generation for ${fixture.itemName} · Walk. Estimated 6 gens`
+	);
 	await connect
 		.getByLabel('Paste your Secret API key', { exact: true })
 		.fill('synthetic-partial-repair-key');
@@ -9999,62 +10004,97 @@ test('unsafe imported equipment prices its frozen route and discloses suspicious
 	expect(errors).toEqual([]);
 });
 
-test('deferred item repair refuses changed artwork and price after Connect', async ({
-	page,
-	context
-}, info) => {
-	const posts: string[] = [];
-	await context.route('https://api.pixellab.ai/**', async (route) => {
-		if (
-			route.request().method() === 'GET' &&
-			new URL(route.request().url()).pathname.endsWith('/balance')
-		)
-			await route.fulfill({
-				json: {
-					subscription: { type: 'generations', status: 'active', generations: 42, total: 100 },
-					credits: { usd: 1 }
-				}
-			});
-		else {
-			posts.push(route.request().method());
-			await route.abort();
-		}
-	});
-	await page.addInitScript(() => {
-		localStorage.setItem('pixeldoll.agentKey', 'off');
-		localStorage.setItem(
-			'pixeldoll.tips',
-			'["add-item","add-move","add-state","customize","export","gear","generate-items","new-character","pixellab"]'
-		);
-		localStorage.setItem('pixeldoll.visited', '1');
-	});
-	await openStudio(
+for (const change of ['artwork', 'account', 'unchanged'] as const) {
+	test(`deferred item repair keeps consent tied to the price (${change})`, async ({
 		page,
-		info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
-	);
-	const fixture = await targetedRepairFixture(page);
-	await page.evaluate(async (id) => {
-		const path = '/src/studio/state.svelte.ts',
-			s = await import(path);
-		s.ui.anim = 'walk';
-		s.ui.dir = 'west';
-		s.pick(id);
-	}, fixture.itemId);
-	await openFrameReplacement(await selectedItemDetails(page));
-	const repair = page.getByRole('button', { name: /^Repair \S+ view/ });
-	await expect(repair).toContainText('~10 gens');
-	await repair.click();
-	const connect = page.getByRole('dialog', { name: 'Connect PixelLab' });
-	await oversizedItemFixture(page, fixture.itemId);
-	await connect
-		.getByLabel('Paste your Secret API key', { exact: true })
-		.fill('synthetic-delayed-item-key');
-	await connect.getByRole('button', { name: 'Connect', exact: true }).click();
-	await expect(page.getByRole('dialog', { name: 'Repair item frames', exact: true })).toContainText(
-		'review its current estimate'
-	);
-	expect(posts).toEqual([]);
-});
+		context
+	}, info) => {
+		const posts: string[] = [];
+		await context.route('https://api.pixellab.ai/**', async (route) => {
+			if (
+				route.request().method() === 'GET' &&
+				new URL(route.request().url()).pathname.endsWith('/balance')
+			)
+				await route.fulfill({
+					json: {
+						subscription: {
+							type: 'generations',
+							status: 'active',
+							plan: change === 'artwork' ? 'Tier 1' : 'Tier 2',
+							generations: 42,
+							total: 100
+						},
+						credits: { usd: 1 }
+					}
+				});
+			else {
+				posts.push(route.request().method());
+				await route.abort();
+			}
+		});
+		await page.addInitScript(() => {
+			localStorage.setItem('pixeldoll.agentKey', 'off');
+			localStorage.setItem(
+				'pixeldoll.tips',
+				'["add-item","add-move","add-state","customize","export","gear","generate-items","new-character","pixellab"]'
+			);
+			localStorage.setItem('pixeldoll.visited', '1');
+		});
+		await openStudio(
+			page,
+			info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
+		);
+		const fixture = await targetedRepairFixture(page);
+		if (change === 'account') await oversizedItemFixture(page, fixture.itemId);
+		await page.evaluate(async (id) => {
+			const path = '/src/studio/state.svelte.ts',
+				s = await import(path);
+			s.ui.anim = 'walk';
+			s.ui.dir = 'west';
+			s.pick(id);
+		}, fixture.itemId);
+		await openFrameReplacement(await selectedItemDetails(page));
+		const repair = page.getByRole('button', { name: /^Repair \S+ view/ });
+		const quoted = change === 'account' ? 30 : 10;
+		await expect(repair).toContainText(`~${quoted} gens`);
+		await repair.click();
+		const connect = page.getByRole('dialog', { name: 'Connect PixelLab' });
+		const submit = connect.getByRole('button', { name: 'Connect', exact: true });
+		await expect(submit).toContainText(`~${quoted} gens`);
+		await expect(submit).toHaveAccessibleDescription(
+			new RegExp(`${fixture.itemName} · Walk · west.*${quoted} gens`, 'i')
+		);
+		if (change === 'artwork') await oversizedItemFixture(page, fixture.itemId);
+		if (change === 'unchanged') {
+			await page.evaluate(() => {
+				const put = IDBObjectStore.prototype.put;
+				IDBObjectStore.prototype.put = function (value, key) {
+					if (key === 'studio-move' && value.status === 'running')
+						throw new Error('Approved repair reached the queue');
+					return put.call(this, value, key);
+				};
+			});
+		}
+		await connect
+			.getByLabel('Paste your Secret API key', { exact: true })
+			.fill('synthetic-delayed-item-key');
+		await submit.click();
+		if (change === 'unchanged') {
+			await expect(
+				page.getByRole('dialog', { name: 'Repair item frames', exact: true })
+			).toContainText('Approved repair reached the queue');
+		} else {
+			await expect(page.locator('dialog.item-detail[open]')).toBeVisible();
+			await expect(repair).toContainText(change === 'account' ? '~15 gens' : '~30 gens');
+			await expect(
+				page.getByText('The source or quote changed. Check the cost again before generating.', {
+					exact: true
+				})
+			).toBeVisible();
+		}
+		expect(posts).toEqual([]);
+	});
+}
 
 test('reviewed joint-check recovery reuses cached body identity, discloses charges and persists consent before work', async ({
 	page,
@@ -10860,10 +10900,13 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	await pickerRow.click();
 	await expect(picker).toContainText('~12 more gens');
 	await picker.getByRole('button', { name: 'Generate 1 item', exact: true }).click();
-	await page
-		.getByRole('dialog', { name: 'Connect PixelLab', exact: true })
-		.getByRole('button', { name: 'Close', exact: true })
-		.click();
+	const pickerConnect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
+	const pickerSubmit = pickerConnect.getByRole('button', { name: 'Connect', exact: true });
+	await expect(pickerSubmit).toContainText('~12 gens');
+	await expect(pickerSubmit).toHaveAccessibleDescription(
+		new RegExp(`${fixture.itemName} · Custom walk.*12 gens`)
+	);
+	await pickerConnect.getByRole('button', { name: 'Close', exact: true }).click();
 	await equipmentMode(page, 'States');
 	await page.getByRole('button', { name: 'More actions for Standing', exact: true }).click();
 	await expect(page.getByRole('menuitem', { name: /^Rename/ })).toBeVisible();
@@ -10885,10 +10928,11 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	const generateFor = choice.getByRole('menuitem', { name: /^Generate for Custom walk/ });
 	await expect(generateFor).toContainText('~12 gens');
 	await generateFor.click();
-	await page
-		.getByRole('dialog', { name: 'Connect PixelLab', exact: true })
-		.getByRole('button', { name: 'Close', exact: true })
-		.click();
+	await expect(pickerSubmit).toContainText('~12 gens');
+	await expect(pickerSubmit).toHaveAccessibleDescription(
+		new RegExp(`${fixture.itemName} · Custom walk.*12 gens`)
+	);
+	await pickerConnect.getByRole('button', { name: 'Close', exact: true }).click();
 	await tile.click();
 	await choice.getByRole('menuitem', { name: 'Take off', exact: true }).click();
 	await expect(tile).toHaveAttribute('aria-pressed', 'false');
@@ -11116,6 +11160,11 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	await punch.check();
 	await draw.click();
 	const connect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
+	await expect(
+		connect.getByRole('button', { name: 'Connect', exact: true })
+	).toHaveAccessibleDescription(
+		new RegExp(`${fixture.itemName} · Custom walk and Custom cross punch.*gens`)
+	);
 	await connect
 		.getByLabel('Paste your Secret API key', { exact: true })
 		.fill('synthetic-progressive-key');

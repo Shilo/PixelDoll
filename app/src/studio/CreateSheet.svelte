@@ -39,6 +39,7 @@
 	import {
 		ui,
 		creates,
+		generationPurchase,
 		createPresentation,
 		startCreate,
 		discardCreate,
@@ -125,10 +126,14 @@
 		const draft = $state.snapshot(d);
 		delete draft.enhanceOnConnect;
 		formDrafts.character = draft;
-		withKey(() => {
-			formDrafts.character = { ...draft, enhanceOnConnect: target };
-			ui.sheet = 'create';
-		});
+		withKey(
+			() => {
+				formDrafts.character = { ...draft, enhanceOnConnect: target };
+				ui.sheet = 'create';
+			},
+			0,
+			generationPurchase(`${t('create.form.enhance')} · ${formSpec.name}`, 0.05)
+		);
 	}
 	const running = $derived(!!creating && !creating.projectId && !creating.error);
 	const stepIx = $derived(CREATE_STEPS.findIndex((s) => s.id === creating?.progress?.step));
@@ -184,8 +189,12 @@
 		if (!creating) return;
 		const id = creating.id,
 			spec = $state.snapshot(option.spec);
-		if (option.paid) withKey(() => void startCreate(spec, true, id));
-		else void startCreate(spec, true, id);
+		const go = () => {
+			if (creates.some((attempt) => attempt.id === id && attempt.error && !attempt.running))
+				void startCreate(spec, true, id);
+		};
+		if (option.paid) withKey(go, 0, generationPurchase(spec.name, option.gens));
+		else go();
 	}
 	let frame = $state(0);
 	$effect(() => {
@@ -454,7 +463,24 @@
 									projectId: undefined,
 									seed: freshSeed()
 								};
-								withKey(() => void startCreate(spec, true, id));
+								withKey(
+									() => {
+										if (
+											creates.some(
+												(attempt) => attempt.id === id && attempt.error && !attempt.running
+											)
+										)
+											void startCreate(spec, true, id);
+									},
+									0,
+									{
+										name: spec.name,
+										estimate: message('create.sheet.gensRange', {
+											lo: formatNumber(lo),
+											hi: formatNumber(hi)
+										})
+									}
+								);
 							}}
 							>{t('common.generateAgain')}
 							<span class="cost">{t('create.sheet.estimated', { gens: gensRange })}</span></button

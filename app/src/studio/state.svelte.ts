@@ -13,7 +13,7 @@ import {
 } from '../lib/message.ts';
 import { SvelteSet } from 'svelte/reactivity';
 import { displayMessage } from '../lib/i18n.ts';
-import type { WhisperKey, WhisperVars } from 'svelte-whisper';
+import { formatNumber, type WhisperKey, type WhisperVars } from 'svelte-whisper';
 import { PaidStepError, type PaidStep } from '../lib/pixellab/paid-results.ts';
 import {
 	applyDress,
@@ -449,6 +449,12 @@ export const ui = $state({
 	waitingForTab: false // a spending action waits for the other tab that runs the jobs
 });
 type ConnectionPurchase = { name: string; estimate: Message };
+export function generationPurchase(name: string, gens: number): ConnectionPurchase {
+	return {
+		name,
+		estimate: message('generationDetails.gens', { value: formatNumber(gens) })
+	};
+}
 let afterConnect: {
 	run: () => void;
 	minimumTier: number;

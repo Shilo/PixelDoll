@@ -409,8 +409,12 @@
 							class="bu-action btn sm"
 							data-variant="outline"
 							disabled={checking}
+							aria-describedby={purchase ? `${purchaseHint} ${purchaseCost}` : undefined}
 							data-trail="connect.useSavedKey"
-							onclick={useSavedKey}>{t('workspaceCopy.useSavedKey')}</button
+							onclick={useSavedKey}
+							>{t('workspaceCopy.useSavedKey')}
+							{#if purchase}<span class="cost" aria-hidden="true">~{purchaseEstimate}</span
+								>{/if}</button
 						>
 					</div>{/if}
 			{:else}
@@ -500,6 +504,8 @@
 	/* The purchase note takes its own row so the key link and Connect always stay together. */
 	.connect-note {
 		flex-basis: 100%;
+		min-inline-size: 0;
+		overflow-wrap: anywhere;
 	}
 	.copy-label {
 		display: inline-flex;
