@@ -24,7 +24,8 @@
 			async () => {
 				await tick();
 				if (open) position();
-			}
+			},
+			hide
 		);
 	}
 	function position() {

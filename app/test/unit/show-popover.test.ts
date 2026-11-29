@@ -28,6 +28,7 @@ describe('showPopoverWhenFree', () => {
 				el,
 				() => true,
 				() => shown++,
+				undefined,
 				(run) => frames.push(run)
 			)
 		).not.toThrow();
@@ -40,24 +41,45 @@ describe('showPopoverWhenFree', () => {
 	it('gives up quietly when it stays busy or is no longer wanted', () => {
 		const frames: (() => void)[] = [];
 		const { el, isOpen } = tip(Infinity);
+		let gaveUp = 0;
 		showPopoverWhenFree(
 			el,
 			() => true,
 			() => {},
+			() => gaveUp++,
 			(run) => frames.push(run)
 		);
 		while (frames.length) expect(() => frames.shift()!()).not.toThrow();
 		expect(isOpen()).toBe(false);
+		// Told it stays closed, so its owner stops describing a hidden tip.
+		expect(gaveUp).toBe(1);
 		let wanted = true;
 		const second = tip(1);
 		showPopoverWhenFree(
 			second.el,
 			() => wanted,
 			() => {},
+			undefined,
 			(run) => frames.push(run)
 		);
 		wanted = false;
 		frames.shift()!();
 		expect(second.isOpen()).toBe(false);
+	});
+
+	it('places a tip that is already open again', () => {
+		const { el } = tip(0);
+		let shown = 0;
+		const show = () =>
+			showPopoverWhenFree(
+				el,
+				() => true,
+				() => shown++,
+				undefined,
+				() => {}
+			);
+		show();
+		show();
+		expect(shown).toBe(2);
 	});
 });
