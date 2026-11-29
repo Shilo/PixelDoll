@@ -2596,6 +2596,7 @@
 		}
 	},
 	"moveSheet": {
+		"charged": "PixelLab 为此收取了 {cost}。",
 		"startFrom": {
 			"savedSource": "原始起始帧",
 			"label": "起始姿势",

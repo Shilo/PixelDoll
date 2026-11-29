@@ -2669,6 +2669,7 @@
 		}
 	},
 	"moveSheet": {
+		"charged": "PixelLab bunun için {cost} ücret aldı.",
 		"startFrom": {
 			"savedSource": "Orijinal başlangıç karesi",
 			"label": "Başlangıç noktası",

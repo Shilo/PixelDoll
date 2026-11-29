@@ -2596,6 +2596,7 @@
 		}
 	},
 	"moveSheet": {
+		"charged": "PixelLab이 이 요청에 {cost}를 청구했어요.",
 		"startFrom": {
 			"savedSource": "원래 시작 프레임",
 			"label": "시작 기준",

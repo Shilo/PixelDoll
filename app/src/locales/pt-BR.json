@@ -2678,6 +2678,7 @@
 		}
 	},
 	"moveSheet": {
+		"charged": "O PixelLab cobrou {cost} por isso.",
 		"startFrom": {
 			"savedSource": "Quadro inicial original",
 			"label": "Começar a partir de",

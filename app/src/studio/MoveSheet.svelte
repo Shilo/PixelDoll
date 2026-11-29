@@ -147,6 +147,7 @@
 	import { formatNumber, t, type WhisperKey } from 'svelte-whisper';
 	import ReportButton from './ReportButton.svelte';
 	import ProblemNotice from './ProblemNotice.svelte';
+	import { scopeFailure } from './problemSummary.ts';
 	import {
 		creationDefaults,
 		moveModels,
@@ -937,6 +938,12 @@
 		paidUnread = $state(false),
 		paidReads = $state(0);
 	// The same stop by its code and values, never by comparing displayed text.
+	// The failed request behind the error, as Activity lists it: what PixelLab reported, with what it charged.
+	const failed = $derived(
+		moving.error ? scopeFailure($queue.jobs, moving.spec?.activityScope) : undefined
+	);
+	const failedKind = $derived(failed?.kind);
+	const failedRecord = $derived(failed?.record);
 	const errorInReview = $derived(
 		!!moving.error &&
 			!!paid?.views.some((view) =>
@@ -2186,7 +2193,16 @@
 				{/each}
 			</ol>
 			<!-- The paid review names each stopped view's reason under its frames; the summary shows only a reason it does not. -->
-			{#if moving.error && !errorInReview}<ProblemNotice error={moving.error} />{/if}
+			{#if moving.error && !errorInReview}<ProblemNotice error={moving.error} kind={failedKind} />
+				{#if failedKind === 'unfinished' && failedRecord?.gens && !failedRecord.costUnknown}<p
+						class="muted small"
+					>
+						{t('moveSheet.charged', {
+							cost: t('generationDetails.gens', {
+								value: formatNumber(failedRecord.gens, { maximumFractionDigits: 2 })
+							})
+						})}
+					</p>{/if}{/if}
 			{#if moving.error}
 				{#if retryAccess.error || recoveryAccess.error}<p class="notice warn small" role="status">
 						{retryAccess.error || recoveryAccess.error}

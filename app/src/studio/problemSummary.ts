@@ -172,3 +172,19 @@ export function recordProblemKind(
 		return API_KINDS[record.errorKind];
 	return 'stopped';
 }
+
+/** The latest request of a move's Activity scope that PixelLab accepted and then failed, so the move's own failure screen can
+ *  say what PixelLab reported and charged, as Activity does. Other failures keep the kind of their own error. */
+export function scopeFailure(jobs: readonly JobRec[], scope: string | undefined) {
+	if (!scope) return undefined;
+	const record = jobs
+		.filter((r) => r.activityScope === scope && (r.state === 'failed' || r.state === 'lost'))
+		.reduce<JobRec | undefined>(
+			(last, r) => (!last || r.createdAt > last.createdAt ? r : last),
+			undefined
+		);
+	const kind = record && recordProblemKind(record);
+	return record && (kind === 'unfinished' || kind === 'unfinishedFree')
+		? { record, kind }
+		: undefined;
+}

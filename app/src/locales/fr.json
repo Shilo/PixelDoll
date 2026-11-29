@@ -2669,6 +2669,7 @@
 		}
 	},
 	"moveSheet": {
+		"charged": "PixelLab a facturé {cost} pour cela.",
 		"startFrom": {
 			"savedSource": "Image de départ d'origine",
 			"label": "Point de départ",

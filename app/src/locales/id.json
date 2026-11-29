@@ -2596,6 +2596,7 @@
 		}
 	},
 	"moveSheet": {
+		"charged": "PixelLab menagih {cost} untuk ini.",
 		"startFrom": {
 			"savedSource": "Bingkai awal asli",
 			"label": "Mulai dari",

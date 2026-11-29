@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import {
 	problemKind,
 	recordProblemKind,
+	scopeFailure,
 	type ProblemKind
 } from '../../src/studio/problemSummary.ts';
 import { PaidStepError } from '../../src/lib/pixellab/paid-results.ts';
@@ -96,6 +97,25 @@ test('Activity names a refused request by why it was refused, and a lost one as 
 		'unfinished'
 	);
 	expect(recordProblemKind(record({ jobs: provider, gens: 25, usd: 0 }))).toBe('unfinished');
+});
+
+test("a move's failure screen takes PixelLab's report and charge from its latest failed request", () => {
+	const provider = [{ failedAtProvider: true, done: true }] as JobRec['jobs'];
+	const rec = (fields: Partial<JobRec>) =>
+		({ jobs: [], state: 'failed', gens: 0, usd: 0, createdAt: 1, ...fields }) as unknown as JobRec;
+	const timeout = rec({ id: 'b', activityScope: 'walk', jobs: provider, createdAt: 2 });
+	const jobs = [
+		rec({ id: 'a', activityScope: 'walk', jobs: provider, gens: 15 }),
+		timeout,
+		rec({ id: 'c', activityScope: 'idle', jobs: provider, gens: 10, createdAt: 3 })
+	];
+	expect(scopeFailure(jobs, 'walk')).toEqual({ record: timeout, kind: 'unfinishedFree' });
+	expect(scopeFailure(jobs, 'idle')?.kind).toBe('unfinished');
+	expect(scopeFailure(jobs, undefined)).toBeUndefined();
+	// A failure PixelLab did not report keeps the kind of the move's own error.
+	expect(
+		scopeFailure([rec({ activityScope: 'walk', errorKind: 'credits' })], 'walk')
+	).toBeUndefined();
 });
 
 test('every kind has a title and one next step in the catalog', () => {

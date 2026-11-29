@@ -2596,6 +2596,7 @@
 		}
 	},
 	"moveSheet": {
+		"charged": "PixelLab はこれに {cost} を請求しました。",
 		"startFrom": {
 			"savedSource": "元の開始フレーム",
 			"label": "開始位置",
