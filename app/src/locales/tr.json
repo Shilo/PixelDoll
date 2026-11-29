@@ -2701,6 +2701,10 @@
 		"startFrom": {
 			"savedSource": "Orijinal başlangıç karesi",
 			"label": "Başlangıç noktası",
+			"checkOpening": "Bu animasyon hangi pozda başlamalı? Hareketin ortasında başlıyorsa “Başlangıç noktası” alanından uygun bir durum seçin.",
+			"matchingOpening": "Bu animasyon, açılış pozuna uygun bir durumdan başlarsa daha iyi sonuç verebilir.",
+			"findOpening": "Bu animasyon, açılış pozuna uygun bir durumdan başlarsa daha iyi sonuç verebilir. “Başlangıç noktası” alanından bir durum seçin veya “Durumlar” bölümünde bir tane ekleyin.",
+			"useState": "{state} ile başlat",
 			"frame": "Kare {number}",
 			"unavailable": "Bu kare için seçilen her yönde gövde görseli ve ölçülmüş eklem konumları gerekir.",
 			"missingViews": "Bu karede {directions} yönünde görünüm yok, bu yüzden hareket buradan başlayamaz. Başka bir kare seç.",

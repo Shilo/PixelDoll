@@ -2701,6 +2701,10 @@
 		"startFrom": {
 			"savedSource": "Image de départ d'origine",
 			"label": "Point de départ",
+			"checkOpening": "Dans quelle pose l’animation doit-elle commencer ? Si elle débute en pleine action, choisissez un état adapté sous « Point de départ ».",
+			"matchingOpening": "Cette animation peut mieux fonctionner avec un état qui correspond à sa pose de départ.",
+			"findOpening": "Cette animation peut mieux fonctionner avec un état qui correspond à sa pose de départ. Choisissez-en un sous « Point de départ » ou ajoutez-en un dans « États ».",
+			"useState": "Partir de {state}",
 			"frame": "Image {number}",
 			"unavailable": "Cette image nécessite un visuel du corps et des articulations mesurées pour chaque direction sélectionnée.",
 			"missingViews": "Cette image n’a pas de vue pour {directions} : un mouvement ne peut pas partir d’elle. Choisissez une autre image.",

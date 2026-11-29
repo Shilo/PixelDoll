@@ -7,6 +7,7 @@ import { CURRENT_FORMAT, type Project } from '../../src/lib/store/manifest.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
 import { moveSourceMissingViews, resolveMoveSource } from '../../src/studio/moveSource.ts';
+import { matchingMoveStates, moveStartingPose } from '../../src/studio/moveStartingPose.ts';
 import { measureJoints, measurementInput, missingItemMoves } from '../../src/studio/create.ts';
 import { loadProject } from '../../src/lib/store/project.ts';
 import { queue } from '../../src/lib/pixellab/queue.ts';
@@ -50,6 +51,56 @@ vi.mock('../../src/studio/create.ts', async (original) => ({
 
 const pose = (shift = 0): Keypoint[] =>
 	LABELS.map((label, index) => ({ label, x: 0.3 + index / 100 + shift, y: 0.2 + index / 40 }));
+
+describe('move starting pose guidance', () => {
+	test.each([
+		['While seated, wave one hand', false, 'sitting'],
+		['Start already mounted, then look around', false, 'riding'],
+		['From a lying down position, roll over', false, 'lying'],
+		['Start already climbing, then reach up', false, 'climbing'],
+		['Start seated, then wave', false, 'sitting'],
+		['From a prone position, crawl forward', false, 'prone'],
+		['Ride forward', false, 'uncertain'],
+		['Climb a ladder', false, 'uncertain'],
+		['Start climbing, then reach up', false, 'uncertain'],
+		['While seated on a horse, wave one hand', false, 'uncertain'],
+		['Getting up from the ground', false, 'uncertain'],
+		['Getting up from the ground', true, undefined],
+		['Start from a standing pose, then sit', false, undefined],
+		['Sit down, then wave while seated', false, undefined],
+		['Lie down and stretch', false, undefined],
+		['Mount a horse, then ride away', false, undefined],
+		['Walk while holding a staff. Do not sit or climb.', false, undefined],
+		['Walk while holding a staff and do not sit or climb.', false, undefined],
+		['Do not start seated, then wave one hand.', false, undefined],
+		['Start seated: Actually start standing, then sit.', false, 'uncertain'],
+		['Start standing. Actually start seated, then wave.', false, 'uncertain'],
+		['Start seated, then stand and walk.', false, 'sitting'],
+		['Wave one hand', false, undefined]
+	] as const)('interprets %s (built-in motion: %s)', (prompt, builtIn, expected) => {
+		expect(moveStartingPose(prompt, builtIn)).toBe(expected);
+	});
+
+	test('only offers a matching State with fitted joints and art for all requested views', async () => {
+		const project = await fixture();
+		const { manifest, images } = project;
+		const [, state] = manifest.rig.animations;
+		const cells = manifest.items[0].layers[0].cells!.glow;
+		const south = cells.south![0]!;
+		state.name = 'Seated';
+		state.sources = {
+			south: { route: 'skeleton-v3', reference: south, measured: [pose()], provenance: [] }
+		};
+		expect(matchingMoveStates(project, 'sitting', ['south', 'east'])).toEqual([]);
+		expect(matchingMoveStates(project, 'sitting', ['south'])).toEqual([state]);
+		expect(matchingMoveStates(project, 'riding', ['south'])).toEqual([]);
+		images.delete(south);
+		expect(matchingMoveStates(project, 'sitting', ['south'])).toEqual([]);
+		images.set(south, body(140));
+		state.kind = 'move';
+		expect(matchingMoveStates(project, 'sitting', ['south'])).toEqual([]);
+	});
+});
 
 function body(color: number): Img {
 	const image = makeImg(64, 64);

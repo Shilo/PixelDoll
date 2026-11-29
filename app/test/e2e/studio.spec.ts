@@ -4682,6 +4682,37 @@ test('Advanced picks a qualified template for a registered character and shows i
 		info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
 	);
 	await targetedRepairFixture(page);
+	await page.evaluate(async () => {
+		const path = '/src/studio/state.svelte.ts';
+		const { store } = await import(path);
+		const project = store.project;
+		const manifest = structuredClone(project.manifest);
+		const { rig } = manifest;
+		const base = manifest.items.find((item: { id: string }) => item.id === rig.baseItem);
+		const directions = rig.directions as { id: string }[];
+		const sources = Object.fromEntries(
+			directions.map(({ id }) => {
+				const image: string = base.layers[0].cells.walk[id][1];
+				return [
+					id,
+					{ route: 'import', reference: image, measured: [rig.rest[id].keypoints] }
+				] as const;
+			})
+		);
+		base.layers[0].cells.seated = Object.fromEntries(
+			Object.entries(sources).map(([dir, view]) => [dir, [view.reference]])
+		);
+		rig.animations.push({
+			id: 'seated',
+			name: 'Seated',
+			kind: 'state',
+			cells: 1,
+			loop: false,
+			frames: [{ cell: 0, ms: 100 }],
+			sources
+		});
+		store.project = { ...project, manifest };
+	});
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
@@ -4691,6 +4722,7 @@ test('Advanced picks a qualified template for a registered character and shows i
 	await picker.selectOption('getting-up');
 	const description = move.getByRole('textbox', { name: 'Describe the motion', exact: true });
 	await expect(description).toHaveValue('getting up from the ground');
+	await expect(description).not.toHaveAccessibleDescription(/start in\?/);
 	await expect(move.getByRole('slider', { name: 'Frames', exact: true })).toHaveAttribute(
 		'aria-valuetext',
 		'5 frames'
@@ -4716,6 +4748,28 @@ test('Advanced picks a qualified template for a registered character and shows i
 	// The picker belongs to Skeleton V3 alone.
 	await modelPicker(move).selectOption('pixminimax');
 	await expect(move.getByRole('combobox', { name: 'More templates', exact: true })).toHaveCount(0);
+
+	const offer = move.getByRole('button', { name: 'Start from Seated', exact: true });
+	const start = move.getByRole('button', { name: /^Start from: / });
+	await description.fill('Start seated: Actually start standing, then sit.');
+	await expect(description).toHaveAccessibleDescription(/What pose should this move start in\?/);
+	await expect(offer).toHaveCount(0);
+	const prompt = 'Start seated, then wave one hand.';
+	await description.fill(prompt);
+	await expect(offer).toBeVisible();
+	await expect(start).toHaveAccessibleName('Start from: Standing');
+	await offer.click();
+	await expect(start).toHaveAccessibleName('Start from: Seated');
+	await expect(start).toBeFocused();
+	await expect(description).toHaveValue(prompt);
+	await expect(offer).toHaveCount(0);
+	await start.click();
+	await move
+		.getByRole('menu', { name: 'Start from' })
+		.getByRole('menuitemradio', { name: 'Standing', exact: true })
+		.click();
+	await expect(start).toHaveAccessibleName('Start from: Standing');
+	await expect(offer).toHaveCount(0);
 });
 
 test('a picked template reaches PixelLab as a template request', async ({

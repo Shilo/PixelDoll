@@ -2628,6 +2628,10 @@
 		"startFrom": {
 			"savedSource": "原始起始帧",
 			"label": "起始姿势",
+			"checkOpening": "这个动作应从什么姿势开始？如果从动作中途开始，请在“起始姿势”中选择合适的状态。",
+			"matchingOpening": "使用与起始姿势匹配的状态，可能让这个动作表现更好。",
+			"findOpening": "使用与起始姿势匹配的状态，可能让这个动作表现更好。在“起始姿势”中选择一个，或前往“状态”添加。",
+			"useState": "从{state}开始",
 			"frame": "第 {number} 帧",
 			"unavailable": "要使用此帧，每个选中的朝向都需要有身体图像和已测量的关节位置。",
 			"missingViews": "此帧没有朝向{directions}的视图，因此动作无法从这里开始。请选择其他帧。",

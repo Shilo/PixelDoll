@@ -2709,6 +2709,10 @@
 		"startFrom": {
 			"savedSource": "Quadro inicial original",
 			"label": "Começar a partir de",
+			"checkOpening": "Em que pose esta animação deve começar? Se ela começa no meio da ação, escolha um estado adequado em “Começar a partir de”.",
+			"matchingOpening": "Esta animação pode funcionar melhor com um estado que corresponda à pose inicial.",
+			"findOpening": "Esta animação pode funcionar melhor com um estado que corresponda à pose inicial. Escolha um em “Começar a partir de” ou adicione um em “Estados”.",
+			"useState": "Começar a partir de {state}",
 			"frame": "Quadro {number}",
 			"unavailable": "Este quadro precisa de uma imagem do corpo e de articulações medidas para cada direção selecionada.",
 			"missingViews": "Este quadro não tem vista nas direções {directions}, então um movimento não pode começar a partir dele. Escolha outro quadro.",

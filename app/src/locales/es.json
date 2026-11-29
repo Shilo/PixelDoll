@@ -2701,6 +2701,10 @@
 		"startFrom": {
 			"savedSource": "Fotograma inicial original",
 			"label": "Empezar desde",
+			"checkOpening": "¿En qué pose debe empezar esta animación? Si comienza en plena acción, elige un estado adecuado en «Empezar desde».",
+			"matchingOpening": "Esta animación podría salir mejor con un estado que coincida con la pose inicial.",
+			"findOpening": "Esta animación podría salir mejor con un estado que coincida con la pose inicial. Elige uno en «Empezar desde» o añade uno en «Estados».",
+			"useState": "Empezar desde {state}",
 			"frame": "Fotograma {number}",
 			"unavailable": "Este fotograma necesita una imagen del cuerpo y articulaciones medidas para cada dirección seleccionada.",
 			"missingViews": "Este fotograma no tiene vista en {directions}, así que un movimiento no puede empezar desde él. Elige otro fotograma.",

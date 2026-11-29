@@ -2701,6 +2701,10 @@
 		"startFrom": {
 			"savedSource": "Original starting frame",
 			"label": "Start from",
+			"checkOpening": "What pose should this move start in? If it opens mid-action, choose a matching State under Start from.",
+			"matchingOpening": "This move may work better from a State that matches its opening pose.",
+			"findOpening": "This move may work better from a State that matches its opening pose. Choose one under Start from or add one in States.",
+			"useState": "Start from {state}",
 			"frame": "Frame {number}",
 			"unavailable": "This frame needs body artwork and measured joints for every selected facing.",
 			"missingViews": "This frame has no view facing {directions}, so a move can’t start from it. Choose another frame.",

@@ -2701,6 +2701,10 @@
 		"startFrom": {
 			"savedSource": "Ursprünglicher Startframe",
 			"label": "Ausgangspunkt",
+			"checkOpening": "In welcher Pose soll die Animation beginnen? Wenn sie mitten in der Bewegung einsetzt, wähle unter „Ausgangspunkt“ einen passenden Zustand.",
+			"matchingOpening": "Diese Animation gelingt möglicherweise besser mit einem Zustand, der zur Anfangspose passt.",
+			"findOpening": "Diese Animation gelingt möglicherweise besser mit einem Zustand, der zur Anfangspose passt. Wähle einen unter „Ausgangspunkt“ oder füge einen unter „Zustände“ hinzu.",
+			"useState": "Mit {state} starten",
 			"frame": "Frame {number}",
 			"unavailable": "Für diesen Frame werden Körperbilder und vermessene Gelenke für jede ausgewählte Blickrichtung benötigt.",
 			"missingViews": "Dieser Frame hat keine Ansicht für {directions}, daher kann eine Bewegung nicht von ihm aus starten. Wähle einen anderen Frame.",

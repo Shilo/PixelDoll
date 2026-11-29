@@ -54,6 +54,7 @@
 		resolveMoveSource,
 		savedReplacementSource
 	} from './moveSource.ts';
+	import { matchingMoveStates, moveStartingPose } from './moveStartingPose.ts';
 	import { clipNameId, sameClipName } from './clipName.ts';
 	import { stateAttempts } from './stateRecovery.ts';
 	import {
@@ -263,6 +264,7 @@
 	const redrawFallbackModel: MoveAnimationModel = 'pixminimax';
 	const preferences = !draft && !redrawTarget ? openingCreationSettings('moves') : undefined;
 	const advancedId = $props.id();
+	let startField = $state.raw<HTMLDivElement>();
 	// Advanced is a second column on a centered sheet with room for two, and an accordion otherwise.
 	const roomy = new MediaQuery('min-width: 840px');
 	const sideBySide = $derived(roomy.current && (ui.size === 'expanded' || ui.size === 'medium'));
@@ -679,6 +681,26 @@
 		return keepsDescribedRoute && moveTemplate(spec) ? { ...spec, action: undefined } : spec;
 	};
 	const motion = $derived(motionFor(model, animationOptions));
+	const startingPose = $derived(
+		sourceId === undefined &&
+			!replacing &&
+			!draft?.skeletonRetry &&
+			!targetDirs.some((direction) => frameReferences[direction]?.start)
+			? moveStartingPose(text, builtInMotion(motion))
+			: undefined
+	);
+	const matchingStates = $derived(
+		store.project && startingPose && startingPose !== 'uncertain'
+			? matchingMoveStates(store.project, startingPose, targetDirs)
+			: []
+	);
+
+	async function useMatchingState(clip: string) {
+		selectSource(clip);
+		await tick();
+		startField?.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')?.focus();
+	}
+
 	// The picker shows a template only while that template is the route, so editing the prompt or passing its frame
 	// count leaves the field empty and picking the same template again works.
 	const pickerValue = $derived(
@@ -2565,7 +2587,7 @@
 						})}
 					</p>
 				{/if}
-				<div class="move-start">
+				<div class="move-start" bind:this={startField}>
 					<PlaybackPicker
 						clips={startClips}
 						moveRefs={m?.rig.animations ?? []}
@@ -2720,7 +2742,9 @@
 							activity={{ scope: enhanceScope, label: 'Enhance animation prompt' }}
 							maxOutput={900}
 							placeholder={t('moveSheet.describePlaceholder')}
-							describedby="move-description-hint"
+							describedby={startingPose
+								? 'move-description-hint move-starting-pose'
+								: 'move-description-hint'}
 							maxlength={900}
 						/>
 						<!-- A redraw keeps its saved move, so it offers no templates. -->
@@ -2739,6 +2763,33 @@
 							{t('moveSheet.motionOnly')}
 						</p>
 					</div>
+					{#if startingPose}
+						<p
+							id="move-starting-pose"
+							class="bu-notice"
+							data-size="compact"
+							data-tone="warning"
+							role="status"
+						>
+							{t(
+								startingPose === 'uncertain'
+									? 'moveSheet.startFrom.checkOpening'
+									: matchingStates.length
+										? 'moveSheet.startFrom.matchingOpening'
+										: 'moveSheet.startFrom.findOpening'
+							)}
+						</p>
+						{#each matchingStates as state (state.id)}
+							<button
+								type="button"
+								class="bu-action starting-state-action"
+								data-variant="outline"
+								onclick={() => useMatchingState(state.id)}
+							>
+								{t('moveSheet.startFrom.useState', { state: nice(state.id) })}
+							</button>
+						{/each}
+					{/if}
 					{#if replacing}
 						<div class="field">
 							<span class="label">{t('moveSheet.redrawDirections')}</span>
@@ -3004,6 +3055,10 @@
 	}
 	.move-advanced[hidden] {
 		display: none;
+	}
+	.starting-state-action {
+		min-block-size: 44px;
+		overflow-wrap: anywhere;
 	}
 	.move-advanced {
 		padding-inline-start: 24px;
