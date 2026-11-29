@@ -427,28 +427,6 @@
 		if (offMove(it) && choosable(it) && cell) tapDimmed(it, cell, keepInPlace);
 		else keepInPlace(() => wear(it.id));
 	}
-	/** Jumps from the picker to the slot's section, handing focus to its header there unless focus moved on meanwhile. */
-	async function showAll(key: string) {
-		const project = doc.id,
-			cell = list?.querySelector<HTMLElement>(`[data-equipped-slot="${CSS.escape(key)}"]`);
-		closePicker();
-		await show(key);
-		const focus = document.activeElement,
-			header = list?.querySelector<HTMLElement>(`[data-slot-button="${CSS.escape(key)}"]`),
-			box = list?.getBoundingClientRect(),
-			at = header?.getBoundingClientRect();
-		// Not after the person moved on: another character, a reopened picker, focus elsewhere, or a scroll they stopped short.
-		if (
-			doc.id === project &&
-			!pickerOpen &&
-			(focus === cell || focus === document.body) &&
-			box &&
-			at &&
-			at.top >= box.top &&
-			at.bottom <= box.bottom
-		)
-			header?.focus({ preventScroll: true });
-	}
 
 	type Section = (typeof sections)[number];
 	const wardrobeKey = (key: string) => JSON.stringify([doc.id, key]);
@@ -1993,18 +1971,7 @@
 			>
 				<PopoverArrow />
 				<div class="menu-surface bu-popover-surface bu-floating">
-					{#if pickerEntry && pickerOpen}
-						{@const s = pickerEntry}
-						{@render slotTiles(s, true)}
-						<button
-							class="row bu-action picker-all"
-							data-variant="quiet"
-							data-trail="wardrobe.pickerAll"
-							onclick={() => void showAll(s.key)}
-							><span class="row-name">{t('wardrobe.allLabelItems', { label: s.label })}</span
-							><ChevronRight size={16} aria-hidden="true" /></button
-						>
-					{/if}
+					{#if pickerEntry && pickerOpen}{@render slotTiles(pickerEntry, true)}{/if}
 				</div>
 			</div>
 			<p class="sr" aria-live="polite">{announcement}</p>

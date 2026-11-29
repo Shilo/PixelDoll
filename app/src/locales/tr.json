@@ -1006,8 +1006,7 @@
 		"takeOffAll": "Hepsini çıkarın",
 		"takeOffLower": "Eşyayı çıkarın: {lower}",
 		"equippedSlotWorn": "{label}: {name}",
-		"equippedSlotEmpty": "{label}: Boş",
-		"allLabelItems": "Tüm eşyaları gösterin: {label}"
+		"equippedSlotEmpty": "{label}: Boş"
 	},
 	"welcome": {
 		"createYourCharacter": "Karakterinizi oluşturun"

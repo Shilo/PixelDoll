@@ -792,11 +792,6 @@
 	font-size: 10px;
 	line-height: 1.15;
 }
-.equipped-picker .picker-all {
-	width: 100%;
-	margin-top: 6px;
-	justify-content: space-between;
-}
 .bu-section-head[data-slot-head] > .bu-section-title {
 	overflow: visible;
 }

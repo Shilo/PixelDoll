@@ -978,8 +978,7 @@
 		"takeOffAll": "Lepas semua",
 		"takeOffLower": "Lepas item {lower}",
 		"equippedSlotWorn": "{label}: {name}",
-		"equippedSlotEmpty": "{label}: kosong",
-		"allLabelItems": "Semua item {label}"
+		"equippedSlotEmpty": "{label}: kosong"
 	},
 	"welcome": {
 		"createYourCharacter": "Buat karakter Anda"

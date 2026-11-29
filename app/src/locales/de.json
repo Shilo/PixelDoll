@@ -1006,8 +1006,7 @@
 		"takeOffAll": "Alles ablegen",
 		"takeOffLower": "Ablegen: {lower}",
 		"equippedSlotWorn": "{label}: {name}",
-		"equippedSlotEmpty": "{label}: leer",
-		"allLabelItems": "Alle Gegenstände anzeigen: {label}"
+		"equippedSlotEmpty": "{label}: leer"
 	},
 	"welcome": {
 		"createYourCharacter": "Erstelle deine Figur"

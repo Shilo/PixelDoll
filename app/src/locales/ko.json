@@ -978,8 +978,7 @@
 		"takeOffAll": "모두 벗기",
 		"takeOffLower": "{lower} 아이템 벗기",
 		"equippedSlotWorn": "{label}: {name}",
-		"equippedSlotEmpty": "{label}: 비어 있음",
-		"allLabelItems": "{label} 아이템 모두 보기"
+		"equippedSlotEmpty": "{label}: 비어 있음"
 	},
 	"welcome": {
 		"createYourCharacter": "캐릭터 만들기"

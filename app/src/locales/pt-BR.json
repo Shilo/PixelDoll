@@ -1009,8 +1009,7 @@
 		"takeOffAll": "Tirar tudo",
 		"takeOffLower": "Tirar item: {lower}",
 		"equippedSlotWorn": "{label}: {name}",
-		"equippedSlotEmpty": "{label}: vazio",
-		"allLabelItems": "Ver todos os itens: {label}"
+		"equippedSlotEmpty": "{label}: vazio"
 	},
 	"welcome": {
 		"createYourCharacter": "Criar seu personagem"

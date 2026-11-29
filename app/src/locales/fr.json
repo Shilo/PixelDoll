@@ -1006,8 +1006,7 @@
 		"takeOffAll": "Tout retirer",
 		"takeOffLower": "Retirer l’objet : {lower}",
 		"equippedSlotWorn": "{label} : {name}",
-		"equippedSlotEmpty": "{label} : vide",
-		"allLabelItems": "Voir tous les objets : {label}"
+		"equippedSlotEmpty": "{label} : vide"
 	},
 	"welcome": {
 		"createYourCharacter": "Créer votre personnage"

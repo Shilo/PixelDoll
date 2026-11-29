@@ -1006,8 +1006,7 @@
 		"takeOffAll": "Take off all",
 		"takeOffLower": "Take off {lower} item",
 		"equippedSlotWorn": "{label}: {name}",
-		"equippedSlotEmpty": "{label}: empty",
-		"allLabelItems": "All {label} items"
+		"equippedSlotEmpty": "{label}: empty"
 	},
 	"welcome": {
 		"createYourCharacter": "Create your character"
