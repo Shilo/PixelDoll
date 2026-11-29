@@ -2315,7 +2315,12 @@ test.describe('Wardrobe favorites', () => {
 		await expect(search).toHaveAttribute('placeholder', 'Search favorites (1)');
 		await expect(page.getByRole('button', { name: /^Leather vest,.*favorite/i })).toBeVisible();
 		await expect(hat).toHaveCount(0);
-		await reloadStudio(page);
+		// The usual reload helper selects Head, which this saved shortlist hides.
+		await page.reload();
+		const customize = page.locator('.customize-action');
+		await expect(customize.or(page.locator('.experience-stage'))).toBeVisible();
+		if (await customize.count()) await customize.click();
+		await equipmentMode(page, 'Wardrobe');
 		await expect(filter).toHaveAttribute('aria-pressed', 'true');
 		await expect(search).toHaveAttribute('placeholder', 'Search favorites (1)');
 
