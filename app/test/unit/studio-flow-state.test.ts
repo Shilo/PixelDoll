@@ -44,6 +44,7 @@ const mockAccount = vi.hoisted(() => ({ key: '', balance: null as Balance | null
 vi.mock('../../src/studio/audio.svelte.ts', () => ({ playAudioCue: mocks.playAudioCue }));
 vi.mock('../../src/studio/create.ts', () => ({
 	createCharacter: mocks.create,
+	nameActivityScope: () => {},
 	addMove: mocks.move,
 	itemMoveReviewMatches: (manifest: Manifest, spec: MoveSpec) => {
 		if (!spec.itemReview) return !spec.reviewedMoveItems;
