@@ -2,10 +2,10 @@ import { expect, test } from 'vitest';
 import {
 	problemKind,
 	recordProblemKind,
-	scopeFailure,
+	requestFailure,
 	type ProblemKind
 } from '../../src/studio/problemSummary.ts';
-import { PaidStepError } from '../../src/lib/pixellab/paid-results.ts';
+import { PaidStepError, RequestStoppedError } from '../../src/lib/pixellab/paid-results.ts';
 import { ApiError } from '../../src/lib/pixellab/client.ts';
 import { LocalizedError, message } from '../../src/lib/message.ts';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
@@ -99,23 +99,39 @@ test('Activity names a refused request by why it was refused, and a lost one as 
 	expect(recordProblemKind(record({ jobs: provider, gens: 25, usd: 0 }))).toBe('unfinished');
 });
 
-test("a move's failure screen takes PixelLab's report and charge from its latest failed request", () => {
+test("a move's failure screen takes PixelLab's report and charge from the request that stopped it", () => {
 	const provider = [{ failedAtProvider: true, done: true }] as JobRec['jobs'];
 	const rec = (fields: Partial<JobRec>) =>
 		({ jobs: [], state: 'failed', gens: 0, usd: 0, createdAt: 1, ...fields }) as unknown as JobRec;
 	const timeout = rec({ id: 'b', activityScope: 'walk', jobs: provider, createdAt: 2 });
 	const jobs = [
-		rec({ id: 'a', activityScope: 'walk', jobs: provider, gens: 15 }),
+		rec({ id: 'a', activityScope: 'walk', jobs: provider, gens: 15, createdAt: 3 }),
 		timeout,
 		rec({ id: 'c', activityScope: 'idle', jobs: provider, gens: 10, createdAt: 3 })
 	];
-	expect(scopeFailure(jobs, 'walk')).toEqual({ record: timeout, kind: 'unfinishedFree' });
-	expect(scopeFailure(jobs, 'idle')?.kind).toBe('unfinished');
-	expect(scopeFailure(jobs, undefined)).toBeUndefined();
+	const stopped = (recordId: string) =>
+		new RequestStoppedError('x', 'create.errors.requestStoppedResume', undefined, recordId);
+	expect(requestFailure(jobs, stopped('b'))).toEqual({ record: timeout, kind: 'unfinishedFree' });
+	expect(requestFailure(jobs, stopped('a'))?.kind).toBe('unfinished');
+	expect(requestFailure(jobs, stopped('missing'))).toBeUndefined();
 	// A failure PixelLab did not report keeps the kind of the move's own error.
 	expect(
-		scopeFailure([rec({ activityScope: 'walk', errorKind: 'credits' })], 'walk')
+		requestFailure([rec({ id: 'refusal', errorKind: 'credits' })], stopped('refusal'))
 	).toBeUndefined();
+});
+
+test('a local retry failure leaves an earlier charge in Activity even when the seed and scope are reused', () => {
+	const previous = {
+		id: 'previous',
+		activityScope: 'walk',
+		state: 'failed',
+		jobs: [{ failedAtProvider: true, done: true }],
+		gens: 15,
+		createdAt: 1
+	} as JobRec;
+	const local = coded('create.errors.characterItemPriceChanged');
+	expect(requestFailure([previous], local)).toBeUndefined();
+	expect(requestFailure([previous], new Error('Could not save the reviewed move'))).toBeUndefined();
 });
 
 test('every kind has a title and one next step in the catalog', () => {

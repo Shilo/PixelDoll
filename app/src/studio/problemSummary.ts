@@ -4,7 +4,11 @@
 // mapped is `stated`: written for the user, so its own words are the notice. Anything else (an uncatalogued Error) is
 // `unexpected`, which keeps its detailed text in view.
 import { ApiError, isNetwork, type ErrorKind } from '../lib/pixellab/client.ts';
-import { PaidStepError, type PaidFailure } from '../lib/pixellab/paid-results.ts';
+import {
+	PaidStepError,
+	RequestStoppedError,
+	type PaidFailure
+} from '../lib/pixellab/paid-results.ts';
 import { LocalizedError, type Message } from '../lib/message.ts';
 import type { JobRec } from '../lib/pixellab/queue.ts';
 
@@ -173,16 +177,10 @@ export function recordProblemKind(
 	return 'stopped';
 }
 
-/** The latest request of a move's Activity scope that PixelLab accepted and then failed, so the move's own failure screen can
- *  say what PixelLab reported and charged, as Activity does. Other failures keep the kind of their own error. */
-export function scopeFailure(jobs: readonly JobRec[], scope: string | undefined) {
-	if (!scope) return undefined;
-	const record = jobs
-		.filter((r) => r.activityScope === scope && (r.state === 'failed' || r.state === 'lost'))
-		.reduce<JobRec | undefined>(
-			(last, r) => (!last || r.createdAt > last.createdAt ? r : last),
-			undefined
-		);
+/** Read the request that stopped this attempt. A retry can share an Activity scope with earlier failures. */
+export function requestFailure(jobs: readonly JobRec[], error: unknown) {
+	if (!(error instanceof RequestStoppedError)) return undefined;
+	const record = jobs.find((r) => r.id === error.recordId);
 	const kind = record && recordProblemKind(record);
 	return record && (kind === 'unfinished' || kind === 'unfinishedFree')
 		? { record, kind }

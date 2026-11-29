@@ -30,6 +30,18 @@ export class PaidStepError extends LocalizedError {
 	}
 }
 
+/** A terminal request reached by the current run. Its receipt can explain the failure without changing recovery options. */
+export class RequestStoppedError extends LocalizedError {
+	constructor(
+		english: string,
+		key: WhisperKey,
+		vars: WhisperVars | undefined,
+		readonly recordId: string
+	) {
+		super(english, key, vars);
+	}
+}
+
 /** Every way on a review can offer. `enlarge-frame` is a larger frame: Make room and continue for a move (Adjust frame first,
  *  then the same move), or the same paid drawing placed in a larger frame for a new character. */
 export type PaidOptionId =

@@ -147,7 +147,7 @@
 	import { formatNumber, t, type WhisperKey } from 'svelte-whisper';
 	import ReportButton from './ReportButton.svelte';
 	import ProblemNotice from './ProblemNotice.svelte';
-	import { scopeFailure } from './problemSummary.ts';
+	import { requestFailure } from './problemSummary.ts';
 	import {
 		creationDefaults,
 		moveModels,
@@ -942,9 +942,7 @@
 		paidReads = $state(0);
 	// The same stop by its code and values, never by comparing displayed text.
 	// The failed request behind the error, as Activity lists it: what PixelLab reported, with what it charged.
-	const failed = $derived(
-		moving.error ? scopeFailure($queue.jobs, moving.spec?.activityScope) : undefined
-	);
+	const failed = $derived(requestFailure($queue.jobs, moving.error));
 	const failedKind = $derived(failed?.kind);
 	const failedRecord = $derived(failed?.record);
 	const errorInReview = $derived(

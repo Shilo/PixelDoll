@@ -18,6 +18,7 @@ import { reportedUsage } from '../lib/pixellab/activity.ts';
 import { api, ApiError } from '../lib/pixellab/client.ts';
 import {
 	PaidStepError,
+	RequestStoppedError,
 	spentGens,
 	type PaidFailure,
 	type PaidOption,
@@ -533,13 +534,14 @@ export async function run(
 	const r = live(rec) ? await queue.settled(rec.id, approval ? signal : undefined) : rec;
 	signal?.throwIfAborted();
 	if (r.state !== 'done')
-		throw new LocalizedError(
+		throw new RequestStoppedError(
 			`${label}: ${r.state}${r.error ? ` (${r.error.slice(0, 160)})` : ''}${resumeSafe ? '. Generation stopped without resending. Review this request in Activity before starting again.' : ''}`,
 			resumeSafe ? 'create.errors.requestStoppedResume' : 'create.errors.requestStopped',
 			{
 				state: activityStateMessage(r.state),
 				error: r.error ? ` (${r.error.slice(0, 160)})` : ''
-			}
+			},
+			r.id
 		);
 	return r;
 }

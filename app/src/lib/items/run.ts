@@ -4,6 +4,7 @@ import { handOf, requireSlot, specSlot } from './slots.ts';
 // and persisted through the `persist` hook. Everything is re-derived from the job ledger, so reloads resume.
 import { queue, requestIdentity, type JobRec } from '../pixellab/queue.ts';
 import { reportedUsage } from '../pixellab/activity.ts';
+import { RequestStoppedError } from '../pixellab/paid-results.ts';
 import {
 	base64ToBytes,
 	binaryAlpha,
@@ -2151,10 +2152,12 @@ function requestStopped(
 ) {
 	return r.state === 'lost'
 		? new LocalizedError(text, 'itemRoute.errors.requestLost', { item: item.name })
-		: new LocalizedError(text, key, {
-				item: item.name,
-				state: message(`activity.state.${r.state}`)
-			});
+		: new RequestStoppedError(
+				text,
+				key,
+				{ item: item.name, state: message(`activity.state.${r.state}`) },
+				r.id
+			);
 }
 export const SAVED_FRAMES_UNAVAILABLE =
 	'Completed frames matching the current body and equipment are unavailable. No generation was requested.';
