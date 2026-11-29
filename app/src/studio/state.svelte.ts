@@ -1948,8 +1948,9 @@ export async function adjustCharacter(
 	{
 		stoppedMove = false,
 		quiet = false,
-		expect
-	}: { stoppedMove?: boolean; quiet?: boolean; expect?: StoredProject } = {}
+		expect,
+		continuing
+	}: { stoppedMove?: boolean; quiet?: boolean; expect?: StoredProject; continuing?: MoveSpec } = {}
 ): Promise<void> {
 	const blocked = () => {
 		const reason = frameEditsBlocked(id, stoppedMove);
@@ -1989,6 +1990,7 @@ export async function adjustCharacter(
 		},
 		blobs
 	);
+	if (continuing) await (await createFlow()).assertReframedMoveReplay(next, continuing);
 	blocked();
 	await db.saveIdleCharacter(rec, next, blobs, 'change the frame of', stoppedMove);
 	recordArtworkStep(id, step);

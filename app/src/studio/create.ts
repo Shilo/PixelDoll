@@ -344,6 +344,8 @@ class Unpaid extends Error {
 }
 /** One direction replayed from the request cache only: the completed records it reused and the joint checks still unbought. */
 interface DryRun {
+	/** A persisted continuation can already have submitted requests that were still unbought in its review. */
+	resuming?: { scope: string; receipts: MoveReplayView['receipts'] };
 	records: JobRec[];
 	checks: number;
 	unmeasured: boolean;
@@ -401,7 +403,15 @@ async function requestMatches(req: Req): Promise<JobRec[]> {
 }
 /** The completed record a real run of `req` would reuse, or why it cannot: Unpaid, or the stopped record it would replay. */
 async function dryRecord(req: Req, label: string, dry: DryRun): Promise<JobRec> {
-	const matches = await requestMatches(req);
+	let matches = await requestMatches(req);
+	if (dry.resuming) {
+		const { scope, receipts } = dry.resuming;
+		// Reconstruct the approved quote. Dispatch still goes through the queue, which reuses live or done
+		// submissions and surfaces terminal outcomes without resending.
+		matches = matches.filter(
+			(record) => record.activityScope !== scope || receipts.some(({ id }) => id === record.id)
+		);
+	}
 	const done = matches.find((r) => r.state === 'done');
 	if (done) {
 		if (!dry.records.includes(done)) dry.records.push(done);
@@ -4261,14 +4271,19 @@ export const keepableUnposed = (
 						v.error?.paid.failure === 'stopped' &&
 						v.error.paid.step === '/estimate-skeleton')))
 	);
-async function replayView(plan: BodyClipPlan, d: Direction): Promise<ReplayedView> {
+async function replayView(
+	plan: BodyClipPlan,
+	d: Direction,
+	resuming?: DryRun['resuming']
+): Promise<ReplayedView> {
 	const scope = new AbortController(),
 		dry: DryRun = {
 			records: [],
 			checks: 0,
 			unmeasured: false,
 			running: false,
-			reopensCanceled: true
+			reopensCanceled: true,
+			resuming
 		};
 	dryRuns.set(scope.signal, dry);
 	const priced = (gens: number) => +(dry.checks * EST + gens).toFixed(2);
@@ -4312,27 +4327,50 @@ const changedMoveReplay = () =>
 		'moveSheet.checkpoint.changed'
 	);
 
+const moveReplayInput = (rec: StoredProject, spec: MoveSpec) =>
+	sha256(
+		stableStringify({
+			rig: moveRigVersion(rec),
+			looks: moveLooks(rec),
+			tier: moveMinimumTier(rec.manifest, spec),
+			spec: { ...spec, activityScope: undefined, moveReplay: undefined }
+		})
+	);
+
+function moveReplayViews(views: readonly ReplayedView[]): MoveReplayView[] {
+	return views.map(({ d, gens, records }) => ({
+		direction: d,
+		gens,
+		receipts: records
+			.map(({ id, requestHash }) => ({ id, hash: requestHash }))
+			.sort((a, b) => a.id.localeCompare(b.id))
+	}));
+}
+
 async function moveReplayApproval(
 	{ rec, spec }: BodyClipPlan,
 	views: readonly ReplayedView[]
 ): Promise<MoveReplayApproval> {
-	return {
-		input: await sha256(
-			stableStringify({
-				rig: moveRigVersion(rec),
-				looks: moveLooks(rec),
-				tier: moveMinimumTier(rec.manifest, spec),
-				spec: { ...spec, activityScope: undefined, moveReplay: undefined }
-			})
-		),
-		views: views.map(({ d, gens, records }) => ({
-			direction: d,
-			gens,
-			receipts: records
-				.map(({ id, requestHash }) => ({ id, hash: requestHash }))
-				.sort((a, b) => a.id.localeCompare(b.id))
-		}))
-	};
+	return { input: await moveReplayInput(rec, spec), views: moveReplayViews(views) };
+}
+
+/** Check the simulated reframe and its exact saved receipts before changing the character. Dispatch still replays
+ * the quote and checks the receipts as each request is reached. */
+export async function assertReframedMoveReplay(rec: StoredProject, spec: MoveSpec): Promise<void> {
+	const approval = spec.moveReplay;
+	if (!approval || (await moveReplayInput(rec, spec)) !== approval.input) throw changedMoveReplay();
+	const completed = new Map(
+		queue
+			.snapshot()
+			.jobs.filter((record) => record.state === 'done')
+			.map((record) => [record.requestHash, record.id])
+	);
+	if (
+		approval.views.some(({ receipts }) =>
+			receipts.some(({ id, hash }) => completed.get(hash) !== id)
+		)
+	)
+		throw changedMoveReplay();
 }
 /** The planned price of the step a replay could not take from the cache and of every step of that view after it. */
 function unpaidGens({ rec, spec, model, authored, n }: BodyClipPlan, e: Unpaid): number {
@@ -4545,6 +4583,7 @@ const resumeSpec = (spec: MoveSpec, change: Partial<MoveSpec> = {}): MoveSpec =>
 	bodyPaletteRepair: undefined,
 	recoveryQuote: undefined,
 	moveReplay: undefined,
+	activityScope: undefined,
 	attempt: salt(),
 	...change
 });
@@ -4801,13 +4840,26 @@ async function addBodyClip(
 	const plan = bodyClipPlan(rec, project, spec),
 		{ model, authored } = plan;
 	assertRecoveryEquipment(m, spec, false);
-	if (spec.moveReplay) {
-		const replayed = await Promise.all(dirs.map((d) => replayView(plan, d)));
+	const approval = spec.moveReplay;
+	if (approval) {
+		if ((await moveReplayInput(rec, spec)) !== approval.input) throw changedMoveReplay();
+		const replayed = await Promise.all(
+			dirs.map((dir) => {
+				const view = approval.views.find(({ direction }) => direction === dir);
+				return replayView(
+					plan,
+					dir,
+					spec.activityScope && view
+						? { scope: spec.activityScope, receipts: view.receipts }
+						: undefined
+				);
+			})
+		);
 		if (
 			replayed.some(
 				(view) => view.state === 'running' || view.running || view.state === 'failed'
 			) ||
-			stableStringify(await moveReplayApproval(plan, replayed)) !== stableStringify(spec.moveReplay)
+			stableStringify(moveReplayViews(replayed)) !== stableStringify(approval.views)
 		)
 			throw changedMoveReplay();
 	}
