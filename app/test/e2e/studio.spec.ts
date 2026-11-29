@@ -6526,10 +6526,25 @@ test('long item and outfit names leave wardrobe controls inside the desktop side
 	await expect(accented.locator('.bu-tile-label')).toHaveCSS('line-height', '14.5px');
 	await expect(accented).toHaveCSS('height', `${tileLayout.item.height}px`);
 	const optionsIcon = wear.locator('xpath=..').locator('.tile-more svg');
-	await expect(optionsIcon).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-	const optionsSurface = await optionsIcon.evaluate(
-		(icon) => getComputedStyle(icon).backgroundColor
-	);
+	await expect(optionsIcon).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+	await expect(optionsIcon).toHaveCSS('border-radius', '0px');
+	const label = wear.locator('.bu-tile-label');
+	const checkPressOutline = async () => {
+		await page.mouse.move(0, 0);
+		const stroke = await label.evaluate((el) => getComputedStyle(el).webkitTextStrokeColor);
+		await wear.hover();
+		await expect(label).toHaveCSS('-webkit-text-stroke-color', stroke);
+		await page.mouse.down();
+		try {
+			await expect(wear).toHaveCSS('background-image', /^linear-gradient/);
+			await expect(label).not.toHaveCSS('-webkit-text-stroke-color', stroke);
+		} finally {
+			await page.mouse.move(0, 0);
+			await page.mouse.up();
+		}
+		await expect(label).toHaveCSS('-webkit-text-stroke-color', stroke);
+	};
+	await checkPressOutline();
 	const largerFont = await page.addStyleTag({ content: 'html { font-size: 30px !important; }' });
 	await expect(wear.locator('.bu-tile-label')).toHaveCSS('font-size', '20px');
 	await expect(wear.locator('.bu-tile-label')).toHaveCSS('height', '48px');
@@ -6567,10 +6582,7 @@ test('long item and outfit names leave wardrobe controls inside the desktop side
 		.getByRole('button', { name: 'Empty head', exact: true })
 		.click();
 	await expect(wear).toHaveAttribute('aria-pressed', 'false');
-	await expect(wear.locator('.bu-tile-label')).toHaveCSS(
-		'-webkit-text-stroke-color',
-		optionsSurface
-	);
+	await checkPressOutline();
 	await equipmentMode(page, 'Outfits');
 	const saved = page.locator('.outfits .row').filter({ hasText: name });
 	await expect(saved).toBeVisible();

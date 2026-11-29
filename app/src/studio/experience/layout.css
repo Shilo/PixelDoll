@@ -903,6 +903,8 @@
 	--tile-caption-line: 1.2em;
 	--tile-caption-gap: 2px;
 	--tile-caption-surface: var(--bu-surface);
+	/* Composite Bronze's 14% press tint onto the opaque caption backing. */
+	--tile-caption-press-surface: color-mix(in srgb, var(--tile-caption-surface), var(--bu-text) 14%);
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	grid-template-rows: var(--wardrobe-art-size) var(--tile-caption-line);
@@ -932,6 +934,14 @@
 	-webkit-text-stroke: 3px var(--tile-caption-surface);
 	paint-order: stroke fill;
 }
+.item-tile:active:not(:disabled, [aria-disabled='true']) .tile-caption {
+	-webkit-text-stroke-color: var(--tile-caption-press-surface);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+	.item-tile {
+		--tile-caption-press-surface: var(--bu-action-press);
+	}
+}
 .item-tile .bu-tile-label {
 	display: -webkit-box;
 	width: 100%;
@@ -959,11 +969,6 @@
 	min-width: 0;
 	height: 25px;
 	min-height: 0;
-}
-/* Keep the dots readable over opaque art, with the backing confined to the glyph. */
-.tile-wrap > .tile-more > svg {
-	background-color: var(--bu-surface);
-	border-radius: var(--bu-radius-control);
 }
 /* Cover only the top and right border gaps; the left and bottom follow the visible button. */
 .tile-wrap > .tile-more::before {
