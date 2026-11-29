@@ -22,14 +22,7 @@
 	import { experience } from './experience/state.svelte.ts';
 	import { edgeFade, scrollToTop, stickyFade } from '@shilo/bronze-ui/svelte';
 	import { scrollToSection, sectionInView, stickyTopOf } from './sectionScroll.ts';
-	import {
-		crop,
-		HEALTH_LABEL,
-		healthOf,
-		missingFramesNote,
-		notShownIn,
-		unfitText
-	} from './model.ts';
+	import { HEALTH_LABEL, healthOf, missingFramesNote, notShownIn, unfitText } from './model.ts';
 	import { itemKey } from '../lib/equipment/copy.ts';
 	import { matchesSearch } from '../lib/search/match.ts';
 	import { ownedItemKeys, type SharedItem } from '../lib/equipment/shared.ts';
@@ -91,6 +84,7 @@
 	import Sprite from './Sprite.svelte';
 	import GroupIcon from './GroupIcon.svelte';
 	import SharedThumb from './SharedThumb.svelte';
+	import { croppedThumbnail } from './experience/thumbnails.svelte.ts';
 	import ItemMenu from './ItemMenu.svelte';
 	import ItemChoiceMenu from './ItemChoiceMenu.svelte';
 	import PopoverArrow from './PopoverArrow.svelte';
@@ -115,6 +109,7 @@
 		Shuffle
 	} from './icons.ts';
 
+	const artSize = 78;
 	const outcomeFormatters = { render: displayNestedMessage, formatNumber };
 	const m = $derived(store.project?.manifest);
 	const formatList = (parts: string[]) =>
@@ -377,7 +372,7 @@
 				name: gens.find((g) => g.draft.spec.id === draft)?.input.name ?? '',
 				project: result?.preview,
 				item: result?.preview?.manifest.items.find((it) => it.id === draft),
-				thumbnail: frame ? crop(frame) : null
+				thumbnail: frame ? croppedThumbnail(frame) : null
 			};
 		}
 		const item = m?.items.find((i) => i.id === doc.items[key]);
@@ -652,18 +647,17 @@
 		equippedCurrent = top && id === sections[0]?.key && !!list.querySelector('.equipped-section');
 		reported = id;
 		ui.group = id;
+		// Only opening a character rests the first slot at the very top, under Equipped; a jump to it lands at its header.
+		const first = top && id === sections[0]?.key;
 		if (instant) {
-			void scrollToSection(list, section, {
-				first: top && id === sections[0]?.key,
-				instant: true
-			});
+			void scrollToSection(list, section, { first, instant: true });
 			remember();
 			return;
 		}
 		// The spy stays off until the smooth scroll really ends, so passing categories never re-select the rail.
 		suppressSpy = true;
 		try {
-			await scrollToSection(list, section);
+			await scrollToSection(list, section, { first });
 		} finally {
 			suppressSpy = false;
 			remember();
@@ -1242,9 +1236,10 @@
 				aria-pressed={!s.worn}
 				aria-label={t('wardrobe.emptyLower', { lower })}
 				onclick={() => (picked ? fromPicker(() => clearSlots([s.key])) : clearSlots([s.key]))}
-				><span class="bu-tile-art tile-art" aria-hidden="true"><Ban size={26} /></span><span
-					class="bu-tile-label">{t('wardrobe.empty')}</span
-				>{#if !s.worn}<span class="tile-marks" aria-hidden="true"
+				><span class="bu-tile-art tile-art" aria-hidden="true"><Ban size={26} /></span
+				>{@render tileCaption(t('wardrobe.empty'), false)}{#if !s.worn}<span
+						class="tile-marks"
+						aria-hidden="true"
 						><span class="bu-tile-check" title={t('wardrobe.titleNothingWornHere')}><Check /></span
 						></span
 					>{/if}</button
@@ -1305,18 +1300,17 @@
 						>{#if view.project && seen.has(artKey)}<Thumb
 								project={view.project}
 								item={it}
-								box={64}
 							/>{/if}{#if job}<span
 								class="bu-ring ring generation-ring"
 								style:--p={job.status === 'drawing' ? job.percent : undefined}
 							></span>{/if}</span
-					>{#if job}<span class="generation-caption"
-							><span class="generation-time bu-muted small num" aria-hidden="true"
-								>{job.status === 'drawing'
-									? formatPercent(job.percent / 100)
-									: t('generation.status.queued')} · {jobMove}</span
-							><span class="bu-tile-label tile-name">{it.name}</span></span
-						>{:else}<span class="bu-tile-label tile-name">{it.name}</span>{/if}
+					>{@render tileCaption(
+						it.name,
+						true,
+						job
+							? `${job.status === 'drawing' ? formatPercent(job.percent / 100) : t('generation.status.queued')} · ${jobMove}`
+							: undefined
+					)}
 					<TileMarks {marks} />
 				</button>
 				<button
@@ -1350,7 +1344,8 @@
 			{@const preview = store.results[x.draft.spec.id]?.preview}
 			{@const previewItem = preview?.manifest.items.find((it) => it.id === x.draft.spec.id)}
 			{@const firstFrame = store.results[x.draft.spec.id]?.thumbnail}
-			{@const thumbnail = firstFrame ? crop(firstFrame) : null}
+			{@const thumbnail = firstFrame ? croppedThumbnail(firstFrame) : null}
+			{@const draftArtSize = x.phase === 'running' ? 12 : artSize}
 			<!-- a draft tile wears the draft like a saved item (display only, while it loads or awaits review) -->
 			<div
 				class="tile-wrap hover-actions"
@@ -1391,20 +1386,12 @@
 					}}
 				>
 					<span class="bu-tile-art tile-art" aria-hidden="true">
-						<span class="generation-artwork" class:generating={x.phase === 'running'}>
-							{#if thumbnail}<Sprite
-									img={thumbnail}
-									k={1}
-									w={thumbnail.w}
-									h={thumbnail.h}
-									fitToBox
-									label={x.input.name}
-								/>
-							{:else if preview && previewItem}<Thumb
-									project={preview}
-									item={previewItem}
-									box={x.phase === 'running' ? 12 : 40}
-								/>
+						<span
+							class={['generation-artwork', { generating: x.phase === 'running' }]}
+							style:--draft-art-size="{draftArtSize}px"
+						>
+							{#if thumbnail}<Sprite img={thumbnail} k={1} fitToBox label={x.input.name} />
+							{:else if preview && previewItem}<Thumb project={preview} item={previewItem} />
 							{:else if x.phase === 'failed'}<CircleAlert size={24} />
 							{:else if x.phase !== 'running'}<GroupIcon group={s.key} surface="thumbnail" />{/if}
 						</span>
@@ -1415,10 +1402,7 @@
 							class="generation-percent bu-muted small num"
 							aria-hidden="true">{formatPercent(p.pct / 100)}</span
 						>{/if}
-					<span class="generation-caption">
-						<span class="generation-time bu-muted small num" aria-hidden="true">{status}</span>
-						<span class="bu-tile-label tile-name">{x.input.name}</span>
-					</span>
+					{@render tileCaption(x.input.name, true, status)}
 					<TileMarks
 						marks={sortMarks([
 							on && wornMark,
@@ -1479,8 +1463,8 @@
 								: wearShared(x)}
 				>
 					<span class="bu-tile-art tile-art" aria-hidden="true" {@attach lazyArt(artKey)}
-						>{#if seen.has(artKey)}<SharedThumb entry={x} box={64} />{/if}</span
-					><span class="bu-tile-label tile-name">{x.item.name}</span>
+						>{#if seen.has(artKey)}<SharedThumb entry={x} />{/if}</span
+					>{@render tileCaption(x.item.name)}
 					<TileMarks {marks} />
 				</button>
 				<button
@@ -1520,35 +1504,45 @@
 					if (picked) closePicker();
 					openNewItem(s.key);
 				}}
-				><span class="bu-tile-art tile-art" aria-hidden="true"><Plus size={26} /></span><span
-					class="bu-tile-label">{t('common.new')}</span
-				></button
+				><span class="bu-tile-art tile-art" aria-hidden="true"><Plus size={26} /></span
+				>{@render tileCaption(t('common.new'), false)}</button
 			>
 		{/if}
 	</div>
 {/snippet}
 
-{#snippet wornArt(on: ReturnType<typeof wornIn>, key: string, box: number)}
+{#snippet wornArt(on: ReturnType<typeof wornIn>, key: string)}
 	{#if on?.thumbnail}<Sprite
 			img={on.thumbnail}
 			k={1}
-			w={on.thumbnail.w}
-			h={on.thumbnail.h}
 			fitToBox
 			label={on.name}
 		/>{:else if on?.item && on.project}<Thumb
 			project={on.project}
 			item={on.item}
-			{box}
 		/>{:else}<GroupIcon group={key} surface="thumbnail" />{/if}
 {/snippet}
 
+{#snippet tileCaption(name: string, item = true, status?: string)}
+	<!-- Accents can reach into the preceding line's descenders at the compact line height. -->
+	<span
+		class="tile-caption"
+		class:generation-caption={status !== undefined}
+		class:with-diacritics={/\p{M}/u.test((name + (status ?? '')).normalize('NFD'))}
+	>
+		{#if status !== undefined}<span class="generation-time bu-muted small num" aria-hidden="true"
+				>{status}</span
+			>{/if}
+		<span class={['bu-tile-label', { 'tile-name': item }]}>{name}</span>
+	</span>
+{/snippet}
+
 {#if m && view.project}
-	<div class="wardrobe">
+	<div class="wardrobe" style:--wardrobe-art-size="{artSize}px">
 		<ListSearch
 			bind:value={query}
 			label={t('search.wardrobe')}
-			placeholder={t('experience.placeholderSearch')}
+			total={searchTotal}
 			clearLabel={t('search.clear')}
 			summary={t('search.results', { count: summaryShown, total: summaryTotal })}
 			shown={searchVisibility.visible}
@@ -1559,12 +1553,15 @@
 				id="wardrobe-list"
 				bind:this={list}
 				onscroll={scrolled}
-				{@attach stickyFade({ inside: 10, outside: 10 })}
+				{@attach stickyFade({ inside: 6, outside: 10 })}
 			>
 				{#if !searching}
 					<!-- What is on now, one fixed cell per shown slot in Wardrobe order: equipping changes a cell, never the grid. -->
 					<section class="slot-section equipped-section" aria-labelledby={equippedTitle}>
-						<div class="bu-section-head" data-current={equippedCurrent || undefined}>
+						<div
+							class="bu-section-head wardrobe-section-head"
+							data-current={equippedCurrent || undefined}
+						>
 							<PersonStanding aria-hidden="true" />
 							<h3 class="bu-section-title" id={equippedTitle} tabindex="-1">
 								{t('wardrobe.equippedTitle')}
@@ -1611,7 +1608,7 @@
 								{@const on = wornIn(s.key)}
 								<li>
 									<button
-										class="bu-tile equipped-slot"
+										class="bu-tile item-tile equipped-slot"
 										data-variant={on ? undefined : 'empty'}
 										data-equipped-slot={s.key}
 										data-trail="wardrobe.equippedSlot"
@@ -1629,10 +1626,9 @@
 											pickerFor = s.key;
 											pickerProject = doc.id;
 										}}
-										><span class="bu-tile-art equipped-art" aria-hidden="true"
-											>{@render wornArt(on, s.key, 32)}</span
-										><span class="bu-tile-label equipped-name" aria-hidden="true">{s.label}</span
-										></button
+										><span class="bu-tile-art tile-art" aria-hidden="true"
+											>{@render wornArt(on, s.key)}</span
+										>{@render tileCaption(s.label, false)}</button
 									>
 								</li>
 							{/each}
@@ -1651,7 +1647,7 @@
 						aria-labelledby="{sectionId(s.key)}-title"
 					>
 						<div
-							class="bu-section-head"
+							class="bu-section-head wardrobe-section-head"
 							data-current={(drag?.source.item
 								? itemDrop === s.key
 								: !notShownCurrent && !equippedCurrent && ui.group === s.key) || undefined}
@@ -1751,20 +1747,27 @@
 					</p>{/if}
 				{#if filteredNotShown.length}
 					<div class="not-shown">
-						<button
-							class="bu-action bu-section-head not-shown-toggle"
-							data-current={(drag ? drag.overHide : notShownCurrent) || undefined}
-							data-variant="quiet"
-							aria-expanded={notShownOpen}
-							aria-controls="wardrobe-not-shown"
-							data-trail="wardrobe.notShown"
-							onclick={() => void toggleNotShown()}
-							><EyeOff size={16} aria-hidden="true" /><span class="bu-section-title"
-								>{t('wardrobe.notShown')}</span
-							><span class="bu-section-count not-shown-count"
-								>{formatNumber(filteredNotShown.length)}</span
-							><ChevronRight class="not-shown-chevron" size={16} aria-hidden="true" /></button
-						>
+						<div class="bu-section-head wardrobe-section-head">
+							<button
+								class="bu-action not-shown-toggle"
+								data-active={(drag ? drag.overHide : notShownCurrent) || undefined}
+								data-variant="quiet"
+								aria-expanded={notShownOpen}
+								aria-controls="wardrobe-not-shown"
+								data-trail="wardrobe.notShown"
+								onclick={() => void toggleNotShown()}
+								><EyeOff size={16} strokeWidth={1.7} aria-hidden="true" /><span
+									class="bu-section-title">{t('wardrobe.notShown')}</span
+								><span class="bu-section-count not-shown-count"
+									>{formatNumber(filteredNotShown.length)}</span
+								><ChevronRight
+									class="not-shown-chevron"
+									size={16}
+									strokeWidth={1.7}
+									aria-hidden="true"
+								/></button
+							>
+						</div>
 						<div id="wardrobe-not-shown" hidden={!notShownOpen}>
 							<p class="faint small not-shown-note" id="wardrobe-not-shown-note">
 								{t('wardrobe.dragASlotOrTapItsEye')}
@@ -2151,6 +2154,24 @@
 {/if}
 
 <style>
+	/* Leave room for Bronze's focus outlines inside the scroll viewport in every sticky header. */
+	.wardrobe-section-head {
+		padding-block: 6px;
+	}
+	.wardrobe-section-head[data-slot-head] {
+		column-gap: 2px;
+	}
+	.wardrobe-section-head .section-menu {
+		margin-block: 0;
+		column-gap: 6px;
+	}
+	.wardrobe-section-head .section-action {
+		margin: 0;
+	}
+	.not-shown-toggle > :global(svg) {
+		flex: none;
+	}
+
 	.item-tile[data-tile] {
 		user-select: none;
 		-webkit-touch-callout: none;

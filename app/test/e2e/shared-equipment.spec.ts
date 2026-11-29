@@ -431,7 +431,11 @@ test('a shared custom category appears before adoption and stays after wearing a
 	await page.keyboard.press('Tab');
 	await expect(menuHideDemo).toBeFocused();
 	await page.keyboard.press('Tab');
-	await expect(page.getByRole('button', { name: 'Back up library', exact: true })).toBeFocused();
+	await expect(
+		page
+			.locator('#experience-options')
+			.getByRole('button', { name: 'Back up library', exact: true })
+	).toBeFocused();
 	await page.keyboard.press('Tab');
 	await expect(page.getByRole('button', { name: 'Activity…', exact: true })).toBeFocused();
 	for (let step = 0; step < 3; step++) await page.keyboard.press('Shift+Tab');
@@ -629,6 +633,12 @@ test('another character’s item on the same body is worn for free, survives rel
 		/^Traveling wizard hat, free from Twin, missing frames in \d+ moves?$/
 	);
 	await expect(hat).not.toHaveAttribute('aria-pressed');
+	const artSize = (tile: Locator) =>
+		tile.locator('.tile-art canvas').evaluate((canvas: HTMLCanvasElement) => {
+			const { width, height } = canvas.getBoundingClientRect();
+			return [canvas.width, canvas.height, width, height];
+		});
+	const offeredArtSize = await artSize(hat);
 	await hat.click();
 	await expect(page.locator('.bu-toast')).toContainText(
 		'Copied Traveling wizard hat from Twin. No generations used.'
@@ -641,6 +651,7 @@ test('another character’s item on the same body is worn for free, survives rel
 		.and(ownTile(page));
 	await expect(own).toHaveAttribute('aria-pressed', 'true');
 	await expect(own).toHaveAttribute('data-selected');
+	expect(await artSize(own)).toEqual(offeredArtSize);
 	await expect(tiles).toHaveCount(2);
 	await expect(tiles.filter({ hasText: 'Traveling wizard hat' })).toHaveCount(0);
 	// The copy's details credit the character it was made for.
@@ -891,6 +902,8 @@ test('the demo lists items from other characters and wears one in a saved copy o
 	});
 	await threeCharacters(page);
 	await page.evaluate(() => localStorage.setItem('pixeldoll.studio.project', 'fixture:s2'));
+	// A refresh in Customize reopens this tab's character; from Characters it opens the last one used.
+	await page.getByRole('button', { name: 'Characters', exact: true }).click();
 	await reloadStudio(page);
 	await expect(page.locator('.project-btn')).not.toContainText('Adventurer copy');
 	await equipmentGroup(page, 'Head');

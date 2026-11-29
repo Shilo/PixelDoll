@@ -25,7 +25,6 @@
 	import { STATE_CAPTURE_MODE, setupRedoMoves, unposedView } from '../lib/rig/setup.ts';
 	import { clipItemCoverage } from './itemGeneration.ts';
 	import { characterBodySize } from './experience/bounds.ts';
-	import { croppedBacking } from './experience/thumbnails.svelte.ts';
 	import ClipActions from './ClipActions.svelte';
 	import ListSearch from './ListSearch.svelte';
 	import { createSearchVisibility } from './searchVisibility.svelte.ts';
@@ -185,7 +184,7 @@
 	<ListSearch
 		bind:value={query}
 		label={t(kind === 'state' ? 'search.states' : 'search.moves')}
-		placeholder={t('experience.placeholderSearch')}
+		total={rowTotal}
 		clearLabel={t('search.clear')}
 		summary={t('search.results', { count: rowMatches, total: rowTotal })}
 		shown={visibility.visible}
@@ -244,8 +243,8 @@
 								<span class="move-thumb"
 									><Sprite
 										img={image}
-										k={image ? croppedBacking(56, image, ui.dpr) : 1}
-										fitToBox={!!image && (image.w > 56 || image.h > 56)}
+										k={1}
+										fitToBox
 										label={t('moves.preview', { move: nice(a.id) })}
 									/></span
 								>

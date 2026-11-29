@@ -920,10 +920,6 @@
 			"one": "{n} generación",
 			"other": "{n} generaciones"
 		},
-		"characterCount": {
-			"one": "{n} personaje",
-			"other": "{n} personajes"
-		},
 		"version": "Versión {version}",
 		"rename": "Cambiar nombre…",
 		"setUpCharacter": "Configurar personaje…",
@@ -1044,7 +1040,6 @@
 		"noMatchingCharacters": "No hay personajes que coincidan",
 		"yourCharacters": "Tus personajes",
 		"searchCharacters": "Buscar personajes",
-		"placeholderSearch": "Buscar",
 		"customizeName": "Personalizar {name}",
 		"selectName": "Seleccionar {name}",
 		"moreActionsFor": "Más acciones para {name}",
@@ -1052,6 +1047,8 @@
 		"still": "Quieto",
 		"inspect": "Ver fotogramas",
 		"customization": "Personalización",
+		"showCustomization": "Mostrar panel de personalización",
+		"hideCustomization": "Ocultar panel de personalización",
 		"customizationPanels": "Paneles de personalización",
 		"tabWorkRunning": "Aquí hay trabajo en curso, en espera o listo para revisar",
 		"tabWorkAttention": "Hay trabajo aquí que requiere atención"
@@ -1067,7 +1064,6 @@
 		"materialUnavailable": "El material del suelo no está disponible. Se muestra la escena estática.",
 		"sceneUnavailable": "La escena en vivo no está disponible. Recarga la página para volver a intentarlo.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Vista previa del personaje. WASD o flechas cambian la orientación. F muestra la montura. Las teclas 1, 2 y 3 cambian de vista.",
-		"loadingCharacter": "Cargando personaje…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"one": "{count} objeto oculto: faltan fotogramas de {move}",
@@ -3749,6 +3745,7 @@
 		"stageSide": "Mundo de prueba en vista lateral. A/D, flechas izquierda y derecha, clic o arrastre para moverte; Mayús esprinta. Clic derecho o E ataca, Espacio salta, F monta. Las teclas 1, 2 y 3 cambian de vista."
 	},
 	"search": {
+		"placeholder": "Buscar ({total})",
 		"wardrobe": "Buscar en el armario",
 		"outfits": "Buscar atuendos",
 		"moves": "Buscar animaciones",

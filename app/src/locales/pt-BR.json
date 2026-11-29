@@ -921,11 +921,6 @@
 			"one": "{n} geração",
 			"other": "{n} gerações"
 		},
-		"characterCount": {
-			"0": "{n} personagens",
-			"one": "{n} personagem",
-			"other": "{n} personagens"
-		},
 		"version": "Versão {version}",
 		"rename": "Renomear…",
 		"setUpCharacter": "Configurar personagem…",
@@ -1047,7 +1042,6 @@
 		"noMatchingCharacters": "Nenhum personagem encontrado",
 		"yourCharacters": "Seus personagens",
 		"searchCharacters": "Buscar personagens",
-		"placeholderSearch": "Buscar",
 		"customizeName": "Personalizar {name}",
 		"selectName": "Selecionar {name}",
 		"moreActionsFor": "Mais ações para {name}",
@@ -1055,6 +1049,8 @@
 		"still": "Parado",
 		"inspect": "Ver quadros",
 		"customization": "Personalização",
+		"showCustomization": "Mostrar painel de personalização",
+		"hideCustomization": "Ocultar painel de personalização",
 		"customizationPanels": "Painéis de personalização",
 		"tabWorkRunning": "Há trabalho aqui em andamento, aguardando ou pronto para revisão",
 		"tabWorkAttention": "Há trabalho aqui que precisa de atenção"
@@ -1070,7 +1066,6 @@
 		"materialUnavailable": "O material do chão não está disponível. A cena estática é exibida.",
 		"sceneUnavailable": "A cena ao vivo não está disponível. Recarregue a página para tentar de novo.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Prévia do personagem. Use WASD ou as setas para mudar de direção. F mostra a montaria. Use as teclas 1, 2 e 3 para alternar as vistas.",
-		"loadingCharacter": "Carregando personagem…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"one": "{count} item oculto: faltam quadros de {move}",
@@ -3758,6 +3753,7 @@
 		"stageSide": "Mundo de teste em rolagem lateral. A/D, setas esquerda e direita, clique ou arraste para mover; Shift dispara. Botão direito ou E ataca, Espaço pula, F monta. As teclas 1, 2 e 3 trocam a visualização."
 	},
 	"search": {
+		"placeholder": "Buscar ({total})",
 		"wardrobe": "Buscar no guarda-roupa",
 		"outfits": "Buscar trajes",
 		"moves": "Buscar animações",

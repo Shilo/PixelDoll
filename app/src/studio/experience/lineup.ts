@@ -3,7 +3,7 @@
 import type { DirectionName } from '../../lib/rig/rig.ts';
 import type { Frame } from '../../lib/compose/compose.ts';
 import { PAIRS } from '../characterConfig.ts';
-import { actorScale } from './bounds.ts';
+import { actorScale, snapActorScale } from './bounds.ts';
 
 /** Which facings join the selected one, best first: front and back, then the east side. West-side facings are
  * usually mirrors of their east twins, so they come last, and a facing never stands beside its own twin. */
@@ -71,6 +71,27 @@ export interface Lineup {
 	offsets: number[];
 }
 
+/** A side rail only changes width. Its open slots fit at both endpoints, so keep their order
+ * and move directly between the endpoint scales. The world uses the continuous fit. */
+export function slideLineup(open: Lineup, closed: Lineup, progress: number, dpr: number) {
+	const fit = closed.scale + (open.scale - closed.scale) * progress;
+	// Endpoint scales are already snapped. Multiplying a fractional-DPR fit again can fall just below its pixel.
+	const scale = fit === open.scale || fit === closed.scale ? fit : snapActorScale(fit, dpr);
+	return {
+		fit,
+		lineup:
+			scale === open.scale || !open.scale
+				? open
+				: {
+						facings: open.facings,
+						scale,
+						offsets: open.offsets.map(
+							(offset) => Math.round((offset * scale * dpr) / open.scale) / dpr
+						)
+					}
+	};
+}
+
 export function inspectionLineup(options: {
 	available: readonly DirectionName[];
 	selected: DirectionName;
@@ -118,7 +139,7 @@ export function planLineup(options: {
 		const gap = body.w * GAP,
 			fit =
 				width / Math.max(1, (n - 1) * (reach.w + gap) + 2 * Math.max(reach.x, reach.w - reach.x)),
-			scale = Math.min(single, fit * density < 1 ? fit : Math.floor(fit * density) / density);
+			scale = Math.min(single, snapActorScale(fit, density));
 		if (scale < Math.max(MIN_SCALE, MIN_SHARE * single)) continue;
 		const facings = pickFacings(available, selected, n);
 		return {

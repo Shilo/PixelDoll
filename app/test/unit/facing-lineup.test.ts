@@ -6,7 +6,8 @@ import {
 	focalSlot,
 	inspectionLineup,
 	pickFacings,
-	planLineup
+	planLineup,
+	slideLineup
 } from '../../src/studio/experience/lineup.ts';
 
 const short: Record<string, DirectionName> = {
@@ -26,6 +27,23 @@ const rigs: readonly (readonly DirectionName[])[] = [
 	...PRESETS.map((p) => p.selected),
 	...['S N', 'S E N', 'S SE E NE N', 'S SE E NE N W', 'S SE E NE N W SW'].map(dirs)
 ];
+
+test('a side-panel slide holds its narrower lineup and never overshoots either pixel scale', () => {
+	const narrow = { facings: dirs('S N'), scale: 7, offsets: [-220, 220] };
+	const wide = { facings: dirs('N S E'), scale: 7, offsets: [-441, 0, 441] };
+	for (const progress of [0, 0.117, 0.21, 0.56, 0.58, 0.996, 1]) {
+		expect(slideLineup(narrow, wide, progress, 1)).toEqual({ fit: 7, lineup: narrow });
+	}
+	const fractional = { ...narrow, scale: 5 / 1.009 };
+	expect(slideLineup(fractional, { ...wide, scale: fractional.scale }, 0.5, 1.009).lineup).toBe(
+		fractional
+	);
+	const larger = { ...wide, scale: 10 };
+	const steps = [1, 0.75, 0.5, 0.25, 0].map((progress) => slideLineup(narrow, larger, progress, 1));
+	expect(steps.map(({ fit }) => fit)).toEqual([7, 7.75, 8.5, 9.25, 10]);
+	expect(steps.map(({ lineup }) => lineup.scale)).toEqual([7, 7, 8, 9, 10]);
+	expect(steps.every(({ lineup }) => lineup.facings === narrow.facings)).toBe(true);
+});
 
 describe('chosen-scale inspection lineup', () => {
 	test.each([1, 1.25, 1.5, 2, 3])('selected slots do not depend on fit at DPR %s', (dpr) => {

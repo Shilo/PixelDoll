@@ -894,9 +894,6 @@
 		"generationsRemaining": {
 			"other": "剩余 {n} 次生成"
 		},
-		"characterCount": {
-			"other": "{n} 个角色"
-		},
 		"version": "版本 {version}",
 		"rename": "重命名…",
 		"setUpCharacter": "设置角色…",
@@ -1013,7 +1010,6 @@
 		"noMatchingCharacters": "没有匹配的角色",
 		"yourCharacters": "你的角色",
 		"searchCharacters": "搜索角色",
-		"placeholderSearch": "搜索",
 		"customizeName": "自定义{name}",
 		"selectName": "选择{name}",
 		"moreActionsFor": "{name}的更多操作",
@@ -1021,6 +1017,8 @@
 		"still": "静止",
 		"inspect": "查看帧",
 		"customization": "自定义",
+		"showCustomization": "显示自定义面板",
+		"hideCustomization": "隐藏自定义面板",
 		"customizationPanels": "自定义面板",
 		"tabWorkRunning": "此处有任务正在进行、等待中或可供审阅",
 		"tabWorkAttention": "此处有任务需要处理"
@@ -1036,7 +1034,6 @@
 		"materialUnavailable": "无法加载地面材质，正在显示静态场景。",
 		"sceneUnavailable": "实时场景不可用，请重新加载页面后再试。",
 		"characterPreviewWASDOrArrowsChangeFacing": "角色预览。使用 WASD 或方向键更改朝向。按 F 显示坐骑。按键 1、2、3 切换视图。",
-		"loadingCharacter": "正在加载角色…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"other": "已隐藏 {count} 件物品：缺少 {move} 的帧"
@@ -3644,6 +3641,7 @@
 		"stageSide": "横版测试世界。使用 A/D、左右方向键、点击或拖动来移动；Shift 冲刺。右键或 E 攻击，空格跳跃，F 上下坐骑。按 1、2、3 切换视图。"
 	},
 	"search": {
+		"placeholder": "搜索（{total}）",
 		"wardrobe": "搜索衣橱",
 		"outfits": "搜索套装",
 		"moves": "搜索动作",

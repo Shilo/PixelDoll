@@ -162,7 +162,12 @@ const modes = (page: Page) => page.getByRole('group', { name: 'Character view', 
 
 async function landing(page: Page, url = '/') {
 	await page.goto(url);
-	await expect(page.locator('.customize-action')).toBeEnabled();
+	// Loading the current address again is a refresh, which reopens a tab's Customize.
+	const customizeAction = page.locator('.customize-action');
+	await expect(customizeAction.or(world(page))).toBeVisible();
+	if (await world(page).isVisible())
+		await page.getByRole('button', { name: 'Characters', exact: true }).click();
+	await expect(customizeAction).toBeEnabled();
 }
 
 test('browser Back returns from Customize to Characters before leaving PixelDoll', async ({
@@ -175,8 +180,12 @@ test('browser Back returns from Customize to Characters before leaving PixelDoll
 	await landing(page);
 	await page.locator('.customize-action').click();
 	await expect(modes(page)).toBeVisible();
+	await page.reload();
+	await expect(modes(page)).toBeVisible();
 
 	await page.goBack();
+	await expect(selection(page)).toBeVisible();
+	await page.reload();
 	await expect(selection(page)).toBeVisible();
 	await page.goForward();
 	await expect(modes(page)).toBeVisible();
@@ -184,6 +193,138 @@ test('browser Back returns from Customize to Characters before leaving PixelDoll
 	await expect(selection(page)).toBeVisible();
 	await page.goBack();
 	await expect(page).toHaveTitle('Previous page');
+});
+
+async function openEditableCopy(page: Page) {
+	await landing(page);
+	await page.locator('.customize-action').click();
+	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	await page.getByRole('button', { name: 'Make editable copy', exact: true }).click();
+	await expect(page.locator('.name-text')).toHaveText('Adventurer copy');
+}
+
+/** Change the open character's saved record as another app on this origin could: rename, delete or break it. */
+async function editOpenCharacterInStorage(
+	page: Page,
+	change: { name: string } | 'delete' | 'unreadable'
+) {
+	await page.evaluate(async (change) => {
+		const id = history.state.projectId as string;
+		const db = await new Promise<IDBDatabase>((resolve, reject) => {
+			const request = indexedDB.open('pixeldoll');
+			request.onsuccess = () => resolve(request.result);
+			request.onerror = () => reject(request.error);
+		});
+		try {
+			await new Promise<void>((resolve, reject) => {
+				const tx = db.transaction('projects', 'readwrite');
+				const projects = tx.objectStore('projects');
+				if (change === 'delete') projects.delete(id);
+				else {
+					const request = projects.get(id);
+					request.onsuccess = () => {
+						const character = request.result;
+						if (change === 'unreadable') character.manifest.rig = null;
+						else character.manifest.name = change.name;
+						projects.put(character, id);
+					};
+				}
+				tx.oncomplete = () => resolve();
+				tx.onabort = () => reject(tx.error);
+			});
+		} finally {
+			db.close();
+		}
+	}, change);
+}
+
+test('refresh restores Customize by character ID without mounting Characters', async ({ page }) => {
+	await page.route('**/before-pixeldoll', (route) =>
+		route.fulfill({ contentType: 'text/html', body: '<title>Previous page</title>' })
+	);
+	await page.goto('/before-pixeldoll');
+	await openEditableCopy(page);
+	await editOpenCharacterInStorage(page, { name: 'Renamed in storage' });
+	// A sheet open at the refresh is not restored; its history entry is consumed.
+	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	const exportSheet = page.getByRole('dialog', { name: 'Export', exact: true });
+	await expect(exportSheet).toBeVisible();
+	await page.addInitScript(() => {
+		new MutationObserver((records) => {
+			for (const { addedNodes } of records)
+				for (const node of addedNodes)
+					if (
+						node instanceof Element &&
+						(node.matches('.selection-world') || node.querySelector('.selection-world'))
+					)
+						document.documentElement.dataset.mountedCharacters = 'true';
+		}).observe(document, { childList: true, subtree: true });
+	});
+	await page.setViewportSize({ width: 900, height: 900 });
+	await page.reload();
+	await expect(modes(page)).toBeVisible();
+	await expect(page.locator('.name-text')).toHaveText('Renamed in storage');
+	// The view switch is placed before the name loads and must move clear of it once it does.
+	await expect
+		.poll(async () => {
+			const name = (await page.locator('.project-btn').boundingBox())!,
+				views = (await modes(page).boundingBox())!;
+			return views.x - (name.x + name.width);
+		})
+		.toBeGreaterThanOrEqual(12);
+	await expect(page.locator('html')).not.toHaveAttribute('data-mounted-characters', 'true');
+	await expect(modes(page).getByRole('button', { name: 'Preview', exact: true })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	await expect(exportSheet).toHaveCount(0);
+	// A character chosen after a sheet closed is the one a refresh reopens.
+	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	await exportSheet.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(exportSheet).toHaveCount(0);
+	await page.locator('.project-btn').click();
+	await page.getByRole('menuitemradio', { name: 'Adventurer (demo)', exact: true }).click();
+	await expect(page.locator('.name-text')).toHaveText('Adventurer (demo)');
+	await page.reload();
+	await expect(page.locator('.name-text')).toHaveText('Adventurer (demo)');
+	await page.goBack();
+	await expect(selection(page)).toBeVisible();
+	await page.goForward();
+	await expect(page.locator('.name-text')).toHaveText('Adventurer (demo)');
+	await page.goBack();
+	await page.goBack();
+	await expect(page).toHaveTitle('Previous page');
+});
+
+test('refresh falls back to Characters when the open character was deleted', async ({ page }) => {
+	await openEditableCopy(page);
+	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	await expect(page.getByRole('dialog', { name: 'Export', exact: true })).toBeVisible();
+	await editOpenCharacterInStorage(page, 'delete');
+	await page.reload();
+	await expect(selection(page)).toBeVisible();
+	await expect(page.locator('.customize-action')).toBeEnabled();
+	await expect(page.locator('.character-row')).toHaveCount(1);
+	await expect(page.getByText(/could not open that character/i)).toHaveCount(0);
+	await page.goBack();
+	await expect(selection(page)).toBeVisible();
+	await page.goForward();
+	await expect(selection(page)).toBeVisible();
+	await page.reload();
+	await expect(selection(page)).toBeVisible();
+});
+
+test('refresh falls back to Characters and says why when the open character is unreadable', async ({
+	page
+}) => {
+	await openEditableCopy(page);
+	await editOpenCharacterInStorage(page, 'unreadable');
+	await page.reload();
+	await expect(selection(page)).toBeVisible();
+	await expect(page.locator('.customize-action')).toBeEnabled();
+	await expect(page.getByText(/could not open that character/i)).toBeVisible();
+	await page.reload();
+	await expect(selection(page)).toBeVisible();
 });
 
 /** The character search shows once the list overflows or holds six or more characters; short fixtures make it scroll. */
@@ -292,6 +433,10 @@ test('character list thumbnails stay left-aligned and sizes fit', async ({ page 
 			);
 			const rows = page.locator('.character-rows .character-row');
 			await expect(rows).toHaveCount(1);
+			await expect(rows.first().locator('.character-thumbnail canvas')).toHaveCSS(
+				'object-fit',
+				'contain'
+			);
 			const sizes = rows.first().locator('.character-sizes');
 			await expect(sizes.locator('span')).toHaveText([/^\d+×\d+ px body$/, '· 64×64 px frame']);
 			const overflow = await sizes.evaluate((node) => {
@@ -336,6 +481,44 @@ test('character list thumbnails stay left-aligned and sizes fit', async ({ page 
 			});
 			expect(longNameLeft).toBeCloseTo(alignedLeft, 0);
 		}
+	}
+});
+
+test('the PixelDoll mark shares the Customize back icon position', async ({ page }) => {
+	for (const [width, height] of [
+		[1440, 900],
+		[320, 568],
+		[844, 390]
+	]) {
+		await page.setViewportSize({ width, height });
+		await landing(page);
+		const mark = page.locator('.app-mark svg');
+		for (const theme of ['dark', 'light']) {
+			await page.evaluate(
+				(theme) => document.documentElement.setAttribute('data-theme', theme),
+				theme
+			);
+			await expect(page.locator('.brand-name')).toHaveText('PixelDoll');
+			// The version stays out of the bar and lives in the button's native tooltip with the About destination.
+			const identityTitle = await page.locator('.identity').getAttribute('title');
+			expect(identityTitle).toMatch(/^v\d+\.\d+\.\d+/);
+			expect(identityTitle).toContain('\n');
+			expect(identityTitle).toContain('About');
+			const { scrollWidth, clientWidth } = await page
+				.locator('.experience-header')
+				.evaluate((header) => ({
+					scrollWidth: header.scrollWidth,
+					clientWidth: header.clientWidth
+				}));
+			expect(scrollWidth).toBeLessThanOrEqual(clientWidth + 1);
+		}
+		const markBox = (await mark.boundingBox())!;
+		await page.locator('.customize-action').click();
+		const back = page.locator('.header-back svg');
+		await expect(back).toBeVisible();
+		const backBox = (await back.boundingBox())!;
+		expect(markBox.x).toBeCloseTo(backBox.x, 0);
+		expect(markBox.y).toBeCloseTo(backBox.y, 0);
 	}
 });
 
@@ -1261,8 +1444,7 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await expect(move).toHaveAttribute('value', 'cross-punch');
 	// Mount settings, including this character's Riding pose, survive a reload; Reset restores the defaults.
 	await page.reload();
-	await landing(page);
-	await page.keyboard.press('Enter');
+	await expect(world(page)).toBeVisible();
 	// The fixture State above is injected per response, so check the saved choice itself after the reload.
 	const savedMount = () =>
 		page.evaluate(() => JSON.parse(localStorage.getItem('pixeldoll.mount') ?? 'null'));
@@ -1272,8 +1454,7 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await expect(legMode('None')).toBeChecked();
 	await shown.check();
 	await page.reload();
-	await landing(page);
-	await page.keyboard.press('Enter');
+	await expect(world(page)).toBeVisible();
 	await expect(world(page)).toHaveAttribute('data-mount', /^narrow-saddle /);
 	await toggle.click();
 	await mountMenu.getByRole('button', { name: 'Reset this page' }).first().click();
@@ -1295,8 +1476,7 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await closeMount();
 	await expect(world(page)).not.toHaveAttribute('data-mount');
 	await page.reload();
-	await landing(page);
-	await page.keyboard.press('Enter');
+	await expect(world(page)).toBeVisible();
 	await toggle.click();
 	await adjust.click();
 	await facing.selectOption('east');
@@ -1478,7 +1658,7 @@ touchTest(
 		await mountMenu.getByRole('button', { name: 'Close', exact: true }).click();
 
 		await page.reload();
-		await customize.click();
+		await expect(world(page)).toBeVisible();
 		await page.setViewportSize({ width: 320, height: 568 });
 		await openCompactMount();
 		await adjustSeat.click();
@@ -3025,12 +3205,18 @@ test('selection search shows an honest zero-result state and preserves native ed
 }) => {
 	await landing(page);
 	const search = await revealCharacterSearch(page);
+	await expect(page.locator('.brand')).toContainText('PixelDoll');
+	const identityTitle = await page.locator('.identity').getAttribute('title');
+	expect(identityTitle).toMatch(/^v\d+\.\d+\.\d+ · Pre-release/);
+	expect(identityTitle).toContain('\n');
+	expect(identityTitle).toContain('About');
+	await expect(search).toHaveAttribute('placeholder', 'Search (1)');
 	await search.fill('There is no such saved character');
 	await expect(page.locator('.character-row')).toHaveCount(0);
 	await expect(page.locator('.cast-character')).toHaveCount(0);
 	await expect(page.locator('.selected-caption')).toContainText('No matching characters');
 	await expect(page.locator('.cast-library')).not.toContainText('No matching characters');
-	await expect(search).toHaveAttribute('placeholder', 'Search');
+	await expect(search).toHaveAttribute('placeholder', 'Search (1)');
 	await expect(page.locator('.customize-action')).toBeDisabled();
 	await page.keyboard.press('ArrowLeft');
 	await page.keyboard.press('Enter');
@@ -3936,6 +4122,7 @@ test('customization panel docks on either side, gives the stage its width back a
 	});
 	expect(scroll).toBeGreaterThan(0);
 	await expect(toggle).toHaveAccessibleName('Customization');
+	await expect(toggle).toHaveAttribute('title', 'Hide customization panel');
 	await expect(toggle.locator('svg')).toHaveClass(/lucide-panel-right-close/);
 	// Right dock: Full screen, the toggle, then More, which stays last.
 	const more = (await page
@@ -3944,6 +4131,7 @@ test('customization panel docks on either side, gives the stage its width back a
 	expect(originalToggle!.x + originalToggle!.width).toBeLessThanOrEqual(more.x);
 	await toggle.press('Space');
 	await expect(toggle).toHaveAccessibleName('Customization');
+	await expect(toggle).toHaveAttribute('title', 'Show customization panel');
 	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 	await expect(toggle).toBeFocused();
 	await expect(rail).toBeHidden();
@@ -3952,31 +4140,62 @@ test('customization panel docks on either side, gives the stage its width back a
 	await toggle.press('Enter');
 	await expect(rail).toBeVisible();
 	await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(scroll);
-	expect(await stage.boundingBox()).toEqual(originalStage);
-	// Closing slides the inert panel out over its own space; the stage takes that space only once it has gone.
+	await expect.poll(() => stage.boundingBox()).toEqual(originalStage);
+	// A closing panel stays inert and the stage and playback bar move while it is still sliding.
 	const closing = await toggle.evaluate(async (button) => {
 		const panel = document.getElementById('customization-rail')!;
 		await new Promise(requestAnimationFrame);
 		await Promise.all(panel.getAnimations().map((animation) => animation.finished));
 		await new Promise(requestAnimationFrame);
+		const world = document.querySelector<HTMLElement>('.world-stage')!;
+		const fittedLineup = () => [world.dataset.lineup, world.dataset.sceneFit];
+		const originalLineup = fittedLineup();
 		// Capture the animation at creation. Chromium can still report zero active effects on the first
 		// frame of a reversed Web Animation, especially when the full suite keeps the browser busy.
 		const animate = panel.animate;
 		let slide: Animation | undefined;
+		let originalDuration = 0;
 		panel.animate = function (...args) {
-			return (slide = animate.apply(this, args));
+			slide = animate.apply(this, args);
+			originalDuration = Number(slide.effect?.getTiming().duration);
+			// A loaded browser can miss both sampling frames before the real fallback expires.
+			slide.effect?.updateTiming({ duration: 5_000 });
+			return slide;
 		};
 		(button as HTMLButtonElement).click();
 		panel.animate = animate;
-		await Promise.resolve();
-		return {
+		const duration = Number(slide?.effect?.getTiming().duration);
+		if (slide) {
+			slide.pause();
+		}
+		const lineups = [];
+		for (const progress of [0.65, 0.35, 0.5]) {
+			if (slide) slide.currentTime = duration * progress;
+			await new Promise(requestAnimationFrame);
+			await new Promise(requestAnimationFrame);
+			lineups.push(fittedLineup());
+		}
+		const stage = document.querySelector('.experience-stage')!.getBoundingClientRect();
+		const playback = document.querySelector('.experience-playback')!.getBoundingClientRect();
+		const sample = {
 			shown: !panel.hidden,
 			inert: panel.inert,
-			sliding: Number(slide?.effect?.getTiming().duration) >= 100,
-			stage: document.querySelector('.experience-stage')!.getBoundingClientRect().width
+			sliding: originalDuration >= 100,
+			state: slide?.playState,
+			stage: stage.width,
+			playback: playback.width,
+			lineups,
+			originalLineup
 		};
+		slide?.finish();
+		return sample;
 	});
-	expect(closing).toEqual({ shown: true, inert: true, sliding: true, stage: originalStage.width });
+	expect(closing).toMatchObject({ shown: true, inert: true, sliding: true, state: 'paused' });
+	expect(closing.stage).toBeGreaterThan(originalStage.width);
+	expect(closing.stage).toBeLessThan(1440);
+	expect(closing.playback).toBeCloseTo(closing.stage, 0);
+	expect(closing.originalLineup[0]).toBeTruthy();
+	expect(closing.lineups).toEqual(Array(3).fill(closing.originalLineup));
 	await expect(rail).toBeHidden();
 	expect((await stage.boundingBox())!.width).toBe(1440);
 	await toggle.click();
@@ -4061,8 +4280,8 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 }) => {
 	const measure = () =>
 		page.evaluate(() => {
-			const boxes = (selector: string) =>
-				[...document.querySelectorAll<HTMLElement>(selector)]
+			const boxes = (items: Element[]) =>
+				items
 					.filter((el) => el.getBoundingClientRect().width > 0 && !el.classList.contains('sr'))
 					.map((el) => {
 						const box = el.getBoundingClientRect();
@@ -4072,7 +4291,12 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 				items.slice(1).map((item, i) => Math.round((item.left - items[i].right) * 100) / 100);
 			const header = document.querySelector<HTMLElement>('.experience-header')!;
 			const frame = header.getBoundingClientRect();
-			const firstItem = [...document.querySelectorAll<HTMLElement>('.header-start > *')].find(
+			// The Characters identity is one button around the mark and the label, so its gap lives inside it.
+			const identity = document.querySelector<HTMLElement>('.identity');
+			const startItems = identity
+				? [...identity.children]
+				: [...document.querySelectorAll<HTMLElement>('.header-start > *')];
+			const firstItem = startItems.find(
 				(el) => el.getBoundingClientRect().width > 0 && !el.classList.contains('sr')
 			);
 			const firstIcon = firstItem?.querySelector<SVGElement>('svg');
@@ -4084,13 +4308,20 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 				.filter((button) => button.getBoundingClientRect().width > 0)
 				.at(-1)!;
 			const lastGlyph = (lastButton.querySelector('svg') ?? lastButton).getBoundingClientRect();
+			const text = document.querySelector<HTMLElement>('.brand-name, .name-line .name-text');
+			const place = (node: HTMLElement | null) => {
+				if (!node) return null;
+				const box = node.getBoundingClientRect();
+				return box.width > 0 ? { left: box.left, top: box.top } : null;
+			};
 			return {
 				innerWidth,
 				header: { left: frame.left, right: frame.right },
 				firstGlyph: firstGlyph ? firstGlyph.left : null,
 				lastGlyph: lastGlyph.right,
-				startGaps: gaps(boxes('.header-start > *')),
-				actionGaps: gaps(boxes('.header-actions > *')),
+				text: place(text),
+				startGaps: gaps(boxes(startItems)),
+				actionGaps: gaps(boxes([...document.querySelectorAll<HTMLElement>('.header-actions > *')])),
 				globalGap: getComputedStyle(header.querySelector('.global-actions')!).gap
 			};
 		});
@@ -4102,27 +4333,185 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 		expect(metrics.startGaps.every((value) => value === gapStart)).toBe(true);
 		expect(metrics.actionGaps.every((value) => value === gapActions)).toBe(true);
 		expect(metrics.globalGap).toBe(`${gapActions}px`);
+		return { text: metrics.text };
 	};
+	const sameTextInset = (
+		brand: { text: { left: number; top: number } | null },
+		name: { text: { left: number; top: number } | null }
+	) => {
+		expect(brand.text).not.toBeNull();
+		expect(name.text!.left).toBeCloseTo(brand.text!.left, 1);
+	};
+	const textStyle = (selector: string) =>
+		page.evaluate((selector) => {
+			const element = document.querySelector(selector);
+			if (!element) return null;
+			const style = getComputedStyle(element);
+			return [
+				style.fontFamily,
+				style.fontSize,
+				style.fontWeight,
+				style.lineHeight,
+				style.color
+			].join('|');
+		}, selector);
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto('/');
 	await expect(page.locator('.customize-action')).toBeEnabled();
-	// The Characters bar spaces the brand, its title and its count like the actions.
-	await check(4, 4);
+	// The Characters name starts where the name menu's does and is vertically centered on its own one line.
+	const charactersText = await check(4, 4);
+	const brandStyle = await textStyle('.brand-name');
+	const identityCenter = await page.locator('.identity').evaluate((el) => {
+		const text = el.querySelector('.brand-name')!.getBoundingClientRect();
+		const button = el.getBoundingClientRect();
+		return Math.abs(text.top + text.height / 2 - (button.top + button.height / 2));
+	});
+	expect(identityCenter).toBeLessThanOrEqual(1);
+	// The identity is a standard quiet button: hover and press paint its surface, never its icon or text, and neither
+	// state moves anything. It opens About.
+	const identity = page.locator('.identity');
+	const identityBoxes = () =>
+		identity.evaluate((el) => {
+			const box = (node: Element) => {
+				const r = node.getBoundingClientRect();
+				return [r.x, r.y, r.width, r.height];
+			};
+			return {
+				button: box(el),
+				mark: box(el.querySelector('.app-mark')!),
+				text: box(el.querySelector('.brand-name')!)
+			};
+		});
+	const identityColors = () =>
+		identity.evaluate((el) => [
+			getComputedStyle(el.querySelector('.app-mark')!).color,
+			getComputedStyle(el.querySelector('.brand-name')!).color
+		]);
+	const identityBackground = () => identity.evaluate((el) => getComputedStyle(el).backgroundColor);
+	const identityPress = () => identity.evaluate((el) => getComputedStyle(el).backgroundImage);
+	const hoverFill = await page.evaluate(() => {
+		const probe = document.createElement('div');
+		probe.style.background = 'var(--bu-action-hover)';
+		document.body.append(probe);
+		const fill = getComputedStyle(probe).backgroundColor;
+		probe.remove();
+		return fill;
+	});
+	const restingBoxes = await identityBoxes();
+	const restingColors = await identityColors();
+	expect(await identityBackground()).toBe('rgba(0, 0, 0, 0)');
+	await identity.hover();
+	expect(await identityBackground()).toBe(hoverFill);
+	expect(await identityColors()).toEqual(restingColors);
+	await identity.evaluate((el) => (el as HTMLElement).focus());
+	expect(await identityBoxes()).toEqual(restingBoxes);
+	const identityBox = (await identity.boundingBox())!;
+	await page.mouse.move(
+		identityBox.x + identityBox.width / 2,
+		identityBox.y + identityBox.height / 2
+	);
+	await page.mouse.down();
+	expect(await identityPress()).not.toBe('none');
+	// Release away from the button so the press does not navigate yet.
+	await page.mouse.move(
+		identityBox.x + identityBox.width + 80,
+		identityBox.y + identityBox.height + 80
+	);
+	await page.mouse.up();
+	expect(await identityPress()).toBe('none');
+	await identity.click();
+	await expect(page.locator('.about-details')).toContainText('PixelDoll');
+	await page.keyboard.press('Escape');
+	await expect(page.locator('.about-details')).toBeHidden();
 	await customize(page);
-	await check(4, 4);
+	const nameStyle = await textStyle('.name-line .name-text');
+	expect(brandStyle).toEqual(nameStyle);
+	// The name menu is a quiet button too: the same surface states, with its chevron and text unchanged.
+	const nameMenu = page.locator('.name-menu');
+	const nameMenuBoxes = () =>
+		nameMenu.evaluate((el) => {
+			const box = (node: Element) => {
+				const r = node.getBoundingClientRect();
+				return [r.x, r.y, r.width, r.height];
+			};
+			return {
+				button: box(el),
+				name: box(el.querySelector('.name-text')!),
+				facts: box(el.querySelector('.name-facts')!)
+			};
+		});
+	const nameMenuColors = () =>
+		nameMenu.evaluate((el) => [
+			getComputedStyle(el.querySelector('.name-text')!).color,
+			getComputedStyle(el.querySelector('.name-line svg')!).color
+		]);
+	const nameMenuBackground = () => nameMenu.evaluate((el) => getComputedStyle(el).backgroundColor);
+	const nameMenuPress = () => nameMenu.evaluate((el) => getComputedStyle(el).backgroundImage);
+	const restingNameMenu = await nameMenuBoxes();
+	const restingNameColors = await nameMenuColors();
+	await nameMenu.hover();
+	expect(await nameMenuBackground()).toBe(hoverFill);
+	expect(await nameMenuColors()).toEqual(restingNameColors);
+	expect(await nameMenuBoxes()).toEqual(restingNameMenu);
+	const nameMenuBox = (await nameMenu.boundingBox())!;
+	await page.mouse.move(
+		nameMenuBox.x + nameMenuBox.width / 2,
+		nameMenuBox.y + nameMenuBox.height / 2
+	);
+	await page.mouse.down();
+	expect(await nameMenuPress()).not.toBe('none');
+	await page.mouse.move(
+		nameMenuBox.x + nameMenuBox.width + 80,
+		nameMenuBox.y + nameMenuBox.height + 80
+	);
+	await page.mouse.up();
+	expect(await nameMenuPress()).toBe('none');
+	sameTextInset(charactersText, await check(4, 4));
 	await page.evaluate(() =>
 		localStorage.setItem('pixeldoll.studioPanel', JSON.stringify({ side: 'left', autoHide: true }))
 	);
 	await page.reload();
-	await customize(page);
+	await expect(world(page)).toBeVisible();
 	await check(4, 4);
 	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto('/');
-	await expect(page.locator('.customize-action')).toBeEnabled();
+	await landing(page);
 	// Phones touch their 44 px targets; the Characters label group keeps its own rhythm.
-	await check(4, 0);
-	await customize(page);
-	await check(0, 0);
+	const phoneText = await check(4, 0);
+	// The demo's (demo) tag takes its own line on a phone; an editable copy keeps both names one line.
+	await page.getByRole('button', { name: 'More actions for Adventurer (demo)' }).click();
+	await page.getByRole('menuitem', { name: 'Make editable copy' }).click();
+	await expect(page.locator('.customize-action')).toBeEnabled();
+	await page.locator('.customize-action').click();
+	await expect(page.locator('.name-menu .name-text')).toContainText('Adventurer copy');
+	sameTextInset(phoneText, await check(0, 0));
+	await page.setViewportSize({ width: 360, height: 800 });
+	// From 360 px down both labels drop their inset, so the icon and the text touch on both screens.
+	const narrowName = await check(0, 0);
+	await page.locator('.header-back').click();
+	await expect(page.locator('.customize-action')).toBeEnabled();
+	sameTextInset(await check(0, 0), narrowName);
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.locator('.customize-action').click();
+	await expect(page.locator('#customization-toggle svg')).toHaveClass(/lucide-panel-left-close/);
+	await page.locator('.project-btn').click();
+	await currentCharacterAction(page, 'Rename…');
+	const rename = page.getByRole('dialog', { name: 'Rename character', exact: true });
+	const longName = 'A very long character name that cannot fit';
+	await rename.getByRole('textbox', { name: 'Display name', exact: true }).fill(longName);
+	await rename.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(page.locator('.name-text')).toHaveText(longName);
+	await expect
+		.poll(() =>
+			page.locator('.view-modes').evaluate((views) => {
+				const box = views.getBoundingClientRect();
+				const name = document.querySelector('.name-menu')!.getBoundingClientRect();
+				const actions = [...document.querySelectorAll('.header-actions > *')]
+					.map((action) => action.getBoundingClientRect())
+					.filter((rect) => rect.width > 0);
+				return Math.min(box.left - name.right, ...actions.map((rect) => rect.left - box.right));
+			})
+		)
+		.toBeGreaterThanOrEqual(0);
 });
 
 test.describe('customization panel on compact touch screens', () => {
@@ -4159,7 +4548,16 @@ test.describe('customization panel on compact touch screens', () => {
 			return el.scrollTop;
 		});
 		expect(browsePosition).toBeGreaterThan(0);
+		await rail.evaluate((node) => {
+			const animate = node.animate;
+			node.animate = (...args) => {
+				const motion = animate.apply(node, args);
+				node.dataset.autoHideSlide = String(motion.effect?.getTiming().duration);
+				return motion;
+			};
+		});
 		await topDown.tap();
+		await expect(rail).toHaveAttribute('data-auto-hide-slide', /^[1-9]/);
 		await expect(rail).toBeHidden();
 		await toggle.tap();
 		await rail.getByRole('tab', { name: 'Colors' }).tap();
@@ -4384,7 +4782,7 @@ test('a mouse drag follows the Side panel position on either dock', async ({ pag
 		localStorage.setItem('pixeldoll.studioPanel', JSON.stringify({ side: 'left', autoHide: true }))
 	);
 	await page.reload();
-	await customize(page);
+	await expect(world(page)).toBeVisible();
 	const left = (await tabs.boundingBox())!;
 	expect((await rail.boundingBox())!.x).toBeCloseTo(left.x, 0);
 	expect(left.x).toBeLessThan(200);
@@ -4451,7 +4849,7 @@ test.describe('customization panel pull follows the dock on a phone', () => {
 				)
 			);
 			await page.reload();
-			await customize(page);
+			await expect(world(page)).toBeVisible();
 			expect((await rail.boundingBox())!.x).toBeLessThan(200);
 			row = (await tabs.boundingBox())!;
 			y = row.y + row.height / 2;
@@ -4463,7 +4861,7 @@ test.describe('customization panel pull follows the dock on a phone', () => {
 			// Portrait keeps the sheet, whatever the dock setting, and still pulls down.
 			await page.setViewportSize({ width: 390, height: 844 });
 			await page.reload();
-			await customize(page);
+			await expect(world(page)).toBeVisible();
 			const grip = (await rail.locator('.sheet-handle').boundingBox())!;
 			await drag(
 				{ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 },
@@ -5830,7 +6228,7 @@ test.describe('live views actions', () => {
 			await page.evaluate(() => JSON.parse(localStorage.getItem('pixeldoll.liveViews')!))
 		).toEqual({ roles: { 'fixture:s2': { attack: 'walk' } } });
 		await page.reload();
-		await page.locator('.customize-action').click();
+		await expect(world(page)).toBeVisible();
 		await page.keyboard.press('Control+,');
 		await open();
 		await expect(attack).toHaveAccessibleName('Attack: Walk');

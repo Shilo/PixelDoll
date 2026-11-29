@@ -894,9 +894,6 @@
 		"generationsRemaining": {
 			"other": "{n} generasi"
 		},
-		"characterCount": {
-			"other": "{n} karakter"
-		},
 		"version": "Versi {version}",
 		"rename": "Ganti nama…",
 		"setUpCharacter": "Siapkan karakter…",
@@ -1013,7 +1010,6 @@
 		"noMatchingCharacters": "Tidak ada karakter yang cocok",
 		"yourCharacters": "Karakter Anda",
 		"searchCharacters": "Cari karakter",
-		"placeholderSearch": "Cari",
 		"customizeName": "Sesuaikan {name}",
 		"selectName": "Pilih {name}",
 		"moreActionsFor": "Tindakan lainnya untuk {name}",
@@ -1021,6 +1017,8 @@
 		"still": "Diam",
 		"inspect": "Lihat frame",
 		"customization": "Penyesuaian",
+		"showCustomization": "Tampilkan panel penyesuaian",
+		"hideCustomization": "Sembunyikan panel penyesuaian",
 		"customizationPanels": "Panel penyesuaian",
 		"tabWorkRunning": "Ada pekerjaan di sini yang sedang berjalan, menunggu, atau siap ditinjau",
 		"tabWorkAttention": "Ada pekerjaan di sini yang perlu diperhatikan"
@@ -1036,7 +1034,6 @@
 		"materialUnavailable": "Material lantai tidak tersedia. Adegan statis ditampilkan.",
 		"sceneUnavailable": "Adegan langsung tidak tersedia. Muat ulang untuk mencoba lagi.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Pratinjau karakter. Ubah arah hadap dengan WASD atau tombol panah. F menampilkan tunggangan. Beralih tampilan dengan tombol 1, 2, 3.",
-		"loadingCharacter": "Memuat karakter…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"other": "{count} item disembunyikan: bingkai {move} tidak lengkap"
@@ -3644,6 +3641,7 @@
 		"stageSide": "Dunia uji gulir samping. Gunakan A/D, panah kiri dan kanan, klik, atau seret untuk bergerak; Shift untuk lari cepat. Klik kanan atau E menyerang, Spasi melompat, F naik atau turun. Tombol 1, 2, 3 mengganti tampilan."
 	},
 	"search": {
+		"placeholder": "Cari ({total})",
 		"wardrobe": "Cari di lemari",
 		"outfits": "Cari setelan",
 		"moves": "Cari animasi",

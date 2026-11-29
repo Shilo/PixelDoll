@@ -315,7 +315,7 @@
 					style:left="{-size / 2 - art.l}px"
 					style:transform="translate({art.x}px, {art.y}px) scale({art.scale})"
 				>
-					<CharacterThumb id={actor.p.id} name={actor.p.name} {size} mounted />
+					<CharacterThumb id={actor.p.id} name={actor.p.name} {size} mounted trim={false} />
 				</div>
 			</button>
 		{/each}

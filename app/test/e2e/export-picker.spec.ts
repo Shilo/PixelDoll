@@ -2062,8 +2062,15 @@ test('Settings search opens the shared Export settings from the Studio menu', as
 	await page.getByRole('button', { name: 'Settings…', exact: true }).click();
 	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
 	const search = settings.getByRole('searchbox', { name: 'Search settings' });
+	// The Project folder is the only browser-dependent entry in the full Settings index.
+	const folderAvailable = await page.evaluate(
+		() => 'showDirectoryPicker' in globalThis || 'brave' in navigator
+	);
+	const placeholder = `Search (${folderAvailable ? 47 : 46})`;
+	await expect(search).toHaveAttribute('placeholder', placeholder);
 	await search.fill('no such preference');
 	await expect(settings.getByRole('status')).toHaveText('No settings match your search.');
+	await expect(search).toHaveAttribute('placeholder', placeholder);
 	await search.fill('moving attack layers');
 	await settings.getByRole('button', { name: /Moving attack layers/ }).click();
 	const actionLayers = settings.getByRole('checkbox', { name: 'Moving attack layers' });

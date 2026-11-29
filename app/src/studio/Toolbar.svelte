@@ -22,6 +22,8 @@
 	import { historyText } from './historyText.ts';
 	import { activityStatus } from './activityStatus.svelte.ts';
 	import { characterFacts } from './model.ts';
+	import { PRE_RELEASE } from './previewNotice.ts';
+	import { openSettings } from './settingsNavigation.svelte.ts';
 	import {
 		ui,
 		doc,
@@ -90,7 +92,6 @@
 	const facts = $derived(m && characterFacts(m));
 	const name = $derived(characterName());
 	const prompt = $derived(m?.items.find((it) => it.id === m.rig.baseItem)?.prompt ?? '');
-	const characterCount = $derived(store.projects.filter((p) => !p.dev).length);
 	const VIEWS = [
 		['preview', 'toolbar.viewPreview', Eye],
 		['topdown', 'toolbar.viewTopDown', Layers2],
@@ -179,48 +180,27 @@
 	/** Prefer centering the view switch over the character (the stage's middle), not the window; stay clear of the
 	 *  name and the actions, and fall back to the bar's center when there is no room. Floating rows (phones,
 	 *  sheets) are positioned by CSS and are left alone. */
-	function centerOnStage(node: HTMLElement) {
-		// The stage changes as the panel opens and once it has finished closing.
-		void panelOpen;
-		void experience.panelClosing;
-		void panelSide;
-		// Reposition after translated labels change, before a stale offset can cover adjacent actions.
-		void t('toolbar.viewSide');
-		const header = node.parentElement!;
-		const update = () => {
-			node.style.removeProperty('--view-shift');
-			if (getComputedStyle(node).position === 'absolute') return;
-			const css = getComputedStyle(node),
-				stageCenter =
-					(parseFloat(css.getPropertyValue('--stage-left')) +
-						innerWidth -
-						parseFloat(css.getPropertyValue('--stage-right'))) /
-					2;
-			// The side columns stretch to fill the grid, so measure the controls inside them, not the columns.
-			const visible = (selector: string) =>
-				[...(header.querySelector(selector)?.children ?? [])]
-					.map((el) => el.getBoundingClientRect())
-					.filter((r) => r.width > 0);
-			const box = node.getBoundingClientRect(),
-				start = visible('.header-start'),
-				end = visible('.header-actions');
-			if (!Number.isFinite(stageCenter) || !start.length || !end.length) return;
-			const gap = 12,
-				min = Math.max(...start.map((r) => r.right)) + gap - box.left,
-				max = Math.min(...end.map((r) => r.left)) - gap - box.right;
-			if (min > max) return;
-			const shift = Math.min(max, Math.max(min, stageCenter - (box.left + box.width / 2)));
-			node.style.setProperty('--view-shift', `${Math.round(shift)}px`);
-		};
-		const observer = new ResizeObserver(update);
-		for (const el of [header, ...header.children]) observer.observe(el);
-		addEventListener('resize', update);
-		update();
-		return () => {
-			observer.disconnect();
-			removeEventListener('resize', update);
-			node.style.removeProperty('--view-shift');
-		};
+	function centerOnStage(header: HTMLElement, node: HTMLElement) {
+		if (getComputedStyle(node).position === 'absolute') return;
+		// The side columns stretch to fill the grid, so measure the controls inside them, not the columns.
+		const visible = (selector: string) =>
+			[...(header.querySelector(selector)?.children ?? [])]
+				.map((el) => el.getBoundingClientRect())
+				.filter((r) => r.width > 0);
+		const box = node.getBoundingClientRect(),
+			start = visible('.header-start'),
+			end = visible('.header-actions');
+		if (!start.length || !end.length) return;
+		const gap = 12,
+			min = Math.max(...start.map((r) => r.right)) + gap - box.left,
+			max = Math.min(...end.map((r) => r.left)) - gap - box.right;
+		if (min > max) return;
+		const center = box.left + box.width / 2;
+		// The measured limits stay put while the stage center moves with the rail.
+		node.style.setProperty(
+			'--view-shift',
+			`clamp(${min}px, calc((var(--stage-left) + 100vw - var(--stage-right)) / 2 - ${center}px), ${max}px)`
+		);
 	}
 	/** Keep Export reachable while there is room by moving presentation shortcuts first. */
 	const OVERFLOW = ['undo', 'redo', 'share', 'fullscreen', 'audio', 'export'] as const;
@@ -235,6 +215,8 @@
 			root = header?.closest<HTMLElement>('.experience');
 		if (!header || !root) return;
 		const name = header.querySelector<HTMLElement>('.name-text');
+		const views = header.querySelector<HTMLElement>('.view-modes');
+		views?.style.removeProperty('--view-shift');
 		const crowded = () =>
 			header.scrollWidth > header.clientWidth + 1 ||
 			(!!name && name.clientWidth < Math.min(name.scrollWidth, MIN_NAME));
@@ -248,6 +230,7 @@
 				moved.push(action);
 				root.dataset.overflow = moved.join(' ');
 			}
+		if (views) centerOnStage(header, views);
 		// A focused action that moved into More hands focus to More rather than dropping it on the page.
 		const focus = fitFocus;
 		if (
@@ -286,7 +269,16 @@
 	}
 	// Content that changes a control's width without resizing the bar: the name, labels and history.
 	$effect(() => {
-		void [name, undoText, redoText, m, panelSide, experience.screen, t('toolbar.export')];
+		void [
+			name,
+			undoText,
+			redoText,
+			m,
+			panelSide,
+			experience.screen,
+			t('toolbar.export'),
+			t('toolbar.viewSide')
+		];
 		scheduleFit();
 	});
 </script>
@@ -300,7 +292,7 @@
 		aria-controls="customization-rail"
 		data-trail="toolbar.panel"
 		aria-label={t('experience.customization')}
-		title={t('experience.customization')}
+		title={t(panelOpen ? 'experience.hideCustomization' : 'experience.showCustomization')}
 		onclick={onpanel}><PanelIcon size={20} aria-hidden="true" /></button
 	>
 {/snippet}
@@ -318,11 +310,12 @@
 			{#if panelSide === 'left'}{@render panelToggle()}{/if}
 			<h1 class="sr">{name}</h1>
 			<button
-				class="name-menu project-btn"
+				class="name-menu project-btn bu-action"
 				{@attach contextMenu(oncharacteractions)}
 				popovertarget="project-menu"
 				aria-haspopup="menu"
 				data-trail="toolbar.characterMenu"
+				disabled={!m}
 				onclick={() => void refreshProjects()}
 				><span class="name-line"
 					><span class="name-text"><CharacterName id={doc.id} {name} /></span>
@@ -332,28 +325,30 @@
 							.map(displayMessage)
 							.join(' · ')}</span
 					>{/if}</button
-			>{:else}<span class="brand"><PersonStanding size={20} />PixelDoll</span><span
-				class="brand-divider"
-				aria-hidden="true"
-			></span>
-			<h1 class="screen-title">{t('common.characters')}</h1>
-			<span class="screen-count num"
-				><span aria-hidden="true">{formatNumber(characterCount)}</span><span class="sr"
-					>{t('toolbar.characterCount', {
-						count: characterCount,
-						n: formatNumber(characterCount)
-					})}</span
-				></span
-			>{/if}
+			>
+		{:else}
+			<h1 class="sr">{t('common.characters')}</h1>
+			<button
+				class="identity bu-action"
+				type="button"
+				data-trail="toolbar.about"
+				aria-haspopup="dialog"
+				aria-label={t('settings.about')}
+				title={`v${__APP_VERSION__}${
+					PRE_RELEASE && !import.meta.env.DEV ? ` · ${t('versionRow.preRelease')}` : ''
+				}\n${t('settings.about')}`}
+				onclick={() => openSettings('about')}
+			>
+				<span class="app-mark" aria-hidden="true"><PersonStanding size={20} /></span>
+				<span class="brand">
+					<span class="name-line"><span class="name-text brand-name">PixelDoll</span></span>
+				</span>
+			</button>
+		{/if}
 	</div>
 	{#if experience.screen === 'studio'}
 		<!-- A view switch over one stage, not tabs with panels: pressed toggle buttons. -->
-		<div
-			class="view-modes"
-			role="group"
-			aria-label={t('toolbar.characterView')}
-			{@attach centerOnStage}
-		>
+		<div class="view-modes" role="group" aria-label={t('toolbar.characterView')}>
 			{#each VIEWS as [id, labelKey, Icon] (id)}
 				{@const label = t(labelKey)}
 				<button
@@ -364,6 +359,7 @@
 					aria-controls="world-stage"
 					aria-label={label}
 					title={label}
+					disabled={!m}
 					onpointerdown={(event) => (activationPointer = event.pointerType)}
 					onclick={(event) => changeMode(id, event)}
 					><span class="bu-tab-label"
@@ -551,6 +547,46 @@
 </div>
 
 <style>
+	/* The identity opens Settings' About page: a standard quiet Bronze button, sized around the mark and one label
+	   instead of the header's padded action. More specific than the header's .bu-action sizing, so the icon and text
+	   keep their positions. */
+	.experience-header .identity {
+		display: flex;
+		align-items: center;
+		justify-content: flex-start;
+		gap: 4px;
+		min-width: 0;
+		max-width: 100%;
+		min-height: 44px;
+		padding: 0;
+		text-align: left;
+	}
+	.identity:focus-visible {
+		outline: 2px solid var(--bu-focus);
+		outline-offset: 2px;
+	}
+	.app-mark {
+		display: grid;
+		flex: 0 0 44px;
+		min-height: 44px;
+		place-items: center;
+	}
+	.brand {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		/* The name menu's inset, so the app name starts where a character's name does. On phones the identity's gap
+		   supplies it instead, as it does beside the back button. */
+		padding: 0 4px;
+	}
+	:global(.phone-layout) .brand {
+		padding-inline: 0;
+	}
+	@media (max-width: 360px) {
+		.experience-header .identity {
+			gap: 0;
+		}
+	}
 	.row > :global(svg:first-child) {
 		flex: none;
 	}

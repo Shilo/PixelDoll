@@ -111,8 +111,8 @@ components:
   item-tile:
     textColor: "{colors.text}"
     rounded: "{rounded.control}"
-    padding: "6px 6px 9px"
-    height: "112px"
+    padding: "4px"
+    height: "102px"
   item-tile-selected:
     textColor: "{colors.accent}"
     rounded: "{rounded.control}"
@@ -203,7 +203,7 @@ A warm neutral palette (charcoal and parchment) with one bronze accent and four 
 
 ### Hierarchy
 
-- **Display** (Georgia 400, 1.15): the character's name in the top bar's name menu, 20px (18px on phones), and the Characters title in the bar, 19px (17px on phones). New character uses `clamp(28px, 2.3vw, 40px)` on desktop and 28px in the phone layout.
+- **Display** (Georgia 400, 1.15): the character's name in the top bar's name menu and the PixelDoll name on Characters, 20px (18px on phones, 16px at 360px and below). New character uses `clamp(28px, 2.3vw, 40px)` on desktop and 28px in the phone layout.
 - **Headline** (Georgia 400, 1.2): the selected character's name below the Characters stage, 30px (24px on phones).
 - **Title / headings** (Segoe UI, sized per component): 14px weight 600 sticky section headers in Wardrobe and Colors ("Head", "Character") and 18px standard dialog headings ("Export"). Panels have no title rows.
 - **Body** (Segoe UI 400, 16px, 1.4): tab labels, item names and form text in panels. The app does not load Bronze's base stylesheet; its own default is 14px with a 1.4 line height. Inputs stay at 16px or larger so phones do not zoom.
@@ -224,12 +224,13 @@ A warm neutral palette (charcoal and parchment) with one bronze accent and four 
 - **One geometry source.** `app/src/studio/experience/geometry.ts` computes margins, header, rail, sheet, stage, the character's feet and the world placement for every size; CSS receives them as custom properties on `.experience`, and the actor canvas, cast and toasts read the same numbers.
 - **Margins and header.** Side margins are 16px on phones (600px wide or less), 20px under 1100px, 24px on desktop and 32px from 1920px. The header sits 8px from the top on phones and short landscape and 12px otherwise, in a 44px row (48px elsewhere). Touch targets stay 44px.
 - **Top bar (Customize).** Back icon, then the name menu (Georgia name, chevron and the facts line); the prompt with Copy prompt, rename and the other character actions live in that menu. The view tabs are underline tabs centered in the bar (icons only under 1000px). Then Undo, Redo, Share and Export (with text from 1100px, icons below), Activity while jobs run, Full screen and More. On phones (600px and below) Redo and Share move into More so the name stays readable (Share's popover then points at More); Undo follows up to 360px. Random look lives in Wardrobe's Equipped header. Export and Full screen always stay on the bar.
-- **Top bar (Characters).** "PixelDoll | Characters" with the character count, then New character, Full screen and More. New character stays in the header while the list scrolls and shows only a plus icon on phones. It opens Create from scratch…, Import from device… and Import from PixelLab…. Device and PixelLab imports have separate dialogs without source tabs. Neither screen has a left identity block.
+- **Top bar (Characters).** The PixelDoll mark occupies the Customize back button's position, with the app name and muted build version in the name menu's display and facts styles. The whole identity is a button that opens Settings' About page. The version hides where the facts line hides (under 900px wide or 540px tall), and development builds carry the `-dev` suffix. New character, Full screen and More stay in the header while the list scrolls. New character shows only a plus icon on phones and opens Create from scratch…, Import from device… and Import from PixelLab…. Device and PixelLab imports have separate dialogs without source tabs.
 - **Desktop columns.** The right column is `clamp(340px, 24vw, 420px)` from 1100px wide, 320px from 900px and 300px below. It starts 12px under the header (4px in short landscape) and ends one margin from the bottom. The stage is everything left of it, and toasts center over it (over the whole width in short landscape).
 - **Character size.** The largest whole-device-pixel scale that fills 75% of the free stage height (header to playback bar) on Customize and about 60% on Characters, at most 62% of the stage width. The feet sit 14px above the playback bar in every view.
 - **Bottom sheet.** Phones (760px wide or less) and portrait tablets (1024px wide or less) use a bottom sheet of `clamp(45% of the height, 240px, height - 250px)` with a decorative handle, and the view tabs float under the bar as an icon row. On Characters the cast list starts at 60% of the height. Short landscape (540px tall or less) keeps the side rail. A phone too short for a 200px sheet (a phone held sideways) moves the panel beside the stage when a 200px stage still fits; otherwise the sheet keeps 200px when the stage still fits above it, and hides until the window grows when it does not (never a 1-199px sheet).
 - **Panel.** Full-width underline tabs Wardrobe, Colors, Outfits and Moves, with no title rows below them. Wardrobe and Colors are each one continuous list with sticky section headers; Outfits ends with a "Save current look" row and Moves with "Add a move".
-- **Equipment grid.** At most four columns of tiles at least 88px wide (84px on phones), up to 112px tall, with 8px gaps.
+- **Equipment grid.** At most four columns of tiles at least 88px wide (92px in the bottom sheet), 102px tall, with 8px gaps.
+- **Wardrobe tile captions.** The tile has 4px padding and a 78px square art box. At the default font size, captions use 10px type and 12px lines, with 14.5px lines for captions containing diacritics. The caption row and line height scale with the font. The caption box aligns to the bottom of the tile, and wrapped names extend into the art. A 3px stroke behind item text uses the opaque Bronze surface at rest, the selected tile color when worn, and the Bronze press tint while held down. Draft tiles and items with active jobs place their status on the upper line.
 - **New character.** A full-screen form: four columns on wide desktop (size guide, appearance, body geometry, directions), three at 1250px, two at 1000px, stacked on phones. Cost and Create stay in the action footer.
 - **Key scene breakpoints:** 360, 400, 600, 760, 900, 1000, 1024 (portrait), 1100 and 1920px wide; 540px tall. The creator also uses 1250px wide and 500px tall.
 - **Spacing rhythm.** Bronze steps of 4, 8, 12, 16, 20, 24 and 32px, with gaps of 8 to 16px inside panels.
@@ -287,6 +288,7 @@ Each color choice is a small 44×24px rounded chip showing the whole ramp from s
 ### Inputs / Fields
 
 - **Style:** surface fill, 1px border, 8px corners, 44px minimum height, 16px text, muted placeholder.
+- **Search.** The placeholder shows the full count of entries available to search. The input's accessible name identifies the list.
 - **Focus:** 2px bronze outline. **Invalid:** danger border with a 3px danger stripe on the left. **Read-only:** dashed border.
 - **Selects:** native selects with Bronze picker styling where the browser supports it.
 - **Choice groups:** option buttons (body size, direction presets, export formats) use bronze border, bronze text and selected background when chosen.

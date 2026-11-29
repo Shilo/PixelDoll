@@ -536,6 +536,8 @@ async function expectGenerationTileGeometry(tile: Locator, running = true) {
 			time = element.querySelector('.generation-time')!,
 			ring = element.querySelector('.generation-ring')?.getBoundingClientRect(),
 			percent = element.querySelector('.generation-percent')?.getBoundingClientRect();
+		const art = element.querySelector('.tile-art')!.getBoundingClientRect(),
+			draftArt = element.querySelector('.generation-artwork')!.getBoundingClientRect();
 		const line = (node: Element) => {
 			const box = node.getBoundingClientRect(),
 				style = getComputedStyle(node);
@@ -555,6 +557,8 @@ async function expectGenerationTileGeometry(tile: Locator, running = true) {
 		return {
 			height: rect.height,
 			width: rect.width,
+			artSize: [art.width, art.height],
+			draftArtSize: [draftArt.width, draftArt.height],
 			emptyHeight: emptyRect.height,
 			emptyWidth: emptyRect.width,
 			left: rect.left,
@@ -587,6 +591,7 @@ async function expectGenerationTileGeometry(tile: Locator, running = true) {
 	expect(bounds.height).toBe(102);
 	expect(bounds.height).toBe(bounds.emptyHeight);
 	expect(bounds.width).toBeCloseTo(bounds.emptyWidth, 1);
+	expect(bounds.draftArtSize).toEqual(running ? [12, 12] : bounds.artSize);
 	for (const line of [bounds.name, bounds.time]) {
 		expect(line.height).toBeCloseTo(line.lineHeight, 1);
 		expect(line.whiteSpace).toBe('nowrap');
@@ -711,6 +716,10 @@ test('Settings About opens a page with build details and copies them', async ({ 
 		.baseURL!;
 	await page.goto(dev);
 	await page.setViewportSize({ width: 844, height: 390 });
+	const devTitle = await page.locator('.identity').getAttribute('title');
+	expect(devTitle).toMatch(/^v\d+\.\d+\.\d+-dev/);
+	expect(devTitle).toContain('\n');
+	expect(devTitle).toContain('About');
 	await openSettings();
 	await expect(settings.getByRole('button', { name: 'Back to Settings', exact: true })).toHaveCount(
 		0
@@ -2177,7 +2186,9 @@ test('studio demo: list search appears only when a panel overflows and filters w
 	// Wardrobe already has more rows than a glance, so its field shows without help.
 	const wardrobe = page.getByRole('searchbox', { name: 'Search wardrobe', exact: true });
 	await expect(wardrobe).toBeVisible();
-	await expect(wardrobe).toHaveAttribute('placeholder', 'Search');
+	const wardrobeTotal = await page.locator('#wardrobe-list .item-tile[data-tile]').count();
+	expect(wardrobeTotal).toBeGreaterThan(1);
+	await expect(wardrobe).toHaveAttribute('placeholder', `Search (${wardrobeTotal})`);
 	await wardrobe.fill('wizard');
 	await expect(page.getByRole('button', { name: /^Wizard hat(,|$)/ })).toHaveCount(1);
 	await expect(page.getByRole('button', { name: /^Steel helmet(,|$)/ })).toHaveCount(0);
@@ -2188,6 +2199,7 @@ test('studio demo: list search appears only when a panel overflows and filters w
 	await expect(page.getByRole('button', { name: /^Steel helmet(,|$)/ })).toHaveCount(1);
 	await wardrobe.fill('nothing matches this');
 	await expect(page.getByText('No matching items', { exact: true })).toBeVisible();
+	await expect(wardrobe).toHaveAttribute('placeholder', `Search (${wardrobeTotal})`);
 	await page.getByRole('button', { name: 'Clear search', exact: true }).click();
 	await expect(wardrobe).toHaveValue('');
 	await expect(page.getByRole('button', { name: /^Wizard hat(,|$)/ })).toHaveCount(1);
@@ -2213,9 +2225,16 @@ test('studio demo: list search appears only when a panel overflows and filters w
 	await page.getByRole('button', { name: 'Clear search', exact: true }).click();
 
 	// Short panels stay uncluttered until their content scrolls.
-	for (const [tab, label, query, kept, hidden] of [
-		['Outfits', 'Search outfits', 'base', '^Base only', '^Adventurer'],
-		['Moves', 'Search moves', 'walk', '^Walk', '^Cross punch']
+	for (const [tab, label, rows, query, kept, hidden] of [
+		[
+			'Outfits',
+			'Search outfits',
+			'[data-trail="outfits.apply"]',
+			'base',
+			'^Base only',
+			'^Adventurer'
+		],
+		['Moves', 'Search moves', '.move-row', 'walk', '^Walk', '^Cross punch']
 	] as const) {
 		await equipmentMode(page, tab);
 		const search = page.getByRole('searchbox', { name: label, exact: true });
@@ -2225,10 +2244,13 @@ test('studio demo: list search appears only when a panel overflows and filters w
 			(element as HTMLElement).style.maxHeight = '40px';
 		});
 		await expect(search).toBeVisible();
-		await expect(search).toHaveAttribute('placeholder', 'Search');
+		const total = await list.locator(rows).count();
+		expect(total).toBeGreaterThan(1);
+		await expect(search).toHaveAttribute('placeholder', `Search (${total})`);
 		await search.fill(query);
 		await expect(list.getByRole('button', { name: new RegExp(kept) })).toHaveCount(1);
 		await expect(list.getByRole('button', { name: new RegExp(hidden) })).toHaveCount(0);
+		await expect(search).toHaveAttribute('placeholder', `Search (${total})`);
 		await search.press('Escape');
 		await expect(search).toHaveValue('');
 	}
@@ -2239,6 +2261,9 @@ test('studio demo: list search appears only when a panel overflows and filters w
 		(list as HTMLElement).style.maxHeight = '80px';
 	});
 	await expect(colors).toBeVisible();
+	const colorTotal = await page.locator('.color-sections [data-owner]').count();
+	expect(colorTotal).toBeGreaterThan(1);
+	await expect(colors).toHaveAttribute('placeholder', `Search (${colorTotal})`);
 	await colors.fill('helmet');
 	await expect(page.getByRole('heading', { name: 'Steel helmet', exact: true })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Leather vest', exact: true })).toHaveCount(0);
@@ -2248,6 +2273,7 @@ test('studio demo: list search appears only when a panel overflows and filters w
 	await expect(page.getByRole('heading', { name: 'Red cape', exact: true })).toHaveCount(0);
 	await colors.fill('nothing matches this');
 	await expect(page.getByText('No matching colors', { exact: true })).toBeVisible();
+	await expect(colors).toHaveAttribute('placeholder', `Search (${colorTotal})`);
 	await colors.fill('');
 
 	// An empty States list has nothing to search.
@@ -2552,6 +2578,7 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	await page.screenshot({ path: test.info().outputPath('add-slot-320-light.png') });
 	await addSheet.getByRole('button', { name: 'Close', exact: true }).click();
 	const disclosure = page.getByRole('button', { name: /^Not shown \d+$/ });
+	const disclosureHead = list.locator('.not-shown > .bu-section-head');
 	const hiddenShortcut = page.getByRole('button', { name: 'Not shown, 6 slots', exact: true });
 	const footer = page.locator('.slot-rail-footer');
 	await expect(footer.locator('.slot-add')).toHaveCount(1);
@@ -2577,7 +2604,7 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
 	await expect(hiddenShortcut).toBeFocused();
 	await expect(hiddenShortcut).toHaveAttribute('aria-current', 'true');
-	await expect(disclosure).toHaveAttribute('data-current');
+	await expect(disclosure).toHaveAttribute('data-active');
 	await expect(disclosure.locator('.bu-section-title')).toHaveCSS(
 		'color',
 		await hiddenShortcut
@@ -2587,9 +2614,27 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	await expect(hiddenShortcut).toHaveAttribute('tabindex', '0');
 	await expect(page.locator('.slot-rail [aria-current="true"]')).toHaveCount(1);
 	await expect(page.locator('.slot-rail [tabindex="0"]')).toHaveCount(1);
+	const listY = (await list.boundingBox())!.y;
+	const disclosureY = (await disclosure.boundingBox())!.y;
+	expect(disclosureY - listY).toBeGreaterThanOrEqual(5);
+	await list.evaluate((element) => (element.scrollTop += 16));
+	expect(Math.abs((await disclosure.boundingBox())!.y - disclosureY)).toBeLessThanOrEqual(1);
 	await disclosure.click();
 	await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
 	await expect(hiddenShortcut).toHaveAttribute('aria-current', 'true');
+	const note = list.locator('.not-shown-note');
+	await expect(note).toBeHidden();
+	await list.evaluate((element) => {
+		element.scrollTop = element.scrollHeight;
+	});
+	expect(Math.abs((await disclosureHead.boundingBox())!.y - listY)).toBeLessThanOrEqual(1);
+	expect(Math.abs((await disclosure.boundingBox())!.y - disclosureY)).toBeLessThanOrEqual(1);
+	await expect(disclosure).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
+	const reopened = (await disclosure.boundingBox())!;
+	expect(Math.abs(reopened.y - disclosureY)).toBeLessThanOrEqual(1);
+	expect((await note.boundingBox())!.y).toBeGreaterThanOrEqual(reopened.y + reopened.height);
 	await list.evaluate((element) => {
 		element.scrollTop = element.querySelector<HTMLElement>(
 			'section[data-own]:last-of-type'
@@ -2603,14 +2648,12 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	await expect(hiddenShortcut).toHaveAttribute('aria-current', 'true');
 	await hiddenShortcut.click();
 	await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
-	const note = list.locator('.not-shown-note');
 	expect(await note.evaluate((element) => element.clientHeight)).toBeLessThanOrEqual(
 		await note.evaluate((element) => Math.ceil(parseFloat(getComputedStyle(element).lineHeight)))
 	);
 	await expect(disclosure.locator('svg').first()).toHaveClass(/lucide-eye-off/);
 	await expect(disclosure.locator('svg').last()).toHaveClass(/not-shown-chevron/);
-	const disclosureY = (await disclosure.boundingBox())!.y;
-	expect(Math.abs(disclosureY - (await list.boundingBox())!.y)).toBeLessThanOrEqual(1);
+	expect(Math.abs((await disclosureHead.boundingBox())!.y - listY)).toBeLessThanOrEqual(1);
 	await expect(disclosure).toHaveJSProperty(
 		'offsetWidth',
 		await list.locator('.not-shown').evaluate((element) => element.clientWidth)
@@ -2849,7 +2892,7 @@ test('studio demo: slot header dragging and not-shown restoration are tolerant a
 	};
 	// An empty slot dropped on Not shown hides, like Hide slot in its menu.
 	await dragToNotShown('off_hand');
-	await expect(page.locator('.not-shown-toggle')).toHaveAttribute('data-current', 'true');
+	await expect(page.locator('.not-shown-toggle')).toHaveAttribute('data-active', 'true');
 	await page.mouse.up();
 	await expect.poll(keys).toEqual(original.filter((key) => key !== 'off_hand'));
 	await page.locator('.header-undo').click();
@@ -2860,7 +2903,7 @@ test('studio demo: slot header dragging and not-shown restoration are tolerant a
 			element.querySelector<HTMLElement>('[data-group="main_hand"]')!.offsetTop - 40;
 	});
 	await dragToNotShown('main_hand');
-	await expect(page.locator('.not-shown-toggle')).not.toHaveAttribute('data-current');
+	await expect(page.locator('.not-shown-toggle')).not.toHaveAttribute('data-active');
 	await page.mouse.up();
 	await expect(page.locator('.toast')).toContainText('Only empty slots can be hidden.');
 	expect(await keys()).toEqual(original);
@@ -3134,6 +3177,25 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	const wardrobeList = page.locator('#wardrobe-list');
 	await wardrobeList.evaluate((list) => list.scrollTo({ top: 0, behavior: 'instant' }));
 	const headCell = equipped.getByRole('button', { name: 'Head: Wizard hat', exact: true });
+	// An Equipped cell is an ordinary Wardrobe item tile at its compact size: the same art fitting, inset and caption.
+	const tileLayout = (tile: import('@playwright/test').Locator) =>
+		tile.evaluate((element) => {
+			const art = element.querySelector('.bu-tile-art canvas')!.getBoundingClientRect();
+			const caption = getComputedStyle(element.querySelector('.tile-caption')!);
+			const style = getComputedStyle(element);
+			return {
+				aspect: Math.round((art.width / art.height) * 100) / 100,
+				fits: art.width <= element.clientWidth && art.height <= element.clientHeight,
+				padding: style.padding,
+				font: caption.fontSize,
+				line: caption.lineHeight,
+				clamp: getComputedStyle(element.querySelector('.bu-tile-label')!).webkitLineClamp
+			};
+		});
+	const hatTile = page
+		.locator('.equipment-scroll section[data-group="head"]')
+		.locator('[data-tile="hat_wizard"]');
+	expect(await tileLayout(headCell)).toEqual(await tileLayout(hatTile));
 	await headCell.click();
 	const slotPicker = page.getByRole('dialog', { name: 'Head items', exact: true });
 	// Picker tiles are named like their Wardrobe tiles, statuses (missing frames) included.
@@ -6634,25 +6696,98 @@ test('long item and outfit names leave wardrobe controls inside the desktop side
 	await expect(page.locator('.world-actors').first()).toBeVisible();
 	const name =
 		'Polished copper clockwork adventurer ceremonial full helmet with a very long descriptive name';
-	await page.evaluate((name) => {
-		const s = (
-			window as unknown as { __studio: { ui: { playing: boolean }; store: { project: any } } }
-		).__studio;
-		s.ui.playing = false;
-		const p = s.store.project,
-			head = p.manifest.items.find((i: { slot: string }) => i.slot === 'head');
-		s.store.project = {
-			...p,
-			manifest: {
-				...p.manifest,
-				items: p.manifest.items.map((i: { id: string }) => (i.id === head.id ? { ...i, name } : i)),
-				presets: p.manifest.presets.map((v: object, n: number) => (n === 0 ? { ...v, name } : v))
-			}
-		};
-	}, name);
+	const accentedName = 'Calça Ắnh ÁÉÂÏ̈ with a long two-line embroidered pattern';
+	await page.evaluate(
+		({ name, accentedName }) => {
+			const s = (
+				window as unknown as { __studio: { ui: { playing: boolean }; store: { project: any } } }
+			).__studio;
+			s.ui.playing = false;
+			const p = s.store.project;
+			const [head, otherHead] = p.manifest.items.filter((i: { slot: string }) => i.slot === 'head');
+			s.store.project = {
+				...p,
+				manifest: {
+					...p.manifest,
+					items: p.manifest.items.map((i: { id: string }) => {
+						if (i.id === head.id) return { ...i, name };
+						if (i.id === otherHead.id) return { ...i, name: accentedName };
+						return i;
+					}),
+					presets: p.manifest.presets.map((v: object, n: number) => (n === 0 ? { ...v, name } : v))
+				}
+			};
+		},
+		{ name, accentedName }
+	);
 	const wear = page.locator('.equipment-scroll').getByRole('button', { name, exact: true });
 	await expect(wear).toBeVisible();
 	await expect(wear).toHaveAttribute('aria-pressed', 'true');
+	const tileLayout = await wear.evaluate((tile) => {
+		const empty = tile.closest('.slot-tiles')!.querySelector('.item-tile[data-variant="empty"]')!;
+		const layout = (button: Element) => {
+			const box = button.getBoundingClientRect(),
+				label = button.querySelector('.bu-tile-label')!,
+				text = label.getBoundingClientRect(),
+				style = getComputedStyle(label),
+				art = button.querySelector('.tile-art')!.getBoundingClientRect();
+			return {
+				lines: text.height / parseFloat(style.lineHeight),
+				lineHeight: parseFloat(style.lineHeight),
+				strokeWidth: style.getPropertyValue('-webkit-text-stroke-width'),
+				strokeColor: style.getPropertyValue('-webkit-text-stroke-color'),
+				paintOrder: style.paintOrder,
+				tileColor: getComputedStyle(button).backgroundColor,
+				clearance: text.top - art.bottom,
+				height: box.height,
+				artSize: [art.width, art.height],
+				insets: [text.left - box.left, box.right - text.right, box.bottom - text.bottom]
+			};
+		};
+		return { item: layout(tile), empty: layout(empty) };
+	});
+	expect(tileLayout.item.lines).toBe(2);
+	expect(tileLayout.empty.lines).toBe(1);
+	expect(tileLayout.item.lineHeight).toBe(12);
+	expect(tileLayout.item.clearance).toBe(-10);
+	expect(tileLayout.empty.clearance).toBe(2);
+	expect(tileLayout.item.strokeWidth).toBe('3px');
+	expect(tileLayout.item.strokeColor).toBe(tileLayout.item.tileColor);
+	expect(tileLayout.item.paintOrder).toMatch(/^stroke\b/);
+	expect(tileLayout.empty.strokeWidth).toBe('0px');
+	expect(tileLayout.item.height).toBe(tileLayout.empty.height);
+	expect(tileLayout.item.artSize).toEqual(tileLayout.empty.artSize);
+	expect(tileLayout.item.insets).toEqual([5, 5, 5]);
+	expect(tileLayout.empty.insets).toEqual(tileLayout.item.insets);
+	const accented = page.locator('.equipment-scroll .item-tile').filter({ hasText: accentedName });
+	await expect(accented.locator('.bu-tile-label')).toHaveCSS('line-height', '14.5px');
+	await expect(accented).toHaveCSS('height', `${tileLayout.item.height}px`);
+	const optionsIcon = wear.locator('xpath=..').locator('.tile-more svg');
+	await expect(optionsIcon).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+	await expect(optionsIcon).toHaveCSS('border-radius', '0px');
+	const label = wear.locator('.bu-tile-label');
+	const checkPressOutline = async () => {
+		await page.mouse.move(0, 0);
+		const stroke = await label.evaluate((el) => getComputedStyle(el).webkitTextStrokeColor);
+		await wear.hover();
+		await expect(label).toHaveCSS('-webkit-text-stroke-color', stroke);
+		await page.mouse.down();
+		try {
+			await expect(wear).toHaveCSS('background-image', /^linear-gradient/);
+			await expect(label).not.toHaveCSS('-webkit-text-stroke-color', stroke);
+		} finally {
+			await page.mouse.move(0, 0);
+			await page.mouse.up();
+		}
+		await expect(label).toHaveCSS('-webkit-text-stroke-color', stroke);
+	};
+	await checkPressOutline();
+	const largerFont = await page.addStyleTag({ content: 'html { font-size: 30px !important; }' });
+	await expect(wear.locator('.bu-tile-label')).toHaveCSS('font-size', '20px');
+	await expect(wear.locator('.bu-tile-label')).toHaveCSS('height', '48px');
+	await expect(accented.locator('.bu-tile-label')).toHaveCSS('height', '58px');
+	await expect(wear).toHaveCSS('height', `${tileLayout.item.height + 12}px`);
+	await largerFont.evaluate((style) => (style as HTMLStyleElement).remove());
 	const dimensions = await page.locator('.equipment-rail').evaluate((side) => {
 		const box = side.getBoundingClientRect();
 		// The outer rail permits the documented 8px focus/swatch paint overflow.
@@ -6684,6 +6819,7 @@ test('long item and outfit names leave wardrobe controls inside the desktop side
 		.getByRole('button', { name: 'Empty head', exact: true })
 		.click();
 	await expect(wear).toHaveAttribute('aria-pressed', 'false');
+	await checkPressOutline();
 	await equipmentMode(page, 'Outfits');
 	const saved = page.locator('.outfits .row').filter({ hasText: name });
 	await expect(saved).toBeVisible();
@@ -7798,7 +7934,6 @@ test('reload restores failed create, move and setup for review without paid subm
 		localStorage.setItem('pixeldoll.locale', 'fr');
 	});
 	await page.reload();
-	await page.locator('.customize-action').click();
 	await expect(page.locator('.world-actors').first()).toBeVisible();
 	await page.evaluate(() => {
 		(window as unknown as { __studio: { ui: { sheet: string } } }).__studio.ui.sheet = 'move';
@@ -11114,6 +11249,15 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	);
 	await pickerConnect.getByRole('button', { name: 'Close', exact: true }).click();
 	await equipmentMode(page, 'States');
+	const states = page.getByRole('searchbox', { name: 'Search states', exact: true });
+	await page.locator('.panel-stack > .panel-list').evaluate((list) => {
+		(list as HTMLElement).style.maxHeight = '40px';
+	});
+	await expect(states).toHaveAttribute('placeholder', 'Search (1)');
+	await states.fill('nothing matches this');
+	await expect(page.getByText('No matching states', { exact: true })).toBeVisible();
+	await expect(states).toHaveAttribute('placeholder', 'Search (1)');
+	await states.press('Escape');
 	await page.getByRole('button', { name: 'More actions for Standing', exact: true }).click();
 	await expect(page.getByRole('menuitem', { name: /^Rename/ })).toBeVisible();
 	// Item drawing lives in the State's window, and Standing never needs it.
@@ -12643,10 +12787,13 @@ test('item tiles open their own menu by ⋮, right-click and Shift+F10, and Esca
 	// A press on a tile while the menu is open only dismisses the menu: it never also wears or takes off that tile.
 	const helmet = head.getByRole('button', { name: /^Steel helmet(,|$)/ });
 	const helmetWorn = (await helmet.getAttribute('aria-pressed'))!;
+	// Center the tile first so neither the sticky Head header nor the menu anchored beside it covers its press.
+	await helmet.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+	await page.mouse.move(0, 0);
 	await more.click();
 	await expect.poll(() => menuOpen(page)).toBe(true);
 	await expect(items.first()).toBeFocused();
-	await helmet.click();
+	await helmet.click({ position: { x: 8, y: 8 } });
 	await expect.poll(() => menuOpen(page)).toBe(false);
 	await expect(helmet).toHaveAttribute('aria-pressed', helmetWorn);
 	// The next press acts as usual (pressed twice, so the outfit is unchanged).
@@ -13106,8 +13253,6 @@ for (const width of [1280, 390])
 		await equipmentMode(page, 'Wardrobe');
 		await atTop();
 		await page.reload();
-		await expect(page.locator('.customize-action')).toBeEnabled({ timeout: 20_000 });
-		await page.locator('.customize-action').click();
 		await atTop();
 	});
 
@@ -13207,6 +13352,7 @@ test('explicit item opens reveal shared IDs and quiet refresh keeps the selected
 test('Wardrobe lands on a category picked while closed and reveals tiles below the sticky header', async ({
 	page
 }, info) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.addInitScript(() => {
 		localStorage.setItem('pixeldoll.agentKey', 'off');
 		localStorage.setItem(
@@ -13221,6 +13367,46 @@ test('Wardrobe lands on a category picked while closed and reveals tiles below t
 		page,
 		info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
 	);
+	const list = page.locator('#wardrobe-list');
+	const rail = page.getByRole('navigation', { name: 'Equipment slots', exact: true });
+	const railButtons = rail.locator('[data-rail]');
+	const keys = await railButtons.evaluateAll((buttons) =>
+		buttons.map((button) => button.getAttribute('data-rail'))
+	);
+	const atTop = (key: string | null, sticky = false) =>
+		list.evaluate(
+			(element, { key, sticky }) => {
+				const group = element.querySelector<HTMLElement>(`[data-group="${key}"]`)!;
+				const bar = group.querySelector('.bu-section-head')!;
+				const view = element.getBoundingClientRect();
+				const top = bar.getBoundingClientRect().top;
+				return (
+					Math.abs(top - view.top) <= 1 &&
+					(!sticky || group.getBoundingClientRect().top < top - 8) &&
+					Array.from(bar.querySelectorAll('button')).every((button) => {
+						const bounds = button.getBoundingClientRect();
+						return (
+							bounds.top >= view.top + 5 &&
+							bounds.left >= view.left &&
+							bounds.right <= view.left + element.clientWidth + 1
+						);
+					})
+				);
+			},
+			{ key, sticky }
+		);
+	await expect(list).toHaveJSProperty('scrollTop', 0);
+	expect(await atTop(keys[0]), 'first header at rest').toBe(true);
+	for (const [index, key] of keys.entries()) {
+		const shortcut = railButtons.nth(index);
+		await shortcut.click();
+		await expect(shortcut).toHaveAttribute('aria-current', 'true');
+		expect(await atTop(key), `${key} after rail navigation`).toBe(true);
+		await list.evaluate((element) => (element.scrollTop += 16));
+		expect(await atTop(key, true), `${key} while scrolling`).toBe(true);
+	}
+	await railButtons.first().click();
+	await expect(list).toHaveJSProperty('scrollTop', 0);
 	await equipmentGroup(page, 'Back');
 	await equipmentMode(page, 'Colors');
 	// Another view (a review, a missing-frames link) picks a category while the Wardrobe is closed.
@@ -13229,11 +13415,9 @@ test('Wardrobe lands on a category picked while closed and reveals tiles below t
 		s.ui.group = 'main_hand';
 		s.ui.tab = 'wardrobe';
 	});
-	const list = page.locator('#wardrobe-list');
 	const top = async (name: string) =>
 		(await section(page, name).boundingBox())!.y - (await list.boundingBox())!.y;
 	await expect.poll(() => top('Main hand')).toBeLessThan(4);
-	const rail = page.getByRole('navigation', { name: 'Equipment slots', exact: true });
 	await expect(rail.getByRole('button', { name: /^Main hand\b/ })).toHaveAttribute(
 		'aria-current',
 		'true'
@@ -13581,7 +13765,7 @@ test('Fix frames: download, edit, review, replace, Undo and Restore for an item 
 	await importPng(await edit(3 * 64 + 31, 12));
 	await review.getByRole('button', { name: /^Replace 1 frame/ }).click();
 	await page.reload();
-	await page.getByRole('button', { name: 'Customize Adventurer copy' }).first().click();
+	await expect(page.locator('.name-text')).toHaveText('Adventurer copy');
 	await page.getByRole('button', { name: 'More options for Steel helmet' }).click();
 	await page.getByRole('menuitem', { name: /^View and edit/ }).click();
 	const itemPane = page.locator('dialog.item-detail[open]');
@@ -13694,4 +13878,92 @@ test('a deleted item comes back from the notice, the history and the Trash after
 	await expect(page.getByText('Restored Red cape')).toBeVisible();
 	await settings.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(tile()).toHaveCount(1);
+});
+
+test('studio demo: Not shown keeps its header steady while toggling', async ({
+	context,
+	page
+}, info) => {
+	const finish = await demoGuard(context);
+	await page.addInitScript(() => {
+		localStorage.setItem('pixeldoll.agentKey', 'off');
+		localStorage.setItem('pixeldoll.visited', '1');
+	});
+	await openDemo(page);
+	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+	const list = page.locator('#wardrobe-list');
+	const toggle = page.getByRole('button', { name: /^Not shown \d+$/ });
+	await expect(toggle).toBeVisible();
+	const settle = () =>
+		page.evaluate(
+			() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+		);
+	const measure = () =>
+		list.evaluate((element) => {
+			const wrap = element.querySelector<HTMLElement>('.not-shown')!;
+			const spacer = element.querySelector<HTMLElement>('.list-spacer')!;
+			const head = wrap.querySelector<HTMLElement>('.bu-section-head')!;
+			const button = wrap.querySelector<HTMLElement>('.not-shown-toggle')!;
+			const title = wrap.querySelector<HTMLElement>('.bu-section-title')!;
+			const box = (target: Element) => {
+				const rect = target.getBoundingClientRect();
+				return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+			};
+			const view = element.getBoundingClientRect();
+			return {
+				expanded: button.getAttribute('aria-expanded'),
+				content: wrap.getBoundingClientRect().height + spacer.getBoundingClientRect().height,
+				head: box(head),
+				button: box(button),
+				title: box(title),
+				view: box(element),
+				contentRight: view.left + element.clientWidth
+			};
+		});
+	const steady = (
+		before: Awaited<ReturnType<typeof measure>>,
+		after: Awaited<ReturnType<typeof measure>>
+	) => {
+		for (const part of ['head', 'button', 'title'] as const)
+			for (const field of ['x', 'y', 'width', 'height'] as const)
+				expect(
+					Math.abs(after[part][field] - before[part][field]),
+					`${part}.${field} while toggling`
+				).toBeLessThanOrEqual(0.01);
+		expect(after.button.x + after.button.width).toBeLessThanOrEqual(after.contentRight + 0.5);
+	};
+	for (const size of [
+		{ width: 393, height: 853 },
+		{ width: 1280, height: 720 }
+	]) {
+		await page.setViewportSize(size);
+		await settle();
+		// Start collapsed and pinned at the top of the list, where the disclosure used to slip.
+		if ((await toggle.getAttribute('aria-expanded')) === 'true') {
+			await toggle.click();
+			await settle();
+		}
+		await list.evaluate((element) => {
+			element.scrollTop = element.querySelector<HTMLElement>('.not-shown')!.offsetTop;
+		});
+		await settle();
+		const collapsed = await measure();
+		expect(collapsed.expanded).toBe('false');
+		await page.screenshot({ path: info.outputPath(`not-shown-${size.width}-collapsed.png`) });
+		await toggle.click();
+		await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+		await settle();
+		const expanded = await measure();
+		await page.screenshot({ path: info.outputPath(`not-shown-${size.width}-expanded.png`) });
+		steady(collapsed, expanded);
+		// The list must reserve the room the disclosure gains, or a pinned header moves by a fraction of a pixel and
+		// its text repaints at a different device pixel. A section taller than the viewport needs its full height.
+		if (expanded.content < collapsed.view.height)
+			expect(Math.abs(expanded.content - collapsed.content)).toBeLessThanOrEqual(0.01);
+		await toggle.click();
+		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		await settle();
+		steady(collapsed, await measure());
+	}
+	finish();
 });

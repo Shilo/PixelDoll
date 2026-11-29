@@ -31,20 +31,25 @@
 }
 .scene-reading {
 	z-index: 1;
-	background:
-		linear-gradient(180deg, var(--bu-reading-start), transparent 30%),
-		linear-gradient(270deg, var(--bu-reading-end), transparent 35%);
 }
-.sheet-layout .scene-reading {
+.scene-reading::before,
+.scene-reading::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+}
+.scene-reading::after {
 	background: linear-gradient(180deg, var(--bu-reading-start), transparent 30%);
 }
-.panel-left.panel-open .scene-reading {
-	background:
-		linear-gradient(180deg, var(--bu-reading-start), transparent 30%),
-		linear-gradient(90deg, var(--bu-reading-end), transparent 35%);
+.experience:not(.sheet-layout) .scene-reading::before {
+	opacity: var(--panel-progress, 0);
+	background: linear-gradient(var(--reading-angle, 270deg), var(--bu-reading-end), transparent 35%);
 }
-.experience:not(.selection, .panel-open) .scene-reading {
-	background: linear-gradient(180deg, var(--bu-reading-start), transparent 30%);
+.panel-left .scene-reading {
+	--reading-angle: 90deg;
+}
+:is(.selection, .panel-open) .scene-reading {
+	--panel-progress: 1;
 }
 
 /* ---------- top bar: no solid bar, controls sit on the scene ---------- */
@@ -129,34 +134,6 @@
 	) {
 	display: none !important;
 }
-.brand {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	font-weight: 600;
-	font-size: 15px;
-	white-space: nowrap;
-}
-/* The first label starts where the icons of the bar's 44px controls start, so both outer edges look equally padded. */
-.selection .header-start {
-	padding-left: 12px;
-}
-/* The group gap spaces the divider like any other item. */
-.brand-divider {
-	flex: none;
-	width: 1px;
-	height: 20px;
-	background: var(--bu-line);
-}
-.screen-title {
-	margin: 0;
-	font: 400 19px/1.2 var(--bu-display);
-	white-space: nowrap;
-}
-.screen-count {
-	color: var(--bu-muted);
-	font-size: 13px;
-}
 .name-menu {
 	display: flex;
 	max-width: none;
@@ -174,8 +151,14 @@
 	text-align: left;
 	cursor: pointer;
 }
-.name-menu:hover .name-line svg {
-	color: var(--bu-accent);
+/* The standard quiet button states, sized around the name and facts rather than one label. At least as specific as
+   .experience-header .bu-action so its label padding and centering do not move the text. */
+.experience-header .name-menu {
+	align-items: flex-start;
+	justify-content: center;
+	gap: 4px;
+	min-width: 0;
+	padding: 0 4px;
 }
 .name-menu:focus-visible {
 	outline: 2px solid var(--bu-focus);
@@ -209,9 +192,6 @@
 }
 .phone-layout .name-line .name-text {
 	font-size: 18px;
-}
-.phone-layout .screen-title {
-	font-size: 17px;
 }
 /* View switch: underline tabs, preferably centered over the character (Toolbar.svelte centerOnStage). The buttons
    touch, so the whole row is clickable; padding gives the labels their spacing. */
@@ -292,15 +272,6 @@
 .phone-layout .selection-create :is(.new-character-label, svg[data-surface-chevron]) {
 	display: none;
 }
-.phone-layout.selection .screen-title {
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-@media (max-width: 400px) {
-	.selection :is(.brand, .brand-divider) {
-		display: none;
-	}
-}
 /* To keep the character name readable, less essential actions move into More in Toolbar.svelte's priority order.
    Share's popover then points at More. */
 .experience[data-overflow~='undo'] .header-undo,
@@ -356,11 +327,6 @@
 	.phone-layout .name-line .name-text {
 		font-size: 16px;
 	}
-	/* The screen title carries the bar; the brand returns from 361px. */
-	.brand,
-	.brand-divider {
-		display: none;
-	}
 }
 
 /* ---------- stage ---------- */
@@ -412,7 +378,17 @@
 .world-loading {
 	position: absolute;
 	inset: 50% 0 auto;
-	text-align: center;
+	display: flex;
+	justify-content: center;
+	translate: 0 -50%;
+}
+.world-loading .spin {
+	animation: spin 1.2s linear infinite;
+}
+.world-loading-label {
+	position: absolute;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
 /* The playback bar sits under the feet, centered on the character. */
 .experience-playback {
@@ -753,9 +729,10 @@
 		display: none;
 	}
 }
-/* Equipped: one fixed 44 by 64 px tile per shown slot on every screen, its art over its name. 44 px is the touch minimum,
-   and with 5 px gaps four fit the 320 px sheet list, five a 375 px one and seven the desktop panel (measured). The grid
-   changes only when a slot is shown, hidden or moved. */
+/* Equipped: one fixed 44 by 64 px tile per shown slot on every screen, an ordinary Wardrobe item tile (same art fitting,
+   inset and caption) with a 32 px art box and room for a two-line slot name. 44 px is the touch minimum, and with 5 px
+   gaps four fit the 320 px sheet list, five a 375 px one and seven the desktop panel (measured). The grid changes only
+   when a slot is shown, hidden or moved. */
 .equipped-slots {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, 44px);
@@ -765,17 +742,11 @@
 	padding: 0;
 	list-style: none;
 }
-.equipped-slot {
-	justify-content: flex-start;
-	gap: 2px;
+.item-tile.equipped-slot {
+	--wardrobe-art-size: 32px;
+	grid-template-rows: var(--wardrobe-art-size) minmax(var(--tile-caption-line), 1fr);
 	width: 44px;
 	height: 64px;
-	padding: 4px 2px 3px;
-}
-.equipped-art {
-	flex: none;
-	width: 100%;
-	height: 32px;
 }
 /* The slot picker is as wide as the list's tile grid (Wardrobe.svelte sets it), so its tiles match the list's. */
 .studio-app .equipped-picker.menu {
@@ -786,17 +757,6 @@
 }
 .equipped-picker .menu-surface {
 	scrollbar-gutter: stable;
-}
-/* Up to two lines (Main hand), smaller than a tile name so short slot names stay on one. */
-.equipped-name {
-	display: -webkit-box;
-	white-space: normal;
-	overflow-wrap: anywhere;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
-	line-clamp: 2;
-	font-size: 10px;
-	line-height: 1.15;
 }
 /* Colors' Equipped: each listed owner's materials under a row with its own count, Reset and Random. A tile is a swatch's
    ramp at the swatch's height (24 px, 44 px for touch) above a one-line name band, framed by the tile's rim. */
@@ -988,7 +948,8 @@
 }
 /* Not shown: a quiet disclosure under the shown slots, with compact rows that Show or drag back into the list. */
 .not-shown {
-	margin: 0 0 12px;
+	/* Include the trailing space in the section height measured by the list spacer. */
+	padding-bottom: 12px;
 }
 .not-shown-toggle {
 	display: flex;
@@ -1067,10 +1028,58 @@
 	grid-template-columns: repeat(auto-fill, minmax(max(92px, calc((100% - 24px) / 4)), 1fr));
 }
 .item-tile {
+	--tile-padding: 4px;
+	--tile-caption-line: 1.2em;
+	--tile-caption-gap: 2px;
+	--tile-caption-surface: var(--bu-surface);
+	/* Composite Bronze's 14% press tint onto the opaque caption backing. */
+	--tile-caption-press-surface: color-mix(in srgb, var(--tile-caption-surface), var(--bu-text) 14%);
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: var(--wardrobe-art-size) var(--tile-caption-line);
+	justify-items: center;
+	gap: var(--tile-caption-gap);
 	width: 100%;
-	/* A fixed height around a fixed 64 px art box, so item art keeps whole-pixel scales at every column count. */
-	height: 102px;
-	font-size: 13px;
+	padding: var(--tile-padding);
+	/* The Studio root is 15px. Keep the 10px default while honoring a larger root font. */
+	font-size: calc(2rem / 3);
+}
+.item-tile[aria-pressed='true'] {
+	--tile-caption-surface: var(--bu-selected);
+}
+.tile-caption {
+	position: relative;
+	z-index: 1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-self: end;
+	width: 100%;
+	line-height: var(--tile-caption-line);
+}
+.tile-caption.with-diacritics {
+	line-height: 1.45;
+}
+.item-tile:not([data-variant='add'], [data-variant='empty']) .tile-caption {
+	-webkit-text-stroke: 3px var(--tile-caption-surface);
+	paint-order: stroke fill;
+}
+.item-tile:active:not(:disabled, [aria-disabled='true']) .tile-caption {
+	-webkit-text-stroke-color: var(--tile-caption-press-surface);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+	.item-tile {
+		--tile-caption-press-surface: var(--bu-action-press);
+	}
+}
+.item-tile .bu-tile-label {
+	display: -webkit-box;
+	width: 100%;
+	font-size: inherit;
+	line-height: inherit;
+	white-space: normal;
+	overflow-wrap: break-word;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
 }
 /* A real item's tile with its ⋮ beside it (a sibling control): the ⋮ sits in the tile's top-right corner, where menus
    usually open, the worn check and status top-left. Its compact target leaves the rest of the tile for equipping. */
@@ -1100,26 +1109,25 @@
    grows, that wraps after four icons, or three on a tile too narrow to keep them clear of the ⋮. Every Wardrobe tile,
    Empty included, keeps the check in the same place. An icon takes the pointer so its title explains it on hover; a click on it still reaches the tile it sits in. */
 .item-tile .tile-marks {
+	--tile-mark-inset: max(var(--tile-padding), (100% - var(--wardrobe-art-size)) / 2);
 	position: absolute;
-	top: 5px;
-	left: 6px;
+	top: var(--tile-padding);
+	left: var(--tile-mark-inset);
 	z-index: 1;
 	display: flex;
 	flex-wrap: wrap;
 	gap: 3px;
-	width: min(14px * 4 + 3px * 3, 100% - 37px);
+	width: min(14px * 4 + 3px * 3, 100% - var(--tile-mark-inset) - 31px);
 	pointer-events: none;
 }
 .tile-marks > :is(.bu-tile-check, .tile-status) {
 	position: static;
 	pointer-events: auto;
 }
-/* A fixed 64 px art box: item art draws at the largest whole-pixel scale that fits (Thumb box). */
+/* A steady square keeps art sizing independent of the caption and caps tile height on wide columns. */
 .item-tile .bu-tile-art {
-	flex: none;
-	width: min(100%, 64px);
-	height: 64px;
-	margin-block: auto;
+	width: min(100%, var(--wardrobe-art-size));
+	height: var(--wardrobe-art-size);
 }
 .item-tile .bu-tile-art > svg {
 	stroke-width: 1.5;
@@ -1127,12 +1135,10 @@
 .generation-artwork {
 	display: grid;
 	place-items: center;
-	width: 40px;
-	height: 40px;
+	width: var(--draft-art-size);
+	height: var(--draft-art-size);
 }
 .generation-artwork.generating {
-	width: 12px;
-	height: 12px;
 	overflow: hidden;
 }
 .generation-artwork.generating svg {
@@ -1154,24 +1160,14 @@
 	white-space: nowrap;
 	line-height: 1.2;
 }
-.generation-caption {
-	position: relative;
-	flex: none;
-	width: 100%;
-	min-width: 0;
-	height: 1.25em;
-	line-height: 1.25em;
-}
-.generation-caption .tile-name {
+.item-tile .generation-caption .tile-name {
 	display: block;
-	line-height: inherit;
+	white-space: nowrap;
 }
-.generation-time {
-	position: absolute;
-	bottom: 100%;
-	left: 0;
-	right: 0;
-	line-height: 1.2;
+.tile-caption .generation-time {
+	min-width: 0;
+	font-size: inherit;
+	line-height: inherit;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;

@@ -920,10 +920,6 @@
 			"one": "{n} gén.",
 			"other": "{n} gén."
 		},
-		"characterCount": {
-			"one": "{n} personnage",
-			"other": "{n} personnages"
-		},
 		"version": "Version {version}",
 		"rename": "Renommer…",
 		"setUpCharacter": "Configurer le personnage…",
@@ -1044,7 +1040,6 @@
 		"noMatchingCharacters": "Aucun personnage correspondant",
 		"yourCharacters": "Vos personnages",
 		"searchCharacters": "Rechercher des personnages",
-		"placeholderSearch": "Rechercher",
 		"customizeName": "Personnaliser {name}",
 		"selectName": "Sélectionner {name}",
 		"moreActionsFor": "Plus d’actions pour {name}",
@@ -1052,6 +1047,8 @@
 		"still": "Immobile",
 		"inspect": "Voir les images",
 		"customization": "Personnalisation",
+		"showCustomization": "Afficher le panneau de personnalisation",
+		"hideCustomization": "Masquer le panneau de personnalisation",
 		"customizationPanels": "Panneaux de personnalisation",
 		"tabWorkRunning": "Un travail ici est en cours, en attente ou prêt à être vérifié",
 		"tabWorkAttention": "Un travail ici demande votre attention"
@@ -1067,7 +1064,6 @@
 		"materialUnavailable": "Le matériau du sol est indisponible. La scène statique est affichée.",
 		"sceneUnavailable": "La scène en direct est indisponible. Rechargez la page pour réessayer.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Aperçu du personnage. WASD ou les flèches changent l’orientation. F affiche la monture. Les touches 1, 2, 3 changent de vue.",
-		"loadingCharacter": "Chargement du personnage…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"one": "{count} objet masqué : images manquantes pour {move}",
@@ -3749,6 +3745,7 @@
 		"stageSide": "Monde de test à défilement horizontal. A/D, les flèches gauche/droite, un clic ou un glissement pour se déplacer ; Maj sprinte. Clic droit ou E attaque, Espace saute, F monte ou descend. Les touches 1, 2, 3 changent de vue."
 	},
 	"search": {
+		"placeholder": "Rechercher ({total})",
 		"wardrobe": "Rechercher dans la garde-robe",
 		"outfits": "Rechercher des tenues",
 		"moves": "Rechercher des animations",

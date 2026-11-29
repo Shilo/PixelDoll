@@ -894,9 +894,6 @@
 		"generationsRemaining": {
 			"other": "{n}回"
 		},
-		"characterCount": {
-			"other": "{n}体のキャラクター"
-		},
 		"version": "バージョン {version}",
 		"rename": "名前を変更…",
 		"setUpCharacter": "キャラクターを設定…",
@@ -1013,7 +1010,6 @@
 		"noMatchingCharacters": "一致するキャラクターはありません",
 		"yourCharacters": "あなたのキャラクター",
 		"searchCharacters": "キャラクターを検索",
-		"placeholderSearch": "検索",
 		"customizeName": "{name}をカスタマイズ",
 		"selectName": "{name}を選択",
 		"moreActionsFor": "{name}のその他の操作",
@@ -1021,6 +1017,8 @@
 		"still": "静止",
 		"inspect": "フレームを表示",
 		"customization": "カスタマイズ",
+		"showCustomization": "カスタマイズパネルを表示",
+		"hideCustomization": "カスタマイズパネルを非表示",
 		"customizationPanels": "カスタマイズパネル",
 		"tabWorkRunning": "ここに実行中、待機中、または確認待ちの処理があります",
 		"tabWorkAttention": "ここで対応が必要な処理があります"
@@ -1036,7 +1034,6 @@
 		"materialUnavailable": "地面のマテリアルを読み込めないため、静止シーンを表示しています。",
 		"sceneUnavailable": "ライブシーンを表示できません。ページを再読み込みしてください。",
 		"characterPreviewWASDOrArrowsChangeFacing": "キャラクターのプレビュー。WASDまたは矢印キーで向きを変えます。Fで乗り物を表示します。1、2、3キーでビューを切り替えます。",
-		"loadingCharacter": "キャラクターを読み込み中…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"other": "アイテム{count}個を非表示：{move}のフレームが不足しています"
@@ -3644,6 +3641,7 @@
 		"stageSide": "横スクロールのテストワールド。A/D、左右の矢印キー、クリック、またはドラッグで移動し、Shift でダッシュします。右クリックまたは E で攻撃、スペースでジャンプ、F で乗り降りします。1、2、3キーでビューを切り替えます。"
 	},
 	"search": {
+		"placeholder": "検索（{total}）",
 		"wardrobe": "装備を検索",
 		"outfits": "コーデを検索",
 		"moves": "モーションを検索",
