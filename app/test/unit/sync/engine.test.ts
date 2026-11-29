@@ -8,6 +8,7 @@ import { character, Device, type Character } from './devices.ts';
 import { GitHubFake } from './fakes/github-fake.ts';
 
 const C = 'rig-c1';
+const D = 'rig-c2';
 async function pair() {
 	const remote = new SimProvider();
 	const desktop = new Device(remote),
@@ -68,6 +69,11 @@ describe('sync engine', () => {
 		const values = [note.a, note.b].map((v) => JSON.stringify(v));
 		expect(values.some((v) => v.includes('gold'))).toBe(true);
 		expect(values.some((v) => v.includes('Crown'))).toBe(true);
+		const working = desktop.library.get(C);
+		const invalid = { ...working, manifest: { ...working.manifest, items: 'invalid' } };
+		expect(await desktop.engine.resolve(C, note, 'other', invalid)).toBe(false);
+		expect(desktop.library.get(C)).toEqual(working);
+		expect((await desktop.engine.conflicts()).get(C)).toEqual([note]);
 		expect(await desktop.engine.resolve(C, note, 'other')).toBe(true);
 		const chosen = item(desktop.library.get(C), 'helmet');
 		expect(await desktop.sync()).toBe('synced');
@@ -304,25 +310,56 @@ describe('sync engine', () => {
 		expect(desktop.library.get(C).dress).toEqual(phone.library.get(C).dress);
 	});
 
-	it('keeps the last restorable cloud head when new artwork is unavailable', async () => {
-		const { remote, desktop } = await pair();
-		const artwork = await desktop.library.art('new artwork');
-		const hash = artwork.slice(7);
-		const bytes = desktop.library.blobs.get(hash)!;
-		edit(desktop, (c) => item(c, 'boots').cells!.push(artwork));
-		desktop.library.blobs.delete(hash);
-		const heads = [...remote.files].filter(([path]) => path.startsWith('devices/'));
-		expect(await desktop.sync()).toBe('failed');
-		expect([...remote.files].filter(([path]) => path.startsWith('devices/'))).toEqual(heads);
-		const fresh = new Device(remote);
-		expect(await fresh.sync()).toBe('synced');
-		expect(item(fresh.library.get(C), 'boots').cells).not.toContain(artwork);
+	it.each(['missing', 'corrupt'])(
+		'keeps the last restorable cloud head for %s local artwork and publishes other records',
+		async (damage) => {
+			const { remote, desktop } = await pair();
+			const artwork = await desktop.library.art('new artwork');
+			const hash = artwork.slice(7);
+			const bytes = desktop.library.blobs.get(hash)!;
+			edit(desktop, (c) => item(c, 'boots').cells!.push(artwork));
+			if (damage === 'missing') desktop.library.blobs.delete(hash);
+			else desktop.library.blobs.set(hash, new Uint8Array([0]));
+			desktop.library.save(D, await character(desktop, 'Mage'));
+			expect(await desktop.sync()).toBe('failed');
 
-		desktop.library.blobs.set(hash, bytes);
-		expect(await desktop.sync()).toBe('synced');
-		expect(await fresh.sync()).toBe('synced');
-		expect(item(fresh.library.get(C), 'boots').cells).toContain(artwork);
-	});
+			const fresh = new Device(remote);
+			expect(await fresh.sync()).toBe('synced');
+			expect(item(fresh.library.get(C), 'boots').cells).not.toContain(artwork);
+			expect(fresh.library.get(D)).toEqual(desktop.library.get(D));
+
+			desktop.library.blobs.set(hash, bytes);
+			desktop.reload();
+			expect(await desktop.sync()).toBe('synced');
+			expect(await fresh.sync()).toBe('synced');
+			expect(item(fresh.library.get(C), 'boots').cells).toContain(artwork);
+		}
+	);
+
+	it.each(['missing', 'corrupt'])(
+		'keeps the working copy for %s remote artwork and downloads other records',
+		async (damage) => {
+			const { remote, desktop, phone } = await pair();
+			const working = phone.library.get(C);
+			const artwork = await desktop.library.art('new artwork');
+			edit(desktop, (c) => item(c, 'boots').cells!.push(artwork));
+			remote.putLog.length = 0;
+			expect(await desktop.sync()).toBe('synced');
+			const path = remote.putLog.find((path) => path.endsWith('.zip'))!;
+			const pack = (await remote.get(path))!;
+			if (damage === 'missing') await remote.del(path);
+			else remote.corrupt(path);
+			desktop.library.save(D, await character(desktop, 'Mage'));
+			expect(await desktop.sync()).toBe('synced');
+
+			expect(await phone.sync()).toBe('failed');
+			expect(phone.library.get(C)).toEqual(working);
+			expect(phone.library.get(D)).toEqual(desktop.library.get(D));
+			await remote.put(path, pack);
+			expect(await phone.sync()).toBe('synced');
+			expect(phone.library.get(C)).toEqual(desktop.library.get(C));
+		}
+	);
 
 	it('never applies a corrupt revision or artwork', async () => {
 		const { remote, desktop, phone } = await pair();
@@ -343,16 +380,47 @@ describe('sync engine', () => {
 		expect(fresh.library.records.size).toBe(0);
 	});
 
-	it('refuses a hash-valid revision with an invalid body', async () => {
-		const remote = new SimProvider();
-		const desktop = new Device(remote);
-		const phone = new Device(remote);
-		const body = await character(desktop, 'Knight');
-		Object.assign(body.manifest, { items: 'invalid' });
-		desktop.library.save(C, body);
+	it('keeps the working copy for a hash-valid malformed revision and downloads other records', async () => {
+		const { desktop, phone } = await pair();
+		const working = phone.library.get(C);
+		// Simulate a sender that allowed this body and correctly hashed it.
+		desktop.library.check = () => 'ok';
+		edit(desktop, (body) => Object.assign(body.manifest, { items: 'invalid' }));
+		desktop.library.save(D, await character(desktop, 'Mage'));
 		expect(await desktop.sync()).toBe('synced');
 		expect(await phone.sync()).toBe('failed');
-		expect(phone.library.records.has(C)).toBe(false);
+		expect(phone.library.get(C)).toEqual(working);
+		expect(phone.library.get(D)).toEqual(desktop.library.get(D));
+	});
+
+	it('syncs a conflict when only the optional artwork in its note is unavailable', async () => {
+		const { remote, desktop, phone } = await pair();
+		const gold = await desktop.library.art('gold helmet');
+		const crown = await phone.library.art('crown helmet');
+		edit(desktop, (c) => (item(c, 'helmet').cells = [gold]));
+		edit(phone, (c) => (item(c, 'helmet').cells = [crown]));
+		remote.putLog.length = 0;
+		expect(await desktop.sync()).toBe('synced');
+		const goldPack = remote.putLog.find((path) => path.endsWith('.zip'))!;
+		remote.putLog.length = 0;
+		expect(await phone.sync()).toBe('conflict');
+		const crownPack = remote.putLog.find((path) => path.endsWith('.zip'))!;
+		const [note] = (await phone.engine.conflicts()).get(C)!;
+		const optional = (note.b as { cells: string[] }).cells[0];
+		const optionalPack = optional === gold ? goldPack : crownPack;
+		await remote.del(optionalPack);
+		await remote.del(optionalPack.replace(/\.zip$/, '.json.gz'));
+
+		const fresh = new Device(remote);
+		expect(await fresh.sync()).toBe('conflict');
+		expect(fresh.library.get(C)).toEqual(phone.library.get(C));
+		expect(fresh.library.blobs.has(optional.slice(7))).toBe(false);
+		edit(fresh, (c) => (c.manifest.name = 'Reviewed Knight'));
+		expect(await fresh.sync()).toBe('conflict');
+		const reader = new Device(remote);
+		expect(await reader.sync()).toBe('conflict');
+		expect(reader.library.get(C)).toEqual(fresh.library.get(C));
+		expect((await reader.engine.conflicts()).get(C)).toEqual([note]);
 	});
 
 	it('cannot restore a cached revision to a different character', async () => {
@@ -392,8 +460,9 @@ describe('sync engine', () => {
 
 	it('pauses for a newer build instead of merging across formats', async () => {
 		const { desktop, phone } = await pair();
+		desktop.library.check = () => 'ok';
 		edit(desktop, (c) => (c.manifest.format = 'pixeldoll/99'));
-		await desktop.sync();
+		expect(await desktop.sync()).toBe('synced');
 		expect(await phone.sync()).toBe('update');
 		expect(phone.library.get(C).manifest.format).toBe('pixeldoll/3');
 	});
@@ -488,6 +557,34 @@ describe('sync engine on GitHub', () => {
 		expect(await author.sync()).toBe('synced');
 		expect(fake.requests).toHaveLength(1);
 		expect(fake.requests[0].headers.get('if-none-match')).toBeTruthy();
+	});
+
+	it('commits complete records together while retaining an incomplete record for retry', async () => {
+		const { fake, device } = team();
+		const author = device();
+		author.library.save(C, await character(author, 'Knight'));
+		expect(await author.sync()).toBe('synced');
+		const working = author.library.get(C);
+		const artwork = await author.library.art('new artwork');
+		const hash = artwork.slice(7);
+		const bytes = author.library.blobs.get(hash)!;
+		edit(author, (c) => item(c, 'boots').cells!.push(artwork));
+		author.library.blobs.delete(hash);
+		author.library.save(D, await character(author, 'Mage'));
+
+		fake.requests.length = 0;
+		expect(await author.sync()).toBe('failed');
+		expect(fake.requests.filter(({ method }) => method === 'PATCH')).toHaveLength(1);
+		const reader = device(false);
+		expect(await reader.sync()).toBe('synced');
+		expect(reader.library.get(C)).toEqual(working);
+		expect(reader.library.get(D)).toEqual(author.library.get(D));
+
+		author.library.blobs.set(hash, bytes);
+		author.reload();
+		expect(await author.sync()).toBe('synced');
+		expect(await reader.sync()).toBe('synced');
+		expect(reader.library.get(C)).toEqual(author.library.get(C));
 	});
 
 	it.each([false, true])(

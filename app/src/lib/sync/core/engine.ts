@@ -149,6 +149,9 @@ const digestOf = (body: unknown, conflicts: ConflictNote[]) =>
 const noteKey = (note: ConflictNote) => stableStringify([note.path, note.aRev, note.bRev]);
 const hex = /^[0-9a-f]{64}$/;
 const safeRecord = /^[a-z0-9-]{1,80}$/;
+const invalidPath = Symbol();
+
+class IncompleteRecord extends Error {}
 
 const folderGone = () => new SyncError('missing', 'The cloud folder is gone.');
 
@@ -166,6 +169,7 @@ export class Engine {
 	/** Packs downloaded during this sync. */
 	private art = new Map<string, Map<string, Uint8Array>>();
 	private remoteObjects = new Set<string>();
+	private failures = new Map<string, string>();
 
 	constructor(
 		private store: SyncStore,
@@ -184,6 +188,7 @@ export class Engine {
 		this.error = undefined;
 		this.dag.clear();
 		this.art.clear();
+		this.failures.clear();
 		try {
 			this.state = await this.load();
 			this.remoteObjects = new Set(this.state.objects);
@@ -200,8 +205,9 @@ export class Engine {
 				if (this.remote.commitBatch) await this.pushAtomic(needsMarker);
 				else await this.push();
 			}
+			this.error = this.failures.values().next().value;
 			const conflicted = Object.values(this.state.records).some((m) => m.conflicts.length);
-			this.status = conflicted ? 'conflict' : 'synced';
+			this.status = this.failures.size ? 'failed' : conflicted ? 'conflict' : 'synced';
 		} catch (error) {
 			this.error = error instanceof Error ? error.message : String(error);
 			const code = error instanceof SyncError ? error.code : 'failed';
@@ -241,13 +247,19 @@ export class Engine {
 	async resolve(record: string, note: ConflictNote, keep: 'live' | 'other', body?: unknown) {
 		const state = (this.state = await this.load());
 		const meta = state.records[record];
-		if (!meta) return false;
+		const saved = meta?.conflicts.find((n) => noteKey(n) === noteKey(note));
+		if (!saved) return false;
 		const { bodies } = await this.library.read();
 		const current = bodies.get(record);
-		let next = body ?? current;
-		if (keep === 'other' && body === undefined) next = setAt(current, note.path, note.b);
+		let next = body === undefined ? current : body;
+		if (keep === 'other' && body === undefined) next = setAt(current, saved.path, saved.b);
+		if (
+			next === invalidPath ||
+			(next !== undefined && (next === null || this.library.check(next) !== 'ok'))
+		)
+			return false;
 		if (next !== current) {
-			const art = await this.download(this.library.refs(next));
+			const art = next === undefined ? new Map() : await this.download(this.library.refs(next));
 			if (!art || !(await this.library.apply(record, current, next, art))) return false;
 		}
 		meta.conflicts = meta.conflicts.filter((n) => noteKey(n) !== noteKey(note));
@@ -278,7 +290,7 @@ export class Engine {
 	async restore(record: string, id: string) {
 		this.state = await this.load();
 		const rev = await this.rev(record, id);
-		if (!rev || rev.deleted) return false;
+		if (!rev || rev.deleted || this.library.check(rev.body) !== 'ok') return false;
 		const { bodies } = await this.library.read();
 		const art = await this.download(this.library.refs(rev.body));
 		if (!art) return false;
@@ -400,8 +412,14 @@ export class Engine {
 				heads.get(record)!.add(rev);
 			}
 		}
+		// Read all heads before changing the library so a newer format still pauses the sync.
 		for (const [record, set] of heads)
-			for (const id of set) if (!(await this.rev(record, id))) set.delete(id); // not readable yet: next sync
+			for (const id of set)
+				if (!(await this.rev(record, id)))
+					this.failures.set(
+						record,
+						'A character in the cloud has an invalid or incomplete revision.'
+					);
 		return heads;
 	}
 
@@ -441,10 +459,15 @@ export class Engine {
 	/** A revision with its items expanded, from this device's cache or the cloud (verified against its id). */
 	private async rev(record: string, id: string): Promise<Rev | undefined> {
 		const cached = await this.cachedRevision(id);
-		if (cached)
-			return cached.record === record
-				? { ...cached, body: await this.expand(cached.body) }
-				: undefined;
+		if (cached) {
+			if (cached.record !== record) return undefined;
+			try {
+				return { ...cached, body: await this.expand(cached.body, cached.up) };
+			} catch (error) {
+				if (error instanceof IncompleteRecord) return undefined;
+				throw error;
+			}
+		}
 		const node = await this.node(record, id);
 		if (!node || !('path' in node)) return undefined;
 		const read = await this.readRevision(record, id, node.path as string);
@@ -456,22 +479,37 @@ export class Engine {
 	private async readRevision(record: string, id: string, path: string) {
 		const bytes = await this.remote.get(path);
 		if (!bytes) return undefined;
-		let rev: Rev, body: unknown;
+		let rev: Rev;
 		try {
 			rev = await unpackJson(bytes);
+		} catch {
+			return undefined; // corrupt gzip or JSON
+		}
+		if (
+			rev?.record !== record ||
+			rev.id !== id ||
+			typeof rev.deleted !== 'boolean' ||
+			!Array.isArray(rev.parents) ||
+			!rev.parents.every((parent) => typeof parent === 'string' && hex.test(parent)) ||
+			!Array.isArray(rev.conflicts) ||
+			!rev.conflicts.every((note) => Array.isArray(note?.path))
+		)
+			return undefined;
+		let body: unknown;
+		try {
 			body = await this.expand(rev.body, true);
 		} catch (error) {
-			if (error instanceof SyncError) throw error;
-			return undefined; // corrupt or incomplete: missing until it can be read
+			if (error instanceof IncompleteRecord) return undefined;
+			throw error;
 		}
 		const full = { ...rev, body };
-		if (rev.record !== record || rev.id !== id || (await revId(full)) !== id) return undefined;
+		if ((await revId(full)) !== id) return undefined;
 		if (!rev.deleted) {
+			if (body == null) return undefined;
 			const validity = this.library.check(body);
 			if (validity === 'newer')
 				throw new SyncError('update', 'A character was saved by a newer PixelDoll.');
-			if (validity === 'invalid')
-				throw new SyncError('failed', 'A character in the cloud has an invalid record.');
+			if (validity === 'invalid') return undefined;
 		}
 		return { file: rev, full };
 	}
@@ -494,16 +532,20 @@ export class Engine {
 		if (!Array.isArray(value?.manifest?.items)) return body;
 		const items = [];
 		for (const ref of value.manifest.items as string[]) {
-			const hash = String(ref).slice(4);
-			if (!hex.test(hash)) throw new Error('bad object reference');
+			const hash = typeof ref === 'string' && ref.startsWith('obj:') ? ref.slice(4) : '';
+			if (!hex.test(hash)) throw new IncompleteRecord('Invalid item reference.');
 			let item = await this.store.get('objects', hash);
 			if (item === undefined) {
-				if (!remote) throw new Error(`object ${hash} missing locally`);
+				if (!remote) throw new IncompleteRecord('An item is missing on this device.');
 				const bytes = await this.remote.get(`objects/${hash}.json.gz`);
-				if (!bytes) throw new Error(`object ${hash} missing`);
-				item = await unpackJson(bytes);
+				if (!bytes) throw new IncompleteRecord('An item is missing in the cloud.');
+				try {
+					item = await unpackJson(bytes);
+				} catch {
+					throw new IncompleteRecord('An item in the cloud is damaged.');
+				}
 				if ((await sha256(stableStringify(item))) !== hash)
-					throw new Error(`object ${hash} corrupt`);
+					throw new IncompleteRecord('An item in the cloud is damaged.');
 				await this.store.put('objects', hash, item);
 				this.remoteObjects.add(hash);
 			}
@@ -548,7 +590,10 @@ export class Engine {
 		for (const [id, depth] of A)
 			if (B.has(id) && (!best || depth > A.get(best)! || (depth === A.get(best)! && id > best)))
 				best = id;
-		return best ? this.rev(record, best) : undefined;
+		if (!best) return undefined;
+		const base = await this.rev(record, best);
+		if (!base) throw new IncompleteRecord('A common revision is missing or damaged.');
+		return base;
 	}
 
 	private async make(
@@ -622,101 +667,147 @@ export class Engine {
 			...bodies.keys()
 		]);
 		for (const record of records) {
-			if (!safeRecord.test(record)) continue;
-			const meta = state.records[record] ?? { base: null, digest: null, conflicts: [] };
-			const candidates = new Map<string, Rev>();
-			const seen = new Set(meta.seen ?? []);
-			for (const id of remoteHeads.get(record) ?? []) {
-				if (seen.has(id)) continue;
-				const rev = await this.rev(record, id);
-				if (rev) candidates.set(id, rev);
+			if (!safeRecord.test(record) || this.failures.has(record)) continue;
+			try {
+				await this.reconcileRecord(
+					record,
+					remoteHeads.get(record) ?? [],
+					bodies.get(record),
+					deleted.has(record)
+				);
+			} catch (error) {
+				if (!(error instanceof IncompleteRecord)) throw error;
+				this.failures.set(record, error.message);
 			}
-			const base = meta.base ? await this.rev(record, meta.base) : undefined;
-			if (base) candidates.set(base.id, base);
-			const local = bodies.get(record);
-			// Missing without the user deleting it (eviction, Delete local work) is no change: the cloud copy comes back.
-			const removed = local === undefined && deleted.has(record) && !!base && !base.deleted;
-			if (local !== undefined || removed) {
-				const digest = await digestOf(local, meta.conflicts);
-				if (digest !== meta.digest) {
-					const mine = await this.make(record, base ? [base] : [], local, meta.conflicts);
-					candidates.set(mine.id, mine);
-				}
-			}
-			let heads = [...candidates.values()];
-			const dropped = new Set<string>();
-			for (const x of heads)
-				for (const y of heads)
-					if (x !== y && !dropped.has(y.id) && (await this.isAncestor(record, x, y)))
-						dropped.add(x.id);
-			heads = heads.filter((h) => !dropped.has(h.id)).sort((p, q) => (p.id < q.id ? 1 : -1));
-			if (!heads.length) continue;
-			let result = heads[0];
-			for (const head of heads.slice(1)) result = await this.merge(record, result, head);
-			const next = result.deleted ? undefined : result.body;
-			if (
-				stableStringify(next) !== stableStringify(local) &&
-				!(next === undefined && local === undefined)
-			) {
-				const art = next === undefined ? new Map() : await this.download(this.library.refs(next));
-				if (!art) continue; // artwork not readable yet: keep the local copy for now
-				if (
-					!(await this.library.apply(
-						record,
-						local,
-						next === undefined ? undefined : structuredClone(next),
-						art
-					))
-				)
-					continue; // busy or changed meanwhile: merge it next time
-			}
-			// Every head was merged into the result, so each one is now an ancestor of the base.
-			const merged = [...(remoteHeads.get(record) ?? [])].filter((id) => id !== result.id);
-			state.records[record] = {
-				base: result.id,
-				digest: await digestOf(next, result.conflicts),
-				conflicts: result.conflicts,
-				...(merged.length ? { seen: merged } : {})
-			};
 		}
 	}
 
-	/** The artwork `hashes` not stored here, downloaded and verified; undefined when any cannot be had yet. */
+	private async reconcileRecord(
+		record: string,
+		remoteHeads: Iterable<string>,
+		local: unknown,
+		deleted: boolean
+	) {
+		const state = this.state;
+		const meta = state.records[record] ?? { base: null, digest: null, conflicts: [] };
+		const candidates = new Map<string, Rev>();
+		const seen = new Set(meta.seen ?? []);
+		for (const id of remoteHeads) {
+			if (seen.has(id)) continue;
+			const rev = await this.rev(record, id);
+			if (!rev)
+				throw new IncompleteRecord(
+					'A character in the cloud has an invalid or incomplete revision.'
+				);
+			candidates.set(id, rev);
+		}
+		const base = meta.base ? await this.rev(record, meta.base) : undefined;
+		if (meta.base && !base)
+			throw new IncompleteRecord('The previous character revision is unavailable.');
+		if (base) candidates.set(base.id, base);
+		// Missing without the user deleting it (eviction, Delete local work) is no change: the cloud copy comes back.
+		const removed = local === undefined && deleted && !!base && !base.deleted;
+		if (local !== undefined || removed) {
+			const digest = await digestOf(local, meta.conflicts);
+			if (digest !== meta.digest) {
+				if (!removed && (local === null || this.library.check(local) !== 'ok'))
+					throw new IncompleteRecord('A character on this device has an invalid record.');
+				const mine = await this.make(record, base ? [base] : [], local, meta.conflicts);
+				candidates.set(mine.id, mine);
+			}
+		}
+		let heads = [...candidates.values()];
+		const dropped = new Set<string>();
+		for (const x of heads)
+			for (const y of heads)
+				if (x !== y && !dropped.has(y.id) && (await this.isAncestor(record, x, y)))
+					dropped.add(x.id);
+		heads = heads.filter((h) => !dropped.has(h.id)).sort((p, q) => (p.id < q.id ? 1 : -1));
+		if (!heads.length) return;
+		let result = heads[0];
+		for (const head of heads.slice(1)) result = await this.merge(record, result, head);
+		const next = result.deleted ? undefined : result.body;
+		const changed = stableStringify(next) !== stableStringify(local);
+		const art =
+			next !== undefined && (changed || (result.up && result.id !== base?.id))
+				? await this.download(this.library.refs(next))
+				: new Map<string, Uint8Array>();
+		if (!art)
+			throw new IncompleteRecord('A character in the cloud has missing or damaged artwork.');
+		if (
+			(changed || art.size) &&
+			!(await this.library.apply(
+				record,
+				local,
+				next === undefined ? undefined : structuredClone(next),
+				art
+			))
+		)
+			return; // busy or changed meanwhile: merge it next time
+		// Every head was merged into the result, so each one is now an ancestor of the base.
+		const merged = [...remoteHeads].filter((id) => id !== result.id);
+		state.records[record] = {
+			base: result.id,
+			digest: await digestOf(next, result.conflicts),
+			conflicts: result.conflicts,
+			...(merged.length ? { seen: merged } : {})
+		};
+	}
+
+	/** Verified artwork to store with an applied revision, or undefined when a required image is unavailable. */
 	private async download(hashes: string[]): Promise<Map<string, Uint8Array> | undefined> {
 		const out = new Map<string, Uint8Array>();
 		const missing: string[] = [];
-		for (const hash of new Set(hashes)) if (!(await this.library.blob(hash))) missing.push(hash);
+		for (const hash of new Set(hashes)) {
+			const bytes = await this.library.blob(hash);
+			if (!bytes || !(await this.library.verify(hash, bytes))) missing.push(hash);
+		}
 		if (!missing.length) return out;
-		const where = async (refresh: boolean) => {
-			await this.loadPacks(refresh);
-			const map = new Map<string, string>();
-			for (const [pack, list] of Object.entries(this.state.packs))
-				for (const h of list) map.set(h, pack);
-			return map;
-		};
-		let index = await where(false);
-		if (missing.some((h) => !index.has(h))) index = await where(true);
+		await this.loadPacks();
+		const index = this.packIndex();
 		for (const hash of missing) {
-			const pack = index.get(hash);
-			if (!pack) return undefined;
-			let files = this.art.get(pack);
-			if (!files) {
-				const bytes = await this.remote.get(`packs/${pack}.zip`);
-				if (!bytes || (await sha256(bytes)) !== pack) return undefined;
-				files = new Map();
-				for (const [name, data] of await unzip(bytes)) files.set(name.replace(/\.png$/, ''), data);
-				this.art.set(pack, files);
-			}
-			const data = files.get(hash);
-			if (!data || !(await this.library.verify(hash, data))) return undefined;
+			const data = await this.packedArt(hash, index.get(hash));
+			if (!data) return undefined;
 			out.set(hash, data);
 		}
 		return out;
 	}
 
+	private packIndex() {
+		const index = new Map<string, string[]>();
+		for (const [pack, hashes] of Object.entries(this.state.packs)) {
+			for (const hash of hashes) {
+				if (!index.has(hash)) index.set(hash, []);
+				index.get(hash)!.push(pack);
+			}
+		}
+		return index;
+	}
+
+	private async packedArt(hash: string, packs: string[] = []) {
+		for (const pack of packs) {
+			let files = this.art.get(pack);
+			if (!files) {
+				files = new Map();
+				const bytes = await this.remote.get(`packs/${pack}.zip`);
+				if (bytes && (await sha256(bytes)) === pack) {
+					try {
+						for (const [name, data] of await unzip(bytes))
+							files.set(name.replace(/\.png$/, ''), data);
+					} catch {
+						// The ZIP itself is unreadable. Try any other pack that carries the same artwork.
+					}
+				}
+				this.art.set(pack, files);
+			}
+			const data = files.get(hash);
+			if (data && (await this.library.verify(hash, data))) return data;
+		}
+		return undefined;
+	}
+
 	/** Learn which artwork the cloud holds: packs this device has not seen yet, from their small hash lists. */
-	private async loadPacks(refresh: boolean) {
-		if (!refresh && Object.keys(this.state.packs).length) return;
+	private async loadPacks() {
 		for (const entry of await this.remote.list('packs/')) {
 			const match = /^packs\/([0-9a-f]{64})\.json\.gz$/.exec(entry.path);
 			if (!match || this.state.packs[match[1]]) continue;
@@ -779,39 +870,52 @@ export class Engine {
 			if (rev) pending.push(rev);
 		}
 		if (pending.length) {
-			await this.loadPacks(!!batch || state.verifying);
-			const remote = new Set(Object.values(state.packs).flat());
-			const required = new Set<string>();
-			const need = new Set<string>();
+			const required = new Map<Rev, string[]>();
+			const existing = new Set<string>();
+			const optional = new Set<string>();
 			for (const rev of pending) {
-				if (!rev.deleted)
-					for (const hash of this.library.refs(await this.expand(rev.body))) required.add(hash);
-				for (const conflict of rev.conflicts)
-					for (const hash of this.library.refs([conflict.a, conflict.b])) need.add(hash);
+				if (this.failures.has(rev.record)) continue;
+				try {
+					const published =
+						(batch || state.verifying) && (await this.graph(rev.record)).get(rev.id);
+					if (published) {
+						// Two teammates can make the same revision, or a ref update can succeed without a response.
+						if (batch && !(await this.readRevision(rev.record, rev.id, published.path)))
+							throw new IncompleteRecord('A revision in the team library is damaged.');
+						existing.add(rev.id);
+					}
+					const body = rev.deleted ? undefined : await this.expand(rev.body, rev.up);
+					if (!rev.deleted && (body == null || this.library.check(body) !== 'ok'))
+						throw new IncompleteRecord('A character on this device has an invalid record.');
+					required.set(rev, rev.deleted ? [] : this.library.refs(body));
+					for (const conflict of rev.conflicts)
+						for (const hash of this.library.refs([conflict.a, conflict.b])) optional.add(hash);
+				} catch (error) {
+					if (!(error instanceof IncompleteRecord)) throw error;
+					this.failures.set(rev.record, error.message);
+				}
 			}
-			for (const hash of required) need.add(hash);
-			await this.uploadArt(
-				[...need].filter((hash) => !remote.has(hash)),
-				required,
-				batch
-			);
+			const needed = new Set<string>();
+			for (const [rev, hashes] of required)
+				if (!this.failures.has(rev.record)) for (const hash of hashes) needed.add(hash);
+			const available = await this.uploadArt(needed, optional, batch);
+			for (const [rev, hashes] of required)
+				if (!this.failures.has(rev.record) && hashes.some((hash) => !available.has(hash)))
+					this.failures.set(rev.record, 'A character is missing verified artwork.');
+
 			if (batch || state.verifying)
 				for (const entry of await this.remote.list('objects/')) {
 					const match = /^objects\/([0-9a-f]{64})\.json\.gz$/.exec(entry.path);
 					if (match) this.remoteObjects.add(match[1]);
 				}
 			for (const rev of pending) {
-				const existing = (batch || state.verifying) && (await this.graph(rev.record)).get(rev.id);
-				if (existing) {
-					// A teammate may have independently made the same logical revision, or GitHub may
-					// have accepted our last ref update without a response. Keep the published bytes.
-					if (batch && !(await this.readRevision(rev.record, rev.id, existing.path)))
-						throw new SyncError('failed', 'A revision in the team library is damaged.');
+				if (this.failures.has(rev.record)) continue;
+				if (existing.has(rev.id)) {
 					await this.pushedRevision(rev, batch);
 					continue;
 				}
-				const items =
-					(rev.body as { manifest?: { items?: string[] } } | null)?.manifest?.items ?? [];
+				const refs = (rev.body as { manifest?: { items?: string[] } } | null)?.manifest?.items;
+				const items = Array.isArray(refs) ? refs : [];
 				for (const ref of items) {
 					const hash = ref.slice(4);
 					if (this.remoteObjects.has(hash)) continue;
@@ -829,12 +933,15 @@ export class Engine {
 				if (!batch) await this.save(); // An interrupted non-atomic push resumes here.
 			}
 		}
-		state.verifying = false;
-		const heads: Record<string, string> = {};
-		for (const [record, meta] of Object.entries(state.records))
-			if (meta.base) heads[record] = meta.base;
+		if (!this.failures.size) state.verifying = false;
 		const path = `devices/${state.device}.json`;
-		if (stableStringify(state.devices[path]?.heads) === stableStringify(heads)) return;
+		const published = state.devices[path]?.heads;
+		const heads: Record<string, string> = {};
+		for (const [record, meta] of Object.entries(state.records)) {
+			const head = this.failures.has(record) ? published?.[record] : meta.base;
+			if (head) heads[record] = head;
+		}
+		if (stableStringify(published) === stableStringify(heads)) return;
 		const entry = await this.put(
 			path,
 			enc.encode(JSON.stringify({ format: FORMAT, device: state.device, heads })),
@@ -844,8 +951,15 @@ export class Engine {
 		state.devices[path] = { etag: entry?.etag, heads };
 	}
 
-	private async uploadArt(hashes: string[], required: ReadonlySet<string>, upload?: UploadBatch) {
-		let refreshed: Set<string> | undefined;
+	private async uploadArt(
+		required: ReadonlySet<string>,
+		optional: ReadonlySet<string>,
+		upload?: UploadBatch
+	) {
+		const available = new Set<string>();
+		if (!required.size && !optional.size) return available;
+		await this.loadPacks();
+		const index = this.packIndex();
 		let batch: { name: string; data: Uint8Array }[] = [],
 			size = 0;
 		const flush = async () => {
@@ -860,23 +974,21 @@ export class Engine {
 			batch = [];
 			size = 0;
 		};
-		for (const hash of hashes) {
-			const data = await this.library.blob(hash);
-			if (!data) {
-				// A conflict note can reference artwork this device has never loaded, or a non-artwork provenance hash.
-				if (!required.has(hash)) continue;
-				if (!refreshed) {
-					await this.loadPacks(true);
-					refreshed = new Set(Object.values(this.state.packs).flat());
-				}
-				if (refreshed.has(hash)) continue;
-				throw new SyncError('failed', 'A character is missing artwork on this device.');
+		for (const hash of new Set([...required, ...optional])) {
+			const packs = index.get(hash);
+			if (packs && (!required.has(hash) || (await this.packedArt(hash, packs)))) {
+				available.add(hash);
+				continue;
 			}
+			const data = await this.library.blob(hash);
+			if (!data || !(await this.library.verify(hash, data))) continue;
 			batch.push({ name: `${hash}.png`, data });
+			available.add(hash);
 			size += data.length;
 			if (size >= PACK_LIMIT) await flush();
 		}
 		await flush();
+		return available;
 	}
 }
 
@@ -887,6 +999,7 @@ function setAt(body: unknown, path: (string | number)[], value: unknown): unknow
 	for (let i = 0; i < path.length; i++) {
 		const key = path[i];
 		const last = i === path.length - 1;
+		if (!node || typeof node !== 'object' || key === '__proto__') return invalidPath;
 		if (Array.isArray(node)) {
 			const index = node.findIndex((entry) => (entry as { id?: unknown })?.id === key);
 			if (last) {
@@ -903,9 +1016,9 @@ function setAt(body: unknown, path: (string | number)[], value: unknown): unknow
 				else node[key] = structuredClone(value);
 				return copy;
 			}
+			if (!Object.hasOwn(node, key)) return invalidPath;
 			node = node[key] as Record<string, unknown>;
 		}
-		if (node === undefined || node === null) return copy;
 	}
 	return copy;
 }
