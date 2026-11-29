@@ -17,21 +17,13 @@ import {
 	RECENTLY_DELETED_PREFIX,
 	type RecentlyDeleted
 } from '../store/recently-deleted.ts';
-import { artworkRefs, studioCharacter } from '../store/workspace.ts';
+import { artworkRefs, DEVICE_LOCAL_CHARACTER_FIELDS, studioCharacter } from '../store/workspace.ts';
 import type { Library } from './core/engine.ts';
 import type { Path } from './core/merge.ts';
 import { studioHooks } from './connection.ts';
 
-/** Receipts of paid attempts and other state that only makes sense on the device that made it (exports strip them too),
- *  plus savedAt, which every save changes. */
-const LOCAL_FIELDS = [
-	'creationSpec',
-	'moveRecovery',
-	'moveReviews',
-	'stateGenerations',
-	'appearanceEdits',
-	'savedAt'
-] as const;
+/** Archive receipt policy plus the local timestamp, which changes on every write. */
+const LOCAL_FIELDS = [...DEVICE_LOCAL_CHARACTER_FIELDS, 'savedAt'] as const;
 
 export function syncedBody(record: StoredProject): Record<string, unknown> {
 	const body: Record<string, unknown> = { ...record };
@@ -127,7 +119,10 @@ export const pixeldollLibrary: Library = {
 					const kept: Record<string, unknown> = {};
 					for (const field of LOCAL_FIELDS)
 						if (current?.[field] !== undefined) kept[field] = current[field];
-					projects.put({ ...(next as object), ...kept, savedAt: new Date().toISOString() }, id);
+					projects.put(
+						{ ...syncedBody(next as StoredProject), ...kept, savedAt: new Date().toISOString() },
+						id
+					);
 				},
 				blobs
 			);

@@ -51,6 +51,16 @@ const object = (value: unknown): Record<string, unknown> | undefined =>
 export const studioCharacter = (key: string, value: unknown) =>
 	key.startsWith('rig-') && (value as Partial<StoredProject> | undefined)?.origin === 'studio';
 
+/** Pending generation and publication state belongs to the device that started the work. */
+export const DEVICE_LOCAL_CHARACTER_FIELDS = [
+	'creationSpec',
+	'setupReceipt',
+	'moveRecovery',
+	'moveReviews',
+	'stateGenerations',
+	'appearanceEdits'
+] as const;
+
 type FrameSize = { w: number; h: number };
 /** Characters an archive left out because they failed validation. */
 type Omitted = { characters: number };
@@ -161,8 +171,7 @@ function recoverRecords(
 			const { id, manifest } = record;
 			if (!studioCharacter(key, value) || id !== key || !supportedFormat(manifest?.format))
 				throw new Error('Unsupported character record.');
-			delete record.stateGenerations;
-			delete record.appearanceEdits;
+			for (const field of DEVICE_LOCAL_CHARACTER_FIELDS) delete record[field];
 			manifestShape(manifest);
 			if (pruneHistory(manifest, () => true)) trimmed.add(key);
 			for (const [hash, frame] of artworkRefs(manifest)) add(hash, frame);
@@ -218,13 +227,6 @@ export async function packArchive(
 	});
 	const { blobs, projects } = snapshot;
 	if (projects.size > maxRecords) throw errors.tooLarge();
-	for (const value of projects.values()) {
-		const record = value as Partial<StoredProject>;
-		delete record.creationSpec;
-		delete record.setupReceipt;
-		delete record.moveRecovery;
-		delete record.moveReviews;
-	}
 	const verified = new Map<string, Uint8Array>();
 	let pixels = 0;
 	for (const [hash, blob] of blobs) {

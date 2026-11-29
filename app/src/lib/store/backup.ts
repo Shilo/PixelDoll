@@ -15,6 +15,7 @@ import type { RestoredFrom, StoredProject } from './project.ts';
 import {
 	archiveBuild,
 	artworkRefs,
+	DEVICE_LOCAL_CHARACTER_FIELDS,
 	packArchive,
 	parseIndex,
 	readArchiveFiles,
@@ -268,16 +269,12 @@ function canonical(record: StoredProject & { dress?: unknown }) {
 	const {
 		id: _id,
 		savedAt: _savedAt,
-		creationSpec: _creationSpec,
-		setupReceipt: _setupReceipt,
-		moveRecovery: _moveRecovery,
-		stateGenerations: _stateGenerations,
-		appearanceEdits: _appearanceEdits,
 		restoredFrom: _restoredFrom,
 		dress: _dress,
 		origin: _origin,
 		...content
 	} = record;
+	for (const field of DEVICE_LOCAL_CHARACTER_FIELDS) delete content[field];
 	const items = content.manifest.items.map(
 		({ frameEdits: _frameEdits, paletteRepairs: _paletteRepairs, ...item }) => item
 	);
@@ -473,9 +470,7 @@ export async function restoreCharacters(
 					const record = structuredClone(source.characters.get(from)!);
 					const renamed = renamedCopies.get(from);
 					if (renamed) record.manifest.name = renamed.name;
-					delete record.creationSpec;
-					delete record.setupReceipt;
-					delete record.moveRecovery;
+					for (const field of DEVICE_LOCAL_CHARACTER_FIELDS) delete record[field];
 					out.records.set(id, {
 						...record,
 						id,
