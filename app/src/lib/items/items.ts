@@ -82,6 +82,7 @@ import { torsoConsistency } from './torso-consistency.ts';
 import { importedPoseIssues } from '../rig/pose-review.ts';
 import { LocalizedError } from '../message.ts';
 import { stableStringify } from '../image/hash.ts';
+import { hasCompleteCells } from '../dress/dress.ts';
 
 const automaticRepairPrefix = 'Automatic equipment repair is unavailable: ';
 const automaticRepairSuffix = '. Existing artwork was kept; manual review is needed.';
@@ -822,6 +823,8 @@ export function itemPosePlan(
 	);
 }
 
+const ITEM_POSE_INPUT_VERSION = 'item-pose-v2:';
+
 /** Plan of the existing move's pending batches. Coverage alone cannot prove that a batch used these inputs. */
 export function itemPoseBatches(
 	m: Manifest,
@@ -835,29 +838,67 @@ export function itemPoseBatches(
 	const calls = itemPosePlan(rig, { ...item, slotConfig: slot }, anim, frames, dirs);
 	const move = rig.animations.find((a) => a.id === anim);
 	if (poseBatches(frames).length < 2 || move?.cells !== frames)
-		return calls.map((call) => ({ ...call, inputs: undefined, kept: false }));
-	const base = m.items.find((candidate) => candidate.id === rig.baseItem);
+		return calls.map((call) => ({ ...call, inputs: undefined, observed: undefined, kept: false }));
+	const base = m.items.find((candidate) => candidate.slot === 'body');
 	const covered = new Set(item.coverage);
 	return calls.map((call) => {
 		const dir = call.cells[0].split('/')[1] as DirectionName;
 		const rest = rig.rest?.[dir];
-		const inputs = stableStringify({
-			version: 1,
-			kind: call.kind,
-			body: call.cells.map((key) => base?.layers[0].cells?.[anim]?.[dir]?.[+key.split('/')[2]]),
-			baseHash: rig.baseHash,
-			cell: rig.cell,
-			view: rig.view,
-			rest,
-			joints: call.cells.map((key) => cellKeypoints(rig, key)),
-			measured: call.cells.map((key) => move.sources?.[dir]?.measured?.[+key.split('/')[2]]),
-			dressed: item.dressed?.[dir],
-			prompt: item.prompt,
-			key: item.key,
-			route: item.route,
-			slot,
-			layerCell: item.layers[0]?.cell
+		const joints = clipKeypoints(rig, anim, dir);
+		const measured = move.sources?.[dir]?.measured;
+		const indices = call.cells.map((key) => Number(key.split('/')[2]));
+		// This same projection supplies the extraction bands and frozen-grid garment masks at dispatch.
+		const observed = indices.map((index) => {
+			const points = measured?.[index];
+			return hasAll(points) ? fromApi(points!, rig.cell) : undefined;
 		});
+		const inputs =
+			ITEM_POSE_INPUT_VERSION +
+			stableStringify({
+				kind: call.kind,
+				body: indices.map((index) => base?.layers[0].cells?.[anim]?.[dir]?.[index]),
+				cell: rig.cell,
+				view: call.kind === 'pose' ? rig.view : undefined,
+				restImage: rest?.image,
+				restJoints: rest?.keypoints,
+				joints: indices.map((index) => joints?.[index]),
+				observed,
+				dressed: item.dressed?.[dir],
+				prompt: creativePrompt(item.prompt, slot),
+				key: item.key,
+				slot: {
+					behavior: behaviorOf(slot),
+					class: slot.class,
+					hand: slot.class === 'held' ? handOf(slot) : undefined,
+					band: !!slot.band,
+					split: slot.bgZ != null
+				},
+				pad: ((item.layers[0]?.cell?.w ?? rig.cell.w) - rig.cell.w) / 2
+			});
+		// A receipt fingerprints its request, but cannot prove which frozen body and joints the old extraction read.
+		// The continuation action cannot review replacements of these ranges, so keep the saved art and withhold the quote.
+		if (
+			!hasCompleteCells(m, item, anim, dir) &&
+			item.provenance.some(
+				(old, index) =>
+					!old.replaced &&
+					!old.itemPoseInputs?.startsWith(ITEM_POSE_INPUT_VERSION) &&
+					(old.endpoint === '/animate-with-skeleton-v3' || old.endpoint === '/inpaint-v3') &&
+					call.cells.some((key) => {
+						const source = item.qa?.cells[key]?.provenance;
+						return (
+							covered.has(key) &&
+							old.produced.includes(key) &&
+							(source === undefined || source === index)
+						);
+					})
+			)
+		)
+			throw new LocalizedError(
+				`${item.name} has a saved batch whose original inputs cannot be verified. Its frames were kept. No generation was requested.`,
+				'itemRoute.errors.unverifiedSavedBatch',
+				{ item: item.name }
+			);
 		const source = item.qa?.cells[call.cells[0]]?.provenance;
 		const receipt = source === undefined ? undefined : item.provenance[source];
 		const kept =
@@ -871,7 +912,7 @@ export function itemPoseBatches(
 					covered.has(key) &&
 					item.qa?.cells[key]?.provenance === source
 			);
-		return { ...call, inputs, kept };
+		return { ...call, inputs, observed, kept };
 	});
 }
 

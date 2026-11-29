@@ -16,6 +16,7 @@ import {
 import {
 	estimate,
 	fixedPoses,
+	itemMoveFrameIssue,
 	moveDirections,
 	moveFrames,
 	moveAnimationModel,
@@ -48,6 +49,7 @@ import type { JobRec } from '../lib/pixellab/queue.ts';
 import { characterId } from '../lib/pixellab/library.ts';
 import { hasCompleteCells } from '../lib/dress/dress.ts';
 import type { DirectionName } from '../lib/rig/rig.ts';
+import { errorKey } from '../lib/message.ts';
 import type { Translate } from 'svelte-whisper';
 
 export interface PeekCall {
@@ -388,13 +390,13 @@ export function movePlan(
 	rec: Pick<StoredProject, 'manifest' | 'character'> | null,
 	spec: Omit<MoveSpec, 'seed'> & { seed?: number }
 ): PeekCall[] {
-	if (!rec || spec.reuseItemFrames) return [];
+	if (!rec || spec.reuseItemFrames || itemMoveFrameIssue(rec.manifest, spec)) return [];
 	const m = rec.manifest,
 		bodyNeeded =
 			spec.itemMethod !== 'grid' &&
 			(spec.replace || !m.rig.animations.some((a) => a.id === spec.id)),
 		calls: PeekCall[] = [],
-		frames = moveFrames(m, spec),
+		frames = spec.itemsOnly ? spec.frames : moveFrames(m, spec),
 		model = moveAnimationModel(spec),
 		poseRig = bodyNeeded
 			? { ...m.rig, animations: m.rig.animations.filter((animation) => animation.id !== spec.id) }
@@ -634,10 +636,15 @@ export function movePlan(
 							}
 						)
 					);
-			} else
-				for (const call of itemPoseBatches({ ...m, rig: poseRig }, item, spec.id, frames, [
-					direction
-				])) {
+			} else {
+				let batches;
+				try {
+					batches = itemPoseBatches({ ...m, rig: poseRig }, item, spec.id, frames, [direction]);
+				} catch (error) {
+					if (errorKey(error) === 'itemRoute.errors.unverifiedSavedBatch') return [];
+					throw error;
+				}
+				for (const call of batches) {
 					if (call.kept) continue;
 					const start = +call.cells[0].split('/')[2],
 						count = call.cells.length,
@@ -664,6 +671,7 @@ export function movePlan(
 						)
 					);
 				}
+			}
 		}
 	}
 	return [...calls, ...lifecycle()];

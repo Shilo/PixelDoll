@@ -199,6 +199,7 @@ import {
 	genDirs,
 	IMPORTED_MOTION,
 	isAuthoredAction,
+	itemMoveFrameIssue,
 	moveAnimationModel,
 	moveDirections,
 	moveEstimate,
@@ -2062,7 +2063,9 @@ function assertRecoveryEquipment(m: Manifest, spec: MoveSpec, published: boolean
 	}
 	const current = recoveryEquipment(
 		m,
-		published ? { ...spec, itemsOnly: true, replace: undefined } : spec
+		published && !spec.itemsOnly
+			? { ...spec, frames: moveFrames(m, spec), itemsOnly: true, replace: undefined }
+			: spec
 	);
 	if (
 		!current ||
@@ -2950,6 +2953,8 @@ export function skeletonMoveReview(
 }
 
 export function moveMinimumTier(manifest: Manifest, spec: MoveSpec): number {
+	const frameIssue = itemMoveFrameIssue(manifest, spec);
+	if (frameIssue) throw frameIssue;
 	if (spec.reuseItemFrames) return 0;
 	const existing = manifest.rig.animations.find((animation) => animation.id === spec.id),
 		redraw = spec.replace || !existing,
@@ -3006,7 +3011,7 @@ function itemPoseApproval(m: Manifest, spec: MoveSpec) {
 		if (!item) return [];
 		return itemPoseBatches(m, item, spec.id, spec.frames, dirs).map((call) => ({
 			id: stableStringify([id, call.cells]),
-			inputs: call.inputs,
+			inputs: [item.route, call.inputs],
 			needed:
 				!call.kept &&
 				!hasCompleteCells(m, item, spec.id, call.cells[0].split('/')[1] as DirectionName)
@@ -3037,6 +3042,8 @@ export function reviewItemMove(
 			'Only existing item frames can use this review.',
 			'create.errors.onlyExistingItemFrames'
 		);
+	const frameIssue = itemMoveFrameIssue(m, spec);
+	if (frameIssue) throw frameIssue;
 	const dirs = moveDirections(m, spec.dirs);
 	if (
 		spec.itemMethod !== 'anchor' &&
@@ -3133,6 +3140,7 @@ export function itemMoveReviewMatches(
 	spec: MoveSpec,
 	redo: readonly string[] = []
 ): boolean {
+	if (itemMoveFrameIssue(m, spec)) return false;
 	if (spec.itemPoseApproval) {
 		if (!longItemPose(spec) || spec.itemReview) return false;
 		const approval = itemPoseApproval(m, spec);
@@ -3256,7 +3264,10 @@ export function addMove(
 	onReviewed?: () => Promise<void>
 ) {
 	const work = () => addMoveUnlocked(projectId, spec, onProgress, onReviewed);
-	return spec.itemsOnly ? work() : withClipWriteLock(projectId, spec.id, work);
+	// Concurrent retries with different seeds could both buy the missing batches before either saves.
+	return !spec.itemsOnly || longItemPose(spec)
+		? withClipWriteLock(projectId, spec.id, work)
+		: work();
 }
 
 async function addMoveUnlocked(
@@ -3332,7 +3343,19 @@ async function addMoveUnlocked(
 		const warning = blockingIssues(movePreflightWarnings(loaded, spec), spec.acceptedWarnings)[0];
 		if (warning) throw warning;
 	}
+	const existing = rec.manifest.rig.animations.find((a) => a.id === spec.id);
+	// Saved-frame recovery only reattaches completed equipment requests, never a new or replaced body clip.
+	if (
+		spec.reuseItemFrames &&
+		((reviewedItemRoute(spec) && !spec.itemReview) || !spec.itemsOnly || !existing || spec.replace)
+	)
+		throw new LocalizedError(
+			'Saved equipment recovery needs an existing move and its equipment only. No generation was requested.',
+			'create.errors.savedEquipmentRecoveryNeeds'
+		);
 	const assertReview = (m: Manifest) => {
+		const frameIssue = itemMoveFrameIssue(m, spec);
+		if (frameIssue) throw frameIssue;
 		if (!itemMoveReviewMatches(m, spec, setupRedoMoves(rec))) {
 			throw new LocalizedError(
 				'This character, item or price changed. Reopen the item and review its current estimate before generating. No paid request was made.',
@@ -3346,17 +3369,7 @@ async function addMoveUnlocked(
 			'Review the item redraw and its estimate before generating. No request was made.',
 			'create.errors.reviewItemRedrawFirst'
 		);
-	const dirs = approvedMoveDirections(rec.manifest, spec),
-		existing = rec.manifest.rig.animations.find((a) => a.id === spec.id);
-	// Saved-frame recovery only reattaches completed equipment requests, never a new or replaced body clip.
-	if (
-		spec.reuseItemFrames &&
-		((reviewedItemRoute(spec) && !spec.itemReview) || !spec.itemsOnly || !existing || spec.replace)
-	)
-		throw new LocalizedError(
-			'Saved equipment recovery needs an existing move and its equipment only. No generation was requested.',
-			'create.errors.savedEquipmentRecoveryNeeds'
-		);
+	const dirs = approvedMoveDirections(rec.manifest, spec);
 	if (
 		spec.itemMethod === 'sheet' &&
 		(!spec.itemSheet ||
@@ -3430,7 +3443,7 @@ async function addMoveUnlocked(
 			'A new move needs every independently drawn direction.',
 			'create.errors.newMoveNeedsEvery'
 		);
-	const frameIssue = partialMoveFrameIssue(rec.manifest, spec, dirs.length);
+	const frameIssue = !spec.itemsOnly && partialMoveFrameIssue(rec.manifest, spec, dirs.length);
 	if (frameIssue) throw frameIssue;
 	if (!spec.itemMethod && !spec.itemsOnly && spec.items.length) {
 		const eligible = new Set(posable(rec.manifest, dirs).map((item) => item.id));
