@@ -4,6 +4,7 @@ import type { ItemDrawing } from '../lib/rig/rig.ts';
 import type { Img } from '../lib/image/png.ts';
 import { itemMoveOffer, missingItemMoves, type ItemFitMethod, type MoveSpec } from './create.ts';
 import { itemDrawings } from './creationSettings.ts';
+import { ITEM_FIT_ROUTES } from './itemFitRoutes.ts';
 import type { OptionPrice } from './modelPickers.ts';
 
 /** Equipment that has every frame in every view the body has for the move or State. */
@@ -76,11 +77,12 @@ export type FitOffers = Record<ItemDrawing, FitOffer>;
 /** One item (or one move of an item) offered in a fitting picker, with each choice's planned offer. */
 export type FitRow = { name: string; fits: FitOffers };
 
-/** Each choice's combined price for these rows and the routes its plans really run, so it names the model that does the
- *  work. */
+/** Each choice's combined price for these rows, the routes its plans really run (so it names the model that does the work)
+ *  and the rows that run another route instead (`fallback`), so a choice never stands for work it does not do. */
 export function fitPrices(rows: FitRow[]) {
 	const prices: Partial<Record<ItemDrawing, OptionPrice>> = {};
 	const routes: Partial<Record<ItemDrawing, ItemFitMethod[]>> = {};
+	const fallback: Partial<Record<ItemDrawing, string[]>> = {};
 	const coverage = new Set<string>();
 	for (const choice of itemDrawings) {
 		const covered = rows.filter(({ fits }) => fits[choice]?.gens != null);
@@ -89,6 +91,12 @@ export function fitPrices(rows: FitRow[]) {
 		const gens = offers.reduce((total, offer) => total + (offer.gens ?? 0), 0);
 		prices[choice] = { kind: 'priced', min: gens, max: gens };
 		routes[choice] = [...new Set(offers.flatMap((offer) => offer.methods))];
+		const other = covered
+			.filter(({ fits }) =>
+				fits[choice]!.methods.some((method) => ITEM_FIT_ROUTES[method].does !== choice)
+			)
+			.map(({ name }) => name);
+		if (other.length) fallback[choice] = other;
 		coverage.add(
 			offers
 				.flatMap((offer) =>
@@ -100,7 +108,7 @@ export function fitPrices(rows: FitRow[]) {
 				.join('|')
 		);
 	}
-	return { prices, compare: coverage.size === 1, routes };
+	return { prices, compare: coverage.size === 1, routes, fallback };
 }
 
 /** Whether one item has every frame in every view the body has for a move or State; null when the body has no view of

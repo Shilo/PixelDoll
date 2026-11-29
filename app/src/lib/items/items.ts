@@ -224,13 +224,15 @@ export function gridEstimate(
 		);
 	return { w, h, gens: meanSideGens(w, h) };
 }
-/** Price of an inpaint-v3 or edit-images-v2 canvas by the mean of its sides (see the bands above gridEstimate). Receipts pin
- *  the 15/25 edge only to [336, 360) (384x288 = 336 billed 15; an edit-images-v2 392x284 sheet, mean 338, also billed 15), so
- *  a mean above 336 quotes 25: never low. */
-export const meanSideGens = (w: number, h: number) => {
+/** Price of an inpaint-v3 or edit-images-v2 canvas by the mean of its sides (see the bands above gridEstimate). Inpaint
+ *  receipts pin the 15/25 edge only to [336, 360) (384x288 = 336 billed 15), so a mean above 336 quotes 25: never low. */
+export const meanSideGens = (w: number, h: number, top = 336) => {
 	const side = (w + h) / 2;
-	return side <= 256 ? 10 : side <= 336 ? 15 : 25;
+	return side <= 256 ? 10 : side <= top ? 15 : 25;
 };
+/** The highest mean side an edit-images-v2 item sheet was billed 15 for: 392x284 (338) and 495x207 (351) billed 15, 392x360
+ *  (376) billed 25. The sheet is quoted on these receipts so its price matches the charge. */
+const SHEET_TOP_15 = 351;
 
 /** The grid layout explicit equipment repairs (regridClip) and the frozen-grid fallback inside moves are sent and priced with.
  * Keep the qualified GRID_COLS layout unless another column count is strictly cheaper: fewer gens, or the same gens on a lower
@@ -926,7 +928,7 @@ export function itemSheetLayout(cell: { w: number; h: number }, views: number, f
 		h = views * cell.h;
 	if (views < 1 || frames < 1 || w > ITEM_SHEET.side || h > ITEM_SHEET.side || w < 32 || h < 32)
 		return undefined;
-	return { cols, rows: views, w, h, gens: meanSideGens(w, h) };
+	return { cols, rows: views, w, h, gens: meanSideGens(w, h, SHEET_TOP_15) };
 }
 /** The plan tier the sheet's one edit-images-v2 request needs. */
 export const itemSheetTier = () =>

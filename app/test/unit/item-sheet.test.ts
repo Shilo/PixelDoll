@@ -138,14 +138,16 @@ async function sheetOffer(c: Awaited<ReturnType<typeof character>>, dirs = DIRS)
 	return { spec, ...request };
 }
 
-test('the sheet is priced by its mean side with the 336 edge, never below the receipts', () => {
+test('the sheet is priced by its mean side on its own receipts, and inpaint keeps the 336 edge', () => {
 	expect(meanSideGens(256, 256)).toBe(10);
 	expect(meanSideGens(257, 256)).toBe(15);
 	expect(meanSideGens(336, 336)).toBe(15);
 	expect(meanSideGens(392, 270)).toBe(15); // receipt: 15
 	expect(meanSideGens(337, 336)).toBe(25);
-	expect(meanSideGens(392, 284)).toBe(25); // receipt: 15 (mean 338); the 336 edge over-quotes, never under
-	expect(meanSideGens(392, 360)).toBe(25); // receipt: 25
+	// Sheet receipts: 392x284 (mean 338) and 495x207 (mean 351) billed 15, 392x360 billed 25.
+	expect(itemSheetLayout({ w: 98, h: 142 }, 2, 3)).toMatchObject({ w: 392, h: 284, gens: 15 });
+	expect(itemSheetLayout({ w: 55, h: 69 }, 3, 8)).toMatchObject({ w: 495, h: 207, gens: 15 });
+	expect(itemSheetLayout({ w: 98, h: 120 }, 3, 3)).toMatchObject({ w: 392, h: 360, gens: 25 });
 	// The inpaint grid and Redraw prices are unchanged.
 	expect(gridEstimate({ w: 84, h: 84 }, 15, 1).gens).toBe(15);
 	expect(gridEstimate({ w: 64, h: 64 }, 7, 1).gens).toBe(10);

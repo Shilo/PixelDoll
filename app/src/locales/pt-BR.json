@@ -3971,12 +3971,13 @@
 			"sheet": {
 				"label": "Redesenhar todas as direções de uma vez",
 				"detail": "Ajusta o equipamento vestido em todas as direções de uma vez. Você confere antes de salvar.",
-				"con": "Os outros equipamentos são redesenhados neste movimento."
+				"con": "Só o equipamento vestido em personagens maiores. O resto é redesenhado neste movimento."
 			},
 			"masked": {
 				"detail": "Redesenha a arma ao redor da mão que a segura.",
 				"con": "A arma pode mudar um pouco entre os movimentos."
-			}
+			},
+			"fallsBack": "Não é possível para {items}. Redesenhado no lugar."
 		},
 		"keptFrames": "Incompatível com os {count} quadros mantidos.",
 		"removePicture": "Remova a imagem para usar este modelo.",

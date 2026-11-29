@@ -3962,12 +3962,13 @@
 			"sheet": {
 				"label": "Alle Richtungen auf einmal neu zeichnen",
 				"detail": "Passt getragene Ausrüstung in einem Schritt an alle Richtungen an. Du prüfst sie vor dem Speichern.",
-				"con": "Andere Ausrüstung wird für diese Bewegung neu gezeichnet."
+				"con": "Nur getragene Ausrüstung bei größeren Figuren. Der Rest wird für diese Bewegung neu gezeichnet."
 			},
 			"masked": {
 				"detail": "Zeichnet die Waffe um die Hand herum neu, die sie hält.",
 				"con": "Die Waffe kann sich zwischen Bewegungen leicht ändern."
-			}
+			},
+			"fallsBack": "Nicht möglich für {items}. Wird stattdessen neu gezeichnet."
 		},
 		"keptFrames": "Passt nicht zu den {count} behaltenen Frames.",
 		"removePicture": "Entferne das Bild, um dieses Modell zu nutzen.",

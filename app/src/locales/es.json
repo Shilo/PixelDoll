@@ -3962,12 +3962,13 @@
 			"sheet": {
 				"label": "Redibujar todas las direcciones a la vez",
 				"detail": "Ajusta el equipo puesto en todas las direcciones de una vez. Lo revisas antes de guardarlo.",
-				"con": "El resto del equipo se redibuja en este movimiento."
+				"con": "Solo el equipo puesto en personajes más grandes. El resto se redibuja en este movimiento."
 			},
 			"masked": {
 				"detail": "Vuelve a dibujar el arma alrededor de la mano que la sostiene.",
 				"con": "El arma puede variar un poco entre movimientos."
-			}
+			},
+			"fallsBack": "No es posible para {items}. Se redibuja en su lugar."
 		},
 		"keptFrames": "No es compatible con los {count} fotogramas conservados.",
 		"removePicture": "Quita la imagen para usar este modelo.",

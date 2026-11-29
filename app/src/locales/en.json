@@ -3962,12 +3962,13 @@
 			"sheet": {
 				"label": "Redraw all directions at once",
 				"detail": "Fits worn gear in every direction in one go. You review it before it is saved.",
-				"con": "Other gear is redrawn on this move."
+				"con": "Only worn gear on larger characters. The rest is redrawn on this move."
 			},
 			"masked": {
 				"detail": "Redraws the weapon around the hand that holds it.",
 				"con": "The weapon can change a little between moves."
-			}
+			},
+			"fallsBack": "Not possible for {items}. Redrawn instead."
 		},
 		"keptFrames": "Can’t match the {count} kept frames.",
 		"removePicture": "Remove the picture to use this model.",

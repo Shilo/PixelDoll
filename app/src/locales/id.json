@@ -3857,12 +3857,13 @@
 			"sheet": {
 				"label": "Gambar ulang semua arah sekaligus",
 				"detail": "Menyesuaikan perlengkapan yang dikenakan di semua arah sekaligus. Kamu memeriksanya sebelum menyimpan.",
-				"con": "Perlengkapan lain digambar ulang pada gerakan ini."
+				"con": "Hanya perlengkapan yang dikenakan pada karakter yang lebih besar. Sisanya digambar ulang pada gerakan ini."
 			},
 			"masked": {
 				"detail": "Menggambar ulang senjata di sekitar tangan yang memegangnya.",
 				"con": "Senjata bisa sedikit berubah antar gerakan."
-			}
+			},
+			"fallsBack": "Tidak bisa untuk {items}. Digambar ulang sebagai gantinya."
 		},
 		"keptFrames": "Tidak cocok dengan {count} frame yang dipertahankan.",
 		"removePicture": "Hapus gambar untuk memakai model ini.",

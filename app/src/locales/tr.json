@@ -3962,12 +3962,13 @@
 			"sheet": {
 				"label": "Tüm yönleri tek seferde yeniden çiz",
 				"detail": "Giyilen ekipmanı tüm yönlere tek seferde uydurur. Kaydedilmeden önce kontrol edebilirsin.",
-				"con": "Diğer ekipman bu harekette yeniden çizilir."
+				"con": "Yalnızca büyük karakterlerde giyilen ekipman. Gerisi bu harekette yeniden çizilir."
 			},
 			"masked": {
 				"detail": "Silahı, onu tutan elin çevresinde yeniden çizer.",
 				"con": "Silah hareketler arasında biraz değişebilir."
-			}
+			},
+			"fallsBack": "{items} için mümkün değil. Bunun yerine yeniden çizilir."
 		},
 		"keptFrames": "Saklanan kare sayısıyla eşleşemez: {count}.",
 		"removePicture": "Bu modeli kullanmak için görseli kaldırın.",

@@ -55,3 +55,28 @@ test('a fitting choice names the model that really runs, and keeps its tradeoffs
 	expect(plannedFit(['grid'])?.model).toBe('Inpaint V3');
 	expect(plannedFit([])).toBeUndefined();
 });
+
+test('a choice that some items cannot take names them and the route they get instead', () => {
+	// "Redraw all directions at once" on a 64 px character plans an ordinary redraw.
+	const rows: FitRow[] = [
+		{
+			name: 'Cap',
+			fits: {
+				skeleton: offer('cap', 3, ['skeleton']),
+				anchor: offer('cap', 10, ['anchor']),
+				sheet: offer('cap', 10, ['anchor'])
+			}
+		},
+		{
+			name: 'Sword',
+			fits: {
+				skeleton: offer('sword', 15, ['masked']),
+				anchor: offer('sword', 15, ['masked']),
+				sheet: offer('sword', 15, ['masked'])
+			}
+		}
+	];
+	const { routes, fallback } = fitPrices(rows);
+	expect(fallback).toEqual({ skeleton: ['Sword'], sheet: ['Cap', 'Sword'] });
+	expect(plannedFit(routes.sheet!)).toEqual({ model: 'Pro + Inpaint V3' });
+});
