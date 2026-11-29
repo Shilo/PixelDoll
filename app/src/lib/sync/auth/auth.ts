@@ -19,6 +19,8 @@ export type SignInProvider = Exclude<ProviderKind, 'sim'>;
 export interface Credentials {
 	provider: SignInProvider;
 	refreshToken: string;
+	/** Provider-issued immutable ID. The address shown in Settings can change. */
+	accountId: string;
 	/** Shown next to the connection; never verified. */
 	email?: string;
 }
@@ -120,10 +122,12 @@ export async function completeSignIn(
 				.includes(DRIVE_SCOPE)
 		)
 			throw new SyncError('failed', NO_DRIVE_ACCESS);
+		const claims = googleIdentity(requireString(tokens.id_token, 'ID token'));
 		return {
 			provider: 'google',
 			refreshToken: requireString(tokens.refresh_token, 'refresh token'),
-			email: typeof tokens.id_token === 'string' ? idTokenEmail(tokens.id_token) : undefined
+			accountId: requireString(claims?.sub, 'account ID'),
+			email: typeof claims?.email === 'string' ? claims.email : undefined
 		};
 	}
 	const tokens = await call(
@@ -147,6 +151,7 @@ export async function completeSignIn(
 	);
 	return {
 		provider: 'dropbox',
+		accountId: requireString(account.account_id, 'account ID'),
 		refreshToken: requireString(tokens.refresh_token, 'refresh token'),
 		email: typeof account.email === 'string' ? account.email : undefined
 	};
@@ -304,11 +309,10 @@ function requireString(value: unknown, what: string): string {
 	return value;
 }
 
-/** The email claim of a Google id_token, read without verification: it is only displayed. */
-function idTokenEmail(idToken: string): string | undefined {
+/** Identity returned directly by the Google token endpoint over TLS, used to key this device's sync metadata. */
+function googleIdentity(idToken: string) {
 	const payload = idToken.split('.')[1] ?? '';
 	const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
 	const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-	const claims = parseObject(new TextDecoder().decode(bytes));
-	return typeof claims?.email === 'string' ? claims.email : undefined;
+	return parseObject(new TextDecoder().decode(bytes));
 }

@@ -129,6 +129,7 @@ test('a Google callback exchanges the code through the endpoint once and reads t
 	expect(credentials).toEqual({
 		provider: 'google',
 		refreshToken: 'refresh',
+		accountId: '1',
 		email: 'ada@example.com'
 	});
 	expect(calls).toHaveLength(1);
@@ -149,7 +150,9 @@ test('a Google callback exchanges the code through the endpoint once and reads t
 
 test('two callbacks in flight use one authorization code exchange', async () => {
 	const { kv, state } = await startSignIn('google');
-	const { transport, calls } = fakeTransport(ok({ refresh_token: 'refresh', scope: DRIVE }));
+	const { transport, calls } = fakeTransport(
+		ok({ refresh_token: 'refresh', scope: DRIVE, id_token: idToken({ sub: '1' }) })
+	);
 	const finish = () => completeSignIn(callback(state), kv, CONFIG, transport, REDIRECT);
 	const results = await Promise.allSettled([finish(), finish()]);
 	expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
@@ -182,6 +185,7 @@ test('a Dropbox callback exchanges the code directly and reads the account email
 	expect(credentials).toEqual({
 		provider: 'dropbox',
 		refreshToken: 'refresh',
+		accountId: 'dbid:1',
 		email: 'ada@example.com'
 	});
 	expect(calls[0]!.url).toBe('https://api.dropboxapi.com/oauth2/token');
@@ -256,7 +260,7 @@ test('a missing client id or endpoint fails before anything else', async () => {
 	expect(kv.map.size).toBe(0);
 	const { transport, calls } = fakeTransport();
 	const source = tokenSource(
-		{ provider: 'google', refreshToken: 'r' },
+		{ provider: 'google', refreshToken: 'r', accountId: '1' },
 		{ ...CONFIG, tokenEndpoint: '' },
 		transport
 	);
@@ -264,8 +268,8 @@ test('a missing client id or endpoint fails before anything else', async () => {
 	expect(calls).toHaveLength(0);
 });
 
-const google: Credentials = { provider: 'google', refreshToken: 'refresh' };
-const dropbox: Credentials = { provider: 'dropbox', refreshToken: 'refresh' };
+const google: Credentials = { provider: 'google', refreshToken: 'refresh', accountId: '1' };
+const dropbox: Credentials = { provider: 'dropbox', refreshToken: 'refresh', accountId: 'dbid:1' };
 
 test('access tokens are reused until a minute before expiry, and refresh forces a new one', async () => {
 	const now = Date.now();
@@ -318,7 +322,7 @@ test.each([
 ] as const)('%s invalid_grant (%i) asks to reconnect', async (provider, status) => {
 	const { transport } = fakeTransport(fail(status, { error: 'invalid_grant' }));
 	await expect(
-		tokenSource({ provider, refreshToken: 'r' }, CONFIG, transport)()
+		tokenSource({ provider, refreshToken: 'r', accountId: '1' }, CONFIG, transport)()
 	).rejects.toMatchObject({ code: 'reconnect' });
 });
 

@@ -51,6 +51,7 @@ async function connected(context: BrowserContext) {
 		await new IndexedSyncStore().put('kv', 'credentials', {
 			provider: 'dropbox',
 			refreshToken: 'fake-refresh',
+			accountId: 'dbid:test-account',
 			email: 'player@example.com'
 		});
 		localStorage.setItem('pixeldoll.cloudSave', '1');

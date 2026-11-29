@@ -111,7 +111,9 @@ function agentKey(envFile: string, apiBase: string | undefined): Plugin {
 					: undefined;
 				const token = line?.slice(name.length + 1).trim();
 				res.statusCode = token ? 200 : 404;
-				res.end(token ? JSON.stringify({ provider, refreshToken: token }) : '');
+				res.end(
+					token ? JSON.stringify({ provider, refreshToken: token, accountId: 'agent-test' }) : ''
+				);
 			});
 			server.middlewares.use('/__dev/pixellab-key', (req, res) => {
 				res.setHeader('cache-control', 'no-store');

@@ -97,7 +97,7 @@ export class DropboxFake extends FakeHttp {
 
 		switch (route) {
 			case 'users/get_current_account':
-				return json(200, { email: this.email });
+				return json(200, { email: this.email, account_id: 'dbid:test-account' });
 			case 'files/list_folder':
 				if (path && !this.folders.has(path)) return notFound('path');
 				return this.page(path, 0);

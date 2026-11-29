@@ -204,6 +204,39 @@ describe('sync engine', () => {
 		expect(fresh.library.get(C)).toEqual(desktop.library.get(C));
 	});
 
+	it('switches away from a missing destination without sharing its old versions', async () => {
+		const { desktop, remote } = await pair();
+		const [oldVersion] = await desktop.engine.history(C);
+		edit(desktop, (c) => (c.manifest.name = 'Current character'));
+		expect(await desktop.sync()).toBe('synced');
+		remote.files.clear();
+		expect(await desktop.sync()).toBe('missing');
+
+		const other = new SimProvider();
+		desktop.use(other);
+		expect(await desktop.sync()).toBe('synced');
+		expect(await desktop.engine.restore(C, oldVersion.id)).toBe(false);
+		const fresh = new Device(other);
+		expect(await fresh.sync()).toBe('synced');
+		expect(fresh.library.get(C).manifest.name).toBe('Current character');
+		expect(await fresh.engine.history(C)).toHaveLength(1);
+	});
+
+	it('resumes a destination from its own baseline after switching away and back', async () => {
+		const { remote, desktop, phone } = await pair();
+		edit(desktop, (c) => (c.manifest.name = 'Renamed here'));
+		expect(await desktop.sync()).toBe('synced');
+		expect(await phone.sync()).toBe('synced');
+		desktop.use(new SimProvider());
+		expect(await desktop.sync()).toBe('synced');
+
+		edit(phone, (c) => (c.manifest.name = 'Renamed while away'));
+		expect(await phone.sync()).toBe('synced');
+		desktop.use(remote, 'first');
+		expect(await desktop.sync()).toBe('synced');
+		expect(desktop.library.get(C).manifest.name).toBe('Renamed while away');
+	});
+
 	it('T11 a delete never beats an edit, and deletes an untouched copy', async () => {
 		const { desktop, phone } = await pair();
 		desktop.library.remove(C);

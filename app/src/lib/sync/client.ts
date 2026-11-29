@@ -161,7 +161,7 @@ export async function start() {
 	channel?.addEventListener('message', ({ data }) => {
 		if (data?.state && !leader) publish(data.state, false);
 		if (data?.request && leader) void syncNow();
-		if (data?.connected !== undefined) void reload();
+		if (data?.connected !== undefined) void serial(reload);
 	});
 	document.addEventListener('visibilitychange', () => {
 		if (document.visibilityState === 'visible') void syncNow();
@@ -216,7 +216,7 @@ const library = {
 async function connectEngine(saved: Credentials) {
 	provider = providerFor(saved);
 	engine = new Engine(store, provider, library, {
-		account: `${saved.provider}:${saved.email ?? ''}`
+		account: `${saved.provider}:${saved.accountId}`
 	});
 	hint(true);
 	publish({ provider: saved.provider, email: saved.email, status: 'idle' }, false);
@@ -243,7 +243,7 @@ async function finishSignIn() {
 	try {
 		const signedIn = await completeSignIn(url, kv);
 		if (!signedIn) return;
-		await store.put('kv', 'credentials', signedIn);
+		await serial(() => store.put('kv', 'credentials', signedIn));
 		channel?.postMessage({ connected: true });
 	} catch (error) {
 		publish(
@@ -288,9 +288,11 @@ export const disconnectEverywhere = () =>
 /** Delete the whole cloud copy and disconnect. Local work stays. */
 export const deleteCloudCopy = () =>
 	serial(async () => {
-		if (!provider) return;
-		await provider.destroy();
-		await store.del('kv', 'state');
+		const target = provider;
+		const targetEngine = engine;
+		if (!target || !targetEngine) return;
+		await target.destroy();
+		await targetEngine.forgetDestination();
 		await forget();
 	});
 

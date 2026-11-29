@@ -101,14 +101,12 @@ interface State {
 	verifying: boolean;
 	/** The cloud folder vanished: nothing syncs until the user confirms a rebuild. */
 	missing?: boolean;
-	/** The provider account this state describes; another one is a provider switch and re-uploads everything. */
-	account?: string;
 }
 
 export interface EngineOptions {
 	/** False for a one-off import: read a folder into the library, write nothing to it. */
 	writes?: boolean;
-	/** Which provider account this is (provider and email): state from another one is a provider switch. */
+	/** Stable destination identity. Each destination has its own device and revision history. */
 	account?: string;
 }
 
@@ -168,7 +166,7 @@ export class Engine {
 		this.account = options.account ?? '';
 	}
 	private writes: boolean;
-	private account: string;
+	private readonly account: string;
 
 	async sync(): Promise<Status> {
 		this.status = 'syncing';
@@ -177,10 +175,8 @@ export class Engine {
 		this.art.clear();
 		try {
 			this.state = await this.load();
-			if (this.state.missing) return (this.status = 'missing');
-			if (this.writes && this.state.account !== undefined && this.state.account !== this.account)
-				this.forgetRemote();
 			this.remoteObjects = new Set(this.state.objects);
+			if (this.state.missing) return (this.status = 'missing');
 			await this.checkFormat();
 			const heads = await this.pull();
 			await this.reconcile(heads);
@@ -224,7 +220,7 @@ export class Engine {
 	 *  `body` is the record after the user's choice when it needs more than that (keep both as a copy). The change syncs
 	 *  like any edit. */
 	async resolve(record: string, note: ConflictNote, keep: 'live' | 'other', body?: unknown) {
-		const state = await this.load();
+		const state = (this.state = await this.load());
 		const meta = state.records[record];
 		if (!meta) return false;
 		const { bodies } = await this.library.read();
@@ -236,7 +232,6 @@ export class Engine {
 			if (!art || !(await this.library.apply(record, current, next, art))) return false;
 		}
 		meta.conflicts = meta.conflicts.filter((n) => noteKey(n) !== noteKey(note));
-		this.state = state;
 		await this.save();
 		return true;
 	}
@@ -249,11 +244,11 @@ export class Engine {
 		const out = new Map<string, Version>();
 		for (const [id, node] of graph) out.set(id, { id, depth: node.depth, current: id === current });
 		for (const id of this.state.pending) {
-			const rev = await this.store.get<Rev>('revs', id);
+			const rev = await this.cachedRevision(id);
 			if (rev?.record === record) out.set(id, { id, depth: rev.depth, current: id === current });
 		}
 		for (const entry of out.values()) {
-			const rev = await this.store.get<Rev>('revs', entry.id);
+			const rev = await this.cachedRevision(entry.id);
 			if (rev) Object.assign(entry, { at: rev.at, deleted: rev.deleted });
 		}
 		return [...out.values()].sort((x, y) => y.depth - x.depth || (x.id < y.id ? 1 : -1));
@@ -272,10 +267,18 @@ export class Engine {
 
 	// ---- state ----
 
+	private get stateKey() {
+		return `state:${this.account}`;
+	}
+
+	/** Delete local metadata for this cloud copy after the provider confirms its deletion. */
+	forgetDestination() {
+		return this.store.del('kv', this.stateKey);
+	}
+
 	private async load(): Promise<State> {
-		const saved = await this.store.get<State>('kv', 'state');
 		return (
-			saved ?? {
+			(await this.store.get<State>('kv', this.stateKey)) ?? {
 				device: newDevice(),
 				records: {},
 				pending: [],
@@ -286,8 +289,9 @@ export class Engine {
 			}
 		);
 	}
+
 	private save() {
-		return this.store.put('kv', 'state', this.state);
+		return this.store.put('kv', this.stateKey, this.state);
 	}
 	private forgetRemote() {
 		const state = this.state;
@@ -308,10 +312,7 @@ export class Engine {
 	}
 
 	private pushedHere() {
-		return (
-			this.state.account === this.account &&
-			!!this.state.devices[`devices/${this.state.device}.json`]
-		);
+		return !!this.state.devices[`devices/${this.state.device}.json`];
 	}
 
 	private async checkFormat() {
@@ -397,8 +398,16 @@ export class Engine {
 		return graph;
 	}
 
+	private cachedRevision(id: string) {
+		return this.store.get<Rev>('revs', `${this.state.device}:${id}`);
+	}
+
+	private cacheRevision(revision: Rev) {
+		return this.store.put('revs', `${this.state.device}:${revision.id}`, revision);
+	}
+
 	private async node(record: string, id: string) {
-		const known = await this.store.get<Rev>('revs', id);
+		const known = await this.cachedRevision(id);
 		if (known) return known.record === record ? known : undefined;
 		const graph = await this.graph(record);
 		return graph.get(id) ?? (await this.graph(record, true)).get(id);
@@ -406,7 +415,7 @@ export class Engine {
 
 	/** A revision with its items expanded, from this device's cache or the cloud (verified against its id). */
 	private async rev(record: string, id: string): Promise<Rev | undefined> {
-		const cached = await this.store.get<Rev>('revs', id);
+		const cached = await this.cachedRevision(id);
 		if (cached)
 			return cached.record === record
 				? { ...cached, body: await this.expand(cached.body) }
@@ -432,7 +441,7 @@ export class Engine {
 			if (validity === 'invalid')
 				throw new SyncError('failed', 'A character in the cloud has an invalid record.');
 		}
-		await this.store.put('revs', id, { ...rev, up: true });
+		await this.cacheRevision({ ...rev, up: true });
 		return full;
 	}
 
@@ -526,7 +535,7 @@ export class Engine {
 			conflicts
 		};
 		const id = await revId(fields);
-		const known = await this.store.get<Rev>('revs', id);
+		const known = await this.cachedRevision(id);
 		if (known) {
 			if (!known.up && !this.state.pending.includes(id)) this.state.pending.push(id);
 			return { ...known, body: fields.body };
@@ -538,7 +547,7 @@ export class Engine {
 			device: this.state.device,
 			at: Date.now()
 		};
-		await this.store.put('revs', id, { ...rev, body: await this.flatten(rev.body) });
+		await this.cacheRevision({ ...rev, body: await this.flatten(rev.body) });
 		this.state.pending.push(id);
 		return rev;
 	}
@@ -698,7 +707,7 @@ export class Engine {
 		const state = this.state;
 		const pending: Rev[] = [];
 		for (const id of state.pending) {
-			const rev = await this.store.get<Rev>('revs', id);
+			const rev = await this.cachedRevision(id);
 			if (rev) pending.push(rev);
 		}
 		if (pending.length) {
@@ -724,7 +733,7 @@ export class Engine {
 				}
 			for (const rev of pending) {
 				if (state.verifying && (await this.graph(rev.record)).has(rev.id)) {
-					await this.store.put('revs', rev.id, { ...rev, up: true });
+					await this.cacheRevision({ ...rev, up: true });
 					state.pending = state.pending.filter((id) => id !== rev.id);
 					continue;
 				}
@@ -742,7 +751,7 @@ export class Engine {
 				const name = [rev.depth, rev.id, ...rev.parents].join('.');
 				const { up: _up, ...file } = rev;
 				await this.remote.put(`revs/${rev.record}/${name}.json.gz`, await packJson(file));
-				await this.store.put('revs', rev.id, { ...rev, up: true });
+				await this.cacheRevision({ ...rev, up: true });
 				state.pending = state.pending.filter((id) => id !== rev.id);
 				await this.save(); // an interrupted push resumes here
 			}
@@ -752,7 +761,6 @@ export class Engine {
 		for (const [record, meta] of Object.entries(state.records))
 			if (meta.base) heads[record] = meta.base;
 		const path = `devices/${state.device}.json`;
-		state.account = this.account;
 		if (stableStringify(state.devices[path]?.heads) === stableStringify(heads)) return;
 		const entry = await this.remote.put(
 			path,
