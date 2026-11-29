@@ -2062,8 +2062,15 @@ test('Settings search opens the shared Export settings from the Studio menu', as
 	await page.getByRole('button', { name: 'Settings…', exact: true }).click();
 	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
 	const search = settings.getByRole('searchbox', { name: 'Search settings' });
+	// The Project folder is the only browser-dependent entry in the full Settings index.
+	const folderAvailable = await page.evaluate(
+		() => 'showDirectoryPicker' in globalThis || 'brave' in navigator
+	);
+	const placeholder = `Search (${folderAvailable ? 47 : 46})`;
+	await expect(search).toHaveAttribute('placeholder', placeholder);
 	await search.fill('no such preference');
 	await expect(settings.getByRole('status')).toHaveText('No settings match your search.');
+	await expect(search).toHaveAttribute('placeholder', placeholder);
 	await search.fill('moving attack layers');
 	await settings.getByRole('button', { name: /Moving attack layers/ }).click();
 	const actionLayers = settings.getByRole('checkbox', { name: 'Moving attack layers' });
@@ -4062,7 +4069,9 @@ test('export picker has accessible categories, local icons and a native GDevelop
 	expect(apiRequests).toEqual([]);
 });
 
-test('RPG Maker walk choice updates the downloaded omissions note', async ({ page }, info) => {
+test('RPG Maker walk choice updates omissions and accepted artwork findings', async ({
+	page
+}, info) => {
 	const dev = info.config.projects.find((project) => project.name === 'browser-selftests')!.use
 		.baseURL!;
 	await page.addInitScript(() => {
@@ -4087,6 +4096,8 @@ test('RPG Maker walk choice updates the downloaded omissions note', async ({ pag
 			{ rig } = manifest,
 			body = manifest.items.find((item) => item.id === rig.baseItem)!;
 		const walk = rig.animations.find((move) => move.id === 'walk')!;
+		const vest = manifest.items.find((item) => item.id === 'vest_leather')!;
+		vest.designWarnings = ['D1 keyframe walk/south/0: 18 % gray smudges in a colorful design'];
 		rig.animations.push({ ...walk, id: 'walk-sneak' });
 		body.layers[0].cells!['walk-sneak'] = structuredClone(body.layers[0].cells!.walk);
 		const oldBase = rig.baseHash;
@@ -4098,6 +4109,16 @@ test('RPG Maker walk choice updates the downloaded omissions note', async ({ pag
 	});
 	await page.getByRole('button', { name: 'Export', exact: true }).first().click();
 	const dialog = page.getByRole('dialog');
+	await dialog.getByRole('radio', { name: 'Godot', exact: true }).check();
+	await expect(
+		dialog.getByText('Some artwork needs a check. See Export notes before using it.')
+	).toBeVisible();
+	await dialog.getByText('Export notes', { exact: true }).click();
+	await expect(
+		dialog.getByText('Leather vest (Walk facing south): The design has gray smudges', {
+			exact: true
+		})
+	).toBeVisible();
 	await dialog.getByRole('radio', { name: 'RPG Maker', exact: true }).check();
 	const walk = dialog.getByRole('combobox', { name: 'Walk move' });
 	await expect(walk).toHaveValue('walk');
@@ -4115,6 +4136,7 @@ test('RPG Maker walk choice updates the downloaded omissions note', async ({ pag
 	const notes = new TextDecoder().decode(entries.get('Export notes.txt')!);
 	expect(notes).toContain('RPG Maker: walk, cross-punch are left out');
 	expect(notes).not.toContain('walk-sneak');
+	expect(notes).not.toContain('Accepted artwork findings');
 });
 
 test('a sheet whose code fails to load closes, says so in French and can be tried again', async ({

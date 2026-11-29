@@ -914,11 +914,6 @@
 			"one": "{n} geração",
 			"other": "{n} gerações"
 		},
-		"characterCount": {
-			"0": "{n} personagens",
-			"one": "{n} personagem",
-			"other": "{n} personagens"
-		},
 		"version": "Versão {version}",
 		"rename": "Renomear…",
 		"setUpCharacter": "Configurar personagem…",
@@ -1031,7 +1026,6 @@
 		"noMatchingCharacters": "Nenhum personagem encontrado",
 		"yourCharacters": "Seus personagens",
 		"searchCharacters": "Buscar personagens",
-		"placeholderSearch": "Buscar",
 		"customizeName": "Personalizar {name}",
 		"selectName": "Selecionar {name}",
 		"moreActionsFor": "Mais ações para {name}",
@@ -1054,7 +1048,6 @@
 		"materialUnavailable": "O material do chão não está disponível. A cena estática é exibida.",
 		"sceneUnavailable": "A cena ao vivo não está disponível. Recarregue a página para tentar de novo.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Prévia do personagem. Use WASD ou as setas para mudar de direção. F mostra a montaria. Use as teclas 1, 2 e 3 para alternar as vistas.",
-		"loadingCharacter": "Carregando personagem…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"one": "{count} item oculto: faltam quadros de {move}",
@@ -1388,10 +1381,11 @@
 			"title": "Notas de exportação",
 			"artworkWarning": "Parte da arte precisa de revisão. Consulte as notas de exportação antes de usá-la.",
 			"checkArtwork": "Confira esta arte antes de usá-la: {names}.",
+			"acceptedArtwork": "Observações de arte aceitas",
+			"acceptedFinding": "{item} ({view}): {reason}",
 			"checkBody": "Confira os quadros do corpo: {names}.",
 			"rigIssue": "{move} na direção {direction}",
 			"missingRpg": "Parte da arte está ausente nas folhas de caminhada.",
-			"missingEmpty": "Os quadros ausentes ficam vazios.",
 			"technical": "Detalhes técnicos",
 			"currentSettings": "Configurações atuais",
 			"files": "Arquivos incluídos",
@@ -2402,6 +2396,7 @@
 			"noFrames": "Não há quadros do corpo disponíveis para configurar o rig. A arte existente não mudou.",
 			"priceChanged": "O preço mudou. Confira a nova estimativa antes de continuar.",
 			"jointsMissing": "O PixelLab não encontrou as articulações em uma vista em pé.",
+			"checkStopped": "Uma verificação de articulações parou no PixelLab. Confira em Atividade antes de tentar configurar novamente.",
 			"importStanding": "Importe vistas em pé mais claras e tente configurar novamente.",
 			"noCharacterId": "O PixelLab não retornou um ID de personagem gerenciado. A arte existente não mudou.",
 			"referenceChanged": "Uma referência da pose em pé mudou durante a configuração.",
@@ -2442,6 +2437,7 @@
 			"pendingJointChecksChanged": "As verificações de articulações pendentes mudaram. Revise os quadros exatos e o custo novamente.",
 			"selectedEquipmentLongerAvailable": "O equipamento selecionado não está mais disponível.",
 			"onlyExistingItemFrames": "Esta revisão só funciona para quadros de itens que já existem.",
+			"itemMoveFrameCountChanged": "O movimento salvo ou sua quantidade de quadros mudou. Reabra o item para revisar o movimento atual.",
 			"moveMissingInvalidStored": "As articulações salvas desta animação estão ausentes ou são inválidas. Configure as poses antes de gerar equipamentos. Nenhuma geração foi solicitada.",
 			"keepingReviewedBodyFrames": "Manter os quadros do corpo revisados salva apenas o corpo. Nenhuma solicitação foi enviada.",
 			"characterItemPriceChanged": "O personagem, o item ou o preço mudou. Abra o item novamente e confira a estimativa atual antes de gerar. Nenhuma solicitação paga foi feita.",
@@ -2508,6 +2504,7 @@
 			"moveAnimationFrames": "Este modelo e tamanho de tela não aceitam {frames} quadros. Escolha uma quantidade compatível.",
 			"describeMove": "Descreva esta animação antes de gerar.",
 			"partialSaved": "{reason} As vistas concluídas foram salvas ({views}).",
+			"partialPoseSaved": "{reason} Os quadros concluídos foram salvos ({views}). Gerar de novo solicita apenas os lotes que faltam.",
 			"partialSavedNewFrames": "{reason} As vistas concluídas foram salvas ({views}). Gerar novos quadros solicita apenas os que faltam.",
 			"partialSavedRetry": "{reason} As vistas concluídas foram salvas ({views}). Gerar novamente solicita apenas as que faltam.",
 			"partialSavedRedraw": "{reason} Os quadros concluídos foram salvos ({views}). Gerar de novo redesenha todos os quadros das vistas incompletas, pelo preço mostrado.",
@@ -2976,6 +2973,7 @@
 			"invalidItemGridSheet": "O PixelLab retornou uma grade de item inutilizável. Era esperada exatamente uma folha. A arte existente foi mantida.",
 			"invalidItemGridLayout": "O PixelLab retornou uma grade de item inutilizável. A folha tem o layout de quadros errado. A arte existente foi mantida.",
 			"savedFramesUnavailable": "Não há quadros prontos que correspondam ao corpo e ao equipamento atuais. Nenhuma geração foi solicitada.",
+			"unverifiedSavedBatch": "Não foi possível verificar os dados originais de um lote salvo de “{item}”. Seus quadros foram preservados. Nenhuma geração foi solicitada.",
 			"itemMoveSaveConflict": "Este personagem ou item mudou enquanto seus quadros eram gerados. A arte existente foi mantida; os quadros prontos continuam em Atividade.",
 			"itemMoveSaveConflictAlso": "Este personagem ou item mudou enquanto seus quadros eram gerados. A arte existente foi mantida; os quadros prontos continuam em Atividade. Outra vista também parou: {reason}",
 			"keepWithoutStanding": "Faltam quadros deste item na animação da qual ele foi desenhado, então ele não pode ser mantido sem ela. Mostre essa animação e use Reparar item ou Redesenhar item se aparecerem, ou crie o item de novo.",
@@ -3513,6 +3511,7 @@
 		},
 		"details": "Detalhes",
 		"setup": "Preparação do personagem",
+		"setupRecorded": "Gasto registrado com a configuração",
 		"setupNote": "Quadro de {frame} px · {drawn} vistas desenhadas",
 		"moveCount": {
 			"one": "{n} animação",
@@ -3742,6 +3741,7 @@
 		"stageSide": "Mundo de teste em rolagem lateral. A/D, setas esquerda e direita, clique ou arraste para mover; Shift dispara. Botão direito ou E ataca, Espaço pula, F monta. As teclas 1, 2 e 3 trocam a visualização."
 	},
 	"search": {
+		"placeholder": "Buscar ({total})",
 		"wardrobe": "Buscar no guarda-roupa",
 		"outfits": "Buscar trajes",
 		"moves": "Buscar animações",

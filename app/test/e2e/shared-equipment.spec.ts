@@ -431,7 +431,11 @@ test('a shared custom category appears before adoption and stays after wearing a
 	await page.keyboard.press('Tab');
 	await expect(menuHideDemo).toBeFocused();
 	await page.keyboard.press('Tab');
-	await expect(page.getByRole('button', { name: 'Back up library', exact: true })).toBeFocused();
+	await expect(
+		page
+			.locator('#experience-options')
+			.getByRole('button', { name: 'Back up library', exact: true })
+	).toBeFocused();
 	await page.keyboard.press('Tab');
 	await expect(page.getByRole('button', { name: 'Activity…', exact: true })).toBeFocused();
 	for (let step = 0; step < 3; step++) await page.keyboard.press('Shift+Tab');
@@ -788,18 +792,44 @@ test('an item drawn for another body on the same canvas is worn as drawn for fre
 	// Exact copies list before the ones worn as drawn.
 	await expect(others.locator('.shared-tile').first()).toHaveText(/^\s*Traveling wizard hat/);
 	await expect(others.locator('.shared-tile')).toHaveCount(3);
-	// Observe the intermediate DOM too: polling the final count can miss a briefly duplicated tile.
+	const helmet = sharedTile(others, 'Stout helmet');
+	await expect(helmet.locator('.tile-art canvas')).toBeVisible();
+	// Observe the intermediate DOM too: polling the final state can miss a briefly reordered or blank tile.
 	const layouts = await others.evaluateHandle((grid) => {
 		const read = () => Array.from(grid.querySelectorAll('.tile-name'), (tile) => tile.textContent);
 		const snapshots = [read()];
+		let blankCopy = false;
+		let dimmedOffers = false;
 		const observer = new MutationObserver(() => {
 			const next = read();
+			const copy = [...grid.querySelectorAll('.item-tile[aria-pressed]')].find(
+				(tile) => tile.querySelector('.tile-name')?.textContent === 'Stout helmet'
+			);
+			blankCopy ||= !!copy && !copy.querySelector('canvas');
+			dimmedOffers ||= !!grid.querySelector(
+				'.shared-tile[aria-disabled=true], .shared-tile[aria-busy=true][data-dim]'
+			);
 			if (JSON.stringify(next) !== JSON.stringify(snapshots.at(-1))) snapshots.push(next);
 		});
-		observer.observe(grid, { childList: true, subtree: true, characterData: true });
-		return { snapshots, observer };
+		observer.observe(grid, {
+			childList: true,
+			subtree: true,
+			characterData: true,
+			attributes: true,
+			attributeFilter: ['aria-disabled', 'data-dim', 'aria-busy']
+		});
+		return {
+			snapshots,
+			observer,
+			get blankCopy() {
+				return blankCopy;
+			},
+			get dimmedOffers() {
+				return dimmedOffers;
+			}
+		};
 	});
-	await sharedTile(others, 'Stout helmet').click();
+	await helmet.click();
 	await expect(page.locator('.bu-toast')).toContainText(
 		'Wearing Stout helmet, drawn for Stout. It may not line up on this body.'
 	);
@@ -825,16 +855,18 @@ test('an item drawn for another body on the same canvas is worn as drawn for fre
 	await expect(offered).toHaveAttribute('data-kind', 'shared');
 	await expect(offered.locator('svg')).toHaveClass(/lucide-users-round/);
 	await expect(others.locator('.shared-tile', { hasText: 'Stout helmet' })).toHaveCount(0);
-	await expect(hat).not.toHaveAttribute('aria-disabled');
-	const [before, ...changes] = await layouts.evaluate(({ snapshots, observer }) => {
-		observer.disconnect();
-		return snapshots;
+	const result = await layouts.evaluate((layout) => {
+		layout.observer.disconnect();
+		return {
+			snapshots: layout.snapshots,
+			blankCopy: layout.blankCopy,
+			dimmedOffers: layout.dimmedOffers
+		};
 	});
 	await layouts.dispose();
-	const after = [...before];
-	after.splice(after.indexOf('Stout helmet'), 1);
-	after.splice(after.indexOf('Traveling wizard hat'), 0, 'Stout helmet');
-	expect(changes).toEqual([after]);
+	expect(result.snapshots).toHaveLength(1);
+	expect(result.blankCopy).toBe(false);
+	expect(result.dimmedOffers).toBe(false);
 	await reloadStudio(page);
 	await equipmentGroup(page, 'Head');
 	await own
@@ -863,6 +895,8 @@ test('the demo lists items from other characters and wears one in a saved copy o
 	});
 	await threeCharacters(page);
 	await page.evaluate(() => localStorage.setItem('pixeldoll.studio.project', 'fixture:s2'));
+	// A refresh in Customize reopens this tab's character; from Characters it opens the last one used.
+	await page.getByRole('button', { name: 'Characters', exact: true }).click();
 	await reloadStudio(page);
 	await expect(page.locator('.project-btn')).not.toContainText('Adventurer copy');
 	await equipmentGroup(page, 'Head');

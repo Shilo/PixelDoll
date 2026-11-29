@@ -100,6 +100,7 @@ export function mergeQa(item: Item, next: ItemQa, cells: Record<CellKey, CellQa>
 			| 'jointReviewFrames'
 			| 'detailReviewFrames'
 			| 'rawKeyReviewFrames'
+			| 'sizeReviewClips'
 			| 'heldLoopReviewClips'
 			| 'heldHangReviewClips'
 			| 'motionReviewClips'
@@ -147,6 +148,7 @@ export function mergeQa(item: Item, next: ItemQa, cells: Record<CellKey, CellQa>
 		...(sum('jointReviewFrames') ? { jointReviewFrames: sum('jointReviewFrames') } : {}),
 		...(sum('detailReviewFrames') ? { detailReviewFrames: sum('detailReviewFrames') } : {}),
 		...(sum('rawKeyReviewFrames') ? { rawKeyReviewFrames: sum('rawKeyReviewFrames') } : {}),
+		...(sum('sizeReviewClips') ? { sizeReviewClips: sum('sizeReviewClips') } : {}),
 		...(sum('heldLoopReviewClips') ? { heldLoopReviewClips: sum('heldLoopReviewClips') } : {}),
 		...(sum('heldHangReviewClips') ? { heldHangReviewClips: sum('heldHangReviewClips') } : {}),
 		...(sum('motionReviewClips') ? { motionReviewClips: sum('motionReviewClips') } : {}),

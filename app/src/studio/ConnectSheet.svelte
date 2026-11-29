@@ -69,7 +69,7 @@
 	const purchaseHint = `${externalHint}-purchase`;
 	const formId = `${externalHint}-form`;
 	const purchaseCost = `${externalHint}-cost`;
-	const purchase = pendingConnectionPurchase();
+	let purchase = $state(pendingConnectionPurchase());
 	const purchaseEstimate = $derived(purchase ? displayMessage(purchase.estimate) : '');
 	let minimumTier = $state(pendingConnectionMinimumTier() ?? 0);
 	const submitLabel = $derived(
@@ -193,6 +193,7 @@
 	}
 	function forget() {
 		clearPendingConnection();
+		purchase = undefined;
 		minimumTier = 0;
 		forgetKey();
 		replacing = false;
@@ -409,8 +410,12 @@
 							class="bu-action btn sm"
 							data-variant="outline"
 							disabled={checking}
+							aria-describedby={purchase ? `${purchaseHint} ${purchaseCost}` : undefined}
 							data-trail="connect.useSavedKey"
-							onclick={useSavedKey}>{t('workspaceCopy.useSavedKey')}</button
+							onclick={useSavedKey}
+							>{t('workspaceCopy.useSavedKey')}
+							{#if purchase}<span class="cost" aria-hidden="true">~{purchaseEstimate}</span
+								>{/if}</button
 						>
 					</div>{/if}
 			{:else}
@@ -438,9 +443,15 @@
 
 {#snippet connectFooter()}
 	{#if purchase && !replacing}
-		<span id={purchaseHint} class="foot-note connect-note">
-			{t('connectSheet.resumePurchase', { name: purchase.name })}
-		</span>
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex (Long purchase details need keyboard scrolling.) -->
+		<div
+			class="foot-note connect-note"
+			role="region"
+			aria-labelledby={purchaseHint}
+			tabindex={purchase.name.length > 120 ? 0 : undefined}
+		>
+			<span id={purchaseHint}>{t('connectSheet.resumePurchase', { name: purchase.name })}</span>
+		</div>
 	{/if}
 	<a
 		class="bu-action btn"
@@ -499,7 +510,12 @@
 	}
 	/* The purchase note takes its own row so the key link and Connect always stay together. */
 	.connect-note {
+		display: block;
 		flex-basis: 100%;
+		min-inline-size: 0;
+		max-block-size: min(5em, 18dvh);
+		overflow: auto;
+		overflow-wrap: anywhere;
 	}
 	.copy-label {
 		display: inline-flex;

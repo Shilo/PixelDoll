@@ -29,11 +29,13 @@
 	import DirectionsSheet from './DirectionsSheet.svelte';
 	import { moveDirs } from '../lib/dress/dress.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
-	import { experience } from './experience/state.svelte.ts';
+	import { expectAppTraversal } from '../lib/startup-update.ts';
+	import { characters, customize, experience } from './experience/state.svelte.ts';
 	import { installTrail } from './trail.svelte.ts';
 	import {
 		ui,
 		doc,
+		DEMO,
 		store,
 		view,
 		gens,
@@ -113,7 +115,13 @@
 			ui.sheet = null;
 	});
 	$effect(() => {
-		if (experience.screen === 'studio' && ui.toast === previewNoticeDetails && !backingUp)
+		if (!restoringCharacter && experience.screen === 'characters') openedInCustomize = false;
+		if (
+			!openedInCustomize &&
+			experience.screen === 'studio' &&
+			ui.toast === previewNoticeDetails &&
+			!backingUp
+		)
 			untrack(dismissToast);
 	});
 	$effect(() => {
@@ -147,6 +155,7 @@
 		const stopReleaseNews = !workspaceCopy ? startReleaseNews(firstVisit) : undefined;
 		if (PRE_RELEASE && !workspaceCopy && !firstVisit) previewNotice();
 		void (async () => {
+			if (returningProject) await restoreCharacter(returningProject);
 			const listed = await refreshProjects();
 			if (
 				PRE_RELEASE &&
@@ -155,13 +164,20 @@
 				(!listed || store.projects.some((p) => !p.demo))
 			)
 				previewNotice();
-			const initial = lastProject();
-			const initialProject = store.projects.find((project) => project.id === initial);
-			await openProject(
-				(workspaceCopy && !initialProject) || (initialProject?.dev && !localDeveloperToolsEnabled())
-					? 'fixture:s2'
-					: initial
-			);
+			if (!doc.id && !restoringCharacter) {
+				const initial = lastProject();
+				const project = store.projects.find((p) => p.id === initial);
+				const fallback =
+					initial === returningProject ||
+					(!project && (listed || workspaceCopy)) ||
+					(project?.dev && !localDeveloperToolsEnabled());
+				const selected = !fallback
+					? initial
+					: returningProject === DEMO
+						? (store.projects.find((p) => !p.demo && !p.dev)?.id ?? DEMO)
+						: DEMO;
+				if (selected !== returningProject) await openProject(selected);
+			}
 			if (workspaceCopy) {
 				ui.playing = false;
 				return;
@@ -173,9 +189,15 @@
 					tone: 'danger'
 				});
 			});
-			await resumeCreate();
-			await resumeMove();
-			await resumeSetup();
+			try {
+				await resumeCreate();
+				await resumeMove();
+				await resumeSetup();
+			} catch (e) {
+				// The resumes read the same saved characters, so with the list unreadable they fail for the reason already shown.
+				if (listed) throw e;
+				console.error('resume', e);
+			}
 			// An unreadable character list means saved work did not load; the update controls offer recovery. refreshProjects
 			// already said so.
 			if (!listed)
@@ -212,35 +234,85 @@
 	});
 
 	type ViewEntry = { studio: boolean; sheet: boolean };
-	const historySession = crypto.randomUUID();
+	// History belongs to the tab and survives a reload. The character ID is a hint until the library can open it.
+	const savedView = workspaceCopy ? null : history.state;
+	const hasSavedView =
+		typeof savedView?.historySession === 'string' &&
+		typeof savedView.viewEntry?.studio === 'boolean' &&
+		typeof savedView.viewEntry.sheet === 'boolean';
+	const returningProject =
+		hasSavedView && savedView.viewEntry?.studio === true && typeof savedView.projectId === 'string'
+			? savedView.projectId
+			: '';
+	let restoringCharacter = $state(!!returningProject);
+	let openedInCustomize = !!returningProject;
+	if (returningProject) customize();
+	const historySession = hasSavedView ? savedView.historySession : crypto.randomUUID();
 	const charactersEntry: ViewEntry = { studio: false, sheet: false };
-	let viewEntry = charactersEntry;
+	let viewEntry: ViewEntry =
+		hasSavedView && (!savedView.viewEntry.studio || returningProject)
+			? savedView.viewEntry
+			: charactersEntry;
 	let returningToView = false;
+	let restoreRequest = 0;
 	const sheetOpen = () => !!ui.sheet || ui.settingsOverlay || ui.releaseOverlay;
+	const historyView = () => ({
+		historySession,
+		viewEntry,
+		projectId: viewEntry.studio && !workspaceCopy ? doc.id : ''
+	});
+	if (!hasSavedView && !workspaceCopy) history.replaceState(historyView(), '');
+
+	function returnToCharacters() {
+		characters();
+		viewEntry = charactersEntry;
+		history.replaceState(historyView(), '');
+	}
+
+	async function restoreCharacter(id: string) {
+		const request = ++restoreRequest;
+		if (experience.screen !== 'studio') customize();
+		restoringCharacter = true;
+		try {
+			await openProject(id, { restore: true });
+		} finally {
+			if (request === restoreRequest) {
+				if (viewEntry.studio && (doc.id !== id || doc.error)) returnToCharacters();
+				restoringCharacter = false;
+			}
+		}
+	}
 
 	function syncViewHistory() {
+		if (restoringCharacter) return;
 		const studio = experience.screen === 'studio';
 		const sheet = sheetOpen();
+		// Read before any early return: the effect tracks only what its last run read, and a character opened after a sheet
+		// closed must still reach the entry a refresh reopens.
+		const id = doc.id;
 		if (returningToView) return;
 		if (studio && !viewEntry.studio && viewEntry.sheet) {
 			// A sheet on Characters can lead to Customize after an import or creation. Its entry becomes Customize.
 			viewEntry = { studio: true, sheet: false };
-			history.replaceState({ historySession, viewEntry }, '');
+			history.replaceState(historyView(), '');
 		}
 		const leavingStudio = viewEntry.studio && !studio;
 		if (leavingStudio || (viewEntry.sheet && !sheet)) {
 			returningToView = true;
+			expectAppTraversal();
 			history.go(-Number(leavingStudio) - Number(viewEntry.sheet));
 			return;
 		}
 		if (studio && !viewEntry.studio) {
 			viewEntry = { studio: true, sheet: false };
-			history.pushState({ historySession, viewEntry }, '');
+			history.pushState(historyView(), '');
 		}
 		if (sheet && !viewEntry.sheet) {
 			viewEntry = { studio, sheet: true };
-			history.pushState({ historySession, viewEntry }, '');
+			history.pushState(historyView(), '');
 		}
+		if (studio && !workspaceCopy && id !== history.state?.projectId)
+			history.replaceState(historyView(), '');
 	}
 	$effect(syncViewHistory);
 	// Closing Connect cancels its spending action, also when the sheet closes before its code loaded (ConnectSheet never mounted).
@@ -300,14 +372,20 @@
 
 	function onpop(event: PopStateEvent) {
 		const wasSheet = viewEntry.sheet;
-		viewEntry =
-			event.state?.historySession === historySession ? event.state.viewEntry : charactersEntry;
+		const entry = event.state?.historySession === historySession ? event.state : null;
+		viewEntry = entry?.viewEntry ?? charactersEntry;
 		if (returningToView) {
 			// App controls already chose the next view. A second change may have happened during the traversal.
 			returningToView = false;
 		} else {
 			if (wasSheet && !viewEntry.sheet && sheetOpen()) backThroughSheet();
-			if (!sheetOpen()) experience.screen = viewEntry.studio ? 'studio' : 'characters';
+			if (!sheetOpen()) {
+				if (!viewEntry.studio) characters();
+				// Back from a sheet stays on the open character: the entry below may predate a switch made in the sheet.
+				else if (!wasSheet && entry.projectId && (entry.projectId !== doc.id || doc.error))
+					void restoreCharacter(entry.projectId);
+				else experience.screen = 'studio';
+			}
 		}
 		syncViewHistory();
 	}
@@ -466,7 +544,7 @@
 			sheet={false}
 			onLoadError={() => {}}
 		/>{/if}
-	<Experience />
+	<Experience {restoringCharacter} />
 	<TipsHost />
 	{#if !workspaceCopy && offline}<div class="offline-banner" role="status">
 			<WifiOff size={14} aria-hidden="true" />{t('studio.youReOfflineEditAndExportLocally')}

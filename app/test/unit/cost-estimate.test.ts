@@ -267,7 +267,7 @@ describe('cost estimate', () => {
 			addedMoves(c).suggested.find((spec) => spec.action === 'walk')!;
 		expect(moveTemplate(walk(draw))?.template).toBe('walking-8-frames');
 		// An imported character may not be registered with PixelLab, so it is planned on the standalone route.
-		const imported = { ...draw, setup: { kind: 'import' as const } };
+		const imported = { ...draw, setup: { kind: 'import' as const, gens: 0 } };
 		expect(moveTemplate(walk(imported))).toBeUndefined();
 	});
 
@@ -337,13 +337,24 @@ describe('cost estimate', () => {
 		expect(characterCost(of(wide), firstPass(seedInputs(of(wide)))).items.gens).toBeCloseTo(25);
 	});
 
-	test('prices imported setup as registration plus one joint check per distinct standing view', () => {
-		const m = manifest({ cell: 92, directions: FOUR, base: [call('/estimate-skeleton', 0.1)] });
+	test('reports recorded import setup spend without projecting optional setup or changing history when facings change', () => {
+		const unmeasured = of(manifest({ cell: 92, directions: FOUR, base: [] }));
+		expect(unmeasured.setup).toEqual({ kind: 'import', gens: 0 });
+		expect(characterCost(unmeasured, firstPass(seedInputs(unmeasured))).setup.gens).toBe(0);
+		const m = manifest({
+			cell: 92,
+			directions: FOUR,
+			base: [
+				call('/estimate-skeleton', 0.1),
+				call('/create-character-v3', 0.25, { params: { direction_images: {} } })
+			]
+		});
 		const c = of(m);
 		const r = characterCost(c, firstPass(seedInputs(c)));
-		expect(r.setup.gens).toBeCloseTo(0.65);
+		expect(c.setup).toEqual({ kind: 'import', gens: 0.35 });
+		expect(r.setup.gens).toBe(0);
 		expect(r.toGo).toBe(0);
-		// Four directions mirror one: three drawn views.
+		// The estimate's planning controls do not add optional setup.
 		expect(
 			characterCost(c, {
 				...firstPass(seedInputs(c)),
@@ -354,7 +365,7 @@ describe('cost estimate', () => {
 					{ id: 'west', mirrorOf: 'east' }
 				]
 			}).setup.gens
-		).toBeCloseTo(0.55);
+		).toBe(0);
 	});
 
 	test('fits items as Items on moves resolves: on the move frames when chosen, posed when they cannot be', () => {

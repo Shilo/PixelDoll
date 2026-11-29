@@ -913,10 +913,6 @@
 			"one": "{n} Generierung",
 			"other": "{n} Generierungen"
 		},
-		"characterCount": {
-			"one": "{n} Figur",
-			"other": "{n} Figuren"
-		},
 		"version": "Version {version}",
 		"rename": "Umbenennen…",
 		"setUpCharacter": "Figur einrichten…",
@@ -1028,7 +1024,6 @@
 		"noMatchingCharacters": "Keine passenden Figuren",
 		"yourCharacters": "Deine Figuren",
 		"searchCharacters": "Figuren suchen",
-		"placeholderSearch": "Suchen",
 		"customizeName": "{name} anpassen",
 		"selectName": "{name} auswählen",
 		"moreActionsFor": "Weitere Aktionen für {name}",
@@ -1051,7 +1046,6 @@
 		"materialUnavailable": "Das Bodenmaterial ist nicht verfügbar. Die statische Szene wird angezeigt.",
 		"sceneUnavailable": "Die Live-Szene ist nicht verfügbar. Lade die Seite neu.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Figurenvorschau. Ändere die Blickrichtung mit WASD oder den Pfeiltasten. F zeigt das Reittier. Die Tasten 1, 2 und 3 wechseln die Ansicht.",
-		"loadingCharacter": "Figur wird geladen…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"one": "{count} Gegenstand ausgeblendet: Bilder für {move} fehlen",
@@ -1383,10 +1377,11 @@
 			"title": "Exporthinweise",
 			"artworkWarning": "Einige Grafiken solltest du prüfen. Lies vor der Verwendung die Exporthinweise.",
 			"checkArtwork": "Prüfe diese Grafiken vor der Verwendung: {names}.",
+			"acceptedArtwork": "Akzeptierte Befunde zur Grafik",
+			"acceptedFinding": "{item} ({view}): {reason}",
 			"checkBody": "Prüfe die Frames des Grundkörpers: {names}.",
 			"rigIssue": "{move}, Blickrichtung: {direction}",
 			"missingRpg": "In den Geh-Spritesheets fehlen einige Grafiken.",
-			"missingEmpty": "Fehlende Frames bleiben leer.",
 			"technical": "Technische Details",
 			"currentSettings": "Aktuelle Einstellungen",
 			"files": "Enthaltene Dateien",
@@ -2393,6 +2388,7 @@
 			"noFrames": "Es gibt keine Grundkörperframes für die Rig-Einrichtung. Vorhandene Grafiken bleiben unverändert.",
 			"priceChanged": "Der Preis hat sich geändert. Prüfe die neue Schätzung.",
 			"jointsMissing": "PixelLab konnte keine Gelenke in einer Standansicht finden.",
+			"checkStopped": "Eine Gelenkprüfung wurde bei PixelLab gestoppt. Prüfe sie unter Aktivität, bevor du die Einrichtung erneut startest.",
 			"importStanding": "Importiere klarere Standansichten und starte die Einrichtung erneut.",
 			"noCharacterId": "PixelLab hat keine verwaltete Figuren-ID zurückgegeben. Vorhandene Grafiken bleiben unverändert.",
 			"referenceChanged": "Eine Standreferenz hat sich während der Einrichtung geändert.",
@@ -2433,6 +2429,7 @@
 			"pendingJointChecksChanged": "Die ausstehenden Gelenkprüfungen haben sich geändert. Prüfe die betroffenen Frames und ihre Kosten erneut.",
 			"selectedEquipmentLongerAvailable": "Die ausgewählte Ausrüstung ist nicht mehr verfügbar.",
 			"onlyExistingItemFrames": "Diese Prüfung ist nur für vorhandene Gegenstandsframes möglich.",
+			"itemMoveFrameCountChanged": "Die gespeicherte Bewegung oder ihre Frameanzahl hat sich geändert. Öffne den Gegenstand erneut, um die aktuelle Bewegung zu prüfen.",
 			"moveMissingInvalidStored": "Für diese Animation fehlen gültige gespeicherte Gelenkpunkte. Richte die Posen ein, bevor du Ausrüstung generierst. Es wurde keine Generierung angefordert.",
 			"keepingReviewedBodyFrames": "Beim Behalten geprüfter Grundkörperframes wird nur der Grundkörper gespeichert. Es wurde keine Anfrage gesendet.",
 			"characterItemPriceChanged": "Diese Figur, der Gegenstand oder der Preis hat sich geändert. Öffne den Gegenstand erneut und prüfe die aktuelle Schätzung vor dem Generieren. Es wurde keine kostenpflichtige Anfrage gesendet.",
@@ -2499,6 +2496,7 @@
 			"moveAnimationFrames": "Das Modell und die Leinwandgröße unterstützen keine {frames} Frames. Wähle eine unterstützte Anzahl.",
 			"describeMove": "Beschreibe diese Animation, bevor du sie generierst.",
 			"partialSaved": "{reason} Die fertigen Ansichten wurden gespeichert ({views}).",
+			"partialPoseSaved": "{reason} Die fertigen Frames wurden gespeichert ({views}). Erneutes Generieren erstellt nur die noch benötigten Gruppen.",
 			"partialSavedNewFrames": "{reason} Die fertigen Ansichten wurden gespeichert ({views}). „Neue Frames generieren“ fordert nur fehlende Frames an.",
 			"partialSavedRetry": "{reason} Die fertigen Ansichten wurden gespeichert ({views}). Bei einer neuen Generierung werden nur die fehlenden Ansichten angefordert.",
 			"partialSavedRedraw": "{reason} Die fertigen Frames wurden gespeichert ({views}). Erneutes Generieren zeichnet alle Frames der unvollständigen Ansichten neu, zum angezeigten Preis.",
@@ -2967,6 +2965,7 @@
 			"invalidItemGridSheet": "PixelLab hat ein unbrauchbares Gegenstandsraster geliefert. Erwartet war genau ein Sheet. Die vorhandene Grafik bleibt erhalten.",
 			"invalidItemGridLayout": "PixelLab hat ein unbrauchbares Gegenstandsraster geliefert. Das Sheet hat ein falsches Frame-Layout. Die vorhandene Grafik bleibt erhalten.",
 			"savedFramesUnavailable": "Fertige Frames, die zum aktuellen Grundkörper und zur Ausrüstung passen, sind nicht verfügbar. Es wurde keine Generierung angefordert.",
+			"unverifiedSavedBatch": "Die ursprünglichen Eingaben eines gespeicherten Batches für „{item}“ lassen sich nicht prüfen. Die Frames wurden beibehalten. Es wurde keine Generierung angefordert.",
 			"itemMoveSaveConflict": "Diese Figur oder dieser Gegenstand hat sich geändert, während die Frames generiert wurden. Die vorhandenen Grafiken wurden behalten; fertige Frames bleiben unter „Aktivität“.",
 			"itemMoveSaveConflictAlso": "Diese Figur oder dieser Gegenstand hat sich geändert, während die Frames generiert wurden. Die vorhandenen Grafiken wurden behalten; fertige Frames bleiben unter „Aktivität“. Eine weitere Ansicht wurde ebenfalls gestoppt: {reason}",
 			"keepWithoutStanding": "Diesem Gegenstand fehlen Frames in der Animation, aus der er entworfen ist, daher kann er nicht ohne sie behalten werden. Zeige diese Animation und nutze „Gegenstand reparieren“ oder „Gegenstand neu zeichnen“, falls angeboten, oder erstelle den Gegenstand erneut.",
@@ -3504,6 +3503,7 @@
 		},
 		"details": "Details",
 		"setup": "Figur einrichten",
+		"setupRecorded": "Erfasste Einrichtungskosten",
 		"setupNote": "{frame}-px-Frame · {drawn} gezeichnete Ansichten",
 		"moveCount": {
 			"one": "{n} Animation",
@@ -3733,6 +3733,7 @@
 		"stageSide": "Testwelt in Seitenansicht. Bewege dich mit A/D, den Pfeiltasten links/rechts, per Klick oder durch Ziehen; Umschalt sprintet. Rechtsklick oder E greift an, die Leertaste springt, F sitzt auf oder ab. Die Tasten 1, 2 und 3 wechseln die Ansicht."
 	},
 	"search": {
+		"placeholder": "Suchen ({total})",
 		"wardrobe": "Garderobe durchsuchen",
 		"outfits": "Outfits durchsuchen",
 		"moves": "Animationen durchsuchen",

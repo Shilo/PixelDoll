@@ -2,7 +2,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
 import type { Req } from '../../src/lib/pixellab/routes.ts';
 import type { Item, Manifest } from '../../src/lib/store/manifest.ts';
-import type { StoredProject } from '../../src/lib/store/project.ts';
+import { loadProject, type StoredProject } from '../../src/lib/store/project.ts';
 import type { LocalizedError } from '../../src/lib/message.ts';
 import { base64ToBytes, makeImg, type Img } from '../../src/lib/image/png.ts';
 import { sha256 } from '../../src/lib/image/hash.ts';
@@ -12,10 +12,13 @@ import { fromApi, LABELS } from '../../src/lib/rig/poses.ts';
 import { toChroma } from '../../src/lib/image/chroma.ts';
 import { over } from '../../src/lib/compose/compose.ts';
 import { HAND_MARK, itemRoute, packGrid, padImg } from '../../src/lib/items/items.ts';
+import { clipAppearanceFindings } from '../../src/lib/items/appearance-findings.ts';
+import { acceptQa } from '../../src/lib/items/qa-summary.ts';
 import {
 	acceptItem,
 	evaluateItem,
 	gensOf,
+	gridRepairRequest,
 	isClean,
 	newDraft,
 	poseItemClip,
@@ -25,7 +28,16 @@ import {
 	type Draft,
 	type RigCtx
 } from '../../src/lib/items/run.ts';
-import { draftQueueIds } from '../../src/studio/apiPlans.ts';
+import { draftQueueIds, movePlan } from '../../src/studio/apiPlans.ts';
+import {
+	addMove,
+	itemMoveOffer,
+	itemMoveReviewMatches,
+	moveMinimumTier,
+	reviewItemMove,
+	type MoveSpec
+} from '../../src/studio/create.ts';
+import { moveEstimate } from '../../src/studio/movePricing.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
 
 const ledger = vi.hoisted(() => ({
@@ -37,7 +49,7 @@ const ledger = vi.hoisted(() => ({
 	next: 0,
 	enqueues: 0,
 	project: null as StoredProject | null,
-	output: null as null | ((req: Req) => Promise<Img[]>)
+	output: null as null | ((req: Req) => Promise<Img[] | 'lost'>)
 }));
 vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 	requestIdentity: async (req: Req) => ({
@@ -61,7 +73,7 @@ vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 			const id = `automatic-${ledger.next++}`,
 				outputs = await ledger.output!(req),
 				results = [];
-			for (const [index, im] of outputs.entries()) {
+			for (const [index, im] of (outputs === 'lost' ? [] : outputs).entries()) {
 				const sha = `${id}-${index}`,
 					bytes = await encodePngBytes(im);
 				ledger.blobs.set(sha, new Blob([bytes as Uint8Array<ArrayBuffer>]));
@@ -87,13 +99,15 @@ vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 				params,
 				inputs,
 				requestHash: id,
-				state: 'done',
+				state: outputs === 'lost' ? 'lost' : 'done',
 				attempts: 1,
 				nextAt: 0,
 				createdAt: 1,
 				gens: req.path === '/animate-with-skeleton-v3' ? 2 : 10,
 				usd: 0,
-				jobs: [{ id: `${id}-job`, done: true, status: 'completed', results }]
+				jobs:
+					outputs === 'lost' ? [] : [{ id: `${id}-job`, done: true, status: 'completed', results }],
+				...(outputs === 'lost' ? { gens: 0, costUnknown: true } : {})
 			} as JobRec;
 			ledger.identities.set(fingerprint, id);
 			ledger.records.set(id, rec);
@@ -104,6 +118,8 @@ vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 	}
 }));
 vi.mock('../../src/lib/store/db.ts', () => ({
+	get: async (_store: string, id: string) =>
+		ledger.project?.id === id ? structuredClone(ledger.project) : undefined,
 	getBlob: async (sha: string) => ledger.blobs.get(sha),
 	async updateCharacter(
 		_id: string,
@@ -275,6 +291,26 @@ async function fixture(suspicious = false) {
 	ledger.project = structuredClone(ctx.rec);
 	const grid = (im: Img) => packGrid([im, im, im, dressed], [null, null, null, null]).image;
 	return { ctx, item, dressed, missing, grid };
+}
+
+async function longMoveFixture(suspicious = false) {
+	const f = await fixture(suspicious),
+		rig = f.ctx.rec.manifest.rig,
+		move = rig.animations[0],
+		source = move.sources!.south!,
+		rest = rig.rest!.south!;
+	move.cells = 18;
+	move.frames = Array.from({ length: 18 }, (_, cell) => ({ cell, ms: 100 }));
+	source.keypoints = [...source.keypoints!, ...Array(15).fill(rest.keypoints)];
+	source.measured = structuredClone(source.keypoints);
+	const body = f.ctx.rec.manifest.items[0];
+	body.layers[0].cells!.walking!.south = Array(18).fill(rest.image);
+	body.regions = 'shirt-shorts';
+	f.ctx.rec.skeletons = Object.fromEntries(
+		source.measured.map((points, index) => [`walking/south/${index}`, fromApi(points, rig.cell)])
+	);
+	ledger.project = structuredClone(f.ctx.rec);
+	return { ...f, rig, move, body };
 }
 
 test('the shared edit builder duplicates one input without changing multi-frame requests or canvas size', () => {
@@ -1371,20 +1407,7 @@ test('saved frames reattach completed pose requests without sending one, and ref
 });
 
 test('a long accepted-item move makes one request for each planned batch and keeps each source identity', async () => {
-	const f = await fixture(),
-		rig = f.ctx.rec.manifest.rig,
-		animation = rig.animations[0],
-		points = rig.rest!.south!.keypoints;
-	animation.cells = 18;
-	animation.frames = Array.from({ length: 18 }, (_, cell) => ({ cell, ms: 100 }));
-	animation.sources!.south!.keypoints = Array(18).fill(points);
-	animation.sources!.south!.measured = Array(18).fill(points);
-	const bodyHash = rig.rest!.south!.image;
-	f.ctx.rec.manifest.items[0].layers[0].cells!.walking!.south = Array(18).fill(bodyHash);
-	f.ctx.rec.skeletons = Object.fromEntries(
-		Array.from({ length: 18 }, (_, i) => [`walking/south/${i}`, fromApi(points, rig.cell)])
-	);
-	ledger.project = structuredClone(f.ctx.rec);
+	const f = await longMoveFixture();
 	ledger.output = async (req) =>
 		Array((req.body as { keypoints: unknown[] }).keypoints.length).fill(f.missing);
 	const qa = await poseItemClip(f.ctx, f.item, 'walking');
@@ -1407,44 +1430,358 @@ test('a long accepted-item move makes one request for each planned batch and kee
 	}
 });
 
-test('a long move keeps the finished batch of a direction when its later batch fails', async () => {
-	const f = await fixture(),
-		rig = f.ctx.rec.manifest.rig,
-		animation = rig.animations[0],
-		points = rig.rest!.south!.keypoints;
-	animation.cells = 18;
-	animation.frames = Array.from({ length: 18 }, (_, cell) => ({ cell, ms: 100 }));
-	animation.sources!.south!.keypoints = Array(18).fill(points);
-	animation.sources!.south!.measured = Array(18).fill(points);
-	const bodyHash = rig.rest!.south!.image;
-	f.ctx.rec.manifest.items[0].layers[0].cells!.walking!.south = Array(18).fill(bodyHash);
-	f.ctx.rec.skeletons = Object.fromEntries(
-		Array.from({ length: 18 }, (_, i) => [`walking/south/${i}`, fromApi(points, rig.cell)])
-	);
+test.each(['malformed', 'lost'] as const)(
+	'a long move keeps only the completed batch after a %s outcome and reload',
+	async (failure) => {
+		const f = await longMoveFixture();
+		// The last frame had current artwork from an earlier edit.
+		const previousRow = Array<`sha256:${string}` | null>(18).fill(null);
+		previousRow[17] = f.item.layers[0].cells!.default.south![0];
+		f.item.layers[0].cells!.walking = { south: previousRow };
+		f.item.coverage = ['walking/south/17'];
+		ledger.project = structuredClone(f.ctx.rec);
+		const old = ledger.project.manifest.items.find((i) => i.id === f.item.id)!;
+		const before = structuredClone(old.layers[0].cells?.walking?.south ?? []);
+		let calls = 0;
+		// A response without usable frames may be charged, as may a request with an unknown outcome.
+		ledger.output = async (req) =>
+			++calls === 2
+				? failure === 'lost'
+					? 'lost'
+					: []
+				: Array((req.body as { keypoints: unknown[] }).keypoints.length).fill(f.missing);
+		const stopped = poseItemClip(f.ctx, f.item, 'walking', () => {}, 76);
+		await expect(stopped).rejects.toMatchObject({
+			savedDirs: [],
+			savedFrames: [{ dir: 'south', frames: Array.from({ length: 9 }, (_, i) => i) }],
+			reason: {
+				translation: {
+					key:
+						failure === 'lost'
+							? 'itemRoute.errors.requestLost'
+							: 'itemRoute.errors.poseFramesMalformed'
+				}
+			}
+		});
+		expect(ledger.requests).toHaveLength(2);
+		const saved = ledger.project!.manifest.items.find((i) => i.id === f.item.id)!;
+		const row = saved.layers[0].cells!.walking!.south!;
+		expect(row).toHaveLength(18);
+		expect(saved.provenance.at(-1)?.produced).toHaveLength(9);
+		expect(
+			Array.from({ length: 18 }, (_, i) => !!saved.coverage?.includes(`walking/south/${i}`))
+		).toEqual(
+			Array.from({ length: 18 }, (_, i) => i < 9 || !!old.coverage?.includes(`walking/south/${i}`))
+		);
+		expect(row.slice(9)).toEqual(before.length ? before.slice(9) : Array(9).fill(null));
+
+		// A newly approved seed after reload should buy only the unfinished batch.
+		const reloaded = structuredClone(ledger.project!);
+		const accepted = reloaded.manifest.items.find((item) => item.id === saved.id)!;
+		accepted.qa = acceptQa(accepted.qa!);
+		ledger.project = structuredClone(reloaded);
+		const retry: MoveSpec = {
+			id: 'walking',
+			frames: 18,
+			items: [saved.id],
+			itemsOnly: true,
+			seed: 77
+		};
+		const stale = { ...retry, frames: 8 };
+		expect(itemMoveOffer(reloaded.manifest, [stale]).gens).toBeNull();
+		expect(() => moveEstimate(reloaded.manifest, stale)).toThrow(/frame count/i);
+		expect(() => moveMinimumTier(reloaded.manifest, stale)).toThrow(/frame count/i);
+		expect(movePlan(reloaded, stale)).toEqual([]);
+		await expect(addMove(reloaded.id, stale)).rejects.toThrow(/frame count/i);
+		expect(ledger.requests).toHaveLength(2);
+
+		const dangling = structuredClone(reloaded);
+		const danglingItem = dangling.manifest.items.find((item) => item.id === saved.id)!;
+		danglingItem.qa!.cells['walking/south/4'].provenance = danglingItem.provenance.length;
+		expect(itemMoveOffer(dangling.manifest, [retry]).gens).toBeNull();
+		expect(movePlan(dangling, retry)).toEqual([]);
+		expect(() => moveMinimumTier(dangling.manifest, retry)).toThrow(/saved batch/i);
+		await expect(
+			poseItemClip({ ...f.ctx, rec: dangling }, danglingItem, 'walking')
+		).rejects.toThrow(/saved batch/i);
+		expect(ledger.requests).toHaveLength(2);
+
+		const legacy = structuredClone(reloaded);
+		delete legacy.manifest.items.find((item) => item.id === saved.id)!.provenance[0].itemPoseInputs;
+		expect(itemMoveOffer(legacy.manifest, [retry]).gens).toBeNull();
+		expect(movePlan(legacy, retry)).toEqual([]);
+		const ctx = { ...f.ctx, rec: legacy, project: { ...f.ctx.project, manifest: legacy.manifest } };
+		await expect(
+			poseItemClip(
+				ctx,
+				legacy.manifest.items.find((item) => item.id === saved.id)!,
+				'walking'
+			)
+		).rejects.toThrow(/saved batch/i);
+		expect(ledger.requests).toHaveLength(2);
+
+		const unrelated = structuredClone(reloaded.manifest);
+		unrelated.rig.animations.push({
+			id: 'wave',
+			cells: 1,
+			loop: false,
+			frames: [{ cell: 0, ms: 80 }]
+		});
+		unrelated.rig.baseHash = 'sha256:another-move';
+		for (const item of unrelated.items) item.baseHash = unrelated.rig.baseHash;
+		expect(moveEstimate(unrelated, retry).items).toBe(3);
+		const fit = (seed: number, savedOnly = false) =>
+			poseItemClip(
+				{ ...f.ctx, rec: reloaded, project: { ...f.ctx.project, manifest: reloaded.manifest } },
+				reloaded.manifest.items.find((i) => i.id === saved.id)!,
+				'walking',
+				() => {},
+				seed,
+				undefined,
+				undefined,
+				savedOnly
+			);
+		await expect(fit(76)).rejects.toThrow();
+		await expect(fit(76, true)).rejects.toThrow();
+		expect(ledger.requests).toHaveLength(2);
+		expect(ledger.project).toEqual(reloaded);
+
+		expect(moveEstimate(reloaded.manifest, retry).items).toBe(3);
+		expect(movePlan(reloaded, retry).filter((call) => call.method === 'POST')).toMatchObject([
+			{ path: '/animate-with-skeleton-v3', label: expect.stringContaining('10–18'), generations: 3 }
+		]);
+		expect(itemMoveReviewMatches(reloaded.manifest, retry)).toBe(false);
+		await expect(addMove(reloaded.id, retry)).rejects.toMatchObject({
+			translation: { key: 'create.errors.characterItemPriceChanged' }
+		});
+		expect(ledger.requests).toHaveLength(2);
+		const reviewed = reviewItemMove(reloaded.manifest, retry);
+		expect(itemMoveReviewMatches(reloaded.manifest, reviewed)).toBe(true);
+
+		// An explicit retry can also be lost. Store its exact consent before its first request.
+		ledger.output = async () => 'lost';
+		const saveApproval = vi.fn(async () => {
+			expect(ledger.requests).toHaveLength(2);
+			expect(reviewed.itemPoseApproval?.batches).toHaveLength(1);
+			expect(reviewed.itemReview).toBeUndefined();
+		});
+		await expect(addMove(reloaded.id, reviewed, undefined, saveApproval)).rejects.toMatchObject({
+			translation: { key: 'itemRoute.errors.requestLost' }
+		});
+		expect(saveApproval).toHaveBeenCalledOnce();
+		const approved = structuredClone(reviewed);
+		expect(itemMoveReviewMatches(reloaded.manifest, approved)).toBe(true);
+		expect(itemMoveReviewMatches(unrelated, approved)).toBe(true);
+		expect(itemMoveReviewMatches(reloaded.manifest, { ...approved, seed: 78 })).toBe(false);
+		expect(itemMoveReviewMatches(reloaded.manifest, { ...approved, itemMethod: 'anchor' })).toBe(
+			false
+		);
+		const changed = structuredClone(reloaded.manifest);
+		changed.items[0].layers[0].cells!.walking!.south![0] = 'sha256:changed';
+		expect(itemMoveReviewMatches(changed, approved)).toBe(false);
+		expect(moveEstimate(changed, retry).items).toBe(6);
+		const changedRoute = structuredClone(reloaded.manifest);
+		changedRoute.items.find((item) => item.id === saved.id)!.route = 'ea2-anchor';
+		expect(itemMoveReviewMatches(changedRoute, approved)).toBe(false);
+
+		// Replaying it stays free, and the next reviewed attempt still preserves the first batch.
+		await expect(addMove(reloaded.id, approved)).rejects.toMatchObject({
+			translation: { key: 'itemRoute.errors.requestLost' }
+		});
+		expect(ledger.requests).toHaveLength(3);
+		expect(ledger.project).toEqual(reloaded);
+		expect(moveEstimate(reloaded.manifest, retry).items).toBe(3);
+		ledger.output = async (req) =>
+			Array((req.body as { keypoints: unknown[] }).keypoints.length).fill(f.dressed);
+		const next = reviewItemMove(reloaded.manifest, { ...retry, seed: 78 });
+		await addMove(reloaded.id, next);
+		expect(ledger.requests).toHaveLength(4);
+		const finished = ledger.project!.manifest.items.find((i) => i.id === saved.id)!;
+		expect(finished.qa?.clips['walking/south']).toMatchObject({
+			status: 'accepted',
+			footwearReviewFrames: 9
+		});
+		expect(clipAppearanceFindings(finished.qa!.clips['walking/south'])).toContain('G12');
+		expect(finished.layers[0].cells!.walking!.south!.slice(0, 9)).toEqual(row.slice(0, 9));
+		expect(finished.provenance.map((p) => p.jobId)).toEqual([
+			saved.provenance[0].jobId,
+			[...ledger.records.values()][3].jobs[0].id
+		]);
+		expect(itemMoveReviewMatches(ledger.project!.manifest, next)).toBe(true);
+		expect(moveEstimate(ledger.project!.manifest, retry).items).toBe(0);
+	}
+);
+
+test.each([false, true])(
+	'continuation checks held shape across retained and new batches (area change: %s)',
+	async (areaChanged) => {
+		const f = await longMoveFixture();
+		f.item.slot = 'main_hand';
+		f.item.layers = [
+			{ ...f.item.layers[0], id: 'fg', z: 150 },
+			{ id: 'bg', role: 'bg', z: 1 }
+		];
+		const body = f.ctx.project.images.get(f.rig.rest!.south!.image)!,
+			first = toChroma(body, 'green'),
+			second = toChroma(body, 'green');
+		paint(first, 22, 20, 8, 2, [220, 220, 210]);
+		paint(second, 22, areaChanged ? 5 : 14, 2, areaChanged ? 17 : 8, [220, 220, 210]);
+		ledger.project = structuredClone(f.ctx.rec);
+		let called = 0;
+		ledger.output = async () => (++called === 1 ? Array(9).fill(first) : []);
+		await expect(poseItemClip(f.ctx, f.item, 'walking', undefined, 1)).rejects.toMatchObject({
+			savedFrames: [{ dir: 'south', frames: Array.from({ length: 9 }, (_, i) => i) }]
+		});
+		const current = await loadProject(f.ctx.rec.id);
+		const old = current.rec.manifest.items.find((item) => item.id === f.item.id)!;
+		expect(old.qa!.clips['walking/south'].maxAreaCV).toBe(0);
+
+		ledger.output = async () => Array(9).fill(second);
+		const continued = await poseItemClip(current, old, 'walking', undefined, 2);
+		const findings = [...continued.failCalls.values()].flat();
+		expect(findings).toEqual(
+			expect.arrayContaining([expect.stringMatching(/^G9 walking\/south:/)])
+		);
+		expect(findings.some((finding) => finding.startsWith('G5 walking/south:'))).toBe(areaChanged);
+		expect(ledger.requests).toHaveLength(3);
+		const saved = ledger.project!.manifest.items.find((item) => item.id === f.item.id)!;
+		const summary = saved.qa!.clips['walking/south'];
+		expect(summary.status).toBe('fail');
+		expect(clipAppearanceFindings(summary).includes('G5')).toBe(areaChanged);
+		for (const [index, layer] of old.layers.entries())
+			expect(saved.layers[index].cells!.walking!.south!.slice(0, 9)).toEqual(
+				layer.cells!.walking!.south!.slice(0, 9)
+			);
+		for (const key of old.coverage!) expect(saved.qa!.cells[key]).toEqual(old.qa!.cells[key]);
+		expect(saved.provenance[0]).toEqual(old.provenance[0]);
+	}
+);
+
+test('long frozen-grid fitting builds its mask from the measured joints in the approved move', async () => {
+	const f = await longMoveFixture(true),
+		cells = Array.from({ length: 9 }, (_, i) => `walking/south/${i}`),
+		canonical = await gridRepairRequest(f.ctx, f.item, 'walking', 'south', 1, cells);
+	// The older record-level cache claims a very different garment position on every frozen frame.
+	for (const cell of cells)
+		for (const point of Object.values(f.ctx.rec.skeletons![cell])) point.y += 8;
+	const stale = await gridRepairRequest(f.ctx, f.item, 'walking', 'south', 1, cells);
+	const mask = (req: Req) => (req.body as { mask_image: unknown }).mask_image;
+	expect(mask(stale)).not.toEqual(mask(canonical));
 	ledger.project = structuredClone(f.ctx.rec);
-	const old = ledger.project.manifest.items.find((i) => i.id === f.item.id)!;
-	const before = structuredClone(old.layers[0].cells?.walking?.south ?? []);
-	let calls = 0;
-	// The second batch comes back malformed: the first, paid and verified, used to be thrown away with it.
-	ledger.output = async (req) =>
-		++calls === 2
-			? []
-			: Array((req.body as { keypoints: unknown[] }).keypoints.length).fill(f.missing);
-	await expect(poseItemClip(f.ctx, f.item, 'walking')).rejects.toMatchObject({
-		savedDirs: [],
-		savedFrames: [{ dir: 'south', frames: Array.from({ length: 9 }, (_, i) => i) }]
+	ledger.output = async (req) => {
+		if (req.path !== '/inpaint-v3') return [];
+		const { size } = (req.body as { inpainting_image: { size: { width: number } } })
+			.inpainting_image;
+		const frames = Array<Img>(10).fill(f.dressed);
+		return [
+			packGrid(
+				frames,
+				frames.map(() => null),
+				size.width / f.rig.cell.w
+			).image
+		];
+	};
+	const spec: MoveSpec = {
+		id: 'walking',
+		frames: 18,
+		items: [f.item.id],
+		itemsOnly: true,
+		seed: 81
+	};
+	const reviewed = reviewItemMove(f.ctx.rec.manifest, spec);
+	expect(movePlan(f.ctx.rec, reviewed).filter(({ method }) => method === 'POST')).toMatchObject([
+		{ path: '/inpaint-v3', generations: 10 },
+		{ path: '/animate-with-skeleton-v3', generations: 3 }
+	]);
+	expect(reviewed.itemReview?.gens).toBe(13);
+	await expect(addMove(f.ctx.rec.id, reviewed)).rejects.toMatchObject({
+		translation: { key: 'create.errors.partialPoseSaved' }
 	});
+	expect(ledger.requests.map((req) => req.path)).toEqual([
+		'/inpaint-v3',
+		'/animate-with-skeleton-v3'
+	]);
+	expect(mask(ledger.requests[0])).toEqual(mask(canonical));
+	expect(moveEstimate(ledger.project!.manifest, spec).items).toBe(3);
+	const changed = structuredClone(ledger.project!.manifest);
+	changed.rig.animations[0].sources!.south!.measured![0].find(({ label }) => label === 'NECK')!.y +=
+		4 / f.rig.cell.h;
+	expect(moveEstimate(changed, spec).items).toBe(13);
+	expect(itemMoveReviewMatches(changed, reviewed)).toBe(false);
+});
+
+test('a possibly charged loss takes precedence over a malformed sibling while keeping finished batches', async () => {
+	const f = await longMoveFixture();
+	f.rig.directions.push({ id: 'north' });
+	f.rig.rest!.north = f.rig.rest!.south;
+	f.move.sources!.north = f.move.sources!.south;
+	f.body.layers[0].cells!.walking!.north = f.body.layers[0].cells!.walking!.south;
+	f.item.dressed!.north = f.item.dressed!.south;
+	ledger.project = structuredClone(f.ctx.rec);
+	let south = 0;
+	ledger.output = async (req) => {
+		const { direction, keypoints } = req.body as { direction: string; keypoints: unknown[] };
+		if (direction === 'north') return 'lost';
+		return ++south === 1 ? Array(keypoints.length).fill(f.dressed) : [];
+	};
+	await expect(poseItemClip(f.ctx, f.item, 'walking')).rejects.toMatchObject({
+		savedFrames: [{ dir: 'south', frames: Array.from({ length: 9 }, (_, i) => i) }],
+		reason: { translation: { key: 'itemRoute.errors.requestLost' } }
+	});
+	expect(ledger.requests).toHaveLength(3);
+});
+
+test('another attempt cannot buy the same long item move while its first review is dispatching', async () => {
+	const f = await longMoveFixture();
+	const reviewed = (seed: number) =>
+		reviewItemMove(f.ctx.rec.manifest, {
+			id: 'walking',
+			frames: 18,
+			items: [f.item.id],
+			itemsOnly: true,
+			seed
+		});
+	let markStarted!: () => void;
+	let release!: () => void;
+	const started = new Promise<void>((resolve) => (markStarted = resolve));
+	const released = new Promise<void>((resolve) => (release = resolve));
+	let locked = false;
+	vi.stubGlobal('navigator', {
+		locks: {
+			async request(name: string, options: LockOptions, run: (lock: unknown) => Promise<unknown>) {
+				expect(name).toMatch(/pixeldoll-clip:.*:walking$/);
+				expect(options.ifAvailable).toBe(true);
+				if (locked) return run(null);
+				locked = true;
+				try {
+					return await run({ name });
+				} finally {
+					locked = false;
+				}
+			}
+		}
+	});
+	ledger.output = async (req) =>
+		Array((req.body as { keypoints: unknown[] }).keypoints.length).fill(f.dressed);
+	const first = addMove(f.ctx.rec.id, reviewed(81), undefined, async () => {
+		markStarted();
+		await released;
+	});
+	try {
+		await Promise.race([started, first]);
+		await expect(addMove(f.ctx.rec.id, reviewed(82))).rejects.toMatchObject({
+			translation: { key: 'directionsSheet.waitForGeneration' }
+		});
+		expect(ledger.requests).toHaveLength(0);
+	} finally {
+		release();
+		try {
+			await first;
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	}
 	expect(ledger.requests).toHaveLength(2);
-	const saved = ledger.project!.manifest.items.find((i) => i.id === f.item.id)!;
-	const row = saved.layers[0].cells!.walking!.south!;
-	expect(row).toHaveLength(18);
-	expect(saved.provenance.at(-1)?.produced).toHaveLength(9);
-	expect(
-		Array.from({ length: 18 }, (_, i) => !!saved.coverage?.includes(`walking/south/${i}`))
-	).toEqual(
-		Array.from({ length: 18 }, (_, i) => i < 9 || !!old.coverage?.includes(`walking/south/${i}`))
-	);
-	expect(row.slice(9)).toEqual(before.length ? before.slice(9) : Array(9).fill(null));
 });
 
 test.each(['empty', 'count', 'canvas'] as const)(

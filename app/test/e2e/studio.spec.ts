@@ -711,6 +711,10 @@ test('Settings About opens a page with build details and copies them', async ({ 
 		.baseURL!;
 	await page.goto(dev);
 	await page.setViewportSize({ width: 844, height: 390 });
+	const devTitle = await page.locator('.identity').getAttribute('title');
+	expect(devTitle).toMatch(/^v\d+\.\d+\.\d+-dev/);
+	expect(devTitle).toContain('\n');
+	expect(devTitle).toContain('About');
 	await openSettings();
 	await expect(settings.getByRole('button', { name: 'Back to Settings', exact: true })).toHaveCount(
 		0
@@ -2177,7 +2181,9 @@ test('studio demo: list search appears only when a panel overflows and filters w
 	// Wardrobe already has more rows than a glance, so its field shows without help.
 	const wardrobe = page.getByRole('searchbox', { name: 'Search wardrobe', exact: true });
 	await expect(wardrobe).toBeVisible();
-	await expect(wardrobe).toHaveAttribute('placeholder', 'Search');
+	const wardrobeTotal = await page.locator('#wardrobe-list .item-tile[data-tile]').count();
+	expect(wardrobeTotal).toBeGreaterThan(1);
+	await expect(wardrobe).toHaveAttribute('placeholder', `Search (${wardrobeTotal})`);
 	await wardrobe.fill('wizard');
 	await expect(page.getByRole('button', { name: /^Wizard hat(,|$)/ })).toHaveCount(1);
 	await expect(page.getByRole('button', { name: /^Steel helmet(,|$)/ })).toHaveCount(0);
@@ -2188,6 +2194,7 @@ test('studio demo: list search appears only when a panel overflows and filters w
 	await expect(page.getByRole('button', { name: /^Steel helmet(,|$)/ })).toHaveCount(1);
 	await wardrobe.fill('nothing matches this');
 	await expect(page.getByText('No matching items', { exact: true })).toBeVisible();
+	await expect(wardrobe).toHaveAttribute('placeholder', `Search (${wardrobeTotal})`);
 	await page.getByRole('button', { name: 'Clear search', exact: true }).click();
 	await expect(wardrobe).toHaveValue('');
 	await expect(page.getByRole('button', { name: /^Wizard hat(,|$)/ })).toHaveCount(1);
@@ -2213,9 +2220,16 @@ test('studio demo: list search appears only when a panel overflows and filters w
 	await page.getByRole('button', { name: 'Clear search', exact: true }).click();
 
 	// Short panels stay uncluttered until their content scrolls.
-	for (const [tab, label, query, kept, hidden] of [
-		['Outfits', 'Search outfits', 'base', '^Base only', '^Adventurer'],
-		['Moves', 'Search moves', 'walk', '^Walk', '^Cross punch']
+	for (const [tab, label, rows, query, kept, hidden] of [
+		[
+			'Outfits',
+			'Search outfits',
+			'[data-trail="outfits.apply"]',
+			'base',
+			'^Base only',
+			'^Adventurer'
+		],
+		['Moves', 'Search moves', '.move-row', 'walk', '^Walk', '^Cross punch']
 	] as const) {
 		await equipmentMode(page, tab);
 		const search = page.getByRole('searchbox', { name: label, exact: true });
@@ -2225,10 +2239,13 @@ test('studio demo: list search appears only when a panel overflows and filters w
 			(element as HTMLElement).style.maxHeight = '40px';
 		});
 		await expect(search).toBeVisible();
-		await expect(search).toHaveAttribute('placeholder', 'Search');
+		const total = await list.locator(rows).count();
+		expect(total).toBeGreaterThan(1);
+		await expect(search).toHaveAttribute('placeholder', `Search (${total})`);
 		await search.fill(query);
 		await expect(list.getByRole('button', { name: new RegExp(kept) })).toHaveCount(1);
 		await expect(list.getByRole('button', { name: new RegExp(hidden) })).toHaveCount(0);
+		await expect(search).toHaveAttribute('placeholder', `Search (${total})`);
 		await search.press('Escape');
 		await expect(search).toHaveValue('');
 	}
@@ -2239,6 +2256,9 @@ test('studio demo: list search appears only when a panel overflows and filters w
 		(list as HTMLElement).style.maxHeight = '80px';
 	});
 	await expect(colors).toBeVisible();
+	const colorTotal = await page.locator('.color-sections [data-owner]').count();
+	expect(colorTotal).toBeGreaterThan(1);
+	await expect(colors).toHaveAttribute('placeholder', `Search (${colorTotal})`);
 	await colors.fill('helmet');
 	await expect(page.getByRole('heading', { name: 'Steel helmet', exact: true })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Leather vest', exact: true })).toHaveCount(0);
@@ -2248,6 +2268,7 @@ test('studio demo: list search appears only when a panel overflows and filters w
 	await expect(page.getByRole('heading', { name: 'Red cape', exact: true })).toHaveCount(0);
 	await colors.fill('nothing matches this');
 	await expect(page.getByText('No matching colors', { exact: true })).toBeVisible();
+	await expect(colors).toHaveAttribute('placeholder', `Search (${colorTotal})`);
 	await colors.fill('');
 
 	// An empty States list has nothing to search.
@@ -2552,6 +2573,7 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	await page.screenshot({ path: test.info().outputPath('add-slot-320-light.png') });
 	await addSheet.getByRole('button', { name: 'Close', exact: true }).click();
 	const disclosure = page.getByRole('button', { name: /^Not shown \d+$/ });
+	const disclosureHead = list.locator('.not-shown > .bu-section-head');
 	const hiddenShortcut = page.getByRole('button', { name: 'Not shown, 6 slots', exact: true });
 	const footer = page.locator('.slot-rail-footer');
 	await expect(footer.locator('.slot-add')).toHaveCount(1);
@@ -2577,7 +2599,7 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
 	await expect(hiddenShortcut).toBeFocused();
 	await expect(hiddenShortcut).toHaveAttribute('aria-current', 'true');
-	await expect(disclosure).toHaveAttribute('data-current');
+	await expect(disclosure).toHaveAttribute('data-active');
 	await expect(disclosure.locator('.bu-section-title')).toHaveCSS(
 		'color',
 		await hiddenShortcut
@@ -2587,9 +2609,27 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	await expect(hiddenShortcut).toHaveAttribute('tabindex', '0');
 	await expect(page.locator('.slot-rail [aria-current="true"]')).toHaveCount(1);
 	await expect(page.locator('.slot-rail [tabindex="0"]')).toHaveCount(1);
+	const listY = (await list.boundingBox())!.y;
+	const disclosureY = (await disclosure.boundingBox())!.y;
+	expect(disclosureY - listY).toBeGreaterThanOrEqual(5);
+	await list.evaluate((element) => (element.scrollTop += 16));
+	expect(Math.abs((await disclosure.boundingBox())!.y - disclosureY)).toBeLessThanOrEqual(1);
 	await disclosure.click();
 	await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
 	await expect(hiddenShortcut).toHaveAttribute('aria-current', 'true');
+	const note = list.locator('.not-shown-note');
+	await expect(note).toBeHidden();
+	await list.evaluate((element) => {
+		element.scrollTop = element.scrollHeight;
+	});
+	expect(Math.abs((await disclosureHead.boundingBox())!.y - listY)).toBeLessThanOrEqual(1);
+	expect(Math.abs((await disclosure.boundingBox())!.y - disclosureY)).toBeLessThanOrEqual(1);
+	await expect(disclosure).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
+	const reopened = (await disclosure.boundingBox())!;
+	expect(Math.abs(reopened.y - disclosureY)).toBeLessThanOrEqual(1);
+	expect((await note.boundingBox())!.y).toBeGreaterThanOrEqual(reopened.y + reopened.height);
 	await list.evaluate((element) => {
 		element.scrollTop = element.querySelector<HTMLElement>(
 			'section[data-own]:last-of-type'
@@ -2603,14 +2643,12 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	await expect(hiddenShortcut).toHaveAttribute('aria-current', 'true');
 	await hiddenShortcut.click();
 	await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
-	const note = list.locator('.not-shown-note');
 	expect(await note.evaluate((element) => element.clientHeight)).toBeLessThanOrEqual(
 		await note.evaluate((element) => Math.ceil(parseFloat(getComputedStyle(element).lineHeight)))
 	);
 	await expect(disclosure.locator('svg').first()).toHaveClass(/lucide-eye-off/);
 	await expect(disclosure.locator('svg').last()).toHaveClass(/not-shown-chevron/);
-	const disclosureY = (await disclosure.boundingBox())!.y;
-	expect(Math.abs(disclosureY - (await list.boundingBox())!.y)).toBeLessThanOrEqual(1);
+	expect(Math.abs((await disclosureHead.boundingBox())!.y - listY)).toBeLessThanOrEqual(1);
 	await expect(disclosure).toHaveJSProperty(
 		'offsetWidth',
 		await list.locator('.not-shown').evaluate((element) => element.clientWidth)
@@ -2847,7 +2885,7 @@ test('studio demo: slot header dragging and not-shown restoration are tolerant a
 	};
 	// An empty slot dropped on Not shown hides, like Hide slot in its menu.
 	await dragToNotShown('off_hand');
-	await expect(page.locator('.not-shown-toggle')).toHaveAttribute('data-current', 'true');
+	await expect(page.locator('.not-shown-toggle')).toHaveAttribute('data-active', 'true');
 	await page.mouse.up();
 	await expect.poll(keys).toEqual(original.filter((key) => key !== 'off_hand'));
 	await page.locator('.header-undo').click();
@@ -2858,7 +2896,7 @@ test('studio demo: slot header dragging and not-shown restoration are tolerant a
 			element.querySelector<HTMLElement>('[data-group="main_hand"]')!.offsetTop - 40;
 	});
 	await dragToNotShown('main_hand');
-	await expect(page.locator('.not-shown-toggle')).not.toHaveAttribute('data-current');
+	await expect(page.locator('.not-shown-toggle')).not.toHaveAttribute('data-active');
 	await page.mouse.up();
 	await expect(page.locator('.toast')).toContainText('Only empty slots can be hidden.');
 	expect(await keys()).toEqual(original);
@@ -3153,6 +3191,23 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	await colorTab('Leather vest').click();
 	await expect(colorTab('Leather vest')).toHaveAttribute('aria-current', 'true');
 	await expect.poll(() => sectionTop('Leather vest')).toBeLessThanOrEqual(1);
+	const vestBody = colorsList
+		.locator('section')
+		.filter({ has: page.getByRole('heading', { name: 'Leather vest', exact: true }) })
+		.locator('.section-body');
+	await expect(vestBody).toHaveAttribute('data-bu-fade', '');
+	const outlineFits = await vestBody
+		.getByRole('radio', { name: 'Original' })
+		.first()
+		.evaluate((swatch) => {
+			const mask = swatch.closest('.section-body')!.getBoundingClientRect();
+			const { left } = swatch.getBoundingClientRect();
+			const { outlineWidth, outlineOffset } = getComputedStyle(swatch);
+			return left - mask.left >= parseFloat(outlineWidth) + parseFloat(outlineOffset);
+		});
+	expect(outlineFits, 'the pinned section mask leaves room for the leading swatch outline').toBe(
+		true
+	);
 	await colorsList.evaluate((list) => {
 		(list as HTMLElement).scrollTop = (list as HTMLElement).scrollHeight;
 	});
@@ -3187,26 +3242,27 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	const picker = pickWell.locator('input[type="color"]');
 	const picked = '#3366cc';
 	const azureStage = await stage();
+	const azureSwatch = page.locator('.colors .swatch[aria-label="azure"]').first();
+	const { width, height } = (await azureSwatch.boundingBox())!;
+	await expect(pickWell).toHaveCSS('width', `${width}px`);
+	await expect(pickWell).toHaveCSS('height', `${height}px`);
+	await picker.focus();
+	await expect(pickWell).not.toHaveAttribute('data-selected', 'true');
 	await picker.evaluate((input, value) => {
 		const element = input as HTMLInputElement;
 		element.value = value;
 		element.dispatchEvent(new Event('input', { bubbles: true }));
 	}, picked);
 	await expect.poll(stage).not.toBe(azureStage);
-	assert.equal(
-		await page.locator('.colors .swatch[aria-label="azure"]').first().getAttribute('aria-checked'),
-		'true',
-		'a dragged color is not committed yet'
-	);
+	await expect(pickWell).toHaveAttribute('data-selected', 'true');
+	await expect(azureSwatch).toHaveAttribute('aria-checked', 'false');
 	await expect
 		.poll(() => pickWell.evaluate((well) => getComputedStyle(well).backgroundColor))
 		.toBe('rgb(51, 102, 204)');
 	await picker.evaluate((input) => input.dispatchEvent(new Event('change', { bubbles: true })));
-	assert.equal(
-		await page.locator('.colors .swatch[aria-label="azure"]').first().getAttribute('aria-checked'),
-		'false'
-	);
+	await expect(pickWell).toHaveAttribute('data-selected', 'true');
 	await page.getByRole('button', { name: /^Undo/ }).click();
+	await expect(pickWell).not.toHaveAttribute('data-selected', 'true');
 	assert.equal(
 		await page.locator('.colors .swatch[aria-label="azure"]').first().getAttribute('aria-checked'),
 		'true',
@@ -3218,6 +3274,24 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 		'true',
 		'the drag was the only step after the swatch'
 	);
+	const resetCharacterColors = page.getByRole('button', {
+		name: 'Reset character colors',
+		exact: true
+	});
+	const randomCharacterColors = page.getByRole('button', {
+		name: 'Random character colors',
+		exact: true
+	});
+	await expect(resetCharacterColors).toHaveCount(0);
+	await azureSwatch.click();
+	await expect(resetCharacterColors).toBeVisible();
+	expect((await resetCharacterColors.boundingBox())!.x).toBeLessThan(
+		(await randomCharacterColors.boundingBox())!.x
+	);
+	await resetCharacterColors.press('Enter');
+	await expect(resetCharacterColors).toHaveCount(0);
+	await expect(randomCharacterColors).toBeFocused();
+	await expect(page.locator('.colors .swatch').first()).toHaveAttribute('aria-checked', 'true');
 	await page.locator('.colors .swatch[aria-label="azure"]').first().click();
 	step('a dragged custom color previews live and commits as one undo step');
 
@@ -6377,6 +6451,9 @@ test('a stopped character creation whose paid review cannot be read offers a fre
 	await expect(paid.getByRole('button', { name: /^Register the drawn views again/ })).toBeVisible({
 		timeout: 60_000
 	});
+	await expect(paid.getByRole('button', { name: /^Register the drawn views again/ })).toContainText(
+		'0.35 gens'
+	);
 	const posts = () => api.calls.filter((call) => call.method === 'POST').length,
 		posted = posts();
 	await page.keyboard.press('Escape');
@@ -6427,8 +6504,35 @@ test('a stopped character creation whose paid review cannot be read offers a fre
 			await db.put('blobs', sha, blob);
 	});
 	await tryAgain.click();
-	await expect(paid.getByRole('button', { name: /^Register the drawn views again/ })).toBeVisible();
+	const register = paid.getByRole('button', { name: /^Register the drawn views again/ });
+	await expect(register).toBeVisible();
 	await expect(tryAgain).toHaveCount(0);
+	await page.evaluate(async () => {
+		const path = '/src/lib/app.svelte.ts';
+		const { forgetKey } = await import(path);
+		forgetKey();
+	});
+	await register.click();
+	const connect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
+	const submit = connect.getByRole('button', { name: 'Connect', exact: true });
+	await expect(submit).toContainText('~0.35 gens');
+	await page.evaluate(async () => {
+		const path = '/src/lib/pixellab/queue.ts';
+		const { queue } = await import(path);
+		const draw = queue
+			.snapshot()
+			.jobs.find(
+				(job: { endpoint: string; jobs: { results?: unknown[] }[] }) =>
+					job.endpoint === '/create-character-v3' && job.jobs.some((part) => part.results?.length)
+			);
+		if (!draw) throw new Error('The fixture paid draw is missing');
+		await queue.clearFinished((job: { id: string }) => job.id !== draw.id);
+	});
+	await connect
+		.getByLabel('Paste your Secret API key', { exact: true })
+		.fill('offline-fixture-key');
+	await submit.click();
+	await expect(sheet).toContainText("A paid result is missing from this browser's storage.");
 	expect(posts()).toBe(posted);
 });
 
@@ -6570,8 +6674,10 @@ test('interrupted character specifications retain their own estimates', async ({
 		s.reviewFailedCreate('rig-cost-fixture');
 	});
 	const create = page.getByRole('dialog', { name: 'New character', exact: true });
+	const generateAgain = create.getByRole('button', { name: 'Generate again', exact: true });
 	// Creation is priced by the draw (body size) plus a standing-joint fallback per direction; it makes no animation.
-	await expect(create.getByRole('button', { name: /^Generate again/ })).toContainText('2–5 gens');
+	await expect(generateAgain).toContainText('~2–5 gens');
+	await expect(generateAgain).toHaveAccessibleDescription('Estimated 2–5 gens');
 	await page.evaluate(async () => {
 		const path = '/src/studio/state.svelte.ts';
 		const s = (await import(path)) as typeof import('../../src/studio/state.svelte.ts');
@@ -6588,13 +6694,19 @@ test('interrupted character specifications retain their own estimates', async ({
 			] as const
 		).map((id) => ({ id }));
 	});
-	await expect(create.getByRole('button', { name: /^Generate again/ })).toContainText('2–5 gens');
+	await expect(generateAgain).toContainText('~2–5 gens');
 	await page.evaluate(async () => {
 		const path = '/src/studio/state.svelte.ts';
 		const s = (await import(path)) as typeof import('../../src/studio/state.svelte.ts');
 		s.creates[0].spec.size = 128; // the stored run, not the 64 px form draft, sets the price
 	});
-	await expect(create.getByRole('button', { name: /^Generate again/ })).toContainText('3–5 gens');
+	await expect(generateAgain).toContainText('~3–5 gens');
+	await generateAgain.click();
+	const connect = page
+		.getByRole('dialog', { name: 'Connect PixelLab', exact: true })
+		.getByRole('button', { name: 'Connect', exact: true });
+	await expect(connect).toContainText('~3–5 gens');
+	await expect(connect).toHaveAccessibleDescription(/Interrupted run.*Estimated 3–5 gens/);
 	expect(calls).toEqual([]);
 });
 
@@ -7609,7 +7721,6 @@ test('reload restores failed create, move and setup for review without paid subm
 		localStorage.setItem('pixeldoll.locale', 'fr');
 	});
 	await page.reload();
-	await page.locator('.customize-action').click();
 	await expect(page.locator('.world-actors').first()).toBeVisible();
 	await page.evaluate(() => {
 		(window as unknown as { __studio: { ui: { sheet: string } } }).__studio.ui.sheet = 'move';
@@ -9342,6 +9453,11 @@ test('stage makes all missing item views while explicit repair stays on the curr
 	await expect(make.locator('[data-surface-chevron]')).toHaveCount(0);
 	await make.click();
 	const connect = page.getByRole('dialog', { name: 'Connect PixelLab' });
+	await expect(
+		connect.getByRole('button', { name: 'Connect', exact: true })
+	).toHaveAccessibleDescription(
+		`Connecting starts generation for ${fixture.itemName} · Walk. Estimated 6 gens`
+	);
 	await connect
 		.getByLabel('Paste your Secret API key', { exact: true })
 		.fill('synthetic-partial-repair-key');
@@ -9998,62 +10114,110 @@ test('unsafe imported equipment prices its frozen route and discloses suspicious
 	expect(errors).toEqual([]);
 });
 
-test('deferred item repair refuses changed artwork and price after Connect', async ({
-	page,
-	context
-}, info) => {
-	const posts: string[] = [];
-	await context.route('https://api.pixellab.ai/**', async (route) => {
-		if (
-			route.request().method() === 'GET' &&
-			new URL(route.request().url()).pathname.endsWith('/balance')
-		)
-			await route.fulfill({
-				json: {
-					subscription: { type: 'generations', status: 'active', generations: 42, total: 100 },
-					credits: { usd: 1 }
+for (const change of ['artwork', 'account', 'unchanged'] as const) {
+	test(`deferred item repair keeps consent tied to the price (${change})`, async ({
+		page,
+		context
+	}, info) => {
+		const posts: { path: string; imageSize: unknown; maskSize: unknown }[] = [];
+		await context.route('https://api.pixellab.ai/**', async (route) => {
+			const path = new URL(route.request().url()).pathname;
+			if (route.request().method() === 'GET' && path.endsWith('/balance'))
+				await route.fulfill({
+					json: {
+						subscription: {
+							type: 'generations',
+							status: 'active',
+							plan: change === 'artwork' ? 'Tier 1' : 'Tier 2',
+							generations: 42,
+							total: 100
+						},
+						credits: { usd: 1 }
+					}
+				});
+			else if (route.request().method() === 'POST') {
+				const body = route.request().postDataJSON();
+				posts.push({
+					path,
+					imageSize: body.inpainting_image?.size,
+					maskSize: body.mask_image?.size
+				});
+				await route.fulfill({ status: 422, json: { detail: 'Synthetic repair refusal' } });
+			} else await route.abort();
+		});
+		await page.addInitScript(() => {
+			localStorage.setItem('pixeldoll.agentKey', 'off');
+			localStorage.setItem(
+				'pixeldoll.tips',
+				'["add-item","add-move","add-state","customize","export","gear","generate-items","new-character","pixellab"]'
+			);
+			localStorage.setItem('pixeldoll.visited', '1');
+		});
+		await openStudio(
+			page,
+			info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
+		);
+		const fixture = await targetedRepairFixture(page);
+		if (change === 'account') await oversizedItemFixture(page, fixture.itemId);
+		await page.evaluate(
+			async ({ id, change }) => {
+				const path = '/src/studio/state.svelte.ts',
+					s = await import(path);
+				if (change === 'unchanged') {
+					const dbPath = '/src/lib/store/db.ts',
+						db = await import(dbPath),
+						rec = await db.get('projects', s.doc.id),
+						west = rec.manifest.rig.animations.find((a: { id: string }) => a.id === 'walk').sources
+							.west;
+					west.measured = west.keypoints;
+					await db.put('projects', s.doc.id, rec);
+					await s.openProject(s.doc.id);
 				}
-			});
-		else {
-			posts.push(route.request().method());
-			await route.abort();
+				s.ui.anim = 'walk';
+				s.ui.dir = 'west';
+				s.pick(id);
+			},
+			{ id: fixture.itemId, change }
+		);
+		await openFrameReplacement(await selectedItemDetails(page));
+		const repair = page.getByRole('button', { name: /^Repair \S+ view/ });
+		const quoted = change === 'account' ? 30 : 10;
+		await expect(repair).toContainText(`~${quoted} gens`);
+		await repair.click();
+		const connect = page.getByRole('dialog', { name: 'Connect PixelLab' });
+		const submit = connect.getByRole('button', { name: 'Connect', exact: true });
+		await expect(submit).toContainText(`~${quoted} gens`);
+		await expect(submit).toHaveAccessibleDescription(
+			new RegExp(`${fixture.itemName} · Walk · west.*${quoted} gens`, 'i')
+		);
+		if (change === 'artwork') await oversizedItemFixture(page, fixture.itemId);
+		await connect
+			.getByLabel('Paste your Secret API key', { exact: true })
+			.fill('synthetic-delayed-item-key');
+		await submit.click();
+		if (change === 'unchanged') {
+			await expect(
+				page.getByRole('dialog', { name: 'Repair item frames', exact: true })
+			).toContainText('The Steel longsword repair request did not finish');
+			expect(posts).toEqual([
+				{
+					path: '/v2/inpaint-v3',
+					imageSize: { width: 256, height: 192 },
+					maskSize: { width: 256, height: 192 }
+				}
+			]);
+		} else {
+			await expect(page.locator('dialog.item-detail[open]')).toBeVisible();
+			await expect(repair).toContainText(change === 'account' ? '~15 gens' : '~30 gens');
+			await expect(
+				page.getByText('The source or quote changed. Check the cost again before generating.', {
+					exact: true
+				})
+			).toBeVisible();
+			expect(posts).toEqual([]);
 		}
 	});
-	await page.addInitScript(() => {
-		localStorage.setItem('pixeldoll.agentKey', 'off');
-		localStorage.setItem(
-			'pixeldoll.tips',
-			'["add-item","add-move","add-state","customize","export","gear","generate-items","new-character","pixellab"]'
-		);
-		localStorage.setItem('pixeldoll.visited', '1');
-	});
-	await openStudio(
-		page,
-		info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
-	);
-	const fixture = await targetedRepairFixture(page);
-	await page.evaluate(async (id) => {
-		const path = '/src/studio/state.svelte.ts',
-			s = await import(path);
-		s.ui.anim = 'walk';
-		s.ui.dir = 'west';
-		s.pick(id);
-	}, fixture.itemId);
-	await openFrameReplacement(await selectedItemDetails(page));
-	const repair = page.getByRole('button', { name: /^Repair \S+ view/ });
-	await expect(repair).toContainText('~10 gens');
-	await repair.click();
-	const connect = page.getByRole('dialog', { name: 'Connect PixelLab' });
-	await oversizedItemFixture(page, fixture.itemId);
-	await connect
-		.getByLabel('Paste your Secret API key', { exact: true })
-		.fill('synthetic-delayed-item-key');
-	await connect.getByRole('button', { name: 'Connect', exact: true }).click();
-	await expect(page.getByRole('dialog', { name: 'Repair item frames', exact: true })).toContainText(
-		'review its current estimate'
-	);
-	expect(posts).toEqual([]);
-});
+}
 
 test('reviewed joint-check recovery reuses cached body identity, discloses charges and persists consent before work', async ({
 	page,
@@ -10240,47 +10404,48 @@ test('reviewed joint-check recovery reuses cached body identity, discloses charg
 			)
 			.find((hash: string) => hash && !excluded.has(hash.slice(7)));
 		if (!hash) throw new Error('Recovery fixture needs unrelated equipment pixels');
+		const restCallbacks: (() => void)[] = [];
 		const original = IDBObjectStore.prototype.get,
 			audit: {
 				reads: number;
 				stacks: string[];
-				failRest: boolean;
+				failProject: boolean;
 				pauseRest: boolean;
 				ready: boolean;
 				release: () => void;
 			} = {
 				reads: 0,
 				stacks: [],
-				failRest: true,
+				failProject: true,
 				pauseRest: true,
 				ready: false,
 				release: () => {
-					throw new Error('Standing image read is not ready');
+					audit.pauseRest = false;
+					for (const complete of restCallbacks.splice(0)) complete();
 				}
 			},
 			restHash = record.manifest.rig.rest.west.image.slice(7);
 		(window as unknown as { recoveryBlobAudit: typeof audit }).recoveryBlobAudit = audit;
 		IDBObjectStore.prototype.get = function (query) {
+			if (this.name === 'projects' && query === record.id && audit.failProject)
+				throw new Error('Synthetic project storage failure');
 			if (this.name === 'blobs' && query === hash.slice(7)) {
 				const error = new Error('Unrelated equipment must not be decoded for recovery');
 				audit.reads++;
 				audit.stacks.push(error.stack ?? error.message);
 				throw error;
 			}
-			if (this.name === 'blobs' && query === restHash && audit.failRest) {
-				audit.failRest = false;
-				throw new Error('Synthetic standing image storage failure');
-			}
 			if (this.name === 'blobs' && query === restHash && audit.pauseRest) {
-				audit.pauseRest = false;
 				const transaction = this.transaction;
 				Object.defineProperty(transaction, 'oncomplete', {
 					set(callback: (this: IDBTransaction, event: Event) => void) {
 						transaction.addEventListener(
 							'complete',
 							(event) => {
-								audit.ready = true;
-								audit.release = () => callback.call(transaction, event);
+								if (audit.pauseRest) {
+									restCallbacks.push(() => callback.call(transaction, event));
+									audit.ready = true;
+								} else callback.call(transaction, event);
 							},
 							{ once: true }
 						);
@@ -10305,6 +10470,10 @@ test('reviewed joint-check recovery reuses cached body identity, discloses charg
 	await page.evaluate(async () => {
 		const p = '/src/studio/state.svelte.ts',
 			s = await import(p);
+		// The paid review may cache artwork, but it always reads the project before inspecting results.
+		(
+			window as unknown as { recoveryBlobAudit: { failProject: boolean } }
+		).recoveryBlobAudit.failProject = false;
 		s.ui.sheet = 'move';
 	});
 	await expect(sheet.getByRole('status')).toHaveText('Checking cached frames…');
@@ -10859,11 +11028,23 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	await pickerRow.click();
 	await expect(picker).toContainText('~12 more gens');
 	await picker.getByRole('button', { name: 'Generate 1 item', exact: true }).click();
-	await page
-		.getByRole('dialog', { name: 'Connect PixelLab', exact: true })
-		.getByRole('button', { name: 'Close', exact: true })
-		.click();
+	const pickerConnect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
+	const pickerSubmit = pickerConnect.getByRole('button', { name: 'Connect', exact: true });
+	await expect(pickerSubmit).toContainText('~12 gens');
+	await expect(pickerSubmit).toHaveAccessibleDescription(
+		new RegExp(`${fixture.itemName} · Custom walk.*12 gens`)
+	);
+	await pickerConnect.getByRole('button', { name: 'Close', exact: true }).click();
 	await equipmentMode(page, 'States');
+	const states = page.getByRole('searchbox', { name: 'Search states', exact: true });
+	await page.locator('.panel-stack > .panel-list').evaluate((list) => {
+		(list as HTMLElement).style.maxHeight = '40px';
+	});
+	await expect(states).toHaveAttribute('placeholder', 'Search (1)');
+	await states.fill('nothing matches this');
+	await expect(page.getByText('No matching states', { exact: true })).toBeVisible();
+	await expect(states).toHaveAttribute('placeholder', 'Search (1)');
+	await states.press('Escape');
 	await page.getByRole('button', { name: 'More actions for Standing', exact: true }).click();
 	await expect(page.getByRole('menuitem', { name: /^Rename/ })).toBeVisible();
 	// Item drawing lives in the State's window, and Standing never needs it.
@@ -10884,10 +11065,11 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	const generateFor = choice.getByRole('menuitem', { name: /^Generate for Custom walk/ });
 	await expect(generateFor).toContainText('~12 gens');
 	await generateFor.click();
-	await page
-		.getByRole('dialog', { name: 'Connect PixelLab', exact: true })
-		.getByRole('button', { name: 'Close', exact: true })
-		.click();
+	await expect(pickerSubmit).toContainText('~12 gens');
+	await expect(pickerSubmit).toHaveAccessibleDescription(
+		new RegExp(`${fixture.itemName} · Custom walk.*12 gens`)
+	);
+	await pickerConnect.getByRole('button', { name: 'Close', exact: true }).click();
 	await tile.click();
 	await choice.getByRole('menuitem', { name: 'Take off', exact: true }).click();
 	await expect(tile).toHaveAttribute('aria-pressed', 'false');
@@ -11115,6 +11297,11 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	await punch.check();
 	await draw.click();
 	const connect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
+	await expect(
+		connect.getByRole('button', { name: 'Connect', exact: true })
+	).toHaveAccessibleDescription(
+		new RegExp(`${fixture.itemName} · Custom walk and Custom cross punch.*gens`)
+	);
 	await connect
 		.getByLabel('Paste your Secret API key', { exact: true })
 		.fill('synthetic-progressive-key');
@@ -12383,10 +12570,13 @@ test('item tiles open their own menu by ⋮, right-click and Shift+F10, and Esca
 	// A press on a tile while the menu is open only dismisses the menu: it never also wears or takes off that tile.
 	const helmet = head.getByRole('button', { name: /^Steel helmet(,|$)/ });
 	const helmetWorn = (await helmet.getAttribute('aria-pressed'))!;
+	// Center the tile first so neither the sticky Head header nor the menu anchored beside it covers its press.
+	await helmet.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+	await page.mouse.move(0, 0);
 	await more.click();
 	await expect.poll(() => menuOpen(page)).toBe(true);
 	await expect(items.first()).toBeFocused();
-	await helmet.click();
+	await helmet.click({ position: { x: 8, y: 8 } });
 	await expect.poll(() => menuOpen(page)).toBe(false);
 	await expect(helmet).toHaveAttribute('aria-pressed', helmetWorn);
 	// The next press acts as usual (pressed twice, so the outfit is unchanged).
@@ -12846,8 +13036,6 @@ for (const width of [1280, 390])
 		await equipmentMode(page, 'Wardrobe');
 		await atTop();
 		await page.reload();
-		await expect(page.locator('.customize-action')).toBeEnabled({ timeout: 20_000 });
-		await page.locator('.customize-action').click();
 		await atTop();
 	});
 
@@ -12945,6 +13133,7 @@ test('explicit item opens reveal shared IDs and quiet refresh keeps the selected
 test('Wardrobe lands on a category picked while closed and reveals tiles below the sticky header', async ({
 	page
 }, info) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.addInitScript(() => {
 		localStorage.setItem('pixeldoll.agentKey', 'off');
 		localStorage.setItem(
@@ -12959,6 +13148,46 @@ test('Wardrobe lands on a category picked while closed and reveals tiles below t
 		page,
 		info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
 	);
+	const list = page.locator('#wardrobe-list');
+	const rail = page.getByRole('navigation', { name: 'Equipment slots', exact: true });
+	const railButtons = rail.locator('[data-rail]');
+	const keys = await railButtons.evaluateAll((buttons) =>
+		buttons.map((button) => button.getAttribute('data-rail'))
+	);
+	const atTop = (key: string | null, sticky = false) =>
+		list.evaluate(
+			(element, { key, sticky }) => {
+				const group = element.querySelector<HTMLElement>(`[data-group="${key}"]`)!;
+				const bar = group.querySelector('.bu-section-head')!;
+				const view = element.getBoundingClientRect();
+				const top = bar.getBoundingClientRect().top;
+				return (
+					Math.abs(top - view.top) <= 1 &&
+					(!sticky || group.getBoundingClientRect().top < top - 8) &&
+					Array.from(bar.querySelectorAll('button')).every((button) => {
+						const bounds = button.getBoundingClientRect();
+						return (
+							bounds.top >= view.top + 5 &&
+							bounds.left >= view.left &&
+							bounds.right <= view.left + element.clientWidth + 1
+						);
+					})
+				);
+			},
+			{ key, sticky }
+		);
+	await expect(list).toHaveJSProperty('scrollTop', 0);
+	expect(await atTop(keys[0]), 'first header at rest').toBe(true);
+	for (const [index, key] of keys.entries()) {
+		const shortcut = railButtons.nth(index);
+		await shortcut.click();
+		await expect(shortcut).toHaveAttribute('aria-current', 'true');
+		expect(await atTop(key), `${key} after rail navigation`).toBe(true);
+		await list.evaluate((element) => (element.scrollTop += 16));
+		expect(await atTop(key, true), `${key} while scrolling`).toBe(true);
+	}
+	await railButtons.first().click();
+	await expect(list).toHaveJSProperty('scrollTop', 0);
 	await equipmentGroup(page, 'Back');
 	await equipmentMode(page, 'Colors');
 	// Another view (a review, a missing-frames link) picks a category while the Wardrobe is closed.
@@ -12967,11 +13196,9 @@ test('Wardrobe lands on a category picked while closed and reveals tiles below t
 		s.ui.group = 'main_hand';
 		s.ui.tab = 'wardrobe';
 	});
-	const list = page.locator('#wardrobe-list');
 	const top = async (name: string) =>
 		(await section(page, name).boundingBox())!.y - (await list.boundingBox())!.y;
 	await expect.poll(() => top('Main hand')).toBeLessThan(4);
-	const rail = page.getByRole('navigation', { name: 'Equipment slots', exact: true });
 	await expect(rail.getByRole('button', { name: /^Main hand\b/ })).toHaveAttribute(
 		'aria-current',
 		'true'
@@ -13319,7 +13546,7 @@ test('Fix frames: download, edit, review, replace, Undo and Restore for an item 
 	await importPng(await edit(3 * 64 + 31, 12));
 	await review.getByRole('button', { name: /^Replace 1 frame/ }).click();
 	await page.reload();
-	await page.getByRole('button', { name: 'Customize Adventurer copy' }).first().click();
+	await expect(page.locator('.name-text')).toHaveText('Adventurer copy');
 	await page.getByRole('button', { name: 'More options for Steel helmet' }).click();
 	await page.getByRole('menuitem', { name: /^View and edit/ }).click();
 	const itemPane = page.locator('dialog.item-detail[open]');
@@ -13432,4 +13659,92 @@ test('a deleted item comes back from the notice, the history and the Trash after
 	await expect(page.getByText('Restored Red cape')).toBeVisible();
 	await settings.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(tile()).toHaveCount(1);
+});
+
+test('studio demo: Not shown keeps its header steady while toggling', async ({
+	context,
+	page
+}, info) => {
+	const finish = await demoGuard(context);
+	await page.addInitScript(() => {
+		localStorage.setItem('pixeldoll.agentKey', 'off');
+		localStorage.setItem('pixeldoll.visited', '1');
+	});
+	await openDemo(page);
+	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+	const list = page.locator('#wardrobe-list');
+	const toggle = page.getByRole('button', { name: /^Not shown \d+$/ });
+	await expect(toggle).toBeVisible();
+	const settle = () =>
+		page.evaluate(
+			() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+		);
+	const measure = () =>
+		list.evaluate((element) => {
+			const wrap = element.querySelector<HTMLElement>('.not-shown')!;
+			const spacer = element.querySelector<HTMLElement>('.list-spacer')!;
+			const head = wrap.querySelector<HTMLElement>('.bu-section-head')!;
+			const button = wrap.querySelector<HTMLElement>('.not-shown-toggle')!;
+			const title = wrap.querySelector<HTMLElement>('.bu-section-title')!;
+			const box = (target: Element) => {
+				const rect = target.getBoundingClientRect();
+				return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+			};
+			const view = element.getBoundingClientRect();
+			return {
+				expanded: button.getAttribute('aria-expanded'),
+				content: wrap.getBoundingClientRect().height + spacer.getBoundingClientRect().height,
+				head: box(head),
+				button: box(button),
+				title: box(title),
+				view: box(element),
+				contentRight: view.left + element.clientWidth
+			};
+		});
+	const steady = (
+		before: Awaited<ReturnType<typeof measure>>,
+		after: Awaited<ReturnType<typeof measure>>
+	) => {
+		for (const part of ['head', 'button', 'title'] as const)
+			for (const field of ['x', 'y', 'width', 'height'] as const)
+				expect(
+					Math.abs(after[part][field] - before[part][field]),
+					`${part}.${field} while toggling`
+				).toBeLessThanOrEqual(0.01);
+		expect(after.button.x + after.button.width).toBeLessThanOrEqual(after.contentRight + 0.5);
+	};
+	for (const size of [
+		{ width: 393, height: 853 },
+		{ width: 1280, height: 720 }
+	]) {
+		await page.setViewportSize(size);
+		await settle();
+		// Start collapsed and pinned at the top of the list, where the disclosure used to slip.
+		if ((await toggle.getAttribute('aria-expanded')) === 'true') {
+			await toggle.click();
+			await settle();
+		}
+		await list.evaluate((element) => {
+			element.scrollTop = element.querySelector<HTMLElement>('.not-shown')!.offsetTop;
+		});
+		await settle();
+		const collapsed = await measure();
+		expect(collapsed.expanded).toBe('false');
+		await page.screenshot({ path: info.outputPath(`not-shown-${size.width}-collapsed.png`) });
+		await toggle.click();
+		await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+		await settle();
+		const expanded = await measure();
+		await page.screenshot({ path: info.outputPath(`not-shown-${size.width}-expanded.png`) });
+		steady(collapsed, expanded);
+		// The list must reserve the room the disclosure gains, or a pinned header moves by a fraction of a pixel and
+		// its text repaints at a different device pixel. A section taller than the viewport needs its full height.
+		if (expanded.content < collapsed.view.height)
+			expect(Math.abs(expanded.content - collapsed.content)).toBeLessThanOrEqual(0.01);
+		await toggle.click();
+		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		await settle();
+		steady(collapsed, await measure());
+	}
+	finish();
 });

@@ -17,6 +17,7 @@ export interface StoredProject {
 	id: string;
 	savedAt: string;
 	creationSpec?: string; // internal creation-attempt fingerprint; never exported or used as clone identity
+	setupReceipt?: string; // internal receipt written with the rig so a restored attempt can finish without republishing it
 	moveReviews?: Record<string, import('../../studio/replaceMove.ts').MoveCandidate>;
 	/** Unsaved State attempts by token. */
 	stateGenerations?: Record<string, import('../../studio/stateGeneration.ts').StateAttempt>;
@@ -49,6 +50,7 @@ export interface RestoredFrom {
 
 export const OUTDATED =
 	'This character was saved by an earlier preview version and is no longer supported.';
+export class ProjectNotFoundError extends Error {}
 
 export const listProjects = async () =>
 	(await db.all<StoredProject>('projects')).filter(
@@ -134,7 +136,7 @@ export async function loadProject(
 	signal?.throwIfAborted();
 	const rec = await db.get<StoredProject>('projects', id);
 	signal?.throwIfAborted();
-	if (!rec) throw new Error(`project ${id} not found`);
+	if (!rec) throw new ProjectNotFoundError(`project ${id} not found`);
 	if (!supportedFormat(rec.manifest?.format)) throw new Error(OUTDATED);
 	rec.manifest.exportId ??= defaultCharacterExportId(id);
 	const images = new Map<string, Img>();

@@ -21,7 +21,7 @@ import { fromApi, hasAll } from './poses.ts';
 import { flipH, mirrorPartner } from './mirror.ts';
 import { flipSkeleton, type Skeleton } from './skeleton.ts';
 import type { Img } from '../image/png.ts';
-import type { Item, Layer, Project, Provenance } from '../store/manifest.ts';
+import type { Item, Project, Provenance } from '../store/manifest.ts';
 import type { StoredProject } from '../store/project.ts';
 import { LocalizedError, message, type Message } from '../message.ts';
 
@@ -173,25 +173,6 @@ function keptSource(
 		return;
 	return source;
 }
-/** The stored frames setup measures, by hash: each drawn view's saved original (else its standing frame) and every frame
- *  of every move in the drawn views. setupPlan checks the pixels too; identical frames are measured once. */
-export function setupFrameHashes(
-	rig: Pick<Rig, 'animations' | 'directions' | 'rest'>,
-	layer: Pick<Layer, 'cells'> | undefined,
-	restAnim?: string
-): Set<string> {
-	const standing = setupRestAnimation(rig, restAnim);
-	const hashes = new Set<string>();
-	for (const { id, mirrorOf } of rig.directions) {
-		if (mirrorOf) continue;
-		const rest = rig.rest?.[id]?.image ?? (standing && layer?.cells?.[standing.id]?.[id]?.[0]);
-		if (rest) hashes.add(rest);
-		for (const a of rig.animations)
-			for (const hash of layer?.cells?.[a.id]?.[id] ?? []) if (hash) hashes.add(hash);
-	}
-	return hashes;
-}
-
 /** Preflight happens offline and before any spending. A source rest clip can be explicitly selected in the UI. */
 export async function setupPlan(
 	p: Project,

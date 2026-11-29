@@ -219,6 +219,7 @@ export interface QaSummary {
 	maxKeyOutside: number;
 	minAreaRatio: number;
 	maxAreaCV: number;
+	sizeReviewClips?: number; // clips whose area variation triggered G5
 	maxPaletteDist: number;
 	clipPx: number; // historical name: border-contact observations, not a measurement of pixels lost outside the frame
 	handedness?: 'ok' | 'switched';
@@ -291,6 +292,8 @@ export interface Provenance {
 	usage?: { generations?: number; usd?: number };
 	createdAt: string;
 	produced: CellKey[];
+	/** Inputs of a fitted long item-view batch, used to keep its current artwork on continuation. */
+	itemPoseInputs?: string;
 	/** A paid attempt that a later re-roll replaced: kept after the current calls so recorded costs stay complete. */
 	replaced?: true;
 }

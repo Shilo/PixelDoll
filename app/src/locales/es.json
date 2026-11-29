@@ -913,10 +913,6 @@
 			"one": "{n} generación",
 			"other": "{n} generaciones"
 		},
-		"characterCount": {
-			"one": "{n} personaje",
-			"other": "{n} personajes"
-		},
 		"version": "Versión {version}",
 		"rename": "Cambiar nombre…",
 		"setUpCharacter": "Configurar personaje…",
@@ -1028,7 +1024,6 @@
 		"noMatchingCharacters": "No hay personajes que coincidan",
 		"yourCharacters": "Tus personajes",
 		"searchCharacters": "Buscar personajes",
-		"placeholderSearch": "Buscar",
 		"customizeName": "Personalizar {name}",
 		"selectName": "Seleccionar {name}",
 		"moreActionsFor": "Más acciones para {name}",
@@ -1051,7 +1046,6 @@
 		"materialUnavailable": "El material del suelo no está disponible. Se muestra la escena estática.",
 		"sceneUnavailable": "La escena en vivo no está disponible. Recarga la página para volver a intentarlo.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Vista previa del personaje. WASD o flechas cambian la orientación. F muestra la montura. Las teclas 1, 2 y 3 cambian de vista.",
-		"loadingCharacter": "Cargando personaje…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"one": "{count} objeto oculto: faltan fotogramas de {move}",
@@ -1383,10 +1377,11 @@
 			"title": "Notas de exportación",
 			"artworkWarning": "Algunas imágenes requieren revisión. Consulta las notas de exportación antes de usarlas.",
 			"checkArtwork": "Revisa estas imágenes antes de usarlas: {names}.",
+			"acceptedArtwork": "Observaciones gráficas aceptadas",
+			"acceptedFinding": "{item} ({view}): {reason}",
 			"checkBody": "Revisa los fotogramas del cuerpo: {names}.",
 			"rigIssue": "{move} · Dirección: {direction}",
 			"missingRpg": "Faltan algunas imágenes en las hojas de caminata.",
-			"missingEmpty": "Los fotogramas que faltan se dejan vacíos.",
 			"technical": "Detalles técnicos",
 			"currentSettings": "Ajustes actuales",
 			"files": "Archivos incluidos",
@@ -2393,6 +2388,7 @@
 			"noFrames": "No hay fotogramas del cuerpo disponibles para configurar el rig. El arte existente no cambia.",
 			"priceChanged": "El precio cambió. Revisa la nueva estimación antes de continuar.",
 			"jointsMissing": "PixelLab no encontró articulaciones en una vista de pie.",
+			"checkStopped": "Una comprobación de articulaciones se detuvo en PixelLab. Revísala en Actividad antes de volver a configurar.",
 			"importStanding": "Importa vistas de pie más claras y vuelve a iniciar la configuración.",
 			"noCharacterId": "PixelLab no devolvió un ID de personaje gestionado. El arte existente no cambia.",
 			"referenceChanged": "Una referencia de pie cambió durante la configuración.",
@@ -2433,6 +2429,7 @@
 			"pendingJointChecksChanged": "Las comprobaciones de articulaciones pendientes cambiaron. Revisa de nuevo sus fotogramas exactos y su costo.",
 			"selectedEquipmentLongerAvailable": "El equipamiento seleccionado ya no está disponible.",
 			"onlyExistingItemFrames": "Solo los fotogramas de objetos existentes pueden usar esta revisión.",
+			"itemMoveFrameCountChanged": "El movimiento guardado o su número de fotogramas ha cambiado. Vuelve a abrir el objeto para revisar el movimiento actual.",
 			"moveMissingInvalidStored": "Faltan datos de articulaciones guardados para esta animación, o no son válidos. Configura sus poses antes de generar equipamiento. No se solicitó ninguna generación.",
 			"keepingReviewedBodyFrames": "Conservar los fotogramas del cuerpo revisados solo guarda el cuerpo. No se hizo ninguna solicitud.",
 			"characterItemPriceChanged": "Este personaje, objeto o precio cambió. Vuelve a abrir el objeto y revisa su estimación actual antes de generar. No se hizo ninguna solicitud de pago.",
@@ -2499,6 +2496,7 @@
 			"moveAnimationFrames": "Este modelo y tamaño de lienzo no admiten {frames} fotogramas. Elige una cantidad compatible.",
 			"describeMove": "Describe esta animación antes de generarla.",
 			"partialSaved": "{reason} Se guardaron las vistas terminadas ({views}).",
+			"partialPoseSaved": "{reason} Se guardaron los fotogramas terminados ({views}). Al generar de nuevo solo se solicitan los lotes pendientes.",
 			"partialSavedNewFrames": "{reason} Se guardaron las vistas terminadas ({views}); Generar fotogramas nuevos solo pide las que faltan.",
 			"partialSavedRetry": "{reason} Se guardaron las vistas terminadas ({views}). Volver a generar solo solicita las que faltan.",
 			"partialSavedRedraw": "{reason} Se guardaron los fotogramas terminados ({views}). Generar de nuevo vuelve a dibujar todos los fotogramas de las vistas incompletas, al precio que se muestra.",
@@ -2967,6 +2965,7 @@
 			"invalidItemGridSheet": "PixelLab devolvió una cuadrícula de objeto inutilizable. Se esperaba una sola hoja. Se conservaron las imágenes anteriores.",
 			"invalidItemGridLayout": "PixelLab devolvió una cuadrícula de objeto inutilizable. La hoja tiene un diseño de fotogramas incorrecto. Se conservaron las imágenes anteriores.",
 			"savedFramesUnavailable": "No hay fotogramas terminados que coincidan con el cuerpo y el equipo actuales. No se solicitó ninguna generación.",
+			"unverifiedSavedBatch": "No se pueden verificar los datos originales de un lote guardado de «{item}». Se conservaron sus fotogramas. No se solicitó ninguna generación.",
 			"itemMoveSaveConflict": "Este personaje u objeto cambió mientras se generaban sus fotogramas. Se conservó el arte existente; los fotogramas terminados siguen en Actividad.",
 			"itemMoveSaveConflictAlso": "Este personaje u objeto cambió mientras se generaban sus fotogramas. Se conservó el arte existente; los fotogramas terminados siguen en Actividad. Otra vista también se detuvo: {reason}",
 			"keepWithoutStanding": "A este objeto le faltan fotogramas en la animación de la que parte su diseño, así que no se puede conservar sin ella. Muestra esa animación y usa Reparar objeto o Redibujar objeto si aparecen, o vuelve a crear el objeto.",
@@ -3504,6 +3503,7 @@
 		},
 		"details": "Detalles",
 		"setup": "Preparación del personaje",
+		"setupRecorded": "Gasto de configuración registrado",
 		"setupNote": "Marco de {frame} px · {drawn} vistas dibujadas",
 		"moveCount": {
 			"one": "{n} animación",
@@ -3733,6 +3733,7 @@
 		"stageSide": "Mundo de prueba en vista lateral. A/D, flechas izquierda y derecha, clic o arrastre para moverte; Mayús esprinta. Clic derecho o E ataca, Espacio salta, F monta. Las teclas 1, 2 y 3 cambian de vista."
 	},
 	"search": {
+		"placeholder": "Buscar ({total})",
 		"wardrobe": "Buscar en el armario",
 		"outfits": "Buscar atuendos",
 		"moves": "Buscar animaciones",

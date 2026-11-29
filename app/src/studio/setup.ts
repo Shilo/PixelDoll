@@ -46,6 +46,7 @@ export interface SetupSpec {
 	baseHash: string;
 	restAnim: string;
 	looks: string;
+	looksBaseline?: string | null;
 	seed: number;
 	inputs?: string;
 	approvedGens?: number;
@@ -60,6 +61,11 @@ export async function setupInputs(plan: SetupPlan): Promise<string> {
 }
 
 async function approvedSetupPlan(saved: Awaited<ReturnType<typeof loadProject>>, spec: SetupSpec) {
+	if (saved.rec.manifest.rig.baseHash !== spec.baseHash)
+		throw new LocalizedError(
+			'The body changed since setup started. Start setup again for the current frames.',
+			'setup.errors.bodyChanged'
+		);
 	const plan = await savedSetupPlan(saved, spec.restAnim);
 	if (spec.inputs && spec.inputs !== (await setupInputs(plan)))
 		throw new LocalizedError(
@@ -112,7 +118,14 @@ async function jointCheckGens(plan: SetupPlan, done: Set<string>): Promise<numbe
 	let gens = 0;
 	for (const image of plan.frames.values()) {
 		const check = routes.estimateSkeleton(png(await b64(skeletonInput(image).image)));
-		if (!done.has((await requestIdentity(check)).requestHash)) gens += EST;
+		if (done.has((await requestIdentity(check)).requestHash)) continue;
+		const previous = await latestOutcome(check);
+		if (previous && previous.state !== 'done')
+			throw new LocalizedError(
+				'A joint check stopped at PixelLab. Review it in Activity before trying setup again.',
+				'setup.errors.checkStopped'
+			);
+		gens += EST;
 	}
 	return gens;
 }
@@ -251,14 +264,23 @@ async function reconnect(
 		rig.template = 'mannequin';
 		delete rig.artOffset;
 		current.manifest.items.find((i) => i.id === rig.baseItem)!.provenance.push(record);
-		const looks = current.character?.looks;
-		current.character = {
-			id,
-			looks: looks !== saved.rec.character?.looks ? (looks ?? '') : spec.looks.trim()
-		};
+		publishRegistration(current, saved.rec, id, spec);
 		current.savedAt = new Date().toISOString();
 		return current;
 	});
+}
+
+function publishRegistration(
+	current: StoredProject,
+	initial: StoredProject,
+	id: string,
+	spec: SetupSpec
+) {
+	const looks = current.character?.looks ?? null;
+	const baseline =
+		spec.looksBaseline === undefined ? (initial.character?.looks ?? null) : spec.looksBaseline;
+	current.character = { id, looks: looks === baseline ? spec.looks.trim() : (looks ?? '') };
+	current.setupReceipt = spec.activityScope;
 }
 
 export async function setupCharacter(
@@ -267,11 +289,7 @@ export async function setupCharacter(
 ): Promise<void> {
 	const saved = await loadProject(spec.projectId),
 		{ rec, project } = saved;
-	if (rec.manifest.rig.baseHash !== spec.baseHash)
-		throw new LocalizedError(
-			'The body changed since setup started. Start setup again for the current frames.',
-			'setup.errors.bodyChanged'
-		);
+	if (spec.activityScope && rec.setupReceipt === spec.activityScope) return;
 	if (!spec.looks.trim())
 		throw new LocalizedError(
 			'Describe the character’s existing appearance first.',
@@ -405,11 +423,7 @@ export async function setupCharacter(
 			)
 				item.route = prepared.route;
 		}
-		const looks = current.character?.looks;
-		current.character = {
-			id,
-			looks: looks !== rec.character?.looks ? (looks ?? '') : spec.looks.trim()
-		};
+		publishRegistration(current, rec, id, spec);
 		current.skeletons = result.skeletons;
 		current.rigQa = result.rigQa;
 		current.savedAt = new Date().toISOString();

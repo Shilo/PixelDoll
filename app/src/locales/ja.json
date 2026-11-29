@@ -888,9 +888,6 @@
 		"generationsRemaining": {
 			"other": "{n}回"
 		},
-		"characterCount": {
-			"other": "{n}体のキャラクター"
-		},
 		"version": "バージョン {version}",
 		"rename": "名前を変更…",
 		"setUpCharacter": "キャラクターを設定…",
@@ -999,7 +996,6 @@
 		"noMatchingCharacters": "一致するキャラクターはありません",
 		"yourCharacters": "あなたのキャラクター",
 		"searchCharacters": "キャラクターを検索",
-		"placeholderSearch": "検索",
 		"customizeName": "{name}をカスタマイズ",
 		"selectName": "{name}を選択",
 		"moreActionsFor": "{name}のその他の操作",
@@ -1022,7 +1018,6 @@
 		"materialUnavailable": "地面のマテリアルを読み込めないため、静止シーンを表示しています。",
 		"sceneUnavailable": "ライブシーンを表示できません。ページを再読み込みしてください。",
 		"characterPreviewWASDOrArrowsChangeFacing": "キャラクターのプレビュー。WASDまたは矢印キーで向きを変えます。Fで乗り物を表示します。1、2、3キーでビューを切り替えます。",
-		"loadingCharacter": "キャラクターを読み込み中…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"other": "アイテム{count}個を非表示：{move}のフレームが不足しています"
@@ -1342,10 +1337,11 @@
 			"title": "エクスポートの注意事項",
 			"artworkWarning": "確認が必要なアートワークがあります。使用する前にエクスポートの注意事項を確認してください。",
 			"checkArtwork": "使用する前にこのアートワークを確認してください：{names}。",
+			"acceptedArtwork": "承認済みの画像チェック結果",
+			"acceptedFinding": "{item}（{view}）：{reason}",
 			"checkBody": "体のフレームを確認してください：{names}。",
 			"rigIssue": "{direction}向きの{move}",
 			"missingRpg": "歩行シートに含まれていないアートワークがあります。",
-			"missingEmpty": "不足しているフレームは空のままです。",
 			"technical": "技術的な詳細",
 			"currentSettings": "現在の設定",
 			"files": "含まれるファイル",
@@ -2320,6 +2316,7 @@
 			"noFrames": "リグのセットアップに使える体のフレームがありません。既存のアートワークは変わりません。",
 			"priceChanged": "料金が変わりました。新しい見積もりを確認してください。",
 			"jointsMissing": "PixelLab が立ち姿の関節を検出できませんでした。",
+			"checkStopped": "PixelLab で関節のチェックが停止しました。アクティビティで確認してから、もう一度設定してください。",
 			"importStanding": "より鮮明な立ち姿の画像を読み込み、再度設定してください。",
 			"noCharacterId": "PixelLabから管理用のキャラクターIDが返されませんでした。既存のアートワークは変わりません。",
 			"referenceChanged": "セットアップ中に立ちの参照画像が変更されました。",
@@ -2360,6 +2357,7 @@
 			"pendingJointChecksChanged": "保留中の関節チェックが変更されました。対象のフレームと費用をもう一度確認してください。",
 			"selectedEquipmentLongerAvailable": "選択した装備は利用できなくなりました。",
 			"onlyExistingItemFrames": "この確認ができるのは、既存のアイテムのフレームだけです。",
+			"itemMoveFrameCountChanged": "保存済みのモーションまたはフレーム数が変わりました。アイテムを開き直して現在のモーションを確認してください。",
 			"moveMissingInvalidStored": "このモーションの保存済みの関節が不足しているか無効です。装備を生成する前にポーズを設定してください。生成はリクエストしていません。",
 			"keepingReviewedBodyFrames": "確認済みの体のフレームを残しても、保存されるのは体だけです。リクエストは送信していません。",
 			"characterItemPriceChanged": "このキャラクター、アイテム、または料金が変更されました。生成する前にアイテムを開き直して、現在の見積もりを確認してください。有料のリクエストは送信していません。",
@@ -2426,6 +2424,7 @@
 			"moveAnimationFrames": "このモデルとキャンバスサイズでは{frames}フレームに対応していません。対応するフレーム数を選んでください。",
 			"describeMove": "生成する前に、このモーションを説明してください。",
 			"partialSaved": "{reason} 完了したビューは保存しました（{views}）。",
+			"partialPoseSaved": "{reason} 完成したフレームは保存しました（{views}）。もう一度生成すると、残りのフレームのグループだけが生成されます。",
 			"partialSavedNewFrames": "{reason} 完了したビューは保存しました（{views}）。［新しいフレームを生成］では、不足しているビューだけをリクエストします。",
 			"partialSavedRetry": "{reason} 完了したビューは保存しました（{views}）。再生成すると、不足しているビューだけをリクエストします。",
 			"partialSavedRedraw": "{reason} 完成したフレームは保存しました（{views}）。もう一度生成すると、未完成の向きのフレームをすべて表示中の価格で描き直します。",
@@ -2885,6 +2884,7 @@
 			"invalidItemGridSheet": "PixelLabから使用できないアイテムのグリッドが返されました。シートは1枚だけである必要があります。既存のアートワークは残しています。",
 			"invalidItemGridLayout": "PixelLabから使用できないアイテムのグリッドが返されました。シートのフレーム配置が正しくありません。既存のアートワークは残しています。",
 			"savedFramesUnavailable": "現在の素体と装備に合う完成済みのフレームがありません。生成はリクエストしていません。",
+			"unverifiedSavedBatch": "「{item}」の保存済みフレームの一部は、生成時の入力を確認できません。フレームは保持され、生成はリクエストされませんでした。",
 			"itemMoveSaveConflict": "フレームの生成中にこのキャラクターまたはアイテムが変更されました。既存のアートはそのままです。完成したフレームはアクティビティに残っています。",
 			"itemMoveSaveConflictAlso": "フレームの生成中にこのキャラクターまたはアイテムが変更されました。既存のアートはそのままです。完成したフレームはアクティビティに残っています。ほかの向きも停止しました：{reason}",
 			"keepWithoutStanding": "このアイテムはデザインの元になったモーションのフレームが不足しているため、そのモーションなしでは残せません。そのモーションを表示して、表示される場合は「アイテムを修復」か「アイテムを描き直す」を使うか、アイテムをもう一度作成してください。",
@@ -3407,6 +3407,7 @@
 		},
 		"details": "詳細",
 		"setup": "キャラクターの準備",
+		"setupRecorded": "記録されたセットアップ費用",
 		"setupNote": "{frame} px のフレーム・描画ビュー{drawn}個",
 		"moveCount": {
 			"other": "モーション{n}個"
@@ -3630,6 +3631,7 @@
 		"stageSide": "横スクロールのテストワールド。A/D、左右の矢印キー、クリック、またはドラッグで移動し、Shift でダッシュします。右クリックまたは E で攻撃、スペースでジャンプ、F で乗り降りします。1、2、3キーでビューを切り替えます。"
 	},
 	"search": {
+		"placeholder": "検索（{total}）",
 		"wardrobe": "装備を検索",
 		"outfits": "コーデを検索",
 		"moves": "モーションを検索",

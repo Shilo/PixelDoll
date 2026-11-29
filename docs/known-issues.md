@@ -138,9 +138,9 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
   saved as drawn, with no poses, and only those views are marked to make again before items can be fitted there. Item
   offers name the skipped views. Joints are never invented; the only inferred pose is one bridged interior frame, which
   the review discloses.
-- **Retrying an item that stopped partway redraws the whole view.** When a later pose batch of an item fails, the
-  finished batches are kept and the rest of that view keeps its current art. Generate again then redraws every frame of
-  the incomplete views at the price it shows; a cheaper retry of only the missing frames is not built yet.
+- **Retrying a long item move can reuse verified batches.** Finished batches with matching inputs stay in the move,
+  and Generate again quotes the remaining work. When the original inputs for an older saved batch cannot be verified,
+  Studio keeps those frames and stops before requesting a purchase.
 - **A shifted repair batch does not stop the rest of the repair.** When a batch of a split equipment repair comes back
   1 px off, the remaining batches still run, then the whole repair waits in its review with the shift listed (G10):
   Keep current leaves the item as it was, Use repair keeps the new frames with that warning. Spending no longer stops
@@ -237,6 +237,25 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
   PixelLab pixels; upgrade path = per-layer region mask in the manifest.
 - **The authored east axe is an experimental import.** Its full clip can now be opened and inspected in Studio, but only one body/view is supported and rear-foot contact is unknown in two merged poses. The source PNGs and Studio's garment-tagged images have distinct pixel identities. See the [Studio integration evidence](research/2026-11-02-studio-axe-integration.md); it is not a universal preset.
 
+## Library backups
+
+- **One backup ZIP holds up to 500 valid characters and 5,000 ZIP entries.** The `backup.json` index takes one entry.
+  With no retained archives or debug files, at most 4,999 distinct artwork blobs fit. Shared artwork counts once per
+  pixel hash, and each attachment takes another entry. The finished ZIP, including headers, must be at most 64 MiB
+  (67,108,864 bytes). Restore also checks a 128 MiB expanded ZIP total, a 64 MiB expanded limit per entry, and a
+  67,108,864-pixel total for distinct artwork. Per-character validation caps logical layer pixels at the same count,
+  including repeated frames. [Backup size card](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=314068449)
+- **Large-library verification (2026-11-28).** A temporary Chromium self-test used the bundled `s2` demo's seven items,
+  two moves, and four facings to build 19 artwork variants and fill out the library with intentional clones. The
+  18,291,195-byte ZIP contained 500 records and 4,999 unique PNGs. Restore into a fresh browser context preserved all
+  saved records, including presets and what each character was wearing, and matched the bytes of every PNG. Composed
+  frame hashes matched for the two sampled characters across all moves, facings, presets, and current outfits.
+  Restoring the same ZIP again skipped all characters. After a local edit, restoring made one renamed copy, kept
+  the edited record intact, and reused the stored artwork. The next restore skipped the renamed copy too.
+  Export and read both rejected 501 records, 5,001 entries, and a ZIP of 64 MiB plus one byte. A separate backup
+  padded with a synthetic debug entry reached exactly 64 MiB and read successfully. The expanded ZIP and pixel
+  limits above are from the implementation. This probe used desktop Chromium storage with space available.
+
 ## Exports
 
 - **GDevelop State playback was verified only in the exported web game**, not in the desktop editor UI or a desktop build.
@@ -267,6 +286,8 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
 - Old imports may have wearable frames but no dressed standing references, and incomplete body views are a character
   setup/import limit. Arbitrary PNG-folder or spritesheet ZIPs are not supported character import formats; they would
   need a user-confirmed layout mapper.
+- If PixelLab cannot find joints on a saved standing original that is separate from the Standing clip, Fix frames
+  cannot replace that original. Import a new copy with clearer standing artwork to use pose setup.
 
 ## Shared items between characters
 

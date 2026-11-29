@@ -17,6 +17,7 @@
 		setupRegistrationStuck,
 		setupResumeGens
 	} from './setup.ts';
+	import { app } from '../lib/app.svelte.ts';
 	import { freshSeed } from './characterConfig.ts';
 	import {
 		ui,
@@ -25,8 +26,9 @@
 		settingUp,
 		moving,
 		creates,
+		generationPurchase,
+		toast,
 		startSetup,
-		setupBusy,
 		dismissSetup,
 		saveDescription,
 		withKey,
@@ -38,7 +40,7 @@
 	import { formatList } from './displayDirectionProblem.ts';
 	import { moveName, setupWarningNote } from './model.ts';
 	import { displayMessage, errorMessage } from '../lib/i18n.ts';
-	import { errorKey, errorTranslation, message, type Message } from '../lib/message.ts';
+	import { errorKey, errorTranslation, LocalizedError, type Message } from '../lib/message.ts';
 	import { displayNestedMessage } from './nestedMessage.ts';
 	import { formatNumber, getLocale, t } from 'svelte-whisper';
 	import ProblemNotice from './ProblemNotice.svelte';
@@ -62,7 +64,8 @@
 		typed = !!draft,
 		saving = $state(false),
 		savedNote = $state(false),
-		gens = $state<number | undefined>();
+		gens = $state<number | undefined>(),
+		quoteError = $state.raw<Message | string>('');
 	const mine = $derived(settingUp.spec?.projectId === doc.id);
 	const active = $derived(mine && !settingUp.done && !settingUp.error);
 	const busyElsewhere = $derived(
@@ -77,6 +80,9 @@
 	let resumeGens = $state<number | null>(null);
 	// When the price cannot be worked out, its reason is shown and Resume is not the leading choice.
 	let resumePriceError = $state<Message | string>('');
+	const blockedByCheck = $derived(
+		typeof resumePriceError !== 'string' && resumePriceError.key === 'setup.errors.checkStopped'
+	);
 	$effect(() => {
 		const spec = mine && settingUp.error ? $state.snapshot(settingUp.spec) : null;
 		let current = true;
@@ -105,18 +111,20 @@
 		const current = plan;
 		let stale = false;
 		gens = undefined;
+		quoteError = '';
 		if (current)
 			void setupGens(current).then(
 				(value) => {
 					if (!stale) gens = value;
 				},
-				(failure: unknown) => console.error('setup estimate', failure)
+				(failure: unknown) => {
+					if (!stale) quoteError = errorMessage(failure);
+				}
 			);
 		return () => {
 			stale = true;
 		};
 	});
-	const shownGens = $derived(gens ?? plan?.gens);
 	const looksChanged = $derived(ready && !!looks.trim() && looks.trim() !== saved?.trim());
 	async function save() {
 		if (!looksChanged || saving) return;
@@ -185,21 +193,45 @@
 		};
 	});
 	let recoveryAlternates = $state.raw<string[]>(draft?.recoveryAlternates ?? []);
-	function runSetup(spec: Parameters<typeof startSetup>[0], price: number) {
-		withKey(
-			() => {
-				if (doc.id !== spec.projectId) return;
-				if (!setupBusy()) formDrafts.setup = undefined;
-				void startSetup({ ...spec, approvedGens: price });
-				ui.sheet = 'setup';
-			},
-			0,
-			{
-				name: m?.name ?? '',
-				estimate: message('generationDetails.gens', {
-					value: formatNumber(price, { maximumFractionDigits: 2 })
-				})
+	function runSetup(
+		spec: Parameters<typeof startSetup>[0],
+		price: number,
+		retryOf?: typeof settingUp.spec
+	) {
+		const checkingAfterConnect = !app.key || app.keyRejected;
+		const approved = { ...spec, approvedGens: price };
+		const proceed = async () => {
+			if (doc.id !== spec.projectId || (retryOf && settingUp.spec !== retryOf)) return;
+			const returnTo = ui.sheet;
+			if (checkingAfterConnect) {
+				const fresh = await setupResumeGens(approved);
+				if (
+					ui.sheet !== returnTo ||
+					doc.id !== spec.projectId ||
+					(retryOf && settingUp.spec !== retryOf)
+				)
+					return;
+				if (fresh !== price)
+					throw new LocalizedError(
+						'The setup price changed. Review the new estimate before continuing.',
+						'setup.errors.priceChanged'
+					);
 			}
+			const previous = settingUp.spec;
+			void startSetup(approved, true, retryOf ?? undefined);
+			if (settingUp.spec !== previous) formDrafts.setup = undefined;
+			ui.sheet = 'setup';
+		};
+		withKey(
+			() =>
+				void proceed().catch((error: unknown) => {
+					if (doc.id === spec.projectId) {
+						ui.sheet = 'setup';
+						toast(errorMessage(error), { tone: 'warning', error });
+					}
+				}),
+			0,
+			generationPurchase(`${m?.name ?? ''} · ${displayMove(spec.restAnim, moveRefs)}`, price)
 		);
 	}
 	$effect(() => {
@@ -247,14 +279,15 @@
 	});
 	let submitting = $state(false);
 	async function go() {
-		if (!m || !plan || !looks.trim() || submitting || shownGens === undefined) return;
-		const price = shownGens;
+		if (!m || !plan || !looks.trim() || submitting || gens === undefined) return;
+		const price = gens;
 		const reviewed = plan;
 		const spec = {
 			projectId: doc.id,
 			baseHash: m.rig.baseHash,
 			restAnim: plan.restAnim,
 			looks: looks.trim(),
+			looksBaseline: rec?.character?.looks ?? null,
 			seed: 1 + Math.floor(Math.random() * 2_000_000)
 		};
 		submitting = true;
@@ -340,6 +373,7 @@
 		{/if}
 		{#if settingUp.error}<ProblemNotice
 				error={settingUp.error}
+				kind={jointFailure ? 'stated' : undefined}
 				report={{ area: 'Rig setup' }}
 			/>{/if}
 		{#if jointFailure && unboundStanding}<p class="muted small">
@@ -449,6 +483,7 @@
 			>
 				<TriangleAlert size={16} /><span>{displayNestedMessage(error)}</span>
 			</p>{/if}
+		{#if quoteError}<ProblemNotice error={quoteError} />{/if}
 		{#if busyElsewhere}<p class="bu-notice" data-size="compact" data-tone="neutral">
 				{t('setup.busyElsewhere')}
 			</p>{/if}
@@ -466,13 +501,15 @@
 				}}>{t('create.sheet.startDressing')}</button
 			>
 		{:else if mine && settingUp.error}
-			{#if resumePriceError}<p
+			{#if resumePriceError && errorKey(settingUp.error) !== 'setup.errors.checkStopped'}<p
 					class="bu-notice"
 					data-size="compact"
 					data-tone="warning"
 					role="status"
 				>
-					{t('setup.resumePriceUnknown', { reason: displayMessage(resumePriceError) })}
+					{blockedByCheck
+						? displayMessage(resumePriceError)
+						: t('setup.resumePriceUnknown', { reason: displayMessage(resumePriceError) })}
 				</p>{/if}
 			<div class="recovery-actions">
 				<button
@@ -511,6 +548,12 @@
 								if (await dismissSetup()) openFrames('', anim);
 							}}>{t('fixFrames.title')}</button
 						>
+					{:else if blockedByCheck}
+						<button
+							class="bu-action btn"
+							data-variant="outline"
+							onclick={() => (ui.sheet = 'activity')}>{t('activity.title')}</button
+						>
 					{:else if !jointFailure}
 						<button
 							class="bu-action btn primary"
@@ -519,7 +562,11 @@
 							disabled={resumeGens === null || retrySeed === undefined}
 							onclick={() => {
 								if (settingUp.spec && resumeGens !== null && retrySeed !== undefined)
-									runSetup({ ...$state.snapshot(settingUp.spec), seed: retrySeed }, resumeGens);
+									runSetup(
+										{ ...$state.snapshot(settingUp.spec), seed: retrySeed },
+										resumeGens,
+										settingUp.spec
+									);
 							}}
 						>
 							{t(
@@ -544,16 +591,13 @@
 				><button
 					class="bu-action btn primary"
 					data-variant="primary"
-					disabled={!plan || !looks.trim() || busyElsewhere || submitting}
+					disabled={!plan || gens === undefined || !looks.trim() || busyElsewhere || submitting}
 					data-trail="setup.start"
 					onclick={go}
 					>{t(plan?.reconnect ? 'setup.reconnect' : 'setup.setUp')}
 					<span class="cost"
 						>{t('moves.estimate', {
-							gens:
-								shownGens !== undefined
-									? formatNumber(shownGens, { maximumFractionDigits: 2 })
-									: '–'
+							gens: gens !== undefined ? formatNumber(gens, { maximumFractionDigits: 2 }) : '–'
 						})}</span
 					></button
 				></span

@@ -913,10 +913,6 @@
 			"one": "{n} gen",
 			"other": "{n} gens"
 		},
-		"characterCount": {
-			"one": "{n} character",
-			"other": "{n} characters"
-		},
 		"version": "Version {version}",
 		"rename": "Rename…",
 		"setUpCharacter": "Set up character…",
@@ -1028,7 +1024,6 @@
 		"noMatchingCharacters": "No matching characters",
 		"yourCharacters": "Your characters",
 		"searchCharacters": "Search characters",
-		"placeholderSearch": "Search",
 		"customizeName": "Customize {name}",
 		"selectName": "Select {name}",
 		"moreActionsFor": "More actions for {name}",
@@ -1051,7 +1046,6 @@
 		"materialUnavailable": "Ground material unavailable. Showing the static scene.",
 		"sceneUnavailable": "Live scene unavailable. Reload to try again.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Character preview. WASD or arrows change facing. F shows the mount. Keys 1, 2, 3 switch views.",
-		"loadingCharacter": "Loading character…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"one": "{count} item hidden: missing {move} frames",
@@ -1383,10 +1377,11 @@
 			"title": "Export notes",
 			"artworkWarning": "Some artwork needs a check. See Export notes before using it.",
 			"checkArtwork": "Check this artwork before using it: {names}.",
+			"acceptedArtwork": "Accepted artwork findings",
+			"acceptedFinding": "{item} ({view}): {reason}",
 			"checkBody": "Check body frames: {names}.",
 			"rigIssue": "{move} facing {direction}",
 			"missingRpg": "Some artwork is missing from the walking sheets.",
-			"missingEmpty": "Missing frames are left empty.",
 			"technical": "Technical details",
 			"currentSettings": "Current settings",
 			"files": "Files included",
@@ -2393,6 +2388,7 @@
 			"noFrames": "No body frames are available for rig setup. Existing artwork is unchanged.",
 			"priceChanged": "The setup price changed. Review the new estimate before continuing.",
 			"jointsMissing": "PixelLab couldn’t find joints in a standing frame.",
+			"checkStopped": "A joint check stopped at PixelLab. Review it in Activity before trying setup again.",
 			"importStanding": "Import clearer standing views, then try setup again.",
 			"noCharacterId": "PixelLab did not return a managed character ID. Existing artwork is unchanged.",
 			"referenceChanged": "A standing reference changed during setup.",
@@ -2433,6 +2429,7 @@
 			"pendingJointChecksChanged": "The pending joint checks changed. Review their exact frames and cost again.",
 			"selectedEquipmentLongerAvailable": "The selected equipment is no longer available.",
 			"onlyExistingItemFrames": "Only existing item frames can use this review.",
+			"itemMoveFrameCountChanged": "The saved move or its frame count changed. Reopen the item to review the current move.",
 			"moveMissingInvalidStored": "This move has missing or invalid stored joints. Set up its poses before generating equipment. No generation was requested.",
 			"keepingReviewedBodyFrames": "Keeping reviewed body frames saves only the body. No request was made.",
 			"characterItemPriceChanged": "This character, item or price changed. Reopen the item and review its current estimate before generating. No paid request was made.",
@@ -2499,6 +2496,7 @@
 			"moveAnimationFrames": "This model and canvas don’t support {frames} frames. Choose a supported frame count.",
 			"describeMove": "Describe this move before generating it.",
 			"partialSaved": "{reason} The finished views were saved ({views}).",
+			"partialPoseSaved": "{reason} The finished frames were saved ({views}). Generating again requests only the batches still needed.",
 			"partialSavedNewFrames": "{reason} The finished views were saved ({views}); Generate new frames requests only the missing ones.",
 			"partialSavedRetry": "{reason} The finished views were saved ({views}). Generating again requests only the missing ones.",
 			"partialSavedRedraw": "{reason} The finished frames were saved ({views}). Generating again redraws every frame of the views that are not complete, at the price it shows.",
@@ -2967,6 +2965,7 @@
 			"invalidItemGridSheet": "PixelLab returned an unusable item grid. Expected exactly one sheet. Existing artwork was kept.",
 			"invalidItemGridLayout": "PixelLab returned an unusable item grid. The sheet has the wrong frame layout. Existing artwork was kept.",
 			"savedFramesUnavailable": "Completed frames matching the current body and equipment are unavailable. No generation was requested.",
+			"unverifiedSavedBatch": "{item} has a saved batch whose original inputs cannot be verified. Its frames were kept. No generation was requested.",
 			"itemMoveSaveConflict": "This character or item changed while its frames were generating. Existing artwork was kept; finished frames stay in Activity.",
 			"itemMoveSaveConflictAlso": "This character or item changed while its frames were generating. Existing artwork was kept; finished frames stay in Activity. Another view also stopped: {reason}",
 			"keepWithoutStanding": "This item is missing frames in the move it is designed from, so it cannot be kept without it. Show that move and use Repair item or Redraw item if offered, or make the item again.",
@@ -3504,6 +3503,7 @@
 		},
 		"details": "Details",
 		"setup": "Character setup",
+		"setupRecorded": "Recorded setup spend",
 		"setupNote": "{frame} px frame · {drawn} drawn views",
 		"moveCount": {
 			"one": "{n} move",
@@ -3733,6 +3733,7 @@
 		"stageSide": "Side-scroller test world. A/D, left and right arrows, click or drag to move; Shift sprints. Right-click or E attacks, Space jumps, F mounts. Keys 1, 2, 3 switch views."
 	},
 	"search": {
+		"placeholder": "Search ({total})",
 		"wardrobe": "Search wardrobe",
 		"outfits": "Search outfits",
 		"moves": "Search moves",

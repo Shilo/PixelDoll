@@ -336,7 +336,8 @@ test('a progress callback failure also drains siblings without further claims or
 
 test('setup keeps identical cached provenance requests and resume-safe flags when run again', async () => {
 	const f = await fixture(3);
-	await setupCharacter(f.spec, () => {});
+	mocks.update.mockRejectedValueOnce(new Error('Publication interrupted'));
+	await expect(setupCharacter(f.spec, () => {})).rejects.toThrow('Publication interrupted');
 	const requests = mocks.run.mock.calls.map((call) => structuredClone(call));
 	const provenance = structuredClone(mocks.attach.mock.calls[0][3]);
 	const { project } = await mocks.load();
@@ -401,4 +402,42 @@ test('Resume setup is priced from the request cache: completed checks and regist
 		jobs: [{ requestHash, state: 'done' } as JobRec]
 	});
 	expect(await setupResumeGens(f.spec)).toBe(0.55);
+});
+
+test('a stopped joint check prevents pricing or starting another setup with the same check', async () => {
+	const f = await fixture(2);
+	mocks.b64.mockImplementation(async (image: Img) => btoa(String(frameId(image))));
+	mocks.outcome.mockImplementation(async ({ path }: Req) =>
+		path === '/estimate-skeleton' ? { state: 'lost' } : undefined
+	);
+	const stopped = { translation: { key: 'setup.errors.checkStopped' } };
+	await expect(setupResumeGens(f.spec)).rejects.toMatchObject(stopped);
+	await expect(setupCharacter({ ...f.spec, approvedGens: 1 }, () => {})).rejects.toMatchObject(
+		stopped
+	);
+	expect(mocks.joints).not.toHaveBeenCalled();
+	expect(mocks.run).not.toHaveBeenCalled();
+});
+
+test('setup publishes a receipt with the rig and preserves a description saved after approval', async () => {
+	const f = await fixture(2);
+	const loaded = await mocks.load();
+	const newer = { id: '', looks: 'Saved after approval' };
+	loaded.rec.character = newer;
+	f.saved().character = newer;
+	const spec = { ...f.spec, looksBaseline: 'Previously saved' };
+	await setupCharacter(spec, () => {});
+	expect(f.saved().setupReceipt).toBe(spec.activityScope);
+	expect(f.saved().character).toEqual({ id: 'managed-test', looks: newer.looks });
+	expect(
+		mocks.run.mock.calls.find(([request]) => request.path === '/create-character-v3')?.[0].body
+	).toMatchObject({
+		description: spec.looks
+	});
+	mocks.load.mockResolvedValue({ ...loaded, rec: f.saved() });
+	mocks.run.mockClear();
+	mocks.plan.mockRejectedValue(new Error('Cannot replan the already published setup'));
+	await setupCharacter(spec, () => {});
+	expect(mocks.run).not.toHaveBeenCalled();
+	expect(mocks.update).toHaveBeenCalledOnce();
 });

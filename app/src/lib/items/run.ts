@@ -45,12 +45,12 @@ import type {
 	Provenance,
 	Slot
 } from '../store/manifest.ts';
-import { composeCell, dropCut } from '../compose/compose.ts';
+import { composeCell, dropCut, layerFrame } from '../compose/compose.ts';
 import { retainItemMoves } from '../rig/moves.ts';
 import { standingMove } from '../equipment/refit.ts';
 import type { DirectionName, Keypoint, Rig } from '../rig/rig.ts';
 import { fromApi, hasAll } from '../rig/poses.ts';
-import { paddedPoses, poseBatches } from '../rig/clips.ts';
+import { paddedPoses } from '../rig/clips.ts';
 import { acceptQa, clipOf, mergeQa } from './qa-summary.ts';
 import {
 	chromaLayer,
@@ -92,7 +92,7 @@ import {
 	anchored,
 	planGens,
 	itemPlanMinimumTier,
-	itemPosePlan,
+	itemPoseBatches,
 	slotLadder,
 	putItem,
 	gridEstimate,
@@ -127,6 +127,7 @@ import {
 	inputCell,
 	itemPrompt,
 	itemQa,
+	retainedContinuityCell,
 	itemRoute,
 	padImg,
 	padOf,
@@ -153,6 +154,7 @@ import {
 } from './items.ts';
 import {
 	LocalizedError,
+	errorKey,
 	errorMessage,
 	errorText,
 	loggedError,
@@ -2131,14 +2133,32 @@ export async function poseItemClip(
 	)
 		throw new Error('Choose supported independently drawn equipment directions.');
 	const dirs = selectedDirs ?? available;
+	const plan = itemPoseBatches(
+		ctx.rec.manifest,
+		item,
+		anim,
+		rig.animations.find((animation) => animation.id === anim)!.cells,
+		dirs
+	);
+	// Long fits use the measured joints stored with the move. The record-level skeleton cache can differ
+	// from those reviewed inputs; it must never change a frozen-grid mask or the extraction bands.
+	if (plan.some((call) => call.observed))
+		ctx = {
+			...ctx,
+			rec: {
+				...ctx.rec,
+				skeletons: Object.fromEntries(
+					plan.flatMap(
+						(call) =>
+							call.observed?.flatMap((joints, index) =>
+								joints ? [[call.cells[index], joints] as const] : []
+							) ?? []
+					)
+				)
+			}
+		};
 	const minimumTier = itemPlanMinimumTier(
-		itemPosePlan(
-			rig,
-			{ ...item, slotConfig: slot },
-			anim,
-			rig.animations.find((animation) => animation.id === anim)!.cells,
-			dirs
-		),
+		plan.filter((call) => !call.kept),
 		item.layers[0]?.cell ?? rig.cell,
 		true
 	);
@@ -2154,25 +2174,18 @@ export async function poseItemClip(
 			if (!allPoses || !rest) throw new Error(`${anim}/${dir}: no stored keypoints`);
 			const collected: CellOut[] = [],
 				prov: Provenance[] = [];
-			const batches = poseBatches(allPoses.length);
-			for (const [b, { start, count }] of batches.entries()) {
+			const batches = plan.filter((call) => call.cells[0].split('/')[1] === dir);
+			const kept = batches.filter((call) => call.kept).flatMap((call) => call.cells);
+			for (const [b, call] of batches.entries()) {
+				if (call.kept) continue;
+				const { cells, inputs } = call;
+				const start = +cells[0].split('/')[2];
 				try {
-					const poses = allPoses.slice(start, start + count),
-						cells = poses.map((_, i) => `${anim}/${dir}/${start + i}`);
+					const poses = allPoses.slice(start, start + cells.length);
 					const seed = seedOf(
-						`${item.id}/${anim}/${dir}/0${allPoses.length > 15 ? `/batch-${start}` : ''}${moveSeed ? `/${moveSeed}` : ''}`
+						`${item.id}/${anim}/${dir}/0${batches.length > 1 ? `/batch-${start}` : ''}${moveSeed ? `/${moveSeed}` : ''}`
 					);
-					if (
-						frozenGrid(
-							rig,
-							{
-								slot: item.slot,
-								slotConfig: structuredClone(requireSlot(ctx.rec.manifest, item.slot)),
-								key
-							},
-							cells
-						)
-					) {
+					if (call.kind === 'grid') {
 						const g = await gridItemClip(
 							ctx,
 							item,
@@ -2193,7 +2206,7 @@ export async function poseItemClip(
 								`The planned frozen-frame request is unavailable: ${g.blocked}. Existing artwork was kept.`
 							);
 						onCall();
-						prov.push(g.prov);
+						prov.push({ ...g.prov, ...(inputs && { itemPoseInputs: inputs }) });
 						collected.push(...g.cells);
 						continue;
 					}
@@ -2270,48 +2283,90 @@ export async function poseItemClip(
 						})
 					);
 					postProcess(rig, slot, candidate, keys, pad);
-					prov.push(toProv(r, { cells, seed, rerolls: 0, old: [] }));
+					prov.push({
+						...toProv(r, { cells, seed, rerolls: 0, old: [] }),
+						...(inputs && { itemPoseInputs: inputs })
+					});
 					collected.push(...candidate);
 				} catch (error) {
 					// The direction's finished batches are paid and verified: they are saved, and the frames of this batch and the
 					// later ones keep their current art (missing on a new move). Nothing more is bought for this direction.
 					if (!collected.length) throw error;
-					const kept = batches
-						.slice(b)
-						.flatMap(({ start, count }) =>
-							Array.from({ length: count }, (_, i) => `${anim}/${dir}/${start + i}`)
-						);
-					return { collected, prov, failed: error as unknown, kept };
+					return {
+						collected,
+						prov,
+						stopped: { error },
+						kept: [...new Set([...kept, ...batches.slice(b).flatMap((batch) => batch.cells)])]
+					};
 				}
 			}
-			return { collected, prov, failed: undefined, kept: [] as string[] };
+			return { collected, prov, stopped: undefined, kept };
 		})
 	);
-	// Directions that finished are paid for: save them even when another direction failed, so a retry that skips complete
-	// directions (addMove without replace) requests only the missing ones instead of buying them again (2026-11-07 audit).
-	// A direction stopped after a finished batch saves that batch but is not complete, so a retry poses it again.
 	const doneDirs = dirs.filter(
-			(_, i) =>
-				perDir[i].status === 'fulfilled' &&
-				!(perDir[i] as { value: { kept: string[] } }).value.kept.length
+			(_, i) => perDir[i].status === 'fulfilled' && !perDir[i].value.stopped
 		),
 		failures = perDir.flatMap((r) =>
-			r.status === 'rejected' ? [r.reason] : r.value.kept.length ? [r.value.failed] : []
+			r.status === 'rejected' ? [r.reason] : r.value.stopped ? [r.value.stopped.error] : []
 		);
-	const savedDirs = dirs.filter((_, i) => perDir[i].status === 'fulfilled');
+	const failure =
+		failures.find((error) => errorKey(error) === 'itemRoute.errors.requestLost') ?? failures[0];
+	const savedDirs = dirs.filter(
+		(_, i) => perDir[i].status === 'fulfilled' && perDir[i].value.collected.length
+	);
 	const kept = new Set(perDir.flatMap((r) => (r.status === 'fulfilled' ? r.value.kept : [])));
 	const done = perDir.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : [])),
 		cells = done.flatMap((r) => r.collected),
 		prov = done.flatMap((r) => r.prov);
-	if (failures.length && !cells.length) throw failures[0];
+	if (failures.length && !cells.length) throw failure;
 	if (!cells.length)
 		throw new LocalizedError(
 			`${item.name}: PixelLab returned no usable ${anim} frames`,
 			'itemRoute.errors.noUsableFrames',
 			{ item: item.name }
 		);
+	const continuity = new Map<string, ReturnType<typeof retainedContinuityCell>[]>();
+	const w = rig.cell.w + 2 * pad,
+		h = rig.cell.h + 2 * pad;
+	const aligned = item.layers.every((layer) => {
+		const frame = layerFrame(rig, layer);
+		return (
+			frame.w === w &&
+			frame.h === h &&
+			frame.x === rig.pivot.x + pad &&
+			frame.y === rig.pivot.y + pad
+		);
+	});
+	// Use the retained batch art only after all batches of this direction have landed.
+	if (aligned)
+		for (const dir of doneDirs) {
+			if (!savedDirs.includes(dir)) continue;
+			const id = `${anim}/${dir}`;
+			const retained = [...kept].filter((cell) => clipOf(cell) === id);
+			if (!retained.length) continue;
+			const observations = retained.map((cell) => {
+				const index = Number(cell.split('/')[2]);
+				const layers: Img[] = [];
+				for (const layer of item.layers) {
+					const hash = layer.cells?.[anim]?.[dir]?.[index];
+					if (hash === null) continue; // intentionally transparent
+					const image = hash && ctx.project.images.get(hash);
+					if (!image || image.w !== w || image.h !== h) return undefined;
+					layers.push(image);
+				}
+				const base = padImg(baseCell(ctx, cell), pad);
+				return retainedContinuityCell(
+					cell,
+					base,
+					layers,
+					bandOf(slot, pad ? undefined : skelOf(ctx, cell), h)
+				);
+			});
+			if (observations.every((observation) => observation !== undefined))
+				continuity.set(id, observations);
+		}
 	const q = withH4(
-		itemQa(rig, slot, key, cells, 0, GATES.keyOutsidePosed, pad, hidden),
+		itemQa(rig, slot, key, cells, 0, GATES.keyOutsidePosed, pad, hidden, undefined, continuity),
 		slot,
 		cells,
 		keys,
@@ -2320,7 +2375,7 @@ export async function poseItemClip(
 		item.prompt
 	);
 	discloseJoints(q, rig, posed);
-	const first = failures.length ? errorText(failures[0]) : '';
+	const first = failures.length ? errorText(failure) : '';
 	try {
 		await mergeClip(ctx, item, anim, savedDirs, cells, prov, q, pad, undefined, kept);
 	} catch (error) {
@@ -2331,7 +2386,7 @@ export async function poseItemClip(
 					? new LocalizedError(
 							`${error.message} ${first}`,
 							'itemRoute.errors.itemMoveSaveConflictAlso',
-							{ reason: errorMessage(failures[0]) }
+							{ reason: errorMessage(failure) }
 						)
 					: new LocalizedError(
 							`${error.message} ${first}`,
@@ -2343,10 +2398,10 @@ export async function poseItemClip(
 	}
 	if (failures.length)
 		throw new PartialMoveError(
-			failures[0] instanceof Error ? failures[0] : String(failures[0]),
+			failure instanceof Error ? failure : String(failure),
 			doneDirs,
 			perDir.flatMap((r, i) =>
-				r.status === 'fulfilled' && r.value.kept.length
+				r.status === 'fulfilled' && r.value.stopped
 					? [
 							{
 								dir: dirs[i],
@@ -2401,6 +2456,7 @@ async function prepareClip(
 	kept: ReadonlySet<string> = new Set()
 ) {
 	const { rig } = ctx.rec.manifest,
+		slot = requireSlot(ctx.rec.manifest, item.slot),
 		key = item.key!;
 	const version = rigArtworkVersion(rig, ctx.rec.character),
 		originalItem = clipArtwork(item);
@@ -2426,7 +2482,7 @@ async function prepareClip(
 		id: item.id,
 		name: item.name,
 		slot: item.slot,
-		slotConfig: structuredClone(requireSlot(ctx.rec.manifest, item.slot)),
+		slotConfig: structuredClone(slot),
 		prompt: item.prompt,
 		key,
 		anims: [anim],
@@ -2481,7 +2537,7 @@ async function prepareClip(
 		})
 	);
 	out.provenance = [...out.provenance, ...prov];
-	// Kept frames keep their checks, and their direction is no better than it was, since its summary covers only new frames.
+	// The fresh summary describes only the frames that arrived during this attempt.
 	for (const k of kept) {
 		const old = item.qa?.cells[k as CellKey];
 		if (old) qaCells[k] = old;
@@ -2489,13 +2545,14 @@ async function prepareClip(
 	const next = structuredClone(q.qa);
 	if (kept.size)
 		for (const d of dirs) {
-			const before = item.qa?.clips[`${anim}/${d}`]?.status,
-				clip = next.clips[`${anim}/${d}`];
-			if (before && STATUS_ORDER.indexOf(before) > STATUS_ORDER.indexOf(clip.status))
-				clip.status = before;
+			const id = `${anim}/${d}`,
+				before = item.qa?.clips[id],
+				clip = next.clips[id],
+				retained = (item.coverage ?? []).filter((key) => clipOf(key) === id && kept.has(key));
+			if (before && retained.length) mergeRetainedQa(clip, before, slot, retained.length);
 			// The count covers kept and new frames alike, from each frame's own finding.
 			const joints = Object.entries(qaCells).filter(
-				([key, cell]) => key.startsWith(`${anim}/${d}/`) && cell.jointReview
+				([key, cell]) => clipOf(key) === id && cell.jointReview
 			).length;
 			if (joints) clip.jointReviewFrames = joints;
 			else delete clip.jointReviewFrames;
@@ -2505,6 +2562,60 @@ async function prepareClip(
 }
 /** QA statuses from best to worst. */
 const STATUS_ORDER = ['pass', 'accepted', 'warn', 'fail'];
+
+function mergeRetainedQa(
+	next: NonNullable<Item['qa']>['clips'][string],
+	before: NonNullable<Item['qa']>['clips'][string],
+	slot: Slot,
+	retained: number
+) {
+	if (STATUS_ORDER.indexOf(before.status) > STATUS_ORDER.indexOf(next.status))
+		next.status = before.status;
+	for (const key of ['minKeyKept', 'minAreaRatio'] as const)
+		next[key] = Math.min(next[key], before[key]);
+	next.maxKeyOutside = Math.max(next.maxKeyOutside, before.maxKeyOutside);
+	if (!before.unmeasured) {
+		next.maxAreaCV = next.unmeasured
+			? before.maxAreaCV
+			: Math.max(next.maxAreaCV, before.maxAreaCV);
+		next.maxPaletteDist = next.unmeasured
+			? before.maxPaletteDist
+			: Math.max(next.maxPaletteDist, before.maxPaletteDist);
+		delete next.unmeasured;
+	}
+	// Older summaries have no per-frame attribution. Preserve an upper bound on their retained findings.
+	for (const key of [
+		'shiftedFrames',
+		'missingLowerFrames',
+		'footwearReviewFrames',
+		'waistReviewFrames',
+		'facingReviewFrames',
+		'detailReviewFrames',
+		'rawKeyReviewFrames'
+	] as const)
+		if (before[key]) next[key] = (next[key] ?? 0) + Math.min(before[key], retained);
+	for (const key of [
+		'sizeReviewClips',
+		'heldLoopReviewClips',
+		'heldHangReviewClips',
+		'motionReviewClips',
+		'fillReviewClips'
+	] as const)
+		if (before[key]) next[key] = Math.max(next[key] ?? 0, before[key]);
+	next.clipPx += before.clipPx;
+	if (before.strayPx) next.strayPx = (next.strayPx ?? 0) + before.strayPx;
+	if (before.handedness === 'switched') next.handedness = 'switched';
+	if (before.grip) {
+		next.grip ??= { R: 0, L: 0, amb: 0, none: 0 };
+		for (const key of ['R', 'L', 'amb', 'none'] as const)
+			next.grip[key] += Math.min(before.grip[key], retained);
+	}
+	if (slot.class === 'held' && before.hand) {
+		const expected = handOf(slot) === 'left' ? 'l' : 'r';
+		if (!next.hand || next.hand === expected || (next.hand === '?' && before.hand !== expected))
+			next.hand = before.hand;
+	}
+}
 
 type PreparedClip = Awaited<ReturnType<typeof prepareClip>>;
 export type RepairReview = {

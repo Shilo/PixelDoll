@@ -221,6 +221,7 @@ export async function packArchive(
 	for (const value of projects.values()) {
 		const record = value as Partial<StoredProject>;
 		delete record.creationSpec;
+		delete record.setupReceipt;
 		delete record.moveRecovery;
 		delete record.moveReviews;
 	}

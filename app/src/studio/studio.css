@@ -611,12 +611,12 @@ dialog select option {
 .swatch i {
 	flex: 1;
 }
-.swatch[aria-checked='true'] {
+.swatch[aria-checked='true'],
+.swatch[data-selected='true'] {
 	outline: 2px solid var(--text);
 	outline-offset: 2px;
 }
 .swatch.pick {
-	width: 28px;
 	display: grid;
 	place-items: center;
 	color: var(--text-2);
@@ -636,9 +636,6 @@ dialog select option {
 	.swatch {
 		width: 48px;
 		height: 44px;
-	}
-	.swatch.pick {
-		width: 44px;
 	}
 }
 

@@ -329,13 +329,17 @@ test.each(['create', 'move', 'setup'] as const)(
 					})
 				: kind === 'move'
 					? s.startMove('project', { id: 'cast', action: 'cast', frames: 8, items: [], seed })
-					: s.startSetup({
-							projectId: 'project',
-							baseHash: 'sha256:' + 'a'.repeat(64),
-							restAnim: 'idle',
-							looks: 'body',
-							seed
-						});
+					: s.startSetup(
+							{
+								projectId: 'project',
+								baseHash: 'sha256:' + 'a'.repeat(64),
+								restAnim: 'idle',
+								looks: 'body',
+								seed
+							},
+							true,
+							s.settingUp.spec ?? undefined
+						);
 		const initial = start(1);
 		const state = stateOf();
 		await vi.waitFor(() => expect(callbacks).toHaveLength(1));
@@ -604,12 +608,20 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 					};
 	const stateOf = (s: typeof import('../../src/studio/state.svelte.ts')) =>
 		kind === 'create' ? s.creates[0] : kind === 'move' ? s.moving : s.settingUp;
-	const start = (s: typeof import('../../src/studio/state.svelte.ts'), next = spec) =>
+	const start = (
+		s: typeof import('../../src/studio/state.svelte.ts'),
+		next = spec,
+		retry = false
+	) =>
 		kind === 'create'
 			? s.startCreate(next as Parameters<typeof s.startCreate>[0])
 			: kind === 'move'
 				? s.startMove('project', next as Parameters<typeof s.startMove>[1])
-				: s.startSetup(next as Parameters<typeof s.startSetup>[0]);
+				: s.startSetup(
+						next as Parameters<typeof s.startSetup>[0],
+						true,
+						retry ? (s.settingUp.spec ?? undefined) : undefined
+					);
 	const resume = (s: typeof import('../../src/studio/state.svelte.ts')) =>
 		kind === 'create' ? s.resumeCreate() : kind === 'move' ? s.resumeMove() : s.resumeSetup();
 
@@ -649,8 +661,13 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 		expect(queue.canYield()).toBe(false);
 		await expect(restored.prepareForUpdate()).resolves.toBeUndefined();
 		const retry = pending<string>();
+		if (kind === 'setup') {
+			await start(restored, { ...failed.spec, seed: 99, projectId: 'rig-another' });
+			expect(mocks.setup).not.toHaveBeenCalled();
+			expect(records.get(key)).toEqual(failed);
+		}
 		mocks[kind].mockReturnValueOnce(retry.promise);
-		const running = start(restored, { ...failed.spec, seed: 2 });
+		const running = start(restored, { ...failed.spec, seed: 2 }, true);
 		await vi.waitFor(() => expect(mocks[kind]).toHaveBeenCalledOnce());
 		expect(records.get(key)).toMatchObject({ status: 'running', spec: { seed: 2 } });
 		expect(records.get(key).error).toBeUndefined();
@@ -729,7 +746,7 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 			await expect(s.prepareForUpdate()).rejects.toThrow('could not confirm');
 			mocks.put.mockResolvedValue(undefined);
 			mocks[kind].mockRejectedValue(new Error('Retry entered'));
-			await start(s);
+			await start(s, spec, true);
 			expect(mocks[kind]).toHaveBeenCalledTimes(2);
 		}
 	);

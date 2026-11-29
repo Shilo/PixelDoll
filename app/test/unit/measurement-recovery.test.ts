@@ -2,6 +2,7 @@ import { accountBalance } from './account-fixture.ts';
 import { afterEach, expect, test, vi } from 'vitest';
 import {
 	addMove,
+	assertReframedMoveReplay,
 	b64,
 	bodyPaletteRepairPlan,
 	measurementRecoveryPlan,
@@ -25,6 +26,7 @@ import { BASE_ANIMS, baseAnimation, png, routes } from '../../src/lib/pixellab/r
 import { LABELS, authoredPoses, fromApi, toApi } from '../../src/lib/rig/poses.ts';
 import { repairBodyPalette } from '../../src/lib/rig/palette.ts';
 import { rawClip } from '../../src/lib/rig/clips.ts';
+import { reframeCharacter } from '../../src/lib/rig/reframe.ts';
 import { cellHash, type Keypoint } from '../../src/lib/rig/rig.ts';
 import { makeImg, base64ToBytes, decodePng } from '../../src/lib/image/png.ts';
 import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
@@ -1892,9 +1894,21 @@ test('Make room plans only the motion frames, never the start frame a managed mo
 	for (const result of motion) f.blobs.set(result.sha, tall);
 	await expect(addMove('rig-recover', f.spec)).rejects.toThrow('does not fit the 64 px frame');
 	const review = (await reviewMoveResults('rig-recover', f.spec))!;
-	expect(review.options.find((option) => option.id === 'enlarge-frame')).toMatchObject({
+	const enlarge = review.options.find((option) => option.id === 'enlarge-frame')!;
+	expect(enlarge).toMatchObject({
 		change: { size: 64, dy: -2 }
 	});
+	const { rec, project } = await projects.loadProject('rig-recover');
+	const { record } = await reframeCharacter(rec, project.images, enlarge.change!);
+	await assertReframedMoveReplay(record, enlarge.spec);
+	const receipt = f.records.get('motion-east')!;
+	f.records.delete(receipt.id);
+	f.records.set('substituted-motion', { ...receipt, id: 'substituted-motion' });
+	await f.q.sync();
+	await expect(assertReframedMoveReplay(record, enlarge.spec)).rejects.toThrow(
+		'saved results changed'
+	);
+	expect(f.saved().manifest.rig.pivot).toEqual(rec.manifest.rig.pivot);
 });
 
 test('a view whose paid request is still at PixelLab is reviewed as running, not as unbought', async () => {
@@ -1968,6 +1982,36 @@ test('a move review whose joint check was lost says its spent total is only a kn
 	await f.finishOriginalChecks();
 	expect((await reviewMoveResults('rig-recover', f.spec))!.spentUnknown).toBeUndefined();
 });
+
+test.each(['character description', 'cached receipt'] as const)(
+	'a paid move continuation needs a new quote when its %s changes before dispatch',
+	async (changed) => {
+		const f = await fixture(false, 'walk');
+		await f.finishOriginalChecks();
+		// West still needs a body render. East is already paid and excluded from the estimate.
+		f.records.delete('raw-west');
+		await f.q.sync();
+		const review = await reviewMoveResults('rig-recover', f.spec);
+		expect(review?.views.map((view) => view.state)).toEqual(['ready', 'pending']);
+		const resume = review?.options.find((option) => option.id === 'resume');
+		expect(resume?.paid).toBe(true);
+		if (changed === 'character description') {
+			f.saved().character!.looks = 'A new description changes the body render request';
+		} else {
+			const cached = { ...f.records.get('raw-east')!, id: 'another-east-receipt' };
+			f.records.delete('raw-east');
+			f.records.set(cached.id, cached);
+			await f.q.sync();
+		}
+		const before = f.posts();
+		await expect(addMove('rig-recover', resume!.spec)).rejects.toMatchObject({
+			translation: { key: 'moveSheet.checkpoint.changed' }
+		});
+		expect(f.enqueue).not.toHaveBeenCalled();
+		expect(f.posts()).toBe(before);
+		expect(f.update).not.toHaveBeenCalled();
+	}
+);
 
 test('a new move with a stopped view can save only its finished views, free, without requesting anything', async () => {
 	const f = await fixture(false, 'walk');
@@ -2181,6 +2225,42 @@ test('a body move stopped after every view was bought resumes free with the same
 	expect(review.options).toMatchObject([{ id: 'resume', gens: 0, paid: false }]);
 	expect(review.options[0].spec.seed).toBe(f.spec.seed);
 });
+
+test.each(['running', 'done', 'lost'] as const)(
+	'a restored reviewed move reattaches to its own %s submission without buying it again',
+	async (state) => {
+		const f = await fixture(false, 'walk');
+		await f.finishOriginalChecks();
+		const requestHash = f.records.get('old-7')!.requestHash;
+		const done = [...f.records.values()].find(
+			(record) => record.requestHash === requestHash && record.state === 'done'
+		)!;
+		for (const [id, record] of f.records)
+			if (record.requestHash === requestHash) f.records.delete(id);
+		await f.q.sync();
+		const review = (await reviewMoveResults('rig-recover', { ...f.spec, activityScope: 'prior' }))!;
+		const resume = review.options.find((option) => option.id === 'resume')!;
+		expect(resume.gens).toBeCloseTo(0.1);
+		expect(resume.spec.activityScope).toBeUndefined();
+		const spec = { ...resume.spec, activityScope: 'persisted-continuation' };
+		if (state === 'done') {
+			f.records.set(done.id, { ...done, activityScope: 'another-continuation' });
+			await f.q.sync();
+			await expect(addMove('rig-recover', spec)).rejects.toThrow('saved results changed');
+		}
+		f.records.set(done.id, { ...done, state, activityScope: spec.activityScope });
+		await f.q.sync();
+		if (state === 'running') {
+			const settled = vi.mocked(queue.settled),
+				original = settled.getMockImplementation()!;
+			settled.mockImplementation((id) => (id === done.id ? Promise.resolve(done) : original(id)));
+		}
+		const posts = f.posts();
+		if (state === 'lost') await expect(addMove('rig-recover', spec)).rejects.toThrow('lost');
+		else await expect(addMove('rig-recover', spec)).resolves.toMatchObject({ moveReview: spec.id });
+		expect(f.posts()).toBe(posts);
+	}
+);
 
 test('a targeted view that misses only numerical body checks is not failed: it resumes free into the staged review', async () => {
 	// Before soft gates, a numbers-only view of a targeted move counted as failed and the review pushed a paid re-roll.

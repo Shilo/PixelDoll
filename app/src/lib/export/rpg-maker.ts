@@ -13,6 +13,7 @@ import type { Manifest, Project } from '../store/manifest.ts';
 import { outfitProject, type OutFile } from './generic.ts';
 import type { NoteTerm } from './export.ts';
 import { LocalizedError, message, type Message } from '../message.ts';
+import { recordCompositeAppearance } from './appearance.ts';
 
 /** Sheet rows: down, left, right, up. */
 export const ROWS: DirectionName[] = ['south', 'west', 'east', 'north'];
@@ -211,7 +212,8 @@ export function rpgMakerFiles(
 	p: Project,
 	m: Manifest,
 	layout: RpgLayout,
-	walkId?: string | { publicWalkId: string | null; sourceKeys: ReadonlyMap<string, string> }
+	walkId?: string | { publicWalkId: string | null; sourceKeys: ReadonlyMap<string, string> },
+	appearanceCells?: Map<string, Set<string>>
 ): { files: OutFile[]; warnings: string[]; warningMessages: Map<string, Message> } {
 	const src = p.manifest,
 		{ rig } = src,
@@ -346,12 +348,13 @@ export function rpgMakerFiles(
 			im: composeCell(op, pr.items, k.anim, dir, k.cell, f),
 			dy: drop(k, dir)
 		});
-		const rows = ROWS.map((dir) => {
+		const selected = ROWS.map((dir) => {
 			const k = picks.get(dir)!;
 			return layout === 'vx'
-				? [cell(k.strideA, dir), cell(k.stand, dir), cell(k.strideB, dir)] // shown 1, 2, 1, 0: standing, step, standing, other step
-				: [cell(k.stand, dir), cell(k.strideA, dir), cell(k.passing, dir), cell(k.strideB, dir)]; // shown 0, 1, 2, 3
+				? [k.strideA, k.stand, k.strideB] // shown 1, 2, 1, 0: standing, step, standing, other step
+				: [k.stand, k.strideA, k.passing, k.strideB]; // shown 0, 1, 2, 3
 		});
+		const rows = selected.map((picks, row) => picks.map((pick) => cell(pick, ROWS[row])));
 		const { out, below } = place(f, rows.flat()),
 			data = makeImg(rows[0].length * out.w, rows.length * out.h);
 		rows.forEach((r, y) => r.forEach((c, x) => over(data, out.cut(c), x * out.w, y * out.h)));
@@ -363,6 +366,11 @@ export function rpgMakerFiles(
 		)
 			continue;
 		drawn.push(data);
+		if (appearanceCells?.size)
+			selected.forEach((picks, row) => {
+				for (const pick of picks)
+					recordCompositeAppearance(appearanceCells, op, pr, { ...pick, direction: ROWS[row] });
+			});
 		// the first preset is the current look (Export sheet) or the default outfit: the plain character name
 		const want = i
 			? `${name}${m.exportId ? '~' : '_'}${boundedFileStem((m.exportId ? pr.id : safeName(pr.name)) || safeName(pr.id) || 'outfit')}`

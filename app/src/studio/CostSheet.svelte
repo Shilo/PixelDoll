@@ -584,14 +584,28 @@
 							</label>{/if}
 						<div class="line">
 							<span class="label"
-								>{t('costSheet.setup')}<span class="faint small"
+								>{t(
+									character.setup.kind === 'import' ? 'costSheet.setupRecorded' : 'costSheet.setup'
+								)}<span class="faint small"
 									>{t('costSheet.setupNote', {
 										frame: formatNumber(character.manifest.rig.cell.w),
 										drawn: formatNumber(result.drawn.length)
 									})}</span
 								></span
-							>{@render cost(result.setup.gens)}
+							>{@render cost(
+								character.setup.kind === 'import' ? character.setup.gens : result.setup.gens
+							)}
 						</div>
+						{#if scope === 'character' && character.id === doc.id && character.id.startsWith('rig-') && character.setup.kind === 'import'}
+							<button
+								class="bu-action btn"
+								data-variant="quiet"
+								onclick={() => {
+									if (settingsNavigation.costOpen) closeSettingsCost();
+									ui.sheet = 'setup';
+								}}>{t('setup.title')}</button
+							>
+						{/if}
 						<details class="row-group">
 							<summary class="line"
 								><span class="label"

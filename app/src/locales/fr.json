@@ -913,10 +913,6 @@
 			"one": "{n} gén.",
 			"other": "{n} gén."
 		},
-		"characterCount": {
-			"one": "{n} personnage",
-			"other": "{n} personnages"
-		},
 		"version": "Version {version}",
 		"rename": "Renommer…",
 		"setUpCharacter": "Configurer le personnage…",
@@ -1028,7 +1024,6 @@
 		"noMatchingCharacters": "Aucun personnage correspondant",
 		"yourCharacters": "Vos personnages",
 		"searchCharacters": "Rechercher des personnages",
-		"placeholderSearch": "Rechercher",
 		"customizeName": "Personnaliser {name}",
 		"selectName": "Sélectionner {name}",
 		"moreActionsFor": "Plus d’actions pour {name}",
@@ -1051,7 +1046,6 @@
 		"materialUnavailable": "Le matériau du sol est indisponible. La scène statique est affichée.",
 		"sceneUnavailable": "La scène en direct est indisponible. Rechargez la page pour réessayer.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Aperçu du personnage. WASD ou les flèches changent l’orientation. F affiche la monture. Les touches 1, 2, 3 changent de vue.",
-		"loadingCharacter": "Chargement du personnage…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"one": "{count} objet masqué : images manquantes pour {move}",
@@ -1383,10 +1377,11 @@
 			"title": "Notes d’export",
 			"artworkWarning": "Certains visuels doivent être vérifiés. Consultez les notes d’export avant de les utiliser.",
 			"checkArtwork": "Vérifiez ces visuels avant de les utiliser : {names}.",
+			"acceptedArtwork": "Observations acceptées sur les sprites",
+			"acceptedFinding": "{item} ({view}) : {reason}",
 			"checkBody": "Vérifiez les images du corps : {names}.",
 			"rigIssue": "{move}, orientation {direction}",
 			"missingRpg": "Certains visuels manquent dans les feuilles de sprites de marche.",
-			"missingEmpty": "Les images manquantes sont laissées vides.",
 			"technical": "Détails techniques",
 			"currentSettings": "Réglages actuels",
 			"files": "Fichiers inclus",
@@ -2393,6 +2388,7 @@
 			"noFrames": "Aucune image du corps n’est disponible pour la configuration du rig. Les visuels existants sont inchangés.",
 			"priceChanged": "Le prix a changé. Vérifiez le nouveau devis avant de continuer.",
 			"jointsMissing": "PixelLab n’a pas trouvé les articulations dans une vue debout.",
+			"checkStopped": "Une vérification des articulations s’est arrêtée dans PixelLab. Consultez-la dans Activité avant de relancer la configuration.",
 			"importStanding": "Importez des vues debout plus claires, puis relancez la configuration.",
 			"noCharacterId": "PixelLab n’a pas renvoyé d’ID de personnage géré. Les visuels existants sont inchangés.",
 			"referenceChanged": "Une référence debout a changé pendant la configuration.",
@@ -2433,6 +2429,7 @@
 			"pendingJointChecksChanged": "Les contrôles d’articulations en attente ont changé. Vérifiez à nouveau leurs images exactes et leur coût.",
 			"selectedEquipmentLongerAvailable": "L’équipement sélectionné n’est plus disponible.",
 			"onlyExistingItemFrames": "Seules les images d’objets existantes peuvent utiliser cette vérification.",
+			"itemMoveFrameCountChanged": "Le mouvement enregistré ou son nombre d’images a changé. Rouvrez l’objet pour vérifier le mouvement actuel.",
 			"moveMissingInvalidStored": "Cette animation a des articulations enregistrées manquantes ou invalides. Configurez ses poses avant de générer de l’équipement. Aucune génération n’a été demandée.",
 			"keepingReviewedBodyFrames": "Garder les images du corps vérifiées enregistre uniquement le corps. Aucune requête n’a été envoyée.",
 			"characterItemPriceChanged": "Ce personnage, cet objet ou ce prix a changé. Rouvrez l’objet et vérifiez son estimation actuelle avant de générer. Aucune requête payante n’a été envoyée.",
@@ -2499,6 +2496,7 @@
 			"moveAnimationFrames": "Ce modèle et cette taille de canevas ne prennent pas en charge {frames} images. Choisissez un nombre compatible.",
 			"describeMove": "Décrivez cette animation avant de la générer.",
 			"partialSaved": "{reason} Les vues terminées ont été enregistrées ({views}).",
+			"partialPoseSaved": "{reason} Les images terminées ont été enregistrées ({views}). Générer à nouveau demande uniquement les lots restants.",
 			"partialSavedNewFrames": "{reason} Les vues terminées ont été enregistrées ({views}). « Générer de nouvelles images » ne demande que les images manquantes.",
 			"partialSavedRetry": "{reason} Les vues terminées ont été enregistrées ({views}). Seules les vues manquantes seront demandées lors d’une nouvelle génération.",
 			"partialSavedRedraw": "{reason} Les images terminées ont été enregistrées ({views}). Générer à nouveau redessine toutes les images des vues incomplètes, au prix affiché.",
@@ -2967,6 +2965,7 @@
 			"invalidItemGridSheet": "PixelLab a renvoyé une grille d’objet inutilisable. Une seule feuille était attendue. Le visuel existant a été conservé.",
 			"invalidItemGridLayout": "PixelLab a renvoyé une grille d’objet inutilisable. La feuille a une disposition d’images incorrecte. Le visuel existant a été conservé.",
 			"savedFramesUnavailable": "Aucune image terminée ne correspond au corps et à l’équipement actuels. Aucune génération n’a été demandée.",
+			"unverifiedSavedBatch": "Impossible de vérifier les données d’origine d’un lot enregistré pour « {item} ». Ses images ont été conservées. Aucune génération n’a été demandée.",
 			"itemMoveSaveConflict": "Ce personnage ou cet objet a changé pendant la génération de ses images. Les images existantes ont été conservées ; les images terminées restent dans Activité.",
 			"itemMoveSaveConflictAlso": "Ce personnage ou cet objet a changé pendant la génération de ses images. Les images existantes ont été conservées ; les images terminées restent dans Activité. Une autre vue s’est aussi arrêtée : {reason}",
 			"keepWithoutStanding": "Il manque des images à cet objet dans l’animation dont il est conçu, il ne peut donc pas être gardé sans elle. Affichez cette animation et utilisez Réparer l’objet ou Redessiner l’objet s’ils sont proposés, ou recréez l’objet.",
@@ -3504,6 +3503,7 @@
 		},
 		"details": "Détails",
 		"setup": "Préparation du personnage",
+		"setupRecorded": "Coût de configuration enregistré",
 		"setupNote": "Cadre de {frame} px · {drawn} vues dessinées",
 		"moveCount": {
 			"one": "{n} animation",
@@ -3733,6 +3733,7 @@
 		"stageSide": "Monde de test à défilement horizontal. A/D, les flèches gauche/droite, un clic ou un glissement pour se déplacer ; Maj sprinte. Clic droit ou E attaque, Espace saute, F monte ou descend. Les touches 1, 2, 3 changent de vue."
 	},
 	"search": {
+		"placeholder": "Rechercher ({total})",
 		"wardrobe": "Rechercher dans la garde-robe",
 		"outfits": "Rechercher des tenues",
 		"moves": "Rechercher des animations",

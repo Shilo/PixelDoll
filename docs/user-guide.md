@@ -204,7 +204,7 @@ If a move has different frame counts by direction, those direction groups appear
 
 For a saved character, open its menu and choose **Directions…**. Turn off views on the compass, then choose **Review removal** to see what will be deleted. You can download a backup before confirming. This removes playable views from all moves and equipment, but keeps any original standing references needed for pose setup. Keep artwork for each move and item, and keep the original partner for any mirror you keep. This does not generate new views or replace artwork on saved characters.
 
-Leave **Set up the pose rig next** checked to prepare imported artwork for the same equipment and move pipeline used by created characters. You can also choose character menu → **Set up character…** later. Review the existing appearance and standing reference, then check the estimated price before starting. Setup finds joints on every unique body frame (0.1 gen each) and connects the supplied standing views to your current PixelLab account (0.25 gen). It keeps existing pixels, layers, colors and outfits intact. Saved standing views stay fixed to preserve existing equipment alignment.
+Turn on **Review pose setup after import** to see the setup estimate, or choose **Set up character…** from the character menu later. Moves and image-based States can start from imported artwork. Setup finds missing joints for gear fitting (0.1 gen per unique check) and registers the standing views with your PixelLab account (0.25 gen). It keeps existing pixels, layers, colors, and outfits intact. Cost estimate lists recorded setup spend for imports. Open **Set up character** to review the current price for optional setup.
 
 Each character has its own fitted equipment layers. Imported and created characters use the same tools to make those layers, and can [use items from your other characters](#use-items-from-your-other-characters) when their bodies match.
 
@@ -414,7 +414,8 @@ Phaser, GDevelop and RPG Maker; **Assets** lists Aseprite and PNG + JSON. Export
 free and runs on your device. Turn on **Include dressed character sheets** to get a ready-made sheet per outfit.
 
 If some frames or equipment are missing, check **Export notes** for what was left out. Build warnings also appear in
-`Export notes.txt` inside the ZIP. Your saved character is unchanged.
+`Export notes.txt` inside the ZIP and the published Project folder. Accepted artwork findings name the item, move and
+facing to inspect.
 If the selected format cannot be built, or the export is too large, **Download artwork ZIP** saves the source PNGs
 PixelDoll can read, along with a frame list. It does not include full alignment or game settings and is not a game-ready
 export or an editable PixelDoll copy. If there is no readable artwork, there is no ZIP to download.
@@ -427,6 +428,24 @@ a layered prefab, sliced sprites and animation assets; follow its package requir
 native atlas data and a Container runtime. GDevelop includes an editable project with registered Sprite frames and an embedded
 controller event: open `gdevelop/game.json` and Preview, or follow its README to copy the objects and event into your project.
 These integrations keep the layers synchronized and expose equipment and outfit controls.
+
+To try the bundled Adventurer in a blank Godot 4 project, extract its Godot ZIP into `res://characters/Adventurer/`.
+Attach this script to the root of a new Node2D scene and run it with **Run Current Scene** (F6).
+
+```gdscript
+extends Node2D
+
+func _ready():
+    var doll = preload("res://characters/Adventurer/godot/Paperdoll.tscn").instantiate()
+    doll.position = Vector2(160, 120)
+    add_child(doll)
+    doll.play_anim("walk", "south")
+    doll.set_preset("base-only")
+    doll.equip("main_hand", "sword_steel")
+```
+
+Change `"sword_steel"` to `""` and run the scene again to see the same walk with an empty main hand. For your own export,
+look up the IDs in `manifest.json`.
 
 RPG Maker has no equipment layers, so it gets one finished walking sheet per outfit (current look and saved outfits), at your
 character's own size: the standing view and the walk steps picked from your walk move. Choose **RPG Maker**; it uses **Standard**

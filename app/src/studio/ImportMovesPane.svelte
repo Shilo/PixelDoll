@@ -6,6 +6,7 @@
 	import ZipDrop from './ZipDrop.svelte';
 	import { formatNumber, t } from 'svelte-whisper';
 	import { displayError, displayNestedMessage } from '../lib/i18n.ts';
+	import { message } from '../lib/message.ts';
 	import type { MoveImportRow } from '../lib/rig/moveImport.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import { croppedBacking } from './experience/thumbnails.svelte.ts';
@@ -16,7 +17,17 @@
 	import { moveReferenceView, moveStartImages } from './moveSource.ts';
 	import { displayDirectionList, formatList } from './displayDirectionProblem.ts';
 	import { importableMove as importable, type MoveImporter } from './moveImporter.svelte.ts';
-	import { doc, queueMoves, store, ui, withKey } from './state.svelte.ts';
+	import {
+		doc,
+		generationPurchase,
+		openImport,
+		pendingMoves,
+		queueMoves,
+		store,
+		toast,
+		ui,
+		withKey
+	} from './state.svelte.ts';
 
 	let {
 		importer,
@@ -106,13 +117,33 @@
 	}
 	function useMotion(row: MoveImportRow) {
 		const offer = motionOffer(row);
-		if (!offer || offer.error || !review) return;
-		const { projectId } = review;
-		withKey(() => {
-			if (doc.id !== projectId) return;
-			void queueMoves(projectId, [offer.spec]);
-			onqueued();
-		}, offer.tier);
+		if (!offer || offer.error || offer.gens == null || !review) return;
+		const { projectId, rec, files } = review;
+		const entry = ui.sheet === 'stateCapture' ? 'states' : 'moves';
+		withKey(
+			() => {
+				const current = store.project?.manifest;
+				if (
+					doc.id !== projectId ||
+					pendingMoves(projectId).some((spec) => spec.id === offer.spec.id)
+				)
+					return;
+				if (
+					!current ||
+					current.rig.baseHash !== rec.manifest.rig.baseHash ||
+					moveEstimate(current, offer.spec).gens !== offer.gens ||
+					moveMinimumTier(current, offer.spec) !== offer.tier
+				) {
+					openImport(entry, files);
+					toast(message('stateGeneration.changed'), { tone: 'warning', report: false });
+					return;
+				}
+				void queueMoves(projectId, [offer.spec]);
+				onqueued();
+			},
+			offer.tier,
+			generationPurchase(row.targetName ?? label(row), Math.ceil(offer.gens))
+		);
 	}
 </script>
 

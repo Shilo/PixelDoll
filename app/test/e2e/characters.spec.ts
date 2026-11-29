@@ -532,8 +532,14 @@ test('unselected demo shows its facts after reload', async ({ page }, info) => {
 	await estimate.locator('input[aria-labelledby="cost-size"]').fill('128');
 	await expect(estimate.getByText('160 px frame', { exact: true })).toBeVisible();
 	await expect.poll(cents).toBeGreaterThan(three);
-	await estimate.getByRole('button', { name: 'Close', exact: true }).click();
+	await estimate.getByRole('radio', { name: 'Saved hero', exact: true }).check();
+	await estimate.locator('details.details > summary').click();
+	await expect(estimate.getByText('Recorded setup spend', { exact: true })).toBeVisible();
+	await estimate.getByRole('button', { name: 'Set up character', exact: true }).click();
 	await expect(estimate).toHaveCount(0);
+	const setup = page.getByRole('dialog', { name: 'Set up character', exact: true });
+	await expect(setup.getByRole('button', { name: /^Set up.*3\.25 gens$/ })).toBeEnabled();
+	await setup.getByRole('button', { name: 'Close', exact: true }).click();
 	await savedActions.click();
 	await page.keyboard.press('Escape');
 	await page
@@ -3178,7 +3184,9 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await expect(page.getByLabel('Existing appearance')).toHaveValue('red hair, blue coat and boots');
 	await page.getByRole('button', { name: /^Set up.*0.35 gens$/ }).click();
 	const connection = page.getByRole('dialog', { name: 'Connect PixelLab' });
-	await expect(connection).toContainText('Connecting starts generation for Rig parity fixture.');
+	await expect(connection).toContainText(
+		'Connecting starts generation for Rig parity fixture · Standing.'
+	);
 	await expect(connection.getByRole('button', { name: /^Connect/ })).toContainText('0.35 gens');
 	await page
 		.getByLabel('Paste your Secret API key', { exact: true })

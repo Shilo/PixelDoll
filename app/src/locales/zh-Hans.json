@@ -888,9 +888,6 @@
 		"generationsRemaining": {
 			"other": "剩余 {n} 次生成"
 		},
-		"characterCount": {
-			"other": "{n} 个角色"
-		},
 		"version": "版本 {version}",
 		"rename": "重命名…",
 		"setUpCharacter": "设置角色…",
@@ -999,7 +996,6 @@
 		"noMatchingCharacters": "没有匹配的角色",
 		"yourCharacters": "你的角色",
 		"searchCharacters": "搜索角色",
-		"placeholderSearch": "搜索",
 		"customizeName": "自定义{name}",
 		"selectName": "选择{name}",
 		"moreActionsFor": "{name}的更多操作",
@@ -1022,7 +1018,6 @@
 		"materialUnavailable": "无法加载地面材质，正在显示静态场景。",
 		"sceneUnavailable": "实时场景不可用，请重新加载页面后再试。",
 		"characterPreviewWASDOrArrowsChangeFacing": "角色预览。使用 WASD 或方向键更改朝向。按 F 显示坐骑。按键 1、2、3 切换视图。",
-		"loadingCharacter": "正在加载角色…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"other": "已隐藏 {count} 件物品：缺少 {move} 的帧"
@@ -1342,10 +1337,11 @@
 			"title": "导出说明",
 			"artworkWarning": "部分图像需要检查。使用前请查看导出说明。",
 			"checkArtwork": "使用前请检查此图像：{names}。",
+			"acceptedArtwork": "已接受的图像检查结果",
+			"acceptedFinding": "{item}（{view}）：{reason}",
 			"checkBody": "检查身体帧：{names}。",
 			"rigIssue": "{move}，朝向{direction}",
 			"missingRpg": "行走图集中缺少部分图像。",
-			"missingEmpty": "缺失的帧会留空。",
 			"technical": "技术详情",
 			"currentSettings": "当前设置",
 			"files": "包含的文件",
@@ -2320,6 +2316,7 @@
 			"noFrames": "没有可用于绑定结构设置的身体帧。现有图像保持不变。",
 			"priceChanged": "费用已变更。继续前请查看新估算。",
 			"jointsMissing": "PixelLab 未能找到站立帧的关节。",
+			"checkStopped": "PixelLab 的关节检查已停止。请先在“活动”中查看，再重新设置。",
 			"importStanding": "请导入更清晰的站立视图，然后重新设置。",
 			"noCharacterId": "PixelLab 未返回受管角色 ID。现有图像保持不变。",
 			"referenceChanged": "设置期间站立参考已更改。",
@@ -2360,6 +2357,7 @@
 			"pendingJointChecksChanged": "待处理的关节检查已更改。请再次检查其确切的帧和费用。",
 			"selectedEquipmentLongerAvailable": "所选装备已不可用。",
 			"onlyExistingItemFrames": "只有现有装备帧可以使用此检查。",
+			"itemMoveFrameCountChanged": "已保存的动作或其帧数已更改。请重新打开物品以查看当前动作。",
 			"moveMissingInvalidStored": "此动作缺少或包含无效的已存储关节。生成装备前请先设置其姿势。未请求生成。",
 			"keepingReviewedBodyFrames": "保留已检查的身体帧只会保存身体。未发出请求。",
 			"characterItemPriceChanged": "此角色、装备或价格已更改。请重新打开装备，并在生成前查看其当前预估费用。未发出付费请求。",
@@ -2426,6 +2424,7 @@
 			"moveAnimationFrames": "此模型和画布尺寸不支持 {frames} 帧。请选择支持的帧数。",
 			"describeMove": "生成前请先描述此动作。",
 			"partialSaved": "{reason} 已保存完成的视图（{views}）。",
+			"partialPoseSaved": "{reason} 已保存完成的帧（{views}）。重新生成时只会请求剩余的批次。",
 			"partialSavedNewFrames": "{reason} 已保存完成的视图（{views}）；“生成新帧”只会请求缺失的帧。",
 			"partialSavedRetry": "{reason} 已保存完成的视图（{views}）。重新生成时只会请求缺失的视图。",
 			"partialSavedRedraw": "{reason} 已完成的帧已保存（{views}）。重新生成会按显示的价格重绘未完成朝向的所有帧。",
@@ -2885,6 +2884,7 @@
 			"invalidItemGridSheet": "PixelLab 返回了无法使用的装备网格。应只有一张图集。现有图像已保留。",
 			"invalidItemGridLayout": "PixelLab 返回了无法使用的装备网格。图集的帧布局错误。现有图像已保留。",
 			"savedFramesUnavailable": "没有与当前基础身体和装备匹配的已完成帧。未请求任何生成。",
+			"unverifiedSavedBatch": "无法验证“{item}”已保存批次的原始输入。已保留该批次的帧，未请求生成。",
 			"itemMoveSaveConflict": "生成帧期间此角色或装备已更改。已保留现有图像；已完成的帧仍在“活动”中。",
 			"itemMoveSaveConflictAlso": "生成帧期间此角色或装备已更改。已保留现有图像；已完成的帧仍在“活动”中。另一个朝向也已停止：{reason}",
 			"keepWithoutStanding": "此装备在其设计所依据的动作中缺少帧，因此不能不含该动作而保留。请显示该动作，并在可用时使用“修复装备”或“重绘装备”，或重新制作此装备。",
@@ -3407,6 +3407,7 @@
 		},
 		"details": "详情",
 		"setup": "角色准备",
+		"setupRecorded": "已记录的设置费用",
 		"setupNote": "{frame} px 画框 · 绘制 {drawn} 个视图",
 		"moveCount": {
 			"other": "{n} 个动作"
@@ -3630,6 +3631,7 @@
 		"stageSide": "横版测试世界。使用 A/D、左右方向键、点击或拖动来移动；Shift 冲刺。右键或 E 攻击，空格跳跃，F 上下坐骑。按 1、2、3 切换视图。"
 	},
 	"search": {
+		"placeholder": "搜索（{total}）",
 		"wardrobe": "搜索衣橱",
 		"outfits": "搜索套装",
 		"moves": "搜索动作",

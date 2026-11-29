@@ -26,7 +26,6 @@ import {
 } from '../lib/items/items.ts';
 import { requireSlot } from '../lib/items/slots.ts';
 import { hasCompleteCells } from '../lib/dress/dress.ts';
-import { setupFrameHashes } from '../lib/rig/setup.ts';
 import {
 	creationCall,
 	ownProvenance,
@@ -36,7 +35,6 @@ import {
 import { PLAN_PRICES, type PricedTier } from '../lib/pixellab/plans.ts';
 import { MOVE_TEMPLATES } from '../lib/pixellab/routes.ts';
 import {
-	EST,
 	estimate,
 	extendable,
 	IMPORTED_MOTION,
@@ -89,7 +87,9 @@ export interface CostCharacter {
 	id: string;
 	kind: 'character' | 'demo' | 'copy' | 'new';
 	manifest: Manifest;
-	setup: { kind: 'draw'; size: number; model?: Exclude<CharacterModel, 'v3'> } | { kind: 'import' };
+	setup:
+		| { kind: 'draw'; size: number; model?: Exclude<CharacterModel, 'v3'> }
+		| { kind: 'import'; gens: number };
 	moves: CostMove[];
 	items: CostItem[];
 	states: StateRoute[];
@@ -238,16 +238,27 @@ export function characterOf(
 		id,
 		kind,
 		manifest: m,
-		setup: created
-			? {
-					kind: 'draw',
-					size:
-						typeof size === 'number'
-							? size
-							: ((size as { width?: number } | undefined)?.width ?? m.rig.cell.w),
-					model: CREATORS[created.endpoint]
-				}
-			: { kind: 'import' },
+		setup:
+			created && kind === 'character'
+				? {
+						kind: 'draw',
+						size:
+							typeof size === 'number'
+								? size
+								: ((size as { width?: number } | undefined)?.width ?? m.rig.cell.w),
+						model: CREATORS[created.endpoint]
+					}
+				: {
+						kind: 'import',
+						gens: recordedCost(
+							(base?.provenance ?? []).filter(
+								(p) =>
+									p.requestHash &&
+									(p.endpoint === '/estimate-skeleton' ||
+										(p.endpoint === '/create-character-v3' && p.params?.direction_images))
+							)
+						).generations
+					},
 		moves: m.rig.animations.filter(isMove).map((a) => savedMove(m, a)),
 		items: m.items
 			.filter((i) => i.id !== m.rig.baseItem && !i.variantOf)
@@ -574,14 +585,6 @@ export function characterCost(c: CostCharacter, inputs: CostInputs): CostResult 
 	// Items.
 	const genericSlot =
 		original.slots.find((slot) => slot.class === 'worn')?.id ?? requireSlot([], 'torso_inner').id;
-	// Rig setup (setupPlan): registration plus one joint check per distinct standing and body frame of the drawn views.
-	const setupCost =
-		0.25 +
-		EST *
-			setupFrameHashes(
-				{ ...original.rig, directions: inputs.directions },
-				original.items.find((i) => i.id === original.rig.baseItem)?.layers[0]
-			).size;
 	const posable = canPose(rig, { anims: [standing], dirs: drawn, standing });
 	const methodOf = (item: Pick<Item, 'route'>): Method =>
 		item.route === 'ea2-anchor' || !posable ? 'anchor' : 'skel';
@@ -768,7 +771,7 @@ export function characterCost(c: CostCharacter, inputs: CostInputs): CostResult 
 		{ gens: addedEach * addedStates, toGo: addedEach * addedStates }
 	]);
 
-	// Setup is separate from the remaining price of Moves and items.
+	// Imported art has no planned setup expense. The Setup sheet prices that optional action from its exact inputs.
 	const fromScratch =
 		c.setup.kind === 'draw'
 			? estimate({
@@ -777,9 +780,7 @@ export function characterCost(c: CostCharacter, inputs: CostInputs): CostResult 
 					model: c.setup.model,
 					reference: undefined
 				}).maxGens
-			: original.rig.rest
-				? setupCost
-				: 0;
+			: 0;
 	const setupLine = free
 		? { gens: 0, toGo: 0 }
 		: c.kind === 'new'

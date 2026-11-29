@@ -10,9 +10,20 @@
 	import { clipItemOffer, seeded } from './itemGeneration.ts';
 	import { itemOfferAccess } from './itemOfferAccess.ts';
 	import { Circle, CircleCheck, Sparkles } from './icons.ts';
-	import { doc, pendingMoves, queueMoves, store, ui, view, wear, withKey } from './state.svelte.ts';
+	import {
+		doc,
+		generationPurchase,
+		pendingMoves,
+		queueMoves,
+		store,
+		ui,
+		view,
+		wear,
+		withKey
+	} from './state.svelte.ts';
 	import { setupRedoMoves } from '../lib/rig/setup.ts';
 	import { displayNestedMessage } from '../lib/i18n.ts';
+	import { stableStringify } from '../lib/image/hash.ts';
 
 	// A dimmed Wardrobe tile's own menu: its item has no frames for the move or State Preview shows, so a tap offers to
 	// draw it there (priced) or to wear it anyway, instead of quietly switching Preview back to Standing.
@@ -58,18 +69,40 @@
 		if (open && (doc.id !== projectId || ui.anim !== clip || !it || pending || !offer)) close();
 	});
 	function generate() {
-		if (!offer?.specs.length || access.error) return;
+		if (!it || !offer?.specs.length || offer.gens == null || access.error) return;
 		const project = projectId,
 			target = clip,
 			id = itemId,
-			specs = $state.snapshot(offer.specs);
+			specs = $state.snapshot(offer.specs),
+			tier = access.minimumTier,
+			purchase = generationPurchase(`${it.name} · ${move}`, Math.ceil(offer.gens));
 		close();
-		withKey(() => {
-			if (doc.id !== project || pendingMoves(project, id).some((spec) => spec.id === target))
-				return;
-			void queueMoves(project, seeded(specs));
-			ui.sheet = 'move';
-		}, access.minimumTier);
+		withKey(
+			() => {
+				const current = store.project;
+				if (
+					!current ||
+					doc.id !== project ||
+					pendingMoves(project, id).some((spec) => spec.id === target)
+				)
+					return;
+				const fresh = clipItemOffer(current.manifest, id, target, currentItemDrawing(), {
+					redo: setupRedoMoves(store.exportRecord),
+					images: current.images
+				});
+				if (!fresh?.specs.length) return;
+				if (stableStringify(fresh.specs) !== stableStringify(specs)) {
+					ui.itemGeneration = target;
+					ui.returnTo = null;
+					ui.sheet = 'itemGeneration';
+					return;
+				}
+				void queueMoves(project, seeded(specs));
+				ui.sheet = 'move';
+			},
+			tier,
+			purchase
+		);
 	}
 	$effect(() => {
 		if (open) return swallowTilePress(() => menu);

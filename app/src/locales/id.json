@@ -888,9 +888,6 @@
 		"generationsRemaining": {
 			"other": "{n} generasi"
 		},
-		"characterCount": {
-			"other": "{n} karakter"
-		},
 		"version": "Versi {version}",
 		"rename": "Ganti nama…",
 		"setUpCharacter": "Siapkan karakter…",
@@ -999,7 +996,6 @@
 		"noMatchingCharacters": "Tidak ada karakter yang cocok",
 		"yourCharacters": "Karakter Anda",
 		"searchCharacters": "Cari karakter",
-		"placeholderSearch": "Cari",
 		"customizeName": "Sesuaikan {name}",
 		"selectName": "Pilih {name}",
 		"moreActionsFor": "Tindakan lainnya untuk {name}",
@@ -1022,7 +1018,6 @@
 		"materialUnavailable": "Material lantai tidak tersedia. Adegan statis ditampilkan.",
 		"sceneUnavailable": "Adegan langsung tidak tersedia. Muat ulang untuk mencoba lagi.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Pratinjau karakter. Ubah arah hadap dengan WASD atau tombol panah. F menampilkan tunggangan. Beralih tampilan dengan tombol 1, 2, 3.",
-		"loadingCharacter": "Memuat karakter…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"other": "{count} item disembunyikan: bingkai {move} tidak lengkap"
@@ -1342,10 +1337,11 @@
 			"title": "Catatan ekspor",
 			"artworkWarning": "Sebagian gambar perlu diperiksa. Lihat Catatan ekspor sebelum memakainya.",
 			"checkArtwork": "Periksa gambar berikut sebelum memakainya: {names}.",
+			"acceptedArtwork": "Temuan grafis yang diterima",
+			"acceptedFinding": "{item} ({view}): {reason}",
 			"checkBody": "Periksa frame tubuh: {names}.",
 			"rigIssue": "{move} menghadap {direction}",
 			"missingRpg": "Sebagian gambar tidak ada di sprite sheet berjalan.",
-			"missingEmpty": "Frame yang tidak ada dibiarkan kosong.",
 			"technical": "Detail teknis",
 			"currentSettings": "Pengaturan saat ini",
 			"files": "File yang disertakan",
@@ -2320,6 +2316,7 @@
 			"noFrames": "Tidak ada frame tubuh untuk penyiapan rig. Gambar yang ada tidak berubah.",
 			"priceChanged": "Harga berubah. Tinjau perkiraan baru sebelum melanjutkan.",
 			"jointsMissing": "PixelLab tidak menemukan sendi pada tampilan berdiri.",
+			"checkStopped": "Pemeriksaan sendi terhenti di PixelLab. Tinjau di Aktivitas sebelum mencoba penyiapan lagi.",
 			"importStanding": "Impor tampilan berdiri yang lebih jelas, lalu coba lagi.",
 			"noCharacterId": "PixelLab tidak mengembalikan ID karakter terkelola. Gambar yang ada tidak berubah.",
 			"referenceChanged": "Referensi berdiri berubah selama penyiapan.",
@@ -2360,6 +2357,7 @@
 			"pendingJointChecksChanged": "Pemeriksaan sendi yang tertunda berubah. Tinjau lagi frame yang bersangkutan dan biayanya.",
 			"selectedEquipmentLongerAvailable": "Perlengkapan yang dipilih tidak lagi tersedia.",
 			"onlyExistingItemFrames": "Tinjauan ini hanya dapat digunakan untuk frame item yang sudah ada.",
+			"itemMoveFrameCountChanged": "Gerakan tersimpan atau jumlah bingkainya berubah. Buka kembali item untuk meninjau gerakan saat ini.",
 			"moveMissingInvalidStored": "Data sendi tersimpan untuk animasi ini tidak lengkap atau tidak valid. Siapkan posenya sebelum membuat perlengkapan. Tidak ada generasi yang diminta.",
 			"keepingReviewedBodyFrames": "Mempertahankan frame tubuh yang ditinjau hanya menyimpan tubuh. Tidak ada permintaan yang dikirim.",
 			"characterItemPriceChanged": "Karakter, item, atau harga ini berubah. Buka kembali item dan tinjau perkiraan terbaru sebelum memulai generasi. Tidak ada permintaan berbayar yang dikirim.",
@@ -2426,6 +2424,7 @@
 			"moveAnimationFrames": "Model dan ukuran kanvas ini tidak mendukung {frames} frame. Pilih jumlah frame yang didukung.",
 			"describeMove": "Deskripsikan animasi ini sebelum membuatnya.",
 			"partialSaved": "{reason} Tampilan yang selesai sudah disimpan ({views}).",
+			"partialPoseSaved": "{reason} Frame yang selesai sudah disimpan ({views}). Membuat lagi hanya meminta kelompok frame yang masih dibutuhkan.",
 			"partialSavedNewFrames": "{reason} Tampilan yang selesai sudah disimpan ({views}). Buat frame baru hanya meminta frame yang belum ada.",
 			"partialSavedRetry": "{reason} Tampilan yang selesai sudah disimpan ({views}). Membuat ulang hanya meminta tampilan yang belum ada.",
 			"partialSavedRedraw": "{reason} Frame yang selesai sudah disimpan ({views}). Membuat lagi akan menggambar ulang semua frame dari tampilan yang belum lengkap, dengan harga yang ditampilkan.",
@@ -2885,6 +2884,7 @@
 			"invalidItemGridSheet": "PixelLab mengembalikan kisi item yang tidak bisa digunakan. Seharusnya hanya ada satu lembar. Gambar yang ada tetap disimpan.",
 			"invalidItemGridLayout": "PixelLab mengembalikan kisi item yang tidak bisa digunakan. Lembar memiliki tata letak frame yang salah. Gambar yang ada tetap disimpan.",
 			"savedFramesUnavailable": "Frame selesai yang cocok dengan tubuh dan perlengkapan saat ini tidak tersedia. Tidak ada pembuatan yang diminta.",
+			"unverifiedSavedBatch": "Masukan asli untuk sekumpulan bingkai tersimpan pada “{item}” tidak dapat diverifikasi. Bingkainya dipertahankan. Tidak ada permintaan pembuatan.",
 			"itemMoveSaveConflict": "Karakter atau item ini berubah saat frame-nya sedang dibuat. Gambar yang ada tetap disimpan; frame yang selesai tetap ada di Aktivitas.",
 			"itemMoveSaveConflictAlso": "Karakter atau item ini berubah saat frame-nya sedang dibuat. Gambar yang ada tetap disimpan; frame yang selesai tetap ada di Aktivitas. Tampilan lain juga berhenti: {reason}",
 			"keepWithoutStanding": "Item ini kehilangan frame pada animasi yang menjadi dasar desainnya, jadi tidak dapat disimpan tanpa animasi itu. Tampilkan animasi itu lalu gunakan Perbaiki item atau Gambar ulang item jika tersedia, atau buat item lagi.",
@@ -3407,6 +3407,7 @@
 		},
 		"details": "Detail",
 		"setup": "Penyiapan karakter",
+		"setupRecorded": "Biaya penyiapan tercatat",
 		"setupNote": "Frame {frame} px · {drawn} tampilan digambar",
 		"moveCount": {
 			"other": "{n} animasi"
@@ -3630,6 +3631,7 @@
 		"stageSide": "Dunia uji gulir samping. Gunakan A/D, panah kiri dan kanan, klik, atau seret untuk bergerak; Shift untuk lari cepat. Klik kanan atau E menyerang, Spasi melompat, F naik atau turun. Tombol 1, 2, 3 mengganti tampilan."
 	},
 	"search": {
+		"placeholder": "Cari ({total})",
 		"wardrobe": "Cari di lemari",
 		"outfits": "Cari setelan",
 		"moves": "Cari animasi",

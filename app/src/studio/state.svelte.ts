@@ -13,7 +13,7 @@ import {
 } from '../lib/message.ts';
 import { SvelteSet } from 'svelte/reactivity';
 import { displayMessage } from '../lib/i18n.ts';
-import type { WhisperKey, WhisperVars } from 'svelte-whisper';
+import { formatNumber, type WhisperKey, type WhisperVars } from 'svelte-whisper';
 import { PaidStepError, type PaidStep } from '../lib/pixellab/paid-results.ts';
 import {
 	applyDress,
@@ -62,6 +62,7 @@ import {
 	listProjects,
 	loadProject,
 	pngBlobs,
+	ProjectNotFoundError,
 	readStoredImage,
 	repointItem,
 	type BeforeWrite,
@@ -69,6 +70,7 @@ import {
 	type StoredProject
 } from '../lib/store/project.ts';
 import * as db from '../lib/store/db.ts';
+import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
 import {
 	deleteForever as discardDeleted,
 	deletedEntry,
@@ -451,6 +453,12 @@ export const ui = $state({
 	waitingForTab: false // a spending action waits for the other tab that runs the jobs
 });
 type ConnectionPurchase = { name: string; estimate: Message };
+export function generationPurchase(name: string, gens: number): ConnectionPurchase {
+	return {
+		name,
+		estimate: message('generationDetails.gens', { value: formatNumber(gens) })
+	};
+}
 let afterConnect: {
 	run: () => void;
 	minimumTier: number;
@@ -1056,7 +1064,11 @@ let openRequest = 0,
 export const openingProjectId = () => opening;
 /** keep.wear: equip that item (Keep it). keep.quiet: reload the open character in place (a draft saved itself): the view, the
  *  selection and undo stay, and the stage does not show loading. */
-export async function openProject(id: string, keep?: { wear?: string; quiet?: boolean }) {
+export async function openProject(
+	id: string,
+	keep?: { wear?: string; quiet?: boolean; restore?: true }
+) {
+	if (keep?.restore && id !== DEMO && !id.startsWith('rig-')) return;
 	const request = ++openRequest,
 		quiet = !!keep?.quiet && id === doc.id,
 		seen = edits,
@@ -1070,6 +1082,7 @@ export async function openProject(id: string, keep?: { wear?: string; quiet?: bo
 		const identityRevision = openingIdentityRevision;
 		const { r, split } = await readCharacter(id);
 		if (request !== openRequest) return;
+		if (keep?.restore && r.record?.origin === 'dev' && !localDeveloperToolsEnabled()) return;
 		if (split?.dirty && !id.startsWith('fixture:')) await saveSplit(id, r.project.manifest, split);
 		if (request !== openRequest) return;
 		await flushSave(); // an edit made to the previous character while this one loaded lands before it is replaced
@@ -1182,6 +1195,7 @@ export async function openProject(id: string, keep?: { wear?: string; quiet?: bo
 		}
 	} catch (e) {
 		if (request !== openRequest) return;
+		if (keep?.restore && e instanceof ProjectNotFoundError) return;
 		doc.error = errorMessage(e);
 		// The demo's own open clears doc.error: say why the requested character is not shown.
 		if (id !== DEMO) {
@@ -1190,7 +1204,7 @@ export async function openProject(id: string, keep?: { wear?: string; quiet?: bo
 				error: e,
 				tone: 'danger'
 			});
-			return openProject(DEMO);
+			if (!keep?.restore) return openProject(DEMO);
 		}
 	} finally {
 		if (request === openRequest) {
@@ -1944,8 +1958,9 @@ export async function adjustCharacter(
 	{
 		stoppedMove = false,
 		quiet = false,
-		expect
-	}: { stoppedMove?: boolean; quiet?: boolean; expect?: StoredProject } = {}
+		expect,
+		continuing
+	}: { stoppedMove?: boolean; quiet?: boolean; expect?: StoredProject; continuing?: MoveSpec } = {}
 ): Promise<void> {
 	const blocked = () => {
 		const reason = frameEditsBlocked(id, stoppedMove);
@@ -1985,6 +2000,7 @@ export async function adjustCharacter(
 		},
 		blobs
 	);
+	if (continuing) await (await createFlow()).assertReframedMoveReplay(next, continuing);
 	blocked();
 	await db.saveIdleCharacter(rec, next, blobs, 'change the frame of', stoppedMove);
 	recordArtworkStep(id, step);
@@ -5910,7 +5926,10 @@ export async function startMove(projectId: string, spec: MoveSpec, announce = tr
 		const result = reviewedItems
 			? await flow.addMove(projectId, spec, progress, async () => {
 					// The pipeline mutates its raw spec. Clear the reactive copy too, including any cached property read by the sheet.
-					if (current() && moving.spec) delete moving.spec.itemReview;
+					if (current() && moving.spec) {
+						delete moving.spec.itemReview;
+						if (spec.itemPoseApproval) moving.spec.itemPoseApproval = spec.itemPoseApproval;
+					}
 					try {
 						await storeMove({
 							id: MOVE_KEY,
@@ -5920,7 +5939,10 @@ export async function startMove(projectId: string, spec: MoveSpec, announce = tr
 							requestText: REQUEST_TEXT
 						});
 					} catch (error) {
-						if (current() && moving.spec) moving.spec.itemReview = reviewedItems;
+						if (current() && moving.spec) {
+							moving.spec.itemReview = reviewedItems;
+							delete moving.spec.itemPoseApproval;
+						}
 						throw error;
 					}
 				})
@@ -6051,6 +6073,16 @@ export async function startMove(projectId: string, spec: MoveSpec, announce = tr
 				if (announce && !(e instanceof LoadError) && !isGenerationCancellation(e))
 					playAudioCue('failure');
 			}
+			if (
+				current() &&
+				spec.itemPoseApproval &&
+				e instanceof LocalizedError &&
+				(e.translation.key === 'create.errors.partialPoseSaved' ||
+					e.translation.key === 'create.errors.partialSavedRetry')
+			) {
+				if (viewing(projectId)) await openProject(projectId, { quiet: true });
+				else await syncStoredProject(projectId);
+			}
 			// queued moves now run unattended: a failure that holds them says so wherever the user is
 			if (current() && ui.sheet !== 'move')
 				toast(message('state.moveFailedOpen', { moveName }), {
@@ -6117,6 +6149,8 @@ export async function retryMoveMeasurements(
 	}
 	const next = {
 		...$state.snapshot(spec),
+		moveReplay: undefined,
+		recoveryQuote: { rawHashes: [...current.rawHashes], equipment: current.equipment },
 		measurementRecovery: {
 			id: crypto.randomUUID(),
 			recordIds: [...current.recordIds],
@@ -6163,6 +6197,8 @@ export async function keepMoveBody(projectId: string, spec: MoveSpec, reviewed: 
 	await startMove(projectId, {
 		...$state.snapshot(spec),
 		items: [],
+		moveReplay: undefined,
+		recoveryQuote: undefined,
 		reviewBeforePublish: undefined,
 		reuseItemFrames: undefined,
 		itemReview: undefined,
@@ -6221,6 +6257,8 @@ export async function matchMoveBodyColors(
 	await startMove(projectId, {
 		...$state.snapshot(spec),
 		measurementRecovery: undefined,
+		moveReplay: undefined,
+		recoveryQuote: { rawHashes: [...current.rawHashes], equipment: current.equipment },
 		bodyPaletteRepair: {
 			id: crypto.randomUUID(),
 			version: 'near-rest-v1',
@@ -6365,15 +6403,13 @@ let setupRunning = $state(false),
 	setupResumed = false,
 	setupRecovering = false,
 	setupRevision = 0;
-/** A setup (perhaps one resumed from a closed tab) runs here, so another cannot start yet. */
-export const setupBusy = () => setupRunning;
 export function assertSetupIdle(projectId: string) {
 	if (settingUp.spec?.projectId === projectId && !settingUp.done && !settingUp.error)
 		throw new LocalizedError('Wait for setup to finish.', 'directionsSheet.waitForGeneration');
 }
-export async function startSetup(spec: SetupSpec, announce = true) {
+export async function startSetup(spec: SetupSpec, announce = true, retryOf?: SetupSpec) {
 	if (hmrReloading) return;
-	if (setupRunning) {
+	if (setupRunning || (heldSetup() && (!settingUp.error || settingUp.spec !== retryOf))) {
 		toast(message('state.anotherRigSetupIsStillRunningSo'), {
 			tone: 'warning',
 			report: false,
@@ -6413,6 +6449,13 @@ export async function startSetup(spec: SetupSpec, announce = true) {
 		if (announce && current()) playAudioCue('success');
 	} catch (e) {
 		if (current()) {
+			if (settingUp.done) {
+				toast(message('state.couldNotSaveReason', { reason: errorMessage(e) }), {
+					tone: 'warning',
+					error: e
+				});
+				return;
+			}
 			failed = true;
 			settingUp.error = e instanceof LocalizedError ? e : errorText(e);
 			const error = await persistFlowFailure(
@@ -6455,16 +6498,20 @@ export async function resumeSetup() {
 		const { projectId } = rec.spec;
 		let needsReview = halted(rec);
 		try {
+			const project =
+				typeof projectId === 'string' && projectId.startsWith('rig-')
+					? await db.get<StoredProject>('projects', projectId)
+					: undefined;
 			const missing =
-				typeof projectId !== 'string' ||
-				!projectId ||
-				(projectId.startsWith('rig-') && !(await db.get<StoredProject>('projects', projectId)));
+				typeof projectId !== 'string' || !projectId || (projectId.startsWith('rig-') && !project);
 			if (!current()) return;
 			if (missing) {
 				await db.del('projects', SETUP_KEY);
 				console.warn('Removed saved setup with no character to resume.');
 				return;
 			}
+			if (rec.spec.activityScope && project?.setupReceipt === rec.spec.activityScope)
+				needsReview = false;
 		} catch (error) {
 			console.error('Could not check or remove stale character setup', error);
 			needsReview = true;

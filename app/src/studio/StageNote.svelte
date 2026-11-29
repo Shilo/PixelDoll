@@ -5,6 +5,7 @@
 	import { formatNumber, getLocale, t } from 'svelte-whisper';
 	import { displayMessage, displayNestedMessage } from '../lib/i18n.ts';
 	import { sameMessage } from '../lib/message.ts';
+	import { stableStringify } from '../lib/image/hash.ts';
 	import type { Item } from '../lib/store/manifest.ts';
 	// B10 (T1 P1-1): a worn item missing frames for the shown view would silently vanish there. Say so, with one action to fix it.
 	import { missingAt, moveDirs } from '../lib/dress/dress.ts';
@@ -22,6 +23,7 @@
 		isDemo,
 		moving,
 		queueMoves,
+		generationPurchase,
 		withKey,
 		openCopyForSelf,
 		shared,
@@ -127,13 +129,28 @@
 	);
 
 	function makePose() {
-		if (!poseOffer?.specs.length) return;
+		if (!anim || !poseOffer?.specs.length || poseOffer.gens == null || poseBlocked || busy) return;
 		const projectId = doc.id;
-		const specs = seeded($state.snapshot(poseOffer.specs));
-		withKey(() => {
-			void queueMoves(projectId, specs);
-			ui.sheet = 'move';
-		}, poseTier);
+		const target = anim.id;
+		const specs = $state.snapshot(poseOffer.specs);
+		const tier = poseTier;
+		const items = missing.filter((item) => poseItems.has(item.id)).map((item) => item.name);
+		withKey(
+			() => {
+				if (doc.id !== projectId || ui.anim !== target || busy || !poseOffer?.specs.length) return;
+				if (stableStringify(poseOffer.specs) !== stableStringify(specs) || poseTier !== tier) {
+					ui.sheet = 'inspect';
+					return;
+				}
+				void queueMoves(projectId, seeded(specs));
+				ui.sheet = 'move';
+			},
+			tier,
+			generationPurchase(
+				`${new Intl.ListFormat(getLocale()).format(items)} · ${move}`,
+				poseOffer.gens
+			)
+		);
 	}
 </script>
 

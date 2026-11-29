@@ -585,6 +585,37 @@ test('a download that takes more than two seconds still auto-updates on the firs
 	}
 });
 
+test('a refresh in Customize with a panel open reopens the character and still auto-updates', async ({
+	page
+}) => {
+	const a = await testRelease('startup-restore-a', '11.9.3'),
+		b = await changedRelease('startup-restore-b', '11.9.4'),
+		server = await pwaServer(a);
+	let held: ReturnType<typeof server.hold> | undefined;
+	try {
+		await cachedApp(page, server.url, a);
+		await page.locator('.customize-action').click();
+		const exportSheet = page.getByRole('dialog', { name: 'Export', exact: true });
+		await page.getByRole('button', { name: 'Export', exact: true }).click();
+		await expect(exportSheet).toBeVisible();
+		held = server.hold('appearance.js');
+		server.deploy(b);
+		await page.reload();
+		await held.requested;
+		// Reopening the character and leaving the panel's history entry are the app's work, not the person's input.
+		const views = page.getByRole('group', { name: 'Character view', exact: true });
+		await expect(views).toBeVisible();
+		await expect(exportSheet).toHaveCount(0);
+		await loadedBuild(page, a);
+		held.release();
+		await loadedBuild(page, b, STARTUP_AUTO_UPDATE_MS);
+		await expect(views).toBeVisible();
+	} finally {
+		held?.release();
+		await server.close();
+	}
+});
+
 test('late staging never holds startup and leaves a versioned manual update that refreshes changed bytes offline', async ({
 	page,
 	context

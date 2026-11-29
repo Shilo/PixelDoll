@@ -12,6 +12,7 @@ import type {
 	UnfitNote
 } from '../lib/store/manifest.ts';
 import { GATES, isAction, ITEM_GRID_REGISTRATION_NOTICE, SLOTS } from '../lib/items/items.ts';
+import { appearanceFinding } from '../lib/items/appearance-findings.ts';
 import { coverageGaps, missingFrames } from '../lib/dress/dress.ts';
 import { DEFAULT_MOVE, DIRECTIONS, type Rig, type RigAnimation } from '../lib/rig/rig.ts';
 import { moveExportId } from '../lib/store/identity.ts';
@@ -461,48 +462,19 @@ function describeReason(s: string): { text: string; translation: Message | strin
 			{ move, direction, frame }
 		);
 	}
-	if (s.startsWith('D2 '))
-		return say(
-			'The requested waist band differs between standing views',
-			'studioModel.qa.standingWaist'
-		);
+	if (s.startsWith('D2 ')) return appearanceFinding('D2');
 	if (s === 'J1 joint review')
 		return say(
 			'Some frames were fitted on joints that look unusual. Check the grip or alignment.',
 			'studioModel.qa.jointReview'
 		);
-	if (s.startsWith('G13 '))
-		return say(
-			'The waist band differs from the standing design; inspect the clothing',
-			'studioModel.qa.waist'
-		);
-	if (s.startsWith('G14 '))
-		return say(
-			'Some frames resemble the opposite view; inspect the torso',
-			'studioModel.qa.facing'
-		);
-	if (s.startsWith('G15 '))
-		return say(
-			'A detail of the design is missing or recolored in some frames',
-			'studioModel.qa.detail'
-		);
-	if (s.startsWith('G16'))
-		return say("Check the item's size and angle as it moves", 'studioModel.qa.motion');
-	if (s.startsWith('G17'))
-		return say(
-			'The item is hollow in some frames, with only its outline left; inspect its shape',
-			'studioModel.qa.fill'
-		);
-	if (s.startsWith('G11 '))
-		return say(
-			'Some lower clothing is missing compared with the standing design',
-			'studioModel.qa.lowerClothing'
-		);
-	if (s.startsWith('G12 '))
-		return say(
-			'Footwear differs from the standing design; inspect the feet',
-			'studioModel.qa.footwear'
-		);
+	if (s.startsWith('G11 ')) return appearanceFinding('G11');
+	if (s.startsWith('G12 ')) return appearanceFinding('G12');
+	if (s.startsWith('G13 ')) return appearanceFinding('G13');
+	if (s.startsWith('G14 ')) return appearanceFinding('G14');
+	if (s.startsWith('G15 ')) return appearanceFinding('G15');
+	if (s.startsWith('G16')) return appearanceFinding('G16');
+	if (s.startsWith('G17')) return appearanceFinding('G17');
 	if (s.startsWith('G2') && s.includes('not measurable'))
 		return say(
 			'The item covers almost all of the body, so it could not be checked; make sure it is not a redrawn body',
@@ -512,8 +484,8 @@ function describeReason(s: string): { text: string; translation: Message | strin
 		return say('Some body pixels were changed by the model', 'studioModel.qa.bodyPixels');
 	if (s.startsWith('G4'))
 		return say('The item is missing in some frames', 'studioModel.qa.missing');
-	if (s.startsWith('G5')) return say('The item changes size between frames', 'studioModel.qa.size');
-	if (s.startsWith('G6')) return say('Colors drift between directions', 'studioModel.qa.colors');
+	if (s.startsWith('G5')) return appearanceFinding('G5');
+	if (s.startsWith('G6')) return appearanceFinding('G6');
 	if (s.startsWith('G7'))
 		return say('The item touches the frame edge (may be cut off)', 'studioModel.qa.edge');
 	if (s.startsWith('G8')) {
@@ -588,12 +560,7 @@ function describeReason(s: string): { text: string; translation: Message | strin
 			'Some frames do not look like the design (e.g. a cape wrapped around an arm)',
 			'studioModel.qa.design'
 		);
-	if (s.startsWith('D1') && s.includes('dark patch'))
-		return say(
-			'A dark patch is not seen in the other views; check that it is part of the design',
-			'studioModel.qa.darkPatch'
-		);
-	if (s.startsWith('D1')) return say('The design has gray smudges', 'studioModel.qa.smudges');
+	if (s.startsWith('D1')) return appearanceFinding(s.includes('dark patch') ? 'darkPatch' : 'D1');
 	const pasted = /^R1 ([^/]+)\/([^:]+): dressed item pasted on (\d+)/.exec(s);
 	if (pasted) {
 		const move = pasted[1].replaceAll('-', ' '),

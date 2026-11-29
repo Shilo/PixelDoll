@@ -1,7 +1,7 @@
 import { layerFrame } from '../compose/compose.ts';
 import type { Img } from '../image/png.ts';
 import { encodePngBytes } from '../image/pngraw.ts';
-import type { Layer, Project } from '../store/manifest.ts';
+import type { Item, Layer, Project } from '../store/manifest.ts';
 import { MAX_ZIP_BYTES, MAX_ZIP_ENTRIES, zip, type ZipEntry } from '../store/zip.ts';
 import { message, type Message } from '../message.ts';
 
@@ -21,19 +21,21 @@ const usableImage = (image: Img | undefined): image is Img =>
 /** English notes for the ZIP; `messages` receives each note's display message. */
 export function leaveEmptyFrames(
 	{ manifest, images }: Project,
-	messages?: Map<string, Message>
+	messages?: Map<string, Message>,
+	onEmptyFrame?: (item: Item, move: string, facing: string) => void
 ): string[] {
 	const warnings: string[] = [];
 	for (const item of manifest.items) {
 		let count = 0;
 		for (const layer of item.layers) {
 			const size = layerFrame(manifest.rig, layer);
-			for (const { cells } of tracks(layer))
+			for (const { move, facing, cells } of tracks(layer))
 				for (const [index, hash] of cells.entries()) {
 					if (hash == null) continue;
 					const image = images.get(hash);
 					if (usableImage(image) && image.w === size.w && image.h === size.h) continue;
 					cells[index] = null;
+					onEmptyFrame?.(item, move, facing);
 					count++;
 				}
 		}
