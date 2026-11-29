@@ -319,7 +319,11 @@
 					>
 				{/if}
 				{#if selected}
-					<p class="faint small joint-coordinates">
+					<p
+						class="faint small joint-coordinates"
+						role="status"
+						aria-live={drag ? 'off' : 'polite'}
+					>
 						{t('jointEditor.coordinates', {
 							x: formatNumber(selected.x * rig.cell.w, { maximumFractionDigits: 1 }),
 							y: formatNumber(selected.y * rig.cell.h, { maximumFractionDigits: 1 })
