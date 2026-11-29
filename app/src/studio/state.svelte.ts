@@ -133,6 +133,7 @@ import {
 } from './model.ts';
 import { displayDirectionInSentence } from './displayDirection.ts';
 import { displayMove } from './displayMove.ts';
+import { seeded } from './itemGeneration.ts';
 import {
 	addCustom,
 	applySettings,
@@ -5619,6 +5620,28 @@ export function openItemGeneration(clip: string, items: string[] = [], refit = f
 	ui.itemGenerationChosen = items;
 	ui.itemGenerationRefit = refit;
 	ui.sheet = 'itemGeneration';
+}
+
+/** Queue a one-tap item fit (quickFitOffer) on `clip`, after the key and plan checks, unless the character changed or one of
+ *  the items is already being fitted there by then. Every quick path submits through here. */
+export function queueQuickFit(
+	projectId: string,
+	clip: string,
+	itemIds: readonly string[],
+	specs: MoveSpec[],
+	minimumTier: number
+) {
+	const chosen = [...itemIds],
+		snapshot = $state.snapshot(specs);
+	withKey(() => {
+		if (
+			doc.id !== projectId ||
+			chosen.some((id) => pendingMoves(projectId, id).some((spec) => spec.id === clip))
+		)
+			return;
+		void queueMoves(projectId, seeded(snapshot));
+		ui.sheet = 'move';
+	}, minimumTier);
 }
 
 export function moveReviewBlocked(projectId: string) {

@@ -7,7 +7,6 @@
 	import { swallowTilePress } from './tilePress.ts';
 	import { displayMove } from './displayMove.ts';
 	import { wearClip } from './model.ts';
-	import { seeded } from './itemGeneration.ts';
 	import { clipFitOffers, fitMethodLabel } from './itemFitLabels.ts';
 	import { itemOfferAccess } from './itemOfferAccess.ts';
 	import { Circle, CircleCheck, Sparkles } from './icons.ts';
@@ -15,12 +14,11 @@
 		doc,
 		openItemGeneration,
 		pendingMoves,
-		queueMoves,
+		queueQuickFit,
 		store,
 		ui,
 		view,
-		wear,
-		withKey
+		wear
 	} from './state.svelte.ts';
 	import { openerLabel } from './openerLabel.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
@@ -83,17 +81,9 @@
 	});
 	function generate() {
 		if (!offer?.specs.length || access.error) return;
-		const project = projectId,
-			target = clip,
-			id = itemId,
-			specs = $state.snapshot(offer.specs);
+		const fit = [projectId, clip, [itemId], offer.specs, access.minimumTier] as const;
 		close();
-		withKey(() => {
-			if (doc.id !== project || pendingMoves(project, id).some((spec) => spec.id === target))
-				return;
-			void queueMoves(project, seeded(specs));
-			ui.sheet = 'move';
-		}, access.minimumTier);
+		queueQuickFit(...fit);
 	}
 	$effect(() => {
 		if (open) return swallowTilePress(() => menu);

@@ -8,11 +8,10 @@
 	import type { Item } from '../lib/store/manifest.ts';
 	// B10 (T1 P1-1): a worn item missing frames for the shown view would silently vanish there. Say so, with one action to fix it.
 	import { missingAt, moveDirs } from '../lib/dress/dress.ts';
-	import { itemMoveOffer, moveMinimumTier, unposedItemMoves } from './create.ts';
+	import { moveMinimumTier, unposedItemMoves } from './create.ts';
 	import { setupRedoMoves } from '../lib/rig/setup.ts';
 	import { extendable } from './movePricing.ts';
-	import { seeded } from './itemGeneration.ts';
-	import { clipFitOffers, quotedItemOffer, fitMethodLabel } from './itemFitLabels.ts';
+	import { fitMethodLabel, hasOtherWays, quickFitOffer } from './itemFitLabels.ts';
 	import { openerLabel } from './openerLabel.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { displayMove } from './displayMove.ts';
@@ -23,8 +22,7 @@
 		store,
 		isDemo,
 		moving,
-		queueMoves,
-		withKey,
+		queueQuickFit,
 		openNewItem,
 		openItemGeneration,
 		openCopyForSelf,
@@ -54,23 +52,26 @@
 		)
 	);
 	// The note describes the preview, but making frames completes the eligible views of the move.
-	const poseSpecs = $derived(
+	const poseOffer = $derived(
 		m && anim
-			? missing.flatMap(
-					(item) =>
-						quotedItemOffer(m, item.id, anim.id, currentItemDrawing(), {
-							images: store.project?.images
-						})?.specs ?? []
+			? quickFitOffer(
+					m,
+					missing.map((item) => item.id),
+					anim.id,
+					currentItemDrawing(),
+					{ redo: setupRedoMoves(store.exportRecord), images: store.project?.images }
 				)
-			: []
+			: null
 	);
+	const poseSpecs = $derived(poseOffer?.requested ?? []);
 	const hasWays = $derived(
 		m &&
 			anim &&
-			missing.some((item) =>
-				Object.values(clipFitOffers(m, item.id, anim.id, { images: store.project?.images })).some(
-					(offer) => offer?.specs.length
-				)
+			hasOtherWays(
+				m,
+				missing.map((item) => item.id),
+				anim.id,
+				{ images: store.project?.images }
 			)
 	);
 	const poseItems = $derived(new Set(poseSpecs.flatMap((spec) => spec.items)));
@@ -96,9 +97,6 @@
 					return shownDirs(item).some((dir) => !dirs.has(dir));
 				})
 			: []
-	);
-	const poseOffer = $derived(
-		m && poseSpecs.length ? itemMoveOffer(m, poseSpecs, setupRedoMoves(store.exportRecord)) : null
 	);
 	// The move on stage was kept without poses where these items are missing: no offer for those items, only the way on.
 	// An offered item's own offer names the same views, so each sentence is shown once.
@@ -141,13 +139,14 @@
 	);
 
 	function makePose() {
-		if (!poseOffer?.specs.length) return;
-		const projectId = doc.id;
-		const specs = seeded($state.snapshot(poseOffer.specs));
-		withKey(() => {
-			void queueMoves(projectId, specs);
-			ui.sheet = 'move';
-		}, poseTier);
+		if (!poseOffer?.specs.length || !anim) return;
+		queueQuickFit(
+			doc.id,
+			anim.id,
+			missing.map((item) => item.id),
+			poseOffer.specs,
+			poseTier
+		);
 	}
 </script>
 
@@ -237,6 +236,7 @@
 								></button
 							></span
 						>
+						{#if poseOffer?.reviewsInTurn}<span>{t('itemGeneration.reviewsInTurn')}</span>{/if}
 						{#if poseOffer?.error}<span role="status">{displayMessage(poseOffer.error)}</span>{/if}
 						{#each poseOffer?.unposed ?? [] as note, i (i)}<span>{displayNestedMessage(note)}</span
 							>{/each}

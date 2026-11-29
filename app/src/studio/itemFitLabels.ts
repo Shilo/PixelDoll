@@ -3,7 +3,8 @@ import type { Manifest } from '../lib/store/manifest.ts';
 import type { ItemDrawing } from '../lib/rig/rig.ts';
 import { app } from '../lib/app.svelte.ts';
 import { accountTier } from '../lib/pixellab/plans.ts';
-import { clipItemOffer, type FitOffer, type FitOffers } from './itemGeneration.ts';
+import { clipItemOffer, inReviewOrder, type FitOffer, type FitOffers } from './itemGeneration.ts';
+import { itemMoveOffer } from './create.ts';
 import { choiceLabel } from './modelPickers.ts';
 
 export function quotedItemOffer(
@@ -31,6 +32,35 @@ export function clipFitOffers(
 		sheet: quotedItemOffer(m, itemId, clipId, 'sheet', options)
 	};
 }
+
+/** The one-tap fit of several items on one move with the chosen default (the stage's missing-frames notices and a dimmed
+ *  Wardrobe tile): their requests in queue order, priced together; null when none of them can be fitted that way. */
+export function quickFitOffer(
+	m: Manifest,
+	itemIds: readonly string[],
+	clipId: string,
+	drawing: ItemDrawing,
+	options: Pick<NonNullable<Parameters<typeof clipItemOffer>[4]>, 'redo' | 'images'> = {}
+) {
+	const { specs, reviewsInTurn } = inReviewOrder(
+		itemIds.flatMap((id) => quotedItemOffer(m, id, clipId, drawing, options)?.specs ?? [])
+	);
+	/** `requested`: each item's own planned requests, kept when pricing them together fails. */
+	return specs.length
+		? { ...itemMoveOffer(m, specs, options.redo), requested: specs, reviewsInTurn }
+		: null;
+}
+
+/** Whether any way of fitting covers one of these items on the move (Other ways…). */
+export const hasOtherWays = (
+	m: Manifest,
+	itemIds: readonly string[],
+	clipId: string,
+	options?: Parameters<typeof quotedItemOffer>[4]
+) =>
+	itemIds.some((id) =>
+		Object.values(clipFitOffers(m, id, clipId, options)).some((fit) => fit?.specs.length)
+	);
 
 export function fitMethodLabel(offer: NonNullable<FitOffer>, requested: ItemDrawing) {
 	const labels = offer.methods.map((method) => {

@@ -2,9 +2,8 @@
 	import { currentItemDrawing } from './settingsDefaults.svelte.ts';
 	import { formatNumber, t } from 'svelte-whisper';
 	import { displayMove } from './displayMove.ts';
-	import { itemMoveOffer } from './create.ts';
-	import { clipMissingItems, seeded } from './itemGeneration.ts';
-	import { clipFitOffers, fitMethodLabel, quotedItemOffer } from './itemFitLabels.ts';
+	import { clipMissingItems } from './itemGeneration.ts';
+	import { fitMethodLabel, hasOtherWays, quickFitOffer } from './itemFitLabels.ts';
 	import { itemOfferAccess } from './itemOfferAccess.ts';
 	import { openerLabel } from './openerLabel.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
@@ -15,10 +14,9 @@
 		isDemo,
 		openItemGeneration,
 		pendingMoves,
-		queueMoves,
+		queueQuickFit,
 		store,
-		ui,
-		withKey
+		ui
 	} from './state.svelte.ts';
 
 	// The stage's missing-frames notice offers what a dimmed Wardrobe tile does (ItemChoiceMenu): the priced default fit for
@@ -59,42 +57,24 @@
 				!pendingMoves(doc.id, id).some((spec) => spec.id === clip)
 		);
 	});
-	const offer = $derived.by(() => {
-		if (!m || isDemo()) return null;
-		const redo = setupRedoMoves(store.exportRecord);
-		const specs = ids.flatMap(
-			(id) =>
-				quotedItemOffer(m, id, clip, choice, { redo, images: store.project?.images })?.specs ?? []
-		);
-		return specs.length ? itemMoveOffer(m, specs, redo) : null;
-	});
+	const offer = $derived(
+		m && !isDemo()
+			? quickFitOffer(m, ids, clip, choice, {
+					redo: setupRedoMoves(store.exportRecord),
+					images: store.project?.images
+				})
+			: null
+	);
 	const hasWays = $derived(
-		!!m &&
-			!isDemo() &&
-			ids.some((id) =>
-				Object.values(clipFitOffers(m, id, clip, { images: store.project?.images })).some(
-					(fit) => fit?.specs.length
-				)
-			)
+		!!m && !isDemo() && hasOtherWays(m, ids, clip, { images: store.project?.images })
 	);
 	const access = $derived(itemOfferAccess(m, offer?.specs ?? []));
 
 	function generate() {
 		if (!offer?.specs.length || access.error) return;
-		const project = doc.id,
-			target = clip,
-			chosen = [...ids],
-			specs = seeded($state.snapshot(offer.specs));
+		const fit = [doc.id, clip, [...ids], offer.specs, access.minimumTier] as const;
 		onopen?.();
-		withKey(() => {
-			if (
-				doc.id !== project ||
-				chosen.some((id) => pendingMoves(project, id).some((spec) => spec.id === target))
-			)
-				return;
-			void queueMoves(project, specs);
-			ui.sheet = 'move';
-		}, access.minimumTier);
+		queueQuickFit(...fit);
 	}
 </script>
 
@@ -111,7 +91,9 @@
 				? t('common.unavailable')
 				: t('moves.estimate', { gens: formatNumber(offer.gens) })}</small
 		></button
-	>{/if}
+	>{#if offer.reviewsInTurn}<p class="small muted fit-note">
+			{t('itemGeneration.reviewsInTurn')}
+		</p>{/if}{/if}
 {#if hasWays}<button
 		class={cls}
 		data-variant={look}
@@ -121,3 +103,9 @@
 			openItemGeneration(clip, ids);
 		}}>{openerLabel(t('itemGeneration.otherWays'))}<SurfaceChevron /></button
 	>{/if}
+
+<style>
+	.fit-note {
+		margin: 4px 8px;
+	}
+</style>
