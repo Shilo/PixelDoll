@@ -10,9 +10,8 @@
 	import PopoverArrow from '../PopoverArrow.svelte';
 	import SettingsItemButton from '../SettingsItemButton.svelte';
 	import Sprite from '../Sprite.svelte';
-	import { ui } from '../state.svelte.ts';
 	import { navigateMenu, popoverFocus } from './focus.ts';
-	import { croppedBacking, croppedThumbnail } from './thumbnails.svelte.ts';
+	import { croppedThumbnail } from './thumbnails.svelte.ts';
 
 	let {
 		clips,
@@ -231,12 +230,7 @@
 						const image = thumbnail(key);
 						return image && croppedThumbnail(image);
 					})()}
-					{#if art}<Sprite
-							img={art}
-							k={croppedBacking(32, art, ui.dpr)}
-							fitToBox={art.w > 32 || art.h > 32}
-							label=""
-						/>{/if}
+					{#if art}<Sprite img={art} k={1} fitToBox label="" />{/if}
 				{/if}
 			</span>
 		{/if}

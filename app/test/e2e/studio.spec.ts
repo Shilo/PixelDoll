@@ -536,6 +536,8 @@ async function expectGenerationTileGeometry(tile: Locator, running = true) {
 			time = element.querySelector('.generation-time')!,
 			ring = element.querySelector('.generation-ring')?.getBoundingClientRect(),
 			percent = element.querySelector('.generation-percent')?.getBoundingClientRect();
+		const art = element.querySelector('.tile-art')!.getBoundingClientRect(),
+			draftArt = element.querySelector('.generation-artwork')!.getBoundingClientRect();
 		const line = (node: Element) => {
 			const box = node.getBoundingClientRect(),
 				style = getComputedStyle(node);
@@ -555,6 +557,8 @@ async function expectGenerationTileGeometry(tile: Locator, running = true) {
 		return {
 			height: rect.height,
 			width: rect.width,
+			artSize: [art.width, art.height],
+			draftArtSize: [draftArt.width, draftArt.height],
 			emptyHeight: emptyRect.height,
 			emptyWidth: emptyRect.width,
 			left: rect.left,
@@ -587,6 +591,7 @@ async function expectGenerationTileGeometry(tile: Locator, running = true) {
 	expect(bounds.height).toBe(102);
 	expect(bounds.height).toBe(bounds.emptyHeight);
 	expect(bounds.width).toBeCloseTo(bounds.emptyWidth, 1);
+	expect(bounds.draftArtSize).toEqual(running ? [12, 12] : bounds.artSize);
 	for (const line of [bounds.name, bounds.time]) {
 		expect(line.height).toBeCloseTo(line.lineHeight, 1);
 		expect(line.whiteSpace).toBe('nowrap');
@@ -6558,25 +6563,98 @@ test('long item and outfit names leave wardrobe controls inside the desktop side
 	await expect(page.locator('.world-actors').first()).toBeVisible();
 	const name =
 		'Polished copper clockwork adventurer ceremonial full helmet with a very long descriptive name';
-	await page.evaluate((name) => {
-		const s = (
-			window as unknown as { __studio: { ui: { playing: boolean }; store: { project: any } } }
-		).__studio;
-		s.ui.playing = false;
-		const p = s.store.project,
-			head = p.manifest.items.find((i: { slot: string }) => i.slot === 'head');
-		s.store.project = {
-			...p,
-			manifest: {
-				...p.manifest,
-				items: p.manifest.items.map((i: { id: string }) => (i.id === head.id ? { ...i, name } : i)),
-				presets: p.manifest.presets.map((v: object, n: number) => (n === 0 ? { ...v, name } : v))
-			}
-		};
-	}, name);
+	const accentedName = 'Calça Ắnh ÁÉÂÏ̈ with a long two-line embroidered pattern';
+	await page.evaluate(
+		({ name, accentedName }) => {
+			const s = (
+				window as unknown as { __studio: { ui: { playing: boolean }; store: { project: any } } }
+			).__studio;
+			s.ui.playing = false;
+			const p = s.store.project;
+			const [head, otherHead] = p.manifest.items.filter((i: { slot: string }) => i.slot === 'head');
+			s.store.project = {
+				...p,
+				manifest: {
+					...p.manifest,
+					items: p.manifest.items.map((i: { id: string }) => {
+						if (i.id === head.id) return { ...i, name };
+						if (i.id === otherHead.id) return { ...i, name: accentedName };
+						return i;
+					}),
+					presets: p.manifest.presets.map((v: object, n: number) => (n === 0 ? { ...v, name } : v))
+				}
+			};
+		},
+		{ name, accentedName }
+	);
 	const wear = page.locator('.equipment-scroll').getByRole('button', { name, exact: true });
 	await expect(wear).toBeVisible();
 	await expect(wear).toHaveAttribute('aria-pressed', 'true');
+	const tileLayout = await wear.evaluate((tile) => {
+		const empty = tile.closest('.slot-tiles')!.querySelector('.item-tile[data-variant="empty"]')!;
+		const layout = (button: Element) => {
+			const box = button.getBoundingClientRect(),
+				label = button.querySelector('.bu-tile-label')!,
+				text = label.getBoundingClientRect(),
+				style = getComputedStyle(label),
+				art = button.querySelector('.tile-art')!.getBoundingClientRect();
+			return {
+				lines: text.height / parseFloat(style.lineHeight),
+				lineHeight: parseFloat(style.lineHeight),
+				strokeWidth: style.getPropertyValue('-webkit-text-stroke-width'),
+				strokeColor: style.getPropertyValue('-webkit-text-stroke-color'),
+				paintOrder: style.paintOrder,
+				tileColor: getComputedStyle(button).backgroundColor,
+				clearance: text.top - art.bottom,
+				height: box.height,
+				artSize: [art.width, art.height],
+				insets: [text.left - box.left, box.right - text.right, box.bottom - text.bottom]
+			};
+		};
+		return { item: layout(tile), empty: layout(empty) };
+	});
+	expect(tileLayout.item.lines).toBe(2);
+	expect(tileLayout.empty.lines).toBe(1);
+	expect(tileLayout.item.lineHeight).toBe(12);
+	expect(tileLayout.item.clearance).toBe(-10);
+	expect(tileLayout.empty.clearance).toBe(2);
+	expect(tileLayout.item.strokeWidth).toBe('3px');
+	expect(tileLayout.item.strokeColor).toBe(tileLayout.item.tileColor);
+	expect(tileLayout.item.paintOrder).toMatch(/^stroke\b/);
+	expect(tileLayout.empty.strokeWidth).toBe('0px');
+	expect(tileLayout.item.height).toBe(tileLayout.empty.height);
+	expect(tileLayout.item.artSize).toEqual(tileLayout.empty.artSize);
+	expect(tileLayout.item.insets).toEqual([5, 5, 5]);
+	expect(tileLayout.empty.insets).toEqual(tileLayout.item.insets);
+	const accented = page.locator('.equipment-scroll .item-tile').filter({ hasText: accentedName });
+	await expect(accented.locator('.bu-tile-label')).toHaveCSS('line-height', '14.5px');
+	await expect(accented).toHaveCSS('height', `${tileLayout.item.height}px`);
+	const optionsIcon = wear.locator('xpath=..').locator('.tile-more svg');
+	await expect(optionsIcon).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+	await expect(optionsIcon).toHaveCSS('border-radius', '0px');
+	const label = wear.locator('.bu-tile-label');
+	const checkPressOutline = async () => {
+		await page.mouse.move(0, 0);
+		const stroke = await label.evaluate((el) => getComputedStyle(el).webkitTextStrokeColor);
+		await wear.hover();
+		await expect(label).toHaveCSS('-webkit-text-stroke-color', stroke);
+		await page.mouse.down();
+		try {
+			await expect(wear).toHaveCSS('background-image', /^linear-gradient/);
+			await expect(label).not.toHaveCSS('-webkit-text-stroke-color', stroke);
+		} finally {
+			await page.mouse.move(0, 0);
+			await page.mouse.up();
+		}
+		await expect(label).toHaveCSS('-webkit-text-stroke-color', stroke);
+	};
+	await checkPressOutline();
+	const largerFont = await page.addStyleTag({ content: 'html { font-size: 30px !important; }' });
+	await expect(wear.locator('.bu-tile-label')).toHaveCSS('font-size', '20px');
+	await expect(wear.locator('.bu-tile-label')).toHaveCSS('height', '48px');
+	await expect(accented.locator('.bu-tile-label')).toHaveCSS('height', '58px');
+	await expect(wear).toHaveCSS('height', `${tileLayout.item.height + 12}px`);
+	await largerFont.evaluate((style) => (style as HTMLStyleElement).remove());
 	const dimensions = await page.locator('.equipment-rail').evaluate((side) => {
 		const box = side.getBoundingClientRect();
 		// The outer rail permits the documented 8px focus/swatch paint overflow.
@@ -6608,6 +6686,7 @@ test('long item and outfit names leave wardrobe controls inside the desktop side
 		.getByRole('button', { name: 'Empty head', exact: true })
 		.click();
 	await expect(wear).toHaveAttribute('aria-pressed', 'false');
+	await checkPressOutline();
 	await equipmentMode(page, 'Outfits');
 	const saved = page.locator('.outfits .row').filter({ hasText: name });
 	await expect(saved).toBeVisible();
