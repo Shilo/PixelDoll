@@ -12,7 +12,7 @@ import type { Img } from '../image/png.ts';
 import type { DirectionName, Item, Layer, Manifest, Slot } from '../store/manifest.ts';
 import { bakedFrame, compareDraws, drawList, layerFrame, resolveZ } from '../compose/compose.ts';
 import type { OutFile } from './generic.ts';
-import { portableAssetName } from './paths.ts';
+import { boundedFileStem, portableAssetName } from './paths.ts';
 import { variantRampOf } from '../dress/dress.ts';
 import { applyPalette, paletteMap } from '../runtime/colors.js';
 
@@ -136,7 +136,7 @@ export async function asepriteFile(m: Manifest, sheets: Map<string, Img>): Promi
 			)
 		)
 	);
-	// Start from raw sheets when defaults are baked into layers/. Never map a default color as though it were a source.
+	// Start from sourceSheets when the normal grid already contains default colors.
 	const colored = new Map<L, Map<string, Img>>();
 	for (const l of all) {
 		const colors = paletteMap(m, l.item, m.presets[0]?.variants ?? {}, variantRampOf);
@@ -246,7 +246,8 @@ export async function asepriteFile(m: Manifest, sheets: Map<string, Img>): Promi
 
 export async function asepriteFiles(m: Manifest, sheets: Map<string, Img>): Promise<OutFile[]> {
 	const name =
-		m.exportId ?? portableAssetName(m.name.replace(/[^A-Za-z0-9_-]/g, '_') || 'paperdoll');
+		m.exportId ??
+		portableAssetName(boundedFileStem(m.name.replace(/[^A-Za-z0-9_-]/g, '_') || 'paperdoll'));
 	return [
 		{ name: `aseprite/${name}.aseprite`, data: await asepriteFile(m, sheets) },
 		{
@@ -254,6 +255,7 @@ export async function asepriteFiles(m: Manifest, sheets: Map<string, Img>): Prom
 			data: `${name}.aseprite: the whole paperdoll as one layered Aseprite file (Aseprite 1.3+), no code needed.
 Layers: one per item layer, "<slot>.<item>" (".fg"/".bg" for items drawn in front of and behind the body), in draw order.
 Visible layers and colors match the first outfit in manifest.json (including default and linked colorways).
+The shared manifest and sprites/ grids also carry the artwork for portable integration.
 Show or hide layers to dress the character. Tags: "<move>_<direction>".
 Canvas ${bakedFrame(m).w}x${bakedFrame(m).h} (fits every layer); slice "pivot" marks the feet. Frame durations are the move's timing.
 Per-frame draw-order exceptions (slots[].zOverrides) are cel z-indexes. Other importers must support these to match the composite.

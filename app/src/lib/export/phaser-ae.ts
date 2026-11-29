@@ -562,7 +562,7 @@ export class Paperdoll<G extends PaperdollGame = PaperdollGame> {
 `;
 
 export const phaserAeRuntime = {
-	revision: 3,
+	revision: 4,
 	files: [
 		{ name: 'paperdoll.js', data: PAPERDOLL_AE_JS },
 		{ name: 'paperdoll.d.ts', data: PAPERDOLL_AE_DTS },
@@ -610,11 +610,10 @@ under Phaser's own license.
    Its runtime is at ../pixeldoll-phaser-ae/paperdoll.js relative to this character folder. When copying the
    character, copy pixeldoll-phaser-ae too and keep them in the same parent folder. Include the shared module under game/
    so the build can import it. Rebuild and reload a running game to pick up runtime changes.
-   Phaser AE's publish uploads game/ as the game's private source, including this folder's project.json (item prompts)
-   and cells/.`
+   Publishing uploads game/ as private source. Earlier PixelDoll exports may have left project.json
+   and cells/ in this character folder. PixelDoll preserves those files when updating the folder.`
 					: `Copy into the game's folder, under game/${dir}, only what the game needs: manifest.json, the phaser-ae/ folder and
-   every file listed in phaser-ae/assets.json. Leave project.json, cells/, baked/ and the docs out: the game folder is
-   the source that publishing uploads.`
+   every sheet listed in phaser-ae/assets.json. The game folder is the source that publishing uploads.`
 			}
 2. phaser-ae/assets.json is a list of paths for the "assets" list in game/manifest.json (not for game/assets.json):
    add them there, so the build copies the sheets next to the game. Set "pixelArt": true in its "screen".${

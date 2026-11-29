@@ -121,7 +121,8 @@ for (const engine of [
 				applyExportSettings(project.manifest, settings);
 				const result = await exportFiles(project, {
 					engines: [settings.engine],
-					baked: settings.dressedCharacterSheets
+					baked: settings.dressedCharacterSheets,
+					includeEditable: true
 				});
 				expect(result.errors).toEqual([]);
 				const files = new Map(result.entries.map((entry) => [entry.name, entry.data]));
@@ -134,14 +135,14 @@ for (const engine of [
 				expect(manifest.presets).toHaveLength(2);
 				expect(manifest.export.engines).toEqual([engine]);
 				expect(
-					JSON.parse(text('project.json')).manifest.rig.animations.map(
+					JSON.parse(text('source/project.json')).manifest.rig.animations.map(
 						(a: { loop: boolean }) => a.loop
 					)
 				).toEqual([false, true]);
-				expect([...files.keys()].filter((name) => name.startsWith('baked/'))).toHaveLength(
-					baked ? 4 : 0
-				);
-				expect([...files.keys()].some((name) => name.startsWith('layers/'))).toBe(true);
+				expect(
+					[...files.keys()].filter((name) => name.startsWith('sprites/outfits/'))
+				).toHaveLength(baked ? 4 : 0);
+				expect([...files.keys()].some((name) => name.startsWith('sprites/layers/'))).toBe(true);
 				const imported = await readCharacterZip(await zip(result.entries));
 				expect(imported.project.manifest.rig.animations.map((a) => a.loop)).toEqual([false, true]);
 				applyExportSettings(imported.project.manifest, defaultExportSettings());
@@ -176,7 +177,12 @@ for (const engine of [
 
 test('global writes atomically patch latest settings, normalize case and persist independent tab choices', async () => {
 	const database = storedSettings();
-	expect(await readExportSettings()).toEqual(defaultExportSettings());
+	expect(await readExportSettings()).toEqual({
+		engine: 'generic',
+		dressedCharacterSheets: false,
+		actionLayers: false,
+		playOnce: []
+	});
 	expect(checkedSettings({ engine: 'godot', dressedCharacterSheets: true, playOnce: [] })).toEqual({
 		engine: 'godot',
 		dressedCharacterSheets: true,
@@ -185,7 +191,8 @@ test('global writes atomically patch latest settings, normalize case and persist
 	});
 	await Promise.all([
 		saveExportSetting({ engine: 'unity' }),
-		saveExportSetting({ dressedCharacterSheets: false }),
+		saveExportSetting({ dressedCharacterSheets: true }),
+		saveExportSetting({ directionStrips: true }),
 		saveExportSetting({ actionLayers: true }),
 		saveExportSetting({ animation: ' Jump ', playOnce: true })
 	]);
@@ -194,13 +201,17 @@ test('global writes atomically patch latest settings, normalize case and persist
 	const committed = await saveExportSetting({ animation: 'JUMP', playOnce: false });
 	expect(committed).toEqual({
 		engine: 'unity',
-		dressedCharacterSheets: false,
+		dressedCharacterSheets: true,
+		directionStrips: true,
 		actionLayers: true,
 		playOnce: ['jump-loop']
 	});
 	expect(await readExportSettings()).toEqual(committed);
 	committed.playOnce.push('changed-by-caller');
 	expect((await readExportSettings()).playOnce).toEqual(['jump-loop']);
+	const disabled = await saveExportSetting({ directionStrips: false });
+	expect(disabled).not.toHaveProperty('directionStrips');
+	expect(await readExportSettings()).toEqual(disabled);
 	expect(database.records.size).toBe(1);
 	expect(
 		database.update.mock.calls.every(
@@ -315,6 +326,7 @@ test('invalid saved preferences and failed writes surface errors instead of sile
 		{ engine: 'missing', dressedCharacterSheets: true, playOnce: [] },
 		{ engine: 'godot', dressedCharacterSheets: 'false', playOnce: [] },
 		{ engine: 'godot', dressedCharacterSheets: true, actionLayers: 'true', playOnce: [] },
+		{ engine: 'godot', dressedCharacterSheets: true, directionStrips: 'true', playOnce: [] },
 		{ engine: 'godot', dressedCharacterSheets: true, playOnce: ['Jump'] },
 		{ engine: 'godot', dressedCharacterSheets: true, playOnce: ['jump', 'jump'] },
 		{ engine: 'godot', dressedCharacterSheets: true, playOnce: ['jump/../walk'] },

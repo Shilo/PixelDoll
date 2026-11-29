@@ -12,4 +12,4 @@ export const portablePathId = (id: string) =>
 	reservedPathSegment(id) ? `_${id}` : boundedFileStem(id);
 
 export const bakedSheetPath = (presetId: string, animationId: string) =>
-	`baked/${portablePathId(presetId)}/${portablePathId(animationId)}.png`;
+	`sprites/outfits/${portablePathId(presetId)}/${portablePathId(animationId)}.png`;

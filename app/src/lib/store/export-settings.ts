@@ -8,6 +8,8 @@ import { workspaceCopy } from './workspace-mode.ts';
 export interface ExportSettings {
 	engine: Engine;
 	dressedCharacterSheets: boolean;
+	/** Include one horizontal PNG strip per facing for the PNG + JSON target. */
+	directionStrips?: boolean;
 	/** Include pre-cut upper/lower body fragments for moving attacks when the target supports them. */
 	actionLayers: boolean;
 	playOnce: string[];
@@ -15,13 +17,14 @@ export interface ExportSettings {
 export type ExportSettingChange =
 	| { engine: Engine }
 	| { dressedCharacterSheets: boolean }
+	| { directionStrips: boolean }
 	| { actionLayers: boolean }
 	| { animation: string; playOnce: boolean };
 export const EXPORT_SETTINGS_KEY = 'studio-export-settings';
 export const DEFAULT_EXPORT_ENGINE = 'generic' satisfies Engine;
 export const defaultExportSettings = (): ExportSettings => ({
 	engine: DEFAULT_EXPORT_ENGINE,
-	dressedCharacterSheets: true,
+	dressedCharacterSheets: false,
 	actionLayers: false,
 	playOnce: []
 });
@@ -79,10 +82,11 @@ export function checkedSettings(value: unknown): ExportSettings {
 		throw new InvalidExportSettings('Saved export settings are invalid.');
 	const stored = value as Partial<ExportSettings>;
 	const invalid =
-		'Saved export settings must contain a supported format, a dressed sheets choice, a valid moving attack layers choice and unique lowercase animation names.';
+		'Saved export settings must contain a supported format, valid file options and unique lowercase animation names.';
 	if (
 		!EXPORT_ENGINES.some((engine) => engine === stored.engine) ||
 		typeof stored.dressedCharacterSheets !== 'boolean' ||
+		(stored.directionStrips !== undefined && typeof stored.directionStrips !== 'boolean') ||
 		(stored.actionLayers !== undefined && typeof stored.actionLayers !== 'boolean') ||
 		!Array.isArray(stored.playOnce)
 	)
@@ -97,6 +101,7 @@ export function checkedSettings(value: unknown): ExportSettings {
 	return {
 		engine: stored.engine!,
 		dressedCharacterSheets: stored.dressedCharacterSheets,
+		...(stored.directionStrips === true ? { directionStrips: true } : {}),
 		actionLayers: stored.actionLayers === true,
 		playOnce: [...names].sort()
 	};
@@ -147,6 +152,11 @@ export async function saveExportSetting(change: ExportSettingChange): Promise<Ex
 			if (typeof change.actionLayers !== 'boolean')
 				throw new Error('Include moving attack layers must be true or false.');
 			settings.actionLayers = change.actionLayers;
+		} else if ('directionStrips' in change) {
+			if (typeof change.directionStrips !== 'boolean')
+				throw new Error('Include direction strips must be true or false.');
+			if (change.directionStrips) settings.directionStrips = true;
+			else delete settings.directionStrips;
 		} else {
 			if (typeof change.dressedCharacterSheets !== 'boolean')
 				throw new Error('Include dressed character sheets must be true or false.');

@@ -1227,7 +1227,10 @@
 			"noZip": "利用できるZIPはありません",
 			"readyNotes": "準備完了・",
 			"seeNotes": "エクスポートの注意事項を確認してください",
-			"free": "無料・編集用のコピーを含みます",
+			"editableSource": "PixelDollの編集用データを含める",
+			"editableSourceHint": "元の画像と編集データを追加し、このZIPをPixelDollで開き直せるようにします。",
+			"directionStrips": "方向別のストリップを含める",
+			"directionStripsHint": "GameMakerなどのインポーター向けに横長のPNGを追加します。",
 			"downloadArtwork": "アートワークのZIPをダウンロード",
 			"downloadSize": "ZIPをダウンロード・{size} KB",
 			"description": "{name}：{detail}"
@@ -1287,7 +1290,7 @@
 			},
 			"generic": {
 				"sub": "カスタム連携",
-				"detail": "レイヤーごとのシートと横並びのフレーム画像に加え、タイミング、ピボット、装備、パレットのデータを出力します。ゲームエンジン側には、これらのルールを読み込むコードが必要です。"
+				"detail": "レイヤー別のスプライトシートに、タイミング、ピボット、装備、パレットのデータが付きます。エンジン側でこれらを読み取るコードが必要です。"
 			},
 			"rpgMaker": {
 				"sub": "歩行シート",
@@ -1540,7 +1543,7 @@
 			"tooManyPixels": "このキャラクターは、繰り返し参照されるフレームを含めて画像のピクセル数が多すぎます。アイテムまたはモーションを減らしてエクスポートしてください。",
 			"tooManyPixelsStates": "このキャラクターは、繰り返し参照されるフレームを含めて画像のピクセル数が多すぎます。ステートを減らして選択するか、モーションを減らしてエクスポートしてください。",
 			"multipleFolders": "このZIPには複数のキャラクターフォルダーが含まれています。キャラクターフォルダーが1つだけのZIPを選んでください。1つのmetadata.jsonに含まれるPixelLabの複数のステートには対応しています。",
-			"unsupportedArchive": "このZIPにはPixelLabのmetadata.jsonまたはPixelDollのproject.jsonが必要です。任意のPNGフォルダーやスプライトシートのZIPには向きとフレームのレイアウトが必要なため、まだ対応していません。",
+			"unsupportedArchive": "このZIPにはPixelLabのmetadata.jsonまたはPixelDollのproject.jsonが必要です。任意のPNGフォルダーやスプライトシートのZIPには向きとフレームのレイアウトが必要なため、まだ対応していません。 PixelDollのエクスポートを開き直すには、ダウンロード前に「PixelDollの編集用データを含める」をオンにしてください。",
 			"incompatible": "このキャラクターには互換性がありません：{details}",
 			"noVisibleBase": "キャラクターに表示可能な素体のフレームがありません。",
 			"archivePixels": "このアーカイブは画像のピクセル数が多すぎます。小さいキャラクターにするか、モーションを減らしてエクスポートしてください。",

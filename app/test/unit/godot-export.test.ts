@@ -90,7 +90,7 @@ test('Godot retains every alternate item as a scene dependency and uses raw sour
 	const library = files.get('godot/library.tres')!;
 	for (const name of ['base', 'a', 'b']) expect(library).toContain(`path="${name}_main.tres"`);
 	expect(library).toContain('metadata/manifest = {');
-	expect(files.get('godot/a_main.tres')).toContain('../sources/layers/hair/a/main/walk-fast.png');
+	expect(files.get('godot/a_main.tres')).toContain('../sprites/palettes/hair/a/main/walk-fast.png');
 	expect(files.get('godot/README.txt')).toContain('selected-scene');
 });
 

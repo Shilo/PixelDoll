@@ -640,18 +640,20 @@ test('the exported runtime equips an unfitted copy and draws it exactly as the a
 	await store('rig-giant', giant);
 	const item = (await acceptCopy('rig-source', 'hat', 'rig-giant'))!;
 	const app = (await loadProject('rig-giant')).project;
-	const out = await exportFiles(app, { engines: ['phaser'], baked: false });
+	const out = await exportFiles(app, { engines: ['phaser'], baked: false, includeEditable: true });
 	expect(out.errors).toEqual([]);
 	// The game loads the exported editable project: its manifest and its cells.
 	const file = (name: string) => out.entries.find((e) => e.name === name)!.data;
 	const exported: Project = {
-		manifest: JSON.parse(new TextDecoder().decode(file('project.json'))).manifest,
+		manifest: JSON.parse(new TextDecoder().decode(file('source/project.json'))).manifest,
 		images: new Map()
 	};
 	for (const h of new Set([hash, ...item.layers[0].cells!.rest!.south!.filter((x) => !!x)]))
 		exported.images.set(
 			h!,
-			await decodePng(new Blob([file(`cells/${h!.slice(7)}.png`) as Uint8Array<ArrayBuffer>]))
+			await decodePng(
+				new Blob([file(`source/cells/${h!.slice(7)}.png`) as Uint8Array<ArrayBuffer>])
+			)
 		);
 	const runtime = new Function(
 		PAPERDOLL_JS.replace(/^export /gm, '') + '\nreturn { composeCell, bakedFrame, validEquipment };'

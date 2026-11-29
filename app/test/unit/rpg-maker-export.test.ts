@@ -213,19 +213,17 @@ test('each card writes only its own layout: $ sheets for MZ, MV, VX Ace and VX, 
 	expect(vx.files.map((f) => f.name)).toEqual([
 		'$Hero_Knight.png',
 		'$Hero_Knight_Night.png',
-		'$Hero_Knight_night_2.png',
-		'README.txt'
+		'$Hero_Knight_night_2.png'
 	]);
 	expect(xp.files.map((f) => f.name)).toEqual([
 		'Hero_Knight.png',
 		'Hero_Knight_Night.png',
-		'Hero_Knight_night_2.png',
-		'README.txt'
+		'Hero_Knight_night_2.png'
 	]);
-	expect(sheet(vx.files, 'README.txt') as unknown as string).toMatch(
+	expect(vx.guide).toMatch(
 		/^Copy the PNG files at the top of this export into img\/characters \(RPG Maker MZ, MV\) or Graphics\/Characters\n\(VX Ace, VX\)/
 	);
-	expect(sheet(xp.files, 'README.txt') as unknown as string).toMatch(
+	expect(xp.guide).toMatch(
 		/^Copy the PNG files at the top of this export into Graphics\/Characters \(RPG Maker XP or Pokemon Essentials\)/
 	);
 });
@@ -416,7 +414,7 @@ test('a walk exported under another ID still drives the steps', async () => {
 		moves: [{ move: 'cross-punch' }]
 	});
 	const sheets = (r: typeof plain) =>
-		r.entries.filter((e) => e.name.endsWith('.png') && !e.name.startsWith('cells/'));
+		r.entries.filter((e) => e.name.endsWith('.png') && !e.name.startsWith('source/'));
 	expect(sheets(renamed).map((e) => [e.name, [...e.data]])).toEqual(
 		sheets(plain).map((e) => [e.name, [...e.data]])
 	);
@@ -485,8 +483,7 @@ test('file names are ASCII: accents dropped, other characters replaced, empty na
 		'Jose_Nandu.png',
 		'Jose_Nandu_Heroine_stra_e.png',
 		'Jose_Nandu_p2.png',
-		'Jose_Nandu_nul.png',
-		'README.txt'
+		'Jose_Nandu_nul.png'
 	]);
 	expect(run(await project({ character: 'CON' }), 'xp').files.map((f) => f.name)).toContain(
 		'CON_.png'
@@ -517,7 +514,7 @@ test.each(['vx', 'xp'] as const)(
 	}
 );
 
-test('the zip holds only the sheets, README, agent docs and the editable copy, built from the exported manifest', async () => {
+test('the default zip holds only the native sheets, README and agent docs', async () => {
 	const p = await project({ size: 32 });
 	for (const [engine, sheetName] of [
 		['rpg-maker', '$Hero_Knight.png'],
@@ -527,7 +524,9 @@ test('the zip holds only the sheets, README, agent docs and the editable copy, b
 		expect(r.errors).toEqual([]);
 		expect(r.warnings.filter((w) => w.startsWith('RPG Maker'))).toEqual([]);
 		const names = r.entries.map((e) => e.name);
-		expect(names.filter((n) => !n.startsWith('cells/')).sort()).toEqual(
+		expect(names[0]).toBe('README.txt');
+		expect(new TextDecoder().decode(r.entries[0].data)).toContain('Copy the PNG files');
+		expect(names.sort()).toEqual(
 			[
 				sheetName,
 				sheetName.replace('Hero_Knight', 'Hero_Knight_Night'),
@@ -535,8 +534,7 @@ test('the zip holds only the sheets, README, agent docs and the editable copy, b
 				'README.txt',
 				'AGENTS.md',
 				'CLAUDE.md',
-				`docs/${engine}.md`,
-				'project.json'
+				`docs/${engine}.md`
 			].sort()
 		);
 	}
@@ -612,8 +610,7 @@ test('an outfit that draws the same sheet as an earlier one adds no file; a name
 	const hash = p.manifest.rig.baseHash.slice(7, 13);
 	expect(run(p).files.map((f) => f.name)).toEqual([
 		`$character_${hash}.png`,
-		`$character_${hash}_night.png`,
-		'README.txt'
+		`$character_${hash}_night.png`
 	]);
 });
 

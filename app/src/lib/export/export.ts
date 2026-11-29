@@ -10,7 +10,7 @@ import {
 	MAX_BODY_CUT_VARIANTS,
 	withTuckVariants
 } from '../compose/compose.ts';
-import { agentFiles, runtimeAgentFiles } from './agent-docs.ts';
+import { agentFiles, packageReadme, runtimeAgentFiles } from './agent-docs.ts';
 import { asepriteFiles } from './aseprite.ts';
 import { coreFiles, exportManifest, genericFiles, validate, type OutFile } from './generic.ts';
 import { godotFiles, godotRuntime } from './godot.ts';
@@ -62,6 +62,10 @@ export interface ExportOptions {
 	actionLayering?: ActionSheetOptions;
 	engines: Engine[];
 	baked: boolean;
+	/** Includes a re-importable PixelDoll project and its original cells in the ZIP. */
+	includeEditable?: boolean;
+	/** Adds horizontal direction strips for PNG + JSON. */
+	directionStrips?: boolean;
 	pixelsPerUnit?: number;
 	exportedAt?: string;
 	/** Build the files without packing a ZIP (project folder publishing writes them one by one). `zip` is then empty. */
@@ -199,7 +203,7 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 		};
 	}
 	const { manifest: m, warnings, warningMessages } = exportManifest(p, o);
-	// RPG Maker uses no layers, manifest or generic README: its zip holds only its sheets, README and the editable copy
+	// RPG Maker uses flat native walking sheets at the package root.
 	const rpg = o.engines.includes('rpg-maker')
 		? 'vx'
 		: o.engines.includes('rpg-maker-xp')
@@ -230,7 +234,7 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 					attacks: opts.attacks.flatMap((id) => identities.get(id) ?? [])
 				})
 			: [];
-	const files: OutFile[] = rpg ? [] : [...coreFiles(p, m, runtimePath), ...fragments];
+	const files: OutFile[] = rpg ? [] : [...coreFiles(p, m), ...fragments];
 	const sheets = new Map(
 		files.flatMap((f) =>
 			typeof f.data === 'object' && 'w' in f.data ? [[f.name, f.data] as [string, Img]] : []
@@ -238,7 +242,10 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 	);
 	if (!rpg)
 		files.push(
-			...genericFiles(p, m, sheets, { strips: o.engines.includes('generic'), baked: o.baked })
+			...genericFiles(p, m, sheets, {
+				strips: o.directionStrips === true && o.engines.includes('generic'),
+				baked: o.baked
+			})
 		);
 	if (o.engines.includes('godot')) {
 		try {
@@ -273,6 +280,7 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 			};
 		}
 	}
+	let rpgGuide: string | undefined;
 	if (rpg) {
 		try {
 			const walk = walkMove(src.manifest, o.rpgWalk);
@@ -287,6 +295,7 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 				},
 				composites
 			);
+			rpgGuide = r.guide;
 			files.push(...r.files);
 			warnings.push(...r.warnings);
 			for (const [text, display] of r.warningMessages) warningMessages.set(text, display);
@@ -319,7 +328,24 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 		}
 	}
 	files.push(...agentFiles(o.engines, runtimePath));
-	const projectFiles = await projectEntries(src, o.projectData);
+	const projectFiles =
+		o.includeEditable && !folder
+			? (await projectEntries(src, o.projectData)).map(({ name, data }) => ({
+					name: `source/${name}`,
+					data
+				}))
+			: [];
+	try {
+		checkArchivePixels(
+			projectFiles.filter(({ name }) => name.startsWith('source/cells/')).map(({ data }) => data)
+		);
+	} catch {
+		return { ...oversizedExport(), warnings, warningMessages };
+	}
+	files.unshift({
+		name: 'README.txt',
+		data: packageReadme(m, files, { runtimePath, includeEditable: !!projectFiles.length, rpgGuide })
+	});
 	const names = new Set<string>();
 	for (const { name } of [...files, ...projectFiles]) {
 		if (name.split('/').some(reservedPathSegment)) {
@@ -328,8 +354,8 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 		}
 		if (
 			!name ||
-			/[\\:\u0000-\u001f]/.test(name) ||
-			name.split('/').some((part) => !part || part === '.' || part === '..')
+			/[\\:*?"<>|\u0000-\u001f]/.test(name) ||
+			name.split('/').some((part) => !part || /[. ]$/.test(part))
 		) {
 			errors.push(`Unsafe export path: ${name}`);
 			errorMessages.push(message('export.error.unsafePath', { path: name }));
@@ -436,6 +462,14 @@ function retime(
 	return missed ? null : out;
 }
 
+const oversizedExport = () => ({
+	entries: [],
+	problem: 'This export is too large.',
+	problemMessage: message('export.problem.tooLarge'),
+	errors: ['The archive exceeds PixelDoll’s size limits.'],
+	errorMessages: [message('export.error.sizeLimits')]
+});
+
 export async function exportZip(
 	p: Project,
 	o: ExportOptions,
@@ -454,24 +488,8 @@ export async function exportZip(
 			name: 'Export notes.txt',
 			data: new TextEncoder().encode(sections.join('\n\n'))
 		});
-	const oversized = () => ({
-		entries: [],
-		warnings,
-		warningMessages,
-		zip: null,
-		problem: 'This export is too large.',
-		problemMessage: message('export.problem.tooLarge'),
-		errors: ['The archive exceeds PixelDoll’s size limits.'],
-		errorMessages: [message('export.error.sizeLimits')]
-	});
+	const oversized = () => ({ ...oversizedExport(), warnings, warningMessages, zip: null });
 	if (!fitsEditableZip(r.entries)) return oversized();
-	try {
-		checkArchivePixels(
-			r.entries.filter(({ name }) => name.startsWith('cells/')).map(({ data }) => data)
-		);
-	} catch {
-		return oversized();
-	}
 	if (o.filesOnly || o.layout === 'folder')
 		return { ...r, warnings, warningMessages, zip: new Uint8Array() };
 	let bytes: Uint8Array;

@@ -120,7 +120,8 @@ const image = composeCell(
 
 `project` is `{ manifest, images }`, with decoded RGBA images `{ w, h, data: Uint8ClampedArray }` in a
 `Map` keyed by the full cell hash. To reconstruct it from an export, read the manifest inside
-`project.json` and decode each referenced `cells/<hash without sha256:>.png` into that map.
+`project.json` and decode each referenced adjacent `cells/<hash without sha256:>.png` into that map.
+The main Export dialog includes these files under `source/` when requested.
 The separate `manifest.json` describes atlas/sheet assets and omits layer cell references; it is not
 a decoded compositor project and cannot be passed directly to `composeCell`.
 Optional `layerImages` preserves owner-local recoloring when layers share a

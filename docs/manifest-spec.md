@@ -13,7 +13,7 @@ The API key never appears in either file.
 
 Projects use `pixeldoll/3`, and the app reads no other version: data saved by earlier previews is deleted or rejected. Every item has independent materials: material IDs remain globally unique, while source RGB ramps need only be disjoint within the same owner. Two items may therefore share both original pixels and RGB values and still recolor independently. Engines must apply material swaps to the owning item, including its tucked variants.
 
-`Material.defaultVariant` is the approved baseline when an outfit has no explicit color selection. For affected items, canonical `Layer.sheets` render that baseline for all supplied engine runtimes, while optional `Layer.sourceSheets` point to the original source-ramp PNGs under `sources/`. Palette-aware consumers must start from `sourceSheets` when present. Original material ramps remain disjoint even when two selected variants share a color. Editable `project.json` always retains original raw cells and the complete material definitions.
+`Material.defaultVariant` is the approved baseline when an outfit has no explicit color selection. For affected items, canonical `Layer.sheets` render that baseline for all supplied engine runtimes, while optional `Layer.sourceSheets` point to the original source-ramp PNGs under `sprites/palettes/`. Palette-aware consumers must start from `sourceSheets` when present. Original material ramps remain disjoint even when two selected variants share a color. Editable `project.json` always retains original raw cells and the complete material definitions.
 
 An item copied from another character is an ordinary item with its own IDs and materials; its cells reference the same content-addressed images, so deleting the source does not affect it. An `Item.design` field written by earlier previews is ignored.
 
@@ -320,7 +320,7 @@ export interface Preset {
 }
 export interface ExportInfo {
   exportedAt: string;
-  layout: "pixeldoll-sheets/1";
+  layout: "pixeldoll-sheets/1" | "pixeldoll-sheets/2";
   engines: (
     | "generic"
     | "godot"
@@ -620,8 +620,8 @@ are preserved; use the character root's depth for positioning among scene object
           "role": "fg",
           "z": 10,
           "sheets": {
-            "idle": "layers/body/base/main/idle.png",
-            "walk": "layers/body/base/main/walk.png",
+            "idle": "sprites/layers/body/base/main/idle.png",
+            "walk": "sprites/layers/body/base/main/walk.png",
           },
         },
       ],
@@ -718,8 +718,8 @@ are preserved; use the character root's depth for positioning among scene object
           "role": "fg",
           "z": 130,
           "sheets": {
-            "idle": "layers/head/helmet_iron/main/idle.png",
-            "walk": "layers/head/helmet_iron/main/walk.png",
+            "idle": "sprites/layers/head/helmet_iron/main/idle.png",
+            "walk": "sprites/layers/head/helmet_iron/main/walk.png",
           },
         },
       ],
@@ -819,8 +819,8 @@ are preserved; use the character root's depth for positioning among scene object
           "role": "fg",
           "z": 90,
           "sheets": {
-            "idle": "layers/back/cape_red/fg/idle.png",
-            "walk": "layers/back/cape_red/fg/walk.png",
+            "idle": "sprites/layers/back/cape_red/fg/idle.png",
+            "walk": "sprites/layers/back/cape_red/fg/walk.png",
           },
         },
         {
@@ -828,8 +828,8 @@ are preserved; use the character root's depth for positioning among scene object
           "role": "bg",
           "z": 4,
           "sheets": {
-            "idle": "layers/back/cape_red/bg/idle.png",
-            "walk": "layers/back/cape_red/bg/walk.png",
+            "idle": "sprites/layers/back/cape_red/bg/idle.png",
+            "walk": "sprites/layers/back/cape_red/bg/walk.png",
           },
         },
       ],
@@ -868,7 +868,7 @@ are preserved; use the character root's depth for positioning among scene object
   ],
   "export": {
     "exportedAt": "2026-10-20T21:00:00Z",
-    "layout": "pixeldoll-sheets/1",
+    "layout": "pixeldoll-sheets/2",
     "engines": ["generic", "godot", "phaser", "unity"],
     "pixelsPerUnit": 64,
     "baked": ["default"],
@@ -878,12 +878,12 @@ are preserved; use the character root's depth for positioning among scene object
 
 ---
 
-## 5. Export zip layout (`pixeldoll-sheets/1`)
+## 5. Package layout (`pixeldoll-sheets/2`)
 
 In the path templates below, ID segments matching Windows device names (`con`, `prn`, `aux`, `nul`,
 `com0` through `com9`, `lpt0` through `lpt9`, case-insensitively) gain a leading underscore.
 Manifest IDs do not change. For example, outfit `aux` and move `con` resolve to
-`baked/_aux/_con.png`; ordinary IDs keep their spelling. Layer sheets carry explicit paths in
+`sprites/outfits/_aux/_con.png`; ordinary IDs keep their spelling. Layer sheets carry explicit paths in
 `sheets` and `sourceSheets`. Baked integrations derive paths from `export.baked` and animation IDs
 using this rule (`bakedSheetPath` in `app/src/lib/export/paths.ts`).
 
@@ -892,21 +892,29 @@ using this rule (`bakedSheetPath` in `app/src/lib/export/paths.ts`).
   manifest.json                                   # authoritative; everything below is derived from it
   README.txt                                      # what is inside + quick start per engine
   AGENTS.md, CLAUDE.md, docs/<engine>.md         # static agent map + one reference per exported engine (no character data)
-  layers/<slot>/<item>/<layer>/<anim>.png         # ONE untrimmed PNG per layer per animation
+  sprites/layers/<slot>/<item>/<layer>/<anim>.png # untrimmed layer grids
                                                   #   rows = rig.directions (mirrored rows baked), cols = cells
-  baked/<preset>/<anim>.png                       # optional composites, same grid on export.bakedCell (crowds, engines without layering)
-  project.json, cells/<rgba-sha256>.png           # editable import copy (§7)
+  sprites/palettes/<slot>/<item>/<layer>/<anim>.png # original palette ramps, when needed
+  sprites/actions/<part>/<slot>/<item>/<layer>/<anim>.png # optional moving attack fragments
+  sprites/outfits/<preset>/<anim>.png              # optional flattened outfits on export.bakedCell
+  source/project.json, source/cells/<rgba-sha256>.png # optional editable source (§7)
   godot/      <item>_<layer>.tres, library.tres, Paperdoll.tscn, paperdoll.gd, README.txt
   unity/      Editor/PixelDollImporter.cs, Runtime/Paperdoll.cs, Editor/Runtime asmdefs, README.txt
-  phaser/     <length>-<item>_<length>-<layer>_<length>-<anim>.json, PaperdollContainer.js, types.d.ts, README.txt
+  phaser/     PaperdollContainer.js, types.d.ts, README.txt
+  phaser-ae/  paperdoll.js, paperdoll.d.ts, types.d.ts, assets.json, README.txt
   gdevelop/   game.json, Paperdoll.js, images/<registered-frame>.png, README.txt
-  generic/    <item>_<layer>/<anim>_<dir>_strip<N>.png, README.txt
+  extras/strips/<slot>/<item>/<layer>/<anim>_<dir>_strip<N>.png # optional PNG + JSON strips
   aseprite/   <name>.aseprite, README.txt          # B11: layered, zero-code path (§6.5)
 ```
 
 RPG Maker zips (§6.8) instead hold only `$<name>.png` (MZ, MV, VX layout) or `<name>.png` (XP layout) per outfit at the
-root, `README.txt`, the agent map (`AGENTS.md`, `CLAUDE.md`, `docs/<engine>.md`) and the editable copy (§7): no layer
-sheets, `manifest.json` or baked sheets.
+root, `README.txt`, the agent map (`AGENTS.md`, `CLAUDE.md`, `docs/<engine>.md`) and editable source when requested.
+The native walking sheets are the runtime assets.
+
+The [export style guide](architecture/export-style-guide.md) defines these paths for ZIPs and linked
+character folders. ZIPs embed their engine adapter. Linked folders with a shared runtime place the
+adapter beside the character, and omit editable source. Version 1 used `layers/`, `sources/`,
+`action/` and `baked/` at the character root.
 
 The agent files are static text from `app/src/lib/export/agent-docs.ts`: they never include the character's name,
 prompts, keys or artwork, so every export ships the same map and a fresh agent can integrate the ZIP without PixelDoll's
@@ -979,17 +987,17 @@ Export adds `pixeldoll_unity.json` (flattened for `JsonUtility`) and two per-cha
 - Different characters receive distinct deterministic namespaces/assembly identities. Re-export the same character into
   its existing folder; importing duplicate copies of that character would duplicate its assemblies.
 
-### 6.4 Phaser 3 / 4 — atlas JSON with customData
+### 6.4 Phaser 3 / 4 native atlases from sheet grids
 
 Historical verification [M5] covered Phaser 3.80, 3.90 and 4.2.1. The current
 [native verifier evidence](testing/cross-engine-api-contract-2026-11-12.md) covers pinned
 3.80.1, 3.90.0 and 4.1.0; layer frame names match the body every step.
 
-- One TexturePacker **JSON-Hash** atlas per sheet (length-prefixed item/layer/animation identifiers → `layers/.../<anim>.png`): frames
-  `<anim>_<dir>_<cell>` with `frame` rect (the layer's cell), `rotated:false`, `trimmed:false`, `sourceSize`, `pivot` (§6.1, per
-  layer: sprites at the same container position line up by pivot because `setFrame` applies each frame's custom pivot [B8]). Extra top-level key
-  `"pixeldoll": {"item", "layer", "slot", "role", "z", "anim"}` lands in `texture.customData` [R3].
-- `PaperdollContainer.js`: loads manifest/atlases with folder-scoped keys and error reporting; creates supported body
+- The adapter builds native atlas metadata in memory from the manifest. Each frame
+  `<anim>_<dir>_<cell>` has an untrimmed cell rectangle and normalized layer pivot (§6.1).
+  Texture `customData.pixeldoll` describes the item, layer, slot, role, depth and clip.
+  The adapter also works with earlier manifest grids.
+- `PaperdollContainer.js` loads the manifest and PNGs with folder-scoped keys and error reporting. It creates supported body
   animations from playlists. Each frame uses its absolute authored `duration = ms`; animation duration is
   the sum of those durations. Layers follow `animationupdate`; the canonical draw-list order controls drawing.
   `play(anim, dir)`, `equip(slot, itemId)`, `applyPreset(preset)` and `setVariants(selections)` preserve the frozen base,
@@ -1067,13 +1075,13 @@ Verified [B11]: Aseprite 1.3.18 CLI (batch) reads the file; per-layer frames mat
 
 ### 6.6 Generic
 
-- `generic/<item>_<layer>/<anim>_<dir>_strip<N>.png` (GameMaker `_stripN` auto-split; strip height = the layer's cell) plus
-  `manifest.json`.
+- `manifest.json` and the shared grids are the portable deliverables. Optional
+  `extras/strips/<slot>/<item>/<layer>/<anim>_<dir>_strip<N>.png` support GameMaker's `_stripN` convention.
   Any engine: one sprite per layer. Advance the playlist (`frames[].cell`, held for `frames[].ms`), respecting `loop`;
   a sheet column is a source cell, not necessarily the next playback frame. Draw in resolved-z order, using
   `(worldPivot.x - layer.pivot.x, worldPivot.y - layer.pivot.y)` as each layer's top-left. Default colors are baked into
   canonical sheets; palette-aware integrations start from `sourceSheets` when provided.
-- `baked/<preset>/<anim>.png`: the compositor's output on the same grid with `export.bakedCell` / `bakedPivot` (§2.1), for
+- `sprites/outfits/<preset>/<anim>.png`: the compositor's output on the same grid with `export.bakedCell` / `bakedPivot` (§2.1), for
   engines without layering (RPG Maker style). Apply the ID-segment escaping rule in §5, not raw IDs.
 
 ### 6.7 GDevelop — editable native project and Sprite controller
@@ -1135,7 +1143,7 @@ Verified [B11]: Aseprite 1.3.18 CLI (batch) reads the file; per-layer frames mat
 
 ### 6.9 Optional moving-action fragments
 
-The Export checkbox **Moving attack layers** is off by default and independent of the Live switch. Enabled Phaser, Phaser AE, GDevelop, Godot and Unity exports use the character's Live Walk, Attack and Waist settings. Optional `actionSheets.lower` and `actionSheets.upper` map moves to the new `action/` body PNGs or to existing source-color equipment sheets. Rows, columns and pivots match the original layer. `actionLayers.planes` stores integer hip registration coordinates by direction and cell.
+The Export checkbox **Moving attack layers** is off by default and independent of the Live switch. Enabled Phaser, Phaser AE, GDevelop, Godot and Unity exports use the character's Live Walk, Attack and Waist settings. Optional `actionSheets.lower` and `actionSheets.upper` map moves to the `sprites/actions/` body PNGs or to existing source-color equipment sheets. Rows, columns and pivots match the original layer. `actionLayers.planes` stores integer hip registration coordinates by direction and cell.
 
 Each `actionLayers.pairs` entry is a set that passed the geometry and seam gate for all reachable cells of the Walk, Attack and shared direction. Its `blocked` IDs are items without drawable art on their required clip. The `cells` array is row-major by Walk cell then Attack cell. Unused combinations are null; the rest contain the integer correction to add to the hip difference. This optional data is rebuilt with the same archive, not separately versioned or updated in place. Re-export when the source art, timing, or Waist setting changes. See the [controller contract](architecture/javascript-runtime.md#one-shot-actions-over-a-loop).
 
@@ -1143,7 +1151,9 @@ During a layered action, use the last Walk cell sampled in the Attack's directio
 
 ## 7. Editable import copy
 
-Every new export ZIP also contains `project.json` and `cells/<rgba-sha256>.png`. Engine readers continue to consume `manifest.json` and `layers/`.
+ZIPs with **Include editable PixelDoll source** contain `source/project.json` and
+`source/cells/<rgba-sha256>.png`. Scoped quick downloads include those files. Engine
+readers use `manifest.json` and the files it references. Linked project folders omit editable source files.
 
 `project.json` has `format: "pixeldoll-project/1"`, the original in-memory `manifest` (including `layer.cells`, rest views and clip sources), and optional `character`, `skeletons` and `rigQa` from the local project record. Its presets include the exported current look. Cell filenames are the SHA-256 of decoded RGBA bytes, without the `sha256:` prefix; the importer verifies each referenced image hash before saving. Dressed item keyframes and rest images are included alongside animation and equipment cells. Local IDs, API keys and queue records are excluded.
 
@@ -1155,7 +1165,7 @@ Explicit rig setup measures every unique frozen body image with `estimate-skelet
 
 Exports ship each outfit's colors as data, not as extra layers: `materials[].ramp` and `variants` plus `presets[].variants`,
 and every runtime (Godot, Phaser, Unity, GDevelop) swaps exact source-ramp colors while the doll plays, so a game can change
-them; Aseprite applies the first outfit's palettes; `baked/` shows each outfit finished. (An earlier plan baked a recolored
+them; Aseprite applies the first outfit's palettes; `sprites/outfits/` shows each outfit finished. (An earlier plan baked a recolored
 item copy per outfit and a `body_color` slot; it was never wired into exports and was removed in round 3.)
 
 `project.json` and `cells/` preserve the original

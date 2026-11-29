@@ -1227,7 +1227,10 @@
 			"noZip": "ZIP tidak tersedia",
 			"readyNotes": "Siap ·",
 			"seeNotes": "Lihat catatan ekspor",
-			"free": "Gratis · Menyertakan salinan yang bisa diedit",
+			"editableSource": "Sertakan data PixelDoll yang dapat diedit",
+			"editableSourceHint": "Menambahkan gambar asli dan data pengeditan agar kamu bisa membuka kembali ZIP ini di PixelDoll.",
+			"directionStrips": "Sertakan strip per arah",
+			"directionStripsHint": "Menambahkan PNG horizontal untuk alat impor seperti GameMaker.",
 			"downloadArtwork": "Unduh ZIP gambar",
 			"downloadSize": "Unduh ZIP · {size} KB",
 			"description": "{name}: {detail}"
@@ -1287,7 +1290,7 @@
 			},
 			"generic": {
 				"sub": "Integrasi khusus",
-				"detail": "Sprite sheet dan strip lapisan beserta data pengaturan waktu, titik pivot, perlengkapan, dan palet. Engine Anda memerlukan kode untuk membaca aturan ini."
+				"detail": "Sprite sheet per layer dengan durasi, pivot, perlengkapan, dan data palet. Engine kamu memerlukan kode untuk membaca aturan ini."
 			},
 			"rpgMaker": {
 				"sub": "Sprite sheet berjalan",
@@ -1540,7 +1543,7 @@
 			"tooManyPixels": "Jumlah piksel gambar karakter ini terlalu banyak, termasuk referensi frame yang berulang. Ekspor lebih sedikit item atau animasi.",
 			"tooManyPixelsStates": "Jumlah piksel gambar karakter ini terlalu banyak, termasuk referensi frame yang berulang. Pilih lebih sedikit varian atau ekspor lebih sedikit animasi.",
 			"multipleFolders": "ZIP ini berisi beberapa folder karakter. Pilih ZIP dengan satu folder karakter. Varian PixelLab dalam satu metadata.json didukung.",
-			"unsupportedArchive": "ZIP ini memerlukan metadata.json dari PixelLab atau project.json dari PixelDoll. Folder PNG biasa dan ZIP sprite sheet memerlukan tata letak arah dan frame, sehingga belum didukung.",
+			"unsupportedArchive": "ZIP ini memerlukan metadata.json dari PixelLab atau project.json dari PixelDoll. Folder PNG biasa dan ZIP sprite sheet memerlukan tata letak arah dan frame, sehingga belum didukung. Untuk membuka kembali ekspor PixelDoll, aktifkan “Sertakan data PixelDoll yang dapat diedit” sebelum mengunduh.",
 			"incompatible": "Karakter tidak kompatibel: {details}",
 			"noVisibleBase": "Karakter tidak memiliki frame dasar yang terlihat.",
 			"archivePixels": "Arsip ini berisi terlalu banyak piksel gambar. Ekspor karakter yang lebih kecil atau lebih sedikit animasi.",

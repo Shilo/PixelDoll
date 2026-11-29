@@ -105,22 +105,24 @@ Set `PLAYWRIGHT_CHANNEL=msedge` for an optional installed-Edge run. That is a se
 The character, item, outfit and move menus offer **Download ZIP**. An outfit ZIP keeps that saved look and its items.
 A move ZIP also keeps Default and any standing-reference moves its items need, so the character remains editable after import.
 
-The Studio's **Export** sheet groups **Engines and frameworks** separately from **Assets**, and builds one zip per selected
-target, on your device, for free. Each zip contains `README.txt` (quick start), `manifest.json` ([spec](docs/manifest-spec.md)),
-`layers/` (one sheet per item layer and
-move; rows = directions, columns = frames) and, optionally, `baked/` (finished characters per outfit). RPG Maker zips hold
-only their walking sheets, `README.txt` and the editable copy.
+Open `README.txt` in the exported character for its quick start. Layered targets share a
+`manifest.json` and `sprites/layers/` with one PNG grid per item layer and clip. Rows are directions and
+columns are stored frames. RPG Maker supplies native walking sheets. Enable **Include editable PixelDoll
+source** to reopen a game export ZIP in PixelDoll. Export settings can add finished outfits, and PNG + JSON
+can add direction strips for importers such as GameMaker. Linked project folders use the same character
+asset paths. See the [export style guide](docs/architecture/export-style-guide.md).
 
 | Target | In the zip | Import |
 |---|---|---|
 | Godot 4 | `godot/Paperdoll.tscn`, `.gd`, SpriteFrames `.tres` | Copy the folder into the project, instance `godot/Paperdoll.tscn`; `play_anim(anim, dir)`, `equip(slot, item_id)`. See `godot/README.txt`. |
 | Unity 6 | Editor importer + `unity/pixeldoll_unity.json` | Copy under `Assets/`; the importer builds sliced sheets, clips, a controller and a prefab in `unity/Generated/`. See `unity/README.txt`. |
-| Phaser 3.80+ / 4 | `phaser/PaperdollContainer.js` + TexturePacker-hash atlases | Copy into your assets, `loadPaperdoll(scene, dir)` then `new Paperdoll(...)`; serve over http. See `phaser/README.txt`. |
+| Phaser 3.80+ / 4 | `phaser/PaperdollContainer.js` and shared PNG grids | Copy into your assets, call `loadPaperdoll(scene, dir)` and construct a `Paperdoll`. Serve over HTTP. See `phaser/README.txt`. |
+| Phaser AE | `phaser-ae/paperdoll.js`, `phaser-ae/assets.json` and shared PNG grids | Register the listed assets in the game manifest and load the character with `loadPaperdoll`. See `phaser-ae/README.txt`. |
 | GDevelop | `gdevelop/game.json`, registered Sprite frames and an embedded controller event | Open the native project and Preview, or copy its Sprite objects and controller event into an existing project. See `gdevelop/README.txt`. |
 | RPG Maker MZ, MV, VX Ace, VX | `$<character>.png` walking sheet per outfit (3 × 4) | Copy into `img/characters` (MZ, MV) or `Graphics/Characters` (VX Ace, VX) and pick it as a character image. |
 | RPG Maker XP, Pokémon Essentials | `<character>.png` walking sheet per outfit (4 × 4) | Copy into `Graphics/Characters`. |
 | Aseprite | `aseprite/<character>.aseprite`: layered file, move/direction tags, frame timing and pivot slice | Open in Aseprite 1.3+; colors and visibility match the exported current look. |
-| PNG + JSON | `generic/` strips per layer, move and direction | Any engine: one sprite per layer, same grid and pivot, one clock. See `generic/README.txt`. |
+| PNG + JSON | Manifest and layer sheets, with optional direction strips | Use each layer's grid and pivot and one shared animation clock. See `docs/generic.md`. |
 
 GameMaker is deferred by user decision until a modern runtime is available for native compile/render verification.
 Unreal support is possible through Paper2D plus a dedicated importer/component, but is not currently implemented.

@@ -80,10 +80,10 @@ test('reserved immutable move and outfit IDs export with portable collision-free
 		baked: true
 	});
 	expect(result.errors).toEqual([]);
-	expect(result.entries.some((entry) => entry.name === 'baked/_aux/_con.png')).toBe(true);
-	expect(result.entries.some((entry) => entry.name === 'layers/body/base/main/_con.png')).toBe(
-		true
-	);
+	expect(result.entries.some((entry) => entry.name === 'sprites/outfits/_aux/_con.png')).toBe(true);
+	expect(
+		result.entries.some((entry) => entry.name === 'sprites/layers/body/base/main/_con.png')
+	).toBe(true);
 	for (const entry of result.entries)
 		expect(entry.name.split('/').some(reservedPathSegment), entry.name).toBe(false);
 	const manifest = JSON.parse(
@@ -92,9 +92,9 @@ test('reserved immutable move and outfit IDs export with portable collision-free
 	expect(manifest.rig.animations[0].id).toBe('con');
 	expect(manifest.presets[0].id).toBe('aux');
 	const bakedPath = bakedSheetPath(manifest.export.baked[0], manifest.rig.animations[0].id);
-	expect(bakedPath).toBe('baked/_aux/_con.png');
+	expect(bakedPath).toBe('sprites/outfits/_aux/_con.png');
 	expect(result.entries.find((entry) => entry.name === bakedPath)?.data.length).toBeGreaterThan(0);
-	expect(manifest.items[0].layers[0].sheets.con).toBe('layers/body/base/main/_con.png');
+	expect(manifest.items[0].layers[0].sheets.con).toBe('sprites/layers/body/base/main/_con.png');
 });
 
 test('display names become portable Unity asset and Aseprite file names', async () => {

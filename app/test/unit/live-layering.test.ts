@@ -427,7 +427,7 @@ test('exports ship precut source layers and exact integer hip registration only 
 	const p = await fixture();
 	const opts = { engines: ['phaser', 'gdevelop', 'godot', 'unity'] as const, baked: false };
 	const off = await exportFiles(p, { ...opts, engines: ['phaser'] });
-	expect(off.entries.some((f) => f.name.startsWith('action/'))).toBe(false);
+	expect(off.entries.some((f) => f.name.startsWith('sprites/actions/'))).toBe(false);
 	expect(off.errors).toEqual([]);
 	const on = await exportFiles(p, {
 		...opts,
@@ -447,15 +447,19 @@ test('exports ship precut source layers and exact integer hip registration only 
 		cells: Array.from({ length: 4 }, () => ({ x: 0, y: 0 }))
 	});
 	expect(
-		on.entries.filter(({ name }) => name.startsWith('action/')).map(({ name }) => name)
+		on.entries.filter(({ name }) => name.startsWith('sprites/actions/')).map(({ name }) => name)
 	).toEqual([
-		'action/lower/layers/body/base/main/walk.png',
-		'action/upper/layers/body/base/main/slash.png'
+		'sprites/actions/lower/body/base/main/walk.png',
+		'sprites/actions/upper/body/base/main/slash.png'
 	]);
+	expect(m.items.find(({ id }) => id === 'base')?.layers[0].actionSheets).toEqual({
+		lower: { walk: 'sprites/actions/lower/body/base/main/walk.png' },
+		upper: { slash: 'sprites/actions/upper/body/base/main/slash.png' }
+	});
 	expect(m.items.find(({ id }) => id === 'sword')?.layers[0].actionSheets?.upper?.slash).toBe(
-		'layers/main_hand/sword/main/slash.png'
+		'sprites/layers/main_hand/sword/main/slash.png'
 	);
-	const upper = on.entries.find((f) => f.name === 'action/upper/layers/body/base/main/slash.png');
+	const upper = on.entries.find((f) => f.name === 'sprites/actions/upper/body/base/main/slash.png');
 	expect(upper).toBeDefined();
 	const image = await decodePngBytes(upper!.data);
 	expect(image.data[(40 * image.w + 32) * 4 + 3]).toBe(0);
@@ -621,8 +625,8 @@ func verify():
 	doll.set_action_layering(true)
 	ok = ok and doll.play_action("slash", "south") == "layered"
 	ok = ok and doll._action_nodes.size() >= 2
-	ok = ok and doll._action_nodes[0].texture.atlas.resource_path.contains("/action/lower/")
-	ok = ok and doll._action_nodes[1].texture.atlas.resource_path.contains("/action/upper/")
+	ok = ok and doll._action_nodes[0].texture.atlas.resource_path.contains("/sprites/actions/lower/")
+	ok = ok and doll._action_nodes[1].texture.atlas.resource_path.contains("/sprites/actions/upper/")
 	ok = ok and doll.play_action("missing", "south") == "" and doll.is_action_playing()
 	doll.set_action_layering(false)
 	doll.body.frame = 1

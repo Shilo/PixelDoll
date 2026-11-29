@@ -28,11 +28,15 @@ import type {
 } from '../store/manifest.ts';
 import { portablePathId } from './paths.ts';
 
+export const sheetLayerPath = (item: Pick<Item, 'id' | 'slot'>, layer: Pick<Layer, 'id'>) =>
+	[item.slot, item.id, layer.id].map(portablePathId).join('/');
+
 export const sheetPath = (
 	item: Pick<Item, 'id' | 'slot'>,
 	layer: Pick<Layer, 'id'>,
-	anim: string
-) => `layers/${[item.slot, item.id, layer.id, anim].map(portablePathId).join('/')}.png`;
+	anim: string,
+	kind: 'layers' | 'palettes' | 'actions/lower' | 'actions/upper' = 'layers'
+) => `sprites/${kind}/${sheetLayerPath(item, layer)}/${portablePathId(anim)}.png`;
 
 function grid(
 	p: Project,
@@ -113,7 +117,7 @@ export function actionSheets(p: Project, manifest: Manifest, options: ActionShee
 					continue;
 				}
 				const frame = layerFrame(rig, original);
-				const name = `action/${part}/${sheetPath(item, layer, clip)}`;
+				const name = sheetPath(item, layer, clip, `actions/${part}`);
 				const sheet = grid(p, clip, frame, (dir, cell) => {
 					const pose = poses[dir][cell],
 						image = cellImg(p, original, clip, dir, cell);
@@ -229,7 +233,7 @@ export function selfTest() {
 	console.assert(sheetRow(s, 1, 1).data.join() === s.data.slice(24, 48).join(), 'sheetRow');
 	console.assert(
 		sheetPath({ id: 'cape', slot: 'back' }, { id: 'bg' }, 'walk') ===
-			'layers/back/cape/bg/walk.png',
+			'sprites/layers/back/cape/bg/walk.png',
 		'sheetPath'
 	);
 	const big = layerSheet(

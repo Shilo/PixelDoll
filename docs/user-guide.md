@@ -186,8 +186,7 @@ Supported ZIP layouts:
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | Current PixelLab export       | `metadata.json` with its state/frame paths, plus those PNGs. State folders and frame filenames can vary because the metadata maps them. |
 | Older PixelLab frame export   | `metadata.json`, `rotations/<direction>.png`, and optional `animations/<move>/<direction>/frame_<number>.png`.                          |
-| Current PixelDoll export      | Editable `project.json` and original `cells/` images, alongside any engine files. This is PixelDoll's documented open format.           |
-| Older PixelDoll engine export | PixelDoll `manifest.json` and its referenced spritesheets. An arbitrary game-engine ZIP without that manifest is not supported.         |
+| PixelDoll ZIP with editable source | The ZIP contains an editable project and its original cells. Turn on **Include editable PixelDoll source** in Export, or use a character, item, move or outfit menu's **Download ZIP**. |
 
 These layouts may sit inside enclosing folders. Several candidate enclosing character folders are refused rather than guessed. For a PixelLab character with multiple states, choose the **Standing pose**. Device ZIPs and PixelLab link or library imports select all available Moves and compatible States by default. Uncheck anything you don't want. Moves keep their source state's appearance, including any clothes or hair. States containing only standing artwork add no invented animations.
 
@@ -213,7 +212,7 @@ Each character has its own fitted equipment layers. Imported and created charact
 
 Setup supports square 32–256 px humanoid frames with all four cardinal views or saved original views for reconnection. Missing views and empty frames are reported before spending. Little space above the head produces a warning about tall hair or hats, without rejecting a contained body. Imported clothes and hair remain part of the base, and must be described as such. After setup, new equipment uses the shared chroma-key, skeleton posing, quality checks and oversize weapon pipeline; new moves use the existing appearance and camera view. Original clips retain their measured joints; pose adherence is unavailable because those frames have no original requested pose to compare against.
 
-New PixelDoll exports include an editable copy with their original rig, equipment keyframes, layers, colors and outfits. Older exports restore their sheets and outfits; setup can recover the body pose rig, but equipment without its original dressed reference must be made again before it can follow future moves. Unknown or failed setup requests stop for review in **Activity** instead of being sent again after reload.
+Editable PixelDoll ZIPs carry the original rig, equipment keyframes, layers, colors and outfits. If a ZIP contains only game assets, export again with **Include editable PixelDoll source** to reopen it in Studio. Unknown or failed setup requests stop for review in **Activity** instead of being sent again after reload.
 
 ## Delete a character
 
@@ -414,7 +413,10 @@ for larger libraries, export individual character ZIPs. Uncommitted edits outsid
 
 Press **Export** (toolbar), choose an **Export format**, and download the zip. **Engines and frameworks** lists Godot, Unity,
 Phaser, GDevelop and RPG Maker; **Assets** lists Aseprite and PNG + JSON. Export is
-free and runs on your device. Turn on **Include dressed character sheets** to get a ready-made sheet per outfit.
+free and runs on your device. Turn on **Include editable PixelDoll source** to reopen the ZIP in PixelDoll.
+For PNG + JSON, **Include direction strips** adds horizontal PNGs for importers such as GameMaker.
+In Export settings, **Include dressed character sheets** adds a ready-made sheet per outfit and clip.
+Linked project folders publish the same character asset paths and omit editable PixelDoll source.
 
 If some frames or equipment are missing, check **Export notes** for what was left out. Build warnings also appear in
 `Export notes.txt` inside the ZIP and the published Project folder. Accepted artwork findings name the item, move and
@@ -428,7 +430,7 @@ the PNG files go into the characters folder).
 
 Godot includes a native scene, animation resources and an equipment runtime. Unity includes an Editor importer that creates
 a layered prefab, sliced sprites and animation assets; follow its package requirements before importing. Phaser includes
-native atlas data and a Container runtime. GDevelop includes an editable project with registered Sprite frames and an embedded
+a Container runtime that builds atlases from the shared sheets. GDevelop includes an editable project with registered Sprite frames and an embedded
 controller event: open `gdevelop/game.json` and Preview, or follow its README to copy the objects and event into your project.
 These integrations keep the layers synchronized and expose equipment and outfit controls.
 

@@ -1265,7 +1265,10 @@
 			"noZip": "Nenhum ZIP disponível",
 			"readyNotes": "Pronto ·",
 			"seeNotes": "consulte as notas de exportação",
-			"free": "Grátis · inclui uma cópia editável",
+			"editableSource": "Incluir dados editáveis do PixelDoll",
+			"editableSourceHint": "Adiciona as imagens originais e os dados de edição para você reabrir este ZIP no PixelDoll.",
+			"directionStrips": "Incluir faixas por direção",
+			"directionStripsHint": "Adiciona PNGs horizontais para ferramentas de importação como o GameMaker.",
 			"downloadArtwork": "Baixar ZIP com a arte",
 			"downloadSize": "Baixar ZIP · {size} KB",
 			"description": "{name}: {detail}"
@@ -1325,7 +1328,7 @@
 			},
 			"generic": {
 				"sub": "Integração personalizada",
-				"detail": "Folhas e tiras de camadas com tempos dos quadros, pivôs e dados de equipamentos e paletas. Sua engine precisa de código para ler essas regras."
+				"detail": "Folhas de sprites por camada com tempos, pivôs, equipamento e dados de paleta. Seu motor precisa de código para ler essas regras."
 			},
 			"rpgMaker": {
 				"sub": "Folhas de caminhada",
@@ -1595,7 +1598,7 @@
 			"tooManyPixels": "Este personagem tem pixels de imagem demais, contando referências repetidas a quadros. Exporte menos itens ou animações.",
 			"tooManyPixelsStates": "Este personagem tem pixels de imagem demais, contando referências repetidas a quadros. Selecione menos estados ou exporte menos animações.",
 			"multipleFolders": "Este ZIP contém várias pastas de personagem. Escolha um ZIP com uma única pasta de personagem. Estados do PixelLab em um único metadata.json são compatíveis.",
-			"unsupportedArchive": "Este ZIP precisa de um metadata.json do PixelLab ou um project.json do PixelDoll. Pastas de PNGs sem estrutura definida e ZIPs de folhas de sprites precisam de um layout de direções e quadros e ainda não são compatíveis.",
+			"unsupportedArchive": "Este ZIP precisa de um metadata.json do PixelLab ou um project.json do PixelDoll. Pastas de PNGs sem estrutura definida e ZIPs de folhas de sprites precisam de um layout de direções e quadros e ainda não são compatíveis. Para reabrir uma exportação do PixelDoll, ative “Incluir dados editáveis do PixelDoll” antes de baixar.",
 			"incompatible": "O personagem não é compatível: {details}",
 			"noVisibleBase": "O personagem não tem quadros visíveis no corpo base.",
 			"archivePixels": "Este ZIP tem pixels de imagem demais. Exporte um personagem menor ou menos animações.",

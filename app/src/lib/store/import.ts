@@ -235,7 +235,7 @@ export async function readCharacterZip(
 		result = await pixelLab(files, stateId, animationStateIds, poseStateIds);
 	} else
 		throw new LocalizedError(
-			'This ZIP needs PixelLab metadata.json or a PixelDoll project.json. Arbitrary PNG folders and spritesheet ZIPs need a direction and frame layout; they are not supported yet.',
+			'This ZIP needs PixelLab metadata.json or a PixelDoll project.json. To reopen a PixelDoll export, turn on Include editable PixelDoll source before downloading. Arbitrary PNG folders and spritesheet ZIPs need a direction and frame layout.',
 			'import.error.unsupportedArchive'
 		);
 	const errors = validate(result.project);

@@ -112,6 +112,7 @@ async function zipOf({ project, look, record }: DownloadSource, mark: MarkStep) 
 	const r = await buildExport(project, {
 		engine: 'generic',
 		baked: false,
+		includeEditable: true,
 		look,
 		settings,
 		projectData: extra
