@@ -31,6 +31,11 @@ export function jobModelLabel({
 }: Pick<JobRec, 'method' | 'endpoint' | 'params' | 'tag' | 'title'>) {
 	if (method !== 'POST') return;
 	const mode = (params as { mode?: unknown } | null)?.mode;
+	// An item drawn onto a move's view names the model its route runs: Pro redraws it, Inpaint V3 redraws a held one.
+	if (title?.key === 'activity.titleItemView' || title?.key === 'activity.titleItemViews') {
+		if (endpoint === '/edit-animation-v2') return MODEL_NAMES.pro;
+		if (endpoint === '/inpaint-v3') return MODEL_NAMES.inpaintV3;
+	}
 	switch (endpoint) {
 		case '/create-character-v3':
 			// Rig registration reuses V3 to draw the rig, not to make a character the user chose a model for.

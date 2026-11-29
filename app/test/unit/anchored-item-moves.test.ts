@@ -18,6 +18,7 @@ import * as db from '../../src/lib/store/db.ts';
 import { saveItem } from '../../src/lib/store/project.ts';
 import { queue, requestIdentity, type JobRec } from '../../src/lib/pixellab/queue.ts';
 import { sha256 } from '../../src/lib/image/hash.ts';
+import { message } from '../../src/lib/message.ts';
 import type { Req } from '../../src/lib/pixellab/routes.ts';
 
 const ledger = vi.hoisted(() => ({
@@ -150,7 +151,10 @@ test('two-view unrigged imports extend just the chosen sparse move, reusing thei
 	const preview = movePlan(ctx.rec, spec).filter((c) => c.method === 'POST');
 	expect(preview.map((c) => c.path)).toEqual(['/edit-animation-v2', '/edit-animation-v2']);
 	const saved = vi.mocked(saveItem);
-	await animateAnchoredItem(ctx, item, spec.id, spec.dirs!, spec.seed);
+	await animateAnchoredItem(ctx, item, spec.id, spec.dirs!, spec.seed, undefined, {
+		title: (anim, dir) =>
+			message('activity.titleItemView', { item: item.name, move: anim, direction: dir })
+	});
 	expect(saved).toHaveBeenCalledOnce();
 	const result = saved.mock.calls[0][1];
 	expect(result.route).toBe('ea2-anchor');
@@ -170,6 +174,11 @@ test('two-view unrigged imports extend just the chosen sparse move, reusing thei
 		);
 		expect(body.description).toContain('frame 1');
 		expect(call[1]).toMatchObject({ minimumTier: 1 });
+		// Activity names the item, move and view each redraw request draws, not "request 1 of 2".
+		expect(call[1]?.title).toMatchObject({
+			key: 'activity.titleItemView',
+			vars: { item: item.name, move: 'custom_18', direction: 'east' }
+		});
 	}
 	expect(ledger.billed).toBe(2);
 });

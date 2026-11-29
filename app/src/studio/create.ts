@@ -3719,7 +3719,8 @@ async function addMoveUnlocked(
 			await animateAnchoredItem(ctx, it, spec.id, plan.dirs, spec.seed, tick, {
 				savedOnly: spec.reuseItemFrames,
 				plannedDirs: spec.reuseItemFrames ? dirs : undefined,
-				activityScope: spec.activityScope
+				activityScope: spec.activityScope,
+				title: itemTitle(ctx.rec.manifest, it)
 			}).catch(partialSaved);
 		else if (spec.itemMethod === 'sheet') {
 			const review = await sheetItemMove(ctx, it, spec.id, plan.dirs, spec.seed, spec.itemSheet!, {

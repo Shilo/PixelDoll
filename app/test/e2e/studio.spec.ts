@@ -11075,9 +11075,23 @@ test('move review gates item selection and shows live estimates without spending
 		});
 	await seedReview(75);
 	await reloadStudio(page);
+	// A finished move waiting for its review stays in Activity and opens from there.
+	await page.evaluate(async () => {
+		const statePath = '/src/studio/state.svelte.ts';
+		(await import(statePath)).ui.sheet = 'activity';
+	});
+	const pendingWork = page
+		.getByRole('dialog', { name: 'Activity', exact: true })
+		.getByRole('region', { name: 'Pending work' });
+	await expect(pendingWork.locator('li').filter({ hasText: /^Walk/ })).toContainText(
+		'Ready to review'
+	);
+	await pendingWork.getByRole('button', { name: /^Open Walk/ }).click();
+	const review = page.getByRole('dialog', { name: 'Review move', exact: true });
+	await expect(review).toBeVisible();
+	await review.getByRole('button', { name: 'Close', exact: true }).click();
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: /Walk Review move/ }).click();
-	const review = page.getByRole('dialog', { name: 'Review move', exact: true });
 	await review.getByText('Quality notes', { exact: true }).click();
 	await expect(review.getByText(/silhouette bottom differs up to 4 px/)).toBeVisible();
 	await review.getByRole('button', { name: /^Review Skeleton V3.*~/ }).click();

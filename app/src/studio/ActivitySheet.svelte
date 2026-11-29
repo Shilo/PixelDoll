@@ -36,7 +36,8 @@
 		cleanUp,
 		toast,
 		canReturnToCreator,
-		returnToCreator
+		returnToCreator,
+		openMoveReview
 	} from './state.svelte.ts';
 	async function clear() {
 		let n: Awaited<ReturnType<typeof cleanUp>>;
@@ -98,8 +99,16 @@
 	const setupPending = $derived(settingUp.spec && !settingUp.done ? settingUp.spec : null);
 	// Every unsaved item draft: running ones, and stopped or reviewable ones that hold their slot until kept or discarded.
 	const generatingItems = $derived(gens.filter((gen) => !gen.draft.acceptedAt));
+	// A finished move waiting for its review on the open character stays here until it is saved or discarded.
+	const moveReviews = $derived(
+		Object.values(store.moveReviews).filter(
+			(candidate) =>
+				!(movingPending && moving.projectId === doc.id && movingPending.id === candidate.spec.id)
+		)
+	);
 	const flowsPending = $derived(
 		creatingPending.length ||
+			moveReviews.length ||
 			movingPending ||
 			setupPending ||
 			generatingItems.length ||
@@ -249,6 +258,13 @@
 							() => void openWork('move', moving.projectId)
 						)}
 					{/if}
+					{#each moveReviews as candidate (candidate.spec.id)}
+						{@render workRow(
+							`${jobName(doc.id, candidate.spec)} · ${characterName(doc.id)}`,
+							t('activity.readyToReview'),
+							() => openMoveReview(candidate.spec.id)
+						)}
+					{/each}
 					{#if setupPending}
 						{@render workRow(
 							`${t('activity.characterSetup')} · ${characterName(setupPending.projectId)}`,

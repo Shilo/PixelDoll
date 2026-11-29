@@ -185,6 +185,8 @@ export interface Draft {
 	log: (string | LoggedMessage)[];
 	acceptedAt?: string;
 	activityScope?: string;
+	/** Each call's Activity title, when the call draws one view of a move (else "request k of n"). */
+	titles?: Message[];
 }
 export interface ItemResult {
 	cells: CellOut[];
@@ -824,11 +826,13 @@ async function submit(d: Draft, k: number, ctx: RigCtx, signal?: AbortSignal): P
 		await queue.enqueue(req, {
 			signal,
 			label,
-			title: message('activity.titleItemCall', {
-				name: d.spec.name,
-				index: k + 1,
-				total: d.calls.length
-			}),
+			title:
+				d.titles?.[k] ??
+				message('activity.titleItemCall', {
+					name: d.spec.name,
+					index: k + 1,
+					total: d.calls.length
+				}),
 			tag: d.activityScope ? 'studio-move' : 'm3',
 			activityScope: d.activityScope,
 			minimumTier: draftMinimumTier(d, ctx.rec.manifest.rig)
@@ -1880,7 +1884,12 @@ export async function animateAnchoredItem(
 	dirs: DirectionName[],
 	seed: number,
 	onCall: () => void = () => {},
-	options: { savedOnly?: boolean; plannedDirs?: DirectionName[]; activityScope?: string } = {}
+	options: {
+		savedOnly?: boolean;
+		plannedDirs?: DirectionName[];
+		activityScope?: string;
+		title?: ItemViewTitle;
+	} = {}
 ) {
 	const rig = ctx.rec.manifest.rig;
 	const calls = planAnchoredMove(rig, item, anim, options.plannedDirs ?? dirs)
@@ -1917,7 +1926,14 @@ export async function animateAnchoredItem(
 			dirs
 		},
 		calls,
-		log: []
+		log: [],
+		...(options.title
+			? {
+					titles: calls.map((call) =>
+						options.title!(anim, call.reference.cell.split('/')[1] as DirectionName)
+					)
+				}
+			: {})
 	};
 	if (options.savedOnly)
 		await Promise.all(

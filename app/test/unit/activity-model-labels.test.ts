@@ -19,6 +19,15 @@ test('Activity names the real model each recorded route ran on and preserves unk
 	expect(label('/edit-animation-v2', {}, 'studio-appearance')).toBe('Pro');
 	expect(label('/edit-image-pixen')).toBe('Pixen');
 	expect(label('/edit-animation-v2', {}, 'studio-item')).toBeUndefined();
+	// An item redrawn on a move's view names the model its route runs.
+	const view = message('activity.titleItemView', { item: 'Cap', move: 'Idle', direction: 'South' });
+	for (const [endpoint, model] of [
+		['/edit-animation-v2', 'Pro'],
+		['/inpaint-v3', 'Inpaint V3']
+	])
+		expect(
+			jobModelLabel({ method: 'POST', endpoint, params: {}, tag: 'studio-move', title: view })
+		).toBe(model);
 	for (const key of ['activity.titleRegistering', 'activity.titleSetup'] as const)
 		expect(
 			jobModelLabel({
