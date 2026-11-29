@@ -1905,7 +1905,7 @@
 		margin-block: 0;
 		column-gap: 6px;
 	}
-	.wardrobe-section-head[data-slot-head] .bu-section-count {
+	.wardrobe-section-head .bu-section-count:not(.not-shown-count) {
 		padding-inline-end: 8px;
 	}
 	.wardrobe-section-head .section-action {

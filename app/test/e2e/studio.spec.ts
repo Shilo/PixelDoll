@@ -2222,6 +2222,11 @@ test.describe('Wardrobe favorites', () => {
 		await expect(tiles).toHaveCount(2);
 		await expect(section(page, 'Head')).toBeVisible();
 		await expect(section(page, 'Hair')).toBeVisible();
+		const headHeader = section(page, 'Head').getByRole('button', { name: 'Head', exact: true });
+		const headCount = headHeader.locator('.bu-section-count [aria-hidden]');
+		const headBox = (await headHeader.boundingBox())!;
+		const countBox = (await headCount.boundingBox())!;
+		expect(headBox.x + headBox.width - countBox.x - countBox.width).toBeGreaterThanOrEqual(8);
 		await search.fill('wizard');
 		await expect(hair).toHaveCount(0);
 		await expect(search).toHaveAttribute('placeholder', 'Search favorites (2)');
@@ -2307,20 +2312,48 @@ test.describe('Wardrobe favorites', () => {
 		await removeFavorite.press('Escape');
 		await expect(hatHeader).toBeFocused();
 
+		await hatHeader.press('Shift+F10');
+		await expect(removeFavorite).toBeVisible();
+		await removeFavorite.press('Escape');
+		await expect(hatHeader).toBeFocused();
+
 		const headerBox = (await hatHeader.boundingBox())!;
 		const touch = await context.newCDPSession(page);
+		const menu = page.locator('[role="menu"][aria-label="Actions for Wizard hat"]');
+		await menu.evaluate((element) => {
+			element.setAttribute('data-test-opens', '0');
+			element.addEventListener('beforetoggle', (event) => {
+				if ((event as ToggleEvent).newState === 'open') {
+					const count = Number(element.getAttribute('data-test-opens'));
+					element.setAttribute('data-test-opens', String(count + 1));
+				}
+			});
+		});
+		const point = { x: headerBox.x + headerBox.width / 2, y: headerBox.y + headerBox.height / 2 };
 		await touch.send('Input.dispatchTouchEvent', {
 			type: 'touchStart',
-			touchPoints: [{ x: headerBox.x + headerBox.width / 2, y: headerBox.y + headerBox.height / 2 }]
+			touchPoints: [point]
 		});
 		try {
 			await expect(removeFavorite).toBeVisible();
 		} finally {
 			await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-			await touch.detach();
 		}
 		await expect(removeFavorite).toBeVisible();
+		await expect(menu).toHaveAttribute('data-test-opens', '1');
 		await removeFavorite.press('Escape');
+		await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+		try {
+			await touch.send('Input.dispatchTouchEvent', {
+				type: 'touchMove',
+				touchPoints: [{ ...point, y: point.y - 45 }]
+			});
+		} finally {
+			await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+			await touch.detach();
+		}
+		await expect.poll(() => colorsList.evaluate((list) => list.scrollTop)).toBeGreaterThan(0);
+		await expect(menu).toHaveAttribute('data-test-opens', '1');
 		await filter.click();
 
 		await vestColor.click({ button: 'right' });
