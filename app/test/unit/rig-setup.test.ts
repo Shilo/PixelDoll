@@ -22,6 +22,8 @@ import {
 import { DIRECTIONS, cellHash, validateRig, type Keypoint } from '../../src/lib/rig/rig.ts';
 import { riderContact } from '../../src/studio/experience/mounts.ts';
 import { flipSkeleton } from '../../src/lib/rig/skeleton.ts';
+import { editStandingJoints, moveJoint, standingJointViews } from '../../src/lib/rig/joint-edit.ts';
+import type { StoredProject } from '../../src/lib/store/project.ts';
 import { flipH, planDirections } from '../../src/lib/rig/mirror.ts';
 import { paddedPoses, poseBatches, rawClip } from '../../src/lib/rig/clips.ts';
 import { itemRoute, padOf, planItem, posable } from '../../src/lib/items/items.ts';
@@ -70,6 +72,60 @@ async function source() {
 		)
 	).project;
 }
+
+test('standing corrections update fitting for matching artwork and its mirror without rewriting generated poses', async () => {
+	const { manifest } = await source();
+	const { rig } = manifest;
+	const body = manifest.items.find((item) => item.id === rig.baseItem)!.layers[0].cells!;
+	const image = body.default.east![0]!;
+	const points = pose().map((point) => ({ ...point, depth: 123, z_index: -1 }));
+	rig.rest = { east: { image, keypoints: points } };
+	rig.directions = [{ id: 'east' }, { id: 'west', mirrorOf: 'east' }];
+	const standing = rig.animations.find(({ id }) => id === 'default')!;
+	standing.sources = { east: importedClipSource(image, [points], [], true) };
+	const move = rig.animations.find(({ id }) => id === 'walk')!;
+	move.sources = {
+		east: { route: 'skeleton-v3', reference: image, keypoints: [points], provenance: [] }
+	};
+	const original = fromApi(points, rig.cell);
+	const record: StoredProject = {
+		id: 'rig-test',
+		savedAt: '',
+		manifest,
+		skeletons: { 'default/east/0': { ...original, NECK: { x: 29, y: 18, z: 1 } } }
+	};
+	expect(standingJointViews(rig).map(({ id, source }) => [id, source])).toEqual([
+		['east', 'east'],
+		['west', 'east']
+	]);
+	const edited = moveJoint(points, 'RIGHT ARM', { x: 30 / rig.cell.w, y: 0.75 });
+	const after = editStandingJoints(record, { east: edited });
+	const next = after.manifest.rig;
+	expect(next.rest!.east!.keypoints).toEqual(edited);
+	expect(next.animations.find(({ id }) => id === 'default')?.sources?.east).toMatchObject({
+		keypoints: [edited],
+		measured: [edited]
+	});
+	expect(next.animations.find(({ id }) => id === 'walk')).toEqual(move);
+	expect(after.skeletons?.['default/east/0'].NECK).toEqual({ x: 29, y: 18, z: 1 });
+	expect(next.anchors?.hand_r?.default?.east).toEqual([[30, 60]]);
+	expect(next.anchors?.hand_r?.default?.west).toEqual([[50, 60]]);
+	expect(next.anchors?.neck).toEqual(rig.anchors?.neck);
+	expect(after.manifest.items).toEqual(manifest.items);
+	expect(next.baseHash).toBe(rig.baseHash);
+	expect(rig.rest.east?.keypoints).toEqual(points);
+	expect(() => editStandingJoints(record, { west: edited })).toThrow(/Review the standing joints/);
+	expect(() => editStandingJoints(record, { east: edited.slice(1) })).toThrow(
+		/Review the standing joints/
+	);
+	expect(moveJoint(points, 'RIGHT ARM', { x: -10, y: 2 })).toContainEqual({
+		label: 'RIGHT ARM',
+		x: 0,
+		y: 1,
+		depth: 123,
+		z_index: -1
+	});
+});
 
 test('standing recovery rejects alternatives that retain any of the failed images', async () => {
 	const project = await source();
