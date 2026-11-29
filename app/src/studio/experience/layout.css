@@ -900,16 +900,17 @@
 }
 .item-tile {
 	--tile-padding: 4px;
-	--tile-caption-line: 14px;
+	--tile-caption-line: 13.5px;
+	--tile-caption-gap: 2px;
 	--tile-caption-surface: var(--bu-surface);
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	grid-template-rows: var(--wardrobe-art-size) var(--tile-caption-line);
 	justify-items: center;
-	gap: 2px;
+	gap: var(--tile-caption-gap);
 	width: 100%;
 	padding: var(--tile-padding);
-	font-size: 11px;
+	font-size: 10px;
 }
 .item-tile[aria-pressed='true'] {
 	--tile-caption-surface: var(--bu-selected);
@@ -924,19 +925,19 @@
 	width: 100%;
 	line-height: var(--tile-caption-line);
 }
-/* Only the part of the caption that grows above its reserved line needs a scrim. */
+/* The fade covers only the intersection of the caption and the art box. */
 .tile-caption::before {
 	content: '';
 	position: absolute;
 	z-index: -1;
 	pointer-events: none;
-	inset: -5px 0 auto;
-	height: max(0px, 2 * (100% - var(--tile-caption-line)));
+	inset: 0 0 auto;
+	height: max(0px, 100% - var(--tile-caption-line) - var(--tile-caption-gap));
 	background: linear-gradient(
 		to bottom,
 		transparent,
-		var(--tile-caption-surface) 24%,
-		var(--tile-caption-surface) 62%,
+		var(--tile-caption-surface) 18%,
+		var(--tile-caption-surface) 76%,
 		transparent
 	);
 }

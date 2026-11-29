@@ -112,7 +112,7 @@ components:
     textColor: "{colors.text}"
     rounded: "{rounded.control}"
     padding: "4px"
-    height: "104px"
+    height: "103.5px"
   item-tile-selected:
     textColor: "{colors.accent}"
     rounded: "{rounded.control}"
@@ -229,8 +229,8 @@ A warm neutral palette (charcoal and parchment) with one bronze accent and four 
 - **Character size.** The largest whole-device-pixel scale that fills 75% of the free stage height (header to playback bar) on Customize and about 60% on Characters, at most 62% of the stage width. The feet sit 14px above the playback bar in every view.
 - **Bottom sheet.** Phones (760px wide or less) and portrait tablets (1024px wide or less) use a bottom sheet of `clamp(45% of the height, 240px, height - 250px)` with a decorative handle, and the view tabs float under the bar as an icon row. On Characters the cast list starts at 60% of the height. Short landscape (540px tall or less) keeps the side rail. A phone too short for a 200px sheet (a phone held sideways) moves the panel beside the stage when a 200px stage still fits; otherwise the sheet keeps 200px when the stage still fits above it, and hides until the window grows when it does not (never a 1-199px sheet).
 - **Panel.** Full-width underline tabs Wardrobe, Colors, Outfits and Moves, with no title rows below them. Wardrobe and Colors are each one continuous list with sticky section headers; Outfits ends with a "Save current look" row and Moves with "Add a move".
-- **Equipment grid.** At most four columns of tiles at least 88px wide (92px in the bottom sheet), 104px tall, with 8px gaps.
-- **Wardrobe tile captions.** The tile has 4px padding and a 78px square art box. An 11px caption with 14px line height sits 2px below the art. Names wrap up to two lines and align to the same bottom edge. The upper line extends 12px over the art with a fade based on the tile's theme. Draft tiles and items with active jobs place their status on the upper line.
+- **Equipment grid.** At most four columns of tiles at least 88px wide (92px in the bottom sheet), 103.5px tall, with 8px gaps.
+- **Wardrobe tile captions.** The tile has 4px padding and a 78px square art box. A 10px caption with 13.5px line height sits 2px below the art. Names wrap up to two lines and align to the same bottom edge. The upper line extends 11.5px over the art. The themed fade covers that overlap. Draft tiles and items with active jobs place their status on the upper line.
 - **New character.** A full-screen form: four columns on wide desktop (size guide, appearance, body geometry, directions), three at 1250px, two at 1000px, stacked on phones. Cost and Create stay in the action footer.
 - **Key scene breakpoints:** 360, 400, 600, 760, 900, 1000, 1024 (portrait), 1100 and 1920px wide; 540px tall. The creator also uses 1250px wide and 500px tall.
 - **Spacing rhythm.** Bronze steps of 4, 8, 12, 16, 20, 24 and 32px, with gaps of 8 to 16px inside panels.

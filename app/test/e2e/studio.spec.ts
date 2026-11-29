@@ -588,7 +588,7 @@ async function expectGenerationTileGeometry(tile: Locator, running = true) {
 			}
 		};
 	});
-	expect(bounds.height).toBe(104);
+	expect(bounds.height).toBe(103.5);
 	expect(bounds.height).toBe(bounds.emptyHeight);
 	expect(bounds.width).toBeCloseTo(bounds.emptyWidth, 1);
 	expect(bounds.draftArtSize).toEqual(running ? [12, 12] : bounds.artSize);
@@ -6490,6 +6490,7 @@ test('long item and outfit names leave wardrobe controls inside the desktop side
 				lines: text.height / parseFloat(getComputedStyle(label).lineHeight),
 				lineHeight: parseFloat(getComputedStyle(label).lineHeight),
 				fadeHeight: parseFloat(getComputedStyle(caption, '::before').height),
+				fadeTop: parseFloat(getComputedStyle(caption, '::before').top),
 				clearance: text.top - art.bottom,
 				height: box.height,
 				artSize: [art.width, art.height],
@@ -6500,10 +6501,11 @@ test('long item and outfit names leave wardrobe controls inside the desktop side
 	});
 	expect(tileLayout.item.lines).toBe(2);
 	expect(tileLayout.empty.lines).toBe(1);
-	expect(tileLayout.item.lineHeight).toBe(14);
-	expect(tileLayout.item.clearance).toBe(-12);
+	expect(tileLayout.item.lineHeight).toBe(13.5);
+	expect(tileLayout.item.clearance).toBe(-11.5);
 	expect(tileLayout.empty.clearance).toBe(2);
-	expect(tileLayout.item.fadeHeight).toBeGreaterThan(0);
+	expect(tileLayout.item.fadeTop).toBe(0);
+	expect(tileLayout.item.fadeHeight).toBe(-tileLayout.item.clearance);
 	expect(tileLayout.empty.fadeHeight).toBe(0);
 	expect(tileLayout.item.height).toBe(tileLayout.empty.height);
 	expect(tileLayout.item.artSize).toEqual(tileLayout.empty.artSize);
