@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Character mount research · PixelDoll</title>
+    <link rel="stylesheet" href="viewer.css" />
+    <script defer src="scene.js"></script>
+    <script defer src="viewer.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Character mount research</h1>
+        <p>
+          Compare a single mount layer with parts drawn around the rider. Both
+          views use the same source pixels and seat.
+        </p>
+      </header>
+      <div class="controls">
+        <label
+          >Scene
+          <select id="scene" disabled>
+            <option value="south">South foreground</option>
+            <option value="trot">East trot</option>
+            <option value="flight">East flight</option>
+            <option value="turn">Standing turn</option>
+          </select>
+        </label>
+        <label
+          >Flat rider order
+          <select id="order" disabled>
+            <option value="above">Above mount</option>
+            <option value="below">Below mount</option>
+          </select>
+        </label>
+        <label class="guides"
+          ><input id="guides" type="checkbox" checked disabled /> Show
+          guides</label
+        >
+      </div>
+      <section class="comparison" aria-label="Synchronized pixel comparisons">
+        <figure>
+          <figcaption>Flat mount layer</figcaption>
+          <canvas
+            width="128"
+            height="128"
+            id="flat"
+            role="img"
+            aria-label="The mount drawn as one layer"
+          ></canvas>
+        </figure>
+        <figure>
+          <figcaption>Authored front and back</figcaption>
+          <canvas
+            width="128"
+            height="128"
+            id="split"
+            role="img"
+            aria-label="The mount drawn in layers around the rider"
+          ></canvas>
+        </figure>
+      </section>
+      <div class="playback" role="group" aria-label="Timeline">
+        <button id="play" type="button" disabled>Play</button>
+        <button id="step" type="button" disabled>Next frame</button>
+        <button id="takeoff" type="button" disabled>Take off</button>
+        <button id="landing" type="button" disabled>Land</button>
+        <output id="frame" aria-live="off">Loading source art…</output>
+      </div>
+      <p id="error" role="alert" hidden></p>
+      <p id="evidence">
+        The owl’s face covers the rider’s waist in the original South pilot.
+      </p>
+      <footer>
+        <span>Offline research prototype</span>
+        <a href="README.md">Research notes and pixel checks</a>
+      </footer>
+    </main>
+  </body>
+</html>
