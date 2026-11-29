@@ -156,6 +156,8 @@ mod tests {
             ProtocolVersion::LATEST,
             ProtocolVersion::V_2025_11_25,
             ProtocolVersion::V_2025_06_18,
+            ProtocolVersion::V_2025_03_26,
+            ProtocolVersion::V_2024_11_05,
         ] {
             timeout(std::time::Duration::from_secs(5), async {
                 let (client, server) = duplex(MAX_STDIO_LINE);

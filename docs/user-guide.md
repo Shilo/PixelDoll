@@ -15,7 +15,7 @@ Desktop PixelDoll has its own local library. To bring over characters from the w
 
 For phone access, first try a PixelDoll tool on the Windows host. Then connect to that host's Claude Code session with Claude Remote Control, or pair the ChatGPT mobile app with the host for Codex. Keep the host online and use PixelDoll on the host to approve spending. [Phone setup](agent-integration.md#use-your-phone-through-the-desktop-host)
 
-To stop access, choose **Disconnect** in **Connect AI apps** and remove any entries you added by hand. Before uninstalling, back up any desktop characters you want to keep. Uninstall **PixelDoll** from Windows **Settings > Apps > Installed apps**. The installer is designed to clean up registrations it owns. [Desktop verification status](known-issues.md#desktop-app-and-mcp)
+To stop access, choose **Disconnect** in **Connect AI apps** and remove any entries you added by hand. Before uninstalling, back up any desktop characters you want to keep. Uninstall **PixelDoll** from Windows **Settings > Apps > Installed apps**. If a client is still using the companion, close that client session and retry. If **Disconnect** shows an owned configuration needs attention, remove its `pixeldoll` entry in the affected app and retry uninstall. [Desktop verification status](known-issues.md#desktop-app-and-mcp)
 
 ## Try the demo
 
