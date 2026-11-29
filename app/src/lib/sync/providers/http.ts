@@ -7,7 +7,9 @@ export interface Transport {
 	sleep: (ms: number) => Promise<void>;
 }
 export const browserTransport: Transport = {
-	fetch: (...args) => fetch(...args),
+	// A stalled cloud request must release the cross-tab sync lock. Allow time for artwork uploads.
+	fetch: (input, init) =>
+		fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(120_000) }),
 	sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 };
 
