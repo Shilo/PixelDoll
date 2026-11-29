@@ -562,7 +562,7 @@ export class Paperdoll<G extends PaperdollGame = PaperdollGame> {
 `;
 
 export const phaserAeRuntime = {
-	revision: 1,
+	revision: 2,
 	files: [
 		{ name: 'paperdoll.js', data: PAPERDOLL_AE_JS },
 		{ name: 'paperdoll.d.ts', data: PAPERDOLL_AE_DTS },
