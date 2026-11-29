@@ -241,7 +241,12 @@
 					label: 'modelPicker.title',
 					...pickerSearch('move')
 				},
-				{ id: 'move-frames', label: 'moveSheet.frames', terms: ['creationSettings.automatic'] }
+				{ id: 'move-frames', label: 'moveSheet.frames', terms: ['creationSettings.automatic'] },
+				{
+					id: 'item-drawing',
+					label: 'modelPicker.itemMoveSettingsTitle',
+					...pickerSearch('itemMove')
+				}
 			]
 		},
 		{
