@@ -15,6 +15,9 @@ import { LABELS, hasAll } from '../lib/rig/poses.ts';
 import { mirrorPartner } from '../lib/rig/mirror.ts';
 import {
 	canPose,
+	canAnchor,
+	canPoseItem,
+	clipKeypoints,
 	itemPoseGens,
 	itemDrawingFor,
 	itemSheetLayout,
@@ -22,6 +25,7 @@ import {
 	planAnchoredMove,
 	planGens,
 	planItem,
+	repairGridPlan,
 	type Method
 } from '../lib/items/items.ts';
 import { requireSlot } from '../lib/items/slots.ts';
@@ -41,6 +45,7 @@ import {
 	extendable,
 	IMPORTED_MOTION,
 	isAuthoredAction,
+	itemJointHashes,
 	moveEstimate,
 	moveFrames
 } from './movePricing.ts';
@@ -94,7 +99,7 @@ export interface CostCharacter {
 	states: StateRoute[];
 	addedState: AddedStateRoute;
 	moveModel: MoveAnimationModel;
-	/** Settings > Creation > Moves: how items are drawn on a move without its own choice. */
+	/** Settings > Creation > Moves: the fitting choice used to price new work. */
 	itemDrawing: ItemDrawing;
 	spent: RecordedCost;
 }
@@ -609,18 +614,12 @@ export function characterCost(c: CostCharacter, inputs: CostInputs): CostResult 
 		});
 		return planGens(plan, { w: rig.cell.w + 2 * pad, h: rig.cell.h + 2 * pad });
 	};
-	// Fitting to a move follows itemDrawingFor. A design not made yet is priced as the item it will be: the Items method's
-	// route on the standing views, with a held layer padded when it is posed. No pixels exist here, so a sheet is planned with
-	// whole frames as its cells: a real crop is never larger, so it never costs more, and a move whose whole-frame sheet
-	// does not fit is planned on the anchored route the offer may fall back to.
+	// Forecast grouped redraw on whole frames. The actual offer can measure a smaller crop.
 	const sheetCell = rig.cell;
-	const fitMethod = (item: Item, index: number, dirs: DirectionName[]): Method | 'sheet' => {
-		const move =
-			index < c.moves.length
-				? original.rig.animations.find((a) => a.id === c.moves[index].id)
-				: undefined;
+	const fitCost = (item: Item, index: number, dirs: DirectionName[]) => {
 		const method = methodOf(item),
-			pad = padOf(requireSlot(original, item.slot), method, rig.cell);
+			slot = requireSlot(original, item.slot),
+			pad = padOf(slot, method, rig.cell);
 		const made: Item = item.route
 			? item
 			: {
@@ -640,9 +639,48 @@ export function characterCost(c: CostCharacter, inputs: CostInputs): CostResult 
 				};
 		const frames = framesOf(index);
 		const sheet = { anim: specAt(index).id, cell: sheetCell, frames };
-		if (itemDrawingFor(m, made, move, c.itemDrawing, dirs, sheet) === 'sheet') return 'sheet';
-		if (!posable) return 'anchor';
-		return itemDrawingFor(m, made, move, c.itemDrawing) === 'anchor' ? 'anchor' : 'skel';
+		if (itemDrawingFor(m, made, c.itemDrawing, dirs, sheet) === 'sheet')
+			return itemSheetLayout(sheetCell, dirs.length, frames)!.gens;
+		const saved = savedMoveAt(index),
+			anim = sheet.anim;
+		return dirs.reduce((sum, dir) => {
+			const missing = !!saved && !setupFirst && !clipKeypoints(original.rig, saved.id, dir);
+			const reuse =
+				posable &&
+				((setupFirst && c.itemDrawing === 'skeleton') ||
+					itemDrawingFor(m, made, c.itemDrawing, [dir]) === 'skeleton' ||
+					(slot.class !== 'held' && !canAnchor(m, made, [dir]) && canPoseItem(m, made, [dir])));
+			if (reuse && (!missing || slot.class === 'held'))
+				return (
+					sum +
+					itemPoseGens(rig, item, anim, frames, [dir], original) +
+					(missing ? itemJointHashes(original, { id: saved.id, dirs: [dir] }).length * EST : 0)
+				);
+			if (slot.class === 'held')
+				return (
+					sum +
+					repairGridPlan(made.layers[0]?.cell ?? rig.cell, frames).reduce(
+						(total, batch) => total + batch.gens,
+						0
+					) +
+					(missing ? itemJointHashes(original, { id: saved.id, dirs: [dir] }).length * EST : 0)
+				);
+			return (
+				sum +
+				planGens(
+					planAnchoredMove(
+						rig,
+						{
+							standing,
+							dressed: { [dir]: 'sha256:cost' }
+						},
+						anim,
+						[dir]
+					),
+					rig.cell
+				)
+			);
+		}, 0);
 	};
 	const fitCache = new Map<string, number>();
 	const fit = (item: Item, index: number, dirs: DirectionName[]) => {
@@ -651,25 +689,7 @@ export function characterCost(c: CostCharacter, inputs: CostInputs): CostResult 
 		const key = `${item.id}|${move}|${dirs.join()}`;
 		let gens = fitCache.get(key);
 		if (gens === undefined) {
-			const anim = specAt(index).id,
-				method = fitMethod(item, index, dirs);
-			gens =
-				method === 'sheet'
-					? itemSheetLayout(sheetCell, dirs.length, framesOf(index))!.gens
-					: method === 'anchor'
-						? planGens(
-								planAnchoredMove(
-									rig,
-									{
-										standing,
-										dressed: Object.fromEntries(dirs.map((d) => [d, 'sha256:cost' as const]))
-									},
-									anim,
-									dirs
-								),
-								rig.cell
-							)
-						: itemPoseGens(rig, item, anim, framesOf(index), dirs, original);
+			gens = fitCost(item, index, dirs);
 			fitCache.set(key, gens);
 		}
 		return gens;

@@ -710,9 +710,14 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 		buffer: archive
 	});
 	await expect(copy.locator('.workspace-banner')).toBeVisible();
-	// A backup carries no view: open Workspace Alpha in Top-down the way a person would.
-	await copy.getByRole('button', { name: /^Workspace Alpha / }).click();
-	await copy.getByRole('button', { name: 'Customize Workspace Alpha', exact: true }).last().click();
+	// A backup carries no view. Select Workspace Alpha if the copy opened on a different character.
+	const characters = copy.getByRole('complementary', { name: 'Your characters', exact: true });
+	const alpha = characters.getByRole('button', { name: /^Workspace Alpha / });
+	await expect(characters.getByRole('button', { name: /^Customize / })).toBeEnabled();
+	await expect(alpha).toBeVisible();
+	if ((await alpha.getAttribute('aria-pressed')) === 'false') await alpha.click();
+	await expect(alpha).toHaveAttribute('aria-pressed', 'true');
+	await characters.getByRole('button', { name: 'Customize Workspace Alpha', exact: true }).click();
 	await copy
 		.getByRole('group', { name: 'Character view', exact: true })
 		.getByRole('button', { name: 'Top-down', exact: true })

@@ -44,6 +44,7 @@ const mockAccount = vi.hoisted(() => ({ key: '', balance: null as Balance | null
 vi.mock('../../src/studio/audio.svelte.ts', () => ({ playAudioCue: mocks.playAudioCue }));
 vi.mock('../../src/studio/create.ts', () => ({
 	createCharacter: mocks.create,
+	nameActivityScope: () => {},
 	addMove: mocks.move,
 	itemMoveReviewMatches: (manifest: Manifest, spec: MoveSpec) => {
 		if (!spec.itemReview) return !spec.reviewedMoveItems;
@@ -482,6 +483,38 @@ test('a paid step failure keeps its review across a reload', async () => {
 	await s.resumeMove();
 	expect(s.moving.error).toBeInstanceOf(paid.PaidStepError);
 	expect((s.moving.error as InstanceType<typeof paid.PaidStepError>).paid).toEqual(step);
+});
+
+test('a terminal request keeps its ledger ID and translation across a reload without adding a paid step', async () => {
+	const { RequestStoppedError } = await import('../../src/lib/pixellab/paid-results.ts');
+	const key = 'itemRoute.errors.poseStopped',
+		vars = { item: 'Cape', state: message('activity.state.failed') },
+		recordId = 'pose-request';
+	mocks.move.mockRejectedValueOnce(new RequestStoppedError('Pose stopped', key, vars, recordId));
+	const first = await import('../../src/studio/state.svelte.ts');
+	await first.startMove('project', { id: 'cast', frames: 8, items: ['cape'], seed: 1 });
+	const stored = mocks.put.mock.calls.findLast(
+		([, , record]) => (record as { status?: string }).status === 'failed'
+	)![2];
+	expect(stored).toMatchObject({ message: { key, vars }, requestRecordId: recordId });
+	expect(stored).not.toHaveProperty('paid');
+	vi.resetModules();
+	const { RequestStoppedError: Restored } = await import('../../src/lib/pixellab/paid-results.ts');
+	const state = await import('../../src/studio/state.svelte.ts');
+	mocks.get.mockImplementation(async (_store, id) => (id === 'studio-move' ? stored : undefined));
+	await state.resumeMove();
+	expect(state.moving.error).toBeInstanceOf(Restored);
+	expect(state.moving.error).toMatchObject({ recordId, translation: { key, vars } });
+});
+
+test('an empty quick fit explains why it cannot queue without asking for a key', async () => {
+	const state = await import('../../src/studio/state.svelte.ts');
+	state.doc.id = 'project';
+	state.ui.sheet = 'inspect';
+	state.queueQuickFit('project', 'walk', [], 0);
+	expect(state.ui.toast).toMatchObject({ key: 'itemGeneration.noneAvailable' });
+	expect(state.ui.sheet).toBe('inspect');
+	expect(state.moving.queued).toHaveLength(0);
 });
 
 test('any translated move failure keeps its code across a reload, so recovery never reads its English', async () => {

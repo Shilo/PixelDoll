@@ -156,15 +156,7 @@
 		"storageUnavailable": "Tarayıcı depolaması kullanılamıyor. Bu seçimler kaydedilemez.",
 		"saveFailed": "Bu seçim kaydedilemedi. Tekrar deneyin.",
 		"incompatible": "Kare sayısını Otomatik olarak ayarlayın veya yeni modelin desteklediği bir sayı seçin.",
-		"framesHelp": "Kullanılabilir kare sayıları karakterin tuval boyutuna bağlıdır.",
-		"methodHelp": "Destekleniyorsa {pose}, aksi takdirde {edit} kullanılır.",
-		"itemDrawing": "Animasyonlardaki eşyalar",
-		"itemDrawingHelp": "Animasyon karelerine çizmek eşyaları animasyonun kendi çizimine uydurur. Ayrı bir gövdeye poz vermek eşyaları ayrı canlandırır, bu yüzden birkaç piksel kayabilirler. Tüm görünümleri tek seferde çizmek poz vermekten pahalı, animasyon karelerine çizmekten ucuzdur ve sonucu kaydetmeden önce incelersiniz. 80 ile 128 px arası, dört yönlü karakterlerin giydiği eşyalar için uygundur; diğer eşyalar animasyon karelerine çizilir, elde tutulan eşyalara poz verilir.",
-		"itemDrawings": {
-			"anchor": "Animasyon karelerine çiz",
-			"skeleton": "Ayrı bir gövdeye poz ver",
-			"sheet": "Tüm görünümleri tek seferde çiz"
-		}
+		"framesHelp": "Kullanılabilir kare sayıları karakterin tuval boyutuna bağlıdır."
 	},
 	"settings": {
 		"mountPreviewPlay": "Binek önizlemesini oynat",
@@ -861,7 +853,6 @@
 		"missingFrames": "{names} için {move} kareleri eksik",
 		"missingFrameViews": "{names} için {move} animasyonunun {direction} yönündeki kareleri eksik",
 		"making": "Üretiliyor…",
-		"makeMissingViews": "Eksik görünümleri üret",
 		"estimate": {
 			"one": "~{n} üretim hakkı",
 			"other": "~{n} üretim hakkı"
@@ -929,6 +920,13 @@
 		"ownItemsOnly": "Yalnızca kendi eşyaları"
 	},
 	"wardrobe": {
+		"addFavorite": "Favorilere ekle",
+		"removeFavorite": "Favorilerden kaldır",
+		"favorite": "Favori",
+		"favorites": "Favoriler",
+		"noFavorites": "Henüz favori yok",
+		"showAllItems": "Tümünü göster",
+		"favoriteSaveFailed": "Favoriler kaydedilemedi. Tekrar deneyin.",
 		"moveItemTo": "Yuvaya taşı",
 		"dragItem": "{name} sürükleniyor. Başka bir yuvaya bırak.",
 		"itemMoved": "{name}, {label} yuvasına taşındı.",
@@ -2146,6 +2144,7 @@
 		"cleared": "Temizlendi: {jobs}. Taslaklarınızın veya devam eden karakter ya da animasyon üretiminin kullandığı işler korunur.",
 		"clearedWithImages": "Temizlendi: {jobs} ve {images}. Taslaklarınızın veya devam eden karakter ya da animasyon üretiminin kullandığı işler korunur.",
 		"findingJoints": "Eklemler bulunuyor",
+		"findingJointsFor": "Eklemler bulunuyor: {name}",
 		"titleItemCall": "{name}: istek {index}/{total}",
 		"titleItemView": "{item}: {move}, {direction}",
 		"titleSetup": "{name}: karakter kurulumu",
@@ -2185,6 +2184,7 @@
 		"stopLabel": "Şu işi durdurun: {job}",
 		"stop": "Durdurun",
 		"waiting": "Bekliyor",
+		"waitingForReview": "{name} incelemenizi bekliyor",
 		"retryIn": "{seconds} sn sonra tekrar denenecek",
 		"needsKey": "anahtarınız gerekiyor",
 		"recent": "Son işler",
@@ -2548,7 +2548,7 @@
 				"bodyStep": "Gövde boyutu {step} px adımlarla artmalı ({min}, {next}, …, {max}).",
 				"frameRange": "Kare boyutu {min}–256 aralığında tam piksel olmalı.",
 				"seed": "Seed değeri negatif olmayan, güvenli bir tam sayı olmalı.",
-				"promptRequired": "Bir karakter istemi girin.",
+				"promptRequired": "Karakterinizi tarif edin.",
 				"promptLength": "İstemin tamamı en fazla 2.000 karakter olmalı.",
 				"frameRoom": "{frame} px kare, {body} px gövdenin çevresinde {min} px değerinden az yer bırakır. Karakterin bazı bölümleri sığmayabilir."
 			}
@@ -2597,24 +2597,6 @@
 				"diagonal": "Çapraz 4 yön",
 				"side": "Yandan 2 yön",
 				"unique": "8 özgün yön"
-			},
-			"models": {
-				"v3": {
-					"label": "V3",
-					"help": "Dengeli oranlar."
-				},
-				"standard": {
-					"label": "Standart",
-					"help": "Bir şablon veya öne bakan sprite’ınızı kullanarak sekiz görünüm çizer."
-				},
-				"pro": {
-					"label": "Pro",
-					"help": "İstemi daha yakından takip eder ancak birkaç kat daha pahalıdır."
-				},
-				"proFlash": {
-					"label": "Pro Flash",
-					"help": "Büyük başlı ve kısa bacaklı Chibi tarzı; yaklaşık üç kat daha pahalıdır."
-				}
 			},
 			"outlines": {
 				"default": "Varsayılan (siyah)"
@@ -2679,11 +2661,9 @@
 			"directionsHelp": "Tutulacak ve canlandırılacak görünümleri seçin. V3 önce sekiz özgün görünümün tümünü oluşturur. Yönün yanındaki aynalama düğmesi, yatayda karşısındaki görünümü aynalar. Mavi düğme aynalanmış görünümü belirtir; burada eller yer değiştirir (Ana el kılıcı sol elde görünür). 8 özgün yön ile oluşturulan karakterlerde eller değişmez. Aynalamayı kapatırsanız görünümün özgün çizimi kullanılır. Tek yön için Yandan 2 yön seçeneğini seçin ve B yönünü kapatın.",
 			"directionPresets": "Hazır yön ayarları",
 			"facingDirections": "Bakış yönleri",
-			"model": "Model",
 			"modelHelp": "Karakteri çizen PixelLab modeli. Her modelin kabul ettiği gövde boyutları ve seçenekler farklıdır; denetimler buna göre değişir. Her model karakteri V3 ile kaydeder, bu yüzden animasyonlar ve eşyalar aynı şekilde çalışır.",
 			"outlineHelp": "Character V3 için dış çizgi tarzı ipucu. Model bu ipucuna tam olarak uymayabilir.",
 			"detailHelp": "Character V3 için ayrıntı düzeyi ipucu. Model bu ipucuna tam olarak uymayabilir.",
-			"modelSummary": "{help} Gövde boyutu: {min}–{max} px.",
 			"seedHelp": "Karakter üretiminin rastgele başlangıç noktasını belirler. Sonradan eklenen animasyonlar kendi seed değerlerini seçer. Tek bir özelliği rastgele değiştirmez. Yeni bir seed için boş bırakın. Aynı değeri yeniden kullanmak benzer sonuçlar verebilir, ancak piksellerin bire bir aynı olmasını garanti etmez.",
 			"random": "Rastgele",
 			"enhanceError": {
@@ -2702,7 +2682,8 @@
 				"tooLarge": "En fazla {max} × {max} piksel boyutunda bir referans seçin.",
 				"increaseBody": "Bu referansın sığması için gövde boyutunu artırın veya daha küçük bir görsel seçin.",
 				"increaseFrame": "Bu referansın sığması için kare boyutunu artırın veya daha küçük bir sprite seçin."
-			}
+			},
+			"modelBodySize": "Gövde boyutu: {min}–{max} px."
 		},
 		"sheet": {
 			"gensRange": "{lo}–{hi} üretim hakkı",
@@ -2727,10 +2708,12 @@
 			"estimated": "Tahmini {gens}",
 			"costTitle": "Her yönde ayakta duruş görünümü oluşturur. Bekleme, yürüme ve diğer animasyonları daha sonra ekleyin. Eksik bir ayakta duruş eklemi ücreti biraz artırabilir",
 			"create": "Karakteri oluşturun",
-			"createAnyway": "Yine de oluştur"
+			"createAnyway": "Yine de oluştur",
+			"describeFirst": "Önce karakterinizi tarif edin"
 		}
 	},
 	"moveSheet": {
+		"charged": "PixelLab bunun için {cost} ücret aldı.",
 		"startFrom": {
 			"savedSource": "Orijinal başlangıç karesi",
 			"label": "Başlangıç noktası",
@@ -2788,11 +2771,10 @@
 			"discardDraft": "Taslağı sil",
 			"titleItems": "Eşya üret",
 			"chooseFor": "Şu animasyon için üretilecek eşyaları seçin: {move}.",
-			"total": "~{gens} ek üretim",
 			"selected": "Seçili",
 			"animateCount": {
-				"one": "{n} eşya üret",
-				"other": "{n} eşya üret"
+				"one": "{n} eşya ekle",
+				"other": "{n} eşya ekle"
 			},
 			"unavailable": "Kullanılamıyor",
 			"findings": "Kalite notları",
@@ -2861,6 +2843,7 @@
 		"demo": "Animasyonlar kendi karakterinize eklenir.",
 		"needsSetup": "Animasyon eklemek için bu karakterin poz rig'ini kurun. Mevcut görselleriniz ve katmanlarınız hizalı kalır.",
 		"redraw": "{move} yeniden çiz",
+		"itemsTitle": "{move} hareketine eşyalar ekleniyor",
 		"describeReplacement": "Yeni görünümü tarif edin",
 		"describePlaceholder": "Örn. yerinde zıplama",
 		"alreadyQueued": "{move} zaten kuyrukta.",
@@ -2884,15 +2867,7 @@
 		"templateUnavailable": "Şablonlar için PixelLab'a kayıtlı bir karakterde Skeleton V3 hareketi ve başlangıç karesi olmaması gerekir.",
 		"describeMotion": "Hareketi tarif edin",
 		"motionOnly": "Yalnızca gövdenin hareketini tarif edin. Silah ve aksesuarları eşya olarak ekleyin.",
-		"motionModel": "Hareket modeli",
-		"motionModelHelp": "Skeleton v3, gövde ve ekipman için aynı pozları kullanır. V3 ve PixMiniMax önce gövdeyi çizer, ardından PixelDoll ekipman için pozları belirler.",
-		"itemDrawing": "Bu animasyondaki eşyalar",
-		"itemDrawingDefault": "Varsayılan ({method})",
-		"models": {
-			"skeletonV3": "Skeleton V3",
-			"v3": "V3",
-			"pixminimax": "PixMiniMax"
-		},
+		"motionModelHelp": "Skeleton V3, gövde ve ekipman için aynı pozları kullanır. V3 ve PixMiniMax önce gövdeyi çizer, ardından PixelDoll ekipman için pozları belirler.",
 		"frames": "Kareler",
 		"framesHelp": "Seçenekler bu modele ve karakterin tuvaline ({canvas} px) uyar. Varsayılan seçenek PixelDoll'un hazır kare sayısını korur.",
 		"framesDefault": {
@@ -2989,14 +2964,6 @@
 		}
 	},
 	"newItem": {
-		"methods": {
-			"skel": {
-				"help": "Ayakta duruş görünümlerini bir kez giydirir, ardından tasarımı karakterin iskeletiyle her animasyona uyarlar (Skeleton animation V3). Her yerde aynı tasarım korunur; eldeki eşyalar eli takip eder."
-			},
-			"anchor": {
-				"help": "Ayakta duruş tasarımını referans alarak her animasyonun karelerini doğrudan düzenler (Edit animation V2). Pozlama, sert pelerin gibi bir eşyayı uygunsuz büktüğünde kullanılabilir. Sonraki animasyonlarda da aynı yöntem kullanılır."
-			}
-		},
 		"footNote": "Yaklaşık {minutes} dk. Çalışmaya devam edebilirsiniz.",
 		"makeLabel": "Eşya üretin",
 		"make": "Üretin",
@@ -3022,8 +2989,6 @@
 		"colorHint": "Renk ipucu",
 		"anyColor": "Fark etmez",
 		"checksNote": "Tutarlılık kontrolleri otomatik çalışır. Sorun bulunursa eşyayı saklamaya veya ücretli yeni bir deneme istemeye siz karar verirsiniz. Siz istemedikçe kalite için yeniden deneme veya onarım yapılmaz.",
-		"method": "Animasyon yöntemi",
-		"automatic": "Otomatik ({method})",
 		"plan": "{calls} PixelLab çağrısı · {cells} kare · {route}. Planlanan her parti bir kez çalışır. Başarısız kontroller incelemenizi bekler.",
 		"planCanvas": "{calls} PixelLab çağrısı · {cells} kare · {route} · Uzun silahların kesilmemesi için {cell} px tuval. Planlanan her parti bir kez çalışır. Başarısız kontroller incelemenizi bekler.",
 		"swatches": {
@@ -3174,10 +3139,10 @@
 			"wave": "El salla",
 			"riding": "Binme"
 		},
-		"changeHint": "Neyin değişeceğini tarif edin. Kredi kullanır.",
+		"changeHint": "Neyin değişeceğini açıklayın. PixelLab bunun için ücret alır.",
 		"name": "Durum adı",
 		"noEquipment": "Ekipman kopyalanmaz.",
-		"noCredits": "Kredi kullanılmaz.",
+		"noCredits": "Ücretsiz. PixelLab’e hiçbir şey gönderilmez.",
 		"invalidName": "Latin harfi veya rakam içeren bir ad girin.",
 		"takenName": "Bu karakterin bir hareketi veya durumu bu adı zaten kullanıyor. Başka bir ad seçin.",
 		"savedAs": "{name} olarak kaydedilir",
@@ -3515,6 +3480,7 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "Ayrıntılar",
+		"breakdownNote": "Aşağıdaki her bölüm, yeniden denemeler dahil sıfırdan tam fiyatını gösterir. Yukarıdaki toplam harcanan ile kalanın toplamıdır, bu yüzden bölümlerin toplamı daha fazla olabilir.",
 		"setup": "Karakter kurulumu",
 		"setupNote": "Kare boyutu: {frame} px · çizilen görünüm: {drawn}",
 		"moveCount": {
@@ -3544,7 +3510,7 @@
 		},
 		"someMoves": "Animasyon: {covered}/{n}",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Pro Flash, Pro olarak hesaplandı",
+		"flashAsPro": "Pro olarak hesaplandı",
 		"stateAssumed": "Durum ayarlarınıza göre",
 		"recordedUsage": "Kayıtlı kullanım",
 		"savedArtworkOnly": "Yalnızca kayıtlı görseller",
@@ -3587,6 +3553,8 @@
 			"offline": "PixelLab'e ulaşılamadı",
 			"declined": "PixelLab bu isteği reddetti",
 			"unexpected": "Bir sorun oluştu",
+			"unfinished": "PixelLab bu isteği tamamlayamadı",
+			"unfinishedFree": "PixelLab bu isteği tamamlayamadı",
 			"uncertain": "Ücretli bir sonuç kaybolmuş olabilir",
 			"poses": "Bu animasyonun henüz ekipman için duruşları yok",
 			"method": "Bu eşya bu karaktere poz verilemiyor",
@@ -3611,6 +3579,8 @@
 			"offline": "Bağlantınızı kontrol edin, sonra yeniden deneyin.",
 			"declined": "Farklı bir açıklamayla yeniden oluşturun.",
 			"unexpected": "Düzeltilebilmesi için bildirin. Önceden ödenen her şey Etkinlik’te kalır.",
+			"unfinished": "Yeniden gönderilmedi. Tekrar denemeden önce ne kadar ücret alındığını kontrol edin.",
+			"unfinishedFree": "Ücret alınmadı ve yeniden gönderilmedi. Tekrar deneyebilirsiniz.",
 			"uncertain": "Çalışmış ve ücretlendirilmiş olabilir. Yeniden denemeden önce pixellab.ai adresini kontrol edin.",
 			"poses": "Önce duruşlarını kurun, sonra ekipmanı oluşturun.",
 			"method": "Eşyayı yeniden oluşturun ve Animasyon yöntemi için Otomatik'i seçin.",
@@ -3629,8 +3599,30 @@
 		"allDrawn": "Tüm eşyalar zaten çizildi: {move}.",
 		"noneAvailable": "Bu eşyaların hiçbiri üretilemez: {move}.",
 		"notDrawnFor": "Henüz çizilmedi: {move}",
-		"generateFor": "Şunun için üret: {move}",
-		"wearOn": "{move} için giydirin"
+		"wearOn": "{move} için giydirin",
+		"checkAndReuse": "Eklemleri bul ve yeniden kullan",
+		"checkAndRedraw": "Eklemleri bul ve yeniden çiz",
+		"redrawFallback": "Bu harekette yeniden çiz (yeniden kullanılamıyor)",
+		"otherWays": "Diğer yöntemler",
+		"addNamed": "{name} ekle",
+		"wornEstimate": {
+			"one": "Takılı {n} eşyanı daha sonra ekleme: yaklaşık {gens} üretim.",
+			"other": "Takılı {n} eşyanı daha sonra ekleme: yaklaşık {gens} üretim."
+		},
+		"noStandingDesign": "Bu hareket için kayıtlı bir duruş tasarımı yok.",
+		"borrowed": "{from} karakterinin vücudu için çizildi. Hareketlere eklemek için bu karakter için bir kopya oluşturun.",
+		"reviewsInTurn": "Tüm yönleri aynı anda yeniden çizilen eşyalar en son ve tek tek çalışır: her biri bir sonraki başlamadan önce incelemenizi bekler.",
+		"fromCharacter": "{name} ({from} karakterinden)",
+		"jointsUnavailable": "Hareketin eklemleri güvenilir biçimde bulunamadı. Çizimlerin korundu.",
+		"reusing": "Eşyaların yeniden kullanılıyor",
+		"redrawing": "Eşyaların yeniden çiziliyor",
+		"methodPrice": "{method} · {price}",
+		"methodOnMove": "{method} · {move}",
+		"maskedRedrawNote": "Silah, onu tutan elin çevresinde yeniden çizilir.",
+		"fitAgain": "Yeniden uydur",
+		"refitNote": "Bu, eşyanın bu hareketteki karelerini değiştirir.",
+		"redrawOn": "Yeniden çiz: {move}",
+		"replaceOn": "Değiştir: {move}"
 	},
 	"itemImport": {
 		"title": "Eşyaları içe aktarın",
@@ -3746,6 +3738,7 @@
 	},
 	"search": {
 		"placeholder": "Arayın ({total})",
+		"placeholderFavorites": "Favorilerde arayın ({total})",
 		"wardrobe": "Gardıropta ara",
 		"outfits": "Kıyafetlerde ara",
 		"moves": "Animasyonlarda ara",
@@ -3907,5 +3900,122 @@
 		"addMoveBody": "Karakterini Idle, Walk veya Attack gibi hareketlerle canlandır.",
 		"addStateTitle": "Durum ekle",
 		"addStateBody": "Animasyonlara başlangıç olacak **yeni bir duruş pozu** oluştur: örneğin saldırıya hazırlık, yürüyüşün ortası veya oturma duruşu."
+	},
+	"modelPicker": {
+		"title": "Yapay zekâ modeli",
+		"itemMoveTitle": "Yapay zekâ modeli",
+		"itemMoveSettingsTitle": "Hareketlere eşya ekleme",
+		"itemMoveSearch": "silahlar teçhizat ekipman kıyafetler şapkalar uydurma yeniden çizme yeniden kullanma kılıçlar zırh botlar",
+		"automatic": "Otomatik",
+		"recommended": "Önerilen",
+		"lowestCost": "En ucuz",
+		"price": {
+			"pending": "Maliyet kontrol ediliyor…",
+			"unavailable": "Kullanılamıyor",
+			"unfit": "Henüz fiyat yok",
+			"connect": "Görmek için bağlanın",
+			"varies": "İşe göre değişir",
+			"none": "Uyarlanacak eşya yok"
+		},
+		"itemMoveNote": "Bir harekete eşya eklediğinde bu seçenek önceden seçilir. Ekleme sırasında değiştirebilirsin.",
+		"character": {
+			"v3": {
+				"label": "Tutarlı karakter görünümleri",
+				"detail": "Karakterin her açıdan aynı görünmesini sağlar.",
+				"con": "Yoğun gölgelendirme kullanır ve renkler kayabilir."
+			},
+			"pro": {
+				"label": "Belirli karakter tasarımları",
+				"detail": "Açıklamanıza en yakın şekilde uyar ve tasarımı yönlendirmek için bir görsel kullanabilir.",
+				"con": "Oranları biraz abartabilir."
+			},
+			"proFlash": {
+				"label": "Görselle yönlendirilen stil",
+				"detail": "Eklediğiniz görseli stil rehberi olarak kullanır.",
+				"con": "Chibi tarzına kayar ve istemediğiniz öğeler ekleyebilir."
+			},
+			"standard": {
+				"label": "İnce, basit karakterler",
+				"detail": "Daha düz gölgelendirmeyle dik duran karakterler oluşturur.",
+				"con": "Vücut şekillerini sınırlar ve istenen ayrıntıları atlayabilir."
+			}
+		},
+		"move": {
+			"pixminimax": {
+				"label": "Karmaşık hareketler",
+				"detail": "Etkileyici saldırıları, efektleri ve çok adımlı hareketleri canlandırır.",
+				"con": "Yürüyüşler ve diğer basit döngüler neredeyse hiç hareket etmeyebilir."
+			},
+			"skeletonV3": {
+				"label": "Pozla yönlendirilen hareket",
+				"detail": "Hazır veya içe aktarılmış pozlar dahil bir poz dizisini izler.",
+				"con": "Tutulan silahlar kayabilir ve şeklini kaybedebilir."
+			},
+			"v3": {
+				"label": "Kısa animasyonlar",
+				"detail": "Tarif ettiğiniz kısa bir hareketi animasyona dönüştürür.",
+				"con": "Nefes alma gibi ince hareketleri abartabilir ve istenmeyen izler ekleyebilir."
+			}
+		},
+		"state": {
+			"pro": {
+				"label": "Tutarlı poz değişiklikleri",
+				"detail": "Pozu tüm görünümlerde aynı tutmaya yardımcı olur ve yönlendirme için bir görsel eklemenize olanak tanır.",
+				"con": "Oturma gibi karmaşık pozlar bulanık görünebilir."
+			},
+			"proFlash": {
+				"label": "Temiz poz düzenleme",
+				"detail": "Bir açıklama veya görselden net pozlar oluşturur.",
+				"con": "Tutulan ekipman yönler arasında farklılık gösterebilir."
+			},
+			"pixen": {
+				"label": "Kaba poz taslakları",
+				"detail": "Bir açıklamadan yeni bir poz dener.",
+				"con": "Karakterin görünümünü ve baktığı yönü değiştirebilir."
+			}
+		},
+		"look": {
+			"pro": {
+				"label": "En doğru görünüm değişikliği",
+				"detail": "Orijinal gölgelendirme stilini korur ve yönlendirme için bir görsel eklemenize olanak tanır.",
+				"con": "Orijinal tasarımın bazı kısımlarını atlayabilir."
+			},
+			"proFlash": {
+				"label": "Belirgin görünüm değişikliği",
+				"detail": "Tarif ettiğiniz görünüme canlı parlamalar ve süslemeler ekleyebilir.",
+				"con": "Yalnızca metin kullanır ve istemediğiniz ayrıntılar ekleyebilir."
+			},
+			"pixen": {
+				"label": "Kaba görünüm taslakları",
+				"detail": "Bir açıklamadan yeni bir görünüm dener.",
+				"con": "Gölgelendirmeyi düzleştirebilir ve ayrıntıları atlayabilir."
+			}
+		},
+		"itemMove": {
+			"anchor": {
+				"label": "Bu harekette yeniden çiz",
+				"detail": "Ekipmanı bu hareketin pozlarına tam oturtur.",
+				"con": "Tasarım hareketler arasında biraz değişebilir."
+			},
+			"skeleton": {
+				"label": "Tasarımı yeniden kullan",
+				"detail": "Eşyanın tasarımını her harekette aynı tutar.",
+				"con": "Ekipman yerinden kayıp boşluk bırakabilir."
+			},
+			"sheet": {
+				"label": "Tüm yönleri tek seferde yeniden çiz",
+				"detail": "Giyilen ekipmanı tüm yönlere tek seferde uydurur. Kaydedilmeden önce kontrol edebilirsin.",
+				"con": "Yalnızca büyük karakterlerde giyilen ekipman. Gerisi bu harekette yeniden çizilir."
+			},
+			"masked": {
+				"detail": "Silahı, onu tutan elin çevresinde yeniden çizer.",
+				"con": "Silah hareketler arasında biraz değişebilir."
+			},
+			"fallsBack": "{items} için mümkün değil. Bunun yerine yeniden çizilir.",
+			"fallsBackReuse": "{items} için mümkün değil. Bunun yerine yeniden kullanılır.",
+			"leavesOut": "{items} hariç: burada mümkün değil."
+		},
+		"keptFrames": "Saklanan kare sayısıyla eşleşemez: {count}.",
+		"removePicture": "Bu modeli kullanmak için görseli kaldırın."
 	}
 }

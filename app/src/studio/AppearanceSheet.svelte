@@ -2,6 +2,10 @@
 	import { tick, untrack } from 'svelte';
 	import { SegmentedControl } from '@shilo/bronze-ui/svelte';
 	import { t } from 'svelte-whisper';
+	import ModelPicker from './ModelPicker.svelte';
+	import type { OptionPrice } from './modelPickers.ts';
+	import type { StateGenerationModel } from './stateGenerationPlan.ts';
+	import { stateModels } from './creationSettings.ts';
 	import { app } from '../lib/app.svelte.ts';
 	import { composeCell, layerFrame } from '../lib/compose/compose.ts';
 	import { errorMessage, message, type Message } from '../lib/message.ts';
@@ -226,6 +230,52 @@
 				.finally(() => {
 					if (active) quoting = false;
 				});
+		return () => {
+			active = false;
+		};
+	});
+	// The open model list prices every model for this copy; each is quoted like the chosen one. A new key or source
+	// quotes again, and a late answer for an earlier one is dropped.
+	let pricingModels = $state(false);
+	let modelPrices = $state.raw<Partial<Record<StateGenerationModel, OptionPrice>>>({});
+	$effect(() => {
+		const current = source,
+			image = reference;
+		void app.key;
+		if (!pricingModels || !current || attempt) {
+			modelPrices = {};
+			return;
+		}
+		let active = true;
+		const priced: Partial<Record<StateGenerationModel, OptionPrice>> = {};
+		for (const option of stateModels) {
+			if (option === 'pro-flash' && !connected) {
+				priced[option] = { kind: 'connect' };
+				continue;
+			}
+			priced[option] = { kind: 'pending' };
+			void quoteAppearance(current, option, image).then(
+				(plan) => {
+					if (active)
+						modelPrices = {
+							...modelPrices,
+							[option]: plan?.cost
+								? {
+										kind: 'priced',
+										min: plan.cost.minGenerations,
+										max: plan.cost.maxGenerations,
+										fixed: plan.cost.kind === 'fixed'
+									}
+								: { kind: 'unavailable' }
+						};
+				},
+				// The chosen model's own quote explains a failure; the list only says this one has no price.
+				() => {
+					if (active) modelPrices = { ...modelPrices, [option]: { kind: 'unavailable' } };
+				}
+			);
+		}
+		modelPrices = priced;
 		return () => {
 			active = false;
 		};
@@ -517,12 +567,22 @@
 							</p>{/if}
 						<details>
 							<summary>{t('common.advanced')}</summary>
-							<label class="label" for={`${form}-model`}>{t('create.form.model')}</label>
-							<select id={`${form}-model`} class="bu-select" bind:value={draft.model}>
-								<option value="pro">Pro</option>
-								<option value="pro-flash" disabled={!!reference}>Pro Flash</option>
-								<option value="pixen" disabled={!!reference}>Pixen</option>
-							</select>
+							<label class="label" for={`${form}-model`}>{t('modelPicker.title')}</label>
+							<ModelPicker
+								picker="look"
+								id={`${form}-model`}
+								value={draft.model}
+								prices={modelPrices}
+								unavailable={reference
+									? {
+											'pro-flash': t('modelPicker.removePicture'),
+											pixen: t('modelPicker.removePicture')
+										}
+									: undefined}
+								onopen={() => (pricingModels = true)}
+								onclose={() => (pricingModels = false)}
+								onpick={(next) => (draft.model = next)}
+							/>
 						</details>
 					</div>
 				</div>

@@ -7,23 +7,23 @@
 	import { swallowTilePress } from './tilePress.ts';
 	import { displayMove } from './displayMove.ts';
 	import { wearClip } from './model.ts';
-	import { clipItemOffer, seeded } from './itemGeneration.ts';
+	import { clipFitOffers, fitMethodLabel } from './itemFitLabels.ts';
 	import { itemOfferAccess } from './itemOfferAccess.ts';
 	import { Circle, CircleCheck, Sparkles } from './icons.ts';
 	import {
 		doc,
-		generationPurchase,
+		openItemGeneration,
 		pendingMoves,
-		queueMoves,
+		queueQuickFit,
 		store,
 		ui,
 		view,
-		wear,
-		withKey
+		wear
 	} from './state.svelte.ts';
+	import { openerLabel } from './openerLabel.ts';
+	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { setupRedoMoves } from '../lib/rig/setup.ts';
 	import { displayNestedMessage } from '../lib/i18n.ts';
-	import { stableStringify } from '../lib/image/hash.ts';
 
 	// A dimmed Wardrobe tile's own menu: its item has no frames for the move or State Preview shows, so a tap offers to
 	// draw it there (priced) or to wear it anyway, instead of quietly switching Preview back to Standing.
@@ -48,14 +48,16 @@
 	/** Where Preview goes when it is put on (wear in state.svelte.ts), named on the Wear row. */
 	const shownIn = $derived(m && it && wearClip(m, it, clip));
 	const pending = $derived(!!it && pendingMoves(projectId, it.id).some((spec) => spec.id === clip));
-	const offer = $derived(
+	const choice = $derived(currentItemDrawing());
+	const fits = $derived(
 		open && m && it && !pending
-			? clipItemOffer(m, it.id, clip, currentItemDrawing(), {
+			? clipFitOffers(m, it.id, clip, {
 					redo: setupRedoMoves(store.exportRecord),
 					images: store.project?.images
 				})
 			: null
 	);
+	const offer = $derived(fits?.[choice]);
 	const access = $derived(itemOfferAccess(m, offer?.specs ?? []));
 
 	/** Opens the menu for an item, anchored to its tile. */
@@ -69,43 +71,22 @@
 	const close = () => menu?.hidePopover();
 	// Another character, move or State, or the item gone (Undo, another tab) or no longer missing: the menu is stale.
 	$effect(() => {
-		if (open && (doc.id !== projectId || ui.anim !== clip || !it || pending || !offer)) close();
+		if (
+			open &&
+			(doc.id !== projectId ||
+				ui.anim !== clip ||
+				!it ||
+				pending ||
+				!fits ||
+				!Object.values(fits).some((fit) => fit?.specs.length))
+		)
+			close();
 	});
 	function generate() {
-		if (!it || !offer?.specs.length || offer.gens == null || access.error) return;
-		const project = projectId,
-			target = clip,
-			id = itemId,
-			specs = $state.snapshot(offer.specs),
-			tier = access.minimumTier,
-			purchase = generationPurchase(`${it.name} · ${move}`, Math.ceil(offer.gens));
+		if (!offer?.specs.length || access.error) return;
+		const fit = [projectId, clip, offer.specs, access.minimumTier] as const;
 		close();
-		withKey(
-			() => {
-				const current = store.project;
-				if (
-					!current ||
-					doc.id !== project ||
-					pendingMoves(project, id).some((spec) => spec.id === target)
-				)
-					return;
-				const fresh = clipItemOffer(current.manifest, id, target, currentItemDrawing(), {
-					redo: setupRedoMoves(store.exportRecord),
-					images: current.images
-				});
-				if (!fresh?.specs.length) return;
-				if (stableStringify(fresh.specs) !== stableStringify(specs)) {
-					ui.itemGeneration = target;
-					ui.returnTo = null;
-					ui.sheet = 'itemGeneration';
-					return;
-				}
-				void queueMoves(project, seeded(specs));
-				ui.sheet = 'move';
-			},
-			tier,
-			purchase
-		);
+		queueQuickFit(...fit);
 	}
 	$effect(() => {
 		if (open) return swallowTilePress(() => menu);
@@ -152,12 +133,13 @@
 					disabled={offer?.gens == null || !!access.error || ui.waitingForTab}
 					data-trail="itemChoice.generate"
 					onclick={generate}
-					><Sparkles size={16} aria-hidden="true" />{t('itemGeneration.generateFor', {
-						move
+					><Sparkles size={16} aria-hidden="true" />{t('itemGeneration.methodOnMove', {
+						move,
+						method: offer?.specs.length ? fitMethodLabel(offer, choice) : t('itemGeneration.open')
 					})}<small class="row-aside"
 						>{offer?.gens == null
 							? t('common.unavailable')
-							: t('moves.estimate', { gens: formatNumber(Math.ceil(offer.gens)) })}</small
+							: t('moves.estimate', { gens: formatNumber(offer.gens) })}</small
 					></button
 				>
 				<button
@@ -165,6 +147,16 @@
 					data-variant="quiet"
 					role="menuitem"
 					data-trail="itemChoice.wear"
+					onclick={() => {
+						close();
+						ui.returnTo = null;
+						openItemGeneration(clip, [itemId]);
+					}}>{openerLabel(t('itemGeneration.otherWays'))}<SurfaceChevron /></button
+				>
+				<button
+					class="row bu-action"
+					data-variant="quiet"
+					role="menuitem"
 					onclick={() => {
 						close();
 						around(() => wear(it.id));

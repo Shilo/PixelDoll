@@ -33,6 +33,10 @@
 		listed?: boolean;
 	} = $props();
 	const kind = $derived(known ?? problemKind(error));
+	// Its own words stay in view when there is no known next step (unexpected) or when PixelLab gave the reason (unfinished).
+	const inView = $derived(
+		kind === 'unexpected' || kind === 'unfinished' || kind === 'unfinishedFree'
+	);
 	// Report reads an Error's code and status; a stored Message is reported as the message the user saw.
 	const reported = $derived({
 		...(error instanceof Error
@@ -64,15 +68,14 @@
 			<!-- Title and next step are separate paragraphs, so screen readers pause between them in every language. -->
 			<p><strong>{t(`problem.title.${kind}`)}</strong></p>
 			<p>{t(`problem.next.${kind}`)}</p>
-			<!-- An unexpected failure has no known next step beyond Report, so its own words stay in view. -->
-			{#if kind === 'unexpected' && shown}<p>{shown}</p>{/if}
+			<!-- An unexpected failure has no known next step beyond Report, and PixelLab's own reason (such as a timeout) says
+			     what happened, so those words stay in view. -->
+			{#if inView && shown}<p>{shown}</p>{/if}
 		{:else}
 			<p>{shown}</p>
 		{/if}
 		<div class="problem-foot">
-			{#if kind && kind !== 'unexpected' && kind !== 'stated' && shown}<details
-					class="problem-details"
-				>
+			{#if kind && !inView && kind !== 'stated' && shown}<details class="problem-details">
 					<summary>{t('problem.details')}</summary>
 					<p>{shown}</p>
 				</details>{/if}

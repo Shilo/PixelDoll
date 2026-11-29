@@ -58,6 +58,29 @@ test('native context menu does not duplicate long press', () => {
 	expect(send(node, 'contextmenu').defaultPrevented).toBe(true);
 	expect(open).toHaveBeenCalledTimes(1);
 });
+test('a native context event opens once and suppresses the touch release click', () => {
+	press();
+	send(node, 'contextmenu');
+	vi.advanceTimersByTime(550);
+	send(host, 'pointerup', { pointerId: 1 });
+	expect(send(node, 'click', { detail: 1 }).defaultPrevented).toBe(true);
+	send(node, 'contextmenu');
+	expect(open).toHaveBeenCalledTimes(1);
+});
+test('scroll after opening preserves suppression, and a swipe never opens the menu', () => {
+	press();
+	send(host, 'pointermove', { pointerId: 1, clientX: 20, clientY: 45 });
+	send(host, 'scroll');
+	send(node, 'contextmenu');
+	vi.advanceTimersByTime(550);
+	expect(open).not.toHaveBeenCalled();
+
+	press();
+	vi.advanceTimersByTime(550);
+	send(host, 'scroll');
+	expect(send(node, 'click', { detail: 1 }).defaultPrevented).toBe(true);
+	expect(open).toHaveBeenCalledTimes(1);
+});
 test('long-press touch release prevents native compatibility mouse events', () => {
 	press();
 	expect(send(node, 'touchend').defaultPrevented).toBe(false);

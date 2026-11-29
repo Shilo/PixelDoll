@@ -149,15 +149,7 @@
 		"storageUnavailable": "浏览器存储不可用，无法保存这些选项。",
 		"saveFailed": "无法保存此选项。请重试。",
 		"incompatible": "请将帧数设为自动，或选择新模型支持的帧数。",
-		"framesHelp": "可用帧数取决于角色的画布大小。",
-		"methodHelp": "支持时使用「{pose}」，否则使用「{edit}」。",
-		"itemDrawing": "动作中的装备",
-		"itemDrawingHelp": "在动作帧上绘制会让装备贴合动作本身的画面。摆出单独的身体会单独为装备制作动画，因此可能偏移几个像素。一次绘制所有视图比摆姿势花费更多、比在动作帧上绘制花费更少，并且保存前你可以先检查结果。它适合 80 到 128 px、四个朝向的角色所穿戴的装备；其他装备会在动作帧上绘制，手持装备会摆出姿势。",
-		"itemDrawings": {
-			"anchor": "在动作帧上绘制",
-			"skeleton": "摆出单独的身体",
-			"sheet": "一次绘制所有视图"
-		}
+		"framesHelp": "可用帧数取决于角色的画布大小。"
 	},
 	"settings": {
 		"mountPreviewPlay": "播放坐骑预览",
@@ -837,7 +829,6 @@
 		"missingFrames": "{names}需要{move}的帧",
 		"missingFrameViews": "{names}需要朝向{direction}的{move}帧",
 		"making": "正在制作…",
-		"makeMissingViews": "补做缺失朝向",
 		"estimate": {
 			"other": "~{n} 次生成"
 		},
@@ -903,6 +894,13 @@
 		"ownItemsOnly": "仅自己的装备"
 	},
 	"wardrobe": {
+		"addFavorite": "加入收藏",
+		"removeFavorite": "取消收藏",
+		"favorite": "已收藏",
+		"favorites": "收藏",
+		"noFavorites": "暂无收藏",
+		"showAllItems": "显示全部",
+		"favoriteSaveFailed": "无法保存收藏。请重试。",
 		"moveItemTo": "移至槽位",
 		"dragItem": "正在拖动{name}。请放到其他槽位。",
 		"itemMoved": "已将{name}移至{label}。",
@@ -2080,6 +2078,7 @@
 		"cleared": "已清除 {jobs}。仍被草稿或正在进行的创建、动作任务使用的任务会保留。",
 		"clearedWithImages": "已清除 {jobs}和 {images}。仍被草稿或正在进行的创建、动作任务使用的任务会保留。",
 		"findingJoints": "正在查找关节",
+		"findingJointsFor": "正在查找关节：{name}",
 		"titleItemCall": "{name}：第 {index} 个请求，共 {total} 个",
 		"titleItemView": "{item}：{move}，{direction}",
 		"titleSetup": "{name}：角色设置",
@@ -2118,6 +2117,7 @@
 		"stopLabel": "停止{job}",
 		"stop": "停止",
 		"waiting": "等待中",
+		"waitingForReview": "等待你审核{name}",
 		"retryIn": "{seconds} 秒后重试",
 		"needsKey": "需要你的密钥",
 		"recent": "最近",
@@ -2474,7 +2474,7 @@
 				"bodyStep": "身体尺寸必须使用 {step} px 步长（{min}、{next}、…、{max}）。",
 				"frameRange": "帧尺寸必须为 {min}–256 个整像素。",
 				"seed": "种子必须是非负的安全整数。",
-				"promptRequired": "请输入角色提示词。",
+				"promptRequired": "请描述你的角色。",
 				"promptLength": "完整提示词必须不超过 2,000 个字符。",
 				"frameRoom": "{frame} px 帧在 {body} px 身体周围留出的空间少于 {min} px。角色的部分内容可能放不下。"
 			}
@@ -2523,24 +2523,6 @@
 				"diagonal": "斜向 4 向",
 				"side": "横版 2 向",
 				"unique": "独立 8 向"
-			},
-			"models": {
-				"v3": {
-					"label": "V3",
-					"help": "均衡的比例。"
-				},
-				"standard": {
-					"label": "标准",
-					"help": "使用模板或你的正面精灵图绘制八个方向的视图。"
-				},
-				"pro": {
-					"label": "Pro",
-					"help": "更贴近提示词，但费用是默认模型的数倍。"
-				},
-				"proFlash": {
-					"label": "Pro Flash",
-					"help": "大头短腿的 Q 版风格，费用约为默认模型的三倍。"
-				}
 			},
 			"outlines": {
 				"default": "默认（黑色）"
@@ -2605,11 +2587,9 @@
 			"directionsHelp": "选择要保留和制作动画的视图。V3 首先创建全部八个原始视图。附带的镜像按钮会镜像水平配对的视图；蓝色镜像按钮标记派生视图，因此手会在那里互换（主手剑会出现在左手中）。使用独立 8 向创建的角色会保留每只手。关闭它会使用该视图的原始图像。若只需要一个朝向，请选择“横版 2 向”并关闭“西”。",
 			"directionPresets": "朝向预设",
 			"facingDirections": "朝向",
-			"model": "模型",
 			"modelHelp": "绘制角色的 PixelLab 模型。每个模型接受自己的身体尺寸和选项，因此控件会随之变化。每个模型都会以 V3 注册角色，因此动作和装备的工作方式相同。",
 			"outlineHelp": "Character V3 的描边风格指导。模型可能不会完全遵循。",
 			"detailHelp": "Character V3 的细节级别指导。模型可能不会完全遵循。",
-			"modelSummary": "{help} 身体尺寸 {min}–{max} px。",
 			"seedHelp": "控制角色生成的随机起点。稍后添加的动作会选择自己的种子。它不会随机化某个特定特征。留空可使用新种子。重复使用可能得到相似结果，但不保证像素完全相同。",
 			"random": "随机",
 			"enhanceError": {
@@ -2628,7 +2608,8 @@
 				"tooLarge": "请选择不超过 {max} × {max} 像素的参考图。",
 				"increaseBody": "增大身体尺寸以容纳此参考图，或选择更小的图像。",
 				"increaseFrame": "增大帧尺寸以容纳此参考图，或选择更小的精灵图。"
-			}
+			},
+			"modelBodySize": "基础身体尺寸：{min}–{max} px。"
 		},
 		"sheet": {
 			"gensRange": "{lo}–{hi} 次生成",
@@ -2652,10 +2633,12 @@
 			"estimated": "预计 {gens}",
 			"costTitle": "每个朝向的站立视图；之后可添加待机、行走和其他动作。缺少站立关节可能会略微增加费用",
 			"create": "创建角色",
-			"createAnyway": "仍然创建"
+			"createAnyway": "仍然创建",
+			"describeFirst": "请先描述你的角色"
 		}
 	},
 	"moveSheet": {
+		"charged": "PixelLab 为此收取了 {cost}。",
 		"startFrom": {
 			"savedSource": "原始起始帧",
 			"label": "起始姿势",
@@ -2713,10 +2696,9 @@
 			"discardDraft": "丢弃草稿",
 			"titleItems": "生成装备",
 			"chooseFor": "请选择要为{move}生成的装备。",
-			"total": "再生成 ~{gens} 次",
 			"selected": "已选",
 			"animateCount": {
-				"other": "生成 {n} 件装备"
+				"other": "添加{n}件物品"
 			},
 			"unavailable": "不可用",
 			"findings": "质量提示",
@@ -2782,6 +2764,7 @@
 		"demo": "动作会添加到你的角色上。",
 		"needsSetup": "设置此角色的姿势绑定结构以添加动作。现有图像和图层会保持对齐。",
 		"redraw": "重绘{move}",
+		"itemsTitle": "正在为{move}添加物品",
 		"describeReplacement": "描述替换内容",
 		"describePlaceholder": "例如：原地跳跃",
 		"alreadyQueued": "{move}已排队。",
@@ -2805,15 +2788,7 @@
 		"templateUnavailable": "模板需要已注册到 PixelLab 的角色上的 Skeleton V3 动作，且不能有起始帧。",
 		"describeMotion": "描述动作",
 		"motionOnly": "只描述身体动作。武器和道具请通过装备添加。",
-		"motionModel": "运动模型",
-		"motionModelHelp": "Skeleton v3 为身体和装备使用相同的姿势。V3 和 PixMiniMax 会先绘制身体，再由 PixelDoll 检测装备所用的姿势。",
-		"itemDrawing": "此动作中的装备",
-		"itemDrawingDefault": "默认（{method}）",
-		"models": {
-			"skeletonV3": "Skeleton V3",
-			"v3": "V3",
-			"pixminimax": "PixMiniMax"
-		},
+		"motionModelHelp": "Skeleton V3 为身体和装备使用相同的姿势。V3 和 PixMiniMax 会先绘制身体，再由 PixelDoll 检测装备所用的姿势。",
 		"frames": "帧",
 		"framesHelp": "选项会随此模型和角色的画布（{canvas} px）变化。默认选项使用 PixelDoll 预设的帧数。",
 		"framesDefault": {
@@ -2906,14 +2881,6 @@
 		}
 	},
 	"newItem": {
-		"methods": {
-			"skel": {
-				"help": "先为站立视图换装一次，然后用角色的骨架（Skeleton animation V3）将该设计摆到每个动作上。各处保持同一设计；手持装备会跟随手部。"
-			},
-			"anchor": {
-				"help": "直接编辑每个动作的帧（Edit animation V2），并以站立设计为锚点。适用于摆姿势会严重弯曲装备的情况，例如僵硬的披风。之后的动作使用相同方法。"
-			}
-		},
 		"footNote": "约 {minutes} 分钟。你可以继续工作。",
 		"makeLabel": "制作装备",
 		"make": "制作",
@@ -2939,8 +2906,6 @@
 		"colorHint": "颜色提示",
 		"anyColor": "任意",
 		"checksNote": "一致性检查会自动运行。如果检测到问题，你可以选择保留装备或请求付费重试。未经你的请求，不会运行质量重试或修复。",
-		"method": "动画方法",
-		"automatic": "自动（{method}）",
 		"plan": "{calls} 次 PixelLab 调用 · {cells} 帧 · {route}。每个计划批次只运行一次。未通过的检查会等待你查看。",
 		"planCanvas": "{calls} 次 PixelLab 调用 · {cells} 帧 · {route} · {cell} px 画布，确保长武器不会被截断。每个计划批次只运行一次。未通过的检查会等待你查看。",
 		"swatches": {
@@ -3091,10 +3056,10 @@
 			"wave": "挥手",
 			"riding": "骑乘"
 		},
-		"changeHint": "描述要更改的内容。会消耗点数。",
+		"changeHint": "描述要更改的内容。PixelLab 会对此收费。",
 		"name": "状态名称",
 		"noEquipment": "不会复制装备。",
-		"noCredits": "不会消耗点数。",
+		"noCredits": "免费。不会向 PixelLab 发送任何内容。",
 		"invalidName": "请输入包含拉丁字母或数字的名称。",
 		"takenName": "此角色的某个动作或状态已使用此名称，请选择其他名称。",
 		"savedAs": "另存为 {name}",
@@ -3417,6 +3382,7 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "详情",
+		"breakdownNote": "下方每一项都是从头制作的完整价格，包含重试。上方总计是已花费加上剩余部分，因此各项相加可能更多。",
 		"setup": "角色准备",
 		"setupNote": "{frame} px 画框 · 绘制 {drawn} 个视图",
 		"moveCount": {
@@ -3443,7 +3409,7 @@
 		},
 		"someMoves": "{n} 个动作中的 {covered} 个",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Pro Flash 按 Pro 计算",
+		"flashAsPro": "按 Pro 计算",
 		"stateAssumed": "按你的状态设置",
 		"recordedUsage": "已记录用量",
 		"savedArtworkOnly": "仅已保存的美术",
@@ -3485,6 +3451,8 @@
 			"offline": "无法连接 PixelLab",
 			"declined": "PixelLab 拒绝了此请求",
 			"unexpected": "出现了问题",
+			"unfinished": "PixelLab 无法完成此请求",
+			"unfinishedFree": "PixelLab 无法完成此请求",
 			"uncertain": "一个已付费的结果可能已丢失",
 			"poses": "此动作还没有用于装备的姿势",
 			"method": "此装备无法在此角色上摆出姿势",
@@ -3509,6 +3477,8 @@
 			"offline": "请检查网络连接后重试。",
 			"declined": "请用不同的描述重新制作。",
 			"unexpected": "请报告此问题以便修复。已付费的内容会保留在“活动”中。",
+			"unfinished": "未重新发送。重试前请先查看收费情况。",
+			"unfinishedFree": "未收费，也未重新发送。你可以重试。",
 			"uncertain": "它可能已运行并收费。重试前请先查看 pixellab.ai。",
 			"poses": "请先设置其姿势，然后再制作装备。",
 			"method": "请重新制作此装备，并在“动画方法”中选择“自动”。",
@@ -3527,8 +3497,29 @@
 		"allDrawn": "所有装备都已为{move}绘制。",
 		"noneAvailable": "这些装备都无法为{move}生成。",
 		"notDrawnFor": "尚未为{move}绘制",
-		"generateFor": "为{move}生成",
-		"wearOn": "在{move}中穿戴"
+		"wearOn": "在{move}中穿戴",
+		"checkAndReuse": "查找关节后复用",
+		"checkAndRedraw": "查找关节后重绘",
+		"redrawFallback": "为此动作重绘（无法复用）",
+		"otherWays": "其他方式",
+		"addNamed": "添加{name}",
+		"wornEstimate": {
+			"other": "随后添加已穿戴的{n}件物品：约{gens}次生成。"
+		},
+		"noStandingDesign": "没有可用于此动作的已保存站姿设计。",
+		"borrowed": "按{from}的身体绘制。请为此角色制作副本，才能添加到动作中。",
+		"reviewsInTurn": "所有方向一次重绘的物品会最后逐个运行：每个都要等你审核后，下一个才会开始。",
+		"fromCharacter": "{name}（来自{from}）",
+		"jointsUnavailable": "无法可靠地查找此动作的关节。原画已保留。",
+		"reusing": "正在复用物品",
+		"redrawing": "正在重绘物品",
+		"methodPrice": "{method} · {price}",
+		"methodOnMove": "{method} · {move}",
+		"maskedRedrawNote": "武器会在握住它的手周围重新绘制。",
+		"fitAgain": "重新适配",
+		"refitNote": "这将替换此物品在该动作中的帧。",
+		"redrawOn": "为{move}重绘",
+		"replaceOn": "在{move}中替换"
 	},
 	"itemImport": {
 		"title": "导入装备",
@@ -3642,6 +3633,7 @@
 	},
 	"search": {
 		"placeholder": "搜索（{total}）",
+		"placeholderFavorites": "搜索收藏（{total}）",
 		"wardrobe": "搜索衣橱",
 		"outfits": "搜索套装",
 		"moves": "搜索动作",
@@ -3801,5 +3793,122 @@
 		"addMoveBody": "为角色加入动画，例如 Idle、Walk 或 Attack。",
 		"addStateTitle": "添加状态",
 		"addStateBody": "创建一个**新的静止姿势**作为动作的起点，例如攻击的起手、行走中途或坐姿。"
+	},
+	"modelPicker": {
+		"title": "AI 模型",
+		"itemMoveTitle": "AI 模型",
+		"itemMoveSettingsTitle": "为动作添加物品",
+		"itemMoveSearch": "武器 装备 服装 帽子 适配 重绘 复用 剑 盔甲 靴子",
+		"automatic": "自动",
+		"recommended": "推荐",
+		"lowestCost": "成本最低",
+		"price": {
+			"pending": "正在查询费用…",
+			"unavailable": "不可用",
+			"unfit": "暂无价格",
+			"connect": "连接后查看",
+			"varies": "因任务而异",
+			"none": "无需适配"
+		},
+		"itemMoveNote": "每次为动作添加物品时默认选择此方式，添加时可以更改。",
+		"character": {
+			"v3": {
+				"label": "角色视角一致",
+				"detail": "从各个角度看，角色外观都保持一致。",
+				"con": "阴影较重，颜色可能偏移。"
+			},
+			"pro": {
+				"label": "精确的角色设计",
+				"detail": "最忠实地遵循描述，并可借助图片引导设计。",
+				"con": "可能略微夸大比例。"
+			},
+			"proFlash": {
+				"label": "图片引导风格",
+				"detail": "将所添加的图片用作风格参考。",
+				"con": "偏向 Q 版，可能添加未要求的元素。"
+			},
+			"standard": {
+				"label": "纤细简洁的角色",
+				"detail": "生成站姿挺直、阴影较平的角色。",
+				"con": "体型受限，可能遗漏要求的细节。"
+			}
+		},
+		"move": {
+			"pixminimax": {
+				"label": "复杂动作",
+				"detail": "为富有表现力的攻击、特效和多段动作生成动画。",
+				"con": "行走等简单循环动作可能几乎不动。"
+			},
+			"skeletonV3": {
+				"label": "姿势引导动作",
+				"detail": "遵循姿势序列，包括预设或导入的姿势。",
+				"con": "手持武器可能偏移并变形。"
+			},
+			"v3": {
+				"label": "短动作",
+				"detail": "把描述的简短动作变成动画。",
+				"con": "可能夸大呼吸等细微动作，并出现杂点。"
+			}
+		},
+		"state": {
+			"pro": {
+				"label": "一致的姿势调整",
+				"detail": "有助于在各视图中保持相同姿势，还可添加图片作为参考。",
+				"con": "坐姿等复杂姿势可能显得模糊。"
+			},
+			"proFlash": {
+				"label": "清晰的姿势编辑",
+				"detail": "根据描述或图片生成清晰的姿势。",
+				"con": "手持装备在不同朝向间可能不一致。"
+			},
+			"pixen": {
+				"label": "粗略姿势草稿",
+				"detail": "根据描述尝试新姿势。",
+				"con": "可能改变角色的外观和朝向。"
+			}
+		},
+		"look": {
+			"pro": {
+				"label": "最精准的外观改造",
+				"detail": "保留原有阴影风格，还可添加图片作为参考。",
+				"con": "可能丢失原设计的部分内容。"
+			},
+			"proFlash": {
+				"label": "醒目的外观改造",
+				"detail": "可为描述的外观添加明亮的高光和镶边。",
+				"con": "只能使用文字，并可能添加未要求的细节。"
+			},
+			"pixen": {
+				"label": "粗略外观草稿",
+				"detail": "根据描述尝试新外观。",
+				"con": "可能让阴影变平并丢失细节。"
+			}
+		},
+		"itemMove": {
+			"anchor": {
+				"label": "为此动作重绘",
+				"detail": "让装备贴合这个动作的姿势。",
+				"con": "不同动作的设计可能略有变化。"
+			},
+			"skeleton": {
+				"label": "复用设计",
+				"detail": "让物品在不同动作中保持相同的设计。",
+				"con": "装备可能会偏移并留下空隙。"
+			},
+			"sheet": {
+				"label": "一次重绘所有方向",
+				"detail": "一次为穿戴的装备适配所有方向，保存前可以检查。",
+				"con": "仅限较大角色穿戴的装备。其余装备会按此动作重绘。"
+			},
+			"masked": {
+				"detail": "在握住武器的手周围重新绘制武器。",
+				"con": "不同动作的武器可能略有变化。"
+			},
+			"fallsBack": "{items}无法使用此方式，将改为重绘。",
+			"fallsBackReuse": "{items}无法使用此方式，将改为复用。",
+			"leavesOut": "不包括{items}：此处无法使用。"
+		},
+		"keptFrames": "无法匹配保留的 {count} 帧。",
+		"removePicture": "移除图片后才能使用此模型。"
 	}
 }

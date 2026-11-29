@@ -34,7 +34,8 @@
 		Eye,
 		Palette,
 		RefreshCw,
-		Sparkles
+		Sparkles,
+		Star
 	} from './icons.ts';
 
 	let {
@@ -47,6 +48,8 @@
 		act,
 		leave = (go) => go(),
 		onmove,
+		favorite,
+		ontogglefavorite,
 		ondelete
 	}: {
 		m: Manifest;
@@ -62,6 +65,8 @@
 		/** Wraps opening a sheet that returns here (the details window keeps its place). */
 		leave?: (go: () => void) => void;
 		onmove: (target: string) => void;
+		favorite?: boolean;
+		ontogglefavorite?: () => void;
 		ondelete: () => void;
 	} = $props();
 
@@ -171,13 +176,23 @@
 						act(() =>
 							remakeOnly
 								? openCopyForSelf(it)
-								: openNewItem(it.slot, { slot: it.slot, prompt: it.prompt, route: it.route })
+								: openNewItem(it.slot, { slot: it.slot, prompt: it.prompt })
 						)}
 					><RefreshCw size={16} aria-hidden="true" />{openerLabel(
 						remakeOnly ? t('itemMenu.remake') : t('itemMenu.createVariant')
 					)}<SurfaceChevron /></button
 				>
 			{/if}
+			{#if ontogglefavorite}<button
+					class="row bu-action"
+					data-variant="quiet"
+					role="menuitem"
+					data-trail="itemActions.favorite"
+					onclick={() => act(ontogglefavorite)}
+					><Star size={16} aria-hidden="true" />{favorite
+						? t('wardrobe.removeFavorite')
+						: t('wardrobe.addFavorite')}</button
+				>{/if}
 			{#if targets.length}
 				<button
 					class="row bu-action"

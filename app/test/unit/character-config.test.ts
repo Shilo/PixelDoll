@@ -158,9 +158,24 @@ test('Details preserves intermediate whitespace during normal multiword typing',
 });
 test('details and traits produce one exact prompt without accumulating base hints', () => {
 	const d = newCharacterDraft();
-	expect(draftErrors(d)).toEqual([]);
-	readPrompt(d, '');
-	expect(draftErrors(d).map((e) => e.message)).toContain('Enter a character prompt.');
+	// Only the untouched template (either base clothing) or nothing at all blocks Create; any change counts.
+	for (const prompt of ['', '  \n', UNDERWEAR_BODY, BASE_BODY, `\n${BASE_BODY}\n`]) {
+		readPrompt(d, prompt);
+		expect(draftErrors(d).map((e) => e.message)).toEqual(['Describe your character.']);
+	}
+	for (const prompt of [`${BASE_BODY}.`, `Kind: Elf\n${UNDERWEAR_BODY}`, 'a knight']) {
+		readPrompt(d, prompt);
+		expect(draftErrors(d)).toEqual([]);
+	}
+	// A reference image describes the look by itself; an empty prompt still has nothing to send.
+	const referenced = {
+		...newCharacterDraft(),
+		reference: { base64: 'AA==', width: 40, height: 40, name: 'guide.png', previewBox: '' }
+	};
+	expect(draftErrors(referenced)).toEqual([]);
+	expect(draftErrors({ ...referenced, prompt: '' }).map((e) => e.message)).toContain(
+		'Describe your character.'
+	);
 	readPrompt(d, BASE_BODY);
 	writeDetails(d, 'freckled dwarf');
 	writeTrait(d, 'kind', 'Dwarf');

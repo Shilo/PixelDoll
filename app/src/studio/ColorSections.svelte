@@ -17,12 +17,14 @@
 	import { matchesSearch } from '../lib/search/match.ts';
 	import { watchListSpacer } from './listSpacer.ts';
 	import { itemMaterialNames } from './materialNames.ts';
-	import { createSearchVisibility } from './searchVisibility.svelte.ts';
+	import { createFavoriteSearch } from './searchVisibility.svelte.ts';
+	import type { ItemFavorites } from './itemFavorites.svelte.ts';
 	import { scrollToSection, sectionInView } from './sectionScroll.ts';
 	import { categories } from './slots.ts';
 	import { ui, doc, store, view, randomizeColors, resetColors } from './state.svelte.ts';
-	import { EllipsisVertical, Link, RotateCcw, Shuffle } from './icons.ts';
+	import { EllipsisVertical, Link, RotateCcw, Shuffle, Star } from './icons.ts';
 
+	let { favorites }: { favorites: ItemFavorites } = $props();
 	const m = $derived(store.project?.manifest);
 	let target = $state.raw<typeof ui.colorsFocus>(null);
 	const targeted = $derived(target?.project === doc.id ? target?.item : undefined);
@@ -70,14 +72,24 @@
 	// Room under the last section so Recolor can still bring it to the top, as in Wardrobe.
 	let spacer = $state(0);
 	let query = $state('');
+	const favoritesOnly = $derived.by(() => search.active);
+	// Recolor on an item outside Favorites shows the whole list until the filter is chosen again.
+	let revealingUnfavorited = $state(false);
+	let searchField: ListSearch;
+	// Favorites are items: Character is never one.
+	const favoriteSections = $derived(sections.filter((s) => !s.base && favorites.has(s.it.id)));
+	const scope = $derived(favoritesOnly ? favoriteSections : sections);
 	// A matching section keeps all of its materials: "shirt" should reveal that item's full palette, not pick tiles.
 	// The item Recolor opened stays listed, so the shortcut lands without discarding the person's search.
 	const matched = $derived(
 		query.trim()
-			? sections.filter((s) => s.it.id === targeted || matchesSearch([s.name, ...s.names], query))
-			: sections
+			? scope.filter((s) => s.it.id === targeted || matchesSearch([s.name, ...s.names], query))
+			: scope
 	);
-	const search = createSearchVisibility({
+	const search = createFavoriteSearch({
+		favorites: () => favorites,
+		favoriteTotal: () => favoriteSections.length,
+		suspended: () => revealingUnfavorited,
 		element: () => list,
 		total: () => sections.length,
 		query: () => query,
@@ -127,19 +139,28 @@
 	// ---------- one shared section menu: an item's Random and Reset (and every color's, from Character) ----------
 	let menu = $state<HTMLElement>();
 	let menuFor = $state(''),
+		menuProject = $state(''),
 		menuOpen = $state(false);
 	const menuEntry = $derived(matched.find((s) => s.it.id === menuFor));
 	const closeMenu = () => menu?.hidePopover();
 	$effect(() => {
-		if (menuOpen && !menuEntry) closeMenu();
+		// Like the picker: an item gone or another character closes the menu rather than act on a ghost.
+		if (menuOpen && (!menuEntry || doc.id !== menuProject)) closeMenu();
 	});
-	/** Opens a section's menu on its ⋮ (a right-click or long press on the header, or its ⋮ itself). */
-	function openMenu(id: string, more: HTMLElement | null | undefined) {
-		if (!more) return;
+	/** Opens a section's menu from a right-click, long press or Shift+F10 on its header, as a click on the header's title
+	 *  would: on the title, where focus returns, unless the ⋮ holds focus. */
+	function openMenu(id: string, head: HTMLElement) {
+		const more = head.querySelector<HTMLElement>('.section-more');
+		const source =
+			more && document.activeElement === more
+				? more
+				: head.querySelector<HTMLElement>('.color-section-menu');
+		if (!source) return;
 		closeMenu();
 		menuFor = id;
-		more.focus({ preventScroll: true });
-		menu?.showPopover({ source: more });
+		menuProject = doc.id;
+		source.focus({ preventScroll: true });
+		menu?.showPopover({ source });
 	}
 	const randomMessage = (s: Section) =>
 		s.base
@@ -149,6 +170,14 @@
 		s.base
 			? message('colorSections.resetCharacterColors')
 			: message('colorSections.resetLowerColors', { lower: s.name });
+	/** Removing the last shown favorite leaves the filter with nothing: focus its toggle, the way out. */
+	async function toggleFavorite(id: string) {
+		closeMenu();
+		if (favorites.toggle(id) && favoritesOnly) {
+			await tick();
+			searchField.focusFavorites();
+		}
+	}
 
 	let suppressSpy = false,
 		spyFrame = 0;
@@ -191,6 +220,7 @@
 	$effect(() => {
 		void doc.id;
 		query = '';
+		revealingUnfavorited = false;
 	});
 	// A rail always highlights one of the sections it lists; a search that hides it moves to the first still shown.
 	$effect(() => {
@@ -213,7 +243,10 @@
 		const request = ui.colorsFocus;
 		if (!request || !list) return;
 		const { project, item } = request;
-		if (doc.id === project) target = request;
+		if (doc.id === project) {
+			target = request;
+			revealingUnfavorited = favorites.only && !favorites.has(item);
+		}
 		void tick().then(() => {
 			if (ui.colorsFocus !== request) return;
 			ui.colorsFocus = null;
@@ -228,11 +261,19 @@
 
 <div class="panel-stack">
 	<ListSearch
+		bind:this={searchField}
 		bind:value={query}
+		{favoritesOnly}
 		label={t('search.colors')}
 		total={sections.length}
+		favoriteTotal={favoriteSections.length}
+		onToggleFavorites={(active) => {
+			revealingUnfavorited = false;
+			favorites.setOnly(active);
+		}}
+		onSearchLayout={search.setLayoutVisible}
 		clearLabel={t('search.clear')}
-		summary={t('search.results', { count: matched.length, total: sections.length })}
+		summary={t('search.results', { count: matched.length, total: scope.length })}
 		shown={search.visible}
 	/>
 	<div class="color-panes">
@@ -251,10 +292,9 @@
 				>
 					<div
 						class="bu-section-head color-section-head"
+						data-slot-head
 						data-current={active === s.it.id || undefined}
-						{@attach contextMenu((head) =>
-							openMenu(s.it.id, head.querySelector<HTMLElement>('.section-more'))
-						)}
+						{@attach contextMenu((head) => openMenu(s.it.id, head))}
 					>
 						<h3
 							class="bu-section-title"
@@ -276,6 +316,7 @@
 									// The same header toggles the menu closed; another header reopens it for its item.
 									if (menuOpen && menuFor !== s.it.id) closeMenu();
 									menuFor = s.it.id;
+									menuProject = doc.id;
 								}}
 								><GroupIcon group={s.it.slot} surface="header" /><span class="section-menu-name"
 									>{s.name}</span
@@ -303,6 +344,7 @@
 							onclick={() => {
 								if (menuOpen && menuFor !== s.it.id) closeMenu();
 								menuFor = s.it.id;
+								menuProject = doc.id;
 							}}><EllipsisVertical size={18} /></button
 						>
 					</div>
@@ -350,7 +392,9 @@
 				</section>
 			{/each}
 			{#if !matched.length}
-				{#if query.trim()}
+				{#if favoritesOnly && !favoriteSections.length}
+					<p class="muted">{t('wardrobe.noFavorites')}</p>
+				{:else if query.trim()}
 					<p class="muted">{t('colors.noMatchingColors')}</p>
 				{:else}
 					<p class="muted">{t('colorSections.wearSomethingToChangeItsColors')}</p>
@@ -453,6 +497,18 @@
 						);
 					}}><RotateCcw size={16} aria-hidden="true" />{t(reset.key, reset.vars)}</button
 				>
+				{#if !s.base}
+					<button
+						class="row bu-action"
+						data-variant="quiet"
+						role="menuitem"
+						data-trail="itemActions.favorite"
+						onclick={() => void toggleFavorite(s.it.id)}
+						><Star size={16} aria-hidden="true" />{favorites.has(s.it.id)
+							? t('wardrobe.removeFavorite')
+							: t('wardrobe.addFavorite')}</button
+					>
+				{/if}
 				{#if s.base}
 					<!-- Character, listed first, also holds every listed color at once. -->
 					<hr />

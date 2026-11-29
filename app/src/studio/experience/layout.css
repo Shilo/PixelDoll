@@ -719,9 +719,14 @@
 :is(.wardrobe .section-list, .color-sections) {
 	container: wardrobe-list / inline-size;
 }
+/* Like Wardrobe's: the count keeps clear of the title button's hover edge. */
+.color-section-head .bu-section-count {
+	padding-inline-end: 8px;
+}
 @container wardrobe-list (max-width: 250px) {
 	.bu-section-head .bu-section-count {
 		min-width: 0;
+		padding-inline-end: 0;
 		/* Takes back the header gap before it, so the title gets all of the room. */
 		margin-inline-start: -8px;
 	}
@@ -759,8 +764,9 @@
 .equipped-picker .menu-surface {
 	scrollbar-gutter: stable;
 }
-/* Colors: each item's materials as palette tiles, three to a row in the desktop panel and at most that wide (122 px)
-   elsewhere, so a wide tablet sheet adds columns instead of stretching ramps, and the narrowest phones get two. A
+/* Colors: each item's materials as palette tiles, three to a row in the desktop panel. Elsewhere a column opens once
+   another 122 px tile fits, so a wide tablet sheet adds columns instead of stretching ramps (a row still fills its
+   width), and the narrowest phones get two. A
    tile insets its ramp like a Wardrobe tile insets its art (4 px, then a 2 px gap) over one line of name, with a dot at
    the line's end when that color is changed; the name truncates before the dot. */
 .color-tiles {
@@ -820,8 +826,15 @@
 	border-radius: 50%;
 	background: var(--bu-accent);
 }
-/* A Colors header opens its menu like a Wardrobe slot header, but never drags. */
-.color-section-menu {
+/* A Colors header opens its menu like a Wardrobe slot header, but never drags. Like Wardrobe's, the header leaves room
+   for the title's focus outline inside the scroll viewport, and [data-slot-head] keeps the title from clipping it. */
+.color-section-head {
+	padding-block: 6px;
+	column-gap: 2px;
+}
+.color-section-head .color-section-menu {
+	margin-block: 0;
+	column-gap: 6px;
 	cursor: pointer;
 }
 /* One hover and press for every color control (tiles, swatches and the well): the ramp itself brightens, then darkens. */
@@ -1158,9 +1171,6 @@
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-}
-.color-sections .colors {
-	gap: 10px;
 }
 .add-row {
 	display: flex;

@@ -15,6 +15,7 @@ import { makeImg } from '../../src/lib/image/png.ts';
 import type { Manifest } from '../../src/lib/store/manifest.ts';
 import { BASE_BODY, UNDERWEAR_BODY } from '../../src/studio/model.ts';
 import { paintedPixels } from '../../src/studio/experience/bounds.ts';
+import { modelPicker } from './model-picker.ts';
 const fulfill = async (route: Route, response: Response) =>
 	route.fulfill({
 		status: response.status,
@@ -424,7 +425,7 @@ test.describe('creation safety', () => {
 
 async function chooseSkeletonMove(sheet: Locator) {
 	// Advanced is a side column toggle on wide sheets.
-	const model = sheet.getByRole('combobox', { name: 'Motion model', exact: true });
+	const model = modelPicker(sheet);
 	if (!(await model.isVisible())) await sheet.getByRole('button', { name: /^Advanced/ }).click();
 	await model.selectOption('skeleton-v3');
 }
@@ -458,7 +459,7 @@ test('Add a move queues behind the running move and runs it next', async ({ page
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
 	await expect(page.getByRole('button', { name: /Add idle \+ walk/i })).toHaveCount(0);
 	await move.getByRole('button', { name: 'Walk', exact: true }).click();
-	await expect(move.getByRole('button', { name: /^Advanced/ })).toContainText('Skeleton V3');
+	await expect(move.getByRole('button', { name: /^Advanced/ })).toContainText('Pose-guided motion');
 	await move.getByRole('button', { name: /^Generate / }).click();
 	await expect(move).not.toContainText('Queued next: Idle');
 	await move.getByRole('button', { name: 'Queue another move', exact: true }).click();
@@ -471,7 +472,7 @@ test('Add a move queues behind the running move and runs it next', async ({ page
 	await expect(move.getByRole('button', { name: /^Queue Walk/ })).toBeDisabled();
 	await expect(move.getByRole('button', { name: 'Inspect API calls', exact: true })).toHaveCount(0);
 	await move.getByRole('button', { name: 'Idle', exact: true }).click();
-	await expect(move.getByRole('button', { name: /^Advanced/ })).toContainText('Skeleton V3');
+	await expect(move.getByRole('button', { name: /^Advanced/ })).toContainText('Pose-guided motion');
 	await expect(move).toContainText('It waits for the move in progress, then runs by itself.');
 	await move.getByRole('button', { name: /^Queue Idle/ }).click();
 	await expect(move).toContainText('Queued next: Idle');
@@ -591,7 +592,7 @@ test('New character applies saved starting choices without writing back form edi
 	});
 	const expectSaved = async () => {
 		const dialog = await open(page, false);
-		await expect(dialog.getByRole('combobox', { name: 'Model', exact: true })).toHaveValue('pro');
+		await expect(modelPicker(dialog)).toHaveAttribute('value', 'pro');
 		await expect(dialog.getByRole('spinbutton', { name: 'Body size' })).toHaveValue('68');
 		await expect(dialog.getByRole('spinbutton', { name: 'Frame size' })).toHaveValue('112');
 		await expect(dialog.getByRole('button', { name: 'Top-down 4', exact: true })).toHaveAttribute(
@@ -604,7 +605,7 @@ test('New character applies saved starting choices without writing back form edi
 	const dialog = await expectSaved();
 	await dialog.getByRole('radio', { name: 'Underwear' }).click();
 	await dialog.getByRole('spinbutton', { name: 'Body size' }).fill('72');
-	await dialog.getByRole('combobox', { name: 'Model', exact: true }).selectOption('v3');
+	await modelPicker(dialog).selectOption('v3');
 	// Underwear writes the prompt's base body line, so leaving asks first.
 	await dialog.getByRole('button', { name: 'Back', exact: true }).click();
 	await page
@@ -663,13 +664,12 @@ test('visible size fields, auto frame, preset deselection and preview positions 
 	await expect(sheet.locator('.pixel-input > span')).toHaveText(['px', 'px']);
 	expect(calls).toEqual([]);
 	await body.fill('64.5');
-	await expect(sheet.getByRole('status').and(sheet.locator('.creator-validation'))).toContainText(
-		'whole pixels'
-	);
+	await expect(sheet.locator('.create-blocker')).toContainText('whole pixels');
 	await expect(sheet.getByRole('button', { name: 'Create character', exact: true })).toBeDisabled();
 	await body.fill('64');
 	await frame.fill('80');
-	await expect(sheet.locator('.creator-validation')).toHaveCount(0);
+	// Only the untouched appearance is left to fix.
+	await expect(sheet.locator('.create-blocker')).toHaveText('Describe your character first');
 });
 
 test('appearance tooltips stay next to their trigger and inside the viewport', async ({ page }) => {
@@ -833,9 +833,7 @@ test('all direction presets, reverse mirrors and source promotion keep a valid p
 	for (const dir of ['N', 'NE', 'E', 'SE', 'S'])
 		await sheet.getByRole('button', { name: `${dir} direction`, exact: true }).click();
 	await expect(sheet.getByRole('button', { name: 'Create character', exact: true })).toBeDisabled();
-	await expect(sheet.getByRole('status').and(sheet.locator('.creator-validation'))).toContainText(
-		'Choose at least one direction'
-	);
+	await expect(sheet.locator('.create-blocker')).toContainText('Choose at least one direction');
 });
 
 test('V3 enhance connects once, preserves settings, undo restores exactly, and failures never retry', async ({
@@ -1427,7 +1425,10 @@ for (const viewport of [
 		const footer = await create.boundingBox();
 		expect(footer!.y + footer!.height).toBeLessThanOrEqual(viewport.height);
 		// The price rides on the paid action: described, and shown in full inside the button.
-		await expect(create).toHaveAccessibleDescription(/^Estimated .+ gens$/);
+		const cost = create.locator('.cost');
+		await expect(cost).toHaveText(/^~\d/);
+		const displayedPrice = (await cost.innerText()).slice(1);
+		await expect(create).toHaveAccessibleDescription('Estimated ' + displayedPrice);
 		expect(
 			await create.locator('.cost').evaluate((el) => {
 				const price = el.getBoundingClientRect(),
@@ -1837,7 +1838,7 @@ test('Standard creates from a south sprite and registers all views with V3', asy
 		.getByRole('textbox', { name: 'Details', exact: true })
 		.fill('A front-facing explorer');
 	await sheet.locator('details.advanced > summary').click();
-	await sheet.getByRole('combobox', { name: 'Model', exact: true }).selectOption('standard');
+	await modelPicker(sheet).selectOption('standard');
 	await sheet.getByRole('spinbutton', { name: 'Body size', exact: true }).fill('48');
 	const sprite = makeImg(24, 32);
 	for (let row = 8; row < 28; row++)
@@ -1878,8 +1879,24 @@ test('switching the model keeps Advanced open and base clothing shows both choic
 }) => {
 	const sheet = await open(page);
 	await sheet.locator('details.advanced > summary').click();
-	const model = sheet.getByRole('combobox', { name: 'Model', exact: true });
-	await expect(model.locator('option')).toHaveText(['V3', 'Pro', 'Pro Flash', 'Standard']);
+	const model = modelPicker(sheet);
+	// Each choice names its practical use, its real model and a live price; one is recommended, the cheapest is marked.
+	await model.open();
+	const names = [
+		/^Consistent character views, V3, ~\d+(–\d+)? gens, Recommended$/,
+		/^Specific character designs, Pro, ~\d+(–\d+)? gens$/,
+		/^Picture-guided style, Pro Flash, ~\d+(–\d+)? gens$/,
+		/^Slim, simple characters, Standard, ~\d+(–\d+)? gens, Lowest cost$/
+	];
+	await expect(model.rows).toHaveCount(names.length);
+	for (const [index, name] of names.entries())
+		await expect(model.rows.nth(index)).toHaveAccessibleName(name);
+	// The menu is keyboard-driven like the app's other menus: arrows move, Escape closes back on the field.
+	await page.keyboard.press('ArrowDown');
+	await expect(model.rows.nth(1)).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(model.menu).toBeHidden();
+	await expect(model).toBeFocused();
 	const drop = sheet.getByRole('button', { name: 'Add image', exact: true });
 	await model.selectOption('standard');
 	await expect(drop).toBeVisible();
@@ -1926,13 +1943,13 @@ test('switching the model keeps Advanced open and base clothing shows both choic
 	const remove = sheet.getByRole('button', { name: 'Remove reference', exact: true });
 	await model.selectOption('standard');
 	const body = sheet.getByRole('spinbutton', { name: 'Body size', exact: true });
-	await expect(sheet.getByRole('button', { name: /^Create character/ })).toBeDisabled();
+	await expect(sheet.getByRole('button', { name: 'Create character', exact: true })).toBeDisabled();
 	await body.fill('96');
 	await expect(attachment).toBeVisible();
 	await expect(attachment).toBeEnabled();
 	await expect(attachment).toContainText('guide.png');
 	await expect(remove).toBeEnabled();
-	await expect(sheet.getByRole('button', { name: /^Create character/ })).toBeEnabled();
+	await expect(sheet.getByRole('button', { name: 'Create character', exact: true })).toBeEnabled();
 	await model.selectOption('pro');
 	await expect(attachment).toBeEnabled();
 	await expect(remove).toBeEnabled();
@@ -1950,6 +1967,14 @@ test('switching the model keeps Advanced open and base clothing shows both choic
 	await model.selectOption('v3');
 	await body.fill('172');
 	await expect(body).not.toHaveAttribute('aria-invalid', 'true');
+	// The list says what Pro needs before it is picked, instead of an unexplained "Unavailable".
+	await model.open();
+	await expect(model.rows.nth(1)).toHaveAccessibleName(
+		/^Specific character designs, Pro, Not priced yet$/
+	);
+	await expect(model.rows.nth(1)).toHaveAccessibleDescription(
+		/Body size must be 32–168 whole pixels with Pro\./
+	);
 	await model.selectOption('pro');
 	await expect(body).toHaveValue('172');
 	await expect(body).toHaveAttribute('max', '168');
@@ -1957,11 +1982,14 @@ test('switching the model keeps Advanced open and base clothing shows both choic
 	await expect(sheet.locator('.field-error')).toHaveText(
 		'Body size must be 32–168 whole pixels with Pro.'
 	);
-	await expect(sheet.getByRole('button', { name: /^Create character/ })).toBeDisabled();
+	await expect(sheet.getByRole('button', { name: 'Create character', exact: true })).toBeDisabled();
 	await model.selectOption('v3');
 	await expect(body).toHaveAttribute('max', '256');
 	await expect(sheet.locator('.field-error')).toHaveCount(0);
-	await expect(sheet.getByRole('button', { name: /^Create character/ })).toBeEnabled();
+	// Without the reference image the untouched template still needs a description.
+	await expect(sheet.getByRole('button', { name: 'Create character', exact: true })).toBeDisabled();
+	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A calm face');
+	await expect(sheet.getByRole('button', { name: 'Create character', exact: true })).toBeEnabled();
 	await expect(sheet.locator('details.advanced')).toHaveAttribute('open', '');
 	await expect(sheet.getByRole('combobox', { name: 'Outline', exact: true })).toBeVisible();
 	// The sheet's 44 px floor is for one-line fields only: taller fields keep their own size.

@@ -15,6 +15,7 @@
 	import CharacterName from '../CharacterName.svelte';
 	import PhonePanel from '../PhonePanel.svelte';
 	import WorldStage from './WorldStage.svelte';
+	import MissingItemsFit from '../MissingItemsFit.svelte';
 	import PopoverArrow from '../PopoverArrow.svelte';
 	import CharacterThumb from './CharacterThumb.svelte';
 	import ListSearch from '../ListSearch.svelte';
@@ -639,6 +640,11 @@
 		const time = Number(match[1]);
 		return match[2]?.toLowerCase() === 'ms' ? time : time * 1000;
 	}
+	function capturePanelFit() {
+		// Keep the Preview endpoints stable when the playback bar remeasures during the slide.
+		if (!panelFit && !g.sheet && experience.mode === 'preview')
+			panelFit = { open: g, closed: closedLayout };
+	}
 	function slidePanel(open: boolean) {
 		if (panelMotion) {
 			// A slide that ended without its finish event reaching us (a backgrounded tab or occluded window can pause
@@ -648,6 +654,7 @@
 				stopPanelMotion();
 			else {
 				experience.panelClosing = !open;
+				if (panelProgress !== null) capturePanelFit();
 				panelMotion.reverse();
 				panelMotion.play();
 				armPanelSettle(panelMotion);
@@ -671,8 +678,7 @@
 		panelMotion = motion;
 		if (!g.panelOnly) {
 			panelProgress = open ? 0 : 1;
-			// Freeze the fit endpoints before the playback bar can remeasure as the stage changes width.
-			if (!g.sheet) panelFit = { open: g, closed: closedLayout };
+			capturePanelFit();
 		}
 		motion.onfinish = () => {
 			if (panelMotion === motion) stopPanelMotion();
@@ -694,7 +700,7 @@
 			}
 		}, duration + 100);
 	}
-	/** Ends a slide at once when the layout changes under it (a mode, dock or screen change) or the screen unmounts.
+	/** Ends a slide at once when the layout changes under it (a resize, dock or screen change) or the screen unmounts.
 	 *  Synchronous, so a press before the cancel event starts a new slide rather than reversing the canceled one. */
 	function stopPanelMotion() {
 		clearTimeout(panelSettle);
@@ -714,9 +720,14 @@
 		void reducedMotion.current;
 		return stopPanelMotion;
 	});
+	let previousPanelOpen: boolean | undefined;
 	$effect.pre(() => {
-		// Recolor and generation shortcuts can open the panel without reversing the toggle's active slide.
-		if (panelOpen === experience.panelClosing && panelMotion) stopPanelMotion();
+		// Animate the resolved visibility before rendering it, including changes from outside the toolbar.
+		const open = experience.screen === 'studio' ? panelOpen : undefined;
+		const previous = previousPanelOpen;
+		previousPanelOpen = open;
+		if (open !== undefined && previous !== undefined && open !== previous)
+			untrack(() => slidePanel(open));
 	});
 	function togglePanel() {
 		const next = !panelOpen;
@@ -725,7 +736,6 @@
 			leavePanelFocus();
 		}
 		setPanelOpen(next);
-		slidePanel(next);
 		if (next) restorePanelScroll();
 	}
 	/** The sheet's grabber and the panel's tab row both drag the panel into its dock edge. */
@@ -740,7 +750,6 @@
 	};
 	function changeMode(mode: WorldMode, pointer = '') {
 		if (experience.mode === mode) return;
-		stopPanelMotion();
 		if (experience.mode === 'preview') {
 			previewContext = { project: doc.id, tab: ui.tab, scroll: readPanelScroll() };
 			const touch = pointer ? pointer !== 'mouse' : matchMedia('(pointer: coarse)').matches;
@@ -749,7 +758,6 @@
 			if (experience.livePanelOpen === false) {
 				hiddenScroll = previewContext.scroll;
 				leavePanelFocus();
-				if (panelOpen) slidePanel(false);
 			}
 			if (ui.tab === 'moves' || ui.tab === 'states') panel('wardrobe');
 		} else if (mode === 'preview') {
@@ -1216,6 +1224,17 @@
 											>
 										{:else}<p class="menu-sec">{item.name}</p>{/if}
 									{/each}
+									<MissingItemsFit
+										clip={missing.clip}
+										items={[
+											...new Set(
+												missing.items
+													.map((item) => item.variantOf ?? item.id)
+													.filter((id) => m.items.some((saved) => saved.id === id))
+											)
+										]}
+										onopen={() => coveragePopover?.hidePopover()}
+									/>
 								{/if}
 								{#if colorDrift && selectedMove}
 									{@const stateName = displayMove(selectedMove.id, moveRefs)}

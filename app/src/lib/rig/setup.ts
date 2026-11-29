@@ -6,6 +6,7 @@ import {
 	cellHash,
 	cellKey,
 	matchesStanding,
+	type ClipSource,
 	type DirectionName,
 	type Keypoint,
 	type Rig,
@@ -39,6 +40,23 @@ export interface SetupPlan {
 	reconnect: boolean;
 }
 export const STATE_CAPTURE_MODE = 'state-capture';
+
+/** The source record for artwork whose joints were measured without changing its pixels. */
+export function importedClipSource(
+	reference: Sha256,
+	poses: Keypoint[][],
+	provenance: number[],
+	isRest = false
+): ClipSource {
+	return {
+		route: 'import',
+		reference,
+		keypoints: poses,
+		measured: poses,
+		motion: isRest ? 'imported-rest' : 'estimated:frozen-import',
+		provenance
+	};
+}
 
 /** Moves and views kept as drawn without poses because a frame had no valid joints, marked to make again (rigQa.redo): a
  *  move id when rig setup skipped the whole move, or "move/direction" for one view kept without fitting items. */
@@ -353,14 +371,12 @@ export async function attachImportedRig(
 			}
 			const reference = rig.rest[d.id]!;
 			const isRest = a.cells === 1 && (await cellHash(frames[0]!)) === reference.image;
-			a.sources[d.id] = {
-				route: 'import',
-				reference: reference.image,
-				keypoints: poses,
-				measured: poses,
-				motion: isRest ? 'imported-rest' : 'estimated:frozen-import',
-				provenance: provenance.map((_, i) => start + i)
-			};
+			a.sources[d.id] = importedClipSource(
+				reference.image,
+				poses,
+				provenance.map((_, i) => start + i),
+				isRest
+			);
 			const qa = clipQa({
 				anim: a.id,
 				rest: plan.rest[d.id]!,

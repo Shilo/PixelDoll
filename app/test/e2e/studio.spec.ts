@@ -23,6 +23,7 @@ import {
 	type Page,
 	type TestInfo
 } from '@playwright/test';
+import { modelPicker } from './model-picker.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { unzip, zip } from '../../src/lib/store/zip.ts';
@@ -1292,17 +1293,16 @@ test('Settings saves creation choices across reload and resets them by scope', a
 		await tab.getByRole('button', { name: 'Settings…', exact: true }).click();
 	};
 	const choices = [
-		['Character', 'character-model', 'pro', 'v3', 'select'],
+		['Character', 'character-model', 'pro', 'v3', 'picker'],
 		['Character', 'body-size', '68', '64', 'input'],
 		['Character', 'frame-size', 'custom', 'auto', 'select'],
 		['Character', 'custom-frame', '112', null, 'input'],
 		['Character', 'direction-presets', 'four', 'eight', 'select'],
 		['Character', 'base-clothing', 'none', 'underwear', 'select'],
-		['Move', 'move-model', 'v3', 'skeleton-v3', 'select'],
+		['Move', 'move-model', 'v3', 'skeleton-v3', 'picker'],
 		['Move', 'move-frames', '6', 'auto', 'select'],
-		['Move', 'item-drawing', 'sheet', 'skeleton', 'select'],
-		['State', 'state-model', 'pixen', 'pro', 'select'],
-		['Item', 'item-method', 'anchor', 'auto', 'select']
+		['Move', 'item-drawing', 'sheet', 'skeleton', 'picker'],
+		['State', 'state-model', 'pixen', 'pro', 'picker']
 	] as const;
 	const controlAt = async (section: string, field: string, tab = page) => {
 		const settings = sheet(tab);
@@ -1310,13 +1310,15 @@ test('Settings saves creation choices across reload and resets them by scope', a
 			.getByRole('navigation', { name: 'Settings', exact: true })
 			.getByRole('button', { name: section, exact: true });
 		if ((await sectionButton.getAttribute('aria-current')) !== 'page') await sectionButton.click();
-		return settings.locator(`[data-setting="${field}"] :is(select, input)`);
+		return settings.locator(`[data-setting="${field}"] :is(select, input, .model-trigger)`);
 	};
 	const assertChoices = async (saved: boolean, tab = page) => {
-		for (const [section, field, value, initial] of choices) {
+		for (const [section, field, value, initial, tag] of choices) {
 			const control = await controlAt(section, field, tab);
 			const expected = saved ? value : initial;
 			if (expected === null) await expect(control).toHaveCount(0);
+			// An AI model picker holds its chosen ID as the trigger's value.
+			else if (tag === 'picker') await expect(control).toHaveAttribute('value', expected);
 			else await expect(control).toHaveValue(expected);
 		}
 	};
@@ -1325,15 +1327,12 @@ test('Settings saves creation choices across reload and resets them by scope', a
 	await openSettings();
 	await controlAt('Character', 'character-model');
 	await expect(settings.locator('[data-setting] > label')).toHaveText([
-		'Model',
+		'AI model',
 		'Body size',
 		'Frame size',
 		'Direction',
 		'Base clothing'
 	]);
-	// base-select draws its picker icon inside the field, so the shared inset keeps the caret at the edge.
-	if (await page.evaluate(() => CSS.supports('appearance', 'base-select')))
-		await expect(await controlAt('Character', 'character-model')).toHaveCSS('padding-right', '8px');
 	await controlAt('Move', 'move-model');
 	await expect(
 		settings.getByRole('combobox', { name: 'Frames', exact: true }).locator('option:checked')
@@ -1342,23 +1341,35 @@ test('Settings saves creation choices across reload and resets them by scope', a
 		settings.getByText(/Walking and custom moves usually start at 8 frames/)
 	).toBeVisible();
 	const itemMethod = await controlAt('Item', 'item-method');
-	await expect(itemMethod.locator('option:checked')).toHaveText('Automatic');
-	await expect(
-		settings.getByText('Uses Skeleton posing when supported. Otherwise, uses Frame editing.')
-	).toBeVisible();
+	await expect(itemMethod).toHaveCount(0);
 	await assertChoices(false);
 	for (const [section, field, value, , tag] of choices) {
 		const control = await controlAt(section, field);
 		if (tag === 'input') {
 			await control.fill(value);
 			await control.press('Tab');
+		} else if (tag === 'picker') {
+			await control.click();
+			await page.locator(`.model-menu:popover-open [role=menuitemradio][value="${value}"]`).click();
 		} else await control.selectOption(value);
 	}
+	// A saved default is preselected, but Recommended stays on the app's own pick, listed first.
+	await (await controlAt('Move', 'item-drawing')).click();
+	const drawingRows = page.locator('.model-menu:popover-open [role=menuitemradio]');
+	await expect(drawingRows.first()).toHaveAttribute('value', 'skeleton');
+	await expect(drawingRows.first()).toHaveAccessibleName(/, Recommended$/);
+	await expect(drawingRows.filter({ hasText: 'Recommended' })).toHaveCount(1);
+	await expect(drawingRows.and(page.locator('[aria-checked="true"]'))).toHaveAttribute(
+		'value',
+		'sheet'
+	);
+	await page.keyboard.press('Escape');
 	const suggestions = (tab = page) =>
 		sheet(tab).getByRole('region', { name: 'Prompt suggestions', exact: true });
 	const titles = (tab = page) => suggestions(tab).getByRole('textbox', { name: /^Title: \d+$/ });
 	const prompts = (tab = page) =>
 		suggestions(tab).getByRole('textbox', { name: /^Prompt \(English\): \d+$/ });
+	await controlAt('Item', 'suggestion-profile');
 	const picker = settings.getByRole('combobox', { name: 'Slot', exact: true });
 	await picker.selectOption('hair');
 	await titles().first().fill('Short curls');
@@ -1400,21 +1411,21 @@ test('Settings saves creation choices across reload and resets them by scope', a
 	await openStudio(second, '/#/');
 	await openSettings(second);
 	await assertChoices(true, second);
+	await controlAt('Item', 'suggestion-profile', second);
 	await expect(titles(second).first()).toHaveValue('Saved helmet');
+	await controlAt('Item', 'suggestion-profile');
 	await settings.getByRole('button', { name: 'Reset this page', exact: true }).click();
 	await page
 		.getByRole('alertdialog', { name: 'Reset Item settings?' })
 		.getByRole('button', { name: 'Reset this page', exact: true })
 		.click();
-	await expect(settings.getByRole('combobox', { name: 'Animation method' })).toHaveValue('auto');
-	await expect(sheet(second).getByRole('combobox', { name: 'Animation method' })).toHaveValue(
-		'auto'
-	);
+	await expect(settings.locator('.model-trigger')).toHaveCount(0);
+	await expect(sheet(second).locator('.model-trigger')).toHaveCount(0);
 	await expect(titles(second).first()).toHaveValue('iron knight helmet');
 	await picker.selectOption('hair');
 	await expect(titles().first()).toHaveValue('short spiky hair');
 	await second.close();
-	await expect(await controlAt('Character', 'character-model')).toHaveValue('pro');
+	await expect(await controlAt('Character', 'character-model')).toHaveAttribute('value', 'pro');
 	await expect(titles().first()).toHaveValue('Saved look');
 	const frame = await controlAt('Character', 'custom-frame');
 	await frame.fill('72');
@@ -1633,6 +1644,13 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 		exact: true
 	});
 	await expect(resetResult).toBeDisabled();
+	// The item fitting default is found by its choices' names and by everyday words for gear.
+	for (const word of ['redraw', 'reuse', 'weapon', 'gear', 'sword', 'armor']) {
+		await search.fill(word);
+		await expect(
+			settings.locator('.search-result').filter({ hasText: 'Adding items to moves' })
+		).toHaveCount(1);
+	}
 	await search.fill('');
 	await nav.getByRole('button', { name: 'Wardrobe', exact: true }).click();
 	await page.evaluate(async () => {
@@ -2175,6 +2193,232 @@ async function openDemo(page: Page) {
 }
 
 const step = (s: string) => console.log('ok', s);
+
+test.describe('Wardrobe favorites', () => {
+	test.use({ serviceWorkers: 'block' });
+	test('keep their slots and combine with search', async ({ context, page }) => {
+		const finish = await demoGuard(context);
+		// Below the item threshold, so resizing can change the existing overflow-only search visibility.
+		const fixture = JSON.parse(readFileSync('public/fixtures/s2/fixture.json', 'utf8')) as Manifest;
+		fixture.items = fixture.items.filter((item) => item.id !== 'sword_steel');
+		for (const preset of fixture.presets) delete preset.items.main_hand;
+		await page.route(/\/fixtures\/s2\/fixture\.json(?:\?|$)/, (route) =>
+			route.fulfill({ json: fixture })
+		);
+		await openDemo(page);
+		const search = page.getByRole('searchbox', { name: 'Search wardrobe' });
+		const filter = page.getByRole('button', { name: 'Favorites', exact: true });
+		const tiles = page.locator('#wardrobe-list button[data-tile]');
+		const hat = page.getByRole('button', { name: /^Wizard hat(,|$)/ });
+		const hair = page.getByRole('button', { name: /^Messy brown hair(,|$)/ });
+		const tileOrder = () => tiles.evaluateAll((items) => items.map((item) => item.dataset.tile));
+		await expect(tiles).toHaveCount(5);
+		const original = await tileOrder();
+
+		await expect(search).toBeVisible();
+		await expect(filter).toHaveCount(0);
+		await hat.click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Add to favorites' }).click();
+		await page.getByRole('button', { name: 'More options for Messy brown hair' }).click();
+		await page.getByRole('menuitem', { name: 'Add to favorites' }).click();
+		await expect(hat).toHaveAccessibleName(/favorite/);
+		await expect(hat).toHaveAttribute('aria-pressed', 'false');
+		expect(await tileOrder()).toEqual(original);
+
+		await reloadStudio(page);
+		await expect(filter).toBeVisible();
+		await expect(filter).toHaveText('');
+		const idleColor = await filter.evaluate((button) => getComputedStyle(button).color);
+		const idleBackground = await filter.evaluate(
+			(button) => getComputedStyle(button).backgroundColor
+		);
+		await filter.hover();
+		await expect(filter).not.toHaveCSS('background-color', idleBackground);
+		await expect(filter).toHaveCSS('background-clip', 'padding-box');
+		expect(await tileOrder()).toEqual(original);
+		await filter.click();
+		await expect(filter).toHaveAttribute('aria-pressed', 'true');
+		await expect(filter).toHaveCSS('color', idleColor);
+		await expect(filter).not.toHaveCSS('background-color', idleBackground);
+		await expect(filter).toHaveCSS('background-clip', 'border-box');
+		await expect(search).toHaveAttribute('placeholder', 'Search favorites (2)');
+		await expect(tiles).toHaveCount(2);
+		await expect(section(page, 'Head')).toBeVisible();
+		await expect(section(page, 'Hair')).toBeVisible();
+		const headHeader = section(page, 'Head').getByRole('button', { name: 'Head', exact: true });
+		const headCount = headHeader.locator('.bu-section-count [aria-hidden]');
+		const headBox = (await headHeader.boundingBox())!;
+		const countBox = (await headCount.boundingBox())!;
+		expect(headBox.x + headBox.width - countBox.x - countBox.width).toBeGreaterThanOrEqual(8);
+		await search.fill('wizard');
+		await expect(hair).toHaveCount(0);
+		await expect(search).toHaveAttribute('placeholder', 'Search favorites (2)');
+		const clear = page.getByRole('button', { name: 'Clear search', exact: true });
+		const inputBox = (await search.boundingBox())!;
+		const clearBox = (await clear.boundingBox())!;
+		const starBox = (await filter.boundingBox())!;
+		expect(clearBox.x + clearBox.width).toBeCloseTo(starBox.x);
+		expect(starBox.x + starBox.width).toBeCloseTo(inputBox.x + inputBox.width);
+		expect(starBox.y).toBeCloseTo(inputBox.y);
+		expect(starBox.height).toBeCloseTo(inputBox.height);
+		await clear.click();
+		await expect(search).toBeFocused();
+		await expect(hair).toBeVisible();
+		await search.fill('wizard');
+		await search.press('Escape');
+		await expect(hair).toBeVisible();
+
+		const viewport = page.viewportSize()!;
+		await page.setViewportSize({ width: 320, height: 568 });
+		await expect(search).toBeHidden();
+		await expect(tiles).toHaveCount(original.length);
+		await page.setViewportSize(viewport);
+		await expect(filter).toHaveAttribute('aria-pressed', 'true');
+
+		await page.setViewportSize({ width: 1440, height: 2400 });
+		await expect(search).toBeVisible();
+		await filter.click();
+		await expect(search).toHaveCount(0);
+		await expect(filter).toHaveCount(0);
+		await expect(page.getByRole('tab', { name: 'Wardrobe', exact: true })).toBeFocused();
+		await page.setViewportSize(viewport);
+		await expect(filter).toBeVisible();
+		await filter.click();
+
+		await hat.press('Shift+F10');
+		await page.getByRole('menuitem', { name: 'Remove from favorites' }).click();
+		await expect(hat).toHaveCount(0);
+		await expect(filter).toBeFocused();
+		await hair.click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Remove from favorites' }).click();
+		await expect(page.getByText('No favorites yet')).toBeVisible();
+		const showAll = page.getByRole('button', { name: 'Show all', exact: true });
+		await expect(showAll).toBeFocused();
+		await showAll.click();
+		await expect(showAll).toHaveCount(0);
+		await expect(filter).toHaveCount(0);
+		expect(await tileOrder()).toEqual(original);
+
+		await hat.click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Add to favorites' }).click();
+		await filter.click();
+		await equipmentMode(page, 'Colors');
+		await expect(filter).toHaveCount(0);
+		await equipmentMode(page, 'Wardrobe');
+		await expect(filter).toHaveAttribute('aria-pressed', 'true');
+		await hat.click();
+		await equipmentMode(page, 'Colors');
+		const colors = page.getByRole('searchbox', { name: 'Search colors', exact: true });
+		const colorsList = page.locator('.color-sections');
+		await colorsList.evaluate((list) => {
+			list.style.maxHeight = '80px';
+		});
+		const colorRail = page.getByRole('navigation', { name: 'Color categories', exact: true });
+		const hatColor = colorRail.getByRole('button', { name: 'Wizard hat', exact: true });
+		const vestColor = colorRail.getByRole('button', { name: 'Leather vest', exact: true });
+		await expect(filter).toHaveAttribute('aria-pressed', 'true');
+		await expect(colors).toHaveAttribute('placeholder', 'Search favorites (1)');
+		await expect(hatColor).toBeVisible();
+		await expect(vestColor).toHaveCount(0);
+		const hatHeader = colorsList.getByRole('button', { name: 'Wizard hat', exact: true });
+		await hatHeader.click();
+		const removeFavorite = page.getByRole('menuitem', { name: 'Remove from favorites' });
+		await expect(removeFavorite).toBeVisible();
+		const menuRow = (await removeFavorite.boundingBox())!;
+		const menuStar = (await removeFavorite.locator('svg').boundingBox())!;
+		expect(menuStar.x).toBeLessThan(menuRow.x + menuRow.width / 4);
+		await removeFavorite.press('Escape');
+		await expect(hatHeader).toBeFocused();
+
+		await hatHeader.click({ button: 'right' });
+		await expect(removeFavorite).toBeVisible();
+		await removeFavorite.press('Escape');
+		await expect(hatHeader).toBeFocused();
+
+		await hatHeader.press('Shift+F10');
+		await expect(removeFavorite).toBeVisible();
+		await removeFavorite.press('Escape');
+		await expect(hatHeader).toBeFocused();
+
+		const headerBox = (await hatHeader.boundingBox())!;
+		const touch = await context.newCDPSession(page);
+		const menu = page.locator('[role="menu"][aria-label="Actions for Wizard hat"]');
+		await menu.evaluate((element) => {
+			element.setAttribute('data-test-opens', '0');
+			element.addEventListener('beforetoggle', (event) => {
+				if ((event as ToggleEvent).newState === 'open') {
+					const count = Number(element.getAttribute('data-test-opens'));
+					element.setAttribute('data-test-opens', String(count + 1));
+				}
+			});
+		});
+		const point = { x: headerBox.x + headerBox.width / 2, y: headerBox.y + headerBox.height / 2 };
+		await touch.send('Input.dispatchTouchEvent', {
+			type: 'touchStart',
+			touchPoints: [point]
+		});
+		try {
+			await expect(removeFavorite).toBeVisible();
+		} finally {
+			await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		}
+		await expect(removeFavorite).toBeVisible();
+		await expect(menu).toHaveAttribute('data-test-opens', '1');
+		await removeFavorite.press('Escape');
+		await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+		try {
+			await touch.send('Input.dispatchTouchEvent', {
+				type: 'touchMove',
+				touchPoints: [{ ...point, y: point.y - 45 }]
+			});
+		} finally {
+			await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+			await touch.detach();
+		}
+		await expect.poll(() => colorsList.evaluate((list) => list.scrollTop)).toBeGreaterThan(0);
+		await expect(menu).toHaveAttribute('data-test-opens', '1');
+		await filter.click();
+
+		// The rail only navigates: an item's menu, Favorites included, is on its section header.
+		await colorsList
+			.getByRole('button', { name: 'Leather vest', exact: true })
+			.click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Add to favorites' }).click();
+		await filter.click();
+		await expect(colors).toHaveAttribute('placeholder', 'Search favorites (2)');
+		await expect(vestColor).toBeVisible();
+		await hatHeader.press('Shift+F10');
+		await page.getByRole('menuitem', { name: 'Remove from favorites' }).click();
+		await expect(hatColor).toHaveCount(0);
+		await expect(filter).toBeFocused();
+		await expect(colors).toHaveAttribute('placeholder', 'Search favorites (1)');
+
+		await equipmentMode(page, 'Wardrobe');
+		await expect(filter).toHaveAttribute('aria-pressed', 'true');
+		await expect(search).toHaveAttribute('placeholder', 'Search favorites (1)');
+		await expect(page.getByRole('button', { name: /^Leather vest,.*favorite/i })).toBeVisible();
+		await expect(hat).toHaveCount(0);
+		// The usual reload helper selects Head, which this saved shortlist hides.
+		await page.reload();
+		const customize = page.locator('.customize-action');
+		await expect(customize.or(page.locator('.experience-stage'))).toBeVisible();
+		if (await customize.count()) await customize.click();
+		await equipmentMode(page, 'Wardrobe');
+		await expect(filter).toHaveAttribute('aria-pressed', 'true');
+		await expect(search).toHaveAttribute('placeholder', 'Search favorites (1)');
+
+		await equipmentMode(page, 'Colors');
+		await colorsList.evaluate((list) => {
+			list.style.maxHeight = '80px';
+		});
+		await expect(filter).toHaveAttribute('aria-pressed', 'true');
+		await filter.click();
+		await equipmentMode(page, 'Wardrobe');
+		await expect(filter).toHaveAttribute('aria-pressed', 'false');
+		expect(await tileOrder()).toEqual(original);
+		finish();
+	});
+});
 
 test('studio demo: list search appears only when a panel overflows and filters without reordering', async ({
 	context,
@@ -3451,6 +3695,22 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	await expect(shirtTile).toHaveAccessibleName('Character: Shirt');
 	await page.getByRole('button', { name: /^Undo/ }).click();
 	await expect(shirtTile).toHaveAccessibleName('Character: Shirt, changed');
+	// An open picker moves straight to another tile's material.
+	await shirtTile.click();
+	await expect(shirtPicker).toBeVisible();
+	await capeTile.click();
+	await expect(colorPicker).toBeVisible();
+	await expect(shirtPicker).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	// Reset all, from Character, clears every listed color as one named step.
+	await colorSection('Character').getByRole('button', { name: 'Character', exact: true }).click();
+	await colorMenu.getByRole('menuitem', { name: 'Reset all colors', exact: true }).click();
+	await expect(colorsList.locator('.color-tile-dot')).toHaveCount(0);
+	await expect(
+		page.getByRole('button', { name: 'Undo Reset all colors', exact: true })
+	).toBeVisible();
+	await page.getByRole('button', { name: /^Undo/ }).click();
+	await expect(shirtTile).toHaveAccessibleName('Character: Shirt, changed');
 	step('section menus reset and randomize their colors, the Character menu all of them');
 
 	await equipmentMode(page, 'Outfits');
@@ -3578,7 +3838,7 @@ test('studio demo: base colors, Create size and direction pricing, stripped dev 
 		.click();
 	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 	const cost = async () => {
-		const value = await page.locator('dialog .sheet-foot .cost').textContent();
+		const value = await page.locator('dialog .sheet-foot .btn.primary .cost').textContent();
 		assert.ok(value, 'Create cost is shown');
 		return value;
 	};
@@ -4620,9 +4880,7 @@ test('Advanced picks a qualified template for a registered character and shows i
 	await expect(pill).not.toHaveAttribute('data-described');
 	await expect(move.getByText(/getting-up skeleton-v3 template/)).toBeVisible();
 	// The picker belongs to Skeleton V3 alone.
-	await move
-		.getByRole('combobox', { name: 'Motion model', exact: true })
-		.selectOption('pixminimax');
+	await modelPicker(move).selectOption('pixminimax');
 	await expect(move.getByRole('combobox', { name: 'More templates', exact: true })).toHaveCount(0);
 });
 
@@ -4698,7 +4956,9 @@ test('New item submits with Ctrl+Enter or Cmd+Enter without replacing plain Retu
 	await newItem(page, 'Head');
 	await page.getByRole('button', { name: 'Copy the demo body', exact: true }).click();
 	const item = page.getByRole('dialog', { name: 'New item', exact: true });
-	await expect(item.getByRole('status').filter({ hasText: 'Using Frame editing' })).toBeVisible();
+	await item.getByText('Advanced', { exact: true }).click();
+	await expect(item.locator('.model-trigger')).toHaveCount(0);
+	await item.getByText('Advanced', { exact: true }).click();
 	const prompt = item.getByRole('textbox', { name: 'What is it?', exact: true });
 	const make = item.getByRole('button', { name: /^Make/ });
 	const connect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
@@ -5415,17 +5675,22 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await description.fill('jumping in place');
 	const advanced = move.getByRole('button', { name: /^Advanced/ });
 	await advanced.click();
-	const model = move.getByRole('combobox', { name: 'Motion model' });
+	const model = modelPicker(move);
 	const slider = move.getByRole('slider', { name: 'Frames' });
-	await expect(model).toHaveValue('skeleton-v3');
-	await expect(model.getByRole('option')).toHaveText(['PixMiniMax', 'Skeleton V3', 'V3']);
-	// The open list prices each model; the closed field keeps only the chosen name, and Generate shows the same price.
-	await model.click();
-	const listed = model.getByRole('option', { name: /^PixMiniMax ~\d+ gens$/ });
-	const price = (await listed.locator('.model-cost').textContent())!;
+	await expect(model).toHaveAttribute('value', 'skeleton-v3');
+	// The open list prices each model; the closed field keeps only the chosen use, and Generate shows the same price.
+	await model.open();
+	await expect(model.rows).toHaveCount(3);
+	const listed = model.menu.locator('[value="pixminimax"]');
+	await expect(listed).toHaveAccessibleName(/^Complex actions, PixMiniMax, ~\d+ gens/);
+	await expect(model.menu.locator('[value="skeleton-v3"]')).toHaveAccessibleName(
+		/^Pose-guided motion, Skeleton V3, .*Recommended/
+	);
+	await expect(model.menu.locator('[value="v3"]')).toHaveAccessibleName(/^Short moves, V3, /);
+	const price = (await listed.locator('.row-price').textContent())!;
 	await listed.click();
-	await expect(model).toHaveValue('pixminimax');
-	await expect(model.getByRole('button')).toHaveText('PixMiniMax');
+	await expect(model).toHaveAttribute('value', 'pixminimax');
+	await expect(model).toContainText('Complex actions');
 	await expect(move.getByRole('button', { name: /^Generate / })).toContainText(price);
 	await model.selectOption('skeleton-v3');
 	await slider.press('Home');
@@ -5469,7 +5734,7 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await defaultsTab.close();
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	await expect(description).toHaveValue('jumping in place');
-	await expect(model).toHaveValue('skeleton-v3');
+	await expect(model).toHaveAttribute('value', 'skeleton-v3');
 	await expect(move.getByRole('checkbox', { name: new RegExp(vest.name) })).toHaveCount(0);
 	await expect(applied).toHaveCount(0);
 	await cast.click();
@@ -5497,7 +5762,7 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await cast.click();
 	await expect(slider).toHaveAttribute('aria-valuetext', '6 frames');
 	await advanced.click();
-	await expect(model).toHaveValue('v3');
+	await expect(model).toHaveAttribute('value', 'v3');
 	await model.selectOption('pixminimax');
 	await expect(move).toContainText(/Saved Frames is unavailable here.*Automatic \(8 frames\)/i);
 	await model.selectOption('v3');
@@ -5520,26 +5785,27 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
 	await openClipTool(page, /^Redraw/);
 	if (!(await model.isVisible())) await advanced.click();
-	await expect(model).toHaveValue('skeleton-v3');
+	await expect(model).toHaveAttribute('value', 'skeleton-v3');
 	await move.getByRole('button', { name: 'Close', exact: true }).click();
 	await equipmentMode(page, 'States');
 	await page.getByRole('button', { name: 'New state…', exact: true }).click();
 	const state = page.getByRole('dialog', { name: 'New state', exact: true });
 	await state.getByRole('switch', { name: 'Edit this pose' }).check();
-	await expect(state.getByRole('combobox', { name: 'Model', exact: true })).toHaveValue('pixen');
-	await state.getByRole('combobox', { name: 'Model', exact: true }).selectOption('pro');
+	await expect(modelPicker(state)).toHaveAttribute('value', 'pixen');
+	await modelPicker(state).selectOption('pro');
 	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: 'New state…', exact: true }).click();
 	await state.getByRole('switch', { name: 'Edit this pose' }).check();
-	await expect(state.getByRole('combobox', { name: 'Model', exact: true })).toHaveValue('pixen');
+	await expect(modelPicker(state)).toHaveAttribute('value', 'pixen');
 	await page.keyboard.press('Escape');
 	await newItem(page, 'Head');
 	const item = page.getByRole('dialog', { name: 'New item', exact: true });
-	await expect(item.getByRole('combobox', { name: 'Animation method' })).toHaveValue('anchor');
-	await item.getByRole('combobox', { name: 'Animation method' }).selectOption('skel');
+	await item.getByText('Advanced', { exact: true }).click();
+	await expect(item.locator('.model-trigger')).toHaveCount(0);
 	await page.keyboard.press('Escape');
 	await newItem(page, 'Head');
-	await expect(item.getByRole('combobox', { name: 'Animation method' })).toHaveValue('anchor');
+	await item.getByText('Advanced', { exact: true }).click();
+	await expect(item.locator('.model-trigger')).toHaveCount(0);
 	await page.keyboard.press('Escape');
 	await equipmentMode(page, 'Moves');
 	await page.locator('.project-btn').click();
@@ -8504,9 +8770,9 @@ test('failed anchored moves offer cache-only recovery without an API key or a ne
 	await reloadStudio(page);
 	await equipmentMode(page, 'Moves');
 	await page
-		.getByRole('button', { name: 'Walk · Steel longsword Failed: tap for details' })
+		.getByRole('button', { name: 'Walk · Steel longsword · East Failed: tap for details' })
 		.click();
-	const sheet = page.getByRole('dialog', { name: 'New move', exact: true });
+	const sheet = page.getByRole('dialog', { name: 'Adding items to Walk', exact: true });
 	await expect(sheet.getByRole('button', { name: /^Generate again/ })).toContainText('~10 gens');
 	await sheet.getByRole('button', { name: 'Use saved frames', exact: true }).click();
 	await expect(sheet).toContainText(
@@ -8641,9 +8907,7 @@ async function generateNewSkeletonMove(page: Page, template: string) {
 	const sheet = page.getByRole('dialog', { name: 'New move', exact: true });
 	await sheet.getByRole('button', { name: template, exact: true }).click();
 	await sheet.getByRole('button', { name: /^Advanced/ }).click();
-	await sheet
-		.getByRole('combobox', { name: 'Motion model', exact: true })
-		.selectOption('skeleton-v3');
+	await modelPicker(sheet).selectOption('skeleton-v3');
 	await sheet.getByRole('button', { name: /^Generate / }).click();
 	return sheet;
 }
@@ -8813,12 +9077,12 @@ test('a view kept without poses names the move and view to make again before equ
 		await animate.getByRole('button', { name: 'Close', exact: true }).click();
 	if (await sheet.isVisible())
 		await sheet.getByRole('button', { name: 'Close', exact: true }).click();
-	// The Moves list marks the move to make again, and the item offers leave that view out.
+	// The Moves list marks the joint check, and equipment can still be fitted.
 	await equipmentMode(page, 'Moves');
 	await expect(
 		page.getByRole('button', { name: /^Idle .*Joints not found: redraw it to animate items on it/ })
 	).toBeVisible();
-	// The item's details name that view and its way on, with no price for it; nothing is bought.
+	// The item's details price a joint check on the frozen view before fitting; nothing is bought yet.
 	await page.evaluate(async (itemId) => {
 		const path = '/src/studio/state.svelte.ts',
 			s = await import(path);
@@ -8827,9 +9091,8 @@ test('a view kept without poses names the move and view to make again before equ
 		s.pick(itemId);
 	}, itemId);
 	const details = await selectedItemDetails(page);
-	await expect(details).toContainText(
-		'Idle West was kept without poses, so equipment is not fitted there. Make that view again to fit it.'
-	);
+	await openItemSection(details, 'Moves & States');
+	await expect(details).toContainText('Find joints, then reuse');
 	expect(posts.length).toBe(sent);
 	// Another item on the same view that still can be made must not hide this one's redraw note, and a worn copy from
 	// another body has no offer or note, so its own way on must stay reachable beside both.
@@ -8874,11 +9137,69 @@ test('a view kept without poses names the move and view to make again before equ
 	}, itemId);
 	await inspectStage(page);
 	const stageNote = page.locator('.stage-note');
-	await expect(stageNote.getByText('Idle West was kept without poses')).toHaveCount(1);
-	await expect(stageNote.getByRole('button', { name: /^Make missing views/ })).toContainText(
-		'gens'
-	);
+	await expect(stageNote).toContainText('Find joints, then reuse');
+	await expect(stageNote).toContainText('Redraw on this move');
+	const quickFit = stageNote.getByRole('button', {
+		name: /(?:Reuse the design|Redraw on this move|Find joints, then reuse)/
+	});
+	await expect(quickFit).toContainText('gens');
 	await expect(stageNote.getByRole('button', { name: /^Make copy for self/ })).toBeVisible();
+	expect(posts.length).toBe(sent);
+
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect
+		.poll(() =>
+			quickFit.evaluate((button) => {
+				const summary = button.closest('.stage-note')!.querySelector('.stage-note-summary');
+				const text = document.createRange();
+				text.selectNodeContents(button);
+				const bounds = button.getBoundingClientRect();
+				return (
+					!!summary &&
+					summary.getBoundingClientRect().bottom <= bounds.top &&
+					[...text.getClientRects()].every(
+						(rect) => rect.left >= bounds.left && rect.right <= bounds.right
+					)
+				);
+			})
+		)
+		.toBe(true);
+
+	// A queued copy offers no fit here. Hold the queue as the connection completes so no fit needs to run.
+	await page.evaluate(async () => {
+		const statePath = '/src/studio/state.svelte.ts',
+			appPath = '/src/lib/app.svelte.ts',
+			s = await import(statePath),
+			{ app } = await import(appPath);
+		app.key = '';
+		s.moving.queued = [
+			{
+				projectId: s.doc.id,
+				spec: { id: 'idle', items: ['copied-vest'], frames: 4, seed: 1, itemsOnly: true }
+			}
+		];
+	});
+	await quickFit.click();
+	await expect(page.getByRole('dialog', { name: /Connect/ })).toBeVisible();
+	await page.evaluate(async () => {
+		const statePath = '/src/studio/state.svelte.ts',
+			s = await import(statePath);
+		s.moving.spec = { id: 'walk', items: [], frames: 4, seed: 2 };
+		s.moving.projectId = s.doc.id;
+		s.moving.done = false;
+		s.connected();
+	});
+	const queuedItems = () =>
+		page.evaluate(async () => {
+			const statePath = '/src/studio/state.svelte.ts',
+				s = await import(statePath);
+			return s.moving.queued.map((q: { spec: { items: string[] } }) => [...q.spec.items]);
+		});
+	await expect.poll(async () => (await queuedItems()).slice(1).flat()).toContain('extra-helm');
+	const queued = await queuedItems();
+	expect(queued[0]).toEqual(['copied-vest']);
+	expect(queued.slice(1).flat()).not.toContain('copied-vest');
+	await expect(page.getByRole('dialog', { name: 'New move', exact: true })).toBeVisible();
 	expect(posts.length).toBe(sent);
 });
 
@@ -9048,25 +9369,23 @@ test('a custom move replacement keeps its name and reviews eligible equipment an
 	);
 	await expect(replace).toBeEnabled();
 	const advanced = sheet.getByRole('button', { name: /^Advanced/ });
-	await expect(advanced).toContainText('V3');
+	await expect(advanced).toContainText('Short moves');
 	await expect(sheet.getByText('Kept: 8 frames', { exact: true })).toBeVisible();
-	await expect(
-		sheet.getByRole('combobox', { name: 'Motion model', exact: true })
-	).not.toBeVisible();
+	await expect(modelPicker(sheet)).not.toBeVisible();
 	await advanced.click();
 	await expect(sheet.getByRole('slider', { name: 'Frames', exact: true })).toHaveCount(0);
 	await expect(sheet.getByText('Kept: 8 frames', { exact: true })).toBeVisible();
-	const model = sheet.getByRole('combobox', { name: 'Motion model', exact: true });
-	await expect(model).toHaveValue('v3');
+	const model = modelPicker(sheet);
+	await expect(model).toHaveAttribute('value', 'v3');
 	await expect(sheet).toContainText('No items included');
 	await east.click();
-	await expect(model).toHaveValue('skeleton-v3');
+	await expect(model).toHaveAttribute('value', 'skeleton-v3');
 	await expect(sheet.getByRole('textbox', { name: 'Describe the replacement' })).toHaveValue(
 		'Step sideways and shift weight to the leading foot'
 	);
 	await model.selectOption('pixminimax');
 	await east.click();
-	await expect(model).toHaveValue('pixminimax');
+	await expect(model).toHaveAttribute('value', 'pixminimax');
 	await model.selectOption('skeleton-v3');
 	await expect(sheet.getByRole('button', { name: 'End frame', exact: true })).toBeDisabled();
 	const start = sheet.getByRole('button', { name: 'Start frame', exact: true });
@@ -9104,7 +9423,7 @@ test('a custom move replacement keeps its name and reviews eligible equipment an
 	await expect(loop).not.toBeChecked();
 	await expect(add.getByRole('slider', { name: 'Frames', exact: true })).toBeVisible();
 	const addAdvanced = add.getByRole('button', { name: /^Advanced/ });
-	const addModel = add.getByRole('combobox', { name: 'Motion model', exact: true });
+	const addModel = modelPicker(add);
 	if (!(await addModel.isVisible())) await addAdvanced.click();
 	await addModel.selectOption('v3');
 	const frameTabs = add.getByRole('tablist', { name: 'Start and end frames', exact: true });
@@ -9325,7 +9644,7 @@ test('targeted move replacement scopes views, estimates and retained drafts befo
 	await expect(sheet.getByRole('button', { name: /^Replace Walk views/ })).toContainText(
 		'Connect PixelLab'
 	);
-	const model = sheet.getByRole('combobox', { name: 'Motion model', exact: true });
+	const model = modelPicker(sheet);
 	if (!(await model.isVisible())) await sheet.getByRole('button', { name: /^Advanced/ }).click();
 	await expect(
 		sheet.getByRole('group', { name: 'Start and end frames East', exact: true })
@@ -9474,7 +9793,7 @@ test('targeted move replacement scopes views, estimates and retained drafts befo
 		state.moving.qualityDirs = ['east'];
 		state.moving.done = true;
 	});
-	const completed = page.getByRole('dialog', { name: 'New move', exact: true });
+	const completed = page.getByRole('dialog', { name: 'Adding items to Walk', exact: true });
 	await completed.getByRole('button', { name: /^Review Skeleton V3/ }).click();
 	await expect(review).toContainText('Directions: East');
 	await expect(review.getByRole('button', { name: /^Replace Walk views/ })).toContainText(
@@ -9659,25 +9978,28 @@ test('stage makes all missing item views while explicit repair stays on the curr
 	}, fixture.itemId);
 	await inspectStage(page);
 	const stageNote = page.locator('.stage-note');
-	// The extra view on stage has no rest joints: the offer makes the other missing views, and the item keeps its own
-	// way on for this one instead of only a price that leaves it missing.
+	// The extra view on stage has no rest joints: since items redraw from their registered rest design, the one offer
+	// reuses the design on the other missing views and redraws this one, so nothing is left for Make it again.
 	await page.evaluate(async () => {
 		const path = '/src/studio/state.svelte.ts',
 			s = await import(path);
 		s.ui.dir = 'south-east';
 	});
-	await expect(stageNote.getByRole('button', { name: /^Make missing views/ })).toContainText(
-		'~6 gens'
-	);
-	await expect(stageNote.getByRole('button', { name: /^Make new version/ })).toBeVisible();
+	const both = stageNote.getByRole('button', {
+		name: /^Reuse the design and Redraw on this move \(reuse unavailable\)/
+	});
+	await expect(both).toContainText('~16 gens');
+	await expect(stageNote.getByRole('button', { name: /^Make it again/ })).toHaveCount(0);
 	await page.evaluate(async () => {
 		const path = '/src/studio/state.svelte.ts',
 			s = await import(path);
 		s.ui.dir = 'west';
 	});
-	await expect(stageNote.getByRole('button', { name: /^Make new version/ })).toHaveCount(0);
-	const make = stageNote.getByRole('button', { name: /^Make missing views/ });
-	await expect(make).toContainText('~6 gens');
+	await expect(stageNote.getByRole('button', { name: /^Make it again/ })).toHaveCount(0);
+	const make = stageNote.getByRole('button', {
+		name: /(?:Reuse the design|Redraw on this move|Find joints, then reuse)/
+	});
+	await expect(make).toContainText('~16 gens');
 	await expect(make).not.toContainText('…');
 	await expect(make.locator('[data-surface-chevron]')).toHaveCount(0);
 	await make.click();
@@ -9685,14 +10007,16 @@ test('stage makes all missing item views while explicit repair stays on the curr
 	await expect(
 		connect.getByRole('button', { name: 'Connect', exact: true })
 	).toHaveAccessibleDescription(
-		`Connecting starts generation for ${fixture.itemName} · Walk. Estimated 6 gens`
+		`Connecting starts generation for ${fixture.itemName} · Walk. Estimated 16 gens`
 	);
 	await connect
 		.getByLabel('Paste your Secret API key', { exact: true })
 		.fill('synthetic-partial-repair-key');
 	await connect.getByRole('button', { name: 'Connect', exact: true }).click();
-	let sheet = page.getByRole('dialog', { name: 'New move', exact: true });
+	// Item fitting is titled by its move; the south-east redraw waits in the queue behind the reused views.
+	let sheet = page.getByRole('dialog', { name: 'Adding items to Walk', exact: true });
 	await expect(sheet).toContainText('Scoped repair stopped before paid work');
+	await expect(sheet).toContainText('Queued next: Walk · Steel longsword · South-east.');
 	const poseScope = await page.evaluate(async () => {
 		const path = '/src/studio/state.svelte.ts',
 			s = await import(path);
@@ -10216,6 +10540,8 @@ test('the item sheet offers one priced edit-images-v2 request and holds its resu
 	await expect
 		.poll(async () => Object.keys((await walkCells()) ?? {}).sort())
 		.toEqual(['east', 'south']);
+	// The accepted redraw is saved: no recovery of saved frames is offered for it.
+	await expect(page.getByText(/^Use saved frames to check/)).toHaveCount(0);
 	expect(posts).toEqual(['/v2/edit-images-v2']);
 });
 
@@ -10296,9 +10622,9 @@ test('unsafe imported equipment prices its frozen route and discloses suspicious
 		s.ui.group = 'torso_inner';
 	}, fixture.itemId);
 	await inspectStage(page);
-	const stageMake = page
-		.locator('.stage-note')
-		.getByRole('button', { name: /^Make missing views/ });
+	const stageMake = page.locator('.stage-note').getByRole('button', {
+		name: /(?:Reuse the design|Redraw on this move|Find joints, then reuse)/
+	});
 	await expect(stageMake).toContainText('~10 gens');
 	await openItemSection(await selectedItemDetails(page), 'Moves & states');
 	await expect(page.getByRole('button', { name: /^Generate \d+ moves?/ })).toContainText(
@@ -10691,7 +11017,7 @@ test('reviewed joint-check recovery reuses cached body identity, discloses charg
 	});
 	const sheet = page.getByRole('dialog', { name: /^Redraw / });
 	await expect(sheet).toContainText('Joint-check outcome unknown');
-	await expect(sheet.getByText('Posing your items', { exact: true })).not.toHaveClass(/\bdone\b/);
+	await expect(sheet.getByText('Reusing your items', { exact: true })).not.toHaveClass(/\bdone\b/);
 	// A failed review read is shown with a free Try again; Generate again stays available (startMove guards live requests).
 	await expect(sheet).toContainText('Your paid results could not be read');
 	await expect(sheet.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
@@ -11251,12 +11577,15 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	await openClipTool(page, /^Generate items/);
 	const picker = page.getByRole('dialog', { name: 'Generate items for Custom walk', exact: true });
 	await expect(page.getByRole('heading', { name: 'Fit gear to this move' })).toHaveCount(0);
-	const pickerRow = picker.getByRole('button', { name: new RegExp(fixture.itemName) });
-	await expect(pickerRow).toContainText('12 gens');
+	const pickerRow = picker.locator('button[aria-pressed]').filter({ hasText: fixture.itemName });
+	await expect(
+		picker.locator('.model-trigger').filter({ hasText: 'Reuse the design · ~12 gens' })
+	).toBeVisible();
 	await expect(picker.getByRole('button', { name: 'Generate items', exact: true })).toBeDisabled();
 	await pickerRow.click();
-	await expect(picker).toContainText('~12 more gens');
-	await picker.getByRole('button', { name: 'Generate 1 item', exact: true }).click();
+	const add = picker.locator('.checkpoint-primary');
+	await expect(add).toContainText('~12 gens');
+	await add.click();
 	const pickerConnect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
 	const pickerSubmit = pickerConnect.getByRole('button', { name: 'Connect', exact: true });
 	await expect(pickerSubmit).toContainText('~12 gens');
@@ -11291,7 +11620,7 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	await expect(tile).toHaveAttribute('aria-haspopup', 'menu');
 	await tile.click();
 	await expect(tile).toHaveAttribute('aria-expanded', 'true');
-	const generateFor = choice.getByRole('menuitem', { name: /^Generate for Custom walk/ });
+	const generateFor = choice.getByRole('menuitem', { name: /^Reuse the design · Custom walk/ });
 	await expect(generateFor).toContainText('~12 gens');
 	await generateFor.click();
 	await expect(pickerSubmit).toContainText('~12 gens');
@@ -11466,6 +11795,9 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	await coverage.click();
 	const gaps = page.locator('#preview-coverage');
 	await expect(gaps).toContainText('Missing frames for Custom walk');
+	// The notice fits the item in one tap at the Wardrobe's price, or opens every way to fit it.
+	await expect(gaps.getByRole('button', { name: /Custom walk.*~12 gens$/ })).toBeVisible();
+	await expect(gaps.getByRole('button', { name: /^Other ways/ })).toBeVisible();
 	const missingItem = gaps.getByRole('button', { name: fixture.itemName, exact: true });
 	await expect(missingItem).toBeInViewport();
 	await missingItem.click();
@@ -11522,7 +11854,7 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	await expect(pane.getByRole('button', { name: /^Generate \d+ moves?/ })).not.toContainText(
 		'~12 gens'
 	);
-	await peekCalls('/edit-animation-v2', '/animate-with-skeleton-v3');
+	await peekCalls('/inpaint-v3', '/animate-with-skeleton-v3');
 	await punch.check();
 	await draw.click();
 	const connect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
@@ -11543,7 +11875,7 @@ test('standing-first items quote standing and draw selected custom moves togethe
 		};
 	});
 	await connect.getByRole('button', { name: 'Connect', exact: true }).click();
-	await expect(page.getByRole('dialog', { name: 'New move', exact: true })).toContainText(
+	await expect(page.getByRole('dialog', { name: /^Redraw on Custom / })).toContainText(
 		'Progressive scope captured before spending'
 	);
 	const scope = await page.evaluate(async () => {
@@ -11558,11 +11890,18 @@ test('standing-first items quote standing and draw selected custom moves togethe
 		id: 'custom_walk',
 		items: [fixture.itemId],
 		itemsOnly: true,
-		itemMethod: 'anchor'
+		itemMethod: 'grid'
 	});
-	expect(scope.current.dirs).toEqual(['south', 'east', 'north', 'west']);
+	expect(scope.current.dirs).toEqual(['south']);
 	expect(scope.queued).toMatchObject([
-		{ id: 'custom_cross_punch', items: [fixture.itemId], itemsOnly: true }
+		...['east', 'north', 'west'].map((dir) => ({
+			id: 'custom_walk',
+			dirs: [dir],
+			items: [fixture.itemId],
+			itemsOnly: true,
+			itemMethod: 'grid'
+		})),
+		{ id: 'custom_cross_punch', items: [fixture.itemId], itemsOnly: true, itemMethod: 'grid' }
 	]);
 	expect(posts).toEqual([]);
 });
@@ -11656,14 +11995,57 @@ test('move review gates item selection and shows live estimates without spending
 		});
 	await seedReview(75);
 	await reloadStudio(page);
+	// A finished move waiting for its review stays in Activity and opens from there.
+	await page.evaluate(async () => {
+		const statePath = '/src/studio/state.svelte.ts';
+		(await import(statePath)).ui.sheet = 'activity';
+	});
+	const pendingWork = page
+		.getByRole('dialog', { name: 'Activity', exact: true })
+		.getByRole('region', { name: 'Pending work' });
+	await expect(pendingWork.locator('li').filter({ hasText: /^Walk/ })).toContainText(
+		'Ready to review'
+	);
+	// An item whose checks need a look, such as after a fit with item issues, is listed too, with Open.
+	const needsLook = (on: boolean) =>
+		page.evaluate(
+			async ({ name, on }) => {
+				const statePath = '/src/studio/state.svelte.ts';
+				const s = await import(statePath);
+				const w = window as unknown as { keptProject?: unknown };
+				if (!on) {
+					s.store.project = w.keptProject;
+					return;
+				}
+				const project = (w.keptProject = s.store.project);
+				s.store.project = {
+					...project,
+					manifest: {
+						...project.manifest,
+						items: project.manifest.items.map((item: { name: string; qa?: object }) =>
+							item.name === name ? { ...item, qa: { ...item.qa, status: 'warn' } } : item
+						)
+					}
+				};
+			},
+			{ name: fixture.itemName, on }
+		);
+	await needsLook(true);
+	const lookRow = pendingWork.locator('li').filter({ hasText: fixture.itemName });
+	await expect(lookRow).toContainText('Needs a look');
+	await expect(lookRow.getByRole('button', { name: /^Open / })).toBeVisible();
+	await needsLook(false);
+	await pendingWork.getByRole('button', { name: /^Open Walk/ }).click();
+	const review = page.getByRole('dialog', { name: 'Review move', exact: true });
+	await expect(review).toBeVisible();
+	await review.getByRole('button', { name: 'Close', exact: true }).click();
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: /Walk Review move/ }).click();
-	const review = page.getByRole('dialog', { name: 'Review move', exact: true });
 	await review.getByText('Quality notes', { exact: true }).click();
 	await expect(review.getByText(/silhouette bottom differs up to 4 px/)).toBeVisible();
 	await review.getByRole('button', { name: /^Review Skeleton V3.*~/ }).click();
 	const retry = page.getByRole('dialog', { name: /^Redraw / });
-	await expect(retry.getByRole('combobox', { name: 'Motion model' })).toHaveValue('skeleton-v3');
+	await expect(modelPicker(retry)).toHaveAttribute('value', 'skeleton-v3');
 	await expect(retry.getByRole('switch', { name: 'Loop', exact: true })).not.toBeChecked();
 	await expect(retry.getByRole('button', { name: /^Replace Walk views/ })).toContainText('~6 gens');
 	await retry.getByRole('button', { name: 'Close', exact: true }).click();
@@ -11751,19 +12133,37 @@ test('move review gates item selection and shows live estimates without spending
 	await page.setViewportSize({ width: 320, height: 720 });
 	await replace.click();
 	const picker = page.getByRole('dialog', { name: 'Generate items', exact: true });
-	const item = picker.getByRole('button', { name: new RegExp(fixture.itemName) });
-	const animate = picker.getByRole('button', { name: /^Generate (items|1 item)$/ });
+	const item = picker.locator('button[aria-pressed]').filter({ hasText: fixture.itemName });
+	const animate = picker.locator('.checkpoint-primary');
 	await expect(item).toHaveAttribute('aria-pressed', 'false');
-	await expect(picker).toContainText('~0 more gens');
 	expect(await savedPlayback()).toEqual({ loop: false, moveLoop: false, firstMs: 137 });
 	await expect(animate).toBeDisabled();
-	const price = Number((await item.innerText()).match(/(\d+) gens/)?.[1]);
+	const choice = modelPicker(picker);
+	await expect(choice).toHaveAttribute('value', 'skeleton');
+	await choice.open();
+	await expect(choice.rows).toHaveCount(3);
+	await expect(choice.rows.nth(0)).toHaveAccessibleName(
+		/^Reuse the design, Skeleton V3, .*Recommended/
+	);
+	// A held weapon is redrawn around its hand with Inpaint V3, and cannot take the all-at-once sheet.
+	await expect(choice.rows.nth(1)).toHaveAccessibleName(/^Redraw on this move, Inpaint V3, /);
+	await expect(choice.rows.nth(2)).toHaveAccessibleName(
+		/^Redraw all directions at once, Inpaint V3, /
+	);
+	await expect(choice.rows.nth(2)).toContainText(`Not possible for ${fixture.itemName}.`);
+	await choice.selectOption('anchor');
+	const method = item.locator('..').locator('.model-trigger');
+	await expect(method).toContainText('Redraw on this move');
+	await method.click();
+	await picker.locator('.model-menu:popover-open [value="skeleton"]').click();
+	await expect(method).toContainText('Reuse the design');
+	const price = Number((await method.innerText()).match(/(\d+)\s+gens/)?.[1]);
 	expect(price).toBeGreaterThan(0);
 	await expect(item.locator('canvas')).toBeVisible();
 	await item.press('Space');
 	await expect(item).toHaveAttribute('aria-pressed', 'true');
-	await expect(animate).toHaveAccessibleName('Generate 1 item');
-	await expect(picker).toContainText(`~${price} more gens`);
+	await expect(animate).toContainText('Add ' + fixture.itemName);
+	await expect(animate).toContainText('~' + price + ' gens');
 	await item.click();
 	await expect(animate).toBeDisabled();
 	await item.click();
@@ -11783,7 +12183,7 @@ test('move review gates item selection and shows live estimates without spending
 					(button) =>
 						button.textContent?.trim() === name || button.getAttribute('aria-label') === name
 				)!;
-			button('Generate 1 item').click();
+			dialog.querySelector<HTMLButtonElement>('.checkpoint-primary')!.click();
 			button('Close').click();
 			return { requests: [...requests], waiting: ui.waitingForTab };
 		} finally {
@@ -11812,8 +12212,8 @@ test('move review gates item selection and shows live estimates without spending
 	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
 	await openClipTool(page, /^Generate items/);
 	const later = page.getByRole('dialog', { name: 'Generate items for Walk', exact: true });
-	await later.getByRole('button', { name: new RegExp(fixture.itemName) }).click();
-	await later.getByRole('button', { name: 'Generate 1 item', exact: true }).click();
+	await later.locator('button[aria-pressed]').filter({ hasText: fixture.itemName }).click();
+	await later.locator('.checkpoint-primary').click();
 	await page
 		.getByRole('dialog', { name: 'Connect PixelLab', exact: true })
 		.getByRole('button', { name: 'Close', exact: true })
@@ -11949,7 +12349,7 @@ test('reviewed move animates the chosen item and exports layered frames using of
 	await page.getByRole('button', { name: /Walk Review move/ }).click();
 	await page.getByRole('button', { name: 'Replace move', exact: true }).click();
 	const items = page.getByRole('dialog', { name: 'Generate items' });
-	const helmet = items.getByRole('button', { name: /Steel helmet/i });
+	const helmet = items.locator('button[aria-pressed]').filter({ hasText: /Steel helmet/i });
 	await expect(helmet).toHaveAttribute('aria-pressed', 'false');
 	expect(
 		await page.evaluate(async () => {
@@ -11964,9 +12364,9 @@ test('reviewed move animates the chosen item and exports layered frames using of
 	).toBe(false);
 	expect(posts).toEqual([]);
 	await helmet.click();
-	await items.getByRole('button', { name: 'Generate 1 item' }).click();
+	await items.getByRole('button', { name: /^Add Steel helmet/i }).click();
 	await page
-		.getByRole('dialog', { name: 'New move', exact: true })
+		.getByRole('dialog', { name: 'Adding items to Walk', exact: true })
 		.getByRole('button', { name: 'Done', exact: true })
 		.click({ timeout: 30_000 });
 	expect(posts).toEqual(['/v2/animate-with-skeleton-v3']);

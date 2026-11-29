@@ -16,7 +16,6 @@
 	import { default as ApiPeek } from './ApiPeek.svelte';
 	import { itemPlan } from './apiPlans.ts';
 	import { formDrafts } from './formDrafts.ts';
-	import { openingCreationSettings } from './creationSettings.ts';
 	import { itemNameFrom, mirroredHandsNote, namesOffHandItem } from './model.ts';
 	import {
 		baseClothesNote,
@@ -30,7 +29,7 @@
 	import { untrack } from 'svelte';
 	import { handSide } from '../lib/compose/compose.ts';
 	import { referenceKey } from '../lib/image/chroma.ts';
-	import { itemMethod, itemRoute, newItemSpec } from './itemRoute.ts';
+	import { itemMethod, itemRoute, newItemSpec, type NewItemInput } from './itemRoute.ts';
 	import {
 		ui,
 		doc,
@@ -50,9 +49,9 @@
 	import * as db from '../lib/store/db.ts';
 	import { SWATCHES } from '../lib/dress/dress.ts';
 	import type { RigCtx } from '../lib/items/run.ts';
-	import { padOf, type Method } from '../lib/items/items.ts';
+	import { padOf } from '../lib/items/items.ts';
 	import { rigReady } from '../lib/rig/setup.ts';
-	import { ChevronDown, ChevronRight, Import, Info, Sparkles, TriangleAlert } from './icons.ts';
+	import { ChevronRight, Import, Info, Sparkles, TriangleAlert } from './icons.ts';
 	import ImportItemsPane from './ImportItemsPane.svelte';
 	import ImportFoot from './ImportFoot.svelte';
 	import { ItemImporter } from './itemImporter.svelte.ts';
@@ -84,13 +83,6 @@
 	let prompt = $state(draft?.prompt ?? ui.newItem.prompt);
 	let color = $state(draft?.color ?? '');
 	let name = $state(draft?.name ?? ui.newItem.name);
-	const savedMethod =
-		!draft && !ui.newItem.reuseMethod ? openingCreationSettings('items').method : 'auto';
-	const initialMethod =
-		draft?.method ?? ui.newItem.method ?? (savedMethod === 'auto' ? '' : savedMethod);
-	let method = $state<Method | ''>(initialMethod);
-	let changedMethod = $state(false);
-	let advancedOpen = $state(!!initialMethod);
 	let busy = $state(false);
 	let reference = $state(draft?.reference);
 	/** The reference the sheet opened with (a draft's, or Make copy for self's), which closing does not lose. */
@@ -111,6 +103,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 	/** Redraw: the item this one replaces once kept, while it stays in the same category. */
 	const supersedes = untrack(() => (draft ? undefined : ui.newItem.supersedes));
 	const supersedeSlot = untrack(() => ui.newItem.slot);
+	const redrawRoute = untrack(() => ui.newItem.redrawRoute);
 	if (referenceFrom) {
 		referenceLoading = true;
 		void (async () => {
@@ -165,24 +158,23 @@ ${name}` !== typedAtStart || reference !== openedReference
 			return null;
 		}
 	});
+	const plannedInput = $derived<NewItemInput>({
+		...input,
+		...(replacing && redrawRoute === 'ea2-anchor'
+			? { method: 'anchor' as const }
+			: replacing && redrawRoute === 'skeleton-pose' && automatic === 'skel'
+				? { method: 'skel' as const }
+				: {})
+	});
 	const planned = $derived.by(() => {
 		try {
-			if (!context) return { plan: null, error: '', method, fallback: false };
-			const planFor = (choice: Method | '') =>
-				itemRoute.plan(context.rec.manifest.rig, context, {
-					...input,
-					...(choice ? { method: choice } : {})
-				});
-			if (!changedMethod && savedMethod === 'skel' && automatic === 'anchor')
-				return { plan: planFor('anchor'), error: '', method: 'anchor' as const, fallback: true };
-			return { plan: planFor(method), error: '', method, fallback: false };
-		} catch (e) {
-			return { plan: null, error: displayError(e), method, fallback: false };
+			return {
+				plan: context ? itemRoute.plan(context.rec.manifest.rig, context, plannedInput) : null,
+				error: ''
+			};
+		} catch (error) {
+			return { plan: null, error: displayError(error) };
 		}
-	});
-	const plannedInput = $derived({
-		...input,
-		...(planned.method ? { method: planned.method } : {})
 	});
 	const plan = $derived(planned.plan);
 	const tierBlocked = $derived(
@@ -191,15 +183,11 @@ ${name}` !== typedAtStart || reference !== openedReference
 	const canMake = $derived(
 		!!prompt.trim() && !busy && !referenceLoading && !!plan?.calls && !tierBlocked
 	);
-	const METHODS: Record<Method, { label: WhisperKey; help: WhisperKey }> = {
-		skel: { label: 'generationDetails.method.skeletonPose', help: 'newItem.methods.skel.help' },
-		anchor: { label: 'generationDetails.method.frameEditing', help: 'newItem.methods.anchor.help' }
-	};
 	const referenceMax = $derived.by(() => {
 		if (!m) return { width: 256, height: 256 };
 		const pad = padOf(
 			slotDef(m, slot) ?? slot,
-			planned.method || automatic || undefined,
+			plannedInput.method ?? automatic ?? undefined,
 			m.rig.cell
 		);
 		return {
@@ -298,8 +286,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 			prompt,
 			color,
 			name,
-			...(reference ? { reference } : {}),
-			...(planned.method ? { method: planned.method } : {})
+			...(reference ? { reference } : {})
 		};
 		const i = $state.snapshot(plannedInput);
 		const consent = { projectId: doc.id, gens: plan.gens, rig: JSON.stringify(m.rig) };
@@ -419,14 +406,6 @@ ${name}` !== typedAtStart || reference !== openedReference
 					>{openerLabel(t('setup.title'))}<SurfaceChevron /></button
 				>
 			</p>{/if}
-		{#if planned.fallback}
-			<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
-				{t('creationSettings.fallback', {
-					setting: t('newItem.method'),
-					value: planned.method ? t(METHODS[planned.method].label) : t('creationSettings.automatic')
-				})}
-			</p>
-		{/if}
 		{#if planned.error}<p class="bu-notice" data-size="compact" data-tone="warning" role="alert">
 				<TriangleAlert size={16} /><span>{planned.error}</span>
 			</p>{/if}
@@ -532,7 +511,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 			<p class="faint small">
 				{t('newItem.checksNote')}
 			</p>
-			<details class="disclosure" bind:open={advancedOpen}>
+			<details class="disclosure">
 				<summary><ChevronRight size={14} />{t('common.advanced')}</summary>
 				<div>
 					<label class="field"
@@ -542,28 +521,6 @@ ${name}` !== typedAtStart || reference !== openedReference
 							placeholder={suggestedName || t('newItem.title')}
 						/></label
 					>
-					{#if automatic && (automatic === 'skel' || method === 'skel')}
-						<label class="field"
-							><span class="label small">{t('newItem.method')}</span>
-							<span class="select-wrap boxed"
-								><select
-									class="bu-select select"
-									value={planned.method}
-									onchange={(event) => {
-										changedMethod = true;
-										method = event.currentTarget.value as Method | '';
-									}}
-									><option value=""
-										>{t('newItem.automatic', { method: t(METHODS[automatic].label) })}</option
-									>{#each Object.entries(METHODS) as [id, x] (id)}<option
-											value={id}
-											disabled={id === 'skel' && automatic !== 'skel'}>{t(x.label)}</option
-										>{/each}</select
-								><ChevronDown size={12} /></span
-							>
-						</label>
-						<p class="faint small">{t(METHODS[planned.method || automatic].help)}</p>
-					{/if}
 					{#if plan}<p class="faint small">
 							{plan.cell
 								? t('newItem.planCanvas', {
