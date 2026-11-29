@@ -1802,10 +1802,11 @@ function offlineCreation(config: CreationCase) {
 			timeout: 30_000
 		});
 		if (config.reverse) {
+			const checks = api.calls.filter((c) => c.path === '/v2/estimate-skeleton').length;
 			await page.locator('.project-btn').click();
 			await page.getByRole('menuitem', { name: /Set up character/ }).click();
 			const setup = page.getByRole('dialog', { name: 'Set up character', exact: true });
-			await setup.getByRole('button', { name: /^Set up.*gens$/ }).click();
+			await setup.getByRole('button', { name: /^Reconnect to PixelLab.*0\.25 gens$/ }).click();
 			await connect(page);
 			await expect(setup).toContainText('Ready. You can add equipment', { timeout: 60_000 });
 			const registrations = api.calls.filter(
@@ -1816,6 +1817,7 @@ function offlineCreation(config: CreationCase) {
 				registrations[0].body?.direction_images
 			);
 			const estimates = api.calls.filter((c) => c.path === '/v2/estimate-skeleton');
+			expect(estimates).toHaveLength(checks);
 			for (const call of estimates)
 				expect((await decodePngBytes(Buffer.from(call.body!.image!.base64, 'base64'))).w).toBe(128);
 		}

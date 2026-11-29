@@ -5110,7 +5110,7 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await setup
 		.getByRole('textbox', { name: /Existing appearance/ })
 		.fill('Blue vest, bald, gray shorts');
-	await setup.getByRole('button', { name: /^Set up ·/ }).click();
+	await setup.getByRole('button', { name: /^Reconnect to PixelLab.*0\.25 gens$/ }).click();
 	await page
 		.getByRole('dialog', { name: 'Connect PixelLab' })
 		.getByRole('button', { name: 'Close', exact: true })

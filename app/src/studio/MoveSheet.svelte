@@ -1083,7 +1083,7 @@
 				})
 				.catch((error: unknown) => {
 					console.error('move frame recovery', error);
-					if (current && !changeStart) recoveryError = errorMessage(error);
+					if (current && !changeStart) paidUnread = true;
 				})
 				.finally(() => {
 					if (current) recoveryChecking = false;
