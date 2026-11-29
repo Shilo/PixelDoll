@@ -4488,7 +4488,16 @@ test.describe('customization panel on compact touch screens', () => {
 			return el.scrollTop;
 		});
 		expect(browsePosition).toBeGreaterThan(0);
+		await rail.evaluate((node) => {
+			const animate = node.animate;
+			node.animate = (...args) => {
+				const motion = animate.apply(node, args);
+				node.dataset.autoHideSlide = String(motion.effect?.getTiming().duration);
+				return motion;
+			};
+		});
 		await topDown.tap();
+		await expect(rail).toHaveAttribute('data-auto-hide-slide', /^[1-9]/);
 		await expect(rail).toBeHidden();
 		await toggle.tap();
 		await rail.getByRole('tab', { name: 'Colors' }).tap();

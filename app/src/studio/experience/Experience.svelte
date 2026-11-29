@@ -716,6 +716,7 @@
 			if (experience.livePanelOpen === false) {
 				hiddenScroll = previewContext.scroll;
 				leavePanelFocus();
+				if (panelOpen) slidePanel(false);
 			}
 			if (ui.tab === 'moves' || ui.tab === 'states') panel('wardrobe');
 		} else if (mode === 'preview') {
