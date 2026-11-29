@@ -846,8 +846,11 @@
 	const sheetRedraw = $derived(!!moving.spec?.redrawItem || moving.spec?.itemMethod === 'sheet');
 	const maskedRedraw = $derived(!!moving.spec?.fitItem && moving.spec.itemMethod === 'grid');
 	const redrawing = $derived(sheetRedraw || maskedRedraw);
+	// Only a failed attempt has saved frames to recover; a finished or accepted one is already saved.
 	const savedItemFrames = $derived(
-		!!moving.spec &&
+		!!moving.error &&
+			!moving.done &&
+			!!moving.spec &&
 			!!moving.spec.itemsOnly &&
 			!moving.spec.replace &&
 			(moving.spec.itemMethod === 'grid' || moving.spec.itemMethod === 'sheet'

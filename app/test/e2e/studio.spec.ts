@@ -9733,6 +9733,8 @@ test('the item sheet offers one priced edit-images-v2 request and holds its resu
 	await expect
 		.poll(async () => Object.keys((await walkCells()) ?? {}).sort())
 		.toEqual(['east', 'south']);
+	// The accepted redraw is saved: no recovery of saved frames is offered for it.
+	await expect(page.getByText(/^Use saved frames to check/)).toHaveCount(0);
 	expect(posts).toEqual(['/v2/edit-images-v2']);
 });
 
