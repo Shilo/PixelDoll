@@ -9177,19 +9177,18 @@ test('stage makes all missing item views while explicit repair stays on the curr
 	}, fixture.itemId);
 	await inspectStage(page);
 	const stageNote = page.locator('.stage-note');
-	// The extra view on stage has no rest joints: the offer makes the other missing views, and the item keeps its own
-	// way on for this one instead of only a price that leaves it missing.
+	// The extra view on stage has no rest joints: since items redraw from their registered rest design, the one offer
+	// reuses the design on the other missing views and redraws this one, so nothing is left for Make it again.
 	await page.evaluate(async () => {
 		const path = '/src/studio/state.svelte.ts',
 			s = await import(path);
 		s.ui.dir = 'south-east';
 	});
-	await expect(
-		stageNote.getByRole('button', {
-			name: /(?:Reuse the design|Redraw on this move|Find joints, then reuse)/
-		})
-	).toContainText('~6 gens');
-	await expect(stageNote.getByRole('button', { name: /^Make it again/ })).toBeVisible();
+	const both = stageNote.getByRole('button', {
+		name: /^Reuse the design and Redraw on this move \(reuse unavailable\)/
+	});
+	await expect(both).toContainText('~16 gens');
+	await expect(stageNote.getByRole('button', { name: /^Make it again/ })).toHaveCount(0);
 	await page.evaluate(async () => {
 		const path = '/src/studio/state.svelte.ts',
 			s = await import(path);
@@ -9199,7 +9198,7 @@ test('stage makes all missing item views while explicit repair stays on the curr
 	const make = stageNote.getByRole('button', {
 		name: /(?:Reuse the design|Redraw on this move|Find joints, then reuse)/
 	});
-	await expect(make).toContainText('~6 gens');
+	await expect(make).toContainText('~16 gens');
 	await expect(make).not.toContainText('…');
 	await expect(make.locator('[data-surface-chevron]')).toHaveCount(0);
 	await make.click();
@@ -9208,8 +9207,10 @@ test('stage makes all missing item views while explicit repair stays on the curr
 		.getByLabel('Paste your Secret API key', { exact: true })
 		.fill('synthetic-partial-repair-key');
 	await connect.getByRole('button', { name: 'Connect', exact: true }).click();
-	let sheet = page.getByRole('dialog', { name: 'New move', exact: true });
+	// Item fitting is titled by its move; the south-east redraw waits in the queue behind the reused views.
+	let sheet = page.getByRole('dialog', { name: 'Adding items to Walk', exact: true });
 	await expect(sheet).toContainText('Scoped repair stopped before paid work');
+	await expect(sheet).toContainText('Queued next: Walk · Steel longsword · South-east.');
 	const poseScope = await page.evaluate(async () => {
 		const path = '/src/studio/state.svelte.ts',
 			s = await import(path);

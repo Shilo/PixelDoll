@@ -2212,7 +2212,8 @@ test('suspicious imported walking joints plan a priced frozen-frame alternative 
 			{ rec, project: s.store.project },
 			{ name: 'Coat', slot: 'torso_inner', prompt: 'long coat and boots' }
 		);
-		const move = missingItemMoves(rec.manifest, vest.id, 'anchor', 0).find(
+		// Reuse the design (the default) follows the joints; an explicit redraw on the move now draws on its frames instead.
+		const move = missingItemMoves(rec.manifest, vest.id, 'skeleton', 0).find(
 			(spec: { id: string }) => spec.id === 'walk'
 		);
 		const offer = itemMoveOffer(rec.manifest, [move]),
