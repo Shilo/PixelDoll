@@ -1,3 +1,4 @@
+import { isSyncFile, SYNC_FOLDERS } from './layout.ts';
 // Google Drive adapter (scope drive.file): the cloud copy is a visible "PixelDoll" folder in the user's My Drive, found by
 // an app property rather than its name so a rename or move keeps working. Drive addresses files by id and allows
 // duplicate names, so paths are resolved through folder lookups and cached for the life of the adapter.
@@ -20,6 +21,7 @@ interface DriveFile {
 	version?: string;
 	modifiedTime?: string;
 	createdTime?: string;
+	mimeType?: string;
 }
 interface Cached {
 	id: string;
@@ -263,6 +265,60 @@ export class GoogleDrive implements Provider {
 		return bytes;
 	}
 
+	private async uploadSession(session: string, body: Uint8Array<ArrayBuffer>) {
+		const total = body.length;
+		let offset = 0;
+		let stalls = 0;
+		for (;;) {
+			let response = await authorized(
+				session,
+				{
+					method: 'PUT',
+					headers: { 'content-range': `bytes ${offset}-${total - 1}/${total}` },
+					body: body.subarray(offset)
+				},
+				this.token,
+				this.transport,
+				classifyUpload,
+				{ retryAmbiguous: false }
+			).catch((error: unknown) => {
+				if (
+					!(error instanceof SyncError) ||
+					error.code !== 'offline' ||
+					globalThis.navigator?.onLine === false
+				)
+					throw error;
+				return undefined;
+			});
+			// Query the session after an ambiguous write. It may already have committed the file.
+			if (!response || response.status >= 500) {
+				await response?.body?.cancel();
+				response = await this.request(
+					session,
+					{ method: 'PUT', headers: { 'content-range': `bytes */${total}` } },
+					classifyUpload
+				);
+			}
+			if (response.status !== 308)
+				return (await (await expectOk(response, 'Uploading to Google Drive')).json()) as DriveFile;
+
+			const range = response.headers.get('range');
+			await response.body?.cancel();
+			const last = range === null ? undefined : /^bytes=0-(\d+)$/.exec(range)?.[1];
+			const next = range === null ? 0 : Number(last) + 1;
+			if (!Number.isSafeInteger(next) || next < offset || next >= total)
+				throw new SyncError('failed', 'Google Drive returned an invalid upload range.');
+			if (next === offset) {
+				if (++stalls >= 4)
+					throw new SyncError('failed', 'The Google Drive upload stopped making progress.');
+				await this.transport.sleep(500 * 2 ** (stalls - 1));
+			} else {
+				offset = next;
+				stalls = 0;
+			}
+		}
+	}
+
 	/** Create a file (with `metadata`) or replace file `id`'s content; null when `id` no longer exists. */
 	private async upload(bytes: Uint8Array, id: string | undefined, metadata: object) {
 		const target = `${id ? `${UPLOAD}/${id}` : UPLOAD}?fields=${FILE_FIELDS}`;
@@ -306,7 +362,8 @@ export class GoogleDrive implements Provider {
 			await expectOk(start, 'Starting a Google Drive upload');
 			const session = start.headers.get('location');
 			if (!session) throw new SyncError('failed', 'Google Drive did not return an upload session.');
-			response = await this.request(session, { method: 'PUT', body }, classifyUpload);
+			// A missing session doesn't tell us whether the file exists or whether the last write committed.
+			return this.uploadSession(session, body);
 		}
 		if (id && response.status === 404) {
 			await response.body?.cancel();
@@ -344,12 +401,32 @@ export class GoogleDrive implements Provider {
 			await this.remove(id);
 	}
 
-	/** files.delete skips the trash for files the user owns and removes the folder's descendants with it. */
 	async destroy() {
-		const ids = new Set((await this.query(ROOT_QUERY, 'id')).map((file) => file.id));
-		if (this.rootId) ids.add(this.rootId);
+		const roots = await this.query(ROOT_QUERY, 'id');
+		const markers: string[] = [];
+		const children = (parent: string) =>
+			this.query(`${quote(parent)} in parents and trashed = false`, 'id,name,mimeType');
+		const removeFiles = async (parent: string, folder: string) => {
+			for (const file of await children(parent))
+				if (file.name && file.mimeType !== FOLDER && isSyncFile(`${folder}/${file.name}`))
+					await this.remove(file.id);
+		};
+		for (const root of roots) {
+			for (const entry of await children(root.id)) {
+				const folder = SYNC_FOLDERS.find((name) => name === entry.name);
+				if (entry.name === 'pixeldoll-sync.json' && entry.mimeType !== FOLDER)
+					markers.push(entry.id);
+				else if (entry.mimeType === FOLDER) {
+					if (folder === 'revs') {
+						for (const dir of await children(entry.id))
+							if (dir.name && dir.mimeType === FOLDER)
+								await removeFiles(dir.id, `revs/${dir.name}`);
+					} else if (folder) await removeFiles(entry.id, folder);
+				}
+			}
+		}
+		for (const id of markers) await this.remove(id);
 		this.forget();
-		for (const id of ids) await this.remove(id);
 	}
 }
 

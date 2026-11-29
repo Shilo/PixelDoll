@@ -70,9 +70,20 @@ export class DriveFake extends FakeHttp {
 	quota = Infinity;
 	email = 'someone@example.com';
 	nodes = new Map<string, Node>();
+	interruptUpload?: { received: number; failure?: 'network' | '503' | 'expired' };
+	uploadRanges: (string | null)[] = [];
 	private clock = 0;
 	private ids = 0;
-	private sessions = new Map<string, { id?: string; metadata: Partial<Node> }>();
+	private sessions = new Map<
+		string,
+		{
+			id?: string;
+			metadata: Partial<Node>;
+			length: number;
+			partial?: Uint8Array;
+			complete?: Response;
+		}
+	>();
 
 	private now() {
 		return new Date(Date.UTC(2026, 0, 1) + ++this.clock * 1000).toISOString();
@@ -190,14 +201,52 @@ export class DriveFake extends FakeHttp {
 			return json(200, this.resource(node));
 		}
 		if (upload && method === 'PUT') {
-			const session = this.sessions.get(url.searchParams.get('upload_id') ?? '');
+			const key = url.searchParams.get('upload_id') ?? '';
+			const session = this.sessions.get(key);
 			if (!session) return notFound();
-			return this.commit(session.id, session.metadata, body);
+			const range = new Headers(init?.headers).get('content-range');
+			this.uploadRanges.push(range);
+			const offset = session.partial?.length ?? 0;
+			const incomplete = (received: number) =>
+				new Response(null, {
+					status: 308,
+					headers: received ? { range: `bytes=0-${received - 1}` } : {}
+				});
+			if (range === `bytes */${session.length}` && !body.length)
+				return session.complete?.clone() ?? incomplete(offset);
+			const expected = `bytes ${offset}-${session.length - 1}/${session.length}`;
+			if (
+				session.complete ||
+				(range ?? (offset ? '' : expected)) !== expected ||
+				offset + body.length !== session.length
+			)
+				return json(400, {});
+			const interruption = this.interruptUpload;
+			this.interruptUpload = undefined;
+			const received = offset + Math.min(body.length, interruption?.received ?? body.length);
+			const combined = new Uint8Array(received);
+			if (session.partial) combined.set(session.partial);
+			combined.set(body.subarray(0, received - offset), offset);
+			session.partial = combined;
+			const result =
+				received === session.length
+					? this.commit(session.id, session.metadata, combined)
+					: incomplete(received);
+			if (result.ok) session.complete = result.clone();
+			if (interruption?.failure === 'expired') this.sessions.delete(key);
+			if (interruption?.failure === 'network' || interruption?.failure === 'expired')
+				throw new TypeError('Connection dropped');
+			if (interruption?.failure === '503') return json(503, {});
+			return result;
 		}
 		if (upload && type === 'resumable') {
 			if (id && !this.nodes.has(id)) return notFound();
 			const key = String(this.sessions.size + 1);
-			this.sessions.set(key, { id, metadata: JSON.parse(new TextDecoder().decode(body)) });
+			this.sessions.set(key, {
+				id,
+				metadata: JSON.parse(new TextDecoder().decode(body)),
+				length: Number(new Headers(init?.headers).get('x-upload-content-length'))
+			});
 			const session = new URL(url);
 			session.searchParams.set('upload_id', key);
 			return new Response(null, { status: 200, headers: { location: session.href } });

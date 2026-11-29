@@ -18,7 +18,10 @@ export class DropboxFake extends FakeHttp {
 	files = new Map<string, { bytes: Uint8Array; rev: string }>();
 	folders = new Set<string>();
 	private revs = 0;
-	private sessions = new Map<string, Uint8Array[]>();
+	private sessions = new Map<string, { chunks: Uint8Array[]; closed: boolean }>();
+	loseAppendResponse = false;
+	loseFinishResponse?: 'network' | '503';
+	finishWithoutCommit = false;
 
 	used() {
 		let size = 0;
@@ -116,25 +119,48 @@ export class DropboxFake extends FakeHttp {
 				return this.write(arg.path.toLowerCase(), body);
 			case 'files/upload_session/start': {
 				const id = `session${this.sessions.size + 1}`;
-				this.sessions.set(id, [body]);
+				this.sessions.set(id, { chunks: [body], closed: false });
 				return json(200, { session_id: id });
 			}
 			case 'files/upload_session/append_v2':
 			case 'files/upload_session/finish': {
-				const chunks = this.sessions.get(arg.cursor.session_id);
-				if (!chunks) return conflict('lookup_failed/not_found/', { '.tag': 'lookup_failed' });
+				const session = this.sessions.get(arg.cursor.session_id);
+				const finish = route.endsWith('finish');
+				const lookupError = (tag: string, detail: object = {}) => {
+					const error = { '.tag': tag, ...detail };
+					return finish
+						? conflict(`lookup_failed/${tag}/`, { '.tag': 'lookup_failed', lookup_failed: error })
+						: conflict(`${tag}/`, error);
+				};
+				if (!session) return lookupError('not_found');
+				if (session.closed) return lookupError('closed');
+				const { chunks } = session;
 				const length = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+				if (finish && this.finishWithoutCommit) {
+					this.finishWithoutCommit = false;
+					chunks.push(body);
+					return lookupError('incorrect_offset', { correct_offset: length + body.length });
+				}
 				if (arg.cursor.offset !== length)
-					return conflict('incorrect_offset/', {
-						'.tag': 'incorrect_offset',
-						correct_offset: length
-					});
+					return lookupError('incorrect_offset', { correct_offset: length });
 				chunks.push(body);
-				if (route.endsWith('append_v2')) return json(200, null);
+				if (!finish) {
+					if (this.loseAppendResponse) {
+						this.loseAppendResponse = false;
+						throw new TypeError('Connection dropped after append');
+					}
+					return new Response(null, { status: 200 });
+				}
 				const all = new Uint8Array(length + body.length);
 				let at = 0;
 				for (const chunk of chunks) all.set(chunk, (at += chunk.length) - chunk.length);
-				return this.write(arg.commit.path.toLowerCase(), all);
+				const result = this.write(arg.commit.path.toLowerCase(), all);
+				session.closed = result.ok;
+				if (result.ok && this.loseFinishResponse === 'network')
+					throw new TypeError('Connection dropped after finish');
+				if (result.ok && this.loseFinishResponse === '503') return json(503, {});
+
+				return result;
 			}
 			case 'files/delete_v2': {
 				const folder = this.folders.has(path);

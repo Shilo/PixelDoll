@@ -35,7 +35,9 @@ export async function authorized(
 	init: RequestInit,
 	token: TokenSource,
 	transport: Transport,
-	classify?: Classify
+	classify?: Classify,
+	// Some writes need provider-specific accounting before they can be sent again.
+	{ retryAmbiguous = true } = {}
 ): Promise<Response> {
 	let refreshed = false;
 	let refresh = false;
@@ -48,12 +50,12 @@ export async function authorized(
 			response = await transport.fetch(url, { ...init, headers });
 		} catch (cause) {
 			if (cause instanceof DOMException && cause.name === 'AbortError') throw cause;
-			if (attempt + 1 >= ATTEMPTS || globalThis.navigator?.onLine === false)
+			if (!retryAmbiguous || attempt + 1 >= ATTEMPTS || globalThis.navigator?.onLine === false)
 				throw new SyncError('offline', 'The cloud service could not be reached.', { cause });
 			await transport.sleep(backoff(attempt));
 			continue;
 		}
-		if (response.ok) return response;
+		if (response.ok || (!retryAmbiguous && response.status >= 500)) return response;
 		if (response.status === 401) {
 			await response.body?.cancel();
 			if (refreshed) throw new SyncError('reconnect', 'The cloud sign-in was not accepted.');

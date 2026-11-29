@@ -169,17 +169,26 @@ describe.each(cases)('$name provider', ({ name, large, largeRoute, make }) => {
 	});
 
 	it.skipIf(name === 'github')('destroys the whole cloud copy and can start over', async () => {
-		const { provider, fake } = make();
+		const { provider } = make();
+		const object = `objects/${'a'.repeat(64)}.json.gz`;
+		const revision = `revs/rig-x/1.${'b'.repeat(64)}.json.gz`;
 		await provider.put('pixeldoll-sync.json', text('{}'));
-		await provider.put('objects/a.json.gz', bytes(3));
-		await provider.put('revs/rig-x/1.a.root.json.gz', bytes(3));
+		await provider.put(object, bytes(3));
+		await provider.put(revision, bytes(3));
+		if (name !== 'sim') {
+			await provider.put('notes.txt', text('Keep the user file'));
+			await provider.put('objects/design.json', text('Keep the nested user file'));
+		}
 		await provider.destroy();
-		if (fake instanceof DriveFake) expect(fake.nodes.size).toBe(0);
-		if (fake instanceof DropboxFake) expect([fake.files.size, fake.folders.size]).toEqual([0, 0]);
-		expect(await provider.list('')).toEqual([]);
-		expect(await provider.get('objects/a.json.gz')).toBeNull();
-		await provider.put('objects/b.json.gz', bytes(4));
-		expect(await provider.get('objects/b.json.gz')).toEqual(bytes(4));
+		expect(await provider.get('pixeldoll-sync.json')).toBeNull();
+		expect(await provider.get(object)).toBeNull();
+		expect(await provider.get(revision)).toBeNull();
+		if (name !== 'sim') {
+			expect(await provider.get('notes.txt')).toEqual(text('Keep the user file'));
+			expect(await provider.get('objects/design.json')).toEqual(text('Keep the nested user file'));
+		}
+		await provider.put(object, bytes(4));
+		expect(await provider.get(object)).toEqual(bytes(4));
 	});
 
 	it('round-trips a large binary file', async () => {
@@ -234,6 +243,45 @@ describe('google drive specifics', () => {
 		const transport = { fetch: fake.fetch, sleep: async () => {} };
 		return { fake, open: () => new GoogleDrive(tokenSource(tokens), transport) };
 	}
+
+	it.each([
+		{ received: 2 * MB, failure: undefined },
+		{ received: 2 * MB, failure: '503' },
+		{ received: 0, failure: 'network' },
+		{ received: 5 * MB + 1, failure: 'network' }
+	] as const)('recovers at byte $received after $failure', async ({ received, failure }) => {
+		const { fake, open } = drive();
+		const provider = open();
+		const data = bytes(5 * MB + 1);
+		fake.interruptUpload = { received, failure };
+
+		const result = await provider.put('packs/big.zip', data);
+
+		const total = data.length;
+		expect(fake.uploadRanges).toEqual([
+			`bytes 0-${total - 1}/${total}`,
+			...(failure ? [`bytes */${total}`] : []),
+			...(received < total ? [`bytes ${received}-${total - 1}/${total}`] : [])
+		]);
+		expect(await provider.list('packs/')).toEqual([result]);
+		expect(Buffer.compare(Buffer.from((await provider.get(result.path))!), Buffer.from(data))).toBe(
+			0
+		);
+	});
+
+	it('does not recreate an updated file when the upload session disappears after commit', async () => {
+		const { fake, open } = drive();
+		const provider = open();
+		const data = bytes(5 * MB + 1);
+		const path = 'packs/big.zip';
+		await provider.put(path, bytes(3));
+		fake.interruptUpload = { received: data.length, failure: 'expired' };
+
+		await expect(provider.put(path, data)).rejects.toThrow('Uploading to Google Drive failed: 404');
+
+		expect([...fake.nodes.values()].filter((node) => node.name === 'big.zip')).toHaveLength(1);
+		expect((await provider.list('packs/'))[0].size).toBe(data.length);
+	});
 
 	it('adopts the oldest of two root folders', async () => {
 		const { fake, open } = drive();
@@ -305,6 +353,59 @@ describe('google drive specifics', () => {
 		fake.faults.push({ status: 403, reason: 'userRateLimitExceeded' });
 		expect(await open().list('')).toEqual([]);
 	});
+});
+
+describe('dropbox upload session recovery', () => {
+	function dropbox() {
+		const fake = new DropboxFake();
+		const provider = new Dropbox(tokenSource([]), { fetch: fake.fetch, sleep: async () => {} });
+		return { fake, provider };
+	}
+
+	it('continues after an append succeeded and its response was lost', async () => {
+		const { fake, provider } = dropbox();
+		fake.loseAppendResponse = true;
+		const data = bytes(17 * MB + 1);
+
+		const result = await provider.put('packs/big.zip', data);
+
+		expect(fake.requests.filter((request) => request.includes('/append_v2?'))).toHaveLength(2);
+		expect(Buffer.compare(Buffer.from((await provider.get(result.path))!), Buffer.from(data))).toBe(
+			0
+		);
+	});
+
+	it('finishes with an empty body when Dropbox confirms all bytes are staged', async () => {
+		const { fake, provider } = dropbox();
+		fake.finishWithoutCommit = true;
+		const data = bytes(8 * MB + 1);
+
+		const result = await provider.put('packs/big.zip', data);
+
+		expect(fake.requests.filter((request) => request.includes('/finish?'))).toHaveLength(2);
+		expect(Buffer.compare(Buffer.from((await provider.get(result.path))!), Buffer.from(data))).toBe(
+			0
+		);
+	});
+
+	it.each([
+		{ failure: 'network', code: 'offline' },
+		{ failure: '503', code: 'failed' }
+	] as const)(
+		'surfaces a $failure finish error without replaying the commit',
+		async ({ failure, code }) => {
+			const { fake, provider } = dropbox();
+			fake.loseFinishResponse = failure;
+			const data = bytes(8 * MB + 1);
+
+			await expect(provider.put('packs/big.zip', data)).rejects.toMatchObject({ code });
+
+			expect(fake.requests.filter((request) => request.includes('/finish?'))).toHaveLength(1);
+			expect(
+				Buffer.compare(Buffer.from((await provider.get('packs/big.zip'))!), Buffer.from(data))
+			).toBe(0);
+		}
+	);
 });
 
 describe('github team folder specifics', () => {

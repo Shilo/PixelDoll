@@ -1,3 +1,4 @@
+import { isSyncFile, SYNC_FOLDERS } from './layout.ts';
 // Dropbox adapter (App folder access): the app folder is the root, so a path maps to "/<path>" and Dropbox creates
 // missing folders on upload. Content calls pass their argument in the `arg` URL parameter, which Dropbox documents for
 // browsers and which sidesteps the header's escaping rules; the Authorization header still makes every call preflighted.
@@ -32,6 +33,24 @@ async function errorTags(response: Response) {
 		.json()
 		.catch(() => null)) as { error?: unknown } | null;
 	return tags(body?.error);
+}
+
+interface SessionOffsetError {
+	'.tag'?: string;
+	correct_offset?: number;
+}
+
+async function correctOffset(response: Response) {
+	if (response.status !== 409) return undefined;
+	const body = (await response
+		.clone()
+		.json()
+		.catch(() => null)) as {
+		error?: SessionOffsetError & { lookup_failed?: SessionOffsetError };
+	} | null;
+	const error = body?.error;
+	const offsetError = error?.['.tag'] === 'lookup_failed' ? error.lookup_failed : error;
+	return offsetError?.['.tag'] === 'incorrect_offset' ? offsetError.correct_offset : undefined;
 }
 
 const classify: Classify = async (response) => {
@@ -81,7 +100,8 @@ export class Dropbox implements Provider {
 				: { method: 'POST' },
 			this.token,
 			this.transport,
-			classify
+			classify,
+			{ retryAmbiguous: route !== 'files/upload_session/finish' }
 		);
 	}
 
@@ -136,14 +156,23 @@ export class Dropbox implements Provider {
 					{ cursor: { session_id, offset } },
 					bytes.subarray(offset, offset + CHUNK)
 				);
-				await expectOk(append, 'Uploading to Dropbox');
+				// A lost append response can be retried at the same cursor. Dropbox reports the accepted end.
+				if (!append.ok && (await correctOffset(append)) !== offset + CHUNK)
+					await expectOk(append, 'Uploading to Dropbox');
 				await append.body?.cancel();
 			}
-			response = await this.content(
-				'files/upload_session/finish',
-				{ cursor: { session_id, offset }, commit },
-				bytes.subarray(offset)
-			);
+			const finish = (at: number) =>
+				this.content(
+					'files/upload_session/finish',
+					{ cursor: { session_id, offset: at }, commit },
+					bytes.subarray(at)
+				);
+			response = await finish(offset);
+			// A new commit attempt is safe only if the open session accounts for the remaining bytes.
+			if (!response.ok && (await correctOffset(response)) === bytes.length) {
+				await response.body?.cancel();
+				response = await finish(bytes.length);
+			}
 		}
 		const file = (await (await expectOk(response, 'Uploading to Dropbox')).json()) as Metadata;
 		return { path, size: bytes.length, etag: file.rev ?? '' };
@@ -155,9 +184,21 @@ export class Dropbox implements Provider {
 		await (await expectOk(response, 'Deleting from Dropbox')).body?.cancel();
 	}
 
-	/** The app folder itself cannot be deleted, so the cloud copy is everything in it. */
 	async destroy() {
-		for (const entry of (await this.entries('')) ?? []) await this.del(entry.name);
+		const removeFiles = async (folder: string) => {
+			for (const entry of (await this.entries(`/${folder}`)) ?? []) {
+				const path = `${folder}/${entry.name}`;
+				if (entry['.tag'] === 'file' && isSyncFile(path)) await this.del(path);
+			}
+		};
+		for (const folder of SYNC_FOLDERS) {
+			if (folder === 'revs') {
+				for (const entry of (await this.entries('/revs')) ?? [])
+					if (entry['.tag'] === 'folder') await removeFiles(`revs/${entry.name}`);
+			} else await removeFiles(folder);
+		}
+		// Keep the marker until every known file was removed so an interrupted delete can be retried.
+		await this.del('pixeldoll-sync.json');
 	}
 }
 
