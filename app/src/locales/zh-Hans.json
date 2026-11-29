@@ -1341,6 +1341,7 @@
 		"notes": {
 			"title": "导出说明",
 			"artworkWarning": "部分图像需要检查。使用前请查看导出说明。",
+			"checkArtwork": "使用前请检查此图像：{names}。",
 			"acceptedArtwork": "已接受的图像检查结果",
 			"acceptedFinding": "{item}（{view}）：{reason}",
 			"checkBody": "检查身体帧：{names}。",

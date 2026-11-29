@@ -1341,6 +1341,7 @@
 		"notes": {
 			"title": "エクスポートの注意事項",
 			"artworkWarning": "確認が必要なアートワークがあります。使用する前にエクスポートの注意事項を確認してください。",
+			"checkArtwork": "使用する前にこのアートワークを確認してください：{names}。",
 			"acceptedArtwork": "承認済みの画像チェック結果",
 			"acceptedFinding": "{item}（{view}）：{reason}",
 			"checkBody": "体のフレームを確認してください：{names}。",

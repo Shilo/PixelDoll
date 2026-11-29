@@ -162,6 +162,7 @@
 	// The character whose record was last read: until it is, readiness is unknown and nothing claims setup is needed.
 	let recFor = $state('');
 	let recAttempt = $state.raw<{ failure: typeof moving.error; seed?: number }>({ failure: '' });
+	let recError = $state('');
 	// Re-read after a failure (a move saves its body and finished item views before failing, and Try again is priced from
 	// them) and after Frame size replaced the character.
 	$effect(() => {
@@ -170,13 +171,28 @@
 		const seed = moving.spec?.seed;
 		void store.project;
 		void moving.done;
+		let current = true;
 		if (!isDemo())
-			void db.get<StoredProject>('projects', id).then((r) => {
-				if (doc.id !== id || moving.error !== failure || moving.spec?.seed !== seed) return;
-				rec = r ?? null;
-				recFor = id;
-				recAttempt = { failure, seed };
-			});
+			void db.get<StoredProject>('projects', id).then(
+				(r) => {
+					if (!current) return;
+					rec = r ?? null;
+					recFor = id;
+					recAttempt = { failure, seed };
+					recError = '';
+				},
+				(error: unknown) => {
+					if (!current) return;
+					rec = null;
+					recFor = failure ? id : '';
+					recAttempt = { failure, seed };
+					recError = displayError(error);
+					if (!failure) toast(errorMessage(error), { tone: 'danger', error });
+				}
+			);
+		return () => {
+			current = false;
+		};
 	});
 	const ok = $derived(!!m && moveRigReady(rec ? { ...rec, manifest: m } : null));
 	const sourceClips = $derived(playbackClips(m?.rig.animations ?? []));
@@ -880,12 +896,12 @@
 		};
 		if (!longItemPose(spec)) return { spec };
 		if (
-			!rec ||
 			recFor !== moving.projectId ||
 			recAttempt.failure !== moving.error ||
 			recAttempt.seed !== spec.seed
 		)
 			return {};
+		if (!rec) return { error: recError };
 		try {
 			return { spec: reviewItemMove(rec.manifest, spec) };
 		} catch (error) {

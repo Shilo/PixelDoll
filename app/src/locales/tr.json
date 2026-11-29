@@ -1382,6 +1382,7 @@
 		"notes": {
 			"title": "Dışa aktarım notları",
 			"artworkWarning": "Bazı görsellerin kontrol edilmesi gerekiyor. Kullanmadan önce dışa aktarım notlarını okuyun.",
+			"checkArtwork": "Şu görselleri kullanmadan önce kontrol edin: {names}.",
 			"acceptedArtwork": "Kabul edilen çizim bulguları",
 			"acceptedFinding": "{item} ({view}): {reason}",
 			"checkBody": "Şu gövde karelerini kontrol edin: {names}.",

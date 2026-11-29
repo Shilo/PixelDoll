@@ -10294,47 +10294,48 @@ test('reviewed joint-check recovery reuses cached body identity, discloses charg
 			)
 			.find((hash: string) => hash && !excluded.has(hash.slice(7)));
 		if (!hash) throw new Error('Recovery fixture needs unrelated equipment pixels');
+		const restCallbacks: (() => void)[] = [];
 		const original = IDBObjectStore.prototype.get,
 			audit: {
 				reads: number;
 				stacks: string[];
-				failRest: boolean;
+				failProject: boolean;
 				pauseRest: boolean;
 				ready: boolean;
 				release: () => void;
 			} = {
 				reads: 0,
 				stacks: [],
-				failRest: true,
+				failProject: true,
 				pauseRest: true,
 				ready: false,
 				release: () => {
-					throw new Error('Standing image read is not ready');
+					audit.pauseRest = false;
+					for (const complete of restCallbacks.splice(0)) complete();
 				}
 			},
 			restHash = record.manifest.rig.rest.west.image.slice(7);
 		(window as unknown as { recoveryBlobAudit: typeof audit }).recoveryBlobAudit = audit;
 		IDBObjectStore.prototype.get = function (query) {
+			if (this.name === 'projects' && query === record.id && audit.failProject)
+				throw new Error('Synthetic project storage failure');
 			if (this.name === 'blobs' && query === hash.slice(7)) {
 				const error = new Error('Unrelated equipment must not be decoded for recovery');
 				audit.reads++;
 				audit.stacks.push(error.stack ?? error.message);
 				throw error;
 			}
-			if (this.name === 'blobs' && query === restHash && audit.failRest) {
-				audit.failRest = false;
-				throw new Error('Synthetic standing image storage failure');
-			}
 			if (this.name === 'blobs' && query === restHash && audit.pauseRest) {
-				audit.pauseRest = false;
 				const transaction = this.transaction;
 				Object.defineProperty(transaction, 'oncomplete', {
 					set(callback: (this: IDBTransaction, event: Event) => void) {
 						transaction.addEventListener(
 							'complete',
 							(event) => {
-								audit.ready = true;
-								audit.release = () => callback.call(transaction, event);
+								if (audit.pauseRest) {
+									restCallbacks.push(() => callback.call(transaction, event));
+									audit.ready = true;
+								} else callback.call(transaction, event);
 							},
 							{ once: true }
 						);
@@ -10359,6 +10360,10 @@ test('reviewed joint-check recovery reuses cached body identity, discloses charg
 	await page.evaluate(async () => {
 		const p = '/src/studio/state.svelte.ts',
 			s = await import(p);
+		// The paid review may cache artwork, but it always reads the project before inspecting results.
+		(
+			window as unknown as { recoveryBlobAudit: { failProject: boolean } }
+		).recoveryBlobAudit.failProject = false;
 		s.ui.sheet = 'move';
 	});
 	await expect(sheet.getByRole('status')).toHaveText('Checking cached frames…');

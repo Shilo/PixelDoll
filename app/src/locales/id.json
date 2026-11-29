@@ -1341,6 +1341,7 @@
 		"notes": {
 			"title": "Catatan ekspor",
 			"artworkWarning": "Sebagian gambar perlu diperiksa. Lihat Catatan ekspor sebelum memakainya.",
+			"checkArtwork": "Periksa gambar berikut sebelum memakainya: {names}.",
 			"acceptedArtwork": "Temuan grafis yang diterima",
 			"acceptedFinding": "{item} ({view}): {reason}",
 			"checkBody": "Periksa frame tubuh: {names}.",

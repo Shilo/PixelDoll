@@ -323,6 +323,12 @@
 				: t('export.outfits.current')
 	);
 	const items = $derived(m ? m.items.filter((i) => i.slot !== 'body') : []);
+	// Studio also flags saved reviews whose findings cannot be attributed to exact artwork in this package.
+	const reviewItems = $derived(
+		(m?.items ?? [])
+			.filter((item) => item.designWarnings?.length || (item.qa && item.qa.status !== 'pass'))
+			.map((item) => item.name)
+	);
 	const PLAY_ONCE = $derived(t('export.settings.playOnce'));
 	const DRESSED_SHEETS = $derived(t('export.settings.dressed'));
 	const ACTION_LAYERS = $derived(t('export.settings.actionLayers'));
@@ -657,6 +663,7 @@
 	const pendingExport = $derived((busy && ready) || saving || refreshing);
 	const hasNotes = $derived(
 		!!(
+			reviewItems.length ||
 			result?.appearanceNotes.length ||
 			gaps.length ||
 			result?.warnings.length ||
@@ -1056,7 +1063,7 @@
 									}
 								)}
 							</p>{/if}
-						{#if result.appearanceNotes.length || result.rigIssues.length}
+						{#if reviewItems.length || result.appearanceNotes.length || result.rigIssues.length}
 							<p class="bu-notice" data-size="compact" data-tone="warning">
 								<TriangleAlert size={14} aria-hidden="true" /><span
 									>{t('export.notes.artworkWarning')}</span
@@ -1067,6 +1074,11 @@
 							<details class="disclosure" bind:this={notesDetails}>
 								<summary><ChevronRight size={14} />{t('export.notes.title')}</summary>
 								<div class="small">
+									{#if reviewItems.length}
+										<p>
+											{displayNote(message('export.notes.checkArtwork', { names: reviewItems }))}
+										</p>
+									{/if}
 									{#if result.appearanceNotes.length}
 										<p>{t('export.notes.acceptedArtwork')}</p>
 										<ul>

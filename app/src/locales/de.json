@@ -1382,6 +1382,7 @@
 		"notes": {
 			"title": "Exporthinweise",
 			"artworkWarning": "Einige Grafiken solltest du prüfen. Lies vor der Verwendung die Exporthinweise.",
+			"checkArtwork": "Prüfe diese Grafiken vor der Verwendung: {names}.",
 			"acceptedArtwork": "Akzeptierte Befunde zur Grafik",
 			"acceptedFinding": "{item} ({view}): {reason}",
 			"checkBody": "Prüfe die Frames des Grundkörpers: {names}.",

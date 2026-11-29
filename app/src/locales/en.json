@@ -1382,6 +1382,7 @@
 		"notes": {
 			"title": "Export notes",
 			"artworkWarning": "Some artwork needs a check. See Export notes before using it.",
+			"checkArtwork": "Check this artwork before using it: {names}.",
 			"acceptedArtwork": "Accepted artwork findings",
 			"acceptedFinding": "{item} ({view}): {reason}",
 			"checkBody": "Check body frames: {names}.",
