@@ -15,14 +15,17 @@ Decisions: [docs/handoff/cloud-save/decisions.md](../handoff/cloud-save/decision
 | `app/src/lib/sync/core/store.ts`  | IndexedDB `pixeldoll-sync` (`kv`, `revs`, `objects`)                                                                                                                                                      |
 | `app/src/lib/sync/pixeldoll.ts`   | The only PixelDoll-specific file: which records sync, stripped fields, artwork refs and pixel-hash verification, writes through `editIdleCharacter`, manifest checks, merge policy                        |
 | `app/src/lib/sync/providers/`     | `list/get/put/del/destroy` over Google Drive (`drive.file`, `PixelDoll` folder found by `appProperties`) and Dropbox (app folder); shared retry rules in `http.ts`; `sim.ts` for tests and folder imports. GitHub uses a branch snapshot and atomic batches. |
-| `app/src/lib/sync/auth/`          | Full-page redirect with PKCE; Google exchange and refresh through the token endpoint; Dropbox offline refresh tokens, GitHub App grants with refresh rotation serialized across tabs                                                                                      |
+| `app/src/lib/sync/auth/`          | Full-page redirect with PKCE; Google and GitHub exchange and refresh through the token endpoint. Dropbox refreshes directly. GitHub stores its current expiring access token and rotating refresh token together under a cross-tab lock.                                                                                      |
 | `services/sync-token/`            | The D34 Cloudflare Worker: POST `/exchange`, `/refresh`, `/github/exchange`, `/github/refresh`. Origin allow-list, rate limiting and no storage or logs                                                   |
 
 The engine and providers are independent of Studio UI and its translations. The Studio sets `studioHooks` (connection.ts) so a
 remote change never overwrites a character open with unsaved edits in the syncing tab, and reloads it after a write.
 On hide, the leader schedules a best-effort flush and releases its leadership lock. A separate state lock serializes
 an in-flight flush and the next leader's sync. If a browser suspends a tab during an engine operation, another tab
-waits for the state lock until the suspended work resumes or the browser releases it.
+waits for the state lock until the suspended work resumes or the browser releases it. An already-open disconnected tab
+starts its sync client when another tab connects. A remote deletion waits while a local tab still has that character
+open, including in the background. After a tab releases the view lock, an unload snapshot also defers the deletion
+until it is recovered and saved. Browsers without Web Locks keep remote deletions deferred.
 
 ## Remote layout
 
@@ -34,16 +37,22 @@ revs/<character>/<depth>.<rev>.<parents>.json.gz  one revision or deletion; the 
 devices/<device>.json                             this device's head per character; only this device writes it
 ```
 
-Drive and Dropbox write artwork, items, revisions, then heads. A damaged record keeps its prior published head while
-other characters continue syncing. Deleting a personal cloud copy targets the Cloud Sync files in the destination.
+Drive and Dropbox write artwork, items, revisions, then heads. A damaged current revision keeps its prior published head
+while other characters continue syncing. A complete successor can publish when older artwork is missing. Recovery from
+a cloud rollback republishes cached dependencies before updating heads. Before applying a merge, the engine saves
+the proposed revision and the changes it was built from so it can resume if the tab closes between database writes.
+Personal cloud deletion targets Cloud Sync files in the destination. Dropbox validates a file ID and revision at deletion.
 
 A GitHub team library uses these same paths under `pixeldoll-sync/` on an initialized private repository's default
-branch. A sync reads one branch snapshot and publishes the complete batch with a single fast-forward ref update.
-The provider checks that the repository is still private and the default branch is unchanged. Team readers pull a local
+branch. A sync reads one branch snapshot. It publishes the complete batch with a single fast-forward GraphQL ref
+update conditioned on the exact parent commit. The blobs, trees, and commit are built through REST. The provider
+checks that the repository is still private and the default branch is unchanged before publishing. Team readers pull a local
 copy, and publishing requires write access and a branch that accepts direct commits. GitHub history retains earlier
 library commits after removal. The Export window independently publishes a selected asset subtree or opens a pull
 request from a separate branch. GitHub receives the game export without the editable project and source cells. Both flows call GitHub from the browser with the GitHub App user grant.
-A revision is applied only after every cell it needs is downloaded and verified (pack SHA-256, then each cell's pixel hash).
+A revision is applied only after every cell it needs is available and verified (pack SHA-256, then each cell's pixel hash).
+When a conflict involves a deletion, the live edit stays available and the deletion is offered as the other choice. Item
+conflict actions build their resolution inside the sync lock and use the library's write check to preserve later edits.
 
 ## What syncs
 

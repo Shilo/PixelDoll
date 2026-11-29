@@ -104,7 +104,9 @@
 				</li>
 				<li>
 					<strong>Sign-in tokens:</strong> the sign-in is kept in this browser's storage so you stay
-					connected. It is never shared with other devices or sent anywhere except to the provider.
+					connected. Dropbox receives its tokens directly. The Google and GitHub sign-in flows use
+					the token Worker to exchange codes and refresh sign-ins. The browser sends access tokens
+					to their provider for authorized requests.
 				</li>
 				<li>
 					<strong>Google sign-in helper:</strong> Google requires a server to finish and renew a
@@ -130,27 +132,31 @@
 				your team's private repository. Choosing Commit to GitHub sends the generated export files
 				to the repository and folder you confirm. The editable PixelDoll project and its source
 				cells stay with your device's download. Public repositories make the exported game files
-				visible to anyone. GitHub applies its own access and retention rules.
+				visible to anyone. An internal repository can be read by members of its GitHub enterprise.
+				GitHub applies its own access and retention rules.
 			</p>
 			<p>
 				The token Worker exchanges and refreshes the GitHub sign-in. PixelDoll stores the refresh
-				token in this browser. File transfers go directly between the browser and GitHub. Git
-				history can retain earlier versions after a file is removed.
+				token and current expiring access token in this browser so its tabs can share the same
+				authorization. File transfers go directly between the browser and GitHub. Git history can
+				retain earlier versions after a file is removed.
 			</p>
 
 			<h2>Stopping and deleting</h2>
 			<ul>
 				<li>
-					<strong>Disconnect this device</strong> removes the sign-in from this browser. The cloud
-					copy stays.
+					<strong>Disconnect this device</strong> removes this browser's link to the library. The
+					cloud copy stays. If you use GitHub, use <strong>Sign out of GitHub</strong> in Cloud Sync
+					Settings to remove the GitHub grant from this browser.
 				</li>
 				<li>
 					<strong>Manage connected apps</strong> opens your provider's account settings. Remove
 					PixelDoll there to revoke its access.
 				</li>
 				<li>
-					<strong>Delete cloud copy</strong> permanently deletes Cloud Sync files from your
-					provider. Work saved on your devices stays. Other connected devices may upload it again.
+					<strong>Delete cloud copy</strong> removes Cloud Sync files from the active cloud folder.
+					Your provider applies its own retention rules. Work saved on your devices stays. Other
+					connected devices may upload it again.
 				</li>
 				<li>
 					You can also remove access at any time in your

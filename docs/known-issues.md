@@ -23,6 +23,10 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
 
 - **GitHub team libraries use one active destination per browser profile.** A private initialized repository is required.
   Branch rules that require pull requests prevent team writes. Export to GitHub can open a pull request for review.
+- **GitHub repository visibility applies immediately.** PixelDoll checks it before publishing, and GitHub checks the
+  expected branch head atomically. A GitHub administrator can change repository visibility independently.
+- **Remote deletions wait for open character views.** Switch away from the character in all local tabs to let the
+  next sync apply a remote deletion. Browsers without Web Locks keep these deletions deferred.
 - **GitHub sync may take several minutes for large first uploads.** The browser stages the batch and sends each distinct
   changed blob through GitHub's rate-limited API. Git history keeps old snapshots. To start a smaller history, use a
   fresh private repository and keep the original available as long as collaborators need it.
@@ -41,8 +45,8 @@ Cloud Sync is visible to everyone. Until the owner registers the Google, Dropbox
 - **Old revisions and artwork are never pruned in v1.** Each change adds about 15 KB per changed item. Retention is built
   only if real libraries need it.
 - **Import a downloaded copy adds only characters this device lacks,** and reads ZIPs up to 64 MB and 5,000 files each.
-- **A trashed Google Drive folder** is detected only while the page that used it stays open; after a reload PixelDoll
-  creates a new folder and uploads this device's library again. Nothing is deleted either way.
+- **A missing Google Drive folder** pauses a device that has published to that destination. Confirm Rebuild to republish
+  the copies and history still available on the device.
 - **If the Google sign-in helper is down or over its free daily limit,** Google Drive sync pauses with Reconnect-style
   status after real failures; local work and Dropbox are unaffected.
 - **Losing the Google OAuth client** (suspension or recreation) leaves the files in Drive but invisible to a new client

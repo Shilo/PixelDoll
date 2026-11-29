@@ -46,10 +46,14 @@ real selected-repository intersection remains on the owner checklist.
 [Acting on behalf of a user](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-with-a-github-app-on-behalf-of-a-user) ·
 [Token rotation](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens)
 
-The REST Git Data API supports trees, blobs, commits and non-forced ref
-updates. A 409 or 422 alone does not prove a stale head. Re-read the ref and
-check the target subtree or touched paths before retrying. Walk nested trees
-individually to avoid incomplete recursive results. GitHub documents CORS and
+GitHub's REST Git Data API supplies trees, blobs and commits. Direct publication
+uses GraphQL `updateRefs` with `beforeOid` and `force: false` to require the same
+branch head used to build the commit. REST's fast-forward requirement can accept
+a commit after a concurrent rewind to an ancestor. GraphQL's
+`createCommitOnBranch` also checks the expected head, but would require sending
+all changed file data together as base64. Re-read the ref and check the target
+subtree or touched paths after a reported ref rejection. Walk nested trees
+individually to avoid incomplete recursive results. GitHub documents REST CORS and
 conditional reads, general content-creation limits of 80/minute and 500/hour,
 and a 100 MiB file cap. Exact request-body limits and endpoint exemptions are
 undocumented. Git history retains previous blobs, so a dedicated private repo
@@ -57,6 +61,8 @@ keeps routine project clones small. Four MiB of new artwork per day would
 add about 1.4 GiB per year before metadata. Measure before offering destructive
 retention. A new private repo can roll over a live library without overwriting
 the old one.
+[GraphQL ref updates](https://docs.github.com/en/graphql/reference/git#updaterefs) ·
+[GraphQL authentication](https://docs.github.com/en/graphql/guides/forming-calls-with-graphql) ·
 [Git refs](https://docs.github.com/en/rest/git/refs) ·
 [Git trees](https://docs.github.com/en/rest/git/trees) ·
 [REST CORS](https://docs.github.com/en/rest/using-the-rest-api/using-cors-and-jsonp-to-make-cross-origin-requests) ·
