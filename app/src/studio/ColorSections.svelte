@@ -151,7 +151,7 @@
 	<ListSearch
 		bind:value={query}
 		label={t('search.colors')}
-		placeholder={t('experience.placeholderSearch')}
+		total={sections.length}
 		clearLabel={t('search.clear')}
 		summary={t('search.results', { count: matched.length, total: sections.length })}
 		shown={search.visible}

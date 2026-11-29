@@ -913,10 +913,6 @@
 			"one": "{n} gén.",
 			"other": "{n} gén."
 		},
-		"characterCount": {
-			"one": "{n} personnage",
-			"other": "{n} personnages"
-		},
 		"version": "Version {version}",
 		"rename": "Renommer…",
 		"setUpCharacter": "Configurer le personnage…",
@@ -1028,7 +1024,6 @@
 		"noMatchingCharacters": "Aucun personnage correspondant",
 		"yourCharacters": "Vos personnages",
 		"searchCharacters": "Rechercher des personnages",
-		"placeholderSearch": "Rechercher",
 		"customizeName": "Personnaliser {name}",
 		"selectName": "Sélectionner {name}",
 		"moreActionsFor": "Plus d’actions pour {name}",
@@ -3733,6 +3728,7 @@
 		"stageSide": "Monde de test à défilement horizontal. A/D, les flèches gauche/droite, un clic ou un glissement pour se déplacer ; Maj sprinte. Clic droit ou E attaque, Espace saute, F monte ou descend. Les touches 1, 2, 3 changent de vue."
 	},
 	"search": {
+		"placeholder": "Rechercher ({total})",
 		"wardrobe": "Rechercher dans la garde-robe",
 		"outfits": "Rechercher des tenues",
 		"moves": "Rechercher des animations",

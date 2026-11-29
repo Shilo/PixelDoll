@@ -1092,7 +1092,7 @@
 		<ListSearch
 			bind:value={query}
 			label={t('search.wardrobe')}
-			placeholder={t('experience.placeholderSearch')}
+			total={searchTotal}
 			clearLabel={t('search.clear')}
 			summary={t('search.results', { count: summaryShown, total: summaryTotal })}
 			shown={searchVisibility.visible}

@@ -914,11 +914,6 @@
 			"one": "{n} geração",
 			"other": "{n} gerações"
 		},
-		"characterCount": {
-			"0": "{n} personagens",
-			"one": "{n} personagem",
-			"other": "{n} personagens"
-		},
 		"version": "Versão {version}",
 		"rename": "Renomear…",
 		"setUpCharacter": "Configurar personagem…",
@@ -1031,7 +1026,6 @@
 		"noMatchingCharacters": "Nenhum personagem encontrado",
 		"yourCharacters": "Seus personagens",
 		"searchCharacters": "Buscar personagens",
-		"placeholderSearch": "Buscar",
 		"customizeName": "Personalizar {name}",
 		"selectName": "Selecionar {name}",
 		"moreActionsFor": "Mais ações para {name}",
@@ -3742,6 +3736,7 @@
 		"stageSide": "Mundo de teste em rolagem lateral. A/D, setas esquerda e direita, clique ou arraste para mover; Shift dispara. Botão direito ou E ataca, Espaço pula, F monta. As teclas 1, 2 e 3 trocam a visualização."
 	},
 	"search": {
+		"placeholder": "Buscar ({total})",
 		"wardrobe": "Buscar no guarda-roupa",
 		"outfits": "Buscar trajes",
 		"moves": "Buscar animações",

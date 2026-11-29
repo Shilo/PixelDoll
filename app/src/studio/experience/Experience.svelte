@@ -931,7 +931,7 @@
 						flush
 						bind:value={search}
 						label={t('experience.searchCharacters')}
-						placeholder={t('experience.placeholderSearch')}
+						total={searchTotal}
 						clearLabel={t('search.clear')}
 						summary={t('search.results', {
 							count: list.length + pending.length,

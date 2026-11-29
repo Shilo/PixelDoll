@@ -888,9 +888,6 @@
 		"generationsRemaining": {
 			"other": "{n}回"
 		},
-		"characterCount": {
-			"other": "{n}体のキャラクター"
-		},
 		"version": "バージョン {version}",
 		"rename": "名前を変更…",
 		"setUpCharacter": "キャラクターを設定…",
@@ -999,7 +996,6 @@
 		"noMatchingCharacters": "一致するキャラクターはありません",
 		"yourCharacters": "あなたのキャラクター",
 		"searchCharacters": "キャラクターを検索",
-		"placeholderSearch": "検索",
 		"customizeName": "{name}をカスタマイズ",
 		"selectName": "{name}を選択",
 		"moreActionsFor": "{name}のその他の操作",
@@ -3630,6 +3626,7 @@
 		"stageSide": "横スクロールのテストワールド。A/D、左右の矢印キー、クリック、またはドラッグで移動し、Shift でダッシュします。右クリックまたは E で攻撃、スペースでジャンプ、F で乗り降りします。1、2、3キーでビューを切り替えます。"
 	},
 	"search": {
+		"placeholder": "検索（{total}）",
 		"wardrobe": "装備を検索",
 		"outfits": "コーデを検索",
 		"moves": "モーションを検索",

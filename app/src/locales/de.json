@@ -913,10 +913,6 @@
 			"one": "{n} Generierung",
 			"other": "{n} Generierungen"
 		},
-		"characterCount": {
-			"one": "{n} Figur",
-			"other": "{n} Figuren"
-		},
 		"version": "Version {version}",
 		"rename": "Umbenennen…",
 		"setUpCharacter": "Figur einrichten…",
@@ -1028,7 +1024,6 @@
 		"noMatchingCharacters": "Keine passenden Figuren",
 		"yourCharacters": "Deine Figuren",
 		"searchCharacters": "Figuren suchen",
-		"placeholderSearch": "Suchen",
 		"customizeName": "{name} anpassen",
 		"selectName": "{name} auswählen",
 		"moreActionsFor": "Weitere Aktionen für {name}",
@@ -3733,6 +3728,7 @@
 		"stageSide": "Testwelt in Seitenansicht. Bewege dich mit A/D, den Pfeiltasten links/rechts, per Klick oder durch Ziehen; Umschalt sprintet. Rechtsklick oder E greift an, die Leertaste springt, F sitzt auf oder ab. Die Tasten 1, 2 und 3 wechseln die Ansicht."
 	},
 	"search": {
+		"placeholder": "Suchen ({total})",
 		"wardrobe": "Garderobe durchsuchen",
 		"outfits": "Outfits durchsuchen",
 		"moves": "Animationen durchsuchen",

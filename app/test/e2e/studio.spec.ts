@@ -711,6 +711,10 @@ test('Settings About opens a page with build details and copies them', async ({ 
 		.baseURL!;
 	await page.goto(dev);
 	await page.setViewportSize({ width: 844, height: 390 });
+	const devTitle = await page.locator('.identity').getAttribute('title');
+	expect(devTitle).toMatch(/^v\d+\.\d+\.\d+-dev/);
+	expect(devTitle).toContain('\n');
+	expect(devTitle).toContain('About');
 	await openSettings();
 	await expect(settings.getByRole('button', { name: 'Back to Settings', exact: true })).toHaveCount(
 		0
@@ -2177,7 +2181,9 @@ test('studio demo: list search appears only when a panel overflows and filters w
 	// Wardrobe already has more rows than a glance, so its field shows without help.
 	const wardrobe = page.getByRole('searchbox', { name: 'Search wardrobe', exact: true });
 	await expect(wardrobe).toBeVisible();
-	await expect(wardrobe).toHaveAttribute('placeholder', 'Search');
+	const wardrobeTotal = await page.locator('#wardrobe-list .item-tile[data-tile]').count();
+	expect(wardrobeTotal).toBeGreaterThan(1);
+	await expect(wardrobe).toHaveAttribute('placeholder', `Search (${wardrobeTotal})`);
 	await wardrobe.fill('wizard');
 	await expect(page.getByRole('button', { name: /^Wizard hat(,|$)/ })).toHaveCount(1);
 	await expect(page.getByRole('button', { name: /^Steel helmet(,|$)/ })).toHaveCount(0);
@@ -2188,6 +2194,7 @@ test('studio demo: list search appears only when a panel overflows and filters w
 	await expect(page.getByRole('button', { name: /^Steel helmet(,|$)/ })).toHaveCount(1);
 	await wardrobe.fill('nothing matches this');
 	await expect(page.getByText('No matching items', { exact: true })).toBeVisible();
+	await expect(wardrobe).toHaveAttribute('placeholder', `Search (${wardrobeTotal})`);
 	await page.getByRole('button', { name: 'Clear search', exact: true }).click();
 	await expect(wardrobe).toHaveValue('');
 	await expect(page.getByRole('button', { name: /^Wizard hat(,|$)/ })).toHaveCount(1);
@@ -2213,9 +2220,16 @@ test('studio demo: list search appears only when a panel overflows and filters w
 	await page.getByRole('button', { name: 'Clear search', exact: true }).click();
 
 	// Short panels stay uncluttered until their content scrolls.
-	for (const [tab, label, query, kept, hidden] of [
-		['Outfits', 'Search outfits', 'base', '^Base only', '^Adventurer'],
-		['Moves', 'Search moves', 'walk', '^Walk', '^Cross punch']
+	for (const [tab, label, rows, query, kept, hidden] of [
+		[
+			'Outfits',
+			'Search outfits',
+			'[data-trail="outfits.apply"]',
+			'base',
+			'^Base only',
+			'^Adventurer'
+		],
+		['Moves', 'Search moves', '.move-row', 'walk', '^Walk', '^Cross punch']
 	] as const) {
 		await equipmentMode(page, tab);
 		const search = page.getByRole('searchbox', { name: label, exact: true });
@@ -2225,10 +2239,13 @@ test('studio demo: list search appears only when a panel overflows and filters w
 			(element as HTMLElement).style.maxHeight = '40px';
 		});
 		await expect(search).toBeVisible();
-		await expect(search).toHaveAttribute('placeholder', 'Search');
+		const total = await list.locator(rows).count();
+		expect(total).toBeGreaterThan(1);
+		await expect(search).toHaveAttribute('placeholder', `Search (${total})`);
 		await search.fill(query);
 		await expect(list.getByRole('button', { name: new RegExp(kept) })).toHaveCount(1);
 		await expect(list.getByRole('button', { name: new RegExp(hidden) })).toHaveCount(0);
+		await expect(search).toHaveAttribute('placeholder', `Search (${total})`);
 		await search.press('Escape');
 		await expect(search).toHaveValue('');
 	}
@@ -2239,6 +2256,9 @@ test('studio demo: list search appears only when a panel overflows and filters w
 		(list as HTMLElement).style.maxHeight = '80px';
 	});
 	await expect(colors).toBeVisible();
+	const colorTotal = await page.locator('.color-sections [data-owner]').count();
+	expect(colorTotal).toBeGreaterThan(1);
+	await expect(colors).toHaveAttribute('placeholder', `Search (${colorTotal})`);
 	await colors.fill('helmet');
 	await expect(page.getByRole('heading', { name: 'Steel helmet', exact: true })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Leather vest', exact: true })).toHaveCount(0);
@@ -2248,6 +2268,7 @@ test('studio demo: list search appears only when a panel overflows and filters w
 	await expect(page.getByRole('heading', { name: 'Red cape', exact: true })).toHaveCount(0);
 	await colors.fill('nothing matches this');
 	await expect(page.getByText('No matching colors', { exact: true })).toBeVisible();
+	await expect(colors).toHaveAttribute('placeholder', `Search (${colorTotal})`);
 	await colors.fill('');
 
 	// An empty States list has nothing to search.
@@ -11000,6 +11021,15 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	);
 	await pickerConnect.getByRole('button', { name: 'Close', exact: true }).click();
 	await equipmentMode(page, 'States');
+	const states = page.getByRole('searchbox', { name: 'Search states', exact: true });
+	await page.locator('.panel-stack > .panel-list').evaluate((list) => {
+		(list as HTMLElement).style.maxHeight = '40px';
+	});
+	await expect(states).toHaveAttribute('placeholder', 'Search (1)');
+	await states.fill('nothing matches this');
+	await expect(page.getByText('No matching states', { exact: true })).toBeVisible();
+	await expect(states).toHaveAttribute('placeholder', 'Search (1)');
+	await states.press('Escape');
 	await page.getByRole('button', { name: 'More actions for Standing', exact: true }).click();
 	await expect(page.getByRole('menuitem', { name: /^Rename/ })).toBeVisible();
 	// Item drawing lives in the State's window, and Standing never needs it.

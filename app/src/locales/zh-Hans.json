@@ -888,9 +888,6 @@
 		"generationsRemaining": {
 			"other": "剩余 {n} 次生成"
 		},
-		"characterCount": {
-			"other": "{n} 个角色"
-		},
 		"version": "版本 {version}",
 		"rename": "重命名…",
 		"setUpCharacter": "设置角色…",
@@ -999,7 +996,6 @@
 		"noMatchingCharacters": "没有匹配的角色",
 		"yourCharacters": "你的角色",
 		"searchCharacters": "搜索角色",
-		"placeholderSearch": "搜索",
 		"customizeName": "自定义{name}",
 		"selectName": "选择{name}",
 		"moreActionsFor": "{name}的更多操作",
@@ -3630,6 +3626,7 @@
 		"stageSide": "横版测试世界。使用 A/D、左右方向键、点击或拖动来移动；Shift 冲刺。右键或 E 攻击，空格跳跃，F 上下坐骑。按 1、2、3 切换视图。"
 	},
 	"search": {
+		"placeholder": "搜索（{total}）",
 		"wardrobe": "搜索衣橱",
 		"outfits": "搜索套装",
 		"moves": "搜索动作",

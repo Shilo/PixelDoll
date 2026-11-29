@@ -339,6 +339,44 @@ test('character list thumbnails stay left-aligned and sizes fit', async ({ page 
 	}
 });
 
+test('the PixelDoll mark shares the Customize back icon position', async ({ page }) => {
+	for (const [width, height] of [
+		[1440, 900],
+		[320, 568],
+		[844, 390]
+	]) {
+		await page.setViewportSize({ width, height });
+		await landing(page);
+		const mark = page.locator('.app-mark svg');
+		for (const theme of ['dark', 'light']) {
+			await page.evaluate(
+				(theme) => document.documentElement.setAttribute('data-theme', theme),
+				theme
+			);
+			await expect(page.locator('.brand-name')).toHaveText('PixelDoll');
+			// The version stays out of the bar and lives in the button's native tooltip with the About destination.
+			const identityTitle = await page.locator('.identity').getAttribute('title');
+			expect(identityTitle).toMatch(/^v\d+\.\d+\.\d+/);
+			expect(identityTitle).toContain('\n');
+			expect(identityTitle).toContain('About');
+			const { scrollWidth, clientWidth } = await page
+				.locator('.experience-header')
+				.evaluate((header) => ({
+					scrollWidth: header.scrollWidth,
+					clientWidth: header.clientWidth
+				}));
+			expect(scrollWidth).toBeLessThanOrEqual(clientWidth + 1);
+		}
+		const markBox = (await mark.boundingBox())!;
+		await page.locator('.customize-action').click();
+		const back = page.locator('.header-back svg');
+		await expect(back).toBeVisible();
+		const backBox = (await back.boundingBox())!;
+		expect(markBox.x).toBeCloseTo(backBox.x, 0);
+		expect(markBox.y).toBeCloseTo(backBox.y, 0);
+	}
+});
+
 test('view tabs keep equal widths and never move when switching views', async ({ page }) => {
 	for (const [width, height] of [
 		[1440, 900],
@@ -3027,12 +3065,18 @@ test('selection search shows an honest zero-result state and preserves native ed
 }) => {
 	await landing(page);
 	const search = await revealCharacterSearch(page);
+	await expect(page.locator('.brand')).toContainText('PixelDoll');
+	const identityTitle = await page.locator('.identity').getAttribute('title');
+	expect(identityTitle).toMatch(/^v\d+\.\d+\.\d+ · Pre-release/);
+	expect(identityTitle).toContain('\n');
+	expect(identityTitle).toContain('About');
+	await expect(search).toHaveAttribute('placeholder', 'Search (1)');
 	await search.fill('There is no such saved character');
 	await expect(page.locator('.character-row')).toHaveCount(0);
 	await expect(page.locator('.cast-character')).toHaveCount(0);
 	await expect(page.locator('.selected-caption')).toContainText('No matching characters');
 	await expect(page.locator('.cast-library')).not.toContainText('No matching characters');
-	await expect(search).toHaveAttribute('placeholder', 'Search');
+	await expect(search).toHaveAttribute('placeholder', 'Search (1)');
 	await expect(page.locator('.customize-action')).toBeDisabled();
 	await page.keyboard.press('ArrowLeft');
 	await page.keyboard.press('Enter');
@@ -4060,8 +4104,8 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 }) => {
 	const measure = () =>
 		page.evaluate(() => {
-			const boxes = (selector: string) =>
-				[...document.querySelectorAll<HTMLElement>(selector)]
+			const boxes = (items: Element[]) =>
+				items
 					.filter((el) => el.getBoundingClientRect().width > 0 && !el.classList.contains('sr'))
 					.map((el) => {
 						const box = el.getBoundingClientRect();
@@ -4071,7 +4115,12 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 				items.slice(1).map((item, i) => Math.round((item.left - items[i].right) * 100) / 100);
 			const header = document.querySelector<HTMLElement>('.experience-header')!;
 			const frame = header.getBoundingClientRect();
-			const firstItem = [...document.querySelectorAll<HTMLElement>('.header-start > *')].find(
+			// The Characters identity is one button around the mark and the label, so its gap lives inside it.
+			const identity = document.querySelector<HTMLElement>('.identity');
+			const startItems = identity
+				? [...identity.children]
+				: [...document.querySelectorAll<HTMLElement>('.header-start > *')];
+			const firstItem = startItems.find(
 				(el) => el.getBoundingClientRect().width > 0 && !el.classList.contains('sr')
 			);
 			const firstIcon = firstItem?.querySelector<SVGElement>('svg');
@@ -4083,13 +4132,20 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 				.filter((button) => button.getBoundingClientRect().width > 0)
 				.at(-1)!;
 			const lastGlyph = (lastButton.querySelector('svg') ?? lastButton).getBoundingClientRect();
+			const text = document.querySelector<HTMLElement>('.brand-name, .name-line .name-text');
+			const place = (node: HTMLElement | null) => {
+				if (!node) return null;
+				const box = node.getBoundingClientRect();
+				return box.width > 0 ? { left: box.left, top: box.top } : null;
+			};
 			return {
 				innerWidth,
 				header: { left: frame.left, right: frame.right },
 				firstGlyph: firstGlyph ? firstGlyph.left : null,
 				lastGlyph: lastGlyph.right,
-				startGaps: gaps(boxes('.header-start > *')),
-				actionGaps: gaps(boxes('.header-actions > *')),
+				text: place(text),
+				startGaps: gaps(boxes(startItems)),
+				actionGaps: gaps(boxes([...document.querySelectorAll<HTMLElement>('.header-actions > *')])),
 				globalGap: getComputedStyle(header.querySelector('.global-actions')!).gap
 			};
 		});
@@ -4101,14 +4157,140 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 		expect(metrics.startGaps.every((value) => value === gapStart)).toBe(true);
 		expect(metrics.actionGaps.every((value) => value === gapActions)).toBe(true);
 		expect(metrics.globalGap).toBe(`${gapActions}px`);
+		return { text: metrics.text };
 	};
+	const sameTextInset = (
+		brand: { text: { left: number; top: number } | null },
+		name: { text: { left: number; top: number } | null }
+	) => {
+		expect(brand.text).not.toBeNull();
+		expect(name.text!.left).toBeCloseTo(brand.text!.left, 1);
+	};
+	const textStyle = (selector: string) =>
+		page.evaluate((selector) => {
+			const element = document.querySelector(selector);
+			if (!element) return null;
+			const style = getComputedStyle(element);
+			return [
+				style.fontFamily,
+				style.fontSize,
+				style.fontWeight,
+				style.lineHeight,
+				style.color
+			].join('|');
+		}, selector);
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto('/');
 	await expect(page.locator('.customize-action')).toBeEnabled();
-	// The Characters bar spaces the brand, its title and its count like the actions.
-	await check(4, 4);
+	// The Characters name starts where the name menu's does and is vertically centered on its own one line.
+	const charactersText = await check(4, 4);
+	const brandStyle = await textStyle('.brand-name');
+	const identityCenter = await page.locator('.identity').evaluate((el) => {
+		const text = el.querySelector('.brand-name')!.getBoundingClientRect();
+		const button = el.getBoundingClientRect();
+		return Math.abs(text.top + text.height / 2 - (button.top + button.height / 2));
+	});
+	expect(identityCenter).toBeLessThanOrEqual(1);
+	// The identity is a standard quiet button: hover and press paint its surface, never its icon or text, and neither
+	// state moves anything. It opens About.
+	const identity = page.locator('.identity');
+	const identityBoxes = () =>
+		identity.evaluate((el) => {
+			const box = (node: Element) => {
+				const r = node.getBoundingClientRect();
+				return [r.x, r.y, r.width, r.height];
+			};
+			return {
+				button: box(el),
+				mark: box(el.querySelector('.app-mark')!),
+				text: box(el.querySelector('.brand-name')!)
+			};
+		});
+	const identityColors = () =>
+		identity.evaluate((el) => [
+			getComputedStyle(el.querySelector('.app-mark')!).color,
+			getComputedStyle(el.querySelector('.brand-name')!).color
+		]);
+	const identityBackground = () => identity.evaluate((el) => getComputedStyle(el).backgroundColor);
+	const identityPress = () => identity.evaluate((el) => getComputedStyle(el).backgroundImage);
+	const hoverFill = await page.evaluate(() => {
+		const probe = document.createElement('div');
+		probe.style.background = 'var(--bu-action-hover)';
+		document.body.append(probe);
+		const fill = getComputedStyle(probe).backgroundColor;
+		probe.remove();
+		return fill;
+	});
+	const restingBoxes = await identityBoxes();
+	const restingColors = await identityColors();
+	expect(await identityBackground()).toBe('rgba(0, 0, 0, 0)');
+	await identity.hover();
+	expect(await identityBackground()).toBe(hoverFill);
+	expect(await identityColors()).toEqual(restingColors);
+	await identity.evaluate((el) => (el as HTMLElement).focus());
+	expect(await identityBoxes()).toEqual(restingBoxes);
+	const identityBox = (await identity.boundingBox())!;
+	await page.mouse.move(
+		identityBox.x + identityBox.width / 2,
+		identityBox.y + identityBox.height / 2
+	);
+	await page.mouse.down();
+	expect(await identityPress()).not.toBe('none');
+	// Release away from the button so the press does not navigate yet.
+	await page.mouse.move(
+		identityBox.x + identityBox.width + 80,
+		identityBox.y + identityBox.height + 80
+	);
+	await page.mouse.up();
+	expect(await identityPress()).toBe('none');
+	await identity.click();
+	await expect(page.locator('.about-details')).toContainText('PixelDoll');
+	await page.keyboard.press('Escape');
+	await expect(page.locator('.about-details')).toBeHidden();
 	await customize(page);
-	await check(4, 4);
+	const nameStyle = await textStyle('.name-line .name-text');
+	expect(brandStyle).toEqual(nameStyle);
+	// The name menu is a quiet button too: the same surface states, with its chevron and text unchanged.
+	const nameMenu = page.locator('.name-menu');
+	const nameMenuBoxes = () =>
+		nameMenu.evaluate((el) => {
+			const box = (node: Element) => {
+				const r = node.getBoundingClientRect();
+				return [r.x, r.y, r.width, r.height];
+			};
+			return {
+				button: box(el),
+				name: box(el.querySelector('.name-text')!),
+				facts: box(el.querySelector('.name-facts')!)
+			};
+		});
+	const nameMenuColors = () =>
+		nameMenu.evaluate((el) => [
+			getComputedStyle(el.querySelector('.name-text')!).color,
+			getComputedStyle(el.querySelector('.name-line svg')!).color
+		]);
+	const nameMenuBackground = () => nameMenu.evaluate((el) => getComputedStyle(el).backgroundColor);
+	const nameMenuPress = () => nameMenu.evaluate((el) => getComputedStyle(el).backgroundImage);
+	const restingNameMenu = await nameMenuBoxes();
+	const restingNameColors = await nameMenuColors();
+	await nameMenu.hover();
+	expect(await nameMenuBackground()).toBe(hoverFill);
+	expect(await nameMenuColors()).toEqual(restingNameColors);
+	expect(await nameMenuBoxes()).toEqual(restingNameMenu);
+	const nameMenuBox = (await nameMenu.boundingBox())!;
+	await page.mouse.move(
+		nameMenuBox.x + nameMenuBox.width / 2,
+		nameMenuBox.y + nameMenuBox.height / 2
+	);
+	await page.mouse.down();
+	expect(await nameMenuPress()).not.toBe('none');
+	await page.mouse.move(
+		nameMenuBox.x + nameMenuBox.width + 80,
+		nameMenuBox.y + nameMenuBox.height + 80
+	);
+	await page.mouse.up();
+	expect(await nameMenuPress()).toBe('none');
+	sameTextInset(charactersText, await check(4, 4));
 	await page.evaluate(() =>
 		localStorage.setItem('pixeldoll.studioPanel', JSON.stringify({ side: 'left', autoHide: true }))
 	);
@@ -4119,9 +4301,20 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 	await page.goto('/');
 	await expect(page.locator('.customize-action')).toBeEnabled();
 	// Phones touch their 44 px targets; the Characters label group keeps its own rhythm.
-	await check(4, 0);
-	await customize(page);
-	await check(0, 0);
+	const phoneText = await check(4, 0);
+	// The demo's (demo) tag takes its own line on a phone; an editable copy keeps both names one line.
+	await page.getByRole('button', { name: 'More actions for Adventurer (demo)' }).click();
+	await page.getByRole('menuitem', { name: 'Make editable copy' }).click();
+	await expect(page.locator('.customize-action')).toBeEnabled();
+	await page.locator('.customize-action').click();
+	await expect(page.locator('.name-menu .name-text')).toContainText('Adventurer copy');
+	sameTextInset(phoneText, await check(0, 0));
+	await page.setViewportSize({ width: 360, height: 800 });
+	// From 360 px down both labels drop their inset, so the icon and the text touch on both screens.
+	const narrowName = await check(0, 0);
+	await page.locator('.header-back').click();
+	await expect(page.locator('.customize-action')).toBeEnabled();
+	sameTextInset(await check(0, 0), narrowName);
 });
 
 test.describe('customization panel on compact touch screens', () => {

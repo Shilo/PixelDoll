@@ -888,9 +888,6 @@
 		"generationsRemaining": {
 			"other": "{n} generasi"
 		},
-		"characterCount": {
-			"other": "{n} karakter"
-		},
 		"version": "Versi {version}",
 		"rename": "Ganti nama…",
 		"setUpCharacter": "Siapkan karakter…",
@@ -999,7 +996,6 @@
 		"noMatchingCharacters": "Tidak ada karakter yang cocok",
 		"yourCharacters": "Karakter Anda",
 		"searchCharacters": "Cari karakter",
-		"placeholderSearch": "Cari",
 		"customizeName": "Sesuaikan {name}",
 		"selectName": "Pilih {name}",
 		"moreActionsFor": "Tindakan lainnya untuk {name}",
@@ -3630,6 +3626,7 @@
 		"stageSide": "Dunia uji gulir samping. Gunakan A/D, panah kiri dan kanan, klik, atau seret untuk bergerak; Shift untuk lari cepat. Klik kanan atau E menyerang, Spasi melompat, F naik atau turun. Tombol 1, 2, 3 mengganti tampilan."
 	},
 	"search": {
+		"placeholder": "Cari ({total})",
 		"wardrobe": "Cari di lemari",
 		"outfits": "Cari setelan",
 		"moves": "Cari animasi",
