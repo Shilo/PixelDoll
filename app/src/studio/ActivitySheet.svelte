@@ -9,7 +9,7 @@
 	import { queue, type JobRec } from '../lib/pixellab/queue.ts';
 	import { jobLabel as nice, jobModelLabel, jobStateText as stateText } from './activityLabels.ts';
 	import { app, refreshBalance } from '../lib/app.svelte.ts';
-	import { localizedPlanRestriction, requestTier } from '../lib/pixellab/plans.ts';
+	import { localizedPlanRestriction, planMayExplain, requestTier } from '../lib/pixellab/plans.ts';
 	import { displayError, displayMessage } from '../lib/i18n.ts';
 	import { queueErrorMessage } from './generationStatus.ts';
 	import { usdText } from './displayCost.ts';
@@ -461,7 +461,7 @@
 										listed
 										report={{ area: 'Activity', ...jobProblem(r) }}
 									/>
-									{#if requestTier(r) > 0 && paidRetryLeads(recordProblemKind(r))}<span
+									{#if planMayExplain(app.balance, r) && paidRetryLeads(recordProblemKind(r))}<span
 											class="muted small"
 										>
 											{t('activity.tierHint', { tier: formatNumber(requestTier(r)) })}

@@ -3,6 +3,7 @@ import {
 	accountTier,
 	PLAN_JOB_LIMITS,
 	localizedPlanRestriction,
+	planMayExplain,
 	planRestriction,
 	requestTier,
 	tierDecision,
@@ -408,4 +409,14 @@ test('a plan hold never writes over a cancel another tab saved, so the canceled 
 	await q.tick();
 	expect(posts).toEqual([]);
 	expect(q.snapshot().jobs.find((r) => r.id === held.id)?.state).toBe('canceled');
+});
+
+test('a failed request gets the plan hint only when the account may be below the tier it needs', () => {
+	const grouped = { method: 'POST' as const, endpoint: '/edit-images-v2', params: null };
+	expect(planMayExplain(balance('Tier 3'), grouped)).toBe(false);
+	expect(planMayExplain(balance('Free'), grouped)).toBe(true);
+	expect(planMayExplain(null, grouped)).toBe(true);
+	expect(
+		planMayExplain(balance('Free'), { ...grouped, endpoint: '/animate-with-skeleton-v3' })
+	).toBe(false);
 });

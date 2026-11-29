@@ -26,7 +26,9 @@ export type ProblemKind =
 	| 'offline'
 	| 'declined'
 	| 'stated'
-	| 'unexpected';
+	| 'unexpected'
+	| 'unfinished'
+	| 'unfinishedFree';
 
 /** Every catalog key with a kind. A key is the error's typed code; add one here when its next step is known. */
 const KEYS: Readonly<Record<string, ProblemKind>> = {
@@ -157,10 +159,14 @@ export const paidRetryLeads = (kind: ProblemKind | undefined) =>
 
 /** A request Activity lists as failed or lost, by what is known of it: a lost request may have charged; a refusal says why. */
 export function recordProblemKind(
-	record: Pick<JobRec, 'jobs' | 'state' | 'errorKind'>
+	record: Pick<JobRec, 'jobs' | 'state' | 'errorKind'> &
+		Partial<Pick<JobRec, 'gens' | 'usd' | 'costUnknown'>>
 ): ProblemKind {
 	if (record.jobs.some((job) => job.policy || job.errorCode === 5000)) return 'declined';
 	if (record.state === 'lost') return 'uncertain';
+	// PixelLab accepted it and then reported a failure, such as a timeout: its own reason is shown, with what it charged.
+	if (record.state === 'failed' && record.jobs.some((job) => job.failedAtProvider))
+		return record.costUnknown || record.gens || record.usd ? 'unfinished' : 'unfinishedFree';
 	// A refusal explains a record only while nothing was accepted; a submitted job may have charged.
 	if (!record.jobs.length && record.errorKind && record.errorKind !== 'retry')
 		return API_KINDS[record.errorKind];

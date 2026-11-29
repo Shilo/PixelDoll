@@ -92,6 +92,16 @@ export function requestTier(
 	return minimum;
 }
 
+/** Whether the account's plan may explain a failed request: it needs a paid tier and the account is below it, or the
+ *  account's tier is unknown. A Tier 3 account's timeout is not a plan issue. */
+export function planMayExplain(
+	balance: Balance | null,
+	req: Parameters<typeof requestTier>[0]
+): boolean {
+	const needed = requestTier(req);
+	return needed > 0 && (accountTier(balance) ?? -1) < needed;
+}
+
 export function workflowTier(requests: readonly Parameters<typeof requestTier>[0][]): number {
 	return requests.reduce((minimum, request) => Math.max(minimum, requestTier(request)), 0);
 }

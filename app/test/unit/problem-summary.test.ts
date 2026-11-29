@@ -89,6 +89,13 @@ test('Activity names a refused request by why it was refused, and a lost one as 
 	);
 	expect(recordProblemKind(record({ state: 'lost', errorKind: 'retry' }))).toBe('uncertain');
 	expect(recordProblemKind(record({}))).toBe('stopped');
+	// Accepted, then failed at PixelLab (such as a timeout): its own reason is shown, and a zero charge is said.
+	const provider = [{ failedAtProvider: true, done: true }] as JobRec['jobs'];
+	expect(recordProblemKind(record({ jobs: provider, gens: 0, usd: 0 }))).toBe('unfinishedFree');
+	expect(recordProblemKind(record({ jobs: provider, gens: 0, usd: 0, costUnknown: true }))).toBe(
+		'unfinished'
+	);
+	expect(recordProblemKind(record({ jobs: provider, gens: 25, usd: 0 }))).toBe('unfinished');
 });
 
 test('every kind has a title and one next step in the catalog', () => {
@@ -114,7 +121,9 @@ test('every kind has a title and one next step in the catalog', () => {
 		'busy',
 		'offline',
 		'declined',
-		'unexpected'
+		'unexpected',
+		'unfinished',
+		'unfinishedFree'
 	];
 	const problem = en.problem as unknown as Record<'title' | 'next', Record<string, string>>;
 	for (const k of kinds) {
