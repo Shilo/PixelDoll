@@ -1,8 +1,8 @@
 {
 	"generic": {
-		"archive": "9fb599be0882361406e5576697a2f18b4b3bfe22aa495452661007145158cc27",
+		"archive": "c5d98d0a00f7c10c0bc08a820a44494b4077f333627adecf1d328602051f3a8a",
 		"entries": {
-			"Export notes.txt": "4c47f393cb0e6d2647f8a127cfa20d893d166999224dee0657f2dc3f931f7a56",
+			"Export notes.txt": "6eb3cc5765d015de1eb54bd157bdb4a573f1d608074f8e0ca644e926d57fe61d",
 			"README.txt": "46e05ffb12edf02cb6a090d0d87b4a8cdca0ae2d30b531a3428d4debfb6349c8",
 			"manifest.json": "2a3bdbf69e83599ec07dfcb9b4f9bcc0afe84bca70a5ad21ab2e32123cb36fb1",
 			"layers/body/base/main/rest.png": "dbd828412e26ec6159b03f19c58f9d41127fc8f4694112ac245c3d49bc150168",
@@ -33,9 +33,9 @@
 		}
 	},
 	"godot": {
-		"archive": "a4e4471961d8a11fd950d80198f5b2ee4da87454fc4210ae3b0c7e54af92723a",
+		"archive": "b854e6fc6016699c2e0d15ae790d74760752f5078037ccb92253d7cfea867f3f",
 		"entries": {
-			"Export notes.txt": "4c47f393cb0e6d2647f8a127cfa20d893d166999224dee0657f2dc3f931f7a56",
+			"Export notes.txt": "6eb3cc5765d015de1eb54bd157bdb4a573f1d608074f8e0ca644e926d57fe61d",
 			"README.txt": "410b5cf18c7a91b8a558a4bc892f3807a44de978718b01ea12f0dfcf4946924b",
 			"manifest.json": "4dff6d0aa376a9df4b8e7df392ab0f8a04bbd6759bd1a094fc40b84c3a8ae303",
 			"layers/body/base/main/rest.png": "dbd828412e26ec6159b03f19c58f9d41127fc8f4694112ac245c3d49bc150168",
@@ -61,9 +61,9 @@
 		}
 	},
 	"phaser": {
-		"archive": "ce1e186e54ad3f51293685854d47563c92e59a7fdaad9e7191295c8dc709bf63",
+		"archive": "91ec543fcfc0741e9301cea7af76abaa4b368c6685d65336caca2d7444d0d907",
 		"entries": {
-			"Export notes.txt": "4c47f393cb0e6d2647f8a127cfa20d893d166999224dee0657f2dc3f931f7a56",
+			"Export notes.txt": "6eb3cc5765d015de1eb54bd157bdb4a573f1d608074f8e0ca644e926d57fe61d",
 			"README.txt": "864bf1ecf2348127f19260d32537dafef9634df433fe8c6bfc8f3e711fb1e45a",
 			"manifest.json": "c3a8e00b00a9eade021a0175f843887400bdee7d53273c99c0276f6fb8f0ba82",
 			"layers/body/base/main/rest.png": "dbd828412e26ec6159b03f19c58f9d41127fc8f4694112ac245c3d49bc150168",
@@ -90,9 +90,9 @@
 		}
 	},
 	"phaser-ae": {
-		"archive": "6b3ea831ffc95dd74cff16514c5f4991eeea0bf11af71f45f90fad0ee02023b0",
+		"archive": "e3133f21812a94e790b6d725d1b024f39a0186f29ccca12da1a6f67e51ea7f37",
 		"entries": {
-			"Export notes.txt": "4c47f393cb0e6d2647f8a127cfa20d893d166999224dee0657f2dc3f931f7a56",
+			"Export notes.txt": "6eb3cc5765d015de1eb54bd157bdb4a573f1d608074f8e0ca644e926d57fe61d",
 			"README.txt": "46decd38cc1127e89f6612d4d83e360313a2b9a9cce6c8182a535b0330a0b456",
 			"manifest.json": "a05e5eacb47756d117cce8ce0795685005c8850a5e5a5447b295ced87d32c62f",
 			"layers/body/base/main/rest.png": "dbd828412e26ec6159b03f19c58f9d41127fc8f4694112ac245c3d49bc150168",
@@ -117,9 +117,9 @@
 		}
 	},
 	"unity": {
-		"archive": "354634934d96ce5b2bbf74e098f12911011b7a0595fd5e43287e73b40525239c",
+		"archive": "a3f2a74a5a14e1a2e8952b2b63e8645ff7cb6e04a7720ba887b8f840db2350f0",
 		"entries": {
-			"Export notes.txt": "4c47f393cb0e6d2647f8a127cfa20d893d166999224dee0657f2dc3f931f7a56",
+			"Export notes.txt": "6eb3cc5765d015de1eb54bd157bdb4a573f1d608074f8e0ca644e926d57fe61d",
 			"README.txt": "a88ccbc0859cb532616ce8642831af2dc83d2356be8cc09b17a48110b278cc3d",
 			"manifest.json": "7611e7ddd066b566f424d05ebdde4cc6e99c8cf77f4459d77a34098b8462d7cd",
 			"layers/body/base/main/rest.png": "dbd828412e26ec6159b03f19c58f9d41127fc8f4694112ac245c3d49bc150168",
@@ -145,9 +145,9 @@
 		}
 	},
 	"gdevelop": {
-		"archive": "803b9b1e7baf7f3fd3db322fdf44ba72087c031a7eea672ed9c6ad435dadc832",
+		"archive": "bd15cd16f7ceab577e51d1dd118f21fb2d26afc7152b53a58c193aaaa6db5698",
 		"entries": {
-			"Export notes.txt": "4c47f393cb0e6d2647f8a127cfa20d893d166999224dee0657f2dc3f931f7a56",
+			"Export notes.txt": "6eb3cc5765d015de1eb54bd157bdb4a573f1d608074f8e0ca644e926d57fe61d",
 			"README.txt": "fdcc18ccea8ec0176fad44faa72c1c9eab89c5161b49a4303894a58ec0478647",
 			"manifest.json": "0d0b9b76a327444f47811d829013a8ca4e56ef60ff7a77d9e916cf2722594883",
 			"layers/body/base/main/rest.png": "dbd828412e26ec6159b03f19c58f9d41127fc8f4694112ac245c3d49bc150168",
@@ -173,9 +173,9 @@
 		}
 	},
 	"aseprite": {
-		"archive": "26385a80743a1f80482dcb634ccafd13cffb99860601626164f8a9f4350462b5",
+		"archive": "001fd7edb533ac78ef27f228e3def1638fd98470de619e665c58017565dfa200",
 		"entries": {
-			"Export notes.txt": "4c47f393cb0e6d2647f8a127cfa20d893d166999224dee0657f2dc3f931f7a56",
+			"Export notes.txt": "6eb3cc5765d015de1eb54bd157bdb4a573f1d608074f8e0ca644e926d57fe61d",
 			"README.txt": "debab39a992e7ed08c417d7a7d22a22593e2899754f4e764973c5b0d10acd763",
 			"manifest.json": "6d9ff3b2a4d8b3d6da3897d92861a467344d8c4c56e5e3806b9677565edc8a5b",
 			"layers/body/base/main/rest.png": "dbd828412e26ec6159b03f19c58f9d41127fc8f4694112ac245c3d49bc150168",
