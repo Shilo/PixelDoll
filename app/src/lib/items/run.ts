@@ -153,6 +153,7 @@ import {
 } from './items.ts';
 import {
 	LocalizedError,
+	errorKey,
 	errorMessage,
 	errorText,
 	loggedError,
@@ -2138,6 +2139,23 @@ export async function poseItemClip(
 		rig.animations.find((animation) => animation.id === anim)!.cells,
 		dirs
 	);
+	// Long fits use the measured joints stored with the move. The record-level skeleton cache can differ
+	// from those reviewed inputs; it must never change a frozen-grid mask or the extraction bands.
+	if (plan.some((call) => call.observed))
+		ctx = {
+			...ctx,
+			rec: {
+				...ctx.rec,
+				skeletons: Object.fromEntries(
+					plan.flatMap(
+						(call) =>
+							call.observed?.flatMap((joints, index) =>
+								joints ? [[call.cells[index], joints] as const] : []
+							) ?? []
+					)
+				)
+			}
+		};
 	const minimumTier = itemPlanMinimumTier(
 		plan.filter((call) => !call.kept),
 		item.layers[0]?.cell ?? rig.cell,
@@ -2290,6 +2308,8 @@ export async function poseItemClip(
 		failures = perDir.flatMap((r) =>
 			r.status === 'rejected' ? [r.reason] : r.value.stopped ? [r.value.stopped.error] : []
 		);
+	const failure =
+		failures.find((error) => errorKey(error) === 'itemRoute.errors.requestLost') ?? failures[0];
 	const savedDirs = dirs.filter(
 		(_, i) => perDir[i].status === 'fulfilled' && perDir[i].value.collected.length
 	);
@@ -2297,7 +2317,7 @@ export async function poseItemClip(
 	const done = perDir.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : [])),
 		cells = done.flatMap((r) => r.collected),
 		prov = done.flatMap((r) => r.prov);
-	if (failures.length && !cells.length) throw failures[0];
+	if (failures.length && !cells.length) throw failure;
 	if (!cells.length)
 		throw new LocalizedError(
 			`${item.name}: PixelLab returned no usable ${anim} frames`,
@@ -2314,7 +2334,7 @@ export async function poseItemClip(
 		item.prompt
 	);
 	discloseJoints(q, rig, posed);
-	const first = failures.length ? errorText(failures[0]) : '';
+	const first = failures.length ? errorText(failure) : '';
 	try {
 		await mergeClip(ctx, item, anim, savedDirs, cells, prov, q, pad, undefined, kept);
 	} catch (error) {
@@ -2325,7 +2345,7 @@ export async function poseItemClip(
 					? new LocalizedError(
 							`${error.message} ${first}`,
 							'itemRoute.errors.itemMoveSaveConflictAlso',
-							{ reason: errorMessage(failures[0]) }
+							{ reason: errorMessage(failure) }
 						)
 					: new LocalizedError(
 							`${error.message} ${first}`,
@@ -2337,7 +2357,7 @@ export async function poseItemClip(
 	}
 	if (failures.length)
 		throw new PartialMoveError(
-			failures[0] instanceof Error ? failures[0] : String(failures[0]),
+			failure instanceof Error ? failure : String(failure),
 			doneDirs,
 			perDir.flatMap((r, i) =>
 				r.status === 'fulfilled' && r.value.stopped
@@ -2395,6 +2415,7 @@ async function prepareClip(
 	kept: ReadonlySet<string> = new Set()
 ) {
 	const { rig } = ctx.rec.manifest,
+		slot = requireSlot(ctx.rec.manifest, item.slot),
 		key = item.key!;
 	const version = rigArtworkVersion(rig, ctx.rec.character),
 		originalItem = clipArtwork(item);
@@ -2420,7 +2441,7 @@ async function prepareClip(
 		id: item.id,
 		name: item.name,
 		slot: item.slot,
-		slotConfig: structuredClone(requireSlot(ctx.rec.manifest, item.slot)),
+		slotConfig: structuredClone(slot),
 		prompt: item.prompt,
 		key,
 		anims: [anim],
@@ -2475,7 +2496,7 @@ async function prepareClip(
 		})
 	);
 	out.provenance = [...out.provenance, ...prov];
-	// Kept frames keep their checks, and their direction is no better than it was, since its summary covers only new frames.
+	// The fresh summary describes only the frames that arrived during this attempt.
 	for (const k of kept) {
 		const old = item.qa?.cells[k as CellKey];
 		if (old) qaCells[k] = old;
@@ -2483,13 +2504,14 @@ async function prepareClip(
 	const next = structuredClone(q.qa);
 	if (kept.size)
 		for (const d of dirs) {
-			const before = item.qa?.clips[`${anim}/${d}`]?.status,
-				clip = next.clips[`${anim}/${d}`];
-			if (before && STATUS_ORDER.indexOf(before) > STATUS_ORDER.indexOf(clip.status))
-				clip.status = before;
+			const id = `${anim}/${d}`,
+				before = item.qa?.clips[id],
+				clip = next.clips[id],
+				retained = (item.coverage ?? []).filter((key) => clipOf(key) === id && kept.has(key));
+			if (before && retained.length) mergeRetainedQa(clip, before, slot, retained.length);
 			// The count covers kept and new frames alike, from each frame's own finding.
 			const joints = Object.entries(qaCells).filter(
-				([key, cell]) => key.startsWith(`${anim}/${d}/`) && cell.jointReview
+				([key, cell]) => clipOf(key) === id && cell.jointReview
 			).length;
 			if (joints) clip.jointReviewFrames = joints;
 			else delete clip.jointReviewFrames;
@@ -2499,6 +2521,59 @@ async function prepareClip(
 }
 /** QA statuses from best to worst. */
 const STATUS_ORDER = ['pass', 'accepted', 'warn', 'fail'];
+
+function mergeRetainedQa(
+	next: NonNullable<Item['qa']>['clips'][string],
+	before: NonNullable<Item['qa']>['clips'][string],
+	slot: Slot,
+	retained: number
+) {
+	if (STATUS_ORDER.indexOf(before.status) > STATUS_ORDER.indexOf(next.status))
+		next.status = before.status;
+	for (const key of ['minKeyKept', 'minAreaRatio'] as const)
+		next[key] = Math.min(next[key], before[key]);
+	next.maxKeyOutside = Math.max(next.maxKeyOutside, before.maxKeyOutside);
+	if (!before.unmeasured) {
+		next.maxAreaCV = next.unmeasured
+			? before.maxAreaCV
+			: Math.max(next.maxAreaCV, before.maxAreaCV);
+		next.maxPaletteDist = next.unmeasured
+			? before.maxPaletteDist
+			: Math.max(next.maxPaletteDist, before.maxPaletteDist);
+		delete next.unmeasured;
+	}
+	// Older summaries have no per-frame attribution. Preserve an upper bound on their retained findings.
+	for (const key of [
+		'shiftedFrames',
+		'missingLowerFrames',
+		'footwearReviewFrames',
+		'waistReviewFrames',
+		'facingReviewFrames',
+		'detailReviewFrames',
+		'rawKeyReviewFrames'
+	] as const)
+		if (before[key]) next[key] = (next[key] ?? 0) + Math.min(before[key], retained);
+	for (const key of [
+		'heldLoopReviewClips',
+		'heldHangReviewClips',
+		'motionReviewClips',
+		'fillReviewClips'
+	] as const)
+		if (before[key]) next[key] = Math.max(next[key] ?? 0, before[key]);
+	next.clipPx += before.clipPx;
+	if (before.strayPx) next.strayPx = (next.strayPx ?? 0) + before.strayPx;
+	if (before.handedness === 'switched') next.handedness = 'switched';
+	if (before.grip) {
+		next.grip ??= { R: 0, L: 0, amb: 0, none: 0 };
+		for (const key of ['R', 'L', 'amb', 'none'] as const)
+			next.grip[key] += Math.min(before.grip[key], retained);
+	}
+	if (slot.class === 'held' && before.hand) {
+		const expected = handOf(slot) === 'left' ? 'l' : 'r';
+		if (!next.hand || next.hand === expected || (next.hand === '?' && before.hand !== expected))
+			next.hand = before.hand;
+	}
+}
 
 type PreparedClip = Awaited<ReturnType<typeof prepareClip>>;
 export type RepairReview = {

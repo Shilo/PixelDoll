@@ -12,10 +12,12 @@ import { fromApi, LABELS } from '../../src/lib/rig/poses.ts';
 import { toChroma } from '../../src/lib/image/chroma.ts';
 import { over } from '../../src/lib/compose/compose.ts';
 import { HAND_MARK, itemRoute, packGrid, padImg } from '../../src/lib/items/items.ts';
+import { clipAppearanceFindings } from '../../src/lib/items/appearance-findings.ts';
 import {
 	acceptItem,
 	evaluateItem,
 	gensOf,
+	gridRepairRequest,
 	isClean,
 	newDraft,
 	poseItemClip,
@@ -28,7 +30,9 @@ import {
 import { draftQueueIds, movePlan } from '../../src/studio/apiPlans.ts';
 import {
 	addMove,
+	itemMoveOffer,
 	itemMoveReviewMatches,
+	moveMinimumTier,
 	reviewItemMove,
 	type MoveSpec
 } from '../../src/studio/create.ts';
@@ -286,6 +290,26 @@ async function fixture(suspicious = false) {
 	ledger.project = structuredClone(ctx.rec);
 	const grid = (im: Img) => packGrid([im, im, im, dressed], [null, null, null, null]).image;
 	return { ctx, item, dressed, missing, grid };
+}
+
+async function longMoveFixture(suspicious = false) {
+	const f = await fixture(suspicious),
+		rig = f.ctx.rec.manifest.rig,
+		move = rig.animations[0],
+		source = move.sources!.south!,
+		rest = rig.rest!.south!;
+	move.cells = 18;
+	move.frames = Array.from({ length: 18 }, (_, cell) => ({ cell, ms: 100 }));
+	source.keypoints = [...source.keypoints!, ...Array(15).fill(rest.keypoints)];
+	source.measured = structuredClone(source.keypoints);
+	const body = f.ctx.rec.manifest.items[0];
+	body.layers[0].cells!.walking!.south = Array(18).fill(rest.image);
+	body.regions = 'shirt-shorts';
+	f.ctx.rec.skeletons = Object.fromEntries(
+		source.measured.map((points, index) => [`walking/south/${index}`, fromApi(points, rig.cell)])
+	);
+	ledger.project = structuredClone(f.ctx.rec);
+	return { ...f, rig, move, body };
 }
 
 test('the shared edit builder duplicates one input without changing multi-frame requests or canvas size', () => {
@@ -1382,20 +1406,7 @@ test('saved frames reattach completed pose requests without sending one, and ref
 });
 
 test('a long accepted-item move makes one request for each planned batch and keeps each source identity', async () => {
-	const f = await fixture(),
-		rig = f.ctx.rec.manifest.rig,
-		animation = rig.animations[0],
-		points = rig.rest!.south!.keypoints;
-	animation.cells = 18;
-	animation.frames = Array.from({ length: 18 }, (_, cell) => ({ cell, ms: 100 }));
-	animation.sources!.south!.keypoints = Array(18).fill(points);
-	animation.sources!.south!.measured = Array(18).fill(points);
-	const bodyHash = rig.rest!.south!.image;
-	f.ctx.rec.manifest.items[0].layers[0].cells!.walking!.south = Array(18).fill(bodyHash);
-	f.ctx.rec.skeletons = Object.fromEntries(
-		Array.from({ length: 18 }, (_, i) => [`walking/south/${i}`, fromApi(points, rig.cell)])
-	);
-	ledger.project = structuredClone(f.ctx.rec);
+	const f = await longMoveFixture();
 	ledger.output = async (req) =>
 		Array((req.body as { keypoints: unknown[] }).keypoints.length).fill(f.missing);
 	const qa = await poseItemClip(f.ctx, f.item, 'walking');
@@ -1421,20 +1432,7 @@ test('a long accepted-item move makes one request for each planned batch and kee
 test.each(['malformed', 'lost'] as const)(
 	'a long move keeps only the completed batch after a %s outcome and reload',
 	async (failure) => {
-		const f = await fixture(),
-			rig = f.ctx.rec.manifest.rig,
-			animation = rig.animations[0],
-			points = rig.rest!.south!.keypoints;
-		animation.cells = 18;
-		animation.frames = Array.from({ length: 18 }, (_, cell) => ({ cell, ms: 100 }));
-		animation.sources!.south!.keypoints = Array(18).fill(points);
-		animation.sources!.south!.measured = Array(18).fill(points);
-		const bodyHash = rig.rest!.south!.image;
-		f.ctx.rec.manifest.items[0].layers[0].cells!.walking!.south = Array(18).fill(bodyHash);
-		f.ctx.rec.manifest.items[0].regions = 'shirt-shorts';
-		f.ctx.rec.skeletons = Object.fromEntries(
-			Array.from({ length: 18 }, (_, i) => [`walking/south/${i}`, fromApi(points, rig.cell)])
-		);
+		const f = await longMoveFixture();
 		// The last frame had current artwork from an earlier edit.
 		const previousRow = Array<`sha256:${string}` | null>(18).fill(null);
 		previousRow[17] = f.item.layers[0].cells!.default.south![0];
@@ -1485,6 +1483,38 @@ test.each(['malformed', 'lost'] as const)(
 			itemsOnly: true,
 			seed: 77
 		};
+		const stale = { ...retry, frames: 8 };
+		expect(itemMoveOffer(reloaded.manifest, [stale]).gens).toBeNull();
+		expect(() => moveEstimate(reloaded.manifest, stale)).toThrow(/frame count/i);
+		expect(() => moveMinimumTier(reloaded.manifest, stale)).toThrow(/frame count/i);
+		expect(movePlan(reloaded, stale)).toEqual([]);
+		await expect(addMove(reloaded.id, stale)).rejects.toThrow(/frame count/i);
+		expect(ledger.requests).toHaveLength(2);
+
+		const legacy = structuredClone(reloaded);
+		delete legacy.manifest.items.find((item) => item.id === saved.id)!.provenance[0].itemPoseInputs;
+		expect(itemMoveOffer(legacy.manifest, [retry]).gens).toBeNull();
+		expect(movePlan(legacy, retry)).toEqual([]);
+		const ctx = { ...f.ctx, rec: legacy, project: { ...f.ctx.project, manifest: legacy.manifest } };
+		await expect(
+			poseItemClip(
+				ctx,
+				legacy.manifest.items.find((item) => item.id === saved.id)!,
+				'walking'
+			)
+		).rejects.toThrow(/saved batch/i);
+		expect(ledger.requests).toHaveLength(2);
+
+		const unrelated = structuredClone(reloaded.manifest);
+		unrelated.rig.animations.push({
+			id: 'wave',
+			cells: 1,
+			loop: false,
+			frames: [{ cell: 0, ms: 80 }]
+		});
+		unrelated.rig.baseHash = 'sha256:another-move';
+		for (const item of unrelated.items) item.baseHash = unrelated.rig.baseHash;
+		expect(moveEstimate(unrelated, retry).items).toBe(3);
 		const fit = (seed: number, savedOnly = false) =>
 			poseItemClip(
 				{ ...f.ctx, rec: reloaded, project: { ...f.ctx.project, manifest: reloaded.manifest } },
@@ -1514,7 +1544,6 @@ test.each(['malformed', 'lost'] as const)(
 		expect(itemMoveReviewMatches(reloaded.manifest, reviewed)).toBe(true);
 
 		// An explicit retry can also be lost. Store its exact consent before its first request.
-		const cleanOutput = ledger.output;
 		ledger.output = async () => 'lost';
 		const saveApproval = vi.fn(async () => {
 			expect(ledger.requests).toHaveLength(2);
@@ -1527,6 +1556,7 @@ test.each(['malformed', 'lost'] as const)(
 		expect(saveApproval).toHaveBeenCalledOnce();
 		const approved = structuredClone(reviewed);
 		expect(itemMoveReviewMatches(reloaded.manifest, approved)).toBe(true);
+		expect(itemMoveReviewMatches(unrelated, approved)).toBe(true);
 		expect(itemMoveReviewMatches(reloaded.manifest, { ...approved, seed: 78 })).toBe(false);
 		expect(itemMoveReviewMatches(reloaded.manifest, { ...approved, itemMethod: 'anchor' })).toBe(
 			false
@@ -1546,11 +1576,16 @@ test.each(['malformed', 'lost'] as const)(
 		expect(ledger.requests).toHaveLength(3);
 		expect(ledger.project).toEqual(reloaded);
 		expect(moveEstimate(reloaded.manifest, retry).items).toBe(3);
-		ledger.output = cleanOutput;
+		ledger.output = async (req) =>
+			Array((req.body as { keypoints: unknown[] }).keypoints.length).fill(f.dressed);
 		const next = reviewItemMove(reloaded.manifest, { ...retry, seed: 78 });
 		await addMove(reloaded.id, next);
 		expect(ledger.requests).toHaveLength(4);
 		const finished = ledger.project!.manifest.items.find((i) => i.id === saved.id)!;
+		expect(finished.qa?.clips['walking/south'].footwearReviewFrames).toBe(9);
+		expect(
+			clipAppearanceFindings(finished.qa!.clips['walking/south'], 'walking/south', f.rig)
+		).toContain('G12');
 		expect(finished.layers[0].cells!.walking!.south!.slice(0, 9)).toEqual(row.slice(0, 9));
 		expect(finished.provenance.map((p) => p.jobId)).toEqual([
 			saved.provenance[0].jobId,
@@ -1560,6 +1595,131 @@ test.each(['malformed', 'lost'] as const)(
 		expect(moveEstimate(ledger.project!.manifest, retry).items).toBe(0);
 	}
 );
+
+test('long frozen-grid fitting builds its mask from the measured joints in the approved move', async () => {
+	const f = await longMoveFixture(true),
+		cells = Array.from({ length: 9 }, (_, i) => `walking/south/${i}`),
+		canonical = await gridRepairRequest(f.ctx, f.item, 'walking', 'south', 1, cells);
+	// The older record-level cache claims a very different garment position on every frozen frame.
+	for (const cell of cells)
+		for (const point of Object.values(f.ctx.rec.skeletons![cell])) point.y += 8;
+	const stale = await gridRepairRequest(f.ctx, f.item, 'walking', 'south', 1, cells);
+	const mask = (req: Req) => (req.body as { mask_image: unknown }).mask_image;
+	expect(mask(stale)).not.toEqual(mask(canonical));
+	ledger.project = structuredClone(f.ctx.rec);
+	ledger.output = async (req) => {
+		if (req.path !== '/inpaint-v3') return [];
+		const { size } = (req.body as { inpainting_image: { size: { width: number } } })
+			.inpainting_image;
+		const frames = Array<Img>(10).fill(f.dressed);
+		return [
+			packGrid(
+				frames,
+				frames.map(() => null),
+				size.width / f.rig.cell.w
+			).image
+		];
+	};
+	const spec: MoveSpec = {
+		id: 'walking',
+		frames: 18,
+		items: [f.item.id],
+		itemsOnly: true,
+		seed: 81
+	};
+	const reviewed = reviewItemMove(f.ctx.rec.manifest, spec);
+	expect(movePlan(f.ctx.rec, reviewed).filter(({ method }) => method === 'POST')).toMatchObject([
+		{ path: '/inpaint-v3', generations: 10 },
+		{ path: '/animate-with-skeleton-v3', generations: 3 }
+	]);
+	expect(reviewed.itemReview?.gens).toBe(13);
+	await expect(addMove(f.ctx.rec.id, reviewed)).rejects.toMatchObject({
+		translation: { key: 'create.errors.partialPoseSaved' }
+	});
+	expect(ledger.requests.map((req) => req.path)).toEqual([
+		'/inpaint-v3',
+		'/animate-with-skeleton-v3'
+	]);
+	expect(mask(ledger.requests[0])).toEqual(mask(canonical));
+	expect(moveEstimate(ledger.project!.manifest, spec).items).toBe(3);
+	const changed = structuredClone(ledger.project!.manifest);
+	changed.rig.animations[0].sources!.south!.measured![0].find(({ label }) => label === 'NECK')!.y +=
+		4 / f.rig.cell.h;
+	expect(moveEstimate(changed, spec).items).toBe(13);
+	expect(itemMoveReviewMatches(changed, reviewed)).toBe(false);
+});
+
+test('a possibly charged loss takes precedence over a malformed sibling while keeping finished batches', async () => {
+	const f = await longMoveFixture();
+	f.rig.directions.push({ id: 'north' });
+	f.rig.rest!.north = f.rig.rest!.south;
+	f.move.sources!.north = f.move.sources!.south;
+	f.body.layers[0].cells!.walking!.north = f.body.layers[0].cells!.walking!.south;
+	f.item.dressed!.north = f.item.dressed!.south;
+	ledger.project = structuredClone(f.ctx.rec);
+	let south = 0;
+	ledger.output = async (req) => {
+		const { direction, keypoints } = req.body as { direction: string; keypoints: unknown[] };
+		if (direction === 'north') return 'lost';
+		return ++south === 1 ? Array(keypoints.length).fill(f.dressed) : [];
+	};
+	await expect(poseItemClip(f.ctx, f.item, 'walking')).rejects.toMatchObject({
+		savedFrames: [{ dir: 'south', frames: Array.from({ length: 9 }, (_, i) => i) }],
+		reason: { translation: { key: 'itemRoute.errors.requestLost' } }
+	});
+	expect(ledger.requests).toHaveLength(3);
+});
+
+test('another attempt cannot buy the same long item move while its first review is dispatching', async () => {
+	const f = await longMoveFixture();
+	const reviewed = (seed: number) =>
+		reviewItemMove(f.ctx.rec.manifest, {
+			id: 'walking',
+			frames: 18,
+			items: [f.item.id],
+			itemsOnly: true,
+			seed
+		});
+	const started = Promise.withResolvers<void>();
+	const release = Promise.withResolvers<void>();
+	let locked = false;
+	vi.stubGlobal('navigator', {
+		locks: {
+			async request(name: string, options: LockOptions, run: (lock: unknown) => Promise<unknown>) {
+				expect(name).toMatch(/pixeldoll-clip:.*:walking$/);
+				expect(options.ifAvailable).toBe(true);
+				if (locked) return run(null);
+				locked = true;
+				try {
+					return await run({ name });
+				} finally {
+					locked = false;
+				}
+			}
+		}
+	});
+	ledger.output = async (req) =>
+		Array((req.body as { keypoints: unknown[] }).keypoints.length).fill(f.dressed);
+	const first = addMove(f.ctx.rec.id, reviewed(81), undefined, async () => {
+		started.resolve();
+		await release.promise;
+	});
+	try {
+		await Promise.race([started.promise, first]);
+		await expect(addMove(f.ctx.rec.id, reviewed(82))).rejects.toMatchObject({
+			translation: { key: 'directionsSheet.waitForGeneration' }
+		});
+		expect(ledger.requests).toHaveLength(0);
+	} finally {
+		release.resolve();
+		try {
+			await first;
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	}
+	expect(ledger.requests).toHaveLength(2);
+});
 
 test.each(['empty', 'count', 'canvas'] as const)(
 	'malformed accepted-item %s output fails after one request and keeps existing artwork',
