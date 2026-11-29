@@ -81,6 +81,7 @@ export function fitPriceLabel(offer: FitOffer, requested: ItemDrawing) {
 	if (offer?.gens == null) return t('moveSheet.checkpoint.unavailable');
 	return t('itemGeneration.methodPrice', {
 		method: fitMethodLabel(offer, requested),
-		price: t('moves.estimate', { gens: formatNumber(offer.gens) })
+		// A narrow row may wrap the label, but never between the number and its unit.
+		price: t('moves.estimate', { gens: formatNumber(offer.gens) }).replace(/ /g, ' ')
 	});
 }
