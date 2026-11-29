@@ -172,7 +172,8 @@
 		if (provider === 'github' && status === 'missing') return t('github.missing');
 		if (readOnly) {
 			if (status === 'syncing') return t('github.working');
-			if (status === 'synced' || status === 'idle') return t('cloudSync.status.local');
+			if (status === 'conflict') return t('github.readOnlyConflicts');
+			if (status === 'synced') return t('github.readOnlySynced');
 		}
 		return status === 'synced' && syncedAt ? savedAgo(syncedAt) : t(statusLabels[status]);
 	});
@@ -392,7 +393,7 @@
 			{/if}
 		</section>
 
-		{#if pending.length}
+		{#if !readOnly && pending.length}
 			<hr class="bu-separator" />
 			<section class="cloud-task" aria-labelledby="{statusId}-conflicts">
 				<h4 class="settings-label" id="{statusId}-conflicts">{t('cloudSync.conflicts.title')}</h4>
@@ -441,38 +442,41 @@
 			</section>
 		{/if}
 
-		<hr class="bu-separator" />
-		<section class="cloud-task" aria-labelledby="{statusId}-restore">
-			<h4 class="settings-label" id="{statusId}-restore">{t('cloudSync.restore.title')}</h4>
-			<select
-				class="bu-input input"
-				aria-label={t('cloudSync.restore.character')}
-				disabled={busy || !characters.length}
-				bind:value={character}
-			>
-				<option value="">{t('cloudSync.restore.choose')}</option>
-				{#each characters as entry (entry.id)}<option value={entry.id}>{entry.name}</option>{/each}
-			</select>
-			{#if readingHistory}
-				<p class="bu-muted settings-description" role="status">{t('common.preparing')}</p>
-			{:else if character}
-				{#each history as version (version.id)}
-					<div class="version">
-						<span class="settings-description">{dateOf(version)}</span>
-						<button
-							type="button"
-							class="bu-btn"
-							data-variant="outline"
-							disabled={busy}
-							onclick={() => (restoring = version)}
-							>{openerLabel(t('cloudSync.restore.action'))}</button
-						>
-					</div>
-				{:else}
-					<p class="bu-muted settings-description">{t('cloudSync.restore.none')}</p>
-				{/each}
-			{/if}
-		</section>
+		{#if !readOnly}
+			<hr class="bu-separator" />
+			<section class="cloud-task" aria-labelledby="{statusId}-restore">
+				<h4 class="settings-label" id="{statusId}-restore">{t('cloudSync.restore.title')}</h4>
+				<select
+					class="bu-input input"
+					aria-label={t('cloudSync.restore.character')}
+					disabled={busy || !characters.length}
+					bind:value={character}
+				>
+					<option value="">{t('cloudSync.restore.choose')}</option>
+					{#each characters as entry (entry.id)}<option value={entry.id}>{entry.name}</option
+						>{/each}
+				</select>
+				{#if readingHistory}
+					<p class="bu-muted settings-description" role="status">{t('common.preparing')}</p>
+				{:else if character}
+					{#each history as version (version.id)}
+						<div class="version">
+							<span class="settings-description">{dateOf(version)}</span>
+							<button
+								type="button"
+								class="bu-btn"
+								data-variant="outline"
+								disabled={busy}
+								onclick={() => (restoring = version)}
+								>{openerLabel(t('cloudSync.restore.action'))}</button
+							>
+						</div>
+					{:else}
+						<p class="bu-muted settings-description">{t('cloudSync.restore.none')}</p>
+					{/each}
+				{/if}
+			</section>
+		{/if}
 	{/if}
 
 	{#if ready && provider !== 'github'}
@@ -560,7 +564,7 @@
 	{#if done}<p class="settings-description" role="status">{done}</p>{/if}
 </div>
 
-{#if restoring}
+{#if restoring && !readOnly}
 	{@const version = restoring}
 	<ConfirmDialog
 		title={t('cloudSync.restore.confirmTitle', { date: dateOf(version) })}

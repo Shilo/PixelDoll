@@ -4036,6 +4036,8 @@
 		"shareLibrary": "Die Figuren auf diesem Gerät können in dieses Repository hochgeladen werden. Alle mit Zugriff können sie sehen.",
 		"readOnly": "Schreibgeschützt auf GitHub",
 		"readOnlyHint": "Dieses Gerät lädt die Teambibliothek herunter. Lokale Änderungen bleiben hier.",
+		"readOnlyConflicts": "Ein Teammitglied mit Schreibzugriff kann die Konflikte lösen.",
+		"readOnlySynced": "Teambibliothek geprüft",
 		"connectLibrary": "Teambibliothek verbinden",
 		"commit": "Auf GitHub committen",
 		"viewPullRequest": "Pull Request ansehen",

@@ -177,6 +177,11 @@ import {
 import { copyPreferences, workspaceCopy, workspaceKeys as K } from '../lib/store/workspace-mode.ts';
 import { deleteLocalWork } from '../lib/store/local-work.ts';
 import { deleteSyncData, studioHooks } from '../lib/sync/connection.ts';
+import {
+	holdCharacterView,
+	UNSAVED_DRESS_PREFIX,
+	unsavedDressKey
+} from '../lib/sync/character-view.ts';
 import type { SetupSpec } from './setup.ts';
 import {
 	forgetFits,
@@ -1064,7 +1069,10 @@ export async function refreshProjects(): Promise<boolean> {
 	if (listed && !workspaceCopy)
 		try {
 			for (const k of Object.keys(localStorage))
-				if (k.startsWith(UNSAVED) && !store.projects.some((p) => k === UNSAVED + p.id))
+				if (
+					k.startsWith(UNSAVED_DRESS_PREFIX) &&
+					!store.projects.some((p) => k === unsavedDressKey(p.id))
+				)
 					localStorage.removeItem(k);
 		} catch {
 			/* storage blocked */
@@ -1094,6 +1102,8 @@ let openRequest = 0,
 	openingIdentityRevision = 0,
 	opening = $state(''); // opening: the character the newest open is loading ('' when it finished)
 export const openingProjectId = () => opening;
+let releaseCharacterView: (() => void) | undefined;
+
 /** keep.wear: equip that item (Keep it). keep.quiet: reload the open character in place (a draft saved itself): the view, the
  *  selection and undo stay, and the stage does not show loading. */
 export async function openProject(
@@ -1110,7 +1120,18 @@ export async function openProject(
 	if (request !== openRequest) return;
 	if (!quiet) doc.loading = true;
 	doc.error = '';
+	let release: (() => void) | undefined;
 	try {
+		// Keep the previous view protected through its final flush. If a remote delete already holds the lock for
+		// the next view, wait for it and then read IndexedDB before showing an editable character.
+		if (
+			!workspaceCopy &&
+			id.startsWith('rig-') &&
+			navigator.locks &&
+			(id !== doc.id || !releaseCharacterView)
+		)
+			release = await holdCharacterView(id);
+		if (request !== openRequest) return;
 		const identityRevision = openingIdentityRevision;
 		const { r, split } = await readCharacter(id);
 		if (request !== openRequest) return;
@@ -1122,6 +1143,10 @@ export async function openProject(
 		// Outfit edits and explicit metadata changes made during a reload are newer than its read.
 		if (openingIdentityRevision !== identityRevision) return openProject(id, keep);
 		if (id === doc.id && (edits !== seen || doc.rev !== revision)) return openProject(id, keep);
+		// A failed final save must survive the view switch just as it would survive a tab close. A deliberate
+		// local deletion has already removed the character from the list, so it needs no pending outfit.
+		if (id !== doc.id && releaseCharacterView && store.projects.some((p) => p.id === doc.id))
+			keepUnsaved();
 		const m = r.project.manifest;
 		const pr = r.current ?? m.presets[0] ?? { items: {}, variants: {} };
 		const savedSlots = structuredClone(m.slots),
@@ -1167,6 +1192,11 @@ export async function openProject(
 				m.rig.animations.find((a) => a.id === 'walk') ??
 				m.rig.animations[0]
 			).id;
+		if (switched || release) {
+			releaseCharacterView?.();
+			releaseCharacterView = release;
+			release = undefined;
+		}
 		doc.id = id;
 		if (r.dressUnread && dressUnread !== id)
 			toast(message('state.demoOutfitsUnread'), { tone: 'danger' });
@@ -1239,6 +1269,7 @@ export async function openProject(
 			if (!keep?.restore) return openProject(DEMO);
 		}
 	} finally {
+		release?.();
 		if (request === openRequest) {
 			doc.loading = false;
 			opening = '';
@@ -1743,7 +1774,7 @@ function save() {
 			doc.saved = Date.now();
 			if (n === edits) {
 				savedEdits = n;
-				lsSet(unsavedKey(id), null);
+				lsSet(unsavedDressKey(id), null);
 			}
 		} catch (e) {
 			console.error('autosave', e);
@@ -1759,15 +1790,13 @@ function save() {
 // IndexedDB writes started while a page unloads may never finish, so the unsaved dress state (the undo snapshot: outfit,
 // colors, saved outfits, layer order, hides) also goes to localStorage (synchronous) until a save lands; openProject
 // re-applies it with applyDress and saves it.
-const UNSAVED = 'pixeldoll.unsaved.',
-	unsavedKey = (id: string) => UNSAVED + id;
 function keepUnsaved() {
 	// While another character loads, doc and store.project still describe this one, so its snapshot stays consistent.
 	if (edits === savedEdits || !doc.id || !store.project) return;
 	try {
 		const base = slotBase?.id === doc.id ? slotBase : undefined;
 		lsSet(
-			unsavedKey(doc.id),
+			unsavedDressKey(doc.id),
 			JSON.stringify({ ...JSON.parse(snap()), slotBase: base?.slots, presetBase: base?.presets })
 		);
 	} catch (e) {
@@ -1775,27 +1804,45 @@ function keepUnsaved() {
 	}
 }
 function takeUnsaved(id: string, m: Manifest): Pick<Preset, 'items' | 'variants'> | null {
+	const key = unsavedDressKey(id),
+		raw = lsGet(key);
+	if (raw === null) return null;
+	const discard = () => {
+		// Another tab may have written a new snapshot while this one was opening.
+		if (lsGet(key) === raw) lsSet(key, null);
+		return null;
+	};
+	let d: (DressState & { slotBase?: Slot[]; presetBase?: Preset[] }) | null;
 	try {
-		const d = JSON.parse(lsGet(unsavedKey(id)) ?? 'null') as
-			(DressState & { slotBase?: Slot[]; presetBase?: Preset[] }) | null;
-		// Validate the whole shape first: applyDress changes the manifest in place, so a bad snapshot must not half-apply.
-		const obj = (v: unknown) => typeof v === 'object' && v !== null && !Array.isArray(v);
-		const current = d?.current;
-		if (
-			d?.format !== CURRENT_FORMAT ||
-			!current ||
-			!obj(current) ||
-			!obj(current.items) ||
-			!obj(current.variants) ||
-			!Array.isArray(d.itemIds) ||
-			!Array.isArray(d.materials) ||
-			!Array.isArray(d.presets) ||
-			!Array.isArray(d.slots) ||
-			(d.slotBase != null && !Array.isArray(d.slotBase)) ||
-			(d.presetBase != null && !Array.isArray(d.presetBase)) ||
-			(d.hides != null && !obj(d.hides))
-		)
-			return null;
+		d = JSON.parse(raw);
+	} catch {
+		return discard();
+	}
+	// Validate before applyDress changes the manifest in place.
+	const obj = (v: unknown): v is Record<string, unknown> =>
+			typeof v === 'object' && v !== null && !Array.isArray(v),
+		ids = (v: unknown) =>
+			Array.isArray(v) && v.every((entry) => obj(entry) && typeof entry.id === 'string'),
+		preset = (v: unknown) => obj(v) && obj(v.items) && obj(v.variants),
+		current = d?.current;
+	if (
+		d?.format !== CURRENT_FORMAT ||
+		!current ||
+		!preset(current) ||
+		!Array.isArray(d.itemIds) ||
+		!Array.isArray(d.materials) ||
+		!d.materials.every((mat) => obj(mat) && typeof mat.owner === 'string') ||
+		!ids(d.presets) ||
+		!d.presets.every(preset) ||
+		!ids(d.slots) ||
+		(d.slotBase != null && !ids(d.slotBase)) ||
+		(d.presetBase != null && (!ids(d.presetBase) || !d.presetBase.every(preset))) ||
+		(d.hides != null &&
+			(!obj(d.hides) ||
+				!Object.values(d.hides).every((slots) => slots === null || Array.isArray(slots))))
+	)
+		return discard();
+	try {
 		// Only the slot changes the unsaved view made are carried onto the saved ones (none without its starting point).
 		const keep = new Set([
 			...m.items.map((it) => it.slot),
@@ -1814,7 +1861,8 @@ function takeUnsaved(id: string, m: Manifest): Pick<Preset, 'items' | 'variants'
 			),
 			variants: { ...current.variants }
 		};
-	} catch {
+	} catch (error) {
+		console.error('restore unsaved snapshot', error);
 		return null;
 	}
 }
@@ -2357,7 +2405,7 @@ export async function deleteLocalWorkAndReload(): Promise<void> {
 	savedEdits = edits;
 	try {
 		for (const key of Object.keys(localStorage))
-			if (key.startsWith(UNSAVED)) localStorage.removeItem(key);
+			if (key.startsWith(UNSAVED_DRESS_PREFIX)) localStorage.removeItem(key);
 		localStorage.removeItem(K.last);
 	} catch {
 		/* storage blocked: the next listing drops snapshots of deleted characters */

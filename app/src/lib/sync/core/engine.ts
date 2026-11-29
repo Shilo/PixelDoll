@@ -260,7 +260,7 @@ export class Engine {
 		const state = (this.state = await this.load());
 		const meta = state.records[record];
 		const saved = meta?.conflicts.find((n) => noteKey(n) === noteKey(note));
-		if (!saved) return false;
+		if (!saved || meta.applying) return false;
 		const { bodies } = await this.library.read();
 		const current = bodies.get(record);
 		let next = current;
@@ -336,6 +336,7 @@ export class Engine {
 	async restore(record: string, id: string) {
 		if (!safeRecord.test(record) || !hex.test(id)) return false;
 		this.state = await this.load();
+		if (this.state.records[record]?.applying) return false;
 		await this.remote.refresh?.();
 		this.dag.clear();
 		this.art.clear();

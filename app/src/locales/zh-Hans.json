@@ -3929,6 +3929,8 @@
 		"shareLibrary": "此设备上的角色可能会上传到此仓库。有权访问仓库的人均可查看。",
 		"readOnly": "在 GitHub 上仅可读取",
 		"readOnlyHint": "此设备下载团队角色库。你在本地所做的修改会留在这里。",
+		"readOnlyConflicts": "具有写入权限的团队成员可以解决冲突。",
+		"readOnlySynced": "已检查团队库",
 		"connectLibrary": "连接团队角色库",
 		"commit": "提交到 GitHub",
 		"viewPullRequest": "查看拉取请求",

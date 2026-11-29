@@ -20,10 +20,21 @@ function connectedHint() {
 const returningFromSignIn = (url: URL) =>
 	url.searchParams.has('state') && (url.searchParams.has('code') || url.searchParams.has('error'));
 
-/** Load and start Cloud Sync after first paint, only when this device is connected or a sign-in is finishing: sync code
- *  is never part of the first load. */
+/** Load Cloud Sync after first paint and follow a connection made in another tab. */
 export function startCloudSync() {
-	if (!connectedHint() && !returningFromSignIn(new URL(location.href))) return;
+	if (connectedHint() || returningFromSignIn(new URL(location.href))) {
+		loadCloudSync();
+		return;
+	}
+	const connectedElsewhere = (event: StorageEvent) => {
+		if (event.key !== CONNECTED_HINT || event.newValue !== '1') return;
+		removeEventListener('storage', connectedElsewhere);
+		loadCloudSync();
+	};
+	addEventListener('storage', connectedElsewhere);
+}
+
+function loadCloudSync() {
 	requestAnimationFrame(() =>
 		setTimeout(() =>
 			import('./client.ts')

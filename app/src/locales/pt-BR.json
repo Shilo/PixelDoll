@@ -4044,6 +4044,8 @@
 		"shareLibrary": "Os personagens deste dispositivo podem ser enviados ao repositório. Quem tem acesso ao repositório pode vê-los.",
 		"readOnly": "Somente leitura no GitHub",
 		"readOnlyHint": "Este dispositivo baixa a biblioteca de equipe. As edições locais ficam aqui.",
+		"readOnlyConflicts": "Um membro da equipe com acesso de gravação pode resolver os conflitos.",
+		"readOnlySynced": "Biblioteca da equipe verificada",
 		"connectLibrary": "Conectar biblioteca de equipe",
 		"commit": "Enviar commit ao GitHub",
 		"viewPullRequest": "Ver pull request",

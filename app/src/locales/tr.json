@@ -4036,6 +4036,8 @@
 		"shareLibrary": "Bu cihazdaki karakterler depoya yüklenebilir. Depoya erişimi olan herkes onları görebilir.",
 		"readOnly": "GitHub’da salt okunur",
 		"readOnlyHint": "Bu cihaz ekip kitaplığını indirir. Yerel düzenlemeler burada kalır.",
+		"readOnlyConflicts": "Yazma erişimi olan bir ekip üyesi çakışmaları çözebilir.",
+		"readOnlySynced": "Ekip kitaplığı kontrol edildi",
 		"connectLibrary": "Ekip kitaplığını bağla",
 		"commit": "GitHub’a commit gönder",
 		"viewPullRequest": "Pull request’i görüntüle",

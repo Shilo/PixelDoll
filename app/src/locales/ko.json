@@ -3929,6 +3929,8 @@
 		"shareLibrary": "이 기기의 캐릭터가 저장소에 업로드될 수 있어요. 저장소에 접근할 수 있는 사람은 누구나 볼 수 있어요.",
 		"readOnly": "GitHub 읽기 전용",
 		"readOnlyHint": "팀 라이브러리를 이 기기에 다운로드해요. 로컬 편집 내용은 이 기기에 남아요.",
+		"readOnlyConflicts": "쓰기 권한이 있는 팀원이 충돌을 해결할 수 있어요.",
+		"readOnlySynced": "팀 라이브러리를 확인했어요",
 		"connectLibrary": "팀 라이브러리 연결",
 		"commit": "GitHub에 커밋",
 		"viewPullRequest": "풀 리퀘스트 보기",

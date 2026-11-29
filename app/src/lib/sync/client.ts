@@ -483,15 +483,17 @@ export function prepareCloudDeletion() {
 		});
 }
 
-/** The cloud folder vanished and the user agreed to rebuild it from this device. */
+/** Run a Settings edit only for the connected library and when the device has write access. */
 function withCurrentEngine<T>(action: (current: Engine) => Promise<T>) {
 	const expected = active;
 	return serial(async () => {
+		if (expected?.provider === 'github' && !expected.writes) return undefined;
 		if (!engine || !sameConnection(await credentials(), expected)) return undefined;
 		return action(engine);
 	});
 }
 
+/** The user agreed to rebuild a vanished cloud folder from this device. */
 export const rebuild = () => withCurrentEngine((current) => current.rebuild()).then(syncNow);
 
 export const conflicts = () =>

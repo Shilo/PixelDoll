@@ -20,6 +20,7 @@ import { artworkRefs, DEVICE_LOCAL_CHARACTER_FIELDS, studioCharacter } from '../
 import type { Library } from './core/engine.ts';
 import type { Path } from './core/merge.ts';
 import { studioHooks } from './connection.ts';
+import { characterViewLock, unsavedDressKey } from './character-view.ts';
 
 /** Archive receipt policy plus the local timestamp, which changes on every write. */
 const LOCAL_FIELDS = [...DEVICE_LOCAL_CHARACTER_FIELDS, 'savedAt'] as const;
@@ -34,6 +35,14 @@ const formatNumber = (format: unknown) =>
 	typeof format === 'string' ? Number(/^pixeldoll\/(\d+)$/.exec(format)?.[1] ?? NaN) : NaN;
 
 class Refused extends Error {}
+
+function hasUnloadSnapshot(id: string): boolean {
+	try {
+		return localStorage.getItem(unsavedDressKey(id)) !== null;
+	} catch {
+		return false; // storage is unavailable, so the tab could not keep an unload snapshot
+	}
+}
 
 export const pixeldollLibrary: Library = {
 	async read() {
@@ -90,8 +99,8 @@ export const pixeldollLibrary: Library = {
 				new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/png' })
 			])
 		);
-		try {
-			await db.editIdleCharacter(
+		const write = () =>
+			db.editIdleCharacter(
 				id,
 				'restore',
 				(projects, records) => {
@@ -141,6 +150,22 @@ export const pixeldollLibrary: Library = {
 				},
 				blobs
 			);
+		try {
+			if (next !== undefined) await write();
+			else {
+				// Keep remote deletes deferred on browsers without cross-tab locks, and while any view is open,
+				// even hidden. An unload may have left a snapshot after the browser released the view's lock.
+				if (!navigator.locks) return false;
+				return await navigator.locks.request(
+					characterViewLock(id),
+					{ ifAvailable: true },
+					async (lock) => {
+						if (!lock || hasUnloadSnapshot(id)) return false;
+						await write();
+						return true;
+					}
+				);
+			}
 		} catch (error) {
 			// Busy (generation work holds it) or changed since the sync read it: the next sync tries again.
 			if (error instanceof Refused || error instanceof LocalizedError) return false;

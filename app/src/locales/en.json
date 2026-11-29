@@ -4036,6 +4036,8 @@
 		"shareLibrary": "The current characters on this device can upload to this repository. Everyone with repository access can see them.",
 		"readOnly": "Read-only on GitHub",
 		"readOnlyHint": "This device downloads the team library. Local edits stay here.",
+		"readOnlyConflicts": "A teammate with write access can resolve the conflicts.",
+		"readOnlySynced": "Team library checked",
 		"connectLibrary": "Connect team library",
 		"commit": "Commit to GitHub",
 		"viewPullRequest": "View pull request",

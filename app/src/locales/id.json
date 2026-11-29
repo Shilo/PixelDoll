@@ -3929,6 +3929,8 @@
 		"shareLibrary": "Karakter di perangkat ini dapat diunggah ke repositori. Semua orang yang memiliki akses dapat melihatnya.",
 		"readOnly": "Hanya baca di GitHub",
 		"readOnlyHint": "Perangkat ini mengunduh pustaka tim. Edit lokal tetap di sini.",
+		"readOnlyConflicts": "Anggota tim dengan akses tulis dapat menyelesaikan konflik.",
+		"readOnlySynced": "Pustaka tim sudah diperiksa",
 		"connectLibrary": "Hubungkan pustaka tim",
 		"commit": "Kirim commit ke GitHub",
 		"viewPullRequest": "Lihat pull request",

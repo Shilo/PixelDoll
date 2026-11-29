@@ -4036,6 +4036,8 @@
 		"shareLibrary": "Los personajes de este dispositivo pueden subirse al repositorio. Todas las personas con acceso pueden verlos.",
 		"readOnly": "Solo lectura en GitHub",
 		"readOnlyHint": "El dispositivo descarga la biblioteca del equipo. Los cambios locales se quedan aquí.",
+		"readOnlyConflicts": "Un miembro del equipo con permiso de escritura puede resolver los conflictos.",
+		"readOnlySynced": "Biblioteca del equipo comprobada",
 		"connectLibrary": "Conectar biblioteca de equipo",
 		"commit": "Publicar commit en GitHub",
 		"viewPullRequest": "Ver solicitud de cambios",

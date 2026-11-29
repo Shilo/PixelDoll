@@ -4036,6 +4036,8 @@
 		"shareLibrary": "Les personnages de cet appareil peuvent être envoyés dans ce dépôt. Toutes les personnes qui y ont accès peuvent les voir.",
 		"readOnly": "Lecture seule sur GitHub",
 		"readOnlyHint": "Cet appareil télécharge la bibliothèque d’équipe. Les modifications locales restent ici.",
+		"readOnlyConflicts": "Un membre de l’équipe disposant d’un accès en écriture peut résoudre les conflits.",
+		"readOnlySynced": "Bibliothèque d’équipe vérifiée",
 		"connectLibrary": "Connecter la bibliothèque d’équipe",
 		"commit": "Publier un commit sur GitHub",
 		"viewPullRequest": "Voir la pull request",

@@ -401,6 +401,8 @@ test('GitHub team library shares a character between two teammates', async ({ br
 	await expect.poll(() => repo.branches.get('main')?.sha, { timeout: 60000 }).not.toBe(initialHead);
 	await page.context().close();
 
+	const published = repo.branches.get('main')!.sha;
+	repo.canPush = false;
 	const teammate = await (await device(browser, new DropboxFake(), { github })).newPage();
 	await openStudio(teammate, '/');
 	settings = await openCloudSync(teammate);
@@ -417,9 +419,17 @@ test('GitHub team library shares a character between two teammates', async ({ br
 		.getByRole('alertdialog')
 		.getByRole('button', { name: 'Connect team library', exact: true })
 		.click();
+	await expect(settings.getByText('Read-only on GitHub', { exact: true })).toBeVisible();
+	await expect(settings.getByText('Team library checked', { exact: true })).toBeVisible({
+		timeout: 30_000
+	});
+	await expect(settings.getByRole('heading', { name: 'Restore an earlier version' })).toHaveCount(
+		0
+	);
 	await settings.getByRole('button', { name: 'Close', exact: true }).click();
 	await showCharacters(teammate);
 	await expect(characterActions(teammate, 'Adventurer copy')).toBeVisible({ timeout: 30_000 });
+	expect(repo.branches.get('main')?.sha).toBe(published);
 	await teammate.context().close();
 });
 
@@ -516,14 +526,14 @@ test('a follower tab save reaches the cloud after the sync tab goes to the backg
 	const cloud = new DropboxFake();
 	const context = await device(browser, cloud);
 	await context.addInitScript(fakeVisibility);
-	const first = await connected(context);
-	// The first tab's client loads after first paint: let it take the lock before a second tab exists.
-	await expect.poll(async () => (await syncLock(first)).held, { timeout: 30_000 }).toBe(1);
-	const second = await context.newPage();
-	await second.bringToFront(); // its client also loads after first paint, and a background page paints no frames
-	await openStudio(second, '/');
-	const leader = first;
-	const follower = second;
+	// A tab already open without a connection should join when another tab connects.
+	const follower = await context.newPage();
+	await openStudio(follower, '/');
+	await setVisibility(follower, 'hidden');
+	const leader = await connected(context);
+	await expect.poll(async () => (await syncLock(leader)).held, { timeout: 30_000 }).toBe(1);
+	await follower.bringToFront();
+	await setVisibility(follower, 'visible');
 	await expect.poll(() => syncLock(follower)).toEqual({ held: 1, pending: 1 });
 
 	// The follower saves a character; the tab holding the sync lock is told to sync it, then goes to the background.
@@ -547,4 +557,115 @@ test('a follower tab save reaches the cloud after the sync tab goes to the backg
 		.toBe(true);
 	expect(hiddenRequests.count, 'the hidden tab stopped syncing').toBe(0);
 	await context.close();
+});
+
+test('remote deletion waits for a follower character view and preserves its pending outfit', async ({
+	browser
+}) => {
+	const cloud = new DropboxFake();
+	const remoteContext = await device(browser, cloud);
+	await remoteContext.addInitScript(fakeVisibility);
+	const remote = await connected(remoteContext);
+	const context = await device(browser, cloud);
+	await context.addInitScript(fakeVisibility);
+	try {
+		const studioPath = '/src/studio/state.svelte.ts';
+		const syncPath = '/src/lib/sync/client.ts';
+		const outfit = 'Saved in the follower';
+		const sync = (page: Page) =>
+			page.evaluate(async (path) => {
+				const { syncNow } = await import(path);
+				await syncNow();
+			}, syncPath);
+		await expect.poll(async () => (await syncLock(remote)).held).toBe(1);
+		const id = (await remote.evaluate(
+			async (path) => (await import(path)).copyDemo(),
+			studioPath
+		)) as string;
+		await sync(remote);
+		await expect
+			.poll(() => cloudText(cloud).includes('Adventurer copy'), { timeout: 30_000 })
+			.toBe(true);
+		const read = (page: Page) =>
+			page.evaluate(
+				async ({ id, outfit }) => {
+					const path = '/src/lib/store/db.ts';
+					const db = await import(path);
+					const record = (await db.get('projects', id)) as
+						{ manifest: { presets: { name: string }[] } } | undefined;
+					if (!record) return 'deleted';
+					return record.manifest.presets.some((p) => p.name === outfit) ? 'edited' : 'saved';
+				},
+				{ id, outfit }
+			);
+		const leader = await connected(context);
+		await expect.poll(() => read(leader), { timeout: 30_000 }).toBe('saved');
+		const follower = await context.newPage();
+		await follower.bringToFront();
+		await openStudio(follower, '/');
+		await expect.poll(() => syncLock(follower)).toEqual({ held: 1, pending: 1 });
+		const obsoleteSnapshot = await follower.evaluate(
+			async ({ path, id }) => {
+				const key = 'pixeldoll.unsaved.' + id;
+				localStorage.setItem(key, '{"format":"old"}');
+				await (await import(path)).openProject(id);
+				return localStorage.getItem(key);
+			},
+			{ path: studioPath, id }
+		);
+		expect(obsoleteSnapshot).toBeNull();
+		await follower.clock.install();
+		await follower.clock.pauseAt(new Date(Date.now() + 1_000));
+		await follower.evaluate(async ({ path, outfit }) => (await import(path)).savePreset(outfit), {
+			path: studioPath,
+			outfit
+		});
+		expect(await read(leader)).toBe('saved'); // the follower still has a pending save
+
+		const tombstones = () => [...cloudText(cloud).matchAll(/"deleted":true/g)].length;
+		const removeRemotely = async (count: number) => {
+			await remote.evaluate(async ({ path, id }) => (await import(path)).removeProject(id), {
+				path: studioPath,
+				id
+			});
+			await expect
+				.poll(async () => {
+					await sync(remote);
+					return tombstones();
+				})
+				.toBe(count);
+		};
+		await removeRemotely(1);
+		await sync(leader);
+		expect(await read(leader)).toBe('saved');
+
+		// Going to the background flushes the follower's real autosave. Its edit and the first tombstone are concurrent.
+		await setVisibility(follower, 'hidden');
+		await expect.poll(() => read(leader)).toBe('edited');
+		await sync(leader);
+		await expect
+			.poll(
+				async () => {
+					await sync(remote);
+					return read(remote);
+				},
+				{ timeout: 30_000 }
+			)
+			.toBe('edited');
+
+		// This time the delete follows the saved edit. A hidden view still defers it, and closing that view lets it apply.
+		await removeRemotely(2);
+		await sync(leader);
+		expect(await read(leader)).toBe('edited');
+		await follower.close();
+		await expect
+			.poll(async () => {
+				await sync(leader);
+				return read(leader);
+			})
+			.toBe('deleted');
+	} finally {
+		await context.close();
+		await remoteContext.close();
+	}
 });

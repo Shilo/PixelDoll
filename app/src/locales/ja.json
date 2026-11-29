@@ -3929,6 +3929,8 @@
 		"shareLibrary": "このデバイスのキャラクターがリポジトリーにアップロードされる場合があります。アクセス権のある人は閲覧できます。",
 		"readOnly": "GitHub で読み取り専用",
 		"readOnlyHint": "チームライブラリをこのデバイスにダウンロードします。編集内容はここにだけ保存されます。",
+		"readOnlyConflicts": "書き込み権限のあるチームメンバーが競合を解決できます。",
+		"readOnlySynced": "チームライブラリを確認しました",
 		"connectLibrary": "チームライブラリに接続",
 		"commit": "GitHub にコミット",
 		"viewPullRequest": "プルリクエストを表示",
