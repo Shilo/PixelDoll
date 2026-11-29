@@ -6535,7 +6535,7 @@ test('long item and outfit names leave wardrobe controls inside the desktop side
 	await expect(wear.locator('.bu-tile-label')).toHaveCSS('height', '48px');
 	await expect(accented.locator('.bu-tile-label')).toHaveCSS('height', '58px');
 	await expect(wear).toHaveCSS('height', `${tileLayout.item.height + 12}px`);
-	await largerFont.evaluate((style) => style.remove());
+	await largerFont.evaluate((style) => (style as HTMLStyleElement).remove());
 	const dimensions = await page.locator('.equipment-rail').evaluate((side) => {
 		const box = side.getBoundingClientRect();
 		// The outer rail permits the documented 8px focus/swatch paint overflow.
