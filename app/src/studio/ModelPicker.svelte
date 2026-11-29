@@ -83,28 +83,38 @@
 	};
 </script>
 
-<button
-	{id}
-	type="button"
-	class="bu-action model-trigger"
-	data-variant="field"
-	aria-label={`${name}: ${shownValue}, ${shownModel}`}
-	aria-haspopup="menu"
-	aria-expanded={expanded}
-	popovertarget={`${menuId}-menu`}
-	{disabled}
-	{value}
-	onkeydown={(event) => {
-		if (!expanded && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-			event.preventDefault();
-			menu.showPopover({ source: event.currentTarget });
-		}
-	}}
->
-	<span class="trigger-use">{shownValue}</span>
-	<span class="trigger-model">{shownModel}</span>
-	<ChevronDown size={16} aria-hidden="true" />
-</button>
+<div class="model-field" class:has-tip={!!current}>
+	<button
+		{id}
+		type="button"
+		class="bu-action model-trigger"
+		data-variant="field"
+		aria-label={`${name}: ${shownValue}, ${shownModel}`}
+		aria-describedby={current ? `${menuId}-tip` : undefined}
+		aria-haspopup="menu"
+		aria-expanded={expanded}
+		popovertarget={`${menuId}-menu`}
+		{disabled}
+		{value}
+		onkeydown={(event) => {
+			if (!expanded && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+				event.preventDefault();
+				menu.showPopover({ source: event.currentTarget });
+			}
+		}}
+	>
+		<span class="trigger-use">{shownValue}</span>
+		<span class="trigger-model">{shownModel}</span>
+		<ChevronDown size={16} aria-hidden="true" />
+	</button>
+	{#if current}
+		<!-- The chosen option's pro and con, joined to the field so it reads as part of it, not as page text. -->
+		<div class="model-tip" id={`${menuId}-tip`}>
+			<span class="pro">{t(current.detail)}</span>
+			<span class="con">{t(current.con)}</span>
+		</div>
+	{/if}
+</div>
 <div
 	id={`${menuId}-menu`}
 	class="menu model-menu bu-popover-anchor"
@@ -166,15 +176,15 @@
 				<span class="row-check" aria-hidden="true"
 					>{#if value === optionId}<Check size={16} />{/if}</span
 				>
-				<span class="row-head" aria-hidden="true"
-					><span class="row-use">{t(option.label)}</span>{#if option.recommended}<span
-							class="badge accent">{t('modelPicker.recommended')}</span
+				<span class="row-use" aria-hidden="true">{t(option.label)}</span>
+				<span class="row-badges" aria-hidden="true"
+					>{#if option.recommended}<span class="badge accent">{t('modelPicker.recommended')}</span
 						>{/if}{#if low}<span class="badge clean">{t('modelPicker.lowestCost')}</span>{/if}</span
 				>
 				<span class="row-model" aria-hidden="true">{modelName(option, resolved)}</span>
-				<span class="row-detail" id={`${rowId}-detail`}>{t(option.detail)}</span>
+				<span class="row-detail pro" id={`${rowId}-detail`}>{t(option.detail)}</span>
 				<span class="row-price" aria-hidden="true">{price}</span>
-				<span class="row-con" id={`${rowId}-con`}>{t(option.con)}</span>
+				<span class="row-con con" id={`${rowId}-con`}>{t(option.con)}</span>
 				{#if note}<span class="row-reason" id={`${rowId}-reason`}>{note}</span>{/if}
 			</button>
 		{/each}
@@ -182,6 +192,9 @@
 </div>
 
 <style>
+	.model-field {
+		min-width: 0;
+	}
 	.model-trigger {
 		display: flex;
 		align-items: center;
@@ -190,6 +203,10 @@
 		min-height: 44px;
 		padding: 8px 12px;
 		text-align: start;
+	}
+	.has-tip .model-trigger {
+		border-end-start-radius: 0;
+		border-end-end-radius: 0;
 	}
 	.trigger-use {
 		min-width: 0;
@@ -205,13 +222,59 @@
 	.model-trigger :global(svg) {
 		flex: none;
 	}
+	.model-tip {
+		display: grid;
+		gap: 2px;
+		padding: 7px 12px 8px;
+		border: 1px solid var(--bu-border);
+		border-top: 0;
+		border-end-start-radius: var(--bu-radius-control);
+		border-end-end-radius: var(--bu-radius-control);
+		background: var(--bu-canvas);
+		font-size: var(--fs-sm);
+	}
+	/* A plus and a minus, not a bullet: the pair marks which line is the upside and which the downside. */
+	.pro,
+	.con {
+		position: relative;
+		padding-inline-start: 16px;
+	}
+	.pro {
+		color: var(--text-2);
+	}
+	.con {
+		color: var(--text-3);
+	}
+	.pro::before,
+	.con::before {
+		position: absolute;
+		inset-inline-start: 0;
+		width: 12px;
+		text-align: center;
+		font-weight: 700;
+	}
+	.pro::before {
+		content: '+';
+		color: var(--bu-success);
+	}
+	.con::before {
+		content: '−';
+		color: var(--text-3);
+	}
 	:global(.studio-app) .model-menu {
 		width: min(460px, calc(100vw - 16px));
+		container-type: inline-size;
+	}
+	/* Every row shares the list's columns, so badges end at one edge beside the model name on every row. */
+	.model-menu .menu-surface {
+		display: grid;
+		grid-template-columns: 18px minmax(0, 1fr) auto auto;
+		column-gap: 8px;
 	}
 	.model-menu .model-row {
+		grid-column: 1 / -1;
 		display: grid;
-		grid-template-columns: 18px minmax(0, 1fr) auto;
-		column-gap: 8px;
+		grid-template-columns: subgrid;
 		row-gap: 1px;
 		align-items: start;
 		height: auto;
@@ -225,71 +288,92 @@
 		cursor: not-allowed;
 	}
 	.row-check {
+		grid-column: 1;
 		grid-row: 1 / span 3;
 		color: var(--accent-text);
 		padding-top: 2px;
 	}
-	.row-head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 4px 6px;
-		min-width: 0;
-	}
 	.row-use {
+		grid-column: 2;
+		grid-row: 1;
 		font-weight: 600;
 		overflow-wrap: anywhere;
 	}
 	.model-row[aria-checked='true'] .row-use {
 		color: var(--accent-text);
 	}
+	.row-badges {
+		grid-column: 3;
+		grid-row: 1;
+		display: flex;
+		justify-content: flex-end;
+		align-items: center;
+		gap: 4px;
+		min-height: 20px;
+	}
+	.row-badges:empty {
+		display: none;
+	}
 	.row-model,
 	.row-price {
+		grid-column: 4;
 		color: var(--bu-muted);
 		font-size: var(--fs-sm);
 		text-align: end;
 		white-space: nowrap;
 	}
-	.row-detail,
-	.row-con,
-	.row-reason {
-		grid-column: 2;
-		font-size: var(--fs-sm);
-	}
-	.row-detail {
-		color: var(--text-2);
-	}
-	.row-con {
-		color: var(--text-3);
-	}
-	.row-reason {
-		color: var(--warn);
+	.row-model {
+		grid-row: 1;
 	}
 	.row-price {
 		grid-row: 2;
-		grid-column: 3;
 	}
-	/* On a phone the model and price move under the use, so long names and prices never squeeze it. */
-	@media (max-width: 420px) {
-		.model-menu .model-row {
-			grid-template-columns: 18px minmax(0, 1fr);
+	.row-detail,
+	.row-con,
+	.row-reason {
+		font-size: var(--fs-sm);
+	}
+	.row-detail {
+		grid-column: 2 / 4;
+		grid-row: 2;
+	}
+	.row-con {
+		grid-column: 2 / -1;
+		grid-row: 3;
+	}
+	.row-reason {
+		grid-column: 2 / -1;
+		grid-row: 4;
+		color: var(--warn);
+	}
+	/* A narrow list keeps the whole width for the words: model, price and badges stack, still right-aligned. */
+	@container (max-width: 420px) {
+		.model-menu .menu-surface {
+			grid-template-columns: 18px minmax(0, 1fr) auto;
 		}
 		.row-model,
 		.row-price {
+			grid-column: 3;
+		}
+		.row-badges {
+			grid-column: 3;
+			grid-row: 3 / span 2;
+			flex-direction: column;
+			align-items: flex-end;
+			justify-content: flex-start;
+			gap: 3px;
+		}
+		.row-detail {
 			grid-column: 2;
-			grid-row: auto;
-			text-align: start;
+			grid-row: 2 / span 2;
 		}
-		.row-model {
-			order: 1;
+		.row-con {
+			grid-column: 2;
+			grid-row: 4;
 		}
-		.row-detail,
-		.row-con,
 		.row-reason {
-			order: 2;
-		}
-		.row-price {
-			order: 3;
+			grid-column: 2 / -1;
+			grid-row: 5;
 		}
 	}
 </style>
