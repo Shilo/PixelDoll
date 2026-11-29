@@ -1346,7 +1346,6 @@
 			"checkBody": "몸체 프레임을 확인해 주세요: {names}.",
 			"rigIssue": "{move} {direction} 방향",
 			"missingRpg": "걷기 시트에 빠진 아트워크가 있어요.",
-			"missingEmpty": "빠진 프레임은 비워 둬요.",
 			"technical": "기술 세부 정보",
 			"currentSettings": "현재 설정",
 			"files": "포함된 파일",

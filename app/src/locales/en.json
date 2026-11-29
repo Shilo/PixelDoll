@@ -1387,7 +1387,6 @@
 			"checkBody": "Check body frames: {names}.",
 			"rigIssue": "{move} facing {direction}",
 			"missingRpg": "Some artwork is missing from the walking sheets.",
-			"missingEmpty": "Missing frames are left empty.",
 			"technical": "Technical details",
 			"currentSettings": "Current settings",
 			"files": "Files included",

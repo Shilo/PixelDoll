@@ -1387,7 +1387,6 @@
 			"checkBody": "Şu gövde karelerini kontrol edin: {names}.",
 			"rigIssue": "{move}, yön: {direction}",
 			"missingRpg": "Yürüme sayfalarında bazı görseller eksik.",
-			"missingEmpty": "Eksik kareler boş bırakılır.",
 			"technical": "Teknik ayrıntılar",
 			"currentSettings": "Mevcut ayarlar",
 			"files": "Dahil edilen dosyalar",

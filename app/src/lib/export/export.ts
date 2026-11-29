@@ -71,6 +71,8 @@ export interface ExportOptions {
 	projectData?: ImportedCharacter['extra'];
 	/** The walk move RPG Maker sheets take their steps from; the first eligible one when unset or not eligible. */
 	rpgWalk?: string;
+	/** Export IDs of item/clip/facing scopes whose original frames could not be recovered. */
+	damagedClips?: ReadonlySet<string>;
 }
 export interface ExportResult {
 	entries: ZipEntry[];
@@ -383,7 +385,7 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 			: {}),
 		warnings,
 		warningMessages,
-		appearanceNotes: acceptedAppearanceNotes(p, m, identities, composites),
+		appearanceNotes: acceptedAppearanceNotes(p, m, identities, composites, o.damagedClips),
 		errors,
 		errorMessages,
 		...(o.filesOnly || folder

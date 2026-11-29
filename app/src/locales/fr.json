@@ -1387,7 +1387,6 @@
 			"checkBody": "Vérifiez les images du corps : {names}.",
 			"rigIssue": "{move}, orientation {direction}",
 			"missingRpg": "Certains visuels manquent dans les feuilles de sprites de marche.",
-			"missingEmpty": "Les images manquantes sont laissées vides.",
 			"technical": "Détails techniques",
 			"currentSettings": "Réglages actuels",
 			"files": "Fichiers inclus",

@@ -1346,7 +1346,6 @@
 			"checkBody": "Periksa frame tubuh: {names}.",
 			"rigIssue": "{move} menghadap {direction}",
 			"missingRpg": "Sebagian gambar tidak ada di sprite sheet berjalan.",
-			"missingEmpty": "Frame yang tidak ada dibiarkan kosong.",
 			"technical": "Detail teknis",
 			"currentSettings": "Pengaturan saat ini",
 			"files": "File yang disertakan",

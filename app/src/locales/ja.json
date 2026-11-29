@@ -1346,7 +1346,6 @@
 			"checkBody": "体のフレームを確認してください：{names}。",
 			"rigIssue": "{direction}向きの{move}",
 			"missingRpg": "歩行シートに含まれていないアートワークがあります。",
-			"missingEmpty": "不足しているフレームは空のままです。",
 			"technical": "技術的な詳細",
 			"currentSettings": "現在の設定",
 			"files": "含まれるファイル",

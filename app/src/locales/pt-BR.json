@@ -1392,7 +1392,6 @@
 			"checkBody": "Confira os quadros do corpo: {names}.",
 			"rigIssue": "{move} na direção {direction}",
 			"missingRpg": "Parte da arte está ausente nas folhas de caminhada.",
-			"missingEmpty": "Os quadros ausentes ficam vazios.",
 			"technical": "Detalhes técnicos",
 			"currentSettings": "Configurações atuais",
 			"files": "Arquivos incluídos",

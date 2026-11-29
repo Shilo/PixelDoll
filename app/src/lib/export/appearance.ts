@@ -57,7 +57,8 @@ export function acceptedAppearanceNotes(
 	p: Project,
 	exported: Manifest,
 	clipIds: ReadonlyMap<string, string>,
-	composites?: ReadonlyMap<string, Set<string>>
+	composites?: ReadonlyMap<string, Set<string>>,
+	damagedClips?: ReadonlySet<string>
 ) {
 	const notes = new Map<string, ReturnType<typeof message>>();
 	const sourceKeys = new Map([...clipIds].map(([key, id]) => [id, key]));
@@ -157,6 +158,11 @@ export function acceptedAppearanceNotes(
 					if (finding.cell < anim.cells && stillReviewed(finding.cell) && isDelivered(finding.cell))
 						add(finding.code);
 				if (summary?.status !== 'accepted') continue;
+				if (
+					damagedClips?.has(`${item.id}/${clip}`) ||
+					damagedClips?.has(`${item.id}/${anim.id}/${direction}`)
+				)
+					continue;
 				const cells = Array.from({ length: anim.cells }, (_, index) => index);
 				// The summary has no per-frame attribution. A sampled or edited view cannot establish where it still applies.
 				if (

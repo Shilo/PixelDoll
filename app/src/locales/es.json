@@ -1387,7 +1387,6 @@
 			"checkBody": "Revisa los fotogramas del cuerpo: {names}.",
 			"rigIssue": "{move} · Dirección: {direction}",
 			"missingRpg": "Faltan algunas imágenes en las hojas de caminata.",
-			"missingEmpty": "Los fotogramas que faltan se dejan vacíos.",
 			"technical": "Detalles técnicos",
 			"currentSettings": "Ajustes actuales",
 			"files": "Archivos incluidos",

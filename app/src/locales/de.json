@@ -1387,7 +1387,6 @@
 			"checkBody": "Prüfe die Frames des Grundkörpers: {names}.",
 			"rigIssue": "{move}, Blickrichtung: {direction}",
 			"missingRpg": "In den Geh-Spritesheets fehlen einige Grafiken.",
-			"missingEmpty": "Fehlende Frames bleiben leer.",
 			"technical": "Technische Details",
 			"currentSettings": "Aktuelle Einstellungen",
 			"files": "Enthaltene Dateien",

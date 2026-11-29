@@ -374,6 +374,32 @@ test('a missing equipment frame is left empty without losing the rest of the exp
 	expect(source.manifest.items[1].dressed.south).toBe(missing);
 });
 
+test('a damaged frame suppresses clip-wide findings but keeps findings on delivered frames', async () => {
+	const source = await project();
+	const clip = source.manifest.rig.animations[0];
+	clip.cells = 2;
+	clip.frames.push({ cell: 1, ms: 100 });
+	clip.exportId = 'rest-pose';
+	for (const item of source.manifest.items) {
+		const track = item.layers[0].cells!.idle!.south!;
+		track.push(track[0]);
+	}
+	const hair = source.manifest.items[1];
+	hair.exportId = 'hero-hair';
+	hair.layers[0].cells!.idle!.south![0] = `sha256:${'a'.repeat(64)}`;
+	hair.coverage = ['idle/south/1'];
+	hair.qa = acceptedQa({ 'idle/south': { ...acceptedSummary, detailReviewFrames: 1 } });
+	hair.designWarnings = ['D1 keyframe idle/south/1: 18 % gray smudges in a colorful design'];
+	const result = await buildExport(source, { ...exportOptions, engine: 'generic' });
+	expect(result.kind).toBe('requested');
+	expect(result.warnings).toContain('hair: 1 frame was left empty.');
+	expect(result.appearanceNotes?.map(({ text }) => text)).toEqual([
+		'hair (hero-hair), rest-pose facing south: The design has gray smudges'
+	]);
+	const notes = new TextDecoder().decode((await unzip(result.zip!)).get('Export notes.txt'));
+	expect(notes).toContain('hair: 1 of 2 frames are empty for rest-pose facing south.');
+});
+
 test('move ZIP and deletion filtering retain only matching tracks and leave the source intact', async () => {
 	const source = await project();
 	const manifest = source.manifest;

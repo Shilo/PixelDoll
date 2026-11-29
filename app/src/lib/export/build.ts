@@ -1,11 +1,11 @@
 // What the Export sheet and the ⋮ menus' Download ZIP export: a character with its current look and saved outfits, or
 // a single item on the base body. Pure; the Studio supplies the project, look and settings.
-import { CURRENT_OUTFIT_ID } from '../store/identity.ts';
+import { CURRENT_OUTFIT_ID, itemExportId } from '../store/identity.ts';
 import { playbackClips } from '../runtime/timeline.js';
 import type { ActionSheetOptions } from './sheets.ts';
 import { exportZip, type ExportResult, type NoteTerm } from './export.ts';
 import { errorTranslation, message, type Message } from '../message.ts';
-import { storeVariants, variantOf } from '../dress/dress.ts';
+import { coverageGaps, missingFrames, moveDirs, storeVariants, variantOf } from '../dress/dress.ts';
 import { itemHashes } from '../equipment/copy.ts';
 import { SLOTS } from '../items/slots.ts';
 import { retainMoves } from '../rig/moves.ts';
@@ -20,7 +20,7 @@ import {
 	manifestShape,
 	type ImportedCharacter
 } from '../store/import.ts';
-import type { Engine, Item, Manifest, Preset, Project } from '../store/manifest.ts';
+import type { DirectionName, Engine, Item, Manifest, Preset, Project } from '../store/manifest.ts';
 
 export type Look = Pick<Preset, 'items' | 'variants'> & Partial<Pick<Preset, 'id' | 'name'>>;
 
@@ -123,8 +123,53 @@ async function requestedExport(
 	}
 	applyExportSettings(manifest, o.settings);
 	storeVariants(manifest, ...presets.map((x) => x.variants));
-	for (const warning of leaveEmptyFrames({ manifest, images: p.images }, warningMessages))
+	const exportedClips = new Map(
+		playbackClips(manifest.rig.animations).map(({ key, id }) => [key, id])
+	);
+	const damagedClips = new Set<string>();
+	for (const warning of leaveEmptyFrames(
+		{ manifest, images: p.images },
+		warningMessages,
+		(item, move, facing) => {
+			damagedClips.add(`${itemExportId(item)}/${exportedClips.get(move) ?? move}/${facing}`);
+		}
+	))
 		warnings.add(warning);
+	if (o.engine !== 'rpg-maker' && o.engine !== 'rpg-maker-xp') {
+		for (const clip of manifest.rig.animations) {
+			const directions = moveDirs(manifest, clip.id);
+			if (!directions.length || directions.length === manifest.rig.directions.length) continue;
+			note(
+				`${exportedClips.get(clip.id) ?? clip.id}: Only ${directions.join(', ')}; other views are empty.`,
+				message('export.gaps.dirs', {
+					move: { move: clip.id },
+					directions: directions.map((direction): NoteTerm => ({ direction }))
+				})
+			);
+		}
+		for (const item of manifest.items) {
+			if (!item.coverage || item.variantOf || item.baseHash !== manifest.rig.baseHash) continue;
+			const whole: { label: string; view: Message }[] = [];
+			for (const gap of coverageGaps(manifest, item)) {
+				const [move, direction] = gap.split('/') as [string, DirectionName];
+				const count = manifest.rig.animations.find(({ id }) => id === move)!.cells;
+				const missing = missingFrames(manifest, item, move, direction).length;
+				const label = `${exportedClips.get(move) ?? move} facing ${direction}`;
+				const view = message('export.notes.rigIssue', { move: { move }, direction: { direction } });
+				if (missing === count) whole.push({ label, view });
+				else
+					note(
+						`${item.name}: ${missing} of ${count} frames are empty for ${label}.`,
+						message('export.gaps.missingFacing', { item: item.name, missing, count, view })
+					);
+			}
+			if (whole.length)
+				note(
+					`${item.name}: No frames for ${whole.map(({ label }) => label).join(', ')}.`,
+					message('export.gaps.noFrames', { item: item.name, views: whole.map(({ view }) => view) })
+				);
+		}
+	}
 	const blocked = (problem: string, problemMessage: Message, error?: unknown) => ({
 		zip: null,
 		entries: [],
@@ -212,7 +257,8 @@ async function requestedExport(
 			actionLayering: o.actionLayering,
 			exportedAt: o.exportedAt,
 			filesOnly: o.filesOnly,
-			layout: o.layout
+			layout: o.layout,
+			damagedClips
 		},
 		[...warnings],
 		warningMessages

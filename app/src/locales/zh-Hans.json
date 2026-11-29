@@ -1346,7 +1346,6 @@
 			"checkBody": "检查身体帧：{names}。",
 			"rigIssue": "{move}，朝向{direction}",
 			"missingRpg": "行走图集中缺少部分图像。",
-			"missingEmpty": "缺失的帧会留空。",
 			"technical": "技术详情",
 			"currentSettings": "当前设置",
 			"files": "包含的文件",

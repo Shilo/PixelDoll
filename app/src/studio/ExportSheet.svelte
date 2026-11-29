@@ -514,10 +514,10 @@
 				input.focus({ preventScroll: true });
 		}
 	}
-	// B10 (T1 P1-1): views a move or an item doesn't have are empty in the sheets; say so before the download
-	// RPG Maker sheets use only the standing view and the walk, and their export warns about walk views itself
+	// The layered export supplies its own coverage notes. RPG Maker needs the Studio estimate for the selected
+	// standing and walking views, since it bakes only parts of those clips.
 	const gaps = $derived.by(() => {
-		if (!m) return [];
+		if (!m || !rpg) return [];
 		const out: Message[] = [],
 			walk = rpgWalk;
 		const facing = (key: string) => {
@@ -526,26 +526,13 @@
 		};
 		const used = (key: string) => {
 			const [move, dir] = key.split('/');
-			return (
-				!rpg || ((move === DEFAULT_MOVE || move === walk) && (RPG_ROWS as string[]).includes(dir))
-			);
+			return (move === DEFAULT_MOVE || move === walk) && (RPG_ROWS as string[]).includes(dir);
 		};
-		if (!rpg)
-			for (const a of m.rig.animations) {
-				const d = moveDirs(m, a.id);
-				if (d.length < m.rig.directions.length)
-					out.push(
-						message('export.gaps.dirs', {
-							move: { move: a.id },
-							directions: d.map((direction): NoteTerm => ({ direction }))
-						})
-					);
-			}
 		// RPG Maker draws only the outfits it exports (current look and saved outfits), so an item none of them wears is not in a sheet
 		const worn = new Set(
 			[doc.items, ...outfits.map((x) => x.items)].flatMap((o) => Object.values(o))
 		);
-		for (const it of rpg ? items.filter((i) => worn.has(i.id)) : items) {
+		for (const it of items.filter((i) => worn.has(i.id))) {
 			const whole: string[] = [];
 			for (const g of coverageGaps(m, it).filter(used)) {
 				const [move, dir] = g.split('/') as [string, DirectionName],
@@ -1096,7 +1083,7 @@
 										</ul>{/if}
 									{#if gaps.length}
 										<p>
-											{rpg ? t('export.notes.missingRpg') : t('export.notes.missingEmpty')}
+											{t('export.notes.missingRpg')}
 										</p>
 										<ul>
 											{#each gaps as gap}<li>{displayNote(gap)}</li>{/each}
