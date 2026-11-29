@@ -420,6 +420,9 @@ optional. PixelDoll saves on your device and syncs while the app is open.
    Google Drive, or **Apps/PixelDoll** in Dropbox.
 3. Back in PixelDoll, your library uploads by itself. On another device, connect the same account and it downloads.
 
+If browser storage was cleared, open **Cloud Sync** from the empty Characters library and reconnect the same account or
+team repository.
+
 With PixelDoll open, saved edits usually sync after five seconds. It checks for remote changes on open and then
 every one to five minutes, depending on activity. Offline work syncs when you return online. If the same item was
 changed on two devices, the section shows **Needs your attention**. Choose **Keep this one**, **Keep the other** or
@@ -436,7 +439,7 @@ Drafts, PixelLab keys, settings and the generation history stay on each device. 
 
 ### GitHub
 
-Choose a private dedicated GitHub repository in **Settings → Cloud Sync → GitHub team library**. Install the PixelDoll GitHub App only on the repositories you intend to use. Confirm the destination before connecting. Existing local characters can be uploaded to the team library when you have write access. Read-only access downloads the library and keeps your edits on this device. A teammate with write access can resolve team conflicts and restore earlier versions. Use separate browser profiles to keep a personal library and a team library separate. The first upload can take several minutes for a large library. To remove it, delete the `pixeldoll-sync` directory in GitHub. Earlier copies remain in Git history. Disconnecting the library leaves GitHub available for exports. Use **Sign out of GitHub** to remove this device’s GitHub grant.
+Choose a private dedicated GitHub repository in **Settings → Cloud Sync → GitHub team library**. Install the PixelDoll GitHub App only on the repositories you intend to use. Confirm the destination before connecting. Existing local characters can be uploaded to the team library when you have write access. Read-only access downloads the library and keeps your edits on this device. A teammate with write access can resolve team conflicts, restore earlier versions, and rebuild a missing library after confirming the repository. Use separate browser profiles to keep a personal library and a team library separate. The first upload can take several minutes for a large library. To remove it, disconnect all collaborators and remove the PixelDoll App's access to the repository before deleting the `pixeldoll-sync` directory in GitHub. Earlier copies remain in Git history. After disconnecting the team library, **Sign out of GitHub** removes this browser's GitHub grant. Keep the grant to continue exporting to GitHub.
 
 Connect GitHub once in **Settings → Cloud Sync**. From **Export**, choose the desired game format and **Commit to GitHub**. Select a repository, branch and folder, then review the destination. The commit contains the game export files. Download ZIP also includes the editable PixelDoll project. If the folder exists, the new export replaces its contents. A protected target can use a pull request, and GitHub handles review and merge. The Project folder and Download ZIP destinations are also available.
 

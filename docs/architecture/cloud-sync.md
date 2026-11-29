@@ -42,6 +42,14 @@ while other characters continue syncing. A complete successor can publish when o
 a cloud rollback republishes cached dependencies before updating heads. Before applying a merge, the engine saves
 the proposed revision and the changes it was built from so it can resume if the tab closes between database writes.
 Personal cloud deletion targets Cloud Sync files in the destination. Dropbox validates a file ID and revision at deletion.
+Dropbox checks content hashes after ambiguous overwrites and pauses through the provider's throttle window. Drive reuses a
+pre-generated ID for resumable creates and verifies ambiguous completions against the exact file. It stops writing if a
+pinned sync root loses canonical selection once duplicate first-time folders become visible.
+
+Version restore checkpoints the displaced revision and its verified artwork until publication. A cloud revival restores
+local Trash receipts and drafts in the workspace transaction. Draft saves update touched IDs, and an outfit save only
+changes hide rules edited in the current view. OAuth callbacks must still match the latest attempt for their destination
+slot when their credentials are saved.
 
 A GitHub team library uses these same paths under `pixeldoll-sync/` on an initialized private repository's default
 branch. A sync reads one branch snapshot. It publishes the complete batch with a single fast-forward GraphQL ref

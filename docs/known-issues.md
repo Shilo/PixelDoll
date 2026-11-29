@@ -45,8 +45,12 @@ Cloud Sync is visible to everyone. Until the owner registers the Google, Dropbox
 - **Old revisions and artwork are never pruned in v1.** Each change adds about 15 KB per changed item. Retention is built
   only if real libraries need it.
 - **Import a downloaded copy adds only characters this device lacks,** and reads ZIPs up to 64 MB and 5,000 files each.
+- **Version history requires an online connection and a character in the local library.** Recover locally deleted characters
+  from Recently deleted, or import a downloaded copy that still contains the character.
 - **A missing Google Drive folder** pauses a device that has published to that destination. Confirm Rebuild to republish
-  the copies and history still available on the device.
+  the copies and history still available on the device. Writers can also rebuild a missing GitHub team library after confirming its repository.
+- **Two first-time Drive connections can create separate folders** if Drive has yet to show each device the other's folder.
+  Let one device finish setup first. If Cloud Sync flags separate folders, download both before reconnecting.
 - **If the Google sign-in helper is down or over its free daily limit,** Google Drive sync pauses with Reconnect-style
   status after real failures; local work and Dropbox are unaffected.
 - **Losing the Google OAuth client** (suspension or recreation) leaves the files in Drive but invisible to a new client

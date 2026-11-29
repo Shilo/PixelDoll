@@ -4,8 +4,28 @@ Updated 2026-11-29. Branch `feat/cloud-save`, [PR #8](https://github.com/Shilo/P
 
 ## Current phase
 
-The independent re-audit is complete against fakes. The targeted workstation browser run and the full CI matrix
-passed. The parent roadmap card is in Progress for live provider registration and verification. See the [handoff](../2026-11-29-cloud-sync-full-iteration.md), [review](review-2026-11-29.md), and [decisions](decisions.md).
+Cloud Sync supports personal Google Drive and Dropbox libraries, private GitHub team libraries, and standalone GitHub exports.
+The parent roadmap card is in Progress for live provider registration and verification. See the
+[handoff](../2026-11-29-cloud-sync-full-iteration.md), [review](review-2026-11-29.md), and [decisions](decisions.md).
+
+## Latest hardening
+
+- The browser lock and IndexedDB fixes protect newer connections and avoid writing stale sync metadata after a failed read.
+- Drive verifies resumable upload receipts and stops writing when it finds a split root. Dropbox honors long throttles and checks uncertain writes. GitHub retries retain confirmed uploads for the current batch.
+- Version restore keeps the displaced save and artwork available before publication. Backup repair verifies item objects. Cloud revival recovers local drafts, and outfit saves preserve concurrent hide-rule updates.
+- An empty Characters library offers recovery. Writers can rebuild a missing GitHub team library after confirming the repository.
+- The [owner checklist](owner-checklist.md) covers deployed OAuth and CORS, interrupted Drive uploads, GitHub GraphQL and branch rules, spare Dropbox accounts, and installed phones.
+
+### Latest local verification
+
+- `npm run check` passed type checking, formatting, and all ten locale consistency checks. The full unit run passed
+  4,202 tests across 292 files, with four expected failures and 12 skips.
+- The 13-case browser run passed against fakes. It included all eight Cloud Sync cases, GitHub writer rebuild and reader
+  recovery, deleting local work, an outfit save across reload, two Trash cases, and a draft reload without resubmission.
+  The extended two-device case then passed with the version restore confirmation and importing a downloaded folder in a fresh profile.
+- The production build and dist guard passed. The largest bootstrap chunk is 530,798 bytes gzip with the workstation
+  compressor, 1,568 bytes above the paired main baseline (529,230 bytes), within the 2 KB budget. Local checks used Node 25.
+  GitHub Actions runs the project-pinned Node 24.22.1.
 
 ## Re-audit
 
@@ -68,11 +88,11 @@ The 512-case local run finished with 491 passes and 21 failures. All seven Cloud
 
 ## Roadmap
 
-The completed cards cover [name](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=315099722), [tip](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=322298779), [timing](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=315125498), [GitHub export](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=315099855), and [GitHub team libraries](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=315099984). [OneDrive](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=322298933) is Later with the research decision. The [parent](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=313269813) is in Progress for the owner checklist.
+The completed cards cover [name](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=315099722), [tip](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=322298779), [timing](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=315125498), [GitHub export](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=315099855), and [GitHub team libraries](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=315099984). [OneDrive](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=322298933) has its own workstream outside this PR. [Other storage destinations](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=322479559) remain Later. The [parent](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=313269813) is in Progress for the owner checklist.
 
-## Unverified
+## Live verification
 
-All seven Cloud Sync scenarios passed in the full local browser suite and in branch CI. The first full unit run hit two local export-related timeouts. Both passed in the final unit run with two workers. Live provider sign-in, GitHub slash-branch routing and CORS, the deployed Worker, and installed-phone flows remain in the [owner checklist](owner-checklist.md).
+Provider sign-in, GitHub slash-branch routing and GraphQL CORS, the deployed Worker, and installed-phone flows remain in the [owner checklist](owner-checklist.md). Test with disposable accounts and repositories before enabling sign-in for users.
 
 ## Next three actions
 

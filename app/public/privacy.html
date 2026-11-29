@@ -112,8 +112,7 @@
 					<strong>Google sign-in helper:</strong> Google requires a server to finish and renew a
 					sign-in. PixelDoll uses a small stateless function on Cloudflare Workers that passes your
 					sign-in code or token to Google and returns Google's answer. It stores nothing and logs
-					nothing, and never sees your files. This follows the token-mediating backend pattern of
-					RFC 10017 (OAuth 2.0 for Browser-Based Applications).
+					nothing, and never sees your files. The browser stores the refresh token.
 				</li>
 			</ul>
 			<p>
@@ -146,8 +145,8 @@
 			<ul>
 				<li>
 					<strong>Disconnect this device</strong> removes this browser's link to the library. The
-					cloud copy stays. If you use GitHub, use <strong>Sign out of GitHub</strong> in Cloud Sync
-					Settings to remove the GitHub grant from this browser.
+					cloud copy stays. For GitHub, disconnect the team library first. Then choose
+					<strong>Sign out of GitHub</strong> in Cloud Sync Settings to remove the browser's grant.
 				</li>
 				<li>
 					<strong>Manage connected apps</strong> opens your provider's account settings. Remove

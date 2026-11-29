@@ -103,10 +103,11 @@ Keep the client secret window open for step 9; do not save it anywhere else.
 - Settings › OAuth 2 › Redirect URIs: add `https://pixeldoll.app/` and `http://localhost:5199/`.
 - Settings › OAuth 2 › **Allow public clients (Implicit Grant & PKCE)**: Allow.
 - Permissions: tick `account_info.read`, `files.metadata.read`, `files.content.read`, `files.content.write`, then Submit.
+- In the Dropbox App Console, choose **Enable additional users** before testing with the spare account. [Dropbox production approval](https://www.dropbox.com/developers/reference/developer-guide#production-approval)
 
 **13. Hand over** the **App key** (public).
 
-**14. Later:** when the app reaches 50 connected users, Dropbox asks for a production review; apply (free) within 2 weeks.
+**14. Later.** After the app reaches 50 linked users, apply and obtain free production approval within two weeks to keep accepting new sign-ins. [Dropbox production approval](https://www.dropbox.com/developers/reference/developer-guide#production-approval)
 
 ## GitHub App
 
@@ -161,4 +162,7 @@ Each prints a sign-in URL: open it in a private window, sign in with the spare a
 
 ## Before the final release
 
-- Recheck Google's Drive API quota and billing page (https://developers.google.com/workspace/drive/api/guides/limits): charges were "planned ... later in 2026" when the team checked.
+- Finish initializing a disposable Drive destination on one device before connecting the second. If simultaneous setup creates separate folders, download both before reconnecting.
+- Clear site data in a disposable browser profile. Reconnect from the empty Characters library and verify the restored library and version history. Test a missing GitHub library as both a writer and a reader. The writer confirms the named repository before rebuilding. The reader can retry or disconnect.
+- Keep Google Drive on the Standard Tier and check the project's quota dashboard. Google lists Standard Tier as free and gives April 1, 2027 as the Scaled Tier billing start date. [Drive API quotas](https://developers.google.com/workspace/drive/api/guides/quotas)
+- In a disposable Drive destination, upload a test file larger than 5 MiB through the resumable adapter. Interrupt and resume it. Confirm the deployed browser can read the session `Location` and resume `Range` headers. [Drive resumable uploads](https://developers.google.com/workspace/drive/api/guides/manage-uploads#resume-upload)
