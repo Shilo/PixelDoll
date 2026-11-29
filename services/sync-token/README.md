@@ -1,6 +1,6 @@
 # sync-token
 
-The one server-side piece of PixelDoll Cloud Save ([PLAN.md](../../PLAN.md) D31). Google gives browser-only apps no
+The one server-side piece of PixelDoll Cloud Save ([PLAN.md](../../PLAN.md) D34). Google gives browser-only apps no
 refresh token, and exchanging a sign-in code needs the OAuth client secret, which a public web page cannot hold. This
 Cloudflare Worker holds the secret and forwards three calls to Google:
 

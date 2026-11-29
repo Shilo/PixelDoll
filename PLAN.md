@@ -89,7 +89,7 @@ body/gear safety contracts and reviewer agreement are linked from the plan; exis
 
 ## Decisions log
 
-- D1 (2026-10-20): Browser calls PixelLab REST v2 directly with the user's token (CORS verified). No backend, ever (except D31's stateless OAuth token endpoint).
+- D1 (2026-10-20): Browser calls PixelLab REST v2 directly with the user's token (CORS verified). No backend, ever (except D34's stateless OAuth token endpoint).
 - D2 (2026-10-20): ~~Same-canvas edit + local diff extraction~~ — superseded by D3; the diff extractor is a fallback only.
 - D3 (2026-10-21): Item layers come from a chroma mannequin (recolored frozen base) extracted by color key (S2).
 - D4 (2026-10-21): Base generated at 48 px and padded to a 64 px cell (never rescaled); 56 px is an option.

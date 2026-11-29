@@ -14,7 +14,7 @@ primary-source check before it drives a decision. This is not legal advice; sect
   viewer roles, expiring invite links and server-enforced revocation. The same layout maps to a shared GitHub repo or
   shared folder later.
 - Holding user artwork makes the owner a data controller and a host: privacy policy, terms, DMCA agent, EU notice and
-  action, deletion and export. It needs a new decision (draft D32 below) that narrows AGENTS.md's "no server stores user
+  action, deletion and export. It needs a new decision (draft D35 below) that narrows AGENTS.md's "no server stores user
   data" rule for this one opt-in, time-limited service.
 - Naming: rename to **Cloud Sync**, and list the server as a destination named **PixelDoll (preview)**.
 
@@ -135,7 +135,7 @@ with `list/get/put/del` works:
   add **email magic link** later for people with neither (needs a transactional email sender, a new subprocessor).
   Passkeys are a good later addition but need an email for recovery anyway.
 - **Server-side code exchange.** Google web clients need the client secret for the code exchange (decision log 2, item
-  1, `docs/handoff/cloud-save/decisions.md`). Unlike the D31 endpoint, this server is allowed to keep state, so it does
+  1, `docs/handoff/cloud-save/decisions.md`). Unlike the D34 endpoint, this server is allowed to keep state, so it does
   the exchange, reads the verified email from the id token, and keeps no provider tokens beyond sign-in. Request only
   `openid email` from Google and `read:user user:email` from GitHub; never Drive scopes.
 - **Sessions in a browser-only app.** Host the API on a subdomain of the app's own domain (for example
@@ -144,7 +144,7 @@ with `list/get/put/del` works:
   custom header on writes). Fallback if cookies prove fragile on iOS Home Screen apps (unverified): a device-held
   refresh token behind the existing `TokenSource` contract, like Dropbox today. Sessions last 90 days, sliding, listed
   in account settings with "Sign out everywhere".
-- **Relation to D31.** Keep the D31 token Worker (`services/sync-token/`) separate and untouched, so its "stores and logs
+- **Relation to D34.** Keep the D34 token Worker (`services/sync-token/`) separate and untouched, so its "stores and logs
   nothing" promise stays auditable. The new service is its own deployment with its own data. They may share the Google
   OAuth client (another redirect URI) and Cloudflare account. The PixelLab token never goes to either.
 
@@ -194,25 +194,25 @@ with `list/get/put/del` works:
 
 ### Rules that must change
 
-- PLAN.md D1: "No backend, ever (except D31's stateless OAuth token endpoint)."
-- PLAN.md D31: "Everything else stays client-side."
+- PLAN.md D1: "No backend, ever (except D34's stateless OAuth token endpoint)."
+- PLAN.md D34: "Everything else stays client-side."
 - AGENTS.md Rules: "Keep the app client-side ... no server stores user data, artwork, tokens or logs. The sole exception
   is a stateless OAuth endpoint ... add no other server code, route or analytics."
-- Also the "no backend" statements D31 lists in PRODUCT.md, README.md and docs/architecture.md.
+- Also the "no backend" statements D34 lists in PRODUCT.md, README.md and docs/architecture.md.
 
 Draft decision:
 
-> D32 (date, user): narrows D1 and D31 for one opt-in preview service. PixelDoll stays client-side by default: local
+> D35 (date, user): narrows D1 and D34 for one opt-in preview service. PixelDoll stays client-side by default: local
 > IndexedDB is the primary copy and every feature works without an account. Users may opt in to "PixelDoll (preview)"
 > sync, a server run by the maintainer that stores only the files the sync engine writes (character data and artwork),
 > sign-in identity, team membership and usage counters, to sync devices and share libraries with teammates. It never
 > receives PixelLab tokens or other credentials, runs no analytics and keeps request logs only as long as rate limiting
 > needs. It is temporary: it carries a published end date, gives at least 60 days' notice before shutdown, offers
 > one-click moves to Google Drive, Dropbox or a backup file, and deletes all stored data within 30 days after shutdown.
-> The D31 token endpoint stays separate and stateless.
+> The D34 token endpoint stays separate and stateless.
 
 AGENTS.md Rules wording: "Keep the app client-side: PixelLab calls go browser-direct with the user's own token. Server
-code is limited to the D31 stateless OAuth endpoint and the opt-in D32 preview sync service; neither may store
+code is limited to the D34 stateless OAuth endpoint and the opt-in D35 preview sync service; neither may store
 PixelLab tokens or add analytics, and no other server code or route may be added."
 
 ### Cleanest temporary preview
@@ -251,9 +251,9 @@ uses the term).
 
 ## Phased plan (smallest useful first)
 
-1. **Decide and rename (no server).** Owner approves D32 and the rule changes; rename Cloud Save to Cloud Sync. Draft
+1. **Decide and rename (no server).** Owner approves D35 and the rule changes; rename Cloud Save to Cloud Sync. Draft
    privacy policy, terms and shutdown policy; file the DMCA agent before any user content is stored.
-2. **Personal server sync.** New service (separate from the D31 Worker): Google and GitHub sign-in, session cookie on
+2. **Personal server sync.** New service (separate from the D34 Worker): Google and GitHub sign-in, session cookie on
    a `pixeldoll.app` subdomain, per-library `list/get/put/del/destroy`, validation, quotas, account deletion and export.
    Client: a `'pixeldoll'` provider and Connect entry. Engine unchanged. Proves the preview with one user and several
    devices.

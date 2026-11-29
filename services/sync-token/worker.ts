@@ -1,4 +1,4 @@
-// PixelDoll's stateless Google OAuth token endpoint (PLAN.md D31). Google gives browser apps no refresh token, and its
+// PixelDoll's stateless Google OAuth token endpoint (PLAN.md D34). Google gives browser apps no refresh token, and its
 // code exchange needs the client secret, so this Worker adds the secret and forwards three calls to Google. It stores
 // nothing and logs nothing: refresh tokens pass through in transit only.
 

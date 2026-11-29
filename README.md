@@ -22,7 +22,7 @@ consistent, layered, slot-based paperdoll: one base body, N directions, M moves,
 grid and pivot.
 
 Client-side only (Svelte 5 + Vite 8 + TypeScript, no backend). The browser calls the PixelLab REST v2 API directly with your own
-key. The one server piece is optional Cloud Save's stateless Google sign-in helper, which stores nothing (PLAN.md D31).
+key. The one server piece is optional Cloud Save's stateless Google sign-in helper, which stores nothing (PLAN.md D34).
 
 The immersive Studio and its design prototype use [Bronze UI](https://github.com/Shilo/bronze-ui), our MIT theme with native light/dark modes ([component showcase](https://shilo.github.io/bronze-ui/)). It is a versioned dependency in `app/package.json`; application layout and gameplay stay local. The [production design contract](docs/design/production-experience.md) documents the integration.
 

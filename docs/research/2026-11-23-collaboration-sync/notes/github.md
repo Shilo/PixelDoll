@@ -113,7 +113,7 @@ good fit for small exports; one code path is simpler (KISS), so pick REST unless
   payment, LFS is disabled until next month ([Storage and bandwidth](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-storage-and-bandwidth-usage)),
   which a team syncing every 60 s could hit. The batch endpoint (`<repo>.git/info/lfs/objects/batch`) uses custom
   content types, so it needs a preflight; nothing documents CORS for it on github.com, and I expect it is not supported
-  (unverified). Would also need Worker proxying of bulk bytes, which D31 forbids.
+  (unverified). Would also need Worker proxying of bulk bytes, which D34 forbids.
 - **Data branch vs folder vs separate repo.** A default `git clone` fetches every branch, so a `pixeldoll-data` orphan
   branch inside a game repo still makes every clone download all library history (inference from git behavior,
   unverified for GitHub-specific settings). A folder on `main` is worse (pollutes the game's history and diffs).

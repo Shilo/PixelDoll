@@ -3,7 +3,7 @@
 Written 2026-11-22 for an autonomous agent team.
 - **Board card:** [Add cloud sync storage such as Google Drive](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=313269813)
 - **Research it builds on:** [docs/research/2026-11-22-storage-sync/README.md](../research/2026-11-22-storage-sync/README.md). Read its "Update after the owner's review" first.
-- **Policy:** PLAN.md D31 (one stateless OAuth token endpoint is allowed).
+- **Policy:** PLAN.md D34 (one stateless OAuth token endpoint is allowed).
 
 This plan says what to build and how. It is not a set of facts: every claim in it, including the research, must be re-verified by the team before code depends on it (section 4).
 
@@ -30,7 +30,7 @@ Providers:
 
 | Provider | v1? | Notes |
 | --- | --- | --- |
-| Google Drive | **Yes, first** | Uses the D31 token endpoint so users stay signed in |
+| Google Drive | **Yes, first** | Uses the D34 token endpoint so users stay signed in |
 | Dropbox | **Yes, second** | Browser PKCE with refresh tokens, no endpoint needed |
 | OneDrive (Microsoft's free 5 GB) | Deferred | Browser refresh tokens last 24 h (silent full-page redirect daily); work and school accounts often need publisher verification |
 | iCloud | Deferred, likely never | CloudKit JS requires the paid Apple Developer Program ($99/yr), against the $0 rule. Re-verify; record the finding. |
@@ -184,7 +184,7 @@ app/src/lib/sync/                 self-contained, imports nothing from studio/, 
   pixeldoll.ts                    the ONLY PixelDoll-specific file: allow-list, field stripping, merge policy,
                                   manifest validation, pixel-hash verification, apply-through-db.ts adapter
 app/src/studio/CloudSaveSettings.svelte   lazily loaded Settings section (SettingsSection 'cloud')
-services/sync-token/              the D31 token endpoint (outside app/, so it never ships in the app bundle)
+services/sync-token/              the D34 token endpoint (outside app/, so it never ships in the app bundle)
   worker.ts                       ~30-60 lines: POST /exchange, POST /refresh; Origin allow-list; no storage, no console calls
   worker.test.ts                  run by app's Vitest (add the path to its include) with a mocked Google token
                                   endpoint, so CI covers it; no workerd needed. Add services/** to pages.yml paths.
@@ -354,7 +354,7 @@ A phase is done only when its acceptance criteria pass and no review finding is 
   - user guide section
   - docs/known-issues.md entries for accepted limits
   - architecture notes
-  - D31 follow-up: update the "no backend" statements in PRODUCT.md, README.md and docs/architecture.md.
+  - D34 follow-up: update the "no backend" statements in PRODUCT.md, README.md and docs/architecture.md.
 - **CSP:** add `connect-src` entries for www.googleapis.com, oauth2.googleapis.com, api.dropboxapi.com, content.dropboxapi.com and the endpoint origin.
 - **Agent dev wiring:**
   - Mirror docs/handoff/agent-dev-token-handling.md: the agent dev server reads test refresh tokens from the repo-root `.env` (`GOOGLE_SYNC_TEST_REFRESH_TOKEN`, `DROPBOX_SYNC_TEST_REFRESH_TOKEN`) and injects them into `pixeldoll-sync` through a dev-only hook.

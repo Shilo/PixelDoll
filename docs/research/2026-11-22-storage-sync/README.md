@@ -57,7 +57,7 @@ Cost: about 40,000 requests a day at 10,000 users, against a free limit of 100,0
 - Build it as a self-contained folder (`core/`, `providers/`, `auth/`) with no imports from the Studio.
 - Extract it when a second app needs it, someone outside asks for it, or it has been stable with real users for a couple of months.
 
-**Owner decision (2026-11-22):** the stateless token endpoint is approved. AGENTS.md now allows it as the only server piece (PLAN.md D31).
+**Owner decision (2026-11-22):** the stateless token endpoint is approved. AGENTS.md now allows it as the only server piece (PLAN.md D34).
 
 ### What the owner sets up (one time, free)
 
@@ -602,7 +602,7 @@ Cross-review: [notes/cross-review.md](notes/cross-review.md).
 
 ## Decisions for the owner
 
-1. **Amend the "never add a backend" rule:** approved 2026-11-22 (AGENTS.md, PLAN.md D31).
+1. **Amend the "never add a backend" rule:** approved 2026-11-22 (AGENTS.md, PLAN.md D34).
 2. **Token storage:** decided. Refresh tokens stay on the device in IndexedDB, unencrypted like the PixelLab key, and are never synced or broadcast. The owner rejected signing in every visit.
 3. **OAuth app registration** for Google, and later Dropbox: a Google Cloud project with a Web client and published consent screen, a Dropbox app, and spare test accounts. Only the owner can create these. They are free, and the sign-in spike is blocked until they exist.
 4. **Stable ids migration:** under the no-backward-compatibility rule, old characters could simply be re-saved with random item ids, or the conversion could happen at first sync.

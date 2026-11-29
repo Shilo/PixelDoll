@@ -43,7 +43,7 @@ What keeps the owner out of hosting:
 - **Destinations the user owns: their own Google Drive, Dropbox or GitHub.**
   - Files go straight from the browser to the user's own account.
   - The provider hosts the files and handles abuse under its own terms.
-- **The D31 token Worker stays as it is.** It only passes sign-in tokens through and stores nothing.
+- **The D34 token Worker stays as it is.** It only passes sign-in tokens through and stores nothing.
 
 The owner leans toward only user-owned destinations (Google Drive, Dropbox, GitHub, OneDrive and similar) for this
 reason.
@@ -104,7 +104,7 @@ store images.
 
 | Option                               | How it works                                                                                                                                                          | Cost and catch                                                                                                                                                                                                                                         |
 | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Shared GitHub repo (recommended)** | The team shares one library repo; GitHub controls who can read or edit. Batched commits; teammates see changes within about a minute through the client's own checks. | Free for the owner. The only server piece is the D31 token Worker, which stores nothing. Details in [section 3](#3-github).                                                                                                                            |
+| **Shared GitHub repo (recommended)** | The team shares one library repo; GitHub controls who can read or edit. Batched commits; teammates see changes within about a minute through the client's own checks. | Free for the owner. The only server piece is the D34 token Worker, which stores nothing. Details in [section 3](#3-github).                                                                                                                            |
 | Shared Dropbox folder                | Teammates add one shared folder to their Dropbox.                                                                                                                     | $0, with a free production review at 50 users. The app needs full-Dropbox access instead of an app folder, because app folders cannot be shared.                                                                                                       |
 | Shared Google Drive folder           | One teammate shares a folder with the others.                                                                                                                         | The current `drive.file` access cannot see files teammates add. Broader access is a restricted scope that needs a paid yearly security assessment. A Picker workaround reportedly does not cover files created by others (forum evidence, unverified). |
 | Shared OneDrive folder               | Same idea as Drive.                                                                                                                                                   | Likely needs broader Microsoft Graph access. Unverified.                                                                                                                                                                                               |
@@ -166,7 +166,7 @@ the full library. If fixed cost matters more than speed and zero ops, choose Het
 2. **Change ping.** After a heads-file write, the library's Durable Object pings connected members, who run the existing
    sync. For this provider the save delay drops from 3 s to 1 s. Polling stays as the fallback.
 3. **Accounts.** Sign in with Google or GitHub, with an HttpOnly session cookie on a `pixeldoll.app` subdomain.
-   There are no passwords. The D31 token Worker stays separate and stateless.
+   There are no passwords. The D34 token Worker stays separate and stateless.
 4. **Teams.** Each library is its own local database, and one library is active at a time.
    - Roles are owner, editor and viewer. Viewers sync read-only.
    - Invite links expire.
@@ -195,8 +195,8 @@ These are not legal advice. Details are in [notes/server-design.md](notes/server
 - Account deletion and export on request (GDPR and CCPA).
 - A DMCA agent registration (about $6 every 3 years), EU notice-and-action, and the duty to report child sexual abuse
   material, because shared content is user content.
-- **Proposed decision D32:** an opt-in PixelDoll server may store the libraries of users who choose it. The app stays
-  client-side by default, and nothing is stored for anyone who does not opt in. This narrows D1, D31 and the
+- **Proposed decision D35:** an opt-in PixelDoll server may store the libraries of users who choose it. The app stays
+  client-side by default, and nothing is stored for anyone who does not opt in. This narrows D1, D34 and the
   AGENTS.md rule "no server stores user data". Draft wording is in the server-design notes.
 
 ## 3. GitHub
@@ -205,7 +205,7 @@ These are not legal advice. Details are in [notes/server-design.md](notes/server
 
 1. **GitHub App.** It asks only for Contents read and write, on repos the owner selects. A collaborator signs in and
    installs nothing, but the app must be installed on the repo owner's account or organization.
-2. **Token Worker.** Token exchange and refresh go through the D31 Worker. GitHub's token endpoint needs the client
+2. **Token Worker.** Token exchange and refresh go through the D34 Worker. GitHub's token endpoint needs the client
    secret and has no CORS. Users sign in once, and refresh is automatic for about 6 months between uses.
 3. **Separate library repo** (for example `my-game-pixeldoll`). Keeping it out of the game repo stops sync history from
    bloating every clone of the game. Git LFS is skipped: it has a bandwidth quota, and browser support is unverified.

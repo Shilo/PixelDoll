@@ -4,7 +4,7 @@ Checked 2026-11-23. Prices are USD unless marked EUR, excluding tax. "Unverified
 
 Scope: an opt-in, explicitly temporary third sync target next to Google Drive and Dropbox, on the owner's account, that also supports shared team libraries with near real-time updates. The remote layout stays the current dumb file store (`packs/`, `objects/`, `revs/`, `devices/`, list/get/put/delete), see [cloud-save.md](../../../architecture/cloud-save.md) and [storage-sync README](../../2026-11-22-storage-sync/README.md).
 
-Policy note: AGENTS.md and PLAN.md D31 allow only the stateless OAuth endpoint. Any option here stores user artwork on the owner's server, so it needs the owner's explicit amendment of that rule first.
+Policy note: AGENTS.md and PLAN.md D34 allow only the stateless OAuth endpoint. Any option here stores user artwork on the owner's server, so it needs the owner's explicit amendment of that rule first.
 
 ## 1. Candidates
 

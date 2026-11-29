@@ -1,5 +1,5 @@
 // Sign-in for both cloud providers: a full-page redirect with PKCE, the code exchange, access-token refresh and revoke.
-// Google gives browser apps no refresh token, so its exchange, refresh and revoke go through the D31 token endpoint,
+// Google gives browser apps no refresh token, so its exchange, refresh and revoke go through the D34 token endpoint,
 // which holds the client secret. Dropbox issues refresh tokens to PKCE clients directly. Refresh tokens are returned to
 // the caller to store; access tokens stay in memory.
 import { SYNC_CONFIG, redirectUri } from '../config.ts';
