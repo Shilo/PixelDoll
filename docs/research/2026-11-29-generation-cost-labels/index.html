@@ -29,7 +29,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Lucide Sparkles from @lucide/svelte 1.81.0
+Lucide Sparkles, Coins and Ticket from @lucide/svelte 1.81.0
 
 ISC License
 
@@ -327,9 +327,16 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
       }
       .cost svg {
         display: inline;
-        width: 1em;
-        height: 1em;
+        width: 1rem;
+        height: 1rem;
         vertical-align: -0.13em;
+      }
+      .icon-amount {
+        white-space: nowrap;
+      }
+      .allowance:not(:last-child) {
+        padding-bottom: 12px;
+        border-bottom: 1px solid var(--bu-line);
       }
       .purchase {
         display: flex;
@@ -340,6 +347,10 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
         row-gap: 3px;
         font-weight: 600;
         text-align: center;
+      }
+      .purchase > span {
+        min-inline-size: 0;
+        overflow-wrap: anywhere;
       }
       .receipt {
         margin-top: 14px;
@@ -374,6 +385,10 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
         }
         .controls label {
           flex: 1 0 42%;
+          min-width: 0;
+        }
+        .controls label:nth-child(-n + 2) {
+          flex-basis: 100%;
         }
         .controls select {
           width: 100%;
@@ -386,7 +401,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <main>
       <header>
         <div>
-          <h1>Generation cost labels</h1>
+          <h1 id="page-title">Generation cost labels</h1>
           <p class="bu-small bu-muted">Sample costs. No requests are sent.</p>
         </div>
         <button class="bu-btn" id="theme" type="button">Use light theme</button>
@@ -396,10 +411,6 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
           >Variant
           <select class="bu-select" id="variant">
             <option value="all">Compare all</option>
-            <option value="short">A</option>
-            <option value="word">B</option>
-            <option value="icon">C</option>
-            <option value="both">D</option>
           </select>
         </label>
         <label
@@ -433,6 +444,15 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
             <option value="narrow">320 px</option>
           </select>
         </label>
+        <label
+          >Allowance example
+          <select class="bu-select" id="allowance">
+            <option value="off">Hidden</option>
+            <option value="available">120 remaining</option>
+            <option value="zero">Zero remaining</option>
+            <option value="unknown">Unavailable</option>
+          </select>
+        </label>
       </div>
       <section class="simulation" aria-labelledby="scope">
         <div class="scope">
@@ -452,10 +472,38 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
       </section>
     </main>
     <script>
-      // Lucide Sparkles, from @lucide/svelte v1.81.0 (ISC).
+      // Stock artwork from @lucide/svelte v1.81.0 (ISC). The single coin is a research drawing.
       const sparkles =
-        '<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4M22 4h-4"/><circle cx="4" cy="20" r="2"/></svg>';
-      const variants = { short: "A", word: "B", icon: "C", both: "D" };
+        '<path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4M22 4h-4"/><circle cx="4" cy="20" r="2"/>';
+      const coin =
+        '<circle cx="12" cy="12" r="9.5"/><path d="M8 8a5.7 5.7 0 0 0 0 8"/>';
+      const variants = {
+        short: { label: "A · Abbreviation", unit: "short" },
+        word: { label: "B · Full unit", unit: "full" },
+        icon: { label: "C · Sparkles", glyph: sparkles },
+        both: { label: "D · Sparkles + unit", glyph: sparkles, unit: "full" },
+        coin: { label: "E · Single coin", glyph: coin },
+        coins: {
+          label: "F · Lucide Coins",
+          glyph:
+            '<path d="M13.744 17.736a6 6 0 1 1-7.48-7.48"/><path d="M15 6h1v4"/><path d="m6.134 14.768.866-.5 2 3.464"/><circle cx="16" cy="8" r="6"/>',
+        },
+        ticket: {
+          label: "G · Lucide Ticket",
+          glyph:
+            '<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/>',
+        },
+        "coin-word": {
+          label: "H · Single coin + unit",
+          glyph: coin,
+          unit: "full",
+        },
+      };
+      const allowances = {
+        available: { gens: 120 },
+        zero: { gens: 0 },
+        unknown: { text: "Unavailable" },
+      };
       const scenarios = {
         exact: { estimate: { gens: 10 }, receipt: { gens: 10 } },
         range: { estimate: { gens: 10, max: 15 }, receipt: { gens: 12.5 } },
@@ -511,29 +559,47 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
       const scenario = document.querySelector("#scenario");
       const locale = document.querySelector("#locale");
       const layout = document.querySelector("#layout");
+      const allowance = document.querySelector("#allowance");
       const theme = document.querySelector("#theme");
       const comparison = document.querySelector("#comparison");
       const announcement = document.querySelector("#announcement");
       const simulation = document.querySelector(".simulation");
       const params = new URLSearchParams(location.search);
+      const task = params.has("task");
+      const allowanceTask = params.get("task") === "allowance";
       const stages = {};
 
-      for (const control of [variant, scenario, locale, layout]) {
+      for (const [style, { label }] of Object.entries(variants)) {
+        variant.add(new Option(label, style));
+      }
+      for (const control of [variant, scenario, locale, layout, allowance]) {
         const initial = params.get(control.id);
         if (
           Array.from(control.options).some((option) => option.value === initial)
         )
           control.value = initial;
       }
-      if (params.has("receipt")) {
-        for (const style of Object.keys(variants)) stages[style] = "receipt";
-      }
-      if (params.has("task")) {
-        if (variant.value === "all") variant.value = "short";
-        document.title = "New head item · PixelDoll";
-        document.querySelector("h1").textContent = "New head item";
+      if (task) {
+        if (variant.value === "all")
+          variant.value = allowanceTask ? "word" : "short";
+        allowance.value = allowanceTask
+          ? allowance.value === "off"
+            ? "available"
+            : allowance.value
+          : "off";
+        const title = allowanceTask ? "PixelLab account" : "New head item";
+        document.title = title + " · PixelDoll";
+        document.querySelector("#page-title").textContent = title;
         document.querySelector(".controls").hidden = true;
         theme.hidden = true;
+        if (allowanceTask) {
+          simulation.setAttribute("aria-labelledby", "page-title");
+          simulation.querySelector(".scope").hidden = true;
+        }
+      } else if (params.has("receipt")) {
+        for (const style of Object.keys(variants)) stages[style] = "receipt";
+      } else if (scenario.value === "connect" && params.has("connect")) {
+        for (const style of Object.keys(variants)) stages[style] = "connect";
       }
 
       function setTheme(next) {
@@ -542,7 +608,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
           next === "light" ? "Use dark theme" : "Use light theme";
       }
 
-      function costMarkup(cost, style) {
+      function costMarkup(cost, style, labeled = false) {
         if (cost.text) return `<span class="cost">${cost.text}</span>`;
         const number = new Intl.NumberFormat(locale.value, {
           maximumFractionDigits: 2,
@@ -582,13 +648,15 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
         const commonEnd = cost.after ?? "";
         let parts = units;
         if (units) {
-          if (style === "icon" || style === "both")
-            parts += unitSpace + sparkles;
-          if (style === "icon") {
-            parts += ` <span class="bu-sr">${unitMarkup(fullUnit)}</span>`;
-          } else {
-            parts +=
-              unitSpace + unitMarkup(style === "short" ? shortUnit : fullUnit);
+          const { glyph, unit } = variants[style];
+          if (glyph) {
+            parts = `<span class="icon-amount">${parts} <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${glyph}</svg></span>`;
+          }
+          // The visible term of the allowance row supplies the unit.
+          if (!labeled) {
+            parts += unit
+              ? unitSpace + unitMarkup(unit === "short" ? shortUnit : fullUnit)
+              : ` <span class="bu-sr">${unitMarkup(fullUnit)}</span>`;
           }
         }
         const amount =
@@ -599,6 +667,16 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
       }
 
       function renderSample(style, sample) {
+        const remaining = allowances[allowance.value];
+        const allowanceRow = !remaining
+          ? ""
+          : `
+					<dl class="allowance">
+						<dt>Generations remaining</dt>
+						<dd>${costMarkup(remaining, style, true)}</dd>
+					</dl>`;
+        if (allowanceTask) return `<div class="sample">${allowanceRow}</div>`;
+
         const stage = stages[style] ?? "review";
         const action = sample.action ?? "Generate helmet";
         const estimateContext = sample.action
@@ -621,14 +699,15 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 						<button type="button" class="bu-btn cancel" data-variant="quiet" data-cancel>Cancel</button>
 					</div>`
             : button(action);
-        return `<article class="sample" data-style="${style}" aria-labelledby="variant-${style}">
-					<h2 class="variant" id="variant-${style}">Variant ${variants[style]}</h2>
+        return `<article class="sample" data-style="${style}" ${task ? 'aria-label="Cost details"' : `aria-labelledby="variant-${style}"`}>
+					${task ? "" : `<h2 class="variant" id="variant-${style}">${variants[style].label}</h2>`}
+					${allowanceRow}
 					<dl>
 						<dt>${sample.action ? "Cost" : "Estimated cost"}</dt>
 						<dd>${costMarkup(sample.estimate, style)}</dd>
 						${sample.delta ? `<dd class="baseline bu-small">${costMarkup(sample.delta, style)}</dd>` : ""}
 					</dl>
-					${sample.note ? `<p class="billing-note bu-small bu-muted">${sample.note}</p>` : ""}
+					${!task && sample.note ? `<p class="billing-note bu-small bu-muted">${sample.note}</p>` : ""}
 					${connect}
 					<section class="receipt" aria-label="Activity">
 						<h3>Activity</h3>
@@ -685,7 +764,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
         announcement.textContent = "";
         render();
       });
-      for (const control of [variant, locale, layout])
+      for (const control of [variant, locale, layout, allowance])
         control.addEventListener("change", render);
       theme.addEventListener("click", () => {
         setTheme(
