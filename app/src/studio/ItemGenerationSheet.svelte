@@ -28,9 +28,9 @@
 	const manifest = $derived(project?.manifest);
 	const name = $derived(displayMove(clipId, manifest?.rig.animations ?? []));
 	let selected = $state<string[]>(initialItems);
-	const recommended = $derived(currentItemDrawing());
+	const savedDrawing = $derived(currentItemDrawing());
 	let picked = $state<ItemDrawing>();
-	const choice = $derived(picked ?? recommended);
+	const choice = $derived(picked ?? savedDrawing);
 	let overrides = $state<Partial<Record<string, ItemDrawing>>>({});
 	let list = $state<HTMLDivElement>();
 	const busyFor = (itemId: string) =>
@@ -126,7 +126,6 @@
 		{#if available}
 			<ItemFitPicker
 				value={choice}
-				{recommended}
 				rows={quoteRows(rows, selected)}
 				disabled={!!ui.waitingForTab}
 				onpick={(value) => {
@@ -139,7 +138,6 @@
 				{project}
 				{rows}
 				{choice}
-				{recommended}
 				{overrides}
 				onpick={(id, value) => (overrides[id] = value)}
 				bind:selected

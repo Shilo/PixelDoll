@@ -83,9 +83,9 @@
 	let acceptedInput = $state<string>();
 	let error = $state<unknown>();
 	let selected = $state<string[]>([]);
-	const recommended = $derived(currentItemDrawing());
+	const savedDrawing = $derived(currentItemDrawing());
 	let picked = $state<ItemDrawing>();
-	const choice = $derived(picked ?? recommended);
+	const choice = $derived(picked ?? savedDrawing);
 	let overrides = $state<Partial<Record<string, ItemDrawing>>>({});
 	let itemList = $state<HTMLDivElement>();
 	const currentImage = $derived.by(() => {
@@ -332,7 +332,6 @@
 		<p class="muted small checkpoint-note">{t('moveSheet.checkpoint.chooseFor', { move: name })}</p>
 		<ItemFitPicker
 			value={choice}
-			{recommended}
 			rows={quoteRows(equipment, selected)}
 			disabled={busy || !!ui.waitingForTab}
 			onpick={(value) => {
@@ -344,7 +343,6 @@
 				{project}
 				rows={equipment}
 				{choice}
-				{recommended}
 				{overrides}
 				onpick={(id, value) => (overrides[id] = value)}
 				bind:selected

@@ -273,9 +273,9 @@
 	const pendingMoveIds = $derived(
 		m && it ? [...new Set(pendingMoves(doc.id, it.id).map((spec) => spec.id))] : []
 	);
-	const recommended = $derived(currentItemDrawing());
+	const savedDrawing = $derived(currentItemDrawing());
 	let picked = $state<ItemDrawing>();
-	const choice = $derived(picked ?? recommended);
+	const choice = $derived(picked ?? savedDrawing);
 	let overrides = $state<Partial<Record<string, ItemDrawing>>>({});
 	const fitsByMove = $derived.by(() => {
 		if (!m || !it || isDemo()) return [];
@@ -1037,7 +1037,6 @@
 							{#if fitsByMove.length && !copyOffer}
 								<ItemFitPicker
 									value={choice}
-									{recommended}
 									rows={fitsByMove
 										.filter(({ id }) => !selected.length || selected.includes(id))
 										.map(({ id, fits }) => ({ name: displayMove(id, moveRefs), fits }))}
@@ -1125,7 +1124,6 @@
 										<div class="clip-method">
 											<ItemFitPicker
 												value={method}
-												{recommended}
 												rows={[{ name: clip.name, fits }]}
 												label={clip.name}
 												triggerText={fitPriceLabel(offer ?? null, method)}

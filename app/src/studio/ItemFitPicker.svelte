@@ -9,7 +9,6 @@
 
 	let {
 		value,
-		recommended,
 		rows,
 		onpick,
 		label,
@@ -17,7 +16,6 @@
 		disabled
 	}: {
 		value: ItemDrawing;
-		recommended: ItemDrawing;
 		rows: FitRow[];
 		onpick: (choice: ItemDrawing) => void;
 		label?: string;
@@ -57,7 +55,6 @@
 	picker="itemMove"
 	{id}
 	{value}
-	{recommended}
 	{label}
 	{triggerText}
 	{prices}

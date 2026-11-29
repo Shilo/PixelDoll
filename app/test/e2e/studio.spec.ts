@@ -1184,6 +1184,17 @@ test('Settings saves creation choices across reload and resets them by scope', a
 			await page.locator(`.model-menu:popover-open [role=menuitemradio][value="${value}"]`).click();
 		} else await control.selectOption(value);
 	}
+	// A saved default is preselected, but Recommended stays on the app's own pick, listed first.
+	await (await controlAt('Move', 'item-drawing')).click();
+	const drawingRows = page.locator('.model-menu:popover-open [role=menuitemradio]');
+	await expect(drawingRows.first()).toHaveAttribute('value', 'skeleton');
+	await expect(drawingRows.first()).toHaveAccessibleName(/, Recommended$/);
+	await expect(drawingRows.filter({ hasText: 'Recommended' })).toHaveCount(1);
+	await expect(drawingRows.and(page.locator('[aria-checked="true"]'))).toHaveAttribute(
+		'value',
+		'sheet'
+	);
+	await page.keyboard.press('Escape');
 	const suggestions = (tab = page) =>
 		sheet(tab).getByRole('region', { name: 'Prompt suggestions', exact: true });
 	const titles = (tab = page) => suggestions(tab).getByRole('textbox', { name: /^Title: \d+$/ });

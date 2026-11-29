@@ -26,7 +26,6 @@
 		prices,
 		unavailable,
 		cautions,
-		recommended,
 		triggerText,
 		resolved,
 		planned,
@@ -49,8 +48,6 @@
 		unavailable?: Partial<Record<Id, string>>;
 		/** Choices the draft does not fit yet, with what to change; they stay selectable so the draft can be fixed after. */
 		cautions?: Partial<Record<Id, string>>;
-		/** Overrides the catalog's Recommended choice (e.g. a saved default): that option is marked and listed first. */
-		recommended?: Id;
 		/** A compact trigger (e.g. one row's method and price): shown instead of the use and model, with no tip below. */
 		triggerText?: string;
 		/** The method an Automatic item plan resolves to, named instead of "Automatic". */
@@ -73,14 +70,8 @@
 	const menuId = $props.id();
 	let menu: HTMLDivElement;
 	let expanded = $state(false);
-	const options = $derived.by(() => {
-		const all = PICKERS[picker].options;
-		if (recommended === undefined) return all;
-		const first = all.find((option) => option.id === recommended);
-		return first ? [first, ...all.filter((option) => option !== first)] : all;
-	});
-	const isRecommended = (option: (typeof options)[number]) =>
-		recommended === undefined ? !!option.recommended : option.id === recommended;
+	// The catalog lists its Recommended choice first; a saved default is only preselected, never re-badged.
+	const options = $derived(PICKERS[picker].options);
 	const name = $derived(label ?? t(PICKERS[picker].title));
 	const current = $derived(pickerOption(picker, value));
 	const showTip = $derived(!!current && !triggerText);
@@ -186,7 +177,7 @@
 					t(option.label),
 					modelOf(option),
 					price,
-					isRecommended(option) ? t('modelPicker.recommended') : '',
+					option.recommended ? t('modelPicker.recommended') : '',
 					low ? t('modelPicker.lowestCost') : ''
 				]
 					.filter(Boolean)
@@ -205,8 +196,7 @@
 				>
 				<span class="row-use" aria-hidden="true">{t(option.label)}</span>
 				<span class="row-badges" aria-hidden="true"
-					>{#if isRecommended(option)}<span class="badge accent"
-							>{t('modelPicker.recommended')}</span
+					>{#if option.recommended}<span class="badge accent">{t('modelPicker.recommended')}</span
 						>{/if}{#if low}<span class="badge clean">{t('modelPicker.lowestCost')}</span>{/if}</span
 				>
 				<span class="row-model" aria-hidden="true">{modelOf(option)}</span>

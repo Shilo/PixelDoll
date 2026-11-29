@@ -36,7 +36,6 @@
 		disabled = false,
 		label,
 		choice,
-		recommended,
 		overrides,
 		onpick,
 		list = $bindable()
@@ -47,7 +46,6 @@
 		disabled?: boolean;
 		label: string;
 		choice: ItemDrawing;
-		recommended: ItemDrawing;
 		overrides: Partial<Record<string, ItemDrawing>>;
 		onpick: (item: string, choice: ItemDrawing) => void;
 		list?: HTMLDivElement;
@@ -95,7 +93,6 @@
 				{#if fits && Object.values(fits).some((fit) => fit?.specs.length)}
 					<ItemFitPicker
 						value={method}
-						{recommended}
 						rows={[{ name: item.name, fits }]}
 						label={item.name}
 						triggerText={fitPriceLabel(offer, method)}

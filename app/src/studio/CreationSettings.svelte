@@ -258,7 +258,6 @@
 				id={inputId}
 				label={t('modelPicker.itemMoveSettingsTitle')}
 				value={move.itemDrawing}
-				recommended={move.itemDrawing}
 				prices={varies('itemMove')}
 				onpick={(next) => change('moves', { itemDrawing: next })}
 			/>
