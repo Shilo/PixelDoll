@@ -186,16 +186,9 @@ export async function setupPlan(
 	}
 	for (const { id, mirrorOf: source } of rig.directions) {
 		if (rest[id] || !source || source !== mirrorPartner(id)) continue;
-		const reference = rig.rest?.[source],
-			image = reference && p.images.get(reference.image);
-		if (
-			image &&
-			reference &&
-			!reference.registrationOnly &&
-			hasAll(reference.keypoints) &&
-			opaqueBox(image)
-		)
-			rest[id] = flipH(image);
+		// Registration takes images. The drawn view's joints are measured once and the mirror follows it.
+		const image = rest[source];
+		if (image && !rig.rest?.[source]?.registrationOnly) rest[id] = flipH(image);
 	}
 	const registrationDirections = DIRECTIONS.every((d) => rest[d]) ? 8 : 4;
 	const required =

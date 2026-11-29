@@ -1,4 +1,6 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from 'vitest';
+import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { readCharacterZip } from '../../src/lib/store/import.ts';
@@ -582,6 +584,16 @@ test('repair keeps saved reference pixels and declares them fixed for compatible
 	const repair = await setupPlan(p, 'blink');
 	expect(repair.fixedRest).toBe(true);
 	expect(repair.rest.south).toEqual(changed);
+});
+
+test('the bundled demo can register its mirrored west without buying a separate joint check', async () => {
+	const project = await loadFixture((path) =>
+		readFile(new URL(`../../public/fixtures/s2/${path}`, import.meta.url))
+	);
+	const plan = await setupPlan(project, 'walk');
+	expect(plan.registrationDirections).toBe(4);
+	expect(plan.rest.west).toEqual(flipH(plan.rest.east!));
+	expect(plan.frames.has(await cellHash(plan.rest.west!))).toBe(false);
 });
 
 test('rig repair can register a missing mirrored cardinal from measured standing artwork', async () => {

@@ -345,7 +345,7 @@ test('eight original views and every horizontal mirror preserve the intended pix
 	}
 });
 
-test('pose registration uses the original standing views, not generated mirrors', async () => {
+test('pose registration prefers original standing views and fills a missing west with its configured mirror', async () => {
 	const entries = [
 		{ name: 'metadata.json', data: enc.encode(JSON.stringify({ name: 'Test hero' })) },
 		...(await Promise.all(
@@ -366,9 +366,12 @@ test('pose registration uses the original standing views, not generated mirrors'
 	expectPixels(setup.rest.west, cellImg(full.project, layer, 'default', 'west', 0));
 	expectPixels(setup.rest.north, cellImg(full.project, layer, 'default', 'north', 0));
 	const partial = await readCharacterZip(await zip(entries.slice(0, -1)));
-	await expect(
-		setupPlan(await configureImportedDirections(partial.project, [...directions]))
-	).rejects.toThrow('Import the missing rotations');
+	const mirrored = await setupPlan(
+		await configureImportedDirections(partial.project, [...directions])
+	);
+	expect(mirrored.registrationDirections).toBe(4);
+	expectPixels(mirrored.rest.west, flipH(mirrored.rest.east!));
+	expectPixels(mirrored.rest.north, setup.rest.north!);
 });
 
 test('removing saved directions prunes fitted equipment but never changes retained pixels or rehabilitates stale fits', async () => {
