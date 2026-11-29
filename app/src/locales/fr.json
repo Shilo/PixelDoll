@@ -156,15 +156,7 @@
 		"storageUnavailable": "Le stockage du navigateur est indisponible. Ces choix ne peuvent pas être enregistrés.",
 		"saveFailed": "Impossible d’enregistrer ce choix. Réessayez.",
 		"incompatible": "Choisissez Automatique ou un nombre d’images compatible avec le nouveau modèle.",
-		"framesHelp": "Le nombre d’images disponible dépend de la taille du canevas du personnage.",
-		"methodHelp": "Utilise {pose} si possible. Sinon, utilise {edit}.",
-		"itemDrawing": "Objets dans les animations",
-		"itemDrawingHelp": "Dessiner sur les images de l’animation ajuste les objets à son propre dessin. Poser un corps séparé anime les objets à part, ils peuvent donc se décaler de quelques pixels. Dessiner toutes les vues d’un coup coûte plus que poser un corps et moins que dessiner sur les images, et vous vérifiez le résultat avant son enregistrement. Cela convient aux objets portés sur des personnages à quatre directions de 80 à 128 px ; les autres objets sont dessinés sur les images, et les objets tenus sont posés.",
-		"itemDrawings": {
-			"anchor": "Dessiner sur les images",
-			"skeleton": "Poser un corps séparé",
-			"sheet": "Dessiner toutes les vues d’un coup"
-		}
+		"framesHelp": "Le nombre d’images disponible dépend de la taille du canevas du personnage."
 	},
 	"settings": {
 		"mountPreviewPlay": "Lire l’aperçu de la monture",
@@ -854,7 +846,6 @@
 		"missingFrames": "{names} : images manquantes pour {move}",
 		"missingFrameViews": "{names} : images manquantes pour {move} (direction : {direction})",
 		"making": "Création…",
-		"makeMissingViews": "Générer les vues manquantes",
 		"estimate": {
 			"one": "~{n} génération",
 			"other": "~{n} générations"
@@ -2128,6 +2119,7 @@
 		"cleared": "Effacé : {jobs}. Les tâches encore utilisées par vos brouillons, une création ou une animation en cours sont conservées.",
 		"clearedWithImages": "Effacé : {jobs} et {images}. Les tâches encore utilisées par vos brouillons, une création ou une animation en cours sont conservées.",
 		"findingJoints": "Recherche des articulations",
+		"findingJointsFor": "Recherche des articulations : {name}",
 		"titleItemCall": "{name} : requête {index} sur {total}",
 		"titleItemView": "{item} : {move}, {direction}",
 		"titleSetup": "{name} : configuration du personnage",
@@ -2167,6 +2159,7 @@
 		"stopLabel": "Arrêter {job}",
 		"stop": "Arrêter",
 		"waiting": "En attente",
+		"waitingForReview": "Attend que vous vérifiiez {name}",
 		"retryIn": "nouvel essai dans {seconds} s",
 		"needsKey": "nécessite votre clé",
 		"recent": "Récent",
@@ -2533,7 +2526,7 @@
 				"bodyStep": "Choisissez une taille de corps par pas de {step} px ({min}, {next}, …, {max}).",
 				"frameRange": "Le cadre doit être compris entre {min} et 256 pixels entiers.",
 				"seed": "La seed doit être un entier positif ou nul, dans la plage des entiers représentables sans perte de précision.",
-				"promptRequired": "Saisissez un prompt de personnage.",
+				"promptRequired": "Décrivez votre personnage.",
 				"promptLength": "Le prompt complet doit faire 2 000 caractères au maximum.",
 				"frameRoom": "Un cadre de {frame} px laisse moins de place que {min} px autour d’un corps de {body} px. Certaines parties du personnage risquent de ne pas tenir."
 			}
@@ -2582,24 +2575,6 @@
 				"diagonal": "Diagonales · 4",
 				"side": "Défilement horizontal · 2",
 				"unique": "8 vues distinctes"
-			},
-			"models": {
-				"v3": {
-					"label": "V3",
-					"help": "Proportions équilibrées."
-				},
-				"standard": {
-					"label": "Standard",
-					"help": "Dessine huit vues à partir d’un gabarit ou de votre sprite de face."
-				},
-				"pro": {
-					"label": "Pro",
-					"help": "Suit le prompt de plus près, mais coûte plusieurs fois plus cher que le modèle par défaut."
-				},
-				"proFlash": {
-					"label": "Pro Flash",
-					"help": "Style chibi, avec une grande tête et des jambes courtes, pour environ trois fois le coût du modèle par défaut."
-				}
 			},
 			"outlines": {
 				"default": "Par défaut (noir)"
@@ -2664,11 +2639,9 @@
 			"directionsHelp": "Choisissez les vues à conserver et à animer. V3 crée d’abord les huit vues d’origine. Un bouton miroir reprend la vue opposée sur l’axe horizontal. S’il est bleu, la vue est en miroir et les mains y sont inversées : une épée en main principale apparaît dans la main gauche. Le préréglage « 8 vues distinctes » garde les objets dans la même main. Pour rétablir le visuel d’origine d’une vue, désactivez son bouton miroir. Pour garder une seule direction, choisissez « Défilement horizontal · 2 » et désactivez la direction ouest.",
 			"directionPresets": "Préréglages de directions",
 			"facingDirections": "Orientations",
-			"model": "Modèle",
 			"modelHelp": "Le modèle PixelLab dessine le personnage. Chaque modèle accepte ses propres tailles de corps et options, ce qui change les réglages proposés. Tous les personnages sont enregistrés avec V3, pour que les animations et les objets fonctionnent de la même manière.",
 			"outlineHelp": "Indication de style de contour pour Character V3. Le modèle peut ne pas la suivre exactement.",
 			"detailHelp": "Indication de niveau de détail pour Character V3. Le modèle peut ne pas la suivre exactement.",
-			"modelSummary": "{help} Taille du corps {min}–{max} px.",
 			"seedHelp": "Contrôle le point de départ aléatoire de la génération du personnage. Les animations ajoutées plus tard choisissent leurs propres seeds. Cela ne rend pas aléatoire un trait en particulier. Laissez vide pour une nouvelle seed. La réutiliser peut donner des résultats similaires, mais ne garantit pas des pixels identiques.",
 			"random": "Aléatoire",
 			"enhanceError": {
@@ -2687,7 +2660,8 @@
 				"tooLarge": "Choisissez une référence de {max} × {max} px maximum.",
 				"increaseBody": "Augmentez la taille du corps pour y faire tenir cette référence ou choisissez une image plus petite.",
 				"increaseFrame": "Agrandissez l’image d’animation pour y faire tenir cette référence ou choisissez un sprite plus petit."
-			}
+			},
+			"modelBodySize": "Taille du corps : {min}–{max} px."
 		},
 		"sheet": {
 			"gensRange": "{lo}–{hi} gén.",
@@ -2712,10 +2686,12 @@
 			"estimated": "Estimation : {gens}",
 			"costTitle": "Inclut les vues debout dans toutes les directions. Ajoutez ensuite l’attente, la marche et d’autres animations. Trouver une articulation manquante dans une vue debout peut coûter un peu plus.",
 			"create": "Créer le personnage",
-			"createAnyway": "Créer quand même"
+			"createAnyway": "Créer quand même",
+			"describeFirst": "Décrivez d’abord votre personnage"
 		}
 	},
 	"moveSheet": {
+		"charged": "PixelLab a facturé {cost} pour cela.",
 		"startFrom": {
 			"savedSource": "Image de départ d'origine",
 			"label": "Point de départ",
@@ -2773,11 +2749,10 @@
 			"discardDraft": "Supprimer le brouillon",
 			"titleItems": "Générer des objets",
 			"chooseFor": "Choisissez les objets à générer pour {move}.",
-			"total": "~{gens} générations de plus",
 			"selected": "Sélectionné",
 			"animateCount": {
-				"one": "Générer {n} objet",
-				"other": "Générer {n} objets"
+				"one": "Ajouter {n} objet",
+				"other": "Ajouter {n} objets"
 			},
 			"unavailable": "Non disponible",
 			"findings": "Notes de qualité",
@@ -2848,6 +2823,7 @@
 		"startingJointChecks": "Le prix comprend la détection des articulations de la pose de départ.",
 		"squareFrame": "La génération d’une animation nécessite une image carrée.",
 		"redraw": "Redessiner {move}",
+		"itemsTitle": "Ajout d’objets à {move}",
 		"describeReplacement": "Décrivez le remplacement",
 		"describePlaceholder": "p. ex. sauter sur place",
 		"alreadyQueued": "{move} est déjà en file d’attente.",
@@ -2871,15 +2847,7 @@
 		"templateUnavailable": "Les modèles exigent un mouvement Skeleton V3 sur un personnage enregistré auprès de PixelLab, sans image de départ.",
 		"describeMotion": "Décrivez le mouvement",
 		"motionOnly": "Décrivez uniquement le mouvement du corps. Ajoutez les armes et accessoires comme objets.",
-		"motionModel": "Modèle de mouvement",
-		"motionModelHelp": "Skeleton v3 utilise les mêmes poses pour le corps et l’équipement. V3 et PixMiniMax dessinent d’abord le corps, puis PixelDoll détecte les poses pour l’équipement.",
-		"itemDrawing": "Objets de cette animation",
-		"itemDrawingDefault": "Par défaut ({method})",
-		"models": {
-			"skeletonV3": "Skeleton V3",
-			"v3": "V3",
-			"pixminimax": "PixMiniMax"
-		},
+		"motionModelHelp": "Skeleton V3 utilise les mêmes poses pour le corps et l’équipement. V3 et PixMiniMax dessinent d’abord le corps, puis PixelDoll détecte les poses pour l’équipement.",
 		"frames": "Images",
 		"framesHelp": "Les choix correspondent à ce modèle et au canevas du personnage ({canvas} px). L'option par défaut garde le nombre d'images prédéfini de PixelDoll.",
 		"framesDefault": {
@@ -2976,14 +2944,6 @@
 		}
 	},
 	"newItem": {
-		"methods": {
-			"skel": {
-				"help": "Génère l’équipement une fois en pose debout, puis l’adapte à chaque animation avec le squelette du personnage (Skeleton animation V3). Le visuel reste cohérent et les objets tenus suivent la main."
-			},
-			"anchor": {
-				"help": "Retouche directement les images de chaque animation (Edit animation V2) à partir du visuel en pose debout. Utile si le squelette déforme trop un objet, comme une cape rigide. Les prochaines animations utiliseront la même méthode."
-			}
-		},
 		"footNote": "Environ {minutes} min. Vous pouvez continuer à travailler.",
 		"makeLabel": "Créer l’objet",
 		"make": "Créer",
@@ -3009,8 +2969,6 @@
 		"colorHint": "Indication de couleur",
 		"anyColor": "Sans préférence",
 		"checksNote": "Les contrôles de cohérence sont automatiques. En cas de problème, vous choisissez de garder l’objet ou de demander une nouvelle tentative payante. Aucune relance ni réparation liée à la qualité ne démarre sans votre demande.",
-		"method": "Méthode d’animation",
-		"automatic": "Automatique ({method})",
 		"plan": "Appels PixelLab : {calls} · images : {cells} · {route}. Chaque lot prévu s’exécute une seule fois. Si un contrôle échoue, le résultat attend votre vérification.",
 		"planCanvas": "Appels PixelLab : {calls} · images : {cells} · {route} · zone de {cell} px pour éviter toute coupure des armes longues. Chaque lot prévu s’exécute une seule fois. Si un contrôle échoue, le résultat attend votre vérification.",
 		"swatches": {
@@ -3161,10 +3119,10 @@
 			"wave": "Saluer",
 			"riding": "À cheval"
 		},
-		"changeHint": "Décrivez ce qu’il faut changer. Utilise des crédits.",
+		"changeHint": "Décrivez ce qui doit changer. PixelLab le facture.",
 		"name": "Nom de l’état",
 		"noEquipment": "Équipement non copié.",
-		"noCredits": "Aucun crédit utilisé.",
+		"noCredits": "Gratuit. Rien n’est envoyé à PixelLab.",
 		"invalidName": "Saisissez un nom contenant une lettre latine ou un chiffre.",
 		"takenName": "Un mouvement ou un état de ce personnage porte déjà ce nom. Choisissez-en un autre.",
 		"savedAs": "Enregistré sous {name}",
@@ -3502,6 +3460,7 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "Détails",
+		"breakdownNote": "Chaque partie ci-dessous indique son prix complet depuis zéro, nouvelles tentatives comprises. Le total ci-dessus correspond à ce qui a été dépensé plus ce qui reste, donc les parties peuvent dépasser ce total.",
 		"setup": "Préparation du personnage",
 		"setupRecorded": "Coût de configuration enregistré",
 		"setupNote": "Cadre de {frame} px · {drawn} vues dessinées",
@@ -3532,7 +3491,7 @@
 		},
 		"someMoves": "{covered} sur {n} animations",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Pro Flash calculé comme Pro",
+		"flashAsPro": "Calculé comme Pro",
 		"stateAssumed": "Selon vos réglages d’états",
 		"recordedUsage": "Utilisation enregistrée",
 		"savedArtworkOnly": "Visuels enregistrés uniquement",
@@ -3575,6 +3534,8 @@
 			"offline": "Impossible de joindre PixelLab",
 			"declined": "PixelLab a refusé cette requête",
 			"unexpected": "Un problème est survenu",
+			"unfinished": "PixelLab n’a pas pu terminer cette requête",
+			"unfinishedFree": "PixelLab n’a pas pu terminer cette requête",
 			"uncertain": "Un résultat payé est peut-être perdu",
 			"poses": "Cette animation n’a pas encore de poses pour l’équipement",
 			"method": "Cet objet ne peut pas être posé sur ce personnage",
@@ -3599,6 +3560,8 @@
 			"offline": "Vérifiez votre connexion, puis réessayez.",
 			"declined": "Recréez-le avec une autre description.",
 			"unexpected": "Signalez-le pour qu’il soit corrigé. Ce qui a déjà été payé reste dans Activité.",
+			"unfinished": "Elle n’a pas été renvoyée. Vérifiez ce qui a été facturé avant de réessayer.",
+			"unfinishedFree": "Rien n’a été facturé et rien n’a été renvoyé. Vous pouvez réessayer.",
 			"uncertain": "Elle a peut-être été exécutée et facturée. Vérifiez pixellab.ai avant de réessayer.",
 			"poses": "Configurez d’abord ses poses, puis créez l’équipement.",
 			"method": "Recréez l’objet et choisissez Automatique pour Méthode d’animation.",
@@ -3617,8 +3580,30 @@
 		"allDrawn": "Tous les objets sont déjà dessinés pour {move}.",
 		"noneAvailable": "Aucun de ces objets ne peut être généré pour {move}.",
 		"notDrawnFor": "Pas encore dessiné pour {move}",
-		"generateFor": "Générer pour {move}",
-		"wearOn": "Porter dans {move}"
+		"wearOn": "Porter dans {move}",
+		"checkAndReuse": "Trouver les articulations, puis réutiliser",
+		"checkAndRedraw": "Trouver les articulations, puis redessiner",
+		"redrawFallback": "Redessiner sur ce mouvement (réutilisation indisponible)",
+		"otherWays": "Autres options",
+		"addNamed": "Ajouter {name}",
+		"wornEstimate": {
+			"one": "Ajouter ensuite ton {n} objet porté : environ {gens} gén.",
+			"other": "Ajouter ensuite tes {n} objets portés : environ {gens} gén."
+		},
+		"noStandingDesign": "Aucun modèle en pose debout n’est enregistré pour ce mouvement.",
+		"borrowed": "Dessiné pour le corps de {from}. Faites une copie pour ce personnage pour l’ajouter aux mouvements.",
+		"reviewsInTurn": "Les objets redessinés dans toutes les directions à la fois passent en dernier, un par un : chacun attend votre vérification avant que le suivant commence.",
+		"fromCharacter": "{name} (de {from})",
+		"jointsUnavailable": "Les articulations de ce mouvement n’ont pas pu être détectées de façon fiable. Tes dessins ont été conservés.",
+		"reusing": "Réutilisation de tes objets",
+		"redrawing": "Nouveau dessin de tes objets",
+		"methodPrice": "{method} · {price}",
+		"methodOnMove": "{method} · {move}",
+		"maskedRedrawNote": "L’arme est redessinée autour de la main qui la tient.",
+		"fitAgain": "Ajuster à nouveau",
+		"refitNote": "Les images de cet objet sur ce mouvement seront remplacées.",
+		"redrawOn": "Redessiner sur {move}",
+		"replaceOn": "Remplacer sur {move}"
 	},
 	"itemImport": {
 		"title": "Importer des objets",
@@ -3895,5 +3880,122 @@
 		"addMoveBody": "Animez votre personnage, par exemple avec Idle, Walk ou Attack.",
 		"addStateTitle": "Ajoutez un état",
 		"addStateBody": "Créez une **nouvelle pose fixe** d’où partiront des animations, comme l’élan d’une attaque, un pas en pleine marche ou une position assise."
+	},
+	"modelPicker": {
+		"title": "Modèle d’IA",
+		"itemMoveTitle": "Modèle d’IA",
+		"itemMoveSettingsTitle": "Ajouter des objets aux mouvements",
+		"itemMoveSearch": "armes équipement vêtements chapeaux ajuster redessiner réutiliser épées armure bottes",
+		"automatic": "Automatique",
+		"recommended": "Recommandé",
+		"lowestCost": "Le moins cher",
+		"price": {
+			"pending": "Vérification du coût…",
+			"unavailable": "Indisponible",
+			"unfit": "Pas encore de prix",
+			"connect": "Connecter pour vérifier",
+			"varies": "Variable selon la tâche",
+			"none": "Rien à ajuster"
+		},
+		"itemMoveNote": "Ce choix est présélectionné chaque fois que tu ajoutes des objets à un mouvement. Tu peux le modifier à ce moment-là.",
+		"character": {
+			"v3": {
+				"label": "Vues cohérentes du personnage",
+				"detail": "Garde au personnage le même aspect sous tous les angles.",
+				"con": "Utilise un ombrage marqué et les couleurs peuvent varier."
+			},
+			"pro": {
+				"label": "Designs précis",
+				"detail": "Suit au plus près votre description et peut s’appuyer sur une image pour guider le design.",
+				"con": "Peut légèrement exagérer les proportions."
+			},
+			"proFlash": {
+				"label": "Style guidé par image",
+				"detail": "Utilise une image que vous ajoutez comme guide de style.",
+				"con": "Tend vers le style chibi et peut ajouter des éléments non demandés."
+			},
+			"standard": {
+				"label": "Personnages fins et simples",
+				"detail": "Crée des personnages droits avec un ombrage plus plat.",
+				"con": "Limite les morphologies et peut oublier des détails demandés."
+			}
+		},
+		"move": {
+			"pixminimax": {
+				"label": "Actions complexes",
+				"detail": "Anime des attaques expressives, des effets et des actions en plusieurs étapes.",
+				"con": "La marche et les autres boucles simples bougent à peine."
+			},
+			"skeletonV3": {
+				"label": "Mouvement guidé par poses",
+				"detail": "Suit une séquence de poses, y compris des poses prédéfinies ou importées.",
+				"con": "Les armes tenues peuvent se décaler et perdre leur forme."
+			},
+			"v3": {
+				"label": "Animations courtes",
+				"detail": "Transforme en mouvement une action courte que vous décrivez.",
+				"con": "Peut exagérer les mouvements subtils comme la respiration et ajouter des traces parasites."
+			}
+		},
+		"state": {
+			"pro": {
+				"label": "Changements de pose cohérents",
+				"detail": "Aide à garder la même pose sur toutes les vues et vous permet d’ajouter une image comme guide.",
+				"con": "Les poses complexes, comme la position assise, peuvent paraître brouillonnes."
+			},
+			"proFlash": {
+				"label": "Retouches de pose nettes",
+				"detail": "Crée des poses claires à partir d’une description ou d’une image.",
+				"con": "L’équipement tenu peut varier d’une direction à l’autre."
+			},
+			"pixen": {
+				"label": "Ébauches de pose",
+				"detail": "Tente une nouvelle pose à partir d’une description.",
+				"con": "Peut changer l’apparence et l’orientation du personnage."
+			}
+		},
+		"look": {
+			"pro": {
+				"label": "Relooking le plus fidèle",
+				"detail": "Conserve le style d’ombrage d’origine et vous permet d’ajouter une image comme guide.",
+				"con": "Peut perdre des parties du design d’origine."
+			},
+			"proFlash": {
+				"label": "Relooking marqué",
+				"detail": "Peut ajouter des reflets vifs et des liserés à l’apparence décrite.",
+				"con": "Utilise uniquement du texte et peut ajouter des détails non demandés."
+			},
+			"pixen": {
+				"label": "Ébauches d’apparence",
+				"detail": "Tente une nouvelle apparence à partir d’une description.",
+				"con": "Peut aplatir l’ombrage et perdre des détails."
+			}
+		},
+		"itemMove": {
+			"anchor": {
+				"label": "Redessiner sur ce mouvement",
+				"detail": "Ajuste précisément l’équipement aux poses de ce mouvement.",
+				"con": "Le dessin peut changer un peu entre les mouvements."
+			},
+			"skeleton": {
+				"label": "Réutiliser le modèle",
+				"detail": "Conserve le même modèle d’objet d’un mouvement à l’autre.",
+				"con": "L’équipement peut se décaler et laisser des trous."
+			},
+			"sheet": {
+				"label": "Redessiner toutes les directions à la fois",
+				"detail": "Ajuste l’équipement porté dans toutes les directions d’un coup. Tu le vérifies avant de l’enregistrer.",
+				"con": "Seulement l’équipement porté des grands personnages. Le reste est redessiné sur ce mouvement."
+			},
+			"masked": {
+				"detail": "Redessine l’arme autour de la main qui la tient.",
+				"con": "L’arme peut changer un peu entre les mouvements."
+			},
+			"fallsBack": "Impossible pour {items}. Redessiné à la place.",
+			"fallsBackReuse": "Impossible pour {items}. Réutilisé à la place.",
+			"leavesOut": "Sans {items} : impossible ici."
+		},
+		"keptFrames": "Incompatible avec les {count} images conservées.",
+		"removePicture": "Retirez l’image pour utiliser ce modèle."
 	}
 }

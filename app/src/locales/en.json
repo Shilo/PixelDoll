@@ -156,15 +156,7 @@
 		"storageUnavailable": "Browser storage is unavailable. These choices cannot be saved.",
 		"saveFailed": "Could not save this choice. Try again.",
 		"incompatible": "Set Frames to Automatic or choose a count supported by the new model.",
-		"framesHelp": "Available frame counts depend on the character canvas size.",
-		"methodHelp": "Uses {pose} when supported. Otherwise, uses {edit}.",
-		"itemDrawing": "Items on moves",
-		"itemDrawingHelp": "Drawing on move frames fits items to the move's own art. Posing a separate body animates items on their own, so they can drift a few pixels. Drawing all views at once costs more than posing and less than drawing on move frames, and you review it before it is saved. It suits worn items on four-direction characters of 80 to 128 px; other items are drawn on move frames, and held items are posed.",
-		"itemDrawings": {
-			"anchor": "Draw on move frames",
-			"skeleton": "Pose a separate body",
-			"sheet": "Draw all views at once"
-		}
+		"framesHelp": "Available frame counts depend on the character canvas size."
 	},
 	"settings": {
 		"mountPreviewPlay": "Play mount preview",
@@ -854,7 +846,6 @@
 		"missingFrames": "Missing frames for {move}: {names}",
 		"missingFrameViews": "Missing frames for {move} facing {direction}: {names}",
 		"making": "Making…",
-		"makeMissingViews": "Make missing views",
 		"estimate": {
 			"one": "~{n} gen",
 			"other": "~{n} gens"
@@ -2128,6 +2119,7 @@
 		"cleared": "Cleared {jobs}. Jobs your drafts or a running create or move still use are kept.",
 		"clearedWithImages": "Cleared {jobs} and {images}. Jobs your drafts or a running create or move still use are kept.",
 		"findingJoints": "Finding joints",
+		"findingJointsFor": "Finding joints: {name}",
 		"titleItemCall": "{name}: request {index} of {total}",
 		"titleItemView": "{item}: {move}, {direction}",
 		"titleSetup": "{name}: character setup",
@@ -2167,6 +2159,7 @@
 		"stopLabel": "Stop {job}",
 		"stop": "Stop",
 		"waiting": "Waiting",
+		"waitingForReview": "Waits until you review {name}",
 		"retryIn": "retry in {seconds} s",
 		"needsKey": "needs your key",
 		"recent": "Recent",
@@ -2533,7 +2526,7 @@
 				"bodyStep": "Body size must use {step} px steps ({min}, {next}, …, {max}).",
 				"frameRange": "Frame must be {min}–256 whole pixels.",
 				"seed": "Seed must be a safe, non-negative whole number.",
-				"promptRequired": "Enter a character prompt.",
+				"promptRequired": "Describe your character.",
 				"promptLength": "The complete prompt must be 2,000 characters or fewer.",
 				"frameRoom": "A {frame} px frame leaves less room than {min} px around a {body} px body. Parts of the character may not fit."
 			}
@@ -2582,24 +2575,6 @@
 				"diagonal": "Diagonal 4",
 				"side": "Side-scroller 2",
 				"unique": "Unique 8"
-			},
-			"models": {
-				"v3": {
-					"label": "V3",
-					"help": "Balanced proportions."
-				},
-				"standard": {
-					"label": "Standard",
-					"help": "Draws eight views using a template or your front-facing sprite."
-				},
-				"pro": {
-					"label": "Pro",
-					"help": "Follows the prompt more closely, at several times the cost."
-				},
-				"proFlash": {
-					"label": "Pro Flash",
-					"help": "A chibi style with a big head and short legs, at about three times the cost."
-				}
 			},
 			"outlines": {
 				"default": "Default (black)"
@@ -2664,11 +2639,9 @@
 			"directionsHelp": "Choose the views to keep and animate. V3 first creates all eight original views. Attached mirror buttons mirror a horizontal partner; a blue mirror button marks a derived view, so hands swap there (a Main hand sword appears in the left hand). Characters made with Unique 8 keep each hand. Turning it off uses that view’s original artwork. For one facing, choose Side-scroller 2 and turn W off.",
 			"directionPresets": "Direction presets",
 			"facingDirections": "Facing directions",
-			"model": "Model",
 			"modelHelp": "The PixelLab model that draws the character. Each model accepts its own body sizes and options, so the controls change with it. Every model registers the character with V3, so moves and items work the same.",
 			"outlineHelp": "Outline style guidance for Character V3. The model may not follow it exactly.",
 			"detailHelp": "Detail level guidance for Character V3. The model may not follow it exactly.",
-			"modelSummary": "{help} Body size {min}–{max} px.",
 			"seedHelp": "Controls the random starting point for character generation. Moves added later pick their own seeds. It does not randomize one specific trait. Leave blank for a fresh seed. Reusing it can give similar results, but does not guarantee identical pixels.",
 			"random": "Random",
 			"enhanceError": {
@@ -2687,7 +2660,8 @@
 				"tooLarge": "Choose a reference no larger than {max} × {max} px.",
 				"increaseBody": "Increase Body size to fit this reference, or choose smaller artwork.",
 				"increaseFrame": "Increase Frame to fit this reference, or choose a smaller sprite."
-			}
+			},
+			"modelBodySize": "Body size {min}–{max} px."
 		},
 		"sheet": {
 			"gensRange": "{lo}–{hi} gens",
@@ -2712,10 +2686,12 @@
 			"estimated": "Estimated {gens}",
 			"costTitle": "The standing views in every direction; add idle, walk and other moves afterward. A missing standing joint may cost a little more",
 			"create": "Create character",
-			"createAnyway": "Create anyway"
+			"createAnyway": "Create anyway",
+			"describeFirst": "Describe your character first"
 		}
 	},
 	"moveSheet": {
+		"charged": "PixelLab charged {cost} for it.",
 		"startFrom": {
 			"savedSource": "Original starting frame",
 			"label": "Start from",
@@ -2773,11 +2749,10 @@
 			"discardDraft": "Discard draft",
 			"titleItems": "Generate items",
 			"chooseFor": "Choose items to generate for {move}.",
-			"total": "~{gens} more gens",
 			"selected": "Selected",
 			"animateCount": {
-				"one": "Generate {n} item",
-				"other": "Generate {n} items"
+				"one": "Add {n} item",
+				"other": "Add {n} items"
 			},
 			"unavailable": "Not available",
 			"findings": "Quality notes",
@@ -2848,6 +2823,7 @@
 		"startingJointChecks": "Includes finding joints on the starting pose.",
 		"squareFrame": "Move generation needs a square frame.",
 		"redraw": "Redraw {move}",
+		"itemsTitle": "Adding items to {move}",
 		"describeReplacement": "Describe the replacement",
 		"describePlaceholder": "e.g. jumping in place",
 		"alreadyQueued": "{move} is already queued.",
@@ -2871,15 +2847,7 @@
 		"templateUnavailable": "Templates need a Skeleton V3 move on a character registered with PixelLab, with no start frame.",
 		"describeMotion": "Describe the motion",
 		"motionOnly": "Describe body motion only. Add weapons and props as items.",
-		"motionModel": "Motion model",
-		"motionModelHelp": "Skeleton v3 uses shared poses for the body and equipment. V3 and PixMiniMax draw the body first, then PixelDoll finds poses for equipment.",
-		"itemDrawing": "Items on this move",
-		"itemDrawingDefault": "Default ({method})",
-		"models": {
-			"skeletonV3": "Skeleton V3",
-			"v3": "V3",
-			"pixminimax": "PixMiniMax"
-		},
+		"motionModelHelp": "Skeleton V3 uses shared poses for the body and equipment. V3 and PixMiniMax draw the body first, then PixelDoll finds poses for equipment.",
 		"frames": "Frames",
 		"framesHelp": "Choices fit this model and the character's {canvas} px canvas. The default keeps PixelDoll's preset frame count.",
 		"framesDefault": {
@@ -2976,14 +2944,6 @@
 		}
 	},
 	"newItem": {
-		"methods": {
-			"skel": {
-				"help": "Dresses the standing views once, then poses that design onto each move with the character’s skeleton (Skeleton animation V3). Keeps one design everywhere; held items follow the hand."
-			},
-			"anchor": {
-				"help": "Edits each move’s frames directly (Edit animation V2), anchored on the standing design. An alternative when posing bends an item badly, such as a stiff cape. Later moves use the same method."
-			}
-		},
 		"footNote": "About {minutes} min. You can keep working.",
 		"makeLabel": "Make item",
 		"make": "Make",
@@ -3009,8 +2969,6 @@
 		"colorHint": "Color hint",
 		"anyColor": "Any",
 		"checksNote": "Consistency checks run automatically. If issues are detected, you choose whether to keep the item or request a paid retry. No quality retries or repairs run without your request.",
-		"method": "Animation method",
-		"automatic": "Automatic ({method})",
 		"plan": "{calls} PixelLab calls · {cells} frames · {route}. Each planned batch runs once. Failed checks wait for your review.",
 		"planCanvas": "{calls} PixelLab calls · {cells} frames · {route} · {cell} px canvas so long weapons are never cut off. Each planned batch runs once. Failed checks wait for your review.",
 		"swatches": {
@@ -3161,10 +3119,10 @@
 			"wave": "Wave",
 			"riding": "Riding"
 		},
-		"changeHint": "Describe what to change. Uses credits.",
+		"changeHint": "Describe what to change. PixelLab charges for this.",
 		"name": "State name",
 		"noEquipment": "Equipment isn’t copied.",
-		"noCredits": "No credits used.",
+		"noCredits": "Free. Nothing is sent to PixelLab.",
 		"invalidName": "Enter a name with a Latin letter or number.",
 		"takenName": "A move or state on this character already has this name. Choose another.",
 		"savedAs": "Saved as {name}",
@@ -3502,6 +3460,7 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "Details",
+		"breakdownNote": "Each part below is its full price from scratch, retries included. The total above is what was spent plus what is still to go, so the parts can add up to more.",
 		"setup": "Character setup",
 		"setupRecorded": "Recorded setup spend",
 		"setupNote": "{frame} px frame · {drawn} drawn views",
@@ -3532,7 +3491,7 @@
 		},
 		"someMoves": "{covered} of {n} moves",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Pro Flash priced as Pro",
+		"flashAsPro": "Priced as Pro",
 		"stateAssumed": "From your State settings",
 		"recordedUsage": "Recorded usage",
 		"savedArtworkOnly": "Saved artwork only",
@@ -3575,6 +3534,8 @@
 			"offline": "PixelLab could not be reached",
 			"declined": "PixelLab declined this request",
 			"unexpected": "Something went wrong",
+			"unfinished": "PixelLab could not finish this request",
+			"unfinishedFree": "PixelLab could not finish this request",
 			"uncertain": "A paid result may be lost",
 			"poses": "This move has no poses for equipment yet",
 			"method": "This item cannot be posed on this character",
@@ -3599,6 +3560,8 @@
 			"offline": "Check your connection, then try again.",
 			"declined": "Make it again with a different description.",
 			"unexpected": "Report it so it can be fixed. Anything already paid for stays in Activity.",
+			"unfinished": "It was not sent again. Check what it charged before trying again.",
+			"unfinishedFree": "Nothing was charged, and it was not sent again. You can try again.",
 			"uncertain": "It may have run and charged you. Check pixellab.ai before trying again.",
 			"poses": "Set up its poses first, then make the equipment.",
 			"method": "Make the item again and choose Automatic for Animation method.",
@@ -3617,8 +3580,30 @@
 		"allDrawn": "Every item is already drawn for {move}.",
 		"noneAvailable": "None of these items can be generated for {move}.",
 		"notDrawnFor": "Not drawn for {move} yet",
-		"generateFor": "Generate for {move}",
-		"wearOn": "Wear for {move}"
+		"wearOn": "Wear for {move}",
+		"checkAndReuse": "Find joints, then reuse",
+		"checkAndRedraw": "Find joints, then redraw",
+		"redrawFallback": "Redraw on this move (reuse unavailable)",
+		"otherWays": "Other ways",
+		"addNamed": "Add {name}",
+		"wornEstimate": {
+			"one": "Adding your {n} worn item afterward: about {gens} gens.",
+			"other": "Adding your {n} worn items afterward: about {gens} gens."
+		},
+		"noStandingDesign": "There’s no saved standing design for this move.",
+		"borrowed": "Drawn for {from}’s body. Make a copy for this character to add it to moves.",
+		"reviewsInTurn": "Items redrawn with all directions at once run last, one at a time: each waits for your review before the next starts.",
+		"fromCharacter": "{name} (from {from})",
+		"jointsUnavailable": "The move’s joints could not be found reliably. Your artwork was kept.",
+		"reusing": "Reusing your items",
+		"redrawing": "Redrawing your items",
+		"methodPrice": "{method} · {price}",
+		"methodOnMove": "{method} · {move}",
+		"maskedRedrawNote": "The weapon is redrawn around the hand that holds it.",
+		"fitAgain": "Fit again",
+		"refitNote": "This replaces this item’s frames on this move.",
+		"redrawOn": "Redraw on {move}",
+		"replaceOn": "Replace on {move}"
 	},
 	"itemImport": {
 		"title": "Import items",
@@ -3895,5 +3880,122 @@
 		"addMoveBody": "Animate your character, such as Idle, Walk or Attack.",
 		"addStateTitle": "Add a state",
 		"addStateBody": "Make a **new still pose** to start moves from, such as an attack wind-up, mid-walk step or sitting stance."
+	},
+	"modelPicker": {
+		"title": "AI model",
+		"itemMoveTitle": "AI model",
+		"itemMoveSettingsTitle": "Adding items to moves",
+		"itemMoveSearch": "weapons gear equipment clothes hats fitting redraw reuse swords armor boots",
+		"automatic": "Automatic",
+		"recommended": "Recommended",
+		"lowestCost": "Lowest cost",
+		"price": {
+			"pending": "Checking cost…",
+			"unavailable": "Unavailable",
+			"unfit": "Not priced yet",
+			"connect": "Connect to check",
+			"varies": "Varies by job",
+			"none": "Nothing to fit"
+		},
+		"itemMoveNote": "Preselected each time you add items to a move. You can change it there.",
+		"character": {
+			"v3": {
+				"label": "Consistent character views",
+				"detail": "Keeps the character looking the same from every angle.",
+				"con": "Uses heavy shading and colors can shift."
+			},
+			"pro": {
+				"label": "Specific character designs",
+				"detail": "Follows your description most closely and can use a picture to guide the design.",
+				"con": "Can slightly exaggerate proportions."
+			},
+			"proFlash": {
+				"label": "Picture-guided style",
+				"detail": "Uses a picture you add as a style guide.",
+				"con": "Leans chibi and can add features you did not ask for."
+			},
+			"standard": {
+				"label": "Slim, simple characters",
+				"detail": "Makes upright characters with flatter shading.",
+				"con": "Limits body shapes and can miss requested details."
+			}
+		},
+		"move": {
+			"pixminimax": {
+				"label": "Complex actions",
+				"detail": "Animates expressive attacks, effects and multi-step actions.",
+				"con": "Walks and other simple loops can barely move."
+			},
+			"skeletonV3": {
+				"label": "Pose-guided motion",
+				"detail": "Follows a pose sequence, including preset or imported poses.",
+				"con": "Held weapons can shift and lose their shape."
+			},
+			"v3": {
+				"label": "Short moves",
+				"detail": "Turns a short action you describe into motion.",
+				"con": "Can exaggerate subtle moves like breathing and add stray marks."
+			}
+		},
+		"state": {
+			"pro": {
+				"label": "Consistent pose changes",
+				"detail": "Helps keep the pose the same across views and lets you add a picture for guidance.",
+				"con": "Complex poses like sitting can look muddy."
+			},
+			"proFlash": {
+				"label": "Clean pose edits",
+				"detail": "Makes clear poses from a description or a picture.",
+				"con": "Held gear can differ between directions."
+			},
+			"pixen": {
+				"label": "Rough pose drafts",
+				"detail": "Tries a new pose from a description.",
+				"con": "Can change the character’s look and facing."
+			}
+		},
+		"look": {
+			"pro": {
+				"label": "Most accurate makeover",
+				"detail": "Keeps the original shading style and lets you add a picture for guidance.",
+				"con": "Can drop parts of the original design."
+			},
+			"proFlash": {
+				"label": "Bold makeover",
+				"detail": "Can add bright highlights and trim to the look you describe.",
+				"con": "Uses text only and can add details you did not ask for."
+			},
+			"pixen": {
+				"label": "Rough look drafts",
+				"detail": "Tries a new look from a description.",
+				"con": "Can flatten shading and drop details."
+			}
+		},
+		"itemMove": {
+			"anchor": {
+				"label": "Redraw on this move",
+				"detail": "Fits gear closely to this move’s poses.",
+				"con": "The design can change a little between moves."
+			},
+			"skeleton": {
+				"label": "Reuse the design",
+				"detail": "Keeps the same item design across moves.",
+				"con": "Gear can shift out of place and leave gaps."
+			},
+			"sheet": {
+				"label": "Redraw all directions at once",
+				"detail": "Fits worn gear in every direction in one go. You review it before it is saved.",
+				"con": "Only worn gear on larger characters. The rest is redrawn on this move."
+			},
+			"masked": {
+				"detail": "Redraws the weapon around the hand that holds it.",
+				"con": "The weapon can change a little between moves."
+			},
+			"fallsBack": "Not possible for {items}. Redrawn instead.",
+			"fallsBackReuse": "Not possible for {items}. Reused instead.",
+			"leavesOut": "Leaves out {items}: not possible here."
+		},
+		"keptFrames": "Can’t match the {count} kept frames.",
+		"removePicture": "Remove the picture to use this model."
 	}
 }

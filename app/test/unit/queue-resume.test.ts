@@ -842,8 +842,8 @@ test('a credit refusal later accepted and then failed is not labeled out of cred
 	expect(posts).toBe(2);
 	// The accepted job may have been charged, so Activity must not say the account ran out of credits.
 	expect(settled.errorKind).toBeUndefined();
-	expect(recordProblemKind(settled)).toBe('stopped');
-	expect(recordProblemKind({ ...settled, errorKind: 'credits' })).toBe('stopped');
+	expect(recordProblemKind(settled)).toBe('unfinished');
+	expect(recordProblemKind({ ...settled, errorKind: 'credits' })).toBe('unfinished');
 });
 
 test('a damaged saved record never stops the queue from opening and is never resent', async () => {

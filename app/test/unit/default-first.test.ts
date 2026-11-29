@@ -288,19 +288,32 @@ test('an item saved before idle and walk existed gets items-only poses for exact
 	const base = m.items.find((i) => i.id === m.rig.baseItem)!.layers[0];
 	base.cells = { ...base.cells, walk: { ...cells(8), [dirs[0]]: [] } }; // the body lacks walk facing the first direction
 	// the Default move (standing views) is never re-posed; walk is, with this item only, where the body has frames
-	expect(missingItemMoves(m, 'cape', 'anchor', 9)).toEqual([
-		{ id: 'walk', frames: 8, items: ['cape'], dirs: dirs.slice(1), itemsOnly: true, seed: 9 }
+	expect(missingItemMoves(m, 'cape', 'skeleton', 9)).toEqual([
+		{
+			id: 'walk',
+			frames: 8,
+			items: ['cape'],
+			dirs: dirs.slice(1),
+			itemsOnly: true,
+			fitItem: true,
+			seed: 9
+		}
+	]);
+	expect(missingItemMoves(m, 'cape', 'anchor', 9)).toMatchObject([
+		{ id: 'walk', dirs: dirs.slice(1), itemMethod: 'anchor' }
 	]);
 	cape.layers[0].cells = { default: cells(1), walk: cells(8) } as never;
 	cape.coverage = [...covered('default', 1), ...covered('walk', 8)];
 	expect(missingItemMoves(m, 'cape', 'anchor', 9)).toEqual([]);
 	expect(missingItemMoves(m, 'no-such-item', 'anchor', 9)).toEqual([]);
-	// without stored keypoints (e.g. a demo copy), nothing can be posed, so nothing is offered
+	// Without stored keypoints, the saved rest design can still be redrawn on the existing frames.
 	cape.layers[0].cells = { default: cells(1) } as never;
 	cape.coverage = covered('default', 1);
 	for (const src of Object.values(m.rig.animations.find((a) => a.id === 'walk')!.sources!))
 		src!.keypoints = [];
-	expect(missingItemMoves(m, 'cape', 'anchor', 9)).toEqual([]);
+	expect(missingItemMoves(m, 'cape', 'skeleton', 9)).toMatchObject([
+		{ id: 'walk', dirs: dirs.slice(1), itemMethod: 'anchor' }
+	]);
 });
 
 test('Standing and its saved key are reserved move names', () => {

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ModelPicker from './ModelPicker.svelte';
+	import { PICKERS, characterPrices, choiceLabel } from './modelPickers.ts';
 	import { onMount, tick } from 'svelte';
 	import { SegmentedControl } from '@shilo/bronze-ui/svelte';
 	import Help from './Help.svelte';
@@ -25,7 +27,6 @@
 		characterReference,
 		characterReferenceIssue,
 		DETAILS,
-		draftErrors,
 		isNudeBase,
 		MODEL_IDS,
 		MODELS,
@@ -92,18 +93,6 @@
 		Pale: 'create.form.traitOptions.pale'
 	};
 	const optionText = (option: string) => (OPTION_TEXT[option] ? t(OPTION_TEXT[option]) : option);
-	const MODEL_TEXT: Record<CharacterModel, { label: WhisperKey; help: WhisperKey }> = {
-		v3: { label: 'create.form.models.v3.label', help: 'create.form.models.v3.help' },
-		standard: {
-			label: 'create.form.models.standard.label',
-			help: 'create.form.models.standard.help'
-		},
-		pro: { label: 'create.form.models.pro.label', help: 'create.form.models.pro.help' },
-		'pro-flash': {
-			label: 'create.form.models.proFlash.label',
-			help: 'create.form.models.proFlash.help'
-		}
-	};
 	const modelId = $derived(
 		MODEL_IDS.includes(d.model as CharacterModel) ? (d.model as CharacterModel) : 'v3'
 	);
@@ -130,6 +119,17 @@
 	const model = $derived(modelOf(d.model));
 	const bodyErrorValue = $derived(bodyErrors(d.body, d.model)[0]);
 	const bodyError = $derived(bodyErrorValue ? displayError(bodyErrorValue) : '');
+	// A model this draft's size or picture breaks says what to change; it stays selectable so the draft can follow it.
+	const unfitModels = $derived(
+		Object.fromEntries(
+			PICKERS.character.options.flatMap(({ id }) => {
+				if (!Number.isFinite(d.body) || !d.body) return [];
+				const issue =
+					bodyErrors(d.body, id)[0] ?? characterReferenceIssue(d.reference, id, frame, d.body);
+				return issue ? [[id, displayError(issue)]] : [];
+			})
+		)
+	);
 	const referenceMax = $derived(
 		Math.min(
 			characterReference[modelId].max,
@@ -142,7 +142,7 @@
 	);
 	const advancedNote = $derived(
 		[
-			model === MODELS.v3 ? '' : t(MODEL_TEXT[modelId].label),
+			model === MODELS.v3 ? '' : choiceLabel('character', d.model ?? 'v3'),
 			model.styleHints && d.outline
 				? t('create.form.outlineNote', {
 						outline: styleText(
@@ -167,7 +167,6 @@
 			.join(' · ')
 	);
 	const preset = $derived(presetOf(d));
-	const errors = $derived(draftErrors(d));
 	let promoted = $state<DirectionName | undefined>();
 	const announcement = $derived(
 		promoted ? t('create.form.ownView', { direction: displayDirectionShort(promoted) }) : ''
@@ -496,14 +495,14 @@
 			>
 			<div>
 				<div class="trait-row">
-					<Help title={t('create.form.model')} text={t('create.form.modelHelp')} /><select
-						class="bu-input input"
-						aria-label={t('create.form.model')}
+					<Help title={t('modelPicker.title')} text={t('create.form.modelHelp')} /><ModelPicker
+						picker="character"
 						value={d.model ?? 'v3'}
-						onchange={(e) => (d.model = e.currentTarget.value as CharacterModel)}
-						>{#each MODEL_IDS as id (id)}<option value={id}>{t(MODEL_TEXT[id].label)}</option
-							>{/each}</select
-					>
+						prices={characterPrices(d)}
+						cautions={unfitModels}
+						alike
+						onpick={(id) => (d.model = id)}
+					/>
 				</div>
 				{#if model.styleHints}
 					<div class="trait-row">
@@ -538,15 +537,11 @@
 								>{/each}</select
 						>
 					</div>
-				{:else}
-					<p class="faint small">
-						{t('create.form.modelSummary', {
-							help: t(MODEL_TEXT[modelId].help),
-							min: model.body.min,
-							max: model.body.max
-						})}
-					</p>
 				{/if}
+				<!-- An unknown saved model has no limits of its own to state; V3's would misdescribe it. -->
+				{#if modelId === (d.model ?? 'v3')}<p class="faint small">
+						{t('create.form.modelBodySize', { min: model.body.min, max: model.body.max })}
+					</p>{/if}
 				<div class="trait-row">
 					<Help
 						title={t('generationDetails.settings.seed')}
@@ -564,7 +559,6 @@
 		</details>
 	</section>
 </div>
-{#if errors.length}<p class="creator-validation" role="status">{displayError(errors[0])}</p>{/if}
 
 <style>
 	.creator-grid {
@@ -707,9 +701,8 @@
 	}
 	.advanced-note {
 		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
+		white-space: normal;
 		font-weight: 400;
 		font-size: var(--fs-sm);
 	}
@@ -717,14 +710,12 @@
 		padding-left: 0;
 		gap: 10px;
 	}
-	.creator-message,
-	.creator-validation {
+	.creator-message {
 		color: var(--text-2);
 		font-size: var(--fs-sm);
 		line-height: 1.5;
 		overflow-wrap: anywhere;
 	}
-	.creator-validation,
 	.field-error {
 		color: var(--danger-text, var(--text-2));
 	}

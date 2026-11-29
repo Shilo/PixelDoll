@@ -8,7 +8,11 @@
 	import DirectionCompass from './DirectionCompass.svelte';
 	import PromptLine from './PromptLine.svelte';
 	import Sprite from './Sprite.svelte';
-	import ItemGenerationList, { type ItemGenerationRow } from './ItemGenerationList.svelte';
+	import ItemGenerationList, {
+		quoteRows,
+		type ItemGenerationRow
+	} from './ItemGenerationList.svelte';
+	import ItemFitPicker from './ItemFitPicker.svelte';
 	import ItemGenerationFooter from './ItemGenerationFooter.svelte';
 	import { ChevronLeft, ChevronRight, Pause, Play } from './icons.ts';
 	import { displayDirection } from './displayDirection.ts';
@@ -18,8 +22,10 @@
 	import { croppedBacking } from './experience/thumbnails.svelte.ts';
 	import { readMoveCandidateImages, skeletonMoveReview, unposedItemMoves } from './create.ts';
 	import { setupRedoMoves } from '../lib/rig/setup.ts';
-	import { clipItemOffer, pickedOffers } from './itemGeneration.ts';
+	import { pickedOffers } from './itemGeneration.ts';
+	import { clipFitOffers } from './itemFitLabels.ts';
 	import { itemOfferAccess } from './itemOfferAccess.ts';
+	import { pendingClipItems } from './savedClipItemGeneration.ts';
 	import { stableStringify } from '../lib/image/hash.ts';
 	import { moveAnimationModel, moveFrames } from './movePricing.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
@@ -34,6 +40,7 @@
 		doc,
 		generationPurchase,
 		moveReviewBlocked,
+		openItemGeneration,
 		openProject,
 		queueMoves,
 		refreshMoveReviews,
@@ -48,7 +55,7 @@
 	import { flipH } from '../lib/rig/mirror.ts';
 	import type { Img } from '../lib/image/png.ts';
 	import type { ImageReference } from '../lib/image/reference.ts';
-	import type { DirectionName } from '../lib/rig/rig.ts';
+	import type { DirectionName, ItemDrawing } from '../lib/rig/rig.ts';
 
 	const projectId = untrack(() => doc.id);
 	const id = untrack(() => ui.moveReview);
@@ -81,6 +88,10 @@
 	let acceptedInput = $state<string>();
 	let error = $state<unknown>();
 	let selected = $state<string[]>([]);
+	const savedDrawing = $derived(currentItemDrawing());
+	let picked = $state<ItemDrawing>();
+	const choice = $derived(picked ?? savedDrawing);
+	let overrides = $state<Partial<Record<string, ItemDrawing>>>({});
 	let itemList = $state<HTMLDivElement>();
 	const currentImage = $derived.by(() => {
 		const cell = playlist[frame]?.cell;
@@ -113,18 +124,21 @@
 	);
 	const equipment = $derived.by((): ItemGenerationRow[] => {
 		if (!acceptedInput || !project || !candidate || changed) return [];
+		const pending = pendingClipItems(projectId, id);
 		return project.manifest.items
 			.filter((item) => item.id !== project.manifest.rig.baseItem)
-			.map((item) => ({
-				item,
-				offer: clipItemOffer(project.manifest, item.id, id, currentItemDrawing(), {
+			.map((item) => {
+				if (pending.has(item.id))
+					return { item, offer: null, note: t('itemGeneration.inProgress') };
+				const fits = clipFitOffers(project.manifest, item.id, id, {
 					seed: candidate.spec.seed,
 					dirs: candidate.dirs,
 					reviewedMoveItems: true,
 					redo: setupRedoMoves(store.exportRecord),
 					images: project.images
-				})
-			}));
+				});
+				return { item, fits, offer: fits[overrides[item.id] ?? choice] };
+			});
 	});
 	// Every equipment offer here is for this move, so its views kept without poses are named once.
 	const unposedNotes = $derived.by(() => {
@@ -139,7 +153,7 @@
 			.find((unposed) => unposed.move === id);
 		return entry ? [entry.note] : [];
 	});
-	const { chosen, gens: total, specs } = $derived(pickedOffers(equipment, selected));
+	const { chosen, gens: total, specs, reviewsInTurn } = $derived(pickedOffers(equipment, selected));
 	const access = $derived(itemOfferAccess(manifest, specs));
 
 	onMount(() => {
@@ -203,7 +217,6 @@
 			loop: movePlaybackChanged(candidate.basePlayback, saved)
 				? (saved?.moveLoop ?? saved?.loop)
 				: (animation?.loop ?? spec.animation?.loop),
-			itemDrawing: spec.itemDrawing,
 			frameReferences: Object.fromEntries(
 				Object.entries(spec.animation?.references ?? {}).map(([dir, { start, end }]) => [
 					dir,
@@ -232,7 +245,13 @@
 			ui.anim = id;
 			ui.frame = 0;
 			acceptedInput = input;
-			if (changed || equipment.some(({ offer }) => offer?.specs.length) || unposedNotes.length)
+			if (
+				changed ||
+				equipment.some(
+					({ fits }) => fits && Object.values(fits).some((offer) => offer?.specs.length)
+				) ||
+				unposedNotes.length
+			)
 				itemsStep = true;
 			else ui.sheet = null;
 		} catch (cause) {
@@ -248,7 +267,9 @@
 	function animate() {
 		if (busy || ui.waitingForTab || !specs.length || access.error) return;
 		const approved = $state.snapshot(specs);
-		const picked = chosen.map(({ item }) => item.id);
+		const items = chosen.map(({ item }) => item.id);
+		const approvedChoice = choice;
+		const approvedOverrides = $state.snapshot(overrides);
 		const tier = access.minimumTier;
 		withKey(
 			() => {
@@ -258,10 +279,15 @@
 					access.minimumTier !== tier ||
 					access.error
 				) {
-					formDrafts.itemGeneration = { projectId, clipId: id, selected: picked };
+					formDrafts.itemGeneration = {
+						projectId,
+						clipId: id,
+						selected: items,
+						choice: approvedChoice,
+						overrides: approvedOverrides
+					};
 					ui.returnTo = null;
-					ui.itemGeneration = id;
-					ui.sheet = 'itemGeneration';
+					openItemGeneration(id, items);
 					return;
 				}
 				busy = true;
@@ -279,9 +305,11 @@
 		{#if itemsStep}
 			<ItemGenerationFooter
 				count={chosen.length}
+				name={chosen.length === 1 ? chosen[0].item.name : undefined}
 				gens={total}
 				disabled={busy || ui.waitingForTab || !specs.length || !!access.error}
 				onsubmit={animate}
+				note={reviewsInTurn ? t('itemGeneration.reviewsInTurn') : undefined}
 				dismiss={{
 					label: t('moveSheet.checkpoint.notNow'),
 					disabled: busy,
@@ -346,9 +374,24 @@
 		</p>
 	{:else if itemsStep}
 		<p class="muted small checkpoint-note">{t('moveSheet.checkpoint.chooseFor', { move: name })}</p>
+		<ItemFitPicker
+			value={choice}
+			rows={quoteRows(equipment, selected)}
+			running={Object.keys(overrides).length
+				? [...new Set(chosen.flatMap(({ offer }) => offer?.methods ?? []))]
+				: undefined}
+			disabled={busy || !!ui.waitingForTab}
+			onpick={(value) => {
+				picked = value;
+				overrides = {};
+			}}
+		/>
 		{#if project}<ItemGenerationList
 				{project}
 				rows={equipment}
+				{choice}
+				{overrides}
+				onpick={(id, value) => (overrides[id] = value)}
 				bind:selected
 				bind:list={itemList}
 				disabled={busy || !!ui.waitingForTab}

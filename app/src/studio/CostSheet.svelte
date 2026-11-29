@@ -18,6 +18,8 @@
 	import { errorMessage } from '../lib/message.ts';
 	import { displayMessage } from '../lib/i18n.ts';
 	import { displayMove } from './displayMove.ts';
+	import ModelPicker from './ModelPicker.svelte';
+	import { characterPrices, choiceLabel } from './modelPickers.ts';
 	import { currentCreationSettings, currentItemDrawing } from './settingsDefaults.svelte.ts';
 	import { closeSettingsCost, settingsNavigation } from './settingsNavigation.svelte.ts';
 	import { characterDraftWithDefaults } from './creationSettings.ts';
@@ -57,12 +59,6 @@
 	/** A practical ceiling for typed counts, so the steppers always step; far above any real project. */
 	const MAX_COUNT = 9999;
 	const WEST: DirectionName[] = ['north-west', 'west', 'south-west'];
-	const MODEL_TEXT: Record<string, WhisperKey> = {
-		'skeleton-v3': 'moveSheet.models.skeletonV3',
-		v3: 'moveSheet.models.v3',
-		pixminimax: 'moveSheet.models.pixminimax',
-		import: 'costSheet.imported'
-	};
 	const nameOf = (projectId: string) =>
 		store.projects.find((p) => p.id === projectId)?.name ?? t('common.character');
 	const defaults = () => ({
@@ -271,12 +267,6 @@
 						covered: formatNumber(covered),
 						n: formatNumber(moves)
 					});
-	const stateRoute = (route: string) =>
-		route === 'pixen'
-			? 'V3 (Pixen)'
-			: route === 'pro-flash'
-				? t('create.form.models.proFlash.label')
-				: t('create.form.models.pro.label');
 	const tipText = (tip: Tip) =>
 		tip.kind === 'mirror'
 			? t('costSheet.tips.mirror')
@@ -560,6 +550,11 @@
 						{/each}
 						{@render recorded()}
 					{:else if result && inputs && character}
+						<!-- The parts are priced from scratch with their retries; the total above is what was spent plus what is
+						     still to go, so the parts can add up to more than it. -->
+						{#if scope !== 'new'}<p class="faint small breakdown-note">
+								{t('costSheet.breakdownNote')}
+							</p>{/if}
 						{#if scope === 'new' && planned > 1}<div class="line">
 								<span class="label"
 									>{t('costSheet.perCharacter', { n: formatNumber(planned) })}<span
@@ -570,18 +565,17 @@
 								>
 							</div>{/if}
 						<!-- Model is an advanced choice in New character too, so the planner keeps it in Details. -->
-						{#if scope === 'new'}<label class="control">
-								<span>{t('create.form.model')}</span>
-								<select
-									class="bu-input tier"
+						{#if scope === 'new'}<div class="control model-control">
+								<label for="cost-character-model">{t('modelPicker.title')}</label>
+								<ModelPicker
+									picker="character"
+									id="cost-character-model"
 									value={plan.model}
-									onchange={(e) => chooseModel(e.currentTarget.value as CharacterModel)}
-								>
-									{#each MODEL_IDS as model (model)}<option value={model}
-											>{MODELS[model].label}</option
-										>{/each}
-								</select>
-							</label>{/if}
+									prices={characterPrices({ ...creation, body: plan.body }, true)}
+									alike
+									onpick={chooseModel}
+								/>
+							</div>{/if}
 						<div class="line">
 							<span class="label"
 								>{t(
@@ -626,7 +620,10 @@
 												>{moveName(index)}<span class="faint small"
 													>{t('costSheet.moveSetting', {
 														frames: formatNumber(row.frames),
-														model: t(MODEL_TEXT[row.model])
+														model:
+															row.model === 'import'
+																? t('costSheet.imported')
+																: choiceLabel('move', row.model)
 													})}</span
 												></span
 											>{@render cost(row.gens)}</summary
@@ -715,7 +712,10 @@
 										t('costSheet.stateSetting', {
 											count: inputs.states,
 											n: formatNumber(inputs.states),
-											route: stateRoute(result.states.route)
+											route: choiceLabel(
+												'state',
+												result.states.route === 'managed' ? 'pro' : result.states.route
+											)
 										}),
 										result.states.route === 'pro-flash' && t('costSheet.flashAsPro'),
 										result.states.assumed && t('costSheet.stateAssumed')
@@ -756,6 +756,9 @@
 {/snippet}
 
 <style>
+	.breakdown-note {
+		margin: 0 0 4px;
+	}
 	.cost-sheet {
 		display: grid;
 		gap: 14px;
@@ -901,6 +904,11 @@
 	}
 	.link-row {
 		border-radius: 0;
+	}
+	.control.model-control {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		align-items: start;
 	}
 	.label {
 		display: grid;

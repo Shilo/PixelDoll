@@ -171,7 +171,7 @@
 						act(() =>
 							remakeOnly
 								? openCopyForSelf(it)
-								: openNewItem(it.slot, { slot: it.slot, prompt: it.prompt, route: it.route })
+								: openNewItem(it.slot, { slot: it.slot, prompt: it.prompt })
 						)}
 					><RefreshCw size={16} aria-hidden="true" />{openerLabel(
 						remakeOnly ? t('itemMenu.remake') : t('itemMenu.createVariant')

@@ -14,7 +14,7 @@ import {
 import { SvelteSet } from 'svelte/reactivity';
 import { displayMessage } from '../lib/i18n.ts';
 import { formatNumber, type WhisperKey, type WhisperVars } from 'svelte-whisper';
-import { PaidStepError, type PaidStep } from '../lib/pixellab/paid-results.ts';
+import { PaidStepError, RequestStoppedError, type PaidStep } from '../lib/pixellab/paid-results.ts';
 import {
 	applyDress,
 	dressOf,
@@ -114,7 +114,7 @@ import { insertSlotInLadder } from '../lib/items/slots.ts';
 import { app } from '../lib/app.svelte.ts';
 import { localizedPlanRestriction, requestTier, tierDecision } from '../lib/pixellab/plans.ts';
 import type { NewItemInput } from './itemRoute.ts';
-import { localizedAutomaticRepairError, type Method } from '../lib/items/items.ts';
+import { localizedAutomaticRepairError } from '../lib/items/items.ts';
 import type { Key } from '../lib/image/chroma.ts';
 import type {
 	BodyPaletteRepairPlan,
@@ -136,6 +136,9 @@ import {
 } from './model.ts';
 import { displayDirectionInSentence } from './displayDirection.ts';
 import { displayMove } from './displayMove.ts';
+import { seeded } from './itemGeneration.ts';
+import { setupRedoMoves } from '../lib/rig/setup.ts';
+import { formatList } from './displayDirectionProblem.ts';
 import {
 	addCustom,
 	applySettings,
@@ -372,6 +375,8 @@ export const ui = $state({
 	selected: '', // item id, or "gen:<draft id>"
 	moveReview: '',
 	itemGeneration: '', // the saved move or State whose missing equipment the item picker offers
+	itemGenerationChosen: [] as string[],
+	itemGenerationRefit: false,
 	stateCaptureMove: '',
 	stateReview: '', // token of the State attempt the review sheet shows
 	appearance: null as {
@@ -422,14 +427,13 @@ export const ui = $state({
 	settingsOverlay: false, // Settings opened over the current sheet without replacing it
 	releaseOverlay: false,
 	newItem: { group: 'head', slot: '', prompt: '', name: '' } as {
-		reuseMethod?: boolean;
 		group: string;
 		slot: string;
 		prompt: string;
 		name: string;
-		method?: Method;
 		/** An image the sheet attaches as its reference when it opens (Make copy for self: the item's first frame). */
 		referenceFrom?: Img;
+		redrawRoute?: Item['route'];
 		/** The item the new one replaces once kept, named in the form. */
 		supersedes?: { id: string; name: string };
 	},
@@ -4737,7 +4741,7 @@ export async function acceptItemIssues(
 			: message('state.nameAcceptedAsIs', { name: reviewed.name })
 	);
 }
-async function openItemReview(projectId: string, itemId: string, anim?: string) {
+export async function openItemReview(projectId: string, itemId: string, anim?: string) {
 	await openProject(projectId);
 	const item = store.project?.manifest.items.find((item) => item.id === itemId);
 	if (doc.id !== projectId || !item) return;
@@ -5113,9 +5117,9 @@ export function openNewItem(
 		slot?: string;
 		prompt?: string;
 		name?: string;
-		route?: Item['route'];
 		referenceFrom?: Img;
 		supersedes?: { id: string; name: string };
+		redrawRoute?: Item['route'];
 	}
 ) {
 	ui.newItem = {
@@ -5123,15 +5127,9 @@ export function openNewItem(
 		slot: prefill?.slot ?? group,
 		prompt: prefill?.prompt ?? '',
 		name: prefill?.name ?? '',
-		reuseMethod: prefill?.route !== undefined,
 		...(prefill?.referenceFrom ? { referenceFrom: prefill.referenceFrom } : {}),
 		...(prefill?.supersedes ? { supersedes: prefill.supersedes } : {}),
-		// Trying an item again keeps the animation method it was made with.
-		...(prefill?.route === 'ea2-anchor'
-			? { method: 'anchor' as const }
-			: prefill?.route === 'skeleton-pose'
-				? { method: 'skel' as const }
-				: {})
+		...(prefill?.redrawRoute ? { redrawRoute: prefill.redrawRoute } : {})
 	};
 	ui.sheet = 'newitem';
 }
@@ -5142,7 +5140,6 @@ export function openCopyForSelf(it: Item) {
 	openNewItem(it.slot, {
 		slot: it.slot,
 		prompt: it.prompt,
-		route: it.route,
 		...(p ? { referenceFrom: itemReferenceFrame(p, it) } : {})
 	});
 }
@@ -5408,6 +5405,8 @@ interface FlowDraft<S> {
 	paid?: { key: WhisperKey; vars?: WhisperVars; step: PaidStep };
 	/** Any other translated failure: its code and translation survive a reload, so recovery never reads the English. */
 	message?: Message;
+	/** Exact ledger record for a terminal request reached by the run. */
+	requestRecordId?: string;
 	progress?: Progress | null;
 	requestText?: number;
 }
@@ -5416,7 +5415,14 @@ function restoredFlowError(record: FlowDraft<{ activityScope?: string }>, fallba
 	if (record.paid && record.error)
 		return new PaidStepError(raw, record.paid.key, record.paid.vars, record.paid.step);
 	if (record.message && record.error)
-		return new LocalizedError(raw, record.message.key, record.message.vars);
+		return record.requestRecordId
+			? new RequestStoppedError(
+					raw,
+					record.message.key,
+					record.message.vars,
+					record.requestRecordId
+				)
+			: new LocalizedError(raw, record.message.key, record.message.vars);
 	if (raw === STOPPED) return new LocalizedError(raw, 'generation.outcome.stopped');
 	if (raw === SETUP_STOPPED) return new LocalizedError(raw, 'generation.outcome.setupStopped');
 	if (raw === REPAIR_REVIEW_RECOVERY) return new LocalizedError(raw, 'repairReview.recover');
@@ -5466,7 +5472,10 @@ async function persistFlowFailure(
 						}
 					}
 				: error instanceof LocalizedError
-					? { message: error.translation }
+					? {
+							message: error.translation,
+							...(error instanceof RequestStoppedError ? { requestRecordId: error.recordId } : {})
+						}
 					: {})
 		});
 	} catch {
@@ -5763,6 +5772,88 @@ export function openMoveReview(id: string) {
 	ui.sheet = 'moveReview';
 }
 
+export function openItemGeneration(clip: string, items: string[] = [], refit = false) {
+	ui.itemGeneration = clip;
+	ui.itemGenerationChosen = items;
+	ui.itemGenerationRefit = refit;
+	ui.sheet = 'itemGeneration';
+}
+
+/** Queue a one-tap item fit (quickFitOffer) on `clip`, after the key and plan checks, unless the character changed or one of
+ *  the items is already being fitted there by then. Every quick path submits through here. */
+export function queueQuickFit(
+	projectId: string,
+	clip: string,
+	specs: MoveSpec[],
+	minimumTier: number
+) {
+	const snapshot = $state.snapshot(specs);
+	const fingerprint = (moves: MoveSpec[]) =>
+		moves
+			.map((spec) => stableStringify(spec))
+			.sort()
+			.join('\n');
+	const approved = fingerprint(snapshot);
+	const ids = [...new Set(snapshot.flatMap((spec) => spec.items))];
+	const manifest = store.project?.manifest;
+	const move = displayMove(clip, manifest?.rig.animations ?? []);
+	if (!ids.length) {
+		toast(message('itemGeneration.noneAvailable', { move }), { tone: 'warning', report: false });
+		return;
+	}
+	const names = ids.flatMap((id) => manifest?.items.find((item) => item.id === id)?.name ?? []);
+	const gens = snapshot.reduce((total, spec) => total + (spec.itemReview?.gens ?? 0), 0);
+	async function submit() {
+		const [{ currentItemDrawing }, { quickFitOffer }, { itemOfferAccess }] = await Promise.all([
+			import('./settingsDefaults.svelte.ts'),
+			import('./itemFitLabels.ts'),
+			import('./itemOfferAccess.ts')
+		]);
+		if (doc.id !== projectId || !store.project) {
+			toast(message('state.theCharacterChangedMeanwhileTryAgain'), {
+				tone: 'warning',
+				report: false
+			});
+			return;
+		}
+		if (
+			pendingMoves(projectId).some(
+				(spec) => spec.id === clip && spec.items.some((id) => ids.includes(id))
+			)
+		) {
+			toast(message('moveSheet.alreadyQueued', { move }), { tone: 'warning', report: false });
+			return;
+		}
+		const { manifest, images } = store.project;
+		const fresh = quickFitOffer(manifest, ids, clip, currentItemDrawing(), {
+			redo: setupRedoMoves(store.exportRecord),
+			images
+		});
+		const access = itemOfferAccess(manifest, fresh?.specs ?? []);
+		if (
+			!fresh ||
+			fingerprint(fresh.specs) !== approved ||
+			access.minimumTier !== minimumTier ||
+			access.error
+		) {
+			ui.returnTo = null;
+			openItemGeneration(clip, ids);
+			toast(message('stateGeneration.changed'), { tone: 'warning', report: false });
+			return;
+		}
+		ui.sheet = 'move';
+		await queueMoves(projectId, seeded(snapshot));
+	}
+	withKey(
+		() =>
+			void submit().catch((error: unknown) =>
+				toast(errorMessage(error), { tone: 'danger', error })
+			),
+		minimumTier,
+		generationPurchase(formatList(names) + ' · ' + move, gens)
+	);
+}
+
 export function moveReviewBlocked(projectId: string) {
 	if (characterJobsInOtherTab) return 'state.manageMovesInOtherTab';
 	if (workHolds(projectId)) return 'directionsSheet.waitForGeneration';
@@ -5923,6 +6014,15 @@ export async function startMove(projectId: string, spec: MoveSpec, announce = tr
 				if (current() && !failed) moving.progress = p;
 			},
 			reviewedItems = spec.itemReview;
+		const shown = viewing(projectId) ? store.project?.manifest : undefined;
+		flow.nameActivityScope(
+			spec.activityScope,
+			displayMoveJob(
+				shown ? displayMove(spec.id, shown.rig.animations) : moveName,
+				spec,
+				shown?.items
+			)
+		);
 		const result = reviewedItems
 			? await flow.addMove(projectId, spec, progress, async () => {
 					// The pipeline mutates its raw spec. Clear the reactive copy too, including any cached property read by the sheet.
@@ -6019,14 +6119,14 @@ export async function startMove(projectId: string, spec: MoveSpec, announce = tr
 				.map((id) => store.project?.manifest.items.find((i) => i.id === id)?.name)
 				.filter(Boolean)
 				.join(', ');
-			const grid = spec.itemMethod === 'grid';
+			const redraw = !!spec.itemMethod;
 			toast(
 				names
-					? message(grid ? 'state.itemsRedrawnForMove' : 'state.itemsPosedForMove', {
+					? message(redraw ? 'state.itemsRedrawnForMove' : 'state.itemsPosedForMove', {
 							names,
 							moveName
 						})
-					: message(grid ? 'state.equipmentRedrawnForMove' : 'state.equipmentPosedForMove', {
+					: message(redraw ? 'state.equipmentRedrawnForMove' : 'state.equipmentPosedForMove', {
 							moveName
 						})
 			);

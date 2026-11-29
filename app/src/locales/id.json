@@ -149,15 +149,7 @@
 		"storageUnavailable": "Penyimpanan browser tidak tersedia. Pilihan ini tidak dapat disimpan.",
 		"saveFailed": "Pilihan ini tidak dapat disimpan. Coba lagi.",
 		"incompatible": "Pilih Otomatis atau jumlah bingkai yang didukung model baru.",
-		"framesHelp": "Jumlah bingkai yang tersedia bergantung pada ukuran kanvas karakter.",
-		"methodHelp": "Menggunakan {pose} jika didukung. Jika tidak, menggunakan {edit}.",
-		"itemDrawing": "Item pada animasi",
-		"itemDrawingHelp": "Menggambar pada frame animasi menyesuaikan item dengan gambar animasi itu sendiri. Memberi pose pada tubuh terpisah menganimasikan item secara tersendiri, sehingga item bisa bergeser beberapa piksel. Menggambar semua tampilan sekaligus lebih mahal daripada memberi pose dan lebih murah daripada menggambar pada frame animasi, dan Anda memeriksanya sebelum disimpan. Cocok untuk item yang dikenakan pada karakter empat arah berukuran 80 hingga 128 px; item lain digambar pada frame animasi, dan item yang dipegang diberi pose.",
-		"itemDrawings": {
-			"anchor": "Gambar pada frame animasi",
-			"skeleton": "Pose tubuh terpisah",
-			"sheet": "Gambar semua tampilan sekaligus"
-		}
+		"framesHelp": "Jumlah bingkai yang tersedia bergantung pada ukuran kanvas karakter."
 	},
 	"settings": {
 		"mountPreviewPlay": "Putar pratinjau tunggangan",
@@ -831,7 +823,6 @@
 		"missingFrames": "{names} perlu frame untuk animasi {move}",
 		"missingFrameViews": "{names} perlu frame untuk animasi {move} yang menghadap {direction}",
 		"making": "Membuat…",
-		"makeMissingViews": "Buat tampilan yang belum ada",
 		"estimate": {
 			"other": "~{n} generasi"
 		},
@@ -2064,6 +2055,7 @@
 		"cleared": "{jobs} dibersihkan. Pekerjaan yang masih digunakan oleh draf atau proses pembuatan karakter atau penambahan animasi yang aktif tetap disimpan.",
 		"clearedWithImages": "{jobs} dan {images} dibersihkan. Pekerjaan yang masih digunakan oleh draf atau proses pembuatan karakter atau penambahan animasi yang aktif tetap disimpan.",
 		"findingJoints": "Mencari sendi",
+		"findingJointsFor": "Mencari sendi: {name}",
 		"titleItemCall": "{name}: permintaan {index} dari {total}",
 		"titleItemView": "{item}: {move}, {direction}",
 		"titleSetup": "{name}: penyiapan karakter",
@@ -2102,6 +2094,7 @@
 		"stopLabel": "Hentikan {job}",
 		"stop": "Hentikan",
 		"waiting": "Menunggu",
+		"waitingForReview": "Menunggu sampai Anda meninjau {name}",
 		"retryIn": "coba lagi dalam {seconds} dtk",
 		"needsKey": "memerlukan kunci Anda",
 		"recent": "Terbaru",
@@ -2461,7 +2454,7 @@
 				"bodyStep": "Ukuran tubuh harus mengikuti kelipatan penambahan {step} px ({min}, {next}, …, {max}).",
 				"frameRange": "Ukuran frame harus {min}–256 piksel utuh.",
 				"seed": "Seed harus berupa bilangan bulat nonnegatif dalam rentang yang aman.",
-				"promptRequired": "Masukkan prompt karakter.",
+				"promptRequired": "Jelaskan karakter Anda.",
 				"promptLength": "Panjang prompt lengkap maksimal 2.000 karakter.",
 				"frameRoom": "Frame {frame} px menyisakan ruang kurang dari {min} px di sekitar tubuh {body} px. Sebagian karakter mungkin tidak muat."
 			}
@@ -2510,24 +2503,6 @@
 				"diagonal": "Diagonal 4 arah",
 				"side": "Gulir samping 2 arah",
 				"unique": "8 arah unik"
-			},
-			"models": {
-				"v3": {
-					"label": "V3",
-					"help": "Proporsi seimbang."
-				},
-				"standard": {
-					"label": "Standar",
-					"help": "Menggambar delapan tampilan menggunakan templat atau sprite yang menghadap ke depan."
-				},
-				"pro": {
-					"label": "Pro",
-					"help": "Mengikuti prompt lebih dekat, dengan biaya beberapa kali lipat."
-				},
-				"proFlash": {
-					"label": "Pro Flash",
-					"help": "Gaya chibi berkepala besar dan berkaki pendek, dengan biaya sekitar tiga kali lipat."
-				}
 			},
 			"outlines": {
 				"default": "Bawaan (hitam)"
@@ -2592,11 +2567,9 @@
 			"directionsHelp": "Pilih tampilan yang ingin dipertahankan dan dianimasikan. V3 terlebih dahulu membuat kedelapan tampilan asli. Tombol cermin di sebelah arah membalik tampilan pasangannya secara horizontal. Tombol biru menandai tampilan hasil cerminan, sehingga tangan bertukar sisi di sana (pedang di Tangan utama terlihat di tangan kiri). Karakter dengan 8 arah unik mempertahankan masing-masing tangan. Nonaktifkan cerminan untuk memakai gambar asli arah itu. Untuk satu arah hadap, pilih Gulir samping 2 arah lalu nonaktifkan B.",
 			"directionPresets": "Prasetel arah",
 			"facingDirections": "Arah hadap",
-			"model": "Model",
 			"modelHelp": "Model PixelLab yang menggambar karakter. Pilihan ukuran tubuh dan opsi berbeda untuk tiap model, jadi kontrolnya ikut berubah. Semua model mendaftarkan karakter dengan V3, sehingga animasi dan item bekerja dengan cara yang sama.",
 			"outlineHelp": "Petunjuk gaya garis tepi untuk Character V3. Model mungkin tidak mengikutinya secara persis.",
 			"detailHelp": "Petunjuk tingkat detail untuk Character V3. Model mungkin tidak mengikutinya secara persis.",
-			"modelSummary": "{help} Ukuran tubuh {min}–{max} px.",
 			"seedHelp": "Menentukan titik awal acak untuk pembuatan karakter. Animasi yang ditambahkan nanti memilih seed masing-masing. Seed tidak mengacak satu ciri tertentu. Biarkan kosong untuk memakai seed baru. Menggunakan seed yang sama dapat memberi hasil serupa, tetapi tidak menjamin piksel yang identik.",
 			"random": "Acak",
 			"enhanceError": {
@@ -2615,7 +2588,8 @@
 				"tooLarge": "Pilih referensi berukuran maksimal {max} × {max} px.",
 				"increaseBody": "Perbesar ukuran tubuh agar referensi ini muat, atau pilih gambar yang lebih kecil.",
 				"increaseFrame": "Perbesar ukuran frame agar referensi ini muat, atau pilih sprite yang lebih kecil."
-			}
+			},
+			"modelBodySize": "Ukuran tubuh {min}–{max} px."
 		},
 		"sheet": {
 			"gensRange": "{lo}–{hi} generasi",
@@ -2639,10 +2613,12 @@
 			"estimated": "Perkiraan {gens}",
 			"costTitle": "Membuat tampilan berdiri dari semua arah. Tambahkan animasi diam, berjalan, dan lainnya setelah itu. Sendi pose berdiri yang tidak ditemukan mungkin menambah sedikit biaya",
 			"create": "Buat karakter",
-			"createAnyway": "Tetap buat"
+			"createAnyway": "Tetap buat",
+			"describeFirst": "Jelaskan karakter Anda dulu"
 		}
 	},
 	"moveSheet": {
+		"charged": "PixelLab menagih {cost} untuk ini.",
 		"startFrom": {
 			"savedSource": "Bingkai awal asli",
 			"label": "Mulai dari",
@@ -2700,10 +2676,9 @@
 			"discardDraft": "Buang draf",
 			"titleItems": "Buat item",
 			"chooseFor": "Pilih item yang ingin dibuat untuk {move}.",
-			"total": "~{gens} generasi tambahan",
 			"selected": "Dipilih",
 			"animateCount": {
-				"other": "Buat {n} item"
+				"other": "Tambahkan {n} item"
 			},
 			"unavailable": "Tidak tersedia",
 			"findings": "Catatan kualitas",
@@ -2771,6 +2746,7 @@
 		"startingJointChecks": "Harga mencakup deteksi sendi pada pose awal.",
 		"squareFrame": "Pembuatan animasi memerlukan frame persegi.",
 		"redraw": "Gambar ulang {move}",
+		"itemsTitle": "Menambahkan item ke {move}",
 		"describeReplacement": "Deskripsikan penggantinya",
 		"describePlaceholder": "misalnya melompat di tempat",
 		"alreadyQueued": "{move} sudah ada dalam antrean.",
@@ -2794,15 +2770,7 @@
 		"templateUnavailable": "Templat memerlukan gerakan Skeleton V3 pada karakter yang terdaftar di PixelLab, tanpa bingkai awal.",
 		"describeMotion": "Deskripsikan gerakannya",
 		"motionOnly": "Jelaskan gerakan tubuh saja. Tambahkan senjata dan properti sebagai item.",
-		"motionModel": "Model gerakan",
-		"motionModelHelp": "Skeleton v3 memakai pose yang sama untuk tubuh dan perlengkapan. V3 dan PixMiniMax menggambar tubuh terlebih dahulu, lalu PixelDoll mendeteksi pose untuk perlengkapan.",
-		"itemDrawing": "Item pada animasi ini",
-		"itemDrawingDefault": "Default ({method})",
-		"models": {
-			"skeletonV3": "Skeleton V3",
-			"v3": "V3",
-			"pixminimax": "PixMiniMax"
-		},
+		"motionModelHelp": "Skeleton V3 memakai pose yang sama untuk tubuh dan perlengkapan. V3 dan PixMiniMax menggambar tubuh terlebih dahulu, lalu PixelDoll mendeteksi pose untuk perlengkapan.",
 		"frames": "Frame",
 		"framesHelp": "Pilihannya sesuai dengan model ini dan kanvas karakter ({canvas} px). Opsi default memakai jumlah frame bawaan PixelDoll.",
 		"framesDefault": {
@@ -2895,14 +2863,6 @@
 		}
 	},
 	"newItem": {
-		"methods": {
-			"skel": {
-				"help": "Memasang perlengkapan pada tampilan berdiri sekali, lalu menerapkan desain itu ke setiap animasi dengan kerangka karakter (Skeleton animation V3). Desainnya tetap sama di semua animasi, dan item yang dipegang mengikuti tangan."
-			},
-			"anchor": {
-				"help": "Mengedit langsung frame tiap animasi (Edit animation V2), dengan desain pose berdiri sebagai acuan. Alternatif jika pengaturan pose membuat item melengkung tidak wajar, misalnya jubah kaku. Animasi berikutnya memakai metode yang sama."
-			}
-		},
 		"footNote": "Sekitar {minutes} menit. Anda bisa terus bekerja.",
 		"makeLabel": "Buat item",
 		"make": "Buat",
@@ -2928,8 +2888,6 @@
 		"colorHint": "Petunjuk warna",
 		"anyColor": "Bebas",
 		"checksNote": "Pemeriksaan konsistensi berjalan otomatis. Jika ada masalah, Anda memilih untuk menyimpan item atau meminta percobaan ulang berbayar. Tidak ada percobaan ulang atau perbaikan kualitas tanpa permintaan Anda.",
-		"method": "Metode animasi",
-		"automatic": "Otomatis ({method})",
 		"plan": "{calls} panggilan PixelLab · {cells} frame · {route}. Setiap batch terencana dijalankan sekali. Jika pemeriksaan gagal, proses menunggu tinjauan Anda.",
 		"planCanvas": "{calls} panggilan PixelLab · {cells} frame · {route} · kanvas {cell} px agar senjata panjang tidak terpotong. Setiap batch terencana dijalankan sekali. Jika pemeriksaan gagal, proses menunggu tinjauan Anda.",
 		"swatches": {
@@ -3080,10 +3038,10 @@
 			"wave": "Melambai",
 			"riding": "Menunggang"
 		},
-		"changeHint": "Jelaskan apa yang ingin diubah. Menggunakan kredit.",
+		"changeHint": "Jelaskan apa yang diubah. PixelLab mengenakan biaya untuk ini.",
 		"name": "Nama status",
 		"noEquipment": "Perlengkapan tidak disalin.",
-		"noCredits": "Tidak memakai kredit.",
+		"noCredits": "Gratis. Tidak ada yang dikirim ke PixelLab.",
 		"invalidName": "Masukkan nama dengan huruf Latin atau angka.",
 		"takenName": "Animasi atau status karakter ini sudah memakai nama ini. Pilih nama lain.",
 		"savedAs": "Disimpan sebagai {name}",
@@ -3406,6 +3364,7 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "Detail",
+		"breakdownNote": "Setiap bagian di bawah menunjukkan harga penuhnya dari awal, termasuk percobaan ulang. Total di atas adalah yang sudah dipakai ditambah sisanya, jadi jumlah bagian bisa lebih besar.",
 		"setup": "Penyiapan karakter",
 		"setupRecorded": "Biaya penyiapan tercatat",
 		"setupNote": "Frame {frame} px · {drawn} tampilan digambar",
@@ -3433,7 +3392,7 @@
 		},
 		"someMoves": "{covered} dari {n} animasi",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Pro Flash dihitung sebagai Pro",
+		"flashAsPro": "Dihitung sebagai Pro",
 		"stateAssumed": "Dari pengaturan Keadaan Anda",
 		"recordedUsage": "Penggunaan tercatat",
 		"savedArtworkOnly": "Hanya gambar tersimpan",
@@ -3475,6 +3434,8 @@
 			"offline": "PixelLab tidak dapat dihubungi",
 			"declined": "PixelLab menolak permintaan ini",
 			"unexpected": "Terjadi kesalahan",
+			"unfinished": "PixelLab tidak dapat menyelesaikan permintaan ini",
+			"unfinishedFree": "PixelLab tidak dapat menyelesaikan permintaan ini",
 			"uncertain": "Hasil berbayar mungkin hilang",
 			"poses": "Animasi ini belum memiliki pose untuk perlengkapan",
 			"method": "Item ini tidak dapat dipasang pada karakter ini",
@@ -3499,6 +3460,8 @@
 			"offline": "Periksa koneksi Anda, lalu coba lagi.",
 			"declined": "Buat lagi dengan deskripsi yang berbeda.",
 			"unexpected": "Laporkan agar bisa diperbaiki. Apa pun yang sudah dibayar tetap ada di Aktivitas.",
+			"unfinished": "Permintaan tidak dikirim ulang. Periksa biayanya sebelum mencoba lagi.",
+			"unfinishedFree": "Tidak ada biaya dan tidak dikirim ulang. Anda bisa mencoba lagi.",
 			"uncertain": "Permintaan ini mungkin sudah berjalan dan dikenai biaya. Periksa pixellab.ai sebelum mencoba lagi.",
 			"poses": "Siapkan posenya terlebih dahulu, lalu buat perlengkapannya.",
 			"method": "Buat item lagi dan pilih Otomatis untuk Metode animasi.",
@@ -3517,8 +3480,29 @@
 		"allDrawn": "Semua item sudah digambar untuk {move}.",
 		"noneAvailable": "Tidak ada item ini yang dapat dibuat untuk {move}.",
 		"notDrawnFor": "Belum digambar untuk {move}",
-		"generateFor": "Buat untuk {move}",
-		"wearOn": "Kenakan di {move}"
+		"wearOn": "Kenakan di {move}",
+		"checkAndReuse": "Cari sendi, lalu gunakan kembali",
+		"checkAndRedraw": "Cari sendi, lalu gambar ulang",
+		"redrawFallback": "Gambar ulang pada gerakan ini (tidak bisa digunakan kembali)",
+		"otherWays": "Cara lain",
+		"addNamed": "Tambahkan {name}",
+		"wornEstimate": {
+			"other": "Menambahkan {n} item yang sedang dikenakan setelahnya: sekitar {gens} gen."
+		},
+		"noStandingDesign": "Tidak ada desain berdiri yang tersimpan untuk gerakan ini.",
+		"borrowed": "Digambar untuk tubuh {from}. Buat salinan untuk karakter ini agar bisa ditambahkan ke gerakan.",
+		"reviewsInTurn": "Item yang digambar ulang di semua arah sekaligus berjalan terakhir, satu per satu: masing-masing menunggu tinjauan Anda sebelum yang berikutnya dimulai.",
+		"fromCharacter": "{name} (dari {from})",
+		"jointsUnavailable": "Sendi gerakan tidak dapat ditemukan dengan andal. Gambarmu dipertahankan.",
+		"reusing": "Menggunakan kembali itemmu",
+		"redrawing": "Menggambar ulang itemmu",
+		"methodPrice": "{method} · {price}",
+		"methodOnMove": "{method} · {move}",
+		"maskedRedrawNote": "Senjata digambar ulang di sekitar tangan yang memegangnya.",
+		"fitAgain": "Pasang ulang",
+		"refitNote": "Ini mengganti bingkai item pada gerakan ini.",
+		"redrawOn": "Gambar ulang pada {move}",
+		"replaceOn": "Ganti pada {move}"
 	},
 	"itemImport": {
 		"title": "Impor item",
@@ -3791,5 +3775,122 @@
 		"addMoveBody": "Animasikan karakter Anda, misalnya Idle, Walk, atau Attack.",
 		"addStateTitle": "Tambah status",
 		"addStateBody": "Buat **pose diam baru** sebagai awal animasi, seperti ancang-ancang serangan, langkah di tengah berjalan, atau sikap duduk."
+	},
+	"modelPicker": {
+		"title": "Model AI",
+		"itemMoveTitle": "Model AI",
+		"itemMoveSettingsTitle": "Menambahkan item ke gerakan",
+		"itemMoveSearch": "senjata perlengkapan peralatan pakaian topi menyesuaikan gambar ulang pakai ulang pedang zirah sepatu bot",
+		"automatic": "Otomatis",
+		"recommended": "Disarankan",
+		"lowestCost": "Termurah",
+		"price": {
+			"pending": "Memeriksa biaya…",
+			"unavailable": "Tidak tersedia",
+			"unfit": "Belum ada harga",
+			"connect": "Hubungkan untuk cek",
+			"varies": "Tergantung pekerjaan",
+			"none": "Tidak ada yang perlu disesuaikan"
+		},
+		"itemMoveNote": "Pilihan ini dipilih setiap kali kamu menambahkan item ke gerakan. Kamu bisa mengubahnya di sana.",
+		"character": {
+			"v3": {
+				"label": "Tampilan karakter konsisten",
+				"detail": "Menjaga karakter tetap terlihat sama dari setiap sudut.",
+				"con": "Memakai bayangan tebal dan warna bisa bergeser."
+			},
+			"pro": {
+				"label": "Desain karakter spesifik",
+				"detail": "Paling setia mengikuti deskripsi Anda dan bisa memakai gambar untuk memandu desain.",
+				"con": "Bisa sedikit melebih-lebihkan proporsi."
+			},
+			"proFlash": {
+				"label": "Gaya berpanduan gambar",
+				"detail": "Memakai gambar yang Anda tambahkan sebagai panduan gaya.",
+				"con": "Cenderung bergaya chibi dan bisa menambahkan elemen yang tidak Anda minta."
+			},
+			"standard": {
+				"label": "Karakter ramping dan sederhana",
+				"detail": "Membuat karakter tegak dengan bayangan lebih datar.",
+				"con": "Membatasi bentuk tubuh dan bisa melewatkan detail yang diminta."
+			}
+		},
+		"move": {
+			"pixminimax": {
+				"label": "Aksi kompleks",
+				"detail": "Menganimasikan serangan ekspresif, efek, dan aksi multilangkah.",
+				"con": "Animasi jalan dan loop sederhana lainnya bisa nyaris tidak bergerak."
+			},
+			"skeletonV3": {
+				"label": "Gerakan berpanduan pose",
+				"detail": "Mengikuti urutan pose, termasuk pose preset atau hasil impor.",
+				"con": "Senjata yang dipegang bisa bergeser dan kehilangan bentuknya."
+			},
+			"v3": {
+				"label": "Animasi pendek",
+				"detail": "Mengubah aksi singkat yang Anda jelaskan menjadi gerakan.",
+				"con": "Bisa melebih-lebihkan gerakan halus seperti bernapas dan menambahkan bercak liar."
+			}
+		},
+		"state": {
+			"pro": {
+				"label": "Perubahan pose konsisten",
+				"detail": "Membantu menjaga pose tetap sama di semua tampilan, dan Anda bisa menambahkan gambar sebagai panduan.",
+				"con": "Pose rumit seperti duduk bisa terlihat tidak jelas."
+			},
+			"proFlash": {
+				"label": "Edit pose rapi",
+				"detail": "Membuat pose yang jelas dari deskripsi atau gambar.",
+				"con": "Perlengkapan yang dipegang bisa berbeda antar-arah."
+			},
+			"pixen": {
+				"label": "Draf pose kasar",
+				"detail": "Mencoba pose baru dari deskripsi.",
+				"con": "Bisa mengubah tampilan dan arah hadap karakter."
+			}
+		},
+		"look": {
+			"pro": {
+				"label": "Ubah tampilan paling akurat",
+				"detail": "Mempertahankan gaya bayangan asli, dan Anda bisa menambahkan gambar sebagai panduan.",
+				"con": "Bisa menghilangkan sebagian desain asli."
+			},
+			"proFlash": {
+				"label": "Ubah tampilan mencolok",
+				"detail": "Bisa menambahkan sorotan terang dan hiasan pada tampilan yang Anda jelaskan.",
+				"con": "Hanya memakai teks dan bisa menambahkan detail yang tidak Anda minta."
+			},
+			"pixen": {
+				"label": "Draf tampilan kasar",
+				"detail": "Mencoba tampilan baru dari deskripsi.",
+				"con": "Bisa meratakan bayangan dan menghilangkan detail."
+			}
+		},
+		"itemMove": {
+			"anchor": {
+				"label": "Gambar ulang pada gerakan ini",
+				"detail": "Menyesuaikan perlengkapan dengan pose gerakan ini.",
+				"con": "Desain bisa sedikit berubah antar gerakan."
+			},
+			"skeleton": {
+				"label": "Gunakan kembali desain",
+				"detail": "Mempertahankan desain item yang sama di setiap gerakan.",
+				"con": "Perlengkapan bisa bergeser dan meninggalkan celah."
+			},
+			"sheet": {
+				"label": "Gambar ulang semua arah sekaligus",
+				"detail": "Menyesuaikan perlengkapan yang dikenakan di semua arah sekaligus. Kamu memeriksanya sebelum menyimpan.",
+				"con": "Hanya perlengkapan yang dikenakan pada karakter yang lebih besar. Sisanya digambar ulang pada gerakan ini."
+			},
+			"masked": {
+				"detail": "Menggambar ulang senjata di sekitar tangan yang memegangnya.",
+				"con": "Senjata bisa sedikit berubah antar gerakan."
+			},
+			"fallsBack": "Tidak bisa untuk {items}. Digambar ulang sebagai gantinya.",
+			"fallsBackReuse": "Tidak bisa untuk {items}. Dipakai ulang sebagai gantinya.",
+			"leavesOut": "Tanpa {items}: tidak bisa di sini."
+		},
+		"keptFrames": "Tidak cocok dengan {count} frame yang dipertahankan.",
+		"removePicture": "Hapus gambar untuk memakai model ini."
 	}
 }

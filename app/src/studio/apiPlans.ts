@@ -16,6 +16,8 @@ import { moveLooks } from './appearanceDescription.ts';
 import {
 	estimate,
 	fixedPoses,
+	EST,
+	itemJointHashes,
 	itemMoveFrameIssue,
 	moveDirections,
 	moveChecksStart,
@@ -30,6 +32,7 @@ import {
 import { poseCallGens } from '../lib/rig/clips.ts';
 import {
 	gridEstimate,
+	clipKeypoints,
 	itemPoseBatches,
 	itemPoseBatchGens,
 	repairGridPlan,
@@ -403,6 +406,26 @@ export function movePlan(
 			? { ...m.rig, animations: m.rig.animations.filter((animation) => animation.id !== spec.id) }
 			: m.rig;
 	const generatedDirections = moveDirections(m, spec.dirs);
+	if (
+		spec.measureItemJoints &&
+		generatedDirections.some((dir) => !clipKeypoints(m.rig, spec.id, dir))
+	) {
+		for (const [index] of itemJointHashes(m, spec).entries()) {
+			calls.push(
+				shown(
+					{
+						method: 'POST',
+						path: '/estimate-skeleton',
+						label: `${spec.id} · joint check ${index + 1}`,
+						generations: EST,
+						note: 'Measures a frozen body frame before fitting held equipment. Identical frames share a check.'
+					},
+					({ t }) => t('setup.steps.joints'),
+					({ t }) => t('apiPeek.plan.measureBodyNote')
+				)
+			);
+		}
+	}
 	if (bodyNeeded) {
 		if (bodyMoveIssue(m, spec) || partialMoveFrameIssue(m, spec, generatedDirections.length))
 			return [];
@@ -542,7 +565,10 @@ export function movePlan(
 		const missingDirs = generatedDirections.filter(
 			(d) =>
 				item.dressed?.[d] &&
-				(spec.replace || spec.itemMethod === 'grid' || !hasCompleteCells(m, item, spec.id, d))
+				(spec.replace ||
+					spec.replaceItemFrames ||
+					(spec.itemMethod === 'grid' && !spec.fitItem) ||
+					!hasCompleteCells(m, item, spec.id, d))
 		);
 		if (spec.itemMethod === 'sheet') {
 			const cell = spec.itemSheet,
@@ -642,7 +668,14 @@ export function movePlan(
 			} else {
 				let batches;
 				try {
-					batches = itemPoseBatches({ ...m, rig: poseRig }, item, spec.id, frames, [direction]);
+					batches = itemPoseBatches(
+						{ ...m, rig: poseRig },
+						item,
+						spec.id,
+						frames,
+						[direction],
+						spec.replaceItemFrames ? spec.seed : undefined
+					);
 				} catch (error) {
 					if (errorKey(error) === 'itemRoute.errors.unverifiedSavedBatch') return [];
 					throw error;

@@ -16,22 +16,24 @@ import { LABELS, fromApi } from '../../src/lib/rig/poses.ts';
 import { sha256 } from '../../src/lib/image/hash.ts';
 import type { Item, Manifest } from '../../src/lib/store/manifest.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
+import { itemMoveOffer, missingItemMoves } from '../../src/studio/create.ts';
+import { movePlan } from '../../src/studio/apiPlans.ts';
 afterEach(() => vi.restoreAllMocks());
-async function fixture(mode = 'pass', pad = 16, bladeEnd = 52) {
+async function fixture(mode = 'pass', pad = 16, bladeEnd = 52, bodySide = 64) {
 	const dirs: DirectionName[] = ['south', 'east', 'north', 'west'],
-		body = makeImg(64, 64);
-	const side = 64 + 2 * pad;
+		body = makeImg(bodySide, bodySide);
+	const side = bodySide + 2 * pad;
 	for (let y = 10; y < 60; y++)
 		for (let x = 24; x < 40; x++)
 			body.data.set(
 				mode === 'redraw-matte' && x < 26 ? [30, 20, 10, 255] : [170, 120, 90, 255],
-				(y * 64 + x) * 4
+				(y * bodySide + x) * 4
 			);
 	const h = await cellHash(body),
 		points = LABELS.map((label) => ({
 			label,
-			x: (label === 'RIGHT ARM' ? 25 : label === 'LEFT ARM' ? 38 : 32) / 64,
-			y: 30 / 64
+			x: (label === 'RIGHT ARM' ? 25 : label === 'LEFT ARM' ? 38 : 32) / bodySide,
+			y: 30 / bodySide
 		})),
 		blobs = new Map<string, Blob>();
 	const put = async (im: Img) => {
@@ -94,7 +96,7 @@ async function fixture(mode = 'pass', pad = 16, bladeEnd = 52) {
 		materials: [],
 		presets: [],
 		rig: {
-			cell: { w: 64, h: 64 },
+			cell: { w: bodySide, h: bodySide },
 			pivot: { x: 32, y: 60 },
 			baseHash: h,
 			baseItem: 'base',
@@ -247,6 +249,45 @@ async function fixture(mode = 'pass', pad = 16, bladeEnd = 52) {
 	});
 	return { ctx, item, body, save, enqueue, saved: () => saved, current: () => current };
 }
+test('a padded automatic weapon is redrawn with the priced wrist mask on its padded canvas', async () => {
+	const f = await fixture('pass', 16, 52, 80);
+	for (const m of [f.ctx.rec.manifest, f.current().manifest]) {
+		for (const layer of m.items[1].layers) delete layer.cells!.slash!.west;
+		const move = m.rig.animations[0];
+		move.cells = 4;
+		move.frames = Array.from({ length: 4 }, (_, cell) => ({ cell, ms: 100 }));
+		const source = move.sources!.west!;
+		source.keypoints!.length = source.measured!.length = 4;
+		m.items[0].layers[0].cells!.slash!.west!.length = 4;
+	}
+	const m = f.ctx.rec.manifest;
+	const [spec] = missingItemMoves(m, f.item.id, 'anchor', 123, undefined, ['west']);
+	expect(spec).toMatchObject({ itemMethod: 'grid', dirs: ['west'] });
+	const offer = itemMoveOffer(m, [spec]);
+	expect(offer.gens).toBe(15);
+	// The picker names this route's real model (Inpaint V3), not the Pro edit a worn redraw uses.
+	expect(offer.methods).toEqual(['masked']);
+	expect(
+		movePlan(f.ctx.rec, offer.specs[0])
+			.filter(({ method }) => method === 'POST')
+			.map(({ path, generations }) => [path, generations])
+	).toEqual([['/inpaint-v3', 15]]);
+	const result = await regridClip(f.ctx, f.item, spec.id, 'west', spec.seed);
+	expect(result.saved).toBe(true);
+	expect(result.cells).toHaveLength(4);
+	expect(
+		result.cells.every(
+			({ base, layer, stencil }) =>
+				base.w === 112 && base.h === 112 && layer.w === 112 && layer.h === 112 && !!stencil
+		)
+	).toBe(true);
+	expect(result.qa.qa.clips['slash/west'].status).toBe('pass');
+	expect(f.saved()?.layers[0]).toMatchObject({ cell: { w: 112, h: 112 }, pivot: { x: 48, y: 76 } });
+	const request = f.enqueue.mock.calls[0][0].body as {
+		inpainting_image: { size: { width: number; height: number } };
+	};
+	expect(request.inpainting_image.size).toEqual({ width: 448, height: 224 });
+});
 test('96px request uses frozen padded frames, measured wrist masks, protected references and a bounded grid', async () => {
 	const f = await fixture();
 	f.ctx.rec.manifest.rig.animations[0].sources!.west!.keypoints![0][4].x = 0.95;

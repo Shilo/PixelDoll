@@ -316,15 +316,22 @@ export function moveLabel(id: string, moves: readonly MoveRef[] = []): string {
 		: label;
 }
 
-/** A move job's name. Items-only jobs for one move queue one per item, so each names its items to stay distinct. */
+/** A move job's name. Items-only jobs for one move queue one per item, so each names its items to stay distinct, and a job
+ *  for one view (a held redraw queues one per view) names that view too when `view` can name it. */
 export function displayMoveJob(
 	move: string,
-	spec: { readonly items: readonly string[]; readonly itemsOnly?: boolean },
-	items: readonly { readonly id: string; readonly name: string }[] = []
+	spec: {
+		readonly items: readonly string[];
+		readonly itemsOnly?: boolean;
+		readonly dirs?: readonly DirectionName[];
+	},
+	items: readonly { readonly id: string; readonly name: string }[] = [],
+	view?: (dir: DirectionName) => string
 ): string {
 	if (!spec.itemsOnly) return move;
 	const names = spec.items.flatMap((id) => items.find((item) => item.id === id)?.name ?? []);
-	return names.length ? `${move} · ${names.join(', ')}` : move;
+	const one = view && spec.dirs?.length === 1 ? [view(spec.dirs[0])] : [];
+	return [move, ...(names.length ? [names.join(', ')] : []), ...one].join(' · ');
 }
 /** The noun of the description's first phrase: "a sturdy young dwarf with a friendly face" -> "Dwarf". */
 // ponytail: last word before with/who/in/wearing/comma; a rename field is the real fix.

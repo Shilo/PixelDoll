@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { MODEL_NAMES, pickerSearch } from './modelPickers.ts';
+	import { ITEM_FIT_ROUTES } from './itemFitRoutes.ts';
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { formatNumber, getLocale, t, type WhisperKey } from 'svelte-whisper';
@@ -213,8 +215,8 @@
 			entries: [
 				{
 					id: 'character-model',
-					label: 'create.form.model',
-					names: ['V3', 'Pro', 'Pro Flash', 'Standard']
+					label: 'modelPicker.title',
+					...pickerSearch('character')
 				},
 				{ id: 'body-size', label: 'create.form.bodySize' },
 				{ id: 'frame-size', label: 'create.form.frameSize' },
@@ -237,10 +239,26 @@
 			entries: [
 				{
 					id: 'move-model',
-					label: 'moveSheet.motionModel',
-					names: ['V3', 'PixMiniMax', 'Skeleton V3']
+					label: 'modelPicker.title',
+					...pickerSearch('move')
 				},
-				{ id: 'move-frames', label: 'moveSheet.frames', terms: ['creationSettings.automatic'] }
+				{ id: 'move-frames', label: 'moveSheet.frames', terms: ['creationSettings.automatic'] },
+				{
+					id: 'item-drawing',
+					label: 'modelPicker.itemMoveSettingsTitle',
+					terms: [
+						...pickerSearch('itemMove').terms,
+						'modelPicker.title',
+						'modelPicker.itemMoveSearch'
+					],
+					// Item rows also name the routes a choice can fall back to, such as Inpaint V3.
+					names: [
+						...new Set([
+							...pickerSearch('itemMove').names,
+							...Object.values(ITEM_FIT_ROUTES).map((route) => MODEL_NAMES[route.model])
+						])
+					]
+				}
 			]
 		},
 		{
@@ -250,8 +268,8 @@
 			entries: [
 				{
 					id: 'state-model',
-					label: 'create.form.model',
-					names: ['Pro', 'Pro Flash', 'V3', 'Pixen', 'V3 (Pixen)']
+					label: 'modelPicker.title',
+					...pickerSearch('state')
 				}
 			]
 		},
@@ -259,17 +277,7 @@
 			id: 'items',
 			label: settingsLabels.items,
 			icon: Layers2,
-			entries: [
-				{
-					id: 'item-method',
-					label: 'newItem.method',
-					terms: [
-						'creationSettings.automatic',
-						'generationDetails.method.skeletonPose',
-						'generationDetails.method.frameEditing'
-					]
-				}
-			]
+			entries: []
 		},
 		{
 			id: 'export',

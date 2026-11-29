@@ -2,6 +2,7 @@
 	import { tick } from 'svelte';
 	import CircleHelp from '@lucide/svelte/icons/circle-help';
 	import PopoverArrow from './PopoverArrow.svelte';
+	import { showPopoverWhenFree } from './showPopover';
 	let {
 		title,
 		text,
@@ -15,12 +16,17 @@
 	let open = $state(false),
 		left = $state(8),
 		top = $state(8);
-	export async function show() {
+	export function show() {
 		open = true;
-		if (!tip.matches(':popover-open')) tip.showPopover();
-		await tick();
-		if (!open) return;
-		position();
+		showPopoverWhenFree(
+			tip,
+			() => open,
+			async () => {
+				await tick();
+				if (open) position();
+			},
+			hide
+		);
 	}
 	function position() {
 		const r = button.getBoundingClientRect();

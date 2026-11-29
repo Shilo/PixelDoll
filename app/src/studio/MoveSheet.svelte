@@ -13,7 +13,8 @@
 	import Sheet from './Sheet.svelte';
 	import DirectionCompass from './DirectionCompass.svelte';
 	import Help from './Help.svelte';
-	import ModelSelect from './ModelSelect.svelte';
+	import ModelPicker from './ModelPicker.svelte';
+	import { choiceLabel, type OptionPrice } from './modelPickers.ts';
 	import Sprite from './Sprite.svelte';
 	import SourcePreview from './SourcePreview.svelte';
 	import PlaybackPicker from './experience/PlaybackPicker.svelte';
@@ -95,6 +96,7 @@
 		moveMotionFrames,
 		moveTemplate,
 		isAuthoredAction,
+		itemFitEstimate,
 		moveEstimate
 	} from './movePricing.ts';
 	import { MOVE_TEMPLATES } from '../lib/pixellab/routes.ts';
@@ -151,14 +153,13 @@
 	import { formatNumber, t, type WhisperKey } from 'svelte-whisper';
 	import ReportButton from './ReportButton.svelte';
 	import ProblemNotice from './ProblemNotice.svelte';
+	import { requestFailure } from './problemSummary.ts';
 	import {
 		creationDefaults,
-		itemDrawings,
 		moveModels,
 		openingCreationSettings,
 		resolveMoveFramePreference
 	} from './creationSettings.ts';
-	import type { ItemDrawing } from '../lib/rig/rig.ts';
 
 	const m = $derived(store.project?.manifest);
 	let rec = $state.raw<StoredProject | null>(null);
@@ -298,22 +299,11 @@
 	// Advanced is a second column on a centered sheet with room for two, and an accordion otherwise.
 	const roomy = new MediaQuery('min-width: 840px');
 	const sideBySide = $derived(roomy.current && (ui.size === 'expanded' || ui.size === 'medium'));
-	const MODEL_TEXT: Record<MoveAnimationModel, WhisperKey> = {
-		'skeleton-v3': 'moveSheet.models.skeletonV3',
-		v3: 'moveSheet.models.v3',
-		pixminimax: 'moveSheet.models.pixminimax'
-	};
-	const ITEM_DRAWING_TEXT = {
-		anchor: 'creationSettings.itemDrawings.anchor',
-		skeleton: 'creationSettings.itemDrawings.skeleton',
-		sheet: 'creationSettings.itemDrawings.sheet'
-	} as const satisfies Record<ItemDrawing, WhisperKey>;
 	// Advanced starts open when a restored draft already changed something there, so no choice is hidden.
 	let advancedOpen = $state(
 		draft?.advancedOpen ??
 			(!!(draft?.frameReferences && Object.keys(draft.frameReferences).length) ||
-				(draft?.animation?.model !== undefined && draft.animation.model !== redrawFallbackModel) ||
-				(draft?.itemDrawing !== undefined && draft.itemDrawing !== 'default'))
+				(draft?.animation?.model !== undefined && draft.animation.model !== redrawFallbackModel))
 	);
 	const showAdvanced = $derived(sideBySide && advancedOpen);
 	// The column opens beside the top of the form, away from the toggle, so bring its first control into view.
@@ -361,8 +351,6 @@
 			: suggestions
 	);
 	let loopChoice = $state<boolean | undefined>(draft?.loop);
-	let itemDrawingChoice = $state<ItemDrawing | 'default' | undefined>(draft?.itemDrawing);
-	const defaultItemDrawing = $derived(currentItemDrawing());
 	let frameReferences = $state<MoveFrameReferences<PickedReference>>(draft?.frameReferences ?? {});
 	let referenceDirection = $state<DirectionName>();
 	let frameTabWidths = $state<Partial<Record<DirectionName, number>>>({});
@@ -378,9 +366,6 @@
 		loopChoice ??
 			(replacing ? (savedMove?.moveLoop ?? savedMove?.loop) : undefined) ??
 			templateLoops(action)
-	);
-	const itemDrawing = $derived(
-		itemDrawingChoice ?? (replacing ? savedMove?.itemDrawing : undefined) ?? 'default'
 	);
 	const draftRegeneration = $derived.by(() => {
 		const reference = draft?.regeneration;
@@ -697,8 +682,7 @@
 	);
 	const advancedNote = $derived(
 		[
-			t(MODEL_TEXT[model]),
-			itemDrawing === 'default' ? '' : t(ITEM_DRAWING_TEXT[itemDrawing]),
+			choiceLabel('move', model),
 			targetDirs.some(
 				(direction) =>
 					frameReferences[direction]?.start ||
@@ -901,16 +885,44 @@
 	}
 	const formEstimate = $derived(estimateFor(model, motion) ?? null);
 	const startChecks = $derived(m ? dirsToCheckStart(m, { ...motion, dirs: targetDirs }) : []);
-	function modelCost(option: MoveAnimationModel) {
+	function modelPrice(option: MoveAnimationModel): OptionPrice | undefined {
 		// Like Generate, a managed character's Skeleton V3 price waits for a connection to check its motion.
-		if (managedFor(option) && (!app.key || app.keyRejected)) return '';
+		if (managedFor(option) && (!app.key || app.keyRejected)) return { kind: 'connect' };
 		const estimate = estimateFor(option);
 		if (estimate === undefined)
-			return t(
-				accessFor(managedFor(option))?.error ? 'common.unavailable' : 'stateGeneration.quoting'
-			);
-		return estimate ? t('moves.estimate', { gens: formatNumber(Math.ceil(estimate.gens)) }) : '';
+			return { kind: accessFor(managedFor(option))?.error ? 'unavailable' : 'pending' };
+		if (!estimate) return;
+		// Whole generations, like the Generate button.
+		const gens = Math.ceil(estimate.gens);
+		return { kind: 'priced', min: gens, max: gens };
 	}
+	const modelPrices = $derived(
+		pricingModels
+			? Object.fromEntries(
+					moveModels.flatMap((option) => {
+						const price = modelPrice(option);
+						return price ? [[option, price]] : [];
+					})
+				)
+			: {}
+	);
+	const worn = $derived(
+		Object.values(doc.items).filter((item): item is string => !!item && item !== m?.rig.baseItem)
+	);
+	const itemFit = $derived.by(() => {
+		if (!m || !id || !targetDirs.length || !formEstimate || !worn.length) return;
+		try {
+			return itemFitEstimate(
+				m,
+				{ id, frames: formEstimate.frames },
+				targetDirs,
+				worn,
+				currentItemDrawing()
+			);
+		} catch (error) {
+			console.warn('Could not estimate equipment fitting.', error);
+		}
+	});
 	const dirs = $derived(targetDirs.length);
 	const specAccess = (spec: MoveSpec | undefined, manifest = m) => {
 		try {
@@ -965,9 +977,14 @@
 	const repairReview = $derived(progress ? moving.repairReview : null);
 	const busy = $derived(!!moving.spec && !moving.done);
 	// The item sheet is a reviewed redraw too: it is compared before it replaces frames (lib/items/run.ts sheetItemMove).
-	const redrawing = $derived(!!moving.spec?.redrawItem || moving.spec?.itemMethod === 'sheet');
+	const sheetRedraw = $derived(!!moving.spec?.redrawItem || moving.spec?.itemMethod === 'sheet');
+	const maskedRedraw = $derived(!!moving.spec?.fitItem && moving.spec.itemMethod === 'grid');
+	const redrawing = $derived(sheetRedraw || maskedRedraw);
+	// Only a failed attempt has saved frames to recover; a finished or accepted one is already saved.
 	const savedItemFrames = $derived(
-		!!moving.spec &&
+		!!moving.error &&
+			!moving.done &&
+			!!moving.spec &&
 			!!moving.spec.itemsOnly &&
 			!moving.spec.replace &&
 			(moving.spec.itemMethod === 'grid' || moving.spec.itemMethod === 'sheet'
@@ -984,7 +1001,7 @@
 					$queue.jobs.some(
 						(job) =>
 							job.activityScope === moving.spec?.activityScope &&
-							job.endpoint === (redrawing ? '/edit-images-v2' : '/inpaint-v3') &&
+							job.endpoint === (sheetRedraw ? '/edit-images-v2' : '/inpaint-v3') &&
 							job.state === 'done'
 					)
 				: !moving.spec.itemReview &&
@@ -1045,13 +1062,17 @@
 	);
 	const steps = $derived(
 		MOVE_STEPS.filter((step) =>
-			step.id === 'items' ? !!moving.spec?.items.length : !moving.spec?.itemsOnly
+			step.id === 'items'
+				? !!moving.spec?.items.length
+				: step.id === 'joints'
+					? !!moving.spec?.measureItemJoints
+					: !moving.spec?.itemsOnly
 		)
 	);
 	const stepIx = $derived(steps.findIndex((step) => step.id === moving.progress?.step));
 	const nice = (s: string) =>
 		displayMove(s, [...(m?.rig.animations ?? []), ...options, ...stateIds]);
-	const jobName = (spec: MoveSpec) => displayMoveJob(nice(spec.id), spec, m?.items);
+	const jobName = (spec: MoveSpec) => displayMoveJob(nice(spec.id), spec, m?.items, directionLabel);
 	const decimal = (n: number) =>
 		formatNumber(n, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 	const usd = (n: number) =>
@@ -1076,6 +1097,10 @@
 		paidUnread = $state(false),
 		paidReads = $state(0);
 	// The same stop by its code and values, never by comparing displayed text.
+	// The failed request behind the error, as Activity lists it: what PixelLab reported, with what it charged.
+	const failed = $derived(requestFailure($queue.jobs, moving.error));
+	const failedKind = $derived(failed?.kind);
+	const failedRecord = $derived(failed?.record);
 	const errorInReview = $derived(
 		!!moving.error &&
 			!!paid?.views.some((view) =>
@@ -1296,7 +1321,6 @@
 			source: sourceSelection,
 			frameReferences: $state.snapshot(frameReferences),
 			loop: loopChoice,
-			itemDrawing: itemDrawingChoice,
 			animation: { model }
 		};
 	}
@@ -1368,7 +1392,6 @@
 			reviewRegeneration: regeneration,
 			poseStyle: 'visible-side-v1' as const,
 			seed: 1 + Math.floor(Math.random() * 1_000_000),
-			itemDrawing,
 			approvedStartChecks: startChecks,
 			approvedStartImages: moveStartImages(m, motion, targetDirs),
 			...(replacing ? { dirs: [...targetDirs] } : { approvedDirs: [...targetDirs] }),
@@ -1962,24 +1985,35 @@
 				></button
 			></span
 		>
+		{#if itemFit?.gens}<p class="muted small">
+				{t('itemGeneration.wornEstimate', {
+					count: itemFit.count,
+					n: formatNumber(itemFit.count),
+					gens: formatNumber(itemFit.gens)
+				})}
+			</p>{/if}
 	{/if}
 {/snippet}
 
 {#snippet advancedFields()}
 	<div class="advanced-field">
 		<div class="advanced-label">
-			<label for={`${advancedId}-model`}>{t('moveSheet.motionModel')}</label>
-			<Help iconOnly title={t('moveSheet.motionModel')} text={t('moveSheet.motionModelHelp')} />
+			<label for={`${advancedId}-model`}>{t('modelPicker.title')}</label>
+			<Help iconOnly title={t('modelPicker.title')} text={t('moveSheet.motionModelHelp')} />
 		</div>
-		<ModelSelect
+		<ModelPicker
+			picker="move"
 			id={`${advancedId}-model`}
 			value={model}
-			options={moveModels.map((option) => ({
-				value: option,
-				label: t(MODEL_TEXT[option]),
-				disabled: option !== model && !fitsKept(option)
-			}))}
-			cost={modelCost}
+			prices={modelPrices}
+			unavailable={Object.fromEntries(
+				moveModels
+					.filter((option) => option !== model && !fitsKept(option))
+					.map((option) => [
+						option,
+						t('modelPicker.keptFrames', { count: formatNumber(keptFrames ?? 0) })
+					])
+			)}
 			onopen={() => (pricingModels = true)}
 			onpick={chooseModel}
 		/>
@@ -2026,32 +2060,6 @@
 			{/if}
 		</div>
 	{/if}
-	<div class="advanced-field">
-		<div class="advanced-label">
-			<label for={`${advancedId}-item-drawing`}>{t('moveSheet.itemDrawing')}</label>
-			<Help
-				iconOnly
-				title={t('moveSheet.itemDrawing')}
-				text={t('creationSettings.itemDrawingHelp')}
-			/>
-		</div>
-		<select
-			id={`${advancedId}-item-drawing`}
-			class="bu-select input"
-			value={itemDrawing}
-			onchange={(event) =>
-				(itemDrawingChoice = event.currentTarget.value as ItemDrawing | 'default')}
-		>
-			<option value="default"
-				>{t('moveSheet.itemDrawingDefault', {
-					method: t(ITEM_DRAWING_TEXT[defaultItemDrawing])
-				})}</option
-			>
-			{#each itemDrawings as option (option)}<option value={option}
-					>{t(ITEM_DRAWING_TEXT[option])}</option
-				>{/each}
-		</select>
-	</div>
 	{#if frameDirection && m}
 		{@const direction = frameDirection}
 		{@const size = { width: m.rig.cell.w, height: m.rig.cell.h }}
@@ -2217,12 +2225,16 @@
 					? t('moveSheet.review.redrawTitle')
 					: t('moveSheet.review.repairTitle')
 				: progress && moving.spec?.itemMethod === 'grid'
-					? moving.spec?.redrawItem
-						? t('moveSheet.review.redrawProgress')
-						: t('moveSheet.titleRepair')
+					? moving.spec.fitItem
+						? t('itemGeneration.redrawOn', { move: nice(moving.spec.id) })
+						: redrawing
+							? t('moveSheet.review.redrawProgress')
+							: t('moveSheet.titleRepair')
 					: (progress ? moving.spec?.replace : replacing)
 						? t('moveSheet.redraw', { move: nice(progress ? (moving.spec?.id ?? action) : action) })
-						: t('moves.add')}
+						: progress && moving.spec?.itemsOnly
+							? t('moveSheet.itemsTitle', { move: nice(moving.spec.id) })
+							: t('moves.add')}
 	back={importPage
 		? () => page(false)
 		: skeletonReview
@@ -2430,7 +2442,7 @@
 		{@const review = skeletonReview.review}
 		<div class="form">
 			<p>
-				{nice(review.id)} · {t(MODEL_TEXT['skeleton-v3'])} · {t('moveSheet.framesValue', {
+				{nice(review.id)} · {choiceLabel('move', 'skeleton-v3')} · {t('moveSheet.framesValue', {
 					count: skeletonReview.estimate.frames
 				})}
 			</p>
@@ -2461,7 +2473,13 @@
 			{#if moving.spec?.itemMethod === 'grid' || moving.spec?.itemMethod === 'sheet'}<p
 					class="muted small"
 				>
-					{redrawing ? t('moveSheet.review.redrawNote') : t('moveSheet.review.repairNote')}
+					{t(
+						maskedRedraw
+							? 'itemGeneration.maskedRedrawNote'
+							: sheetRedraw
+								? 'moveSheet.review.redrawNote'
+								: 'moveSheet.review.repairNote'
+					)}
 				</p>{/if}
 			<ol class="steps-list">
 				{#each steps as s, i (s.id)}
@@ -2471,7 +2489,9 @@
 								class="bu-ring ring spin"
 								aria-hidden="true"
 							></span>{:else}<span class="dot" aria-hidden="true"></span>{/if}
-						{displayMessage(s.label)}{#if !moving.done && i === stepIx && moving.error}<span
+						{s.id === 'items'
+							? t(moving.spec?.itemMethod ? 'itemGeneration.redrawing' : 'itemGeneration.reusing')
+							: displayMessage(s.label)}{#if !moving.done && i === stepIx && moving.error}<span
 								class="muted small">&nbsp;· {t('paidReview.state.failed')}</span
 							>{:else if !moving.done && i === stepIx && moving.progress && moving.progress.total > 1}<span
 								class="muted num small">&nbsp;{moving.progress.done}/{moving.progress.total}</span
@@ -2480,7 +2500,16 @@
 				{/each}
 			</ol>
 			<!-- The paid review names each stopped view's reason under its frames; the summary shows only a reason it does not. -->
-			{#if moving.error && !errorInReview}<ProblemNotice error={moving.error} />{/if}
+			{#if moving.error && !errorInReview}<ProblemNotice error={moving.error} kind={failedKind} />
+				{#if failedKind === 'unfinished' && failedRecord?.gens && !failedRecord.costUnknown}<p
+						class="muted small"
+					>
+						{t('moveSheet.charged', {
+							cost: t('generationDetails.gens', {
+								value: formatNumber(failedRecord.gens, { maximumFractionDigits: 2 })
+							})
+						})}
+					</p>{/if}{/if}
 			{#if moving.error}
 				{#if retryAccess.error || recoveryAccess.error}<p
 						class="bu-notice"
@@ -3226,9 +3255,8 @@
 	}
 	.advanced-note {
 		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
+		white-space: normal;
 		font-weight: 400;
 		font-size: var(--fs-sm);
 	}

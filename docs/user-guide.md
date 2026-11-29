@@ -71,24 +71,28 @@ Character menu → **New character…**
 2. In **Appearance**, add **Details** and choose Kind, Build, Proportions or Skin. **Not set** adds no extra hint.
    New characters request plain white underwear. Turn on **Nude**, below Skin, only if you want nothing worn.
    Switch to **Prompt** to edit the exact prompt text. Complete lines such as `Kind: Elf` update the matching control; other
-   prose stays in Details. The muted preview and Copy button always use the complete prompt.
+   prose stays in Details. The muted preview and Copy button always use the complete prompt. Create stays disabled
+   until the prompt says more than the default body line, unless a Reference image describes the look.
 3. Choose a **Body size** preset (48, 64, 96 or 128 px), or type a size in 4px increments: 32–256 px, or up to 168 px
    with the Pro model. This is the model's source canvas, not a guaranteed opaque body height. **Frame → Auto** adds padding; type a larger frame for more room, up to 256 px.
    Neither padding nor export rescale the artwork. Above an 80 px frame, a note warns that items cost more.
 4. Choose **Directions**: Top-down 8 (default), Top-down 4, Diagonal 4, Side-scroller 2 or Unique 8. Individual arrows
    toggle retained views. Attached mirror buttons derive that view from its horizontal partner. Select the opposite
    mirror button to reverse the source. Removing a source makes its remaining partner independent. **Unique 8** has no mirrors.
-5. Check **Camera**. **Advanced** holds the **Model** (Default V3; Pro, which follows the prompt more closely at several
-   times the cost; or Pro Flash, a chibi style), V3's Outline and Detail hints and the **Seed**. The form adjusts to the
+5. Check **Camera**. **Advanced** holds the **Model**, Outline and Detail hints for supported models, and the **Seed**.
+   **AI model** lists each model by what it is good for, with its real name, a downside and its price for this draft; one
+   is marked **Recommended** and the cheapest clear choice **Lowest cost**: **Consistent character views** (V3), **Specific
+   character designs** (Pro), **Picture-guided style** (Pro Flash) or **Slim, simple characters** (Standard).
+   Pro Flash draws in a chibi style. The generation estimate reflects the selected model. The form adjusts to the
    chosen model, and a body size it cannot draw is flagged before anything is spent. Leave **Seed** blank for a fresh
    variation, or enter a non-negative whole seed. The seed affects
    the drawing rather than one appearance trait, and moves added later pick their own seeds; reuse can give similar
    results but does not guarantee identical pixels.
 6. Optionally drop one image on **Reference** below Size guide, or choose **Add image**. V3 starts from a front-facing sprite
    sized for the Frame. Pro draws from a sketch or design. Pro Flash uses the artwork as a style guide sized for the
-   chosen Body. Uploads over the shown pixel dimensions are downscaled proportionally with a notice. Keep a text prompt
-   in all three models.
-7. Press **Create character**. It draws your character standing in the selected directions, its **Standing** State, in a
+   chosen Body. Uploads over the shown pixel dimensions are downscaled proportionally with a notice. With a Reference,
+   the default body line alone is enough; an empty prompt never is.
+7. Press **Create character**; the button shows the estimated generations. It draws your character standing in the selected directions, its **Standing** State, in a
    few minutes. Idle, walk and other moves come afterward.
 
 Hover a title on desktop, or tap it on mobile, for help. **Enhance** uses the V3 prompt endpoint with the current body size
@@ -335,7 +339,7 @@ or **Slash** below the field. Typing deselects the preset; picking a preset clea
 
 For a newly generated State with no joint measurements, select it under **Start from** in Create Move. Choose **Check joint fitting cost**, then **Measure joints** if you want to proceed. Check the marks on each view before choosing **Save joints**. This is a separate charge from generating the Move. Saving joints doesn't change the State's artwork or fit equipment.
 
-In **States**, choose **Add a state...**. **New** edits your Standing artwork with PixelLab. Name the State, describe the change, and optionally attach a reference. **Advanced** offers Pro, Pro Flash, and V3 (Pixen). Pro Flash uses a reference instead of written instructions when one is attached. Pixen does not take a reference. **Check cost** shows the estimate for the planned requests before **Generate State** spends anything. Pro creates a State in your PixelLab account when it can verify the exact managed source and you aren't providing a reference. Otherwise it plans a local edit. Review the generated views before saving; equipment and joint measurements aren't copied. If a request stops, check Activity before trying again. Discarding does not refund generations or delete a State from PixelLab. PixelDoll doesn't switch to another paid route after submitting.
+In **States**, choose **Add a state...**. **New** edits your Standing artwork with PixelLab. Name the State, describe the change, and optionally attach a reference. **Advanced** offers **Consistent pose changes** (Pro), **Clean pose edits** (Pro Flash) and **Rough pose drafts** (Pixen), each with its price. Pro Flash uses a reference instead of written instructions when one is attached. Pixen does not take a reference. **Check cost** shows the estimate for the planned requests before **Generate State** spends anything. Pro creates a State in your PixelLab account when it can verify the exact managed source and you aren't providing a reference. Otherwise it plans a local edit. Review the generated views before saving; equipment and joint measurements aren't copied. If a request stops, check Activity before trying again. Discarding does not refund generations or delete a State from PixelLab. PixelDoll doesn't switch to another paid route after submitting.
 
 If a local edit finishes some batches before the rest enter the queue, reopen **New** and choose **Check remaining cost** when offered. Use the original PixelLab key. **Generate remaining views** keeps the completed views and sends only views that haven't been queued. PixelDoll won't offer this option when it can't verify which requests were sent.
 

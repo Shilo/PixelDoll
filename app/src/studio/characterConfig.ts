@@ -161,7 +161,6 @@ export function characterReferenceIssue(
 }
 export interface ModelLimits {
 	label: string;
-	help: string;
 	/** Body sizes PixelDoll accepts for this model, in BODY_STEP steps (check the OpenAPI snapshot before widening). */
 	body: { min: number; max: number };
 	/** Whether the model takes V3's outline and detail hints. */
@@ -173,25 +172,21 @@ export const BODY_STEP = 4;
 export const MODELS: Record<CharacterModel, ModelLimits> = {
 	v3: {
 		label: 'V3',
-		help: 'Balanced proportions.',
 		body: { min: 32, max: 256 },
 		styleHints: true
 	},
 	pro: {
 		label: 'Pro',
-		help: 'Follows the prompt more closely, at several times the cost.',
 		body: { min: 32, max: 168 },
 		styleHints: false
 	},
 	'pro-flash': {
 		label: 'Pro Flash',
-		help: 'A chibi style with a big head and short legs, at about three times the cost.',
 		body: { min: 32, max: 256 },
 		styleHints: false
 	},
 	standard: {
 		label: 'Standard',
-		help: 'Draws eight views using a template or your front-facing sprite.',
 		body: { min: 32, max: 128 },
 		styleHints: true
 	}
@@ -503,8 +498,10 @@ export function draftErrors(d: CharacterDraft): LocalizedError[] {
 					)
 				]
 			: []),
-		...(!d.prompt.trim()
-			? [new LocalizedError('Enter a character prompt.', 'create.config.errors.promptRequired')]
+		// The base body line alone is the untouched template and would buy a generic character nobody described; a reference
+		// image describes the look by itself.
+		...(!d.prompt.trim() || (!d.reference && isBaseBody(d.prompt))
+			? [new LocalizedError('Describe your character.', 'create.config.errors.promptRequired')]
 			: d.prompt.length > 2000
 				? [
 						new LocalizedError(

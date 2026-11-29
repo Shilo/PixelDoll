@@ -7,9 +7,9 @@
 	import { default as ApiPeek } from './ApiPeek.svelte';
 	import { balancePlan, cancelPlan, queuedPlan } from './apiPlans.ts';
 	import { queue, type JobRec } from '../lib/pixellab/queue.ts';
-	import { jobLabel as nice, jobStateText as stateText } from './activityLabels.ts';
+	import { jobLabel as nice, jobModelLabel, jobStateText as stateText } from './activityLabels.ts';
 	import { app, refreshBalance } from '../lib/app.svelte.ts';
-	import { localizedPlanRestriction, requestTier } from '../lib/pixellab/plans.ts';
+	import { localizedPlanRestriction, planMayExplain, requestTier } from '../lib/pixellab/plans.ts';
 	import { displayError, displayMessage } from '../lib/i18n.ts';
 	import { queueErrorMessage } from './generationStatus.ts';
 	import { usdText } from './displayCost.ts';
@@ -18,7 +18,8 @@
 	import { jobProblem } from './report.svelte.ts';
 	import { paidRetryLeads, recordProblemKind } from './problemSummary.ts';
 	import { displayMove } from './displayMove.ts';
-	import { displayMoveJob } from './model.ts';
+	import { displayMoveJob, HEALTH_LABEL, healthOf } from './model.ts';
+	import { displayDirection } from './displayDirection.ts';
 	import type { MoveSpec } from './create.ts';
 	import {
 		ui,
@@ -35,7 +36,11 @@
 		cleanUp,
 		toast,
 		canReturnToCreator,
-		returnToCreator
+		returnToCreator,
+		openMoveReview,
+		openItemReview,
+		isDemo,
+		pendingMoves
 	} from './state.svelte.ts';
 	async function clear() {
 		let n: Awaited<ReturnType<typeof cleanUp>>;
@@ -101,8 +106,28 @@
 	const setupPending = $derived(settingUp.spec && !settingUp.done ? settingUp.spec : null);
 	// Every unsaved item draft: running ones, and stopped or reviewable ones that hold their slot until kept or discarded.
 	const generatingItems = $derived(gens.filter((gen) => !gen.draft.acceptedAt));
+	// A finished move waiting for its review on the open character stays here until it is saved or discarded.
+	const moveReviews = $derived(
+		Object.values(store.moveReviews).filter(
+			(candidate) =>
+				!(movingPending && moving.projectId === doc.id && movingPending.id === candidate.spec.id)
+		)
+	);
+	// Items of the open character whose checks need a look (Wardrobe's badge), such as after a fit with item issues.
+	const itemReviews = $derived.by(() => {
+		const m = store.project?.manifest;
+		if (!m || isDemo()) return [];
+		return m.items.filter(
+			(item) =>
+				item.id !== m.rig.baseItem &&
+				healthOf(m, item) === 'look' &&
+				!pendingMoves(doc.id, item.id).length
+		);
+	});
 	const flowsPending = $derived(
 		creatingPending.length ||
+			moveReviews.length ||
+			itemReviews.length ||
 			movingPending ||
 			setupPending ||
 			generatingItems.length ||
@@ -122,17 +147,18 @@
 	const moveName = (projectId: string, id: string) =>
 		displayMove(id, projectId === doc.id ? store.project?.manifest.rig.animations : undefined);
 	// A move, a frame repair or redraw, or the items drawn on a move ("Walk · Hat, Cape"; another character's items are not
-	// loaded, so just its move).
-	const jobName = (projectId: string, spec: MoveSpec) =>
-		spec.redrawItem
-			? t('activity.redrawFrames')
-			: spec.itemMethod === 'grid'
-				? t('activity.repairFrames')
-				: displayMoveJob(
-						moveName(projectId, spec.id),
-						spec,
-						projectId === doc.id ? store.project?.manifest.items : undefined
-					);
+	// loaded, so just its move). A held item's redraw on a move keeps the name the fitting step gave it.
+	const jobName = (projectId: string, spec: MoveSpec) => {
+		const job = displayMoveJob(
+			moveName(projectId, spec.id),
+			spec,
+			projectId === doc.id ? store.project?.manifest.items : undefined,
+			displayDirection
+		);
+		if (spec.redrawItem) return t('activity.redrawFrames');
+		if (spec.itemMethod !== 'grid') return job;
+		return spec.fitItem ? t('itemGeneration.redrawOn', { move: job }) : t('activity.repairFrames');
+	};
 	const errorText = (r: JobRec) => displayMessage(queueErrorMessage(r, displayMessage) ?? '');
 	const money = usdText;
 	const gensText = (n: number) =>
@@ -251,6 +277,20 @@
 							() => void openWork('move', moving.projectId)
 						)}
 					{/if}
+					{#each moveReviews as candidate (candidate.spec.id)}
+						{@render workRow(
+							`${jobName(doc.id, candidate.spec)} · ${characterName(doc.id)}`,
+							t('activity.readyToReview'),
+							() => openMoveReview(candidate.spec.id)
+						)}
+					{/each}
+					{#each itemReviews as item (item.id)}
+						{@render workRow(
+							`${item.name} · ${characterName(doc.id)}`,
+							displayMessage(HEALTH_LABEL.look),
+							() => void openItemReview(doc.id, item.id)
+						)}
+					{/each}
 					{#if setupPending}
 						{@render workRow(
 							`${t('activity.characterSetup')} · ${characterName(setupPending.projectId)}`,
@@ -264,7 +304,12 @@
 					{#each moving.queued as work (work)}
 						{@render workRow(
 							`${jobName(work.projectId, work.spec)} · ${characterName(work.projectId)}`,
-							t('activity.waiting')
+							// The queue goes on only once the result above is reviewed: say so instead of a bare Waiting.
+							moving.repairReview && movingPending
+								? t('activity.waitingForReview', {
+										name: jobName(moving.projectId, movingPending)
+									})
+								: t('activity.waiting')
 						)}
 					{/each}
 					{#each generatingItems as gen (gen.draft.spec.id)}
@@ -379,7 +424,8 @@
 						<li>
 							<span class="bu-ring ring" class:spin={waiting} style:--p={pct(r)} aria-hidden="true"
 							></span><span class="act-main"
-								><span class="api-action"><b>{nice(r)}</b></span><span class="muted small"
+								><span class="api-action"><b>{nice(r)}</b></span>{@render modelNote(r)}<span
+									class="muted small"
 									>{[
 										waiting
 											? t('activity.waitingForPixelLab')
@@ -420,7 +466,7 @@
 					{#each queued as r (r.id)}
 						<li>
 							<span class="bu-ring ring"></span><span class="act-main"
-								><b>{nice(r)}</b><span class="muted small"
+								><b>{nice(r)}</b>{@render modelNote(r)}<span class="muted small"
 									>{r.waitingForPlan
 										? planWait(r.waitingForPlan)
 										: Math.max(r.nextAt, $queue.capacityRetryAt) > now
@@ -458,7 +504,7 @@
 									style="color:var(--ok)"
 								/>{:else}<CircleAlert size={16} style="color:var(--bad)" />{/if}
 							<span class="act-main"
-								><b>{nice(r)}</b>
+								><b>{nice(r)}</b>{@render modelNote(r)}
 								{#if r.state === 'failed' || r.state === 'lost'}
 									<!-- The problem's own title says what happened, so the state word is not repeated above it. -->
 									<ProblemNotice
@@ -468,7 +514,7 @@
 										listed
 										report={{ area: 'Activity', ...jobProblem(r) }}
 									/>
-									{#if requestTier(r) > 0 && paidRetryLeads(recordProblemKind(r))}<span
+									{#if planMayExplain(app.balance, r) && paidRetryLeads(recordProblemKind(r))}<span
 											class="muted small"
 										>
 											{t('activity.tierHint', { tier: formatNumber(requestTier(r)) })}
@@ -517,7 +563,7 @@
 							>{#each jobs.slice(0, 50) as r (r.id)}
 								{@const error = errorText(r)}
 								<tr
-									><td>{r.label}</td><td class="mono">{r.endpoint}</td><td
+									><td>{r.label}{@render modelNote(r)}</td><td class="mono">{r.endpoint}</td><td
 										title={error || undefined}
 										>{stateText(r.state)}{r.attempts > 1
 											? ` ${t('activity.attempt', { attempt: formatNumber(r.attempts) })}`
@@ -531,6 +577,11 @@
 		</details>
 	</div>
 </Sheet>
+
+{#snippet modelNote(job: JobRec)}
+	{@const model = jobModelLabel(job)}
+	{#if model}<span class="muted small model-note">{model}</span>{/if}
+{/snippet}
 
 {#snippet workRow(label: string, status: string, open?: () => void, dismiss?: () => void)}
 	<li>
@@ -553,6 +604,13 @@
 {/snippet}
 
 <style>
+	.model-note {
+		display: block;
+		overflow-wrap: anywhere;
+	}
+	.ledger td:first-child {
+		min-inline-size: 11rem;
+	}
 	.act-main {
 		overflow-wrap: anywhere;
 	}

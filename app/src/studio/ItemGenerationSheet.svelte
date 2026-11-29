@@ -1,9 +1,14 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { currentItemDrawing } from './settingsDefaults.svelte.ts';
 	import { t } from 'svelte-whisper';
 	import { formDrafts } from './formDrafts.ts';
 	import Sheet from './Sheet.svelte';
-	import ItemGenerationList, { type ItemGenerationRow } from './ItemGenerationList.svelte';
+	import ItemGenerationList, {
+		quoteRows,
+		type ItemGenerationRow
+	} from './ItemGenerationList.svelte';
+	import ItemFitPicker from './ItemFitPicker.svelte';
 	import ItemGenerationFooter from './ItemGenerationFooter.svelte';
 	import { displayMove } from './displayMove.ts';
 	import { formatList } from './displayDirectionProblem.ts';
@@ -13,6 +18,7 @@
 	import {
 		doc,
 		generationPurchase,
+		openItemGeneration,
 		queueMoves,
 		store,
 		toast,
@@ -20,49 +26,59 @@
 		withKey
 	} from './state.svelte.ts';
 	import { displayNestedMessage } from '../lib/i18n.ts';
+	import type { ItemDrawing } from '../lib/rig/rig.ts';
 	import { message } from '../lib/message.ts';
 	import { stableStringify } from '../lib/image/hash.ts';
 
 	// Equipment for a saved move or State, chosen together from its View and edit window.
 	const projectId = untrack(() => doc.id);
 	const clipId = untrack(() => ui.itemGeneration);
+	const refit = untrack(() => ui.itemGenerationRefit);
+	const initialItems = untrack(() => [...ui.itemGenerationChosen]);
 	const project = $derived(doc.id === projectId ? store.project : null);
 	const manifest = $derived(project?.manifest);
 	const name = $derived(displayMove(clipId, manifest?.rig.animations ?? []));
-	let selected = $state<string[]>(
-		untrack(() =>
-			formDrafts.itemGeneration?.projectId === projectId &&
-			formDrafts.itemGeneration.clipId === clipId
-				? formDrafts.itemGeneration.selected
-				: []
-		)
+	const draft = untrack(() =>
+		formDrafts.itemGeneration?.projectId === projectId &&
+		formDrafts.itemGeneration.clipId === clipId
+			? formDrafts.itemGeneration
+			: undefined
 	);
-	formDrafts.itemGeneration = undefined;
+	if (draft) formDrafts.itemGeneration = undefined;
+	let selected = $state<string[]>(draft?.selected ?? initialItems);
+	let picked = $state<ItemDrawing | undefined>(draft?.choice);
+	const choice = $derived(picked ?? currentItemDrawing());
+	let overrides = $state<Partial<Record<string, ItemDrawing>>>(draft?.overrides ?? {});
 	let list = $state<HTMLDivElement>();
-	const generation = $derived(savedClipItemGeneration(project, projectId, clipId));
+	const refitItems = refit ? initialItems : undefined;
+	const generation = $derived(
+		savedClipItemGeneration(project, projectId, clipId, { choice, overrides, refitItems })
+	);
 	const rows: ItemGenerationRow[] = $derived(
-		generation.rows.map(({ item, offer, pending }) => ({
+		generation.rows.map(({ item, offer, fits, pending }) => ({
 			item,
 			offer,
+			fits,
 			note: pending ? t('itemGeneration.inProgress') : undefined
 		}))
 	);
 	const { available, unposedNote, unavailableReason } = $derived(generation);
-	const { chosen, gens: total, specs } = $derived(pickedOffers(rows, selected));
+	const { chosen, gens: total, specs, reviewsInTurn } = $derived(pickedOffers(rows, selected));
 	const access = $derived(itemOfferAccess(manifest, specs));
 
 	function generate() {
 		if (ui.waitingForTab || !specs.length || access.error) return;
-		const picked = chosen.map(({ item }) => item.id);
+		const ids = chosen.map(({ item }) => item.id);
 		const approved = stableStringify(specs);
+		const options = { choice, overrides: $state.snapshot(overrides), refitItems };
 		const minimumTier = access.minimumTier;
 		const back = ui.returnTo;
 		withKey(
 			() => {
 				if (doc.id !== projectId) return;
 				const fresh = pickedOffers(
-					savedClipItemGeneration(store.project, projectId, clipId).rows,
-					picked
+					savedClipItemGeneration(store.project, projectId, clipId, options).rows,
+					ids
 				);
 				const freshAccess = itemOfferAccess(store.project?.manifest, fresh.specs);
 				if (
@@ -70,10 +86,15 @@
 					freshAccess.minimumTier !== minimumTier ||
 					freshAccess.error
 				) {
-					formDrafts.itemGeneration = { projectId, clipId, selected: picked };
-					ui.itemGeneration = clipId;
+					formDrafts.itemGeneration = {
+						projectId,
+						clipId,
+						selected: ids,
+						choice: options.choice,
+						overrides: options.overrides
+					};
 					ui.returnTo = back;
-					ui.sheet = 'itemGeneration';
+					openItemGeneration(clipId, refitItems ?? ids, refit);
 					toast(message('stateGeneration.changed'), { tone: 'warning', report: false });
 					return;
 				}
@@ -96,9 +117,12 @@
 {#snippet foot()}
 	<ItemGenerationFooter
 		count={chosen.length}
+		name={chosen.length === 1 ? chosen[0].item.name : undefined}
+		replace={refit ? name : undefined}
 		gens={total}
 		disabled={!!ui.waitingForTab || !specs.length || !!access.error}
 		onsubmit={generate}
+		note={reviewsInTurn ? t('itemGeneration.reviewsInTurn') : undefined}
 	/>
 {/snippet}
 
@@ -119,13 +143,31 @@
 		</p>
 	{:else}
 		<p class="muted small note">
-			{#if available}{t('moveSheet.checkpoint.chooseFor', { move: name })}
+			{#if refit}{t('itemGeneration.refitNote')}
+			{:else if available}{t('moveSheet.checkpoint.chooseFor', { move: name })}
 			{:else if unavailableReason}{displayNestedMessage(unavailableReason)}
 			{:else}{t('itemGeneration.noneAvailable', { move: name })}{/if}
 		</p>
+		{#if available}
+			<ItemFitPicker
+				value={choice}
+				rows={quoteRows(rows, selected)}
+				running={Object.keys(overrides).length
+					? [...new Set(chosen.flatMap(({ offer }) => offer?.methods ?? []))]
+					: undefined}
+				disabled={!!ui.waitingForTab}
+				onpick={(value) => {
+					picked = value;
+					overrides = {};
+				}}
+			/>
+		{/if}
 		{#if project}<ItemGenerationList
 				{project}
 				{rows}
+				{choice}
+				{overrides}
+				onpick={(id, value) => (overrides[id] = value)}
 				bind:selected
 				bind:list
 				disabled={!!ui.waitingForTab}

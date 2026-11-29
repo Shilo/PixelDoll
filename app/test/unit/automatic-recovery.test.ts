@@ -1430,6 +1430,48 @@ test('a long accepted-item move makes one request for each planned batch and kee
 	}
 });
 
+test('Fit again quotes both long batches and resumes only its own unfinished batches', async () => {
+	const f = await longMoveFixture();
+	ledger.output = async (req) =>
+		Array((req.body as { keypoints: unknown[] }).keypoints.length).fill(f.missing);
+	await poseItemClip(f.ctx, f.item, 'walking');
+	const rec = structuredClone(ledger.project!);
+	const refit: MoveSpec = {
+		id: 'walking',
+		frames: 18,
+		items: [f.item.id],
+		dirs: ['south'],
+		itemsOnly: true,
+		fitItem: true,
+		replaceItemFrames: true,
+		seed: 57
+	};
+	const quoted = itemMoveOffer(rec.manifest, [refit]);
+	expect(quoted.gens).toBe(6);
+	expect(
+		movePlan(rec, refit).filter((call) => call.path === '/animate-with-skeleton-v3')
+	).toHaveLength(2);
+
+	const [approved] = quoted.specs;
+	let replacementCalls = 0;
+	ledger.output = async (req) =>
+		++replacementCalls === 2
+			? []
+			: Array((req.body as { keypoints: unknown[] }).keypoints.length).fill(f.missing);
+	const saveReview = vi.fn(async () => {});
+	await expect(addMove(rec.id, approved, undefined, saveReview)).rejects.toThrow(
+		/finished frames/i
+	);
+	expect(saveReview).toHaveBeenCalledOnce();
+	expect(approved.itemPoseApproval?.batches).toHaveLength(2);
+	expect(ledger.requests).toHaveLength(4);
+	const partlyReplaced = ledger.project!;
+	expect(itemMoveReviewMatches(partlyReplaced.manifest, approved)).toBe(true);
+	expect(
+		movePlan(partlyReplaced, approved).filter((call) => call.path === '/animate-with-skeleton-v3')
+	).toHaveLength(1);
+});
+
 test.each(['malformed', 'lost'] as const)(
 	'a long move keeps only the completed batch after a %s outcome and reload',
 	async (failure) => {
