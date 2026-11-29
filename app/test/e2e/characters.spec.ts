@@ -3415,7 +3415,9 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await play.press('Space');
 	await expect(previewFacing).not.toHaveAttribute('data-facing', pausedFacing!);
 	await expect(nextFrame).toBeEnabled();
-	await expect(createState.getByText('No credits used.', { exact: true })).toBeVisible();
+	await expect(
+		createState.getByText('Free. Nothing is sent to PixelLab.', { exact: true })
+	).toBeVisible();
 	const createButton = createState.getByRole('button', { name: 'Create State', exact: true });
 	await createState.getByLabel('State name', { exact: true }).fill('Standing');
 	await expect(createButton).toBeDisabled();

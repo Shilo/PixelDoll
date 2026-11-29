@@ -1943,7 +1943,9 @@
 							: t('moveSheet.titleRepair')
 					: (progress ? moving.spec?.replace : replacing)
 						? t('moveSheet.redraw', { move: nice(progress ? (moving.spec?.id ?? action) : action) })
-						: t('moves.add')}
+						: progress && moving.spec?.itemsOnly
+							? t('moveSheet.itemsTitle', { move: nice(moving.spec.id) })
+							: t('moves.add')}
 	back={importPage
 		? () => page(false)
 		: skeletonReview

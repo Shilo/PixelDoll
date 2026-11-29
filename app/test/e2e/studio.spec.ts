@@ -8026,7 +8026,7 @@ test('failed anchored moves offer cache-only recovery without an API key or a ne
 	await page
 		.getByRole('button', { name: 'Walk · Steel longsword · East Failed: tap for details' })
 		.click();
-	const sheet = page.getByRole('dialog', { name: 'New move', exact: true });
+	const sheet = page.getByRole('dialog', { name: 'Adding items to Walk', exact: true });
 	await expect(sheet.getByRole('button', { name: /^Generate again/ })).toContainText('~10 gens');
 	await sheet.getByRole('button', { name: 'Use saved frames', exact: true }).click();
 	await expect(sheet).toContainText(
@@ -8992,7 +8992,7 @@ test('targeted move replacement scopes views, estimates and retained drafts befo
 		state.moving.qualityDirs = ['east'];
 		state.moving.done = true;
 	});
-	const completed = page.getByRole('dialog', { name: 'New move', exact: true });
+	const completed = page.getByRole('dialog', { name: 'Adding items to Walk', exact: true });
 	await completed.getByRole('button', { name: /^Review Skeleton V3/ }).click();
 	await expect(review).toContainText('Directions: East');
 	await expect(review.getByRole('button', { name: /^Replace Walk views/ })).toContainText(
@@ -11451,7 +11451,7 @@ test('reviewed move animates the chosen item and exports layered frames using of
 	await helmet.click();
 	await items.getByRole('button', { name: /^Add Steel helmet/i }).click();
 	await page
-		.getByRole('dialog', { name: 'New move', exact: true })
+		.getByRole('dialog', { name: 'Adding items to Walk', exact: true })
 		.getByRole('button', { name: 'Done', exact: true })
 		.click({ timeout: 30_000 });
 	expect(posts).toEqual(['/v2/animate-with-skeleton-v3']);
