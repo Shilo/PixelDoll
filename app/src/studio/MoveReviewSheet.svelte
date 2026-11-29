@@ -145,7 +145,7 @@
 			.find((unposed) => unposed.move === id);
 		return entry ? [entry.note] : [];
 	});
-	const { chosen, gens: total, specs } = $derived(pickedOffers(equipment, selected));
+	const { chosen, gens: total, specs, reviewsInTurn } = $derived(pickedOffers(equipment, selected));
 	const access = $derived(itemOfferAccess(manifest, specs));
 
 	onMount(() => {
@@ -271,6 +271,7 @@
 				gens={total}
 				disabled={busy || ui.waitingForTab || !specs.length || !!access.error}
 				onsubmit={animate}
+				note={reviewsInTurn ? t('itemGeneration.reviewsInTurn') : undefined}
 				dismiss={{
 					label: t('moveSheet.checkpoint.notNow'),
 					disabled: busy,

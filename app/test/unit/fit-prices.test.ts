@@ -1,5 +1,11 @@
 import { expect, test, vi } from 'vitest';
-import { fitPrices, type FitOffer, type FitRow } from '../../src/studio/itemGeneration.ts';
+import {
+	fitPrices,
+	pickedOffers,
+	type FitOffer,
+	type FitRow
+} from '../../src/studio/itemGeneration.ts';
+import type { Item } from '../../src/lib/store/manifest.ts';
 import type { ItemFitMethod } from '../../src/studio/create.ts';
 import type { DirectionName } from '../../src/lib/store/manifest.ts';
 import { plannedFit } from '../../src/studio/modelPickers.ts';
@@ -121,4 +127,20 @@ test('a choice that covers only some items names the ones its price leaves out',
 	// A choice no item can take is unavailable instead.
 	expect(short).toEqual({ skeleton: ['Old boots'] });
 	expect(compare).toBe(false);
+});
+
+test('grouped redraws, which wait for a review, run after the items that need none', () => {
+	const sheet = (item: string): FitOffer => {
+		const o = offer(item, 15, ['sheet'])!;
+		return { ...o, specs: o.specs.map((spec) => ({ ...spec, itemMethod: 'sheet' as const })) };
+	};
+	const rows = [
+		{ item: { id: 'boots' } as Item, offer: sheet('boots') },
+		{ item: { id: 'sword' } as Item, offer: offer('sword', 9, ['skeleton']) },
+		{ item: { id: 'hat' } as Item, offer: sheet('hat') }
+	];
+	const picked = pickedOffers(rows, ['boots', 'sword', 'hat']);
+	expect(picked.specs.map((spec) => spec.items[0])).toEqual(['sword', 'boots', 'hat']);
+	expect(picked.reviewsInTurn).toBe(true);
+	expect(pickedOffers(rows, ['boots', 'sword']).reviewsInTurn).toBe(false);
 });

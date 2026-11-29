@@ -9,7 +9,8 @@
 		gens,
 		disabled,
 		onsubmit,
-		dismiss
+		dismiss,
+		note
 	}: {
 		/** Items chosen. */
 		count: number;
@@ -21,10 +22,13 @@
 		disabled: boolean;
 		onsubmit: () => void;
 		dismiss?: { label: string; disabled?: boolean; onclick: () => void };
+		/** Said before anything is charged, such as items that wait for a review. */
+		note?: string;
 	} = $props();
 </script>
 
 <div class="checkpoint-footer">
+	{#if note}<p class="muted small footer-note">{note}</p>{/if}
 	<div class="checkpoint-actions">
 		{#if dismiss}<button
 				class="bu-action btn checkpoint-dismiss"
@@ -55,6 +59,9 @@
 <style>
 	.checkpoint-footer {
 		width: 100%;
+	}
+	.footer-note {
+		margin: 0 0 8px;
 	}
 	.checkpoint-actions {
 		display: flex;

@@ -64,7 +64,7 @@
 			.find((unposed) => unposed.move === clipId);
 		return entry ? [entry.note] : [];
 	});
-	const { chosen, gens: total, specs } = $derived(pickedOffers(rows, selected));
+	const { chosen, gens: total, specs, reviewsInTurn } = $derived(pickedOffers(rows, selected));
 	const access = $derived(itemOfferAccess(manifest, specs));
 	const available = $derived(
 		rows.some(({ fits }) => fits && Object.values(fits).some((offer) => offer?.specs.length))
@@ -102,6 +102,7 @@
 		gens={total}
 		disabled={!!ui.waitingForTab || !specs.length || !!access.error}
 		onsubmit={generate}
+		note={reviewsInTurn ? t('itemGeneration.reviewsInTurn') : undefined}
 	/>
 {/snippet}
 

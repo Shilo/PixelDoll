@@ -147,9 +147,14 @@ export function pickedOffers<Row extends { item: Item; offer: ReturnType<typeof 
 	const chosen = rows.filter(
 		({ item, offer }) => offer?.specs.length && selected.includes(item.id)
 	);
+	const specs = chosen.flatMap(({ offer }) => offer?.specs ?? []);
+	const sheets = specs.filter((spec) => spec.itemMethod === 'sheet');
 	return {
 		chosen,
 		gens: chosen.reduce((sum, row) => sum + (row.offer?.gens ?? 0), 0),
-		specs: chosen.flatMap(({ offer }) => offer?.specs ?? [])
+		// A grouped redraw waits for its review before the queue goes on, so it runs after the items that need none.
+		specs: [...specs.filter((spec) => spec.itemMethod !== 'sheet'), ...sheets],
+		/** More than one grouped redraw: each waits for its review before the next one starts. */
+		reviewsInTurn: sheets.length > 1
 	};
 }

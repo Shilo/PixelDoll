@@ -278,7 +278,12 @@
 					{#each moving.queued as work (work)}
 						{@render workRow(
 							`${jobName(work.projectId, work.spec)} · ${characterName(work.projectId)}`,
-							t('activity.waiting')
+							// The queue goes on only once the result above is reviewed: say so instead of a bare Waiting.
+							moving.repairReview && movingPending
+								? t('activity.waitingForReview', {
+										name: jobName(moving.projectId, movingPending)
+									})
+								: t('activity.waiting')
 						)}
 					{/each}
 					{#each generatingItems as gen (gen.draft.spec.id)}
