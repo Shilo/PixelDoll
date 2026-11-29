@@ -1,5 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { LocalizedError } from '../../src/lib/message.ts';
+import { draftCandidateId } from '../../src/studio/automation/draftReview.ts';
 import { reviewActions } from '../../src/studio/automation/reviewActions.ts';
 import { candidateIdOf } from '../../src/studio/automation/reviews.ts';
 import type { MoveCandidate } from '../../src/studio/replaceMove.ts';
@@ -55,26 +56,36 @@ beforeEach(() => {
 	studio.queue.role = 'leader';
 	studio.gens.splice(0, studio.gens.length, {
 		phase: 'review',
-		draft: { rigId: draftArgs.characterId, spec: { id: draftArgs.draftId } }
-	} as Gen);
+		draft: {
+			rigId: draftArgs.characterId,
+			spec: { id: draftArgs.draftId },
+			calls: [{ cells: ['idle/south/0'], seed: 11, recId: 'first', rerolls: 0, old: [] }],
+			log: []
+		}
+	} as unknown as Gen);
 	studio.get.mockResolvedValue({ moveReviews: { wave: candidate } });
 });
 
 test('accepts only the unsaved review draft on the explicitly named character', async () => {
+	const gen = studio.gens[0];
+	const args = { ...draftArgs, candidateId: await draftCandidateId(gen) };
 	await expect(
-		reviewActions.accept_draft({ ...draftArgs, characterId: 'rig-two' }, signal())
+		reviewActions.accept_draft({ ...args, characterId: 'rig-two' }, signal())
 	).rejects.toMatchObject({ code: 'not_found' });
 	expect(studio.acceptGen).not.toHaveBeenCalled();
 	studio.acceptGen.mockResolvedValue(true);
-	await expect(reviewActions.accept_draft(draftArgs, signal())).resolves.toEqual({
+	await expect(reviewActions.accept_draft(args, signal())).resolves.toEqual({
 		data: { saved: true, itemId: 'draft-one', characterId: 'rig-one' }
 	});
-	expect(studio.acceptGen).toHaveBeenCalledWith(studio.gens[0], false, undefined, true);
-	studio.gens[0].draft.acceptedAt = new Date().toISOString();
-	await expect(reviewActions.accept_draft(draftArgs, signal())).rejects.toMatchObject({
+	expect(studio.acceptGen).toHaveBeenCalledWith(gen, false, undefined, true, {
+		draft: gen.draft,
+		phase: 'review'
+	});
+	gen.draft.acceptedAt = new Date().toISOString();
+	await expect(reviewActions.accept_draft(args, signal())).rejects.toMatchObject({
 		code: 'not_ready'
 	});
-	await expect(reviewActions.discard_draft(draftArgs, signal())).rejects.toMatchObject({
+	await expect(reviewActions.discard_draft(args, signal())).rejects.toMatchObject({
 		code: 'invalid'
 	});
 	expect(studio.acceptGen).toHaveBeenCalledOnce();
@@ -112,10 +123,35 @@ test('running drafts go through Studio cancellation before they can be discarded
 		data: { canceled: true }
 	});
 	studio.discardGen.mockResolvedValue(true);
+	gen.draft.calls = [];
 	await expect(reviewActions.discard_draft(draftArgs, signal())).resolves.toEqual({
 		data: { discarded: true }
 	});
-	expect(studio.discardGen).toHaveBeenCalledWith(gen);
+	expect(studio.discardGen).toHaveBeenCalledWith(gen, { draft: gen.draft, phase: 'failed' });
+});
+
+test('neither draft decision acts on stale review artwork', async () => {
+	studio.acceptGen.mockResolvedValue(true);
+	studio.discardGen.mockResolvedValue(true);
+	const gen = studio.gens[0];
+	const args = { ...draftArgs, candidateId: await draftCandidateId(gen) };
+	gen.draft.log.push('reviewed');
+	expect(await draftCandidateId(gen)).toBe(args.candidateId);
+	gen.draft.calls[0].recId = 'second';
+	await expect(reviewActions.accept_draft(args, signal())).rejects.toMatchObject({ code: 'busy' });
+	await expect(reviewActions.discard_draft(args, signal())).rejects.toMatchObject({ code: 'busy' });
+	await expect(reviewActions.accept_draft(draftArgs, signal())).rejects.toMatchObject({
+		code: 'busy'
+	});
+	await expect(reviewActions.discard_draft(draftArgs, signal())).rejects.toMatchObject({
+		code: 'busy'
+	});
+	expect(studio.acceptGen).not.toHaveBeenCalled();
+	expect(studio.discardGen).not.toHaveBeenCalled();
+	const current = { ...draftArgs, candidateId: await draftCandidateId(gen) };
+	await expect(reviewActions.discard_draft(current, signal())).resolves.toEqual({
+		data: { discarded: true }
+	});
 });
 
 test('both move decisions refuse changed artwork even when the seed and activity scope match', async () => {

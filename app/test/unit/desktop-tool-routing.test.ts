@@ -6,6 +6,7 @@ import { callTool } from '../../src/studio/automation/tools.ts';
 const { handlers, activity, paidHandler } = vi.hoisted(() => ({
 	handlers: {
 		open_character: vi.fn(),
+		save_outfit: vi.fn(),
 		set_outfit: vi.fn()
 	},
 	activity: vi.fn(),
@@ -100,6 +101,17 @@ test('validates explicit character guards and snapshots arguments before queuein
 		'second'
 	);
 	expect(activity).toHaveBeenCalledWith({}, signal, 'second');
+});
+
+test('enforces JSON Schema string limits in Unicode code points', async () => {
+	const { signal } = new AbortController();
+	handlers.save_outfit.mockResolvedValue({ data: 'saved' });
+	const args = { characterId: 'one', name: '😀'.repeat(80) };
+	await expect(callTool('save_outfit', args, signal)).resolves.toEqual({ data: 'saved' });
+	await expect(callTool('save_outfit', { ...args, name: `${args.name}a` }, signal)).rejects.toThrow(
+		'at most 80 characters'
+	);
+	expect(handlers.save_outfit).toHaveBeenCalledOnce();
 });
 
 test('cancels queued tools before invoking any handler and passes the caller to paid tools', async () => {

@@ -27,6 +27,11 @@ const CLIENTS: &[Client] = &[
         format: Format::Codex,
     },
     Client {
+        id: "t3-native",
+        name: "T3 Code",
+        format: Format::Common,
+    },
+    Client {
         id: "t3-claude",
         name: "T3 Code (Claude provider)",
         format: Format::Claude,
@@ -228,6 +233,7 @@ impl Roots {
             || self.is_dir(&self.roaming.join("t3code"))
             || self.is_dir(&self.home.join(".t3"));
         if t3 {
+            add("t3-native", Err("profile_unverified"));
             // Explicit aliases explain where custom providers must be set up and
             // never write a second copy. The default rows own the shared files.
             if !claude || self.overrides.contains(&"CLAUDE_CONFIG_DIR") {
@@ -302,20 +308,26 @@ impl Roots {
         }
         let windsurf = self.binary(&["windsurf"])
             || self.application(&["Windsurf.app", "Windsurf/Windsurf.exe"]);
-        let devin = self.binary(&["devin"]) || self.application(&["Devin.app", "Devin/Devin.exe"]);
+        let devin_config = if cfg!(windows) {
+            self.roaming.join("devin")
+        } else {
+            self.config.join("devin")
+        };
+        let devin = self.binary(&["devin"])
+            || self.application(&["Devin.app", "Devin/Devin.exe"])
+            || self.present(&devin_config.join("mcp_config.json"))
+            || self.present(&devin_config.join("config.json"))
+            || self.present(&self.config.join("devin/mcp_config.json"));
         if windsurf {
             let path = self.home.join(".codeium/windsurf/mcp_config.json");
-            if self.present(&path)
-                && !devin
-                && !self.present(&self.config.join("devin/mcp_config.json"))
-            {
+            if self.present(&path) && !devin {
                 add("windsurf", Ok(path));
             } else {
                 add("windsurf", Err("unverified_dialect"));
             }
         }
         if devin {
-            add("devin", Err("unverified_dialect"));
+            add("devin", Err("profile_unverified"));
         }
         if self.binary(&["zed"]) || self.application(&["Zed.app", "Zed/Zed.exe"]) {
             let base = if cfg!(windows) {
@@ -357,7 +369,7 @@ impl Roots {
             || self.is_file(&self.local.join("AnthropicClaude/Claude.exe"))
             || self.is_file(&self.local.join("AnthropicClaude/app/Claude.exe"));
         let package_names: Vec<_> = self
-            .package_names(&["Claude_", "Anthropic.Claude_"])
+            .package_names(&["Claude_", "Anthropic.Claude_", "AnthropicPBC.Claude_"])
             .collect();
         let third_party = self.local.join("Claude-3p/claude_desktop_config.json");
         let mut candidate_paths = Vec::new();

@@ -356,11 +356,15 @@ fn t3_default_providers_reuse_the_same_claude_and_codex_files() {
     let fixture = Fixture::new();
     fixture.install("claude");
     fixture.install("codex");
-    fs::create_dir_all(fixture.path("home/.t3")).unwrap();
+    let t3_settings = fixture.path("home/.t3/userdata/settings.json");
+    write(&t3_settings, "{}\n");
     let outcomes = fixture.registry.connect();
-    assert_eq!(outcomes.len(), 2, "{outcomes:?}");
+    assert_eq!(outcomes.len(), 3, "{outcomes:?}");
     assert!(result(outcomes.clone(), "claude-code").changed);
-    assert!(result(outcomes, "codex").changed);
+    assert!(result(outcomes.clone(), "codex").changed);
+    let native = result(outcomes, "t3-native");
+    assert_eq!(native.row.status, Status::Manual);
+    assert!(!native.changed);
     assert_eq!(
         read(&fixture.path("home/.claude.json"))
             .matches("\"pixeldoll\"")
@@ -373,7 +377,40 @@ fn t3_default_providers_reuse_the_same_claude_and_codex_files() {
             .count(),
         1
     );
-    assert_eq!(fixture.path("home/.t3").read_dir().unwrap().count(), 0);
+    let setup: serde_json::Value =
+        serde_json::from_str(&fixture.registry.setup("t3-native").unwrap()).unwrap();
+    assert_eq!(
+        setup["mcpServers"]["pixeldoll"],
+        serde_json::json!({"command": fixture.registry.launcher().unwrap(), "args": []})
+    );
+    assert_eq!(read(&t3_settings), "{}\n");
+}
+
+#[test]
+fn devin_profile_enables_copy_setup_and_blocks_windsurf_auto_write() {
+    let fixture = Fixture::new();
+    fixture.install("windsurf");
+    let windsurf = fixture.path("home/.codeium/windsurf/mcp_config.json");
+    let devin = fixture.path(if cfg!(windows) {
+        "appdata/devin/mcp_config.json"
+    } else if cfg!(target_os = "linux") {
+        "xdg/config/devin/mcp_config.json"
+    } else {
+        "home/.config/devin/mcp_config.json"
+    });
+    write(&windsurf, "{}\n");
+    write(&devin, "{\"mcpServers\":{}}\n");
+    assert_eq!(fixture.status("devin"), Status::Manual);
+    assert!(!fixture.connect("devin").changed);
+    assert_eq!(fixture.status("windsurf"), Status::Manual);
+    let setup: serde_json::Value =
+        serde_json::from_str(&fixture.registry.setup("devin").unwrap()).unwrap();
+    assert_eq!(
+        setup["mcpServers"]["pixeldoll"],
+        serde_json::json!({"command": fixture.registry.launcher().unwrap(), "args": []})
+    );
+    assert_eq!(read(&windsurf), "{}\n");
+    assert_eq!(read(&devin), "{\"mcpServers\":{}}\n");
 }
 
 #[test]
@@ -460,6 +497,19 @@ fn claude_desktop_safely_selects_a_single_package_profile() {
 }
 
 #[test]
+fn anthropicpbc_package_with_unknown_profile_blocks_roaming_write() {
+    let fixture = Fixture::new();
+    fs::create_dir_all(fixture.path("localappdata/Packages/AnthropicPBC.Claude_fnn82j28hfe8t"))
+        .unwrap();
+    let standard = fixture.path("appdata/Claude/claude_desktop_config.json");
+    write(&standard, "{}\n");
+    let outcome = fixture.connect("claude-desktop");
+    assert_eq!(outcome.row.status, Status::Manual);
+    assert!(!outcome.changed);
+    assert_eq!(read(&standard), "{}\n");
+}
+
+#[test]
 fn stale_v1_and_copilot_profiles_use_manual_setup() {
     let fixture = Fixture::new();
     fixture.install("opencode");
@@ -538,6 +588,33 @@ fn claude_code_configs_with_inline_authentication_use_manual_setup() {
     assert!(fixture.registry.setup("claude-code").is_some());
     assert!(fixture.registry.recovery().is_empty());
     assert_eq!(read(&path), input);
+}
+
+#[test]
+fn uninstall_blocks_on_owned_config_that_gained_inline_authentication() {
+    let fixture = Fixture::new();
+    fixture.install("claude");
+    let path = fixture.path("home/.claude.json");
+    let original = "{\"mcpServers\":{}}\n";
+    write(&path, original);
+    assert!(fixture.connect("claude-code").changed);
+    let owned = read(&path);
+    let with_auth = owned.replacen('{', "{\"primaryApiKey\":\"synthetic-marker\",", 1);
+    write(&path, &with_auth);
+
+    let outcome = fixture.disconnect("claude-code");
+    assert_eq!(outcome.row.status, Status::Manual);
+    assert!(!outcome.changed);
+    assert!(fixture.registry.unregister().is_err());
+    assert_eq!(read(&path), with_auth);
+    let recovery = fixture.registry.recovery();
+    assert_eq!(read(recovery[0].backup_path.as_ref().unwrap()), original);
+
+    let manual_cleanup = "{\"primaryApiKey\":\"synthetic-marker\",\"mcpServers\":{}}\n";
+    write(&path, manual_cleanup);
+    assert_eq!(fixture.registry.unregister(), Ok(()));
+    assert!(fixture.registry.disconnect().is_empty());
+    assert_eq!(read(&path), manual_cleanup);
 }
 
 #[test]

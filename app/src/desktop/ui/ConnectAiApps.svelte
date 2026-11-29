@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { formatNumber } from 'svelte-whisper';
 	import Plug from '@lucide/svelte/icons/plug';
 	import { desktopText as text } from '../../locales/desktop/index.ts';
 	import { Copy, TriangleAlert } from '../../studio/icons.ts';
@@ -15,6 +16,7 @@
 		detailCode?: string;
 	};
 	type Operation = 'scan' | 'connect' | 'disconnect';
+	type RegistrationResult = { registered: number; total: number };
 	type CopyFeedback =
 		| { id: string; kind: 'copied' | 'setupFailed' }
 		| {
@@ -57,15 +59,30 @@
 	let clients = $state.raw<ClientRow[]>([]);
 	let pending = $state<Operation | null>(null);
 	let failed = $state<Operation | null>(null);
+	let connectProblems = $state.raw<ClientRow[]>([]);
 	let disconnectErrors = $state.raw<ClientRow[]>([]);
 	let retryConnect = $state(false);
-	let updated = $state(false);
+	let registrationResult = $state<RegistrationResult | null>(null);
+	let scanComplete = $state(false);
 	let accessEnabled = $state<boolean | null>(null);
 	let disconnectedHere = $state(false);
 	let copying = $state<string | null>(null);
 	let copyFeedback = $state.raw<CopyFeedback>();
 	const working = $derived(pending !== null || copying !== null);
-	const hasConnected = $derived(clients.some((client) => client.status === 'connected'));
+	const hasRegistered = $derived(clients.some((client) => client.status === 'connected'));
+	const hasManualSetup = $derived(clients.some(canCopySetup));
+	const emptyScan = $derived(scanComplete && clients.length === 0);
+	const unlistedConnectProblems = $derived(
+		connectProblems.filter(
+			(problem) =>
+				!clients.some(
+					(client) =>
+						client.id === problem.id &&
+						client.status === problem.status &&
+						client.detailCode === problem.detailCode
+				)
+		)
+	);
 	const clientRows = $derived.by(() => {
 		const occurrences: Record<string, number> = {};
 		return clients.map((client) => {
@@ -78,11 +95,11 @@
 	const canConnect = $derived(
 		retryConnect ||
 			clients.some((client) => client.status === 'ready') ||
-			(hasConnected && accessEnabled === false)
+			(hasRegistered && accessEnabled !== true)
 	);
 	const canDisconnect = $derived(
-		accessEnabled === true ||
-			hasConnected ||
+		accessEnabled !== false ||
+			hasRegistered ||
 			disconnectErrors.length > 0 ||
 			failed === 'disconnect' ||
 			clients.some(
@@ -91,6 +108,10 @@
 					client.detailCode === 'previous_profile_registered'
 			)
 	);
+
+	function canCopySetup(client: ClientRow) {
+		return client.status === 'manual' && client.detailCode !== 'previous_profile_registered';
+	}
 
 	function clientName(client: ClientRow) {
 		const label = clientLabels[client.id];
@@ -102,11 +123,26 @@
 		return text(detail || (client.status === 'conflict' ? 'conflictHelp' : 'errorHelp'));
 	}
 
-	async function detectClients() {
-		const detected = await invoke<ClientRow[]>(operations.scan.command);
-		if (detected.some((client) => client.id === 'registration'))
-			throw new Error('Detection failed');
-		return detected;
+	async function refreshAccess() {
+		try {
+			accessEnabled = await invoke<boolean>('desktop_enabled');
+		} catch {
+			accessEnabled = null;
+		}
+	}
+
+	async function refreshClients() {
+		try {
+			const detected = await invoke<ClientRow[]>(operations.scan.command);
+			if (detected.some((client) => client.id === 'registration'))
+				throw new Error('Detection failed');
+			clients = detected;
+			scanComplete = true;
+		} catch {
+			clients = [];
+			scanComplete = false;
+			failed ??= 'scan';
+		}
 	}
 
 	async function run(operation: Operation) {
@@ -114,44 +150,44 @@
 		const focused = document.activeElement;
 		pending = operation;
 		failed = null;
-		updated = false;
-		if (operation !== 'connect') copyFeedback = undefined;
+		connectProblems = [];
+		registrationResult = null;
+		copyFeedback = undefined;
 		try {
-			if (operation === 'scan') {
-				accessEnabled = await invoke<boolean>('desktop_enabled');
-				clients = await detectClients();
-				return;
-			}
+			if (operation === 'scan') return;
 
 			if (operation === 'disconnect') {
 				const { revokeAllPaidSessions } = await import('../../studio/automation/paid/index.ts');
 				revokeAllPaidSessions();
 			}
 			const outcomes = await invoke<ClientRow[]>(operations[operation].command);
-			accessEnabled = operation === 'connect';
-			disconnectedHere = operation === 'disconnect';
-			if (outcomes.some((client) => client.id === 'registration')) failed = operation;
+			if (outcomes.some((client) => client.id === 'registration')) {
+				failed = operation;
+				return;
+			}
 			if (operation === 'disconnect') {
 				retryConnect = false;
-				if (!failed) {
-					// Disconnect reports only owned entries, including entries from former profiles.
-					disconnectErrors = outcomes.filter(
-						(client) => client.status === 'conflict' || client.status === 'error'
-					);
-				}
-				try {
-					clients = await detectClients();
-				} catch {
-					failed ??= 'scan';
-				}
-			} else if (!failed) {
+				// Disconnect reports only owned entries, including entries from former profiles.
+				disconnectErrors = outcomes.filter((client) => client.status !== 'ready');
+			} else {
 				clients = outcomes;
-				retryConnect = outcomes.some((client) => client.status === 'error');
+				scanComplete = true;
+				connectProblems = outcomes.filter(
+					(client) => client.status === 'conflict' || client.status === 'error'
+				);
+				retryConnect = connectProblems.some((client) => client.status === 'error');
+				registrationResult = {
+					registered: outcomes.filter((client) => client.status === 'connected').length,
+					total: outcomes.length
+				};
 			}
-			updated = !failed && (operation === 'connect' || disconnectErrors.length === 0);
 		} catch {
 			failed = operation;
 		} finally {
+			await refreshAccess();
+			if (operation !== 'connect' || failed || connectProblems.length) await refreshClients();
+			if (operation === 'disconnect') disconnectedHere = accessEnabled === false;
+			else if (accessEnabled === true) disconnectedHere = false;
 			pending = null;
 			await tick();
 			if (focused && !focused.isConnected && open && document.activeElement === document.body)
@@ -168,14 +204,9 @@
 		if (working) return;
 		copying = rowKey;
 		copyFeedback = undefined;
+		registrationResult = null;
 		try {
-			const setup = await invoke<string | null>('desktop_setup', { clientId });
-			if (!setup) {
-				copyFeedback = { id: rowKey, kind: 'setupFailed' };
-				return;
-			}
-			accessEnabled = true;
-			disconnectedHere = false;
+			const setup = await invoke<string>('desktop_setup', { clientId });
 			try {
 				await navigator.clipboard.writeText(setup);
 				copyFeedback = { id: rowKey, kind: 'copied' };
@@ -185,6 +216,8 @@
 		} catch {
 			copyFeedback = { id: rowKey, kind: 'setupFailed' };
 		} finally {
+			await refreshAccess();
+			if (accessEnabled === true) disconnectedHere = false;
 			copying = null;
 		}
 	}
@@ -200,38 +233,74 @@
 	<Sheet
 		title={text('title')}
 		overlay
-		locked={pending !== null && pending !== 'scan'}
+		locked={working && pending !== 'scan'}
 		onclose={() => (open = false)}
 	>
 		<div class="connections">
 			<p class="bu-muted" tabindex="-1" id={introId}>{text('intro')}</p>
+			<p class={accessEnabled === null && pending === 'scan' ? 'bu-sr' : undefined} role="status">
+				{#if accessEnabled !== null || pending !== 'scan'}
+					<strong
+						>{text(
+							accessEnabled === null ? 'accessUnknown' : accessEnabled ? 'accessOn' : 'accessOff'
+						)}</strong
+					>
+				{/if}
+			</p>
+			<div class={pending || registrationResult || emptyScan ? 'bu-muted' : 'bu-sr'} role="status">
+				{#if pending}
+					<p>{text(operations[pending].pending)}</p>
+				{:else}
+					{#if registrationResult}
+						<p>
+							{#if registrationResult.registered === 0}
+								{text('registeredNone')}
+							{:else if registrationResult.registered === registrationResult.total}
+								{text('registeredAll')}
+							{:else}
+								{text('registeredSome', {
+									registered: formatNumber(registrationResult.registered),
+									total: formatNumber(registrationResult.total)
+								})}
+							{/if}
+						</p>
+					{/if}
+					{#if emptyScan}
+						<p>{text('empty')}</p>
+					{/if}
+				{/if}
+			</div>
+			{#if hasRegistered && accessEnabled === true}
+				<p class="bu-muted">{text('reloadApps')}</p>
+			{/if}
+			{#if hasManualSetup}
+				<p class="bu-muted">{text('manualSetupHelp')}</p>
+			{/if}
 			{#if clients.length}
 				<ul role="list" aria-busy={pending !== null}>
 					{#each clientRows as { client, rowKey } (rowKey)}
 						{@const name = clientName(client)}
 						{@const labelId = `${rowId}-${rowKey}`}
-						{@const setupUnavailable = client.detailCode === 'unverified_dialect'}
+						{@const previousProfile = client.detailCode === 'previous_profile_registered'}
 						<li>
 							<div class="client">
 								<div class="client-label">
 									<strong id={labelId}>{name}</strong>
 									<span
 										class="bu-badge"
-										data-tone={client.status === 'connected' && accessEnabled !== false
-											? 'success'
-											: client.status === 'conflict' || client.status === 'error'
-												? 'warning'
-												: undefined}
+										data-tone={client.status === 'conflict' || client.status === 'error'
+											? 'warning'
+											: undefined}
 										>{text(
-											setupUnavailable
-												? 'setupUnavailable'
-												: client.status === 'connected' && accessEnabled === false
-													? 'connectedDisabled'
+											previousProfile
+												? 'registeredInPreviousProfile'
+												: client.status === 'connected'
+													? 'registered'
 													: client.status
 										)}</span
 									>
 								</div>
-								{#if client.status === 'manual' && !setupUnavailable}
+								{#if canCopySetup(client)}
 									<button
 										type="button"
 										class="bu-btn"
@@ -271,8 +340,17 @@
 						</li>
 					{/each}
 				</ul>
-			{:else if !pending && !failed}
-				<p class="bu-muted">{text('empty')}</p>
+			{/if}
+
+			{#if unlistedConnectProblems.length}
+				<div role="alert">
+					{#each unlistedConnectProblems as client, index (`${client.id}-${index}`)}
+						<p class="bu-notice" data-size="compact" data-tone="warning">
+							<TriangleAlert size={16} aria-hidden="true" />
+							<span><strong>{clientName(client)}</strong> {problem(client)}</span>
+						</p>
+					{/each}
+				</div>
 			{/if}
 
 			{#if disconnectErrors.length}
@@ -286,8 +364,8 @@
 				</div>
 			{/if}
 
-			{#if disconnectedHere && !accessEnabled}
-				<p class="bu-muted" role="status">{text('manualRemoval')}</p>
+			{#if disconnectedHere && accessEnabled === false}
+				<p class="bu-muted">{text('manualRemoval')}</p>
 			{/if}
 
 			{#if failed}
@@ -296,9 +374,6 @@
 					<span>{text(operations[failed].error)}</span>
 				</p>
 			{/if}
-			<p class={pending === 'scan' ? 'bu-muted' : 'bu-sr'} role="status">
-				{pending ? text(operations[pending].pending) : updated ? text('updated') : ''}
-			</p>
 		</div>
 		{#snippet footer()}
 			<button type="button" class="bu-btn" aria-disabled={working} onclick={() => run('scan')}>

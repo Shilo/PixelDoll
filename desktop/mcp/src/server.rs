@@ -1,9 +1,8 @@
 use std::{
     collections::HashSet,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+    io,
+    pin::Pin,
+    task::{Context, Poll},
 };
 
 use rmcp::{
@@ -16,9 +15,12 @@ use rmcp::{
     service::RequestContext,
     transport::async_rw::AsyncRwTransport,
 };
-use tokio::sync::Semaphore;
+use tokio::{
+    io::{AsyncRead, AsyncWrite, ReadBuf},
+    sync::{Semaphore, watch},
+};
 
-use crate::{BridgeError, broker::Call, ipc};
+use crate::{BridgeError, broker::Call, ipc, stdio::Stdio};
 
 const CATALOG: &str = include_str!("../../../app/src/studio/automation/catalog.json");
 const MAX_STDIO_LINE: usize = 128 * 1024;
@@ -26,13 +28,12 @@ const CALLS_PER_SESSION: usize = 8;
 
 struct PixelDoll {
     tools: Vec<Tool>,
-    session: String,
+    session: ipc::Session,
     calls: Semaphore,
-    dispatched: Arc<AtomicBool>,
 }
 
 impl PixelDoll {
-    fn new() -> Result<Self, BridgeError> {
+    fn new(closed: watch::Receiver<()>) -> Result<Self, BridgeError> {
         let definitions: Vec<serde_json::Value> =
             serde_json::from_str(CATALOG).map_err(|_| BridgeError::Protocol)?;
         let tools: Vec<Tool> = definitions
@@ -65,9 +66,8 @@ impl PixelDoll {
         }
         Ok(Self {
             tools,
-            session: uuid::Uuid::new_v4().to_string(),
+            session: ipc::Session::new(closed),
             calls: Semaphore::new(CALLS_PER_SESSION),
-            dispatched: Arc::default(),
         })
     }
 }
@@ -106,7 +106,7 @@ impl ServerHandler for PixelDoll {
         };
         let call = Call {
             id: uuid::Uuid::new_v4().to_string(),
-            session: self.session.clone(),
+            session: self.session.id.clone(),
             name: request.name.into_owned(),
             arguments: serde_json::Value::Object(request.arguments.unwrap_or_default()),
         };
@@ -115,7 +115,7 @@ impl ServerHandler for PixelDoll {
             _ = context.ct.cancelled() => Ok(CallToolResult::error(vec![ContentBlock::text(
                 "The call was canceled. Check Activity for its outcome before retrying.",
             )]).into()),
-            result = ipc::call(&call, &self.dispatched) => Ok(result
+            result = self.session.call(call) => Ok(result
                 .and_then(decode_result)
                 .unwrap_or_else(tool_error).into()),
         }
@@ -146,7 +146,7 @@ mod tests {
     use rmcp::service::{ClientLifecycleMode, ClientServiceExt};
     use serde_json::json;
     use tokio::{
-        io::{duplex, split},
+        io::{AsyncReadExt, duplex, split},
         time::timeout,
     };
 
@@ -176,7 +176,8 @@ mod tests {
                     .unwrap();
                 assert_eq!(client.peer_info().unwrap().protocol_version, version);
                 let list = client.list_tools(None).await.unwrap();
-                assert_eq!(list.tools, PixelDoll::new().unwrap().tools);
+                let (_close, closed) = watch::channel(());
+                assert_eq!(list.tools, PixelDoll::new(closed).unwrap().tools);
                 assert_eq!(
                     list.result_type.is_some(),
                     version == ProtocolVersion::LATEST
@@ -191,6 +192,20 @@ mod tests {
             .await
             .unwrap();
         }
+    }
+
+    #[tokio::test]
+    async fn stdin_eof_closes_the_session_before_transport_drop() {
+        let (writer, input) = duplex(1);
+        let (close, mut closed) = watch::channel(());
+        let mut input = SessionInput {
+            input,
+            close: Some(close),
+        };
+        assert!(closed.has_changed().is_ok());
+        drop(writer);
+        assert_eq!(input.read(&mut [0]).await.unwrap(), 0);
+        assert!(closed.changed().await.is_err());
     }
 
     #[test]
@@ -208,21 +223,47 @@ mod tests {
 }
 
 async fn serve(
-    input: impl tokio::io::AsyncRead + Send + Unpin + 'static,
-    output: impl tokio::io::AsyncWrite + Send + Unpin + 'static,
+    input: impl AsyncRead + Send + Unpin + 'static,
+    output: impl AsyncWrite + Send + Unpin + 'static,
 ) -> Result<(), BridgeError> {
+    let (close, closed) = watch::channel(());
+    let input = SessionInput {
+        input,
+        close: Some(close),
+    };
     let transport =
         AsyncRwTransport::new_server(input, output).with_max_line_length(MAX_STDIO_LINE);
-    let server = PixelDoll::new()?;
-    let session = server.session.clone();
-    let dispatched = server.dispatched.clone();
+    let server = PixelDoll::new(closed)?;
     let service = server
-        .serve(transport)
+        .serve(Stdio::new(transport))
         .await
         .map_err(|_| BridgeError::Protocol)?;
-    let result = service.waiting().await.map_err(|_| BridgeError::Protocol);
-    if dispatched.load(Ordering::Relaxed) {
-        ipc::close_session(session).await;
+    service
+        .waiting()
+        .await
+        .map(|_| ())
+        .map_err(|_| BridgeError::Protocol)
+}
+
+struct SessionInput<R> {
+    input: R,
+    close: Option<watch::Sender<()>>,
+}
+
+impl<R: AsyncRead + Unpin> AsyncRead for SessionInput<R> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        let remaining = buf.remaining();
+        let result = Pin::new(&mut self.input).poll_read(cx, buf);
+        if matches!(result, Poll::Ready(Err(_)))
+            || matches!(result, Poll::Ready(Ok(())) if remaining != 0 && remaining == buf.remaining())
+        {
+            // rmcp may drain responses after EOF. Revoke the lease as soon as stdin ends.
+            self.close.take();
+        }
+        result
     }
-    result.map(|_| ())
 }

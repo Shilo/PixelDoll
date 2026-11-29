@@ -184,13 +184,15 @@ export function validate(schema: JsonSchema, value: unknown, path = 'input'): vo
 				for (const [i, item] of (value as unknown[]).entries())
 					validate(schema.items, item, `${path}[${i}]`);
 			return;
-		case 'string':
+		case 'string': {
 			if (typeof value !== 'string') fail('must be a string');
-			if (schema.minLength !== undefined && (value as string).length < schema.minLength)
+			const length = [...(value as string)].length;
+			if (schema.minLength !== undefined && length < schema.minLength)
 				fail(`must have at least ${schema.minLength} characters`);
-			if (schema.maxLength !== undefined && (value as string).length > schema.maxLength)
+			if (schema.maxLength !== undefined && length > schema.maxLength)
 				fail(`may be at most ${schema.maxLength} characters`);
 			break;
+		}
 		case 'boolean':
 			if (typeof value !== 'boolean') fail('must be true or false');
 			return;

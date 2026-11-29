@@ -122,7 +122,8 @@ fn connect_named(name: &str, sid: &str, gui: &Path) -> Result<Option<Client>, Br
         Ok(stream) => stream,
         Err(error) => {
             return match error.raw_os_error().map(|code| code as u32) {
-                Some(ERROR_FILE_NOT_FOUND | ERROR_PIPE_BUSY) => Ok(None),
+                Some(ERROR_FILE_NOT_FOUND) => Ok(None),
+                Some(ERROR_PIPE_BUSY) => Err(BridgeError::Busy),
                 Some(ERROR_ACCESS_DENIED) => Err(BridgeError::Unauthorized),
                 _ => Err(BridgeError::Transport),
             };

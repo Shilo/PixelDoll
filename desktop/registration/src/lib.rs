@@ -86,10 +86,19 @@ impl Registration {
             .unwrap_or_else(|code| vec![outcome(global_error(code), false, false)])
     }
 
-    pub fn setup(&self, client_id: &str) -> Option<String> {
-        if client_id == "devin" {
-            return None;
+    pub fn unregister(&self) -> Result<(), &'static str> {
+        if self
+            .disconnect()
+            .iter()
+            .all(|outcome| outcome.row.status == Status::Ready)
+        {
+            Ok(())
+        } else {
+            Err("Registration cleanup failed")
         }
+    }
+
+    pub fn setup(&self, client_id: &str) -> Option<String> {
         let client = client(client_id)?;
         Some(client.format.setup(self.launcher().ok()?))
     }
@@ -237,10 +246,14 @@ impl Registration {
         let record = find_record(records, client.id, path);
         let config = Config::read(path, client.format)?;
         let owner = owner_for(record, &config)?;
-        let entry = client.format.inspect(
-            config.input(),
-            owner.map_or(launcher, |owner| &owner.launcher),
-        )?;
+        let launcher_to_check = owner.map_or(launcher, |owner| &owner.launcher);
+        let entry = if connect {
+            client.format.inspect(config.input(), launcher_to_check)?
+        } else {
+            client
+                .format
+                .inspect_for_disconnect(config.input(), launcher_to_check)?
+        };
 
         if entry == Entry::Other || (entry == Entry::Exact && owner.is_none()) {
             return Err("entry_not_owned");
@@ -648,6 +661,7 @@ fn discovery_error(client: Client, code: &'static str) -> ClientRow {
         | "ambiguous_harness"
         | "unverified_dialect"
         | "provider_profile_unverified"
+        | "profile_unverified"
         | "previous_profile_registered" => row(client, Status::Manual, Some(code)),
         _ => error_row(client, code),
     }

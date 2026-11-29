@@ -65,6 +65,23 @@ impl Format {
     }
 
     pub(crate) fn inspect(self, input: &str, launcher: &str) -> Result<Entry, EditError> {
+        self.inspect_entry(input, launcher, false)
+    }
+
+    pub(crate) fn inspect_for_disconnect(
+        self,
+        input: &str,
+        launcher: &str,
+    ) -> Result<Entry, EditError> {
+        self.inspect_entry(input, launcher, true)
+    }
+
+    fn inspect_entry(
+        self,
+        input: &str,
+        launcher: &str,
+        allow_auth_if_absent: bool,
+    ) -> Result<Entry, EditError> {
         if self == Self::Codex {
             let document = parse_toml(input)?;
             let Some(section) = document.get("mcp_servers") else {
@@ -78,10 +95,16 @@ impl Format {
             });
         }
         let document = parse_json(input, self.jsonc())?;
-        if self == Self::Claude && has_claude_credentials(&document) {
+        let section = find_section(&document, self.section());
+        // Disconnect can retire a record after manual removal without writing
+        // the auth-bearing config or staging another copy for replacement.
+        if self == Self::Claude
+            && !(allow_auth_if_absent && matches!(&section, Ok((_, None))))
+            && has_claude_credentials(&document)
+        {
             return Err("unsupported_layout");
         }
-        let (_, item) = find_section(&document, self.section())?;
+        let (_, item) = section?;
         Ok(match item {
             Some(member) if member.value.matches(&self.value(launcher)) => Entry::Exact,
             Some(_) => Entry::Other,

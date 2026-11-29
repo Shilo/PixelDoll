@@ -4,6 +4,8 @@ use serde::{Serialize, de::DeserializeOwned};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     process::Command,
+    sync::{Mutex, watch},
+    task::JoinHandle,
     time::{Instant, sleep, timeout},
 };
 
@@ -16,7 +18,7 @@ pub(crate) mod platform;
 #[path = "ipc/windows.rs"]
 pub(crate) mod platform;
 
-pub(crate) const GREETING: &[u8] = b"PixelDoll MCP IPC 1\n";
+pub(crate) const GREETING: &[u8] = b"PixelDoll MCP IPC 2\n";
 pub(crate) const REQUEST_LIMIT: usize = 64 * 1024;
 pub(crate) const REPLY_LIMIT: usize = 2 * 1024 * 1024;
 pub(crate) const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(3);
@@ -90,14 +92,14 @@ pub(crate) async fn write_frame(
 pub(crate) enum Response {
     Result(serde_json::Value),
     Error(RemoteError),
-    SessionClosed,
+    LeaseOpened { token: String },
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum Request<T> {
-    Call(T),
-    CloseSession { session: String },
+pub(crate) enum Request {
+    Call { call: Call, lease: String },
+    OpenSession { session: String },
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -105,6 +107,7 @@ pub(crate) enum Request<T> {
 pub(crate) enum RemoteError {
     Disabled,
     Disconnected,
+    LeaseExpired,
     Busy,
     TooLarge,
     InvalidMessage,
@@ -116,7 +119,7 @@ impl From<RemoteError> for BridgeError {
     fn from(error: RemoteError) -> Self {
         match error {
             RemoteError::Disabled => Self::Disabled,
-            RemoteError::Disconnected => Self::Disconnected,
+            RemoteError::Disconnected | RemoteError::LeaseExpired => Self::Disconnected,
             RemoteError::Busy => Self::Busy,
             RemoteError::TooLarge => Self::TooLarge,
             RemoteError::InvalidMessage => Self::InvalidMessage,
@@ -126,51 +129,121 @@ impl From<RemoteError> for BridgeError {
     }
 }
 
-pub(crate) async fn call(
-    call: &Call,
-    dispatched: &std::sync::atomic::AtomicBool,
-) -> Result<serde_json::Value, BridgeError> {
-    if !is_enabled()? {
-        return Err(BridgeError::Disabled);
+pub(crate) struct Session {
+    pub id: String,
+    lease: Mutex<Option<Lease>>,
+    closed: watch::Receiver<()>,
+}
+
+impl Session {
+    pub fn new(closed: watch::Receiver<()>) -> Self {
+        Self {
+            id: uuid::Uuid::new_v4().to_string(),
+            lease: Mutex::new(None),
+            closed,
+        }
     }
-    let request = encode(&Request::Call(call), REQUEST_LIMIT)?;
-    let path = sibling("pixeldoll").map_err(|_| BridgeError::Launch)?;
-    let mut stream = timeout(STARTUP_TIMEOUT, connect(&path))
+
+    pub async fn call(&self, call: Call) -> Result<serde_json::Value, BridgeError> {
+        let mut closed = self.closed.clone();
+        tokio::select! {
+            biased;
+            _ = closed.changed() => Err(BridgeError::Disconnected),
+            result = self.send_call(call) => result,
+        }
+    }
+
+    async fn send_call(&self, call: Call) -> Result<serde_json::Value, BridgeError> {
+        if !is_enabled()? {
+            return Err(BridgeError::Disabled);
+        }
+        let gui = sibling("pixeldoll").map_err(|_| BridgeError::Launch)?;
+        for renew in [true, false] {
+            let token = self.lease_token(&gui).await?;
+            let request = encode(
+                &Request::Call {
+                    call: call.clone(),
+                    lease: token.clone(),
+                },
+                REQUEST_LIMIT,
+            )?;
+            let mut stream = connect_with_deadline(&gui).await?;
+            let response = timeout(CALL_TIMEOUT, async {
+                write_frame(&mut stream, &request).await?;
+                read_frame(&mut stream, REPLY_LIMIT).await
+            })
+            .await
+            .map_err(|_| BridgeError::CallTimeout)??;
+            match response {
+                // The broker emits this only before queueing the call. A timeout, EOF or generic
+                // disconnect is ambiguous and never enters this retry path.
+                Response::Error(RemoteError::LeaseExpired) if renew => {
+                    let mut lease = self.lease.lock().await;
+                    if lease.as_ref().is_some_and(|current| current.token == token) {
+                        lease.take();
+                    }
+                }
+                Response::Result(result) => return Ok(result),
+                Response::Error(error) => return Err(error.into()),
+                Response::LeaseOpened { .. } => return Err(BridgeError::InvalidMessage),
+            }
+        }
+        Err(BridgeError::Disconnected)
+    }
+
+    async fn lease_token(&self, gui: &Path) -> Result<String, BridgeError> {
+        let mut lease = self.lease.lock().await;
+        if let Some(active) = lease.as_ref().filter(|lease| !lease.monitor.is_finished()) {
+            return Ok(active.token.clone());
+        }
+        let mut stream = connect_with_deadline(gui).await?;
+        let request = encode(
+            &Request::OpenSession {
+                session: self.id.clone(),
+            },
+            REQUEST_LIMIT,
+        )?;
+        let response = timeout(HANDSHAKE_TIMEOUT, async {
+            write_frame(&mut stream, &request).await?;
+            read_frame(&mut stream, REPLY_LIMIT).await
+        })
         .await
         .map_err(|_| BridgeError::StartupTimeout)??;
-    // After the first write, the call may have reached Studio. Never send it again.
-    dispatched.store(true, std::sync::atomic::Ordering::Relaxed);
-    let response = timeout(CALL_TIMEOUT, async {
-        write_frame(&mut stream, &request).await?;
-        read_frame(&mut stream, REPLY_LIMIT).await
-    })
-    .await
-    .map_err(|_| BridgeError::CallTimeout)??;
-    match response {
-        Response::Result(result) => Ok(result),
-        Response::Error(error) => Err(error.into()),
-        Response::SessionClosed => Err(BridgeError::InvalidMessage),
+        let token = match response {
+            Response::LeaseOpened { token } if uuid::Uuid::parse_str(&token).is_ok() => token,
+            Response::Error(error) => return Err(error.into()),
+            _ => return Err(BridgeError::InvalidMessage),
+        };
+        let mut closed = self.closed.clone();
+        let monitor = tokio::spawn(async move {
+            tokio::select! {
+                _ = closed.changed() => {}
+                _ = stream.read_u8() => {}
+            }
+        });
+        *lease = Some(Lease {
+            token: token.clone(),
+            monitor,
+        });
+        Ok(token)
     }
 }
 
-pub(crate) async fn close_session(session: String) {
-    let close = async {
-        let gui = sibling("pixeldoll").map_err(|_| BridgeError::Transport)?;
-        let Some(mut stream) = open_ready(&gui).await? else {
-            return Ok(());
-        };
-        let request = encode(&Request::CloseSession::<Call> { session }, REQUEST_LIMIT)?;
-        write_frame(&mut stream, &request).await?;
-        match read_frame::<Response>(&mut stream, REPLY_LIMIT).await? {
-            Response::SessionClosed => Ok(()),
-            Response::Error(error) => Err(error.into()),
-            Response::Result(_) => Err(BridgeError::InvalidMessage),
-        }
-    };
-    // Closing a stdio session is best effort. Never start the GUI just to close a session.
-    if let Ok(Err(error)) = timeout(HANDSHAKE_TIMEOUT, close).await {
-        crate::log_error(&error);
+struct Lease {
+    token: String,
+    monitor: JoinHandle<()>,
+}
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        self.monitor.abort();
     }
+}
+
+async fn connect_with_deadline(gui: &Path) -> Result<platform::Client, BridgeError> {
+    timeout(STARTUP_TIMEOUT, connect(gui))
+        .await
+        .map_err(|_| BridgeError::StartupTimeout)?
 }
 
 async fn open_ready(gui: &Path) -> Result<Option<platform::Client>, BridgeError> {
@@ -195,8 +268,10 @@ async fn connect(gui: &Path) -> Result<platform::Client, BridgeError> {
         if !is_enabled()? {
             return Err(BridgeError::Disabled);
         }
-        if let Some(stream) = open_ready(gui).await? {
-            return Ok(stream);
+        match open_ready(gui).await {
+            Ok(Some(stream)) => return Ok(stream),
+            Ok(None) | Err(BridgeError::Disconnected) => (),
+            Err(error) => return Err(error),
         }
         // Give another companion already starting the GUI a chance to publish its endpoint.
         if !spawned && start.elapsed() >= Duration::from_millis(250) {

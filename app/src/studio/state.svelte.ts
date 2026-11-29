@@ -4600,6 +4600,10 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 		(consent?.replaces &&
 			(!replaced ||
 				replaced.phase === 'running' ||
+				/* @automation-only */
+				settling.has(replaced.draft.spec.id) ||
+				replaced.draft.acceptedAt ||
+				/* @end-automation-only */
 				stableStringify({ draft: replaced.draft, input: replaced.input, phase: replaced.phase }) !==
 					consent.replaces.reviewed ||
 				stableStringify({ ...replaced.input, ...(input.key ? { key: input.key } : {}) }) !==
@@ -4994,6 +4998,9 @@ async function autoSave(g: Gen): Promise<boolean> {
 /** Read a review draft's paid frames again. A failed read is recorded, never left as "Checking the frames" forever. */
 export async function readGenReview(g: Gen) {
 	const id = g.draft.spec.id;
+	/* @automation-only */
+	const expected = { draft: g.draft, phase: g.phase };
+	/* @end-automation-only */
 	const { [id]: _, ...unread } = store.resultsUnread;
 	store.resultsUnread = unread;
 	try {
@@ -5001,9 +5008,15 @@ export async function readGenReview(g: Gen) {
 		// Spread after the await: concurrent evaluations (every review draft after a reload) otherwise overwrite each other's
 		// results, leaving a card on "Checking the frames" forever (2026-11-07 live test).
 		const result = await (await itemRun()).evaluateItem(g.draft, ctx);
+		/* @automation-only */
+		if (expected.phase === 'review' && !draftDecisionCurrent(g, expected)) return;
+		/* @end-automation-only */
 		store.results = { ...store.results, [id]: result };
 	} catch (error) {
 		console.error('item review frames', error);
+		/* @automation-only */
+		if (expected.phase === 'review' && !draftDecisionCurrent(g, expected)) return;
+		/* @end-automation-only */
 		store.resultsUnread = { ...store.resultsUnread, [id]: true };
 	}
 }
@@ -5072,6 +5085,15 @@ function withDrafts(p: Project): Project {
 // Keep it / Discard in flight for a draft: the other click is ignored (R6 P1-6: Discard during Keep it, then
 // splice(indexOf(g) = -1) removed an unrelated, still-running draft).
 const settling = new SvelteSet<string>();
+/* @automation-only */
+type DraftDecision = Pick<Gen, 'draft' | 'phase'>;
+const draftDecisionCurrent = (g: Gen, expected: DraftDecision) =>
+	gens.includes(g) &&
+	g.draft === expected.draft &&
+	g.phase === expected.phase &&
+	!g.draft.acceptedAt &&
+	!g.cancelSaveFailed;
+/* @end-automation-only */
 const drop = (g: Gen) => {
 	const i = gens.findIndex((x) => x.draft.spec.id === g.draft.spec.id);
 	if (i >= 0) gens.splice(i, 1);
@@ -5082,11 +5104,15 @@ export async function acceptGen(
 	g: Gen,
 	auto = false,
 	keep?: 'finished' | 'available' /* @automation-only */,
-	guardNavigation?: boolean /* @end-automation-only */
+	guardNavigation?: boolean,
+	expected?: DraftDecision /* @end-automation-only */
 ): Promise<boolean> {
 	const id = g.draft.spec.id;
 	// A background auto-save never pops Activity open in a follower tab; the draft stays ready to review there.
 	if ((auto ? queue.role === 'follower' : follower()) || settling.has(id)) return false;
+	/* @automation-only */
+	if (expected && !draftDecisionCurrent(g, expected)) return false;
+	/* @end-automation-only */
 	settling.add(id);
 	try {
 		const ctx = await loadProject(g.draft.rigId);
@@ -5192,9 +5218,15 @@ export async function cancelGen(g: Gen): Promise<boolean> {
 		settling.delete(id);
 	}
 }
-export async function discardGen(g: Gen): Promise<boolean> {
+export async function discardGen(
+	g: Gen /* @automation-only */,
+	expected?: DraftDecision /* @end-automation-only */
+): Promise<boolean> {
 	const id = g.draft.spec.id;
 	if (follower() || settling.has(id)) return false;
+	/* @automation-only */
+	if (expected && !draftDecisionCurrent(g, expected)) return false;
+	/* @end-automation-only */
 	settling.add(id);
 	try {
 		drop(g);
@@ -5265,6 +5297,14 @@ export function rerollGen(g: Gen, calls: number[], reviewedGens: number, minimum
 					toast(message('state.rerollPriceChanged'), { tone: 'warning', report: false });
 					return;
 				}
+				/* @automation-only */
+				// This is a new, user-approved purchase. The old receipt still owns its original job records.
+				if (
+					(import.meta.env.MODE === 'desktop' || import.meta.env.MODE === 'webmcp') &&
+					next.draft.activityScope?.startsWith('paid:')
+				)
+					delete next.draft.activityScope;
+				/* @end-automation-only */
 				const before = {
 					draft: g.draft,
 					phase: g.phase,

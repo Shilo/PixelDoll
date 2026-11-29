@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { JobRec } from '../../src/lib/pixellab/queue.ts';
 import {
 	answerApproval,
 	subscribeApproval,
@@ -8,16 +9,22 @@ import { GRANT_DURATION_MS, Grant } from '../../src/studio/automation/paid/ledge
 import {
 	paidActivity,
 	paidTools,
+	reconcilePaidActivity,
 	revokePaidSession
 } from '../../src/studio/automation/paid/index.ts';
 
 const fixture = vi.hoisted(() => ({
 	revision: 0,
 	records: new Map<string, unknown>(),
+	jobs: [] as JobRec[],
+	gens: [] as {
+		draft: { rigId: string; spec: { id: string }; activityScope?: string };
+		phase: string;
+	}[],
 	onCommit: undefined as (() => void) | undefined,
 	failedWrite: false,
 	postInvoked: true,
-	start: vi.fn(async () => {}),
+	start: vi.fn(async (_options?: { setTarget(id: string): Promise<void> }) => {}),
 	state: { key: 'fake-credential', keyRejected: false, balance: null },
 	listeners: new Set<(snapshot: { role: string }) => void>()
 }));
@@ -31,7 +38,7 @@ vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 	queue: {
 		key: fixture.state.key,
 		role: 'leader',
-		snapshot: () => ({ jobs: [] }),
+		snapshot: () => ({ jobs: fixture.jobs }),
 		subscribe: (listener: (snapshot: { role: string }) => void) => {
 			fixture.listeners.add(listener);
 			return () => fixture.listeners.delete(listener);
@@ -51,7 +58,7 @@ vi.mock('../../src/lib/store/db.ts', () => ({
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	paidStudioReady: () => true,
 	creates: [],
-	gens: [],
+	gens: fixture.gens,
 	moving: {}
 }));
 vi.mock('../../src/studio/automation/paid/plans.ts', () => {
@@ -62,7 +69,9 @@ vi.mock('../../src/studio/automation/paid/plans.ts', () => {
 			name: 'Fixture',
 			maximum: 2,
 			tier: 0,
-			price: { generations: 1 },
+			...(kind === 'equipment'
+				? { moveId: 'walk', targetId: 'hat', price: { generations: 1, directions: ['south'] } }
+				: { price: { generations: 1 } }),
 			start: fixture.start
 		}
 	});
@@ -83,6 +92,8 @@ let unsubscribe: () => void;
 beforeEach(() => {
 	fixture.start.mockClear();
 	fixture.records.clear();
+	fixture.jobs = [];
+	fixture.gens.length = 0;
 	fixture.failedWrite = false;
 	fixture.postInvoked = true;
 	fixture.onCommit = undefined;
@@ -207,6 +218,127 @@ describe('desktop paid tools', () => {
 			/already has a receipt/
 		);
 		expect(fixture.start).toHaveBeenCalledTimes(1);
+	});
+
+	test('a fresh connection can recover a lost first reply with the same random ID and invocation', async () => {
+		await approve();
+		const requestId = crypto.randomUUID();
+		const { data } = await start('client-a', requestId);
+		revokePaidSession('client-a');
+		await expect(start('client-b', requestId, { details: 'A blue knight' })).rejects.toThrow(
+			/already has a receipt/
+		);
+		expect((await paidActivity('client-b')).agentWork).toEqual([]);
+		expect(await start('client-b', ` ${requestId} `)).toMatchObject({
+			data: {
+				repeated: true,
+				activityId: (data as { activityId: string }).activityId,
+				budget: { active: false, remaining: 0 }
+			}
+		});
+		expect(fixture.start).toHaveBeenCalledTimes(1);
+	});
+
+	test('tracks a rerolled item by draft id while keeping its original charges', async () => {
+		await approve();
+		fixture.start.mockImplementationOnce(async (options) => {
+			await options!.setTarget('hat-draft');
+			fixture.gens.push({
+				draft: { rigId: 'rig-fixture', spec: { id: 'hat-draft' } },
+				phase: 'review'
+			});
+		});
+		const first = await paidTools.create_item({ requestId: 'hat' }, signal(), 'client-a');
+		const { activityId } = first.data as { activityId: string };
+		fixture.jobs = [
+			{
+				method: 'POST',
+				activityScope: activityId,
+				state: 'done',
+				gens: 1,
+				jobs: []
+			} as unknown as JobRec
+		];
+		const receipt = async () => (await paidActivity('client-a', [activityId])).agentWork[1];
+		await vi.waitFor(async () => expect(await receipt()).toMatchObject({ outcome: 'review' }));
+		fixture.gens[0].phase = 'running';
+		expect(await receipt()).toMatchObject({ outcome: 'running', reportedGenerations: 1 });
+		fixture.records.set('rig-fixture', {
+			manifest: { rig: { baseItem: 'body' }, items: [{ id: 'hat-draft' }] }
+		});
+		expect(await receipt()).toMatchObject({ outcome: 'saved', reportedGenerations: 1 });
+	});
+
+	test('complete equipment coverage needs provenance from the paid activity to count as saved', async () => {
+		await approve();
+		let finish!: () => void;
+		fixture.start.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+		const { data } = await paidTools.pose_equipment(
+			{ itemId: 'hat', moveId: 'walk' },
+			signal(),
+			'client-a'
+		);
+		const { activityId } = data as { activityId: string };
+		const provenance = {
+			requestHash: 'sha256:fixture-hash',
+			jobId: 'later-job',
+			produced: ['walk/south/0']
+		};
+		const item = {
+			id: 'hat',
+			coverage: ['walk/south/0'],
+			layers: [{ cells: { walk: { south: [null] } } }],
+			provenance: [provenance]
+		};
+		fixture.records.set('rig-fixture', {
+			manifest: {
+				rig: {
+					baseItem: 'body',
+					directions: [{ id: 'south' }],
+					animations: [{ id: 'walk', cells: 1 }]
+				},
+				items: [item]
+			}
+		});
+		fixture.jobs = [
+			{
+				activityScope: activityId,
+				requestHash: 'fixture-hash',
+				method: 'POST',
+				state: 'done',
+				jobs: [{ id: 'scope-job' }],
+				gens: 1
+			} as JobRec
+		];
+		finish();
+		const receipt = async () => (await paidActivity('client-a', [activityId])).agentWork[1];
+		await vi.waitFor(async () => expect(await receipt()).toMatchObject({ outcome: 'stopped' }));
+		provenance.jobId = 'scope-job';
+		expect(await receipt()).toMatchObject({ outcome: 'saved', reportedGenerations: 1 });
+	});
+
+	test('cleanup preserves known usage and an uncertain charge after the jobs are gone', async () => {
+		await approve();
+		fixture.records.set('rig-fixture', { manifest: { rig: { baseItem: 'body' }, items: [] } });
+		const { data } = await start('client-a');
+		const { activityId } = data as { activityId: string };
+		const receipt = async () => (await paidActivity('client-a', [activityId])).agentWork[1];
+		await vi.waitFor(async () =>
+			expect(await receipt()).toMatchObject({ outcome: 'created', reportedGenerations: 0 })
+		);
+		const jobs = [
+			{ activityScope: activityId, method: 'POST', state: 'done', gens: 1.5 } as JobRec,
+			{ activityScope: activityId, method: 'POST', state: 'lost', gens: 0 } as JobRec
+		];
+		fixture.failedWrite = true;
+		await expect(reconcilePaidActivity(activityId, jobs)).rejects.toThrow(/storage unavailable/);
+		fixture.failedWrite = false;
+		expect(await reconcilePaidActivity(activityId, jobs)).toBe(true);
+		expect(await receipt()).toMatchObject({
+			outcome: 'created',
+			reportedGenerations: 1.5,
+			mayHaveUnknownCharge: true
+		});
 	});
 
 	test('failing to store a receipt and replacing the credential during commit both block dispatch', async () => {

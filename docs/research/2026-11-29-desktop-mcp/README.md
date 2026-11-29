@@ -18,7 +18,7 @@ The MCP protocol could also live in TypeScript in the webview. Compare webview-r
 
 ## Web baseline
 
-The production build and its distribution guard passed before changes with Node 24.22.1 and npm 11.19.1. The full snapshot is in the worktree at `work/desktop-mcp/web-before.json`. It contains raw and gzip sizes, SHA-256, startup references, and the complete service-worker inventory.
+The production build and its distribution guard passed before changes with Node 24.22.1 and npm 11.19.1. The committed [baseline snapshot](web-baseline.json) contains raw and gzip sizes, SHA-256, startup references, and the complete service-worker inventory.
 
 | Measure | Baseline |
 | --- | ---: |
@@ -30,7 +30,7 @@ The production build and its distribution guard passed before changes with Node 
 
 An unchanged second build had the same normalized file paths, exact raw size for each file, and required and optional PWA inventories. The build UUID changed content hashes through the import graph. Total gzip size differed by 34 bytes (6,479,638 and 6,479,604 bytes). Compare raw bytes and normalized inventories for growth, and report gzip against this measured variation.
 
-The first implementation build preserved the inventory and increased startup asset size by 122 raw bytes because its mode guards ran after component compilation. The default Vite build now strips the marked automation additions before compiling shared source. The final comparison matched all 260 paths and their individual raw sizes, 172 required and 11 optional PWA entries, and all 17 startup references. Total gzip size was 6,479,589 bytes, 49 bytes below the first baseline. Run `node docs/research/2026-11-29-desktop-mcp/web-parity.mjs compare <web-output> work/desktop-mcp/web-before.json` from the repository root to repeat the comparison.
+The first implementation build preserved the inventory and increased startup asset size by 122 raw bytes because its mode guards ran after component compilation. The default Vite build strips the marked automation additions before compiling shared source. The comparison matches all 260 normalized paths and their individual raw sizes, 172 required and 11 optional PWA entries, and 17 startup references. It also verifies the SHA-256 of 170 files whose filenames match and which do not carry release metadata. Release-dependent chunks can have new content hashes. The web build guard rejects native bridge or agent tool catalog identifiers in emitted JavaScript. Run `node docs/research/2026-11-29-desktop-mcp/web-parity.mjs compare app/dist docs/research/2026-11-29-desktop-mcp/web-baseline.json` from the repository root after the normal web build.
 
 The Pages baseline has no active WebMCP integration. The separately maintained feature at `3661262e5` is the browser automation baseline. Preserve that adapter in a feature-enabled build while keeping the default web graph free of both it and the desktop code. [WebMCP notes](notes/webmcp.md) · [Repository notes](notes/repository.md)
 
@@ -86,12 +86,19 @@ The CLI trials began with PixelDoll fully closed and used scratch configurations
 | --- | --- | --- | --- |
 | 2026-11-29 | Claude Code 2.1.332 | `claude -p --strict-mcp-config --mcp-config <scratch-file>` | `code: 0`, `image: true`, `colors: [red]`, `guiAlive: true`, 23.1 s. |
 | 2026-11-29 | Codex CLI 0.172.0 | `codex exec --ephemeral --ignore-user-config` with per-run `mcp_servers.pixeldoll_test` overrides and closed stdin | `code: 0`, `image: true`, `colors: [red]`, `guiAlive: false` after host exit, 17.6 s. Initial probes timed out before discovery with stdin left open. |
+| 2026-11-29 | Codex Desktop bundled app-server 0.171.0-alpha.13.2 | A separate process with scratch configuration and `mcpServer/tool/call` | Cold tool call returned the 574 × 146 PNG, exit 0. Stderr included an unclassified `failed to connect` message. The Desktop UI and model turns were outside this trial. |
 | 2026-11-29 | OpenCode 2.2.6 | `opencode run --standalone --format json --model loopback/vision-fixture`, temporary profile, `codemode: false` | `render_frames` ran once and passed its 574 × 146 PNG to a deterministic localhost provider as an `image_url`. Exit 0, 6.3 s. The public free-model probe errored before a tool call. |
-| 2026-11-29 | Gemini CLI 0.52.0 | `gemini mcp list` with temporary `GEMINI_CLI_HOME` and an isolated `pixeldoll_test` entry | `pixeldoll_test Connected`, exit 0. Discovery only. |
+| 2026-11-29 | Gemini CLI 0.52.0 | Temporary `GEMINI_CLI_HOME`, sole tool allowlist and deterministic loopback provider | Cold PNG call and a byte-identical `inlineData` image in the next provider request. Exit 0 on Node 24.20.0. Node 25 delivered the PNG before its process exited with status `0xC0000409`. |
+
+### Hardening review
+
+- Discovery keeps the GUI closed. The first tool call establishes a lease over the private OS connection. EOF or a new consent generation invalidates it. The renderer can revoke an abandoned prompt while another companion continues working. Studio rechecks the lease just before each paid POST. A broker-issued stale-lease response proves admission never happened and allows one reconnect. A timeout or lost reply does not. [MCP stdio lifecycle](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio) · [Cancellation](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/cancellation) · [Bridge contract](../../../desktop/mcp/README.md)
+- Paid recovery verifies the original arguments and its random UUID. Shared draft previews omit private receipt IDs. Clearing finished jobs preserves charge evidence in the receipt first. Equipment outcomes use matching job provenance, and item decisions require the inspected candidate. [Tool security](https://modelcontextprotocol.io/specification/2026-07-28/server/tools#security-considerations) · [User workflow](../../agent-integration.md)
+- The connection sheet distinguishes configuration registration from local access. Uninstall blocks if its owned entry cannot be safely removed. T3 and Devin Local have documented manual setup routes. The normal web build has no desktop idle polling or automation preload. The desktop build omits the PWA startup update policy by design. [Client settings](../../agent-integration.md) · [Windows installer qualification](installer-qualification.md)
 
 ### Not verified
 
 - The production installer in a fresh Windows profile, the interactive installer and shortcuts, the delete-data option, and release signing. The isolated NSIS exercise used a separate test identifier and the installed WebView2 runtime.
-- Claude Desktop, Codex Desktop and IDE, and T3 Code with both providers. The work used isolated registration fixtures and left the owner's app configurations and processes alone. OpenCode hosted visual inference remains unverified. Cursor, VS Code, Gemini CLI, Windsurf and Zed have no recorded live image calls. Devin's native config format remains unverified. [Configuration and versions](notes/clients.md)
+- Claude Desktop, Codex Desktop and IDE UI workflows, and T3 Code with both providers. The work used isolated profiles and left the owner's configurations and processes alone. OpenCode and Gemini hosted visual inference remain unverified. Cursor, VS Code, Windsurf, Devin and Zed have no recorded live image calls. [Configuration and versions](notes/clients.md)
 - macOS and Linux packaging and runtime, phone-to-host operation, and all native window sizes, themes and keyboard behavior.
-- Windows host job objects can terminate the GUI they launched if they forbid breakaway. When abrupt companion exit prevents a close notification, an existing paid grant can remain usable by already queued work until its 15-minute expiry. Disconnect revokes active grants.
+- Windows host job objects can terminate the GUI they launched if they forbid breakaway. Opening Studio independently avoids that launch relationship. A companion can still exit between the final lease check and the browser starting a POST. Work sent to PixelLab can finish and charge. [Windows job objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects)

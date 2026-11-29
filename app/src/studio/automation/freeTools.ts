@@ -61,6 +61,7 @@ import {
 } from './contract.ts';
 import { reviewFor, reviewOf, withReview, moveFacts } from './reviews.ts';
 import { draftSummary, ready } from './activity.ts';
+import { draftCandidateId } from './draftReview.ts';
 /** A character as the Studio shows it: the open one live (with its worn drafts), any other read from its save with its
  *  saved outfit and colors, without opening it. */
 interface Look {
@@ -116,6 +117,7 @@ async function renderReview(
 		dirs: dirsOf(p, args.directions),
 		frames: args.frames as number[] | undefined,
 		scale: Number(args.scale ?? 4),
+		imageIndex: args.imageIndex as number | undefined,
 		views: [
 			{
 				label: `${p.manifest.name}: ${move} review`,
@@ -208,6 +210,7 @@ interface RenderOptions {
 	dirs: DirectionName[];
 	frames?: number[];
 	scale: number;
+	imageIndex?: number;
 	views: {
 		label: string;
 		kind: Exclude<SheetSpec['kind'], 'source'>;
@@ -315,8 +318,12 @@ function frameSheet(p: Project, o: RenderOptions) {
 		});
 	}
 	const pages = planEvidence(specs, frame, o.scale);
+	const { imageIndex } = o;
+	if (imageIndex !== undefined && imageIndex >= pages.length)
+		throw new AgentError(`imageIndex is outside the evidence list (0 to ${pages.length - 1}).`);
+	const selected = imageIndex === undefined ? pages : [pages[imageIndex]];
 	return {
-		images: pages.map(({ spec, meta }) => ({
+		images: selected.map(({ spec, meta }) => ({
 			label: meta.label,
 			width: meta.width,
 			height: meta.height,
@@ -419,20 +426,35 @@ export const freeTools: Record<string, ToolHandler> = {
 			}
 		};
 	},
-	async list_characters(_args, signal) {
+	async list_characters(args, signal) {
 		await ready(signal);
 		if (!(await refreshProjects()))
 			throw new AgentError('PixelDoll could not read the saved characters.', 'not_ready');
+		checkAbort(signal);
+		const projects = store.projects;
+		const cursor = args.cursor;
+		const start = cursor === undefined ? 0 : projects.findIndex(({ id }) => id === cursor) + 1;
+		if (cursor !== undefined && start === 0)
+			throw new AgentError(
+				'The character list changed. Start again without a cursor.',
+				'not_found'
+			);
+		const end = start + Number(args.limit ?? 50);
+		const page = projects.slice(start, end);
 		return {
 			data: {
 				open: doc.id,
-				characters: store.projects.map((p) => ({
-					id: p.id,
-					name: p.name,
-					demo: p.demo,
-					savedAt: p.savedAt,
-					facts: (p.facts ?? null) as Json
-				}))
+				characters: page.map((p) => {
+					const name = [...p.name];
+					return {
+						id: p.id,
+						name: name.length > 200 ? `${name.slice(0, 200).join('')}…` : p.name,
+						demo: p.demo,
+						savedAt: p.savedAt,
+						facts: (p.facts ?? null) as Json
+					};
+				}),
+				nextCursor: end < projects.length ? page.at(-1)!.id : null
 			}
 		};
 	},
@@ -489,6 +511,7 @@ export const freeTools: Record<string, ToolHandler> = {
 			move: move.id,
 			dirs: dirsOf(p, undefined),
 			scale: Number(args.scale ?? 4),
+			imageIndex: args.imageIndex as number | undefined,
 			views: [
 				{
 					label: `${m.name}: ${move.id}, current outfit`,
@@ -536,6 +559,7 @@ export const freeTools: Record<string, ToolHandler> = {
 			dirs,
 			frames,
 			scale,
+			imageIndex: args.imageIndex as number | undefined,
 			views: [
 				{
 					label: `${it.name} alone: ${move.id}`,
@@ -551,9 +575,8 @@ export const freeTools: Record<string, ToolHandler> = {
 			],
 			...(args.source === true ? { source: it } : {})
 		});
-		const imageIndex = args.imageIndex as number | undefined;
-		if (imageIndex !== undefined && imageIndex >= images.length)
-			throw new AgentError(`imageIndex is outside the evidence list (0 to ${images.length - 1}).`);
+		const candidateId = draft ? await draftCandidateId(draft) : undefined;
+		checkAbort(signal);
 		return {
 			data: {
 				...(draft ? draftSummary(draft, queue.snapshot().jobs) : itemSummary(p, it, c!.outfit)),
@@ -562,10 +585,11 @@ export const freeTools: Record<string, ToolHandler> = {
 				qa: qaOf(it) as Json,
 				designWarnings: it.designWarnings ?? [],
 				frameEdits: it.frameEdits?.length ?? 0,
+				...(candidateId ? { candidateId } : {}),
 				evidence,
 				defects
 			},
-			images: imageIndex === undefined ? images : [images[imageIndex]]
+			images
 		};
 	},
 	async render_frames(args, signal) {
@@ -587,6 +611,7 @@ export const freeTools: Record<string, ToolHandler> = {
 			dirs: dirsOf(p, args.directions),
 			frames: args.frames as number[] | undefined,
 			scale: Number(args.scale ?? 4),
+			imageIndex: args.imageIndex as number | undefined,
 			views: [{ label: `${p.manifest.name}: ${move.id}`, kind: 'frames', outfit }]
 		});
 		return {

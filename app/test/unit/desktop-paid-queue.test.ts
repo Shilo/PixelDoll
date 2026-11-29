@@ -7,6 +7,7 @@ beforeEach(() => {
 	vi.stubEnv('MODE', 'desktop');
 });
 afterEach(() => {
+	vi.doUnmock('../../src/studio/automation/paid/index.ts');
 	vi.unstubAllEnvs();
 	vi.restoreAllMocks();
 });
@@ -25,6 +26,7 @@ async function queueFixture(
 			records.set(id, structuredClone(record));
 			if (record.state === 'submitting' && record.requestStarted) beforeSend?.();
 		},
+		del: async (id: string) => records.delete(id),
 		api: api as <T>() => Promise<T>,
 		locks: null,
 		online: () => true,
@@ -68,6 +70,20 @@ test('a grant expiring after the send marker is saved still prevents the POST', 
 	const revoke = h.authorizePaidScope(activityScope, () => grant.active);
 	const job = await queue.enqueue(request, { activityScope });
 	await queue.tick();
+	expect(h.records.get(job.id)).toMatchObject({ state: 'canceled', requestStarted: false });
+	expect(api).not.toHaveBeenCalled();
+	expect(revoke()).toEqual({ postInvoked: false });
+});
+
+test('a closed native session blocks the POST before the renderer receives revocation', async () => {
+	const api = vi.fn(async () => ({}));
+	const h = await queueFixture(api);
+	const queue = await h.connect();
+	const verify = vi.fn(async () => false);
+	const revoke = h.authorizePaidScope(activityScope, () => true, verify);
+	const job = await queue.enqueue(request, { activityScope });
+	await queue.tick();
+	expect(verify).toHaveBeenCalledOnce();
 	expect(h.records.get(job.id)).toMatchObject({ state: 'canceled', requestStarted: false });
 	expect(api).not.toHaveBeenCalled();
 	expect(revoke()).toEqual({ postInvoked: false });
@@ -162,4 +178,55 @@ test('a lost POST remains a receipt after restart even under renewed approval', 
 	await resumed.tick();
 	expect(api).toHaveBeenCalledTimes(1);
 	renewed();
+});
+
+test('startup and explicit cleanup wait for the whole paid scope to be reconciled', async () => {
+	const reconcilePaidActivity = vi.fn<(activityId: string, jobs: JobRec[]) => Promise<boolean>>();
+	vi.doMock('../../src/studio/automation/paid/index.ts', () => ({ reconcilePaidActivity }));
+	const { ApiError } = await import('../../src/lib/pixellab/client.ts');
+	const api = vi.fn(async (_key, method) => {
+		if (method !== 'POST') return {};
+		throw new ApiError(502, 'retry', 'mock gateway timeout');
+	});
+	const h = await queueFixture(api);
+	const queue = await h.connect();
+	const revoke = h.authorizePaidScope(activityScope, () => true);
+	const older = await queue.enqueue(request, { activityScope });
+	await queue.tick();
+	h.forward();
+	const newer = await queue.enqueue({ ...request, body: { seed: 43 } }, { activityScope });
+	const newerThanCutoff = (job: JobRec) => (job.finishedAt ?? job.createdAt) > older.createdAt;
+	expect(await queue.clearFinished(newerThanCutoff)).toBe(0);
+	expect(reconcilePaidActivity).not.toHaveBeenCalled();
+	await queue.tick();
+	revoke();
+
+	const restored = await h.connect();
+	reconcilePaidActivity.mockRejectedValueOnce(new Error('Receipt storage unavailable'));
+	await expect(restored.clearFinished(newerThanCutoff)).rejects.toThrow(
+		/Receipt storage unavailable/
+	);
+	expect([...h.records.keys()]).toEqual([older.id, newer.id]);
+
+	let persisted!: (value: boolean) => void;
+	reconcilePaidActivity.mockReturnValueOnce(
+		new Promise<boolean>((resolve) => (persisted = resolve))
+	);
+	const clearing = restored.clearFinished(newerThanCutoff);
+	await vi.waitFor(() => expect(reconcilePaidActivity).toHaveBeenCalledTimes(2));
+	expect(reconcilePaidActivity).toHaveBeenLastCalledWith(activityScope, [
+		expect.objectContaining({ id: older.id, state: 'lost' }),
+		expect.objectContaining({ id: newer.id, state: 'lost' })
+	]);
+	try {
+		expect([...h.records.keys()]).toEqual([older.id, newer.id]);
+	} finally {
+		persisted(true);
+	}
+	expect(await clearing).toBe(1);
+	expect([...h.records.keys()]).toEqual([newer.id]);
+	reconcilePaidActivity.mockResolvedValueOnce(true);
+	expect(await restored.clearFinished(() => false)).toBe(1);
+	expect(h.records.size).toBe(0);
+	expect(api.mock.calls.filter(([, method]) => method === 'POST')).toHaveLength(2);
 });

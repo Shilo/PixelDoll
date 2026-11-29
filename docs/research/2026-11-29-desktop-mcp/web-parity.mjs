@@ -1,4 +1,5 @@
 import { deepStrictEqual } from 'node:assert';
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -24,7 +25,8 @@ const snapshot = {
 			return {
 				path: relative(root, absolute).split(sep).join('/'),
 				bytes: bytes.length,
-				gzip: gzipSync(bytes).length
+				gzip: gzipSync(bytes).length,
+				sha256: createHash('sha256').update(bytes).digest('hex')
 			};
 		})
 		.sort((a, b) => a.path.localeCompare(b.path))
@@ -58,5 +60,11 @@ if (command === 'capture') {
 	deepStrictEqual(snapshot.startup.map(stablePath), baseline.startup.map(stablePath), 'Startup references');
 	deepStrictEqual(inventory(snapshot), inventory(baseline), 'Required and optional PWA inventory');
 	deepStrictEqual(sizes(snapshot), sizes(baseline), 'Web file paths and raw sizes');
-	console.log({ before: counts(baseline), after: counts(snapshot) });
+	// Check bytes where both builds emitted the same filename. Release metadata and its references are
+	// intentionally build-scoped. Their dependent chunks can move to a new content-hashed filename.
+	const generated = new Set(['index.html', 'manifest.webmanifest', 'release.json', 'sw.js']);
+	const original = new Map(baseline.files.map(({ path, sha256 }) => [path, sha256]));
+	const checked = snapshot.files.filter(({ path }) => !generated.has(path) && original.get(path));
+	for (const { path, sha256 } of checked) deepStrictEqual(sha256, original.get(path), path);
+	console.log({ before: counts(baseline), after: counts(snapshot), byteIdentical: checked.length });
 }

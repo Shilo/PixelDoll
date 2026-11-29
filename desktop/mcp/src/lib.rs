@@ -2,6 +2,7 @@ mod broker;
 mod ipc;
 mod server;
 mod state;
+mod stdio;
 
 use std::{io, path::PathBuf};
 

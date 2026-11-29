@@ -3441,6 +3441,64 @@ describe('optional review', () => {
 		expect(generation.phase).toBe('running');
 	});
 
+	test('an approved manual re-roll retires the paid scope and preserves reusable records', async () => {
+		const run = vi.fn(async () => null);
+		routeMock(run);
+		const manifest = fixtureManifest();
+		mocks.load.mockResolvedValue({ rec: { id: 'project', manifest } });
+		mockAccount.key = 'key';
+		vi.stubEnv('MODE', 'desktop');
+		try {
+			const state = await import('../../src/studio/state.svelte.ts');
+			const { rerollFailed } = await import('../../src/lib/items/run.ts');
+			const first: (typeof state.gens)[number] = {
+				input: { name: 'Helm', slot: 'head', prompt: 'a helm' },
+				phase: 'failed',
+				status: '',
+				draft: {
+					rigId: 'project',
+					activityScope: 'paid:original',
+					spec: { id: 'helm', name: 'Helm', slot: 'head', anims: ['walk'] },
+					log: [],
+					calls: [
+						{ seed: 1, recId: 'finished', cells: ['walk/south/0'], rerolls: 0, old: [] },
+						{ seed: 2, recId: 'failed', cells: ['walk/north/0'], rerolls: 0, old: [] }
+					]
+				} as unknown as (typeof state.gens)[number]['draft']
+			};
+			state.gens.push(first);
+			const previous = first.draft;
+			const { gens } = rerollFailed(previous, [1], manifest.rig);
+			state.rerollGen(first, [1], gens + 1, 0);
+			await vi.waitFor(() => expect(state.settlingGen('helm')).toBe(false));
+			expect(first.draft).toBe(previous);
+			expect(run).not.toHaveBeenCalled();
+
+			state.rerollGen(first, [1], gens, 0);
+			await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
+			expect(first.draft.activityScope).toBeUndefined();
+			expect(first.draft.calls[0].recId).toBe('finished');
+			expect(first.draft.calls[1]).toMatchObject({ recId: undefined, old: ['failed'], rerolls: 1 });
+			expect(previous.activityScope).toBe('paid:original');
+			expect(previous.calls[1].recId).toBe('failed');
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
+	test('a draft review decision refuses a re-roll that finished during validation', async () => {
+		const state = await import('../../src/studio/state.svelte.ts');
+		const gen = draftGen('helm', 'project', 'review') as unknown as GenOf<typeof state>;
+		state.gens.push(gen);
+		const expected = { draft: gen.draft, phase: gen.phase };
+		gen.draft = structuredClone(gen.draft);
+		await expect(state.acceptGen(gen, false, undefined, true, expected)).resolves.toBe(false);
+		await expect(state.discardGen(gen, expected)).resolves.toBe(false);
+		expect(state.gens).toEqual([gen]);
+		expect(mocks.load).not.toHaveBeenCalled();
+		expect(mocks.put).not.toHaveBeenCalled();
+	});
+
 	test('a clean draft saves itself in place: the worn slot keeps it, the view stays and wearing it is one undo step', async () => {
 		const done = pending<typeof clean>(),
 			accept = routeMock(() => done.promise);

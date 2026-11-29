@@ -5,6 +5,7 @@ fn main() {
         "desktop_show",
         "desktop_clients",
         "desktop_enabled",
+        "desktop_session_active",
         "desktop_connect",
         "desktop_disconnect",
         "desktop_setup",

@@ -2,7 +2,7 @@ export interface Approval {
 	id: string;
 	purpose: string;
 	generations: number;
-	usd: number;
+	usd?: number;
 	clientLabel: string;
 }
 

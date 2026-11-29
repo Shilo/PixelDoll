@@ -96,6 +96,7 @@ async function fixture(t) {
 	const gui = join(bin, 'pixeldoll.exe');
 	const launcher = join(bin, 'pixeldoll-mcp.exe');
 	const clients = new Set();
+	const transports = new WeakMap();
 	const devtools = new Set();
 	// Reject proxy traffic from the moment the packaged page launches, including before CDP attaches.
 	const proxy = createServer((socket) => socket.destroy());
@@ -192,12 +193,21 @@ async function fixture(t) {
 			if (errors.length < 8) errors.push(String(chunk).trim());
 		});
 		clients.add(client);
+		transports.set(client, transport);
 		try {
 			await client.connect(transport, { timeout: childTimeout });
 		} catch (error) {
 			throw new Error(`MCP initialize failed. ${errors.join(' ')}`, { cause: error });
 		}
 		return client;
+	}
+
+	async function killCompanion(client) {
+		const pid = transports.get(client)?.pid;
+		assert(pid && (await processSnapshot()).some((entry) =>
+			entry.ProcessId === pid && owns(entry, launcher)
+		), 'Terminate only the verified fixture companion.');
+		process.kill(pid);
 	}
 
 	async function openApp() {
@@ -277,7 +287,7 @@ async function fixture(t) {
 		return stdout.trim() === 'True';
 	}
 
-	return { appProcesses, attach, config, connect, launcher, openApp, original, stopApp: () => stopOwned(gui), studioWindow, waitForAppExit };
+	return { appProcesses, attach, config, connect, killCompanion, launcher, openApp, original, stopApp: () => stopOwned(gui), studioWindow, waitForAppExit };
 }
 
 class Cdp {
@@ -617,6 +627,15 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	const quote = data(await runTool(b, 'create_character', { ...create, dryRun: true }));
 	assert(quote.dryRun && quote.maxGenerations > 0);
 	const generations = Math.ceil(quote.maxGenerations);
+	const lostClient = await f.connect();
+	const purpose = 'Close the fixture companion before approving';
+	const visibleApproval = () => cdp.evaluate(`Array.from(document.querySelectorAll('dialog[open][role="alertdialog"]')).some((dialog) => dialog.textContent.includes(${JSON.stringify(purpose)}))`);
+	assert.equal(data(await runTool(lostClient, 'request_budget', { generations, purpose })).answer, 'pending');
+	await until('the lost client approval to appear', visibleApproval);
+	await f.killCompanion(lostClient);
+	await until('the lost client approval to close', async () => !(await visibleApproval()));
+	assert.equal(cdp.mocks.creates, 0);
+	t.diagnostic('Abrupt companion exit revoked a pending approval without affecting the surviving session.');
 	await answerBudget(b, cdp, { generations, purpose: 'Decline the fixture generation budget' }, false);
 	errorMatching(await runTool(b, 'create_character', create), /request_budget/i);
 	assert.equal(cdp.mocks.creates, 0);

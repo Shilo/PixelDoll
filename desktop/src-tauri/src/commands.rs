@@ -87,13 +87,7 @@ fn registration() -> Result<Registration, Box<dyn std::error::Error>> {
 pub fn unregister() -> Result<(), Box<dyn std::error::Error>> {
     let registration = registration()?;
     pixeldoll_mcp::set_enabled(false)?;
-    let results = serde_json::to_value(registration.disconnect())?;
-    if results.as_array().is_none_or(|rows| {
-        rows.iter()
-            .any(|row| row["status"] == "error" || row["status"] == "conflict")
-    }) {
-        return Err(std::io::Error::other("Registration cleanup failed").into());
-    }
+    registration.unregister().map_err(std::io::Error::other)?;
     Ok(())
 }
 
@@ -155,6 +149,11 @@ pub async fn desktop_enabled(state: State<'_, Desktop>) -> Result<bool, &'static
         pixeldoll_mcp::is_enabled().map_err(|_| "connection_unavailable")
     })
     .await
+}
+
+#[tauri::command]
+pub fn desktop_session_active(state: State<'_, Desktop>, session: String) -> bool {
+    state.broker.session_is_active(&session)
 }
 
 #[tauri::command]

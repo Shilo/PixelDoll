@@ -40,11 +40,11 @@ export async function ready(signal: AbortSignal) {
 const draftOutcome = ({ phase, canceled, draft }: Gen) =>
 	draft.acceptedAt ? 'saved' : canceled ? 'canceled' : phase;
 
-export function draftSummary(g: Gen, jobs: JobRec[]) {
+export function draftSummary(g: Gen, jobs: JobRec[], includeScope = false) {
 	const result = store.results[g.draft.spec.id];
 	return {
 		id: g.draft.spec.id,
-		activityId: g.draft.activityScope ?? null,
+		...(includeScope ? { activityId: g.draft.activityScope ?? null } : {}),
 		characterId: g.draft.rigId,
 		name: g.input.name,
 		slot: g.input.slot,
@@ -148,7 +148,7 @@ async function activity(ids: string[], session?: string) {
 				({ draft }) => visible(draft.activityScope) && matches(draft.spec.id, draft.activityScope)
 			)
 			.reverse()
-	).map((g) => draftSummary(g, snapshot.jobs));
+	).map((g) => draftSummary(g, snapshot.jobs, true));
 	const characterCreations = recent(
 		creates
 			.filter(

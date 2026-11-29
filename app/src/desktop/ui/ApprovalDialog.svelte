@@ -54,15 +54,20 @@
 	onconfirm={() => respond(true)}
 	oncancel={() => respond(false)}
 >
-	<p class="requester">
-		{text('requestFrom', {
-			app: requester && requester !== 'AI app' ? requester : text('genericRequester')
-		})}
-	</p>
-	<p class="purpose">
-		{text('purposeProvided')}<br />
-		<bdi>{approval.purpose}</bdi>
-	</p>
+	<div class="approval-details">
+		<p>
+			{text('requestFrom', {
+				app: requester && requester !== 'AI app' ? requester : text('genericRequester')
+			})}
+		</p>
+		<p class="purpose">
+			<strong>{text('purposeProvided')}</strong>
+			<bdi>{approval.purpose}</bdi>
+		</p>
+		<p>{text('budgetScope')}</p>
+		<p>{text('budgetReplacement')}</p>
+		<p>{text('budgetRevocation')}</p>
+	</div>
 	{#snippet actionButton(label, disabled, activate)}
 		<button type="button" class="bu-btn" data-variant="primary" {disabled} onclick={activate}>
 			{label}
@@ -71,11 +76,14 @@
 </ConfirmDialog>
 
 <style>
-	.purpose,
-	.purpose {
-		overflow-wrap: anywhere;
-	}
-	.requester {
+	.approval-details {
+		display: grid;
+		gap: var(--bu-space-2);
 		padding-block-start: var(--bu-space-2);
+		overflow-wrap: anywhere;
+		text-align: start;
+	}
+	.purpose bdi {
+		display: block;
 	}
 </style>

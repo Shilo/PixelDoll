@@ -23,7 +23,8 @@ const { doc, openProject, view, paidActivity, gens, commit, redo, undo, save, do
 		return {
 			doc,
 			gens: [] as {
-				draft: { rigId: string; spec: { id: string; slot: string } };
+				draft: { rigId: string; spec: { id: string; slot: string }; activityScope?: string };
+				input?: { name: string; slot: string; prompt: string };
 				phase: 'review';
 			}[],
 			commit: vi.fn(),
@@ -47,6 +48,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	commit,
 	creates: [],
 	doc,
+	genProgress: () => ({ pct: 100 }),
 	gens,
 	moving: { queued: [], spec: null },
 	openingProjectId: () => '',
@@ -54,11 +56,13 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	paidStudioReady: () => true,
 	prepareWorkspaceExport: save,
 	readCharacterForExport: () => ({ project: view.project }),
+	refreshProjects: vi.fn(async () => true),
 	redo,
 	store: {
 		get project() {
 			return view.project;
 		},
+		results: {},
 		projects: [{ id: 'fixture:s2' }, { id: 'rig-other' }]
 	},
 	undo,
@@ -66,6 +70,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 }));
 
 beforeEach(() => {
+	gens.length = 0;
 	doc.id = 'fixture:s2';
 	doc.undo = [];
 	doc.redo = [];
@@ -121,6 +126,52 @@ test('renders real demo frames and checks that another client cannot edit the wr
 		callTool('set_outfit', { characterId: 'fixture:s2' }, signal, 'first')
 	).rejects.toThrow('is not the open character');
 	expect(openProject).toHaveBeenCalledOnce();
+});
+
+test('selects a later character render page without changing its evidence indices', async () => {
+	const project = await openDemoFixture();
+	const walk = project.manifest.rig.animations.find(({ id }) => id === 'walk')!;
+	walk.cells = 32;
+	const { signal } = new AbortController();
+	const args = { characterId: doc.id, move: 'walk', scale: 2 };
+	const all = await callTool('render_frames', args, signal);
+	expect(all.images!.length).toBeGreaterThan(1);
+	const selected = await callTool('render_frames', { ...args, imageIndex: 1 }, signal);
+	expect(selected.images!.map(({ label }) => label)).toEqual([all.images![1].label]);
+	expect(selected.data).toEqual(all.data);
+});
+
+test('lists a large library page by page and reports an invalidated cursor', async () => {
+	const { store } = await import('../../src/studio/state.svelte.ts');
+	const before = store.projects;
+	const projects = Array.from({ length: 121 }, (_, index) => ({
+		id: `rig-${index}`,
+		name: '😀'.repeat(200),
+		savedAt: '',
+		demo: false,
+		dev: false,
+		look: ''
+	}));
+	store.projects = projects;
+	try {
+		const { signal } = new AbortController();
+		const first = await callTool('list_characters', {}, signal);
+		const read = (result: typeof first) =>
+			result.data as { characters: { id: string; name: string }[]; nextCursor: string | null };
+		const next = await callTool('list_characters', { cursor: read(first).nextCursor }, signal);
+		const last = await callTool('list_characters', { cursor: read(next).nextCursor }, signal);
+		expect(
+			[first, next, last].flatMap((result) => read(result).characters.map(({ id }) => id))
+		).toEqual(projects.map(({ id }) => id));
+		expect(read(first).characters[0].name).toBe(projects[0].name);
+		expect(read(last).nextCursor).toBe(null);
+		await expect(mcpResult(first)).resolves.not.toHaveProperty('isError');
+		await expect(callTool('list_characters', { cursor: 'removed' }, signal)).rejects.toThrow(
+			'Start again'
+		);
+	} finally {
+		store.projects = before;
+	}
 });
 
 test('can return the worn and source sheets by evidence index within the MCP image cap', async () => {
@@ -209,6 +260,27 @@ test.each([
 	await expect(callTool('export_character', args, signal)).resolves.toEqual({
 		data: { ...args, result }
 	});
+});
+
+test('shows shared drafts without disclosing their paid receipt lookup identifiers', async () => {
+	await openDemoFixture();
+	gens.push({
+		draft: {
+			rigId: doc.id,
+			spec: { id: 'hat-draft', slot: 'head' },
+			activityScope: 'paid:private'
+		},
+		input: { name: 'Hat', slot: 'head', prompt: 'A pointed hat' },
+		phase: 'review'
+	});
+	const { data } = await callTool(
+		'inspect_character',
+		{ characterId: doc.id },
+		new AbortController().signal,
+		'second'
+	);
+	expect(data).toMatchObject({ drafts: [{ id: 'hat-draft', name: 'Hat' }] });
+	expect(JSON.stringify(data)).not.toContain('paid:private');
 });
 
 test('only returns queue jobs tied to the caller’s paid receipts', async () => {

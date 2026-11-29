@@ -9,6 +9,7 @@
     "allow-desktop-show",
     "allow-desktop-clients",
     "allow-desktop-enabled",
+    "allow-desktop-session-active",
     "allow-desktop-connect",
     "allow-desktop-disconnect",
     "allow-desktop-setup"

@@ -29,6 +29,7 @@ const MARKERS = [
 	'Verifying the PixelDoll update'
 ];
 const DEV_UI = ['data-local-developer-rigs', '8-dir held dress: every direction dressed once'];
+const AUTOMATION = ['desktop_next', '__TAURI__', '__TAURI_INTERNALS__', 'pixeldoll_overview'];
 const bad = [];
 let startupPolicies = 0;
 const isolatedDesktop = process.argv.includes('--desktop-isolated');
@@ -48,6 +49,13 @@ for (const rel of readdirSync(dist, { recursive: true })) {
 		const text = readFileSync(file, 'latin1');
 		if (MARKERS.some((m) => text.includes(m))) bad.push(`${file}: dev or agent-key marker`);
 		if (DEV_UI.some((m) => text.includes(m))) bad.push(`${file}: developer UI or self-test`);
+		if (
+			!desktop &&
+			category === 'asset' &&
+			name.endsWith('.js') &&
+			AUTOMATION.some((marker) => text.includes(marker))
+		)
+			bad.push(`${file}: desktop or agent automation code in the web build`);
 		if (category === 'asset' && name.startsWith('startup-update-') && name.endsWith('.js')) {
 			if (text.includes('pixeldoll.startupUpdate:')) startupPolicies++;
 			const imports = [...text.matchAll(/\b(?:from|import)\s*["'`]([^"'`]+)["'`]/g)].map(

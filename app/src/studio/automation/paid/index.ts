@@ -1,7 +1,8 @@
 import { app, getKeyRevision } from '../../../lib/app.svelte.ts';
 import { sha256, stableStringify } from '../../../lib/image/hash.ts';
 import { accountTier, tierDecision } from '../../../lib/pixellab/plans.ts';
-import { authorizePaidScope, live, queue } from '../../../lib/pixellab/queue.ts';
+import { authorizePaidScope, live, queue, type JobRec } from '../../../lib/pixellab/queue.ts';
+import { invoke } from '../../../desktop/native.ts';
 import * as db from '../../../lib/store/db.ts';
 import type { StoredProject } from '../../../lib/store/project.ts';
 import { hasCompleteCells } from '../../../lib/dress/dress.ts';
@@ -33,11 +34,12 @@ type Session = {
 	pending?: AbortController;
 	refusals: number;
 };
-type StoredReceipt = Receipt & { owner: string };
+type StoredReceipt = Receipt & { owner: string; replayByRequestId?: true };
 type Receipts = Record<string, StoredReceipt>;
 const sessions = new Map<string, Session>();
 const active = new Set<string>();
 const RECEIPTS = 'studio-paid-receipts';
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const BROWSER_SESSION = `webmcp:${crypto.randomUUID()}`;
 const rateUsd = (generations: number) =>
 	usdOf(generations, planRate(accountTier(app.balance) ?? 1));
@@ -137,7 +139,7 @@ const ask: ToolHandler = async (args, signal, session) => {
 				id: request.activityId,
 				purpose,
 				generations,
-				usd: request.approxUsd,
+				usd: accountTier(app.balance) == null ? undefined : request.approxUsd,
 				clientLabel: scope.label || (import.meta.env.MODE === 'webmcp' ? 'Browser AI' : 'AI app')
 			},
 			AbortSignal.any([signal, controller.signal])
@@ -174,12 +176,27 @@ const ask: ToolHandler = async (args, signal, session) => {
 const readReceipts = async () => (await db.get<Receipts>('projects', RECEIPTS)) ?? {};
 
 async function saveReceipt(key: string, receipt: StoredReceipt, patch: Partial<Receipt>) {
+	const { reportedGenerations, mayHaveUnknownCharge, ...status } = patch;
 	const saved = await db.update<Receipts>('projects', RECEIPTS, (rows = {}) => {
 		const current = rows[key];
 		if (current?.activityId !== receipt.activityId) return rows;
-		if (terminal(current.outcome) && patch.outcome && patch.outcome !== current.outcome)
-			return rows;
-		return { ...rows, [key]: { ...current, ...patch } };
+		const keepOutcome =
+			terminal(current.outcome) && status.outcome && status.outcome !== current.outcome;
+		return {
+			...rows,
+			[key]: {
+				...current,
+				...(keepOutcome ? {} : status),
+				...(reportedGenerations === undefined
+					? {}
+					: {
+							reportedGenerations: Math.max(current.reportedGenerations ?? 0, reportedGenerations)
+						}),
+				...(mayHaveUnknownCharge === undefined
+					? {}
+					: { mayHaveUnknownCharge: current.mayHaveUnknownCharge === true || mayHaveUnknownCharge })
+			}
+		};
 	});
 	return saved[key];
 }
@@ -188,16 +205,31 @@ const terminal = (state: Outcome) =>
 	state === 'created' || state === 'saved' || state === 'discarded' || state === 'canceled';
 
 /** Resolve outputs from Studio's durable data and its queue ledger. Never expose API bodies or errors. */
-async function observed(receipt: StoredReceipt, finishedHere = false) {
-	if (terminal(receipt.outcome)) return receipt;
+async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: readonly JobRec[]) {
 	if (receipt.started === false)
 		return active.has(receipt.activityId) ? receipt : { ...receipt, outcome: 'canceled' as const };
+	const submitted = jobs.filter((job) => job.method === 'POST');
+	const charge = {
+		mayHaveUnknownCharge:
+			receipt.mayHaveUnknownCharge === true ||
+			submitted.some((job) => job.costUnknown || job.state === 'lost'),
+		reportedGenerations: Math.max(
+			receipt.reportedGenerations ?? 0,
+			submitted.reduce((sum, job) => sum + job.gens, 0)
+		)
+	};
+	if (terminal(receipt.outcome)) return { ...receipt, ...charge };
 	const { characterId, activityId, kind, moveId } = receipt;
-	const jobs = queue.snapshot().jobs.filter((job) => job.activityScope === activityId);
 	const rec = await db.get<StoredProject>('projects', characterId);
 	const m = rec?.manifest;
 	const draft =
-		kind === 'item' ? gens.find((g) => g.draft.activityScope === activityId) : undefined;
+		kind === 'item'
+			? gens.find(
+					({ draft }) =>
+						draft.rigId === characterId &&
+						(draft.activityScope === activityId || draft.spec.id === receipt.targetId)
+				)
+			: undefined;
 	const targetId = draft?.draft.spec.id ?? receipt.targetId;
 	const item = targetId && m?.items.find((item) => item.id === targetId);
 	const review = moveId && rec?.moveReviews?.[moveId];
@@ -228,7 +260,16 @@ async function observed(receipt: StoredReceipt, finishedHere = false) {
 		item &&
 		moveId &&
 		directions.length &&
-		directions.every((dir) => hasCompleteCells(m, item, moveId, dir))
+		directions.every(
+			(dir) =>
+				hasCompleteCells(m, item, moveId, dir) &&
+				item.provenance.some(
+					(p) =>
+						!p.replaced &&
+						p.produced.some((cell) => cell.startsWith(`${moveId}/${dir}/`)) &&
+						recorded(p.requestHash, p.jobId)
+				)
+		)
 	)
 		outcome = 'saved';
 	else if (jobs.some((job) => job.state === 'lost')) outcome = 'unknown';
@@ -244,32 +285,26 @@ async function observed(receipt: StoredReceipt, finishedHere = false) {
 		(moving.spec?.activityScope === activityId && moving.error)
 	)
 		outcome = 'failed';
+	else if (draft?.phase === 'running') outcome = 'running';
 	else if (jobs.some(live) || (!finishedHere && active.has(activityId)))
 		outcome = jobs.length ? 'running' : outcome;
 	else if (outcome === 'review') outcome = 'discarded';
 	else if (finishedHere || outcome === 'queued' || outcome === 'running') outcome = 'stopped';
-	const submitted = jobs.filter((job) => job.method === 'POST');
-	return {
-		...receipt,
-		targetId,
-		outcome,
-		mayHaveUnknownCharge:
-			receipt.mayHaveUnknownCharge === true ||
-			submitted.some((job) => job.costUnknown || job.state === 'lost'),
-		reportedGenerations: Math.max(
-			receipt.reportedGenerations ?? 0,
-			submitted.reduce((sum, job) => sum + job.gens, 0)
-		)
-	};
+	return { ...receipt, targetId, outcome, ...charge };
 }
 
 function publicReceipt(receipt: StoredReceipt) {
-	const { owner: _owner, ...safe } = receipt;
+	const { owner: _owner, replayByRequestId: _replayByRequestId, ...safe } = receipt;
 	return receiptView(safe);
 }
 
-async function refreshReceipt(key: string, receipt: StoredReceipt, finishedHere = false) {
-	const updated = await observed(receipt, finishedHere);
+async function refreshReceipt(
+	key: string,
+	receipt: StoredReceipt,
+	finishedHere = false,
+	jobs = queue.snapshot().jobs.filter((job) => job.activityScope === receipt.activityId)
+) {
+	const updated = await observed(receipt, finishedHere, jobs);
 	if (
 		!active.has(receipt.activityId) &&
 		(updated.outcome !== receipt.outcome ||
@@ -286,6 +321,17 @@ async function refreshReceipt(key: string, receipt: StoredReceipt, finishedHere 
 		});
 	}
 	return updated;
+}
+
+/** Cleanup supplies the whole settled scope so saving the receipt can precede deleting any of its jobs. */
+export async function reconcilePaidActivity(activityId: string, jobs: JobRec[]): Promise<boolean> {
+	if (active.has(activityId)) return false;
+	const entry = Object.entries(await readReceipts()).find(
+		([, row]) => row.activityId === activityId
+	);
+	if (!entry) return false;
+	const receipt = await refreshReceipt(...entry, false, jobs);
+	return receipt.outcome !== 'review';
 }
 
 export async function paidActivity(
@@ -331,8 +377,8 @@ const startView = async (
 });
 
 function verifyReplay(row: StoredReceipt, owner: string, fingerprint: string) {
-	// If the first reply was lost entirely, matching arguments or request IDs cannot prove receipt access.
-	if (row.owner !== owner)
+	// A newly admitted random request ID can act as a receipt capability across connections.
+	if (row.owner !== owner && !(row.replayByRequestId && row.fingerprint === fingerprint))
 		throw new AgentError(
 			'This request already has a receipt. Review it in PixelDoll Activity before buying again.',
 			'busy'
@@ -354,13 +400,11 @@ function handler(
 		checkAbort(signal);
 		const id = sessionId(session);
 		const scope = id ? sessions.get(id) : undefined;
-		const { dryRun, requestId, ...input } = args;
+		const { dryRun, requestId: rawId, ...input } = args;
+		const requestId = typeof rawId === 'string' ? rawId.trim() : '';
 		const fingerprint = await sha256(stableStringify({ kind, input }));
 		// An omitted id still deduplicates the same arguments across timeouts and process restarts.
-		const key =
-			typeof requestId === 'string' && requestId.trim()
-				? `id:${await sha256(requestId.trim())}`
-				: `auto:${fingerprint}`;
+		const key = requestId ? `id:${await sha256(requestId)}` : `auto:${fingerprint}`;
 		const owner = id ? await sha256(id) : '';
 		if (!dryRun) {
 			if (!id) throw new AgentError('Reconnect this AI app to start work.', 'not_ready');
@@ -401,7 +445,8 @@ function handler(
 			kind,
 			price,
 			activityId: `paid:${crypto.randomUUID()}`,
-			...(typeof requestId === 'string' && requestId.trim() ? { requestId: requestId.trim() } : {}),
+			...(requestId ? { requestId } : {}),
+			...(UUID_V4.test(requestId) ? { replayByRequestId: true } : {}),
 			characterId: plan.characterId,
 			name: plan.name,
 			targetId: plan.targetId,
@@ -453,7 +498,11 @@ function handler(
 					data: { ...publicReceipt(canceled), budget: budgetView(scope || undefined) }
 				};
 			}
-			closeScope = authorizePaidScope(receipt.activityId, approved);
+			const verify =
+				session && import.meta.env.MODE === 'desktop'
+					? () => invoke<boolean>('desktop_session_active', { session }).catch(() => false)
+					: undefined;
+			closeScope = authorizePaidScope(receipt.activityId, approved, verify);
 		} catch (error) {
 			active.delete(receipt.activityId);
 			refund();

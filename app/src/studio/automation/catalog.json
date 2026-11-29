@@ -19,10 +19,22 @@
 	{
 		"name": "list_characters",
 		"title": "List characters",
-		"description": "Every character in the local library, newest first, with size and direction facts.",
+		"description": "Browse the local library with size and direction facts. The demo appears first, then saved characters newest first. Continue with nextCursor until it is null.",
 		"inputSchema": {
 			"type": "object",
-			"properties": {},
+			"properties": {
+				"limit": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 50,
+					"description": "Maximum characters in this page (default 50)."
+				},
+				"cursor": {
+					"type": "string",
+					"maxLength": 200,
+					"description": "The nextCursor from the previous response. Omit for the first page."
+				}
+			},
 			"additionalProperties": false
 		},
 		"annotations": {
@@ -48,6 +60,11 @@
 				"images": {
 					"type": "boolean",
 					"description": "Also show a sheet of the current outfit in every direction (default false)."
+				},
+				"imageIndex": {
+					"type": "integer",
+					"minimum": 0,
+					"description": "With images true, return only the PNG at this zero-based index in evidence. Omit for all browser sheets or the first MCP sheet."
 				},
 				"move": {
 					"type": "string",
@@ -186,6 +203,11 @@
 				"review": {
 					"type": "boolean",
 					"description": "Show the review of this move that waits for a decision (after add_move) instead of the saved move."
+				},
+				"imageIndex": {
+					"type": "integer",
+					"minimum": 0,
+					"description": "Return only the PNG at this zero-based index in evidence. Keep the same arguments when selecting another page. Omit for all browser sheets or the first MCP sheet."
 				},
 				"scale": {
 					"type": "integer",
@@ -542,7 +564,7 @@
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Optional id you choose for this paid request. While its receipt is retained, repeating the id returns the first start instead of paying again.",
+					"description": "Use a cryptographically generated v4 UUID and keep it with the original arguments. Repeating both recovers the retained receipt across reconnections without another charge.",
 					"maxLength": 100
 				},
 				"dryRun": {
@@ -590,7 +612,7 @@
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Optional id you choose for this paid request. While its receipt is retained, repeating the id returns the first start instead of paying again.",
+					"description": "Use a cryptographically generated v4 UUID and keep it with the original arguments. Repeating both recovers the retained receipt across reconnections without another charge.",
 					"maxLength": 100
 				},
 				"dryRun": {
@@ -610,10 +632,10 @@
 	{
 		"name": "accept_draft",
 		"title": "Accept item draft",
-		"description": "Save a finished item draft in outcome \"review\" to its character (worn when that character is open).",
+		"description": "Save a finished item draft in review to its character (worn when that character is open). Inspect the draft first for its candidateId.",
 		"inputSchema": {
 			"type": "object",
-			"required": ["characterId", "draftId"],
+			"required": ["characterId", "draftId", "candidateId"],
 			"properties": {
 				"characterId": {
 					"type": "string",
@@ -625,6 +647,12 @@
 					"type": "string",
 					"description": "Draft id from get_activity.",
 					"maxLength": 200
+				},
+				"candidateId": {
+					"type": "string",
+					"description": "The candidateId from inspect_item for this draft.",
+					"maxLength": 80,
+					"minLength": 1
 				}
 			},
 			"additionalProperties": false
@@ -640,7 +668,7 @@
 	{
 		"name": "discard_draft",
 		"title": "Discard item draft",
-		"description": "Throw away an item draft that is not running. Its generations stay spent and cannot be recovered.",
+		"description": "Throw away an item draft that is not running. For a draft in review, pass its candidateId from inspect_item. Its generations stay spent.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "draftId"],
@@ -655,6 +683,12 @@
 					"type": "string",
 					"description": "Draft id from get_activity.",
 					"maxLength": 200
+				},
+				"candidateId": {
+					"type": "string",
+					"description": "The candidateId from inspect_item. Required for a draft in review.",
+					"maxLength": 80,
+					"minLength": 1
 				}
 			},
 			"additionalProperties": false
@@ -779,7 +813,7 @@
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Optional id you choose for this paid request. While its receipt is retained, repeating the id returns the first start instead of paying again.",
+					"description": "Use a cryptographically generated v4 UUID and keep it with the original arguments. Repeating both recovers the retained receipt across reconnections without another charge.",
 					"maxLength": 100
 				},
 				"dryRun": {
@@ -822,7 +856,7 @@
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Optional id you choose for this paid request. While its receipt is retained, repeating the id returns the first start instead of paying again.",
+					"description": "Use a cryptographically generated v4 UUID and keep it with the original arguments. Repeating both recovers the retained receipt across reconnections without another charge.",
 					"maxLength": 100
 				},
 				"dryRun": {

@@ -465,7 +465,10 @@ class ResultNotStored extends Error {
 /* @automation-only */
 const paidScopes =
 	import.meta.env.MODE === 'desktop' || import.meta.env.MODE === 'webmcp'
-		? new Map<string, { approved: () => boolean; postInvoked: boolean }>()
+		? new Map<
+				string,
+				{ approved: () => boolean; verify?: () => Promise<boolean>; postInvoked: boolean }
+			>()
 		: undefined;
 
 function paidPostScope(method: JobRec['method'], scope?: string) {
@@ -473,10 +476,14 @@ function paidPostScope(method: JobRec['method'], scope?: string) {
 }
 
 /** Automation approvals live in the current renderer. Restoring a ledger can poll its jobs but cannot buy more work. */
-export function authorizePaidScope(scope: string, approved: () => boolean) {
+export function authorizePaidScope(
+	scope: string,
+	approved: () => boolean,
+	verify?: () => Promise<boolean>
+) {
 	if (!paidScopes || !scope.startsWith('paid:') || paidScopes.has(scope))
 		throw new Error('This spending approval is unavailable.');
-	const approval = { approved, postInvoked: false };
+	const approval = { approved, verify, postInvoked: false };
 	paidScopes.set(scope, approval);
 	return () => {
 		if (paidScopes.get(scope) === approval) paidScopes.delete(scope);
@@ -2024,6 +2031,13 @@ export class Queue {
 				r.requestStarted = false;
 				throw new Error('request could not be saved; nothing was sent');
 			}
+			/* @automation-only */
+			const verify = paid ? paidScopes?.get(paid)?.verify : undefined;
+			if (verify && !(await verify())) {
+				await cancelBeforeSend();
+				return;
+			}
+			/* @end-automation-only */
 			if (canceled()) {
 				await cancelBeforeSend();
 				return;
@@ -2516,9 +2530,28 @@ export class Queue {
 	async clearFinished(keep: (r: JobRec) => boolean): Promise<number> {
 		if (this.role === 'follower') return 0; // the leader owns the ledger
 		let n = 0;
+		/* @automation-only */
+		const reconciled = new Map<string, boolean>();
+		/* @end-automation-only */
 		try {
 			for (const r of [...this.recs.values()])
 				if (!live(r) && !this.unsaved(r.id) && !keep(r)) {
+					/* @automation-only */
+					const scope = paidPostScope(r.method, r.activityScope);
+					if (scope) {
+						if (!reconciled.has(scope)) {
+							const jobs = [...this.recs.values()].filter((job) => job.activityScope === scope);
+							let saved = false;
+							if (jobs.every((job) => !live(job) && !this.unsaved(job.id))) {
+								const { reconcilePaidActivity } =
+									await import('../../studio/automation/paid/index.ts');
+								saved = await reconcilePaidActivity(scope, jobs);
+							}
+							reconciled.set(scope, saved);
+						}
+						if (!reconciled.get(scope)) continue;
+					}
+					/* @end-automation-only */
 					await this.deps.del(r.id); // a failed delete stays listed and fails Clear finished, instead of returning on reload
 					this.recs.delete(r.id);
 					n++;

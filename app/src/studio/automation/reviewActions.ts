@@ -14,10 +14,12 @@ import {
 	openProject,
 	openingProjectId,
 	refreshMoveReviews,
-	saveReviewedMove
+	saveReviewedMove,
+	type Gen
 } from '../state.svelte.ts';
 import { ready } from './activity.ts';
 import { AgentError, checkAbort, type ToolHandler } from './contract.ts';
+import { draftCandidateId } from './draftReview.ts';
 import { draftOn, listed } from './freeTools.ts';
 import { jobError } from './jobError.ts';
 import { candidateIdOf, reviewFor } from './reviews.ts';
@@ -91,14 +93,25 @@ function decideMove(accept: boolean): ToolHandler {
 	};
 }
 
+async function verifyDraftDecision(gen: Gen, candidateId: unknown) {
+	const expected = { draft: gen.draft, phase: gen.phase };
+	if (
+		expected.phase === 'review' &&
+		(!candidateId || candidateId !== (await draftCandidateId(gen)))
+	)
+		throw new AgentError('Look at the current draft with inspect_item first.', 'busy');
+	return expected;
+}
+
 export const reviewActions: Record<string, ToolHandler> = {
 	async accept_draft(args, signal) {
 		await ready(signal);
 		const gen = draftOn(args);
 		if (gen.phase !== 'review' || gen.draft.acceptedAt)
 			throw new AgentError('Only an unsaved item draft in review can be saved.', 'not_ready');
+		const expected = await verifyDraftDecision(gen, args.candidateId);
 		checkAbort(signal);
-		if (!(await acceptGen(gen, false, undefined, true)))
+		if (!(await acceptGen(gen, false, undefined, true, expected)))
 			throw new AgentError('The draft could not be saved. Check the Studio.', 'busy');
 		return { data: { saved: true, itemId: gen.draft.spec.id, characterId: gen.draft.rigId } };
 	},
@@ -111,8 +124,10 @@ export const reviewActions: Record<string, ToolHandler> = {
 			throw new AgentError('The draft is still running. Use cancel_draft to stop it.', 'busy');
 		if (gen.cancelSaveFailed)
 			throw new AgentError('The canceled draft could not be saved. Retry cancel_draft.', 'busy');
+		const expected = await verifyDraftDecision(gen, args.candidateId);
 		checkAbort(signal);
-		if (!(await discardGen(gen))) throw new AgentError('The draft was not discarded.', 'busy');
+		if (!(await discardGen(gen, expected)))
+			throw new AgentError('The draft was not discarded.', 'busy');
 		return { data: { discarded: true } };
 	},
 	async cancel_draft(args, signal) {
