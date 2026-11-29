@@ -204,6 +204,27 @@ export function heroRoom(g: Layout): { above: number; side: number; below: numbe
 	};
 }
 
+/** Move the stage through the panel's reservation while keeping the open layout's control variants. */
+export function slideStage(open: Layout, closed: Layout, progress: number): Layout {
+	const between = (from: number, to: number) => from + (to - from) * progress;
+	return {
+		...open,
+		stage: {
+			l: between(closed.stage.l, open.stage.l),
+			r: between(closed.stage.r, open.stage.r),
+			t: open.stage.t,
+			b: between(closed.stage.b, open.stage.b)
+		},
+		sheetHeight: between(closed.sheetHeight, open.sheetHeight),
+		sheetTop: between(closed.sheetTop, open.sheetTop),
+		playbackTop: between(closed.playbackTop, open.playbackTop),
+		feet: {
+			x: between(closed.feet.x, open.feet.x),
+			y: between(closed.feet.y, open.feet.y)
+		}
+	};
+}
+
 /** How far a live actor reaches, from the feet: `above` (the tallest gear, a mount, the jump's apex), its standing
  * `body` height and `below` (a mount's hooves). In art px for liveFrame, in CSS px as drawn for liveFeetY. */
 export interface LiveReach {

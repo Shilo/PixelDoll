@@ -181,48 +181,27 @@
 	/** Prefer centering the view switch over the character (the stage's middle), not the window; stay clear of the
 	 *  name and the actions, and fall back to the bar's center when there is no room. Floating rows (phones,
 	 *  sheets) are positioned by CSS and are left alone. */
-	function centerOnStage(node: HTMLElement) {
-		// The stage changes as the panel opens and once it has finished closing.
-		void panelOpen;
-		void experience.panelClosing;
-		void panelSide;
-		// Reposition after translated labels change, before a stale offset can cover adjacent actions.
-		void t('toolbar.viewSide');
-		const header = node.parentElement!;
-		const update = () => {
-			node.style.removeProperty('--view-shift');
-			if (getComputedStyle(node).position === 'absolute') return;
-			const css = getComputedStyle(node),
-				stageCenter =
-					(parseFloat(css.getPropertyValue('--stage-left')) +
-						innerWidth -
-						parseFloat(css.getPropertyValue('--stage-right'))) /
-					2;
-			// The side columns stretch to fill the grid, so measure the controls inside them, not the columns.
-			const visible = (selector: string) =>
-				[...(header.querySelector(selector)?.children ?? [])]
-					.map((el) => el.getBoundingClientRect())
-					.filter((r) => r.width > 0);
-			const box = node.getBoundingClientRect(),
-				start = visible('.header-start'),
-				end = visible('.header-actions');
-			if (!Number.isFinite(stageCenter) || !start.length || !end.length) return;
-			const gap = 12,
-				min = Math.max(...start.map((r) => r.right)) + gap - box.left,
-				max = Math.min(...end.map((r) => r.left)) - gap - box.right;
-			if (min > max) return;
-			const shift = Math.min(max, Math.max(min, stageCenter - (box.left + box.width / 2)));
-			node.style.setProperty('--view-shift', `${Math.round(shift)}px`);
-		};
-		const observer = new ResizeObserver(update);
-		for (const el of [header, ...header.children]) observer.observe(el);
-		addEventListener('resize', update);
-		update();
-		return () => {
-			observer.disconnect();
-			removeEventListener('resize', update);
-			node.style.removeProperty('--view-shift');
-		};
+	function centerOnStage(header: HTMLElement, node: HTMLElement) {
+		if (getComputedStyle(node).position === 'absolute') return;
+		// The side columns stretch to fill the grid, so measure the controls inside them, not the columns.
+		const visible = (selector: string) =>
+			[...(header.querySelector(selector)?.children ?? [])]
+				.map((el) => el.getBoundingClientRect())
+				.filter((r) => r.width > 0);
+		const box = node.getBoundingClientRect(),
+			start = visible('.header-start'),
+			end = visible('.header-actions');
+		if (!start.length || !end.length) return;
+		const gap = 12,
+			min = Math.max(...start.map((r) => r.right)) + gap - box.left,
+			max = Math.min(...end.map((r) => r.left)) - gap - box.right;
+		if (min > max) return;
+		const center = box.left + box.width / 2;
+		// The measured limits stay put while the stage center moves with the rail.
+		node.style.setProperty(
+			'--view-shift',
+			`clamp(${min}px, calc((var(--stage-left) + 100vw - var(--stage-right)) / 2 - ${center}px), ${max}px)`
+		);
 	}
 	/** Keep Export reachable while there is room by moving presentation shortcuts first. */
 	const OVERFLOW = ['undo', 'redo', 'random', 'share', 'fullscreen', 'audio', 'export'] as const;
@@ -237,6 +216,8 @@
 			root = header?.closest<HTMLElement>('.experience');
 		if (!header || !root) return;
 		const name = header.querySelector<HTMLElement>('.name-text');
+		const views = header.querySelector<HTMLElement>('.view-modes');
+		views?.style.removeProperty('--view-shift');
 		const crowded = () =>
 			header.scrollWidth > header.clientWidth + 1 ||
 			(!!name && name.clientWidth < Math.min(name.scrollWidth, MIN_NAME));
@@ -250,6 +231,7 @@
 				moved.push(action);
 				root.dataset.overflow = moved.join(' ');
 			}
+		if (views) centerOnStage(header, views);
 		// A focused action that moved into More hands focus to More rather than dropping it on the page.
 		const focus = fitFocus;
 		if (
@@ -288,7 +270,16 @@
 	}
 	// Content that changes a control's width without resizing the bar: the name, labels and history.
 	$effect(() => {
-		void [name, undoText, redoText, m, panelSide, experience.screen, t('toolbar.export')];
+		void [
+			name,
+			undoText,
+			redoText,
+			m,
+			panelSide,
+			experience.screen,
+			t('toolbar.export'),
+			t('toolbar.viewSide')
+		];
 		scheduleFit();
 	});
 </script>
@@ -350,12 +341,7 @@
 	</div>
 	{#if experience.screen === 'studio'}
 		<!-- A view switch over one stage, not tabs with panels: pressed toggle buttons. -->
-		<div
-			class="view-modes"
-			role="group"
-			aria-label={t('toolbar.characterView')}
-			{@attach centerOnStage}
-		>
+		<div class="view-modes" role="group" aria-label={t('toolbar.characterView')}>
 			{#each VIEWS as [id, labelKey, Icon] (id)}
 				{@const label = t(labelKey)}
 				<button

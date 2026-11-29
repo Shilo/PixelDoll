@@ -63,7 +63,7 @@
 	import { panelSettings, watchPanelSettings } from './panelSettings.svelte.ts';
 	import { panelSwipe } from './panelSwipe.ts';
 	import { WORLDS, worldArt } from './config.ts';
-	import { heroScale, placeWorld } from './geometry.ts';
+	import { heroScale, placeWorld, slideStage } from './geometry.ts';
 	import {
 		ChevronDown,
 		ChevronLeft,
@@ -208,6 +208,12 @@
 		['states', 'experience.tabStates']
 	] as const;
 	const g = $derived(experienceLayout(viewportWidth, viewportHeight));
+	let panelProgress = $state<number | null>(null);
+	const closedLayout = $derived(experienceLayout(viewportWidth, viewportHeight, false));
+	const stageLayout = $derived(
+		panelProgress === null || g.panelOnly ? g : slideStage(g, closedLayout, panelProgress)
+	);
+	const inputLayout = $derived(panelOpen || g.panelOnly ? g : closedLayout);
 	$effect.pre(() => {
 		if (g.panelOnly && document.activeElement?.closest('.experience-stage')) {
 			void tick().then(() => {
@@ -235,9 +241,12 @@
 	// The world rises with Preview's lifted feet (WorldStage), so its horizon stays on the characters' eye line.
 	const baseWorld = $derived(
 		placeWorld(
-			g,
+			stageLayout,
 			worldArt(ui.theme),
-			{ x: g.feet.x, y: g.feet.y - (experience.screen === 'studio' ? experience.lift : 0) },
+			{
+				x: stageLayout.feet.x,
+				y: stageLayout.feet.y - (experience.screen === 'studio' ? experience.lift : 0)
+			},
 			heroHeight
 		)
 	);
@@ -371,13 +380,13 @@
 			['--rail', g.rail],
 			['--rail-top', g.railTop],
 			['--sheet-height', g.sheetHeight],
-			['--stage-left', g.stage.l],
-			['--stage-right', g.w - g.stage.r],
-			['--stage-top', g.stage.t],
-			['--stage-bottom', g.h - g.stage.b],
-			['--feet-x', g.feet.x],
-			['--feet-y', g.feet.y],
-			['--playback-top', g.playbackTop],
+			['--stage-left', stageLayout.stage.l],
+			['--stage-right', stageLayout.w - stageLayout.stage.r],
+			['--stage-top', stageLayout.stage.t],
+			['--stage-bottom', stageLayout.h - stageLayout.stage.b],
+			['--feet-x', stageLayout.feet.x],
+			['--feet-y', stageLayout.feet.y],
+			['--playback-top', stageLayout.playbackTop],
 			['--playback-height', g.playbackHeight],
 			['--list-top', selectionListTop],
 			['--world-w', world.scale * worldArt(ui.theme).width],
@@ -394,11 +403,16 @@
 	);
 	// The offline banner lives outside the scene: just above the playback bar on Customize, above Customize on a
 	// phone's cast list, else at the bottom left, clear of the caption, actions and toasts.
+	const bannerBottom = $derived(
+		experience.screen === 'studio'
+			? stageLayout.h - stageLayout.playbackTop + 8
+			: g.sheet
+				? g.edge + 56
+				: 12
+	);
 	$effect(() => {
-		const bottom =
-			experience.screen === 'studio' ? g.h - g.playbackTop + 8 : g.sheet ? g.edge + 56 : 12;
 		const root = document.documentElement.style;
-		root.setProperty('--scene-banner-bottom', `${bottom}px`);
+		root.setProperty('--scene-banner-bottom', `${bannerBottom}px`);
 		root.setProperty('--scene-edge', `${g.edge}px`);
 		// The New character screen lines its own bar up with this one (Full screen and More stay put).
 		root.setProperty('--scene-header-top', `${g.top}px`);
@@ -601,11 +615,14 @@
 		if (rail?.contains(focused) || rail?.contains(document.activeElement))
 			document.getElementById('customization-toggle')?.focus({ preventScroll: true });
 	}
-	// The panel slides from its dock edge, clipped to its own space. An opening panel takes that space at once and a
-	// closing one gives it back only when it has gone, so the stage, camera, floor and controls move once per toggle
-	// and never chase the panel. A second press reverses the slide from where it is.
+	// The rail, stage and controls share the same clock, including when a second press reverses the slide.
 	let panelMotion: Animation | undefined;
 	let panelSettle = 0;
+	const reducedMotion = new MediaQuery('(prefers-reduced-motion: reduce)');
+	function samplePanel() {
+		const progress = panelMotion?.effect?.getComputedTiming().progress;
+		if (progress != null) panelProgress = progress;
+	}
 	const dockEdge = $derived(g.sheet ? 'bottom' : panelSettings.side);
 	const SLIDE = {
 		left: ['-100% 0', 'inset(0 0 0 100%)'],
@@ -643,11 +660,13 @@
 				{ translate, clipPath },
 				{ translate: '0 0', clipPath: 'inset(0)' }
 			],
-			{ duration, easing: 'ease-out' }
+			// The coordinated scene moves farther than the rail controls. Give it a little more time in both directions.
+			{ duration: duration * 1.5, easing: 'ease-in-out' }
 		);
 		if (!open) motion.reverse();
 		experience.panelClosing = !open;
 		panelMotion = motion;
+		if (!g.panelOnly) panelProgress = open ? 0 : 1;
 		motion.onfinish = () => {
 			if (panelMotion === motion) stopPanelMotion();
 		};
@@ -673,6 +692,7 @@
 	function stopPanelMotion() {
 		clearTimeout(panelSettle);
 		panelSettle = 0;
+		panelProgress = null;
 		const motion = panelMotion;
 		panelMotion = undefined;
 		experience.panelClosing = false;
@@ -681,7 +701,14 @@
 	$effect(() => {
 		void dockEdge;
 		void experience.screen;
+		void viewportWidth;
+		void viewportHeight;
+		void reducedMotion.current;
 		return stopPanelMotion;
+	});
+	$effect.pre(() => {
+		// Recolor and generation shortcuts can open the panel without reversing the toggle's active slide.
+		if (panelOpen === experience.panelClosing && panelMotion) stopPanelMotion();
 	});
 	function togglePanel() {
 		const next = !panelOpen;
@@ -816,7 +843,7 @@
 	style={vars}
 >
 	<div class="scene-backdrop" aria-hidden="true"></div>
-	<div class="scene-reading" aria-hidden="true"></div>
+	<div class="scene-reading" style:--panel-progress={panelProgress} aria-hidden="true"></div>
 	<Toolbar
 		{panelOpen}
 		panelSide={dockEdge}
@@ -1036,7 +1063,9 @@
 	{:else}
 		<div class="experience-stage" inert={g.panelOnly}>
 			<WorldStage
-				place={g}
+				place={stageLayout}
+				{inputLayout}
+				onframe={panelProgress === null ? undefined : samplePanel}
 				stageRoom={g.stage.r - g.stage.l - 2 * g.edge}
 				onmode={changeMode}
 				oncharacteractions={(source, at) => showCharacterActions(source, doc.id, at)}

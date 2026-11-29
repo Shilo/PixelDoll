@@ -31,20 +31,25 @@
 }
 .scene-reading {
 	z-index: 1;
-	background:
-		linear-gradient(180deg, var(--bu-reading-start), transparent 30%),
-		linear-gradient(270deg, var(--bu-reading-end), transparent 35%);
 }
-.sheet-layout .scene-reading {
+.scene-reading::before,
+.scene-reading::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+}
+.scene-reading::after {
 	background: linear-gradient(180deg, var(--bu-reading-start), transparent 30%);
 }
-.panel-left.panel-open .scene-reading {
-	background:
-		linear-gradient(180deg, var(--bu-reading-start), transparent 30%),
-		linear-gradient(90deg, var(--bu-reading-end), transparent 35%);
+.experience:not(.sheet-layout) .scene-reading::before {
+	opacity: var(--panel-progress, 0);
+	background: linear-gradient(var(--reading-angle, 270deg), var(--bu-reading-end), transparent 35%);
 }
-.experience:not(.selection, .panel-open) .scene-reading {
-	background: linear-gradient(180deg, var(--bu-reading-start), transparent 30%);
+.panel-left .scene-reading {
+	--reading-angle: 90deg;
+}
+:is(.selection, .panel-open) .scene-reading {
+	--panel-progress: 1;
 }
 
 /* ---------- top bar: no solid bar, controls sit on the scene ---------- */

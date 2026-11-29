@@ -3953,8 +3953,8 @@ test('customization panel docks on either side, gives the stage its width back a
 	await toggle.press('Enter');
 	await expect(rail).toBeVisible();
 	await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(scroll);
-	expect(await stage.boundingBox()).toEqual(originalStage);
-	// Closing slides the inert panel out over its own space; the stage takes that space only once it has gone.
+	await expect.poll(() => stage.boundingBox()).toEqual(originalStage);
+	// A closing panel stays inert and the stage and playback bar move while it is still sliding.
 	const closing = await toggle.evaluate(async (button) => {
 		const panel = document.getElementById('customization-rail')!;
 		await new Promise(requestAnimationFrame);
@@ -3964,20 +3964,40 @@ test('customization panel docks on either side, gives the stage its width back a
 		// frame of a reversed Web Animation, especially when the full suite keeps the browser busy.
 		const animate = panel.animate;
 		let slide: Animation | undefined;
+		let originalDuration = 0;
 		panel.animate = function (...args) {
-			return (slide = animate.apply(this, args));
+			slide = animate.apply(this, args);
+			originalDuration = Number(slide.effect?.getTiming().duration);
+			// A loaded browser can miss both sampling frames before the real fallback expires.
+			slide.effect?.updateTiming({ duration: 5_000 });
+			return slide;
 		};
 		(button as HTMLButtonElement).click();
 		panel.animate = animate;
-		await Promise.resolve();
-		return {
+		const duration = Number(slide?.effect?.getTiming().duration);
+		if (slide) {
+			slide.pause();
+			slide.currentTime = duration / 2;
+		}
+		await new Promise(requestAnimationFrame);
+		await new Promise(requestAnimationFrame);
+		const stage = document.querySelector('.experience-stage')!.getBoundingClientRect();
+		const playback = document.querySelector('.experience-playback')!.getBoundingClientRect();
+		const sample = {
 			shown: !panel.hidden,
 			inert: panel.inert,
-			sliding: Number(slide?.effect?.getTiming().duration) >= 100,
-			stage: document.querySelector('.experience-stage')!.getBoundingClientRect().width
+			sliding: originalDuration >= 100,
+			state: slide?.playState,
+			stage: stage.width,
+			playback: playback.width
 		};
+		slide?.finish();
+		return sample;
 	});
-	expect(closing).toEqual({ shown: true, inert: true, sliding: true, stage: originalStage.width });
+	expect(closing).toMatchObject({ shown: true, inert: true, sliding: true, state: 'paused' });
+	expect(closing.stage).toBeGreaterThan(originalStage.width);
+	expect(closing.stage).toBeLessThan(1440);
+	expect(closing.playback).toBeCloseTo(closing.stage, 0);
 	await expect(rail).toBeHidden();
 	expect((await stage.boundingBox())!.width).toBe(1440);
 	await toggle.click();
@@ -4124,6 +4144,30 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 	await check(4, 0);
 	await customize(page);
 	await check(0, 0);
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await expect(page.locator('#customization-toggle svg')).toHaveClass(/lucide-panel-left-close/);
+	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	await page.getByRole('button', { name: 'Make editable copy', exact: true }).click();
+	await expect(page.locator('.name-text')).not.toContainText('(demo)');
+	await page.locator('.project-btn').click();
+	await currentCharacterAction(page, 'Rename…');
+	const rename = page.getByRole('dialog', { name: 'Rename character', exact: true });
+	const longName = 'A very long character name that cannot fit';
+	await rename.getByRole('textbox', { name: 'Display name', exact: true }).fill(longName);
+	await rename.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(page.locator('.name-text')).toHaveText(longName);
+	await expect
+		.poll(() =>
+			page.locator('.view-modes').evaluate((views) => {
+				const box = views.getBoundingClientRect();
+				const name = document.querySelector('.name-menu')!.getBoundingClientRect();
+				const actions = [...document.querySelectorAll('.header-actions > *')]
+					.map((action) => action.getBoundingClientRect())
+					.filter((rect) => rect.width > 0);
+				return Math.min(box.left - name.right, ...actions.map((rect) => rect.left - box.right));
+			})
+		)
+		.toBeGreaterThanOrEqual(0);
 });
 
 test.describe('customization panel on compact touch screens', () => {

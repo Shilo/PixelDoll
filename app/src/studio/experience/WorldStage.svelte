@@ -102,12 +102,16 @@
 	let {
 		missing = $bindable(null),
 		place,
+		inputLayout,
+		onframe,
 		stageRoom,
 		onmode,
 		oncharacteractions
 	}: {
 		missing: { clip: string; direction: DirectionName; items: Item[] } | null;
 		place: Layout;
+		inputLayout: Layout;
+		onframe?: () => void;
 		stageRoom: number;
 		onmode: (mode: WorldMode) => void;
 		oncharacteractions: (source: HTMLElement, at: DOMRect) => void;
@@ -702,7 +706,7 @@
 		clearHover();
 	}
 	const stageBounds = $derived(
-		`${place.stage.l},${place.stage.r},${place.stage.t},${place.stage.b},${place.panelOnly}`
+		`${inputLayout.stage.l},${inputLayout.stage.r},${inputLayout.stage.t},${inputLayout.stage.b},${inputLayout.panelOnly}`
 	);
 	// A walk held on the keyboard continues through a plain mouse click on a control outside the stage (a wardrobe tile,
 	// a tab). The click takes focus; while it does (`handoff`), movement keys stay the stage's, and one frame after the
@@ -857,6 +861,7 @@
 			sg = source.getContext('2d')!;
 		const skyContext = sky.getContext('2d')!;
 		let skyStamp = '',
+			skyAsset = '',
 			disposed = false;
 		const restored = () => paint.invalidate();
 		canvas.addEventListener('contextrestored', restored);
@@ -1000,6 +1005,8 @@
 		let attackLower: { pose: Presentation; cell: number; waist: number } | undefined;
 		let attackLayerFallback = 'no-action';
 		const animate = (now: number) => {
+			// Sample the rail before drawing so the actor and backdrop use this frame's stage bounds.
+			onframe?.();
 			const dt = Math.min(50, now - last);
 			last = now;
 			picks = [];
@@ -1116,8 +1123,8 @@
 				y: anchor.y
 			};
 			// The selected facing's fit in CSS px per art px; the shared zoom is absolute (zoom.ts).
-			if (fit > 0) {
-				previewFit = fit;
+			if (fit > 0) previewFit = fit;
+			if (fit > 0 && !onframe) {
 				if (experience.zoomFits.studio !== fit) experience.zoomFits.studio = fit;
 				if (experience.zoomFits[experience.mode] !== fit)
 					experience.zoomFits[experience.mode] = fit;
@@ -1368,9 +1375,18 @@
 			].join('|');
 			if (nextSky !== skyStamp) {
 				skyStamp = nextSky;
-				// Resizing the backing store clears it, so returning to Preview never leaves a stale sky.
-				sky.width = Math.round(width * dpr);
-				sky.height = Math.round(height * dpr);
+				const skyWidth = Math.round(width * dpr),
+					skyHeight = Math.round(height * dpr);
+				// Camera motion needs a repaint, while only a viewport change needs a new backing store.
+				if (sky.width !== skyWidth) sky.width = skyWidth;
+				if (sky.height !== skyHeight) sky.height = skyHeight;
+				const asset = s && horizon !== undefined ? skyUrl : '';
+				// Keep the previous projection while reframing the same sky. A new view or theme needs its own image.
+				if (skyAsset !== asset) {
+					skyAsset = asset;
+					skyContext.resetTransform();
+					skyContext.clearRect(0, 0, skyWidth, skyHeight);
+				}
 				if (s && horizon !== undefined)
 					void s
 						.loadBackground(skyUrl)
