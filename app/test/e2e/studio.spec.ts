@@ -6431,8 +6431,35 @@ test('a stopped character creation whose paid review cannot be read offers a fre
 			await db.put('blobs', sha, blob);
 	});
 	await tryAgain.click();
-	await expect(paid.getByRole('button', { name: /^Register the drawn views again/ })).toBeVisible();
+	const register = paid.getByRole('button', { name: /^Register the drawn views again/ });
+	await expect(register).toBeVisible();
 	await expect(tryAgain).toHaveCount(0);
+	await page.evaluate(async () => {
+		const path = '/src/lib/app.svelte.ts';
+		const { forgetKey } = await import(path);
+		forgetKey();
+	});
+	await register.click();
+	const connect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
+	const submit = connect.getByRole('button', { name: 'Connect', exact: true });
+	await expect(submit).toContainText('~0.35 gens');
+	await page.evaluate(async () => {
+		const path = '/src/lib/pixellab/queue.ts';
+		const { queue } = await import(path);
+		const draw = queue
+			.snapshot()
+			.jobs.find(
+				(job: { endpoint: string; jobs: { results?: unknown[] }[] }) =>
+					job.endpoint === '/create-character-v3' && job.jobs.some((part) => part.results?.length)
+			);
+		if (!draw) throw new Error('The fixture paid draw is missing');
+		await queue.clearFinished((job: { id: string }) => job.id !== draw.id);
+	});
+	await connect
+		.getByLabel('Paste your Secret API key', { exact: true })
+		.fill('offline-fixture-key');
+	await submit.click();
+	await expect(sheet).toContainText("A paid result is missing from this browser's storage.");
 	expect(posts()).toBe(posted);
 });
 
@@ -6574,8 +6601,10 @@ test('interrupted character specifications retain their own estimates', async ({
 		s.reviewFailedCreate('rig-cost-fixture');
 	});
 	const create = page.getByRole('dialog', { name: 'New character', exact: true });
+	const generateAgain = create.getByRole('button', { name: 'Generate again', exact: true });
 	// Creation is priced by the draw (body size) plus a standing-joint fallback per direction; it makes no animation.
-	await expect(create.getByRole('button', { name: /^Generate again/ })).toContainText('2–5 gens');
+	await expect(generateAgain).toContainText('~2–5 gens');
+	await expect(generateAgain).toHaveAccessibleDescription('Estimated 2–5 gens');
 	await page.evaluate(async () => {
 		const path = '/src/studio/state.svelte.ts';
 		const s = (await import(path)) as typeof import('../../src/studio/state.svelte.ts');
@@ -6592,13 +6621,19 @@ test('interrupted character specifications retain their own estimates', async ({
 			] as const
 		).map((id) => ({ id }));
 	});
-	await expect(create.getByRole('button', { name: /^Generate again/ })).toContainText('2–5 gens');
+	await expect(generateAgain).toContainText('~2–5 gens');
 	await page.evaluate(async () => {
 		const path = '/src/studio/state.svelte.ts';
 		const s = (await import(path)) as typeof import('../../src/studio/state.svelte.ts');
 		s.creates[0].spec.size = 128; // the stored run, not the 64 px form draft, sets the price
 	});
-	await expect(create.getByRole('button', { name: /^Generate again/ })).toContainText('3–5 gens');
+	await expect(generateAgain).toContainText('~3–5 gens');
+	await generateAgain.click();
+	const connect = page
+		.getByRole('dialog', { name: 'Connect PixelLab', exact: true })
+		.getByRole('button', { name: 'Connect', exact: true });
+	await expect(connect).toContainText('~3–5 gens');
+	await expect(connect).toHaveAccessibleDescription(/Interrupted run.*Estimated 3–5 gens/);
 	expect(calls).toEqual([]);
 });
 

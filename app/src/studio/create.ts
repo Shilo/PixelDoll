@@ -233,6 +233,8 @@ export interface CreateSpec {
 	projectId?: string;
 	/** A new registration of the same drawn views after a registration returned no usable character (absent: `seed`). */
 	registrationSeed?: number;
+	/** Recovery may reuse these exact results and buy only the remaining reviewed steps. */
+	approvedRecovery?: CreateRecoveryApproval;
 	/** Preflight warnings (PreflightWarning ids) the user chose to generate past. */
 	acceptedWarnings?: string[];
 	/** Rows the drawn views sit above the fixed floor (canvasLift), chosen from the sizes when the creation starts: characters
@@ -334,6 +336,18 @@ interface MoveReplayApproval {
 	views: MoveReplayView[];
 }
 const reviewedMoveReplays = new WeakMap<AbortSignal, MoveReplayView>();
+interface CreateRecoveryApproval {
+	drawHash: string;
+	receipts: MoveReplayView['receipts'];
+	register: boolean;
+	checks: number;
+}
+const reviewedCreateRuns = new WeakMap<AbortSignal, CreateRecoveryApproval>();
+const missingCreateReceipt = () =>
+	new LocalizedError(
+		'A paid result is missing from this browser’s storage.',
+		'create.errors.resultMissingStorage'
+	);
 /** A request a review would still have to buy: nothing is sent while a flow is priced or reviewed from the cache. */
 class Unpaid extends Error {
 	constructor(
@@ -348,6 +362,8 @@ interface DryRun {
 	/** A persisted continuation can already have submitted requests that were still unbought in its review. */
 	resuming?: { scope: string; receipts: MoveReplayView['receipts'] };
 	records: JobRec[];
+	/** In-flight requests a creation review priced as already submitted. */
+	inFlight?: JobRec[];
 	checks: number;
 	unmeasured: boolean;
 	/** A joint check of this replay is still at PixelLab, so what follows it is not known yet. */
@@ -418,7 +434,11 @@ async function dryRecord(req: Req, label: string, dry: DryRun): Promise<JobRec> 
 		if (!dry.records.includes(done)) dry.records.push(done);
 		return done;
 	}
-	if (matches.some(live)) throw new Unpaid(req.path, true);
+	const active = matches.find(live);
+	if (active) {
+		dry.inFlight?.push(active);
+		throw new Unpaid(req.path, true);
+	}
 	const stopped = dry.reopensCanceled
 		? matches.find((r) => !reopenableCancellation(r)) // the real run's rule, without its attempt number
 		: matches[0];
@@ -489,6 +509,26 @@ export async function run(
 	const label = typeof jobLabel === 'string' ? jobLabel : jobLabel.text;
 	const dry = signal && dryRuns.get(signal);
 	if (dry) return dryRecord(req, label, dry);
+	const createReview = signal && reviewedCreateRuns.get(signal);
+	if (createReview) {
+		const { requestHash } = await requestIdentity(req);
+		const expected = createReview.receipts.find(({ hash }) => hash === requestHash);
+		if (expected) {
+			const saved = queue
+				.snapshot()
+				.jobs.find((r) => r.id === expected.id && r.requestHash === requestHash);
+			if (!saved) throw missingCreateReceipt();
+			const result = live(saved) ? await queue.settled(saved.id) : saved;
+			if (result.state !== 'done') throw missingCreateReceipt();
+			return result;
+		}
+		if (req.method === 'POST') {
+			if (req.path === '/estimate-skeleton' && createReview.checks > 0) createReview.checks--;
+			else if (req.path === '/create-character-v3' && createReview.register)
+				createReview.register = false;
+			else throw missingCreateReceipt();
+		}
+	}
 	const replay = signal && reviewedMoveReplays.get(signal);
 	if (replay) {
 		const { requestHash } = await requestIdentity(req);
@@ -1337,10 +1377,6 @@ export interface CreatePaidReview extends PaidReview {
 }
 const CREATE_REGISTRATION_GENS = 0.25;
 
-/** Until PixelLab returns the managed joints, every independent view can need its own check. */
-const maxCreateJointGens = (spec: CreateSpec) =>
-	spec.directions.filter((d) => !d.mirrorOf).length * EST;
-
 /** API-free review of a stopped creation, replayed from the request cache: the drawn views it bought, and whether it can finish
  *  from them for free, with a new registration of the same views, or only with a new draw (the sheet's Try again). Undefined
  *  when nothing was drawn yet or the character is already saved. */
@@ -1373,25 +1409,30 @@ export async function reviewCreateResults(spec: CreateSpec): Promise<CreatePaidR
 	const options: CreatePaidOption[] = [];
 	const paid = outcome instanceof PaidStepError ? outcome.paid : undefined;
 	if (outcome instanceof Unpaid) {
-		const gens = unpaidCreateGens(spec, outcome, dry);
+		const { approved, gens } = pricedCreateRecovery(spec, base, outcome, dry);
 		options.push({
 			id: 'resume',
 			label: message('createReview.resume'),
 			gens,
 			paid: gens > 0,
 			primary: true,
-			spec
+			spec: approved
 		});
 	} else if (paid && paid.step !== 'draw' && paid.recordId !== base.id) {
 		// The drawn views are fine: register them again with a new registration seed, keeping the paid draw.
+		const { approved, gens } = pricedCreateRecovery(
+			{ ...spec, registrationSeed: salt(spec.registrationSeed ?? spec.seed) },
+			base,
+			new Unpaid('/create-character-v3')
+		);
 		options.push({
 			id: 'register',
 			label: message('createReview.register'),
 			detail: message('createReview.registerDetail'),
-			gens: +(CREATE_REGISTRATION_GENS + maxCreateJointGens(spec)).toFixed(2),
+			gens,
 			paid: true,
 			primary: true,
-			spec: { ...spec, registrationSeed: salt(spec.registrationSeed ?? spec.seed) }
+			spec: approved
 		});
 	} else if (paid?.step === 'draw' && paid.failure === 'overflow')
 		options.push(...(await placementOptions(spec, drawn, base)));
@@ -1407,23 +1448,35 @@ export async function reviewCreateResults(spec: CreateSpec): Promise<CreatePaidR
 /** A creation replayed from the request cache only: the records it reused, and why it stopped (undefined: it completed). */
 async function replayCreate(spec: CreateSpec): Promise<{ dry: DryRun; outcome: unknown }> {
 	const scope = new AbortController(),
-		dry: DryRun = { records: [], checks: 0, unmeasured: false, running: false };
+		dry: DryRun = { records: [], inFlight: [], checks: 0, unmeasured: false, running: false };
 	dryRuns.set(scope.signal, dry);
 	try {
 		await createCharacter(spec, undefined, undefined, scope.signal);
 		return { dry, outcome: undefined };
 	} catch (error) {
+		if (!(error instanceof Unpaid) && !(error instanceof PaidStepError)) throw error;
 		return { dry, outcome: error };
 	}
 }
 /** An unbought or in-flight registration can still lead to joint checks, as can an uncached character lookup. */
-function unpaidCreateGens(spec: CreateSpec, outcome: Unpaid, dry: DryRun) {
-	const registration = outcome.path === '/create-character-v3';
-	const jointsUnknown = registration || outcome.path.startsWith('/characters/');
-	const registrationGens = registration && !outcome.running ? CREATE_REGISTRATION_GENS : 0;
-	return +(
-		registrationGens + (jointsUnknown ? maxCreateJointGens(spec) : dry.checks * EST)
-	).toFixed(2);
+function pricedCreateRecovery(spec: CreateSpec, draw: JobRec, outcome?: Unpaid, dry?: DryRun) {
+	const registration = outcome?.path === '/create-character-v3';
+	const jointsUnknown = registration || outcome?.path.startsWith('/characters/');
+	const register = registration && !outcome.running;
+	// Until the managed joints arrive, every independently drawn view can need a check.
+	const checks = jointsUnknown
+		? spec.directions.filter((d) => !d.mirrorOf).length
+		: (dry?.checks ?? 0);
+	const receipts = receiptsOf([draw, ...(dry?.records ?? []), ...(dry?.inFlight ?? [])]).map(
+		({ id, requestHash: hash }) => ({ id, hash })
+	);
+	return {
+		approved: {
+			...spec,
+			approvedRecovery: { drawHash: draw.requestHash, receipts, register, checks }
+		},
+		gens: +((register ? CREATE_REGISTRATION_GENS : 0) + checks * EST).toFixed(2)
+	};
 }
 /** Ways on for drawn views that do not fit their frame. The paid draw does not depend on the frame or the placement
  *  (drawRequest), so the same views are placed again, raised in the same frame or in the smallest larger frame they fit,
@@ -1478,8 +1531,13 @@ async function placementOptions(
 		const { dry, outcome } = await replayCreate(candidate.spec);
 		// The paid draw must be reused, never bought again; anything but a completion or an unbought step is no way on.
 		if (dry.records[0]?.id !== base.id || (outcome && !(outcome instanceof Unpaid))) continue;
-		const gens = outcome instanceof Unpaid ? unpaidCreateGens(candidate.spec, outcome, dry) : 0;
-		options.push({ ...candidate, gens, paid: gens > 0, primary: !options.length });
+		const { approved, gens } = pricedCreateRecovery(
+			candidate.spec,
+			base,
+			outcome instanceof Unpaid ? outcome : undefined,
+			dry
+		);
+		options.push({ ...candidate, spec: approved, gens, paid: gens > 0, primary: !options.length });
 	}
 	return options;
 }
@@ -1589,9 +1647,26 @@ export async function createCharacter(
 	if (referenceIssue && blockingIssues([referenceIssue], spec.acceptedWarnings).length)
 		throw referenceIssue;
 	const creationSpec = await sha256(
-		stableStringify({ ...spec, projectId: undefined, activityScope: undefined })
+		stableStringify({
+			...spec,
+			projectId: undefined,
+			activityScope: undefined,
+			approvedRecovery: undefined
+		})
 	);
 	if (await completedCreation(projectId, creationSpec)) return projectId; // completion may have committed before its UI acknowledgment
+	const approved = signal && dryRuns.has(signal) ? undefined : spec.approvedRecovery;
+	if (approved) {
+		const jobs = queue.snapshot().jobs;
+		if (
+			approved.receipts.some(
+				({ id, hash }) => !jobs.some((r) => r.id === id && r.requestHash === hash)
+			)
+		)
+			throw missingCreateReceipt();
+		signal ??= new AbortController().signal;
+		reviewedCreateRuns.set(signal, { ...approved });
+	}
 	const looks = creationLooks(spec),
 		view = spec.view ?? 'low top-down';
 	// 1. Draw the eight rotations before the shared rig registration.
@@ -1600,8 +1675,11 @@ export async function createCharacter(
 		spec.model === 'standard' && spec.reference
 			? { ...spec, reference: await padStandardReference(spec.reference, spec.size) }
 			: spec;
+	const draw = drawRequest(drawSpec, spec.seed);
+	if (approved && (await requestIdentity(draw)).requestHash !== approved.drawHash)
+		throw missingCreateReceipt();
 	const base = await run(
-		drawRequest(drawSpec, spec.seed),
+		draw,
 		{
 			text: `${spec.name} · creating`,
 			title: message('activity.titleDrawing', { name: spec.name })

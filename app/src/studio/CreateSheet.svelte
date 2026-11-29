@@ -455,11 +455,13 @@
 							data-variant="primary"
 							disabled={creating.running}
 							data-trail="create.generateAgain"
+							aria-describedby={costId}
 							onclick={() => {
 								if (!creating) return;
 								const id = creating.id;
 								const spec = {
 									...$state.snapshot(creating.spec),
+									approvedRecovery: undefined,
 									projectId: undefined,
 									seed: freshSeed()
 								};
@@ -483,9 +485,10 @@
 								);
 							}}
 							>{t('common.generateAgain')}
-							<span class="cost">{t('create.sheet.estimated', { gens: gensRange })}</span></button
+							<span class="cost" aria-hidden="true">~{gensRange}</span></button
 						></span
 					>
+					<span id={costId} hidden>{t('create.sheet.estimated', { gens: gensRange })}</span>
 				</div>
 			</div>
 			<!-- new seed: the same one re-reads the cached (bad) results (R6 P2-7) -->

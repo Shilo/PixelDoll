@@ -1,5 +1,10 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { drawRequest, reviewCreateResults, type CreateSpec } from '../../src/studio/create.ts';
+import {
+	createCharacter,
+	drawRequest,
+	reviewCreateResults,
+	type CreateSpec
+} from '../../src/studio/create.ts';
 import * as queueModule from '../../src/lib/pixellab/queue.ts';
 import { queue, type JobRec } from '../../src/lib/pixellab/queue.ts';
 import * as db from '../../src/lib/store/db.ts';
@@ -56,7 +61,7 @@ test.each([
 						? 'register'
 						: 'draw'
 		}));
-		vi.spyOn(queue, 'snapshot').mockReturnValue({
+		const snapshot = vi.spyOn(queue, 'snapshot').mockReturnValue({
 			jobs: [
 				record('draw', 'draw', {
 					gens: 2,
@@ -101,6 +106,35 @@ test.each([
 		expect(option.spec.seed).toBe(7);
 		if (id === 'register') expect(option.spec.registrationSeed).not.toBe(7);
 		else expect(option.spec.registrationSeed).toBeUndefined();
+		const ledger = snapshot();
+		if (id === 'register') {
+			enqueue.mockRejectedValueOnce(new Error('Registration dispatch boundary'));
+			await expect(createCharacter(option.spec)).rejects.toThrow('Registration dispatch boundary');
+			expect(enqueue).toHaveBeenCalledExactlyOnceWith(
+				expect.objectContaining({
+					path: '/create-character-v3',
+					body: expect.objectContaining({ reference_image: expect.any(Object) })
+				}),
+				expect.any(Object)
+			);
+			enqueue.mockClear();
+		} else {
+			snapshot.mockReturnValue({
+				...ledger,
+				jobs: ledger.jobs.filter((job) => job.id !== 'register')
+			});
+			await expect(createCharacter(option.spec)).rejects.toMatchObject({
+				translation: { key: 'create.errors.resultMissingStorage' }
+			});
+			expect(enqueue).not.toHaveBeenCalled();
+		}
+		snapshot.mockReturnValue({ ...ledger, jobs: ledger.jobs.filter((job) => job.id !== 'draw') });
+		await expect(createCharacter(option.spec)).rejects.toMatchObject({
+			translation: { key: 'create.errors.resultMissingStorage' }
+		});
+		expect(enqueue).not.toHaveBeenCalled();
+		vi.mocked(db.get).mockRejectedValueOnce(new Error('Interrupted review read'));
+		await expect(reviewCreateResults(spec)).rejects.toThrow('Interrupted review read');
 	}
 );
 
@@ -172,4 +206,11 @@ test('placing overflowed views again prices registration and possible joint chec
 			acceptedWarnings: ['frame-room']
 		});
 	}
+	// The initial replay and its preview read all views. Fail only when pricing a placement choice.
+	let availableReads = 2 * DIRECTIONS.length;
+	vi.mocked(db.getBlob).mockImplementation(async () => {
+		if (availableReads-- === 0) throw new Error('Interrupted placement artwork read');
+		return blob;
+	});
+	await expect(reviewCreateResults(spec)).rejects.toThrow('Interrupted placement artwork read');
 });
