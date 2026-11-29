@@ -139,7 +139,7 @@
 			() => {
 				if (doc.id !== projectId || ui.anim !== target || busy || !poseOffer?.specs.length) return;
 				if (stableStringify(poseOffer.specs) !== stableStringify(specs) || poseTier !== tier) {
-					ui.sheet = 'notes';
+					ui.sheet = 'inspect';
 					return;
 				}
 				void queueMoves(projectId, seeded(specs));

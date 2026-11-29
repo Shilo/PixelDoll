@@ -138,9 +138,9 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
   saved as drawn, with no poses, and only those views are marked to make again before items can be fitted there. Item
   offers name the skipped views. Joints are never invented; the only inferred pose is one bridged interior frame, which
   the review discloses.
-- **Retrying an item that stopped partway redraws the whole view.** When a later pose batch of an item fails, the
-  finished batches are kept and the rest of that view keeps its current art. Generate again then redraws every frame of
-  the incomplete views at the price it shows; a cheaper retry of only the missing frames is not built yet.
+- **Retrying a long item move can reuse verified batches.** Finished batches with matching inputs stay in the move,
+  and Generate again quotes the remaining work. When the original inputs for an older saved batch cannot be verified,
+  Studio keeps those frames and stops before requesting a purchase.
 - **A shifted repair batch does not stop the rest of the repair.** When a batch of a split equipment repair comes back
   1 px off, the remaining batches still run, then the whole repair waits in its review with the shift listed (G10):
   Keep current leaves the item as it was, Use repair keeps the new frames with that warning. Spending no longer stops

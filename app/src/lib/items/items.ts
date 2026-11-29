@@ -1221,16 +1221,21 @@ export function uncropCell(
 
 /** Gens for posing `n` items onto a clip of `cells` frames in `dirs` directions. */
 export const poseGens = (n: number, cells: number, dirs: number) => n * dirs * poseGensFor(cells);
-/** The complete requested posing plan; additional attempts require a new player request. */
+/** Price the full plan, or only the unfinished batches when continuing a saved move. */
 export function itemPoseGens(
 	rig: Rig,
-	item: Pick<Item, 'slot' | 'key' | 'layers'>,
+	item: Item,
 	anim: string,
 	frames: number,
 	dirs: DirectionName[],
-	slots?: SlotSource
+	slots?: SlotSource | { savedMove: Manifest }
 ): number {
 	const cell = item.layers[0]?.cell ?? rig.cell;
+	if (slots && 'savedMove' in slots)
+		return itemPoseBatches(slots.savedMove, item, anim, frames, dirs).reduce(
+			(sum, call) => sum + (call.kept ? 0 : itemPoseBatchGens(call, cell)),
+			0
+		);
 	return itemPosePlan(
 		rig,
 		{ ...item, slotConfig: requireSlot(slots ?? [], item.slot) },

@@ -7,6 +7,12 @@ import { cellImg, dollPixels } from '../runtime/paperdoll.js';
 import type { DirectionName, Manifest, Preset, Project } from '../store/manifest.ts';
 
 type Cell = { anim: string; direction: DirectionName; cell: number };
+type DesignFinding = {
+	anim: string | undefined;
+	direction: string;
+	cell: number;
+	code: 'D1' | 'D2' | 'darkPatch';
+};
 const cellKey = ({ anim, direction, cell }: Cell) => `${anim}/${direction}/${cell}`;
 
 /** Used by the composite-only formats after they pick the frames for the sheets they actually write. */
@@ -83,7 +89,7 @@ export function acceptedAppearanceNotes(
 					matchesStanding(rig, clip, direction, layer.cells?.[clip.id]?.[direction]?.[0])
 				)
 			)?.id;
-		const design = (item.designWarnings ?? []).flatMap((warning) => {
+		const design = (item.designWarnings ?? []).flatMap<DesignFinding>((warning) => {
 			// Only known design findings with stored scope. Free-form history can contain request text.
 			const scoped = /^D1 keyframe ([^/]+)\/([\w-]+)\/(\d+): (.+)$/.exec(warning);
 			if (
@@ -97,7 +103,7 @@ export function acceptedAppearanceNotes(
 							scoped[1] === 'rest' ? standing(scoped[2] as DirectionName) : clipIds.get(scoped[1]),
 						direction: scoped[2],
 						cell: Number(scoped[3]),
-						code: scoped[4].startsWith('a dark patch') ? ('darkPatch' as const) : ('D1' as const)
+						code: scoped[4].startsWith('a dark patch') ? 'darkPatch' : 'D1'
 					}
 				];
 			const waist =
@@ -110,7 +116,7 @@ export function acceptedAppearanceNotes(
 							anim: standing(waist[1] as DirectionName),
 							direction: waist[1],
 							cell: 0,
-							code: 'D2' as const
+							code: 'D2'
 						}
 					]
 				: [];

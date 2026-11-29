@@ -937,11 +937,11 @@
 			minimumFractionDigits: 3,
 			maximumFractionDigits: 3
 		});
-	let recovery = $state<MeasurementRecoveryPlan | null>(null);
+	let recovery = $state.raw<MeasurementRecoveryPlan | null>(null);
 	let recoveryError = $state.raw<Message | string>('');
 	let recoveryChecking = $state(false);
 	let recoveryUnavailable = $state.raw<Message[]>([]);
-	let colorRepair = $state<BodyPaletteRepairPlan | null>(null);
+	let colorRepair = $state.raw<BodyPaletteRepairPlan | null>(null);
 	// Frames are decoded images: keep them raw rather than deeply proxied.
 	let keep = $state.raw<KeepBodyPlan | null>(null);
 	let paid = $state.raw<MovePaidReview | null>(null);
@@ -1028,11 +1028,10 @@
 		if (!moving.spec || !plan) return;
 		const projectId = moving.projectId,
 			spec = $state.snapshot(moving.spec),
-			reviewed = $state.snapshot(plan),
 			gens = +(plan.gens + (plan.equipment?.gens ?? 0)).toFixed(2);
 		const go = () => {
 			ui.sheet = 'move';
-			void run(projectId, spec, reviewed).catch(showChangedRecovery);
+			void run(projectId, spec, plan).catch(showChangedRecovery);
 		};
 		if (gens) {
 			const name = displayMoveJob(nice(spec.id), { ...spec, itemsOnly: true }, m?.items);
