@@ -3842,30 +3842,30 @@
 		"itemMoveNote": "Geschätzt für die angelegten Gegenstände. Neue Animationen starten mit deiner Auswahl aus den Einstellungen.",
 		"character": {
 			"v3": {
-				"label": "Konsistente Drehungen",
-				"detail": "Hält Waffen und Ausrüstung in der richtigen Hand, während sich die Figur dreht.",
-				"con": "Neigt zu starker Schattierung, und Farben können abweichen."
+				"label": "Konsistente Figurenansichten",
+				"detail": "Lässt die Figur aus jedem Blickwinkel gleich aussehen.",
+				"con": "Nutzt starke Schattierung, und Farben können abweichen."
 			},
 			"pro": {
 				"label": "Genaue Figurendesigns",
-				"detail": "Folgt deiner Beschreibung und deinem Referenzbild am genauesten.",
+				"detail": "Folgt deiner Beschreibung am genauesten und kann ein Bild als Vorlage für das Design nutzen.",
 				"con": "Kann Proportionen leicht übertreiben."
 			},
 			"proFlash": {
 				"label": "Bildgeführter Stil",
-				"detail": "Kann den Stil eines Bildes übernehmen, das du hinzufügst.",
-				"con": "Neigt zum Chibi-Stil und fügt Details hinzu, die du nicht wolltest."
+				"detail": "Nutzt ein Bild, das du hinzufügst, als Stilvorlage.",
+				"con": "Neigt zum Chibi-Stil und kann Merkmale hinzufügen, die du nicht wolltest."
 			},
 			"standard": {
-				"label": "Einfache Sprites",
-				"detail": "Erstellt schlanke, aufrechte Figuren mit flacherer Schattierung.",
+				"label": "Schlanke, einfache Figuren",
+				"detail": "Erstellt aufrechte Figuren mit flacherer Schattierung.",
 				"con": "Schränkt Körperformen ein und kann gewünschte Details auslassen."
 			}
 		},
 		"move": {
 			"pixminimax": {
 				"label": "Komplexe Aktionen",
-				"detail": "Animiert ausdrucksstarke Angriffe, mehrstufige Aktionen und Effekte.",
+				"detail": "Animiert ausdrucksstarke Angriffe, Effekte und mehrstufige Aktionen.",
 				"con": "Gehanimationen und andere einfache Loops bewegen sich kaum."
 			},
 			"skeletonV3": {

@@ -3738,30 +3738,30 @@
 		"itemMoveNote": "Perkiraan untuk item yang sedang dikenakan. Animasi baru dimulai dengan pilihan Anda di Pengaturan.",
 		"character": {
 			"v3": {
-				"label": "Putaran konsisten",
-				"detail": "Menjaga senjata dan perlengkapan tetap di tangan yang benar saat karakter berputar.",
-				"con": "Cenderung berbayang tebal dan warna bisa bergeser."
+				"label": "Tampilan karakter konsisten",
+				"detail": "Menjaga karakter tetap terlihat sama dari setiap sudut.",
+				"con": "Memakai bayangan tebal dan warna bisa bergeser."
 			},
 			"pro": {
 				"label": "Desain karakter spesifik",
-				"detail": "Paling setia mengikuti deskripsi dan gambar referensi Anda.",
+				"detail": "Paling setia mengikuti deskripsi Anda dan bisa memakai gambar untuk memandu desain.",
 				"con": "Bisa sedikit melebih-lebihkan proporsi."
 			},
 			"proFlash": {
 				"label": "Gaya berpanduan gambar",
-				"detail": "Bisa meniru gaya seni dari gambar yang Anda tambahkan.",
-				"con": "Cenderung bergaya chibi dan menambahkan detail yang tidak Anda minta."
+				"detail": "Memakai gambar yang Anda tambahkan sebagai panduan gaya.",
+				"con": "Cenderung bergaya chibi dan bisa menambahkan elemen yang tidak Anda minta."
 			},
 			"standard": {
-				"label": "Sprite sederhana",
-				"detail": "Membuat karakter ramping dan tegak dengan bayangan lebih datar.",
+				"label": "Karakter ramping dan sederhana",
+				"detail": "Membuat karakter tegak dengan bayangan lebih datar.",
 				"con": "Membatasi bentuk tubuh dan bisa melewatkan detail yang diminta."
 			}
 		},
 		"move": {
 			"pixminimax": {
 				"label": "Aksi kompleks",
-				"detail": "Menganimasikan serangan ekspresif, aksi multilangkah, dan efek.",
+				"detail": "Menganimasikan serangan ekspresif, efek, dan aksi multilangkah.",
 				"con": "Animasi jalan dan loop sederhana lainnya bisa nyaris tidak bergerak."
 			},
 			"skeletonV3": {

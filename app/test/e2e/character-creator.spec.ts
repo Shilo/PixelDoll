@@ -1867,10 +1867,10 @@ test('switching the model keeps Advanced open and base clothing shows both choic
 	// Each choice names its practical use, its real model and a live price; one is recommended, the cheapest is marked.
 	await model.open();
 	const names = [
-		/^Consistent character turns, V3, ~\d+(–\d+)? gens, Recommended$/,
+		/^Consistent character views, V3, ~\d+(–\d+)? gens, Recommended$/,
 		/^Specific character designs, Pro, ~\d+(–\d+)? gens$/,
 		/^Picture-guided style, Pro Flash, ~\d+(–\d+)? gens$/,
-		/^Simple sprites, Standard, ~\d+(–\d+)? gens, Lowest cost$/
+		/^Slim, simple characters, Standard, ~\d+(–\d+)? gens, Lowest cost$/
 	];
 	await expect(model.rows).toHaveCount(names.length);
 	for (const [index, name] of names.entries())

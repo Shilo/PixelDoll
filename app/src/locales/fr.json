@@ -3842,30 +3842,30 @@
 		"itemMoveNote": "Estimation pour les objets portés. Les nouvelles animations reprennent votre choix dans les Réglages.",
 		"character": {
 			"v3": {
-				"label": "Rotations cohérentes",
-				"detail": "Garde les armes et l’équipement dans la bonne main quand le personnage tourne.",
-				"con": "Tend vers un ombrage marqué et les couleurs peuvent varier."
+				"label": "Vues cohérentes du personnage",
+				"detail": "Garde au personnage le même aspect sous tous les angles.",
+				"con": "Utilise un ombrage marqué et les couleurs peuvent varier."
 			},
 			"pro": {
 				"label": "Designs précis",
-				"detail": "Suit au plus près votre description et votre image de référence.",
+				"detail": "Suit au plus près votre description et peut s’appuyer sur une image pour guider le design.",
 				"con": "Peut légèrement exagérer les proportions."
 			},
 			"proFlash": {
 				"label": "Style guidé par image",
-				"detail": "Peut reprendre le style graphique d’une image que vous ajoutez.",
-				"con": "Tend vers le style chibi et ajoute des détails non demandés."
+				"detail": "Utilise une image que vous ajoutez comme guide de style.",
+				"con": "Tend vers le style chibi et peut ajouter des éléments non demandés."
 			},
 			"standard": {
-				"label": "Sprites simples",
-				"detail": "Crée des personnages fins et droits avec un ombrage plus plat.",
+				"label": "Personnages fins et simples",
+				"detail": "Crée des personnages droits avec un ombrage plus plat.",
 				"con": "Limite les morphologies et peut oublier des détails demandés."
 			}
 		},
 		"move": {
 			"pixminimax": {
 				"label": "Actions complexes",
-				"detail": "Anime des attaques expressives, des actions en plusieurs étapes et des effets.",
+				"detail": "Anime des attaques expressives, des effets et des actions en plusieurs étapes.",
 				"con": "La marche et les autres boucles simples bougent à peine."
 			},
 			"skeletonV3": {

@@ -3842,30 +3842,30 @@
 		"itemMoveNote": "Giyilen eşyalara göre tahmin edilir. Yeni animasyonlar Ayarlar’daki seçiminizle başlar.",
 		"character": {
 			"v3": {
-				"label": "Tutarlı dönüşler",
-				"detail": "Karakter dönerken silahları ve ekipmanı doğru elde tutar.",
-				"con": "Yoğun gölgelendirmeye eğilimlidir ve renkler kayabilir."
+				"label": "Tutarlı karakter görünümleri",
+				"detail": "Karakterin her açıdan aynı görünmesini sağlar.",
+				"con": "Yoğun gölgelendirme kullanır ve renkler kayabilir."
 			},
 			"pro": {
 				"label": "Belirli karakter tasarımları",
-				"detail": "Açıklamanıza ve referans görselinize en yakın şekilde uyar.",
+				"detail": "Açıklamanıza en yakın şekilde uyar ve tasarımı yönlendirmek için bir görsel kullanabilir.",
 				"con": "Oranları biraz abartabilir."
 			},
 			"proFlash": {
 				"label": "Görselle yönlendirilen stil",
-				"detail": "Eklediğiniz görselin çizim tarzına uyabilir.",
-				"con": "Chibi tarzına kayar ve istemediğiniz ayrıntılar ekler."
+				"detail": "Eklediğiniz görseli stil rehberi olarak kullanır.",
+				"con": "Chibi tarzına kayar ve istemediğiniz öğeler ekleyebilir."
 			},
 			"standard": {
-				"label": "Basit sprite’lar",
-				"detail": "Daha düz gölgelendirmeyle ince, dik duran karakterler oluşturur.",
+				"label": "İnce, basit karakterler",
+				"detail": "Daha düz gölgelendirmeyle dik duran karakterler oluşturur.",
 				"con": "Vücut şekillerini sınırlar ve istenen ayrıntıları atlayabilir."
 			}
 		},
 		"move": {
 			"pixminimax": {
 				"label": "Karmaşık hareketler",
-				"detail": "Etkileyici saldırıları, çok adımlı hareketleri ve efektleri canlandırır.",
+				"detail": "Etkileyici saldırıları, efektleri ve çok adımlı hareketleri canlandırır.",
 				"con": "Yürüyüşler ve diğer basit döngüler neredeyse hiç hareket etmeyebilir."
 			},
 			"skeletonV3": {

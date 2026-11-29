@@ -3842,30 +3842,30 @@
 		"itemMoveNote": "Estimado para los objetos que lleva puestos el personaje. Las animaciones nuevas empiezan con tu elección de Ajustes.",
 		"character": {
 			"v3": {
-				"label": "Giros coherentes",
-				"detail": "Mantiene las armas y el equipo en la mano correcta mientras el personaje gira.",
-				"con": "Tiende a un sombreado intenso y los colores pueden variar."
+				"label": "Vistas coherentes del personaje",
+				"detail": "Mantiene el mismo aspecto del personaje desde todos los ángulos.",
+				"con": "Usa un sombreado intenso y los colores pueden variar."
 			},
 			"pro": {
 				"label": "Diseños específicos",
-				"detail": "Sigue tu descripción y tu imagen de referencia con la mayor fidelidad.",
+				"detail": "Sigue tu descripción con la mayor fidelidad y puede usar una imagen para guiar el diseño.",
 				"con": "Puede exagerar un poco las proporciones."
 			},
 			"proFlash": {
 				"label": "Estilo guiado por imagen",
-				"detail": "Puede imitar el estilo artístico de una imagen que añadas.",
-				"con": "Tiende al estilo chibi y añade detalles que no pediste."
+				"detail": "Usa una imagen que añadas como guía de estilo.",
+				"con": "Tiende al estilo chibi y puede añadir rasgos que no pediste."
 			},
 			"standard": {
-				"label": "Sprites simples",
-				"detail": "Crea personajes delgados y erguidos con un sombreado más plano.",
+				"label": "Personajes delgados y simples",
+				"detail": "Crea personajes erguidos con un sombreado más plano.",
 				"con": "Limita las formas del cuerpo y puede omitir detalles que pediste."
 			}
 		},
 		"move": {
 			"pixminimax": {
 				"label": "Acciones complejas",
-				"detail": "Anima ataques expresivos, acciones de varios pasos y efectos.",
+				"detail": "Anima ataques expresivos, efectos y acciones de varios pasos.",
 				"con": "Las caminatas y otros ciclos simples apenas se mueven."
 			},
 			"skeletonV3": {

@@ -3842,30 +3842,30 @@
 		"itemMoveNote": "Estimated for the items you are wearing. New moves start with your Settings choice.",
 		"character": {
 			"v3": {
-				"label": "Consistent character turns",
-				"detail": "Keeps weapons and gear in the correct hand as the character turns.",
-				"con": "Leans heavily shaded and colors can shift."
+				"label": "Consistent character views",
+				"detail": "Keeps the character looking the same from every angle.",
+				"con": "Uses heavy shading and colors can shift."
 			},
 			"pro": {
 				"label": "Specific character designs",
-				"detail": "Follows your description and reference picture most closely.",
+				"detail": "Follows your description most closely and can use a picture to guide the design.",
 				"con": "Can slightly exaggerate proportions."
 			},
 			"proFlash": {
 				"label": "Picture-guided style",
-				"detail": "Can match the art style of a picture you add.",
-				"con": "Leans chibi and adds details you did not ask for."
+				"detail": "Uses a picture you add as a style guide.",
+				"con": "Leans chibi and can add features you did not ask for."
 			},
 			"standard": {
-				"label": "Simple sprites",
-				"detail": "Makes slim, upright characters with flatter shading.",
+				"label": "Slim, simple characters",
+				"detail": "Makes upright characters with flatter shading.",
 				"con": "Limits body shapes and can miss requested details."
 			}
 		},
 		"move": {
 			"pixminimax": {
 				"label": "Complex actions",
-				"detail": "Animates expressive attacks, multi-step actions and effects.",
+				"detail": "Animates expressive attacks, effects and multi-step actions.",
 				"con": "Walks and other simple loops can barely move."
 			},
 			"skeletonV3": {

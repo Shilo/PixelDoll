@@ -3851,30 +3851,30 @@
 		"itemMoveNote": "Estimativa para os itens equipados. Novas animações começam com a sua escolha nas Configurações.",
 		"character": {
 			"v3": {
-				"label": "Giros consistentes",
-				"detail": "Mantém armas e equipamentos na mão certa enquanto o personagem gira.",
-				"con": "Tende a sombreamento forte e as cores podem variar."
+				"label": "Vistas consistentes do personagem",
+				"detail": "Mantém o personagem com a mesma aparência em todos os ângulos.",
+				"con": "Usa sombreamento forte e as cores podem variar."
 			},
 			"pro": {
 				"label": "Designs específicos",
-				"detail": "Segue sua descrição e sua imagem de referência com mais fidelidade.",
+				"detail": "Segue sua descrição com mais fidelidade e pode usar uma imagem para guiar o design.",
 				"con": "Pode exagerar um pouco as proporções."
 			},
 			"proFlash": {
 				"label": "Estilo guiado por imagem",
-				"detail": "Pode imitar o estilo artístico de uma imagem que você adicionar.",
-				"con": "Tende ao estilo chibi e adiciona detalhes que você não pediu."
+				"detail": "Usa uma imagem que você adicionar como guia de estilo.",
+				"con": "Tende ao estilo chibi e pode adicionar elementos que você não pediu."
 			},
 			"standard": {
-				"label": "Sprites simples",
-				"detail": "Cria personagens magros e eretos com sombreamento mais plano.",
+				"label": "Personagens magros e simples",
+				"detail": "Cria personagens eretos com sombreamento mais plano.",
 				"con": "Limita os formatos de corpo e pode deixar de fora detalhes pedidos."
 			}
 		},
 		"move": {
 			"pixminimax": {
 				"label": "Ações complexas",
-				"detail": "Anima ataques expressivos, ações em várias etapas e efeitos.",
+				"detail": "Anima ataques expressivos, efeitos e ações em várias etapas.",
 				"con": "Caminhadas e outros loops simples mal se movem."
 			},
 			"skeletonV3": {

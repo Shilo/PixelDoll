@@ -81,8 +81,8 @@ Character menu → **New character…**
    mirror button to reverse the source. Removing a source makes its remaining partner independent. **Unique 8** has no mirrors.
 5. Check **Camera**. **Advanced** holds the **Model**, Outline and Detail hints for supported models, and the **Seed**.
    **AI model** lists each model by what it is good for, with its real name, a downside and its price for this draft; one
-   is marked **Recommended** and the cheapest clear choice **Lowest cost**: **Consistent character turns** (V3), **Specific
-   character designs** (Pro), **Picture-guided style** (Pro Flash) or **Simple sprites** (Standard).
+   is marked **Recommended** and the cheapest clear choice **Lowest cost**: **Consistent character views** (V3), **Specific
+   character designs** (Pro), **Picture-guided style** (Pro Flash) or **Slim, simple characters** (Standard).
    Pro Flash draws in a chibi style. The generation estimate reflects the selected model. The form adjusts to the
    chosen model, and a body size it cannot draw is flagged before anything is spent. Leave **Seed** blank for a fresh
    variation, or enter a non-negative whole seed. The seed affects
