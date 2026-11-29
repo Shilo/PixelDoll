@@ -4162,6 +4162,7 @@ test('customization panel docks on either side, gives the stage its width back a
 			return slide;
 		};
 		(button as HTMLButtonElement).click();
+		await Promise.resolve();
 		panel.animate = animate;
 		const duration = Number(slide?.effect?.getTiming().duration);
 		if (slide) {
@@ -4221,8 +4222,8 @@ test('customization panel docks on either side, gives the stage its width back a
 			return (slide = animate.apply(this, args));
 		};
 		toggle.click();
-		panel.animate = animate;
 		await Promise.resolve();
+		panel.animate = animate;
 		slide?.pause();
 		return slide?.playState ?? 'none';
 	});
@@ -4541,6 +4542,33 @@ test.describe('customization panel on compact touch screens', () => {
 		const moves = rail.getByRole('tab', { name: 'Moves' });
 		const stage = page.locator('.experience-stage');
 		const editing = (await stage.boundingBox())!;
+		for (const live of [topDown, side]) {
+			await live.tap();
+			await expect(rail).toBeHidden();
+			await rail.evaluate((node) => {
+				const animate = node.animate;
+				node.animate = (...args) => {
+					node.animate = animate;
+					const slide = animate.apply(node, args);
+					slide.effect?.updateTiming({ duration: 5000 });
+					slide.pause();
+					slide.currentTime = 2500;
+					return slide;
+				};
+			});
+			await preview.tap();
+			await expect(rail).toBeVisible();
+			await expect
+				.poll(async () => {
+					const height = (await stage.boundingBox())!.height;
+					return (
+						height > editing.height && height < editing.height + (await rail.boundingBox())!.height
+					);
+				})
+				.toBe(true);
+			await rail.evaluate((node) => node.getAnimations().forEach((slide) => slide.finish()));
+			await expect.poll(async () => (await stage.boundingBox())!.height).toBe(editing.height);
+		}
 		const list = rail.locator('#wardrobe-list');
 		const browsePosition = await list.evaluate((el) => {
 			el.scrollTop = 495;
