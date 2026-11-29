@@ -1,6 +1,6 @@
 # Cloud Sync architecture
 
-Optional backup and sync of the library to the user's own Google Drive or Dropbox, layered on unchanged local saving.
+Optional backup and sync of the library in Google Drive, Dropbox or a private GitHub repository. Local saving works independently.
 Decisions: [docs/handoff/cloud-save/decisions.md](../handoff/cloud-save/decisions.md). Research:
 [docs/research/2026-11-22-storage-sync/](../research/2026-11-22-storage-sync/README.md). Policy: PLAN.md D34.
 
@@ -8,18 +8,21 @@ Decisions: [docs/handoff/cloud-save/decisions.md](../handoff/cloud-save/decision
 
 | Path                              | Role                                                                                                                                                                                                      |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app/src/lib/sync/connection.ts`  | The only sync code in the startup bundle: loads `client.ts` after first paint for a connected device or a returning sign-in; deletes sync data with Delete local work; Studio hooks                       |
-| `app/src/lib/sync/client.ts`      | Connection, one syncing tab per browser (Web Lock `pixeldoll-sync`, BroadcastChannel `pixeldoll:sync`), triggers (open, visible, 3 s after a save, online, 60 s while visible), Settings actions          |
+| `app/src/lib/sync/connection.ts`  | Startup hook: loads `client.ts` after first paint for a connected device or a returning sign-in; deletes sync data with Delete local work; Studio hooks                       |
+| `app/src/lib/sync/client.ts`      | Connection, one syncing tab per browser (Web Lock `pixeldoll-sync`, BroadcastChannel `pixeldoll:sync`), triggers (open, online, foreground, 5 s after an edit with a 30 s cap, 1/2/5 min foreground polling), Settings actions          |
 | `app/src/lib/sync/core/engine.ts` | Pull, reconcile, push; revisions, item objects, ZIP packs, repair, status                                                                                                                                 |
 | `app/src/lib/sync/core/merge.ts`  | Three-way merge: objects per key, keyed arrays per id with atomic elements, conflicts keep side A live                                                                                                    |
 | `app/src/lib/sync/core/store.ts`  | IndexedDB `pixeldoll-sync` (`kv`, `revs`, `objects`)                                                                                                                                                      |
 | `app/src/lib/sync/pixeldoll.ts`   | The only PixelDoll-specific file: which records sync, stripped fields, artwork refs and pixel-hash verification, writes through `editIdleCharacter`, manifest checks, merge policy                        |
-| `app/src/lib/sync/providers/`     | `list/get/put/del/destroy` over Google Drive (`drive.file`, `PixelDoll` folder found by `appProperties`) and Dropbox (app folder); shared retry rules in `http.ts`; `sim.ts` for tests and folder imports |
-| `app/src/lib/sync/auth/`          | Full-page redirect with PKCE; Google exchange and refresh through the token endpoint; Dropbox offline refresh tokens                                                                                      |
+| `app/src/lib/sync/providers/`     | `list/get/put/del/destroy` over Google Drive (`drive.file`, `PixelDoll` folder found by `appProperties`) and Dropbox (app folder); shared retry rules in `http.ts`; `sim.ts` for tests and folder imports. GitHub uses a branch snapshot and atomic batches. |
+| `app/src/lib/sync/auth/`          | Full-page redirect with PKCE; Google exchange and refresh through the token endpoint; Dropbox offline refresh tokens, GitHub App grants with refresh rotation serialized across tabs                                                                                      |
 | `services/sync-token/`            | The D34 Cloudflare Worker: POST `/exchange`, `/refresh`, `/github/exchange`, `/github/refresh`. Origin allow-list, rate limiting and no storage or logs                                                   |
 
-`app/src/lib/sync/` imports nothing from `studio/` or the locales. The Studio sets `studioHooks` (connection.ts) so a
-remote change never overwrites a character open with unsaved edits, and reloads it after a write.
+The engine and providers are independent of Studio UI and its translations. The Studio sets `studioHooks` (connection.ts) so a
+remote change never overwrites a character open with unsaved edits in the syncing tab, and reloads it after a write.
+On hide, the leader schedules a best-effort flush and releases its leadership lock. A separate state lock serializes
+an in-flight flush and the next leader's sync. If a browser suspends a tab during an engine operation, another tab
+waits for the state lock until the suspended work resumes or the browser releases it.
 
 ## Remote layout
 
@@ -31,13 +34,21 @@ revs/<character>/<depth>.<rev>.<parents>.json.gz  one revision or deletion; the 
 devices/<device>.json                             this device's head per character; only this device writes it
 ```
 
-Every file is immutable or single-writer, so no compare-and-swap is needed. Push order: artwork, items, revisions, heads.
+Drive and Dropbox write artwork, items, revisions, then heads. A damaged record keeps its prior published head while
+other characters continue syncing. Deleting a personal cloud copy targets the Cloud Sync files in the destination.
+
+A GitHub team library uses these same paths under `pixeldoll-sync/` on an initialized private repository's default
+branch. A sync reads one branch snapshot and publishes the complete batch with a single fast-forward ref update.
+The provider checks that the repository is still private and the default branch is unchanged. Team readers pull a local
+copy, and publishing requires write access and a branch that accepts direct commits. GitHub history retains earlier
+library commits after removal. The Export window independently publishes a selected asset subtree or opens a pull
+request from a separate branch. GitHub receives the game export without the editable project and source cells. Both flows call GitHub from the browser with the GitHub App user grant.
 A revision is applied only after every cell it needs is downloaded and verified (pack SHA-256, then each cell's pixel hash).
 
 ## What syncs
 
-Studio characters (`rig-*`, origin `studio`) minus `creationSpec`, `moveRecovery`, `moveReviews`, `stateGeneration` and
-`savedAt`. Never jobs, drafts, flow records, settings or credentials. A character missing locally is a delete only while
+Studio characters (`rig-*`, origin `studio`) minus `creationSpec`, `moveRecovery`, `moveReviews`, `setupReceipt`,
+`stateGenerations`, `appearanceEdits`, and `savedAt`. Never jobs, drafts, flow records, settings or credentials. A character missing locally is a delete only while
 its Recently deleted entry exists; any other absence restores it from the cloud.
 
 ## Changing the manifest

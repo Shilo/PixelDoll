@@ -152,3 +152,22 @@ UI review of the client (by the UI specialist): tabs not connected now listen fo
 
 - **Decision:** defer OneDrive and the other optional providers. Prioritize reliable existing provider recovery and GitHub's distinct collaboration workflow.
 - **Reversal:** Reopen OneDrive for personal accounts when there is demand and the fake-backed flow can be validated by the owner. Reopen work-account support when Microsoft documents and verifies least-privilege AppFolder access. [Research](../../research/2026-11-29-cloud-sync/README.md)
+
+## 25. Retention and damaged backups (2026-11-29)
+
+- **Options:** prune old revisions automatically, rewrite Git history explicitly, or preserve history and offer a fresh destination when needed.
+- **Decision:** keep history. A missing or corrupt record stops publication of that character's new head and leaves valid characters free to sync. Delete cloud copy removes only recognized sync files. GitHub team libraries use a new private repository to start a smaller history.
+- **Growth estimate:** at 20 changed items a day and 15 KB of metadata per item, a year adds approximately 110 MB of item data before artwork packs and Git overhead. New unique artwork dominates: 1 MB a day adds about 365 MB a year. These are planning scenarios rather than a measured user average.
+- **Reversal:** revisit retention once measured reuse and growth show ordinary libraries approaching provider quotas or GitHub repository limits. Protect the current head and outstanding changes from every active device before any pruning. [Known issues](../../known-issues.md)
+
+## 26. Export content and GitHub sign-in (2026-11-29)
+
+- **Options:** send the full editable ZIP contents, publish the game files as a subtree, or send a single opaque archive.
+- **Decision:** publish the game files and leave the editable character in Download ZIP. The demo export was still sending individual source images after 44 successful paced blob uploads. Keeping the editable copy local also avoids publishing excluded source material. The export review names the selected repository and folder, rechecks visibility before writing, and shows per-file progress.
+- **Sign-in:** set up the GitHub grant in Cloud Sync Settings, then return to Export. Leave the grant available after disconnecting the library and offer Sign out of GitHub separately. This avoids persisting a prepared export across OAuth navigation and lets a personal backup coexist with GitHub exports.
+- **Reversal:** revisit an opt-in editable export only if teams need to share source outside team sync and can review its contents before publishing. Revisit the sign-in handoff if the extra Settings visit prevents people from completing their first export. [GitHub research](../../research/2026-11-29-cloud-sync/README.md)
+
+## 27. Keep detail translations off startup (2026-11-29)
+
+- **Decision:** keep one English catalog for the translation tooling. Vite puts Cloud Sync and GitHub detail copy in the Settings and Export load path. The title and attention label remain available as soon as the app starts.
+- **Reversal:** use a broader translation-loading policy if another feature needs the same split. The paired build at main merge-base `1366347dc` allows 2 KB over the main bootstrap measured with the same gzip tool. [Architecture](../../architecture/cloud-sync.md)

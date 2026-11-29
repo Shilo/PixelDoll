@@ -21,7 +21,13 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
 
 ## Cloud Sync
 
-Cloud Sync is visible to everyone. Until the owner registers the Google and Dropbox sign-ins
+- **GitHub team libraries use one active destination per browser profile.** A private initialized repository is required.
+  Branch rules that require pull requests prevent team writes. Export to GitHub can open a pull request for review.
+- **GitHub sync may take several minutes for large first uploads.** The browser stages the batch and sends each distinct
+  changed blob through GitHub's rate-limited API. Git history keeps old snapshots. To start a smaller history, use a
+  fresh private repository and keep the original available as long as collaborators need it.
+
+Cloud Sync is visible to everyone. Until the owner registers the Google, Dropbox and GitHub sign-ins
 (docs/handoff/cloud-save/owner-checklist.md), its Connect buttons say this version has no cloud sign-in set up yet.
 
 - **iPhone Home Screen sign-in is unproven.** The sign-in is a full-page redirect. Reports up to 2026 say it can land in

@@ -1,8 +1,18 @@
 # Cloud Sync: owner checklist
 
-Everything the team could do without you is done, tested and committed on `feat/cloud-save`. Cloud Sync is visible to everyone; its Connect buttons say sign-in is not set up yet until steps 8, 9 and 13 are done. These steps need a person. Every value is filled in; copy, don't decide. Everything is free: attach no billing account and no card anywhere.
+These steps require a person with the provider accounts. Use the review and current test results in [status.md](status.md) when deciding whether to start the release. Attach no billing account or payment card. Keep every secret and test token out of chat, Git, screenshots and logs.
 
-When done, tell the team "checklist done" with the four values from steps 8, 9 and 13 (all public). Never paste a secret or a refresh token in chat.
+Set these fields in `app/src/lib/sync/config.ts` after provider setup.
+
+| Field | Public value |
+| --- | --- |
+| `googleClientId` | Google Web client ID from step 8 |
+| `dropboxAppKey` | Dropbox App key from step 13 |
+| `githubClientId` | GitHub App client ID from GitHub App step 1 |
+| `githubAppSlug` | `pixeldoll-cloud-sync-by-shilo` |
+| `tokenEndpoint` | Worker URL from step 9, with no trailing slash |
+
+Add the Worker URL's origin to `connect-src` in `app/index.html`. The Worker is the only place for Google and GitHub client secrets.
 
 ## Release A
 
@@ -98,6 +108,30 @@ Keep the client secret window open for step 9; do not save it anywhere else.
 
 **14. Later:** when the app reaches 50 connected users, Dropbox asks for a production review; apply (free) within 2 weeks.
 
+## GitHub App
+
+Use [Developer settings → GitHub Apps → New GitHub App](https://github.com/settings/apps/new). Register it under the account that maintains PixelDoll.
+
+| Field                                          | Value                                                                         |
+| ---------------------------------------------- | ----------------------------------------------------------------------------- |
+| GitHub App name                                | `PixelDoll Cloud Sync by Shilo`                                               |
+| App slug in PixelDoll                          | `pixeldoll-cloud-sync-by-shilo`                                               |
+| Homepage URL                                   | `https://pixeldoll.app/`                                                      |
+| Callback URLs                                  | `https://pixeldoll.app/` and `http://localhost:5199/`                         |
+| Expire user authorization tokens               | Enabled                                                                       |
+| Request user authorization during installation | Off. PixelDoll opens sign-in separately.                                      |
+| Device flow and webhook                        | Off                                                                           |
+| Where can this GitHub App be installed?        | Any account                                                                   |
+| Repository permissions                         | Contents: Read and write. Metadata: Read-only. Pull requests: Read and write. |
+| Account and organization permissions           | None                                                                          |
+
+1. Copy the public client ID into `githubClientId` in `app/src/lib/sync/config.ts` and `GITHUB_CLIENT_ID` in `services/sync-token/wrangler.toml`. Confirm the displayed slug matches `githubAppSlug` in the app config.
+2. Generate one client secret in the GitHub App settings. From `services/sync-token/`, run `npx wrangler@4 secret put GITHUB_CLIENT_SECRET` and paste the secret only at the prompt.
+3. Install [the PixelDoll GitHub App](https://github.com/apps/pixeldoll-cloud-sync-by-shilo/installations/new) with **Only select repositories**. Create a private initialized library test repository `pixeldoll-cloud-sync-test` (add a README) and a separate private export test repository `pixeldoll-export-test`. Select both. Keep a third test repository unselected.
+4. For team writes, use direct fast-forward updates on the library repo's default branch. Add a second test account as collaborator. Test a read-only collaborator in an organization-owned test repo if available.
+5. For protected exports, use a branch requiring pull requests in a test repo where branch protection is available. Cloud Sync must never publish to the protected branch directly.
+6. Release the app update with **Manage connected apps** before updating a Worker previously serving the old Disconnect everywhere action. That older button depended on `/revoke`.
+
 ## Tests and release
 
 **15. Test accounts.** Use a spare Google account and a spare Dropbox account, never your own. After the team has put the values from steps 8, 9 and 13 in the app, from `app/` with nothing running on port 5199:
@@ -112,16 +146,18 @@ node scripts/sync-test-token.mjs dropbox
 
 Each prints a sign-in URL: open it in a private window, sign in with the spare account, then paste the address the browser lands on (an error page at localhost:5199 is expected). The token goes into the repo-root `.env`, never on screen.
 
-**16. Phones** (on https://pixeldoll.app, after the team ships the sign-in values):
+**16. Phones** (on https://pixeldoll.app, after the app build includes the public sign-in values):
 
 1. Install PixelDoll to the Home Screen on an iPhone (Share › Add to Home Screen), and on Android if available.
 2. In the installed app: Settings › Cloud Sync › Connect Google Drive, sign in with the spare account. Note whether you came back to the installed app or ended up in Safari.
-3. Make a copy of the demo character on the desktop (connected to the same account). Within a minute it should appear on the phone.
+3. Make a copy of the demo character on the desktop (connected to the same account). Bring the phone app to the foreground to check immediately, or wait for its next foreground sync.
 4. Rename it on the phone; check the desktop.
 5. Repeat 2 to 4 with Dropbox (disconnect Google first).
 6. Write what failed in `docs/handoff/cloud-save/phone-test.md`, or tell the team.
 
-**17. Merge** the fix rounds the team prepares from the phone tests, then the final release.
+**17. Verify GitHub on desktop and phone.** Connect GitHub from Settings › Cloud Sync. Confirm the unselected private repository stays absent. Join the same library on two browsers, copy the demo into one, and rename it on the other. Try read-only access, revoke the grant under GitHub Settings → Applications → Authorized GitHub Apps, and reconnect. Export a sprite to a folder containing only test files. Confirm a neighboring file survives, the protected target offers a pull request, and its branch does not advance. Add a branch named `release/sprites` and check that it appears and can be read in Export. Confirm GitHub and Worker responses are available across browser origins where applicable. Keep real sign-in activity confined to the test repositories.
+
+**18. Owner release.** Review any fix rounds and the final release. Never test against a production library before the test repos pass.
 
 ## Before the final release
 

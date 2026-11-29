@@ -26,7 +26,7 @@ PixelLab returns one composited image per call and has no layers. PixelDoll turn
 
 ## Operating Context
 
-- Hosted on GitHub Pages at https://pixeldoll.app/ and installable as a PWA. The browser calls the PixelLab REST v2 API directly; there is no backend except optional Cloud Sync's stateless Google sign-in helper (D34), which stores and logs nothing.
+- Hosted on GitHub Pages at https://pixeldoll.app/ and installable as a PWA. The browser calls the PixelLab REST v2 API directly; there is no backend except Cloud Sync's stateless Google and GitHub sign-in helper (D34), which stores and logs nothing.
 - Core journey: choose a character (or the bundled demo), customize it (Preview, Top-down and Side-scroller views), dress and recolor in the Wardrobe, add moves, review item quality, then Export or Share.
 - Generations cost the user real PixelLab credits. Costs, retries and fallbacks are disclosed at the point of decision and paid requests are never resent automatically.
 - Users take the output into their own engine; exports must render pixel-identical to PixelDoll's compositor (verified in Godot, Phaser and Aseprite).

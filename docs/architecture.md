@@ -25,7 +25,7 @@ Evidence tags: **[S1]–[S4]** live spikes, **[M1]–[M5]** mockup reports, **[R
 4. **Correct engine output**: Godot 4.7 and Phaser 3.80/3.90/4.1 render pixel-identical to PixelDoll's compositor ([current evidence](testing/cross-engine-api-contract-2026-11-12.md));
    Unity has native Editor, standalone player and GPU checks ([evidence](testing/cross-engine-api-contract-2026-11-12.md)).
 5. **Fully client-side** on GitHub Pages; the browser calls `https://api.pixellab.ai/v2` with the user's key [D1]. Optional
-   Cloud Sync adds one stateless Google token endpoint (services/sync-token) and talks to Google Drive and Dropbox directly
+   Cloud Sync uses one stateless token endpoint (services/sync-token) for Google and GitHub sign-in. The browser sends files directly to Google Drive, Dropbox or GitHub
    [D34]; see [architecture/cloud-sync.md](architecture/cloud-sync.md).
 
 **Non-goals (v1)**: layers from character states; body-shape axis (one base per project, items bound by `baseHash`); bones/IK at runtime (skeletons are a *generation* tool, not an export feature); semi-transparent VFX; backend.
