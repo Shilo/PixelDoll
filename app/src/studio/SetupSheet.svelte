@@ -5,10 +5,16 @@
 	import { setupPeekPlan } from './apiPlans.ts';
 	import Sprite from './Sprite.svelte';
 	import { formDrafts } from './formDrafts.ts';
-	import { setupPlan, rigReady, type SetupPlan } from '../lib/rig/setup.ts';
+	import { setupPlan, setupStandingChoices, rigReady, type SetupPlan } from '../lib/rig/setup.ts';
 	import * as db from '../lib/store/db.ts';
 	import type { StoredProject } from '../lib/store/project.ts';
-	import { SETUP_STEPS, setupGens, setupRegistrationStuck, setupResumeGens } from './setup.ts';
+	import {
+		SETUP_STEPS,
+		setupGens,
+		setupInputs,
+		setupRegistrationStuck,
+		setupResumeGens
+	} from './setup.ts';
 	import { freshSeed } from './characterConfig.ts';
 	import {
 		ui,
@@ -31,10 +37,12 @@
 	import { moveName, setupWarningNote } from './model.ts';
 	import { displayMessage, errorMessage } from '../lib/i18n.ts';
 	import type { Message } from '../lib/message.ts';
+	import { errorKey } from '../lib/message.ts';
 	import { displayNestedMessage } from './nestedMessage.ts';
 	import { formatNumber, getLocale, t } from 'svelte-whisper';
 	import ProblemNotice from './ProblemNotice.svelte';
 	import { cameraMessage } from '../lib/store/generation.ts';
+	import { characterLooks } from './appearanceDescription.ts';
 	const m = $derived(store.project?.manifest);
 	const camera = $derived(
 		m?.rig.view && getLocale() !== 'en' ? cameraMessage(m.rig.view) : undefined
@@ -126,18 +134,35 @@
 	}
 	const step = $derived(SETUP_STEPS.findIndex((s) => s.id === settingUp.progress?.step));
 	const preview = $derived(plan?.rest.south ?? (plan && Object.values(plan.rest)[0]) ?? null);
+	const references = $derived(store.project && setupStandingChoices(store.project));
+	let failedReference = $state(draft?.failedReference);
+	const alternateChoices = $derived(
+		references?.choices.filter(({ id }) => id !== failedReference) ?? []
+	);
+	const chooseStanding = $derived(
+		(!!failedReference || !references?.canonical) && !!alternateChoices.length && !plan?.reconnect
+	);
+	const jointFailure = $derived(errorKey(settingUp.error) === 'setup.errors.jointsMissing');
+	const canChangeStanding = $derived(
+		jointFailure &&
+			!!references?.needsReference &&
+			references.choices.some(({ id }) => id !== settingUp.spec?.restAnim)
+	);
 	$effect(() => {
 		const p = store.project,
-			selected = restAnim,
+			selected = references?.canonical && !failedReference ? '' : restAnim,
 			id = doc.id;
 		let stale = false;
+		plan = null;
+		error = '';
 		void db
 			.get<StoredProject>('projects', id)
 			.then((r) => {
 				if (stale) return;
 				rec = r ?? null;
 				saved = r?.character?.looks;
-				if (saved && !typed) looks = saved;
+				if (!typed && r) looks = characterLooks(r) ?? '';
+				if (failedReference && !selected) return null;
 				// A rig that already holds its poses is only connected again (savedSetupPlan).
 				return p
 					? setupPlan(
@@ -166,8 +191,10 @@
 			stale = true;
 		};
 	});
-	function go() {
-		if (!m || !plan || !looks.trim()) return;
+	let submitting = $state(false);
+	async function go() {
+		if (!m || !plan || !looks.trim() || submitting) return;
+		const reviewed = plan;
 		const spec = {
 			projectId: doc.id,
 			baseHash: m.rig.baseHash,
@@ -175,12 +202,27 @@
 			looks: looks.trim(),
 			seed: 1 + Math.floor(Math.random() * 2_000_000)
 		};
-		formDrafts.setup = { projectId: doc.id, looks, restAnim };
-		withKey(() => {
-			if (!setupBusy()) formDrafts.setup = undefined;
-			void startSetup(spec);
-			ui.sheet = 'setup';
-		}); // refused (a resumed setup runs): keep the choices
+		submitting = true;
+		try {
+			const inputs = await setupInputs(reviewed);
+			if (
+				plan !== reviewed ||
+				spec.projectId !== doc.id ||
+				ui.sheet !== 'setup' ||
+				spec.looks !== looks.trim()
+			)
+				return;
+			formDrafts.setup = { projectId: doc.id, looks, restAnim, failedReference };
+			withKey(() => {
+				if (!setupBusy()) formDrafts.setup = undefined;
+				void startSetup({ ...spec, inputs });
+				ui.sheet = 'setup';
+			}); // refused (a resumed setup runs): keep the choices
+		} catch (failure) {
+			error = errorMessage(failure);
+		} finally {
+			submitting = false;
+		}
 	}
 </script>
 
@@ -228,7 +270,7 @@
 			aria-haspopup="dialog"
 			data-trail="setup.appearance"
 			onclick={() => {
-				formDrafts.setup = { projectId: doc.id, looks, restAnim };
+				formDrafts.setup = { projectId: doc.id, looks, restAnim, failedReference };
 				openAppearance(doc.id, undefined, 'setup');
 			}}>{t('appearance.action')}</button
 		>
@@ -283,22 +325,32 @@
 				? t('setup.cameraSaved', { view: camera ? displayMessage(camera) : m.rig.view })
 				: t('setup.cameraDefault')}
 		</p>
-		{#if preview}<div class="setup-preview">
+		{#if preview && !chooseStanding}<div class="setup-preview">
+				<span class="label">{t('setup.standingReference')}</span>
 				<Sprite img={preview} k={3} limit={192} label={t('setup.previewLabel')} />
 			</div>{/if}
-		{#if m}<label class="field"
+		{#if chooseStanding}<label class="field"
 				><span class="label">{t('setup.standingReference')}</span><select
 					class="bu-input input"
-					bind:value={restAnim}
-					disabled={plan?.fixedRest}
-					><option value="">{t('setup.chooseAutomatically')}</option
-					>{#each m.rig.animations as a (a.id)}<option value={a.id}
+					value={restAnim}
+					onchange={(event) => {
+						plan = null;
+						restAnim = event.currentTarget.value;
+					}}
+					><option value="" disabled>{t('setup.errors.chooseReference')}</option
+					>{#each alternateChoices as a (a.id)}<option value={a.id}
 							>{displayMove(a.id, moveRefs)}</option
 						>{/each}</select
-				><span class="faint small"
-					>{plan?.fixedRest ? t('setup.fixedRest') : t('setup.chooseRest')}</span
-				></label
+				><span class="faint small">{t('setup.chooseRest')}</span></label
 			>{/if}
+		{#if chooseStanding && plan}
+			<div class="setup-reference-views">
+				{#each m?.rig.directions ?? [] as { id } (id)}
+					{@const image = plan.rest[id]}
+					{#if image}<Sprite img={image} k={2} limit={64} label={displayDirection(id)} />{/if}
+				{/each}
+			</div>
+		{/if}
 		<label class="field"
 			><span class="label">{t('setup.appearance')}</span><textarea
 				class="bu-input input"
@@ -346,7 +398,12 @@
 					)}</span
 				>
 			</p>{/each}
-		{#if error}<p class="bu-notice" data-size="compact" data-tone="warning" role="alert">
+		{#if error && !(chooseStanding && typeof error !== 'string' && error.key === 'setup.errors.chooseReference')}<p
+				class="bu-notice"
+				data-size="compact"
+				data-tone="warning"
+				role="alert"
+			>
 				<TriangleAlert size={16} /><span>{displayNestedMessage(error)}</span>
 			</p>{/if}
 		{#if busyElsewhere}<p class="bu-notice" data-size="compact" data-tone="neutral">
@@ -384,31 +441,44 @@
 					}}>{t('common.discard')}</button
 				>
 				<div class="recovery-options">
-					<span class="api-action"
-						><button
+					{#if canChangeStanding}<button
 							class="bu-action btn"
-							class:primary={stuck || resumeGens !== null}
-							data-variant={stuck || resumeGens !== null ? 'primary' : 'outline'}
-							data-trail="setup.retry"
-							onclick={() =>
-								settingUp.spec &&
-								withKey(
-									() =>
-										void startSetup({
-											...$state.snapshot(settingUp.spec!),
-											...(stuck ? { seed: freshSeed() } : {})
-										})
-								)}
-							>{#if stuck}{t('setup.newRegistration')}
-								<span class="cost">{t('moves.estimate', { gens: formatNumber(0.25) })}</span
-								>{:else}{t('setup.resume')}
-								<span class="cost"
-									>{t('moves.estimate', {
-										gens: resumeGens === null ? '–' : formatNumber(resumeGens)
-									})}</span
-								>{/if}</button
-						></span
-					>
+							data-variant="outline"
+							onclick={async () => {
+								const failed = settingUp.spec;
+								if (!failed || !(await dismissSetup())) return;
+								plan = null;
+								restAnim = '';
+								failedReference = failed.restAnim;
+								looks = failed.looks;
+								typed = true;
+							}}>{t('setup.changeStanding')}</button
+						>{/if}
+					{#if !jointFailure}<span class="api-action"
+							><button
+								class="bu-action btn"
+								class:primary={stuck || resumeGens !== null}
+								data-variant={stuck || resumeGens !== null ? 'primary' : 'outline'}
+								data-trail="setup.retry"
+								onclick={() =>
+									settingUp.spec &&
+									withKey(
+										() =>
+											void startSetup({
+												...$state.snapshot(settingUp.spec!),
+												...(stuck ? { seed: freshSeed() } : {})
+											})
+									)}
+								>{#if stuck}{t('setup.newRegistration')}
+									<span class="cost">{t('moves.estimate', { gens: formatNumber(0.25) })}</span
+									>{:else}{t('setup.resume')}
+									<span class="cost"
+										>{t('moves.estimate', {
+											gens: resumeGens === null ? '–' : formatNumber(resumeGens)
+										})}</span
+									>{/if}</button
+							></span
+						>{/if}
 				</div>
 			</div>
 		{:else if !active}<span class="foot-note">{t('setup.pixelsUnchanged')}</span>{#if ready}<button
@@ -421,7 +491,7 @@
 				><button
 					class="bu-action btn primary"
 					data-variant="primary"
-					disabled={!plan || !looks.trim() || busyElsewhere}
+					disabled={!plan || !looks.trim() || busyElsewhere || submitting}
 					data-trail="setup.start"
 					onclick={go}
 					>{t('setup.setUp')}
@@ -439,6 +509,12 @@
 </Sheet>
 
 <style>
+	.setup-reference-views {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 8px;
+	}
 	.setup-preview {
 		display: grid;
 		place-items: center;

@@ -65,6 +65,40 @@ async function source() {
 	).project;
 }
 
+test('setting up an import keeps the exact generated move poses, skeletons, and anchors', async () => {
+	const project = await source();
+	const { m, images } = { m: project.manifest, images: project.images };
+	const walk = m.rig.animations.find(({ id }) => id === 'walk')!;
+	const hash = m.items[0].layers[0].cells!.walk.south![0]!;
+	const requested = Array.from({ length: walk.cells }, () => pose(2));
+	const generated = {
+		route: 'skeleton-v3',
+		reference: hash,
+		referenceKeypoints: pose(),
+		motion: 'authored:walk',
+		keypoints: requested,
+		measured: requested.map(() => pose()),
+		provenance: []
+	} as const;
+	walk.sources = { south: { ...generated, provenance: [] } };
+	const anchors: [number, number][] = Array.from({ length: walk.cells }, () => [9, 11]);
+	m.rig.anchors = { hand_r: { walk: { south: anchors } } };
+	const skeleton = fromApi(pose(3), m.rig.cell);
+	const plan = await setupPlan(project);
+	expect(images.has(hash)).toBe(true);
+	expect(plan.frames.has(hash)).toBe(false);
+	const measurements = new Map([...plan.frames.keys()].map((key) => [key, pose()]));
+	const attached = await attachImportedRig(project, plan, measurements, [], {
+		skeletons: { 'walk/south/0': skeleton }
+	});
+	expect(attached.manifest.rig.animations.find(({ id }) => id === 'walk')?.sources?.south).toEqual(
+		generated
+	);
+	expect(attached.manifest.rig.anchors?.hand_r?.walk?.south).toEqual(anchors);
+	expect(attached.skeletons['walk/south/0']).toEqual(skeleton);
+	expect(attached.manifest.items[0].layers[0].cells).toEqual(m.items[0].layers[0].cells);
+});
+
 test('standing items bought before setup reuse their dressed references only for the exact registered standing body', async () => {
 	const project = await source(),
 		m = project.manifest,
@@ -613,7 +647,8 @@ test('rig repair can register a missing mirrored cardinal from measured standing
 	const repair = await setupPlan(project, 'default');
 	expect(repair.registrationDirections).toBe(4);
 	expect(repair.rest.west).toEqual(flipH(east));
-	expect(repair.frames.size).toBe(plan.frames.size + 1);
+	expect(repair.frames.size).toBe(plan.frames.size);
+	expect(repair.known?.get(hash)).toEqual(pose());
 	expect(repair.frames.has(await cellHash(repair.rest.west!))).toBe(false);
 });
 
@@ -633,7 +668,8 @@ test('rig repair keeps eight-view registration when measured mirrors fill the mi
 	expect(repair.registrationDirections).toBe(8);
 	for (const direction of ['west', 'north-west', 'south-west'] as const)
 		expect(repair.rest[direction]).toEqual(flipH(east));
-	expect(repair.frames.size).toBe(initial.frames.size);
+	expect(repair.frames.size).toBe(initial.frames.size - 1);
+	expect(repair.known?.get(hash)).toEqual(pose());
 });
 
 test('reload-safe setup never replaces a lost or failed paid request', async () => {

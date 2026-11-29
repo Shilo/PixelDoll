@@ -26,6 +26,7 @@ import { assignNewClipExportId } from '../lib/store/identity.ts';
 import { loadProject, type StoredProject } from '../lib/store/project.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { cellBlob, imagesOf, provOf, run } from './create.ts';
+import { characterLooks } from './appearanceDescription.ts';
 import { pendingStateName, stateCaptureNameIssue } from './moveActions.svelte.ts';
 import { fromApi, stateClipName } from '../lib/rig/poses.ts';
 import { moveLabel } from './model.ts';
@@ -77,6 +78,7 @@ export interface StateAttempt {
 		credential: string;
 		unqueued: number[];
 		parentId?: string;
+		parentLooks?: string;
 		reference?: { hash: string; width: number; height: number };
 	};
 }
@@ -662,6 +664,7 @@ async function beginState(prepared: PreparedState, token: string, riding: boolea
 		plan: fresh.plan
 	};
 	const seed = crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff;
+	const parentLooks = characterLooks(rec);
 	const requests = await stateRequests(
 		fresh.plan,
 		source,
@@ -669,7 +672,7 @@ async function beginState(prepared: PreparedState, token: string, riding: boolea
 		description,
 		seed,
 		reference,
-		rec.character?.looks
+		parentLooks
 	);
 	const blobs = new Map<string, Blob>();
 	if (requests.length > 1) {
@@ -683,7 +686,8 @@ async function beginState(prepared: PreparedState, token: string, riding: boolea
 			seed,
 			credential: await continuationCredential(attempt.token),
 			unqueued: requests.map((_, index) => index),
-			parentId: rec.character?.id,
+			parentId: rec.character?.id || undefined,
+			parentLooks,
 			reference:
 				hash && reference ? { hash, width: reference.width, height: reference.height } : undefined
 		};
@@ -694,7 +698,7 @@ async function beginState(prepared: PreparedState, token: string, riding: boolea
 		if (
 			!current ||
 			stableStringify(db.asLoaded(current)?.manifest) !== stableStringify(rec.manifest) ||
-			current.character?.id !== rec.character?.id ||
+			(current.character?.id || undefined) !== (rec.character?.id || undefined) ||
 			Object.hasOwn(current.moveReviews ?? {}, id)
 		)
 			throw changed();
@@ -744,7 +748,10 @@ async function prepareContinuation(projectId: string, token: string) {
 	const keyRevision = getKeyRevision();
 	if ((await continuationCredential(attempt.token)) !== saved.credential) throw originalAccount();
 	const source = stateGenerationSource(project, attempt.source);
-	if (source?.version !== attempt.sourceVersion || rec.character?.id !== saved.parentId)
+	if (
+		source?.version !== attempt.sourceVersion ||
+		(rec.character?.id || undefined) !== saved.parentId
+	)
 		throw changed();
 	const batches = stateContinuationBatches(attempt, await db.all<JobRec>('jobs'));
 	if (!batches) throw unfinished();
@@ -834,7 +841,7 @@ export function continueState(approved: StateContinuationQuote): Promise<StateRe
 			saved.description,
 			saved.seed,
 			reference,
-			rec.character?.looks
+			saved.parentLooks
 		);
 		return submitStateBatches(projectId, attempt, quote.keyRevision, requests, quote.missing);
 	});

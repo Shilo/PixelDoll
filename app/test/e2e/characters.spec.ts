@@ -2597,6 +2597,16 @@ test('device import roundtrip, duplicate copies, persistence and local deletion'
 	await expect(startingJoints).toHaveCount(0);
 	await expect(move.getByRole('button', { name: /^Generate / })).toBeEnabled();
 	await move.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.locator('.project-btn').click();
+	await currentCharacterAction(page, 'View and edit…');
+	const details = page.getByRole('dialog', { name: 'Imported one', exact: true });
+	await details.locator('summary').filter({ hasText: 'Existing appearance' }).click();
+	await details
+		.getByRole('textbox', { name: 'Existing appearance' })
+		.fill('A copper-haired adventurer');
+	await details.getByRole('button', { name: 'Save description' }).click();
+	await expect(details.getByRole('status').filter({ hasText: 'Description saved' })).toBeVisible();
+	await details.getByRole('button', { name: 'Close', exact: true }).click();
 	await reloadStudio(page);
 	await expect(page.locator('.project-btn')).toContainText('Imported one');
 	await importCopy('Imported two');
@@ -3205,6 +3215,7 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await page.getByRole('menuitem', { name: 'Set up character…', exact: true }).click();
 	const setup = page.getByRole('dialog', { name: 'Set up character', exact: true });
 	await expect(setup).toContainText('0.25 gens estimated');
+	await expect(setup.getByRole('combobox', { name: 'Standing reference' })).toHaveCount(0);
 	const appearance = setup.getByRole('textbox', { name: /Existing appearance/ });
 	await expect(appearance).toHaveValue('red hair, blue coat and boots');
 	await appearance.fill('bald, gray tunic, bare feet');

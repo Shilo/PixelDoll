@@ -5,7 +5,7 @@
 	let resume: {
 		id: string;
 		anim: string;
-		open: Record<'frame' | 'cost' | 'about', boolean>;
+		open: Record<'frame' | 'description' | 'cost' | 'about', boolean>;
 		disclosures: boolean[];
 		from: Tool | 'menu';
 	} | null = null;
@@ -26,7 +26,7 @@
 	import GenerationDetails from './GenerationDetails.svelte';
 	import ApiPeek from './ApiPeek.svelte';
 	import ReportButton from './ReportButton.svelte';
-	import { ui, doc, store, openProject } from './state.svelte.ts';
+	import { ui, doc, store, openProject, saveDescription } from './state.svelte.ts';
 	import { fixtureManifest, openSource } from '../lib/dress/project.ts';
 	import { ownItems, ownProvenance, recordedCost } from '../lib/store/generation.ts';
 	import { moveDirs } from '../lib/dress/dress.ts';
@@ -34,6 +34,7 @@
 	import { itemPreviewFrames, pixelSize } from './model.ts';
 	import { displayCost } from './displayCost.ts';
 	import { displayMove } from './displayMove.ts';
+	import { characterLooks } from './appearanceDescription.ts';
 	import { displayDirection } from './displayDirection.ts';
 	import { displayMessage, errorMessage } from '../lib/i18n.ts';
 	import { LocalizedError, type Message } from '../lib/message.ts';
@@ -96,7 +97,49 @@
 		clips.some((clip) => clip.key === scopeAnim) ? scopeAnim : (clips[0]?.key ?? '')
 	);
 	const editable = id.startsWith('rig-');
-	const open = $state(resumed?.open ?? { frame: false, cost: false, about: false });
+	const open = $state(
+		resumed?.open ?? { frame: false, description: false, cost: false, about: false }
+	);
+	let description = $state(''),
+		initialDescription = $state<string>(),
+		descriptionError = $state.raw<Message | string>(''),
+		descriptionSaved = $state(false),
+		savingDescription = $state(false);
+	$effect(() => {
+		if (!editable || !open.description) return;
+		let current = true;
+		void db.get<StoredProject>('projects', id).then(
+			(rec) => {
+				if (!current || initialDescription !== undefined) return;
+				if (!rec) {
+					descriptionError = { key: 'detailsSheet.notSaved' };
+					return;
+				}
+				initialDescription = description = characterLooks(rec) ?? '';
+			},
+			(failure: unknown) => {
+				if (current) descriptionError = errorMessage(failure);
+			}
+		);
+		return () => {
+			current = false;
+		};
+	});
+	async function saveAppearance() {
+		if (savingDescription || initialDescription === undefined) return;
+		const text = description.trim();
+		savingDescription = true;
+		descriptionError = '';
+		try {
+			await saveDescription(id, text);
+			initialDescription = text;
+			descriptionSaved = text === description.trim();
+		} catch (failure) {
+			descriptionError = errorMessage(failure);
+		} finally {
+			savingDescription = false;
+		}
+	}
 	let body = $state<HTMLElement>();
 	// Coming back reopens the disclosures inside the sections and puts the keyboard on the control that left.
 	$effect(() => {
@@ -289,6 +332,36 @@
 							</div>{:else}<p class="muted small">{t('characterWindow.frameLocked')}</p>{/if}
 					</div>
 				</WindowSection>
+				{#if editable}<WindowSection label={t('setup.appearance')} bind:open={open.description}>
+						<div class="window-body">
+							<label class="field">
+								<span class="faint small">{t('setup.appearanceSaveHelp')}</span>
+								<textarea
+									class="bu-input input"
+									rows="3"
+									maxlength="2000"
+									aria-label={t('setup.appearance')}
+									placeholder={t('setup.appearancePlaceholder')}
+									disabled={initialDescription === undefined}
+									bind:value={description}
+									oninput={() => (descriptionSaved = false)}></textarea>
+							</label>
+							<button
+								class="bu-action btn"
+								data-variant="outline"
+								onclick={saveAppearance}
+								disabled={savingDescription ||
+									!description.trim() ||
+									description.trim() === initialDescription}>{t('setup.saveDescription')}</button
+							>
+							{#if descriptionSaved}<p class="faint small" role="status">
+									{t('setup.descriptionSaved')}
+								</p>{/if}
+							{#if descriptionError}<p class="bu-notice" data-tone="warning" role="alert">
+									{displayMessage(descriptionError)}
+								</p>{/if}
+						</div>
+					</WindowSection>{/if}
 				<WindowSection
 					label={t('characterWindow.costSection')}
 					state={withItems ? { text: withItems, tone: 'neutral' } : undefined}

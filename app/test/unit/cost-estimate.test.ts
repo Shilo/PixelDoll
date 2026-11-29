@@ -23,7 +23,7 @@ import {
 } from '../../src/studio/movePricing.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { poseCallGens, poseGensFor } from '../../src/lib/rig/clips.ts';
-import { padOf, planAnchoredMove, planGens, planItem } from '../../src/lib/items/items.ts';
+import { planAnchoredMove, planGens } from '../../src/lib/items/items.ts';
 import { DEFAULT_MOVE, type DirectionName, type RigDirection } from '../../src/lib/rig/rig.ts';
 import type { Item, Manifest, Provenance, Sha256 } from '../../src/lib/store/manifest.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
@@ -651,41 +651,17 @@ describe('cost estimate', () => {
 		}
 	});
 
-	test('the demo with an added Idle: setup, then a remade design fitted to every move', () => {
+	test('the demo budgets Idle starting checks and fitting without adding full setup', () => {
 		const m = demoFixture();
 		const c = characterOf('fixture:s2', m, defaults);
 		const r = characterCost(c, { ...seedInputs(c), moves: 3, retries: 0 });
 		expect(r.move(2)).toMatchObject({ id: 'idle', frames: 8, added: true });
-		// The demo has no standing joints, so a new move starts with rig setup (setupPlan): registration plus one joint
-		// check per distinct body frame in the three drawn views, 8 walk and 6 cross-punch frames each.
-		expect(r.setup.toGo).toBeCloseTo(0.25 + 0.1 * (3 * 8 + 3 * 6));
-		// Idle: an authored Skeleton V3 render (3) plus eight joint checks, in three views.
-		expect(r.moves.toGo).toBeCloseTo(3 * (poseCallGens(8) + 8 * 0.1));
-		for (let i = 0; i < c.items.length; i++) {
-			const item = c.items[i];
-			const slot = m.slots.find((s) => s.id === item.item.slot)!;
-			// The Studio's new-item planner: one dress call for three views at 64 px, or at 96 px for the held sword.
-			const pad = padOf(slot, 'skel', m.rig.cell);
-			const plan = planItem(
-				{
-					...m.rig,
-					rest: Object.fromEntries(
-						['south', 'east', 'north'].map((d) => [d, { image: hash(1), keypoints: joints() }])
-					)
-				},
-				{
-					anims: ['walk'],
-					dirs: ['south', 'east', 'north'],
-					method: 'skel',
-					key: 'green',
-					slot: slot.id,
-					slotConfig: slot
-				}
-			).filter((call) => call.kind === 'dress');
-			expect(planGens(plan, { w: 64 + 2 * pad, h: 64 + 2 * pad })).toBe(10);
-			// Then posed on each of the three moves in each view: 8, 6 and 8 frames are one 3-gen call.
-			expect(r.item(i)).toMatchObject({ remake: true, toGo: 10 + 3 * 3 * 3 });
-		}
+		expect(r.setup.toGo).toBe(0);
+		// Idle: an authored Skeleton V3 render plus eight output joint checks and one starting check per drawn view.
+		expect(r.moves.toGo).toBeCloseTo(3 * (poseCallGens(8) + 9 * 0.1));
+		// Without standing joints, a remade item uses a design call and an anchored call per move and drawn view.
+		for (let i = 0; i < c.items.length; i++)
+			expect(r.item(i)).toMatchObject({ remake: true, toGo: 10 + 3 * 3 * 10 });
 	});
 
 	test('a demo copy keeps its free baseline after paid work', () => {
@@ -777,7 +753,8 @@ describe('cost estimate', () => {
 		expect(characterCost(c, firstPass(seedInputs(c))).item(0).toGo).toBe(0);
 		const unmirrored = { ...firstPass(seedInputs(c)), directions: FOUR };
 		// West is now drawn: its body and its coat fit are new work, though east's frames would mirror into it.
-		expect(characterCost(c, unmirrored).item(0).toGo).toBeCloseTo(poseGensFor(8));
+		// The quote uses anchored fitting for West until a drawn standing pose with joints exists there.
+		expect(characterCost(c, unmirrored).item(0).toGo).toBeCloseTo(10);
 	});
 
 	test('added States keep a saved managed route', () => {

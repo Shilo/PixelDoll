@@ -53,7 +53,6 @@ import {
 	roomShort,
 	roundedFrame,
 	standingRoom,
-	standingViews,
 	type FrameChange
 } from '../lib/rig/reframe.ts';
 import { defaultCharacterExportId, itemContent, retainMoveChoices } from '../lib/store/identity.ts';
@@ -136,8 +135,10 @@ import {
 	type Provenance
 } from '../lib/store/manifest.ts';
 import { baseClothesIn, basePrompt, looksOf, moveName, withoutBaseBody } from './model.ts';
+import { moveLooks } from './appearanceDescription.ts';
 import {
 	moveReferenceView,
+	moveStartImages,
 	moveSourceFitsGeometry,
 	moveSourceMatches,
 	resolveMoveSource,
@@ -1835,6 +1836,10 @@ export interface MoveSpec {
 	approvedDirs?: DirectionName[];
 	/** Starting joint checks included in the reviewed body price, by facing. */
 	approvedStartChecks?: DirectionName[];
+	/** Saved starting images bound to the approved quote. Uploads travel with their own pixels. */
+	approvedStartImages?: Partial<Record<DirectionName, Sha256>>;
+	/** Description frozen with the request so a later edit cannot change a resumed render. */
+	appearance?: string;
 	itemMethod?: 'grid' | 'anchor' | 'sheet';
 	/** The sheet route's measured crop cell (itemSheetWindows), priced and reviewed with the offer. */
 	itemSheet?: { w: number; h: number };
@@ -1952,8 +1957,6 @@ export const MOVE_STEPS = [
 	{ id: 'save', label: message('create.moveSteps.save') },
 	{ id: 'items', label: message('create.moveSteps.items') }
 ];
-export const moveLooks = (rec: Pick<StoredProject, 'manifest' | 'character'>) =>
-	rec.character?.looks?.trim() ? rec.character.looks : rec.manifest.name || 'the character';
 /** Why a move can't take this id: Default is every character's standing views, never generated or replaced. */
 export const reservedMove = (id: string, existingMove = false) =>
 	id === DEFAULT_MOVE || (id === 'standing' && !existingMove)
@@ -1971,6 +1974,34 @@ function approvedMoveDirections(m: Manifest, spec: MoveSpec): DirectionName[] {
 			'create.errors.moveDirectionsChanged'
 		);
 	return dirs;
+}
+
+const approvedMoveStartMatches = (
+	m: Manifest,
+	spec: MoveSpec,
+	directions: readonly DirectionName[]
+) =>
+	directions.every(
+		(direction) =>
+			!spec.approvedStartImages ||
+			moveReferenceView(m, spec, direction)?.image === spec.approvedStartImages[direction]
+	);
+
+/** If an interrupted purchase never bound the source artwork, a reconstructed render may have a different request identity. */
+function unboundMoveRender(spec: MoveSpec): boolean {
+	return !!(
+		!spec.approvedStartImages &&
+		spec.activityScope &&
+		spec.approvedStartChecks?.some((dir) => !spec.animation?.references?.[dir]?.start) &&
+		queue
+			.snapshot()
+			.jobs.some(
+				(job) =>
+					job.activityScope === spec.activityScope &&
+					job.endpoint === '/animate-with-skeleton-v3' &&
+					job.requestStarted !== false
+			)
+	);
 }
 interface BodyPaletteStats {
 	directions: DirectionName[];
@@ -2335,7 +2366,13 @@ async function inspectMeasurementRecovery(
 		remainingOutliers: 0,
 		changedFrames: 0
 	};
-	for (const d of moveDirections(rec.manifest, spec.dirs)) {
+	const directions = moveDirections(rec.manifest, spec.dirs);
+	if (unboundMoveRender(spec) || !approvedMoveStartMatches(rec.manifest, spec, directions))
+		throw new RecoveryUnavailable(
+			'The selected starting frame changed.',
+			'moveSheet.startFrom.changed'
+		);
+	for (const d of directions) {
 		const rest = moveReferenceView(rec.manifest, spec, d);
 		if (!rest)
 			throw new LocalizedError(
@@ -2432,7 +2469,7 @@ async function inspectMeasurementRecovery(
 		if (keypoints)
 			keypoints = movePoseEndpoints(
 				sampleMovePoses(keypoints, framesRequested, spec.action, spec.animation?.loop),
-				startPoints
+				start ? startPoints : undefined
 			);
 		for (
 			let attempt = 0;
@@ -2447,7 +2484,7 @@ async function inspectMeasurementRecovery(
 							first,
 							rest: startPoints ?? rest.keypoints,
 							keypoints: keypoints!,
-							description: moveLooks(rec),
+							description: moveLooks(rec, spec),
 							action: bodyAction(spec),
 							dir: d,
 							seed: viewSeed(spec, d, 'render')! + attempt * 7919,
@@ -2848,6 +2885,7 @@ export function skeletonMoveReview(
 		)
 			return;
 		review.approvedStartChecks = dirsToCheckStart(manifest, { ...review, dirs });
+		review.approvedStartImages = moveStartImages(manifest, review, dirs);
 		const estimate = moveEstimate(manifest, review);
 		const tier = moveMinimumTier(manifest, review);
 		if (Number.isFinite(estimate.gens) && estimate.gens > 0)
@@ -3210,7 +3248,17 @@ async function addMoveUnlocked(
 		}
 	}
 	if (!spec.itemsOnly) {
-		const warning = blockingIssues(movePreflightWarnings(loaded, spec), spec.acceptedWarnings)[0];
+		const dirs = approvedMoveDirections(rec.manifest, spec);
+		if (unboundMoveRender(spec) || !approvedMoveStartMatches(rec.manifest, spec, dirs))
+			throw new LocalizedError(
+				'The selected starting frame changed.',
+				'moveSheet.startFrom.changed'
+			);
+		const uploads = await moveStartUploads(rec.manifest, spec);
+		const warning = blockingIssues(
+			movePreflightWarnings(loaded, spec, uploads),
+			spec.acceptedWarnings
+		)[0];
 		if (warning) throw warning;
 	}
 	const assertReview = (m: Manifest) => {
@@ -3707,7 +3755,7 @@ export function nativeMoveRequest(
 		: routes.animatePixminimax({
 				...body,
 				description: `${motion.slice(0, 900)}${guard}`,
-				subject_description: rec.character?.looks.trim().slice(0, 300) || 'the character',
+				subject_description: moveLooks(rec, spec).slice(0, 300),
 				...(!reference?.start
 					? {
 							initial_pose: spec.startFrom
@@ -3762,10 +3810,11 @@ function requireMoveStartJoints(
 	direction: DirectionName
 ): Keypoint[] {
 	if (!points || !hasAll(points))
-		throw new LocalizedError(
+		throw new PaidStepError(
 			'No usable pose was found in the start frame.',
 			'moveSheet.referencePoseInvalid',
-			{ direction }
+			{ direction: viewName(direction) },
+			{ step: 'start-joints', failure: 'joints' }
 		);
 	return points;
 }
@@ -3799,18 +3848,44 @@ function sampleMovePoses(
 /** App-side checks that warn before a body move is bought. Each returns a PreflightWarning the user can explicitly generate
  *  past (MoveSheet shows it and offers Generate move anyway). Requests PixelLab would refuse, missing data and saved-data corruption
  *  stay hard stops instead: bodyMoveIssue, partialMoveFrameIssue, reservedMove and addMove's prerequisites. */
-const MOVE_PREFLIGHT: ((p: Project, spec: MoveSpec) => PreflightWarning | undefined)[] = [
-	frameRoomWarning
-];
-export const movePreflightWarnings = (p: Project, spec: MoveSpec): PreflightWarning[] =>
-	MOVE_PREFLIGHT.flatMap((check) => check(p, spec) ?? []);
+export const movePreflightWarnings = (
+	p: Project,
+	spec: MoveSpec,
+	uploads?: ReadonlyMap<DirectionName, Img>
+): PreflightWarning[] => {
+	const warning = frameRoomWarning(p, spec, uploads);
+	return warning ? [warning] : [];
+};
+
+export async function moveStartUploads(
+	manifest: Manifest,
+	spec: Pick<MoveSpec, 'animation' | 'dirs'>
+): Promise<Map<DirectionName, Img>> {
+	const views = await Promise.all(
+		moveDirections(manifest, spec.dirs).map(async (direction) => {
+			const reference = spec.animation?.references?.[direction];
+			const image = await moveReferenceImage(reference, 'start', manifest.rig.cell);
+			return image ? [[direction, image] as const] : [];
+		})
+	);
+	return new Map(views.flat());
+}
 /** A body move from standing views with less room than a move reaches (lib/rig/reframe.ts moveReach) may step past the
  *  frame and stop after paying. MoveSheet offers Make room (free, Adjust frame) or Generate move anyway. */
-export function frameRoomWarning(p: Project, spec: MoveSpec): PreflightWarning | undefined {
+export function frameRoomWarning(
+	p: Project,
+	spec: MoveSpec,
+	uploads?: ReadonlyMap<DirectionName, Img>
+): PreflightWarning | undefined {
 	if (spec.itemsOnly) return undefined;
 	const m = p.manifest,
 		frame = m.rig.cell.w,
-		room = standingRoom(standingViews(m, p.images), frame);
+		views = moveDirections(m, spec.dirs).flatMap((direction) => {
+			const source = moveReferenceView(m, spec, direction);
+			const image = uploads?.get(direction) ?? (source && p.images.get(source.image));
+			return image ? [image] : [];
+		}),
+		room = standingRoom(views, frame);
 	if (!room || !roomShort(room)) return undefined;
 	return new PreflightWarning(
 		'frame-room-move',
@@ -3892,7 +3967,7 @@ async function bodyClip(
 			nativeStart: startImage,
 			restKps,
 			keypoints: [],
-			looks: moveLooks(rec),
+			looks: moveLooks(rec, spec),
 			seed: spec.seed,
 			name: m.name,
 			tick,
@@ -3966,7 +4041,7 @@ async function bodyClip(
 	}
 	keypoints = movePoseEndpoints(
 		sampleMovePoses(keypoints, n, spec.action, spec.animation?.loop),
-		start?.keypoints
+		startImage ? start?.keypoints : undefined
 	);
 	return {
 		d,
@@ -3982,7 +4057,7 @@ async function bodyClip(
 			restKps,
 			keypoints,
 			authored: !!authored,
-			looks: moveLooks(rec),
+			looks: moveLooks(rec, spec),
 			seed: viewSeed(spec, d, 'render')!,
 			name: m.name,
 			tick,
@@ -4213,7 +4288,7 @@ function unpaidGens({ rec, spec, model, authored, n }: BodyClipPlan, e: Unpaid):
 /** The seed a view's failed step takes for a re-roll: the motion source, or only the body render on a kept motion. */
 function rerollStep(plan: BodyClipPlan, error: PaidStepError): 'motion' | 'render' | undefined {
 	const { step } = error.paid;
-	if (step === '/estimate-skeleton') return undefined; // a joint check is deterministic: re-rolling cannot change it
+	if (step === '/estimate-skeleton' || step === 'start-joints') return undefined; // a joint check is deterministic: re-rolling cannot change it
 	if (plan.model !== 'skeleton-v3') return 'motion';
 	return step === 'render' || step === '/animate-with-skeleton-v3' ? 'render' : 'motion';
 }
@@ -4317,6 +4392,8 @@ async function makeRoomOption(
 		spec.startFrom = source;
 	}
 	if (bodyMoveIssue(record.manifest, spec)) return undefined;
+	if (spec.approvedStartImages)
+		spec.approvedStartImages = moveStartImages(record.manifest, spec, dirs);
 	const next = bodyClipPlan(
 		record,
 		{ manifest: record.manifest, images: new Map([...project.images, ...newImages]) },
@@ -4417,7 +4494,12 @@ export async function reviewMoveResults(
 		return undefined;
 	const dirs = approvedMoveDirections(m, spec) as Direction[],
 		plan = bodyClipPlan(rec, project, resumeSpec(spec));
-	if (dirs.some((direction) => !moveReferenceView(m, spec, direction))) return;
+	if (
+		dirs.some((direction) => !moveReferenceView(m, spec, direction)) ||
+		unboundMoveRender(spec) ||
+		!approvedMoveStartMatches(m, spec, dirs)
+	)
+		return;
 	const replay = (candidate: MoveSpec) =>
 		Promise.all(dirs.map((d) => replayView({ ...plan, spec: candidate }, d)));
 	const total = (views: ReplayedView[]) => +views.reduce((sum, v) => sum + v.gens, 0).toFixed(2);
@@ -4653,9 +4735,10 @@ async function addBodyClip(
 						moveReferenceView(m, spec, direction)?.image
 				);
 	if (
-		spec.startFrom &&
-		(!moveSourceFitsGeometry(m, spec.startFrom) ||
-			(!recovery && !moveSourceMatches(m, spec.startFrom, dirs)))
+		!approvedMoveStartMatches(m, spec, dirs) ||
+		(spec.startFrom &&
+			(!moveSourceFitsGeometry(m, spec.startFrom) ||
+				(!recovery && !moveSourceMatches(m, spec.startFrom, dirs))))
 	)
 		throw new LocalizedError(
 			'The selected starting frame changed. Choose the source again. No generation was requested.',

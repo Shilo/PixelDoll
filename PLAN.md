@@ -254,6 +254,12 @@ animation, quality retry, or substitute static item is introduced.
 
 ## Advanced move generation
 
+Full character setup is optional for Moves and States. Setup uses the saved Standing artwork by default and offers another
+reference when Standing is missing or its joint check fails. The per-Move **Start from** choice applies to that Move alone.
+Skeleton V3 quotes the starting joint checks it needs and keeps authored target poses unless the user supplies a custom start
+image. Later setup reuses exact measurements and preserves fitted Move poses. The **Existing appearance** description is
+freely editable in **View and edit** and is saved with in-progress requests that use it.
+
 Default new moves to Skeleton V3. Keep PixMiniMax and V3 available in Advanced, with only frame counts supported by the
 selected model and canvas. Saved frame counts apply to custom moves; templates keep their authored counts unless the
 user changes Frames in the form. Ride uses its static Skeleton V3 pose; replacements prefer the saved route when compatible.

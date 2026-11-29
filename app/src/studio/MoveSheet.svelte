@@ -45,9 +45,11 @@
 	import { queue } from '../lib/pixellab/queue.ts';
 	import { DEFAULT_MOVE, DIRECTIONS } from '../lib/rig/rig.ts';
 	import { cellImg } from '../lib/compose/compose.ts';
+	import { flipH } from '../lib/rig/mirror.ts';
 	import { lastPlaybackCell, playbackClips } from '../lib/runtime/timeline.js';
 	import {
 		moveReferenceView,
+		moveStartImages,
 		moveSourceMatches,
 		moveSourceMissingViews,
 		resolveMoveSource,
@@ -73,6 +75,7 @@
 		reviewMoveRecovery,
 		reviewMoveResults,
 		movePreflightWarnings,
+		moveStartUploads,
 		skeletonMoveReview,
 		moveMinimumTier,
 		type MovePaidOption,
@@ -197,16 +200,31 @@
 		() =>
 			!!m &&
 			!!targetDirs.length &&
-			targetDirs.every((direction) => moveReferenceView(m, {}, direction))
+			targetDirs.every((direction) => {
+				const source = moveReferenceView(m, {}, direction);
+				const image = source && store.project?.images.get(source.image);
+				return image && opaqueBox(image);
+			})
 	);
 	const fallbackSource = $derived.by(() => {
 		const manifest = m;
-		if (sourceId !== undefined || hasStanding || !manifest) return undefined;
-		return sourceClips.find(({ key, clip }) =>
-			resolveMoveSource(manifest, { clip: key, cell: clip?.frames[0]?.cell }, targetDirs, false)
-		);
+		const images = store.project?.images;
+		if (sourceId !== undefined || hasStanding || !manifest || !images) return undefined;
+		for (const { key, clip } of sourceClips)
+			for (const cell of new Set(clip?.frames.map(({ cell }) => cell) ?? [])) {
+				const source = resolveMoveSource(manifest, { clip: key, cell }, targetDirs, false);
+				if (
+					source &&
+					targetDirs.every((direction) => {
+						const view = source.views[direction];
+						const image = view && images.get(view.image);
+						return !!image && !!opaqueBox(image);
+					})
+				)
+					return source;
+			}
 	});
-	const selectedSource = $derived(sourceId ?? fallbackSource?.key ?? DEFAULT_MOVE);
+	const selectedSource = $derived(sourceId ?? fallbackSource?.clip ?? DEFAULT_MOVE);
 	const sourceClip = $derived(sourceClips.find(({ key }) => key === selectedSource)?.clip);
 	// Standing stays offered even when an import has rest views but no Standing clip.
 	const startClips = $derived(
@@ -215,18 +233,20 @@
 			: [{ id: 'standing', key: DEFAULT_MOVE, kind: 'state' as const }, ...sourceClips]
 	);
 	const sourceFrames = $derived([...new Set(sourceClip?.frames.map(({ cell }) => cell) ?? [])]);
-	const selectedCell = $derived(sourceCell ?? fallbackSource?.clip?.frames[0]?.cell);
+	const selectedCell = $derived(sourceCell ?? fallbackSource?.cell);
 	const startCell = $derived(selectedCell ?? (sourceClip && lastPlaybackCell(sourceClip)));
 	// Standing without a clip is the saved rest views themselves.
 	const restArt = (direction: DirectionName) => {
-		const hash = m && moveReferenceView(m, {}, direction)?.image;
-		return (hash && store.project?.images.get(hash)) || null;
+		const mirror = m?.rig.directions.find(({ id }) => id === direction)?.mirrorOf;
+		const hash = m && moveReferenceView(m, {}, mirror ?? direction)?.image;
+		const art = hash && store.project?.images.get(hash);
+		return art ? (mirror ? flipH(art) : art) : null;
 	};
 	// Every facing the start frame has, mirrored ones included, for the shared turning preview.
 	const startPreviews = $derived.by(() => {
 		const project = store.project;
 		const clip = selectedSource;
-		const rest = !sourceClip && clip === DEFAULT_MOVE;
+		const rest = clip === DEFAULT_MOVE;
 		if (!project || (startCell === undefined && !rest)) return [];
 		return project.manifest.rig.directions
 			.map(({ id }) => ({
@@ -787,15 +807,59 @@
 		);
 	}
 	const motionIssue = $derived(motionIssueFor(model, motion));
+	const uploadedStarts = $derived(
+		targetDirs.flatMap((direction) => {
+			const start = motion.animation.references?.[direction]?.start;
+			return start ? [[direction, start] as const] : [];
+		})
+	);
+	let checkedUploads = $state.raw<{
+		input: typeof uploadedStarts;
+		images?: Awaited<ReturnType<typeof moveStartUploads>>;
+		error?: Message | string;
+	}>();
+	$effect(() => {
+		const input = uploadedStarts,
+			manifest = m,
+			dirs = targetDirs;
+		if (!manifest || !input.length) return;
+		let stale = false;
+		const references = Object.fromEntries(
+			input.map(([direction, start]) => [direction, { start }])
+		);
+		void moveStartUploads(manifest, { animation: { model: 'skeleton-v3', references }, dirs }).then(
+			(images) => {
+				if (!stale) checkedUploads = { input, images };
+			},
+			(error: unknown) => {
+				if (!stale) checkedUploads = { input, error: errorMessage(error) };
+			}
+		);
+		return () => {
+			stale = true;
+		};
+	});
+	const uploadIssue = $derived(
+		uploadedStarts.length && checkedUploads?.input === uploadedStarts
+			? checkedUploads.error
+			: undefined
+	);
+	const checkingUploads = $derived(
+		!!uploadedStarts.length && checkedUploads?.input !== uploadedStarts
+	);
 	// App-side warnings never block a request PixelLab would take: Generate move anyway records them as accepted with the move.
 	const preflight = $derived(
-		m && store.project && id && !motionIssue
-			? movePreflightWarnings(store.project, {
-					...motion,
-					items: [],
-					seed: 0,
-					...(replacing ? { dirs: [...targetDirs] } : {})
-				})
+		m && store.project && id && targetDirs.length && !motionIssue
+			? movePreflightWarnings(
+					store.project,
+					{
+						...motion,
+						items: [],
+						seed: 0,
+						...(replacing ? { dirs: [...targetDirs] } : {})
+					},
+					checkedUploads?.input === uploadedStarts ? checkedUploads.images : undefined
+				)
 			: []
 	);
 	// Null while the form cannot price a move; undefined while the managed motion check is still running.
@@ -976,6 +1040,13 @@
 	const hasFrameRecovery = $derived(
 		!!(savedItemFrames && !recoveryAccess.error) || !!(recovery || colorRepair || keep)
 	);
+	const changeStart = $derived(
+		errorKey(moving.error) === 'moveSheet.referencePoseInvalid' ||
+			errorKey(moving.error) === 'moveSheet.startFrom.changed'
+	);
+	const visiblePaidReview = $derived(
+		paid && changeStart ? { ...paid, options: paid.options.filter((option) => !option.paid) } : paid
+	);
 	// A free way on (keep, recover or resume what was paid for) leads, so the paid Generate again is secondary to it.
 	const freeWayOn = $derived(hasFrameRecovery || !!paid?.options.some((option) => !option.paid));
 	const keepK = $derived(Math.max(1, Math.floor(ui.dpr * (ui.size === 'compact' ? 1 : 1.5))));
@@ -1002,25 +1073,31 @@
 		if (mine && error && spec && !moving.done && spec.itemMethod !== 'grid') {
 			recoveryChecking = true;
 			paidLoading = true;
-			void Promise.all([reviewMoveRecovery(projectId, spec), reviewMoveResults(projectId, spec)])
-				.then(([review, results]) => {
+			void reviewMoveRecovery(projectId, spec)
+				.then((review) => {
 					if (!current) return;
 					recovery = review.recovery ?? null;
 					colorRepair = review.colorRepair ?? null;
 					keep = review.keep ?? null;
 					recoveryUnavailable = review.unavailableMessages ?? [];
-					paid = results ?? null;
-					paidLoading = false;
 				})
 				.catch((error: unknown) => {
-					console.error('move review', error);
+					console.error('move frame recovery', error);
+					if (current && !changeStart) recoveryError = errorMessage(error);
+				})
+				.finally(() => {
+					if (current) recoveryChecking = false;
+				});
+			void reviewMoveResults(projectId, spec)
+				.then((results) => {
+					if (current) paid = results ?? null;
+				})
+				.catch((error: unknown) => {
+					console.error('move paid results', error);
 					if (current) paidUnread = true;
 				})
 				.finally(() => {
-					if (current) {
-						recoveryChecking = false;
-						paidLoading = false;
-					}
+					if (current) paidLoading = false;
 				});
 		}
 		return () => {
@@ -1084,7 +1161,8 @@
 		enlarging = true;
 		enlargeError = undefined;
 		try {
-			await makeRoomFor(doc.id);
+			const starts = m && moveStartImages(m, motion, targetDirs);
+			await makeRoomFor(doc.id, Object.values(starts ?? {}));
 		} catch (error) {
 			enlargeError = error;
 		} finally {
@@ -1188,7 +1266,7 @@
 			);
 			return;
 		}
-		if (!formEstimate || addAccess.error) return;
+		if (!m || !formEstimate || addAccess.error || checkingUploads || uploadIssue) return;
 		if (
 			model === 'skeleton-v3' &&
 			!customStartAcknowledged &&
@@ -1206,6 +1284,7 @@
 			seed: 1 + Math.floor(Math.random() * 1_000_000),
 			itemDrawing,
 			approvedStartChecks: startChecks,
+			approvedStartImages: moveStartImages(m, motion, targetDirs),
 			...(replacing ? { dirs: [...targetDirs] } : { approvedDirs: [...targetDirs] }),
 			...(preflight.length ? { acceptedWarnings: preflight.map((warning) => warning.id) } : {})
 		};
@@ -1511,6 +1590,39 @@
 		};
 	}
 	function leaveFailedMove(close: boolean) {
+		const spec = moving.spec;
+		if (!close && changeStart && spec) {
+			chooseAction(spec.action ?? (spec.replace ? spec.id : ''));
+			replaceSelected = !!spec.replace;
+			text = spec.text ?? templateText(action);
+			modelChoice = spec.animation?.model ?? 'skeleton-v3';
+			frameChoice = spec.animation?.frameCount ?? spec.frames;
+			loopChoice = spec.animation?.loop;
+			selectedDirs = [...(spec.dirs ?? availableDirs)];
+			sourceId = spec.startFrom?.replacement ? undefined : spec.startFrom?.clip;
+			sourceCell = spec.startFrom?.cell;
+			itemDrawingChoice = spec.itemDrawing;
+			frameReferences = {};
+			customStartAcknowledged = false;
+			for (const direction of availableDirs) {
+				const frames = spec.animation?.references?.[direction];
+				if (!frames) continue;
+				for (const kind of ['start', 'end'] as const) {
+					const image = frames[kind];
+					if (image === undefined) continue;
+					changeFrame(
+						direction,
+						kind,
+						image && {
+							...image,
+							name: t(kind === 'start' ? 'moveSheet.startFrame' : 'moveSheet.endFrame'),
+							previewBox: `0 0 ${image.width} ${image.height}`
+						}
+					);
+				}
+			}
+			advancedOpen = true;
+		}
 		void dismissMove().catch((error) =>
 			toast(message('state.couldNotSaveReason', { reason: errorMessage(error) }), {
 				error,
@@ -1652,35 +1764,36 @@
 						class="bu-action btn"
 						data-variant="outline"
 						data-trail="move.newSetup"
-						onclick={() => leaveFailedMove(false)}>{t('moveSheet.newSetup')}</button
+						onclick={() => leaveFailedMove(false)}
+						>{t(changeStart ? 'moveSheet.changeStart' : 'moveSheet.newSetup')}</button
 					>
 				{/if}
-				<span class="api-action"
-					><button
-						class="bu-action btn"
-						class:primary={!freeWayOn}
-						data-variant={freeWayOn ? 'outline' : 'primary'}
-						disabled={!!retryAccess.error || tierBlocked(retryTier) || paidRunning}
-						aria-describedby={tierBlocked(retryTier) ? 'move-retry-tier' : undefined}
-						data-trail="move.retry"
-						onclick={() =>
-							moving.spec &&
-							withKey(() => {
-								void startMove(moving.projectId, {
-									...$state.snapshot(moving.spec!),
-									reuseItemFrames: undefined,
-									measurementRecovery: undefined,
-									bodyPaletteRepair: undefined,
-									attempt: undefined,
-									seed: 1 + Math.floor(Math.random() * 1_000_000)
-								});
-								ui.sheet = 'move';
-							}, retryTier)}
-						>{t('common.generateAgain')}{#if retryGens}
-							<span class="cost">{t('moves.estimate', { gens: formatNumber(retryGens) })}</span
-							>{/if}</button
-					></span
-				>
+				{#if !changeStart}<span class="api-action"
+						><button
+							class="bu-action btn"
+							class:primary={!freeWayOn}
+							data-variant={freeWayOn ? 'outline' : 'primary'}
+							disabled={!!retryAccess.error || tierBlocked(retryTier) || paidRunning}
+							aria-describedby={tierBlocked(retryTier) ? 'move-retry-tier' : undefined}
+							data-trail="move.retry"
+							onclick={() =>
+								moving.spec &&
+								withKey(() => {
+									void startMove(moving.projectId, {
+										...$state.snapshot(moving.spec!),
+										reuseItemFrames: undefined,
+										measurementRecovery: undefined,
+										bodyPaletteRepair: undefined,
+										attempt: undefined,
+										seed: 1 + Math.floor(Math.random() * 1_000_000)
+									});
+									ui.sheet = 'move';
+								}, retryTier)}
+							>{t('common.generateAgain')}{#if retryGens}
+								<span class="cost">{t('moves.estimate', { gens: formatNumber(retryGens) })}</span
+								>{/if}</button
+						></span
+					>{/if}
 			</div>
 		</div>
 		<!-- new seed re-rolls body + item poses (R6 P2-7) -->
@@ -1715,6 +1828,8 @@
 				data-variant="primary"
 				disabled={fitBusy ||
 					!est ||
+					checkingUploads ||
+					!!uploadIssue ||
 					startLoading ||
 					endLoading ||
 					(!review && !!addAccess.error) ||
@@ -2301,8 +2416,8 @@
 			{#if recoveryChecking}<p class="muted small" role="status">
 					{t('moveSheet.checkingCached')}
 				</p>{/if}
-			{#if paid && moving.spec && (paid.options.length || paid.views.some((view) => view.state !== 'ready'))}<PaidReview
-					review={paid}
+			{#if visiblePaidReview && moving.spec && (visiblePaidReview.options.length || visiblePaidReview.views.some((view) => view.state !== 'ready'))}<PaidReview
+					review={visiblePaidReview}
 					name={nice(moving.spec.id)}
 					blocked={!!retryAccess.error || tierBlocked(retryTier)}
 					onchoose={choosePaid}
@@ -2487,8 +2602,9 @@
 						disabled={fitBusy}
 						thumbnail={(key) =>
 							store.project &&
-							(bodyClipThumbnail(store.project, key, ui.dir) ??
-								(key === DEFAULT_MOVE ? restArt(ui.dir) : null))}
+							(key === DEFAULT_MOVE
+								? restArt(ui.dir)
+								: bodyClipThumbnail(store.project, key, ui.dir))}
 						onselect={selectSource}
 					/>
 					{#if !startFrom?.replacement}
@@ -2791,6 +2907,13 @@
 							<CircleAlert size={14} />{displayError(reservedMove(id, replacing))}
 						</p>{:else if motionIssue}<p class="bu-notice" data-size="compact" data-tone="warning">
 							<CircleAlert size={14} />{displayError(motionIssue)}
+						</p>{:else if uploadIssue}<p
+							class="bu-notice"
+							data-size="compact"
+							data-tone="warning"
+							role="alert"
+						>
+							<CircleAlert size={14} />{displayMessage(uploadIssue)}
 						</p>{:else if preflight.length}{#each preflight as warning (warning.id)}<p
 								class="bu-notice"
 								data-size="compact"
@@ -2798,7 +2921,7 @@
 							>
 								<CircleAlert size={14} />{displayError(warning)}
 							</p>
-							{#if warning.id === 'frame-room-move'}
+							{#if warning.id === 'frame-room-move' && !uploadedStarts.length}
 								<button
 									class="bu-action btn"
 									data-variant="outline"

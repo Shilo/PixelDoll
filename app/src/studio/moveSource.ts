@@ -1,6 +1,6 @@
 import { stableStringify } from '../lib/image/hash.ts';
 import { hasAll } from '../lib/rig/poses.ts';
-import { DEFAULT_MOVE, type DirectionName, type RestView } from '../lib/rig/rig.ts';
+import { DEFAULT_MOVE, type DirectionName, type RestView, type Sha256 } from '../lib/rig/rig.ts';
 import { lastPlaybackCell } from '../lib/runtime/timeline.js';
 import type { Manifest } from '../lib/store/manifest.ts';
 
@@ -25,6 +25,19 @@ export function moveReferenceView(
 	const image =
 		layers?.length === 1 ? layers[0].cells?.[DEFAULT_MOVE]?.[direction]?.[0] : undefined;
 	return image ? { image, keypoints: [] } : undefined;
+}
+
+export function moveStartImages(
+	manifest: Manifest,
+	spec: { startFrom?: MoveSource },
+	directions: readonly DirectionName[]
+): Partial<Record<DirectionName, Sha256>> {
+	return Object.fromEntries(
+		directions.flatMap((direction) => {
+			const view = moveReferenceView(manifest, spec, direction);
+			return view ? [[direction, view.image]] : [];
+		})
+	);
 }
 
 const sourceGeometry = ({ rig }: Manifest) =>

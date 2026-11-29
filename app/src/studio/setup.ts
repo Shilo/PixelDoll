@@ -18,6 +18,7 @@ import { queue, requestIdentity } from '../lib/pixellab/queue.ts';
 import { loadProject, type StoredProject } from '../lib/store/project.ts';
 import type { Provenance } from '../lib/store/manifest.ts';
 import { encodePngBytes } from '../lib/image/pngraw.ts';
+import { sha256, stableStringify } from '../lib/image/hash.ts';
 import * as db from '../lib/store/db.ts';
 import { LocalizedError, message } from '../lib/message.ts';
 import { moveName, type MoveRef } from './model.ts';
@@ -39,7 +40,25 @@ export interface SetupSpec {
 	restAnim: string;
 	looks: string;
 	seed: number;
+	inputs?: string;
 	activityScope?: string;
+}
+
+export async function setupInputs(plan: SetupPlan): Promise<string> {
+	const views = await Promise.all(DIRECTIONS.map((d) => plan.rest[d] && cellHash(plan.rest[d])));
+	return sha256(
+		stableStringify([plan.restAnim, plan.reconnect, views, [...plan.frames.keys()].sort()])
+	);
+}
+
+async function approvedSetupPlan(saved: Awaited<ReturnType<typeof loadProject>>, spec: SetupSpec) {
+	const plan = await savedSetupPlan(saved, spec.restAnim);
+	if (spec.inputs && spec.inputs !== (await setupInputs(plan)))
+		throw new LocalizedError(
+			'A standing reference changed during setup.',
+			'setup.errors.referenceChanged'
+		);
+	return plan;
 }
 export const SETUP_STEPS = [
 	{ id: 'joints', label: message('setup.steps.joints') },
@@ -94,7 +113,7 @@ async function jointCheckGens(plan: SetupPlan, done: Set<string>): Promise<numbe
 export async function setupResumeGens(spec: SetupSpec): Promise<number> {
 	const saved = await loadProject(spec.projectId),
 		{ project } = saved;
-	const plan = await savedSetupPlan(saved, spec.restAnim),
+	const plan = await approvedSetupPlan(saved, spec),
 		done = completed();
 	let gens = await jointCheckGens(plan, done);
 	if (!done.has((await requestIdentity(await registration(project, plan, spec))).requestHash))
@@ -108,7 +127,7 @@ export async function setupRegistrationStuck(spec: SetupSpec): Promise<boolean> 
 		{ project } = saved;
 	if (project.manifest.rig.baseHash !== spec.baseHash || !spec.looks.trim()) return false;
 	const latest = await latestOutcome(
-		await registration(project, await savedSetupPlan(saved, spec.restAnim), spec)
+		await registration(project, await approvedSetupPlan(saved, spec), spec)
 	);
 	return (
 		!!latest &&
@@ -123,8 +142,7 @@ export async function setupGens(plan: SetupPlan): Promise<number> {
 	return +((await jointCheckGens(plan, completed())) + 0.25).toFixed(2);
 }
 
-/** New moves describe the character with this text and never use the registration, so changing it is free. `check` may
- *  refuse the saved text it replaces. Returns that text. */
+/** Edit the local generation description without registering again. Returns the previous text for undo. */
 export async function saveLooks(
 	projectId: string,
 	looks: string,
@@ -132,14 +150,14 @@ export async function saveLooks(
 ): Promise<string> {
 	let previous = '';
 	await db.update<StoredProject>('projects', projectId, (rec) => {
-		if (!rec?.character)
+		if (!rec)
 			throw new LocalizedError(
 				'This saved character is no longer available.',
 				'directionsSheet.characterUnavailable'
 			);
-		check?.(rec.character.looks);
-		previous = rec.character.looks;
-		rec.character = { ...rec.character, looks: looks.trim() };
+		previous = rec.character?.looks ?? '';
+		check?.(previous);
+		rec.character = { id: rec.character?.id ?? '', looks: looks.trim() };
 		return rec;
 	});
 	return previous;
@@ -195,7 +213,11 @@ async function reconnect(
 		rig.template = 'mannequin';
 		delete rig.artOffset;
 		current.manifest.items.find((i) => i.id === rig.baseItem)!.provenance.push(record);
-		current.character = { id, looks: spec.looks.trim() };
+		const looks = current.character?.looks;
+		current.character = {
+			id,
+			looks: looks !== saved.rec.character?.looks ? (looks ?? '') : spec.looks.trim()
+		};
 		current.savedAt = new Date().toISOString();
 		return current;
 	});
@@ -217,15 +239,15 @@ export async function setupCharacter(
 			'Describe the character’s existing appearance first.',
 			'setup.errors.looksRequired'
 		);
-	const plan = await savedSetupPlan(saved, spec.restAnim);
+	const plan = await approvedSetupPlan(saved, spec);
 	if (plan.reconnect) return reconnect(saved, plan, spec, progress);
-	const measured = new Map<string, Keypoint[]>(),
-		provenance: Provenance[] = [];
-	if (!plan.frames.size)
+	if (!plan.frames.size && !plan.known?.size)
 		throw new LocalizedError(
 			'No body frames are available for rig setup. Existing artwork is unchanged.',
 			'setup.errors.noFrames'
 		);
+	const measured = new Map<string, Keypoint[]>(),
+		provenance: Provenance[] = [];
 	let done = 0;
 	progress({ step: 'joints', done, total: plan.frames.size, recIds: [] });
 	const frames = [...plan.frames],
@@ -243,7 +265,7 @@ export async function setupCharacter(
 		standingHashes = new Set<string>([
 			...(await Promise.all(Object.values(plan.rest).map((im) => cellHash(im!)))),
 			...required(plan.restAnim),
-			...required(DEFAULT_MOVE)
+			...(plan.restAnim === DEFAULT_MOVE ? required(DEFAULT_MOVE) : [])
 		]);
 	let next = 0,
 		failure: { error: unknown } | undefined;
@@ -293,7 +315,7 @@ export async function setupCharacter(
 	const { id, record } = await register(saved, plan, spec, progress);
 	provenance.push(record);
 	progress({ step: 'check', done: 0, total: 1, recIds: [] });
-	const result = await attachImportedRig(project, plan, measured, provenance);
+	const result = await attachImportedRig(project, plan, measured, provenance, rec);
 	// Persist the registration template used above: future fitting must distinguish a set-up mannequin from artwork whose
 	// template is still unknown.
 	result.manifest.rig.template = 'mannequin';
@@ -334,7 +356,11 @@ export async function setupCharacter(
 			)
 				item.route = prepared.route;
 		}
-		current.character = { id, looks: spec.looks.trim() };
+		const looks = current.character?.looks;
+		current.character = {
+			id,
+			looks: looks !== rec.character?.looks ? (looks ?? '') : spec.looks.trim()
+		};
 		current.skeletons = result.skeletons;
 		current.rigQa = result.rigQa;
 		current.savedAt = new Date().toISOString();

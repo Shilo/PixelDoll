@@ -201,9 +201,11 @@ import {
 	frameFacts,
 	makeRoom,
 	reframeCharacter,
+	standingRoom,
 	type FrameChange
 } from '../lib/rig/reframe.ts';
 import { forgetRidingPose, syncRiderPose } from './experience/riderPose.ts';
+import { moveLooks } from './appearanceDescription.ts';
 import { forgetLiveChoices } from './experience/liveViews.ts';
 import { clearDebugLog, recordDebug } from '../lib/debug/log.ts';
 
@@ -1998,10 +2000,18 @@ export async function adjustCharacter(
 	);
 }
 /** Make room for moves (lib/rig/reframe.ts makeRoom) and save it like Adjust frame; says why when nothing can or need change. */
-export async function makeRoomFor(id: string): Promise<void> {
+export async function makeRoomFor(id: string, starts: Sha256[] = []): Promise<void> {
 	await flushSave();
 	const { rec, project } = await loadProject(id);
-	const plan = makeRoom(await frameFacts(rec, project.images, readStoredImage));
+	const facts = await frameFacts(rec, project.images, readStoredImage);
+	if (starts.length) {
+		const views = starts.flatMap((hash) => {
+			const image = project.images.get(hash);
+			return image ? [image] : [];
+		});
+		facts.room = standingRoom(views, facts.size) ?? facts.room;
+	}
+	const plan = makeRoom(facts);
 	if (plan.limit)
 		throw new LocalizedError(
 			`Even a ${plan.size} px frame cannot give this character room for moves.`,
@@ -5694,6 +5704,14 @@ function storeMove(record = moveRecord) {
  * is retried (the queue continues) or dismissed (the queue is dropped). */
 export async function queueMoves(projectId: string, specs: MoveSpec[]) {
 	if (hmrReloading || !specs.length) return;
+	if (specs.some((spec) => !spec.itemsOnly && spec.appearance === undefined)) {
+		const rec = await db.get<StoredProject>('projects', projectId);
+		if (rec) {
+			specs = specs.map((spec) =>
+				spec.itemsOnly ? spec : { ...spec, appearance: moveLooks(rec, spec) }
+			);
+		}
+	}
 	const added = specs.map((spec) => {
 		const entry = $state<QueuedMove>({ projectId, spec });
 		localQueuedMoves.add(entry);
@@ -5855,6 +5873,13 @@ export async function startMove(projectId: string, spec: MoveSpec, announce = tr
 		warnings: []
 	});
 	try {
+		if (!spec.itemsOnly && spec.approvedStartImages && spec.appearance === undefined) {
+			const rec = await db.get<StoredProject>('projects', projectId);
+			if (rec) {
+				spec.appearance = moveLooks(rec);
+				if (current() && moving.spec) moving.spec.appearance = spec.appearance;
+			}
+		}
 		if (spec.itemReview || spec.reviewedMoveItems) {
 			const { rec } = await loadProject(projectId);
 			if (!(await createFlow()).itemMoveReviewMatches(rec.manifest, spec)) {

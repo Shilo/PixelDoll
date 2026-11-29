@@ -75,7 +75,7 @@ export function moveCandidateInput(record: StoredProject, id: string): string {
 			animations: rig.animations.filter((move) => move.id === id)
 		},
 		[
-			record.character,
+			record.character?.id || undefined,
 			base?.layers[0].cells?.[id],
 			...rig.directions.flatMap(({ id, mirrorOf }) =>
 				mirrorOf || (rig.rest?.[id] && !rig.rest[id]?.registrationOnly)
@@ -148,4 +148,7 @@ export function clearMovePoseData(
  * frame a move publishes into the re-read record. Counting it failed every move started before the character first opened
  * (Add idle + walk from the creator) with a false "changed in another tab" (2026-11-07 live test). */
 export const moveRigVersion = (record: Pick<StoredProject, 'manifest' | 'character'>): string =>
-	rigArtworkVersion({ ...record.manifest.rig, baseHash: '' as Sha256 }, record.character);
+	rigArtworkVersion(
+		{ ...record.manifest.rig, baseHash: '' as Sha256 },
+		record.character?.id || undefined
+	);

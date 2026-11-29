@@ -13,7 +13,7 @@
 	import { defaultMoveFrameCount } from './moveAnimationOptions.ts';
 	import { dirsToCheckStart, genDirs, moveEstimate } from './movePricing.ts';
 	import { moveMinimumTier, movePreflightWarnings, type MoveSpec } from './create.ts';
-	import { moveReferenceView } from './moveSource.ts';
+	import { moveReferenceView, moveStartImages } from './moveSource.ts';
 	import { displayDirectionList, formatList } from './displayDirectionProblem.ts';
 	import { importableMove as importable, type MoveImporter } from './moveImporter.svelte.ts';
 	import { doc, queueMoves, store, ui, withKey } from './state.svelte.ts';
@@ -85,6 +85,7 @@
 					})
 				};
 			spec.approvedStartChecks = dirsToCheckStart(review.rec.manifest, spec);
+			spec.approvedStartImages = moveStartImages(review.rec.manifest, spec, spec.approvedDirs!);
 			// App-side warnings (too little frame room) are shown here; choosing the button generates past them, as
 			// "Generate anyway" does in New move.
 			const warnings =

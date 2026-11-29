@@ -10,9 +10,9 @@ import {
 	creationLooks,
 	drawRequest,
 	moveMotionRequest,
-	moveLooks,
 	nativeMoveRequest
 } from './create.ts';
+import { moveLooks } from './appearanceDescription.ts';
 import {
 	estimate,
 	fixedPoses,
@@ -480,7 +480,7 @@ export function movePlan(
 							label: `${spec.id} ${direction} · render body`,
 							generations: poseCallGens(frames),
 							body: {
-								description: moveLooks(rec),
+								description: moveLooks(rec, spec),
 								action: bodyAction(spec),
 								direction,
 								view: m.rig.view ?? 'low top-down',

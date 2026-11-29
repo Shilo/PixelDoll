@@ -492,6 +492,8 @@ test.each(['pixminimax', 'v3', 'skeleton-v3'] as const)(
 		const { rig } = manifest;
 		rig.directions = [{ id: 'east' }, { id: 'west', mirrorOf: 'east' }];
 		const standing = rig.rest!.east!.image;
+		const standingPoints = rig.rest!.east!.keypoints;
+		const target = standingPoints.map((point) => ({ ...point, x: point.x + 0.02 }));
 		delete f.saved().character;
 		delete rig.rest;
 		delete rig.animations[0].sources;
@@ -504,9 +506,10 @@ test.each(['pixminimax', 'v3', 'skeleton-v3'] as const)(
 		manifest.items[0].layers[0].cells!.default = { east: [standing], west: [standing] };
 		const spec = {
 			id: 'cast',
-			action: 'cast',
+			action: model === 'skeleton-v3' ? undefined : 'cast',
 			text: 'Lift a hand',
 			animation: { model, frameCount: 4 },
+			...(model === 'skeleton-v3' ? { poses: { east: [target, target, target, target] } } : {}),
 			replace: false,
 			dirs: undefined
 		};
@@ -516,11 +519,20 @@ test.each(['pixminimax', 'v3', 'skeleton-v3'] as const)(
 			});
 			expect(f.enqueue).not.toHaveBeenCalled();
 		}
-		await f.run({ ...spec, approvedStartChecks: model === 'skeleton-v3' ? ['east'] : [] });
+		const approved = { ...spec, approvedStartChecks: model === 'skeleton-v3' ? ['east'] : [] };
+		await expect(
+			f.run({ ...approved, approvedStartImages: { east: 'sha256:old' } })
+		).rejects.toMatchObject({
+			translation: { key: 'moveSheet.startFrom.changed' }
+		});
+		expect(f.enqueue).not.toHaveBeenCalled();
+		await f.run({ ...approved, approvedStartImages: { east: standing } });
 		const paths = f.enqueue.mock.calls.map(([request]) => request.path);
-		if (model === 'skeleton-v3')
+		if (model === 'skeleton-v3') {
 			expect(paths.slice(0, 2)).toEqual(['/estimate-skeleton', '/animate-with-skeleton-v3']);
-		else
+			const render = f.enqueue.mock.calls[1][0].body as { keypoints: Keypoint[][] };
+			expect(render.keypoints[0]).toEqual(target);
+		} else
 			expect(paths[0]).toBe(
 				model === 'pixminimax' ? '/animate-pixminimax' : '/animate-with-text-v3'
 			);
