@@ -693,13 +693,10 @@ test.describe('responsive item thumbnail fitting', () => {
 						await expect(tile.locator('.tile-art svg')).toBeAttached();
 						continue;
 					}
-					// Art that fits the 78 px art box draws at a whole device-pixel scale; larger art shrinks to fit the box.
-					const small = shape.artW <= 78 && shape.artH <= 78,
-						dpr = await page.evaluate(() => devicePixelRatio),
-						k = Math.max(1, Math.floor((78 / Math.max(shape.artW, shape.artH)) * dpr));
+					// The backing stays tightly cropped at native size. CSS fills the limiting axis without stretching.
 					await expect
 						.poll(() =>
-							tile.evaluate((el, small) => {
+							tile.evaluate((el) => {
 								const art = el.querySelector<HTMLElement>('.tile-art')!,
 									canvas = art.querySelector<HTMLCanvasElement>('canvas')!;
 								if (!canvas) return null;
@@ -714,13 +711,11 @@ test.describe('responsive item thumbnail fitting', () => {
 									nearest: ['pixelated', 'crisp-edges'].includes(style.imageRendering),
 									canvasFits: c.width <= box.width + 1 && c.height <= box.height + 1,
 									artFits: box.width <= button.width && box.height <= button.height,
-									scaled: small
-										? Math.abs(c.width * devicePixelRatio - canvas.width) < 1 &&
-											Math.abs(c.height * devicePixelRatio - canvas.height) < 1
-										: Math.min(
-												Math.abs(canvas.width * fit - box.width),
-												Math.abs(canvas.height * fit - box.height)
-											) < 1,
+									scaled:
+										Math.min(
+											Math.abs(canvas.width * fit - box.width),
+											Math.abs(canvas.height * fit - box.height)
+										) < 1,
 									opaqueEdges: [
 										0,
 										canvas.width - 1,
@@ -734,11 +729,11 @@ test.describe('responsive item thumbnail fitting', () => {
 												.data[3] === 255
 									)
 								};
-							}, small)
+							})
 						)
 						.toEqual({
-							backing: small ? [shape.artW * k, shape.artH * k] : [shape.artW, shape.artH],
-							contain: small ? 'fill' : 'contain',
+							backing: [shape.artW, shape.artH],
+							contain: 'contain',
 							nearest: true,
 							canvasFits: true,
 							artFits: true,

@@ -80,7 +80,7 @@
 	import Sprite from './Sprite.svelte';
 	import GroupIcon from './GroupIcon.svelte';
 	import SharedThumb from './SharedThumb.svelte';
-	import { croppedThumbnail, fitCroppedThumbnail } from './experience/thumbnails.svelte.ts';
+	import { croppedThumbnail } from './experience/thumbnails.svelte.ts';
 	import ItemMenu from './ItemMenu.svelte';
 	import ItemChoiceMenu from './ItemChoiceMenu.svelte';
 	import PopoverArrow from './PopoverArrow.svelte';
@@ -1228,7 +1228,6 @@
 												>{#if seen.has(it.id)}<Thumb
 														project={view.project}
 														item={it}
-														box={artSize}
 													/>{/if}{#if job}<span
 														class="bu-ring ring generation-ring"
 														style:--p={job.status === 'drawing' ? job.percent : undefined}
@@ -1321,13 +1320,13 @@
 												>
 													{#if thumbnail}<Sprite
 															img={thumbnail}
-															{...fitCroppedThumbnail(draftArtSize, thumbnail, ui.dpr)}
+															k={1}
+															fitToBox
 															label={x.input.name}
 														/>
 													{:else if preview && previewItem}<Thumb
 															project={preview}
 															item={previewItem}
-															box={draftArtSize}
 														/>
 													{:else if x.phase === 'failed'}<CircleAlert size={24} />
 													{:else if x.phase !== 'running'}<GroupIcon
@@ -1407,7 +1406,7 @@
 												remake ? openMenu(e.currentTarget.parentElement!) : addShared(x)}
 										>
 											<span class="bu-tile-art tile-art" aria-hidden="true" {@attach lazyArt(key)}
-												>{#if seen.has(key)}<SharedThumb entry={x} box={artSize} />{/if}</span
+												>{#if seen.has(key)}<SharedThumb entry={x} />{/if}</span
 											>{@render tileCaption(x.item.name)}
 											<TileMarks {marks} />
 										</button>
