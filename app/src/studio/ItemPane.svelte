@@ -1,5 +1,6 @@
 <script lang="ts" module>
 	import type { DirectionName, Manifest } from '../lib/store/manifest.ts';
+	import type { ItemDrawing } from '../lib/rig/rig.ts';
 	type Section = 'moves' | 'quality' | 'outfit' | 'about';
 	/** Where the window was when it handed over to a sheet with a way back (Fix frames, Edit appearance), so coming back
 	 *  shows the same move, facing, sections and scroll position instead of starting over. */
@@ -11,6 +12,8 @@
 		open: Record<Section, boolean>;
 		scroll: number;
 		chosen?: string[];
+		choice?: ItemDrawing;
+		overrides?: Partial<Record<string, ItemDrawing>>;
 	} | null = null;
 </script>
 
@@ -26,6 +29,7 @@
 	import FacingStrip from './FacingStrip.svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import ItemActions from './ItemActions.svelte';
+	import ItemFitPicker from './ItemFitPicker.svelte';
 	import { openerLabel } from './openerLabel.ts';
 	import { formatNumber, getLocale, t } from 'svelte-whisper';
 	import ReportButton from './ReportButton.svelte';
@@ -38,7 +42,8 @@
 	import { displayKey } from './displayKey.ts';
 	import { coverageGaps, moveDirs } from '../lib/dress/dress.ts';
 	import { hidesOf, oppositeHands, twoHanded } from '../lib/compose/compose.ts';
-	import { repairGridPlan, SLOTS } from '../lib/items/items.ts';
+	import { canPoseItem, repairGridPlan, SLOTS } from '../lib/items/items.ts';
+	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import {
 		gapMoves,
 		keepWithoutRefusal,
@@ -47,7 +52,6 @@
 		type ItemPaletteRepairPlan
 	} from '../lib/items/run.ts';
 	import {
-		missingItemMoves,
 		itemMoveOffer,
 		itemMoveReviewMatches,
 		moveMinimumTier,
@@ -58,6 +62,7 @@
 	import { extendable } from './movePricing.ts';
 	import { redrawItem } from './redrawItem.ts';
 	import { seeded, itemClipDrawn } from './itemGeneration.ts';
+	import { clipFitOffers, fitPriceLabel } from './itemFitLabels.ts';
 	import { playbackClips } from '../lib/runtime/timeline.js';
 	import { app } from '../lib/app.svelte.ts';
 	import { accountTier, tierDecision } from '../lib/pixellab/plans.ts';
@@ -105,6 +110,7 @@
 		removeItem,
 		isDemo,
 		openNewItem,
+		openItemGeneration,
 		openCopyForSelf,
 		copyDemo,
 		moveItemToSlot,
@@ -282,21 +288,45 @@
 	const pendingMoveIds = $derived(
 		m && it ? [...new Set(pendingMoves(doc.id, it.id).map((spec) => spec.id))] : []
 	);
-	const missingMoves = $derived.by(() => {
+	const savedDrawing = $derived(currentItemDrawing());
+	let picked = $state<ItemDrawing | undefined>(resumed?.choice);
+	const choice = $derived(picked ?? savedDrawing);
+	let overrides = $state<Partial<Record<string, ItemDrawing>>>(resumed?.overrides ?? {});
+	const fitsByMove = $derived.by(() => {
 		if (!m || !it || isDemo()) return [];
-		return missingItemMoves(m, it.id, currentItemDrawing(), 0, store.project?.images).filter(
-			(spec) => !pendingMoveIds.includes(spec.id)
-		);
+		const { id: itemId } = it;
+		return m.rig.animations.flatMap(({ id }) => {
+			if (pendingMoveIds.includes(id)) return [];
+			const fits = clipFitOffers(m!, itemId, id, { redo, images: store.project?.images });
+			return Object.values(fits).some((offer) => offer?.specs.length) ? [{ id, fits }] : [];
+		});
 	});
 	// Moves whose views were all kept without poses get no offer; they are named so the player knows to make them again.
 	const unposedMoves = $derived(
 		m && it && !isDemo() ? unposedItemMoves(m, it.id, currentItemDrawing(), redo) : []
 	);
 	const moveOffers = $derived(
-		m ? new Map(missingMoves.map((spec) => [spec.id, itemMoveOffer(m, [spec], redo)])) : new Map()
+		new Map(fitsByMove.map(({ id, fits }) => [id, fits[overrides[id] ?? choice]]))
 	);
+	const fitRows = $derived(new Map(fitsByMove.map(({ id, fits }) => [id, fits])));
+	const refitMoves = $derived.by(() => {
+		const target = m && it && !isDemo() && extendable(m, it.id);
+		if (!target || !m) return new Set<string>();
+		return new Set(
+			m.rig.animations
+				.filter(
+					(clip) =>
+						clip.id !== target.standing &&
+						!pendingMoveIds.includes(clip.id) &&
+						moveDirs(m!, clip.id).some(
+							(dir) => target.dressed?.[dir] && clip.sources?.[dir]?.motion !== 'imported-rest'
+						)
+				)
+				.map((clip) => clip.id)
+		);
+	});
 	const eligible = $derived(
-		missingMoves.filter((spec) => moveOffers.get(spec.id)?.gens != null).map((spec) => spec.id)
+		fitsByMove.filter(({ id }) => moveOffers.get(id)?.gens != null).map(({ id }) => id)
 	);
 	// The staged move starts picked when it is missing, else the first one: a selection never spends, and the button names
 	// the total before anything is bought.
@@ -306,14 +336,11 @@
 			eligible.includes(id)
 		)
 	);
-	const selectedSpecs = $derived(missingMoves.filter((spec) => selected.includes(spec.id)));
+	const selectedSpecs = $derived(selected.flatMap((id) => moveOffers.get(id)?.specs ?? []));
 	const missingOffer = $derived(
 		m && selectedSpecs.length ? itemMoveOffer(m, selectedSpecs, redo) : null
 	);
 	const missingTier = $derived(offerTier(missingOffer));
-	const perMoveGens = $derived(eligible.map((id) => Math.ceil(moveOffers.get(id)?.gens ?? 0)));
-	// Per-move prices only say something when they differ; otherwise the total on the button is enough.
-	const showMovePrices = $derived(new Set(perMoveGens).size > 1);
 	function toggleMove(id: string, checked: boolean) {
 		chosen = checked ? [...selected, id] : selected.filter((move) => move !== id);
 	}
@@ -323,20 +350,25 @@
 		const projectId = doc.id,
 			approved = stableStringify(missingOffer.specs),
 			tier = missingTier,
-			saved = { ...viewResume(), chosen: [...selected] };
+			saved = {
+				...viewResume(),
+				chosen: [...selected],
+				choice,
+				overrides: $state.snapshot(overrides)
+			};
 		withKey(
 			() => {
 				const project = store.project;
 				if (doc.id !== projectId || !project || ui.selected !== saved.id) return;
 				const { manifest, images } = project;
 				const pending = new Set(pendingMoves(projectId, saved.id).map((spec) => spec.id));
-				const fresh = itemMoveOffer(
-					manifest,
-					missingItemMoves(manifest, saved.id, currentItemDrawing(), 0, images).filter(
-						(spec) => saved.chosen.includes(spec.id) && !pending.has(spec.id)
-					),
-					setupRedoMoves(store.exportRecord)
-				);
+				const redo = setupRedoMoves(store.exportRecord);
+				const freshSpecs = saved.chosen.flatMap((id) => {
+					if (pending.has(id)) return [];
+					const fits = clipFitOffers(manifest, saved.id, id, { redo, images });
+					return fits[saved.overrides?.[id] ?? saved.choice ?? currentItemDrawing()]?.specs ?? [];
+				});
+				const fresh = itemMoveOffer(manifest, freshSpecs, redo);
 				if (stableStringify(fresh.specs) !== approved || offerTier(fresh, manifest) !== tier) {
 					reviewAgain(saved);
 					return;
@@ -406,7 +438,9 @@
 		const clip = manifest?.rig.animations.find((entry) => entry.id === clipId);
 		if (
 			!clip ||
-			item?.route !== 'skeleton-pose' ||
+			!manifest ||
+			!item ||
+			!canPoseItem(manifest, item, [direction]) ||
 			!item.key ||
 			!item.dressed?.[direction] ||
 			clip.sources?.[direction]?.keypoints?.length !== clip.cells
@@ -793,7 +827,7 @@
 				const first: Section | '' =
 					health === 'unfitted'
 						? ''
-						: (!strip.length && missingMoves.length > 0) || restorable.length > 0 || copyOffer
+						: (!strip.length && fitsByMove.length > 0) || restorable.length > 0 || copyOffer
 							? 'moves'
 							: health === 'look'
 								? 'quality'
@@ -835,7 +869,9 @@
 			dir: facing,
 			outfitDir: outfitFacing,
 			open: $state.snapshot(open),
-			scroll: scroller()?.scrollTop ?? 0
+			scroll: scroller()?.scrollTop ?? 0,
+			choice: picked,
+			overrides: $state.snapshot(overrides)
 		};
 	}
 	/** Hand over to a sheet that comes back here, remembering where the window was. */
@@ -1150,6 +1186,18 @@
 								>
 									{displayNestedMessage(note)}
 								</p>{/each}
+							{#if fitsByMove.length && !copyOffer}
+								<ItemFitPicker
+									value={choice}
+									rows={fitsByMove
+										.filter(({ id }) => !selected.length || selected.includes(id))
+										.map(({ id, fits }) => ({ name: displayMove(id, moveRefs), fits }))}
+									onpick={(value) => {
+										picked = value;
+										overrides = {};
+									}}
+								/>
+							{/if}
 							<fieldset class="clip-list">
 								<legend class="sr">{t('itemPane.movesSection')}</legend>
 								{#if eligible.length > 2 && !copyOffer}
@@ -1186,6 +1234,8 @@
 								{/each}
 								{#snippet clipRow(clip: (typeof clips)[number])}
 									{@const offer = moveOffers.get(clip.id)}
+									{@const fits = fitRows.get(clip.id)}
+									{@const method = overrides[clip.id] ?? choice}
 									{@const pickable = !copyOffer && eligible.includes(clip.id)}
 									{@const pending = pendingMoveIds.includes(clip.id)}
 									{@const detail = pending
@@ -1209,9 +1259,6 @@
 														>{displayMessage(offer.error)}</small
 													>{/if}</span
 											>
-											{#if showMovePrices && offer?.gens != null}<span class="clip-aside"
-													>{t('moves.estimate', { gens: number(Math.ceil(offer.gens)) })}</span
-												>{/if}
 										</label>
 									{:else}
 										<div class="clip-row" data-missing={!clip.drawn || undefined}>
@@ -1223,6 +1270,28 @@
 											>
 											<span class="clip-text"
 												><span>{clip.name}</span>{#if detail}<small>{detail}</small>{/if}</span
+											>
+										</div>
+									{/if}
+									{#if fits && !copyOffer}
+										<div class="clip-method">
+											<ItemFitPicker
+												value={method}
+												rows={[{ name: clip.name, fits }]}
+												label={clip.name}
+												triggerText={fitPriceLabel(offer ?? null, method)}
+												onpick={(value) => (overrides[clip.id] = value)}
+											/>
+										</div>
+									{:else if clip.drawn && refitMoves.has(clip.id) && clip.id !== DEFAULT_MOVE}
+										<div class="clip-method">
+											<button
+												class="bu-action btn small"
+												data-variant="quiet"
+												onclick={() => {
+													ui.returnTo = null;
+													openItemGeneration(clip.id, [it!.id], true);
+												}}>{openerLabel(t('itemGeneration.fitAgain'))}<SurfaceChevron /></button
 											>
 										</div>
 									{/if}
@@ -2094,10 +2163,9 @@
 	.clip-row[data-missing] .clip-text small {
 		color: var(--warn);
 	}
-	.clip-aside {
-		font-size: var(--fs-sm);
-		color: var(--text-2);
-		font-variant-numeric: tabular-nums;
+	.clip-method {
+		margin-inline-start: 32px;
+		min-width: 0;
 	}
 	.paid-action {
 		display: flex;

@@ -37,6 +37,7 @@ import {
 	cellHash,
 	cellKey,
 	DEFAULT_MOVE,
+	matchesStanding,
 	type DirectionName,
 	type ItemDrawing,
 	type Keypoint,
@@ -225,13 +226,16 @@ export function gridEstimate(
 		);
 	return { w, h, gens: meanSideGens(w, h) };
 }
-/** Price of an inpaint-v3 or edit-images-v2 canvas by the mean of its sides (see the bands above gridEstimate). Receipts pin
- *  the 15/25 edge only to [336, 360) (384x288 = 336 billed 15; an edit-images-v2 392x284 sheet, mean 338, also billed 15), so
- *  a mean above 336 quotes 25: never low. */
-export const meanSideGens = (w: number, h: number) => {
+/** Price of an inpaint-v3 or edit-images-v2 canvas by the mean of its sides (see the bands above gridEstimate). Inpaint
+ *  receipts pin the 15/25 edge only to [336, 360) (384x288 = 336 billed 15), so a mean above 336 quotes 25: never low. */
+export const meanSideGens = (w: number, h: number, top = 336) => {
 	const side = (w + h) / 2;
-	return side <= 256 ? 10 : side <= 336 ? 15 : 25;
+	return side <= 256 ? 10 : side <= top ? 15 : 25;
 };
+/** The highest mean side an edit-images-v2 item sheet was billed 15 for: 405x207 (306), 405x228 (316.5), 392x284 (338),
+ *  495x207 (351) and 495x210 (352.5) billed 15, 392x360 (376) billed 25. The sheet is quoted on these receipts so its price
+ *  matches the charge; a mean between 352.5 and 376 has no receipt and is quoted 25, which never undercharges. */
+const SHEET_TOP_15 = 352.5;
 
 /** The grid layout explicit equipment repairs (regridClip) and the frozen-grid fallback inside moves are sent and priced with.
  * Keep the qualified GRID_COLS layout unless another column count is strictly cheaper: fewer gens, or the same gens on a lower
@@ -823,6 +827,32 @@ export function itemPosePlan(
 	);
 }
 
+/** A standing edit can pose only in views bound to the body that supplied the rest joints. */
+export function canPoseItem(m: Manifest, item: Item, dirs: readonly DirectionName[] = []) {
+	if (
+		item.slot === 'body' ||
+		!item.key ||
+		!item.dressed ||
+		item.baseHash !== m.rig.baseHash ||
+		!dirs.every((dir) => !!item.dressed?.[dir])
+	)
+		return false;
+	if (item.route === 'skeleton-pose') return true;
+	if (item.route !== 'ea2-anchor') return false;
+	const standing = m.rig.animations.find((clip) => clip.id === item.standing);
+	const body = m.items.find((candidate) => candidate.id === m.rig.baseItem)?.layers[0];
+	const views = dirs.length ? dirs : (Object.keys(item.dressed) as DirectionName[]);
+	return (
+		!!standing &&
+		views.length > 0 &&
+		views.every(
+			(dir) =>
+				hasAll(m.rig.rest?.[dir]?.keypoints) &&
+				matchesStanding(m.rig, standing, dir, body?.cells?.[standing.id]?.[dir]?.[0])
+		)
+	);
+}
+
 const ITEM_POSE_INPUT_VERSION = 'item-pose-v2:';
 
 /** Plan of the existing move's pending batches. Coverage alone cannot prove that a batch used these inputs. */
@@ -831,7 +861,8 @@ export function itemPoseBatches(
 	item: Item,
 	anim: string,
 	frames: number,
-	dirs: DirectionName[]
+	dirs: DirectionName[],
+	replacementSeed?: number
 ) {
 	const { rig } = m;
 	const slot = requireSlot(m, item.slot);
@@ -856,6 +887,7 @@ export function itemPoseBatches(
 			ITEM_POSE_INPUT_VERSION +
 			stableStringify({
 				kind: call.kind,
+				replacementSeed,
 				body: indices.map((index) => base?.layers[0].cells?.[anim]?.[dir]?.[index]),
 				cell: rig.cell,
 				view: call.kind === 'pose' ? rig.view : undefined,
@@ -878,6 +910,7 @@ export function itemPoseBatches(
 		// A receipt fingerprints its request, but cannot prove which frozen body and joints the old extraction read.
 		// The continuation action cannot review replacements of these ranges, so keep the saved art and withhold the quote.
 		if (
+			replacementSeed === undefined &&
 			!hasCompleteCells(m, item, anim, dir) &&
 			call.cells.some((key) => {
 				if (!covered.has(key)) return false;
@@ -923,17 +956,21 @@ export const itemPoseBatchGens = (
 		? repairGridLayout(cell, call.cells.length, 1).gens
 		: poseCallGens(call.cells.length);
 
-/** Accepted skeleton-pose items with standing designs for the requested independently drawn views. */
 export const posable = (m: Manifest, dirs: readonly DirectionName[] = []) =>
-	m.items.filter(
-		(i) =>
-			i.slot !== 'body' &&
-			i.route === 'skeleton-pose' &&
-			i.key &&
-			i.dressed &&
-			i.baseHash === m.rig.baseHash &&
-			dirs.every((dir) => !!i.dressed?.[dir])
-	);
+	m.items.filter((item) => canPoseItem(m, item, dirs));
+
+/** A pose-fitted design can use the registered rest view even if it has no named standing clip. */
+export function itemDesignClip(
+	rig: Rig,
+	item: Pick<Item, 'standing' | 'route'>,
+	dirs: readonly DirectionName[]
+) {
+	if (item.standing && rig.animations.some((clip) => clip.id === item.standing && clip.cells === 1))
+		return item.standing;
+	if (item.route === 'skeleton-pose' && rig.rest && dirs.every((dir) => !!rig.rest?.[dir]?.image))
+		return 'rest';
+}
+
 /** Can the item's saved standing design be drawn straight onto a move's own frames (the anchored route, planAnchoredMove) in
  *  `dirs`? Anchored items always can; a skeleton-pose item can too when it is on the rig cell, since a padded held layer is
  *  larger than the move's frames. */
@@ -941,26 +978,21 @@ export const canAnchor = (m: Manifest, i: Item, dirs: readonly DirectionName[] =
 	i.slot !== 'body' &&
 	(i.route === 'ea2-anchor' || i.route === 'skeleton-pose') &&
 	!!i.key &&
-	!!i.standing &&
-	m.rig.animations.some((a) => a.id === i.standing && a.cells === 1) &&
+	!!itemDesignClip(m.rig, i, dirs) &&
 	i.baseHash === m.rig.baseHash &&
 	i.layers.every((l) => !l.cell || (l.cell.w === m.rig.cell.w && l.cell.h === m.rig.cell.h)) &&
 	!!i.dressed &&
 	dirs.every((dir) => !!i.dressed?.[dir]);
 export const anchorable = (m: Manifest) => m.items.filter((i) => canAnchor(m, i));
-/** How an item is drawn on an existing move: as the move's own choice says, else as `preferred` (Settings > Creation). The
- *  sheet needs canSheet and a measured sheet that fits; otherwise an anchored design is always drawn on the move's frames,
- *  and an item that cannot be anchored is posed as a separate body. */
+/** Resolve a request's choice. A held redraw uses a wrist mask, represented by the anchor choice here. */
 export function itemDrawingFor(
 	m: Manifest,
 	item: Item,
-	move: Pick<RigAnimation, 'itemDrawing'> | undefined,
-	preferred: ItemDrawing,
+	choice: ItemDrawing,
 	dirs: readonly DirectionName[] = [],
 	/** The move, its frame count and the sheet's measured crop cell (itemSheetWindows); without it the sheet is never chosen. */
 	sheet?: { anim: string; cell: { w: number; h: number }; frames: number }
 ): ItemDrawing {
-	const choice = move?.itemDrawing ?? preferred;
 	if (
 		choice === 'sheet' &&
 		sheet &&
@@ -968,11 +1000,7 @@ export function itemDrawingFor(
 		itemSheetFits(m, item, sheet.anim, dirs, sheet.frames, sheet.cell)
 	)
 		return 'sheet';
-	if (item.route === 'ea2-anchor') return 'anchor';
-	// A sheet the item or move cannot take falls back: held items are posed, others drawn on the move's frames when they can be.
-	const anchor =
-		choice === 'anchor' || (choice === 'sheet' && requireSlot(m, item.slot).class !== 'held');
-	return anchor && canAnchor(m, item, dirs) ? 'anchor' : 'skeleton';
+	return choice === 'skeleton' && canPoseItem(m, item, dirs) ? 'skeleton' : 'anchor';
 }
 
 // ---------- item-on-move sheet: every drawn view of a move in one edit-images-v2 request ----------
@@ -1007,7 +1035,7 @@ export function itemSheetLayout(cell: { w: number; h: number }, views: number, f
 		h = views * cell.h;
 	if (views < 1 || frames < 1 || w > ITEM_SHEET.side || h > ITEM_SHEET.side || w < 32 || h < 32)
 		return undefined;
-	return { cols, rows: views, w, h, gens: meanSideGens(w, h) };
+	return { cols, rows: views, w, h, gens: meanSideGens(w, h, SHEET_TOP_15) };
 }
 /** The plan tier the sheet's one edit-images-v2 request needs. */
 export const itemSheetTier = () =>
@@ -1227,11 +1255,11 @@ export function itemPoseGens(
 	anim: string,
 	frames: number,
 	dirs: DirectionName[],
-	slots?: SlotSource | { savedMove: Manifest }
+	slots?: SlotSource | { savedMove: Manifest; replacementSeed?: number }
 ): number {
 	const cell = item.layers[0]?.cell ?? rig.cell;
 	if (slots && 'savedMove' in slots)
-		return itemPoseBatches(slots.savedMove, item, anim, frames, dirs).reduce(
+		return itemPoseBatches(slots.savedMove, item, anim, frames, dirs, slots.replacementSeed).reduce(
 			(sum, call) => sum + (call.kept ? 0 : itemPoseBatchGens(call, cell)),
 			0
 		);
@@ -1278,15 +1306,12 @@ function planCalls(
 /** Frozen-frame extension also works without joints, including two-view and sparse imported characters. */
 export function planAnchoredMove(
 	rig: Rig,
-	item: Pick<Item, 'standing' | 'dressed'>,
+	item: Pick<Item, 'standing' | 'dressed' | 'route'>,
 	anim: string,
 	dirs: DirectionName[]
 ) {
-	if (
-		!item.standing ||
-		!rig.animations.some((a) => a.id === item.standing && a.cells === 1) ||
-		!rig.animations.some((a) => a.id === anim)
-	)
+	const design = itemDesignClip(rig, item, dirs);
+	if (!design || !rig.animations.some((a) => a.id === anim))
 		throw new Error('This item needs a saved standing design and an existing move.');
 	return dirs.flatMap((dir) => {
 		const image = item.dressed?.[dir];
@@ -1294,7 +1319,7 @@ export function planAnchoredMove(
 		return planCalls(rig, { anims: [anim], dirs: [dir] }, true).map((cells) => ({
 			kind: 'edit' as const,
 			cells,
-			reference: { image, cell: cellKey(item.standing!, dir, 0) as CellKey }
+			reference: { image, cell: cellKey(design, dir, 0) as CellKey }
 		}));
 	});
 }

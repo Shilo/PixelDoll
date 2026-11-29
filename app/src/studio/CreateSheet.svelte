@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { characterRange } from './modelPickers.ts';
 	import Sheet from './Sheet.svelte';
 	import TierNotice from './TierNotice.svelte';
 	import { GENERATION_RECOMMENDATION } from '../lib/pixellab/plans.ts';
@@ -50,7 +51,7 @@
 	import { Check, TriangleAlert } from './icons.ts';
 	import { displayDirection, displayDirectionInSentence } from './displayDirection.ts';
 	import { displayMove } from './displayMove.ts';
-	import { displayMessage } from '../lib/i18n.ts';
+	import { displayError, displayMessage } from '../lib/i18n.ts';
 	import { PreflightWarning, errorText, message } from '../lib/message.ts';
 	import { formatNumber, getLocale, t } from 'svelte-whisper';
 	import ProblemNotice from './ProblemNotice.svelte';
@@ -80,6 +81,16 @@
 		issues.flatMap((issue) => (issue instanceof PreflightWarning ? [issue.id] : []))
 	);
 	const errors = $derived(issues.filter((issue) => !(issue instanceof PreflightWarning)));
+	// The first thing stopping Create, said beside the button so it is in view on every screen size.
+	const blocker = $derived(
+		errors[0]?.translation.key === 'create.config.errors.promptRequired'
+			? t('create.sheet.describeFirst')
+			: errors[0]
+				? displayError(errors[0])
+				: ''
+	);
+	const costId = $props.id();
+	const blockerId = costId + '-blocker';
 	const enhanceScope = `enhance:${crypto.randomUUID()}`;
 	const enhanceTargets = $derived(
 		(['details', 'prompt'] as const).map((target) => ({
@@ -120,8 +131,9 @@
 		...styleOf(d)
 	});
 	const est = $derived(estimate(creating?.spec ?? formSpec));
-	const lo = $derived(Math.round(est.gens)),
-		hi = $derived(Math.ceil(est.maxGens / 5) * 5);
+	const range = $derived(characterRange(est.gens, est.maxGens));
+	const lo = $derived(range.min),
+		hi = $derived(range.max);
 	function connectEnhance(target: 'details' | 'prompt') {
 		const draft = $state.snapshot(d);
 		delete draft.enhanceOnConnect;
@@ -223,7 +235,6 @@
 			}
 		);
 	}
-	const costId = $props.id();
 	const gensRange = $derived(
 		t('create.sheet.gensRange', { lo: formatNumber(lo), hi: formatNumber(hi) })
 	);
@@ -497,13 +508,15 @@
 				>{t('create.sheet.estimated', { gens: gensRange })} · {t('common.keepsRunning')}</span
 			>
 		{:else}
-			<!-- The price rides on the paid action; the name stays the action and the estimate is its description. -->
-			<span class="api-action"
+			{#if blocker}<span class="foot-note create-blocker" id={blockerId} aria-live="polite"
+					>{blocker}</span
+				>{/if}
+			<!-- The tooltip sits outside the button: a disabled button swallows hovers in Chromium. -->
+			<span class="api-action" title={t('create.sheet.costTitle')}
 				><button
 					class="bu-action btn primary lg"
 					data-variant="primary"
-					title={t('create.sheet.costTitle')}
-					aria-describedby={costId}
+					aria-describedby={blocker ? blockerId + ' ' + costId : costId}
 					disabled={!!errors.length || enhancing || referenceLoading}
 					data-trail="create.generate"
 					onclick={go}

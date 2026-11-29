@@ -149,15 +149,7 @@
 		"storageUnavailable": "브라우저 저장소를 사용할 수 없어 이 설정을 저장할 수 없습니다.",
 		"saveFailed": "이 값을 저장하지 못했습니다. 다시 시도해 주세요.",
 		"incompatible": "프레임 수를 자동으로 설정하거나 새 모델이 지원하는 수를 선택하세요.",
-		"framesHelp": "사용 가능한 프레임 수는 캐릭터의 캔버스 크기에 따라 달라집니다.",
-		"methodHelp": "지원되는 경우 {pose}을 사용하고, 그 외에는 {edit}을 사용합니다.",
-		"itemDrawing": "동작의 아이템",
-		"itemDrawingHelp": "동작 프레임에 그리면 아이템이 동작 자체의 그림에 맞춰져요. 별도 몸체에 포즈를 잡으면 아이템을 따로 애니메이션하므로 몇 픽셀 어긋날 수 있어요. 모든 뷰를 한 번에 그리면 포즈를 잡는 것보다 비용이 더 들고 동작 프레임에 그리는 것보다 적게 들며, 저장하기 전에 결과를 검토해요. 80~128 px의 4방향 캐릭터가 착용하는 아이템에 알맞아요. 다른 아이템은 동작 프레임에 그리고, 손에 드는 아이템은 포즈를 잡아요.",
-		"itemDrawings": {
-			"anchor": "동작 프레임에 그리기",
-			"skeleton": "별도 몸체에 포즈 잡기",
-			"sheet": "모든 뷰를 한 번에 그리기"
-		}
+		"framesHelp": "사용 가능한 프레임 수는 캐릭터의 캔버스 크기에 따라 달라집니다."
 	},
 	"settings": {
 		"mountPreviewPlay": "탈것 미리보기 재생",
@@ -831,7 +823,6 @@
 		"missingFrames": "{names}: {move} 프레임이 필요해요",
 		"missingFrameViews": "{names}: {move} 동작의 {direction} 방향 프레임이 필요해요",
 		"making": "만드는 중…",
-		"makeMissingViews": "빠진 방향 만들기",
 		"estimate": {
 			"other": "생성 ~{n}회"
 		},
@@ -2066,6 +2057,7 @@
 		"cleared": "정리 완료: {jobs}. 초안이나 실행 중인 생성 또는 동작이 아직 사용하는 작업은 유지돼요.",
 		"clearedWithImages": "정리 완료: {jobs}, {images}. 초안이나 실행 중인 생성 또는 동작이 아직 사용하는 작업은 유지돼요.",
 		"findingJoints": "관절 찾는 중",
+		"findingJointsFor": "관절 찾는 중: {name}",
 		"titleItemCall": "{name}: 요청 {index}/{total}",
 		"titleItemView": "{item}: {move}, {direction}",
 		"titleSetup": "{name}: 캐릭터 설정",
@@ -2104,6 +2096,7 @@
 		"stopLabel": "{job} 중지",
 		"stop": "중지",
 		"waiting": "대기 중",
+		"waitingForReview": "{name} 검토를 기다리는 중",
 		"retryIn": "{seconds}초 후 재시도",
 		"needsKey": "키 필요",
 		"recent": "최근",
@@ -2460,7 +2453,7 @@
 				"bodyStep": "몸체 크기는 {step}px 단위({min}, {next}, …, {max})를 사용해야 해요.",
 				"frameRange": "프레임은 정수 픽셀 {min}–256이어야 해요.",
 				"seed": "시드는 안전한 음이 아닌 정수여야 해요.",
-				"promptRequired": "캐릭터 프롬프트를 입력하세요.",
+				"promptRequired": "캐릭터를 설명해 주세요.",
 				"promptLength": "전체 프롬프트는 2,000자 이하여야 해요.",
 				"frameRoom": "{frame}px 프레임은 {body}px 몸체 주변에 {min}px보다 적은 여백을 남겨요. 캐릭터 일부가 맞지 않을 수 있어요."
 			}
@@ -2509,24 +2502,6 @@
 				"diagonal": "대각선 4",
 				"side": "사이드 스크롤러 2",
 				"unique": "독립 8"
-			},
-			"models": {
-				"v3": {
-					"label": "V3",
-					"help": "균형 잡힌 비율."
-				},
-				"standard": {
-					"label": "스탠더드",
-					"help": "템플릿이나 정면을 향한 스프라이트를 사용해 8방향 이미지를 그립니다."
-				},
-				"pro": {
-					"label": "Pro",
-					"help": "프롬프트를 더 충실히 따르며 비용이 몇 배예요."
-				},
-				"proFlash": {
-					"label": "Pro Flash",
-					"help": "큰 머리와 짧은 다리의 치비 스타일이며 비용은 약 세 배예요."
-				}
 			},
 			"outlines": {
 				"default": "기본(검정)"
@@ -2591,11 +2566,9 @@
 			"directionsHelp": "유지하고 애니메이션할 뷰를 선택하세요. V3는 먼저 여덟 개 원본 뷰를 모두 만들어요. 연결된 대칭 버튼은 가로 파트너를 대칭 복사하고, 파란 대칭 버튼은 파생 뷰를 표시하므로 그곳에서는 손이 바뀌어요(주 손 검은 왼손에 나타나요). 독립 8로 만든 캐릭터는 각 손을 유지해요. 끄면 해당 뷰의 원본 아트워크를 사용해요. 한 방향만 쓰려면 사이드 스크롤러 2를 선택하고 W를 끄세요.",
 			"directionPresets": "방향 프리셋",
 			"facingDirections": "방향",
-			"model": "모델",
 			"modelHelp": "캐릭터를 그리는 PixelLab 모델이에요. 모델마다 지원하는 몸체 크기와 옵션이 달라서 컨트롤도 함께 바뀌어요. 모든 모델이 V3로 캐릭터를 등록하므로 동작과 아이템은 같게 작동해요.",
 			"outlineHelp": "Character V3용 외곽선 스타일 안내예요. 모델이 정확히 따르지 않을 수 있어요.",
 			"detailHelp": "Character V3용 디테일 수준 안내예요. 모델이 정확히 따르지 않을 수 있어요.",
-			"modelSummary": "{help} 몸체 크기 {min}–{max}px.",
 			"seedHelp": "캐릭터 생성의 무작위 시작점을 제어해요. 나중에 추가하는 동작은 자체 시드를 골라요. 특정 특성을 무작위로 바꾸지는 않아요. 비워 두면 새 시드를 써요. 같은 시드를 재사용하면 비슷한 결과가 나올 수 있지만 픽셀이 같다는 보장은 없어요.",
 			"random": "무작위",
 			"enhanceError": {
@@ -2614,7 +2587,8 @@
 				"tooLarge": "{max} × {max} px 이하의 참고 이미지를 선택하세요.",
 				"increaseBody": "이 참고 이미지가 들어가도록 몸체 크기를 늘리거나 더 작은 이미지를 선택하세요.",
 				"increaseFrame": "이 참고 이미지가 들어가도록 프레임 크기를 늘리거나 더 작은 스프라이트를 선택하세요."
-			}
+			},
+			"modelBodySize": "기본 몸체 크기 {min}~{max} px."
 		},
 		"sheet": {
 			"gensRange": "생성 {lo}–{hi}회",
@@ -2638,10 +2612,12 @@
 			"estimated": "예상 {gens}",
 			"costTitle": "모든 방향의 서 있는 뷰이며, 대기, 걷기 등 다른 동작은 나중에 추가해요. 서 있는 관절이 빠지면 비용이 조금 더 들 수 있어요",
 			"create": "캐릭터 만들기",
-			"createAnyway": "그래도 만들기"
+			"createAnyway": "그래도 만들기",
+			"describeFirst": "먼저 캐릭터를 설명해 주세요"
 		}
 	},
 	"moveSheet": {
+		"charged": "PixelLab이 이 요청에 {cost}를 청구했어요.",
 		"startFrom": {
 			"savedSource": "원래 시작 프레임",
 			"label": "시작 기준",
@@ -2699,10 +2675,9 @@
 			"discardDraft": "초안 버리기",
 			"titleItems": "아이템 생성",
 			"chooseFor": "생성할 아이템을 선택하세요: {move}",
-			"total": "추가 생성 ~{gens}회",
 			"selected": "선택됨",
 			"animateCount": {
-				"other": "아이템 {n}개 생성"
+				"other": "아이템 {n}개 추가"
 			},
 			"unavailable": "사용할 수 없음",
 			"findings": "품질 안내",
@@ -2768,6 +2743,7 @@
 		"demo": "동작은 내 캐릭터에 추가돼요.",
 		"needsSetup": "동작을 추가하려면 이 캐릭터의 자세 리그를 설정하세요. 기존 아트워크와 레이어는 정렬된 상태로 유지돼요.",
 		"redraw": "{move} 다시 그리기",
+		"itemsTitle": "{move}에 아이템 추가 중",
 		"describeReplacement": "대체 동작 설명",
 		"describePlaceholder": "예: 제자리 점프",
 		"alreadyQueued": "{move} 동작은 이미 대기열에 있어요.",
@@ -2791,15 +2767,7 @@
 		"templateUnavailable": "템플릿을 쓰려면 PixelLab에 등록된 캐릭터의 Skeleton V3 모션이 필요하고, 시작 프레임이 없어야 해요.",
 		"describeMotion": "움직임 설명",
 		"motionOnly": "몸체의 움직임만 설명하세요. 무기와 소품은 아이템으로 추가하세요.",
-		"motionModel": "모션 모델",
-		"motionModelHelp": "Skeleton v3는 몸과 장비에 같은 포즈를 사용해요. V3와 PixMiniMax는 몸을 먼저 그리고, 이후 PixelDoll이 장비에 사용할 포즈를 찾아요.",
-		"itemDrawing": "이 동작의 아이템",
-		"itemDrawingDefault": "기본({method})",
-		"models": {
-			"skeletonV3": "Skeleton V3",
-			"v3": "V3",
-			"pixminimax": "PixMiniMax"
-		},
+		"motionModelHelp": "Skeleton V3는 몸과 장비에 같은 포즈를 사용해요. V3와 PixMiniMax는 몸을 먼저 그리고, 이후 PixelDoll이 장비에 사용할 포즈를 찾아요.",
 		"frames": "프레임",
 		"framesHelp": "선택지는 이 모델과 캐릭터의 캔버스({canvas} px)에 맞춰 달라져요. 기본 옵션은 PixelDoll의 기본 프레임 수를 사용해요.",
 		"framesDefault": {
@@ -2892,14 +2860,6 @@
 		}
 	},
 	"newItem": {
-		"methods": {
-			"skel": {
-				"help": "서 있는 뷰에 한 번 입힌 뒤, 그 디자인을 캐릭터 스켈레톤으로 각 동작에 포즈로 배치해요(Skeleton animation V3). 모든 곳에서 디자인 하나를 유지하고, 든 아이템은 손을 따라가요."
-			},
-			"anchor": {
-				"help": "서 있는 디자인을 앵커로 각 동작의 프레임을 직접 편집해요(Edit animation V2). 뻣뻣한 망토처럼 포즈 배치가 아이템을 심하게 휘게 할 때 쓰는 대안이에요. 이후 동작도 같은 방법을 써요."
-			}
-		},
 		"footNote": "약 {minutes}분. 계속 작업할 수 있어요.",
 		"makeLabel": "아이템 만들기",
 		"make": "만들기",
@@ -2925,8 +2885,6 @@
 		"colorHint": "색상 힌트",
 		"anyColor": "상관없음",
 		"checksNote": "일관성 검사는 자동으로 실행돼요. 문제가 감지되면 아이템을 유지할지 유료 재시도를 요청할지 선택해요. 요청하지 않으면 품질 재시도나 복구는 실행되지 않아요.",
-		"method": "애니메이션 방법",
-		"automatic": "자동({method})",
 		"plan": "PixelLab 호출 {calls}회 · 프레임 {cells}개 · {route}. 계획된 배치는 각각 한 번 실행돼요. 실패한 검사는 검토를 기다려요.",
 		"planCanvas": "PixelLab 호출 {calls}회 · 프레임 {cells}개 · {route} · 긴 무기가 잘리지 않도록 {cell}px 캔버스를 써요. 계획된 배치는 각각 한 번 실행돼요. 실패한 검사는 검토를 기다려요.",
 		"swatches": {
@@ -3077,10 +3035,10 @@
 			"wave": "손 흔들기",
 			"riding": "탑승"
 		},
-		"changeHint": "바꿀 내용을 설명하세요. 크레딧을 사용해요.",
+		"changeHint": "바꿀 내용을 설명하세요. PixelLab 요금이 부과돼요.",
 		"name": "상태 이름",
 		"noEquipment": "장비는 복사되지 않습니다.",
-		"noCredits": "크레딧은 사용되지 않습니다.",
+		"noCredits": "무료예요. PixelLab에 아무것도 보내지 않아요.",
 		"invalidName": "라틴 문자나 숫자가 포함된 이름을 입력하세요.",
 		"takenName": "이 캐릭터의 동작이나 상태가 이미 이 이름을 사용합니다. 다른 이름을 선택하세요.",
 		"savedAs": "{name}(으)로 저장",
@@ -3403,6 +3361,7 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "세부 정보",
+		"breakdownNote": "아래 각 항목은 재시도를 포함해 처음부터 만드는 전체 가격이에요. 위의 합계는 이미 사용한 양과 남은 양이라서 항목을 더하면 더 클 수 있어요.",
 		"setup": "캐릭터 준비",
 		"setupNote": "{frame}px 프레임 · 그린 뷰 {drawn}개",
 		"moveCount": {
@@ -3429,7 +3388,7 @@
 		},
 		"someMoves": "동작 {n}개 중 {covered}개",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Pro Flash는 Pro로 계산",
+		"flashAsPro": "Pro로 계산",
 		"stateAssumed": "상태 설정 기준",
 		"recordedUsage": "기록된 사용량",
 		"savedArtworkOnly": "저장된 아트만",
@@ -3471,6 +3430,8 @@
 			"offline": "PixelLab에 연결할 수 없었어요",
 			"declined": "PixelLab이 이 요청을 거부했어요",
 			"unexpected": "문제가 생겼어요",
+			"unfinished": "PixelLab이 이 요청을 완료하지 못했습니다",
+			"unfinishedFree": "PixelLab이 이 요청을 완료하지 못했습니다",
 			"uncertain": "결제된 결과가 사라졌을 수 있어요",
 			"poses": "이 동작에는 아직 장비용 자세가 없어요",
 			"method": "이 아이템은 이 캐릭터에 자세를 적용할 수 없어요",
@@ -3495,6 +3456,8 @@
 			"offline": "연결을 확인한 뒤 다시 시도하세요.",
 			"declined": "다른 설명으로 다시 만드세요.",
 			"unexpected": "고칠 수 있도록 신고해 주세요. 이미 결제한 결과는 활동에 남아 있어요.",
+			"unfinished": "다시 보내지 않았습니다. 다시 시도하기 전에 청구된 비용을 확인하세요.",
+			"unfinishedFree": "청구된 비용이 없고 다시 보내지 않았습니다. 다시 시도할 수 있습니다.",
 			"uncertain": "실행되어 요금이 부과되었을 수 있어요. 다시 시도하기 전에 pixellab.ai를 확인하세요.",
 			"poses": "먼저 자세를 설정한 뒤 장비를 만드세요.",
 			"method": "아이템을 다시 만들고 애니메이션 방법에서 자동을 선택하세요.",
@@ -3513,8 +3476,29 @@
 		"allDrawn": "모든 아이템이 이미 그려졌어요: {move}",
 		"noneAvailable": "이 아이템들은 모두 생성할 수 없어요: {move}",
 		"notDrawnFor": "아직 그리지 않음: {move}",
-		"generateFor": "생성하기: {move}",
-		"wearOn": "{move}에서 착용"
+		"wearOn": "{move}에서 착용",
+		"checkAndReuse": "관절을 찾은 뒤 재사용",
+		"checkAndRedraw": "관절을 찾은 뒤 다시 그리기",
+		"redrawFallback": "이 동작에 맞춰 다시 그리기(재사용 불가)",
+		"otherWays": "다른 방법",
+		"addNamed": "{name} 추가",
+		"wornEstimate": {
+			"other": "착용 중인 아이템 {n}개를 나중에 추가: 약 {gens}회 생성."
+		},
+		"noStandingDesign": "이 동작에 사용할 서 있는 자세의 디자인이 저장되어 있지 않습니다.",
+		"borrowed": "{from}의 몸에 맞게 그려졌어요. 동작에 추가하려면 이 캐릭터용 사본을 만드세요.",
+		"reviewsInTurn": "모든 방향을 한 번에 다시 그리는 아이템은 마지막에 하나씩 진행돼요. 각 아이템은 검토를 마쳐야 다음 아이템이 시작돼요.",
+		"fromCharacter": "{name} ({from}에서)",
+		"jointsUnavailable": "이 동작의 관절을 정확히 찾지 못했습니다. 기존 그림을 유지했습니다.",
+		"reusing": "아이템 재사용 중",
+		"redrawing": "아이템을 다시 그리는 중",
+		"methodPrice": "{method} · {price}",
+		"methodOnMove": "{method} · {move}",
+		"maskedRedrawNote": "무기를 쥔 손 주변을 다시 그립니다.",
+		"fitAgain": "다시 맞추기",
+		"refitNote": "이 동작에서 이 아이템의 프레임을 교체합니다.",
+		"redrawOn": "{move}에 맞춰 다시 그리기",
+		"replaceOn": "{move}에서 바꾸기"
 	},
 	"itemImport": {
 		"title": "아이템 가져오기",
@@ -3787,5 +3771,122 @@
 		"addMoveBody": "Idle, Walk, Attack 같은 동작으로 캐릭터를 움직여 보세요.",
 		"addStateTitle": "상태 추가",
 		"addStateBody": "공격 준비 자세, 걷는 도중, 앉은 자세처럼 동작의 시작점이 될 **새 정지 포즈**를 만들어요."
+	},
+	"modelPicker": {
+		"title": "AI 모델",
+		"itemMoveTitle": "AI 모델",
+		"itemMoveSettingsTitle": "동작에 아이템 추가",
+		"itemMoveSearch": "무기 장비 옷 모자 맞추기 다시 그리기 재사용 검 갑옷 부츠",
+		"automatic": "자동",
+		"recommended": "추천",
+		"lowestCost": "최저 비용",
+		"price": {
+			"pending": "비용 확인 중…",
+			"unavailable": "사용 불가",
+			"unfit": "아직 가격 없음",
+			"connect": "연결해서 확인",
+			"varies": "작업마다 달라요",
+			"none": "맞출 아이템 없음"
+		},
+		"itemMoveNote": "동작에 아이템을 추가할 때마다 기본으로 선택됩니다. 추가할 때 바꿀 수 있습니다.",
+		"character": {
+			"v3": {
+				"label": "일관된 캐릭터 모습",
+				"detail": "어느 각도에서도 캐릭터가 같은 모습을 유지해요.",
+				"con": "음영이 진하고 색이 달라질 수 있어요."
+			},
+			"pro": {
+				"label": "구체적인 캐릭터 디자인",
+				"detail": "설명을 가장 충실하게 따르고, 그림을 디자인 참고로 쓸 수 있어요.",
+				"con": "비율이 살짝 과장될 수 있어요."
+			},
+			"proFlash": {
+				"label": "그림 기반 스타일",
+				"detail": "추가한 그림을 스타일 가이드로 써요.",
+				"con": "치비 스타일로 치우치고 요청하지 않은 요소를 더할 수 있어요."
+			},
+			"standard": {
+				"label": "날씬하고 간단한 캐릭터",
+				"detail": "똑바로 선 캐릭터를 평평한 음영으로 만들어요.",
+				"con": "체형이 제한되고 요청한 디테일을 놓칠 수 있어요."
+			}
+		},
+		"move": {
+			"pixminimax": {
+				"label": "복잡한 액션",
+				"detail": "표현력 있는 공격, 이펙트, 여러 단계의 액션을 애니메이션으로 만들어요.",
+				"con": "걷기 같은 단순한 반복 동작은 거의 움직이지 않을 수 있어요."
+			},
+			"skeletonV3": {
+				"label": "포즈를 따르는 움직임",
+				"detail": "프리셋이나 가져온 포즈를 포함한 포즈 순서를 따라요.",
+				"con": "손에 든 무기가 어긋나고 형태가 무너질 수 있어요."
+			},
+			"v3": {
+				"label": "짧은 동작",
+				"detail": "설명한 짧은 액션을 동작으로 만들어요.",
+				"con": "숨쉬기 같은 미묘한 움직임을 과장하거나 잡티가 생길 수 있어요."
+			}
+		},
+		"state": {
+			"pro": {
+				"label": "일관된 포즈 변경",
+				"detail": "모든 뷰에서 같은 포즈를 유지하도록 돕고 그림을 추가해 안내할 수 있어요.",
+				"con": "앉기 같은 복잡한 포즈는 뭉개져 보일 수 있어요."
+			},
+			"proFlash": {
+				"label": "깔끔한 포즈 편집",
+				"detail": "설명이나 그림으로 또렷한 포즈를 만들어요.",
+				"con": "손에 든 장비가 방향마다 다를 수 있어요."
+			},
+			"pixen": {
+				"label": "대략적인 포즈 초안",
+				"detail": "설명으로 새 포즈를 시도해요.",
+				"con": "캐릭터의 외형과 보는 방향이 바뀔 수 있어요."
+			}
+		},
+		"look": {
+			"pro": {
+				"label": "가장 정확한 외형 변경",
+				"detail": "원래 음영 스타일을 유지하고 그림을 추가해 안내할 수 있어요.",
+				"con": "원래 디자인의 일부가 빠질 수 있어요."
+			},
+			"proFlash": {
+				"label": "과감한 외형 변경",
+				"detail": "설명한 외형에 밝은 하이라이트와 장식을 더할 수 있어요.",
+				"con": "텍스트만 쓰고 요청하지 않은 디테일을 더할 수 있어요."
+			},
+			"pixen": {
+				"label": "대략적인 외형 초안",
+				"detail": "설명으로 새 외형을 시도해요.",
+				"con": "음영이 평평해지고 디테일이 빠질 수 있어요."
+			}
+		},
+		"itemMove": {
+			"anchor": {
+				"label": "이 동작에 맞춰 다시 그리기",
+				"detail": "이 동작의 자세에 장비를 꼭 맞게 그립니다.",
+				"con": "동작마다 디자인이 조금 달라질 수 있습니다."
+			},
+			"skeleton": {
+				"label": "디자인 재사용",
+				"detail": "모든 동작에서 같은 아이템 디자인을 유지합니다.",
+				"con": "장비가 어긋나 틈이 생길 수 있습니다."
+			},
+			"sheet": {
+				"label": "모든 방향 한 번에 다시 그리기",
+				"detail": "착용 장비를 모든 방향에 한 번에 맞춥니다. 저장 전에 확인할 수 있습니다.",
+				"con": "큰 캐릭터의 착용 장비만 가능합니다. 나머지는 이 동작에 맞춰 다시 그립니다."
+			},
+			"masked": {
+				"detail": "무기를 쥔 손 주변을 다시 그립니다.",
+				"con": "동작마다 무기가 조금 달라질 수 있습니다."
+			},
+			"fallsBack": "{items}에는 사용할 수 없습니다. 대신 다시 그립니다.",
+			"fallsBackReuse": "{items}에는 사용할 수 없습니다. 대신 재사용합니다.",
+			"leavesOut": "{items} 제외: 여기서는 사용할 수 없습니다."
+		},
+		"keptFrames": "유지한 {count}개 프레임에 맞출 수 없어요.",
+		"removePicture": "이 모델을 쓰려면 그림을 제거하세요."
 	}
 }

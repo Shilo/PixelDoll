@@ -2,11 +2,16 @@
 // queue, transport or storage, so the lazily loaded cost estimate can price hypothetical characters without them.
 import type { CreateSpec, MoveSpec } from './create.ts';
 import type { DirectionName, Manifest } from '../lib/store/manifest.ts';
-import { ACTIONS, authoredPoses, fromApi } from '../lib/rig/poses.ts';
+import type { ItemDrawing, Rig, RigAnimation } from '../lib/rig/rig.ts';
+import type { Item } from '../lib/store/manifest.ts';
+import { ACTIONS, authoredPoses, fromApi, hasAll } from '../lib/rig/poses.ts';
 import { poseCallGens } from '../lib/rig/clips.ts';
 import {
 	anchorable,
+	canAnchor,
+	canPoseItem,
 	ITEM_SHEET_CHANGED,
+	itemDrawingFor,
 	itemPoseGens,
 	itemSheetLayout,
 	planAnchoredMove,
@@ -15,6 +20,7 @@ import {
 	repairGridPlan
 } from '../lib/items/items.ts';
 import { hasCompleteCells } from '../lib/dress/dress.ts';
+import { requireSlot } from '../lib/items/slots.ts';
 import { characterReference, costBody } from './characterConfig.ts';
 import { defaultMoveFrameCount } from './moveAnimationOptions.ts';
 import { LocalizedError } from '../lib/message.ts';
@@ -80,6 +86,16 @@ export function moveDirections(m: Manifest, dirs?: readonly DirectionName[]): Di
 /** The item, when frames for more moves can be made for it from its own standing design (copies without one cannot). */
 export const extendable = (m: Manifest, itemId: string) =>
 	[...posable(m), ...anchorable(m)].find((i) => i.id === itemId);
+
+/** Upper bound for the approved joint checks. Repeated frozen frames share a check. */
+export function itemJointHashes(m: Manifest, spec: Pick<MoveSpec, 'id' | 'dirs'>) {
+	const cells = m.items.find((item) => item.id === m.rig.baseItem)?.layers[0]?.cells?.[spec.id];
+	return [
+		...new Set(
+			(spec.dirs ?? []).flatMap((dir) => cells?.[dir] ?? []).filter((hash) => hash !== null)
+		)
+	];
+}
 
 /** Frames of a move: the authored table's length, or the text frame count. */
 export const isAuthoredAction = (action?: string): action is string =>
@@ -221,6 +237,8 @@ export function moveEstimate(
 		| 'itemsOnly'
 		| 'preferTierOneRepair'
 		| 'redrawItem'
+		| 'measureItemJoints'
+		| 'replaceItemFrames'
 	>
 ) {
 	const frameIssue = itemMoveFrameIssue(m, s);
@@ -245,7 +263,7 @@ export function moveEstimate(
 								(direction) => s.animation?.references?.[direction]?.start
 							).length * EST
 						: 0);
-	const items =
+	const fitting =
 		s.itemMethod === 'grid'
 			? s.items.reduce((sum, id) => {
 					const item = m.items.find((i) => i.id === id);
@@ -267,7 +285,11 @@ export function moveEstimate(
 			: s.items.reduce((sum, id) => {
 					const item = m.items.find((i) => i.id === id)!;
 					const targets = moveDirections(m, s.dirs).filter(
-						(d) => !s.itemsOnly || s.replace || !hasCompleteCells(m, item, s.id, d)
+						(d) =>
+							!s.itemsOnly ||
+							s.replace ||
+							s.replaceItemFrames ||
+							!hasCompleteCells(m, item, s.id, d)
 					);
 					if (s.itemMethod === 'sheet') {
 						const sheet =
@@ -282,8 +304,76 @@ export function moveEstimate(
 						sum +
 						(s.itemMethod === 'anchor'
 							? planGens(planAnchoredMove(m.rig, item, s.id, targets), m.rig.cell)
-							: itemPoseGens(poseRig, item, s.id, n, targets, s.replace ? m : { savedMove: m }))
+							: itemPoseGens(
+									poseRig,
+									item,
+									s.id,
+									n,
+									targets,
+									s.replace
+										? m
+										: { savedMove: m, replacementSeed: s.replaceItemFrames ? 0 : undefined }
+								))
 					);
 				}, 0);
+	const items = fitting + (s.measureItemJoints ? itemJointHashes(m, s).length * EST : 0);
 	return { gens: body + items, body, items, frames: n, minutes: 4 + s.items.length * 3 };
+}
+
+/** Forecast the fitting default before the move exists, using full frames to estimate the grouped redraw. */
+export function itemFitEstimate(
+	m: Manifest,
+	move: { id: string; frames: number },
+	dirs: readonly DirectionName[],
+	worn: readonly string[],
+	choice: ItemDrawing
+): { gens: number; count: number } | undefined {
+	const items = worn.flatMap((id) => {
+		const item = extendable(m, id);
+		return item ? [item] : [];
+	});
+	if (!items.length || !dirs.length) return;
+	const stand: RigAnimation = {
+		id: move.id,
+		cells: move.frames,
+		loop: true,
+		frames: Array.from({ length: move.frames }, (_, cell) => ({ cell, ms: 100 }))
+	};
+	const rig: Rig = {
+		...m.rig,
+		animations: [...m.rig.animations.filter((a) => a.id !== move.id), stand]
+	};
+	const plan: Manifest = { ...m, rig };
+	const fit = (item: Item, dressed: DirectionName[]) => {
+		const sheet = { anim: move.id, cell: m.rig.cell, frames: move.frames };
+		if (choice === 'sheet' && itemDrawingFor(plan, item, choice, dressed, sheet) === 'sheet')
+			return itemSheetLayout(m.rig.cell, dressed.length, move.frames)?.gens ?? 0;
+		const held = requireSlot(m, item.slot).class === 'held';
+		return dressed.reduce((sum, dir) => {
+			const anchored = canAnchor(m, item, [dir]);
+			const pose =
+				(choice === 'skeleton' || (!anchored && !held)) &&
+				hasAll(m.rig.rest?.[dir]?.keypoints) &&
+				canPoseItem(m, item, [dir]);
+			if (pose) return sum + itemPoseGens(rig, item, move.id, move.frames, [dir], m);
+			if (held)
+				return (
+					sum +
+					repairGridPlan(item.layers[0]?.cell ?? rig.cell, move.frames).reduce(
+						(total, batch) => total + batch.gens,
+						0
+					)
+				);
+			return sum + (anchored ? planGens(planAnchoredMove(rig, item, move.id, [dir]), rig.cell) : 0);
+		}, 0);
+	};
+	const prices = items
+		.map((item) =>
+			fit(
+				item,
+				dirs.filter((dir) => !!item.dressed?.[dir])
+			)
+		)
+		.filter(Boolean);
+	return { gens: prices.reduce((sum, price) => sum + price, 0), count: prices.length };
 }

@@ -4,6 +4,7 @@ import { handOf, requireSlot, specSlot } from './slots.ts';
 // and persisted through the `persist` hook. Everything is re-derived from the job ledger, so reloads resume.
 import { queue, requestIdentity, type JobRec } from '../pixellab/queue.ts';
 import { reportedUsage } from '../pixellab/activity.ts';
+import { RequestStoppedError } from '../pixellab/paid-results.ts';
 import {
 	base64ToBytes,
 	binaryAlpha,
@@ -88,7 +89,9 @@ import {
 	heldSkel,
 	markHand,
 	planAnchoredMove,
+	itemDesignClip,
 	reusesStanding,
+	canPoseItem,
 	anchored,
 	planGens,
 	itemPlanMinimumTier,
@@ -185,6 +188,8 @@ export interface Draft {
 	log: (string | LoggedMessage)[];
 	acceptedAt?: string;
 	activityScope?: string;
+	/** Each call's Activity title, when the call draws one view of a move (else "request k of n"). */
+	titles?: Message[];
 }
 export interface ItemResult {
 	cells: CellOut[];
@@ -479,17 +484,14 @@ async function dressedKeys(ctx: RigCtx, item: Item, pad: number) {
 		cells: CellOut[] = [];
 	for (const d of Object.keys(item.dressed ?? {}) as DirectionName[]) {
 		const k = restKey(d),
+			standing = savedDesignBody(ctx, item, d),
 			c = extractCell({
 				key: k,
 				call: 0,
-				base: padImg(baseCell(ctx, k, true), pad),
+				base: padImg(standing.body, pad),
 				out: await img(item.dressed![d]!.slice(7)),
 				route: item.key!,
-				band: bandOf(
-					requireSlot(ctx.rec.manifest, item.slot),
-					pad ? undefined : skelOf(ctx, k, true),
-					H
-				),
+				band: bandOf(requireSlot(ctx.rec.manifest, item.slot), pad ? undefined : standing.pose, H),
 				cut: cutFor(ctx, item.slot, k, false, {}, true)
 			});
 		keys[d] = c.layer;
@@ -497,6 +499,16 @@ async function dressedKeys(ctx: RigCtx, item: Item, pad: number) {
 		cells.push(c);
 	}
 	return { keys, cuts, hidden: hiddenViews(cells, keys, requireSlot(ctx.rec.manifest, item.slot)) };
+}
+
+/** Older anchored artwork may use its own drawn standing view instead of the registered rest image. */
+function savedDesignBody(ctx: RigCtx, item: Pick<Item, 'route' | 'standing'>, dir: DirectionName) {
+	if (item.route === 'ea2-anchor' && item.standing) {
+		const key = cellKey(item.standing, dir, 0);
+		return { body: baseCell(ctx, key), pose: skelOf(ctx, key) ?? skelOf(ctx, key, true) };
+	}
+	const key = restKey(dir);
+	return { body: baseCell(ctx, key, true), pose: skelOf(ctx, key, true) };
 }
 
 function standingViews(d: Draft, ctx: RigCtx, refs: { dir: DirectionName; im: Img }[]) {
@@ -546,8 +558,19 @@ export function heldRepairRadius(
 	return Math.max(34, reach + Math.max(4, 0.1 * reach));
 }
 /** The item layer of a view's dressed standing reference (chroma keyframe) on its standing body. */
-const standingDesign = (ctx: RigCtx, dir: DirectionName, reference: Img, key: Key, pad = 0) =>
-	chromaLayer(reference, key, padImg(baseCell(ctx, restKey(dir), true), pad)).layer;
+const standingDesign = (
+	ctx: RigCtx,
+	dir: DirectionName,
+	reference: Img,
+	key: Key,
+	pad = 0,
+	item?: Item
+) =>
+	chromaLayer(
+		reference,
+		key,
+		padImg(item ? savedDesignBody(ctx, item, dir).body : baseCell(ctx, restKey(dir), true), pad)
+	).layer;
 /** Redraw's permission for a worn or rigid item on frame `k`: the slot's repair band, widened to the view's standing design. */
 const garmentStencil = (ctx: RigCtx, slot: string, design: Img, k: string, w: number, h: number) =>
 	bandMask(
@@ -570,7 +593,8 @@ async function gridReq(
 	seed: number,
 	pad = 0,
 	repair = false,
-	repairCols?: number
+	repairCols?: number,
+	item?: Item
 ): Promise<Req> {
 	const { rig } = ctx.rec.manifest,
 		w = rig.cell.w + 2 * pad,
@@ -595,7 +619,7 @@ async function gridReq(
 	if (refs.some((r) => r.im.w !== w || r.im.h !== h))
 		throw new Error('Equipment reference dimensions do not match its repair canvas.');
 	const designs = new Map(
-		refs.map((r) => [r.dir, standingDesign(ctx, r.dir, r.im, spec.key as Key, pad)])
+		refs.map((r) => [r.dir, standingDesign(ctx, r.dir, r.im, spec.key as Key, pad, item)])
 	);
 	const masks = cells.map((k) => {
 		if (!held) {
@@ -805,11 +829,13 @@ async function submit(d: Draft, k: number, ctx: RigCtx, signal?: AbortSignal): P
 		await queue.enqueue(req, {
 			signal,
 			label,
-			title: message('activity.titleItemCall', {
-				name: d.spec.name,
-				index: k + 1,
-				total: d.calls.length
-			}),
+			title:
+				d.titles?.[k] ??
+				message('activity.titleItemCall', {
+					name: d.spec.name,
+					index: k + 1,
+					total: d.calls.length
+				}),
 			tag: d.activityScope ? 'studio-move' : 'm3',
 			activityScope: d.activityScope,
 			minimumTier: draftMinimumTier(d, ctx.rec.manifest.rig)
@@ -1861,7 +1887,12 @@ export async function animateAnchoredItem(
 	dirs: DirectionName[],
 	seed: number,
 	onCall: () => void = () => {},
-	options: { savedOnly?: boolean; plannedDirs?: DirectionName[]; activityScope?: string } = {}
+	options: {
+		savedOnly?: boolean;
+		plannedDirs?: DirectionName[];
+		activityScope?: string;
+		title?: ItemViewTitle;
+	} = {}
 ) {
 	const rig = ctx.rec.manifest.rig;
 	const calls = planAnchoredMove(rig, item, anim, options.plannedDirs ?? dirs)
@@ -1898,7 +1929,14 @@ export async function animateAnchoredItem(
 			dirs
 		},
 		calls,
-		log: []
+		log: [],
+		...(options.title
+			? {
+					titles: calls.map((call) =>
+						options.title!(anim, call.reference.cell.split('/')[1] as DirectionName)
+					)
+				}
+			: {})
 	};
 	if (options.savedOnly)
 		await Promise.all(
@@ -1979,15 +2017,28 @@ export async function animateAnchoredItem(
 			}))
 		);
 }
+/** An item redrawn from the registered rest design (itemDesignClip 'rest') has no standing clip: its view's design is the
+ *  item layer of its dressed reference on that body. */
+function restDesignOf(ctx: RigCtx, item: Item, dir: DirectionName): Img | undefined {
+	const hash = item.dressed?.[dir],
+		reference = hash && ctx.project.images.get(hash);
+	return reference && item.key && reference.w === ctx.rec.manifest.rig.cell.w
+		? standingDesign(ctx, dir, reference, item.key as Key, 0, item)
+		: undefined;
+}
 /** Each view's standing design colors, the witnesses a redrawn frame's colors are snapped to (snapToStanding). */
 function standingPalettesOf(ctx: RigCtx, item: Item, dirs: readonly DirectionName[]) {
+	const design = itemDesignClip(ctx.rec.manifest.rig, item, dirs);
 	return new Map(
 		dirs.map((dir) => {
-			const standing = item.layers.flatMap((layer) => {
-				const hash = layer.cells?.[item.standing!]?.[dir]?.[0],
-					image = hash && ctx.project.images.get(hash);
-				return image ? [image] : [];
-			});
+			const standing =
+				design === 'rest'
+					? [restDesignOf(ctx, item, dir) ?? []].flat()
+					: item.layers.flatMap((layer) => {
+							const hash = design && layer.cells?.[design]?.[dir]?.[0],
+								image = hash && ctx.project.images.get(hash);
+							return image ? [image] : [];
+						});
 			const counts = colorCounts(standing);
 			// A dense palette does not provide discrete shade witnesses and can be expensive to compare per frame.
 			return [dir, counts.size <= 256 ? [...counts.keys()] : []];
@@ -2008,14 +2059,34 @@ function snapToStanding(
 	const needsMaterials = !item.materials.length;
 	if (needsMaterials) {
 		// A standing item can be animated directly from its details before the player ever equips it.
+		const reference = {
+			...ctx.project,
+			images: new Map(ctx.project.images),
+			manifest: { ...ctx.rec.manifest }
+		};
+		const restCells: Partial<Record<DirectionName, Sha256[]>> = {};
+		// The same design the redraw ran from: a stale standing id still redraws from the rest design.
+		const design = itemDesignClip(ctx.rec.manifest.rig, item, [...standingPalettes.keys()]);
+		if (design === 'rest')
+			for (const dir of standingPalettes.keys()) {
+				const design = restDesignOf(ctx, item, dir);
+				if (!design) continue;
+				const key = `rest-design/${dir}` as Sha256;
+				reference.images.set(key, design);
+				restCells[dir] = [key];
+			}
 		const standing = {
 			...item,
-			layers: item.layers.map((l) => ({
+			layers: item.layers.map((l, i) => ({
 				...l,
-				cells: { [item.standing!]: l.cells?.[item.standing!] ?? {} }
+				cells:
+					design === 'rest'
+						? { rest: i ? {} : restCells }
+						: design
+							? { [design]: l.cells?.[design] ?? {} }
+							: {}
 			}))
 		};
-		const reference = { ...ctx.project, manifest: { ...ctx.rec.manifest } };
 		deriveMaterials(reference, [standing]);
 		materials = reference.manifest.materials.filter((m) => m.owner === item.id);
 	}
@@ -2083,10 +2154,12 @@ function requestStopped(
 ) {
 	return r.state === 'lost'
 		? new LocalizedError(text, 'itemRoute.errors.requestLost', { item: item.name })
-		: new LocalizedError(text, key, {
-				item: item.name,
-				state: message(`activity.state.${r.state}`)
-			});
+		: new RequestStoppedError(
+				text,
+				key,
+				{ item: item.name, state: message(`activity.state.${r.state}`) },
+				r.id
+			);
 }
 export const SAVED_FRAMES_UNAVAILABLE =
 	'Completed frames matching the current body and equipment are unavailable. No generation was requested.';
@@ -2116,7 +2189,8 @@ export async function poseItemClip(
 	selectedDirs?: DirectionName[],
 	activityScope?: string,
 	savedOnly = false,
-	title?: ItemViewTitle
+	title?: ItemViewTitle,
+	replacementSeed?: number
 ): Promise<QaResult> {
 	const { rig } = ctx.rec.manifest,
 		slot = requireSlot(ctx.rec.manifest, item.slot),
@@ -2138,7 +2212,8 @@ export async function poseItemClip(
 		item,
 		anim,
 		rig.animations.find((animation) => animation.id === anim)!.cells,
-		dirs
+		dirs,
+		replacementSeed
 	);
 	// Long fits use the measured joints stored with the move. The record-level skeleton cache can differ
 	// from those reviewed inputs; it must never change a frozen-grid mask or the extraction bands.
@@ -2685,7 +2760,6 @@ export function restorableViews(m: Manifest, item: Item): CellKey[] {
 	if (
 		item.id === rig.baseItem ||
 		item.status !== 'accepted' ||
-		item.route !== 'skeleton-pose' ||
 		!item.key ||
 		item.baseHash !== rig.baseHash ||
 		item.refit ||
@@ -2697,6 +2771,7 @@ export function restorableViews(m: Manifest, item: Item): CellKey[] {
 			.filter(
 				(d) =>
 					!d.mirrorOf &&
+					canPoseItem(m, item, [d.id]) &&
 					!!item.dressed?.[d.id] &&
 					!covered.has(cellKey(a.id, d.id, 0)) &&
 					reusesStanding(rig, item, a.id, d.id) &&
@@ -2971,7 +3046,8 @@ export async function gridRepairRequest(
 		seed,
 		pad,
 		true,
-		repairCols
+		repairCols,
+		item
 	);
 }
 /** One clip-direction edited on its own canvas; body frames remain frozen and reference cells are protected. A grid the account's
@@ -3299,13 +3375,14 @@ export async function itemSheetRequest(
 ) {
 	const m = ctx.rec.manifest,
 		frames = m.rig.animations.find((a) => a.id === anim)?.cells ?? 0,
+		design = itemDesignClip(m.rig, item, dirs),
 		measured = canSheet(m, item, dirs)
 			? itemSheetWindows(m, ctx.project.images, item, anim, dirs)
 			: undefined,
 		layout = measured && itemSheetFits(m, item, anim, dirs, frames, measured.cell);
-	if (!measured || !layout || measured.cell.w !== cell.w || measured.cell.h !== cell.h)
+	if (!design || !measured || !layout || measured.cell.w !== cell.w || measured.cell.h !== cell.h)
 		throw new LocalizedError(ITEM_SHEET_CHANGED, 'itemRoute.errors.itemSheetChanged');
-	const plan = itemSheetCells(anim, item.standing!, dirs, frames, measured),
+	const plan = itemSheetCells(anim, design, dirs, frames, measured),
 		sent = makeImg(layout.w, layout.h);
 	for (const c of plan) {
 		const im = c.ref
@@ -3355,7 +3432,10 @@ export async function readItemSheet(
 		await Promise.all(
 			dirs.map(
 				async (dir) =>
-					[dir, standingDesign(ctx, dir, await img(item.dressed![dir]!.slice(7)), key)] as const
+					[
+						dir,
+						standingDesign(ctx, dir, await img(item.dressed![dir]!.slice(7)), key, 0, item)
+					] as const
 			)
 		)
 	);

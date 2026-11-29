@@ -1,3 +1,4 @@
+import type { ItemDrawing } from '../lib/rig/rig.ts';
 import type { CharacterDraft } from './characterConfig.ts';
 // In-memory form values survive the Connect sheet replacing their form. Never persisted or exported.
 export const formDrafts: {
@@ -10,10 +11,15 @@ export const formDrafts: {
 		color: string;
 		name: string;
 		reference?: import('../lib/image/reference.ts').PickedReference;
-		method?: import('../lib/items/items.ts').Method;
 	};
 	character?: CharacterDraft;
-	itemGeneration?: { projectId: string; clipId: string; selected: string[] };
+	itemGeneration?: {
+		projectId: string;
+		clipId: string;
+		selected: string[];
+		choice?: ItemDrawing;
+		overrides?: Partial<Record<string, ItemDrawing>>;
+	};
 	setup?: { projectId: string; looks: string; restAnim: string };
 	move?: {
 		projectId: string;
@@ -34,6 +40,5 @@ export const formDrafts: {
 			import('../lib/image/reference.ts').PickedReference
 		>;
 		loop?: boolean;
-		itemDrawing?: import('../lib/rig/rig.ts').ItemDrawing | 'default';
 	};
 } = {};

@@ -1,9 +1,10 @@
-import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
+import { DEFAULT_MOVE, type ItemDrawing } from '../lib/rig/rig.ts';
 import { setupRedoMoves } from '../lib/rig/setup.ts';
 import { message } from '../lib/message.ts';
 import type { Project } from '../lib/store/manifest.ts';
 import { unposedItemMoves } from './create.ts';
-import { clipItemOffer, clipMissingItems } from './itemGeneration.ts';
+import { clipMissingItems } from './itemGeneration.ts';
+import { clipFitOffers } from './itemFitLabels.ts';
 import { currentItemDrawing } from './settingsDefaults.svelte.ts';
 import { isDemo, pendingMoves, store } from './state.svelte.ts';
 
@@ -26,27 +27,45 @@ export function pendingClipItems(projectId: string, clipId: string) {
 export function savedClipItemGeneration(
 	project: Project | null,
 	projectId: string,
-	clipId: string
+	clipId: string,
+	options: {
+		choice?: ItemDrawing;
+		overrides?: Partial<Record<string, ItemDrawing>>;
+		refitItems?: readonly string[];
+	} = {}
 ) {
 	if (isDemo()) return { ...emptyGeneration, unavailableReason: message('itemPane.demoMissing') };
 	if (!project || clipId === DEFAULT_MOVE) return emptyGeneration;
 	const { manifest, images } = project;
-	const missing = clipMissingItems(manifest, clipId);
+	const { refitItems } = options;
+	const missing = refitItems
+		? manifest.items.filter((item) => refitItems.includes(item.id))
+		: clipMissingItems(manifest, clipId);
 	if (!missing.length) return emptyGeneration;
 	const pending = pendingClipItems(projectId, clipId);
-	const drawing = currentItemDrawing();
+	const drawing = options.choice ?? currentItemDrawing();
 	const redo = setupRedoMoves(store.exportRecord);
 	const rows = missing.map((item) => {
 		const inProgress = pending.has(item.id);
+		const fits = inProgress
+			? undefined
+			: clipFitOffers(manifest, item.id, clipId, {
+					redo,
+					images,
+					replaceItemFrames: refitItems ? true : undefined
+				});
 		return {
 			item,
 			pending: inProgress,
-			offer: inProgress ? null : clipItemOffer(manifest, item.id, clipId, drawing, { redo, images })
+			fits,
+			offer: fits?.[options.overrides?.[item.id] ?? drawing] ?? null
 		};
 	});
 	return {
 		rows,
-		available: rows.some(({ offer }) => !!offer?.specs.length),
+		available: rows.some(
+			({ fits }) => fits && Object.values(fits).some((fit) => fit?.specs.length)
+		),
 		get unposedNote() {
 			const offered = rows.find(({ offer }) => offer?.unposed.length)?.offer?.unposed[0];
 			return (

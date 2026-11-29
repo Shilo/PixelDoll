@@ -11,6 +11,7 @@ export function redrawItem(it: Item) {
 		prompt: it.prompt,
 		name: it.name,
 		...(p ? { referenceFrom: itemReferenceFrame(p, it) } : {}),
+		redrawRoute: it.route,
 		supersedes: { id: it.id, name: it.name }
 	});
 }

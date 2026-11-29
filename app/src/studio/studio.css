@@ -1177,6 +1177,11 @@ dialog.sheet.center.character-sheet {
 .character-sheet .sheet-foot {
 	justify-content: flex-end;
 }
+/* Why Create is disabled sits right beside it, not across the footer. */
+.character-sheet .sheet-foot > .create-blocker {
+	margin-inline-end: 0;
+	text-align: end;
+}
 .character-sheet .sheet-foot .cost {
 	white-space: nowrap;
 }
@@ -1374,7 +1379,8 @@ dialog.sheet.bottom .foot-note {
 	white-space: normal;
 	line-height: 1.25;
 }
-.recovery-options .cost {
+.recovery-options .cost,
+.character-sheet .sheet-foot .cost {
 	white-space: nowrap;
 }
 dialog.sheet.bottom .sheet-foot .recovery-options .btn.primary {
@@ -1622,12 +1628,8 @@ dialog.sheet.bottom .sheet-foot .recovery-options .btn.primary {
 	border-radius: var(--r-card);
 	box-shadow: var(--shadow-pop);
 }
-.stage-note > svg {
+.stage-note-summary > svg {
 	color: var(--warn);
-}
-.stage-note > span {
-	flex: 1;
-	min-width: 0;
 }
 @media (pointer: coarse) {
 	.rows .wear {

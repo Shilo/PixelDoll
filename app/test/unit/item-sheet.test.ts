@@ -138,14 +138,22 @@ async function sheetOffer(c: Awaited<ReturnType<typeof character>>, dirs = DIRS)
 	return { spec, ...request };
 }
 
-test('the sheet is priced by its mean side with the 336 edge, never below the receipts', () => {
+test('the sheet is priced by its mean side on its own receipts, and inpaint keeps the 336 edge', () => {
 	expect(meanSideGens(256, 256)).toBe(10);
 	expect(meanSideGens(257, 256)).toBe(15);
 	expect(meanSideGens(336, 336)).toBe(15);
 	expect(meanSideGens(392, 270)).toBe(15); // receipt: 15
 	expect(meanSideGens(337, 336)).toBe(25);
-	expect(meanSideGens(392, 284)).toBe(25); // receipt: 15 (mean 338); the 336 edge over-quotes, never under
-	expect(meanSideGens(392, 360)).toBe(25); // receipt: 25
+	// Sheet receipts: 405x207, 405x228, 392x284, 495x207 and 495x210 (80 px Leather cap on Walk, mean 352.5) billed 15,
+	// 392x360 billed 25.
+	expect(itemSheetLayout({ w: 45, h: 69 }, 3, 8)).toMatchObject({ w: 405, h: 207, gens: 15 });
+	expect(itemSheetLayout({ w: 45, h: 76 }, 3, 8)).toMatchObject({ w: 405, h: 228, gens: 15 });
+	expect(itemSheetLayout({ w: 98, h: 142 }, 2, 3)).toMatchObject({ w: 392, h: 284, gens: 15 });
+	expect(itemSheetLayout({ w: 55, h: 69 }, 3, 8)).toMatchObject({ w: 495, h: 207, gens: 15 });
+	expect(itemSheetLayout({ w: 55, h: 70 }, 3, 8)).toMatchObject({ w: 495, h: 210, gens: 15 });
+	// No receipt between 352.5 and 376: quoted 25, never low.
+	expect(itemSheetLayout({ w: 55, h: 71 }, 3, 8)).toMatchObject({ w: 495, h: 213, gens: 25 });
+	expect(itemSheetLayout({ w: 98, h: 120 }, 3, 3)).toMatchObject({ w: 392, h: 360, gens: 25 });
 	// The inpaint grid and Redraw prices are unchanged.
 	expect(gridEstimate({ w: 84, h: 84 }, 15, 1).gens).toBe(15);
 	expect(gridEstimate({ w: 64, h: 64 }, 7, 1).gens).toBe(10);
@@ -262,56 +270,53 @@ test('an item reaching an inner edge of its crop window is seen; the frame borde
 
 test('one rule offers the sheet only to eligible items and falls back to the route that will run', async () => {
 	const { m, item } = await character(),
-		move = walk(m),
 		sheet = { anim: 'walk', cell: { w: 40, h: 90 }, frames: 6 };
 	expect(canSheet(m, item, DIRS)).toBe(true);
-	expect(itemDrawingFor(m, item, move, 'sheet', DIRS, sheet)).toBe('sheet');
-	expect(itemDrawingFor(m, item, { itemDrawing: 'sheet' }, 'skeleton', DIRS, sheet)).toBe('sheet');
+	expect(itemDrawingFor(m, item, 'sheet', DIRS, sheet)).toBe('sheet');
+	walk(m).itemDrawing = 'sheet';
+	expect(itemDrawingFor(m, item, 'skeleton', DIRS, sheet)).toBe('skeleton');
 	// No measurement, a sheet that does not fit, a 64 or 256 px frame or a diagonal view: drawn on the move's frames.
-	expect(itemDrawingFor(m, item, move, 'sheet', DIRS)).toBe('anchor');
-	expect(itemDrawingFor(m, item, move, 'sheet', DIRS, { ...sheet, frames: 12 })).toBe('anchor');
+	expect(itemDrawingFor(m, item, 'sheet', DIRS)).toBe('anchor');
+	expect(itemDrawingFor(m, item, 'sheet', DIRS, { ...sheet, frames: 12 })).toBe('anchor');
 	for (const size of [64, 256]) {
 		const other = { ...m, rig: { ...m.rig, cell: { w: size, h: size } } };
-		expect(itemDrawingFor(other, item, move, 'sheet', DIRS, sheet)).toBe('anchor');
+		expect(itemDrawingFor(other, item, 'sheet', DIRS, sheet)).toBe('anchor');
 	}
 	const diagonal = {
 		...m,
 		rig: { ...m.rig, directions: [...m.rig.directions, { id: 'south-east' as const }] }
 	};
-	expect(itemDrawingFor(diagonal, item, move, 'sheet', DIRS, sheet)).toBe('anchor');
-	// A view without a standing design cannot be anchored either: posed.
-	expect(itemDrawingFor(m, item, move, 'sheet', ['south', 'west'], sheet)).toBe('skeleton');
-	// A held item is posed, even where an anchored one would be drawn on the frames.
+	expect(itemDrawingFor(diagonal, item, 'sheet', DIRS, sheet)).toBe('anchor');
+	// Missing standing designs prevent grouped redraw.
+	expect(itemDrawingFor(m, item, 'sheet', ['south', 'west'], sheet)).toBe('anchor');
+	// A held item uses the per-direction redraw when it cannot use the sheet.
 	const held = {
 		...m,
 		slots: m.slots.map((s) => (s.id === item.slot ? { ...s, class: 'held' as const } : s))
 	};
-	expect(itemDrawingFor(held, item, move, 'sheet', DIRS, sheet)).toBe('skeleton');
-	expect(itemDrawingFor(held, item, move, 'anchor', DIRS)).toBe('anchor');
+	expect(itemDrawingFor(held, item, 'sheet', DIRS, sheet)).toBe('anchor');
+	expect(itemDrawingFor(held, item, 'anchor', DIRS)).toBe('anchor');
 	// Items made by frame editing take the sheet when eligible and stay anchored otherwise.
 	const edited = { ...item, route: 'ea2-anchor' as const };
-	expect(itemDrawingFor(m, edited, move, 'sheet', DIRS, sheet)).toBe('sheet');
-	expect(itemDrawingFor(m, edited, move, 'skeleton', DIRS, sheet)).toBe('anchor');
+	expect(itemDrawingFor(m, edited, 'sheet', DIRS, sheet)).toBe('sheet');
+	expect(itemDrawingFor(m, edited, 'skeleton', DIRS, sheet)).toBe('anchor');
 	// The existing choices are unchanged by a measured sheet.
-	expect(itemDrawingFor(m, item, move, 'anchor', DIRS, sheet)).toBe('anchor');
-	expect(itemDrawingFor(m, item, move, 'skeleton', DIRS, sheet)).toBe('skeleton');
-	expect(itemDrawingFor(m, item, { itemDrawing: 'skeleton' }, 'sheet', DIRS, sheet)).toBe(
-		'skeleton'
-	);
+	expect(itemDrawingFor(m, item, 'anchor', DIRS, sheet)).toBe('anchor');
+	expect(itemDrawingFor(m, item, 'skeleton', DIRS, sheet)).toBe('skeleton');
+	walk(m).itemDrawing = 'skeleton';
+	expect(itemDrawingFor(m, item, 'sheet', DIRS, sheet)).toBe('sheet');
 });
 
 test('a completed prompt over the 2,000-character limit falls back, whether the item text or the per-row action is long', async () => {
 	const { m, item } = await character(),
 		sheet = { anim: 'walk', cell: { w: 40, h: 90 }, frames: 6 };
-	expect(
-		itemDrawingFor(m, { ...item, prompt: 'faded '.repeat(140) }, walk(m), 'sheet', DIRS, sheet)
-	).toBe('anchor');
+	expect(itemDrawingFor(m, { ...item, prompt: 'faded '.repeat(140) }, 'sheet', DIRS, sheet)).toBe(
+		'anchor'
+	);
 	// The move's action words repeat once per row.
 	const long = 'spinning_' + 'x'.repeat(560);
-	expect(itemDrawingFor(m, item, walk(m), 'sheet', DIRS, { ...sheet, anim: long })).toBe('anchor');
-	expect(itemDrawingFor(m, item, walk(m), 'sheet', ['south'], { ...sheet, anim: long })).toBe(
-		'sheet'
-	);
+	expect(itemDrawingFor(m, item, 'sheet', DIRS, { ...sheet, anim: long })).toBe('anchor');
+	expect(itemDrawingFor(m, item, 'sheet', ['south'], { ...sheet, anim: long })).toBe('sheet');
 });
 
 test('the offer, API peek and minimum tier show the one edit-images-v2 sheet that will run', async () => {

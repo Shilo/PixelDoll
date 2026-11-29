@@ -18,6 +18,7 @@ import { reportedUsage } from '../lib/pixellab/activity.ts';
 import { api, ApiError } from '../lib/pixellab/client.ts';
 import {
 	PaidStepError,
+	RequestStoppedError,
 	spentGens,
 	type PaidFailure,
 	type PaidOption,
@@ -85,7 +86,14 @@ import {
 } from '../lib/rig/rig.ts';
 import { anchorsOf, flipSkeleton, type Skeleton } from '../lib/rig/skeleton.ts';
 import { LABELS, armDepth, authoredPoses, fromApi, hasAll, toApi } from '../lib/rig/poses.ts';
-import { redoAfterSave, rigReady, setupRedoMoves, unposedView } from '../lib/rig/setup.ts';
+import {
+	importedClipSource,
+	redoAfterSave,
+	rigReady,
+	setupRedoMoves,
+	unposedView
+} from '../lib/rig/setup.ts';
+import { fixedFacingLocomotion, importedPoseIssues } from '../lib/rig/pose-review.ts';
 import { PaletteRepairUnavailable, repairBodyPalette } from '../lib/rig/palette.ts';
 import {
 	RIG_GATES,
@@ -100,8 +108,11 @@ import {
 } from '../lib/rig/clips.ts';
 import {
 	anchorable,
+	canAnchor,
 	canPose,
+	canPoseItem,
 	canSheet,
+	clipKeypoints,
 	ITEM_SHEET_CHANGED,
 	itemDrawingFor,
 	itemSheetTier,
@@ -116,6 +127,7 @@ import {
 import { requireSlot } from '../lib/items/slots.ts';
 import {
 	animateAnchoredItem,
+	baseCell,
 	poseItemClip,
 	regridClip,
 	sheetItemMove,
@@ -145,7 +157,6 @@ import {
 } from './moveSource.ts';
 import {
 	affectedMoveDirections,
-	applyItemDrawing,
 	applyMoveLoop,
 	movePlaybackChanged,
 	clearMovePoseData,
@@ -199,6 +210,7 @@ import {
 	genDirs,
 	IMPORTED_MOTION,
 	isAuthoredAction,
+	itemJointHashes,
 	itemMoveFrameIssue,
 	moveAnimationModel,
 	moveDirections,
@@ -495,6 +507,15 @@ export const FINDING_JOINTS: JobLabel = {
 	text: 'Finding joints',
 	title: message('activity.findingJoints')
 };
+/** What each running flow's Activity scope works on (such as "Hurt · Steel sword"), so its joint checks name it. */
+const scopeSubjects = new Map<string, string>();
+export function nameActivityScope(scope: string | undefined, subject: string) {
+	if (scope) scopeSubjects.set(scope, subject);
+}
+export const jobTitle = (jobLabel: Exclude<JobLabel, string>, activityScope?: string) => {
+	const subject = jobLabel === FINDING_JOINTS && activityScope && scopeSubjects.get(activityScope);
+	return subject ? message('activity.findingJointsFor', { name: subject }) : jobLabel.title;
+};
 export async function run(
 	req: Req,
 	jobLabel: JobLabel,
@@ -581,7 +602,7 @@ export async function run(
 	}
 	const rec = await queue.enqueue(req, {
 		label,
-		...(typeof jobLabel === 'string' ? {} : { title: jobLabel.title }),
+		...(typeof jobLabel === 'string' ? {} : { title: jobTitle(jobLabel, activityScope) }),
 		tag,
 		cache,
 		resumeSafe,
@@ -597,13 +618,14 @@ export async function run(
 	const r = live(rec) ? await queue.settled(rec.id, approval ? signal : undefined) : rec;
 	signal?.throwIfAborted();
 	if (r.state !== 'done')
-		throw new LocalizedError(
+		throw new RequestStoppedError(
 			`${label}: ${r.state}${r.error ? ` (${r.error.slice(0, 160)})` : ''}${resumeSafe ? '. Generation stopped without resending. Review this request in Activity before starting again.' : ''}`,
 			resumeSafe ? 'create.errors.requestStoppedResume' : 'create.errors.requestStopped',
 			{
 				state: activityStateMessage(r.state),
 				error: r.error ? ` (${r.error.slice(0, 160)})` : ''
-			}
+			},
+			r.id
 		);
 	return r;
 }
@@ -1964,11 +1986,14 @@ export interface MoveSpec {
 	dirs?: DirectionName[];
 	approvedDirs?: DirectionName[];
 	itemMethod?: 'grid' | 'anchor' | 'sheet';
+	/** Fit missing equipment through the reviewed move picker. Old repair specs can still replace complete views. */
+	fitItem?: true;
+	/** The user explicitly chose to fit again on this move. */
+	replaceItemFrames?: true;
+	/** Approved joint checks on the frozen target before a held-item fit. */
+	measureItemJoints?: true;
 	/** The sheet route's measured crop cell (itemSheetWindows), priced and reviewed with the offer. */
 	itemSheet?: { w: number; h: number };
-	/** Add a move's choice of how items are later drawn on this move, saved on it: 'default' clears a saved choice so Settings
-	 *  decides; absent (an automatic retry) keeps the saved one. Draws nothing itself. */
-	itemDrawing?: ItemDrawing | 'default';
 	preferTierOneRepair?: true;
 	redrawItem?: true;
 	reuseItemFrames?: true;
@@ -2082,6 +2107,7 @@ async function publishedMoveRecovery(rec: StoredProject, spec: MoveSpec): Promis
 export const MOVE_STEPS = [
 	{ id: 'animate', label: message('create.moveSteps.animate') },
 	{ id: 'save', label: message('create.moveSteps.save') },
+	{ id: 'joints', label: message('setup.steps.joints') },
 	{ id: 'items', label: message('create.moveSteps.items') }
 ];
 export const moveRigReady = (rec?: Pick<StoredProject, 'manifest' | 'character'> | null) =>
@@ -2786,13 +2812,7 @@ async function inspectMeasurementRecovery(
 	};
 }
 
-/** Moves a saved item lacks, e.g. idle and walk added after it was planned on the standing views, as items-only specs (addMove
- * keeps the body clip and draws only these directions, the same request "Make it" sends). Each move draws the item as
- * itemDrawingFor resolves it, in the views the item has a standing design for: on the move's own frames, or posed as a
- * separate body where the move and the standing view also have the joints posing needs (the Default move's standing views
- * are never drawn). `drawing` is the Settings > Creation default (currentItemDrawing). The sheet is measured on the loaded
- * `images`, so without them it is never offered. The user starts them from a priced offer; nothing is queued automatically
- * (credits are real money). */
+/** Approved work can use several routes when the views of one move have different inputs. */
 export function missingItemMoves(
 	m: Manifest,
 	itemId: string,
@@ -2801,51 +2821,71 @@ export function missingItemMoves(
 	images?: ReadonlyMap<string, Img>,
 	/** Only these views (e.g. those a Move Review accepted), applied before the route is chosen and its sheet measured. */
 	onlyDirs?: readonly DirectionName[],
-	/** Plan only the clip the caller is about to offer, so measuring its sheet does not measure every other clip. */
-	onlyClip?: string
+	options: { clip?: string; replaceItemFrames?: true; preferTierOneRepair?: true } = {}
 ): MoveSpec[] {
 	const item = extendable(m, itemId);
 	if (!item) return [];
 	const { clipDirs } = coverage({ rec: { manifest: m } } as RigCtx);
-	return m.rig.animations
-		.filter((a) => onlyClip === undefined || a.id === onlyClip)
-		.map((a) => {
-			const missing = (clipDirs?.[a.id] ?? []).filter(
-				(d) =>
-					(!onlyDirs || onlyDirs.includes(d)) &&
-					a.sources?.[d]?.motion !== 'imported-rest' &&
-					!!item.dressed?.[d] &&
-					!hasCompleteCells(m, item, a.id, d)
-			);
-			const sheet =
-				images && (a.itemDrawing ?? drawing) === 'sheet'
-					? itemSheetWindows(m, images, item, a.id, missing)?.cell
-					: undefined;
-			const method = itemDrawingFor(
-				m,
-				item,
-				a,
-				drawing,
-				missing,
-				sheet && { anim: a.id, cell: sheet, frames: a.cells }
-			);
-			const drawable = (d: DirectionName) =>
-				method !== 'skeleton' ||
-				(a.sources?.[d]?.keypoints?.length === a.cells &&
-					canPose(m.rig, { anims: [a.id], dirs: [d] }));
-			return { a, method, sheet, dirs: missing.filter(drawable) };
-		})
-		.filter(({ dirs }) => dirs.length)
-		.map(({ a, method, sheet, dirs }) => ({
+	const held = requireSlot(m, item.slot).class === 'held';
+	return m.rig.animations.flatMap((a): MoveSpec[] => {
+		const { clip, replaceItemFrames, preferTierOneRepair } = options;
+		if (
+			(clip && a.id !== clip) ||
+			(a.id === item.standing && a.cells === 1) ||
+			a.id === DEFAULT_MOVE
+		)
+			return [];
+		const missing = (clipDirs?.[a.id] ?? []).filter(
+			(d) =>
+				(!onlyDirs || onlyDirs.includes(d)) &&
+				a.sources?.[d]?.motion !== 'imported-rest' &&
+				!!item.dressed?.[d] &&
+				(replaceItemFrames || !hasCompleteCells(m, item, a.id, d))
+		);
+		if (!missing.length) return [];
+		const base: MoveSpec = {
 			id: a.id,
 			frames: a.cells,
 			items: [item.id],
-			dirs,
 			itemsOnly: true,
+			fitItem: true,
 			seed,
-			...(method === 'anchor' ? { itemMethod: 'anchor' as const } : {}),
-			...(method === 'sheet' ? { itemMethod: 'sheet' as const, itemSheet: sheet } : {})
-		}));
+			...(replaceItemFrames ? { replaceItemFrames } : {})
+		};
+		const sheet =
+			images && drawing === 'sheet'
+				? itemSheetWindows(m, images, item, a.id, missing)?.cell
+				: undefined;
+		if (
+			sheet &&
+			itemDrawingFor(m, item, drawing, missing, { anim: a.id, cell: sheet, frames: a.cells }) ===
+				'sheet'
+		)
+			return [{ ...base, dirs: missing, itemMethod: 'sheet', itemSheet: sheet }];
+		const posed: DirectionName[] = [],
+			anchored: DirectionName[] = [],
+			individual: MoveSpec[] = [];
+		for (const dir of missing) {
+			const ready = !!clipKeypoints(m.rig, a.id, dir);
+			const reuse = itemDrawingFor(m, item, drawing, [dir]) === 'skeleton';
+			const restReady = hasAll(m.rig.rest?.[dir]?.keypoints);
+			if (reuse && ready && restReady) posed.push(dir);
+			else if (held)
+				individual.push({
+					...base,
+					dirs: [dir],
+					...(reuse && restReady ? {} : { itemMethod: 'grid', preferTierOneRepair }),
+					...(ready ? {} : { measureItemJoints: true })
+				});
+			else if (canAnchor(m, item, [dir])) anchored.push(dir);
+			else if (ready && restReady && canPoseItem(m, item, [dir])) posed.push(dir);
+		}
+		return [
+			...(posed.length ? [{ ...base, dirs: posed }] : []),
+			...(anchored.length ? [{ ...base, dirs: anchored, itemMethod: 'anchor' as const }] : []),
+			...individual
+		];
+	});
 }
 export function partialMoveFrameIssue(
 	m: Manifest,
@@ -3023,8 +3063,7 @@ export function skeletonMoveReview(
 			approvedDirs: dirs,
 			...(saved ? { dirs } : {}),
 			// Warnings the user already generated past (the frame room check) stay accepted for the same move.
-			...(spec.acceptedWarnings ? { acceptedWarnings: spec.acceptedWarnings } : {}),
-			...(spec.itemDrawing ? { itemDrawing: spec.itemDrawing } : {})
+			...(spec.acceptedWarnings ? { acceptedWarnings: spec.acceptedWarnings } : {})
 		};
 		if (bodyMoveIssue(manifest, review) || partialMoveFrameIssue(manifest, review, dirs.length))
 			return;
@@ -3063,7 +3102,10 @@ export function moveMinimumTier(manifest: Manifest, spec: MoveSpec): number {
 				);
 			const dirs = moveDirections(manifest, spec.dirs).filter(
 				(dir) =>
-					spec.itemMethod === 'grid' || redraw || !hasCompleteCells(manifest, item, spec.id, dir)
+					spec.itemMethod === 'grid' ||
+					spec.replaceItemFrames ||
+					redraw ||
+					!hasCompleteCells(manifest, item, spec.id, dir)
 			);
 			if (spec.itemMethod === 'grid')
 				return dirs.length
@@ -3080,9 +3122,14 @@ export function moveMinimumTier(manifest: Manifest, spec: MoveSpec): number {
 			const calls =
 				spec.itemMethod === 'anchor'
 					? planAnchoredMove(manifest.rig, item, spec.id, dirs)
-					: itemPoseBatches({ ...manifest, rig }, item, spec.id, frames, dirs).filter(
-							(call) => !call.kept
-						);
+					: itemPoseBatches(
+							{ ...manifest, rig },
+							item,
+							spec.id,
+							frames,
+							dirs,
+							spec.replaceItemFrames ? spec.seed : undefined
+						).filter((call) => !call.kept);
 			return itemPlanMinimumTier(calls, item.layers[0]?.cell ?? rig.cell, true);
 		})
 	);
@@ -3096,12 +3143,20 @@ function itemPoseApproval(m: Manifest, spec: MoveSpec) {
 	const calls = spec.items.flatMap((id) => {
 		const item = m.items.find((candidate) => candidate.id === id);
 		if (!item) return [];
-		return itemPoseBatches(m, item, spec.id, spec.frames, dirs).map((call) => ({
+		return itemPoseBatches(
+			m,
+			item,
+			spec.id,
+			spec.frames,
+			dirs,
+			spec.replaceItemFrames ? spec.seed : undefined
+		).map((call) => ({
 			id: stableStringify([id, call.cells]),
 			inputs: [item.route, call.inputs],
 			needed:
 				!call.kept &&
-				!hasCompleteCells(m, item, spec.id, call.cells[0].split('/')[1] as DirectionName)
+				(spec.replaceItemFrames ||
+					!hasCompleteCells(m, item, spec.id, call.cells[0].split('/')[1] as DirectionName))
 		}));
 	});
 	return {
@@ -3135,7 +3190,10 @@ export function reviewItemMove(
 	if (
 		spec.itemMethod !== 'anchor' &&
 		spec.itemMethod !== 'sheet' &&
-		!canPose(m.rig, { anims: [spec.id], dirs })
+		!spec.measureItemJoints &&
+		!(spec.fitItem && spec.itemMethod === 'grid'
+			? dirs.every((dir) => !!clipKeypoints(m.rig, spec.id, dir))
+			: canPose(m.rig, { anims: [spec.id], dirs }))
 	)
 		throw (
 			unposedMoveIssue(m, spec.id, dirs, redo) ??
@@ -3184,20 +3242,43 @@ export function reviewItemMove(
 			}))
 		};
 	});
+	const rig = m.rig;
+	const fitRig = spec.fitItem
+		? {
+				...rig,
+				rest: rows(rig.rest),
+				animations: rig.animations
+					.filter((move) => move.id === spec.id)
+					.map((move) => ({
+						...move,
+						sources: spec.measureItemJoints ? undefined : rows(move.sources)
+					})),
+				anchors: spec.measureItemJoints
+					? undefined
+					: Object.fromEntries(
+							Object.entries(rig.anchors ?? {}).flatMap(([anchor, tracks]) => {
+								const track = rows(tracks?.[spec.id]);
+								return track ? [[anchor, { [spec.id]: track }]] : [];
+							})
+						)
+			}
+		: rig;
 	const artwork = stableStringify({
 		rig: rigArtworkVersion(
 			spec.reviewedMoveItems
 				? {
-						...m.rig,
+						...fitRig,
 						baseHash: '' as Sha256,
-						animations: m.rig.animations.filter((move) => move.id === spec.id),
-						anchors: Object.fromEntries(
-							Object.entries(m.rig.anchors ?? {}).flatMap(([anchor, track]) =>
-								track?.[spec.id] ? [[anchor, { [spec.id]: track[spec.id] }]] : []
-							)
-						)
+						animations: fitRig.animations.filter((move) => move.id === spec.id),
+						anchors: spec.fitItem
+							? fitRig.anchors
+							: Object.fromEntries(
+									Object.entries(m.rig.anchors ?? {}).flatMap(([anchor, track]) =>
+										track?.[spec.id] ? [[anchor, { [spec.id]: track[spec.id] }]] : []
+									)
+								)
 					}
-				: m.rig,
+				: fitRig,
 			undefined
 		),
 		items,
@@ -3208,13 +3289,26 @@ export function reviewItemMove(
 			items: spec.items,
 			itemMethod: spec.itemMethod,
 			itemSheet: spec.itemSheet,
+			fitItem: spec.fitItem,
+			replaceItemFrames: spec.replaceItemFrames,
+			measureItemJoints: spec.measureItemJoints,
+			standingBodies: spec.fitItem
+				? spec.items.map((id) => {
+						const standing = m.items.find((item) => item.id === id)?.standing;
+						const body = m.items.find((item) => item.id === rig.baseItem)?.layers[0];
+						return standing ? rows(body?.cells?.[standing]) : undefined;
+					})
+				: undefined,
 			preferTierOneRepair: spec.preferTierOneRepair,
 			redrawItem: spec.redrawItem,
-			poseBatches: longItemPose(spec) ? itemPoseApproval(m, { ...spec, seed: 0 }) : undefined,
+			poseBatches:
+				longItemPose(spec) && !spec.measureItemJoints
+					? itemPoseApproval(m, { ...spec, seed: 0 })
+					: undefined,
 			// The redraw and sheet prompts read the slot (its creative hint and behavior): a change must refuse a resumed request
 			// before it is rebuilt with another identity and paid for again.
 			redrawSlots:
-				spec.redrawItem || spec.itemMethod === 'sheet'
+				spec.redrawItem || spec.itemMethod === 'sheet' || spec.fitItem
 					? items.slice(1).map((item) => requireSlot(m, item.slot))
 					: undefined
 		}
@@ -3247,22 +3341,30 @@ export function itemMoveReviewMatches(
 	);
 }
 
-/** Suspicious imported joints the priced skeleton fit of an existing move will follow, to disclose before it is bought. */
-function movePoseIssues(m: Manifest, spec: MoveSpec): string[] {
+function itemMovePosePlan(m: Manifest, spec: MoveSpec) {
 	const move = m.rig.animations.find((animation) => animation.id === spec.id);
 	if (!move || spec.itemMethod) return [];
 	return spec.items.flatMap((id) => {
 		const item = m.items.find((candidate) => candidate.id === id);
 		if (!item) return [];
 		const dirs = moveDirections(m, spec.dirs).filter(
-			(dir) => !hasCompleteCells(m, item, spec.id, dir)
+			(dir) => spec.replaceItemFrames || !hasCompleteCells(m, item, spec.id, dir)
 		);
-		return poseFitIssues(
-			m.rig,
-			itemPoseBatches(m, item, spec.id, move.cells, dirs).filter((call) => !call.kept)
-		);
+		return itemPoseBatches(
+			m,
+			item,
+			spec.id,
+			move.cells,
+			dirs,
+			spec.replaceItemFrames ? spec.seed : undefined
+		).filter((call) => !call.kept);
 	});
 }
+
+/** The route an offer really runs, which can differ from the choice asked for: a held redraw is a masked hand-area inpaint
+ *  ('masked'), and frozen frames are dressed on an inpaint grid ('grid'). */
+export type ItemFitMethod =
+	ItemDrawing | 'masked' | 'grid' | 'measure-and-reuse' | 'measure-and-redraw';
 
 /** An unsupported pose or grid has no valid price. Keep the offer visible with its reason instead of breaking the view. */
 export function itemMoveOffer(
@@ -3274,6 +3376,7 @@ export function itemMoveOffer(
 	gens: number | null;
 	error: Message | string;
 	poseIssues: string[];
+	methods: ItemFitMethod[];
 	/** Views of these moves kept without poses: priced out of the offer and named here, so the user knows to make them again. */
 	unposed: Message[];
 } {
@@ -3282,15 +3385,32 @@ export function itemMoveOffer(
 		.filter((note, i, all) => all.findIndex((other) => sameMessage(note, other)) === i);
 	try {
 		const reviewed = specs.map((spec) => reviewItemMove(m, spec, redo));
+		const plans = reviewed.map((spec) => ({ spec, calls: itemMovePosePlan(m, spec) }));
+		const methods = plans.flatMap(({ spec, calls }): ItemFitMethod[] => {
+			if (spec.measureItemJoints)
+				return [spec.itemMethod === 'grid' ? 'measure-and-redraw' : 'measure-and-reuse'];
+			if (spec.itemMethod === 'sheet') return ['sheet'];
+			if (spec.itemMethod === 'grid') return ['masked'];
+			if (spec.itemMethod) return ['anchor'];
+			return calls.map(({ kind }) => (kind === 'grid' ? 'grid' : 'skeleton'));
+		});
 		return {
 			specs: reviewed,
 			gens: reviewed.reduce((sum, spec) => sum + spec.itemReview!.gens, 0),
 			error: '',
-			poseIssues: [...new Set(reviewed.flatMap((spec) => movePoseIssues(m, spec)))],
+			poseIssues: [...new Set(plans.flatMap(({ calls }) => poseFitIssues(m.rig, calls)))],
+			methods: [...new Set(methods)],
 			unposed
 		};
 	} catch (error) {
-		return { specs: [], gens: null, error: errorMessage(error), poseIssues: [], unposed };
+		return {
+			specs: [],
+			gens: null,
+			error: errorMessage(error),
+			poseIssues: [],
+			methods: [],
+			unposed
+		};
 	}
 }
 /** Moves an item would be posed onto whose views were all kept without poses: missingItemMoves makes no offer for them, so
@@ -3306,7 +3426,7 @@ export function unposedItemMoves(
 	if (!item) return [];
 	const offered = new Set(missingItemMoves(m, itemId, drawing, 0).map((spec) => spec.id));
 	return m.rig.animations.flatMap((a) =>
-		offered.has(a.id) || itemDrawingFor(m, item, a, drawing) === 'anchor'
+		offered.has(a.id) || itemDrawingFor(m, item, drawing) === 'anchor'
 			? []
 			: unposedViewNote(m, { id: a.id }, redo).map((note) => ({ move: a.id, note }))
 	);
@@ -3320,7 +3440,7 @@ function unposedViewNote(
 ): Message[] {
 	const anim = m.rig.animations.find((a) => a.id === spec.id),
 		base = m.items.find((item) => item.id === m.rig.baseItem)?.layers[0];
-	if (!anim || spec.itemMethod === 'anchor') return [];
+	if (!anim || spec.itemMethod === 'anchor' || ('fitItem' in spec && spec.fitItem)) return [];
 	const dirs = drawnViews(m.rig, base?.cells?.[spec.id]).filter(
 		(d) => !spec.dirs?.includes(d) && unposedView(redo, anim, d)
 	);
@@ -3340,6 +3460,113 @@ function unposedViewNote(
 const reviewedItemRoute = (spec: Pick<MoveSpec, 'itemMethod'>) =>
 	spec.itemMethod === 'grid' || spec.itemMethod === 'sheet';
 
+/** Measure the approved frozen view, then publish its setup metadata in one transaction. */
+async function prepareItemJoints(
+	ctx: RigCtx,
+	spec: MoveSpec,
+	dir: DirectionName,
+	onProgress: (progress: Progress) => void
+) {
+	const { manifest } = ctx.rec;
+	const { rig } = manifest;
+	if (clipKeypoints(rig, spec.id, dir)) return;
+	const move = rig.animations.find((clip) => clip.id === spec.id)!;
+	const rest = rig.rest?.[dir];
+	const seen = new Map<Sha256, Awaited<ReturnType<typeof measureJoints>>>();
+	const keypoints: Keypoint[][] = [];
+	const frames = Array.from({ length: move.cells }, (_, i) =>
+		baseCell(ctx, cellKey(spec.id, dir, i))
+	);
+	const unavailable = () =>
+		new LocalizedError(
+			'The move’s joints could not be found reliably. Your artwork was kept.',
+			'itemGeneration.jointsUnavailable'
+		);
+	if (frames.some((frame) => !opaqueBox(frame))) throw unavailable();
+	const report = () =>
+		onProgress({
+			step: 'joints',
+			done: seen.size,
+			total: itemJointHashes(manifest, spec).length,
+			recIds: []
+		});
+	report();
+	for (const frame of frames) {
+		const hash = await cellHash(frame);
+		let result = seen.get(hash);
+		if (!result) {
+			result = await measureJoints(frame, true, undefined, spec.activityScope);
+			if (!result.keypoints) throw unavailable();
+			seen.set(hash, result);
+			report();
+		}
+		keypoints.push(result.keypoints!);
+	}
+	const reference = rest?.image ?? (await cellHash(frames[0]));
+	const source = importedClipSource(reference, keypoints, []);
+	const measuredMove = { ...move, sources: { ...move.sources, [dir]: source } };
+	const findings = importedPoseIssues({ ...rig, animations: [measuredMove] }, { dirs: [dir] });
+	const check = clipQa({
+		anim: move.id,
+		rest: ctx.project.images.get(reference) ?? frames[0],
+		frames,
+		measured: keypoints,
+		stray: 0,
+		...(rest && fixedFacingLocomotion(move.id) ? { facing: { dir, rest: rest.keypoints } } : {})
+	});
+	if (check.fails.length || findings.length) throw unavailable();
+	await db.update<StoredProject>('projects', ctx.rec.id, (current) => {
+		if (!current || !itemMoveReviewMatches(current.manifest, spec, setupRedoMoves(current)))
+			throw changedMoveCandidate();
+		const { rig: savedRig, items } = current.manifest;
+		if (clipKeypoints(savedRig, spec.id, dir)) return current;
+		const savedMove = savedRig.animations.find((clip) => clip.id === spec.id)!;
+		const base = items.find((item) => item.id === savedRig.baseItem)!;
+		source.provenance = Array.from(
+			seen.values(),
+			({ record }) => base.provenance.push(provOf(record)) - 1
+		);
+		(savedMove.sources ??= {})[dir] = source;
+		const skeletons = (current.skeletons ??= {});
+		for (const facing of savedRig.directions.filter(
+			(entry) => entry.id === dir || entry.mirrorOf === dir
+		)) {
+			const poses = keypoints.map((points, index) => {
+				const skeleton = fromApi(points, savedRig.cell);
+				return (skeletons[cellKey(spec.id, facing.id, index)] = facing.mirrorOf
+					? flipSkeleton(skeleton, savedRig.cell.w)
+					: skeleton);
+			});
+			for (const id of ANCHORS) {
+				const points = poses.map((pose) => anchorsOf(pose)[id]);
+				if (points.every((point) => point !== undefined))
+					(((savedRig.anchors ??= {})[id] ??= {})[spec.id] ??= {})[facing.id] = points;
+			}
+		}
+		const qa = (current.rigQa ?? {}) as {
+			clips?: Record<string, ClipQa>;
+			warnings?: string[];
+			redo?: string[];
+		};
+		const key = `${spec.id}/${dir}`;
+		current.rigQa = {
+			...qa,
+			clips: { ...qa.clips, [key]: check },
+			warnings: [
+				...(qa.warnings ?? []).filter((warning) => !warning.startsWith(`${key}:`)),
+				...warn(key, check)
+			],
+			redo: redoAfterSave(
+				setupRedoMoves(current),
+				savedMove,
+				drawnViews(savedRig, base.layers[0].cells?.[spec.id])
+			)
+		};
+		current.savedAt = new Date().toISOString();
+		return current;
+	});
+}
+
 /**
  * Freeze a pose-first or text-rendered body move, then
  * the chosen items posed onto it. Resumable: a body clip already saved is kept, items that already have it are skipped.
@@ -3351,8 +3578,8 @@ export function addMove(
 	onReviewed?: () => Promise<void>
 ) {
 	const work = () => addMoveUnlocked(projectId, spec, onProgress, onReviewed);
-	// Concurrent retries with different seeds could both buy the missing batches before either saves.
-	return !spec.itemsOnly || longItemPose(spec)
+	// Joint measurement writes the clip, and simultaneous long fits could buy the same missing batches.
+	return !spec.itemsOnly || spec.measureItemJoints || longItemPose(spec)
 		? withClipWriteLock(projectId, spec.id, work)
 		: work();
 }
@@ -3451,12 +3678,24 @@ async function addMoveUnlocked(
 		}
 	};
 	assertReview(rec.manifest);
+	if (spec.replaceItemFrames && (!spec.fitItem || !spec.itemsOnly)) throw changedMoveCandidate();
 	if (spec.redrawItem && (spec.itemMethod !== 'grid' || !spec.itemReview))
 		throw new LocalizedError(
 			'Review the item redraw and its estimate before generating. No request was made.',
 			'create.errors.reviewItemRedrawFirst'
 		);
 	const dirs = approvedMoveDirections(rec.manifest, spec);
+	if (
+		spec.measureItemJoints &&
+		(!spec.fitItem ||
+			!spec.itemsOnly ||
+			!existing ||
+			dirs.length !== 1 ||
+			spec.items.length !== 1 ||
+			(!clipKeypoints(rec.manifest.rig, spec.id, dirs[0]) &&
+				(!spec.itemReview || spec.reuseItemFrames)))
+	)
+		throw changedMoveCandidate();
 	if (
 		spec.itemMethod === 'sheet' &&
 		(!spec.itemSheet ||
@@ -3490,13 +3729,19 @@ async function addMoveUnlocked(
 		!spec.bodyPaletteRepair
 	) {
 		if (
-			!canPose(rec.manifest.rig, { anims: [spec.id], dirs }) ||
-			spec.items.some(
-				(id) =>
-					!posable(rec.manifest).some(
-						(item) => item.id === id && dirs.every((d) => !!item.dressed?.[d])
-					)
-			)
+			(!spec.measureItemJoints &&
+				!(spec.fitItem && spec.itemMethod === 'grid'
+					? dirs.every((dir) => !!clipKeypoints(rec.manifest.rig, spec.id, dir))
+					: canPose(rec.manifest.rig, { anims: [spec.id], dirs }))) ||
+			spec.items.some((id) => {
+				const item = rec.manifest.items.find((candidate) => candidate.id === id);
+				return (
+					!item ||
+					(spec.fitItem && spec.itemMethod === 'grid'
+						? !extendable(rec.manifest, id) || !dirs.every((dir) => !!item.dressed?.[dir])
+						: !canPoseItem(rec.manifest, item, dirs))
+				);
+			})
 		)
 			throw (
 				unposedMoveIssue(rec.manifest, spec.id, dirs, setupRedoMoves(rec)) ??
@@ -3570,11 +3815,25 @@ async function addMoveUnlocked(
 			(item) => item.id === normalized.project.manifest.rig.baseItem
 		),
 		split =
-			published || !spec.itemsOnly || body?.regions !== 'shirt-shorts'
+			!spec.fitItem && (published || !spec.itemsOnly || body?.regions !== 'shirt-shorts')
 				? await splitBase(normalized.project, spec.id)
 				: null;
 	deriveMaterials(normalized.project);
 	if (split?.dirty) await saveSplit(projectId, normalized.project.manifest, split);
+	if (
+		spec.measureItemJoints &&
+		dirs.length === 1 &&
+		existing &&
+		spec.items.some((id) => {
+			const item = normalized.rec.manifest.items.find((entry) => entry.id === id);
+			return (
+				item &&
+				(spec.replaceItemFrames ||
+					!hasCompleteCells(normalized.rec.manifest, item, spec.id, dirs[0]))
+			);
+		})
+	)
+		await prepareItemJoints(normalized, spec, dirs[0], onProgress);
 	const fresh = await loadProject(projectId),
 		frames = fresh.rec.manifest.rig.animations.find((a) => a.id === spec.id)!.cells;
 	assertReview(fresh.rec.manifest);
@@ -3617,7 +3876,10 @@ async function addMoveUnlocked(
 		return {
 			id,
 			dirs: dirs.filter(
-				(d) => spec.itemMethod === 'grid' || !hasCompleteCells(fresh.rec.manifest, it, spec.id, d)
+				(d) =>
+					spec.replaceItemFrames ||
+					(!spec.fitItem && spec.itemMethod === 'grid') ||
+					!hasCompleteCells(fresh.rec.manifest, it, spec.id, d)
 			)
 		};
 	});
@@ -3628,9 +3890,14 @@ async function addMoveUnlocked(
 			done: 0,
 			total: spec.itemMethod
 				? plan.dirs.length
-				: itemPoseBatches(fresh.rec.manifest, item, spec.id, frames, plan.dirs).filter(
-						(call) => !call.kept
-					).length
+				: itemPoseBatches(
+						fresh.rec.manifest,
+						item,
+						spec.id,
+						frames,
+						plan.dirs,
+						spec.replaceItemFrames ? spec.seed : undefined
+					).filter((call) => !call.kept).length
 		};
 	}
 	const itemTotal = Object.values(perItem).reduce((total, item) => total + item.total, 0);
@@ -3722,7 +3989,8 @@ async function addMoveUnlocked(
 			await animateAnchoredItem(ctx, it, spec.id, plan.dirs, spec.seed, tick, {
 				savedOnly: spec.reuseItemFrames,
 				plannedDirs: spec.reuseItemFrames ? dirs : undefined,
-				activityScope: spec.activityScope
+				activityScope: spec.activityScope,
+				title: itemTitle(ctx.rec.manifest, it)
 			}).catch(partialSaved);
 		else if (spec.itemMethod === 'sheet') {
 			const review = await sheetItemMove(ctx, it, spec.id, plan.dirs, spec.seed, spec.itemSheet!, {
@@ -3774,7 +4042,8 @@ async function addMoveUnlocked(
 				plan.dirs,
 				spec.activityScope,
 				!!spec.reuseItemFrames,
-				itemTitle(ctx.rec.manifest, it)
+				itemTitle(ctx.rec.manifest, it),
+				spec.replaceItemFrames ? spec.seed : undefined
 			).catch(partialSaved);
 	}
 	const saved = (await loadProject(projectId)).rec;
@@ -5331,7 +5600,6 @@ async function addBodyClip(
 			basePlayback,
 			cur.manifest.rig.animations.find((animation) => animation.id === spec.id)
 		);
-		applyItemDrawing(anim, spec.itemDrawing);
 		cur.manifest.rig = frig;
 		cb.provenance = baseIt.provenance;
 		cb.layers[0].cells = layer.cells;
@@ -5478,7 +5746,6 @@ export async function resolveMoveCandidate(
 				candidate.basePlayback,
 				manifest.rig.animations.find((animation) => animation.id === id)
 			);
-			applyItemDrawing(next, candidate.spec.itemDrawing);
 			manifest.rig = rig;
 			if (candidate.moveRecovery)
 				current.moveRecovery = {

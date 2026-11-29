@@ -30,6 +30,7 @@
 		view,
 		isDemo,
 		openFrames,
+		openItemGeneration,
 		openPendingWork,
 		blockedByWork
 	} from './state.svelte.ts';
@@ -37,6 +38,7 @@
 	import { clipKind } from '../lib/runtime/timeline.js';
 	import { clipItemCoverage, clipMissingItems } from './itemGeneration.ts';
 	import { savedClipItemGeneration } from './savedClipItemGeneration.ts';
+	import { extendable } from './movePricing.ts';
 	import { redrawItem } from './redrawItem.ts';
 	import { moveDeletionBlocked, removeMove, stateCaptureSource } from './moveActions.svelte.ts';
 	import { setupRedoMoves, unposedView } from '../lib/rig/setup.ts';
@@ -166,7 +168,7 @@
 			(generation.rows ?? []).flatMap(({ item, pending }) =>
 				pending
 					? [[item.id, t('itemGeneration.inProgress')] as const]
-					: !Object.values(item.dressed ?? {}).some(Boolean)
+					: !m || !extendable(m, item.id)
 						? [[item.id, t('clipWindow.cantDrawOnMoves')] as const]
 						: []
 			)
@@ -370,11 +372,7 @@
 												opens: true,
 												disabled: !generation.available,
 												trail: 'clipWindow.drawItems',
-												onclick: () =>
-													tool('items', () => {
-														ui.itemGeneration = id;
-														ui.sheet = 'itemGeneration';
-													})
+												onclick: () => tool('items', () => openItemGeneration(id))
 											}}
 										/>
 									</div>
