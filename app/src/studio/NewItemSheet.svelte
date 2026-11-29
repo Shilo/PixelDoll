@@ -38,6 +38,7 @@
 		isDemo,
 		startItem,
 		wearDraft,
+		gens,
 		withKey,
 		copyDemo,
 		busySlots,
@@ -269,8 +270,10 @@ ${name}` !== typedAtStart || reference !== openedReference
 		try {
 			ui.sheet = null;
 			const id = await startItem(i, consent);
-			// Started from Wardrobe's Equipped: the new item goes on as it generates.
-			if (id && wearNew) wearDraft(id);
+			// Started from Wardrobe's Equipped: the new item goes on as it generates, unless its slot already wears a draft
+			// (this one, worn meanwhile, or another chosen since).
+			const slot = id && gens.find((g) => g.draft.spec.id === id)?.draft.spec.slot;
+			if (id && wearNew && slot && !doc.drafts[slot]) wearDraft(id);
 			ui.tab = 'wardrobe';
 		} finally {
 			busy = false;

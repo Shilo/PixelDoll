@@ -3176,7 +3176,8 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 
 	const before = await stage();
 	await equipmentMode(page, 'Colors');
-	// The Colors rail lists exactly the worn sections, in Wardrobe's order, and both follows and drives the list.
+	// The Colors rail lists Current colors, then exactly the worn sections in Wardrobe's order, and both follows and
+	// drives the list.
 	const colorsList = page.locator('.color-sections');
 	const colorsRail = page.getByRole('navigation', { name: 'Color categories', exact: true });
 	const colorTabs = colorsRail.getByRole('button');
@@ -3194,6 +3195,7 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	expect(
 		await colorTabs.evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute('aria-label')))
 	).toEqual([
+		'Current colors',
 		'Character',
 		'Wizard hat',
 		'Messy brown hair',
@@ -3237,8 +3239,8 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	await expect(colorTabs.last()).toBeFocused();
 	await expect(colorTabs.last()).toHaveAttribute('aria-current', 'true');
 	await page.keyboard.press('ArrowUp');
-	await expect(colorTabs.nth(4)).toBeFocused();
-	await expect(colorTabs.nth(4)).toHaveAttribute('aria-current', 'true');
+	await expect(colorTabs.nth(5)).toBeFocused();
+	await expect(colorTabs.nth(5)).toHaveAttribute('aria-current', 'true');
 	await expect(colorsRail.locator('[tabindex="0"]')).toHaveCount(1);
 	step(
 		'colors rail lists worn categories in Wardrobe order and jumps, follows and keys through them'
@@ -3250,6 +3252,48 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 		'true'
 	);
 	step('recolor changes the stage pixels');
+
+	// Current colors: a tile shows its material's color and opens the same choices in place, open while comparing.
+	await colorTab('Current colors').click();
+	const capeTile = colorsList
+		.locator('.colors-overview')
+		.getByRole('button', { name: 'Red cape: Cloth', exact: true });
+	const capeRamp = () =>
+		capeTile
+			.locator('.color-tile-ramp i')
+			.first()
+			.evaluate((i) => getComputedStyle(i).backgroundColor);
+	const capeBefore = await capeRamp();
+	await capeTile.click();
+	const colorPicker = page.getByRole('dialog', { name: 'Red cape: Cloth', exact: true });
+	await expect(colorPicker.getByRole('radio', { checked: true })).toBeFocused();
+	await colorPicker.getByRole('radio', { name: 'moss', exact: true }).click();
+	await expect.poll(capeRamp).not.toBe(capeBefore);
+	await expect(colorPicker).toBeVisible();
+	await expect(
+		colorsList
+			.locator('section')
+			.filter({ has: page.getByRole('heading', { name: 'Red cape', exact: true }) })
+			.getByRole('radiogroup', { name: 'Cloth color', exact: true })
+			.getByRole('radio', { name: 'moss', exact: true })
+	).toHaveAttribute('aria-checked', 'true');
+	// Its own color well previews on the tile while dragged and commits once.
+	const mossRamp = await capeRamp();
+	const dialogWell = colorPicker.locator('input[type="color"]');
+	await dialogWell.evaluate((input) => {
+		(input as HTMLInputElement).value = '#3366cc';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+	});
+	await expect.poll(capeRamp).not.toBe(mossRamp);
+	await dialogWell.evaluate((input) => input.dispatchEvent(new Event('change', { bubbles: true })));
+	await page.keyboard.press('Escape');
+	await expect(colorPicker).toBeHidden();
+	await expect(capeTile).toBeFocused();
+	await page.getByRole('button', { name: /^Undo/ }).click();
+	await expect.poll(capeRamp).toBe(mossRamp);
+	await page.getByRole('button', { name: /^Undo/ }).click();
+	await expect.poll(capeRamp).toBe(capeBefore);
+	step('Current colors tiles recolor in place from their own picker');
 
 	// The custom picker previews while it is dragged, but only its close adds one undo step.
 	const pickWell = page.locator('.colors .swatch.pick').first();

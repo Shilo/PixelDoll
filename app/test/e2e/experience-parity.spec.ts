@@ -693,12 +693,11 @@ test('screen transitions preserve world keyboard focus while creator fields rema
 	await expect(world(page)).toHaveAttribute('data-facing', 'west');
 	for (const mode of ['Preview', 'Top-down', 'Side-scroller']) {
 		await page.getByRole('button', { name: mode, exact: true }).click();
-		// A dress step to undo, made without touching the bar (Random look lives in Wardrobe's Equipped header).
-		await page.evaluate(async () => {
-			const path = '/src/studio/state.svelte.ts',
-				state = await import(path);
-			state.randomize();
-		});
+		// A dress step to undo, made with Equipped's Random look; the bar's history keeps the world's focus.
+		await page
+			.locator('.equipped-section')
+			.getByRole('button', { name: 'Random look', exact: true })
+			.click();
 		await world(page).focus();
 		await page.keyboard.down('a');
 		await expect(world(page)).toHaveAttribute('data-facing', 'west');

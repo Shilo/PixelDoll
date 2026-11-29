@@ -798,6 +798,79 @@
 	font-size: 10px;
 	line-height: 1.15;
 }
+/* Colors' Current colors: each listed item's materials under its name, groups side by side as they fit, one fixed 64 by
+   56 px tile per material showing the ramp in use over the material's name. */
+/* Room for the leading tile's focus ring inside the sticky fade, like a section body. */
+.colors-overview-groups {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px 16px;
+	margin: 0 -5px;
+	padding: 0 5px;
+}
+.colors-overview-group {
+	max-width: 100%;
+}
+.colors-overview-owner {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0 0 6px;
+	min-width: 0;
+}
+.colors-overview-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.color-tiles {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.color-tile {
+	justify-content: flex-start;
+	gap: 3px;
+	width: 64px;
+	height: 56px;
+	padding: 5px 4px 3px;
+}
+/* A swatch's ramp at the tile's width. */
+.color-tile .color-tile-ramp {
+	flex: none;
+	width: 100%;
+	height: 20px;
+}
+.color-tile-name {
+	display: -webkit-box;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+	font-size: 10px;
+	line-height: 1.15;
+}
+.color-tile-name > svg {
+	display: inline;
+	margin-right: 2px;
+	vertical-align: -1px;
+}
+.studio-app .color-picker.menu {
+	width: min(300px, calc(100vw - 16px));
+}
+.color-picker .menu-surface {
+	padding: 10px 12px 12px;
+}
+.color-picker-title {
+	margin: 0 0 8px;
+	font-weight: 600;
+	font-size: var(--fs-sm);
+}
 .bu-section-head[data-slot-head] > .bu-section-title {
 	overflow: visible;
 }

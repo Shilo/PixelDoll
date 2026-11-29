@@ -103,7 +103,6 @@ export { default as Sword } from '@lucide/svelte/icons/sword';
 export { default as ChevronsRight } from '@lucide/svelte/icons/chevrons-right';
 export { default as Lock } from '@lucide/svelte/icons/lock';
 export { default as Ban } from '@lucide/svelte/icons/ban';
-export { default as Dices } from '@lucide/svelte/icons/dices';
 export { default as Eye } from '@lucide/svelte/icons/eye';
 export { default as Layers2 } from '@lucide/svelte/icons/layers-2';
 export { default as Mountain } from '@lucide/svelte/icons/mountain';

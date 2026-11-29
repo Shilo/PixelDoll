@@ -398,7 +398,14 @@
 		"resetLowerColors": "重置{lower}颜色",
 		"resetCharacterColors": "重置角色颜色",
 		"titleResetToOriginalColors": "重置为原始颜色",
-		"wearSomethingToChangeItsColors": "穿上装备后才能更改其颜色。"
+		"wearSomethingToChangeItsColors": "穿上装备后才能更改其颜色。",
+		"currentColors": "当前颜色",
+		"materialCount": {
+			"other": "{n} 种材质"
+		},
+		"resetAllColors": "重置所有颜色",
+		"randomAllColors": "随机所有颜色",
+		"materialOf": "{owner}：{material}"
 	},
 	"connectSheet": {
 		"keyRejected": "PixelLab 未接受此密钥。请输入新的 API 密钥以重新连接。",

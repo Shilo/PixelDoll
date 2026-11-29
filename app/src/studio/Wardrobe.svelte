@@ -403,6 +403,17 @@
 		pickerOpen = $state(false);
 	const pickerEntry = $derived(own.find((s) => s.key === pickerFor));
 	const closePicker = () => picker?.hidePopover();
+	/** The picker's tile grid is as wide as the list's, so its tiles are the same size; it follows a resize while open. */
+	const fitPicker = () => {
+		const grid = list?.querySelector<HTMLElement>('section[data-own] .slot-tiles');
+		if (grid) picker?.style.setProperty('--picker-tiles', `${grid.clientWidth}px`);
+	};
+	$effect(() => {
+		if (!pickerOpen || !list) return;
+		const observer = new ResizeObserver(fitPicker);
+		observer.observe(list);
+		return () => observer.disconnect();
+	});
 	// A slot gone from the list (hidden or deleted elsewhere, Undo), another character or a query hiding Equipped closes the
 	// picker rather than act on a ghost.
 	$effect(() => {
@@ -419,6 +430,12 @@
 	function fromPicker(change: () => void) {
 		closePicker();
 		keepInPlace(change);
+	}
+	/** Wears another character's item from the picker in place: its copy is saved first, so the guard lasts until then. */
+	function wearOfferInPlace(entry: SharedItem) {
+		closePicker();
+		inPlace = true;
+		void Promise.resolve(wearShared(entry)).finally(() => tick().then(() => (inPlace = false)));
 	}
 	/** Wears an item from the picker; a dimmed one opens its own menu on the slot's cell, as its tile would. */
 	function pick(it: Item) {
@@ -469,7 +486,7 @@
 				wardrobeKey(section.key),
 				new Map(tilesFor(section).map((tile, index) => [tile.position, index]))
 			);
-		void addShared(entry);
+		return addShared(entry);
 	}
 	/** This character's slots Wardrobe doesn't show, listed under Not shown at the bottom. */
 	const notShown = $derived(
@@ -1162,7 +1179,11 @@
 			}
 		};
 	}
-	onMount(() => () => cancelAnimationFrame(dragFrame));
+	onMount(() => () => {
+		cancelAnimationFrame(dragFrame);
+		// Closed before it leaves the page, so its placement stops with it.
+		closePicker();
+	});
 	// A query swaps the rows under anything anchored to them: close the slot and item menus, drop an armed tile and
 	// cancel a drag (the same reset its own end(false) does). A category filtered out of the list would leave the rail
 	// on nothing, so the rail moves to the first one still shown. That is only the grouping state: show() and reveal()
@@ -1189,6 +1210,9 @@
 		const notShownHere =
 			untrack(() => notShownCurrent) && untrack(() => filteredNotShown.length) > 0;
 		if (!notShownHere) notShownCurrent = false;
+		// Equipped leaves the list while searching and returns when the query clears: measure again once it renders.
+		equippedCurrent = false;
+		void tick().then(scrolled);
 		const first = shown[0]?.key;
 		if (first && !notShownHere && !shown.some((s) => s.key === group)) {
 			reported = first;
@@ -1451,7 +1475,7 @@
 						remake
 							? openMenu(e.currentTarget.parentElement!)
 							: picked
-								? fromPicker(() => wearShared(x))
+								? wearOfferInPlace(x)
 								: wearShared(x)}
 				>
 					<span class="bu-tile-art tile-art" aria-hidden="true" {@attach lazyArt(artKey)}
@@ -1537,7 +1561,7 @@
 				onscroll={scrolled}
 				{@attach stickyFade({ inside: 10, outside: 10 })}
 			>
-				{#if !searching && own.length}
+				{#if !searching}
 					<!-- What is on now, one fixed cell per shown slot in Wardrobe order: equipping changes a cell, never the grid. -->
 					<section class="slot-section equipped-section" aria-labelledby={equippedTitle}>
 						<div class="bu-section-head" data-current={equippedCurrent || undefined}>
@@ -1578,7 +1602,8 @@
 								aria-label={t('newItem.title')}
 								title={t('newItem.title')}
 								data-trail="wardrobe.equippedNewItem"
-								onclick={() => openNewItem(own[0].key, { wear: true })}><Plus size={18} /></button
+								onclick={() => openNewItem(own[0]?.key ?? 'head', { wear: true })}
+								><Plus size={18} /></button
 							>
 						</div>
 						<ul class="equipped-slots" role="list" aria-label={t('wardrobe.equippedTitle')}>
@@ -1598,12 +1623,7 @@
 											: t('wardrobe.equippedSlotEmpty', { label: s.label })}
 										title={on ? on.name : undefined}
 										onclick={() => {
-											// The picker's tile grid is as wide as the list's, so its tiles are the same size.
-											const grid = list?.querySelector<HTMLElement>(
-												'section[data-own] .slot-tiles'
-											);
-											if (grid)
-												picker?.style.setProperty('--picker-tiles', `${grid.clientWidth}px`);
+											fitPicker();
 											// The same cell toggles the picker closed; another cell reopens it for its slot.
 											if (pickerOpen && pickerFor !== s.key) closePicker();
 											pickerFor = s.key;
@@ -2019,7 +2039,7 @@
 					{@attach edgeFade({ axis: 'y', size: 24 })}
 				>
 					<ul class="slot-rail-list" data-arrows>
-						{#if !searching && own.length}<li>
+						{#if !searching}<li>
 								<!-- Always first and never sortable: Equipped is not a slot. -->
 								<button
 									class="bu-action slot-tab"

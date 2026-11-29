@@ -398,7 +398,14 @@
 		"resetLowerColors": "{lower}の色をリセット",
 		"resetCharacterColors": "キャラクターの色をリセット",
 		"titleResetToOriginalColors": "元の色に戻す",
-		"wearSomethingToChangeItsColors": "色を変えるには、何かを装備してください。"
+		"wearSomethingToChangeItsColors": "色を変えるには、何かを装備してください。",
+		"currentColors": "現在の色",
+		"materialCount": {
+			"other": "{n}個の素材"
+		},
+		"resetAllColors": "すべての色をリセット",
+		"randomAllColors": "すべての色をランダムに",
+		"materialOf": "{owner}：{material}"
 	},
 	"connectSheet": {
 		"keyRejected": "PixelLabがこのキーを受け付けませんでした。再接続するには、新しいAPIキーを入力してください。",

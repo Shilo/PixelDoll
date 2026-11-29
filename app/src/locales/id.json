@@ -398,7 +398,14 @@
 		"resetLowerColors": "Atur ulang warna {lower}",
 		"resetCharacterColors": "Atur ulang warna karakter",
 		"titleResetToOriginalColors": "Kembalikan warna asli",
-		"wearSomethingToChangeItsColors": "Kenakan item untuk mengubah warnanya."
+		"wearSomethingToChangeItsColors": "Kenakan item untuk mengubah warnanya.",
+		"currentColors": "Warna saat ini",
+		"materialCount": {
+			"other": "{n} material"
+		},
+		"resetAllColors": "Atur ulang semua warna",
+		"randomAllColors": "Acak semua warna",
+		"materialOf": "{owner}: {material}"
 	},
 	"connectSheet": {
 		"keyRejected": "PixelLab menolak kunci ini. Masukkan kunci API baru untuk menyambungkan kembali.",

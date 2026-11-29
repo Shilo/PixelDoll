@@ -398,7 +398,14 @@
 		"resetLowerColors": "{lower} 색상 초기화",
 		"resetCharacterColors": "캐릭터 색상 초기화",
 		"titleResetToOriginalColors": "원래 색상으로 초기화",
-		"wearSomethingToChangeItsColors": "색상을 바꾸려면 아이템을 착용해 보세요."
+		"wearSomethingToChangeItsColors": "색상을 바꾸려면 아이템을 착용해 보세요.",
+		"currentColors": "현재 색상",
+		"materialCount": {
+			"other": "재질 {n}개"
+		},
+		"resetAllColors": "모든 색상 초기화",
+		"randomAllColors": "모든 색상 무작위",
+		"materialOf": "{owner}: {material}"
 	},
 	"connectSheet": {
 		"keyRejected": "PixelLab에서 이 키를 승인하지 않았어요. 새 API 키를 입력해 다시 연결하세요.",
