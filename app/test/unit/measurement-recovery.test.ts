@@ -1969,6 +1969,36 @@ test('a move review whose joint check was lost says its spent total is only a kn
 	expect((await reviewMoveResults('rig-recover', f.spec))!.spentUnknown).toBeUndefined();
 });
 
+test.each(['character description', 'cached receipt'] as const)(
+	'a paid move continuation needs a new quote when its %s changes before dispatch',
+	async (changed) => {
+		const f = await fixture(false, 'walk');
+		await f.finishOriginalChecks();
+		// West still needs a body render. East is already paid and excluded from the estimate.
+		f.records.delete('raw-west');
+		await f.q.sync();
+		const review = await reviewMoveResults('rig-recover', f.spec);
+		expect(review?.views.map((view) => view.state)).toEqual(['ready', 'pending']);
+		const resume = review?.options.find((option) => option.id === 'resume');
+		expect(resume?.paid).toBe(true);
+		if (changed === 'character description') {
+			f.saved().character!.looks = 'A new description changes the body render request';
+		} else {
+			const cached = { ...f.records.get('raw-east')!, id: 'another-east-receipt' };
+			f.records.delete('raw-east');
+			f.records.set(cached.id, cached);
+			await f.q.sync();
+		}
+		const before = f.posts();
+		await expect(addMove('rig-recover', resume!.spec)).rejects.toMatchObject({
+			translation: { key: 'moveSheet.checkpoint.changed' }
+		});
+		expect(f.enqueue).not.toHaveBeenCalled();
+		expect(f.posts()).toBe(before);
+		expect(f.update).not.toHaveBeenCalled();
+	}
+);
+
 test('a new move with a stopped view can save only its finished views, free, without requesting anything', async () => {
 	const f = await fixture(false, 'walk');
 	await f.finishOriginalChecks();
