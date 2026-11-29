@@ -62,6 +62,5 @@ export class SyncError extends Error {
 	}
 }
 
-/** Supplies a valid access token; `refresh` asks for a new one after the provider rejected the last. Throws
- *  SyncError('reconnect') when the sign-in can no longer be renewed. */
-export type TokenSource = (refresh?: boolean) => Promise<string>;
+/** Supplies a valid access token. On rejection, the source can reuse a newer token or refresh the grant. */
+export type TokenSource = (refresh?: boolean, rejected?: string) => Promise<string>;

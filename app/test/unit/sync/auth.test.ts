@@ -14,7 +14,7 @@ import {
 	type OAuthProvider
 } from '../../../src/lib/sync/auth/auth.ts';
 import { challenge } from '../../../src/lib/sync/auth/pkce.ts';
-import type { Transport } from '../../../src/lib/sync/providers/http.ts';
+import { authorized, type Transport } from '../../../src/lib/sync/providers/http.ts';
 import { SyncError } from '../../../src/lib/sync/providers/types.ts';
 
 const CONFIG = {
@@ -217,7 +217,11 @@ test('GitHub App sign-in uses PKCE and resolves identity directly from GitHub', 
 		state
 	});
 	const { transport, calls } = fakeTransport(
-		ok({ access_token: 'github-access', refresh_token: 'github-first-refresh' }),
+		ok({
+			access_token: 'github-access',
+			refresh_token: 'github-first-refresh',
+			expires_in: 28800
+		}),
 		ok({ id: 13, login: 'sprite-maker' })
 	);
 	expect(await completeSignIn(callback(state), kv, CONFIG, transport, REDIRECT)).toMatchObject({
@@ -238,7 +242,7 @@ test('GitHub App sign-in uses PKCE and resolves identity directly from GitHub', 
 	});
 });
 
-test('GitHub refreshes in turn using the last persisted rotated refresh token', async () => {
+test('GitHub tabs share tokens and refresh a rejected token at most once', async () => {
 	let saved: GitHubCredentials = {
 		provider: 'github',
 		accountId: '13',
@@ -265,9 +269,25 @@ test('GitHub refreshes in turn using the last persisted rotated refresh token', 
 	);
 	const first = githubTokenSource(saved.grant, store, CONFIG, transport);
 	const second = githubTokenSource(saved.grant, store, CONFIG, transport);
-	expect(await Promise.all([first(), second()])).toEqual(['a1', 'a2']);
+	expect(await Promise.all([first(), second()])).toEqual(['a1', 'a1']);
+	expect(saved.refreshToken).toBe('second');
+	const headers: string[] = [];
+	const api: Transport = {
+		fetch: async (_input, init) => {
+			const header = new Headers(init?.headers).get('authorization')!;
+			headers.push(header);
+			return new Response(null, { status: header === 'Bearer a1' ? 401 : 200 });
+		},
+		sleep: async () => {}
+	};
+	const responses = await Promise.all(
+		[first, second].map((source) => authorized('https://api.github.test/user', {}, source, api))
+	);
+	expect(responses.map(({ status }) => status)).toEqual([200, 200]);
+	expect(headers).toEqual(['Bearer a1', 'Bearer a1', 'Bearer a2', 'Bearer a2']);
 	expect(saved.refreshToken).toBe('third');
-	await expect(second(true)).rejects.toMatchObject({ code: 'reconnect' });
+	expect(await first()).toBe('a2');
+	await expect(second(true, 'a2')).rejects.toMatchObject({ code: 'reconnect' });
 	expect(calls.map(({ init }) => JSON.parse(init.body as string).refresh_token)).toEqual([
 		'first',
 		'second',

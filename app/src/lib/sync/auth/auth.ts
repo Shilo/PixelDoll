@@ -1,7 +1,6 @@
-// Sign-in for both cloud providers: a full-page redirect with PKCE, the code exchange and access-token refresh.
-// Google gives browser apps no refresh token, so its exchange and refresh go through the D34 token endpoint,
-// which holds the client secret. Dropbox issues refresh tokens to PKCE clients directly. Refresh tokens are returned to
-// the caller to store; access tokens stay in memory.
+// A full-page redirect with PKCE covers OAuth sign-in. Google and GitHub use the D34 token endpoint,
+// which holds their client secrets. Dropbox issues refresh tokens to PKCE clients directly.
+// Only GitHub stores its expiring access token alongside the refresh token, because rotation invalidates both.
 import { SYNC_CONFIG, redirectUri } from '../config.ts';
 import { browserTransport, type Transport } from '../providers/http.ts';
 import { SyncError, type TokenSource } from '../providers/types.ts';
@@ -33,6 +32,8 @@ export interface GitHubCredentials {
 	refreshToken: string;
 	/** Identifies this authorization even when the same user signs in again. */
 	grant: string;
+	/** Shared with tabs under the same grant so a refresh never invalidates a sibling's cached token. */
+	access?: { token: string; expires: number };
 }
 
 type SyncConfig = typeof SYNC_CONFIG;
@@ -158,11 +159,10 @@ export async function completeSignIn(
 			json({ code, code_verifier: pending.verifier, redirect_uri: redirect }),
 			transport
 		);
+		const issued = access(tokens);
 		const account = await call(
 			`${GITHUB_API}/user`,
-			{
-				headers: { authorization: `Bearer ${requireString(tokens.access_token, 'access token')}` }
-			},
+			{ headers: { authorization: `Bearer ${issued.token}` } },
 			transport
 		);
 		const id = account.id;
@@ -173,7 +173,8 @@ export async function completeSignIn(
 			accountId: String(id),
 			login: requireString(account.login, 'account name'),
 			refreshToken: requireString(tokens.refresh_token, 'refresh token'),
-			grant: randomToken()
+			grant: randomToken(),
+			access: issued
 		};
 	}
 	const tokens = await call(
@@ -266,27 +267,35 @@ export function githubTokenSource(
 	config: SyncConfig = SYNC_CONFIG,
 	transport: Transport = browserTransport
 ): TokenSource {
-	const source = accessTokens(() =>
-		store.lock(async () => {
+	const readGrant = async () => {
+		const current = await store.read();
+		if (current?.grant !== grant) throw new SyncError('reconnect', 'Connect GitHub again.');
+		return current;
+	};
+	return async (refresh = false, rejected) => {
+		const usable = ({ access }: GitHubCredentials) =>
+			access &&
+			Date.now() < access.expires - EXPIRY_MARGIN_MS &&
+			(!refresh || (rejected !== undefined && rejected !== access.token))
+				? access.token
+				: undefined;
+		const cached = usable(await readGrant());
+		if (cached) return cached;
+		return store.lock(async () => {
+			const current = await readGrant();
+			const reused = usable(current);
+			if (reused) return reused;
 			requireConfig('github', config);
-			const current = await store.read();
-			if (current?.grant !== grant) throw new SyncError('reconnect', 'Connect GitHub again.');
 			const tokens = await call(
 				`${config.tokenEndpoint}/github/refresh`,
 				json({ refresh_token: current.refreshToken }),
 				transport
 			);
-			await store.write({
-				...current,
-				refreshToken: requireString(tokens.refresh_token, 'refresh token')
-			});
-			return tokens;
-		})
-	);
-	return async (refresh = false) => {
-		if ((await store.read())?.grant !== grant)
-			throw new SyncError('reconnect', 'Connect GitHub again.');
-		return source(refresh);
+			const refreshToken = requireString(tokens.refresh_token, 'refresh token');
+			const renewed = access(tokens);
+			await store.write({ ...current, refreshToken, access: renewed });
+			return renewed.token;
+		});
 	};
 }
 

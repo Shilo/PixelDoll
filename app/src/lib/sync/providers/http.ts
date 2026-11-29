@@ -42,11 +42,12 @@ export async function authorized(
 	{ retryAmbiguous = true } = {}
 ): Promise<Response> {
 	let refreshed = false;
-	let refresh = false;
+	let rejected: string | undefined;
 	for (let attempt = 0; ; attempt++) {
 		const headers = new Headers(init.headers);
-		headers.set('authorization', `Bearer ${await token(refresh)}`);
-		refresh = false;
+		const access = await token(rejected !== undefined, rejected);
+		headers.set('authorization', `Bearer ${access}`);
+		rejected = undefined;
 		let response: Response;
 		try {
 			response = await transport.fetch(url, { ...init, headers });
@@ -61,7 +62,8 @@ export async function authorized(
 		if (response.status === 401) {
 			await response.body?.cancel();
 			if (refreshed) throw new SyncError('reconnect', 'The cloud sign-in was not accepted.');
-			refreshed = refresh = true;
+			refreshed = true;
+			rejected = access;
 			continue;
 		}
 		const copy = classify && response.clone();
