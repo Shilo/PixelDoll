@@ -3204,26 +3204,27 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	const picker = pickWell.locator('input[type="color"]');
 	const picked = '#3366cc';
 	const azureStage = await stage();
+	const azureSwatch = page.locator('.colors .swatch[aria-label="azure"]').first();
+	const { width, height } = (await azureSwatch.boundingBox())!;
+	await expect(pickWell).toHaveCSS('width', `${width}px`);
+	await expect(pickWell).toHaveCSS('height', `${height}px`);
+	await picker.focus();
+	await expect(pickWell).not.toHaveAttribute('data-selected', 'true');
 	await picker.evaluate((input, value) => {
 		const element = input as HTMLInputElement;
 		element.value = value;
 		element.dispatchEvent(new Event('input', { bubbles: true }));
 	}, picked);
 	await expect.poll(stage).not.toBe(azureStage);
-	assert.equal(
-		await page.locator('.colors .swatch[aria-label="azure"]').first().getAttribute('aria-checked'),
-		'true',
-		'a dragged color is not committed yet'
-	);
+	await expect(pickWell).toHaveAttribute('data-selected', 'true');
+	await expect(azureSwatch).toHaveAttribute('aria-checked', 'false');
 	await expect
 		.poll(() => pickWell.evaluate((well) => getComputedStyle(well).backgroundColor))
 		.toBe('rgb(51, 102, 204)');
 	await picker.evaluate((input) => input.dispatchEvent(new Event('change', { bubbles: true })));
-	assert.equal(
-		await page.locator('.colors .swatch[aria-label="azure"]').first().getAttribute('aria-checked'),
-		'false'
-	);
+	await expect(pickWell).toHaveAttribute('data-selected', 'true');
 	await page.getByRole('button', { name: /^Undo/ }).click();
+	await expect(pickWell).not.toHaveAttribute('data-selected', 'true');
 	assert.equal(
 		await page.locator('.colors .swatch[aria-label="azure"]').first().getAttribute('aria-checked'),
 		'true',
