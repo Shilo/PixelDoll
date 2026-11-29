@@ -15,6 +15,7 @@
 	import CharacterName from '../CharacterName.svelte';
 	import PhonePanel from '../PhonePanel.svelte';
 	import WorldStage from './WorldStage.svelte';
+	import MissingItemsFit from '../MissingItemsFit.svelte';
 	import PopoverArrow from '../PopoverArrow.svelte';
 	import CharacterThumb from './CharacterThumb.svelte';
 	import ListSearch from '../ListSearch.svelte';
@@ -1161,6 +1162,17 @@
 											>
 										{:else}<p class="menu-sec">{item.name}</p>{/if}
 									{/each}
+									<MissingItemsFit
+										clip={missing.clip}
+										items={[
+											...new Set(
+												missing.items
+													.map((item) => item.variantOf ?? item.id)
+													.filter((id) => m.items.some((saved) => saved.id === id))
+											)
+										]}
+										onopen={() => coveragePopover?.hidePopover()}
+									/>
 								{/if}
 								{#if colorDrift && selectedMove}
 									{@const stateName = displayMove(selectedMove.id, moveRefs)}

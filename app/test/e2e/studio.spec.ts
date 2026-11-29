@@ -10881,6 +10881,9 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	await coverage.click();
 	const gaps = page.locator('#preview-coverage');
 	await expect(gaps).toContainText('Missing frames for Custom walk');
+	// The notice fits the item in one tap at the Wardrobe's price, or opens every way to fit it.
+	await expect(gaps.getByRole('button', { name: /Custom walk.*~12 gens$/ })).toBeVisible();
+	await expect(gaps.getByRole('button', { name: /^Other ways/ })).toBeVisible();
 	const missingItem = gaps.getByRole('button', { name: fixture.itemName, exact: true });
 	await expect(missingItem).toBeInViewport();
 	await missingItem.click();

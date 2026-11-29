@@ -2,6 +2,7 @@
 	import { t, type WhisperKey } from 'svelte-whisper';
 	import { onMount, untrack } from 'svelte';
 	import { displayNestedMessage } from '../../lib/i18n.ts';
+	import MissingItemsFit from '../MissingItemsFit.svelte';
 	import { ui, doc, view, toast, stepPreviewFrame } from '../state.svelte.ts';
 	import { experience, characters, sharedZoom, type WorldMode } from './state.svelte.ts';
 	import type { Ground, RenderOptions } from './ground.ts';
@@ -113,6 +114,7 @@
 		oncharacteractions: (source: HTMLElement, at: DOMRect) => void;
 	} = $props();
 	let note = $state('');
+	let liveHidden = $state.raw<{ clip: string; items: string[] } | null>(null);
 	let host: HTMLDivElement,
 		canvas: HTMLCanvasElement,
 		floor: HTMLCanvasElement,
@@ -372,6 +374,7 @@
 		attackNoteUntil = 0;
 		note = '';
 		missing = null;
+		liveHidden = null;
 		hasMoved = false;
 	};
 	$effect(() => {
@@ -1498,6 +1501,21 @@
 				}
 				const result = imageCache,
 					img = result?.image;
+				// Live play names hidden items in its notes. Their ways to fit (MissingItemsFit) stay once the player stops, which
+				// shows Standing, so they can be clicked; they go when the items are fitted or taken off.
+				const hiddenIds =
+					live && p.clip
+						? [...new Set((result?.hiddenItems ?? []).map((item) => item.variantOf ?? item.id))]
+						: [];
+				if (!live) {
+					if (liveHidden) liveHidden = null;
+				} else if (
+					hiddenIds.length &&
+					(liveHidden?.clip !== p.clip ||
+						liveHidden.items.length !== hiddenIds.length ||
+						liveHidden.items.some((id, i) => id !== hiddenIds[i]))
+				)
+					liveHidden = { clip: p.clip!, items: hiddenIds };
 				// A view switch resets the indicator even if the new view reuses the same painted frame.
 				if (!live) {
 					const items = result?.hiddenItems;
@@ -1939,6 +1957,9 @@
 				{note}
 			</p>
 		{/if}
+		{#if liveView && liveHidden}<div class="world-fit">
+				<MissingItemsFit clip={liveHidden.clip} items={liveHidden.items} variant="button" />
+			</div>{/if}
 		{#if doc.error}
 			<p class="world-live-note world-document-error" role="alert">
 				{displayNestedMessage(doc.error)}
@@ -1973,6 +1994,13 @@
 
 <style>
 	/* The stage ends at the panel's top edge. Growing this overlay upward leaves both boxes in place. */
+	/* The ways to fit hidden items: buttons in the note stack, which otherwise lets pointers through to the stage. */
+	.world-fit {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		pointer-events: auto;
+	}
 	.world-notes.live-world-notes {
 		position: absolute;
 		left: var(--edge);
