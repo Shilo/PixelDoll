@@ -12,13 +12,14 @@
 		importFolder,
 		rebuild,
 		resolve,
+		retrySync,
 		restoreVersion,
 		start,
 		syncNow,
 		versions,
 		type CloudState
 	} from '../lib/sync/client.ts';
-	import { CANCELED, NO_DRIVE_ACCESS, NOT_CONFIGURED } from '../lib/sync/auth/auth.ts';
+	import { CANCELED, NO_DRIVE_ACCESS, NOT_CONFIGURED, SUPERSEDED } from '../lib/sync/auth/auth.ts';
 	import { connectGitHub } from '../lib/sync/github-connection.ts';
 	import type { ConflictNote } from '../lib/sync/core/engine.ts';
 	import { conflictChoices } from '../lib/sync/core/merge.ts';
@@ -70,6 +71,7 @@
 	const signInErrors: Record<string, WhisperKey> = {
 		[NOT_CONFIGURED]: 'cloudSync.notConfigured',
 		[CANCELED]: 'cloudSync.canceled',
+		[SUPERSEDED]: 'connectSheet.connectionChanged',
 		[NO_DRIVE_ACCESS]: 'cloudSync.noDriveAccess'
 	};
 	const IMPORT_NOT_A_FOLDER = 'This is not a downloaded Cloud Sync folder.';
@@ -87,7 +89,7 @@
 	let history = $state.raw<Version[]>([]);
 	let restoring = $state<Version>();
 	let confirmingDelete = $state.raw<{ destination: string; remove: () => Promise<void> }>();
-	let confirmingRebuild = $state(false);
+	let confirmingRebuild = $state.raw<CloudState>();
 	let readingHistory = $state(false);
 	let picker = $state<HTMLInputElement>();
 	let openPicker = $state<HTMLButtonElement>();
@@ -368,7 +370,7 @@
 				{#if $cloudSync.error}<p class="bu-muted settings-description">
 						{signInError($cloudSync.error)}
 					</p>{/if}
-				<SettingsItemButton disabled={busy} onclick={() => run(syncNow)}>
+				<SettingsItemButton disabled={busy} onclick={() => run(retrySync)}>
 					<RefreshCw size={18} aria-hidden="true" />{t('cloudSync.retry')}
 				</SettingsItemButton>
 			{:else if $cloudSync.status === 'reconnect'}
@@ -382,11 +384,15 @@
 				</SettingsItemButton>
 			{:else if $cloudSync.status === 'update'}
 				<p class="bu-muted settings-description">{t('cloudSync.updateHint')}</p>
-			{:else if $cloudSync.status === 'missing' && provider !== 'github'}
+			{:else if $cloudSync.status === 'missing' && readOnly}
+				<SettingsItemButton disabled={busy} onclick={() => run(syncNow)}>
+					<RefreshCw size={18} aria-hidden="true" />{t('cloudSync.retry')}
+				</SettingsItemButton>
+			{:else if $cloudSync.status === 'missing'}
 				<p class="bu-muted settings-description">{t('cloudSync.missingHint')}</p>
 				<SettingsItemButton
 					disabled={busy || !characters.length}
-					onclick={() => (confirmingRebuild = true)}
+					onclick={() => (confirmingRebuild = $cloudSync)}
 				>
 					<RefreshCw size={18} aria-hidden="true" />{openerLabel(t('cloudSync.rebuild'))}
 				</SettingsItemButton>
@@ -579,21 +585,34 @@
 	</ConfirmDialog>
 {/if}
 
-{#if confirmingRebuild && provider && provider !== 'github'}
+{#if confirmingRebuild}
+	{@const target = confirmingRebuild}
+	{@const targetChanged =
+		readOnly ||
+		provider !== target.provider ||
+		$cloudSync.email !== target.email ||
+		$cloudSync.repository !== target.repository}
 	<ConfirmDialog
 		title={t('cloudSync.rebuild')}
 		action={t('cloudSync.rebuild')}
 		busyAction={t('common.preparing')}
 		{busy}
-		{problem}
-		oncancel={() => (confirmingRebuild = false)}
-		onconfirm={() =>
+		blocked={targetChanged}
+		problem={targetChanged ? t('connectSheet.connectionChanged') : problem}
+		oncancel={() => (confirmingRebuild = undefined)}
+		onconfirm={() => {
+			if (targetChanged) return;
 			void run(async () => {
 				await rebuild();
-				confirmingRebuild = false;
-			})}
+				confirmingRebuild = undefined;
+			});
+		}}
 	>
-		<p>{t('cloudSync.rebuildHint')}</p>
+		<p>
+			{target.provider === 'github' && target.repository
+				? t('github.rebuildHint', { repository: target.repository })
+				: t('cloudSync.rebuildHint')}
+		</p>
 	</ConfirmDialog>
 {/if}
 

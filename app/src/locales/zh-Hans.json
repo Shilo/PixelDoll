@@ -3917,6 +3917,7 @@
 		"removePicture": "移除图片后才能使用此模型。"
 	},
 	"github": {
+		"rebuildHint": "将此设备上的角色上传到 {repository}，以更新共享库。部分旧版本可能无法使用。",
 		"connectExportHint": "在设置中连接 GitHub，然后返回导出。",
 		"disconnectLibraryHint": "加入团队库前，请先断开当前的库。",
 		"signOut": "退出 GitHub",

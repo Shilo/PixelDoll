@@ -3917,6 +3917,7 @@
 		"removePicture": "이 모델을 쓰려면 그림을 제거하세요."
 	},
 	"github": {
+		"rebuildHint": "이 기기의 캐릭터를 {repository}에 업로드해 공유 라이브러리를 업데이트합니다. 일부 이전 버전은 사용하지 못할 수 있습니다.",
 		"connectExportHint": "설정에서 GitHub에 연결한 다음 내보내기로 돌아오세요.",
 		"disconnectLibraryHint": "팀 라이브러리에 참여하기 전에 현재 라이브러리의 연결을 해제하세요.",
 		"signOut": "GitHub에서 로그아웃",

@@ -4024,6 +4024,7 @@
 		"removePicture": "Quita la imagen para usar este modelo."
 	},
 	"github": {
+		"rebuildHint": "Sube los personajes de este dispositivo a {repository}. Esto actualiza la biblioteca compartida. Es posible que algunas versiones anteriores no estén disponibles.",
 		"connectExportHint": "Conecta GitHub en Ajustes y luego vuelve a Exportar.",
 		"disconnectLibraryHint": "Desconecta la biblioteca actual antes de unirte a una biblioteca de equipo.",
 		"signOut": "Cerrar sesión en GitHub",

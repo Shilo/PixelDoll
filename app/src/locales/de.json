@@ -4024,6 +4024,7 @@
 		"removePicture": "Entferne das Bild, um dieses Modell zu nutzen."
 	},
 	"github": {
+		"rebuildHint": "Lade die Charaktere auf diesem Gerät nach {repository} hoch. Dadurch wird die gemeinsame Bibliothek aktualisiert. Einige frühere Versionen sind möglicherweise nicht verfügbar.",
 		"connectExportHint": "Verbinde GitHub in den Einstellungen und kehre dann zum Export zurück.",
 		"disconnectLibraryHint": "Trenne die aktuelle Bibliothek, bevor du einer Team-Bibliothek beitrittst.",
 		"signOut": "Von GitHub abmelden",

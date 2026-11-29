@@ -4024,6 +4024,7 @@
 		"removePicture": "Remove the picture to use this model."
 	},
 	"github": {
+		"rebuildHint": "Upload the characters on this device to {repository}. This updates the shared library. Some earlier versions may be unavailable.",
 		"connectExportHint": "Connect GitHub in Settings, then return to Export.",
 		"disconnectLibraryHint": "Disconnect the current library before joining a team library.",
 		"signOut": "Sign out of GitHub",

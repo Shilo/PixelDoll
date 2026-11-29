@@ -4024,6 +4024,7 @@
 		"removePicture": "Bu modeli kullanmak için görseli kaldırın."
 	},
 	"github": {
+		"rebuildHint": "Bu cihazdaki karakterleri {repository} deposuna yükleyin. Bu işlem paylaşılan kütüphaneyi günceller. Bazı eski sürümlere erişilemeyebilir.",
 		"connectExportHint": "Ayarlarda GitHub’a bağlanın, ardından Dışa Aktar’a dönün.",
 		"disconnectLibraryHint": "Ekip kitaplığına katılmadan önce mevcut kitaplığın bağlantısını kesin.",
 		"signOut": "GitHub oturumunu kapat",

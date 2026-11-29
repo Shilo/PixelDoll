@@ -337,8 +337,16 @@ test('Cloud Sync tip waits for an own character and also reaches an existing lib
 	await page.setViewportSize({ width: 390, height: 844 });
 	const tip = page.getByRole('region', { name: 'Back up your characters' });
 	await expect(tip).toHaveCount(0);
+	const recovery = page
+		.getByRole('complementary', { name: 'Your characters' })
+		.getByRole('button', { name: 'Cloud Sync…', exact: true });
+	await recovery.click();
+	const recoverySettings = page.getByRole('dialog', { name: 'Settings', exact: true });
+	await expect(recoverySettings.getByRole('button', { name: 'Connect Dropbox' })).toBeVisible();
+	await recoverySettings.getByRole('button', { name: 'Close', exact: true }).click();
 
 	await copyDemo(page);
+	await expect(recovery).toHaveCount(0);
 	await expect(tip).toBeVisible();
 	await page.reload();
 	await expect(tip).toBeVisible();
@@ -399,6 +407,18 @@ test('GitHub team library shares a character between two teammates', async ({ br
 	await expect(confirm.getByText('game-team/library')).toBeVisible();
 	await confirm.getByRole('button', { name: 'Connect team library', exact: true }).click();
 	await expect.poll(() => repo.branches.get('main')?.sha, { timeout: 60000 }).not.toBe(initialHead);
+	const removed = github.commitFiles(repo, 'main', { 'pixeldoll-sync': null });
+	await page.evaluate(() => window.dispatchEvent(new Event('online')));
+	await expect(
+		settings.getByText('The team library is missing from this repository.')
+	).toBeVisible();
+	await settings.getByRole('button', { name: 'Rebuild cloud copy…' }).click();
+	const rebuild = page.getByRole('alertdialog', { name: 'Rebuild cloud copy', exact: true });
+	await expect(
+		rebuild.getByText(/Upload the characters on this device to game-team\/library/)
+	).toBeVisible();
+	await rebuild.getByRole('button', { name: 'Rebuild cloud copy', exact: true }).click();
+	await expect.poll(() => repo.branches.get('main')?.sha, { timeout: 60000 }).not.toBe(removed);
 	await page.context().close();
 
 	const published = repo.branches.get('main')!.sha;

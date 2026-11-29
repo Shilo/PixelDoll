@@ -3917,6 +3917,7 @@
 		"removePicture": "Hapus gambar untuk memakai model ini."
 	},
 	"github": {
+		"rebuildHint": "Unggah karakter di perangkat ini ke {repository}. Tindakan ini memperbarui pustaka bersama. Beberapa versi sebelumnya mungkin tidak tersedia.",
 		"connectExportHint": "Hubungkan GitHub di Pengaturan, lalu kembali ke Ekspor.",
 		"disconnectLibraryHint": "Putuskan pustaka saat ini sebelum bergabung dengan pustaka tim.",
 		"signOut": "Keluar dari GitHub",

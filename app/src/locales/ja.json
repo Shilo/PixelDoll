@@ -3917,6 +3917,7 @@
 		"removePicture": "このモデルを使うには画像を削除してください。"
 	},
 	"github": {
+		"rebuildHint": "この端末のキャラクターを {repository} にアップロードして、共有ライブラリを更新します。一部の以前のバージョンは利用できなくなることがあります。",
 		"connectExportHint": "設定でGitHubに接続してから、エクスポートに戻ってください。",
 		"disconnectLibraryHint": "チームライブラリに参加する前に、現在のライブラリの接続を解除してください。",
 		"signOut": "GitHubからサインアウト",
