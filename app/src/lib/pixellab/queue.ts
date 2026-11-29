@@ -76,6 +76,11 @@ export interface SubJob {
 	failedAtProvider?: true;
 	errorCode?: number;
 }
+interface SubmitCredential {
+	readonly salt: string;
+	readonly digest: string;
+}
+
 export interface JobRec {
 	id: string;
 	label: string;
@@ -88,6 +93,8 @@ export interface JobRec {
 	params: unknown; // request body; images replaced by {$blob: sha256}; never the key
 	inputs: string[]; // input blob hashes
 	requestHash: string;
+	/** Pre-submit ownership for new State purchases and their quoted measurements. */
+	submitCredential?: SubmitCredential;
 	state: RecState;
 	attempts: number;
 	requestStarted?: boolean; // persisted immediately before transport; false means preparation never reached a request
@@ -113,6 +120,7 @@ export interface JobRec {
 
 const isManagedState = (record: JobRec) =>
 	record.method === 'POST' && record.endpoint === '/create-character-state';
+const submitDigest = (salt: string, key: string) => sha256(`pixeldoll:submit:${salt}:${key}`);
 
 export function managedStateSubmitChildId(record: JobRec): string | undefined {
 	if (!isManagedState(record) || record.jobs.length !== 1) return undefined;
@@ -261,7 +269,8 @@ export interface Deps {
 	put: (key: string, rec: JobRec) => Promise<void>;
 	claimEstimate: (
 		rec: JobRec,
-		chooseExisting: (records: JobRec[]) => JobRec | undefined
+		chooseExisting: (records: JobRec[]) => JobRec | undefined,
+		projectAdmission?: db.JobProjectAdmission<JobRec>
 	) => Promise<JobRec>;
 	get: (key: string) => Promise<JobRec | undefined>;
 	/** Atomic read-modify-write of one record: `next` sees the stored record and returns the record to write, or undefined to
@@ -530,11 +539,13 @@ export class Queue {
 	private capacityCheckedAt = -Infinity;
 	private detectCapacity = false;
 	private deps: Deps;
+	private readonly atomicEstimateStore: boolean;
 	private follower: (() => void) | null = null;
 	private release: (() => void) | null = null;
 	private connection: AbortController | null = null;
 	private connectedOnce = false;
 	private keyRevision = 0; // includes Forget/reconnect with the same value; never persisted
+	private submitMatches = new WeakMap<SubmitCredential, boolean>();
 	private submitScopes = new Map<
 		string,
 		{ signals: Map<AbortSignal, number | undefined>; unscoped: boolean }
@@ -559,10 +570,12 @@ export class Queue {
 	sessionUnknown = 0;
 
 	constructor(deps: Partial<Deps> = {}) {
+		// Injected storage must supply its own claim rather than mixing its records with IndexedDB.
+		this.atomicEstimateStore = !!deps.claimEstimate || (!deps.put && !deps.all);
 		this.deps = {
 			api: realApi,
 			put: (k, r) => db.put('jobs', k, r),
-			claimEstimate: (r, choose) => db.claimJob(r, choose),
+			claimEstimate: (r, choose, projectAdmission) => db.claimJob(r, choose, projectAdmission),
 			get: (k) => db.get<JobRec>('jobs', k),
 			transition: async (k, next) => {
 				let stored: JobRec | undefined;
@@ -665,7 +678,7 @@ export class Queue {
 	snapshot(): QueueSnapshot {
 		const jobs = [...this.recs.values()]
 			.sort((a, b) => a.createdAt - b.createdAt)
-			.map((r) => ({
+			.map(({ submitCredential: _, ...r }) => ({
 				...r,
 				// A result counts once it is stored: until then every reader sees the request still in progress, so no
 				// dependent step advances on a result that reload and other tabs would not see. A stop or failure shows at once.
@@ -1160,6 +1173,7 @@ export class Queue {
 	setKey(key: string, notifyForget = true) {
 		this.keyRevision++;
 		if (key !== this.key) {
+			this.submitMatches = new WeakMap();
 			// First connection happens AFTER ledger restore for memory-only keys. Keep that restored cooldown.
 			if (key && this.key) {
 				this.capacityRetryAt = 0;
@@ -1269,14 +1283,37 @@ export class Queue {
 		return planRestriction(this.accountBalance, r);
 	}
 
+	private async matchesSubmitCredential(binding: SubmitCredential, key: string) {
+		if (!key || typeof binding?.salt !== 'string' || typeof binding.digest !== 'string')
+			return false;
+		const matches = this.submitMatches;
+		const cached = matches.get(binding);
+		if (cached !== undefined && key === this.key) return cached;
+		const same = (await submitDigest(binding.salt, key)) === binding.digest;
+		if (key === this.key) matches.set(binding, same);
+		return same;
+	}
+
 	private async hasPreparedInputs(): Promise<boolean> {
 		// A broken stored request should fail locally without even an account lookup.
 		const connection = this.connection;
+		const key = this.key;
+		const revision = this.keyRevision;
 		let prepared = false;
 		for (const r of this.recs.values())
 			if (r.state === 'queued' && !this.persisting.has(r.id) && !this.busy.has(r.id)) {
+				if (
+					r.submitCredential !== undefined &&
+					!(await this.matchesSubmitCredential(r.submitCredential, key))
+				)
+					continue;
 				const blobs = await Promise.all(r.inputs.map((sha) => this.deps.getBlob(sha)));
-				if (this.disconnected || connection !== this.connection || this.role === 'follower')
+				if (
+					this.disconnected ||
+					connection !== this.connection ||
+					this.role === 'follower' ||
+					revision !== this.keyRevision
+				)
 					return false;
 				if (
 					this.recs.get(r.id) !== r ||
@@ -1321,6 +1358,7 @@ export class Queue {
 			attempt?: number;
 			quotedEstimate?: { reuseOnly: boolean; changed: () => never };
 			estimateRetry?: EstimateRetryIntent;
+			projectAdmission?: db.JobProjectAdmission<JobRec>;
 		} = {}
 	): Promise<JobRec> {
 		const connection = this.connection;
@@ -1332,6 +1370,31 @@ export class Queue {
 		assertConnected();
 		if (meta.quotedEstimate && (req.method !== 'POST' || req.path !== '/estimate-skeleton'))
 			throw new Error('Quoted joint checks can only estimate a skeleton.');
+		const bindSubmit =
+			req.method === 'POST' && (meta.tag === 'studio-state' || !!meta.quotedEstimate);
+		const stateAdmission = !!meta.projectAdmission && !meta.quotedEstimate;
+		if (stateAdmission && (!bindSubmit || meta.tag !== 'studio-state'))
+			throw new Error(
+				'Project admission is only available for State requests and quoted joint checks.'
+			);
+		const revision = this.keyRevision;
+		const key = this.key;
+		const reconnect = () =>
+			new LocalizedError(
+				'Reconnect the original PixelLab account to continue this request.',
+				'connectSheet.reconnect'
+			);
+		const assertAdmission = () => {
+			assertConnected();
+			if (bindSubmit && (key !== this.key || revision !== this.keyRevision)) throw reconnect();
+		};
+		const assertReusable = async (r: JobRec) => {
+			if (!r.jobs.length && live(r) && r.submitCredential !== undefined) {
+				const same = await this.matchesSubmitCredential(r.submitCredential, key);
+				assertConnected();
+				if (!same || key !== this.key || revision !== this.keyRevision) throw reconnect();
+			}
+		};
 		if (!this.ownsRecord({ tag: meta.tag }))
 			throw new Error(
 				'This request belongs to a different queue. Open its own workflow before submitting.'
@@ -1345,17 +1408,18 @@ export class Queue {
 		)
 			throw new Error('Explicit measurement recovery is only available for reviewed joint checks.');
 		const { params, inputs, requestHash } = await requestIdentity(req, this.deps.putBlob);
-		assertConnected(); // obsolete async flows cannot publish another request during disconnect/HMR navigation
+		assertAdmission(); // obsolete async flows cannot publish another request during disconnect/HMR navigation
 		const seeded = typeof (params as { seed?: unknown } | null)?.seed === 'number';
 		// A resumed paid flow must never turn a terminal/unknown outcome into another submission. Explicit re-rolls change seed.
 		const resumeSafe = meta.resumeSafe ?? req.method === 'POST';
-		const matches = [...this.recs.values()]
+		const matches = (meta.quotedEstimate || meta.projectAdmission ? [] : [...this.recs.values()])
 			.filter((r) => r.requestHash === requestHash)
 			.reverse()
 			.sort((a, b) => b.createdAt - a.createdAt);
 		// Retries and repeats of one request share its hash. Prefer useful newer work before considering an old failure.
 		const active = matches.find(live);
 		if (active) {
+			if (active.submitCredential !== undefined) await assertReusable(active);
 			this.observeScope(active.id, meta.signal, meta.attempt);
 			if (this.pollSubmitted(active)) {
 				await this.save(active);
@@ -1369,7 +1433,6 @@ export class Queue {
 		}
 		const done = matches.find((r) => r.state === 'done');
 		if (done && (seeded || meta.cache || resumeSafe)) return this.stored(done);
-		if (meta.quotedEstimate?.reuseOnly) meta.quotedEstimate.changed();
 		let retryOf: string | undefined;
 		if (meta.estimateRetry) {
 			// Deterministic record identity also prevents two follower tabs from creating two retries for one consent.
@@ -1387,6 +1450,7 @@ export class Queue {
 			if (terminal) return this.stored(terminal);
 		}
 		const now = this.deps.now();
+		const salt = bindSubmit && key ? crypto.randomUUID() : undefined;
 		const rec: JobRec = {
 			id: meta.estimateRetry
 				? `estimate-recovery-${await sha256(retryOf ?? requestHash)}`
@@ -1404,6 +1468,7 @@ export class Queue {
 			params,
 			inputs,
 			requestHash,
+			...(salt ? { submitCredential: { salt, digest: await submitDigest(salt, key) } } : {}),
 			state: 'queued',
 			attempts: 0,
 			requestStarted: false,
@@ -1413,21 +1478,38 @@ export class Queue {
 			gens: 0,
 			usd: 0
 		};
-		if (meta.estimateRetry || meta.quotedEstimate) {
-			// The transaction re-reads all matching rows: a stale follower cannot overwrite a progressed retry or pay twice.
+		const exactEstimate =
+			this.atomicEstimateStore &&
+			resumeSafe &&
+			req.method === 'POST' &&
+			req.path === '/estimate-skeleton';
+		if (meta.estimateRetry || meta.quotedEstimate || exactEstimate || stateAdmission) {
+			// State admission and resume-safe measurements claim against the durable ledger before publishing.
 			let inserted = false;
-			const claimed = await this.deps.claimEstimate(rec, (records) => {
+			const chooseExisting = (records: JobRec[]) => {
 				records = records.filter((r) => this.ownsRecord(r));
-				assertConnected(); // scope/session changes before the transaction inserts must leave no queued orphan
+				assertAdmission(); // scope/session changes before the transaction inserts must leave no queued orphan
+				if (stateAdmission) {
+					if (!rec.submitCredential) throw reconnect();
+					inserted = true;
+					return undefined;
+				}
 				const current = records
 					.filter((r) => r.requestHash === requestHash)
 					.reverse()
 					.sort((a, b) => b.createdAt - a.createdAt);
 				const useful = current.find(live) ?? current.find((r) => r.state === 'done');
 				if (useful) return useful;
-				if (meta.quotedEstimate) {
-					if (current.some((record) => !canReopenQueuedCancellation(record, meta.attempt)))
-						meta.quotedEstimate.changed();
+				if (meta.quotedEstimate || (exactEstimate && !meta.estimateRetry)) {
+					if (meta.quotedEstimate?.reuseOnly) meta.quotedEstimate.changed();
+					const terminal = current.find(
+						(record) => !canReopenQueuedCancellation(record, meta.attempt)
+					);
+					if (terminal) {
+						if (meta.quotedEstimate) meta.quotedEstimate.changed();
+						return terminal;
+					}
+					if (bindSubmit && !rec.submitCredential) throw reconnect();
 					inserted = true;
 					return undefined;
 				}
@@ -1445,11 +1527,16 @@ export class Queue {
 					throw new Error('A joint check appeared after review. Review it before retrying.');
 				inserted = true;
 				return undefined;
-			});
+			};
+			const claimed = await this.deps.claimEstimate(rec, chooseExisting, meta.projectAdmission);
 			// A concurrent call may already be driving this exact object. A delayed claim snapshot must not roll it back.
 			const owned = this.recs.get(claimed.id);
-			const result = owned ?? claimed;
-			if (!owned) this.recs.set(claimed.id, result);
+			const result =
+				claimed.state === 'done' && owned?.state === 'queued' && !this.busy.has(owned.id)
+					? claimed
+					: (owned ?? claimed);
+			if (!inserted && result.submitCredential !== undefined) await assertReusable(result);
+			if (owned !== result) this.recs.set(claimed.id, result);
 			this.observeScope(result.id, meta.signal, meta.attempt);
 			try {
 				assertConnected();
@@ -1470,6 +1557,8 @@ export class Queue {
 			this.emit();
 			return result;
 		}
+		assertAdmission();
+		if (bindSubmit && !rec.submitCredential) throw reconnect();
 		this.persisting.add(rec.id);
 		this.recs.set(rec.id, rec);
 		this.observeScope(rec.id, meta.signal, meta.attempt);
@@ -1680,6 +1769,8 @@ export class Queue {
 			now >= this.capacityRetryAt
 		) {
 			let active = this.activeSlots();
+			const key = this.key;
+			const revision = this.keyRevision;
 			for (const r of [...this.recs.values()].sort((a, b) => a.createdAt - b.createdAt)) {
 				if (active >= this.concurrency) break;
 				if (
@@ -1689,6 +1780,11 @@ export class Queue {
 					this.persisting.has(r.id)
 				)
 					continue;
+				if (r.submitCredential !== undefined) {
+					const same = await this.matchesSubmitCredential(r.submitCredential, key);
+					if (disconnected() || key !== this.key || revision !== this.keyRevision) break;
+					if (!same || this.recs.get(r.id) !== r || r.state !== 'queued') continue;
+				}
 				const restriction = this.planWait(r);
 				if (restriction) {
 					if (r.waitingForPlan !== restriction) {
@@ -1773,6 +1869,7 @@ export class Queue {
 		const connection = this.connection;
 		const credentialRevision = this.keyRevision;
 		const key = this.key;
+		const binding = r.submitCredential;
 		const before = {
 			waitingForPlan: r.waitingForPlan,
 			attempts: r.attempts,
@@ -1786,7 +1883,13 @@ export class Queue {
 		// queued-only cancel (or receipt) wins over this submission, and this submission makes later queued-only cancels no-ops
 		let stored: JobRec | null;
 		try {
-			stored = await this.saveIf(r, queuedWithoutJobs);
+			stored = await this.saveIf(
+				r,
+				(current) =>
+					queuedWithoutJobs(current) &&
+					current.submitCredential?.salt === binding?.salt &&
+					current.submitCredential?.digest === binding?.digest
+			);
 		} catch (e) {
 			// Nothing was sent: back to queued as it was, so a later tick submits it once storage works (the storage notice
 			// holds sending meanwhile). Another tab's stored cancel or receipt still wins at that next conditional write.
@@ -1844,6 +1947,8 @@ export class Queue {
 			const held = () =>
 				credentialRevision !== this.keyRevision ||
 				key !== this.key ||
+				// The scheduler matched this binding for the captured key. Both the credential and match must still hold.
+				(binding !== undefined && this.submitMatches.get(binding) !== true) ||
 				this.disconnected ||
 				(this.paused && !storageProven()) ||
 				this.deps.now() < this.capacityRetryAt ||
@@ -2350,9 +2455,16 @@ export class Queue {
 		}
 		return n;
 	}
-	/** Nothing queued, submitting or running in this tab's view of the ledger. */
+	/** No active work or queued work this tab can drive. This lets an idle leader hand over to the original account. */
 	// A finished record not stored yet still holds work: its results must survive cleanup until it is saved.
-	idle = () => ![...this.recs.values()].some(live) && !this.holdsUnsaved();
+	idle = () =>
+		![...this.recs.values()].some(
+			(r) =>
+				live(r) &&
+				(r.state !== 'queued' ||
+					!r.submitCredential ||
+					this.submitMatches.get(r.submitCredential) !== false)
+		) && !this.holdsUnsaved();
 }
 
 export const queue = new Queue();

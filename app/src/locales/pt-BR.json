@@ -2013,7 +2013,6 @@
 			"empty": "Sem campos"
 		},
 		"plan": {
-			"dependent": "Os dados da solicitação só ficam disponíveis quando o resultado anterior estiver pronto. Os dados efetivamente enviados aparecem assim que estiverem disponíveis.",
 			"selectedSeed": "Uma nova seed é selecionada quando você executa esta ação.",
 			"knownSelectedSeed": "Apenas campos conhecidos. {seed}",
 			"proPrice": "O Pro não fornece cotação: cerca de {range} gerações a {size} px, com base em comprovantes de {firstGens} gerações a {firstSize} px e {secondGens} gerações a {secondSize} px.",
@@ -2030,10 +2029,6 @@
 			"downloadZip": "Baixar ZIP do personagem",
 			"downloadZipNote": "Requer um UUID de personagem válido ou link do criador do PixelLab. Download público sem token da conta e sem usar gerações. O ZIP é inspecionado e salvo neste dispositivo.",
 			"createBase": "Criar personagem base",
-			"registerPadded": "Registrar vistas da pose em pé com margem",
-			"registerPaddedNote": "Apenas campos conhecidos. {dependent} Adiciona as oito vistas originais da pose em pé como reference_image e direction_images, com margem até {frame} px e sem redimensionar.",
-			"readSkeletons": "Ler esqueletos das poses em pé",
-			"readSkeletonsNote": "O ID do personagem vem do registro. Os dados em cache são reaproveitados quando disponíveis. Se faltarem articulações na pose em pé, é enviado POST /estimate-skeleton a 0,1 geração por imagem da pose em pé que não estiver em cache. As animações de repouso, caminhada e outras são adicionadas depois, em Animações.",
 			"dressFrozen": {
 				"one": "Vestir quadros fixos · {count} quadro",
 				"other": "Vestir quadros fixos · {count} quadros"
@@ -2367,7 +2362,7 @@
 		"appearanceSaveHelp": "Isso orienta as novas animações. Inclua o cabelo e as roupas atuais. Salvar uma alteração é grátis.",
 		"saveDescription": "Salvar descrição",
 		"descriptionSaved": "Descrição salva. As novas animações vão usá-la.",
-		"estimate": "{frames} quadros do corpo para verificar antes de registrar.",
+		"estimate": "Verificações de articulações antes do registro · {frames}",
 		"willSkip": "{moves} será ignorado: cada um tem um quadro vazio, então nada é gasto com ele. Corrija esses quadros ou crie os movimentos novamente para animar itens neles.",
 		"busyElsewhere": "Conclua a outra operação do personagem antes de iniciar a configuração.",
 		"resumeRigSetup": "Retomar configuração do rig",
@@ -2412,7 +2407,6 @@
 			"creationIdentityBelongsAnother": "O ID desta criação pertence a outro personagem salvo. Crie um personagem novo para manter os dois.",
 			"creationAttemptSavedFingerprint": "Esta tentativa de criação não tem uma assinatura salva.",
 			"creationAttemptInvalidProject": "Esta tentativa de criação tem um ID de projeto inválido. Crie um novo personagem.",
-			"pixellabDidReturnCharacter": "O PixelLab não retornou um ID de personagem",
 			"reviewedJointCheckHashes": "Os hashes das verificações de articulações revisadas são inválidos. Revise novamente os quadros do corpo e o custo.",
 			"jointCheckRecoveryIntent": "A instrução para recuperar as verificações de articulações é inválida.",
 			"bodyColorRepairIntent": "A instrução para corrigir as cores do corpo é inválida.",
@@ -2515,7 +2509,6 @@
 		},
 		"steps": {
 			"draw": "Desenhando seu personagem",
-			"rest": "Configurando o esqueleto",
 			"save": "Verificando e salvando"
 		},
 		"moveSteps": {
@@ -2689,10 +2682,11 @@
 			"feature": "Geração de personagem",
 			"saved": "Salvo neste dispositivo.",
 			"startDressing": "Começar a vestir",
+			"openCharacter": "Abrir personagem",
 			"retryLabel": "Criar personagem novamente",
 			"editSetup": "Editar configuração…",
 			"estimated": "Estimativa: {gens}",
-			"costTitle": "Inclui as vistas da pose em pé em todas as direções. Adicione depois as animações de repouso, caminhada e outras. Articulações ausentes na pose em pé podem aumentar um pouco o custo",
+			"costTitle": "Desenha as vistas da pose em pé.",
 			"create": "Criar personagem",
 			"createAnyway": "Criar mesmo assim",
 			"describeFirst": "Descreva seu personagem primeiro"
@@ -2828,7 +2822,7 @@
 			"kept": "Se alguma verificação ainda falhar, as vistas existentes do corpo são mantidas."
 		},
 		"demo": "Animações são adicionadas ao seu próprio personagem.",
-		"startingJointChecks": "O preço inclui a detecção das articulações da pose inicial.",
+		"startingJointChecks": "Inclui até {gens} gens para as articulações iniciais.",
 		"squareFrame": "A geração de animações exige um quadro quadrado.",
 		"redraw": "Redesenhar {move}",
 		"itemsTitle": "Adicionando itens a {move}",
@@ -2917,7 +2911,7 @@
 	"itemRoute": {
 		"errors": {
 			"noStandingMove": "Não foi encontrada uma animação completa da pose em pé. Importe vistas da pose em pé ou configure o personagem com uma referência dessa pose de um único quadro antes de criar um item. Nenhuma geração foi solicitada.",
-			"skeletonUnavailable": "Poses com esqueleto não estão disponíveis para este item neste personagem. Escolha Automático.",
+			"skeletonUnavailable": "O ajuste com esqueleto não está disponível para este item neste personagem. Escolha Edição direta.",
 			"repairGridBounds": "Esta grade de reparo precisa caber nos limites de área de desenho de 32–512 px do PixelLab. Escolha uma animação mais curta.",
 			"automaticRepairUnavailable": "O reparo automático do equipamento não está disponível. {reason} As imagens existentes foram mantidas e precisam de revisão manual.",
 			"redrawTooLarge": "Esta direção é grande demais para ser redesenhada em uma única solicitação. Escolha Reparar item.",
@@ -2952,6 +2946,11 @@
 		}
 	},
 	"newItem": {
+		"drawing": "Método de ajuste",
+		"direct": "Edição direta",
+		"skeleton": "Ajuste com esqueleto",
+		"jointChecks": "Inclui {gens} gens para encontrar as articulações ausentes.",
+		"jointsUnavailable": "Não foi possível encontrar as articulações da pose em pé. Escolha Edição direta.",
 		"footNote": "Cerca de {minutes} min. Você pode continuar trabalhando.",
 		"makeLabel": "Criar item",
 		"make": "Criar",
@@ -2959,7 +2958,6 @@
 		"demo": "Os itens são desenhados para seu próprio personagem. Crie um personagem ou faça uma cópia editável do corpo da demo para adicionar itens a ela.",
 		"copyDemo": "Copiar o corpo da demo",
 		"feature": "Geração de equipamento",
-		"needsSetup": "O rig de poses permite ajustar equipamentos pelas articulações e criar armas de tamanho maior.",
 		"poseIssues": "Algumas articulações medidas parecem estranhas. O item vai segui-las, então confira estes quadros depois de criá-lo:",
 		"standingFirst": "Crie primeiro a arte da pose em pé. Depois de aprovar o resultado, gere este item para animações individuais nos detalhes do item.",
 		"where": "Onde fica o item?",
@@ -2993,7 +2991,6 @@
 			"ash": "cinza",
 			"ink": "tinta escura"
 		},
-		"routeLabel": "manequim com cor-chave + quadro-chave posicionado pelo esqueleto / edit-animation-v2",
 		"referenceHint": "Mostre apenas o item."
 	},
 	"workspaceCopy": {
@@ -3047,6 +3044,7 @@
 		"titleOf": "Cópia editada de {name}"
 	},
 	"stateGeneration": {
+		"ridingJointChecks": "Inclui {gens} gens para verificar as articulações em {directions}.",
 		"continueIntro": "Você pode concluir as vistas que nunca foram enviadas. As vistas concluídas serão mantidas.",
 		"continueAccount": "Reconecte-se com a chave original do PixelLab para continuar este estado.",
 		"continueViews": "Vistas mantidas: {kept}. Vistas a gerar: {remaining}.",
@@ -3369,12 +3367,10 @@
 	},
 	"createReview": {
 		"resume": "Continuar com os resultados pagos",
-		"register": "Registrar as vistas desenhadas de novo",
-		"registerDetail": "Mantém o desenho pago e compra um novo registro das mesmas vistas.",
 		"lift": "Subir para caber",
-		"liftDetail": "Mantém o desenho pago, sobe cada vista {px} px no quadro de {size} px e compra um novo registro das mesmas vistas.",
+		"liftDetail": "Eleva todas as vistas em {px} px dentro do quadro de {size} px.",
 		"largerFrame": "Usar um quadro de {size} px",
-		"largerFrameDetail": "Mantém o desenho pago, coloca as mesmas vistas em um quadro de {size} px e compra um novo registro. Animações e itens feitos depois em um quadro maior podem custar mais."
+		"largerFrameDetail": "Coloca as mesmas imagens em um quadro de {size} px. Movimentos e itens futuros podem custar mais."
 	},
 	"adjustFrame": {
 		"title": "Ajustar quadro",
@@ -3469,7 +3465,7 @@
 		},
 		"details": "Detalhes",
 		"breakdownNote": "Cada parte abaixo mostra o preço completo do zero, com novas tentativas incluídas. O total acima é o que foi gasto mais o que falta, então as partes podem somar mais.",
-		"setup": "Preparação do personagem",
+		"setup": "Arte do personagem",
 		"setupRecorded": "Gasto registrado com a configuração",
 		"setupNote": "Quadro de {frame} px · {drawn} vistas desenhadas",
 		"moveCount": {

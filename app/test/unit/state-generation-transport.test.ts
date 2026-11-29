@@ -1,16 +1,29 @@
 import { readFileSync } from 'node:fs';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { base64ToBytes, bytesToBase64, makeImg } from '../../src/lib/image/png.ts';
 import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { png, type B64Image } from '../../src/lib/pixellab/routes.ts';
+import { queue } from '../../src/lib/pixellab/queue.ts';
 import { DEFAULT_MOVE, DIRECTIONS, type Rig } from '../../src/lib/rig/rig.ts';
 import {
 	planStateGeneration,
 	type StateGenerationInput
 } from '../../src/studio/stateGenerationPlan.ts';
-import { ridingStatePlan } from '../../src/studio/ridingStatePlan.ts';
+import { ridingStateJoints, ridingStatePlan } from '../../src/studio/ridingStatePlan.ts';
+import { continueState, startState, type PreparedState } from '../../src/studio/stateGeneration.ts';
 import type { StateGenerationSource } from '../../src/studio/stateGenerationSource.ts';
 import { decodeStateBatch, stateRequests } from '../../src/studio/stateGenerationTransport.ts';
+
+vi.mock('../../src/studio/state.svelte.ts', () => ({
+	doc: { id: 'rig-test' },
+	assertSetupIdle: vi.fn(),
+	// Model an operation that entered with ownership and lost it before its Web Lock callback.
+	withPaidStateOwnership: (run: () => Promise<unknown>) => run()
+}));
+vi.mock('../../src/lib/app.svelte.ts', () => ({
+	app: { key: 'test-account', keyRejected: false },
+	getKeyRevision: () => 1
+}));
 
 const square = (side: number) => ({ width: side, height: side });
 const description = 'Add a silver crown';
@@ -44,6 +57,40 @@ async function makeReference() {
 }
 
 const referenceSize = ({ width, height }: { width: number; height: number }) => ({ width, height });
+
+test('State generation and continuation recheck local ownership before preparing any paid work', async () => {
+	const cost = { kind: 'fixed', minGenerations: 2, maxGenerations: 2 } as const;
+	const prepared: PreparedState = {
+		projectId: 'rig-test',
+		source: { clip: DEFAULT_MOVE, frame: 0 },
+		id: 'state',
+		description,
+		model: 'pro',
+		sourceVersion: 'frozen',
+		keyRevision: 1,
+		cost
+	};
+	const role = queue.role;
+	queue.role = 'follower';
+	try {
+		const changed = { translation: { key: 'stateGeneration.changed' } };
+		await expect(startState(prepared)).rejects.toMatchObject(changed);
+		await expect(startState({ ...prepared, guided: true }, true)).rejects.toMatchObject(changed);
+		await expect(
+			continueState({
+				projectId: prepared.projectId,
+				token: 'interrupted',
+				keyRevision: prepared.keyRevision,
+				missing: [1],
+				keptViews: 1,
+				remainingViews: 1,
+				cost
+			})
+		).rejects.toMatchObject(changed);
+	} finally {
+		queue.role = role;
+	}
+});
 
 test('managed States request a child from the parent, not local images', async () => {
 	const cellSize = square(64);
@@ -274,4 +321,54 @@ test('Riding sends one transparent guided pose per drawn facing and retains one 
 		]);
 		expect(ridingStatePlan(rig, { ...frame, clip: 'riding' }, source)).toBeUndefined();
 	}
+});
+
+test('Riding prepares only drawn Standing views without joints for their exact saved artwork', () => {
+	const { rig } = JSON.parse(
+		readFileSync(new URL('../fixtures/bench/bodyA.json', import.meta.url), 'utf8')
+	) as { rig: Rig };
+	const { source } = setup({
+		model: 'pro',
+		cellSize: { width: rig.cell.w, height: rig.cell.h },
+		facingIds: ['south', 'east', 'north']
+	});
+	const [south, east, north] = source.views;
+	const rest = rig.rest!;
+	const southJoints = rest.south!.keypoints;
+	const eastRest = rest.east!;
+	const northJoints = rest.north!.keypoints;
+	south.hash = rest.south!.image;
+	north.hash = rest.north!.image;
+	rest.south = { image: south.hash, keypoints: [] };
+	const standing: Rig['animations'][number] = {
+		id: DEFAULT_MOVE,
+		cells: 1,
+		loop: false,
+		frames: [{ cell: 0, ms: 100 }],
+		sources: {
+			east: {
+				route: 'import',
+				reference: eastRest.image,
+				measured: [eastRest.keypoints],
+				provenance: []
+			}
+		}
+	};
+	rig.animations.unshift(standing);
+	const frame = { clip: DEFAULT_MOVE, frame: 0 };
+	expect(ridingStateJoints(rig, frame, source)).toEqual({
+		missing: [
+			{ ...south, measure: south.hash },
+			{ ...east, measure: east.hash }
+		],
+		fitted: [{ ...north, joints: northJoints }]
+	});
+	expect(ridingStatePlan(rig, frame, source)).toBeUndefined();
+	rest.south.keypoints = southJoints;
+	standing.sources!.east!.reference = east.hash;
+	expect(ridingStatePlan(rig, frame, source)?.guides.map(({ reference }) => reference)).toEqual([
+		south.hash,
+		east.hash,
+		north.hash
+	]);
 });

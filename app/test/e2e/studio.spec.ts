@@ -6699,9 +6699,9 @@ test('interrupted character specifications retain their own estimates', async ({
 	});
 	const create = page.getByRole('dialog', { name: 'New character', exact: true });
 	const generateAgain = create.getByRole('button', { name: 'Generate again', exact: true });
-	// Creation is priced by the draw (body size) plus a standing-joint fallback per direction; it makes no animation.
-	await expect(generateAgain).toContainText('~2–5 gens');
-	await expect(generateAgain).toHaveAccessibleDescription('Estimated 2–5 gens');
+	// Creation is priced by the saved draw size. Facing selection and later joint checks do not affect that quote.
+	await expect(generateAgain).toContainText('~2 gens');
+	await expect(generateAgain).toHaveAccessibleDescription('Estimated 2 gens');
 	await page.evaluate(async () => {
 		const path = '/src/studio/state.svelte.ts';
 		const s = (await import(path)) as typeof import('../../src/studio/state.svelte.ts');
@@ -6718,19 +6718,19 @@ test('interrupted character specifications retain their own estimates', async ({
 			] as const
 		).map((id) => ({ id }));
 	});
-	await expect(generateAgain).toContainText('~2–5 gens');
+	await expect(generateAgain).toContainText('~2 gens');
 	await page.evaluate(async () => {
 		const path = '/src/studio/state.svelte.ts';
 		const s = (await import(path)) as typeof import('../../src/studio/state.svelte.ts');
 		s.creates[0].spec.size = 128; // the stored run, not the 64 px form draft, sets the price
 	});
-	await expect(generateAgain).toContainText('~3–5 gens');
+	await expect(generateAgain).toContainText('~3 gens');
 	await generateAgain.click();
 	const connect = page
 		.getByRole('dialog', { name: 'Connect PixelLab', exact: true })
 		.getByRole('button', { name: 'Connect', exact: true });
-	await expect(connect).toContainText('~3–5 gens');
-	await expect(connect).toHaveAccessibleDescription(/Interrupted run.*Estimated 3–5 gens/);
+	await expect(connect).toContainText('~3 gens');
+	await expect(connect).toHaveAccessibleDescription(/Interrupted run.*Estimated 3 gens/);
 	expect(calls).toEqual([]);
 });
 

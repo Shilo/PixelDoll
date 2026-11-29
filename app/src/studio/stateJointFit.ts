@@ -9,6 +9,7 @@ import { LocalizedError } from '../lib/message.ts';
 import { localizedPlanRestriction, planRestriction } from '../lib/pixellab/plans.ts';
 import { canReopenQueuedCancellation, live, queue, type JobRec } from '../lib/pixellab/queue.ts';
 import { clipQa, type ClipQa } from '../lib/rig/clips.ts';
+import { opaqueBox } from '../lib/rig/normalize.ts';
 import { fromApi, hasAll } from '../lib/rig/poses.ts';
 import {
 	DEFAULT_MOVE,
@@ -25,13 +26,14 @@ import type { Manifest, Project, Provenance } from '../lib/store/manifest.ts';
 import { loadProject, type StoredProject } from '../lib/store/project.ts';
 import { measureJoints, measurementInput, provOf } from './create.ts';
 import { EST } from './movePricing.ts';
-import { resolveMoveSource } from './moveSource.ts';
+import { moveReferenceView, resolveMoveSource } from './moveSource.ts';
 import {
 	directionEditsBlocked,
 	doc,
 	flushSave,
 	openProject,
-	syncStoredProject
+	syncStoredProject,
+	withPaidStateOwnership
 } from './state.svelte.ts';
 import type { ReadyStatePlan } from './stateGenerationTransport.ts';
 
@@ -123,8 +125,7 @@ const noJoints = (direction: DirectionName) =>
 		{ direction }
 	);
 
-/** The probe uses the canonical Move source rule, so a fit is only offered where a Move can actually read it. Like a saved
- *  fit, it measures the art the State shows now, frame edits included. */
+/** Verify the measured joints against the same Move source rule used after saving. */
 function sourceUsable(
 	manifest: Manifest,
 	stateId: string,
@@ -159,13 +160,16 @@ export async function stateJointFitTarget(
 		// A State saved without a facing (it came back blank) fits the facings it has.
 		if (mirrorOf || !hash) continue;
 		const image = project.images.get(hash);
-		if (!image || (await cellHash(image)) !== hash) return;
+		if (
+			!image ||
+			image.w !== rig.cell.w ||
+			image.h !== rig.cell.h ||
+			!opaqueBox(image) ||
+			(await cellHash(image)) !== hash
+		)
+			return;
 		const saved = clip.sources?.[direction];
-		const fitted = saved?.reference === hash && hasAll(saved.measured?.[0]);
-		const probe = fitted ? saved?.measured?.[0] : rig.rest?.[direction]?.keypoints;
-		if (!probe || !hasAll(probe)) return;
-		if (!sourceUsable(manifest, stateId, direction, hash, probe)) return;
-		if (fitted) target.fitted.push(direction);
+		if (saved?.reference === hash && hasAll(saved.measured?.[0])) target.fitted.push(direction);
 		else target.views.push({ direction, hash, image });
 	}
 	return target;
@@ -273,7 +277,7 @@ export function measureStateJoints(
 	quote: StateJointFitQuote,
 	signal?: AbortSignal
 ): Promise<StateJointFitReview> {
-	return withFitLock(quote.projectId, () => measure(quote, signal));
+	return withPaidStateOwnership(() => withFitLock(quote.projectId, () => measure(quote, signal)));
 }
 
 async function measure(
@@ -282,7 +286,12 @@ async function measure(
 ): Promise<StateJointFitReview> {
 	caller?.throwIfAborted();
 	const { projectId, stateId, keyRevision, attempt } = quote;
-	assertAccount(keyRevision);
+	const assertCurrent = () => {
+		assertSelected(projectId);
+		assertAccount(keyRevision);
+		if (queue.role === 'follower') throw changed();
+	};
+	assertCurrent();
 	const { project, target, manifestVersion } = await current(projectId, stateId);
 	if (manifestVersion !== quote.manifestVersion) throw changed();
 	const jobs = queue.snapshot().jobs;
@@ -293,19 +302,33 @@ async function measure(
 	// Cheaper is fine (another tab finished a check). New or different checks need a new quote; a stopped one is not resent.
 	if (
 		target.views.length !== quote.checks.length ||
-		target.views.some(
-			({ direction, hash }, index) =>
-				approved.get(direction)?.hash !== hash ||
-				(statuses[index] === 'new' && approved.get(direction)?.status !== 'new')
-		)
+		target.views.some(({ direction, hash }, index) => {
+			const check = approved.get(direction);
+			const status = statuses[index];
+			return (
+				check?.hash !== hash ||
+				(status === 'new' && check.status !== 'new') ||
+				(status === 'queued' && check.status !== 'new' && check.status !== 'queued')
+			);
+		})
 	)
 		throw changed();
-	assertSelected(projectId);
-	assertAccount(keyRevision);
+	assertCurrent();
+	const projectAdmission: db.JobProjectAdmission<JobRec> = {
+		projectId,
+		admit: (record) => {
+			assertCurrent();
+			if (stableStringify(db.asLoaded(record)?.manifest) !== manifestVersion) throw changed();
+		}
+	};
 	const controller = new AbortController();
 	const signal = caller ? AbortSignal.any([controller.signal, caller]) : controller.signal;
 	const stop = queue.subscribe(() => {
-		if (getKeyRevision() !== keyRevision || doc.id !== projectId) controller.abort(changed());
+		try {
+			assertCurrent();
+		} catch (error) {
+			controller.abort(error);
+		}
 	});
 	try {
 		const scope = scopeOf(projectId, stateId);
@@ -316,6 +339,7 @@ async function measure(
 					? Promise.reject(unfinished())
 					: measureJoints(image, true, signal, scope, {
 							attempt,
+							projectAdmission,
 							quotedEstimate: {
 								reuseOnly: approved.get(direction)?.status !== 'new',
 								changed: () => {
@@ -333,8 +357,7 @@ async function measure(
 				result.reason.translation.key === 'stateGeneration.changed'
 		);
 		if (moved) throw moved.reason;
-		assertSelected(projectId);
-		assertAccount(keyRevision);
+		assertCurrent();
 		const { rig } = project.manifest;
 		const views: StateJointFitReview['views'] = [];
 		const provenance: Provenance[] = [];
@@ -349,9 +372,10 @@ async function measure(
 				continue;
 			}
 			const { keypoints, record } = result.value;
-			const restView = rig.rest?.[direction];
-			const rest = restView && project.images.get(restView.image);
-			if (!rest) throw unavailable();
+			const restView = rig.rest?.[direction] ?? moveReferenceView(project.manifest, {}, direction);
+			const restJoints = restView?.keypoints;
+			// The State's pose can be checked even when no Standing reference artwork is available.
+			const rest = (restView && project.images.get(restView.image)) ?? image;
 			const qa =
 				keypoints &&
 				hasAll(keypoints) &&
@@ -362,8 +386,8 @@ async function measure(
 							frames: [image],
 							measured: [keypoints],
 							stray: 0,
-							...(hasAll(restView.keypoints)
-								? { facing: { dir: direction, rest: restView.keypoints } }
+							...(restJoints && hasAll(restJoints)
+								? { facing: { dir: direction, rest: restJoints } }
 								: {})
 						})
 					: undefined;

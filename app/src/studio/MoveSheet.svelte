@@ -89,6 +89,7 @@
 		type MeasurementRecoveryPlan
 	} from './create.ts';
 	import {
+		EST,
 		builtInMotion,
 		dirsToCheckStart,
 		fixedPoses,
@@ -121,6 +122,7 @@
 		openProject,
 		pendingMoves,
 		withKey,
+		withStateHandoff,
 		generationPurchase,
 		takeImport
 	} from './state.svelte.ts';
@@ -463,10 +465,13 @@
 
 	function measureFit() {
 		const quote = fitQuote;
-		if (!quote || fitBusy) return;
-		fitQuote = null;
-		void fitAction(async () => {
-			fitReview = await measureStateJoints(quote, fitLifetime.signal);
+		if (!quote || fitBusy || ui.waitingForTab) return;
+		withStateHandoff(() => {
+			if (fitQuote !== quote || fitBusy || fitLifetime.signal.aborted) return;
+			fitQuote = null;
+			void fitAction(async () => {
+				fitReview = await measureStateJoints(quote, fitLifetime.signal);
+			});
 		});
 	}
 
@@ -777,13 +782,6 @@
 				? t('moveSheet.startFrom.missingViews', { directions: displayDirectionList(gaps) })
 				: t('moveSheet.startFrom.unavailable');
 		}
-		if (
-			option === 'skeleton-v3' &&
-			isGeneratedState(sourceClip) &&
-			sourceSelection &&
-			!resolveMoveSource(manifest, sourceSelection, targetDirs)
-		)
-			return t('moveSheet.startFrom.unavailable');
 		const missing = targetDirs.filter((direction) => {
 			const source = moveReferenceView(manifest, motion, direction);
 			const image = source && store.project?.images.get(source.image);
@@ -1397,6 +1395,9 @@
 			...(replacing ? { dirs: [...targetDirs] } : { approvedDirs: [...targetDirs] }),
 			...(preflight.length ? { acceptedWarnings: preflight.map((warning) => warning.id) } : {})
 		};
+		// Fitting Standing can change an automatic preset's frame count. A resumed request keeps the quoted count.
+		if (spec.motionSource === 'standalone' && startChecks.length && spec.animation)
+			spec.animation = { ...spec.animation, frameCount: moveFrames(m, spec) };
 		rememberMoveForm(projectId);
 		const needsManagedQuote = !!managedId;
 		if (needsManagedQuote && (!app.key || app.keyRejected)) {
@@ -1729,7 +1730,6 @@
 			selectedDirs = [...(spec.dirs ?? availableDirs)];
 			sourceId = spec.startFrom?.replacement ? undefined : spec.startFrom?.clip;
 			sourceCell = spec.startFrom?.cell;
-			itemDrawingChoice = spec.itemDrawing;
 			frameReferences = {};
 			customStartAcknowledged = false;
 			for (const direction of availableDirs) {
@@ -1937,7 +1937,7 @@
 					{t('moveSheet.checkpoint.initialEstimate', { minutes: formatNumber(est.minutes) })}
 				</span>
 				{#if showStartChecks}<span id={`${advancedId}-start-joint-checks`}>
-						{t('moveSheet.startingJointChecks')}
+						{t('moveSheet.startingJointChecks', { gens: formatNumber(startChecks.length * EST) })}
 					</span>{/if}
 			</span>
 		{/if}

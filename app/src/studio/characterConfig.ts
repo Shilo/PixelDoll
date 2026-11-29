@@ -12,7 +12,6 @@ import {
 export const BODY_SIZES = [48, 64, 96, 128] as const;
 export const CREATE_STEPS: { id: string; label: Message }[] = [
 	{ id: 'draw', label: message('create.steps.draw') },
-	{ id: 'rest', label: message('create.steps.rest') },
 	{ id: 'save', label: message('create.steps.save') }
 ];
 export const TRAITS = {

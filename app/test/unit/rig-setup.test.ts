@@ -5,7 +5,12 @@ import { makeImg } from '../../src/lib/image/png.ts';
 import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { readCharacterZip } from '../../src/lib/store/import.ts';
 import { zip } from '../../src/lib/store/zip.ts';
-import { attachImportedRig, rigReady, setupPlan } from '../../src/lib/rig/setup.ts';
+import {
+	attachImportedRig,
+	importedClipSource,
+	rigReady,
+	setupPlan
+} from '../../src/lib/rig/setup.ts';
 import {
 	LABELS,
 	ACTIONS,
@@ -222,6 +227,54 @@ test('setup attaches measured poses, anchors, independent QA and provenance with
 	expect(baseCell(ctx, 'walk/south/15')).toEqual(
 		project.images.get(await cellHash([...plan.frames.values()][0]))
 	);
+});
+
+test('draw-only setup checks a trusted grayscale standing alias once and fits its displayed frame', async () => {
+	const project = await source();
+	const { rig, items } = project.manifest;
+	const standing = rig.animations.find(({ id }) => id === 'default')!;
+	const original = items[0].layers[0].cells!.default.east![0]!;
+	const gray = structuredClone(project.images.get(original)!);
+	for (let i = 0; i < gray.data.length; i += 4)
+		if (gray.data[i + 3]) gray.data.set([125, 125, 125], i);
+	const rendered = await cellHash(gray);
+	project.images.set(rendered, gray);
+	rig.directions = [{ id: 'east' }];
+	rig.animations = [standing];
+	rig.rest = Object.fromEntries(DIRECTIONS.map((dir) => [dir, { image: original, keypoints: [] }]));
+	standing.sources = { east: importedClipSource(original, [], [], true) };
+	items[0].layers[0].cells = { default: { east: [rendered] } };
+
+	const plan = await setupPlan(project);
+	expect(plan.gens).toBe(0.35);
+	expect([...plan.frames.keys()]).toEqual([original]);
+	const result = await attachImportedRig(project, plan, new Map([[original, pose()]]), []);
+	expect(result.manifest.items[0].layers[0].cells).toEqual({ default: { east: [rendered] } });
+	expect(result.manifest.rig.rest?.east).toEqual({ image: original, keypoints: pose() });
+	expect(result.manifest.rig.animations[0].sources?.east).toMatchObject({
+		reference: original,
+		motion: 'imported-rest',
+		keypoints: [pose()]
+	});
+	expect(result.skeletons['default/east/0']).toEqual(fromApi(pose(), rig.cell));
+	expect(result.manifest.rig.anchors?.neck?.default?.east).toHaveLength(1);
+
+	// The same differently colored pixels without the standing binding still need their own check.
+	delete standing.sources;
+	const independent = await setupPlan(project);
+	expect(independent.gens).toBe(0.45);
+	expect([...independent.frames.keys()]).toEqual([original, rendered]);
+	const separate = await attachImportedRig(
+		project,
+		independent,
+		new Map([
+			[original, pose()],
+			[rendered, pose(2)]
+		]),
+		[]
+	);
+	expect(separate.manifest.rig.animations[0].sources?.east?.motion).toBe('estimated:frozen-import');
+	expect(separate.skeletons['default/east/0']).toEqual(fromApi(pose(2), rig.cell));
 });
 
 test('a move with an unmeasured frame is skipped and marked to make again; the rest of the rig is ready', async () => {
@@ -711,6 +764,12 @@ test('reload-safe setup never replaces a lost or failed paid request', async () 
 			records.set(id, structuredClone(r));
 		},
 		all: async () => [...records.values()].map((r) => structuredClone(r)),
+		claimEstimate: async (record: JobRec, choose: (records: JobRec[]) => JobRec | undefined) => {
+			const current = choose([...records.values()].map((value) => structuredClone(value)));
+			if (current) return current;
+			records.set(record.id, structuredClone(record));
+			return record;
+		},
 		api: async <T>() => {
 			sent++;
 			return {} as T;

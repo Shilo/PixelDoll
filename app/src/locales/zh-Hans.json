@@ -1946,7 +1946,6 @@
 			"empty": "无字段"
 		},
 		"plan": {
-			"dependent": "在前一个结果就绪前，载荷不可用。实际发送的数据在可用时会显示。",
 			"selectedSeed": "运行此操作时会选择新的种子。",
 			"knownSelectedSeed": "仅已知字段。{seed}",
 			"proPrice": "Pro 没有价格报价：约 {range} 次生成，尺寸 {size} px，依据 {firstGens} 次生成（{firstSize} px）和 {secondGens} 次生成（{secondSize} px）的收据估算。",
@@ -1963,10 +1962,6 @@
 			"downloadZip": "下载角色 ZIP",
 			"downloadZipNote": "需要有效的角色 UUID 或 PixelLab 角色创建器链接。公开下载无需账户令牌；不消耗生成次数。ZIP 会经过检查并保存在本地。",
 			"createBase": "创建基础角色",
-			"registerPadded": "注册填充后的站立视图",
-			"registerPaddedNote": "仅已知字段。{dependent} 将全部八个原始站立视图添加为 reference_image 和 direction_images，填充到 {frame} px 且不缩放。",
-			"readSkeletons": "读取站立骨架",
-			"readSkeletonsNote": "角色 ID 来自注册。可用时使用缓存。缺少站立关节时会有条件地添加 POST /estimate-skeleton，每个未缓存的站立图像 0.1 次生成。待机、行走和其他动作稍后从“动作”中添加。",
 			"dressFrozen": {
 				"other": "为冻结帧换装 · {count} 帧"
 			},
@@ -2287,7 +2282,7 @@
 		"appearanceSaveHelp": "这会指导新动作。请包含现有头发和衣服。保存修改免费。",
 		"saveDescription": "保存描述",
 		"descriptionSaved": "描述已保存。新动作会使用它。",
-		"estimate": "注册前将检查 {frames} 帧身体图像。",
+		"estimate": "注册前的关节检查 · {frames}",
 		"willSkip": "将跳过{moves}：每个动作都有空帧，因此不会为其花费。若要在其上制作装备动画，请修复这些帧或重新生成这些动作。",
 		"busyElsewhere": "请先完成另一个角色操作，再开始设置。",
 		"resumeRigSetup": "继续绑定结构设置",
@@ -2332,7 +2327,6 @@
 			"creationIdentityBelongsAnother": "此创建标识属于另一个已保存角色。请新建角色以同时保留两者。",
 			"creationAttemptSavedFingerprint": "此创建尝试没有已保存的指纹。",
 			"creationAttemptInvalidProject": "此创建尝试的项目标识无效。请新建角色。",
-			"pixellabDidReturnCharacter": "PixelLab 未返回角色 ID",
 			"reviewedJointCheckHashes": "已查看的关节检查哈希无效。请再次检查身体帧和费用。",
 			"jointCheckRecoveryIntent": "关节检查恢复意图无效。",
 			"bodyColorRepairIntent": "身体颜色修复意图无效。",
@@ -2435,7 +2429,6 @@
 		},
 		"steps": {
 			"draw": "正在绘制你的角色",
-			"rest": "正在设置骨架",
 			"save": "正在检查并保存"
 		},
 		"moveSteps": {
@@ -2608,10 +2601,11 @@
 			"feature": "角色生成",
 			"saved": "已保存到此设备。",
 			"startDressing": "开始换装",
+			"openCharacter": "打开角色",
 			"retryLabel": "再次创建角色",
 			"editSetup": "编辑设置…",
 			"estimated": "预计 {gens}",
-			"costTitle": "每个朝向的站立视图；之后可添加待机、行走和其他动作。缺少站立关节可能会略微增加费用",
+			"costTitle": "绘制站立姿势的视图。",
 			"create": "创建角色",
 			"createAnyway": "仍然创建",
 			"describeFirst": "请先描述你的角色"
@@ -2743,7 +2737,7 @@
 			"kept": "如果检查仍然失败，现有身体视图会保留。"
 		},
 		"demo": "动作会添加到你的角色上。",
-		"startingJointChecks": "价格包含检测起始姿势关节的费用。",
+		"startingJointChecks": "包含查找起始姿势关节所需的最多 {gens} gens。",
 		"squareFrame": "生成动作需要正方形帧。",
 		"redraw": "重绘{move}",
 		"itemsTitle": "正在为{move}添加物品",
@@ -2828,7 +2822,7 @@
 	"itemRoute": {
 		"errors": {
 			"noStandingMove": "未找到完整的站立动作。制作装备前，请导入站立视图，或用单帧站立参考设置角色。未请求生成。",
-			"skeletonUnavailable": "此装备在此角色上无法使用骨架姿态。请选择“自动”。",
+			"skeletonUnavailable": "此角色的这件物品无法使用骨骼贴合。请选择“直接编辑”。",
 			"repairGridBounds": "此修复网格必须符合 PixelLab 的 32–512 px 画布范围。请选择更短的动作。",
 			"automaticRepairUnavailable": "无法自动修复装备。{reason}已保留现有图像，请手动检查。",
 			"redrawTooLarge": "此朝向太大，无法在一次请求中重绘。请选择修复装备。",
@@ -2863,6 +2857,11 @@
 		}
 	},
 	"newItem": {
+		"drawing": "贴合方式",
+		"direct": "直接编辑",
+		"skeleton": "骨骼贴合",
+		"jointChecks": "包含查找缺失关节的 {gens} gens。",
+		"jointsUnavailable": "未找到站立姿势的关节。请选择“直接编辑”。",
 		"footNote": "约 {minutes} 分钟。你可以继续工作。",
 		"makeLabel": "制作装备",
 		"make": "制作",
@@ -2870,7 +2869,6 @@
 		"demo": "装备会为你的角色绘制。请创建一个角色，或制作演示身体的可编辑副本以向其添加装备。",
 		"copyDemo": "复制演示身体",
 		"feature": "装备生成",
-		"needsSetup": "设置姿势绑定后，即可按关节调整装备并制作大型武器。",
 		"poseIssues": "部分测得的关节位置异常。装备会跟随这些关节，因此制作完成后请检查以下帧：",
 		"standingFirst": "请先制作站立设计。满意后，可从其详情中为单个动作生成此装备。",
 		"where": "放在哪里？",
@@ -2904,7 +2902,6 @@
 			"ash": "灰烬",
 			"ink": "墨黑"
 		},
-		"routeLabel": "色键人偶 + 骨架姿态关键帧 / edit-animation-v2",
 		"referenceHint": "只展示装备本身。"
 	},
 	"workspaceCopy": {
@@ -2958,6 +2955,7 @@
 		"titleOf": "{name} 的编辑副本"
 	},
 	"stateGeneration": {
+		"ridingJointChecks": "包含在 {directions} 检查关节所需的 {gens} gens。",
 		"continueIntro": "你可以完成从未提交的视角。已完成的视角将保留。",
 		"continueAccount": "请使用原来的 PixelLab 密钥重新连接，以继续生成此状态。",
 		"continueViews": "保留的视角：{kept}。待生成的视角：{remaining}。",
@@ -3269,12 +3267,10 @@
 	},
 	"createReview": {
 		"resume": "使用付费结果继续",
-		"register": "重新登记已绘制的朝向",
-		"registerDetail": "保留已付费的绘制，并为相同朝向购买一次新的登记。",
 		"lift": "上移以放入",
-		"liftDetail": "保留已付费的绘制，将每个朝向在 {size} px 帧中上移 {px} px，并为相同朝向购买一次新的登记。",
+		"liftDetail": "将所有视图在 {size} 像素的画框内向上移动 {px} 像素。",
 		"largerFrame": "使用 {size} px 帧",
-		"largerFrameDetail": "保留已付费的绘制，将相同朝向放入 {size} px 帧，并购买一次新的登记。之后在更大的帧中制作的动作和装备可能花费更多。"
+		"largerFrameDetail": "将同一套图像放入 {size} 像素的画框。之后生成动作和物品的费用可能增加。"
 	},
 	"adjustFrame": {
 		"title": "调整帧",
@@ -3365,7 +3361,7 @@
 		},
 		"details": "详情",
 		"breakdownNote": "下方每一项都是从头制作的完整价格，包含重试。上方总计是已花费加上剩余部分，因此各项相加可能更多。",
-		"setup": "角色准备",
+		"setup": "角色绘图",
 		"setupRecorded": "已记录的设置费用",
 		"setupNote": "{frame} px 画框 · 绘制 {drawn} 个视图",
 		"moveCount": {

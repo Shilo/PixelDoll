@@ -10,8 +10,7 @@
 	import ReferenceField from './ReferenceField.svelte';
 	import TierNotice from './TierNotice.svelte';
 	import PoseIssues from './PoseIssues.svelte';
-	import { app } from '../lib/app.svelte.ts';
-	import { message } from '../lib/message.ts';
+	import { app, getKeyRevision } from '../lib/app.svelte.ts';
 	import { tierDecision } from '../lib/pixellab/plans.ts';
 	import { default as ApiPeek } from './ApiPeek.svelte';
 	import { itemPlan } from './apiPlans.ts';
@@ -30,6 +29,7 @@
 	import { handSide } from '../lib/compose/compose.ts';
 	import { referenceKey } from '../lib/image/chroma.ts';
 	import { itemMethod, itemRoute, newItemSpec, type NewItemInput } from './itemRoute.ts';
+	import { quoteItemJoints, type ItemJointQuote } from './itemJointFit.ts';
 	import {
 		ui,
 		doc,
@@ -37,6 +37,7 @@
 		isDemo,
 		startItem,
 		withKey,
+		generationPurchase,
 		copyDemo,
 		busySlots,
 		takeImport,
@@ -44,11 +45,9 @@
 	} from './state.svelte.ts';
 	import { encodePng } from '../lib/image/png.ts';
 	import { readReference } from '../lib/image/reference.ts';
-	import * as db from '../lib/store/db.ts';
 	import { SWATCHES } from '../lib/dress/dress.ts';
 	import type { RigCtx } from '../lib/items/run.ts';
-	import { padOf } from '../lib/items/items.ts';
-	import { rigReady } from '../lib/rig/setup.ts';
+	import { padOf, type Method } from '../lib/items/items.ts';
 	import { ChevronRight, Import, Info, Sparkles, TriangleAlert } from './icons.ts';
 	import ImportItemsPane from './ImportItemsPane.svelte';
 	import ImportFoot from './ImportFoot.svelte';
@@ -59,12 +58,13 @@
 	import { displayDirectionInSentence } from './displayDirection.ts';
 	import { displaySwatch } from './displaySwatch.ts';
 	import { displayError, displayMessage, errorMessage } from '../lib/i18n.ts';
-	import { formatNumber, getLocale, t, type WhisperKey } from 'svelte-whisper';
+	import { formatNumber, getLocale, t } from 'svelte-whisper';
 
 	const draft =
 		formDrafts.item?.projectId === doc.id &&
 		formDrafts.item.sourceGroup === ui.newItem.group &&
-		!ui.newItem.prompt
+		formDrafts.item.sourcePrompt === ui.newItem.prompt &&
+		formDrafts.item.sourceItem === ui.newItem.supersedes?.id
 			? formDrafts.item
 			: undefined;
 	if (draft) formDrafts.item = undefined;
@@ -81,6 +81,7 @@
 	let prompt = $state(draft?.prompt ?? ui.newItem.prompt);
 	let color = $state(draft?.color ?? '');
 	let name = $state(draft?.name ?? ui.newItem.name);
+	let methodChoice = $state<Method | undefined>(draft?.method);
 	let busy = $state(false);
 	let reference = $state(draft?.reference);
 	/** The reference the sheet opened with (a draft's, or Make copy for self's), which closing does not lose. */
@@ -99,7 +100,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 	// item's canvas.
 	const referenceFrom = untrack(() => (draft ? undefined : ui.newItem.referenceFrom));
 	/** Redraw: the item this one replaces once kept, while it stays in the same category. */
-	const supersedes = untrack(() => (draft ? undefined : ui.newItem.supersedes));
+	const supersedes = untrack(() => ui.newItem.supersedes);
 	const supersedeSlot = untrack(() => ui.newItem.slot);
 	const redrawRoute = untrack(() => ui.newItem.redrawRoute);
 	if (referenceFrom) {
@@ -142,12 +143,12 @@ ${name}` !== typedAtStart || reference !== openedReference
 			: {}),
 		...(reference?.keyCollisions ? { key: referenceKey(fullPrompt, reference.keyCollisions) } : {})
 	});
-	// the project record (skeletons decide the route); pixels are not needed for the plan
-	let rec = $state.raw<RigCtx['rec'] | null>(null);
-	$effect(() => {
-		if (!isDemo()) void db.get<RigCtx['rec']>('projects', doc.id).then((r) => (rec = r ?? null));
-	});
-	const context = $derived(m && rec ? ({ rec: { ...rec, manifest: m } } as RigCtx) : null);
+	const rec = $derived(store.exportRecord?.id === doc.id ? store.exportRecord : undefined);
+	const context = $derived<RigCtx | null>(
+		store.project && rec
+			? { rec: { ...rec, manifest: store.project.manifest }, project: store.project }
+			: null
+	);
 	const automatic = $derived.by(() => {
 		if (!context) return null;
 		try {
@@ -156,13 +157,25 @@ ${name}` !== typedAtStart || reference !== openedReference
 			return null;
 		}
 	});
+	const canFit = $derived.by(() => {
+		if (!context) return false;
+		try {
+			return itemMethod(context, { ...newItemSpec(context, input), method: 'skel' }) === 'skel';
+		} catch {
+			return false;
+		}
+	});
+	const requestedMethod = $derived(
+		methodChoice ??
+			(replacing && redrawRoute === 'ea2-anchor'
+				? 'anchor'
+				: replacing && redrawRoute === 'skeleton-pose'
+					? 'skel'
+					: undefined)
+	);
 	const plannedInput = $derived<NewItemInput>({
 		...input,
-		...(replacing && redrawRoute === 'ea2-anchor'
-			? { method: 'anchor' as const }
-			: replacing && redrawRoute === 'skeleton-pose' && automatic === 'skel'
-				? { method: 'skel' as const }
-				: {})
+		...(requestedMethod ? { method: requestedMethod } : {})
 	});
 	const planned = $derived.by(() => {
 		try {
@@ -175,17 +188,55 @@ ${name}` !== typedAtStart || reference !== openedReference
 		}
 	});
 	const plan = $derived(planned.plan);
+	const jointHashes = $derived(plan?.jointViews.map(({ hash }) => hash).join(',') ?? '');
+	let jointQuote = $state.raw<{ hashes: string; quote?: ItemJointQuote; error?: unknown }>();
+	$effect(() => {
+		const project = store.project;
+		const hashes = jointHashes;
+		if (!project || !hashes) return;
+		let obsolete = false;
+		void quoteItemJoints(
+			project,
+			hashes.split(',') as ItemJointQuote['checks'][number]['hash'][]
+		).then(
+			(quote) => {
+				if (!obsolete) jointQuote = { hashes, quote };
+			},
+			(error: unknown) => {
+				if (!obsolete) jointQuote = { hashes, error };
+			}
+		);
+		return () => {
+			obsolete = true;
+			jointQuote = undefined;
+		};
+	});
+	const joints = $derived(
+		jointHashes && jointQuote?.hashes === jointHashes ? jointQuote : undefined
+	);
+	const jointsStopped = $derived(joints?.quote?.checks.some(({ status }) => status === 'stopped'));
+	const gens = $derived(
+		plan && (!jointHashes || joints?.quote)
+			? +(plan.gens + (joints?.quote?.generations ?? 0)).toFixed(2)
+			: undefined
+	);
 	const tierBlocked = $derived(
 		tierDecision(app.balance, { required: plan?.minimumTier ?? 0 }).kind === 'required'
 	);
 	const canMake = $derived(
-		!!prompt.trim() && !busy && !referenceLoading && !!plan?.calls && !tierBlocked
+		!!prompt.trim() &&
+			!busy &&
+			!referenceLoading &&
+			!!plan?.calls &&
+			gens !== undefined &&
+			!tierBlocked &&
+			!jointsStopped
 	);
 	const referenceMax = $derived.by(() => {
 		if (!m) return { width: 256, height: 256 };
 		const pad = padOf(
 			slotDef(m, slot) ?? slot,
-			plannedInput.method ?? automatic ?? undefined,
+			plan?.method ?? requestedMethod ?? automatic ?? undefined,
 			m.rig.cell
 		);
 		return {
@@ -249,13 +300,21 @@ ${name}` !== typedAtStart || reference !== openedReference
 		document.querySelector<HTMLElement>('dialog.sheet[open] .sheet-body textarea')?.focus();
 	}
 
-	async function make(i: typeof input, consent?: Parameters<typeof startItem>[1]) {
-		formDrafts.item = undefined;
+	async function make(i: NewItemInput, consent: NonNullable<Parameters<typeof startItem>[1]>) {
 		busy = true;
 		try {
 			ui.sheet = null;
-			await startItem(i, consent);
-			ui.tab = 'wardrobe';
+			const started = await startItem(i, {
+				...consent,
+				keyRevision: consent.keyRevision ?? getKeyRevision()
+			});
+			if (started) {
+				formDrafts.item = undefined;
+				ui.tab = 'wardrobe';
+			} else if (doc.id === consent.projectId && !ui.sheet) ui.sheet = 'newitem';
+		} catch (error) {
+			toast(errorMessage(error), { tone: 'danger', error });
+			if (doc.id === consent.projectId && !ui.sheet) ui.sheet = 'newitem';
 		} finally {
 			busy = false;
 		}
@@ -269,24 +328,30 @@ ${name}` !== typedAtStart || reference !== openedReference
 		}
 	}
 	function go() {
-		if (!canMake || !plan || !m) return;
+		if (!canMake || !plan || !m || gens === undefined) return;
 		busy = true;
 		formDrafts.item = {
 			projectId: doc.id,
 			sourceGroup: ui.newItem.group,
+			sourcePrompt: ui.newItem.prompt,
+			...(ui.newItem.supersedes ? { sourceItem: ui.newItem.supersedes.id } : {}),
 			group,
 			slot,
 			prompt,
 			color,
 			name,
+			method: plan.method,
 			...(reference ? { reference } : {})
 		};
-		const i = $state.snapshot(plannedInput);
-		const consent = { projectId: doc.id, gens: plan.gens, rig: JSON.stringify(m.rig) };
-		withKey(() => void make(i, consent), plan.minimumTier, {
-			name: i.name,
-			estimate: message('generationDetails.gens', { value: formatNumber(plan.gens) })
-		});
+		const i = { ...$state.snapshot(plannedInput), method: plan.method };
+		const consent = {
+			projectId: doc.id,
+			gens,
+			rig: JSON.stringify(m.rig),
+			...(app.key && !app.keyRejected ? { keyRevision: getKeyRevision() } : {}),
+			...(joints?.quote ? { joints: joints.quote } : {})
+		};
+		withKey(() => void make(i, consent), plan.minimumTier, generationPurchase(i.name, gens));
 	}
 	function promptKeydown(event: KeyboardEvent) {
 		if (
@@ -317,7 +382,8 @@ ${name}` !== typedAtStart || reference !== openedReference
 			data-trail="newItem.make"
 			onclick={go}
 			>{t('newItem.make')}
-			<span class="cost">{t('moves.estimate', { gens: plan ? formatNumber(plan.gens) : '–' })}</span
+			<span class="cost"
+				>{t('moves.estimate', { gens: gens === undefined ? '–' : formatNumber(gens) })}</span
 			></button
 		></span
 	>
@@ -349,7 +415,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 					{
 						scope: 'item-make',
 						label: t('newItem.makeLabel'),
-						plan: itemPlan(context, plannedInput)
+						plan: itemPlan(context, plannedInput, joints?.quote)
 					}
 				]}
 			/>{/if}
@@ -390,17 +456,16 @@ ${name}` !== typedAtStart || reference !== openedReference
 		{#if replacing}<p class="small bu-muted">
 				{t('newItem.replaces', { name: replacing.name })}
 			</p>{/if}
-		{#if rec && !rigReady(rec, false)}<p class="bu-notice" data-size="compact" data-tone="neutral">
-				<TriangleAlert size={16} /><span>{t('newItem.needsSetup')}</span><button
-					class="bu-action btn small"
-					data-variant="outline"
-					data-trail="newItem.setup"
-					onclick={() => (ui.sheet = 'setup')}
-					>{openerLabel(t('setup.title'))}<SurfaceChevron /></button
+		{#if planned.error || joints?.error || jointsStopped}<p
+				class="bu-notice"
+				data-size="compact"
+				data-tone="warning"
+				role="alert"
+			>
+				<TriangleAlert size={16} /><span
+					>{planned.error ||
+						(joints?.error ? displayError(joints.error) : t('newItem.jointsUnavailable'))}</span
 				>
-			</p>{/if}
-		{#if planned.error}<p class="bu-notice" data-size="compact" data-tone="warning" role="alert">
-				<TriangleAlert size={16} /><span>{planned.error}</span>
 			</p>{/if}
 		<div class="form">
 			<p class="muted small">
@@ -429,6 +494,27 @@ ${name}` !== typedAtStart || reference !== openedReference
 				<!-- Always present and only filled while the hint shows: announced once, not on every keystroke. -->
 				<span class="sr" aria-live="polite">{offHandHint ? t('newItem.offHandHint') : ''}</span>
 			</div>
+			{#if canFit || requestedMethod === 'skel'}
+				<div class="field">
+					<label for="new-item-method" class="label">{t('newItem.drawing')}</label>
+					<select
+						id="new-item-method"
+						class="bu-select input"
+						value={requestedMethod ?? automatic ?? 'anchor'}
+						disabled={busy}
+						aria-describedby={joints?.quote?.generations ? 'new-item-joint-cost' : undefined}
+						onchange={(event) => (methodChoice = event.currentTarget.value as Method)}
+					>
+						<option value="anchor">{t('newItem.direct')}</option>
+						<option value="skel" disabled={!canFit}>{t('newItem.skeleton')}</option>
+					</select>
+					{#if joints?.quote?.generations}
+						<span id="new-item-joint-cost" class="faint small"
+							>{t('newItem.jointChecks', { gens: formatNumber(joints.quote.generations) })}</span
+						>
+					{/if}
+				</div>
+			{/if}
 			<div class="field">
 				<label class="label" for="item-prompt">{t('newItem.what')}</label>
 				<PromptField
@@ -519,13 +605,13 @@ ${name}` !== typedAtStart || reference !== openedReference
 								? t('newItem.planCanvas', {
 										calls: formatNumber(plan.calls, { useGrouping: false }),
 										cells: formatNumber(plan.cells, { useGrouping: false }),
-										route: t('newItem.routeLabel'),
+										route: t(plan.method === 'skel' ? 'newItem.skeleton' : 'newItem.direct'),
 										cell: formatNumber(plan.cell, { useGrouping: false })
 									})
 								: t('newItem.plan', {
 										calls: formatNumber(plan.calls, { useGrouping: false }),
 										cells: formatNumber(plan.cells, { useGrouping: false }),
-										route: t('newItem.routeLabel')
+										route: t(plan.method === 'skel' ? 'newItem.skeleton' : 'newItem.direct')
 									})}
 						</p>{/if}
 				</div>

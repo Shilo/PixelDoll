@@ -1946,7 +1946,6 @@
 			"empty": "필드 없음"
 		},
 		"plan": {
-			"dependent": "앞선 결과가 준비될 때까지 페이로드를 사용할 수 없어요. 실제 전송된 데이터는 사용할 수 있을 때 표시돼요.",
 			"selectedSeed": "이 작업을 실행할 때 새 시드가 선택돼요.",
 			"knownSelectedSeed": "알려진 필드만. {seed}",
 			"proPrice": "Pro는 가격 견적이 없어요. {size}px 기준 약 생성 {range}회이며, {firstSize}px에서 생성 {firstGens}회, {secondSize}px에서 생성 {secondGens}회가 든 영수증으로 추정했어요.",
@@ -1963,10 +1962,6 @@
 			"downloadZip": "캐릭터 ZIP 다운로드",
 			"downloadZipNote": "유효한 캐릭터 UUID나 PixelLab 크리에이터 링크가 필요해요. 계정 토큰 없이 공개 다운로드하며 생성은 없어요. ZIP은 검사 후 로컬에 저장돼요.",
 			"createBase": "기본 캐릭터 생성",
-			"registerPadded": "패딩된 서 있는 뷰 등록",
-			"registerPaddedNote": "알려진 필드만. {dependent} 여덟 개 원본 서 있는 뷰를 reference_image와 direction_images로 추가하고, 크기를 조정하지 않고 {frame}px로 패딩해요.",
-			"readSkeletons": "서 있는 스켈레톤 읽기",
-			"readSkeletonsNote": "캐릭터 ID는 등록에서 가져와요. 캐시가 있으면 재사용해요. 서 있는 관절이 빠지면 캐시되지 않은 서 있는 이미지마다 생성 0.1회로 POST /estimate-skeleton이 조건부 추가돼요. 대기, 걷기 등 다른 동작은 나중에 동작 탭에서 추가해요.",
 			"dressFrozen": {
 				"other": "고정된 프레임에 입히기 · 프레임 {count}개"
 			},
@@ -2287,7 +2282,7 @@
 		"appearanceSaveHelp": "새 동작의 안내로 쓰여요. 기존 머리카락과 옷도 포함하세요. 변경 사항 저장은 무료예요.",
 		"saveDescription": "설명 저장",
 		"descriptionSaved": "설명을 저장했어요. 새 동작에 사용돼요.",
-		"estimate": "등록 전에 몸 프레임 {frames}개를 확인해요.",
+		"estimate": "등록 전 관절 확인 · {frames}",
 		"willSkip": "{moves}은(는) 건너뛰어요. 빈 프레임이 있어서 비용이 들지 않아요. 아이템을 움직이려면 그 프레임을 고치거나 다시 만드세요.",
 		"busyElsewhere": "설정을 시작하기 전에 다른 캐릭터 작업을 끝내세요.",
 		"resumeRigSetup": "리그 설정 재개",
@@ -2332,7 +2327,6 @@
 			"creationIdentityBelongsAnother": "이 생성 ID는 다른 저장 캐릭터에 속해 있어요. 둘 다 보관하려면 새 캐릭터를 시작하세요.",
 			"creationAttemptSavedFingerprint": "이 생성 시도에 저장된 지문이 없어요.",
 			"creationAttemptInvalidProject": "이 생성 시도의 프로젝트 ID가 잘못됐어요. 새 캐릭터를 시작하세요.",
-			"pixellabDidReturnCharacter": "PixelLab이 캐릭터 ID를 반환하지 않았어요",
 			"reviewedJointCheckHashes": "검토한 관절 검사 해시가 잘못됐어요. 몸체 프레임과 비용을 다시 검토하세요.",
 			"jointCheckRecoveryIntent": "관절 검사 복구 의도가 잘못됐어요.",
 			"bodyColorRepairIntent": "몸체 색상 복구 의도가 잘못됐어요.",
@@ -2435,7 +2429,6 @@
 		},
 		"steps": {
 			"draw": "캐릭터 그리는 중",
-			"rest": "스켈레톤 설정 중",
 			"save": "확인 및 저장 중"
 		},
 		"moveSteps": {
@@ -2608,10 +2601,11 @@
 			"feature": "캐릭터 생성",
 			"saved": "이 기기에 저장됐어요.",
 			"startDressing": "꾸미기 시작",
+			"openCharacter": "캐릭터 열기",
 			"retryLabel": "캐릭터 다시 만들기",
 			"editSetup": "설정 편집…",
 			"estimated": "예상 {gens}",
-			"costTitle": "모든 방향의 서 있는 뷰이며, 대기, 걷기 등 다른 동작은 나중에 추가해요. 서 있는 관절이 빠지면 비용이 조금 더 들 수 있어요",
+			"costTitle": "서 있는 자세의 이미지를 그려요.",
 			"create": "캐릭터 만들기",
 			"createAnyway": "그래도 만들기",
 			"describeFirst": "먼저 캐릭터를 설명해 주세요"
@@ -2743,7 +2737,7 @@
 			"kept": "검사가 계속 실패하면 기존 몸체 뷰는 유지돼요."
 		},
 		"demo": "동작은 내 캐릭터에 추가돼요.",
-		"startingJointChecks": "시작 자세의 관절을 찾는 비용이 포함돼요.",
+		"startingJointChecks": "시작 자세의 관절 확인에 최대 {gens}젠이 포함돼요.",
 		"squareFrame": "동작을 생성하려면 정사각형 프레임이 필요해요.",
 		"redraw": "{move} 다시 그리기",
 		"itemsTitle": "{move}에 아이템 추가 중",
@@ -2828,7 +2822,7 @@
 	"itemRoute": {
 		"errors": {
 			"noStandingMove": "완전한 서 있는 동작을 찾지 못했어요. 서 있는 뷰를 가져오거나, 한 프레임 서 있는 참조로 캐릭터를 설정한 뒤 아이템을 만드세요. 생성은 요청되지 않았어요.",
-			"skeletonUnavailable": "이 캐릭터의 이 아이템에는 스켈레톤 포즈를 사용할 수 없어요. 자동을 선택하세요.",
+			"skeletonUnavailable": "이 캐릭터의 이 아이템에는 스켈레톤 맞춤을 사용할 수 없어요. 직접 편집을 선택하세요.",
 			"repairGridBounds": "이 복구 그리드는 PixelLab의 32–512px 캔버스 범위에 맞아야 해요. 더 짧은 동작을 선택하세요.",
 			"automaticRepairUnavailable": "장비를 자동으로 복구할 수 없어요. {reason} 기존 이미지는 유지됐어요. 직접 검토해 주세요.",
 			"redrawTooLarge": "이 방향은 너무 커서 한 번의 요청으로 다시 그릴 수 없어요. 아이템 복구를 선택하세요.",
@@ -2863,6 +2857,11 @@
 		}
 	},
 	"newItem": {
+		"drawing": "맞춤 방식",
+		"direct": "직접 편집",
+		"skeleton": "스켈레톤 맞춤",
+		"jointChecks": "누락된 관절을 찾는 데 드는 {gens}젠이 포함돼요.",
+		"jointsUnavailable": "서 있는 자세의 관절을 찾지 못했어요. 직접 편집을 선택하세요.",
 		"footNote": "약 {minutes}분. 계속 작업할 수 있어요.",
 		"makeLabel": "아이템 만들기",
 		"make": "만들기",
@@ -2870,7 +2869,6 @@
 		"demo": "아이템은 내 캐릭터용으로 그려져요. 캐릭터를 만들거나, 데모 몸체를 편집 가능한 사본으로 만들어 아이템을 추가하세요.",
 		"copyDemo": "데모 몸체 복사",
 		"feature": "장비 생성",
-		"needsSetup": "포즈 리그를 설정하면 관절에 맞춰 장비를 조정하고 대형 무기를 만들 수 있어요.",
 		"poseIssues": "측정한 관절 일부가 이상해 보여요. 아이템이 그대로 따라가니 만든 뒤 이 프레임들을 확인하세요:",
 		"standingFirst": "서 있는 디자인을 먼저 만드세요. 마음에 들면 세부 정보에서 개별 동작용으로 이 아이템을 생성하세요.",
 		"where": "어디에 착용하나요?",
@@ -2904,7 +2902,6 @@
 			"ash": "잿빛",
 			"ink": "먹색"
 		},
-		"routeLabel": "크로마 마네킹 + 스켈레톤 포즈 키프레임 / edit-animation-v2",
 		"referenceHint": "아이템만 보이는 이미지를 사용하세요."
 	},
 	"workspaceCopy": {
@@ -2958,6 +2955,7 @@
 		"titleOf": "{name}의 편집된 복사본"
 	},
 	"stateGeneration": {
+		"ridingJointChecks": "{directions} 방향의 관절 확인에 드는 {gens}젠이 포함돼요.",
 		"continueIntro": "아직 전송하지 않은 방향의 이미지를 생성할 수 있습니다. 완료된 이미지는 유지됩니다.",
 		"continueAccount": "이 상태를 계속하려면 원래 PixelLab 키로 다시 연결하세요.",
 		"continueViews": "유지할 방향: {kept}. 생성할 방향: {remaining}.",
@@ -3269,12 +3267,10 @@
 	},
 	"createReview": {
 		"resume": "결제된 결과로 계속",
-		"register": "그린 방향 다시 등록",
-		"registerDetail": "결제된 그림은 그대로 두고 같은 방향의 새 등록을 한 번 구매해요.",
 		"lift": "올려서 맞추기",
-		"liftDetail": "결제된 그림은 그대로 두고 각 방향을 {size}px 프레임 안에서 {px}px 올린 뒤 같은 방향의 새 등록을 한 번 구매해요.",
+		"liftDetail": "{size}px 프레임 안에서 모든 방향의 이미지를 {px}px 올려요.",
 		"largerFrame": "{size}px 프레임 사용",
-		"largerFrameDetail": "결제된 그림은 그대로 두고 같은 방향을 {size}px 프레임에 배치한 뒤 새 등록을 한 번 구매해요. 더 큰 프레임에서 나중에 만드는 동작과 아이템은 비용이 더 들 수 있어요."
+		"largerFrameDetail": "같은 이미지를 {size}px 프레임에 배치해요. 이후 동작과 아이템을 만드는 비용이 늘어날 수 있어요."
 	},
 	"adjustFrame": {
 		"title": "프레임 조정",
@@ -3365,7 +3361,7 @@
 		},
 		"details": "세부 정보",
 		"breakdownNote": "아래 각 항목은 재시도를 포함해 처음부터 만드는 전체 가격이에요. 위의 합계는 이미 사용한 양과 남은 양이라서 항목을 더하면 더 클 수 있어요.",
-		"setup": "캐릭터 준비",
+		"setup": "캐릭터 이미지",
 		"setupRecorded": "기록된 설정 비용",
 		"setupNote": "{frame}px 프레임 · 그린 뷰 {drawn}개",
 		"moveCount": {

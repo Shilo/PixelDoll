@@ -14,6 +14,7 @@ interface Input {
 	reference_image?: Image;
 	direction_images?: Partial<Record<DirectionName, Image>>;
 	first_frame?: Image;
+	frame_count?: number;
 	keypoints?: Keypoint[][];
 	directions?: DirectionName[] | Partial<Record<DirectionName, Image>>;
 	image?: Image;
@@ -168,6 +169,18 @@ export class CharacterApi {
 			for (let i = 0; i < 8; i++)
 				images.push({ type: 'base64', base64: await this.output(source.image, source.points) });
 			return this.job({ direction: dir, images });
+		}
+		if (path === '/v2/animate-pixminimax') {
+			const first = body?.first_frame?.base64;
+			const count = body?.frame_count;
+			if (!first || !count)
+				return this.json({ detail: 'Missing motion source or frame count' }, 422);
+			const image = await decodePngBytes(base64ToBytes(first));
+			const points = this.points(image);
+			const images = [];
+			for (let index = 0; index < count; index++)
+				images.push({ type: 'base64', base64: await this.output(image, points) });
+			return this.job({ images });
 		}
 		if (path === '/v2/animate-with-skeleton-v3') {
 			const im = await decodePngBytes(base64ToBytes(body!.first_frame!.base64)),

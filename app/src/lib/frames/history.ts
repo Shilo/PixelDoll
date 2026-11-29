@@ -113,15 +113,16 @@ export const editedFrames = (m: Manifest, item: Item, anim: string) =>
 /** How many frames (any move) still hold the user's edit. */
 export const editedCount = (m: Manifest, item: Item) => editedHistory(m, item).length;
 
-/** Every standing view and Default frame art the body's history recorded for `dir`. */
+/** Standing views and replacement artwork from Default edits that owned the rest reference. */
 export function standingHistory(base: Item, dir: DirectionName) {
-	const seen = new Set<Sha256 | null>();
-	for (const e of base.frameEdits ?? [])
-		if (e.anim === DEFAULT_MOVE && Array.isArray(e.frames))
+	const seen = new Set<Sha256>();
+	for (const e of (base.frameEdits ?? []).filter(replayable))
+		if (e.anim === DEFAULT_MOVE)
 			for (const f of e.frames)
-				if (f.dir === dir && f.cell === 0) {
-					if (f.rest) seen.add(f.rest);
-					for (const l of f.layers ?? []) seen.add(l.before).add(l.after);
+				if (f.dir === dir && f.cell === 0 && f.rest) {
+					seen.add(f.rest);
+					const after = f.layers.find((layer) => layer.id === 'main')?.after;
+					if (after) seen.add(after);
 				}
 	return seen;
 }

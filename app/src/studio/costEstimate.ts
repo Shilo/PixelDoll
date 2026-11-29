@@ -39,6 +39,7 @@ import {
 import { PLAN_PRICES, type PricedTier } from '../lib/pixellab/plans.ts';
 import { MOVE_TEMPLATES } from '../lib/pixellab/routes.ts';
 import {
+	EST,
 	estimate,
 	extendable,
 	IMPORTED_MOTION,
@@ -652,11 +653,10 @@ export function characterCost(c: CostCharacter, inputs: CostInputs): CostResult 
 		const saved = savedMoveAt(index),
 			anim = sheet.anim;
 		return dirs.reduce((sum, dir) => {
-			const missing = !!saved && !setupFirst && !clipKeypoints(original.rig, saved.id, dir);
+			const missing = !!saved && !clipKeypoints(original.rig, saved.id, dir);
 			const reuse =
 				posable &&
-				((setupFirst && c.itemDrawing === 'skeleton') ||
-					itemDrawingFor(m, made, c.itemDrawing, [dir]) === 'skeleton' ||
+				(itemDrawingFor(m, made, c.itemDrawing, [dir]) === 'skeleton' ||
 					(slot.class !== 'held' && !canAnchor(m, made, [dir]) && canPoseItem(m, made, [dir])));
 			if (reuse && (!missing || slot.class === 'held'))
 				return (

@@ -16,7 +16,7 @@
 
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { formatNumber, t } from 'svelte-whisper';
 	import ReportButton from './ReportButton.svelte';
 	import PromptField from './PromptField.svelte';
 	import PromptSuggestions from './PromptSuggestions.svelte';
@@ -34,6 +34,7 @@
 	import { moveLabel } from './model.ts';
 	import { choiceLabel, MODEL_NAMES, type OptionPrice } from './modelPickers.ts';
 	import { stateModels } from './creationSettings.ts';
+	import { displayDirectionList } from './displayDirectionProblem.ts';
 	import { displayMove } from './displayMove.ts';
 	import { ChevronRight, Import } from './icons.ts';
 	import ImportMovesPane from './ImportMovesPane.svelte';
@@ -53,7 +54,16 @@
 	import SourcePreview from './SourcePreview.svelte';
 	import PlaybackPicker from './experience/PlaybackPicker.svelte';
 	import { bodyClipThumbnail } from './moveThumbnails.ts';
-	import { doc, isDemo, openProject, store, takeImport, ui, withKey } from './state.svelte.ts';
+	import {
+		doc,
+		isDemo,
+		openProject,
+		store,
+		takeImport,
+		ui,
+		withKey,
+		withStateHandoff
+	} from './state.svelte.ts';
 	import {
 		prepareState,
 		quoteStateModels,
@@ -63,7 +73,7 @@
 	import type { StateGenerationCost, StateGenerationModel } from './stateGenerationPlan.ts';
 	import ModelPicker from './ModelPicker.svelte';
 	import { stateCostText } from './stateCost.ts';
-	import { ridingStatePlan } from './ridingStatePlan.ts';
+	import { ridingStateJoints } from './ridingStatePlan.ts';
 	import { generateState } from './stateJobs.svelte.ts';
 	import { stateAttempts } from './stateRecovery.ts';
 	import { openingCreationSettings, resolveStateModelPreference } from './creationSettings.ts';
@@ -196,15 +206,16 @@
 	);
 	const connected = $derived(!!app.key && !app.keyRejected);
 	const flashReference = $derived(model === 'pro-flash' && !!reference);
-	const guided = $derived(
+	const ridingGuideAvailable = $derived(
 		!!(
 			ridingIdea &&
 			!reference &&
 			manifest &&
 			views &&
-			ridingStatePlan(manifest.rig, source, views)
+			ridingStateJoints(manifest.rig, source, views)
 		)
 	);
+	const guided = $derived(model === 'pro' && ridingGuideAvailable);
 	const sourceReady = $derived(!!views && !changed);
 	const editReady = $derived(
 		!!(description.trim() || (model !== 'pixen' && reference)) && !referenceLoading
@@ -411,6 +422,7 @@
 		clip,
 		frame,
 		reference,
+		riding: ridingGuideAvailable,
 		// Only very long instructions change a model's route (the managed Pro State takes up to 1000 characters).
 		long: Array.from(description.trim()).length > 1000
 	});
@@ -424,7 +436,14 @@
 		const draft = listDraft();
 		if (modelCosts && sameDraft(modelCosts.draft, draft)) return;
 		modelCosts = { draft };
-		void quoteStateModels(projectId, { clip, frame }, description, reference, stateModels).then(
+		void quoteStateModels(
+			projectId,
+			{ clip, frame },
+			description,
+			reference,
+			stateModels,
+			draft.riding
+		).then(
 			(costs) => {
 				if (modelCosts?.draft === draft) modelCosts = { draft, costs };
 			},
@@ -468,15 +487,22 @@
 	});
 
 	function generate() {
-		if (!quote || !formReady || busy) return;
+		if (!quote || !formReady || busy || ui.waitingForTab) return;
 		const prepared = quote;
-		quoted = null;
-		void run('stateGeneration.generating', async () => {
-			// Pro Flash with a reference sends no instructions, so the Riding idea was not used.
-			await generateState(prepared, ridingIdea && !flashReference);
-			// Like a Move, it carries on in the background: the States list shows it until it is reviewed.
-			ui.tab = 'states';
-			if (ui.sheet === 'stateCapture') ui.sheet = null;
+		// Pro Flash with a reference sends no instructions, so the Riding idea was not used.
+		const riding = ridingIdea && !flashReference;
+		withStateHandoff(() => {
+			if (quote !== prepared || !formReady || busy || riding !== (ridingIdea && !flashReference))
+				return;
+			quoted = null;
+			void run('stateGeneration.generating', async () => {
+				await generateState(prepared, riding);
+				if (prepared.jointFit && doc.id === projectId)
+					await openProject(projectId, { quiet: true });
+				// Like a Move, it carries on in the background: the States list shows it until it is reviewed.
+				ui.tab = 'states';
+				if (ui.sheet === 'stateCapture') ui.sheet = null;
+			});
 		});
 	}
 
@@ -666,7 +692,7 @@
 					</details>
 				{/if}
 				{#if quote}
-					{@const managed = quote.plan.endpoint === '/create-character-state'}
+					{@const managed = quote.plan?.endpoint === '/create-character-state'}
 					<div class="bu-notice" data-size="compact" data-tone="neutral" role="status">
 						<div>
 							{#if managed}
@@ -676,11 +702,19 @@
 							{:else}
 								<p>{t('stateGeneration.localOnly')}</p>
 								{#if guided}<p>{MODEL_NAMES.skeletonV3}</p>{/if}
+								{#if quote.jointFit?.directions.length}
+									<p>
+										{t('stateGeneration.ridingJointChecks', {
+											directions: displayDirectionList(quote.jointFit.directions),
+											gens: formatNumber(quote.jointFit.quote.generations)
+										})}
+									</p>
+								{/if}
 							{/if}
-							{#if quote.plan.endpoint === '/transfer-outfit-v2'}<p>
+							{#if quote.plan?.endpoint === '/transfer-outfit-v2'}<p>
 									{t('stateGeneration.transfer')}
 								</p>{/if}
-							{#if quote.plan.warnings.includes('sheet-quality-unverified')}<p>
+							{#if quote.plan?.warnings.includes('sheet-quality-unverified')}<p>
 									{t('stateGeneration.sheetWarning')}
 								</p>{/if}
 						</div>
@@ -719,7 +753,7 @@
 			{#if !editing}
 				<span>{t('stateCapture.noCredits')}</span>
 			{:else if quote}
-				<strong>{stateCostText(quote.plan.cost)}</strong>
+				<strong>{stateCostText(quote.cost)}</strong>
 			{:else if pricing}
 				<span>{t('stateGeneration.quoting')}</span>
 			{:else}
@@ -743,7 +777,7 @@
 					class="bu-btn"
 					data-variant="primary"
 					type="button"
-					disabled={!!busy || !formReady || !quote}
+					disabled={!!busy || ui.waitingForTab || !formReady || !quote}
 					data-trail="stateCapture.generate"
 					onclick={generate}>{t('stateGeneration.generate')}</button
 				>

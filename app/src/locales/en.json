@@ -2006,7 +2006,6 @@
 			"empty": "No fields"
 		},
 		"plan": {
-			"dependent": "Payload unavailable until the preceding result is ready. Actual sent data is shown when available.",
 			"selectedSeed": "A fresh seed is selected when you run this action.",
 			"knownSelectedSeed": "Known fields only. {seed}",
 			"proPrice": "Pro has no price quote: about {range} gens at {size} px, estimated from receipts of {firstGens} gens at {firstSize} px and {secondGens} gens at {secondSize} px.",
@@ -2023,10 +2022,6 @@
 			"downloadZip": "Download character ZIP",
 			"downloadZipNote": "Requires a valid character UUID or PixelLab creator link. Public download without an account token; no generations. The ZIP is inspected and saved locally.",
 			"createBase": "Create base character",
-			"registerPadded": "Register padded standing views",
-			"registerPaddedNote": "Known fields only. {dependent} Adds all eight original standing views as reference_image and direction_images, padded to {frame} px without rescaling.",
-			"readSkeletons": "Read standing skeletons",
-			"readSkeletonsNote": "Character ID comes from registration. Cached when available. Missing standing joints conditionally add POST /estimate-skeleton at 0.1 gen per uncached standing image. Idle, walk and other moves are added later from Moves.",
 			"dressFrozen": {
 				"one": "Dress frozen frames · {count} frame",
 				"other": "Dress frozen frames · {count} frames"
@@ -2359,7 +2354,7 @@
 		"appearanceSaveHelp": "This guides new moves. Include existing hair and clothes. Saving a change is free.",
 		"saveDescription": "Save description",
 		"descriptionSaved": "Description saved. New moves use it.",
-		"estimate": "{frames} body frames to check before registration.",
+		"estimate": "Joint checks before registration · {frames}",
 		"willSkip": "{moves} will be skipped: each has an empty frame, so nothing is spent on it. Fix those frames or make the moves again to animate items on them.",
 		"busyElsewhere": "Finish the other character operation before starting setup.",
 		"resumeRigSetup": "Resume rig setup",
@@ -2404,7 +2399,6 @@
 			"creationIdentityBelongsAnother": "This creation identity belongs to another saved character. Start a new character to keep both.",
 			"creationAttemptSavedFingerprint": "This creation attempt has no saved fingerprint.",
 			"creationAttemptInvalidProject": "This creation attempt has an invalid project identity. Start a new character.",
-			"pixellabDidReturnCharacter": "PixelLab did not return a character ID",
 			"reviewedJointCheckHashes": "The reviewed joint-check hashes are invalid. Review the body frames and cost again.",
 			"jointCheckRecoveryIntent": "The joint-check recovery intent is invalid.",
 			"bodyColorRepairIntent": "The body color-repair intent is invalid.",
@@ -2507,7 +2501,6 @@
 		},
 		"steps": {
 			"draw": "Drawing your character",
-			"rest": "Setting up the skeleton",
 			"save": "Checking and saving"
 		},
 		"moveSteps": {
@@ -2681,10 +2674,11 @@
 			"feature": "Character generation",
 			"saved": "Saved on this device.",
 			"startDressing": "Start dressing up",
+			"openCharacter": "Open character",
 			"retryLabel": "Create character again",
 			"editSetup": "Edit setup…",
 			"estimated": "Estimated {gens}",
-			"costTitle": "The standing views in every direction; add idle, walk and other moves afterward. A missing standing joint may cost a little more",
+			"costTitle": "Draws the standing views.",
 			"create": "Create character",
 			"createAnyway": "Create anyway",
 			"describeFirst": "Describe your character first"
@@ -2820,7 +2814,7 @@
 			"kept": "Existing body views are kept if a check still fails."
 		},
 		"demo": "Moves are added to your own character.",
-		"startingJointChecks": "Includes finding joints on the starting pose.",
+		"startingJointChecks": "Includes up to {gens} gens for starting joints.",
 		"squareFrame": "Move generation needs a square frame.",
 		"redraw": "Redraw {move}",
 		"itemsTitle": "Adding items to {move}",
@@ -2909,7 +2903,7 @@
 	"itemRoute": {
 		"errors": {
 			"noStandingMove": "No complete standing move was found. Import standing views or set up the character with a one-frame standing reference before making an item. No generations were requested.",
-			"skeletonUnavailable": "Skeleton posing is not available for this item on this character. Choose Automatic.",
+			"skeletonUnavailable": "Skeleton posing is not available for this item on this character. Choose Direct edit.",
 			"repairGridBounds": "This repair grid must fit PixelLab’s 32–512 px canvas bounds. Choose a shorter move.",
 			"automaticRepairUnavailable": "Automatic equipment repair is unavailable. {reason} Existing artwork was kept; manual review is needed.",
 			"redrawTooLarge": "This facing is too large to redraw in one request. Choose Repair item.",
@@ -2944,6 +2938,11 @@
 		}
 	},
 	"newItem": {
+		"drawing": "Fit method",
+		"direct": "Direct edit",
+		"skeleton": "Skeleton fit",
+		"jointChecks": "Includes {gens} gens to find missing joints.",
+		"jointsUnavailable": "The standing joints could not be found. Choose Direct edit to make the item.",
 		"footNote": "About {minutes} min. You can keep working.",
 		"makeLabel": "Make item",
 		"make": "Make",
@@ -2951,7 +2950,6 @@
 		"demo": "Items are drawn for your own character. Create one, or make an editable copy of the demo body to add items to it.",
 		"copyDemo": "Copy the demo body",
 		"feature": "Equipment generation",
-		"needsSetup": "Pose setup lets you fit gear using joints and make oversize weapons.",
 		"poseIssues": "Some measured joints look unusual. The item will follow them, so check these frames after it is made:",
 		"standingFirst": "Make the standing design first. Generate this item for individual moves from its details after you like the result.",
 		"where": "Where does it go?",
@@ -2985,7 +2983,6 @@
 			"ash": "ash",
 			"ink": "ink"
 		},
-		"routeLabel": "chroma mannequin + skeleton-posed keyframe / edit-animation-v2",
 		"referenceHint": "Show the item by itself."
 	},
 	"workspaceCopy": {
@@ -3039,6 +3036,7 @@
 		"titleOf": "Edited copy of {name}"
 	},
 	"stateGeneration": {
+		"ridingJointChecks": "Includes {gens} gens for joint checks in {directions}.",
 		"continueIntro": "You can finish the views that were never sent. Completed views will be kept.",
 		"continueAccount": "Reconnect with the original PixelLab key to continue this state.",
 		"continueViews": "Views kept: {kept}. Views to generate: {remaining}.",
@@ -3361,12 +3359,10 @@
 	},
 	"createReview": {
 		"resume": "Continue with paid results",
-		"register": "Register the drawn views again",
-		"registerDetail": "Keeps the paid drawing and buys one new registration of the same views.",
 		"lift": "Raise to fit",
-		"liftDetail": "Keeps the paid drawing, raises every view {px} px in its {size} px frame and buys one new registration of the same views.",
+		"liftDetail": "Raises all views {px} px in their {size} px frame.",
 		"largerFrame": "Use a {size} px frame",
-		"largerFrameDetail": "Keeps the paid drawing, places the same views in a {size} px frame and buys one new registration. Moves and items made later in a larger frame may cost more."
+		"largerFrameDetail": "Places the same artwork in a {size} px frame. Future moves and items may cost more."
 	},
 	"adjustFrame": {
 		"title": "Adjust frame",
@@ -3461,7 +3457,7 @@
 		},
 		"details": "Details",
 		"breakdownNote": "Each part below is its full price from scratch, retries included. The total above is what was spent plus what is still to go, so the parts can add up to more.",
-		"setup": "Character setup",
+		"setup": "Character artwork",
 		"setupRecorded": "Recorded setup spend",
 		"setupNote": "{frame} px frame · {drawn} drawn views",
 		"moveCount": {

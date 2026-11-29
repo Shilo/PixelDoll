@@ -2942,6 +2942,34 @@ describe('move queue', () => {
 		}
 	});
 
+	test('a State waits in its own form and cannot submit from the follower tab', async () => {
+		const s = await import('../../src/studio/state.svelte.ts');
+		const { queue } = await import('../../src/lib/pixellab/queue.ts');
+		const run = vi.fn(async () => 'started');
+		queue.role = 'follower';
+		vi.useFakeTimers();
+		try {
+			s.ui.sheet = 'stateCapture';
+			s.withStateHandoff(run);
+			await expect(s.withPaidStateOwnership(run)).rejects.toMatchObject({
+				translation: { key: 'stateGeneration.changed' }
+			});
+			await vi.advanceTimersByTimeAsync(1600);
+			expect(s.ui.sheet).toBe('stateCapture');
+			expect(mocks.handoff).toHaveBeenLastCalledWith(true);
+			s.ui.sheet = null;
+			expect(mocks.handoff).toHaveBeenLastCalledWith(false);
+			queue.role = 'leader';
+			s.startupResumed();
+			expect(run).not.toHaveBeenCalled();
+			await expect(s.withPaidStateOwnership(run)).resolves.toBe('started');
+			expect(run).toHaveBeenCalledOnce();
+		} finally {
+			queue.role = 'leader';
+			vi.useRealTimers();
+		}
+	});
+
 	test('a tab that leads before its drafts loaded runs a waiting click only after the startup resumes', async () => {
 		const records = storage();
 		mocks.create.mockReturnValue(new Promise(() => {}));
@@ -3276,7 +3304,14 @@ describe('optional review', () => {
 		});
 		vi.doMock('../../src/studio/itemRoute.ts', () => ({
 			itemRoute: {
-				plan: () => ({ gens: price(), calls: 1, cells: 1, minutes: 1, minimumTier: 1 }),
+				plan: () => ({
+					gens: price(),
+					calls: 1,
+					cells: 1,
+					minutes: 1,
+					minimumTier: 1,
+					jointViews: []
+				}),
 				draft: (
 					ctx: { rec: { id: string } },
 					input: { name: string; slot: string },

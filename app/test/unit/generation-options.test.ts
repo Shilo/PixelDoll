@@ -30,7 +30,7 @@ import { LABELS } from '../../src/lib/rig/poses.ts';
 const four = (['south', 'east', 'north', 'west'] as const).map((id) => ({ id }));
 const spec = { description: 'farmer', name: 'F', size: 48, seed: 7, directions: four };
 
-test('Standard uses the eight-view template draw and keeps V3 registration', () => {
+test('Standard uses only the eight-view template draw', () => {
 	const standard = {
 		...spec,
 		exactPrompt: true,
@@ -52,12 +52,9 @@ test('Standard uses the eight-view template draw and keeps V3 registration', () 
 	});
 	expect(
 		createPlan(standard)
-			.slice(0, 2)
+			.filter((call) => !call.background)
 			.map(({ path, generations }) => [path, generations])
-	).toEqual([
-		['/create-character-with-8-directions', 1],
-		['/create-character-v3', 0.25]
-	]);
+	).toEqual([['/create-character-with-8-directions', 1]]);
 });
 
 test('a default creation sends the same V3 body as before Advanced existed', () => {
@@ -131,7 +128,7 @@ test('character references use the selected model’s documented image field and
 	expect(drawRequest({ ...spec, size: 64, reference, model: 'pro-flash' }, 7).body).toMatchObject({
 		style_image: { image, size: { width: 48, height: 64 } }
 	});
-	expect(estimate({ ...spec, reference }).gens).toBe(1.25);
+	expect(estimate({ ...spec, reference }).gens).toBe(1);
 	expect(JSON.stringify(createPlan({ ...spec, reference }))).not.toContain(reference.base64);
 	await expect(
 		createCharacter({ ...spec, frame: 64, reference: { ...reference, height: 65 } })
@@ -200,18 +197,18 @@ test("Pro's unlabeled views map to PixelLab's direction order; labeled views pas
 
 test('Pro Flash estimates follow the measured /pro-flash/cost table', () => {
 	const flash = (size: number) => estimate({ directions: four, size, model: 'pro-flash' }).gens;
-	expect(flash(48)).toBe(6.25); // billed 6 + 0.25 registration live (2026-11-12)
-	expect(flash(96)).toBe(7.25);
-	expect(flash(128)).toBe(8.25);
-	expect(flash(200)).toBe(11.25);
-	expect(flash(256)).toBe(17.25);
-	expect(estimate({ directions: four, size: 48 }).gens).toBe(2.25);
+	expect(flash(48)).toBe(6); // billed 6 + 0.25 registration live (2026-11-12)
+	expect(flash(96)).toBe(7);
+	expect(flash(128)).toBe(8);
+	expect(flash(200)).toBe(11);
+	expect(flash(256)).toBe(17);
+	expect(estimate({ directions: four, size: 48 }).gens).toBe(2);
 	// Pro: billed 10 gens at 48 px and 25 at 128 px (live 2026-11-13); other sizes disclose a range up to a safe bound.
 	const pro = (size: number) => estimate({ directions: four, size, model: 'pro' });
-	expect(pro(48)).toMatchObject({ gens: 10.25, maxGens: 10.65 });
-	expect(pro(128)).toMatchObject({ gens: 25.25, maxGens: 25.65 });
-	expect(pro(96)).toMatchObject({ gens: 19.25, maxGens: 25.65 });
-	expect(pro(168)).toMatchObject({ gens: 25.25, maxGens: 33.65 });
+	expect(pro(48)).toMatchObject({ gens: 10, maxGens: 10 });
+	expect(pro(128)).toMatchObject({ gens: 25, maxGens: 25 });
+	expect(pro(96)).toMatchObject({ gens: 19, maxGens: 25 });
+	expect(pro(168)).toMatchObject({ gens: 25, maxGens: 33 });
 	// The API preview discloses the same Pro range as the footer, not only its low end.
 	const note = createPlan({ ...spec, size: 96, model: 'pro' })[0].note;
 	expect(note).toContain('about 19–25 gens at 96 px');
@@ -281,8 +278,8 @@ test('the item animation method is honored, previewed and never silently replace
 	expect(itemPlan(ctx, { ...input, method: 'anchor' }).map((c) => c.path)).toContain(
 		'/edit-animation-v2'
 	);
-	// A rig without stored joints cannot pose: an explicit request fails before any plan or spend.
-	ctx.rec.manifest.rig.rest = {};
+	// A registration-only view cannot supply the artwork for the local skeleton fitting route.
+	ctx.rec.manifest.rig.rest!.south!.registrationOnly = true;
 	expect(() => itemRoute.plan(rig, ctx, { ...input, method: 'skel' })).toThrow(
 		'Skeleton posing is not available'
 	);

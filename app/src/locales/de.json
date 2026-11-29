@@ -2006,7 +2006,6 @@
 			"empty": "Keine Felder"
 		},
 		"plan": {
-			"dependent": "Die Anfragedaten sind erst verfügbar, wenn das vorherige Ergebnis bereit ist. Die tatsächlich gesendeten Daten werden angezeigt, sobald sie vorliegen.",
 			"selectedSeed": "Beim Ausführen dieser Aktion wird ein neuer Seed gewählt.",
 			"knownSelectedSeed": "Nur bekannte Felder. {seed}",
 			"proPrice": "Für Pro gibt es keine Preisangabe: ca. {range} Generierungen bei {size} px, geschätzt aus Abrechnungen über {firstGens} Generierungen bei {firstSize} px und {secondGens} Generierungen bei {secondSize} px.",
@@ -2023,10 +2022,6 @@
 			"downloadZip": "Figuren-ZIP herunterladen",
 			"downloadZipNote": "Benötigt eine gültige Figuren-UUID oder einen Link zum PixelLab-Editor. Öffentlicher Download ohne Konto-Token und ohne Generierungen. Das ZIP wird geprüft und lokal gespeichert.",
 			"createBase": "Grundfigur erstellen",
-			"registerPadded": "Standansichten mit Rand registrieren",
-			"registerPaddedNote": "Nur bekannte Felder. {dependent} Fügt alle acht ursprünglichen Standansichten als reference_image und direction_images hinzu, auf {frame} px aufgefüllt und ohne Skalierung.",
-			"readSkeletons": "Skelette der Standposen abrufen",
-			"readSkeletonsNote": "Die Figuren-ID stammt aus der Registrierung. Zwischengespeicherte Daten werden wiederverwendet. Bei fehlenden Gelenken wird bei Bedarf POST /estimate-skeleton ausgeführt, für 0,1 Generierungen pro nicht zwischengespeichertem Standbild. Idle, Gehen und weitere Animationen kannst du später unter „Animationen“ hinzufügen.",
 			"dressFrozen": {
 				"one": "Fixierte Frames ausstatten · {count} Frame",
 				"other": "Fixierte Frames ausstatten · {count} Frames"
@@ -2359,7 +2354,7 @@
 		"appearanceSaveHelp": "Daran orientieren sich neue Animationen. Beschreibe auch vorhandene Haare und Kleidung. Änderungen zu speichern ist kostenlos.",
 		"saveDescription": "Beschreibung speichern",
 		"descriptionSaved": "Beschreibung gespeichert. Neue Animationen verwenden sie.",
-		"estimate": "{frames} Körperframes vor der Registrierung prüfen.",
+		"estimate": "Gelenkprüfungen vor der Registrierung · {frames}",
 		"willSkip": "{moves} wird übersprungen: Jede hat einen leeren Frame, daher wird dafür nichts ausgegeben. Korrigiere diese Frames oder erstelle die Bewegungen erneut, um Gegenstände darauf zu animieren.",
 		"busyElsewhere": "Schließe den anderen Figurenvorgang ab, bevor du die Einrichtung startest.",
 		"resumeRigSetup": "Rig-Einrichtung fortsetzen",
@@ -2404,7 +2399,6 @@
 			"creationIdentityBelongsAnother": "Diese Erstellungs-ID gehört zu einer anderen gespeicherten Figur. Erstelle eine neue Figur, um beide zu behalten.",
 			"creationAttemptSavedFingerprint": "Für diesen Erstellungsversuch ist kein Fingerabdruck gespeichert.",
 			"creationAttemptInvalidProject": "Dieser Erstellungsversuch hat eine ungültige Projekt-ID. Erstelle eine neue Figur.",
-			"pixellabDidReturnCharacter": "PixelLab hat keine Figuren-ID zurückgegeben",
 			"reviewedJointCheckHashes": "Die Hashes der geprüften Gelenkprüfungen sind ungültig. Prüfe die Grundkörperframes und Kosten erneut.",
 			"jointCheckRecoveryIntent": "Die Anforderung zur Wiederherstellung der Gelenkprüfung ist ungültig.",
 			"bodyColorRepairIntent": "Die Anforderung zur Farbkorrektur am Grundkörper ist ungültig.",
@@ -2507,7 +2501,6 @@
 		},
 		"steps": {
 			"draw": "Deine Figur wird gezeichnet",
-			"rest": "Das Skelett wird eingerichtet",
 			"save": "Wird geprüft und gespeichert"
 		},
 		"moveSteps": {
@@ -2681,10 +2674,11 @@
 			"feature": "Figurengenerierung",
 			"saved": "Auf diesem Gerät gespeichert.",
 			"startDressing": "Figur ausstatten",
+			"openCharacter": "Figur öffnen",
 			"retryLabel": "Figur erneut erstellen",
 			"editSetup": "Setup ändern…",
 			"estimated": "Geschätzt: {gens}",
-			"costTitle": "Enthält die Standansichten in allen Blickrichtungen. Idle, Gehen und weitere Animationen fügst du danach hinzu. Ein fehlendes Gelenk in der Standpose kann etwas mehr kosten",
+			"costTitle": "Zeichnet die Standansichten.",
 			"create": "Figur erstellen",
 			"createAnyway": "Trotzdem erstellen",
 			"describeFirst": "Beschreibe zuerst deine Figur"
@@ -2820,7 +2814,7 @@
 			"kept": "Wenn eine Prüfung weiterhin fehlschlägt, bleiben die bisherigen Ansichten des Grundkörpers erhalten."
 		},
 		"demo": "Animationen werden deiner eigenen Figur hinzugefügt.",
-		"startingJointChecks": "Der Preis enthält die Gelenkprüfung der Startpose.",
+		"startingJointChecks": "Enthält bis zu {gens} Gens für die Gelenke der Startpose.",
 		"squareFrame": "Animationen brauchen einen quadratischen Frame.",
 		"redraw": "{move} neu zeichnen",
 		"itemsTitle": "Gegenstände für {move} hinzufügen",
@@ -2909,7 +2903,7 @@
 	"itemRoute": {
 		"errors": {
 			"noStandingMove": "Es wurde keine vollständige Standanimation gefunden. Importiere Standansichten oder richte die Figur mit einem einzelnen Standframe als Referenz ein, bevor du einen Gegenstand erstellst. Es wurden keine Generierungen angefordert.",
-			"skeletonUnavailable": "Posen per Skelett sind für diesen Gegenstand auf dieser Figur nicht verfügbar. Wähle „Automatisch“.",
+			"skeletonUnavailable": "Dieser Gegenstand lässt sich bei dieser Figur nicht mit Skelett anpassen. Wähle „Direkt bearbeiten“.",
 			"repairGridBounds": "Dieses Reparaturraster muss in die Zeichenflächengrenzen von 32–512 px von PixelLab passen. Wähle eine kürzere Animation.",
 			"automaticRepairUnavailable": "Die automatische Reparatur der Ausrüstung ist nicht verfügbar. {reason} Die vorhandenen Grafiken wurden beibehalten und müssen manuell geprüft werden.",
 			"redrawTooLarge": "Diese Blickrichtung ist zu groß, um sie in einer Anfrage neu zu zeichnen. Wähle Gegenstand reparieren.",
@@ -2944,6 +2938,11 @@
 		}
 	},
 	"newItem": {
+		"drawing": "Anpassungsmethode",
+		"direct": "Direkt bearbeiten",
+		"skeleton": "Mit Skelett anpassen",
+		"jointChecks": "Enthält {gens} Gens zum Ermitteln fehlender Gelenke.",
+		"jointsUnavailable": "Die Gelenke der Standpose konnten nicht gefunden werden. Wähle „Direkt bearbeiten“.",
 		"footNote": "Ca. {minutes} Min. Du kannst weiterarbeiten.",
 		"makeLabel": "Gegenstand erstellen",
 		"make": "Erstellen",
@@ -2951,7 +2950,6 @@
 		"demo": "Gegenstände werden für deine eigene Figur gezeichnet. Erstelle eine Figur oder eine bearbeitbare Kopie des Demo-Grundkörpers, um Gegenstände hinzuzufügen.",
 		"copyDemo": "Demo-Grundkörper kopieren",
 		"feature": "Ausrüstung generieren",
-		"needsSetup": "Mit einem Pose-Rig kannst du Ausrüstung mithilfe von Gelenken anpassen und übergroße Waffen erstellen.",
 		"poseIssues": "Einige gemessene Gelenke wirken ungewöhnlich. Der Gegenstand folgt ihnen, prüfe diese Frames also nach dem Erstellen:",
 		"standingFirst": "Erstelle zuerst das Design der Standpose. Wenn dir das Ergebnis gefällt, generiere den Gegenstand in seinen Details für einzelne Animationen.",
 		"where": "Wohin gehört er?",
@@ -2985,7 +2983,6 @@
 			"ash": "Aschgrau",
 			"ink": "Tintenschwarz"
 		},
-		"routeLabel": "Chroma-Key-Figur + Keyframe mit Skelettpose / edit-animation-v2",
 		"referenceHint": "Zeige nur den Gegenstand."
 	},
 	"workspaceCopy": {
@@ -3039,6 +3036,7 @@
 		"titleOf": "Bearbeitete Kopie von {name}"
 	},
 	"stateGeneration": {
+		"ridingJointChecks": "Enthält {gens} Gens für Gelenkprüfungen in {directions}.",
 		"continueIntro": "Du kannst die noch nicht gesendeten Ansichten fertigstellen. Fertige Ansichten bleiben erhalten.",
 		"continueAccount": "Verbinde dich erneut mit dem ursprünglichen PixelLab-Schlüssel, um diesen Zustand fortzusetzen.",
 		"continueViews": "Behaltene Ansichten: {kept}. Zu erzeugende Ansichten: {remaining}.",
@@ -3361,12 +3359,10 @@
 	},
 	"createReview": {
 		"resume": "Mit bezahlten Ergebnissen fortfahren",
-		"register": "Gezeichnete Ansichten neu registrieren",
-		"registerDetail": "Behält die bezahlte Zeichnung und kauft eine neue Registrierung derselben Ansichten.",
 		"lift": "Zum Einpassen anheben",
-		"liftDetail": "Behält die bezahlte Zeichnung, hebt jede Ansicht im {size}-px-Frame um {px} px an und kauft eine neue Registrierung derselben Ansichten.",
+		"liftDetail": "Hebt alle Ansichten im {size}-px-Rahmen um {px} px an.",
 		"largerFrame": "{size}-px-Frame verwenden",
-		"largerFrameDetail": "Behält die bezahlte Zeichnung, setzt dieselben Ansichten in einen {size}-px-Frame und kauft eine neue Registrierung. Animationen und Gegenstände, die später in einem größeren Frame entstehen, können mehr kosten."
+		"largerFrameDetail": "Platziert dieselben Bilder in einem {size}-px-Rahmen. Spätere Bewegungen und Gegenstände können mehr kosten."
 	},
 	"adjustFrame": {
 		"title": "Frame anpassen",
@@ -3461,7 +3457,7 @@
 		},
 		"details": "Details",
 		"breakdownNote": "Jeder Teil unten zeigt seinen vollen Preis von Grund auf, Wiederholungen eingeschlossen. Die Summe oben ist das Ausgegebene plus das, was noch fehlt, daher können die Teile zusammen mehr ergeben.",
-		"setup": "Figur einrichten",
+		"setup": "Figurenbilder",
 		"setupRecorded": "Erfasste Einrichtungskosten",
 		"setupNote": "{frame}-px-Frame · {drawn} gezeichnete Ansichten",
 		"moveCount": {

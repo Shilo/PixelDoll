@@ -5,7 +5,14 @@ import { binaryAlpha, makeImg, type Img } from '../image/png.ts';
 import { layerSheet } from '../export/sheets.ts';
 import { cellImg, layerFrame, over, unionFrame, type Frame } from '../compose/compose.ts';
 import { flipH } from '../rig/mirror.ts';
-import { cellHash, DEFAULT_MOVE, type DirectionName, type Sha256 } from '../rig/rig.ts';
+import {
+	cellHash,
+	DEFAULT_MOVE,
+	matchesStanding,
+	type DirectionName,
+	type Rig,
+	type Sha256
+} from '../rig/rig.ts';
 import { LocalizedError } from '../message.ts';
 import { editedHistory, replayable, type FrameEdit, type FrameHistory } from './history.ts';
 import type { CellKey, Item, ItemFrameEdit, Layer, Manifest, Project } from '../store/manifest.ts';
@@ -309,32 +316,37 @@ export function applyPlan(p: Project, plan: FramesPlan, id: string): Item {
 		if (cut) frame.cut.after = cut.after;
 		// The standing view generation poses from is bound to the body's Default frame once it matched it. Each record keeps
 		// the reference it found, so Undo and Restore put it back (bodyRecord); saves move it with the frame's art.
-		const rest = m.rig.rest?.[c.dir]?.image;
 		const main = frame.layers.find((l) => l.id === 'main')?.before ?? null;
-		if (rest && isBase && plan.anim === DEFAULT_MOVE && standingBound(original, c.dir, rest, main))
-			frame.rest = rest;
+		if (isBase && plan.anim === DEFAULT_MOVE && c.cell === 0) {
+			const rest = standingReference(m.rig, original, c.dir, main);
+			if (rest) frame.rest = rest;
+		}
 		entry.frames.push(frame);
 	}
 	item.frameEdits = [...(item.frameEdits ?? []).filter(replayable), entry];
 	return item;
 }
 
-/** Whether the body's Default frame in `dir` is the standing view: it showed that view (`before`), or an earlier import
- *  found it was. */
-export const standingBound = (
+/** The rest reference owned by Standing, including a color-only alias or the view retained through an erase. */
+export function standingReference(
+	rig: Rig,
 	base: Item,
 	dir: DirectionName,
-	rest: Sha256,
 	before: Sha256 | null
-) =>
-	before === rest ||
-	!!base.frameEdits
+): Sha256 | undefined {
+	const rest = rig.rest?.[dir];
+	const standing = rig.animations.find((clip) => clip.id === DEFAULT_MOVE);
+	if (!rest || rest.registrationOnly || !standing) return;
+	if (matchesStanding(rig, standing, dir, before)) return rest.image;
+	if (before) return;
+	const last = base.frameEdits
 		?.filter(replayable)
-		.some(
-			(e) =>
-				e.anim === DEFAULT_MOVE &&
-				e.frames.some((f) => f.dir === dir && f.cell === 0 && f.rest !== undefined)
-		);
+		.filter((edit) => edit.anim === DEFAULT_MOVE)
+		.flatMap((edit) => edit.frames)
+		.findLast((frame) => frame.dir === dir && frame.cell === 0);
+	if (last?.rest === rest.image && last.layers.some((layer) => layer.id === 'main' && !layer.after))
+		return rest.image;
+}
 
 /** Hidden body px that can be written back: none on a mirrored direction, sorted unique indices inside the body cell. */
 const validCutFor = (m: Manifest, dir: DirectionName, cut: number[] | null) =>

@@ -92,12 +92,14 @@ Body output keeps all normalized components, including detached details. Binary-
 
 ### 3.3 Creation: Default first, moves on demand [D26]
 
-`createCharacter` (`studio/create.ts`) makes only the draw (`create-character-v3`), the padded re-import (0.25) and the free
-`GET /characters/{id}` rest keypoints (0.1 `estimate-skeleton` per missing reference), then publishes a rig whose only move is
-`default`: one cell per direction, the rest view itself, `motion: 'imported-rest'`, posed by its rest keypoints. No animation
-or estimate calls run at creation: about 2.25 gens up to a 90 px body (3.25 up to 128 px) and 3–5 minutes. The standing views stream into
-the creator as soon as the draw is normalized (`onViews`). The animation workflow and every PixelLab request body are
-unchanged: skeleton-v3 is deferred for replacement ([review §15–§17](research/generation-pipeline-review-2026-10-25.md)).
+`createCharacter` (`studio/create.ts`) issues one artwork request and validates the normalized views before publishing.
+It saves all eight originals and a one-cell Standing State (`default`) that binds the selected views to those originals.
+The character starts without measured joints or a registration ID. A 48 or 64 px text V3 draw costs an estimated 2 gens.
+
+Direct drawing routes start from the saved pixels. Items with skeleton fitting, Skeleton V3 moves, and Guided Riding
+check the exact source views their route needs. Missing measurements are included in the quote and the shared queue
+reuses their exact receipts. Standalone and local routes remain available before registration. **Set up character…**
+combines work on the saved character and can register the standing views for PixelLab templates.
 
 Each submission has a separate `studio-create:<attempt>` record. Closing the creator leaves the job running and releases
 the sheet's association with it. Characters shows progress inline, Activity handles recovery, and completed characters

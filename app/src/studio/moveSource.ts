@@ -17,14 +17,24 @@ export function moveReferenceView(
 	spec: { startFrom?: MoveSource },
 	direction: DirectionName
 ): RestView | undefined {
-	if (spec.startFrom) return spec.startFrom.views[direction];
+	if (spec.startFrom) {
+		const source = spec.startFrom;
+		const view = source.views[direction];
+		if (!view || source.replacement || hasAll(view.keypoints)) return view;
+		const current = resolveMoveSource(manifest, source, [direction], false);
+		const fitted = current?.views[direction];
+		return current?.geometry === source.geometry && fitted?.image === view.image ? fitted : view;
+	}
 	const { rig, items } = manifest;
 	const rest = rig.rest?.[direction];
 	if (rest && !rest.registrationOnly) return rest;
 	const layers = items.find((item) => item.id === rig.baseItem)?.layers;
 	const image =
 		layers?.length === 1 ? layers[0].cells?.[DEFAULT_MOVE]?.[direction]?.[0] : undefined;
-	return image ? { image, keypoints: [] } : undefined;
+	const standing = rig.animations.find((clip) => clip.id === DEFAULT_MOVE);
+	const source = standing?.sources?.[direction];
+	const points = source?.reference === image ? source?.measured?.[0] : undefined;
+	return image ? { image, keypoints: hasAll(points) ? points! : [] } : undefined;
 }
 
 export function moveStartImages(
@@ -140,5 +150,15 @@ export function moveSourceMatches(
 	const current = source.replacement
 		? savedReplacementSource(manifest, source.clip, directions)
 		: resolveMoveSource(manifest, source, directions, false);
-	return stableStringify(current ?? null) === stableStringify(source);
+	if (!current) return false;
+	if (source.replacement) return stableStringify(current) === stableStringify(source);
+	const approved = { ...source, views: { ...source.views } };
+	for (const direction of directions) {
+		const original = approved.views[direction];
+		const fitted = current.views[direction];
+		// An approval for a missing fit can use joints now saved against the same artwork.
+		if (original && !hasAll(original.keypoints) && fitted?.image === original.image)
+			approved.views[direction] = { ...original, keypoints: fitted.keypoints };
+	}
+	return stableStringify(current) === stableStringify(approved);
 }

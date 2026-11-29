@@ -3823,6 +3823,8 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 		.fill('test-only-not-a-real-key');
 	await connect.getByRole('button', { name: 'Connect', exact: true }).click();
 	await expect(startFrom('Ready stance')).toBeVisible();
+	await expect(moveSheet.getByRole('button', { name: /^Generate / })).toBeEnabled();
+	await expect(moveSheet.getByText(/gens for starting joints/)).toBeVisible();
 	await moveSheet.getByRole('button', { name: 'Check joint fitting cost' }).click();
 	expect(jointPosts()).toBe(beforeJointFit);
 	await moveSheet.getByRole('button', { name: /^Measure joints/ }).click();

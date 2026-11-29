@@ -46,7 +46,7 @@ afterEach(() => vi.restoreAllMocks());
 const points = (i: number): Keypoint[] =>
 	LABELS.map((label, k) => ({ label, x: 0.3 + k * 0.01 + i * 0.001, y: 0.3 + k * 0.02 }));
 
-/** Runs createCharacter offline: draw, re-import and standing joints answer from memory; anything else is a test failure. */
+/** Runs createCharacter offline: only the draw answers from memory; anything else is a test failure. */
 async function create(spec: CreateSpec) {
 	const view = (i: number) => {
 		const im = makeImg(spec.size, spec.size);
@@ -67,12 +67,6 @@ async function create(spec: CreateSpec) {
 					] as const
 			)
 		)
-	);
-	const refs = Object.fromEntries(
-		DIRECTIONS.map((d, i) => [
-			d,
-			{ keypoints: Object.fromEntries(points(i).map(({ label, x, y }) => [label, { x, y }])) }
-		])
 	);
 	vi.spyOn(db, 'get').mockResolvedValue(undefined);
 	vi.spyOn(db, 'getBlob').mockImplementation(async (sha) => pngs.get(sha as DirectionName));
@@ -99,10 +93,6 @@ async function create(spec: CreateSpec) {
 			!(req.body as { reference_image?: unknown }).reference_image
 		)
 			return done(req, { jobs: [{ results: DIRECTIONS.map((label) => ({ label, sha: label })) }] });
-		if (req.path === '/create-character-v3')
-			return done(req, { response: { character_id: 'managed' } });
-		if (req.path === '/characters/managed')
-			return done(req, { response: { skeletons: { '2d_references': refs } } });
 		throw new Error(`Creation must not send ${req.path}`);
 	});
 	const views: { id: DirectionName; img: Img }[][] = [];
@@ -135,8 +125,8 @@ test('creation publishes a Default-only rig that items, moves, exports and live 
 		directions: TOP_DOWN_4,
 		projectId: 'rig-default-first'
 	});
-	// two v3 creates and one free skeleton read: no animation, motion or estimate calls
-	expect(paths).toEqual(['/create-character-v3', '/create-character-v3', '/characters/managed']);
+	// Creation saves the artwork before any joints are needed.
+	expect(paths).toEqual(['/create-character-v3']);
 	const rig = rec.manifest.rig,
 		base = rec.manifest.items[0].layers[0];
 	expect(rig.directions).toEqual([
@@ -154,7 +144,7 @@ test('creation publishes a Default-only rig that items, moves, exports and live 
 		expect(rig.animations[0].sources![d]).toMatchObject({
 			motion: 'imported-rest',
 			reference: rig.rest![d]!.image,
-			keypoints: [rig.rest![d]!.keypoints]
+			keypoints: []
 		});
 		expect(base.cells!.default![d]).toEqual([rig.rest![d]!.image]); // the cell is the standing view itself, so dressed views fit it
 	}
@@ -170,16 +160,18 @@ test('creation publishes a Default-only rig that items, moves, exports and live 
 			) as Record<string, Sha256>
 		)
 	).toEqual([]);
-	expect(Object.keys(rec.skeletons!).sort()).toEqual(cellKeys(rig).sort());
-	expect(rigReady(rec)).toBe(true);
+	expect(rec.skeletons).toBeUndefined();
+	expect(rec.character?.id).toBe('');
+	expect(rigReady(rec)).toBe(false);
+	expect(Object.keys(rig.rest!)).toHaveLength(8);
 	// an item is dressed only: Default reuses the dressed standing view, nothing to pose yet
 	const plan = planItem(rig, {
 		...coverage({ rec } as RigCtx),
-		method: 'skel',
+		method: 'anchor',
 		key: 'green',
 		slot: 'back'
 	});
-	expect(plan.map((c) => c.kind)).toEqual(['dress']);
+	expect(plan.map((c) => c.kind)).toEqual(['edit']);
 	// live modes and Preview show the Default move while idle and walk are missing
 	const a = buildPresentation(project);
 	expect(resolveLive(a, { velocity: { x: 0, y: 0 } })).toMatchObject({
@@ -206,7 +198,7 @@ test('creation publishes a Default-only rig that items, moves, exports and live 
 	expect(exported.entries.some((e) => e.name.includes('default'))).toBe(true);
 });
 
-test('the Idle and Walk presets keep their request counts and estimates', async () => {
+test('the Idle and Walk presets can start from unmeasured artwork', async () => {
 	const { rec } = await create({
 		name: 'Default',
 		description: 'body',
@@ -216,18 +208,36 @@ test('the Idle and Walk presets keep their request counts and estimates', async 
 		projectId: 'rig-default-moves'
 	});
 	const specs: MoveSpec[] = [
-		{ id: 'idle', action: 'idle', frames: 8, items: [], seed: 7, poseStyle: 'visible-side-v1' },
-		{ id: 'walk', action: 'walk', frames: 8, items: [], seed: 7, poseStyle: 'visible-side-v1' }
+		{
+			id: 'idle',
+			motionSource: 'standalone',
+			action: 'idle',
+			frames: 8,
+			items: [],
+			seed: 7,
+			poseStyle: 'visible-side-v1'
+		},
+		{
+			id: 'walk',
+			motionSource: 'standalone',
+			action: 'walk',
+			frames: 8,
+			items: [],
+			seed: 7,
+			poseStyle: 'visible-side-v1'
+		}
 	];
-	// Creation + idle + walk = the pre-Default-first creation estimate (35.25 gens for Top-down 4).
+	// Both quotes include starting joints until a Move saves them.
 	expect(
 		estimate({ size: 48, directions: TOP_DOWN_4 }).gens +
 			specs.reduce((n, s) => n + moveEstimate(rec.manifest, s).gens, 0)
-	).toBeCloseTo(35.25);
+	).toBeCloseTo(30.8);
 	const calls = specs.flatMap((s) => movePlan(rec, s));
 	expect(calls.filter((c) => c.path === '/animate-with-skeleton-v3')).toHaveLength(3 * 2);
-	expect(calls.filter((c) => c.path === '/characters/animations')).toHaveLength(3);
-	expect(calls.filter((c) => c.path === '/estimate-skeleton')).toHaveLength(3 * (4 + 8 + 8));
+	expect(calls.filter((c) => c.path === '/characters/animations')).toHaveLength(0);
+	expect(calls.filter((c) => c.path === '/estimate-skeleton')).toHaveLength(
+		3 * (1 + 1 + 8 + 8 + 8)
+	);
 	expect(
 		calls
 			.filter((c) => c.path === '/animate-with-skeleton-v3')
@@ -250,6 +260,7 @@ test('an item saved before idle and walk existed gets items-only poses for exact
 	});
 	const m = rec.manifest,
 		dirs = m.rig.directions.filter((d) => !d.mirrorOf).map((d) => d.id);
+	for (const dir of dirs) m.rig.rest![dir]!.keypoints = points(0);
 	const cells = (n: number) =>
 		Object.fromEntries(dirs.map((d) => [d, Array.from({ length: n }, () => 'x' as Sha256)]));
 	m.rig.animations.push({
@@ -306,14 +317,14 @@ test('an item saved before idle and walk existed gets items-only poses for exact
 	cape.coverage = [...covered('default', 1), ...covered('walk', 8)];
 	expect(missingItemMoves(m, 'cape', 'anchor', 9)).toEqual([]);
 	expect(missingItemMoves(m, 'no-such-item', 'anchor', 9)).toEqual([]);
-	// Without stored keypoints, the saved rest design can still be redrawn on the existing frames.
+	// Skeleton-fitted equipment can quote checks for the missing target poses.
 	cape.layers[0].cells = { default: cells(1) } as never;
 	cape.coverage = covered('default', 1);
 	for (const src of Object.values(m.rig.animations.find((a) => a.id === 'walk')!.sources!))
 		src!.keypoints = [];
-	expect(missingItemMoves(m, 'cape', 'skeleton', 9)).toMatchObject([
-		{ id: 'walk', dirs: dirs.slice(1), itemMethod: 'anchor' }
-	]);
+	expect(missingItemMoves(m, 'cape', 'skeleton', 9)).toMatchObject(
+		dirs.slice(1).map((dir) => ({ id: 'walk', dirs: [dir], measureItemJoints: true }))
+	);
 });
 
 test('Standing and its saved key are reserved move names', () => {

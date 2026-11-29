@@ -1,6 +1,7 @@
 import { stateBatchScope } from '../lib/pixellab/activity.ts';
 import type { Message } from '../lib/message.ts';
 import { live, managedStateSubmitChildId, type JobRec } from '../lib/pixellab/queue.ts';
+import type { StoredProject } from '../lib/store/project.ts';
 import type { StateAttempt } from './stateGeneration.ts';
 
 type RecoveryAttempt = {
@@ -68,6 +69,37 @@ export function stateContinuationBatches(attempt: ContinuableAttempt, ledger: re
 	return batches?.missing.length && batches.missing.every((index) => unqueued.includes(index))
 		? { records: batches.records, missing: batches.missing }
 		: null;
+}
+
+/** Consume the unsent marker only in the transaction that inserts the batch's durable request. */
+export function claimStateBatch(
+	project: StoredProject,
+	attempt: StateAttempt,
+	index: number,
+	ledger: readonly JobRec[],
+	candidate: JobRec,
+	continuing: boolean,
+	changed: () => Error
+): StoredProject {
+	const pending = project.stateGenerations?.[attempt.token];
+	const continuation = pending?.continuation;
+	const scope = stateBatchScope(attempt.token, index);
+	// A receipt in another scope cannot represent this batch in recovery, even if its request is identical.
+	if (
+		!pending ||
+		pending.sourceVersion !== attempt.sourceVersion ||
+		pending.plan.endpoint !== candidate.endpoint ||
+		candidate.activityScope !== scope ||
+		!continuation?.unqueued.includes(index) ||
+		(project.character?.id || undefined) !== continuation.parentId ||
+		ledger.some(
+			(job) => job.activityScope === scope || job.requestHash === candidate.requestHash
+		) ||
+		(continuing && !stateContinuationBatches(pending, ledger)?.missing.includes(index))
+	)
+		throw changed();
+	continuation.unqueued = continuation.unqueued.filter((batch) => batch !== index);
+	return project;
 }
 
 /** What can be reviewed for free once nothing runs: every settled record, in planned order, with at least one finished

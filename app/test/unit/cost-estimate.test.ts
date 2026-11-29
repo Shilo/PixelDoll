@@ -217,7 +217,7 @@ describe('cost estimate', () => {
 		};
 		const r = characterCost(c, inputs);
 		expect(r.setup.gens).toBeCloseTo(estimate({ directions: EIGHT, size: 64 }).maxGens);
-		expect(r.setup.gens).toBeCloseTo(2.75);
+		expect(r.setup.gens).toBeCloseTo(2);
 		expect(r.moves.gens).toBeCloseTo(
 			names.reduce(
 				(n, id) =>
@@ -235,11 +235,11 @@ describe('cost estimate', () => {
 		expect(r.moves.gens).toBeCloseTo(114);
 		expect(r.item(0).gens).toBeCloseTo(10 + 6 * 5 * 3);
 		expect(r.item(8).gens).toBeCloseTo(20 + 3 * 5 * 3);
-		expect(r.total).toBeCloseTo(1046.75);
+		expect(r.total).toBeCloseTo(1046);
 		// Two extra attempts on every paid step.
-		expect(characterCost(c, { ...inputs, retries: 2 }).total).toBeCloseTo(3140.25);
-		expect(usdOf(3140.25, planRate(2))).toBeCloseTo(15.0732);
-		expect(usdOf(3140.25, planRate(2), 'low')).toBeCloseTo(13.8171);
+		expect(characterCost(c, { ...inputs, retries: 2 }).total).toBeCloseTo(3138);
+		expect(usdOf(3138, planRate(2))).toBeCloseTo(15.0624);
+		expect(usdOf(3138, planRate(2), 'low')).toBeCloseTo(13.8072);
 	});
 
 	test('re-prices a saved template move as its template and a saved authored move as authored', () => {
@@ -681,9 +681,12 @@ describe('cost estimate', () => {
 		expect(r.setup.toGo).toBe(0);
 		// Idle: an authored Skeleton V3 render plus eight output joint checks and one starting check per drawn view.
 		expect(r.moves.toGo).toBeCloseTo(3 * (poseCallGens(8) + 9 * 0.1));
-		// Without standing joints, a remade item uses a design call and an anchored call per move and drawn view.
+		// Worn gear uses anchored changes, while the held sword prices the checks on its saved target frames.
 		for (let i = 0; i < c.items.length; i++)
-			expect(r.item(i)).toMatchObject({ remake: true, toGo: 10 + 3 * 3 * 10 });
+			expect(r.item(i)).toMatchObject({
+				remake: true,
+				toGo: c.items[i].item.slot === 'main_hand' ? 104.2 : 100
+			});
 	});
 
 	test('a demo copy keeps its free baseline after paid work', () => {

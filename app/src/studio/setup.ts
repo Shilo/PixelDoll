@@ -8,14 +8,19 @@ import {
 	run,
 	type Progress
 } from './create.ts';
-import { attachImportedRig, rigReady, setupPlan, type SetupPlan } from '../lib/rig/setup.ts';
+import {
+	attachImportedRig,
+	rigReady,
+	setupPlan,
+	setupStandingAlias,
+	type SetupPlan
+} from '../lib/rig/setup.ts';
 import {
 	DEFAULT_MOVE,
 	DIRECTIONS,
 	cellHash,
 	rigArtworkVersion,
-	type Keypoint,
-	type Sha256
+	type Keypoint
 } from '../lib/rig/rig.ts';
 import { retainMoveChoices } from '../lib/store/identity.ts';
 import { skeletonInput } from '../lib/rig/estimate.ts';
@@ -148,13 +153,15 @@ async function setupRemainingGens(project: Project, plan: SetupPlan, spec: Setup
 async function requiredSetupHashes(project: Project, plan: SetupPlan): Promise<Set<string>> {
 	const { items, rig } = project.manifest;
 	const layer = items.find((i) => i.id === rig.baseItem)?.layers[0];
+	const standing = rig.animations.find(({ id }) => id === plan.restAnim);
 	const rows = rig.directions.flatMap(({ id, mirrorOf }) => {
 		if (mirrorOf) return [];
 		const cells = layer?.cells?.[plan.restAnim]?.[id] ?? [];
-		return (plan.restAnim === DEFAULT_MOVE ? cells : cells.slice(0, 1)).filter(Boolean) as Sha256[];
+		const alias = standing && setupStandingAlias(project, standing, id, cells[0]);
+		return alias ? [alias] : plan.restAnim === DEFAULT_MOVE ? cells : cells.slice(0, 1);
 	});
 	const views = await Promise.all(Object.values(plan.rest).map((image) => cellHash(image!)));
-	return new Set([...views, ...rows]);
+	return new Set([...views, ...rows.filter((hash) => hash != null)]);
 }
 
 /** An alternate must remove the failed image from both registration and the required anchor frames. */
@@ -255,11 +262,8 @@ async function reconnect(
 	const { id, record } = await register(saved, plan, spec, progress);
 	progress({ step: 'check', done: 0, total: 1, recIds: [] });
 	await db.updateCharacter(spec.projectId, new Map(), (current: StoredProject | undefined) => {
-		if (!current || current.manifest.rig.baseHash !== spec.baseHash)
-			throw new LocalizedError(
-				'The character changed during setup. Its current work has been kept.',
-				'setup.errors.characterChanged'
-			);
+		if (current && setupPublished(current, spec)) return current;
+		assertSetupUnchanged(current, saved.rec);
 		const rig = current.manifest.rig;
 		rig.template = 'mannequin';
 		delete rig.artOffset;
@@ -268,6 +272,25 @@ async function reconnect(
 		current.savedAt = new Date().toISOString();
 		return current;
 	});
+}
+
+function setupPublished(rec: StoredProject, spec: SetupSpec) {
+	return !!spec.activityScope && rec.setupReceipt === spec.activityScope;
+}
+
+function assertSetupUnchanged(
+	current: StoredProject | undefined,
+	initial: StoredProject
+): asserts current is StoredProject {
+	if (
+		!current ||
+		rigArtworkVersion(current.manifest.rig, current.character) !==
+			rigArtworkVersion(initial.manifest.rig, initial.character)
+	)
+		throw new LocalizedError(
+			'The character changed during setup. Its current work has been kept.',
+			'setup.errors.characterChanged'
+		);
 }
 
 function publishRegistration(
@@ -289,7 +312,7 @@ export async function setupCharacter(
 ): Promise<void> {
 	const saved = await loadProject(spec.projectId),
 		{ rec, project } = saved;
-	if (spec.activityScope && rec.setupReceipt === spec.activityScope) return;
+	if (setupPublished(rec, spec)) return;
 	if (!spec.looks.trim())
 		throw new LocalizedError(
 			'Describe the character’s existing appearance first.',
@@ -400,15 +423,8 @@ export async function setupCharacter(
 			);
 		}
 	await db.updateCharacter(spec.projectId, blobs, (current: StoredProject | undefined) => {
-		if (
-			!current ||
-			rigArtworkVersion(current.manifest.rig, current.character) !==
-				rigArtworkVersion(rec.manifest.rig, rec.character)
-		)
-			throw new LocalizedError(
-				'The character changed during setup. Its current work has been kept.',
-				'setup.errors.characterChanged'
-			);
+		if (current && setupPublished(current, spec)) return current;
+		assertSetupUnchanged(current, rec);
 		retainMoveChoices(result.manifest.rig, current.manifest.rig);
 		current.manifest.rig = result.manifest.rig;
 		current.manifest.items.find((i) => i.id === current.manifest.rig.baseItem)!.provenance =

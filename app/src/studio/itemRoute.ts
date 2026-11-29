@@ -29,6 +29,7 @@ import {
 import type { Item, Rig } from '../lib/store/manifest.ts';
 import { DEFAULT_MOVE, matchesStanding } from '../lib/rig/rig.ts';
 import { LocalizedError } from '../lib/message.ts';
+import { standingItemJointSources } from './itemJointFit.ts';
 
 export interface NewItemInput {
 	reference?: ImageReference;
@@ -51,6 +52,8 @@ export interface ItemRoute {
 		calls: number;
 		cells: number;
 		gens: number;
+		method: Method;
+		jointViews: NonNullable<ReturnType<typeof standingItemJointSources>>;
 		minutes: number;
 		minimumTier: number;
 		cell?: number;
@@ -96,14 +99,17 @@ export function standingCoverage(
 			available.dirs.length &&
 			available.clipDirs![a.id].length === available.dirs.length
 	);
-	const hasRest = available.dirs.some((d) => !!rig.rest?.[d]?.image);
-	const matching = hasRest
-		? candidates.filter((a) =>
-				available.dirs.every((d) => matchesStanding(rig, a, d, base.cells?.[a.id]?.[d]?.[0]))
-			)
-		: candidates;
+	const hasRest = available.dirs.every((d) => rig.rest?.[d] && !rig.rest[d]?.registrationOnly);
+	const matching = candidates.filter((a) =>
+		available.dirs.every((d) => {
+			const rest = rig.rest?.[d];
+			return (
+				!rest || rest.registrationOnly || matchesStanding(rig, a, d, base.cells?.[a.id]?.[d]?.[0])
+			);
+		})
+	);
 	const standing =
-		matching.find((a) => a.id === DEFAULT_MOVE) ??
+		candidates.find((a) => a.id === DEFAULT_MOVE) ??
 		(hasRest || matching.length === 1 ? matching[0] : undefined);
 	if (!standing)
 		throw new LocalizedError(
@@ -112,7 +118,9 @@ export function standingCoverage(
 		);
 	const anims = [
 		standing.id,
-		...(hasRest ? matching.filter((a) => a !== standing).map((a) => a.id) : [])
+		...(hasRest && matching.includes(standing)
+			? matching.filter((a) => a !== standing).map((a) => a.id)
+			: [])
 	];
 	return {
 		anims,
@@ -131,16 +139,22 @@ export const newItemSpec = (ctx: RigCtx, i: NewItemInput): Omit<ItemSpec, 'id'> 
 	...(i.method ? { method: i.method } : {}),
 	...standingCoverage(ctx)
 });
-/** The animation method a new item will use: the one chosen, else the rig's default. A chosen skeleton posing the rig
- *  cannot do is refused here, before anything is spent, rather than quietly replaced. */
+/** A chosen skeleton fits to the exact standing source. A held item defaults to the padded route where it can fit. */
 export function itemMethod(ctx: RigCtx, s: Omit<ItemSpec, 'id'>): Method {
-	const automatic = s.key === 'none' ? 'anchor' : defaultMethod(ctx, s);
-	if (s.method === 'skel' && automatic !== 'skel')
+	const { rig } = ctx.rec.manifest;
+	const fit =
+		s.key !== 'none' &&
+		s.standing &&
+		standingItemJointSources(ctx.rec.manifest, s.standing, s.dirs);
+	if (s.method === 'skel' && !fit)
 		throw new LocalizedError(
-			'Skeleton posing is not available for this item on this character. Choose Automatic.',
+			'Skeleton posing is not available for this item on this character. Choose Direct edit.',
 			'itemRoute.errors.skeletonUnavailable'
 		);
-	return s.method ?? automatic;
+	if (s.method) return s.method;
+	if (fit && (padOf(specSlot(s), 'skel', rig.cell) || defaultMethod(ctx, s) === 'skel'))
+		return 'skel';
+	return 'anchor';
 }
 
 export const chromaEdit: ItemRoute = {
@@ -160,13 +174,22 @@ export const chromaEdit: ItemRoute = {
 				w: rig.cell.w + 2 * pad,
 				h: rig.cell.h + 2 * pad
 			}),
+			method,
+			jointViews:
+				method === 'skel' ? standingItemJointSources(ctx.rec.manifest, s.standing!, s.dirs)! : [],
 			...(pad ? { cell: rig.cell.w + 2 * pad } : {}),
 			poseIssues: poseFitIssues(rig, p)
 		};
 	},
 	draft: (ctx, input, taken) => {
-		const s = newItemSpec(ctx, input);
-		return newDraft(ctx, { ...s, method: itemMethod(ctx, s) }, taken);
+		const s = newItemSpec(ctx, input),
+			method = itemMethod(ctx, s);
+		if (method === 'skel' && defaultMethod(ctx, s) !== 'skel')
+			throw new LocalizedError(
+				'The standing joints could not be found. Choose Direct edit to make the item.',
+				'newItem.jointsUnavailable'
+			);
+		return newDraft(ctx, { ...s, method }, taken);
 	},
 	run: (d, ctx, hooks) => runItem(d, ctx, hooks),
 	accept: async (d, ctx, res, available) => (await acceptItem(d, ctx, res, available)).item,

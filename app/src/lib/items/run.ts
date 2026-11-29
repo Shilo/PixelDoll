@@ -13,7 +13,7 @@ import {
 	makeImg,
 	type Img
 } from '../image/png.ts';
-import { normalize } from '../rig/normalize.ts';
+import { normalize, opaqueBox } from '../rig/normalize.ts';
 import { sha256, stableStringify } from '../image/hash.ts';
 import { cellHash, cellKey, matchesStanding, rigArtworkVersion, type Sha256 } from '../rig/rig.ts';
 import {
@@ -446,11 +446,14 @@ export function baseCell(ctx: RigCtx, k: string, restView = false): Img {
 /** Keypoints of a base cell (measured) or a rest view (px). */
 const skelOf = (ctx: RigCtx, k: string, restView = false) => {
 	const [a, d] = k.split('/') as [string, DirectionName],
-		rest = ctx.rec.manifest.rig.rest?.[d];
-	return restView
-		? rest && fromApi(rest.keypoints, ctx.rec.manifest.rig.cell)
-		: (ctx.rec.skeletons?.[k] ??
-				(a === 'rest' && rest ? fromApi(rest.keypoints, ctx.rec.manifest.rig.cell) : undefined));
+		rest = ctx.rec.manifest.rig.rest?.[d]?.keypoints;
+	const saved = restView ? undefined : ctx.rec.skeletons?.[k];
+	return (
+		saved ??
+		((restView || a === 'rest') && hasAll(rest)
+			? fromApi(rest!, ctx.rec.manifest.rig.cell)
+			: undefined)
+	);
 };
 type Cuts = Partial<Record<DirectionName, Uint8Array>>;
 /** Round 3 cut options of a cell: dressed keyframes cut on their own, posed frames only inside their keyframe's cut. */
@@ -751,19 +754,9 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 		const cell = { w: rig.cell.w + 2 * pad, h: rig.cell.h + 2 * pad };
 		if (c.reference) frames.push(await blobB64(c.reference.image.slice(7)));
 		else if (c.concept) {
-			if (!d.spec.reference)
-				throw new LocalizedError(
-					'The item reference is missing.',
-					'itemRoute.errors.referenceMissing'
-				);
-			const image = await decodePng(base64ToBytes(d.spec.reference.base64));
-			const prepared = normalize(image, cell.w, cell.h, 128, cell.h);
-			if (prepared.cutPx)
-				throw new LocalizedError(
-					'The item reference does not fit the frame.',
-					'itemRoute.errors.referenceNoFit'
-				);
-			frames.push(bytesToBase64(await encodePngBytes(prepared.img)));
+			frames.push(
+				bytesToBase64(await encodePngBytes(await itemReferenceFrame(d.spec.reference, cell)))
+			);
 		} else if (anchored(k, c.kind)) {
 			// anchor cell: the design call's dressed cell 0 (cross-call design lock, S2; B16: dress chunks too)
 			const a = recOf(d.calls[0].recId);
@@ -781,7 +774,7 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 		for (const key of c.cells) {
 			const im = padImg(inputCell(baseCell(ctx, key, c.kind === 'dress'), route), pad),
 				rest = rig.rest?.[key.split('/')[1] as DirectionName]?.keypoints;
-			if (mark && !rest) throw new Error(`${key}: no rest pose to mark the held hand`);
+			if (mark && !hasAll(rest)) throw new Error(`${key}: no rest pose to mark the held hand`);
 			frames.push(
 				bytesToBase64(
 					await encodePngBytes(
@@ -807,6 +800,27 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 		);
 	}
 	return req;
+}
+
+export async function itemReferenceFrame(
+	reference: ItemSpec['reference'],
+	cell: { w: number; h: number }
+): Promise<Img> {
+	if (!reference)
+		throw new LocalizedError('The item reference is missing.', 'itemRoute.errors.referenceMissing');
+	const image = await decodePng(base64ToBytes(reference.base64));
+	const prepared = normalize(image, cell.w, cell.h, 128, cell.h);
+	if (
+		image.w !== reference.width ||
+		image.h !== reference.height ||
+		prepared.cutPx ||
+		!opaqueBox(prepared.img)
+	)
+		throw new LocalizedError(
+			'The item reference does not fit the frame.',
+			'itemRoute.errors.referenceNoFit'
+		);
+	return prepared.img;
 }
 
 /** The Activity title of an item request for one view of a move, in the user's words; the Studio names moves and views. */

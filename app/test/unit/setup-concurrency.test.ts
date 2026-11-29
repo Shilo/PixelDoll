@@ -40,7 +40,8 @@ vi.mock('../../src/studio/create.ts', () => ({
 	latestOutcome: mocks.outcome
 }));
 vi.mock('../../src/lib/store/project.ts', () => ({ loadProject: mocks.load }));
-vi.mock('../../src/lib/rig/setup.ts', () => ({
+vi.mock('../../src/lib/rig/setup.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('../../src/lib/rig/setup.ts')>()),
 	setupPlan: mocks.plan,
 	attachImportedRig: mocks.attach,
 	// These characters are unmeasured, so setup measures every frame.
@@ -441,3 +442,46 @@ test('setup publishes a receipt with the rig and preserves a description saved a
 	expect(mocks.run).not.toHaveBeenCalled();
 	expect(mocks.update).toHaveBeenCalledOnce();
 });
+
+test.each([false, true])(
+	'concurrent publication of the same setup succeeds without replacing the published result (reconnect: %s)',
+	async (reconnect) => {
+		const f = await fixture(2);
+		f.plan.reconnect = reconnect;
+		const write = mocks.update.getMockImplementation()!;
+		mocks.update.mockImplementationOnce(async (...args) => {
+			await write(...args);
+			f.saved().character!.looks = 'Saved after publication';
+			f.saved().savedAt = 'after-publication';
+		});
+		await Promise.all([setupCharacter(f.spec, () => {}), setupCharacter(f.spec, () => {})]);
+		expect(mocks.update).toHaveBeenCalledTimes(2);
+		expect(f.saved().setupReceipt).toBe(f.spec.activityScope);
+		expect(f.saved().character).toEqual({ id: 'managed-test', looks: 'Saved after publication' });
+		expect(f.saved().savedAt).toBe('after-publication');
+		expect(
+			f
+				.saved()
+				.manifest.items[0].provenance.filter(({ params }) => params.record === 'registration')
+		).toHaveLength(1);
+	}
+);
+
+test.each([false, true])(
+	'a concurrent body or standing artwork edit still blocks setup publication (reconnect: %s)',
+	async (reconnect) => {
+		const f = await fixture(2);
+		f.plan.reconnect = reconnect;
+		await expect(
+			setupCharacter(f.spec, ({ step }) => {
+				if (step !== 'check') return;
+				const rig = f.saved().manifest.rig;
+				if (reconnect) rig.rest = { south: { image: 'sha256:edited', keypoints: points(0) } };
+				else rig.baseHash = 'sha256:edited';
+			})
+		).rejects.toMatchObject({ translation: { key: 'setup.errors.characterChanged' } });
+		const rig = f.saved().manifest.rig;
+		expect(reconnect ? rig.rest?.south?.image : rig.baseHash).toBe('sha256:edited');
+		expect(f.saved().setupReceipt).toBeUndefined();
+	}
+);

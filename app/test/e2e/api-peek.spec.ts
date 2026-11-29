@@ -162,6 +162,8 @@ test('request preview follows the current character draft and copying never subm
 		.getByRole('button', { name: 'Inspect API calls', exact: true })
 		.click();
 	await expect(peek(page)).toBeVisible();
+	await expect(peek(page).locator('summary', { hasText: '/create-character-v3' })).toHaveCount(1);
+	await expect(peek(page).locator('summary', { hasText: '/estimate-skeleton' })).toHaveCount(0);
 	const character = peek(page)
 		.locator('details')
 		.filter({ has: page.locator('summary', { hasText: '/create-character-v3' }) })

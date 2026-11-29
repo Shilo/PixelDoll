@@ -5,11 +5,14 @@ export const formDrafts: {
 	item?: {
 		projectId: string;
 		sourceGroup: string;
+		sourcePrompt: string;
+		sourceItem?: string;
 		group: string;
 		slot: string;
 		prompt: string;
 		color: string;
 		name: string;
+		method?: import('../lib/items/items.ts').Method;
 		reference?: import('../lib/image/reference.ts').PickedReference;
 	};
 	character?: CharacterDraft;

@@ -12,7 +12,8 @@ import {
 } from '../../src/lib/frames/fix.ts';
 import { bodyRecord } from '../../src/lib/frames/save.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
-import { cellHash, type Sha256 } from '../../src/lib/rig/rig.ts';
+import { cellHash, matchesStanding, type Sha256 } from '../../src/lib/rig/rig.ts';
+import { fromApi } from '../../src/lib/rig/poses.ts';
 import type { Item, Project } from '../../src/lib/store/manifest.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
@@ -457,7 +458,8 @@ const edit = async (
 	paint(sheet);
 	const plan = await planFrames(p, itemId, anim, [{ layerId: layer as 'main', image: sheet }]);
 	const next = applyPlan(p, plan, id);
-	p.manifest.items = p.manifest.items.map((i) => (i.id === itemId ? next : i));
+	if (itemId !== p.manifest.rig.baseItem)
+		p.manifest.items = p.manifest.items.map((i) => (i.id === itemId ? next : i));
 	for (const [h, im] of plan.images) p.images.set(h, im);
 	return { plan, next };
 };
@@ -526,6 +528,67 @@ test('restore keeps the standing reference with the restored Default frame', asy
 	const restored = restoreOriginals(p.manifest, item(p, 'base'))!;
 	p.manifest = (await bodyRecord(rec(), restored.item, restored.frames)).manifest;
 	expect(p.manifest.rig.rest!.south!.image).toBe(body);
+});
+
+test('Default edits clear affected exact joints and restore a trusted color-only standing alias', async () => {
+	const { p, body, body2 } = await project();
+	const aliasImage = dot(4, 6, [90, 60, 41]);
+	const alias = await cellHash(aliasImage);
+	p.images.set(alias, aliasImage);
+	const { rig } = p.manifest;
+	const points = [{ label: 'head', x: 0.5, y: 0.5 }];
+	const skeleton = fromApi(points, rig.cell);
+	const [standing, walk] = rig.animations;
+	standing.sources = {
+		south: {
+			route: 'import',
+			reference: body,
+			motion: 'imported-rest',
+			measured: [points],
+			provenance: []
+		},
+		east: { route: 'import', reference: body, measured: [points], provenance: [] }
+	};
+	rig.rest!.south!.keypoints = points;
+	rig.rest!.east = { image: body2, keypoints: points };
+	item(p, 'base').layers[0].cells!.default.south = [alias];
+	const rec: StoredProject = {
+		id: 'rig-test',
+		savedAt: '',
+		origin: 'studio',
+		manifest: p.manifest,
+		skeletons: {
+			'default/south/0': skeleton,
+			'default/east/0': skeleton,
+			'default/west/0': skeleton,
+			'walk/east/0': skeleton
+		}
+	};
+	const { next, plan } = await edit(p, 'base', 'default', 'edited', (sheet) => {
+		px(sheet, 2, 2, [90, 60, 40, 255]);
+		px(sheet, 2, W + 2, [90, 60, 40, 255]);
+	});
+	const [south, east] = plan.changed;
+	const edited = await bodyRecord(rec, next);
+	const editedRig = edited.manifest.rig;
+	expect(editedRig.rest!.south).toEqual({ image: south.layers[0].after, keypoints: [] });
+	expect(editedRig.rest!.east).toEqual({ image: body2, keypoints: points });
+	expect(editedRig.animations[0].sources).toEqual({});
+	expect(matchesStanding(editedRig, editedRig.animations[0], 'east', east.layers[0].after)).toBe(
+		false
+	);
+	expect(edited.skeletons).toEqual({ 'walk/east/0': skeleton });
+	expect(editedRig.animations[1]).toEqual(walk);
+
+	const restored = restoreOriginals(
+		edited.manifest,
+		item({ ...p, manifest: edited.manifest }, 'base')
+	)!;
+	const { rig: restoredRig } = (await bodyRecord(edited, restored.item, restored.frames)).manifest;
+	expect(restoredRig.rest!.south).toEqual({ image: body, keypoints: [] });
+	expect(matchesStanding(restoredRig, restoredRig.animations[0], 'south', alias)).toBe(true);
+	expect(restoredRig.rest!.east).toEqual({ image: body2, keypoints: points });
+	expect(matchesStanding(restoredRig, restoredRig.animations[0], 'east', body)).toBe(false);
 });
 
 test('a new direction drawn and then erased still restores its coverage and row', async () => {

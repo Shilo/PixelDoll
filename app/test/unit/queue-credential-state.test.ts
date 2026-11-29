@@ -23,8 +23,8 @@ function fixture() {
 		put: async (id, r) => {
 			records.set(id, structuredClone(r));
 		},
-		get: async (id) => records.get(id),
-		all: async () => [...records.values()],
+		get: async (id) => structuredClone(records.get(id)),
+		all: async () => [...records.values()].map((record) => structuredClone(record)),
 		api: async <T>(_key: string, _method: string, path: string) => {
 			if (path === '/balance' && q.paused !== 'offline') return accountBalance as T;
 			calls++;
@@ -47,6 +47,87 @@ function fixture() {
 }
 const error = (status: number, body?: unknown) =>
 	new ApiError(status, classify(status, body), 'synthetic response', body);
+
+const stateRequest = { method: 'POST', path: '/create-character-state', body: {} } as const;
+
+test('reloaded State purchases wait for the original credential while unrelated work proceeds', async () => {
+	const f = fixture();
+	const sent: { key: string; path: string }[] = [];
+	const q = new Queue({
+		...f.deps,
+		api: async <T>(key: string, method: string, path: string) => {
+			if (path === '/balance') return accountBalance as T;
+			if (method === 'POST') sent.push({ key, path });
+			if (path === '/unrelated') return {} as T;
+			return { background_job_id: 'job-' + sent.length } as T;
+		}
+	});
+	const state = await f.q.enqueue(stateRequest, { tag: 'studio-state' });
+	const second = await f.q.enqueue({ ...stateRequest, body: { seed: 2 } }, { tag: 'studio-state' });
+	const other = await f.q.enqueue({ method: 'POST', path: '/unrelated', body: {} });
+	const saved = await f.deps.get!(state.id);
+	expect(saved?.submitCredential).toBeDefined();
+	const otherBinding = (await f.deps.get!(second.id))?.submitCredential;
+	expect(otherBinding?.salt).not.toBe(saved?.submitCredential?.salt);
+	expect(otherBinding?.digest).not.toBe(saved?.submitCredential?.digest);
+	expect(JSON.stringify(saved)).not.toContain('synthetic-key');
+	expect(f.q.snapshot().jobs.find((job) => job.id === state.id)?.submitCredential).toBeUndefined();
+	expect((await f.deps.get!(other.id))?.submitCredential).toBeUndefined();
+	q.setKey('replacement-key');
+	await q.load();
+	await expect(q.enqueue(stateRequest, { tag: 'studio-state' })).rejects.toThrow('original');
+	await q.tick();
+	expect(sent).toEqual([{ key: 'replacement-key', path: '/unrelated' }]);
+	expect(await f.deps.get!(state.id)).toEqual(saved);
+	q.setKey('synthetic-key');
+	await q.tick();
+	expect(sent.slice(1)).toEqual([
+		{ key: 'synthetic-key', path: stateRequest.path },
+		{ key: 'synthetic-key', path: stateRequest.path }
+	]);
+});
+
+test('a credential change during the last pre-submit write rolls a State purchase back to queued', async () => {
+	const f = fixture();
+	const entered = deferred<void>();
+	const release = deferred<void>();
+	const posts: string[] = [];
+	let hold = true;
+	const q = new Queue({
+		...f.deps,
+		put: async (id, record) => {
+			if (hold && record.state === 'submitting' && record.requestStarted) {
+				hold = false;
+				entered.resolve();
+				await release.promise;
+			}
+			await f.deps.put!(id, record);
+		},
+		api: async <T>(key: string, method: string, path: string) => {
+			if (path === '/balance') return accountBalance as T;
+			if (method === 'POST') posts.push(key);
+			return { background_job_id: 'paid-state' } as T;
+		}
+	});
+	q.setKey('original-key');
+	const state = await q.enqueue(stateRequest, { tag: 'studio-state' });
+	const ticking = q.tick();
+	await entered.promise;
+	q.setKey('replacement-key');
+	release.resolve();
+	await ticking;
+	await q.tick();
+	expect(await f.deps.get!(state.id)).toMatchObject({
+		state: 'queued',
+		attempts: 0,
+		requestStarted: false
+	});
+	expect(posts).toEqual([]);
+	q.setKey('original-key');
+	await q.tick();
+	expect(posts).toEqual(['original-key']);
+});
+
 test.each([401, 402, 0])(
 	'old submit HTTP%i cannot pause a replacement credential, including same-key Forget/reconnect',
 	async (status) => {

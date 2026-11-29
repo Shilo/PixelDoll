@@ -15,18 +15,15 @@ const plain = (n: 4 | 8) =>
 	(n === 8 ? DIRECTIONS : (['south', 'east', 'north', 'west'] as const)).map((id) => ({ id }));
 
 test.each([
-	[4, 2.25, 2.65, 5],
-	[8, 2.25, 3.05, 5]
-] as const)(
-	'independent %i view costs include the draw, re-import and rest fallback of every original direction',
-	(n, gens, maxGens, minutes) => {
-		expect(estimate({ size: options.size, directions: plain(n) })).toEqual({
-			gens,
-			maxGens,
-			minutes
-		});
-	}
-);
+	[4, 2, 2, 5],
+	[8, 2, 2, 5]
+] as const)('independent %i view costs include only the draw', (n, gens, maxGens, minutes) => {
+	expect(estimate({ size: options.size, directions: plain(n) })).toEqual({
+		gens,
+		maxGens,
+		minutes
+	});
+});
 
 test('the direction plan never puts n_directions on the initial text-only v3 request, and can reuse the same base request', async () => {
 	vi.spyOn(db, 'get').mockResolvedValue(undefined);

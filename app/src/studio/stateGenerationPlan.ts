@@ -164,6 +164,9 @@ export function managedStateCost(cellSize: Readonly<Size>): StateGenerationCost 
 	};
 }
 
+export const ridingStateCost = (facings: number): StateGenerationCost =>
+	estimate(facings, poseCallGens(3));
+
 export function localStateCost(
 	endpoint: LocalStateRoute['endpoint'] | '/animate-with-skeleton-v3',
 	cellSize: Readonly<Size>,
@@ -172,7 +175,7 @@ export function localStateCost(
 	const count = batches.length;
 	switch (endpoint) {
 		case '/animate-with-skeleton-v3':
-			return estimate(count, poseCallGens(3));
+			return ridingStateCost(count);
 		case '/edit-image-pro-flash':
 			return undefined;
 		case '/edit-image-pixen':

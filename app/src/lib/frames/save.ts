@@ -7,13 +7,16 @@ import { LocalizedError } from '../message.ts';
 import { isGarment, regionMarker } from '../dress/regions.ts';
 import { stateColorMatcher } from '../dress/stateColors.ts';
 import {
+	ANCHORS,
 	baseHashOf,
+	cellKey,
 	DEFAULT_MOVE,
 	rigArtworkVersion,
 	storedCellHashes,
 	type DirectionName,
 	type Sha256
 } from '../rig/rig.ts';
+import { importedClipSource } from '../rig/setup.ts';
 import * as db from '../store/db.ts';
 import { itemContent } from '../store/identity.ts';
 import type { Item, Project } from '../store/manifest.ts';
@@ -37,7 +40,7 @@ import {
 	planFrames,
 	restoreOriginals,
 	sheetSize,
-	standingBound,
+	standingReference,
 	type FramesPlan,
 	type LayerId
 } from './fix.ts';
@@ -204,20 +207,40 @@ export async function bodyRecord(
 		before = m.items[index];
 	const receiptMatches =
 		next.moveRecovery?.bodyRigVersion === rigArtworkVersion(rig, next.character);
+	const standing = rig.animations.find((clip) => clip.id === DEFAULT_MOVE);
 	for (const d of rig.directions) {
-		const rest = rig.rest?.[d.id];
-		if (!rest) continue;
-		const back = reverted.find(
-			(h) => h.anim === DEFAULT_MOVE && h.first.dir === d.id && h.first.rest !== undefined
-		);
-		if (back) {
-			// Only a standing view this frame's own history set goes back; one Directions rebuilt since stays.
-			if (standingHistory(before, d.id).has(rest.image)) rest.image = back.first.rest!;
-			continue;
-		}
 		const old = before.layers[0].cells?.[DEFAULT_MOVE]?.[d.id]?.[0] ?? null,
 			now = base.layers[0].cells?.[DEFAULT_MOVE]?.[d.id]?.[0] ?? null;
-		if (now && rest.image !== now && standingBound(before, d.id, rest.image, old)) rest.image = now;
+		if (old === now || !standing) continue;
+		if (standing.sources) delete standing.sources[d.id];
+		for (const facing of rig.directions) {
+			if (facing.id !== d.id && facing.mirrorOf !== d.id) continue;
+			if (next.skeletons) delete next.skeletons[cellKey(DEFAULT_MOVE, facing.id, 0)];
+			for (const anchor of ANCHORS) {
+				const track = rig.anchors?.[anchor]?.[DEFAULT_MOVE];
+				if (track) delete track[facing.id];
+			}
+		}
+		const rest = rig.rest?.[d.id];
+		if (!rest || rest.registrationOnly) continue;
+		const back = reverted.find(
+			(h) => h.anim === DEFAULT_MOVE && h.first.dir === d.id && h.first.cell === 0
+		);
+		// Only restore a rest view still owned by this history. Directions may have rebuilt it independently.
+		const originalRest = standingHistory(before, d.id).has(rest.image)
+			? back?.first.rest
+			: undefined;
+		const reference = back
+			? originalRest
+			: standingReference(original.manifest.rig, before, d.id, old) && now;
+		if (!reference) continue;
+		if (rest.image !== reference) {
+			rest.image = reference;
+			rest.keypoints = [];
+		}
+		// An unequal pair recorded before an edit represents the color-only binding. The exact fit must be checked again.
+		if (originalRest && now && now !== originalRest)
+			(standing.sources ??= {})[d.id] = importedClipSource(originalRest, [], [], true);
 	}
 	m.items[index] = structuredClone(base);
 	const oldHash = rig.baseHash;

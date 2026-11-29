@@ -2006,7 +2006,6 @@
 			"empty": "Alan yok"
 		},
 		"plan": {
-			"dependent": "Önceki sonuç hazır olana kadar istek verisi kullanılamaz. Gerçekte gönderilen veriler kullanılabilir olduğunda gösterilir.",
 			"selectedSeed": "Bu işlemi çalıştırdığınızda yeni bir seed seçilir.",
 			"knownSelectedSeed": "Yalnızca bilinen alanlar. {seed}",
 			"proPrice": "Pro için fiyat teklifi yok: {size} px boyutunda yaklaşık {range} üretim hakkı. Tahmin, {firstSize} px için {firstGens} ve {secondSize} px için {secondGens} üretim hakkı kullanılan işlem kayıtlarına dayanır.",
@@ -2023,10 +2022,6 @@
 			"downloadZip": "Karakter ZIP dosyasını indirin",
 			"downloadZipNote": "Geçerli bir karakter UUID değeri veya PixelLab oluşturucu bağlantısı gerekir. Hesap belirteci olmadan herkese açık indirme yapılır; üretim hakkı kullanılmaz. ZIP incelenir ve yerel olarak kaydedilir.",
 			"createBase": "Temel karakteri oluşturun",
-			"registerPadded": "Boşluk eklenmiş ayakta duruş görünümlerini kaydedin",
-			"registerPaddedNote": "Yalnızca bilinen alanlar. {dependent} Sekiz özgün ayakta duruş görünümünün tümünü yeniden ölçeklemeden {frame} px boyutuna kadar boşluk ekleyerek reference_image ve direction_images olarak ekler.",
-			"readSkeletons": "Ayakta duruş iskeletlerini okuyun",
-			"readSkeletonsNote": "Karakter kimliği kayıt işleminden gelir. Varsa önbellekteki ölçümler kullanılır. Ayakta duruş eklemleri eksikse önbellekte olmayan her ayakta duruş görseli için 0,1 üretim hakkı karşılığında POST /estimate-skeleton çağrısı eklenir. Bekleme, yürüme ve diğer animasyonlar daha sonra Animasyonlar bölümünden eklenir.",
 			"dressFrozen": {
 				"one": "Sabit kareleri giydirin · {count} kare",
 				"other": "Sabit kareleri giydirin · {count} kare"
@@ -2359,7 +2354,7 @@
 		"appearanceSaveHelp": "Yeni animasyonları yönlendirir. Mevcut saç ve giysileri de tarif edin. Değişikliği kaydetmek ücretsizdir.",
 		"saveDescription": "Açıklamayı kaydet",
 		"descriptionSaved": "Açıklama kaydedildi. Yeni animasyonlar bunu kullanır.",
-		"estimate": "Kayıttan önce {frames} gövde karesi kontrol edilecek.",
+		"estimate": "Kayıttan önce eklem denetimleri · {frames}",
 		"willSkip": "{moves} atlanacak: her birinde boş bir kare var, bu yüzden onlar için harcama yapılmaz. Üzerlerinde eşya canlandırmak için o kareleri düzeltin veya hareketleri yeniden oluşturun.",
 		"busyElsewhere": "Kuruluma başlamadan önce diğer karakter işlemini bitirin.",
 		"resumeRigSetup": "Rig kurulumuna devam edin",
@@ -2404,7 +2399,6 @@
 			"creationIdentityBelongsAnother": "Bu oluşturma kimliği başka bir kayıtlı karaktere ait. İkisini de tutmak için yeni bir karakter başlatın.",
 			"creationAttemptSavedFingerprint": "Bu oluşturma denemesinin kayıtlı parmak izi yok.",
 			"creationAttemptInvalidProject": "Bu oluşturma denemesinin proje kimliği geçersiz. Yeni bir karakter başlatın.",
-			"pixellabDidReturnCharacter": "PixelLab karakter kimliği döndürmedi",
 			"reviewedJointCheckHashes": "İncelenen eklem kontrollerinin özetleri geçersiz. Gövde karelerini ve ücreti yeniden inceleyin.",
 			"jointCheckRecoveryIntent": "Eklem kontrolünü kurtarma talebi geçersiz.",
 			"bodyColorRepairIntent": "Gövde rengi onarım talebi geçersiz.",
@@ -2507,7 +2501,6 @@
 		},
 		"steps": {
 			"draw": "Karakteriniz çiziliyor",
-			"rest": "İskelet kuruluyor",
 			"save": "Kontrol ediliyor ve kaydediliyor"
 		},
 		"moveSteps": {
@@ -2681,10 +2674,11 @@
 			"feature": "Karakter üretimi",
 			"saved": "Bu cihaza kaydedildi.",
 			"startDressing": "Giydirmeye başlayın",
+			"openCharacter": "Karakteri aç",
 			"retryLabel": "Karakteri yeniden oluşturun",
 			"editSetup": "Ayarları düzenle…",
 			"estimated": "Tahmini {gens}",
-			"costTitle": "Her yönde ayakta duruş görünümü oluşturur. Bekleme, yürüme ve diğer animasyonları daha sonra ekleyin. Eksik bir ayakta duruş eklemi ücreti biraz artırabilir",
+			"costTitle": "Ayakta duruş görünümlerini çizer.",
 			"create": "Karakteri oluşturun",
 			"createAnyway": "Yine de oluştur",
 			"describeFirst": "Önce karakterinizi tarif edin"
@@ -2820,7 +2814,7 @@
 			"kept": "Bir kontrol yine başarısız olursa mevcut gövde görünümleri korunur."
 		},
 		"demo": "Animasyonlar kendi karakterinize eklenir.",
-		"startingJointChecks": "Başlangıç pozundaki eklemleri bulma maliyeti dahildir.",
+		"startingJointChecks": "Başlangıç pozunun eklemleri için {gens} gene kadar ücret dahildir.",
 		"squareFrame": "Animasyon üretmek için kare bir çerçeve gerekir.",
 		"redraw": "{move} yeniden çiz",
 		"itemsTitle": "{move} hareketine eşyalar ekleniyor",
@@ -2909,7 +2903,7 @@
 	"itemRoute": {
 		"errors": {
 			"noStandingMove": "Eksiksiz bir ayakta duruş animasyonu bulunamadı. Eşya üretmeden önce ayakta duruş görünümlerini içe aktarın veya karakteri tek karelik ayakta duruş referansıyla hazırlayın. Üretim isteği gönderilmedi.",
-			"skeletonUnavailable": "Bu karakterde bu eşya için iskeletle pozlama kullanılamıyor. Otomatik seçeneğini seçin.",
+			"skeletonUnavailable": "Bu eşya bu karakterde iskeletle uyarlanamaz. Doğrudan düzenlemeyi seçin.",
 			"repairGridBounds": "Bu onarım ızgarası PixelLab'ın 32–512 px tuval sınırlarına sığmalı. Daha kısa bir animasyon seçin.",
 			"automaticRepairUnavailable": "Otomatik ekipman onarımı kullanılamıyor. {reason} Mevcut görseller korundu. Elle inceleme gerekiyor.",
 			"redrawTooLarge": "Bu yön tek bir istekte yeniden çizilemeyecek kadar büyük. Eşyayı onarın seçeneğini seçin.",
@@ -2944,6 +2938,11 @@
 		}
 	},
 	"newItem": {
+		"drawing": "Uyarlama yöntemi",
+		"direct": "Doğrudan düzenleme",
+		"skeleton": "İskeletle uyarlama",
+		"jointChecks": "Eksik eklemleri bulmak için {gens} gen dahildir.",
+		"jointsUnavailable": "Ayakta duruş eklemleri bulunamadı. Doğrudan düzenlemeyi seçin.",
 		"footNote": "Yaklaşık {minutes} dk. Çalışmaya devam edebilirsiniz.",
 		"makeLabel": "Eşya üretin",
 		"make": "Üretin",
@@ -2951,7 +2950,6 @@
 		"demo": "Eşyalar kendi karakteriniz için çizilir. Bir karakter oluşturun veya eşya ekleyebilmek için demo gövdesinin düzenlenebilir bir kopyasını çıkarın.",
 		"copyDemo": "Demo gövdesini kopyalayın",
 		"feature": "Ekipman üretimi",
-		"needsSetup": "Poz rigi, ekipmanı eklemlere göre ayarlamanızı ve büyük boy silahlar oluşturmanızı sağlar.",
 		"poseIssues": "Ölçülen bazı eklemler alışılmadık görünüyor. Eşya bunları izleyecek, bu yüzden oluşturulduktan sonra bu kareleri kontrol edin:",
 		"standingFirst": "Önce ayakta duruş tasarımını üretin. Sonucu beğendiğinizde eşya ayrıntılarından her animasyon için ayrı kare üretebilirsiniz.",
 		"where": "Nereye takılır?",
@@ -2985,7 +2983,6 @@
 			"ash": "kül grisi",
 			"ink": "mürekkep siyahı"
 		},
-		"routeLabel": "renk anahtarlı manken + iskeletle pozlanan anahtar kare / edit-animation-v2",
 		"referenceHint": "Yalnızca eşyayı gösterin."
 	},
 	"workspaceCopy": {
@@ -3039,6 +3036,7 @@
 		"titleOf": "{name} düzenlenmiş kopyası"
 	},
 	"stateGeneration": {
+		"ridingJointChecks": "{directions} için eklem denetimine harcanan {gens} gen dahildir.",
 		"continueIntro": "Hiç gönderilmemiş görünümleri tamamlayabilirsiniz. Tamamlanan görünümler korunur.",
 		"continueAccount": "Bu duruma devam etmek için ilk PixelLab anahtarınızla yeniden bağlanın.",
 		"continueViews": "Korunan görünümler: {kept}. Oluşturulacak görünümler: {remaining}.",
@@ -3361,12 +3359,10 @@
 	},
 	"createReview": {
 		"resume": "Ücretli sonuçlarla devam et",
-		"register": "Çizilen görünümleri yeniden kaydet",
-		"registerDetail": "Ücretli çizimi korur ve aynı görünümler için yeni bir kayıt satın alır.",
 		"lift": "Sığdırmak için yükselt",
-		"liftDetail": "Ücretli çizimi korur, her görünümü {size} px karede {px} px yükseltir ve aynı görünümler için yeni bir kayıt satın alır.",
+		"liftDetail": "Tüm görünümleri {size} piksellik çerçevede {px} piksel yukarı taşır.",
 		"largerFrame": "{size} px kare kullan",
-		"largerFrameDetail": "Ücretli çizimi korur, aynı görünümleri {size} px kareye yerleştirir ve yeni bir kayıt satın alır. Daha büyük bir karede sonradan yapılan animasyonlar ve eşyalar daha pahalı olabilir."
+		"largerFrameDetail": "Aynı çizimleri {size} piksellik bir çerçeveye yerleştirir. Sonraki hareketler ve eşyalar daha pahalı olabilir."
 	},
 	"adjustFrame": {
 		"title": "Kareyi ayarla",
@@ -3461,7 +3457,7 @@
 		},
 		"details": "Ayrıntılar",
 		"breakdownNote": "Aşağıdaki her bölüm, yeniden denemeler dahil sıfırdan tam fiyatını gösterir. Yukarıdaki toplam harcanan ile kalanın toplamıdır, bu yüzden bölümlerin toplamı daha fazla olabilir.",
-		"setup": "Karakter kurulumu",
+		"setup": "Karakter çizimi",
 		"setupRecorded": "Kayıtlı kurulum harcaması",
 		"setupNote": "Kare boyutu: {frame} px · çizilen görünüm: {drawn}",
 		"moveCount": {
