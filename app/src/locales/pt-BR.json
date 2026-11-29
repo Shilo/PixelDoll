@@ -2739,8 +2739,8 @@
 			"total": "~{gens} gerações a mais",
 			"selected": "Selecionado",
 			"animateCount": {
-				"one": "Gerar {n} item",
-				"other": "Gerar {n} itens"
+				"one": "Adicionar {n} item",
+				"other": "Adicionar {n} itens"
 			},
 			"unavailable": "Indisponível",
 			"findings": "Notas de qualidade",
@@ -3557,7 +3557,24 @@
 		"noneAvailable": "Nenhum destes itens pode ser gerado para {move}.",
 		"notDrawnFor": "Ainda não desenhado para {move}",
 		"generateFor": "Gerar para {move}",
-		"wearOn": "Equipar em {move}"
+		"wearOn": "Equipar em {move}",
+		"checkAndReuse": "Encontrar articulações e reutilizar",
+		"checkAndRedraw": "Encontrar articulações e redesenhar",
+		"redrawFallback": "Redesenhar neste movimento (reutilização indisponível)",
+		"otherWays": "Outras opções",
+		"addNamed": "Adicionar {name}",
+		"wornEstimate": {
+			"one": "Adicionar depois seu {n} item equipado: cerca de {gens} gerações.",
+			"other": "Adicionar depois seus {n} itens equipados: cerca de {gens} gerações."
+		},
+		"noStandingDesign": "Não há um desenho em pé salvo para este movimento.",
+		"jointsUnavailable": "Não foi possível encontrar as articulações com segurança. Sua arte foi mantida.",
+		"reusing": "Reutilizando seus itens",
+		"redrawing": "Redesenhando seus itens",
+		"methodPrice": "{method} · {price}",
+		"methodOnMove": "{method} · {move}",
+		"fitAgain": "Ajustar de novo",
+		"refitNote": "Isso substitui os quadros deste item neste movimento."
 	},
 	"itemImport": {
 		"title": "Importar itens",
@@ -3835,8 +3852,8 @@
 	},
 	"modelPicker": {
 		"title": "Modelo de IA",
-		"itemMoveTitle": "Itens nesta animação",
-		"itemMoveSettingsTitle": "Itens nas animações",
+		"itemMoveTitle": "Modelo de IA",
+		"itemMoveSettingsTitle": "Adicionar itens aos movimentos",
 		"automatic": "Automático",
 		"recommended": "Recomendado",
 		"lowestCost": "Menor custo",
@@ -3848,7 +3865,7 @@
 			"varies": "Varia por tarefa",
 			"none": "Nada para ajustar"
 		},
-		"itemMoveNote": "Estimativa para os itens equipados. Novas animações começam com a sua escolha nas Configurações.",
+		"itemMoveNote": "É a opção pré-selecionada sempre que você adiciona itens a um movimento. Você pode mudar na hora.",
 		"character": {
 			"v3": {
 				"label": "Vistas consistentes do personagem",
@@ -3941,19 +3958,19 @@
 		},
 		"itemMove": {
 			"anchor": {
-				"label": "Ajuste mais preciso",
-				"detail": "Desenha o equipamento direto nas poses desta animação.",
-				"con": "As cores do equipamento podem mudar um pouco em movimento."
+				"label": "Redesenhar neste movimento",
+				"detail": "Ajusta bem o equipamento às poses deste movimento.",
+				"con": "O desenho pode mudar um pouco entre os movimentos."
 			},
 			"skeleton": {
-				"label": "Reutilizar o design do item",
-				"detail": "Move o design existente do item junto com o personagem.",
-				"con": "O equipamento pode sair do lugar e deixar lacunas."
+				"label": "Reutilizar o desenho",
+				"detail": "Mantém o mesmo desenho do item em todos os movimentos.",
+				"con": "O equipamento pode sair do lugar e deixar espaços."
 			},
 			"sheet": {
-				"label": "Ajustar as vistas juntas",
-				"detail": "Ajusta o equipamento vestido a várias direções ao mesmo tempo.",
-				"con": "Usa outro método para equipamentos ou vistas que não consegue ajustar."
+				"label": "Redesenhar todas as direções de uma vez",
+				"detail": "Ajusta o equipamento vestido em todas as direções de uma vez. Você confere antes de salvar.",
+				"con": "Os outros equipamentos são redesenhados neste movimento."
 			}
 		},
 		"keptFrames": "Incompatível com os {count} quadros mantidos.",

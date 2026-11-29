@@ -3273,17 +3273,8 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
 	await move.getByRole('button', { name: /^Advanced/ }).click();
 	await modelPicker(move).selectOption('skeleton-v3');
-	// The move starts with the Settings method and lists each method's practical use and estimated fitting cost.
-	const drawing = modelPicker(move, 'Items on this move');
-	await expect(drawing).toHaveAttribute('value', 'skeleton');
-	await drawing.open();
-	await expect(drawing.rows).toHaveCount(3);
-	await expect(drawing.rows.nth(0)).toHaveAccessibleName(
-		/^Reuse the item design, Skeleton V3, .*Recommended/
-	);
-	await expect(drawing.rows.nth(1)).toHaveAccessibleName(/^Most accurate fit, Pro, /);
-	await expect(drawing.rows.nth(2)).toHaveAccessibleName(/^Fit views together, Pro, /);
-	await drawing.selectOption('anchor');
+	// Item fitting is chosen after the body move is saved.
+	await expect(move.locator('.model-trigger')).toHaveCount(1);
 	await page.getByRole('button', { name: /^Generate / }).click();
 	const review = page.getByRole('dialog', { name: 'Review move', exact: true });
 	await review.getByRole('button', { name: 'Save move', exact: true }).click({ timeout: 45_000 });
@@ -3309,7 +3300,7 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	]);
 	expect(after.manifest.rig.baseHash).not.toBe('sha256:');
 	expect(idle.cells).toBe(4);
-	expect(idle.itemDrawing).toBe('anchor');
+	expect(idle.itemDrawing).toBeUndefined();
 	expect(Object.keys(idle.sources!)).toEqual(['south', 'east', 'north', 'west']);
 	expect(
 		Object.values(idle.sources!).every((s) => s.route === 'skeleton-v3' && s.measured?.length === 4)

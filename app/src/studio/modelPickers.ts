@@ -23,7 +23,6 @@ export type PickerChoices = {
 	move: MoveAnimationModel;
 	state: StateGenerationModel;
 	look: StateGenerationModel;
-	item: 'auto' | Method;
 	itemMove: ItemDrawing;
 };
 export type Picker = keyof PickerChoices;
@@ -169,33 +168,6 @@ export const PICKERS: {
 				label: 'modelPicker.look.pixen.label',
 				detail: 'modelPicker.look.pixen.detail',
 				con: 'modelPicker.look.pixen.con'
-			}
-		]
-	},
-	item: {
-		title: 'modelPicker.title',
-		options: [
-			{
-				id: 'auto',
-				model: 'automatic',
-				label: 'modelPicker.item.auto.label',
-				detail: 'modelPicker.item.auto.detail',
-				con: 'modelPicker.item.auto.con',
-				recommended: true
-			},
-			{
-				id: 'skel',
-				model: 'proAndSkeletonV3',
-				label: 'modelPicker.item.skel.label',
-				detail: 'modelPicker.item.skel.detail',
-				con: 'modelPicker.item.skel.con'
-			},
-			{
-				id: 'anchor',
-				model: 'pro',
-				label: 'modelPicker.item.anchor.label',
-				detail: 'modelPicker.item.anchor.detail',
-				con: 'modelPicker.item.anchor.con'
 			}
 		]
 	},

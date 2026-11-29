@@ -2657,7 +2657,7 @@
 			"total": "再生成 ~{gens} 次",
 			"selected": "已选",
 			"animateCount": {
-				"other": "生成 {n} 件装备"
+				"other": "添加{n}件物品"
 			},
 			"unavailable": "不可用",
 			"findings": "质量提示",
@@ -3448,7 +3448,23 @@
 		"noneAvailable": "这些装备都无法为{move}生成。",
 		"notDrawnFor": "尚未为{move}绘制",
 		"generateFor": "为{move}生成",
-		"wearOn": "在{move}中穿戴"
+		"wearOn": "在{move}中穿戴",
+		"checkAndReuse": "查找关节后复用",
+		"checkAndRedraw": "查找关节后重绘",
+		"redrawFallback": "为此动作重绘（无法复用）",
+		"otherWays": "其他方式",
+		"addNamed": "添加{name}",
+		"wornEstimate": {
+			"other": "随后添加已穿戴的{n}件物品：约{gens}次生成。"
+		},
+		"noStandingDesign": "没有可用于此动作的已保存站姿设计。",
+		"jointsUnavailable": "无法可靠地查找此动作的关节。原画已保留。",
+		"reusing": "正在复用物品",
+		"redrawing": "正在重绘物品",
+		"methodPrice": "{method} · {price}",
+		"methodOnMove": "{method} · {move}",
+		"fitAgain": "重新适配",
+		"refitNote": "这将替换此物品在该动作中的帧。"
 	},
 	"itemImport": {
 		"title": "导入装备",
@@ -3722,8 +3738,8 @@
 	},
 	"modelPicker": {
 		"title": "AI 模型",
-		"itemMoveTitle": "此动作中的装备",
-		"itemMoveSettingsTitle": "动作中的装备",
+		"itemMoveTitle": "AI 模型",
+		"itemMoveSettingsTitle": "为动作添加物品",
 		"automatic": "自动",
 		"recommended": "推荐",
 		"lowestCost": "成本最低",
@@ -3735,7 +3751,7 @@
 			"varies": "因任务而异",
 			"none": "无需适配"
 		},
-		"itemMoveNote": "按当前穿戴的装备估算。新动作默认使用你在设置中的选择。",
+		"itemMoveNote": "每次为动作添加物品时默认选择此方式，添加时可以更改。",
 		"character": {
 			"v3": {
 				"label": "角色视角一致",
@@ -3828,19 +3844,19 @@
 		},
 		"itemMove": {
 			"anchor": {
-				"label": "最精确的贴合",
-				"detail": "直接在该动作的姿势上绘制装备。",
-				"con": "装备颜色在运动中可能略有变化。"
+				"label": "为此动作重绘",
+				"detail": "让装备贴合这个动作的姿势。",
+				"con": "不同动作的设计可能略有变化。"
 			},
 			"skeleton": {
-				"label": "复用装备设计",
-				"detail": "让现有装备设计随角色一起移动。",
-				"con": "装备可能错位并留下空隙。"
+				"label": "复用设计",
+				"detail": "让物品在不同动作中保持相同的设计。",
+				"con": "装备可能会偏移并留下空隙。"
 			},
 			"sheet": {
-				"label": "所有视图一起贴合",
-				"detail": "将穿戴装备一起适配到多个朝向。",
-				"con": "无法适配的装备或视图会改用其他方法。"
+				"label": "一次重绘所有方向",
+				"detail": "一次为穿戴的装备适配所有方向，保存前可以检查。",
+				"con": "其他装备会按此动作重绘。"
 			}
 		},
 		"keptFrames": "无法匹配保留的 {count} 帧。",

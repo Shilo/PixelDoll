@@ -25,6 +25,7 @@
 	import FacingStrip from './FacingStrip.svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import ItemActions from './ItemActions.svelte';
+	import ItemFitPicker from './ItemFitPicker.svelte';
 	import { openerLabel } from './openerLabel.ts';
 	import { formatNumber, getLocale, t } from 'svelte-whisper';
 	import ReportButton from './ReportButton.svelte';
@@ -35,7 +36,8 @@
 	import { displayKey } from './displayKey.ts';
 	import { coverageGaps, moveDirs } from '../lib/dress/dress.ts';
 	import { hidesOf, oppositeHands, twoHanded } from '../lib/compose/compose.ts';
-	import { SLOTS } from '../lib/items/items.ts';
+	import { SLOTS, canPoseItem } from '../lib/items/items.ts';
+	import { DEFAULT_MOVE, type ItemDrawing } from '../lib/rig/rig.ts';
 	import {
 		gapMoves,
 		keepWithoutRefusal,
@@ -43,16 +45,11 @@
 		restorableViews,
 		type ItemPaletteRepairPlan
 	} from '../lib/items/run.ts';
-	import {
-		missingItemMoves,
-		itemMoveOffer,
-		moveMinimumTier,
-		unposedItemMoves,
-		type MoveSpec
-	} from './create.ts';
+	import { itemMoveOffer, moveMinimumTier, unposedItemMoves, type MoveSpec } from './create.ts';
 	import { setupRedoMoves } from '../lib/rig/setup.ts';
 	import { extendable } from './movePricing.ts';
 	import { seeded, itemClipDrawn } from './itemGeneration.ts';
+	import { clipFitOffers, fitPriceLabel } from './itemFitLabels.ts';
 	import { playbackClips } from '../lib/runtime/timeline.js';
 	import { app } from '../lib/app.svelte.ts';
 	import { accountTier, tierDecision } from '../lib/pixellab/plans.ts';
@@ -100,6 +97,7 @@
 		removeItem,
 		isDemo,
 		openNewItem,
+		openItemGeneration,
 		openCopyForSelf,
 		copyDemo,
 		moveItemToSlot,
@@ -275,21 +273,45 @@
 	const pendingMoveIds = $derived(
 		m && it ? [...new Set(pendingMoves(doc.id, it.id).map((spec) => spec.id))] : []
 	);
-	const missingMoves = $derived.by(() => {
+	const recommended = $derived(currentItemDrawing());
+	let picked = $state<ItemDrawing>();
+	const choice = $derived(picked ?? recommended);
+	let overrides = $state<Partial<Record<string, ItemDrawing>>>({});
+	const fitsByMove = $derived.by(() => {
 		if (!m || !it || isDemo()) return [];
-		return missingItemMoves(m, it.id, currentItemDrawing(), 0, store.project?.images).filter(
-			(spec) => !pendingMoveIds.includes(spec.id)
-		);
+		const { id: itemId } = it;
+		return m.rig.animations.flatMap(({ id }) => {
+			if (pendingMoveIds.includes(id)) return [];
+			const fits = clipFitOffers(m!, itemId, id, { redo, images: store.project?.images });
+			return Object.values(fits).some((offer) => offer?.specs.length) ? [{ id, fits }] : [];
+		});
 	});
 	// Moves whose views were all kept without poses get no offer; they are named so the player knows to make them again.
 	const unposedMoves = $derived(
 		m && it && !isDemo() ? unposedItemMoves(m, it.id, currentItemDrawing(), redo) : []
 	);
 	const moveOffers = $derived(
-		m ? new Map(missingMoves.map((spec) => [spec.id, itemMoveOffer(m, [spec], redo)])) : new Map()
+		new Map(fitsByMove.map(({ id, fits }) => [id, fits[overrides[id] ?? choice]]))
 	);
+	const fitRows = $derived(new Map(fitsByMove.map(({ id, fits }) => [id, fits])));
+	const refitMoves = $derived.by(() => {
+		const target = m && it && !isDemo() && extendable(m, it.id);
+		if (!target || !m) return new Set<string>();
+		return new Set(
+			m.rig.animations
+				.filter(
+					(clip) =>
+						clip.id !== target.standing &&
+						!pendingMoveIds.includes(clip.id) &&
+						moveDirs(m!, clip.id).some(
+							(dir) => target.dressed?.[dir] && clip.sources?.[dir]?.motion !== 'imported-rest'
+						)
+				)
+				.map((clip) => clip.id)
+		);
+	});
 	const eligible = $derived(
-		missingMoves.filter((spec) => moveOffers.get(spec.id)?.gens != null).map((spec) => spec.id)
+		fitsByMove.filter(({ id }) => moveOffers.get(id)?.gens != null).map(({ id }) => id)
 	);
 	// The staged move starts picked when it is missing, else the first one: a selection never spends, and the button names
 	// the total before anything is bought.
@@ -299,14 +321,11 @@
 			eligible.includes(id)
 		)
 	);
-	const selectedSpecs = $derived(missingMoves.filter((spec) => selected.includes(spec.id)));
+	const selectedSpecs = $derived(selected.flatMap((id) => moveOffers.get(id)?.specs ?? []));
 	const missingOffer = $derived(
 		m && selectedSpecs.length ? itemMoveOffer(m, selectedSpecs, redo) : null
 	);
 	const missingTier = $derived(offerTier(missingOffer));
-	const perMoveGens = $derived(eligible.map((id) => Math.ceil(moveOffers.get(id)?.gens ?? 0)));
-	// Per-move prices only say something when they differ; otherwise the total on the button is enough.
-	const showMovePrices = $derived(new Set(perMoveGens).size > 1);
 	function toggleMove(id: string, checked: boolean) {
 		chosen = checked ? [...selected, id] : selected.filter((move) => move !== id);
 	}
@@ -356,9 +375,10 @@
 
 	// ---------- quality and one-view fixes ----------
 	const repairSpec = $derived(
-		it &&
+		m &&
+			it &&
 			anim &&
-			it.route === 'skeleton-pose' &&
+			canPoseItem(m, it, [sourceDir]) &&
 			it.key &&
 			it.dressed?.[sourceDir] &&
 			anim.sources?.[sourceDir]?.keypoints?.length === anim.cells
@@ -694,7 +714,7 @@
 				const first: Section | '' =
 					health === 'unfitted'
 						? ''
-						: (!strip.length && missingMoves.length > 0) || restorable.length > 0 || copyOffer
+						: (!strip.length && fitsByMove.length > 0) || restorable.length > 0 || copyOffer
 							? 'moves'
 							: health === 'look'
 								? 'quality'
@@ -1014,6 +1034,19 @@
 							{#each unposedMoves as { note }, i (i)}<p class="notice warn small">
 									{displayNestedMessage(note)}
 								</p>{/each}
+							{#if fitsByMove.length && !copyOffer}
+								<ItemFitPicker
+									value={choice}
+									{recommended}
+									rows={fitsByMove
+										.filter(({ id }) => !selected.length || selected.includes(id))
+										.map(({ fits }) => fits)}
+									onpick={(value) => {
+										picked = value;
+										overrides = {};
+									}}
+								/>
+							{/if}
 							<fieldset class="clip-list">
 								<legend class="sr">{t('itemPane.movesSection')}</legend>
 								{#if eligible.length > 2 && !copyOffer}
@@ -1049,6 +1082,8 @@
 								{/each}
 								{#snippet clipRow(clip: (typeof clips)[number])}
 									{@const offer = moveOffers.get(clip.id)}
+									{@const fits = fitRows.get(clip.id)}
+									{@const method = overrides[clip.id] ?? choice}
 									{@const pickable = !copyOffer && eligible.includes(clip.id)}
 									{@const pending = pendingMoveIds.includes(clip.id)}
 									{@const detail = pending
@@ -1072,9 +1107,6 @@
 														>{displayMessage(offer.error)}</small
 													>{/if}</span
 											>
-											{#if showMovePrices && offer?.gens != null}<span class="clip-aside"
-													>{t('moves.estimate', { gens: number(Math.ceil(offer.gens)) })}</span
-												>{/if}
 										</label>
 									{:else}
 										<div class="clip-row" data-missing={!clip.drawn || undefined}>
@@ -1086,6 +1118,29 @@
 											>
 											<span class="clip-text"
 												><span>{clip.name}</span>{#if detail}<small>{detail}</small>{/if}</span
+											>
+										</div>
+									{/if}
+									{#if fits && !copyOffer}
+										<div class="clip-method">
+											<ItemFitPicker
+												value={method}
+												{recommended}
+												rows={[fits]}
+												label={clip.name}
+												triggerText={fitPriceLabel(offer ?? null, method)}
+												onpick={(value) => (overrides[clip.id] = value)}
+											/>
+										</div>
+									{:else if clip.drawn && refitMoves.has(clip.id) && clip.id !== DEFAULT_MOVE}
+										<div class="clip-method">
+											<button
+												class="bu-action btn small"
+												data-variant="quiet"
+												onclick={() => {
+													ui.returnTo = null;
+													openItemGeneration(clip.id, [it!.id], true);
+												}}>{openerLabel(t('itemGeneration.fitAgain'))}<SurfaceChevron /></button
 											>
 										</div>
 									{/if}
@@ -1914,10 +1969,9 @@
 	.clip-row[data-missing] .clip-text small {
 		color: var(--warn);
 	}
-	.clip-aside {
-		font-size: var(--fs-sm);
-		color: var(--text-2);
-		font-variant-numeric: tabular-nums;
+	.clip-method {
+		margin-inline-start: 32px;
+		min-width: 0;
 	}
 	.paid-action {
 		display: flex;

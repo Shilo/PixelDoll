@@ -2730,8 +2730,8 @@
 			"total": "~{gens} ek üretim",
 			"selected": "Seçili",
 			"animateCount": {
-				"one": "{n} eşya üret",
-				"other": "{n} eşya üret"
+				"one": "{n} eşya ekle",
+				"other": "{n} eşya ekle"
 			},
 			"unavailable": "Kullanılamıyor",
 			"findings": "Kalite notları",
@@ -3548,7 +3548,24 @@
 		"noneAvailable": "Bu eşyaların hiçbiri üretilemez: {move}.",
 		"notDrawnFor": "Henüz çizilmedi: {move}",
 		"generateFor": "Şunun için üret: {move}",
-		"wearOn": "{move} için giydirin"
+		"wearOn": "{move} için giydirin",
+		"checkAndReuse": "Eklemleri bul ve yeniden kullan",
+		"checkAndRedraw": "Eklemleri bul ve yeniden çiz",
+		"redrawFallback": "Bu harekette yeniden çiz (yeniden kullanılamıyor)",
+		"otherWays": "Diğer yöntemler",
+		"addNamed": "{name} ekle",
+		"wornEstimate": {
+			"one": "Takılı {n} eşyanı daha sonra ekleme: yaklaşık {gens} üretim.",
+			"other": "Takılı {n} eşyanı daha sonra ekleme: yaklaşık {gens} üretim."
+		},
+		"noStandingDesign": "Bu hareket için kayıtlı bir duruş tasarımı yok.",
+		"jointsUnavailable": "Hareketin eklemleri güvenilir biçimde bulunamadı. Çizimlerin korundu.",
+		"reusing": "Eşyaların yeniden kullanılıyor",
+		"redrawing": "Eşyaların yeniden çiziliyor",
+		"methodPrice": "{method} · {price}",
+		"methodOnMove": "{method} · {move}",
+		"fitAgain": "Yeniden uydur",
+		"refitNote": "Bu, eşyanın bu hareketteki karelerini değiştirir."
 	},
 	"itemImport": {
 		"title": "Eşyaları içe aktarın",
@@ -3826,8 +3843,8 @@
 	},
 	"modelPicker": {
 		"title": "Yapay zekâ modeli",
-		"itemMoveTitle": "Bu animasyondaki eşyalar",
-		"itemMoveSettingsTitle": "Animasyonlardaki eşyalar",
+		"itemMoveTitle": "Yapay zekâ modeli",
+		"itemMoveSettingsTitle": "Hareketlere eşya ekleme",
 		"automatic": "Otomatik",
 		"recommended": "Önerilen",
 		"lowestCost": "En ucuz",
@@ -3839,7 +3856,7 @@
 			"varies": "İşe göre değişir",
 			"none": "Uyarlanacak eşya yok"
 		},
-		"itemMoveNote": "Giyilen eşyalara göre tahmin edilir. Yeni animasyonlar Ayarlar’daki seçiminizle başlar.",
+		"itemMoveNote": "Bir harekete eşya eklediğinde bu seçenek önceden seçilir. Ekleme sırasında değiştirebilirsin.",
 		"character": {
 			"v3": {
 				"label": "Tutarlı karakter görünümleri",
@@ -3932,19 +3949,19 @@
 		},
 		"itemMove": {
 			"anchor": {
-				"label": "En doğru uyum",
-				"detail": "Ekipmanı doğrudan bu animasyonun pozlarına çizer.",
-				"con": "Ekipman renkleri hareket sırasında biraz değişebilir."
+				"label": "Bu harekette yeniden çiz",
+				"detail": "Ekipmanı bu hareketin pozlarına tam oturtur.",
+				"con": "Tasarım hareketler arasında biraz değişebilir."
 			},
 			"skeleton": {
-				"label": "Eşya tasarımını yeniden kullan",
-				"detail": "Mevcut eşya tasarımını karakterle birlikte hareket ettirir.",
-				"con": "Ekipman yerinden kayabilir ve boşluklar bırakabilir."
+				"label": "Tasarımı yeniden kullan",
+				"detail": "Eşyanın tasarımını her harekette aynı tutar.",
+				"con": "Ekipman yerinden kayıp boşluk bırakabilir."
 			},
 			"sheet": {
-				"label": "Görünümleri birlikte uydur",
-				"detail": "Giyilen ekipmanı birden fazla yöne birlikte uyarlar.",
-				"con": "Uyarlayamadığı ekipman veya görünümler için başka bir yöntem kullanır."
+				"label": "Tüm yönleri tek seferde yeniden çiz",
+				"detail": "Giyilen ekipmanı tüm yönlere tek seferde uydurur. Kaydedilmeden önce kontrol edebilirsin.",
+				"con": "Diğer ekipman bu harekette yeniden çizilir."
 			}
 		},
 		"keptFrames": "Saklanan kare sayısıyla eşleşemez: {count}.",

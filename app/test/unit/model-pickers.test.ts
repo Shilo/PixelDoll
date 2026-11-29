@@ -39,7 +39,6 @@ test('each picker lists its Recommended choice first, and it is the choice new w
 		state: creationDefaults.states.model,
 		// Copy with new look always opens on Pro (openAppearance).
 		look: 'pro',
-		item: creationDefaults.items.method,
 		itemMove: creationDefaults.moves.itemDrawing
 	};
 	for (const [name, picker] of Object.entries(PICKERS)) {

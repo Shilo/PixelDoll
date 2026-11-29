@@ -326,7 +326,15 @@ test('a generated State is offered for missing gear fit only after its joints ar
 		}))
 	});
 	expect(missingItemMoves(fitted, 'cape', 'anchor', 9)).toEqual([
-		{ id: 'glow', frames: 1, items: ['cape'], dirs: ['south', 'east'], itemsOnly: true, seed: 9 }
+		{
+			id: 'glow',
+			frames: 1,
+			items: ['cape'],
+			dirs: ['south', 'east'],
+			itemsOnly: true,
+			fitItem: true,
+			seed: 9
+		}
 	]);
 });
 

@@ -1133,8 +1133,7 @@ test('Settings saves creation choices across reload and resets them by scope', a
 		['Move', 'move-model', 'v3', 'skeleton-v3', 'picker'],
 		['Move', 'move-frames', '6', 'auto', 'select'],
 		['Move', 'item-drawing', 'sheet', 'skeleton', 'picker'],
-		['State', 'state-model', 'pixen', 'pro', 'picker'],
-		['Item', 'item-method', 'anchor', 'auto', 'picker']
+		['State', 'state-model', 'pixen', 'pro', 'picker']
 	] as const;
 	const controlAt = async (section: string, field: string, tab = page) => {
 		const settings = sheet(tab);
@@ -1173,7 +1172,7 @@ test('Settings saves creation choices across reload and resets them by scope', a
 		settings.getByText(/Walking and custom moves usually start at 8 frames/)
 	).toBeVisible();
 	const itemMethod = await controlAt('Item', 'item-method');
-	await expect(itemMethod).toHaveAccessibleName('AI model: Choose for me, Automatic');
+	await expect(itemMethod).toHaveCount(0);
 	await assertChoices(false);
 	for (const [section, field, value, , tag] of choices) {
 		const control = await controlAt(section, field);
@@ -1237,8 +1236,8 @@ test('Settings saves creation choices across reload and resets them by scope', a
 		.getByRole('alertdialog', { name: 'Reset Item settings?' })
 		.getByRole('button', { name: 'Reset this page', exact: true })
 		.click();
-	await expect(modelPicker(settings)).toHaveAttribute('value', 'auto');
-	await expect(modelPicker(sheet(second))).toHaveAttribute('value', 'auto');
+	await expect(settings.locator('.model-trigger')).toHaveCount(0);
+	await expect(sheet(second).locator('.model-trigger')).toHaveCount(0);
 	await expect(titles(second).first()).toHaveValue('iron knight helmet');
 	await picker.selectOption('hair');
 	await expect(titles().first()).toHaveValue('short spiky hair');
@@ -4304,9 +4303,9 @@ test('New item submits with Ctrl+Enter or Cmd+Enter without replacing plain Retu
 	await newItem(page, 'Head');
 	await page.getByRole('button', { name: 'Copy the demo body', exact: true }).click();
 	const item = page.getByRole('dialog', { name: 'New item', exact: true });
-	await expect(
-		item.getByRole('status').filter({ hasText: 'Using Close standing fit' })
-	).toBeVisible();
+	await item.getByText('Advanced', { exact: true }).click();
+	await expect(item.locator('.model-trigger')).toHaveCount(0);
+	await item.getByText('Advanced', { exact: true }).click();
 	const prompt = item.getByRole('textbox', { name: 'What is it?', exact: true });
 	const make = item.getByRole('button', { name: /^Make/ });
 	const connect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
@@ -5146,11 +5145,12 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await page.keyboard.press('Escape');
 	await newItem(page, 'Head');
 	const item = page.getByRole('dialog', { name: 'New item', exact: true });
-	await expect(modelPicker(item)).toHaveAttribute('value', 'anchor');
-	await modelPicker(item).selectOption('skel');
+	await item.getByText('Advanced', { exact: true }).click();
+	await expect(item.locator('.model-trigger')).toHaveCount(0);
 	await page.keyboard.press('Escape');
 	await newItem(page, 'Head');
-	await expect(modelPicker(item)).toHaveAttribute('value', 'anchor');
+	await item.getByText('Advanced', { exact: true }).click();
+	await expect(item.locator('.model-trigger')).toHaveCount(0);
 	await page.keyboard.press('Escape');
 	await equipmentMode(page, 'Moves');
 	await page.locator('.project-btn').click();
@@ -8310,12 +8310,12 @@ test('a view kept without poses names the move and view to make again before equ
 		await animate.getByRole('button', { name: 'Close', exact: true }).click();
 	if (await sheet.isVisible())
 		await sheet.getByRole('button', { name: 'Close', exact: true }).click();
-	// The Moves list marks the move to make again, and the item offers leave that view out.
+	// The Moves list marks the joint check, and equipment can still be fitted.
 	await equipmentMode(page, 'Moves');
 	await expect(
 		page.getByRole('button', { name: /^Idle .*Joints not found: redraw it to animate items on it/ })
 	).toBeVisible();
-	// The item's details name that view and its way on, with no price for it; nothing is bought.
+	// The item's details price a joint check on the frozen view before fitting; nothing is bought yet.
 	await page.evaluate(async (itemId) => {
 		const path = '/src/studio/state.svelte.ts',
 			s = await import(path);
@@ -8324,9 +8324,8 @@ test('a view kept without poses names the move and view to make again before equ
 		s.pick(itemId);
 	}, itemId);
 	const details = await selectedItemDetails(page);
-	await expect(details).toContainText(
-		'Idle West was kept without poses, so equipment is not fitted there. Make that view again to fit it.'
-	);
+	await openItemSection(details, 'Moves & States');
+	await expect(details).toContainText('Find joints, then reuse');
 	expect(posts.length).toBe(sent);
 	// Another item on the same view that still can be made must not hide this one's redraw note, and a worn copy from
 	// another body has no offer or note, so its own way on must stay reachable beside both.
@@ -8371,10 +8370,13 @@ test('a view kept without poses names the move and view to make again before equ
 	}, itemId);
 	await inspectStage(page);
 	const stageNote = page.locator('.stage-note');
-	await expect(stageNote.getByText('Idle West was kept without poses')).toHaveCount(1);
-	await expect(stageNote.getByRole('button', { name: /^Make missing views/ })).toContainText(
-		'gens'
-	);
+	await expect(stageNote).toContainText('Find joints, then reuse');
+	await expect(stageNote).toContainText('Redraw on this move');
+	await expect(
+		stageNote.getByRole('button', {
+			name: /(?:Reuse the design|Redraw on this move|Find joints, then reuse)/
+		})
+	).toContainText('gens');
 	await expect(stageNote.getByRole('button', { name: /^Make copy for self/ })).toBeVisible();
 	expect(posts.length).toBe(sent);
 });
@@ -9161,9 +9163,11 @@ test('stage makes all missing item views while explicit repair stays on the curr
 			s = await import(path);
 		s.ui.dir = 'south-east';
 	});
-	await expect(stageNote.getByRole('button', { name: /^Make missing views/ })).toContainText(
-		'~6 gens'
-	);
+	await expect(
+		stageNote.getByRole('button', {
+			name: /(?:Reuse the design|Redraw on this move|Find joints, then reuse)/
+		})
+	).toContainText('~6 gens');
 	await expect(stageNote.getByRole('button', { name: /^Make it again/ })).toBeVisible();
 	await page.evaluate(async () => {
 		const path = '/src/studio/state.svelte.ts',
@@ -9171,7 +9175,9 @@ test('stage makes all missing item views while explicit repair stays on the curr
 		s.ui.dir = 'west';
 	});
 	await expect(stageNote.getByRole('button', { name: /^Make it again/ })).toHaveCount(0);
-	const make = stageNote.getByRole('button', { name: /^Make missing views/ });
+	const make = stageNote.getByRole('button', {
+		name: /(?:Reuse the design|Redraw on this move|Find joints, then reuse)/
+	});
 	await expect(make).toContainText('~6 gens');
 	await expect(make).not.toContainText('…');
 	await expect(make.locator('[data-surface-chevron]')).toHaveCount(0);
@@ -9786,9 +9792,9 @@ test('unsafe imported equipment prices its frozen route and discloses suspicious
 		s.ui.group = 'torso_inner';
 	}, fixture.itemId);
 	await inspectStage(page);
-	const stageMake = page
-		.locator('.stage-note')
-		.getByRole('button', { name: /^Make missing views/ });
+	const stageMake = page.locator('.stage-note').getByRole('button', {
+		name: /(?:Reuse the design|Redraw on this move|Find joints, then reuse)/
+	});
 	await expect(stageMake).toContainText('~10 gens');
 	await openItemSection(await selectedItemDetails(page), 'Moves & States');
 	await expect(page.getByRole('button', { name: /^Generate \d+ moves?/ })).toContainText(
@@ -10127,7 +10133,7 @@ test('reviewed joint-check recovery reuses cached body identity, discloses charg
 	});
 	const sheet = page.getByRole('dialog', { name: /^Redraw / });
 	await expect(sheet).toContainText('Joint-check outcome unknown');
-	await expect(sheet.getByText('Posing your items', { exact: true })).not.toHaveClass(/\bdone\b/);
+	await expect(sheet.getByText('Reusing your items', { exact: true })).not.toHaveClass(/\bdone\b/);
 	// A failed review read is shown with a free Try again; Generate again stays available (startMove guards live requests).
 	await expect(sheet).toContainText('Your paid results could not be read');
 	await expect(sheet.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
@@ -10649,12 +10655,15 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	await page.getByRole('button', { name: 'More actions for Custom walk', exact: true }).click();
 	await openClipTool(page, /^Generate items/);
 	const picker = page.getByRole('dialog', { name: 'Generate items for Custom walk', exact: true });
-	const pickerRow = picker.getByRole('button', { name: new RegExp(fixture.itemName) });
-	await expect(pickerRow).toContainText('12 gens');
+	const pickerRow = picker.locator('button[aria-pressed]').filter({ hasText: fixture.itemName });
+	await expect(
+		picker.locator('.model-trigger').filter({ hasText: 'Reuse the design · ~12 gens' })
+	).toBeVisible();
 	await expect(picker.getByRole('button', { name: 'Generate items', exact: true })).toBeDisabled();
 	await pickerRow.click();
-	await expect(picker).toContainText('~12 more gens');
-	await picker.getByRole('button', { name: 'Generate 1 item', exact: true }).click();
+	const add = picker.locator('.checkpoint-primary');
+	await expect(add).toContainText('~12 gens');
+	await add.click();
 	await page
 		.getByRole('dialog', { name: 'Connect PixelLab', exact: true })
 		.getByRole('button', { name: 'Close', exact: true })
@@ -10677,7 +10686,7 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	await expect(tile).toHaveAttribute('aria-haspopup', 'menu');
 	await tile.click();
 	await expect(tile).toHaveAttribute('aria-expanded', 'true');
-	const generateFor = choice.getByRole('menuitem', { name: /^Generate for Custom walk/ });
+	const generateFor = choice.getByRole('menuitem', { name: /^Reuse the design · Custom walk/ });
 	await expect(generateFor).toContainText('~12 gens');
 	await generateFor.click();
 	await page
@@ -11133,19 +11142,33 @@ test('move review gates item selection and shows live estimates without spending
 	await page.setViewportSize({ width: 320, height: 720 });
 	await replace.click();
 	const picker = page.getByRole('dialog', { name: 'Generate items', exact: true });
-	const item = picker.getByRole('button', { name: new RegExp(fixture.itemName) });
-	const animate = picker.getByRole('button', { name: /^Generate (items|1 item)$/ });
+	const item = picker.locator('button[aria-pressed]').filter({ hasText: fixture.itemName });
+	const animate = picker.locator('.checkpoint-primary');
 	await expect(item).toHaveAttribute('aria-pressed', 'false');
-	await expect(picker).toContainText('~0 more gens');
 	expect(await savedPlayback()).toEqual({ loop: false, moveLoop: false, firstMs: 137 });
 	await expect(animate).toBeDisabled();
-	const price = Number((await item.innerText()).match(/(\d+) gens/)?.[1]);
+	const choice = modelPicker(picker);
+	await expect(choice).toHaveAttribute('value', 'skeleton');
+	await choice.open();
+	await expect(choice.rows).toHaveCount(3);
+	await expect(choice.rows.nth(0)).toHaveAccessibleName(
+		/^Reuse the design, Skeleton V3, .*Recommended/
+	);
+	await expect(choice.rows.nth(1)).toHaveAccessibleName(/^Redraw on this move, Pro, /);
+	await expect(choice.rows.nth(2)).toHaveAccessibleName(/^Redraw all directions at once, Pro, /);
+	await choice.selectOption('anchor');
+	const method = item.locator('..').locator('.model-trigger');
+	await expect(method).toContainText('Redraw on this move');
+	await method.click();
+	await picker.locator('.model-menu:popover-open [value="skeleton"]').click();
+	await expect(method).toContainText('Reuse the design');
+	const price = Number((await method.innerText()).match(/(\d+) gens/)?.[1]);
 	expect(price).toBeGreaterThan(0);
 	await expect(item.locator('canvas')).toBeVisible();
 	await item.press('Space');
 	await expect(item).toHaveAttribute('aria-pressed', 'true');
-	await expect(animate).toHaveAccessibleName('Generate 1 item');
-	await expect(picker).toContainText(`~${price} more gens`);
+	await expect(animate).toContainText('Add ' + fixture.itemName);
+	await expect(animate).toContainText('~' + price + ' gens');
 	await item.click();
 	await expect(animate).toBeDisabled();
 	await item.click();
@@ -11165,7 +11188,7 @@ test('move review gates item selection and shows live estimates without spending
 					(button) =>
 						button.textContent?.trim() === name || button.getAttribute('aria-label') === name
 				)!;
-			button('Generate 1 item').click();
+			dialog.querySelector<HTMLButtonElement>('.checkpoint-primary')!.click();
 			button('Close').click();
 			return { requests: [...requests], waiting: ui.waitingForTab };
 		} finally {
@@ -11194,8 +11217,8 @@ test('move review gates item selection and shows live estimates without spending
 	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
 	await openClipTool(page, /^Generate items/);
 	const later = page.getByRole('dialog', { name: 'Generate items for Walk', exact: true });
-	await later.getByRole('button', { name: new RegExp(fixture.itemName) }).click();
-	await later.getByRole('button', { name: 'Generate 1 item', exact: true }).click();
+	await later.locator('button[aria-pressed]').filter({ hasText: fixture.itemName }).click();
+	await later.locator('.checkpoint-primary').click();
 	await page
 		.getByRole('dialog', { name: 'Connect PixelLab', exact: true })
 		.getByRole('button', { name: 'Close', exact: true })
@@ -11331,7 +11354,7 @@ test('reviewed move animates the chosen item and exports layered frames using of
 	await page.getByRole('button', { name: /Walk Review move/ }).click();
 	await page.getByRole('button', { name: 'Replace move', exact: true }).click();
 	const items = page.getByRole('dialog', { name: 'Generate items' });
-	const helmet = items.getByRole('button', { name: /Steel helmet/i });
+	const helmet = items.locator('button[aria-pressed]').filter({ hasText: /Steel helmet/i });
 	await expect(helmet).toHaveAttribute('aria-pressed', 'false');
 	expect(
 		await page.evaluate(async () => {
@@ -11346,7 +11369,7 @@ test('reviewed move animates the chosen item and exports layered frames using of
 	).toBe(false);
 	expect(posts).toEqual([]);
 	await helmet.click();
-	await items.getByRole('button', { name: 'Generate 1 item' }).click();
+	await items.getByRole('button', { name: /^Add Steel helmet/i }).click();
 	await page
 		.getByRole('dialog', { name: 'New move', exact: true })
 		.getByRole('button', { name: 'Done', exact: true })

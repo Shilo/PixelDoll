@@ -85,7 +85,16 @@ function manifest(o: {
 		loop: true,
 		frames: Array.from({ length: cells }, (_, cell) => ({ cell, ms: 100 })),
 		sources: Object.fromEntries(
-			drawn.map((d) => [d, { route, reference: hash(2), motion, provenance: [0] }])
+			drawn.map((d) => [
+				d,
+				{
+					route,
+					reference: hash(2),
+					motion,
+					keypoints: Array.from({ length: cells }, joints),
+					provenance: [0]
+				}
+			])
 		)
 	});
 	const moves = o.moves ?? [];

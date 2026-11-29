@@ -2730,8 +2730,8 @@
 			"total": "~{gens} more gens",
 			"selected": "Selected",
 			"animateCount": {
-				"one": "Generate {n} item",
-				"other": "Generate {n} items"
+				"one": "Add {n} item",
+				"other": "Add {n} items"
 			},
 			"unavailable": "Not available",
 			"findings": "Quality notes",
@@ -3548,7 +3548,24 @@
 		"noneAvailable": "None of these items can be generated for {move}.",
 		"notDrawnFor": "Not drawn for {move} yet",
 		"generateFor": "Generate for {move}",
-		"wearOn": "Wear for {move}"
+		"wearOn": "Wear for {move}",
+		"checkAndReuse": "Find joints, then reuse",
+		"checkAndRedraw": "Find joints, then redraw",
+		"redrawFallback": "Redraw on this move (reuse unavailable)",
+		"otherWays": "Other ways",
+		"addNamed": "Add {name}",
+		"wornEstimate": {
+			"one": "Adding your {n} worn item afterward: about {gens} gens.",
+			"other": "Adding your {n} worn items afterward: about {gens} gens."
+		},
+		"noStandingDesign": "There’s no saved standing design for this move.",
+		"jointsUnavailable": "The move’s joints could not be found reliably. Your artwork was kept.",
+		"reusing": "Reusing your items",
+		"redrawing": "Redrawing your items",
+		"methodPrice": "{method} · {price}",
+		"methodOnMove": "{method} · {move}",
+		"fitAgain": "Fit again",
+		"refitNote": "This replaces this item’s frames on this move."
 	},
 	"itemImport": {
 		"title": "Import items",
@@ -3826,8 +3843,8 @@
 	},
 	"modelPicker": {
 		"title": "AI model",
-		"itemMoveTitle": "Items on this move",
-		"itemMoveSettingsTitle": "Items on moves",
+		"itemMoveTitle": "AI model",
+		"itemMoveSettingsTitle": "Adding items to moves",
 		"automatic": "Automatic",
 		"recommended": "Recommended",
 		"lowestCost": "Lowest cost",
@@ -3839,7 +3856,7 @@
 			"varies": "Varies by job",
 			"none": "Nothing to fit"
 		},
-		"itemMoveNote": "Estimated for the items you are wearing. New moves start with your Settings choice.",
+		"itemMoveNote": "Preselected each time you add items to a move. You can change it there.",
 		"character": {
 			"v3": {
 				"label": "Consistent character views",
@@ -3932,19 +3949,19 @@
 		},
 		"itemMove": {
 			"anchor": {
-				"label": "Most accurate fit",
-				"detail": "Draws the gear directly on this move’s poses.",
-				"con": "Gear colors can change slightly in motion."
+				"label": "Redraw on this move",
+				"detail": "Fits gear closely to this move’s poses.",
+				"con": "The design can change a little between moves."
 			},
 			"skeleton": {
-				"label": "Reuse the item design",
-				"detail": "Moves the existing item design with the character.",
+				"label": "Reuse the design",
+				"detail": "Keeps the same item design across moves.",
 				"con": "Gear can shift out of place and leave gaps."
 			},
 			"sheet": {
-				"label": "Fit views together",
-				"detail": "Fits worn gear to several directions together.",
-				"con": "Uses another method for gear or views it cannot fit."
+				"label": "Redraw all directions at once",
+				"detail": "Fits worn gear in every direction in one go. You review it before it is saved.",
+				"con": "Other gear is redrawn on this move."
 			}
 		},
 		"keptFrames": "Can’t match the {count} kept frames.",

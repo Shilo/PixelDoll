@@ -2730,8 +2730,8 @@
 			"total": "~{gens} générations de plus",
 			"selected": "Sélectionné",
 			"animateCount": {
-				"one": "Générer {n} objet",
-				"other": "Générer {n} objets"
+				"one": "Ajouter {n} objet",
+				"other": "Ajouter {n} objets"
 			},
 			"unavailable": "Non disponible",
 			"findings": "Notes de qualité",
@@ -3548,7 +3548,24 @@
 		"noneAvailable": "Aucun de ces objets ne peut être généré pour {move}.",
 		"notDrawnFor": "Pas encore dessiné pour {move}",
 		"generateFor": "Générer pour {move}",
-		"wearOn": "Porter dans {move}"
+		"wearOn": "Porter dans {move}",
+		"checkAndReuse": "Trouver les articulations, puis réutiliser",
+		"checkAndRedraw": "Trouver les articulations, puis redessiner",
+		"redrawFallback": "Redessiner sur ce mouvement (réutilisation indisponible)",
+		"otherWays": "Autres options",
+		"addNamed": "Ajouter {name}",
+		"wornEstimate": {
+			"one": "Ajouter ensuite ton {n} objet porté : environ {gens} gén.",
+			"other": "Ajouter ensuite tes {n} objets portés : environ {gens} gén."
+		},
+		"noStandingDesign": "Aucun modèle en pose debout n’est enregistré pour ce mouvement.",
+		"jointsUnavailable": "Les articulations de ce mouvement n’ont pas pu être détectées de façon fiable. Tes dessins ont été conservés.",
+		"reusing": "Réutilisation de tes objets",
+		"redrawing": "Nouveau dessin de tes objets",
+		"methodPrice": "{method} · {price}",
+		"methodOnMove": "{method} · {move}",
+		"fitAgain": "Ajuster à nouveau",
+		"refitNote": "Les images de cet objet sur ce mouvement seront remplacées."
 	},
 	"itemImport": {
 		"title": "Importer des objets",
@@ -3826,8 +3843,8 @@
 	},
 	"modelPicker": {
 		"title": "Modèle d’IA",
-		"itemMoveTitle": "Objets dans cette animation",
-		"itemMoveSettingsTitle": "Objets dans les animations",
+		"itemMoveTitle": "Modèle d’IA",
+		"itemMoveSettingsTitle": "Ajouter des objets aux mouvements",
 		"automatic": "Automatique",
 		"recommended": "Recommandé",
 		"lowestCost": "Le moins cher",
@@ -3839,7 +3856,7 @@
 			"varies": "Variable selon la tâche",
 			"none": "Rien à ajuster"
 		},
-		"itemMoveNote": "Estimation pour les objets portés. Les nouvelles animations reprennent votre choix dans les Réglages.",
+		"itemMoveNote": "Ce choix est présélectionné chaque fois que tu ajoutes des objets à un mouvement. Tu peux le modifier à ce moment-là.",
 		"character": {
 			"v3": {
 				"label": "Vues cohérentes du personnage",
@@ -3932,19 +3949,19 @@
 		},
 		"itemMove": {
 			"anchor": {
-				"label": "Ajustement le plus précis",
-				"detail": "Dessine l’équipement directement sur les poses de cette animation.",
-				"con": "Les couleurs de l’équipement peuvent légèrement changer en mouvement."
+				"label": "Redessiner sur ce mouvement",
+				"detail": "Ajuste précisément l’équipement aux poses de ce mouvement.",
+				"con": "Le dessin peut changer un peu entre les mouvements."
 			},
 			"skeleton": {
-				"label": "Réutiliser le design de l’objet",
-				"detail": "Fait bouger le design existant de l’objet avec le personnage.",
+				"label": "Réutiliser le modèle",
+				"detail": "Conserve le même modèle d’objet d’un mouvement à l’autre.",
 				"con": "L’équipement peut se décaler et laisser des trous."
 			},
 			"sheet": {
-				"label": "Ajuster les vues ensemble",
-				"detail": "Adapte l’équipement porté à plusieurs directions à la fois.",
-				"con": "Utilise une autre méthode pour l’équipement ou les vues impossibles à adapter."
+				"label": "Redessiner toutes les directions à la fois",
+				"detail": "Ajuste l’équipement porté dans toutes les directions d’un coup. Tu le vérifies avant de l’enregistrer.",
+				"con": "Les autres équipements sont redessinés sur ce mouvement."
 			}
 		},
 		"keptFrames": "Incompatible avec les {count} images conservées.",

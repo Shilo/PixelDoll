@@ -89,6 +89,7 @@ import {
 	markHand,
 	planAnchoredMove,
 	reusesStanding,
+	canPoseItem,
 	anchored,
 	planGens,
 	itemPlanMinimumTier,
@@ -477,17 +478,14 @@ async function dressedKeys(ctx: RigCtx, item: Item, pad: number) {
 		cells: CellOut[] = [];
 	for (const d of Object.keys(item.dressed ?? {}) as DirectionName[]) {
 		const k = restKey(d),
+			standing = savedDesignBody(ctx, item, d),
 			c = extractCell({
 				key: k,
 				call: 0,
-				base: padImg(baseCell(ctx, k, true), pad),
+				base: padImg(standing.body, pad),
 				out: await img(item.dressed![d]!.slice(7)),
 				route: item.key!,
-				band: bandOf(
-					requireSlot(ctx.rec.manifest, item.slot),
-					pad ? undefined : skelOf(ctx, k, true),
-					H
-				),
+				band: bandOf(requireSlot(ctx.rec.manifest, item.slot), pad ? undefined : standing.pose, H),
 				cut: cutFor(ctx, item.slot, k, false, {}, true)
 			});
 		keys[d] = c.layer;
@@ -495,6 +493,16 @@ async function dressedKeys(ctx: RigCtx, item: Item, pad: number) {
 		cells.push(c);
 	}
 	return { keys, cuts, hidden: hiddenViews(cells, keys, requireSlot(ctx.rec.manifest, item.slot)) };
+}
+
+/** Older anchored artwork may use its own drawn standing view instead of the registered rest image. */
+function savedDesignBody(ctx: RigCtx, item: Pick<Item, 'route' | 'standing'>, dir: DirectionName) {
+	if (item.route === 'ea2-anchor' && item.standing) {
+		const key = cellKey(item.standing, dir, 0);
+		return { body: baseCell(ctx, key), pose: skelOf(ctx, key) ?? skelOf(ctx, key, true) };
+	}
+	const key = restKey(dir);
+	return { body: baseCell(ctx, key, true), pose: skelOf(ctx, key, true) };
 }
 
 function standingViews(d: Draft, ctx: RigCtx, refs: { dir: DirectionName; im: Img }[]) {
@@ -568,7 +576,8 @@ async function gridReq(
 	seed: number,
 	pad = 0,
 	repair = false,
-	repairCols?: number
+	repairCols?: number,
+	item?: Item
 ): Promise<Req> {
 	const { rig } = ctx.rec.manifest,
 		w = rig.cell.w + 2 * pad,
@@ -593,7 +602,13 @@ async function gridReq(
 	if (refs.some((r) => r.im.w !== w || r.im.h !== h))
 		throw new Error('Equipment reference dimensions do not match its repair canvas.');
 	const designs = new Map(
-		refs.map((r) => [r.dir, standingDesign(ctx, r.dir, r.im, spec.key as Key, pad)])
+		refs.map((r) => [
+			r.dir,
+			item
+				? chromaLayer(r.im, spec.key as Key, padImg(savedDesignBody(ctx, item, r.dir).body, pad))
+						.layer
+				: standingDesign(ctx, r.dir, r.im, spec.key as Key, pad)
+		])
 	);
 	const masks = cells.map((k) => {
 		if (!held) {
@@ -2574,7 +2589,6 @@ export function restorableViews(m: Manifest, item: Item): CellKey[] {
 	if (
 		item.id === rig.baseItem ||
 		item.status !== 'accepted' ||
-		item.route !== 'skeleton-pose' ||
 		!item.key ||
 		item.baseHash !== rig.baseHash ||
 		item.refit ||
@@ -2586,6 +2600,7 @@ export function restorableViews(m: Manifest, item: Item): CellKey[] {
 			.filter(
 				(d) =>
 					!d.mirrorOf &&
+					canPoseItem(m, item, [d.id]) &&
 					!!item.dressed?.[d.id] &&
 					!covered.has(cellKey(a.id, d.id, 0)) &&
 					reusesStanding(rig, item, a.id, d.id) &&
@@ -2860,7 +2875,8 @@ export async function gridRepairRequest(
 		seed,
 		pad,
 		true,
-		repairCols
+		repairCols,
+		item
 	);
 }
 /** One clip-direction edited on its own canvas; body frames remain frozen and reference cells are protected. A grid the account's

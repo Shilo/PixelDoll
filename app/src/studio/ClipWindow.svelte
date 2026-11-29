@@ -30,6 +30,7 @@
 		view,
 		isDemo,
 		openFrames,
+		openItemGeneration,
 		openPendingWork,
 		blockedByWork
 	} from './state.svelte.ts';
@@ -157,7 +158,7 @@
 			.sort((a, b) => Number(b.drawn) - Number(a.drawn));
 	});
 	const canDrawItems = $derived(
-		!isDemo() && id !== DEFAULT_MOVE && !redo.includes(id) && !!items && items.drawn < items.total
+		!isDemo() && id !== DEFAULT_MOVE && !!items && items.drawn < items.total
 	);
 	const canCapture = $derived(!isDemo() && !!m && !!stateCaptureSource(m, id));
 	const length = $derived(clip?.frames.reduce((sum, frame) => sum + frame.ms, 0) ?? 0);
@@ -318,11 +319,7 @@
 												detail: t('clipWindow.itemsDetail', { move: name }),
 												aside: '',
 												opens: true,
-												onclick: () =>
-													tool('items', () => {
-														ui.itemGeneration = id;
-														ui.sheet = 'itemGeneration';
-													})
+												onclick: () => tool('items', () => openItemGeneration(id))
 											}}
 										/>
 									</div>

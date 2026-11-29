@@ -111,7 +111,7 @@ import { insertSlotInLadder } from '../lib/items/slots.ts';
 import { app } from '../lib/app.svelte.ts';
 import { localizedPlanRestriction, requestTier, tierDecision } from '../lib/pixellab/plans.ts';
 import type { NewItemInput } from './itemRoute.ts';
-import { localizedAutomaticRepairError, type Method } from '../lib/items/items.ts';
+import { localizedAutomaticRepairError } from '../lib/items/items.ts';
 import type { Key } from '../lib/image/chroma.ts';
 import type {
 	BodyPaletteRepairPlan,
@@ -365,6 +365,8 @@ export const ui = $state({
 	selected: '', // item id, or "gen:<draft id>"
 	moveReview: '',
 	itemGeneration: '', // the saved move or State whose missing equipment the item picker offers
+	itemGenerationChosen: [] as string[],
+	itemGenerationRefit: false,
 	stateCaptureMove: '',
 	stateReview: '', // token of the State attempt the review sheet shows
 	appearance: null as {
@@ -414,12 +416,10 @@ export const ui = $state({
 	returnTo: null as 'details' | 'clip' | null, // the window a tool's Back returns to
 	settingsOverlay: false, // Settings opened over the current sheet without replacing it
 	newItem: { group: 'head', slot: '', prompt: '', name: '' } as {
-		reuseMethod?: boolean;
 		group: string;
 		slot: string;
 		prompt: string;
 		name: string;
-		method?: Method;
 		/** An image the sheet attaches as its reference when it opens (Make copy for self: the item's first frame). */
 		referenceFrom?: Img;
 	},
@@ -4983,7 +4983,6 @@ export function openNewItem(
 		slot?: string;
 		prompt?: string;
 		name?: string;
-		route?: Item['route'];
 		referenceFrom?: Img;
 	}
 ) {
@@ -4992,14 +4991,7 @@ export function openNewItem(
 		slot: prefill?.slot ?? group,
 		prompt: prefill?.prompt ?? '',
 		name: prefill?.name ?? '',
-		reuseMethod: prefill?.route !== undefined,
-		...(prefill?.referenceFrom ? { referenceFrom: prefill.referenceFrom } : {}),
-		// Trying an item again keeps the animation method it was made with.
-		...(prefill?.route === 'ea2-anchor'
-			? { method: 'anchor' as const }
-			: prefill?.route === 'skeleton-pose'
-				? { method: 'skel' as const }
-				: {})
+		...(prefill?.referenceFrom ? { referenceFrom: prefill.referenceFrom } : {})
 	};
 	ui.sheet = 'newitem';
 }
@@ -5010,7 +5002,6 @@ export function openCopyForSelf(it: Item) {
 	openNewItem(it.slot, {
 		slot: it.slot,
 		prompt: it.prompt,
-		route: it.route,
 		...(p ? { referenceFrom: itemReferenceFrame(p, it) } : {})
 	});
 }
@@ -5623,6 +5614,13 @@ export function openMoveReview(id: string) {
 	ui.sheet = 'moveReview';
 }
 
+export function openItemGeneration(clip: string, items: string[] = [], refit = false) {
+	ui.itemGeneration = clip;
+	ui.itemGenerationChosen = items;
+	ui.itemGenerationRefit = refit;
+	ui.sheet = 'itemGeneration';
+}
+
 export function moveReviewBlocked(projectId: string) {
 	if (characterJobsInOtherTab) return 'state.manageMovesInOtherTab';
 	if (workHolds(projectId)) return 'directionsSheet.waitForGeneration';
@@ -5866,14 +5864,14 @@ export async function startMove(projectId: string, spec: MoveSpec, announce = tr
 				.map((id) => store.project?.manifest.items.find((i) => i.id === id)?.name)
 				.filter(Boolean)
 				.join(', ');
-			const grid = spec.itemMethod === 'grid';
+			const redraw = !!spec.itemMethod;
 			toast(
 				names
-					? message(grid ? 'state.itemsRedrawnForMove' : 'state.itemsPosedForMove', {
+					? message(redraw ? 'state.itemsRedrawnForMove' : 'state.itemsPosedForMove', {
 							names,
 							moveName
 						})
-					: message(grid ? 'state.equipmentRedrawnForMove' : 'state.equipmentPosedForMove', {
+					: message(redraw ? 'state.equipmentRedrawnForMove' : 'state.equipmentPosedForMove', {
 							moveName
 						})
 			);

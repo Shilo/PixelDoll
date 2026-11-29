@@ -7,7 +7,6 @@
 </script>
 
 <script lang="ts">
-	import { currentItemDrawing } from './settingsDefaults.svelte.ts';
 	import { formatNumber, formatPercent, getLocale, t } from 'svelte-whisper';
 	import { displayMessage, errorMessage } from '../lib/i18n.ts';
 	import { message, type Message } from '../lib/message.ts';
@@ -77,7 +76,7 @@
 	} from './state.svelte.ts';
 	import { displayMove } from './displayMove.ts';
 	import { extendable } from './movePricing.ts';
-	import { clipItemOffer } from './itemGeneration.ts';
+	import { clipFitOffers } from './itemFitLabels.ts';
 	import { queue } from '../lib/pixellab/queue.ts';
 	import { app } from '../lib/app.svelte.ts';
 	import { generationStatus } from './generationStatus.ts';
@@ -171,7 +170,9 @@
 	function tapDimmed(it: NonNullable<typeof m>['items'][number], tile: HTMLElement) {
 		if (
 			m &&
-			clipItemOffer(m, it.id, ui.anim, currentItemDrawing(), { images: store.project?.images })
+			Object.values(clipFitOffers(m, it.id, ui.anim, { images: store.project?.images })).some(
+				(offer) => offer?.specs.length
+			)
 		)
 			choice?.show(it.id, tile);
 		else wear(it.id);

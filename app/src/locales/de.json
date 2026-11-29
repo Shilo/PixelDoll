@@ -2730,8 +2730,8 @@
 			"total": "~{gens} weitere Generierungen",
 			"selected": "Ausgewählt",
 			"animateCount": {
-				"one": "{n} Gegenstand generieren",
-				"other": "{n} Gegenstände generieren"
+				"one": "{n} Gegenstand hinzufügen",
+				"other": "{n} Gegenstände hinzufügen"
 			},
 			"unavailable": "Nicht verfügbar",
 			"findings": "Qualitätshinweise",
@@ -3548,7 +3548,24 @@
 		"noneAvailable": "Keiner dieser Gegenstände kann für {move} generiert werden.",
 		"notDrawnFor": "Für {move} noch nicht gezeichnet",
 		"generateFor": "Für {move} generieren",
-		"wearOn": "In {move} anlegen"
+		"wearOn": "In {move} anlegen",
+		"checkAndReuse": "Gelenke erkennen, dann wiederverwenden",
+		"checkAndRedraw": "Gelenke erkennen, dann neu zeichnen",
+		"redrawFallback": "Für diese Bewegung neu zeichnen (Wiederverwendung nicht verfügbar)",
+		"otherWays": "Weitere Möglichkeiten",
+		"addNamed": "{name} hinzufügen",
+		"wornEstimate": {
+			"one": "Deinen {n} getragenen Gegenstand danach hinzufügen: ca. {gens} Gen.",
+			"other": "Deine {n} getragenen Gegenstände danach hinzufügen: ca. {gens} Gen."
+		},
+		"noStandingDesign": "Für diese Bewegung gibt es kein gespeichertes Design in Standpose.",
+		"jointsUnavailable": "Die Gelenke der Bewegung konnten nicht zuverlässig erkannt werden. Deine Grafiken wurden beibehalten.",
+		"reusing": "Gegenstände werden wiederverwendet",
+		"redrawing": "Gegenstände werden neu gezeichnet",
+		"methodPrice": "{method} · {price}",
+		"methodOnMove": "{method} · {move}",
+		"fitAgain": "Erneut anpassen",
+		"refitNote": "Dies ersetzt die Bilder dieses Gegenstands in dieser Bewegung."
 	},
 	"itemImport": {
 		"title": "Gegenstände importieren",
@@ -3826,8 +3843,8 @@
 	},
 	"modelPicker": {
 		"title": "KI-Modell",
-		"itemMoveTitle": "Gegenstände in dieser Animation",
-		"itemMoveSettingsTitle": "Gegenstände in Animationen",
+		"itemMoveTitle": "KI-Modell",
+		"itemMoveSettingsTitle": "Gegenstände zu Bewegungen hinzufügen",
 		"automatic": "Automatisch",
 		"recommended": "Empfohlen",
 		"lowestCost": "Am günstigsten",
@@ -3839,7 +3856,7 @@
 			"varies": "Je nach Auftrag",
 			"none": "Nichts anzupassen"
 		},
-		"itemMoveNote": "Geschätzt für die angelegten Gegenstände. Neue Animationen starten mit deiner Auswahl aus den Einstellungen.",
+		"itemMoveNote": "Wird beim Hinzufügen zu einer Bewegung vorausgewählt. Du kannst die Auswahl dort ändern.",
 		"character": {
 			"v3": {
 				"label": "Konsistente Figurenansichten",
@@ -3932,19 +3949,19 @@
 		},
 		"itemMove": {
 			"anchor": {
-				"label": "Genaueste Passform",
-				"detail": "Zeichnet die Ausrüstung direkt auf die Posen dieser Animation.",
-				"con": "Die Farben der Ausrüstung können sich in Bewegung leicht ändern."
+				"label": "Für diese Bewegung neu zeichnen",
+				"detail": "Passt die Ausrüstung genau an die Posen dieser Bewegung an.",
+				"con": "Das Design kann sich zwischen Bewegungen leicht ändern."
 			},
 			"skeleton": {
-				"label": "Design des Gegenstands wiederverwenden",
-				"detail": "Bewegt das vorhandene Design des Gegenstands mit der Figur.",
-				"con": "Ausrüstung kann verrutschen und Lücken lassen."
+				"label": "Design wiederverwenden",
+				"detail": "Behält dasselbe Gegenstandsdesign in allen Bewegungen bei.",
+				"con": "Ausrüstung kann verrutschen und Lücken hinterlassen."
 			},
 			"sheet": {
-				"label": "Ansichten gemeinsam anpassen",
-				"detail": "Passt getragene Ausrüstung an mehrere Blickrichtungen gleichzeitig an.",
-				"con": "Nutzt eine andere Methode für Ausrüstung oder Ansichten, die sich so nicht anpassen lassen."
+				"label": "Alle Richtungen auf einmal neu zeichnen",
+				"detail": "Passt getragene Ausrüstung in einem Schritt an alle Richtungen an. Du prüfst sie vor dem Speichern.",
+				"con": "Andere Ausrüstung wird für diese Bewegung neu gezeichnet."
 			}
 		},
 		"keptFrames": "Passt nicht zu den {count} behaltenen Frames.",

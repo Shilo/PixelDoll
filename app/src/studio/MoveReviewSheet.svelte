@@ -8,7 +8,11 @@
 	import DirectionCompass from './DirectionCompass.svelte';
 	import PromptLine from './PromptLine.svelte';
 	import Sprite from './Sprite.svelte';
-	import ItemGenerationList, { type ItemGenerationRow } from './ItemGenerationList.svelte';
+	import ItemGenerationList, {
+		quoteRows,
+		type ItemGenerationRow
+	} from './ItemGenerationList.svelte';
+	import ItemFitPicker from './ItemFitPicker.svelte';
 	import ItemGenerationFooter from './ItemGenerationFooter.svelte';
 	import { ChevronLeft, ChevronRight, Pause, Play } from './icons.ts';
 	import { displayDirection } from './displayDirection.ts';
@@ -17,7 +21,8 @@
 	import { croppedBacking } from './experience/thumbnails.svelte.ts';
 	import { readMoveCandidateImages, skeletonMoveReview, unposedItemMoves } from './create.ts';
 	import { setupRedoMoves } from '../lib/rig/setup.ts';
-	import { clipItemOffer, pickedOffers } from './itemGeneration.ts';
+	import { pickedOffers } from './itemGeneration.ts';
+	import { clipFitOffers } from './itemFitLabels.ts';
 	import { itemOfferAccess } from './itemOfferAccess.ts';
 	import { moveAnimationModel, moveFrames } from './movePricing.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
@@ -45,7 +50,7 @@
 	import { flipH } from '../lib/rig/mirror.ts';
 	import type { Img } from '../lib/image/png.ts';
 	import type { ImageReference } from '../lib/image/reference.ts';
-	import type { DirectionName } from '../lib/rig/rig.ts';
+	import type { DirectionName, ItemDrawing } from '../lib/rig/rig.ts';
 
 	const projectId = untrack(() => doc.id);
 	const id = untrack(() => ui.moveReview);
@@ -78,6 +83,10 @@
 	let acceptedInput = $state<string>();
 	let error = $state<unknown>();
 	let selected = $state<string[]>([]);
+	const recommended = $derived(currentItemDrawing());
+	let picked = $state<ItemDrawing>();
+	const choice = $derived(picked ?? recommended);
+	let overrides = $state<Partial<Record<string, ItemDrawing>>>({});
 	let itemList = $state<HTMLDivElement>();
 	const currentImage = $derived.by(() => {
 		const cell = playlist[frame]?.cell;
@@ -112,16 +121,16 @@
 		if (!acceptedInput || !project || !candidate || changed) return [];
 		return project.manifest.items
 			.filter((item) => item.id !== project.manifest.rig.baseItem)
-			.map((item) => ({
-				item,
-				offer: clipItemOffer(project.manifest, item.id, id, currentItemDrawing(), {
+			.map((item) => {
+				const fits = clipFitOffers(project.manifest, item.id, id, {
 					seed: candidate.spec.seed,
 					dirs: candidate.dirs,
 					reviewedMoveItems: true,
 					redo: setupRedoMoves(store.exportRecord),
 					images: project.images
-				})
-			}));
+				});
+				return { item, fits, offer: fits[overrides[item.id] ?? choice] };
+			});
 	});
 	// Every equipment offer here is for this move, so its views kept without poses are named once.
 	const unposedNotes = $derived.by(() => {
@@ -200,7 +209,6 @@
 			loop: movePlaybackChanged(candidate.basePlayback, saved)
 				? (saved?.moveLoop ?? saved?.loop)
 				: (animation?.loop ?? spec.animation?.loop),
-			itemDrawing: spec.itemDrawing,
 			frameReferences: Object.fromEntries(
 				Object.entries(spec.animation?.references ?? {}).map(([dir, { start, end }]) => [
 					dir,
@@ -259,6 +267,7 @@
 		{#if itemsStep}
 			<ItemGenerationFooter
 				count={chosen.length}
+				name={chosen.length === 1 ? chosen[0].item.name : undefined}
 				gens={total}
 				disabled={busy || ui.waitingForTab || !specs.length || !!access.error}
 				onsubmit={animate}
@@ -321,9 +330,23 @@
 		<p class="notice small">{t('moveSheet.checkpoint.changed')}</p>
 	{:else if itemsStep}
 		<p class="muted small checkpoint-note">{t('moveSheet.checkpoint.chooseFor', { move: name })}</p>
+		<ItemFitPicker
+			value={choice}
+			{recommended}
+			rows={quoteRows(equipment, selected)}
+			disabled={busy || !!ui.waitingForTab}
+			onpick={(value) => {
+				picked = value;
+				overrides = {};
+			}}
+		/>
 		{#if project}<ItemGenerationList
 				{project}
 				rows={equipment}
+				{choice}
+				{recommended}
+				{overrides}
+				onpick={(id, value) => (overrides[id] = value)}
 				bind:selected
 				bind:list={itemList}
 				disabled={busy || !!ui.waitingForTab}

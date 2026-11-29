@@ -2657,7 +2657,7 @@
 			"total": "~{gens} generasi tambahan",
 			"selected": "Dipilih",
 			"animateCount": {
-				"other": "Buat {n} item"
+				"other": "Tambahkan {n} item"
 			},
 			"unavailable": "Tidak tersedia",
 			"findings": "Catatan kualitas",
@@ -3448,7 +3448,23 @@
 		"noneAvailable": "Tidak ada item ini yang dapat dibuat untuk {move}.",
 		"notDrawnFor": "Belum digambar untuk {move}",
 		"generateFor": "Buat untuk {move}",
-		"wearOn": "Kenakan di {move}"
+		"wearOn": "Kenakan di {move}",
+		"checkAndReuse": "Cari sendi, lalu gunakan kembali",
+		"checkAndRedraw": "Cari sendi, lalu gambar ulang",
+		"redrawFallback": "Gambar ulang pada gerakan ini (tidak bisa digunakan kembali)",
+		"otherWays": "Cara lain",
+		"addNamed": "Tambahkan {name}",
+		"wornEstimate": {
+			"other": "Menambahkan {n} item yang sedang dikenakan setelahnya: sekitar {gens} gen."
+		},
+		"noStandingDesign": "Tidak ada desain berdiri yang tersimpan untuk gerakan ini.",
+		"jointsUnavailable": "Sendi gerakan tidak dapat ditemukan dengan andal. Gambarmu dipertahankan.",
+		"reusing": "Menggunakan kembali itemmu",
+		"redrawing": "Menggambar ulang itemmu",
+		"methodPrice": "{method} · {price}",
+		"methodOnMove": "{method} · {move}",
+		"fitAgain": "Pasang ulang",
+		"refitNote": "Ini mengganti bingkai item pada gerakan ini."
 	},
 	"itemImport": {
 		"title": "Impor item",
@@ -3722,8 +3738,8 @@
 	},
 	"modelPicker": {
 		"title": "Model AI",
-		"itemMoveTitle": "Item di animasi ini",
-		"itemMoveSettingsTitle": "Item di animasi",
+		"itemMoveTitle": "Model AI",
+		"itemMoveSettingsTitle": "Menambahkan item ke gerakan",
 		"automatic": "Otomatis",
 		"recommended": "Disarankan",
 		"lowestCost": "Termurah",
@@ -3735,7 +3751,7 @@
 			"varies": "Tergantung pekerjaan",
 			"none": "Tidak ada yang perlu disesuaikan"
 		},
-		"itemMoveNote": "Perkiraan untuk item yang sedang dikenakan. Animasi baru dimulai dengan pilihan Anda di Pengaturan.",
+		"itemMoveNote": "Pilihan ini dipilih setiap kali kamu menambahkan item ke gerakan. Kamu bisa mengubahnya di sana.",
 		"character": {
 			"v3": {
 				"label": "Tampilan karakter konsisten",
@@ -3828,19 +3844,19 @@
 		},
 		"itemMove": {
 			"anchor": {
-				"label": "Penyesuaian paling akurat",
-				"detail": "Menggambar perlengkapan langsung pada pose animasi ini.",
-				"con": "Warna perlengkapan bisa sedikit berubah saat bergerak."
+				"label": "Gambar ulang pada gerakan ini",
+				"detail": "Menyesuaikan perlengkapan dengan pose gerakan ini.",
+				"con": "Desain bisa sedikit berubah antar gerakan."
 			},
 			"skeleton": {
-				"label": "Pakai ulang desain item",
-				"detail": "Menggerakkan desain item yang ada bersama karakter.",
-				"con": "Perlengkapan bisa bergeser dari tempatnya dan meninggalkan celah."
+				"label": "Gunakan kembali desain",
+				"detail": "Mempertahankan desain item yang sama di setiap gerakan.",
+				"con": "Perlengkapan bisa bergeser dan meninggalkan celah."
 			},
 			"sheet": {
-				"label": "Sesuaikan tampilan sekaligus",
-				"detail": "Menyesuaikan perlengkapan yang dikenakan ke beberapa arah sekaligus.",
-				"con": "Memakai metode lain untuk perlengkapan atau tampilan yang tidak bisa disesuaikan."
+				"label": "Gambar ulang semua arah sekaligus",
+				"detail": "Menyesuaikan perlengkapan yang dikenakan di semua arah sekaligus. Kamu memeriksanya sebelum menyimpan.",
+				"con": "Perlengkapan lain digambar ulang pada gerakan ini."
 			}
 		},
 		"keptFrames": "Tidak cocok dengan {count} frame yang dipertahankan.",

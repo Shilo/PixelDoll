@@ -91,7 +91,7 @@
 		moveMotionFrames,
 		moveTemplate,
 		isAuthoredAction,
-		itemFitEstimates,
+		itemFitEstimate,
 		moveEstimate
 	} from './movePricing.ts';
 	import { MOVE_TEMPLATES } from '../lib/pixellab/routes.ts';
@@ -149,12 +149,10 @@
 	import ProblemNotice from './ProblemNotice.svelte';
 	import {
 		creationDefaults,
-		itemDrawings,
 		moveModels,
 		openingCreationSettings,
 		resolveMoveFramePreference
 	} from './creationSettings.ts';
-	import type { ItemDrawing } from '../lib/rig/rig.ts';
 
 	const m = $derived(store.project?.manifest);
 	let rec = $state.raw<StoredProject | null>(null);
@@ -248,8 +246,7 @@
 	let advancedOpen = $state(
 		draft?.advancedOpen ??
 			(!!(draft?.frameReferences && Object.keys(draft.frameReferences).length) ||
-				(draft?.animation?.model !== undefined && draft.animation.model !== redrawFallbackModel) ||
-				(draft?.itemDrawing !== undefined && draft.itemDrawing !== 'default'))
+				(draft?.animation?.model !== undefined && draft.animation.model !== redrawFallbackModel))
 	);
 	const showAdvanced = $derived(sideBySide && advancedOpen);
 	// The column opens beside the top of the form, away from the toggle, so bring its first control into view.
@@ -297,12 +294,6 @@
 			: suggestions
 	);
 	let loopChoice = $state<boolean | undefined>(draft?.loop);
-	// A draft from before the choice was always shown may still say 'default': it meant Settings' method, even on a
-	// replacement whose saved move chose another.
-	let itemDrawingChoice = $state<ItemDrawing | undefined>(
-		draft?.itemDrawing === 'default' ? currentItemDrawing() : draft?.itemDrawing
-	);
-	const defaultItemDrawing = $derived(currentItemDrawing());
 	let frameReferences = $state<MoveFrameReferences<PickedReference>>(draft?.frameReferences ?? {});
 	let referenceDirection = $state<DirectionName>();
 	let frameTabWidths = $state<Partial<Record<DirectionName, number>>>({});
@@ -318,10 +309,6 @@
 		loopChoice ??
 			(replacing ? (savedMove?.moveLoop ?? savedMove?.loop) : undefined) ??
 			templateLoops(action)
-	);
-	// New moves start with Settings' method; the move keeps the method it is saved with.
-	const itemDrawing = $derived(
-		itemDrawingChoice ?? (replacing ? savedMove?.itemDrawing : undefined) ?? defaultItemDrawing
 	);
 	const draftRegeneration = $derived.by(() => {
 		const reference = draft?.regeneration;
@@ -625,7 +612,6 @@
 	const advancedNote = $derived(
 		[
 			choiceLabel('move', model),
-			itemDrawing === defaultItemDrawing ? '' : choiceLabel('itemMove', itemDrawing),
 			targetDirs.some(
 				(direction) =>
 					frameReferences[direction]?.start ||
@@ -785,43 +771,17 @@
 				)
 			: {}
 	);
-	// Fitting the worn items to this move is offered after it is made; each method's price is estimated here so the choice
-	// is informed. A plan that cannot be made yet shows as unavailable instead of a guess, and the cheapest is only marked
-	// when every method covers the same items and views.
-	let pricingItems = $state(false);
-	const itemFit = $derived.by(
-		(): { prices: Partial<Record<ItemDrawing, OptionPrice>>; comparable: boolean } => {
-			if (!pricingItems || !m || !id || !targetDirs.length || !formEstimate)
-				return { prices: {}, comparable: false };
-			const all = (price: OptionPrice) => ({
-				prices: Object.fromEntries(itemDrawings.map((option) => [option, price])),
-				comparable: false
-			});
-			try {
-				const worn = Object.values(doc.items).filter(
-					(item): item is string => !!item && item !== m.rig.baseItem
-				);
-				const fit = itemFitEstimates(m, { id, frames: formEstimate.frames }, targetDirs, worn);
-				if (!fit || itemDrawings.every((option) => !fit.gens[option])) return all({ kind: 'none' });
-				return {
-					prices: Object.fromEntries(
-						itemDrawings.map((option): [ItemDrawing, OptionPrice] => {
-							const gens = Math.ceil(fit.gens[option]);
-							return [
-								option,
-								option === 'sheet' && fit.sheetUnknown
-									? { kind: 'varies' }
-									: { kind: 'priced', min: gens, max: gens }
-							];
-						})
-					),
-					comparable: !fit.partial
-				};
-			} catch {
-				return all({ kind: 'unavailable' });
-			}
-		}
+	const worn = $derived(
+		Object.values(doc.items).filter((item): item is string => !!item && item !== m?.rig.baseItem)
 	);
+	const itemFit = $derived.by(() => {
+		if (!m || !id || !targetDirs.length || !formEstimate || !worn.length) return;
+		try {
+			return itemFitEstimate(m, { id, frames: formEstimate.frames }, targetDirs, worn, currentItemDrawing());
+		} catch (error) {
+			console.warn('Could not estimate equipment fitting.', error);
+		}
+	});
 	const dirs = $derived(targetDirs.length);
 	const specAccess = (spec: MoveSpec | undefined) => {
 		try {
@@ -876,7 +836,9 @@
 	const repairReview = $derived(progress ? moving.repairReview : null);
 	const busy = $derived(!!moving.spec && !moving.done);
 	// The item sheet is a reviewed redraw too: it is compared before it replaces frames (lib/items/run.ts sheetItemMove).
-	const redrawing = $derived(!!moving.spec?.redrawItem || moving.spec?.itemMethod === 'sheet');
+	const sheetRedraw = $derived(!!moving.spec?.redrawItem || moving.spec?.itemMethod === 'sheet');
+	const maskedRedraw = $derived(!!moving.spec?.fitItem && moving.spec.itemMethod === 'grid');
+	const redrawing = $derived(sheetRedraw || maskedRedraw);
 	const savedItemFrames = $derived(
 		!!moving.spec &&
 			!!moving.spec.itemsOnly &&
@@ -895,7 +857,7 @@
 					$queue.jobs.some(
 						(job) =>
 							job.activityScope === moving.spec?.activityScope &&
-							job.endpoint === (redrawing ? '/edit-images-v2' : '/inpaint-v3') &&
+							job.endpoint === (sheetRedraw ? '/edit-images-v2' : '/inpaint-v3') &&
 							job.state === 'done'
 					)
 				: !moving.spec.itemReview &&
@@ -934,7 +896,11 @@
 	);
 	const steps = $derived(
 		MOVE_STEPS.filter((step) =>
-			step.id === 'items' ? !!moving.spec?.items.length : !moving.spec?.itemsOnly
+			step.id === 'items'
+				? !!moving.spec?.items.length
+				: step.id === 'joints'
+					? !!moving.spec?.measureItemJoints
+					: !moving.spec?.itemsOnly
 		)
 	);
 	const stepIx = $derived(steps.findIndex((step) => step.id === moving.progress?.step));
@@ -1131,7 +1097,6 @@
 			source: sourceSelection,
 			frameReferences: $state.snapshot(frameReferences),
 			loop: loopChoice,
-			itemDrawing: itemDrawingChoice,
 			animation: { model }
 		};
 	}
@@ -1202,7 +1167,6 @@
 			reviewRegeneration: regeneration,
 			poseStyle: 'visible-side-v1' as const,
 			seed: 1 + Math.floor(Math.random() * 1_000_000),
-			itemDrawing,
 			...(replacing ? { dirs: [...targetDirs] } : { approvedDirs: [...targetDirs] }),
 			...(preflight.length ? { acceptedWarnings: preflight.map((warning) => warning.id) } : {})
 		};
@@ -1722,6 +1686,13 @@
 				></button
 			></span
 		>
+		{#if itemFit?.gens}<p class="muted small">
+				{t('itemGeneration.wornEstimate', {
+					count: itemFit.count,
+					n: formatNumber(itemFit.count),
+					gens: formatNumber(itemFit.gens)
+				})}
+			</p>{/if}
 	{/if}
 {/snippet}
 
@@ -1784,26 +1755,6 @@
 			{/if}
 		</div>
 	{/if}
-	<div class="advanced-field">
-		<div class="advanced-label">
-			<label for={`${advancedId}-item-drawing`}>{t('moveSheet.itemDrawing')}</label>
-			<Help
-				iconOnly
-				title={t('moveSheet.itemDrawing')}
-				text={t('creationSettings.itemDrawingHelp')}
-			/>
-		</div>
-		<ModelPicker
-			picker="itemMove"
-			id={`${advancedId}-item-drawing`}
-			value={itemDrawing}
-			prices={itemFit.prices}
-			compare={itemFit.comparable}
-			onopen={() => (pricingItems = true)}
-			onpick={(choice) => (itemDrawingChoice = choice)}
-		/>
-		<p class="faint small">{t('modelPicker.itemMoveNote')}</p>
-	</div>
 	{#if frameDirection && m}
 		{@const direction = frameDirection}
 		{@const size = { width: m.rig.cell.w, height: m.rig.cell.h }}
@@ -1969,7 +1920,7 @@
 					? t('moveSheet.review.redrawTitle')
 					: t('moveSheet.review.repairTitle')
 				: progress && moving.spec?.itemMethod === 'grid'
-					? moving.spec?.redrawItem
+					? redrawing
 						? t('moveSheet.review.redrawProgress')
 						: t('moveSheet.titleRepair')
 					: (progress ? moving.spec?.replace : replacing)
@@ -2200,7 +2151,7 @@
 			{#if moving.spec?.itemMethod === 'grid' || moving.spec?.itemMethod === 'sheet'}<p
 					class="muted small"
 				>
-					{redrawing ? t('moveSheet.review.redrawNote') : t('moveSheet.review.repairNote')}
+					{t(maskedRedraw ? 'itemGeneration.maskedRedrawNote' : sheetRedraw ? 'moveSheet.review.redrawNote' : 'moveSheet.review.repairNote')}
 				</p>{/if}
 			<ol class="steps-list">
 				{#each steps as s, i (s.id)}
@@ -2210,7 +2161,9 @@
 								class="bu-ring ring spin"
 								aria-hidden="true"
 							></span>{:else}<span class="dot" aria-hidden="true"></span>{/if}
-						{displayMessage(s.label)}{#if !moving.done && i === stepIx && moving.error}<span
+						{s.id === 'items'
+							? t(moving.spec?.itemMethod ? 'itemGeneration.redrawing' : 'itemGeneration.reusing')
+							: displayMessage(s.label)}{#if !moving.done && i === stepIx && moving.error}<span
 								class="muted small">&nbsp;· {t('paidReview.state.failed')}</span
 							>{:else if !moving.done && i === stepIx && moving.progress && moving.progress.total > 1}<span
 								class="muted num small">&nbsp;{moving.progress.done}/{moving.progress.total}</span

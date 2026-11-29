@@ -289,7 +289,15 @@ test('an item saved before idle and walk existed gets items-only poses for exact
 	base.cells = { ...base.cells, walk: { ...cells(8), [dirs[0]]: [] } }; // the body lacks walk facing the first direction
 	// the Default move (standing views) is never re-posed; walk is, with this item only, where the body has frames
 	expect(missingItemMoves(m, 'cape', 'anchor', 9)).toEqual([
-		{ id: 'walk', frames: 8, items: ['cape'], dirs: dirs.slice(1), itemsOnly: true, seed: 9 }
+		{
+			id: 'walk',
+			frames: 8,
+			items: ['cape'],
+			dirs: dirs.slice(1),
+			itemsOnly: true,
+			fitItem: true,
+			seed: 9
+		}
 	]);
 	cape.layers[0].cells = { default: cells(1), walk: cells(8) } as never;
 	cape.coverage = [...covered('default', 1), ...covered('walk', 8)];

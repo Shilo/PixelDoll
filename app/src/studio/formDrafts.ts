@@ -10,7 +10,6 @@ export const formDrafts: {
 		color: string;
 		name: string;
 		reference?: import('../lib/image/reference.ts').PickedReference;
-		method?: import('../lib/items/items.ts').Method;
 	};
 	character?: CharacterDraft;
 	setup?: { projectId: string; looks: string; restAnim: string };
@@ -33,6 +32,5 @@ export const formDrafts: {
 			import('../lib/image/reference.ts').PickedReference
 		>;
 		loop?: boolean;
-		itemDrawing?: import('../lib/rig/rig.ts').ItemDrawing | 'default';
 	};
 } = {};

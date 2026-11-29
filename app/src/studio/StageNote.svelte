@@ -8,10 +8,13 @@
 	import type { Item } from '../lib/store/manifest.ts';
 	// B10 (T1 P1-1): a worn item missing frames for the shown view would silently vanish there. Say so, with one action to fix it.
 	import { missingAt, moveDirs } from '../lib/dress/dress.ts';
-	import { itemMoveOffer, missingItemMoves, moveMinimumTier, unposedItemMoves } from './create.ts';
+	import { itemMoveOffer, moveMinimumTier, unposedItemMoves } from './create.ts';
 	import { setupRedoMoves } from '../lib/rig/setup.ts';
 	import { extendable } from './movePricing.ts';
 	import { seeded } from './itemGeneration.ts';
+	import { clipFitOffers, quotedItemOffer, fitMethodLabel } from './itemFitLabels.ts';
+	import { openerLabel } from './openerLabel.ts';
+	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { displayMove } from './displayMove.ts';
 	import { displayDirectionInSentence } from './displayDirection.ts';
 	import {
@@ -23,6 +26,7 @@
 		queueMoves,
 		withKey,
 		openNewItem,
+		openItemGeneration,
 		openCopyForSelf,
 		shared,
 		copyFromSource
@@ -52,12 +56,22 @@
 	// The note describes the preview, but making frames completes the eligible views of the move.
 	const poseSpecs = $derived(
 		m && anim
-			? missing.flatMap((item) =>
-					missingItemMoves(m, item.id, currentItemDrawing(), 0, store.project?.images).filter(
-						(spec) => spec.id === anim.id
-					)
+			? missing.flatMap(
+					(item) =>
+						quotedItemOffer(m, item.id, anim.id, currentItemDrawing(), {
+							images: store.project?.images
+						})?.specs ?? []
 				)
 			: []
+	);
+	const hasWays = $derived(
+		m &&
+			anim &&
+			missing.some((item) =>
+				Object.values(clipFitOffers(m, item.id, anim.id, { images: store.project?.images })).some(
+					(offer) => offer?.specs.length
+				)
+			)
 	);
 	const poseItems = $derived(new Set(poseSpecs.flatMap((spec) => spec.items)));
 	// An offer covers only the views it can make. A shown view that it leaves out (no rest joints, no design) still
@@ -196,7 +210,7 @@
 						>{t('itemPane.copyFrom', { name: freeCopy.copiedFrom.name })}
 						<span class="cost">{t('common.free')}</span></button
 					>
-				{:else if poseSpecs.length || unposedNotes.length || remake}
+				{:else if hasWays || unposedNotes.length || remake}
 					{#if poseSpecs.length}
 						<span class="api-action"
 							><button
@@ -207,7 +221,12 @@
 									poseBlocked}
 								aria-describedby={poseBlocked ? 'stage-pose-tier' : undefined}
 								onclick={makePose}
-								>{t('stageNote.makeMissingViews')}
+								>{t('itemGeneration.methodOnMove', {
+									move,
+									method: poseOffer?.specs.length
+										? fitMethodLabel(poseOffer, currentItemDrawing())
+										: t('itemGeneration.open')
+								})}
 								<span class="cost"
 									>{poseOffer?.gens == null
 										? t('common.unavailable')
@@ -228,6 +247,17 @@
 								feature={t('stageNote.makingMissingFrames')}
 							/>{/if}
 					{/if}
+					{#if hasWays}<button
+							class="bu-action btn sm"
+							data-variant="outline"
+							onclick={() => {
+								ui.returnTo = null;
+								openItemGeneration(
+									anim!.id,
+									missing.map((item) => item.id)
+								);
+							}}>{openerLabel(t('itemGeneration.otherWays'))}<SurfaceChevron /></button
+						>{/if}
 					{#each unposedNotes as note, i (i)}<span>{displayNestedMessage(note)}</span>{/each}
 					{#if remake?.standing && !copyOnly}
 						<button

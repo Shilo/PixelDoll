@@ -183,66 +183,101 @@ async function posedFixture() {
 	return { ctx, m, item, move: m.rig.animations.find((a) => a.id === 'custom_18')! };
 }
 
-test('one rule picks how an item is drawn on a move and falls back to posing when it cannot be anchored', async () => {
+test('the request chooses how an item is drawn even when the move has an old preference', async () => {
 	const { m, item, move } = await posedFixture();
-	expect(itemDrawingFor(m, item, move, 'anchor', ['east'])).toBe('anchor');
-	expect(itemDrawingFor(m, item, move, 'skeleton', ['east'])).toBe('skeleton');
-	expect(itemDrawingFor(m, item, { itemDrawing: 'skeleton' }, 'anchor')).toBe('skeleton');
-	expect(itemDrawingFor(m, item, { itemDrawing: 'anchor' }, 'skeleton')).toBe('anchor');
+	move.itemDrawing = 'skeleton';
+	expect(itemDrawingFor(m, item, 'anchor', ['east'])).toBe('anchor');
+	move.itemDrawing = 'anchor';
+	expect(itemDrawingFor(m, item, 'skeleton', ['east'])).toBe('skeleton');
 	expect(anchorable(m).map((i) => i.id)).toEqual([item.id]);
-	// No standing design for a needed view.
-	expect(itemDrawingFor(m, item, move, 'anchor', ['south'])).toBe('skeleton');
-	// A padded held layer is larger than the move's frames.
-	const held = structuredClone(item);
-	held.layers[0].cell = { w: 96, h: 96 };
-	expect(itemDrawingFor(m, held, move, 'anchor')).toBe('skeleton');
-	expect(itemDrawingFor(m, { ...item, standing: 'custom_18' }, move, 'anchor')).toBe('skeleton');
-	expect(itemDrawingFor(m, { ...item, baseHash: 'sha256:old' }, move, 'anchor')).toBe('skeleton');
-	// An anchored design has no other route.
-	item.route = 'ea2-anchor';
-	expect(itemDrawingFor(m, item, { itemDrawing: 'skeleton' }, 'skeleton')).toBe('anchor');
 });
 
-test('missing item moves follow the drawing choice, its views and the move override', async () => {
+test('missing item moves follow the request, with priced fallbacks for missing joints', async () => {
 	const { ctx, m, item, move } = await posedFixture();
-	// Without stored joints the move can only be drawn on its frames.
-	expect(missingItemMoves(m, item.id, 'skeleton', 5)).toEqual([]);
-	expect(missingItemMoves(m, item.id, 'anchor', 5)).toEqual([
-		{
-			id: 'custom_18',
-			frames: 18,
-			items: [item.id],
-			dirs: ['east'],
-			itemsOnly: true,
-			seed: 5,
-			itemMethod: 'anchor'
-		}
-	]);
-	const joints = Array.from({ length: 18 }, () =>
-		LABELS.map((label, i) => ({ label, x: 0.5, y: (i + 1) / (LABELS.length + 1) }))
-	);
+	const [redraw] = missingItemMoves(m, item.id, 'anchor', 5);
+	expect(redraw).toMatchObject({
+		id: 'custom_18',
+		frames: 18,
+		items: [item.id],
+		dirs: ['east'],
+		itemsOnly: true,
+		seed: 5,
+		itemMethod: 'anchor'
+	});
+	expect(missingItemMoves(m, item.id, 'skeleton', 5)).toEqual([redraw]);
+	const points = LABELS.map((label, i) => ({ label, x: 0.5, y: (i + 1) / (LABELS.length + 1) }));
+	const joints = Array.from({ length: 18 }, () => points);
 	move.sources = {
 		east: { route: 'skeleton-v3', reference: 'sha256:r', keypoints: joints, provenance: [] }
 	};
-	// Posing also needs the standing view's joints.
-	expect(missingItemMoves(m, item.id, 'skeleton', 5)).toEqual([]);
-	m.rig.rest = { east: { image: 'sha256:r', keypoints: joints[0] } };
+	expect(missingItemMoves(m, item.id, 'skeleton', 5)).toEqual([redraw]);
+	m.rig.rest = { east: { image: 'sha256:r', keypoints: points } };
 	const [posed] = missingItemMoves(m, item.id, 'skeleton', 5);
 	expect(posed).toMatchObject({ id: 'custom_18', dirs: ['east'] });
 	expect(posed.itemMethod).toBeUndefined();
 	expect(movePlan(ctx.rec, posed).some((c) => c.path === '/animate-with-skeleton-v3')).toBe(true);
 	move.itemDrawing = 'anchor';
-	expect(missingItemMoves(m, item.id, 'skeleton', 5)[0].itemMethod).toBe('anchor');
+	expect(missingItemMoves(m, item.id, 'skeleton', 5)).toEqual([posed]);
 	move.itemDrawing = 'skeleton';
-	expect(missingItemMoves(m, item.id, 'anchor', 5)[0].itemMethod).toBeUndefined();
-	// A padded held layer is posed whatever the choice.
-	delete move.itemDrawing;
-	item.layers[0].cell = { w: 96, h: 96 };
-	expect(missingItemMoves(m, item.id, 'anchor', 5)[0].itemMethod).toBeUndefined();
-	// Neither route is offered for a view without a standing design.
+	expect(missingItemMoves(m, item.id, 'anchor', 5)).toEqual([redraw]);
+	const body = m.items[0].layers[0].cells!.custom_18!;
+	body.west = body.east;
+	expect(
+		missingItemMoves(m, item.id, 'skeleton', 5).map(({ itemMethod, dirs }) => [itemMethod, dirs])
+	).toEqual([
+		[undefined, ['east']],
+		['anchor', ['west']]
+	]);
+	item.slot = 'main_hand';
+	const plans = missingItemMoves(m, item.id, 'skeleton', 5);
+	expect(plans[1]).toMatchObject({ itemMethod: 'grid', dirs: ['west'], measureItemJoints: true });
+	m.rig.rest.west = { image: 'sha256:r', keypoints: points };
+	const [needsJoints] = missingItemMoves(m, item.id, 'skeleton', 5, undefined, ['west']);
+	expect(needsJoints).toMatchObject({ dirs: ['west'], measureItemJoints: true });
+	expect(needsJoints.itemMethod).toBeUndefined();
+	expect(
+		movePlan(ctx.rec, needsJoints)
+			.filter(({ method }) => method === 'POST')
+			.map(({ path, generations }) => [path, generations])
+	).toEqual([
+		['/estimate-skeleton', 0.1],
+		['/animate-with-skeleton-v3', 3],
+		['/animate-with-skeleton-v3', 3]
+	]);
 	delete item.dressed!.east;
+	expect(missingItemMoves(m, item.id, 'skeleton', 5, undefined, ['east'])).toEqual([]);
+	expect(missingItemMoves(m, item.id, 'anchor', 5, undefined, ['east'])).toEqual([]);
+});
+
+test('an item made with Close standing fit is posed only where its design matches the standing body', async () => {
+	const ctx = await fixture(4),
+		m = ctx.rec.manifest;
+	const [base, item] = m.items;
+	const layer = base.layers[0];
+	const standing = layer.cells!.stand_any_name!;
+	const points = LABELS.map((label, i) => ({ label, x: 0.5, y: (i + 1) / (LABELS.length + 1) }));
+	const move = m.rig.animations[1];
+	m.rig.rest = {
+		east: { image: standing.east![0]!, keypoints: points },
+		west: { image: 'sha256:different', keypoints: points }
+	};
+	const source = {
+		route: 'skeleton-v3' as const,
+		reference: standing.east![0]!,
+		keypoints: Array(4).fill(points),
+		provenance: []
+	};
+	move.sources = { east: source, west: source };
+	layer.cells!.custom_18!.west = layer.cells!.custom_18!.east;
+	expect(
+		missingItemMoves(m, item.id, 'skeleton', 5).map(({ itemMethod, dirs }) => [itemMethod, dirs])
+	).toEqual([
+		[undefined, ['east']],
+		['anchor', ['west']]
+	]);
+	item.route = 'diff';
+	delete item.key;
 	expect(missingItemMoves(m, item.id, 'skeleton', 5)).toEqual([]);
-	expect(missingItemMoves(m, item.id, 'anchor', 5)).toEqual([]);
 });
 
 test('an item made by posing is drawn on the move frames without changing its route', async () => {

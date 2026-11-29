@@ -9,15 +9,12 @@
 	import type { EnhanceSpec } from './promptEnhance.ts';
 	import ReferenceField from './ReferenceField.svelte';
 	import TierNotice from './TierNotice.svelte';
-	import ModelPicker from './ModelPicker.svelte';
-	import { choiceLabel, type OptionPrice } from './modelPickers.ts';
 	import PoseIssues from './PoseIssues.svelte';
 	import { app } from '../lib/app.svelte.ts';
 	import { tierDecision } from '../lib/pixellab/plans.ts';
 	import { default as ApiPeek } from './ApiPeek.svelte';
 	import { itemPlan } from './apiPlans.ts';
 	import { formDrafts } from './formDrafts.ts';
-	import { openingCreationSettings } from './creationSettings.ts';
 	import { itemNameFrom, mirroredHandsNote, namesOffHandItem } from './model.ts';
 	import {
 		baseClothesNote,
@@ -49,7 +46,7 @@
 	import * as db from '../lib/store/db.ts';
 	import { SWATCHES } from '../lib/dress/dress.ts';
 	import type { RigCtx } from '../lib/items/run.ts';
-	import { padOf, type Method } from '../lib/items/items.ts';
+	import { padOf } from '../lib/items/items.ts';
 	import { rigReady } from '../lib/rig/setup.ts';
 	import { ChevronRight, Import, Info, Sparkles, TriangleAlert } from './icons.ts';
 	import ImportItemsPane from './ImportItemsPane.svelte';
@@ -83,13 +80,6 @@
 	let prompt = $state(draft?.prompt ?? ui.newItem.prompt);
 	let color = $state(draft?.color ?? '');
 	let name = $state(draft?.name ?? ui.newItem.name);
-	const savedMethod =
-		!draft && !ui.newItem.reuseMethod ? openingCreationSettings('items').method : 'auto';
-	const initialMethod =
-		draft?.method ?? ui.newItem.method ?? (savedMethod === 'auto' ? '' : savedMethod);
-	let method = $state<Method | ''>(initialMethod);
-	let changedMethod = $state(false);
-	let advancedOpen = $state(!!initialMethod);
 	let busy = $state(false);
 	let reference = $state(draft?.reference);
 	/** The reference the sheet opened with (a draft's, or Make copy for self's), which closing does not lose. */
@@ -159,58 +149,26 @@ ${name}` !== typedAtStart || reference !== openedReference
 			return null;
 		}
 	});
-	const planWith = (ctx: RigCtx, choice: Method | '') =>
-		itemRoute.plan(ctx.rec.manifest.rig, ctx, {
-			...input,
-			...(choice ? { method: choice } : {})
-		});
 	const planned = $derived.by(() => {
 		try {
-			if (!context) return { plan: null, error: '', method, fallback: false };
-			const planFor = (choice: Method | '') => planWith(context, choice);
-			if (!changedMethod && savedMethod === 'skel' && automatic === 'anchor')
-				return { plan: planFor('anchor'), error: '', method: 'anchor' as const, fallback: true };
-			return { plan: planFor(method), error: '', method, fallback: false };
-		} catch (e) {
-			return { plan: null, error: displayError(e), method, fallback: false };
+			return {
+				plan: context ? itemRoute.plan(context.rec.manifest.rig, context, input) : null,
+				error: ''
+			};
+		} catch (error) {
+			return { plan: null, error: displayError(error) };
 		}
 	});
-	const plannedInput = $derived({
-		...input,
-		...(planned.method ? { method: planned.method } : {})
-	});
 	const plan = $derived(planned.plan);
-	// Each method's price for this item, planned like the chosen one; a method this item cannot take shows why instead.
-	const methodPrices = $derived.by((): Partial<Record<'auto' | Method, OptionPrice>> => {
-		if (!context) return {};
-		const priceOf = (choice: Method | ''): OptionPrice => {
-			try {
-				const gens = planWith(context, choice).gens;
-				return { kind: 'priced', min: gens, max: gens };
-			} catch {
-				return { kind: 'unavailable' };
-			}
-		};
-		return {
-			auto: priceOf(''),
-			anchor: priceOf('anchor'),
-			...(automatic === 'skel' ? { skel: priceOf('skel') } : {})
-		};
-	});
 	const tierBlocked = $derived(
 		tierDecision(app.balance, { required: plan?.minimumTier ?? 0 }).kind === 'required'
 	);
 	const canMake = $derived(
 		!!prompt.trim() && !busy && !referenceLoading && !!plan?.calls && !tierBlocked
 	);
-	const methodId = $props.id();
 	const referenceMax = $derived.by(() => {
 		if (!m) return { width: 256, height: 256 };
-		const pad = padOf(
-			slotDef(m, slot) ?? slot,
-			planned.method || automatic || undefined,
-			m.rig.cell
-		);
+		const pad = padOf(slotDef(m, slot) ?? slot, automatic || undefined, m.rig.cell);
 		return {
 			width: Math.min(256, m.rig.cell.w + 2 * pad),
 			height: Math.min(256, m.rig.cell.h + 2 * pad)
@@ -302,10 +260,9 @@ ${name}` !== typedAtStart || reference !== openedReference
 			prompt,
 			color,
 			name,
-			...(reference ? { reference } : {}),
-			...(planned.method ? { method: planned.method } : {})
+			...(reference ? { reference } : {})
 		};
-		const i = $state.snapshot(plannedInput);
+		const i = $state.snapshot(input);
 		const consent = plan
 			? { projectId: doc.id, gens: plan.gens, rig: JSON.stringify(m!.rig) }
 			: undefined;
@@ -371,7 +328,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 					{
 						scope: 'item-make',
 						label: t('newItem.makeLabel'),
-						plan: itemPlan(context, plannedInput)
+						plan: itemPlan(context, input)
 					}
 				]}
 			/>{/if}
@@ -415,14 +372,6 @@ ${name}` !== typedAtStart || reference !== openedReference
 					>{openerLabel(t('setup.title'))}<SurfaceChevron /></button
 				>
 			</p>{/if}
-		{#if planned.fallback}
-			<p class="notice warn small" role="status">
-				{t('creationSettings.fallback', {
-					setting: t('modelPicker.title'),
-					value: choiceLabel('item', planned.method || 'auto')
-				})}
-			</p>
-		{/if}
 		{#if planned.error}<p class="notice warn small" role="alert">
 				<TriangleAlert size={16} /><span>{planned.error}</span>
 			</p>{/if}
@@ -525,7 +474,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 			<p class="faint small">
 				{t('newItem.checksNote')}
 			</p>
-			<details class="disclosure" bind:open={advancedOpen}>
+			<details class="disclosure">
 				<summary><ChevronRight size={14} />{t('common.advanced')}</summary>
 				<div>
 					<label class="field"
@@ -535,25 +484,6 @@ ${name}` !== typedAtStart || reference !== openedReference
 							placeholder={suggestedName || t('newItem.title')}
 						/></label
 					>
-					{#if automatic}
-						<div class="field">
-							<label class="label small" for={`${methodId}-method`}>{t('modelPicker.title')}</label>
-							<ModelPicker
-								picker="item"
-								id={`${methodId}-method`}
-								value={planned.method || 'auto'}
-								prices={methodPrices}
-								resolved={automatic || undefined}
-								unavailable={automatic !== 'skel'
-									? { skel: t('modelPicker.needsPoses') }
-									: undefined}
-								onpick={(choice) => {
-									changedMethod = true;
-									method = choice === 'auto' ? '' : choice;
-								}}
-							/>
-						</div>
-					{/if}
 					{#if plan}<p class="faint small">
 							{plan.cell
 								? t('newItem.planCanvas', {

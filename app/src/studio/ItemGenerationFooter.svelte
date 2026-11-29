@@ -4,6 +4,7 @@
 	// The priced submit row under an item picker, with an optional way to leave without spending.
 	let {
 		count,
+		name,
 		gens,
 		disabled,
 		onsubmit,
@@ -11,6 +12,7 @@
 	}: {
 		/** Items chosen. */
 		count: number;
+		name?: string;
 		/** Their combined estimate. */
 		gens: number;
 		disabled: boolean;
@@ -27,9 +29,6 @@
 				disabled={dismiss.disabled}
 				onclick={dismiss.onclick}>{dismiss.label}</button
 			>{/if}
-		<b class="checkpoint-total" aria-live="polite" aria-atomic="true"
-			>{t('moveSheet.checkpoint.total', { gens: formatNumber(gens) })}</b
-		>
 		<button
 			class="bu-action btn primary checkpoint-primary"
 			data-variant="primary"
@@ -37,8 +36,13 @@
 			onclick={onsubmit}
 		>
 			{count
-				? t('moveSheet.checkpoint.animateCount', { count, n: formatNumber(count) })
+				? name
+					? t('itemGeneration.addNamed', { name })
+					: t('moveSheet.checkpoint.animateCount', { count, n: formatNumber(count) })
 				: t('moveSheet.checkpoint.titleItems')}
+			{#if count}<span class="cost" aria-live="polite">
+					{t('moves.estimate', { gens: formatNumber(gens) })}
+				</span>{/if}
 		</button>
 	</div>
 </div>
@@ -57,12 +61,6 @@
 	}
 	/* Leaving sits on the left, apart from the price and the paid action. */
 	.checkpoint-dismiss {
-		margin-inline-end: auto;
-	}
-	.checkpoint-total {
-		font-variant-numeric: tabular-nums;
-	}
-	.checkpoint-actions:not(:has(.checkpoint-dismiss)) .checkpoint-total {
 		margin-inline-end: auto;
 	}
 	.checkpoint-actions button {

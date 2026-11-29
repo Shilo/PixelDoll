@@ -260,13 +260,7 @@
 			id: 'items',
 			label: settingsLabels.items,
 			icon: Layers2,
-			entries: [
-				{
-					id: 'item-method',
-					label: 'modelPicker.title',
-					...pickerSearch('item')
-				}
-			]
+			entries: []
 		},
 		{
 			id: 'export',

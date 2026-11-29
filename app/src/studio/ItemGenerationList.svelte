@@ -1,16 +1,26 @@
 <script lang="ts" module>
 	import type { Item } from '../lib/store/manifest.ts';
-	import type { clipItemOffer } from './itemGeneration.ts';
+	import type { FitOffer, FitOffers } from './itemGeneration.ts';
 	export type ItemGenerationRow = {
 		item: Item;
-		offer: ReturnType<typeof clipItemOffer>;
+		offer: FitOffer;
+		fits?: FitOffers;
 		/** Why the row cannot be picked, in place of its price. */
 		note?: string;
 	};
+	export function quoteRows(rows: ItemGenerationRow[], selected: string[]) {
+		return rows.flatMap(({ item, fits }) =>
+			fits && (!selected.length || selected.includes(item.id)) ? [fits] : []
+		);
+	}
 </script>
 
 <script lang="ts">
-	import { formatNumber, t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper';
+	import ItemFitPicker from './ItemFitPicker.svelte';
+	import { fitPriceLabel } from './itemFitLabels.ts';
+	import { displayMessage } from '../lib/i18n.ts';
+	import type { ItemDrawing } from '../lib/rig/rig.ts';
 	import Sprite from './Sprite.svelte';
 	import { Shirt } from './icons.ts';
 	import { thumbCell } from './model.ts';
@@ -25,6 +35,10 @@
 		selected = $bindable([]),
 		disabled = false,
 		label,
+		choice,
+		recommended,
+		overrides,
+		onpick,
 		list = $bindable()
 	}: {
 		project: Project;
@@ -32,6 +46,10 @@
 		selected?: string[];
 		disabled?: boolean;
 		label: string;
+		choice: ItemDrawing;
+		recommended: ItemDrawing;
+		overrides: Partial<Record<string, ItemDrawing>>;
+		onpick: (item: string, choice: ItemDrawing) => void;
 		list?: HTMLDivElement;
 	} = $props();
 	const images = $derived(
@@ -45,39 +63,54 @@
 </script>
 
 <div class="checkpoint-items" bind:this={list} role="group" aria-label={label}>
-	{#each rows as { item, offer, note } (item.id)}
+	{#each rows as { item, offer, note, fits } (item.id)}
 		{@const image = images.get(item.id)}
-		<button
-			class="bu-action checkpoint-item"
-			data-variant="tile"
-			disabled={disabled || !offer?.specs.length}
-			aria-pressed={selected.includes(item.id)}
-			onclick={() =>
-				(selected = selected.includes(item.id)
-					? selected.filter((value) => value !== item.id)
-					: [...selected, item.id])}
-		>
-			<span class="checkpoint-thumb" aria-hidden="true">
-				{#if image}<Sprite
-						img={image}
-						k={croppedBacking(42, image, ui.dpr)}
-						fitToBox={image.w > 42 || image.h > 42}
-						label=""
-					/>{:else}<Shirt size={20} />{/if}
-			</span>
-			<span class="checkpoint-name"
-				><b>{item.name}</b>{#if selected.includes(item.id)}<span class="small" aria-hidden="true"
-						>{t('moveSheet.checkpoint.selected')}</span
-					>{/if}</span
+		{@const method = overrides[item.id] ?? choice}
+		<div class="checkpoint-row">
+			<button
+				class="bu-action checkpoint-item"
+				data-variant="tile"
+				disabled={disabled || !offer?.specs.length}
+				aria-pressed={selected.includes(item.id)}
+				onclick={() =>
+					(selected = selected.includes(item.id)
+						? selected.filter((value) => value !== item.id)
+						: [...selected, item.id])}
 			>
-			<span class="muted small checkpoint-price"
-				>{note
-					? note
-					: offer?.gens != null
-						? t('generationDetails.gens', { value: formatNumber(offer.gens) })
-						: t('moveSheet.checkpoint.unavailable')}</span
-			>
-		</button>
+				<span class="checkpoint-thumb" aria-hidden="true">
+					{#if image}<Sprite
+							img={image}
+							k={croppedBacking(42, image, ui.dpr)}
+							fitToBox={image.w > 42 || image.h > 42}
+							label=""
+						/>{:else}<Shirt size={20} />{/if}
+				</span>
+				<span class="checkpoint-name"
+					><b>{item.name}</b>{#if selected.includes(item.id)}<span class="small" aria-hidden="true"
+							>{t('moveSheet.checkpoint.selected')}</span
+						>{/if}</span
+				>
+			</button>
+			<div class="checkpoint-method">
+				{#if fits && Object.values(fits).some((fit) => fit?.specs.length)}
+					<ItemFitPicker
+						value={method}
+						{recommended}
+						rows={[fits]}
+						label={item.name}
+						triggerText={fitPriceLabel(offer, method)}
+						{disabled}
+						onpick={(value) => onpick(item.id, value)}
+					/>
+				{:else}
+					<small class="muted"
+						>{note ||
+							(offer?.error && displayMessage(offer.error)) ||
+							t('itemGeneration.noStandingDesign')}</small
+					>
+				{/if}
+			</div>
+		</div>
 	{/each}
 </div>
 
@@ -88,7 +121,7 @@
 	}
 	.checkpoint-item {
 		display: grid;
-		grid-template-columns: 42px minmax(0, 1fr) auto;
+		grid-template-columns: 42px minmax(0, 1fr);
 		align-items: center;
 		text-align: start;
 		gap: 10px;
@@ -106,10 +139,12 @@
 		display: grid;
 		overflow-wrap: anywhere;
 	}
-	.checkpoint-price {
-		text-align: end;
-		max-inline-size: 9ch;
-		overflow-wrap: anywhere;
-		font-variant-numeric: tabular-nums;
+	.checkpoint-row {
+		display: grid;
+		gap: 3px;
+	}
+	.checkpoint-method {
+		margin-inline-start: 59px;
+		min-width: 0;
 	}
 </style>

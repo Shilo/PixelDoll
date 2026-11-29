@@ -2730,8 +2730,8 @@
 			"total": "~{gens} generaciones más",
 			"selected": "Seleccionado",
 			"animateCount": {
-				"one": "Generar {n} objeto",
-				"other": "Generar {n} objetos"
+				"one": "Añadir {n} objeto",
+				"other": "Añadir {n} objetos"
 			},
 			"unavailable": "No disponible",
 			"findings": "Notas de calidad",
@@ -3548,7 +3548,24 @@
 		"noneAvailable": "Ninguno de estos objetos se puede generar para {move}.",
 		"notDrawnFor": "Aún sin dibujar para {move}",
 		"generateFor": "Generar para {move}",
-		"wearOn": "Equipar en {move}"
+		"wearOn": "Equipar en {move}",
+		"checkAndReuse": "Encontrar articulaciones y reutilizar",
+		"checkAndRedraw": "Encontrar articulaciones y redibujar",
+		"redrawFallback": "Redibujar en este movimiento (no se puede reutilizar)",
+		"otherWays": "Otras opciones",
+		"addNamed": "Añadir {name}",
+		"wornEstimate": {
+			"one": "Añadir después tu {n} objeto equipado: unas {gens} generaciones.",
+			"other": "Añadir después tus {n} objetos equipados: unas {gens} generaciones."
+		},
+		"noStandingDesign": "No hay un diseño en reposo guardado para este movimiento.",
+		"jointsUnavailable": "No se han podido encontrar las articulaciones con fiabilidad. Se han conservado tus imágenes.",
+		"reusing": "Reutilizando tus objetos",
+		"redrawing": "Redibujando tus objetos",
+		"methodPrice": "{method} · {price}",
+		"methodOnMove": "{method} · {move}",
+		"fitAgain": "Volver a ajustar",
+		"refitNote": "Esto sustituye los fotogramas de este objeto en este movimiento."
 	},
 	"itemImport": {
 		"title": "Importar objetos",
@@ -3826,8 +3843,8 @@
 	},
 	"modelPicker": {
 		"title": "Modelo de IA",
-		"itemMoveTitle": "Objetos en esta animación",
-		"itemMoveSettingsTitle": "Objetos en animaciones",
+		"itemMoveTitle": "Modelo de IA",
+		"itemMoveSettingsTitle": "Añadir objetos a movimientos",
 		"automatic": "Automático",
 		"recommended": "Recomendado",
 		"lowestCost": "Menor costo",
@@ -3839,7 +3856,7 @@
 			"varies": "Varía según el trabajo",
 			"none": "Nada que ajustar"
 		},
-		"itemMoveNote": "Estimado para los objetos que lleva puestos el personaje. Las animaciones nuevas empiezan con tu elección de Ajustes.",
+		"itemMoveNote": "Se preselecciona cada vez que añades objetos a un movimiento. Puedes cambiarlo allí.",
 		"character": {
 			"v3": {
 				"label": "Vistas coherentes del personaje",
@@ -3932,19 +3949,19 @@
 		},
 		"itemMove": {
 			"anchor": {
-				"label": "Ajuste más preciso",
-				"detail": "Dibuja el equipo directamente sobre las poses de esta animación.",
-				"con": "Los colores del equipo pueden cambiar un poco en movimiento."
+				"label": "Redibujar en este movimiento",
+				"detail": "Ajusta el equipo a las poses del movimiento.",
+				"con": "El diseño puede variar un poco entre movimientos."
 			},
 			"skeleton": {
-				"label": "Reutilizar el diseño del objeto",
-				"detail": "Mueve el diseño existente del objeto junto con el personaje.",
+				"label": "Reutilizar el diseño",
+				"detail": "Mantiene el mismo diseño en todos los movimientos.",
 				"con": "El equipo puede desplazarse y dejar huecos."
 			},
 			"sheet": {
-				"label": "Ajustar las vistas juntas",
-				"detail": "Ajusta el equipo puesto a varias direcciones a la vez.",
-				"con": "Usa otro método para el equipo o las vistas que no puede ajustar."
+				"label": "Redibujar todas las direcciones a la vez",
+				"detail": "Ajusta el equipo puesto en todas las direcciones de una vez. Lo revisas antes de guardarlo.",
+				"con": "El resto del equipo se redibuja en este movimiento."
 			}
 		},
 		"keptFrames": "No es compatible con los {count} fotogramas conservados.",

@@ -31,7 +31,6 @@
 	const character = $derived(currentCreationSettings('characters').values);
 	const move = $derived(currentCreationSettings('moves').values);
 	const stateChoices = $derived(currentCreationSettings('states').values);
-	const item = $derived(currentCreationSettings('items').values);
 	const status = $derived(currentCreationSettings(section));
 	const valid = $derived(status.valid);
 	let error = $state<string>();
@@ -259,6 +258,7 @@
 				id={inputId}
 				label={t('modelPicker.itemMoveSettingsTitle')}
 				value={move.itemDrawing}
+				recommended={move.itemDrawing}
 				prices={varies('itemMove')}
 				onpick={(next) => change('moves', { itemDrawing: next })}
 			/>
@@ -271,6 +271,7 @@
 			<p class="bu-muted note">{t('creationSettings.framesHelp')}</p>
 		{/if}
 		{@render field('item-drawing', 'modelPicker.itemMoveSettingsTitle', itemDrawing)}
+		<p class="bu-muted note">{t('modelPicker.itemMoveNote')}</p>
 	{:else if section === 'states'}
 		{#snippet model(inputId: string)}
 			<ModelPicker
@@ -282,17 +283,6 @@
 			/>
 		{/snippet}
 		{@render field('state-model', 'modelPicker.title', model)}
-	{:else}
-		{#snippet method(inputId: string)}
-			<ModelPicker
-				picker="item"
-				id={inputId}
-				value={item.method}
-				prices={varies('item')}
-				onpick={(next) => change('items', { method: next })}
-			/>
-		{/snippet}
-		{@render field('item-method', 'modelPicker.title', method)}
 	{/if}
 </fieldset>
 {#if error && valid && errorRevision === creationSettingsRevision()}<p class="note" role="alert">

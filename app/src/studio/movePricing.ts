@@ -8,7 +8,8 @@ import { ACTIONS, authoredPoses, fromApi, hasAll } from '../lib/rig/poses.ts';
 import { poseCallGens } from '../lib/rig/clips.ts';
 import {
 	anchorable,
-	canSheet,
+	canAnchor,
+	canPoseItem,
 	ITEM_SHEET_CHANGED,
 	itemDrawingFor,
 	itemPoseGens,
@@ -19,6 +20,7 @@ import {
 	repairGridPlan
 } from '../lib/items/items.ts';
 import { hasCompleteCells } from '../lib/dress/dress.ts';
+import { requireSlot } from '../lib/items/slots.ts';
 import { characterReference, costBody } from './characterConfig.ts';
 import { defaultMoveFrameCount } from './moveAnimationOptions.ts';
 import { LocalizedError } from '../lib/message.ts';
@@ -84,6 +86,16 @@ export function moveDirections(m: Manifest, dirs?: readonly DirectionName[]): Di
 /** The item, when frames for more moves can be made for it from its own standing design (copies without one cannot). */
 export const extendable = (m: Manifest, itemId: string) =>
 	[...posable(m), ...anchorable(m)].find((i) => i.id === itemId);
+
+/** Upper bound for the approved joint checks. Repeated frozen frames share a check. */
+export function itemJointHashes(m: Manifest, spec: Pick<MoveSpec, 'id' | 'dirs'>) {
+	const cells = m.items.find((item) => item.id === m.rig.baseItem)?.layers[0]?.cells?.[spec.id];
+	return [
+		...new Set(
+			(spec.dirs ?? []).flatMap((dir) => cells?.[dir] ?? []).filter((hash) => hash !== null)
+		)
+	];
+}
 
 /** Frames of a move: the authored table's length, or the text frame count. */
 export const isAuthoredAction = (action?: string): action is string =>
@@ -206,6 +218,8 @@ export function moveEstimate(
 		| 'itemsOnly'
 		| 'preferTierOneRepair'
 		| 'redrawItem'
+		| 'measureItemJoints'
+		| 'replaceItemFrames'
 	>
 ) {
 	const n = moveFrames(m, s),
@@ -228,7 +242,7 @@ export function moveEstimate(
 								(direction) => s.animation?.references?.[direction]?.start
 							).length * EST
 						: 0);
-	const items =
+	const fitting =
 		s.itemMethod === 'grid'
 			? s.items.reduce((sum, id) => {
 					const item = m.items.find((i) => i.id === id);
@@ -250,7 +264,11 @@ export function moveEstimate(
 			: s.items.reduce((sum, id) => {
 					const item = m.items.find((i) => i.id === id)!;
 					const targets = moveDirections(m, s.dirs).filter(
-						(d) => !s.itemsOnly || s.replace || !hasCompleteCells(m, item, s.id, d)
+						(d) =>
+							!s.itemsOnly ||
+							s.replace ||
+							s.replaceItemFrames ||
+							!hasCompleteCells(m, item, s.id, d)
 					);
 					if (s.itemMethod === 'sheet') {
 						const sheet =
@@ -268,22 +286,18 @@ export function moveEstimate(
 							: itemPoseGens(poseRig, item, s.id, n, targets, m))
 					);
 				}, 0);
+	const items = fitting + (s.measureItemJoints ? itemJointHashes(m, s).length * EST : 0);
 	return { gens: body + items, body, items, frames: n, minutes: 4 + s.items.length * 3 };
 }
 
-/**
- * What fitting the worn items to a move about to be made would cost by each Items-on-this-move choice, before the move
- * exists: priced like the cost estimate, on a stand-in of the move with its frame count, and a choice an item cannot take
- * is priced by the route it falls back to. Each item is priced over the views it can be fitted in; `partial` says some
- * item misses some of the move's views, so the choices may not cover the same work. A sheet's crop is only measured on
- * the drawn move, so when a sheet might fit a crop but not whole frames its price is unknown (`sheetUnknown`).
- */
-export function itemFitEstimates(
+/** Forecast the fitting default before the move exists, using full frames to estimate the grouped redraw. */
+export function itemFitEstimate(
 	m: Manifest,
 	move: { id: string; frames: number },
 	dirs: readonly DirectionName[],
-	worn: readonly string[]
-): { gens: Record<ItemDrawing, number>; partial: boolean; sheetUnknown: boolean } | undefined {
+	worn: readonly string[],
+	choice: ItemDrawing
+): { gens: number; count: number } | undefined {
 	const items = worn.flatMap((id) => {
 		const item = extendable(m, id);
 		return item ? [item] : [];
@@ -300,32 +314,21 @@ export function itemFitEstimates(
 		animations: [...m.rig.animations.filter((a) => a.id !== move.id), stand]
 	};
 	const plan: Manifest = { ...m, rig };
-	let partial = false,
-		sheetUnknown = false;
-	const fit = (item: Item, choice: ItemDrawing, dressed: DirectionName[]) => {
+	const fit = (item: Item, dressed: DirectionName[]) => {
 		const sheet = { anim: move.id, cell: m.rig.cell, frames: move.frames };
-		const route = itemDrawingFor(plan, item, { itemDrawing: choice }, choice, dressed, sheet);
-		if (choice === 'sheet' && route !== 'sheet' && canSheet(plan, item, dressed))
-			sheetUnknown = true;
-		if (route === 'sheet')
+		if (choice === 'sheet' && itemDrawingFor(plan, item, choice, dressed, sheet) === 'sheet')
 			return itemSheetLayout(m.rig.cell, dressed.length, move.frames)?.gens ?? 0;
-		if (route === 'anchor')
-			return planGens(planAnchoredMove(rig, item, move.id, dressed), m.rig.cell);
-		// Posing needs the standing joints of each view; a view without them is not posed.
-		const posed = dressed.filter((d) => hasAll(m.rig.rest?.[d]?.keypoints));
-		if (posed.length < dressed.length) partial = true;
-		return posed.length ? itemPoseGens(rig, item, move.id, move.frames, posed, m) : 0;
-	};
-	// A view without the item's standing design is never fitted.
-	const priced = (choice: ItemDrawing) =>
-		items.reduce((sum, item) => {
-			const dressed = dirs.filter((d) => !!item.dressed?.[d]);
-			if (dressed.length < dirs.length) partial = true;
-			return dressed.length ? sum + fit(item, choice, dressed) : sum;
+		const held = requireSlot(m, item.slot).class === 'held';
+		return dressed.reduce((sum, dir) => {
+			const anchored = canAnchor(m, item, [dir]);
+			const pose = (choice === 'skeleton' || (!anchored && !held)) &&
+				hasAll(m.rig.rest?.[dir]?.keypoints) && canPoseItem(m, item, [dir]);
+			if (pose) return sum + itemPoseGens(rig, item, move.id, move.frames, [dir], m);
+			if (held) return sum + repairGridPlan(item.layers[0]?.cell ?? rig.cell, move.frames)
+				.reduce((total, batch) => total + batch.gens, 0);
+			return sum + (anchored ? planGens(planAnchoredMove(rig, item, move.id, [dir]), rig.cell) : 0);
 		}, 0);
-	return {
-		gens: { anchor: priced('anchor'), skeleton: priced('skeleton'), sheet: priced('sheet') },
-		partial,
-		sheetUnknown
 	};
+	const prices = items.map((item) => fit(item, dirs.filter((dir) => !!item.dressed?.[dir]))).filter(Boolean);
+	return { gens: prices.reduce((sum, price) => sum + price, 0), count: prices.length };
 }

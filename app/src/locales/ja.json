@@ -2657,7 +2657,7 @@
 			"total": "追加で~{gens}回の生成",
 			"selected": "選択済み",
 			"animateCount": {
-				"other": "アイテム{n}個を生成"
+				"other": "{n}個のアイテムを追加"
 			},
 			"unavailable": "利用不可",
 			"findings": "品質に関する注意",
@@ -3448,7 +3448,23 @@
 		"noneAvailable": "これらのアイテムは{move}用に生成できません。",
 		"notDrawnFor": "{move}用はまだ描画されていません",
 		"generateFor": "{move}用に生成",
-		"wearOn": "{move}で装備"
+		"wearOn": "{move}で装備",
+		"checkAndReuse": "関節を検出して再利用",
+		"checkAndRedraw": "関節を検出して描き直す",
+		"redrawFallback": "この動きに合わせて描き直す（再利用不可）",
+		"otherWays": "ほかの方法",
+		"addNamed": "{name}を追加",
+		"wornEstimate": {
+			"other": "着用中のアイテム{n}個をあとで追加：約{gens}生成分。"
+		},
+		"noStandingDesign": "この動きに使える立ちポーズのデザインが保存されていません。",
+		"jointsUnavailable": "この動きの関節を正しく検出できませんでした。画像はそのまま保存されています。",
+		"reusing": "アイテムを再利用中",
+		"redrawing": "アイテムを描き直し中",
+		"methodPrice": "{method} · {price}",
+		"methodOnMove": "{method} · {move}",
+		"fitAgain": "合わせ直す",
+		"refitNote": "この動きのアイテムのフレームが置き換わります。"
 	},
 	"itemImport": {
 		"title": "アイテムを読み込む",
@@ -3722,8 +3738,8 @@
 	},
 	"modelPicker": {
 		"title": "AIモデル",
-		"itemMoveTitle": "このモーションのアイテム",
-		"itemMoveSettingsTitle": "モーションのアイテム",
+		"itemMoveTitle": "AIモデル",
+		"itemMoveSettingsTitle": "動きへのアイテム追加",
 		"automatic": "自動",
 		"recommended": "おすすめ",
 		"lowestCost": "最安",
@@ -3735,7 +3751,7 @@
 			"varies": "ジョブにより異なる",
 			"none": "合わせるアイテムなし"
 		},
-		"itemMoveNote": "着用中のアイテムでの見積もりです。新しいモーションは、設定で選んだ方法から始まります。",
+		"itemMoveNote": "動きにアイテムを追加するとき、この方法が最初に選ばれます。追加時に変更できます。",
 		"character": {
 			"v3": {
 				"label": "全方向で同じ見た目",
@@ -3828,19 +3844,19 @@
 		},
 		"itemMove": {
 			"anchor": {
-				"label": "最も正確なフィット",
-				"detail": "このモーションのポーズに装備を直接描きます。",
-				"con": "動きの中で装備の色が少し変わることがあります。"
+				"label": "この動きに合わせて描き直す",
+				"detail": "この動きのポーズに装備をぴったり合わせます。",
+				"con": "動きによってデザインが少し変わることがあります。"
 			},
 			"skeleton": {
-				"label": "アイテムデザインを再利用",
-				"detail": "既存のアイテムデザインを、キャラクターと一緒に動かします。",
+				"label": "デザインを再利用",
+				"detail": "どの動きでも同じアイテムデザインを保ちます。",
 				"con": "装備がずれて、すき間ができることがあります。"
 			},
 			"sheet": {
-				"label": "全方向をまとめてフィット",
-				"detail": "身に着ける装備を複数の向きにまとめて合わせます。",
-				"con": "合わせられない装備や向きには、別の方法を使います。"
+				"label": "全方向をまとめて描き直す",
+				"detail": "身に着ける装備を全方向に一度に合わせます。保存前に確認できます。",
+				"con": "ほかの装備はこの動きに合わせて描き直します。"
 			}
 		},
 		"keptFrames": "残した{count}フレームに合わせられません。",

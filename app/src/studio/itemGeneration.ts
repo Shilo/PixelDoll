@@ -3,6 +3,8 @@ import type { DirectionName, Item, Manifest } from '../lib/store/manifest.ts';
 import type { ItemDrawing } from '../lib/rig/rig.ts';
 import type { Img } from '../lib/image/png.ts';
 import { itemMoveOffer, missingItemMoves, type MoveSpec } from './create.ts';
+import { itemDrawings } from './creationSettings.ts';
+import type { OptionPrice } from './modelPickers.ts';
 
 /** Equipment that has every frame in every view the body has for the move or State. */
 const drawnFor = (m: Manifest, it: Item, clipId: string, dirs: DirectionName[]) =>
@@ -31,9 +33,7 @@ export function clipMissingItems(m: Manifest, clipId: string): Item[] {
 		: [];
 }
 
-/** The priced request that draws one item for one move or State, or null when the item cannot be generated there (a
- *  copy without its own design, no joints). A reviewed move passes the views it accepted, and only views the item has a
- *  standing design for are posed onto it, as before. */
+/** The priced requests that draw one item for one move or State. */
 export function clipItemOffer(
 	m: Manifest,
 	itemId: string,
@@ -43,25 +43,57 @@ export function clipItemOffer(
 		seed?: number;
 		dirs?: readonly DirectionName[];
 		reviewedMoveItems?: boolean;
+		replaceItemFrames?: true;
+		preferTierOneRepair?: true;
 		/** Moves and views kept without poses (rigQa.redo), named in the offer instead of being skipped silently. */
 		redo?: readonly string[];
 		/** The loaded frames, so a sheet can be measured and offered (missingItemMoves). */
 		images?: ReadonlyMap<string, Img>;
 	} = {}
 ) {
-	const item = m.items.find((it) => it.id === itemId);
-	// The accepted views are applied before the route is chosen and a sheet measured.
-	const spec =
-		item &&
-		missingItemMoves(m, itemId, drawing, options.seed ?? 0, options.images, options.dirs).find(
-			(s) => s.id === clipId
-		);
-	if (!spec?.dirs?.length) return null;
-	return itemMoveOffer(
+	const specs = missingItemMoves(
 		m,
-		[{ ...spec, ...(options.reviewedMoveItems ? { reviewedMoveItems: true } : {}) }],
-		options.redo
-	);
+		itemId,
+		drawing,
+		options.seed ?? 0,
+		options.images,
+		options.dirs,
+		{
+			clip: clipId,
+			replaceItemFrames: options.replaceItemFrames,
+			preferTierOneRepair: options.preferTierOneRepair
+		}
+	).map((spec): MoveSpec => ({
+		...spec,
+		...(options.reviewedMoveItems ? { reviewedMoveItems: true } : {})
+	}));
+	return specs.length ? itemMoveOffer(m, specs, options.redo) : null;
+}
+
+export type FitOffer = ReturnType<typeof clipItemOffer>;
+export type FitOffers = Record<ItemDrawing, FitOffer>;
+
+export function fitPrices(rows: FitOffers[]) {
+	const prices: Partial<Record<ItemDrawing, OptionPrice>> = {};
+	const coverage = new Set<string>();
+	for (const choice of itemDrawings) {
+		const offers = rows.map((row) => row[choice]).filter((offer) => offer?.gens != null);
+		if (!offers.length) continue;
+		const gens = offers.reduce((total, offer) => total + (offer?.gens ?? 0), 0);
+		prices[choice] = { kind: 'priced', min: gens, max: gens };
+		coverage.add(
+			offers
+				.flatMap(
+					(offer) =>
+						offer?.specs.flatMap((spec) =>
+							spec.items.flatMap((id) => spec.dirs?.map((dir) => `${spec.id}/${id}/${dir}`) ?? [])
+						) ?? []
+				)
+				.sort()
+				.join('|')
+		);
+	}
+	return { prices, compare: coverage.size === 1 };
 }
 
 /** Whether one item has every frame in every view the body has for a move or State; null when the body has no view of

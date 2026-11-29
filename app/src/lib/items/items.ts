@@ -37,6 +37,7 @@ import {
 	cellHash,
 	cellKey,
 	DEFAULT_MOVE,
+	matchesStanding,
 	type DirectionName,
 	type ItemDrawing,
 	type Keypoint,
@@ -820,17 +821,34 @@ export function itemPosePlan(
 	);
 }
 
-/** Accepted skeleton-pose items with standing designs for the requested independently drawn views. */
-export const posable = (m: Manifest, dirs: readonly DirectionName[] = []) =>
-	m.items.filter(
-		(i) =>
-			i.slot !== 'body' &&
-			i.route === 'skeleton-pose' &&
-			i.key &&
-			i.dressed &&
-			i.baseHash === m.rig.baseHash &&
-			dirs.every((dir) => !!i.dressed?.[dir])
+/** A standing edit can pose only in views bound to the body that supplied the rest joints. */
+export function canPoseItem(m: Manifest, item: Item, dirs: readonly DirectionName[] = []) {
+	if (
+		item.slot === 'body' ||
+		!item.key ||
+		!item.dressed ||
+		item.baseHash !== m.rig.baseHash ||
+		!dirs.every((dir) => !!item.dressed?.[dir])
+	)
+		return false;
+	if (item.route === 'skeleton-pose') return true;
+	if (item.route !== 'ea2-anchor') return false;
+	const standing = m.rig.animations.find((clip) => clip.id === item.standing);
+	const body = m.items.find((candidate) => candidate.id === m.rig.baseItem)?.layers[0];
+	const views = dirs.length ? dirs : (Object.keys(item.dressed) as DirectionName[]);
+	return (
+		!!standing &&
+		views.length > 0 &&
+		views.every(
+			(dir) =>
+				hasAll(m.rig.rest?.[dir]?.keypoints) &&
+				matchesStanding(m.rig, standing, dir, body?.cells?.[standing.id]?.[dir]?.[0])
+		)
 	);
+}
+
+export const posable = (m: Manifest, dirs: readonly DirectionName[] = []) =>
+	m.items.filter((item) => canPoseItem(m, item, dirs));
 /** Can the item's saved standing design be drawn straight onto a move's own frames (the anchored route, planAnchoredMove) in
  *  `dirs`? Anchored items always can; a skeleton-pose item can too when it is on the rig cell, since a padded held layer is
  *  larger than the move's frames. */
@@ -845,19 +863,15 @@ export const canAnchor = (m: Manifest, i: Item, dirs: readonly DirectionName[] =
 	!!i.dressed &&
 	dirs.every((dir) => !!i.dressed?.[dir]);
 export const anchorable = (m: Manifest) => m.items.filter((i) => canAnchor(m, i));
-/** How an item is drawn on an existing move: as the move's own choice says, else as `preferred` (Settings > Creation). The
- *  sheet needs canSheet and a measured sheet that fits; otherwise an anchored design is always drawn on the move's frames,
- *  and an item that cannot be anchored is posed as a separate body. */
+/** Resolve a request's choice. A held redraw uses a wrist mask, represented by the anchor choice here. */
 export function itemDrawingFor(
 	m: Manifest,
 	item: Item,
-	move: Pick<RigAnimation, 'itemDrawing'> | undefined,
-	preferred: ItemDrawing,
+	choice: ItemDrawing,
 	dirs: readonly DirectionName[] = [],
 	/** The move, its frame count and the sheet's measured crop cell (itemSheetWindows); without it the sheet is never chosen. */
 	sheet?: { anim: string; cell: { w: number; h: number }; frames: number }
 ): ItemDrawing {
-	const choice = move?.itemDrawing ?? preferred;
 	if (
 		choice === 'sheet' &&
 		sheet &&
@@ -865,11 +879,7 @@ export function itemDrawingFor(
 		itemSheetFits(m, item, sheet.anim, dirs, sheet.frames, sheet.cell)
 	)
 		return 'sheet';
-	if (item.route === 'ea2-anchor') return 'anchor';
-	// A sheet the item or move cannot take falls back: held items are posed, others drawn on the move's frames when they can be.
-	const anchor =
-		choice === 'anchor' || (choice === 'sheet' && requireSlot(m, item.slot).class !== 'held');
-	return anchor && canAnchor(m, item, dirs) ? 'anchor' : 'skeleton';
+	return choice === 'skeleton' && canPoseItem(m, item, dirs) ? 'skeleton' : 'anchor';
 }
 
 // ---------- item-on-move sheet: every drawn view of a move in one edit-images-v2 request ----------
