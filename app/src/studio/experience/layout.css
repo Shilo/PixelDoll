@@ -746,7 +746,8 @@
 	--wardrobe-art-size: 32px;
 	grid-template-rows: var(--wardrobe-art-size) minmax(var(--tile-caption-line), 1fr);
 	width: 44px;
-	height: 64px;
+	/* 64 px at the default text size; one caption line taller as text grows, like an ordinary tile. */
+	height: calc(52px + var(--tile-caption-line));
 }
 /* The slot picker is as wide as the list's tile grid (Wardrobe.svelte sets it), so its tiles match the list's. */
 .studio-app .equipped-picker.menu {

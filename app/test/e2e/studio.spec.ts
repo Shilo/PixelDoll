@@ -3180,12 +3180,13 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	// An Equipped cell is an ordinary Wardrobe item tile at its compact size: the same art fitting, inset and caption.
 	const tileLayout = (tile: import('@playwright/test').Locator) =>
 		tile.evaluate((element) => {
-			const art = element.querySelector('.bu-tile-art canvas')!.getBoundingClientRect();
+			const canvas = element.querySelector<HTMLCanvasElement>('.bu-tile-art canvas')!;
 			const caption = getComputedStyle(element.querySelector('.tile-caption')!);
 			const style = getComputedStyle(element);
 			return {
-				aspect: Math.round((art.width / art.height) * 100) / 100,
-				fits: art.width <= element.clientWidth && art.height <= element.clientHeight,
+				// The artwork's own proportions and how it is fitted, not the canvas box (square either way).
+				aspect: Math.round((canvas.width / canvas.height) * 100) / 100,
+				fit: getComputedStyle(canvas).objectFit,
 				padding: style.padding,
 				font: caption.fontSize,
 				line: caption.lineHeight,
@@ -3196,6 +3197,10 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 		.locator('.equipment-scroll section[data-group="head"]')
 		.locator('[data-tile="hat_wizard"]');
 	expect(await tileLayout(headCell)).toEqual(await tileLayout(hatTile));
+	// Only the art box differs: 32 px in the compact cell, 78 px in an ordinary tile.
+	const artBox = (tile: import('@playwright/test').Locator) =>
+		tile.locator('.bu-tile-art').evaluate((art) => Math.round(art.getBoundingClientRect().height));
+	expect([await artBox(headCell), await artBox(hatTile)]).toEqual([32, 78]);
 	await headCell.click();
 	const slotPicker = page.getByRole('dialog', { name: 'Head items', exact: true });
 	// Picker tiles are named like their Wardrobe tiles, statuses (missing frames) included.
