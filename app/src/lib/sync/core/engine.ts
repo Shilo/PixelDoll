@@ -14,7 +14,7 @@
 // common ancestor. Merges are deterministic, so two devices that merge the same heads write the same revision.
 import { sha256, stableStringify } from '../../image/hash.ts';
 import { unzip, zip } from '../../store/zip.ts';
-import { merge3, type Conflict, type MergePolicy } from './merge.ts';
+import { conflictChoices, merge3, type Conflict, type MergePolicy } from './merge.ts';
 import type { SyncStore } from './store.ts';
 import {
 	SyncError,
@@ -83,7 +83,7 @@ export interface Version {
 export type Status =
 	'idle' | 'syncing' | 'synced' | 'conflict' | Exclude<SyncErrorCode, 'failed'> | 'failed';
 
-interface RecordMeta {
+interface Baseline {
 	base: string | null;
 	/** Digest of the body and notes the base gave this device; a different digest now means a local change. */
 	digest: string | null;
@@ -91,6 +91,11 @@ interface RecordMeta {
 	/** Other devices' heads already merged into the base: skipped next time, so a device that stopped syncing costs no
 	 *  requests. */
 	seen?: string[];
+}
+
+interface RecordMeta extends Baseline {
+	/** The library and sync metadata are written in separate transactions. */
+	applying?: { input: Baseline; result: Baseline };
 }
 interface State {
 	device: string;
@@ -245,17 +250,22 @@ export class Engine {
 	}
 
 	/** Settle one note. `keep` 'live' leaves the body as it is; 'other' puts the other value back at the note's path.
-	 *  `body` is the record after the user's choice when it needs more than that (keep both as a copy). The change syncs
-	 *  like any edit. */
-	async resolve(record: string, note: ConflictNote, keep: 'live' | 'other', body?: unknown) {
+	 *  `transform` builds a more complex resolution from a fresh copy (for example, keep both as a copy). */
+	async resolve(
+		record: string,
+		note: ConflictNote,
+		keep: 'live' | 'other',
+		transform?: (body: unknown) => unknown
+	) {
 		const state = (this.state = await this.load());
 		const meta = state.records[record];
 		const saved = meta?.conflicts.find((n) => noteKey(n) === noteKey(note));
 		if (!saved) return false;
 		const { bodies } = await this.library.read();
 		const current = bodies.get(record);
-		let next = body === undefined ? current : body;
-		if (keep === 'other' && body === undefined) next = setAt(current, saved.path, saved.b);
+		let next = current;
+		if (transform) next = transform(structuredClone(current));
+		else if (keep === 'other') next = setAt(current, saved.path, conflictChoices(saved).other);
 		if (
 			next === invalidPath ||
 			(next !== undefined && (next === null || this.library.check(next) !== 'ok'))
@@ -366,8 +376,12 @@ export class Engine {
 		return this.store.put('kv', this.stateKey, this.state);
 	}
 	private forgetRemote() {
+		this.state.devices = {};
+		this.verifyRemote();
+	}
+
+	private verifyRemote() {
 		const state = this.state;
-		state.devices = {};
 		state.packs = {};
 		state.objects = [];
 		this.remoteObjects.clear();
@@ -442,7 +456,15 @@ export class Engine {
 					const json = JSON.parse(dec.decode(bytes));
 					if (json.format !== FORMAT)
 						throw new SyncError('update', 'A device uses a newer PixelDoll.');
+					const previous = file;
 					file = { etag: entry.etag, heads: json.heads ?? {} };
+					if (
+						this.writes &&
+						entry.path === mine &&
+						previous &&
+						stableStringify(previous.heads) !== stableStringify(file.heads)
+					)
+						this.verifyRemote(); // A restored snapshot can still contain our heads file.
 				} catch (error) {
 					if (error instanceof SyncError) throw error;
 					continue; // unreadable: ignored like a missing file
@@ -771,8 +793,25 @@ export class Engine {
 		deleted: boolean
 	) {
 		const state = this.state;
-		const meta = state.records[record] ?? { base: null, digest: null, conflicts: [] };
+		const saved = state.records[record];
+		const previous: RecordMeta = saved ?? { base: null, digest: null, conflicts: [] };
+		const { applying, ...baseline } = previous;
+		let meta = baseline;
 		const candidates = new Map<string, Rev>();
+		if (applying) {
+			const { input, result } = applying;
+			if ((await digestOf(local, result.conflicts)) === result.digest) {
+				meta = result;
+			} else {
+				// The write may have been interrupted before applying, or a user edit may have followed it.
+				// Reconcile the working copy from the pre-apply input and retain the proposed merge as a candidate.
+				const staged = result.base && (await this.rev(record, result.base));
+				if (!staged)
+					throw new IncompleteRecord('An interrupted character revision is unavailable.');
+				candidates.set(staged.id, staged);
+				meta = input;
+			}
+		}
 		const seen = new Set(meta.seen ?? []);
 		for (const id of remoteHeads) {
 			if (seen.has(id)) continue;
@@ -787,6 +826,7 @@ export class Engine {
 		if (meta.base && !base)
 			throw new IncompleteRecord('The previous character revision is unavailable.');
 		if (base) candidates.set(base.id, base);
+		let input = meta;
 		// Missing without the user deleting it (eviction, Delete local work) is no change: the cloud copy comes back.
 		const removed = local === undefined && deleted && !!base && !base.deleted;
 		if (local !== undefined || removed) {
@@ -796,6 +836,7 @@ export class Engine {
 					throw new IncompleteRecord('A character on this device has an invalid record.');
 				const mine = await this.make(record, base ? [base] : [], local, meta.conflicts);
 				candidates.set(mine.id, mine);
+				input = { ...meta, base: mine.id, digest };
 			}
 		}
 		let heads = [...candidates.values()];
@@ -816,6 +857,22 @@ export class Engine {
 				: new Map<string, Uint8Array>();
 		if (!art)
 			throw new IncompleteRecord('A character in the cloud has missing or damaged artwork.');
+		// Every head was merged into the result, so each one is now an ancestor of the base.
+		const merged = [...remoteHeads].filter((id) => id !== result.id);
+		const nextMeta = {
+			base: result.id,
+			digest: await digestOf(next, result.conflicts),
+			conflicts: result.conflicts,
+			...(merged.length ? { seen: merged } : {})
+		};
+		if (changed) {
+			// Save both sides and the pending queue before the working copy can overwrite the local input.
+			state.records[record] = {
+				...baseline,
+				applying: { input, result: nextMeta }
+			};
+			await this.save();
+		}
 		if (
 			(changed || art.size) &&
 			!(await this.library.apply(
@@ -824,16 +881,13 @@ export class Engine {
 				next === undefined ? undefined : structuredClone(next),
 				art
 			))
-		)
+		) {
+			if (saved) state.records[record] = saved;
+			else delete state.records[record];
 			return; // busy or changed meanwhile: merge it next time
-		// Every head was merged into the result, so each one is now an ancestor of the base.
-		const merged = [...remoteHeads].filter((id) => id !== result.id);
-		state.records[record] = {
-			base: result.id,
-			digest: await digestOf(next, result.conflicts),
-			conflicts: result.conflicts,
-			...(merged.length ? { seen: merged } : {})
-		};
+		}
+		state.records[record] = nextMeta;
+		if (changed || saved?.applying) await this.save();
 	}
 
 	/** Verified artwork to store with an applied revision, or undefined when a required image is unavailable. */
@@ -951,21 +1005,29 @@ export class Engine {
 		const state = this.state;
 		const pending = new Map<string, Rev>();
 		const history = new Set<string>();
-		if (state.verifying) {
+		if (state.verifying || state.pending.length) {
 			const heads = new Set(
 				Object.values(state.records).flatMap(({ base }) => (base ? [base] : []))
 			);
-			const queued = new Set(state.pending);
-			const ancestry = await this.cachedAncestry([...heads, ...queued]);
-			for (const rev of [...ancestry.values()].sort((a, b) => a.depth - b.depth)) {
-				pending.set(rev.id, rev);
-				// Older revision metadata still connects the graph when its historical artwork is gone.
-				if (!heads.has(rev.id) && (rev.up || !queued.has(rev.id))) history.add(rev.id);
-			}
-		} else {
+			const roots = new Set<string>();
 			for (const id of state.pending) {
 				const rev = await this.cachedRevision(id);
-				if (rev) pending.set(id, rev);
+				if (!rev) continue;
+				pending.set(id, rev);
+				const head = state.records[rev.record]?.base;
+				if (head && head !== id) roots.add(head);
+			}
+			// Ancestors still connect the graph when their historical artwork has been removed.
+			for (const rev of (await this.cachedAncestry(state.verifying ? heads : roots)).values()) {
+				if (state.verifying) pending.set(rev.id, rev);
+				if (pending.has(rev.id) && !heads.has(rev.id)) history.add(rev.id);
+			}
+			if (state.verifying) {
+				const queued = new Set(state.pending);
+				for (const rev of (await this.cachedAncestry(state.pending)).values()) {
+					pending.set(rev.id, rev);
+					if (!heads.has(rev.id) && (rev.up || !queued.has(rev.id))) history.add(rev.id);
+				}
 			}
 		}
 		if (pending.size) {
@@ -973,7 +1035,7 @@ export class Engine {
 			const existing = new Set<string>();
 			const optional = new Set<string>();
 			const blocked = (rev: Rev) => this.failures.has(rev.record) && !history.has(rev.id);
-			for (const rev of pending.values()) {
+			for (const rev of [...pending.values()].sort((a, b) => a.depth - b.depth)) {
 				if (blocked(rev)) continue;
 				try {
 					const published =

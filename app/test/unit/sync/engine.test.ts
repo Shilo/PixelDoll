@@ -71,7 +71,7 @@ describe('sync engine', () => {
 		expect(values.some((v) => v.includes('Crown'))).toBe(true);
 		const working = desktop.library.get(C);
 		const invalid = { ...working, manifest: { ...working.manifest, items: 'invalid' } };
-		expect(await desktop.engine.resolve(C, note, 'other', invalid)).toBe(false);
+		expect(await desktop.engine.resolve(C, note, 'other', () => invalid)).toBe(false);
 		expect(desktop.library.get(C)).toEqual(working);
 		expect((await desktop.engine.conflicts()).get(C)).toEqual([note]);
 		expect(await desktop.engine.resolve(C, note, 'other')).toBe(true);
@@ -80,6 +80,26 @@ describe('sync engine', () => {
 		expect(await phone.sync()).toBe('synced');
 		expect(item(phone.library.get(C), 'helmet')).toEqual(chosen);
 		expect((await phone.engine.conflicts()).size).toBe(0);
+	});
+
+	it('builds a conflict resolution from the latest character', async () => {
+		const { desktop, phone } = await pair();
+		edit(desktop, (c) => (item(c, 'boots').color = 'gold'));
+		edit(phone, (c) => (item(c, 'boots').color = 'red'));
+		await desktop.sync();
+		expect(await phone.sync()).toBe('conflict');
+		const [note] = (await phone.engine.conflicts()).get(C)!;
+		edit(phone, (c) => (c.manifest.name = 'Renamed while reviewing'));
+		expect(
+			await phone.engine.resolve(C, note, 'live', (body) => {
+				const character = body as Character;
+				character.manifest.items.push({ id: 'spare-boots', name: 'Spare boots', cells: [] });
+				return character;
+			})
+		).toBe(true);
+		const resolved = phone.library.get(C);
+		expect(resolved.manifest.name).toBe('Renamed while reviewing');
+		expect(item(resolved, 'spare-boots').name).toBe('Spare boots');
 	});
 
 	it('T5 reconciles days offline with edits made meanwhile', async () => {
@@ -143,6 +163,106 @@ describe('sync engine', () => {
 			if (path.startsWith('devices/')) remote.files.delete(path);
 		expect(await desktop.sync()).toBe('synced');
 		expect([...remote.files.keys()].some((p) => p.startsWith('devices/'))).toBe(true);
+	});
+
+	it('recovery: restores the revision, items and artwork after the cloud rolls back its heads', async () => {
+		const { remote, desktop } = await pair();
+		const snapshot = new Map(remote.files);
+		const art = await desktop.library.art('post-snapshot artwork');
+		edit(desktop, (c) => (item(c, 'helmet').cells = [art]));
+		expect(await desktop.sync()).toBe('synced');
+		edit(desktop, (c) => (c.manifest.name = 'Post-snapshot character'));
+		expect(await desktop.sync()).toBe('synced');
+
+		remote.files = snapshot;
+		desktop.reload();
+		expect(await desktop.sync()).toBe('synced');
+		const fresh = new Device(remote);
+		expect(await fresh.sync()).toBe('synced');
+		expect(fresh.library.get(C)).toEqual(desktop.library.get(C));
+		expect(fresh.library.blobs.has(art.slice(7))).toBe(true);
+		expect(await fresh.engine.history(C)).toHaveLength(3);
+	});
+
+	it.each(['replacement', 'deletion'])(
+		'recovery: publishes a %s with a queued ancestor whose artwork is gone',
+		async (outcome) => {
+			const { remote, desktop } = await pair();
+			const art = await desktop.library.art('temporary helmet');
+			edit(desktop, (c) => (item(c, 'helmet').cells = [art]));
+			remote.quota = remote.used();
+			expect(await desktop.sync()).toBe('cloud-full');
+			desktop.library.blobs.delete(art.slice(7));
+			if (outcome === 'replacement') desktop.library.save(C, await character(desktop, 'Paladin'));
+			else desktop.library.remove(C);
+			remote.quota = Infinity;
+			desktop.reload();
+			expect(await desktop.sync()).toBe('synced');
+
+			const fresh = new Device(remote);
+			expect(await fresh.sync()).toBe('synced');
+			expect(fresh.library.records.get(C)).toEqual(desktop.library.records.get(C));
+			expect((await fresh.engine.history(C)).map(({ depth }) => depth)).toEqual([3, 1]);
+			expect([...remote.files.keys()].filter((path) => path.startsWith('revs/'))).toHaveLength(3);
+		}
+	);
+
+	it.each([false, true])(
+		'recovery: keeps a losing local edit across an interrupted apply (edited after reload: %s)',
+		async (editAfterReload) => {
+			const { desktop, phone } = await pair();
+			edit(desktop, (c) => (item(c, 'helmet').color = 'red'));
+			edit(phone, (c) => (item(c, 'helmet').color = 'gold'));
+			expect(await desktop.sync()).toBe('synced');
+
+			const put = phone.store.put.bind(phone.store);
+			const apply = phone.library.apply.bind(phone.library);
+			phone.library.apply = async (...args) => {
+				const applied = await apply(...args);
+				if (applied) {
+					phone.store.put = (store, key, value) =>
+						store === 'kv'
+							? Promise.reject(new Error('Storage interrupted'))
+							: put(store, key, value);
+				}
+				return applied;
+			};
+			await expect(phone.sync()).rejects.toThrow('Storage interrupted');
+			expect(item(phone.library.get(C), 'helmet').color).toBe('red');
+			phone.store.put = put;
+			phone.library.apply = apply;
+			phone.reload();
+			if (editAfterReload) edit(phone, (c) => (c.manifest.name = 'Edited after reload'));
+
+			expect(await phone.sync()).toBe('conflict');
+			const [note] = (await phone.engine.conflicts()).get(C)!;
+			expect(note.b).toMatchObject({ color: 'gold' });
+			expect(await desktop.sync()).toBe('conflict');
+			expect(desktop.library.get(C).manifest.name).toBe(
+				editAfterReload ? 'Edited after reload' : 'Knight'
+			);
+		}
+	);
+
+	it('recovery: keeps the previous head when the library refuses a staged merge', async () => {
+		const { remote, desktop, phone } = await pair();
+		const { device } = (await phone.store.get<{ device: string }>('kv', 'state:first'))!;
+		const headsPath = `devices/${device}.json`;
+		const previous = remote.files.get(headsPath);
+		edit(desktop, (c) => (item(c, 'helmet').color = 'red'));
+		edit(phone, (c) => (item(c, 'helmet').color = 'gold'));
+		expect(await desktop.sync()).toBe('synced');
+
+		phone.library.busy = true;
+		expect(await phone.sync()).toBe('synced');
+		expect(remote.files.get(headsPath)).toEqual(previous);
+		expect(item(phone.library.get(C), 'helmet').color).toBe('gold');
+		expect((await phone.engine.conflicts()).has(C)).toBe(false);
+
+		phone.library.busy = false;
+		phone.reload();
+		expect(await phone.sync()).toBe('conflict');
+		expect(item(phone.library.get(C), 'helmet').color).toBe('red');
 	});
 
 	it('a revision cut off by closing the tab is uploaded after the reload', async () => {
@@ -349,6 +469,18 @@ describe('sync engine', () => {
 		desktop.library.remove(C);
 		await desktop.sync();
 		await phone.sync();
+		expect(phone.library.records.has(C)).toBe(false);
+	});
+
+	it('offers deletion even when the removed version sorts first', async () => {
+		const { desktop, phone } = await pair();
+		desktop.library.remove(C);
+		edit(phone, (c) => (item(c, 'boots').color = 'red'));
+		await desktop.sync();
+		expect(await phone.sync()).toBe('conflict');
+		const [note] = (await phone.engine.conflicts()).get(C)!;
+		expect(note.a).toBeUndefined();
+		expect(await phone.engine.resolve(C, note, 'other')).toBe(true);
 		expect(phone.library.records.has(C)).toBe(false);
 	});
 

@@ -11,6 +11,11 @@ export interface Conflict {
 	a: unknown;
 	b: unknown;
 }
+/** A deleted side always loses the merge, regardless of its revision ID. */
+export function conflictChoices({ a, b }: Conflict) {
+	return a === undefined ? { live: b, other: a } : { live: a, other: b };
+}
+
 export interface MergePolicy {
 	/** Paths whose changes never raise a conflict: side A simply wins (what a character wears right now). */
 	quiet?: (path: Path) => boolean;

@@ -501,10 +501,10 @@ export const resolve = (
 	record: string,
 	note: ConflictNote,
 	keep: 'live' | 'other',
-	body?: unknown
+	transform?: (body: unknown) => unknown
 ) =>
 	withCurrentEngine(async (current) => {
-		const done = await current.resolve(record, note, keep, body);
+		const done = await current.resolve(record, note, keep, transform);
 		await refreshConflicts();
 		return done;
 	}).then((done) => {
@@ -512,10 +512,6 @@ export const resolve = (
 		if (done) noteWrite();
 		return done;
 	});
-
-/** A character as it syncs now (device-local fields stripped), to build a resolved body from. */
-export const characterBody = async (record: string) =>
-	(await pixeldollLibrary.read()).bodies.get(record);
 
 export const versions = (record: string) =>
 	serial(async () => (engine ? engine.history(record) : []));

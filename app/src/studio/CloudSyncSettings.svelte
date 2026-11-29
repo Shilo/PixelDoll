@@ -4,7 +4,6 @@
 	import { onMount, tick } from 'svelte';
 	import { getLocale, t, type WhisperKey } from 'svelte-whisper';
 	import {
-		characterBody,
 		cloudSync,
 		conflicts as openConflicts,
 		connect,
@@ -22,6 +21,7 @@
 	import { CANCELED, NO_DRIVE_ACCESS, NOT_CONFIGURED } from '../lib/sync/auth/auth.ts';
 	import { connectGitHub } from '../lib/sync/github-connection.ts';
 	import type { ConflictNote } from '../lib/sync/core/engine.ts';
+	import { conflictChoices } from '../lib/sync/core/merge.ts';
 	import { SyncError } from '../lib/sync/providers/types.ts';
 	import { copyShell } from '../lib/equipment/copy.ts';
 	import { putItem, slotLadder } from '../lib/items/items.ts';
@@ -212,21 +212,23 @@
 	}
 
 	/** Keep this device's item and add the other device's as a copy with its own ids and materials. */
-	async function keepBoth(record: string, note: ConflictNote) {
-		const body = structuredClone(await characterBody(record)) as { manifest: Manifest } | undefined;
-		if (!body) throw new Error(t('cloudSync.conflicts.failed'));
-		const other = note.b as Item;
-		const { manifest } = body;
-		const { item, materials } = copyShell(manifest, other, {}, manifest, other.coverage ?? []);
-		// The same character: the other device's coverage and checks still describe the copy as drawn.
-		if (other.coverage) item.coverage = other.coverage;
-		else delete item.coverage;
-		if (other.qa) item.qa = structuredClone(other.qa);
-		else delete item.qa;
-		item.exportId = newItemExportId(manifest.items, item.id);
-		putItem(manifest, item, slotLadder(manifest.rig));
-		manifest.materials.push(...materials);
-		return resolve(record, note, 'live', body);
+	function keepBoth(record: string, note: ConflictNote) {
+		return resolve(record, note, 'live', (value) => {
+			const body = value as { manifest: Manifest } | undefined;
+			if (!body) throw new Error(t('cloudSync.conflicts.failed'));
+			const other = conflictChoices(note).other as Item;
+			const { manifest } = body;
+			const { item, materials } = copyShell(manifest, other, {}, manifest, other.coverage ?? []);
+			// The same character: the other device's coverage and checks still describe the copy as drawn.
+			if (other.coverage) item.coverage = other.coverage;
+			else delete item.coverage;
+			if (other.qa) item.qa = structuredClone(other.qa);
+			else delete item.qa;
+			item.exportId = newItemExportId(manifest.items, item.id);
+			putItem(manifest, item, slotLadder(manifest.rig));
+			manifest.materials.push(...materials);
+			return body;
+		});
 	}
 
 	function describeChoice(value: unknown) {
@@ -239,12 +241,15 @@
 		return '';
 	}
 
-	async function chooseOther(record: string, note: ConflictNote) {
-		if (note.b === undefined && isItem(note) && typeof note.path[2] === 'string') {
-			const current = structuredClone(await characterBody(record)) as DressedRecord | undefined;
-			if (!current) return false;
-			removeItems(current, new Set([note.path[2]]));
-			return resolve(record, note, 'other', current);
+	function chooseOther(record: string, note: ConflictNote) {
+		const itemId = note.path[2];
+		if (conflictChoices(note).other === undefined && isItem(note) && typeof itemId === 'string') {
+			return resolve(record, note, 'other', (value) => {
+				const body = value as DressedRecord | undefined;
+				if (!body) throw new Error(t('cloudSync.conflicts.failed'));
+				removeItems(body, new Set([itemId]));
+				return body;
+			});
 		}
 		return resolve(record, note, 'other');
 	}
@@ -396,6 +401,7 @@
 					<div class="conflict-character">
 						<h5 class="settings-label"><bdi>{characterLabel(record)}</bdi></h5>
 						{#each notes as note (`${note.path.join('/')}:${note.aRev}:${note.bRev}`)}
+							{@const { live, other } = conflictChoices(note)}
 							<div class="conflict">
 								<p class="settings-description"><bdi>{describe(note)}</bdi></p>
 								<div class="choices">
@@ -406,7 +412,7 @@
 										disabled={busy}
 										onclick={() => choose(record, note, 'live')}
 										>{t('cloudSync.conflicts.keepThis')}
-										{#if describeChoice(note.a)}<bdi>{describeChoice(note.a)}</bdi>{/if}</button
+										{#if describeChoice(live)}<bdi>{describeChoice(live)}</bdi>{/if}</button
 									>
 									<button
 										type="button"
@@ -414,8 +420,8 @@
 										data-variant="outline"
 										disabled={busy}
 										onclick={() => choose(record, note, 'other')}
-										>{t(note.b === undefined ? 'common.delete' : 'cloudSync.conflicts.keepOther')}
-										{#if describeChoice(note.b)}<bdi>{describeChoice(note.b)}</bdi>{/if}</button
+										>{t(other === undefined ? 'common.delete' : 'cloudSync.conflicts.keepOther')}
+										{#if describeChoice(other)}<bdi>{describeChoice(other)}</bdi>{/if}</button
 									>
 									{#if isItem(note) && note.a !== undefined && note.b !== undefined}
 										<button
