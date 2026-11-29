@@ -77,7 +77,8 @@
 	const options = $derived(PICKERS[picker].options);
 	const name = $derived(label ?? t(PICKERS[picker].title));
 	const current = $derived(pickerOption(picker, value));
-	const showTip = $derived(!!current && !triggerText);
+	// The chosen option's tradeoffs do not describe a job whose items run other choices, so that job shows none.
+	const showTip = $derived(!!current && !triggerText && !fieldModel);
 	const shownValue = $derived(current ? t(current.label) : t('modelPicker.price.unavailable'));
 	const modelOf = (option: (typeof options)[number]) =>
 		planned?.[option.id as Id]?.model ?? modelName(option, resolved);
