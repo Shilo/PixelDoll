@@ -290,7 +290,7 @@ test('applying a reviewed fit makes the State a Move source without touching gea
 	});
 });
 
-test('a generated State is offered for missing gear fit only after its joints are saved', async () => {
+test('a generated State can redraw missing gear immediately and reuse it after its joints are saved', async () => {
 	const project = await fixture();
 	const { manifest } = project;
 	const standing = manifest.items[0].layers[0].cells!.default;
@@ -305,7 +305,9 @@ test('a generated State is offered for missing gear fit only after its joints ar
 		dressed: { south: standing.south![0]!, east: standing.east![0]! },
 		layers: [{ id: 'main', role: 'fg', z: 20, cells: { default: standing } }]
 	});
-	expect(missingItemMoves(manifest, 'cape', 'anchor', 9)).toEqual([]);
+	expect(missingItemMoves(manifest, 'cape', 'skeleton', 9)).toMatchObject([
+		{ id: 'glow', dirs: ['south', 'east'], itemMethod: 'anchor' }
+	]);
 
 	const target = (await stateJointFitTarget(project, 'glow'))!;
 	const { manifest: fitted } = applyStateJointFit(manifest, undefined, {
@@ -325,7 +327,7 @@ test('a generated State is offered for missing gear fit only after its joints ar
 			produced: []
 		}))
 	});
-	expect(missingItemMoves(fitted, 'cape', 'anchor', 9)).toEqual([
+	expect(missingItemMoves(fitted, 'cape', 'skeleton', 9)).toEqual([
 		{
 			id: 'glow',
 			frames: 1,

@@ -88,6 +88,7 @@ import {
 	heldSkel,
 	markHand,
 	planAnchoredMove,
+	itemDesignClip,
 	reusesStanding,
 	canPoseItem,
 	anchored,
@@ -552,8 +553,19 @@ export function heldRepairRadius(
 	return Math.max(34, reach + Math.max(4, 0.1 * reach));
 }
 /** The item layer of a view's dressed standing reference (chroma keyframe) on its standing body. */
-const standingDesign = (ctx: RigCtx, dir: DirectionName, reference: Img, key: Key, pad = 0) =>
-	chromaLayer(reference, key, padImg(baseCell(ctx, restKey(dir), true), pad)).layer;
+const standingDesign = (
+	ctx: RigCtx,
+	dir: DirectionName,
+	reference: Img,
+	key: Key,
+	pad = 0,
+	item?: Item
+) =>
+	chromaLayer(
+		reference,
+		key,
+		padImg(item ? savedDesignBody(ctx, item, dir).body : baseCell(ctx, restKey(dir), true), pad)
+	).layer;
 /** Redraw's permission for a worn or rigid item on frame `k`: the slot's repair band, widened to the view's standing design. */
 const garmentStencil = (ctx: RigCtx, slot: string, design: Img, k: string, w: number, h: number) =>
 	bandMask(
@@ -602,13 +614,7 @@ async function gridReq(
 	if (refs.some((r) => r.im.w !== w || r.im.h !== h))
 		throw new Error('Equipment reference dimensions do not match its repair canvas.');
 	const designs = new Map(
-		refs.map((r) => [
-			r.dir,
-			item
-				? chromaLayer(r.im, spec.key as Key, padImg(savedDesignBody(ctx, item, r.dir).body, pad))
-						.layer
-				: standingDesign(ctx, r.dir, r.im, spec.key as Key, pad)
-		])
+		refs.map((r) => [r.dir, standingDesign(ctx, r.dir, r.im, spec.key as Key, pad, item)])
 	);
 	const masks = cells.map((k) => {
 		if (!held) {
@@ -3204,13 +3210,14 @@ export async function itemSheetRequest(
 ) {
 	const m = ctx.rec.manifest,
 		frames = m.rig.animations.find((a) => a.id === anim)?.cells ?? 0,
+		design = itemDesignClip(m.rig, item, dirs),
 		measured = canSheet(m, item, dirs)
 			? itemSheetWindows(m, ctx.project.images, item, anim, dirs)
 			: undefined,
 		layout = measured && itemSheetFits(m, item, anim, dirs, frames, measured.cell);
-	if (!measured || !layout || measured.cell.w !== cell.w || measured.cell.h !== cell.h)
+	if (!design || !measured || !layout || measured.cell.w !== cell.w || measured.cell.h !== cell.h)
 		throw new LocalizedError(ITEM_SHEET_CHANGED, 'itemRoute.errors.itemSheetChanged');
-	const plan = itemSheetCells(anim, item.standing!, dirs, frames, measured),
+	const plan = itemSheetCells(anim, design, dirs, frames, measured),
 		sent = makeImg(layout.w, layout.h);
 	for (const c of plan) {
 		const im = c.ref
@@ -3260,7 +3267,10 @@ export async function readItemSheet(
 		await Promise.all(
 			dirs.map(
 				async (dir) =>
-					[dir, standingDesign(ctx, dir, await img(item.dressed![dir]!.slice(7)), key)] as const
+					[
+						dir,
+						standingDesign(ctx, dir, await img(item.dressed![dir]!.slice(7)), key, 0, item)
+					] as const
 			)
 		)
 	);

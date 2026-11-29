@@ -849,6 +849,19 @@ export function canPoseItem(m: Manifest, item: Item, dirs: readonly DirectionNam
 
 export const posable = (m: Manifest, dirs: readonly DirectionName[] = []) =>
 	m.items.filter((item) => canPoseItem(m, item, dirs));
+
+/** A pose-fitted design can use the registered rest view even if it has no named standing clip. */
+export function itemDesignClip(
+	rig: Rig,
+	item: Pick<Item, 'standing' | 'route'>,
+	dirs: readonly DirectionName[]
+) {
+	if (item.standing && rig.animations.some((clip) => clip.id === item.standing && clip.cells === 1))
+		return item.standing;
+	if (item.route === 'skeleton-pose' && rig.rest && dirs.every((dir) => !!rig.rest?.[dir]?.image))
+		return 'rest';
+}
+
 /** Can the item's saved standing design be drawn straight onto a move's own frames (the anchored route, planAnchoredMove) in
  *  `dirs`? Anchored items always can; a skeleton-pose item can too when it is on the rig cell, since a padded held layer is
  *  larger than the move's frames. */
@@ -856,8 +869,7 @@ export const canAnchor = (m: Manifest, i: Item, dirs: readonly DirectionName[] =
 	i.slot !== 'body' &&
 	(i.route === 'ea2-anchor' || i.route === 'skeleton-pose') &&
 	!!i.key &&
-	!!i.standing &&
-	m.rig.animations.some((a) => a.id === i.standing && a.cells === 1) &&
+	!!itemDesignClip(m.rig, i, dirs) &&
 	i.baseHash === m.rig.baseHash &&
 	i.layers.every((l) => !l.cell || (l.cell.w === m.rig.cell.w && l.cell.h === m.rig.cell.h)) &&
 	!!i.dressed &&
@@ -1187,15 +1199,12 @@ function planCalls(
 /** Frozen-frame extension also works without joints, including two-view and sparse imported characters. */
 export function planAnchoredMove(
 	rig: Rig,
-	item: Pick<Item, 'standing' | 'dressed'>,
+	item: Pick<Item, 'standing' | 'dressed' | 'route'>,
 	anim: string,
 	dirs: DirectionName[]
 ) {
-	if (
-		!item.standing ||
-		!rig.animations.some((a) => a.id === item.standing && a.cells === 1) ||
-		!rig.animations.some((a) => a.id === anim)
-	)
+	const design = itemDesignClip(rig, item, dirs);
+	if (!design || !rig.animations.some((a) => a.id === anim))
 		throw new Error('This item needs a saved standing design and an existing move.');
 	return dirs.flatMap((dir) => {
 		const image = item.dressed?.[dir];
@@ -1203,7 +1212,7 @@ export function planAnchoredMove(
 		return planCalls(rig, { anims: [anim], dirs: [dir] }, true).map((cells) => ({
 			kind: 'edit' as const,
 			cells,
-			reference: { image, cell: cellKey(item.standing!, dir, 0) as CellKey }
+			reference: { image, cell: cellKey(design, dir, 0) as CellKey }
 		}));
 	});
 }

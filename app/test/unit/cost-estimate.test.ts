@@ -366,7 +366,7 @@ describe('cost estimate', () => {
 		).toBeCloseTo(0.55);
 	});
 
-	test('fits items as Items on moves resolves: on the move frames when chosen, posed when they cannot be', () => {
+	test('prices redraws from a named standing clip or a registered rest design', () => {
 		const m = manifest({
 			cell: 92,
 			directions: FOUR,
@@ -385,10 +385,11 @@ describe('cost estimate', () => {
 		};
 		const perView = planGens(planAnchoredMove(idle, m.items[1], 'idle', ['south']), m.rig.cell);
 		expect(perView).not.toBeCloseTo(3);
-		// 'a' is drawn on the four views of Idle; 'b' has no standing design to anchor and is posed as before.
+		// Both items redraw in all four views, including the item whose saved design uses registered rest.
 		expect(anchored.item(0).toGo).toBeCloseTo(4 * perView);
-		expect(anchored.item(1).toGo).toBeCloseTo(posed.item(1).toGo);
+		expect(anchored.item(1).toGo).toBeCloseTo(4 * perView);
 		expect(posed.item(0).toGo).toBeCloseTo(4 * 3);
+		expect(posed.item(1).toGo).toBeCloseTo(4 * 3);
 	});
 
 	test('plans an item sheet with whole-frame cells, and anchored when those do not fit: never below what runs', () => {

@@ -1189,6 +1189,7 @@ test('Settings saves creation choices across reload and resets them by scope', a
 	const titles = (tab = page) => suggestions(tab).getByRole('textbox', { name: /^Title: \d+$/ });
 	const prompts = (tab = page) =>
 		suggestions(tab).getByRole('textbox', { name: /^Prompt \(English\): \d+$/ });
+	await controlAt('Item', 'suggestion-profile');
 	const picker = settings.getByRole('combobox', { name: 'Slot', exact: true });
 	await picker.selectOption('hair');
 	await titles().first().fill('Short curls');
@@ -1230,7 +1231,9 @@ test('Settings saves creation choices across reload and resets them by scope', a
 	await openStudio(second, '/#/');
 	await openSettings(second);
 	await assertChoices(true, second);
+	await controlAt('Item', 'suggestion-profile', second);
 	await expect(titles(second).first()).toHaveValue('Saved helmet');
+	await controlAt('Item', 'suggestion-profile');
 	await settings.getByRole('button', { name: 'Reset this page', exact: true }).click();
 	await page
 		.getByRole('alertdialog', { name: 'Reset Item settings?' })
@@ -10918,7 +10921,7 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	await expect(pane.getByRole('button', { name: /^Generate \d+ moves?/ })).not.toContainText(
 		'~12 gens'
 	);
-	await peekCalls('/edit-animation-v2', '/animate-with-skeleton-v3');
+	await peekCalls('/inpaint-v3', '/animate-with-skeleton-v3');
 	await punch.check();
 	await draw.click();
 	const connect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
@@ -10949,11 +10952,18 @@ test('standing-first items quote standing and draw selected custom moves togethe
 		id: 'custom_walk',
 		items: [fixture.itemId],
 		itemsOnly: true,
-		itemMethod: 'anchor'
+		itemMethod: 'grid'
 	});
-	expect(scope.current.dirs).toEqual(['south', 'east', 'north', 'west']);
+	expect(scope.current.dirs).toEqual(['south']);
 	expect(scope.queued).toMatchObject([
-		{ id: 'custom_cross_punch', items: [fixture.itemId], itemsOnly: true }
+		...['east', 'north', 'west'].map((dir) => ({
+			id: 'custom_walk',
+			dirs: [dir],
+			items: [fixture.itemId],
+			itemsOnly: true,
+			itemMethod: 'grid'
+		})),
+		{ id: 'custom_cross_punch', items: [fixture.itemId], itemsOnly: true, itemMethod: 'grid' }
 	]);
 	expect(posts).toEqual([]);
 });
