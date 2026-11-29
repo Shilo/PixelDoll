@@ -278,7 +278,6 @@ export function actorScale(
 	room: { above: number; side: number; below: number },
 	dpr = 1
 ): number {
-	const density = Math.max(1, dpr);
 	const fit = Math.max(
 		0,
 		Math.min(
@@ -288,5 +287,11 @@ export function actorScale(
 			frame.h - frame.y > 0 ? room.below / (frame.h - frame.y) : Infinity
 		)
 	);
+	return snapActorScale(fit, dpr);
+}
+
+/** Whole device pixels for magnified artwork, nearest-neighbor minification below one device pixel. */
+export function snapActorScale(fit: number, dpr: number) {
+	const density = Math.max(1, dpr);
 	return fit * density < 1 ? fit : Math.floor(fit * density) / density;
 }

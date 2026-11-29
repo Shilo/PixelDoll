@@ -1031,6 +1031,8 @@
 		"still": "Quieto",
 		"inspect": "Ver fotogramas",
 		"customization": "Personalización",
+		"showCustomization": "Mostrar panel de personalización",
+		"hideCustomization": "Ocultar panel de personalización",
 		"customizationPanels": "Paneles de personalización",
 		"tabWorkRunning": "Aquí hay trabajo en curso, en espera o listo para revisar",
 		"tabWorkAttention": "Hay trabajo aquí que requiere atención"

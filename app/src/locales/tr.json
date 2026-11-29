@@ -1031,6 +1031,8 @@
 		"still": "Sabit",
 		"inspect": "Kareleri görüntüle",
 		"customization": "Özelleştirme",
+		"showCustomization": "Özelleştirme panelini göster",
+		"hideCustomization": "Özelleştirme panelini gizle",
 		"customizationPanels": "Özelleştirme panelleri",
 		"tabWorkRunning": "Burada süren, bekleyen ya da incelemeye hazır bir iş var",
 		"tabWorkAttention": "Burada ilgilenmeniz gereken bir iş var"

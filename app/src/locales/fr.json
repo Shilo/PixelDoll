@@ -1031,6 +1031,8 @@
 		"still": "Immobile",
 		"inspect": "Voir les images",
 		"customization": "Personnalisation",
+		"showCustomization": "Afficher le panneau de personnalisation",
+		"hideCustomization": "Masquer le panneau de personnalisation",
 		"customizationPanels": "Panneaux de personnalisation",
 		"tabWorkRunning": "Un travail ici est en cours, en attente ou prêt à être vérifié",
 		"tabWorkAttention": "Un travail ici demande votre attention"

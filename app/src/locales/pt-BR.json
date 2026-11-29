@@ -1033,6 +1033,8 @@
 		"still": "Parado",
 		"inspect": "Ver quadros",
 		"customization": "Personalização",
+		"showCustomization": "Mostrar painel de personalização",
+		"hideCustomization": "Ocultar painel de personalização",
 		"customizationPanels": "Painéis de personalização",
 		"tabWorkRunning": "Há trabalho aqui em andamento, aguardando ou pronto para revisão",
 		"tabWorkAttention": "Há trabalho aqui que precisa de atenção"

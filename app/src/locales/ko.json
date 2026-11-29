@@ -1003,6 +1003,8 @@
 		"still": "정지",
 		"inspect": "프레임 보기",
 		"customization": "꾸미기",
+		"showCustomization": "꾸미기 패널 표시",
+		"hideCustomization": "꾸미기 패널 숨기기",
 		"customizationPanels": "꾸미기 패널",
 		"tabWorkRunning": "여기에 진행 중이거나 대기 중이거나 검토할 준비가 된 작업이 있습니다",
 		"tabWorkAttention": "여기에 확인이 필요한 작업이 있습니다"
