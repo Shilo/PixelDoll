@@ -201,11 +201,10 @@ const APP_SOURCE = normalizePath(fileURLToPath(new URL('./src/', import.meta.url
 function webSource(): Plugin {
 	return {
 		name: 'pixeldoll-web-source',
-		apply: 'build',
 		enforce: 'pre',
 		transform(source, id) {
 			if (!id.startsWith(APP_SOURCE) || !source.includes('@automation-only')) return;
-			// Remove these additions before Svelte and the bundler build their import graph and assign names.
+			// Omit the optional graph before either Svelte compilation or dev-server hot reload tracking.
 			const code = source
 				.replace(/\/\* @automation-only \*\/[\s\S]*?\/\* @end-automation-only \*\//g, '')
 				.replace(/<!-- @automation-only -->[\s\S]*?<!-- @end-automation-only -->/g, '');
