@@ -117,6 +117,15 @@ const outcomes: readonly Outcome[] = [
 const optionalString = (value: unknown) => value === undefined || typeof value === 'string';
 const usage = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 
+function serializableReceipt(value: Record<string, unknown>) {
+	// IndexedDB accepts values such as BigInt and cycles that MCP JSON cannot carry.
+	try {
+		return JSON.stringify(value) !== undefined;
+	} catch {
+		return false;
+	}
+}
+
 export function isStoredReceipt(value: unknown): value is StoredReceipt {
 	if (!isReceiptRecord(value) || !isReceiptRecord(value.price)) return false;
 	const { directions } = value.price;
@@ -141,7 +150,8 @@ export function isStoredReceipt(value: unknown): value is StoredReceipt {
 		(directions === undefined
 			? value.kind !== 'equipment'
 			: Array.isArray(directions) &&
-				directions.every((direction) => DIRECTIONS.includes(direction as DirectionName)))
+				directions.every((direction) => DIRECTIONS.includes(direction as DirectionName))) &&
+		serializableReceipt(value)
 	);
 }
 

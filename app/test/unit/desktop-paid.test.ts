@@ -347,6 +347,7 @@ describe('desktop paid tools', () => {
 	test.each([
 		['missing timestamp', (row: object) => ({ ...row, startedAt: undefined })],
 		['missing price', (row: object) => ({ ...row, price: undefined })],
+		['unserializable price', (row: object) => ({ ...row, price: { generations: 1n } })],
 		['undefined receipt', () => undefined]
 	])('isolates a paid receipt with %s and preserves its claim and jobs', async (_name, damage) => {
 		await approve();
