@@ -3913,15 +3913,15 @@
 		"keptFrames": "Tidak cocok dengan {count} frame yang dipertahankan.",
 		"removePicture": "Hapus gambar untuk memakai model ini."
 	},
-	"cloudSave": {
-		"title": "Simpan di Cloud",
-		"intro": "Cadangkan simpanan Anda ke Google Drive atau Dropbox milik Anda sendiri dan jaga tetap sinkron di semua perangkat Anda.",
+	"cloudSync": {
+		"title": "Sinkronisasi Cloud",
+		"intro": "Cadangkan karakter dan sinkronkan di semua perangkat Anda. Cadangan tersimpan di akun cloud Anda sendiri.",
 		"connectGoogle": "Hubungkan Google Drive",
 		"connectDropbox": "Hubungkan Dropbox",
 		"notConfigured": "Versi PixelDoll ini belum memiliki pengaturan masuk ke cloud.",
 		"canceled": "Masuk dibatalkan",
 		"noDriveAccess": "PixelDoll memerlukan izin untuk menyimpan filenya di Google Drive Anda. Hubungkan lagi dan biarkan izin itu tetap dicentang.",
-		"attention": "Simpan di Cloud memerlukan perhatian Anda",
+		"attention": "Sinkronisasi Cloud memerlukan perhatian Anda",
 		"status": {
 			"local": "Tersimpan di perangkat ini",
 			"syncing": "Menyimpan ke cloud…",

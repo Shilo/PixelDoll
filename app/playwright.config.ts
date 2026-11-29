@@ -65,7 +65,7 @@ export default defineConfig({
 				'scene-zoom.spec.ts',
 				'pwa.spec.ts',
 				'pwa-startup.spec.ts',
-				'cloud-save.spec.ts'
+				'cloud-sync.spec.ts'
 			],
 			use: { baseURL, viewport: { width: 1440, height: 900 }, acceptDownloads: true }
 		},

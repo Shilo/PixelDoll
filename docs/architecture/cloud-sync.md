@@ -1,4 +1,4 @@
-# Cloud Save architecture
+# Cloud Sync architecture
 
 Optional backup and sync of the library to the user's own Google Drive or Dropbox, layered on unchanged local saving.
 Decisions: [docs/handoff/cloud-save/decisions.md](../handoff/cloud-save/decisions.md). Research:
@@ -50,4 +50,4 @@ with "Update PixelDoll on this device" instead of merging across formats.
 
 - Unit: `npm test -- sync` (engine scenarios and a 300-seed fuzz, provider contract against fakes, auth) and
   `npm test -- sync-token` (the Worker).
-- End-to-end: `npm run e2e -- cloud-save` (two browser contexts as devices against fetch-intercepted fake providers).
+- End-to-end: `npm run e2e -- e2e/cloud-sync` (two browser contexts as devices against fetch-intercepted fake providers).

@@ -4020,15 +4020,15 @@
 		"keptFrames": "Incompatible avec les {count} images conservées.",
 		"removePicture": "Retirez l’image pour utiliser ce modèle."
 	},
-	"cloudSave": {
-		"title": "Sauvegarde dans le cloud",
-		"intro": "Sauvegardez vos parties et gardez-les synchronisées sur tous vos appareils, dans votre propre Google Drive ou Dropbox.",
+	"cloudSync": {
+		"title": "Synchronisation cloud",
+		"intro": "Sauvegardez vos personnages et synchronisez-les sur tous vos appareils. La copie reste dans votre propre compte cloud.",
 		"connectGoogle": "Connecter Google Drive",
 		"connectDropbox": "Connecter Dropbox",
 		"notConfigured": "Cette version de PixelDoll n’a pas encore de connexion au cloud configurée.",
 		"canceled": "Connexion annulée",
 		"noDriveAccess": "PixelDoll a besoin d’une autorisation pour ranger ses fichiers dans votre Google Drive. Reconnectez-vous et laissez cette autorisation cochée.",
-		"attention": "La sauvegarde dans le cloud demande votre attention",
+		"attention": "La synchronisation cloud demande votre attention",
 		"status": {
 			"local": "Enregistré sur cet appareil",
 			"syncing": "Enregistrement dans le cloud…",

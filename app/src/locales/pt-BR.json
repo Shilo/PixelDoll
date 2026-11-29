@@ -4028,15 +4028,15 @@
 		"keptFrames": "Incompatível com os {count} quadros mantidos.",
 		"removePicture": "Remova a imagem para usar este modelo."
 	},
-	"cloudSave": {
-		"title": "Salvamento na nuvem",
-		"intro": "Faça backup dos seus salvamentos e mantenha-os sincronizados entre seus dispositivos, no seu próprio Google Drive ou Dropbox.",
+	"cloudSync": {
+		"title": "Sincronização na nuvem",
+		"intro": "Faça backup dos seus personagens e sincronize-os entre seus dispositivos. A cópia fica na sua própria conta na nuvem.",
 		"connectGoogle": "Conectar Google Drive",
 		"connectDropbox": "Conectar Dropbox",
 		"notConfigured": "Esta versão do PixelDoll ainda não tem login na nuvem configurado.",
 		"canceled": "Login cancelado",
 		"noDriveAccess": "O PixelDoll precisa de permissão para guardar os arquivos dele no seu Google Drive. Conecte de novo e deixe essa permissão marcada.",
-		"attention": "O salvamento na nuvem precisa da sua atenção",
+		"attention": "A sincronização na nuvem precisa da sua atenção",
 		"status": {
 			"local": "Salvo neste dispositivo",
 			"syncing": "Salvando na nuvem…",

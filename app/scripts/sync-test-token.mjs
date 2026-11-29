@@ -1,4 +1,4 @@
-// One-time owner helper: put a Cloud Save test account's refresh token into the repo-root .env, so agents can test real
+// One-time owner helper: put a Cloud Sync test account's refresh token into the repo-root .env, so agents can test real
 // providers (npm run dev:agent) without ever opening a sign-in page. Run from app/ with NO server on port 5199 (the
 // browser then stops on an error page and the address keeps the code; a running app would consume it):
 //   node scripts/sync-test-token.mjs google    (or dropbox)

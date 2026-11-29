@@ -481,7 +481,7 @@ let waitingNotice: ReturnType<typeof setTimeout> | undefined;
 const HANDOFF_GRACE_MS = 1500;
 let identityChannel: BroadcastChannel | undefined;
 
-/** A deletion, restore or Cloud Save write changed the library: re-read the lists. When it touched the open character's
+/** A deletion, restore or Cloud Sync write changed the library: re-read the lists. When it touched the open character's
  *  record, re-read it quietly so a stale outfit or outfit list is never saved over it; if it is gone, switch away instead
  *  of reporting that it could not be opened. */
 function libraryChangedHere(projectId?: string) {
@@ -2369,7 +2369,7 @@ export function notifyLibraryChanged(projectId?: string) {
 	identityChannel?.postMessage({ libraryChanged: true, projectId });
 }
 
-/** Cloud Save writes a character only while it is not open here with edits still waiting to be saved, and then this tab
+/** Cloud Sync writes a character only while it is not open here with edits still waiting to be saved, and then this tab
  *  and the others re-read it like a restore from another tab. */
 studioHooks.mayWrite = (id) => doc.id !== id || (!pendingSave && edits === savedEdits);
 studioHooks.applied = (ids) => {

@@ -3913,15 +3913,15 @@
 		"keptFrames": "残した{count}フレームに合わせられません。",
 		"removePicture": "このモデルを使うには画像を削除してください。"
 	},
-	"cloudSave": {
-		"title": "クラウドセーブ",
-		"intro": "セーブデータを自分の Google Drive または Dropbox にバックアップし、すべてのデバイスで同期します。",
+	"cloudSync": {
+		"title": "クラウド同期",
+		"intro": "キャラクターをバックアップし、デバイス間で同期します。バックアップはご自身のクラウドアカウントに保存されます。",
 		"connectGoogle": "Google Drive に接続",
 		"connectDropbox": "Dropbox に接続",
 		"notConfigured": "このバージョンの PixelDoll では、クラウドへのサインインがまだ設定されていません。",
 		"canceled": "サインインがキャンセルされました",
 		"noDriveAccess": "PixelDoll が Google Drive にファイルを保存するには許可が必要です。もう一度接続し、その許可にチェックを入れたままにしてください。",
-		"attention": "クラウドセーブの確認が必要です",
+		"attention": "クラウド同期の確認が必要です",
 		"status": {
 			"local": "このデバイスに保存済み",
 			"syncing": "クラウドに保存中…",

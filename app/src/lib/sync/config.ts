@@ -1,4 +1,4 @@
-// Public sign-in settings for Cloud Save. Client IDs and app keys are public by design (they appear in every sign-in
+// Public sign-in settings for Cloud Sync. Client IDs and app keys are public by design (they appear in every sign-in
 // URL); the Google client secret lives only in the token endpoint (services/sync-token). Empty values mean the owner has
 // not registered that provider yet: its Connect button explains that instead of starting a sign-in.
 export const SYNC_CONFIG = {

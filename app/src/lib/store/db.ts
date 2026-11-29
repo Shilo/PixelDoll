@@ -114,7 +114,7 @@ const sealedError = () =>
 		'Local work was deleted. Reload PixelDoll to continue.',
 		'librarySettings.deleteWork.sealed'
 	);
-/** Fires after a write that may change saved characters commits in this tab: Cloud Save syncs a few seconds later. */
+/** Fires after a write that may change saved characters commits in this tab: Cloud Sync syncs a few seconds later. */
 export const projectWrites = new EventTarget();
 function writable(database: IDBDatabase, stores: StoreName | StoreName[]) {
 	if (storage.sealed) throw sealedError();

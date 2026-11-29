@@ -137,7 +137,7 @@ Read, in this order:
 2. The [original plan](2026-11-22-cloud-save-autonomous-plan.md).
 3. [decisions.md](cloud-save/decisions.md) (1 to 18), [status.md](cloud-save/status.md) and the
    [owner checklist](cloud-save/owner-checklist.md).
-4. [Architecture](../architecture/cloud-save.md), the [storage and sync research](../research/2026-11-22-storage-sync/README.md)
+4. [Architecture](../architecture/cloud-sync.md), the [storage and sync research](../research/2026-11-22-storage-sync/README.md)
    and the [collaboration research](../research/2026-11-23-collaboration-sync/README.md) with its notes (`github.md`,
    `hosting.md`, `server-design.md`).
 5. The code:
@@ -355,7 +355,7 @@ Test at the cheapest level that proves it (AGENTS.md "Testing").
 ## 9. Phase F: docs, board and handover
 
 1. **Docs**:
-   - [architecture/cloud-save.md](../architecture/cloud-save.md) (rename the file if the name changes)
+   - [architecture/cloud-sync.md](../architecture/cloud-sync.md) (rename the file if the name changes)
    - [user-guide.md](../user-guide.md)
    - [known-issues.md](../known-issues.md)
    - `README.md` and `PRODUCT.md` (the "no backend" statements cite D34)

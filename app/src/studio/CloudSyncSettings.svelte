@@ -1,11 +1,11 @@
 <script lang="ts">
-	// Settings › Cloud Save: connect a provider, see whether saves reached the cloud, settle conflicts, restore an earlier
+	// Settings › Cloud Sync: connect a provider, see whether saves reached the cloud, settle conflicts, restore an earlier
 	// version, recover from a downloaded copy, and leave. Loaded on demand, so the sync client stays out of startup.
 	import { onMount, tick } from 'svelte';
 	import { getLocale, t, type WhisperKey } from 'svelte-whisper';
 	import {
 		characterBody,
-		cloudSave,
+		cloudSync,
 		conflicts as openConflicts,
 		connect,
 		deleteCloudCopy,
@@ -51,26 +51,26 @@
 		dropbox: 'Dropbox'
 	};
 	const statusLabels = {
-		local: 'cloudSave.status.local',
-		idle: 'cloudSave.status.local',
-		syncing: 'cloudSave.status.syncing',
-		synced: 'cloudSave.status.synced',
-		conflict: 'cloudSave.status.conflict',
-		offline: 'cloudSave.status.offline',
-		reconnect: 'cloudSave.status.reconnect',
-		'cloud-full': 'cloudSave.status.cloudFull',
-		update: 'cloudSave.status.update',
-		missing: 'cloudSave.status.missing',
-		failed: 'cloudSave.status.failed'
+		local: 'cloudSync.status.local',
+		idle: 'cloudSync.status.local',
+		syncing: 'cloudSync.status.syncing',
+		synced: 'cloudSync.status.synced',
+		conflict: 'cloudSync.status.conflict',
+		offline: 'cloudSync.status.offline',
+		reconnect: 'cloudSync.status.reconnect',
+		'cloud-full': 'cloudSync.status.cloudFull',
+		update: 'cloudSync.status.update',
+		missing: 'cloudSync.status.missing',
+		failed: 'cloudSync.status.failed'
 	} satisfies Record<CloudState['status'], WhisperKey>;
 	const signInErrors: Record<string, WhisperKey> = {
-		[NOT_CONFIGURED]: 'cloudSave.notConfigured',
-		[CANCELED]: 'cloudSave.canceled',
-		[NO_DRIVE_ACCESS]: 'cloudSave.noDriveAccess'
+		[NOT_CONFIGURED]: 'cloudSync.notConfigured',
+		[CANCELED]: 'cloudSync.canceled',
+		[NO_DRIVE_ACCESS]: 'cloudSync.noDriveAccess'
 	};
-	const IMPORT_NOT_A_FOLDER = 'This is not a downloaded Cloud Save folder.';
+	const IMPORT_NOT_A_FOLDER = 'This is not a downloaded Cloud Sync folder.';
 
-	const provider = $derived($cloudSave.provider);
+	const provider = $derived($cloudSync.provider);
 	let busy = $state(false);
 	let problem = $state('');
 	let done = $state('');
@@ -93,7 +93,7 @@
 
 	// Open conflicts follow the count the client publishes.
 	$effect(() => {
-		const count = $cloudSave.conflicts;
+		const count = $cloudSync.conflicts;
 		let live = true;
 		if (!provider || !count) pending = [];
 		else
@@ -137,7 +137,7 @@
 
 	function savedAgo(at: number) {
 		const seconds = Math.round((at - now) / 1000);
-		if (seconds > -60) return t('cloudSave.status.syncedJustNow');
+		if (seconds > -60) return t('cloudSync.status.syncedJustNow');
 		const format = new Intl.RelativeTimeFormat(getLocale() || 'en', { numeric: 'auto' });
 		const minutes = Math.round(seconds / 60);
 		const hours = Math.round(minutes / 60);
@@ -147,13 +147,13 @@
 				: hours > -24
 					? format.format(hours, 'hour')
 					: format.format(Math.round(hours / 24), 'day');
-		return t('cloudSave.status.syncedAgo', { time });
+		return t('cloudSync.status.syncedAgo', { time });
 	}
 
 	const statusText = $derived(
-		$cloudSave.status === 'synced' && $cloudSave.syncedAt
-			? savedAgo($cloudSave.syncedAt)
-			: t(statusLabels[$cloudSave.status])
+		$cloudSync.status === 'synced' && $cloudSync.syncedAt
+			? savedAgo($cloudSync.syncedAt)
+			: t(statusLabels[$cloudSync.status])
 	);
 
 	async function run(action: () => Promise<unknown>, success?: () => string) {
@@ -175,7 +175,7 @@
 
 	function describe(note: ConflictNote) {
 		const [root, list] = note.path;
-		if (!note.path.length) return t('cloudSave.conflicts.whole');
+		if (!note.path.length) return t('cloudSync.conflicts.whole');
 		if (note.path.length === 3 && root === 'manifest' && list === 'items')
 			return ((note.a ?? note.b) as Item | undefined)?.name ?? String(note.path[2]);
 		return String(note.path.at(-1));
@@ -186,14 +186,14 @@
 
 	function characterLabel(id: string) {
 		return (
-			store.projects.find((entry) => entry.id === id)?.name ?? t('cloudSave.conflicts.unnamed')
+			store.projects.find((entry) => entry.id === id)?.name ?? t('cloudSync.conflicts.unnamed')
 		);
 	}
 
 	/** Keep this device's item and add the other device's as a copy with its own ids and materials. */
 	async function keepBoth(record: string, note: ConflictNote) {
 		const body = structuredClone(await characterBody(record)) as { manifest: Manifest } | undefined;
-		if (!body) throw new Error(t('cloudSave.conflicts.failed'));
+		if (!body) throw new Error(t('cloudSync.conflicts.failed'));
 		const other = note.b as Item;
 		const { manifest } = body;
 		const { item, materials } = copyShell(manifest, other, {}, manifest, other.coverage ?? []);
@@ -212,7 +212,7 @@
 		return run(async () => {
 			const settled =
 				keep === 'both' ? await keepBoth(record, note) : await resolve(record, note, keep);
-			if (!settled) throw new Error(t('cloudSave.conflicts.failed'));
+			if (!settled) throw new Error(t('cloudSync.conflicts.failed'));
 			pending = [...(await openConflicts())];
 		});
 	}
@@ -221,12 +221,12 @@
 		return run(
 			async () => {
 				if (!(await restoreVersion(character, version.id)))
-					throw new Error(t('cloudSave.restore.failed'));
+					throw new Error(t('cloudSync.restore.failed'));
 				restoring = undefined;
 				const id = character;
 				history = (await versions(id)).filter((entry) => !entry.current && !entry.deleted);
 			},
-			() => t('cloudSave.restore.done')
+			() => t('cloudSync.restore.done')
 		);
 	}
 
@@ -244,13 +244,13 @@
 					);
 				} catch (error) {
 					if (error instanceof SyncError && error.code === 'update')
-						throw new Error(t('cloudSave.status.update'));
+						throw new Error(t('cloudSync.status.update'));
 					if (error instanceof SyncError && error.message === IMPORT_NOT_A_FOLDER)
-						throw new Error(t('cloudSave.import.invalid'));
+						throw new Error(t('cloudSync.import.invalid'));
 					throw error;
 				}
 			},
-			() => (added ? t('cloudSave.import.added', { count: added }) : t('cloudSave.import.none'))
+			() => (added ? t('cloudSync.import.added', { count: added }) : t('cloudSync.import.none'))
 		);
 		await tick();
 		openPicker?.focus();
@@ -266,65 +266,65 @@
 	function dateOf(version: Version) {
 		return version.at
 			? displayDate(version.at, { dateStyle: 'medium', timeStyle: 'short' })
-			: t('cloudSave.restore.unknownTime');
+			: t('cloudSync.restore.unknownTime');
 	}
 </script>
 
-<div class="cloud-save" aria-busy={busy}>
+<div class="cloud-sync" aria-busy={busy}>
 	{#if !provider}
 		<section class="cloud-task">
-			<p class="bu-muted settings-description">{t('cloudSave.intro')}</p>
+			<p class="bu-muted settings-description">{t('cloudSync.intro')}</p>
 			<SettingsItemButton disabled={busy} onclick={() => connectTo('google')}>
 				<Cloud size={18} aria-hidden="true" />
-				{t('cloudSave.connectGoogle')}
+				{t('cloudSync.connectGoogle')}
 			</SettingsItemButton>
 			<SettingsItemButton disabled={busy} onclick={() => connectTo('dropbox')}>
 				<Cloud size={18} aria-hidden="true" />
-				{t('cloudSave.connectDropbox')}
+				{t('cloudSync.connectDropbox')}
 			</SettingsItemButton>
 			<p class="bu-muted settings-description" aria-live="polite">
-				{t('cloudSave.status.local')}
+				{t('cloudSync.status.local')}
 			</p>
-			{#if $cloudSave.error}<p class="notice warn small" role="alert">
-					<TriangleAlert size={14} aria-hidden="true" />{signInError($cloudSave.error)}
+			{#if $cloudSync.error}<p class="notice warn small" role="alert">
+					<TriangleAlert size={14} aria-hidden="true" />{signInError($cloudSync.error)}
 				</p>{/if}
 		</section>
 	{:else}
 		<section class="cloud-task" aria-labelledby={statusId}>
 			<div class="account">
 				<h4 class="settings-label" id={statusId}>{providerNames[provider]}</h4>
-				{#if $cloudSave.email}<p class="bu-muted settings-description email">
-						{$cloudSave.email}
+				{#if $cloudSync.email}<p class="bu-muted settings-description email">
+						{$cloudSync.email}
 					</p>{/if}
 			</div>
 			<p
-				class={['settings-description', { attention: $cloudSave.status !== 'synced' }]}
+				class={['settings-description', { attention: $cloudSync.status !== 'synced' }]}
 				aria-live="polite"
 			>
 				{statusText}
 			</p>
-			{#if $cloudSave.status === 'failed'}
-				{#if $cloudSave.error}<p class="bu-muted settings-description">
-						{signInError($cloudSave.error)}
+			{#if $cloudSync.status === 'failed'}
+				{#if $cloudSync.error}<p class="bu-muted settings-description">
+						{signInError($cloudSync.error)}
 					</p>{/if}
 				<SettingsItemButton disabled={busy} onclick={() => run(syncNow)}>
-					<RefreshCw size={18} aria-hidden="true" />{t('cloudSave.retry')}
+					<RefreshCw size={18} aria-hidden="true" />{t('cloudSync.retry')}
 				</SettingsItemButton>
-			{:else if $cloudSave.status === 'reconnect'}
+			{:else if $cloudSync.status === 'reconnect'}
 				<SettingsItemButton disabled={busy} onclick={() => connectTo(provider)}>
-					<RefreshCw size={18} aria-hidden="true" />{t('cloudSave.reconnect')}
+					<RefreshCw size={18} aria-hidden="true" />{t('cloudSync.reconnect')}
 				</SettingsItemButton>
-			{:else if $cloudSave.status === 'cloud-full'}
-				<p class="bu-muted settings-description">{t('cloudSave.cloudFullHint')}</p>
+			{:else if $cloudSync.status === 'cloud-full'}
+				<p class="bu-muted settings-description">{t('cloudSync.cloudFullHint')}</p>
 				<SettingsItemButton disabled={busy} onclick={() => run(syncNow)}>
-					<RefreshCw size={18} aria-hidden="true" />{t('cloudSave.retry')}
+					<RefreshCw size={18} aria-hidden="true" />{t('cloudSync.retry')}
 				</SettingsItemButton>
-			{:else if $cloudSave.status === 'update'}
-				<p class="bu-muted settings-description">{t('cloudSave.updateHint')}</p>
-			{:else if $cloudSave.status === 'missing'}
-				<p class="bu-muted settings-description">{t('cloudSave.missingHint')}</p>
+			{:else if $cloudSync.status === 'update'}
+				<p class="bu-muted settings-description">{t('cloudSync.updateHint')}</p>
+			{:else if $cloudSync.status === 'missing'}
+				<p class="bu-muted settings-description">{t('cloudSync.missingHint')}</p>
 				<SettingsItemButton disabled={busy} onclick={() => run(rebuild)}>
-					<RefreshCw size={18} aria-hidden="true" />{t('cloudSave.rebuild')}
+					<RefreshCw size={18} aria-hidden="true" />{t('cloudSync.rebuild')}
 				</SettingsItemButton>
 			{/if}
 		</section>
@@ -332,8 +332,8 @@
 		{#if pending.length}
 			<hr class="bu-separator" />
 			<section class="cloud-task" aria-labelledby="{statusId}-conflicts">
-				<h4 class="settings-label" id="{statusId}-conflicts">{t('cloudSave.conflicts.title')}</h4>
-				<p class="bu-muted settings-description">{t('cloudSave.conflicts.hint')}</p>
+				<h4 class="settings-label" id="{statusId}-conflicts">{t('cloudSync.conflicts.title')}</h4>
+				<p class="bu-muted settings-description">{t('cloudSync.conflicts.hint')}</p>
 				{#each pending as [record, notes] (record)}
 					<div class="conflict-character">
 						<h5 class="settings-label"><bdi>{characterLabel(record)}</bdi></h5>
@@ -347,7 +347,7 @@
 										data-variant="outline"
 										disabled={busy}
 										onclick={() => choose(record, note, 'live')}
-										>{t('cloudSave.conflicts.keepThis')}</button
+										>{t('cloudSync.conflicts.keepThis')}</button
 									>
 									<button
 										type="button"
@@ -355,7 +355,7 @@
 										data-variant="outline"
 										disabled={busy}
 										onclick={() => choose(record, note, 'other')}
-										>{t('cloudSave.conflicts.keepOther')}</button
+										>{t('cloudSync.conflicts.keepOther')}</button
 									>
 									{#if isItem(note) && note.a !== undefined && note.b !== undefined}
 										<button
@@ -364,7 +364,7 @@
 											data-variant="outline"
 											disabled={busy}
 											onclick={() => choose(record, note, 'both')}
-											>{t('cloudSave.conflicts.keepBoth')}</button
+											>{t('cloudSync.conflicts.keepBoth')}</button
 										>
 									{/if}
 								</div>
@@ -377,14 +377,14 @@
 
 		<hr class="bu-separator" />
 		<section class="cloud-task" aria-labelledby="{statusId}-restore">
-			<h4 class="settings-label" id="{statusId}-restore">{t('cloudSave.restore.title')}</h4>
+			<h4 class="settings-label" id="{statusId}-restore">{t('cloudSync.restore.title')}</h4>
 			<select
 				class="bu-input input"
-				aria-label={t('cloudSave.restore.character')}
+				aria-label={t('cloudSync.restore.character')}
 				disabled={busy || !characters.length}
 				bind:value={character}
 			>
-				<option value="">{t('cloudSave.restore.choose')}</option>
+				<option value="">{t('cloudSync.restore.choose')}</option>
 				{#each characters as entry (entry.id)}<option value={entry.id}>{entry.name}</option>{/each}
 			</select>
 			{#if character}
@@ -397,11 +397,11 @@
 							data-variant="outline"
 							disabled={busy}
 							onclick={() => (restoring = version)}
-							>{openerLabel(t('cloudSave.restore.action'))}</button
+							>{openerLabel(t('cloudSync.restore.action'))}</button
 						>
 					</div>
 				{:else}
-					<p class="bu-muted settings-description">{t('cloudSave.restore.none')}</p>
+					<p class="bu-muted settings-description">{t('cloudSync.restore.none')}</p>
 				{/each}
 			{/if}
 		</section>
@@ -428,19 +428,19 @@
 			onclick={() => picker?.click()}
 		>
 			<Upload size={18} aria-hidden="true" />
-			{t('cloudSave.import.title')}
+			{t('cloudSync.import.title')}
 			<SurfaceChevron />
 		</SettingsItemButton>
-		<p id="{statusId}-import" class="bu-muted settings-description">{t('cloudSave.import.hint')}</p>
+		<p id="{statusId}-import" class="bu-muted settings-description">{t('cloudSync.import.hint')}</p>
 	</section>
 
 	{#if provider}
 		<hr class="bu-separator" />
 		<section class="cloud-task">
 			<SettingsItemButton disabled={busy} onclick={() => run(disconnect)}>
-				<LogOut size={18} aria-hidden="true" />{t('cloudSave.disconnect')}
+				<LogOut size={18} aria-hidden="true" />{t('cloudSync.disconnect')}
 			</SettingsItemButton>
-			<p class="bu-muted settings-description">{t('cloudSave.disconnectHint')}</p>
+			<p class="bu-muted settings-description">{t('cloudSync.disconnectHint')}</p>
 			<a
 				class="bu-action settings-link"
 				data-variant="outline"
@@ -451,13 +451,13 @@
 				rel="noreferrer"
 			>
 				<Unplug size={18} aria-hidden="true" />
-				<span>{t('cloudSave.manageApps')}</span>
+				<span>{t('cloudSync.manageApps')}</span>
 				<ExternalLink size={16} aria-hidden="true" />
 			</a>
 		</section>
 		<hr class="bu-separator" />
 		<section class="cloud-task">
-			<p class="bu-muted settings-description">{t('cloudSave.delete.description')}</p>
+			<p class="bu-muted settings-description">{t('cloudSync.delete.description')}</p>
 			<button
 				type="button"
 				class="bu-btn delete-cloud"
@@ -465,7 +465,7 @@
 				disabled={busy}
 				onclick={() => (confirmingDelete = true)}
 			>
-				<span class="row-name">{openerLabel(t('cloudSave.delete.action'))}</span>
+				<span class="row-name">{openerLabel(t('cloudSync.delete.action'))}</span>
 				<SurfaceChevron />
 			</button>
 		</section>
@@ -480,35 +480,35 @@
 {#if restoring}
 	{@const version = restoring}
 	<ConfirmDialog
-		title={t('cloudSave.restore.confirmTitle', { date: dateOf(version) })}
-		action={t('cloudSave.restore.action')}
+		title={t('cloudSync.restore.confirmTitle', { date: dateOf(version) })}
+		action={t('cloudSync.restore.action')}
 		busyAction={t('common.preparing')}
 		{busy}
 		{problem}
 		oncancel={() => (restoring = undefined)}
 		onconfirm={() => void restore(version)}
 	>
-		<p>{t('cloudSave.restore.confirmBody')}</p>
+		<p>{t('cloudSync.restore.confirmBody')}</p>
 	</ConfirmDialog>
 {/if}
 
 {#if confirmingDelete}
 	<ConfirmDialog
-		title={t('cloudSave.delete.title')}
-		action={t('cloudSave.delete.action')}
+		title={t('cloudSync.delete.title')}
+		action={t('cloudSync.delete.action')}
 		busyAction={t('common.deleting')}
 		{busy}
 		{problem}
 		oncancel={() => (confirmingDelete = false)}
 		onconfirm={() => void confirmDelete()}
 	>
-		<p>{t('cloudSave.delete.body')}</p>
-		<p class="bu-muted">{t('cloudSave.delete.kept')}</p>
+		<p>{t('cloudSync.delete.body')}</p>
+		<p class="bu-muted">{t('cloudSync.delete.kept')}</p>
 		{#snippet actionButton(label, disabled, onconfirm)}
 			{#key disabled}
 				<DestructiveConfirmButton
 					{label}
-					confirmLabel={t('cloudSave.delete.confirm')}
+					confirmLabel={t('cloudSync.delete.confirm')}
 					{disabled}
 					{onconfirm}
 				/>
@@ -518,7 +518,7 @@
 {/if}
 
 <style>
-	.cloud-save {
+	.cloud-sync {
 		display: grid;
 		gap: 16px;
 	}
@@ -527,10 +527,10 @@
 		display: grid;
 		gap: 8px;
 	}
-	.cloud-save hr {
+	.cloud-sync hr {
 		margin-block: 0;
 	}
-	.cloud-save .notice {
+	.cloud-sync .notice {
 		margin: 0;
 	}
 	.account {

@@ -19,9 +19,9 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
   until reload; a reload or a new tab then loads normally. No PixelDoll worker code runs in that window, and a person
   reopening by hand is far slower. The end-to-end test waits for activation before reopening (2026-11-10 stress runs).
 
-## Cloud Save
+## Cloud Sync
 
-Cloud Save is visible to everyone. Until the owner registers the Google and Dropbox sign-ins
+Cloud Sync is visible to everyone. Until the owner registers the Google and Dropbox sign-ins
 (docs/handoff/cloud-save/owner-checklist.md), its Connect buttons say this version has no cloud sign-in set up yet.
 
 - **iPhone Home Screen sign-in is unproven.** The sign-in is a full-page redirect. Reports up to 2026 say it can land in

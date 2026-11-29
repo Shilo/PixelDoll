@@ -48,7 +48,7 @@ export class IndexedSyncStore implements SyncStore {
 				resolve(request.result);
 			};
 			request.onerror = () => reject(request.error);
-			request.onblocked = () => reject(new Error('Cloud Save storage is held by another tab.'));
+			request.onblocked = () => reject(new Error('Cloud Sync storage is held by another tab.'));
 		}));
 	}
 	private async run<T>(

@@ -7,7 +7,7 @@
 	import FullscreenButton from './FullscreenButton.svelte';
 	import { Ellipsis } from './icons.ts';
 	import { activityStatus } from './activityStatus.svelte.ts';
-	import { cloudNeedsAttention } from './cloudAttention.svelte.ts';
+	import { cloudSyncNeedsAttention } from './cloudSyncAttention.svelte.ts';
 	// Activity lives in More on every screen, so More carries its status: a dot while work runs, a warning dot when
 	// stopped work needs attention (which wins), and the same status for screen readers. Work the Moves and States
 	// tabs already mark is left to their dots.
@@ -15,8 +15,8 @@
 	const statusId = $props.id();
 	/** A control that belongs between Full screen and More, which stays last (the Studio's panel toggle). */
 	let { showAudio = true, beforeMore }: { showAudio?: boolean; beforeMore?: Snippet } = $props();
-	// Settings (in More) holds Cloud Save, so More also carries its cue when it needs the user.
-	const cloud = $derived(cloudNeedsAttention());
+	// Settings (in More) holds Cloud Sync, so More also carries its cue when it needs the user.
+	const cloud = $derived(cloudSyncNeedsAttention());
 	const describedBy = $derived(
 		[activity && statusId, cloud && `${statusId}-cloud`].filter(Boolean).join(' ') || undefined
 	);
@@ -41,7 +41,7 @@
 	{#if activity}<span id={statusId} class="sr"
 			>{t(activity === 'stopped' ? 'toolbar.activityAttention' : 'toolbar.activityRunning')}</span
 		>{/if}
-	{#if cloud}<span id="{statusId}-cloud" class="sr">{t('cloudSave.attention')}</span>{/if}
+	{#if cloud}<span id="{statusId}-cloud" class="sr">{t('cloudSync.attention')}</span>{/if}
 </span>
 
 <style>

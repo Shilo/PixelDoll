@@ -1,6 +1,6 @@
-# Cloud Save: owner checklist
+# Cloud Sync: owner checklist
 
-Everything the team could do without you is done, tested and committed on `feat/cloud-save`. Cloud Save is visible to everyone; its Connect buttons say sign-in is not set up yet until steps 8, 9 and 13 are done. These steps need a person. Every value is filled in; copy, don't decide. Everything is free: attach no billing account and no card anywhere.
+Everything the team could do without you is done, tested and committed on `feat/cloud-save`. Cloud Sync is visible to everyone; its Connect buttons say sign-in is not set up yet until steps 8, 9 and 13 are done. These steps need a person. Every value is filled in; copy, don't decide. Everything is free: attach no billing account and no card anywhere.
 
 When done, tell the team "checklist done" with the four values from steps 8, 9 and 13 (all public). Never paste a secret or a refresh token in chat.
 
@@ -8,7 +8,7 @@ When done, tell the team "checklist done" with the four values from steps 8, 9 a
 
 **0. Merge the release A pull request** into main (the team's PR for `feat/cloud-save`). It ships:
 
-- Cloud Save, visible to everyone (Connect says sign-in is not set up yet until the values below are in)
+- Cloud Sync, visible to everyone (Connect says sign-in is not set up yet until the values below are in)
 - the privacy policy at https://pixeldoll.app/privacy.html, linked from the home page
 
 Google's brand review needs both live, and the phone tests need the code on pixeldoll.app.
@@ -115,7 +115,7 @@ Each prints a sign-in URL: open it in a private window, sign in with the spare a
 **16. Phones** (on https://pixeldoll.app, after the team ships the sign-in values):
 
 1. Install PixelDoll to the Home Screen on an iPhone (Share › Add to Home Screen), and on Android if available.
-2. In the installed app: Settings › Cloud Save › Connect Google Drive, sign in with the spare account. Note whether you came back to the installed app or ended up in Safari.
+2. In the installed app: Settings › Cloud Sync › Connect Google Drive, sign in with the spare account. Note whether you came back to the installed app or ended up in Safari.
 3. Make a copy of the demo character on the desktop (connected to the same account). Within a minute it should appear on the phone.
 4. Rename it on the phone; check the desktop.
 5. Repeat 2 to 4 with Dropbox (disconnect Google first).

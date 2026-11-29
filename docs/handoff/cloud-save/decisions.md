@@ -118,3 +118,37 @@ UI review of the client (by the UI specialist): tabs not connected now listen fo
 
 - **Decision (owner):** "sharing a library with another person" was a non-goal written by the planning session, never agreed by the owner. It is removed from the plan; collaboration is wanted later. Each collaborator paying PixelLab separately does not stand in the way of sharing artwork.
 - **Follow-up:** brainstorming research (not a plan) on team sync through GitHub, Export to GitHub and an opt-in PixelDoll server (parked: the owner wants no legal duties from hosting user files) is in [docs/research/2026-11-23-collaboration-sync/](../../research/2026-11-23-collaboration-sync/README.md). v1 scope is unchanged.
+
+## 19. Rename and placement (2026-11-29)
+
+- **Options:** keep Cloud Save, use Cloud Sync, or fold it into Library.
+- **Decision:** Cloud Sync is a searchable Settings page beside Library and Trash. It names bidirectional device and team syncing. Keep More's existing attention cue and use the Export window for publishing game assets.
+- **Evidence and reversal:** Both reviewers agreed with the lead. Revisit placement if people with an existing library consistently look under Library first and miss the page. [Research](../../research/2026-11-29-cloud-sync/README.md)
+
+## 20. First-character tip (2026-11-29)
+
+- **Options:** contextual tip with an action, recurring banner, or a modal.
+- **Decision:** one actionable tip on the Characters screen once an own character exists. A saved demo copy and an existing library qualify. Respect dismissal and prior successful connection. Suppress it when there is no configured provider and in workspace copies and agent/test modes.
+- **Dissent and reversal:** The challenger preferred a banner and one reminder. The lead and co-lead preferred the existing tip with a direct action and dismissal to keep the character screen operable. Consider a single reminder if users who dismiss the tip subsequently miss Cloud Sync when trying to recover. [Research](../../research/2026-11-29-cloud-sync/README.md)
+
+## 21. Foreground sync timing (2026-11-29)
+
+- **Options:** fixed minute polling, a five-minute idle cap with a short save debounce, or uniformly slow syncing.
+- **Decision:** 60 seconds, 2 minutes, then 5 minutes while quiet. Reset on meaningful changes and check on foreground, online and manual retry. Debounce saves by 5 seconds with a 30-second maximum wait during continuous edits. On hide, attempt a flush of committed dirty work and hand off leadership.
+- **Dissent and reversal:** The challenger would keep a 3-second debounce and ten minutes of active polling. The 5-second debounce preserves near-term backup and the maximum wait helps sustained editing. Revisit from fake-based request measurements or user reports of teammate latency. [Research](../../research/2026-11-29-cloud-sync/README.md)
+
+## 22. GitHub App and destination boundaries (2026-11-29)
+
+- **Decision:** use one GitHub App with repository selection, Contents write for publication, and Pull requests write for protected exports. Keep account grants separate from the active sync destination. Exports use the chosen subtree and explicit confirmation, and protected exports use an optional PR rather than touching the protected ref.
+- **Team library:** use the default branch of a private dedicated repo. Confirm the target and that existing local characters may upload before enabling writes. Users who need simultaneous personal and team libraries can use separate browser profiles in this version. Treat read-only membership as an explicit local import or a pull-only connection. Keep history per destination. Prefer rollover into a new repo when compaction is necessary so an old clone retains its history.
+- **Reversal:** Reassess a library switcher after real team use, and reassess API choice if fake and real measurements show that object uploads make ordinary exports impractical. [Research](../../research/2026-11-29-cloud-sync/README.md)
+
+## 23. Worker purpose and revocation (2026-11-29)
+
+- **Decision:** the Worker accepts exchange and refresh routes only. Use provider-managed connected-app settings to revoke access. The GitHub grant rotates under a cross-tab lock, and the Worker handles no library bytes.
+- **Reversal:** Any change to the permitted Worker scope requires a new owner decision. An installed build with the older Disconnect everywhere button must update before the old Worker route is removed. [D34](../../../PLAN.md)
+
+## 24. OneDrive and other storage (2026-11-29)
+
+- **Decision:** defer OneDrive and the other optional providers. Prioritize reliable existing provider recovery and GitHub's distinct collaboration workflow.
+- **Reversal:** Reopen OneDrive for personal accounts when there is demand and the fake-backed flow can be validated by the owner. Reopen work-account support when Microsoft documents and verifies least-privilege AppFolder access. [Research](../../research/2026-11-29-cloud-sync/README.md)

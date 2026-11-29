@@ -4020,15 +4020,15 @@
 		"keptFrames": "Can’t match the {count} kept frames.",
 		"removePicture": "Remove the picture to use this model."
 	},
-	"cloudSave": {
-		"title": "Cloud Save",
-		"intro": "Back up your saves and keep them in sync across your devices, in your own Google Drive or Dropbox.",
+	"cloudSync": {
+		"title": "Cloud Sync",
+		"intro": "Back up your characters and keep them in sync across your devices. Your backup lives in your own cloud account.",
 		"connectGoogle": "Connect Google Drive",
 		"connectDropbox": "Connect Dropbox",
 		"notConfigured": "This version of PixelDoll has no cloud sign-in set up yet.",
 		"canceled": "Sign-in canceled",
 		"noDriveAccess": "PixelDoll needs permission to keep its files in your Google Drive. Connect again and leave that permission checked.",
-		"attention": "Cloud Save needs your attention",
+		"attention": "Cloud Sync needs your attention",
 		"status": {
 			"local": "Saved on this device",
 			"syncing": "Saving to the cloud…",

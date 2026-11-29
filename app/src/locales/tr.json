@@ -4020,15 +4020,15 @@
 		"keptFrames": "Saklanan kare sayısıyla eşleşemez: {count}.",
 		"removePicture": "Bu modeli kullanmak için görseli kaldırın."
 	},
-	"cloudSave": {
-		"title": "Bulut Kaydı",
-		"intro": "Kayıtlarınızı kendi Google Drive veya Dropbox hesabınıza yedekleyin ve tüm cihazlarınızda eşitleyin.",
+	"cloudSync": {
+		"title": "Bulut Eşitleme",
+		"intro": "Karakterlerinizi yedekleyin ve tüm cihazlarınızda eşitleyin. Yedekler kendi bulut hesabınızda saklanır.",
 		"connectGoogle": "Google Drive bağla",
 		"connectDropbox": "Dropbox bağla",
 		"notConfigured": "PixelDoll’un bu sürümünde bulut girişi henüz ayarlanmadı.",
 		"canceled": "Giriş iptal edildi",
 		"noDriveAccess": "PixelDoll, dosyalarını Google Drive’ınızda tutmak için izin istiyor. Yeniden bağlanın ve bu izni işaretli bırakın.",
-		"attention": "Bulut Kaydı ilginizi bekliyor",
+		"attention": "Bulut Eşitleme ilginizi bekliyor",
 		"status": {
 			"local": "Bu cihaza kaydedildi",
 			"syncing": "Buluta kaydediliyor…",

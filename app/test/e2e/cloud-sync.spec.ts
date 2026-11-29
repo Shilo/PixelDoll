@@ -1,4 +1,4 @@
-// Cloud Save in the real app: two browser contexts are two devices sharing one fake Dropbox app folder (the unit tests'
+// Cloud Sync in the real app: two browser contexts are two devices sharing one fake Dropbox app folder (the unit tests'
 // fake, served through route interception), on the dev server so the fake provider settings apply (lib/sync/config.ts).
 // Merge rules and failure cases are unit-tested (test/unit/sync); this covers the wiring and the Settings controls.
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
@@ -54,7 +54,7 @@ async function connected(context: BrowserContext) {
 			accountId: 'dbid:test-account',
 			email: 'player@example.com'
 		});
-		localStorage.setItem('pixeldoll.cloudSave', '1');
+		localStorage.setItem('pixeldoll.cloudSync', '1');
 	});
 	await openStudio(page, '/');
 	return page;
@@ -69,11 +69,11 @@ const syncNow = (page: Page) =>
 const uploaded = (cloud: DropboxFake) =>
 	[...cloud.files.keys()].some((path) => path.startsWith('/devices/'));
 
-async function openCloudSave(page: Page) {
+async function openCloudSync(page: Page) {
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
 	await page.getByRole('button', { name: 'Settings…', exact: true }).click();
 	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
-	await settings.getByRole('button', { name: 'Cloud Save' }).click();
+	await settings.getByRole('button', { name: 'Cloud Sync' }).click();
 	return settings;
 }
 
@@ -113,7 +113,7 @@ test('a character saved on one device appears on another, and an edit there come
 		.toContain('Renamed on the phone');
 });
 
-test('Cloud Save settings: sign-in round trip, status and disconnect', async ({ browser }) => {
+test('Cloud Sync settings: sign-in round trip, status and disconnect', async ({ browser }) => {
 	const cloud = new DropboxFake();
 	const context = await device(browser, cloud);
 	// Dropbox's sign-in page: send the browser straight back with a code, as after Allow.
@@ -139,10 +139,10 @@ test('Cloud Save settings: sign-in round trip, status and disconnect', async ({ 
 		return Promise.all([first.take('kv', key), second.take('kv', key)]);
 	});
 	expect(takes.filter(Boolean)).toEqual([{ provider: 'dropbox' }]);
-	let settings = await openCloudSave(page);
+	let settings = await openCloudSync(page);
 	await settings.getByRole('button', { name: 'Connect Dropbox' }).click();
 	await page.waitForURL((url) => !url.searchParams.has('code'));
-	settings = await openCloudSave(page);
+	settings = await openCloudSync(page);
 	await expect(settings.getByText('someone@example.com')).toBeVisible();
 	await expect(settings.getByText('Saved to the cloud')).toBeVisible();
 	expect(page.url()).not.toContain('state=');

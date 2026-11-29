@@ -1,4 +1,4 @@
-// Cloud Save in a running app: the connection, one syncing tab per browser (Web Lock "pixeldoll-sync"), the triggers,
+// Cloud Sync in a running app: the connection, one syncing tab per browser (Web Lock "pixeldoll-sync"), the triggers,
 // and the actions Settings offers. Loaded only by dynamic import (connection.ts decides when).
 import { completeSignIn, signInUrl, stripCallback, tokenSource } from './auth/auth.ts';
 import type { AuthKV, Credentials, SignInProvider } from './auth/auth.ts';
@@ -36,8 +36,8 @@ const channel =
 
 let state: CloudState = { status: 'local', conflicts: 0 };
 const listeners = new Set<(state: CloudState) => void>();
-/** Svelte store contract: `$cloudSave` in components. */
-export const cloudSave = {
+/** Svelte store contract: `$cloudSync` in components. */
+export const cloudSync = {
 	subscribe(listener: (state: CloudState) => void) {
 		listeners.add(listener);
 		listener(state);
@@ -74,7 +74,7 @@ function hint(connected: boolean) {
 		if (connected) localStorage.setItem(CONNECTED_HINT, '1');
 		else localStorage.removeItem(CONNECTED_HINT);
 	} catch {
-		// Storage blocked: the app then only finds the connection when Settings opens Cloud Save.
+		// Storage blocked: the app then only finds the connection when Settings opens Cloud Sync.
 	}
 }
 
@@ -337,7 +337,7 @@ export async function importFolder(zips: Uint8Array[]): Promise<number> {
 			folder.files.set(path, { bytes: data, etag: path });
 		}
 	if (!folder.files.has('pixeldoll-sync.json'))
-		throw new SyncError('failed', 'This is not a downloaded Cloud Save folder.');
+		throw new SyncError('failed', 'This is not a downloaded Cloud Sync folder.');
 	// Only characters this device does not have are added: the import has no shared history with local work, so a merge
 	// could pick its side without keeping the other.
 	let applied = 0;

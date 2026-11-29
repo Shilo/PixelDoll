@@ -3913,15 +3913,15 @@
 		"keptFrames": "无法匹配保留的 {count} 帧。",
 		"removePicture": "移除图片后才能使用此模型。"
 	},
-	"cloudSave": {
-		"title": "云存档",
-		"intro": "将存档备份到你自己的 Google Drive 或 Dropbox，并在所有设备间保持同步。",
+	"cloudSync": {
+		"title": "云同步",
+		"intro": "备份你的角色，并在各台设备上保持同步。备份保存在你自己的云存储账户中。",
 		"connectGoogle": "连接 Google Drive",
 		"connectDropbox": "连接 Dropbox",
 		"notConfigured": "此版本的 PixelDoll 尚未设置云端登录。",
 		"canceled": "已取消登录",
 		"noDriveAccess": "PixelDoll 需要权限才能将文件存放在你的 Google Drive 中。请重新连接，并保持勾选该权限。",
-		"attention": "云存档需要你处理",
+		"attention": "云同步需要你处理",
 		"status": {
 			"local": "已保存在此设备",
 			"syncing": "正在保存到云端…",

@@ -4020,15 +4020,15 @@
 		"keptFrames": "Passt nicht zu den {count} behaltenen Frames.",
 		"removePicture": "Entferne das Bild, um dieses Modell zu nutzen."
 	},
-	"cloudSave": {
-		"title": "Cloud-Speicherung",
-		"intro": "Sichere deine Spielstände und halte sie auf all deinen Geräten synchron, in deinem eigenen Google Drive oder Dropbox.",
+	"cloudSync": {
+		"title": "Cloud-Synchronisierung",
+		"intro": "Sichere deine Figuren und halte sie auf allen Geräten synchron. Die Sicherung liegt in deinem eigenen Cloud-Konto.",
 		"connectGoogle": "Google Drive verbinden",
 		"connectDropbox": "Dropbox verbinden",
 		"notConfigured": "In dieser Version von PixelDoll ist die Cloud-Anmeldung noch nicht eingerichtet.",
 		"canceled": "Anmeldung abgebrochen",
 		"noDriveAccess": "PixelDoll braucht die Berechtigung, seine Dateien in deinem Google Drive abzulegen. Verbinde erneut und lass diese Berechtigung aktiviert.",
-		"attention": "Cloud-Speicherung braucht deine Aufmerksamkeit",
+		"attention": "Cloud-Synchronisierung braucht deine Aufmerksamkeit",
 		"status": {
 			"local": "Auf diesem Gerät gespeichert",
 			"syncing": "Wird in der Cloud gespeichert…",

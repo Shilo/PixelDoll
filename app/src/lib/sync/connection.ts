@@ -1,11 +1,11 @@
-// The only Cloud Save code in the startup bundle: decide whether to load the rest (client.ts) at all, and clear Cloud
+// The only Cloud Sync code in the startup bundle: decide whether to load the rest (client.ts) at all, and clear Cloud
 // Save's own data with Delete local work.
 /** Sync's own IndexedDB database (core/store.ts). */
 export const SYNC_DATABASE = 'pixeldoll-sync';
 
 /** Set while this device is connected, so startup can skip loading sync code for everyone else. A hint only: the
  *  sign-in itself lives in IndexedDB "pixeldoll-sync". */
-export const CONNECTED_HINT = 'pixeldoll.cloudSave';
+export const CONNECTED_HINT = 'pixeldoll.cloudSync';
 
 function connectedHint() {
 	try {
@@ -19,15 +19,15 @@ function connectedHint() {
 const returningFromSignIn = (url: URL) =>
 	url.searchParams.has('state') && (url.searchParams.has('code') || url.searchParams.has('error'));
 
-/** Load and start Cloud Save after first paint, only when this device is connected or a sign-in is finishing: sync code
+/** Load and start Cloud Sync after first paint, only when this device is connected or a sign-in is finishing: sync code
  *  is never part of the first load. */
-export function startCloudSave() {
+export function startCloudSync() {
 	if (!connectedHint() && !returningFromSignIn(new URL(location.href))) return;
 	requestAnimationFrame(() =>
 		setTimeout(() =>
 			import('./client.ts')
 				.then((client) => client.start())
-				.catch((error) => console.error('Cloud Save could not start', error))
+				.catch((error) => console.error('Cloud Sync could not start', error))
 		)
 	);
 }
@@ -49,7 +49,7 @@ export function deleteSyncData(): Promise<void> {
 }
 
 /** Set by the Studio: whether a character may be written now (it is not open with edits still waiting to be saved), what
- *  to refresh after sync wrote characters, and whether Cloud Save needs the user (a quiet cue on the Settings opener). */
+ *  to refresh after sync wrote characters, and whether Cloud Sync needs the user (a quiet cue on the Settings opener). */
 export const studioHooks = {
 	mayWrite: (_id: string) => true,
 	applied: (_ids: string[]) => {},

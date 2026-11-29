@@ -410,12 +410,12 @@ usage. Your browser may warn you before leaving while jobs are in progress. This
 Unreadable ZIPs cannot be opened. Backups are limited to 64 MB, 5,000 files, and additional artwork and record limits;
 for larger libraries, export individual character ZIPs. Uncommitted edits outside the current character are not included.
 
-## Cloud Save
+## Cloud Sync
 
-Cloud Save keeps a copy of your saved characters in your own Google Drive or Dropbox, and keeps your devices in sync. It
+Cloud Sync keeps a copy of your saved characters in your own Google Drive or Dropbox, and keeps your devices in sync. It
 is optional, and saving on your device works exactly the same with or without it.
 
-1. Choose **Settings → Cloud Save → Connect Google Drive** (or **Connect Dropbox**).
+1. Choose **Settings → Cloud Sync → Connect Google Drive** (or **Connect Dropbox**).
 2. Sign in on Google's or Dropbox's own page and allow access. PixelDoll can use only its own folder: **PixelDoll** in
    Google Drive, or **Apps/PixelDoll** in Dropbox.
 3. Back in PixelDoll, your library uploads by itself. On another device, connect the same account and it downloads.

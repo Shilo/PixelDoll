@@ -331,9 +331,9 @@
 			icon: Cloud,
 			entries: [
 				{
-					id: 'cloud-save',
-					label: 'cloudSave.title',
-					terms: ['cloudSave.restore.title', 'cloudSave.import.title'],
+					id: 'cloud-sync',
+					label: 'cloudSync.title',
+					terms: ['cloudSync.intro', 'cloudSync.restore.title', 'cloudSync.import.title'],
 					names: ['Google Drive', 'Dropbox']
 				}
 			]
@@ -385,7 +385,7 @@
 	const navigation = groups
 		.map((group) => available.filter(({ id }) => group.includes(id)))
 		.filter((group) => group.length);
-	const loadCloudSave = () => import('./CloudSaveSettings.svelte');
+	const loadCloudSync = () => import('./CloudSyncSettings.svelte');
 	const canReset = $derived(!workspaceCopy && !settingsNavigation.fromExport);
 	const searchable = $derived(
 		available.flatMap((section) =>
@@ -722,8 +722,8 @@
 			{:else if active.id === 'library'}
 				<LibrarySettings bind:busy={libraryBusy} bind:reviewing={reviewingBackup} />
 			{:else if active.id === 'cloud'}
-				<div data-setting="cloud-save" tabindex="-1">
-					<Lazy load={loadCloudSave} sheet={false} />
+				<div data-setting="cloud-sync" tabindex="-1">
+					<Lazy load={loadCloudSync} sheet={false} />
 				</div>
 			{:else if active.id === 'trash'}
 				<TrashSettings />

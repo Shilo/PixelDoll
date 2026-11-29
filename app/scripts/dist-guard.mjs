@@ -58,13 +58,13 @@ for (const rel of readdirSync(dist, { recursive: true })) {
 		const text = readFileSync(file, 'latin1');
 		if (MARKERS.some((m) => text.includes(m))) bad.push(`${file}: dev or agent-key marker`);
 		if (DEV_UI.some((m) => text.includes(m))) bad.push(`${file}: developer UI or self-test`);
-		// Cloud Save loads only by dynamic import (lib/sync/connection.ts): startup code never carries the engine, adapters or
+		// Cloud Sync loads only by dynamic import (lib/sync/connection.ts): startup code never carries the engine, adapters or
 		// sign-in.
 		if (
 			/^(?:bootstrap|index)-.*\.js$/.test(name) &&
 			SYNC_CODE.some((marker) => text.includes(marker))
 		)
-			bad.push(`${file}: Cloud Save code in the startup bundle`);
+			bad.push(`${file}: Cloud Sync code in the startup bundle`);
 		if (category === 'asset' && name.startsWith('startup-update-') && name.endsWith('.js')) {
 			if (text.includes('pixeldoll.startupUpdate:')) startupPolicies++;
 			const imports = [...text.matchAll(/\b(?:from|import)\s*["'`]([^"'`]+)["'`]/g)].map(

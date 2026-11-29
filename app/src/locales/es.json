@@ -4020,21 +4020,21 @@
 		"keptFrames": "No es compatible con los {count} fotogramas conservados.",
 		"removePicture": "Quita la imagen para usar este modelo."
 	},
-	"cloudSave": {
-		"title": "Guardado en la nube",
-		"intro": "Haz copia de seguridad de tus partidas y mantenlas sincronizadas entre tus dispositivos, en tu propio Google Drive o Dropbox.",
+	"cloudSync": {
+		"title": "Sincronización en la nube",
+		"intro": "Haz una copia de seguridad de tus personajes y sincronízalos entre tus dispositivos. La copia se guarda en tu propia cuenta en la nube.",
 		"connectGoogle": "Conectar Google Drive",
 		"connectDropbox": "Conectar Dropbox",
 		"notConfigured": "Esta versión de PixelDoll aún no tiene configurado el inicio de sesión en la nube.",
 		"canceled": "Inicio de sesión cancelado",
 		"noDriveAccess": "PixelDoll necesita permiso para guardar sus archivos en tu Google Drive. Vuelve a conectar y deja ese permiso marcado.",
-		"attention": "El guardado en la nube necesita tu atención",
+		"attention": "La sincronización en la nube necesita tu atención",
 		"status": {
 			"local": "Guardado en este dispositivo",
 			"syncing": "Guardando en la nube…",
-			"synced": "Guardado en la nube",
-			"syncedJustNow": "Guardado en la nube hace un momento",
-			"syncedAgo": "Guardado en la nube {time}",
+			"synced": "Sincronización en la nube",
+			"syncedJustNow": "Sincronización en la nube hace un momento",
+			"syncedAgo": "Sincronización en la nube {time}",
 			"offline": "Sin conexión; se guardará al volver a estar en línea",
 			"reconnect": "Vuelve a conectar para seguir guardando",
 			"conflict": "Necesita tu atención",

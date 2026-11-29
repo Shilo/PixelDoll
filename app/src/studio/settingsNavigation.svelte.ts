@@ -30,7 +30,7 @@ export const settingsLabels = {
 	export: 'export.sheet.title',
 	pixellab: 'settings.connection',
 	library: 'librarySettings.title',
-	cloud: 'cloudSave.title',
+	cloud: 'cloudSync.title',
 	trash: 'settings.trash',
 	developer: 'developer.title',
 	about: 'settings.about'

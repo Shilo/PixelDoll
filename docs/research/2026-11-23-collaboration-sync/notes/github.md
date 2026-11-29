@@ -4,7 +4,7 @@ Research notes, 2026-11-23. Docs only; no accounts, apps, tokens or authenticate
 claims that come from memory, third-party sources or inference and need a live check before we build on them.
 
 Scope: (a) a team library shared by repo collaborators, synced in batched commits, reusing the Cloud Save engine
-(`docs/architecture/cloud-save.md`, `app/src/lib/sync/providers/types.ts`); (b) "Commit to GitHub" as an Export
+(`docs/architecture/cloud-sync.md`, `app/src/lib/sync/providers/types.ts`); (b) "Commit to GitHub" as an Export
 destination next to Download ZIP, reusing `exportFiles()` in `app/src/lib/export/export.ts` (it already returns
 `entries: ZipEntry[]` before zipping, so no export logic changes).
 

@@ -31,7 +31,7 @@
 	import { activityStatus } from './activityStatus.svelte.ts';
 	import { releaseNews } from './releaseNews.svelte.ts';
 	import ReleaseNewsDot from './ReleaseNewsDot.svelte';
-	import { cloudNeedsAttention } from './cloudAttention.svelte.ts';
+	import { cloudSyncNeedsAttention } from './cloudSyncAttention.svelte.ts';
 	import { ui, doc, store, undo, redo } from './state.svelte.ts';
 	import {
 		Archive,
@@ -186,8 +186,8 @@
 			}}
 			><Settings2 size={18} aria-hidden="true" /><span class="row-name"
 				>{openerLabel(t('export.sheet.settings'))}</span
-			>{#if cloudNeedsAttention()}<span class="attention-dot" aria-hidden="true"></span><span
-					class="sr">{t('cloudSave.attention')}</span
+			>{#if cloudSyncNeedsAttention()}<span class="attention-dot" aria-hidden="true"></span><span
+					class="sr">{t('cloudSync.attention')}</span
 				>{/if}<KeyShortcut keys={SETTINGS_KEYS} class="row-aside faint small" /><SurfaceChevron
 			/></button
 		>
