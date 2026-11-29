@@ -10009,12 +10009,10 @@ for (const change of ['artwork', 'account', 'unchanged'] as const) {
 		page,
 		context
 	}, info) => {
-		const posts: string[] = [];
+		const posts: { path: string; imageSize: unknown; maskSize: unknown }[] = [];
 		await context.route('https://api.pixellab.ai/**', async (route) => {
-			if (
-				route.request().method() === 'GET' &&
-				new URL(route.request().url()).pathname.endsWith('/balance')
-			)
+			const path = new URL(route.request().url()).pathname;
+			if (route.request().method() === 'GET' && path.endsWith('/balance'))
 				await route.fulfill({
 					json: {
 						subscription: {
@@ -10027,10 +10025,15 @@ for (const change of ['artwork', 'account', 'unchanged'] as const) {
 						credits: { usd: 1 }
 					}
 				});
-			else {
-				posts.push(route.request().method());
-				await route.abort();
-			}
+			else if (route.request().method() === 'POST') {
+				const body = route.request().postDataJSON();
+				posts.push({
+					path,
+					imageSize: body.inpainting_image?.size,
+					maskSize: body.mask_image?.size
+				});
+				await route.fulfill({ status: 422, json: { detail: 'Synthetic repair refusal' } });
+			} else await route.abort();
 		});
 		await page.addInitScript(() => {
 			localStorage.setItem('pixeldoll.agentKey', 'off');
@@ -10046,13 +10049,26 @@ for (const change of ['artwork', 'account', 'unchanged'] as const) {
 		);
 		const fixture = await targetedRepairFixture(page);
 		if (change === 'account') await oversizedItemFixture(page, fixture.itemId);
-		await page.evaluate(async (id) => {
-			const path = '/src/studio/state.svelte.ts',
-				s = await import(path);
-			s.ui.anim = 'walk';
-			s.ui.dir = 'west';
-			s.pick(id);
-		}, fixture.itemId);
+		await page.evaluate(
+			async ({ id, change }) => {
+				const path = '/src/studio/state.svelte.ts',
+					s = await import(path);
+				if (change === 'unchanged') {
+					const dbPath = '/src/lib/store/db.ts',
+						db = await import(dbPath),
+						rec = await db.get('projects', s.doc.id),
+						west = rec.manifest.rig.animations.find((a: { id: string }) => a.id === 'walk').sources
+							.west;
+					west.measured = west.keypoints;
+					await db.put('projects', s.doc.id, rec);
+					await s.openProject(s.doc.id);
+				}
+				s.ui.anim = 'walk';
+				s.ui.dir = 'west';
+				s.pick(id);
+			},
+			{ id: fixture.itemId, change }
+		);
 		await openFrameReplacement(await selectedItemDetails(page));
 		const repair = page.getByRole('button', { name: /^Repair \S+ view/ });
 		const quoted = change === 'account' ? 30 : 10;
@@ -10065,16 +10081,6 @@ for (const change of ['artwork', 'account', 'unchanged'] as const) {
 			new RegExp(`${fixture.itemName} · Walk · west.*${quoted} gens`, 'i')
 		);
 		if (change === 'artwork') await oversizedItemFixture(page, fixture.itemId);
-		if (change === 'unchanged') {
-			await page.evaluate(() => {
-				const put = IDBObjectStore.prototype.put;
-				IDBObjectStore.prototype.put = function (value, key) {
-					if (key === 'studio-move' && value.status === 'running')
-						throw new Error('Approved repair reached the queue');
-					return put.call(this, value, key);
-				};
-			});
-		}
 		await connect
 			.getByLabel('Paste your Secret API key', { exact: true })
 			.fill('synthetic-delayed-item-key');
@@ -10082,7 +10088,14 @@ for (const change of ['artwork', 'account', 'unchanged'] as const) {
 		if (change === 'unchanged') {
 			await expect(
 				page.getByRole('dialog', { name: 'Repair item frames', exact: true })
-			).toContainText('Approved repair reached the queue');
+			).toContainText('Synthetic repair refusal');
+			expect(posts).toEqual([
+				{
+					path: '/v2/inpaint-v3',
+					imageSize: { width: 192, height: 192 },
+					maskSize: { width: 192, height: 192 }
+				}
+			]);
 		} else {
 			await expect(page.locator('dialog.item-detail[open]')).toBeVisible();
 			await expect(repair).toContainText(change === 'account' ? '~15 gens' : '~30 gens');
@@ -10091,8 +10104,8 @@ for (const change of ['artwork', 'account', 'unchanged'] as const) {
 					exact: true
 				})
 			).toBeVisible();
+			expect(posts).toEqual([]);
 		}
-		expect(posts).toEqual([]);
 	});
 }
 

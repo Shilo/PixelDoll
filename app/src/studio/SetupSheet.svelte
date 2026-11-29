@@ -217,17 +217,13 @@
 		const prior = settingUp.spec;
 		if (!prior || !settingUp.error) return;
 		const quote = stuck ? 0.25 : resumeGens;
+		if (quote === null) return;
 		const spec = { ...$state.snapshot(prior), ...(stuck ? { seed: freshSeed() } : {}) };
 		const needsConnection = !app.key || app.keyRejected;
 		withKey(
 			() => {
 				if (settingUp.spec !== prior || !settingUp.error) return;
 				const returnTo = ui.sheet;
-				if (quote === null) {
-					ui.sheet = 'setup';
-					toast(message('stateGeneration.changed'), { tone: 'warning', report: false });
-					return;
-				}
 				if (!needsConnection) void startSetup(spec);
 				else
 					void setupResumeGens(spec).then(
@@ -451,6 +447,7 @@
 							class="bu-action btn"
 							class:primary={stuck || resumeGens !== null}
 							data-variant={stuck || resumeGens !== null ? 'primary' : 'outline'}
+							disabled={!stuck && resumeGens === null}
 							data-trail="setup.retry"
 							onclick={resumeSetup}
 							>{#if stuck}{t('setup.newRegistration')}

@@ -248,10 +248,17 @@
 	function animate() {
 		if (busy || ui.waitingForTab || !specs.length || access.error) return;
 		const approved = $state.snapshot(specs);
+		const picked = chosen.map(({ item }) => item.id);
+		const tier = access.minimumTier;
 		withKey(
 			() => {
 				if (doc.id !== projectId || busy) return;
-				if (stableStringify(specs) !== stableStringify(approved)) {
+				if (
+					stableStringify(specs) !== stableStringify(approved) ||
+					access.minimumTier !== tier ||
+					access.error
+				) {
+					formDrafts.itemGeneration = { projectId, clipId: id, selected: picked };
 					ui.returnTo = null;
 					ui.itemGeneration = id;
 					ui.sheet = 'itemGeneration';
@@ -261,7 +268,7 @@
 				void queueMoves(projectId, approved);
 				ui.sheet = 'move';
 			},
-			access.minimumTier,
+			tier,
 			generationPurchase(`${formatList(chosen.map(({ item }) => item.name))} · ${name}`, total)
 		);
 	}

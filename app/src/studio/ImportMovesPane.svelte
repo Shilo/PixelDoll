@@ -19,6 +19,7 @@
 	import {
 		doc,
 		generationPurchase,
+		openImport,
 		pendingMoves,
 		queueMoves,
 		store,
@@ -105,7 +106,8 @@
 	function useMotion(row: MoveImportRow) {
 		const offer = motionOffer(row);
 		if (!offer || offer.error || offer.gens == null || !review) return;
-		const { projectId, rec } = review;
+		const { projectId, rec, files } = review;
+		const entry = ui.sheet === 'stateCapture' ? 'states' : 'moves';
 		withKey(
 			() => {
 				const current = store.project?.manifest;
@@ -117,8 +119,10 @@
 				if (
 					!current ||
 					current.rig.baseHash !== rec.manifest.rig.baseHash ||
-					moveEstimate(current, offer.spec).gens !== offer.gens
+					moveEstimate(current, offer.spec).gens !== offer.gens ||
+					moveMinimumTier(current, offer.spec) !== offer.tier
 				) {
+					openImport(entry, files);
 					toast(message('stateGeneration.changed'), { tone: 'warning', report: false });
 					return;
 				}

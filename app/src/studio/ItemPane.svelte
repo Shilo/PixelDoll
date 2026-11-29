@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { DirectionName } from '../lib/store/manifest.ts';
+	import type { DirectionName, Manifest } from '../lib/store/manifest.ts';
 	type Section = 'moves' | 'quality' | 'outfit' | 'about';
 	/** Where the window was when it handed over to a sheet with a way back (Fix frames, Edit appearance), so coming back
 	 *  shows the same move, facing, sections and scroll position instead of starting over. */
@@ -32,6 +32,7 @@
 	import { displayMessage, displayNestedMessage, errorMessage } from '../lib/i18n.ts';
 	import { message, type Message } from '../lib/message.ts';
 	import { stableStringify } from '../lib/image/hash.ts';
+	import { loadProject } from '../lib/store/project.ts';
 	import { displayDirection, displayDirectionInSentence } from './displayDirection.ts';
 	import { displayMove } from './displayMove.ts';
 	import { displayKey } from './displayKey.ts';
@@ -109,6 +110,7 @@
 		moveItemToSlot,
 		withKey,
 		generationPurchase,
+		openProject,
 		startMove,
 		queueMoves,
 		pendingMoves,
@@ -272,8 +274,8 @@
 		gaps.filter((g) => g.startsWith(`${animId}/`)).map((g) => g.split('/')[1])
 	);
 	const redo = $derived(setupRedoMoves(store.exportRecord));
-	const offerTier = (offer: { specs: MoveSpec[] } | null) =>
-		m ? Math.max(0, ...(offer?.specs ?? []).map((s) => moveMinimumTier(m, s))) : 0;
+	const offerTier = (offer: { specs: MoveSpec[] } | null, manifest = m) =>
+		manifest ? Math.max(0, ...(offer?.specs ?? []).map((s) => moveMinimumTier(manifest, s))) : 0;
 	const tierBlocked = (required: number) =>
 		tierDecision(app.balance, { required }).kind === 'required';
 	// Work already running for this item stays visible in the list instead of leaving a lower count with no explanation.
@@ -324,17 +326,18 @@
 			saved = { ...viewResume(), chosen: [...selected] };
 		withKey(
 			() => {
-				if (doc.id !== projectId || !it || ui.selected !== saved.id) return;
-				const current = eligible.filter((id) => saved.chosen.includes(id));
-				const fresh =
-					m &&
-					itemMoveOffer(
-						m,
-						missingMoves.filter((spec) => current.includes(spec.id)),
-						redo
-					);
-				if (!fresh?.specs.length) return;
-				if (stableStringify(fresh.specs) !== approved || offerTier(fresh) !== tier) {
+				const project = store.project;
+				if (doc.id !== projectId || !project || ui.selected !== saved.id) return;
+				const { manifest, images } = project;
+				const pending = new Set(pendingMoves(projectId, saved.id).map((spec) => spec.id));
+				const fresh = itemMoveOffer(
+					manifest,
+					missingItemMoves(manifest, saved.id, currentItemDrawing(), 0, images).filter(
+						(spec) => saved.chosen.includes(spec.id) && !pending.has(spec.id)
+					),
+					setupRedoMoves(store.exportRecord)
+				);
+				if (stableStringify(fresh.specs) !== approved || offerTier(fresh, manifest) !== tier) {
 					reviewAgain(saved);
 					return;
 				}
@@ -393,25 +396,34 @@
 	);
 
 	// ---------- quality and one-view fixes ----------
-	const repairSpec = $derived(
-		it &&
-			anim &&
-			it.route === 'skeleton-pose' &&
-			it.key &&
-			it.dressed?.[sourceDir] &&
-			anim.sources?.[sourceDir]?.keypoints?.length === anim.cells
-			? {
-					id: anim.id,
-					frames: anim.cells,
-					items: [it.id],
-					dirs: [sourceDir],
-					itemMethod: 'grid' as const,
-					preferTierOneRepair: (accountTier(app.balance) ?? 1) < 2 ? (true as const) : undefined,
-					itemsOnly: true as const,
-					seed: 0
-				}
-			: null
-	);
+	function repairSpecFor(
+		manifest: Manifest | undefined,
+		itemId: string,
+		clipId: string,
+		direction: DirectionName
+	): MoveSpec | null {
+		const item = manifest?.items.find((entry) => entry.id === itemId);
+		const clip = manifest?.rig.animations.find((entry) => entry.id === clipId);
+		if (
+			!clip ||
+			item?.route !== 'skeleton-pose' ||
+			!item.key ||
+			!item.dressed?.[direction] ||
+			clip.sources?.[direction]?.keypoints?.length !== clip.cells
+		)
+			return null;
+		return {
+			id: clip.id,
+			frames: clip.cells,
+			items: [item.id],
+			dirs: [direction],
+			itemMethod: 'grid',
+			preferTierOneRepair: (accountTier(app.balance) ?? 1) < 2 ? true : undefined,
+			itemsOnly: true,
+			seed: 0
+		};
+	}
+	const repairSpec = $derived(repairSpecFor(m, id, animId, sourceDir));
 	const repairOffer = $derived(m && repairSpec ? itemMoveOffer(m, [repairSpec], redo) : null);
 	const redrawOffer = $derived(
 		m && repairSpec
@@ -476,9 +488,9 @@
 			return { ...choice, help: notes.filter(Boolean).join(' '), tier: offerTier(choice.offer) };
 		})
 	);
-	const repairBusy = $derived(
-		(!!moving.spec && !moving.done) || (!!settingUp.spec && !settingUp.done)
-	);
+	const repairInProgress = () =>
+		(!!moving.spec && !moving.done) || (!!settingUp.spec && !settingUp.done);
+	const repairBusy = $derived(repairInProgress());
 	// Free local accepts wait only for work on this character that involves this item (itemAcceptWaits).
 	const acceptWaits = $derived(!!it && itemAcceptWaits(it.id, doc.id, moving, settingUp));
 	function repairFrames(offer: typeof repairOffer, tier: number) {
@@ -487,31 +499,54 @@
 		const projectId = doc.id,
 			approved = $state.snapshot(offer.specs[0]),
 			redraw = approved.redrawItem,
-			saved = viewResume();
+			saved = viewResume(),
+			direction = sourceDir,
+			needsConnection = !app.key || app.keyRejected;
+		const proceed = async () => {
+			const returnSheet = ui.sheet;
+			const current = () =>
+				doc.id === projectId &&
+				ui.selected === saved.id &&
+				ui.sheet === returnSheet &&
+				!repairInProgress();
+			if (!current()) return;
+			// Connect replaces this component. Rebuild from saved inputs and the current account, rather than this
+			// window's last rendered offer.
+			const latest = needsConnection ? await loadProject(projectId) : undefined;
+			if (!current()) return;
+			const manifest = latest?.project.manifest ?? store.project?.manifest;
+			const item = manifest?.items.find((entry) => entry.id === saved.id);
+			const next = repairSpecFor(manifest, saved.id, approved.id, direction);
+			if (next && redraw) {
+				next.preferTierOneRepair = undefined;
+				next.redrawItem = true;
+			}
+			const latestRedo = setupRedoMoves(latest?.rec ?? store.exportRecord);
+			const fresh = manifest && next ? itemMoveOffer(manifest, [next], latestRedo) : null;
+			const cell = item?.layers[0]?.cell ?? manifest?.rig.cell;
+			if (
+				!manifest ||
+				!cell ||
+				!next ||
+				!fresh?.specs.length ||
+				fresh.gens !== offer.gens ||
+				moveMinimumTier(manifest, next) !== tier ||
+				!itemMoveReviewMatches(manifest, approved, latestRedo) ||
+				(approved.preferTierOneRepair !== next.preferTierOneRepair &&
+					stableStringify(
+						repairGridPlan(cell, approved.frames, approved.preferTierOneRepair, redraw)
+					) !==
+						stableStringify(repairGridPlan(cell, next.frames, next.preferTierOneRepair, redraw)))
+			) {
+				if (needsConnection) await openProject(projectId, { quiet: true });
+				if (current()) reviewAgain(saved);
+				return;
+			}
+			void startMove(projectId, seeded([approved])[0]);
+			ui.sheet = 'move';
+		};
 		withKey(
-			() => {
-				if (doc.id !== projectId || !m || !it || ui.selected !== saved.id || repairBusy) return;
-				const fresh = redraw ? redrawOffer : repairOffer;
-				const next = fresh?.specs[0];
-				const cell = it.layers[0]?.cell ?? m.rig.cell;
-				if (
-					!fresh ||
-					!next ||
-					fresh.gens !== offer.gens ||
-					offerTier(fresh) !== tier ||
-					!itemMoveReviewMatches(m, approved, redo) ||
-					(approved.preferTierOneRepair !== next.preferTierOneRepair &&
-						stableStringify(
-							repairGridPlan(cell, approved.frames, approved.preferTierOneRepair, redraw)
-						) !==
-							stableStringify(repairGridPlan(cell, next.frames, next.preferTierOneRepair, redraw)))
-				) {
-					reviewAgain(saved);
-					return;
-				}
-				void startMove(projectId, seeded([approved])[0]);
-				ui.sheet = 'move';
-			},
+			() => void proceed().catch((error) => toast(errorMessage(error), { tone: 'warning', error })),
 			tier,
 			generationPurchase(
 				`${it.name} · ${moveName} · ${formatList(mirrorFacings.map(directionName))}`,

@@ -1,10 +1,7 @@
-<script lang="ts" module>
-	let selectionToReview: { projectId: string; clipId: string; selected: string[] } | undefined;
-</script>
-
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { t } from 'svelte-whisper';
+	import { formDrafts } from './formDrafts.ts';
 	import Sheet from './Sheet.svelte';
 	import ItemGenerationList, { type ItemGenerationRow } from './ItemGenerationList.svelte';
 	import ItemGenerationFooter from './ItemGenerationFooter.svelte';
@@ -34,12 +31,13 @@
 	const name = $derived(displayMove(clipId, manifest?.rig.animations ?? []));
 	let selected = $state<string[]>(
 		untrack(() =>
-			selectionToReview?.projectId === projectId && selectionToReview.clipId === clipId
-				? selectionToReview.selected
+			formDrafts.itemGeneration?.projectId === projectId &&
+			formDrafts.itemGeneration.clipId === clipId
+				? formDrafts.itemGeneration.selected
 				: []
 		)
 	);
-	selectionToReview = undefined;
+	formDrafts.itemGeneration = undefined;
 	let list = $state<HTMLDivElement>();
 	const generation = $derived(savedClipItemGeneration(project, projectId, clipId));
 	const rows: ItemGenerationRow[] = $derived(
@@ -58,6 +56,7 @@
 		const picked = chosen.map(({ item }) => item.id);
 		const approved = stableStringify(specs);
 		const minimumTier = access.minimumTier;
+		const back = ui.returnTo;
 		withKey(
 			() => {
 				if (doc.id !== projectId) return;
@@ -66,14 +65,14 @@
 					picked
 				);
 				const freshAccess = itemOfferAccess(store.project?.manifest, fresh.specs);
-				if (!fresh.specs.length) return;
 				if (
 					stableStringify(fresh.specs) !== approved ||
 					freshAccess.minimumTier !== minimumTier ||
 					freshAccess.error
 				) {
-					selectionToReview = { projectId, clipId, selected: picked };
+					formDrafts.itemGeneration = { projectId, clipId, selected: picked };
 					ui.itemGeneration = clipId;
+					ui.returnTo = back;
 					ui.sheet = 'itemGeneration';
 					toast(message('stateGeneration.changed'), { tone: 'warning', report: false });
 					return;
