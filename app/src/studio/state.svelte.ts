@@ -17,7 +17,10 @@ import { formatNumber, type WhisperKey, type WhisperVars } from 'svelte-whisper'
 import { PaidStepError, RequestStoppedError, type PaidStep } from '../lib/pixellab/paid-results.ts';
 import {
 	applyDress,
+	applyItemHides,
 	dressOf,
+	hideEdits,
+	itemHides,
 	archiveFixtureDress,
 	mergeSlotEdits,
 	openSource,
@@ -72,17 +75,12 @@ import {
 import * as db from '../lib/store/db.ts';
 import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
 import {
-	deleteForever as discardDeleted,
 	deletedEntry,
 	keysToPrune,
 	listEntries,
 	pruneKeys,
 	readDeleted,
 	readEntry,
-	restoreCharacter,
-	restoreMoveEntry,
-	restoreOutfitEntry,
-	restoreParts,
 	draftCallIds,
 	quotaError,
 	type RecentlyDeleted
@@ -109,7 +107,6 @@ import type {
 } from '../lib/store/manifest.ts';
 import { CURRENT_FORMAT } from '../lib/store/manifest.ts';
 import type { ItemPaletteRepairPlan, Draft, ItemResult, RepairReview } from '../lib/items/run.ts';
-import { loadDrafts } from '../lib/items/drafts.ts';
 import { insertSlotInLadder } from '../lib/items/slots.ts';
 import { app, getKeyRevision, refreshBalance } from '../lib/app.svelte.ts';
 import { localizedPlanRestriction, requestTier, tierDecision } from '../lib/pixellab/plans.ts';
@@ -528,6 +525,7 @@ export function initUi() {
 				libraryChangedHere(
 					touched ? doc.id : typeof data.projectId === 'string' ? data.projectId : undefined
 				);
+				if (Array.isArray(data.projectIds)) noticeRestoredDrafts(data.projectIds);
 				return;
 			}
 			if (
@@ -892,13 +890,14 @@ class DeletedList {
 	loadCause = $state.raw<unknown>();
 }
 export const deleted = new DeletedList();
-/** An undo or redo step: the dress state to go back to, and the slot definitions (JSON) right after the step, so applying
- *  it reverts only the step's own slot changes (mergeSlotEdits) and keeps slots changed since by other steps or tabs. */
+/** An undo or redo step: the dress state to go back to, and the slot definitions (JSON) and hide rules right after the step,
+ *  so applying it reverts only its own changes to slots and hide rules. */
 export interface UndoStep {
 	label: Message;
 	/** The dress state to go back to. A delete step has none: it names its recovery entry instead. */
 	snap?: string;
 	from?: string;
+	hidesFrom?: string;
 	/** A deleted entry Undo puts back exactly, instead of replaying a dress snapshot. */
 	trash?: string;
 	/** A change to the saved record (artwork, names, the move description, an item's category) that Undo and Redo write
@@ -1150,7 +1149,8 @@ export async function openProject(
 		const m = r.project.manifest;
 		const pr = r.current ?? m.presets[0] ?? { items: {}, variants: {} };
 		const savedSlots = structuredClone(m.slots),
-			savedPresets = structuredClone(m.presets);
+			savedPresets = structuredClone(m.presets),
+			savedHides = structuredClone(itemHides(m.items));
 		const unsaved = takeUnsaved(id, m),
 			current = unsaved ?? pr; // replace, never merge: a reset or removal deletes keys
 		if (!quiet) {
@@ -1201,7 +1201,7 @@ export async function openProject(
 		if (r.dressUnread && dressUnread !== id)
 			toast(message('state.demoOutfitsUnread'), { tone: 'danger' });
 		dressUnread = r.dressUnread ? id : '';
-		slotBase = { id, slots: savedSlots, presets: savedPresets };
+		dressBase = { id, slots: savedSlots, presets: savedPresets, hides: savedHides };
 		if (!m.rig.directions.some((d) => d.id === ui.dir)) ui.dir = m.rig.directions[0].id;
 		if (!quiet) ui.frame = 0;
 		store.project = r.project;
@@ -1307,6 +1307,7 @@ const snap = () =>
 		})
 	);
 const slotsNow = () => JSON.stringify(store.project!.manifest.slots);
+const hidesNow = () => JSON.stringify(itemHides(store.project!.manifest.items));
 /** Apply an undo or redo step. A slot the step removes stays while it holds items or item attempts (an attempt's own
  *  definition must not disappear under it), and the person is told. */
 function restore(e: UndoStep) {
@@ -1324,6 +1325,7 @@ function restore(e: UndoStep) {
 		)
 	);
 	d.presets = d.presets.filter((preset) => !trashed.has(preset.id));
+	d.hides = e.hidesFrom ? hideEdits(JSON.parse(e.hidesFrom), d.hides) : {};
 	applyDress(m, d);
 	doc.items = { ...d.current!.items };
 	// An item deleted for good since the snapshot (its Trash entry gone, or another tab) is not worn as a dangling id.
@@ -1348,7 +1350,7 @@ export function commit(
 	if (!o.keepRedo) clearRedo(doc.id);
 	const before = { ...doc.items };
 	fn();
-	doc.undo = [...doc.undo.slice(-99), { ...step, from: slotsNow() }];
+	doc.undo = [...doc.undo.slice(-99), { ...step, from: slotsNow(), hidesFrom: hidesNow() }];
 	const changed = Object.keys(doc.items).filter(
 		(s) =>
 			handSide(store.project!.manifest, s) &&
@@ -1401,7 +1403,7 @@ export async function undo() {
 	const back = snap();
 	doc.undo = doc.undo.slice(0, -1);
 	restore(e);
-	doc.redo = [...doc.redo, { label: e.label, snap: back, from: slotsNow() }];
+	doc.redo = [...doc.redo, { label: e.label, snap: back, from: slotsNow(), hidesFrom: hidesNow() }];
 }
 export async function redo() {
 	const e = doc.redo.at(-1);
@@ -1411,7 +1413,7 @@ export async function redo() {
 	const back = snap();
 	doc.redo = doc.redo.slice(0, -1);
 	restore(e);
-	doc.undo = [...doc.undo, { label: e.label, snap: back, from: slotsNow() }];
+	doc.undo = [...doc.undo, { label: e.label, snap: back, from: slotsNow(), hidesFrom: hidesNow() }];
 }
 /** A step that writes the saved record is running: the next Undo or Redo waits for it instead of overtaking it. */
 let stepping = false;
@@ -1714,18 +1716,16 @@ export async function refreshRestoredLibrary() {
 	identityChannel?.postMessage({ libraryRestored: true });
 	await refreshProjects();
 }
-/** The slot definitions the open character's view continues from (its open or last save): a save writes only the slot
- *  changes made since, so a stale tab's routine save never undoes another tab's category changes. */
-let slotBase: { id: string; slots: Slot[]; presets: Preset[] } | null = null;
-/** Save the dress state with the view's slot changes since slotBase, then continue from what was saved: other tabs' slot
- *  changes come into the view, and its own changes made meanwhile stay to be saved next. */
+/** The last saved slot definitions, outfits and hide rules this view continues from. */
+let dressBase: ({ id: string } & Pick<DressState, 'slots' | 'presets' | 'hides'>) | null = null;
+/** Save the view's edits over the latest record, then bring its changes into the view alongside newer local edits. */
 async function saveSlotsAndDress(id: string, m: Manifest, cur: Outfit) {
 	// The view's slots now: a save that finished after this one was scheduled may have brought in others' changes.
 	const here = doc.id === id && store.project ? store.project.manifest : m,
 		mine = structuredClone(here.slots),
-		base = slotBase?.id === id ? slotBase.slots : mine,
-		minePresets = structuredClone(here.presets),
-		presetBase = slotBase?.id === id ? slotBase.presets : undefined;
+		baseline = dressBase?.id === id ? dressBase : undefined,
+		base = baseline?.slots ?? mine,
+		minePresets = structuredClone(here.presets);
 	const keep = new Set(gens.filter((g) => g.draft.rigId === id).map((g) => g.input.slot));
 	if (base.some((s) => !mine.some((x) => x.id === s.id))) {
 		// A removal (an undone or deleted empty category) also spares slots that attempts saved by other tabs use. Unreadable:
@@ -1737,17 +1737,29 @@ async function saveSlotsAndDress(id: string, m: Manifest, cur: Outfit) {
 			for (const s of base) keep.add(s.id);
 		}
 	}
+	const mineHides = structuredClone(itemHides(m.items));
 	const saved = await saveDress(id, { ...m, slots: mine, presets: minePresets }, cur, {
 		base,
 		keep,
-		presets: presetBase
+		presets: baseline?.presets,
+		hides: baseline?.hides ?? mineHides
 	});
 	if (doc.id !== id || !store.project) return;
 	const live = store.project.manifest,
 		next = mergeSlotEdits(mine, live.slots, saved.slots, busySlots(live)),
-		presets = mergePresetEdits(minePresets, live.presets, saved.presets);
-	slotBase = { id, slots: saved.slots, presets: saved.presets };
+		presets = mergePresetEdits(minePresets, live.presets, saved.presets),
+		liveHides = itemHides(live.items),
+		pendingHides = hideEdits(mineHides, liveHides);
+	applyItemHides(live.items, saved.hides);
+	// A follower may still show an item's old category. Track the rules as applied to this view
+	// so filtering out its own category never becomes an edit on the next save.
+	const savedHides = Object.fromEntries(
+		Object.entries(itemHides(live.items)).filter(([id]) => Object.hasOwn(saved.hides, id))
+	);
+	dressBase = { id, ...saved, hides: { ...mineHides, ...savedHides } };
+	applyItemHides(live.items, pendingHides);
 	if (
+		stableStringify(liveHides) !== stableStringify(itemHides(live.items)) ||
 		stableStringify(next) !== stableStringify(live.slots) ||
 		stableStringify(presets) !== stableStringify(live.presets)
 	) {
@@ -1794,10 +1806,15 @@ function keepUnsaved() {
 	// While another character loads, doc and store.project still describe this one, so its snapshot stays consistent.
 	if (edits === savedEdits || !doc.id || !store.project) return;
 	try {
-		const base = slotBase?.id === doc.id ? slotBase : undefined;
+		const base = dressBase?.id === doc.id ? dressBase : undefined;
 		lsSet(
 			unsavedDressKey(doc.id),
-			JSON.stringify({ ...JSON.parse(snap()), slotBase: base?.slots, presetBase: base?.presets })
+			JSON.stringify({
+				...JSON.parse(snap()),
+				slotBase: base?.slots,
+				presetBase: base?.presets,
+				hideBase: base?.hides
+			})
 		);
 	} catch (e) {
 		console.error('unsaved snapshot', e);
@@ -1812,7 +1829,9 @@ function takeUnsaved(id: string, m: Manifest): Pick<Preset, 'items' | 'variants'
 		if (lsGet(key) === raw) lsSet(key, null);
 		return null;
 	};
-	let d: (DressState & { slotBase?: Slot[]; presetBase?: Preset[] }) | null;
+	let d:
+		| (DressState & { slotBase?: Slot[]; presetBase?: Preset[]; hideBase?: DressState['hides'] })
+		| null;
 	try {
 		d = JSON.parse(raw);
 	} catch {
@@ -1824,6 +1843,8 @@ function takeUnsaved(id: string, m: Manifest): Pick<Preset, 'items' | 'variants'
 		ids = (v: unknown) =>
 			Array.isArray(v) && v.every((entry) => obj(entry) && typeof entry.id === 'string'),
 		preset = (v: unknown) => obj(v) && obj(v.items) && obj(v.variants),
+		hidesValid = (v: unknown) =>
+			obj(v) && Object.values(v).every((slots) => slots === null || Array.isArray(slots)),
 		current = d?.current;
 	if (
 		d?.format !== CURRENT_FORMAT ||
@@ -1837,9 +1858,8 @@ function takeUnsaved(id: string, m: Manifest): Pick<Preset, 'items' | 'variants'
 		!ids(d.slots) ||
 		(d.slotBase != null && !ids(d.slotBase)) ||
 		(d.presetBase != null && (!ids(d.presetBase) || !d.presetBase.every(preset))) ||
-		(d.hides != null &&
-			(!obj(d.hides) ||
-				!Object.values(d.hides).every((slots) => slots === null || Array.isArray(slots))))
+		(d.hides != null && !hidesValid(d.hides)) ||
+		(d.hideBase != null && !hidesValid(d.hideBase))
 	)
 		return discard();
 	try {
@@ -1851,7 +1871,8 @@ function takeUnsaved(id: string, m: Manifest): Pick<Preset, 'items' | 'variants'
 		const slots = d.slotBase ? mergeSlotEdits(d.slotBase, d.slots, m.slots, keep) : m.slots;
 		// Likewise only its outfit changes: an outfit moved to the Trash or restored since stays that way.
 		const presets = d.presetBase ? mergePresetEdits(d.presetBase, d.presets, m.presets) : m.presets;
-		applyDress(m, { ...d, slots, presets }); // keeps items added since and never revives removed ones
+		const hides = d.hideBase && d.hides ? hideEdits(d.hideBase, d.hides) : {};
+		applyDress(m, { ...d, slots, presets, hides });
 		// An item deleted since (another tab) is dropped rather than worn as a dangling id.
 		return {
 			items: Object.fromEntries(
@@ -2426,6 +2447,7 @@ studioHooks.mayWrite = (id) => doc.id !== id || (!pendingSave && edits === saved
 studioHooks.applied = (ids) => {
 	identityChannel?.postMessage({ libraryChanged: true, projectIds: ids });
 	libraryChangedHere(ids.includes(doc.id) ? doc.id : undefined);
+	noticeRestoredDrafts(ids);
 };
 
 /** Read Recently deleted again, oldest entries past the cap or the 30 days removed. */
@@ -2475,6 +2497,8 @@ async function restoreDeletedEntry(id: string): Promise<boolean> {
 				'That deleted item is no longer available.',
 				'recentlyDeleted.errors.gone'
 			);
+		const { restoreCharacter, restoreMoveEntry, restoreOutfitEntry, restoreParts } =
+			await import('../lib/store/trash-recovery.ts');
 		// The live outfit and slot edits are newer than the record: save them before the restore reads and writes it.
 		await flushSave();
 		if (entry.kind !== 'character') {
@@ -2597,10 +2621,11 @@ export async function restoreDeleted(id: string): Promise<boolean> {
 }
 
 export async function deleteDeletedForever(id: string): Promise<void> {
+	const { deleteForever } = await import('../lib/store/trash-recovery.ts');
 	// Forgetting the riding pose belongs here, not on the recoverable delete: a restore keeps it, a permanent one does not.
 	const entry = readEntry(await db.get<unknown>('projects', id).catch(() => undefined));
 	if (entry) forgetPose(entry);
-	await discardDeleted(id);
+	await deleteForever(id);
 	dropTrashSteps([id]);
 	await refreshRecentlyDeleted();
 	notifyLibraryChanged(id);
@@ -3269,10 +3294,11 @@ async function refreshSaved(projectId: string, request: number) {
 		if (doc.rev !== revision) continue;
 		store.project = fresh.project;
 		store.exportRecord = fresh.rec;
-		slotBase = {
+		dressBase = {
 			id: projectId,
 			slots: structuredClone(fresh.project.manifest.slots),
-			presets: structuredClone(fresh.project.manifest.presets)
+			presets: structuredClone(fresh.project.manifest.presets),
+			hides: structuredClone(itemHides(fresh.project.manifest.items))
 		};
 		doc.rev++;
 		return;
@@ -4383,11 +4409,31 @@ export interface Gen {
 export const gens = $state<Gen[]>([]);
 const GENS_KEY = 'studio-drafts'; // projects store, no `manifest` -> ignored by project listings
 // A saved draft stays visible until the accepted project is published, but must not resume after a reload.
-const saveGens = () =>
-	db.put('projects', GENS_KEY, {
-		id: GENS_KEY,
-		gens: $state.snapshot(gens).filter((g) => !g.draft.acceptedAt)
+/** Save the drafts this operation touched. A synced character revival may have restored other drafts meanwhile. */
+function saveGens(ids: readonly string[], fresh?: string) {
+	const changed = new Set(ids);
+	const next = new Map<string, Gen>();
+	for (const g of $state.snapshot(gens)) {
+		const id = g.draft.spec.id;
+		// Retry removing an accepted draft if its earlier ledger write failed.
+		if (g.draft.acceptedAt) changed.add(id);
+		else if (changed.has(id)) next.set(id, g);
+	}
+	return db.update<{ id: string; gens: Gen[] }>('projects', GENS_KEY, (saved) => {
+		const live = new Map((saved?.gens ?? []).map((g) => [g.draft.spec.id, g]));
+		if (fresh && live.has(fresh))
+			throw new LocalizedError(
+				'This character or item changed. Reopen it and try again.',
+				'state.thisCharacterOrItemChangedReopenIt'
+			);
+		for (const id of changed) {
+			const g = next.get(id);
+			if (g) live.set(id, g);
+			else live.delete(id);
+		}
+		return { id: GENS_KEY, gens: [...live.values()] };
 	});
+}
 
 // One runner per draft: a second runItem on the same draft (e.g. the Studio remounting and loading the drafts again)
 // re-rolls calls twice and pays twice (seen live). Drafts load once per page.
@@ -4422,6 +4468,23 @@ function setGens(list: Gen[]) {
 	gens.splice(0, gens.length, ...uniq);
 	takeOffGone();
 }
+/** Bring cloud-revived drafts into tabs that already loaded the shared list. */
+function noticeRestoredDrafts(projectIds: readonly string[]) {
+	if (!gensReady) return;
+	void readGens().then(
+		(saved) => {
+			const known = new Set(gens.map((g) => g.draft.spec.id));
+			const added = saved.filter(
+				(g) => projectIds.includes(g.draft.rigId) && !known.has(g.draft.spec.id)
+			);
+			if (!added.length) return;
+			setGens([...gens, ...added]);
+			for (const g of gens)
+				if (g.phase === 'review' && !store.results[g.draft.spec.id]) void readGenReview(g);
+		},
+		(error: unknown) => console.error('restored drafts', error)
+	);
+}
 /** A worn draft that failed or is gone (saved or discarded in another tab) comes off, so the item under it shows again. */
 function takeOffGone() {
 	for (const [slot, id] of Object.entries(doc.drafts))
@@ -4446,7 +4509,7 @@ function drive() {
 	const outdated = gens.filter((g) => g.phase === 'running' && g.requestText !== REQUEST_TEXT);
 	for (const g of outdated) Object.assign(g, { phase: 'failed', status: '', error: STOPPED });
 	takeOffGone();
-	if (outdated.length) void saveGens();
+	if (outdated.length) void saveGens(outdated.map((g) => g.draft.spec.id));
 	for (const g of gens)
 		if (g.phase === 'running') void runGen(g);
 		else if (g.phase === 'review') void readGenReview(g);
@@ -4681,7 +4744,9 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 	ui.selected = `gen:${g.draft.spec.id}`;
 	ui.group = input.slot;
 	try {
-		await saveGens();
+		const next = g.draft.spec.id,
+			previous = replaced?.draft.spec.id;
+		await saveGens(previous ? [previous, next] : [next], next === previous ? undefined : next);
 	} catch (error) {
 		const nextIndex = gens.indexOf(g);
 		if (nextIndex >= 0) {
@@ -4866,7 +4931,7 @@ async function runGenOnce(
 			status: (s) =>
 				(g.status =
 					s === 'design call' ? GENERATION_PHASES.designing : GENERATION_PHASES.addingMoves),
-			persist: saveGens,
+			persist: () => saveGens([g.draft.spec.id]),
 			result
 		});
 		if (!gens.includes(g) || signal?.aborted) return;
@@ -4886,7 +4951,7 @@ async function runGenOnce(
 		g.error = errorMessage(e);
 	}
 	takeOffGone();
-	await saveGens();
+	await saveGens([g.draft.spec.id]);
 	if (announce && !signal.aborted && gens.includes(g)) {
 		if (g.phase === 'review') playAudioCue('item');
 		else if (!isGenerationCancellation(g.error)) playAudioCue('failure');
@@ -5006,7 +5071,7 @@ async function autoSave(g: Gen): Promise<boolean> {
 			...message('generation.outcome.notSavedAutomatically', { reason: errorMessage(e) }),
 			text: `not saved automatically: ${errorText(e)}`
 		});
-		await saveGens();
+		await saveGens([g.draft.spec.id]);
 		return false;
 	}
 }
@@ -5133,7 +5198,7 @@ export async function acceptGen(
 		);
 		if (part) g.draft.acceptedAt = part.acceptedAt;
 		const worn = doc.drafts[item.slot] === id;
-		await saveGens();
+		await saveGens([g.draft.spec.id]);
 		// a draft saving itself never cancels the open of another character the user just started
 		if (auto ? viewing(g.draft.rigId) : doc.id === g.draft.rigId) {
 			if (ui.selected === `gen:${id}`) ui.selected = item.id;
@@ -5191,7 +5256,7 @@ export async function cancelGen(g: Gen): Promise<boolean> {
 		g.error =
 			'Canceled. Generations already used are not refunded. Requests already sent may still finish and charge. Review Activity for their outcomes.';
 		takeOffGone();
-		await saveGens();
+		await saveGens([g.draft.spec.id]);
 		cancellationRequested.delete(id);
 		return true;
 	} catch (error) {
@@ -5209,7 +5274,7 @@ export async function discardGen(g: Gen): Promise<boolean> {
 		drop(g);
 		ui.selected = '';
 		if (doc.drafts[g.draft.spec.slot] === id) delete doc.drafts[g.draft.spec.slot];
-		await saveGens();
+		await saveGens([g.draft.spec.id]);
 		return true;
 	} finally {
 		settling.delete(id);
@@ -5284,7 +5349,7 @@ export function rerollGen(g: Gen, calls: number[], reviewedGens: number, minimum
 				Object.assign(g, { draft: next.draft, phase: 'running', status: '', error: undefined });
 				g.canceled = false;
 				try {
-					await saveGens();
+					await saveGens([g.draft.spec.id]);
 				} catch (error) {
 					Object.assign(g, before); // nothing was bought: the draft stays stopped, ready to re-roll again
 					throw error;
@@ -5312,9 +5377,17 @@ const FLOW_TAGS = ['studio-base', 'studio-rig', 'studio-move', 'studio-setup', '
 export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number; blobs: number }> {
 	if (queue.role === 'follower') return { jobs: 0, blobs: 0 };
 	await loadGens(); // before the drafts load, `gens` is empty and their records would look unreferenced
-	const drafts = [...gens.map((g) => g.draft), ...(await loadDrafts())];
-	const refs = new Set(drafts.flatMap((d) => d.calls.flatMap((c) => [c.recId, ...c.old])));
+	// Read durable drafts and Trash together: a revival can move the only reference between them.
 	const projects = await db.all<unknown>('projects');
+	const idOf = (value: unknown) => (value as { id?: string } | undefined)?.id;
+	const studio = projects.find((r) => idOf(r) === GENS_KEY) as { gens: Gen[] } | undefined;
+	const dev = projects.find((r) => idOf(r) === 'm3-drafts') as { drafts: Draft[] } | undefined;
+	const drafts = [
+		...gens.map((g) => g.draft),
+		...(studio?.gens ?? []).map((g) => g.draft),
+		...(dev?.drafts ?? [])
+	].filter((d) => Array.isArray(d?.calls));
+	const refs = new Set(drafts.flatMap((d) => d.calls.flatMap((c) => [c.recId, ...c.old])));
 	// A deleted character keeps its drafts in its entry: those paid results must survive until the entry goes.
 	for (const entry of listEntries(projects)) for (const id of draftCallIds(entry)) refs.add(id);
 	const flow = !!(

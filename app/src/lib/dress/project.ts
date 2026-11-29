@@ -161,13 +161,16 @@ export async function openSource(
 	return { project, current: (rec as ProjectRecord).dress?.current, missingImages, record: rec };
 }
 
+export const itemHides = (items: Manifest['items']): DressState['hides'] =>
+	Object.fromEntries(items.map((it) => [it.id, it.hides ?? null]));
+
 export const dressOf = (m: Manifest, current?: Outfit): DressState => ({
 	format: CURRENT_FORMAT,
 	itemIds: m.items.map((it) => it.id),
 	materials: m.materials,
 	presets: m.presets,
 	slots: m.slots,
-	hides: Object.fromEntries(m.items.map((it) => [it.id, it.hides ?? null])),
+	hides: itemHides(m.items),
 	current
 });
 
@@ -228,6 +231,28 @@ export function mergeSlotEdits(
 	return out;
 }
 
+/** Hide overrides the view changed, keyed by item. A null override restores the category default. */
+export function hideEdits(
+	base: DressState['hides'],
+	mine: DressState['hides']
+): DressState['hides'] {
+	return Object.fromEntries(
+		Object.entries(mine).filter(
+			([id, hides]) =>
+				stableStringify(Object.hasOwn(base, id) ? base[id] : null) !== stableStringify(hides)
+		)
+	);
+}
+
+export function applyItemHides(items: Manifest['items'], hides: DressState['hides']) {
+	for (const it of items) {
+		if (!hides || !Object.hasOwn(hides, it.id)) continue;
+		const next = hides[it.id]?.filter((slot) => slot !== it.slot);
+		if (next) it.hides = next;
+		else delete it.hides;
+	}
+}
+
 /** Overlay a saved dress state; item.materials are rebuilt from material owners. */
 export function applyDress(m: Manifest, d: DressState) {
 	// An older autosave does not own items added after its snapshot. Retain their palettes, while allowing palette removal
@@ -242,11 +267,9 @@ export function applyDress(m: Manifest, d: DressState) {
 	const knownSlots = new Map(m.items.map((it) => [it.id, it.slot]));
 	for (const preset of m.presets) reconcileItemSlots(preset.items, knownSlots);
 	if (Array.isArray(d.slots)) m.slots = mergeSlots(m, d.slots);
-	for (const it of m.items) {
+	for (const it of m.items)
 		it.materials = m.materials.filter((x) => x.owner === it.id).map((x) => x.id);
-		const h = d.hides?.[it.id];
-		if (h !== undefined) h ? (it.hides = h.filter((slot) => slot !== it.slot)) : delete it.hides;
-	}
+	applyItemHides(m.items, d.hides);
 }
 
 /** B15: persist a base region split (splitBase + deriveMaterials ran on `m`): new cell blobs, then one atomic update of the
@@ -309,6 +332,8 @@ interface SlotSave {
 	keep?: Iterable<string>;
 	/** The saved outfits the view continues from: only the outfits it added, changed or removed since are written. */
 	presets?: readonly Preset[];
+	/** The item's hide rules at the view's last open or save. */
+	hides?: DressState['hides'];
 }
 
 /** The saved outfits after a save: the view's own changes since `base` (added, renamed, removed) over the saved list
@@ -333,14 +358,15 @@ export function mergePresetEdits(
 	return structuredClone(out);
 }
 /** Save. For IndexedDB projects: one atomic read-modify-write (db.update), so concurrent item writes are kept (R6 P1-5).
- *  Returns the slot definitions now saved, for the view to continue from. */
+ *  Returns the slot definitions, outfits and item hide rules now saved, for the view to continue from. */
 export async function saveDress(
 	id: string,
 	m: Manifest,
 	current: Outfit,
 	slotSave?: SlotSave
-): Promise<{ slots: Slot[]; presets: Preset[] }> {
+): Promise<Pick<DressState, 'slots' | 'presets' | 'hides'>> {
 	const d = structuredClone(dressOf(m, current));
+	const hides = slotSave?.hides ? hideEdits(slotSave.hides, d.hides) : d.hides;
 	const presetsOver = (theirs: readonly Preset[] | undefined) =>
 		slotSave?.presets && theirs ? mergePresetEdits(slotSave.presets, d.presets, theirs) : d.presets;
 	const merged = (theirs: readonly Slot[], items: readonly { slot: string }[]) =>
@@ -372,6 +398,10 @@ export async function saveDress(
 							: undefined
 					),
 					slots: merged(theirs, m.items),
+					hides:
+						slotSave?.hides && previous?.format === CURRENT_FORMAT
+							? { ...previous.hides, ...hides }
+							: hides,
 					mountSeatOffsets:
 						previous?.format === CURRENT_FORMAT ? previous.mountSeatOffsets : undefined
 				};
@@ -379,11 +409,13 @@ export async function saveDress(
 			[],
 			(previous) => archiveFixtureDress(key, previous)
 		);
-		return structuredClone({ slots: saved.slots, presets: saved.presets });
+		return structuredClone({
+			slots: saved.slots,
+			presets: saved.presets,
+			hides: { ...d.hides, ...saved.hides }
+		});
 	}
-	let saved: Slot[] = [];
-	let presets: Preset[] = [];
-	await db.update<ProjectRecord>('projects', id, (rec) => {
+	const saved = await db.update<ProjectRecord>('projects', id, (rec) => {
 		if (!rec?.manifest) throw new Error(`project ${id} vanished`);
 		const manifest = rec.manifest,
 			live = new Set(manifest.items.map((it) => it.id));
@@ -412,7 +444,14 @@ export async function saveDress(
 			merged(manifest.slots, manifest.items),
 			manifest.rig.directions
 		);
-		const cleaned = { ...d, materials, current, slots, presets: presetsOver(manifest.presets) };
+		const cleaned = {
+			...d,
+			hides,
+			materials,
+			current,
+			slots,
+			presets: presetsOver(manifest.presets)
+		};
 		const knownSlots = new Map(manifest.items.map((it) => [it.id, it.slot]));
 		for (const preset of [...cleaned.presets, ...(current ? [current] : [])]) {
 			reconcileItemSlots(preset.items, knownSlots);
@@ -421,9 +460,11 @@ export async function saveDress(
 		}
 		applyDress(manifest, cleaned);
 		rec.dress = { current };
-		saved = structuredClone(manifest.slots);
-		presets = structuredClone(manifest.presets);
 		return rec;
 	});
-	return { slots: saved, presets };
+	return structuredClone({
+		slots: saved.manifest!.slots,
+		presets: saved.manifest!.presets,
+		hides: itemHides(saved.manifest!.items)
+	});
 }

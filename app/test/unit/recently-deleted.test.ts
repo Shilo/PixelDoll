@@ -8,15 +8,18 @@ import {
 	draftCallIds,
 	listEntries,
 	pruneKeys,
-	readEntry,
+	readEntry
+} from '../../src/lib/store/recently-deleted.ts';
+import {
 	restoreCharacter,
 	restoreOutfitEntry,
 	restoreParts
-} from '../../src/lib/store/recently-deleted.ts';
+} from '../../src/lib/store/trash-recovery.ts';
 import { restoreRemoved, type DressedRecord } from '../../src/lib/store/project.ts';
 import { retainMoveMetadata, retainMoves, restoreMove } from '../../src/lib/rig/moves.ts';
 import { stableStringify } from '../../src/lib/image/hash.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
+import { pixeldollLibrary, syncedBody } from '../../src/lib/sync/pixeldoll.ts';
 import type { Preset, Sha256 } from '../../src/lib/store/manifest.ts';
 
 // IndexedDB is a browser API: this stand-in keeps the saved records and artwork the Trash restores read and write.
@@ -464,6 +467,45 @@ async function withHistory() {
 	saved.blobs.add(kept.slice(7));
 	return { record, shown };
 }
+
+test('a synced revival keeps its local receipts and drafts while applying the pulled character edit', async () => {
+	const record = await stored();
+	record.setupReceipt = 'local-receipt';
+	const draft = { draft: { rigId: record.id, spec: { id: 'hat' }, calls: [{ recId: 'paid' }] } };
+	const unrelated = {
+		draft: { rigId: 'rig-other', spec: { id: 'hat_2' }, calls: [{ recId: 'other-paid' }] }
+	};
+	const devDraft = { rigId: record.id, id: 'dev-draft' };
+	const trash = deletedEntry({
+		kind: 'character',
+		record,
+		name: record.manifest.name,
+		context: '',
+		scope: {},
+		drafts: [
+			{ list: 'gens', entry: draft },
+			{ list: 'drafts', entry: devDraft }
+		]
+	});
+	saved.projects.set(trash.id, trash);
+	saved.projects.set('studio-drafts', { id: 'studio-drafts', gens: [unrelated] });
+
+	const pulled = {
+		...record,
+		setupReceipt: 'remote-receipt',
+		manifest: { ...record.manifest, name: 'Cloud edit' }
+	};
+	expect(await pixeldollLibrary.apply(record.id, undefined, pulled, new Map())).toBe(true);
+	const revived = saved.projects.get(record.id) as StoredProject;
+	expect(syncedBody(revived)).toEqual(syncedBody(pulled));
+	expect(revived.setupReceipt).toBe('local-receipt');
+	expect(saved.projects.get('studio-drafts')).toEqual({
+		id: 'studio-drafts',
+		gens: [unrelated, { draft: { ...draft.draft, spec: { id: 'hat_2_2' } } }]
+	});
+	expect(saved.projects.get('m3-drafts')).toEqual({ id: 'm3-drafts', drafts: [devDraft] });
+	expect(saved.projects.has(trash.id)).toBe(false);
+});
 
 test('a deleted character restores without Undo history whose artwork is gone', async () => {
 	const { record } = await withHistory();

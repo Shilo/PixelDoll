@@ -12,7 +12,9 @@ import { CURRENT_FORMAT, supportedFormat, type Manifest } from '../store/manifes
 import type { StoredProject } from '../store/project.ts';
 import {
 	deletedEntry,
+	listEntries,
 	pruneKeys,
+	restoreDeletedDrafts,
 	RECENTLY_DELETED_PREFIX,
 	type RecentlyDeleted
 } from '../store/recently-deleted.ts';
@@ -129,24 +131,28 @@ export const pixeldollLibrary: Library = {
 						}
 						return;
 					}
-					// An edit can win against a deletion made here. Remove the stale character-level Trash entry
-					// together with restoring the live record, so the same work cannot be restored again as a copy.
-					for (const value of records) {
-						const entry = value as Partial<RecentlyDeleted> | undefined;
-						if (
-							entry?.kind === 'character' &&
-							entry.projectId === id &&
-							entry.id?.startsWith(RECENTLY_DELETED_PREFIX)
-						)
-							projects.delete(entry.id);
-					}
+					// When a pull revives a character, carry its local recovery data forward in the same
+					// transaction. Its shared data comes from the winning revision.
+					const revived = current
+						? []
+						: listEntries(records).filter(
+								(entry) => entry.kind === 'character' && entry.projectId === id
+							);
+					const local = current ?? revived[0]?.before;
 					const kept: Record<string, unknown> = {};
 					for (const field of LOCAL_FIELDS)
-						if (current?.[field] !== undefined) kept[field] = current[field];
-					projects.put(
-						{ ...syncedBody(next as StoredProject), ...kept, savedAt: new Date().toISOString() },
-						id
-					);
+						if (local?.[field] !== undefined) kept[field] = local[field];
+					const pulled = next as StoredProject;
+					if (revived.length) {
+						restoreDeletedDrafts(
+							projects,
+							records,
+							revived.flatMap((entry) => entry.drafts ?? []),
+							pulled.manifest.items
+						);
+						for (const entry of revived) projects.delete(entry.id);
+					}
+					projects.put({ ...syncedBody(pulled), ...kept, savedAt: new Date().toISOString() }, id);
 				},
 				blobs
 			);
