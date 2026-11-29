@@ -4305,7 +4305,7 @@ test('New item submits with Ctrl+Enter or Cmd+Enter without replacing plain Retu
 	await page.getByRole('button', { name: 'Copy the demo body', exact: true }).click();
 	const item = page.getByRole('dialog', { name: 'New item', exact: true });
 	await expect(
-		item.getByRole('status').filter({ hasText: 'Using Draw on standing views' })
+		item.getByRole('status').filter({ hasText: 'Using Close standing fit' })
 	).toBeVisible();
 	const prompt = item.getByRole('textbox', { name: 'What is it?', exact: true });
 	const make = item.getByRole('button', { name: /^Make/ });
@@ -5032,7 +5032,7 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await expect(model.menu.locator('[value="skeleton-v3"]')).toHaveAccessibleName(
 		/^Pose-guided motion, Skeleton V3, .*Recommended/
 	);
-	await expect(model.menu.locator('[value="v3"]')).toHaveAccessibleName(/^Simple actions, V3, /);
+	await expect(model.menu.locator('[value="v3"]')).toHaveAccessibleName(/^Short moves, V3, /);
 	const price = (await listed.locator('.row-price').textContent())!;
 	await listed.click();
 	await expect(model).toHaveAttribute('value', 'pixminimax');
@@ -8545,7 +8545,7 @@ test('a custom move replacement keeps its name and reviews eligible equipment an
 	);
 	await expect(replace).toBeEnabled();
 	const advanced = sheet.getByRole('button', { name: /^Advanced/ });
-	await expect(advanced).toContainText('Simple actions');
+	await expect(advanced).toContainText('Short moves');
 	await expect(sheet.getByText('Kept: 8 frames', { exact: true })).toBeVisible();
 	await expect(modelPicker(sheet)).not.toBeVisible();
 	await advanced.click();

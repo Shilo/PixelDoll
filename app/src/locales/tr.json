@@ -3847,103 +3847,103 @@
 			},
 			"pro": {
 				"label": "Belirli karakter tasarımları",
-				"detail": "Ayrıntılı açıklamaları veya bir eskizi her yönde izler.",
-				"con": "En pahalısıdır ve chibi tarzına kayar."
+				"detail": "Her görünümü yönlendirmek için ayrıntılı bir açıklama veya eskiz kullanır.",
+				"con": "Oranları biraz abartabilir."
 			},
 			"proFlash": {
-				"label": "Daha ucuz stil kontrolü",
-				"detail": "Pro’dan daha ucuza stilize bir ön görünüm çizer, ardından V3 onu döndürür.",
-				"con": "Yalnızca ön görünümü stilize eder ve chibi tarzına kayar."
+				"label": "Görselle yönlendirilen stil",
+				"detail": "Ön görünümü görselinize göre stilize eder, ardından diğer görünümleri oluşturur.",
+				"con": "Chibi tarzına kayar ve istemediğiniz ayrıntılar ekler."
 			},
 			"standard": {
-				"label": "Ucuz stilize sprite’lar",
-				"detail": "Daha az abartılı oranlara sahip basit, stilize sprite’lar.",
-				"con": "En az ayrıntılıdır ve vücut şekillerini sınırlar."
+				"label": "Basit sprite’lar",
+				"detail": "Daha düz gölgelendirmeyle ince, dik duran karakterler oluşturur.",
+				"con": "Vücut şekillerini sınırlar ve istenen ayrıntıları atlayabilir."
 			}
 		},
 		"move": {
 			"pixminimax": {
 				"label": "Karmaşık hareketler",
-				"detail": "Etkileyici saldırılar ve çok adımlı animasyonlar, 40 kareye kadar.",
-				"con": "Karakterin baktığı yönü değiştirebilir."
+				"detail": "Etkileyici saldırıları ve çok adımlı hareketleri canlandırır.",
+				"con": "Yürüyüşler neredeyse ilerlemeyebilir ve karakter beklenmedik şekilde dönebilir."
 			},
 			"skeletonV3": {
 				"label": "Pozla yönlendirilen hareket",
 				"detail": "Hazır veya içe aktarılmış pozlar dahil bir poz dizisini izler.",
-				"con": "Özel hareket için ek bir işleme gerekir."
+				"con": "Tutulan ekipman kayabilir ve şeklini kaybedebilir."
 			},
 			"v3": {
-				"label": "Basit hareketler",
-				"detail": "Açıklamadan düşük maliyetle kısa animasyonlar.",
-				"con": "Duman benzeri istenmeyen izler ekleyebilir."
+				"label": "Kısa animasyonlar",
+				"detail": "Yazılı bir açıklamadan animasyon oluşturur.",
+				"con": "Renkleri kaydırabilir ve istenmeyen izler ekleyebilir."
 			}
 		},
 		"state": {
 			"pro": {
-				"label": "Belirli poz değişiklikleri",
-				"detail": "Ayrıntılı talimatları tüm görünümlerde izler, bir görselle de çalışır.",
-				"con": "İstek başına en pahalısıdır."
+				"label": "Tutarlı poz değişiklikleri",
+				"detail": "Pozu tüm görünümlerde aynı tutar ve yönlendirme için bir görsel eklemenize olanak tanır.",
+				"con": "Tutulan ekipmanı düşürebilir ve oturma pozlarının anlaşılmasını zorlaştırabilir."
 			},
 			"proFlash": {
-				"label": "Daha ucuz poz düzenleme",
-				"detail": "Pozları bir açıklama veya görselden daha ucuza düzenler.",
-				"con": "Pozdaki ayrıntıları kaçırabilir."
+				"label": "Temiz poz düzenleme",
+				"detail": "Bir açıklama veya görselden net pozlar oluşturur.",
+				"con": "Tutulan ekipman yönler arasında farklılık gösterebilir."
 			},
 			"pixen": {
-				"label": "Basit poz düzenleme",
-				"detail": "Basit bir poz değişikliğini en düşük fiyata dener.",
-				"con": "Talimatlarınızdaki ayrıntıları kaçırabilir."
+				"label": "Kaba poz taslakları",
+				"detail": "Bir açıklamadan yeni bir poz dener.",
+				"con": "Karakterin görünümünü ve baktığı yönü değiştirebilir."
 			}
 		},
 		"look": {
 			"pro": {
 				"label": "En doğru görünüm değişikliği",
-				"detail": "Ayrıntılı değişiklikleri izler ve yanında bir görsel de kullanabilir.",
-				"con": "İstek başına en pahalısıdır."
+				"detail": "Orijinal gölgelendirme stilini korur ve yönlendirme için bir görsel eklemenize olanak tanır.",
+				"con": "Orijinal tasarımın bazı kısımlarını atlayabilir."
 			},
 			"proFlash": {
-				"label": "Daha ucuz görünüm değişikliği",
-				"detail": "Görünümü bir açıklamadan daha ucuza yeniden düzenler.",
-				"con": "Yalnızca metinle çalışır."
+				"label": "Belirgin görünüm değişikliği",
+				"detail": "Tarif ettiğiniz görünüme belirgin parlamalar ve süslemeler ekler.",
+				"con": "Yalnızca metin kullanır ve istemediğiniz ayrıntılar ekleyebilir."
 			},
 			"pixen": {
-				"label": "En ucuz taslak",
-				"detail": "Basit yeni bir görünümü en düşük fiyata dener.",
-				"con": "Talimatlarınızdaki ayrıntıları kaçırabilir."
+				"label": "Kaba görünüm taslakları",
+				"detail": "Bir açıklamadan yeni bir görünüm dener.",
+				"con": "Gölgelendirmeyi düzleştirebilir ve ayrıntıları atlayabilir."
 			}
 		},
 		"item": {
 			"auto": {
 				"label": "Benim için seç",
-				"detail": "Bu eşyaya ve karaktere uygun yerleştirme yöntemini seçer.",
+				"detail": "Karakterin pozlarına ve eşya ayarlarına göre bir yerleştirme yöntemi seçer.",
 				"con": "Yerleştirme üzerinde daha az kontrol sağlar."
 			},
 			"skel": {
-				"label": "Her animasyonda kullan",
-				"detail": "Tasarımı ayakta duruş görünümlerine bir kez çizer, ardından her animasyon için poz verir.",
-				"con": "Ekipman biraz kayık durabilir."
+				"label": "Eşya tasarımını yeniden kullan",
+				"detail": "Ayakta duruş tasarımını bir kez çizer, böylece sonraki animasyonlarda yeniden kullanılabilir.",
+				"con": "Ekipman yerinden kayabilir ve boşluklar bırakabilir."
 			},
 			"anchor": {
-				"label": "Duruş görünümlerine çiz",
-				"detail": "Tam oturması için doğrudan ayakta duruş görünümlerine çizer.",
-				"con": "Sonraki animasyonlar genellikle daha pahalıya gelir."
+				"label": "Duruşta tam oturma",
+				"detail": "Ekipmanı doğrudan karakterin ayakta duruş pozlarına çizer.",
+				"con": "Ekipman her animasyonda biraz farklı görünebilir."
 			}
 		},
 		"itemMove": {
 			"anchor": {
 				"label": "En doğru uyum",
-				"detail": "Ekipmanı doğrudan animasyonun kendi karelerine çizer.",
-				"con": "Genellikle daha pahalıdır."
+				"detail": "Ekipmanı doğrudan bu animasyonun pozlarına çizer.",
+				"con": "Ekipman renkleri hareket sırasında biraz değişebilir."
 			},
 			"skeleton": {
-				"label": "Daha ucuz uyum",
-				"detail": "Mevcut eşya tasarımına karakterin hareketiyle poz verir.",
-				"con": "Ekipman biraz kayık durabilir."
+				"label": "Eşya tasarımını yeniden kullan",
+				"detail": "Mevcut eşya tasarımını karakterle birlikte hareket ettirir.",
+				"con": "Ekipman yerinden kayabilir ve boşluklar bırakabilir."
 			},
 			"sheet": {
-				"label": "Tek sayfada uyum",
-				"detail": "Maliyetten tasarruf için giyilen ekipmanı tüm görünümler için tek sayfaya çizer.",
-				"con": "Yalnızca 4 yönlü, 80 ile 128 px arası karakterler."
+				"label": "Görünümleri birlikte uydur",
+				"detail": "Giyilen ekipmanı tüm yönler için tek seferde çizer.",
+				"con": "Yalnızca bazı giyilen ekipmanlarla ve karakter boyutlarıyla çalışır."
 			}
 		},
 		"keptFrames": "Saklanan kare sayısıyla eşleşemez: {count}.",

@@ -3743,103 +3743,103 @@
 			},
 			"pro": {
 				"label": "Desain karakter spesifik",
-				"detail": "Mengikuti deskripsi detail atau sketsa di setiap arah.",
-				"con": "Paling mahal dan cenderung bergaya chibi."
+				"detail": "Memakai deskripsi detail atau sketsa untuk memandu setiap tampilan.",
+				"con": "Bisa sedikit melebih-lebihkan proporsi."
 			},
 			"proFlash": {
-				"label": "Kontrol gaya lebih murah",
-				"detail": "Menggambar tampilan depan bergaya dengan biaya lebih rendah dari Pro, lalu V3 memutarnya.",
-				"con": "Hanya menata gaya tampilan depan dan cenderung bergaya chibi."
+				"label": "Gaya berpanduan gambar",
+				"detail": "Menata gaya tampilan depan dari gambar Anda, lalu membuat tampilan lainnya.",
+				"con": "Cenderung bergaya chibi dan menambahkan detail yang tidak Anda minta."
 			},
 			"standard": {
-				"label": "Sprite bergaya hemat",
-				"detail": "Sprite sederhana bergaya khas dengan proporsi yang tidak terlalu dilebih-lebihkan.",
-				"con": "Paling sedikit detail dan membatasi bentuk tubuh."
+				"label": "Sprite sederhana",
+				"detail": "Membuat karakter ramping dan tegak dengan bayangan lebih datar.",
+				"con": "Membatasi bentuk tubuh dan bisa melewatkan detail yang diminta."
 			}
 		},
 		"move": {
 			"pixminimax": {
 				"label": "Aksi kompleks",
-				"detail": "Serangan ekspresif dan animasi multilangkah, hingga 40 frame.",
-				"con": "Bisa mengubah arah hadap karakter."
+				"detail": "Menganimasikan serangan ekspresif dan aksi multilangkah.",
+				"con": "Animasi jalan bisa nyaris tidak bergerak dan karakter bisa berbalik tanpa terduga."
 			},
 			"skeletonV3": {
 				"label": "Gerakan berpanduan pose",
 				"detail": "Mengikuti urutan pose, termasuk pose preset atau hasil impor.",
-				"con": "Gerakan kustom perlu render tambahan."
+				"con": "Perlengkapan yang dipegang bisa bergeser dan kehilangan bentuknya."
 			},
 			"v3": {
-				"label": "Aksi sederhana",
-				"detail": "Animasi pendek dari deskripsi dengan biaya rendah.",
-				"con": "Bisa menambahkan bercak liar mirip asap."
+				"label": "Animasi pendek",
+				"detail": "Membuat animasi dari deskripsi tertulis.",
+				"con": "Bisa menggeser warna dan menambahkan bercak liar."
 			}
 		},
 		"state": {
 			"pro": {
-				"label": "Perubahan pose spesifik",
-				"detail": "Mengikuti instruksi detail di semua tampilan, juga dengan gambar.",
-				"con": "Paling mahal per permintaan."
+				"label": "Perubahan pose konsisten",
+				"detail": "Menjaga pose tetap sama di semua tampilan, dan Anda bisa menambahkan gambar sebagai panduan.",
+				"con": "Bisa menghilangkan perlengkapan yang dipegang dan membuat pose duduk sulit dikenali."
 			},
 			"proFlash": {
-				"label": "Edit pose lebih murah",
-				"detail": "Mengedit pose dari deskripsi atau gambar dengan biaya lebih rendah.",
-				"con": "Bisa melewatkan detail pada pose."
+				"label": "Edit pose rapi",
+				"detail": "Membuat pose yang jelas dari deskripsi atau gambar.",
+				"con": "Perlengkapan yang dipegang bisa berbeda antar-arah."
 			},
 			"pixen": {
-				"label": "Edit pose sederhana",
-				"detail": "Mencoba perubahan pose sederhana dengan harga terendah.",
-				"con": "Bisa melewatkan detail dalam instruksi Anda."
+				"label": "Draf pose kasar",
+				"detail": "Mencoba pose baru dari deskripsi.",
+				"con": "Bisa mengubah tampilan dan arah hadap karakter."
 			}
 		},
 		"look": {
 			"pro": {
 				"label": "Ubah tampilan paling akurat",
-				"detail": "Mengikuti perubahan detail dan bisa memakai gambar sebagai pendamping.",
-				"con": "Paling mahal per permintaan."
+				"detail": "Mempertahankan gaya bayangan asli, dan Anda bisa menambahkan gambar sebagai panduan.",
+				"con": "Bisa menghilangkan sebagian desain asli."
 			},
 			"proFlash": {
-				"label": "Ubah tampilan lebih murah",
-				"detail": "Mengubah tampilan dari deskripsi dengan biaya lebih rendah.",
-				"con": "Hanya bekerja dari teks."
+				"label": "Ubah tampilan mencolok",
+				"detail": "Menambahkan sorotan dan hiasan mencolok pada tampilan yang Anda jelaskan.",
+				"con": "Hanya memakai teks dan bisa menambahkan detail yang tidak Anda minta."
 			},
 			"pixen": {
-				"label": "Draf termurah",
-				"detail": "Mencoba tampilan baru yang sederhana dengan harga terendah.",
-				"con": "Bisa melewatkan detail dalam instruksi Anda."
+				"label": "Draf tampilan kasar",
+				"detail": "Mencoba tampilan baru dari deskripsi.",
+				"con": "Bisa meratakan bayangan dan menghilangkan detail."
 			}
 		},
 		"item": {
 			"auto": {
 				"label": "Pilihkan untuk saya",
-				"detail": "Memilih metode penyesuaian yang cocok untuk item dan karakter ini.",
+				"detail": "Memilih metode penyesuaian berdasarkan pose karakter dan pengaturan item.",
 				"con": "Kontrol Anda atas penyesuaian lebih sedikit."
 			},
 			"skel": {
-				"label": "Pakai di setiap animasi",
-				"detail": "Menggambar desain sekali pada tampilan berdiri, lalu memberinya pose untuk setiap animasi.",
-				"con": "Perlengkapan bisa sedikit bergeser dari tempatnya."
+				"label": "Pakai ulang desain item",
+				"detail": "Menggambar desain berdiri sekali agar bisa dipakai ulang di animasi berikutnya.",
+				"con": "Perlengkapan bisa bergeser dari tempatnya dan meninggalkan celah."
 			},
 			"anchor": {
-				"label": "Gambar di tampilan berdiri",
-				"detail": "Menggambar langsung pada tampilan berdiri agar pas.",
-				"con": "Animasi berikutnya biasanya lebih mahal."
+				"label": "Pas saat berdiri",
+				"detail": "Menggambar perlengkapan langsung pada pose berdiri karakter.",
+				"con": "Perlengkapan bisa terlihat sedikit berbeda di setiap animasi."
 			}
 		},
 		"itemMove": {
 			"anchor": {
 				"label": "Penyesuaian paling akurat",
-				"detail": "Menggambar perlengkapan langsung pada frame animasi itu sendiri.",
-				"con": "Biasanya lebih mahal."
+				"detail": "Menggambar perlengkapan langsung pada pose animasi ini.",
+				"con": "Warna perlengkapan bisa sedikit berubah saat bergerak."
 			},
 			"skeleton": {
-				"label": "Penyesuaian lebih murah",
-				"detail": "Memberi pose pada desain item yang ada mengikuti gerakan karakter.",
-				"con": "Perlengkapan bisa sedikit bergeser dari tempatnya."
+				"label": "Pakai ulang desain item",
+				"detail": "Menggerakkan desain item yang ada bersama karakter.",
+				"con": "Perlengkapan bisa bergeser dari tempatnya dan meninggalkan celah."
 			},
 			"sheet": {
-				"label": "Penyesuaian satu lembar",
-				"detail": "Menggambar perlengkapan yang dikenakan untuk semua tampilan dalam satu lembar agar hemat.",
-				"con": "Hanya karakter 4 arah, 80 hingga 128 px."
+				"label": "Sesuaikan tampilan sekaligus",
+				"detail": "Menggambar perlengkapan yang dikenakan untuk semua arah sekaligus.",
+				"con": "Hanya berfungsi untuk sebagian perlengkapan yang dikenakan dan ukuran karakter."
 			}
 		},
 		"keptFrames": "Tidak cocok dengan {count} frame yang dipertahankan.",

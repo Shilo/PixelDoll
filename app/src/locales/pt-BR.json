@@ -3856,103 +3856,103 @@
 			},
 			"pro": {
 				"label": "Designs específicos",
-				"detail": "Segue descrições detalhadas ou um esboço em todas as direções.",
-				"con": "É o mais caro e tende ao estilo chibi."
+				"detail": "Usa uma descrição detalhada ou um esboço para guiar cada vista.",
+				"con": "Pode exagerar um pouco as proporções."
 			},
 			"proFlash": {
-				"label": "Controle de estilo mais barato",
-				"detail": "Desenha uma vista frontal estilizada por menos que o Pro, e o V3 a gira.",
-				"con": "Só estiliza a vista frontal e tende ao estilo chibi."
+				"label": "Estilo guiado por imagem",
+				"detail": "Estiliza a vista frontal a partir da sua imagem e depois cria as outras vistas.",
+				"con": "Tende ao estilo chibi e adiciona detalhes que você não pediu."
 			},
 			"standard": {
-				"label": "Sprites estilizados econômicos",
-				"detail": "Sprites simples e estilizados, com proporções menos exageradas.",
-				"con": "É o menos detalhado e limita os formatos de corpo."
+				"label": "Sprites simples",
+				"detail": "Cria personagens magros e eretos com sombreamento mais plano.",
+				"con": "Limita os formatos de corpo e pode deixar de fora detalhes pedidos."
 			}
 		},
 		"move": {
 			"pixminimax": {
 				"label": "Ações complexas",
-				"detail": "Ataques expressivos e animações em várias etapas, com até 40 quadros.",
-				"con": "Pode mudar a direção para onde o personagem olha."
+				"detail": "Anima ataques expressivos e ações em várias etapas.",
+				"con": "Caminhadas podem mal sair do lugar e o personagem pode virar de forma inesperada."
 			},
 			"skeletonV3": {
 				"label": "Movimento guiado por poses",
 				"detail": "Segue uma sequência de poses, incluindo poses predefinidas ou importadas.",
-				"con": "Movimentos personalizados precisam de uma renderização extra."
+				"con": "O equipamento segurado pode se deslocar e perder a forma."
 			},
 			"v3": {
-				"label": "Ações simples",
-				"detail": "Animações curtas a partir de uma descrição, com custo baixo.",
-				"con": "Pode adicionar marcas soltas parecidas com fumaça."
+				"label": "Animações curtas",
+				"detail": "Cria uma animação a partir de uma descrição escrita.",
+				"con": "Pode alterar as cores e adicionar marcas soltas."
 			}
 		},
 		"state": {
 			"pro": {
-				"label": "Mudanças de pose precisas",
-				"detail": "Segue instruções detalhadas em todas as vistas, também com uma imagem.",
-				"con": "É o mais caro por solicitação."
+				"label": "Mudanças de pose consistentes",
+				"detail": "Mantém a mesma pose em todas as vistas e permite adicionar uma imagem como guia.",
+				"con": "Pode perder o equipamento segurado e deixar poses sentadas difíceis de entender."
 			},
 			"proFlash": {
-				"label": "Edição de pose mais barata",
-				"detail": "Edita poses a partir de uma descrição ou imagem por menos.",
-				"con": "Pode perder detalhes da pose."
+				"label": "Edição de pose limpa",
+				"detail": "Cria poses claras a partir de uma descrição ou imagem.",
+				"con": "O equipamento segurado pode variar entre direções."
 			},
 			"pixen": {
-				"label": "Edição de pose simples",
-				"detail": "Tenta uma mudança de pose simples pelo menor preço.",
-				"con": "Pode perder detalhes das suas instruções."
+				"label": "Rascunhos de pose aproximados",
+				"detail": "Tenta uma pose nova a partir de uma descrição.",
+				"con": "Pode mudar o visual do personagem e a direção para onde ele olha."
 			}
 		},
 		"look": {
 			"pro": {
 				"label": "Mudança de visual mais fiel",
-				"detail": "Segue mudanças detalhadas e pode usar uma imagem junto.",
-				"con": "É o mais caro por solicitação."
+				"detail": "Mantém o estilo de sombreamento original e permite adicionar uma imagem como guia.",
+				"con": "Pode perder partes do design original."
 			},
 			"proFlash": {
-				"label": "Mudança de visual mais barata",
-				"detail": "Refaz o visual a partir de uma descrição por menos.",
-				"con": "Funciona só com texto."
+				"label": "Mudança de visual marcante",
+				"detail": "Adiciona brilhos e acabamentos marcantes ao visual que você descreve.",
+				"con": "Usa só texto e pode adicionar detalhes que você não pediu."
 			},
 			"pixen": {
-				"label": "Rascunho mais barato",
-				"detail": "Tenta um visual novo e simples pelo menor preço.",
-				"con": "Pode perder detalhes das suas instruções."
+				"label": "Rascunhos de visual aproximados",
+				"detail": "Tenta um visual novo a partir de uma descrição.",
+				"con": "Pode achatar o sombreamento e perder detalhes."
 			}
 		},
 		"item": {
 			"auto": {
 				"label": "Escolher para mim",
-				"detail": "Escolhe o método de ajuste mais adequado para este item e personagem.",
+				"detail": "Escolhe um método de ajuste com base nas poses do personagem e na configuração do item.",
 				"con": "Dá a você menos controle sobre o ajuste."
 			},
 			"skel": {
-				"label": "Usar em toda animação",
-				"detail": "Desenha o design uma vez nas vistas em pé e depois o posa para cada animação.",
-				"con": "O equipamento pode ficar um pouco fora do lugar."
+				"label": "Reutilizar o design do item",
+				"detail": "Desenha o design em pé uma vez para reutilizá-lo nas animações seguintes.",
+				"con": "O equipamento pode sair do lugar e deixar lacunas."
 			},
 			"anchor": {
-				"label": "Desenhar nas vistas em pé",
-				"detail": "Desenha direto nas vistas em pé para um ajuste preciso.",
-				"con": "Animações posteriores costumam custar mais."
+				"label": "Ajuste preciso em pé",
+				"detail": "Desenha o equipamento direto nas poses em pé do personagem.",
+				"con": "O equipamento pode parecer um pouco diferente em cada animação."
 			}
 		},
 		"itemMove": {
 			"anchor": {
 				"label": "Ajuste mais preciso",
-				"detail": "Desenha o equipamento direto nos quadros da própria animação.",
-				"con": "Costuma custar mais."
+				"detail": "Desenha o equipamento direto nas poses desta animação.",
+				"con": "As cores do equipamento podem mudar um pouco em movimento."
 			},
 			"skeleton": {
-				"label": "Ajuste mais barato",
-				"detail": "Posa o design existente do item com o movimento do personagem.",
-				"con": "O equipamento pode ficar um pouco fora do lugar."
+				"label": "Reutilizar o design do item",
+				"detail": "Move o design existente do item junto com o personagem.",
+				"con": "O equipamento pode sair do lugar e deixar lacunas."
 			},
 			"sheet": {
-				"label": "Ajuste em uma folha",
-				"detail": "Desenha o equipamento vestido de todas as vistas em uma folha para economizar.",
-				"con": "Só personagens de 4 direções, de 80 a 128 px."
+				"label": "Ajustar as vistas juntas",
+				"detail": "Desenha o equipamento vestido para todas as direções de uma vez.",
+				"con": "Funciona só com alguns equipamentos vestidos e tamanhos de personagem."
 			}
 		},
 		"keptFrames": "Incompatível com os {count} quadros mantidos.",

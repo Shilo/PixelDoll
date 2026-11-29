@@ -3847,103 +3847,103 @@
 			},
 			"pro": {
 				"label": "Diseños específicos",
-				"detail": "Sigue descripciones detalladas o un boceto en todas las direcciones.",
-				"con": "Es el más caro y tiende al estilo chibi."
+				"detail": "Usa una descripción detallada o un boceto para guiar cada vista.",
+				"con": "Puede exagerar un poco las proporciones."
 			},
 			"proFlash": {
-				"label": "Control de estilo económico",
-				"detail": "Dibuja una vista frontal estilizada por menos que Pro y luego V3 la gira.",
-				"con": "Solo estiliza la vista frontal y tiende al estilo chibi."
+				"label": "Estilo guiado por imagen",
+				"detail": "Estiliza la vista frontal a partir de tu imagen y luego crea las demás vistas.",
+				"con": "Tiende al estilo chibi y añade detalles que no pediste."
 			},
 			"standard": {
-				"label": "Sprites estilizados económicos",
-				"detail": "Sprites simples y estilizados con proporciones menos exageradas.",
-				"con": "Es el menos detallado y limita las formas del cuerpo."
+				"label": "Sprites simples",
+				"detail": "Crea personajes delgados y erguidos con un sombreado más plano.",
+				"con": "Limita las formas del cuerpo y puede omitir detalles que pediste."
 			}
 		},
 		"move": {
 			"pixminimax": {
 				"label": "Acciones complejas",
-				"detail": "Ataques expresivos y animaciones de varios pasos, de hasta 40 fotogramas.",
-				"con": "Puede cambiar hacia dónde mira el personaje."
+				"detail": "Anima ataques expresivos y acciones de varios pasos.",
+				"con": "Al caminar apenas avanza y el personaje puede girar de forma inesperada."
 			},
 			"skeletonV3": {
 				"label": "Movimiento guiado por poses",
 				"detail": "Sigue una secuencia de poses, incluidas poses predefinidas o importadas.",
-				"con": "El movimiento personalizado necesita un renderizado extra."
+				"con": "El equipo sostenido puede desplazarse y perder su forma."
 			},
 			"v3": {
-				"label": "Acciones simples",
-				"detail": "Animaciones cortas a partir de una descripción, a bajo costo.",
-				"con": "Puede añadir marcas sueltas parecidas a humo."
+				"label": "Animaciones cortas",
+				"detail": "Crea una animación a partir de una descripción escrita.",
+				"con": "Puede alterar los colores y añadir marcas sueltas."
 			}
 		},
 		"state": {
 			"pro": {
-				"label": "Cambios de pose precisos",
-				"detail": "Sigue instrucciones detalladas en todas las vistas, también con una imagen.",
-				"con": "Es el más caro por solicitud."
+				"label": "Cambios de pose coherentes",
+				"detail": "Mantiene la misma pose en todas las vistas y te permite añadir una imagen como guía.",
+				"con": "Puede quitar el equipo sostenido y dificultar la lectura de las poses sentadas."
 			},
 			"proFlash": {
-				"label": "Edición de pose económica",
-				"detail": "Edita poses a partir de una descripción o una imagen por menos.",
-				"con": "Puede pasar por alto detalles de la pose."
+				"label": "Edición de pose limpia",
+				"detail": "Crea poses claras a partir de una descripción o una imagen.",
+				"con": "El equipo sostenido puede variar entre direcciones."
 			},
 			"pixen": {
-				"label": "Edición de pose simple",
-				"detail": "Intenta un cambio de pose simple al precio más bajo.",
-				"con": "Puede pasar por alto detalles de tus instrucciones."
+				"label": "Borradores de pose aproximados",
+				"detail": "Intenta una pose nueva a partir de una descripción.",
+				"con": "Puede cambiar el aspecto del personaje y hacia dónde mira."
 			}
 		},
 		"look": {
 			"pro": {
 				"label": "Cambio de aspecto más fiel",
-				"detail": "Sigue cambios detallados y puede usar una imagen junto con ellos.",
-				"con": "Es el más caro por solicitud."
+				"detail": "Conserva el estilo de sombreado original y te permite añadir una imagen como guía.",
+				"con": "Puede omitir partes del diseño original."
 			},
 			"proFlash": {
-				"label": "Cambio de aspecto económico",
-				"detail": "Rehace el aspecto a partir de una descripción por menos.",
-				"con": "Solo funciona con texto."
+				"label": "Cambio de aspecto llamativo",
+				"detail": "Añade brillos y adornos llamativos al aspecto que describes.",
+				"con": "Solo usa texto y puede añadir detalles que no pediste."
 			},
 			"pixen": {
-				"label": "Borrador más económico",
-				"detail": "Intenta un aspecto nuevo y simple al precio más bajo.",
-				"con": "Puede pasar por alto detalles de tus instrucciones."
+				"label": "Borradores de aspecto aproximados",
+				"detail": "Intenta un aspecto nuevo a partir de una descripción.",
+				"con": "Puede aplanar el sombreado y omitir detalles."
 			}
 		},
 		"item": {
 			"auto": {
 				"label": "Elegir por mí",
-				"detail": "Elige el método de ajuste que mejor va con este objeto y personaje.",
+				"detail": "Elige un método de ajuste según las poses del personaje y la configuración del objeto.",
 				"con": "Te da menos control sobre el ajuste."
 			},
 			"skel": {
-				"label": "Usar en cada animación",
-				"detail": "Dibuja el diseño una vez en las vistas de pie y luego lo posa en cada animación.",
-				"con": "El equipo puede quedar un poco desplazado."
+				"label": "Reutilizar el diseño del objeto",
+				"detail": "Dibuja el diseño de pie una vez para reutilizarlo en animaciones posteriores.",
+				"con": "El equipo puede desplazarse y dejar huecos."
 			},
 			"anchor": {
-				"label": "Dibujar en vistas de pie",
-				"detail": "Dibuja directamente en las vistas de pie para un ajuste preciso.",
-				"con": "Las animaciones posteriores suelen costar más."
+				"label": "Ajuste preciso de pie",
+				"detail": "Dibuja el equipo directamente sobre las poses de pie del personaje.",
+				"con": "El equipo puede verse algo distinto en cada animación."
 			}
 		},
 		"itemMove": {
 			"anchor": {
 				"label": "Ajuste más preciso",
-				"detail": "Dibuja el equipo directamente en los fotogramas de la animación.",
-				"con": "Suele costar más."
+				"detail": "Dibuja el equipo directamente sobre las poses de esta animación.",
+				"con": "Los colores del equipo pueden cambiar un poco en movimiento."
 			},
 			"skeleton": {
-				"label": "Ajuste más económico",
-				"detail": "Posa el diseño existente del objeto con el movimiento del personaje.",
-				"con": "El equipo puede quedar un poco desplazado."
+				"label": "Reutilizar el diseño del objeto",
+				"detail": "Mueve el diseño existente del objeto junto con el personaje.",
+				"con": "El equipo puede desplazarse y dejar huecos."
 			},
 			"sheet": {
-				"label": "Ajuste en una hoja",
-				"detail": "Dibuja el equipo puesto de todas las vistas en una sola hoja para ahorrar.",
-				"con": "Solo personajes de 4 direcciones, de 80 a 128 px."
+				"label": "Ajustar las vistas juntas",
+				"detail": "Dibuja el equipo puesto para todas las direcciones a la vez.",
+				"con": "Solo funciona con algunos equipos puestos y tamaños de personaje."
 			}
 		},
 		"keptFrames": "No es compatible con los {count} fotogramas conservados.",

@@ -3847,103 +3847,103 @@
 			},
 			"pro": {
 				"label": "Genaue Figurendesigns",
-				"detail": "Folgt detaillierten Beschreibungen oder einer Skizze in jeder Blickrichtung.",
-				"con": "Kostet am meisten und neigt zum Chibi-Stil."
+				"detail": "Nutzt eine detaillierte Beschreibung oder Skizze als Vorlage für jede Ansicht.",
+				"con": "Kann Proportionen leicht übertreiben."
 			},
 			"proFlash": {
-				"label": "Günstigere Stilkontrolle",
-				"detail": "Zeichnet eine Vorderansicht im gewünschten Stil günstiger als Pro, dann dreht V3 sie.",
-				"con": "Stilisiert nur die Vorderansicht und neigt zum Chibi-Stil."
+				"label": "Bildgeführter Stil",
+				"detail": "Gestaltet die Vorderansicht nach deinem Bild und erstellt dann die anderen Ansichten.",
+				"con": "Neigt zum Chibi-Stil und fügt Details hinzu, die du nicht wolltest."
 			},
 			"standard": {
-				"label": "Günstige stilisierte Sprites",
-				"detail": "Einfache, stilisierte Sprites mit weniger übertriebenen Proportionen.",
-				"con": "Am wenigsten detailliert und schränkt Körperformen ein."
+				"label": "Einfache Sprites",
+				"detail": "Erstellt schlanke, aufrechte Figuren mit flacherer Schattierung.",
+				"con": "Schränkt Körperformen ein und kann gewünschte Details auslassen."
 			}
 		},
 		"move": {
 			"pixminimax": {
 				"label": "Komplexe Aktionen",
-				"detail": "Ausdrucksstarke Angriffe und mehrstufige Animationen mit bis zu 40 Frames.",
-				"con": "Kann die Blickrichtung der Figur ändern."
+				"detail": "Animiert ausdrucksstarke Angriffe und mehrstufige Aktionen.",
+				"con": "Gehanimationen kommen kaum voran, und die Figur kann sich unerwartet drehen."
 			},
 			"skeletonV3": {
 				"label": "Posengeführte Bewegung",
 				"detail": "Folgt einer Posenfolge, auch mit vorgegebenen oder importierten Posen.",
-				"con": "Eigene Bewegungen brauchen einen zusätzlichen Rendervorgang."
+				"con": "Gehaltene Ausrüstung kann verrutschen und ihre Form verlieren."
 			},
 			"v3": {
-				"label": "Einfache Aktionen",
-				"detail": "Kurze Animationen aus einer Beschreibung zu geringen Kosten.",
-				"con": "Kann vereinzelte rauchartige Flecken hinzufügen."
+				"label": "Kurze Animationen",
+				"detail": "Erstellt eine Animation aus einer schriftlichen Beschreibung.",
+				"con": "Kann Farben verfälschen und vereinzelte Flecken hinzufügen."
 			}
 		},
 		"state": {
 			"pro": {
-				"label": "Genaue Posenänderungen",
-				"detail": "Folgt detaillierten Anweisungen über alle Ansichten, auch mit einem Bild.",
-				"con": "Kostet pro Anfrage am meisten."
+				"label": "Einheitliche Posenänderungen",
+				"detail": "Hält die Pose in allen Ansichten gleich, und du kannst ein Bild als Vorlage hinzufügen.",
+				"con": "Kann gehaltene Ausrüstung weglassen und sitzende Posen schwer erkennbar machen."
 			},
 			"proFlash": {
-				"label": "Günstigere Posenbearbeitung",
-				"detail": "Bearbeitet Posen günstiger anhand einer Beschreibung oder eines Bildes.",
-				"con": "Kann Details der Pose übersehen."
+				"label": "Saubere Posenbearbeitung",
+				"detail": "Erstellt klare Posen aus einer Beschreibung oder einem Bild.",
+				"con": "Gehaltene Ausrüstung kann je nach Blickrichtung abweichen."
 			},
 			"pixen": {
-				"label": "Einfache Posenbearbeitung",
-				"detail": "Versucht eine einfache Posenänderung zum niedrigsten Preis.",
-				"con": "Kann Details deiner Anweisungen übersehen."
+				"label": "Grobe Posenentwürfe",
+				"detail": "Versucht eine neue Pose anhand einer Beschreibung.",
+				"con": "Kann Aussehen und Blickrichtung der Figur ändern."
 			}
 		},
 		"look": {
 			"pro": {
 				"label": "Genaueste Umgestaltung",
-				"detail": "Folgt detaillierten Änderungen und kann zusätzlich ein Bild verwenden.",
-				"con": "Kostet pro Anfrage am meisten."
+				"detail": "Behält den ursprünglichen Schattierungsstil bei, und du kannst ein Bild als Vorlage hinzufügen.",
+				"con": "Kann Teile des ursprünglichen Designs weglassen."
 			},
 			"proFlash": {
-				"label": "Günstigere Umgestaltung",
-				"detail": "Gestaltet das Aussehen günstiger anhand einer Beschreibung um.",
-				"con": "Funktioniert nur mit Text."
+				"label": "Kräftige Umgestaltung",
+				"detail": "Fügt dem beschriebenen Aussehen kräftige Glanzlichter und Verzierungen hinzu.",
+				"con": "Nutzt nur Text und kann Details hinzufügen, die du nicht wolltest."
 			},
 			"pixen": {
-				"label": "Günstigster Entwurf",
-				"detail": "Versucht ein einfaches neues Aussehen zum niedrigsten Preis.",
-				"con": "Kann Details deiner Anweisungen übersehen."
+				"label": "Grobe Aussehensentwürfe",
+				"detail": "Versucht ein neues Aussehen anhand einer Beschreibung.",
+				"con": "Kann Schattierungen abflachen und Details weglassen."
 			}
 		},
 		"item": {
 			"auto": {
 				"label": "Automatisch wählen",
-				"detail": "Wählt die Anpassungsmethode, die zu diesem Gegenstand und dieser Figur passt.",
+				"detail": "Wählt eine Anpassungsmethode anhand der Posen der Figur und der Einrichtung des Gegenstands.",
 				"con": "Du hast weniger Kontrolle über die Anpassung."
 			},
 			"skel": {
-				"label": "Für jede Animation nutzen",
-				"detail": "Zeichnet das Design einmal auf die Standansichten und posiert es dann für jede Animation.",
-				"con": "Ausrüstung kann leicht verrutscht sitzen."
+				"label": "Design des Gegenstands wiederverwenden",
+				"detail": "Zeichnet das Design im Stand einmal, damit spätere Animationen es wiederverwenden können.",
+				"con": "Ausrüstung kann verrutschen und Lücken lassen."
 			},
 			"anchor": {
-				"label": "Auf Standansichten zeichnen",
-				"detail": "Zeichnet direkt auf die Standansichten, damit alles genau sitzt.",
-				"con": "Spätere Animationen kosten meist mehr."
+				"label": "Genaue Passform im Stand",
+				"detail": "Zeichnet Ausrüstung direkt auf die Standposen der Figur.",
+				"con": "Ausrüstung kann in jeder Animation etwas anders aussehen."
 			}
 		},
 		"itemMove": {
 			"anchor": {
 				"label": "Genaueste Passform",
-				"detail": "Zeichnet die Ausrüstung direkt auf die Frames der Animation.",
-				"con": "Kostet meist mehr."
+				"detail": "Zeichnet die Ausrüstung direkt auf die Posen dieser Animation.",
+				"con": "Die Farben der Ausrüstung können sich in Bewegung leicht ändern."
 			},
 			"skeleton": {
-				"label": "Günstigere Passform",
-				"detail": "Posiert das vorhandene Design des Gegenstands mit der Bewegung der Figur.",
-				"con": "Ausrüstung kann leicht verrutscht sitzen."
+				"label": "Design des Gegenstands wiederverwenden",
+				"detail": "Bewegt das vorhandene Design des Gegenstands mit der Figur.",
+				"con": "Ausrüstung kann verrutschen und Lücken lassen."
 			},
 			"sheet": {
-				"label": "Passform auf einem Blatt",
-				"detail": "Zeichnet getragene Ausrüstung für alle Ansichten auf einem Blatt, um Kosten zu sparen.",
-				"con": "Nur Figuren mit 4 Blickrichtungen und 80 bis 128 px."
+				"label": "Ansichten gemeinsam anpassen",
+				"detail": "Zeichnet getragene Ausrüstung für alle Blickrichtungen auf einmal.",
+				"con": "Funktioniert nur bei manchen getragenen Ausrüstungsteilen und Figurengrößen."
 			}
 		},
 		"keptFrames": "Passt nicht zu den {count} behaltenen Frames.",

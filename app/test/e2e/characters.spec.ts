@@ -3279,8 +3279,8 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await drawing.open();
 	await expect(drawing.rows).toHaveCount(3);
 	await expect(drawing.rows.nth(0)).toHaveAccessibleName(/^Most accurate fit, Pro, .*Recommended/);
-	await expect(drawing.rows.nth(1)).toHaveAccessibleName(/^Lower-cost fit, Skeleton V3, /);
-	await expect(drawing.rows.nth(2)).toHaveAccessibleName(/^One-sheet fit, Pro, /);
+	await expect(drawing.rows.nth(1)).toHaveAccessibleName(/^Reuse the item design, Skeleton V3, /);
+	await expect(drawing.rows.nth(2)).toHaveAccessibleName(/^Fit views together, Pro, /);
 	await drawing.selectOption('anchor');
 	await page.getByRole('button', { name: /^Generate / }).click();
 	const review = page.getByRole('dialog', { name: 'Review move', exact: true });
@@ -4376,15 +4376,15 @@ test('a State interrupted after its first batch sends only the unqueued views af
 	const model = modelPicker(panel);
 	await model.open();
 	const listed = model.menu.locator('[value="pro-flash"]');
-	await expect(listed).toHaveAccessibleName(/^Lower-cost pose edits, Pro Flash, ~\d+ gens$/);
+	await expect(listed).toHaveAccessibleName(/^Clean pose edits, Pro Flash, ~\d+ gens$/);
 	const price = (await listed.locator('.row-price').textContent())!;
 	// Exact and estimated prices share one unit, and the cheapest choice for this draft is marked.
 	await expect(model.menu.locator('[value="pixen"]')).toHaveAccessibleName(
-		/^Simple pose edits, Pixen, \d+ gens?, Lowest cost$/
+		/^Rough pose drafts, Pixen, \d+ gens?, Lowest cost$/
 	);
 	await listed.click();
 	await expect(model).toHaveAttribute('value', 'pro-flash');
-	await expect(model).toContainText('Lower-cost pose edits');
+	await expect(model).toContainText('Clean pose edits');
 	await expect(model).toContainText('Pro Flash');
 	const generate = panel.getByRole('button', { name: 'Generate State', exact: true });
 	await expect(generate).toBeEnabled();

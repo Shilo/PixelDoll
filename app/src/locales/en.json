@@ -3847,103 +3847,103 @@
 			},
 			"pro": {
 				"label": "Specific character designs",
-				"detail": "Follows detailed descriptions or a sketch in every direction.",
-				"con": "Costs the most and leans chibi."
+				"detail": "Uses a detailed description or sketch to guide every view.",
+				"con": "Can slightly exaggerate proportions."
 			},
 			"proFlash": {
-				"label": "Lower-cost style control",
-				"detail": "Draws a styled front view for less than Pro, then V3 turns it.",
-				"con": "Styles only the front and leans chibi."
+				"label": "Picture-guided style",
+				"detail": "Styles the front from your picture, then builds the other views.",
+				"con": "Leans chibi and adds details you did not ask for."
 			},
 			"standard": {
-				"label": "Budget stylized sprites",
-				"detail": "Simple, stylized sprites with less exaggerated proportions.",
-				"con": "Least detailed and limits body shapes."
+				"label": "Simple sprites",
+				"detail": "Makes slim, upright characters with flatter shading.",
+				"con": "Limits body shapes and can miss requested details."
 			}
 		},
 		"move": {
 			"pixminimax": {
 				"label": "Complex actions",
-				"detail": "Expressive attacks and multi-step moves, up to 40 frames.",
-				"con": "Can change the character’s facing."
+				"detail": "Animates expressive attacks and multi-step actions.",
+				"con": "Walks can barely move and the character can turn unexpectedly."
 			},
 			"skeletonV3": {
 				"label": "Pose-guided motion",
 				"detail": "Follows a pose sequence, including preset or imported poses.",
-				"con": "Custom motion needs an extra render."
+				"con": "Held gear can shift and lose its shape."
 			},
 			"v3": {
-				"label": "Simple actions",
-				"detail": "Short moves from a description at low cost.",
-				"con": "Can add stray smoke-like marks."
+				"label": "Short moves",
+				"detail": "Makes an animation from a written description.",
+				"con": "Can shift colors and add stray marks."
 			}
 		},
 		"state": {
 			"pro": {
-				"label": "Specific pose changes",
-				"detail": "Follows detailed instructions across views, with a picture too.",
-				"con": "Costs the most per request."
+				"label": "Consistent pose changes",
+				"detail": "Keeps the pose the same across views and lets you add a picture for guidance.",
+				"con": "Can drop held gear and make seated poses hard to read."
 			},
 			"proFlash": {
-				"label": "Lower-cost pose edits",
-				"detail": "Edits poses from a description or a picture for less.",
-				"con": "Can miss details in the pose."
+				"label": "Clean pose edits",
+				"detail": "Makes clear poses from a description or a picture.",
+				"con": "Held gear can differ between directions."
 			},
 			"pixen": {
-				"label": "Simple pose edits",
-				"detail": "Tries a simple pose change at the lowest price.",
-				"con": "Can miss details in your instructions."
+				"label": "Rough pose drafts",
+				"detail": "Tries a new pose from a description.",
+				"con": "Can change the character’s look and facing."
 			}
 		},
 		"look": {
 			"pro": {
 				"label": "Most accurate makeover",
-				"detail": "Follows detailed changes and can use a picture alongside them.",
-				"con": "Costs the most per request."
+				"detail": "Keeps the original shading style and lets you add a picture for guidance.",
+				"con": "Can drop parts of the original design."
 			},
 			"proFlash": {
-				"label": "Lower-cost makeover",
-				"detail": "Reworks the look from a description for less.",
-				"con": "Works from text only."
+				"label": "Bold makeover",
+				"detail": "Adds bold highlights and trim to the look you describe.",
+				"con": "Uses text only and can add details you did not ask for."
 			},
 			"pixen": {
-				"label": "Lowest-cost draft",
-				"detail": "Tries a simple new look at the lowest price.",
-				"con": "Can miss details in your instructions."
+				"label": "Rough look drafts",
+				"detail": "Tries a new look from a description.",
+				"con": "Can flatten shading and drop details."
 			}
 		},
 		"item": {
 			"auto": {
 				"label": "Choose for me",
-				"detail": "Picks the fitting method that suits this item and character.",
+				"detail": "Picks a fitting method from the character’s poses and item setup.",
 				"con": "Gives you less control over fitting."
 			},
 			"skel": {
-				"label": "Reuse on every move",
-				"detail": "Draws the design once on the standing views, then poses it for each move.",
-				"con": "Gear can sit slightly out of place."
+				"label": "Reuse the item design",
+				"detail": "Draws the standing design once so it can be reused on later moves.",
+				"con": "Gear can shift out of place and leave gaps."
 			},
 			"anchor": {
-				"label": "Draw on standing views",
-				"detail": "Draws directly on the standing views for a close fit.",
-				"con": "Later moves usually cost more."
+				"label": "Close standing fit",
+				"detail": "Draws gear directly on the character’s standing poses.",
+				"con": "Gear can look a little different on each move."
 			}
 		},
 		"itemMove": {
 			"anchor": {
 				"label": "Most accurate fit",
-				"detail": "Draws the gear right on the move’s own frames.",
-				"con": "Usually costs more."
+				"detail": "Draws the gear directly on this move’s poses.",
+				"con": "Gear colors can change slightly in motion."
 			},
 			"skeleton": {
-				"label": "Lower-cost fit",
-				"detail": "Poses the existing item design with the character’s movement.",
-				"con": "Gear can sit slightly out of place."
+				"label": "Reuse the item design",
+				"detail": "Moves the existing item design with the character.",
+				"con": "Gear can shift out of place and leave gaps."
 			},
 			"sheet": {
-				"label": "One-sheet fit",
-				"detail": "Draws worn gear for all views in one sheet to save cost.",
-				"con": "Only 4-direction characters, 80 to 128 px."
+				"label": "Fit views together",
+				"detail": "Draws worn gear for all directions at once.",
+				"con": "Works only for some worn gear and character sizes."
 			}
 		},
 		"keptFrames": "Can’t match the {count} kept frames.",
