@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Long hair depth comparison · PixelDoll research</title>
+    <link
+      rel="stylesheet"
+      href="../../../app/node_modules/@shilo/bronze-ui/styles/tokens.css"
+    />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bu-canvas);
+        color: var(--bu-text);
+        font: 1rem/1.5 var(--bu-font, system-ui);
+      }
+      main {
+        max-width: 68rem;
+        margin: auto;
+        padding: clamp(1rem, 4vw, 3rem);
+      }
+      h1 {
+        margin: 0;
+        font: 400 clamp(2rem, 5vw, 3.25rem)/1.1 var(--bu-display, Georgia);
+      }
+      p {
+        margin: 0.75rem 0;
+        max-width: 66ch;
+        color: var(--bu-muted);
+      }
+      form {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        gap: 0.75rem 1rem;
+        margin-block: 1.5rem;
+      }
+      label {
+        display: grid;
+        gap: 0.25rem;
+        font-size: 0.9rem;
+      }
+      select {
+        min-height: 44px;
+        max-width: 100%;
+        padding-inline: 0.5rem;
+        border-radius: var(--bu-radius-control, 8px);
+        border: 1px solid var(--bu-border);
+        background: var(--bu-field);
+        color: var(--bu-text);
+        font: inherit;
+      }
+      :focus-visible {
+        outline: 2px solid var(--bu-focus);
+        outline-offset: 3px;
+      }
+      section {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+      }
+      figure {
+        margin: 0;
+        min-width: 0;
+      }
+      figcaption {
+        padding-block: 0.5rem;
+        font-weight: 600;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        aspect-ratio: 1;
+        background: conic-gradient(
+            from 90deg,
+            var(--bu-surface) 25%,
+            transparent 0 50%,
+            var(--bu-surface) 0 75%,
+            transparent 0
+          )
+          0 0 / 24px 24px;
+        border: 1px solid var(--bu-line);
+        border-radius: var(--bu-radius-panel, 12px);
+        image-rendering: pixelated;
+      }
+      output {
+        display: block;
+        margin-block: 1rem 0.5rem;
+        font-variant-numeric: tabular-nums;
+      }
+      #legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem 1.25rem;
+      }
+      #legend[hidden] {
+        display: none;
+      }
+      .swatch {
+        display: inline-block;
+        width: 0.85em;
+        height: 0.85em;
+        margin-inline-end: 0.35em;
+      }
+      .front {
+        background: var(--bu-warning);
+      }
+      .back {
+        background: var(--bu-info);
+      }
+      a {
+        color: var(--bu-accent);
+      }
+      @media (min-width: 48rem) {
+        section {
+          gap: 1.25rem;
+        }
+        figure {
+          max-width: 24rem;
+        }
+      }
+    </style>
+    <script defer src="evidence.js"></script>
+    <script defer src="viewer.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Long hair depth comparison</h1>
+      <p id="source">
+        Compare PixelDoll’s current split with explicit foreground and
+        background masks.
+      </p>
+      <form aria-label="Comparison controls">
+        <label
+          >Clip
+          <select id="clip">
+            <option value="starter-default">
+              Starter Standing (authored hair)
+            </option>
+            <option value="starter-walk">Starter Walk (authored hair)</option>
+            <option value="starter-slash">Starter Slash (authored hair)</option>
+            <option value="walk">S2 Walk (generated short hair)</option>
+            <option value="slash">S2 Slash (generated short hair)</option>
+          </select>
+        </label>
+        <label
+          >Facing
+          <select id="facing"></select
+        ></label>
+        <label
+          >Frame
+          <select id="frame"></select
+        ></label>
+        <label
+          >Equipment
+          <select id="equipment"></select
+        ></label>
+        <label
+          >Compare with
+          <select id="method">
+            <option value="explicit">Explicit masks</option>
+            <option value="front">All hair in front</option>
+          </select>
+        </label>
+        <label
+          >Display
+          <select id="display">
+            <option value="outfit">Composite</option>
+            <option value="masks">Depth masks</option>
+          </select>
+        </label>
+      </form>
+      <section aria-label="Side-by-side comparison">
+        <figure>
+          <figcaption>Current split</figcaption>
+          <canvas
+            id="current"
+            role="img"
+            aria-label="Current splitter comparison"
+          ></canvas>
+        </figure>
+        <figure>
+          <figcaption id="reference-caption">Explicit masks</figcaption>
+          <canvas
+            id="explicit"
+            role="img"
+            aria-label="Explicit masks comparison"
+          ></canvas>
+        </figure>
+      </section>
+      <output id="summary" aria-live="polite">Loading stored evidence…</output>
+      <p id="legend" hidden>
+        <span
+          ><span class="swatch back" aria-hidden="true"></span>Background</span
+        >
+        <span
+          ><span class="swatch front" aria-hidden="true"></span>Foreground</span
+        >
+      </p>
+      <p><a href="README.md">Method, results, and costs</a></p>
+    </main>
+  </body>
+</html>
