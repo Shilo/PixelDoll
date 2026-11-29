@@ -23,8 +23,8 @@ Open **More options → Connect PixelLab**, or the account entry in the characte
 - The key is only sent to PixelLab.
 - Each tab keeps its own key in memory. Closing that tab forgets it unless you check **Remember on this device**.
   **Forget key** clears the key in open PixelDoll tabs and removes the saved key.
-- Remembered keys are shared with PixelLab Backpack on the same website. Open or reload either app to use the saved key;
-  **Forget key** removes the shared saved key for both apps.
+- A key remembered on [pixeldoll.app](https://pixeldoll.app/) is available to PixelDoll tabs at that address. Connect separately
+  on other sites.
 - The account and Activity views show your balance and usage.
 
 ## What "gens" cost
@@ -413,8 +413,8 @@ for larger libraries, export individual character ZIPs. Uncommitted edits outsid
 ## Export
 
 Press **Export** (toolbar), choose an **Export format**, and download the zip. **Engines and frameworks** lists Godot, Unity,
-Phaser, GDevelop and RPG Maker; **Assets** lists Aseprite and PNG + JSON. Export is
-free and runs on your device. Turn on **Include dressed character sheets** to get a ready-made sheet per outfit.
+Phaser, GDevelop and RPG Maker. **Assets** lists Aseprite and PNG + JSON. Export is free and runs on your device.
+In layered exports, **Include dressed character sheets** adds combined PNGs for the looks selected under **Outfits**.
 
 If some frames or equipment are missing, check **Export notes** for what was left out. Build warnings also appear in
 `Export notes.txt` inside the ZIP and the published Project folder. Accepted artwork findings name the item, move and
@@ -427,10 +427,19 @@ Each format ZIP has a `README.txt` with a quick start for that engine. Copy the 
 the PNG files go into the characters folder).
 
 Godot includes a native scene, animation resources and an equipment runtime. Unity includes an Editor importer that creates
-a layered prefab, sliced sprites and animation assets; follow its package requirements before importing. Phaser includes
-native atlas data and a Container runtime. GDevelop includes an editable project with registered Sprite frames and an embedded
+a layered prefab, sliced sprites and animation assets. Follow its package requirements before importing.
+GDevelop includes an editable project with registered Sprite frames and an embedded
 controller event: open `gdevelop/game.json` and Preview, or follow its README to copy the objects and event into your project.
 These integrations keep the layers synchronized and expose equipment and outfit controls.
+
+Use the version button on the **Phaser** card to choose your integration:
+
+- **3 & 4** includes atlases and a Container runtime for Phaser 3.80 or later and Phaser 4. Serve your game over HTTP.
+  Follow `phaser/README.txt` to load the character.
+- **AE** is the default. It includes layer sheets and a runtime for Phaser Game Agent projects. Follow
+  `phaser-ae/README.txt` to register the assets in `game/manifest.json` and load the character.
+
+### Try the runtime in Godot
 
 To try the bundled Adventurer in a blank Godot 4 project, extract its Godot ZIP into `res://characters/Adventurer/`.
 Attach this script to the root of a new Node2D scene and run it with **Run Current Scene** (F6).
@@ -448,7 +457,18 @@ func _ready():
 ```
 
 Change `"sword_steel"` to `""` and run the scene again to see the same walk with an empty main hand. For your own export,
-look up the IDs in `manifest.json`.
+look up the IDs in `manifest.json`. Use nearest-neighbor texture filtering and place sprites at whole-pixel positions
+to keep the art crisp.
+
+![A helmet-and-sword outfit in four directions during a slash animation rendered in Godot 4](media/godot-render-slash.png)
+
+*A separate Adventurer outfit playing Slash in Godot.*
+
+For actions such as attacking while walking, check the
+[action-layer runtime options](architecture/javascript-runtime.md#one-shot-actions-over-a-loop). Layered playback
+needs exported action layers and coverage for the move, direction, and equipped gear.
+
+### Export finished sheets or editable artwork
 
 RPG Maker has no equipment layers, so it gets one finished walking sheet per outfit (current look and saved outfits), at your
 character's own size: the standing view and the walk steps picked from your walk move. Choose **RPG Maker**; it uses **Standard**
@@ -465,6 +485,14 @@ The JSON records each layer's size and pivot, frame timing, direction order and 
 those rules to preserve the paperdoll; importing images alone does not reproduce equipment behavior. Finished character
 sheets are useful when your game does not need to swap equipment. See the [2026 target review](research/export-targets-2026-10-23.md)
 for why there are dedicated exports for these engines and when more would be useful.
+
+### Publish to a project folder
+
+On supported desktop browsers such as Chrome or Edge, open **Export → Project folder → Choose folder…** and grant access
+to your game's asset folder. You can also reach this control under **Settings → Export**. PixelDoll publishes the chosen
+export format into a character subfolder. With **Update automatically** on, saved changes publish there as you work.
+If files change outside PixelDoll, open **Review** to see which files need attention before publishing. Download a ZIP
+on browsers without folder access.
 
 ## Good to know
 

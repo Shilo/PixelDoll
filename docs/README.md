@@ -1,7 +1,11 @@
 # PixelDoll docs index
 
 Start with [architecture.md](architecture.md) (v1.3, current pipeline) and [manifest-spec.md](manifest-spec.md) (export
-format). Project state and decisions D1–D17: [PLAN.md](../PLAN.md). Open work: the [board](https://github.com/users/Shilo/projects/7); accepted limits: [known-issues.md](known-issues.md). Casual users: [user-guide.md](user-guide.md).
+format). Project decisions are in [PLAN.md](../PLAN.md). See the [board](https://github.com/users/Shilo/projects/7) for open
+work and [known issues](known-issues.md) for accepted limits.
+
+For the Studio workflow, see the [user guide](user-guide.md). For local setup, testing and deployment, see the
+[development guide](development.md).
 
 The [shared JavaScript runtime and cross-engine API contract](architecture/javascript-runtime.md) documents canonical application/JavaScript behavior, native-port responsibilities and required parity checks. The [cross-engine audit](testing/cross-engine-api-contract-2026-11-12.md) records the challenged fixes and verification.
 
