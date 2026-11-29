@@ -631,6 +631,8 @@
 		const section = list?.querySelector<HTMLElement>(`[data-group="${CSS.escape(id)}"]`);
 		if (!list || !section) return;
 		notShownCurrent = false;
+		// Equipped stays current only where the list rests at its very top (a character just opened).
+		equippedCurrent = top && id === sections[0]?.key && !!list.querySelector('.equipped-section');
 		reported = id;
 		ui.group = id;
 		if (instant) {
@@ -1956,6 +1958,18 @@
 				}}
 				ontoggle={(e) => {
 					pickerOpen = e.newState === 'open';
+					// The scrollbar's room is kept whether or not many tiles scroll, and added to the width, so the picker
+					// always fits as many tiles per row as the list.
+					const surface = picker?.querySelector<HTMLElement>('.menu-surface');
+					if (pickerOpen && surface) {
+						const style = getComputedStyle(surface);
+						const gutter =
+							surface.offsetWidth -
+							surface.clientWidth -
+							parseFloat(style.borderLeftWidth) -
+							parseFloat(style.borderRightWidth);
+						picker?.style.setProperty('--picker-gutter', `${Math.max(0, gutter)}px`);
+					}
 					popoverFocus(e, false);
 					// Opens on what the slot wears now (Empty when bare), like a menu on its current choice.
 					const slot = pickerFor;
@@ -2012,6 +2026,7 @@
 									data-variant="rail"
 									data-rail-equipped
 									data-trail="wardrobe.railEquipped"
+									data-filled={wornSlots.length > 0 || undefined}
 									aria-current={equippedCurrent ? 'true' : undefined}
 									tabindex={equippedCurrent ? 0 : -1}
 									onclick={() => void showEquipped()}

@@ -779,7 +779,13 @@
 }
 /* The slot picker is as wide as the list's tile grid (Wardrobe.svelte sets it), so its tiles match the list's. */
 .studio-app .equipped-picker.menu {
-	width: min(calc(var(--picker-tiles, 296px) + 14px), calc(100vw - 16px));
+	width: min(
+		calc(var(--picker-tiles, 296px) + 14px + var(--picker-gutter, 0px)),
+		calc(100vw - 16px)
+	);
+}
+.equipped-picker .menu-surface {
+	scrollbar-gutter: stable;
 }
 /* Up to two lines (Main hand), smaller than a tile name so short slot names stay on one. */
 .equipped-name {
