@@ -4,8 +4,8 @@ Updated 2026-11-29. Branch `feat/cloud-save`, [PR #8](https://github.com/Shilo/P
 
 ## Current phase
 
-The independent re-audit is complete against fakes in CI. A focused workstation rerun is queued behind another
-browser suite. The parent roadmap card is in Progress with its owner-checklist marker. See the [handoff](../2026-11-29-cloud-sync-full-iteration.md), [review](review-2026-11-29.md), and [decisions](decisions.md).
+The independent re-audit is complete against fakes. The targeted workstation browser run and the full CI matrix
+passed. The parent roadmap card is in Progress for live provider registration and verification. See the [handoff](../2026-11-29-cloud-sync-full-iteration.md), [review](review-2026-11-29.md), and [decisions](decisions.md).
 
 ## Re-audit
 
@@ -30,8 +30,9 @@ browser suite. The parent roadmap card is in Progress with its owner-checklist m
   actions preserved local history access, and the final sync suite passed. The unrelated move-classification timeout
   passed in isolation.
 - The first browser run passed the seven Cloud Sync cases at that snapshot. Nineteen Export cases hit a duplicate
-  Studio module during development edits: a Vite trace contains both the bare and timestamped module URLs. The
-  workstation rerun is queued on a stable source tree.
+  Studio module during development edits: a Vite trace contains both the bare and timestamped module URLs.
+  The stable-tree workstation rerun passed all eight Cloud Sync cases in 2.4 minutes with the production build
+  and dist guard. The full Export browser coverage passed in the audited CI matrix.
 - [Branch CI on `12e8524b8`](https://github.com/Shilo/PixelDoll/actions/runs/46304455938) passed build and all 290 unit
   files. No Cloud Sync browser test failed. The new [remote-delete scenario](https://github.com/Shilo/PixelDoll/actions/runs/46304455938/job/141476602591)
   and the [read-only repository scenario](https://github.com/Shilo/PixelDoll/actions/runs/46304455938/job/141476602686)
