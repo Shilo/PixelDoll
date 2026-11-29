@@ -958,25 +958,31 @@
 		if (mine && error && spec && !moving.done && spec.itemMethod !== 'grid') {
 			recoveryChecking = true;
 			paidLoading = true;
-			void Promise.all([reviewMoveRecovery(projectId, spec), reviewMoveResults(projectId, spec)])
-				.then(([review, results]) => {
+			void reviewMoveRecovery(projectId, spec)
+				.then((review) => {
 					if (!current) return;
 					recovery = review.recovery ?? null;
 					colorRepair = review.colorRepair ?? null;
 					keep = review.keep ?? null;
 					recoveryUnavailable = review.unavailableMessages ?? [];
+				})
+				.catch((error: unknown) => {
+					if (current) recoveryError = errorMessage(error);
+				})
+				.finally(() => {
+					if (current) recoveryChecking = false;
+				});
+			void reviewMoveResults(projectId, spec)
+				.then((results) => {
+					if (!current) return;
 					paid = results ?? null;
-					paidLoading = false;
 				})
 				.catch((error: unknown) => {
 					console.error('move review', error);
 					if (current) paidUnread = true;
 				})
 				.finally(() => {
-					if (current) {
-						recoveryChecking = false;
-						paidLoading = false;
-					}
+					if (current) paidLoading = false;
 				});
 		}
 		return () => {
@@ -1044,7 +1050,8 @@
 						await adjustCharacter(projectId, change, {
 							stoppedMove: true,
 							quiet: true,
-							expect: reviewed
+							expect: reviewed,
+							continuing: spec
 						});
 					} catch (error) {
 						// Changed since this review (another tab): the planned change and its price no longer apply.
