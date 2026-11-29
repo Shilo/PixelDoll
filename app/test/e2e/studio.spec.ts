@@ -3440,6 +3440,9 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	const hatTile = page
 		.locator('.equipment-scroll section[data-group="head"]')
 		.locator('[data-tile="hat_wizard"]');
+	// Tile artwork mounts once it scrolls into view: wait for both canvases before reading them.
+	await expect(headCell.locator('.bu-tile-art canvas')).toHaveCount(1);
+	await expect(hatTile.locator('.bu-tile-art canvas')).toHaveCount(1);
 	expect(await tileLayout(headCell)).toEqual(await tileLayout(hatTile));
 	// Only the art box differs: 32 px in the compact cell, 78 px in an ordinary tile.
 	const artBox = (tile: import('@playwright/test').Locator) =>

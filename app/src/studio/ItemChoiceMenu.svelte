@@ -146,7 +146,7 @@
 					class="row bu-action"
 					data-variant="quiet"
 					role="menuitem"
-					data-trail="itemChoice.wear"
+					data-trail="itemChoice.otherWays"
 					onclick={() => {
 						close();
 						ui.returnTo = null;
@@ -157,6 +157,7 @@
 					class="row bu-action"
 					data-variant="quiet"
 					role="menuitem"
+					data-trail="itemChoice.wear"
 					onclick={() => {
 						close();
 						around(() => wear(it.id));

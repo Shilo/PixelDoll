@@ -422,10 +422,10 @@
 		observer.observe(list);
 		return () => observer.disconnect();
 	});
-	// A slot gone from the list (hidden or deleted elsewhere, Undo), another character or a filter hiding Equipped closes
-	// the picker rather than act on a ghost.
+	// A slot gone from the list (hidden or deleted elsewhere, Undo), another character or a query hiding Equipped closes the
+	// picker rather than act on a ghost.
 	$effect(() => {
-		if (pickerOpen && (!pickerEntry || filtering || doc.id !== pickerProject)) closePicker();
+		if (pickerOpen && (!pickerEntry || searching || doc.id !== pickerProject)) closePicker();
 	});
 	/** A change made from the picker is shown in place: the selection it makes is not revealed in the list below. Only that
 	 *  change's own selection is spared (tick resolves once the reveal effect has seen it). */
@@ -439,11 +439,27 @@
 		closePicker();
 		keepInPlace(change);
 	}
-	/** Wears another character's item from the picker in place: its copy is saved first, so the guard lasts until then. */
+	/** Wears another character's item from the picker in place. Its copy is saved first, so until then only the selection
+	 *  that copy makes (the saved copy, or the offer itself when it needs a remake) is spared; anything chosen meanwhile
+	 *  is revealed as usual. */
+	let inPlaceOffer: SharedItem | null = null;
+	const madeByOffer = (key: string, entry: SharedItem) =>
+		key === sharedKey(entry) ||
+		(() => {
+			const copy = m?.items.find((it) => it.id === key);
+			return (
+				!!copy?.copiedFrom &&
+				offerTileKey(copy, doc.id) === offerTileKey(entry.item, entry.sourceId)
+			);
+		})();
 	function wearOfferInPlace(entry: SharedItem) {
 		closePicker();
-		inPlace = true;
-		void Promise.resolve(wearShared(entry)).finally(() => tick().then(() => (inPlace = false)));
+		inPlaceOffer = entry;
+		void Promise.resolve(wearShared(entry)).finally(() =>
+			tick().then(() => {
+				if (inPlaceOffer === entry) inPlaceOffer = null;
+			})
+		);
 	}
 	/** Wears an item from the picker; a dimmed one opens its own menu on the slot's cell, as its tile would. */
 	function pick(it: Item) {
@@ -506,8 +522,6 @@
 	);
 	/** Search and Favorites narrow the same list and rail without changing their order. */
 	const searching = $derived(query.trim() !== '');
-	/** A query or the Favorites filter narrows the slots, so Equipped (the whole look) leaves the list and rail. */
-	const filtering = $derived(searching || favoritesOnly);
 	const favoriteTotal = $derived(
 		own.reduce((count, s) => count + s.items.filter((it) => favorites.has(it.id)).length, 0)
 	);
@@ -701,6 +715,7 @@
 		const section = list?.querySelector<HTMLElement>('.equipped-section');
 		if (!list || !section) return;
 		equippedCurrent = true;
+		notShownCurrent = false;
 		suppressSpy = true;
 		try {
 			await scrollToTop(list, section);
@@ -751,7 +766,7 @@
 			return;
 		}
 		if (untrack(() => revealed.open === open && revealed.key === key)) return;
-		if (inPlace) {
+		if (inPlace || (inPlaceOffer && madeByOffer(key, inPlaceOffer))) {
 			revealed = { open, key };
 			return;
 		}
@@ -1245,7 +1260,7 @@
 		const notShownHere =
 			untrack(() => notShownCurrent) && untrack(() => filteredNotShown.length) > 0;
 		if (!notShownHere) notShownCurrent = false;
-		// Equipped leaves the list while filtering and returns when the filter clears: measure again once it renders.
+		// Equipped leaves the list while searching and returns when the query clears: measure again once it renders.
 		equippedCurrent = false;
 		void tick().then(scrolled);
 		const first = shown[0]?.key;
@@ -1604,7 +1619,7 @@
 				onscroll={scrolled}
 				{@attach stickyFade({ inside: 6, outside: 10 })}
 			>
-				{#if !filtering}
+				{#if !searching}
 					<!-- What is on now, one fixed cell per shown slot in Wardrobe order: equipping changes a cell, never the grid. -->
 					<section class="slot-section equipped-section" aria-labelledby={equippedTitle}>
 						<div
@@ -2097,7 +2112,7 @@
 					{@attach edgeFade({ axis: 'y', size: 24 })}
 				>
 					<ul class="slot-rail-list" data-arrows>
-						{#if !filtering}<li>
+						{#if !searching}<li>
 								<!-- Always first and never sortable: Equipped is not a slot. -->
 								<button
 									class="bu-action slot-tab"
