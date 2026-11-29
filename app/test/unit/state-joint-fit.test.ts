@@ -74,8 +74,11 @@ describe('move starting pose guidance', () => {
 		['Walk while holding a staff and do not sit or climb.', false, undefined],
 		['Do not start seated, then wave one hand.', false, undefined],
 		['Start seated: Actually start standing, then sit.', false, 'uncertain'],
+		['Start seated, but start standing first.', false, 'uncertain'],
+		['Start seated, but actually the character starts standing.', false, 'uncertain'],
 		['Start standing. Actually start seated, then wave.', false, 'uncertain'],
 		['Start seated, then stand and walk.', false, 'sitting'],
+		['Start seated, but then start walking.', false, 'sitting'],
 		['Wave one hand', false, undefined]
 	] as const)('interprets %s (built-in motion: %s)', (prompt, builtIn, expected) => {
 		expect(moveStartingPose(prompt, builtIn)).toBe(expected);

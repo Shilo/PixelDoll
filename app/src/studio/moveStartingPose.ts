@@ -20,6 +20,7 @@ const poseNamed = (name: string) =>
 	poseWords.find(([, names]) => names.includes(clipNameId(name)))?.[0];
 
 const startCue = /^(?:the character\s+)?(?:start(?:s|ing)?|begin(?:s|ning)?)\s+/i;
+const correctionPrefix = /^(?:(?:but|actually|instead)\s+)+/i;
 const posePrefix = /^(?:from|while|already)\s+(?:(?:a|an|the)\s+)?/i;
 const ambiguousOpening =
 	/^(?:(?:the character|by)\s+)?(?:sit(?:s|ting)?|seated|ride|rides|riding|mounted|astride|climb(?:s|ing)?|hanging|lie down|lies down|lying|prone|supine|get(?:ting|s)? up)\b/i;
@@ -42,7 +43,7 @@ export function moveStartingPose(
 		hasStartCue && /^(?:from\s+|by\s+)?(?:a\s+)?(?:standing|upright)\b/i.test(opening);
 	if (
 		(explicitPose || standing) &&
-		later.some((part) => startCue.test(part.trim().replace(/^actually\s+/i, '')))
+		later.some((part) => startCue.test(part.trim().replace(correctionPrefix, '')))
 	)
 		return 'uncertain';
 	if (explicitPose) return pose;
