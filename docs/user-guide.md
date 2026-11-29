@@ -412,9 +412,10 @@ for larger libraries, export individual character ZIPs. Uncommitted edits outsid
 
 ## Export
 
-Press **Export** (toolbar), choose an **Export format**, and download the zip. **Engines and frameworks** lists Godot, Unity,
-Phaser, GDevelop and RPG Maker. **Assets** lists Aseprite and PNG + JSON. Export is free and runs on your device.
-In layered exports, **Include dressed character sheets** adds combined PNGs for the looks selected under **Outfits**.
+Open **Export** from the toolbar or **More options**, choose an **Export format**, and download the ZIP.
+**Engines and frameworks** lists Godot, Unity, Phaser, GDevelop and RPG Maker. **Assets** lists Aseprite and PNG + JSON.
+Export is free and runs on your device. In layered exports, **Include dressed character sheets** adds combined PNGs
+for the current look and saved outfits.
 
 If some frames or equipment are missing, check **Export notes** for what was left out. Build warnings also appear in
 `Export notes.txt` inside the ZIP and the published Project folder. Accepted artwork findings name the item, move and
@@ -464,9 +465,9 @@ to keep the art crisp.
 
 *A separate Adventurer outfit playing Slash in Godot.*
 
-For actions such as attacking while walking, check the
-[action-layer runtime options](architecture/javascript-runtime.md#one-shot-actions-over-a-loop). Layered playback
-needs exported action layers and coverage for the move, direction, and equipped gear.
+To support attacking while walking, turn on **Moving attack layers** in Export for a supported engine, then enable
+layered playback in your game. See the [action-layer runtime options](architecture/javascript-runtime.md#one-shot-actions-over-a-loop)
+for the API and artwork requirements.
 
 ### Export finished sheets or editable artwork
 
@@ -488,9 +489,12 @@ for why there are dedicated exports for these engines and when more would be use
 
 ### Publish to a project folder
 
-On supported desktop browsers such as Chrome or Edge, open **Export → Project folder → Choose folder…** and grant access
-to your game's asset folder. You can also reach this control under **Settings → Export**. PixelDoll publishes the chosen
-export format into a character subfolder. With **Update automatically** on, saved changes publish there as you work.
+On supported desktop browsers such as Chrome or Edge, open **Export** and choose your engine or asset format first.
+Then open **Project folder → Choose folder…** and grant access to your game's asset folder. You can also reach
+**Project folder** under **Settings → Export**. Linking publishes the selected format into a character subfolder.
+With **Update automatically** on, saved changes publish there as you work. Follow any engine-specific steps shown
+under **Project folder** to bring those updates into your game.
+
 If files change outside PixelDoll, open **Review** to see which files need attention before publishing. Download a ZIP
 on browsers without folder access.
 

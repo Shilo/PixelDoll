@@ -34,8 +34,8 @@ only to same-origin requests from localhost (`cache-control: no-store`). The app
 (`envDir: false`, no `VITE_` variables), `vite build --mode agent` refuses to run, and CI fails if `dist/` mentions it. Never
 commit `.env` and never print the key. See [AGENTS.md](../AGENTS.md).
 
-Developer pages: `#/m1` … `#/m5` (the M1–M5 harnesses), `#/selftest` (browser self-tests). Their extra fixtures (s1, s4rig, s5)
-live in `app/dev-fixtures/` and are served by the dev server only; the build ships just the demo fixture `s2`.
+The dev server exposes the `#/m1`, `#/m3`, `#/m4`, and `#/m5` harnesses and browser self-tests at `#/selftest`.
+Their extra fixtures (s1, s4rig, s5) live in `app/dev-fixtures/`. The production build ships the demo fixture `s2`.
 
 ## Build and test
 

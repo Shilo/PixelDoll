@@ -7,7 +7,8 @@ keeping the body and each item on separate layers that line up across frames and
 [Runtime API](#control-equipment-in-your-game) · [User guide](docs/user-guide.md)
 
 Try the bundled Adventurer without an account. Choose **Customize**, swap or recolor a piece of gear, then choose
-**Export** to take it into your game. Connect a PixelLab key when you're ready to generate new artwork.
+**Export** to take it into your game. On compact layouts, find **Export** under **More options**. Connect a PixelLab key
+when you're ready to generate new artwork.
 
 ![PixelDoll Studio with the dressed Adventurer, animation preview controls, and the Wardrobe open](docs/media/studio-dark.png)
 
@@ -23,7 +24,8 @@ shares the body's anchor point and follows its animation, so changing the sword 
 - **Add moves and poses.** Add animated **Moves** such as walks and attacks, and still **States** such as a riding pose.
   Fit equipment to the moves and poses you want it to appear in.
 - **Preview and refine.** Watch animations, try the character in Top-down or Side-scroller, or preview a riding pose on
-  the built-in test mount. Review flagged artwork, step through directions and frames, and touch up pixels before export.
+  the built-in test mount. Review flagged artwork, step through frames by direction, and reimport fixes made in your
+  pixel editor.
   Studio has light and dark themes and adjustable audio.
 - **Share and back up.** Share PNGs or animated GIFs, download editable ZIPs for a character, outfit, item, or move, and
   back up or restore your local library.
@@ -66,9 +68,9 @@ doll.equip("main_hand", "sword_steel")
 ```
 
 Later, call `doll.equip("main_hand", "")` to clear that slot while the walk continues. The runtime APIs also cover
-turning, applying saved outfits, changing exported palette variants, and playing one-shot actions. Start with the
-[Godot demo walkthrough](docs/user-guide.md#try-the-runtime-in-godot) or look up the
-[runtime operations by engine](docs/architecture/javascript-runtime.md#cross-engine-behavior-contract).
+turning, applying saved outfits, changing exported palette variants, and playing one-shot actions. Compatible
+exports can layer an attack over a walk. See the [Godot demo walkthrough](docs/user-guide.md#try-the-runtime-in-godot)
+and [runtime operations by engine](docs/architecture/javascript-runtime.md#cross-engine-behavior-contract).
 
 ## Costs, saving, and help
 
