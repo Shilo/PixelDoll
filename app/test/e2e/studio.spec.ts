@@ -2552,6 +2552,7 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	await page.screenshot({ path: test.info().outputPath('add-slot-320-light.png') });
 	await addSheet.getByRole('button', { name: 'Close', exact: true }).click();
 	const disclosure = page.getByRole('button', { name: /^Not shown \d+$/ });
+	const disclosureHead = list.locator('.not-shown > .bu-section-head');
 	const hiddenShortcut = page.getByRole('button', { name: 'Not shown, 6 slots', exact: true });
 	const footer = page.locator('.slot-rail-footer');
 	await expect(footer.locator('.slot-add')).toHaveCount(1);
@@ -2577,7 +2578,7 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
 	await expect(hiddenShortcut).toBeFocused();
 	await expect(hiddenShortcut).toHaveAttribute('aria-current', 'true');
-	await expect(disclosure).toHaveAttribute('data-current');
+	await expect(disclosure).toHaveAttribute('data-active');
 	await expect(disclosure.locator('.bu-section-title')).toHaveCSS(
 		'color',
 		await hiddenShortcut
@@ -2587,6 +2588,11 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	await expect(hiddenShortcut).toHaveAttribute('tabindex', '0');
 	await expect(page.locator('.slot-rail [aria-current="true"]')).toHaveCount(1);
 	await expect(page.locator('.slot-rail [tabindex="0"]')).toHaveCount(1);
+	const listY = (await list.boundingBox())!.y;
+	const disclosureY = (await disclosure.boundingBox())!.y;
+	expect(disclosureY - listY).toBeGreaterThanOrEqual(5);
+	await list.evaluate((element) => (element.scrollTop += 16));
+	expect(Math.abs((await disclosure.boundingBox())!.y - disclosureY)).toBeLessThanOrEqual(1);
 	await disclosure.click();
 	await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
 	await expect(hiddenShortcut).toHaveAttribute('aria-current', 'true');
@@ -2595,13 +2601,13 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	await list.evaluate((element) => {
 		element.scrollTop = element.scrollHeight;
 	});
-	const listY = (await list.boundingBox())!.y;
-	expect(Math.abs((await disclosure.boundingBox())!.y - listY)).toBeLessThanOrEqual(1);
+	expect(Math.abs((await disclosureHead.boundingBox())!.y - listY)).toBeLessThanOrEqual(1);
+	expect(Math.abs((await disclosure.boundingBox())!.y - disclosureY)).toBeLessThanOrEqual(1);
 	await expect(disclosure).toBeFocused();
 	await page.keyboard.press('Enter');
 	await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
 	const reopened = (await disclosure.boundingBox())!;
-	expect(Math.abs(reopened.y - listY)).toBeLessThanOrEqual(1);
+	expect(Math.abs(reopened.y - disclosureY)).toBeLessThanOrEqual(1);
 	expect((await note.boundingBox())!.y).toBeGreaterThanOrEqual(reopened.y + reopened.height);
 	await list.evaluate((element) => {
 		element.scrollTop = element.querySelector<HTMLElement>(
@@ -2621,8 +2627,7 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	);
 	await expect(disclosure.locator('svg').first()).toHaveClass(/lucide-eye-off/);
 	await expect(disclosure.locator('svg').last()).toHaveClass(/not-shown-chevron/);
-	const disclosureY = (await disclosure.boundingBox())!.y;
-	expect(Math.abs(disclosureY - (await list.boundingBox())!.y)).toBeLessThanOrEqual(1);
+	expect(Math.abs((await disclosureHead.boundingBox())!.y - listY)).toBeLessThanOrEqual(1);
 	await expect(disclosure).toHaveJSProperty(
 		'offsetWidth',
 		await list.locator('.not-shown').evaluate((element) => element.clientWidth)
@@ -2859,7 +2864,7 @@ test('studio demo: slot header dragging and not-shown restoration are tolerant a
 	};
 	// An empty slot dropped on Not shown hides, like Hide slot in its menu.
 	await dragToNotShown('off_hand');
-	await expect(page.locator('.not-shown-toggle')).toHaveAttribute('data-current', 'true');
+	await expect(page.locator('.not-shown-toggle')).toHaveAttribute('data-active', 'true');
 	await page.mouse.up();
 	await expect.poll(keys).toEqual(original.filter((key) => key !== 'off_hand'));
 	await page.locator('.header-undo').click();
@@ -2870,7 +2875,7 @@ test('studio demo: slot header dragging and not-shown restoration are tolerant a
 			element.querySelector<HTMLElement>('[data-group="main_hand"]')!.offsetTop - 40;
 	});
 	await dragToNotShown('main_hand');
-	await expect(page.locator('.not-shown-toggle')).not.toHaveAttribute('data-current');
+	await expect(page.locator('.not-shown-toggle')).not.toHaveAttribute('data-active');
 	await page.mouse.up();
 	await expect(page.locator('.toast')).toContainText('Only empty slots can be hidden.');
 	expect(await keys()).toEqual(original);
@@ -13063,6 +13068,7 @@ test('explicit item opens reveal shared IDs and quiet refresh keeps the selected
 test('Wardrobe lands on a category picked while closed and reveals tiles below the sticky header', async ({
 	page
 }, info) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.addInitScript(() => {
 		localStorage.setItem('pixeldoll.agentKey', 'off');
 		localStorage.setItem(
@@ -13077,6 +13083,46 @@ test('Wardrobe lands on a category picked while closed and reveals tiles below t
 		page,
 		info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
 	);
+	const list = page.locator('#wardrobe-list');
+	const rail = page.getByRole('navigation', { name: 'Equipment slots', exact: true });
+	const railButtons = rail.locator('[data-rail]');
+	const keys = await railButtons.evaluateAll((buttons) =>
+		buttons.map((button) => button.getAttribute('data-rail'))
+	);
+	const atTop = (key: string | null, sticky = false) =>
+		list.evaluate(
+			(element, { key, sticky }) => {
+				const group = element.querySelector<HTMLElement>(`[data-group="${key}"]`)!;
+				const bar = group.querySelector('.bu-section-head')!;
+				const view = element.getBoundingClientRect();
+				const top = bar.getBoundingClientRect().top;
+				return (
+					Math.abs(top - view.top) <= 1 &&
+					(!sticky || group.getBoundingClientRect().top < top - 8) &&
+					Array.from(bar.querySelectorAll('button')).every((button) => {
+						const bounds = button.getBoundingClientRect();
+						return (
+							bounds.top >= view.top + 5 &&
+							bounds.left >= view.left &&
+							bounds.right <= view.left + element.clientWidth + 1
+						);
+					})
+				);
+			},
+			{ key, sticky }
+		);
+	await expect(list).toHaveJSProperty('scrollTop', 0);
+	expect(await atTop(keys[0]), 'first header at rest').toBe(true);
+	for (const [index, key] of keys.entries()) {
+		const shortcut = railButtons.nth(index);
+		await shortcut.click();
+		await expect(shortcut).toHaveAttribute('aria-current', 'true');
+		expect(await atTop(key), `${key} after rail navigation`).toBe(true);
+		await list.evaluate((element) => (element.scrollTop += 16));
+		expect(await atTop(key, true), `${key} while scrolling`).toBe(true);
+	}
+	await railButtons.first().click();
+	await expect(list).toHaveJSProperty('scrollTop', 0);
 	await equipmentGroup(page, 'Back');
 	await equipmentMode(page, 'Colors');
 	// Another view (a review, a missing-frames link) picks a category while the Wardrobe is closed.
@@ -13085,11 +13131,9 @@ test('Wardrobe lands on a category picked while closed and reveals tiles below t
 		s.ui.group = 'main_hand';
 		s.ui.tab = 'wardrobe';
 	});
-	const list = page.locator('#wardrobe-list');
 	const top = async (name: string) =>
 		(await section(page, name).boundingBox())!.y - (await list.boundingBox())!.y;
 	await expect.poll(() => top('Main hand')).toBeLessThan(4);
-	const rail = page.getByRole('navigation', { name: 'Equipment slots', exact: true });
 	await expect(rail.getByRole('button', { name: /^Main hand\b/ })).toHaveAttribute(
 		'aria-current',
 		'true'
