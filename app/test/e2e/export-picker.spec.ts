@@ -2071,11 +2071,17 @@ test('Settings search opens the shared Export settings from the Studio menu', as
 	const folderAvailable = await page.evaluate(
 		() => 'showDirectoryPicker' in globalThis || 'brave' in navigator
 	);
-	const placeholder = `Search (${folderAvailable ? 47 : 46})`;
+	const placeholder = `Search (${folderAvailable ? 48 : 47})`;
 	await expect(search).toHaveAttribute('placeholder', placeholder);
 	await search.fill('no such preference');
 	await expect(settings.getByRole('status')).toHaveText('No settings match your search.');
 	await expect(search).toHaveAttribute('placeholder', placeholder);
+	await page.setViewportSize({ width: 320, height: 640 });
+	await search.fill('dropbox');
+	await settings.getByRole('button', { name: /Cloud/ }).click();
+	await expect(settings.getByRole('button', { name: 'Connect Dropbox' })).toBeVisible();
+	await page.goBack();
+	await expect(search).toBeFocused();
 	await search.fill('moving attack layers');
 	await settings.getByRole('button', { name: /Moving attack layers/ }).click();
 	const actionLayers = settings.getByRole('checkbox', { name: 'Moving attack layers' });
