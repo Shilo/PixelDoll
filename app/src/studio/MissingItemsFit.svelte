@@ -105,6 +105,10 @@
 	>{/if}
 
 <style>
+	/* A price never wraps between its number and unit. */
+	.row-aside {
+		white-space: nowrap;
+	}
 	.fit-note {
 		margin: 4px 8px;
 	}
