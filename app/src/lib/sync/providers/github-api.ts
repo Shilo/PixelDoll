@@ -73,6 +73,7 @@ interface BranchResponse {
 
 interface RepositoryResponse {
 	id: number;
+	node_id: string;
 	owner: { login: string };
 	name: string;
 	default_branch: string;
@@ -84,6 +85,11 @@ interface RepositoryResponse {
 interface Installation {
 	id: number;
 	permissions?: { contents?: string; pull_requests?: string };
+}
+
+interface UpdateRefsResponse {
+	data?: { updateRefs?: { clientMutationId: string | null } | null } | null;
+	errors?: { message?: string; type?: string; extensions?: { code?: string } }[];
 }
 
 function repository(
@@ -100,6 +106,28 @@ function repository(
 		canPush: repo.permissions?.push === true && (!permissions || permissions.contents === 'write'),
 		...(permissions && { canOpenPullRequest: permissions.pull_requests === 'write' })
 	};
+}
+
+function requiresPullRequest(message: string) {
+	return /changes must be made through a pull request|pull request is required/i.test(message);
+}
+
+function rateLimitWait(headers: Headers) {
+	const retryAfter = headers.get('retry-after');
+	const retryMs = Number(retryAfter) * 1000;
+	const resetMs = Number(headers.get('x-ratelimit-reset')) * 1000;
+	const resetWait =
+		headers.get('x-ratelimit-remaining') === '0' && Number.isFinite(resetMs) && resetMs > 0
+			? Math.max(0, resetMs - Date.now())
+			: undefined;
+	const retryWait =
+		retryAfter !== null && Number.isFinite(retryMs) && retryMs >= 0 ? retryMs : undefined;
+	return Math.max(resetWait ?? retryWait ?? MAX_RATE_WAIT_MS, retryWait ?? 0);
+}
+
+async function readUpdateRefs(response: Response): Promise<UpdateRefsResponse | null> {
+	const result: UpdateRefsResponse | null = await response.json().catch(() => null);
+	return result?.errors !== undefined && !Array.isArray(result.errors) ? null : result;
 }
 
 function visibility(repo: GitHubRepository) {
@@ -176,6 +204,11 @@ export class GitHubApi {
 		private readonly transport: Transport = browserTransport
 	) {}
 
+	private deferRateLimit(wait: number) {
+		this.rateLimitedUntil = Date.now() + wait;
+		return new SyncError('offline', 'GitHub is rate limited.');
+	}
+
 	private request(
 		path: string,
 		init: RequestInit = {},
@@ -186,7 +219,7 @@ export class GitHubApi {
 		if (url.origin !== API || url.username || url.password)
 			throw new SyncError('failed', 'Unexpected GitHub API URL.');
 		const headers = new Headers(init.headers);
-		headers.set('accept', 'application/vnd.github+json');
+		if (!headers.has('accept')) headers.set('accept', 'application/vnd.github+json');
 		if (init.body !== undefined) headers.set('content-type', 'application/json');
 		const mutating = init.method !== undefined && init.method !== 'GET';
 		const request = this.queue.then(async () => {
@@ -194,7 +227,7 @@ export class GitHubApi {
 				throw new SyncError('offline', 'GitHub is rate limited.');
 			let networkFailure: { cause: unknown } | undefined;
 			let rateAttempts = 0;
-			return authorized(
+			const response = await authorized(
 				url.href,
 				{ ...init, headers, cache: 'no-store' },
 				this.token,
@@ -236,22 +269,10 @@ export class GitHubApi {
 							primary ||
 							/secondary rate limit|abuse detection/i.test(await response.text())
 						) {
-							const retryMs = Number(retryAfter) * 1000;
-							const resetMs = Number(response.headers.get('x-ratelimit-reset')) * 1000;
-							const resetWait =
-								primary && resetMs > 0 ? Math.max(0, resetMs - Date.now()) : undefined;
-							const retryWait =
-								retryAfter !== null && Number.isFinite(retryMs) && retryMs >= 0
-									? retryMs
-									: undefined;
-							const wait =
-								Math.max(resetWait ?? retryWait ?? MAX_RATE_WAIT_MS, retryWait ?? 0) *
-								2 ** rateAttempts;
+							const wait = rateLimitWait(response.headers) * 2 ** rateAttempts;
 							rateAttempts++;
-							if (wait > MAX_RATE_WAIT_MS) {
-								this.rateLimitedUntil = Date.now() + wait;
-								return new SyncError('offline', 'GitHub is rate limited.');
-							}
+							// Publication must repeat the destination checks before a future attempt.
+							if (uncertainMessage || wait > MAX_RATE_WAIT_MS) return this.deferRateLimit(wait);
 							await this.transport.sleep(wait);
 							return 'retry';
 						}
@@ -264,6 +285,26 @@ export class GitHubApi {
 						);
 				}
 			);
+			// GitHub can report a GraphQL rate limit with HTTP 200. Set the cooldown before
+			// the next queued request can start.
+			if (url.pathname === '/graphql' && response.ok) {
+				const result = await readUpdateRefs(response.clone());
+				if (
+					result?.errors?.length &&
+					(response.headers.get('x-ratelimit-remaining') === '0' ||
+						response.headers.has('retry-after') ||
+						result.errors.some(
+							(error) =>
+								error?.type === 'RATE_LIMITED' ||
+								error?.extensions?.code === 'RATE_LIMITED' ||
+								/rate limit|abuse detection/i.test(error?.message ?? '')
+						))
+				) {
+					await response.body?.cancel();
+					throw this.deferRateLimit(rateLimitWait(response.headers));
+				}
+			}
+			return response;
 		});
 		this.queue = request.catch(() => undefined);
 		return request;
@@ -311,13 +352,17 @@ export class GitHubApi {
 		return [...repositories.values()];
 	}
 
-	async getRepository(repo: GitHubRepositoryRef): Promise<GitHubRepository> {
+	private async readRepository(repo: GitHubRepositoryRef): Promise<RepositoryResponse> {
 		const response = await this.request(repoPath(repo));
 		if (response.status === 404) {
 			await response.body?.cancel();
 			throw new SyncError('failed', 'GitHub no longer provides access to the selected repository.');
 		}
-		return repository(await (await expectOk(response, 'Read GitHub repository')).json());
+		return (await expectOk(response, 'Read GitHub repository')).json();
+	}
+
+	async getRepository(repo: GitHubRepositoryRef): Promise<GitHubRepository> {
+		return repository(await this.readRepository(repo));
 	}
 
 	async listBranches(repo: GitHubRepositoryRef): Promise<GitHubBranchOption[]> {
@@ -480,20 +525,58 @@ export class GitHubApi {
 		return result.sha;
 	}
 
-	private patchRef(repo: GitHubRepositoryRef, branch: string, sha: string) {
-		const ref = branch.split('/').map(encodeURIComponent).join('/');
-		return this.request(
-			repoPath(repo) + '/git/refs/heads/' + ref,
+	/**
+	 * Publish only if the head still points at the parent used to build the commit.
+	 * https://docs.github.com/en/graphql/reference/git#updaterefs
+	 */
+	private async updateRef(repositoryId: string, head: GitHubBranch, sha: string) {
+		const uncertain = `GitHub did not confirm the update to ${head.name}. Refresh the branch to check its head.`;
+		const clientMutationId = crypto.randomUUID();
+		const response = await this.request(
+			'/graphql',
 			{
-				method: 'PATCH',
-				body: JSON.stringify({ sha, force: false })
+				method: 'POST',
+				headers: { accept: 'application/json' },
+				body: JSON.stringify({
+					query:
+						'mutation UpdateRefs($input: UpdateRefsInput!) { updateRefs(input: $input) { clientMutationId } }',
+					variables: {
+						input: {
+							repositoryId,
+							clientMutationId,
+							refUpdates: [
+								{
+									name: 'refs/heads/' + head.name,
+									beforeOid: head.sha,
+									afterOid: sha,
+									force: false
+								}
+							]
+						}
+					}
+				})
 			},
-			'GitHub did not confirm the update to ' + branch + '. Refresh the branch to check its head.'
+			uncertain
 		);
-	}
 
-	async updateRef(repo: GitHubRepositoryRef, branch: string, sha: string): Promise<void> {
-		await expectOk(await this.patchRef(repo, branch, sha), 'Update GitHub branch');
+		if ([403, 409, 422].includes(response.status)) {
+			const rejection = await response.text();
+			if (requiresPullRequest(rejection)) return 'requires-pull-request';
+			throw new SyncError('failed', 'Update GitHub branch failed: ' + rejection.slice(0, 300));
+		}
+		await expectOk(response, 'Update GitHub branch');
+		const result = await readUpdateRefs(response);
+		if (result?.errors?.length) {
+			const messages = result.errors.map((error) => error?.message ?? '');
+			if (result.data?.updateRefs == null && messages.every(requiresPullRequest))
+				return 'requires-pull-request';
+			// GitHub documents no stale beforeOid error code. A different head cannot confirm
+			// the cause of this error or prove that GitHub never applied the mutation.
+			const detail = messages.filter(Boolean).join('\n').slice(0, 300);
+			throw new SyncError('failed', detail ? uncertain + ' ' + detail : uncertain);
+		}
+		if (result?.data?.updateRefs?.clientMutationId !== clientMutationId)
+			throw new SyncError('failed', uncertain);
 	}
 
 	private async write(
@@ -517,21 +600,25 @@ export class GitHubApi {
 		}
 
 		let { branch: head } = await this.getBranch(repo, branch);
+		let repositoryId: string | undefined;
 		for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
 			if (!review && head.protected) return protectedDestination(head);
 			const tree = await build(head);
 			if (typeof tree !== 'string') return { kind: 'conflict', path: tree.conflict, head };
 			if (tree === head.treeSha) return { kind: 'unchanged', head };
+			// The REST node_id is the opaque repository ID accepted by GraphQL.
+			if (!review) repositoryId ??= (await this.readRepository(repo)).node_id;
 			const sha = await this.createCommit(repo, message, tree, head.sha);
-			const changed = await checkRepository?.();
-			if (changed) return { kind: 'conflict', path: changed, head };
-
-			// Check again before publishing, including ref rewrites to ancestors Git considers fast-forwards.
+			// Refresh branch protection and catch head changes before attempting publication.
 			const { branch: latest } = await this.getBranch(repo, branch);
 			if (latest.sha !== head.sha) {
 				head = latest;
 				continue;
 			}
+			// GitHub cannot check visibility atomically with publication. Read repository
+			// metadata after the branch check, as close to publishing as possible.
+			const changed = await checkRepository?.();
+			if (changed) return { kind: 'conflict', path: changed, head: latest };
 			if (review) {
 				const reviewBranch = 'pixeldoll/export-' + crypto.randomUUID();
 				await this.json(
@@ -575,29 +662,13 @@ export class GitHubApi {
 			}
 			if (latest.protected) return protectedDestination(latest);
 
-			const response = await this.patchRef(repo, branch, sha);
-			if (response.ok) return { kind: 'committed', sha, treeSha: tree };
-			const rejected = response.status === 403 || response.status === 422;
-			const rejection = rejected ? await response.clone().text() : '';
-			const needsReview =
-				/changes must be made through a pull request|pull request is required/i.test(rejection);
-			if (needsReview || response.status === 409 || response.status === 422) {
+			if (!repositoryId)
+				throw new SyncError('failed', 'GitHub did not return a repository node ID.');
+			if ((await this.updateRef(repositoryId, latest, sha)) === 'requires-pull-request') {
 				const { branch: current } = await this.getBranch(repo, branch);
-				if (current.sha === sha) {
-					await response.body?.cancel();
-					return { kind: 'committed', sha, treeSha: tree };
-				}
-				if (needsReview || current.protected) {
-					await response.body?.cancel();
-					return protectedDestination(current);
-				}
-				if (current.sha !== head.sha && !/GH006|GH013/i.test(rejection)) {
-					await response.body?.cancel();
-					head = current;
-					continue;
-				}
+				return protectedDestination(current);
 			}
-			await expectOk(response, 'Update GitHub branch');
+			return { kind: 'committed', sha, treeSha: tree };
 		}
 		throw new SyncError('offline', 'The GitHub branch kept changing. Try again.');
 	}

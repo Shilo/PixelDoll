@@ -7,6 +7,7 @@ const text = (value: string) => new TextEncoder().encode(value);
 const file = (name: string, value: string) => ({ name, data: text(value) });
 const target = { owner: 'team', name: 'game', id: 7 };
 const branch = 'release/sprites';
+const branchPath = '/repos/team/game/branches/' + encodeURIComponent(branch);
 
 function fixture(protectedBranch = false) {
 	const fake = new GitHubFake();
@@ -48,7 +49,7 @@ function fixture(protectedBranch = false) {
 	return { fake, repo, api, head, read, exportHero, sleeps };
 }
 
-describe('GitHub REST', () => {
+describe('GitHub API', () => {
 	it('paginates installation-selected repositories and branch options, including read-only repos', async () => {
 		const { fake, repo, api } = fixture();
 		fake.pageSize = 1;
@@ -160,23 +161,40 @@ describe('GitHub REST', () => {
 		).rejects.toMatchObject({ code: 'failed' });
 	});
 
-	it('rebases an export after a confirmed ref race affecting only a sibling', async () => {
+	it('rebases an export on a fresh attempt after an opaque ref rejection affecting only a sibling', async () => {
 		const { fake, repo, head, read, exportHero } = fixture();
+		const original = (await head()).sha;
 		let concurrent: string | undefined;
-		fake.beforeRequest = ({ method }) => {
-			if (method === 'PATCH' && !concurrent)
+		fake.beforeRequest = ({ path }) => {
+			if (path === '/graphql' && !concurrent)
 				concurrent = fake.commitFiles(repo, branch, { 'art/new-sibling.txt': 'new' });
 		};
-		expect((await exportHero()).kind).toBe('committed');
+		await expect(exportHero()).rejects.toThrow('GitHub did not confirm the update');
+		expect(fake.requests.filter(({ path }) => path === '/graphql')).toHaveLength(1);
+		expect(await read('art/hero/old.png')).toBe('old');
+		expect((await exportHero('direct', await head())).kind).toBe('committed');
 		expect(await read('art/new-sibling.txt')).toBe('new');
 		expect(await read('art/hero/sprites/body.png')).toBe('body');
 		expect(repo.commits.get((await head()).sha)?.parents).toEqual([concurrent]);
-		expect(
-			fake.requests.filter(({ method }) => method === 'PATCH').map(({ body }) => body)
-		).toEqual([
-			expect.objectContaining({ force: false }),
-			expect.objectContaining({ force: false })
-		]);
+		expect(fake.requests.filter(({ path }) => path === '/graphql').map(({ body }) => body)).toEqual(
+			[original, concurrent].map((beforeOid) => ({
+				query: expect.stringContaining('mutation UpdateRefs($input: UpdateRefsInput!)'),
+				variables: {
+					input: {
+						repositoryId: repo.nodeId,
+						clientMutationId: expect.any(String),
+						refUpdates: [
+							{
+								name: 'refs/heads/' + branch,
+								beforeOid,
+								afterOid: expect.any(String),
+								force: false
+							}
+						]
+					}
+				}
+			}))
+		);
 		expect(
 			fake.requests.filter(({ path, method }) => method === 'POST' && path.endsWith('/git/blobs'))
 		).toHaveLength(2);
@@ -193,31 +211,40 @@ describe('GitHub REST', () => {
 		expect(selection.fake.requests.every(({ method }) => method === 'GET')).toBe(true);
 
 		const race = fixture();
-		race.fake.beforeRequest = ({ method }) => {
-			if (method === 'PATCH')
+		const racePreview = await race.head();
+		race.fake.beforeRequest = ({ path }) => {
+			if (path === '/graphql') {
+				race.fake.beforeRequest = undefined;
 				race.fake.commitFiles(race.repo, branch, { 'art/hero/user.txt': 'edited' });
+			}
 		};
-		expect(await race.exportHero()).toMatchObject({ kind: 'conflict', path: 'art/hero' });
+		await expect(race.exportHero('direct', racePreview)).rejects.toThrow(
+			'GitHub did not confirm the update'
+		);
+		expect(await race.exportHero('direct', racePreview)).toMatchObject({
+			kind: 'conflict',
+			path: 'art/hero'
+		});
 		expect(await race.read('art/hero/user.txt')).toBe('edited');
 		expect(await race.read('art/hero/old.png')).toBe('old');
-		expect(race.fake.requests.filter(({ method }) => method === 'PATCH')).toHaveLength(1);
+		expect(race.fake.requests.filter(({ path }) => path === '/graphql')).toHaveLength(1);
 	});
 
-	it('surfaces a validation rejection when 422 is unrelated to a moving branch', async () => {
+	it('surfaces a GraphQL rejection unrelated to a moving branch', async () => {
 		const { fake, exportHero } = fixture();
-		fake.beforeRequest = ({ method }) => {
-			if (method === 'PATCH')
-				return Response.json({ message: 'Ruleset rejected this update' }, { status: 422 });
+		fake.beforeRequest = ({ path }) => {
+			if (path === '/graphql')
+				return Response.json({ errors: [{ message: 'Ruleset rejected this update' }] });
 		};
 		await expect(exportHero()).rejects.toThrow('Ruleset rejected this update');
-		expect(fake.requests.filter(({ method }) => method === 'PATCH')).toHaveLength(1);
+		expect(fake.requests.filter(({ path }) => path === '/graphql')).toHaveLength(1);
 	});
 
 	it('requires another preview when protection appears after a previously empty destination changes', async () => {
 		const { fake, repo, head, read, exportHero } = fixture();
 		const preview = await head();
-		fake.beforeRequest = ({ method }) => {
-			if (method === 'PATCH') {
+		fake.afterResponse = ({ method, path }) => {
+			if (method === 'POST' && path.endsWith('/git/commits')) {
 				fake.commitFiles(repo, branch, { 'art/new-hero/user.txt': 'keep' });
 				repo.branches.get(branch)!.protected = true;
 			}
@@ -232,45 +259,46 @@ describe('GitHub REST', () => {
 		});
 		expect(await read('art/new-hero/user.txt')).toBe('keep');
 		expect(repo.pulls).toEqual([]);
+		expect(fake.requests.some(({ path }) => path === '/graphql')).toBe(false);
 	});
 
 	it('offers a pull request for a PR-required rule and surfaces unrelated ruleset failures', async () => {
 		const { fake, head, exportHero } = fixture();
 		const preview = await head();
-		fake.beforeRequest = ({ method }) => {
-			if (method === 'PATCH')
-				return Response.json(
-					{
-						message:
-							'GH013: Repository rule violations. Changes must be made through a pull request.'
-					},
-					{ status: 403 }
-				);
+		fake.beforeRequest = ({ path }) => {
+			if (path === '/graphql')
+				return Response.json({
+					errors: [
+						{
+							message:
+								'GH013: Repository rule violations. Changes must be made through a pull request.'
+						}
+					]
+				});
 		};
 		expect(await exportHero('direct', preview)).toEqual({
 			kind: 'requires-pull-request',
 			head: preview
 		});
-		fake.beforeRequest = ({ method }) => {
-			if (method === 'PATCH')
-				return Response.json(
-					{ message: 'GH013: Repository rule violations. File path restricted.' },
-					{ status: 422 }
-				);
+		fake.beforeRequest = ({ path }) => {
+			if (path === '/graphql')
+				return Response.json({
+					errors: [{ message: 'GH013: Repository rule violations. File path restricted.' }]
+				});
 		};
 		await expect(exportHero('direct', preview)).rejects.toThrow('File path restricted');
 		expect(fake.requests.some(({ path }) => path.endsWith('/pulls'))).toBe(false);
 	});
 
 	it.each(['direct', 'pull-request'] as const)(
-		'rechecks export visibility before publishing a %s ref',
+		'rechecks export visibility after the last branch read before publishing a %s ref',
 		async (mode) => {
 			const { fake, repo, api, head, exportHero } = fixture();
 			const destination = await api.getRepository(target);
 			const preview = await head();
-			fake.afterResponse = ({ method, path }, response) => {
-				if (method === 'POST' && path.endsWith('/git/commits') && response.ok)
-					repo.visibility = 'internal';
+			let branchReads = 0;
+			fake.afterResponse = ({ path }) => {
+				if (path === branchPath && ++branchReads === 2) repo.visibility = 'internal';
 			};
 			expect(await exportHero(mode, preview, 'art/hero', destination)).toMatchObject({
 				kind: 'conflict',
@@ -278,23 +306,87 @@ describe('GitHub REST', () => {
 			});
 			expect((await head()).sha).toBe(preview.sha);
 			expect(repo.branches.size).toBe(1);
+			expect(
+				fake.requests.some(({ path }) => path === '/graphql' || path.endsWith('/git/refs'))
+			).toBe(false);
 		}
 	);
 
-	it('rechecks private team library visibility after uploading the commit objects', async () => {
+	it('rechecks private team library visibility after the last branch read', async () => {
 		const { fake, repo, api, head } = fixture();
 		const provider = new GitHubProvider(api, await api.getRepository(target));
 		const preview = await head();
+		let commitCreated = false;
 		fake.afterResponse = ({ method, path }, response) => {
-			if (method === 'POST' && path.endsWith('/git/commits') && response.ok)
-				repo.visibility = 'internal';
+			if (method === 'POST' && path.endsWith('/git/commits') && response.ok) commitCreated = true;
+			if (path === branchPath && commitCreated) repo.visibility = 'internal';
 		};
 		await expect(
 			provider.commitBatch([{ path: 'object.bin', bytes: text('new') }])
 		).rejects.toThrow('team library destination or its write access changed');
 		expect((await head()).sha).toBe(preview.sha);
-		expect(fake.requests.some(({ method }) => method === 'PATCH')).toBe(false);
+		expect(fake.requests.some(({ path }) => path === '/graphql')).toBe(false);
 	});
+
+	it.each([
+		{ type: 'FORBIDDEN', message: 'Resource not accessible by integration' },
+		{ type: 'INTERNAL', message: 'Something went wrong while executing your query' }
+	])('does not replay a GraphQL $type error after an independent branch move', async (error) => {
+		const { fake, repo, head, read, exportHero } = fixture();
+		let concurrent: string | undefined;
+		fake.beforeRequest = ({ path }) => {
+			if (path !== '/graphql' || concurrent) return;
+			concurrent = fake.commitFiles(repo, branch, { 'art/new-sibling.txt': 'new' });
+			return Response.json({ data: { updateRefs: null }, errors: [error] });
+		};
+		await expect(exportHero()).rejects.toThrow(error.message);
+		expect(fake.requests.filter(({ path }) => path === '/graphql')).toHaveLength(1);
+		expect((await head()).sha).toBe(concurrent);
+		expect(await read('art/hero/old.png')).toBe('old');
+	});
+
+	it.each(['primary', 'secondary with Retry-After', 'secondary without Retry-After'] as const)(
+		'honors a GraphQL HTTP-200 %s rate limit without replaying publication',
+		async (limit) => {
+			const { fake, repo, head, exportHero } = fixture();
+			const primary = limit === 'primary';
+			const retryAfter = limit === 'secondary with Retry-After';
+			fake.beforeRequest = ({ path }) => {
+				if (path !== '/graphql') return;
+				fake.commitFiles(repo, branch, { 'art/new-sibling.txt': 'new' });
+				return Response.json(
+					{
+						errors: [
+							{
+								...(primary && { type: 'RATE_LIMITED' }),
+								message: primary
+									? 'API rate limit exceeded'
+									: 'You have exceeded a secondary rate limit.'
+							}
+						]
+					},
+					{
+						headers: primary
+							? {
+									'x-ratelimit-remaining': '0',
+									'x-ratelimit-reset': String(Math.ceil(Date.now() / 1000) + 120)
+								}
+							: retryAfter
+								? { 'retry-after': '2' }
+								: undefined
+					}
+				);
+			};
+			await expect(exportHero()).rejects.toMatchObject({
+				code: 'offline',
+				message: 'GitHub is rate limited.'
+			});
+			expect(fake.requests.filter(({ path }) => path === '/graphql')).toHaveLength(1);
+			const requests = fake.requests.length;
+			await expect(head()).rejects.toMatchObject({ code: 'offline' });
+			expect(fake.requests).toHaveLength(requests);
+		}
+	);
 
 	it('commits grouped writes and deletes together while concurrent independent groups both survive', async () => {
 		const { api, fake, read } = fixture();
@@ -334,7 +426,7 @@ describe('GitHub REST', () => {
 		expect(repo.pulls[0]).toMatchObject({ head: first.branch, base: branch });
 		expect(first.url).toBe('https://github.com/team/game/pull/1');
 		expect((await head()).sha).toBe(base.sha);
-		expect(fake.requests.some(({ method }) => method === 'PATCH')).toBe(false);
+		expect(fake.requests.some(({ path }) => path === '/graphql')).toBe(false);
 	});
 
 	it('keeps a review branch but skips the PR if the destination changes as that branch is published', async () => {
@@ -380,8 +472,63 @@ describe('GitHub REST', () => {
 				repo.branches.get(branch)!.sha = beforeEdit.sha;
 		};
 		expect(await exportHero()).toMatchObject({ kind: 'conflict', path: 'art/hero' });
-		expect(fake.requests.some(({ method }) => method === 'PATCH')).toBe(false);
+		expect(fake.requests.some(({ path }) => path === '/graphql')).toBe(false);
 		expect(await read('art/hero/old.png')).toBe('old');
+	});
+
+	it('rejects a fast-forward from a rewind that lands during ref publication', async () => {
+		const { repo, fake, head, read, exportHero } = fixture();
+		const beforeEdit = await head();
+		const edited = fake.commitFiles(repo, branch, { 'art/hero/edit.png': 'edited' });
+		fake.beforeRequest = ({ method, path }) => {
+			if (method === 'PATCH' || path === '/graphql')
+				repo.branches.get(branch)!.sha = beforeEdit.sha;
+		};
+
+		await expect(exportHero()).rejects.toThrow('GitHub did not confirm the update');
+		expect((await head()).sha).toBe(beforeEdit.sha);
+		expect(await read('art/hero/old.png')).toBe('old');
+		expect([...repo.commits.values()].some(({ parents }) => parents.includes(edited))).toBe(true);
+		expect(fake.requests.filter(({ path }) => path === '/graphql')).toHaveLength(1);
+		expect(fake.requests.some(({ method }) => method === 'PATCH')).toBe(false);
+	});
+
+	it.each(['lost response', '502'] as const)(
+		'does not replay ref publication after %s',
+		async (failure) => {
+			const { fake, head, exportHero } = fixture();
+			const original = (await head()).sha;
+			if (failure === 'lost response') {
+				fake.afterResponse = ({ path }) => {
+					if (path === '/graphql') throw new TypeError('lost response');
+				};
+			} else {
+				fake.beforeRequest = ({ path }) => {
+					if (path === '/graphql') return new Response(null, { status: 502 });
+				};
+			}
+			await expect(exportHero()).rejects.toThrow('GitHub did not confirm the update to ' + branch);
+			expect(fake.requests.filter(({ path }) => path === '/graphql')).toHaveLength(1);
+			expect(fake.requests.some(({ method }) => method === 'PATCH')).toBe(false);
+			expect((await head()).sha === original).toBe(failure === '502');
+		}
+	);
+
+	it('does not replay a GraphQL error after the ref update was applied', async () => {
+		const { fake, head, exportHero } = fixture();
+		const original = (await head()).sha;
+		fake.afterResponse = ({ path }) => {
+			if (path === '/graphql')
+				return Response.json({
+					errors: [{ type: 'INTERNAL', message: 'Something went wrong while executing your query' }]
+				});
+		};
+		await expect(exportHero()).rejects.toThrow('GitHub did not confirm the update to ' + branch);
+		expect(fake.requests.filter(({ path }) => path === '/graphql')).toHaveLength(1);
+		const current = await head();
+		expect(current.sha).not.toBe(original);
+		expect((await exportHero('direct', current)).kind).toBe('unchanged');
+		expect(fake.requests.filter(({ path }) => path === '/graphql')).toHaveLength(1);
 	});
 
 	it.each(['/git/refs', '/pulls'])('does not replay %s after a lost response', async (endpoint) => {

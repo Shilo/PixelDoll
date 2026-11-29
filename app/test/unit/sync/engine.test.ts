@@ -758,13 +758,13 @@ describe('sync engine on GitHub', () => {
 		const teammate = device();
 		author.library.save(C, await character(author, 'Knight'));
 		expect(await author.sync()).toBe('synced');
-		expect(fake.requests.filter(({ method }) => method === 'PATCH')).toHaveLength(1);
+		expect(fake.requests.filter(({ path }) => path === '/graphql')).toHaveLength(1);
 		expect(await teammate.sync()).toBe('synced');
 		const art = await teammate.library.art('teammate artwork');
 		edit(teammate, (c) => (item(c, 'boots').cells = [art]));
 		fake.requests.length = 0;
 		expect(await teammate.sync()).toBe('synced');
-		expect(fake.requests.filter(({ method }) => method === 'PATCH')).toHaveLength(1);
+		expect(fake.requests.filter(({ path }) => path === '/graphql')).toHaveLength(1);
 		expect(await author.sync()).toBe('synced');
 		expect(author.library.get(C)).toEqual(teammate.library.get(C));
 		expect(author.library.blobs.get(art.slice(7))).toEqual(
@@ -794,7 +794,7 @@ describe('sync engine on GitHub', () => {
 
 		fake.requests.length = 0;
 		expect(await author.sync()).toBe('failed');
-		expect(fake.requests.filter(({ method }) => method === 'PATCH')).toHaveLength(1);
+		expect(fake.requests.filter(({ path }) => path === '/graphql')).toHaveLength(1);
 		const reader = device(false);
 		expect(await reader.sync()).toBe('synced');
 		expect(reader.library.get(C)).toEqual(working);
@@ -829,7 +829,7 @@ describe('sync engine on GitHub', () => {
 		await author.engine.rebuild();
 		fake.requests.length = 0;
 		expect(await author.sync()).toBe('synced');
-		expect(fake.requests.filter(({ method }) => method === 'PATCH')).toHaveLength(1);
+		expect(fake.requests.filter(({ path }) => path === '/graphql')).toHaveLength(1);
 
 		expect(await reader.sync()).toBe('synced');
 		expect(reader.library.get(C).manifest.name).toBe('Paladin');
@@ -850,12 +850,12 @@ describe('sync engine on GitHub', () => {
 				throw new TypeError('Connection lost');
 			};
 			if (accepted) {
-				fake.afterResponse = ({ method }) => {
-					if (method === 'PATCH') disconnect();
+				fake.afterResponse = ({ path }) => {
+					if (path === '/graphql') disconnect();
 				};
 			} else {
-				fake.beforeRequest = ({ method }) => {
-					if (method === 'PATCH') disconnect();
+				fake.beforeRequest = ({ path }) => {
+					if (path === '/graphql') disconnect();
 				};
 			}
 
@@ -882,7 +882,7 @@ describe('sync engine on GitHub', () => {
 			author.use(provider(), author.account);
 			fake.requests.length = 0;
 			expect(await author.sync()).toBe('synced');
-			expect(fake.requests.filter(({ method }) => method === 'PATCH')).toHaveLength(
+			expect(fake.requests.filter(({ path }) => path === '/graphql')).toHaveLength(
 				accepted ? 0 : 1
 			);
 			expect((await author.store.get<Rev>('revs', `${state.device}:${state.pending[0]}`))?.up).toBe(

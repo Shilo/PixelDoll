@@ -509,7 +509,7 @@ describe('github team folder specifics', () => {
 		await provider.commitBatch(changes);
 
 		expect(await provider.list('objects/')).toHaveLength(300);
-		expect(fake.requests.filter(({ method }) => method === 'PATCH')).toHaveLength(1);
+		expect(fake.requests.filter(({ path }) => path === '/graphql')).toHaveLength(1);
 		expect(repo.commits.size).toBe(2);
 		const { branch } = await api.getBranch(repo, repo.defaultBranch);
 		const readme = await api.getTreePath(repo, branch.treeSha, 'README.md');
@@ -530,13 +530,18 @@ describe('github team folder specifics', () => {
 					'pixeldoll-sync/devices/b.json': 'teammate'
 				});
 			if (late) {
-				fake.beforeRequest = ({ method }) => {
-					if (method !== 'PATCH') return;
+				fake.beforeRequest = ({ path }) => {
+					if (path !== '/graphql') return;
 					fake.beforeRequest = undefined;
 					concurrent();
 				};
 			} else concurrent();
-			await provider.commitBatch([{ path: 'devices/a.json', bytes: text('mine') }]);
+			const publish = () => provider.commitBatch([{ path: 'devices/a.json', bytes: text('mine') }]);
+			if (late) {
+				await expect(publish()).rejects.toThrow('GitHub did not confirm');
+				await provider.refresh();
+			}
+			await publish();
 			expect(await provider.get('devices/a.json')).toEqual(text('mine'));
 			expect(await provider.get('devices/b.json')).toEqual(text('teammate'));
 
@@ -546,8 +551,8 @@ describe('github team folder specifics', () => {
 					'pixeldoll-sync/devices/a.json': 'updated by teammate'
 				});
 			if (late) {
-				fake.beforeRequest = ({ method }) => {
-					if (method !== 'PATCH') return;
+				fake.beforeRequest = ({ path }) => {
+					if (path !== '/graphql') return;
 					fake.beforeRequest = undefined;
 					samePath();
 				};
@@ -559,7 +564,7 @@ describe('github team folder specifics', () => {
 				])
 			).rejects.toMatchObject({
 				code: 'failed',
-				message: expect.stringContaining('devices/a.json')
+				message: expect.stringContaining(late ? 'GitHub did not confirm' : 'devices/a.json')
 			});
 			await provider.refresh();
 			expect(await provider.get('devices/a.json')).toEqual(text('updated by teammate'));

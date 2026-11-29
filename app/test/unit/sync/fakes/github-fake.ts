@@ -1,4 +1,4 @@
-// In-memory GitHub REST endpoints used by Cloud Save and Export. It uses Git object identities and ref
+// In-memory GitHub API used by Cloud Save and Export. It uses Git object identities and ref
 // ancestry so rebases and unchanged exports exercise the same invariants as GitHub.
 import { createHash } from 'node:crypto';
 import { json } from './drive-fake.ts';
@@ -23,6 +23,7 @@ interface Branch {
 }
 interface FakeRepo {
 	id: number;
+	nodeId: string;
 	owner: string;
 	name: string;
 	defaultBranch: string;
@@ -87,7 +88,7 @@ export class GitHubFake {
 	/** Small pages let tests exercise Link pagination without giant fixtures. */
 	pageSize = 2;
 	beforeRequest?: (request: GitHubFakeRequest) => Response | void;
-	afterResponse?: (request: GitHubFakeRequest, response: Response) => void;
+	afterResponse?: (request: GitHubFakeRequest, response: Response) => Response | void;
 	truncatedTrees = new Set<string>();
 
 	addRepo(options: {
@@ -104,6 +105,7 @@ export class GitHubFake {
 	}): FakeRepo {
 		const repo: FakeRepo = {
 			...options,
+			nodeId: 'R_fake_' + options.id,
 			defaultBranch: options.defaultBranch ?? 'main',
 			private: options.private ?? false,
 			canPush: options.canPush ?? true,
@@ -240,8 +242,49 @@ export class GitHubFake {
 		return false;
 	}
 
+	// https://docs.github.com/en/graphql/reference/git#updaterefs
+	private updateRefs(body: unknown): Response {
+		const { query, variables } = body as {
+			query: string;
+			variables: {
+				input: {
+					repositoryId: string;
+					clientMutationId: string;
+					refUpdates: { name: string; beforeOid: string; afterOid: string; force: boolean }[];
+				};
+			};
+		};
+		const { repositoryId, clientMutationId, refUpdates } = variables.input;
+		if (
+			!query.includes('updateRefs(input: $input) { clientMutationId }') ||
+			refUpdates.length !== 1
+		)
+			throw new Error('Expected one GitHub ref update and its mutation ID');
+		const { name, beforeOid, afterOid, force } = refUpdates[0];
+		if (!name.startsWith('refs/heads/') || !beforeOid || force !== false)
+			throw new Error('A GitHub branch update requires an exact head and must disable force');
+
+		const reject = (message: string) =>
+			json(200, { data: { updateRefs: null }, errors: [{ message }] });
+		const repo = [...this.repos.values()].find(({ nodeId }) => nodeId === repositoryId);
+		if (!repo || ![...this.installations.values()].some((selection) => selection.has(repo.id)))
+			return reject('Could not resolve to a Repository');
+		if (!repo.canPush) return reject('Resource not accessible by integration');
+
+		const branch = repo.branches.get(name.slice('refs/heads/'.length));
+		// GitHub documents the beforeOid check without promising a distinct rejection code.
+		if (!branch || branch.sha !== beforeOid)
+			return reject('Something went wrong while executing your query');
+		if (branch.protected) return reject('Protected branch update failed');
+		if (!repo.commits.has(afterOid) || !this.fastForward(repo, branch.sha, afterOid))
+			return reject('Update is not a fast forward');
+		branch.sha = afterOid;
+		return json(200, { data: { updateRefs: { clientMutationId } } });
+	}
+
 	private route(url: URL, request: GitHubFakeRequest): Response {
 		const { method, headers, body } = request;
+		if (method === 'POST' && url.pathname === '/graphql') return this.updateRefs(body);
 		const [root, owner, name, resource, ...rest] = url.pathname
 			.split('/')
 			.slice(1)
@@ -267,6 +310,7 @@ export class GitHubFake {
 				.filter(({ id }) => selection.has(id))
 				.map((repo) => ({
 					id: repo.id,
+					node_id: repo.nodeId,
 					owner: { login: repo.owner },
 					name: repo.name,
 					default_branch: repo.defaultBranch,
@@ -286,6 +330,7 @@ export class GitHubFake {
 		if (!resource && method === 'GET')
 			return json(200, {
 				id: repo.id,
+				node_id: repo.nodeId,
 				owner: { login: repo.owner },
 				name: repo.name,
 				default_branch: repo.defaultBranch,
@@ -379,34 +424,20 @@ export class GitHubFake {
 		}
 
 		// https://docs.github.com/en/rest/git/refs
-		if (resource === 'git' && kind === 'refs') {
-			const { ref, sha, force } = body as { ref?: string; sha: string; force?: boolean };
-			const reference = method === 'POST' ? ref : 'refs/' + object.join('/');
-			if (!reference?.startsWith('refs/heads/') || !repo.commits.has(sha))
+		if (resource === 'git' && kind === 'refs' && method === 'POST') {
+			const { ref, sha } = body as { ref: string; sha: string };
+			if (!ref.startsWith('refs/heads/') || !repo.commits.has(sha))
 				return error(422, 'Invalid reference');
-			const name = reference.slice('refs/heads/'.length);
-			const branch = repo.branches.get(name);
-			const result = { ref: reference, object: { sha, type: 'commit' } };
-			if (method === 'POST') {
-				if (
-					branch ||
-					[...repo.branches.keys()].some(
-						(key) => key.startsWith(name + '/') || name.startsWith(key + '/')
-					)
+			const name = ref.slice('refs/heads/'.length);
+			if (
+				repo.branches.has(name) ||
+				[...repo.branches.keys()].some(
+					(key) => key.startsWith(name + '/') || name.startsWith(key + '/')
 				)
-					return error(422, 'Reference already exists');
-				repo.branches.set(name, { sha, protected: false });
-				return json(201, result);
-			}
-			if (method === 'PATCH') {
-				if (force !== false) throw new Error('GitHub ref update must explicitly disable force');
-				if (!branch) return error(422, 'Reference does not exist');
-				if (branch.protected) return error(422, 'Protected branch update failed');
-				if (!this.fastForward(repo, branch.sha, sha))
-					return error(422, 'Update is not a fast forward');
-				branch.sha = sha;
-				return json(200, result);
-			}
+			)
+				return error(422, 'Reference already exists');
+			repo.branches.set(name, { sha, protected: false });
+			return json(201, { ref, object: { sha, type: 'commit' } });
 		}
 
 		// https://docs.github.com/en/rest/pulls/pulls#create-a-pull-request
@@ -445,7 +476,6 @@ export class GitHubFake {
 			if (!(cause instanceof Invalid)) throw cause;
 			response = error(422, cause.message);
 		}
-		this.afterResponse?.(request, response);
-		return response;
+		return this.afterResponse?.(request, response) ?? response;
 	};
 }
