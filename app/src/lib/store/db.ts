@@ -477,6 +477,7 @@ type IdleAction =
 	| 'restore'
 	| 'change directions for'
 	| 'replace body frames of'
+	| 'edit standing joints of'
 	| 'change the frame of'
 	| 'import moves into';
 
@@ -530,35 +531,40 @@ export async function editIdleCharacter(
 				if (
 					generationWork(records.result, jobs.result, (record) => holds(record) && !waits(record))
 				)
-					throw action === 'delete'
+					throw action === 'edit standing joints of'
 						? new LocalizedError(
-								'Finish or dismiss pending generation work before moving a character to the Trash.',
-								'state.finishBeforeCharacterRemoval'
+								'Finish or dismiss pending generation work before saving standing joints.',
+								'jointEditor.pending'
 							)
-						: action === 'restore'
+						: action === 'delete'
 							? new LocalizedError(
-									'Finish or dismiss pending generation work before restoring this character.',
-									'state.finishBeforeRestore'
+									'Finish or dismiss pending generation work before moving a character to the Trash.',
+									'state.finishBeforeCharacterRemoval'
 								)
-							: action === 'replace body frames of'
+							: action === 'restore'
 								? new LocalizedError(
-										'Wait for the current generation work to finish before fixing frames.',
-										'state.finishBeforeFixFrames'
+										'Finish or dismiss pending generation work before restoring this character.',
+										'state.finishBeforeRestore'
 									)
-								: action === 'change the frame of'
+								: action === 'replace body frames of'
 									? new LocalizedError(
-											'Finish or dismiss pending generation work before adjusting the frame.',
-											'state.finishBeforeFrameChange'
+											'Wait for the current generation work to finish before fixing frames.',
+											'state.finishBeforeFixFrames'
 										)
-									: action === 'import moves into'
+									: action === 'change the frame of'
 										? new LocalizedError(
-												'Finish or dismiss pending generation work before importing moves.',
-												'state.finishBeforeMoveImport'
+												'Finish or dismiss pending generation work before adjusting the frame.',
+												'state.finishBeforeFrameChange'
 											)
-										: new LocalizedError(
-												'Finish or dismiss pending generation work before changing directions.',
-												'state.finishBeforeDirectionRemoval'
-											);
+										: action === 'import moves into'
+											? new LocalizedError(
+													'Finish or dismiss pending generation work before importing moves.',
+													'state.finishBeforeMoveImport'
+												)
+											: new LocalizedError(
+													'Finish or dismiss pending generation work before changing directions.',
+													'state.finishBeforeDirectionRemoval'
+												);
 				edit(projects, records.result);
 				for (const [hash, blob] of blobs ?? []) t.objectStore('blobs').put(blob, hash);
 			} catch (failure) {
@@ -614,49 +620,60 @@ export async function saveIdleCharacter(
 	const version = stableStringify(original);
 	const frames = action === 'replace body frames of',
 		frame = action === 'change the frame of',
+		joints = action === 'edit standing joints of',
 		moves = action === 'import moves into';
 	await editIdleCharacter(
 		id,
 		action,
 		(projects, records) => {
 			if (records.some((record) => withoutCharacters(record, new Set([id]))))
-				throw frames
+				throw joints
 					? new LocalizedError(
-							'Keep or dismiss this character’s item drafts before replacing body frames.',
-							'fixFrames.errors.resolveDrafts'
+							'Keep or dismiss this character’s item drafts before saving standing joints.',
+							'jointEditor.drafts'
 						)
-					: frame
+					: frames
 						? new LocalizedError(
-								'Keep or dismiss this character’s item drafts before adjusting the frame.',
-								'adjustFrame.errors.resolveDrafts'
+								'Keep or dismiss this character’s item drafts before replacing body frames.',
+								'fixFrames.errors.resolveDrafts'
 							)
-						: moves
+						: frame
 							? new LocalizedError(
-									'Keep or dismiss this character’s item drafts before importing moves.',
-									'moveImport.errors.resolveDrafts'
+									'Keep or dismiss this character’s item drafts before adjusting the frame.',
+									'adjustFrame.errors.resolveDrafts'
 								)
-							: new Error(
-									'Keep or dismiss this character’s item drafts before changing directions.'
-								);
+							: moves
+								? new LocalizedError(
+										'Keep or dismiss this character’s item drafts before importing moves.',
+										'moveImport.errors.resolveDrafts'
+									)
+								: new Error(
+										'Keep or dismiss this character’s item drafts before changing directions.'
+									);
 			if (stableStringify(asLoaded(records.find((record) => record?.id === id))) !== version)
-				throw frames
+				throw joints
 					? new LocalizedError(
-							'These frames changed since your review. Import the file again.',
-							'fixFrames.errors.changed'
+							'This character changed. Reopen Edit standing joints to review the latest version.',
+							'jointEditor.changed'
 						)
-					: frame
+					: frames
 						? new LocalizedError(
-								'This character changed. Reopen Adjust frame to review the latest version.',
-								'adjustFrame.errors.changed'
+								'These frames changed since your review. Import the file again.',
+								'fixFrames.errors.changed'
 							)
-						: moves
+						: frame
 							? new LocalizedError(
-									'This character changed. Choose the ZIP again to review the latest version.',
-									'moveImport.errors.changed'
+									'This character changed. Reopen Adjust frame to review the latest version.',
+									'adjustFrame.errors.changed'
 								)
-							: new Error(
-									'This character changed. Close and reopen Directions to review the latest version.'
-								);
+							: moves
+								? new LocalizedError(
+										'This character changed. Choose the ZIP again to review the latest version.',
+										'moveImport.errors.changed'
+									)
+								: new Error(
+										'This character changed. Close and reopen Directions to review the latest version.'
+									);
 			projects.put(next, id);
 		},
 		blobs,

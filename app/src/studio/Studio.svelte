@@ -97,6 +97,7 @@
 		importZip: () => import('./ImportSheet.svelte'),
 		importPixelLab: () => import('./ImportSheet.svelte'),
 		setup: () => import('./SetupSheet.svelte'),
+		joints: () => import('./JointEditor.svelte'),
 		item: () => import('./ItemPane.svelte'),
 		notes: () => import('./StageNote.svelte'),
 		gen: () => import('./GenCard.svelte'),
@@ -332,7 +333,7 @@
 		if (sheet !== 'cost') settingsNavigation.costOpen = false;
 		// A tool (or Rename, Move to Trash) returns to the window it was opened from only while it, or that window, is open.
 		const returnsTo = {
-			details: ['details', 'adjustFrame', 'directions', 'cost', 'rename', 'delete'],
+			details: ['details', 'adjustFrame', 'directions', 'joints', 'cost', 'rename', 'delete'],
 			clip: ['clip', 'frames', 'move', 'stateCapture', 'itemGeneration', 'rename']
 		} as const;
 		if (ui.returnTo && !(returnsTo[ui.returnTo] as readonly string[]).includes(sheet ?? ''))
@@ -581,6 +582,7 @@
 	{#if ui.sheet === 'details'}<Lazy load={parts.details} />{/if}
 	{#if ui.sheet === 'clip'}<Lazy load={parts.clip} />{/if}
 	{#if ui.sheet === 'setup'}<Lazy load={parts.setup} />{/if}
+	{#if ui.sheet === 'joints'}<Lazy load={parts.joints} id={ui.details || doc.id} />{/if}
 	{#if ui.sheet === 'slots'}<Lazy load={parts.slots} />{/if}
 	{#if ui.sheet === 'frames' && store.project}<Lazy load={parts.frames} />{/if}
 	{#if ui.sheet === 'item' && store.project?.manifest.items.some((i) => i.id === ui.selected)}

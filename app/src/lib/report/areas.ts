@@ -25,6 +25,7 @@ export const AREA_NAMES = [
 	'Delete',
 	'Character View and edit',
 	'Rig setup',
+	'Edit standing joints',
 	'Settings',
 	'Workspace copy',
 	'Categories',

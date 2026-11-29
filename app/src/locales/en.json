@@ -2349,6 +2349,48 @@
 			"other": "{n} items queued"
 		}
 	},
+	"jointEditor": {
+		"title": "Edit standing joints",
+		"detail": "Correct joint placement on the standing sprite.",
+		"joint": "Joint",
+		"nudge": "Move joint one pixel",
+		"left": "Move left",
+		"right": "Move right",
+		"reset": "Reset this direction",
+		"save": "Save joints",
+		"saved": "Standing joints saved.",
+		"editSource": "Edit {direction}",
+		"mirrorHelp": "This direction mirrors its drawn view.",
+		"placeHelp": "Drag a joint, or choose one and tap where it belongs. Left and right refer to the character.",
+		"coordinates": "X {x} · Y {y} px",
+		"effect": "These joints guide future moves and item fitting. Existing sprites and items keep their artwork.",
+		"unavailable": "This character has no saved standing joints. Set up the character first.",
+		"invalid": "Review the standing joints and try again.",
+		"pending": "Finish or dismiss pending generation work before saving standing joints.",
+		"drafts": "Keep or dismiss this character’s item drafts before saving standing joints.",
+		"changed": "This character changed. Reopen Edit standing joints to review the latest version.",
+		"reviews": "Save or discard the pending move or state review before saving standing joints.",
+		"labels": {
+			"nose": "Nose",
+			"neck": "Neck",
+			"leftEye": "Left eye",
+			"rightEye": "Right eye",
+			"leftEar": "Left ear",
+			"rightEar": "Right ear",
+			"leftShoulder": "Left shoulder",
+			"rightShoulder": "Right shoulder",
+			"leftElbow": "Left elbow",
+			"rightElbow": "Right elbow",
+			"leftWrist": "Left wrist",
+			"rightWrist": "Right wrist",
+			"leftHip": "Left hip",
+			"rightHip": "Right hip",
+			"leftKnee": "Left knee",
+			"rightKnee": "Right knee",
+			"leftAnkle": "Left ankle",
+			"rightAnkle": "Right ankle"
+		}
+	},
 	"setup": {
 		"warnings": {
 			"headroom": "{direction} leaves {count} px above the head; tall hair or hats may need a larger frame.",

@@ -2357,6 +2357,48 @@
 			"other": "{n} itens na fila"
 		}
 	},
+	"jointEditor": {
+		"title": "Editar articulações em pé",
+		"detail": "Corrija a posição das articulações no sprite em pé.",
+		"joint": "Articulação",
+		"nudge": "Mover a articulação um pixel",
+		"left": "Mover para a esquerda",
+		"right": "Mover para a direita",
+		"reset": "Redefinir esta direção",
+		"save": "Salvar articulações",
+		"saved": "Articulações salvas.",
+		"editSource": "Editar {direction}",
+		"mirrorHelp": "Esta direção espelha a vista desenhada.",
+		"placeHelp": "Arraste uma articulação ou selecione-a e toque no local desejado. Esquerda e direita se referem ao personagem.",
+		"coordinates": "X {x} · Y {y} px",
+		"effect": "Essas articulações orientam novas animações e o ajuste de itens. Os sprites e itens existentes mantêm suas imagens.",
+		"unavailable": "Este personagem não tem articulações em pé salvas. Configure o personagem primeiro.",
+		"invalid": "Revise as articulações e tente novamente.",
+		"pending": "Conclua ou descarte as gerações pendentes antes de salvar as articulações.",
+		"drafts": "Mantenha ou descarte os rascunhos de itens deste personagem antes de salvar as articulações.",
+		"changed": "Este personagem mudou. Reabra o editor de articulações para revisar a versão mais recente.",
+		"reviews": "Salve ou descarte a animação ou o estado que aguarda revisão antes de salvar as articulações.",
+		"labels": {
+			"nose": "Nariz",
+			"neck": "Pescoço",
+			"leftEye": "Olho esquerdo",
+			"rightEye": "Olho direito",
+			"leftEar": "Orelha esquerda",
+			"rightEar": "Orelha direita",
+			"leftShoulder": "Ombro esquerdo",
+			"rightShoulder": "Ombro direito",
+			"leftElbow": "Cotovelo esquerdo",
+			"rightElbow": "Cotovelo direito",
+			"leftWrist": "Pulso esquerdo",
+			"rightWrist": "Pulso direito",
+			"leftHip": "Quadril esquerdo",
+			"rightHip": "Quadril direito",
+			"leftKnee": "Joelho esquerdo",
+			"rightKnee": "Joelho direito",
+			"leftAnkle": "Tornozelo esquerdo",
+			"rightAnkle": "Tornozelo direito"
+		}
+	},
 	"setup": {
 		"warnings": {
 			"headroom": "Na direção {direction}, sobram {count} px acima da cabeça. Penteados altos ou chapéus podem precisar de um quadro maior.",

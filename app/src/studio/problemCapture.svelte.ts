@@ -34,6 +34,7 @@ const AREAS: Record<NonNullable<SheetId>, AreaName> = {
 	delete: 'Delete',
 	details: 'Character View and edit',
 	setup: 'Rig setup',
+	joints: 'Edit standing joints',
 	settings: 'Settings',
 	workspaceReport: 'Workspace copy',
 	slots: 'Categories',

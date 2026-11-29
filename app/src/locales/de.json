@@ -2349,6 +2349,48 @@
 			"other": "{n} Gegenstände warten"
 		}
 	},
+	"jointEditor": {
+		"title": "Gelenke der Standpose bearbeiten",
+		"detail": "Korrigiere die Gelenkpositionen im stehenden Sprite.",
+		"joint": "Gelenk",
+		"nudge": "Gelenk um einen Pixel verschieben",
+		"left": "Nach links verschieben",
+		"right": "Nach rechts verschieben",
+		"reset": "Diese Blickrichtung zurücksetzen",
+		"save": "Gelenke speichern",
+		"saved": "Gelenke der Standpose gespeichert.",
+		"editSource": "{direction} bearbeiten",
+		"mirrorHelp": "Diese Blickrichtung spiegelt ihre gezeichnete Ansicht.",
+		"placeHelp": "Ziehe ein Gelenk oder wähle es aus und tippe auf die gewünschte Position. Links und rechts beziehen sich auf die Figur.",
+		"coordinates": "X {x} · Y {y} px",
+		"effect": "Diese Gelenke dienen als Vorlage für neue Animationen und die Anpassung von Gegenständen. Bestehende Sprites und Gegenstände behalten ihre Grafik.",
+		"unavailable": "Für diese Figur sind keine Gelenke der Standpose gespeichert. Richte die Figur zuerst ein.",
+		"invalid": "Prüfe die Gelenke der Standpose und versuche es erneut.",
+		"pending": "Schließe laufende Generierungen ab oder verwirf sie, bevor du die Gelenke speicherst.",
+		"drafts": "Behalte oder verwirf die Gegenstandsentwürfe dieser Figur, bevor du die Gelenke speicherst.",
+		"changed": "Diese Figur wurde geändert. Öffne den Gelenkeditor erneut, um den aktuellen Stand zu prüfen.",
+		"reviews": "Speichere oder verwirf die zur Prüfung ausstehende Animation oder den Zustand, bevor du die Gelenke speicherst.",
+		"labels": {
+			"nose": "Nase",
+			"neck": "Hals",
+			"leftEye": "Linkes Auge",
+			"rightEye": "Rechtes Auge",
+			"leftEar": "Linkes Ohr",
+			"rightEar": "Rechtes Ohr",
+			"leftShoulder": "Linke Schulter",
+			"rightShoulder": "Rechte Schulter",
+			"leftElbow": "Linker Ellbogen",
+			"rightElbow": "Rechter Ellbogen",
+			"leftWrist": "Linkes Handgelenk",
+			"rightWrist": "Rechtes Handgelenk",
+			"leftHip": "Linke Hüfte",
+			"rightHip": "Rechte Hüfte",
+			"leftKnee": "Linkes Knie",
+			"rightKnee": "Rechtes Knie",
+			"leftAnkle": "Linker Knöchel",
+			"rightAnkle": "Rechter Knöchel"
+		}
+	},
 	"setup": {
 		"warnings": {
 			"headroom": "In Blickrichtung {direction} bleiben {count} px über dem Kopf. Hohe Frisuren oder Hüte brauchen möglicherweise einen größeren Frame.",

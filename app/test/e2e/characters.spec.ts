@@ -3259,6 +3259,67 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	expect(reconnected.manifest.rig).toEqual(rigged.manifest.rig);
 	expect(reconnected.skeletons).toEqual(rigged.skeletons);
 	expect(reconnected.rigQa).toEqual(rigged.rigQa);
+
+	const postCount = posts.length;
+	await page.locator('.project-btn').click();
+	await currentCharacterAction(page, 'View and edit…');
+	const details = page.getByRole('dialog', { name: 'Rig parity fixture', exact: true });
+	await openItemSection(details, 'Frame & directions');
+	const openJoints = details.getByRole('button', { name: 'Edit standing joints', exact: true });
+	await openJoints.click();
+	const joints = page.getByRole('dialog', { name: 'Edit standing joints', exact: true });
+	await joints.getByRole('combobox', { name: 'Direction', exact: true }).selectOption('east');
+	await joints.getByRole('combobox', { name: 'Joint', exact: true }).selectOption('RIGHT ARM');
+	const moveRight = joints.getByRole('button', { name: 'Move right', exact: true });
+	const saveStanding = joints.getByRole('button', { name: 'Save joints', exact: true });
+	await expect(saveStanding).toBeDisabled();
+	await expect(moveRight).toBeEnabled();
+	const marker = joints.locator('circle.selected');
+	const markerBox = await marker.boundingBox();
+	expect(markerBox).not.toBeNull();
+	const x = markerBox!.x + markerBox!.width / 2;
+	const y = markerBox!.y + markerBox!.height / 2;
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x + 12, y + 8, { steps: 3 });
+	await page.mouse.up();
+	await expect(saveStanding).toBeEnabled();
+	await joints.getByRole('button', { name: 'Reset this direction' }).click();
+	await expect(saveStanding).toBeDisabled();
+	const desktop = page.viewportSize()!;
+	await page.setViewportSize({ width: 390, height: 844 });
+	await moveRight.focus();
+	await page.keyboard.press('Space');
+	await expect(saveStanding).toBeEnabled();
+	await joints.getByRole('button', { name: 'Reset this direction' }).click();
+	await expect(saveStanding).toBeDisabled();
+	await page.setViewportSize(desktop);
+	await moveRight.click();
+	await saveStanding.click();
+	await expect(joints).toBeHidden();
+	await expect(openJoints).toBeFocused();
+	const calibrated = await read();
+	const wrist = (record: StoredProject) =>
+		record.manifest.rig.rest!.east!.keypoints.find((point) => point.label === 'RIGHT ARM')!;
+	expect(wrist(calibrated).x).toBeCloseTo(
+		wrist(reconnected).x + 1 / calibrated.manifest.rig.cell.w,
+		8
+	);
+	expect(calibrated.manifest.rig.baseHash).toBe(reconnected.manifest.rig.baseHash);
+	expect(calibrated.manifest.items).toEqual(reconnected.manifest.items);
+	expect(posts).toHaveLength(postCount);
+	await details.getByRole('button', { name: 'Close', exact: true }).click();
+	const undoJoints = page.locator('.header-undo');
+	await expect(undoJoints).toHaveAccessibleName('Undo Edit standing joints');
+	await undoJoints.click();
+	const redoJoints = page.locator('.header-redo');
+	await expect(redoJoints).toHaveAccessibleName('Redo Edit standing joints');
+	expect(wrist(await read())).toEqual(wrist(reconnected));
+	await redoJoints.click();
+	await expect(undoJoints).toHaveAccessibleName('Undo Edit standing joints');
+	await reloadStudio(page);
+	expect(wrist(await read())).toEqual(wrist(calibrated));
+
 	await equipmentMode(page, 'States');
 	await page.getByRole('button', { name: 'New state…', exact: true }).click();
 	const emptyCapture = page.getByRole('dialog', { name: 'New state', exact: true });
@@ -3340,6 +3401,10 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	expect(registration.description).toBe('red hair, blue coat and boots');
 	expect(posts.filter((p) => p.path.endsWith('/create-character-v3'))).toHaveLength(2);
 	expect(posts.filter((p) => p.path.endsWith('/animate-with-skeleton-v3'))).toHaveLength(4);
+	const eastRequest = posts.find(
+		(p) => p.path.endsWith('/animate-with-skeleton-v3') && p.body.direction === 'east'
+	);
+	expect(eastRequest?.body.first_frame_keypoints).toContainEqual(wrist(calibrated));
 	expect(
 		posts
 			.filter((p) => p.path.endsWith('/animate-with-skeleton-v3'))

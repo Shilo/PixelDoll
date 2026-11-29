@@ -2276,6 +2276,48 @@
 			"other": "{n} 件装备排队中"
 		}
 	},
+	"jointEditor": {
+		"title": "编辑站姿关节",
+		"detail": "校正站姿精灵图上的关节位置。",
+		"joint": "关节",
+		"nudge": "将关节移动一个像素",
+		"left": "向左移动",
+		"right": "向右移动",
+		"reset": "重置此朝向",
+		"save": "保存关节",
+		"saved": "已保存站姿关节。",
+		"editSource": "编辑{direction}",
+		"mirrorHelp": "此朝向是已绘制视图的镜像。",
+		"placeHelp": "拖动关节，或选中关节后点击目标位置。左右以角色自身为准。",
+		"coordinates": "X {x} · Y {y} 像素",
+		"effect": "这些关节用于指导后续动作生成和装备适配。已有的精灵图和装备图像保持原样。",
+		"unavailable": "此角色没有已保存的站姿关节。请先设置角色。",
+		"invalid": "请检查站姿关节后重试。",
+		"pending": "请先完成或放弃待处理的生成任务，再保存站姿关节。",
+		"drafts": "请先保留或放弃此角色的装备草稿，再保存站姿关节。",
+		"changed": "此角色已发生变化。请重新打开关节编辑器查看最新版本。",
+		"reviews": "请先保存或放弃待审核的动作或状态，再保存站姿关节。",
+		"labels": {
+			"nose": "鼻子",
+			"neck": "颈部",
+			"leftEye": "左眼",
+			"rightEye": "右眼",
+			"leftEar": "左耳",
+			"rightEar": "右耳",
+			"leftShoulder": "左肩",
+			"rightShoulder": "右肩",
+			"leftElbow": "左肘",
+			"rightElbow": "右肘",
+			"leftWrist": "左腕",
+			"rightWrist": "右腕",
+			"leftHip": "左髋",
+			"rightHip": "右髋",
+			"leftKnee": "左膝",
+			"rightKnee": "右膝",
+			"leftAnkle": "左踝",
+			"rightAnkle": "右踝"
+		}
+	},
 	"setup": {
 		"warnings": {
 			"headroom": "朝向{direction}时头顶空间只有 {count} px；高发型或帽子可能需要更大的帧。",

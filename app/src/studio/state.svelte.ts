@@ -70,6 +70,7 @@ import {
 	type StoredProject
 } from '../lib/store/project.ts';
 import * as db from '../lib/store/db.ts';
+import { editStandingJoints, type JointEdits } from '../lib/rig/joint-edit.ts';
 import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
 import {
 	deleteForever as discardDeleted,
@@ -197,6 +198,7 @@ import type { MoveImportPlan } from '../lib/rig/moveImport.ts';
 import {
 	DEFAULT_MOVE,
 	DIRECTIONS,
+	rigArtworkVersion,
 	type MountSeatOffset,
 	type MountSeatOffsets,
 	type Sha256
@@ -334,6 +336,7 @@ export type SheetId =
 	| 'delete'
 	| 'details'
 	| 'setup'
+	| 'joints'
 	| 'settings'
 	| 'workspaceReport'
 	| 'slots'
@@ -1560,14 +1563,20 @@ const historyChanged = () =>
 		'This step was removed from the history: the character changed since, so it can no longer be undone or redone.',
 		'history.changed'
 	);
-type ArtworkAction = 'change the frame of' | 'change directions for' | 'replace body frames of';
+type ArtworkAction =
+	| 'change the frame of'
+	| 'change directions for'
+	| 'replace body frames of'
+	| 'edit standing joints of';
 /** Why the edit `action` names cannot be written again now: the same checks as the edit itself. */
 const artworkBlocked = (action: ArtworkAction, id: string) =>
-	action === 'change the frame of'
-		? frameEditsBlocked(id)
-		: action === 'change directions for'
-			? directionEditsBlocked(id)
-			: characterEditBlocked('fix frames of', id);
+	action === 'edit standing joints of'
+		? characterEditBlocked(action, id)
+		: action === 'change the frame of'
+			? frameEditsBlocked(id)
+			: action === 'change directions for'
+				? directionEditsBlocked(id)
+				: characterEditBlocked('fix frames of', id);
 /** A free artwork edit as one step, made before the edit's save writes (both records are known then). `before` and `after`
  *  are the record around the edit. `action`: the edit replaces the whole character while it is idle, so its undo does too;
  *  without it only item `itemId` changes, and only it is written back. The artwork only one side uses is copied now, in
@@ -1863,6 +1872,7 @@ function characterEditBlocked(
 		| 'delete move'
 		| 'change directions for'
 		| 'fix frames of'
+		| 'edit standing joints of'
 		| 'change the frame of'
 		| 'import moves into',
 	id: string,
@@ -1884,32 +1894,37 @@ function characterEditBlocked(
 					'state.manageCharactersInOtherTab'
 				);
 	if (workHolds(id, stoppedMove))
-		return action === 'delete'
-			? DELETE_GENERATION_BLOCK
-			: action === 'delete move'
-				? new LocalizedError(
-						'Finish or dismiss pending generation work before moving a move to the Trash.',
-						'state.finishBeforeMoveRemoval'
-					)
-				: action === 'fix frames of'
+		return action === 'edit standing joints of'
+			? new LocalizedError(
+					'Finish or dismiss pending generation work before saving standing joints.',
+					'jointEditor.pending'
+				)
+			: action === 'delete'
+				? DELETE_GENERATION_BLOCK
+				: action === 'delete move'
 					? new LocalizedError(
-							'Wait for the current generation work to finish before fixing frames.',
-							'state.finishBeforeFixFrames'
+							'Finish or dismiss pending generation work before moving a move to the Trash.',
+							'state.finishBeforeMoveRemoval'
 						)
-					: action === 'change the frame of'
+					: action === 'fix frames of'
 						? new LocalizedError(
-								'Finish or dismiss pending generation work before adjusting the frame.',
-								'state.finishBeforeFrameChange'
+								'Wait for the current generation work to finish before fixing frames.',
+								'state.finishBeforeFixFrames'
 							)
-						: action === 'import moves into'
+						: action === 'change the frame of'
 							? new LocalizedError(
-									'Finish or dismiss pending generation work before importing moves.',
-									'state.finishBeforeMoveImport'
+									'Finish or dismiss pending generation work before adjusting the frame.',
+									'state.finishBeforeFrameChange'
 								)
-							: new LocalizedError(
-									'Finish or dismiss pending generation work before changing directions.',
-									'state.finishBeforeDirectionRemoval'
-								);
+							: action === 'import moves into'
+								? new LocalizedError(
+										'Finish or dismiss pending generation work before importing moves.',
+										'state.finishBeforeMoveImport'
+									)
+								: new LocalizedError(
+										'Finish or dismiss pending generation work before changing directions.',
+										'state.finishBeforeDirectionRemoval'
+									);
 	return '';
 }
 
@@ -1940,6 +1955,36 @@ export function directionEditsBlocked(id: string): LocalizedError | '' {
 				)
 			: '')
 	);
+}
+
+export async function saveStandingJoints(id: string, version: string, edits: JointEdits) {
+	const action = 'edit standing joints of';
+	const blocked = characterEditBlocked(action, id);
+	if (blocked) throw blocked;
+	await flushSave();
+	const before = db.asLoaded(await db.get<StoredProject>('projects', id));
+	if (!before || rigArtworkVersion(before.manifest.rig, null) !== version)
+		throw new LocalizedError(
+			'This character changed. Reopen Edit standing joints to review the latest version.',
+			'jointEditor.changed'
+		);
+	if (Object.keys(before.appearanceEdits ?? {}).length) throw appearanceReviewHold();
+	if (Object.keys(before.moveReviews ?? {}).length || stateAttempts(before).length)
+		throw new LocalizedError(
+			'Save or discard the pending move or state review before saving standing joints.',
+			'jointEditor.reviews'
+		);
+	const after = editStandingJoints(before, edits);
+	after.savedAt = new Date().toISOString();
+	const blobs = new Map<string, Blob>();
+	const step = await prepareArtworkStep(
+		{ projectId: id, label: message('jointEditor.title'), before, after, action },
+		blobs
+	);
+	await db.saveIdleCharacter(before, after, blobs, action);
+	recordArtworkStep(id, step);
+	await refreshCharacterDirections(id);
+	toast(message('jointEditor.saved'), { tone: 'success' });
 }
 /** Why Frame size cannot change this character now, or ''. A stopped move of this character may wait for it (`stoppedMove`). */
 export function frameEditsBlocked(id: string, stoppedMove = false): LocalizedError | '' {

@@ -91,6 +91,7 @@ test('standing corrections update fitting for matching artwork and its mirror wi
 	const record: StoredProject = {
 		id: 'rig-test',
 		savedAt: '',
+		origin: 'studio',
 		manifest,
 		skeletons: { 'default/east/0': { ...original, NECK: { x: 29, y: 18, z: 1 } } }
 	};

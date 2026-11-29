@@ -2349,6 +2349,48 @@
 			"other": "{n} objets en attente"
 		}
 	},
+	"jointEditor": {
+		"title": "Modifier les articulations debout",
+		"detail": "Corrigez la position des articulations sur le sprite debout.",
+		"joint": "Articulation",
+		"nudge": "Déplacer l’articulation d’un pixel",
+		"left": "Déplacer à gauche",
+		"right": "Déplacer à droite",
+		"reset": "Réinitialiser cette direction",
+		"save": "Enregistrer les articulations",
+		"saved": "Articulations enregistrées.",
+		"editSource": "Modifier {direction}",
+		"mirrorHelp": "Cette direction est le reflet de la vue dessinée.",
+		"placeHelp": "Faites glisser une articulation, ou sélectionnez-la puis touchez sa position. La gauche et la droite sont celles du personnage.",
+		"coordinates": "X {x} · Y {y} px",
+		"effect": "Ces articulations guident les futures animations et l’ajustement des objets. Les sprites et objets existants conservent leur graphisme.",
+		"unavailable": "Ce personnage n’a aucune articulation debout enregistrée. Configurez d’abord le personnage.",
+		"invalid": "Vérifiez les articulations et réessayez.",
+		"pending": "Terminez ou abandonnez les générations en attente avant d’enregistrer les articulations.",
+		"drafts": "Conservez ou abandonnez les brouillons d’objets de ce personnage avant d’enregistrer les articulations.",
+		"changed": "Ce personnage a changé. Rouvrez l’éditeur pour vérifier les articulations actuelles.",
+		"reviews": "Enregistrez ou abandonnez l’animation ou l’état en attente de vérification avant d’enregistrer les articulations.",
+		"labels": {
+			"nose": "Nez",
+			"neck": "Cou",
+			"leftEye": "Œil gauche",
+			"rightEye": "Œil droit",
+			"leftEar": "Oreille gauche",
+			"rightEar": "Oreille droite",
+			"leftShoulder": "Épaule gauche",
+			"rightShoulder": "Épaule droite",
+			"leftElbow": "Coude gauche",
+			"rightElbow": "Coude droit",
+			"leftWrist": "Poignet gauche",
+			"rightWrist": "Poignet droit",
+			"leftHip": "Hanche gauche",
+			"rightHip": "Hanche droite",
+			"leftKnee": "Genou gauche",
+			"rightKnee": "Genou droit",
+			"leftAnkle": "Cheville gauche",
+			"rightAnkle": "Cheville droite"
+		}
+	},
 	"setup": {
 		"warnings": {
 			"headroom": "Dans la direction {direction}, il reste {count} px au-dessus de la tête ; une coiffure haute ou un chapeau peut nécessiter un cadre plus grand.",

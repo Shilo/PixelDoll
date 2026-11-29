@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	type Tool = 'adjustFrame' | 'directions' | 'cost';
+	type Tool = 'adjustFrame' | 'directions' | 'cost' | 'joints';
 	/** Where the window was when one of its tools (or a menu action such as Rename) opened, so coming back returns to the
 	 *  same place: the move, every open section and disclosure, and the control that opened it. */
 	let resume: {
@@ -36,12 +36,13 @@
 	import { displayMove } from './displayMove.ts';
 	import { characterLooks } from './appearanceDescription.ts';
 	import { displayDirection } from './displayDirection.ts';
+	import { standingJointViews } from '../lib/rig/joint-edit.ts';
 	import { displayMessage, errorMessage } from '../lib/i18n.ts';
 	import { LocalizedError, type Message } from '../lib/message.ts';
 	import type { Manifest, Project } from '../lib/store/manifest.ts';
 	import type { StoredProject } from '../lib/store/project.ts';
 	import * as db from '../lib/store/db.ts';
-	import { Calculator, Compass, Frame, PersonStanding } from './icons.ts';
+	import { Calculator, Compass, Frame, PersonStanding, Pencil } from './icons.ts';
 	import type { Img } from '../lib/image/png.ts';
 
 	const id = untrack(() => ui.details || doc.id);
@@ -216,7 +217,8 @@
 		remember(sheet);
 		if (sheet === 'adjustFrame') ui.frameProject = id;
 		else if (sheet === 'directions') ui.directionProject = id;
-		else ui.costProject = id;
+		else if (sheet === 'cost') ui.costProject = id;
+		else ui.details = id;
 		ui.sheet = sheet;
 	}
 </script>
@@ -329,6 +331,19 @@
 										}}
 									/>
 								</div>
+								{#if standingJointViews(m.rig).length}
+									<div class="tool-slot" data-tool="joints">
+										<ToolRow
+											icon={Pencil}
+											label={t('jointEditor.title')}
+											detail={t('jointEditor.detail')}
+											aside={t('common.free')}
+											opens
+											trail="jointEditor.title"
+											onclick={() => tool('joints')}
+										/>
+									</div>
+								{/if}
 							</div>{:else}<p class="muted small">{t('characterWindow.frameLocked')}</p>{/if}
 					</div>
 				</WindowSection>

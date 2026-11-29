@@ -18,6 +18,8 @@ Bone lengths and symmetry are deliberately unconstrained. Foreshortening, occlus
 
 Manual correction can fix a mislocated landmark on an existing pose. It cannot measure an occluded joint from the artwork alone or guarantee a better rendered frame. A character with no saved standing poses still needs setup.
 
+An offline check of the 48 stored S4 walk and slash frames found that all 192 requested wrist and ankle positions were within two pixels of visible artwork. This is a silhouette check on those renders, so it can miss a joint attached to the wrong body part. The result supports leaving setup automatic and offering the editor when someone can see a specific placement error.
+
 ## References
 
 - [PixelLab skeleton workflow and its manual correction step](https://www.pixellab.ai/docs/tools/animate-with-skeleton)
@@ -25,5 +27,6 @@ Manual correction can fix a mislocated landmark on an existing pose. It cannot m
 - [Spine bones, hierarchy and attachments](https://esotericsoftware.com/spine-basic-concepts)
 - [Unity Skinning Editor tools](https://docs.unity3d.com/Packages/com.unity.2d.animation@10.0/manual/SkinEdToolsShortcuts.html)
 - [Godot 2D skeletal deformation](https://docs.godotengine.org/en/stable/tutorials/animation/2d_skeletons.html)
+- [Blender bone endpoints](https://docs.blender.org/manual/en/latest/animation/armatures/bones/structure.html) and [Pixelorama's frame and layer editing](https://pixelorama.org/user_manual/user_interface/timeline/)
 - [W3C alternatives to dragging](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)
 - [PixelDoll Motion Lab](skeleton-pose-lab.md) and [custom Skeleton v3 qualification](../research/2026-11-01-custom-skeleton-v3.md)

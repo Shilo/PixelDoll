@@ -215,6 +215,14 @@ Setup supports square 32–256 px humanoid frames with all four cardinal views o
 
 New PixelDoll exports include an editable copy with their original rig, equipment keyframes, layers, colors and outfits. Older exports restore their sheets and outfits; setup can recover the body pose rig, but equipment without its original dressed reference must be made again before it can follow future moves. Unknown or failed setup requests stop for review in **Activity** instead of being sent again after reload.
 
+## Correct standing joints
+
+Open the character’s **View and edit** window, expand **Frame & directions**, and choose **Edit standing joints**. This tool appears once the character has saved standing joints.
+
+Choose a direction, then drag a joint on the sprite. You can also pick a joint by name and tap its position or use the arrow buttons to move it one pixel at a time. Left and right refer to the character. For a mirrored direction, edit its drawn view. **Reset this direction** restores that view’s last saved placement while you edit.
+
+Select **Save joints** to apply the corrections for future moves and item fitting. Saving is free and can be undone in Studio. Existing sprite and equipment artwork stays the same.
+
 ## Delete a character
 
 Open the character, then character menu → **Delete character…**. The confirmation names the local character and offers **Export a copy** before deletion. Deletion removes its local items, outfits and changes permanently; its PixelLab original remains in your account. Pending generation work must finish or be dismissed first. The demo cannot be deleted.

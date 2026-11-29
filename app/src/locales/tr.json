@@ -2349,6 +2349,48 @@
 			"other": "{n} eşya sırada"
 		}
 	},
+	"jointEditor": {
+		"title": "Ayakta duruş eklemlerini düzenle",
+		"detail": "Ayakta duran sprite üzerindeki eklem konumlarını düzeltin.",
+		"joint": "Eklem",
+		"nudge": "Eklemi bir piksel taşı",
+		"left": "Sola taşı",
+		"right": "Sağa taşı",
+		"reset": "Bu yönü sıfırla",
+		"save": "Eklemleri kaydet",
+		"saved": "Ayakta duruş eklemleri kaydedildi.",
+		"editSource": "Düzenle: {direction}",
+		"mirrorHelp": "Bu yön, çizilmiş görünümün ayna yansımasıdır.",
+		"placeHelp": "Eklemi sürükleyin veya seçip olması gereken yere dokunun. Sol ve sağ, karaktere göredir.",
+		"coordinates": "X {x} · Y {y} px",
+		"effect": "Bu eklemler, yeni animasyon ve eşya uyarlamalarına yön verir. Mevcut sprite ve eşya görselleri olduğu gibi kalır.",
+		"unavailable": "Bu karakterin ayakta duruş eklemleri kayıtlı değil. Önce karakterin kurulumunu yapın.",
+		"invalid": "Ayakta duruş eklemlerini gözden geçirip yeniden deneyin.",
+		"pending": "Eklemleri kaydetmeden önce bekleyen üretimleri tamamlayın veya iptal edin.",
+		"drafts": "Eklemleri kaydetmeden önce bu karakterin eşya taslaklarını saklayın veya silin.",
+		"changed": "Bu karakter değişti. Güncel sürümü görmek için eklem düzenleyiciyi yeniden açın.",
+		"reviews": "Eklemleri kaydetmeden önce inceleme bekleyen animasyonu veya durumu kaydedin ya da silin.",
+		"labels": {
+			"nose": "Burun",
+			"neck": "Boyun",
+			"leftEye": "Sol göz",
+			"rightEye": "Sağ göz",
+			"leftEar": "Sol kulak",
+			"rightEar": "Sağ kulak",
+			"leftShoulder": "Sol omuz",
+			"rightShoulder": "Sağ omuz",
+			"leftElbow": "Sol dirsek",
+			"rightElbow": "Sağ dirsek",
+			"leftWrist": "Sol el bileği",
+			"rightWrist": "Sağ el bileği",
+			"leftHip": "Sol kalça",
+			"rightHip": "Sağ kalça",
+			"leftKnee": "Sol diz",
+			"rightKnee": "Sağ diz",
+			"leftAnkle": "Sol ayak bileği",
+			"rightAnkle": "Sağ ayak bileği"
+		}
+	},
 	"setup": {
 		"warnings": {
 			"headroom": "Yön: {direction}. Başın üstünde {count} px boşluk kalıyor; yüksek saç modelleri veya şapkalar için daha büyük bir kare boyutu gerekebilir.",

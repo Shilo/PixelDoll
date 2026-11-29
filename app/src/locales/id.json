@@ -2276,6 +2276,48 @@
 			"other": "{n} item dalam antrean"
 		}
 	},
+	"jointEditor": {
+		"title": "Edit sendi pose berdiri",
+		"detail": "Perbaiki posisi sendi pada sprite yang berdiri.",
+		"joint": "Sendi",
+		"nudge": "Geser sendi satu piksel",
+		"left": "Geser ke kiri",
+		"right": "Geser ke kanan",
+		"reset": "Atur ulang arah ini",
+		"save": "Simpan sendi",
+		"saved": "Sendi pose berdiri disimpan.",
+		"editSource": "Edit {direction}",
+		"mirrorHelp": "Arah ini adalah cerminan tampilan yang digambar.",
+		"placeHelp": "Seret sendi, atau pilih sendi lalu ketuk posisi yang diinginkan. Kiri dan kanan mengikuti sudut pandang karakter.",
+		"coordinates": "X {x} · Y {y} px",
+		"effect": "Sendi ini memandu animasi baru dan penyesuaian item. Gambar sprite dan item yang sudah ada tetap sama.",
+		"unavailable": "Karakter ini belum memiliki sendi pose berdiri yang tersimpan. Siapkan karakter terlebih dahulu.",
+		"invalid": "Tinjau sendi pose berdiri lalu coba lagi.",
+		"pending": "Selesaikan atau batalkan pembuatan yang tertunda sebelum menyimpan sendi.",
+		"drafts": "Simpan atau buang draf item karakter ini sebelum menyimpan sendi.",
+		"changed": "Karakter ini berubah. Buka kembali editor sendi untuk meninjau versi terbaru.",
+		"reviews": "Simpan atau buang animasi atau status yang menunggu peninjauan sebelum menyimpan sendi.",
+		"labels": {
+			"nose": "Hidung",
+			"neck": "Leher",
+			"leftEye": "Mata kiri",
+			"rightEye": "Mata kanan",
+			"leftEar": "Telinga kiri",
+			"rightEar": "Telinga kanan",
+			"leftShoulder": "Bahu kiri",
+			"rightShoulder": "Bahu kanan",
+			"leftElbow": "Siku kiri",
+			"rightElbow": "Siku kanan",
+			"leftWrist": "Pergelangan tangan kiri",
+			"rightWrist": "Pergelangan tangan kanan",
+			"leftHip": "Pinggul kiri",
+			"rightHip": "Pinggul kanan",
+			"leftKnee": "Lutut kiri",
+			"rightKnee": "Lutut kanan",
+			"leftAnkle": "Pergelangan kaki kiri",
+			"rightAnkle": "Pergelangan kaki kanan"
+		}
+	},
 	"setup": {
 		"warnings": {
 			"headroom": "Arah {direction} menyisakan {count} px di atas kepala; tatanan rambut yang tinggi atau topi mungkin memerlukan ukuran frame yang lebih besar.",

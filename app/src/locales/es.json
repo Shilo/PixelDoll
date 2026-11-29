@@ -2349,6 +2349,48 @@
 			"other": "{n} objetos en cola"
 		}
 	},
+	"jointEditor": {
+		"title": "Editar articulaciones de pie",
+		"detail": "Corrige la posición de las articulaciones en el sprite de pie.",
+		"joint": "Articulación",
+		"nudge": "Mover la articulación un píxel",
+		"left": "Mover a la izquierda",
+		"right": "Mover a la derecha",
+		"reset": "Restablecer esta dirección",
+		"save": "Guardar articulaciones",
+		"saved": "Articulaciones guardadas.",
+		"editSource": "Editar {direction}",
+		"mirrorHelp": "Esta dirección refleja la vista dibujada.",
+		"placeHelp": "Arrastra una articulación, o elige una y toca donde debe ir. La izquierda y la derecha son las del personaje.",
+		"coordinates": "X {x} · Y {y} px",
+		"effect": "Estas articulaciones guían las futuras animaciones y el ajuste de objetos. Los sprites y objetos existentes conservan su imagen.",
+		"unavailable": "Este personaje no tiene articulaciones de pie guardadas. Configura el personaje primero.",
+		"invalid": "Revisa las articulaciones y vuelve a intentarlo.",
+		"pending": "Termina o descarta las generaciones pendientes antes de guardar las articulaciones.",
+		"drafts": "Conserva o descarta los borradores de objetos de este personaje antes de guardar las articulaciones.",
+		"changed": "Este personaje cambió. Vuelve a abrir el editor de articulaciones para revisar la última versión.",
+		"reviews": "Guarda o descarta la revisión pendiente de la animación o del estado antes de guardar las articulaciones.",
+		"labels": {
+			"nose": "Nariz",
+			"neck": "Cuello",
+			"leftEye": "Ojo izquierdo",
+			"rightEye": "Ojo derecho",
+			"leftEar": "Oreja izquierda",
+			"rightEar": "Oreja derecha",
+			"leftShoulder": "Hombro izquierdo",
+			"rightShoulder": "Hombro derecho",
+			"leftElbow": "Codo izquierdo",
+			"rightElbow": "Codo derecho",
+			"leftWrist": "Muñeca izquierda",
+			"rightWrist": "Muñeca derecha",
+			"leftHip": "Cadera izquierda",
+			"rightHip": "Cadera derecha",
+			"leftKnee": "Rodilla izquierda",
+			"rightKnee": "Rodilla derecha",
+			"leftAnkle": "Tobillo izquierdo",
+			"rightAnkle": "Tobillo derecho"
+		}
+	},
 	"setup": {
 		"warnings": {
 			"headroom": "En la dirección {direction} quedan {count} px sobre la cabeza; los peinados altos o los sombreros pueden necesitar un marco más grande.",
