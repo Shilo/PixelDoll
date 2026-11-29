@@ -3236,6 +3236,24 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 		'true',
 		'the drag was the only step after the swatch'
 	);
+	const resetCharacterColors = page.getByRole('button', {
+		name: 'Reset character colors',
+		exact: true
+	});
+	const randomCharacterColors = page.getByRole('button', {
+		name: 'Random character colors',
+		exact: true
+	});
+	await expect(resetCharacterColors).toHaveCount(0);
+	await azureSwatch.click();
+	await expect(resetCharacterColors).toBeVisible();
+	expect((await resetCharacterColors.boundingBox())!.x).toBeLessThan(
+		(await randomCharacterColors.boundingBox())!.x
+	);
+	await resetCharacterColors.press('Enter');
+	await expect(resetCharacterColors).toHaveCount(0);
+	await expect(randomCharacterColors).toBeFocused();
+	await expect(page.locator('.colors .swatch').first()).toHaveAttribute('aria-checked', 'true');
 	await page.locator('.colors .swatch[aria-label="azure"]').first().click();
 	step('a dragged custom color previews live and commits as one undo step');
 

@@ -185,6 +185,27 @@
 						{#if s.unworn}<span class="muted small not-worn" id="colors-status-{s.it.id}"
 								>{t('colorSections.notWorn')}</span
 							>{/if}
+						{#if s.changed}
+							<button
+								class="bu-action section-action"
+								data-variant="quiet"
+								aria-label={t(resetColorsMessage.key, resetColorsMessage.vars)}
+								title={t('colorSections.titleResetToOriginalColors')}
+								onclick={(e) => {
+									const button = e.currentTarget;
+									if (document.activeElement === button) {
+										const next = s.free
+											? (button.nextElementSibling as HTMLButtonElement)
+											: button.parentElement?.querySelector('h3');
+										next?.focus({ preventScroll: true });
+									}
+									resetColors(
+										s.mats.map((x) => x.id),
+										resetColorsMessage
+									);
+								}}><RotateCcw size={16} /></button
+							>
+						{/if}
 						<button
 							class="bu-action section-action"
 							data-variant="quiet"
@@ -193,18 +214,6 @@
 							disabled={!s.free}
 							onclick={() => randomizeColors([s.it.id], randomColorsMessage)}
 							><Shuffle size={16} /></button
-						>
-						<button
-							class="bu-action section-action"
-							data-variant="quiet"
-							aria-label={t(resetColorsMessage.key, resetColorsMessage.vars)}
-							title={t('colorSections.titleResetToOriginalColors')}
-							disabled={!s.changed}
-							onclick={() =>
-								resetColors(
-									s.mats.map((x) => x.id),
-									resetColorsMessage
-								)}><RotateCcw size={16} /></button
 						>
 					</div>
 					<div class="section-body">
