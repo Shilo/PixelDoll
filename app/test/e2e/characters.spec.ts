@@ -2596,13 +2596,11 @@ test('device import roundtrip, duplicate copies, persistence and local deletion'
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
 	await expect(move.getByRole('textbox', { name: 'Describe the motion' })).toBeVisible();
-	const startingJoints = move.getByText('Includes finding joints on the starting pose.');
+	const startingJoints = move.getByText(/includes up to [\d.]+ gens for starting joints/i);
 	await expect(startingJoints).toBeVisible();
 	await expect(move.getByRole('button', { name: /^Generate / })).toBeEnabled();
 	await move.getByRole('button', { name: /^Advanced/ }).click();
-	const model = move.getByRole('combobox', { name: 'Motion model' });
-	await model.click();
-	await model.getByRole('option', { name: /^PixMiniMax/ }).click();
+	await modelPicker(move).selectOption('pixminimax');
 	await expect(startingJoints).toHaveCount(0);
 	await expect(move.getByRole('button', { name: /^Generate / })).toBeEnabled();
 	await move.getByRole('button', { name: 'Close', exact: true }).click();
