@@ -537,6 +537,8 @@ async function expectGenerationTileGeometry(tile: Locator, running = true) {
 			time = element.querySelector('.generation-time')!,
 			ring = element.querySelector('.generation-ring')?.getBoundingClientRect(),
 			percent = element.querySelector('.generation-percent')?.getBoundingClientRect();
+		const art = element.querySelector('.tile-art')!.getBoundingClientRect(),
+			draftArt = element.querySelector('.generation-artwork')!.getBoundingClientRect();
 		const line = (node: Element) => {
 			const box = node.getBoundingClientRect(),
 				style = getComputedStyle(node);
@@ -556,6 +558,8 @@ async function expectGenerationTileGeometry(tile: Locator, running = true) {
 		return {
 			height: rect.height,
 			width: rect.width,
+			artSize: [art.width, art.height],
+			draftArtSize: [draftArt.width, draftArt.height],
 			emptyHeight: emptyRect.height,
 			emptyWidth: emptyRect.width,
 			left: rect.left,
@@ -588,6 +592,7 @@ async function expectGenerationTileGeometry(tile: Locator, running = true) {
 	expect(bounds.height).toBe(102);
 	expect(bounds.height).toBe(bounds.emptyHeight);
 	expect(bounds.width).toBeCloseTo(bounds.emptyWidth, 1);
+	expect(bounds.draftArtSize).toEqual(running ? [12, 12] : bounds.artSize);
 	for (const line of [bounds.name, bounds.time]) {
 		expect(line.height).toBeCloseTo(line.lineHeight, 1);
 		expect(line.whiteSpace).toBe('nowrap');
@@ -2188,6 +2193,229 @@ async function openDemo(page: Page) {
 }
 
 const step = (s: string) => console.log('ok', s);
+
+test.describe('Wardrobe favorites', () => {
+	test.use({ serviceWorkers: 'block' });
+	test('keep their slots and combine with search', async ({ context, page }) => {
+		const finish = await demoGuard(context);
+		// Below the item threshold, so resizing can change the existing overflow-only search visibility.
+		const fixture = JSON.parse(readFileSync('public/fixtures/s2/fixture.json', 'utf8')) as Manifest;
+		fixture.items = fixture.items.filter((item) => item.id !== 'sword_steel');
+		for (const preset of fixture.presets) delete preset.items.main_hand;
+		await page.route(/\/fixtures\/s2\/fixture\.json(?:\?|$)/, (route) =>
+			route.fulfill({ json: fixture })
+		);
+		await openDemo(page);
+		const search = page.getByRole('searchbox', { name: 'Search wardrobe' });
+		const filter = page.getByRole('button', { name: 'Favorites', exact: true });
+		const tiles = page.locator('#wardrobe-list button[data-tile]');
+		const hat = page.getByRole('button', { name: /^Wizard hat(,|$)/ });
+		const hair = page.getByRole('button', { name: /^Messy brown hair(,|$)/ });
+		const tileOrder = () => tiles.evaluateAll((items) => items.map((item) => item.dataset.tile));
+		await expect(tiles).toHaveCount(5);
+		const original = await tileOrder();
+
+		await expect(search).toBeVisible();
+		await expect(filter).toHaveCount(0);
+		await hat.click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Add to favorites' }).click();
+		await page.getByRole('button', { name: 'More options for Messy brown hair' }).click();
+		await page.getByRole('menuitem', { name: 'Add to favorites' }).click();
+		await expect(hat).toHaveAccessibleName(/favorite/);
+		await expect(hat).toHaveAttribute('aria-pressed', 'false');
+		expect(await tileOrder()).toEqual(original);
+
+		await reloadStudio(page);
+		await expect(filter).toBeVisible();
+		await expect(filter).toHaveText('');
+		const idleColor = await filter.evaluate((button) => getComputedStyle(button).color);
+		const idleBackground = await filter.evaluate(
+			(button) => getComputedStyle(button).backgroundColor
+		);
+		await filter.hover();
+		await expect(filter).not.toHaveCSS('background-color', idleBackground);
+		await expect(filter).toHaveCSS('background-clip', 'padding-box');
+		expect(await tileOrder()).toEqual(original);
+		await filter.click();
+		await expect(filter).toHaveAttribute('aria-pressed', 'true');
+		await expect(filter).toHaveCSS('color', idleColor);
+		await expect(filter).not.toHaveCSS('background-color', idleBackground);
+		await expect(filter).toHaveCSS('background-clip', 'border-box');
+		await expect(search).toHaveAttribute('placeholder', 'Search favorites (2)');
+		await expect(tiles).toHaveCount(2);
+		await expect(section(page, 'Head')).toBeVisible();
+		await expect(section(page, 'Hair')).toBeVisible();
+		const headHeader = section(page, 'Head').getByRole('button', { name: 'Head', exact: true });
+		const headCount = headHeader.locator('.bu-section-count [aria-hidden]');
+		const headBox = (await headHeader.boundingBox())!;
+		const countBox = (await headCount.boundingBox())!;
+		expect(headBox.x + headBox.width - countBox.x - countBox.width).toBeGreaterThanOrEqual(8);
+		await search.fill('wizard');
+		await expect(hair).toHaveCount(0);
+		await expect(search).toHaveAttribute('placeholder', 'Search favorites (2)');
+		const clear = page.getByRole('button', { name: 'Clear search', exact: true });
+		const inputBox = (await search.boundingBox())!;
+		const clearBox = (await clear.boundingBox())!;
+		const starBox = (await filter.boundingBox())!;
+		expect(clearBox.x + clearBox.width).toBeCloseTo(starBox.x);
+		expect(starBox.x + starBox.width).toBeCloseTo(inputBox.x + inputBox.width);
+		expect(starBox.y).toBeCloseTo(inputBox.y);
+		expect(starBox.height).toBeCloseTo(inputBox.height);
+		await clear.click();
+		await expect(search).toBeFocused();
+		await expect(hair).toBeVisible();
+		await search.fill('wizard');
+		await search.press('Escape');
+		await expect(hair).toBeVisible();
+
+		const viewport = page.viewportSize()!;
+		await page.setViewportSize({ width: 320, height: 568 });
+		await expect(search).toBeHidden();
+		await expect(tiles).toHaveCount(original.length);
+		await page.setViewportSize(viewport);
+		await expect(filter).toHaveAttribute('aria-pressed', 'true');
+
+		await page.setViewportSize({ width: 1440, height: 2400 });
+		await expect(search).toBeVisible();
+		await filter.click();
+		await expect(search).toHaveCount(0);
+		await expect(filter).toHaveCount(0);
+		await expect(page.getByRole('tab', { name: 'Wardrobe', exact: true })).toBeFocused();
+		await page.setViewportSize(viewport);
+		await expect(filter).toBeVisible();
+		await filter.click();
+
+		await hat.press('Shift+F10');
+		await page.getByRole('menuitem', { name: 'Remove from favorites' }).click();
+		await expect(hat).toHaveCount(0);
+		await expect(filter).toBeFocused();
+		await hair.click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Remove from favorites' }).click();
+		await expect(page.getByText('No favorites yet')).toBeVisible();
+		const showAll = page.getByRole('button', { name: 'Show all', exact: true });
+		await expect(showAll).toBeFocused();
+		await showAll.click();
+		await expect(showAll).toHaveCount(0);
+		await expect(filter).toHaveCount(0);
+		expect(await tileOrder()).toEqual(original);
+
+		await hat.click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Add to favorites' }).click();
+		await filter.click();
+		await equipmentMode(page, 'Colors');
+		await expect(filter).toHaveCount(0);
+		await equipmentMode(page, 'Wardrobe');
+		await expect(filter).toHaveAttribute('aria-pressed', 'true');
+		await hat.click();
+		await equipmentMode(page, 'Colors');
+		const colors = page.getByRole('searchbox', { name: 'Search colors', exact: true });
+		const colorsList = page.locator('.color-sections');
+		await colorsList.evaluate((list) => {
+			list.style.maxHeight = '80px';
+		});
+		const colorRail = page.getByRole('navigation', { name: 'Color categories', exact: true });
+		const hatColor = colorRail.getByRole('button', { name: 'Wizard hat', exact: true });
+		const vestColor = colorRail.getByRole('button', { name: 'Leather vest', exact: true });
+		await expect(filter).toHaveAttribute('aria-pressed', 'true');
+		await expect(colors).toHaveAttribute('placeholder', 'Search favorites (1)');
+		await expect(hatColor).toBeVisible();
+		await expect(vestColor).toHaveCount(0);
+		const hatHeader = colorsList.getByRole('button', { name: 'Wizard hat', exact: true });
+		await hatHeader.click();
+		const removeFavorite = page.getByRole('menuitem', { name: 'Remove from favorites' });
+		await expect(removeFavorite).toBeVisible();
+		const menuRow = (await removeFavorite.boundingBox())!;
+		const menuStar = (await removeFavorite.locator('svg').boundingBox())!;
+		expect(menuStar.x).toBeLessThan(menuRow.x + menuRow.width / 4);
+		await removeFavorite.press('Escape');
+		await expect(hatHeader).toBeFocused();
+
+		await hatHeader.click({ button: 'right' });
+		await expect(removeFavorite).toBeVisible();
+		await removeFavorite.press('Escape');
+		await expect(hatHeader).toBeFocused();
+
+		await hatHeader.press('Shift+F10');
+		await expect(removeFavorite).toBeVisible();
+		await removeFavorite.press('Escape');
+		await expect(hatHeader).toBeFocused();
+
+		const headerBox = (await hatHeader.boundingBox())!;
+		const touch = await context.newCDPSession(page);
+		const menu = page.locator('[role="menu"][aria-label="Actions for Wizard hat"]');
+		await menu.evaluate((element) => {
+			element.setAttribute('data-test-opens', '0');
+			element.addEventListener('beforetoggle', (event) => {
+				if ((event as ToggleEvent).newState === 'open') {
+					const count = Number(element.getAttribute('data-test-opens'));
+					element.setAttribute('data-test-opens', String(count + 1));
+				}
+			});
+		});
+		const point = { x: headerBox.x + headerBox.width / 2, y: headerBox.y + headerBox.height / 2 };
+		await touch.send('Input.dispatchTouchEvent', {
+			type: 'touchStart',
+			touchPoints: [point]
+		});
+		try {
+			await expect(removeFavorite).toBeVisible();
+		} finally {
+			await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		}
+		await expect(removeFavorite).toBeVisible();
+		await expect(menu).toHaveAttribute('data-test-opens', '1');
+		await removeFavorite.press('Escape');
+		await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+		try {
+			await touch.send('Input.dispatchTouchEvent', {
+				type: 'touchMove',
+				touchPoints: [{ ...point, y: point.y - 45 }]
+			});
+		} finally {
+			await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+			await touch.detach();
+		}
+		await expect.poll(() => colorsList.evaluate((list) => list.scrollTop)).toBeGreaterThan(0);
+		await expect(menu).toHaveAttribute('data-test-opens', '1');
+		await filter.click();
+
+		await vestColor.click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Add to favorites' }).click();
+		await filter.click();
+		await expect(colors).toHaveAttribute('placeholder', 'Search favorites (2)');
+		await expect(vestColor).toBeVisible();
+		await hatColor.press('Shift+F10');
+		await page.getByRole('menuitem', { name: 'Remove from favorites' }).click();
+		await expect(hatColor).toHaveCount(0);
+		await expect(filter).toBeFocused();
+		await expect(colors).toHaveAttribute('placeholder', 'Search favorites (1)');
+
+		await equipmentMode(page, 'Wardrobe');
+		await expect(filter).toHaveAttribute('aria-pressed', 'true');
+		await expect(search).toHaveAttribute('placeholder', 'Search favorites (1)');
+		await expect(page.getByRole('button', { name: /^Leather vest,.*favorite/i })).toBeVisible();
+		await expect(hat).toHaveCount(0);
+		// The usual reload helper selects Head, which this saved shortlist hides.
+		await page.reload();
+		const customize = page.locator('.customize-action');
+		await expect(customize.or(page.locator('.experience-stage'))).toBeVisible();
+		if (await customize.count()) await customize.click();
+		await equipmentMode(page, 'Wardrobe');
+		await expect(filter).toHaveAttribute('aria-pressed', 'true');
+		await expect(search).toHaveAttribute('placeholder', 'Search favorites (1)');
+
+		await equipmentMode(page, 'Colors');
+		await colorsList.evaluate((list) => {
+			list.style.maxHeight = '80px';
+		});
+		await expect(filter).toHaveAttribute('aria-pressed', 'true');
+		await filter.click();
+		await equipmentMode(page, 'Wardrobe');
+		await expect(filter).toHaveAttribute('aria-pressed', 'false');
+		expect(await tileOrder()).toEqual(original);
+		finish();
+	});
+});
 
 test('studio demo: list search appears only when a panel overflows and filters without reordering', async ({
 	context,
@@ -6565,25 +6793,98 @@ test('long item and outfit names leave wardrobe controls inside the desktop side
 	await expect(page.locator('.world-actors').first()).toBeVisible();
 	const name =
 		'Polished copper clockwork adventurer ceremonial full helmet with a very long descriptive name';
-	await page.evaluate((name) => {
-		const s = (
-			window as unknown as { __studio: { ui: { playing: boolean }; store: { project: any } } }
-		).__studio;
-		s.ui.playing = false;
-		const p = s.store.project,
-			head = p.manifest.items.find((i: { slot: string }) => i.slot === 'head');
-		s.store.project = {
-			...p,
-			manifest: {
-				...p.manifest,
-				items: p.manifest.items.map((i: { id: string }) => (i.id === head.id ? { ...i, name } : i)),
-				presets: p.manifest.presets.map((v: object, n: number) => (n === 0 ? { ...v, name } : v))
-			}
-		};
-	}, name);
+	const accentedName = 'Calça Ắnh ÁÉÂÏ̈ with a long two-line embroidered pattern';
+	await page.evaluate(
+		({ name, accentedName }) => {
+			const s = (
+				window as unknown as { __studio: { ui: { playing: boolean }; store: { project: any } } }
+			).__studio;
+			s.ui.playing = false;
+			const p = s.store.project;
+			const [head, otherHead] = p.manifest.items.filter((i: { slot: string }) => i.slot === 'head');
+			s.store.project = {
+				...p,
+				manifest: {
+					...p.manifest,
+					items: p.manifest.items.map((i: { id: string }) => {
+						if (i.id === head.id) return { ...i, name };
+						if (i.id === otherHead.id) return { ...i, name: accentedName };
+						return i;
+					}),
+					presets: p.manifest.presets.map((v: object, n: number) => (n === 0 ? { ...v, name } : v))
+				}
+			};
+		},
+		{ name, accentedName }
+	);
 	const wear = page.locator('.equipment-scroll').getByRole('button', { name, exact: true });
 	await expect(wear).toBeVisible();
 	await expect(wear).toHaveAttribute('aria-pressed', 'true');
+	const tileLayout = await wear.evaluate((tile) => {
+		const empty = tile.closest('.slot-tiles')!.querySelector('.item-tile[data-variant="empty"]')!;
+		const layout = (button: Element) => {
+			const box = button.getBoundingClientRect(),
+				label = button.querySelector('.bu-tile-label')!,
+				text = label.getBoundingClientRect(),
+				style = getComputedStyle(label),
+				art = button.querySelector('.tile-art')!.getBoundingClientRect();
+			return {
+				lines: text.height / parseFloat(style.lineHeight),
+				lineHeight: parseFloat(style.lineHeight),
+				strokeWidth: style.getPropertyValue('-webkit-text-stroke-width'),
+				strokeColor: style.getPropertyValue('-webkit-text-stroke-color'),
+				paintOrder: style.paintOrder,
+				tileColor: getComputedStyle(button).backgroundColor,
+				clearance: text.top - art.bottom,
+				height: box.height,
+				artSize: [art.width, art.height],
+				insets: [text.left - box.left, box.right - text.right, box.bottom - text.bottom]
+			};
+		};
+		return { item: layout(tile), empty: layout(empty) };
+	});
+	expect(tileLayout.item.lines).toBe(2);
+	expect(tileLayout.empty.lines).toBe(1);
+	expect(tileLayout.item.lineHeight).toBe(12);
+	expect(tileLayout.item.clearance).toBe(-10);
+	expect(tileLayout.empty.clearance).toBe(2);
+	expect(tileLayout.item.strokeWidth).toBe('3px');
+	expect(tileLayout.item.strokeColor).toBe(tileLayout.item.tileColor);
+	expect(tileLayout.item.paintOrder).toMatch(/^stroke\b/);
+	expect(tileLayout.empty.strokeWidth).toBe('0px');
+	expect(tileLayout.item.height).toBe(tileLayout.empty.height);
+	expect(tileLayout.item.artSize).toEqual(tileLayout.empty.artSize);
+	expect(tileLayout.item.insets).toEqual([5, 5, 5]);
+	expect(tileLayout.empty.insets).toEqual(tileLayout.item.insets);
+	const accented = page.locator('.equipment-scroll .item-tile').filter({ hasText: accentedName });
+	await expect(accented.locator('.bu-tile-label')).toHaveCSS('line-height', '14.5px');
+	await expect(accented).toHaveCSS('height', `${tileLayout.item.height}px`);
+	const optionsIcon = wear.locator('xpath=..').locator('.tile-more svg');
+	await expect(optionsIcon).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+	await expect(optionsIcon).toHaveCSS('border-radius', '0px');
+	const label = wear.locator('.bu-tile-label');
+	const checkPressOutline = async () => {
+		await page.mouse.move(0, 0);
+		const stroke = await label.evaluate((el) => getComputedStyle(el).webkitTextStrokeColor);
+		await wear.hover();
+		await expect(label).toHaveCSS('-webkit-text-stroke-color', stroke);
+		await page.mouse.down();
+		try {
+			await expect(wear).toHaveCSS('background-image', /^linear-gradient/);
+			await expect(label).not.toHaveCSS('-webkit-text-stroke-color', stroke);
+		} finally {
+			await page.mouse.move(0, 0);
+			await page.mouse.up();
+		}
+		await expect(label).toHaveCSS('-webkit-text-stroke-color', stroke);
+	};
+	await checkPressOutline();
+	const largerFont = await page.addStyleTag({ content: 'html { font-size: 30px !important; }' });
+	await expect(wear.locator('.bu-tile-label')).toHaveCSS('font-size', '20px');
+	await expect(wear.locator('.bu-tile-label')).toHaveCSS('height', '48px');
+	await expect(accented.locator('.bu-tile-label')).toHaveCSS('height', '58px');
+	await expect(wear).toHaveCSS('height', `${tileLayout.item.height + 12}px`);
+	await largerFont.evaluate((style) => (style as HTMLStyleElement).remove());
 	const dimensions = await page.locator('.equipment-rail').evaluate((side) => {
 		const box = side.getBoundingClientRect();
 		// The outer rail permits the documented 8px focus/swatch paint overflow.
@@ -6615,6 +6916,7 @@ test('long item and outfit names leave wardrobe controls inside the desktop side
 		.getByRole('button', { name: 'Empty head', exact: true })
 		.click();
 	await expect(wear).toHaveAttribute('aria-pressed', 'false');
+	await checkPressOutline();
 	await equipmentMode(page, 'Outfits');
 	const saved = page.locator('.outfits .row').filter({ hasText: name });
 	await expect(saved).toBeVisible();

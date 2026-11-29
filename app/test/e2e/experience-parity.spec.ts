@@ -433,6 +433,10 @@ test('character list thumbnails stay left-aligned and sizes fit', async ({ page 
 			);
 			const rows = page.locator('.character-rows .character-row');
 			await expect(rows).toHaveCount(1);
+			await expect(rows.first().locator('.character-thumbnail canvas')).toHaveCSS(
+				'object-fit',
+				'contain'
+			);
 			const sizes = rows.first().locator('.character-sizes');
 			await expect(sizes.locator('span')).toHaveText([/^\d+×\d+ px body$/, '· 64×64 px frame']);
 			const overflow = await sizes.evaluate((node) => {
@@ -4111,6 +4115,7 @@ test('customization panel docks on either side, gives the stage its width back a
 	});
 	expect(scroll).toBeGreaterThan(0);
 	await expect(toggle).toHaveAccessibleName('Customization');
+	await expect(toggle).toHaveAttribute('title', 'Hide customization panel');
 	await expect(toggle.locator('svg')).toHaveClass(/lucide-panel-right-close/);
 	// Right dock: Full screen, the toggle, then More, which stays last.
 	const more = (await page
@@ -4119,6 +4124,7 @@ test('customization panel docks on either side, gives the stage its width back a
 	expect(originalToggle!.x + originalToggle!.width).toBeLessThanOrEqual(more.x);
 	await toggle.press('Space');
 	await expect(toggle).toHaveAccessibleName('Customization');
+	await expect(toggle).toHaveAttribute('title', 'Show customization panel');
 	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 	await expect(toggle).toBeFocused();
 	await expect(rail).toBeHidden();
@@ -4127,31 +4133,63 @@ test('customization panel docks on either side, gives the stage its width back a
 	await toggle.press('Enter');
 	await expect(rail).toBeVisible();
 	await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(scroll);
-	expect(await stage.boundingBox()).toEqual(originalStage);
-	// Closing slides the inert panel out over its own space; the stage takes that space only once it has gone.
+	await expect.poll(() => stage.boundingBox()).toEqual(originalStage);
+	// A closing panel stays inert and the stage and playback bar move while it is still sliding.
 	const closing = await toggle.evaluate(async (button) => {
 		const panel = document.getElementById('customization-rail')!;
 		await new Promise(requestAnimationFrame);
 		await Promise.all(panel.getAnimations().map((animation) => animation.finished));
 		await new Promise(requestAnimationFrame);
+		const world = document.querySelector<HTMLElement>('.world-stage')!;
+		const fittedLineup = () => [world.dataset.lineup, world.dataset.sceneFit];
+		const originalLineup = fittedLineup();
 		// Capture the animation at creation. Chromium can still report zero active effects on the first
 		// frame of a reversed Web Animation, especially when the full suite keeps the browser busy.
 		const animate = panel.animate;
 		let slide: Animation | undefined;
+		let originalDuration = 0;
 		panel.animate = function (...args) {
-			return (slide = animate.apply(this, args));
+			slide = animate.apply(this, args);
+			originalDuration = Number(slide.effect?.getTiming().duration);
+			// A loaded browser can miss both sampling frames before the real fallback expires.
+			slide.effect?.updateTiming({ duration: 5_000 });
+			return slide;
 		};
 		(button as HTMLButtonElement).click();
-		panel.animate = animate;
 		await Promise.resolve();
-		return {
+		panel.animate = animate;
+		const duration = Number(slide?.effect?.getTiming().duration);
+		if (slide) {
+			slide.pause();
+		}
+		const lineups = [];
+		for (const progress of [0.65, 0.35, 0.5]) {
+			if (slide) slide.currentTime = duration * progress;
+			await new Promise(requestAnimationFrame);
+			await new Promise(requestAnimationFrame);
+			lineups.push(fittedLineup());
+		}
+		const stage = document.querySelector('.experience-stage')!.getBoundingClientRect();
+		const playback = document.querySelector('.experience-playback')!.getBoundingClientRect();
+		const sample = {
 			shown: !panel.hidden,
 			inert: panel.inert,
-			sliding: Number(slide?.effect?.getTiming().duration) >= 100,
-			stage: document.querySelector('.experience-stage')!.getBoundingClientRect().width
+			sliding: originalDuration >= 100,
+			state: slide?.playState,
+			stage: stage.width,
+			playback: playback.width,
+			lineups,
+			originalLineup
 		};
+		slide?.finish();
+		return sample;
 	});
-	expect(closing).toEqual({ shown: true, inert: true, sliding: true, stage: originalStage.width });
+	expect(closing).toMatchObject({ shown: true, inert: true, sliding: true, state: 'paused' });
+	expect(closing.stage).toBeGreaterThan(originalStage.width);
+	expect(closing.stage).toBeLessThan(1440);
+	expect(closing.playback).toBeCloseTo(closing.stage, 0);
+	expect(closing.originalLineup[0]).toBeTruthy();
+	expect(closing.lineups).toEqual(Array(3).fill(closing.originalLineup));
 	await expect(rail).toBeHidden();
 	expect((await stage.boundingBox())!.width).toBe(1440);
 	await toggle.click();
@@ -4178,8 +4216,8 @@ test('customization panel docks on either side, gives the stage its width back a
 			return (slide = animate.apply(this, args));
 		};
 		toggle.click();
-		panel.animate = animate;
 		await Promise.resolve();
+		panel.animate = animate;
 		slide?.pause();
 		return slide?.playState ?? 'none';
 	});
@@ -4446,6 +4484,28 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 	await page.locator('.header-back').click();
 	await expect(page.locator('.customize-action')).toBeEnabled();
 	sameTextInset(await check(0, 0), narrowName);
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.locator('.customize-action').click();
+	await expect(page.locator('#customization-toggle svg')).toHaveClass(/lucide-panel-left-close/);
+	await page.locator('.project-btn').click();
+	await currentCharacterAction(page, 'Rename…');
+	const rename = page.getByRole('dialog', { name: 'Rename character', exact: true });
+	const longName = 'A very long character name that cannot fit';
+	await rename.getByRole('textbox', { name: 'Display name', exact: true }).fill(longName);
+	await rename.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(page.locator('.name-text')).toHaveText(longName);
+	await expect
+		.poll(() =>
+			page.locator('.view-modes').evaluate((views) => {
+				const box = views.getBoundingClientRect();
+				const name = document.querySelector('.name-menu')!.getBoundingClientRect();
+				const actions = [...document.querySelectorAll('.header-actions > *')]
+					.map((action) => action.getBoundingClientRect())
+					.filter((rect) => rect.width > 0);
+				return Math.min(box.left - name.right, ...actions.map((rect) => rect.left - box.right));
+			})
+		)
+		.toBeGreaterThanOrEqual(0);
 });
 
 test.describe('customization panel on compact touch screens', () => {
@@ -4476,13 +4536,49 @@ test.describe('customization panel on compact touch screens', () => {
 		const moves = rail.getByRole('tab', { name: 'Moves' });
 		const stage = page.locator('.experience-stage');
 		const editing = (await stage.boundingBox())!;
+		for (const live of [topDown, side]) {
+			await live.tap();
+			await expect(rail).toBeHidden();
+			await rail.evaluate((node) => {
+				const animate = node.animate;
+				node.animate = (...args) => {
+					node.animate = animate;
+					const slide = animate.apply(node, args);
+					slide.effect?.updateTiming({ duration: 5000 });
+					slide.pause();
+					slide.currentTime = 2500;
+					return slide;
+				};
+			});
+			await preview.tap();
+			await expect(rail).toBeVisible();
+			await expect
+				.poll(async () => {
+					const height = (await stage.boundingBox())!.height;
+					return (
+						height > editing.height && height < editing.height + (await rail.boundingBox())!.height
+					);
+				})
+				.toBe(true);
+			await rail.evaluate((node) => node.getAnimations().forEach((slide) => slide.finish()));
+			await expect.poll(async () => (await stage.boundingBox())!.height).toBe(editing.height);
+		}
 		const list = rail.locator('#wardrobe-list');
 		const browsePosition = await list.evaluate((el) => {
 			el.scrollTop = 495;
 			return el.scrollTop;
 		});
 		expect(browsePosition).toBeGreaterThan(0);
+		await rail.evaluate((node) => {
+			const animate = node.animate;
+			node.animate = (...args) => {
+				const motion = animate.apply(node, args);
+				node.dataset.autoHideSlide = String(motion.effect?.getTiming().duration);
+				return motion;
+			};
+		});
 		await topDown.tap();
+		await expect(rail).toHaveAttribute('data-auto-hide-slide', /^[1-9]/);
 		await expect(rail).toBeHidden();
 		await toggle.tap();
 		await rail.getByRole('tab', { name: 'Colors' }).tap();

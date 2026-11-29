@@ -888,6 +888,13 @@
 		"ownItemsOnly": "自分のアイテムのみ"
 	},
 	"wardrobe": {
+		"addFavorite": "お気に入りに追加",
+		"removeFavorite": "お気に入りから削除",
+		"favorite": "お気に入り",
+		"favorites": "お気に入り",
+		"noFavorites": "お気に入りはまだありません",
+		"showAllItems": "すべて表示",
+		"favoriteSaveFailed": "お気に入りを保存できませんでした。もう一度お試しください。",
 		"moveItemTo": "スロットに移動",
 		"dragItem": "{name} をドラッグ中です。別のスロットにドロップしてください。",
 		"itemMoved": "{name} を「{label}」に移動しました。",
@@ -994,6 +1001,8 @@
 		"still": "静止",
 		"inspect": "フレームを表示",
 		"customization": "カスタマイズ",
+		"showCustomization": "カスタマイズパネルを表示",
+		"hideCustomization": "カスタマイズパネルを非表示",
 		"customizationPanels": "カスタマイズパネル",
 		"tabWorkRunning": "ここに実行中、待機中、または確認待ちの処理があります",
 		"tabWorkAttention": "ここで対応が必要な処理があります"
@@ -3612,6 +3621,7 @@
 	},
 	"search": {
 		"placeholder": "検索（{total}）",
+		"placeholderFavorites": "お気に入りを検索（{total}）",
 		"wardrobe": "装備を検索",
 		"outfits": "コーデを検索",
 		"moves": "モーションを検索",

@@ -15,6 +15,7 @@ import { GATES, isAction, ITEM_GRID_REGISTRATION_NOTICE, SLOTS } from '../lib/it
 import { appearanceFinding } from '../lib/items/appearance-findings.ts';
 import { coverageGaps, missingFrames } from '../lib/dress/dress.ts';
 import { DEFAULT_MOVE, DIRECTIONS, type Rig, type RigAnimation } from '../lib/rig/rig.ts';
+import { opaqueBox } from '../lib/rig/normalize.ts';
 import { moveExportId } from '../lib/store/identity.ts';
 import { stateClipName } from '../lib/rig/poses.ts';
 import { clipKind } from '../lib/runtime/timeline.js';
@@ -189,19 +190,9 @@ export function thumbCell(p: Project, it: Item): Img | null {
 
 /** Opaque bounding box crop (null when empty). */
 export function crop(im: Img): Img | null {
-	let x0 = im.w,
-		y0 = im.h,
-		x1 = -1,
-		y1 = -1;
-	for (let y = 0; y < im.h; y++)
-		for (let x = 0; x < im.w; x++)
-			if (im.data[(y * im.w + x) * 4 + 3]) {
-				x0 = Math.min(x0, x);
-				x1 = Math.max(x1, x);
-				y0 = Math.min(y0, y);
-				y1 = y;
-			}
-	if (x1 < 0) return null;
+	const bounds = opaqueBox(im);
+	if (!bounds) return null;
+	const { x0, y0, x1, y1 } = bounds;
 	if (x0 === 0 && y0 === 0 && x1 === im.w - 1 && y1 === im.h - 1) return im;
 	const o = makeImg(x1 - x0 + 1, y1 - y0 + 1);
 	for (let y = 0; y < o.h; y++)

@@ -913,6 +913,13 @@
 		"ownItemsOnly": "Solo objetos propios"
 	},
 	"wardrobe": {
+		"addFavorite": "Añadir a favoritos",
+		"removeFavorite": "Quitar de favoritos",
+		"favorite": "Favorito",
+		"favorites": "Favoritos",
+		"noFavorites": "Aún no tienes favoritos",
+		"showAllItems": "Mostrar todo",
+		"favoriteSaveFailed": "No se pudieron guardar los favoritos. Inténtalo de nuevo.",
 		"moveItemTo": "Mover a ranura",
 		"dragItem": "Estás arrastrando {name}. Suéltalo en otra ranura.",
 		"itemMoved": "{name} se movió a {label}.",
@@ -1022,6 +1029,8 @@
 		"still": "Quieto",
 		"inspect": "Ver fotogramas",
 		"customization": "Personalización",
+		"showCustomization": "Mostrar panel de personalización",
+		"hideCustomization": "Ocultar panel de personalización",
 		"customizationPanels": "Paneles de personalización",
 		"tabWorkRunning": "Aquí hay trabajo en curso, en espera o listo para revisar",
 		"tabWorkAttention": "Hay trabajo aquí que requiere atención"
@@ -3715,6 +3724,7 @@
 	},
 	"search": {
 		"placeholder": "Buscar ({total})",
+		"placeholderFavorites": "Buscar en favoritos ({total})",
 		"wardrobe": "Buscar en el armario",
 		"outfits": "Buscar atuendos",
 		"moves": "Buscar animaciones",

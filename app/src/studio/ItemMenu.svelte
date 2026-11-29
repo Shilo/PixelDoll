@@ -36,6 +36,8 @@
 		marks,
 		onremove,
 		onmove,
+		favorite,
+		ontogglefavorite,
 		open = $bindable(false),
 		generation,
 		generationInfo
@@ -49,6 +51,8 @@
 		/** Removes the item for good once confirmed (Wardrobe moves focus to a neighbor afterwards). */
 		onremove: (id: string) => void;
 		onmove: (id: string, target: string) => void;
+		favorite: boolean;
+		ontogglefavorite: (id: string) => void;
 		open?: boolean;
 		generation?: Gen;
 		generationInfo?: ReturnType<typeof generationStatus>;
@@ -263,6 +267,8 @@
 				labelledby="item-menu-name"
 				bind:picking={pickingSlot}
 				{act}
+				{favorite}
+				ontogglefavorite={() => ontogglefavorite(it.id)}
 				onmove={(target) => onmove(it.id, target)}
 				ondelete={() => (deleting = { id: it.id, name: it.name })}
 			/>

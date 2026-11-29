@@ -6,6 +6,8 @@ import type { Item, Project } from '../../src/lib/store/manifest.ts';
 import type { Sha256 } from '../../src/lib/rig/rig.ts';
 import { flipH } from '../../src/lib/rig/mirror.ts';
 import { crop, thumbCell } from '../../src/studio/model.ts';
+import { fitCroppedThumbnail } from '../../src/studio/experience/thumbnails.svelte.ts';
+import { spriteScale } from '../../src/studio/spriteScale.ts';
 import { expectPixels } from './pixels.ts';
 
 let source: Project;
@@ -109,6 +111,14 @@ test('empty, missing and fully transparent items have no thumbnail', () => {
 	expect(thumbCell(f.project, f.item)).toBeNull();
 	f.item.layers = [];
 	expect(thumbCell(f.project, f.item)).toBeNull();
+});
+
+test('tile art keeps native backing when oversized and stays contained when zoomed out', () => {
+	expect(fitCroppedThumbnail(66, makeImg(70, 20), 3)).toEqual({ k: 1, fitToBox: true });
+
+	const image = makeImg(40, 40);
+	const { k, limit } = fitCroppedThumbnail(66, image, 0.5);
+	expect(spriteScale(k, image.w, image.h, 0.5, limit) * image.w).toBe(66);
 });
 
 test('preferred mirrored views flip the item, while an explicit transparent view stays transparent', () => {

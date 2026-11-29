@@ -888,6 +888,13 @@
 		"ownItemsOnly": "仅自己的装备"
 	},
 	"wardrobe": {
+		"addFavorite": "加入收藏",
+		"removeFavorite": "取消收藏",
+		"favorite": "已收藏",
+		"favorites": "收藏",
+		"noFavorites": "暂无收藏",
+		"showAllItems": "显示全部",
+		"favoriteSaveFailed": "无法保存收藏。请重试。",
 		"moveItemTo": "移至槽位",
 		"dragItem": "正在拖动{name}。请放到其他槽位。",
 		"itemMoved": "已将{name}移至{label}。",
@@ -994,6 +1001,8 @@
 		"still": "静止",
 		"inspect": "查看帧",
 		"customization": "自定义",
+		"showCustomization": "显示自定义面板",
+		"hideCustomization": "隐藏自定义面板",
 		"customizationPanels": "自定义面板",
 		"tabWorkRunning": "此处有任务正在进行、等待中或可供审阅",
 		"tabWorkAttention": "此处有任务需要处理"
@@ -3612,6 +3621,7 @@
 	},
 	"search": {
 		"placeholder": "搜索（{total}）",
+		"placeholderFavorites": "搜索收藏（{total}）",
 		"wardrobe": "搜索衣橱",
 		"outfits": "搜索套装",
 		"moves": "搜索动作",

@@ -913,6 +913,13 @@
 		"ownItemsOnly": "Own items only"
 	},
 	"wardrobe": {
+		"addFavorite": "Add to favorites",
+		"removeFavorite": "Remove from favorites",
+		"favorite": "Favorite",
+		"favorites": "Favorites",
+		"noFavorites": "No favorites yet",
+		"showAllItems": "Show all",
+		"favoriteSaveFailed": "Could not save favorites. Try again.",
 		"moveItemTo": "Move to slot",
 		"dragItem": "Dragging {name}. Drop it on another slot.",
 		"itemMoved": "Moved {name} to {label}.",
@@ -1022,6 +1029,8 @@
 		"still": "Still",
 		"inspect": "View frames",
 		"customization": "Customization",
+		"showCustomization": "Show customization panel",
+		"hideCustomization": "Hide customization panel",
 		"customizationPanels": "Customization panels",
 		"tabWorkRunning": "Work here is running, waiting or ready to review",
 		"tabWorkAttention": "Work here needs attention"
@@ -3715,6 +3724,7 @@
 	},
 	"search": {
 		"placeholder": "Search ({total})",
+		"placeholderFavorites": "Search favorites ({total})",
 		"wardrobe": "Search wardrobe",
 		"outfits": "Search outfits",
 		"moves": "Search moves",

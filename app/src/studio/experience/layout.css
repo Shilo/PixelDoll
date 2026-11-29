@@ -31,20 +31,25 @@
 }
 .scene-reading {
 	z-index: 1;
-	background:
-		linear-gradient(180deg, var(--bu-reading-start), transparent 30%),
-		linear-gradient(270deg, var(--bu-reading-end), transparent 35%);
 }
-.sheet-layout .scene-reading {
+.scene-reading::before,
+.scene-reading::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+}
+.scene-reading::after {
 	background: linear-gradient(180deg, var(--bu-reading-start), transparent 30%);
 }
-.panel-left.panel-open .scene-reading {
-	background:
-		linear-gradient(180deg, var(--bu-reading-start), transparent 30%),
-		linear-gradient(90deg, var(--bu-reading-end), transparent 35%);
+.experience:not(.sheet-layout) .scene-reading::before {
+	opacity: var(--panel-progress, 0);
+	background: linear-gradient(var(--reading-angle, 270deg), var(--bu-reading-end), transparent 35%);
 }
-.experience:not(.selection, .panel-open) .scene-reading {
-	background: linear-gradient(180deg, var(--bu-reading-start), transparent 30%);
+.panel-left .scene-reading {
+	--reading-angle: 90deg;
+}
+:is(.selection, .panel-open) .scene-reading {
+	--panel-progress: 1;
 }
 
 /* ---------- top bar: no solid bar, controls sit on the scene ---------- */
@@ -871,10 +876,58 @@
 	grid-template-columns: repeat(auto-fill, minmax(max(92px, calc((100% - 24px) / 4)), 1fr));
 }
 .item-tile {
+	--tile-padding: 4px;
+	--tile-caption-line: 1.2em;
+	--tile-caption-gap: 2px;
+	--tile-caption-surface: var(--bu-surface);
+	/* Composite Bronze's 14% press tint onto the opaque caption backing. */
+	--tile-caption-press-surface: color-mix(in srgb, var(--tile-caption-surface), var(--bu-text) 14%);
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: var(--wardrobe-art-size) var(--tile-caption-line);
+	justify-items: center;
+	gap: var(--tile-caption-gap);
 	width: 100%;
-	/* A fixed height around a fixed 64 px art box, so item art keeps whole-pixel scales at every column count. */
-	height: 102px;
-	font-size: 13px;
+	padding: var(--tile-padding);
+	/* The Studio root is 15px. Keep the 10px default while honoring a larger root font. */
+	font-size: calc(2rem / 3);
+}
+.item-tile[aria-pressed='true'] {
+	--tile-caption-surface: var(--bu-selected);
+}
+.tile-caption {
+	position: relative;
+	z-index: 1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-self: end;
+	width: 100%;
+	line-height: var(--tile-caption-line);
+}
+.tile-caption.with-diacritics {
+	line-height: 1.45;
+}
+.item-tile:not([data-variant='add'], [data-variant='empty']) .tile-caption {
+	-webkit-text-stroke: 3px var(--tile-caption-surface);
+	paint-order: stroke fill;
+}
+.item-tile:active:not(:disabled, [aria-disabled='true']) .tile-caption {
+	-webkit-text-stroke-color: var(--tile-caption-press-surface);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+	.item-tile {
+		--tile-caption-press-surface: var(--bu-action-press);
+	}
+}
+.item-tile .bu-tile-label {
+	display: -webkit-box;
+	width: 100%;
+	font-size: inherit;
+	line-height: inherit;
+	white-space: normal;
+	overflow-wrap: break-word;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
 }
 /* A real item's tile with its ⋮ beside it (a sibling control): the ⋮ sits in the tile's top-right corner, where menus
    usually open, the worn check and status top-left. Its compact target leaves the rest of the tile for equipping. */
@@ -904,26 +957,25 @@
    grows, that wraps after four icons, or three on a tile too narrow to keep them clear of the ⋮. Every Wardrobe tile,
    Empty included, keeps the check in the same place. An icon takes the pointer so its title explains it on hover; a click on it still reaches the tile it sits in. */
 .item-tile .tile-marks {
+	--tile-mark-inset: max(var(--tile-padding), (100% - var(--wardrobe-art-size)) / 2);
 	position: absolute;
-	top: 5px;
-	left: 6px;
+	top: var(--tile-padding);
+	left: var(--tile-mark-inset);
 	z-index: 1;
 	display: flex;
 	flex-wrap: wrap;
 	gap: 3px;
-	width: min(14px * 4 + 3px * 3, 100% - 37px);
+	width: min(14px * 4 + 3px * 3, 100% - var(--tile-mark-inset) - 31px);
 	pointer-events: none;
 }
 .tile-marks > :is(.bu-tile-check, .tile-status) {
 	position: static;
 	pointer-events: auto;
 }
-/* A fixed 64 px art box: item art draws at the largest whole-pixel scale that fits (Thumb box). */
+/* A steady square keeps art sizing independent of the caption and caps tile height on wide columns. */
 .item-tile .bu-tile-art {
-	flex: none;
-	width: min(100%, 64px);
-	height: 64px;
-	margin-block: auto;
+	width: min(100%, var(--wardrobe-art-size));
+	height: var(--wardrobe-art-size);
 }
 .item-tile .bu-tile-art > svg {
 	stroke-width: 1.5;
@@ -931,12 +983,10 @@
 .generation-artwork {
 	display: grid;
 	place-items: center;
-	width: 40px;
-	height: 40px;
+	width: var(--draft-art-size);
+	height: var(--draft-art-size);
 }
 .generation-artwork.generating {
-	width: 12px;
-	height: 12px;
 	overflow: hidden;
 }
 .generation-artwork.generating svg {
@@ -958,24 +1008,14 @@
 	white-space: nowrap;
 	line-height: 1.2;
 }
-.generation-caption {
-	position: relative;
-	flex: none;
-	width: 100%;
-	min-width: 0;
-	height: 1.25em;
-	line-height: 1.25em;
-}
-.generation-caption .tile-name {
+.item-tile .generation-caption .tile-name {
 	display: block;
-	line-height: inherit;
+	white-space: nowrap;
 }
-.generation-time {
-	position: absolute;
-	bottom: 100%;
-	left: 0;
-	right: 0;
-	line-height: 1.2;
+.tile-caption .generation-time {
+	min-width: 0;
+	font-size: inherit;
+	line-height: inherit;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;

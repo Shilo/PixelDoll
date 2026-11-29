@@ -2,14 +2,16 @@
 	// Customization content for the desktop rail and the phone sheet: one tab at a time. A character ZIP dropped on Wardrobe,
 	// Moves or States opens New item, New move or New State on its Import page.
 	import { t } from 'svelte-whisper';
-	import { isDemo, openImport, store, ui, type ImportKind } from './state.svelte.ts';
+	import { doc, isDemo, openImport, store, ui, type ImportKind } from './state.svelte.ts';
 	import Wardrobe from './Wardrobe.svelte';
 	import ColorSections from './ColorSections.svelte';
 	import Moves from './Moves.svelte';
 	import Outfits from './Outfits.svelte';
 	import { FileArchive } from './icons.ts';
 	import { fileDrop } from './fileDrop.ts';
+	import { createItemFavorites } from './itemFavorites.svelte.ts';
 	let { wardrobeScroll }: { wardrobeScroll?: number } = $props();
+	const favorites = createItemFavorites(() => doc.id);
 
 	const TAB_IMPORTS: Partial<Record<typeof ui.tab, ImportKind>> = {
 		wardrobe: 'items',
@@ -53,11 +55,11 @@
 	{@attach dropZone}
 >
 	{#if ui.tab === 'wardrobe'}
-		<Wardrobe initialScroll={wardrobeScroll} />
+		<Wardrobe initialScroll={wardrobeScroll} {favorites} />
 	{:else if ui.tab === 'outfits'}
 		<Outfits />
 	{:else if ui.tab === 'colors'}
-		<ColorSections />
+		<ColorSections {favorites} />
 	{:else}
 		<Moves
 			kind={ui.tab === 'states' ? 'state' : 'move'}

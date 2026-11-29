@@ -888,6 +888,13 @@
 		"ownItemsOnly": "Hanya item sendiri"
 	},
 	"wardrobe": {
+		"addFavorite": "Tambahkan ke favorit",
+		"removeFavorite": "Hapus dari favorit",
+		"favorite": "Favorit",
+		"favorites": "Favorit",
+		"noFavorites": "Belum ada favorit",
+		"showAllItems": "Tampilkan semua",
+		"favoriteSaveFailed": "Favorit tidak dapat disimpan. Coba lagi.",
 		"moveItemTo": "Pindahkan ke slot",
 		"dragItem": "Menyeret {name}. Lepaskan di slot lain.",
 		"itemMoved": "{name} dipindahkan ke {label}.",
@@ -994,6 +1001,8 @@
 		"still": "Diam",
 		"inspect": "Lihat frame",
 		"customization": "Penyesuaian",
+		"showCustomization": "Tampilkan panel penyesuaian",
+		"hideCustomization": "Sembunyikan panel penyesuaian",
 		"customizationPanels": "Panel penyesuaian",
 		"tabWorkRunning": "Ada pekerjaan di sini yang sedang berjalan, menunggu, atau siap ditinjau",
 		"tabWorkAttention": "Ada pekerjaan di sini yang perlu diperhatikan"
@@ -3612,6 +3621,7 @@
 	},
 	"search": {
 		"placeholder": "Cari ({total})",
+		"placeholderFavorites": "Cari favorit ({total})",
 		"wardrobe": "Cari di lemari",
 		"outfits": "Cari setelan",
 		"moves": "Cari animasi",

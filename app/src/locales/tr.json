@@ -913,6 +913,13 @@
 		"ownItemsOnly": "Yalnızca kendi eşyaları"
 	},
 	"wardrobe": {
+		"addFavorite": "Favorilere ekle",
+		"removeFavorite": "Favorilerden kaldır",
+		"favorite": "Favori",
+		"favorites": "Favoriler",
+		"noFavorites": "Henüz favori yok",
+		"showAllItems": "Tümünü göster",
+		"favoriteSaveFailed": "Favoriler kaydedilemedi. Tekrar deneyin.",
 		"moveItemTo": "Yuvaya taşı",
 		"dragItem": "{name} sürükleniyor. Başka bir yuvaya bırak.",
 		"itemMoved": "{name}, {label} yuvasına taşındı.",
@@ -1022,6 +1029,8 @@
 		"still": "Sabit",
 		"inspect": "Kareleri görüntüle",
 		"customization": "Özelleştirme",
+		"showCustomization": "Özelleştirme panelini göster",
+		"hideCustomization": "Özelleştirme panelini gizle",
 		"customizationPanels": "Özelleştirme panelleri",
 		"tabWorkRunning": "Burada süren, bekleyen ya da incelemeye hazır bir iş var",
 		"tabWorkAttention": "Burada ilgilenmeniz gereken bir iş var"
@@ -3715,6 +3724,7 @@
 	},
 	"search": {
 		"placeholder": "Arayın ({total})",
+		"placeholderFavorites": "Favorilerde arayın ({total})",
 		"wardrobe": "Gardıropta ara",
 		"outfits": "Kıyafetlerde ara",
 		"moves": "Animasyonlarda ara",
