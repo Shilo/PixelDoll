@@ -3738,6 +3738,7 @@
 		"title": "AIモデル",
 		"itemMoveTitle": "AIモデル",
 		"itemMoveSettingsTitle": "動きへのアイテム追加",
+		"itemMoveSearch": "武器 装備 服 帽子 フィット 描き直し 再利用",
 		"automatic": "自動",
 		"recommended": "おすすめ",
 		"lowestCost": "最安",

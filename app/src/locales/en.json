@@ -3843,6 +3843,7 @@
 		"title": "AI model",
 		"itemMoveTitle": "AI model",
 		"itemMoveSettingsTitle": "Adding items to moves",
+		"itemMoveSearch": "weapons gear equipment clothes hats fitting redraw reuse",
 		"automatic": "Automatic",
 		"recommended": "Recommended",
 		"lowestCost": "Lowest cost",

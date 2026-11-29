@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { pickerSearch } from './modelPickers.ts';
+	import { MODEL_NAMES, pickerSearch } from './modelPickers.ts';
+	import { ITEM_FIT_ROUTES } from './itemFitRoutes.ts';
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { getLocale, t, type WhisperKey } from 'svelte-whisper';
@@ -245,7 +246,18 @@
 				{
 					id: 'item-drawing',
 					label: 'modelPicker.itemMoveSettingsTitle',
-					...pickerSearch('itemMove')
+					terms: [
+						...pickerSearch('itemMove').terms,
+						'modelPicker.title',
+						'modelPicker.itemMoveSearch'
+					],
+					// Item rows also name the routes a choice can fall back to, such as Inpaint V3.
+					names: [
+						...new Set([
+							...pickerSearch('itemMove').names,
+							...Object.values(ITEM_FIT_ROUTES).map((route) => MODEL_NAMES[route.model])
+						])
+					]
 				}
 			]
 		},

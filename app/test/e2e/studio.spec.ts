@@ -1475,11 +1475,13 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 		exact: true
 	});
 	await expect(resetResult).toBeDisabled();
-	// The item fitting default is found by its choices' names.
-	await search.fill('redraw');
-	await expect(
-		settings.locator('.search-result').filter({ hasText: 'Adding items to moves' })
-	).toHaveCount(1);
+	// The item fitting default is found by its choices' names and by everyday words for gear.
+	for (const word of ['redraw', 'reuse', 'weapon', 'gear']) {
+		await search.fill(word);
+		await expect(
+			settings.locator('.search-result').filter({ hasText: 'Adding items to moves' })
+		).toHaveCount(1);
+	}
 	await search.fill('');
 	await nav.getByRole('button', { name: 'Wardrobe', exact: true }).click();
 	await page.evaluate(async () => {
