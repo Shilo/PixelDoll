@@ -8112,7 +8112,20 @@ test('reload restores failed create, move and setup for review without paid subm
 	expect(posts).toEqual([]);
 });
 
-test('moves waiting behind another character’s failed move point to it', async ({ page }, info) => {
+test('moves waiting behind another character’s failed move point to it', async ({
+	page,
+	context
+}, info) => {
+	await context.route('https://api.pixellab.ai/**', (route) => {
+		expect(route.request().method()).toBe('GET');
+		expect(new URL(route.request().url()).pathname).toBe('/v2/balance');
+		return route.fulfill({
+			json: {
+				subscription: { type: 'generations', status: 'trial', generations: 0, total: 40 },
+				credits: { type: 'usd', usd: 2 }
+			}
+		});
+	});
 	await page.addInitScript(() => {
 		localStorage.setItem('pixeldoll.agentKey', 'off');
 		localStorage.setItem(
@@ -8168,6 +8181,13 @@ test('moves waiting behind another character’s failed move point to it', async
 	const cancel = sheet.getByRole('button', { name: 'Discard', exact: true });
 	const startNew = sheet.getByRole('button', { name: 'New move…', exact: true });
 	const retry = sheet.getByRole('button', { name: /^Generate again · ~[1-9]\d* gens$/ });
+	await expect(retry).not.toHaveAccessibleDescription(/PixelLab may use USD credits/);
+	await page.evaluate(async () => {
+		const appPath = '/src/lib/app.svelte.ts';
+		const { setKey } = await import(/* @vite-ignore */ appPath);
+		await setKey('offline-trial-with-credits', false);
+	});
+	await expect(retry).toHaveAccessibleDescription(/PixelLab may use USD credits/);
 	for (const viewport of [page.viewportSize()!, { width: 320, height: 568 }]) {
 		await page.setViewportSize(viewport);
 		await expect(retry).toBeVisible();
