@@ -753,30 +753,62 @@ export async function update<T>(
 	});
 }
 
+export interface JobProjectAdmission<T> {
+	projectId: string;
+	/** Checks a new claim and optionally updates the project in the same transaction as the job insert. */
+	admit: (
+		project: StoredProject | undefined,
+		jobs: readonly T[],
+		candidate: T
+	) => StoredProject | void;
+}
+
 /** Atomically claim one ledger record. Selection runs against the latest jobs in the same transaction as insert;
- * returning an existing record never rewrites it. The callback must be synchronous and may throw to abort. */
+ * returning an existing record never rewrites it. Callbacks must be synchronous and may throw to abort. */
 export async function claimJob<T extends { id: string }>(
 	record: T,
-	chooseExisting: (records: T[]) => T | undefined
+	chooseExisting: (records: T[]) => T | undefined,
+	admission?: JobProjectAdmission<T>
 ): Promise<T> {
 	if (copy) {
-		const existing = chooseExisting(structuredClone([...copy.jobs.values()]) as T[]);
+		const records = structuredClone([...copy.jobs.values()]) as T[];
+		const existing = chooseExisting(records);
 		if (existing) return existing;
 		if (copy.jobs.has(record.id)) throw new DOMException('Job already exists.', 'ConstraintError');
-		copy.jobs.set(record.id, structuredClone(record));
+		const next = admission?.admit(
+			structuredClone(copy.projects.get(admission.projectId)) as StoredProject | undefined,
+			records,
+			record
+		);
+		const job = structuredClone(record);
+		if (next && admission) copy.projects.set(admission.projectId, structuredClone(next));
+		copy.jobs.set(record.id, job);
 		return record;
 	}
 	const database = await open();
 	return new Promise((resolve, reject) => {
-		const transaction = writable(database, 'jobs'),
+		const transaction = writable(database, admission ? ['jobs', 'projects'] : 'jobs'),
 			jobs = transaction.objectStore('jobs'),
-			read = jobs.getAll();
+			read = jobs.getAll(),
+			projects = admission && transaction.objectStore('projects'),
+			project = admission && projects?.get(admission.projectId);
 		let result: T, error: unknown;
-		read.onsuccess = () => {
+		(project ?? read).onsuccess = () => {
 			try {
-				const existing = chooseExisting(read.result as T[]);
+				const records = read.result as T[];
+				const existing = chooseExisting(records);
 				result = existing ?? record;
-				if (!existing) jobs.add(record, record.id);
+				if (!existing) {
+					if (admission && projects && project) {
+						const next = admission.admit(
+							project.result as StoredProject | undefined,
+							records,
+							record
+						);
+						if (next) projects.put(next, admission.projectId);
+					}
+					jobs.add(record, record.id);
+				}
 			} catch (e) {
 				error = e;
 				transaction.abort();

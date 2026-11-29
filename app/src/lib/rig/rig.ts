@@ -212,8 +212,7 @@ export const rigContent = ({ mountSeatOffsets: _mountSeatOffsets, ...rig }: Rig)
 	)
 });
 
-/** Playback preferences, item-drawing choices and move names do not change the artwork inputs of a pending generation or
- * recovery. */
+/** Playback preferences, move names and appearance descriptions do not change paid artwork inputs. */
 export const rigArtworkVersion = (
 	{ mountSeatOffsets: _mountSeatOffsets, ...rig }: Rig,
 	character: unknown
@@ -233,7 +232,10 @@ export const rigArtworkVersion = (
 				}) => animation
 			)
 		},
-		character
+		character:
+			character && typeof character === 'object' && 'id' in character && 'looks' in character
+				? character.id || undefined
+				: character
 	});
 
 /** Preserve archived playback metadata and the saved item-drawing choice through artwork/pose publication. */

@@ -17,6 +17,7 @@ export interface StoredProject {
 	id: string;
 	savedAt: string;
 	creationSpec?: string; // internal creation-attempt fingerprint; never exported or used as clone identity
+	setupReceipt?: string; // internal receipt written with the rig so a restored attempt can finish without republishing it
 	moveReviews?: Record<string, import('../../studio/replaceMove.ts').MoveCandidate>;
 	/** Unsaved State attempts by token. */
 	stateGenerations?: Record<string, import('../../studio/stateGeneration.ts').StateAttempt>;

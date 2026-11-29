@@ -262,12 +262,6 @@ export function priceText(price: OptionPrice): string {
 	});
 }
 
-/** A character estimate in whole generations as New character's Create button shows it, the top rounded up to 5 for
- * the extras a run may need; every character price uses it so the list and the button agree. */
-export function characterRange(gens: number, maxGens: number): { min: number; max: number } {
-	return { min: Math.round(gens), max: Math.ceil(maxGens / 5) * 5 };
-}
-
 /**
  * Each character model's price for one draft (New character, Settings and the cost estimate share it), in whole
  * generations like the Create button. A model whose limits the draft's size or picture breaks is unfit, unless `clamp`
@@ -294,7 +288,7 @@ export function characterPrices(
 				size: d.body,
 				...(id === 'v3' ? { reference: d.reference } : { model: id })
 			});
-			return [id, { kind: 'priced', ...characterRange(gens, maxGens) }];
+			return [id, { kind: 'priced', min: gens, max: maxGens }];
 		})
 	) as Record<CharacterModel, OptionPrice>;
 }

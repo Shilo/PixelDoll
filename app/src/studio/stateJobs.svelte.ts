@@ -75,7 +75,7 @@ function track(projectId: string, token: string, id: string, finished: Promise<u
 }
 
 /** Like a Move, a State generates in the background: it is listed under States and announced when it can be reviewed.
- *  Rejects only when nothing was sent, so the form can show why. */
+ *  Rejects before a drawing attempt starts, so the form can show why. */
 export async function generateState(prepared: PreparedState, riding: boolean) {
 	const { token, finished } = await startState(prepared, riding);
 	track(prepared.projectId, token, prepared.id, finished);

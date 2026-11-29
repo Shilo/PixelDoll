@@ -217,6 +217,23 @@ body/gear safety contracts and reviewer agreement are linked from the plan; exis
 
 ## Progressive equipment generation (2026-11-03)
 
+Character import opens the saved artwork directly. An optional import switch opens the pose setup estimate, which is
+also available from the character menu. Setup prepares reusable joints and registers
+standing images for PixelLab's managed features. Image-based states, existing artwork and gear, and export can be used
+without that preparation. For registration, an explicit horizontal mirror can supply a missing facing from its drawn
+counterpart. Saved originals take precedence, and the mirrored view needs no separate joint check.
+
+New move opens on an imported character as soon as it has suitable starting artwork. PixMiniMax and V3 use that art
+directly. Skeleton V3 reuses existing starting joints or includes checks for the missing starting views in the Move
+price. All three models still check the output frames for equipment fitting. Existing clips require no measurements
+to generate a different clip. PixelLab registration remains useful for managed templates and stays available in the
+character menu.
+
+The Adventurer copy uses Walk frame 0 as Standing. The original standing rotations in archive commit `1f95029` differ
+from those cells in all three drawn facings. The archive's separate per-frame measurements match all 30 bundled body
+frames after padding. Applying them offline through `attachImportedRig` produced a ready local rig with all layer cell
+hashes intact. These measurements can equip a future demo copy with a pose rig before any account registration.
+
 New item purchases cover only a complete standing pose, regardless of the character's existing moves. Saved rest pixels
 or standing provenance identify that pose; Idle and Walk names are not required. Verified one-frame aliases share the
 same paid result. Characters without an identifiable standing source stop before spending instead of buying animation
@@ -236,6 +253,12 @@ move can cost the same or more than the former combined initial plan, which coul
 animation, quality retry, or substitute static item is introduced.
 
 ## Advanced move generation
+
+Full character setup is optional for Moves and States. Setup uses the saved Standing artwork by default and offers another
+reference when Standing is missing or its joint check fails. The per-Move **Start from** choice applies to that Move alone.
+Skeleton V3 quotes the starting joint checks it needs and keeps authored target poses unless the user supplies a custom start
+image. Later setup reuses exact measurements and preserves fitted Move poses. The **Existing appearance** description is
+freely editable in **View and edit** and is saved with in-progress requests that use it.
 
 Default new moves to Skeleton V3. Keep PixMiniMax and V3 available in Advanced, with only frame counts supported by the
 selected model and canvas. Saved frame counts apply to custom moves; templates keep their authored counts unless the

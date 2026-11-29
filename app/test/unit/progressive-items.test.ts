@@ -27,6 +27,7 @@ import { wearClip } from '../../src/studio/model.ts';
 import { itemJobs } from '../../src/studio/itemJobs.ts';
 import type { MoveSpec } from '../../src/studio/create.ts';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
+import { applyStandingItemJoints, quoteItemJoints } from '../../src/studio/itemJointFit.ts';
 
 async function fixture(names: [string, number][] = [], dirs: DirectionName[] = ['south']) {
 	const project = await equipmentFixture(),
@@ -276,6 +277,64 @@ test('verified standing aliases share one paid dress and do not require source k
 	expect(itemRoute.draft(ctx, input, []).calls.map((c) => c.cells)).toEqual([
 		['still-custom/south/0']
 	]);
+});
+
+test('standing gear fits only missing drawn views and reuses exact saved joints without changing art', async () => {
+	const ctx = await fixture([], ['south', 'east', 'north']);
+	const { rig, items } = ctx.rec.manifest;
+	rig.directions[2].mirrorOf = 'east';
+	const standing = rig.animations[0].id;
+	const { image: hash, keypoints } = rig.rest!.east!;
+	rig.rest!.east = { image: hash, keypoints: [] };
+	const hat = { slot: 'head', name: 'Helmet', prompt: 'steel helmet' };
+	const sword = { slot: 'main_hand', name: 'Sword', prompt: 'long steel sword' };
+	expect(itemRoute.plan(rig, ctx, hat)).toMatchObject({
+		method: 'anchor',
+		jointViews: []
+	});
+	expect(itemRoute.plan(rig, ctx, sword)).toMatchObject({
+		method: 'skel',
+		cell: 96,
+		jointViews: [{ direction: 'east', hash }]
+	});
+	expect(itemRoute.plan(rig, ctx, { ...sword, method: 'anchor' })).toMatchObject({
+		method: 'anchor',
+		jointViews: []
+	});
+	const quote = await quoteItemJoints(ctx.project, [hash, hash], []);
+	expect(quote.generations).toBe(0.1);
+	const originalLayers = structuredClone(items.map(({ layers }) => layers));
+	const originalPivot = { ...rig.pivot };
+	const rec = applyStandingItemJoints(ctx.rec, standing, [
+		{
+			direction: 'east',
+			hash,
+			keypoints,
+			record: {
+				id: 'standing-fit',
+				label: 'Standing joint check',
+				method: 'POST',
+				state: 'done',
+				requestHash: quote.checks[0].requestHash,
+				endpoint: '/estimate-skeleton',
+				params: {},
+				inputs: [],
+				jobs: [],
+				gens: 0.1,
+				usd: 0,
+				attempts: 1,
+				nextAt: 0,
+				createdAt: 0
+			} satisfies JobRec
+		}
+	]);
+	expect(items.map(({ layers }) => layers)).toEqual(originalLayers);
+	expect(rig.pivot).toEqual(originalPivot);
+	expect(rig.rest?.east).toEqual({ image: hash, keypoints });
+	expect(rec.skeletons?.[`${standing}/north/0`]).toBeDefined();
+	expect(rec.character).toBeUndefined();
+	expect(itemRoute.plan(rig, ctx, sword).jointViews).toEqual([]);
+	expect(itemRoute.draft(ctx, sword, []).spec.method).toBe('skel');
 });
 
 test('local garment-region color processing preserves verified standing identity but never adopts an unrelated still', async () => {

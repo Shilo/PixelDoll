@@ -11,7 +11,7 @@ import type {
 	RigAnimation,
 	RigDirection
 } from '../lib/store/manifest.ts';
-import { LABELS, hasAll } from '../lib/rig/poses.ts';
+import { LABELS } from '../lib/rig/poses.ts';
 import { mirrorPartner } from '../lib/rig/mirror.ts';
 import {
 	canPose,
@@ -30,7 +30,6 @@ import {
 } from '../lib/items/items.ts';
 import { requireSlot } from '../lib/items/slots.ts';
 import { hasCompleteCells } from '../lib/dress/dress.ts';
-import { setupFrameHashes } from '../lib/rig/setup.ts';
 import {
 	creationCall,
 	ownProvenance,
@@ -50,6 +49,7 @@ import {
 	moveFrames
 } from './movePricing.ts';
 import { moveFrameCounts, type MoveAnimationModel } from './moveAnimationOptions.ts';
+import { moveReferenceView, resolveMoveSource } from './moveSource.ts';
 import {
 	managedStateCost,
 	planStateGeneration,
@@ -93,7 +93,9 @@ export interface CostCharacter {
 	id: string;
 	kind: 'character' | 'demo' | 'copy' | 'new';
 	manifest: Manifest;
-	setup: { kind: 'draw'; size: number; model?: Exclude<CharacterModel, 'v3'> } | { kind: 'import' };
+	setup:
+		| { kind: 'draw'; size: number; model?: Exclude<CharacterModel, 'v3'> }
+		| { kind: 'import'; gens: number };
 	moves: CostMove[];
 	items: CostItem[];
 	states: StateRoute[];
@@ -242,16 +244,27 @@ export function characterOf(
 		id,
 		kind,
 		manifest: m,
-		setup: created
-			? {
-					kind: 'draw',
-					size:
-						typeof size === 'number'
-							? size
-							: ((size as { width?: number } | undefined)?.width ?? m.rig.cell.w),
-					model: CREATORS[created.endpoint]
-				}
-			: { kind: 'import' },
+		setup:
+			created && kind === 'character'
+				? {
+						kind: 'draw',
+						size:
+							typeof size === 'number'
+								? size
+								: ((size as { width?: number } | undefined)?.width ?? m.rig.cell.w),
+						model: CREATORS[created.endpoint]
+					}
+				: {
+						kind: 'import',
+						gens: recordedCost(
+							(base?.provenance ?? []).filter(
+								(p) =>
+									p.requestHash &&
+									(p.endpoint === '/estimate-skeleton' ||
+										(p.endpoint === '/create-character-v3' && p.params?.direction_images))
+							)
+						).generations
+					},
 		moves: m.rig.animations.filter(isMove).map((a) => savedMove(m, a)),
 		items: m.items
 			.filter((i) => i.id !== m.rig.baseItem && !i.variantOf)
@@ -512,12 +525,20 @@ export function characterCost(c: CostCharacter, inputs: CostInputs): CostResult 
 	const missing = (done: readonly DirectionName[]) => drawn.filter((d) => !done.includes(d));
 	const savedMoveAt = (index: number) =>
 		index < savedMoves && !editedFrames(index) ? c.moves[index] : undefined;
-	const estimateBody = (spec: BodySpec, dirs: DirectionName[]) =>
-		dirs.length ? moveEstimate(m, { ...spec, items: [], dirs }).body : 0;
+	const estimateBody = (spec: BodySpec, dirs: DirectionName[], added = false) => {
+		if (!dirs.length) return 0;
+		const startFrom =
+			added && dirs.some((dir) => !moveReferenceView(m, spec, dir))
+				? original.rig.animations
+						.map(({ id }) => resolveMoveSource(m, { clip: id, cell: 0 }, dirs, false))
+						.find(Boolean)
+				: spec.startFrom;
+		return moveEstimate(m, { ...spec, startFrom, items: [], dirs }).body;
+	};
 	/** A kept saved move re-prices each facing by its own route; a new or re-timed one uses its single spec. */
 	const body = (index: number, dirs: DirectionName[], paidOnly = false) => {
 		const kept = savedMoveAt(index);
-		if (!kept) return estimateBody(specAt(index), dirs);
+		if (!kept) return estimateBody(specAt(index), dirs, true);
 		const known = kept.parts.flatMap((part) => part.dirs);
 		const byPart = kept.parts.reduce(
 			(sum, part) =>
@@ -570,19 +591,7 @@ export function characterCost(c: CostCharacter, inputs: CostInputs): CostResult 
 	// Items.
 	const genericSlot =
 		original.slots.find((slot) => slot.class === 'worn')?.id ?? requireSlot([], 'torso_inner').id;
-	// Rig setup (setupPlan): registration plus one joint check per distinct standing and body frame of the drawn views.
-	const setupCost =
-		0.25 +
-		EST *
-			setupFrameHashes(
-				{ ...original.rig, directions: inputs.directions },
-				original.items.find((i) => i.id === original.rig.baseItem)?.layers[0]
-			).size;
-	// New moves need the rig's standing joints. A character without them (the bundled demo, some imports) is set up first,
-	// after which items are posed on the skeleton like any other.
-	const jointsMissing = drawn.some((d) => !hasAll(original.rig.rest?.[d]?.keypoints));
-	const setupFirst = jointsMissing && movesLine.toGo > 0;
-	const posable = setupFirst || canPose(rig, { anims: [standing], dirs: drawn, standing });
+	const posable = canPose(rig, { anims: [standing], dirs: drawn, standing });
 	const methodOf = (item: Pick<Item, 'route'>): Method =>
 		item.route === 'ea2-anchor' || !posable ? 'anchor' : 'skel';
 	const genericItem: Item = {
@@ -644,11 +653,10 @@ export function characterCost(c: CostCharacter, inputs: CostInputs): CostResult 
 		const saved = savedMoveAt(index),
 			anim = sheet.anim;
 		return dirs.reduce((sum, dir) => {
-			const missing = !!saved && !setupFirst && !clipKeypoints(original.rig, saved.id, dir);
+			const missing = !!saved && !clipKeypoints(original.rig, saved.id, dir);
 			const reuse =
 				posable &&
-				((setupFirst && c.itemDrawing === 'skeleton') ||
-					itemDrawingFor(m, made, c.itemDrawing, [dir]) === 'skeleton' ||
+				(itemDrawingFor(m, made, c.itemDrawing, [dir]) === 'skeleton' ||
 					(slot.class !== 'held' && !canAnchor(m, made, [dir]) && canPoseItem(m, made, [dir])));
 			if (reuse && (!missing || slot.class === 'held'))
 				return (
@@ -783,7 +791,7 @@ export function characterCost(c: CostCharacter, inputs: CostInputs): CostResult 
 		{ gens: addedEach * addedStates, toGo: addedEach * addedStates }
 	]);
 
-	// Setup: a drawn character's creation price, or imported art's rig setup; bundled art pays setup only to add moves.
+	// Imported art has no planned setup expense. The Setup sheet prices that optional action from its exact inputs.
 	const fromScratch =
 		c.setup.kind === 'draw'
 			? estimate({
@@ -792,14 +800,14 @@ export function characterCost(c: CostCharacter, inputs: CostInputs): CostResult 
 					model: c.setup.model,
 					reference: undefined
 				}).maxGens
-			: setupCost;
+			: 0;
 	const setupLine = free
 		? { gens: 0, toGo: 0 }
 		: c.kind === 'new'
 			? { gens: fromScratch, toGo: fromScratch }
 			: bundledArt
-				? { gens: setupFirst ? setupCost : 0, toGo: setupFirst ? setupCost : 0 }
-				: { gens: fromScratch, toGo: setupFirst ? setupCost : 0 };
+				? { gens: 0, toGo: 0 }
+				: { gens: fromScratch, toGo: 0 };
 
 	const times = (line: CostLine): CostLine => ({
 		gens: line.gens * attempts,

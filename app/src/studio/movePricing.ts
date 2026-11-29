@@ -1,9 +1,8 @@
 // PixelLab prices of creating a character and adding a move, shared by the Studio's quotes and the cost estimate. Pure: no
 // queue, transport or storage, so the lazily loaded cost estimate can price hypothetical characters without them.
 import type { CreateSpec, MoveSpec } from './create.ts';
-import type { DirectionName, Manifest } from '../lib/store/manifest.ts';
+import type { DirectionName, Item, Manifest } from '../lib/store/manifest.ts';
 import type { ItemDrawing, Rig, RigAnimation } from '../lib/rig/rig.ts';
-import type { Item } from '../lib/store/manifest.ts';
 import { ACTIONS, authoredPoses, fromApi, hasAll } from '../lib/rig/poses.ts';
 import { poseCallGens } from '../lib/rig/clips.ts';
 import {
@@ -25,6 +24,7 @@ import { characterReference, costBody } from './characterConfig.ts';
 import { defaultMoveFrameCount } from './moveAnimationOptions.ts';
 import { LocalizedError } from '../lib/message.ts';
 import { MOVE_TEMPLATES, type BaseAnim } from '../lib/pixellab/routes.ts';
+import { moveReferenceView } from './moveSource.ts';
 
 /** Generations per uncached estimate-skeleton joint check. */
 export const EST = 0.1;
@@ -45,16 +45,16 @@ export function proDrawGens(size: number): { lo: number; hi: number } {
 	};
 }
 
-/** Cost from measured prices: base 2 + import 0.25. Creation makes only the Default move (the standing views); idle, walk
- * and other moves are added later and priced by moveEstimate. */
-export function estimate(spec: Pick<CreateSpec, 'directions' | 'size' | 'model' | 'reference'>) {
-	const n = spec.directions.filter((d) => !d.mirrorOf).length,
-		size = costBody(spec.size, spec.model);
+/** Cost to draw standing artwork. Later actions quote their own preparation when needed. */
+export function estimate(
+	spec: Pick<CreateSpec, 'size' | 'model' | 'reference'> & Partial<Pick<CreateSpec, 'directions'>>
+) {
+	const size = costBody(spec.size, spec.model);
 	// Pro Flash's first image (GET /pro-flash/cost, provisional, 2026-11-12): 5 gens to 96 px, 6 to 208 px, then 9; V3's
 	// costs 1. The eight rotations are priced alike.
 	if (spec.model === 'pro') {
 		const draw = proDrawGens(size);
-		return { gens: draw.lo + 0.25, maxGens: +(draw.hi + 0.25 + n * EST).toFixed(2), minutes: 5 };
+		return { gens: draw.lo, maxGens: draw.hi, minutes: 5 };
 	}
 	const source = !spec.model ? spec.reference : undefined;
 	const first = source ? 0 : spec.model !== 'pro-flash' ? 1 : size <= 96 ? 5 : size <= 208 ? 6 : 9;
@@ -63,10 +63,8 @@ export function estimate(spec: Pick<CreateSpec, 'directions' | 'size' | 'model' 
 		? Math.min(source.width, characterReference.v3.max) *
 			Math.min(source.height, characterReference.v3.max)
 		: size * size;
-	const gens =
-		spec.model === 'standard' ? 1.25 : +(first + 0.25 + Math.ceil((area * 8) / 65536)).toFixed(2);
-	// Missing managed rest joints may require one estimate per direction.
-	return { gens, maxGens: +(gens + n * EST).toFixed(2), minutes: 5 };
+	const gens = spec.model === 'standard' ? 1 : first + Math.ceil((area * 8) / 65536);
+	return { gens, maxGens: gens, minutes: 5 };
 }
 
 export const genDirs = (m: Manifest) =>
@@ -135,6 +133,27 @@ export type MoveFrameSpec = Pick<
 	'action' | 'frames' | 'animation' | 'motionSource' | 'startFrom' | 'poses'
 >;
 export const moveAnimationModel = (spec: MoveFrameSpec) => spec.animation?.model ?? 'skeleton-v3';
+
+/** A Skeleton V3 render needs joints on its first image. Native image models only check the output frames. */
+export function moveChecksStart(
+	manifest: Manifest,
+	spec: Pick<MoveSpec, 'animation' | 'startFrom'>,
+	direction: DirectionName
+): boolean {
+	if (spec.animation?.model && spec.animation.model !== 'skeleton-v3') return false;
+	const reference = moveReferenceView(manifest, spec, direction);
+	return (
+		!!spec.animation?.references?.[direction]?.start ||
+		(!!reference && !hasAll(reference.keypoints))
+	);
+}
+export const dirsToCheckStart = (
+	manifest: Manifest,
+	spec: Pick<MoveSpec, 'animation' | 'startFrom' | 'dirs'>
+) =>
+	moveDirections(manifest, spec.dirs).filter((direction) =>
+		moveChecksStart(manifest, spec, direction)
+	);
 /** The motion source a Skeleton move uses. The managed character's motion always starts from the Standing PixelLab
  *  registered, so a described move that starts from a saved frame or State takes the standalone PixMiniMax route, which
  *  starts from that frame at the same price, whatever source was resolved for the character. */
@@ -150,7 +169,7 @@ export const moveFrames = (m: Manifest, s: MoveFrameSpec) => {
 		? (Object.values(s.poses)[0]?.length ?? s.frames)
 		: template
 			? template.frames
-			: isAuthoredAction(s.action) && r && dir
+			: isAuthoredAction(s.action) && r && dir && hasAll(r.keypoints)
 				? authoredPoses(s.action, fromApi(r.keypoints, m.rig.cell), dir, m.rig.cell.w).length
 				: s.frames;
 	const model = moveAnimationModel(s);
@@ -229,6 +248,7 @@ export function moveEstimate(
 		| 'motionSource'
 		| 'frames'
 		| 'animation'
+		| 'startFrom'
 		| 'items'
 		| 'dirs'
 		| 'itemMethod'
@@ -258,11 +278,7 @@ export function moveEstimate(
 								? nativeMoveGens(model, m.rig.cell, n)
 								: poseCallGens(n) +
 									(fixedPoses(s) ? 0 : moveMotionGens(m, s) + moveMotionFrames(m, s) * EST))) +
-					(model === 'skeleton-v3'
-						? moveDirections(m, s.dirs).filter(
-								(direction) => s.animation?.references?.[direction]?.start
-							).length * EST
-						: 0);
+					dirsToCheckStart(m, s).length * EST;
 	const fitting =
 		s.itemMethod === 'grid'
 			? s.items.reduce((sum, id) => {

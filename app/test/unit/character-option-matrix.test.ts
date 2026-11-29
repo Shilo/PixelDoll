@@ -107,8 +107,8 @@ test('all 863 nonempty facing plans create without animation and map only their 
 			path: '/create-character-v3',
 			body: { description: spec.description, image_size: { width: 64, height: 64 } }
 		});
-		expect(calls[1].body).toMatchObject({ n_directions: 8 });
-		expect(calls[1].note).toContain('all eight original');
+		expect(calls.filter(({ method }) => method === 'POST')).toHaveLength(1);
+		expect(calls[0].body).not.toHaveProperty('direction_images');
 		expect(
 			calls.filter(
 				(call) =>
@@ -198,9 +198,9 @@ test('all 57 supported four-pixel body sizes map exactly and every unsupported i
 		const spec = { ...specOf(plans[0]), size: body, frame };
 		const calls = createPlan(spec);
 		expect(calls[0].body).toMatchObject({ image_size: { width: body, height: body } });
-		expect(calls[1].note).toContain(`padded to ${frame} px`);
-		// Frame is applied locally to response images; it must not replace the source image_size.
-		expect(calls[1].body).not.toHaveProperty('image_size');
+		// Frame placement stays local.
+		expect(calls[0].body).not.toHaveProperty('frame');
+		expect(calls.filter(({ method }) => method === 'POST')).toHaveLength(1);
 	}
 	expect(sizes).toBe(57);
 	for (const body of [undefined, NaN, -1, 0, 31, 32.5, 256.5, 257, Infinity])
@@ -270,11 +270,10 @@ test('all 225 integer image sizes preserve exact pixels locally, independently o
 	}
 });
 
-test('all camera values propagate through source, registration and raw requests, with invalid cameras rejected before work', async () => {
+test('all camera values propagate through the draw and raw requests, with invalid cameras rejected before work', async () => {
 	for (const view of ['low top-down', 'high top-down', 'side'] as const) {
 		const calls = createPlan({ ...specOf(plans[0]), view });
 		expect(calls[0].body).toHaveProperty('view', view);
-		expect(calls[1].body).toHaveProperty('view', view);
 		const render = basePlan({ ...specOf(plans[0]), view }).filter(
 			(call) => call.path === '/animate-with-skeleton-v3'
 		);
@@ -294,7 +293,6 @@ test('blank and explicit seeds keep their intended request semantics and reject 
 		expect(draftErrors(draft)).toEqual([]);
 		const calls = createPlan({ ...specOf(plans[0]), seed: Number(seed) });
 		expect(calls[0].body).toHaveProperty('seed', Number(seed));
-		expect(calls[1].body).toHaveProperty('seed', Number(seed));
 		const moves = basePlan({ ...specOf(plans[0]), seed: Number(seed) });
 		expect(moves.filter((call) => call.path === '/characters/animations')).not.toHaveLength(0);
 		for (const call of moves.filter((call) => call.path === '/characters/animations'))

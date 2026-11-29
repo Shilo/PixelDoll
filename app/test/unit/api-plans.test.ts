@@ -23,7 +23,7 @@ import { DIRECTIONS } from '../../src/lib/rig/rig.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 
 test.each([4, 8] as const)(
-	'create preflight baseline matches the %i-direction estimate and makes no animation calls',
+	'create preflight baseline matches the %i-direction estimate and lists only the draw',
 	(n) => {
 		const directions = (n === 8 ? DIRECTIONS : (['south', 'east', 'north', 'west'] as const)).map(
 			(id) => ({ id })
@@ -33,11 +33,7 @@ test.each([4, 8] as const)(
 			total = plan.reduce((sum, call) => sum + (call.generations ?? 0), 0);
 		expect(total).toBeCloseTo(estimate(spec).gens);
 		// Default-first: idle and walk (with their measurements) are priced by movePlan when added from Moves.
-		expect(plan.filter((c) => !c.background).map((c) => c.path)).toEqual([
-			'/create-character-v3',
-			'/create-character-v3',
-			'/characters/{character_id}'
-		]);
+		expect(plan.filter((c) => !c.background).map((c) => c.path)).toEqual(['/create-character-v3']);
 		expect(plan[0].body).toEqual({
 			description: basePrompt(spec.description),
 			image_size: { width: 48, height: 48 },
@@ -46,12 +42,8 @@ test.each([4, 8] as const)(
 			seed: 123,
 			no_background: true
 		});
-		expect(plan[1].note).toContain('Known fields only');
-		expect(plan[2].note).toContain('conditionally');
 		expect(plan.filter((c) => c.background).every((c) => c.method === 'GET')).toBe(true);
 		expect(createPlan(spec, true)[0].body).not.toHaveProperty('seed');
-		// The re-import always registers all eight original views, whatever the selected plan.
-		expect(plan[1].body).toMatchObject({ n_directions: 8 });
 	}
 );
 
@@ -73,8 +65,6 @@ test('custom creator preflight uses exact text, camera and eight originals witho
 		image_size: { width: 96, height: 96 }
 	});
 	expect(plan[0].generations).toBe(3);
-	expect(plan[1].body).toMatchObject({ n_directions: 8, view: 'side' });
-	expect(plan[1].note).toContain('160 px');
 	expect(plan.filter((c) => c.path === '/animate-with-skeleton-v3')).toEqual([]);
 	expect(plan.reduce((sum, c) => sum + (c.generations ?? 0), 0)).toBeCloseTo(estimate(spec).gens);
 });

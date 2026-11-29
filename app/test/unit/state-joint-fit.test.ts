@@ -23,7 +23,8 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	doc: { id: 'rig-test' },
 	directionEditsBlocked: vi.fn(() => ''),
 	flushSave: vi.fn(async () => undefined),
-	openProject: vi.fn(async () => undefined)
+	openProject: vi.fn(async () => undefined),
+	withPaidStateOwnership: (run: () => Promise<unknown>) => run()
 }));
 vi.mock('../../src/lib/app.svelte.ts', () => ({
 	app: { key: 'key', keyRejected: false, balanceError: '', balance: null },
@@ -41,7 +42,11 @@ vi.mock('../../src/lib/store/db.ts', async (original) => ({
 }));
 vi.mock('../../src/lib/pixellab/queue.ts', async (original) => ({
 	...(await original<typeof import('../../src/lib/pixellab/queue.ts')>()),
-	queue: { snapshot: vi.fn(() => ({ jobs: [] })), subscribe: vi.fn(() => () => undefined) }
+	queue: {
+		role: 'leader',
+		snapshot: vi.fn(() => ({ jobs: [] })),
+		subscribe: vi.fn(() => () => undefined)
+	}
 }));
 vi.mock('../../src/studio/create.ts', async (original) => ({
 	...(await original<typeof import('../../src/studio/create.ts')>()),
@@ -141,6 +146,15 @@ describe('State joint fit target', () => {
 		expect(target?.views.map(({ direction }) => direction)).toEqual(['south', 'east']);
 		expect(await stateJointFitTarget(await fixture('local'), 'glow')).toBeUndefined();
 		expect(await stateJointFitTarget(project, 'default')).toBeUndefined();
+	});
+
+	test('finds generated State pixels when some Standing views have no fitted joints', async () => {
+		const project = await fixture();
+		const { rig } = project.manifest;
+		rig.rest!.south!.keypoints = [];
+		delete rig.rest!.east;
+		const target = await stateJointFitTarget(project, 'glow');
+		expect(target?.views.map(({ direction }) => direction)).toEqual(['south', 'east']);
 	});
 
 	test('skips fitted facings and measures a frame edit on its new art', async () => {
@@ -306,6 +320,10 @@ test('a generated State can redraw missing gear immediately and reuse it after i
 		layers: [{ id: 'main', role: 'fg', z: 20, cells: { default: standing } }]
 	});
 	expect(missingItemMoves(manifest, 'cape', 'skeleton', 9)).toMatchObject([
+		{ id: 'glow', dirs: ['south'], measureItemJoints: true },
+		{ id: 'glow', dirs: ['east'], measureItemJoints: true }
+	]);
+	expect(missingItemMoves(manifest, 'cape', 'anchor', 9)).toMatchObject([
 		{ id: 'glow', dirs: ['south', 'east'], itemMethod: 'anchor' }
 	]);
 
@@ -345,6 +363,7 @@ describe('State joint fit service', () => {
 	let project: Project;
 	beforeEach(async () => {
 		vi.clearAllMocks();
+		queue.role = 'leader';
 		project = await fixture();
 		record = {
 			id: 'rig-test',
@@ -386,6 +405,58 @@ describe('State joint fit service', () => {
 		expect(record.manifest.rig.animations[1].sources?.south?.measured).toEqual([pose()]);
 		expect(record.manifest.items[0].provenance).toHaveLength(2);
 		expect(Object.keys(record.skeletons ?? {})).toHaveLength(3);
+	});
+
+	test('measures only exact State pixels without any Standing artwork or joints', async () => {
+		delete record.manifest.rig.rest;
+		delete record.manifest.items[0].layers[0].cells!.default;
+		const target = (await stateJointFitTarget(project, 'glow'))!;
+		vi.mocked(measureJoints).mockImplementation(async (image) => ({
+			keypoints: pose(),
+			record: receipt(await cellHash(image))
+		}));
+		const quote = await quoteStateJointFit('rig-test', 'glow');
+		expect(quote.generations).toBe(0.2);
+		const review = await measureStateJoints(quote);
+		expect(review.views.map(({ hash }) => hash)).toEqual(target.views.map(({ hash }) => hash));
+		expect(measureJoints).toHaveBeenCalledTimes(2);
+		await saveStateJointFit(review);
+		expect(
+			resolveMoveSource(record.manifest, { clip: 'glow', cell: 0 }, ['south', 'east'])
+		).toBeDefined();
+	});
+
+	test('rejects a quote when the tab loses leadership during preflight', async () => {
+		const quote = await quoteStateJointFit('rig-test', 'glow');
+		const load = vi.mocked(loadProject).getMockImplementation()!;
+		vi.mocked(loadProject).mockImplementationOnce(async (id) => {
+			queue.role = 'follower';
+			return load(id);
+		});
+		await expect(measureStateJoints(quote)).rejects.toMatchObject({
+			translation: { key: 'stateGeneration.changed' }
+		});
+		expect(measureJoints).not.toHaveBeenCalled();
+	});
+
+	test('a frame edit after preflight blocks a new estimate at its durable claim', async () => {
+		const quote = await quoteStateJointFit('rig-test', 'glow');
+		const buy = vi.fn();
+		vi.mocked(measureJoints).mockImplementation(
+			async (image, _resume, _signal, _scope, approval) => {
+				const cells = record.manifest.items[0].layers[0].cells!.glow;
+				cells.south = cells.east;
+				const claim = receipt(await cellHash(image), 'queued');
+				approval!.projectAdmission!.admit(record, [], claim);
+				buy();
+				return { keypoints: pose(), record: claim };
+			}
+		);
+		await expect(measureStateJoints(quote)).rejects.toMatchObject({
+			translation: { key: 'stateGeneration.changed' }
+		});
+		expect(measureJoints).toHaveBeenCalled();
+		expect(buy).not.toHaveBeenCalled();
 	});
 
 	test('a stopped check is left unchecked and never resent; the other facings are still measured', async () => {

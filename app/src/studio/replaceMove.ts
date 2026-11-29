@@ -1,7 +1,13 @@
 import type { StoredProject } from '../lib/store/project.ts';
 import { retainItemQa } from '../lib/items/qa-summary.ts';
 import { dropCut } from '../lib/compose/compose.ts';
-import { rigArtworkVersion, type DirectionName, type Rig, type Sha256 } from '../lib/rig/rig.ts';
+import {
+	DEFAULT_MOVE,
+	rigArtworkVersion,
+	type DirectionName,
+	type Rig,
+	type Sha256
+} from '../lib/rig/rig.ts';
 import type { Skeleton } from '../lib/rig/skeleton.ts';
 import type { Layer, Manifest, Provenance } from '../lib/store/manifest.ts';
 import type { RigAnimation } from '../lib/rig/rig.ts';
@@ -59,7 +65,15 @@ export function moveCandidateInput(record: StoredProject, id: string): string {
 			anchors: undefined,
 			animations: rig.animations.filter((move) => move.id === id)
 		},
-		[record.character, base?.layers[0].cells?.[id]]
+		[
+			record.character?.id || undefined,
+			base?.layers[0].cells?.[id],
+			...rig.directions.flatMap(({ id, mirrorOf }) =>
+				mirrorOf || (rig.rest?.[id] && !rig.rest[id]?.registrationOnly)
+					? []
+					: [base?.layers[0].cells?.[DEFAULT_MOVE]?.[id]?.[0]]
+			)
+		]
 	);
 }
 
@@ -125,4 +139,7 @@ export function clearMovePoseData(
  * frame a move publishes into the re-read record. Counting it failed every move started before the character first opened
  * (Add idle + walk from the creator) with a false "changed in another tab" (2026-11-07 live test). */
 export const moveRigVersion = (record: Pick<StoredProject, 'manifest' | 'character'>): string =>
-	rigArtworkVersion({ ...record.manifest.rig, baseHash: '' as Sha256 }, record.character);
+	rigArtworkVersion(
+		{ ...record.manifest.rig, baseHash: '' as Sha256 },
+		record.character?.id || undefined
+	);

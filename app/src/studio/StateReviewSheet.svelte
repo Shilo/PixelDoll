@@ -17,7 +17,7 @@
 	import PromptLine from './PromptLine.svelte';
 	import Sheet from './Sheet.svelte';
 	import Sprite from './Sprite.svelte';
-	import { doc, store, ui } from './state.svelte.ts';
+	import { doc, store, ui, withStateHandoff } from './state.svelte.ts';
 	import {
 		discardState,
 		hasStateContinuation,
@@ -208,14 +208,17 @@
 	// Like the first run it carries on in the background: this sheet can close, and reloads the result when it settles.
 	function generateRemaining() {
 		const approved = continuation;
-		if (!approved || !attempt || busy) return;
-		continuation = null;
-		canContinue = false;
-		failure = '';
-		loadedFor = '';
-		// The run reads the whole result again when it settles.
-		review = null;
-		continueStateRun(approved, attempt.id);
+		if (!approved || !attempt || busy || ui.waitingForTab) return;
+		withStateHandoff(() => {
+			if (continuation !== approved || !attempt || busy) return;
+			continuation = null;
+			canContinue = false;
+			failure = '';
+			loadedFor = '';
+			// The run reads the whole result again when it settles.
+			review = null;
+			continueStateRun(approved, attempt.id);
+		});
 	}
 
 	function save() {
@@ -484,7 +487,7 @@
 					type="button"
 					class="bu-btn"
 					data-variant="outline"
-					disabled={!!busy}
+					disabled={!!busy || ui.waitingForTab}
 					data-trail="stateReview.generateRemaining"
 					onclick={generateRemaining}>{t('stateGeneration.generateRemaining')}</button
 				>{:else if review?.unmade.length}<button
@@ -524,6 +527,7 @@
 				type="button"
 				class="bu-btn"
 				data-variant="primary"
+				disabled={ui.waitingForTab}
 				data-trail="stateReview.generateRemaining"
 				onclick={generateRemaining}>{t('stateGeneration.generateRemaining')}</button
 			>

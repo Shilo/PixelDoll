@@ -12,9 +12,10 @@
 	import { croppedBacking } from './experience/thumbnails.svelte.ts';
 	import { displayMove } from './displayMove.ts';
 	import { defaultMoveFrameCount } from './moveAnimationOptions.ts';
-	import { genDirs, moveEstimate } from './movePricing.ts';
-	import { moveMinimumTier, movePreflightWarnings, moveRigReady, type MoveSpec } from './create.ts';
-	import { formatList } from './displayDirectionProblem.ts';
+	import { dirsToCheckStart, genDirs, moveEstimate } from './movePricing.ts';
+	import { moveMinimumTier, movePreflightWarnings, type MoveSpec } from './create.ts';
+	import { moveReferenceView, moveStartImages } from './moveSource.ts';
+	import { displayDirectionList, formatList } from './displayDirectionProblem.ts';
 	import { importableMove as importable, type MoveImporter } from './moveImporter.svelte.ts';
 	import {
 		doc,
@@ -84,7 +85,18 @@
 		const spec = motionSpec(row);
 		if (!spec || !review) return;
 		try {
-			if (!moveRigReady(review.rec)) return { spec, error: t('create.errors.setUpRigFirst') };
+			const missing = spec.approvedDirs!.filter(
+				(direction) => !moveReferenceView(review.rec.manifest, spec, direction)
+			);
+			if (missing.length)
+				return {
+					spec,
+					error: t('moveSheet.startFrom.missingViews', {
+						directions: displayDirectionList(missing)
+					})
+				};
+			spec.approvedStartChecks = dirsToCheckStart(review.rec.manifest, spec);
+			spec.approvedStartImages = moveStartImages(review.rec.manifest, spec, spec.approvedDirs!);
 			// App-side warnings (too little frame room) are shown here; choosing the button generates past them, as
 			// "Generate anyway" does in New move.
 			const warnings =

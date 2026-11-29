@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { characterRange } from './modelPickers.ts';
 	import Sheet from './Sheet.svelte';
 	import TierNotice from './TierNotice.svelte';
 	import { GENERATION_RECOMMENDATION } from '../lib/pixellab/plans.ts';
@@ -131,9 +130,14 @@
 		...styleOf(d)
 	});
 	const est = $derived(estimate(creating?.spec ?? formSpec));
-	const range = $derived(characterRange(est.gens, est.maxGens));
-	const lo = $derived(range.min),
-		hi = $derived(range.max);
+	const cost = $derived(
+		est.gens === est.maxGens
+			? message('generationDetails.gens', { value: formatNumber(est.gens) })
+			: message('create.sheet.gensRange', {
+					lo: formatNumber(est.gens),
+					hi: formatNumber(est.maxGens)
+				})
+	);
 	function connectEnhance(target: 'details' | 'prompt') {
 		const draft = $state.snapshot(d);
 		delete draft.enhanceOnConnect;
@@ -231,13 +235,11 @@
 			0,
 			{
 				name: spec.name,
-				estimate: message('create.sheet.gensRange', { lo: formatNumber(lo), hi: formatNumber(hi) })
+				estimate: cost
 			}
 		);
 	}
-	const gensRange = $derived(
-		t('create.sheet.gensRange', { lo: formatNumber(lo), hi: formatNumber(hi) })
-	);
+	const gensRange = $derived(displayMessage(cost));
 	async function open() {
 		const id = creating?.projectId;
 		if (!id) return;
@@ -431,8 +433,8 @@
 			<button
 				class="bu-action btn primary lg"
 				data-variant="primary"
-				data-trail="create.startDressing"
-				onclick={open}>{t('create.sheet.startDressing')}</button
+				data-trail="create.openCharacter"
+				onclick={open}>{t('create.sheet.openCharacter')}</button
 			>
 		{:else if creating?.error}
 			<div class="recovery-actions">
@@ -488,10 +490,7 @@
 									0,
 									{
 										name: spec.name,
-										estimate: message('create.sheet.gensRange', {
-											lo: formatNumber(lo),
-											hi: formatNumber(hi)
-										})
+										estimate: cost
 									}
 								);
 							}}

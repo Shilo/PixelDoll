@@ -62,7 +62,7 @@ test('Lowest cost marks only a clearly cheaper choice for the same job, never a 
 	]);
 	expect(lowestCost({ a: priced(2, 3), b: priced(1, 2), c: priced(13, 26) }, ids)).toEqual([]);
 	expect(lowestCost({ a: priced(1, 9), b: priced(2, 3) }, ['a', 'b'], true)).toEqual([]);
-	// Character tops round up to 5 like the Create button, so they may tie.
+	// Equal ceilings still leave the lower base price useful for comparable estimates.
 	expect(lowestCost({ a: priced(2, 5), b: priced(1, 5), c: priced(13, 30) }, ids, true)).toEqual([
 		'b'
 	]);

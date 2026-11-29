@@ -1,10 +1,4 @@
-// Create character + add a move: rig v1.3 (architecture §3). V3 originals are padded without scaling to the chosen cell
-// with the floor pad (lib/rig/normalize), then registered as a managed character (0.25 gen,
-// pixel-exact; its skeletons["2d_references"] are the rest keypoints) -> per clip x direction: a MOTION SOURCE (managed
-// skeleton-v3 template, pixminimax text, or authored keypoints) -> keypoint sequence -> raw /animate-with-skeleton-v3 on the
-// rest view (the request shape items are posed with) -> preserve normalized pixels -> re-estimate -> review notes -> stored
-// frames + reference + keypoints + route + provenance. Every paid call is seeded and every free one cached, so re-running the
-// same spec after a reload re-attaches to the ledger instead of paying again.
+// Character creation freezes standing art. Generation measures missing joints for the exact source it uses.
 import {
 	live,
 	queue,
@@ -54,11 +48,10 @@ import {
 	roomShort,
 	roundedFrame,
 	standingRoom,
-	standingViews,
 	type FrameChange
 } from '../lib/rig/reframe.ts';
 import { defaultCharacterExportId, itemContent, retainMoveChoices } from '../lib/store/identity.ts';
-import { HEADROOM_MIN, anchorTracks, buildRig } from '../lib/rig/freeze.ts';
+import { HEADROOM_MIN, buildRig } from '../lib/rig/freeze.ts';
 import { liftToFit, normalize, opaqueBox } from '../lib/rig/normalize.ts';
 import { maskIoU } from '../lib/image/similarity.ts';
 import { flipH } from '../lib/rig/mirror.ts';
@@ -139,6 +132,7 @@ import {
 import { directionLabel } from './experience/movement.ts';
 import { directionInline, directionNames } from './directionKeys.ts';
 import { coverage } from './itemRoute.ts';
+import { applyStandingItemJoints, standingItemJointSources } from './itemJointFit.ts';
 import {
 	CURRENT_FORMAT,
 	type CellKey,
@@ -148,7 +142,10 @@ import {
 	type Provenance
 } from '../lib/store/manifest.ts';
 import { baseClothesIn, basePrompt, looksOf, moveName, withoutBaseBody } from './model.ts';
+import { moveLooks } from './appearanceDescription.ts';
 import {
+	moveReferenceView,
+	moveStartImages,
 	moveSourceFitsGeometry,
 	moveSourceMatches,
 	resolveMoveSource,
@@ -219,6 +216,8 @@ import {
 	moveMotionFrames,
 	moveMotionGens,
 	moveMotionSource,
+	moveChecksStart,
+	dirsToCheckStart,
 	moveTemplate,
 	nativeMoveGens,
 	type MoveFrameSpec
@@ -243,14 +242,12 @@ export interface CreateSpec {
 	detail?: string;
 	activityScope?: string;
 	projectId?: string;
-	/** A new registration of the same drawn views after a registration returned no usable character (absent: `seed`). */
-	registrationSeed?: number;
-	/** Recovery may reuse these exact results and buy only the remaining reviewed steps. */
+	/** Recovery may reuse this exact draw without spending again. */
 	approvedRecovery?: CreateRecoveryApproval;
 	/** Preflight warnings (PreflightWarning ids) the user chose to generate past. */
 	acceptedWarnings?: string[];
 	/** Rows the drawn views sit above the fixed floor (canvasLift), chosen from the sizes when the creation starts: characters
-	 *  of one body and frame size share a placement, and a resumed draft keeps the registration request it may have paid for. */
+	 *  of one body and frame size share a placement, and a resumed draft keeps the original placement. */
 	lift?: number;
 }
 const CELL = 64;
@@ -349,10 +346,8 @@ interface MoveReplayApproval {
 }
 const reviewedMoveReplays = new WeakMap<AbortSignal, MoveReplayView>();
 interface CreateRecoveryApproval {
-	drawHash: string;
-	receipts: MoveReplayView['receipts'];
-	register: boolean;
-	checks: number;
+	id: string;
+	hash: string;
 }
 const reviewedCreateRuns = new WeakMap<AbortSignal, CreateRecoveryApproval>();
 const missingCreateReceipt = () =>
@@ -524,7 +519,12 @@ export async function run(
 	resumeSafe = req.method === 'POST',
 	signal?: AbortSignal,
 	activityScope?: string,
-	approval?: { attempt: number; quotedEstimate: { reuseOnly: boolean; changed: () => never } }
+	approval?: {
+		attempt: number;
+		quotedEstimate: { reuseOnly: boolean; changed: () => never };
+		projectAdmission?: db.JobProjectAdmission<JobRec>;
+	},
+	projectAdmission?: db.JobProjectAdmission<JobRec>
 ): Promise<JobRec> {
 	signal?.throwIfAborted();
 	const label = typeof jobLabel === 'string' ? jobLabel : jobLabel.text;
@@ -533,22 +533,14 @@ export async function run(
 	const createReview = signal && reviewedCreateRuns.get(signal);
 	if (createReview) {
 		const { requestHash } = await requestIdentity(req);
-		const expected = createReview.receipts.find(({ hash }) => hash === requestHash);
-		if (expected) {
-			const saved = queue
-				.snapshot()
-				.jobs.find((r) => r.id === expected.id && r.requestHash === requestHash);
-			if (!saved) throw missingCreateReceipt();
-			const result = live(saved) ? await queue.settled(saved.id) : saved;
-			if (result.state !== 'done') throw missingCreateReceipt();
-			return result;
-		}
-		if (req.method === 'POST') {
-			if (req.path === '/estimate-skeleton' && createReview.checks > 0) createReview.checks--;
-			else if (req.path === '/create-character-v3' && createReview.register)
-				createReview.register = false;
-			else throw missingCreateReceipt();
-		}
+		if (requestHash !== createReview.hash) throw missingCreateReceipt();
+		const saved = queue
+			.snapshot()
+			.jobs.find((r) => r.id === createReview.id && r.requestHash === requestHash);
+		if (!saved) throw missingCreateReceipt();
+		const result = live(saved) ? await queue.settled(saved.id) : saved;
+		if (result.state !== 'done') throw missingCreateReceipt();
+		return result;
 	}
 	const replay = signal && reviewedMoveReplays.get(signal);
 	if (replay) {
@@ -611,6 +603,7 @@ export async function run(
 		minimumTier: signal ? (generationMinimumTiers.get(signal) ?? 0) : 0,
 		attempt: approval?.attempt ?? (signal ? generationAttempts.get(signal) : undefined),
 		quotedEstimate: approval?.quotedEstimate,
+		projectAdmission: projectAdmission ?? approval?.projectAdmission,
 		...(recovery && req.path === '/estimate-skeleton' ? { estimateRetry: recovery.intent } : {})
 	});
 	// Queue cancellation is consumer-aware: a failed flow cannot cancel deduplicated work another flow still needs.
@@ -682,40 +675,6 @@ export function checkedKeypoints(raw: unknown): Keypoint[] | undefined {
 		return kp4(label, p.x, p.y);
 	});
 }
-/** Managed standing joints for the drawn views. A view whose reference is absent, incomplete or invalid is listed in
- *  `unusable` and takes the same bounded estimate as an absent one: the paid draw is never lost to a malformed reference,
- *  and nothing is clamped or invented from it. */
-export function managedRestKeypoints(
-	refs: unknown,
-	directions: readonly DirectionName[]
-): { poses: Partial<Record<DirectionName, Keypoint[]>>; unusable: DirectionName[] } {
-	const poses: Partial<Record<DirectionName, Keypoint[]>> = {},
-		unusable: DirectionName[] = [];
-	if (refs == null) return { poses, unusable }; // optional/untyped containers can be unavailable, not malformed coordinates
-	const record = (value: unknown): value is Record<string, unknown> =>
-		!!value && typeof value === 'object' && !Array.isArray(value);
-	for (const d of directions) {
-		if (!record(refs)) {
-			unusable.push(d);
-			continue;
-		}
-		const ref = Object.hasOwn(refs, d) ? refs[d] : undefined;
-		if (ref == null) continue; // a wholly absent reference
-		const raw = record(ref) ? ref.keypoints : ref;
-		if (raw == null) continue;
-		const points = record(raw)
-			? checkedKeypoints(
-					LABELS.map((label) => {
-						const p = raw[label] as { x?: unknown; y?: unknown } | null | undefined;
-						return { label, x: p?.x, y: p?.y };
-					})
-				)
-			: undefined;
-		if (points && record(ref)) poses[d] = points;
-		else unusable.push(d);
-	}
-	return { poses, unusable };
-}
 /** One estimate-skeleton check with its record for provenance; keypoints are undefined when the response is invalid. */
 export async function measureJoints(
 	im: Img,
@@ -786,17 +745,6 @@ export async function joints(
 	}
 }
 
-/** A malformed managed reference must fall back to estimation, never become a fabricated/clamped pose. */
-export function managedPose(
-	points?: Record<string, { x: number; y: number }>
-): Keypoint[] | undefined {
-	const pose = LABELS.map((label) => ({
-		label,
-		x: points?.[label]?.x,
-		y: points?.[label]?.y
-	})) as Keypoint[];
-	return hasAll(pose) ? pose.map((k) => kp4(k.label, k.x, k.y)) : undefined;
-}
 // ---------- one clip-direction: raw skeleton-v3 on the rest view + structural checks + observations ----------
 interface ClipJob {
 	anim: string;
@@ -936,7 +884,7 @@ async function renderClip(j: ClipJob): Promise<ClipOut> {
 		frames,
 		j.native ? undefined : j.keypoints,
 		measured,
-		j.authored ? undefined : { dir: j.dir, rest: j.restKps },
+		j.authored || !hasAll(j.restKps) ? undefined : { dir: j.dir, rest: j.restKps },
 		j.lifts,
 		nativeFrames ? { of: nativeFrames.frames.length, short: nativeFrames.short } : j.notes
 	);
@@ -1397,11 +1345,7 @@ export interface CreatePaidOption extends PaidOption {
 export interface CreatePaidReview extends PaidReview {
 	options: CreatePaidOption[];
 }
-const CREATE_REGISTRATION_GENS = 0.25;
-
-/** API-free review of a stopped creation, replayed from the request cache: the drawn views it bought, and whether it can finish
- *  from them for free, with a new registration of the same views, or only with a new draw (the sheet's Try again). Undefined
- *  when nothing was drawn yet or the character is already saved. */
+/** Review a paid draw from the cache and offer ways to save its artwork without another purchase. */
 export async function reviewCreateResults(spec: CreateSpec): Promise<CreatePaidReview | undefined> {
 	const { dry, outcome } = await replayCreate(spec);
 	if (!outcome) return undefined;
@@ -1431,30 +1375,13 @@ export async function reviewCreateResults(spec: CreateSpec): Promise<CreatePaidR
 	const options: CreatePaidOption[] = [];
 	const paid = outcome instanceof PaidStepError ? outcome.paid : undefined;
 	if (outcome instanceof Unpaid) {
-		const { approved, gens } = pricedCreateRecovery(spec, base, outcome, dry);
 		options.push({
 			id: 'resume',
 			label: message('createReview.resume'),
-			gens,
-			paid: gens > 0,
+			gens: 0,
+			paid: false,
 			primary: true,
-			spec: approved
-		});
-	} else if (paid && paid.step !== 'draw' && paid.recordId !== base.id) {
-		// The drawn views are fine: register them again with a new registration seed, keeping the paid draw.
-		const { approved, gens } = pricedCreateRecovery(
-			{ ...spec, registrationSeed: salt(spec.registrationSeed ?? spec.seed) },
-			base,
-			new Unpaid('/create-character-v3')
-		);
-		options.push({
-			id: 'register',
-			label: message('createReview.register'),
-			detail: message('createReview.registerDetail'),
-			gens,
-			paid: true,
-			primary: true,
-			spec: approved
+			spec: approveCreateRecovery(spec, base)
 		});
 	} else if (paid?.step === 'draw' && paid.failure === 'overflow')
 		options.push(...(await placementOptions(spec, drawn, base)));
@@ -1480,29 +1407,11 @@ async function replayCreate(spec: CreateSpec): Promise<{ dry: DryRun; outcome: u
 		return { dry, outcome: error };
 	}
 }
-/** An unbought or in-flight registration can still lead to joint checks, as can an uncached character lookup. */
-function pricedCreateRecovery(spec: CreateSpec, draw: JobRec, outcome?: Unpaid, dry?: DryRun) {
-	const registration = outcome?.path === '/create-character-v3';
-	const jointsUnknown = registration || outcome?.path.startsWith('/characters/');
-	const register = registration && !outcome.running;
-	// Until the managed joints arrive, every independently drawn view can need a check.
-	const checks = jointsUnknown
-		? spec.directions.filter((d) => !d.mirrorOf).length
-		: (dry?.checks ?? 0);
-	const receipts = receiptsOf([draw, ...(dry?.records ?? []), ...(dry?.inFlight ?? [])]).map(
-		({ id, requestHash: hash }) => ({ id, hash })
-	);
-	return {
-		approved: {
-			...spec,
-			approvedRecovery: { drawHash: draw.requestHash, receipts, register, checks }
-		},
-		gens: +((register ? CREATE_REGISTRATION_GENS : 0) + checks * EST).toFixed(2)
-	};
+function approveCreateRecovery(spec: CreateSpec, draw: JobRec): CreateSpec {
+	return { ...spec, approvedRecovery: { id: draw.id, hash: draw.requestHash } };
 }
-/** Ways on for drawn views that do not fit their frame. The paid draw does not depend on the frame or the placement
- *  (drawRequest), so the same views are placed again, raised in the same frame or in the smallest larger frame they fit,
- *  and only their new registration (and any joint check) is bought: each choice is priced by a replay from the cache. */
+
+/** The draw is independent of placement. Fit the saved artwork in the same frame or the smallest larger frame. */
 async function placementOptions(
 	spec: CreateSpec,
 	drawn: { label: string; img: Img }[],
@@ -1553,13 +1462,13 @@ async function placementOptions(
 		const { dry, outcome } = await replayCreate(candidate.spec);
 		// The paid draw must be reused, never bought again; anything but a completion or an unbought step is no way on.
 		if (dry.records[0]?.id !== base.id || (outcome && !(outcome instanceof Unpaid))) continue;
-		const { approved, gens } = pricedCreateRecovery(
-			candidate.spec,
-			base,
-			outcome instanceof Unpaid ? outcome : undefined,
-			dry
-		);
-		options.push({ ...candidate, spec: approved, gens, paid: gens > 0, primary: !options.length });
+		options.push({
+			...candidate,
+			spec: approveCreateRecovery(candidate.spec, base),
+			gens: 0,
+			paid: false,
+			primary: !options.length
+		});
 	}
 	return options;
 }
@@ -1599,7 +1508,7 @@ export interface Progress {
 	item?: string;
 }
 
-/** Creation = draw -> padded standing views -> re-import -> rest keypoints -> a Default-only rig (no animation calls).
+/** Draw and save standing artwork in the Default clip, preserving the originals for future setup.
  * `onViews` receives the standing views of the chosen directions as soon as the draw is normalized. */
 export async function createCharacter(
 	spec: CreateSpec,
@@ -1631,10 +1540,6 @@ export async function createCharacter(
 		...(!Number.isSafeInteger(spec.seed) ||
 		spec.seed < 0 ||
 		spec.seed > Number.MAX_SAFE_INTEGER - 100_000
-			? invalid('Invalid seed.', 'create.errors.invalidSeed')
-			: []),
-		...(spec.registrationSeed !== undefined &&
-		(!Number.isSafeInteger(spec.registrationSeed) || spec.registrationSeed < 0)
 			? invalid('Invalid seed.', 'create.errors.invalidSeed')
 			: []),
 		...(spec.view && !['low top-down', 'high top-down', 'side'].includes(spec.view)
@@ -1679,27 +1584,17 @@ export async function createCharacter(
 	if (await completedCreation(projectId, creationSpec)) return projectId; // completion may have committed before its UI acknowledgment
 	const approved = signal && dryRuns.has(signal) ? undefined : spec.approvedRecovery;
 	if (approved) {
-		const jobs = queue.snapshot().jobs;
-		if (
-			approved.receipts.some(
-				({ id, hash }) => !jobs.some((r) => r.id === id && r.requestHash === hash)
-			)
-		)
-			throw missingCreateReceipt();
 		signal ??= new AbortController().signal;
-		reviewedCreateRuns.set(signal, { ...approved });
+		reviewedCreateRuns.set(signal, approved);
 	}
 	const looks = creationLooks(spec),
 		view = spec.view ?? 'low top-down';
-	// 1. Draw the eight rotations before the shared rig registration.
 	onProgress({ step: 'draw', done: 0, total: 1, recIds: [] });
 	const drawSpec =
 		spec.model === 'standard' && spec.reference
 			? { ...spec, reference: await padStandardReference(spec.reference, spec.size) }
 			: spec;
 	const draw = drawRequest(drawSpec, spec.seed);
-	if (approved && (await requestIdentity(draw)).requestHash !== approved.drawHash)
-		throw missingCreateReceipt();
 	const base = await run(
 		draw,
 		{
@@ -1714,8 +1609,7 @@ export async function createCharacter(
 	);
 	const drew = (failure: PaidFailure) => ({ step: 'draw', failure, recordId: base.id });
 
-	// 2. all eight original rotations on the frame. Re-import for rest keypoints.
-	onProgress({ step: 'rest', done: 0, total: 1, recIds: [] });
+	// Keep all eight originals, including views hidden by the chosen mirrors.
 	const rots = labelViews(spec.model, await imagesOf(base)),
 		rest = {} as Record<DirectionName, Img>,
 		restWarnings: string[] = [];
@@ -1755,86 +1649,7 @@ export async function createCharacter(
 	onViews(
 		directions.map((d) => ({ id: d.id, img: d.mirrorOf ? flipH(rest[d.mirrorOf]) : rest[d.id] }))
 	);
-	// Register all eight ORIGINAL views, including south when it isn't selected. Never overwrite these with mirrors.
-	const others = Object.fromEntries(
-		await Promise.all(
-			(Object.keys(rest) as Direction[])
-				.filter((d) => d !== 'south')
-				.map(async (d) => [d, png(await b64(rest[d]))])
-		)
-	);
-	const imp = await run(
-		routes.createCharacterV3({
-			description: looks,
-			reference_image: png(await b64(rest.south)),
-			direction_images: others,
-			n_directions: 8,
-			view,
-			template_id: 'mannequin',
-			no_background: true,
-			seed: spec.registrationSeed ?? spec.seed
-		}),
-		{
-			text: `${spec.name} · rest views`,
-			title: message('activity.titleRegistering', { name: spec.name })
-		},
-		'studio-base',
-		false,
-		true,
-		signal,
-		spec.activityScope
-	);
-	const charId = (imp.response as { character_id?: string })?.character_id;
-	if (!charId)
-		throw new PaidStepError(
-			'PixelLab did not return a character ID',
-			'create.errors.pixellabDidReturnCharacter',
-			undefined,
-			{ step: 'register', failure: 'empty', recordId: imp.id }
-		);
-	const ch = await run(
-		routes.getCharacter(charId),
-		{
-			text: `${spec.name} · skeleton`,
-			title: message('activity.titleRegistering', { name: spec.name })
-		},
-		'studio-base',
-		true,
-		false,
-		signal,
-		spec.activityScope
-	);
-	const refs = (
-		ch.response as {
-			skeletons?: {
-				'2d_references'?: Record<string, { keypoints?: Record<string, { x: number; y: number }> }>;
-			};
-		}
-	)?.skeletons?.['2d_references'];
-	const restKps = {} as Record<DirectionName, Keypoint[]>,
-		managed = managedRestKeypoints(refs, DIRS);
-	for (const d of managed.unusable)
-		restWarnings.push(
-			`${d}: PixelLab returned incomplete or invalid standing joints; they were estimated from the drawn view`
-		);
-	for (const d of DIRS) {
-		const kps = managed.poses[d] ?? (await joints(rest[d], true, signal, spec.activityScope)); // absent or unusable references take the bounded estimate fallback
-		if (signal && dryRuns.get(signal)?.unmeasured) continue;
-		if (!hasAll(kps))
-			throw new PaidStepError(
-				`no valid joints found on the ${d} view`,
-				'create.errors.validJointsFoundView',
-				{ direction: viewInline(d) },
-				{ step: 'register', failure: 'joints', recordId: imp.id }
-			);
-		restKps[d] = kps!;
-	}
-	const dryJoints = signal && dryRuns.get(signal);
-	if (dryJoints && dryJoints.unmeasured) throw new Unpaid('/estimate-skeleton', dryJoints.running);
-
-	// 3. freeze the Default move: one standing frame per direction, posed by its own rest keypoints (`imported-rest`, so items
-	// reuse their dressed standing view for it). Idle, walk and other moves are added from Moves through addMove.
-	onProgress({ step: 'save', done: 0, total: 1, recIds: [] });
+	onProgress({ step: 'save', done: 0, total: 1, recIds: [base.id] });
 	const built = await buildRig(
 		[{ id: DEFAULT_MOVE, dirs: Object.fromEntries(DIRS.map((d) => [d, [rest[d]]])) }],
 		{ size: cell, directions }
@@ -1849,43 +1664,19 @@ export async function createCharacter(
 	rig.view = view;
 	rig.template = 'mannequin';
 	rig.pad = { x: pad[0], y: pad[1] };
-	const provenance: Provenance[] = [provOf(base), provOf(imp)];
 	rig.rest = {};
-	for (const d of DIRS) rig.rest[d] = { image: await cellHash(rest[d]), keypoints: restKps[d] };
-	// Retain unselected originals for a future account reconnection, without estimating unused joints or animating them.
-	for (const d of DIRECTIONS.filter((d) => !DIRS.includes(d))) {
-		rig.rest[d] = {
-			image: await cellHash(rest[d]),
-			keypoints: managedPose(refs?.[d]?.keypoints) ?? []
-		};
-	}
-	const anim = rig.animations[0];
-	anim.sources = Object.fromEntries(
-		DIRS.map((d) => [
-			d,
-			{
-				route: 'v3',
-				reference: rig.rest![d]!.image,
-				keypoints: [restKps[d]],
-				measured: [restKps[d]],
-				motion: 'imported-rest',
-				provenance: [0, 1]
-			} satisfies ClipSource
+	for (const d of DIRECTIONS) rig.rest[d] = { image: await cellHash(rest[d]), keypoints: [] };
+	// Color preparation can recolor the saved frame without changing the original standing pose.
+	rig.animations[0].sources = Object.fromEntries(
+		DIRS.map((direction) => [
+			direction,
+			importedClipSource(rig.rest![direction]!.image, [], [0], true)
 		])
 	);
-	const skel: Record<string, Skeleton> = {};
-	for (const d of DIRS)
-		skel[built.cells[cellKey(DEFAULT_MOVE, d, 0)].hash] = fromApi(restKps[d], rig.cell);
-	const tracks = anchorTracks(built, skel);
-	rig.anchors = tracks.anchors;
 	const cells: Record<string, Partial<Record<DirectionName, Sha256[]>>> = {};
-	const skeletons: Record<string, Skeleton> = {};
 	for (const k of cellKeys(rig)) {
-		const [a, d, i] = k.split('/') as [string, DirectionName, string],
-			c = built.cells[k];
-		((cells[a] ??= {})[d] ??= [])[+i] = c.hash;
-		const s = c.mirrorOf ? skel[built.cells[cellKey(a, c.mirrorOf, +i)].hash] : skel[c.hash];
-		if (s) skeletons[k] = c.mirrorOf ? flipSkeleton(s, cell) : s;
+		const [a, d, i] = k.split('/') as [string, DirectionName, string];
+		((cells[a] ??= {})[d] ??= [])[+i] = built.cells[k].hash;
 	}
 	const errs = validateRig(
 		rig,
@@ -1913,7 +1704,7 @@ export async function createCharacter(
 				prompt: spec.description,
 				baseHash: rig.baseHash,
 				layers: [{ id: 'main', role: 'fg', z: 10, cells }],
-				provenance
+				provenance: [provOf(base)]
 			}
 		],
 		presets: [{ id: 'default', name: 'Base', items: { body: 'base' }, variants: {} }]
@@ -1923,14 +1714,12 @@ export async function createCharacter(
 		creationSpec,
 		savedAt: new Date().toISOString(),
 		manifest,
-		skeletons,
-		character: { id: charId, looks },
+		character: { id: '', looks },
 		origin: 'studio',
 		rigQa: {
 			warnings: [...restWarnings, ...built.warnings],
 			pivotFrom: built.pivotFrom,
-			clips: {},
-			tracks: tracks.stats.map(({ points: _, ...t }) => t)
+			clips: {}
 		}
 	};
 	const images = new Map<Sha256, Img>(Object.values(built.cells).map((c) => [c.hash, c.img]));
@@ -1985,6 +1774,12 @@ export interface MoveSpec {
 	activityScope?: string;
 	dirs?: DirectionName[];
 	approvedDirs?: DirectionName[];
+	/** Starting joint checks included in the reviewed body price, by facing. */
+	approvedStartChecks?: DirectionName[];
+	/** Saved starting images bound to the approved quote. Uploads travel with their own pixels. */
+	approvedStartImages?: Partial<Record<DirectionName, Sha256>>;
+	/** Description frozen with the request so a later edit cannot change a resumed render. */
+	appearance?: string;
 	itemMethod?: 'grid' | 'anchor' | 'sheet';
 	/** Fit missing equipment through the reviewed move picker. Old repair specs can still replace complete views. */
 	fitItem?: true;
@@ -2110,10 +1905,6 @@ export const MOVE_STEPS = [
 	{ id: 'joints', label: message('setup.steps.joints') },
 	{ id: 'items', label: message('create.moveSteps.items') }
 ];
-export const moveRigReady = (rec?: Pick<StoredProject, 'manifest' | 'character'> | null) =>
-	rigReady(rec, false);
-export const moveLooks = (rec: Pick<StoredProject, 'manifest' | 'character'>) =>
-	rec.character?.looks?.trim() ? rec.character.looks : rec.manifest.name || 'the character';
 /** Why a move can't take this id: Default is every character's standing views, never generated or replaced. */
 export const reservedMove = (id: string, existingMove = false) =>
 	id === DEFAULT_MOVE || (id === 'standing' && !existingMove)
@@ -2131,6 +1922,34 @@ function approvedMoveDirections(m: Manifest, spec: MoveSpec): DirectionName[] {
 			'create.errors.moveDirectionsChanged'
 		);
 	return dirs;
+}
+
+const approvedMoveStartMatches = (
+	m: Manifest,
+	spec: MoveSpec,
+	directions: readonly DirectionName[]
+) =>
+	directions.every(
+		(direction) =>
+			!spec.approvedStartImages ||
+			moveReferenceView(m, spec, direction)?.image === spec.approvedStartImages[direction]
+	);
+
+/** If an interrupted purchase never bound the source artwork, a reconstructed render may have a different request identity. */
+function unboundMoveRender(spec: MoveSpec): boolean {
+	return !!(
+		!spec.approvedStartImages &&
+		spec.activityScope &&
+		spec.approvedStartChecks?.some((dir) => !spec.animation?.references?.[dir]?.start) &&
+		queue
+			.snapshot()
+			.jobs.some(
+				(job) =>
+					job.activityScope === spec.activityScope &&
+					job.endpoint === '/animate-with-skeleton-v3' &&
+					job.requestStarted !== false
+			)
+	);
 }
 interface BodyPaletteStats {
 	directions: DirectionName[];
@@ -2541,9 +2360,15 @@ async function inspectMeasurementRecovery(
 		remainingOutliers: 0,
 		changedFrames: 0
 	};
-	for (const d of moveDirections(rec.manifest, spec.dirs)) {
+	const directions = moveDirections(rec.manifest, spec.dirs);
+	if (unboundMoveRender(spec) || !approvedMoveStartMatches(rec.manifest, spec, directions))
+		throw new RecoveryUnavailable(
+			'The selected starting frame changed.',
+			'moveSheet.startFrom.changed'
+		);
+	for (const d of directions) {
 		const rest = moveReferenceView(rec.manifest, spec, d);
-		if (!rest || !hasAll(rest.keypoints))
+		if (!rest)
 			throw new LocalizedError(
 				`${d}: original standing artwork or joints are missing.`,
 				'create.errors.originalStandingArtworkJoints',
@@ -2551,11 +2376,13 @@ async function inspectMeasurementRecovery(
 			);
 		const restImg = await context.read(rest.image.slice(7));
 		const start = await moveReferenceImage(spec.animation?.references?.[d], 'start', rig.cell);
-		const startPoints =
-			start && model === 'skeleton-v3'
-				? cachedJoints(jobs, await context.measurement(start), start)
-				: undefined;
-		if (start && model === 'skeleton-v3' && (!startPoints || !hasAll(startPoints)))
+		const checkStart = moveChecksStart(rec.manifest, spec, d);
+		const startArt = start ?? restImg;
+		const startPoints = checkStart
+			? cachedJoints(jobs, await context.measurement(startArt), startArt)
+			: undefined;
+		const restPoints = hasAll(rest.keypoints) || start ? rest.keypoints : startPoints;
+		if (checkStart && !hasAll(startPoints))
 			throw new RecoveryUnavailable(
 				'Cached body reuse requires completed joint checks.',
 				'create.errors.cachedBodyReuseRequires'
@@ -2566,7 +2393,7 @@ async function inspectMeasurementRecovery(
 		else if (model === 'skeleton-v3' && authored)
 			keypoints = authoredPoses(
 				spec.action!,
-				fromApi(rest.keypoints, rig.cell),
+				fromApi(hasAll(rest.keypoints) ? rest.keypoints : startPoints!, rig.cell),
 				d,
 				rig.cell.w,
 				spec.poseStyle
@@ -2636,7 +2463,7 @@ async function inspectMeasurementRecovery(
 		if (keypoints)
 			keypoints = movePoseEndpoints(
 				sampleMovePoses(keypoints, framesRequested, spec.action, spec.animation?.loop),
-				startPoints
+				start ? startPoints : undefined
 			);
 		for (
 			let attempt = 0;
@@ -2651,7 +2478,7 @@ async function inspectMeasurementRecovery(
 							first,
 							rest: startPoints ?? rest.keypoints,
 							keypoints: keypoints!,
-							description: moveLooks(rec),
+							description: moveLooks(rec, spec),
 							action: bodyAction(spec),
 							dir: d,
 							seed: viewSeed(spec, d, 'render')! + attempt * 7919,
@@ -2710,9 +2537,9 @@ async function inspectMeasurementRecovery(
 					frames,
 					...(spec.motionLift?.[d] ? { lifts: spec.motionLift[d] } : {}),
 					...(notes ? { notes } : {}),
-					...(authored && model === 'skeleton-v3'
-						? {}
-						: { facing: { dir: d, rest: rest.keypoints } })
+					...(!(authored && model === 'skeleton-v3') && restPoints && hasAll(restPoints)
+						? { facing: { dir: d, rest: restPoints } }
+						: {})
 				});
 			const candidate = spec.bodyPaletteRepair
 				? await paletteCandidate(spec.id, d, restImg, frames, keypoints!, 0, context)
@@ -2869,8 +2696,10 @@ export function missingItemMoves(
 			const ready = !!clipKeypoints(m.rig, a.id, dir);
 			const reuse = itemDrawingFor(m, item, drawing, [dir]) === 'skeleton';
 			const restReady = hasAll(m.rig.rest?.[dir]?.keypoints);
-			if (reuse && ready && restReady) posed.push(dir);
-			else if (held)
+			if (reuse && restReady) {
+				if (ready) posed.push(dir);
+				else individual.push({ ...base, dirs: [dir], measureItemJoints: true });
+			} else if (held)
 				individual.push({
 					...base,
 					dirs: [dir],
@@ -2915,6 +2744,8 @@ export function bodyMoveIssue(
 			{ frames }
 		);
 	const { w, h } = m.rig.cell;
+	if (w !== h)
+		return new LocalizedError('Move generation needs a square frame.', 'moveSheet.squareFrame');
 	if (
 		Object.values(s.animation?.references ?? {}).some(({ start, end }) =>
 			[start, model === 'skeleton-v3' ? undefined : end].some(
@@ -2970,7 +2801,7 @@ export function skeletonMoveReview(
 	qualityDirs: readonly DirectionName[],
 	candidate?: MoveCandidate
 ) {
-	if (!moveRigReady(rec) || reservedMove(spec.id) || spec.itemMethod === 'grid') return;
+	if (reservedMove(spec.id) || spec.itemMethod === 'grid') return;
 	const manifest = rec.manifest;
 	const saved = manifest.rig.animations.find((clip) => clip.id === spec.id);
 	const qualityError = spec.replace ? replacementBodyQa() : newMoveBodyQa();
@@ -3021,15 +2852,7 @@ export function skeletonMoveReview(
 			bodyRejected || draftWarning
 				? spec.startFrom
 				: savedReplacementSource(manifest, spec.id, dirs);
-		if (
-			startFrom &&
-			(!moveSourceMatches(manifest, startFrom, dirs) ||
-				dirs.some((dir) => {
-					const view = startFrom.views[dir];
-					return !view?.image || !hasAll(view.keypoints);
-				}))
-		)
-			return;
+		if (startFrom && !moveSourceMatches(manifest, startFrom, dirs)) return;
 		const loop =
 			candidate && movePlaybackChanged(candidate.basePlayback, saved)
 				? (saved?.moveLoop ?? saved?.loop)
@@ -3065,8 +2888,14 @@ export function skeletonMoveReview(
 			// Warnings the user already generated past (the frame room check) stay accepted for the same move.
 			...(spec.acceptedWarnings ? { acceptedWarnings: spec.acceptedWarnings } : {})
 		};
-		if (bodyMoveIssue(manifest, review) || partialMoveFrameIssue(manifest, review, dirs.length))
+		if (
+			dirs.some((dir) => !moveReferenceView(manifest, review, dir)) ||
+			bodyMoveIssue(manifest, review) ||
+			partialMoveFrameIssue(manifest, review, dirs.length)
+		)
 			return;
+		review.approvedStartChecks = dirsToCheckStart(manifest, { ...review, dirs });
+		review.approvedStartImages = moveStartImages(manifest, review, dirs);
 		const estimate = moveEstimate(manifest, review);
 		const tier = moveMinimumTier(manifest, review);
 		if (Number.isFinite(estimate.gens) && estimate.gens > 0)
@@ -3654,7 +3483,17 @@ async function addMoveUnlocked(
 		}
 	}
 	if (!spec.itemsOnly) {
-		const warning = blockingIssues(movePreflightWarnings(loaded, spec), spec.acceptedWarnings)[0];
+		const dirs = approvedMoveDirections(rec.manifest, spec);
+		if (unboundMoveRender(spec) || !approvedMoveStartMatches(rec.manifest, spec, dirs))
+			throw new LocalizedError(
+				'The selected starting frame changed.',
+				'moveSheet.startFrom.changed'
+			);
+		const uploads = await moveStartUploads(rec.manifest, spec);
+		const warning = blockingIssues(
+			movePreflightWarnings(loaded, spec, uploads),
+			spec.acceptedWarnings
+		)[0];
 		if (warning) throw warning;
 	}
 	const existing = rec.manifest.rig.animations.find((a) => a.id === spec.id);
@@ -3750,9 +3589,9 @@ async function addMoveUnlocked(
 					'create.errors.moveItemMissingStored'
 				)
 			);
-	} else if (!(spec.itemsOnly ? rigReady(rec) : moveRigReady(rec)))
+	} else if (spec.itemsOnly && !rigReady(rec))
 		throw new LocalizedError(
-			'Set up this character’s pose rig before adding moves.',
+			'Set up this character before fitting equipment to its moves.',
 			'create.errors.setUpRigFirst'
 		);
 	if (
@@ -4205,7 +4044,7 @@ export function nativeMoveRequest(
 		: routes.animatePixminimax({
 				...body,
 				description: `${motion.slice(0, 900)}${guard}`,
-				subject_description: rec.character?.looks.trim().slice(0, 300) || 'the character',
+				subject_description: moveLooks(rec, spec).slice(0, 300),
 				...(!reference?.start
 					? {
 							initial_pose: spec.startFrom
@@ -4260,10 +4099,11 @@ function requireMoveStartJoints(
 	direction: DirectionName
 ): Keypoint[] {
 	if (!points || !hasAll(points))
-		throw new LocalizedError(
+		throw new PaidStepError(
 			'No usable pose was found in the start frame.',
 			'moveSheet.referencePoseInvalid',
-			{ direction }
+			{ direction: viewName(direction) },
+			{ step: 'start-joints', failure: 'joints' }
 		);
 	return points;
 }
@@ -4297,18 +4137,44 @@ function sampleMovePoses(
 /** App-side checks that warn before a body move is bought. Each returns a PreflightWarning the user can explicitly generate
  *  past (MoveSheet shows it and offers Generate move anyway). Requests PixelLab would refuse, missing data and saved-data corruption
  *  stay hard stops instead: bodyMoveIssue, partialMoveFrameIssue, reservedMove and addMove's prerequisites. */
-const MOVE_PREFLIGHT: ((p: Project, spec: MoveSpec) => PreflightWarning | undefined)[] = [
-	frameRoomWarning
-];
-export const movePreflightWarnings = (p: Project, spec: MoveSpec): PreflightWarning[] =>
-	MOVE_PREFLIGHT.flatMap((check) => check(p, spec) ?? []);
+export const movePreflightWarnings = (
+	p: Project,
+	spec: MoveSpec,
+	uploads?: ReadonlyMap<DirectionName, Img>
+): PreflightWarning[] => {
+	const warning = frameRoomWarning(p, spec, uploads);
+	return warning ? [warning] : [];
+};
+
+export async function moveStartUploads(
+	manifest: Manifest,
+	spec: Pick<MoveSpec, 'animation' | 'dirs'>
+): Promise<Map<DirectionName, Img>> {
+	const views = await Promise.all(
+		moveDirections(manifest, spec.dirs).map(async (direction) => {
+			const reference = spec.animation?.references?.[direction];
+			const image = await moveReferenceImage(reference, 'start', manifest.rig.cell);
+			return image ? [[direction, image] as const] : [];
+		})
+	);
+	return new Map(views.flat());
+}
 /** A body move from standing views with less room than a move reaches (lib/rig/reframe.ts moveReach) may step past the
  *  frame and stop after paying. MoveSheet offers Make room (free, Adjust frame) or Generate move anyway. */
-export function frameRoomWarning(p: Project, spec: MoveSpec): PreflightWarning | undefined {
+export function frameRoomWarning(
+	p: Project,
+	spec: MoveSpec,
+	uploads?: ReadonlyMap<DirectionName, Img>
+): PreflightWarning | undefined {
 	if (spec.itemsOnly) return undefined;
 	const m = p.manifest,
 		frame = m.rig.cell.w,
-		room = standingRoom(standingViews(m, p.images), frame);
+		views = moveDirections(m, spec.dirs).flatMap((direction) => {
+			const source = moveReferenceView(m, spec, direction);
+			const image = uploads?.get(direction) ?? (source && p.images.get(source.image));
+			return image ? [image] : [];
+		}),
+		room = standingRoom(views, frame);
 	if (!room || !roomShort(room)) return undefined;
 	return new PreflightWarning(
 		'frame-room-move',
@@ -4317,10 +4183,6 @@ export function frameRoomWarning(p: Project, spec: MoveSpec): PreflightWarning |
 		{ frame, below: room.below }
 	);
 }
-
-/** The view a body move starts from: the chosen saved frame, else the standing view. */
-const moveReferenceView = (m: Manifest, spec: Pick<MoveSpec, 'startFrom'>, d: DirectionName) =>
-	spec.startFrom ? spec.startFrom.views[d] : m.rig.rest?.[d];
 
 interface BodyClipPlan {
 	rec: StoredProject;
@@ -4381,7 +4243,10 @@ async function bodyClip(
 		m = rec.manifest,
 		rig = m.rig;
 	const reference = moveReferenceView(m, spec, d)!;
-	const restKps = reference.keypoints,
+	const restKps =
+			hasAll(reference.keypoints) || startImage
+				? reference.keypoints
+				: (start?.keypoints ?? reference.keypoints),
 		restImg = project.images.get(reference.image)!;
 	if (model !== 'skeleton-v3') {
 		const out = await renderClip({
@@ -4391,7 +4256,7 @@ async function bodyClip(
 			nativeStart: startImage,
 			restKps,
 			keypoints: [],
-			looks: moveLooks(rec),
+			looks: moveLooks(rec, spec),
 			seed: spec.seed,
 			name: m.name,
 			tick,
@@ -4419,7 +4284,7 @@ async function bodyClip(
 	else if (authored)
 		keypoints = authoredPoses(
 			authored,
-			fromApi(restKps, rig.cell),
+			fromApi(hasAll(restKps) ? restKps : start!.keypoints, rig.cell),
 			d,
 			rig.cell.w,
 			spec.poseStyle
@@ -4465,7 +4330,7 @@ async function bodyClip(
 	}
 	keypoints = movePoseEndpoints(
 		sampleMovePoses(keypoints, n, spec.action, spec.animation?.loop),
-		start?.keypoints
+		startImage ? start?.keypoints : undefined
 	);
 	return {
 		d,
@@ -4481,7 +4346,7 @@ async function bodyClip(
 			restKps,
 			keypoints,
 			authored: !!authored,
-			looks: moveLooks(rec),
+			looks: moveLooks(rec, spec),
 			seed: viewSeed(spec, d, 'render')!,
 			name: m.name,
 			tick,
@@ -4661,10 +4526,15 @@ async function replayView(
 		const image = await moveReferenceImage(reference, 'start', plan.rec.manifest.rig.cell);
 		if (plan.model !== 'skeleton-v3')
 			await moveReferenceImage(reference, 'end', plan.rec.manifest.rig.cell);
-		const start =
-			image && plan.model === 'skeleton-v3'
-				? await bodyStartPose(image, d, plan.spec, scope.signal)
-				: undefined;
+		const start = moveChecksStart(plan.rec.manifest, plan.spec, d)
+			? await bodyStartPose(
+					image ??
+						plan.project.images.get(moveReferenceView(plan.rec.manifest, plan.spec, d)!.image)!,
+					d,
+					plan.spec,
+					scope.signal
+				)
+			: undefined;
 		const clip = await bodyClip(plan, d, scope.signal, () => {}, image, start);
 		return { d, state: 'ready', gens: 0, records: dry.records, stopped: dry.stopped ?? [], clip };
 	} catch (error) {
@@ -4763,7 +4633,7 @@ function unpaidGens({ rec, spec, model, authored, n }: BodyClipPlan, e: Unpaid):
 /** The seed a view's failed step takes for a re-roll: the motion source, or only the body render on a kept motion. */
 function rerollStep(plan: BodyClipPlan, error: PaidStepError): 'motion' | 'render' | undefined {
 	const { step } = error.paid;
-	if (step === '/estimate-skeleton') return undefined; // a joint check is deterministic: re-rolling cannot change it
+	if (step === '/estimate-skeleton' || step === 'start-joints') return undefined; // a joint check is deterministic: re-rolling cannot change it
 	if (plan.model !== 'skeleton-v3') return 'motion';
 	return step === 'render' || step === '/animate-with-skeleton-v3' ? 'render' : 'motion';
 }
@@ -4862,11 +4732,13 @@ async function makeRoomOption(
 	if (spec.startFrom) {
 		const source = spec.startFrom.replacement
 			? savedReplacementSource(record.manifest, spec.startFrom.clip, dirs)
-			: resolveMoveSource(record.manifest, spec.startFrom, dirs);
+			: resolveMoveSource(record.manifest, spec.startFrom, dirs, false);
 		if (!source) return undefined;
 		spec.startFrom = source;
 	}
 	if (bodyMoveIssue(record.manifest, spec)) return undefined;
+	if (spec.approvedStartImages)
+		spec.approvedStartImages = moveStartImages(record.manifest, spec, dirs);
 	const next = bodyClipPlan(
 		record,
 		{ manifest: record.manifest, images: new Map([...project.images, ...newImages]) },
@@ -4966,14 +4838,16 @@ export async function reviewMoveResults(
 	if (spec.itemsOnly || spec.itemMethod) return undefined;
 	const { rec, project } = await loadProject(projectId),
 		m = rec.manifest;
-	if (
-		!moveRigReady(rec) ||
-		bodyMoveIssue(m, spec) ||
-		(!spec.replace && m.rig.animations.some((a) => a.id === spec.id))
-	)
+	if (bodyMoveIssue(m, spec) || (!spec.replace && m.rig.animations.some((a) => a.id === spec.id)))
 		return undefined;
 	const dirs = approvedMoveDirections(m, spec) as Direction[],
 		plan = bodyClipPlan(rec, project, resumeSpec(spec));
+	if (
+		dirs.some((direction) => !moveReferenceView(m, spec, direction)) ||
+		unboundMoveRender(spec) ||
+		!approvedMoveStartMatches(m, spec, dirs)
+	)
+		return;
 	const replay = (candidate: MoveSpec) =>
 		Promise.all(dirs.map((d) => replayView({ ...plan, spec: candidate }, d)));
 	const total = (views: ReplayedView[]) => +views.reduce((sum, v) => sum + v.gens, 0).toFixed(2);
@@ -5194,7 +5068,8 @@ async function addBodyClip(
 		rig = m.rig;
 	const issue = bodyMoveIssue(m, spec, true);
 	if (issue) throw issue;
-	const version = moveRigVersion(rec);
+	let version = moveRigVersion(rec);
+	let candidateInput = moveCandidateInput(rec, spec.id);
 	if (recovery && recovery.rigVersion !== version)
 		throw new LocalizedError(
 			'This character changed since these joint checks were reviewed.',
@@ -5208,6 +5083,14 @@ async function addBodyClip(
 		name = m.name;
 	const plan = bodyClipPlan(rec, project, spec),
 		{ model, authored } = plan;
+	const sourceChanged = (manifest: Manifest) =>
+		spec.startFrom
+			? !recovery && !moveSourceMatches(manifest, spec.startFrom, dirs)
+			: dirs.some(
+					(direction) =>
+						moveReferenceView(manifest, spec, direction)?.image !==
+						moveReferenceView(m, spec, direction)?.image
+				);
 	assertRecoveryEquipment(m, spec, false);
 	const approval = spec.moveReplay;
 	if (approval) {
@@ -5233,41 +5116,50 @@ async function addBodyClip(
 			throw changedMoveReplay();
 	}
 	if (
-		spec.startFrom &&
-		(!moveSourceFitsGeometry(m, spec.startFrom) ||
-			(!recovery && !moveSourceMatches(m, spec.startFrom, dirs)))
+		!approvedMoveStartMatches(m, spec, dirs) ||
+		(spec.startFrom &&
+			(!moveSourceFitsGeometry(m, spec.startFrom) ||
+				(!recovery && !moveSourceMatches(m, spec.startFrom, dirs))))
 	)
 		throw new LocalizedError(
 			'The selected starting frame changed. Choose the source again. No generation was requested.',
 			'moveSheet.startFrom.changed'
 		);
 	const starts = new Map<DirectionName, Img>();
+	const sourceImages = new Map<DirectionName, Img>();
+	const startChecks = dirs.filter((direction) => moveChecksStart(m, spec, direction));
+	const approvedStartChecks =
+		spec.approvedStartChecks ??
+		dirs.filter((direction) => !!spec.animation?.references?.[direction]?.start);
+	if (startChecks.some((direction) => !approvedStartChecks.includes(direction)))
+		throw new LocalizedError(
+			'The starting pose changed. Review the move’s current estimate before trying again. No generation was requested.',
+			'moveSheet.startFrom.changed'
+		);
 	for (const direction of dirs) {
 		const reference = spec.animation?.references?.[direction];
 		const start = await moveReferenceImage(reference, 'start', rig.cell);
 		if (start) starts.set(direction, start);
 		if (model !== 'skeleton-v3') await moveReferenceImage(reference, 'end', rig.cell);
+		const rest = moveReferenceView(m, spec, direction);
+		const image = rest && project.images.get(rest.image);
+		if (!rest || image?.w !== rig.cell.w || image.h !== rig.cell.h || !opaqueBox(image))
+			throw new LocalizedError(
+				`${direction}: starting artwork is missing.`,
+				'moveSheet.startFrom.missingViews',
+				{ directions: viewName(direction) }
+			);
+		if (spec.startFrom && (await cellHash(image)) !== rest.image)
+			throw new LocalizedError(
+				'The selected starting frame changed. Choose the source again. No generation was requested.',
+				'moveSheet.startFrom.changed'
+			);
+		sourceImages.set(direction, image);
 	}
-	if (spec.startFrom || model !== 'skeleton-v3')
-		for (const direction of dirs) {
-			const rest = moveReferenceView(m, spec, direction);
-			const image = rest && project.images.get(rest.image);
-			if (!rest || !hasAll(rest.keypoints) || image?.w !== rig.cell.w || image.h !== rig.cell.h)
-				throw new LocalizedError(
-					`${direction}: original standing artwork or joints are missing.`,
-					'create.errors.originalStandingArtworkJoints',
-					{ direction }
-				);
-			if (spec.startFrom && (await cellHash(image)) !== rest.image)
-				throw new LocalizedError(
-					'The selected starting frame changed. Choose the source again. No generation was requested.',
-					'moveSheet.startFrom.changed'
-				);
-		}
 	const total =
 		dirs.length *
 			(1 + n + (authored || model !== 'skeleton-v3' ? 0 : 1 + moveMotionFrames(m, spec))) +
-		(model === 'skeleton-v3' ? starts.size : 0);
+		startChecks.length;
 	let done = 0;
 	const tick = () =>
 		onProgress({ step: 'animate', done: Math.min(total, ++done), total, recIds: [] });
@@ -5285,26 +5177,78 @@ async function addBodyClip(
 		checkHashes: new Set(recovery.checkHashes),
 		tail: Promise.resolve()
 	};
-	const startPoses =
-		model === 'skeleton-v3' && starts.size
-			? await parallelGeneration(
-					dirs.map((direction, index) => async (signal) => {
-						const image = starts.get(direction);
-						if (!image) return undefined;
-						const start = await bodyStartPose(image, direction, spec, signal, (record) =>
-							extra[index].push(record)
-						);
-						signal.throwIfAborted();
-						tick();
-						return start;
-					}),
-					spec.attempt ?? spec.seed,
-					recoveryState,
-					minimumTier,
-					cacheOnly,
-					spec.moveReplay?.views
-				)
-			: [];
+	const startPoses = startChecks.length
+		? await parallelGeneration(
+				dirs.map((direction, index) => async (signal) => {
+					if (!startChecks.includes(direction)) return undefined;
+					const image = starts.get(direction) ?? sourceImages.get(direction)!;
+					const start = await bodyStartPose(image, direction, spec, signal, (record) =>
+						extra[index].push(record)
+					);
+					signal.throwIfAborted();
+					tick();
+					return start;
+				}),
+				spec.attempt ?? spec.seed,
+				recoveryState,
+				minimumTier,
+				cacheOnly,
+				spec.moveReplay?.views
+			)
+		: [];
+	// Preserve exact measurements while the dependent artwork is still pending.
+	const chosenState =
+		!spec.startFrom?.replacement &&
+		rig.animations.find(
+			(clip) =>
+				clip.id === spec.startFrom?.clip &&
+				clip.kind === 'state' &&
+				clip.id !== DEFAULT_MOVE &&
+				clip.cells === 1
+		);
+	const fittedClip = chosenState ? chosenState.id : DEFAULT_MOVE;
+	const bodyCells = m.items.find((item) => item.id === rig.baseItem)?.layers[0]?.cells;
+	const sourceFits =
+		spec.startFrom && !chosenState
+			? []
+			: dirs.flatMap<{
+					direction: DirectionName;
+					hash: Sha256;
+					keypoints: Keypoint[];
+					record: JobRec;
+					binding: 'rest' | 'active' | 'state';
+				}>((direction, index) => {
+					const start = startPoses[index];
+					const record = extra[index][0];
+					const hash = moveReferenceView(m, spec, direction)?.image;
+					if (!start || !record || starts.has(direction) || !hash) return [];
+					const active = bodyCells?.[fittedClip]?.[direction]?.[0];
+					const fit = { direction, hash, keypoints: start.keypoints, record };
+					if (chosenState) return active === hash ? [{ ...fit, binding: 'state' }] : [];
+					const [source] = standingItemJointSources(m, DEFAULT_MOVE, [direction]) ?? [];
+					if (source?.hash === hash) return [{ ...fit, binding: 'rest' }];
+					if (rig.rest?.[direction]?.registrationOnly && active === hash)
+						return [{ ...fit, binding: 'active' }];
+					return [];
+				});
+	const saveSourceFits = (record: StoredProject) => {
+		for (const fit of sourceFits) applyStandingItemJoints(record, fittedClip, [fit], fit.binding);
+		return record;
+	};
+	let remembered = false;
+	if (sourceFits.length && !intent && !approval && !cacheOnly) {
+		const projected = saveSourceFits(structuredClone(rec));
+		if (moveFrames(projected.manifest, spec) === n) {
+			const saved = await db.update<StoredProject>('projects', projectId, (current) => {
+				if (!current || moveRigVersion(current) !== version || sourceChanged(current.manifest))
+					throw changedMoveCandidate();
+				return saveSourceFits(current);
+			});
+			version = moveRigVersion(saved);
+			candidateInput = moveCandidateInput(saved, spec.id);
+			remembered = true;
+		}
+	}
 	const clips = await parallelGeneration(
 		dirs.map(
 			(d, index) => (signal) =>
@@ -5329,11 +5273,12 @@ async function addBodyClip(
 
 	onProgress({ step: 'save', done: 0, total: 1, recIds: [] });
 	const fresh = (await db.get<StoredProject>('projects', projectId))!;
-	if (!fresh || moveRigVersion(fresh) !== version)
+	if (!fresh || moveRigVersion(fresh) !== version || sourceChanged(fresh.manifest))
 		throw new LocalizedError(
 			'This character changed in another tab while the move was generating. Reopen it before trying again.',
 			'create.errors.characterChangedAnotherTab'
 		);
+	if (sourceFits.length && !remembered) saveSourceFits(fresh);
 	const fm = fresh.manifest,
 		frig = fm.rig,
 		baseIt = fm.items.find((i) => i.id === frig.baseItem)!;
@@ -5419,7 +5364,11 @@ async function addBodyClip(
 		const src: ClipSource = {
 			route: model,
 			reference: moveReferenceView(fm, spec, c.d)!.image,
-			...(spec.startFrom ? { referenceKeypoints: spec.startFrom.views[c.d]!.keypoints } : {}),
+			...(spec.startFrom
+				? {
+						referenceKeypoints: startPoses[index]?.keypoints ?? spec.startFrom.views[c.d]!.keypoints
+					}
+				: {}),
 			keypoints: c.keypoints,
 			motion:
 				model !== 'skeleton-v3'
@@ -5519,7 +5468,7 @@ async function addBodyClip(
 						reviewedMoveItems: undefined,
 						reviewBeforePublish: true
 					},
-			input: moveCandidateInput(rec, spec.id),
+			input: candidateInput,
 			dirs,
 			animation: anim,
 			basePlayback,
@@ -5550,13 +5499,19 @@ async function addBodyClip(
 			projectId,
 			reviewBlobs,
 			(current) => {
-				if (!current || moveCandidateInput(current, spec.id) !== candidate.input)
+				if (
+					!current ||
+					moveCandidateInput(current, spec.id) !== candidate.input ||
+					sourceChanged(current.manifest)
+				)
 					throw new LocalizedError(
 						'The character changed before the review was saved.',
 						'moveSheet.checkpoint.changed'
 					);
 				if (spec.reviewRegeneration) currentMoveCandidate(current, spec.reviewRegeneration);
 				else if (Object.hasOwn(current.moveReviews ?? {}, spec.id)) throw changedMoveCandidate();
+				if (sourceFits.length && !remembered) saveSourceFits(current);
+				candidate.input = moveCandidateInput(current, spec.id);
 				current.moveReviews = { ...current.moveReviews, [spec.id]: candidate };
 				return current;
 			},
@@ -5581,10 +5536,7 @@ async function addBodyClip(
 	// transaction, so an item accepted or an outfit autosaved meanwhile survives.
 	await db.update<StoredProject>('projects', projectId, (cur) => {
 		if (!cur) throw new Error(`project ${projectId} vanished`);
-		if (
-			moveRigVersion(cur) !== version ||
-			(!recovery && spec.startFrom && !moveSourceMatches(cur.manifest, spec.startFrom, dirs))
-		)
+		if (moveRigVersion(cur) !== version || sourceChanged(cur.manifest))
 			throw new LocalizedError(
 				'This character changed in another tab before the move could be saved. Reopen it before trying again.',
 				'create.errors.characterChangedAnotherTab2'
@@ -5687,7 +5639,12 @@ export async function resolveMoveCandidate(
 	}
 	const { rec, project } = await loadProject(projectId);
 	const candidate = currentMoveCandidate(rec, reviewed.spec);
-	if (moveCandidateInput(rec, id) !== candidate.input) throw changedMoveCandidate();
+	const source = candidate.spec.startFrom;
+	if (
+		moveCandidateInput(rec, id) !== candidate.input ||
+		(source && !moveSourceMatches(rec.manifest, source, candidate.dirs))
+	)
+		throw changedMoveCandidate();
 	if (moveCandidateHasStructuralFailure(candidate))
 		throw new LocalizedError(
 			'This move needs fixes before it can be kept.',

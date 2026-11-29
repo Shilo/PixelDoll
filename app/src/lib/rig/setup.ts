@@ -14,16 +14,16 @@ import {
 	type Sha256
 } from './rig.ts';
 import { HEADROOM_MIN, anchorTracks, type Built } from './freeze.ts';
-import { clipQa } from './clips.ts';
+import { clipQa, type ClipQa } from './clips.ts';
 import { fixedFacingLocomotion, importedPoseIssues } from './pose-review.ts';
 import { opaqueBox } from './normalize.ts';
 import { fromApi, hasAll } from './poses.ts';
 import { flipH, mirrorPartner } from './mirror.ts';
 import { flipSkeleton, type Skeleton } from './skeleton.ts';
 import type { Img } from '../image/png.ts';
-import type { Layer, Project, Provenance } from '../store/manifest.ts';
+import type { Item, Project, Provenance } from '../store/manifest.ts';
 import type { StoredProject } from '../store/project.ts';
-import { LocalizedError, type Message } from '../message.ts';
+import { LocalizedError, message, type Message } from '../message.ts';
 
 export interface SetupPlan {
 	restAnim: string;
@@ -31,6 +31,8 @@ export interface SetupPlan {
 	rest: Partial<Record<DirectionName, Img>>;
 	registrationDirections: 4 | 8;
 	frames: Map<Sha256, Img>;
+	/** Standing or anchor references with joints already measured on these exact pixels. */
+	known?: Map<Sha256, Keypoint[]>;
 	/** Moves with an empty body frame: left without poses (rigQa.redo) and not measured. */
 	skipped: string[];
 	gens: number;
@@ -96,8 +98,7 @@ export function rigReady(
 	requireRegistration = true
 ): boolean {
 	const r = rec?.manifest.rig;
-	if (!r || (requireRegistration && (!rec.character?.id || !rec.character.looks?.trim())))
-		return false;
+	if (!r || (requireRegistration && !rec.character?.id)) return false;
 	const base = rec.manifest.items.find((i) => i.id === r.baseItem)?.layers[0],
 		redo = setupRedoMoves(rec);
 	return (
@@ -121,27 +122,92 @@ export function rigReady(
 export const setupRestAnimation = (rig: Pick<Rig, 'animations'>, restAnim?: string) =>
 	restAnim
 		? rig.animations.find((a) => a.id === restAnim)
-		: (rig.animations.find((a) => /^(default|rest|idle|standing)$/.test(a.id)) ??
+		: (rig.animations.find((a) => a.id === DEFAULT_MOVE) ??
+			rig.animations.find((a) => /^(rest|idle|standing)$/.test(a.id)) ??
 			rig.animations[0]);
-/** The stored frames setup measures, by hash: each drawn view's saved original (else its standing frame) and every frame
- *  of every move in the drawn views. setupPlan checks the pixels too; identical frames are measured once. */
-export function setupFrameHashes(
-	rig: Pick<Rig, 'animations' | 'directions' | 'rest'>,
-	layer: Pick<Layer, 'cells'> | undefined,
-	restAnim?: string
-): Set<string> {
-	const standing = setupRestAnimation(rig, restAnim);
-	const hashes = new Set<string>();
-	for (const { id, mirrorOf } of rig.directions) {
-		if (mirrorOf) continue;
-		const rest = rig.rest?.[id]?.image ?? (standing && layer?.cells?.[standing.id]?.[id]?.[0]);
-		if (rest) hashes.add(rest);
-		for (const a of rig.animations)
-			for (const hash of layer?.cells?.[a.id]?.[id] ?? []) if (hash) hashes.add(hash);
-	}
-	return hashes;
+
+function standingOriginal(p: Project, direction: DirectionName) {
+	const hash = p.manifest.rig.rest?.[direction]?.image;
+	const image = hash ? p.images.get(hash) : undefined;
+	return image && opaqueBox(image) ? image : undefined;
 }
 
+/** A saved imported-rest binding lets the original supply joints for its color-prepared cell. */
+export function setupStandingAlias(
+	p: Project,
+	clip: RigAnimation,
+	direction: DirectionName,
+	rendered: Sha256 | null | undefined
+): Sha256 | undefined {
+	const { rig } = p.manifest;
+	const original = rig.rest?.[direction]?.image;
+	if (
+		original &&
+		rendered !== original &&
+		matchesStanding(rig, clip, direction, rendered) &&
+		standingOriginal(p, direction)
+	)
+		return original;
+}
+
+export function setupStandingChoices(p: Project) {
+	const { rig, items } = p.manifest;
+	const layer = items.find((item) => item.id === rig.baseItem)?.layers[0];
+	const needed = rig.directions.filter(({ id, mirrorOf }) => !mirrorOf && !standingOriginal(p, id));
+	const choices = layer
+		? rig.animations
+				.filter((clip) =>
+					needed.every(({ id }) => {
+						const frame = cellImg(p, layer, clip.id, id, 0);
+						return frame && opaqueBox(frame);
+					})
+				)
+				.sort((a, b) => Number(b.cells === 1) - Number(a.cells === 1))
+		: [];
+	const canonical = needed.length
+		? (choices.find(({ id }) => id === DEFAULT_MOVE) ??
+			choices.find(
+				({ id }) =>
+					/^(rest|idle|standing)$/.test(id) && !rig.animations.some((a) => a.id === DEFAULT_MOVE)
+			))
+		: setupRestAnimation(rig);
+	return { canonical, choices, needsReference: !!needed.length };
+}
+
+/** Saved generated and fitted poses are authoritative for their unchanged artwork. */
+function keptSource(
+	p: Project,
+	body: Item,
+	clip: RigAnimation,
+	direction: DirectionName
+): ClipSource | undefined {
+	const source = clip.sources?.[direction];
+	const cells = body.layers[0].cells?.[clip.id]?.[direction];
+	if (
+		!source ||
+		source.keypoints?.length !== clip.cells ||
+		!source.keypoints.every(hasAll) ||
+		cells?.length !== clip.cells ||
+		!cells.every((hash) => {
+			const im = hash && p.images.get(hash);
+			return im && opaqueBox(im);
+		}) ||
+		(!(clip.cells === 1 && source.reference === cells[0]) &&
+			body.frameEdits?.some(
+				(edit) =>
+					edit.anim === clip.id &&
+					edit.frames.some(
+						(frame) =>
+							frame.dir === direction &&
+							frame.layers.some(
+								({ before, after }) => before !== after && after === cells[frame.cell]
+							)
+					)
+			))
+	)
+		return;
+	return source;
+}
 /** Preflight happens offline and before any spending. A source rest clip can be explicitly selected in the UI. */
 export async function setupPlan(
 	p: Project,
@@ -174,14 +240,40 @@ export async function setupPlan(
 			'Rig setup needs a single frozen base-body layer.',
 			'setup.errors.singleBaseLayer'
 		);
-	const a = setupRestAnimation(rig, restAnim);
+	const references = restAnim || reconnect ? undefined : setupStandingChoices(p);
+	const a = references ? references.canonical : setupRestAnimation(rig, restAnim);
+	if (references && !a && !references.choices.length)
+		throw new LocalizedError(
+			'No standing pose has every required view. Import standing rotations or repair the missing frames.',
+			'setup.errors.noStandingArtwork'
+		);
 	if (!a)
 		throw new LocalizedError('Choose a standing reference move.', 'setup.errors.chooseReference');
 	const rest: SetupPlan['rest'] = {},
-		frames: SetupPlan['frames'] = new Map();
+		frames: SetupPlan['frames'] = new Map(),
+		known = new Map<Sha256, Keypoint[]>();
+	if (!reconnect) {
+		for (const { id, mirrorOf } of rig.directions) {
+			if (mirrorOf) continue;
+			for (const clip of rig.animations) {
+				const source = keptSource(p, base, clip, id);
+				const hashes = base.layers[0].cells?.[clip.id]?.[id] ?? [];
+				source?.measured?.forEach((points, cell) => {
+					const hash = hashes[cell];
+					if (hash && hasAll(points)) known.set(hash, points);
+				});
+			}
+			const original = rig.rest?.[id];
+			if (original && !original.registrationOnly && hasAll(original.keypoints))
+				known.set(original.image, original.keypoints);
+		}
+	}
+	const measure = async (im: Img) => {
+		const hash = await cellHash(im);
+		if (!known.has(hash)) frames.set(hash, im);
+	};
 	for (const d of DIRECTIONS) {
-		const hash = rig.rest?.[d]?.image,
-			im = hash && p.images.get(hash);
+		const im = standingOriginal(p, d);
 		if (im) rest[d] = im;
 	}
 	for (const d of rig.directions) {
@@ -200,43 +292,39 @@ export async function setupPlan(
 				`${d.id} leaves ${top} px above the head; tall hair or hats may need a larger frame.`
 			);
 		rest[d.id] = im;
-		if (!reconnect) frames.set(await cellHash(im), im);
+		if (!reconnect) await measure(im);
 	}
 	for (const { id, mirrorOf: source } of rig.directions) {
 		if (rest[id] || !source || source !== mirrorPartner(id)) continue;
-		const reference = rig.rest?.[source],
-			image = reference && p.images.get(reference.image);
-		if (
-			image &&
-			reference &&
-			!reference.registrationOnly &&
-			hasAll(reference.keypoints) &&
-			opaqueBox(image)
-		)
-			rest[id] = flipH(image);
+		// Registration takes images. The drawn view's joints are measured once and the mirror follows it.
+		const image = rest[source];
+		if (image && !rig.rest?.[source]?.registrationOnly) rest[id] = flipH(image);
 	}
 	const registrationDirections = DIRECTIONS.every((d) => rest[d]) ? 8 : 4;
-	const required =
-		registrationDirections === 8 ? DIRECTIONS : (['south', 'east', 'north', 'west'] as const);
-	if (required.some((d) => !rest[d]))
+	const missing = (['south', 'east', 'north', 'west'] as const).filter((d) => !rest[d]);
+	if (missing.length)
 		throw new LocalizedError(
 			'Rig setup needs saved original standing views or all four cardinal views. Import the missing rotations first.',
-			'setup.errors.needsStandingViews'
+			'setup.errors.needsStandingViews',
+			{ directions: missing.map((d) => message(`directionInline.${d}`)) }
 		);
 	const skipped: string[] = [];
 	// Reconnecting keeps every pose, so items keep fitting future moves as before.
 	for (const clip of reconnect ? [] : rig.animations) {
 		const rows = rig.directions
-			.filter((d) => !d.mirrorOf)
-			.map((d) =>
-				Array.from({ length: clip.cells }, (_, i) => cellImg(p, base.layers[0], clip.id, d.id, i))
-			)
+			.filter((d) => !d.mirrorOf && !keptSource(p, base, clip, d.id))
+			.map(({ id }) => ({
+				alias: setupStandingAlias(p, clip, id, base.layers[0].cells?.[clip.id]?.[id]?.[0]),
+				cells: Array.from({ length: clip.cells }, (_, i) =>
+					cellImg(p, base.layers[0], clip.id, id, i)
+				)
+			}))
 			// A row with no stored frame is a genuine sparse clip; a stored blank frame is a gap, as assembly sees it.
-			.filter((cells) => cells.some(Boolean));
+			.filter(({ cells }) => cells.some(Boolean));
 		const usable = (im: Img | null): im is Img => !!im && !!opaqueBox(im);
 		// Default and the standing move's reference frame are required; any other gap only skips its move.
-		const required = (i: number) => clip.id === DEFAULT_MOVE || (clip.id === a.id && i === 0);
-		const gap = rows.flatMap((cells) => cells.flatMap((im, i) => (usable(im) ? [] : [i])));
+		const required = (i: number) => clip.id === a.id && (clip.id === DEFAULT_MOVE || i === 0);
+		const gap = rows.flatMap(({ cells }) => cells.flatMap((im, i) => (usable(im) ? [] : [i])));
 		if (gap.some(required))
 			throw new LocalizedError(
 				`${clip.id} contains an empty body frame.`,
@@ -244,10 +332,17 @@ export async function setupPlan(
 				{ move: moveWords(clip.id) }
 			);
 		if (gap.length) skipped.push(clip.id);
-		for (const cells of rows)
+		for (const { alias, cells } of rows)
 			for (const [i, im] of cells.entries())
 				// A skipped standing move still measures its reference frame, which keys the anchors.
-				if (usable(im) && (!gap.length || required(i))) frames.set(await cellHash(im), im);
+				if (usable(im) && (!gap.length || required(i)))
+					await measure(alias ? p.images.get(alias)! : im);
+		if (clip.id === a.id)
+			for (const { id, mirrorOf } of rig.directions) {
+				if (mirrorOf || !keptSource(p, base, clip, id)) continue;
+				const first = cellImg(p, base.layers[0], clip.id, id, 0);
+				if (first) await measure(first);
+			}
 	}
 	for (const it of reconnect ? [] : m.items.filter((i) => i.slot !== 'body' && !i.dressed))
 		warnings.push(
@@ -263,6 +358,7 @@ export async function setupPlan(
 		rest,
 		registrationDirections,
 		frames,
+		known,
 		skipped,
 		gens: +(0.25 + frames.size * 0.1).toFixed(2),
 		warnings,
@@ -276,7 +372,8 @@ export async function attachImportedRig(
 	p: Project,
 	plan: SetupPlan,
 	measured: Map<string, Keypoint[]>,
-	provenance: Provenance[]
+	provenance: Provenance[],
+	saved?: Pick<StoredProject, 'skeletons' | 'rigQa'>
 ): Promise<{
 	manifest: Project['manifest'];
 	images: Project['images'];
@@ -290,9 +387,10 @@ export async function attachImportedRig(
 	const base = manifest.items.find((i) => i.id === rig.baseItem)!;
 	const start = base.provenance.length;
 	base.provenance.push(...provenance);
-	const get = async (im: Img) => {
+	const pointsAt = (hash: Sha256) => measured.get(hash) ?? plan.known?.get(hash);
+	const get = async (im: Img, alias?: Sha256) => {
 		const hash = await cellHash(im),
-			k = measured.get(hash);
+			k = pointsAt(alias ?? hash);
 		if (!hasAll(k))
 			throw new LocalizedError(
 				'PixelLab could not find all 18 valid joints on a standing frame. Existing artwork is unchanged; redraw that frame in Fix frames or choose a clearer standing view, then resume setup.',
@@ -300,8 +398,8 @@ export async function attachImportedRig(
 			);
 		return { hash, keypoints: k! };
 	};
-	const unmeasured = async (im: Img | undefined) =>
-		!!im && !hasAll(measured.get(await cellHash(im)));
+	const unmeasured = async (im: Img | null, alias?: Sha256) =>
+		!!im && !hasAll(pointsAt(alias ?? (await cellHash(im))));
 	rig.rest = { ...rig.rest };
 	for (const d of rig.directions.filter((d) => !d.mirrorOf)) {
 		const im = plan.rest[d.id]!,
@@ -320,31 +418,77 @@ export async function attachImportedRig(
 		clips: Record<string, ReturnType<typeof clipQa>> = {},
 		warnings = [...plan.warnings],
 		redo: string[] = [];
+	const retained = new Map<string, Set<DirectionName>>();
+	const previous = saved?.rigQa as
+		| { clips?: Record<string, ClipQa>; warnings?: string[]; tracks?: { animDir: string }[] }
+		| undefined;
 	for (const a of rig.animations) {
-		const views = rig.directions.filter((d) => !d.mirrorOf);
+		const drawn = rig.directions.filter((d) => !d.mirrorOf);
+		const sources: NonNullable<RigAnimation['sources']> = {};
 		const standing = a.id === plan.restAnim;
+		const kept = new Set<DirectionName>();
+		for (const { id } of drawn) {
+			const source = keptSource(p, base, a, id);
+			if (!source) continue;
+			sources[id] = source;
+			kept.add(id);
+			for (const mirror of rig.directions.filter((dir) => dir.mirrorOf === id)) kept.add(mirror.id);
+			for (let i = 0; i < a.cells; i++) {
+				const key = cellKey(a.id, id, i);
+				skeletons[key] =
+					saved?.skeletons?.[key] ??
+					fromApi(source.measured?.[i] ?? source.keypoints![i], rig.cell);
+			}
+			const row = `${a.id}/${id}`;
+			if (previous?.clips?.[row]) clips[row] = previous.clips[row];
+			warnings.push(
+				...(previous?.warnings ?? []).filter((warning) => warning.startsWith(`${row}:`))
+			);
+			if (standing) {
+				const im = cellImg(p, base.layers[0], a.id, id, 0)!;
+				const { hash, keypoints } = await get(im);
+				byHash[hash] = fromApi(keypoints, rig.cell);
+				built.cells[cellKey(a.id, id, 0)] = { img: im, hash, box: opaqueBox(im), offset: [0, 0] };
+			}
+		}
+		if (kept.size) retained.set(a.id, kept);
+		const views = drawn
+			.filter(({ id }) => !kept.has(id))
+			.map(({ id }) => ({
+				id,
+				alias: setupStandingAlias(p, a, id, base.layers[0].cells?.[a.id]?.[id]?.[0])
+			}));
 		// Default and the standing move's first frame (it keys the anchors) are never skipped: get() stops setup there.
 		const empty = plan.skipped.includes(a.id);
 		let skip = empty;
-		if (!skip && a.id !== DEFAULT_MOVE)
-			for (const d of views)
+		if (!skip && (a.id !== DEFAULT_MOVE || !standing))
+			for (const { id, alias } of views)
 				for (let i = standing ? 1 : 0; i < a.cells && !skip; i++)
-					skip = await unmeasured(cellImg(p, base.layers[0], a.id, d.id, i) ?? undefined);
+					skip = await unmeasured(cellImg(p, base.layers[0], a.id, id, i), alias);
 		if (skip) {
-			delete a.sources;
-			redo.push(a.id);
+			if (kept.size) {
+				a.sources = sources;
+				redo.push(
+					...views
+						.filter(({ id }) => base.layers[0].cells?.[a.id]?.[id]?.some(Boolean))
+						.map(({ id }) => `${a.id}/${id}`)
+				);
+			} else {
+				delete a.sources;
+				redo.push(a.id);
+			}
 			warnings.push(
 				empty
 					? `${a.id} was skipped: one of its frames is empty. Fix that frame or make the move again to animate items on it.`
 					: `${a.id} was skipped: PixelLab could not find valid joints on one of its frames. Make it again to animate items on it.`
 			);
 			if (standing)
-				for (const d of views) {
-					const im = cellImg(p, base.layers[0], a.id, d.id, 0);
+				for (const { id, alias } of views) {
+					const im = cellImg(p, base.layers[0], a.id, id, 0);
 					if (!im) continue;
-					const { hash, keypoints } = await get(im);
+					const { hash, keypoints } = await get(im, alias);
 					byHash[hash] = fromApi(keypoints, rig.cell);
-					built.cells[cellKey(a.id, d.id, 0)] = {
+					built.cells[cellKey(a.id, id, 0)] = {
 						img: im,
 						hash,
 						box: opaqueBox(im),
@@ -353,25 +497,25 @@ export async function attachImportedRig(
 				}
 			continue;
 		}
-		a.sources = {};
-		for (const d of rig.directions.filter((d) => !d.mirrorOf)) {
+		a.sources = sources;
+		for (const { id, alias } of views) {
 			const frames = Array.from({ length: a.cells }, (_, i) =>
-				cellImg(p, base.layers[0], a.id, d.id, i)
+				cellImg(p, base.layers[0], a.id, id, i)
 			);
 			if (!frames.some(Boolean)) continue;
 			const poses: Keypoint[][] = [];
 			for (const [i, im] of (frames as Img[]).entries()) {
-				const { hash, keypoints } = await get(im),
+				const { hash, keypoints } = await get(im, alias),
 					s = fromApi(keypoints, rig.cell),
-					key = cellKey(a.id, d.id, i);
+					key = cellKey(a.id, id, i);
 				poses.push(keypoints);
 				skeletons[key] = s;
 				byHash[hash] = s;
 				built.cells[key] = { img: im, hash, box: opaqueBox(im), offset: [0, 0] };
 			}
-			const reference = rig.rest[d.id]!;
-			const isRest = a.cells === 1 && (await cellHash(frames[0]!)) === reference.image;
-			a.sources[d.id] = importedClipSource(
+			const reference = rig.rest[id]!;
+			const isRest = a.cells === 1 && (!!alias || (await cellHash(frames[0]!)) === reference.image);
+			a.sources[id] = importedClipSource(
 				reference.image,
 				poses,
 				provenance.map((_, i) => start + i),
@@ -379,21 +523,26 @@ export async function attachImportedRig(
 			);
 			const qa = clipQa({
 				anim: a.id,
-				rest: plan.rest[d.id]!,
+				rest: plan.rest[id]!,
 				frames: frames as Img[],
 				measured: poses,
 				stray: 0,
-				...(fixedFacingLocomotion(a.id) ? { facing: { dir: d.id, rest: reference.keypoints } } : {})
+				...(fixedFacingLocomotion(a.id) ? { facing: { dir: id, rest: reference.keypoints } } : {})
 			});
-			clips[`${a.id}/${d.id}`] = qa;
-			warnings.push(...[...qa.fails, ...qa.warnings].map((f) => `${a.id}/${d.id}: ${f}`));
+			clips[`${a.id}/${id}`] = qa;
+			warnings.push(...[...qa.fails, ...qa.warnings].map((f) => `${a.id}/${id}: ${f}`));
 		}
 	}
 	for (const d of rig.directions.filter((d) => d.mirrorOf))
 		for (const a of rig.animations)
 			for (let i = 0; i < a.cells; i++) {
 				const src = skeletons[cellKey(a.id, d.mirrorOf!, i)];
-				if (src) skeletons[cellKey(a.id, d.id, i)] = flipSkeleton(src, rig.cell.w);
+				if (src) {
+					const key = cellKey(a.id, d.id, i);
+					skeletons[key] =
+						(retained.get(a.id)?.has(d.id) && saved?.skeletons?.[key]) ||
+						flipSkeleton(src, rig.cell.w);
+				}
 			}
 	// Standing-only edits made before setup already paid for their chroma references. Promote only an exact
 	// standing binding; selecting another reference must never pose an item from the wrong body image.
@@ -420,8 +569,32 @@ export async function attachImportedRig(
 		}
 	const tracks = anchorTracks(built, byHash);
 	// A skipped standing move only keyed the anchors: like any skipped move it has no track of its own.
-	for (const track of Object.values(tracks.anchors ?? {})) for (const id of redo) delete track[id];
-	tracks.stats = tracks.stats.filter(({ animDir }) => !redo.includes(animDir.split('/')[0]));
+	for (const track of Object.values(tracks.anchors ?? {})) {
+		for (const id of redo) {
+			const [clip, direction] = id.split('/') as [string, DirectionName?];
+			if (direction) delete track[clip]?.[direction];
+			else delete track[clip];
+		}
+	}
+	tracks.stats = tracks.stats.filter(({ animDir }) => {
+		const [clip, direction] = animDir.split('/') as [string, DirectionName];
+		return !redo.includes(clip) && !redo.includes(animDir) && !retained.get(clip)?.has(direction);
+	});
+	for (const [id, track] of Object.entries(p.manifest.rig.anchors ?? {}) as [
+		keyof NonNullable<Rig['anchors']>,
+		NonNullable<Rig['anchors']>[keyof NonNullable<Rig['anchors']>]
+	][]) {
+		for (const [clip, directions] of retained) {
+			for (const direction of directions) {
+				const points = track?.[clip]?.[direction];
+				if (points)
+					((tracks.anchors ??= {})[id] ??= {})[clip] = {
+						...tracks.anchors?.[id]?.[clip],
+						[direction]: structuredClone(points)
+					};
+			}
+		}
+	}
 	rig.anchors = tracks.anchors;
 	warnings.push(...importedPoseIssues(rig));
 	return {
@@ -432,7 +605,13 @@ export async function attachImportedRig(
 			warnings,
 			pivotFrom: built.pivotFrom,
 			clips,
-			tracks: tracks.stats.map(({ points: _, ...t }) => t),
+			tracks: [
+				...tracks.stats.map(({ points: _, ...t }) => t),
+				...(previous?.tracks ?? []).filter(({ animDir }) => {
+					const [clip, direction] = animDir.split('/');
+					return retained.get(clip)?.has(direction as DirectionName);
+				})
+			],
 			...(redo.length ? { redo } : {})
 		}
 	};

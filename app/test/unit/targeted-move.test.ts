@@ -7,6 +7,7 @@ import {
 	unposedItemMoves,
 	type MoveSpec,
 	b64,
+	checkedKeypoints,
 	bodyMoveIssue,
 	keepableUnposed,
 	motionJoints,
@@ -32,7 +33,7 @@ import {
 	moveTemplatePrompt,
 	templateLoops
 } from '../../src/studio/moveAnimationOptions.ts';
-import { resolveMoveSource } from '../../src/studio/moveSource.ts';
+import { moveReferenceView, resolveMoveSource } from '../../src/studio/moveSource.ts';
 import { movePlan } from '../../src/studio/apiPlans.ts';
 import { withClipWriteLock } from '../../src/studio/clipName.ts';
 import { queue, requestIdentity, type JobRec } from '../../src/lib/pixellab/queue.ts';
@@ -372,6 +373,7 @@ async function fixture(
 		}),
 		update = vi.spyOn(db, 'update').mockImplementation(async (_s, _id, change) => {
 			saved = change(structuredClone(saved)) as projects.StoredProject;
+			return saved;
 		});
 	const enqueue = vi.spyOn(queue, 'enqueue').mockImplementation(async (req) => {
 		if (
@@ -482,6 +484,158 @@ test('an unregistered character with stored joints can render a prompt-driven Sk
 	expect(paths[0]).toBe('/animate-pixminimax');
 	expect(paths).toContain('/animate-with-skeleton-v3');
 	expect(paths).not.toContain('/characters/animations');
+});
+
+test.each(['pixminimax', 'v3', 'skeleton-v3'] as const)(
+	'%s generates on a two-view import with no full rig',
+	async (model) => {
+		const f = await fixture(false, 'exact');
+		const { manifest } = f.saved();
+		const { rig } = manifest;
+		rig.directions = [{ id: 'east' }, { id: 'west', mirrorOf: 'east' }];
+		const standing = rig.rest!.east!.image;
+		const standingPoints = rig.rest!.east!.keypoints;
+		const target = standingPoints.map((point) => ({ ...point, x: point.x + 0.02 }));
+		delete f.saved().character;
+		delete rig.rest;
+		delete rig.animations[0].sources;
+		rig.animations.unshift({
+			id: 'default',
+			cells: 1,
+			loop: false,
+			frames: [{ cell: 0, ms: 100 }]
+		});
+		manifest.items[0].layers[0].cells!.default = { east: [standing], west: [standing] };
+		const spec = {
+			id: 'cast',
+			action: model === 'skeleton-v3' ? undefined : 'cast',
+			text: 'Lift a hand',
+			animation: { model, frameCount: 4 },
+			...(model === 'skeleton-v3' ? { poses: { east: [target, target, target, target] } } : {}),
+			replace: false,
+			dirs: undefined
+		};
+		if (model === 'skeleton-v3') {
+			await expect(f.run({ ...spec, approvedStartChecks: [] })).rejects.toMatchObject({
+				translation: { key: 'moveSheet.startFrom.changed' }
+			});
+			expect(f.enqueue).not.toHaveBeenCalled();
+		}
+		const approved = { ...spec, approvedStartChecks: model === 'skeleton-v3' ? ['east'] : [] };
+		await expect(
+			f.run({ ...approved, approvedStartImages: { east: 'sha256:old' } })
+		).rejects.toMatchObject({
+			translation: { key: 'moveSheet.startFrom.changed' }
+		});
+		expect(f.enqueue).not.toHaveBeenCalled();
+		await f.run({ ...approved, approvedStartImages: { east: standing } });
+		const paths = f.enqueue.mock.calls.map(([request]) => request.path);
+		if (model === 'skeleton-v3') {
+			expect(paths.slice(0, 2)).toEqual(['/estimate-skeleton', '/animate-with-skeleton-v3']);
+			const render = f.enqueue.mock.calls[1][0].body as { keypoints: Keypoint[][] };
+			expect(render.keypoints[0]).toEqual(target);
+		} else
+			expect(paths[0]).toBe(
+				model === 'pixminimax' ? '/animate-pixminimax' : '/animate-with-text-v3'
+			);
+		expect(paths).not.toContain('/create-character-v3');
+		expect(
+			f.saved().manifest.rig.animations.find(({ id }) => id === 'cast')?.sources?.east
+		).toMatchObject({ route: model, reference: standing });
+		expect(
+			f.saved().manifest.rig.animations.find(({ id }) => id === 'idle')?.sources
+		).toBeUndefined();
+	}
+);
+
+test.each([false, true])(
+	'a stopped Move retains its exact Standing fit (registration-only original: %s)',
+	async (registrationOnly) => {
+		const f = await fixture(false, 'exact');
+		const { manifest } = f.saved();
+		const { rig } = manifest;
+		rig.directions = [{ id: 'east' }];
+		const original = rig.rest!.east!;
+		const expected = checkedKeypoints(original.keypoints);
+		rig.rest!.east = {
+			...original,
+			keypoints: [],
+			...(registrationOnly ? { registrationOnly } : {})
+		};
+		rig.animations.unshift({
+			id: 'default',
+			kind: 'state',
+			cells: 1,
+			loop: false,
+			frames: [{ cell: 0, ms: 100 }]
+		});
+		manifest.items[0].layers[0].cells!.default = { east: [original.image] };
+		const reply = f.enqueue.getMockImplementation()!;
+		f.enqueue.mockImplementation(async (req, meta) => {
+			if (req.path === '/animate-with-skeleton-v3') {
+				expect(moveReferenceView(f.saved().manifest, {}, 'east')?.keypoints).toEqual(expected);
+				throw new Error('Renderer stopped');
+			}
+			return reply(req, meta);
+		});
+		await expect(
+			f.run({
+				id: 'cast',
+				action: 'cast',
+				motionSource: 'standalone',
+				animation: { model: 'skeleton-v3', frameCount: 4 },
+				replace: false,
+				approvedStartChecks: ['east']
+			})
+		).rejects.toThrow('Renderer stopped');
+		expect(f.enqueue.mock.calls.map(([req]) => req.path)).toEqual([
+			'/estimate-skeleton',
+			'/animate-with-skeleton-v3'
+		]);
+		const { manifest: reloaded } = f.saved();
+		expect(moveReferenceView(reloaded, {}, 'east')?.keypoints).toEqual(expected);
+		expect(reloaded.rig.animations.find(({ id }) => id === 'cast')).toBeUndefined();
+		expect(reloaded.rig.rest!.east!.keypoints).toEqual(registrationOnly ? [] : expected);
+	}
+);
+
+test('a Move starting from an unfitted State saves its source joints and keeps its render identity', async () => {
+	const f = await fixture(false, 'exact');
+	const { manifest } = f.saved();
+	const { rig } = manifest;
+	rig.directions = [{ id: 'east' }];
+	const original = rig.rest!.east!;
+	const stateId = 'brace';
+	rig.animations.push({
+		id: stateId,
+		kind: 'state',
+		cells: 1,
+		loop: false,
+		frames: [{ cell: 0, ms: 100 }]
+	});
+	manifest.items[0].layers[0].cells![stateId] = { east: [original.image] };
+	const spec = {
+		id: 'cast',
+		action: 'cast',
+		motionSource: 'standalone',
+		animation: { model: 'skeleton-v3', frameCount: 4 },
+		replace: false,
+		approvedStartChecks: ['east'],
+		startFrom: resolveMoveSource(manifest, { clip: stateId }, ['east'], false)!
+	};
+	const reply = f.enqueue.getMockImplementation()!;
+	f.enqueue.mockImplementation(async (req, meta) => {
+		if (req.path === '/animate-with-skeleton-v3') throw new Error('Renderer stopped');
+		return reply(req, meta);
+	});
+	await expect(f.run(spec)).rejects.toThrow('Renderer stopped');
+	expect(resolveMoveSource(f.saved().manifest, { clip: stateId }, ['east'])).toBeDefined();
+	expect(f.saved().manifest.rig.rest!.east).toEqual(original);
+	const render = f.enqueue.mock.calls[1][0];
+	f.enqueue.mockClear();
+	// Resume without rebuilding the starting-pose check or changing the already approved render.
+	await expect(f.run(spec)).rejects.toThrow('Renderer stopped');
+	expect(f.enqueue.mock.calls.map(([req]) => req)).toEqual([render]);
 });
 
 test('skeleton Loop checks a custom start first without repeating the start pose at the end', async () => {

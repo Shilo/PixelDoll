@@ -1504,8 +1504,8 @@
 		"previewDirection": "Pratinjau: {direction}",
 		"noDirections": "Tidak ada arah yang dipilih",
 		"previewDirectionLabel": "Arah pratinjau",
-		"setupNext": "Siapkan rig pose setelah ini (disarankan)",
-		"setupNextHint": "Impor gratis. Biaya generasi PixelLab untuk menyiapkan rig ditampilkan sebelum Anda mulai.",
+		"setupNext": "Tinjau penyiapan rig setelah impor",
+		"setupNextHint": "Anda bisa langsung mengenakan perlengkapan, melihat pratinjau, mengekspor, atau membuat animasi. Anda dapat meninjau penyiapan rig nanti dari menu karakter.",
 		"saving": "Menyimpan salinan lokal Anda…",
 		"preparing": "Menyiapkan karakter Anda…",
 		"note": "Gratis · Menyimpan salinan lokal baru",
@@ -1515,7 +1515,7 @@
 		"untitledState": "Varian tanpa nama",
 		"warning": {
 			"noRoom": "Ruang untuk animasi tidak ditambahkan karena karakter ini memiliki terlalu banyak piksel gambar. Gunakan Sesuaikan frame setelah mengimpor untuk menambahkannya.",
-			"fixedBase": "Siapkan rig pose untuk menyesuaikan item dan menambahkan gerakan baru.",
+			"fixedBase": "Siapkan rig pose untuk menyesuaikan perlengkapan. Gerakan dan status dapat dibuat sebelum penyiapan.",
 			"frameCounts": "Jumlah frame “{move}” berbeda di setiap arah. Setiap arah diimpor sebagai animasi terpisah agar semua frame asli dan durasi tiap arah tetap utuh.",
 			"skippedMove": "“{move}” tidak disertakan: frame animasinya tidak bisa dibaca. Ekspor lagi dengan frame bernomor satu per satu.",
 			"skippedDirection": "“{move}” yang menghadap {direction} tidak disertakan: frame-nya kosong, hilang, atau tidak berurutan.",
@@ -1969,7 +1969,6 @@
 			"empty": "Tidak ada kolom"
 		},
 		"plan": {
-			"dependent": "Data permintaan belum tersedia sampai hasil sebelumnya siap. Data yang benar-benar dikirim ditampilkan jika tersedia.",
 			"selectedSeed": "Seed baru dipilih saat Anda menjalankan tindakan ini.",
 			"knownSelectedSeed": "Hanya kolom yang sudah diketahui. {seed}",
 			"proPrice": "Pro tidak memberikan penawaran harga: sekitar {range} generasi pada {size} px, diperkirakan dari tagihan {firstGens} generasi pada {firstSize} px dan {secondGens} generasi pada {secondSize} px.",
@@ -1986,10 +1985,6 @@
 			"downloadZip": "Unduh ZIP karakter",
 			"downloadZipNote": "Memerlukan UUID karakter yang valid atau tautan pembuat karakter PixelLab. Unduhan publik tanpa token akun dan tanpa generasi. ZIP diperiksa dan disimpan secara lokal.",
 			"createBase": "Buat karakter dasar",
-			"registerPadded": "Daftarkan tampilan berdiri dengan ruang tepi tambahan",
-			"registerPaddedNote": "Hanya kolom yang sudah diketahui. {dependent} Menambahkan kedelapan tampilan berdiri asli sebagai reference_image dan direction_images, dengan ruang tepi hingga {frame} px tanpa mengubah skala.",
-			"readSkeletons": "Baca kerangka pose berdiri",
-			"readSkeletonsNote": "ID karakter berasal dari pendaftaran. Menggunakan data cache jika ada. Jika ada sendi pose berdiri yang belum ditemukan, POST /estimate-skeleton ditambahkan dengan biaya 0,1 generasi per gambar berdiri yang belum ada di cache. Animasi diam, berjalan, dan lainnya ditambahkan nanti dari Animasi.",
 			"dressFrozen": {
 				"other": "Kenakan perlengkapan pada frame terkunci · {count} frame"
 			},
@@ -2292,27 +2287,26 @@
 			"moveSkipped": "{move} dilewati: PixelLab tidak menemukan sendi yang valid pada salah satu frame-nya. Buat lagi untuk menganimasikan item padanya."
 		},
 		"title": "Siapkan karakter",
-		"rigSetup": "Penyiapan rig",
 		"currentRigSetup": "Rig saat ini",
 		"ready": "Siap. Anda dapat menambahkan perlengkapan dan animasi yang sesuai dengan karakter ini.",
-		"alreadyRigged": "Karakter ini sudah memiliki rig pose. Jalankan penyiapan lagi hanya untuk menghubungkan tampilan berdirinya ke akun PixelLab lain.",
-		"intro": "Temukan sendi pada frame tubuh yang dikunci, periksa penyelarasan dan warna, lalu hubungkan tampilan berdiri ke akun PixelLab Anda. Gambar, perlengkapan, dan setelan yang sudah ada tetap sejajar.",
+		"alreadyRigged": "Sudah disiapkan. Hubungkan kembali ke akun PixelLab saat ini.",
+		"intro": "Sesuaikan perlengkapan dengan pose dan daftarkan karakter ke PixelLab. Penyiapan opsional untuk gerakan dan status.",
 		"cameraSaved": "Pendaftaran pose memakai rig humanoid dengan sudut kamera {view} yang tersimpan. Pastikan sudutnya cocok dengan gambar sebelum memulai penyiapan.",
 		"cameraDefault": "Pendaftaran pose memakai rig humanoid dengan kamera agak dari atas karena tidak ada sudut kamera yang tersimpan. Pastikan sudutnya cocok dengan gambar sebelum memulai penyiapan.",
 		"previewLabel": "Referensi berdiri untuk penyiapan rig",
+		"standingHelp": "Pose netral untuk menyesuaikan perlengkapan.",
+		"reconnect": "Hubungkan kembali ke PixelLab",
 		"standingReference": "Referensi berdiri",
-		"chooseAutomatically": "Pilih secara otomatis",
-		"fixedRest": "Tampilan berdiri tersimpan dipertahankan agar keyframe perlengkapan yang ada tetap sejajar.",
+		"changeStanding": "Pilih pose berdiri lain",
 		"chooseRest": "Gunakan pose berdiri yang jelas dari setiap arah. Frame pertama menjadi referensi.",
 		"appearance": "Penampilan saat ini",
 		"appearancePlaceholder": "Deskripsikan tubuh, rambut, warna, dan pakaian yang sudah ada pada gambar ini",
-		"appearanceHelp": "Deskripsi ini memandu animasi baru. Sertakan rambut dan pakaian yang sudah ada karena penyiapan tidak bisa memisahkannya dari tubuh dasar.",
+		"appearanceHelp": "Jelaskan rambut, pakaian, dan detail yang sudah digambar.",
 		"appearanceSaveHelp": "Deskripsi ini memandu animasi baru. Sertakan rambut dan pakaian yang sudah ada. Menyimpan perubahan gratis.",
 		"saveDescription": "Simpan deskripsi",
 		"descriptionSaved": "Deskripsi disimpan. Animasi baru akan memakainya.",
-		"estimate": "{frames} frame tubuh unik · perkiraan {gens} generasi. Termasuk {connection} generasi untuk menghubungkan akun. Pengukuran tersimpan yang cocok dipakai ulang.",
+		"estimate": "Pemeriksaan sendi sebelum pendaftaran · {frames}",
 		"willSkip": "{moves} akan dilewati: masing-masing punya frame kosong, jadi tidak ada biaya untuknya. Perbaiki frame itu atau buat gerakannya lagi untuk menganimasikan item padanya.",
-		"reconnectEstimate": "Menghubungkan ulang mempertahankan semua pose, kecocokan item, dan frame apa adanya. Perkiraan {gens} generasi untuk koneksi akun.",
 		"busyElsewhere": "Selesaikan operasi karakter lain sebelum memulai penyiapan.",
 		"resumeRigSetup": "Lanjutkan penyiapan rig",
 		"dismiss": "Singkirkan penyiapan",
@@ -2331,7 +2325,10 @@
 			"bodyChanged": "Tubuh berubah sejak penyiapan dimulai. Mulai ulang penyiapan untuk frame saat ini.",
 			"looksRequired": "Deskripsikan dulu penampilan karakter saat ini.",
 			"noFrames": "Tidak ada frame tubuh untuk penyiapan rig. Gambar yang ada tidak berubah.",
-			"jointsMissing": "PixelLab tidak dapat menemukan ke-18 sendi yang valid pada salah satu frame berdiri. Gambar yang ada tidak berubah. Gambar ulang frame itu di Perbaiki frame atau pilih tampilan berdiri yang lebih jelas, lalu lanjutkan penyiapan.",
+			"priceChanged": "Harga berubah. Tinjau perkiraan baru sebelum melanjutkan.",
+			"jointsMissing": "PixelLab tidak menemukan sendi pada tampilan berdiri.",
+			"checkStopped": "Pemeriksaan sendi terhenti di PixelLab. Tinjau di Aktivitas sebelum mencoba penyiapan lagi.",
+			"importStanding": "Impor tampilan berdiri yang lebih jelas, lalu coba lagi.",
 			"noCharacterId": "PixelLab tidak mengembalikan ID karakter terkelola. Gambar yang ada tidak berubah.",
 			"referenceChanged": "Referensi berdiri berubah selama penyiapan.",
 			"characterChanged": "Karakter berubah selama penyiapan. Pekerjaan karakter saat ini tetap disimpan.",
@@ -2339,8 +2336,9 @@
 			"humanoidOnly": "Penyiapan rig saat ini hanya mendukung karakter humanoid. Karakter ini memakai templat tubuh lain.",
 			"singleBaseLayer": "Penyiapan rig memerlukan satu lapisan tubuh dasar yang tetap.",
 			"chooseReference": "Pilih animasi referensi berdiri.",
+			"noStandingArtwork": "Tidak ada pose berdiri dengan semua tampilan yang diperlukan. Impor tampilan berdiri atau perbaiki bingkai yang hilang.",
 			"noStandingReference": "{move} tidak memiliki tampilan berdiri untuk setiap arah. Pilih animasi dengan semua tampilan.",
-			"needsStandingViews": "Penyiapan rig memerlukan tampilan berdiri asli yang tersimpan atau keempat arah utama. Impor rotasi yang hilang terlebih dahulu.",
+			"needsStandingViews": "Penyiapan rig memerlukan keempat arah utama. Impor tampilan yang hilang ({directions}) terlebih dahulu. Anda masih dapat membuat gerakan dan status.",
 			"emptyBodyFrame": "{move} punya bingkai tubuh kosong. Perbaiki gerakan itu atau pindahkan ke tempat sampah, lalu siapkan lagi."
 		},
 		"newRegistration": "Daftarkan ulang"
@@ -2352,7 +2350,6 @@
 			"creationIdentityBelongsAnother": "Identitas pembuatan ini milik karakter tersimpan lain. Mulai karakter baru untuk menyimpan keduanya.",
 			"creationAttemptSavedFingerprint": "Percobaan pembuatan ini tidak memiliki sidik data tersimpan.",
 			"creationAttemptInvalidProject": "Identitas proyek pada percobaan pembuatan ini tidak valid. Mulai karakter baru.",
-			"pixellabDidReturnCharacter": "PixelLab tidak mengembalikan ID karakter",
 			"reviewedJointCheckHashes": "Hash pemeriksaan sendi yang ditinjau tidak valid. Tinjau ulang frame tubuh dan biayanya.",
 			"jointCheckRecoveryIntent": "Instruksi pemulihan pemeriksaan sendi tidak valid.",
 			"bodyColorRepairIntent": "Instruksi perbaikan warna tubuh tidak valid.",
@@ -2379,7 +2376,7 @@
 			"moveItemMissingStored": "Data sendi tersimpan atau referensi berdiri untuk animasi atau item ini tidak lengkap. Siapkan posenya sebelum membuat perlengkapan. Tidak ada generasi yang diminta.",
 			"moveKeptUnposed": "{move} {direction} disimpan tanpa pose. Buat ulang tampilan itu sebelum memasang perlengkapan di sana. Tidak ada generasi yang diminta.",
 			"freeChoiceCacheMissing": "Hasil yang dipakai ulang oleh pilihan gratis ini sudah tidak tersimpan, jadi tidak ada yang diminta. Tinjau gerakannya lagi.",
-			"setUpRigFirst": "Siapkan rig pose karakter ini sebelum menambahkan animasi.",
+			"setUpRigFirst": "Siapkan karakter ini sebelum menyesuaikan perlengkapan dengan animasinya.",
 			"newMoveNeedsEvery": "Animasi baru memerlukan semua arah yang digambar tersendiri.",
 			"partialRepairMustKeep": "Perbaikan sebagian harus mempertahankan jumlah frame yang ada.",
 			"selectedEquipmentLongerStanding": "Perlengkapan yang dipilih tidak lagi memiliki desain pose berdiri untuk semua arah pilihan. Tinjau pilihan perlengkapan sebelum mencoba lagi. Tidak ada generasi yang diminta.",
@@ -2455,7 +2452,6 @@
 		},
 		"steps": {
 			"draw": "Menggambar karakter Anda",
-			"rest": "Menyiapkan kerangka",
 			"save": "Memeriksa dan menyimpan"
 		},
 		"moveSteps": {
@@ -2628,10 +2624,11 @@
 			"feature": "Pembuatan karakter",
 			"saved": "Tersimpan di perangkat ini.",
 			"startDressing": "Mulai mendandani",
+			"openCharacter": "Buka karakter",
 			"retryLabel": "Buat ulang karakter",
 			"editSetup": "Ubah pengaturan…",
 			"estimated": "Perkiraan {gens}",
-			"costTitle": "Membuat tampilan berdiri dari semua arah. Tambahkan animasi diam, berjalan, dan lainnya setelah itu. Sendi pose berdiri yang tidak ditemukan mungkin menambah sedikit biaya",
+			"costTitle": "Menggambar tampilan berdiri.",
 			"create": "Buat karakter",
 			"createAnyway": "Tetap buat",
 			"describeFirst": "Jelaskan karakter Anda dulu"
@@ -2676,7 +2673,7 @@
 		"changeLoopWarning": "Ini mengganti frame akhir khusus animasi ini dengan pengaturan otomatis.",
 		"changeLoopAccept": "Ubah pengulangan",
 		"makeRoom": "Beri ruang",
-		"frameRoom": "Animasi ini bisa melewati frame {frame} px: karakter hanya punya {below} px di bawah kakinya. Beri ruang secara gratis dulu, atau tetap buat animasinya.",
+		"frameRoom": "Gerakan ini mungkin keluar dari bingkai {frame} px. Tersisa {below} px di bawah pose awal.",
 		"skeleton": {
 			"title": "Tinjau Skeleton V3",
 			"hint": "Skeleton V3 adalah opsi lain. Pemeriksaan kualitas masih bisa gagal.",
@@ -2713,6 +2710,7 @@
 		},
 		"thatCharacter": "karakter tersebut",
 		"retryLabel": "Buat ulang animasi",
+		"changeStart": "Ubah awal atau model",
 		"newSetup": "Animasi baru…",
 		"useSaved": "Gunakan frame tersimpan",
 		"retryChecks": "Ulangi pemeriksaan sendi",
@@ -2762,7 +2760,8 @@
 			"kept": "Tampilan tubuh sebelumnya dipertahankan jika ada pemeriksaan yang masih gagal."
 		},
 		"demo": "Animasi ditambahkan ke karakter Anda sendiri.",
-		"needsSetup": "Siapkan rig pose karakter ini untuk menambahkan animasi. Gambar dan lapisan yang sudah ada tetap sejajar.",
+		"startingJointChecks": "Termasuk hingga {gens} gens untuk sendi pose awal.",
+		"squareFrame": "Pembuatan animasi memerlukan frame persegi.",
 		"redraw": "Gambar ulang {move}",
 		"itemsTitle": "Menambahkan item ke {move}",
 		"describeReplacement": "Deskripsikan penggantinya",
@@ -2846,7 +2845,7 @@
 	"itemRoute": {
 		"errors": {
 			"noStandingMove": "Tidak ditemukan animasi pose berdiri yang lengkap. Impor tampilan berdiri atau siapkan karakter dengan referensi berdiri satu frame sebelum membuat item. Tidak ada generasi yang diminta.",
-			"skeletonUnavailable": "Pengaturan pose dengan kerangka tidak tersedia untuk item ini pada karakter ini. Pilih Otomatis.",
+			"skeletonUnavailable": "Item ini tidak dapat dipasang dengan kerangka pada karakter ini. Pilih Edit langsung.",
 			"repairGridBounds": "Kisi perbaikan ini harus muat dalam batas kanvas 32–512 px PixelLab. Pilih animasi yang lebih pendek.",
 			"automaticRepairUnavailable": "Perbaikan perlengkapan otomatis tidak tersedia. {reason} Gambar yang ada tetap disimpan dan perlu ditinjau secara manual.",
 			"redrawTooLarge": "Arah ini terlalu besar untuk digambar ulang dalam satu permintaan. Pilih Perbaiki item.",
@@ -2881,6 +2880,11 @@
 		}
 	},
 	"newItem": {
+		"drawing": "Metode pemasangan",
+		"direct": "Edit langsung",
+		"skeleton": "Pasang dengan kerangka",
+		"jointChecks": "Termasuk {gens} gens untuk mencari sendi yang belum tersedia.",
+		"jointsUnavailable": "Sendi pose berdiri tidak ditemukan. Pilih Edit langsung.",
 		"footNote": "Sekitar {minutes} menit. Anda bisa terus bekerja.",
 		"makeLabel": "Buat item",
 		"make": "Buat",
@@ -2888,7 +2892,6 @@
 		"demo": "Item digambar untuk karakter Anda sendiri. Buat karakter baru atau buat salinan tubuh demo yang bisa diedit untuk menambahkan item.",
 		"copyDemo": "Salin tubuh demo",
 		"feature": "Pembuatan perlengkapan",
-		"needsSetup": "Siapkan karakter ini agar bisa memakai perlengkapan yang mengikuti pose kerangka, senjata berukuran besar, dan animasi baru.",
 		"poseIssues": "Beberapa sendi yang diukur terlihat tidak biasa. Item akan mengikutinya, jadi periksa frame ini setelah item dibuat:",
 		"standingFirst": "Buat dulu desain pose berdiri. Setelah hasilnya sesuai, buat item ini untuk tiap animasi dari detailnya.",
 		"where": "Dipasang di mana?",
@@ -2922,7 +2925,6 @@
 			"ash": "abu-abu",
 			"ink": "hitam tinta"
 		},
-		"routeLabel": "manekin warna kunci + keyframe berpose kerangka / edit-animation-v2",
 		"referenceHint": "Tampilkan item saja."
 	},
 	"workspaceCopy": {
@@ -2976,6 +2978,7 @@
 		"titleOf": "Salinan {name} yang diedit"
 	},
 	"stateGeneration": {
+		"ridingJointChecks": "Termasuk {gens} gens untuk pemeriksaan sendi pada {directions}.",
 		"continueIntro": "Anda dapat menyelesaikan tampilan yang belum pernah dikirim. Tampilan yang sudah selesai akan disimpan.",
 		"continueAccount": "Hubungkan kembali dengan kunci PixelLab awal untuk melanjutkan status ini.",
 		"continueViews": "Tampilan yang disimpan: {kept}. Tampilan yang akan dibuat: {remaining}.",
@@ -3287,12 +3290,10 @@
 	},
 	"createReview": {
 		"resume": "Lanjutkan dengan hasil berbayar",
-		"register": "Daftarkan ulang tampilan yang digambar",
-		"registerDetail": "Mempertahankan gambar berbayar dan membeli satu pendaftaran baru untuk tampilan yang sama.",
 		"lift": "Naikkan agar muat",
-		"liftDetail": "Mempertahankan gambar berbayar, menaikkan setiap tampilan {px} px dalam frame {size} px dan membeli satu pendaftaran baru untuk tampilan yang sama.",
+		"liftDetail": "Mengangkat semua tampilan {px} px di dalam bingkai {size} px.",
 		"largerFrame": "Gunakan frame {size} px",
-		"largerFrameDetail": "Mempertahankan gambar berbayar, menempatkan tampilan yang sama dalam frame {size} px dan membeli satu pendaftaran baru. Animasi dan item yang dibuat nanti dalam frame yang lebih besar bisa lebih mahal."
+		"largerFrameDetail": "Menempatkan gambar yang sama dalam bingkai {size} px. Gerakan dan item berikutnya mungkin lebih mahal."
 	},
 	"adjustFrame": {
 		"title": "Sesuaikan frame",
@@ -3383,7 +3384,8 @@
 		},
 		"details": "Detail",
 		"breakdownNote": "Setiap bagian di bawah menunjukkan harga penuhnya dari awal, termasuk percobaan ulang. Total di atas adalah yang sudah dipakai ditambah sisanya, jadi jumlah bagian bisa lebih besar.",
-		"setup": "Penyiapan karakter",
+		"setup": "Gambar karakter",
+		"setupRecorded": "Biaya penyiapan tercatat",
 		"setupNote": "Frame {frame} px · {drawn} tampilan digambar",
 		"moveCount": {
 			"other": "{n} animasi"

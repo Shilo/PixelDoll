@@ -269,6 +269,7 @@ function canonical(record: StoredProject & { dress?: unknown }) {
 		id: _id,
 		savedAt: _savedAt,
 		creationSpec: _creationSpec,
+		setupReceipt: _setupReceipt,
 		moveRecovery: _moveRecovery,
 		stateGenerations: _stateGenerations,
 		appearanceEdits: _appearanceEdits,
@@ -473,6 +474,7 @@ export async function restoreCharacters(
 					const renamed = renamedCopies.get(from);
 					if (renamed) record.manifest.name = renamed.name;
 					delete record.creationSpec;
+					delete record.setupReceipt;
 					delete record.moveRecovery;
 					out.records.set(id, {
 						...record,

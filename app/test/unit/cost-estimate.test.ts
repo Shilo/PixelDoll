@@ -24,7 +24,7 @@ import {
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { borrowedFrom } from '../../src/studio/itemGeneration.ts';
 import { poseCallGens, poseGensFor } from '../../src/lib/rig/clips.ts';
-import { padOf, planAnchoredMove, planGens, planItem } from '../../src/lib/items/items.ts';
+import { planAnchoredMove, planGens } from '../../src/lib/items/items.ts';
 import { DEFAULT_MOVE, type DirectionName, type RigDirection } from '../../src/lib/rig/rig.ts';
 import type { Item, Manifest, Provenance, Sha256 } from '../../src/lib/store/manifest.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
@@ -217,7 +217,7 @@ describe('cost estimate', () => {
 		};
 		const r = characterCost(c, inputs);
 		expect(r.setup.gens).toBeCloseTo(estimate({ directions: EIGHT, size: 64 }).maxGens);
-		expect(r.setup.gens).toBeCloseTo(2.75);
+		expect(r.setup.gens).toBeCloseTo(2);
 		expect(r.moves.gens).toBeCloseTo(
 			names.reduce(
 				(n, id) =>
@@ -235,11 +235,11 @@ describe('cost estimate', () => {
 		expect(r.moves.gens).toBeCloseTo(114);
 		expect(r.item(0).gens).toBeCloseTo(10 + 6 * 5 * 3);
 		expect(r.item(8).gens).toBeCloseTo(20 + 3 * 5 * 3);
-		expect(r.total).toBeCloseTo(1046.75);
+		expect(r.total).toBeCloseTo(1046);
 		// Two extra attempts on every paid step.
-		expect(characterCost(c, { ...inputs, retries: 2 }).total).toBeCloseTo(3140.25);
-		expect(usdOf(3140.25, planRate(2))).toBeCloseTo(15.0732);
-		expect(usdOf(3140.25, planRate(2), 'low')).toBeCloseTo(13.8171);
+		expect(characterCost(c, { ...inputs, retries: 2 }).total).toBeCloseTo(3138);
+		expect(usdOf(3138, planRate(2))).toBeCloseTo(15.0624);
+		expect(usdOf(3138, planRate(2), 'low')).toBeCloseTo(13.8072);
 	});
 
 	test('re-prices a saved template move as its template and a saved authored move as authored', () => {
@@ -277,7 +277,7 @@ describe('cost estimate', () => {
 			addedMoves(c).suggested.find((spec) => spec.action === 'walk')!;
 		expect(moveTemplate(walk(draw))?.template).toBe('walking-8-frames');
 		// An imported character may not be registered with PixelLab, so it is planned on the standalone route.
-		const imported = { ...draw, setup: { kind: 'import' as const } };
+		const imported = { ...draw, setup: { kind: 'import' as const, gens: 0 } };
 		expect(moveTemplate(walk(imported))).toBeUndefined();
 	});
 
@@ -347,13 +347,24 @@ describe('cost estimate', () => {
 		expect(characterCost(of(wide), firstPass(seedInputs(of(wide)))).items.gens).toBeCloseTo(25);
 	});
 
-	test('prices imported setup as registration plus one joint check per distinct standing view', () => {
-		const m = manifest({ cell: 92, directions: FOUR, base: [call('/estimate-skeleton', 0.1)] });
+	test('reports recorded import setup spend without projecting optional setup or changing history when facings change', () => {
+		const unmeasured = of(manifest({ cell: 92, directions: FOUR, base: [] }));
+		expect(unmeasured.setup).toEqual({ kind: 'import', gens: 0 });
+		expect(characterCost(unmeasured, firstPass(seedInputs(unmeasured))).setup.gens).toBe(0);
+		const m = manifest({
+			cell: 92,
+			directions: FOUR,
+			base: [
+				call('/estimate-skeleton', 0.1),
+				call('/create-character-v3', 0.25, { params: { direction_images: {} } })
+			]
+		});
 		const c = of(m);
 		const r = characterCost(c, firstPass(seedInputs(c)));
-		expect(r.setup.gens).toBeCloseTo(0.65);
+		expect(c.setup).toEqual({ kind: 'import', gens: 0.35 });
+		expect(r.setup.gens).toBe(0);
 		expect(r.toGo).toBe(0);
-		// Four directions mirror one: three drawn views.
+		// The estimate's planning controls do not add optional setup.
 		expect(
 			characterCost(c, {
 				...firstPass(seedInputs(c)),
@@ -364,7 +375,7 @@ describe('cost estimate', () => {
 					{ id: 'west', mirrorOf: 'east' }
 				]
 			}).setup.gens
-		).toBeCloseTo(0.55);
+		).toBe(0);
 	});
 
 	test('prices redraws from a named standing clip or a registered rest design', () => {
@@ -662,41 +673,20 @@ describe('cost estimate', () => {
 		}
 	});
 
-	test('the demo with an added Idle: setup, then a remade design fitted to every move', () => {
+	test('the demo budgets Idle starting checks and fitting without adding full setup', () => {
 		const m = demoFixture();
 		const c = characterOf('fixture:s2', m, defaults);
 		const r = characterCost(c, { ...seedInputs(c), moves: 3, retries: 0 });
 		expect(r.move(2)).toMatchObject({ id: 'idle', frames: 8, added: true });
-		// The demo has no standing joints, so a new move starts with rig setup (setupPlan): registration plus one joint
-		// check per distinct body frame in the three drawn views, 8 walk and 6 cross-punch frames each.
-		expect(r.setup.toGo).toBeCloseTo(0.25 + 0.1 * (3 * 8 + 3 * 6));
-		// Idle: an authored Skeleton V3 render (3) plus eight joint checks, in three views.
-		expect(r.moves.toGo).toBeCloseTo(3 * (poseCallGens(8) + 8 * 0.1));
-		for (let i = 0; i < c.items.length; i++) {
-			const item = c.items[i];
-			const slot = m.slots.find((s) => s.id === item.item.slot)!;
-			// The Studio's new-item planner: one dress call for three views at 64 px, or at 96 px for the held sword.
-			const pad = padOf(slot, 'skel', m.rig.cell);
-			const plan = planItem(
-				{
-					...m.rig,
-					rest: Object.fromEntries(
-						['south', 'east', 'north'].map((d) => [d, { image: hash(1), keypoints: joints() }])
-					)
-				},
-				{
-					anims: ['walk'],
-					dirs: ['south', 'east', 'north'],
-					method: 'skel',
-					key: 'green',
-					slot: slot.id,
-					slotConfig: slot
-				}
-			).filter((call) => call.kind === 'dress');
-			expect(planGens(plan, { w: 64 + 2 * pad, h: 64 + 2 * pad })).toBe(10);
-			// Then posed on each of the three moves in each view: 8, 6 and 8 frames are one 3-gen call.
-			expect(r.item(i)).toMatchObject({ remake: true, toGo: 10 + 3 * 3 * 3 });
-		}
+		expect(r.setup.toGo).toBe(0);
+		// Idle: an authored Skeleton V3 render plus eight output joint checks and one starting check per drawn view.
+		expect(r.moves.toGo).toBeCloseTo(3 * (poseCallGens(8) + 9 * 0.1));
+		// Worn gear uses anchored changes, while the held sword prices the checks on its saved target frames.
+		for (let i = 0; i < c.items.length; i++)
+			expect(r.item(i)).toMatchObject({
+				remake: true,
+				toGo: c.items[i].item.slot === 'main_hand' ? 104.2 : 100
+			});
 	});
 
 	test('a demo copy keeps its free baseline after paid work', () => {
@@ -788,7 +778,8 @@ describe('cost estimate', () => {
 		expect(characterCost(c, firstPass(seedInputs(c))).item(0).toGo).toBe(0);
 		const unmirrored = { ...firstPass(seedInputs(c)), directions: FOUR };
 		// West is now drawn: its body and its coat fit are new work, though east's frames would mirror into it.
-		expect(characterCost(c, unmirrored).item(0).toGo).toBeCloseTo(poseGensFor(8));
+		// The quote uses anchored fitting for West until a drawn standing pose with joints exists there.
+		expect(characterCost(c, unmirrored).item(0).toGo).toBeCloseTo(10);
 	});
 
 	test('added States keep a saved managed route', () => {

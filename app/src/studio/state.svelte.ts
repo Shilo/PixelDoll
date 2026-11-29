@@ -111,9 +111,10 @@ import { CURRENT_FORMAT } from '../lib/store/manifest.ts';
 import type { ItemPaletteRepairPlan, Draft, ItemResult, RepairReview } from '../lib/items/run.ts';
 import { loadDrafts } from '../lib/items/drafts.ts';
 import { insertSlotInLadder } from '../lib/items/slots.ts';
-import { app } from '../lib/app.svelte.ts';
+import { app, getKeyRevision, refreshBalance } from '../lib/app.svelte.ts';
 import { localizedPlanRestriction, requestTier, tierDecision } from '../lib/pixellab/plans.ts';
 import type { NewItemInput } from './itemRoute.ts';
+import type { ItemJointQuote } from './itemJointFit.ts';
 import { localizedAutomaticRepairError } from '../lib/items/items.ts';
 import type { Key } from '../lib/image/chroma.ts';
 import type {
@@ -206,9 +207,11 @@ import {
 	frameFacts,
 	makeRoom,
 	reframeCharacter,
+	standingRoom,
 	type FrameChange
 } from '../lib/rig/reframe.ts';
 import { forgetRidingPose, syncRiderPose } from './experience/riderPose.ts';
+import { moveLooks } from './appearanceDescription.ts';
 import { forgetLiveChoices } from './experience/liveViews.ts';
 import { clearDebugLog, recordDebug } from '../lib/debug/log.ts';
 
@@ -392,9 +395,10 @@ export const ui = $state({
 	},
 	set sheet(next: SheetId) {
 		if (
-			(panel === 'create' || panel === 'moveReview' || panel === 'itemGeneration') &&
-			next !== 'activity' &&
-			afterTakeOver
+			afterTakeOver &&
+			((handoffPanel && handoffPanel === panel && next !== panel) ||
+				((panel === 'create' || panel === 'moveReview' || panel === 'itemGeneration') &&
+					next !== 'activity'))
 		)
 			cancelWaitingForTab();
 		if (panel === 'move' && next !== 'move') ui.moveFormOpen = false;
@@ -469,6 +473,7 @@ let afterConnect: {
 	purchase?: ConnectionPurchase;
 } | null = null;
 let afterTakeOver: (() => void) | null = null;
+let handoffPanel: SheetId = null;
 let waitingNotice: ReturnType<typeof setTimeout> | undefined;
 /** How long a click waits for an idle tab to hand over the jobs before Activity explains the wait: a handoff takes well
  *  under a second, so most clicks simply continue. */
@@ -753,19 +758,32 @@ export function toast(
 /** Only the queue-leader tab drives generations. A spending action `waits` and runs once this tab takes over the jobs and
  *  has resumed the old leader's work: an idle leader tab hands them over at once, so the click just continues. Activity
  *  opens (above any open native modal) only when the other tab keeps them, to explain the wait; leaving it cancels. */
-const follower = (waits?: () => void) => {
+const follower = (
+	waits?: () => void,
+	onWait = () => {
+		ui.sheet = 'activity';
+	}
+) => {
 	if (queue.role !== 'follower') return false;
 	clearTimeout(waitingNotice);
+	handoffPanel = null;
 	afterTakeOver = waits ?? null;
 	ui.waitingForTab = !!waits;
 	queue.requestHandoff(!!waits);
 	if (!waits) ui.sheet = 'activity';
 	else
 		waitingNotice = setTimeout(() => {
-			if (afterTakeOver === waits) ui.sheet = 'activity';
+			if (afterTakeOver === waits) onWait();
 		}, HANDOFF_GRACE_MS);
 	return true;
 };
+export function withStateHandoff(run: () => void) {
+	if (follower(run, () => toast(message('activity.waitingTitle'), { report: false }))) {
+		handoffPanel = ui.sheet;
+		return;
+	}
+	run();
+}
 /** Run the waiting click: only in the lead, after takeOver resumed the stored create, move and setup (so it queues behind
  *  them instead of overwriting them). */
 function runWaiting() {
@@ -777,6 +795,7 @@ function runWaiting() {
 export function cancelWaitingForTab() {
 	clearTimeout(waitingNotice);
 	afterTakeOver = null;
+	handoffPanel = null;
 	ui.waitingForTab = false;
 	queue.requestHandoff(false);
 }
@@ -2020,10 +2039,18 @@ export async function adjustCharacter(
 	);
 }
 /** Make room for moves (lib/rig/reframe.ts makeRoom) and save it like Adjust frame; says why when nothing can or need change. */
-export async function makeRoomFor(id: string): Promise<void> {
+export async function makeRoomFor(id: string, starts: Sha256[] = []): Promise<void> {
 	await flushSave();
 	const { rec, project } = await loadProject(id);
-	const plan = makeRoom(await frameFacts(rec, project.images, readStoredImage));
+	const facts = await frameFacts(rec, project.images, readStoredImage);
+	if (starts.length) {
+		const views = starts.flatMap((hash) => {
+			const image = project.images.get(hash);
+			return image ? [image] : [];
+		});
+		facts.room = standingRoom(views, facts.size) ?? facts.room;
+	}
+	const plan = makeRoom(facts);
 	if (plan.limit)
 		throw new LocalizedError(
 			`Even a ${plan.size} px frame cannot give this character room for moves.`,
@@ -2095,6 +2122,20 @@ export async function importMoves(
 function generationSettled() {
 	return !afterConnect && activeGenerationSettled();
 }
+let paidStates = $state(0);
+export async function withPaidStateOwnership<T>(run: () => Promise<T>): Promise<T> {
+	if (queue.role === 'follower')
+		throw new LocalizedError(
+			'The source or quote changed. Check the cost again before generating.',
+			'stateGeneration.changed'
+		);
+	paidStates++;
+	try {
+		return await run();
+	} finally {
+		paidStates--;
+	}
+}
 function activeGenerationSettled() {
 	return (
 		!gens.some((g) => g.phase === 'running') &&
@@ -2106,6 +2147,7 @@ function activeGenerationSettled() {
 		!setupRunning &&
 		!takeOverRunning &&
 		!itemStarting &&
+		!paidStates &&
 		!runningGens.size
 	);
 }
@@ -3339,11 +3381,16 @@ async function withItemStep<T>(
 export async function replaceFrames(prepared: PreparedFrames, name: string) {
 	const request = openRequest,
 		{ projectId, plan } = prepared;
+	assertSetupIdle(projectId);
 	const { step } = await withItemStep(
 		projectId,
 		plan.itemId,
 		message('fixFrames.title'),
-		async (beforeWrite) => (await framesModule()).saveFrames(prepared, beforeWrite)
+		async (beforeWrite) => {
+			const frames = await framesModule();
+			assertSetupIdle(projectId);
+			return frames.saveFrames(prepared, beforeWrite);
+		}
 	);
 	await refreshSaved(projectId, request);
 	if (step)
@@ -3393,6 +3440,7 @@ export async function restoreFrames(projectId: string, itemId: string) {
 	const request = openRequest;
 	try {
 		await flushSave();
+		assertSetupIdle(projectId);
 		const { result: count, step } = await withItemStep(
 			projectId,
 			itemId,
@@ -4459,10 +4507,12 @@ interface ItemAttemptConsent {
 	projectId: string;
 	gens: number;
 	rig?: string;
+	keyRevision?: number;
+	joints?: ItemJointQuote;
 	replaces?: { id: string; reviewed: string };
 }
 export async function startItem(input: NewItemInput, consent?: ItemAttemptConsent) {
-	if (hmrReloading) return;
+	if (hmrReloading) return false;
 	if (relocating) {
 		const request = openRequest;
 		await saving;
@@ -4471,7 +4521,7 @@ export async function startItem(input: NewItemInput, consent?: ItemAttemptConsen
 				tone: 'warning',
 				report: false
 			});
-			return;
+			return false;
 		}
 	}
 	itemStarting++; // counted from the click, before the draft exists, so this tab keeps the jobs meanwhile
@@ -4491,7 +4541,7 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 			error: e,
 			tone: 'danger'
 		});
-		return;
+		return false;
 	}
 	// A hidden category is shown before its first attempt, and a new custom category is saved before generation reads it.
 	if (doc.id === projectId) {
@@ -4499,12 +4549,13 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 		if (shown) toast(shown);
 	}
 	await flushSave();
-	const ctx = await loadProject(projectId),
-		route = await itemFlow();
+	let ctx = await loadProject(projectId);
+	const route = await itemFlow();
 	// Taking over another tab rehydrates drafts. Match reviewed content, not the old in-memory object.
 	const replaced = consent?.replaces && gens.find((g) => g.draft.spec.id === consent.replaces!.id);
 	if (
 		doc.id !== projectId ||
+		(consent?.keyRevision !== undefined && consent.keyRevision !== getKeyRevision()) ||
 		(consent?.rig && JSON.stringify(ctx.rec.manifest.rig) !== consent.rig) ||
 		(consent?.replaces &&
 			(!replaced ||
@@ -4519,17 +4570,35 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 			tone: 'warning',
 			report: false
 		});
-		return;
+		return false;
 	}
 	const plan = route.plan(ctx.rec.manifest.rig, ctx, input);
-	if (consent && (!Number.isFinite(consent.gens) || plan.gens !== consent.gens)) {
+	if (
+		consent &&
+		(!Number.isFinite(consent.gens) ||
+			+(plan.gens + (consent.joints?.generations ?? 0)).toFixed(2) !== consent.gens)
+	) {
 		toast(message('state.theAttemptPriceChangedReviewTheCurrent'), {
 			tone: 'warning',
 			report: false
 		});
-		return;
+		return false;
 	}
-	if (!allowsTier(plan.minimumTier)) return;
+	if (!allowsTier(plan.minimumTier)) return false;
+	if (plan.jointViews.length) {
+		if (!consent?.joints)
+			throw new LocalizedError(
+				'The source or quote changed. Check the cost again before generating.',
+				'stateGeneration.changed'
+			);
+		ctx = await fitItemStanding(ctx, input, plan, consent.joints, consent.keyRevision);
+		const fitted = route.plan(ctx.rec.manifest.rig, ctx, input);
+		if (fitted.jointViews.length || fitted.gens !== plan.gens || fitted.method !== plan.method)
+			throw new LocalizedError(
+				'The source or quote changed. Check the cost again before generating.',
+				'stateGeneration.changed'
+			);
+	}
 	const taken = gens.map((g) => g.draft.spec.id); // read and claimed with no await between: concurrent starts get distinct ids
 	// The runner and the list must share a proxy so mutations persist and identity checks recognize this draft.
 	const g = $state<Gen>({
@@ -4564,6 +4633,128 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 		delete doc.drafts[replaced.draft.spec.slot];
 	void runGen(g, ctx, true);
 	return g.draft.spec.id;
+}
+
+async function fitItemStanding(
+	ctx: Awaited<ReturnType<typeof loadProject>>,
+	input: NewItemInput,
+	plan: ReturnType<Awaited<ReturnType<typeof itemFlow>>['plan']>,
+	quote: ItemJointQuote,
+	approvedRevision?: number
+) {
+	const projectId = ctx.rec.id;
+	let selection = openRequest;
+	const keyRevision = approvedRevision ?? getKeyRevision();
+	const changed = () =>
+		new LocalizedError(
+			'The source or quote changed. Check the cost again before generating.',
+			'stateGeneration.changed'
+		);
+	const unavailable = () =>
+		new LocalizedError(
+			'The standing joints could not be found. Choose Direct edit to make the item.',
+			'newItem.jointsUnavailable'
+		);
+	const verify = () => {
+		if (
+			doc.id !== projectId ||
+			selection !== openRequest ||
+			!app.key ||
+			app.keyRejected ||
+			keyRevision !== getKeyRevision() ||
+			queue.role === 'follower'
+		)
+			throw changed();
+	};
+	verify();
+	const { applyStandingItemJoints, itemJointImage, measureItemJoints } =
+		await import('./itemJointFit.ts');
+	const { newItemSpec } = await import('./itemRoute.ts');
+	const { itemReferenceFrame } = await import('../lib/items/run.ts');
+	const spec = newItemSpec(ctx, input);
+	const version = (rec: StoredProject) =>
+		stableStringify({
+			rig: rec.manifest.rig,
+			body: rec.manifest.items.find((item) => item.id === rec.manifest.rig.baseItem)?.layers,
+			slot: rec.manifest.slots.find((slot) => slot.id === spec.slot)
+		});
+	const approved = version(ctx.rec);
+	const hashes = plan.jointViews.map(({ hash }) => hash);
+	const base = ctx.rec.manifest.items.find((item) => item.id === ctx.rec.manifest.rig.baseItem);
+	const artwork = new Set(hashes);
+	for (const direction of spec.dirs) {
+		const active = base?.layers[0]?.cells?.[spec.standing!]?.[direction]?.[0];
+		const rest = ctx.rec.manifest.rig.rest?.[direction]?.image;
+		if (!active) throw changed();
+		artwork.add(active);
+		if (rest) artwork.add(rest);
+	}
+	await Promise.all(
+		[...artwork].map(async (hash) => {
+			await itemJointImage(ctx.project, hash);
+			if (!(await db.getBlob(hash.slice(7)))) throw changed();
+		})
+	);
+	if (quote.checks.some(({ status }) => status === 'stopped')) throw unavailable();
+	if (input.reference) {
+		const { w, h } = ctx.rec.manifest.rig.cell;
+		await itemReferenceFrame(input.reference, { w: plan.cell ?? w, h: plan.cell ?? h });
+	}
+	if (quote.generations) {
+		await refreshBalance();
+		verify();
+		if (app.balanceError)
+			throw new LocalizedError(
+				'PixelLab could not confirm the account. Check your connection and try again.',
+				'stateGeneration.connect'
+			);
+		if (!allowsTier(plan.minimumTier)) throw changed();
+	}
+	const current = await db.get<StoredProject>('projects', projectId);
+	verify();
+	if (!current || version(current) !== approved) throw changed();
+	const measured = await measureItemJoints(
+		ctx.project,
+		hashes,
+		quote,
+		`item-fit:${projectId}:${spec.standing}`,
+		verify,
+		undefined,
+		true,
+		{
+			projectId,
+			admit: (record) => {
+				verify();
+				if (!record || version(record) !== approved) throw changed();
+			}
+		}
+	);
+	const fits = plan.jointViews.flatMap((view) => {
+		const joint = measured.get(view.hash);
+		return joint ? [{ ...view, ...joint }] : [];
+	});
+	if (fits.length) {
+		await flushSave();
+		await db.updateCharacter<StoredProject>(
+			projectId,
+			new Map(),
+			(rec) => {
+				verify();
+				if (!rec || version(rec) !== approved) throw changed();
+				rec.savedAt = new Date().toISOString();
+				return applyStandingItemJoints(rec, spec.standing!, fits);
+			},
+			{ keys: [...artwork].map((hash) => hash.slice(7)), missing: changed }
+		);
+		verify();
+		const reloading = openProject(projectId, { quiet: true });
+		selection = openRequest;
+		await reloading;
+	}
+	if (fits.length !== plan.jointViews.length) throw unavailable();
+	const fitted = await loadProject(projectId);
+	verify();
+	return fitted;
 }
 async function runGen(g: Gen, ctx?: Awaited<ReturnType<typeof loadProject>>, announce = false) {
 	const id = g.draft.spec.id;
@@ -5724,6 +5915,14 @@ function storeMove(record = moveRecord) {
  * is retried (the queue continues) or dismissed (the queue is dropped). */
 export async function queueMoves(projectId: string, specs: MoveSpec[]) {
 	if (hmrReloading || !specs.length) return;
+	if (specs.some((spec) => !spec.itemsOnly && spec.appearance === undefined)) {
+		const rec = await db.get<StoredProject>('projects', projectId);
+		if (rec) {
+			specs = specs.map((spec) =>
+				spec.itemsOnly ? spec : { ...spec, appearance: moveLooks(rec, spec) }
+			);
+		}
+	}
 	const added = specs.map((spec) => {
 		const entry = $state<QueuedMove>({ projectId, spec });
 		localQueuedMoves.add(entry);
@@ -5967,6 +6166,13 @@ export async function startMove(projectId: string, spec: MoveSpec, announce = tr
 		warnings: []
 	});
 	try {
+		if (!spec.itemsOnly && spec.approvedStartImages && spec.appearance === undefined) {
+			const rec = await db.get<StoredProject>('projects', projectId);
+			if (rec) {
+				spec.appearance = moveLooks(rec);
+				if (current() && moving.spec) moving.spec.appearance = spec.appearance;
+			}
+		}
 		if (spec.itemReview || spec.reviewedMoveItems) {
 			const { rec } = await loadProject(projectId);
 			if (!(await createFlow()).itemMoveReviewMatches(rec.manifest, spec)) {
@@ -6477,11 +6683,13 @@ let setupRunning = $state(false),
 	setupResumed = false,
 	setupRecovering = false,
 	setupRevision = 0;
-/** A setup (perhaps one resumed from a closed tab) runs here, so another cannot start yet. */
-export const setupBusy = () => setupRunning;
-export async function startSetup(spec: SetupSpec, announce = true) {
+export function assertSetupIdle(projectId: string) {
+	if (settingUp.spec?.projectId === projectId && !settingUp.done && !settingUp.error)
+		throw new LocalizedError('Wait for setup to finish.', 'directionsSheet.waitForGeneration');
+}
+export async function startSetup(spec: SetupSpec, announce = true, retryOf?: SetupSpec) {
 	if (hmrReloading) return;
-	if (setupRunning) {
+	if (setupRunning || (heldSetup() && (!settingUp.error || settingUp.spec !== retryOf))) {
 		toast(message('state.anotherRigSetupIsStillRunningSo'), {
 			tone: 'warning',
 			report: false,
@@ -6521,6 +6729,13 @@ export async function startSetup(spec: SetupSpec, announce = true) {
 		if (announce && current()) playAudioCue('success');
 	} catch (e) {
 		if (current()) {
+			if (settingUp.done) {
+				toast(message('state.couldNotSaveReason', { reason: errorMessage(e) }), {
+					tone: 'warning',
+					error: e
+				});
+				return;
+			}
 			failed = true;
 			settingUp.error = e instanceof LocalizedError ? e : errorText(e);
 			const error = await persistFlowFailure(
@@ -6563,16 +6778,20 @@ export async function resumeSetup() {
 		const { projectId } = rec.spec;
 		let needsReview = halted(rec);
 		try {
+			const project =
+				typeof projectId === 'string' && projectId.startsWith('rig-')
+					? await db.get<StoredProject>('projects', projectId)
+					: undefined;
 			const missing =
-				typeof projectId !== 'string' ||
-				!projectId ||
-				(projectId.startsWith('rig-') && !(await db.get<StoredProject>('projects', projectId)));
+				typeof projectId !== 'string' || !projectId || (projectId.startsWith('rig-') && !project);
 			if (!current()) return;
 			if (missing) {
 				await db.del('projects', SETUP_KEY);
 				console.warn('Removed saved setup with no character to resume.');
 				return;
 			}
+			if (rec.spec.activityScope && project?.setupReceipt === rec.spec.activityScope)
+				needsReview = false;
 		} catch (error) {
 			console.error('Could not check or remove stale character setup', error);
 			needsReview = true;

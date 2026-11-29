@@ -99,9 +99,10 @@ Hover a title on desktop, or tap it on mobile, for help. **Enhance** uses the V3
 and camera; the same button becomes **Undo**. It never runs automatically during creation. A failed or stale response keeps
 your text, and no enhancement is automatically retried.
 
-Every model creates all eight original views. PixelDoll pads and registers them, keeps the selected views and derives the
-selected mirrors. The standing views appear in the creator as soon as they are drawn; they all arrive together. Asymmetric details change sides in a mirrored view; use an independent view
-when that matters. A result that does not fit the chosen frame stops with a size error instead of silently cropping it.
+Every model draws eight originals. PixelDoll fits them to the frame and saves them in Characters along with the selected
+views and mirrors. **Open character** lets you inspect the result and start using it. Asymmetric details switch sides in
+mirrored views. Choose independent views when that matters. If the artwork overflows the frame, use the recovery review
+to adjust the placement or frame size with the paid draw.
 
 Underwear is part of the base, not a removable item, and may show through open clothing. **Nude** requests plain bare skin
 with nothing worn instead. These are generation instructions, not a guarantee of coverage; review the generated character.
@@ -109,12 +110,10 @@ with nothing worn instead. These are generation instructions, not a guarantee of
 Keep this tab open while PixelLab responds; you can keep dressing existing characters. After reopening, PixelDoll can resume requests with a
 known job ID and reuse saved results. If a submitted request has an unknown outcome, generation stops for review in
 **Activity**; it is never automatically sent again. **Try again** starts a new paid attempt and may incur additional charges.
-When creation is done, press **Start dressing up** to dress Standing or open **Moves → Add a move** and pick
-**Idle**, **Walk**, or another move. Each move shows its own estimate before you queue it.
-**Standing** is the character's protected State: one still frame per facing and the default source for new Moves.
-It appears in **States**, in the footer picker and in Share. Share starts on **Standing** when available. Its
-picker also lets you share an individual State or Move, **All states**, **All moves**, or **Everything**.
-Runtime exports identify Standing as `standing`.
+Use **Open character** to make an item, move, or State. Direct item edits, image-based moves, and ordinary States can
+start from the artwork. Skeleton fits and guided poses include the missing joint checks in the action's estimate and save
+the results for reuse. Choose **Set up character…** from the character name menu to fit saved poses and connect the
+standing views to PixelLab for templates.
 
 ## Use items from your other characters
 
@@ -208,7 +207,7 @@ If a move has different frame counts by direction, those direction groups appear
 
 For a saved character, open its menu and choose **Directions…**. Turn off views on the compass, then choose **Review removal** to see what will be deleted. You can download a backup before confirming. This removes playable views from all moves and equipment, but keeps any original standing references needed for pose setup. Keep artwork for each move and item, and keep the original partner for any mirror you keep. This does not generate new views or replace artwork on saved characters.
 
-Leave **Set up the pose rig next** checked to prepare imported artwork for the same equipment and move pipeline used by created characters. You can also choose character menu → **Set up character…** later. Review the existing appearance and standing reference, then check the estimated price before starting. Setup finds joints on every unique body frame (0.1 gen each) and connects the supplied standing views to your current PixelLab account (0.25 gen). It keeps existing pixels, layers, colors and outfits intact. Saved standing views stay fixed to preserve existing equipment alignment.
+Turn on **Review pose setup after import** to see the setup estimate, or choose **Set up character…** from the character menu later. Moves and image-based States can start from imported artwork. Setup finds missing joints for gear fitting (0.1 gen per unique check) and registers the standing views with your PixelLab account (0.25 gen). It keeps existing pixels, layers, colors, and outfits intact. Cost estimate lists recorded setup spend for imports. Open **Set up character** to review the current price for optional setup.
 
 Each character has its own fitted equipment layers. Imported and created characters use the same tools to make those layers, and can [use items from your other characters](#use-items-from-your-other-characters) when their bodies match.
 

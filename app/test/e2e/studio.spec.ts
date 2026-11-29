@@ -4470,8 +4470,6 @@ test('Inspector animation stays stable and eight-direction previews fit the pane
 		buffer: Buffer.from(bytes)
 	});
 	await page.getByRole('img', { name: 'Character import preview' }).waitFor();
-	const setup = page.getByRole('switch', { name: /Set up the pose rig next/ });
-	if (await setup.count()) await setup.uncheck();
 	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await expect(playbackPicker(page)).toHaveAttribute('value', 'default'); // a new character, standing again
 	await selectPlaybackClip(page, 'walk');
@@ -5120,7 +5118,7 @@ test('canceling Connect preserves generation drafts and discards the pending act
 		.click();
 	await item.getByRole('textbox', { name: 'What is it?', exact: true }).fill('a silver sword');
 	await item.getByRole('radio', { name: 'azure', exact: true }).click();
-	await expect(item.getByRole('button', { name: /^Make/ })).toContainText(/~\d+ gens/);
+	await expect(item.getByRole('button', { name: /^Make/ })).toContainText(/~\d+(?:\.\d+)? gens/);
 	await expect(
 		item.getByText(
 			'Consistency checks run automatically. If issues are detected, you choose whether to keep the item or request a paid retry. No quality retries or repairs run without your request.',
@@ -5603,7 +5601,7 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await setup
 		.getByRole('textbox', { name: /Existing appearance/ })
 		.fill('Blue vest, bald, gray shorts');
-	await setup.getByRole('button', { name: /^Set up ·/ }).click();
+	await setup.getByRole('button', { name: /^Reconnect to PixelLab.*0\.25 gens$/ }).click();
 	await page
 		.getByRole('dialog', { name: 'Connect PixelLab' })
 		.getByRole('button', { name: 'Close', exact: true })
@@ -5622,7 +5620,8 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 		const seen = window as unknown as { setupNoticeSeen?: boolean };
 		seen.setupNoticeSeen = false;
 		new MutationObserver(() => {
-			if (document.body.textContent?.includes('pose rig to add moves')) seen.setupNoticeSeen = true;
+			if (document.body.textContent?.includes('set up this character’s pose rig'))
+				seen.setupNoticeSeen = true;
 		}).observe(document.body, { subtree: true, childList: true, characterData: true });
 	});
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
@@ -6828,14 +6827,8 @@ test('a stopped character creation whose paid review cannot be read offers a fre
 }, info) => {
 	const api = new CharacterApi();
 	await context.route('https://*.pixellab.ai/**', async (route) => {
-		const req = route.request(),
-			body = req.postDataJSON();
-		// The registration answers without a character, so the paid drawing stops the creation at its review.
-		const response =
-			new URL(req.url()).pathname === '/v2/create-character-v3' && body?.reference_image
-				? (api.calls.push({ method: req.method(), path: '/v2/create-character-v3', body }),
-					Response.json({ usage: { type: 'generations', generations: 0.25 } }))
-				: await api.handle(req.method(), req.url(), body);
+		const req = route.request();
+		const response = await api.handle(req.method(), req.url(), req.postDataJSON());
 		await route.fulfill({
 			status: response.status,
 			headers: Object.fromEntries(response.headers),
@@ -6862,7 +6855,18 @@ test('a stopped character creation whose paid review cannot be read offers a fre
 	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 	const sheet = page.getByRole('dialog', { name: 'New character', exact: true });
 	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A plain human');
+	await sheet.getByRole('textbox', { name: 'Name', exact: true }).fill('Recovery fixture');
 	await sheet.getByRole('button', { name: 'Side-scroller 2', exact: true }).click();
+	await page.evaluate(() => {
+		const add = IDBObjectStore.prototype.add;
+		IDBObjectStore.prototype.add = function (value, key) {
+			if (this.name === 'projects' && value?.manifest?.name === 'Recovery fixture') {
+				IDBObjectStore.prototype.add = add;
+				throw new DOMException('Character save fixture failure', 'QuotaExceededError');
+			}
+			return add.call(this, value, key);
+		};
+	});
 	await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
 	await page
 		.getByLabel('Paste your Secret API key', { exact: true })
@@ -6872,14 +6876,12 @@ test('a stopped character creation whose paid review cannot be read offers a fre
 		.getByRole('button', { name: 'Connect', exact: true })
 		.click();
 	const paid = sheet.getByRole('region', { name: 'Paid results', exact: true });
-	await expect(paid.getByRole('button', { name: /^Register the drawn views again/ })).toBeVisible({
-		timeout: 60_000
-	});
-	await expect(paid.getByRole('button', { name: /^Register the drawn views again/ })).toContainText(
-		'0.35 gens'
-	);
+	const reuse = paid.getByRole('button', { name: /^Continue with paid results/ });
+	await expect(reuse).toBeVisible({ timeout: 60_000 });
+	await expect(reuse).toContainText('Free');
 	const posts = () => api.calls.filter((call) => call.method === 'POST').length,
 		posted = posts();
+	expect(posted).toBe(1);
 	await page.keyboard.press('Escape');
 	await expect(sheet).toHaveCount(0);
 	// The paid drawing's saved views go missing, so the review cannot be read.
@@ -6928,34 +6930,15 @@ test('a stopped character creation whose paid review cannot be read offers a fre
 			await db.put('blobs', sha, blob);
 	});
 	await tryAgain.click();
-	const register = paid.getByRole('button', { name: /^Register the drawn views again/ });
-	await expect(register).toBeVisible();
+	await expect(reuse).toBeVisible();
 	await expect(tryAgain).toHaveCount(0);
 	await page.evaluate(async () => {
-		const path = '/src/lib/app.svelte.ts';
-		const { forgetKey } = await import(path);
-		forgetKey();
+		const path = '/src/lib/store/db.ts',
+			db = await import(/* @vite-ignore */ path);
+		for (const [sha] of (window as unknown as { removedViews: [string, Blob][] }).removedViews)
+			await db.del('blobs', sha);
 	});
-	await register.click();
-	const connect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
-	const submit = connect.getByRole('button', { name: 'Connect', exact: true });
-	await expect(submit).toContainText('~0.35 gens');
-	await page.evaluate(async () => {
-		const path = '/src/lib/pixellab/queue.ts';
-		const { queue } = await import(path);
-		const draw = queue
-			.snapshot()
-			.jobs.find(
-				(job: { endpoint: string; jobs: { results?: unknown[] }[] }) =>
-					job.endpoint === '/create-character-v3' && job.jobs.some((part) => part.results?.length)
-			);
-		if (!draw) throw new Error('The fixture paid draw is missing');
-		await queue.clearFinished((job: { id: string }) => job.id !== draw.id);
-	});
-	await connect
-		.getByLabel('Paste your Secret API key', { exact: true })
-		.fill('offline-fixture-key');
-	await submit.click();
+	await reuse.click();
 	await expect(sheet).toContainText("A paid result is missing from this browser's storage.");
 	expect(posts()).toBe(posted);
 });
@@ -7173,9 +7156,9 @@ test('interrupted character specifications retain their own estimates', async ({
 	});
 	const create = page.getByRole('dialog', { name: 'New character', exact: true });
 	const generateAgain = create.getByRole('button', { name: 'Generate again', exact: true });
-	// Creation is priced by the draw (body size) plus a standing-joint fallback per direction; it makes no animation.
-	await expect(generateAgain).toContainText('~2–5 gens');
-	await expect(generateAgain).toHaveAccessibleDescription('Estimated 2–5 gens');
+	// Creation is priced by the saved draw size. Facing selection and later joint checks do not affect that quote.
+	await expect(generateAgain).toContainText('~2 gens');
+	await expect(generateAgain).toHaveAccessibleDescription('Estimated 2 gens');
 	await page.evaluate(async () => {
 		const path = '/src/studio/state.svelte.ts';
 		const s = (await import(path)) as typeof import('../../src/studio/state.svelte.ts');
@@ -7192,19 +7175,19 @@ test('interrupted character specifications retain their own estimates', async ({
 			] as const
 		).map((id) => ({ id }));
 	});
-	await expect(generateAgain).toContainText('~2–5 gens');
+	await expect(generateAgain).toContainText('~2 gens');
 	await page.evaluate(async () => {
 		const path = '/src/studio/state.svelte.ts';
 		const s = (await import(path)) as typeof import('../../src/studio/state.svelte.ts');
 		s.creates[0].spec.size = 128; // the stored run, not the 64 px form draft, sets the price
 	});
-	await expect(generateAgain).toContainText('~3–5 gens');
+	await expect(generateAgain).toContainText('~3 gens');
 	await generateAgain.click();
 	const connect = page
 		.getByRole('dialog', { name: 'Connect PixelLab', exact: true })
 		.getByRole('button', { name: 'Connect', exact: true });
-	await expect(connect).toContainText('~3–5 gens');
-	await expect(connect).toHaveAccessibleDescription(/Interrupted run.*Estimated 3–5 gens/);
+	await expect(connect).toContainText('~3 gens');
+	await expect(connect).toHaveAccessibleDescription(/Interrupted run.*Estimated 3 gens/);
 	expect(calls).toEqual([]);
 });
 
@@ -8392,7 +8375,7 @@ test('the priced rig setup preflight names a move it will skip for an empty fram
 	await page.locator('.project-btn').click();
 	await page.getByRole('menuitem', { name: 'Set up character…', exact: true }).click();
 	const setup = page.getByRole('dialog', { name: 'Set up character', exact: true });
-	await expect(setup).toContainText(/unique body frames · [\d.]+ gens estimated/);
+	await expect(setup).toContainText(/Joint checks before registration · \d+/);
 	await expect(
 		setup.getByText(
 			'Cross punch will be skipped: each has an empty frame, so nothing is spent on it. Fix those frames or make the moves again to animate items on them.',
@@ -9097,8 +9080,7 @@ test('a view kept without poses names the move and view to make again before equ
 	await openItemSection(details, 'Moves & States');
 	await expect(details).toContainText('Find joints, then reuse');
 	expect(posts.length).toBe(sent);
-	// Another item on the same view that still can be made must not hide this one's redraw note, and a worn copy from
-	// another body has no offer or note, so its own way on must stay reachable beside both.
+	// Automatic fitting can prepare both items. Direct redraw and making a copy for this body remain available.
 	await details.getByRole('button', { name: 'Close', exact: true }).click();
 	await page.evaluate(async (itemId) => {
 		const statePath = '/src/studio/state.svelte.ts',
@@ -9141,7 +9123,14 @@ test('a view kept without poses names the move and view to make again before equ
 	await inspectStage(page);
 	const stageNote = page.locator('.stage-note');
 	await expect(stageNote).toContainText('Find joints, then reuse');
-	await expect(stageNote).toContainText('Redraw on this move');
+	await stageNote.getByRole('button', { name: /^Other ways/ }).click();
+	const ways = page.getByRole('dialog', { name: 'Generate items for Idle', exact: true });
+	const fit = modelPicker(ways);
+	await fit.open();
+	await expect(fit.rows.filter({ hasText: 'Redraw on this move' })).toBeEnabled();
+	await page.keyboard.press('Escape');
+	await ways.getByRole('button', { name: 'Close', exact: true }).click();
+	await inspectStage(page);
 	const quickFit = stageNote.getByRole('button', {
 		name: /(?:Reuse the design|Redraw on this move|Find joints, then reuse)/
 	});
@@ -14190,6 +14179,7 @@ test('Fix frames: download, edit, review, replace, Undo and Restore for an item 
 
 	await importPng(await edit(3 * 64 + 31, 12));
 	await review.getByRole('button', { name: /^Replace 1 frame/ }).click();
+	await expect(sheet.getByRole('button', { name: 'Restore original · 1' })).toBeVisible();
 	await page.reload();
 	await expect(page.locator('.name-text')).toHaveText('Adventurer copy');
 	await page.getByRole('button', { name: 'More options for Steel helmet' }).click();

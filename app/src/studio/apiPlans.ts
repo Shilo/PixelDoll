@@ -7,12 +7,11 @@ import {
 	bodyAction,
 	bodyMoveIssue,
 	partialMoveFrameIssue,
-	creationLooks,
 	drawRequest,
 	moveMotionRequest,
-	moveLooks,
 	nativeMoveRequest
 } from './create.ts';
+import { moveLooks } from './appearanceDescription.ts';
 import {
 	estimate,
 	fixedPoses,
@@ -20,6 +19,7 @@ import {
 	itemJointHashes,
 	itemMoveFrameIssue,
 	moveDirections,
+	moveChecksStart,
 	moveFrames,
 	moveAnimationModel,
 	moveMotionFrames,
@@ -46,6 +46,7 @@ import {
 } from '../lib/items/items.ts';
 import type { Draft, RigCtx } from '../lib/items/run.ts';
 import { itemMethod, newItemSpec, type NewItemInput } from './itemRoute.ts';
+import type { ItemJointQuote } from './itemJointFit.ts';
 import type { StoredProject } from '../lib/store/project.ts';
 import type { SetupPlan } from '../lib/rig/setup.ts';
 import type { JobRec } from '../lib/pixellab/queue.ts';
@@ -84,10 +85,7 @@ function shown<T extends PeekCall>(call: T, label?: PlanFormatter, note?: PlanFo
 }
 export const planDisplay = (call: PeekCall): PlanText | undefined => planTexts.get(call);
 
-const dependent =
-	'Payload unavailable until the preceding result is ready. Actual sent data is shown when available.';
 const selectedSeed = 'A fresh seed is selected when you run this action.';
-const dependentText = (t: Translate) => t('apiPeek.plan.dependent');
 const selectedSeedText = (t: Translate) => t('apiPeek.plan.selectedSeed');
 const knownSelectedSeedText = (t: Translate) =>
 	t('apiPeek.plan.knownSelectedSeed', { seed: selectedSeedText(t) });
@@ -203,10 +201,7 @@ export function characterZipPlan(value: string): PeekCall[] {
 
 export function createPlan(spec: CreateSpec, freshSeed = false): PeekCall[] {
 	const seed = freshSeed ? undefined : spec.seed;
-	const view = spec.view ?? 'low top-down',
-		looks = creationLooks(spec),
-		pro = spec.model === 'pro' ? proPriceNote(spec.size) : undefined,
-		frame = spec.frame ?? 64;
+	const pro = spec.model === 'pro' ? proPriceNote(spec.size) : undefined;
 	const calls: PeekCall[] = [
 		shown(
 			{
@@ -217,7 +212,7 @@ export function createPlan(spec: CreateSpec, freshSeed = false): PeekCall[] {
 					seed
 				),
 				label: 'Create base character',
-				generations: +(estimate(spec).gens - 0.25).toFixed(2),
+				generations: estimate(spec).gens,
 				...(freshSeed || pro
 					? {
 							note: [freshSeed ? `Known fields only. ${selectedSeed}` : '', pro?.text ?? '']
@@ -233,39 +228,6 @@ export function createPlan(spec: CreateSpec, freshSeed = false): PeekCall[] {
 							.filter(Boolean)
 							.join(' ')
 				: undefined
-		),
-		shown(
-			{
-				method: 'POST',
-				path: '/create-character-v3',
-				label: 'Register padded standing views',
-				generations: 0.25,
-				body: {
-					description: looks,
-					n_directions: 8,
-					view,
-					template_id: 'mannequin',
-					...(seed === undefined ? {} : { seed }),
-					no_background: true
-				},
-				note: `Known fields only. ${dependent} Adds all eight original standing views as reference_image and direction_images, padded to ${frame} px without rescaling.`
-			},
-			({ t }) => t('apiPeek.plan.registerPadded'),
-			({ t, formatNumber }) =>
-				t('apiPeek.plan.registerPaddedNote', {
-					dependent: dependentText(t),
-					frame: formatNumber(frame)
-				})
-		),
-		shown(
-			{
-				method: 'GET',
-				path: '/characters/{character_id}',
-				label: 'Read standing skeletons',
-				note: 'Character ID comes from registration. Cached when available. Missing standing joints conditionally add POST /estimate-skeleton at 0.1 gen per uncached standing image. Idle, walk and other moves are added later from Moves.'
-			},
-			({ t }) => t('apiPeek.plan.readSkeletons'),
-			({ t }) => t('apiPeek.plan.readSkeletonsNote')
 		)
 	];
 	return [...calls, ...lifecycle()];
@@ -361,13 +323,35 @@ function itemCalls(
 		);
 	});
 }
-export function itemPlan(ctx: RigCtx | null, input: NewItemInput): PeekCall[] {
+export function itemPlan(
+	ctx: RigCtx | null,
+	input: NewItemInput,
+	joints?: ItemJointQuote
+): PeekCall[] {
 	if (!ctx) return [];
 	try {
 		const spec = newItemSpec(ctx, input);
 		const method = itemMethod(ctx, spec);
 		const calls = planItem(ctx.rec.manifest.rig, { ...spec, method });
+		const checks = new Set(
+			joints?.checks.flatMap(({ requestHash, status }) =>
+				status === 'new' || status === 'queued' ? [requestHash] : []
+			)
+		);
 		return [
+			...Array.from(checks, (_, index) =>
+				shown(
+					{
+						method: 'POST',
+						path: '/estimate-skeleton',
+						label: `Standing · joint check ${index + 1}`,
+						generations: EST,
+						body: { image: png('[saved standing artwork]') }
+					},
+					({ t }) => t('setup.steps.joints'),
+					({ t }) => t('apiPeek.plan.measureBodyNote')
+				)
+			),
 			...itemCalls(
 				{ ...spec, method },
 				calls.map((call, index) => ({ ...call, concept: index === 0 && !!spec.reference })),
@@ -431,7 +415,7 @@ export function movePlan(
 		const authored = fixedPoses(spec);
 		for (const direction of generatedDirections) {
 			const customStart = spec.animation?.references?.[direction]?.start;
-			if (model === 'skeleton-v3' && customStart)
+			if (moveChecksStart(m, spec, direction))
 				calls.push(
 					shown(
 						{
@@ -439,7 +423,9 @@ export function movePlan(
 							path: '/estimate-skeleton',
 							label: `Start frame · ${direction}`,
 							generations: 0.1,
-							body: { image: png('[uploaded start frame]') }
+							body: {
+								image: png(customStart ? '[uploaded start frame]' : '[saved starting artwork]')
+							}
 						},
 						({ t, displayDirection }) =>
 							t('apiPeek.plan.startFrame', { direction: displayDirection(direction) })
@@ -502,7 +488,7 @@ export function movePlan(
 							label: `${spec.id} ${direction} · render body`,
 							generations: poseCallGens(frames),
 							body: {
-								description: moveLooks(rec),
+								description: moveLooks(rec, spec),
 								action: bodyAction(spec),
 								direction,
 								view: m.rig.view ?? 'low top-down',

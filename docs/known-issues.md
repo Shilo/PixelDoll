@@ -286,6 +286,8 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
 - Old imports may have wearable frames but no dressed standing references, and incomplete body views are a character
   setup/import limit. Arbitrary PNG-folder or spritesheet ZIPs are not supported character import formats; they would
   need a user-confirmed layout mapper.
+- If PixelLab cannot find joints on a saved standing original that is separate from the Standing clip, Fix frames
+  cannot replace that original. Import a new copy with clearer standing artwork to use pose setup.
 
 ## Shared items between characters
 

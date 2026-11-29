@@ -1555,8 +1555,8 @@
 		"previewDirection": "Aperçu : {direction}",
 		"noDirections": "Aucune direction sélectionnée",
 		"previewDirectionLabel": "Direction de l’aperçu",
-		"setupNext": "Configurer ensuite le rig de pose (recommandé)",
-		"setupNextHint": "L’import est gratuit. Le coût de la configuration du rig, en générations PixelLab, est affiché avant de lancer cette étape.",
+		"setupNext": "Examiner le rig après l’importation",
+		"setupNextHint": "Vous pouvez habiller, prévisualiser, exporter ou animer le personnage dès maintenant. Vous pourrez examiner le rig plus tard depuis le menu du personnage.",
 		"saving": "Enregistrement de votre copie locale…",
 		"preparing": "Préparation de votre personnage…",
 		"note": "Gratuit · enregistre une nouvelle copie locale",
@@ -1566,7 +1566,7 @@
 		"untitledState": "État sans titre",
 		"warning": {
 			"noRoom": "L’espace pour les animations n’a pas été ajouté, car ce personnage a trop de pixels d’image. Utilisez Ajuster le cadre après l’import pour l’ajouter.",
-			"fixedBase": "Configurez le squelette de pose pour ajuster les objets et ajouter de nouveaux mouvements.",
+			"fixedBase": "Configurez le squelette de pose pour ajuster l’équipement. Vous pouvez déjà créer des mouvements et des états.",
 			"frameCounts": "« {move} » a un nombre d’images différent selon la direction. Ses directions ont été importées comme animations distinctes pour conserver chaque image et la durée d’origine de chaque direction.",
 			"skippedMove": "« {move} » a été laissée de côté : ses images d’animation sont illisibles. Exportez-la à nouveau avec des images numérotées individuelles.",
 			"skippedDirection": "« {move} » vers {direction} a été laissée de côté : ses images sont vides, manquantes ou dans le désordre.",
@@ -2031,7 +2031,6 @@
 			"empty": "Aucun champ"
 		},
 		"plan": {
-			"dependent": "Contenu indisponible tant que le résultat précédent n’est pas prêt. Les données réellement envoyées s’affichent dès qu’elles sont disponibles.",
 			"selectedSeed": "Une nouvelle seed est choisie lorsque vous lancez cette action.",
 			"knownSelectedSeed": "Champs connus uniquement. {seed}",
 			"proPrice": "Pro ne fournit pas de devis : environ {range} gén. à {size} px, d’après des coûts constatés de {firstGens} gén. à {firstSize} px et de {secondGens} gén. à {secondSize} px.",
@@ -2048,10 +2047,6 @@
 			"downloadZip": "Télécharger le ZIP du personnage",
 			"downloadZipNote": "Nécessite un UUID de personnage valide ou un lien du créateur PixelLab. Téléchargement public sans jeton de compte ; aucune génération. Le ZIP est inspecté et enregistré localement.",
 			"createBase": "Créer le personnage de base",
-			"registerPadded": "Enregistrer les vues debout avec marge",
-			"registerPaddedNote": "Champs connus uniquement. {dependent} Ajoute les huit vues debout d’origine comme reference_image et direction_images, complétées par une marge jusqu’à {frame} px sans redimensionnement.",
-			"readSkeletons": "Lire les squelettes debout",
-			"readSkeletonsNote": "L’ID du personnage vient de l’enregistrement. Les squelettes en cache sont réutilisés s’ils sont disponibles. Si des articulations de la pose debout manquent, un appel POST /estimate-skeleton est ajouté au besoin, à 0,1 gén. par image de la pose debout non mise en cache. Ajoutez ensuite l’attente, la marche et les autres animations depuis « Animations ».",
 			"dressFrozen": {
 				"one": "Habiller les images figées · {count} image",
 				"other": "Habiller les images figées · {count} images"
@@ -2366,27 +2361,26 @@
 			"moveSkipped": "{move} a été ignorée : PixelLab n’a pas trouvé d’articulations valides sur l’une de ses images. Recréez-la pour y animer des objets."
 		},
 		"title": "Configurer le personnage",
-		"rigSetup": "Configuration du rig",
 		"currentRigSetup": "Configuration actuelle du rig",
 		"ready": "Prêt. Vous pouvez ajouter de l’équipement et des animations adaptés à ce personnage.",
-		"alreadyRigged": "Ce personnage a déjà son rig de pose. Ne relancez la configuration que pour reconnecter ses vues debout à un autre compte PixelLab.",
-		"intro": "Repérez les articulations sur les images figées du corps, vérifiez l’alignement et les couleurs, puis associez les vues debout à votre compte PixelLab. Vos visuels, équipements et tenues existants restent alignés.",
+		"alreadyRigged": "Déjà configuré. Reconnectez le personnage au compte PixelLab actuel.",
+		"intro": "Ajustez l’équipement aux poses et enregistrez le personnage sur PixelLab. Cette étape est facultative pour les mouvements et états.",
 		"cameraSaved": "Les poses sont enregistrées avec un rig humanoïde qui utilise la vue de caméra enregistrée ({view}). Vérifiez que cette vue correspond au visuel avant de lancer la configuration.",
 		"cameraDefault": "Aucune vue de caméra n’est enregistrée : les poses sont associées à un rig humanoïde en légère plongée. Vérifiez que cette vue correspond au visuel avant de lancer la configuration.",
 		"previewLabel": "Référence debout pour la configuration du rig",
+		"standingHelp": "La pose neutre utilisée pour ajuster l’équipement.",
+		"reconnect": "Reconnecter à PixelLab",
 		"standingReference": "Référence debout",
-		"chooseAutomatically": "Choisir automatiquement",
-		"fixedRest": "Les vues debout enregistrées sont conservées pour que les images clés de l’équipement existant restent alignées.",
+		"changeStanding": "Choisir une autre pose debout",
 		"chooseRest": "Utilisez une pose debout claire avec toutes les directions. La première image sert de référence.",
 		"appearance": "Apparence existante",
 		"appearancePlaceholder": "Décrivez le corps, les cheveux, les couleurs et les vêtements déjà présents dans ce visuel",
-		"appearanceHelp": "Cela guide les nouvelles animations. Incluez les cheveux et vêtements existants ; la configuration ne peut pas les séparer de la base.",
+		"appearanceHelp": "Décrivez les cheveux, les vêtements et les détails déjà dessinés.",
 		"appearanceSaveHelp": "Cela guide les nouvelles animations. Incluez les cheveux et vêtements existants. Enregistrer une modification est gratuit.",
 		"saveDescription": "Enregistrer la description",
 		"descriptionSaved": "Description enregistrée. Les nouvelles animations l’utilisent.",
-		"estimate": "Images distinctes du corps : {frames} · estimation : {gens} gén., dont {connection} gén. pour associer les vues debout au compte. Les mesures enregistrées correspondantes sont réutilisées.",
+		"estimate": "Vérifications des articulations avant l’enregistrement · {frames}",
 		"willSkip": "{moves} sera ignoré : chacun a une image vide, donc rien n’est dépensé pour lui. Corrigez ces images ou recréez les mouvements pour y animer des objets.",
-		"reconnectEstimate": "La reconnexion conserve toutes les poses, tous les ajustements d’objets et toutes les images. Environ {gens} générations pour la connexion du compte.",
 		"busyElsewhere": "Terminez l’autre opération sur le personnage avant de lancer la configuration.",
 		"resumeRigSetup": "Reprendre la configuration du rig",
 		"dismiss": "Ignorer la configuration",
@@ -2405,7 +2399,10 @@
 			"bodyChanged": "Le corps a changé depuis le début de la configuration. Relancez la configuration pour les images actuelles.",
 			"looksRequired": "Décrivez d’abord l’apparence existante du personnage.",
 			"noFrames": "Aucune image du corps n’est disponible pour la configuration du rig. Les visuels existants sont inchangés.",
-			"jointsMissing": "PixelLab n’a pas trouvé les 18 articulations valides sur une image debout. Les visuels existants sont inchangés ; redessinez cette image dans Corriger les images ou choisissez une vue debout plus claire, puis reprenez la configuration.",
+			"priceChanged": "Le prix a changé. Vérifiez le nouveau devis avant de continuer.",
+			"jointsMissing": "PixelLab n’a pas trouvé les articulations dans une vue debout.",
+			"checkStopped": "Une vérification des articulations s’est arrêtée dans PixelLab. Consultez-la dans Activité avant de relancer la configuration.",
+			"importStanding": "Importez des vues debout plus claires, puis relancez la configuration.",
 			"noCharacterId": "PixelLab n’a pas renvoyé d’ID de personnage géré. Les visuels existants sont inchangés.",
 			"referenceChanged": "Une référence debout a changé pendant la configuration.",
 			"characterChanged": "Le personnage a changé pendant la configuration. Son travail actuel a été conservé.",
@@ -2413,8 +2410,9 @@
 			"humanoidOnly": "La configuration du rig ne prend en charge que les personnages humanoïdes pour l’instant. Ce personnage utilise un autre modèle de corps.",
 			"singleBaseLayer": "La configuration du rig nécessite un seul calque figé pour le corps de base.",
 			"chooseReference": "Choisissez une animation de référence debout.",
+			"noStandingArtwork": "Aucune pose debout ne contient toutes les vues nécessaires. Importez les vues debout ou réparez les images manquantes.",
 			"noStandingReference": "{move} n’a pas de vue debout pour chaque direction. Choisissez une animation avec toutes les vues.",
-			"needsStandingViews": "La configuration du rig nécessite les vues debout d’origine enregistrées ou les quatre directions cardinales. Importez d’abord les rotations manquantes.",
+			"needsStandingViews": "La configuration du rig nécessite les quatre directions cardinales. Importez d’abord les vues manquantes ({directions}). Vous pouvez toujours créer des mouvements et des états.",
 			"emptyBodyFrame": "{move} a une image du corps vide. Corrigez ce mouvement ou placez-le dans la corbeille, puis reconfigurez."
 		},
 		"newRegistration": "Réenregistrer"
@@ -2426,7 +2424,6 @@
 			"creationIdentityBelongsAnother": "Cette identité de création appartient à un autre personnage enregistré. Créez un nouveau personnage pour garder les deux.",
 			"creationAttemptSavedFingerprint": "Cette tentative de création n’a pas d’empreinte enregistrée.",
 			"creationAttemptInvalidProject": "Cette tentative de création a une identité de projet invalide. Créez un nouveau personnage.",
-			"pixellabDidReturnCharacter": "PixelLab n’a pas renvoyé d’ID de personnage",
 			"reviewedJointCheckHashes": "Les empreintes des contrôles d’articulations vérifiés sont invalides. Vérifiez à nouveau les images du corps et le coût.",
 			"jointCheckRecoveryIntent": "L’intention de récupération du contrôle des articulations est invalide.",
 			"bodyColorRepairIntent": "L’intention de réparation des couleurs du corps est invalide.",
@@ -2453,7 +2450,7 @@
 			"moveItemMissingStored": "Cette animation ou cet objet a des articulations enregistrées ou des références debout manquantes. Configurez ses poses avant de générer de l’équipement. Aucune génération n’a été demandée.",
 			"moveKeptUnposed": "{move} {direction} a été gardé sans poses. Refaites cette vue avant d’y ajuster l’équipement. Aucune génération n’a été demandée.",
 			"freeChoiceCacheMissing": "Un résultat que ce choix gratuit réutilise n’est plus enregistré, donc rien n’a été demandé. Vérifiez à nouveau le mouvement.",
-			"setUpRigFirst": "Configurez le rig de pose de ce personnage avant d’ajouter des animations.",
+			"setUpRigFirst": "Configurez ce personnage avant d’ajuster son équipement à ses animations.",
 			"newMoveNeedsEvery": "Une nouvelle animation nécessite chaque direction dessinée indépendamment.",
 			"partialRepairMustKeep": "Une réparation partielle doit conserver le nombre d’images existant.",
 			"selectedEquipmentLongerStanding": "L’équipement sélectionné n’a plus de visuel en pose debout pour toutes les vues choisies. Vérifiez votre sélection avant de réessayer. Aucune génération n’a été demandée.",
@@ -2529,7 +2526,6 @@
 		},
 		"steps": {
 			"draw": "Dessin de votre personnage",
-			"rest": "Configuration du squelette",
 			"save": "Vérification et enregistrement"
 		},
 		"moveSteps": {
@@ -2703,10 +2699,11 @@
 			"feature": "Génération de personnage",
 			"saved": "Enregistré sur cet appareil.",
 			"startDressing": "Commencer à habiller",
+			"openCharacter": "Ouvrir le personnage",
 			"retryLabel": "Recréer le personnage",
 			"editSetup": "Modifier les réglages…",
 			"estimated": "Estimation : {gens}",
-			"costTitle": "Inclut les vues debout dans toutes les directions. Ajoutez ensuite l’attente, la marche et d’autres animations. Trouver une articulation manquante dans une vue debout peut coûter un peu plus.",
+			"costTitle": "Dessine les vues debout.",
 			"create": "Créer le personnage",
 			"createAnyway": "Créer quand même",
 			"describeFirst": "Décrivez d’abord votre personnage"
@@ -2751,7 +2748,7 @@
 		"changeLoopWarning": "Cela remplace les images de fin personnalisées de cette animation par les réglages automatiques.",
 		"changeLoopAccept": "Modifier la boucle",
 		"makeRoom": "Faire de la place",
-		"frameRoom": "Cette animation peut dépasser le cadre de {frame} px : le personnage a {below} px sous les pieds. Faites d’abord de la place gratuitement, ou générez l’animation quand même.",
+		"frameRoom": "Ce mouvement risque de dépasser le cadre de {frame} px. Il reste {below} px sous la pose de départ.",
 		"skeleton": {
 			"title": "Examiner Skeleton V3",
 			"hint": "Skeleton V3 est une autre option. Les contrôles qualité peuvent encore échouer.",
@@ -2789,6 +2786,7 @@
 		},
 		"thatCharacter": "ce personnage",
 		"retryLabel": "Générer à nouveau l’animation",
+		"changeStart": "Changer le départ ou le modèle",
 		"newSetup": "Nouvelle animation…",
 		"useSaved": "Utiliser les images enregistrées",
 		"retryChecks": "Relancer les contrôles d’articulations",
@@ -2841,7 +2839,8 @@
 			"kept": "Si un contrôle échoue encore, les vues existantes du corps sont conservées."
 		},
 		"demo": "Les animations s’ajoutent à votre propre personnage.",
-		"needsSetup": "Configurez le rig de pose de ce personnage pour ajouter des animations. Vos visuels et calques existants restent alignés.",
+		"startingJointChecks": "Inclut jusqu’à {gens} gens pour les articulations de départ.",
+		"squareFrame": "La génération d’une animation nécessite une image carrée.",
 		"redraw": "Redessiner {move}",
 		"itemsTitle": "Ajout d’objets à {move}",
 		"describeReplacement": "Décrivez le remplacement",
@@ -2929,7 +2928,7 @@
 	"itemRoute": {
 		"errors": {
 			"noStandingMove": "Aucune animation debout complète n’a été trouvée. Importez des vues debout ou configurez le personnage avec une référence debout d’une image avant de créer un objet. Aucune génération n’a été demandée.",
-			"skeletonUnavailable": "La mise en pose par squelette n’est pas disponible pour cet objet sur ce personnage. Choisissez Automatique.",
+			"skeletonUnavailable": "L’ajustement avec squelette est indisponible pour cet objet sur ce personnage. Choisissez Retouche directe.",
 			"repairGridBounds": "Cette grille de réparation doit tenir dans les limites de zone de 32–512 px de PixelLab. Choisissez une animation plus courte.",
 			"automaticRepairUnavailable": "La réparation automatique de l’équipement n’est pas disponible. {reason} Les images existantes ont été conservées et doivent être vérifiées manuellement.",
 			"redrawTooLarge": "Cette direction est trop grande pour être redessinée en une seule demande. Choisissez Réparer l’objet.",
@@ -2964,6 +2963,11 @@
 		}
 	},
 	"newItem": {
+		"drawing": "Méthode d’ajustement",
+		"direct": "Retouche directe",
+		"skeleton": "Ajustement avec squelette",
+		"jointChecks": "Inclut {gens} gens pour trouver les articulations manquantes.",
+		"jointsUnavailable": "Les articulations de la pose debout sont introuvables. Choisissez Retouche directe.",
 		"footNote": "Environ {minutes} min. Vous pouvez continuer à travailler.",
 		"makeLabel": "Créer l’objet",
 		"make": "Créer",
@@ -2971,7 +2975,6 @@
 		"demo": "Les objets sont dessinés pour votre propre personnage. Créez-en un, ou faites une copie modifiable du corps de la démo pour y ajouter des objets.",
 		"copyDemo": "Copier le corps de la démo",
 		"feature": "Génération d’équipement",
-		"needsSetup": "Configurez ce personnage pour utiliser l’équipement posé sur le squelette, les armes surdimensionnées et les nouvelles animations.",
 		"poseIssues": "Certaines articulations mesurées semblent inhabituelles. L’objet les suivra, vérifiez donc ces images une fois créé :",
 		"standingFirst": "Créez d’abord l’objet en pose debout. Si le résultat vous convient, générez ensuite ses images une animation à la fois depuis ses détails.",
 		"where": "Où se porte-t-il ?",
@@ -3005,7 +3008,6 @@
 			"ash": "cendre",
 			"ink": "encre"
 		},
-		"routeLabel": "mannequin sur fond de couleur clé + image clé mise en pose avec le squelette / edit-animation-v2",
 		"referenceHint": "Montrez l’objet seul."
 	},
 	"workspaceCopy": {
@@ -3059,6 +3061,7 @@
 		"titleOf": "Copie modifiée de {name}"
 	},
 	"stateGeneration": {
+		"ridingJointChecks": "Inclut {gens} gens pour la vérification des articulations dans {directions}.",
 		"continueIntro": "Vous pouvez terminer les vues qui n’ont jamais été envoyées. Les vues terminées seront conservées.",
 		"continueAccount": "Reconnectez-vous avec la clé PixelLab initiale pour reprendre cet état.",
 		"continueViews": "Vues conservées : {kept}. Vues à générer : {remaining}.",
@@ -3381,12 +3384,10 @@
 	},
 	"createReview": {
 		"resume": "Continuer avec les résultats payés",
-		"register": "Réenregistrer les vues dessinées",
-		"registerDetail": "Conserve le dessin payé et achète un nouvel enregistrement des mêmes vues.",
 		"lift": "Remonter pour faire tenir",
-		"liftDetail": "Conserve le dessin payé, remonte chaque vue de {px} px dans son cadre de {size} px et achète un nouvel enregistrement des mêmes vues.",
+		"liftDetail": "Remonte toutes les vues de {px} px dans leur cadre de {size} px.",
 		"largerFrame": "Utiliser un cadre de {size} px",
-		"largerFrameDetail": "Conserve le dessin payé, place les mêmes vues dans un cadre de {size} px et achète un nouvel enregistrement. Les animations et objets créés ensuite dans un cadre plus grand peuvent coûter plus cher."
+		"largerFrameDetail": "Place les mêmes images dans un cadre de {size} px. Les prochains mouvements et objets peuvent coûter plus cher."
 	},
 	"adjustFrame": {
 		"title": "Ajuster le cadre",
@@ -3481,7 +3482,8 @@
 		},
 		"details": "Détails",
 		"breakdownNote": "Chaque partie ci-dessous indique son prix complet depuis zéro, nouvelles tentatives comprises. Le total ci-dessus correspond à ce qui a été dépensé plus ce qui reste, donc les parties peuvent dépasser ce total.",
-		"setup": "Préparation du personnage",
+		"setup": "Images du personnage",
+		"setupRecorded": "Coût de configuration enregistré",
 		"setupNote": "Cadre de {frame} px · {drawn} vues dessinées",
 		"moveCount": {
 			"one": "{n} animation",
