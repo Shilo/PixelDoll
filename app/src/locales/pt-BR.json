@@ -3843,6 +3843,7 @@
 		"price": {
 			"pending": "Verificando custo…",
 			"unavailable": "Indisponível",
+			"unfit": "Ainda sem preço",
 			"connect": "Conecte para ver",
 			"varies": "Varia por tarefa",
 			"none": "Nada para ajustar"
@@ -3861,7 +3862,7 @@
 			},
 			"proFlash": {
 				"label": "Estilo guiado por imagem",
-				"detail": "Estiliza a vista frontal a partir da sua imagem e depois cria as outras vistas.",
+				"detail": "Usa uma imagem para guiar a vista frontal, se você adicionar uma.",
 				"con": "Tende ao estilo chibi e adiciona detalhes que você não pediu."
 			},
 			"standard": {
@@ -3874,23 +3875,23 @@
 			"pixminimax": {
 				"label": "Ações complexas",
 				"detail": "Anima ataques expressivos e ações em várias etapas.",
-				"con": "Caminhadas podem mal sair do lugar e o personagem pode virar de forma inesperada."
+				"con": "Caminhadas e outros loops simples mal se movem."
 			},
 			"skeletonV3": {
 				"label": "Movimento guiado por poses",
 				"detail": "Segue uma sequência de poses, incluindo poses predefinidas ou importadas.",
-				"con": "O equipamento segurado pode se deslocar e perder a forma."
+				"con": "Armas seguradas podem se deslocar e perder a forma."
 			},
 			"v3": {
 				"label": "Animações curtas",
-				"detail": "Cria uma animação a partir de uma descrição escrita.",
+				"detail": "Transforma em movimento uma ação curta que você descreve.",
 				"con": "Pode alterar as cores e adicionar marcas soltas."
 			}
 		},
 		"state": {
 			"pro": {
 				"label": "Mudanças de pose consistentes",
-				"detail": "Mantém a mesma pose em todas as vistas e permite adicionar uma imagem como guia.",
+				"detail": "Ajuda a manter a mesma pose em todas as vistas e permite adicionar uma imagem como guia.",
 				"con": "Pode perder o equipamento segurado e deixar poses sentadas difíceis de entender."
 			},
 			"proFlash": {
@@ -3912,7 +3913,7 @@
 			},
 			"proFlash": {
 				"label": "Mudança de visual marcante",
-				"detail": "Adiciona brilhos e acabamentos marcantes ao visual que você descreve.",
+				"detail": "Pode adicionar brilhos vivos e acabamentos ao visual que você descreve.",
 				"con": "Usa só texto e pode adicionar detalhes que você não pediu."
 			},
 			"pixen": {
@@ -3935,7 +3936,7 @@
 			"anchor": {
 				"label": "Ajuste preciso em pé",
 				"detail": "Desenha o equipamento direto nas poses em pé do personagem.",
-				"con": "O equipamento pode parecer um pouco diferente em cada animação."
+				"con": "O design pode variar quando você o ajusta a outra animação."
 			}
 		},
 		"itemMove": {
@@ -3951,8 +3952,8 @@
 			},
 			"sheet": {
 				"label": "Ajustar as vistas juntas",
-				"detail": "Desenha o equipamento vestido para todas as direções de uma vez.",
-				"con": "Funciona só com alguns equipamentos vestidos e tamanhos de personagem."
+				"detail": "Ajusta o equipamento vestido a várias direções ao mesmo tempo.",
+				"con": "Usa outro método para equipamentos ou vistas que não consegue ajustar."
 			}
 		},
 		"keptFrames": "Incompatível com os {count} quadros mantidos.",

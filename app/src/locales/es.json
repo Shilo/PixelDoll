@@ -3834,6 +3834,7 @@
 		"price": {
 			"pending": "Consultando costo…",
 			"unavailable": "No disponible",
+			"unfit": "Aún sin precio",
 			"connect": "Conecta para consultar",
 			"varies": "Varía según el trabajo",
 			"none": "Nada que ajustar"
@@ -3852,7 +3853,7 @@
 			},
 			"proFlash": {
 				"label": "Estilo guiado por imagen",
-				"detail": "Estiliza la vista frontal a partir de tu imagen y luego crea las demás vistas.",
+				"detail": "Usa una imagen para guiar la vista frontal, si añades una.",
 				"con": "Tiende al estilo chibi y añade detalles que no pediste."
 			},
 			"standard": {
@@ -3865,23 +3866,23 @@
 			"pixminimax": {
 				"label": "Acciones complejas",
 				"detail": "Anima ataques expresivos y acciones de varios pasos.",
-				"con": "Al caminar apenas avanza y el personaje puede girar de forma inesperada."
+				"con": "Las caminatas y otros ciclos simples apenas se mueven."
 			},
 			"skeletonV3": {
 				"label": "Movimiento guiado por poses",
 				"detail": "Sigue una secuencia de poses, incluidas poses predefinidas o importadas.",
-				"con": "El equipo sostenido puede desplazarse y perder su forma."
+				"con": "Las armas sostenidas pueden desplazarse y perder su forma."
 			},
 			"v3": {
 				"label": "Animaciones cortas",
-				"detail": "Crea una animación a partir de una descripción escrita.",
+				"detail": "Convierte en movimiento una acción corta que describes.",
 				"con": "Puede alterar los colores y añadir marcas sueltas."
 			}
 		},
 		"state": {
 			"pro": {
 				"label": "Cambios de pose coherentes",
-				"detail": "Mantiene la misma pose en todas las vistas y te permite añadir una imagen como guía.",
+				"detail": "Ayuda a mantener la misma pose en todas las vistas y te permite añadir una imagen como guía.",
 				"con": "Puede quitar el equipo sostenido y dificultar la lectura de las poses sentadas."
 			},
 			"proFlash": {
@@ -3903,7 +3904,7 @@
 			},
 			"proFlash": {
 				"label": "Cambio de aspecto llamativo",
-				"detail": "Añade brillos y adornos llamativos al aspecto que describes.",
+				"detail": "Puede añadir brillos y adornos vivos al aspecto que describes.",
 				"con": "Solo usa texto y puede añadir detalles que no pediste."
 			},
 			"pixen": {
@@ -3926,7 +3927,7 @@
 			"anchor": {
 				"label": "Ajuste preciso de pie",
 				"detail": "Dibuja el equipo directamente sobre las poses de pie del personaje.",
-				"con": "El equipo puede verse algo distinto en cada animación."
+				"con": "El diseño puede variar cuando lo ajustas a otra animación."
 			}
 		},
 		"itemMove": {
@@ -3942,8 +3943,8 @@
 			},
 			"sheet": {
 				"label": "Ajustar las vistas juntas",
-				"detail": "Dibuja el equipo puesto para todas las direcciones a la vez.",
-				"con": "Solo funciona con algunos equipos puestos y tamaños de personaje."
+				"detail": "Ajusta el equipo puesto a varias direcciones a la vez.",
+				"con": "Usa otro método para el equipo o las vistas que no puede ajustar."
 			}
 		},
 		"keptFrames": "No es compatible con los {count} fotogramas conservados.",

@@ -3834,6 +3834,7 @@
 		"price": {
 			"pending": "Maliyet kontrol ediliyor…",
 			"unavailable": "Kullanılamıyor",
+			"unfit": "Henüz fiyat yok",
 			"connect": "Görmek için bağlanın",
 			"varies": "İşe göre değişir",
 			"none": "Uyarlanacak eşya yok"
@@ -3852,7 +3853,7 @@
 			},
 			"proFlash": {
 				"label": "Görselle yönlendirilen stil",
-				"detail": "Ön görünümü görselinize göre stilize eder, ardından diğer görünümleri oluşturur.",
+				"detail": "Eklerseniz ön görünümü yönlendirmek için bir görsel kullanır.",
 				"con": "Chibi tarzına kayar ve istemediğiniz ayrıntılar ekler."
 			},
 			"standard": {
@@ -3865,23 +3866,23 @@
 			"pixminimax": {
 				"label": "Karmaşık hareketler",
 				"detail": "Etkileyici saldırıları ve çok adımlı hareketleri canlandırır.",
-				"con": "Yürüyüşler neredeyse ilerlemeyebilir ve karakter beklenmedik şekilde dönebilir."
+				"con": "Yürüyüşler ve diğer basit döngüler neredeyse hiç hareket etmeyebilir."
 			},
 			"skeletonV3": {
 				"label": "Pozla yönlendirilen hareket",
 				"detail": "Hazır veya içe aktarılmış pozlar dahil bir poz dizisini izler.",
-				"con": "Tutulan ekipman kayabilir ve şeklini kaybedebilir."
+				"con": "Tutulan silahlar kayabilir ve şeklini kaybedebilir."
 			},
 			"v3": {
 				"label": "Kısa animasyonlar",
-				"detail": "Yazılı bir açıklamadan animasyon oluşturur.",
+				"detail": "Tarif ettiğiniz kısa bir hareketi animasyona dönüştürür.",
 				"con": "Renkleri kaydırabilir ve istenmeyen izler ekleyebilir."
 			}
 		},
 		"state": {
 			"pro": {
 				"label": "Tutarlı poz değişiklikleri",
-				"detail": "Pozu tüm görünümlerde aynı tutar ve yönlendirme için bir görsel eklemenize olanak tanır.",
+				"detail": "Pozu tüm görünümlerde aynı tutmaya yardımcı olur ve yönlendirme için bir görsel eklemenize olanak tanır.",
 				"con": "Tutulan ekipmanı düşürebilir ve oturma pozlarının anlaşılmasını zorlaştırabilir."
 			},
 			"proFlash": {
@@ -3903,7 +3904,7 @@
 			},
 			"proFlash": {
 				"label": "Belirgin görünüm değişikliği",
-				"detail": "Tarif ettiğiniz görünüme belirgin parlamalar ve süslemeler ekler.",
+				"detail": "Tarif ettiğiniz görünüme canlı parlamalar ve süslemeler ekleyebilir.",
 				"con": "Yalnızca metin kullanır ve istemediğiniz ayrıntılar ekleyebilir."
 			},
 			"pixen": {
@@ -3926,7 +3927,7 @@
 			"anchor": {
 				"label": "Duruşta tam oturma",
 				"detail": "Ekipmanı doğrudan karakterin ayakta duruş pozlarına çizer.",
-				"con": "Ekipman her animasyonda biraz farklı görünebilir."
+				"con": "Başka bir animasyona uyarladığınızda tasarım değişebilir."
 			}
 		},
 		"itemMove": {
@@ -3942,8 +3943,8 @@
 			},
 			"sheet": {
 				"label": "Görünümleri birlikte uydur",
-				"detail": "Giyilen ekipmanı tüm yönler için tek seferde çizer.",
-				"con": "Yalnızca bazı giyilen ekipmanlarla ve karakter boyutlarıyla çalışır."
+				"detail": "Giyilen ekipmanı birden fazla yöne birlikte uyarlar.",
+				"con": "Uyarlayamadığı ekipman veya görünümler için başka bir yöntem kullanır."
 			}
 		},
 		"keptFrames": "Saklanan kare sayısıyla eşleşemez: {count}.",

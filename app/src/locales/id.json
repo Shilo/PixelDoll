@@ -3730,6 +3730,7 @@
 		"price": {
 			"pending": "Memeriksa biaya…",
 			"unavailable": "Tidak tersedia",
+			"unfit": "Belum ada harga",
 			"connect": "Hubungkan untuk cek",
 			"varies": "Tergantung pekerjaan",
 			"none": "Tidak ada yang perlu disesuaikan"
@@ -3748,7 +3749,7 @@
 			},
 			"proFlash": {
 				"label": "Gaya berpanduan gambar",
-				"detail": "Menata gaya tampilan depan dari gambar Anda, lalu membuat tampilan lainnya.",
+				"detail": "Memakai gambar untuk memandu tampilan depan, jika Anda menambahkannya.",
 				"con": "Cenderung bergaya chibi dan menambahkan detail yang tidak Anda minta."
 			},
 			"standard": {
@@ -3761,23 +3762,23 @@
 			"pixminimax": {
 				"label": "Aksi kompleks",
 				"detail": "Menganimasikan serangan ekspresif dan aksi multilangkah.",
-				"con": "Animasi jalan bisa nyaris tidak bergerak dan karakter bisa berbalik tanpa terduga."
+				"con": "Animasi jalan dan loop sederhana lainnya bisa nyaris tidak bergerak."
 			},
 			"skeletonV3": {
 				"label": "Gerakan berpanduan pose",
 				"detail": "Mengikuti urutan pose, termasuk pose preset atau hasil impor.",
-				"con": "Perlengkapan yang dipegang bisa bergeser dan kehilangan bentuknya."
+				"con": "Senjata yang dipegang bisa bergeser dan kehilangan bentuknya."
 			},
 			"v3": {
 				"label": "Animasi pendek",
-				"detail": "Membuat animasi dari deskripsi tertulis.",
+				"detail": "Mengubah aksi singkat yang Anda jelaskan menjadi gerakan.",
 				"con": "Bisa menggeser warna dan menambahkan bercak liar."
 			}
 		},
 		"state": {
 			"pro": {
 				"label": "Perubahan pose konsisten",
-				"detail": "Menjaga pose tetap sama di semua tampilan, dan Anda bisa menambahkan gambar sebagai panduan.",
+				"detail": "Membantu menjaga pose tetap sama di semua tampilan, dan Anda bisa menambahkan gambar sebagai panduan.",
 				"con": "Bisa menghilangkan perlengkapan yang dipegang dan membuat pose duduk sulit dikenali."
 			},
 			"proFlash": {
@@ -3799,7 +3800,7 @@
 			},
 			"proFlash": {
 				"label": "Ubah tampilan mencolok",
-				"detail": "Menambahkan sorotan dan hiasan mencolok pada tampilan yang Anda jelaskan.",
+				"detail": "Bisa menambahkan sorotan terang dan hiasan pada tampilan yang Anda jelaskan.",
 				"con": "Hanya memakai teks dan bisa menambahkan detail yang tidak Anda minta."
 			},
 			"pixen": {
@@ -3822,7 +3823,7 @@
 			"anchor": {
 				"label": "Pas saat berdiri",
 				"detail": "Menggambar perlengkapan langsung pada pose berdiri karakter.",
-				"con": "Perlengkapan bisa terlihat sedikit berbeda di setiap animasi."
+				"con": "Desainnya bisa berbeda saat Anda menyesuaikannya ke animasi lain."
 			}
 		},
 		"itemMove": {
@@ -3838,8 +3839,8 @@
 			},
 			"sheet": {
 				"label": "Sesuaikan tampilan sekaligus",
-				"detail": "Menggambar perlengkapan yang dikenakan untuk semua arah sekaligus.",
-				"con": "Hanya berfungsi untuk sebagian perlengkapan yang dikenakan dan ukuran karakter."
+				"detail": "Menyesuaikan perlengkapan yang dikenakan ke beberapa arah sekaligus.",
+				"con": "Memakai metode lain untuk perlengkapan atau tampilan yang tidak bisa disesuaikan."
 			}
 		},
 		"keptFrames": "Tidak cocok dengan {count} frame yang dipertahankan.",

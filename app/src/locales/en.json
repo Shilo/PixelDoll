@@ -3834,6 +3834,7 @@
 		"price": {
 			"pending": "Checking cost…",
 			"unavailable": "Unavailable",
+			"unfit": "Not priced yet",
 			"connect": "Connect to check",
 			"varies": "Varies by job",
 			"none": "Nothing to fit"
@@ -3852,7 +3853,7 @@
 			},
 			"proFlash": {
 				"label": "Picture-guided style",
-				"detail": "Styles the front from your picture, then builds the other views.",
+				"detail": "Uses a picture to guide the front view, if you add one.",
 				"con": "Leans chibi and adds details you did not ask for."
 			},
 			"standard": {
@@ -3865,23 +3866,23 @@
 			"pixminimax": {
 				"label": "Complex actions",
 				"detail": "Animates expressive attacks and multi-step actions.",
-				"con": "Walks can barely move and the character can turn unexpectedly."
+				"con": "Walks and other simple loops can barely move."
 			},
 			"skeletonV3": {
 				"label": "Pose-guided motion",
 				"detail": "Follows a pose sequence, including preset or imported poses.",
-				"con": "Held gear can shift and lose its shape."
+				"con": "Held weapons can shift and lose their shape."
 			},
 			"v3": {
 				"label": "Short moves",
-				"detail": "Makes an animation from a written description.",
+				"detail": "Turns a short action you describe into motion.",
 				"con": "Can shift colors and add stray marks."
 			}
 		},
 		"state": {
 			"pro": {
 				"label": "Consistent pose changes",
-				"detail": "Keeps the pose the same across views and lets you add a picture for guidance.",
+				"detail": "Helps keep the pose the same across views and lets you add a picture for guidance.",
 				"con": "Can drop held gear and make seated poses hard to read."
 			},
 			"proFlash": {
@@ -3903,7 +3904,7 @@
 			},
 			"proFlash": {
 				"label": "Bold makeover",
-				"detail": "Adds bold highlights and trim to the look you describe.",
+				"detail": "Can add bright highlights and trim to the look you describe.",
 				"con": "Uses text only and can add details you did not ask for."
 			},
 			"pixen": {
@@ -3926,7 +3927,7 @@
 			"anchor": {
 				"label": "Close standing fit",
 				"detail": "Draws gear directly on the character’s standing poses.",
-				"con": "Gear can look a little different on each move."
+				"con": "The design can vary when you fit it to another move."
 			}
 		},
 		"itemMove": {
@@ -3942,8 +3943,8 @@
 			},
 			"sheet": {
 				"label": "Fit views together",
-				"detail": "Draws worn gear for all directions at once.",
-				"con": "Works only for some worn gear and character sizes."
+				"detail": "Fits worn gear to several directions together.",
+				"con": "Uses another method for gear or views it cannot fit."
 			}
 		},
 		"keptFrames": "Can’t match the {count} kept frames.",

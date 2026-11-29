@@ -1,6 +1,6 @@
 <script lang="ts">
 	import ModelPicker from './ModelPicker.svelte';
-	import { characterPrices, choiceLabel } from './modelPickers.ts';
+	import { PICKERS, characterPrices, choiceLabel } from './modelPickers.ts';
 	import { onMount, tick } from 'svelte';
 	import { SegmentedControl } from '@shilo/bronze-ui/svelte';
 	import Help from './Help.svelte';
@@ -120,6 +120,17 @@
 	const model = $derived(modelOf(d.model));
 	const bodyErrorValue = $derived(bodyErrors(d.body, d.model)[0]);
 	const bodyError = $derived(bodyErrorValue ? displayError(bodyErrorValue) : '');
+	// A model this draft's size or picture breaks says what to change; it stays selectable so the draft can follow it.
+	const unfitModels = $derived(
+		Object.fromEntries(
+			PICKERS.character.options.flatMap(({ id }) => {
+				if (!Number.isFinite(d.body) || !d.body) return [];
+				const issue =
+					bodyErrors(d.body, id)[0] ?? characterReferenceIssue(d.reference, id, frame, d.body);
+				return issue ? [[id, displayError(issue)]] : [];
+			})
+		)
+	);
 	const referenceMax = $derived(
 		Math.min(
 			characterReference[modelId].max,
@@ -514,6 +525,7 @@
 						picker="character"
 						value={d.model ?? 'v3'}
 						prices={characterPrices(d)}
+						cautions={unfitModels}
 						alike
 						onpick={(id) => (d.model = id)}
 					/>

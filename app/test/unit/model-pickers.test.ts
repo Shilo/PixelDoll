@@ -44,6 +44,8 @@ test('Lowest cost marks only a clearly cheaper choice for the same job, never a 
 	expect(lowestCost({ a: priced(2, 3), b: priced(1, 2), c: priced(13, 26) }, ids, true)).toBe('b');
 	expect(lowestCost({ a: priced(2, 3), b: priced(1, 2), c: priced(13, 26) }, ids)).toBeUndefined();
 	expect(lowestCost({ a: priced(1, 9), b: priced(2, 3) }, ['a', 'b'], true)).toBeUndefined();
+	// Character tops round up to 5 like the Create button, so they may tie.
+	expect(lowestCost({ a: priced(2, 5), b: priced(1, 5), c: priced(13, 30) }, ids, true)).toBe('b');
 	// A tie, or a missing, pending or unknown price, shows no badge.
 	expect(lowestCost({ a: priced(1), b: priced(1), c: priced(5) }, ids)).toBeUndefined();
 	expect(lowestCost({ a: priced(1), b: { kind: 'pending' }, c: priced(5) }, ids)).toBeUndefined();

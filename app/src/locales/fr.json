@@ -3834,6 +3834,7 @@
 		"price": {
 			"pending": "Vérification du coût…",
 			"unavailable": "Indisponible",
+			"unfit": "Pas encore de prix",
 			"connect": "Connecter pour vérifier",
 			"varies": "Variable selon la tâche",
 			"none": "Rien à ajuster"
@@ -3852,7 +3853,7 @@
 			},
 			"proFlash": {
 				"label": "Style guidé par image",
-				"detail": "Stylise la vue de face d’après votre image, puis crée les autres vues.",
+				"detail": "Utilise une image pour guider la vue de face, si vous en ajoutez une.",
 				"con": "Tend vers le style chibi et ajoute des détails non demandés."
 			},
 			"standard": {
@@ -3865,23 +3866,23 @@
 			"pixminimax": {
 				"label": "Actions complexes",
 				"detail": "Anime des attaques expressives et des actions en plusieurs étapes.",
-				"con": "La marche peut à peine avancer et le personnage peut se tourner sans prévenir."
+				"con": "La marche et les autres boucles simples bougent à peine."
 			},
 			"skeletonV3": {
 				"label": "Mouvement guidé par poses",
 				"detail": "Suit une séquence de poses, y compris des poses prédéfinies ou importées.",
-				"con": "L’équipement tenu peut se décaler et perdre sa forme."
+				"con": "Les armes tenues peuvent se décaler et perdre leur forme."
 			},
 			"v3": {
 				"label": "Animations courtes",
-				"detail": "Crée une animation à partir d’une description écrite.",
+				"detail": "Transforme en mouvement une action courte que vous décrivez.",
 				"con": "Peut altérer les couleurs et ajouter des traces parasites."
 			}
 		},
 		"state": {
 			"pro": {
 				"label": "Changements de pose cohérents",
-				"detail": "Garde la même pose sur toutes les vues et vous permet d’ajouter une image comme guide.",
+				"detail": "Aide à garder la même pose sur toutes les vues et vous permet d’ajouter une image comme guide.",
 				"con": "Peut faire disparaître l’équipement tenu et rendre les poses assises peu lisibles."
 			},
 			"proFlash": {
@@ -3903,7 +3904,7 @@
 			},
 			"proFlash": {
 				"label": "Relooking marqué",
-				"detail": "Ajoute des reflets et des liserés marqués à l’apparence décrite.",
+				"detail": "Peut ajouter des reflets vifs et des liserés à l’apparence décrite.",
 				"con": "Utilise uniquement du texte et peut ajouter des détails non demandés."
 			},
 			"pixen": {
@@ -3926,7 +3927,7 @@
 			"anchor": {
 				"label": "Ajustement précis debout",
 				"detail": "Dessine l’équipement directement sur les poses debout du personnage.",
-				"con": "L’équipement peut varier légèrement d’une animation à l’autre."
+				"con": "Le design peut varier quand vous l’adaptez à une autre animation."
 			}
 		},
 		"itemMove": {
@@ -3942,8 +3943,8 @@
 			},
 			"sheet": {
 				"label": "Ajuster les vues ensemble",
-				"detail": "Dessine l’équipement porté pour toutes les directions en une fois.",
-				"con": "Ne fonctionne qu’avec certains équipements portés et certaines tailles de personnage."
+				"detail": "Adapte l’équipement porté à plusieurs directions à la fois.",
+				"con": "Utilise une autre méthode pour l’équipement ou les vues impossibles à adapter."
 			}
 		},
 		"keptFrames": "Incompatible avec les {count} images conservées.",

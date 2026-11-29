@@ -256,7 +256,7 @@ export type OptionPrice =
 const PRICE_TEXT = {
 	pending: 'modelPicker.price.pending',
 	unavailable: 'modelPicker.price.unavailable',
-	unfit: 'modelPicker.price.unavailable',
+	unfit: 'modelPicker.price.unfit',
 	connect: 'modelPicker.price.connect',
 	varies: 'modelPicker.price.varies',
 	none: 'modelPicker.price.none'
@@ -273,6 +273,12 @@ export function priceText(price: OptionPrice): string {
 	return t('moves.estimate', {
 		gens: min === max ? formatNumber(max) : `${formatNumber(min)}–${formatNumber(max)}`
 	});
+}
+
+/** A character estimate in whole generations as New character's Create button shows it, the top rounded up to 5 for
+ * the extras a run may need; every character price uses it so the list and the button agree. */
+export function characterRange(gens: number, maxGens: number): { min: number; max: number } {
+	return { min: Math.round(gens), max: Math.ceil(maxGens / 5) * 5 };
 }
 
 /**
@@ -301,7 +307,7 @@ export function characterPrices(
 				size: d.body,
 				...(id === 'v3' ? { reference: d.reference } : { model: id })
 			});
-			return [id, { kind: 'priced', min: Math.round(gens), max: Math.ceil(maxGens) }];
+			return [id, { kind: 'priced', ...characterRange(gens, maxGens) }];
 		})
 	) as Record<CharacterModel, OptionPrice>;
 }
@@ -309,7 +315,8 @@ export function characterPrices(
 /**
  * The option to badge as Lowest cost, or none whenever that would be a guess: a price still missing, a tie or an overlap.
  * Ranges normally overlap unless one choice costs at most what every other costs at least. When every range widens for
- * the same possible extras (`alike`, such as a character's joint checks), their ends are compared pairwise instead.
+ * the same possible extras (`alike`, such as a character's joint checks), their ends are compared pairwise instead, and
+ * rounded tops may tie.
  * Choices the job cannot take, or this draft does not fit, are left out.
  */
 export function lowestCost<T extends string>(
@@ -327,7 +334,7 @@ export function lowestCost<T extends string>(
 	if (ranges.length < 2) return;
 	const [first, ...rest] = [...ranges].sort((a, b) => a.min - b.min || a.max - b.max);
 	return rest.every((other) =>
-		alike ? first.min < other.min && first.max < other.max : first.max < other.min
+		alike ? first.min < other.min && first.max <= other.max : first.max < other.min
 	)
 		? first.id
 		: undefined;

@@ -25,6 +25,7 @@
 		label,
 		prices,
 		unavailable,
+		cautions,
 		resolved,
 		alike = false,
 		compare = true,
@@ -43,6 +44,8 @@
 		prices?: Partial<Record<Id, OptionPrice>>;
 		/** Choices this job cannot take, with the reason shown under them. */
 		unavailable?: Partial<Record<Id, string>>;
+		/** Choices the draft does not fit yet, with what to change; they stay selectable so the draft can be fixed after. */
+		cautions?: Partial<Record<Id, string>>;
 		/** The method an Automatic item plan resolves to, named instead of "Automatic". */
 		resolved?: Method;
 		/** Every price range widens for the same possible extras, so Lowest cost may compare their ends pairwise. */
@@ -131,6 +134,7 @@
 		{#each options as option, index (option.id)}
 			{@const optionId = option.id as Id}
 			{@const reason = unavailable?.[optionId]}
+			{@const note = reason ?? cautions?.[optionId]}
 			{@const price = priceOf(optionId)}
 			{@const low = cheapest === optionId}
 			{@const rowId = `${menuId}-${index}`}
@@ -150,7 +154,7 @@
 				]
 					.filter(Boolean)
 					.join(', ')}
-				aria-describedby={`${rowId}-detail ${rowId}-con${reason ? ` ${rowId}-reason` : ''}`}
+				aria-describedby={`${rowId}-detail ${rowId}-con${note ? ` ${rowId}-reason` : ''}`}
 				value={optionId}
 				tabindex={-1}
 				onclick={() => {
@@ -171,7 +175,7 @@
 				<span class="row-detail" id={`${rowId}-detail`}>{t(option.detail)}</span>
 				<span class="row-price" aria-hidden="true">{price}</span>
 				<span class="row-con" id={`${rowId}-con`}>{t(option.con)}</span>
-				{#if reason}<span class="row-reason" id={`${rowId}-reason`}>{reason}</span>{/if}
+				{#if note}<span class="row-reason" id={`${rowId}-reason`}>{note}</span>{/if}
 			</button>
 		{/each}
 	</div>

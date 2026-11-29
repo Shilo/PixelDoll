@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { characterRange } from './modelPickers.ts';
 	import Sheet from './Sheet.svelte';
 	import TierNotice from './TierNotice.svelte';
 	import { GENERATION_RECOMMENDATION } from '../lib/pixellab/plans.ts';
@@ -128,8 +129,9 @@
 		...styleOf(d)
 	});
 	const est = $derived(estimate(creating?.spec ?? formSpec));
-	const lo = $derived(Math.round(est.gens)),
-		hi = $derived(Math.ceil(est.maxGens / 5) * 5);
+	const range = $derived(characterRange(est.gens, est.maxGens));
+	const lo = $derived(range.min),
+		hi = $derived(range.max);
 	function connectEnhance(target: 'details' | 'prompt') {
 		const draft = $state.snapshot(d);
 		delete draft.enhanceOnConnect;

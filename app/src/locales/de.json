@@ -3834,6 +3834,7 @@
 		"price": {
 			"pending": "Kosten werden geprüft…",
 			"unavailable": "Nicht verfügbar",
+			"unfit": "Noch kein Preis",
 			"connect": "Zum Prüfen verbinden",
 			"varies": "Je nach Auftrag",
 			"none": "Nichts anzupassen"
@@ -3852,7 +3853,7 @@
 			},
 			"proFlash": {
 				"label": "Bildgeführter Stil",
-				"detail": "Gestaltet die Vorderansicht nach deinem Bild und erstellt dann die anderen Ansichten.",
+				"detail": "Nutzt ein Bild als Vorlage für die Vorderansicht, falls du eines hinzufügst.",
 				"con": "Neigt zum Chibi-Stil und fügt Details hinzu, die du nicht wolltest."
 			},
 			"standard": {
@@ -3865,23 +3866,23 @@
 			"pixminimax": {
 				"label": "Komplexe Aktionen",
 				"detail": "Animiert ausdrucksstarke Angriffe und mehrstufige Aktionen.",
-				"con": "Gehanimationen kommen kaum voran, und die Figur kann sich unerwartet drehen."
+				"con": "Gehanimationen und andere einfache Loops bewegen sich kaum."
 			},
 			"skeletonV3": {
 				"label": "Posengeführte Bewegung",
 				"detail": "Folgt einer Posenfolge, auch mit vorgegebenen oder importierten Posen.",
-				"con": "Gehaltene Ausrüstung kann verrutschen und ihre Form verlieren."
+				"con": "Gehaltene Waffen können verrutschen und ihre Form verlieren."
 			},
 			"v3": {
 				"label": "Kurze Animationen",
-				"detail": "Erstellt eine Animation aus einer schriftlichen Beschreibung.",
+				"detail": "Setzt eine kurze beschriebene Aktion in Bewegung um.",
 				"con": "Kann Farben verfälschen und vereinzelte Flecken hinzufügen."
 			}
 		},
 		"state": {
 			"pro": {
 				"label": "Einheitliche Posenänderungen",
-				"detail": "Hält die Pose in allen Ansichten gleich, und du kannst ein Bild als Vorlage hinzufügen.",
+				"detail": "Hilft, die Pose in allen Ansichten gleich zu halten, und du kannst ein Bild als Vorlage hinzufügen.",
 				"con": "Kann gehaltene Ausrüstung weglassen und sitzende Posen schwer erkennbar machen."
 			},
 			"proFlash": {
@@ -3903,7 +3904,7 @@
 			},
 			"proFlash": {
 				"label": "Kräftige Umgestaltung",
-				"detail": "Fügt dem beschriebenen Aussehen kräftige Glanzlichter und Verzierungen hinzu.",
+				"detail": "Kann dem beschriebenen Aussehen helle Glanzlichter und Verzierungen hinzufügen.",
 				"con": "Nutzt nur Text und kann Details hinzufügen, die du nicht wolltest."
 			},
 			"pixen": {
@@ -3926,7 +3927,7 @@
 			"anchor": {
 				"label": "Genaue Passform im Stand",
 				"detail": "Zeichnet Ausrüstung direkt auf die Standposen der Figur.",
-				"con": "Ausrüstung kann in jeder Animation etwas anders aussehen."
+				"con": "Das Design kann abweichen, wenn du es an eine andere Animation anpasst."
 			}
 		},
 		"itemMove": {
@@ -3942,8 +3943,8 @@
 			},
 			"sheet": {
 				"label": "Ansichten gemeinsam anpassen",
-				"detail": "Zeichnet getragene Ausrüstung für alle Blickrichtungen auf einmal.",
-				"con": "Funktioniert nur bei manchen getragenen Ausrüstungsteilen und Figurengrößen."
+				"detail": "Passt getragene Ausrüstung an mehrere Blickrichtungen gleichzeitig an.",
+				"con": "Nutzt eine andere Methode für Ausrüstung oder Ansichten, die sich so nicht anpassen lassen."
 			}
 		},
 		"keptFrames": "Passt nicht zu den {count} behaltenen Frames.",

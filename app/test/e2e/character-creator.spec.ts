@@ -1951,6 +1951,14 @@ test('switching the model keeps Advanced open and base clothing shows both choic
 	await model.selectOption('v3');
 	await body.fill('172');
 	await expect(body).not.toHaveAttribute('aria-invalid', 'true');
+	// The list says what Pro needs before it is picked, instead of an unexplained "Unavailable".
+	await model.open();
+	await expect(model.rows.nth(1)).toHaveAccessibleName(
+		/^Specific character designs, Pro, Not priced yet$/
+	);
+	await expect(model.rows.nth(1)).toHaveAccessibleDescription(
+		/Body size must be 32–168 whole pixels with Pro\./
+	);
 	await model.selectOption('pro');
 	await expect(body).toHaveValue('172');
 	await expect(body).toHaveAttribute('max', '168');
