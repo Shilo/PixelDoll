@@ -3977,7 +3977,8 @@
 				"detail": "Redesenha a arma ao redor da mão que a segura.",
 				"con": "A arma pode mudar um pouco entre os movimentos."
 			},
-			"fallsBack": "Não é possível para {items}. Redesenhado no lugar."
+			"fallsBack": "Não é possível para {items}. Redesenhado no lugar.",
+			"leavesOut": "Sem {items}: não é possível aqui."
 		},
 		"keptFrames": "Incompatível com os {count} quadros mantidos.",
 		"removePicture": "Remova a imagem para usar este modelo.",

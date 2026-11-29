@@ -3863,7 +3863,8 @@
 				"detail": "在握住武器的手周围重新绘制武器。",
 				"con": "不同动作的武器可能略有变化。"
 			},
-			"fallsBack": "{items}无法使用此方式，将改为重绘。"
+			"fallsBack": "{items}无法使用此方式，将改为重绘。",
+			"leavesOut": "不包括{items}：此处无法使用。"
 		},
 		"keptFrames": "无法匹配保留的 {count} 帧。",
 		"removePicture": "移除图片后才能使用此模型。",

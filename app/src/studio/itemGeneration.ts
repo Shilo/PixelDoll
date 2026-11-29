@@ -77,11 +77,13 @@ export type FitOffers = Record<ItemDrawing, FitOffer>;
 /** One item (or one move of an item) offered in a fitting picker, with each choice's planned offer. */
 export type FitRow = { name: string; fits: FitOffers };
 
-/** Each choice's combined price for these rows, the routes its plans really run (so it names the model that does the work)
- *  and the rows that run another route instead (`fallback`), so a choice never stands for work it does not do. */
+/** Each choice's combined price for these rows, the routes its plans really run (so it names the model that does the work),
+ *  the rows it cannot reach (`short`, left out of its price) and the rows that run another route instead (`fallback`), so a
+ *  choice never stands for work it does not do. */
 export function fitPrices(rows: FitRow[]) {
 	const prices: Partial<Record<ItemDrawing, OptionPrice>> = {};
 	const routes: Partial<Record<ItemDrawing, ItemFitMethod[]>> = {};
+	const short: Partial<Record<ItemDrawing, string[]>> = {};
 	const fallback: Partial<Record<ItemDrawing, string[]>> = {};
 	const coverage = new Set<string>();
 	for (const choice of itemDrawings) {
@@ -91,6 +93,8 @@ export function fitPrices(rows: FitRow[]) {
 		const gens = offers.reduce((total, offer) => total + (offer.gens ?? 0), 0);
 		prices[choice] = { kind: 'priced', min: gens, max: gens };
 		routes[choice] = [...new Set(offers.flatMap((offer) => offer.methods))];
+		const missed = rows.filter((row) => !covered.includes(row)).map(({ name }) => name);
+		if (missed.length) short[choice] = missed;
 		const other = covered
 			.filter(({ fits }) =>
 				fits[choice]!.methods.some((method) => ITEM_FIT_ROUTES[method].does !== choice)
@@ -108,7 +112,7 @@ export function fitPrices(rows: FitRow[]) {
 				.join('|')
 		);
 	}
-	return { prices, compare: coverage.size === 1, routes, fallback };
+	return { prices, compare: coverage.size === 1, routes, short, fallback };
 }
 
 /** Whether one item has every frame in every view the body has for a move or State; null when the body has no view of

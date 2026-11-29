@@ -23,7 +23,7 @@
 		disabled?: boolean;
 	} = $props();
 	const id = $props.id();
-	const { prices, compare, routes, fallback } = $derived(fitPrices(rows));
+	const { prices, compare, routes, short, fallback } = $derived(fitPrices(rows));
 	const unavailable = $derived(
 		Object.fromEntries(
 			itemDrawings
@@ -31,13 +31,19 @@
 				.map((choice) => [choice, t('moveSheet.checkpoint.unavailable')])
 		)
 	);
-	// A choice some items cannot take here says which ones get another route, instead of running it under this name.
+	// A choice that leaves items out, or that some items cannot take here, says which ones, instead of a price that silently
+	// covers only some of them or a route run under another name.
 	const cautions = $derived(
 		Object.fromEntries(
-			Object.entries(fallback).map(([choice, names]) => [
-				choice,
-				t('modelPicker.itemMove.fallsBack', { items: formatList(names) })
-			])
+			itemDrawings.flatMap((choice) => {
+				const notes = [
+					short[choice] &&
+						t('modelPicker.itemMove.leavesOut', { items: formatList(short[choice]) }),
+					fallback[choice] &&
+						t('modelPicker.itemMove.fallsBack', { items: formatList(fallback[choice]) })
+				].filter(Boolean);
+				return notes.length ? [[choice, notes.join(' ')]] : [];
+			})
 		)
 	);
 	const planned = $derived(

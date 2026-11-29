@@ -3968,7 +3968,8 @@
 				"detail": "Redraws the weapon around the hand that holds it.",
 				"con": "The weapon can change a little between moves."
 			},
-			"fallsBack": "Not possible for {items}. Redrawn instead."
+			"fallsBack": "Not possible for {items}. Redrawn instead.",
+			"leavesOut": "Leaves out {items}: not possible here."
 		},
 		"keptFrames": "Can’t match the {count} kept frames.",
 		"removePicture": "Remove the picture to use this model.",

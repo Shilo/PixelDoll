@@ -3968,7 +3968,8 @@
 				"detail": "Vuelve a dibujar el arma alrededor de la mano que la sostiene.",
 				"con": "El arma puede variar un poco entre movimientos."
 			},
-			"fallsBack": "No es posible para {items}. Se redibuja en su lugar."
+			"fallsBack": "No es posible para {items}. Se redibuja en su lugar.",
+			"leavesOut": "Sin {items}: aquí no es posible."
 		},
 		"keptFrames": "No es compatible con los {count} fotogramas conservados.",
 		"removePicture": "Quita la imagen para usar este modelo.",

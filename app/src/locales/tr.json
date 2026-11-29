@@ -3968,7 +3968,8 @@
 				"detail": "Silahı, onu tutan elin çevresinde yeniden çizer.",
 				"con": "Silah hareketler arasında biraz değişebilir."
 			},
-			"fallsBack": "{items} için mümkün değil. Bunun yerine yeniden çizilir."
+			"fallsBack": "{items} için mümkün değil. Bunun yerine yeniden çizilir.",
+			"leavesOut": "{items} hariç: burada mümkün değil."
 		},
 		"keptFrames": "Saklanan kare sayısıyla eşleşemez: {count}.",
 		"removePicture": "Bu modeli kullanmak için görseli kaldırın.",

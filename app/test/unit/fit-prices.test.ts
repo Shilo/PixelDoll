@@ -80,3 +80,25 @@ test('a choice that some items cannot take names them and the route they get ins
 	expect(fallback).toEqual({ skeleton: ['Sword'], sheet: ['Cap', 'Sword'] });
 	expect(plannedFit(routes.sheet!)).toEqual({ model: 'Pro + Inpaint V3' });
 });
+
+test('a choice that covers only some items names the ones its price leaves out', () => {
+	const rows: FitRow[] = [
+		{
+			name: 'Cap',
+			fits: {
+				skeleton: offer('cap', 3, ['skeleton']),
+				anchor: offer('cap', 10, ['anchor']),
+				sheet: null
+			}
+		},
+		{
+			name: 'Old boots',
+			fits: { skeleton: null, anchor: offer('boots', 10, ['anchor']), sheet: null }
+		}
+	];
+	const { prices, short, compare } = fitPrices(rows);
+	expect(prices.skeleton).toEqual({ kind: 'priced', min: 3, max: 3 });
+	// A choice no item can take is unavailable instead.
+	expect(short).toEqual({ skeleton: ['Old boots'] });
+	expect(compare).toBe(false);
+});
