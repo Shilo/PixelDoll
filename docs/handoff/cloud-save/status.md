@@ -1,39 +1,30 @@
-# Cloud Save status
+# Cloud Sync iteration status
 
-Updated 2026-11-22 by the Lead (Claude Opus 5.5). Branch `feat/cloud-save` in worktree `.claude/worktrees/pixeldoll-cloud-save-d586ed`. Read the plan, then [decisions.md](decisions.md), then this file.
+Updated 2026-11-29. Branch `feat/cloud-save`, [PR #8](https://github.com/Shilo/PixelDoll/pull/8).
 
-## Phase and step
+## Current phase
 
-Phases 0 and 2 to 8 are done. **Phase 9: stopped at the [owner checklist](owner-checklist.md).** Phase 1's backup cap lift is its own Later card, [Back up and restore libraries of any size](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=314068449) (decision 11).
+Critical review, safety fixes, and GitHub transport implementation on the rebased branch. See the [iteration handoff](../2026-11-29-cloud-sync-full-iteration.md) and [review](review-2026-11-29.md). The parent board card remains in Progress with its owner-checklist marker.
 
-## Green (2026-11-22, after merging origin/main 7a62a5460)
+## Green
 
-- `npm test`: 227 files, 3,262 passed, 5 skipped. Sync: 28 engine scenario tests including the 300-seed fuzz; provider contract suite for Sim, Google Drive and Dropbox fakes; auth; the token endpoint.
-- `npm run check`: clean. `npm run build` plus the dist guard: clean (no sync code in startup chunks).
-- `npm run e2e -- e2e/cloud-save`: 2 passed (two devices round trip; Settings sign-in round trip, status, disconnect).
-- Full e2e suite (`--all`, run twice by the spec-name quirk in decision 16): 424 passed. The failures were the cloud-save test before its fix and load flakes (studio touch-scroll, api-peek, character-creator, crash-recovery, Fix frames) that each passed when rerun alone.
-- Browser check of Settings › Cloud Save on the agent dev server: dark and light, phone (375 px) and desktop; not-configured message. The connected states are covered by the e2e test, not checked by eye.
+- The Export Settings search regression reproduced at the old index count and passed after the Cloud entry and Dropbox search were accounted for. Pushed as `c100f96b1`.
+- The production build and dist guard passed during the focused end-to-end run. Its bootstrap chunk measured 535.51 KB gzip. A same-base main comparison is pending.
+- The independently reviewed engine rejects invalid remote bodies and preserves the previous cloud head when required artwork is unavailable. The engine suite (31 tests including the 300-seed fuzz) passed at `7b1c8a2db`.
+- The independently reviewed Worker fix bounds streamed payloads and sets `Cache-Control: no-store`. All 21 Worker tests passed at `d8f10e1c5`.
+- OAuth now consumes callback state in one IndexedDB transaction. All 22 auth tests and the fake sign-in and disconnect browser test passed at `c9bf5485f`.
+- Sync baselines and revision caches are scoped to the intended destination. Auth, three destination-switch scenarios and both fake Dropbox end-to-end flows passed at `fa91ffe6d`.
 
-## Performance
+## Unverified
 
-| Budget                            | Result                                                                                               |
-| --------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Entry chunk +2 KB gzipped at most | +2.08 KB, of which about 1.2 KB is English copy (decision 15)                                        |
-| Sync code in a separate chunk     | `client-*.js` 13 KB gzipped, loaded only when connected or opened                                    |
-| Idle sync = 1 request             | Unit tests, including with a device that stopped syncing                                             |
-| Save path not slower              | By design: a save only fires one in-tab event; with Cloud Save off nothing listens. Not benchmarked. |
-| Large-workspace restore           | Same pack algorithm as the research benchmark; not re-measured against real providers                |
+Full checks and new provider fake coverage are pending. Initial Settings was inspected in the keyless preview. The GitHub export and team library board cards are in Progress. The REST Git Data transport is in development. Real provider sign-in, deployed Worker behavior, CORS and phone flows require the [owner checklist](owner-checklist.md).
 
-## Not verified (needs the owner checklist)
+## Next three actions
 
-Real Google Drive and Dropbox, CORS of Drive resumable uploads over 5 MB and Dropbox content calls, the token endpoint on Cloudflare (including the rate-limit binding on Free), iPhone Home Screen and Android sign-in.
-
-## Next three actions (after the owner reports the checklist done)
-
-1. Put the client ID, app key and endpoint URL in `app/src/lib/sync/config.ts` and the endpoint origin in the CSP (`app/index.html`).
-2. Run the provider contract suite and two-browser sync against the real providers with the `.env` test tokens.
-3. Read the phone test notes, fix, and prepare the final release.
+1. Close the challenger review and record the product and provider decisions.
+2. Fix the connection lifecycle and destructive operations.
+3. Integrate GitHub sign-in and the export and team workflows against fakes.
 
 ## Open disagreements
 
-None. Review round 1 findings are all fixed (decision 14).
+The lead and co-lead agree on preserving the last restorable cloud head and validating records before remote writes. The one-library collaboration boundary, OneDrive support, and recovery behavior still need the challenger review.
