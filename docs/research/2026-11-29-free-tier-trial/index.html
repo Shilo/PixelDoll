@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self' file:; img-src 'self' file:; script-src 'self' file:; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>PixelDoll Free/Trial walkthrough</title>
+    <link
+      rel="stylesheet"
+      href="../../../app/node_modules/@shilo/bronze-ui/styles/tokens.css"
+    />
+    <link
+      rel="stylesheet"
+      href="../../../app/node_modules/@shilo/bronze-ui/styles/components.css"
+    />
+    <link rel="stylesheet" href="walkthrough.css" />
+    <script defer src="cost-data.js"></script>
+    <script defer src="walkthrough.js"></script>
+  </head>
+  <body>
+    <a class="skip bu-focus" href="#main">Skip to walkthrough</a>
+    <header class="shell masthead">
+      <a class="bu-focus" href="../../user-guide.md">PixelDoll user guide</a>
+      <button
+        class="bu-action"
+        data-variant="outline"
+        type="button"
+        id="theme"
+        aria-pressed="false"
+        hidden
+      >
+        Light theme
+      </button>
+    </header>
+    <main class="shell" id="main" tabindex="-1">
+      <div class="intro">
+        <div>
+          <h1>Try PixelDoll without a key</h1>
+          <p>
+            Open Adventurer in Studio to dress a character, work with its frames
+            and export a layered sprite. This offline walkthrough also shows
+            what it would cost to make your own.
+          </p>
+          <a class="bu-focus start" href="#character">Start with Adventurer</a>
+        </div>
+        <figure class="sample">
+          <div
+            class="sprite"
+            id="sprite"
+            role="img"
+            aria-label="Adventurer with the Steel helmet, South Walk frame 1"
+          >
+            <img
+              alt=""
+              src="../../../app/public/fixtures/s2/layers/body/base/main/walk.png"
+            />
+            <img
+              alt=""
+              id="helmet"
+              src="../../../app/public/fixtures/s2/layers/head/helmet_steel/main/walk.png"
+            />
+          </div>
+          <figcaption>Adventurer · South Walk</figcaption>
+          <div class="sample-controls" hidden>
+            <label
+              ><input
+                class="bu-focus"
+                id="wear-helmet"
+                type="checkbox"
+                checked
+              />
+              Steel helmet</label
+            >
+            <label
+              >Frame
+              <select class="bu-input" id="frame" aria-label="Walk frame">
+                <option>1</option>
+                <option>2</option>
+                <option>3</option>
+                <option>4</option>
+                <option>5</option>
+                <option>6</option>
+                <option>7</option>
+                <option>8</option>
+              </select></label
+            >
+          </div>
+        </figure>
+      </div>
+      <nav aria-label="Walkthrough sections">
+        <a class="bu-focus" href="#character">Character</a>
+        <a class="bu-focus" href="#moves">Moves</a>
+        <a class="bu-focus" href="#equipment">Equipment</a>
+        <a class="bu-focus" href="#repair">Repair</a>
+        <a class="bu-focus" href="#states">States</a>
+        <a class="bu-focus" href="#export">Export</a>
+      </nav>
+      <div class="journey">
+        <div class="steps">
+          <section id="character">
+            <h2>Character</h2>
+            <p>
+              In <strong>Characters</strong>, select the bundled
+              <strong>Adventurer (demo)</strong>, then choose
+              <strong>Customize</strong>. Open
+              <strong>Wardrobe → Head → New head item</strong> and choose
+              <strong>Copy the demo body</strong> to make the editable copy for
+              the later steps. Close the priced <strong>New head item</strong>
+              form that opens on the copy. Its existing gear and original frames
+              are ready to use.
+            </p>
+            <a class="bu-focus" href="#costs" data-quote="character"
+              >Review a new character estimate</a
+            >
+          </section>
+          <section id="moves">
+            <h2>Moves</h2>
+            <p>
+              In <strong>Preview</strong>, choose <strong>Walk</strong> and face
+              South. Open <strong>View frames</strong> and step through the
+              frames. On a narrow stage, look for it in
+              <strong>More options</strong>.
+            </p>
+            <p>
+              On your own ready character,
+              <strong>Moves → New move</strong> can generate a new clip. Review
+              the body and save the Move before deciding whether to animate
+              equipment.
+            </p>
+            <div class="links">
+              <a class="bu-focus" href="#costs" data-quote="authored"
+                >Review authored Idle</a
+              ><a class="bu-focus" href="#costs" data-quote="native"
+                >Review native Idle draft</a
+              >
+            </div>
+          </section>
+          <section id="equipment">
+            <h2>Equipment</h2>
+            <p>
+              On the editable Adventurer body, open
+              <strong>Wardrobe → Head</strong> and wear
+              <strong>Steel helmet</strong> if it is off. Check the fit while
+              Walk plays. To bring back a demo item you’ve removed from the
+              copy, go to
+              <strong
+                >More options → Wardrobe visibility → Hide shared items</strong
+              >
+              and turn off <strong>From demo character</strong>. If
+              <strong>In all wardrobes</strong> is on, turn it off first. Select
+              the shared item that says
+              <strong>Fits this character exactly</strong> to copy and wear it
+              for 0 gens.
+            </p>
+            <p>
+              Drawing equipment for a new body requires Tier 1 or higher. A
+              shared item on a different body can have fit or coverage warnings.
+            </p>
+            <a class="bu-focus" href="#costs" data-quote="item"
+              >Review a new item estimate</a
+            >
+          </section>
+          <section id="repair">
+            <h2>Repair</h2>
+            <p>
+              On the editable copy, open
+              <strong
+                >Moves → Walk ⋮ → View and edit… → Frames &amp; quality → Fix
+                frames</strong
+              >. Choose <strong>Download PNG</strong>. Edit one visible body
+              pixel while keeping the canvas and grid. Choose
+              <strong>Import edited PNG</strong>, review the changed frames,
+              then select <strong>Replace</strong> with the displayed frame
+              count. Use <strong>Undo</strong> on the notice, or reopen Fix
+              frames after a separate edit and choose
+              <strong>Restore originals</strong>.
+            </p>
+            <p>
+              <strong>Repair South view</strong> on an eligible generated item
+              uses PixelLab. It requires Tier 1 for small inpaint grids and Tier
+              2 when a grid side exceeds 256 px. Its quote depends on the item
+              and facing.
+            </p>
+            <a class="bu-focus" href="#costs" data-quote="repair"
+              >Review an inpaint repair estimate</a
+            >
+          </section>
+          <section id="states">
+            <h2>States</h2>
+            <p>
+              On the editable copy, choose
+              <strong>States → New state</strong>. Open the
+              <strong>Source</strong> picker (initially
+              <strong>Standing</strong>) and choose <strong>Walk</strong>. Step
+              to a frame, enter <strong>Walk pose</strong> and choose
+              <strong>Create state</strong>. The State uses the body frame in
+              each available facing. Equipment frames stay on the original Move.
+            </p>
+            <div class="links">
+              <a class="bu-focus" href="#costs" data-quote="pixen"
+                >Review a Pixen State draft</a
+              ><a class="bu-focus" href="#costs" data-quote="managed"
+                >Review a managed Pro State</a
+              >
+            </div>
+          </section>
+          <section id="export">
+            <h2>Export and re-import</h2>
+            <p>
+              Choose <strong>Export → Assets → PNG + JSON</strong> and download
+              the ZIP. Inspect <code>manifest.json</code> and the separate body
+              and equipment PNGs. The manifest records the timing, directions
+              and layer pivots needed to align them.
+            </p>
+            <p>
+              Back in <strong>Characters</strong>, open
+              <strong>Add character → From file…</strong> and choose the same
+              ZIP. Give it a new name and select
+              <strong>Import character</strong>. Open the copy and toggle the
+              helmet. The editable <code>project.json</code> and
+              <code>cells/</code> travel with the export.
+            </p>
+          </section>
+        </div>
+        <aside aria-labelledby="costs">
+          <h2 id="costs" tabindex="-1">Review a generation estimate</h2>
+          <p>
+            Dressing the demo, manual frame edits, From Move and export use 0
+            gens.
+          </p>
+          <p id="budget-line" hidden>
+            One 48 px draw registered to a 64 px canvas, plus one 3-frame
+            authored Idle facing South, is estimated at
+            <strong id="budget"></strong>. The result is a body with Standing
+            and Idle on the same grid, ready to export.
+          </p>
+          <p class="balance">
+            On November 29 the Trial account had 0 of 40 subscription gens left
+            and USD credits available. PixelLab can charge USD credits. A quote
+            in gens cannot tell you which balance will be charged or how many
+            dollars a job could cost.
+          </p>
+          <div id="quote-controls" hidden>
+            <label for="quote">Action to review</label>
+            <select class="bu-input" id="quote"></select>
+            <div
+              class="quote"
+              id="quote-details"
+              aria-live="polite"
+              aria-atomic="true"
+            ></div>
+            <button
+              class="bu-action"
+              data-variant="outline"
+              id="review"
+              type="button"
+              aria-expanded="false"
+              aria-controls="consent"
+            >
+              Review scope and cost
+            </button>
+            <div class="quote" id="consent" hidden></div>
+          </div>
+          <noscript
+            ><p>
+              The research notes list the estimates. Enable JavaScript to
+              compare them here and control the sprite preview.
+            </p></noscript
+          >
+          <p class="source">
+            <a class="bu-focus" href="README.md"
+              >Research notes and verification</a
+            >
+          </p>
+        </aside>
+      </div>
+    </main>
+  </body>
+</html>

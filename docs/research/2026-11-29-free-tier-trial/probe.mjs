@@ -1,0 +1,206 @@
+import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
+import {
+  planGens,
+  planItem,
+  itemPlanMinimumTier,
+  repairGridPlan,
+} from "../../../app/src/lib/items/items.ts";
+import { requestTier } from "../../../app/src/lib/pixellab/plans.ts";
+import { routes } from "../../../app/src/lib/pixellab/routes.ts";
+import { autoFrame } from "../../../app/src/studio/characterConfig.ts";
+import { poseCallGens } from "../../../app/src/lib/rig/clips.ts";
+import {
+  EST,
+  estimate,
+  fixedPoses,
+  moveEstimate,
+} from "../../../app/src/studio/movePricing.ts";
+import {
+  managedStateCost,
+  planStateGeneration,
+} from "../../../app/src/studio/stateGenerationPlan.ts";
+
+const bodySize = 48;
+const frameSize = autoFrame(bodySize);
+assert.equal(frameSize, 64);
+const size = { width: frameSize, height: frameSize };
+const cell = { w: size.width, h: size.height };
+const directions = [{ id: "south" }];
+const project = {
+  rig: { cell, directions, baseItem: "base", animations: [] },
+  items: [],
+};
+
+const creation = estimate({ size: bodySize, directions });
+const idle = {
+  id: "idle",
+  action: "idle",
+  frames: 3,
+  motionSource: "standalone",
+  items: [],
+  animation: { model: "skeleton-v3", frameCount: 3 },
+};
+assert.equal(fixedPoses(idle), true, "Idle must use authored joints");
+const authored = moveEstimate(project, idle);
+const native = moveEstimate(project, {
+  id: "idle",
+  frames: 4,
+  items: [],
+  animation: { model: "v3", frameCount: 4 },
+});
+const dress = planItem(project.rig, {
+  anims: [],
+  dirs: ["south"],
+  method: "skel",
+  key: "green",
+  slot: "head",
+});
+assert.deepEqual(
+  dress.map(({ kind }) => kind),
+  ["dress"],
+);
+const dressGens = planGens(dress, cell);
+const dressTier = itemPlanMinimumTier(dress, cell);
+const [repair, ...extraRepairBatches] = repairGridPlan(cell, 8, true);
+assert.equal(extraRepairBatches.length, 0);
+const pixen = planStateGeneration({
+  model: "pixen",
+  cellSize: size,
+  facingIds: ["south"],
+});
+assert.equal(pixen.endpoint, "/edit-image-pixen");
+assert.equal(pixen.batches.length, 1);
+const managed = planStateGeneration({
+  model: "pro",
+  cellSize: size,
+  facingIds: ["south"],
+  managedParent: { id: "offline-example", size, facingCount: 8 },
+});
+assert.equal(managed.endpoint, "/create-character-state");
+const tierOf = (endpoint, params = {}) =>
+  requestTier({ method: "POST", endpoint, params });
+assert.equal(tierOf("/create-character-v3"), 0);
+assert.equal(tierOf("/estimate-skeleton"), 0);
+assert.equal(tierOf("/animate-with-skeleton-v3"), 0);
+const nativeRequest = routes.animateWithTextV3({ frame_count: 4 });
+assert.equal(nativeRequest.path, "/animate-with-text-v3");
+assert.equal(tierOf(nativeRequest.path, nativeRequest.body), 0);
+assert.equal(tierOf(pixen.endpoint), 0);
+assert.equal(tierOf(managed.endpoint), 0);
+assert.equal(tierOf("/edit-images-v2"), 1);
+assert.equal(
+  tierOf("/inpaint-v3", {
+    inpainting_image: { size: { width: repair.w, height: repair.h } },
+  }),
+  repair.tier,
+);
+assert.equal(
+  tierOf("/inpaint-v3", {
+    inpainting_image: { size: { width: 256, height: 257 } },
+  }),
+  2,
+);
+
+const trialReceipt = new URL(
+  "../2026-11-17-free-tier/live-results.json",
+  import.meta.url,
+);
+const draw = JSON.parse(readFileSync(trialReceipt, "utf8")).calls.find(
+  ({ endpoint }) => endpoint === "/create-character-v3",
+);
+assert.equal(draw.status, "completed");
+assert.equal(draw.usage.type, "generations");
+const rawDraw = draw.usage.generations;
+assert.equal(rawDraw, 2);
+assert.equal(draw.before - draw.after, rawDraw);
+const registration = +(creation.gens - rawDraw).toFixed(2);
+const pixenFit = +(pixen.cost.minGenerations + EST).toFixed(2);
+const managedPrice = managedStateCost(managed.cellSize);
+const managedGens = managedPrice.minGenerations;
+assert.equal(managedPrice.maxGenerations, managedGens);
+const round = (value) => +value.toFixed(2);
+assert.deepEqual(
+  [
+    creation.gens,
+    creation.maxGens,
+    authored.gens,
+    native.gens,
+    dressGens,
+    dressTier,
+    pixenFit,
+    managedGens,
+  ],
+  [2.25, 2.35, 2.3, 1.4, 10, 1, 1.1, 10],
+);
+assert.deepEqual(
+  [repair.w, repair.h, repair.gens, repair.tier],
+  [256, 192, 10, 1],
+);
+
+const quotes = {
+  character: {
+    label: "Create a character",
+    scope: `One text-only V3 character · ${bodySize} px draw · ${frameSize} px Studio canvas · South kept`,
+    estimate: `${creation.gens}–${creation.maxGens} gens`,
+    basis: `${rawDraw} gens for the eight-view draw + ${registration} for padded V3 registration + up to ${EST} for a missing South joint check. The raw draw worked on Trial on Nov. 17. The full Studio sequence still needs Trial-only verification.`,
+  },
+  authored: {
+    label: "Generate authored Idle",
+    scope:
+      "Ready 64 px rig · South · 3 frames · Skeleton V3 · Standing start · body only",
+    estimate: `${authored.gens} gens`,
+    basis: `${poseCallGens(3)} gens for the body render + ${round(3 * EST)} for three output joint checks. Trial evidence covers the raw render at 48 px. The complete Studio flow at 64 px still needs Trial-only verification.`,
+  },
+  native: {
+    label: "Generate native Idle draft",
+    scope:
+      "Ready 64 px body · South · 4 frames · Animations V3 · text idle · body only",
+    estimate: `${native.gens} gens`,
+    basis: `${round(native.gens - 4 * EST)} gen for the native render + ${round(4 * EST)} for four output joint checks. Trial access and the motion quality for this scope still need verification.`,
+  },
+  item: {
+    label: "Make a new item",
+    scope: "New head item · South Standing only · 64 px frame · no move fits",
+    estimate: `${dressGens} gens`,
+    basis: `One standing design batch. Requires Tier ${dressTier}. Additional fittings are separate.`,
+  },
+  repair: {
+    label: "Repair South view",
+    scope:
+      "Eligible head item · Walk · South · 8 frames · 64 px frame · Tier 1 packing",
+    estimate: `${repair.gens} gens`,
+    basis: `One ${repair.w} × ${repair.h} px inpaint grid with a protected design reference. Requires Tier ${repair.tier}. Larger grids can require Tier 2.`,
+  },
+  pixen: {
+    label: "Generate a Pixen State draft",
+    scope: "One body pose draft · South · 64 px frame · text only",
+    estimate: `${pixen.cost.minGenerations} gen for the edit`,
+    basis: `One optional, separately approved South joint check adds ${EST} gen (${pixenFit} total) if the new State will start another Move. Clean Trial use remains unverified.`,
+  },
+  managed: {
+    label: "Generate a managed Pro State",
+    scope:
+      "Pro · Standing frame · text only, up to 1,000 characters · exact 64 px parent with eight remote views · South kept",
+    estimate: `${managedGens} gens`,
+    basis:
+      "One managed request for the whole parent. An older 48 px Trial request produced eight views and the balance fell by 10 gens. Current 64 px Trial charging remains unverified. If the parent cannot be verified, the local Pro route for this example requires Tier 1 and a fresh quote. Joint fitting has its own quote.",
+  },
+};
+
+const budget = [
+  round(creation.gens + authored.gens),
+  round(creation.maxGens + authored.gens),
+];
+const data = `// Generated by probe.mjs from the current planners.\n// prettier-ignore\nconst trialCosts = ${JSON.stringify({ quotes, budget }, null, "\t")};\n`;
+const snapshot = new URL("./cost-data.js", import.meta.url);
+if (process.argv.includes("--write")) writeFileSync(snapshot, data);
+assert.equal(readFileSync(snapshot, "utf8").replaceAll("\r\n", "\n"), data);
+console.table(
+  Object.fromEntries(
+    Object.entries(quotes).map(([id, quote]) => [id, quote.estimate]),
+  ),
+);
+console.log(
+  `Create character + authored Idle: ${budget.join("–")} gens (one attempt per planned request).`,
+);

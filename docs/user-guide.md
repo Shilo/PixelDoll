@@ -40,8 +40,9 @@ A gen is one PixelLab generation from your account's monthly allowance. Creation
 | Try again on an item                                         | shown on the button                                                                                             |
 | Dress up, recolor, outfits, export                           | free                                                                                                            |
 
-The price is an estimate. Empty body output or a wrong frame count may retry once. Body pose estimates, silhouette movement, color differences and border contact are review notes and do not trigger paid redraws. Equipment fitting keeps its separate automatic checks and retry budget.
-PixelLab may bill some calls in dollars. Automatic quality retries and fallbacks cost extra; queue and generation time vary.
+The price is an estimate. Empty body output or a wrong frame count stops the attempt. Review Activity before requesting another attempt. Body pose estimates, silhouette movement, color differences and border contact are review notes. Equipment fitting runs its quality checks and asks you to review any issues before requesting another paid attempt.
+PixelLab may bill some calls in dollars. A quote in gens does not identify the payment source or show a dollar price.
+Additional attempts cost extra. Queue and generation time vary.
 **Activity** shows reported job usage in gens and dollars, plus your balance. Usage can arrive after a job finishes; an unknown
 request may still have run or charged. Estimates are not spending caps.
 
@@ -482,8 +483,10 @@ for why there are dedicated exports for these engines and when more would be use
   fallback of 3. Activity shows a short “jobs at once” footnote; there is no setting to change.
   If PixelLab is busy with work from its website, Aseprite or another app, your requests stay queued and retry after a
   wait. Accepted generations keep running; unknown outcomes are not automatically resent, to avoid duplicate charges.
-- A Free/Trial key is valid. PixelDoll shows a plan requirement before you start a workflow that needs an upgrade.
-  You can keep using available generation tools and all local dressing, recoloring and export features.
+- A Free/Trial key is valid. You can create characters and body moves, including eligible Skeleton V3 moves, subject to
+  generation limits and availability. Equipment generation and inpainting need Tier 1 or higher. Dressing with existing
+  artwork, recoloring and exporting work locally. A workflow that requires a higher tier is blocked before its first
+  paid request.
 - Keys: Space play/pause · 1–4 face south/east/north/west (1–8 on 8-direction characters, in the order of the direction
   buttons) · 0 all directions · , and . step one frame.
 - **Offline?** The offline banner pauses new submissions and polling until the connection returns. Requests already sent
