@@ -443,6 +443,7 @@
 
 {#snippet connectFooter()}
 	{#if purchase && !replacing}
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex (Long purchase details need keyboard scrolling.) -->
 		<div
 			class="foot-note connect-note"
 			role="region"

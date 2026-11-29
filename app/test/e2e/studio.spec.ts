@@ -10088,12 +10088,12 @@ for (const change of ['artwork', 'account', 'unchanged'] as const) {
 		if (change === 'unchanged') {
 			await expect(
 				page.getByRole('dialog', { name: 'Repair item frames', exact: true })
-			).toContainText('Synthetic repair refusal');
+			).toContainText('The Steel longsword repair request did not finish');
 			expect(posts).toEqual([
 				{
 					path: '/v2/inpaint-v3',
-					imageSize: { width: 192, height: 192 },
-					maskSize: { width: 192, height: 192 }
+					imageSize: { width: 256, height: 192 },
+					maskSize: { width: 256, height: 192 }
 				}
 			]);
 		} else {
