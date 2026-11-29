@@ -6525,6 +6525,17 @@ test('long item and outfit names leave wardrobe controls inside the desktop side
 	const accented = page.locator('.equipment-scroll .item-tile').filter({ hasText: accentedName });
 	await expect(accented.locator('.bu-tile-label')).toHaveCSS('line-height', '14.5px');
 	await expect(accented).toHaveCSS('height', `${tileLayout.item.height}px`);
+	const optionsIcon = wear.locator('xpath=..').locator('.tile-more svg');
+	await expect(optionsIcon).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+	const optionsSurface = await optionsIcon.evaluate(
+		(icon) => getComputedStyle(icon).backgroundColor
+	);
+	const largerFont = await page.addStyleTag({ content: 'html { font-size: 30px !important; }' });
+	await expect(wear.locator('.bu-tile-label')).toHaveCSS('font-size', '20px');
+	await expect(wear.locator('.bu-tile-label')).toHaveCSS('height', '48px');
+	await expect(accented.locator('.bu-tile-label')).toHaveCSS('height', '58px');
+	await expect(wear).toHaveCSS('height', `${tileLayout.item.height + 12}px`);
+	await largerFont.evaluate((style) => style.remove());
 	const dimensions = await page.locator('.equipment-rail').evaluate((side) => {
 		const box = side.getBoundingClientRect();
 		// The outer rail permits the documented 8px focus/swatch paint overflow.
@@ -6556,6 +6567,10 @@ test('long item and outfit names leave wardrobe controls inside the desktop side
 		.getByRole('button', { name: 'Empty head', exact: true })
 		.click();
 	await expect(wear).toHaveAttribute('aria-pressed', 'false');
+	await expect(wear.locator('.bu-tile-label')).toHaveCSS(
+		'-webkit-text-stroke-color',
+		optionsSurface
+	);
 	await equipmentMode(page, 'Outfits');
 	const saved = page.locator('.outfits .row').filter({ hasText: name });
 	await expect(saved).toBeVisible();

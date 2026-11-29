@@ -900,7 +900,7 @@
 }
 .item-tile {
 	--tile-padding: 4px;
-	--tile-caption-line: 12px;
+	--tile-caption-line: 1.2em;
 	--tile-caption-gap: 2px;
 	--tile-caption-surface: var(--bu-surface);
 	display: grid;
@@ -910,7 +910,8 @@
 	gap: var(--tile-caption-gap);
 	width: 100%;
 	padding: var(--tile-padding);
-	font-size: 10px;
+	/* The Studio root is 15px. Keep the 10px default while honoring a larger root font. */
+	font-size: calc(2rem / 3);
 }
 .item-tile[aria-pressed='true'] {
 	--tile-caption-surface: var(--bu-selected);
@@ -925,7 +926,7 @@
 	line-height: var(--tile-caption-line);
 }
 .tile-caption.with-diacritics {
-	line-height: 14.5px;
+	line-height: 1.45;
 }
 .item-tile:not([data-variant='add'], [data-variant='empty']) .tile-caption {
 	-webkit-text-stroke: 3px var(--tile-caption-surface);
@@ -958,6 +959,11 @@
 	min-width: 0;
 	height: 25px;
 	min-height: 0;
+}
+/* Keep the dots readable over opaque art, with the backing confined to the glyph. */
+.tile-wrap > .tile-more > svg {
+	background-color: var(--bu-surface);
+	border-radius: var(--bu-radius-control);
 }
 /* Cover only the top and right border gaps; the left and bottom follow the visible button. */
 .tile-wrap > .tile-more::before {
