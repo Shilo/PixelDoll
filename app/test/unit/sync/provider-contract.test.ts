@@ -355,12 +355,59 @@ describe('google drive specifics', () => {
 	});
 });
 
-describe('dropbox upload session recovery', () => {
+describe('dropbox specifics', () => {
 	function dropbox() {
 		const fake = new DropboxFake();
 		const provider = new Dropbox(tokenSource([]), { fetch: fake.fetch, sleep: async () => {} });
 		return { fake, provider };
 	}
+
+	it('leaves a folder at the marker path and deletes known files', async () => {
+		const { provider } = dropbox();
+		const markerChild = 'pixeldoll-sync.json/notes.txt';
+		const object = `objects/${'a'.repeat(64)}.json.gz`;
+		await provider.put(markerChild, text('keep'));
+		await provider.put(object, text('delete'));
+
+		await provider.destroy();
+
+		expect(await provider.get(markerChild)).toEqual(text('keep'));
+		expect(await provider.get(object)).toBeNull();
+	});
+
+	it.each(['del', 'destroy'] as const)(
+		'leaves a folder that replaced a file during %s',
+		async (method) => {
+			const { fake, provider } = dropbox();
+			const path = `objects/${'a'.repeat(64)}.json.gz`;
+			await provider.put(path, text('delete'));
+			fake.beforeDelete = async () => {
+				fake.files.delete(`/${path}`);
+				await provider.put(`${path}/notes.txt`, text('keep'));
+			};
+
+			await (method === 'del' ? provider.del(path) : provider.destroy());
+
+			expect(await provider.get(`${path}/notes.txt`)).toEqual(text('keep'));
+		}
+	);
+
+	it('rejects deletion if the resolved file was moved and its revision changed', async () => {
+		const { fake, provider } = dropbox();
+		const path = 'objects/old.json.gz';
+		const moved = 'objects/moved.json.gz';
+		await provider.put(path, text('keep'));
+		fake.beforeDelete = async () => {
+			const file = fake.files.get(`/${path}`)!;
+			fake.files.delete(`/${path}`);
+			fake.files.set(`/${moved}`, { ...file, rev: 'fffffffff' });
+			await provider.put(path, text('replacement'));
+		};
+
+		await expect(provider.del(path)).rejects.toMatchObject({ code: 'failed' });
+		expect(await provider.get(moved)).toEqual(text('keep'));
+		expect(await provider.get(path)).toEqual(text('replacement'));
+	});
 
 	it('continues after an append succeeded and its response was lost', async () => {
 		const { fake, provider } = dropbox();
@@ -388,22 +435,46 @@ describe('dropbox upload session recovery', () => {
 		);
 	});
 
-	it.each([
-		{ failure: 'network', code: 'offline' },
-		{ failure: '503', code: 'failed' }
-	] as const)(
-		'surfaces a $failure finish error without replaying the commit',
-		async ({ failure, code }) => {
+	it.each(['network', '503'] as const)(
+		'confirms a committed upload after a %s finish error without replaying the commit',
+		async (failure) => {
 			const { fake, provider } = dropbox();
-			fake.loseFinishResponse = failure;
+			fake.finishFault = { failure, committed: true };
 			const data = bytes(8 * MB + 1);
 
-			await expect(provider.put('packs/big.zip', data)).rejects.toMatchObject({ code });
+			const path = 'packs/big.zip';
+			const result = await provider.put(path, data);
+			expect(result).toEqual({ path, size: data.length, etag: fake.files.get(`/${path}`)?.rev });
+			expect(fake.requests.some((request) => request.endsWith('/files/get_metadata'))).toBe(true);
+			expect(fake.requests.some((request) => request.includes('/download?'))).toBe(false);
 
 			expect(fake.requests.filter((request) => request.includes('/finish?'))).toHaveLength(1);
 			expect(
 				Buffer.compare(Buffer.from((await provider.get('packs/big.zip'))!), Buffer.from(data))
 			).toBe(0);
+		}
+	);
+	it.each([
+		{ failure: 'network', code: 'offline' },
+		{ failure: '503', code: 'failed' }
+	] as const)(
+		'surfaces a $failure finish error when the remote bytes differ',
+		async ({ failure, code }) => {
+			const { fake, provider } = dropbox();
+			const path = 'packs/big.zip';
+			const data = bytes(8 * MB + 1);
+			const previous = data.slice();
+			previous[previous.length - 1] ^= 1;
+			await provider.put(path, previous);
+			fake.requests.length = 0;
+			fake.finishFault = { failure, committed: false };
+
+			await expect(provider.put(path, data)).rejects.toMatchObject({ code });
+
+			expect(fake.requests.filter((request) => request.includes('/finish?'))).toHaveLength(1);
+			expect(Buffer.compare(Buffer.from((await provider.get(path))!), Buffer.from(previous))).toBe(
+				0
+			);
 		}
 	);
 });

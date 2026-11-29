@@ -1,3 +1,4 @@
+import { sha256 } from '../../image/hash.ts';
 import { isSyncFile, SYNC_FOLDERS } from './layout.ts';
 // Dropbox adapter (App folder access): the app folder is the root, so a path maps to "/<path>" and Dropbox creates
 // missing folders on upload. Content calls pass their argument in the `arg` URL parameter, which Dropbox documents for
@@ -16,6 +17,20 @@ interface Metadata {
 	name: string;
 	size?: number;
 	rev?: string;
+	id?: string;
+	content_hash?: string;
+}
+
+/** Dropbox hashes the concatenated binary SHA-256 digests of consecutive 4 MiB blocks. */
+async function contentHash(bytes: Uint8Array) {
+	const blockSize = 4 * 1024 * 1024;
+	const digests = new Uint8Array(Math.ceil(bytes.length / blockSize) * 32);
+	for (let start = 0; start < bytes.length; start += blockSize) {
+		const block = bytes.subarray(start, start + blockSize) as Uint8Array<ArrayBuffer>;
+		const digest = await crypto.subtle.digest('SHA-256', block);
+		digests.set(new Uint8Array(digest), (start / blockSize) * 32);
+	}
+	return sha256(digests);
 }
 
 /** Every `.tag` in a Dropbox error, e.g. {path: {reason: {.tag: insufficient_space}}}; the nesting differs per route. */
@@ -138,11 +153,57 @@ export class Dropbox implements Provider {
 		);
 	}
 
+	private async metadata(path: string) {
+		const response = await this.rpc('files/get_metadata', { path });
+		if (await missing(response)) return null;
+		return (await (await expectOk(response, 'Reading Dropbox file metadata')).json()) as Metadata;
+	}
+
+	private async finishUpload(
+		session_id: string,
+		offset: number,
+		commit: { path: string; mode: string; mute: boolean },
+		bytes: Uint8Array
+	): Promise<Metadata> {
+		const finish = (at: number) =>
+			this.content(
+				'files/upload_session/finish',
+				{ cursor: { session_id, offset: at }, commit },
+				bytes.subarray(at)
+			);
+		let response: Response | undefined;
+		try {
+			response = await finish(offset);
+			// A new commit attempt is safe only if the open session accounts for the remaining bytes.
+			if (!response.ok && (await correctOffset(response)) === bytes.length) {
+				await response.body?.cancel();
+				response = await finish(bytes.length);
+			}
+			return (await (await expectOk(response, 'Uploading to Dropbox')).json()) as Metadata;
+		} catch (error) {
+			const offline = error instanceof SyncError && error.code === 'offline';
+			if (!offline && !(response && (response.ok || response.status >= 500))) throw error;
+			// A lost finish can still have committed. Confirm the destination state without replaying the overwrite.
+			// If the read also fails, preserve the original finish error.
+			const file = await this.metadata(commit.path).catch(() => null);
+			if (
+				file?.['.tag'] === 'file' &&
+				file.rev &&
+				file.content_hash &&
+				file.content_hash === (await contentHash(bytes))
+			)
+				return file;
+			throw error;
+		}
+	}
+
 	async put(path: string, bytes: Uint8Array) {
 		const commit = { path: `/${path}`, mode: 'overwrite', mute: true };
-		let response: Response;
-		if (bytes.length <= CHUNK) response = await this.content('files/upload', commit, bytes);
-		else {
+		let file: Metadata;
+		if (bytes.length <= CHUNK) {
+			const response = await this.content('files/upload', commit, bytes);
+			file = (await (await expectOk(response, 'Uploading to Dropbox')).json()) as Metadata;
+		} else {
 			const start = await this.content('files/upload_session/start', {}, bytes.subarray(0, CHUNK));
 			const { session_id } = (await (
 				await expectOk(start, 'Starting a Dropbox upload')
@@ -161,34 +222,34 @@ export class Dropbox implements Provider {
 					await expectOk(append, 'Uploading to Dropbox');
 				await append.body?.cancel();
 			}
-			const finish = (at: number) =>
-				this.content(
-					'files/upload_session/finish',
-					{ cursor: { session_id, offset: at }, commit },
-					bytes.subarray(at)
-				);
-			response = await finish(offset);
-			// A new commit attempt is safe only if the open session accounts for the remaining bytes.
-			if (!response.ok && (await correctOffset(response)) === bytes.length) {
-				await response.body?.cancel();
-				response = await finish(bytes.length);
-			}
+			file = await this.finishUpload(session_id, offset, commit, bytes);
 		}
-		const file = (await (await expectOk(response, 'Uploading to Dropbox')).json()) as Metadata;
 		return { path, size: bytes.length, etag: file.rev ?? '' };
 	}
 
 	async del(path: string) {
-		const response = await this.rpc('files/delete_v2', { path: `/${path}` });
+		await this.deleteFile(await this.metadata(`/${path}`));
+	}
+
+	private async deleteFile(file: Metadata | null) {
+		if (file?.['.tag'] !== 'file') return;
+		if (!file.id?.startsWith('id:') || !file.rev)
+			throw new SyncError(
+				'failed',
+				'Dropbox did not return the file ID and revision for deletion.'
+			);
+		// An ID can't select a replacement at the old path, and a move or edit changes its revision.
+		const response = await this.rpc('files/delete_v2', { path: file.id, parent_rev: file.rev });
 		if (await missing(response)) return;
 		await (await expectOk(response, 'Deleting from Dropbox')).body?.cancel();
 	}
 
 	async destroy() {
+		const marker = await this.metadata('/pixeldoll-sync.json');
 		const removeFiles = async (folder: string) => {
 			for (const entry of (await this.entries(`/${folder}`)) ?? []) {
 				const path = `${folder}/${entry.name}`;
-				if (entry['.tag'] === 'file' && isSyncFile(path)) await this.del(path);
+				if (isSyncFile(path)) await this.deleteFile(entry);
 			}
 		};
 		for (const folder of SYNC_FOLDERS) {
@@ -198,7 +259,7 @@ export class Dropbox implements Provider {
 			} else await removeFiles(folder);
 		}
 		// Keep the marker until every known file was removed so an interrupted delete can be retried.
-		await this.del('pixeldoll-sync.json');
+		await this.deleteFile(marker);
 	}
 }
 

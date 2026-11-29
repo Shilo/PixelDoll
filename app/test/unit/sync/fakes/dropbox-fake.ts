@@ -1,6 +1,7 @@
 // An in-memory Dropbox app folder as a fetch function: RPC routes with JSON bodies, content routes with the `arg` URL
 // parameter, implicit folders, cursor paging with small pages, revs, upload sessions with offset checks, a storage quota
 // and the documented 409 error shapes, plus failures injected into the next requests.
+import { createHash } from 'node:crypto';
 import { FakeHttp, json, type Fault } from './drive-fake.ts';
 
 /** files/upload and every upload session request carry at most 150 MiB. */
@@ -10,18 +11,37 @@ const conflict = (summary: string, error: unknown) => json(409, { error_summary:
 const notFound = (route: 'path' | 'path_lookup') =>
 	conflict(`${route}/not_found/`, { '.tag': route, [route]: { '.tag': 'not_found' } });
 
+function contentHash(bytes: Uint8Array) {
+	const blockSize = 4 * 1024 * 1024;
+	const hash = createHash('sha256');
+	for (let start = 0; start < bytes.length; start += blockSize)
+		hash.update(
+			createHash('sha256')
+				.update(bytes.subarray(start, start + blockSize))
+				.digest()
+		);
+	return hash.digest('hex');
+}
+
+interface File {
+	bytes: Uint8Array;
+	id: string;
+	rev: string;
+}
+
 export class DropboxFake extends FakeHttp {
 	pageSize = 3;
 	quota = Infinity;
 	email = 'someone@example.com';
 	/** Lowercase "/a/b.json" to content. */
-	files = new Map<string, { bytes: Uint8Array; rev: string }>();
+	files = new Map<string, File>();
 	folders = new Set<string>();
 	private revs = 0;
 	private sessions = new Map<string, { chunks: Uint8Array[]; closed: boolean }>();
 	loseAppendResponse = false;
-	loseFinishResponse?: 'network' | '503';
+	finishFault?: { failure: 'network' | '503'; committed: boolean };
 	finishWithoutCommit = false;
+	beforeDelete?: () => Promise<void>;
 
 	used() {
 		let size = 0;
@@ -29,23 +49,21 @@ export class DropboxFake extends FakeHttp {
 		return size;
 	}
 
+	private metadata(path: string, file?: File) {
+		const common = { name: path.slice(path.lastIndexOf('/') + 1), path_lower: path };
+		return file
+			? { ...common, '.tag': 'file', id: file.id, rev: file.rev, size: file.bytes.length }
+			: { ...common, '.tag': 'folder' };
+	}
+
 	private children(folder: string) {
 		const inside = (path: string) =>
 			path.startsWith(`${folder}/`) && !path.slice(folder.length + 1).includes('/');
-		const name = (path: string) => path.slice(folder.length + 1);
 		return [
-			...[...this.folders]
-				.filter(inside)
-				.map((path) => ({ '.tag': 'folder', name: name(path), path_lower: path })),
+			...[...this.folders].filter(inside).map((path) => this.metadata(path)),
 			...[...this.files]
 				.filter(([path]) => inside(path))
-				.map(([path, file]) => ({
-					'.tag': 'file',
-					name: name(path),
-					path_lower: path,
-					size: file.bytes.length,
-					rev: file.rev
-				}))
+				.map(([path, file]) => this.metadata(path, file))
 		];
 	}
 
@@ -68,14 +86,10 @@ export class DropboxFake extends FakeHttp {
 			});
 		for (let cut = path.indexOf('/', 1); cut > 0; cut = path.indexOf('/', cut + 1))
 			this.folders.add(path.slice(0, cut));
-		const rev = `rev${++this.revs}`;
-		this.files.set(path, { bytes, rev });
-		return json(200, {
-			name: path.slice(path.lastIndexOf('/') + 1),
-			path_lower: path,
-			size: bytes.length,
-			rev
-		});
+		const rev = (++this.revs).toString(16).padStart(9, '0');
+		const file = { bytes, rev, id: old?.id ?? `id:${rev}` };
+		this.files.set(path, file);
+		return json(200, this.metadata(path, file));
 	}
 
 	fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -107,6 +121,12 @@ export class DropboxFake extends FakeHttp {
 			case 'files/list_folder/continue': {
 				const cursor = JSON.parse(arg.cursor) as { folder: string; offset: number };
 				return this.page(cursor.folder, cursor.offset);
+			}
+			case 'files/get_metadata': {
+				const file = this.files.get(path);
+				if (file)
+					return json(200, { ...this.metadata(path, file), content_hash: contentHash(file.bytes) });
+				return this.folders.has(path) ? json(200, this.metadata(path)) : notFound('path');
 			}
 			case 'files/download': {
 				const file = this.files.get(path);
@@ -151,26 +171,46 @@ export class DropboxFake extends FakeHttp {
 					}
 					return new Response(null, { status: 200 });
 				}
+				const fault = this.finishFault;
+				this.finishFault = undefined;
+				const loseResponse = (failure: 'network' | '503') => {
+					if (failure === 'network') throw new TypeError('Connection dropped during finish');
+					return json(503, {});
+				};
+				if (fault && !fault.committed) return loseResponse(fault.failure);
 				const all = new Uint8Array(length + body.length);
 				let at = 0;
 				for (const chunk of chunks) all.set(chunk, (at += chunk.length) - chunk.length);
 				const result = this.write(arg.commit.path.toLowerCase(), all);
 				session.closed = result.ok;
-				if (result.ok && this.loseFinishResponse === 'network')
-					throw new TypeError('Connection dropped after finish');
-				if (result.ok && this.loseFinishResponse === '503') return json(503, {});
+				if (result.ok && fault) return loseResponse(fault.failure);
 
 				return result;
 			}
 			case 'files/delete_v2': {
-				const folder = this.folders.has(path);
-				if (!folder && !this.files.has(path)) return notFound('path_lookup');
-				for (const key of [...this.files.keys(), ...this.folders])
-					if (key === path || key.startsWith(`${path}/`)) {
-						this.files.delete(key);
-						this.folders.delete(key);
-					}
-				return json(200, { metadata: { '.tag': folder ? 'folder' : 'file', path_lower: path } });
+				const beforeDelete = this.beforeDelete;
+				this.beforeDelete = undefined;
+				await beforeDelete?.();
+				const target = arg.path.startsWith('id:')
+					? [...this.files].find(([, file]) => file.id === arg.path)?.[0]
+					: path;
+				if (!target) return notFound('path_lookup');
+				const folder = this.folders.has(target);
+				const file = this.files.get(target);
+				if (!folder && !file) return notFound('path_lookup');
+				if (arg.parent_rev !== undefined && arg.parent_rev !== file?.rev)
+					return conflict('path_write/conflict/', {
+						'.tag': 'path_write',
+						path_write: { '.tag': 'conflict', conflict: { '.tag': folder ? 'folder' : 'file' } }
+					});
+				if (folder) {
+					for (const key of [...this.files.keys(), ...this.folders])
+						if (key === target || key.startsWith(`${target}/`)) {
+							this.files.delete(key);
+							this.folders.delete(key);
+						}
+				} else this.files.delete(target);
+				return json(200, { metadata: this.metadata(target, file) });
 			}
 		}
 		throw new Error(`Unexpected Dropbox request: ${route}`);
