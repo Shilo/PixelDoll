@@ -49,7 +49,8 @@ impl Format {
                 json!({"type":"stdio","command":launcher,"args":[],"tools":["*"]})
             }
             Self::OpenCodeV1 => json!({"type":"local","command":[launcher],"enabled":true}),
-            Self::OpenCodeV2 => json!({"type":"local","command":[launcher]}),
+            // Direct tools carry PNG content to the provider.
+            Self::OpenCodeV2 => json!({"type":"local","command":[launcher],"codemode":false}),
             Self::Zed => json!({"command":launcher,"args":[],"env":{}}),
             _ => json!({"command":launcher,"args":[]}),
         }

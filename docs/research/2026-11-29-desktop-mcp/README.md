@@ -70,24 +70,26 @@ Use distinct build modes for desktop and browser automation. Keep the default Pa
 
 ## Windows verification
 
-The Windows x64 NSIS preview installer built on 2026-11-29. It is unsigned, 9,571,419 bytes, and available in this checkout at `desktop/src-tauri/target/release/bundle/nsis/PixelDoll_0.1.0_x64-setup.exe`. SHA-256 `3116e45ce06fb7f85c4c6cbb5ce581dfa4d91786c4eea46ef5438d66edd2f632` identifies this build.
+The Windows x64 NSIS preview installer built on 2026-11-29. It is unsigned, 9,569,178 bytes, and available in this checkout at `desktop/src-tauri/target/release/bundle/nsis/PixelDoll_0.1.0_x64-setup.exe`. SHA-256 `a3a52b8726a351e9468fad2b6ded58901dbc195c22e24761ebf8525ae2eed0f8` identifies this build.
+
+A uniquely named installer fixture used the production NSIS hooks. Silent install, in-place update, and uninstall passed. The installed app cold-launched through MCP before and after the upgrade. An open sidecar blocked both update and uninstall. Upgrade preserved consent and registration. Uninstall removed the owned entry, left the manual entry and fixture library in place, and cleared consent. The test also removed its temporary registry keys and fixture profile. [Installer qualification](installer-qualification.md)
 
 The isolated package-pair test passed cold catalog discovery, fixture registration and exact-byte disconnect, two concurrent SDK clients sharing one GUI and library, and PNG delivery. Both forced GUI exit and renderer reload interrupted a live request and the same client session recovered. Paid mocks covered denied and accepted budgets, an ambiguous POST, and a successful hidden Character V3 job. The hidden job submitted once, polled four times, downloaded eight views, saved a character, and recorded 3 generations. Replays submitted no duplicate POST and the run spent no live PixelLab generations. Seven native MCP tests, 24 registration fixture tests, and 3,995 app unit tests passed. The optional `webmcp` build compiled successfully. [Reproduction](../../../desktop/test/README.md)
 
 ### Live client matrix
 
-The CLI trials began with PixelDoll fully closed, used only scratch configuration, allowed the free `render_frames` tool, and asked for a garment color from the bundled demo. Times include model inference. These trials used the isolated build of the integrated app.
+The CLI trials began with PixelDoll fully closed and used scratch configurations. Cold-call trials allowed the free `render_frames` tool and used the bundled demo. Claude Code and Codex timings include model inference. These trials used the isolated build of the integrated app.
 
 | Date | Client | Setup | Result and redacted log fields |
 | --- | --- | --- | --- |
 | 2026-11-29 | Claude Code 2.1.332 | `claude -p --strict-mcp-config --mcp-config <scratch-file>` | `code: 0`, `image: true`, `colors: [red]`, `guiAlive: true`, 23.1 s. |
 | 2026-11-29 | Codex CLI 0.172.0 | `codex exec --ephemeral --ignore-user-config` with per-run `mcp_servers.pixeldoll_test` overrides and closed stdin | `code: 0`, `image: true`, `colors: [red]`, `guiAlive: false` after host exit, 17.6 s. Initial probes timed out before discovery with stdin left open. |
-| 2026-11-29 | OpenCode 2.2.6 | `opencode run --standalone --format json` with temporary XDG state and an exact tool allowlist | Public free-model probe ended with `step_start` and `error` before a tool call. |
+| 2026-11-29 | OpenCode 2.2.6 | `opencode run --standalone --format json --model loopback/vision-fixture`, temporary profile, `codemode: false` | `render_frames` ran once and passed its 574 × 146 PNG to a deterministic localhost provider as an `image_url`. Exit 0, 6.3 s. The public free-model probe errored before a tool call. |
 | 2026-11-29 | Gemini CLI 0.52.0 | `gemini mcp list` with temporary `GEMINI_CLI_HOME` and an isolated `pixeldoll_test` entry | `pixeldoll_test Connected`, exit 0. Discovery only. |
 
 ### Not verified
 
-- Installed NSIS upgrade and uninstall in an isolated Windows profile, and native release signing.
-- Claude Desktop, Codex Desktop and IDE, and T3 Code with both providers. The work used isolated registration fixtures and left the owner's app configurations and processes alone. OpenCode's public free-model probe ended before any tool call. Cursor, VS Code, Gemini CLI, Windsurf and Zed have no recorded live image calls. Devin's native config format remains unverified. [Configuration and versions](notes/clients.md)
+- The production installer in a fresh Windows profile, the interactive installer and shortcuts, the delete-data option, and release signing. The isolated NSIS exercise used a separate test identifier and the installed WebView2 runtime.
+- Claude Desktop, Codex Desktop and IDE, and T3 Code with both providers. The work used isolated registration fixtures and left the owner's app configurations and processes alone. OpenCode hosted visual inference remains unverified. Cursor, VS Code, Gemini CLI, Windsurf and Zed have no recorded live image calls. Devin's native config format remains unverified. [Configuration and versions](notes/clients.md)
 - macOS and Linux packaging and runtime, phone-to-host operation, and all native window sizes, themes and keyboard behavior.
 - Windows host job objects can terminate the GUI they launched if they forbid breakaway. When abrupt companion exit prevents a close notification, an existing paid grant can remain usable by already queued work until its 15-minute expiry. Disconnect revokes active grants.

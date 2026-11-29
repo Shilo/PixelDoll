@@ -333,9 +333,11 @@ fn ambiguous_profiles_offer_dialect_specific_copy_setup() {
         serde_json::from_str::<serde_json::Value>(&fixture.registry.setup(id).unwrap()).unwrap()
     };
     assert_eq!(snippet("opencode-v1")["mcp"]["pixeldoll"]["enabled"], true);
+    let opencode_v2 = snippet("opencode-v2");
+    assert_eq!(opencode_v2["mcp"]["servers"]["pixeldoll"]["type"], "local");
     assert_eq!(
-        snippet("opencode-v2")["mcp"]["servers"]["pixeldoll"]["type"],
-        "local"
+        opencode_v2["mcp"]["servers"]["pixeldoll"]["codemode"],
+        false
     );
     assert_eq!(
         snippet("vscode-native")["mcpServers"]["pixeldoll"]["tools"][0],
