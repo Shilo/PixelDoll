@@ -4,6 +4,7 @@
 import { formatNumber, t, type WhisperKey } from 'svelte-whisper';
 import type { Method } from '../lib/items/items.ts';
 import type { ItemDrawing } from '../lib/rig/rig.ts';
+import type { ItemFitMethod } from './create.ts';
 import {
 	autoFrame,
 	bodyErrors,
@@ -36,6 +37,7 @@ export const MODEL_NAMES = {
 	pixminimax: 'PixMiniMax',
 	skeletonV3: 'Skeleton V3',
 	pixen: 'Pixen',
+	inpaintV3: 'Inpaint V3',
 	proAndSkeletonV3: 'Pro + Skeleton V3'
 } as const;
 export type ModelName = keyof typeof MODEL_NAMES;
@@ -199,6 +201,67 @@ export const PICKERS: {
 		]
 	}
 };
+
+/** What each planned item fitting route really runs, and the upside and downside the user gets from it. */
+export const ITEM_FIT_ROUTES: Record<
+	ItemFitMethod,
+	{ model: ModelName; detail: WhisperKey; con: WhisperKey; does: ItemDrawing }
+> = {
+	skeleton: {
+		model: 'skeletonV3',
+		detail: 'modelPicker.itemMove.skeleton.detail',
+		con: 'modelPicker.itemMove.skeleton.con',
+		does: 'skeleton'
+	},
+	'measure-and-reuse': {
+		model: 'skeletonV3',
+		detail: 'modelPicker.itemMove.skeleton.detail',
+		con: 'modelPicker.itemMove.skeleton.con',
+		does: 'skeleton'
+	},
+	anchor: {
+		model: 'pro',
+		detail: 'modelPicker.itemMove.anchor.detail',
+		con: 'modelPicker.itemMove.anchor.con',
+		does: 'anchor'
+	},
+	grid: {
+		model: 'inpaintV3',
+		detail: 'modelPicker.itemMove.anchor.detail',
+		con: 'modelPicker.itemMove.anchor.con',
+		does: 'anchor'
+	},
+	masked: {
+		model: 'inpaintV3',
+		detail: 'modelPicker.itemMove.masked.detail',
+		con: 'modelPicker.itemMove.masked.con',
+		does: 'anchor'
+	},
+	'measure-and-redraw': {
+		model: 'inpaintV3',
+		detail: 'modelPicker.itemMove.masked.detail',
+		con: 'modelPicker.itemMove.masked.con',
+		does: 'anchor'
+	},
+	sheet: {
+		model: 'pro',
+		detail: 'modelPicker.itemMove.sheet.detail',
+		con: 'modelPicker.itemMove.sheet.con',
+		does: 'sheet'
+	}
+};
+
+/** What a fitting choice shows for the routes its plans run: every real model, and the upside and downside when all of
+ *  them share one (a held redraw is Inpaint V3, not Pro). */
+export function plannedFit(methods: readonly ItemFitMethod[]) {
+	if (!methods.length) return undefined;
+	const info = methods.map((method) => ITEM_FIT_ROUTES[method]);
+	const model = [...new Set(info.map((route) => MODEL_NAMES[route.model]))].join(' + ');
+	const [first] = info;
+	return info.every((route) => route.detail === first.detail && route.con === first.con)
+		? { model, detail: first.detail, con: first.con }
+		: { model };
+}
 
 /** The picker's option for a stored ID; undefined for an unknown saved value. */
 export function pickerOption<K extends Picker>(picker: K, id: string): PickerOption<K> | undefined {

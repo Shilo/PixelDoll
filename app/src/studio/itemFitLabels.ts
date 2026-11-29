@@ -36,7 +36,7 @@ export function fitMethodLabel(offer: NonNullable<FitOffer>, requested: ItemDraw
 	const labels = offer.methods.map((method) => {
 		if (method === 'measure-and-reuse') return t('itemGeneration.checkAndReuse');
 		if (method === 'measure-and-redraw') return t('itemGeneration.checkAndRedraw');
-		if (method === 'anchor')
+		if (method === 'anchor' || method === 'masked' || method === 'grid')
 			return t(
 				requested === 'skeleton'
 					? 'itemGeneration.redrawFallback'

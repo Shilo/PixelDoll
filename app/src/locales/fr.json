@@ -3963,6 +3963,10 @@
 				"label": "Redessiner toutes les directions à la fois",
 				"detail": "Ajuste l’équipement porté dans toutes les directions d’un coup. Tu le vérifies avant de l’enregistrer.",
 				"con": "Les autres équipements sont redessinés sur ce mouvement."
+			},
+			"masked": {
+				"detail": "Redessine l’arme autour de la main qui la tient.",
+				"con": "L’arme peut changer un peu entre les mouvements."
 			}
 		},
 		"keptFrames": "Incompatible avec les {count} images conservées.",

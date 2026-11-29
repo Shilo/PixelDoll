@@ -3963,6 +3963,10 @@
 				"label": "Redraw all directions at once",
 				"detail": "Fits worn gear in every direction in one go. You review it before it is saved.",
 				"con": "Other gear is redrawn on this move."
+			},
+			"masked": {
+				"detail": "Redraws the weapon around the hand that holds it.",
+				"con": "The weapon can change a little between moves."
 			}
 		},
 		"keptFrames": "Can’t match the {count} kept frames.",

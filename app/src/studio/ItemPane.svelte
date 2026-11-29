@@ -1040,7 +1040,7 @@
 									{recommended}
 									rows={fitsByMove
 										.filter(({ id }) => !selected.length || selected.includes(id))
-										.map(({ fits }) => fits)}
+										.map(({ id, fits }) => ({ name: displayMove(id, moveRefs), fits }))}
 									onpick={(value) => {
 										picked = value;
 										overrides = {};
@@ -1126,7 +1126,7 @@
 											<ItemFitPicker
 												value={method}
 												{recommended}
-												rows={[fits]}
+												rows={[{ name: clip.name, fits }]}
 												label={clip.name}
 												triggerText={fitPriceLabel(offer ?? null, method)}
 												onpick={(value) => (overrides[clip.id] = value)}

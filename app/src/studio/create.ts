@@ -3109,7 +3109,10 @@ function itemMovePosePlan(m: Manifest, spec: MoveSpec) {
 	});
 }
 
-type ItemFitMethod = ItemDrawing | 'measure-and-reuse' | 'measure-and-redraw';
+/** The route an offer really runs, which can differ from the choice asked for: a held redraw is a masked hand-area inpaint
+ *  ('masked'), and frozen frames are dressed on an inpaint grid ('grid'). */
+export type ItemFitMethod =
+	ItemDrawing | 'masked' | 'grid' | 'measure-and-reuse' | 'measure-and-redraw';
 
 /** An unsupported pose or grid has no valid price. Keep the offer visible with its reason instead of breaking the view. */
 export function itemMoveOffer(
@@ -3135,8 +3138,9 @@ export function itemMoveOffer(
 			if (spec.measureItemJoints)
 				return [spec.itemMethod === 'grid' ? 'measure-and-redraw' : 'measure-and-reuse'];
 			if (spec.itemMethod === 'sheet') return ['sheet'];
+			if (spec.itemMethod === 'grid') return ['masked'];
 			if (spec.itemMethod) return ['anchor'];
-			return calls.map(({ kind }) => (kind === 'grid' ? 'anchor' : 'skeleton'));
+			return calls.map(({ kind }) => (kind === 'grid' ? 'grid' : 'skeleton'));
 		});
 		return {
 			specs: reviewed,

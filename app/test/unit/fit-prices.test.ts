@@ -1,0 +1,57 @@
+import { expect, test, vi } from 'vitest';
+import { fitPrices, type FitOffer, type FitRow } from '../../src/studio/itemGeneration.ts';
+import type { ItemFitMethod } from '../../src/studio/create.ts';
+import type { DirectionName } from '../../src/lib/store/manifest.ts';
+import { plannedFit } from '../../src/studio/modelPickers.ts';
+
+vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
+
+const offer = (
+	item: string,
+	gens: number,
+	methods: ItemFitMethod[],
+	dirs: DirectionName[] = ['south']
+): FitOffer => ({
+	specs: [{ id: 'walk', frames: 4, items: [item], itemsOnly: true, fitItem: true, seed: 1, dirs }],
+	gens,
+	error: '',
+	poseIssues: [],
+	methods,
+	unposed: []
+});
+
+test('each fitting choice reports the routes its plans really run', () => {
+	const rows: FitRow[] = [
+		{
+			name: 'Cap',
+			fits: {
+				skeleton: offer('cap', 3, ['skeleton']),
+				anchor: offer('cap', 10, ['anchor']),
+				sheet: null
+			}
+		},
+		{
+			name: 'Sword',
+			fits: {
+				skeleton: offer('sword', 3, ['skeleton']),
+				anchor: offer('sword', 15, ['masked']),
+				sheet: null
+			}
+		}
+	];
+	const { prices, routes } = fitPrices(rows);
+	expect(prices.anchor).toEqual({ kind: 'priced', min: 25, max: 25 });
+	expect(routes).toEqual({ skeleton: ['skeleton'], anchor: ['anchor', 'masked'] });
+});
+
+test('a fitting choice names the model that really runs, and keeps its tradeoffs only when every route shares them', () => {
+	expect(plannedFit(['masked'])).toEqual({
+		model: 'Inpaint V3',
+		detail: 'modelPicker.itemMove.masked.detail',
+		con: 'modelPicker.itemMove.masked.con'
+	});
+	// Reuse that falls back to editing frozen frames is not Skeleton V3.
+	expect(plannedFit(['skeleton', 'anchor'])).toEqual({ model: 'Skeleton V3 + Pro' });
+	expect(plannedFit(['grid'])?.model).toBe('Inpaint V3');
+	expect(plannedFit([])).toBeUndefined();
+});

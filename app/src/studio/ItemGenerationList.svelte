@@ -1,6 +1,6 @@
 <script lang="ts" module>
 	import type { Item } from '../lib/store/manifest.ts';
-	import type { FitOffer, FitOffers } from './itemGeneration.ts';
+	import type { FitOffer, FitOffers, FitRow } from './itemGeneration.ts';
 	export type ItemGenerationRow = {
 		item: Item;
 		offer: FitOffer;
@@ -8,9 +8,9 @@
 		/** Why the row cannot be picked, in place of its price. */
 		note?: string;
 	};
-	export function quoteRows(rows: ItemGenerationRow[], selected: string[]) {
+	export function quoteRows(rows: ItemGenerationRow[], selected: string[]): FitRow[] {
 		return rows.flatMap(({ item, fits }) =>
-			fits && (!selected.length || selected.includes(item.id)) ? [fits] : []
+			fits && (!selected.length || selected.includes(item.id)) ? [{ name: item.name, fits }] : []
 		);
 	}
 </script>
@@ -96,7 +96,7 @@
 					<ItemFitPicker
 						value={method}
 						{recommended}
-						rows={[fits]}
+						rows={[{ name: item.name, fits }]}
 						label={item.name}
 						triggerText={fitPriceLabel(offer, method)}
 						{disabled}

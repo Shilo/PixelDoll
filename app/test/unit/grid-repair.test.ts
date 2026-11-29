@@ -265,6 +265,8 @@ test('a padded automatic weapon is redrawn with the priced wrist mask on its pad
 	expect(spec).toMatchObject({ itemMethod: 'grid', dirs: ['west'] });
 	const offer = itemMoveOffer(m, [spec]);
 	expect(offer.gens).toBe(15);
+	// The picker names this route's real model (Inpaint V3), not the Pro edit a worn redraw uses.
+	expect(offer.methods).toEqual(['masked']);
 	expect(
 		movePlan(f.ctx.rec, offer.specs[0])
 			.filter(({ method }) => method === 'POST')

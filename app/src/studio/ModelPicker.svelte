@@ -1,7 +1,7 @@
 <script lang="ts" generics="K extends Picker">
 	// The one AI model picker: every option names its practical use, with the real model muted beside it, what it is good
 	// and bad at, its price for the current job, and the Recommended and Lowest cost badges. Wording lives in modelPickers.ts.
-	import { t } from 'svelte-whisper';
+	import { t, type WhisperKey } from 'svelte-whisper';
 	import type { Method } from '../lib/items/items.ts';
 	import { Check, ChevronDown } from './icons.ts';
 	import PopoverArrow from './PopoverArrow.svelte';
@@ -29,6 +29,7 @@
 		recommended,
 		triggerText,
 		resolved,
+		planned,
 		alike = false,
 		compare = true,
 		disabled = false,
@@ -54,6 +55,9 @@
 		triggerText?: string;
 		/** The method an Automatic item plan resolves to, named instead of "Automatic". */
 		resolved?: Method;
+		/** What a choice really runs for this job when it differs from the catalog: its model, and its upside and downside
+		 *  when every part of the job shares them. */
+		planned?: Partial<Record<Id, { model: string; detail?: WhisperKey; con?: WhisperKey }>>;
 		/** Every price range widens for the same possible extras, so Lowest cost may compare their ends pairwise. */
 		alike?: boolean;
 		/** False when the choices would not do the same work for this job, so no price is called the lowest. */
@@ -81,7 +85,13 @@
 	const current = $derived(pickerOption(picker, value));
 	const showTip = $derived(!!current && !triggerText);
 	const shownValue = $derived(current ? t(current.label) : t('modelPicker.price.unavailable'));
-	const shownModel = $derived(current ? modelName(current, resolved) : String(value));
+	const modelOf = (option: (typeof options)[number]) =>
+		planned?.[option.id as Id]?.model ?? modelName(option, resolved);
+	const detailOf = (option: (typeof options)[number]) =>
+		t(planned?.[option.id as Id]?.detail ?? option.detail);
+	const conOf = (option: (typeof options)[number]) =>
+		t(planned?.[option.id as Id]?.con ?? option.con);
+	const shownModel = $derived(current ? modelOf(current) : String(value));
 	const cheapest = $derived(
 		prices && compare
 			? lowestCost(
@@ -103,7 +113,9 @@
 		type="button"
 		class="bu-action model-trigger"
 		data-variant="field"
-		aria-label={triggerText ? `${name}: ${triggerText}` : `${name}: ${shownValue}, ${shownModel}`}
+		aria-label={triggerText
+			? `${name}: ${triggerText}, ${shownModel}`
+			: `${name}: ${shownValue}, ${shownModel}`}
 		aria-describedby={showTip ? `${menuId}-tip` : undefined}
 		aria-haspopup="menu"
 		aria-expanded={expanded}
@@ -117,16 +129,16 @@
 			}
 		}}
 	>
-		{#if triggerText}<span class="trigger-use compact">{triggerText}</span>{:else}<span
-				class="trigger-use">{shownValue}</span
-			><span class="trigger-model">{shownModel}</span>{/if}
+		<span class="trigger-use" class:compact={!!triggerText}>{triggerText ?? shownValue}</span><span
+			class="trigger-model">{shownModel}</span
+		>
 		<ChevronDown size={16} aria-hidden="true" />
 	</button>
 	{#if showTip && current}
 		<!-- The chosen option's pro and con, joined to the field so it reads as part of it, not as page text. -->
 		<div class="model-tip" id={`${menuId}-tip`}>
-			<span class="pro">{t(current.detail)}</span>
-			<span class="con">{t(current.con)}</span>
+			<span class="pro">{detailOf(current)}</span>
+			<span class="con">{conOf(current)}</span>
 		</div>
 	{/if}
 </div>
@@ -172,7 +184,7 @@
 				aria-disabled={reason ? 'true' : undefined}
 				aria-label={[
 					t(option.label),
-					modelName(option, resolved),
+					modelOf(option),
 					price,
 					isRecommended(option) ? t('modelPicker.recommended') : '',
 					low ? t('modelPicker.lowestCost') : ''
@@ -197,10 +209,10 @@
 							>{t('modelPicker.recommended')}</span
 						>{/if}{#if low}<span class="badge clean">{t('modelPicker.lowestCost')}</span>{/if}</span
 				>
-				<span class="row-model" aria-hidden="true">{modelName(option, resolved)}</span>
-				<span class="row-detail pro" id={`${rowId}-detail`}>{t(option.detail)}</span>
+				<span class="row-model" aria-hidden="true">{modelOf(option)}</span>
+				<span class="row-detail pro" id={`${rowId}-detail`}>{detailOf(option)}</span>
 				<span class="row-price" aria-hidden="true">{price}</span>
-				<span class="row-con con" id={`${rowId}-con`}>{t(option.con)}</span>
+				<span class="row-con con" id={`${rowId}-con`}>{conOf(option)}</span>
 				{#if note}<span class="row-reason" id={`${rowId}-reason`}>{note}</span>{/if}
 			</button>
 		{/each}

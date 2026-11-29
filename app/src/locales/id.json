@@ -3858,6 +3858,10 @@
 				"label": "Gambar ulang semua arah sekaligus",
 				"detail": "Menyesuaikan perlengkapan yang dikenakan di semua arah sekaligus. Kamu memeriksanya sebelum menyimpan.",
 				"con": "Perlengkapan lain digambar ulang pada gerakan ini."
+			},
+			"masked": {
+				"detail": "Menggambar ulang senjata di sekitar tangan yang memegangnya.",
+				"con": "Senjata bisa sedikit berubah antar gerakan."
 			}
 		},
 		"keptFrames": "Tidak cocok dengan {count} frame yang dipertahankan.",

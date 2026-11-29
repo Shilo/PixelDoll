@@ -3963,6 +3963,10 @@
 				"label": "Tüm yönleri tek seferde yeniden çiz",
 				"detail": "Giyilen ekipmanı tüm yönlere tek seferde uydurur. Kaydedilmeden önce kontrol edebilirsin.",
 				"con": "Diğer ekipman bu harekette yeniden çizilir."
+			},
+			"masked": {
+				"detail": "Silahı, onu tutan elin çevresinde yeniden çizer.",
+				"con": "Silah hareketler arasında biraz değişebilir."
 			}
 		},
 		"keptFrames": "Saklanan kare sayısıyla eşleşemez: {count}.",

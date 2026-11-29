@@ -2,7 +2,7 @@ import { hasCompleteCells, moveDirs } from '../lib/dress/dress.ts';
 import type { DirectionName, Item, Manifest } from '../lib/store/manifest.ts';
 import type { ItemDrawing } from '../lib/rig/rig.ts';
 import type { Img } from '../lib/image/png.ts';
-import { itemMoveOffer, missingItemMoves, type MoveSpec } from './create.ts';
+import { itemMoveOffer, missingItemMoves, type ItemFitMethod, type MoveSpec } from './create.ts';
 import { itemDrawings } from './creationSettings.ts';
 import type { OptionPrice } from './modelPickers.ts';
 
@@ -73,27 +73,34 @@ export function clipItemOffer(
 export type FitOffer = ReturnType<typeof clipItemOffer>;
 export type FitOffers = Record<ItemDrawing, FitOffer>;
 
-export function fitPrices(rows: FitOffers[]) {
+/** One item (or one move of an item) offered in a fitting picker, with each choice's planned offer. */
+export type FitRow = { name: string; fits: FitOffers };
+
+/** Each choice's combined price for these rows and the routes its plans really run, so it names the model that does the
+ *  work. */
+export function fitPrices(rows: FitRow[]) {
 	const prices: Partial<Record<ItemDrawing, OptionPrice>> = {};
+	const routes: Partial<Record<ItemDrawing, ItemFitMethod[]>> = {};
 	const coverage = new Set<string>();
 	for (const choice of itemDrawings) {
-		const offers = rows.map((row) => row[choice]).filter((offer) => offer?.gens != null);
-		if (!offers.length) continue;
-		const gens = offers.reduce((total, offer) => total + (offer?.gens ?? 0), 0);
+		const covered = rows.filter(({ fits }) => fits[choice]?.gens != null);
+		if (!covered.length) continue;
+		const offers = covered.map(({ fits }) => fits[choice]!);
+		const gens = offers.reduce((total, offer) => total + (offer.gens ?? 0), 0);
 		prices[choice] = { kind: 'priced', min: gens, max: gens };
+		routes[choice] = [...new Set(offers.flatMap((offer) => offer.methods))];
 		coverage.add(
 			offers
-				.flatMap(
-					(offer) =>
-						offer?.specs.flatMap((spec) =>
-							spec.items.flatMap((id) => spec.dirs?.map((dir) => `${spec.id}/${id}/${dir}`) ?? [])
-						) ?? []
+				.flatMap((offer) =>
+					offer.specs.flatMap((spec) =>
+						spec.items.flatMap((id) => spec.dirs?.map((dir) => `${spec.id}/${id}/${dir}`) ?? [])
+					)
 				)
 				.sort()
 				.join('|')
 		);
 	}
-	return { prices, compare: coverage.size === 1 };
+	return { prices, compare: coverage.size === 1, routes };
 }
 
 /** Whether one item has every frame in every view the body has for a move or State; null when the body has no view of

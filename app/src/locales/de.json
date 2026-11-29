@@ -3963,6 +3963,10 @@
 				"label": "Alle Richtungen auf einmal neu zeichnen",
 				"detail": "Passt getragene Ausrüstung in einem Schritt an alle Richtungen an. Du prüfst sie vor dem Speichern.",
 				"con": "Andere Ausrüstung wird für diese Bewegung neu gezeichnet."
+			},
+			"masked": {
+				"detail": "Zeichnet die Waffe um die Hand herum neu, die sie hält.",
+				"con": "Die Waffe kann sich zwischen Bewegungen leicht ändern."
 			}
 		},
 		"keptFrames": "Passt nicht zu den {count} behaltenen Frames.",

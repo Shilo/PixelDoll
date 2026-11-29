@@ -3972,6 +3972,10 @@
 				"label": "Redesenhar todas as direções de uma vez",
 				"detail": "Ajusta o equipamento vestido em todas as direções de uma vez. Você confere antes de salvar.",
 				"con": "Os outros equipamentos são redesenhados neste movimento."
+			},
+			"masked": {
+				"detail": "Redesenha a arma ao redor da mão que a segura.",
+				"con": "A arma pode mudar um pouco entre os movimentos."
 			}
 		},
 		"keptFrames": "Incompatível com os {count} quadros mantidos.",
