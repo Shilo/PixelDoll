@@ -683,6 +683,8 @@ describe('sync engine on GitHub', () => {
 		edit(author, (c) => (c.manifest.name = 'Paladin'));
 		expect(await author.sync()).toBe('synced');
 
+		const reader = device(false);
+		expect(await reader.sync()).toBe('synced');
 		const editor = provider();
 		await editor.refresh();
 		const entries = await Promise.all(
@@ -690,12 +692,13 @@ describe('sync engine on GitHub', () => {
 		);
 		await editor.commitBatch(entries.flat().map(({ path }) => ({ path, bytes: null })));
 		expect(await author.sync()).toBe('missing');
+		expect(await reader.sync()).toBe('missing');
+		expect(reader.library.get(C).manifest.name).toBe('Paladin');
 		await author.engine.rebuild();
 		fake.requests.length = 0;
 		expect(await author.sync()).toBe('synced');
 		expect(fake.requests.filter(({ method }) => method === 'PATCH')).toHaveLength(1);
 
-		const reader = device(false);
 		expect(await reader.sync()).toBe('synced');
 		expect(reader.library.get(C).manifest.name).toBe('Paladin');
 		const history = await reader.engine.history(C);

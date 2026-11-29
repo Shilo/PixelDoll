@@ -333,8 +333,7 @@ async function call(
 	} catch (cause) {
 		throw new SyncError('offline', 'The sign-in service could not be reached.', { cause });
 	}
-	const text = await response.text();
-	const body = parseObject(text);
+	const body = parseObject(await response.text());
 	if (body?.error === 'bad_refresh_token')
 		throw new SyncError('reconnect', 'The GitHub sign-in has ended. Connect GitHub again.');
 	if (response.ok && !body?.error) {
@@ -346,10 +345,7 @@ async function call(
 	}
 	if ((response.status === 400 || response.status === 401) && body?.error === 'invalid_grant')
 		throw new SyncError('reconnect', 'The cloud sign-in has ended. Please connect again.');
-	throw new SyncError(
-		'failed',
-		`Sign-in request failed: ${response.status} ${text.slice(0, 300)}`.trim()
-	);
+	throw new SyncError('failed', `Sign-in request failed (${response.status}).`);
 }
 
 function parseObject(text: string): Record<string, unknown> | undefined {
@@ -357,7 +353,7 @@ function parseObject(text: string): Record<string, unknown> | undefined {
 		const value: unknown = JSON.parse(text);
 		return value && typeof value === 'object' ? (value as Record<string, unknown>) : undefined;
 	} catch {
-		// Not JSON (a proxy's HTML error page, say): the caller reports the raw text instead.
+		// A proxy can return HTML or other non-JSON content.
 		return undefined;
 	}
 }

@@ -183,13 +183,17 @@ export class GitHubApi {
 				this.token,
 				{
 					sleep: this.transport.sleep,
-					fetch: async (...args) => {
+					fetch: async (input, options) => {
 						if (mutating) {
 							const wait = this.nextMutationAt - Date.now();
 							if (wait > 0) await this.transport.sleep(wait);
 						}
 						try {
-							return await this.transport.fetch(...args);
+							const timeout = AbortSignal.timeout(30_000);
+							return await this.transport.fetch(input, {
+								...options,
+								signal: options?.signal ? AbortSignal.any([options.signal, timeout]) : timeout
+							});
 						} catch (cause) {
 							if (
 								!uncertainMessage ||
@@ -605,8 +609,9 @@ export class GitHubApi {
 		entries: readonly ZipEntry[];
 		mode: 'direct' | 'pull-request';
 		expectedHead?: GitHubBranch;
+		onFile?: (completed: number) => void;
 	}): Promise<GitHubExportResult> {
-		const { repo, branch, folder, message, entries, mode, expectedHead } = options;
+		const { repo, branch, folder, message, entries, mode, expectedHead, onFile } = options;
 		checkWritePaths([folder]);
 		const folders = pathParts(folder);
 		if (folders[0]?.toLowerCase() === 'pixeldoll-sync')
@@ -654,6 +659,7 @@ export class GitHubApi {
 							mode: '100644',
 							sha: await this.putBlob(repo, data)
 						});
+						onFile?.(files.length);
 					}
 					subtree = await this.createTree(repo, files);
 				}

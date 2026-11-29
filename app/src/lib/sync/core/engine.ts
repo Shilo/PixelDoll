@@ -194,7 +194,7 @@ export class Engine {
 		try {
 			this.state = await this.load();
 			this.remoteObjects = new Set(this.state.objects);
-			if (this.state.missing) return (this.status = 'missing');
+			if (this.state.missing && this.remote.kind !== 'github') return (this.status = 'missing');
 			await this.remote.refresh?.();
 			const needsMarker = await this.checkFormat();
 			if (needsMarker && !this.remote.commitBatch) {
@@ -215,7 +215,7 @@ export class Engine {
 			const code = error instanceof SyncError ? error.code : 'failed';
 			if (code === 'missing' && this.state) this.state.missing = true;
 			this.status = code;
-			if (!(error instanceof SyncError)) console.error('Cloud Save failed', error);
+			if (!(error instanceof SyncError)) console.error('Cloud Sync failed', error);
 		} finally {
 			if (this.state) {
 				this.state.objects = [...this.remoteObjects];
@@ -403,10 +403,13 @@ export class Engine {
 			}
 			if (format !== FORMAT)
 				throw new SyncError('update', 'The cloud copy was made by a newer PixelDoll.');
+			this.state.missing = false;
 		} else if (this.writes) {
 			// This device wrote to this account before and the whole folder is gone (trashed or wiped): ask first.
 			if (this.pushedHere()) throw folderGone();
 			return true;
+		} else if (this.remote.kind === 'github' && Object.keys(this.state.devices).length) {
+			throw folderGone();
 		}
 		this.formatChecked = true;
 		return false;
