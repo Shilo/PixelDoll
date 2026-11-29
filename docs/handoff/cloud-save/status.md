@@ -4,9 +4,43 @@ Updated 2026-11-29. Branch `feat/cloud-save`, [PR #8](https://github.com/Shilo/P
 
 ## Current phase
 
-Implementation and the fake provider verification are complete. The final application change is `5e6e974fe`. The parent roadmap card is in Progress with its owner-checklist marker. See the [handoff](../2026-11-29-cloud-sync-full-iteration.md), [review](review-2026-11-29.md), and [decisions](decisions.md).
+The independent re-audit is complete against fakes in CI. A focused workstation rerun is queued behind another
+browser suite. The parent roadmap card is in Progress with its owner-checklist marker. See the [handoff](../2026-11-29-cloud-sync-full-iteration.md), [review](review-2026-11-29.md), and [decisions](decisions.md).
 
-## Green
+## Re-audit
+
+- Reproduced and fixed Drive create duplication and stale folder IDs, Dropbox deletion races and lost upload receipts,
+  durable merge recovery, cloud rollback repair, and conflict actions based on stale bodies.
+- GitHub tabs share a refreshed token. Publishing retains the reviewed destination and uses an exact-head branch update.
+  Repository visibility is checked near publication and controlled independently by GitHub.
+- Existing tabs join after a sign-in elsewhere. Remote deletions wait for open character views and saved unload snapshots.
+  Read-only Settings keeps local edits and reports library checks. Team conflict and restore actions require write access.
+- The build verifies the configured Worker origin in the CSP. Offline check cases covered both an allowed origin and a
+  missing origin. The token Worker maps provider failures to an uncached CORS response.
+
+### Re-audit verification
+
+- On application head `12e8524b8`, `npm run check` passed Svelte, TypeScript, formatting, and all ten locales.
+- The largest bootstrap chunk measured 531,183 bytes gzip, up 1,953 bytes from the paired main baseline at
+  `1366347dc` (529,230 bytes). It remains within the 2 KB startup budget.
+- The final `npm test -- sync --maxWorkers=2` passed 217 tests with 10 provider-specific skips, including the Worker,
+  GitHub publish guards, provider recovery, auth, and the engine's 300-seed convergence test.
+- The full local unit run initially passed 4,174 tests, with four expected failures, 12 skips, and two failures.
+  The rebuild test caught a read-only restriction applied to the low-level engine. Moving the restriction to Settings
+  actions preserved local history access, and the final sync suite passed. The unrelated move-classification timeout
+  passed in isolation.
+- The first browser run passed the seven Cloud Sync cases at that snapshot. Nineteen Export cases hit a duplicate
+  Studio module during development edits: a Vite trace contains both the bare and timestamped module URLs. The
+  workstation rerun is queued on a stable source tree.
+- [Branch CI on `12e8524b8`](https://github.com/Shilo/PixelDoll/actions/runs/46304455938) passed build and all 290 unit
+  files. No Cloud Sync browser test failed. The new [remote-delete scenario](https://github.com/Shilo/PixelDoll/actions/runs/46304455938/job/141476602591)
+  and the [read-only repository scenario](https://github.com/Shilo/PixelDoll/actions/runs/46304455938/job/141476602686)
+  passed. The PR check rollup reports the [item-tile keyboard failure](https://github.com/Shilo/PixelDoll/actions/runs/46304448715/job/141476494680)
+  already recorded on the branch's main baseline.
+- [CI on the audited code and updated privacy page at `7dcfc1425`](https://github.com/Shilo/PixelDoll/actions/runs/46305893181)
+  passed the full unit and browser matrix. The PR rollup reported 18 passing checks and no failures.
+
+## First iteration baseline
 
 - The branch-only Settings search regression reproduced and passed after the Cloud Sync entry was included. The test also opens it by searching for Dropbox (`c100f96b1`).
 - The Worker rejects oversized streamed payloads and disables caching. OAuth callback state is consumed once in IndexedDB (`d8f10e1c5`, `c9bf5485f`).
