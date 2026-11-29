@@ -167,7 +167,12 @@ UX, accessibility and localization. Assume there are bugs. Known risk areas to s
    - Verify that `check()` accepts every valid current record and that the merge policy fits new array and object
      fields. Keyed arrays need ids.
    - Keep one source of truth for "device-local fields" instead of a third copy (DRY).
-2. **Rebase conflict resolutions to re-inspect**:
+2. **CI after the rebase.** On CI run 46285493832, five failing end-to-end tests also failed on main at the same base
+   commit (`1366347dc`): pwa busy update, item tile menus, and the Wardrobe scroll tests. The owner has others fixing
+   main's CI. One failure is this branch's alone: `export-picker.spec.ts` "Settings search opens the shared Export
+   settings from the Studio menu". It is likely caused by the Cloud section in Settings navigation or search. Reproduce
+   it, fix it, and add the fix to the Settings tests.
+3. **Rebase conflict resolutions to re-inspect**:
    - `GlobalActions.svelte`: main moved to a 6 px dot positioned beside the icon; the cloud dot now shares that rule.
    - `MoreMenu.svelte`: the attention dot sits next to main's `ReleaseNewsDot` and `KeyShortcut`. Should it reuse
      the release-news dot component?
@@ -175,20 +180,20 @@ UX, accessibility and localization. Assume there are bugs. Known risk areas to s
      revealable like the others?
    - `state.svelte.ts` `libraryChangedHere`, which now carries main's reread error toast.
    - `dist-guard.mjs`, `version.ts` and `pages.yml`, where `services/**` was added to the shipped paths.
-3. **Unverified against real providers** (status.md): Drive resumable uploads over 5 MB and their CORS, Dropbox
+4. **Unverified against real providers** (status.md): Drive resumable uploads over 5 MB and their CORS, Dropbox
    content calls, the Worker on Cloudflare Free (the rate-limit binding), and the iOS Home Screen sign-in redirect.
    Build the fakes so they reproduce the documented behavior, including errors, quotas, pagination, eventual
    consistency of listings, 401 and refresh, 429 and 5xx. Cite the docs you modeled them on.
-4. **Growth**: no revision pruning or pack compaction exists. Estimate growth for an active user over a year. Decide
+5. **Growth**: no revision pruning or pack compaction exists. Estimate growth for an active user over a year. Decide
    whether retention is needed now, and record the decision.
-5. **Sync timing**: polling every 60 s while visible and syncing 3 s after each save (`client.ts`). See the
+6. **Sync timing**: polling every 60 s while visible and syncing 3 s after each save (`client.ts`). See the
    [tuning card](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=315125498). Also consider a sync
    when the tab is hidden, and `navigator.storage.persist()`.
-6. **Conflicts and recovery UX**: are conflicts, version history, Rebuild, "Delete cloud copy" and "Disconnect
+7. **Conflicts and recovery UX**: are conflicts, version history, Rebuild, "Delete cloud copy" and "Disconnect
    everywhere" understandable to a casual user? Are they reachable, and are they safe against mistakes?
-7. **Startup cost**: the entry-chunk budget is +2 KB gzipped (decision 15). Re-measure after the rebase and after
+8. **Startup cost**: the entry-chunk budget is +2 KB gzipped (decision 15). Re-measure after the rebase and after
    your changes. The dist guard must keep sync code out of startup chunks.
-8. **Multi-tab and multi-device**: Web Locks, BroadcastChannel and the leader tab. Test with several tabs and
+9. **Multi-tab and multi-device**: Web Locks, BroadcastChannel and the leader tab. Test with several tabs and
    simulated devices.
 
 Write the review findings into a new `docs/handoff/cloud-save/review-2026-11-29.md`, with severity and evidence for
