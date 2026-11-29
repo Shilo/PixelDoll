@@ -2441,7 +2441,7 @@
 			"moveItemMissingStored": "Cette animation ou cet objet a des articulations enregistrées ou des références debout manquantes. Configurez ses poses avant de générer de l’équipement. Aucune génération n’a été demandée.",
 			"moveKeptUnposed": "{move} {direction} a été gardé sans poses. Refaites cette vue avant d’y ajuster l’équipement. Aucune génération n’a été demandée.",
 			"freeChoiceCacheMissing": "Un résultat que ce choix gratuit réutilise n’est plus enregistré, donc rien n’a été demandé. Vérifiez à nouveau le mouvement.",
-			"setUpRigFirst": "Configurez le rig de pose de ce personnage avant d’ajouter des animations.",
+			"setUpRigFirst": "Configurez ce personnage avant d’ajuster son équipement à ses animations.",
 			"newMoveNeedsEvery": "Une nouvelle animation nécessite chaque direction dessinée indépendamment.",
 			"partialRepairMustKeep": "Une réparation partielle doit conserver le nombre d’images existant.",
 			"selectedEquipmentLongerStanding": "L’équipement sélectionné n’a plus de visuel en pose debout pour toutes les vues choisies. Vérifiez votre sélection avant de réessayer. Aucune génération n’a été demandée.",

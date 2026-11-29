@@ -528,7 +528,7 @@
 									: 'setup.resume'
 							)}
 							{#if resumeGens !== null}<span class="cost"
-									>{t('generationDetails.gens', { value: formatNumber(resumeGens) })}</span
+									>{t('moves.estimate', { gens: formatNumber(resumeGens) })}</span
 								>{/if}
 						</button>
 					{/if}
@@ -549,8 +549,8 @@
 					onclick={go}
 					>{t(plan?.reconnect ? 'setup.reconnect' : 'setup.setUp')}
 					<span class="cost"
-						>{t('generationDetails.gens', {
-							value:
+						>{t('moves.estimate', {
+							gens:
 								shownGens !== undefined
 									? formatNumber(shownGens, { maximumFractionDigits: 2 })
 									: '–'

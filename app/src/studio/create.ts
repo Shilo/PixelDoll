@@ -3336,7 +3336,7 @@ async function addMoveUnlocked(
 			);
 	} else if (spec.itemsOnly && !rigReady(rec))
 		throw new LocalizedError(
-			'Set up this character’s pose rig before adding moves.',
+			'Set up this character before fitting equipment to its moves.',
 			'create.errors.setUpRigFirst'
 		);
 	if (

@@ -2441,7 +2441,7 @@
 			"moveItemMissingStored": "Für diese Animation oder diesen Gegenstand fehlen gespeicherte Gelenkpunkte oder Standreferenzen. Richte die Posen ein, bevor du Ausrüstung generierst. Es wurde keine Generierung angefordert.",
 			"moveKeptUnposed": "{move} {direction} wurde ohne Posen behalten. Erstelle diese Ansicht neu, bevor du dort Ausrüstung anpasst. Es wurde keine Generierung angefordert.",
 			"freeChoiceCacheMissing": "Ein Ergebnis, das diese kostenlose Wahl wiederverwendet, ist nicht mehr gespeichert, daher wurde nichts angefordert. Prüfe die Bewegung erneut.",
-			"setUpRigFirst": "Richte das Posen-Rig dieser Figur ein, bevor du Animationen hinzufügst.",
+			"setUpRigFirst": "Richte diese Figur ein, bevor du ihre Ausrüstung an die Animationen anpasst.",
 			"newMoveNeedsEvery": "Eine neue Animation braucht alle eigenständig gezeichneten Blickrichtungen.",
 			"partialRepairMustKeep": "Bei einer Teilreparatur muss die Anzahl der Frames unverändert bleiben.",
 			"selectedEquipmentLongerStanding": "Für die gewählte Ausrüstung fehlen jetzt Standdesigns in einigen gewählten Ansichten. Prüfe die Ausrüstungsauswahl erneut, bevor du es noch einmal versuchst. Es wurde keine Generierung angefordert.",
