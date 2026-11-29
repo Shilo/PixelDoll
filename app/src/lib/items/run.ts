@@ -1998,15 +1998,26 @@ export async function animateAnchoredItem(
 			}))
 		);
 }
+/** An item redrawn from the registered rest design (itemDesignClip 'rest') has no standing clip: its view's design is the
+ *  item layer of its dressed reference on that body. */
+function restDesignOf(ctx: RigCtx, item: Item, dir: DirectionName): Img | undefined {
+	const hash = item.dressed?.[dir],
+		reference = hash && ctx.project.images.get(hash);
+	return reference && item.key && reference.w === ctx.rec.manifest.rig.cell.w
+		? standingDesign(ctx, dir, reference, item.key as Key, 0, item)
+		: undefined;
+}
 /** Each view's standing design colors, the witnesses a redrawn frame's colors are snapped to (snapToStanding). */
 function standingPalettesOf(ctx: RigCtx, item: Item, dirs: readonly DirectionName[]) {
 	return new Map(
 		dirs.map((dir) => {
-			const standing = item.layers.flatMap((layer) => {
-				const hash = layer.cells?.[item.standing!]?.[dir]?.[0],
-					image = hash && ctx.project.images.get(hash);
-				return image ? [image] : [];
-			});
+			const standing = item.standing
+				? item.layers.flatMap((layer) => {
+						const hash = layer.cells?.[item.standing!]?.[dir]?.[0],
+							image = hash && ctx.project.images.get(hash);
+						return image ? [image] : [];
+					})
+				: [restDesignOf(ctx, item, dir) ?? []].flat();
 			const counts = colorCounts(standing);
 			// A dense palette does not provide discrete shade witnesses and can be expensive to compare per frame.
 			return [dir, counts.size <= 256 ? [...counts.keys()] : []];
@@ -2027,14 +2038,29 @@ function snapToStanding(
 	const needsMaterials = !item.materials.length;
 	if (needsMaterials) {
 		// A standing item can be animated directly from its details before the player ever equips it.
+		const reference = {
+			...ctx.project,
+			images: new Map(ctx.project.images),
+			manifest: { ...ctx.rec.manifest }
+		};
+		const restCells: Partial<Record<DirectionName, Sha256[]>> = {};
+		if (!item.standing)
+			for (const dir of standingPalettes.keys()) {
+				const design = restDesignOf(ctx, item, dir);
+				if (!design) continue;
+				const key = `rest-design/${dir}` as Sha256;
+				reference.images.set(key, design);
+				restCells[dir] = [key];
+			}
 		const standing = {
 			...item,
-			layers: item.layers.map((l) => ({
+			layers: item.layers.map((l, i) => ({
 				...l,
-				cells: { [item.standing!]: l.cells?.[item.standing!] ?? {} }
+				cells: item.standing
+					? { [item.standing]: l.cells?.[item.standing] ?? {} }
+					: { rest: i ? {} : restCells }
 			}))
 		};
-		const reference = { ...ctx.project, manifest: { ...ctx.rec.manifest } };
 		deriveMaterials(reference, [standing]);
 		materials = reference.manifest.materials.filter((m) => m.owner === item.id);
 	}
