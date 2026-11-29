@@ -2291,7 +2291,10 @@ test.describe('Wardrobe favorites', () => {
 		const hatHeader = colorsList.getByRole('button', { name: 'Wizard hat', exact: true });
 		await hatHeader.click();
 		const removeFavorite = page.getByRole('menuitem', { name: 'Remove from favorites' });
-		await expect(removeFavorite).toHaveCSS('justify-content', 'flex-start');
+		await expect(removeFavorite).toBeVisible();
+		const menuRow = (await removeFavorite.boundingBox())!;
+		const menuStar = (await removeFavorite.locator('svg').boundingBox())!;
+		expect(menuStar.x).toBeLessThan(menuRow.x + menuRow.width / 4);
 		await removeFavorite.press('Escape');
 		await expect(hatHeader).toBeFocused();
 		await filter.click();
