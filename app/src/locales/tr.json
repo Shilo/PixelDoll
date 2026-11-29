@@ -138,8 +138,7 @@
 		"storageUnavailable": "Tarayıcı depolaması kullanılamıyor. Bu seçimler kaydedilemez.",
 		"saveFailed": "Bu seçim kaydedilemedi. Tekrar deneyin.",
 		"incompatible": "Kare sayısını Otomatik olarak ayarlayın veya yeni modelin desteklediği bir sayı seçin.",
-		"framesHelp": "Kullanılabilir kare sayıları karakterin tuval boyutuna bağlıdır.",
-		"itemDrawingHelp": "Animasyon karelerine çizmek eşyaları animasyonun kendi çizimine uydurur. Ayrı bir gövdeye poz vermek eşyaları ayrı canlandırır, bu yüzden birkaç piksel kayabilirler. Tüm görünümleri tek seferde çizmek poz vermekten pahalı, animasyon karelerine çizmekten ucuzdur ve sonucu kaydetmeden önce incelersiniz. 80 ile 128 px arası, dört yönlü karakterlerin giydiği eşyalar için uygundur; diğer eşyalar animasyon karelerine çizilir, elde tutulan eşyalara poz verilir."
+		"framesHelp": "Kullanılabilir kare sayıları karakterin tuval boyutuna bağlıdır."
 	},
 	"settings": {
 		"mountPreviewPlay": "Binek önizlemesini oynat",
@@ -825,7 +824,6 @@
 		"missingFrames": "{names} için {move} kareleri eksik",
 		"missingFrameViews": "{names} için {move} animasyonunun {direction} yönündeki kareleri eksik",
 		"making": "Üretiliyor…",
-		"makeMissingViews": "Eksik görünümleri üret",
 		"estimate": {
 			"one": "~{n} üretim hakkı",
 			"other": "~{n} üretim hakkı"
@@ -2727,7 +2725,6 @@
 			"discardDraft": "Taslağı sil",
 			"titleItems": "Eşya üret",
 			"chooseFor": "Şu animasyon için üretilecek eşyaları seçin: {move}.",
-			"total": "~{gens} ek üretim",
 			"selected": "Seçili",
 			"animateCount": {
 				"one": "{n} eşya ekle",
@@ -2824,7 +2821,6 @@
 		"describeMotion": "Hareketi tarif edin",
 		"motionOnly": "Yalnızca gövdenin hareketini tarif edin. Silah ve aksesuarları eşya olarak ekleyin.",
 		"motionModelHelp": "Skeleton V3, gövde ve ekipman için aynı pozları kullanır. V3 ve PixMiniMax önce gövdeyi çizer, ardından PixelDoll ekipman için pozları belirler.",
-		"itemDrawing": "Bu animasyondaki eşyalar",
 		"frames": "Kareler",
 		"framesHelp": "Seçenekler bu modele ve karakterin tuvaline ({canvas} px) uyar. Varsayılan seçenek PixelDoll'un hazır kare sayısını korur.",
 		"framesDefault": {
@@ -3547,7 +3543,6 @@
 		"allDrawn": "Tüm eşyalar zaten çizildi: {move}.",
 		"noneAvailable": "Bu eşyaların hiçbiri üretilemez: {move}.",
 		"notDrawnFor": "Henüz çizilmedi: {move}",
-		"generateFor": "Şunun için üret: {move}",
 		"wearOn": "{move} için giydirin",
 		"checkAndReuse": "Eklemleri bul ve yeniden kullan",
 		"checkAndRedraw": "Eklemleri bul ve yeniden çiz",
@@ -3566,7 +3561,9 @@
 		"methodOnMove": "{method} · {move}",
 		"maskedRedrawNote": "Silah, onu tutan elin çevresinde yeniden çizilir.",
 		"fitAgain": "Yeniden uydur",
-		"refitNote": "Bu, eşyanın bu hareketteki karelerini değiştirir."
+		"refitNote": "Bu, eşyanın bu hareketteki karelerini değiştirir.",
+		"redrawOn": "Yeniden çiz: {move}",
+		"replaceOn": "Değiştir: {move}"
 	},
 	"itemImport": {
 		"title": "Eşyaları içe aktarın",
@@ -3931,23 +3928,6 @@
 				"con": "Gölgelendirmeyi düzleştirebilir ve ayrıntıları atlayabilir."
 			}
 		},
-		"item": {
-			"auto": {
-				"label": "Benim için seç",
-				"detail": "Karakterin pozlarına ve eşya ayarlarına göre bir yerleştirme yöntemi seçer.",
-				"con": "Yerleştirme üzerinde daha az kontrol sağlar."
-			},
-			"skel": {
-				"label": "Eşya tasarımını yeniden kullan",
-				"detail": "Ayakta duruş tasarımını bir kez çizer, böylece sonraki animasyonlarda yeniden kullanılabilir.",
-				"con": "Ekipman yerinden kayabilir ve boşluklar bırakabilir."
-			},
-			"anchor": {
-				"label": "Duruşta tam oturma",
-				"detail": "Ekipmanı doğrudan karakterin ayakta duruş pozlarına çizer.",
-				"con": "Başka bir animasyona uyarladığınızda tasarım değişebilir."
-			}
-		},
 		"itemMove": {
 			"anchor": {
 				"label": "Bu harekette yeniden çiz",
@@ -3972,7 +3952,6 @@
 			"leavesOut": "{items} hariç: burada mümkün değil."
 		},
 		"keptFrames": "Saklanan kare sayısıyla eşleşemez: {count}.",
-		"removePicture": "Bu modeli kullanmak için görseli kaldırın.",
-		"needsPoses": "Bu karakterde bu eşya için kullanılamaz."
+		"removePicture": "Bu modeli kullanmak için görseli kaldırın."
 	}
 }

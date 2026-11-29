@@ -10953,7 +10953,7 @@ test('standing-first items quote standing and draw selected custom moves togethe
 		};
 	});
 	await connect.getByRole('button', { name: 'Connect', exact: true }).click();
-	await expect(page.getByRole('dialog', { name: 'Redraw item frames', exact: true })).toContainText(
+	await expect(page.getByRole('dialog', { name: /^Redraw on Custom / })).toContainText(
 		'Progressive scope captured before spending'
 	);
 	const scope = await page.evaluate(async () => {

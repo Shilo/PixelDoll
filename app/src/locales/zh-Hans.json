@@ -132,8 +132,7 @@
 		"storageUnavailable": "浏览器存储不可用，无法保存这些选项。",
 		"saveFailed": "无法保存此选项。请重试。",
 		"incompatible": "请将帧数设为自动，或选择新模型支持的帧数。",
-		"framesHelp": "可用帧数取决于角色的画布大小。",
-		"itemDrawingHelp": "在动作帧上绘制会让装备贴合动作本身的画面。摆出单独的身体会单独为装备制作动画，因此可能偏移几个像素。一次绘制所有视图比摆姿势花费更多、比在动作帧上绘制花费更少，并且保存前你可以先检查结果。它适合 80 到 128 px、四个朝向的角色所穿戴的装备；其他装备会在动作帧上绘制，手持装备会摆出姿势。"
+		"framesHelp": "可用帧数取决于角色的画布大小。"
 	},
 	"settings": {
 		"mountPreviewPlay": "播放坐骑预览",
@@ -803,7 +802,6 @@
 		"missingFrames": "{names}需要{move}的帧",
 		"missingFrameViews": "{names}需要朝向{direction}的{move}帧",
 		"making": "正在制作…",
-		"makeMissingViews": "补做缺失朝向",
 		"estimate": {
 			"other": "~{n} 次生成"
 		},
@@ -2654,7 +2652,6 @@
 			"discardDraft": "丢弃草稿",
 			"titleItems": "生成装备",
 			"chooseFor": "请选择要为{move}生成的装备。",
-			"total": "再生成 ~{gens} 次",
 			"selected": "已选",
 			"animateCount": {
 				"other": "添加{n}件物品"
@@ -2747,7 +2744,6 @@
 		"describeMotion": "描述动作",
 		"motionOnly": "只描述身体动作。武器和道具请通过装备添加。",
 		"motionModelHelp": "Skeleton V3 为身体和装备使用相同的姿势。V3 和 PixMiniMax 会先绘制身体，再由 PixelDoll 检测装备所用的姿势。",
-		"itemDrawing": "此动作中的装备",
 		"frames": "帧",
 		"framesHelp": "选项会随此模型和角色的画布（{canvas} px）变化。默认选项使用 PixelDoll 预设的帧数。",
 		"framesDefault": {
@@ -3447,7 +3443,6 @@
 		"allDrawn": "所有装备都已为{move}绘制。",
 		"noneAvailable": "这些装备都无法为{move}生成。",
 		"notDrawnFor": "尚未为{move}绘制",
-		"generateFor": "为{move}生成",
 		"wearOn": "在{move}中穿戴",
 		"checkAndReuse": "查找关节后复用",
 		"checkAndRedraw": "查找关节后重绘",
@@ -3465,7 +3460,9 @@
 		"methodOnMove": "{method} · {move}",
 		"maskedRedrawNote": "武器会在握住它的手周围重新绘制。",
 		"fitAgain": "重新适配",
-		"refitNote": "这将替换此物品在该动作中的帧。"
+		"refitNote": "这将替换此物品在该动作中的帧。",
+		"redrawOn": "为{move}重绘",
+		"replaceOn": "在{move}中替换"
 	},
 	"itemImport": {
 		"title": "导入装备",
@@ -3826,23 +3823,6 @@
 				"con": "可能让阴影变平并丢失细节。"
 			}
 		},
-		"item": {
-			"auto": {
-				"label": "帮我选择",
-				"detail": "根据角色姿势和装备设置选择适配方式。",
-				"con": "对适配方式的控制更少。"
-			},
-			"skel": {
-				"label": "复用装备设计",
-				"detail": "绘制一次站立设计，以便在之后的动作中复用。",
-				"con": "装备可能错位并留下空隙。"
-			},
-			"anchor": {
-				"label": "站立时紧密贴合",
-				"detail": "直接在角色的站立姿势上绘制装备。",
-				"con": "适配到其他动作时，设计可能会变化。"
-			}
-		},
 		"itemMove": {
 			"anchor": {
 				"label": "为此动作重绘",
@@ -3867,7 +3847,6 @@
 			"leavesOut": "不包括{items}：此处无法使用。"
 		},
 		"keptFrames": "无法匹配保留的 {count} 帧。",
-		"removePicture": "移除图片后才能使用此模型。",
-		"needsPoses": "此角色的此装备无法使用。"
+		"removePicture": "移除图片后才能使用此模型。"
 	}
 }

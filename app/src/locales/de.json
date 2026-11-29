@@ -138,8 +138,7 @@
 		"storageUnavailable": "Der Browserspeicher ist nicht verfügbar. Diese Einstellungen können nicht gespeichert werden.",
 		"saveFailed": "Die Auswahl konnte nicht gespeichert werden. Versuche es erneut.",
 		"incompatible": "Wähle für die Frames Automatisch oder eine Anzahl, die das neue Modell unterstützt.",
-		"framesHelp": "Die verfügbaren Frame-Anzahlen hängen von der Leinwandgröße der Figur ab.",
-		"itemDrawingHelp": "Auf den Frames der Animation gezeichnet passen Gegenstände zu ihrer eigenen Grafik. Mit einem separaten Körper posiert werden Gegenstände eigenständig animiert und können um einige Pixel verrutschen. Alle Ansichten auf einmal zu zeichnen kostet mehr als das Posieren und weniger als das Zeichnen auf den Frames, und du prüfst das Ergebnis, bevor es gespeichert wird. Das eignet sich für getragene Gegenstände an Figuren mit vier Blickrichtungen und 80 bis 128 px; andere Gegenstände werden auf den Frames gezeichnet, gehaltene posiert."
+		"framesHelp": "Die verfügbaren Frame-Anzahlen hängen von der Leinwandgröße der Figur ab."
 	},
 	"settings": {
 		"mountPreviewPlay": "Reittier-Vorschau abspielen",
@@ -825,7 +824,6 @@
 		"missingFrames": "Für {names} fehlen Frames in {move}",
 		"missingFrameViews": "Für {names} fehlen Frames in {move} mit Blickrichtung {direction}",
 		"making": "Wird erstellt…",
-		"makeMissingViews": "Fehlende Ansichten erstellen",
 		"estimate": {
 			"one": "~{n} Generierung",
 			"other": "~{n} Generierungen"
@@ -2727,7 +2725,6 @@
 			"discardDraft": "Entwurf verwerfen",
 			"titleItems": "Gegenstände generieren",
 			"chooseFor": "Wähle Gegenstände aus, die für {move} generiert werden sollen.",
-			"total": "~{gens} weitere Generierungen",
 			"selected": "Ausgewählt",
 			"animateCount": {
 				"one": "{n} Gegenstand hinzufügen",
@@ -2824,7 +2821,6 @@
 		"describeMotion": "Beschreibe die Bewegung",
 		"motionOnly": "Beschreibe nur die Körperbewegung. Füge Waffen und Requisiten als Gegenstände hinzu.",
 		"motionModelHelp": "Skeleton V3 verwendet dieselben Posen für Körper und Ausrüstung. V3 und PixMiniMax zeichnen zuerst den Körper. Danach ermittelt PixelDoll die Posen für die Ausrüstung.",
-		"itemDrawing": "Gegenstände in dieser Animation",
 		"frames": "Frames",
 		"framesHelp": "Die Auswahl passt zu diesem Modell und der Leinwand des Charakters ({canvas} px). Die Standardoption behält PixelDolls voreingestellte Framezahl.",
 		"framesDefault": {
@@ -3547,7 +3543,6 @@
 		"allDrawn": "Alle Gegenstände sind für {move} bereits gezeichnet.",
 		"noneAvailable": "Keiner dieser Gegenstände kann für {move} generiert werden.",
 		"notDrawnFor": "Für {move} noch nicht gezeichnet",
-		"generateFor": "Für {move} generieren",
 		"wearOn": "In {move} anlegen",
 		"checkAndReuse": "Gelenke erkennen, dann wiederverwenden",
 		"checkAndRedraw": "Gelenke erkennen, dann neu zeichnen",
@@ -3566,7 +3561,9 @@
 		"methodOnMove": "{method} · {move}",
 		"maskedRedrawNote": "Die Waffe wird um die Hand herum neu gezeichnet, die sie hält.",
 		"fitAgain": "Erneut anpassen",
-		"refitNote": "Dies ersetzt die Bilder dieses Gegenstands in dieser Bewegung."
+		"refitNote": "Dies ersetzt die Bilder dieses Gegenstands in dieser Bewegung.",
+		"redrawOn": "Für {move} neu zeichnen",
+		"replaceOn": "Für {move} ersetzen"
 	},
 	"itemImport": {
 		"title": "Gegenstände importieren",
@@ -3931,23 +3928,6 @@
 				"con": "Kann Schattierungen abflachen und Details weglassen."
 			}
 		},
-		"item": {
-			"auto": {
-				"label": "Automatisch wählen",
-				"detail": "Wählt eine Anpassungsmethode anhand der Posen der Figur und der Einrichtung des Gegenstands.",
-				"con": "Du hast weniger Kontrolle über die Anpassung."
-			},
-			"skel": {
-				"label": "Design des Gegenstands wiederverwenden",
-				"detail": "Zeichnet das Design im Stand einmal, damit spätere Animationen es wiederverwenden können.",
-				"con": "Ausrüstung kann verrutschen und Lücken lassen."
-			},
-			"anchor": {
-				"label": "Genaue Passform im Stand",
-				"detail": "Zeichnet Ausrüstung direkt auf die Standposen der Figur.",
-				"con": "Das Design kann abweichen, wenn du es an eine andere Animation anpasst."
-			}
-		},
 		"itemMove": {
 			"anchor": {
 				"label": "Für diese Bewegung neu zeichnen",
@@ -3972,7 +3952,6 @@
 			"leavesOut": "Ohne {items}: hier nicht möglich."
 		},
 		"keptFrames": "Passt nicht zu den {count} behaltenen Frames.",
-		"removePicture": "Entferne das Bild, um dieses Modell zu nutzen.",
-		"needsPoses": "Für diesen Gegenstand an dieser Figur nicht verfügbar."
+		"removePicture": "Entferne das Bild, um dieses Modell zu nutzen."
 	}
 }

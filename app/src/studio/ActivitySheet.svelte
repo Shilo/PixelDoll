@@ -19,6 +19,7 @@
 	import { paidRetryLeads, recordProblemKind } from './problemSummary.ts';
 	import { displayMove } from './displayMove.ts';
 	import { displayMoveJob } from './model.ts';
+	import { displayDirection } from './displayDirection.ts';
 	import type { MoveSpec } from './create.ts';
 	import {
 		ui,
@@ -118,17 +119,18 @@
 	const moveName = (projectId: string, id: string) =>
 		displayMove(id, projectId === doc.id ? store.project?.manifest.rig.animations : undefined);
 	// A move, a frame repair or redraw, or the items drawn on a move ("Walk · Hat, Cape"; another character's items are not
-	// loaded, so just its move).
-	const jobName = (projectId: string, spec: MoveSpec) =>
-		spec.redrawItem
-			? t('activity.redrawFrames')
-			: spec.itemMethod === 'grid'
-				? t('activity.repairFrames')
-				: displayMoveJob(
-						moveName(projectId, spec.id),
-						spec,
-						projectId === doc.id ? store.project?.manifest.items : undefined
-					);
+	// loaded, so just its move). A held item's redraw on a move keeps the name the fitting step gave it.
+	const jobName = (projectId: string, spec: MoveSpec) => {
+		const job = displayMoveJob(
+			moveName(projectId, spec.id),
+			spec,
+			projectId === doc.id ? store.project?.manifest.items : undefined,
+			displayDirection
+		);
+		if (spec.redrawItem) return t('activity.redrawFrames');
+		if (spec.itemMethod !== 'grid') return job;
+		return spec.fitItem ? t('itemGeneration.redrawOn', { move: job }) : t('activity.repairFrames');
+	};
 	const errorText = (r: JobRec) => displayMessage(queueErrorMessage(r, displayMessage) ?? '');
 	const money = usdText;
 	const gensText = (n: number) =>

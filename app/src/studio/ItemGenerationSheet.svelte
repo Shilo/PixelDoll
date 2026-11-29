@@ -98,6 +98,7 @@
 	<ItemGenerationFooter
 		count={chosen.length}
 		name={chosen.length === 1 ? chosen[0].item.name : undefined}
+		replace={refit ? name : undefined}
 		gens={total}
 		disabled={!!ui.waitingForTab || !specs.length || !!access.error}
 		onsubmit={generate}

@@ -138,8 +138,7 @@
 		"storageUnavailable": "Le stockage du navigateur est indisponible. Ces choix ne peuvent pas être enregistrés.",
 		"saveFailed": "Impossible d’enregistrer ce choix. Réessayez.",
 		"incompatible": "Choisissez Automatique ou un nombre d’images compatible avec le nouveau modèle.",
-		"framesHelp": "Le nombre d’images disponible dépend de la taille du canevas du personnage.",
-		"itemDrawingHelp": "Dessiner sur les images de l’animation ajuste les objets à son propre dessin. Poser un corps séparé anime les objets à part, ils peuvent donc se décaler de quelques pixels. Dessiner toutes les vues d’un coup coûte plus que poser un corps et moins que dessiner sur les images, et vous vérifiez le résultat avant son enregistrement. Cela convient aux objets portés sur des personnages à quatre directions de 80 à 128 px ; les autres objets sont dessinés sur les images, et les objets tenus sont posés."
+		"framesHelp": "Le nombre d’images disponible dépend de la taille du canevas du personnage."
 	},
 	"settings": {
 		"mountPreviewPlay": "Lire l’aperçu de la monture",
@@ -825,7 +824,6 @@
 		"missingFrames": "{names} : images manquantes pour {move}",
 		"missingFrameViews": "{names} : images manquantes pour {move} (direction : {direction})",
 		"making": "Création…",
-		"makeMissingViews": "Générer les vues manquantes",
 		"estimate": {
 			"one": "~{n} génération",
 			"other": "~{n} générations"
@@ -2727,7 +2725,6 @@
 			"discardDraft": "Supprimer le brouillon",
 			"titleItems": "Générer des objets",
 			"chooseFor": "Choisissez les objets à générer pour {move}.",
-			"total": "~{gens} générations de plus",
 			"selected": "Sélectionné",
 			"animateCount": {
 				"one": "Ajouter {n} objet",
@@ -2824,7 +2821,6 @@
 		"describeMotion": "Décrivez le mouvement",
 		"motionOnly": "Décrivez uniquement le mouvement du corps. Ajoutez les armes et accessoires comme objets.",
 		"motionModelHelp": "Skeleton V3 utilise les mêmes poses pour le corps et l’équipement. V3 et PixMiniMax dessinent d’abord le corps, puis PixelDoll détecte les poses pour l’équipement.",
-		"itemDrawing": "Objets de cette animation",
 		"frames": "Images",
 		"framesHelp": "Les choix correspondent à ce modèle et au canevas du personnage ({canvas} px). L'option par défaut garde le nombre d'images prédéfini de PixelDoll.",
 		"framesDefault": {
@@ -3547,7 +3543,6 @@
 		"allDrawn": "Tous les objets sont déjà dessinés pour {move}.",
 		"noneAvailable": "Aucun de ces objets ne peut être généré pour {move}.",
 		"notDrawnFor": "Pas encore dessiné pour {move}",
-		"generateFor": "Générer pour {move}",
 		"wearOn": "Porter dans {move}",
 		"checkAndReuse": "Trouver les articulations, puis réutiliser",
 		"checkAndRedraw": "Trouver les articulations, puis redessiner",
@@ -3566,7 +3561,9 @@
 		"methodOnMove": "{method} · {move}",
 		"maskedRedrawNote": "L’arme est redessinée autour de la main qui la tient.",
 		"fitAgain": "Ajuster à nouveau",
-		"refitNote": "Les images de cet objet sur ce mouvement seront remplacées."
+		"refitNote": "Les images de cet objet sur ce mouvement seront remplacées.",
+		"redrawOn": "Redessiner sur {move}",
+		"replaceOn": "Remplacer sur {move}"
 	},
 	"itemImport": {
 		"title": "Importer des objets",
@@ -3931,23 +3928,6 @@
 				"con": "Peut aplatir l’ombrage et perdre des détails."
 			}
 		},
-		"item": {
-			"auto": {
-				"label": "Choisir pour moi",
-				"detail": "Choisit une méthode d’ajustement selon les poses du personnage et la configuration de l’objet.",
-				"con": "Vous laisse moins de contrôle sur l’ajustement."
-			},
-			"skel": {
-				"label": "Réutiliser le design de l’objet",
-				"detail": "Dessine le design debout une fois pour le réutiliser sur les animations suivantes.",
-				"con": "L’équipement peut se décaler et laisser des trous."
-			},
-			"anchor": {
-				"label": "Ajustement précis debout",
-				"detail": "Dessine l’équipement directement sur les poses debout du personnage.",
-				"con": "Le design peut varier quand vous l’adaptez à une autre animation."
-			}
-		},
 		"itemMove": {
 			"anchor": {
 				"label": "Redessiner sur ce mouvement",
@@ -3972,7 +3952,6 @@
 			"leavesOut": "Sans {items} : impossible ici."
 		},
 		"keptFrames": "Incompatible avec les {count} images conservées.",
-		"removePicture": "Retirez l’image pour utiliser ce modèle.",
-		"needsPoses": "Indisponible pour cet objet sur ce personnage."
+		"removePicture": "Retirez l’image pour utiliser ce modèle."
 	}
 }

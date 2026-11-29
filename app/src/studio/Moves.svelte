@@ -30,7 +30,7 @@
 	import ListSearch from './ListSearch.svelte';
 	import { createSearchVisibility } from './searchVisibility.svelte.ts';
 	import { matchesSearch } from '../lib/search/match.ts';
-	import { displayDirectionInSentence } from './displayDirection.ts';
+	import { displayDirection, displayDirectionInSentence } from './displayDirection.ts';
 	import { playbackClips } from '../lib/runtime/timeline.js';
 	import { formatNumber, formatPercent, t } from 'svelte-whisper';
 	import { queue } from '../lib/pixellab/queue.ts';
@@ -50,7 +50,8 @@
 	const redo = $derived(setupRedoMoves(store.exportRecord));
 	const needsRedo = (a: RigAnimation) =>
 		!!m?.rig.directions.some((d) => !d.mirrorOf && unposedView(redo, a, d.id));
-	const jobName = (spec: MoveSpec) => displayMoveJob(nice(spec.id), spec, m?.items);
+	const jobName = (spec: MoveSpec) =>
+		displayMoveJob(nice(spec.id), spec, m?.items, displayDirection);
 	const saved = (spec: MoveSpec) => playback.find((entry) => entry.clip.id === spec.id);
 	// The tab a job's row belongs in: its saved clip's, or Moves for a move still being made.
 	const inThisTab = (spec: MoveSpec) => (saved(spec)?.kind ?? 'move') === kind;

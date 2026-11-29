@@ -132,8 +132,7 @@
 		"storageUnavailable": "Penyimpanan browser tidak tersedia. Pilihan ini tidak dapat disimpan.",
 		"saveFailed": "Pilihan ini tidak dapat disimpan. Coba lagi.",
 		"incompatible": "Pilih Otomatis atau jumlah bingkai yang didukung model baru.",
-		"framesHelp": "Jumlah bingkai yang tersedia bergantung pada ukuran kanvas karakter.",
-		"itemDrawingHelp": "Menggambar pada frame animasi menyesuaikan item dengan gambar animasi itu sendiri. Memberi pose pada tubuh terpisah menganimasikan item secara tersendiri, sehingga item bisa bergeser beberapa piksel. Menggambar semua tampilan sekaligus lebih mahal daripada memberi pose dan lebih murah daripada menggambar pada frame animasi, dan Anda memeriksanya sebelum disimpan. Cocok untuk item yang dikenakan pada karakter empat arah berukuran 80 hingga 128 px; item lain digambar pada frame animasi, dan item yang dipegang diberi pose."
+		"framesHelp": "Jumlah bingkai yang tersedia bergantung pada ukuran kanvas karakter."
 	},
 	"settings": {
 		"mountPreviewPlay": "Putar pratinjau tunggangan",
@@ -803,7 +802,6 @@
 		"missingFrames": "{names} perlu frame untuk animasi {move}",
 		"missingFrameViews": "{names} perlu frame untuk animasi {move} yang menghadap {direction}",
 		"making": "Membuat…",
-		"makeMissingViews": "Buat tampilan yang belum ada",
 		"estimate": {
 			"other": "~{n} generasi"
 		},
@@ -2654,7 +2652,6 @@
 			"discardDraft": "Buang draf",
 			"titleItems": "Buat item",
 			"chooseFor": "Pilih item yang ingin dibuat untuk {move}.",
-			"total": "~{gens} generasi tambahan",
 			"selected": "Dipilih",
 			"animateCount": {
 				"other": "Tambahkan {n} item"
@@ -2747,7 +2744,6 @@
 		"describeMotion": "Deskripsikan gerakannya",
 		"motionOnly": "Jelaskan gerakan tubuh saja. Tambahkan senjata dan properti sebagai item.",
 		"motionModelHelp": "Skeleton V3 memakai pose yang sama untuk tubuh dan perlengkapan. V3 dan PixMiniMax menggambar tubuh terlebih dahulu, lalu PixelDoll mendeteksi pose untuk perlengkapan.",
-		"itemDrawing": "Item pada animasi ini",
 		"frames": "Frame",
 		"framesHelp": "Pilihannya sesuai dengan model ini dan kanvas karakter ({canvas} px). Opsi default memakai jumlah frame bawaan PixelDoll.",
 		"framesDefault": {
@@ -3447,7 +3443,6 @@
 		"allDrawn": "Semua item sudah digambar untuk {move}.",
 		"noneAvailable": "Tidak ada item ini yang dapat dibuat untuk {move}.",
 		"notDrawnFor": "Belum digambar untuk {move}",
-		"generateFor": "Buat untuk {move}",
 		"wearOn": "Kenakan di {move}",
 		"checkAndReuse": "Cari sendi, lalu gunakan kembali",
 		"checkAndRedraw": "Cari sendi, lalu gambar ulang",
@@ -3465,7 +3460,9 @@
 		"methodOnMove": "{method} · {move}",
 		"maskedRedrawNote": "Senjata digambar ulang di sekitar tangan yang memegangnya.",
 		"fitAgain": "Pasang ulang",
-		"refitNote": "Ini mengganti bingkai item pada gerakan ini."
+		"refitNote": "Ini mengganti bingkai item pada gerakan ini.",
+		"redrawOn": "Gambar ulang pada {move}",
+		"replaceOn": "Ganti pada {move}"
 	},
 	"itemImport": {
 		"title": "Impor item",
@@ -3826,23 +3823,6 @@
 				"con": "Bisa meratakan bayangan dan menghilangkan detail."
 			}
 		},
-		"item": {
-			"auto": {
-				"label": "Pilihkan untuk saya",
-				"detail": "Memilih metode penyesuaian berdasarkan pose karakter dan pengaturan item.",
-				"con": "Kontrol Anda atas penyesuaian lebih sedikit."
-			},
-			"skel": {
-				"label": "Pakai ulang desain item",
-				"detail": "Menggambar desain berdiri sekali agar bisa dipakai ulang di animasi berikutnya.",
-				"con": "Perlengkapan bisa bergeser dari tempatnya dan meninggalkan celah."
-			},
-			"anchor": {
-				"label": "Pas saat berdiri",
-				"detail": "Menggambar perlengkapan langsung pada pose berdiri karakter.",
-				"con": "Desainnya bisa berbeda saat Anda menyesuaikannya ke animasi lain."
-			}
-		},
 		"itemMove": {
 			"anchor": {
 				"label": "Gambar ulang pada gerakan ini",
@@ -3867,7 +3847,6 @@
 			"leavesOut": "Tanpa {items}: tidak bisa di sini."
 		},
 		"keptFrames": "Tidak cocok dengan {count} frame yang dipertahankan.",
-		"removePicture": "Hapus gambar untuk memakai model ini.",
-		"needsPoses": "Tidak tersedia untuk item ini pada karakter ini."
+		"removePicture": "Hapus gambar untuk memakai model ini."
 	}
 }

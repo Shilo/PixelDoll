@@ -5,6 +5,7 @@
 	let {
 		count,
 		name,
+		replace,
 		gens,
 		disabled,
 		onsubmit,
@@ -13,6 +14,8 @@
 		/** Items chosen. */
 		count: number;
 		name?: string;
+		/** The chosen items replace their frames on this move (Fit again), named instead of Add. */
+		replace?: string;
 		/** Their combined estimate. */
 		gens: number;
 		disabled: boolean;
@@ -36,9 +39,11 @@
 			onclick={onsubmit}
 		>
 			{count
-				? name
-					? t('itemGeneration.addNamed', { name })
-					: t('moveSheet.checkpoint.animateCount', { count, n: formatNumber(count) })
+				? replace
+					? t('itemGeneration.replaceOn', { move: replace })
+					: name
+						? t('itemGeneration.addNamed', { name })
+						: t('moveSheet.checkpoint.animateCount', { count, n: formatNumber(count) })
 				: t('moveSheet.checkpoint.titleItems')}
 			{#if count}<span class="cost" aria-live="polite">
 					{t('moves.estimate', { gens: formatNumber(gens) })}

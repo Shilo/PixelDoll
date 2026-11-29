@@ -912,7 +912,7 @@
 	const stepIx = $derived(steps.findIndex((step) => step.id === moving.progress?.step));
 	const nice = (s: string) =>
 		displayMove(s, [...(m?.rig.animations ?? []), ...options, ...stateIds]);
-	const jobName = (spec: MoveSpec) => displayMoveJob(nice(spec.id), spec, m?.items);
+	const jobName = (spec: MoveSpec) => displayMoveJob(nice(spec.id), spec, m?.items, directionLabel);
 	const decimal = (n: number) =>
 		formatNumber(n, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 	const usd = (n: number) =>
@@ -1926,9 +1926,11 @@
 					? t('moveSheet.review.redrawTitle')
 					: t('moveSheet.review.repairTitle')
 				: progress && moving.spec?.itemMethod === 'grid'
-					? redrawing
-						? t('moveSheet.review.redrawProgress')
-						: t('moveSheet.titleRepair')
+					? moving.spec.fitItem
+						? t('itemGeneration.redrawOn', { move: nice(moving.spec.id) })
+						: redrawing
+							? t('moveSheet.review.redrawProgress')
+							: t('moveSheet.titleRepair')
 					: (progress ? moving.spec?.replace : replacing)
 						? t('moveSheet.redraw', { move: nice(progress ? (moving.spec?.id ?? action) : action) })
 						: t('moves.add')}

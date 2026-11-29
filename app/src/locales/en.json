@@ -138,8 +138,7 @@
 		"storageUnavailable": "Browser storage is unavailable. These choices cannot be saved.",
 		"saveFailed": "Could not save this choice. Try again.",
 		"incompatible": "Set Frames to Automatic or choose a count supported by the new model.",
-		"framesHelp": "Available frame counts depend on the character canvas size.",
-		"itemDrawingHelp": "Drawing on move frames fits items to the move's own art. Posing a separate body animates items on their own, so they can drift a few pixels. Drawing all views at once costs more than posing and less than drawing on move frames, and you review it before it is saved. It suits worn items on four-direction characters of 80 to 128 px; other items are drawn on move frames, and held items are posed."
+		"framesHelp": "Available frame counts depend on the character canvas size."
 	},
 	"settings": {
 		"mountPreviewPlay": "Play mount preview",
@@ -825,7 +824,6 @@
 		"missingFrames": "{names} need frames for {move}",
 		"missingFrameViews": "{names} need frames for {move} facing {direction}",
 		"making": "Making…",
-		"makeMissingViews": "Make missing views",
 		"estimate": {
 			"one": "~{n} gen",
 			"other": "~{n} gens"
@@ -2727,7 +2725,6 @@
 			"discardDraft": "Discard draft",
 			"titleItems": "Generate items",
 			"chooseFor": "Choose items to generate for {move}.",
-			"total": "~{gens} more gens",
 			"selected": "Selected",
 			"animateCount": {
 				"one": "Add {n} item",
@@ -2824,7 +2821,6 @@
 		"describeMotion": "Describe the motion",
 		"motionOnly": "Describe body motion only. Add weapons and props as items.",
 		"motionModelHelp": "Skeleton V3 uses shared poses for the body and equipment. V3 and PixMiniMax draw the body first, then PixelDoll finds poses for equipment.",
-		"itemDrawing": "Items on this move",
 		"frames": "Frames",
 		"framesHelp": "Choices fit this model and the character's {canvas} px canvas. The default keeps PixelDoll's preset frame count.",
 		"framesDefault": {
@@ -3547,7 +3543,6 @@
 		"allDrawn": "Every item is already drawn for {move}.",
 		"noneAvailable": "None of these items can be generated for {move}.",
 		"notDrawnFor": "Not drawn for {move} yet",
-		"generateFor": "Generate for {move}",
 		"wearOn": "Wear for {move}",
 		"checkAndReuse": "Find joints, then reuse",
 		"checkAndRedraw": "Find joints, then redraw",
@@ -3566,7 +3561,9 @@
 		"methodOnMove": "{method} · {move}",
 		"maskedRedrawNote": "The weapon is redrawn around the hand that holds it.",
 		"fitAgain": "Fit again",
-		"refitNote": "This replaces this item’s frames on this move."
+		"refitNote": "This replaces this item’s frames on this move.",
+		"redrawOn": "Redraw on {move}",
+		"replaceOn": "Replace on {move}"
 	},
 	"itemImport": {
 		"title": "Import items",
@@ -3931,23 +3928,6 @@
 				"con": "Can flatten shading and drop details."
 			}
 		},
-		"item": {
-			"auto": {
-				"label": "Choose for me",
-				"detail": "Picks a fitting method from the character’s poses and item setup.",
-				"con": "Gives you less control over fitting."
-			},
-			"skel": {
-				"label": "Reuse the item design",
-				"detail": "Draws the standing design once so it can be reused on later moves.",
-				"con": "Gear can shift out of place and leave gaps."
-			},
-			"anchor": {
-				"label": "Close standing fit",
-				"detail": "Draws gear directly on the character’s standing poses.",
-				"con": "The design can vary when you fit it to another move."
-			}
-		},
 		"itemMove": {
 			"anchor": {
 				"label": "Redraw on this move",
@@ -3972,7 +3952,6 @@
 			"leavesOut": "Leaves out {items}: not possible here."
 		},
 		"keptFrames": "Can’t match the {count} kept frames.",
-		"removePicture": "Remove the picture to use this model.",
-		"needsPoses": "Not available for this item on this character."
+		"removePicture": "Remove the picture to use this model."
 	}
 }
