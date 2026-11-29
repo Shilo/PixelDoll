@@ -106,7 +106,6 @@ import {
 	itemSheetTier,
 	itemSheetWindows,
 	posable,
-	poseGens,
 	repairGridPlan,
 	planAnchoredMove,
 	itemPlanMinimumTier,
@@ -323,6 +322,16 @@ interface GenerationRecovery {
 	tail: Promise<void>;
 }
 const measurementRecoveries = new WeakMap<AbortSignal, GenerationRecovery>();
+interface MoveReplayView {
+	direction: Direction;
+	gens: number;
+	receipts: { id: string; hash: string }[];
+}
+interface MoveReplayApproval {
+	input: string;
+	views: MoveReplayView[];
+}
+const reviewedMoveReplays = new WeakMap<AbortSignal, MoveReplayView>();
 /** A request a review would still have to buy: nothing is sent while a flow is priced or reviewed from the cache. */
 class Unpaid extends Error {
 	constructor(
@@ -421,7 +430,8 @@ export async function parallelGeneration<T>(
 	attempt?: number,
 	recovery?: GenerationRecovery,
 	minimumTier = 0,
-	cacheOnly?: CacheOnly
+	cacheOnly?: CacheOnly,
+	replay?: MoveReplayView[]
 ): Promise<T[]> {
 	const scope = new AbortController();
 	if (cacheOnly) cacheOnlyRuns.set(scope.signal, cacheOnly);
@@ -429,10 +439,16 @@ export async function parallelGeneration<T>(
 	if (recovery) measurementRecoveries.set(scope.signal, recovery);
 	generationMinimumTiers.set(scope.signal, minimumTier);
 	return Promise.all(
-		tasks.map(async (task) => {
+		tasks.map(async (task, index) => {
 			try {
 				scope.signal.throwIfAborted();
-				return await task(scope.signal);
+				const view = replay?.[index];
+				if (!view) return await task(scope.signal);
+				const signal = AbortSignal.any([scope.signal]);
+				reviewedMoveReplays.set(signal, view);
+				generationMinimumTiers.set(signal, minimumTier);
+				if (Number.isSafeInteger(attempt)) generationAttempts.set(signal, attempt!);
+				return await task(signal);
 			} catch (e) {
 				scope.abort(e);
 				throw e;
@@ -461,6 +477,22 @@ export async function run(
 	const label = typeof jobLabel === 'string' ? jobLabel : jobLabel.text;
 	const dry = signal && dryRuns.get(signal);
 	if (dry) return dryRecord(req, label, dry);
+	const replay = signal && reviewedMoveReplays.get(signal);
+	if (replay) {
+		const { requestHash } = await requestIdentity(req);
+		signal?.throwIfAborted();
+		const expected = replay.receipts.find((r) => r.hash === requestHash);
+		if (expected) {
+			const saved = queue
+				.snapshot()
+				.jobs.find(
+					(r) => r.id === expected.id && r.requestHash === requestHash && r.state === 'done'
+				);
+			if (!saved) throw changedMoveReplay();
+			return saved;
+		}
+		if (!replay.gens) throw changedMoveReplay();
+	}
 	const cacheOnly = signal && cacheOnlyRuns.get(signal);
 	if (cacheOnly) {
 		const reviewed = (r: JobRec) => !cacheOnly.receipts || cacheOnly.receipts.has(r.id);
@@ -1819,6 +1851,8 @@ export interface MoveSpec {
 	finishedViews?: true;
 	/** The records a review replayed for a free choice (keepUnposed, finishedViews): its run reuses exactly these. */
 	reviewedReceipts?: string[];
+	/** Receipt identities and priced directions of a continuation reviewed from the request cache. */
+	moveReplay?: MoveReplayApproval;
 	/** The attempt a reviewed continuation runs as (default: the seed). A new one reopens requests the stopped attempt
 	 *  canceled before sending (queue autoCanceledAttempts), so they are sent instead of replayed as stopped. */
 	attempt?: number;
@@ -1855,6 +1889,8 @@ export interface MoveSpec {
 		checkHashes: string[];
 		rigVersion: string;
 	};
+	/** Exact cached body and equipment included with a joint-check or color recovery. */
+	recoveryQuote?: { rawHashes: string[]; equipment?: RecoveryEquipment };
 }
 const recoverySpecHash = (spec: MoveSpec) =>
 	sha256(stableStringify({ ...spec, measurementRecovery: undefined, activityScope: undefined }));
@@ -1976,6 +2012,53 @@ interface BodyPaletteStats {
 	remainingOutliers: number;
 	changedFrames: number;
 }
+interface RecoveryEquipment {
+	gens: number;
+	tier: number;
+	artwork: string;
+}
+
+function recoveryEquipment(m: Manifest, spec: MoveSpec): RecoveryEquipment | undefined {
+	if (!spec.items.length) return undefined;
+	const dirs = approvedMoveDirections(m, spec);
+	const items = spec.items.map((id) => {
+		const item = m.items.find((i) => i.id === id);
+		if (!item) throw changedMoveReplay();
+		return {
+			id,
+			prompt: item.prompt,
+			route: item.route,
+			dressed: item.dressed,
+			key: item.key,
+			cell: item.layers[0]?.cell,
+			slot: requireSlot(m, item.slot)
+		};
+	});
+	return {
+		gens: moveEstimate(m, spec).items,
+		tier: moveMinimumTier(m, spec),
+		artwork: stableStringify({ dirs, items })
+	};
+}
+
+function assertRecoveryEquipment(m: Manifest, spec: MoveSpec, published: boolean) {
+	const reviewed = spec.recoveryQuote?.equipment;
+	if (!reviewed) {
+		if (spec.recoveryQuote && spec.items.length) throw changedMoveReplay();
+		return;
+	}
+	const current = recoveryEquipment(
+		m,
+		published ? { ...spec, itemsOnly: true, replace: undefined } : spec
+	);
+	if (
+		!current ||
+		current.artwork !== reviewed.artwork ||
+		current.tier > reviewed.tier ||
+		current.gens > reviewed.gens
+	)
+		throw changedMoveReplay();
+}
 export interface MeasurementRecoveryPlan {
 	recordIds: string[];
 	checkHashes: string[];
@@ -1984,6 +2067,7 @@ export interface MeasurementRecoveryPlan {
 	usd: number;
 	rigVersion: string;
 	rawHashes: string[];
+	equipment?: RecoveryEquipment;
 	palette?: BodyPaletteStats;
 }
 export interface BodyPaletteRepairPlan extends MeasurementRecoveryPlan, BodyPaletteStats {
@@ -2270,11 +2354,7 @@ async function inspectBodyPaletteRepair(
 	return {
 		...plan,
 		...plan.palette,
-		itemGens: poseGens(
-			spec.items.length,
-			moveFrames(rec.manifest, spec),
-			moveDirections(rec.manifest, spec.dirs).length
-		)
+		itemGens: plan.equipment?.gens ?? 0
 	};
 }
 /** API-free review of exact cached body renders. Consent never applies to an unrelated image or regenerated body. */
@@ -2598,6 +2678,7 @@ async function inspectMeasurementRecovery(
 		usd: +(needed.size * 0.00513).toFixed(5),
 		rigVersion,
 		rawHashes,
+		equipment: recoveryEquipment(rec.manifest, spec),
 		...(spec.bodyPaletteRepair ? { palette } : {})
 	};
 }
@@ -3319,6 +3400,7 @@ async function addMoveUnlocked(
 	}
 	const intent = spec.measurementRecovery ?? spec.bodyPaletteRepair;
 	const published = await publishedMoveRecovery(rec, spec);
+	assertRecoveryEquipment(rec.manifest, spec, published);
 	const minimumTier = moveMinimumTier(rec.manifest, spec);
 	const blocked =
 		!spec.reuseItemFrames && minimumTier > 0
@@ -3327,6 +3409,12 @@ async function addMoveUnlocked(
 	if (blocked) throw localizedPlanRestriction(blocked) ?? new Error(blocked);
 	const recovery =
 		intent && !published ? await measurementRecoveryPlan(projectId, spec) : undefined;
+	if (
+		recovery &&
+		spec.recoveryQuote &&
+		stableStringify(recovery.rawHashes) !== stableStringify(spec.recoveryQuote.rawHashes)
+	)
+		throw changedMoveReplay();
 	if (!published && (spec.replace || !existing)) {
 		const candidate = await addBodyClip(projectId, spec, onProgress, recovery);
 		if (candidate) return { warnings: candidate.warnings, moveReview: spec.id };
@@ -3485,6 +3573,7 @@ async function addMoveUnlocked(
 				'create.errors.itemChangedWasRemoved'
 			);
 		assertArtwork(ctx.rec.manifest, plan.id, plan.dirs);
+		assertRecoveryEquipment(ctx.rec.manifest, spec, true);
 		if (spec.itemMethod === 'anchor')
 			await animateAnchoredItem(ctx, it, spec.id, plan.dirs, spec.seed, tick, {
 				savedOnly: spec.reuseItemFrames,
@@ -4183,6 +4272,34 @@ async function replayView(plan: BodyClipPlan, d: Direction): Promise<ReplayedVie
 		throw error;
 	}
 }
+const changedMoveReplay = () =>
+	new LocalizedError(
+		'The character or saved results changed. Review the move and its current cost again.',
+		'moveSheet.checkpoint.changed'
+	);
+
+async function moveReplayApproval(
+	{ rec, spec }: BodyClipPlan,
+	views: readonly ReplayedView[]
+): Promise<MoveReplayApproval> {
+	return {
+		input: await sha256(
+			stableStringify({
+				rig: moveRigVersion(rec),
+				looks: moveLooks(rec),
+				tier: moveMinimumTier(rec.manifest, spec),
+				spec: { ...spec, activityScope: undefined, moveReplay: undefined }
+			})
+		),
+		views: views.map(({ d, gens, records }) => ({
+			direction: d,
+			gens,
+			receipts: records
+				.map(({ id, requestHash }) => ({ id, hash: requestHash }))
+				.sort((a, b) => a.id.localeCompare(b.id))
+		}))
+	};
+}
 /** The planned price of the step a replay could not take from the cache and of every step of that view after it. */
 function unpaidGens({ rec, spec, model, authored, n }: BodyClipPlan, e: Unpaid): number {
 	const m = rec.manifest,
@@ -4329,7 +4446,7 @@ async function makeRoomOption(
 		gens,
 		paid: gens > 0,
 		primary,
-		spec,
+		spec: { ...spec, moveReplay: await moveReplayApproval(next, views) },
 		change: { size: change.size, dy: change.dy },
 		reviewed: rec
 	};
@@ -4392,6 +4509,8 @@ const resumeSpec = (spec: MoveSpec, change: Partial<MoveSpec> = {}): MoveSpec =>
 	reuseItemFrames: undefined,
 	measurementRecovery: undefined,
 	bodyPaletteRepair: undefined,
+	recoveryQuote: undefined,
+	moveReplay: undefined,
 	attempt: salt(),
 	...change
 });
@@ -4468,14 +4587,15 @@ export async function reviewMoveResults(
 			gens: total(views),
 			paid: total(views) > 0,
 			primary: true,
-			spec: plan.spec
+			spec: { ...plan.spec, moveReplay: await moveReplayApproval(plan, views) }
 		});
 	if (lifted.length && lifted.length + rerolled.length === failed.length) {
 		const candidate = resumeSpec(plan.spec, {
 			motionLift: { ...plan.spec.motionLift, ...lifts },
 			...(rerolled.length ? { reroll } : {})
 		});
-		const gens = total(await replay(candidate)),
+		const replayed = await replay(candidate),
+			gens = total(replayed),
 			raised = lifted.flatMap((d) => lifts[d]!.filter(Boolean));
 		const px = Math.max(...raised);
 		options.push({
@@ -4500,7 +4620,10 @@ export async function reviewMoveResults(
 			gens,
 			paid: gens > 0,
 			primary: true,
-			spec: candidate
+			spec: {
+				...candidate,
+				moveReplay: await moveReplayApproval({ ...plan, spec: candidate }, replayed)
+			}
 		});
 	}
 	const enlarge = await makeRoomOption(
@@ -4515,7 +4638,8 @@ export async function reviewMoveResults(
 		const all = { ...reroll };
 		for (const d of lifted) all[d] = { ...all[d], motion: salt(all[d]?.motion) };
 		const candidate = resumeSpec(plan.spec, { reroll: all }),
-			gens = total(await replay(candidate)),
+			replayed = await replay(candidate),
+			gens = total(replayed),
 			changed = [...rerolled, ...lifted];
 		options.push({
 			id: 'reroll',
@@ -4523,7 +4647,10 @@ export async function reviewMoveResults(
 			detail: message('moveReview.rerollDetail'),
 			gens,
 			paid: gens > 0,
-			spec: candidate
+			spec: {
+				...candidate,
+				moveReplay: await moveReplayApproval({ ...plan, spec: candidate }, replayed)
+			}
 		});
 	}
 	if (keepableUnposed(views)) {
@@ -4639,6 +4766,17 @@ async function addBodyClip(
 		name = m.name;
 	const plan = bodyClipPlan(rec, project, spec),
 		{ model, authored } = plan;
+	assertRecoveryEquipment(m, spec, false);
+	if (spec.moveReplay) {
+		const replayed = await Promise.all(dirs.map((d) => replayView(plan, d)));
+		if (
+			replayed.some(
+				(view) => view.state === 'running' || view.running || view.state === 'failed'
+			) ||
+			stableStringify(await moveReplayApproval(plan, replayed)) !== stableStringify(spec.moveReplay)
+		)
+			throw changedMoveReplay();
+	}
 	if (
 		spec.startFrom &&
 		(!moveSourceFitsGeometry(m, spec.startFrom) ||
@@ -4708,7 +4846,8 @@ async function addBodyClip(
 					spec.attempt ?? spec.seed,
 					recoveryState,
 					minimumTier,
-					cacheOnly
+					cacheOnly,
+					spec.moveReplay?.views
 				)
 			: [];
 	const clips = await parallelGeneration(
@@ -4729,7 +4868,8 @@ async function addBodyClip(
 		spec.attempt ?? spec.seed,
 		recoveryState,
 		minimumTier,
-		cacheOnly
+		cacheOnly,
+		spec.moveReplay?.views
 	);
 
 	onProgress({ step: 'save', done: 0, total: 1, recIds: [] });

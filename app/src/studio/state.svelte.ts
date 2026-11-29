@@ -6092,6 +6092,8 @@ export async function retryMoveMeasurements(
 	}
 	const next = {
 		...$state.snapshot(spec),
+		moveReplay: undefined,
+		recoveryQuote: { rawHashes: [...current.rawHashes], equipment: current.equipment },
 		measurementRecovery: {
 			id: crypto.randomUUID(),
 			recordIds: [...current.recordIds],
@@ -6138,6 +6140,8 @@ export async function keepMoveBody(projectId: string, spec: MoveSpec, reviewed: 
 	await startMove(projectId, {
 		...$state.snapshot(spec),
 		items: [],
+		moveReplay: undefined,
+		recoveryQuote: undefined,
 		reviewBeforePublish: undefined,
 		reuseItemFrames: undefined,
 		itemReview: undefined,
@@ -6196,6 +6200,8 @@ export async function matchMoveBodyColors(
 	await startMove(projectId, {
 		...$state.snapshot(spec),
 		measurementRecovery: undefined,
+		moveReplay: undefined,
+		recoveryQuote: { rawHashes: [...current.rawHashes], equipment: current.equipment },
 		bodyPaletteRepair: {
 			id: crypto.randomUUID(),
 			version: 'near-rest-v1',

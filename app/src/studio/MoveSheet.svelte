@@ -867,7 +867,9 @@
 					...moving.spec,
 					reuseItemFrames: undefined,
 					measurementRecovery: undefined,
-					bodyPaletteRepair: undefined
+					bodyPaletteRepair: undefined,
+					recoveryQuote: undefined,
+					moveReplay: undefined
 				}
 			: undefined
 	);
@@ -936,9 +938,6 @@
 	// A free way on (keep, recover or resume what was paid for) leads, so the paid Generate again is secondary to it.
 	const freeWayOn = $derived(hasFrameRecovery || !!paid?.options.some((option) => !option.paid));
 	const keepK = $derived(Math.max(1, Math.floor(ui.dpr * (ui.size === 'compact' ? 1 : 1.5))));
-	const recoveryItemGens = $derived(
-		recovery && m && moving.spec ? moveEstimate(m, moving.spec).items : 0
-	);
 	const ledgerStates = $derived($queue.jobs.map((r) => `${r.id}:${r.state}`).join('|'));
 	$effect(() => {
 		void ledgerStates; // Re-check finished siblings without decoding PNGs on every progress poll.
@@ -984,21 +983,29 @@
 			current = false;
 		};
 	});
-	function retryChecks() {
-		if (!moving.spec || !recovery) return;
+	function showChangedRecovery(error: unknown) {
+		paidReads++;
+		// Connect unmounts this sheet. The returned sheet owns its new review, and the shared toast survives that mount.
+		toast(errorMessage(error), { tone: 'danger', error });
+	}
+
+	function continueRecovery<T extends MeasurementRecoveryPlan>(
+		plan: T | null,
+		run: (projectId: string, spec: MoveSpec, plan: T) => Promise<void>
+	) {
+		if (!moving.spec || !plan) return;
 		const projectId = moving.projectId,
 			spec = $state.snapshot(moving.spec),
-			reviewed = $state.snapshot(recovery);
-		withKey(
-			() => {
-				ui.sheet = 'move';
-				void retryMoveMeasurements(projectId, spec, reviewed).catch((e) => {
-					recoveryError = errorMessage(e);
-				});
-			},
-			recoveryTier,
-			recovery.gens ? generationPurchase(jobName(spec), recovery.gens) : undefined
-		);
+			reviewed = $state.snapshot(plan),
+			gens = +(plan.gens + (plan.equipment?.gens ?? 0)).toFixed(2);
+		const go = () => {
+			ui.sheet = 'move';
+			void run(projectId, spec, reviewed).catch(showChangedRecovery);
+		};
+		if (gens) {
+			const name = displayMoveJob(nice(spec.id), { ...spec, itemsOnly: true }, m?.items);
+			withKey(go, plan.equipment?.tier ?? 0, generationPurchase(name, gens));
+		} else go();
 	}
 
 	// A new seed while a reviewed request is still at PixelLab would buy that view again before its result is known.
@@ -1013,14 +1020,23 @@
 			spec = $state.snapshot(option.spec),
 			change = option.change && { ...option.change },
 			reviewed = option.reviewed && $state.snapshot(option.reviewed);
+		const stillStopped = () =>
+			!!prior &&
+			moving.spec === prior &&
+			moving.projectId === projectId &&
+			!!moving.error &&
+			!moving.done;
+		const reopen = () => {
+			if (moving.projectId === projectId && moving.error && !moving.done) ui.sheet = 'move';
+			showChangedRecovery(
+				new LocalizedError(
+					'The character or move changed. Reopen the review before continuing.',
+					'moveSheet.checkpoint.changed'
+				)
+			);
+		};
 		const go = () => {
-			if (
-				!prior ||
-				moving.spec !== prior ||
-				moving.projectId !== projectId ||
-				(!moving.done && !moving.error)
-			)
-				return;
+			if (!stillStopped()) return reopen();
 			ui.sheet = 'move';
 			void (async () => {
 				if (change) {
@@ -1032,18 +1048,15 @@
 						});
 					} catch (error) {
 						// Changed since this review (another tab): the planned change and its price no longer apply.
-						recoveryError =
-							error instanceof LocalizedError &&
-							error.translation.key === 'adjustFrame.errors.changed'
-								? message('moveSheet.checkpoint.changed')
-								: errorMessage(error);
+						showChangedRecovery(error);
 						return;
 					}
+					if (!stillStopped()) return reopen();
 				}
 				await startMove(projectId, spec);
 			})();
 		};
-		if (option.paid) withKey(go, retryTier, generationPurchase(jobName(spec), option.gens));
+		if (option.paid) withKey(go, 0, generationPurchase(jobName(spec), option.gens));
 		else go();
 	}
 	function generateMoveAgain() {
@@ -1090,19 +1103,6 @@
 		void keepMoveBody(projectId, spec, reviewed).catch((e) => {
 			recoveryError = errorMessage(e);
 		});
-	}
-
-	function matchColors() {
-		if (!moving.spec || !colorRepair) return;
-		const projectId = moving.projectId,
-			spec = $state.snapshot(moving.spec),
-			reviewed = $state.snapshot(colorRepair);
-		withKey(() => {
-			ui.sheet = 'move';
-			void matchMoveBodyColors(projectId, spec, reviewed).catch((e) => {
-				recoveryError = errorMessage(e);
-			});
-		}, recoveryTier);
 	}
 
 	function rememberMoveForm(projectId: string) {
@@ -2290,7 +2290,6 @@
 			{#if paid && moving.spec && (paid.options.length || paid.views.some((view) => view.state !== 'ready'))}<PaidReview
 					review={paid}
 					name={nice(moving.spec.id)}
-					blocked={!!retryAccess.error || tierBlocked(retryTier)}
 					onchoose={choosePaid}
 				/>{/if}
 			{#if recoveryUnavailable.length}<p class="bu-notice" data-size="compact" data-tone="neutral">
@@ -2345,7 +2344,7 @@
 				</section>
 			{/if}
 			{#if recovery}
-				<p class="bu-notice" data-size="compact" data-tone="warning">
+				<p id="move-recovery-cost" class="bu-notice" data-size="compact" data-tone="warning">
 					{[
 						t('moveSheet.recovery.reuse'),
 						recovery.checks
@@ -2355,9 +2354,9 @@
 									usd: usd(recovery.usd)
 								})
 							: t('moveSheet.recovery.noRequests'),
-						recoveryItemGens
+						recovery.equipment?.gens
 							? t('moveSheet.recovery.items', {
-									gens: formatNumber(Math.ceil(recoveryItemGens))
+									gens: formatNumber(recovery.equipment.gens)
 								})
 							: ''
 					]
@@ -2367,15 +2366,17 @@
 				{#if moving.error && !moving.done}<button
 						class="bu-action btn primary frame-recovery-action"
 						data-variant="primary"
-						disabled={!!recoveryAccess.error || tierBlocked(recoveryTier)}
-						aria-describedby={tierBlocked(recoveryTier) ? 'move-retry-tier' : undefined}
+						disabled={tierBlocked(recovery.equipment?.tier ?? 0)}
+						aria-describedby={tierBlocked(recovery.equipment?.tier ?? 0)
+							? 'move-recovery-cost move-retry-tier'
+							: 'move-recovery-cost'}
 						data-trail="move.retryChecks"
-						onclick={retryChecks}
+						onclick={() => continueRecovery(recovery, retryMoveMeasurements)}
 						>{recovery.checks ? t('moveSheet.retryChecks') : t('moveSheet.reuseCached')}</button
 					>{/if}
 			{/if}
 			{#if colorRepair}
-				<p class="bu-notice" data-size="compact" data-tone="warning">
+				<p id="move-color-recovery-cost" class="bu-notice" data-size="compact" data-tone="warning">
 					{[
 						t('moveSheet.color.match', {
 							pixels: t('moveSheet.color.pixels', { count: colorRepair.changedPixels }),
@@ -2391,7 +2392,7 @@
 						}),
 						colorRepair.itemGens
 							? t('moveSheet.color.items', {
-									gens: formatNumber(Math.ceil(colorRepair.itemGens))
+									gens: formatNumber(colorRepair.itemGens)
 								})
 							: '',
 						t('moveSheet.color.kept')
@@ -2402,10 +2403,13 @@
 				{#if moving.error && !moving.done}<button
 						class="bu-action btn primary frame-recovery-action"
 						data-variant="primary"
-						disabled={!!recoveryAccess.error || tierBlocked(recoveryTier)}
-						aria-describedby={tierBlocked(recoveryTier) ? 'move-retry-tier' : undefined}
+						disabled={tierBlocked(colorRepair.equipment?.tier ?? 0)}
+						aria-describedby={tierBlocked(colorRepair.equipment?.tier ?? 0)
+							? 'move-color-recovery-cost move-retry-tier'
+							: 'move-color-recovery-cost'}
 						data-trail="move.matchColors"
-						onclick={matchColors}>{t('moveSheet.matchColors')}</button
+						onclick={() => continueRecovery(colorRepair, matchMoveBodyColors)}
+						>{t('moveSheet.matchColors')}</button
 					>{/if}
 			{/if}
 			{#if recoveryError}<ProblemNotice error={recoveryError} />{/if}
