@@ -37,5 +37,5 @@ export function scrollToSection(
 			: list.scrollTop + section.getBoundingClientRect().top - list.getBoundingClientRect().top + 1;
 		return Promise.resolve();
 	}
-	return scrollToTop(list, section, 1);
+	return scrollToTop(list, section, first ? 0 : 1);
 }

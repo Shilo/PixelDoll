@@ -553,18 +553,16 @@
 		notShownCurrent = false;
 		reported = id;
 		ui.group = id;
+		const first = id === sections[0]?.key;
 		if (instant) {
-			void scrollToSection(list, section, {
-				first: id === sections[0]?.key,
-				instant: true
-			});
+			void scrollToSection(list, section, { first, instant: true });
 			remember();
 			return;
 		}
 		// The spy stays off until the smooth scroll really ends, so passing categories never re-select the rail.
 		suppressSpy = true;
 		try {
-			await scrollToSection(list, section);
+			await scrollToSection(list, section, { first });
 		} finally {
 			suppressSpy = false;
 			remember();
@@ -1103,7 +1101,7 @@
 				id="wardrobe-list"
 				bind:this={list}
 				onscroll={scrolled}
-				{@attach stickyFade({ inside: 10, outside: 10 })}
+				{@attach stickyFade({ inside: 6, outside: 10 })}
 			>
 				{#each filteredSections as s (s.key)}
 					{@const lower = getLocale() === 'en' ? s.label.toLowerCase() : s.label}
@@ -1117,7 +1115,7 @@
 						aria-labelledby="{sectionId(s.key)}-title"
 					>
 						<div
-							class="bu-section-head"
+							class="bu-section-head wardrobe-section-head"
 							data-current={(drag?.source.item
 								? itemDrop === s.key
 								: !notShownCurrent && ui.group === s.key) || undefined}
@@ -1512,20 +1510,27 @@
 					</p>{/if}
 				{#if filteredNotShown.length}
 					<div class="not-shown">
-						<button
-							class="bu-action bu-section-head not-shown-toggle"
-							data-current={(drag ? drag.overHide : notShownCurrent) || undefined}
-							data-variant="quiet"
-							aria-expanded={notShownOpen}
-							aria-controls="wardrobe-not-shown"
-							data-trail="wardrobe.notShown"
-							onclick={() => void toggleNotShown()}
-							><EyeOff size={16} aria-hidden="true" /><span class="bu-section-title"
-								>{t('wardrobe.notShown')}</span
-							><span class="bu-section-count not-shown-count"
-								>{formatNumber(filteredNotShown.length)}</span
-							><ChevronRight class="not-shown-chevron" size={16} aria-hidden="true" /></button
-						>
+						<div class="bu-section-head wardrobe-section-head">
+							<button
+								class="bu-action not-shown-toggle"
+								data-active={(drag ? drag.overHide : notShownCurrent) || undefined}
+								data-variant="quiet"
+								aria-expanded={notShownOpen}
+								aria-controls="wardrobe-not-shown"
+								data-trail="wardrobe.notShown"
+								onclick={() => void toggleNotShown()}
+								><EyeOff size={16} strokeWidth={1.7} aria-hidden="true" /><span
+									class="bu-section-title">{t('wardrobe.notShown')}</span
+								><span class="bu-section-count not-shown-count"
+									>{formatNumber(filteredNotShown.length)}</span
+								><ChevronRight
+									class="not-shown-chevron"
+									size={16}
+									strokeWidth={1.7}
+									aria-hidden="true"
+								/></button
+							>
+						</div>
 						<div id="wardrobe-not-shown" hidden={!notShownOpen}>
 							<p class="faint small not-shown-note" id="wardrobe-not-shown-note">
 								{t('wardrobe.dragASlotOrTapItsEye')}
@@ -1837,6 +1842,24 @@
 {/if}
 
 <style>
+	/* Leave room for Bronze's focus outlines inside the scroll viewport in every sticky header. */
+	.wardrobe-section-head {
+		padding-block: 6px;
+	}
+	.wardrobe-section-head[data-slot-head] {
+		column-gap: 2px;
+	}
+	.wardrobe-section-head .section-menu {
+		margin-block: 0;
+		column-gap: 6px;
+	}
+	.wardrobe-section-head .section-action {
+		margin: 0;
+	}
+	.not-shown-toggle > :global(svg) {
+		flex: none;
+	}
+
 	.item-tile[data-tile] {
 		user-select: none;
 		-webkit-touch-callout: none;
