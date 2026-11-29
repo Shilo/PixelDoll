@@ -13,9 +13,11 @@ The desktop preview targets a per-user Windows installer. Run the PixelDoll setu
 
 Desktop PixelDoll has its own local library. To bring over characters from the website or PWA, export a Library backup there and restore it in the desktop app. Connected apps can read and edit the desktop library and may send tool results, including previews, to their AI provider. [Library backups](#library-backups)
 
+When setup offers an upgrade, keep **Update in place and keep MCP connections** to preserve the registered companion path and local access. Close AI client sessions that are using PixelDoll and choose **Quit** from the PixelDoll tray menu before running setup.
+
 For phone access, first try a PixelDoll tool on the Windows host. Then connect to that host's Claude Code session with Claude Remote Control, or pair the ChatGPT mobile app with the host for Codex. Keep the host online and use PixelDoll on the host to approve spending. [Phone setup](agent-integration.md#use-your-phone-through-the-desktop-host)
 
-To stop access, choose **Disconnect** in **Connect AI apps** and remove any entries you added by hand. Before uninstalling, back up any desktop characters you want to keep. Uninstall **PixelDoll** from Windows **Settings > Apps > Installed apps**. If a client is still using the companion, close that client session and retry. If **Disconnect** shows an owned configuration needs attention, remove its `pixeldoll` entry in the affected app and retry uninstall. [Desktop verification status](known-issues.md#desktop-app-and-mcp)
+To stop access, choose **Disconnect** in **Connect AI apps** and remove any entries you added by hand. Closing the Studio window keeps PixelDoll in the Windows notification area. To uninstall, quit from the tray, end AI client sessions using PixelDoll, and back up the characters you want to keep. Then uninstall **PixelDoll** from Windows **Settings > Apps > Installed apps**. If **Disconnect** shows an owned configuration needs attention, remove its `pixeldoll` entry in the affected app and retry uninstall. If Windows setup reports a missing `PixelDoll.exe`, reinstall to the same folder and run uninstall again. **Delete app data** keeps MCP configuration recovery backups. [Desktop verification status](known-issues.md#desktop-app-and-mcp) · [Recovery backup locations](research/2026-11-29-desktop-mcp/installer-qualification.md#what-delete-app-data-retains)
 
 ## Try the demo
 
