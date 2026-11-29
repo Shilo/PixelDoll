@@ -5,6 +5,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join, sep } from 'node:path';
 import { distDir } from '../dist-dir.ts';
 import { pwaCategory, studioMusicAsset } from '../pwa-build.ts';
+import { SYNC_CONFIG } from '../src/lib/sync/config.ts';
 
 // Historical names are leak indicators, not a list of permitted environment references. resolveAgentKey covers any name.
 
@@ -44,6 +45,15 @@ const DEV_UI = ['data-local-developer-rigs', '8-dir held dress: every direction 
 const bad = [];
 let startupPolicies = 0;
 const dist = distDir();
+const html = join(dist, 'index.html');
+if (SYNC_CONFIG.tokenEndpoint) {
+	const endpoint = URL.parse(SYNC_CONFIG.tokenEndpoint);
+	const connectSources = readFileSync(html, 'utf8')
+		.match(/\bconnect-src\s+([^;"]+)/)?.[1]
+		.split(/\s+/);
+	if (!endpoint || endpoint.protocol !== 'https:' || !connectSources?.includes(endpoint.origin))
+		bad.push(`${html}: add the HTTPS Cloud Sync token endpoint origin to connect-src`);
+}
 for (const rel of readdirSync(dist, { recursive: true })) {
 	const file = join(dist, rel);
 	if (!statSync(file).isFile()) continue;
@@ -113,7 +123,6 @@ try {
 	const playback = audio.find((file) => /^assets\/[^/]+\.js$/.test(file.path));
 	if (audio.length !== 2 || !playback || !music || !audio.every(validHash))
 		bad.push(`${worker}: expected verified optional playback JavaScript and content-hashed music`);
-	const html = join(dist, 'index.html');
 	const resources = [
 		...readFileSync(html, 'utf8').matchAll(/\b(?:src|href)=["']([^"']+)["']/g)
 	].map(([, path]) => path.replace(/^\.?\//, '').split('?')[0]);
