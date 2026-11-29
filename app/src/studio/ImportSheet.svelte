@@ -71,7 +71,7 @@
 	let prepared = $state.raw<ImportedCharacter | null>(null);
 	let previewValid = $state(false),
 		nameInitialized = false;
-	let setupNext = $state(true);
+	let setupNext = $state(false);
 	const setupHint = $props.id();
 	let directionChoices = $state.raw<RigDirection[] | null>(null);
 	let facing = $state<DirectionName>('south');
@@ -101,7 +101,7 @@
 	);
 	const previewFacing = $derived(directions.find(({ id }) => id === facing) ?? directions[0]);
 	const needsSetup = $derived(
-		!!prepared && !rigReady({ manifest: prepared.project.manifest, ...prepared.extra })
+		!!prepared && !rigReady({ manifest: prepared.project.manifest, ...prepared.extra }, false)
 	);
 	let states = $state.raw<CharacterImportState[]>([]),
 		stateId = $state(''),
@@ -403,7 +403,7 @@
 			if (!alive) return;
 			customize();
 			ui.sheet =
-				setupNext && !rigReady({ manifest: imported.project.manifest, ...imported.extra })
+				setupNext && !rigReady({ manifest: imported.project.manifest, ...imported.extra }, false)
 					? 'setup'
 					: null;
 			const alias = imported.project.manifest.exportId;

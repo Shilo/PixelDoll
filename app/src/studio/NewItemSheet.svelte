@@ -403,7 +403,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 		{#if replacing}<p class="small bu-muted">
 				{t('newItem.replaces', { name: replacing.name })}
 			</p>{/if}
-		{#if rec && !rigReady(rec)}<p class="bu-notice" data-size="compact" data-tone="neutral">
+		{#if rec && !rigReady(rec, false)}<p class="bu-notice" data-size="compact" data-tone="neutral">
 				<TriangleAlert size={16} /><span>{t('newItem.needsSetup')}</span><button
 					class="bu-action btn small"
 					data-variant="outline"

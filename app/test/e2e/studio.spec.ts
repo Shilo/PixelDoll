@@ -3981,8 +3981,6 @@ test('Inspector animation stays stable and eight-direction previews fit the pane
 		buffer: Buffer.from(bytes)
 	});
 	await page.getByRole('img', { name: 'Character import preview' }).waitFor();
-	const setup = page.getByRole('switch', { name: /Set up the pose rig next/ });
-	if (await setup.count()) await setup.uncheck();
 	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await expect(playbackPicker(page)).toHaveAttribute('value', 'default'); // a new character, standing again
 	await selectPlaybackClip(page, 'walk');
@@ -5131,7 +5129,8 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 		const seen = window as unknown as { setupNoticeSeen?: boolean };
 		seen.setupNoticeSeen = false;
 		new MutationObserver(() => {
-			if (document.body.textContent?.includes('pose rig to add moves')) seen.setupNoticeSeen = true;
+			if (document.body.textContent?.includes('set up this character’s pose rig'))
+				seen.setupNoticeSeen = true;
 		}).observe(document.body, { subtree: true, childList: true, characterData: true });
 	});
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();

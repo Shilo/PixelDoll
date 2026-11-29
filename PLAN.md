@@ -217,6 +217,23 @@ body/gear safety contracts and reviewer agreement are linked from the plan; exis
 
 ## Progressive equipment generation (2026-11-03)
 
+Character import opens the saved artwork directly. An optional import switch opens the pose setup estimate, which is
+also available from the character menu and New move. Setup prepares joints for skeleton-based generation and registers
+standing images for PixelLab's managed features. Image-based states, existing artwork and gear, and export can be used
+without that preparation. For registration, an explicit horizontal mirror can supply a missing facing from its drawn
+counterpart. Saved originals take precedence, and the mirrored view needs no separate joint check.
+
+The next simplification to qualify is fitting only the artwork the requested action uses. A new skeleton-based move
+needs its selected starting pose, whereas fitting gear onto an existing move needs that move's poses. A generated
+State that is never animated does not need joint measurements. Check raw image-to-animation routes on unrigged
+sources before relaxing their current gate, and keep PixelLab registration for features that use a managed character.
+Test two-view imports, alternate start poses, and fitting gear to an old clip after creating a new one.
+
+The Adventurer copy uses Walk frame 0 as Standing. The original standing rotations in archive commit `1f95029` differ
+from those cells in all three drawn facings. The archive's separate per-frame measurements match all 30 bundled body
+frames after padding. Applying them offline through `attachImportedRig` produced a ready local rig with all layer cell
+hashes intact. These measurements can equip a future demo copy with a pose rig before any account registration.
+
 New item purchases cover only a complete standing pose, regardless of the character's existing moves. Saved rest pixels
 or standing provenance identify that pose; Idle and Walk names are not required. Verified one-frame aliases share the
 same paid result. Characters without an identifiable standing source stop before spending instead of buying animation

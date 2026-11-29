@@ -130,7 +130,6 @@ test('Edit appearance makes reviewed character and equipment copies from saved p
 		buffer: Buffer.from(archive)
 	});
 	await page.getByLabel('Character name', { exact: true }).fill('Appearance source');
-	await page.getByRole('switch', { name: 'Set up the pose rig next (recommended)' }).uncheck();
 	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await expect(nameMenu).toContainText('Appearance source');
 
@@ -967,9 +966,6 @@ test('experimental native attack imports with warnings and exact frame stepping 
 	await expect(
 		page.getByRole('img', { name: 'Character import preview', exact: true })
 	).toBeVisible();
-	await page
-		.getByRole('switch', { name: 'Set up the pose rig next (recommended)', exact: true })
-		.uncheck();
 	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await expect(
 		page.getByRole('heading', { name: 'EXPERIMENTAL east axe review', exact: true })
@@ -1375,9 +1371,6 @@ test('device import includes sibling moves and preserves explicit selections whe
 	await expect(punch).toBeChecked();
 	await expect(punch).toBeEnabled();
 	await expect(dialog.locator('.import-preview')).toContainText('1 move');
-	await dialog
-		.getByRole('switch', { name: 'Set up the pose rig next (recommended)', exact: true })
-		.uncheck();
 	await dialog.getByRole('button', { name: 'Import character', exact: true }).click();
 	await expect((await openPlaybackPicker(page)).getByRole('menuitemradio')).toHaveText([
 		'Right punch',
@@ -1479,7 +1472,6 @@ test('character directions can be mirrored and unlinked on import and after savi
 	await expect(importer.locator('.import-preview')).toContainText('7 directions');
 	await options.getByRole('button', { name: 'South direction', exact: true }).click();
 	await expect(importer.locator('.import-preview')).toContainText('8 directions');
-	await importer.getByRole('switch', { name: 'Set up the pose rig next (recommended)' }).uncheck();
 	await importer.getByRole('button', { name: 'Import character', exact: true }).click();
 	await expect(importer).toBeHidden();
 	const openDirections = async () => {
@@ -1722,9 +1714,6 @@ test('browser Back respects an atomic import and closes sheets after it finishes
 		buffer: Buffer.from(bytes)
 	});
 	await expect(dialog.locator('.import-preview')).toContainText('2 moves');
-	await dialog
-		.getByRole('switch', { name: 'Set up the pose rig next (recommended)', exact: true })
-		.uncheck();
 	// Pause the real content-hash work that opening the saved copy performs, without mocking the sheet's busy state.
 	await page.evaluate(() => {
 		const subtle = crypto.subtle,
@@ -1846,9 +1835,6 @@ test('standing state updates retain the preview, optional moves, edited names an
 		await checkbox.uncheck();
 	await expect(dialog.locator('.import-preview')).toContainText('0 moves');
 	await name.fill('Static rotations only');
-	await dialog
-		.getByRole('switch', { name: 'Set up the pose rig next (recommended)', exact: true })
-		.uncheck();
 	await dialog.getByRole('button', { name: 'Import character', exact: true }).click();
 	await expect((await openPlaybackPicker(page)).getByRole('menuitemradio')).toHaveText([
 		'Standing'
@@ -2583,13 +2569,14 @@ test('device import roundtrip, duplicate copies, persistence and local deletion'
 		await expect(appearanceNote).toContainText('To remove or change them after import:');
 		await page.getByLabel('Character name', { exact: true }).fill(name);
 		await expect(appearanceNote.locator('code')).toHaveText([name, 'Make copy with new look…']);
-		const setup = page.getByRole('switch', { name: 'Set up the pose rig next (recommended)' });
-		await expect(setup).toBeChecked();
-		await page.getByText('Set up the pose rig next (recommended)', { exact: true }).click();
+		const setup = page.getByRole('switch', { name: 'Review pose setup after import' });
 		await expect(setup).not.toBeChecked();
 		await page.getByRole('button', { name: 'Import character', exact: true }).click();
 		// Saving then reopening a full character decodes every frame; parallel workers can stretch it past 10s.
 		await expect(page.locator('.project-btn')).toContainText(name, { timeout: 30_000 });
+		await expect(page.getByRole('dialog', { name: 'Set up character', exact: true })).toHaveCount(
+			0
+		);
 	}
 	await importCopy('Imported one');
 	await page.getByRole('button', { name: 'Make copy with new look…', exact: true }).click();
@@ -2673,7 +2660,6 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 		.getByLabel('Character ZIP', { exact: true })
 		.setInputFiles({ name: 'hero.pixeldoll.zip', mimeType: 'application/zip', buffer: bytes });
 	await page.getByLabel('Character name', { exact: true }).fill('Move owner');
-	await page.getByRole('switch', { name: 'Set up the pose rig next (recommended)' }).uncheck();
 	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await expect(page.locator('.project-btn')).toContainText('Move owner', { timeout: 30_000 });
 	await equipmentMode(page, 'Moves');
@@ -2995,7 +2981,6 @@ test('PixelLab library connection, pagination and direct import use only free re
 	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: /Page two hero/ }).click();
 	await expect(page.getByRole('img', { name: 'Character import preview' })).toBeVisible();
-	await page.getByRole('switch', { name: 'Set up the pose rig next (recommended)' }).uncheck();
 	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await expect(page.locator('.project-btn')).toContainText('Library hero');
 	await expect(page.locator('.world-loading')).toBeHidden();
@@ -3163,6 +3148,7 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await page
 		.getByLabel('Character ZIP', { exact: true })
 		.setInputFiles({ name: 'hero.zip', mimeType: 'application/zip', buffer: Buffer.from(data) });
+	await page.getByRole('switch', { name: 'Review pose setup after import' }).check();
 	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await expect(page.getByRole('dialog')).toContainText('0.35 gens estimated');
 	await expect(page.getByLabel('Existing appearance')).toHaveValue('red hair, blue coat and boots');
