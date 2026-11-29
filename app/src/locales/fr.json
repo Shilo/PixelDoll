@@ -926,6 +926,13 @@
 		"ownItemsOnly": "Ses propres objets uniquement"
 	},
 	"wardrobe": {
+		"addFavorite": "Ajouter aux favoris",
+		"removeFavorite": "Retirer des favoris",
+		"favorite": "Favori",
+		"favorites": "Favoris",
+		"noFavorites": "Aucun favori pour le moment",
+		"showAllItems": "Tout afficher",
+		"favoriteSaveFailed": "Impossible d’enregistrer les favoris. Réessayez.",
 		"moveItemTo": "Déplacer vers un emplacement",
 		"dragItem": "Déplacement de {name}. Déposez-le dans un autre emplacement.",
 		"itemMoved": "{name} a été déplacé vers {label}.",

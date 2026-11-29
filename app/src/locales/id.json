@@ -900,6 +900,13 @@
 		"ownItemsOnly": "Hanya item sendiri"
 	},
 	"wardrobe": {
+		"addFavorite": "Tambahkan ke favorit",
+		"removeFavorite": "Hapus dari favorit",
+		"favorite": "Favorit",
+		"favorites": "Favorit",
+		"noFavorites": "Belum ada favorit",
+		"showAllItems": "Tampilkan semua",
+		"favoriteSaveFailed": "Favorit tidak dapat disimpan. Coba lagi.",
 		"moveItemTo": "Pindahkan ke slot",
 		"dragItem": "Menyeret {name}. Lepaskan di slot lain.",
 		"itemMoved": "{name} dipindahkan ke {label}.",

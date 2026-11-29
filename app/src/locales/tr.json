@@ -926,6 +926,13 @@
 		"ownItemsOnly": "Yalnızca kendi eşyaları"
 	},
 	"wardrobe": {
+		"addFavorite": "Favorilere ekle",
+		"removeFavorite": "Favorilerden kaldır",
+		"favorite": "Favori",
+		"favorites": "Favoriler",
+		"noFavorites": "Henüz favori yok",
+		"showAllItems": "Tümünü göster",
+		"favoriteSaveFailed": "Favoriler kaydedilemedi. Tekrar deneyin.",
 		"moveItemTo": "Yuvaya taşı",
 		"dragItem": "{name} sürükleniyor. Başka bir yuvaya bırak.",
 		"itemMoved": "{name}, {label} yuvasına taşındı.",

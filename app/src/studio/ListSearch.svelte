@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { Search, X } from './icons.ts';
 	// One search field for the Studio's lists. The owner decides when it is worth showing (searchVisibility.svelte.ts)
 	// and filters its own rows; this only edits the query and clears it again.
@@ -9,7 +10,9 @@
 		clearLabel,
 		summary = '',
 		shown = true,
-		flush = false
+		flush = false,
+		filter,
+		filterActive = false
 	}: {
 		value?: string;
 		label: string;
@@ -18,6 +21,8 @@
 		summary?: string;
 		shown?: boolean;
 		flush?: boolean;
+		filter?: Snippet;
+		filterActive?: boolean;
 	} = $props();
 	let input = $state<HTMLInputElement>();
 	function clear() {
@@ -34,30 +39,35 @@
 
 {#if shown}
 	<div class="list-search" class:flush>
-		<div class="search-field">
-			<span class="magnifier"><Search size={16} aria-hidden="true" /></span>
-			<input
-				class="bu-input"
-				type="search"
-				bind:this={input}
-				{placeholder}
-				aria-label={label}
-				autocomplete="off"
-				autocapitalize="off"
-				spellcheck="false"
-				bind:value
-				onkeydown={keydown}
-			/>
-			{#if value}<button
-					class="bu-action btn icon plain clear"
-					data-variant="quiet"
-					type="button"
-					aria-label={clearLabel}
-					title={clearLabel}
-					onclick={clear}><X size={14} /></button
-				>{/if}
+		<div class="search-controls">
+			<div class="search-field">
+				<span class="magnifier"><Search size={16} aria-hidden="true" /></span>
+				<input
+					class="bu-input"
+					type="search"
+					bind:this={input}
+					{placeholder}
+					aria-label={label}
+					autocomplete="off"
+					autocapitalize="off"
+					spellcheck="false"
+					bind:value
+					onkeydown={keydown}
+				/>
+				{#if value}<button
+						class="bu-action btn icon plain clear"
+						data-variant="quiet"
+						type="button"
+						aria-label={clearLabel}
+						title={clearLabel}
+						onclick={clear}><X size={14} /></button
+					>{/if}
+			</div>
+			{@render filter?.()}
 		</div>
-		<span class="sr" aria-live="polite" aria-atomic="true">{value ? summary : ''}</span>
+		<span class="sr" aria-live="polite" aria-atomic="true"
+			>{value || filterActive ? summary : ''}</span
+		>
 	</div>
 {/if}
 
@@ -71,7 +81,14 @@
 		min-width: 0;
 		padding: 0;
 	}
+	.search-controls {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
 	.search-field {
+		flex: 1;
+		min-width: 0;
 		position: relative;
 		display: flex;
 		flex-direction: row;
@@ -79,6 +96,7 @@
 	}
 	.bu-input {
 		flex: 1;
+		min-width: 0;
 		min-height: 44px;
 		font-size: 16px;
 		padding-inline: 34px 48px;

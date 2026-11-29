@@ -6,6 +6,7 @@ export function createSearchVisibility(options: {
 	element: () => HTMLElement | undefined;
 	total: () => number;
 	query: () => string;
+	filterActive?: () => boolean;
 	minItems?: number;
 	/** Height inside the scroll box that is reserved room, not content (the list spacer). */
 	reserve?: () => number;
@@ -15,7 +16,7 @@ export function createSearchVisibility(options: {
 	let overflowing = $state(false);
 	$effect(() => {
 		// Measure only the unfiltered list: a query must never hide its own field by shrinking the results.
-		if (options.query()) return;
+		if (options.query() || options.filterActive?.()) return;
 		const element = options.element();
 		if (!element) return;
 		// Measuring inside the observer's own callback and then resizing the list with the field can leave the browser
@@ -44,13 +45,16 @@ export function createSearchVisibility(options: {
 	});
 	return {
 		get visible() {
-			return searchFieldVisible({
-				query: options.query(),
-				overflowing,
-				total: options.total(),
-				minItems: options.minItems,
-				canSearch: options.canSearch?.()
-			});
+			return (
+				options.filterActive?.() ||
+				searchFieldVisible({
+					query: options.query(),
+					overflowing,
+					total: options.total(),
+					minItems: options.minItems,
+					canSearch: options.canSearch?.()
+				})
+			);
 		}
 	};
 }

@@ -928,6 +928,13 @@
 		"ownItemsOnly": "Só itens próprios"
 	},
 	"wardrobe": {
+		"addFavorite": "Adicionar aos favoritos",
+		"removeFavorite": "Remover dos favoritos",
+		"favorite": "Favorito",
+		"favorites": "Favoritos",
+		"noFavorites": "Você ainda não tem favoritos",
+		"showAllItems": "Mostrar todos",
+		"favoriteSaveFailed": "Não foi possível salvar os favoritos. Tente novamente.",
 		"moveItemTo": "Mover para espaço",
 		"dragItem": "Arrastando {name}. Solte em outro espaço.",
 		"itemMoved": "{name} foi movido para {label}.",

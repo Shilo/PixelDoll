@@ -2167,6 +2167,85 @@ async function openDemo(page: Page) {
 
 const step = (s: string) => console.log('ok', s);
 
+test.describe('Wardrobe favorites', () => {
+	test.use({ serviceWorkers: 'block' });
+	test('keep their slots and combine with search', async ({ context, page }) => {
+		const finish = await demoGuard(context);
+		// Below the item threshold, so resizing can change the existing overflow-only search visibility.
+		const fixture = JSON.parse(readFileSync('public/fixtures/s2/fixture.json', 'utf8')) as Manifest;
+		fixture.items = fixture.items.filter((item) => item.id !== 'sword_steel');
+		for (const preset of fixture.presets) delete preset.items.main_hand;
+		await page.route(/\/fixtures\/s2\/fixture\.json(?:\?|$)/, (route) =>
+			route.fulfill({ json: fixture })
+		);
+		await openDemo(page);
+		const search = page.getByRole('searchbox', { name: 'Search wardrobe' });
+		const filter = page.getByRole('button', { name: 'Favorites', exact: true });
+		const tiles = page.locator('#wardrobe-list button[data-tile]');
+		const hat = page.getByRole('button', { name: /^Wizard hat(,|$)/ });
+		const hair = page.getByRole('button', { name: /^Messy brown hair(,|$)/ });
+		const tileOrder = () => tiles.evaluateAll((items) => items.map((item) => item.dataset.tile));
+		await expect(tiles).toHaveCount(5);
+		const original = await tileOrder();
+
+		await expect(search).toBeVisible();
+		await expect(filter).toHaveCount(0);
+		await hat.click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Add to favorites' }).click();
+		await page.getByRole('button', { name: 'More options for Messy brown hair' }).click();
+		await page.getByRole('menuitem', { name: 'Add to favorites' }).click();
+		await expect(hat).toHaveAccessibleName(/favorite/);
+		await expect(hat).toHaveAttribute('aria-pressed', 'false');
+		expect(await tileOrder()).toEqual(original);
+
+		await reloadStudio(page);
+		await expect(filter).toBeVisible();
+		expect(await tileOrder()).toEqual(original);
+		await filter.click();
+		await expect(filter).toHaveAttribute('aria-pressed', 'true');
+		await expect(tiles).toHaveCount(2);
+		await expect(section(page, 'Head')).toBeVisible();
+		await expect(section(page, 'Hair')).toBeVisible();
+		await search.fill('wizard');
+		await expect(hair).toHaveCount(0);
+		await search.press('Escape');
+		await expect(hair).toBeVisible();
+
+		const viewport = page.viewportSize()!;
+		await page.setViewportSize({ width: 320, height: 568 });
+		await expect(search).toBeHidden();
+		await expect(tiles).toHaveCount(original.length);
+		await page.setViewportSize(viewport);
+		await expect(filter).toHaveAttribute('aria-pressed', 'false');
+		await filter.click();
+
+		await page.setViewportSize({ width: 1440, height: 2400 });
+		await expect(search).toBeVisible();
+		await filter.click();
+		await expect(search).toHaveCount(0);
+		await expect(filter).toHaveCount(0);
+		await expect(page.getByRole('tab', { name: 'Wardrobe', exact: true })).toBeFocused();
+		await page.setViewportSize(viewport);
+		await expect(filter).toBeVisible();
+		await filter.click();
+
+		await hat.press('Shift+F10');
+		await page.getByRole('menuitem', { name: 'Remove from favorites' }).click();
+		await expect(hat).toHaveCount(0);
+		await expect(filter).toBeFocused();
+		await hair.click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Remove from favorites' }).click();
+		await expect(page.getByText('No favorites yet')).toBeVisible();
+		const showAll = page.getByRole('button', { name: 'Show all', exact: true });
+		await expect(showAll).toBeFocused();
+		await showAll.click();
+		await expect(showAll).toHaveCount(0);
+		await expect(filter).toHaveCount(0);
+		expect(await tileOrder()).toEqual(original);
+		finish();
+	});
+});
+
 test('studio demo: list search appears only when a panel overflows and filters without reordering', async ({
 	context,
 	page

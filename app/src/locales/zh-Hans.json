@@ -900,6 +900,13 @@
 		"ownItemsOnly": "仅自己的装备"
 	},
 	"wardrobe": {
+		"addFavorite": "加入收藏",
+		"removeFavorite": "取消收藏",
+		"favorite": "已收藏",
+		"favorites": "收藏",
+		"noFavorites": "暂无收藏",
+		"showAllItems": "显示全部",
+		"favoriteSaveFailed": "无法保存收藏。请重试。",
 		"moveItemTo": "移至槽位",
 		"dragItem": "正在拖动{name}。请放到其他槽位。",
 		"itemMoved": "已将{name}移至{label}。",
