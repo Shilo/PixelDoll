@@ -121,7 +121,9 @@
 		}}
 	>
 		<span class="trigger-use" class:compact={!!triggerText}>{triggerText ?? shownValue}</span><span
-			class="trigger-model">{shownModel}</span
+			class="trigger-model"
+			>{#each shownModel.split(' + ') as part, i (i)}{#if i}{' + '}{/if}<span>{part}</span
+				>{/each}</span
 		>
 		<ChevronDown size={16} aria-hidden="true" />
 	</button>
@@ -234,11 +236,15 @@
 	.trigger-use.compact {
 		font-weight: 400;
 	}
+	/* A model name such as Skeleton V3 never splits; a mixed batch still wraps between its models. */
 	.trigger-model {
 		margin-inline-start: auto;
 		color: var(--bu-muted);
 		font-size: var(--fs-sm);
 		text-align: end;
+	}
+	.trigger-model > span {
+		white-space: nowrap;
 	}
 	.model-trigger :global(svg) {
 		flex: none;
