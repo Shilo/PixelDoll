@@ -2425,6 +2425,7 @@
 			"moveAnimationFrames": "Model dan ukuran kanvas ini tidak mendukung {frames} frame. Pilih jumlah frame yang didukung.",
 			"describeMove": "Deskripsikan animasi ini sebelum membuatnya.",
 			"partialSaved": "{reason} Tampilan yang selesai sudah disimpan ({views}).",
+			"partialPoseSaved": "{reason} Frame yang selesai sudah disimpan ({views}). Membuat lagi hanya meminta kelompok frame yang masih dibutuhkan.",
 			"partialSavedNewFrames": "{reason} Tampilan yang selesai sudah disimpan ({views}). Buat frame baru hanya meminta frame yang belum ada.",
 			"partialSavedRetry": "{reason} Tampilan yang selesai sudah disimpan ({views}). Membuat ulang hanya meminta tampilan yang belum ada.",
 			"partialSavedRedraw": "{reason} Frame yang selesai sudah disimpan ({views}). Membuat lagi akan menggambar ulang semua frame dari tampilan yang belum lengkap, dengan harga yang ditampilkan.",

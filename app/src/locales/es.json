@@ -2498,6 +2498,7 @@
 			"moveAnimationFrames": "Este modelo y tamaño de lienzo no admiten {frames} fotogramas. Elige una cantidad compatible.",
 			"describeMove": "Describe esta animación antes de generarla.",
 			"partialSaved": "{reason} Se guardaron las vistas terminadas ({views}).",
+			"partialPoseSaved": "{reason} Se guardaron los fotogramas terminados ({views}). Al generar de nuevo solo se solicitan los lotes pendientes.",
 			"partialSavedNewFrames": "{reason} Se guardaron las vistas terminadas ({views}); Generar fotogramas nuevos solo pide las que faltan.",
 			"partialSavedRetry": "{reason} Se guardaron las vistas terminadas ({views}). Volver a generar solo solicita las que faltan.",
 			"partialSavedRedraw": "{reason} Se guardaron los fotogramas terminados ({views}). Generar de nuevo vuelve a dibujar todos los fotogramas de las vistas incompletas, al precio que se muestra.",

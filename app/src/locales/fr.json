@@ -2498,6 +2498,7 @@
 			"moveAnimationFrames": "Ce modèle et cette taille de canevas ne prennent pas en charge {frames} images. Choisissez un nombre compatible.",
 			"describeMove": "Décrivez cette animation avant de la générer.",
 			"partialSaved": "{reason} Les vues terminées ont été enregistrées ({views}).",
+			"partialPoseSaved": "{reason} Les images terminées ont été enregistrées ({views}). Générer à nouveau demande uniquement les lots restants.",
 			"partialSavedNewFrames": "{reason} Les vues terminées ont été enregistrées ({views}). « Générer de nouvelles images » ne demande que les images manquantes.",
 			"partialSavedRetry": "{reason} Les vues terminées ont été enregistrées ({views}). Seules les vues manquantes seront demandées lors d’une nouvelle génération.",
 			"partialSavedRedraw": "{reason} Les images terminées ont été enregistrées ({views}). Générer à nouveau redessine toutes les images des vues incomplètes, au prix affiché.",

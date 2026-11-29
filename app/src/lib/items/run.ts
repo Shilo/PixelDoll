@@ -50,7 +50,7 @@ import { retainItemMoves } from '../rig/moves.ts';
 import { standingMove } from '../equipment/refit.ts';
 import type { DirectionName, Keypoint, Rig } from '../rig/rig.ts';
 import { fromApi, hasAll } from '../rig/poses.ts';
-import { paddedPoses, poseBatches } from '../rig/clips.ts';
+import { paddedPoses } from '../rig/clips.ts';
 import { acceptQa, clipOf, mergeQa } from './qa-summary.ts';
 import {
 	chromaLayer,
@@ -92,7 +92,7 @@ import {
 	anchored,
 	planGens,
 	itemPlanMinimumTier,
-	itemPosePlan,
+	itemPoseBatches,
 	slotLadder,
 	putItem,
 	gridEstimate,
@@ -2131,14 +2131,15 @@ export async function poseItemClip(
 	)
 		throw new Error('Choose supported independently drawn equipment directions.');
 	const dirs = selectedDirs ?? available;
+	const plan = itemPoseBatches(
+		ctx.rec.manifest,
+		item,
+		anim,
+		rig.animations.find((animation) => animation.id === anim)!.cells,
+		dirs
+	);
 	const minimumTier = itemPlanMinimumTier(
-		itemPosePlan(
-			rig,
-			{ ...item, slotConfig: slot },
-			anim,
-			rig.animations.find((animation) => animation.id === anim)!.cells,
-			dirs
-		),
+		plan.filter((call) => !call.kept),
 		item.layers[0]?.cell ?? rig.cell,
 		true
 	);
@@ -2154,25 +2155,18 @@ export async function poseItemClip(
 			if (!allPoses || !rest) throw new Error(`${anim}/${dir}: no stored keypoints`);
 			const collected: CellOut[] = [],
 				prov: Provenance[] = [];
-			const batches = poseBatches(allPoses.length);
-			for (const [b, { start, count }] of batches.entries()) {
+			const batches = plan.filter((call) => call.cells[0].split('/')[1] === dir);
+			const kept = batches.filter((call) => call.kept).flatMap((call) => call.cells);
+			for (const [b, call] of batches.entries()) {
+				if (call.kept) continue;
+				const { cells, inputs } = call;
+				const start = +cells[0].split('/')[2];
 				try {
-					const poses = allPoses.slice(start, start + count),
-						cells = poses.map((_, i) => `${anim}/${dir}/${start + i}`);
+					const poses = allPoses.slice(start, start + cells.length);
 					const seed = seedOf(
-						`${item.id}/${anim}/${dir}/0${allPoses.length > 15 ? `/batch-${start}` : ''}${moveSeed ? `/${moveSeed}` : ''}`
+						`${item.id}/${anim}/${dir}/0${batches.length > 1 ? `/batch-${start}` : ''}${moveSeed ? `/${moveSeed}` : ''}`
 					);
-					if (
-						frozenGrid(
-							rig,
-							{
-								slot: item.slot,
-								slotConfig: structuredClone(requireSlot(ctx.rec.manifest, item.slot)),
-								key
-							},
-							cells
-						)
-					) {
+					if (call.kind === 'grid') {
 						const g = await gridItemClip(
 							ctx,
 							item,
@@ -2193,7 +2187,7 @@ export async function poseItemClip(
 								`The planned frozen-frame request is unavailable: ${g.blocked}. Existing artwork was kept.`
 							);
 						onCall();
-						prov.push(g.prov);
+						prov.push({ ...g.prov, ...(inputs && { itemPoseInputs: inputs }) });
 						collected.push(...g.cells);
 						continue;
 					}
@@ -2270,35 +2264,35 @@ export async function poseItemClip(
 						})
 					);
 					postProcess(rig, slot, candidate, keys, pad);
-					prov.push(toProv(r, { cells, seed, rerolls: 0, old: [] }));
+					prov.push({
+						...toProv(r, { cells, seed, rerolls: 0, old: [] }),
+						...(inputs && { itemPoseInputs: inputs })
+					});
 					collected.push(...candidate);
 				} catch (error) {
 					// The direction's finished batches are paid and verified: they are saved, and the frames of this batch and the
 					// later ones keep their current art (missing on a new move). Nothing more is bought for this direction.
 					if (!collected.length) throw error;
-					const kept = batches
-						.slice(b)
-						.flatMap(({ start, count }) =>
-							Array.from({ length: count }, (_, i) => `${anim}/${dir}/${start + i}`)
-						);
-					return { collected, prov, failed: error as unknown, kept };
+					return {
+						collected,
+						prov,
+						stopped: { error },
+						kept: [...new Set([...kept, ...batches.slice(b).flatMap((batch) => batch.cells)])]
+					};
 				}
 			}
-			return { collected, prov, failed: undefined, kept: [] as string[] };
+			return { collected, prov, stopped: undefined, kept };
 		})
 	);
-	// Directions that finished are paid for: save them even when another direction failed, so a retry that skips complete
-	// directions (addMove without replace) requests only the missing ones instead of buying them again (2026-11-07 audit).
-	// A direction stopped after a finished batch saves that batch but is not complete, so a retry poses it again.
 	const doneDirs = dirs.filter(
-			(_, i) =>
-				perDir[i].status === 'fulfilled' &&
-				!(perDir[i] as { value: { kept: string[] } }).value.kept.length
+			(_, i) => perDir[i].status === 'fulfilled' && !perDir[i].value.stopped
 		),
 		failures = perDir.flatMap((r) =>
-			r.status === 'rejected' ? [r.reason] : r.value.kept.length ? [r.value.failed] : []
+			r.status === 'rejected' ? [r.reason] : r.value.stopped ? [r.value.stopped.error] : []
 		);
-	const savedDirs = dirs.filter((_, i) => perDir[i].status === 'fulfilled');
+	const savedDirs = dirs.filter(
+		(_, i) => perDir[i].status === 'fulfilled' && perDir[i].value.collected.length
+	);
 	const kept = new Set(perDir.flatMap((r) => (r.status === 'fulfilled' ? r.value.kept : [])));
 	const done = perDir.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : [])),
 		cells = done.flatMap((r) => r.collected),
@@ -2346,7 +2340,7 @@ export async function poseItemClip(
 			failures[0] instanceof Error ? failures[0] : String(failures[0]),
 			doneDirs,
 			perDir.flatMap((r, i) =>
-				r.status === 'fulfilled' && r.value.kept.length
+				r.status === 'fulfilled' && r.value.stopped
 					? [
 							{
 								dir: dirs[i],

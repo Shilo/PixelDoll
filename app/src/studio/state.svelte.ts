@@ -5885,7 +5885,10 @@ export async function startMove(projectId: string, spec: MoveSpec, announce = tr
 		const result = reviewedItems
 			? await flow.addMove(projectId, spec, progress, async () => {
 					// The pipeline mutates its raw spec. Clear the reactive copy too, including any cached property read by the sheet.
-					if (current() && moving.spec) delete moving.spec.itemReview;
+					if (current() && moving.spec) {
+						delete moving.spec.itemReview;
+						if (spec.itemPoseApproval) moving.spec.itemPoseApproval = spec.itemPoseApproval;
+					}
 					try {
 						await storeMove({
 							id: MOVE_KEY,
@@ -5895,7 +5898,10 @@ export async function startMove(projectId: string, spec: MoveSpec, announce = tr
 							requestText: REQUEST_TEXT
 						});
 					} catch (error) {
-						if (current() && moving.spec) moving.spec.itemReview = reviewedItems;
+						if (current() && moving.spec) {
+							moving.spec.itemReview = reviewedItems;
+							delete moving.spec.itemPoseApproval;
+						}
 						throw error;
 					}
 				})
@@ -6025,6 +6031,16 @@ export async function startMove(projectId: string, spec: MoveSpec, announce = tr
 				moving.error = error;
 				if (announce && !(e instanceof LoadError) && !isGenerationCancellation(e))
 					playAudioCue('failure');
+			}
+			if (
+				current() &&
+				spec.itemPoseApproval &&
+				e instanceof LocalizedError &&
+				(e.translation.key === 'create.errors.partialPoseSaved' ||
+					e.translation.key === 'create.errors.partialSavedRetry')
+			) {
+				if (viewing(projectId)) await openProject(projectId, { quiet: true });
+				else await syncStoredProject(projectId);
 			}
 			// queued moves now run unattended: a failure that holds them says so wherever the user is
 			if (current() && ui.sheet !== 'move')

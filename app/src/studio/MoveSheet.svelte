@@ -68,6 +68,8 @@
 		b64,
 		bodyMoveIssue,
 		partialMoveFrameIssue,
+		longItemPose,
+		reviewItemMove,
 		resolveMoveMotionSource,
 		moveRigReady,
 		reservedMove,
@@ -159,17 +161,21 @@
 	let rec = $state.raw<StoredProject | null>(null);
 	// The character whose record was last read: until it is, readiness is unknown and nothing claims setup is needed.
 	let recFor = $state('');
+	let recAttempt = $state.raw<{ failure: typeof moving.error; seed?: number }>({ failure: '' });
 	// Re-read after a failure (a move saves its body and finished item views before failing, and Try again is priced from
 	// them) and after Frame size replaced the character.
 	$effect(() => {
 		const id = doc.id;
-		void moving.error;
+		const failure = moving.error;
+		const seed = moving.spec?.seed;
 		void store.project;
 		void moving.done;
 		if (!isDemo())
 			void db.get<StoredProject>('projects', id).then((r) => {
+				if (doc.id !== id || moving.error !== failure || moving.spec?.seed !== seed) return;
 				rec = r ?? null;
 				recFor = id;
+				recAttempt = { failure, seed };
 			});
 	});
 	const ok = $derived(!!m && moveRigReady(rec ? { ...rec, manifest: m } : null));
@@ -782,9 +788,9 @@
 		return estimate ? t('moves.estimate', { gens: formatNumber(Math.ceil(estimate.gens)) }) : '';
 	}
 	const dirs = $derived(targetDirs.length);
-	const specAccess = (spec: MoveSpec | undefined) => {
+	const specAccess = (spec: MoveSpec | undefined, manifest = m) => {
 		try {
-			return { tier: m && spec ? moveMinimumTier(m, spec) : 0, error: '' };
+			return { tier: manifest && spec ? moveMinimumTier(manifest, spec) : 0, error: '' };
 		} catch (error) {
 			return { tier: 0, error: displayError(error) };
 		}
@@ -861,19 +867,35 @@
 					(errorKey(moving.error) === 'itemRoute.errors.itemMoveSaveConflict' ||
 						errorKey(moving.error) === 'itemRoute.errors.itemMoveSaveConflictAlso'))
 	);
-	const retrySpec = $derived<MoveSpec | undefined>(
-		moving.spec
-			? {
-					...moving.spec,
-					reuseItemFrames: undefined,
-					measurementRecovery: undefined,
-					bodyPaletteRepair: undefined,
-					recoveryQuote: undefined,
-					moveReplay: undefined
-				}
-			: undefined
+	const retryQuote = $derived.by((): { spec?: MoveSpec; error?: string } => {
+		if (!moving.spec) return {};
+		const spec = {
+			...moving.spec,
+			reuseItemFrames: undefined,
+			measurementRecovery: undefined,
+			bodyPaletteRepair: undefined,
+			recoveryQuote: undefined,
+			moveReplay: undefined,
+			itemPoseApproval: undefined
+		};
+		if (!longItemPose(spec)) return { spec };
+		if (
+			!rec ||
+			recFor !== moving.projectId ||
+			recAttempt.failure !== moving.error ||
+			recAttempt.seed !== spec.seed
+		)
+			return {};
+		try {
+			return { spec: reviewItemMove(rec.manifest, spec) };
+		} catch (error) {
+			return { error: displayError(error) };
+		}
+	});
+	const retrySpec = $derived(retryQuote.spec);
+	const retryAccess = $derived(
+		retryQuote.error ? { tier: 0, error: retryQuote.error } : specAccess(retrySpec, rec?.manifest)
 	);
-	const retryAccess = $derived(specAccess(retrySpec));
 	const retryPlan = $derived(
 		moving.error && retrySpec && !retryAccess.error
 			? movePlan(rec, { ...retrySpec, seed: undefined })
@@ -883,7 +905,11 @@
 	const recoveryAccess = $derived(specAccess(moving.spec ?? undefined));
 	const recoveryTier = $derived(recoveryAccess.tier);
 	const retryGens = $derived(
-		Math.ceil(retryPlan.reduce((sum, call) => sum + (call.generations ?? 0), 0))
+		Math.ceil(
+			retrySpec && longItemPose(retrySpec)
+				? (retrySpec.itemReview?.gens ?? 0)
+				: retryPlan.reduce((sum, call) => sum + (call.generations ?? 0), 0)
+		)
 	);
 	const ownQueued = $derived(moving.queued.filter((q) => q.projectId === moving.projectId));
 	// Another character's failed move holds every new move until its attempt is resolved.
@@ -1061,7 +1087,15 @@
 	}
 	function generateMoveAgain() {
 		const prior = moving.spec;
-		if (!prior || !retrySpec || paidRunning || retryAccess.error || tierBlocked(retryTier)) return;
+		if (
+			!prior ||
+			!retrySpec ||
+			(longItemPose(retrySpec) && !retryGens) ||
+			paidRunning ||
+			retryAccess.error ||
+			tierBlocked(retryTier)
+		)
+			return;
 		const projectId = moving.projectId;
 		const spec = {
 			...$state.snapshot(retrySpec),
@@ -1070,7 +1104,10 @@
 		};
 		withKey(
 			() => {
-				if (moving.spec !== prior || moving.projectId !== projectId || !moving.error) return;
+				if (moving.spec !== prior || moving.projectId !== projectId || !moving.error) {
+					toast(message('genCard.estimateFailed'), { tone: 'warning' });
+					return;
+				}
 				void startMove(projectId, spec);
 				ui.sheet = 'move';
 			},
@@ -1664,10 +1701,13 @@
 				{/if}
 				<span class="api-action"
 					><button
-						class="bu-action btn"
-						class:primary={!freeWayOn}
+						class={['bu-action btn', { primary: !freeWayOn }]}
 						data-variant={freeWayOn ? 'outline' : 'primary'}
-						disabled={!!retryAccess.error || tierBlocked(retryTier) || paidRunning}
+						disabled={!retrySpec ||
+							(longItemPose(retrySpec) && !retryGens) ||
+							!!retryAccess.error ||
+							tierBlocked(retryTier) ||
+							paidRunning}
 						aria-describedby={tierBlocked(retryTier) ? 'move-retry-tier' : undefined}
 						data-trail="move.retry"
 						onclick={generateMoveAgain}

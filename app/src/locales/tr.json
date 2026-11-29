@@ -2498,6 +2498,7 @@
 			"moveAnimationFrames": "Bu model ve tuval boyutu {frames} kareyi desteklemiyor. Desteklenen bir kare sayısı seçin.",
 			"describeMove": "Bu animasyonu üretmeden önce tarif edin.",
 			"partialSaved": "{reason} Tamamlanan görünümler kaydedildi ({views}).",
+			"partialPoseSaved": "{reason} Biten kareler kaydedildi ({views}). Yeniden oluşturma yalnızca kalan kare gruplarını ister.",
 			"partialSavedNewFrames": "{reason} Tamamlanan görünümler kaydedildi ({views}). Yeni kareler üretin seçeneği yalnızca eksik kareleri ister.",
 			"partialSavedRetry": "{reason} Tamamlanan görünümler kaydedildi ({views}). Yeniden oluşturma yalnızca eksik görünümleri ister.",
 			"partialSavedRedraw": "{reason} Biten kareler kaydedildi ({views}). Yeniden oluşturmak, tamamlanmamış yönlerin tüm karelerini gösterilen fiyatla yeniden çizer.",

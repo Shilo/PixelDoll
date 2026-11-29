@@ -93,6 +93,7 @@ import {
 	bodyComponents,
 	clipQa,
 	MISSING_JOINTS,
+	poseBatches,
 	poseCallGens,
 	rawClip,
 	type ClipQa
@@ -109,7 +110,7 @@ import {
 	repairGridPlan,
 	planAnchoredMove,
 	itemPlanMinimumTier,
-	itemPosePlan,
+	itemPoseBatches,
 	poseFitIssues
 } from '../lib/items/items.ts';
 import { requireSlot } from '../lib/items/slots.ts';
@@ -1874,6 +1875,8 @@ export interface MoveSpec {
 	redrawItem?: true;
 	reuseItemFrames?: true;
 	itemReview?: { gens: number; artwork: string };
+	/** Durable consent for a long skeleton fit. The job ledger then resumes the exact seed. */
+	itemPoseApproval?: { input: string; batches: string[] };
 	poseStyle?: 'visible-side-v1';
 	measurementRecovery?: {
 		id: string;
@@ -2975,16 +2978,41 @@ export function moveMinimumTier(manifest: Manifest, spec: MoveSpec): number {
 			const calls =
 				spec.itemMethod === 'anchor'
 					? planAnchoredMove(manifest.rig, item, spec.id, dirs)
-					: itemPosePlan(
-							rig,
-							{ ...item, slotConfig: requireSlot(manifest, item.slot) },
-							spec.id,
-							frames,
-							dirs
+					: itemPoseBatches({ ...manifest, rig }, item, spec.id, frames, dirs).filter(
+							(call) => !call.kept
 						);
 			return itemPlanMinimumTier(calls, item.layers[0]?.cell ?? rig.cell, true);
 		})
 	);
+}
+
+export const longItemPose = (spec: MoveSpec) =>
+	!!(spec.itemsOnly && !spec.replace && !spec.itemMethod && poseBatches(spec.frames).length > 1);
+
+function itemPoseApproval(m: Manifest, spec: MoveSpec) {
+	const dirs = moveDirections(m, spec.dirs);
+	const calls = spec.items.flatMap((id) => {
+		const item = m.items.find((candidate) => candidate.id === id);
+		if (!item) return [];
+		return itemPoseBatches(m, item, spec.id, spec.frames, dirs).map((call) => ({
+			id: stableStringify([id, call.cells]),
+			inputs: call.inputs,
+			needed:
+				!call.kept &&
+				!hasCompleteCells(m, item, spec.id, call.cells[0].split('/')[1] as DirectionName)
+		}));
+	});
+	return {
+		input: stableStringify({
+			id: spec.id,
+			frames: spec.frames,
+			dirs,
+			items: spec.items,
+			seed: spec.seed,
+			calls: calls.map(({ id, inputs }) => [id, inputs])
+		}),
+		batches: calls.filter((call) => call.needed).map((call) => call.id)
+	};
 }
 
 /** Bind a delayed item-only click to its priced artwork. Other queued moves may update this item's unrelated clips. */
@@ -3078,6 +3106,7 @@ export function reviewItemMove(
 			itemSheet: spec.itemSheet,
 			preferTierOneRepair: spec.preferTierOneRepair,
 			redrawItem: spec.redrawItem,
+			poseBatches: longItemPose(spec) ? itemPoseApproval(m, { ...spec, seed: 0 }) : undefined,
 			// The redraw and sheet prompts read the slot (its creative hint and behavior): a change must refuse a resumed request
 			// before it is rebuilt with another identity and paid for again.
 			redrawSlots:
@@ -3094,6 +3123,15 @@ export function itemMoveReviewMatches(
 	spec: MoveSpec,
 	redo: readonly string[] = []
 ): boolean {
+	if (spec.itemPoseApproval) {
+		if (!longItemPose(spec) || spec.itemReview) return false;
+		const approval = itemPoseApproval(m, spec);
+		return (
+			approval.input === spec.itemPoseApproval.input &&
+			approval.batches.every((batch) => spec.itemPoseApproval!.batches.includes(batch))
+		);
+	}
+	if (longItemPose(spec) && !spec.itemReview && !spec.reuseItemFrames) return false;
 	if (!spec.itemReview) return !spec.reviewedMoveItems;
 	const reviewed = reviewItemMove(m, spec, redo).itemReview!;
 	return (
@@ -3116,13 +3154,7 @@ function movePoseIssues(m: Manifest, spec: MoveSpec): string[] {
 		);
 		return poseFitIssues(
 			m.rig,
-			itemPosePlan(
-				m.rig,
-				{ ...item, slotConfig: requireSlot(m, item.slot) },
-				spec.id,
-				move.cells,
-				dirs
-			)
+			itemPoseBatches(m, item, spec.id, move.cells, dirs).filter((call) => !call.kept)
 		);
 	});
 }
@@ -3436,14 +3468,20 @@ async function addMoveUnlocked(
 	const fresh = await loadProject(projectId),
 		frames = fresh.rec.manifest.rig.animations.find((a) => a.id === spec.id)!.cells;
 	assertReview(fresh.rec.manifest);
-	if (spec.itemReview && !reviewedItemRoute(spec) && !spec.reviewedMoveItems) {
+	if (
+		spec.itemReview &&
+		!reviewedItemRoute(spec) &&
+		(!spec.reviewedMoveItems || longItemPose(spec))
+	) {
 		const reviewed = spec.itemReview;
+		if (longItemPose(spec)) spec.itemPoseApproval = itemPoseApproval(fresh.rec.manifest, spec);
 		delete spec.itemReview;
 		try {
 			await onReviewed();
 		} catch (error) {
 			// A resume may reuse the operation's own saved frames after durable consent.
 			spec.itemReview = reviewed;
+			delete spec.itemPoseApproval;
 			throw error;
 		}
 	}
@@ -3480,21 +3518,13 @@ async function addMoveUnlocked(
 			done: 0,
 			total: spec.itemMethod
 				? plan.dirs.length
-				: itemPosePlan(
-						fresh.rec.manifest.rig,
-						{
-							...item,
-							slotConfig: requireSlot(fresh.rec.manifest, item.slot)
-						},
-						spec.id,
-						frames,
-						plan.dirs
+				: itemPoseBatches(fresh.rec.manifest, item, spec.id, frames, plan.dirs).filter(
+						(call) => !call.kept
 					).length
 		};
 	}
 	const itemTotal = Object.values(perItem).reduce((total, item) => total + item.total, 0);
-	// Finished views were saved; Try again skips complete views unless it replaces the move, which redraws every view.
-	// A view saved only in part is not complete: Try again redraws all of its frames at its shown price, so the stop says so.
+	// A long skeleton fit keeps completed batches. Anchored requests still retry the full incomplete view.
 	const partialSaved = (error: unknown): never => {
 		if (!(error instanceof PartialMoveError)) throw error;
 		if (error.savedFrames.length) {
@@ -3522,8 +3552,12 @@ async function addMoveUnlocked(
 				)
 			];
 			throw new LocalizedError(
-				`${errorText(error.reason)} The finished frames were saved (${english})${spec.replace ? '.' : '. Generating again redraws every frame of the views that are not complete, at the price it shows.'}`,
-				spec.replace ? 'create.errors.partialSaved' : 'create.errors.partialSavedRedraw',
+				`${errorText(error.reason)} The finished frames were saved (${english}).`,
+				spec.replace
+					? 'create.errors.partialSaved'
+					: spec.itemMethod
+						? 'create.errors.partialSavedRedraw'
+						: 'create.errors.partialPoseSaved',
 				{ reason: errorMessage(error.reason), views: saved }
 			);
 		}

@@ -7,7 +7,8 @@ import { poseCallGens } from '../lib/rig/clips.ts';
 import {
 	anchorable,
 	ITEM_SHEET_CHANGED,
-	itemPoseGens,
+	itemPoseBatches,
+	itemPoseBatchGens,
 	itemSheetLayout,
 	planAnchoredMove,
 	planGens,
@@ -261,7 +262,12 @@ export function moveEstimate(
 						sum +
 						(s.itemMethod === 'anchor'
 							? planGens(planAnchoredMove(m.rig, item, s.id, targets), m.rig.cell)
-							: itemPoseGens(poseRig, item, s.id, n, targets, m))
+							: itemPoseBatches({ ...m, rig: poseRig }, item, s.id, n, targets).reduce(
+									(sum, call) =>
+										sum +
+										(call.kept ? 0 : itemPoseBatchGens(call, item.layers[0]?.cell ?? m.rig.cell)),
+									0
+								))
 					);
 				}, 0);
 	return { gens: body + items, body, items, frames: n, minutes: 4 + s.items.length * 3 };
