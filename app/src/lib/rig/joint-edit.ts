@@ -1,4 +1,3 @@
-import { stableStringify } from '../image/hash.ts';
 import { LocalizedError } from '../message.ts';
 import type { StoredProject } from '../store/project.ts';
 import { hasAll } from './poses.ts';
@@ -59,14 +58,16 @@ export function editStandingJoints(record: StoredProject, edits: JointEdits): St
 			const changed = points.find(({ label }) => label === point.label)!;
 			return { ...point, x: changed.x, y: changed.y };
 		});
-		if (stableStringify(before) === stableStringify(corrected)) continue;
-		const moved = new Set(
+		const moved = new Map(
 			corrected
 				.filter(({ x, y }, index) => x !== before[index].x || y !== before[index].y)
-				.map(({ label }) => label)
+				.map(({ label, x, y }) => [label, { x, y }])
 		);
+		if (!moved.size) continue;
 		view.rest.keypoints = corrected;
 
+		const applyTo = (pose?: Keypoint[]) =>
+			hasAll(pose) ? pose!.map((point) => ({ ...point, ...moved.get(point.label) })) : corrected;
 		const skeleton = (pose: Keypoint[]) =>
 			parseSkeleton(
 				pose.map((point) => ({ ...point, z_index: point.z_index ?? 0 })),
@@ -81,8 +82,8 @@ export function editStandingJoints(record: StoredProject, edits: JointEdits): St
 			if (clip && clip.route !== 'import') continue;
 			// The fitted pose of an imported standing frame has no generation request to preserve.
 			if (clip) {
-				clip.keypoints = [corrected];
-				clip.measured = [corrected];
+				clip.keypoints = [applyTo(clip.keypoints?.[0])];
+				clip.measured = [applyTo(clip.measured?.[0])];
 			}
 			for (const facing of views.filter(({ source }) => source === view.id)) {
 				const key = cellKey(move.id, facing.id, 0);
@@ -91,7 +92,7 @@ export function editStandingJoints(record: StoredProject, edits: JointEdits): St
 					(facing.mirrorOf ? flipSkeleton(original, rig.cell.w) : original);
 				const positions = facing.mirrorOf ? flipSkeleton(revised, rig.cell.w) : revised;
 				const pose = { ...positions, ...previous };
-				for (const label of moved) {
+				for (const label of moved.keys()) {
 					const { x, y } = positions[label];
 					pose[label] = { ...positions[label], ...previous[label], x, y };
 				}

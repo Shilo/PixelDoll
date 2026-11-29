@@ -83,6 +83,8 @@ test('standing corrections update fitting for matching artwork and its mirror wi
 	rig.directions = [{ id: 'east' }, { id: 'west', mirrorOf: 'east' }];
 	const standing = rig.animations.find(({ id }) => id === 'default')!;
 	standing.sources = { east: importedClipSource(image, [points], [], true) };
+	const measured = moveJoint(points, 'NECK', { x: 0.36, y: 0.225 });
+	standing.sources.east!.measured = [measured];
 	const move = rig.animations.find(({ id }) => id === 'walk')!;
 	move.sources = {
 		east: { route: 'skeleton-v3', reference: image, keypoints: [points], provenance: [] }
@@ -105,7 +107,7 @@ test('standing corrections update fitting for matching artwork and its mirror wi
 	expect(next.rest!.east!.keypoints).toEqual(edited);
 	expect(next.animations.find(({ id }) => id === 'default')?.sources?.east).toMatchObject({
 		keypoints: [edited],
-		measured: [edited]
+		measured: [moveJoint(measured, 'RIGHT ARM', { x: 30 / rig.cell.w, y: 0.75 })]
 	});
 	expect(next.animations.find(({ id }) => id === 'walk')).toEqual(move);
 	expect(after.skeletons?.['default/east/0'].NECK).toEqual({ x: 29, y: 18, z: 1 });
