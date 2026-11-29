@@ -26,6 +26,8 @@
 		prices,
 		unavailable,
 		cautions,
+		recommended,
+		triggerText,
 		resolved,
 		alike = false,
 		compare = true,
@@ -46,6 +48,10 @@
 		unavailable?: Partial<Record<Id, string>>;
 		/** Choices the draft does not fit yet, with what to change; they stay selectable so the draft can be fixed after. */
 		cautions?: Partial<Record<Id, string>>;
+		/** Overrides the catalog's Recommended choice (e.g. a saved default): that option is marked and listed first. */
+		recommended?: Id;
+		/** A compact trigger (e.g. one row's method and price): shown instead of the use and model, with no tip below. */
+		triggerText?: string;
 		/** The method an Automatic item plan resolves to, named instead of "Automatic". */
 		resolved?: Method;
 		/** Every price range widens for the same possible extras, so Lowest cost may compare their ends pairwise. */
@@ -63,7 +69,15 @@
 	const menuId = $props.id();
 	let menu: HTMLDivElement;
 	let expanded = $state(false);
-	const options = $derived(PICKERS[picker].options);
+	const options = $derived.by(() => {
+		const all = PICKERS[picker].options;
+		if (recommended === undefined) return all;
+		const first = all.find((option) => option.id === recommended);
+		return first ? [first, ...all.filter((option) => option !== first)] : all;
+	});
+	const showTip = $derived(!!current && !triggerText);
+	const isRecommended = (option: (typeof options)[number]) =>
+		recommended === undefined ? !!option.recommended : option.id === recommended;
 	const name = $derived(label ?? t(PICKERS[picker].title));
 	const current = $derived(pickerOption(picker, value));
 	const shownValue = $derived(current ? t(current.label) : t('modelPicker.price.unavailable'));
@@ -83,14 +97,14 @@
 	};
 </script>
 
-<div class="model-field" class:has-tip={!!current}>
+<div class="model-field" class:has-tip={showTip}>
 	<button
 		{id}
 		type="button"
 		class="bu-action model-trigger"
 		data-variant="field"
-		aria-label={`${name}: ${shownValue}, ${shownModel}`}
-		aria-describedby={current ? `${menuId}-tip` : undefined}
+		aria-label={triggerText ? `${name}: ${triggerText}` : `${name}: ${shownValue}, ${shownModel}`}
+		aria-describedby={showTip ? `${menuId}-tip` : undefined}
 		aria-haspopup="menu"
 		aria-expanded={expanded}
 		popovertarget={`${menuId}-menu`}
@@ -103,11 +117,12 @@
 			}
 		}}
 	>
-		<span class="trigger-use">{shownValue}</span>
-		<span class="trigger-model">{shownModel}</span>
+		{#if triggerText}<span class="trigger-use compact">{triggerText}</span>{:else}<span
+				class="trigger-use">{shownValue}</span
+			><span class="trigger-model">{shownModel}</span>{/if}
 		<ChevronDown size={16} aria-hidden="true" />
 	</button>
-	{#if current}
+	{#if showTip && current}
 		<!-- The chosen option's pro and con, joined to the field so it reads as part of it, not as page text. -->
 		<div class="model-tip" id={`${menuId}-tip`}>
 			<span class="pro">{t(current.detail)}</span>
@@ -159,7 +174,7 @@
 					t(option.label),
 					modelName(option, resolved),
 					price,
-					option.recommended ? t('modelPicker.recommended') : '',
+					isRecommended(option) ? t('modelPicker.recommended') : '',
 					low ? t('modelPicker.lowestCost') : ''
 				]
 					.filter(Boolean)
@@ -178,7 +193,8 @@
 				>
 				<span class="row-use" aria-hidden="true">{t(option.label)}</span>
 				<span class="row-badges" aria-hidden="true"
-					>{#if option.recommended}<span class="badge accent">{t('modelPicker.recommended')}</span
+					>{#if isRecommended(option)}<span class="badge accent"
+							>{t('modelPicker.recommended')}</span
 						>{/if}{#if low}<span class="badge clean">{t('modelPicker.lowestCost')}</span>{/if}</span
 				>
 				<span class="row-model" aria-hidden="true">{modelName(option, resolved)}</span>
@@ -212,6 +228,9 @@
 		min-width: 0;
 		font-weight: 600;
 		overflow-wrap: anywhere;
+	}
+	.trigger-use.compact {
+		font-weight: 400;
 	}
 	.trigger-model {
 		margin-inline-start: auto;
