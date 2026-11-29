@@ -4,27 +4,39 @@ Updated 2026-11-29. Branch `feat/cloud-save`, [PR #8](https://github.com/Shilo/P
 
 ## Current phase
 
-Critical review, safety fixes, and GitHub transport implementation on the rebased branch. See the [iteration handoff](../2026-11-29-cloud-sync-full-iteration.md) and [review](review-2026-11-29.md). The parent board card remains in Progress with its owner-checklist marker.
+Implementation and regressions are pushed at `5e6e974fe`. The full browser suite completed with 491 passing and 21 failing cases. A serial retest of the 16 local-only failures is running. The parent roadmap card is in Progress with its owner-checklist marker. See the [handoff](../2026-11-29-cloud-sync-full-iteration.md), [review](review-2026-11-29.md), and [decisions](decisions.md).
 
 ## Green
 
-- The Export Settings search regression reproduced at the old index count and passed after the Cloud entry and Dropbox search were accounted for. Pushed as `c100f96b1`.
-- The production build and dist guard passed during the focused end-to-end run. Its bootstrap chunk measured 535.51 KB gzip. A same-base main comparison is pending.
-- The independently reviewed engine rejects invalid remote bodies and preserves the previous cloud head when required artwork is unavailable. The engine suite (31 tests including the 300-seed fuzz) passed at `7b1c8a2db`.
-- The independently reviewed Worker fix bounds streamed payloads and sets `Cache-Control: no-store`. All 21 Worker tests passed at `d8f10e1c5`.
-- OAuth now consumes callback state in one IndexedDB transaction. All 22 auth tests and the fake sign-in and disconnect browser test passed at `c9bf5485f`.
-- Sync baselines and revision caches are scoped to the intended destination. Auth, three destination-switch scenarios and both fake Dropbox end-to-end flows passed at `fa91ffe6d`.
+- The branch-only Settings search regression reproduced and passed after the Cloud Sync entry was included. The test also opens it by searching for Dropbox (`c100f96b1`).
+- The Worker rejects oversized streamed payloads and disables caching. OAuth callback state is consumed once in IndexedDB (`d8f10e1c5`, `c9bf5485f`).
+- Destination-scoped history uses provider account IDs. Device-local receipts stay out of Cloud Sync and backup files (`fa91ffe6d`, `00ae53ae5`).
+- GitHub App authorization, rotating refresh, non-forced commits, and selected-repository access passed against fakes (`bb3425891`, `f244bc553`).
+- Damaged characters retain their published heads while others proceed. Interrupted uploads use provider-confirmed offsets. Rebuild restores available cached history, and uncertain merges wait for their base (`4232d7d6c`, `c93a1c7d2`, `b42a04c3c`).
+- The provider contract passed 67 tests with 10 provider-specific skips. The engine passed 46 tests, including 300 convergence seeds, before final UI integration.
+- The focused browser suite passed Dropbox's two-device round trip, one-time sign-in state, stale deletion confirmation and disconnect. It also passed the phone-width tip, two GitHub teammates, export without editable source cells, and leader handoff. Drive's two-device round trip passed once the fake waited for the first character's published head. The original Settings search case passed again.
+- Full unit run with two workers passed across 288 files: 4,137 passing tests, four expected failures, and 12 skips.
+- `npm run check` passed Svelte, TypeScript, formatting, and consistency checks across all ten locales. Production build and dist guard passed. The largest bootstrap chunk is 1,675 bytes gzip above the same main base (`1366347dc`, 529,230 bytes versus 530,905 bytes), within the 2 KB budget.
+- Keyless in-app preview covered desktop dark and 375 px light Settings, unconfigured sign-in, the first-character tip, cloud-full and offline states. Fake browser tests covered connected and handoff behavior. A copy-success toast briefly overlaps the top of the tip on a narrow viewport and clears by itself.
+
+## Branch CI
+
+[CI on the final application change](https://github.com/Shilo/PixelDoll/actions/runs/46294611172) passed build and reported the same five upstream browser failures as [main at the rebased commit](https://github.com/Shilo/PixelDoll/actions/runs/46284643722). The failures are the PWA busy-update keyboard case, item tile menus, two Wardrobe load positions, and the Wardrobe sticky-header reveal case. The branch-only Settings search case from [the post-rebase run](https://github.com/Shilo/PixelDoll/actions/runs/46285493832) passed. The final application run reported no Cloud Sync failures.
+
+## Roadmap
+
+Done: [name](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=315099722), [tip](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=322298779), [timing](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=315125498), [GitHub export](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=315099855), and [GitHub team libraries](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=315099984). [OneDrive](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=322298933) is Later with the research decision. The [parent](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=313269813) is in Progress for the owner checklist.
 
 ## Unverified
 
-Full checks and new provider fake coverage are pending. Initial Settings was inspected in the keyless preview. The GitHub export and team library board cards are in Progress. The REST Git Data transport is in development. Real provider sign-in, deployed Worker behavior, CORS and phone flows require the [owner checklist](owner-checklist.md).
+All seven Cloud Sync scenarios passed in the full local browser suite and in branch CI. The first full unit run hit two local export-related timeouts. Both passed in the final unit run with two workers. Live provider sign-in, GitHub slash-branch routing and CORS, the deployed Worker, and installed-phone flows remain in the [owner checklist](owner-checklist.md).
 
 ## Next three actions
 
-1. Close the challenger review and record the product and provider decisions.
-2. Fix the connection lifecycle and destructive operations.
-3. Integrate GitHub sign-in and the export and team workflows against fakes.
+1. Finish the serial retest of local-only browser failures.
+2. Record the remaining differences from branch CI.
+3. Push the final verification report.
 
 ## Open disagreements
 
-The lead and co-lead agree on preserving the last restorable cloud head and validating records before remote writes. The one-library collaboration boundary, OneDrive support, and recovery behavior still need the challenger review.
+The challenger preferred a banner and reminder. The team adopted the one-time tip, one active library per profile, and deferral of OneDrive. Decisions and reversal conditions are recorded in the [decision log](decisions.md).
