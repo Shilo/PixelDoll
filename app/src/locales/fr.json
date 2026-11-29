@@ -3554,6 +3554,8 @@
 			"other": "Ajouter ensuite tes {n} objets portés : environ {gens} gén."
 		},
 		"noStandingDesign": "Aucun modèle en pose debout n’est enregistré pour ce mouvement.",
+		"borrowed": "Dessiné pour le corps de {from}. Faites une copie pour ce personnage pour l’ajouter aux mouvements.",
+		"fromCharacter": "{name} (de {from})",
 		"jointsUnavailable": "Les articulations de ce mouvement n’ont pas pu être détectées de façon fiable. Tes dessins ont été conservés.",
 		"reusing": "Réutilisation de tes objets",
 		"redrawing": "Nouveau dessin de tes objets",

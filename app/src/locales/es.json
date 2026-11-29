@@ -3554,6 +3554,8 @@
 			"other": "Añadir después tus {n} objetos equipados: unas {gens} generaciones."
 		},
 		"noStandingDesign": "No hay un diseño en reposo guardado para este movimiento.",
+		"borrowed": "Dibujado para el cuerpo de {from}. Haz una copia para este personaje para añadirlo a movimientos.",
+		"fromCharacter": "{name} (de {from})",
 		"jointsUnavailable": "No se han podido encontrar las articulaciones con fiabilidad. Se han conservado tus imágenes.",
 		"reusing": "Reutilizando tus objetos",
 		"redrawing": "Redibujando tus objetos",

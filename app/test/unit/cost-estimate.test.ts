@@ -22,6 +22,7 @@ import {
 	moveTemplate
 } from '../../src/studio/movePricing.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
+import { borrowedFrom } from '../../src/studio/itemGeneration.ts';
 import { poseCallGens, poseGensFor } from '../../src/lib/rig/clips.ts';
 import { padOf, planAnchoredMove, planGens, planItem } from '../../src/lib/items/items.ts';
 import { DEFAULT_MOVE, type DirectionName, type RigDirection } from '../../src/lib/rig/rig.ts';
@@ -809,4 +810,22 @@ describe('cost estimate', () => {
 			assumed: true
 		});
 	});
+});
+
+test('a borrowed item without its own standing design points to a copy for this character', () => {
+	const m = manifest({
+		cell: 64,
+		directions: [{ id: 'south' }] as RigDirection[],
+		items: [
+			{ id: 'own' },
+			{
+				id: 'copy',
+				route: undefined,
+				extra: { copiedFrom: { id: 'rig-other', name: 'Other' }, dressed: undefined }
+			}
+		]
+	});
+	m.items[2].layers[0].cells = {};
+	expect(borrowedFrom(m, m.items[1])).toBeUndefined();
+	expect(borrowedFrom(m, m.items[2])).toBe('Other');
 });

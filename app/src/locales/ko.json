@@ -3453,6 +3453,8 @@
 			"other": "착용 중인 아이템 {n}개를 나중에 추가: 약 {gens}회 생성."
 		},
 		"noStandingDesign": "이 동작에 사용할 서 있는 자세의 디자인이 저장되어 있지 않습니다.",
+		"borrowed": "{from}의 몸에 맞게 그려졌어요. 동작에 추가하려면 이 캐릭터용 사본을 만드세요.",
+		"fromCharacter": "{name} ({from}에서)",
 		"jointsUnavailable": "이 동작의 관절을 정확히 찾지 못했습니다. 기존 그림을 유지했습니다.",
 		"reusing": "아이템 재사용 중",
 		"redrawing": "아이템을 다시 그리는 중",

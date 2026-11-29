@@ -3554,6 +3554,8 @@
 			"other": "Deine {n} getragenen Gegenstände danach hinzufügen: ca. {gens} Gen."
 		},
 		"noStandingDesign": "Für diese Bewegung gibt es kein gespeichertes Design in Standpose.",
+		"borrowed": "Für den Körper von {from} gezeichnet. Erstelle eine Kopie für diese Figur, um es zu Bewegungen hinzuzufügen.",
+		"fromCharacter": "{name} (von {from})",
 		"jointsUnavailable": "Die Gelenke der Bewegung konnten nicht zuverlässig erkannt werden. Deine Grafiken wurden beibehalten.",
 		"reusing": "Gegenstände werden wiederverwendet",
 		"redrawing": "Gegenstände werden neu gezeichnet",

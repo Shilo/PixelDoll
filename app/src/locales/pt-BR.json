@@ -3563,6 +3563,8 @@
 			"other": "Adicionar depois seus {n} itens equipados: cerca de {gens} gerações."
 		},
 		"noStandingDesign": "Não há um desenho em pé salvo para este movimento.",
+		"borrowed": "Desenhado para o corpo de {from}. Faça uma cópia para este personagem para adicioná-lo aos movimentos.",
+		"fromCharacter": "{name} (de {from})",
 		"jointsUnavailable": "Não foi possível encontrar as articulações com segurança. Sua arte foi mantida.",
 		"reusing": "Reutilizando seus itens",
 		"redrawing": "Redesenhando seus itens",

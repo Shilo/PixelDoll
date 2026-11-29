@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { t } from 'svelte-whisper';
 	import type { Item } from '../lib/store/manifest.ts';
 	import type { FitOffer, FitOffers, FitRow } from './itemGeneration.ts';
 	export type ItemGenerationRow = {
@@ -10,13 +11,22 @@
 	};
 	export function quoteRows(rows: ItemGenerationRow[], selected: string[]): FitRow[] {
 		return rows.flatMap(({ item, fits }) =>
-			fits && (!selected.length || selected.includes(item.id)) ? [{ name: item.name, fits }] : []
+			fits && (!selected.length || selected.includes(item.id))
+				? [
+						{
+							// A borrowed item shares its name with this character's own, so it says whose it is, as the Wardrobe does.
+							name: item.copiedFrom
+								? t('itemGeneration.fromCharacter', { name: item.name, from: item.copiedFrom.name })
+								: item.name,
+							fits
+						}
+					]
+				: []
 		);
 	}
 </script>
 
 <script lang="ts">
-	import { t } from 'svelte-whisper';
 	import ItemFitPicker from './ItemFitPicker.svelte';
 	import { fitPriceLabel } from './itemFitLabels.ts';
 	import { displayMessage } from '../lib/i18n.ts';
@@ -25,7 +35,8 @@
 	import { Shirt } from './icons.ts';
 	import { thumbCell } from './model.ts';
 	import { croppedBacking, croppedThumbnail } from './experience/thumbnails.svelte.ts';
-	import { ui } from './state.svelte.ts';
+	import { isDemo, openCopyForSelf, ui } from './state.svelte.ts';
+	import { borrowedFrom } from './itemGeneration.ts';
 	import type { Project } from '../lib/store/manifest.ts';
 
 	// The pickable equipment for one move or State: tap rows to choose them, each with its estimate.
@@ -64,6 +75,7 @@
 	{#each rows as { item, offer, note, fits } (item.id)}
 		{@const image = images.get(item.id)}
 		{@const method = overrides[item.id] ?? choice}
+		{@const borrowed = borrowedFrom(project.manifest, item)}
 		<div class="checkpoint-row">
 			<button
 				class="bu-action checkpoint-item"
@@ -99,6 +111,16 @@
 						{disabled}
 						onpick={(value) => onpick(item.id, value)}
 					/>
+				{:else if !note && borrowed}
+					<!-- Drawn for another body, so only a copy made for this character can go onto its moves. -->
+					<small class="muted">{t('itemGeneration.borrowed', { from: borrowed })}</small>
+					{#if !isDemo() && item.prompt}<button
+							type="button"
+							class="bu-action btn sm copy-for-self"
+							data-variant="outline"
+							{disabled}
+							onclick={() => openCopyForSelf(item)}>{t('itemMenu.remake')}</button
+						>{/if}
 				{:else}
 					<small class="muted"
 						>{note ||
@@ -143,5 +165,9 @@
 	.checkpoint-method {
 		margin-inline-start: 59px;
 		min-width: 0;
+	}
+	.copy-for-self {
+		display: flex;
+		margin-top: 6px;
 	}
 </style>

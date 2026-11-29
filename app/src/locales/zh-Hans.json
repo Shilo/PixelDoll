@@ -3453,6 +3453,8 @@
 			"other": "随后添加已穿戴的{n}件物品：约{gens}次生成。"
 		},
 		"noStandingDesign": "没有可用于此动作的已保存站姿设计。",
+		"borrowed": "按{from}的身体绘制。请为此角色制作副本，才能添加到动作中。",
+		"fromCharacter": "{name}（来自{from}）",
 		"jointsUnavailable": "无法可靠地查找此动作的关节。原画已保留。",
 		"reusing": "正在复用物品",
 		"redrawing": "正在重绘物品",

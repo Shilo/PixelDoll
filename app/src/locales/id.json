@@ -3453,6 +3453,8 @@
 			"other": "Menambahkan {n} item yang sedang dikenakan setelahnya: sekitar {gens} gen."
 		},
 		"noStandingDesign": "Tidak ada desain berdiri yang tersimpan untuk gerakan ini.",
+		"borrowed": "Digambar untuk tubuh {from}. Buat salinan untuk karakter ini agar bisa ditambahkan ke gerakan.",
+		"fromCharacter": "{name} (dari {from})",
 		"jointsUnavailable": "Sendi gerakan tidak dapat ditemukan dengan andal. Gambarmu dipertahankan.",
 		"reusing": "Menggunakan kembali itemmu",
 		"redrawing": "Menggambar ulang itemmu",

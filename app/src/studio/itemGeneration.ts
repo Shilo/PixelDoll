@@ -6,6 +6,7 @@ import { itemMoveOffer, missingItemMoves, type ItemFitMethod, type MoveSpec } fr
 import { itemDrawings } from './creationSettings.ts';
 import { ITEM_FIT_ROUTES } from './itemFitRoutes.ts';
 import type { OptionPrice } from './modelPickers.ts';
+import { extendable } from './movePricing.ts';
 
 /** Equipment that has every frame in every view the body has for the move or State. */
 const drawnFor = (m: Manifest, it: Item, clipId: string, dirs: DirectionName[]) =>
@@ -120,6 +121,11 @@ export function fitPrices(rows: FitRow[]) {
 	}
 	return { prices, compare: coverage.size === 1, routes, short, fallback };
 }
+
+/** The character a borrowed item was drawn for, when it cannot go onto this character's moves: it has no standing design of
+ *  its own, so only a copy made for this character can (Make copy for self). */
+export const borrowedFrom = (m: Manifest, item: Item) =>
+	item.copiedFrom && !extendable(m, item.id) ? item.copiedFrom.name : undefined;
 
 /** Whether one item has every frame in every view the body has for a move or State; null when the body has no view of
  *  it. A partly drawn item counts as missing, as in clipMissingItems. */

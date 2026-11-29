@@ -3554,6 +3554,8 @@
 			"other": "Adding your {n} worn items afterward: about {gens} gens."
 		},
 		"noStandingDesign": "There’s no saved standing design for this move.",
+		"borrowed": "Drawn for {from}’s body. Make a copy for this character to add it to moves.",
+		"fromCharacter": "{name} (from {from})",
 		"jointsUnavailable": "The move’s joints could not be found reliably. Your artwork was kept.",
 		"reusing": "Reusing your items",
 		"redrawing": "Redrawing your items",
