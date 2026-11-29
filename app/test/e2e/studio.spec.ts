@@ -6378,6 +6378,9 @@ test('a stopped character creation whose paid review cannot be read offers a fre
 	await expect(paid.getByRole('button', { name: /^Register the drawn views again/ })).toBeVisible({
 		timeout: 60_000
 	});
+	await expect(paid.getByRole('button', { name: /^Register the drawn views again/ })).toContainText(
+		'0.35 gens'
+	);
 	const posts = () => api.calls.filter((call) => call.method === 'POST').length,
 		posted = posts();
 	await page.keyboard.press('Escape');

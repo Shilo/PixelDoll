@@ -36,7 +36,7 @@
 	const cost = (gens: number) =>
 		gens
 			? t('moves.estimate', {
-					gens: formatNumber(gens, { maximumFractionDigits: 1 })
+					gens: formatNumber(gens)
 				})
 			: t('paidReview.free');
 </script>

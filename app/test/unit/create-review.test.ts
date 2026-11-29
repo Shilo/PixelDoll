@@ -28,9 +28,15 @@ const record = (id: string, requestHash: string, extra: Partial<JobRec>): JobRec
 		...extra
 	}) as JobRec;
 
-test.each(['done', 'lost', 'failed'] as const)(
-	'a registration without a character (%s) keeps the paid draw and offers only a new registration',
-	async (registration) => {
+test.each([
+	{ registration: 'done', id: 'register', gens: 0.65 },
+	{ registration: 'lost', id: 'register', gens: 0.65 },
+	{ registration: 'failed', id: 'register', gens: 0.65 },
+	{ registration: 'running', id: 'resume', gens: 0.4 },
+	{ registration: 'done', characterId: 'fixture-character', id: 'resume', gens: 0.4 }
+] as const)(
+	'recovery prices registration $registration with character $characterId as $id at $gens gens',
+	async ({ registration, id, gens, ...result }) => {
 		vi.spyOn(db, 'get').mockResolvedValue(undefined);
 		const im = makeImg(48, 48);
 		for (let y = 8; y < 44; y++)
@@ -43,7 +49,12 @@ test.each(['done', 'lost', 'failed'] as const)(
 		vi.spyOn(queueModule, 'requestIdentity').mockImplementation(async (req) => ({
 			params: req.body,
 			inputs: [],
-			requestHash: (req.body as { reference_image?: unknown }).reference_image ? 'register' : 'draw'
+			requestHash:
+				req.method === 'GET'
+					? 'lookup'
+					: (req.body as { reference_image?: unknown }).reference_image
+						? 'register'
+						: 'draw'
 		}));
 		vi.spyOn(queue, 'snapshot').mockReturnValue({
 			jobs: [
@@ -60,7 +71,7 @@ test.each(['done', 'lost', 'failed'] as const)(
 				}),
 				record('register', 'register', {
 					gens: 0.25,
-					response: {},
+					response: 'characterId' in result ? { character_id: result.characterId } : {},
 					// A stopped registration's reported charge is still spent; a lost one may also have charged without reporting it.
 					state: registration
 				})
@@ -77,8 +88,8 @@ test.each(['done', 'lost', 'failed'] as const)(
 		};
 		const review = (await reviewCreateResults(spec))!;
 		expect(enqueue).not.toHaveBeenCalled();
-		expect(review.spent).toBe(2.25);
-		expect(review.recordIds).toEqual(['draw', 'register']);
+		expect(review.spent).toBe(registration === 'running' ? 2 : 2.25);
+		expect(review.recordIds).toEqual(registration === 'running' ? ['draw'] : ['draw', 'register']);
 		expect(review.spentUnknown).toBe(registration === 'lost' ? true : undefined);
 		expect(review.views).toHaveLength(8);
 		expect(review.views.every((view) => view.state === 'ready' && view.frames.length === 1)).toBe(
@@ -86,13 +97,14 @@ test.each(['done', 'lost', 'failed'] as const)(
 		);
 		expect(review.options).toHaveLength(1);
 		const [option] = review.options;
-		expect(option).toMatchObject({ id: 'register', gens: 0.25, paid: true });
+		expect(option).toMatchObject({ id, gens, paid: true });
 		expect(option.spec.seed).toBe(7);
-		expect(option.spec.registrationSeed).not.toBe(7);
+		if (id === 'register') expect(option.spec.registrationSeed).not.toBe(7);
+		else expect(option.spec.registrationSeed).toBeUndefined();
 	}
 );
 
-test('drawn views that overflow their frame are placed again from the paid draw, buying only a registration', async () => {
+test('placing overflowed views again prices registration and possible joint checks while keeping the paid draw', async () => {
 	vi.spyOn(db, 'get').mockResolvedValue(undefined);
 	// A 48 px body drawn into a 44 px frame (the frame-room warning was accepted): the art reaches 1 row below the frame.
 	const im = makeImg(48, 48);
@@ -138,12 +150,12 @@ test('drawn views that overflow their frame are placed again from the paid draw,
 		vars: { direction: { key: 'directionInline.south' }, cell: 44 }
 	});
 	// Raised 1 px in the same frame, or in the smallest larger frame rounded to a price-verified size: each reuses the
-	// paid draw and is priced at one registration before anything is sent.
+	// paid draw and covers one registration and at most four fallback checks before anything is sent.
 	expect(review.options).toMatchObject([
-		{ id: 'lift', gens: 0.25, paid: true, primary: true, spec: { frame: 44, lift: 1 } },
+		{ id: 'lift', gens: 0.65, paid: true, primary: true, spec: { frame: 44, lift: 1 } },
 		{
 			id: 'enlarge-frame',
-			gens: 0.25,
+			gens: 0.65,
 			paid: true,
 			primary: false,
 			label: { key: 'createReview.largerFrame', vars: { size: 48 } },

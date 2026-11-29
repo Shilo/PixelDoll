@@ -1335,6 +1335,12 @@ export interface CreatePaidOption extends PaidOption {
 export interface CreatePaidReview extends PaidReview {
 	options: CreatePaidOption[];
 }
+const CREATE_REGISTRATION_GENS = 0.25;
+
+/** Until PixelLab returns the managed joints, every independent view can need its own check. */
+const maxCreateJointGens = (spec: CreateSpec) =>
+	spec.directions.filter((d) => !d.mirrorOf).length * EST;
+
 /** API-free review of a stopped creation, replayed from the request cache: the drawn views it bought, and whether it can finish
  *  from them for free, with a new registration of the same views, or only with a new draw (the sheet's Try again). Undefined
  *  when nothing was drawn yet or the character is already saved. */
@@ -1367,7 +1373,7 @@ export async function reviewCreateResults(spec: CreateSpec): Promise<CreatePaidR
 	const options: CreatePaidOption[] = [];
 	const paid = outcome instanceof PaidStepError ? outcome.paid : undefined;
 	if (outcome instanceof Unpaid) {
-		const gens = unpaidCreateGens(outcome, dry);
+		const gens = unpaidCreateGens(spec, outcome, dry);
 		options.push({
 			id: 'resume',
 			label: message('createReview.resume'),
@@ -1382,7 +1388,7 @@ export async function reviewCreateResults(spec: CreateSpec): Promise<CreatePaidR
 			id: 'register',
 			label: message('createReview.register'),
 			detail: message('createReview.registerDetail'),
-			gens: 0.25,
+			gens: +(CREATE_REGISTRATION_GENS + maxCreateJointGens(spec)).toFixed(2),
 			paid: true,
 			primary: true,
 			spec: { ...spec, registrationSeed: salt(spec.registrationSeed ?? spec.seed) }
@@ -1410,12 +1416,15 @@ async function replayCreate(spec: CreateSpec): Promise<{ dry: DryRun; outcome: u
 		return { dry, outcome: error };
 	}
 }
-/** Everything a replay bought is reused; only an unbought registration (0.25) and joint checks are still charged. */
-const unpaidCreateGens = (outcome: Unpaid, dry: DryRun) =>
-	+(
-		(outcome.path === '/create-character-v3' && !outcome.running ? 0.25 : 0) +
-		dry.checks * EST
+/** An unbought or in-flight registration can still lead to joint checks, as can an uncached character lookup. */
+function unpaidCreateGens(spec: CreateSpec, outcome: Unpaid, dry: DryRun) {
+	const registration = outcome.path === '/create-character-v3';
+	const jointsUnknown = registration || outcome.path.startsWith('/characters/');
+	const registrationGens = registration && !outcome.running ? CREATE_REGISTRATION_GENS : 0;
+	return +(
+		registrationGens + (jointsUnknown ? maxCreateJointGens(spec) : dry.checks * EST)
 	).toFixed(2);
+}
 /** Ways on for drawn views that do not fit their frame. The paid draw does not depend on the frame or the placement
  *  (drawRequest), so the same views are placed again, raised in the same frame or in the smallest larger frame they fit,
  *  and only their new registration (and any joint check) is bought: each choice is priced by a replay from the cache. */
@@ -1469,7 +1478,7 @@ async function placementOptions(
 		const { dry, outcome } = await replayCreate(candidate.spec);
 		// The paid draw must be reused, never bought again; anything but a completion or an unbought step is no way on.
 		if (dry.records[0]?.id !== base.id || (outcome && !(outcome instanceof Unpaid))) continue;
-		const gens = outcome instanceof Unpaid ? unpaidCreateGens(outcome, dry) : 0;
+		const gens = outcome instanceof Unpaid ? unpaidCreateGens(candidate.spec, outcome, dry) : 0;
 		options.push({ ...candidate, gens, paid: gens > 0, primary: !options.length });
 	}
 	return options;
