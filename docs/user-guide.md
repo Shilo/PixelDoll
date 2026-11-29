@@ -425,8 +425,9 @@ it is open. Offline work waits and uploads when you are back online. If the same
 section shows **Needs your attention**: pick **Keep this one**, **Keep the other** or **Keep both**. A delete never wins
 over an edit made elsewhere. **Restore an earlier version** brings back any earlier save of a character.
 
-**Disconnect this device** stops syncing here and keeps the cloud copy. **Disconnect everywhere** (Google) signs every
-device out. **Delete cloud copy** permanently deletes the cloud folder; work on your devices stays. If you ever lose
+**Disconnect this device** stops syncing here and keeps the cloud copy. To withdraw access from every device, open
+**Manage connected apps** and remove PixelDoll in your provider account. **Delete cloud copy** permanently deletes the
+cloud folder. Work on your devices stays. If you ever lose
 access to the connection, download the PixelDoll folder from your cloud storage and use **Import a downloaded copy**.
 Drafts, PixelLab keys, settings and the generation history stay on each device. See the
 [privacy policy](https://pixeldoll.app/privacy.html).

@@ -4,12 +4,14 @@ import {
 	NO_DRIVE_ACCESS,
 	NOT_CONFIGURED,
 	completeSignIn,
-	revokeEverywhere,
+	githubTokenSource,
 	signInUrl,
 	stripCallback,
 	tokenSource,
 	type AuthKV,
-	type Credentials
+	type Credentials,
+	type GitHubCredentials,
+	type OAuthProvider
 } from '../../../src/lib/sync/auth/auth.ts';
 import { challenge } from '../../../src/lib/sync/auth/pkce.ts';
 import type { Transport } from '../../../src/lib/sync/providers/http.ts';
@@ -18,6 +20,8 @@ import { SyncError } from '../../../src/lib/sync/providers/types.ts';
 const CONFIG = {
 	googleClientId: 'google-client',
 	dropboxAppKey: 'dropbox-key',
+	githubClientId: 'github-client',
+	githubAppSlug: 'pixeldoll-test',
 	tokenEndpoint: 'https://token.test'
 };
 const REDIRECT = 'http://localhost:5199/';
@@ -60,7 +64,7 @@ const fail = (status: number, body: unknown) => new Response(JSON.stringify(body
 const idToken = (claims: object) =>
 	`header.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.signature`;
 
-async function startSignIn(provider: 'google' | 'dropbox', kv = memoryKV()) {
+async function startSignIn(provider: OAuthProvider, kv = memoryKV()) {
 	const url = new URL(await signInUrl(provider, kv, CONFIG, REDIRECT));
 	return { kv, url, state: url.searchParams.get('state')! };
 }
@@ -198,6 +202,80 @@ test('a Dropbox callback exchanges the code directly and reads the account email
 	});
 	expect(calls[1]!.url).toBe('https://api.dropboxapi.com/2/users/get_current_account');
 	expect(new Headers(calls[1]!.init.headers).get('authorization')).toBe('Bearer access');
+});
+
+test('GitHub App sign-in uses PKCE and resolves identity directly from GitHub', async () => {
+	const { kv, url, state } = await startSignIn('github');
+	expect(url.origin + url.pathname).toBe('https://github.com/login/oauth/authorize');
+	const verifier = (kv.map.get(`pending:${state}`) as { verifier: string }).verifier;
+	expect(Object.fromEntries(url.searchParams)).toMatchObject({
+		client_id: CONFIG.githubClientId,
+		code_challenge: await challenge(verifier),
+		code_challenge_method: 'S256',
+		redirect_uri: REDIRECT,
+		scope: 'offline_access',
+		state
+	});
+	const { transport, calls } = fakeTransport(
+		ok({ access_token: 'github-access', refresh_token: 'github-first-refresh' }),
+		ok({ id: 13, login: 'sprite-maker' })
+	);
+	expect(await completeSignIn(callback(state), kv, CONFIG, transport, REDIRECT)).toMatchObject({
+		provider: 'github',
+		accountId: '13',
+		login: 'sprite-maker',
+		refreshToken: 'github-first-refresh',
+		grant: expect.any(String)
+	});
+	expect(calls.map(({ url }) => url)).toEqual([
+		'https://token.test/github/exchange',
+		'https://api.github.com/user'
+	]);
+	expect(JSON.parse(calls[0]!.init.body as string)).toEqual({
+		code: 'the-code',
+		code_verifier: verifier,
+		redirect_uri: REDIRECT
+	});
+});
+
+test('GitHub refreshes in turn using the last persisted rotated refresh token', async () => {
+	let saved: GitHubCredentials = {
+		provider: 'github',
+		accountId: '13',
+		login: 'sprite-maker',
+		grant: 'connected',
+		refreshToken: 'first'
+	};
+	let running: Promise<unknown> = Promise.resolve();
+	const store = {
+		read: async () => saved,
+		write: async (value: GitHubCredentials) => {
+			saved = value;
+		},
+		lock<T>(work: () => Promise<T>) {
+			const next = running.then(work, work);
+			running = next;
+			return next;
+		}
+	};
+	const { transport, calls } = fakeTransport(
+		ok({ access_token: 'a1', refresh_token: 'second', expires_in: 28800 }),
+		ok({ access_token: 'a2', refresh_token: 'third', expires_in: 28800 }),
+		ok({ error: 'bad_refresh_token' })
+	);
+	const first = githubTokenSource(saved.grant, store, CONFIG, transport);
+	const second = githubTokenSource(saved.grant, store, CONFIG, transport);
+	expect(await Promise.all([first(), second()])).toEqual(['a1', 'a2']);
+	expect(saved.refreshToken).toBe('third');
+	await expect(second(true)).rejects.toMatchObject({ code: 'reconnect' });
+	expect(calls.map(({ init }) => JSON.parse(init.body as string).refresh_token)).toEqual([
+		'first',
+		'second',
+		'third'
+	]);
+	saved = { ...saved, grant: 'connected-again' };
+	await expect(first()).rejects.toMatchObject({ code: 'reconnect' });
+	expect(calls).toHaveLength(3);
 });
 
 test('a URL without state is not a callback', async () => {
@@ -339,27 +417,6 @@ test('a network error is offline and another failure is failed, and the next cal
 	await expect(source()).rejects.toMatchObject({ code: 'failed' });
 	expect(await source()).toBe('t1');
 	expect(calls).toHaveLength(4);
-});
-
-test('revoke everywhere goes through the endpoint for Google, and an already revoked grant is fine', async () => {
-	const { transport, calls } = fakeTransport(
-		new Response('', { status: 200 }),
-		fail(400, { error: 'invalid_token', error_description: 'Token expired or revoked' })
-	);
-	await revokeEverywhere(google, CONFIG, transport);
-	await revokeEverywhere(google, CONFIG, transport);
-	expect(calls[0]!.url).toBe('https://token.test/revoke');
-	expect(JSON.parse(calls[0]!.init.body as string)).toEqual({ token: 'refresh' });
-});
-
-test('revoke on Dropbox revokes a fresh access token', async () => {
-	const { transport, calls } = fakeTransport(
-		ok({ access_token: 't1', expires_in: 14400 }),
-		new Response('null', { status: 200 })
-	);
-	await revokeEverywhere(dropbox, CONFIG, transport);
-	expect(calls[1]!.url).toBe('https://api.dropboxapi.com/2/auth/token/revoke');
-	expect(new Headers(calls[1]!.init.headers).get('authorization')).toBe('Bearer t1');
 });
 
 test('stripCallback removes only the sign-in parameters', () => {

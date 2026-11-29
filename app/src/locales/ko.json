@@ -3945,11 +3945,6 @@
 		"disconnect": "이 기기 연결 해제",
 		"disconnectHint": "이 기기는 클라우드 저장을 멈춰요. 클라우드 사본과 다른 기기에는 영향이 없어요.",
 		"manageApps": "연결된 앱 관리",
-		"everywhere": {
-			"action": "모든 기기에서 연결 해제",
-			"title": "모든 기기의 연결을 해제할까요?",
-			"body": "모든 기기에서 PixelDoll의 Google Drive 로그인이 해제돼요. 클라우드 사본은 남아 있고, 계속 저장하려면 각 기기에서 다시 연결해야 해요."
-		},
 		"delete": {
 			"action": "클라우드 사본 삭제",
 			"description": "클라우드의 PixelDoll 폴더를 영구히 삭제해요.",

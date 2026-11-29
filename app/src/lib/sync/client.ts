@@ -1,12 +1,6 @@
 // Cloud Save in a running app: the connection, one syncing tab per browser (Web Lock "pixeldoll-sync"), the triggers,
 // and the actions Settings offers. Loaded only by dynamic import (connection.ts decides when).
-import {
-	completeSignIn,
-	revokeEverywhere,
-	signInUrl,
-	stripCallback,
-	tokenSource
-} from './auth/auth.ts';
+import { completeSignIn, signInUrl, stripCallback, tokenSource } from './auth/auth.ts';
 import type { AuthKV, Credentials, SignInProvider } from './auth/auth.ts';
 import { Engine, type ConflictNote, type Status } from './core/engine.ts';
 import { IndexedSyncStore, MemoryStore } from './core/store.ts';
@@ -243,6 +237,10 @@ async function finishSignIn() {
 	try {
 		const signedIn = await completeSignIn(url, kv);
 		if (!signedIn) return;
+		if (signedIn.provider === 'github') {
+			await (await import('./github-connection.ts')).saveGitHubGrant(signedIn);
+			return;
+		}
 		await serial(() => store.put('kv', 'credentials', signedIn));
 		channel?.postMessage({ connected: true });
 	} catch (error) {
@@ -276,14 +274,6 @@ async function forget() {
 
 /** This device stops syncing; the cloud copy and other devices are untouched. */
 export const disconnect = () => serial(forget);
-
-/** Google only: ends the sign-in on every device (Google revokes the whole grant). */
-export const disconnectEverywhere = () =>
-	serial(async () => {
-		const saved = await credentials();
-		if (saved) await revokeEverywhere(saved);
-		await forget();
-	});
 
 /** Delete the whole cloud copy and disconnect. Local work stays. */
 export const deleteCloudCopy = () =>

@@ -11,6 +11,8 @@ let google: ReturnType<typeof vi.fn<typeof fetch>>;
 const env = () => ({
 	GOOGLE_CLIENT_ID: 'test-client-id',
 	GOOGLE_CLIENT_SECRET: SECRET,
+	GITHUB_CLIENT_ID: 'github-client-id',
+	GITHUB_CLIENT_SECRET: 'github-client-secret',
 	LIMITER: {
 		limit: async ({ key }: { key: string }) => {
 			limitKeys.push(key);
@@ -80,7 +82,7 @@ test('exchange forwards the code with the client secret and returns Google uncha
 	expect(limitKeys).toEqual(['203.0.113.7']);
 });
 
-test('refresh and revoke forward only their own fields', async () => {
+test('Google refresh forwards only its own fields', async () => {
 	await call('/refresh', { refresh_token: 'r1', extra: 'ignored' });
 	expect(sent(0)).toEqual({
 		url: 'https://oauth2.googleapis.com/token',
@@ -91,8 +93,38 @@ test('refresh and revoke forward only their own fields', async () => {
 			refresh_token: 'r1'
 		}
 	});
-	await call('/revoke', { token: 'r1' }, { origin: 'http://localhost:5199' });
-	expect(sent(1)).toEqual({ url: 'https://oauth2.googleapis.com/revoke', fields: { token: 'r1' } });
+});
+
+test('GitHub exchange and refresh add only the GitHub client credentials', async () => {
+	await call('/github/exchange', { ...exchange, client_secret: 'discard-me' });
+	expect(sent(0)).toEqual({
+		url: 'https://github.com/login/oauth/access_token',
+		fields: {
+			client_id: 'github-client-id',
+			client_secret: 'github-client-secret',
+			...exchange
+		}
+	});
+	expect(new Headers(google.mock.calls[0]![1]?.headers).get('accept')).toBe('application/json');
+	await call('/github/refresh', { refresh_token: 'github-refresh', code: 'discard-me' });
+	expect(sent(1)).toEqual({
+		url: 'https://github.com/login/oauth/access_token',
+		fields: {
+			client_id: 'github-client-id',
+			client_secret: 'github-client-secret',
+			grant_type: 'refresh_token',
+			refresh_token: 'github-refresh'
+		}
+	});
+});
+
+test('GitHub refuses an exchange to an unregistered redirect', async () => {
+	const response = await call('/github/exchange', {
+		...exchange,
+		redirect_uri: 'https://example.org/'
+	});
+	expect(response.status).toBe(400);
+	expect(google).not.toHaveBeenCalled();
 });
 
 test("Google's errors pass through with their status, and the secret is never echoed", async () => {
@@ -139,6 +171,8 @@ test.each([
 	['/token', 'POST', 404],
 	['/', 'POST', 404],
 	['/exchange/', 'POST', 404],
+	['/revoke', 'POST', 404],
+	['/github/revoke', 'POST', 404],
 	['/exchange', 'GET', 405],
 	['/refresh', 'PUT', 405]
 ])('%s with %s is refused (%i)', async (path, method, status) => {
@@ -154,7 +188,7 @@ test('bodies over 4 KB, non-JSON and missing fields are refused', async () => {
 	expect((await call('/refresh', 'not json')).status).toBe(400);
 	expect((await call('/refresh', {})).status).toBe(400);
 	expect((await call('/refresh', { refresh_token: 42 })).status).toBe(400);
-	expect((await call('/revoke', null)).status).toBe(400);
+	expect((await call('/github/refresh', null)).status).toBe(400);
 	expect((await call('/exchange', { ...exchange, code: '' })).status).toBe(400);
 	expect(google).not.toHaveBeenCalled();
 });

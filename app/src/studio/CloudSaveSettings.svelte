@@ -10,7 +10,6 @@
 		connect,
 		deleteCloudCopy,
 		disconnect,
-		disconnectEverywhere,
 		importFolder,
 		rebuild,
 		resolve,
@@ -80,7 +79,7 @@
 	let character = $state('');
 	let history = $state.raw<Version[]>([]);
 	let restoring = $state<Version>();
-	let confirming = $state<'everywhere' | 'delete'>();
+	let confirmingDelete = $state(false);
 	let picker = $state<HTMLInputElement>();
 	let openPicker = $state<HTMLButtonElement>();
 	const characters = $derived(store.projects.filter((entry) => !entry.demo && !entry.dev));
@@ -257,17 +256,10 @@
 		openPicker?.focus();
 	}
 
-	function confirmEverywhere() {
-		return run(async () => {
-			await disconnectEverywhere();
-			confirming = undefined;
-		});
-	}
-
 	function confirmDelete() {
 		return run(async () => {
 			await deleteCloudCopy();
-			confirming = undefined;
+			confirmingDelete = false;
 		});
 	}
 
@@ -449,29 +441,19 @@
 				<LogOut size={18} aria-hidden="true" />{t('cloudSave.disconnect')}
 			</SettingsItemButton>
 			<p class="bu-muted settings-description">{t('cloudSave.disconnectHint')}</p>
-			{#if provider === 'google'}
-				<SettingsItemButton
-					disabled={busy}
-					aria-haspopup="dialog"
-					onclick={() => (confirming = 'everywhere')}
-				>
-					<Unplug size={18} aria-hidden="true" />
-					{openerLabel(t('cloudSave.everywhere.action'))}
-					<SurfaceChevron />
-				</SettingsItemButton>
-			{:else}
-				<a
-					class="bu-action settings-link"
-					data-variant="outline"
-					href="https://www.dropbox.com/account/connected_apps"
-					target="_blank"
-					rel="noreferrer"
-				>
-					<Unplug size={18} aria-hidden="true" />
-					<span>{t('cloudSave.manageApps')}</span>
-					<ExternalLink size={16} aria-hidden="true" />
-				</a>
-			{/if}
+			<a
+				class="bu-action settings-link"
+				data-variant="outline"
+				href={provider === 'google'
+					? 'https://myaccount.google.com/connections'
+					: 'https://www.dropbox.com/account/connected_apps'}
+				target="_blank"
+				rel="noreferrer"
+			>
+				<Unplug size={18} aria-hidden="true" />
+				<span>{t('cloudSave.manageApps')}</span>
+				<ExternalLink size={16} aria-hidden="true" />
+			</a>
 		</section>
 		<hr class="bu-separator" />
 		<section class="cloud-task">
@@ -481,7 +463,7 @@
 				class="bu-btn delete-cloud"
 				data-variant="danger"
 				disabled={busy}
-				onclick={() => (confirming = 'delete')}
+				onclick={() => (confirmingDelete = true)}
 			>
 				<span class="row-name">{openerLabel(t('cloudSave.delete.action'))}</span>
 				<SurfaceChevron />
@@ -510,26 +492,14 @@
 	</ConfirmDialog>
 {/if}
 
-{#if confirming === 'everywhere'}
-	<ConfirmDialog
-		title={t('cloudSave.everywhere.title')}
-		action={t('cloudSave.everywhere.action')}
-		busyAction={t('common.preparing')}
-		{busy}
-		{problem}
-		oncancel={() => (confirming = undefined)}
-		onconfirm={() => void confirmEverywhere()}
-	>
-		<p>{t('cloudSave.everywhere.body')}</p>
-	</ConfirmDialog>
-{:else if confirming === 'delete'}
+{#if confirmingDelete}
 	<ConfirmDialog
 		title={t('cloudSave.delete.title')}
 		action={t('cloudSave.delete.action')}
 		busyAction={t('common.deleting')}
 		{busy}
 		{problem}
-		oncancel={() => (confirming = undefined)}
+		oncancel={() => (confirmingDelete = false)}
 		onconfirm={() => void confirmDelete()}
 	>
 		<p>{t('cloudSave.delete.body')}</p>

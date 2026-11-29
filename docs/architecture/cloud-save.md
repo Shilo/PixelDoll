@@ -15,8 +15,8 @@ Decisions: [docs/handoff/cloud-save/decisions.md](../handoff/cloud-save/decision
 | `app/src/lib/sync/core/store.ts`  | IndexedDB `pixeldoll-sync` (`kv`, `revs`, `objects`)                                                                                                                                                      |
 | `app/src/lib/sync/pixeldoll.ts`   | The only PixelDoll-specific file: which records sync, stripped fields, artwork refs and pixel-hash verification, writes through `editIdleCharacter`, manifest checks, merge policy                        |
 | `app/src/lib/sync/providers/`     | `list/get/put/del/destroy` over Google Drive (`drive.file`, `PixelDoll` folder found by `appProperties`) and Dropbox (app folder); shared retry rules in `http.ts`; `sim.ts` for tests and folder imports |
-| `app/src/lib/sync/auth/`          | Full-page redirect with PKCE; Google exchange, refresh and revoke through the token endpoint; Dropbox offline refresh tokens                                                                              |
-| `services/sync-token/`            | The D34 Cloudflare Worker: POST `/exchange`, `/refresh`, `/revoke`; origin allow-list; rate limited; no storage or logs                                                                                   |
+| `app/src/lib/sync/auth/`          | Full-page redirect with PKCE; Google exchange and refresh through the token endpoint; Dropbox offline refresh tokens                                                                                      |
+| `services/sync-token/`            | The D34 Cloudflare Worker: POST `/exchange`, `/refresh`, `/github/exchange`, `/github/refresh`. Origin allow-list, rate limiting and no storage or logs                                                   |
 
 `app/src/lib/sync/` imports nothing from `studio/` or the locales. The Studio sets `studioHooks` (connection.ts) so a
 remote change never overwrites a character open with unsaved edits, and reloads it after a write.

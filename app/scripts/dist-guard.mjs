@@ -32,7 +32,14 @@ const MARKERS = [
 	'#/dev',
 	'Verifying the PixelDoll update'
 ];
-const SYNC_CODE = ['pixeldoll-sync/1', 'googleapis.com', 'dropboxapi.com', 'code_challenge'];
+const SYNC_CODE = [
+	'pixeldoll-sync/1',
+	'googleapis.com',
+	'dropboxapi.com',
+	'code_challenge',
+	'github.com/login/oauth',
+	'/github/refresh'
+];
 const DEV_UI = ['data-local-developer-rigs', '8-dir held dress: every direction dressed once'];
 const bad = [];
 let startupPolicies = 0;

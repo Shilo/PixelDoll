@@ -3945,11 +3945,6 @@
 		"disconnect": "断开此设备",
 		"disconnectHint": "此设备将停止保存到云端。你的云端副本和其他设备不受影响。",
 		"manageApps": "管理已连接的应用",
-		"everywhere": {
-			"action": "在所有设备上断开",
-			"title": "要断开所有设备吗？",
-			"body": "这会在所有设备上让 PixelDoll 退出 Google Drive。云端副本会保留，每台设备都需要重新连接才能继续保存。"
-		},
 		"delete": {
 			"action": "删除云端副本",
 			"description": "永久删除你云端中的 PixelDoll 文件夹。",

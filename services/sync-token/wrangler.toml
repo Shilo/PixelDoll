@@ -1,5 +1,5 @@
-# PixelDoll's stateless Google OAuth token endpoint (PLAN.md D34). See README.md for the deploy steps.
-# The client secret is never in this file: set it with `npx wrangler@4 secret put GOOGLE_CLIENT_SECRET`.
+# PixelDoll's stateless OAuth token endpoint (PLAN.md D34). See README.md for the deploy steps.
+# Add GOOGLE_CLIENT_SECRET and GITHUB_CLIENT_SECRET through Wrangler secrets.
 name = "pixeldoll-sync-token"
 main = "worker.ts"
 compatibility_date = "2026-11-01"
@@ -10,8 +10,9 @@ workers_dev = true
 enabled = false
 
 [vars]
-# Public by design (it appears in every Google sign-in URL); the owner fills it in.
+# The owner fills in the public client IDs.
 GOOGLE_CLIENT_ID = ""
+GITHUB_CLIENT_ID = ""
 
 # Per-IP limit (WAF rate-limit rules need a Cloudflare zone, which workers.dev does not have).
 [[ratelimits]]

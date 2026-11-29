@@ -3945,11 +3945,6 @@
 		"disconnect": "Putuskan perangkat ini",
 		"disconnectHint": "Perangkat ini berhenti menyimpan ke cloud. Salinan cloud Anda dan perangkat lain tidak terpengaruh.",
 		"manageApps": "Kelola aplikasi terhubung",
-		"everywhere": {
-			"action": "Putuskan di semua perangkat",
-			"title": "Putuskan semua perangkat?",
-			"body": "Ini mengeluarkan PixelDoll dari Google Drive di semua perangkat. Salinan cloud Anda tetap ada, dan setiap perangkat harus terhubung lagi agar tetap bisa menyimpan."
-		},
 		"delete": {
 			"action": "Hapus salinan cloud",
 			"description": "Menghapus permanen folder PixelDoll di cloud Anda.",

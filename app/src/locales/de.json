@@ -4052,11 +4052,6 @@
 		"disconnect": "Dieses Gerät trennen",
 		"disconnectHint": "Dieses Gerät speichert nicht mehr in der Cloud. Deine Cloud-Kopie und andere Geräte bleiben unverändert.",
 		"manageApps": "Verbundene Apps verwalten",
-		"everywhere": {
-			"action": "Überall trennen",
-			"title": "Alle Geräte trennen?",
-			"body": "Damit wird PixelDoll auf allen Geräten von Google Drive abgemeldet. Deine Cloud-Kopie bleibt erhalten, und jedes Gerät muss sich erneut verbinden, um weiter zu speichern."
-		},
 		"delete": {
 			"action": "Cloud-Kopie löschen",
 			"description": "Löscht den PixelDoll-Ordner in deiner Cloud dauerhaft.",

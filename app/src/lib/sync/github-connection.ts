@@ -1,0 +1,54 @@
+import {
+	githubTokenSource,
+	signInUrl,
+	type GitHubCredentials,
+	type GitHubGrantStore
+} from './auth/auth.ts';
+import { SYNC_CONFIG } from './config.ts';
+import { IndexedSyncStore } from './core/store.ts';
+import { SyncError } from './providers/types.ts';
+
+const store = new IndexedSyncStore();
+const key = 'github-grant';
+const auth = {
+	set: (key: string, value: unknown) => store.put('kv', `auth:${key}`, value),
+	take: <T>(key: string) => store.take<T>('kv', `auth:${key}`)
+};
+
+const lock = <T>(work: () => Promise<T>): Promise<T> => {
+	if (!navigator.locks)
+		throw new SyncError('failed', 'This browser cannot safely share a GitHub sign-in across tabs.');
+	return navigator.locks.request('pixeldoll-github-grant', work) as Promise<T>;
+};
+
+const grants: GitHubGrantStore = {
+	read: () => store.get('kv', key),
+	write: (grant) => store.put('kv', key, grant),
+	lock
+};
+
+export async function connectGitHub() {
+	location.assign(await signInUrl('github', auth));
+}
+
+export function saveGitHubGrant(grant: GitHubCredentials) {
+	return lock(() => grants.write(grant));
+}
+
+export function disconnectGitHub() {
+	return lock(() => store.del('kv', key));
+}
+
+export const githubInstallUrl = () =>
+	`https://github.com/apps/${encodeURIComponent(SYNC_CONFIG.githubAppSlug)}/installations/new`;
+
+let current: { grant: string; token: ReturnType<typeof githubTokenSource> } | undefined;
+
+/** Read the shared sign-in without exposing its token to the Studio. */
+export async function githubSession() {
+	const saved = await grants.read();
+	if (!saved) return undefined;
+	if (current?.grant !== saved.grant)
+		current = { grant: saved.grant, token: githubTokenSource(saved.grant, grants) };
+	return { accountId: saved.accountId, login: saved.login, token: current.token };
+}

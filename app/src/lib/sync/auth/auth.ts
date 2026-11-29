@@ -1,5 +1,5 @@
-// Sign-in for both cloud providers: a full-page redirect with PKCE, the code exchange, access-token refresh and revoke.
-// Google gives browser apps no refresh token, so its exchange, refresh and revoke go through the D34 token endpoint,
+// Sign-in for both cloud providers: a full-page redirect with PKCE, the code exchange and access-token refresh.
+// Google gives browser apps no refresh token, so its exchange and refresh go through the D34 token endpoint,
 // which holds the client secret. Dropbox issues refresh tokens to PKCE clients directly. Refresh tokens are returned to
 // the caller to store; access tokens stay in memory.
 import { SYNC_CONFIG, redirectUri } from '../config.ts';
@@ -15,6 +15,7 @@ export interface AuthKV {
 }
 
 export type SignInProvider = Exclude<ProviderKind, 'sim'>;
+export type OAuthProvider = SignInProvider | 'github';
 
 export interface Credentials {
 	provider: SignInProvider;
@@ -23,6 +24,15 @@ export interface Credentials {
 	accountId: string;
 	/** Shown next to the connection; never verified. */
 	email?: string;
+}
+
+export interface GitHubCredentials {
+	provider: 'github';
+	accountId: string;
+	login: string;
+	refreshToken: string;
+	/** Identifies this authorization even when the same user signs in again. */
+	grant: string;
 }
 
 type SyncConfig = typeof SYNC_CONFIG;
@@ -36,24 +46,28 @@ export const NO_DRIVE_ACCESS = 'no-drive-access';
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const DROPBOX_TOKEN = 'https://api.dropboxapi.com/oauth2/token';
 const DROPBOX_API = 'https://api.dropboxapi.com/2';
+const GITHUB_API = 'https://api.github.com';
 const PENDING_LIFE_MS = 10 * 60_000;
 /** Refresh this long before an access token expires, so a request never starts with one about to lapse. */
 const EXPIRY_MARGIN_MS = 60_000;
 
 interface Pending {
-	provider: SignInProvider;
+	provider: OAuthProvider;
 	verifier: string;
 	created: number;
 }
 
-function requireConfig(provider: SignInProvider, config: SyncConfig) {
+function requireConfig(provider: OAuthProvider, config: SyncConfig) {
 	const ready =
-		provider === 'google' ? config.googleClientId && config.tokenEndpoint : config.dropboxAppKey;
+		provider === 'dropbox'
+			? config.dropboxAppKey
+			: config.tokenEndpoint &&
+				(provider === 'google' ? config.googleClientId : config.githubClientId);
 	if (!ready) throw new SyncError('failed', NOT_CONFIGURED);
 }
 
 export async function signInUrl(
-	provider: SignInProvider,
+	provider: OAuthProvider,
 	kv: AuthKV,
 	config: SyncConfig = SYNC_CONFIG,
 	redirect: string = redirectUri()
@@ -81,6 +95,14 @@ export async function signInUrl(
 		});
 		return `https://accounts.google.com/o/oauth2/v2/auth?${params}`;
 	}
+	if (provider === 'github') {
+		const params = new URLSearchParams({
+			...common,
+			client_id: config.githubClientId,
+			scope: 'offline_access'
+		});
+		return `https://github.com/login/oauth/authorize?${params}`;
+	}
 	// No scope parameter: the Dropbox app's configured permissions (App folder) apply.
 	const params = new URLSearchParams({
 		...common,
@@ -97,7 +119,7 @@ export async function completeSignIn(
 	config: SyncConfig = SYNC_CONFIG,
 	transport: Transport = browserTransport,
 	redirect: string = redirectUri()
-): Promise<Credentials | undefined> {
+): Promise<Credentials | GitHubCredentials | undefined> {
 	const state = url.searchParams.get('state');
 	if (!state) return undefined;
 	const pending = await kv.take<Pending>(`pending:${state}`);
@@ -128,6 +150,30 @@ export async function completeSignIn(
 			refreshToken: requireString(tokens.refresh_token, 'refresh token'),
 			accountId: requireString(claims?.sub, 'account ID'),
 			email: typeof claims?.email === 'string' ? claims.email : undefined
+		};
+	}
+	if (pending.provider === 'github') {
+		const tokens = await call(
+			`${config.tokenEndpoint}/github/exchange`,
+			json({ code, code_verifier: pending.verifier, redirect_uri: redirect }),
+			transport
+		);
+		const account = await call(
+			`${GITHUB_API}/user`,
+			{
+				headers: { authorization: `Bearer ${requireString(tokens.access_token, 'access token')}` }
+			},
+			transport
+		);
+		const id = account.id;
+		if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1)
+			throw new SyncError('failed', 'GitHub returned no account ID.');
+		return {
+			provider: 'github',
+			accountId: String(id),
+			login: requireString(account.login, 'account name'),
+			refreshToken: requireString(tokens.refresh_token, 'refresh token'),
+			grant: randomToken()
 		};
 	}
 	const tokens = await call(
@@ -163,73 +209,85 @@ export function tokenSource(
 	config: SyncConfig = SYNC_CONFIG,
 	transport: Transport = browserTransport
 ): TokenSource {
-	let current: { token: string; expires: number } | undefined;
-	let inFlight: Promise<string> | undefined;
-
-	async function renew() {
+	return accessTokens(async () => {
 		requireConfig(credentials.provider, config);
-		const tokens =
-			credentials.provider === 'google'
-				? await call(
-						`${config.tokenEndpoint}/refresh`,
-						json({ refresh_token: credentials.refreshToken }),
-						transport
-					)
-				: await call(
-						DROPBOX_TOKEN,
-						form({
-							grant_type: 'refresh_token',
-							refresh_token: credentials.refreshToken,
-							client_id: config.dropboxAppKey
-						}),
-						transport
-					);
-		const token = requireString(tokens.access_token, 'access token');
-		const seconds = Number(tokens.expires_in);
-		if (!Number.isFinite(seconds))
-			throw new SyncError('failed', 'The sign-in service returned no token lifetime.');
-		current = { token, expires: Date.now() + seconds * 1000 };
-		return token;
-	}
+		return credentials.provider === 'google'
+			? await call(
+					`${config.tokenEndpoint}/refresh`,
+					json({ refresh_token: credentials.refreshToken }),
+					transport
+				)
+			: await call(
+					DROPBOX_TOKEN,
+					form({
+						grant_type: 'refresh_token',
+						refresh_token: credentials.refreshToken,
+						client_id: config.dropboxAppKey
+					}),
+					transport
+				);
+	});
+}
+
+function access(tokens: Record<string, unknown>) {
+	const token = requireString(tokens.access_token, 'access token');
+	const seconds = Number(tokens.expires_in);
+	if (!Number.isFinite(seconds) || seconds <= 0)
+		throw new SyncError('failed', 'The sign-in service returned no token lifetime.');
+	return { token, expires: Date.now() + seconds * 1000 };
+}
+
+function accessTokens(renew: () => Promise<Record<string, unknown>>): TokenSource {
+	let current: ReturnType<typeof access> | undefined;
+	let inFlight: Promise<string> | undefined;
 
 	return (refresh = false) => {
 		if (inFlight) return inFlight;
 		if (!refresh && current && Date.now() < current.expires - EXPIRY_MARGIN_MS)
 			return Promise.resolve(current.token);
 		current = undefined;
-		inFlight = renew().finally(() => (inFlight = undefined));
+		inFlight = renew()
+			.then((tokens) => (current = access(tokens)).token)
+			.finally(() => (inFlight = undefined));
 		return inFlight;
 	};
 }
 
-/** Ends the connection with the provider. Google revokes the whole grant, so every device signs out. */
-export async function revokeEverywhere(
-	credentials: Credentials,
+export interface GitHubGrantStore {
+	read(): Promise<GitHubCredentials | undefined>;
+	write(credentials: GitHubCredentials): Promise<void>;
+	lock<T>(work: () => Promise<T>): Promise<T>;
+}
+
+/** GitHub rotates the refresh token on every exchange. Read and persist under the same cross-tab lock. */
+export function githubTokenSource(
+	grant: string,
+	store: GitHubGrantStore,
 	config: SyncConfig = SYNC_CONFIG,
 	transport: Transport = browserTransport
-): Promise<void> {
-	requireConfig(credentials.provider, config);
-	if (credentials.provider === 'google') {
-		try {
-			await call(
-				`${config.tokenEndpoint}/revoke`,
-				json({ token: credentials.refreshToken }),
+): TokenSource {
+	const source = accessTokens(() =>
+		store.lock(async () => {
+			requireConfig('github', config);
+			const current = await store.read();
+			if (current?.grant !== grant) throw new SyncError('reconnect', 'Connect GitHub again.');
+			const tokens = await call(
+				`${config.tokenEndpoint}/github/refresh`,
+				json({ refresh_token: current.refreshToken }),
 				transport
 			);
-		} catch (error) {
-			// Google answers invalid_token for a grant that is already gone, which is the outcome asked for.
-			if (!(error instanceof SyncError && error.message.includes('invalid_token'))) throw error;
-		}
-		return;
-	}
-	// Dropbox revokes only the token it is given, which ends this device's grant alone. The UI links to Dropbox's
-	// connected apps page for the other devices.
-	const token = await tokenSource(credentials, config, transport)();
-	await call(
-		`${DROPBOX_API}/auth/token/revoke`,
-		{ method: 'POST', headers: { authorization: `Bearer ${token}` } },
-		transport
+			await store.write({
+				...current,
+				refreshToken: requireString(tokens.refresh_token, 'refresh token')
+			});
+			return tokens;
+		})
 	);
+	return async (refresh = false) => {
+		if ((await store.read())?.grant !== grant)
+			throw new SyncError('reconnect', 'Connect GitHub again.');
+		return source(refresh);
+	};
 }
 
 const CALLBACK_PARAMS = [
@@ -277,9 +335,10 @@ async function call(
 	}
 	const text = await response.text();
 	const body = parseObject(text);
-	if (response.ok) {
-		// Dropbox answers `null` and Google's revoke an empty body for calls with no result.
-		if (body || ['', 'null'].includes(text.trim())) return body ?? {};
+	if (body?.error === 'bad_refresh_token')
+		throw new SyncError('reconnect', 'The GitHub sign-in has ended. Connect GitHub again.');
+	if (response.ok && !body?.error) {
+		if (body) return body;
 		throw new SyncError(
 			'failed',
 			`The sign-in service returned an unreadable answer (${response.status}).`

@@ -4052,11 +4052,6 @@
 		"disconnect": "Déconnecter cet appareil",
 		"disconnectHint": "Cet appareil n’enregistre plus dans le cloud. Votre copie cloud et vos autres appareils ne sont pas touchés.",
 		"manageApps": "Gérer les applis connectées",
-		"everywhere": {
-			"action": "Déconnecter partout",
-			"title": "Déconnecter tous les appareils ?",
-			"body": "PixelDoll sera déconnecté de Google Drive sur tous les appareils. Votre copie cloud est conservée, et chaque appareil devra se reconnecter pour continuer à enregistrer."
-		},
 		"delete": {
 			"action": "Supprimer la copie cloud",
 			"description": "Supprime définitivement le dossier PixelDoll de votre cloud.",

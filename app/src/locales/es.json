@@ -4052,11 +4052,6 @@
 		"disconnect": "Desconectar este dispositivo",
 		"disconnectHint": "Este dispositivo deja de guardar en la nube. Tu copia en la nube y los demás dispositivos no se ven afectados.",
 		"manageApps": "Administrar apps conectadas",
-		"everywhere": {
-			"action": "Desconectar en todas partes",
-			"title": "¿Desconectar todos los dispositivos?",
-			"body": "Esto cierra la sesión de PixelDoll en Google Drive en todos los dispositivos. Tu copia en la nube se conserva y cada dispositivo deberá volver a conectarse para seguir guardando."
-		},
 		"delete": {
 			"action": "Eliminar copia en la nube",
 			"description": "Elimina para siempre la carpeta de PixelDoll de tu nube.",

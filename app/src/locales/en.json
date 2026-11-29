@@ -4052,11 +4052,6 @@
 		"disconnect": "Disconnect this device",
 		"disconnectHint": "This device stops saving to the cloud. Your cloud copy and other devices are not affected.",
 		"manageApps": "Manage connected apps",
-		"everywhere": {
-			"action": "Disconnect everywhere",
-			"title": "Disconnect every device?",
-			"body": "This signs PixelDoll out of Google Drive on every device. Your cloud copy stays, and each device must connect again to keep saving."
-		},
 		"delete": {
 			"action": "Delete cloud copy",
 			"description": "Permanently deletes the PixelDoll folder in your cloud.",

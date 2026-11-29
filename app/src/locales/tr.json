@@ -4052,11 +4052,6 @@
 		"disconnect": "Bu cihazın bağlantısını kes",
 		"disconnectHint": "Bu cihaz buluta kaydetmeyi bırakır. Bulut kopyanız ve diğer cihazlar etkilenmez.",
 		"manageApps": "Bağlı uygulamaları yönet",
-		"everywhere": {
-			"action": "Her yerde bağlantıyı kes",
-			"title": "Tüm cihazların bağlantısı kesilsin mi?",
-			"body": "Bu, PixelDoll’un tüm cihazlarda Google Drive oturumunu kapatır. Bulut kopyanız kalır; her cihazın kaydetmeye devam etmek için yeniden bağlanması gerekir."
-		},
 		"delete": {
 			"action": "Bulut kopyasını sil",
 			"description": "Bulutunuzdaki PixelDoll klasörünü kalıcı olarak siler.",

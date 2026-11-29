@@ -6,7 +6,10 @@ export const SYNC_CONFIG = {
 	googleClientId: '',
 	/** Dropbox app "PixelDoll" (Scoped access, App folder), App key. */
 	dropboxAppKey: '',
-	/** The D34 token endpoint: POST /exchange, /refresh and /revoke. */
+	/** GitHub App client ID and installation page slug. */
+	githubClientId: '',
+	githubAppSlug: 'pixeldoll-cloud-sync-by-shilo',
+	/** The D34 token endpoint: POST /exchange and /refresh. */
 	tokenEndpoint: ''
 };
 

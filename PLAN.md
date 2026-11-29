@@ -216,7 +216,7 @@ body/gear safety contracts and reviewer agreement are linked from the plan; exis
   and Settings > Appearance) resets them in place ([record](docs/design/onboarding.md)).
 - D34 (2026-11-22, user): narrows D1's "no backend" for cloud sync. Google gives browser-only apps 1-hour tokens and
   no refresh token, so Drive sync may use one stateless OAuth token endpoint (a free-tier serverless function). It
-  holds the Google client secret and only exchanges codes and refreshes tokens. It stores and logs nothing (it sees
+  holds the Google and GitHub App client secrets and only exchanges codes and refreshes tokens. It stores and logs nothing (it sees
   refresh tokens only in transit); refresh tokens persist on the device only, and files go browser to provider
   directly. Everything else stays client-side. When it ships, update the "no backend" statements in PRODUCT.md,
   README.md and docs/architecture.md. Rationale and limits: docs/research/2026-11-22-storage-sync/README.md.
