@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { GitHubApi, type GitHubRepository } from '../../../src/lib/sync/providers/github-api.ts';
 import { GitHubProvider } from '../../../src/lib/sync/providers/github.ts';
 import { GitHubFake, githubThrottle } from './fakes/github-fake.ts';
@@ -132,6 +132,108 @@ describe('GitHub API', () => {
 		expect(
 			fake.requests.filter((r) => r.method === 'POST' && r.path.endsWith('/git/blobs'))
 		).toHaveLength(1);
+	});
+
+	it('resumes a throttled first team publish after confirming more than 256 blobs', async () => {
+		const { fake, repo, api, head, read } = fixture();
+		const initial = await head();
+		const changes = Array.from({ length: 260 }, (_, index) => ({
+			path: `pixeldoll-sync/art/${index}.bin`,
+			bytes: text(`art ${index}`)
+		}));
+		const publish = () => api.commitPaths(target, branch, 'Publish team library', changes, initial);
+		const accepted = new Set<string>();
+		let quota = 257;
+		let throttleTree = false;
+		let now = 1_800_000_000_000;
+		const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+		fake.beforeRequest = ({ method, path, body }) => {
+			if (method !== 'POST') return;
+			if (throttleTree && path.endsWith('/git/trees'))
+				return githubThrottle({ reset: now / 1000 + 120 });
+			if (!path.endsWith('/git/blobs')) return;
+			if (quota === 0) return githubThrottle({ reset: now / 1000 + 120 });
+			quota--;
+			accepted.add((body as { content: string }).content);
+		};
+		try {
+			await expect(publish()).rejects.toMatchObject({ code: 'offline' });
+			expect(accepted.size).toBe(257);
+			expect(repo.branches.get(branch)?.sha).toBe(initial.sha);
+			expect(fake.requests.filter(({ path }) => path === '/graphql')).toHaveLength(0);
+
+			now += 120_000;
+			quota = 257;
+			throttleTree = true;
+			await expect(publish()).rejects.toMatchObject({ code: 'offline' });
+			expect(quota).toBe(254);
+			expect(repo.branches.get(branch)?.sha).toBe(initial.sha);
+			expect(fake.requests.filter(({ path }) => path === '/graphql')).toHaveLength(0);
+
+			now += 120_000;
+			throttleTree = false;
+			await expect(publish()).resolves.toMatchObject({ kind: 'committed' });
+			await expect(publish()).resolves.toMatchObject({ kind: 'unchanged' });
+			expect(quota).toBe(254);
+			expect(accepted.size).toBe(260);
+			expect(fake.requests.filter(({ path }) => path === '/graphql')).toHaveLength(1);
+			expect(
+				fake.requests.filter(({ method, path }) => method === 'GET' && path.includes('/git/blobs/'))
+			).toHaveLength(0);
+			expect(await read(changes[0].path)).toBe('art 0');
+			expect(await read(changes[259].path)).toBe('art 259');
+		} finally {
+			clock.mockRestore();
+		}
+	});
+
+	it('reuploads a confirmed blob rejected by tree creation on the next publish', async () => {
+		const { fake, repo, api, head, read } = fixture();
+		const initial = await head();
+		const path = 'pixeldoll-sync/art/body.png';
+		const bytes = text('body');
+		const publish = () =>
+			api.commitPaths(target, branch, 'Publish team library', [{ path, bytes }], initial);
+		fake.beforeRequest = ({ method, path, body }) => {
+			if (method !== 'POST' || !path.endsWith('/git/trees')) return;
+			const { tree } = body as { tree: { sha: string }[] };
+			expect(repo.blobs.delete(tree[0].sha)).toBe(true);
+			fake.beforeRequest = undefined;
+		};
+
+		await expect(publish()).rejects.toThrow('Unknown tree entry SHA');
+		expect(repo.branches.get(branch)?.sha).toBe(initial.sha);
+		expect(fake.requests.filter(({ path }) => path === '/graphql')).toHaveLength(0);
+
+		await expect(publish()).resolves.toMatchObject({ kind: 'committed' });
+		expect(await read(path)).toBe('body');
+		expect(
+			fake.requests.filter(({ method, path }) => method === 'POST' && path.endsWith('/git/blobs'))
+		).toHaveLength(2);
+		expect(fake.requests.filter(({ path }) => path === '/graphql')).toHaveLength(1);
+	});
+
+	it('uploads fresh blobs to a replacement repository at the same owner and name', async () => {
+		const { fake, api, exportHero, read } = fixture();
+		await expect(exportHero()).resolves.toMatchObject({ kind: 'committed' });
+
+		const replacement = { ...target, id: target.id + 1 };
+		fake.addRepo({ ...replacement, defaultBranch: branch });
+		await expect(
+			api.exportSubtree({
+				repo: { owner: replacement.owner, name: replacement.name },
+				branch,
+				folder: 'art/hero',
+				entries: [file('sprites/body.png', 'body'), file('manifest.json', '{}')],
+				message: 'Export hero',
+				mode: 'direct',
+				expectedRepository: await api.getRepository(replacement)
+			})
+		).resolves.toMatchObject({ kind: 'committed' });
+		expect(await read('art/hero/sprites/body.png')).toBe('body');
+		expect(
+			fake.requests.filter(({ method, path }) => method === 'POST' && path.endsWith('/git/blobs'))
+		).toHaveLength(4);
 	});
 
 	it('replaces a nested export folder, preserving siblings and skipping identical commits', async () => {

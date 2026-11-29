@@ -11,6 +11,7 @@ const MAX_EXPORT_FILE_BYTES = 50 * 1024 * 1024;
 export interface GitHubRepositoryRef {
 	owner: string;
 	name: string;
+	id?: number;
 }
 
 export interface GitHubRepository extends GitHubRepositoryRef {
@@ -198,6 +199,11 @@ export class GitHubApi {
 	private rateLimitedUntil = 0;
 	private trees = new Map<string, readonly GitHubTreeEntry[]>();
 	private blobs = new Map<string, Promise<string>>();
+	private blobBatch?: {
+		repositoryId: number;
+		destination: string;
+		confirmedByPath: Map<string, string>;
+	};
 
 	constructor(
 		private readonly token: TokenSource,
@@ -471,9 +477,13 @@ export class GitHubApi {
 	async putBlob(repo: GitHubRepositoryRef, bytes: Uint8Array): Promise<string> {
 		const snapshot = new Uint8Array(bytes);
 		const sha = await blobSha(snapshot);
+		return this.uploadBlob(repo, snapshot, sha);
+	}
+
+	private async uploadBlob(repo: GitHubRepositoryRef, snapshot: Uint8Array, sha: string) {
 		const path = repoPath(repo) + '/git/blobs';
-		const key = path + '/' + sha;
-		const cached = this.blobs.get(key);
+		const key = repo.id === undefined ? undefined : repo.id + '/' + sha;
+		const cached = key === undefined ? undefined : this.blobs.get(key);
 		if (cached) return cached;
 		const upload = this.json<{ sha: string }>(path, 'Create GitHub blob', {
 			method: 'POST',
@@ -483,13 +493,44 @@ export class GitHubApi {
 				throw new SyncError('failed', 'GitHub returned an unexpected blob SHA.');
 			return result.sha;
 		});
-		remember(this.blobs, key, upload);
+		if (key !== undefined) remember(this.blobs, key, upload);
 		try {
 			return await upload;
 		} catch (error) {
-			if (this.blobs.get(key) === upload) this.blobs.delete(key);
+			if (key !== undefined && this.blobs.get(key) === upload) this.blobs.delete(key);
 			throw error;
 		}
+	}
+
+	private startBlobBatch(
+		repo: GitHubRepositoryRef,
+		branch: string,
+		paths: readonly string[],
+		folder?: string
+	) {
+		const destination = JSON.stringify([branch, folder]);
+		const previous = this.blobBatch;
+		const confirmedByPath = new Map<string, string>();
+		if (previous?.destination === destination && previous.repositoryId === repo.id) {
+			for (const path of paths) {
+				const sha = previous.confirmedByPath.get(path);
+				if (sha !== undefined) confirmedByPath.set(path, sha);
+			}
+		}
+		// Retain one SHA per batch path so retries can outlast the general blob cache.
+		// This state lives only in this API instance. GitHub does not document that a GET
+		// by SHA can recover unreachable blobs after a reload or from another device.
+		if (repo.id !== undefined)
+			this.blobBatch = { repositoryId: repo.id, destination, confirmedByPath };
+		const confirmed = new Set(confirmedByPath.values());
+		return async (path: string, bytes: Uint8Array, existingSha?: string) => {
+			const snapshot = new Uint8Array(bytes);
+			const sha = await blobSha(snapshot);
+			if (sha !== existingSha && !confirmed.has(sha)) await this.uploadBlob(repo, snapshot, sha);
+			confirmed.add(sha);
+			confirmedByPath.set(path, sha);
+			return sha;
+		};
 	}
 
 	async createTree(
@@ -497,14 +538,27 @@ export class GitHubApi {
 		tree: readonly GitHubTreeChange[],
 		baseTree?: string
 	): Promise<string> {
-		const result = await this.json<{ sha: string }>(
-			repoPath(repo) + '/git/trees',
-			'Create GitHub tree',
-			{
-				method: 'POST',
-				body: JSON.stringify({ tree, base_tree: baseTree })
+		const response = await this.request(repoPath(repo) + '/git/trees', {
+			method: 'POST',
+			body: JSON.stringify({ tree, base_tree: baseTree })
+		});
+		if (response.status === 422 && repo.id !== undefined) {
+			// A validation error can mean an uploaded but unreferenced blob is gone.
+			// Invalidate the submitted blob references so the next publish can upload them again.
+			const rejected = new Set<string>();
+			for (const entry of tree) {
+				if (entry.type !== 'blob' || !('sha' in entry) || entry.sha === null) continue;
+				rejected.add(entry.sha);
+				this.blobs.delete(repo.id + '/' + entry.sha);
 			}
-		);
+			const batch = this.blobBatch;
+			if (batch?.repositoryId === repo.id) {
+				for (const [path, sha] of batch.confirmedByPath) {
+					if (rejected.has(sha)) batch.confirmedByPath.delete(path);
+				}
+			}
+		}
+		const result: { sha: string } = await (await expectOk(response, 'Create GitHub tree')).json();
 		return result.sha;
 	}
 
@@ -684,7 +738,9 @@ export class GitHubApi {
 	): Promise<GitHubWriteResult> {
 		if (expectedHead && expectedHead.name !== branch)
 			throw new SyncError('failed', 'The selected GitHub branch changed.');
-		checkWritePaths(changes.map(({ path }) => path));
+		const paths = changes.map(({ path }) => path);
+		checkWritePaths(paths);
+		const put = this.startBlobBatch(repo, branch, paths);
 		const originals = new Map<string, GitHubTreeEntry | null>();
 		const result = await this.write(
 			repo,
@@ -707,7 +763,7 @@ export class GitHubApi {
 								? await this.findPath(repo, expectedHead.treeSha, path, true)
 								: entry
 						);
-					const sha = bytes === null ? null : await this.putBlob(repo, bytes);
+					const sha = bytes === null ? null : await put(path, bytes, entry?.sha);
 					if ((entry?.sha ?? null) === sha) continue;
 					if (!sameEntry(originals.get(path) ?? null, entry)) return { conflict: path };
 					edits.push({ path, mode: entry?.mode ?? '100644', type: 'blob', sha });
@@ -734,7 +790,7 @@ export class GitHubApi {
 		onFile?: (completed: number) => void;
 	}): Promise<GitHubExportResult> {
 		const {
-			repo,
+			repo: target,
 			branch,
 			folder,
 			message,
@@ -744,11 +800,13 @@ export class GitHubApi {
 			expectedRepository,
 			onFile
 		} = options;
+		const repo = expectedRepository ? { ...target, id: expectedRepository.id } : target;
 		checkWritePaths([folder]);
 		const folders = pathParts(folder);
 		if (folders[0]?.toLowerCase() === 'pixeldoll-sync')
 			throw new SyncError('failed', 'Choose a folder outside the reserved team library.');
-		checkWritePaths(entries.map(({ name }) => name));
+		const paths = entries.map(({ name }) => name);
+		checkWritePaths(paths);
 		if (!entries.length || entries.some(({ data }) => data.byteLength > MAX_EXPORT_FILE_BYTES))
 			throw new SyncError(
 				'failed',
@@ -759,6 +817,7 @@ export class GitHubApi {
 		if (mode === 'pull-request' && expectedRepository?.canOpenPullRequest === false)
 			throw new SyncError('failed', 'The PixelDoll GitHub App needs Pull requests write access.');
 
+		const put = this.startBlobBatch(repo, branch, paths, folder);
 		const checkRepository =
 			expectedRepository &&
 			(async () => {
@@ -809,7 +868,7 @@ export class GitHubApi {
 							path: name,
 							type: 'blob',
 							mode: '100644',
-							sha: await this.putBlob(repo, data)
+							sha: await put(name, data)
 						});
 						onFile?.(files.length);
 					}
