@@ -394,6 +394,12 @@ Function PageLeaveReinstall
 
     ${IfThen} ${Errors} ${|} StrCpy $0 2 ${|} ; ExecWait failed, set fake exit code
 
+    ; The old app was removed. Its uninstaller already named any retained app data.
+    ${If} $WixMode = 0
+    ${AndIf} $0 = ${PIXELDOLL_RETAINED_APP_DATA}
+      StrCpy $0 0
+    ${EndIf}
+
     ${If} $0 <> 0
     ${OrIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
       ; User cancelled wix uninstaller? return to select un/reinstall page

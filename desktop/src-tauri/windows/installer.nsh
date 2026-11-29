@@ -13,12 +13,14 @@
   ${EndIf}
 !macroend
 
+!define PIXELDOLL_RETAINED_APP_DATA 4
+
 !macro ReportRetainedAppData path
   ${If} ${FileExists} "${path}"
     StrCpy $0 "${path}"
     DetailPrint "$(pixelDollAppDataRemains)"
     MessageBox MB_ICONEXCLAMATION "$(pixelDollAppDataRemains)" /SD IDOK
-    SetErrorLevel 1
+    SetErrorLevel ${PIXELDOLL_RETAINED_APP_DATA}
   ${EndIf}
 !macroend
 
