@@ -26,14 +26,19 @@ const runtimeFiles = {
 // was re-pinned before release, when the runtime folders gained their agent docs.)
 const revisionGoldens: Record<keyof typeof runtimeFiles, Record<number, string>> = {
 	godot: { 1: '36d78d90e69c82f893d59fa5b43e37034f16e01d9d3ee0059d9bcf77c1699eca' },
-	phaser: { 1: '5b65b219d3e7dba5ec472bd64eaca071ba57958bc93a66e77e9863bb5f703632' },
-	'phaser-ae': { 1: 'dd4f21b017a8a5fa43a356d7b9dc69dc7e24e3da63ba5207c873fec71b81fc1c' },
+	phaser: {
+		1: '5b65b219d3e7dba5ec472bd64eaca071ba57958bc93a66e77e9863bb5f703632',
+		2: '69e4bd1f391187c474298a09e9f2b90bb222cb55c87a55c6ef9a68da1a634382'
+	},
+	'phaser-ae': {
+		1: 'dd4f21b017a8a5fa43a356d7b9dc69dc7e24e3da63ba5207c873fec71b81fc1c',
+		2: '99732f47cbc4c06ec1f3b3476dca0d1f0ae22d5234b012c8af49acdd7138f8a9'
+	},
 	unity: { 2: 'ada697c9ac5fef326e92340f94483bb8965ce9d75f7e9213ed83210e9e88058d' }
 };
 
-// Captured at the fixture's fixed exportedAt from an isolated archive of 67b40dc8e, then updated only for deliberate
-// guide wording fixes (Phaser AE scene imports; layout-neutral wording in Phaser, GDevelop and RPG Maker guides; the
-// reading order in AGENTS.md and CLAUDE.md, which was wrong for RPG Maker exports).
+// Captured at the fixture's fixed exportedAt from an isolated archive of 67b40dc8e. Updates cover integration guide
+// wording, layered coverage notes, and the additive itemPoseInputs declaration in the Phaser and Phaser AE schemas.
 test.each(engines)('%s default ZIP preserves the archive and every entry', async (engine) => {
 	const built = await buildExport(await folderExportFixture(), exportOptions(engine));
 	expect(built.kind).toBe('requested');
