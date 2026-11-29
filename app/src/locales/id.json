@@ -3739,17 +3739,17 @@
 		"character": {
 			"v3": {
 				"label": "Putaran konsisten",
-				"detail": "Menjaga detail seperti perlengkapan yang dipegang tetap stabil saat karakter berputar.",
+				"detail": "Menjaga senjata dan perlengkapan tetap di tangan yang benar saat karakter berputar.",
 				"con": "Cenderung berbayang tebal dan warna bisa bergeser."
 			},
 			"pro": {
 				"label": "Desain karakter spesifik",
-				"detail": "Memakai deskripsi detail atau sketsa untuk memandu setiap tampilan.",
+				"detail": "Paling setia mengikuti deskripsi dan gambar referensi Anda.",
 				"con": "Bisa sedikit melebih-lebihkan proporsi."
 			},
 			"proFlash": {
 				"label": "Gaya berpanduan gambar",
-				"detail": "Memakai gambar untuk memandu tampilan depan, jika Anda menambahkannya.",
+				"detail": "Bisa meniru gaya seni dari gambar yang Anda tambahkan.",
 				"con": "Cenderung bergaya chibi dan menambahkan detail yang tidak Anda minta."
 			},
 			"standard": {
@@ -3761,7 +3761,7 @@
 		"move": {
 			"pixminimax": {
 				"label": "Aksi kompleks",
-				"detail": "Menganimasikan serangan ekspresif dan aksi multilangkah.",
+				"detail": "Menganimasikan serangan ekspresif, aksi multilangkah, dan efek.",
 				"con": "Animasi jalan dan loop sederhana lainnya bisa nyaris tidak bergerak."
 			},
 			"skeletonV3": {
@@ -3772,14 +3772,14 @@
 			"v3": {
 				"label": "Animasi pendek",
 				"detail": "Mengubah aksi singkat yang Anda jelaskan menjadi gerakan.",
-				"con": "Bisa menggeser warna dan menambahkan bercak liar."
+				"con": "Bisa melebih-lebihkan gerakan halus seperti bernapas dan menambahkan bercak liar."
 			}
 		},
 		"state": {
 			"pro": {
 				"label": "Perubahan pose konsisten",
 				"detail": "Membantu menjaga pose tetap sama di semua tampilan, dan Anda bisa menambahkan gambar sebagai panduan.",
-				"con": "Bisa menghilangkan perlengkapan yang dipegang dan membuat pose duduk sulit dikenali."
+				"con": "Pose rumit seperti duduk bisa terlihat tidak jelas."
 			},
 			"proFlash": {
 				"label": "Edit pose rapi",

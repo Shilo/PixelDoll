@@ -3843,17 +3843,17 @@
 		"character": {
 			"v3": {
 				"label": "Giros coherentes",
-				"detail": "Mantiene estables detalles como el equipo en la mano mientras el personaje gira.",
+				"detail": "Mantiene las armas y el equipo en la mano correcta mientras el personaje gira.",
 				"con": "Tiende a un sombreado intenso y los colores pueden variar."
 			},
 			"pro": {
 				"label": "Diseños específicos",
-				"detail": "Usa una descripción detallada o un boceto para guiar cada vista.",
+				"detail": "Sigue tu descripción y tu imagen de referencia con la mayor fidelidad.",
 				"con": "Puede exagerar un poco las proporciones."
 			},
 			"proFlash": {
 				"label": "Estilo guiado por imagen",
-				"detail": "Usa una imagen para guiar la vista frontal, si añades una.",
+				"detail": "Puede imitar el estilo artístico de una imagen que añadas.",
 				"con": "Tiende al estilo chibi y añade detalles que no pediste."
 			},
 			"standard": {
@@ -3865,7 +3865,7 @@
 		"move": {
 			"pixminimax": {
 				"label": "Acciones complejas",
-				"detail": "Anima ataques expresivos y acciones de varios pasos.",
+				"detail": "Anima ataques expresivos, acciones de varios pasos y efectos.",
 				"con": "Las caminatas y otros ciclos simples apenas se mueven."
 			},
 			"skeletonV3": {
@@ -3876,14 +3876,14 @@
 			"v3": {
 				"label": "Animaciones cortas",
 				"detail": "Convierte en movimiento una acción corta que describes.",
-				"con": "Puede alterar los colores y añadir marcas sueltas."
+				"con": "Puede exagerar movimientos sutiles como la respiración y añadir marcas sueltas."
 			}
 		},
 		"state": {
 			"pro": {
 				"label": "Cambios de pose coherentes",
 				"detail": "Ayuda a mantener la misma pose en todas las vistas y te permite añadir una imagen como guía.",
-				"con": "Puede quitar el equipo sostenido y dificultar la lectura de las poses sentadas."
+				"con": "Las poses complejas, como estar sentado, pueden verse confusas."
 			},
 			"proFlash": {
 				"label": "Edición de pose limpia",

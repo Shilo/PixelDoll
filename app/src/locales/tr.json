@@ -3843,17 +3843,17 @@
 		"character": {
 			"v3": {
 				"label": "Tutarlı dönüşler",
-				"detail": "Karakter dönerken elde tutulan ekipman gibi ayrıntıları sabit tutar.",
+				"detail": "Karakter dönerken silahları ve ekipmanı doğru elde tutar.",
 				"con": "Yoğun gölgelendirmeye eğilimlidir ve renkler kayabilir."
 			},
 			"pro": {
 				"label": "Belirli karakter tasarımları",
-				"detail": "Her görünümü yönlendirmek için ayrıntılı bir açıklama veya eskiz kullanır.",
+				"detail": "Açıklamanıza ve referans görselinize en yakın şekilde uyar.",
 				"con": "Oranları biraz abartabilir."
 			},
 			"proFlash": {
 				"label": "Görselle yönlendirilen stil",
-				"detail": "Eklerseniz ön görünümü yönlendirmek için bir görsel kullanır.",
+				"detail": "Eklediğiniz görselin çizim tarzına uyabilir.",
 				"con": "Chibi tarzına kayar ve istemediğiniz ayrıntılar ekler."
 			},
 			"standard": {
@@ -3865,7 +3865,7 @@
 		"move": {
 			"pixminimax": {
 				"label": "Karmaşık hareketler",
-				"detail": "Etkileyici saldırıları ve çok adımlı hareketleri canlandırır.",
+				"detail": "Etkileyici saldırıları, çok adımlı hareketleri ve efektleri canlandırır.",
 				"con": "Yürüyüşler ve diğer basit döngüler neredeyse hiç hareket etmeyebilir."
 			},
 			"skeletonV3": {
@@ -3876,14 +3876,14 @@
 			"v3": {
 				"label": "Kısa animasyonlar",
 				"detail": "Tarif ettiğiniz kısa bir hareketi animasyona dönüştürür.",
-				"con": "Renkleri kaydırabilir ve istenmeyen izler ekleyebilir."
+				"con": "Nefes alma gibi ince hareketleri abartabilir ve istenmeyen izler ekleyebilir."
 			}
 		},
 		"state": {
 			"pro": {
 				"label": "Tutarlı poz değişiklikleri",
 				"detail": "Pozu tüm görünümlerde aynı tutmaya yardımcı olur ve yönlendirme için bir görsel eklemenize olanak tanır.",
-				"con": "Tutulan ekipmanı düşürebilir ve oturma pozlarının anlaşılmasını zorlaştırabilir."
+				"con": "Oturma gibi karmaşık pozlar bulanık görünebilir."
 			},
 			"proFlash": {
 				"label": "Temiz poz düzenleme",

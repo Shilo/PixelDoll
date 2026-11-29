@@ -3843,17 +3843,17 @@
 		"character": {
 			"v3": {
 				"label": "Rotations cohérentes",
-				"detail": "Garde stables les détails, comme l’équipement tenu, quand le personnage tourne.",
+				"detail": "Garde les armes et l’équipement dans la bonne main quand le personnage tourne.",
 				"con": "Tend vers un ombrage marqué et les couleurs peuvent varier."
 			},
 			"pro": {
 				"label": "Designs précis",
-				"detail": "Utilise une description détaillée ou un croquis pour guider chaque vue.",
+				"detail": "Suit au plus près votre description et votre image de référence.",
 				"con": "Peut légèrement exagérer les proportions."
 			},
 			"proFlash": {
 				"label": "Style guidé par image",
-				"detail": "Utilise une image pour guider la vue de face, si vous en ajoutez une.",
+				"detail": "Peut reprendre le style graphique d’une image que vous ajoutez.",
 				"con": "Tend vers le style chibi et ajoute des détails non demandés."
 			},
 			"standard": {
@@ -3865,7 +3865,7 @@
 		"move": {
 			"pixminimax": {
 				"label": "Actions complexes",
-				"detail": "Anime des attaques expressives et des actions en plusieurs étapes.",
+				"detail": "Anime des attaques expressives, des actions en plusieurs étapes et des effets.",
 				"con": "La marche et les autres boucles simples bougent à peine."
 			},
 			"skeletonV3": {
@@ -3876,14 +3876,14 @@
 			"v3": {
 				"label": "Animations courtes",
 				"detail": "Transforme en mouvement une action courte que vous décrivez.",
-				"con": "Peut altérer les couleurs et ajouter des traces parasites."
+				"con": "Peut exagérer les mouvements subtils comme la respiration et ajouter des traces parasites."
 			}
 		},
 		"state": {
 			"pro": {
 				"label": "Changements de pose cohérents",
 				"detail": "Aide à garder la même pose sur toutes les vues et vous permet d’ajouter une image comme guide.",
-				"con": "Peut faire disparaître l’équipement tenu et rendre les poses assises peu lisibles."
+				"con": "Les poses complexes, comme la position assise, peuvent paraître brouillonnes."
 			},
 			"proFlash": {
 				"label": "Retouches de pose nettes",

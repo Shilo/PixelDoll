@@ -75,7 +75,7 @@
 					options.map((option) => option.id as Id).filter((option) => !unavailable?.[option]),
 					alike
 				)
-			: undefined
+			: []
 	);
 	const priceOf = (option: Id) => {
 		const price = prices?.[option];
@@ -136,7 +136,7 @@
 			{@const reason = unavailable?.[optionId]}
 			{@const note = reason ?? cautions?.[optionId]}
 			{@const price = priceOf(optionId)}
-			{@const low = cheapest === optionId}
+			{@const low = cheapest.includes(optionId)}
 			{@const rowId = `${menuId}-${index}`}
 			<button
 				type="button"

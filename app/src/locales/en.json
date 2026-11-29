@@ -3843,17 +3843,17 @@
 		"character": {
 			"v3": {
 				"label": "Consistent character turns",
-				"detail": "Keeps details like held gear steady as the character turns.",
+				"detail": "Keeps weapons and gear in the correct hand as the character turns.",
 				"con": "Leans heavily shaded and colors can shift."
 			},
 			"pro": {
 				"label": "Specific character designs",
-				"detail": "Uses a detailed description or sketch to guide every view.",
+				"detail": "Follows your description and reference picture most closely.",
 				"con": "Can slightly exaggerate proportions."
 			},
 			"proFlash": {
 				"label": "Picture-guided style",
-				"detail": "Uses a picture to guide the front view, if you add one.",
+				"detail": "Can match the art style of a picture you add.",
 				"con": "Leans chibi and adds details you did not ask for."
 			},
 			"standard": {
@@ -3865,7 +3865,7 @@
 		"move": {
 			"pixminimax": {
 				"label": "Complex actions",
-				"detail": "Animates expressive attacks and multi-step actions.",
+				"detail": "Animates expressive attacks, multi-step actions and effects.",
 				"con": "Walks and other simple loops can barely move."
 			},
 			"skeletonV3": {
@@ -3876,14 +3876,14 @@
 			"v3": {
 				"label": "Short moves",
 				"detail": "Turns a short action you describe into motion.",
-				"con": "Can shift colors and add stray marks."
+				"con": "Can exaggerate subtle moves like breathing and add stray marks."
 			}
 		},
 		"state": {
 			"pro": {
 				"label": "Consistent pose changes",
 				"detail": "Helps keep the pose the same across views and lets you add a picture for guidance.",
-				"con": "Can drop held gear and make seated poses hard to read."
+				"con": "Complex poses like sitting can look muddy."
 			},
 			"proFlash": {
 				"label": "Clean pose edits",

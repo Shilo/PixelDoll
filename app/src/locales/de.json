@@ -3843,17 +3843,17 @@
 		"character": {
 			"v3": {
 				"label": "Konsistente Drehungen",
-				"detail": "Hält Details wie gehaltene Ausrüstung stabil, während sich die Figur dreht.",
+				"detail": "Hält Waffen und Ausrüstung in der richtigen Hand, während sich die Figur dreht.",
 				"con": "Neigt zu starker Schattierung, und Farben können abweichen."
 			},
 			"pro": {
 				"label": "Genaue Figurendesigns",
-				"detail": "Nutzt eine detaillierte Beschreibung oder Skizze als Vorlage für jede Ansicht.",
+				"detail": "Folgt deiner Beschreibung und deinem Referenzbild am genauesten.",
 				"con": "Kann Proportionen leicht übertreiben."
 			},
 			"proFlash": {
 				"label": "Bildgeführter Stil",
-				"detail": "Nutzt ein Bild als Vorlage für die Vorderansicht, falls du eines hinzufügst.",
+				"detail": "Kann den Stil eines Bildes übernehmen, das du hinzufügst.",
 				"con": "Neigt zum Chibi-Stil und fügt Details hinzu, die du nicht wolltest."
 			},
 			"standard": {
@@ -3865,7 +3865,7 @@
 		"move": {
 			"pixminimax": {
 				"label": "Komplexe Aktionen",
-				"detail": "Animiert ausdrucksstarke Angriffe und mehrstufige Aktionen.",
+				"detail": "Animiert ausdrucksstarke Angriffe, mehrstufige Aktionen und Effekte.",
 				"con": "Gehanimationen und andere einfache Loops bewegen sich kaum."
 			},
 			"skeletonV3": {
@@ -3876,14 +3876,14 @@
 			"v3": {
 				"label": "Kurze Animationen",
 				"detail": "Setzt eine kurze beschriebene Aktion in Bewegung um.",
-				"con": "Kann Farben verfälschen und vereinzelte Flecken hinzufügen."
+				"con": "Kann subtile Bewegungen wie Atmen übertreiben und vereinzelte Flecken hinzufügen."
 			}
 		},
 		"state": {
 			"pro": {
 				"label": "Einheitliche Posenänderungen",
 				"detail": "Hilft, die Pose in allen Ansichten gleich zu halten, und du kannst ein Bild als Vorlage hinzufügen.",
-				"con": "Kann gehaltene Ausrüstung weglassen und sitzende Posen schwer erkennbar machen."
+				"con": "Komplexe Posen wie Sitzen können verwaschen aussehen."
 			},
 			"proFlash": {
 				"label": "Saubere Posenbearbeitung",

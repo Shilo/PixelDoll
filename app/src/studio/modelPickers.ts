@@ -95,19 +95,19 @@ export const PICKERS: {
 		title: 'modelPicker.title',
 		options: [
 			{
-				id: 'pixminimax',
-				model: 'pixminimax',
-				label: 'modelPicker.move.pixminimax.label',
-				detail: 'modelPicker.move.pixminimax.detail',
-				con: 'modelPicker.move.pixminimax.con'
-			},
-			{
 				id: 'skeleton-v3',
 				model: 'skeletonV3',
 				label: 'modelPicker.move.skeletonV3.label',
 				detail: 'modelPicker.move.skeletonV3.detail',
 				con: 'modelPicker.move.skeletonV3.con',
 				recommended: true
+			},
+			{
+				id: 'pixminimax',
+				model: 'pixminimax',
+				label: 'modelPicker.move.pixminimax.label',
+				detail: 'modelPicker.move.pixminimax.detail',
+				con: 'modelPicker.move.pixminimax.con'
 			},
 			{
 				id: 'v3',
@@ -203,19 +203,19 @@ export const PICKERS: {
 		title: 'modelPicker.itemMoveTitle',
 		options: [
 			{
-				id: 'anchor',
-				model: 'pro',
-				label: 'modelPicker.itemMove.anchor.label',
-				detail: 'modelPicker.itemMove.anchor.detail',
-				con: 'modelPicker.itemMove.anchor.con',
-				recommended: true
-			},
-			{
 				id: 'skeleton',
 				model: 'skeletonV3',
 				label: 'modelPicker.itemMove.skeleton.label',
 				detail: 'modelPicker.itemMove.skeleton.detail',
-				con: 'modelPicker.itemMove.skeleton.con'
+				con: 'modelPicker.itemMove.skeleton.con',
+				recommended: true
+			},
+			{
+				id: 'anchor',
+				model: 'pro',
+				label: 'modelPicker.itemMove.anchor.label',
+				detail: 'modelPicker.itemMove.anchor.detail',
+				con: 'modelPicker.itemMove.anchor.con'
 			},
 			{
 				id: 'sheet',
@@ -313,31 +313,34 @@ export function characterPrices(
 }
 
 /**
- * The option to badge as Lowest cost, or none whenever that would be a guess: a price still missing, a tie or an overlap.
- * Ranges normally overlap unless one choice costs at most what every other costs at least. When every range widens for
- * the same possible extras (`alike`, such as a character's joint checks), their ends are compared pairwise instead, and
- * rounded tops may tie.
+ * The options to badge as Lowest cost: the cheapest choice, or every choice tied at that exact price, and none whenever
+ * that would be a guess (a price still missing, all choices tied, or an overlap). Ranges normally overlap unless the
+ * cheapest costs at most what every other costs at least. When every range widens for the same possible extras
+ * (`alike`, such as a character's joint checks), their ends are compared pairwise instead, and rounded tops may tie.
  * Choices the job cannot take, or this draft does not fit, are left out.
  */
 export function lowestCost<T extends string>(
 	prices: Partial<Record<T, OptionPrice>>,
 	eligible: readonly T[],
 	alike = false
-): T | undefined {
+): T[] {
 	const ranges: { id: T; min: number; max: number }[] = [];
 	for (const id of eligible) {
 		const price = prices[id];
 		if (price?.kind === 'unfit') continue;
-		if (price?.kind !== 'priced') return;
+		if (price?.kind !== 'priced') return [];
 		ranges.push({ id, min: price.min, max: price.max });
 	}
-	if (ranges.length < 2) return;
-	const [first, ...rest] = [...ranges].sort((a, b) => a.min - b.min || a.max - b.max);
-	return rest.every((other) =>
-		alike ? first.min < other.min && first.max <= other.max : first.max < other.min
-	)
-		? first.id
-		: undefined;
+	if (ranges.length < 2) return [];
+	const [first] = [...ranges].sort((a, b) => a.min - b.min || a.max - b.max);
+	const tied = ranges.filter((range) => range.min === first.min && range.max === first.max);
+	const rest = ranges.filter((range) => !tied.includes(range));
+	return rest.length &&
+		rest.every((other) =>
+			alike ? first.min < other.min && first.max <= other.max : first.max < other.min
+		)
+		? tied.map((range) => range.id)
+		: [];
 }
 
 /** Settings search finds a picker by any choice's practical name or real model name. */

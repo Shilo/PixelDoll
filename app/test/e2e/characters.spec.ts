@@ -3278,8 +3278,10 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await expect(drawing).toHaveAttribute('value', 'skeleton');
 	await drawing.open();
 	await expect(drawing.rows).toHaveCount(3);
-	await expect(drawing.rows.nth(0)).toHaveAccessibleName(/^Most accurate fit, Pro, .*Recommended/);
-	await expect(drawing.rows.nth(1)).toHaveAccessibleName(/^Reuse the item design, Skeleton V3, /);
+	await expect(drawing.rows.nth(0)).toHaveAccessibleName(
+		/^Reuse the item design, Skeleton V3, .*Recommended/
+	);
+	await expect(drawing.rows.nth(1)).toHaveAccessibleName(/^Most accurate fit, Pro, /);
 	await expect(drawing.rows.nth(2)).toHaveAccessibleName(/^Fit views together, Pro, /);
 	await drawing.selectOption('anchor');
 	await page.getByRole('button', { name: /^Generate / }).click();
