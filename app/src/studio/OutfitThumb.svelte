@@ -7,8 +7,7 @@
 		type PresentationAvailability,
 		type Presentation
 	} from './experience/presentation.ts';
-	import { croppedThumbnail, fitCroppedThumbnail } from './experience/thumbnails.svelte.ts';
-	import { ui } from './state.svelte.ts';
+	import { croppedThumbnail } from './experience/thumbnails.svelte.ts';
 	import { PersonStanding } from './icons.ts';
 	import Sprite from './Sprite.svelte';
 	let {
@@ -29,9 +28,7 @@
 </script>
 
 <span class="outfit-thumb" aria-hidden="true">
-	{#if image}<Sprite
-			img={image}
-			{...fitCroppedThumbnail(56, image, ui.dpr)}
-			label={preset.name}
-		/>{:else}<PersonStanding size={24} />{/if}
+	{#if image}<Sprite img={image} k={1} fitToBox label={preset.name} />{:else}<PersonStanding
+			size={24}
+		/>{/if}
 </span>

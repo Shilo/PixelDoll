@@ -292,6 +292,10 @@ test('character list thumbnails stay left-aligned and sizes fit', async ({ page 
 			);
 			const rows = page.locator('.character-rows .character-row');
 			await expect(rows).toHaveCount(1);
+			await expect(rows.first().locator('.character-thumbnail canvas')).toHaveCSS(
+				'object-fit',
+				'contain'
+			);
 			const sizes = rows.first().locator('.character-sizes');
 			await expect(sizes.locator('span')).toHaveText([/^\d+×\d+ px body$/, '· 64×64 px frame']);
 			const overflow = await sizes.evaluate((node) => {

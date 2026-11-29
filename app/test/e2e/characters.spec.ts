@@ -5245,6 +5245,10 @@ test('every character loads its frames once across switching, menus and updates,
 	}
 	await page.locator('.selected-name').click();
 	await expect(page.locator('#project-menu .character-thumbnail canvas')).toHaveCount(5);
+	await expect(page.locator('#project-menu .character-thumbnail canvas').first()).toHaveCSS(
+		'object-fit',
+		'contain'
+	);
 	await page.keyboard.press('Escape');
 	await settled();
 	const warm = await stats();

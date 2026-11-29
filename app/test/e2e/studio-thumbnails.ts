@@ -149,22 +149,17 @@ test('move and outfit thumbnails load only with their tab and preserve saved col
 			const sourceImage = crop(renderPresentation(source, preset.items, southStill(source)).image);
 			const canvas = document.querySelectorAll<HTMLCanvasElement>('.outfit-thumb canvas')[index];
 			const actual = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
-			const backing = Math.max(1, Math.floor((56 / Math.max(image.w, image.h)) * state.ui.dpr));
+			const bounds = canvas.getBoundingClientRect();
 			return {
 				matches:
-					image.w * backing === canvas.width &&
-					image.h * backing === canvas.height &&
-					actual.every((value, offset) => {
-						const pixel = Math.floor(offset / 4);
-						const sourcePixel =
-							Math.floor(Math.floor(pixel / canvas.width) / backing) * image.w +
-							Math.floor((pixel % canvas.width) / backing);
-						return value === image.data[sourcePixel * 4 + (offset % 4)];
-					}),
+					image.w === canvas.width &&
+					image.h === canvas.height &&
+					actual.every((value, offset) => value === image.data[offset]),
 				painted: actual.some((value, offset) => offset % 4 === 3 && value > 0),
 				fits:
-					canvas.getBoundingClientRect().width <= 56.1 &&
-					canvas.getBoundingClientRect().height <= 56.1,
+					bounds.width === 56 &&
+					bounds.height === 56 &&
+					getComputedStyle(canvas).objectFit === 'contain',
 				recolored:
 					preset.name !== 'Thumbnail colors' ||
 					image.data.some((value: number, offset: number) => value !== sourceImage.data[offset])
@@ -204,6 +199,7 @@ test('move and outfit thumbnails load only with their tab and preserve saved col
 	await expect(page.locator('.outfit-thumb')).toHaveCount(0);
 	await expect(page.locator('.move-row').first()).toHaveAttribute('data-variant', 'tile');
 	await expect(page.locator('.move-thumb canvas').first()).toBeVisible();
+	await expect(page.locator('.move-thumb canvas').first()).toHaveCSS('object-fit', 'contain');
 	expect(await rowHeight('.move-row')).toBe(characterHeight);
 	await expectFixedRow('.move-row', '.move-text > *');
 	expect(await page.evaluate(() => Reflect.get(window, '__moveThumbnailDraws'))).toBeGreaterThan(0);

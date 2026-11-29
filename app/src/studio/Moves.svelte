@@ -25,7 +25,6 @@
 	import { STATE_CAPTURE_MODE, setupRedoMoves, unposedView } from '../lib/rig/setup.ts';
 	import { clipItemCoverage } from './itemGeneration.ts';
 	import { characterBodySize } from './experience/bounds.ts';
-	import { fitCroppedThumbnail } from './experience/thumbnails.svelte.ts';
 	import ClipActions from './ClipActions.svelte';
 	import ListSearch from './ListSearch.svelte';
 	import { createSearchVisibility } from './searchVisibility.svelte.ts';
@@ -244,7 +243,8 @@
 								<span class="move-thumb"
 									><Sprite
 										img={image}
-										{...fitCroppedThumbnail(56, image, ui.dpr)}
+										k={1}
+										fitToBox
 										label={t('moves.preview', { move: nice(a.id) })}
 									/></span
 								>
