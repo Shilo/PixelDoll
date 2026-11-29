@@ -11242,7 +11242,7 @@ test('move review gates item selection and shows live estimates without spending
 	await method.click();
 	await picker.locator('.model-menu:popover-open [value="skeleton"]').click();
 	await expect(method).toContainText('Reuse the design');
-	const price = Number((await method.innerText()).match(/(\d+) gens/)?.[1]);
+	const price = Number((await method.innerText()).match(/(\d+)\s+gens/)?.[1]);
 	expect(price).toBeGreaterThan(0);
 	await expect(item.locator('canvas')).toBeVisible();
 	await item.press('Space');
