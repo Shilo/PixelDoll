@@ -22,14 +22,7 @@
 	import { experience } from './experience/state.svelte.ts';
 	import { edgeFade, stickyFade } from '@shilo/bronze-ui/svelte';
 	import { scrollToSection, sectionInView, stickyTopOf } from './sectionScroll.ts';
-	import {
-		crop,
-		HEALTH_LABEL,
-		healthOf,
-		missingFramesNote,
-		notShownIn,
-		unfitText
-	} from './model.ts';
+	import { HEALTH_LABEL, healthOf, missingFramesNote, notShownIn, unfitText } from './model.ts';
 	import { itemKey } from '../lib/equipment/copy.ts';
 	import { matchesSearch } from '../lib/search/match.ts';
 	import { ownedItemKeys, type SharedItem } from '../lib/equipment/shared.ts';
@@ -90,6 +83,7 @@
 	import Sprite from './Sprite.svelte';
 	import GroupIcon from './GroupIcon.svelte';
 	import SharedThumb from './SharedThumb.svelte';
+	import { croppedThumbnail } from './experience/thumbnails.svelte.ts';
 	import ItemMenu from './ItemMenu.svelte';
 	import ItemChoiceMenu from './ItemChoiceMenu.svelte';
 	import PopoverArrow from './PopoverArrow.svelte';
@@ -113,6 +107,7 @@
 		Shuffle
 	} from './icons.ts';
 
+	const artSize = 78;
 	const outcomeFormatters = { render: displayNestedMessage, formatNumber };
 	let { initialScroll, favorites }: { initialScroll?: number; favorites: ItemFavorites } = $props();
 	const m = $derived(store.project?.manifest);
@@ -1123,8 +1118,26 @@
 	});
 </script>
 
+{#snippet tileCaption(name: string, item = true, status?: string)}
+	<!-- Accents can reach into the preceding line's descenders at the compact line height. -->
+	<span
+		class="tile-caption"
+		class:generation-caption={status !== undefined}
+		class:with-diacritics={/\p{M}/u.test((name + (status ?? '')).normalize('NFD'))}
+	>
+		{#if status !== undefined}<span class="generation-time bu-muted small num" aria-hidden="true"
+				>{status}</span
+			>{/if}
+		<span class={['bu-tile-label', { 'tile-name': item }]}>{name}</span>
+	</span>
+{/snippet}
+
 {#if m && view.project}
-	<div class="wardrobe" data-favorites-only={favoritesOnly || undefined}>
+	<div
+		class="wardrobe"
+		data-favorites-only={favoritesOnly || undefined}
+		style:--wardrobe-art-size="{artSize}px"
+	>
 		<ListSearch
 			bind:value={query}
 			{favoritesOnly}
@@ -1250,7 +1263,7 @@
 										aria-label={t('wardrobe.emptyLower', { lower })}
 										onclick={() => clearSlots([s.key])}
 										><span class="bu-tile-art tile-art" aria-hidden="true"><Ban size={26} /></span
-										><span class="bu-tile-label">{t('wardrobe.empty')}</span>{#if !s.worn}<span
+										>{@render tileCaption(t('wardrobe.empty'), false)}{#if !s.worn}<span
 												class="tile-marks"
 												aria-hidden="true"
 												><span class="bu-tile-check" title={t('wardrobe.titleNothingWornHere')}
@@ -1317,18 +1330,17 @@
 												>{#if view.project && seen.has(artKey)}<Thumb
 														project={view.project}
 														item={it}
-														box={64}
 													/>{/if}{#if job}<span
 														class="bu-ring ring generation-ring"
 														style:--p={job.status === 'drawing' ? job.percent : undefined}
 													></span>{/if}</span
-											>{#if job}<span class="generation-caption"
-													><span class="generation-time bu-muted small num" aria-hidden="true"
-														>{job.status === 'drawing'
-															? formatPercent(job.percent / 100)
-															: t('generation.status.queued')} · {jobMove}</span
-													><span class="bu-tile-label tile-name">{it.name}</span></span
-												>{:else}<span class="bu-tile-label tile-name">{it.name}</span>{/if}
+											>{@render tileCaption(
+												it.name,
+												true,
+												job
+													? `${job.status === 'drawing' ? formatPercent(job.percent / 100) : t('generation.status.queued')} · ${jobMove}`
+													: undefined
+											)}
 											<TileMarks {marks} />
 										</button>
 										<button
@@ -1365,7 +1377,8 @@
 										(it) => it.id === x.draft.spec.id
 									)}
 									{@const firstFrame = store.results[x.draft.spec.id]?.thumbnail}
-									{@const thumbnail = firstFrame ? crop(firstFrame) : null}
+									{@const thumbnail = firstFrame ? croppedThumbnail(firstFrame) : null}
+									{@const draftArtSize = x.phase === 'running' ? 12 : artSize}
 									<!-- a draft tile wears the draft like a saved item (display only, while it loads or awaits review) -->
 									<div
 										class="tile-wrap hover-actions"
@@ -1403,19 +1416,19 @@
 											}}
 										>
 											<span class="bu-tile-art tile-art" aria-hidden="true">
-												<span class="generation-artwork" class:generating={x.phase === 'running'}>
+												<span
+													class={['generation-artwork', { generating: x.phase === 'running' }]}
+													style:--draft-art-size="{draftArtSize}px"
+												>
 													{#if thumbnail}<Sprite
 															img={thumbnail}
 															k={1}
-															w={thumbnail.w}
-															h={thumbnail.h}
 															fitToBox
 															label={x.input.name}
 														/>
 													{:else if preview && previewItem}<Thumb
 															project={preview}
 															item={previewItem}
-															box={x.phase === 'running' ? 12 : 40}
 														/>
 													{:else if x.phase === 'failed'}<CircleAlert size={24} />
 													{:else if x.phase !== 'running'}<GroupIcon
@@ -1432,12 +1445,7 @@
 													class="generation-percent bu-muted small num"
 													aria-hidden="true">{formatPercent(p.pct / 100)}</span
 												>{/if}
-											<span class="generation-caption">
-												<span class="generation-time bu-muted small num" aria-hidden="true"
-													>{status}</span
-												>
-												<span class="bu-tile-label tile-name">{x.input.name}</span>
-											</span>
+											{@render tileCaption(x.input.name, true, status)}
 											<TileMarks
 												marks={sortMarks([
 													on && wornMark,
@@ -1497,8 +1505,8 @@
 												class="bu-tile-art tile-art"
 												aria-hidden="true"
 												{@attach lazyArt(artKey)}
-												>{#if seen.has(artKey)}<SharedThumb entry={x} box={64} />{/if}</span
-											><span class="bu-tile-label tile-name">{x.item.name}</span>
+												>{#if seen.has(artKey)}<SharedThumb entry={x} />{/if}</span
+											>{@render tileCaption(x.item.name)}
 											<TileMarks {marks} />
 										</button>
 										<button
@@ -1537,7 +1545,7 @@
 										aria-label={t('wardrobe.newLowerItem', { lower })}
 										onclick={() => openNewItem(s.key)}
 										><span class="bu-tile-art tile-art" aria-hidden="true"><Plus size={26} /></span
-										><span class="bu-tile-label">{t('common.new')}</span></button
+										>{@render tileCaption(t('common.new'), false)}</button
 									>
 								{/if}
 							</div>

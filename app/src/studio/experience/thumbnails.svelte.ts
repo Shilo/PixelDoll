@@ -19,6 +19,13 @@ export function croppedBacking(size: number, image: Img, dpr: number): number {
 	return Math.max(1, Math.floor((size / Math.max(image.w, image.h)) * dpr));
 }
 
+/** Keep native backing when the surrounding box scales the image down. */
+export function fitCroppedThumbnail(size: number | undefined, image: Img | null, dpr: number) {
+	if (!image) return { k: 1, limit: size };
+	if (!size || Math.max(image.w, image.h) > size) return { k: 1, fitToBox: true };
+	return { k: croppedBacking(size, image, dpr), limit: size };
+}
+
 export type CharacterStill = {
 	image: Img | null;
 	frame: Frame;

@@ -572,8 +572,9 @@ test('unselected demo shows its facts after reload', async ({ page }, info) => {
 						const visible = (x: number, y: number) => pixels[(y * width + x) * 4 + 3] > 0;
 						const bounds = canvas.getBoundingClientRect();
 						return (
-							Math.abs(bounds.width * devicePixelRatio - width) < 0.1 &&
-							Math.abs(bounds.height * devicePixelRatio - height) < 0.1 &&
+							bounds.width === 64 &&
+							bounds.height === 64 &&
+							getComputedStyle(canvas).objectFit === 'contain' &&
 							Array.from({ length: width }, (_, x) => x).some((x) => visible(x, 0)) &&
 							Array.from({ length: width }, (_, x) => x).some((x) => visible(x, height - 1)) &&
 							Array.from({ length: height }, (_, y) => y).some((y) => visible(0, y)) &&
@@ -5245,6 +5246,10 @@ test('every character loads its frames once across switching, menus and updates,
 	}
 	await page.locator('.selected-name').click();
 	await expect(page.locator('#project-menu .character-thumbnail canvas')).toHaveCount(5);
+	await expect(page.locator('#project-menu .character-thumbnail canvas').first()).toHaveCSS(
+		'object-fit',
+		'contain'
+	);
 	await page.keyboard.press('Escape');
 	await settled();
 	const warm = await stats();

@@ -10,6 +10,7 @@ import {
 	type Frame
 } from '../../lib/compose/compose.ts';
 import type { Img } from '../../lib/image/png.ts';
+import { opaqueBox } from '../../lib/rig/normalize.ts';
 import { DEFAULT_MOVE } from '../../lib/rig/rig.ts';
 import type { DirectionName, Preset, Project } from '../../lib/store/manifest.ts';
 
@@ -37,19 +38,8 @@ export function paintedPixels(image: Img): Pixels | null | false {
 		pixels.set(image, false);
 		return false;
 	}
-	let left = w,
-		top = h,
-		right = 0,
-		bottom = 0;
-	for (let y = 0; y < h; y++)
-		for (let x = 0; x < w; x++) {
-			if (!data[(y * w + x) * 4 + 3]) continue;
-			left = Math.min(left, x);
-			top = Math.min(top, y);
-			right = Math.max(right, x + 1);
-			bottom = Math.max(bottom, y + 1);
-		}
-	const bounds = right ? { left, top, right, bottom } : null;
+	const box = opaqueBox({ w, h, data });
+	const bounds = box ? { left: box.x0, top: box.y0, right: box.x1 + 1, bottom: box.y1 + 1 } : null;
 	pixels.set(image, bounds);
 	return bounds;
 }
@@ -278,7 +268,6 @@ export function actorScale(
 	room: { above: number; side: number; below: number },
 	dpr = 1
 ): number {
-	const density = Math.max(1, dpr);
 	const fit = Math.max(
 		0,
 		Math.min(
@@ -288,5 +277,11 @@ export function actorScale(
 			frame.h - frame.y > 0 ? room.below / (frame.h - frame.y) : Infinity
 		)
 	);
+	return snapActorScale(fit, dpr);
+}
+
+/** Whole device pixels for magnified artwork, nearest-neighbor minification below one device pixel. */
+export function snapActorScale(fit: number, dpr: number) {
+	const density = Math.max(1, dpr);
 	return fit * density < 1 ? fit : Math.floor(fit * density) / density;
 }

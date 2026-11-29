@@ -1038,6 +1038,8 @@
 		"still": "Still",
 		"inspect": "View frames",
 		"customization": "Customization",
+		"showCustomization": "Show customization panel",
+		"hideCustomization": "Hide customization panel",
 		"customizationPanels": "Customization panels",
 		"tabWorkRunning": "Work here is running, waiting or ready to review",
 		"tabWorkAttention": "Work here needs attention"

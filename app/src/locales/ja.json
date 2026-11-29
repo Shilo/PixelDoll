@@ -1010,6 +1010,8 @@
 		"still": "静止",
 		"inspect": "フレームを表示",
 		"customization": "カスタマイズ",
+		"showCustomization": "カスタマイズパネルを表示",
+		"hideCustomization": "カスタマイズパネルを非表示",
 		"customizationPanels": "カスタマイズパネル",
 		"tabWorkRunning": "ここに実行中、待機中、または確認待ちの処理があります",
 		"tabWorkAttention": "ここで対応が必要な処理があります"

@@ -8,7 +8,6 @@
 		stills,
 		newest,
 		thumbBacking,
-		croppedBacking,
 		croppedThumbnail,
 		characterStill
 	} from './thumbnails.svelte.ts';
@@ -17,7 +16,7 @@
 		id,
 		name,
 		size = 64,
-		trim = false,
+		trim = true,
 		mounted = false
 	}: {
 		id: string;
@@ -89,12 +88,7 @@
 	const image = $derived(
 		trim && shown?.image ? croppedThumbnail(shown.image) : (shown?.image ?? null)
 	);
-	const backing = $derived(
-		trim && image
-			? croppedBacking(size, image, ui.dpr)
-			: thumbBacking(size, shown ?? undefined, ui.dpr)
-	);
-	const fitToBox = $derived(trim && !!image && (image.w > size || image.h > size));
+	const backing = $derived(trim ? 1 : thumbBacking(size, shown ?? undefined, ui.dpr));
 </script>
 
 <span
@@ -102,5 +96,5 @@
 	aria-hidden="true"
 	style:width={trim ? size + 'px' : undefined}
 	style:height={trim ? size + 'px' : undefined}
-	><Sprite img={image} k={backing} limit={size} {fitToBox} label={name} /></span
+	><Sprite img={image} k={backing} limit={size} fitToBox={trim} label={name} /></span
 >

@@ -1010,6 +1010,8 @@
 		"still": "Diam",
 		"inspect": "Lihat frame",
 		"customization": "Penyesuaian",
+		"showCustomization": "Tampilkan panel penyesuaian",
+		"hideCustomization": "Sembunyikan panel penyesuaian",
 		"customizationPanels": "Panel penyesuaian",
 		"tabWorkRunning": "Ada pekerjaan di sini yang sedang berjalan, menunggu, atau siap ditinjau",
 		"tabWorkAttention": "Ada pekerjaan di sini yang perlu diperhatikan"
