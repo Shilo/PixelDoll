@@ -442,7 +442,7 @@
 	<!-- One shared section menu, its arrow on the ⋮ of the section that opened it. -->
 	<div
 		id="color-menu"
-		class="menu bu-popover-anchor"
+		class="menu item-menu bu-popover-anchor"
 		data-placement="bottom-end"
 		popover
 		role="menu"

@@ -734,6 +734,16 @@
 		display: none;
 	}
 }
+/* Equipped's longer title and three actions need the room sooner (a 390 px phone). */
+@container wardrobe-list (max-width: 290px) {
+	.equipped-section .bu-section-head .bu-section-count {
+		min-width: 0;
+		margin-inline-start: -8px;
+	}
+	.equipped-section .bu-section-head .bu-section-count > [aria-hidden='true'] {
+		display: none;
+	}
+}
 /* Equipped: one fixed 44 by 64 px tile per shown slot on every screen, an ordinary Wardrobe item tile (same art fitting,
    inset and caption) with a 32 px art box and room for a two-line slot name. 44 px is the touch minimum, and with 5 px
    gaps four fit the 320 px sheet list, five a 375 px one and seven the desktop panel (measured). The grid changes only
