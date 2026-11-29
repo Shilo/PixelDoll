@@ -1495,7 +1495,7 @@
 		"noDirections": "未选择朝向",
 		"previewDirectionLabel": "预览朝向",
 		"setupNext": "导入后查看姿势设置",
-		"setupNextHint": "导入后即可装备道具、预览和导出。要生成动作或按关节调整装备，请从角色菜单打开“设置角色”查看费用。",
+		"setupNextHint": "导入后即可装备道具、预览、导出或创建动作。稍后可从角色菜单查看姿势设置。",
 		"saving": "正在保存本地副本…",
 		"preparing": "正在准备你的角色…",
 		"note": "免费 · 保存新的本地副本",
@@ -2766,7 +2766,8 @@
 			"kept": "如果检查仍然失败，现有身体视图会保留。"
 		},
 		"demo": "动作会添加到你的角色上。",
-		"needsSetup": "要生成动作，请先设置角色的姿势绑定。现有素材可以直接用来导入动作和创建状态。",
+		"startingJointChecks": "价格包含检测起始姿势关节的费用。",
+		"squareFrame": "生成动作需要正方形帧。",
 		"redraw": "重绘{move}",
 		"describeReplacement": "描述替换内容",
 		"describePlaceholder": "例如：原地跳跃",

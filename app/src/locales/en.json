@@ -1545,7 +1545,7 @@
 		"noDirections": "No directions selected",
 		"previewDirectionLabel": "Preview direction",
 		"setupNext": "Review pose setup after import",
-		"setupNextHint": "Dress, preview and export right away. When you want to generate moves or fit gear with joints, open Set up character from the character menu to see the cost.",
+		"setupNextHint": "Dress, preview, export, or make a move right away. You can review pose setup later from the character menu.",
 		"saving": "Saving your local copy…",
 		"preparing": "Preparing your character…",
 		"note": "Free · saves a new local copy",
@@ -2844,7 +2844,8 @@
 			"kept": "Existing body views are kept if a check still fails."
 		},
 		"demo": "Moves are added to your own character.",
-		"needsSetup": "To generate a move, set up this character’s pose rig. You can import moves and create states using the artwork you already have.",
+		"startingJointChecks": "Includes finding joints on the starting pose.",
+		"squareFrame": "Move generation needs a square frame.",
 		"redraw": "Redraw {move}",
 		"describeReplacement": "Describe the replacement",
 		"describePlaceholder": "e.g. jumping in place",

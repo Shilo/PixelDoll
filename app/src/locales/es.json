@@ -1545,7 +1545,7 @@
 		"noDirections": "No hay direcciones seleccionadas",
 		"previewDirectionLabel": "Dirección de la vista previa",
 		"setupNext": "Revisar la configuración del rig tras importar",
-		"setupNextHint": "Puedes equipar, previsualizar y exportar al instante. Si quieres generar animaciones o ajustar la ropa y el equipo con articulaciones, abre «Configurar personaje» en el menú del personaje para ver el costo.",
+		"setupNextHint": "Puedes equipar, previsualizar, exportar o crear una animación enseguida. Puedes revisar la configuración del rig más tarde desde el menú del personaje.",
 		"saving": "Guardando tu copia local…",
 		"preparing": "Preparando tu personaje…",
 		"note": "Gratis · guarda una copia local nueva",
@@ -2844,7 +2844,8 @@
 			"kept": "Si una comprobación sigue fallando, se conservan las vistas del cuerpo existentes."
 		},
 		"demo": "Las animaciones se agregan a tu propio personaje.",
-		"needsSetup": "Para generar una animación, configura el rig de poses del personaje. Puedes importar animaciones y crear estados con el arte que ya tienes.",
+		"startingJointChecks": "El precio incluye detectar las articulaciones de la pose inicial.",
+		"squareFrame": "Para generar una animación necesitas un fotograma cuadrado.",
 		"redraw": "Redibujar {move}",
 		"describeReplacement": "Describe el reemplazo",
 		"describePlaceholder": "p. ej., saltando en el sitio",

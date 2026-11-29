@@ -2,7 +2,7 @@
 // queue, transport or storage, so the lazily loaded cost estimate can price hypothetical characters without them.
 import type { CreateSpec, MoveSpec } from './create.ts';
 import type { DirectionName, Manifest } from '../lib/store/manifest.ts';
-import { ACTIONS, authoredPoses, fromApi } from '../lib/rig/poses.ts';
+import { ACTIONS, authoredPoses, fromApi, hasAll } from '../lib/rig/poses.ts';
 import { poseCallGens } from '../lib/rig/clips.ts';
 import {
 	anchorable,
@@ -19,6 +19,7 @@ import { characterReference, costBody } from './characterConfig.ts';
 import { defaultMoveFrameCount } from './moveAnimationOptions.ts';
 import { LocalizedError } from '../lib/message.ts';
 import { MOVE_TEMPLATES, type BaseAnim } from '../lib/pixellab/routes.ts';
+import { moveReferenceView } from './moveSource.ts';
 
 /** Generations per uncached estimate-skeleton joint check. */
 export const EST = 0.1;
@@ -119,6 +120,27 @@ export type MoveFrameSpec = Pick<
 	'action' | 'frames' | 'animation' | 'motionSource' | 'startFrom' | 'poses'
 >;
 export const moveAnimationModel = (spec: MoveFrameSpec) => spec.animation?.model ?? 'skeleton-v3';
+
+/** A Skeleton V3 render needs joints on its first image. Native image models only check the output frames. */
+export function moveChecksStart(
+	manifest: Manifest,
+	spec: Pick<MoveSpec, 'animation' | 'startFrom'>,
+	direction: DirectionName
+): boolean {
+	if (spec.animation?.model && spec.animation.model !== 'skeleton-v3') return false;
+	const reference = moveReferenceView(manifest, spec, direction);
+	return (
+		!!spec.animation?.references?.[direction]?.start ||
+		(!!reference && !hasAll(reference.keypoints))
+	);
+}
+export const dirsToCheckStart = (
+	manifest: Manifest,
+	spec: Pick<MoveSpec, 'animation' | 'startFrom' | 'dirs'>
+) =>
+	moveDirections(manifest, spec.dirs).filter((direction) =>
+		moveChecksStart(manifest, spec, direction)
+	);
 /** The motion source a Skeleton move uses. The managed character's motion always starts from the Standing PixelLab
  *  registered, so a described move that starts from a saved frame or State takes the standalone PixMiniMax route, which
  *  starts from that frame at the same price, whatever source was resolved for the character. */
@@ -134,7 +156,7 @@ export const moveFrames = (m: Manifest, s: MoveFrameSpec) => {
 		? (Object.values(s.poses)[0]?.length ?? s.frames)
 		: template
 			? template.frames
-			: isAuthoredAction(s.action) && r && dir
+			: isAuthoredAction(s.action) && r && dir && hasAll(r.keypoints)
 				? authoredPoses(s.action, fromApi(r.keypoints, m.rig.cell), dir, m.rig.cell.w).length
 				: s.frames;
 	const model = moveAnimationModel(s);
@@ -194,6 +216,7 @@ export function moveEstimate(
 		| 'motionSource'
 		| 'frames'
 		| 'animation'
+		| 'startFrom'
 		| 'items'
 		| 'dirs'
 		| 'itemMethod'
@@ -219,11 +242,7 @@ export function moveEstimate(
 								? nativeMoveGens(model, m.rig.cell, n)
 								: poseCallGens(n) +
 									(fixedPoses(s) ? 0 : moveMotionGens(m, s) + moveMotionFrames(m, s) * EST))) +
-					(model === 'skeleton-v3'
-						? moveDirections(m, s.dirs).filter(
-								(direction) => s.animation?.references?.[direction]?.start
-							).length * EST
-						: 0);
+					dirsToCheckStart(m, s).length * EST;
 	const items =
 		s.itemMethod === 'grid'
 			? s.items.reduce((sum, id) => {

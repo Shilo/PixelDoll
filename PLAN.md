@@ -218,16 +218,16 @@ body/gear safety contracts and reviewer agreement are linked from the plan; exis
 ## Progressive equipment generation (2026-11-03)
 
 Character import opens the saved artwork directly. An optional import switch opens the pose setup estimate, which is
-also available from the character menu and New move. Setup prepares joints for skeleton-based generation and registers
+also available from the character menu. Setup prepares reusable joints and registers
 standing images for PixelLab's managed features. Image-based states, existing artwork and gear, and export can be used
 without that preparation. For registration, an explicit horizontal mirror can supply a missing facing from its drawn
 counterpart. Saved originals take precedence, and the mirrored view needs no separate joint check.
 
-The next simplification to qualify is fitting only the artwork the requested action uses. A new skeleton-based move
-needs its selected starting pose, whereas fitting gear onto an existing move needs that move's poses. A generated
-State that is never animated does not need joint measurements. Check raw image-to-animation routes on unrigged
-sources before relaxing their current gate, and keep PixelLab registration for features that use a managed character.
-Test two-view imports, alternate start poses, and fitting gear to an old clip after creating a new one.
+New move opens on an imported character as soon as it has suitable starting artwork. PixMiniMax and V3 use that art
+directly. Skeleton V3 reuses existing starting joints or includes checks for the missing starting views in the Move
+price. All three models still check the output frames for equipment fitting. Existing clips require no measurements
+to generate a different clip. PixelLab registration remains useful for managed templates and stays available in the
+character menu.
 
 The Adventurer copy uses Walk frame 0 as Standing. The original standing rotations in archive commit `1f95029` differ
 from those cells in all three drawn facings. The archive's separate per-frame measurements match all 30 bundled body

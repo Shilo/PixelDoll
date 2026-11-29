@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { currentItemDrawing } from './settingsDefaults.svelte.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
-	import { openerLabel } from './openerLabel.ts';
 	// Add a move: an authored action (raw skeleton-v3 keypoints from the rest pose, S3) or a described one (pixminimax motion,
 	// re-rendered through raw skeleton-v3).
 	import { MediaQuery } from 'svelte/reactivity';
@@ -48,6 +47,7 @@
 	import { cellImg } from '../lib/compose/compose.ts';
 	import { lastPlaybackCell, playbackClips } from '../lib/runtime/timeline.js';
 	import {
+		moveReferenceView,
 		moveSourceMatches,
 		moveSourceMissingViews,
 		resolveMoveSource,
@@ -69,7 +69,6 @@
 		bodyMoveIssue,
 		partialMoveFrameIssue,
 		resolveMoveMotionSource,
-		moveRigReady,
 		reservedMove,
 		reviewMoveRecovery,
 		reviewMoveResults,
@@ -85,6 +84,7 @@
 	} from './create.ts';
 	import {
 		builtInMotion,
+		dirsToCheckStart,
 		fixedPoses,
 		moveFrames,
 		moveMotionFrames,
@@ -171,7 +171,7 @@
 				recFor = id;
 			});
 	});
-	const ok = $derived(!!m && moveRigReady(rec ? { ...rec, manifest: m } : null));
+	const ok = $derived(!!m && !!rec && recFor === doc.id);
 	const sourceClips = $derived(playbackClips(m?.rig.animations ?? []));
 	const have = $derived(new Set(sourceClips.filter((a) => a.kind === 'move').map((a) => a.key)));
 	const stateIds = $derived(
@@ -193,26 +193,39 @@
 	if (draft && !draft.regeneration) formDrafts.move = undefined;
 	let sourceId = $state<string | undefined>(draft?.source?.clip);
 	let sourceCell = $state<number | undefined>(draft?.source?.cell);
-	const sourceClip = $derived(
-		sourceClips.find(({ key }) => key === (sourceId ?? DEFAULT_MOVE))?.clip
+	const hasStanding = $derived.by(
+		() =>
+			!!m &&
+			!!targetDirs.length &&
+			targetDirs.every((direction) => moveReferenceView(m, {}, direction))
 	);
+	const fallbackSource = $derived.by(() => {
+		const manifest = m;
+		if (sourceId !== undefined || hasStanding || !manifest) return undefined;
+		return sourceClips.find(({ key, clip }) =>
+			resolveMoveSource(manifest, { clip: key, cell: clip?.frames[0]?.cell }, targetDirs, false)
+		);
+	});
+	const selectedSource = $derived(sourceId ?? fallbackSource?.key ?? DEFAULT_MOVE);
+	const sourceClip = $derived(sourceClips.find(({ key }) => key === selectedSource)?.clip);
 	// Standing stays offered even when an import has rest views but no Standing clip.
 	const startClips = $derived(
-		sourceClips.some(({ key }) => key === DEFAULT_MOVE)
+		!hasStanding || sourceClips.some(({ key }) => key === DEFAULT_MOVE)
 			? sourceClips
 			: [{ id: 'standing', key: DEFAULT_MOVE, kind: 'state' as const }, ...sourceClips]
 	);
 	const sourceFrames = $derived([...new Set(sourceClip?.frames.map(({ cell }) => cell) ?? [])]);
-	const startCell = $derived(sourceCell ?? (sourceClip && lastPlaybackCell(sourceClip)));
+	const selectedCell = $derived(sourceCell ?? fallbackSource?.clip?.frames[0]?.cell);
+	const startCell = $derived(selectedCell ?? (sourceClip && lastPlaybackCell(sourceClip)));
 	// Standing without a clip is the saved rest views themselves.
 	const restArt = (direction: DirectionName) => {
-		const hash = store.project?.manifest.rig.rest?.[direction]?.image;
+		const hash = m && moveReferenceView(m, {}, direction)?.image;
 		return (hash && store.project?.images.get(hash)) || null;
 	};
 	// Every facing the start frame has, mirrored ones included, for the shared turning preview.
 	const startPreviews = $derived.by(() => {
 		const project = store.project;
-		const clip = sourceId ?? DEFAULT_MOVE;
+		const clip = selectedSource;
 		const rest = !sourceClip && clip === DEFAULT_MOVE;
 		if (!project || (startCell === undefined && !rest)) return [];
 		return project.manifest.rig.directions
@@ -361,15 +374,20 @@
 		replacing ? availableDirs.filter((d) => selectedDirs.includes(d)) : availableDirs
 	);
 	const sourceSelection = $derived(
-		sourceId === undefined ? undefined : { clip: sourceId, cell: sourceCell }
+		sourceId === undefined && !fallbackSource
+			? undefined
+			: { clip: selectedSource, cell: selectedCell }
 	);
-	const explicitFrame = $derived(sourceSelection && sourceId !== DEFAULT_MOVE);
+	const explicitFrame = $derived(sourceSelection && selectedSource !== DEFAULT_MOVE);
 	const startFrom = $derived(
-		m && explicitFrame && sourceSelection
-			? resolveMoveSource(m, sourceSelection, targetDirs)
-			: m && !sourceSelection && replacing
-				? savedReplacementSource(m, action, targetDirs)
-				: undefined
+		m
+			? ((sourceId === undefined && replacing
+					? savedReplacementSource(m, action, targetDirs)
+					: undefined) ??
+					(explicitFrame && sourceSelection
+						? resolveMoveSource(m, sourceSelection, targetDirs, false)
+						: undefined))
+			: undefined
 	);
 	let fitBusy = $state(false);
 	let fitQuote = $state.raw<StateJointFitQuote | null>(null);
@@ -377,7 +395,6 @@
 	let fitError = $state<Message | string | null>(null);
 	const fitLifetime = new AbortController();
 	onDestroy(() => fitLifetime.abort());
-	const offersFit = $derived(!startFrom && isGeneratedState(sourceClip));
 
 	function selectSource(clip: string) {
 		sourceId = clip;
@@ -402,7 +419,7 @@
 
 	function checkFitCost() {
 		const projectId = doc.id;
-		const stateId = sourceId;
+		const stateId = selectedSource;
 		if (!stateId || fitBusy) return;
 		if (!app.key || app.keyRejected) {
 			rememberMoveForm(projectId);
@@ -444,7 +461,7 @@
 	const frameReference = $derived(frameDirection ? frameReferences[frameDirection] : undefined);
 	// What a move starts from when no Start frame is uploaded: the chosen saved frame, else standing.
 	const sourceStart = (direction: DirectionName) =>
-		(startFrom?.views[direction] ?? m?.rig.rest?.[direction])?.image;
+		m && moveReferenceView(m, { startFrom }, direction)?.image;
 	const standingImage = $derived.by(() => {
 		const hash = frameDirection && sourceStart(frameDirection);
 		return hash ? (store.project?.images.get(hash) ?? null) : null;
@@ -486,6 +503,13 @@
 			: (moveModels.find((option) => fitsSource(option) && fitsPreferred(option)) ??
 					redrawFallbackModel);
 	});
+	const offersFit = $derived(
+		model === 'skeleton-v3' &&
+			isGeneratedState(sourceClip) &&
+			m &&
+			sourceSelection &&
+			!resolveMoveSource(m, sourceSelection, targetDirs)
+	);
 	const usesSavedFrames = $derived(!replacing && describing && frameChoice === undefined);
 	// Model-valid counts for this character's actual canvas; the same object prices and submits the move.
 	function framesFor(option: MoveAnimationModel) {
@@ -698,6 +722,7 @@
 			: undefined
 	);
 	function motionIssueFor(option: MoveAnimationModel, motion: ReturnType<typeof motionFor>) {
+		const manifest = m;
 		if (action && replaceSelected !== have.has(action)) return t('moveSheet.changedDuringEdit');
 		if (Object.hasOwn(store.moveReviews, id) && !regeneration)
 			return t('moveSheet.checkpoint.ready', { move: nice(id) });
@@ -709,7 +734,7 @@
 			suggestions.some((entry) => entry.action === id)
 		)
 			return t('moveSheet.duplicateOption', { move: nice(id) });
-		if (!m || !id) return '';
+		if (!manifest || !id) return '';
 		if (
 			(!replacing && have.has(id)) ||
 			(!have.has(id) &&
@@ -718,11 +743,27 @@
 		)
 			return t('moveSheet.duplicateOption', { move: nice(id) });
 		if (explicitFrame && !startFrom) {
-			const gaps = sourceSelection ? moveSourceMissingViews(m, sourceSelection, targetDirs) : [];
+			const gaps = sourceSelection
+				? moveSourceMissingViews(manifest, sourceSelection, targetDirs)
+				: [];
 			return gaps.length
 				? t('moveSheet.startFrom.missingViews', { directions: displayDirectionList(gaps) })
 				: t('moveSheet.startFrom.unavailable');
 		}
+		if (
+			option === 'skeleton-v3' &&
+			isGeneratedState(sourceClip) &&
+			sourceSelection &&
+			!resolveMoveSource(manifest, sourceSelection, targetDirs)
+		)
+			return t('moveSheet.startFrom.unavailable');
+		const missing = targetDirs.filter((direction) => {
+			const source = moveReferenceView(manifest, motion, direction);
+			const image = source && store.project?.images.get(source.image);
+			return !image || !opaqueBox(image);
+		});
+		if (missing.length)
+			return t('moveSheet.startFrom.missingViews', { directions: displayDirectionList(missing) });
 		if (
 			skeletonRetry &&
 			(!regeneration ||
@@ -739,8 +780,10 @@
 		)
 			return t('moveSheet.checkpoint.changed');
 		return (
-			bodyMoveIssue(m, motion) ||
-			(replacing && targetDirs.length ? partialMoveFrameIssue(m, motion, targetDirs.length) : '')
+			bodyMoveIssue(manifest, motion) ||
+			(replacing && targetDirs.length
+				? partialMoveFrameIssue(manifest, motion, targetDirs.length)
+				: '')
 		);
 	}
 	const motionIssue = $derived(motionIssueFor(model, motion));
@@ -770,6 +813,7 @@
 		return moveEstimate(m, { ...motion, items: [], dirs: targetDirs });
 	}
 	const formEstimate = $derived(estimateFor(model, motion) ?? null);
+	const startChecks = $derived(m ? dirsToCheckStart(m, { ...motion, dirs: targetDirs }) : []);
 	function modelCost(option: MoveAnimationModel) {
 		// Like Generate, a managed character's Skeleton V3 price waits for a connection to check its motion.
 		if (managedFor(option) && (!app.key || app.keyRejected)) return '';
@@ -1161,6 +1205,7 @@
 			poseStyle: 'visible-side-v1' as const,
 			seed: 1 + Math.floor(Math.random() * 1_000_000),
 			itemDrawing,
+			approvedStartChecks: startChecks,
 			...(replacing ? { dirs: [...targetDirs] } : { approvedDirs: [...targetDirs] }),
 			...(preflight.length ? { acceptedWarnings: preflight.map((warning) => warning.id) } : {})
 		};
@@ -1653,11 +1698,15 @@
 		{@const replace = review ? review.replace : replacing}
 		{@const move = review?.id ?? id}
 		{@const needsConnection = !review && managedId && (!app.key || app.keyRejected)}
+		{@const showStartChecks = est && !needsConnection && startChecks.length > 0 && !review}
 		{#if est && !needsConnection}
 			<span class="foot-note move-cost-note">
 				<span>
 					{t('moveSheet.checkpoint.initialEstimate', { minutes: formatNumber(est.minutes) })}
 				</span>
+				{#if showStartChecks}<span id={`${advancedId}-start-joint-checks`}>
+						{t('moveSheet.startingJointChecks')}
+					</span>{/if}
 			</span>
 		{/if}
 		<span class="api-action move-action">
@@ -1671,7 +1720,12 @@
 					(!review && !!addAccess.error) ||
 					(!!settingUp.spec && !settingUp.done) ||
 					(!needsConnection && tierBlocked(requiredTier))}
-				aria-describedby={tierBlocked(requiredTier) ? 'move-action-tier' : undefined}
+				aria-describedby={[
+					tierBlocked(requiredTier) ? 'move-action-tier' : '',
+					showStartChecks ? `${advancedId}-start-joint-checks` : ''
+				]
+					.filter(Boolean)
+					.join(' ') || undefined}
 				data-trail="move.generate"
 				onclick={go}
 				><span>
@@ -2408,18 +2462,11 @@
 		</div>
 	{:else if !isDemo() && !ok && recFor !== doc.id}
 		<!-- Still reading the character: no setup notice flashes before readiness is known. -->
-	{:else if isDemo() || !ok}
+	{:else if isDemo()}
 		<p class="bu-notice" data-size="compact" data-tone="neutral">
-			<CircleAlert size={14} />{isDemo() ? t('moveSheet.demo') : t('moveSheet.needsSetup')}
+			<CircleAlert size={14} />{t('moveSheet.demo')}
 		</p>
-		{#if !isDemo()}<button
-				class="bu-action btn primary"
-				data-variant="primary"
-				data-trail="move.setup"
-				onclick={() => (ui.sheet = 'setup')}
-				>{openerLabel(t('setup.title'))}<SurfaceChevron /></button
-			>{/if}
-	{:else}
+	{:else if ok}
 		<div class="form move-form" class:redraw-form={replacing} class:split={showAdvanced}>
 			<div class="move-main">
 				{#if frameFallback}
@@ -2434,7 +2481,7 @@
 					<PlaybackPicker
 						clips={startClips}
 						moveRefs={m?.rig.animations ?? []}
-						selected={startFrom?.replacement ? '' : (sourceId ?? DEFAULT_MOVE)}
+						selected={startFrom?.replacement ? '' : selectedSource}
 						field={t('moveSheet.startFrom.label')}
 						valueLabel={startFrom?.replacement ? t('moveSheet.startFrom.savedSource') : undefined}
 						disabled={fitBusy}
@@ -2447,7 +2494,7 @@
 					{#if !startFrom?.replacement}
 						<SourcePreview
 							previews={startPreviews}
-							source={nice(sourceId ?? DEFAULT_MOVE)}
+							source={nice(selectedSource)}
 							frame={Math.max(0, sourceFrames.indexOf(startCell ?? -1))}
 							frames={sourceFrames.length}
 							disabled={fitBusy}

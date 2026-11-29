@@ -17,6 +17,7 @@ import {
 	estimate,
 	fixedPoses,
 	moveDirections,
+	moveChecksStart,
 	moveFrames,
 	moveAnimationModel,
 	moveMotionFrames,
@@ -406,7 +407,7 @@ export function movePlan(
 		const authored = fixedPoses(spec);
 		for (const direction of generatedDirections) {
 			const customStart = spec.animation?.references?.[direction]?.start;
-			if (model === 'skeleton-v3' && customStart)
+			if (moveChecksStart(m, spec, direction))
 				calls.push(
 					shown(
 						{
@@ -414,7 +415,9 @@ export function movePlan(
 							path: '/estimate-skeleton',
 							label: `Start frame · ${direction}`,
 							generations: 0.1,
-							body: { image: png('[uploaded start frame]') }
+							body: {
+								image: png(customStart ? '[uploaded start frame]' : '[saved starting artwork]')
+							}
 						},
 						({ t, displayDirection }) =>
 							t('apiPeek.plan.startFrame', { direction: displayDirection(direction) })

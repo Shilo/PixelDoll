@@ -1545,7 +1545,7 @@
 		"noDirections": "Keine Blickrichtungen ausgewählt",
 		"previewDirectionLabel": "Blickrichtung der Vorschau",
 		"setupNext": "Pose-Rig nach dem Import prüfen",
-		"setupNextHint": "Du kannst die Figur sofort ausstatten, in der Vorschau ansehen und exportieren. Wenn du Animationen erzeugen oder Ausrüstung mithilfe von Gelenken anpassen möchtest, öffne im Figurenmenü „Figur einrichten“. Dort siehst du die Kosten.",
+		"setupNextHint": "Du kannst die Figur sofort ausstatten, ansehen, exportieren oder animieren. Das Pose-Rig kannst du später im Figurenmenü prüfen.",
 		"saving": "Deine lokale Kopie wird gespeichert…",
 		"preparing": "Deine Figur wird vorbereitet…",
 		"note": "Kostenlos · speichert eine neue lokale Kopie",
@@ -2844,7 +2844,8 @@
 			"kept": "Wenn eine Prüfung weiterhin fehlschlägt, bleiben die bisherigen Ansichten des Grundkörpers erhalten."
 		},
 		"demo": "Animationen werden deiner eigenen Figur hinzugefügt.",
-		"needsSetup": "Richte das Pose-Rig dieser Figur ein, um eine Animation zu erzeugen. Mit deinen vorhandenen Grafiken kannst du Animationen importieren und Zustände erstellen.",
+		"startingJointChecks": "Der Preis enthält die Gelenkprüfung der Startpose.",
+		"squareFrame": "Animationen brauchen einen quadratischen Frame.",
 		"redraw": "{move} neu zeichnen",
 		"describeReplacement": "Beschreibe den Ersatz",
 		"describePlaceholder": "z. B. auf der Stelle springen",

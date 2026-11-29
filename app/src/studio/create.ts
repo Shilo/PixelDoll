@@ -137,6 +137,7 @@ import {
 } from '../lib/store/manifest.ts';
 import { baseClothesIn, basePrompt, looksOf, moveName, withoutBaseBody } from './model.ts';
 import {
+	moveReferenceView,
 	moveSourceFitsGeometry,
 	moveSourceMatches,
 	resolveMoveSource,
@@ -206,6 +207,8 @@ import {
 	moveMotionFrames,
 	moveMotionGens,
 	moveMotionSource,
+	moveChecksStart,
+	dirsToCheckStart,
 	moveTemplate,
 	nativeMoveGens,
 	type MoveFrameSpec
@@ -830,7 +833,7 @@ async function renderClip(j: ClipJob): Promise<ClipOut> {
 		frames,
 		j.native ? undefined : j.keypoints,
 		measured,
-		j.authored ? undefined : { dir: j.dir, rest: j.restKps },
+		j.authored || !hasAll(j.restKps) ? undefined : { dir: j.dir, rest: j.restKps },
 		j.lifts,
 		nativeFrames ? { of: nativeFrames.frames.length, short: nativeFrames.short } : j.notes
 	);
@@ -1830,6 +1833,8 @@ export interface MoveSpec {
 	activityScope?: string;
 	dirs?: DirectionName[];
 	approvedDirs?: DirectionName[];
+	/** Starting joint checks included in the reviewed body price, by facing. */
+	approvedStartChecks?: DirectionName[];
 	itemMethod?: 'grid' | 'anchor' | 'sheet';
 	/** The sheet route's measured crop cell (itemSheetWindows), priced and reviewed with the offer. */
 	itemSheet?: { w: number; h: number };
@@ -1947,8 +1952,6 @@ export const MOVE_STEPS = [
 	{ id: 'save', label: message('create.moveSteps.save') },
 	{ id: 'items', label: message('create.moveSteps.items') }
 ];
-export const moveRigReady = (rec?: Pick<StoredProject, 'manifest' | 'character'> | null) =>
-	rigReady(rec, false);
 export const moveLooks = (rec: Pick<StoredProject, 'manifest' | 'character'>) =>
 	rec.character?.looks?.trim() ? rec.character.looks : rec.manifest.name || 'the character';
 /** Why a move can't take this id: Default is every character's standing views, never generated or replaced. */
@@ -2334,7 +2337,7 @@ async function inspectMeasurementRecovery(
 	};
 	for (const d of moveDirections(rec.manifest, spec.dirs)) {
 		const rest = moveReferenceView(rec.manifest, spec, d);
-		if (!rest || !hasAll(rest.keypoints))
+		if (!rest)
 			throw new LocalizedError(
 				`${d}: original standing artwork or joints are missing.`,
 				'create.errors.originalStandingArtworkJoints',
@@ -2342,11 +2345,13 @@ async function inspectMeasurementRecovery(
 			);
 		const restImg = await context.read(rest.image.slice(7));
 		const start = await moveReferenceImage(spec.animation?.references?.[d], 'start', rig.cell);
-		const startPoints =
-			start && model === 'skeleton-v3'
-				? cachedJoints(jobs, await context.measurement(start), start)
-				: undefined;
-		if (start && model === 'skeleton-v3' && (!startPoints || !hasAll(startPoints)))
+		const checkStart = moveChecksStart(rec.manifest, spec, d);
+		const startArt = start ?? restImg;
+		const startPoints = checkStart
+			? cachedJoints(jobs, await context.measurement(startArt), startArt)
+			: undefined;
+		const restPoints = hasAll(rest.keypoints) || start ? rest.keypoints : startPoints;
+		if (checkStart && !hasAll(startPoints))
 			throw new RecoveryUnavailable(
 				'Cached body reuse requires completed joint checks.',
 				'create.errors.cachedBodyReuseRequires'
@@ -2357,7 +2362,7 @@ async function inspectMeasurementRecovery(
 		else if (model === 'skeleton-v3' && authored)
 			keypoints = authoredPoses(
 				spec.action!,
-				fromApi(rest.keypoints, rig.cell),
+				fromApi(hasAll(rest.keypoints) ? rest.keypoints : startPoints!, rig.cell),
 				d,
 				rig.cell.w,
 				spec.poseStyle
@@ -2501,9 +2506,9 @@ async function inspectMeasurementRecovery(
 					frames,
 					...(spec.motionLift?.[d] ? { lifts: spec.motionLift[d] } : {}),
 					...(notes ? { notes } : {}),
-					...(authored && model === 'skeleton-v3'
-						? {}
-						: { facing: { dir: d, rest: rest.keypoints } })
+					...(!(authored && model === 'skeleton-v3') && restPoints && hasAll(restPoints)
+						? { facing: { dir: d, rest: restPoints } }
+						: {})
 				});
 			const candidate = spec.bodyPaletteRepair
 				? await paletteCandidate(spec.id, d, restImg, frames, keypoints!, 0, context)
@@ -2691,6 +2696,8 @@ export function bodyMoveIssue(
 			{ frames }
 		);
 	const { w, h } = m.rig.cell;
+	if (w !== h)
+		return new LocalizedError('Move generation needs a square frame.', 'moveSheet.squareFrame');
 	if (
 		Object.values(s.animation?.references ?? {}).some(({ start, end }) =>
 			[start, model === 'skeleton-v3' ? undefined : end].some(
@@ -2746,7 +2753,7 @@ export function skeletonMoveReview(
 	qualityDirs: readonly DirectionName[],
 	candidate?: MoveCandidate
 ) {
-	if (!moveRigReady(rec) || reservedMove(spec.id) || spec.itemMethod === 'grid') return;
+	if (reservedMove(spec.id) || spec.itemMethod === 'grid') return;
 	const manifest = rec.manifest;
 	const saved = manifest.rig.animations.find((clip) => clip.id === spec.id);
 	const qualityError = spec.replace ? replacementBodyQa() : newMoveBodyQa();
@@ -2797,15 +2804,7 @@ export function skeletonMoveReview(
 			bodyRejected || draftWarning
 				? spec.startFrom
 				: savedReplacementSource(manifest, spec.id, dirs);
-		if (
-			startFrom &&
-			(!moveSourceMatches(manifest, startFrom, dirs) ||
-				dirs.some((dir) => {
-					const view = startFrom.views[dir];
-					return !view?.image || !hasAll(view.keypoints);
-				}))
-		)
-			return;
+		if (startFrom && !moveSourceMatches(manifest, startFrom, dirs)) return;
 		const loop =
 			candidate && movePlaybackChanged(candidate.basePlayback, saved)
 				? (saved?.moveLoop ?? saved?.loop)
@@ -2842,8 +2841,13 @@ export function skeletonMoveReview(
 			...(spec.acceptedWarnings ? { acceptedWarnings: spec.acceptedWarnings } : {}),
 			...(spec.itemDrawing ? { itemDrawing: spec.itemDrawing } : {})
 		};
-		if (bodyMoveIssue(manifest, review) || partialMoveFrameIssue(manifest, review, dirs.length))
+		if (
+			dirs.some((dir) => !moveReferenceView(manifest, review, dir)) ||
+			bodyMoveIssue(manifest, review) ||
+			partialMoveFrameIssue(manifest, review, dirs.length)
+		)
 			return;
+		review.approvedStartChecks = dirsToCheckStart(manifest, { ...review, dirs });
 		const estimate = moveEstimate(manifest, review);
 		const tier = moveMinimumTier(manifest, review);
 		if (Number.isFinite(estimate.gens) && estimate.gens > 0)
@@ -3282,7 +3286,7 @@ async function addMoveUnlocked(
 					'create.errors.moveItemMissingStored'
 				)
 			);
-	} else if (!(spec.itemsOnly ? rigReady(rec) : moveRigReady(rec)))
+	} else if (spec.itemsOnly && !rigReady(rec))
 		throw new LocalizedError(
 			'Set up this character’s pose rig before adding moves.',
 			'create.errors.setUpRigFirst'
@@ -3816,10 +3820,6 @@ export function frameRoomWarning(p: Project, spec: MoveSpec): PreflightWarning |
 	);
 }
 
-/** The view a body move starts from: the chosen saved frame, else the standing view. */
-const moveReferenceView = (m: Manifest, spec: Pick<MoveSpec, 'startFrom'>, d: DirectionName) =>
-	spec.startFrom ? spec.startFrom.views[d] : m.rig.rest?.[d];
-
 interface BodyClipPlan {
 	rec: StoredProject;
 	project: Project;
@@ -3879,7 +3879,10 @@ async function bodyClip(
 		m = rec.manifest,
 		rig = m.rig;
 	const reference = moveReferenceView(m, spec, d)!;
-	const restKps = reference.keypoints,
+	const restKps =
+			hasAll(reference.keypoints) || startImage
+				? reference.keypoints
+				: (start?.keypoints ?? reference.keypoints),
 		restImg = project.images.get(reference.image)!;
 	if (model !== 'skeleton-v3') {
 		const out = await renderClip({
@@ -3917,7 +3920,7 @@ async function bodyClip(
 	else if (authored)
 		keypoints = authoredPoses(
 			authored,
-			fromApi(restKps, rig.cell),
+			fromApi(hasAll(restKps) ? restKps : start!.keypoints, rig.cell),
 			d,
 			rig.cell.w,
 			spec.poseStyle
@@ -4154,10 +4157,15 @@ async function replayView(plan: BodyClipPlan, d: Direction): Promise<ReplayedVie
 		const image = await moveReferenceImage(reference, 'start', plan.rec.manifest.rig.cell);
 		if (plan.model !== 'skeleton-v3')
 			await moveReferenceImage(reference, 'end', plan.rec.manifest.rig.cell);
-		const start =
-			image && plan.model === 'skeleton-v3'
-				? await bodyStartPose(image, d, plan.spec, scope.signal)
-				: undefined;
+		const start = moveChecksStart(plan.rec.manifest, plan.spec, d)
+			? await bodyStartPose(
+					image ??
+						plan.project.images.get(moveReferenceView(plan.rec.manifest, plan.spec, d)!.image)!,
+					d,
+					plan.spec,
+					scope.signal
+				)
+			: undefined;
 		const clip = await bodyClip(plan, d, scope.signal, () => {}, image, start);
 		return { d, state: 'ready', gens: 0, records: dry.records, stopped: dry.stopped ?? [], clip };
 	} catch (error) {
@@ -4304,7 +4312,7 @@ async function makeRoomOption(
 	if (spec.startFrom) {
 		const source = spec.startFrom.replacement
 			? savedReplacementSource(record.manifest, spec.startFrom.clip, dirs)
-			: resolveMoveSource(record.manifest, spec.startFrom, dirs);
+			: resolveMoveSource(record.manifest, spec.startFrom, dirs, false);
 		if (!source) return undefined;
 		spec.startFrom = source;
 	}
@@ -4405,14 +4413,11 @@ export async function reviewMoveResults(
 	if (spec.itemsOnly || spec.itemMethod) return undefined;
 	const { rec, project } = await loadProject(projectId),
 		m = rec.manifest;
-	if (
-		!moveRigReady(rec) ||
-		bodyMoveIssue(m, spec) ||
-		(!spec.replace && m.rig.animations.some((a) => a.id === spec.id))
-	)
+	if (bodyMoveIssue(m, spec) || (!spec.replace && m.rig.animations.some((a) => a.id === spec.id)))
 		return undefined;
 	const dirs = approvedMoveDirections(m, spec) as Direction[],
 		plan = bodyClipPlan(rec, project, resumeSpec(spec));
+	if (dirs.some((direction) => !moveReferenceView(m, spec, direction))) return;
 	const replay = (candidate: MoveSpec) =>
 		Promise.all(dirs.map((d) => replayView({ ...plan, spec: candidate }, d)));
 	const total = (views: ReplayedView[]) => +views.reduce((sum, v) => sum + v.gens, 0).toFixed(2);
@@ -4639,6 +4644,14 @@ async function addBodyClip(
 		name = m.name;
 	const plan = bodyClipPlan(rec, project, spec),
 		{ model, authored } = plan;
+	const sourceChanged = (manifest: Manifest) =>
+		spec.startFrom
+			? !recovery && !moveSourceMatches(manifest, spec.startFrom, dirs)
+			: dirs.some(
+					(direction) =>
+						moveReferenceView(manifest, spec, direction)?.image !==
+						moveReferenceView(m, spec, direction)?.image
+				);
 	if (
 		spec.startFrom &&
 		(!moveSourceFitsGeometry(m, spec.startFrom) ||
@@ -4649,32 +4662,40 @@ async function addBodyClip(
 			'moveSheet.startFrom.changed'
 		);
 	const starts = new Map<DirectionName, Img>();
+	const sourceImages = new Map<DirectionName, Img>();
+	const startChecks = dirs.filter((direction) => moveChecksStart(m, spec, direction));
+	const approvedStartChecks =
+		spec.approvedStartChecks ??
+		dirs.filter((direction) => !!spec.animation?.references?.[direction]?.start);
+	if (startChecks.some((direction) => !approvedStartChecks.includes(direction)))
+		throw new LocalizedError(
+			'The starting pose changed. Review the move’s current estimate before trying again. No generation was requested.',
+			'moveSheet.startFrom.changed'
+		);
 	for (const direction of dirs) {
 		const reference = spec.animation?.references?.[direction];
 		const start = await moveReferenceImage(reference, 'start', rig.cell);
 		if (start) starts.set(direction, start);
 		if (model !== 'skeleton-v3') await moveReferenceImage(reference, 'end', rig.cell);
+		const rest = moveReferenceView(m, spec, direction);
+		const image = rest && project.images.get(rest.image);
+		if (!rest || image?.w !== rig.cell.w || image.h !== rig.cell.h || !opaqueBox(image))
+			throw new LocalizedError(
+				`${direction}: starting artwork is missing.`,
+				'moveSheet.startFrom.missingViews',
+				{ directions: viewName(direction) }
+			);
+		if (spec.startFrom && (await cellHash(image)) !== rest.image)
+			throw new LocalizedError(
+				'The selected starting frame changed. Choose the source again. No generation was requested.',
+				'moveSheet.startFrom.changed'
+			);
+		sourceImages.set(direction, image);
 	}
-	if (spec.startFrom || model !== 'skeleton-v3')
-		for (const direction of dirs) {
-			const rest = moveReferenceView(m, spec, direction);
-			const image = rest && project.images.get(rest.image);
-			if (!rest || !hasAll(rest.keypoints) || image?.w !== rig.cell.w || image.h !== rig.cell.h)
-				throw new LocalizedError(
-					`${direction}: original standing artwork or joints are missing.`,
-					'create.errors.originalStandingArtworkJoints',
-					{ direction }
-				);
-			if (spec.startFrom && (await cellHash(image)) !== rest.image)
-				throw new LocalizedError(
-					'The selected starting frame changed. Choose the source again. No generation was requested.',
-					'moveSheet.startFrom.changed'
-				);
-		}
 	const total =
 		dirs.length *
 			(1 + n + (authored || model !== 'skeleton-v3' ? 0 : 1 + moveMotionFrames(m, spec))) +
-		(model === 'skeleton-v3' ? starts.size : 0);
+		startChecks.length;
 	let done = 0;
 	const tick = () =>
 		onProgress({ step: 'animate', done: Math.min(total, ++done), total, recIds: [] });
@@ -4692,25 +4713,24 @@ async function addBodyClip(
 		checkHashes: new Set(recovery.checkHashes),
 		tail: Promise.resolve()
 	};
-	const startPoses =
-		model === 'skeleton-v3' && starts.size
-			? await parallelGeneration(
-					dirs.map((direction, index) => async (signal) => {
-						const image = starts.get(direction);
-						if (!image) return undefined;
-						const start = await bodyStartPose(image, direction, spec, signal, (record) =>
-							extra[index].push(record)
-						);
-						signal.throwIfAborted();
-						tick();
-						return start;
-					}),
-					spec.attempt ?? spec.seed,
-					recoveryState,
-					minimumTier,
-					cacheOnly
-				)
-			: [];
+	const startPoses = startChecks.length
+		? await parallelGeneration(
+				dirs.map((direction, index) => async (signal) => {
+					if (!startChecks.includes(direction)) return undefined;
+					const image = starts.get(direction) ?? sourceImages.get(direction)!;
+					const start = await bodyStartPose(image, direction, spec, signal, (record) =>
+						extra[index].push(record)
+					);
+					signal.throwIfAborted();
+					tick();
+					return start;
+				}),
+				spec.attempt ?? spec.seed,
+				recoveryState,
+				minimumTier,
+				cacheOnly
+			)
+		: [];
 	const clips = await parallelGeneration(
 		dirs.map(
 			(d, index) => (signal) =>
@@ -4734,7 +4754,7 @@ async function addBodyClip(
 
 	onProgress({ step: 'save', done: 0, total: 1, recIds: [] });
 	const fresh = (await db.get<StoredProject>('projects', projectId))!;
-	if (!fresh || moveRigVersion(fresh) !== version)
+	if (!fresh || moveRigVersion(fresh) !== version || sourceChanged(fresh.manifest))
 		throw new LocalizedError(
 			'This character changed in another tab while the move was generating. Reopen it before trying again.',
 			'create.errors.characterChangedAnotherTab'
@@ -4955,7 +4975,11 @@ async function addBodyClip(
 			projectId,
 			reviewBlobs,
 			(current) => {
-				if (!current || moveCandidateInput(current, spec.id) !== candidate.input)
+				if (
+					!current ||
+					moveCandidateInput(current, spec.id) !== candidate.input ||
+					sourceChanged(current.manifest)
+				)
 					throw new LocalizedError(
 						'The character changed before the review was saved.',
 						'moveSheet.checkpoint.changed'
@@ -4986,10 +5010,7 @@ async function addBodyClip(
 	// transaction, so an item accepted or an outfit autosaved meanwhile survives.
 	await db.update<StoredProject>('projects', projectId, (cur) => {
 		if (!cur) throw new Error(`project ${projectId} vanished`);
-		if (
-			moveRigVersion(cur) !== version ||
-			(!recovery && spec.startFrom && !moveSourceMatches(cur.manifest, spec.startFrom, dirs))
-		)
+		if (moveRigVersion(cur) !== version || sourceChanged(cur.manifest))
 			throw new LocalizedError(
 				'This character changed in another tab before the move could be saved. Reopen it before trying again.',
 				'create.errors.characterChangedAnotherTab2'
@@ -5093,7 +5114,12 @@ export async function resolveMoveCandidate(
 	}
 	const { rec, project } = await loadProject(projectId);
 	const candidate = currentMoveCandidate(rec, reviewed.spec);
-	if (moveCandidateInput(rec, id) !== candidate.input) throw changedMoveCandidate();
+	const source = candidate.spec.startFrom;
+	if (
+		moveCandidateInput(rec, id) !== candidate.input ||
+		(source && !moveSourceMatches(rec.manifest, source, candidate.dirs))
+	)
+		throw changedMoveCandidate();
 	if (moveCandidateHasStructuralFailure(candidate))
 		throw new LocalizedError(
 			'This move needs fixes before it can be kept.',

@@ -484,6 +484,56 @@ test('an unregistered character with stored joints can render a prompt-driven Sk
 	expect(paths).not.toContain('/characters/animations');
 });
 
+test.each(['pixminimax', 'v3', 'skeleton-v3'] as const)(
+	'%s generates on a two-view import with no full rig',
+	async (model) => {
+		const f = await fixture(false, 'exact');
+		const { manifest } = f.saved();
+		const { rig } = manifest;
+		rig.directions = [{ id: 'east' }, { id: 'west', mirrorOf: 'east' }];
+		const standing = rig.rest!.east!.image;
+		delete f.saved().character;
+		delete rig.rest;
+		delete rig.animations[0].sources;
+		rig.animations.unshift({
+			id: 'default',
+			cells: 1,
+			loop: false,
+			frames: [{ cell: 0, ms: 100 }]
+		});
+		manifest.items[0].layers[0].cells!.default = { east: [standing], west: [standing] };
+		const spec = {
+			id: 'cast',
+			action: 'cast',
+			text: 'Lift a hand',
+			animation: { model, frameCount: 4 },
+			replace: false,
+			dirs: undefined
+		};
+		if (model === 'skeleton-v3') {
+			await expect(f.run({ ...spec, approvedStartChecks: [] })).rejects.toMatchObject({
+				translation: { key: 'moveSheet.startFrom.changed' }
+			});
+			expect(f.enqueue).not.toHaveBeenCalled();
+		}
+		await f.run({ ...spec, approvedStartChecks: model === 'skeleton-v3' ? ['east'] : [] });
+		const paths = f.enqueue.mock.calls.map(([request]) => request.path);
+		if (model === 'skeleton-v3')
+			expect(paths.slice(0, 2)).toEqual(['/estimate-skeleton', '/animate-with-skeleton-v3']);
+		else
+			expect(paths[0]).toBe(
+				model === 'pixminimax' ? '/animate-pixminimax' : '/animate-with-text-v3'
+			);
+		expect(paths).not.toContain('/create-character-v3');
+		expect(
+			f.saved().manifest.rig.animations.find(({ id }) => id === 'cast')?.sources?.east
+		).toMatchObject({ route: model, reference: standing });
+		expect(
+			f.saved().manifest.rig.animations.find(({ id }) => id === 'idle')?.sources
+		).toBeUndefined();
+	}
+);
+
 test('skeleton Loop checks a custom start first without repeating the start pose at the end', async () => {
 	const fixtureState = await fixture();
 	const { project } = await projects.loadProject('rig-target');

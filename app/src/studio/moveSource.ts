@@ -1,6 +1,6 @@
 import { stableStringify } from '../lib/image/hash.ts';
 import { hasAll } from '../lib/rig/poses.ts';
-import type { DirectionName, RestView } from '../lib/rig/rig.ts';
+import { DEFAULT_MOVE, type DirectionName, type RestView } from '../lib/rig/rig.ts';
 import { lastPlaybackCell } from '../lib/runtime/timeline.js';
 import type { Manifest } from '../lib/store/manifest.ts';
 
@@ -10,6 +10,22 @@ export type MoveSource = MoveSourceSelection & {
 	geometry: string;
 	views: Partial<Record<DirectionName, RestView>>;
 };
+
+/** Imports can have a Standing sprite before they have a saved pose for it. */
+export function moveReferenceView(
+	manifest: Manifest,
+	spec: { startFrom?: MoveSource },
+	direction: DirectionName
+): RestView | undefined {
+	if (spec.startFrom) return spec.startFrom.views[direction];
+	const { rig, items } = manifest;
+	const rest = rig.rest?.[direction];
+	if (rest && !rest.registrationOnly) return rest;
+	const layers = items.find((item) => item.id === rig.baseItem)?.layers;
+	const image =
+		layers?.length === 1 ? layers[0].cells?.[DEFAULT_MOVE]?.[direction]?.[0] : undefined;
+	return image ? { image, keypoints: [] } : undefined;
+}
 
 const sourceGeometry = ({ rig }: Manifest) =>
 	stableStringify([rig.cell, rig.pivot, rig.directions, rig.view]);
@@ -27,7 +43,7 @@ export function savedReplacementSource(
 	const views: MoveSource['views'] = {};
 	for (const direction of directions) {
 		const source = previous?.[direction];
-		const rest = manifest.rig.rest?.[direction];
+		const rest = moveReferenceView(manifest, {}, direction);
 		if (source?.referenceKeypoints)
 			views[direction] = { image: source.reference, keypoints: source.referenceKeypoints };
 		else if (rest) views[direction] = rest;
@@ -56,7 +72,8 @@ export function moveSourceMissingViews(
 export function resolveMoveSource(
 	manifest: Manifest,
 	selection: MoveSourceSelection,
-	directions: readonly DirectionName[]
+	directions: readonly DirectionName[],
+	requireJoints = true
 ): MoveSource | undefined {
 	const rig = manifest.rig;
 	const { clip, cell } = selectedFrame(manifest, selection);
@@ -69,8 +86,8 @@ export function resolveMoveSource(
 	for (const direction of directions) {
 		const image = layers[0].cells?.[clip.id]?.[direction]?.[cell];
 		const source = clip.sources?.[direction];
-		const keypoints = source?.measured?.[cell];
-		if (!image || !keypoints || !hasAll(keypoints)) return;
+		let keypoints = source?.measured?.[cell];
+		if (!image) return;
 		// Joints measured before a frame edit do not fit its new art. A State's joints are measured on its one frame, the
 		// source's reference, so joints fitted after the edit do.
 		const measuredHere = clip.cells === 1 && source?.reference === image;
@@ -87,8 +104,12 @@ export function resolveMoveSource(
 					)
 			)
 		)
-			return;
-		views[direction] = { image, keypoints };
+			keypoints = undefined;
+		if (!hasAll(keypoints)) {
+			if (requireJoints) return;
+			keypoints = [];
+		}
+		views[direction] = { image, keypoints: keypoints! };
 	}
 	return {
 		clip: selection.clip,
@@ -105,6 +126,6 @@ export function moveSourceMatches(
 ): boolean {
 	const current = source.replacement
 		? savedReplacementSource(manifest, source.clip, directions)
-		: resolveMoveSource(manifest, source, directions);
+		: resolveMoveSource(manifest, source, directions, false);
 	return stableStringify(current ?? null) === stableStringify(source);
 }

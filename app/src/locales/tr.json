@@ -1545,7 +1545,7 @@
 		"noDirections": "Hiç yön seçilmedi",
 		"previewDirectionLabel": "Önizleme yönü",
 		"setupNext": "İçe aktarmadan sonra poz kurulumunu incele",
-		"setupNextHint": "Hemen ekipman takabilir, ön izleyebilir ve dışa aktarabilirsiniz. Animasyon üretmek veya ekipmanı eklemlere göre ayarlamak istediğinizde maliyeti görmek için karakter menüsünden “Karakteri hazırlayın” seçeneğini açın.",
+		"setupNextHint": "Hemen ekipman takabilir, ön izleyebilir, dışa aktarabilir veya animasyon oluşturabilirsiniz. Poz kurulumunu daha sonra karakter menüsünden inceleyebilirsiniz.",
 		"saving": "Yerel kopyanız kaydediliyor…",
 		"preparing": "Karakteriniz hazırlanıyor…",
 		"note": "Ücretsiz · Yeni bir yerel kopya kaydeder",
@@ -2844,7 +2844,8 @@
 			"kept": "Bir kontrol yine başarısız olursa mevcut gövde görünümleri korunur."
 		},
 		"demo": "Animasyonlar kendi karakterinize eklenir.",
-		"needsSetup": "Animasyon üretmek için bu karakterin poz rigini kurun. Elinizdeki çizimlerle animasyonları içe aktarabilir ve durumlar oluşturabilirsiniz.",
+		"startingJointChecks": "Başlangıç pozundaki eklemleri bulma maliyeti dahildir.",
+		"squareFrame": "Animasyon üretmek için kare bir çerçeve gerekir.",
 		"redraw": "{move} yeniden çiz",
 		"describeReplacement": "Yeni görünümü tarif edin",
 		"describePlaceholder": "Örn. yerinde zıplama",
