@@ -103,7 +103,7 @@
 		Shuffle
 	} from './icons.ts';
 
-	const artSize = 66;
+	const artSize = 78;
 	const outcomeFormatters = { render: displayNestedMessage, formatNumber };
 	const m = $derived(store.project?.manifest);
 	const formatList = (parts: string[]) =>
@@ -1035,6 +1035,12 @@
 	});
 </script>
 
+{#snippet tileCaption(name: string, item = true)}
+	<span class="tile-caption"
+		><span class={['bu-tile-label', { 'tile-name': item }]}>{name}</span></span
+	>
+{/snippet}
+
 {#if m && view.project}
 	<div class="wardrobe" style:--wardrobe-art-size="{artSize}px">
 		<ListSearch
@@ -1158,7 +1164,7 @@
 										aria-label={t('wardrobe.emptyLower', { lower })}
 										onclick={() => clearSlots([s.key])}
 										><span class="bu-tile-art tile-art" aria-hidden="true"><Ban size={26} /></span
-										><span class="bu-tile-label">{t('wardrobe.empty')}</span>{#if !s.worn}<span
+										>{@render tileCaption(t('wardrobe.empty'), false)}{#if !s.worn}<span
 												class="tile-marks"
 												aria-hidden="true"
 												><span class="bu-tile-check" title={t('wardrobe.titleNothingWornHere')}
@@ -1227,13 +1233,13 @@
 														class="bu-ring ring generation-ring"
 														style:--p={job.status === 'drawing' ? job.percent : undefined}
 													></span>{/if}</span
-											>{#if job}<span class="generation-caption"
+											>{#if job}<span class="tile-caption generation-caption"
 													><span class="generation-time bu-muted small num" aria-hidden="true"
 														>{job.status === 'drawing'
 															? formatPercent(job.percent / 100)
 															: t('generation.status.queued')} · {jobMove}</span
 													><span class="bu-tile-label tile-name">{it.name}</span></span
-												>{:else}<span class="bu-tile-label tile-name">{it.name}</span>{/if}
+												>{:else}{@render tileCaption(it.name)}{/if}
 											<TileMarks {marks} />
 										</button>
 										<button
@@ -1338,7 +1344,7 @@
 													class="generation-percent bu-muted small num"
 													aria-hidden="true">{formatPercent(p.pct / 100)}</span
 												>{/if}
-											<span class="generation-caption">
+											<span class="tile-caption generation-caption">
 												<span class="generation-time bu-muted small num" aria-hidden="true"
 													>{status}</span
 												>
@@ -1402,7 +1408,7 @@
 										>
 											<span class="bu-tile-art tile-art" aria-hidden="true" {@attach lazyArt(key)}
 												>{#if seen.has(key)}<SharedThumb entry={x} box={artSize} />{/if}</span
-											><span class="bu-tile-label tile-name">{x.item.name}</span>
+											>{@render tileCaption(x.item.name)}
 											<TileMarks {marks} />
 										</button>
 										<button
@@ -1429,7 +1435,7 @@
 										aria-label={t('wardrobe.newLowerItem', { lower })}
 										onclick={() => openNewItem(s.key)}
 										><span class="bu-tile-art tile-art" aria-hidden="true"><Plus size={26} /></span
-										><span class="bu-tile-label">{t('common.new')}</span></button
+										>{@render tileCaption(t('common.new'), false)}</button
 									>
 								{/if}
 							</div>

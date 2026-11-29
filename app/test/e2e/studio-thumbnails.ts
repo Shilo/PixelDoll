@@ -693,10 +693,10 @@ test.describe('responsive item thumbnail fitting', () => {
 						await expect(tile.locator('.tile-art svg')).toBeAttached();
 						continue;
 					}
-					// Art that fits the 66 px art box draws at a whole device-pixel scale; larger art shrinks to fit the box.
-					const small = shape.artW <= 66 && shape.artH <= 66,
+					// Art that fits the 78 px art box draws at a whole device-pixel scale; larger art shrinks to fit the box.
+					const small = shape.artW <= 78 && shape.artH <= 78,
 						dpr = await page.evaluate(() => devicePixelRatio),
-						k = Math.max(1, Math.floor((66 / Math.max(shape.artW, shape.artH)) * dpr));
+						k = Math.max(1, Math.floor((78 / Math.max(shape.artW, shape.artH)) * dpr));
 					await expect
 						.poll(() =>
 							tile.evaluate((el, small) => {

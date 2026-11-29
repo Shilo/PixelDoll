@@ -588,7 +588,7 @@ async function expectGenerationTileGeometry(tile: Locator, running = true) {
 			}
 		};
 	});
-	expect(bounds.height).toBe(112);
+	expect(bounds.height).toBe(104);
 	expect(bounds.height).toBe(bounds.emptyHeight);
 	expect(bounds.width).toBeCloseTo(bounds.emptyWidth, 1);
 	expect(bounds.draftArtSize).toEqual(running ? [12, 12] : bounds.artSize);
@@ -6484,10 +6484,14 @@ test('long item and outfit names leave wardrobe controls inside the desktop side
 			const box = button.getBoundingClientRect(),
 				label = button.querySelector('.bu-tile-label')!,
 				text = label.getBoundingClientRect(),
+				caption = button.querySelector('.tile-caption')!,
 				art = button.querySelector('.tile-art')!.getBoundingClientRect();
 			return {
 				lines: text.height / parseFloat(getComputedStyle(label).lineHeight),
+				lineHeight: parseFloat(getComputedStyle(label).lineHeight),
+				fadeHeight: parseFloat(getComputedStyle(caption, '::before').height),
 				clearance: text.top - art.bottom,
+				height: box.height,
 				artSize: [art.width, art.height],
 				insets: [text.left - box.left, box.right - text.right, box.bottom - text.bottom]
 			};
@@ -6496,9 +6500,14 @@ test('long item and outfit names leave wardrobe controls inside the desktop side
 	});
 	expect(tileLayout.item.lines).toBe(2);
 	expect(tileLayout.empty.lines).toBe(1);
-	expect(tileLayout.item.clearance).toBeGreaterThanOrEqual(3);
+	expect(tileLayout.item.lineHeight).toBe(14);
+	expect(tileLayout.item.clearance).toBe(-12);
+	expect(tileLayout.empty.clearance).toBe(2);
+	expect(tileLayout.item.fadeHeight).toBeGreaterThan(0);
+	expect(tileLayout.empty.fadeHeight).toBe(0);
+	expect(tileLayout.item.height).toBe(tileLayout.empty.height);
 	expect(tileLayout.item.artSize).toEqual(tileLayout.empty.artSize);
-	expect(tileLayout.item.insets).toEqual([7, 7, 7]);
+	expect(tileLayout.item.insets).toEqual([5, 5, 5]);
 	expect(tileLayout.empty.insets).toEqual(tileLayout.item.insets);
 	const dimensions = await page.locator('.equipment-rail').evaluate((side) => {
 		const box = side.getBoundingClientRect();
