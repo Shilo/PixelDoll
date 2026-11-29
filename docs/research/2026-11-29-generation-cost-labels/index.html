@@ -1,0 +1,699 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Generation cost labels · PixelDoll</title>
+    <!--
+Bronze UI 0.3.16 excerpt for offline research
+
+MIT License
+
+Copyright (c) 2026 Shilo
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Lucide Sparkles from @lucide/svelte 1.81.0
+
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+    -->
+    <style id="bronze">
+      /* Bronze UI excerpt for the controls and surfaces used in this mock. */
+      :root {
+        color-scheme: dark;
+        --bu-canvas: #111317;
+        --bu-surface: #202329;
+        --bu-field: #202329;
+        --bu-text: #f2eee6;
+        --bu-muted: #b8b5ad;
+        --bu-accent: #c9a66b;
+        --bu-on-accent: #111317;
+        --bu-font: "Segoe UI", system-ui, sans-serif;
+        --bu-display: Georgia, "Times New Roman", serif;
+        --bu-space-2: 8px;
+        --bu-control: 44px;
+        --bu-text-size: 16px;
+        --bu-small: 14px;
+        --bu-line-height: 1.5;
+        --bu-radius-control: 8px;
+        --bu-radius-dialog: 16px;
+        --bu-duration: 140ms;
+      }
+      :root[data-theme="light"] {
+        color-scheme: light;
+        --bu-canvas: #eeeae2;
+        --bu-surface: #faf7f0;
+        --bu-field: #faf7f0;
+        --bu-text: #25282d;
+        --bu-muted: #5e625f;
+        --bu-accent: #76562f;
+        --bu-on-accent: #fff;
+      }
+      :root {
+        --bu-line: color-mix(in srgb, var(--bu-muted) 27%, var(--bu-surface));
+        --bu-border: color-mix(in srgb, var(--bu-muted) 80%, var(--bu-surface));
+        --bu-rim: color-mix(in srgb, var(--bu-muted) 38%, transparent);
+        --bu-hover: color-mix(in srgb, var(--bu-text) 7%, var(--bu-surface));
+        --bu-focus: var(--bu-accent);
+      }
+      @media (prefers-contrast: more) {
+        :root,
+        :root[data-theme] {
+          --bu-rim: var(--bu-muted);
+          --bu-border: var(--bu-muted);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        :root {
+          --bu-duration: 0ms;
+        }
+      }
+      @media (forced-colors: active) {
+        :root,
+        :root[data-theme] {
+          --bu-canvas: Canvas;
+          --bu-surface: Canvas;
+          --bu-field: Canvas;
+          --bu-text: CanvasText;
+          --bu-muted: CanvasText;
+          --bu-accent: Highlight;
+          --bu-on-accent: HighlightText;
+          --bu-border: ButtonText;
+          --bu-line: GrayText;
+          --bu-rim: CanvasText;
+          --bu-focus: Highlight;
+          --bu-hover: Canvas;
+        }
+      }
+
+      /* Portable primitive recipes. No page-specific colors or vendor selectors. */
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body {
+        margin: 0;
+        background: var(--bu-canvas);
+        color: var(--bu-text);
+        font: var(--bu-text-size)/var(--bu-line-height) var(--bu-font);
+      }
+      button,
+      select {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        cursor: pointer;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      svg {
+        stroke-width: 1.6;
+      }
+      :where(button, select, [tabindex]):focus-visible {
+        outline: 2px solid var(--bu-focus);
+        outline-offset: 3px;
+      }
+      .bu-muted {
+        color: var(--bu-muted);
+      }
+      .bu-small {
+        font-size: var(--bu-small);
+      }
+      .bu-sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .bu-btn {
+        color: var(--bu-text);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--bu-space-2);
+        min-height: var(--bu-control);
+        padding: 10px 16px;
+        border: 1px solid var(--bu-border);
+        border-radius: var(--bu-radius-control);
+        background: var(--bu-surface);
+        font-weight: 500;
+        text-decoration: none;
+        line-height: 1.25;
+        transition: background-color var(--bu-duration);
+      }
+      .bu-btn:hover:not(:disabled):not([aria-disabled="true"]) {
+        background: var(--bu-hover);
+      }
+      .bu-btn:active:not(:disabled):not([aria-disabled="true"]) {
+        box-shadow: inset 0 0 0 1px currentColor;
+      }
+      .bu-btn[data-variant="primary"] {
+        background: var(--bu-accent);
+        color: var(--bu-on-accent);
+        border-color: transparent;
+      }
+      .bu-btn[data-variant="primary"]:hover:not(:disabled):not(
+          [aria-disabled="true"]
+        ):not(:has(> input:disabled)) {
+        background-color: var(--bu-accent);
+        box-shadow: inset 0 0 0 2px var(--bu-on-accent);
+      }
+      .bu-btn[data-variant="quiet"] {
+        background: transparent;
+        border-color: transparent;
+        color: var(--bu-muted);
+      }
+      select.bu-select:not(.bu-input) {
+        border: 1px solid var(--bu-border);
+        border-radius: var(--bu-radius-control);
+        background: var(--bu-field);
+        color: var(--bu-text);
+      }
+      select.bu-select {
+        cursor: pointer;
+        color-scheme: inherit;
+      }
+      select.bu-select:hover {
+        background-color: var(--bu-hover);
+      }
+      select.bu-select option {
+        color-scheme: inherit;
+        color: var(--bu-text);
+        background-color: var(--bu-field);
+      }
+    </style>
+    <style>
+      body {
+        line-height: 1.4;
+      }
+      main {
+        max-width: 78rem;
+        margin-inline: auto;
+        padding: 24px 16px 40px;
+      }
+      header,
+      .controls,
+      .scope {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      header {
+        justify-content: space-between;
+        border-bottom: 1px solid var(--bu-line);
+        padding-bottom: 16px;
+      }
+      h1 {
+        font: 400 1.85rem/1.15 var(--bu-display);
+      }
+      h2 {
+        font: 600 1rem/1.4 var(--bu-font);
+      }
+      h3 {
+        font-size: 0.875rem;
+        font-weight: 600;
+      }
+      .controls {
+        align-items: end;
+        margin-block: 16px 24px;
+      }
+      label {
+        display: grid;
+        gap: 4px;
+        font-size: 0.875rem;
+      }
+      select.bu-select {
+        min-height: 44px;
+        min-width: 8rem;
+        max-width: 100%;
+        padding: 6px 10px;
+        font-size: 1rem;
+      }
+      .simulation {
+        margin-inline: auto;
+      }
+      .simulation[data-narrow] {
+        max-width: 320px;
+      }
+      .scope {
+        margin-bottom: 12px;
+      }
+      .scope img {
+        inline-size: 48px;
+        block-size: 48px;
+        image-rendering: pixelated;
+        object-fit: contain;
+      }
+      .scope h2 {
+        font: 400 1.4rem/1.2 var(--bu-display);
+      }
+      .comparison {
+        display: grid;
+        grid-template-columns: repeat(
+          auto-fit,
+          minmax(min(100%, 15.75rem), 1fr)
+        );
+        gap: 12px;
+      }
+      .comparison[data-single] {
+        max-width: 28rem;
+      }
+      .sample {
+        min-width: 0;
+        padding: 14px;
+        border: 1px solid var(--bu-rim);
+        border-radius: var(--bu-radius-dialog);
+        background: var(--bu-surface);
+      }
+      .variant {
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--bu-line);
+      }
+      dl {
+        margin-block: 12px;
+      }
+      dt {
+        font-size: 0.875rem;
+        color: var(--bu-muted);
+      }
+      dd {
+        margin-inline-start: 0;
+      }
+      .cost {
+        display: inline;
+        font-variant-numeric: tabular-nums;
+      }
+      .cost svg {
+        display: inline;
+        width: 1em;
+        height: 1em;
+        vertical-align: -0.13em;
+      }
+      .purchase {
+        display: flex;
+        flex-wrap: wrap;
+        width: 100%;
+        min-height: 46px;
+        column-gap: 8px;
+        row-gap: 3px;
+        font-weight: 600;
+        text-align: center;
+      }
+      .receipt {
+        margin-top: 14px;
+        border-top: 1px solid var(--bu-line);
+        padding-top: 12px;
+      }
+      .receipt h3 {
+        margin-bottom: 4px;
+      }
+      .receipt dl {
+        margin-block: 6px 0;
+      }
+      .connect {
+        margin-top: 12px;
+      }
+      .connect p {
+        margin-block: 4px 12px;
+      }
+      .cancel {
+        margin-top: 4px;
+        width: 100%;
+      }
+      .baseline {
+        margin-top: 8px;
+      }
+      .billing-note {
+        margin-bottom: 8px;
+      }
+      @media (max-width: 380px) {
+        main {
+          padding-top: 16px;
+        }
+        .controls label {
+          flex: 1 0 42%;
+        }
+        .controls select {
+          width: 100%;
+          min-width: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <h1>Generation cost labels</h1>
+          <p class="bu-small bu-muted">Sample costs. No requests are sent.</p>
+        </div>
+        <button class="bu-btn" id="theme" type="button">Use light theme</button>
+      </header>
+      <div class="controls">
+        <label
+          >Variant
+          <select class="bu-select" id="variant">
+            <option value="all">Compare all</option>
+            <option value="short">A</option>
+            <option value="word">B</option>
+            <option value="icon">C</option>
+            <option value="both">D</option>
+          </select>
+        </label>
+        <label
+          >Cost case
+          <select class="bu-select" id="scenario">
+            <option value="exact">Single-value estimate</option>
+            <option value="range">Estimated range</option>
+            <option value="approx">Approximate</option>
+            <option value="free">Free</option>
+            <option value="pending">Receipt pending</option>
+            <option value="unknown">Charge unknown</option>
+            <option value="partial">Partial receipt</option>
+            <option value="relative">Relative cost</option>
+            <option value="alternative">Alternative USD</option>
+            <option value="combined">Combined USD</option>
+            <option value="usd">USD only</option>
+            <option value="connect">Connect</option>
+          </select>
+        </label>
+        <label
+          >Unit locale
+          <select class="bu-select" id="locale">
+            <option value="en-US">English</option>
+            <option value="fr-FR">French</option>
+          </select>
+        </label>
+        <label
+          >Layout
+          <select class="bu-select" id="layout">
+            <option value="auto">Auto</option>
+            <option value="narrow">320 px</option>
+          </select>
+        </label>
+      </div>
+      <section class="simulation" aria-labelledby="scope">
+        <div class="scope">
+          <img
+            src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA4AAAAPCAMAAADjyg5GAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAPUExURQAAABodGlRWVIKDgsHCwIcJ10gAAAABdFJOUwBA5thmAAAAB3RJTUUH6gsdEColluGXCAAAACV0RVh0ZGF0ZTpjcmVhdGUAMjAyNi0xMS0yOVQxNjowMzowNiswMDowMHCiqecAAAAldEVYdGRhdGU6bW9kaWZ5ADIwMjYtMTEtMjlUMTY6MDM6MDYrMDA6MDAB/xFbAAAAKHRFWHRkYXRlOnRpbWVzdGFtcAAyMDI2LTExLTI5VDE2OjQyOjM3KzAwOjAwIQkkbwAAAEVJREFUCNd1zUsKwDAIRVHfZ/9rrhqbdpBcUDg4MKID4hcoXIiMrr1Eic5pl1STnmNn5Rl8mRVtedX8Pp6oLZ44nsfcRDxz0QERi5UnOwAAAABJRU5ErkJggg=="
+            alt=""
+            width="48"
+            height="48"
+          />
+          <div>
+            <h2 id="scope">Steel helmet</h2>
+            <p class="bu-small bu-muted">Adventurer · All four directions</p>
+          </div>
+        </div>
+        <div class="comparison" id="comparison"></div>
+        <p class="bu-sr" id="announcement" role="status"></p>
+      </section>
+    </main>
+    <script>
+      // Lucide Sparkles, from @lucide/svelte v1.81.0 (ISC).
+      const sparkles =
+        '<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4M22 4h-4"/><circle cx="4" cy="20" r="2"/></svg>';
+      const variants = { short: "A", word: "B", icon: "C", both: "D" };
+      const scenarios = {
+        exact: { estimate: { gens: 10 }, receipt: { gens: 10 } },
+        range: { estimate: { gens: 10, max: 15 }, receipt: { gens: 12.5 } },
+        approx: {
+          estimate: { gens: 12.5, before: "About " },
+          receipt: { gens: 12.5 },
+        },
+        free: {
+          estimate: { text: "Free" },
+          receipt: { text: "Free" },
+          action: "Recolor helmet",
+        },
+        pending: {
+          estimate: { gens: 10 },
+          receipt: { text: "Charge pending" },
+        },
+        unknown: {
+          estimate: { gens: 10 },
+          receipt: { text: "Charge unknown" },
+        },
+        partial: {
+          estimate: { gens: 15 },
+          receipt: {
+            gens: 10,
+            before: "At least ",
+            after: " + 1 unknown charge",
+          },
+        },
+        relative: {
+          estimate: { gens: 10 },
+          receipt: { gens: 10 },
+          delta: { gens: 5, after: " less than Repair" },
+        },
+        alternative: {
+          estimate: { gens: 10, usd: 0.083, join: " or " },
+          receipt: { gens: 10 },
+          note: "One billing method applies.",
+        },
+        combined: {
+          estimate: { gens: 10, usd: 0.035, join: " + " },
+          receipt: { gens: 10, usd: 0.035, join: " + " },
+          note: "This sample job includes two requests billed in different units.",
+        },
+        usd: { estimate: { usd: 0.0005 }, receipt: { usd: 0.0005 } },
+        connect: {
+          estimate: { gens: 12.5, before: "About " },
+          receipt: { gens: 12.5 },
+          needsConnect: true,
+        },
+      };
+
+      const variant = document.querySelector("#variant");
+      const scenario = document.querySelector("#scenario");
+      const locale = document.querySelector("#locale");
+      const layout = document.querySelector("#layout");
+      const theme = document.querySelector("#theme");
+      const comparison = document.querySelector("#comparison");
+      const announcement = document.querySelector("#announcement");
+      const simulation = document.querySelector(".simulation");
+      const params = new URLSearchParams(location.search);
+      const stages = {};
+
+      for (const control of [variant, scenario, locale, layout]) {
+        const initial = params.get(control.id);
+        if (
+          Array.from(control.options).some((option) => option.value === initial)
+        )
+          control.value = initial;
+      }
+      if (params.has("receipt")) {
+        for (const style of Object.keys(variants)) stages[style] = "receipt";
+      }
+      if (params.has("task")) {
+        if (variant.value === "all") variant.value = "short";
+        document.title = "New head item · PixelDoll";
+        document.querySelector("h1").textContent = "New head item";
+        document.querySelector(".controls").hidden = true;
+        theme.hidden = true;
+      }
+
+      function setTheme(next) {
+        document.documentElement.dataset.theme = next;
+        theme.textContent =
+          next === "light" ? "Use dark theme" : "Use light theme";
+      }
+
+      function costMarkup(cost, style) {
+        if (cost.text) return `<span class="cost">${cost.text}</span>`;
+        const number = new Intl.NumberFormat(locale.value, {
+          maximumFractionDigits: 2,
+        });
+        const plural = new Intl.PluralRules(locale.value).select(
+          cost.max ?? cost.gens ?? 0,
+        );
+        const fullUnit =
+          locale.value === "fr-FR"
+            ? plural === "one"
+              ? "génération"
+              : "générations"
+            : plural === "one"
+              ? "generation"
+              : "generations";
+        const french = locale.value === "fr-FR";
+        const shortUnit = french ? "gén." : plural === "one" ? "gen" : "gens";
+        const unitSpace = french ? "\u00a0" : " ";
+        const unitMarkup = (unit) =>
+          french ? `<span lang="fr">${unit}</span>` : unit;
+        const digits = cost.usd < 0.001 ? 4 : 3;
+        const money =
+          cost.usd === undefined
+            ? ""
+            : new Intl.NumberFormat(locale.value, {
+                style: "currency",
+                currency: "USD",
+                minimumFractionDigits: digits,
+                maximumFractionDigits: digits,
+              }).format(cost.usd);
+        const units =
+          cost.gens === undefined
+            ? ""
+            : number.format(cost.gens) +
+              (cost.max === undefined ? "" : "–" + number.format(cost.max));
+        const commonStart = cost.before ?? "";
+        const commonEnd = cost.after ?? "";
+        let parts = units;
+        if (units) {
+          if (style === "icon" || style === "both")
+            parts += unitSpace + sparkles;
+          if (style === "icon") {
+            parts += ` <span class="bu-sr">${unitMarkup(fullUnit)}</span>`;
+          } else {
+            parts +=
+              unitSpace + unitMarkup(style === "short" ? shortUnit : fullUnit);
+          }
+        }
+        const amount =
+          commonStart +
+          [parts, money].filter(Boolean).join(cost.join ?? "") +
+          commonEnd;
+        return `<span class="cost">${amount}</span>`;
+      }
+
+      function renderSample(style, sample) {
+        const stage = stages[style] ?? "review";
+        const action = sample.action ?? "Generate helmet";
+        const estimateContext = sample.action
+          ? ""
+          : sample.estimate.max === undefined
+            ? " The amount shown is an estimate."
+            : " The amount shown is an estimated range.";
+        const button = (label) => `
+					<button type="button" class="bu-btn purchase" data-variant="primary" data-next
+						aria-describedby="purchase-context-${style}">
+						<span>${label}</span> ${costMarkup(sample.estimate, style)}
+					</button>
+					<span id="purchase-context-${style}" class="bu-sr">Steel helmet for Adventurer, all four directions.${estimateContext}</span>`;
+        const connect =
+          stage === "connect"
+            ? `<div class="connect">
+						<h3>Connect to PixelLab</h3>
+						<p class="bu-small">After connecting, generate Steel helmet for Adventurer in all four directions.</p>
+						${button("Connect and generate")}
+						<button type="button" class="bu-btn cancel" data-variant="quiet" data-cancel>Cancel</button>
+					</div>`
+            : button(action);
+        return `<article class="sample" data-style="${style}" aria-labelledby="variant-${style}">
+					<h2 class="variant" id="variant-${style}">Variant ${variants[style]}</h2>
+					<dl>
+						<dt>${sample.action ? "Cost" : "Estimated cost"}</dt>
+						<dd>${costMarkup(sample.estimate, style)}</dd>
+						${sample.delta ? `<dd class="baseline bu-small">${costMarkup(sample.delta, style)}</dd>` : ""}
+					</dl>
+					${sample.note ? `<p class="billing-note bu-small bu-muted">${sample.note}</p>` : ""}
+					${connect}
+					<section class="receipt" aria-label="Activity">
+						<h3>Activity</h3>
+						${
+              stage !== "receipt"
+                ? '<p class="bu-muted bu-small">No receipt yet.</p>'
+                : `<p class="bu-small">${sample.action ? "Recolor" : "Generate"} Steel helmet</p>
+								<dl><dt>Reported cost</dt>
+								<dd>${costMarkup(sample.receipt, style)}</dd></dl>`
+            }
+					</section>
+				</article>`;
+      }
+
+      function render() {
+        const styles =
+          variant.value === "all" ? Object.keys(variants) : [variant.value];
+        comparison.toggleAttribute("data-single", styles.length === 1);
+        simulation.toggleAttribute("data-narrow", layout.value === "narrow");
+        comparison.innerHTML = styles
+          .map((style) => renderSample(style, scenarios[scenario.value]))
+          .join("");
+      }
+
+      comparison.addEventListener("click", (event) => {
+        const button = event.target.closest("button");
+        if (!button) return;
+        const card = button.closest(".sample");
+        const style = card.dataset.style;
+        const sample = scenarios[scenario.value];
+        const stage = stages[style] ?? "review";
+        stages[style] = button.hasAttribute("data-cancel")
+          ? "review"
+          : sample.needsConnect && stage !== "connect"
+            ? "connect"
+            : "receipt";
+        card.outerHTML = renderSample(style, sample);
+        const updated = comparison.querySelector(
+          '[data-style="' + style + '"]',
+        );
+        if (stages[style] === "receipt") {
+          announcement.textContent = "Sample receipt updated.";
+          const receiptTitle = updated.querySelector(".receipt h3");
+          receiptTitle.tabIndex = -1;
+          receiptTitle.focus();
+        } else {
+          announcement.textContent = "";
+          updated.querySelector("[data-next]").focus();
+        }
+      });
+
+      scenario.addEventListener("change", () => {
+        for (const style of Object.keys(variants)) delete stages[style];
+        announcement.textContent = "";
+        render();
+      });
+      for (const control of [variant, locale, layout])
+        control.addEventListener("change", render);
+      theme.addEventListener("click", () => {
+        setTheme(
+          document.documentElement.dataset.theme === "light" ? "dark" : "light",
+        );
+      });
+      setTheme(params.get("theme") === "light" ? "light" : "dark");
+      render();
+    </script>
+  </body>
+</html>
