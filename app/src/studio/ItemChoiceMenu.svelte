@@ -81,7 +81,7 @@
 	});
 	function generate() {
 		if (!offer?.specs.length || access.error) return;
-		const fit = [projectId, clip, [itemId], offer.specs, access.minimumTier] as const;
+		const fit = [projectId, clip, offer.specs, access.minimumTier] as const;
 		close();
 		queueQuickFit(...fit);
 	}

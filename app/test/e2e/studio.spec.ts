@@ -8393,12 +8393,61 @@ test('a view kept without poses names the move and view to make again before equ
 	const stageNote = page.locator('.stage-note');
 	await expect(stageNote).toContainText('Find joints, then reuse');
 	await expect(stageNote).toContainText('Redraw on this move');
-	await expect(
-		stageNote.getByRole('button', {
-			name: /(?:Reuse the design|Redraw on this move|Find joints, then reuse)/
-		})
-	).toContainText('gens');
+	const quickFit = stageNote.getByRole('button', {
+		name: /(?:Reuse the design|Redraw on this move|Find joints, then reuse)/
+	});
+	await expect(quickFit).toContainText('gens');
 	await expect(stageNote.getByRole('button', { name: /^Make copy for self/ })).toBeVisible();
+	expect(posts.length).toBe(sent);
+
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect
+		.poll(() =>
+			quickFit.evaluate((button) => {
+				const summary = button.closest('.stage-note')!.querySelector('.stage-note-summary');
+				const text = document.createRange();
+				text.selectNodeContents(button);
+				const bounds = button.getBoundingClientRect();
+				return (
+					!!summary &&
+					summary.getBoundingClientRect().bottom <= bounds.top &&
+					[...text.getClientRects()].every(
+						(rect) => rect.left >= bounds.left && rect.right <= bounds.right
+					)
+				);
+			})
+		)
+		.toBe(true);
+
+	// A queued copy offers no fit here. Hold the queue as the connection completes so no fit needs to run.
+	await page.evaluate(async () => {
+		const statePath = '/src/studio/state.svelte.ts',
+			appPath = '/src/lib/app.svelte.ts',
+			s = await import(statePath),
+			{ app } = await import(appPath);
+		app.key = '';
+		s.moving.queued = [
+			{
+				projectId: s.doc.id,
+				spec: { id: 'idle', items: ['copied-vest'], frames: 4, seed: 1, itemsOnly: true }
+			}
+		];
+	});
+	await quickFit.click();
+	await expect(page.getByRole('dialog', { name: /Connect/ })).toBeVisible();
+	const queued = await page.evaluate(async () => {
+		const statePath = '/src/studio/state.svelte.ts',
+			s = await import(statePath);
+		s.moving.spec = { id: 'walk', items: [], frames: 4, seed: 2 };
+		s.moving.projectId = s.doc.id;
+		s.moving.done = false;
+		s.connected();
+		return s.moving.queued.map((q: { spec: { items: string[] } }) => [...q.spec.items]);
+	});
+	expect(queued[0]).toEqual(['copied-vest']);
+	expect(queued.slice(1).flat()).toContain('extra-helm');
+	expect(queued.slice(1).flat()).not.toContain('copied-vest');
+	await expect(page.getByRole('dialog', { name: /New move|Generate items/ })).toBeVisible();
 	expect(posts.length).toBe(sent);
 });
 

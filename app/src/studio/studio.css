@@ -1683,12 +1683,8 @@ dialog.sheet.bottom .sheet-foot .recovery-options .btn.primary {
 	border-radius: calc(var(--r-ctl) + 6px);
 	box-shadow: var(--shadow-pop);
 }
-.stage-note > svg {
+.stage-note-summary > svg {
 	color: var(--warn);
-}
-.stage-note > span {
-	flex: 1;
-	min-width: 0;
 }
 @media (pointer: coarse) {
 	.rows .wear {

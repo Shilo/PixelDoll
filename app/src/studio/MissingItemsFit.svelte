@@ -72,7 +72,7 @@
 
 	function generate() {
 		if (!offer?.specs.length || access.error) return;
-		const fit = [doc.id, clip, [...ids], offer.specs, access.minimumTier] as const;
+		const fit = [doc.id, clip, offer.specs, access.minimumTier] as const;
 		onopen?.();
 		queueQuickFit(...fit);
 	}

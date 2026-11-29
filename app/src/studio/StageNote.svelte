@@ -23,6 +23,7 @@
 		isDemo,
 		moving,
 		queueQuickFit,
+		toast,
 		openNewItem,
 		openItemGeneration,
 		openCopyForSelf,
@@ -139,15 +140,11 @@
 	);
 
 	function makePose() {
-		if (!poseOffer?.specs.length || !anim) return;
-		queueQuickFit(
-			doc.id,
-			anim.id,
-			// Only the items this offer fits: an unrelated item already queued on the move must not cancel the click.
-			[...poseItems],
-			poseOffer.specs,
-			poseTier
-		);
+		if (!poseOffer?.specs.length || !anim) {
+			toast(poseOffer?.error || t('common.unavailable'), { tone: 'warning', report: false });
+			return;
+		}
+		queueQuickFit(doc.id, anim.id, poseOffer.specs, poseTier);
 	}
 </script>
 
@@ -176,15 +173,17 @@
 		<Stage />
 		{#if missing.length}
 			<div class="stage-note" role="status">
-				<TriangleAlert size={14} />
-				<span
-					>{t(ui.all ? 'stageNote.missingFrames' : 'stageNote.missingFrameViews', {
-						names,
-						count: missing.length,
-						move,
-						direction: displayDirectionInSentence(ui.dir)
-					})}</span
-				>
+				<div class="stage-note-summary">
+					<TriangleAlert size={14} aria-hidden="true" />
+					<span
+						>{t(ui.all ? 'stageNote.missingFrames' : 'stageNote.missingFrameViews', {
+							names,
+							count: missing.length,
+							move,
+							direction: displayDirectionInSentence(ui.dir)
+						})}</span
+					>
+				</div>
 				{#if busy}
 					<button
 						class="bu-action btn sm"
@@ -283,3 +282,40 @@
 		{/if}
 	</div>
 </Sheet>
+
+<style>
+	.stage-note {
+		flex-wrap: wrap;
+		overflow-wrap: anywhere;
+	}
+	.stage-note-summary {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+	}
+	.stage-note-summary,
+	.stage-note > span:not(.api-action) {
+		flex-basis: 100%;
+		min-inline-size: 0;
+	}
+	.stage-note-summary :global(svg) {
+		flex: none;
+		align-self: center;
+	}
+	.stage-note .btn {
+		block-size: auto;
+		min-block-size: calc(var(--ctl-h) - 4px);
+		max-inline-size: 100%;
+		padding-block: 6px;
+		line-height: 1.3;
+		white-space: normal;
+	}
+	.stage-note .cost {
+		white-space: nowrap;
+	}
+	@media (pointer: coarse) {
+		.stage-note .btn {
+			min-block-size: 44px;
+		}
+	}
+</style>

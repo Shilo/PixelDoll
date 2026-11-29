@@ -14,7 +14,7 @@ import {
 import { SvelteSet } from 'svelte/reactivity';
 import { displayMessage } from '../lib/i18n.ts';
 import type { WhisperKey, WhisperVars } from 'svelte-whisper';
-import { PaidStepError, type PaidStep } from '../lib/pixellab/paid-results.ts';
+import { PaidStepError, RequestStoppedError, type PaidStep } from '../lib/pixellab/paid-results.ts';
 import {
 	applyDress,
 	dressOf,
@@ -5268,6 +5268,8 @@ interface FlowDraft<S> {
 	paid?: { key: WhisperKey; vars?: WhisperVars; step: PaidStep };
 	/** Any other translated failure: its code and translation survive a reload, so recovery never reads the English. */
 	message?: Message;
+	/** Exact ledger record for a terminal request reached by the run. */
+	requestRecordId?: string;
 	progress?: Progress | null;
 	requestText?: number;
 }
@@ -5276,7 +5278,14 @@ function restoredFlowError(record: FlowDraft<{ activityScope?: string }>, fallba
 	if (record.paid && record.error)
 		return new PaidStepError(raw, record.paid.key, record.paid.vars, record.paid.step);
 	if (record.message && record.error)
-		return new LocalizedError(raw, record.message.key, record.message.vars);
+		return record.requestRecordId
+			? new RequestStoppedError(
+					raw,
+					record.message.key,
+					record.message.vars,
+					record.requestRecordId
+				)
+			: new LocalizedError(raw, record.message.key, record.message.vars);
 	if (raw === STOPPED) return new LocalizedError(raw, 'generation.outcome.stopped');
 	if (raw === SETUP_STOPPED) return new LocalizedError(raw, 'generation.outcome.setupStopped');
 	if (raw === REPAIR_REVIEW_RECOVERY) return new LocalizedError(raw, 'repairReview.recover');
@@ -5326,7 +5335,10 @@ async function persistFlowFailure(
 						}
 					}
 				: error instanceof LocalizedError
-					? { message: error.translation }
+					? {
+							message: error.translation,
+							...(error instanceof RequestStoppedError ? { requestRecordId: error.recordId } : {})
+						}
 					: {})
 		});
 	} catch {
@@ -5627,20 +5639,37 @@ export function openItemGeneration(clip: string, items: string[] = [], refit = f
 export function queueQuickFit(
 	projectId: string,
 	clip: string,
-	itemIds: readonly string[],
 	specs: MoveSpec[],
 	minimumTier: number
 ) {
-	const chosen = [...itemIds],
-		snapshot = $state.snapshot(specs);
+	const snapshot = $state.snapshot(specs);
+	// The quote can leave some missing items out. Only the submitted items can conflict with the queue.
+	const chosen = new Set(snapshot.flatMap((spec) => spec.items));
+	const move = displayMove(clip, store.project?.manifest.rig.animations ?? []);
+	if (!chosen.size) {
+		toast(message('itemGeneration.noneAvailable', { move }), { tone: 'warning', report: false });
+		return;
+	}
 	withKey(() => {
-		if (
-			doc.id !== projectId ||
-			chosen.some((id) => pendingMoves(projectId, id).some((spec) => spec.id === clip))
-		)
+		if (doc.id !== projectId) {
+			toast(message('state.theCharacterChangedMeanwhileTryAgain'), {
+				tone: 'warning',
+				report: false
+			});
 			return;
-		void queueMoves(projectId, seeded(snapshot));
+		}
+		if (
+			pendingMoves(projectId).some(
+				(spec) => spec.id === clip && spec.items.some((id) => chosen.has(id))
+			)
+		) {
+			toast(message('moveSheet.alreadyQueued', { move }), { tone: 'warning', report: false });
+			return;
+		}
 		ui.sheet = 'move';
+		void queueMoves(projectId, seeded(snapshot)).catch((error: unknown) =>
+			toast(errorMessage(error), { tone: 'danger', error })
+		);
 	}, minimumTier);
 }
 
