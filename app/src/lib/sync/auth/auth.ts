@@ -9,9 +9,9 @@ import { challenge, randomToken } from './pkce.ts';
 
 /** Key-value storage for pending sign-ins (the Lead backs it with IndexedDB "pixeldoll-sync"). */
 export interface AuthKV {
-	get<T>(key: string): Promise<T | undefined>;
 	set(key: string, value: unknown): Promise<void>;
-	delete(key: string): Promise<void>;
+	/** Read and remove a pending sign-in atomically across tabs. */
+	take<T>(key: string): Promise<T | undefined>;
 }
 
 export type SignInProvider = Exclude<ProviderKind, 'sim'>;
@@ -98,12 +98,9 @@ export async function completeSignIn(
 ): Promise<Credentials | undefined> {
 	const state = url.searchParams.get('state');
 	if (!state) return undefined;
-	const key = `pending:${state}`;
-	const pending = await kv.get<Pending>(key);
+	const pending = await kv.take<Pending>(`pending:${state}`);
 	if (!pending)
 		throw new SyncError('failed', 'This sign-in was already finished or was not started here.');
-	// Consumed before the exchange: a code works once, so a repeated callback must not try again.
-	await kv.delete(key);
 	if (Date.now() - pending.created > PENDING_LIFE_MS)
 		throw new SyncError('failed', 'The sign-in took too long. Please connect again.');
 	requireConfig(pending.provider, config);

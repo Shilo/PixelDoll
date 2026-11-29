@@ -29,9 +29,12 @@ function memoryKV(): AuthKV & { map: Map<string, unknown> } {
 	const map = new Map<string, unknown>();
 	return {
 		map,
-		get: async <T>(key: string) => map.get(key) as T | undefined,
 		set: async (key, value) => void map.set(key, structuredClone(value)),
-		delete: async (key) => void map.delete(key)
+		take: async <T>(key: string) => {
+			const value = map.get(key) as T | undefined;
+			map.delete(key);
+			return value;
+		}
 	};
 }
 
@@ -141,6 +144,15 @@ test('a Google callback exchanges the code through the endpoint once and reads t
 
 	const again = completeSignIn(callback(state), kv, CONFIG, transport, REDIRECT);
 	await expect(again).rejects.toThrow(/already finished/);
+	expect(calls).toHaveLength(1);
+});
+
+test('two callbacks in flight use one authorization code exchange', async () => {
+	const { kv, state } = await startSignIn('google');
+	const { transport, calls } = fakeTransport(ok({ refresh_token: 'refresh', scope: DRIVE }));
+	const finish = () => completeSignIn(callback(state), kv, CONFIG, transport, REDIRECT);
+	const results = await Promise.allSettled([finish(), finish()]);
+	expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
 	expect(calls).toHaveLength(1);
 });
 

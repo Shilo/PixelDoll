@@ -34,9 +34,8 @@ const INTERVAL_MS = 60_000;
 const AFTER_SAVE_MS = 3_000;
 const store = new IndexedSyncStore();
 const kv: AuthKV = {
-	get: (key) => store.get('kv', `auth:${key}`),
 	set: (key, value) => store.put('kv', `auth:${key}`, value),
-	delete: (key) => store.del('kv', `auth:${key}`)
+	take: (key) => store.take('kv', `auth:${key}`)
 };
 const channel =
 	typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('pixeldoll:sync');

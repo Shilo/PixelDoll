@@ -127,6 +127,17 @@ test('Cloud Save settings: sign-in round trip, status and disconnect', async ({ 
 	});
 	const page = await context.newPage();
 	await openStudio(page, '/');
+	// Two IndexedDB connections trying to consume the same persisted sign-in can only read it once.
+	const takes = await page.evaluate(async () => {
+		const storePath = '/src/lib/sync/core/store.ts';
+		const { IndexedSyncStore } = await import(storePath);
+		const first = new IndexedSyncStore();
+		const second = new IndexedSyncStore();
+		const key = 'auth:pending:race-test';
+		await first.put('kv', key, { provider: 'dropbox' });
+		return Promise.all([first.take('kv', key), second.take('kv', key)]);
+	});
+	expect(takes.filter(Boolean)).toEqual([{ provider: 'dropbox' }]);
 	let settings = await openCloudSave(page);
 	await settings.getByRole('button', { name: 'Connect Dropbox' }).click();
 	await page.waitForURL((url) => !url.searchParams.has('code'));

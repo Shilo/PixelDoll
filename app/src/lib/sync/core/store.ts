@@ -61,11 +61,21 @@ export class IndexedSyncStore implements SyncStore {
 			const t = db.transaction(store, mode);
 			const request = use(t.objectStore(store));
 			t.oncomplete = () => resolve(request.result);
-			t.onerror = t.onabort = () => reject(t.error ?? request.error);
+			t.onabort = () =>
+				reject(
+					t.error ?? new DOMException('The sync storage transaction was aborted.', 'AbortError')
+				);
 		});
 	}
 	get<T>(store: SyncStoreName, key: string) {
 		return this.run<T | undefined>(store, 'readonly', (s) => s.get(key));
+	}
+	take<T>(store: SyncStoreName, key: string) {
+		return this.run<T | undefined>(store, 'readwrite', (s) => {
+			const get = s.get(key);
+			get.onsuccess = () => s.delete(key);
+			return get;
+		});
 	}
 	async put(store: SyncStoreName, key: string, value: unknown) {
 		await this.run(store, 'readwrite', (s) => s.put(value, key));
