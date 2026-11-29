@@ -1754,6 +1754,10 @@
 						: t('moveSheet.review.useRepaired')}</button
 		>
 	{:else if progress && moving.error}
+		{@const retryMayUseUsd = !!retryGens && !tierBlocked(retryTier) && trialMayUseUsd(app.balance)}
+		{#if retryMayUseUsd}<span class="foot-note" id="move-retry-funding"
+				>{t('tierNotice.usdFunding')}</span
+			>{/if}
 		<div class="recovery-actions">
 			<button
 				class="bu-action btn plain"
@@ -1779,7 +1783,11 @@
 							!!retryAccess.error ||
 							tierBlocked(retryTier) ||
 							paidRunning}
-						aria-describedby={tierBlocked(retryTier) ? 'move-retry-tier' : undefined}
+						aria-describedby={tierBlocked(retryTier)
+							? 'move-retry-tier'
+							: retryMayUseUsd
+								? 'move-retry-funding'
+								: undefined}
 						data-trail="move.retry"
 						onclick={generateMoveAgain}
 						>{t('common.generateAgain')}{#if retryGens}

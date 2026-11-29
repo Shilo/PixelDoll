@@ -8228,7 +8228,15 @@ test('the priced rig setup preflight names a move it will skip for an empty fram
 	context
 }, info) => {
 	const posts: string[] = [];
+	let usd = 2;
 	await context.route('https://api.pixellab.ai/**', (route) => {
+		if (route.request().url() === 'https://api.pixellab.ai/v2/balance')
+			return route.fulfill({
+				json: {
+					subscription: { type: 'generations', status: 'trial', generations: 0, total: 40 },
+					credits: { type: 'usd', usd }
+				}
+			});
 		if (route.request().method() === 'POST') posts.push(new URL(route.request().url()).pathname);
 		return route.abort();
 	});
@@ -8282,6 +8290,21 @@ test('the priced rig setup preflight names a move it will skip for an empty fram
 			{ exact: true }
 		)
 	).toBeVisible();
+	const funding = /PixelLab may use USD credits/;
+	const start = setup.locator('[data-trail="setup.start"]');
+	const connect = (key: string) =>
+		page.evaluate(async (key) => {
+			const appPath = '/src/lib/app.svelte.ts';
+			const { setKey } = await import(/* @vite-ignore */ appPath);
+			await setKey(key, false);
+		}, key);
+	await expect(setup.getByText(funding)).toHaveCount(0);
+	await connect('offline-trial-with-credits');
+	await expect(setup.getByText(funding)).toBeVisible();
+	await expect(start).toHaveAccessibleDescription(funding);
+	usd = 0;
+	await connect('offline-trial-without-credits');
+	await expect(setup.getByText(funding)).toHaveCount(0);
 	expect(posts).toEqual([]);
 });
 

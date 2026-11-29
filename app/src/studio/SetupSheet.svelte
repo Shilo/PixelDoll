@@ -16,6 +16,7 @@
 		setupResumeGens
 	} from './setup.ts';
 	import { app } from '../lib/app.svelte.ts';
+	import { trialMayUseUsd } from '../lib/pixellab/plans.ts';
 	import { freshSeed } from './characterConfig.ts';
 	import {
 		ui,
@@ -117,6 +118,11 @@
 		};
 	});
 	const shownGens = $derived(gens ?? plan?.gens);
+	const fundingNoteId = $props.id();
+	const setupMayUseUsd = $derived(
+		trialMayUseUsd(app.balance) &&
+			(mine && settingUp.error ? stuck || (resumeGens ?? 0) > 0 : (shownGens ?? 0) > 0)
+	);
 	const looksChanged = $derived(ready && !!looks.trim() && looks.trim() !== saved?.trim());
 	async function save() {
 		if (!looksChanged || saving) return;
@@ -424,6 +430,9 @@
 				}}>{t('create.sheet.startDressing')}</button
 			>
 		{:else if mine && settingUp.error}
+			{#if setupMayUseUsd}<span class="foot-note" id={fundingNoteId}
+					>{t('tierNotice.usdFunding')}</span
+				>{/if}
 			{#if resumePriceError && !stuck}<p
 					class="bu-notice"
 					data-size="compact"
@@ -448,6 +457,7 @@
 							class:primary={stuck || resumeGens !== null}
 							data-variant={stuck || resumeGens !== null ? 'primary' : 'outline'}
 							disabled={!stuck && resumeGens === null}
+							aria-describedby={setupMayUseUsd ? fundingNoteId : undefined}
 							data-trail="setup.retry"
 							onclick={resumeSetup}
 							>{#if stuck}{t('setup.newRegistration')}
@@ -462,7 +472,10 @@
 					>
 				</div>
 			</div>
-		{:else if !active}<span class="foot-note">{t('setup.pixelsUnchanged')}</span>{#if ready}<button
+		{:else if !active}<span class="foot-note" id={fundingNoteId}
+				>{t('setup.pixelsUnchanged')}
+				{#if setupMayUseUsd}<br />{t('tierNotice.usdFunding')}{/if}</span
+			>{#if ready}<button
 					class="bu-action btn"
 					data-variant="outline"
 					disabled={!looksChanged || saving}
@@ -473,6 +486,7 @@
 					class="bu-action btn primary"
 					data-variant="primary"
 					disabled={!plan || !looks.trim() || busyElsewhere}
+					aria-describedby={fundingNoteId}
 					data-trail="setup.start"
 					onclick={go}
 					>{t('setup.setUp')}
