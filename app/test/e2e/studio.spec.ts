@@ -2209,11 +2209,15 @@ test.describe('Wardrobe favorites', () => {
 		const idleBackground = await filter.evaluate(
 			(button) => getComputedStyle(button).backgroundColor
 		);
+		await filter.hover();
+		await expect(filter).not.toHaveCSS('background-color', idleBackground);
+		await expect(filter).toHaveCSS('background-clip', 'padding-box');
 		expect(await tileOrder()).toEqual(original);
 		await filter.click();
 		await expect(filter).toHaveAttribute('aria-pressed', 'true');
 		await expect(filter).toHaveCSS('color', idleColor);
 		await expect(filter).not.toHaveCSS('background-color', idleBackground);
+		await expect(filter).toHaveCSS('background-clip', 'border-box');
 		await expect(search).toHaveAttribute('placeholder', 'Search favorites (2)');
 		await expect(tiles).toHaveCount(2);
 		await expect(section(page, 'Head')).toBeVisible();
@@ -2297,6 +2301,26 @@ test.describe('Wardrobe favorites', () => {
 		expect(menuStar.x).toBeLessThan(menuRow.x + menuRow.width / 4);
 		await removeFavorite.press('Escape');
 		await expect(hatHeader).toBeFocused();
+
+		await hatHeader.click({ button: 'right' });
+		await expect(removeFavorite).toBeVisible();
+		await removeFavorite.press('Escape');
+		await expect(hatHeader).toBeFocused();
+
+		const headerBox = (await hatHeader.boundingBox())!;
+		const touch = await context.newCDPSession(page);
+		await touch.send('Input.dispatchTouchEvent', {
+			type: 'touchStart',
+			touchPoints: [{ x: headerBox.x + headerBox.width / 2, y: headerBox.y + headerBox.height / 2 }]
+		});
+		try {
+			await expect(removeFavorite).toBeVisible();
+		} finally {
+			await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+			await touch.detach();
+		}
+		await expect(removeFavorite).toBeVisible();
+		await removeFavorite.press('Escape');
 		await filter.click();
 
 		await vestColor.click({ button: 'right' });

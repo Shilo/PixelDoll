@@ -234,6 +234,7 @@
 									aria-describedby={s.unworn ? `colors-status-${s.it.id}` : undefined}
 									data-trail="colorSections.itemMenu"
 									onclick={(event) => openActions(s.it.id, event.currentTarget)}
+									{@attach contextMenu((source) => openActions(s.it.id, source))}
 									><GroupIcon group={s.it.slot} surface="header" /><span class="section-menu-name"
 										>{s.name}</span
 									></button

@@ -1905,6 +1905,9 @@
 		margin-block: 0;
 		column-gap: 6px;
 	}
+	.wardrobe-section-head[data-slot-head] .bu-section-count {
+		padding-inline-end: 8px;
+	}
 	.wardrobe-section-head .section-action {
 		margin: 0;
 	}

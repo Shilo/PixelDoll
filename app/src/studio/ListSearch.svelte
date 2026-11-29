@@ -177,4 +177,8 @@
 		border-start-start-radius: 0;
 		border-end-start-radius: 0;
 	}
+	.search-field .search-actions > .favorite-toggle[aria-pressed='false'] {
+		/* The transparent button border sits over the field outline. Keep the hover fill inside it. */
+		background-clip: padding-box;
+	}
 </style>
