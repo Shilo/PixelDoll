@@ -913,6 +913,13 @@
 		"ownItemsOnly": "Own items only"
 	},
 	"wardrobe": {
+		"addFavorite": "Add to favorites",
+		"removeFavorite": "Remove from favorites",
+		"favorite": "Favorite",
+		"favorites": "Favorites",
+		"noFavorites": "No favorites yet",
+		"showAllItems": "Show all",
+		"favoriteSaveFailed": "Could not save favorites. Try again.",
 		"moveItemTo": "Move to slot",
 		"dragItem": "Dragging {name}. Drop it on another slot.",
 		"itemMoved": "Moved {name} to {label}.",
@@ -3715,6 +3722,7 @@
 	},
 	"search": {
 		"placeholder": "Search ({total})",
+		"placeholderFavorites": "Search favorites ({total})",
 		"wardrobe": "Search wardrobe",
 		"outfits": "Search outfits",
 		"moves": "Search moves",

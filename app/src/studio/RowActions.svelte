@@ -8,6 +8,7 @@
 	let {
 		name,
 		key,
+		menuClass,
 		entry = $bindable(),
 		children,
 		actions
@@ -15,6 +16,7 @@
 		name: string;
 		/** Finds the row again in its list (`data-rows`), for focus after it goes to the Trash. */
 		key?: string;
+		menuClass?: string;
 		entry?: HTMLElement;
 		children?: Snippet;
 		actions: Snippet<[() => void]>;
@@ -58,7 +60,7 @@
 	</div>{/if}
 <div
 	id={menuId}
-	class="menu bu-popover-anchor"
+	class={['menu bu-popover-anchor', menuClass]}
 	data-placement="bottom-end"
 	popover
 	bind:this={menu}

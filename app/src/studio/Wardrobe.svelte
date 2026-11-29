@@ -38,7 +38,7 @@
 	import { slotDrag } from './slotDrag.ts';
 	import { displayNestedMessage } from './nestedMessage.ts';
 	import { sharedItemsHidden } from './wardrobeVisibility.svelte.ts';
-	import { createSearchVisibility } from './searchVisibility.svelte.ts';
+	import { createFavoriteSearch } from './searchVisibility.svelte.ts';
 	import {
 		ui,
 		doc,
@@ -88,6 +88,7 @@
 	import PopoverArrow from './PopoverArrow.svelte';
 	import ListSearch from './ListSearch.svelte';
 	import { itemSuccessor, popoverFocus } from './experience/focus.ts';
+	import type { ItemFavorites } from './itemFavorites.svelte.ts';
 	import {
 		ArrowDown,
 		ArrowUp,
@@ -107,12 +108,14 @@
 
 	const artSize = 78;
 	const outcomeFormatters = { render: displayNestedMessage, formatNumber };
+	let { initialScroll, favorites }: { initialScroll?: number; favorites: ItemFavorites } = $props();
 	const m = $derived(store.project?.manifest);
 	const formatList = (parts: string[]) =>
 		new Intl.ListFormat(getLocale(), { type: 'unit' }).format(parts);
 	let list = $state<HTMLElement>();
 	let rail = $state<HTMLElement>();
 	let query = $state('');
+	const favoritesOnly = $derived.by(() => searchVisibility.active);
 	let spacer = $state(0);
 	let notShownCurrent = $state(false);
 	// The group the list itself last reported; any other change to ui.group came from elsewhere and scrolls to it.
@@ -203,6 +206,11 @@
 		const from = it.copiedFrom?.name;
 		return sortMarks([
 			doc.items[it.slot] === it.id && !doc.drafts[it.slot] && wornMark,
+			favorites.has(it.id) && {
+				kind: 'favorite',
+				label: t('wardrobe.favorite'),
+				text: t('wardrobe.favorite')
+			},
 			!!from && {
 				kind: 'copied',
 				label: t('wardrobe.copiedFrom', { from }),
@@ -249,6 +257,10 @@
 		const land = itemSuccessor(id);
 		await removeItem(id);
 		await land();
+	}
+	async function toggleFavorite(id: string) {
+		const land = favoritesOnly && favorites.has(id) ? itemSuccessor(id) : undefined;
+		if (favorites.toggle(id)) await land?.();
 	}
 	const menuItem = $derived(m?.items.find((i) => i.id === menuFor));
 	const sharedHidden = $derived(sharedItemsHidden(doc.id));
@@ -402,12 +414,23 @@
 					.map((c) => ({ ...c, label: displayMessage(slotLabelMessage(m, c.key)) }))
 			: []
 	);
-	/** A query narrows what the list and the rail show; an empty one leaves every section exactly as built. */
+	/** Search and Favorites narrow the same list and rail without changing their order. */
 	const searching = $derived(query.trim() !== '');
+	const favoriteTotal = $derived(
+		own.reduce((count, s) => count + s.items.filter((it) => favorites.has(it.id)).length, 0)
+	);
 	const filteredSections = $derived.by(() => {
-		if (!searching) return sections;
+		if (!searching && !favoritesOnly) return sections;
 		return sections
 			.map((s) => {
+				if (favoritesOnly)
+					s = {
+						...s,
+						items: s.items.filter((it) => favorites.has(it.id)),
+						pending: [],
+						others: []
+					};
+				if (!searching) return s;
 				// A category's own name keeps all of it, so typing "shirt" shows the whole Shirt category.
 				if (matchesSearch([s.label], query)) return s;
 				return {
@@ -420,7 +443,11 @@
 			.filter((s) => s.items.length + s.pending.length + s.others.length > 0);
 	});
 	const filteredNotShown = $derived(
-		searching ? notShown.filter((c) => matchesSearch([c.label], query)) : notShown
+		favoritesOnly
+			? []
+			: searching
+				? notShown.filter((c) => matchesSearch([c.label], query))
+				: notShown
 	);
 	const searchTotal = $derived(
 		sections.reduce((n, s) => n + s.items.length + s.pending.length + s.others.length, 0)
@@ -429,9 +456,13 @@
 		filteredSections.reduce((n, s) => n + s.items.length + s.pending.length + s.others.length, 0)
 	);
 	// The summary counts Not shown as one row: a hidden slot can match a category word without being a searchable item.
-	const summaryTotal = $derived(searchTotal + (notShown.length ? 1 : 0));
+	const summaryTotal = $derived(
+		favoritesOnly ? favoriteTotal : searchTotal + (notShown.length ? 1 : 0)
+	);
 	const summaryShown = $derived(searchShown + (filteredNotShown.length ? 1 : 0));
-	const searchVisibility = createSearchVisibility({
+	const searchVisibility = createFavoriteSearch({
+		favorites: () => favorites,
+		favoriteTotal: () => favoriteTotal,
 		element: () => list,
 		total: () => searchTotal,
 		query: () => query,
@@ -486,7 +517,6 @@
 	const sharedMissing = (x: SharedItem) =>
 		m ? displayMessage(missingFramesNote(m, { ...x.item, coverage: x.cells as CellKey[] })) : '';
 	const sectionId = (id: string) => `wardrobe-${id.replace(/\s+/g, '-').toLowerCase()}`;
-	let { initialScroll }: { initialScroll?: number } = $props();
 
 	function remember() {
 		if (list)
@@ -881,7 +911,7 @@
 	function dropTarget(source: DragSource): { to: number; line: number } | null {
 		// A filtered list shows a subset of the slots, so the gap under the pointer no longer names a place in the whole
 		// list: no reordering while searching. Not shown still takes a drop, since hiding needs no index.
-		if (searching) return null;
+		if (searching || favoritesOnly) return null;
 		if (source.rail) {
 			if (!rail) return null;
 			const box = rail.getBoundingClientRect();
@@ -969,6 +999,7 @@
 	}
 	function dragOptions(source: DragSource) {
 		return {
+			allowStart: () => !favoritesOnly,
 			armed: (value: boolean) => {
 				if (source.item) {
 					armedItem = value ? source.item.id : '';
@@ -1047,14 +1078,21 @@
 		};
 	}
 	onMount(() => () => cancelAnimationFrame(dragFrame));
-	// A query swaps the rows under anything anchored to them: close the slot and item menus, drop an armed tile and
+	// A filter can remove rows under anything anchored to them: close the slot and item menus, drop an armed tile and
 	// cancel a drag (the same reset its own end(false) does). A category filtered out of the list would leave the rail
 	// on nothing, so the rail moves to the first one still shown. That is only the grouping state: show() and reveal()
 	// need a section or tile that a query may have removed, and scrolling while typing would move the field's list.
 	let searched = untrack(() => query);
+	let filtered = untrack(() => favoritesOnly);
+	let matchedFavorites: string | undefined;
 	$effect(() => {
-		if (query === searched) return;
+		const matching = favoritesOnly
+			? JSON.stringify(filteredSections.map((s) => [s.key, s.items.map((it) => it.id)]))
+			: undefined;
+		if (query === searched && favoritesOnly === filtered && matching === matchedFavorites) return;
 		searched = query;
+		filtered = favoritesOnly;
+		matchedFavorites = matching;
 		closeSlotMenu();
 		document.getElementById('item-menu')?.hidePopover();
 		armed = '';
@@ -1096,14 +1134,22 @@
 {/snippet}
 
 {#if m && view.project}
-	<div class="wardrobe" style:--wardrobe-art-size="{artSize}px">
+	<div
+		class="wardrobe"
+		data-favorites-only={favoritesOnly || undefined}
+		style:--wardrobe-art-size="{artSize}px"
+	>
 		<ListSearch
 			bind:value={query}
+			{favoritesOnly}
 			label={t('search.wardrobe')}
 			total={searchTotal}
 			clearLabel={t('search.clear')}
 			summary={t('search.results', { count: summaryShown, total: summaryTotal })}
 			shown={searchVisibility.visible}
+			{favoriteTotal}
+			onToggleFavorites={favorites.setOnly}
+			onSearchLayout={searchVisibility.setLayoutVisible}
 		/>
 		<div class="wardrobe-panes">
 			<div
@@ -1176,7 +1222,7 @@
 										>{t('wardrobe.itemCount', { count, n: formatNumber(count) })}</span
 									></span
 								>{/if}
-							{#if !s.fromOthers && hasGear}
+							{#if !favoritesOnly && !s.fromOthers && hasGear}
 								<button
 									class="bu-action section-action"
 									data-variant="quiet"
@@ -1208,7 +1254,7 @@
 								role="group"
 								aria-label={t('wardrobe.labelItems', { label: s.label })}
 							>
-								{#if !s.fromOthers && hasGear}
+								{#if !favoritesOnly && !s.fromOthers && hasGear}
 									<button
 										class="bu-tile item-tile"
 										data-variant="empty"
@@ -1507,8 +1553,12 @@
 						</div>
 					</section>
 				{/each}
-				{#if searching && !filteredSections.length && !filteredNotShown.length}
-					<p class="muted">{t('wardrobe.noMatchingItems')}</p>
+				{#if (searching || favoritesOnly) && !filteredSections.length && !filteredNotShown.length}
+					<p class="muted">
+						{favoritesOnly && !favoriteTotal
+							? t('wardrobe.noFavorites')
+							: t('wardrobe.noMatchingItems')}
+					</p>
 				{/if}
 				{#if !own.length}<p class="faint small no-slots">
 						{t('wardrobe.noSlotsAreShownShowOneBelow')}
@@ -1741,6 +1791,8 @@
 					: undefined}
 				onremove={(id) => void remove(id)}
 				onmove={(id, target) => void moveTileFromMenu(id, target)}
+				favorite={favorites.has(menuFor)}
+				ontogglefavorite={(id) => void toggleFavorite(id)}
 				bind:open={menuOpen}
 			/>
 			<ItemChoiceMenu bind:this={choice} bind:itemId={choiceFor} bind:open={choiceOpen} />
@@ -1847,6 +1899,10 @@
 {/if}
 
 <style>
+	.wardrobe[data-favorites-only] :is(.section-menu, .slot-tab[data-sortable]) {
+		cursor: pointer;
+	}
+
 	/* Leave room for Bronze's focus outlines inside the scroll viewport in every sticky header. */
 	.wardrobe-section-head {
 		padding-block: 6px;
@@ -1857,6 +1913,9 @@
 	.wardrobe-section-head .section-menu {
 		margin-block: 0;
 		column-gap: 6px;
+	}
+	.wardrobe-section-head .bu-section-count:not(.not-shown-count) {
+		padding-inline-end: 8px;
 	}
 	.wardrobe-section-head .section-action {
 		margin: 0;

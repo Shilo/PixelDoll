@@ -913,6 +913,13 @@
 		"ownItemsOnly": "Solo objetos propios"
 	},
 	"wardrobe": {
+		"addFavorite": "Añadir a favoritos",
+		"removeFavorite": "Quitar de favoritos",
+		"favorite": "Favorito",
+		"favorites": "Favoritos",
+		"noFavorites": "Aún no tienes favoritos",
+		"showAllItems": "Mostrar todo",
+		"favoriteSaveFailed": "No se pudieron guardar los favoritos. Inténtalo de nuevo.",
 		"moveItemTo": "Mover a ranura",
 		"dragItem": "Estás arrastrando {name}. Suéltalo en otra ranura.",
 		"itemMoved": "{name} se movió a {label}.",
@@ -3715,6 +3722,7 @@
 	},
 	"search": {
 		"placeholder": "Buscar ({total})",
+		"placeholderFavorites": "Buscar en favoritos ({total})",
 		"wardrobe": "Buscar en el armario",
 		"outfits": "Buscar atuendos",
 		"moves": "Buscar animaciones",

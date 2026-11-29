@@ -888,6 +888,13 @@
 		"ownItemsOnly": "내 아이템만"
 	},
 	"wardrobe": {
+		"addFavorite": "즐겨찾기에 추가",
+		"removeFavorite": "즐겨찾기에서 삭제",
+		"favorite": "즐겨찾기",
+		"favorites": "즐겨찾기",
+		"noFavorites": "아직 즐겨찾기가 없어요",
+		"showAllItems": "모두 보기",
+		"favoriteSaveFailed": "즐겨찾기를 저장하지 못했어요. 다시 시도해 주세요.",
 		"moveItemTo": "슬롯으로 이동",
 		"dragItem": "{name}을(를) 드래그 중입니다. 다른 슬롯에 놓으세요.",
 		"itemMoved": "{name}을(를) {label}(으)로 옮겼습니다.",
@@ -3612,6 +3619,7 @@
 	},
 	"search": {
 		"placeholder": "검색 ({total})",
+		"placeholderFavorites": "즐겨찾기 검색 ({total})",
 		"wardrobe": "옷장 검색",
 		"outfits": "코디 검색",
 		"moves": "동작 검색",

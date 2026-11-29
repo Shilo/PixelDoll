@@ -110,8 +110,8 @@ export function successorFocus(
 /** The customization panel's open tab (Moves, States): where focus goes when its list has no row left. */
 export const selectedTab = () =>
 	document.querySelector<HTMLElement>('[role=tablist] [role=tab][aria-selected="true"]');
-/** An item tile's successor: its category's next tile, else the previous (Empty at least), else the category's heading;
- *  never the paid New item tile, which is not a row. */
+/** Focus the next or previous item, then the category heading, then the active Favorites control.
+ *  The paid New item tile is not a row. */
 export function itemSuccessor(id: string) {
 	const tile = rowOf(id);
 	const group = tile?.closest<HTMLElement>('[data-group]')?.dataset.group;
@@ -121,7 +121,7 @@ export function itemSuccessor(id: string) {
 			: null;
 		// The heading takes focus only from script, so it never joins the Tab order.
 		heading?.setAttribute('tabindex', '-1');
-		return heading;
+		return heading ?? document.querySelector<HTMLElement>('[data-favorites-filter-active]');
 	});
 }
 export function restoreTrigger(target: HTMLElement | null) {
