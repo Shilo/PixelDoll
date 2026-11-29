@@ -75,8 +75,11 @@ pub fn test_profile() -> std::io::Result<PathBuf> {
 }
 
 fn registration() -> Result<Registration, Box<dyn std::error::Error>> {
-    let launcher = std::env::current_exe()?
-        .with_file_name(format!("pixeldoll-mcp{}", std::env::consts::EXE_SUFFIX));
+    let executable = std::env::current_exe()?;
+    #[cfg(unix)]
+    let executable = executable.canonicalize()?;
+    let launcher =
+        executable.with_file_name(format!("pixeldoll-mcp{}", std::env::consts::EXE_SUFFIX));
     #[cfg(feature = "test-isolation")]
     {
         let root = test_root()?;

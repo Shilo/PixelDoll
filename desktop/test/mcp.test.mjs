@@ -37,8 +37,13 @@ public static class StudioWindow {
 	private static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int capacity);
 	[DllImport("user32.dll")]
 	public static extern bool IsWindowVisible(IntPtr hwnd);
-	[DllImport("user32.dll")]
-	public static extern bool ShowWindowAsync(IntPtr hwnd, int command);
+	[DllImport("user32.dll", SetLastError = true)]
+	private static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
+
+	public static bool Close(IntPtr hwnd) {
+		const uint closeMessage = 0x0010;
+		return PostMessage(hwnd, closeMessage, IntPtr.Zero, IntPtr.Zero);
+	}
 
 	public static IntPtr Find(uint owner) {
 		var windows = new List<IntPtr>();
@@ -208,6 +213,9 @@ async function fixture(t) {
 			entry.ProcessId === pid && owns(entry, launcher)
 		), 'Terminate only the verified fixture companion.');
 		process.kill(pid);
+		await until('the terminated companion to exit', async () =>
+			!(await processSnapshot()).some((entry) => entry.ProcessId === pid && owns(entry, launcher))
+		);
 	}
 
 	async function openApp() {
@@ -270,7 +278,7 @@ async function fixture(t) {
 		);
 	}
 
-	async function studioWindow(processId, hide = false) {
+	async function studioWindow(processId, close = false) {
 		const { stdout } = await exec(
 			'powershell.exe',
 			[
@@ -279,7 +287,7 @@ async function fixture(t) {
 				`if ($app.Path -ine '${gui.replaceAll("'", "''")}') { throw 'Unexpected desktop fixture executable.' }; ` +
 				`Add-Type -TypeDefinition @'\n${studioWindowApi}\n'@\n` +
 				'$window = [StudioWindow]::Find($app.Id); ' +
-				(hide ? '[StudioWindow]::ShowWindowAsync($window, 0)' : '[StudioWindow]::IsWindowVisible($window)')
+				(close ? '[StudioWindow]::Close($window)' : '[StudioWindow]::IsWindowVisible($window)')
 			],
 			{ windowsHide: true, timeout: 10_000 }
 		);
@@ -407,6 +415,7 @@ class Cdp {
 					response = Response.json({ background_job_id: id });
 				} else if (poll) {
 					const processing = ++this.mocks.polls <= processingPolls;
+					if (this.mocks.polls === 1) await this.mocks.continueFirstPoll;
 					response = Response.json({
 						id, status: processing ? 'processing' : 'completed', created_at: '',
 						...(processing ? {} : {
@@ -668,28 +677,39 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.deepEqual(cdp.mocks.unexpected, [], 'Only declared mock routes were requested.');
 	t.diagnostic('Denied and accepted budgets and an ambiguous receipt passed without a duplicate POST.');
 
-	const success = { ...create, name: 'Hidden test character', requestId: 'desktop-test-hidden-character' };
+	const success = { ...create, name: 'Hidden test character', requestId: crypto.randomUUID() };
 	await answerBudget(b, cdp, { generations, purpose: 'Approve the hidden fixture generation' }, true);
 	await until('the native budget approval window to be visible', windowVisible);
-	assert.equal(await f.studioWindow(paidOwner.ProcessId, true), true, 'Hide the visible Studio window.');
+	assert.equal(await f.studioWindow(paidOwner.ProcessId, true), true, 'Close the visible Studio window.');
 	await until('the native Studio window to hide', async () => !(await windowVisible()));
 	await cdp.prepareCharacterImages(bodySize);
 	cdp.mocks.createMode = 'success';
-	const hidden = data(await runTool(b, 'create_character', success));
-	assert.equal(hidden.started, true);
-	assert(hidden.activityId);
+	const firstPoll = Promise.withResolvers();
+	cdp.mocks.continueFirstPoll = firstPoll.promise;
+	let hidden;
+	let observer;
+	try {
+		hidden = data(await runTool(b, 'create_character', success));
+		assert.equal(hidden.started, true);
+		assert(hidden.activityId);
+		await until('the submitted job to reach its first poll', () => cdp.mocks.polls === 1);
+		await f.killCompanion(b);
+		observer = await f.connect();
+	} finally {
+		firstPoll.resolve();
+	}
 	const completed = await until('the hidden character generation to complete', async () => {
 		assert.deepEqual(cdp.mocks.unexpected, [], 'Only declared mock routes were requested.');
-		const activity = data(await runTool(b, 'get_activity', { ids: [hidden.activityId], waitSeconds: 2 }));
+		const activity = data(await runTool(observer, 'get_activity', { ids: [hidden.activityId], waitSeconds: 2 }));
 		const receipt = activity.matched[0];
 		assert(!['failed', 'canceled', 'stopped', 'unknown'].includes(receipt.outcome), JSON.stringify(activity));
 		return receipt.outcome === 'created' && receipt;
 	}, 55_000);
 	assert.equal(completed.reportedGenerations, 3);
 	assert.equal(completed.mayHaveUnknownCharge, false);
-	const saved = data(await runTool(b, 'list_characters')).characters.find(({ id }) => id === completed.characterId);
+	const saved = data(await runTool(observer, 'list_characters')).characters.find(({ id }) => id === completed.characterId);
 	assert.equal(saved?.name, success.name);
-	const hiddenReplay = data(await runTool(b, 'create_character', success));
+	const hiddenReplay = data(await runTool(observer, 'create_character', success));
 	assert.equal(hiddenReplay.activityId, hidden.activityId);
 	assert.equal(hiddenReplay.repeated, true);
 	assert.equal(hiddenReplay.outcome, 'created');
@@ -703,5 +723,5 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.deepEqual(calls.slice(processingPolls + 2).sort(),
 		Object.values(storageUrls).map((url) => `GET ${url}`).sort());
 	assert.deepEqual(cdp.mocks.unexpected, [], 'Only declared mock routes were requested.');
-	t.diagnostic('The hidden Studio finished the mock job after three processing polls, saved the character, and reused its receipt.');
+	t.diagnostic('Closing the Studio window kept MCP available. After the submitting companion exited, hidden Studio saved the character and another session recovered its receipt.');
 });
