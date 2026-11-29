@@ -40,3 +40,9 @@ npm run build
 ```
 
 The desktop script builds the Studio frontend, compiles the companion for the Rust target, and invokes the Tauri NSIS bundler. Use the setup `.exe` path printed by the bundler. For MCP configuration, use the companion installed by that setup. [Desktop build script](../../desktop/scripts/build.mjs)
+
+### Build on macOS or Linux
+
+Use the platform's native Rust target with the same `npm ci` and `npm run build` steps. The macOS build produces an app bundle and disk image. Copy the app into `/Applications` or `~/Applications` and open it from there before registering AI clients. The registration uses an absolute companion path, which must survive ejecting the disk image. The Linux build produces a Debian package. See the qualification record before using either package. [Tauri platform prerequisites](https://v2.tauri.app/start/prerequisites/) · [Desktop qualification](../research/2026-11-29-desktop-mcp/README.md#not-verified)
+
+On Linux, the client process needs access to the active graphical session to start Studio. If the client filters environment variables, pass the session's `DISPLAY` or `WAYLAND_DISPLAY` and, when set, `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS` to the companion using the client's MCP configuration. Pass the same `XDG_DATA_HOME` value that Studio uses if it differs from the default. These values depend on the session. [XDG base directories](https://specifications.freedesktop.org/basedir/)

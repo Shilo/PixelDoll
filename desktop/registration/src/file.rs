@@ -565,7 +565,7 @@ mod tests {
     #[test]
     fn concurrent_edit_survives_the_recheck() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("config.json");
+        let path = dir.path().canonicalize().unwrap().join("config.json");
         fs::write(&path, b"old").unwrap();
         assert_eq!(
             atomic_impl(&path, Some(b"old"), b"new", false, || {
@@ -580,7 +580,7 @@ mod tests {
     #[test]
     fn concurrent_creation_is_not_overwritten() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("config.json");
+        let path = dir.path().canonicalize().unwrap().join("config.json");
         assert_eq!(
             atomic_impl(&path, None, b"new", false, || {
                 fs::write(&path, b"external").unwrap();

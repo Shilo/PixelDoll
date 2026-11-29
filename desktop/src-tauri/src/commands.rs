@@ -44,14 +44,20 @@ pub(crate) fn test_root() -> std::io::Result<PathBuf> {
         .ok_or_else(|| {
             std::io::Error::other("Set PIXELDOLL_DESKTOP_TEST_ROOT to a fixture directory")
         })?;
+    let canonical_root = root.canonicalize()?;
     if !std::env::current_exe()?
         .canonicalize()?
-        .starts_with(root.canonicalize()?)
+        .starts_with(&canonical_root)
     {
         return Err(std::io::Error::other(
             "Stage both isolated executables under the fixture root",
         ));
     }
+    // On macOS a scratch directory under /tmp resolves through a system symlink.
+    // The registration writer needs its actual path for ancestor checks.
+    #[cfg(unix)]
+    return Ok(canonical_root);
+    #[cfg(windows)]
     Ok(root)
 }
 

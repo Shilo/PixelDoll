@@ -128,12 +128,22 @@ fn create_window(app: &App) -> Result<WebviewWindow, Box<dyn std::error::Error>>
             .data_directory(profile)
     };
     #[cfg(target_os = "macos")]
-    let window = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
-        .data_store_identifier(if cfg!(feature = "test-isolation") {
-            *b"PixelDollTest001"
-        } else {
-            *b"PixelDollStudio!"
-        });
+    let window = {
+        #[cfg(feature = "test-isolation")]
+        let identifier = {
+            use std::hash::{DefaultHasher, Hash, Hasher};
+
+            let mut hash = DefaultHasher::new();
+            commands::test_root()?.hash(&mut hash);
+            let mut identifier = *b"PD-Test-00000000";
+            identifier[8..].copy_from_slice(&hash.finish().to_be_bytes());
+            identifier
+        };
+        #[cfg(not(feature = "test-isolation"))]
+        let identifier = *b"PixelDollStudio!";
+        WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
+            .data_store_identifier(identifier)
+    };
     Ok(window
         .title(&app.package_info().name)
         .inner_size(1120.0, 760.0)
