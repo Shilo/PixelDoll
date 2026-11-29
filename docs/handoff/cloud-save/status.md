@@ -27,6 +27,13 @@ The parent roadmap card is in Progress for live provider registration and verifi
   compressor, 1,568 bytes above the paired main baseline (529,230 bytes), within the 2 KB budget. Local checks used Node 25.
   GitHub Actions runs the project-pinned Node 24.22.1.
 
+### Branch CI follow-up
+
+[Shard 13 on `1e0254f10`](https://github.com/Shilo/PixelDoll/actions/runs/46311933313/job/141500059376) passed 31 cases
+and failed the busy PWA update test. Its setup clicked a new Equipped picker and expected a Wardrobe toggle's
+pressed state. The branch took the matching locator correction from main's `e775c158e`. The focused test,
+including its keyboard assertions, passed locally with the production build and dist guard.
+
 ## Re-audit
 
 - Reproduced and fixed Drive create duplication and stale folder IDs, Dropbox deletion races and lost upload receipts,

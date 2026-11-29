@@ -1954,7 +1954,8 @@ test('a busy update shields studio shortcuts after Tab leaves its disabled Close
 	try {
 		await openInstalled(page, server.url, a);
 		await enterStudio(page);
-		const item = page.locator('.equipment-scroll .item-tile').first();
+		// The first slot's first tile (Equipped's cells above it open a picker instead).
+		const item = page.locator('.equipment-scroll section[data-group] .item-tile').first();
 		const before = await item.getAttribute('aria-pressed');
 		await item.click();
 		const worn = before === 'true' ? 'false' : 'true';
