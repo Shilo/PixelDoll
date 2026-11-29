@@ -10,6 +10,7 @@ import {
 	type Page
 } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
+import { zip } from '../../src/lib/store/zip.ts';
 import { GitHubFake } from '../unit/sync/fakes/github-fake.ts';
 import { DriveFake } from '../unit/sync/fakes/drive-fake.ts';
 import { DropboxFake } from '../unit/sync/fakes/dropbox-fake.ts';
@@ -210,7 +211,41 @@ test('a character saved on one device appears on another, and an edit there come
 	await showCharacters(desktop);
 	await expect(characterActions(desktop, 'Renamed on the phone')).toBeVisible({ timeout: 30_000 });
 	await phone.context().close();
+
+	const archive = await zip(
+		[...cloud.files].map(([path, file]) => ({ name: `PixelDoll${path}`, data: file.bytes }))
+	);
+	const history = await openCloudSync(desktop);
+	await history
+		.getByLabel('Character', { exact: true })
+		.selectOption({ label: 'Renamed on the phone' });
+	await history.getByRole('button', { name: 'Restore…', exact: true }).first().click();
+	await desktop
+		.getByRole('alertdialog', { name: /Restore the version from/ })
+		.getByRole('button', { name: 'Restore', exact: true })
+		.click();
+	await expect(history.getByText('Version restored.', { exact: true })).toBeVisible();
+	await history.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(characterActions(desktop, 'Synced hero')).toBeVisible();
 	await desktop.context().close();
+
+	const recovered = await (await device(browser, cloud)).newPage();
+	await openStudio(recovered, '/');
+	const recovery = await openCloudSync(recovered);
+	const selecting = recovered.waitForEvent('filechooser');
+	await recovery.getByRole('button', { name: 'Import a downloaded copy' }).click();
+	await (
+		await selecting
+	).setFiles({
+		name: 'PixelDoll.zip',
+		mimeType: 'application/zip',
+		buffer: Buffer.from(archive)
+	});
+	await expect(recovery.getByText('Added 1 character.', { exact: true })).toBeVisible();
+	await recovery.getByRole('button', { name: 'Close', exact: true }).click();
+	await showCharacters(recovered);
+	await expect(characterActions(recovered, 'Renamed on the phone')).toBeVisible();
+	await recovered.context().close();
 });
 
 test('Cloud Sync settings: sign-in round trip, status and disconnect', async ({ browser }) => {
