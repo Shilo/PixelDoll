@@ -76,6 +76,7 @@ export class DriveFake extends FakeHttp {
 	uploadRanges: (string | null)[] = [];
 	private clock = 0;
 	private ids = 0;
+	private sessionIds = 0;
 	private generated = new Set<string>();
 	private sessions = new Map<
 		string,
@@ -144,7 +145,8 @@ export class DriveFake extends FakeHttp {
 			version: String(version),
 			...(bytes && {
 				size: String(bytes.length),
-				md5Checksum: createHash('md5').update(bytes).digest('hex')
+				md5Checksum: createHash('md5').update(bytes).digest('hex'),
+				sha256Checksum: createHash('sha256').update(bytes).digest('hex')
 			})
 		};
 	}
@@ -268,7 +270,7 @@ export class DriveFake extends FakeHttp {
 				const error = this.checkCreate(metadata);
 				if (error) return error;
 			}
-			const key = String(this.sessions.size + 1);
+			const key = String(++this.sessionIds);
 			this.sessions.set(key, {
 				id,
 				metadata,

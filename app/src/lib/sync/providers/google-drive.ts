@@ -1,3 +1,4 @@
+import { sha256 } from '../../image/hash.ts';
 import { isSyncFile, SYNC_FOLDERS } from './layout.ts';
 // Google Drive adapter (scope drive.file): the cloud copy is a visible "PixelDoll" folder in the user's My Drive, found by
 // an app property rather than its name so a rename or move keeps working. Drive addresses files by id and allows
@@ -8,6 +9,7 @@ import { SyncError, type Entry, type Provider, type TokenSource } from './types.
 const FILES = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 const FOLDER = 'application/vnd.google-apps.folder';
+const ROOT_RECHECK_MS = 5 * 60_000;
 const ROOT_QUERY = `appProperties has { key='pixeldollSync' and value='root' } and mimeType = '${FOLDER}' and trashed = false`;
 /** Drive documents multipart uploads for files of 5 MB or less and resumable sessions above that. */
 const MULTIPART_MAX = 5 * 1024 * 1024;
@@ -18,6 +20,8 @@ interface DriveFile {
 	name?: string;
 	size?: string;
 	md5Checksum?: string;
+	sha256Checksum?: string;
+	parents?: string[];
 	version?: string;
 	modifiedTime?: string;
 	createdTime?: string;
@@ -72,7 +76,7 @@ const classifyUpload: Classify = async (response) => {
 
 const quote = (value: string) => `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 
-/** Two devices can create the same folder at once; every device settles on the oldest so they share one. */
+/** Devices that see the same candidates pick the same folder. */
 function oldest(files: DriveFile[]) {
 	return files.toSorted(
 		(a, b) => (a.createdTime ?? '').localeCompare(b.createdTime ?? '') || a.id.localeCompare(b.id)
@@ -98,9 +102,33 @@ function split(path: string) {
 	return { dir: cut < 0 ? '' : path.slice(0, cut), name: path.slice(cut + 1) };
 }
 
+function sessionUrl(start: Response, target: string) {
+	const location = start.headers.get('location');
+	if (!location) return null;
+	const session = URL.parse(location);
+	const endpoint = new URL(target);
+	// Keep authorized requests within the upload endpoint allowed by the app's connect-src.
+	if (
+		!session ||
+		session.origin !== endpoint.origin ||
+		session.pathname !== endpoint.pathname ||
+		session.username ||
+		session.password ||
+		session.hash ||
+		!session.searchParams.get('upload_id')
+	)
+		throw new SyncError('failed', 'Google Drive returned an invalid upload session URL.');
+	return session.href;
+}
+
+function uncertainUpload(response: Response | undefined) {
+	return !response || response.status >= 500 || [404, 409, 410].includes(response.status);
+}
+
 export class GoogleDrive implements Provider {
 	readonly kind = 'google' as const;
 	private rootId: string | undefined;
+	private rootCheckAfter = 0;
 	/** Folder path ("objects", "revs/rig-x") to id. */
 	private folders = new Map<string, string>();
 	private files = new Map<string, Cached>();
@@ -140,7 +168,9 @@ export class GoogleDrive implements Provider {
 		const found = oldest(await this.query(q, 'id,createdTime'));
 		if (found || !create) return found?.id;
 		await create();
-		// Re-read instead of using the new id: a device that created one at the same moment adopts the same oldest.
+		// When the index has caught up, competing creates adopt the same oldest folder. If devices only see their
+		// own new folders, they can publish to different roots. Drive has no atomic create by app property, and
+		// switching fully initialized roots later could hide published data, so each adapter keeps its chosen root.
 		return oldest(await this.query(q, 'id,createdTime'))?.id;
 	}
 
@@ -198,13 +228,30 @@ export class GoogleDrive implements Provider {
 	}
 
 	private async root(create: boolean) {
-		this.rootId ??= await this.settle(
-			ROOT_QUERY,
-			create
-				? () => this.createFolder({ name: 'PixelDoll', appProperties: { pixeldollSync: 'root' } })
-				: undefined
-		);
+		if (!this.rootId) {
+			this.rootId = await this.settle(
+				ROOT_QUERY,
+				create
+					? () => this.createFolder({ name: 'PixelDoll', appProperties: { pixeldollSync: 'root' } })
+					: undefined
+			);
+			this.rootCheckAfter = Date.now() + ROOT_RECHECK_MS;
+		}
 		return this.rootId;
+	}
+
+	private async verifyRootSelection() {
+		if (!this.rootId || Date.now() < this.rootCheckAfter) return;
+		const preferred = await this.settle(ROOT_QUERY);
+		if (preferred !== this.rootId) {
+			await this.checkRoot();
+			if (preferred)
+				throw new SyncError(
+					'failed',
+					'Google Drive has another PixelDoll folder. Download both folders before reconnecting.'
+				);
+		}
+		this.rootCheckAfter = Date.now() + ROOT_RECHECK_MS;
 	}
 
 	private async folder(dir: string, create: boolean) {
@@ -297,6 +344,7 @@ export class GoogleDrive implements Provider {
 	}
 
 	async list(prefix: string) {
+		if (prefix === 'devices/') await this.verifyRootSelection();
 		const dir = prefix.slice(0, -1);
 		const out: Entry[] = [];
 		const groups = new Map<string, DriveFile[]>();
@@ -313,8 +361,8 @@ export class GoogleDrive implements Provider {
 	}
 
 	/** The file's content, or null when Drive no longer has that id. */
-	private async download(id: string) {
-		const response = await this.request(`${FILES}/${id}?alt=media`);
+	private async download(id: string, cache?: RequestCache) {
+		const response = await this.request(`${FILES}/${id}?alt=media`, { cache });
 		if (response.status === 404) {
 			await response.body?.cancel();
 			return null;
@@ -342,42 +390,44 @@ export class GoogleDrive implements Provider {
 		return bytes;
 	}
 
-	private async uploadSession(session: string, body: Uint8Array<ArrayBuffer>) {
+	private async resumableRequest(url: string, init: RequestInit) {
+		try {
+			return await authorized(url, init, this.token, this.transport, classifyUpload, {
+				retryAmbiguous: false
+			});
+		} catch (error) {
+			if (
+				error instanceof SyncError &&
+				error.code === 'offline' &&
+				globalThis.navigator?.onLine !== false
+			)
+				return undefined;
+			throw error;
+		}
+	}
+
+	private async uploadSession(session: string, body: Uint8Array<ArrayBuffer>, creating: boolean) {
 		const total = body.length;
 		let offset = 0;
 		let stalls = 0;
 		for (;;) {
-			let response = await authorized(
-				session,
-				{
-					method: 'PUT',
-					headers: { 'content-range': `bytes ${offset}-${total - 1}/${total}` },
-					body: body.subarray(offset)
-				},
-				this.token,
-				this.transport,
-				classifyUpload,
-				{ retryAmbiguous: false }
-			).catch((error: unknown) => {
-				if (
-					!(error instanceof SyncError) ||
-					error.code !== 'offline' ||
-					globalThis.navigator?.onLine === false
-				)
-					throw error;
-				return undefined;
+			let response = await this.resumableRequest(session, {
+				method: 'PUT',
+				headers: { 'content-range': `bytes ${offset}-${total - 1}/${total}` },
+				body: body.subarray(offset)
 			});
 			// Query the session after an ambiguous write. It may already have committed the file.
 			if (!response || response.status >= 500) {
 				await response?.body?.cancel();
-				response = await this.request(
-					session,
-					{ method: 'PUT', headers: { 'content-range': `bytes */${total}` } },
-					classifyUpload
-				);
+				const probe = {
+					method: 'PUT',
+					headers: { 'content-range': `bytes */${total}` }
+				};
+				response = creating
+					? await this.resumableRequest(session, probe)
+					: await this.request(session, probe, classifyUpload);
 			}
-			if (response.status !== 308)
-				return (await (await expectOk(response, 'Uploading to Google Drive')).json()) as DriveFile;
+			if (response?.status !== 308) return response;
 
 			const range = response.headers.get('range');
 			await response.body?.cancel();
@@ -396,6 +446,42 @@ export class GoogleDrive implements Provider {
 		}
 	}
 
+	private async committedUpload(
+		id: string,
+		metadata: { name?: string; parents?: string[] },
+		bytes: Uint8Array
+	) {
+		const parent = metadata.parents?.[0];
+		const response = await this.request(
+			`${FILES}/${id}?fields=${FILE_FIELDS},parents,sha256Checksum`,
+			{
+				cache: 'no-store'
+			}
+		);
+		await this.checkParentFailure(response, parent);
+		if (response.status === 404) {
+			await response.body?.cancel();
+			return null;
+		}
+		const file = (await (
+			await expectOk(response, 'Checking a Google Drive upload')
+		).json()) as DriveFile;
+		await this.createdFile(file, parent);
+		if (
+			file.id === id &&
+			file.name === metadata.name &&
+			file.parents?.length === 1 &&
+			file.parents[0] === parent &&
+			file.trashed === false &&
+			file.size === String(bytes.length)
+		) {
+			const remote = file.sha256Checksum == null ? await this.download(id, 'no-store') : null;
+			const checksum = file.sha256Checksum ?? (remote && (await sha256(remote)));
+			if (checksum && checksum === (await sha256(bytes))) return file;
+		}
+		throw new SyncError('failed', 'The Google Drive file did not match the upload.');
+	}
+
 	/** Create a file or replace file `id`'s content; null when an update target is no longer live. */
 	private async upload(
 		bytes: Uint8Array,
@@ -406,9 +492,9 @@ export class GoogleDrive implements Provider {
 		const method = id ? 'PATCH' : 'POST';
 		const parent = metadata.parents?.[0];
 		const body = bytes as Uint8Array<ArrayBuffer>;
+		const generated = id ? undefined : await this.generateId();
+		const fields = generated ? { ...metadata, id: generated } : metadata;
 		if (bytes.length <= MULTIPART_MAX) {
-			const generated = id ? undefined : await this.generateId();
-			const fields = generated ? { ...metadata, id: generated } : metadata;
 			const boundary = `pixeldoll-${crypto.randomUUID()}`;
 			const response = await this.request(
 				`${target}&uploadType=multipart`,
@@ -436,33 +522,61 @@ export class GoogleDrive implements Provider {
 			return file.trashed ? null : file;
 		}
 
-		const start = await this.request(
-			`${target}&uploadType=resumable`,
-			{
-				method,
-				headers: {
-					'content-type': 'application/json; charset=UTF-8',
-					'x-upload-content-type': 'application/octet-stream',
-					'x-upload-content-length': String(bytes.length)
-				},
-				body: JSON.stringify(metadata)
+		const init = {
+			method,
+			redirect: 'error' as const,
+			headers: {
+				'content-type': 'application/json; charset=UTF-8',
+				'x-upload-content-type': 'application/octet-stream',
+				'x-upload-content-length': String(bytes.length)
 			},
-			classifyUpload
-		);
-		if (id && start.status === 404) {
-			await start.body?.cancel();
-			return null;
+			body: JSON.stringify(fields)
+		};
+		const startUrl = `${target}&uploadType=resumable`;
+		for (let attempt = 0; ; attempt++) {
+			const start = generated
+				? await this.resumableRequest(startUrl, init)
+				: await this.request(startUrl, init, classifyUpload);
+			if (id && start?.status === 404) {
+				await start.body?.cancel();
+				return null;
+			}
+			if (start) await this.checkParentFailure(start, parent);
+			const session = start?.ok ? sessionUrl(start, target) : null;
+			const response = session ? await this.uploadSession(session, body, !!generated) : start;
+			if (session && response?.ok) {
+				const file = (await response.json().catch((error: unknown) => {
+					if (!generated) throw error;
+					return undefined;
+				})) as DriveFile | undefined;
+				if (file && file.id === (id ?? generated)) {
+					return id ? (file.trashed ? null : file) : this.createdFile(file, parent);
+				}
+				if (!generated)
+					throw new SyncError('failed', 'Google Drive returned an unexpected upload receipt.');
+			}
+			if (generated && (response?.ok || uncertainUpload(response))) {
+				const committed = await this.committedUpload(generated, metadata, body);
+				// Reuse the same ID for one replacement session. A late commit will conflict with it.
+				if (committed || attempt === 0) {
+					if (response && !response.bodyUsed) await response.body?.cancel();
+					if (committed) return committed;
+					await this.transport.sleep(500);
+					continue;
+				}
+			}
+			if (!response) throw new SyncError('offline', 'The cloud service could not be reached.');
+			await expectOk(
+				response,
+				start?.ok ? 'Uploading to Google Drive' : 'Starting a Google Drive upload'
+			);
+			if (!session) throw new SyncError('failed', 'Google Drive did not return an upload session.');
+			throw new SyncError('failed', 'Google Drive returned an unexpected upload receipt.');
 		}
-		await this.checkParentFailure(start, parent);
-		await expectOk(start, 'Starting a Google Drive upload');
-		const session = start.headers.get('location');
-		if (!session) throw new SyncError('failed', 'Google Drive did not return an upload session.');
-		// A missing session doesn't tell us whether the file exists or whether the last write committed.
-		const file = await this.uploadSession(session, body);
-		return id ? (file.trashed ? null : file) : this.createdFile(file, parent);
 	}
 
 	async put(path: string, bytes: Uint8Array) {
+		await this.verifyRootSelection();
 		const known = this.files.get(path)?.id;
 		let file = known ? await this.upload(bytes, known, {}) : null;
 		if (!file && mutable(path)) {
