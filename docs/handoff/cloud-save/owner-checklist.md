@@ -92,7 +92,7 @@ Keep the client secret window open for step 9; do not save it anywhere else.
    npx wrangler@4 secret put GOOGLE_CLIENT_SECRET
    ```
    Paste the Google client secret (step 6) only at that prompt.
-4. Hand over the `https://pixeldoll-sync-token.<your-subdomain>.workers.dev` URL `deploy` printed. Rate limiting is in the deploy config; if `deploy` reports the rate-limit binding is unavailable on Free, tell the team (it will remove the binding and rely on the origin check).
+4. Hand over the `https://pixeldoll-sync-token.<your-subdomain>.workers.dev` URL printed by Wrangler. Confirm the rate-limit binding is active before enabling sign-in. The browser origin check and the binding serve different purposes. [Cloudflare rate limits](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
 
 ## Dropbox (www.dropbox.com/developers/apps)
 
@@ -126,7 +126,7 @@ Use [Developer settings → GitHub Apps → New GitHub App](https://github.com/s
 | Account and organization permissions           | None                                                                          |
 
 1. Copy the public client ID into `githubClientId` in `app/src/lib/sync/config.ts` and `GITHUB_CLIENT_ID` in `services/sync-token/wrangler.toml`. Confirm the displayed slug matches `githubAppSlug` in the app config.
-2. Generate one client secret in the GitHub App settings. From `services/sync-token/`, run `npx wrangler@4 secret put GITHUB_CLIENT_SECRET` and paste the secret only at the prompt.
+2. Generate one client secret in the GitHub App settings. From `services/sync-token/`, run `npx wrangler@4 secret put GITHUB_CLIENT_SECRET` and paste the secret only at the prompt. Run `npx wrangler@4 deploy` with both public client IDs configured. Check that `tokenEndpoint` and the Pages `connect-src` include the deployed Worker URL before enabling GitHub. [Cloudflare secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
 3. Install [the PixelDoll GitHub App](https://github.com/apps/pixeldoll-cloud-sync-by-shilo/installations/new) with **Only select repositories**. Create a private initialized library test repository `pixeldoll-cloud-sync-test` (add a README) and a separate private export test repository `pixeldoll-export-test`. Select both. Keep a third test repository unselected.
 4. For team writes, use direct fast-forward updates on the library repo's default branch. Add a second test account as collaborator. Test a read-only collaborator in an organization-owned test repo if available.
 5. For protected exports, use a branch requiring pull requests in a test repo where branch protection is available. Cloud Sync must never publish to the protected branch directly.
@@ -155,7 +155,7 @@ Each prints a sign-in URL: open it in a private window, sign in with the spare a
 5. Repeat 2 to 4 with Dropbox (disconnect Google first).
 6. Write what failed in `docs/handoff/cloud-save/phone-test.md`, or tell the team.
 
-**17. Verify GitHub on desktop and phone.** Connect GitHub from Settings › Cloud Sync. Confirm the unselected private repository stays absent. Join the same library on two browsers, copy the demo into one, and rename it on the other. Try read-only access, revoke the grant under GitHub Settings → Applications → Authorized GitHub Apps, and reconnect. Export a sprite to a folder containing only test files. Confirm a neighboring file survives, the protected target offers a pull request, and its branch does not advance. Add a branch named `release/sprites` and check that it appears and can be read in Export. Confirm GitHub and Worker responses are available across browser origins where applicable. Keep real sign-in activity confined to the test repositories.
+**17. Verify GitHub on desktop and phone.** Connect GitHub from Settings › Cloud Sync. Confirm the unselected private repository stays absent. Join the same library on two browsers, copy the demo into one, and rename it on the other. Try read-only access, revoke the grant under GitHub Settings → Applications → Authorized GitHub Apps, and reconnect. Export a sprite to a folder containing only test files. Confirm a neighboring file survives, the protected target offers a pull request, and its branch does not advance. Add a branch named `release/sprites` and verify direct export, then require pull requests there and verify an export PR names it as the base. Confirm cross-origin access to GitHub and the Worker. Check private-repository pagination, conditional branch reads, and an export near the supported size cap. Verify that two tabs continue after a refresh and both stop using a grant after signing out. Keep real sign-in activity confined to the test repositories.
 
 **18. Owner release.** Review any fix rounds and the final release. Never test against a production library before the test repos pass.
 
