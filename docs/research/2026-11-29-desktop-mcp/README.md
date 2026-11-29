@@ -76,6 +76,8 @@ A uniquely named installer fixture used the production NSIS hooks. Silent instal
 
 The isolated package-pair test passed cold catalog discovery, fixture registration and exact-byte disconnect, two concurrent SDK clients sharing one GUI and library, and PNG delivery. Both forced GUI exit and renderer reload interrupted a live request and the same client session recovered. Paid mocks covered denied and accepted budgets, an ambiguous POST, and a successful hidden Character V3 job. The hidden job submitted once, polled four times, downloaded eight views, saved a character, and recorded 3 generations. Replays submitted no duplicate POST and the run spent no live PixelLab generations. Seven native MCP tests, 24 registration fixture tests, and 3,995 app unit tests passed. The optional `webmcp` build compiled successfully. [Reproduction](../../../desktop/test/README.md)
 
+The production companion returned the exact 25-tool catalog through an SDK client while the app was closed. The check took 424 ms on this workstation. `npm run check` passed. The full `npm run e2e -- --all` run recorded 494 passes and 11 timeouts. All 11 passed in the follow-up `npm run e2e -- api-peek character-creator studio --last-failed --workers=1`. Timing sensitivity is suspected.
+
 ### Live client matrix
 
 The CLI trials began with PixelDoll fully closed and used scratch configurations. Cold-call trials allowed the free `render_frames` tool and used the bundled demo. Claude Code and Codex timings include model inference. These trials used the isolated build of the integrated app.
