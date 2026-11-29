@@ -64,6 +64,7 @@ test('exchange forwards the code with the client secret and returns Google uncha
 	const response = await call('/exchange', exchange);
 	expect(response.status).toBe(200);
 	expect(response.headers.get('access-control-allow-origin')).toBe(APP);
+	expect(response.headers.get('cache-control')).toBe('no-store');
 	expect(await response.text()).toBe('{"access_token":"a","expires_in":3599}');
 	expect(sent()).toEqual({
 		url: 'https://oauth2.googleapis.com/token',
@@ -165,6 +166,32 @@ test.each([
 	'http://localhost:5199/x'
 ])('redirect_uri %s is refused', async (redirect_uri) => {
 	expect((await call('/exchange', { ...exchange, redirect_uri })).status).toBe(400);
+	expect(google).not.toHaveBeenCalled();
+});
+
+test('stops reading a body as soon as its streamed bytes exceed the limit', async () => {
+	const cancel = vi.fn();
+	let pulls = 0;
+	const body = new ReadableStream<Uint8Array>(
+		{
+			pull(controller) {
+				if (++pulls === 3) controller.close();
+				else controller.enqueue(new Uint8Array(4096));
+			},
+			cancel
+		},
+		{ highWaterMark: 0 }
+	);
+	const init: RequestInit & { duplex: 'half' } = {
+		method: 'POST',
+		headers: { origin: APP, 'content-type': 'application/json' },
+		body,
+		duplex: 'half'
+	};
+	const response = await worker.fetch(new Request(`${BASE}/refresh`, init), env());
+	expect(response.status).toBe(413);
+	expect(pulls).toBe(2);
+	expect(cancel).toHaveBeenCalledOnce();
 	expect(google).not.toHaveBeenCalled();
 });
 

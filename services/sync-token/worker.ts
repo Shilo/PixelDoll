@@ -56,6 +56,28 @@ function secret(env: Env) {
 	return { client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET };
 }
 
+async function readBody(request: Request): Promise<string | undefined> {
+	if (Number(request.headers.get('content-length')) > MAX_BODY) return undefined;
+	if (!request.body) return '';
+	const reader = request.body.getReader();
+	const bytes = new Uint8Array(MAX_BODY);
+	let length = 0;
+	try {
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) return new TextDecoder().decode(bytes.subarray(0, length));
+			if (length + value.byteLength > MAX_BODY) {
+				await reader.cancel();
+				return undefined;
+			}
+			bytes.set(value, length);
+			length += value.byteLength;
+		}
+	} finally {
+		reader.releaseLock();
+	}
+}
+
 export default {
 	async fetch(request: Request, env: Env): Promise<Response> {
 		const origin = request.headers.get('origin') ?? '';
@@ -68,7 +90,10 @@ export default {
 			vary: 'origin'
 		};
 		const reply = (status: number, body: BodyInit | null = null, type?: string) =>
-			new Response(body, { status, headers: type ? { ...cors, 'content-type': type } : cors });
+			new Response(body, {
+				status,
+				headers: type ? { ...cors, 'content-type': type, 'cache-control': 'no-store' } : cors
+			});
 
 		const route = ROUTES[new URL(request.url).pathname];
 		if (!route) return reply(404);
@@ -78,9 +103,8 @@ export default {
 		const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
 		if (!(await env.LIMITER.limit({ key: ip })).success) return reply(429);
 
-		if (Number(request.headers.get('content-length')) > MAX_BODY) return reply(413);
-		const raw = await request.text();
-		if (new TextEncoder().encode(raw).length > MAX_BODY) return reply(413);
+		const raw = await readBody(request);
+		if (raw === undefined) return reply(413);
 		let body: unknown;
 		try {
 			body = JSON.parse(raw);
