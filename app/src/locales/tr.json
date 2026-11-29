@@ -3564,6 +3564,7 @@
 		"redrawing": "Eşyaların yeniden çiziliyor",
 		"methodPrice": "{method} · {price}",
 		"methodOnMove": "{method} · {move}",
+		"maskedRedrawNote": "Silah, onu tutan elin çevresinde yeniden çizilir.",
 		"fitAgain": "Yeniden uydur",
 		"refitNote": "Bu, eşyanın bu hareketteki karelerini değiştirir."
 	},

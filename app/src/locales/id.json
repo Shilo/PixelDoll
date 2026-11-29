@@ -3463,6 +3463,7 @@
 		"redrawing": "Menggambar ulang itemmu",
 		"methodPrice": "{method} · {price}",
 		"methodOnMove": "{method} · {move}",
+		"maskedRedrawNote": "Senjata digambar ulang di sekitar tangan yang memegangnya.",
 		"fitAgain": "Pasang ulang",
 		"refitNote": "Ini mengganti bingkai item pada gerakan ini."
 	},

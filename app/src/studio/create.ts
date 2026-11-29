@@ -3132,10 +3132,11 @@ export function itemMoveOffer(
 		const reviewed = specs.map((spec) => reviewItemMove(m, spec, redo));
 		const plans = reviewed.map((spec) => ({ spec, calls: itemMovePosePlan(m, spec) }));
 		const methods = plans.flatMap(({ spec, calls }): ItemFitMethod[] => {
-			if (spec.measureItemJoints) return [spec.itemMethod === 'grid' ? 'measure-and-redraw' : 'measure-and-reuse'];
+			if (spec.measureItemJoints)
+				return [spec.itemMethod === 'grid' ? 'measure-and-redraw' : 'measure-and-reuse'];
 			if (spec.itemMethod === 'sheet') return ['sheet'];
 			if (spec.itemMethod) return ['anchor'];
-			return calls.map(({ kind }) => kind === 'grid' ? 'anchor' : 'skeleton');
+			return calls.map(({ kind }) => (kind === 'grid' ? 'anchor' : 'skeleton'));
 		});
 		return {
 			specs: reviewed,
@@ -3146,7 +3147,14 @@ export function itemMoveOffer(
 			unposed
 		};
 	} catch (error) {
-		return { specs: [], gens: null, error: errorMessage(error), poseIssues: [], methods: [], unposed };
+		return {
+			specs: [],
+			gens: null,
+			error: errorMessage(error),
+			poseIssues: [],
+			methods: [],
+			unposed
+		};
 	}
 }
 /** Moves an item would be posed onto whose views were all kept without poses: missingItemMoves makes no offer for them, so
@@ -3314,7 +3322,9 @@ export function addMove(
 	onReviewed?: () => Promise<void>
 ) {
 	const work = () => addMoveUnlocked(projectId, spec, onProgress, onReviewed);
-	return spec.itemsOnly && !spec.measureItemJoints ? work() : withClipWriteLock(projectId, spec.id, work);
+	return spec.itemsOnly && !spec.measureItemJoints
+		? work()
+		: withClipWriteLock(projectId, spec.id, work);
 }
 
 async function addMoveUnlocked(

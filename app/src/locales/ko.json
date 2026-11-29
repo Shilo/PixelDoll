@@ -3463,6 +3463,7 @@
 		"redrawing": "아이템을 다시 그리는 중",
 		"methodPrice": "{method} · {price}",
 		"methodOnMove": "{method} · {move}",
+		"maskedRedrawNote": "무기를 쥔 손 주변을 다시 그립니다.",
 		"fitAgain": "다시 맞추기",
 		"refitNote": "이 동작에서 이 아이템의 프레임을 교체합니다."
 	},

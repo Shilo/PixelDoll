@@ -3463,6 +3463,7 @@
 		"redrawing": "アイテムを描き直し中",
 		"methodPrice": "{method} · {price}",
 		"methodOnMove": "{method} · {move}",
+		"maskedRedrawNote": "武器を持っている手の周りを描き直します。",
 		"fitAgain": "合わせ直す",
 		"refitNote": "この動きのアイテムのフレームが置き換わります。"
 	},

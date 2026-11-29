@@ -3564,6 +3564,7 @@
 		"redrawing": "Gegenstände werden neu gezeichnet",
 		"methodPrice": "{method} · {price}",
 		"methodOnMove": "{method} · {move}",
+		"maskedRedrawNote": "Die Waffe wird um die Hand herum neu gezeichnet, die sie hält.",
 		"fitAgain": "Erneut anpassen",
 		"refitNote": "Dies ersetzt die Bilder dieses Gegenstands in dieser Bewegung."
 	},

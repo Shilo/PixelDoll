@@ -3564,6 +3564,7 @@
 		"redrawing": "Redrawing your items",
 		"methodPrice": "{method} · {price}",
 		"methodOnMove": "{method} · {move}",
+		"maskedRedrawNote": "The weapon is redrawn around the hand that holds it.",
 		"fitAgain": "Fit again",
 		"refitNote": "This replaces this item’s frames on this move."
 	},

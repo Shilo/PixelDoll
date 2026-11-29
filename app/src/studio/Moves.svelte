@@ -310,7 +310,9 @@
 							><span class="move-text"
 								><b>{jobName(moving.spec)}</b><span class="muted small"
 									>{moving.repairReview
-										? moving.spec.redrawItem || moving.spec.fitItem || moving.spec.itemMethod === 'sheet'
+										? moving.spec.redrawItem ||
+											moving.spec.fitItem ||
+											moving.spec.itemMethod === 'sheet'
 											? t('moveSheet.review.redrawTitle')
 											: t('moveSheet.review.repairTitle')
 										: moving.error

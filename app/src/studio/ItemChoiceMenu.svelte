@@ -141,9 +141,7 @@
 					onclick={generate}
 					><Sparkles size={16} aria-hidden="true" />{t('itemGeneration.methodOnMove', {
 						move,
-						method: offer?.specs.length
-							? fitMethodLabel(offer, choice)
-							: t('itemGeneration.open')
+						method: offer?.specs.length ? fitMethodLabel(offer, choice) : t('itemGeneration.open')
 					})}<small class="row-aside"
 						>{offer?.gens == null
 							? t('common.unavailable')

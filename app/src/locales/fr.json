@@ -3564,6 +3564,7 @@
 		"redrawing": "Nouveau dessin de tes objets",
 		"methodPrice": "{method} · {price}",
 		"methodOnMove": "{method} · {move}",
+		"maskedRedrawNote": "L’arme est redessinée autour de la main qui la tient.",
 		"fitAgain": "Ajuster à nouveau",
 		"refitNote": "Les images de cet objet sur ce mouvement seront remplacées."
 	},

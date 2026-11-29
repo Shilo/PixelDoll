@@ -321,14 +321,29 @@ export function itemFitEstimate(
 		const held = requireSlot(m, item.slot).class === 'held';
 		return dressed.reduce((sum, dir) => {
 			const anchored = canAnchor(m, item, [dir]);
-			const pose = (choice === 'skeleton' || (!anchored && !held)) &&
-				hasAll(m.rig.rest?.[dir]?.keypoints) && canPoseItem(m, item, [dir]);
+			const pose =
+				(choice === 'skeleton' || (!anchored && !held)) &&
+				hasAll(m.rig.rest?.[dir]?.keypoints) &&
+				canPoseItem(m, item, [dir]);
 			if (pose) return sum + itemPoseGens(rig, item, move.id, move.frames, [dir], m);
-			if (held) return sum + repairGridPlan(item.layers[0]?.cell ?? rig.cell, move.frames)
-				.reduce((total, batch) => total + batch.gens, 0);
+			if (held)
+				return (
+					sum +
+					repairGridPlan(item.layers[0]?.cell ?? rig.cell, move.frames).reduce(
+						(total, batch) => total + batch.gens,
+						0
+					)
+				);
 			return sum + (anchored ? planGens(planAnchoredMove(rig, item, move.id, [dir]), rig.cell) : 0);
 		}, 0);
 	};
-	const prices = items.map((item) => fit(item, dirs.filter((dir) => !!item.dressed?.[dir]))).filter(Boolean);
+	const prices = items
+		.map((item) =>
+			fit(
+				item,
+				dirs.filter((dir) => !!item.dressed?.[dir])
+			)
+		)
+		.filter(Boolean);
 	return { gens: prices.reduce((sum, price) => sum + price, 0), count: prices.length };
 }

@@ -3463,6 +3463,7 @@
 		"redrawing": "正在重绘物品",
 		"methodPrice": "{method} · {price}",
 		"methodOnMove": "{method} · {move}",
+		"maskedRedrawNote": "武器会在握住它的手周围重新绘制。",
 		"fitAgain": "重新适配",
 		"refitNote": "这将替换此物品在该动作中的帧。"
 	},

@@ -777,7 +777,13 @@
 	const itemFit = $derived.by(() => {
 		if (!m || !id || !targetDirs.length || !formEstimate || !worn.length) return;
 		try {
-			return itemFitEstimate(m, { id, frames: formEstimate.frames }, targetDirs, worn, currentItemDrawing());
+			return itemFitEstimate(
+				m,
+				{ id, frames: formEstimate.frames },
+				targetDirs,
+				worn,
+				currentItemDrawing()
+			);
 		} catch (error) {
 			console.warn('Could not estimate equipment fitting.', error);
 		}
@@ -2151,7 +2157,13 @@
 			{#if moving.spec?.itemMethod === 'grid' || moving.spec?.itemMethod === 'sheet'}<p
 					class="muted small"
 				>
-					{t(maskedRedraw ? 'itemGeneration.maskedRedrawNote' : sheetRedraw ? 'moveSheet.review.redrawNote' : 'moveSheet.review.repairNote')}
+					{t(
+						maskedRedraw
+							? 'itemGeneration.maskedRedrawNote'
+							: sheetRedraw
+								? 'moveSheet.review.redrawNote'
+								: 'moveSheet.review.repairNote'
+					)}
 				</p>{/if}
 			<ol class="steps-list">
 				{#each steps as s, i (s.id)}
