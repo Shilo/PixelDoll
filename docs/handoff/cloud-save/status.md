@@ -43,6 +43,11 @@ failed both Share draft acceptance cases because their test hook expected Indexe
 the draft write. The hook now pauses the existing completion handler after the atomic draft update commits. Both
 manual and automatic acceptance cases passed locally with their original preview, export, and native sharing assertions.
 
+[Shard 6 on `362df756d`](https://github.com/Shilo/PixelDoll/actions/runs/46313702122/job/141505639723)
+failed the desktop and phone Wardrobe load cases because the tests expected Head at the top. The remaining
+Studio test corrections from main's `e775c158e` account for Equipped above Head. The two load cases, the
+keyboard menu case, and the sticky-header case passed locally.
+
 ## Re-audit
 
 - Reproduced and fixed Drive create duplication and stale folder IDs, Dropbox deletion races and lost upload receipts,
