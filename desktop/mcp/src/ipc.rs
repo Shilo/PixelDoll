@@ -268,13 +268,16 @@ async fn connect(gui: &Path) -> Result<platform::Client, BridgeError> {
         if !is_enabled()? {
             return Err(BridgeError::Disabled);
         }
-        match open_ready(gui).await {
+        let absent = match open_ready(gui).await {
             Ok(Some(stream)) => return Ok(stream),
-            Ok(None) | Err(BridgeError::Disconnected) => (),
+            Ok(None) | Err(BridgeError::Disconnected) => true,
+            // Windows can report a busy pipe in the gap before the listener creates its next
+            // instance. Give it time to accept the next peer without starting a second GUI.
+            Err(BridgeError::Busy) => false,
             Err(error) => return Err(error),
-        }
+        };
         // Give another companion already starting the GUI a chance to publish its endpoint.
-        if !spawned && start.elapsed() >= Duration::from_millis(250) {
+        if absent && !spawned && start.elapsed() >= Duration::from_millis(250) {
             if !gui.is_file() {
                 return Err(BridgeError::Launch);
             }

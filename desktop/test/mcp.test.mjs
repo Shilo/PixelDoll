@@ -287,7 +287,11 @@ async function fixture(t) {
 		return stdout.trim() === 'True';
 	}
 
-	return { appProcesses, attach, config, connect, killCompanion, launcher, openApp, original, stopApp: () => stopOwned(gui), studioWindow, waitForAppExit };
+	const lastBridgeError = () => readFile(join(root, 'mcp', 'last-error.log'), 'utf8').catch((error) => {
+		if (error.code !== 'ENOENT') throw error;
+		return '';
+	});
+	return { appProcesses, attach, config, connect, killCompanion, lastBridgeError, launcher, openApp, original, stopApp: () => stopOwned(gui), studioWindow, waitForAppExit };
 }
 
 class Cdp {
@@ -546,7 +550,12 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	t.diagnostic('Registration, disconnection, and closed-app discovery passed.');
 
 	const b = await f.connect();
-	const [listA, listB] = (await Promise.all([runTool(a, 'list_characters'), runTool(b, 'list_characters')])).map(data);
+	const cold = await Promise.all([runTool(a, 'list_characters'), runTool(b, 'list_characters')]).catch(async (error) => {
+		const appCount = (await f.appProcesses()).length;
+		t.diagnostic(`Cold launch left ${appCount} fixture GUI process(es). Last bridge status: ${(await f.lastBridgeError()).trim()}`);
+		throw error;
+	});
+	const [listA, listB] = cold.map(data);
 	assert.deepEqual(listA.characters, listB.characters);
 	const demo = listA.characters.find(({ demo }) => demo);
 	assert(demo, 'The packaged demo must be available from both clients.');
