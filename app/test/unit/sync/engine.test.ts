@@ -172,8 +172,13 @@ describe('sync engine', () => {
 		const { remote, desktop } = await pair();
 		for (const path of [...remote.files.keys()])
 			if (path.startsWith('devices/')) remote.files.delete(path);
+		const object = [...remote.files.keys()].find((p) => p.startsWith('objects/'))!;
+		remote.files.get(object)!.bytes.fill(0);
 		expect(await desktop.sync()).toBe('synced');
 		expect([...remote.files.keys()].some((p) => p.startsWith('devices/'))).toBe(true);
+		const fresh = new Device(remote);
+		expect(await fresh.sync()).toBe('synced');
+		expect(fresh.library.get(C)).toEqual(desktop.library.get(C));
 	});
 
 	it('recovery: restores the revision, items and artwork after the cloud rolls back its heads', async () => {
@@ -731,16 +736,43 @@ describe('sync engine', () => {
 	});
 
 	it('restores an earlier version as a new edit', async () => {
-		const { desktop, phone } = await pair();
+		const { remote, desktop } = await pair();
 		edit(desktop, (c) => (c.manifest.name = 'Second'));
 		await desktop.sync();
 		const history = await desktop.engine.history(C);
 		expect(history).toHaveLength(2);
+		const displaced = await desktop.library.art('Helmet drawn after the last sync');
+		const hash = displaced.slice('sha256:'.length);
+		const bytes = desktop.library.blobs.get(hash);
+		edit(desktop, (c) => {
+			c.manifest.name = 'Saved before restore';
+			item(c, 'helmet').cells = [displaced];
+		});
 		expect(await desktop.engine.restore(C, history[1].id)).toBe(true);
 		expect(desktop.library.get(C).manifest.name).toBe('Knight');
-		await desktop.sync();
-		await phone.sync();
+		const [displacedVersion] = await desktop.engine.history(C);
+		expect(displacedVersion.current).toBe(false);
+		desktop.library.blobs.delete(hash);
+		desktop.reload();
+		desktop.library.records.delete(C);
+		const [saved] = await desktop.engine.history(C);
+		expect(await desktop.engine.restore(C, saved.id)).toBe(true);
+		expect(desktop.library.blobs.get(hash)).toEqual(bytes);
+		expect(await desktop.engine.restore(C, history[1].id)).toBe(true);
+		desktop.library.blobs.delete(hash);
+		desktop.reload();
+		expect(await desktop.sync()).toBe('synced');
+		expect(await desktop.store.get('kv', 'state:first')).not.toHaveProperty('stagedArt');
+		const phone = new Device(remote);
+		expect(await phone.sync()).toBe('synced');
 		expect(phone.library.get(C).manifest.name).toBe('Knight');
+		expect(phone.library.blobs.has(hash)).toBe(false);
+		const restored = await phone.engine.history(C);
+		expect(restored).toHaveLength(4);
+		expect(await phone.engine.restore(C, restored[1].id)).toBe(true);
+		expect(phone.library.get(C).manifest.name).toBe('Saved before restore');
+		expect(item(phone.library.get(C), 'helmet').cells).toEqual([displaced]);
+		expect(phone.library.blobs.get(hash)).toEqual(bytes);
 	});
 });
 

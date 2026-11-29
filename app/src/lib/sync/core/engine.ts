@@ -102,6 +102,8 @@ interface State {
 	records: Record<string, RecordMeta>;
 	/** Revisions made here and not yet uploaded. */
 	pending: string[];
+	/** Displaced artwork hashes by pending revision. Bytes live separately from the sync state. */
+	stagedArt?: Record<string, string[]>;
 	/** Heads files read, by path. */
 	devices: Record<string, { etag?: string; heads: Record<string, string> }>;
 	/** Remote packs this device knows, with the artwork each holds. */
@@ -213,6 +215,7 @@ export class Engine {
 			if (this.writes) {
 				if (this.remote.commitBatch) await this.pushAtomic(needsMarker);
 				else await this.push();
+				await this.releaseStagedArt();
 			}
 			this.error = this.failures.values().next().value;
 			const conflicted = Object.values(this.state.records).some((m) => m.conflicts.length);
@@ -291,9 +294,12 @@ export class Engine {
 		this.dag.clear();
 		this.art.clear();
 		const graph = await this.graph(record);
-		const current = this.state.records[record]?.base;
+		const meta = this.state.records[record];
+		const { bodies } = await this.library.read();
+		const localDigest = await digestOf(bodies.get(record), meta?.conflicts ?? []);
+		const current = localDigest === meta?.digest ? meta?.base : undefined;
 		const local = await this.cachedAncestry(
-			current ? [current, ...this.state.pending] : this.state.pending
+			meta?.base ? [meta.base, ...this.state.pending] : this.state.pending
 		);
 		const ids = new Set(graph.keys());
 		for (const rev of local.values()) if (rev.record === record) ids.add(rev.id);
@@ -309,7 +315,8 @@ export class Engine {
 			let restorable = true;
 			for (const hash of rev.deleted ? [] : this.library.refs(rev.body)) {
 				if (!verified.has(hash)) {
-					if (await this.verifiedLocalArt(hash)) verified.set(hash, true);
+					if ((await this.verifiedLocalArt(hash)) || (await this.verifiedStagedArt(hash)))
+						verified.set(hash, true);
 					else {
 						if (!index) {
 							await this.loadPacks();
@@ -348,7 +355,26 @@ export class Engine {
 		const { bodies } = await this.library.read();
 		const art = await this.download(this.library.refs(rev.body));
 		if (!art) return false;
-		return this.library.apply(record, bodies.get(record), structuredClone(rev.body), art);
+		const current = bodies.get(record);
+		const meta = this.state.records[record];
+		const conflicts = meta?.conflicts ?? [];
+		const digest = await digestOf(current, conflicts);
+		const changed = digest !== meta?.digest;
+		if (
+			current !== undefined &&
+			(changed || (meta?.base && this.state.pending.includes(meta.base)))
+		) {
+			if (this.library.check(current) !== 'ok') return false;
+			const base = meta?.base ? await this.rev(record, meta.base) : undefined;
+			if (meta?.base && !base) return false;
+			// Persist the version about to be displaced, even if the last local edit has not synced.
+			const previous =
+				!changed && base ? base : await this.make(record, base ? [base] : [], current, conflicts);
+			if (this.writes && this.state.pending.includes(previous.id)) await this.stageArt(previous);
+			this.state.records[record] = { ...meta, base: previous.id, digest, conflicts };
+			await this.save();
+		}
+		return this.library.apply(record, current, structuredClone(rev.body), art);
 	}
 
 	// ---- state ----
@@ -358,7 +384,9 @@ export class Engine {
 	}
 
 	/** Delete local metadata for this cloud copy after the provider confirms its deletion. */
-	forgetDestination() {
+	async forgetDestination() {
+		this.state = await this.load();
+		await this.releaseStagedArt(new Set());
 		return this.store.del('kv', this.stateKey);
 	}
 
@@ -621,6 +649,17 @@ export class Engine {
 		}
 		return { ...value, manifest: { ...value.manifest, items } };
 	}
+	private async remoteItem(hash: string): Promise<unknown> {
+		const bytes = await this.remote.get(`objects/${hash}.json.gz`);
+		if (!bytes) return undefined;
+		try {
+			const item: unknown = await unpackJson(bytes);
+			return (await sha256(stableStringify(item))) === hash ? item : undefined;
+		} catch {
+			return undefined;
+		}
+	}
+
 	private async expand(body: unknown, remote = false) {
 		const value = body as { manifest?: { items?: unknown[] } } | null;
 		if (!Array.isArray(value?.manifest?.items)) return body;
@@ -631,15 +670,9 @@ export class Engine {
 			let item = await this.store.get('objects', hash);
 			if (item === undefined) {
 				if (!remote) throw new IncompleteRecord('An item is missing on this device.');
-				const bytes = await this.remote.get(`objects/${hash}.json.gz`);
-				if (!bytes) throw new IncompleteRecord('An item is missing in the cloud.');
-				try {
-					item = await unpackJson(bytes);
-				} catch {
-					throw new IncompleteRecord('An item in the cloud is damaged.');
-				}
-				if ((await sha256(stableStringify(item))) !== hash)
-					throw new IncompleteRecord('An item in the cloud is damaged.');
+				item = await this.remoteItem(hash);
+				if (item === undefined)
+					throw new IncompleteRecord('An item in the cloud is missing or damaged.');
 				await this.store.put('objects', hash, item);
 				this.remoteObjects.add(hash);
 			}
@@ -898,8 +931,12 @@ export class Engine {
 	private async download(hashes: string[]): Promise<Map<string, Uint8Array> | undefined> {
 		const out = new Map<string, Uint8Array>();
 		const missing: string[] = [];
-		for (const hash of new Set(hashes))
-			if (!(await this.verifiedLocalArt(hash))) missing.push(hash);
+		for (const hash of new Set(hashes)) {
+			if (await this.verifiedLocalArt(hash)) continue;
+			const staged = await this.verifiedStagedArt(hash);
+			if (staged) out.set(hash, staged);
+			else missing.push(hash);
+		}
 		if (!missing.length) return out;
 		await this.loadPacks();
 		const index = this.packIndex();
@@ -914,6 +951,42 @@ export class Engine {
 	private async verifiedLocalArt(hash: string) {
 		const bytes = await this.library.blob(hash);
 		return bytes && (await this.library.verify(hash, bytes)) ? bytes : undefined;
+	}
+
+	private stagedArtKey(hash: string) {
+		return `art:${this.state.device}:${hash}`;
+	}
+
+	private async verifiedStagedArt(hash: string) {
+		if (!this.state.stagedArt) return undefined;
+		const bytes = await this.store.get<Uint8Array>('objects', this.stagedArtKey(hash));
+		return bytes && (await this.library.verify(hash, bytes)) ? bytes : undefined;
+	}
+
+	private async stageArt(revision: Rev) {
+		const hashes = [...new Set(this.library.refs(revision.body))];
+		if (!hashes.length) return;
+		// Record the keys before storing any bytes so interrupted restores can still reclaim them.
+		(this.state.stagedArt ??= {})[revision.id] = hashes;
+		await this.save();
+		for (const hash of hashes) {
+			if (await this.verifiedStagedArt(hash)) continue;
+			const bytes = await this.verifiedLocalArt(hash);
+			if (bytes) await this.store.put('objects', this.stagedArtKey(hash), bytes);
+		}
+	}
+
+	private async releaseStagedArt(pending = new Set(this.state.pending)) {
+		const staged = this.state.stagedArt;
+		if (!staged) return;
+		const keep = new Set<string>();
+		const released = new Set<string>();
+		for (const [rev, hashes] of Object.entries(staged))
+			for (const hash of hashes) (pending.has(rev) ? keep : released).add(hash);
+		for (const hash of released)
+			if (!keep.has(hash)) await this.store.del('objects', this.stagedArtKey(hash));
+		for (const rev of Object.keys(staged)) if (!pending.has(rev)) delete staged[rev];
+		if (!Object.keys(staged).length) delete this.state.stagedArt;
 	}
 
 	private packIndex() {
@@ -1070,7 +1143,7 @@ export class Engine {
 				if (!history.has(rev.id) && !blocked(rev) && hashes.some((hash) => !available.has(hash)))
 					this.failures.set(rev.record, 'A character is missing verified artwork.');
 
-			if (batch || state.verifying)
+			if (batch && !state.verifying)
 				for (const entry of await this.remote.list('objects/')) {
 					const match = /^objects\/([0-9a-f]{64})\.json\.gz$/.exec(entry.path);
 					if (match) this.remoteObjects.add(match[1]);
@@ -1081,12 +1154,15 @@ export class Engine {
 				const items = Array.isArray(refs) ? refs : [];
 				for (const ref of items) {
 					const hash = ref.slice(4);
+					// Recovery clears this set. Thereafter it records verified objects so an interrupted
+					// non-atomic push can resume without probing the same items again.
 					if (this.remoteObjects.has(hash)) continue;
-					await this.put(
-						`objects/${hash}.json.gz`,
-						await packJson(await this.store.get('objects', hash)),
-						batch
-					);
+					if (!state.verifying || (await this.remoteItem(hash)) === undefined)
+						await this.put(
+							`objects/${hash}.json.gz`,
+							await packJson(await this.store.get('objects', hash)),
+							batch
+						);
 					this.remoteObjects.add(hash);
 				}
 				if (!existing.has(rev.id)) {
@@ -1144,7 +1220,7 @@ export class Engine {
 				available.add(hash);
 				continue;
 			}
-			const data = await this.verifiedLocalArt(hash);
+			const data = (await this.verifiedLocalArt(hash)) ?? (await this.verifiedStagedArt(hash));
 			if (!data) continue;
 			batch.push({ name: `${hash}.png`, data });
 			available.add(hash);
