@@ -13,25 +13,23 @@ Try the bundled Adventurer without an account. Choose **Customize**, swap or rec
 **Export** to take it into your game. On compact layouts, find **Export** under **More options**. Connect a PixelLab key
 when you're ready to generate new artwork.
 
-![PixelDoll Studio with the dressed Adventurer, animation preview controls, and the Wardrobe open](docs/media/studio-dark.png)
+<p>
+  <img src="docs/media/studio-dark.png" width="74%" alt="PixelDoll Studio in dark mode on desktop, with two views of the dressed Adventurer and the Wardrobe beside them">
+  <img src="docs/media/studio-dark-mobile.png" width="21%" alt="PixelDoll Studio in dark mode on mobile, with the Adventurer preview above the Wardrobe">
+</p>
 
 ## Make a paper-doll character
 
 One body can wear a helmet, cape, and sword in one outfit and a different set in the next. Each transparent item layer
 shares the body's anchor point and follows its animation, so changing the sword leaves the character's walk intact.
 
-- **Create or import a character.** Start from a prompt or reference image, import a supported PixelLab character, or
-  reopen an editable PixelDoll ZIP. Work with side-view or top-down characters and choose their facing directions.
-- **Build a wardrobe.** Generate gear to fit the character, reuse compatible items from your library, recolor individual
-  palette ramps, and save combinations as outfits.
-- **Add moves and poses.** Add animated **Moves** such as walks and attacks, and still **States** such as a riding pose.
-  Fit equipment to the moves and poses you want it to appear in.
-- **Preview and refine.** Watch animations, try the character in Top-down or Side-scroller, or preview a riding pose on
-  the built-in test mount. Review flagged artwork, step through frames by direction, and reimport fixes made in your
-  pixel editor.
-  Studio has light and dark themes and adjustable audio.
-- **Share and back up.** Share PNGs or animated GIFs, download editable ZIPs for a character, outfit, item, or move, and
-  back up or restore your local library.
+| Feature                          | What you can do                                                                                                                                                                                                                                                                       |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Create or import a character** | Start from a prompt or reference image, import a supported PixelLab character, or reopen an editable PixelDoll ZIP. Work with side-view or top-down characters and choose their facing directions.                                                                                    |
+| **Build a wardrobe**             | Generate gear to fit the character, reuse compatible items from your library, recolor individual palette ramps, and save combinations as outfits.                                                                                                                                     |
+| **Add moves and poses**          | Add animated **Moves** such as walks and attacks, and still **States** such as a riding pose. Fit equipment to the moves and poses you want it to appear in.                                                                                                                          |
+| **Preview and refine**           | Watch animations, try the character in Top-down or Side-scroller, or preview a riding pose on the built-in test mount. Review flagged artwork, step through frames by direction, and reimport fixes made in your pixel editor. Studio has light and dark themes and adjustable audio. |
+| **Share and back up**            | Share PNGs or animated GIFs, download editable ZIPs for a character, outfit, item, or move, and back up or restore your local library.                                                                                                                                                |
 
 ## Export to your engine or art tool
 
