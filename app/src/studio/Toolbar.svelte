@@ -302,7 +302,7 @@
 		aria-controls="customization-rail"
 		data-trail="toolbar.panel"
 		aria-label={t('experience.customization')}
-		title={t('experience.customization')}
+		title={t(panelOpen ? 'experience.hideCustomization' : 'experience.showCustomization')}
 		onclick={onpanel}><PanelIcon size={20} aria-hidden="true" /></button
 	>
 {/snippet}

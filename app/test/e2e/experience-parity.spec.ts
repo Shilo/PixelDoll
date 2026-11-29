@@ -3935,6 +3935,7 @@ test('customization panel docks on either side, gives the stage its width back a
 	});
 	expect(scroll).toBeGreaterThan(0);
 	await expect(toggle).toHaveAccessibleName('Customization');
+	await expect(toggle).toHaveAttribute('title', 'Hide customization panel');
 	await expect(toggle.locator('svg')).toHaveClass(/lucide-panel-right-close/);
 	// Right dock: Full screen, the toggle, then More, which stays last.
 	const more = (await page
@@ -3943,6 +3944,7 @@ test('customization panel docks on either side, gives the stage its width back a
 	expect(originalToggle!.x + originalToggle!.width).toBeLessThanOrEqual(more.x);
 	await toggle.press('Space');
 	await expect(toggle).toHaveAccessibleName('Customization');
+	await expect(toggle).toHaveAttribute('title', 'Show customization panel');
 	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 	await expect(toggle).toBeFocused();
 	await expect(rail).toBeHidden();

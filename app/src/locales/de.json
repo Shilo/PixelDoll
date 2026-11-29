@@ -1036,6 +1036,8 @@
 		"still": "Standpose",
 		"inspect": "Frames ansehen",
 		"customization": "Anpassen",
+		"showCustomization": "Anpassungsbereich anzeigen",
+		"hideCustomization": "Anpassungsbereich ausblenden",
 		"customizationPanels": "Bereiche zum Anpassen",
 		"tabWorkRunning": "Hier läuft, wartet oder ist etwas zum Prüfen bereit",
 		"tabWorkAttention": "Hier braucht etwas deine Aufmerksamkeit"
