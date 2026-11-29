@@ -390,9 +390,6 @@
 		"resetLowerColors": "{lower}の色をリセット",
 		"resetCharacterColors": "キャラクターの色をリセット",
 		"wearSomethingToChangeItsColors": "色を変えるには、何かを装備してください。",
-		"changedCount": {
-			"other": "{n}個の色を変更済み"
-		},
 		"resetAllColors": "すべての色をリセット",
 		"randomAllColors": "すべての色をランダムに",
 		"materialOf": "{owner}：{material}",

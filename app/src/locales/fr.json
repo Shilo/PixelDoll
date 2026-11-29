@@ -397,10 +397,6 @@
 		"resetLowerColors": "Réinitialiser les couleurs : {lower}",
 		"resetCharacterColors": "Rétablir les couleurs du personnage",
 		"wearSomethingToChangeItsColors": "Portez un objet pour changer ses couleurs.",
-		"changedCount": {
-			"one": "{n} couleur modifiée",
-			"other": "{n} couleurs modifiées"
-		},
 		"resetAllColors": "Réinitialiser toutes les couleurs",
 		"randomAllColors": "Toutes les couleurs au hasard",
 		"materialOf": "{owner} : {material}",

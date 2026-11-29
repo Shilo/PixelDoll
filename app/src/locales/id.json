@@ -390,9 +390,6 @@
 		"resetLowerColors": "Atur ulang warna {lower}",
 		"resetCharacterColors": "Atur ulang warna karakter",
 		"wearSomethingToChangeItsColors": "Kenakan item untuk mengubah warnanya.",
-		"changedCount": {
-			"other": "{n} warna diubah"
-		},
 		"resetAllColors": "Atur ulang semua warna",
 		"randomAllColors": "Acak semua warna",
 		"materialOf": "{owner}: {material}",

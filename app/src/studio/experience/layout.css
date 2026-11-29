@@ -719,14 +719,9 @@
 :is(.wardrobe .section-list, .color-sections) {
 	container: wardrobe-list / inline-size;
 }
-/* Like Wardrobe's: the count keeps clear of the title button's hover edge. */
-.color-section-head .bu-section-count {
-	padding-inline-end: 8px;
-}
 @container wardrobe-list (max-width: 250px) {
 	.bu-section-head .bu-section-count {
 		min-width: 0;
-		padding-inline-end: 0;
 		/* Takes back the header gap before it, so the title gets all of the room. */
 		margin-inline-start: -8px;
 	}

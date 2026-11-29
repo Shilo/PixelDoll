@@ -390,9 +390,6 @@
 		"resetLowerColors": "{lower} 색상 초기화",
 		"resetCharacterColors": "캐릭터 색상 초기화",
 		"wearSomethingToChangeItsColors": "색상을 바꾸려면 아이템을 착용해 보세요.",
-		"changedCount": {
-			"other": "색상 {n}개 변경됨"
-		},
 		"resetAllColors": "모든 색상 초기화",
 		"randomAllColors": "모든 색상 무작위",
 		"materialOf": "{owner}: {material}",

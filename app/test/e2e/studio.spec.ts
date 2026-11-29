@@ -3597,12 +3597,11 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 			return [...rows.values()];
 		})
 	).toEqual([5, 5, 4]);
-	const capeCount = colorSection('Red cape').locator('.bu-section-count > [aria-hidden]');
-	const changedBefore = Number(await capeCount.textContent());
 	await colorPicker.getByRole('radio', { name: 'moss', exact: true }).click();
 	await expect.poll(capeRamp).not.toBe(capeBefore);
-	// The section's changed count and the tile's dot follow.
-	await expect(capeCount).toHaveText(String(changedBefore + 1));
+	// The tile's dot and its rail entry's dot follow; headers show no count.
+	await expect(colorTab('Red cape')).toHaveAttribute('data-filled');
+	await expect(colorSection('Red cape').locator('.bu-section-count')).toHaveCount(0);
 	await expect(capeTile).toHaveAccessibleName('Red cape: Cloth, changed');
 	await expect(capeTile.locator('.color-tile-dot')).toHaveCount(1);
 	await expect(colorPicker).toBeVisible();
