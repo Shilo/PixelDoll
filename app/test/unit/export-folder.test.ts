@@ -46,6 +46,11 @@ test.each(engines)('%s default ZIP preserves the archive and every entry', async
 	const archive = await unzip(built.zip!);
 	const entryHashes = Object.fromEntries([...archive].map(([name, data]) => [name, sha256(data)]));
 	expect(built.bundle).toBeUndefined();
+	if (engine !== 'rpg-maker' && engine !== 'rpg-maker-xp') {
+		const notes = decoder.decode(archive.get('Export notes.txt'));
+		expect(notes).toContain('rest: Only south; other views are empty.');
+		expect(notes).not.toMatch(/^hat:.*\bwalk\b/im);
+	}
 	expect(entryHashes).toEqual(zipGolden[engine].entries);
 	expect(sha256(built.zip!)).toBe(zipGolden[engine].archive);
 });
