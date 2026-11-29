@@ -24,7 +24,7 @@
 	import type { PromptSuggestion } from './promptSuggestions.ts';
 	import { RIDING_STATE } from './experience/presentation.ts';
 	import type { EnhanceSpec } from './promptEnhance.ts';
-	import { app, getKeyRevision } from '../lib/app.svelte.ts';
+	import { app, getKeyRevision, showUsdFunding } from '../lib/app.svelte.ts';
 	import { cellImg } from '../lib/compose/compose.ts';
 	import { playbackClips } from '../lib/runtime/timeline.js';
 	import { displayNestedMessage } from '../lib/i18n.ts';
@@ -63,7 +63,7 @@
 	import type { StateGenerationCost, StateGenerationModel } from './stateGenerationPlan.ts';
 	import ModelPicker from './ModelPicker.svelte';
 	import { stateCostText } from './stateCost.ts';
-	import { trialMayUseUsd } from '../lib/pixellab/plans.ts';
+
 	import { ridingStatePlan } from './ridingStatePlan.ts';
 	import { generateState } from './stateJobs.svelte.ts';
 	import { stateAttempts } from './stateRecovery.ts';
@@ -721,7 +721,7 @@
 				<span>{t('stateCapture.noCredits')}</span>
 			{:else if quote}
 				<strong>{stateCostText(quote.plan.cost)}</strong>
-				{#if trialMayUseUsd(app.balance)}<span>{t('tierNotice.usdFunding')}</span>{/if}
+				{#if showUsdFunding()}<span>{t('tierNotice.usdFunding')}</span>{/if}
 			{:else if pricing}
 				<span>{t('stateGeneration.quoting')}</span>
 			{:else}

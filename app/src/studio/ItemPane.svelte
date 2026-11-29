@@ -64,8 +64,8 @@
 	import { seeded, itemClipDrawn } from './itemGeneration.ts';
 	import { clipFitOffers, fitPriceLabel } from './itemFitLabels.ts';
 	import { playbackClips } from '../lib/runtime/timeline.js';
-	import { app } from '../lib/app.svelte.ts';
-	import { accountTier, tierDecision, trialMayUseUsd } from '../lib/pixellab/plans.ts';
+	import { app, showUsdFunding } from '../lib/app.svelte.ts';
+	import { accountTier, tierDecision } from '../lib/pixellab/plans.ts';
 	import TierNotice from './TierNotice.svelte';
 	import PoseIssues from './PoseIssues.svelte';
 	import GenerationDetails from './GenerationDetails.svelte';
@@ -1342,7 +1342,7 @@
 								<div class="paid-action">
 									<p class="muted small" id="item-missing-help">
 										{selected.length ? t('itemPane.drawMovesHelp') : t('itemPane.drawMovesSelect')}
-										{#if missingOffer?.gens && !tierBlocked(missingTier) && trialMayUseUsd(app.balance)}
+										{#if missingOffer?.gens && !tierBlocked(missingTier) && showUsdFunding()}
 											{t('tierNotice.usdFunding')}
 										{/if}
 									</p>
@@ -1573,9 +1573,7 @@
 														icon: choice.icon,
 														label: choice.label,
 														detail:
-															choice.offer?.gens &&
-															!tierBlocked(choice.tier) &&
-															trialMayUseUsd(app.balance)
+															choice.offer?.gens && !tierBlocked(choice.tier) && showUsdFunding()
 																? `${choice.help} ${t('tierNotice.usdFunding')}`
 																: choice.help,
 														aside:

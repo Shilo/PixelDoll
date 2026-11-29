@@ -15,8 +15,8 @@
 		setupRegistrationStuck,
 		setupResumeGens
 	} from './setup.ts';
-	import { app } from '../lib/app.svelte.ts';
-	import { trialMayUseUsd } from '../lib/pixellab/plans.ts';
+	import { app, showUsdFunding } from '../lib/app.svelte.ts';
+
 	import { freshSeed } from './characterConfig.ts';
 	import {
 		ui,
@@ -120,7 +120,7 @@
 	const shownGens = $derived(gens ?? plan?.gens);
 	const fundingNoteId = $props.id();
 	const setupMayUseUsd = $derived(
-		trialMayUseUsd(app.balance) &&
+		showUsdFunding() &&
 			(mine && settingUp.error ? stuck || (resumeGens ?? 0) > 0 : (shownGens ?? 0) > 0)
 	);
 	const looksChanged = $derived(ready && !!looks.trim() && looks.trim() !== saved?.trim());

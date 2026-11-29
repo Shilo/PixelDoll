@@ -2,6 +2,7 @@
 import { rememberDebugKey } from './debug/log.ts';
 import { api, ApiError } from './pixellab/client.ts';
 import type { Balance } from './pixellab/routes.ts';
+import { trialMayUseUsd } from './pixellab/plans.ts';
 import { queue } from './pixellab/queue.ts';
 import type { ActivityContext } from './pixellab/activity.ts';
 import { SAVED_KEY, readForgetMarker, readSavedKey, watchSharedAuth } from './shared-auth.ts';
@@ -25,6 +26,8 @@ export const app = $state({
 	balanceError: '',
 	balanceAt: 0
 });
+export const showUsdFunding = () =>
+	!!app.key && !app.keyRejected && (!app.balance || trialMayUseUsd(app.balance));
 if (!workspaceCopy) queue.setKey(stored);
 // A credential-free Forget signal from another tab also clears this tab. Typed credentials are never shared (queue.ts).
 queue.subscribe(() => {

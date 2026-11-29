@@ -8,6 +8,7 @@
 	import { downloadPaidResults } from './download.svelte.ts';
 	import { ui } from './state.svelte.ts';
 	import { formatNumber, t } from 'svelte-whisper';
+	import { showUsdFunding } from '../lib/app.svelte.ts';
 
 	let {
 		review,
@@ -24,6 +25,10 @@
 		blocked?: boolean;
 		onchoose: (option: Option) => void;
 	} = $props();
+	const fundingId = $props.id();
+	const funding = $derived(
+		!blocked && review.options.some((option) => option.paid) && showUsdFunding()
+	);
 	const STATE = {
 		ready: 'paidReview.state.ready',
 		pending: 'paidReview.state.pending',
@@ -75,6 +80,7 @@
 		</div>
 	{/each}
 	{#if running}<p class="muted small" role="status">{t('paidReview.waiting')}</p>{/if}
+	{#if funding}<p class="muted small" id={fundingId}>{t('tierNotice.usdFunding')}</p>{/if}
 	<div class="paid-actions">
 		<!-- Each choice keeps its detail beside it, so the detail is never a scroll away from its button on a phone. -->
 		{#each review.options as option (option.id)}<div class="paid-option">
@@ -83,6 +89,7 @@
 					class:primary={option.primary}
 					data-variant={option.primary ? 'primary' : 'outline'}
 					disabled={busy || running || (option.paid && blocked)}
+					aria-describedby={funding && option.paid ? fundingId : undefined}
 					data-trail="paidReview.choose"
 					onclick={() => onchoose(option)}
 					>{displayNestedMessage(option.label)}

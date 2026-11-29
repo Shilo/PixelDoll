@@ -135,12 +135,8 @@
 	import { ArrowUp, Check, ChevronRight, Circle, CircleAlert, Import } from './icons.ts';
 	import type { Img } from '../lib/image/png.ts';
 	import { opaqueBox } from '../lib/rig/normalize.ts';
-	import { app } from '../lib/app.svelte.ts';
-	import {
-		GENERATION_RECOMMENDATION,
-		tierDecision,
-		trialMayUseUsd
-	} from '../lib/pixellab/plans.ts';
+	import { app, showUsdFunding } from '../lib/app.svelte.ts';
+	import { GENERATION_RECOMMENDATION, tierDecision } from '../lib/pixellab/plans.ts';
 	import TierNotice from './TierNotice.svelte';
 	import { displayError, displayMessage, errorMessage } from '../lib/i18n.ts';
 	import {
@@ -1754,7 +1750,7 @@
 						: t('moveSheet.review.useRepaired')}</button
 		>
 	{:else if progress && moving.error}
-		{@const retryMayUseUsd = !!retryGens && !tierBlocked(retryTier) && trialMayUseUsd(app.balance)}
+		{@const retryMayUseUsd = !!retryGens && !tierBlocked(retryTier) && showUsdFunding()}
 		{#if retryMayUseUsd}<span class="foot-note" id="move-retry-funding"
 				>{t('tierNotice.usdFunding')}</span
 			>{/if}
@@ -1809,6 +1805,7 @@
 	{:else if ok}
 		{@const review = skeletonReview?.review}
 		{@const requiredTier = skeletonReview?.tier ?? addTier}
+		{@const funding = !!est && !tierBlocked(requiredTier) && showUsdFunding()}
 		{@const replace = review ? review.replace : replacing}
 		{@const move = review?.id ?? id}
 		{@const needsConnection = !review && managedId && (!app.key || app.keyRejected)}
@@ -1817,8 +1814,8 @@
 				<span>
 					{t('moveSheet.checkpoint.initialEstimate', { minutes: formatNumber(est.minutes) })}
 				</span>
-				{#if !tierBlocked(requiredTier) && trialMayUseUsd(app.balance)}
-					<span>{t('tierNotice.usdFunding')}</span>
+				{#if funding}
+					<span id={`${advancedId}-funding`}>{t('tierNotice.usdFunding')}</span>
 				{/if}
 			</span>
 		{/if}
@@ -1833,7 +1830,11 @@
 					(!review && !!addAccess.error) ||
 					(!!settingUp.spec && !settingUp.done) ||
 					(!needsConnection && tierBlocked(requiredTier))}
-				aria-describedby={tierBlocked(requiredTier) ? 'move-action-tier' : undefined}
+				aria-describedby={tierBlocked(requiredTier)
+					? 'move-action-tier'
+					: funding
+						? `${advancedId}-funding`
+						: undefined}
 				data-trail="move.generate"
 				onclick={go}
 				><span>
@@ -2696,10 +2697,15 @@
 									{t('moveSheet.skeleton.back')}
 								</button>
 							{:else if fitQuote}
+								{@const funding = fitQuote.generations > 0 && showUsdFunding()}
+								{#if funding}<p class="muted small" id={`${advancedId}-fit-funding`}>
+										{t('tierNotice.usdFunding')}
+									</p>{/if}
 								<button
 									class="bu-action"
 									data-variant="primary"
 									data-trail="move.measureFit"
+									aria-describedby={funding ? `${advancedId}-fit-funding` : undefined}
 									onclick={measureFit}
 								>
 									{t('stateJointFit.measure')}

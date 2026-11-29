@@ -2,8 +2,8 @@
 	import { characterRange } from './modelPickers.ts';
 	import Sheet from './Sheet.svelte';
 	import TierNotice from './TierNotice.svelte';
-	import { GENERATION_RECOMMENDATION, trialMayUseUsd } from '../lib/pixellab/plans.ts';
-	import { app } from '../lib/app.svelte.ts';
+	import { GENERATION_RECOMMENDATION } from '../lib/pixellab/plans.ts';
+	import { showUsdFunding } from '../lib/app.svelte.ts';
 	import { customize } from './experience/state.svelte.ts';
 	import { default as ApiPeek } from './ApiPeek.svelte';
 	import { routes } from '../lib/pixellab/routes.ts';
@@ -92,6 +92,7 @@
 	);
 	const costId = $props.id();
 	const blockerId = costId + '-blocker';
+	const fundingId = costId + '-funding';
 	const enhanceScope = `enhance:${crypto.randomUUID()}`;
 	const enhanceTargets = $derived(
 		(['details', 'prompt'] as const).map((target) => ({
@@ -436,6 +437,9 @@
 				onclick={open}>{t('create.sheet.startDressing')}</button
 			>
 		{:else if creating?.error}
+			{#if showUsdFunding()}<span class="foot-note" id={fundingId}
+					>{t('tierNotice.usdFunding')}</span
+				>{/if}
 			<div class="recovery-actions">
 				<button
 					class="bu-action btn plain"
@@ -467,7 +471,7 @@
 							data-variant="primary"
 							disabled={creating.running}
 							data-trail="create.generateAgain"
-							aria-describedby={costId}
+							aria-describedby={showUsdFunding() ? `${costId} ${fundingId}` : costId}
 							onclick={() => {
 								if (!creating) return;
 								const id = creating.id;
@@ -512,7 +516,7 @@
 			{#if blocker}<span class="foot-note create-blocker" id={blockerId} aria-live="polite"
 					>{blocker}</span
 				>{/if}
-			{#if !blocker && trialMayUseUsd(app.balance)}<span class="foot-note"
+			{#if !blocker && showUsdFunding()}<span class="foot-note" id={fundingId}
 					>{t('tierNotice.usdFunding')}</span
 				>{/if}
 			<!-- The tooltip sits outside the button: a disabled button swallows hovers in Chromium. -->
@@ -520,7 +524,11 @@
 				><button
 					class="bu-action btn primary lg"
 					data-variant="primary"
-					aria-describedby={blocker ? blockerId + ' ' + costId : costId}
+					aria-describedby={blocker
+						? `${blockerId} ${costId}`
+						: showUsdFunding()
+							? `${costId} ${fundingId}`
+							: costId}
 					disabled={!!errors.length || enhancing || referenceLoading}
 					data-trail="create.generate"
 					onclick={go}

@@ -6,11 +6,11 @@
 	import type { OptionPrice } from './modelPickers.ts';
 	import type { StateGenerationModel } from './stateGenerationPlan.ts';
 	import { stateModels } from './creationSettings.ts';
-	import { app } from '../lib/app.svelte.ts';
+	import { app, showUsdFunding } from '../lib/app.svelte.ts';
 	import { composeCell, layerFrame } from '../lib/compose/compose.ts';
 	import { errorMessage, message, type Message } from '../lib/message.ts';
 	import { queue } from '../lib/pixellab/queue.ts';
-	import { requestTier, tierDecision, trialMayUseUsd } from '../lib/pixellab/plans.ts';
+	import { requestTier, tierDecision } from '../lib/pixellab/plans.ts';
 	import { flipH } from '../lib/rig/mirror.ts';
 	import { DEFAULT_MOVE, type DirectionName } from '../lib/rig/rig.ts';
 	import { appearanceCopyViews, appearancePrompt, editedItem } from './appearanceSource.ts';
@@ -641,8 +641,8 @@
 				onclick={connect}>{t('toolbar.connectPixelLab2')}</button
 			>
 		{:else if source}
-			{#if quote && !tierBlocked && trialMayUseUsd(app.balance)}<span class="foot-note"
-					>{t('tierNotice.usdFunding')}</span
+			{@const funding = !!quote && !tierBlocked && showUsdFunding()}
+			{#if funding}<span class="foot-note" id={`${form}-funding`}>{t('tierNotice.usdFunding')}</span
 				>{/if}
 			<button
 				class="bu-action appearance-primary"
@@ -650,6 +650,7 @@
 				type="submit"
 				data-trail="appearance.generate"
 				{form}
+				aria-describedby={funding ? `${form}-funding` : undefined}
 				disabled={generating || enhancing || referenceLoading || !quote || !valid || tierBlocked}
 			>
 				{quoting

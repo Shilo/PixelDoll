@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { formatNumber, t } from 'svelte-whisper';
-	import { app } from '../lib/app.svelte.ts';
-	import { trialMayUseUsd } from '../lib/pixellab/plans.ts';
+	import { showUsdFunding } from '../lib/app.svelte.ts';
 
 	// The priced submit row under an item picker, with an optional way to leave without spending.
 	let {
@@ -28,7 +27,7 @@
 		note?: string;
 	} = $props();
 	const fundingNoteId = $props.id();
-	const mayUseUsd = $derived(gens > 0 && trialMayUseUsd(app.balance));
+	const mayUseUsd = $derived(gens > 0 && showUsdFunding());
 </script>
 
 <div class="checkpoint-footer">
