@@ -45,7 +45,7 @@ import type {
 	Provenance,
 	Slot
 } from '../store/manifest.ts';
-import { composeCell, dropCut } from '../compose/compose.ts';
+import { composeCell, dropCut, layerFrame } from '../compose/compose.ts';
 import { retainItemMoves } from '../rig/moves.ts';
 import { standingMove } from '../equipment/refit.ts';
 import type { DirectionName, Keypoint, Rig } from '../rig/rig.ts';
@@ -127,6 +127,7 @@ import {
 	inputCell,
 	itemPrompt,
 	itemQa,
+	retainedContinuityCell,
 	itemRoute,
 	padImg,
 	padOf,
@@ -2324,8 +2325,48 @@ export async function poseItemClip(
 			'itemRoute.errors.noUsableFrames',
 			{ item: item.name }
 		);
+	const continuity = new Map<string, ReturnType<typeof retainedContinuityCell>[]>();
+	const w = rig.cell.w + 2 * pad,
+		h = rig.cell.h + 2 * pad;
+	const aligned = item.layers.every((layer) => {
+		const frame = layerFrame(rig, layer);
+		return (
+			frame.w === w &&
+			frame.h === h &&
+			frame.x === rig.pivot.x + pad &&
+			frame.y === rig.pivot.y + pad
+		);
+	});
+	// Use the retained batch art only after all batches of this direction have landed.
+	if (aligned)
+		for (const dir of doneDirs) {
+			if (!savedDirs.includes(dir)) continue;
+			const id = `${anim}/${dir}`;
+			const retained = [...kept].filter((cell) => clipOf(cell) === id);
+			if (!retained.length) continue;
+			const observations = retained.map((cell) => {
+				const index = Number(cell.split('/')[2]);
+				const layers: Img[] = [];
+				for (const layer of item.layers) {
+					const hash = layer.cells?.[anim]?.[dir]?.[index];
+					if (hash === null) continue; // intentionally transparent
+					const image = hash && ctx.project.images.get(hash);
+					if (!image || image.w !== w || image.h !== h) return undefined;
+					layers.push(image);
+				}
+				const base = padImg(baseCell(ctx, cell), pad);
+				return retainedContinuityCell(
+					cell,
+					base,
+					layers,
+					bandOf(slot, pad ? undefined : skelOf(ctx, cell), h)
+				);
+			});
+			if (observations.every((observation) => observation !== undefined))
+				continuity.set(id, observations);
+		}
 	const q = withH4(
-		itemQa(rig, slot, key, cells, 0, GATES.keyOutsidePosed, pad, hidden),
+		itemQa(rig, slot, key, cells, 0, GATES.keyOutsidePosed, pad, hidden, undefined, continuity),
 		slot,
 		cells,
 		keys,

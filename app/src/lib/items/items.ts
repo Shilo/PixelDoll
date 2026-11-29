@@ -879,20 +879,19 @@ export function itemPoseBatches(
 		// The continuation action cannot review replacements of these ranges, so keep the saved art and withhold the quote.
 		if (
 			!hasCompleteCells(m, item, anim, dir) &&
-			item.provenance.some(
-				(old, index) =>
-					!old.replaced &&
-					!old.itemPoseInputs?.startsWith(ITEM_POSE_INPUT_VERSION) &&
-					(old.endpoint === '/animate-with-skeleton-v3' || old.endpoint === '/inpaint-v3') &&
-					call.cells.some((key) => {
-						const source = item.qa?.cells[key]?.provenance;
-						return (
-							covered.has(key) &&
-							old.produced.includes(key) &&
-							(source === undefined || source === index)
-						);
-					})
-			)
+			call.cells.some((key) => {
+				if (!covered.has(key)) return false;
+				const source = item.qa?.cells[key]?.provenance;
+				const receipt = source === undefined ? undefined : item.provenance[source];
+				if (source !== undefined && (!Number.isInteger(source) || !receipt)) return true;
+				return (receipt ? [receipt] : item.provenance).some(
+					(old) =>
+						!old.replaced &&
+						!old.itemPoseInputs?.startsWith(ITEM_POSE_INPUT_VERSION) &&
+						(old.endpoint === '/animate-with-skeleton-v3' || old.endpoint === '/inpaint-v3') &&
+						old.produced.includes(key)
+				);
+			})
 		)
 			throw new LocalizedError(
 				`${item.name} has a saved batch whose original inputs cannot be verified. Its frames were kept. No generation was requested.`,
@@ -2589,8 +2588,13 @@ export function alignedIoU(a: Uint8Array, b: Uint8Array, w: number): number {
 /** Compare held silhouettes in wrist coordinates. Only a missing pixel behind the other frame's body can be hidden.
  * One pixel of body tolerance matches posed extraction. This cannot prove the hidden shape: callers must warn, not pass.
  */
-function heldVisibility(a: CellOut, b: CellOut, wa: [number, number], wb: [number, number]) {
-	const { w, h } = a.layer,
+function heldVisibility(
+	a: ContinuityCell,
+	b: ContinuityCell,
+	wa: [number, number],
+	wb: [number, number]
+) {
+	const { w, h } = a.base,
 		dx = Math.round(wb[0] - wa[0]),
 		dy = Math.round(wb[1] - wa[1]);
 	const bodyA = dilate(maskOf(a.base), w, 1),
@@ -2626,6 +2630,24 @@ function heldVisibility(a: CellOut, b: CellOut, wa: [number, number], wb: [numbe
 	};
 }
 
+type ContinuityCell = Pick<CellOut, 'key' | 'base' | 'mask' | 'area' | 'baseBand' | 'posed'>;
+
+/** The saved foreground and background layers together recover the final item silhouette. */
+export function retainedContinuityCell(
+	key: string,
+	base: Img,
+	layers: Img[],
+	band: Rect
+): ContinuityCell {
+	const mask = new Uint8Array(base.w * base.h);
+	for (const layer of layers)
+		for (let p = 0; p < mask.length; p++) if (layer.data[p * 4 + 3]) mask[p] = 1;
+	let baseBand = 0;
+	for (let y = Math.max(0, Math.ceil(band.y)); y < Math.min(base.h, band.y + band.h); y++)
+		for (let x = 0; x < base.w; x++) if (base.data[(y * base.w + x) * 4 + 3]) baseBand++;
+	return { key, base, mask, area: sum(mask), baseBand, posed: true };
+}
+
 /** Retain replaceable summaries against the same design palette as the complete evaluation.
  * `pad`: oversize layers are gated on their own canvas; hand positions move by the pad. */
 export function itemQa(
@@ -2637,7 +2659,8 @@ export function itemQa(
 	keyOutsideMax = GATES.keyOutside,
 	pad = 0,
 	hidden = new Set<string>(),
-	standingPalettes?: ReadonlyMap<DirectionName, number[]>
+	standingPalettes?: ReadonlyMap<DirectionName, number[]>,
+	retained?: ReadonlyMap<string, ContinuityCell[]>
 ): QaResult {
 	const ref = standingPalettes ? [] : designColors(cells);
 	const fill = designFill(cells, rig.cell.w + 2 * pad, rig.cell.h + 2 * pad);
@@ -2652,7 +2675,8 @@ export function itemQa(
 		ref,
 		hidden,
 		standingPalettes,
-		fill
+		fill,
+		retained
 	);
 	q.qa.clips = Object.fromEntries(
 		q.clips.map(({ clip, hand }) => {
@@ -2667,7 +2691,8 @@ export function itemQa(
 				ref,
 				hidden,
 				standingPalettes,
-				fill
+				fill,
+				retained
 			);
 			const summary = summaryOf(part.qa);
 			for (const warning of part.warnings)
@@ -2723,7 +2748,8 @@ function evaluateQa(
 	ref: number[],
 	hidden: Set<string>,
 	standingPalettes?: ReadonlyMap<DirectionName, number[]>,
-	fill?: ReadonlyMap<string, { clip: string; interior: number }>
+	fill?: ReadonlyMap<string, { clip: string; interior: number }>,
+	retained?: ReadonlyMap<string, ContinuityCell[]>
 ): QaResult {
 	const w = rig.cell.w + 2 * pad,
 		h = rig.cell.h + 2 * pad,
@@ -2824,6 +2850,9 @@ function evaluateQa(
 		const [a, d] = clip.split('/'),
 			areas = cs.map((c) => c.area),
 			med = median(areas);
+		// Only the size and shape checks use retained silhouettes. Extraction evidence still comes from cs.
+		const prior = retained?.get(clip),
+			continuity = prior?.length ? [...prior, ...cs] : cs;
 		const action = isAction(clip, rig),
 			motionOverride = action && !isAction(clip);
 		let motionReviewed = false;
@@ -2854,8 +2883,10 @@ function evaluateQa(
 				};
 			}
 		}
-		const usable = (track: ReturnType<typeof handTrack>) =>
-			cs.every((c) => !!track?.[+c.key.split('/')[2]]) ? (track as [number, number][]) : undefined;
+		const usable = (track: ReturnType<typeof handTrack>, frames: ContinuityCell[] = cs) =>
+			frames.every((c) => !!track?.[+c.key.split('/')[2]])
+				? (track as [number, number][])
+				: undefined;
 		const hr = usable(rawR),
 			hl = usable(rawL);
 		const cvOf = (v: number[]) => {
@@ -2865,34 +2896,36 @@ function evaluateQa(
 		// G5 allows the item area to vary with the body region it covers (legs crossing in a side walk: boots/pants). T3: the
 		// far trouser leg hides behind the near one, so the visible item varies ~2x the body band (walk E: CV 0.20-0.22 vs band
 		// 0.11 on 3 seeds, frames visually consistent); a lost item is G4's job
-		const cv = cvOf(areas),
-			baseCv = cvOf(cs.map((c) => c.baseBand)),
+		const candidateBaseCv = cvOf(cs.map((c) => c.baseBand)),
+			continuityAreas = continuity === cs ? areas : continuity.map((c) => c.area),
+			cv = cvOf(continuityAreas),
+			baseCv = continuity === cs ? candidateBaseCv : cvOf(continuity.map((c) => c.baseBand)),
 			cvMax = Math.max(GATES.areaCV, 2 * baseCv);
-		const wrist =
-			slot.class === 'held' && cs.every((c) => c.posed)
-				? slot.anchor === 'hand_l'
-					? hl
-					: hr
+		const wristTrack = slot.anchor === 'hand_l' ? rawL : rawR;
+		const posedWrist = (frames: ContinuityCell[]) =>
+			slot.class === 'held' && frames.every((c) => c.posed)
+				? usable(wristTrack, frames)
 				: undefined;
+		const wrist = posedWrist(cs),
+			continuityWrist = continuity === cs ? wrist : posedWrist(continuity);
 		const minRatio = med ? Math.min(...areas) / med : 0;
-		// G4 for a held item the body partly hides (a buckler sliding behind the torso). An empty frame is never excused.
 		// The item's px within half its largest reach of the wrist (rotation-invariant count) stay within 25 % in every frame.
 		const steadyGrip = () => {
-			if (!wrist) return false;
-			const at = (c: CellOut) => wrist[+c.key.split('/')[2]],
-				dist = (c: CellOut, p: number) =>
+			if (!continuityWrist) return false;
+			const at = (c: ContinuityCell) => continuityWrist[+c.key.split('/')[2]],
+				dist = (c: ContinuityCell, p: number) =>
 					Math.hypot((p % w) + 0.5 - at(c)[0], ((p / w) | 0) + 0.5 - at(c)[1]);
 			let reach = 0;
-			for (const c of cs)
+			for (const c of continuity)
 				for (let p = 0; p < c.mask.length; p++) if (c.mask[p]) reach = Math.max(reach, dist(c, p));
-			const core = cs.map((c) => {
+			const core = continuity.map((c) => {
 				let n = 0;
 				for (let p = 0; p < c.mask.length; p++) if (c.mask[p] && dist(c, p) <= reach / 2) n++;
 				return n;
 			});
 			const top = Math.max(...core);
 			// and every frame keeps 70 % of the largest reach: a blade that loses its tip is not waving (2026-11-07 review)
-			const ext = cs.map((c) => {
+			const ext = continuity.map((c) => {
 				let r = 0;
 				for (let p = 0; p < c.mask.length; p++) if (c.mask[p]) r = Math.max(r, dist(c, p));
 				return r;
@@ -2912,7 +2945,7 @@ function evaluateQa(
 			return (
 				vis.every((v) => v.compatible) &&
 				vis.some((v) => v.hiddenB) &&
-				cvOf(fixed) <= cvMax &&
+				cvOf(fixed) <= Math.max(GATES.areaCV, 2 * candidateBaseCv) &&
 				fixed.every((a) => a >= GATES.areaRatio * med)
 			);
 		};
@@ -2966,19 +2999,22 @@ function evaluateQa(
 		// a standard deviation under 2 px is drawing noise, not a lost part (round 5: earrings 5–10 px per frame read as CV 0.19)
 		if (
 			cv > cvMax &&
-			cv * (areas.reduce((s, x) => s + x, 0) / areas.length) >= 2 &&
+			cv * (continuityAreas.reduce((s, x) => s + x, 0) / continuityAreas.length) >= 2 &&
 			(!action || motionOverride)
 		) {
-			const ref = cs.reduce((big, c) => (c.area > big.area ? c : big)),
+			const ref = continuity.reduce((big, c) => (c.area > big.area ? c : big)),
 				ri = +ref.key.split('/')[2];
 			const visibility =
-				wrist && cs.map((c) => heldVisibility(ref, c, wrist[ri], wrist[+c.key.split('/')[2]]));
+				continuityWrist &&
+				continuity.map((c) =>
+					heldVisibility(ref, c, continuityWrist[ri], continuityWrist[+c.key.split('/')[2]])
+				);
 			// The largest observed silhouette is only a reference, not an invented full shield. If hidden pixels explain
 			// the area variation, stop paid G5 retries but retain an explicit review warning and the original QA metrics.
 			if (
 				visibility?.every((v) => v.compatible) &&
 				visibility.some((v) => v.hiddenB) &&
-				cvOf(cs.map((c, i) => c.area + visibility[i].hiddenB)) <= cvMax
+				cvOf(continuity.map((c, i) => c.area + visibility[i].hiddenB)) <= cvMax
 			) {
 				if (!action && !warnings.some((m) => m.startsWith(`Occlusion ${clip}:`)))
 					warnings.push(
@@ -3059,12 +3095,12 @@ function evaluateQa(
 		}
 		// G9 (held): a rigid object keeps its shape frame to frame (S2/M3: a sword flipped from vertical to horizontal mid-walk)
 		const animation = rig.animations.find((move) => move.id === a);
-		const byCell = new Map(cs.map((c) => [+c.key.split('/')[2], c]));
+		const byCell = new Map(continuity.map((c) => [+c.key.split('/')[2], c]));
 		const frames = animation?.frames?.length
 			? animation.frames.map((frame) => frame.cell)
 			: Array.from({ length: animation?.cells ?? 0 }, (_, i) => i);
 		let minIoU = 1;
-		const observe = (c: CellOut, next: CellOut) => {
+		const observe = (c: ContinuityCell, next: ContinuityCell) => {
 			const iou = alignedIoU(c.mask, next.mask, w);
 			minIoU = Math.min(minIoU, iou);
 			return iou;
@@ -3083,8 +3119,8 @@ function evaluateQa(
 		// Hanging, physically: the item lies below the hand (centroid at least half its reach lower than the wrist) along a
 		// near-vertical axis (within 25 degrees). A strapped shield or a bow held at its middle does not hang, so a shield
 		// that fails to turn with the arm still fails G9 (2026-11-07: the saved east-walk shield control).
-		const hangsDown = (c: CellOut, j: number, ax: number) => {
-			const wr = wrist?.[j],
+		const hangsDown = (c: ContinuityCell, j: number, ax: number) => {
+			const wr = continuityWrist?.[j],
 				ct = centroid(c.mask, w);
 			if (!wr || !ct || Math.abs(Math.sin(ax)) < Math.cos((Math.PI * 25) / 180)) return false;
 			let reach = 0;
@@ -3098,8 +3134,8 @@ function evaluateQa(
 		// centroid when that is decisive: the centroid is at least a quarter of the reach away from the wrist (not a bow gripped
 		// at its middle), lies along the axis within 45 degrees (a shield strapped to the forearm sits beside its axis, so its sign
 		// is arbitrary), and the item reaches at least HELD_SIGNED_REACH px (small blades near the fist stay unsigned).
-		const signedRel = (c: CellOut, j: number) => {
-			const wr = wrist?.[j],
+		const signedRel = (c: ContinuityCell, j: number) => {
+			const wr = continuityWrist?.[j],
 				f = fore?.[j],
 				ct = centroid(c.mask, w),
 				ax = axisOf(c.mask, w);
@@ -3161,7 +3197,8 @@ function evaluateQa(
 				}
 			}
 			if ((angle != null && angle > GATES.heldTurn) || iou < GATES.heldIoU) {
-				const visibility = wrist && heldVisibility(c, n, wrist[j], wrist[k]);
+				const visibility =
+					continuityWrist && heldVisibility(c, n, continuityWrist[j], continuityWrist[k]);
 				if (visibility?.compatible && visibility.hiddenA + visibility.hiddenB > 0) {
 					occluded = true;
 					return;

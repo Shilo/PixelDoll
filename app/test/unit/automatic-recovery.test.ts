@@ -2,7 +2,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
 import type { Req } from '../../src/lib/pixellab/routes.ts';
 import type { Item, Manifest } from '../../src/lib/store/manifest.ts';
-import type { StoredProject } from '../../src/lib/store/project.ts';
+import { loadProject, type StoredProject } from '../../src/lib/store/project.ts';
 import type { LocalizedError } from '../../src/lib/message.ts';
 import { base64ToBytes, makeImg, type Img } from '../../src/lib/image/png.ts';
 import { sha256 } from '../../src/lib/image/hash.ts';
@@ -13,6 +13,7 @@ import { toChroma } from '../../src/lib/image/chroma.ts';
 import { over } from '../../src/lib/compose/compose.ts';
 import { HAND_MARK, itemRoute, packGrid, padImg } from '../../src/lib/items/items.ts';
 import { clipAppearanceFindings } from '../../src/lib/items/appearance-findings.ts';
+import { acceptQa } from '../../src/lib/items/qa-summary.ts';
 import {
 	acceptItem,
 	evaluateItem,
@@ -1476,6 +1477,9 @@ test.each(['malformed', 'lost'] as const)(
 
 		// A newly approved seed after reload should buy only the unfinished batch.
 		const reloaded = structuredClone(ledger.project!);
+		const accepted = reloaded.manifest.items.find((item) => item.id === saved.id)!;
+		accepted.qa = acceptQa(accepted.qa!);
+		ledger.project = structuredClone(reloaded);
 		const retry: MoveSpec = {
 			id: 'walking',
 			frames: 18,
@@ -1489,6 +1493,17 @@ test.each(['malformed', 'lost'] as const)(
 		expect(() => moveMinimumTier(reloaded.manifest, stale)).toThrow(/frame count/i);
 		expect(movePlan(reloaded, stale)).toEqual([]);
 		await expect(addMove(reloaded.id, stale)).rejects.toThrow(/frame count/i);
+		expect(ledger.requests).toHaveLength(2);
+
+		const dangling = structuredClone(reloaded);
+		const danglingItem = dangling.manifest.items.find((item) => item.id === saved.id)!;
+		danglingItem.qa!.cells['walking/south/4'].provenance = danglingItem.provenance.length;
+		expect(itemMoveOffer(dangling.manifest, [retry]).gens).toBeNull();
+		expect(movePlan(dangling, retry)).toEqual([]);
+		expect(() => moveMinimumTier(dangling.manifest, retry)).toThrow(/saved batch/i);
+		await expect(
+			poseItemClip({ ...f.ctx, rec: dangling }, danglingItem, 'walking')
+		).rejects.toThrow(/saved batch/i);
 		expect(ledger.requests).toHaveLength(2);
 
 		const legacy = structuredClone(reloaded);
@@ -1582,7 +1597,10 @@ test.each(['malformed', 'lost'] as const)(
 		await addMove(reloaded.id, next);
 		expect(ledger.requests).toHaveLength(4);
 		const finished = ledger.project!.manifest.items.find((i) => i.id === saved.id)!;
-		expect(finished.qa?.clips['walking/south'].footwearReviewFrames).toBe(9);
+		expect(finished.qa?.clips['walking/south']).toMatchObject({
+			status: 'accepted',
+			footwearReviewFrames: 9
+		});
 		expect(
 			clipAppearanceFindings(finished.qa!.clips['walking/south'], 'walking/south', f.rig)
 		).toContain('G12');
@@ -1593,6 +1611,53 @@ test.each(['malformed', 'lost'] as const)(
 		]);
 		expect(itemMoveReviewMatches(ledger.project!.manifest, next)).toBe(true);
 		expect(moveEstimate(ledger.project!.manifest, retry).items).toBe(0);
+	}
+);
+
+test.each([false, true])(
+	'continuation checks held shape across retained and new batches (area change: %s)',
+	async (areaChanged) => {
+		const f = await longMoveFixture();
+		f.item.slot = 'main_hand';
+		f.item.layers = [
+			{ ...f.item.layers[0], id: 'fg', z: 150 },
+			{ id: 'bg', role: 'bg', z: 1 }
+		];
+		const body = f.ctx.project.images.get(f.rig.rest!.south!.image)!,
+			first = toChroma(body, 'green'),
+			second = toChroma(body, 'green');
+		paint(first, 22, 20, 8, 2, [220, 220, 210]);
+		paint(second, 22, areaChanged ? 5 : 14, 2, areaChanged ? 17 : 8, [220, 220, 210]);
+		ledger.project = structuredClone(f.ctx.rec);
+		let called = 0;
+		ledger.output = async () => (++called === 1 ? Array(9).fill(first) : []);
+		await expect(poseItemClip(f.ctx, f.item, 'walking', undefined, 1)).rejects.toMatchObject({
+			savedFrames: [{ dir: 'south', frames: Array.from({ length: 9 }, (_, i) => i) }]
+		});
+		const current = await loadProject(f.ctx.rec.id);
+		const old = current.rec.manifest.items.find((item) => item.id === f.item.id)!;
+		expect(old.qa!.clips['walking/south'].maxAreaCV).toBe(0);
+
+		ledger.output = async () => Array(9).fill(second);
+		const continued = await poseItemClip(current, old, 'walking', undefined, 2);
+		const findings = [...continued.failCalls.values()].flat();
+		expect(findings).toEqual(
+			expect.arrayContaining([expect.stringMatching(/^G9 walking\/south:/)])
+		);
+		expect(findings.some((finding) => finding.startsWith('G5 walking/south:'))).toBe(areaChanged);
+		expect(ledger.requests).toHaveLength(3);
+		const saved = ledger.project!.manifest.items.find((item) => item.id === f.item.id)!;
+		const summary = saved.qa!.clips['walking/south'];
+		expect(summary.status).toBe('fail');
+		expect(clipAppearanceFindings(summary, 'walking/south', f.rig).includes('G5')).toBe(
+			areaChanged
+		);
+		for (const [index, layer] of old.layers.entries())
+			expect(saved.layers[index].cells!.walking!.south!.slice(0, 9)).toEqual(
+				layer.cells!.walking!.south!.slice(0, 9)
+			);
+		for (const key of old.coverage!) expect(saved.qa!.cells[key]).toEqual(old.qa!.cells[key]);
+		expect(saved.provenance[0]).toEqual(old.provenance[0]);
 	}
 );
 
