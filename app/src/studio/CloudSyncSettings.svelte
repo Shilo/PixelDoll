@@ -8,7 +8,7 @@
 		cloudSync,
 		conflicts as openConflicts,
 		connect,
-		deleteCloudCopy,
+		prepareCloudDeletion,
 		disconnect,
 		importFolder,
 		rebuild,
@@ -20,13 +20,14 @@
 		type CloudState
 	} from '../lib/sync/client.ts';
 	import { CANCELED, NO_DRIVE_ACCESS, NOT_CONFIGURED } from '../lib/sync/auth/auth.ts';
-	import type { SignInProvider } from '../lib/sync/auth/auth.ts';
+	import { connectGitHub } from '../lib/sync/github-connection.ts';
 	import type { ConflictNote } from '../lib/sync/core/engine.ts';
 	import { SyncError } from '../lib/sync/providers/types.ts';
 	import { copyShell } from '../lib/equipment/copy.ts';
 	import { putItem, slotLadder } from '../lib/items/items.ts';
 	import { newItemExportId } from '../lib/store/identity.ts';
 	import type { Item, Manifest } from '../lib/store/manifest.ts';
+	import { removeItems, type DressedRecord } from '../lib/store/project.ts';
 	import { displayDate, displayError } from '../lib/i18n.ts';
 	import { store } from './state.svelte.ts';
 	import {
@@ -39,6 +40,7 @@
 		Upload
 	} from './icons.ts';
 	import SettingsItemButton from './SettingsItemButton.svelte';
+	import GitHubTeamSettings from './GitHubTeamSettings.svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import DestructiveConfirmButton from './DestructiveConfirmButton.svelte';
@@ -46,10 +48,12 @@
 
 	type Version = Awaited<ReturnType<typeof versions>>[number];
 
-	const providerNames: Record<SignInProvider, string> = {
-		google: 'Google Drive',
-		dropbox: 'Dropbox'
+	const providers = {
+		google: { name: 'Google Drive', manage: 'https://myaccount.google.com/connections' },
+		dropbox: { name: 'Dropbox', manage: 'https://www.dropbox.com/account/connected_apps' },
+		github: { name: 'GitHub', manage: 'https://github.com/settings/apps/authorizations' }
 	};
+	type Provider = keyof typeof providers;
 	const statusLabels = {
 		local: 'cloudSync.status.local',
 		idle: 'cloudSync.status.local',
@@ -71,7 +75,10 @@
 	const IMPORT_NOT_A_FOLDER = 'This is not a downloaded Cloud Sync folder.';
 
 	const provider = $derived($cloudSync.provider);
+	const readOnly = $derived(provider === 'github' && $cloudSync.readOnly);
 	let busy = $state(false);
+	let ready = $state(false);
+	let connectingTeam = $state(false);
 	let problem = $state('');
 	let done = $state('');
 	let now = $state(Date.now());
@@ -79,14 +86,18 @@
 	let character = $state('');
 	let history = $state.raw<Version[]>([]);
 	let restoring = $state<Version>();
-	let confirmingDelete = $state(false);
+	let confirmingDelete = $state.raw<{ destination: string; remove: () => Promise<void> }>();
+	let confirmingRebuild = $state(false);
+	let readingHistory = $state(false);
 	let picker = $state<HTMLInputElement>();
 	let openPicker = $state<HTMLButtonElement>();
 	const characters = $derived(store.projects.filter((entry) => !entry.demo && !entry.dev));
 	const statusId = $props.id();
 
 	onMount(() => {
-		void start().catch((error: unknown) => (problem = displayError(error)));
+		void start()
+			.catch((error: unknown) => (problem = displayError(error)))
+			.finally(() => (ready = true));
 		const clock = setInterval(() => (now = Date.now()), 30_000);
 		return () => clearInterval(clock);
 	});
@@ -114,14 +125,20 @@
 		const id = character;
 		let live = true;
 		history = [];
+		readingHistory = !!(provider && id);
 		if (provider && id)
-			versions(id).then(
-				// The newest is the version in use now; a deleted one cannot be restored.
+			void versions(id).then(
 				(list) => {
-					if (live) history = list.filter((entry) => !entry.current && !entry.deleted);
+					if (live) {
+						readingHistory = false;
+						history = list.filter((entry) => !entry.current && !entry.deleted);
+					}
 				},
 				(error: unknown) => {
-					if (live) problem = displayError(error);
+					if (live) {
+						readingHistory = false;
+						problem = displayError(error);
+					}
 				}
 			);
 		return () => {
@@ -150,14 +167,18 @@
 		return t('cloudSync.status.syncedAgo', { time });
 	}
 
-	const statusText = $derived(
-		$cloudSync.status === 'synced' && $cloudSync.syncedAt
-			? savedAgo($cloudSync.syncedAt)
-			: t(statusLabels[$cloudSync.status])
-	);
+	const statusText = $derived.by(() => {
+		const { status, syncedAt } = $cloudSync;
+		if (provider === 'github' && status === 'missing') return t('github.missing');
+		if (readOnly) {
+			if (status === 'syncing') return t('github.working');
+			if (status === 'synced' || status === 'idle') return t('cloudSync.status.local');
+		}
+		return status === 'synced' && syncedAt ? savedAgo(syncedAt) : t(statusLabels[status]);
+	});
 
 	async function run(action: () => Promise<unknown>, success?: () => string) {
-		if (busy) return;
+		if (busy || connectingTeam) return;
 		busy = true;
 		problem = '';
 		done = '';
@@ -171,7 +192,7 @@
 		}
 	}
 
-	const connectTo = (kind: SignInProvider) => run(() => connect(kind));
+	const connectTo = (kind: Provider) => run(() => connect(kind));
 
 	function describe(note: ConflictNote) {
 		const [root, list] = note.path;
@@ -208,10 +229,34 @@
 		return resolve(record, note, 'live', body);
 	}
 
+	function describeChoice(value: unknown) {
+		if (typeof value === 'string' || typeof value === 'number') return String(value);
+		if (value && typeof value === 'object') {
+			const entry = value as { name?: unknown; manifest?: { name?: unknown } };
+			const name = entry.name ?? entry.manifest?.name;
+			if (typeof name === 'string') return name;
+		}
+		return '';
+	}
+
+	async function chooseOther(record: string, note: ConflictNote) {
+		if (note.b === undefined && isItem(note) && typeof note.path[2] === 'string') {
+			const current = structuredClone(await characterBody(record)) as DressedRecord | undefined;
+			if (!current) return false;
+			removeItems(current, new Set([note.path[2]]));
+			return resolve(record, note, 'other', current);
+		}
+		return resolve(record, note, 'other');
+	}
+
 	function choose(record: string, note: ConflictNote, keep: 'live' | 'other' | 'both') {
 		return run(async () => {
 			const settled =
-				keep === 'both' ? await keepBoth(record, note) : await resolve(record, note, keep);
+				keep === 'both'
+					? await keepBoth(record, note)
+					: keep === 'other'
+						? await chooseOther(record, note)
+						: await resolve(record, note, 'live');
 			if (!settled) throw new Error(t('cloudSync.conflicts.failed'));
 			pending = [...(await openConflicts())];
 		});
@@ -258,8 +303,9 @@
 
 	function confirmDelete() {
 		return run(async () => {
-			await deleteCloudCopy();
-			confirmingDelete = false;
+			if (!confirmingDelete) return;
+			await confirmingDelete.remove();
+			confirmingDelete = undefined;
 		});
 	}
 
@@ -274,11 +320,11 @@
 	{#if !provider}
 		<section class="cloud-task">
 			<p class="bu-muted settings-description">{t('cloudSync.intro')}</p>
-			<SettingsItemButton disabled={busy} onclick={() => connectTo('google')}>
+			<SettingsItemButton disabled={busy || connectingTeam} onclick={() => connectTo('google')}>
 				<Cloud size={18} aria-hidden="true" />
 				{t('cloudSync.connectGoogle')}
 			</SettingsItemButton>
-			<SettingsItemButton disabled={busy} onclick={() => connectTo('dropbox')}>
+			<SettingsItemButton disabled={busy || connectingTeam} onclick={() => connectTo('dropbox')}>
 				<Cloud size={18} aria-hidden="true" />
 				{t('cloudSync.connectDropbox')}
 			</SettingsItemButton>
@@ -292,17 +338,26 @@
 	{:else}
 		<section class="cloud-task" aria-labelledby={statusId}>
 			<div class="account">
-				<h4 class="settings-label" id={statusId}>{providerNames[provider]}</h4>
+				<h4 class="settings-label" id={statusId}>{providers[provider].name}</h4>
 				{#if $cloudSync.email}<p class="bu-muted settings-description email">
 						{$cloudSync.email}
 					</p>{/if}
+				{#if provider === 'github' && $cloudSync.repository}
+					<p class="bu-muted settings-description email"><bdi>{$cloudSync.repository}</bdi></p>
+				{/if}
 			</div>
-			<p
-				class={['settings-description', { attention: $cloudSync.status !== 'synced' }]}
-				aria-live="polite"
-			>
-				{statusText}
-			</p>
+			{#if readOnly}
+				<p class="settings-label">{t('github.readOnly')}</p>
+				<p class="bu-muted settings-description">{t('github.readOnlyHint')}</p>
+			{/if}
+			{#if statusText}
+				<p
+					class={['settings-description', { attention: $cloudSync.status !== 'synced' }]}
+					aria-live="polite"
+				>
+					{statusText}
+				</p>
+			{/if}
 			{#if $cloudSync.status === 'failed'}
 				{#if $cloudSync.error}<p class="bu-muted settings-description">
 						{signInError($cloudSync.error)}
@@ -321,10 +376,13 @@
 				</SettingsItemButton>
 			{:else if $cloudSync.status === 'update'}
 				<p class="bu-muted settings-description">{t('cloudSync.updateHint')}</p>
-			{:else if $cloudSync.status === 'missing'}
+			{:else if $cloudSync.status === 'missing' && provider !== 'github'}
 				<p class="bu-muted settings-description">{t('cloudSync.missingHint')}</p>
-				<SettingsItemButton disabled={busy} onclick={() => run(rebuild)}>
-					<RefreshCw size={18} aria-hidden="true" />{t('cloudSync.rebuild')}
+				<SettingsItemButton
+					disabled={busy || !characters.length}
+					onclick={() => (confirmingRebuild = true)}
+				>
+					<RefreshCw size={18} aria-hidden="true" />{openerLabel(t('cloudSync.rebuild'))}
 				</SettingsItemButton>
 			{/if}
 		</section>
@@ -347,7 +405,8 @@
 										data-variant="outline"
 										disabled={busy}
 										onclick={() => choose(record, note, 'live')}
-										>{t('cloudSync.conflicts.keepThis')}</button
+										>{t('cloudSync.conflicts.keepThis')}
+										{#if describeChoice(note.a)}<bdi>{describeChoice(note.a)}</bdi>{/if}</button
 									>
 									<button
 										type="button"
@@ -355,7 +414,8 @@
 										data-variant="outline"
 										disabled={busy}
 										onclick={() => choose(record, note, 'other')}
-										>{t('cloudSync.conflicts.keepOther')}</button
+										>{t(note.b === undefined ? 'common.delete' : 'cloudSync.conflicts.keepOther')}
+										{#if describeChoice(note.b)}<bdi>{describeChoice(note.b)}</bdi>{/if}</button
 									>
 									{#if isItem(note) && note.a !== undefined && note.b !== undefined}
 										<button
@@ -387,7 +447,9 @@
 				<option value="">{t('cloudSync.restore.choose')}</option>
 				{#each characters as entry (entry.id)}<option value={entry.id}>{entry.name}</option>{/each}
 			</select>
-			{#if character}
+			{#if readingHistory}
+				<p class="bu-muted settings-description" role="status">{t('common.preparing')}</p>
+			{:else if character}
 				{#each history as version (version.id)}
 					<div class="version">
 						<span class="settings-description">{dateOf(version)}</span>
@@ -407,6 +469,15 @@
 		</section>
 	{/if}
 
+	{#if ready && provider !== 'github'}
+		<hr class="bu-separator" />
+		<GitHubTeamSettings
+			disabled={busy}
+			libraryActive={!!provider}
+			bind:connecting={connectingTeam}
+			onsignin={() => void run(connectGitHub)}
+		/>
+	{/if}
 	<hr class="bu-separator" />
 	<section class="cloud-task">
 		<input
@@ -422,7 +493,7 @@
 			}}
 		/>
 		<SettingsItemButton
-			disabled={busy}
+			disabled={busy || connectingTeam}
 			aria-describedby="{statusId}-import"
 			bind:element={openPicker}
 			onclick={() => picker?.click()}
@@ -440,13 +511,13 @@
 			<SettingsItemButton disabled={busy} onclick={() => run(disconnect)}>
 				<LogOut size={18} aria-hidden="true" />{t('cloudSync.disconnect')}
 			</SettingsItemButton>
-			<p class="bu-muted settings-description">{t('cloudSync.disconnectHint')}</p>
+			<p class="bu-muted settings-description">
+				{t(provider === 'github' ? 'github.disconnectHint' : 'cloudSync.disconnectHint')}
+			</p>
 			<a
 				class="bu-action settings-link"
 				data-variant="outline"
-				href={provider === 'google'
-					? 'https://myaccount.google.com/connections'
-					: 'https://www.dropbox.com/account/connected_apps'}
+				href={providers[provider].manage}
 				target="_blank"
 				rel="noreferrer"
 			>
@@ -455,6 +526,8 @@
 				<ExternalLink size={16} aria-hidden="true" />
 			</a>
 		</section>
+	{/if}
+	{#if provider && provider !== 'github'}
 		<hr class="bu-separator" />
 		<section class="cloud-task">
 			<p class="bu-muted settings-description">{t('cloudSync.delete.description')}</p>
@@ -463,7 +536,11 @@
 				class="bu-btn delete-cloud"
 				data-variant="danger"
 				disabled={busy}
-				onclick={() => (confirmingDelete = true)}
+				onclick={() =>
+					(confirmingDelete = {
+						destination: $cloudSync.email || providers[provider].name,
+						remove: prepareCloudDeletion()
+					})}
 			>
 				<span class="row-name">{openerLabel(t('cloudSync.delete.action'))}</span>
 				<SurfaceChevron />
@@ -492,16 +569,35 @@
 	</ConfirmDialog>
 {/if}
 
-{#if confirmingDelete}
+{#if confirmingRebuild && provider && provider !== 'github'}
+	<ConfirmDialog
+		title={t('cloudSync.rebuild')}
+		action={t('cloudSync.rebuild')}
+		busyAction={t('common.preparing')}
+		{busy}
+		{problem}
+		oncancel={() => (confirmingRebuild = false)}
+		onconfirm={() =>
+			void run(async () => {
+				await rebuild();
+				confirmingRebuild = false;
+			})}
+	>
+		<p>{t('cloudSync.rebuildHint')}</p>
+	</ConfirmDialog>
+{/if}
+
+{#if confirmingDelete && provider && provider !== 'github'}
 	<ConfirmDialog
 		title={t('cloudSync.delete.title')}
 		action={t('cloudSync.delete.action')}
 		busyAction={t('common.deleting')}
 		{busy}
 		{problem}
-		oncancel={() => (confirmingDelete = false)}
+		oncancel={() => (confirmingDelete = undefined)}
 		onconfirm={() => void confirmDelete()}
 	>
+		<p><strong><bdi>{confirmingDelete.destination}</bdi></strong></p>
 		<p>{t('cloudSync.delete.body')}</p>
 		<p class="bu-muted">{t('cloudSync.delete.kept')}</p>
 		{#snippet actionButton(label, disabled, onconfirm)}

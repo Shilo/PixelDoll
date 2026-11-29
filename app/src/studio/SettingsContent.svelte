@@ -1,4 +1,5 @@
 <script lang="ts">
+	import '../lib/sync/cloud-copy.ts';
 	import { MODEL_NAMES, pickerSearch } from './modelPickers.ts';
 	import { ITEM_FIT_ROUTES } from './itemFitRoutes.ts';
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
@@ -333,8 +334,14 @@
 				{
 					id: 'cloud-sync',
 					label: 'cloudSync.title',
-					terms: ['cloudSync.intro', 'cloudSync.restore.title', 'cloudSync.import.title'],
-					names: ['Google Drive', 'Dropbox']
+					terms: [
+						'cloudSync.intro',
+						'github.teamLibrary',
+						'cloudSync.restore.title',
+						'cloudSync.import.title',
+						'librarySettings.backup'
+					],
+					names: ['Google Drive', 'Dropbox', 'GitHub']
 				}
 			]
 		},
@@ -386,6 +393,7 @@
 		.map((group) => available.filter(({ id }) => group.includes(id)))
 		.filter((group) => group.length);
 	const loadCloudSync = () => import('./CloudSyncSettings.svelte');
+	let cloudLoadFailed = $state(false);
 	const canReset = $derived(!workspaceCopy && !settingsNavigation.fromExport);
 	const searchable = $derived(
 		available.flatMap((section) =>
@@ -722,8 +730,14 @@
 			{:else if active.id === 'library'}
 				<LibrarySettings bind:busy={libraryBusy} bind:reviewing={reviewingBackup} />
 			{:else if active.id === 'cloud'}
-				<div data-setting="cloud-sync" tabindex="-1">
-					<Lazy load={loadCloudSync} sheet={false} />
+				<div data-setting="cloud-sync" role="group" aria-label={t('cloudSync.title')} tabindex="-1">
+					{#if cloudLoadFailed}
+						<SettingsItemButton onclick={() => (cloudLoadFailed = false)}
+							>{t('common.tryAgain')}</SettingsItemButton
+						>
+					{:else}
+						<Lazy load={loadCloudSync} sheet={false} onLoadError={() => (cloudLoadFailed = true)} />
+					{/if}
 				</div>
 			{:else if active.id === 'trash'}
 				<TrashSettings />

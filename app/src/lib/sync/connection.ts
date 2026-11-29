@@ -1,11 +1,12 @@
 // The only Cloud Sync code in the startup bundle: decide whether to load the rest (client.ts) at all, and clear Cloud
-// Save's own data with Delete local work.
+// Sync's own data with Delete local work.
 /** Sync's own IndexedDB database (core/store.ts). */
 export const SYNC_DATABASE = 'pixeldoll-sync';
 
 /** Set while this device is connected, so startup can skip loading sync code for everyone else. A hint only: the
  *  sign-in itself lives in IndexedDB "pixeldoll-sync". */
 export const CONNECTED_HINT = 'pixeldoll.cloudSync';
+export const CLOUD_SYNC_USED = 'pixeldoll.cloudSyncUsed';
 
 function connectedHint() {
 	try {
@@ -53,5 +54,6 @@ export function deleteSyncData(): Promise<void> {
 export const studioHooks = {
 	mayWrite: (_id: string) => true,
 	applied: (_ids: string[]) => {},
-	attention: (_needed: boolean) => {}
+	attention: (_needed: boolean) => {},
+	connected: () => {}
 };

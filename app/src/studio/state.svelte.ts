@@ -519,7 +519,10 @@ export function initUi() {
 			// A deletion or restore here: re-read the lists another tab changed. The entry and the record were written together,
 			// so this only has to show their new state.
 			if (data?.libraryChanged === true) {
-				libraryChangedHere(typeof data.projectId === 'string' ? data.projectId : undefined);
+				const touched = Array.isArray(data.projectIds) && data.projectIds.includes(doc.id);
+				libraryChangedHere(
+					touched ? doc.id : typeof data.projectId === 'string' ? data.projectId : undefined
+				);
 				return;
 			}
 			if (
@@ -2373,10 +2376,8 @@ export function notifyLibraryChanged(projectId?: string) {
  *  and the others re-read it like a restore from another tab. */
 studioHooks.mayWrite = (id) => doc.id !== id || (!pendingSave && edits === savedEdits);
 studioHooks.applied = (ids) => {
-	for (const projectId of ids) {
-		notifyLibraryChanged(projectId);
-		libraryChangedHere(projectId);
-	}
+	identityChannel?.postMessage({ libraryChanged: true, projectIds: ids });
+	libraryChangedHere(ids.includes(doc.id) ? doc.id : undefined);
 };
 
 /** Read Recently deleted again, oldest entries past the cap or the 30 days removed. */

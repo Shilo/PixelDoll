@@ -205,6 +205,35 @@ function startupPreload(): Plugin {
 	};
 }
 
+// Keep the English catalog as a single translation source. The Settings and Export chunks load their own copy.
+function cloudCopy(): Plugin {
+	const english = normalizePath(fileURLToPath(new URL('./src/locales/en.json', import.meta.url)));
+	const moduleId = '\0pixeldoll-cloud-copy';
+	function split(json: string) {
+		const { cloudSync, github, ...base } = JSON.parse(
+			json
+		) as typeof import('./src/locales/en.json');
+		const { title, attention, ...details } = cloudSync;
+		return {
+			base: { ...base, cloudSync: { title, attention } },
+			details: { cloudSync: details, github }
+		};
+	}
+	return {
+		name: 'pixeldoll-cloud-copy',
+		enforce: 'pre',
+		resolveId: (id) => (id === 'virtual:pixeldoll-cloud-copy' ? moduleId : undefined),
+		load(id) {
+			if (id !== moduleId) return;
+			this.addWatchFile(english);
+			return `export default ${JSON.stringify(split(readFileSync(english, 'utf8')).details)};`;
+		},
+		transform(json, id) {
+			if (id === english) return { code: JSON.stringify(split(json).base), map: null };
+		}
+	};
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ command, mode }) => {
 	if (command === 'build' && mode === 'agent')
@@ -228,6 +257,7 @@ export default defineConfig(({ command, mode }) => {
 			svelte(),
 			devTools(),
 			startupPreload(),
+			cloudCopy(),
 			agent && agentKey(envFile, apiBase),
 			command === 'build' && pwaBuild({ build, version, commit })
 		],

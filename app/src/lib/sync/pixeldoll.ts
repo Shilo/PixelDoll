@@ -6,7 +6,6 @@ import { LocalizedError } from '../message.ts';
 import { decodePngBytes } from '../image/pngraw.ts';
 import { cellHash } from '../rig/rig.ts';
 import * as db from '../store/db.ts';
-import { checkExportIdentity } from '../store/identity.ts';
 import { blobReferences } from '../store/incompatible.ts';
 import { manifestShape } from '../store/import.ts';
 import { CURRENT_FORMAT, supportedFormat, type Manifest } from '../store/manifest.ts';
@@ -80,6 +79,11 @@ export const pixeldollLibrary: Library = {
 	},
 	async apply(id, expected, next, art) {
 		if (!studioHooks.mayWrite(id)) return false;
+		if (
+			next !== undefined &&
+			((next as Partial<StoredProject> | null)?.id !== id || pixeldollLibrary.check(next) !== 'ok')
+		)
+			return false;
 		const blobs = new Map(
 			[...art].map(([hash, bytes]) => [
 				hash,
@@ -116,6 +120,17 @@ export const pixeldollLibrary: Library = {
 						}
 						return;
 					}
+					// An edit can win against a deletion made here. Remove the stale character-level Trash entry
+					// together with restoring the live record, so the same work cannot be restored again as a copy.
+					for (const value of records) {
+						const entry = value as Partial<RecentlyDeleted> | undefined;
+						if (
+							entry?.kind === 'character' &&
+							entry.projectId === id &&
+							entry.id?.startsWith(RECENTLY_DELETED_PREFIX)
+						)
+							projects.delete(entry.id);
+					}
 					const kept: Record<string, unknown> = {};
 					for (const field of LOCAL_FIELDS)
 						if (current?.[field] !== undefined) kept[field] = current[field];
@@ -131,16 +146,19 @@ export const pixeldollLibrary: Library = {
 			if (error instanceof Refused || error instanceof LocalizedError) return false;
 			throw error;
 		}
-		studioHooks.applied([id]);
 		return true;
 	},
 	check(body) {
-		const manifest = (body as { manifest?: Manifest } | null)?.manifest;
+		const record = body as Partial<StoredProject> | null;
+		const manifest = record?.manifest;
 		if (!supportedFormat(manifest?.format))
 			return formatNumber(manifest?.format) > formatNumber(CURRENT_FORMAT) ? 'newer' : 'invalid';
+		if (typeof record?.id !== 'string' || !studioCharacter(record.id, record)) return 'invalid';
 		try {
 			manifestShape(manifest);
-			checkExportIdentity(manifest);
+			for (const [hash] of artworkRefs(manifest))
+				if (hash != null && (typeof hash !== 'string' || !/^(?:sha256:)?[a-f0-9]{64}$/.test(hash)))
+					return 'invalid';
 			const items = new Set(manifest.items.map((item) => item.id));
 			for (const preset of manifest.presets ?? [])
 				for (const id of Object.values(preset.items ?? {}))
