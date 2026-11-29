@@ -13,6 +13,15 @@
   ${EndIf}
 !macroend
 
+!macro ReportRetainedAppData path
+  ${If} ${FileExists} "${path}"
+    StrCpy $0 "${path}"
+    DetailPrint "$(pixelDollAppDataRemains)"
+    MessageBox MB_ICONEXCLAMATION "$(pixelDollAppDataRemains)" /SD IDOK
+    SetErrorLevel 1
+  ${EndIf}
+!macroend
+
 !macro NSIS_HOOK_PREINSTALL
   !insertmacro VerifyBinaryAvailable "$INSTDIR\pixeldoll-mcp.exe"
   !insertmacro VerifyBinaryAvailable "$INSTDIR\${MAINBINARYNAME}.exe"
@@ -22,6 +31,11 @@
   !insertmacro VerifyBinaryAvailable "$INSTDIR\pixeldoll-mcp.exe"
   !insertmacro VerifyBinaryAvailable "$INSTDIR\${MAINBINARYNAME}.exe"
   ${If} $UpdateMode <> 1
+    ${IfNot} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+      MessageBox MB_ICONSTOP "$(pixelDollRepairBeforeUninstall)" /SD IDOK
+      SetErrorLevel 1
+      Abort "$(pixelDollRepairBeforeUninstall)"
+    ${EndIf}
     Push $0
     ClearErrors
     ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --mcp-unregister' $0
