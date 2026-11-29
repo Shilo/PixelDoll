@@ -578,7 +578,7 @@ export function movePlan(
 							path: '/edit-images-v2',
 							label: `${item.name} · ${spec.id} ${missingDirs.join(', ')} · item sheet`,
 							generations: sheet.gens,
-							note: `${sheet.w}×${sheet.h}: one row per view, its standing design first, then ${frames} move frames, each cut to ${cell.w}×${cell.h} px. The body stays fixed. PixelDoll asks before saving, keeps only the views that pass their checks and lists the others. PixelDoll requires Tier 1. One attempt; any paid retry needs your action.`
+							note: `${sheet.w}×${sheet.h}: one row per view, its standing design first, then ${frames} move frames, each cut to ${cell.w}×${cell.h} px. The body stays fixed. PixelDoll asks before saving, keeps only the views that pass their checks and lists the others. One attempt; any paid retry needs your action.`
 						},
 						({ t, displayDirection }) =>
 							t('apiPeek.plan.itemSheet', {
@@ -630,7 +630,7 @@ export function movePlan(
 								path: spec.redrawItem ? '/edit-images-v2' : '/inpaint-v3',
 								label: `${item.name} ${direction} · ${spec.redrawItem ? 'redraw' : 'repair'} equipment`,
 								generations: batch.gens,
-								note: `${batch.w}×${batch.h}, frames ${batch.start + 1}–${batch.start + batch.count}. ${spec.redrawItem ? `Sends an unmasked sheet with a matching reference. PixelDoll limits what it keeps and always asks before replacing your frames. PixelDoll requires Tier 1. If billed in dollars, the minimum is ${batch.gens === 10 ? '$0.080' : batch.gens === 15 ? '$0.115' : '$0.150'}; the actual charge may be higher.` : 'Uses one protected matching-direction reference. The body remains unchanged. Complete repairs with blocking visual issues are held for your review.'}`
+								note: `${batch.w}×${batch.h}, frames ${batch.start + 1}–${batch.start + batch.count}. ${spec.redrawItem ? `Sends an unmasked sheet with a matching reference. PixelDoll limits what it keeps and always asks before replacing your frames. If billed in dollars, the minimum is ${batch.gens === 10 ? '$0.080' : batch.gens === 15 ? '$0.115' : '$0.150'}; the actual charge may be higher.` : 'Uses one protected matching-direction reference. The body remains unchanged. Complete repairs with blocking visual issues are held for your review.'}`
 							},
 							({ t, displayDirection }) =>
 								t(

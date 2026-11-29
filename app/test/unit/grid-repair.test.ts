@@ -482,7 +482,7 @@ test.each([
 	async (cell, canvas, gens) => {
 		const f = await fixture('pass', (cell - 64) / 2);
 		expect(repairGridPlan({ w: cell, h: cell }, 8, false, true)).toMatchObject([
-			{ w: canvas, h: canvas, gens }
+			{ w: canvas, h: canvas, gens, tier: 0 }
 		]);
 		const result = await regridClip(
 			f.ctx,
@@ -500,7 +500,8 @@ test.each([
 		expect(result.review?.replacement).toHaveLength(8);
 		expect(f.save).not.toHaveBeenCalled();
 		expect(f.enqueue).toHaveBeenCalledTimes(1);
-		const request = f.enqueue.mock.calls[0][0];
+		const [request, meta] = f.enqueue.mock.calls[0];
+		expect(meta?.minimumTier).toBe(0);
 		expect(request.path).toBe('/edit-images-v2');
 		expect(request.body).toMatchObject({
 			method: 'edit_with_reference',

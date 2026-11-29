@@ -10149,7 +10149,7 @@ test('paid item repair review survives reload and both decisions send no extra r
 					subscription: {
 						plan,
 						type: 'generations',
-						status: 'active',
+						status: plan === 'Free' ? 'trial' : 'active',
 						generations: 100,
 						total: 100
 					},
@@ -10257,6 +10257,8 @@ test('paid item repair review survives reload and both decisions send no extra r
 	expect(after.west).not.toEqual(before.west);
 	expect(after.provenance).toBe(before.provenance + 1);
 	expect(posts).toEqual(['/v2/inpaint-v3', '/v2/inpaint-v3']);
+	plan = 'Free';
+	await reloadStudio(page);
 	await page.evaluate(() => {
 		const put = IDBObjectStore.prototype.put;
 		IDBObjectStore.prototype.put = function (value, key) {
@@ -10271,7 +10273,6 @@ test('paid item repair review survives reload and both decisions send no extra r
 		redrawReview.getByRole('img', { name: 'Redrawn frame 1', exact: true })
 	).toBeVisible();
 	await expect(redrawReview).toContainText('its review could not be saved');
-	plan = 'Free';
 	await reloadStudio(page);
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: /Failed: tap for details/ }).click();
@@ -10311,11 +10312,11 @@ test('the item sheet offers one priced edit-images-v2 request and holds its resu
 			return route.fulfill({
 				json: {
 					subscription: {
-						plan: 'Tier 1',
+						plan: 'Free trial',
 						type: 'generations',
-						status: 'active',
-						generations: 100,
-						total: 100
+						status: 'trial',
+						generations: 40,
+						total: 40
 					},
 					credits: { type: 'usd', usd: 0 }
 				}
@@ -10404,6 +10405,7 @@ test('the item sheet offers one priced edit-images-v2 request and holds its resu
 	await openItemSection(pane, 'Moves & states');
 	const make = pane.getByRole('button', { name: /^Generate \d+ moves?/ });
 	await expect(make).toContainText(`~${gens} gens`);
+	await expect(make).toBeEnabled();
 	await pane.getByRole('button', { name: 'Inspect API calls', exact: true }).click();
 	const api = page.getByRole('dialog', { name: 'API calls', exact: true });
 	await expect(api).toContainText('/edit-images-v2');

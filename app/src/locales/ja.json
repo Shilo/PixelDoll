@@ -2016,10 +2016,10 @@
 			"pollNote": "この送信済みジョブの確認を続けます。",
 			"conceptNote": "アップロードしたアートワークがキャラクターのフレームより先に送られます。その出力は使用しません。",
 			"redrawEquipment": "{item} {direction}・装備を描き直す",
-			"redrawEquipmentNote": "{width}×{height}、フレーム {from}–{to}。マスクなしのシートと一致する参照画像を送信します。PixelDollは保持する内容を制限し、フレームを置き換える前に必ず確認します。PixelDollにはTier 1が必要です。ドル課金の場合、最低額は{minimum}で、実際の請求はそれより高くなる場合があります。",
+			"redrawEquipmentNote": "{width}×{height}、フレーム {from}–{to}。マスクなしのシートと一致する参照画像を送信します。PixelDollは保持する内容を制限し、フレームを置き換える前に必ず確認します。ドル課金の場合、最低額は{minimum}で、実際の請求はそれより高くなる場合があります。",
 			"gridRepairNote": "{width}×{height}、フレーム {from}–{to}。同じ向きの保護された参照画像1枚を使います。素体は変更しません。視覚的な問題が残る修復は確認用に保留されます。",
 			"itemSheet": "{item}：{directions}、シート1枚",
-			"itemSheetNote": "{width}×{height}：向きごとに1行で、最初に立ち姿のデザイン、続いてモーションの{frames}フレームを、それぞれ{cellWidth}×{cellHeight} pxに切り出して並べます。体は変わりません。PixelDollは保存前に確認し、チェックに合格した向きだけを残して、ほかの向きを一覧にします。PixelDollにはTier 1が必要です。1回だけ試行し、有料の再試行にはあなたの操作が必要です。"
+			"itemSheetNote": "{width}×{height}：向きごとに1行で、最初に立ち姿のデザイン、続いてモーションの{frames}フレームを、それぞれ{cellWidth}×{cellHeight} pxに切り出して並べます。体は変わりません。PixelDollは保存前に確認し、チェックに合格した向きだけを残して、ほかの向きを一覧にします。1回だけ試行し、有料の再試行にはあなたの操作が必要です。"
 		},
 		"copyEndpointTitle": "エンドポイントをコピー",
 		"manualCopyLabel": "手動でコピーするエンドポイント",

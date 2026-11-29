@@ -72,6 +72,7 @@ test('paid feature checks do not reject allowed tools, reads, unknown plans, or 
 		'/enhance-character-v3-prompt',
 		'/create-character-pro',
 		'/create-character-pro-flash',
+		'/edit-images-v2',
 		'/animate-with-skeleton-v3',
 		'/animate-pixminimax',
 		'/animate-with-text-v3',
@@ -342,7 +343,7 @@ test.each([false, true])(
 		if (duplicate) expect(store.get('follower-duplicate')?.state).toBe('canceled');
 	}
 );
-test('free queues hold a restricted workflow before its first paid call, allow other calls, and resume after upgrade', async () => {
+test('free queues admit fresh reviewed edits and retain existing plan holds before transport', async () => {
 	const store = new Map<string, JobRec>(),
 		posts: string[] = [];
 	const q = new Queue({
@@ -365,6 +366,10 @@ test('free queues hold a restricted workflow before its first paid call, allow o
 		{ method: 'POST', path: '/create-character-v3', body: { seed: 1 } },
 		{ minimumTier: 1 }
 	);
+	const legacy = await q.enqueue(
+		{ method: 'POST', path: '/edit-images-v2', body: { seed: 2 } },
+		{ tag: 'studio-move', minimumTier: 1 }
+	);
 	await q.enqueue({ method: 'POST', path: '/estimate-skeleton' });
 	await q.tick();
 	expect(posts).toEqual(['/estimate-skeleton']);
@@ -373,10 +378,28 @@ test('free queues hold a restricted workflow before its first paid call, allow o
 		attempts: 0,
 		waitingForPlan: expect.stringContaining('Tier 1')
 	});
+	for (const [tag, seed] of [
+		['studio-state', 3],
+		['studio-move', 4],
+		['studio-move', 5]
+	] as const) {
+		const req = { method: 'POST' as const, path: '/edit-images-v2', body: { seed } };
+		expect(q.planBlocks(req)).toBeNull();
+		const reviewed = await q.enqueue(req, { tag });
+		await q.tick();
+		expect(store.get(reviewed.id)).toMatchObject({ state: 'done', attempts: 1 });
+	}
+	expect(posts).toEqual(['/estimate-skeleton', ...Array(3).fill('/edit-images-v2')]);
+	expect(store.get(legacy.id)).toMatchObject({
+		state: 'queued',
+		attempts: 0,
+		minimumTier: 1,
+		waitingForPlan: expect.stringContaining('Tier 1')
+	});
 	expect(q.snapshot().counts.failed).toBe(0);
 	q.setBalance(balance('Tier 1: Pixel Apprentice'), q.key);
 	await q.tick();
-	expect(posts).toEqual(['/estimate-skeleton', '/create-character-v3']);
+	expect(posts.slice(-2)).toEqual(['/create-character-v3', '/edit-images-v2']);
 	expect(store.get(blocked.id)).toMatchObject({ state: 'done', waitingForPlan: undefined });
 });
 test('a plan hold never writes over a cancel another tab saved, so the canceled request is never sent', async () => {
@@ -412,11 +435,9 @@ test('a plan hold never writes over a cancel another tab saved, so the canceled 
 });
 
 test('a failed request gets the plan hint only when the account may be below the tier it needs', () => {
-	const grouped = { method: 'POST' as const, endpoint: '/edit-images-v2', params: null };
+	const grouped = { method: 'POST' as const, endpoint: '/edit-animation-v2', params: null };
 	expect(planMayExplain(balance('Tier 3'), grouped)).toBe(false);
 	expect(planMayExplain(balance('Free'), grouped)).toBe(true);
 	expect(planMayExplain(null, grouped)).toBe(true);
-	expect(
-		planMayExplain(balance('Free'), { ...grouped, endpoint: '/animate-with-skeleton-v3' })
-	).toBe(false);
+	expect(planMayExplain(balance('Free'), { ...grouped, endpoint: '/edit-images-v2' })).toBe(false);
 });

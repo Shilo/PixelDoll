@@ -2016,10 +2016,10 @@
 			"pollNote": "제출된 이 작업을 계속 확인해요.",
 			"conceptNote": "업로드한 그림이 캐릭터 프레임보다 먼저 전송돼요. 그 출력은 사용하지 않아요.",
 			"redrawEquipment": "{item} {direction} · 장비 다시 그리기",
-			"redrawEquipmentNote": "{width}×{height}, 프레임 {from}–{to}. 마스크 없는 시트와 일치하는 참조를 보내요. PixelDoll은 보관할 내용을 제한하며 프레임을 바꾸기 전에 항상 물어봐요. PixelDoll에는 Tier 1이 필요해요. 달러로 청구되면 최소 {minimum}이며 실제 청구액은 더 높을 수 있어요.",
+			"redrawEquipmentNote": "{width}×{height}, 프레임 {from}–{to}. 마스크 없는 시트와 일치하는 참조를 보내요. PixelDoll은 보관할 내용을 제한하며 프레임을 바꾸기 전에 항상 물어봐요. 달러로 청구되면 최소 {minimum}이며 실제 청구액은 더 높을 수 있어요.",
 			"gridRepairNote": "{width}×{height}, 프레임 {from}–{to}. 같은 방향의 보호된 참조 하나를 사용해요. 몸체는 바뀌지 않아요. 시각적으로 막히는 문제가 있는 완료된 복구는 검토를 위해 보관돼요.",
 			"itemSheet": "{item}: {directions}, 시트 1장",
-			"itemSheetNote": "{width}×{height}: 뷰마다 한 줄로, 먼저 서 있는 디자인, 그다음 동작 프레임 {frames}개를 각각 {cellWidth}×{cellHeight} px로 잘라 넣어요. 몸체는 그대로예요. PixelDoll은 저장하기 전에 물어보고, 검사를 통과한 뷰만 보관하며 나머지는 목록으로 보여 줘요. PixelDoll에는 Tier 1이 필요해요. 한 번만 시도하며, 유료 재시도는 직접 요청해야 해요."
+			"itemSheetNote": "{width}×{height}: 뷰마다 한 줄로, 먼저 서 있는 디자인, 그다음 동작 프레임 {frames}개를 각각 {cellWidth}×{cellHeight} px로 잘라 넣어요. 몸체는 그대로예요. PixelDoll은 저장하기 전에 물어보고, 검사를 통과한 뷰만 보관하며 나머지는 목록으로 보여 줘요. 한 번만 시도하며, 유료 재시도는 직접 요청해야 해요."
 		},
 		"copyEndpointTitle": "엔드포인트 복사",
 		"manualCopyLabel": "직접 복사할 엔드포인트",

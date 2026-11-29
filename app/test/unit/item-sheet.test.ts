@@ -329,11 +329,12 @@ test('the offer, API peek and minimum tier show the one edit-images-v2 sheet tha
 	expect(offer.gens).toBe(layout.gens);
 	const calls = movePlan(c.ctx.rec, offer.specs[0]).filter((x) => x.method === 'POST');
 	expect(calls.map((x) => [x.path, x.generations])).toEqual([['/edit-images-v2', layout.gens]]);
-	expect(moveMinimumTier(c.m, offer.specs[0])).toBe(1);
+	expect(moveMinimumTier(c.m, offer.specs[0])).toBe(0);
 	// Without the loaded frames the sheet cannot be measured, so the offer is the anchored route that would run.
 	const [anchored] = missingItemMoves(c.m, 'jeans', 'sheet', 7);
 	expect(anchored).toMatchObject({ itemMethod: 'anchor' });
 	expect(itemMoveOffer(c.m, [anchored]).gens).toBe(60);
+	expect(moveMinimumTier(c.m, anchored)).toBe(1);
 	expect(plan.filter((x) => x.ref).map((x) => x.key)).toEqual([
 		'default/south/0',
 		'default/east/0',
@@ -500,6 +501,7 @@ test('salvage keeps passing views, offers failed but usable views unselected and
 		);
 	const review = await sheetItemMove(c.ctx, c.item, 'walk', DIRS, 7, spec.itemSheet!);
 	expect(ledger.billed).toBe(1);
+	expect(vi.mocked(queue.enqueue).mock.calls[0][1]?.minimumTier ?? 0).toBe(0);
 	expect(saveItem).not.toHaveBeenCalled(); // reviewed before saving
 	expect(review.skipped).toEqual(['east']);
 	expect(review.failed).toEqual(['north']);

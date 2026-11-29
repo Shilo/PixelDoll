@@ -2016,10 +2016,10 @@
 			"pollNote": "继续检查此已提交的任务。",
 			"conceptNote": "上传的图片排在最前，位于角色帧之前。其输出不会被使用。",
 			"redrawEquipment": "{item} {direction} · 重绘装备",
-			"redrawEquipmentNote": "{width}×{height}，帧 {from}–{to}。发送未加蒙版的图集和匹配的参考。PixelDoll 会限制保留的内容，并在替换你的帧之前始终询问。PixelDoll 需要 Tier 1。如果以美元计费，最低为 {minimum}；实际费用可能更高。",
+			"redrawEquipmentNote": "{width}×{height}，帧 {from}–{to}。发送未加蒙版的图集和匹配的参考。PixelDoll 会限制保留的内容，并在替换你的帧之前始终询问。如果以美元计费，最低为 {minimum}；实际费用可能更高。",
 			"gridRepairNote": "{width}×{height}，帧 {from}–{to}。仅使用一个受保护的匹配朝向参考。身体保持不变。带有阻塞性视觉问题的完整修复会保留供你检查。",
 			"itemSheet": "{item}：{directions}，一张图集",
-			"itemSheetNote": "{width}×{height}：每个视图一行，先放站立设计，再放 {frames} 帧动作，每帧裁剪为 {cellWidth}×{cellHeight} px。身体保持不变。PixelDoll 会在保存前询问，只保留通过检查的视图，并列出其他视图。PixelDoll 需要 Tier 1。只尝试一次；任何付费重试都需要你操作。"
+			"itemSheetNote": "{width}×{height}：每个视图一行，先放站立设计，再放 {frames} 帧动作，每帧裁剪为 {cellWidth}×{cellHeight} px。身体保持不变。PixelDoll 会在保存前询问，只保留通过检查的视图，并列出其他视图。只尝试一次；任何付费重试都需要你操作。"
 		},
 		"copyEndpointTitle": "复制端点",
 		"manualCopyLabel": "用于手动复制的端点",

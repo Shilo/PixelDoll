@@ -42,7 +42,7 @@ const trialCosts = {
 			"label": "Generate a managed Pro State",
 			"scope": "Pro · Standing frame · text only, up to 1,000 characters · exact 64 px parent with eight remote views · South kept",
 			"estimate": "10 gens",
-			"basis": "One managed request for the whole parent. An older 48 px Trial request produced eight views and the balance fell by 10 gens. Current 64 px Trial charging remains unverified. If the parent cannot be verified, the local Pro route for this example requires Tier 1 and a fresh quote. Joint fitting has its own quote."
+			"basis": "One managed request for the whole parent. An older 48 px Trial request produced eight views and the balance fell by 10 gens. Current 64 px Trial charging remains unverified. If the parent cannot be verified, the local Pro route is eligible on Trial and uses its own quote. Joint fitting has its own quote."
 		}
 	},
 	"budget": [

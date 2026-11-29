@@ -2078,10 +2078,10 @@
 			"pollNote": "Fragt den Status dieses gesendeten Auftrags weiter ab.",
 			"conceptNote": "Die hochgeladene Vorlage kommt zuerst, vor den Frames der Figur. Ihre Ausgabe wird nicht verwendet.",
 			"redrawEquipment": "{item} {direction} · Ausrüstung neu zeichnen",
-			"redrawEquipmentNote": "{width}×{height}, Frames {from}–{to}. Sendet ein ungemaskertes Sheet mit einer passenden Referenz. PixelDoll begrenzt, was übernommen wird, und fragt immer, bevor deine Frames ersetzt werden. PixelDoll benötigt Tier 1. Bei Abrechnung in Dollar beträgt das Minimum {minimum}; die tatsächliche Belastung kann höher sein.",
+			"redrawEquipmentNote": "{width}×{height}, Frames {from}–{to}. Sendet ein ungemaskertes Sheet mit einer passenden Referenz. PixelDoll begrenzt, was übernommen wird, und fragt immer, bevor deine Frames ersetzt werden. Bei Abrechnung in Dollar beträgt das Minimum {minimum}; die tatsächliche Belastung kann höher sein.",
 			"gridRepairNote": "{width}×{height}, Frames {from}–{to}. Nutzt eine geschützte Referenz derselben Blickrichtung. Der Grundkörper bleibt unverändert. Vollständige Reparaturen mit blockierenden visuellen Problemen werden dir zur Prüfung vorgelegt.",
 			"itemSheet": "{item}: {directions}, ein Sheet",
-			"itemSheetNote": "{width}×{height}: eine Zeile pro Ansicht, zuerst das Design im Stand, dann {frames} Frames der Animation, jeweils auf {cellWidth}×{cellHeight} px zugeschnitten. Der Körper bleibt unverändert. PixelDoll fragt vor dem Speichern, übernimmt nur Ansichten, die die Prüfungen bestehen, und listet die anderen auf. PixelDoll benötigt Tier 1. Ein Versuch; jede bezahlte Wiederholung braucht deine Bestätigung."
+			"itemSheetNote": "{width}×{height}: eine Zeile pro Ansicht, zuerst das Design im Stand, dann {frames} Frames der Animation, jeweils auf {cellWidth}×{cellHeight} px zugeschnitten. Der Körper bleibt unverändert. PixelDoll fragt vor dem Speichern, übernimmt nur Ansichten, die die Prüfungen bestehen, und listet die anderen auf. Ein Versuch; jede bezahlte Wiederholung braucht deine Bestätigung."
 		},
 		"copyEndpointTitle": "Endpunkt kopieren",
 		"manualCopyLabel": "Endpunkt zum manuellen Kopieren",

@@ -3088,7 +3088,8 @@ async function gridItemClip(
 		n = cells.length;
 	// Reattaching a finished grid needs no plan check: nothing is sent.
 	const req = prepared?.request ?? (await gridRepairRequest(ctx, item, anim, dir, seed, cells)),
-		blocked = savedOnly ? null : queue.planBlocks(req, 1);
+		minimumTier = prepared?.tier ?? 1,
+		blocked = savedOnly ? null : queue.planBlocks(req, minimumTier);
 	if (blocked) return { blocked };
 	const w = rig.cell.w + 2 * pad,
 		h = rig.cell.h + 2 * pad;
@@ -3100,7 +3101,7 @@ async function gridItemClip(
 			...(title ? { title: title(anim, dir) } : {}),
 			tag: 'studio-move',
 			activityScope,
-			minimumTier: prepared?.tier ?? 1
+			minimumTier
 		},
 		savedOnly
 	);
@@ -3498,7 +3499,7 @@ export async function sheetItemMove(
 ): Promise<RepairReview> {
 	const { req, sent, plan } = await itemSheetRequest(ctx, item, anim, dirs, seed, cell);
 	if (!options.savedOnly) {
-		const blocked = queue.planBlocks(req, 1);
+		const blocked = queue.planBlocks(req);
 		if (blocked) throw localizedPlanRestriction(blocked) ?? new Error(blocked);
 	}
 	const rec = await submitOrSaved(
@@ -3507,8 +3508,7 @@ export async function sheetItemMove(
 			label: `sheet ${item.name} · ${anim} ${dirs.join(', ')}`,
 			...(options.title ? { title: options.title } : {}),
 			tag: 'studio-move',
-			activityScope: options.activityScope,
-			minimumTier: 1
+			activityScope: options.activityScope
 		},
 		options.savedOnly
 	);

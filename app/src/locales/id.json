@@ -2016,10 +2016,10 @@
 			"pollNote": "Melanjutkan pemeriksaan pekerjaan yang sudah dikirim ini.",
 			"conceptNote": "Gambar yang diunggah dikirim lebih dulu, sebelum frame karakter. Hasilnya tidak dipakai.",
 			"redrawEquipment": "{item} {direction} · gambar ulang perlengkapan",
-			"redrawEquipmentNote": "{width}×{height}, frame {from}–{to}. Mengirim sheet tanpa masker dengan referensi yang cocok. PixelDoll membatasi apa yang disimpan dan selalu bertanya sebelum mengganti frame Anda. PixelDoll memerlukan Tier 1. Jika ditagih dalam dolar, minimumnya {minimum}; biaya sebenarnya bisa lebih tinggi.",
+			"redrawEquipmentNote": "{width}×{height}, frame {from}–{to}. Mengirim sheet tanpa masker dengan referensi yang cocok. PixelDoll membatasi apa yang disimpan dan selalu bertanya sebelum mengganti frame Anda. Jika ditagih dalam dolar, minimumnya {minimum}; biaya sebenarnya bisa lebih tinggi.",
 			"gridRepairNote": "{width}×{height}, frame {from}–{to}. Memakai satu referensi searah yang dilindungi. Tubuh tetap sama. Perbaikan lengkap dengan masalah visual yang menghalangi disimpan untuk Anda tinjau.",
 			"itemSheet": "{item}: {directions}, satu sheet",
-			"itemSheetNote": "{width}×{height}: satu baris per tampilan, desain berdirinya lebih dulu, lalu {frames} frame animasi, masing-masing dipotong menjadi {cellWidth}×{cellHeight} px. Tubuh tidak berubah. PixelDoll bertanya sebelum menyimpan, hanya menyimpan tampilan yang lolos pemeriksaan, dan mencantumkan yang lain. PixelDoll memerlukan Tier 1. Satu percobaan; setiap percobaan ulang berbayar memerlukan tindakan Anda."
+			"itemSheetNote": "{width}×{height}: satu baris per tampilan, desain berdirinya lebih dulu, lalu {frames} frame animasi, masing-masing dipotong menjadi {cellWidth}×{cellHeight} px. Tubuh tidak berubah. PixelDoll bertanya sebelum menyimpan, hanya menyimpan tampilan yang lolos pemeriksaan, dan mencantumkan yang lain. Satu percobaan; setiap percobaan ulang berbayar memerlukan tindakan Anda."
 		},
 		"copyEndpointTitle": "Salin endpoint",
 		"manualCopyLabel": "Endpoint untuk salin manual",

@@ -2078,10 +2078,10 @@
 			"pollNote": "Sigue comprobando esta tarea enviada.",
 			"conceptNote": "La ilustración subida va primero, antes de los fotogramas del personaje. Su resultado no se usa.",
 			"redrawEquipment": "{item} {direction} · redibujar equipamiento",
-			"redrawEquipmentNote": "{width}×{height}, fotogramas {from}–{to}. Envía una hoja sin máscara con una referencia correspondiente. PixelDoll limita lo que conserva y siempre pregunta antes de reemplazar tus fotogramas. PixelDoll requiere Tier 1. Si se factura en dólares, el mínimo es {minimum}; el cargo real puede ser mayor.",
+			"redrawEquipmentNote": "{width}×{height}, fotogramas {from}–{to}. Envía una hoja sin máscara con una referencia correspondiente. PixelDoll limita lo que conserva y siempre pregunta antes de reemplazar tus fotogramas. Si se factura en dólares, el mínimo es {minimum}; el cargo real puede ser mayor.",
 			"gridRepairNote": "{width}×{height}, fotogramas {from}–{to}. Usa una referencia protegida de la dirección correspondiente. El cuerpo no cambia. Las reparaciones completas con problemas visuales bloqueantes se retienen para tu revisión.",
 			"itemSheet": "{item}: {directions}, una hoja",
-			"itemSheetNote": "{width}×{height}: una fila por vista, primero su diseño de pie y luego {frames} fotogramas de la animación, cada uno recortado a {cellWidth}×{cellHeight} px. El cuerpo no cambia. PixelDoll pregunta antes de guardar, conserva solo las vistas que pasan sus controles y enumera las demás. PixelDoll requiere Tier 1. Un intento; cualquier reintento de pago necesita tu acción."
+			"itemSheetNote": "{width}×{height}: una fila por vista, primero su diseño de pie y luego {frames} fotogramas de la animación, cada uno recortado a {cellWidth}×{cellHeight} px. El cuerpo no cambia. PixelDoll pregunta antes de guardar, conserva solo las vistas que pasan sus controles y enumera las demás. Un intento; cualquier reintento de pago necesita tu acción."
 		},
 		"copyEndpointTitle": "Copiar endpoint",
 		"manualCopyLabel": "Endpoint para copiar manualmente",

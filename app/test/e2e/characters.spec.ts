@@ -65,11 +65,12 @@ test('Edit appearance makes reviewed character and equipment copies from saved p
 				json: {
 					subscription: {
 						type: 'generations',
-						status: 'active',
-						generations: 500,
-						total: 500,
-						tier: 1
-					}
+						status: 'trial',
+						plan: 'Free trial',
+						generations: 40,
+						total: 40
+					},
+					credits: { usd: 0 }
 				}
 			});
 		if (path.endsWith('/enhance-animation-v3-prompt') && route.request().method() === 'POST') {

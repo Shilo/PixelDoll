@@ -2085,10 +2085,10 @@
 			"pollNote": "Continua consultando o status desta tarefa já enviada.",
 			"conceptNote": "A arte enviada vem primeiro, antes dos quadros do personagem. O resultado dela não é usado.",
 			"redrawEquipment": "{item} {direction} · redesenhar equipamento",
-			"redrawEquipmentNote": "{width}×{height}, quadros {from}–{to}. Envia uma folha sem máscara com uma referência correspondente. O PixelDoll limita o que mantém e sempre pergunta antes de substituir seus quadros. O PixelDoll exige o Tier 1. Se cobrado em dólares, o mínimo é {minimum}; o valor real pode ser maior.",
+			"redrawEquipmentNote": "{width}×{height}, quadros {from}–{to}. Envia uma folha sem máscara com uma referência correspondente. O PixelDoll limita o que mantém e sempre pergunta antes de substituir seus quadros. Se cobrado em dólares, o mínimo é {minimum}; o valor real pode ser maior.",
 			"gridRepairNote": "{width}×{height}, quadros {from}–{to}. Usa uma referência protegida da mesma direção. O corpo não muda. Reparos completos com problemas visuais bloqueantes ficam retidos para sua revisão.",
 			"itemSheet": "{item}: {directions}, uma folha",
-			"itemSheetNote": "{width}×{height}: uma linha por vista, primeiro o design em pé e depois {frames} quadros da animação, cada um recortado em {cellWidth}×{cellHeight} px. O corpo não muda. O PixelDoll pergunta antes de salvar, mantém só as vistas que passam nas verificações e lista as outras. O PixelDoll exige o Tier 1. Uma tentativa; qualquer nova tentativa paga precisa da sua ação."
+			"itemSheetNote": "{width}×{height}: uma linha por vista, primeiro o design em pé e depois {frames} quadros da animação, cada um recortado em {cellWidth}×{cellHeight} px. O corpo não muda. O PixelDoll pergunta antes de salvar, mantém só as vistas que passam nas verificações e lista as outras. Uma tentativa; qualquer nova tentativa paga precisa da sua ação."
 		},
 		"copyEndpointTitle": "Copiar endpoint",
 		"manualCopyLabel": "Endpoint para copiar manualmente",

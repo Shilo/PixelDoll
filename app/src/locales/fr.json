@@ -2078,10 +2078,10 @@
 			"pollNote": "Continue de vérifier cette tâche envoyée.",
 			"conceptNote": "L’illustration importée passe en premier, avant les images du personnage. Son résultat n’est pas utilisé.",
 			"redrawEquipment": "{item} {direction} · redessiner l’équipement",
-			"redrawEquipmentNote": "{width}×{height}, images {from}–{to}. Envoie une feuille sans masque avec une référence correspondante. PixelDoll limite ce qu’il conserve et demande toujours avant de remplacer vos images. PixelDoll nécessite le Tier 1. Si la facturation est en dollars, le minimum est de {minimum} ; le montant réel peut être plus élevé.",
+			"redrawEquipmentNote": "{width}×{height}, images {from}–{to}. Envoie une feuille sans masque avec une référence correspondante. PixelDoll limite ce qu’il conserve et demande toujours avant de remplacer vos images. Si la facturation est en dollars, le minimum est de {minimum} ; le montant réel peut être plus élevé.",
 			"gridRepairNote": "{width}×{height}, images {from}–{to}. Utilise une référence protégée de la direction correspondante. Le corps reste inchangé. Les réparations complètes comportant des problèmes visuels bloquants sont gardées pour votre vérification.",
 			"itemSheet": "{item} : {directions}, une feuille",
-			"itemSheetNote": "{width}×{height} : une ligne par vue, d’abord son design debout, puis {frames} images de l’animation, chacune découpée à {cellWidth}×{cellHeight} px. Le corps reste inchangé. PixelDoll demande avant d’enregistrer, ne conserve que les vues qui passent leurs contrôles et liste les autres. PixelDoll nécessite le Tier 1. Une seule tentative ; toute nouvelle tentative payante nécessite votre action."
+			"itemSheetNote": "{width}×{height} : une ligne par vue, d’abord son design debout, puis {frames} images de l’animation, chacune découpée à {cellWidth}×{cellHeight} px. Le corps reste inchangé. PixelDoll demande avant d’enregistrer, ne conserve que les vues qui passent leurs contrôles et liste les autres. Une seule tentative ; toute nouvelle tentative payante nécessite votre action."
 		},
 		"copyEndpointTitle": "Copier le point d’accès",
 		"manualCopyLabel": "Point d’accès à copier manuellement",

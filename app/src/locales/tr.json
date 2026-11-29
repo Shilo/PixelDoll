@@ -2078,10 +2078,10 @@
 			"pollNote": "Gönderilmiş bu işin durumunu kontrol etmeye devam eder.",
 			"conceptNote": "Yüklenen görsel karakter karelerinden önce gönderilir. Çıktısı kullanılmaz.",
 			"redrawEquipment": "{item} {direction} · ekipmanı yeniden çiz",
-			"redrawEquipmentNote": "{width}×{height}, kareler {from}–{to}. Maskesiz bir sayfa ve eşleşen bir referans gönderir. PixelDoll neyi tutacağını sınırlar ve karelerinizi değiştirmeden önce her zaman sorar. PixelDoll için Tier 1 gerekir. Dolar olarak faturalanırsa minimum {minimum} olur; gerçek ücret daha yüksek olabilir.",
+			"redrawEquipmentNote": "{width}×{height}, kareler {from}–{to}. Maskesiz bir sayfa ve eşleşen bir referans gönderir. PixelDoll neyi tutacağını sınırlar ve karelerinizi değiştirmeden önce her zaman sorar. Dolar olarak faturalanırsa minimum {minimum} olur; gerçek ücret daha yüksek olabilir.",
 			"gridRepairNote": "{width}×{height}, kareler {from}–{to}. Aynı yönden korumalı bir referans kullanır. Gövde değişmez. Görsel olarak engelleyici sorunları olan tamamlanmış onarımlar incelenmeniz için tutulur.",
 			"itemSheet": "{item}: {directions}, tek sayfa",
-			"itemSheetNote": "{width}×{height}: her görünüm için bir satır; önce ayakta duran tasarım, ardından her biri {cellWidth}×{cellHeight} px olarak kesilmiş {frames} animasyon karesi. Gövde değişmez. PixelDoll kaydetmeden önce sorar, yalnızca denetimlerden geçen görünümleri tutar ve diğerlerini listeler. PixelDoll için Tier 1 gerekir. Tek deneme; ücretli her yeniden deneme sizin işleminizi gerektirir."
+			"itemSheetNote": "{width}×{height}: her görünüm için bir satır; önce ayakta duran tasarım, ardından her biri {cellWidth}×{cellHeight} px olarak kesilmiş {frames} animasyon karesi. Gövde değişmez. PixelDoll kaydetmeden önce sorar, yalnızca denetimlerden geçen görünümleri tutar ve diğerlerini listeler. Tek deneme; ücretli her yeniden deneme sizin işleminizi gerektirir."
 		},
 		"copyEndpointTitle": "Uç noktayı kopyala",
 		"manualCopyLabel": "Elle kopyalamak için uç nokta",

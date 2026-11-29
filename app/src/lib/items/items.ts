@@ -73,6 +73,7 @@ import {
 	INPAINT_TIER_ONE_SIDE,
 	inpaintTier,
 	localizedPlanRestriction,
+	requestTier,
 	workflowTier
 } from '../pixellab/plans.ts';
 import { clipOf, summaryOf } from './qa-summary.ts';
@@ -286,6 +287,10 @@ export function repairGridLayout(
 	return layout;
 }
 
+/** Plan requirement shared by the reviewed item sheet and Redraw. */
+export const itemImageEditTier = () =>
+	requestTier({ method: 'POST', endpoint: '/edit-images-v2', params: null });
+
 export function repairGridPlan(
 	cell: { w: number; h: number },
 	frames: number,
@@ -309,7 +314,7 @@ export function repairGridPlan(
 				w: side,
 				h: side,
 				gens: side <= 256 ? 10 : side <= 341 ? 15 : 25,
-				tier: 1
+				tier: itemImageEditTier()
 			}
 		];
 	}
@@ -1037,9 +1042,6 @@ export function itemSheetLayout(cell: { w: number; h: number }, views: number, f
 		return undefined;
 	return { cols, rows: views, w, h, gens: meanSideGens(w, h, SHEET_TOP_15) };
 }
-/** The plan tier the sheet's one edit-images-v2 request needs. */
-export const itemSheetTier = () =>
-	workflowTier([{ method: 'POST', endpoint: '/edit-images-v2', params: {} }]);
 /** The sheet's layout when it fits one canvas and its completed prompt (whose action text repeats once per row) fits the
  *  description limit; undefined otherwise, so the item is drawn another way. */
 export function itemSheetFits(

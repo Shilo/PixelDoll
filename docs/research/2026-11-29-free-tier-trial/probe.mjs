@@ -88,7 +88,7 @@ assert.equal(nativeRequest.path, "/animate-with-text-v3");
 assert.equal(tierOf(nativeRequest.path, nativeRequest.body), 0);
 assert.equal(tierOf(pixen.endpoint), 0);
 assert.equal(tierOf(managed.endpoint), 0);
-assert.equal(tierOf("/edit-images-v2"), 1);
+assert.equal(tierOf("/edit-images-v2"), 0);
 assert.equal(
   tierOf("/inpaint-v3", {
     inpainting_image: { size: { width: repair.w, height: repair.h } },
@@ -184,7 +184,7 @@ const quotes = {
       "Pro · Standing frame · text only, up to 1,000 characters · exact 64 px parent with eight remote views · South kept",
     estimate: `${managedGens} gens`,
     basis:
-      "One managed request for the whole parent. An older 48 px Trial request produced eight views and the balance fell by 10 gens. Current 64 px Trial charging remains unverified. If the parent cannot be verified, the local Pro route for this example requires Tier 1 and a fresh quote. Joint fitting has its own quote.",
+      "One managed request for the whole parent. An older 48 px Trial request produced eight views and the balance fell by 10 gens. Current 64 px Trial charging remains unverified. If the parent cannot be verified, the local Pro route is eligible on Trial and uses its own quote. Joint fitting has its own quote.",
   },
 };
 
