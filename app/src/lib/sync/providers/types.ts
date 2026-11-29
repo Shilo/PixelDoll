@@ -1,7 +1,7 @@
 // The only thing the sync engine knows about a cloud: a flat, path-addressed folder it owns. Paths are relative to the
 // app's root folder ("PixelDoll/" on Google Drive, the app folder on Dropbox), use only lowercase hex, digits, dots,
 // dashes and slashes, and are never renamed or appended to. Every file is either immutable (named by its content) or
-// written by exactly one device, so no method needs compare-and-swap.
+// written by exactly one device. Providers may group writes into one atomic update.
 
 export interface Entry {
 	/** Relative path, e.g. "devices/abc.json". */
@@ -11,8 +11,18 @@ export interface Entry {
 	etag: string;
 }
 
+export interface FileChange {
+	path: string;
+	/** Null deletes a file. */
+	bytes: Uint8Array | null;
+}
+
 export interface Provider {
 	readonly kind: ProviderKind;
+	/** Refresh the immutable read snapshot before an engine operation. */
+	refresh?(): Promise<void>;
+	/** Publish all changes together, against the snapshot read by the engine. On failure none are confirmed. */
+	commitBatch?(changes: readonly FileChange[]): Promise<void>;
 	/** Files directly inside folder `prefix` ("" for the root, otherwise ending in "/"), every page. A missing folder is
 	 *  empty, not an error. Subfolders are not listed. */
 	list(prefix: string): Promise<Entry[]>;
@@ -26,7 +36,7 @@ export interface Provider {
 	destroy(): Promise<void>;
 }
 
-export type ProviderKind = 'google' | 'dropbox' | 'sim';
+export type ProviderKind = 'google' | 'dropbox' | 'github' | 'sim';
 
 /** What went wrong, as the user can act on it. Every adapter maps its provider's errors onto these codes. */
 export type SyncErrorCode =

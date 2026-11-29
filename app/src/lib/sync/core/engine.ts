@@ -1,5 +1,6 @@
 // The sync engine: immutable, content-addressed files in the user's cloud folder plus one small "heads" file per device
-// that only that device writes, so no provider compare-and-swap is ever needed and a lagging listing only delays a sync.
+// that only that device writes. A lagging listing only delays a sync. Providers with atomic writes publish the files
+// and heads together.
 // Port of the research proof of concept (docs/research/2026-11-22-storage-sync/poc/engine.ts), with its state kept in
 // IndexedDB, item-level merging, ZIP packs and pixel-hash verification. Remote layout:
 //
@@ -15,7 +16,12 @@ import { sha256, stableStringify } from '../../image/hash.ts';
 import { unzip, zip } from '../../store/zip.ts';
 import { merge3, type Conflict, type MergePolicy } from './merge.ts';
 import type { SyncStore } from './store.ts';
-import { SyncError, type Provider, type SyncErrorCode } from '../providers/types.ts';
+import {
+	SyncError,
+	type FileChange,
+	type Provider,
+	type SyncErrorCode
+} from '../providers/types.ts';
 
 export const FORMAT = 'pixeldoll-sync/1';
 const MARKER = 'pixeldoll-sync.json';
@@ -92,7 +98,7 @@ interface State {
 	/** Revisions made here and not yet uploaded. */
 	pending: string[];
 	/** Heads files read, by path. */
-	devices: Record<string, { etag: string; heads: Record<string, string> }>;
+	devices: Record<string, { etag?: string; heads: Record<string, string> }>;
 	/** Remote packs this device knows, with the artwork each holds. */
 	packs: Record<string, string[]>;
 	/** Item objects known to be uploaded. */
@@ -104,10 +110,15 @@ interface State {
 }
 
 export interface EngineOptions {
-	/** False for a one-off import: read a folder into the library, write nothing to it. */
+	/** False for read-only sync or import: read a folder into the library, write nothing to it. */
 	writes?: boolean;
 	/** Stable destination identity. Each destination has its own device and revision history. */
 	account?: string;
+}
+
+interface UploadBatch {
+	files: FileChange[];
+	revisions: Rev[];
 }
 
 const enc = new TextEncoder(),
@@ -177,10 +188,18 @@ export class Engine {
 			this.state = await this.load();
 			this.remoteObjects = new Set(this.state.objects);
 			if (this.state.missing) return (this.status = 'missing');
-			await this.checkFormat();
+			await this.remote.refresh?.();
+			const needsMarker = await this.checkFormat();
+			if (needsMarker && !this.remote.commitBatch) {
+				await this.remote.put(MARKER, this.formatMarker());
+				this.formatChecked = true;
+			}
 			const heads = await this.pull();
 			await this.reconcile(heads);
-			if (this.writes) await this.push();
+			if (this.writes) {
+				if (this.remote.commitBatch) await this.pushAtomic(needsMarker);
+				else await this.push();
+			}
 			const conflicted = Object.values(this.state.records).some((m) => m.conflicts.length);
 			this.status = conflicted ? 'conflict' : 'synced';
 		} catch (error) {
@@ -239,6 +258,7 @@ export class Engine {
 	/** Earlier revisions of a character, newest first (the cloud listing plus what this device made). */
 	async history(record: string): Promise<Version[]> {
 		this.state = await this.load();
+		await this.remote.refresh?.();
 		const graph = await this.graph(record, true);
 		const current = this.state.records[record]?.base;
 		const out = new Map<string, Version>();
@@ -315,8 +335,12 @@ export class Engine {
 		return !!this.state.devices[`devices/${this.state.device}.json`];
 	}
 
+	private formatMarker() {
+		return enc.encode(JSON.stringify({ format: FORMAT }));
+	}
+
 	private async checkFormat() {
-		if (this.formatChecked) return;
+		if (this.formatChecked && !this.remote.refresh) return false;
 		const marker = await this.remote.get(MARKER);
 		if (marker) {
 			let format: unknown;
@@ -330,9 +354,10 @@ export class Engine {
 		} else if (this.writes) {
 			// This device wrote to this account before and the whole folder is gone (trashed or wiped): ask first.
 			if (this.pushedHere()) throw folderGone();
-			await this.remote.put(MARKER, enc.encode(JSON.stringify({ format: FORMAT })));
+			return true;
 		}
 		this.formatChecked = true;
+		return false;
 	}
 
 	// ---- pull: read changed heads files, then the head revisions this device lacks ----
@@ -422,7 +447,14 @@ export class Engine {
 				: undefined;
 		const node = await this.node(record, id);
 		if (!node || !('path' in node)) return undefined;
-		const bytes = await this.remote.get(node.path as string);
+		const read = await this.readRevision(record, id, node.path as string);
+		if (!read) return undefined;
+		await this.cacheRevision({ ...read.file, up: true });
+		return read.full;
+	}
+
+	private async readRevision(record: string, id: string, path: string) {
+		const bytes = await this.remote.get(path);
 		if (!bytes) return undefined;
 		let rev: Rev, body: unknown;
 		try {
@@ -433,7 +465,7 @@ export class Engine {
 			return undefined; // corrupt or incomplete: missing until it can be read
 		}
 		const full = { ...rev, body };
-		if (rev.record !== record || (await revId(full)) !== id) return undefined;
+		if (rev.record !== record || rev.id !== id || (await revId(full)) !== id) return undefined;
 		if (!rev.deleted) {
 			const validity = this.library.check(body);
 			if (validity === 'newer')
@@ -441,8 +473,7 @@ export class Engine {
 			if (validity === 'invalid')
 				throw new SyncError('failed', 'A character in the cloud has an invalid record.');
 		}
-		await this.cacheRevision({ ...rev, up: true });
-		return full;
+		return { file: rev, full };
 	}
 
 	// ---- items as their own content-addressed objects: a small edit uploads only the item it changed ----
@@ -703,7 +734,44 @@ export class Engine {
 
 	// ---- push: artwork first, then items, then revisions, then this device's heads file ----
 
-	private async push() {
+	private async pushAtomic(needsMarker: boolean) {
+		const batch: UploadBatch = { files: [], revisions: [] };
+		if (needsMarker) batch.files.push({ path: MARKER, bytes: this.formatMarker() });
+
+		// Reconciliation may already have updated the local library. Keep that local baseline
+		// and pending queue across reloads, with the remote bookkeeping from before the push.
+		const before = this.state;
+		const remoteObjects = new Set(this.remoteObjects);
+		this.state = structuredClone(before);
+		try {
+			await this.push(batch);
+			if (batch.files.length) {
+				await this.store.put('kv', this.stateKey, { ...before, objects: [...remoteObjects] });
+				await this.remote.commitBatch!(batch.files);
+			}
+		} catch (error) {
+			this.state = before;
+			this.remoteObjects = remoteObjects;
+			throw error;
+		}
+		for (const rev of batch.revisions) await this.cacheRevision({ ...rev, up: true });
+	}
+
+	private async put(path: string, bytes: Uint8Array, batch?: UploadBatch) {
+		if (batch) {
+			batch.files.push({ path, bytes });
+			return;
+		}
+		return this.remote.put(path, bytes);
+	}
+
+	private async pushedRevision(rev: Rev, batch?: UploadBatch) {
+		if (batch) batch.revisions.push(rev);
+		else await this.cacheRevision({ ...rev, up: true });
+		this.state.pending = this.state.pending.filter((id) => id !== rev.id);
+	}
+
+	private async push(batch?: UploadBatch) {
 		const state = this.state;
 		const pending: Rev[] = [];
 		for (const id of state.pending) {
@@ -711,7 +779,7 @@ export class Engine {
 			if (rev) pending.push(rev);
 		}
 		if (pending.length) {
-			await this.loadPacks(state.verifying);
+			await this.loadPacks(!!batch || state.verifying);
 			const remote = new Set(Object.values(state.packs).flat());
 			const required = new Set<string>();
 			const need = new Set<string>();
@@ -724,17 +792,22 @@ export class Engine {
 			for (const hash of required) need.add(hash);
 			await this.uploadArt(
 				[...need].filter((hash) => !remote.has(hash)),
-				required
+				required,
+				batch
 			);
-			if (state.verifying)
+			if (batch || state.verifying)
 				for (const entry of await this.remote.list('objects/')) {
 					const match = /^objects\/([0-9a-f]{64})\.json\.gz$/.exec(entry.path);
 					if (match) this.remoteObjects.add(match[1]);
 				}
 			for (const rev of pending) {
-				if (state.verifying && (await this.graph(rev.record)).has(rev.id)) {
-					await this.cacheRevision({ ...rev, up: true });
-					state.pending = state.pending.filter((id) => id !== rev.id);
+				const existing = (batch || state.verifying) && (await this.graph(rev.record)).get(rev.id);
+				if (existing) {
+					// A teammate may have independently made the same logical revision, or GitHub may
+					// have accepted our last ref update without a response. Keep the published bytes.
+					if (batch && !(await this.readRevision(rev.record, rev.id, existing.path)))
+						throw new SyncError('failed', 'A revision in the team library is damaged.');
+					await this.pushedRevision(rev, batch);
 					continue;
 				}
 				const items =
@@ -742,18 +815,18 @@ export class Engine {
 				for (const ref of items) {
 					const hash = ref.slice(4);
 					if (this.remoteObjects.has(hash)) continue;
-					await this.remote.put(
+					await this.put(
 						`objects/${hash}.json.gz`,
-						await packJson(await this.store.get('objects', hash))
+						await packJson(await this.store.get('objects', hash)),
+						batch
 					);
 					this.remoteObjects.add(hash);
 				}
 				const name = [rev.depth, rev.id, ...rev.parents].join('.');
 				const { up: _up, ...file } = rev;
-				await this.remote.put(`revs/${rev.record}/${name}.json.gz`, await packJson(file));
-				await this.cacheRevision({ ...rev, up: true });
-				state.pending = state.pending.filter((id) => id !== rev.id);
-				await this.save(); // an interrupted push resumes here
+				await this.put(`revs/${rev.record}/${name}.json.gz`, await packJson(file), batch);
+				await this.pushedRevision(rev, batch);
+				if (!batch) await this.save(); // An interrupted non-atomic push resumes here.
 			}
 		}
 		state.verifying = false;
@@ -762,14 +835,16 @@ export class Engine {
 			if (meta.base) heads[record] = meta.base;
 		const path = `devices/${state.device}.json`;
 		if (stableStringify(state.devices[path]?.heads) === stableStringify(heads)) return;
-		const entry = await this.remote.put(
+		const entry = await this.put(
 			path,
-			enc.encode(JSON.stringify({ format: FORMAT, device: state.device, heads }))
+			enc.encode(JSON.stringify({ format: FORMAT, device: state.device, heads })),
+			batch
 		);
-		state.devices[path] = { etag: entry.etag, heads };
+		// For a batch, the next snapshot supplies the ETag after the heads are published.
+		state.devices[path] = { etag: entry?.etag, heads };
 	}
 
-	private async uploadArt(hashes: string[], required: ReadonlySet<string>) {
+	private async uploadArt(hashes: string[], required: ReadonlySet<string>, upload?: UploadBatch) {
 		let refreshed: Set<string> | undefined;
 		let batch: { name: string; data: Uint8Array }[] = [],
 			size = 0;
@@ -778,10 +853,10 @@ export class Engine {
 			const bytes = await zip(batch);
 			const name = await sha256(bytes);
 			const list = batch.map((entry) => entry.name.slice(0, -4));
-			await this.remote.put(`packs/${name}.zip`, bytes);
-			await this.remote.put(`packs/${name}.json.gz`, await packJson(list));
+			await this.put(`packs/${name}.zip`, bytes, upload);
+			await this.put(`packs/${name}.json.gz`, await packJson(list), upload);
 			this.state.packs[name] = list;
-			await this.save();
+			if (!upload) await this.save();
 			batch = [];
 			size = 0;
 		};

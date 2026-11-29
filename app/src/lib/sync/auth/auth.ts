@@ -4,7 +4,7 @@
 // the caller to store; access tokens stay in memory.
 import { SYNC_CONFIG, redirectUri } from '../config.ts';
 import { browserTransport, type Transport } from '../providers/http.ts';
-import { SyncError, type ProviderKind, type TokenSource } from '../providers/types.ts';
+import { SyncError, type TokenSource } from '../providers/types.ts';
 import { challenge, randomToken } from './pkce.ts';
 
 /** Key-value storage for pending sign-ins (the Lead backs it with IndexedDB "pixeldoll-sync"). */
@@ -14,7 +14,7 @@ export interface AuthKV {
 	take<T>(key: string): Promise<T | undefined>;
 }
 
-export type SignInProvider = Exclude<ProviderKind, 'sim'>;
+export type SignInProvider = 'google' | 'dropbox';
 export type OAuthProvider = SignInProvider | 'github';
 
 export interface Credentials {

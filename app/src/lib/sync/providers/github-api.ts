@@ -1,0 +1,674 @@
+import { base64ToBytes, bytesToBase64 } from '../../image/png.ts';
+import type { ZipEntry } from '../../store/zip.ts';
+import { authorized, browserTransport, expectOk, type Transport } from './http.ts';
+import { SyncError, type TokenSource } from './types.ts';
+
+const API = 'https://api.github.com';
+const WRITE_ATTEMPTS = 4;
+const MAX_RATE_WAIT_MS = 60_000;
+const MAX_EXPORT_FILE_BYTES = 50 * 1024 * 1024;
+
+export interface GitHubRepositoryRef {
+	owner: string;
+	name: string;
+}
+
+export interface GitHubRepository extends GitHubRepositoryRef {
+	id: number;
+	defaultBranch: string;
+	private: boolean;
+	canPush: boolean;
+}
+
+export interface GitHubBranchOption {
+	name: string;
+	sha: string;
+	protected: boolean;
+}
+
+export interface GitHubBranch extends GitHubBranchOption {
+	treeSha: string;
+	etag: string | null;
+}
+
+export type GitHubBranchRead = { kind: 'branch'; branch: GitHubBranch } | { kind: 'not-modified' };
+
+type TreeType = 'blob' | 'tree' | 'commit';
+type TreeMode = '100644' | '100755' | '040000' | '160000' | '120000';
+
+export interface GitHubTreeEntry {
+	path: string;
+	mode: TreeMode;
+	type: TreeType;
+	sha: string;
+	size?: number;
+}
+
+export type GitHubTreeChange = Omit<GitHubTreeEntry, 'sha' | 'size'> &
+	({ sha: string | null } | { content: string });
+
+export interface GitHubPathChange {
+	path: string;
+	/** Null deletes a file. A missing file is already deleted. */
+	bytes: Uint8Array | null;
+}
+
+export type GitHubWriteResult =
+	| { kind: 'unchanged'; head: GitHubBranch }
+	| { kind: 'committed'; sha: string; treeSha: string }
+	| { kind: 'conflict'; path: string; head: GitHubBranch; reviewBranch?: string }
+	| { kind: 'requires-pull-request'; head: GitHubBranch };
+
+export type GitHubExportResult =
+	| GitHubWriteResult
+	| { kind: 'pull-request'; sha: string; branch: string; number: number; url: string };
+
+interface BranchResponse {
+	name: string;
+	protected: boolean;
+	commit: { sha: string; commit: { tree: { sha: string } } };
+}
+
+interface RepositoryResponse {
+	id: number;
+	owner: { login: string };
+	name: string;
+	default_branch: string;
+	private: boolean;
+	permissions?: { push: boolean };
+}
+
+function repository(repo: RepositoryResponse): GitHubRepository {
+	return {
+		id: repo.id,
+		owner: repo.owner.login,
+		name: repo.name,
+		defaultBranch: repo.default_branch,
+		private: repo.private,
+		canPush: repo.permissions?.push === true
+	};
+}
+
+function repoPath(repo: GitHubRepositoryRef) {
+	return '/repos/' + encodeURIComponent(repo.owner) + '/' + encodeURIComponent(repo.name);
+}
+
+function pathParts(path: string): string[] {
+	const parts = path.split('/');
+	if (
+		parts.some(
+			(part) =>
+				!part ||
+				part === '.' ||
+				part === '..' ||
+				part.toLowerCase() === '.git' ||
+				/[\\\u0000-\u001f\u007f]/u.test(part)
+		)
+	)
+		throw new SyncError('failed', 'Invalid GitHub path: ' + path);
+	return parts;
+}
+
+function checkWritePaths(paths: string[]) {
+	const seen = new Set(paths);
+	if (seen.size !== paths.length) throw new SyncError('failed', 'Duplicate GitHub paths.');
+	for (const path of paths) {
+		const [root, ...parts] = pathParts(path);
+		if (root.toLowerCase() === '.github')
+			throw new SyncError('failed', 'PixelDoll cannot write to .github.');
+		let parent = root;
+		for (const part of parts) {
+			if (seen.has(parent))
+				throw new SyncError('failed', 'A GitHub path is both a file and a folder: ' + parent);
+			parent += '/' + part;
+		}
+	}
+}
+
+function sameEntry(a: GitHubTreeEntry | null, b: GitHubTreeEntry | null) {
+	return a?.sha === b?.sha && a?.mode === b?.mode && a?.type === b?.type;
+}
+
+async function blobSha(bytes: Uint8Array) {
+	// Git hashes the object type and byte count along with its contents.
+	const header = new TextEncoder().encode('blob ' + bytes.byteLength + '\0');
+	const object = new Uint8Array(header.length + bytes.byteLength);
+	object.set(header);
+	object.set(bytes, header.length);
+	const hash = await crypto.subtle.digest('SHA-1', object);
+	return [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function remember<T>(cache: Map<string, T>, key: string, value: T) {
+	if (cache.size >= 256) {
+		const oldest = cache.keys().next().value;
+		if (oldest !== undefined) cache.delete(oldest);
+	}
+	cache.set(key, value);
+}
+
+export class GitHubApi {
+	private queue: Promise<unknown> = Promise.resolve();
+	private nextMutationAt = 0;
+	private rateLimitedUntil = 0;
+	private trees = new Map<string, readonly GitHubTreeEntry[]>();
+	private blobs = new Map<string, Promise<string>>();
+
+	constructor(
+		private readonly token: TokenSource,
+		private readonly transport: Transport = browserTransport
+	) {}
+
+	private request(
+		path: string,
+		init: RequestInit = {},
+		/** An ambiguous mutation is surfaced so a reconnect never creates a duplicate branch or PR. */
+		uncertainMessage?: string
+	): Promise<Response> {
+		const url = new URL(path, API);
+		if (url.origin !== API || url.username || url.password)
+			throw new SyncError('failed', 'Unexpected GitHub API URL.');
+		const headers = new Headers(init.headers);
+		headers.set('accept', 'application/vnd.github+json');
+		if (init.body !== undefined) headers.set('content-type', 'application/json');
+		const mutating = init.method !== undefined && init.method !== 'GET';
+		const request = this.queue.then(async () => {
+			if (Date.now() < this.rateLimitedUntil)
+				throw new SyncError('offline', 'GitHub is rate limited.');
+			let networkFailure: { cause: unknown } | undefined;
+			let rateAttempts = 0;
+			return authorized(
+				url.href,
+				{ ...init, headers, cache: 'no-store' },
+				this.token,
+				{
+					sleep: this.transport.sleep,
+					fetch: async (...args) => {
+						if (mutating) {
+							const wait = this.nextMutationAt - Date.now();
+							if (wait > 0) await this.transport.sleep(wait);
+						}
+						try {
+							return await this.transport.fetch(...args);
+						} catch (cause) {
+							if (
+								!uncertainMessage ||
+								(cause instanceof DOMException && cause.name === 'AbortError')
+							)
+								throw cause;
+							// Pass the ambiguous failure through the classifier instead of replaying the write.
+							networkFailure = { cause };
+							return new Response(null, { status: 503 });
+						} finally {
+							if (mutating) this.nextMutationAt = Date.now() + 1000;
+						}
+					}
+				},
+				async (response) => {
+					if (response.status === 403 || response.status === 429) {
+						const retryAfter = response.headers.get('retry-after');
+						const primary = response.headers.get('x-ratelimit-remaining') === '0';
+						// Retry-After may not be exposed by CORS. A secondary limit without it requires a minute.
+						if (
+							response.status === 429 ||
+							retryAfter !== null ||
+							primary ||
+							/secondary rate limit|abuse detection/i.test(await response.text())
+						) {
+							const retryMs = Number(retryAfter) * 1000;
+							const resetMs = Number(response.headers.get('x-ratelimit-reset')) * 1000;
+							const resetWait =
+								primary && resetMs > 0 ? Math.max(0, resetMs - Date.now()) : undefined;
+							const retryWait =
+								retryAfter !== null && Number.isFinite(retryMs) && retryMs >= 0
+									? retryMs
+									: undefined;
+							const wait =
+								Math.max(resetWait ?? retryWait ?? MAX_RATE_WAIT_MS, retryWait ?? 0) *
+								2 ** rateAttempts;
+							rateAttempts++;
+							if (wait > MAX_RATE_WAIT_MS) {
+								this.rateLimitedUntil = Date.now() + wait;
+								return new SyncError('offline', 'GitHub is rate limited.');
+							}
+							await this.transport.sleep(wait);
+							return 'retry';
+						}
+					}
+					if (uncertainMessage && response.status >= 500)
+						return new SyncError(
+							networkFailure ? 'offline' : 'failed',
+							uncertainMessage,
+							networkFailure
+						);
+				}
+			);
+		});
+		this.queue = request.catch(() => undefined);
+		return request;
+	}
+
+	private async json<T>(path: string, what: string, init?: RequestInit, uncertainMessage?: string) {
+		const response = await expectOk(await this.request(path, init, uncertainMessage), what);
+		return (await response.json()) as T;
+	}
+
+	private async *pages<T>(path: string): AsyncGenerator<T> {
+		let next: string | undefined = path;
+		const seen = new Set<string>();
+		while (next) {
+			const url = new URL(next, API).href;
+			if (seen.has(url)) throw new SyncError('failed', 'GitHub returned a repeated page.');
+			seen.add(url);
+			const response = await expectOk(await this.request(url), 'List GitHub results');
+			yield (await response.json()) as T;
+			next = response.headers.get('link')?.match(/<([^>]+)>\s*;\s*rel="next"/)?.[1];
+		}
+	}
+
+	async listRepositories(): Promise<GitHubRepository[]> {
+		const repositories = new Map<number, GitHubRepository>();
+		for await (const { installations } of this.pages<{ installations: { id: number }[] }>(
+			'/user/installations?per_page=100'
+		)) {
+			for (const { id } of installations) {
+				for await (const page of this.pages<{ repositories: RepositoryResponse[] }>(
+					'/user/installations/' + id + '/repositories?per_page=100'
+				)) {
+					for (const repo of page.repositories) {
+						repositories.set(repo.id, repository(repo));
+					}
+				}
+			}
+		}
+		return [...repositories.values()];
+	}
+
+	async getRepository(repo: GitHubRepositoryRef): Promise<GitHubRepository> {
+		const response = await this.request(repoPath(repo));
+		if (response.status === 404) {
+			await response.body?.cancel();
+			throw new SyncError('failed', 'GitHub no longer provides access to the selected repository.');
+		}
+		return repository(await (await expectOk(response, 'Read GitHub repository')).json());
+	}
+
+	async listBranches(repo: GitHubRepositoryRef): Promise<GitHubBranchOption[]> {
+		const branches: GitHubBranchOption[] = [];
+		for await (const page of this.pages<BranchResponse[]>(
+			repoPath(repo) + '/branches?per_page=100'
+		))
+			branches.push(
+				...page.map((branch) => ({
+					name: branch.name,
+					sha: branch.commit.sha,
+					protected: branch.protected
+				}))
+			);
+		return branches;
+	}
+
+	async getBranch(
+		repo: GitHubRepositoryRef,
+		name: string
+	): Promise<{ kind: 'branch'; branch: GitHubBranch }>;
+	async getBranch(
+		repo: GitHubRepositoryRef,
+		name: string,
+		etag: string | null
+	): Promise<GitHubBranchRead>;
+	async getBranch(
+		repo: GitHubRepositoryRef,
+		name: string,
+		etag?: string | null
+	): Promise<GitHubBranchRead> {
+		const response = await this.request(repoPath(repo) + '/branches/' + encodeURIComponent(name), {
+			headers: etag ? { 'if-none-match': etag } : undefined
+		});
+		if (etag && response.status === 304) return { kind: 'not-modified' };
+		const branch: BranchResponse = await (await expectOk(response, 'Read GitHub branch')).json();
+		return {
+			kind: 'branch',
+			branch: {
+				name: branch.name,
+				sha: branch.commit.sha,
+				treeSha: branch.commit.commit.tree.sha,
+				protected: branch.protected,
+				etag: response.headers.get('etag')
+			}
+		};
+	}
+
+	/** Immediate children only. Read child trees by SHA to traverse a snapshot. */
+	async getTree(repo: GitHubRepositoryRef, sha: string): Promise<readonly GitHubTreeEntry[]> {
+		const key = repoPath(repo) + '/git/trees/' + encodeURIComponent(sha);
+		const cached = this.trees.get(key);
+		if (cached) return cached;
+		const result = await this.json<{ tree: GitHubTreeEntry[]; truncated: boolean }>(
+			key,
+			'Read GitHub tree'
+		);
+		if (result.truncated) throw new SyncError('failed', 'GitHub returned an incomplete directory.');
+		remember(this.trees, key, result.tree);
+		return result.tree;
+	}
+
+	async getTreePath(
+		repo: GitHubRepositoryRef,
+		treeSha: string,
+		path: string
+	): Promise<GitHubTreeEntry | null> {
+		return this.findPath(repo, treeSha, path, false);
+	}
+
+	private async findPath(
+		repo: GitHubRepositoryRef,
+		treeSha: string,
+		path: string,
+		forWrite: boolean
+	) {
+		const parts = pathParts(path);
+		for (const [index, part] of parts.entries()) {
+			const entry = (await this.getTree(repo, treeSha)).find((entry) => entry.path === part);
+			if (!entry) return null;
+			if (index === parts.length - 1) return entry;
+			if (entry.type !== 'tree') {
+				if (forWrite)
+					throw new SyncError(
+						'failed',
+						'A GitHub folder path is occupied: ' + parts.slice(0, index + 1).join('/')
+					);
+				return null;
+			}
+			treeSha = entry.sha;
+		}
+		return null;
+	}
+
+	async getBlob(repo: GitHubRepositoryRef, sha: string): Promise<Uint8Array> {
+		const blob = await this.json<{ encoding: string; content: string }>(
+			repoPath(repo) + '/git/blobs/' + encodeURIComponent(sha),
+			'Read GitHub blob'
+		);
+		if (blob.encoding !== 'base64')
+			throw new SyncError('failed', 'Unexpected GitHub blob encoding.');
+		return base64ToBytes(blob.content);
+	}
+
+	/** Reuse known objects within this repository, including concurrent uploads of the same bytes. */
+	async putBlob(repo: GitHubRepositoryRef, bytes: Uint8Array): Promise<string> {
+		const snapshot = new Uint8Array(bytes);
+		const sha = await blobSha(snapshot);
+		const path = repoPath(repo) + '/git/blobs';
+		const key = path + '/' + sha;
+		const cached = this.blobs.get(key);
+		if (cached) return cached;
+		const upload = this.json<{ sha: string }>(path, 'Create GitHub blob', {
+			method: 'POST',
+			body: JSON.stringify({ content: bytesToBase64(snapshot), encoding: 'base64' })
+		}).then((result) => {
+			if (result.sha !== sha)
+				throw new SyncError('failed', 'GitHub returned an unexpected blob SHA.');
+			return result.sha;
+		});
+		remember(this.blobs, key, upload);
+		try {
+			return await upload;
+		} catch (error) {
+			if (this.blobs.get(key) === upload) this.blobs.delete(key);
+			throw error;
+		}
+	}
+
+	async createTree(
+		repo: GitHubRepositoryRef,
+		tree: readonly GitHubTreeChange[],
+		baseTree?: string
+	): Promise<string> {
+		const result = await this.json<{ sha: string }>(
+			repoPath(repo) + '/git/trees',
+			'Create GitHub tree',
+			{
+				method: 'POST',
+				body: JSON.stringify({ tree, base_tree: baseTree })
+			}
+		);
+		return result.sha;
+	}
+
+	async createCommit(
+		repo: GitHubRepositoryRef,
+		message: string,
+		tree: string,
+		parent: string
+	): Promise<string> {
+		const result = await this.json<{ sha: string }>(
+			repoPath(repo) + '/git/commits',
+			'Create GitHub commit',
+			{
+				method: 'POST',
+				body: JSON.stringify({ message, tree, parents: [parent] })
+			}
+		);
+		return result.sha;
+	}
+
+	private patchRef(repo: GitHubRepositoryRef, branch: string, sha: string) {
+		const ref = branch.split('/').map(encodeURIComponent).join('/');
+		return this.request(
+			repoPath(repo) + '/git/refs/heads/' + ref,
+			{
+				method: 'PATCH',
+				body: JSON.stringify({ sha, force: false })
+			},
+			'GitHub did not confirm the update to ' + branch + '. Refresh the branch to check its head.'
+		);
+	}
+
+	async updateRef(repo: GitHubRepositoryRef, branch: string, sha: string): Promise<void> {
+		await expectOk(await this.patchRef(repo, branch, sha), 'Update GitHub branch');
+	}
+
+	private async write(
+		repo: GitHubRepositoryRef,
+		branch: string,
+		message: string,
+		build: (head: GitHubBranch, validateOnly?: boolean) => Promise<string | { conflict: string }>,
+		review = false
+	): Promise<GitHubExportResult> {
+		let { branch: head } = await this.getBranch(repo, branch);
+		for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
+			if (!review && head.protected) return { kind: 'requires-pull-request', head };
+			const tree = await build(head);
+			if (typeof tree !== 'string') return { kind: 'conflict', path: tree.conflict, head };
+			if (tree === head.treeSha) return { kind: 'unchanged', head };
+			const sha = await this.createCommit(repo, message, tree, head.sha);
+
+			// Check again before publishing, including ref rewrites to ancestors Git considers fast-forwards.
+			const { branch: latest } = await this.getBranch(repo, branch);
+			if (latest.sha !== head.sha) {
+				head = latest;
+				continue;
+			}
+			if (review) {
+				const reviewBranch = 'pixeldoll/export-' + crypto.randomUUID();
+				await this.json(
+					repoPath(repo) + '/git/refs',
+					'Create GitHub review branch ' + reviewBranch,
+					{
+						method: 'POST',
+						body: JSON.stringify({ ref: 'refs/heads/' + reviewBranch, sha })
+					},
+					'GitHub did not confirm creation of ' +
+						reviewBranch +
+						'. Check GitHub before starting another export.'
+				);
+
+				const { branch: current } = await this.getBranch(repo, branch);
+				if (current.sha !== head.sha) {
+					const updated = await build(current, true);
+					if (typeof updated !== 'string')
+						return { kind: 'conflict', path: updated.conflict, head: current, reviewBranch };
+				}
+				const pr = await this.json<{ number: number; html_url: string }>(
+					repoPath(repo) + '/pulls',
+					'Open GitHub pull request from ' + reviewBranch,
+					{
+						method: 'POST',
+						body: JSON.stringify({ title: message, head: reviewBranch, base: branch })
+					},
+					'GitHub did not confirm the pull request from ' +
+						reviewBranch +
+						'. Check GitHub before starting another export.'
+				);
+				return {
+					kind: 'pull-request',
+					sha,
+					branch: reviewBranch,
+					number: pr.number,
+					url: pr.html_url
+				};
+			}
+			if (latest.protected) return { kind: 'requires-pull-request', head: latest };
+
+			const response = await this.patchRef(repo, branch, sha);
+			if (response.ok) return { kind: 'committed', sha, treeSha: tree };
+			if (response.status === 403 || response.status === 422) {
+				const body = await response.clone().text();
+				if (/GH006|GH013|protected branch|repository rule violations/i.test(body)) {
+					await response.body?.cancel();
+					return { kind: 'requires-pull-request', head: latest };
+				}
+			}
+			if (response.status === 409 || response.status === 422) {
+				const { branch: current } = await this.getBranch(repo, branch);
+				if (current.sha === sha) return { kind: 'committed', sha, treeSha: tree };
+				if (current.protected) return { kind: 'requires-pull-request', head: current };
+				if (current.sha !== head.sha) {
+					await response.body?.cancel();
+					head = current;
+					continue;
+				}
+			}
+			await expectOk(response, 'Update GitHub branch');
+		}
+		throw new SyncError('offline', 'The GitHub branch kept changing. Try again.');
+	}
+
+	/** Commit a group of regular file writes atomically. Concurrent changes to other paths are preserved. */
+	async commitPaths(
+		repo: GitHubRepositoryRef,
+		branch: string,
+		message: string,
+		changes: readonly GitHubPathChange[],
+		expectedHead?: GitHubBranch
+	): Promise<GitHubWriteResult> {
+		if (expectedHead && expectedHead.name !== branch)
+			throw new SyncError('failed', 'The selected GitHub branch changed.');
+		checkWritePaths(changes.map(({ path }) => path));
+		const originals = new Map<string, GitHubTreeEntry | null>();
+		const result = await this.write(repo, branch, message, async (head) => {
+			const edits: GitHubTreeChange[] = [];
+			for (const { path, bytes } of changes) {
+				const entry = await this.findPath(repo, head.treeSha, path, true);
+				if (
+					entry &&
+					(entry.type !== 'blob' || (entry.mode !== '100644' && entry.mode !== '100755'))
+				)
+					throw new SyncError('failed', 'A GitHub file path is occupied: ' + path);
+
+				if (!originals.has(path))
+					originals.set(
+						path,
+						expectedHead && expectedHead.sha !== head.sha
+							? await this.findPath(repo, expectedHead.treeSha, path, true)
+							: entry
+					);
+				const sha = bytes === null ? null : await this.putBlob(repo, bytes);
+				if ((entry?.sha ?? null) === sha) continue;
+				if (!sameEntry(originals.get(path) ?? null, entry)) return { conflict: path };
+				edits.push({ path, mode: entry?.mode ?? '100644', type: 'blob', sha });
+			}
+			return edits.length ? this.createTree(repo, edits, head.treeSha) : head.treeSha;
+		});
+		if (result.kind === 'pull-request')
+			throw new SyncError('failed', 'Unexpected GitHub pull request.');
+		return result;
+	}
+
+	/** Replace exactly one directory. Pass the branch snapshot used to preview the destination, if any. */
+	async exportSubtree(options: {
+		repo: GitHubRepositoryRef;
+		branch: string;
+		folder: string;
+		message: string;
+		entries: readonly ZipEntry[];
+		mode: 'direct' | 'pull-request';
+		expectedHead?: GitHubBranch;
+	}): Promise<GitHubExportResult> {
+		const { repo, branch, folder, message, entries, mode, expectedHead } = options;
+		checkWritePaths([folder]);
+		const folders = pathParts(folder);
+		if (folders[0]?.toLowerCase() === 'pixeldoll-sync')
+			throw new SyncError('failed', 'Choose a folder outside the reserved team library.');
+		checkWritePaths(entries.map(({ name }) => name));
+		if (!entries.length || entries.some(({ data }) => data.byteLength > MAX_EXPORT_FILE_BYTES))
+			throw new SyncError(
+				'failed',
+				'GitHub exports require at least one file and allow up to 50 MiB per file.'
+			);
+		if (expectedHead && expectedHead.name !== branch)
+			throw new SyncError('failed', 'The GitHub destination branch changed.');
+
+		let original: GitHubTreeEntry | null | undefined;
+		let subtree: string | undefined;
+		// Keep the original destination fixed across retries. Graft one directory name at a time so
+		// replacements use GitHub's documented same-path semantics and preserve every sibling.
+		return this.write(
+			repo,
+			branch,
+			message,
+			async (head, validateOnly) => {
+				if (original === undefined)
+					original = await this.findPath(repo, expectedHead?.treeSha ?? head.treeSha, folder, true);
+				const parents: (string | undefined)[] = [];
+				let entry: GitHubTreeEntry | undefined;
+				let base: string | undefined = head.treeSha;
+				for (const part of folders) {
+					parents.push(base);
+					entry = base
+						? (await this.getTree(repo, base)).find(({ path }) => path === part)
+						: undefined;
+					if (entry && entry.type !== 'tree') return { conflict: folder };
+					base = entry?.sha;
+				}
+				if (!sameEntry(original, entry ?? null)) return { conflict: folder };
+				if (validateOnly) return head.treeSha;
+
+				if (!subtree) {
+					const files: GitHubTreeChange[] = [];
+					for (const { name, data } of entries) {
+						files.push({
+							path: name,
+							type: 'blob',
+							mode: '100644',
+							sha: await this.putBlob(repo, data)
+						});
+					}
+					subtree = await this.createTree(repo, files);
+				}
+				if (subtree === entry?.sha) return head.treeSha;
+				let sha = subtree;
+				for (let i = folders.length - 1; i >= 0; i--) {
+					sha = await this.createTree(
+						repo,
+						[{ path: folders[i], type: 'tree', mode: '040000', sha }],
+						parents[i]
+					);
+				}
+				return sha;
+			},
+			mode === 'pull-request'
+		);
+	}
+}

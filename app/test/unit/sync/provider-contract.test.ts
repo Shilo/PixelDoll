@@ -3,6 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { Dropbox } from '../../../src/lib/sync/providers/dropbox.ts';
 import { GoogleDrive, RootMissingError } from '../../../src/lib/sync/providers/google-drive.ts';
+import { GitHubApi } from '../../../src/lib/sync/providers/github-api.ts';
+import { GitHubProvider } from '../../../src/lib/sync/providers/github.ts';
 import { SimProvider } from '../../../src/lib/sync/providers/sim.ts';
 import {
 	SyncError,
@@ -11,6 +13,7 @@ import {
 } from '../../../src/lib/sync/providers/types.ts';
 import { DriveFake } from './fakes/drive-fake.ts';
 import { DropboxFake } from './fakes/dropbox-fake.ts';
+import { GitHubFake } from './fakes/github-fake.ts';
 
 const MB = 1024 * 1024;
 
@@ -19,7 +22,7 @@ interface Harness {
 	/** Token refresh flags in call order. */
 	tokens: boolean[];
 	fake?: DriveFake | DropboxFake;
-	setQuota(bytes: number): void;
+	setQuota?(bytes: number): void;
 }
 
 function tokenSource(calls: boolean[]): TokenSource {
@@ -29,6 +32,21 @@ function tokenSource(calls: boolean[]): TokenSource {
 		if (refresh) n++;
 		return `t${n}`;
 	};
+}
+
+function github(options: Partial<Parameters<GitHubFake['addRepo']>[0]> = {}) {
+	const fake = new GitHubFake();
+	const repo = fake.addRepo({
+		id: 1,
+		owner: 'studio',
+		name: 'library',
+		private: true,
+		defaultBranch: 'team/main',
+		...options
+	});
+	const tokens: boolean[] = [];
+	const api = new GitHubApi(tokenSource(tokens), { fetch: fake.fetch, sleep: async () => {} });
+	return { fake, repo, api, tokens, provider: new GitHubProvider(api, repo) };
 }
 
 const cases = [
@@ -68,6 +86,15 @@ const cases = [
 			});
 			return { provider, tokens, fake, setQuota: (bytes) => (fake.quota = bytes) };
 		}
+	},
+	{
+		name: 'github',
+		large: 6 * MB,
+		largeRoute: '',
+		make(): Harness {
+			const { provider, tokens } = github();
+			return { provider, tokens };
+		}
 	}
 ];
 
@@ -81,7 +108,7 @@ const paths = async (provider: Provider, prefix: string) =>
 	(await provider.list(prefix)).map((entry) => entry.path).sort();
 
 describe.each(cases)('$name provider', ({ name, large, largeRoute, make }) => {
-	const http = name !== 'sim';
+	const driveOrDropbox = name === 'google' || name === 'dropbox';
 
 	it('round-trips files in the root and nested folders', async () => {
 		const { provider } = make();
@@ -141,7 +168,7 @@ describe.each(cases)('$name provider', ({ name, large, largeRoute, make }) => {
 		expect(await provider.list('objects/')).toEqual([]);
 	});
 
-	it('destroys the whole cloud copy and can start over', async () => {
+	it.skipIf(name === 'github')('destroys the whole cloud copy and can start over', async () => {
 		const { provider, fake } = make();
 		await provider.put('pixeldoll-sync.json', text('{}'));
 		await provider.put('objects/a.json.gz', bytes(3));
@@ -155,7 +182,7 @@ describe.each(cases)('$name provider', ({ name, large, largeRoute, make }) => {
 		expect(await provider.get('objects/b.json.gz')).toEqual(bytes(4));
 	});
 
-	it('round-trips a large file through the chunked upload', async () => {
+	it('round-trips a large binary file', async () => {
 		const { provider, fake } = make();
 		const data = bytes(large, 9);
 		expect((await provider.put('packs/big.zip', data)).size).toBe(large);
@@ -166,15 +193,15 @@ describe.each(cases)('$name provider', ({ name, large, largeRoute, make }) => {
 		if (fake) expect(fake.requests.some((request) => request.includes(largeRoute))).toBe(true);
 	});
 
-	it('reports a full cloud', async () => {
+	it.skipIf(name === 'github')('reports a full cloud', async () => {
 		const { provider, setQuota } = make();
-		setQuota(10);
+		setQuota!(10);
 		await expect(provider.put('objects/a.json.gz', bytes(11))).rejects.toMatchObject({
 			code: 'cloud-full'
 		});
 	});
 
-	it.skipIf(!http)('refreshes a rejected token once', async () => {
+	it.skipIf(!driveOrDropbox)('refreshes a rejected token once', async () => {
 		const { provider, fake, tokens } = make();
 		fake!.faults.push({ status: 401 });
 		await provider.put('objects/a.json.gz', bytes(3));
@@ -183,13 +210,16 @@ describe.each(cases)('$name provider', ({ name, large, largeRoute, make }) => {
 		expect(await provider.get('objects/a.json.gz')).toEqual(bytes(3));
 	});
 
-	it.skipIf(!http)('asks to reconnect when the refreshed token is rejected too', async () => {
-		const { provider, fake } = make();
-		fake!.faults.push({ status: 401 }, { status: 401 });
-		await expect(provider.list('')).rejects.toMatchObject({ code: 'reconnect' });
-	});
+	it.skipIf(!driveOrDropbox)(
+		'asks to reconnect when the refreshed token is rejected too',
+		async () => {
+			const { provider, fake } = make();
+			fake!.faults.push({ status: 401 }, { status: 401 });
+			await expect(provider.list('')).rejects.toMatchObject({ code: 'reconnect' });
+		}
+	);
 
-	it.skipIf(!http).each([429, 500])('retries a %i', async (status) => {
+	it.skipIf(!driveOrDropbox).each([429, 500])('retries a %i', async (status) => {
 		const { provider, fake } = make();
 		await provider.put('objects/a.json.gz', bytes(3));
 		fake!.faults.push({ status });
@@ -275,4 +305,112 @@ describe('google drive specifics', () => {
 		fake.faults.push({ status: 403, reason: 'userRateLimitExceeded' });
 		expect(await open().list('')).toEqual([]);
 	});
+});
+
+describe('github team folder specifics', () => {
+	it('pins listings and blob reads until the next conditional refresh', async () => {
+		const { fake, repo, provider } = github({
+			files: { 'pixeldoll-sync/devices/a.json': 'first', 'README.md': 'outside' }
+		});
+		await provider.refresh();
+		const [first] = await provider.list('devices/');
+		fake.commitFiles(repo, repo.defaultBranch, { 'pixeldoll-sync/devices/a.json': 'second' });
+		expect(await provider.get('devices/a.json')).toEqual(text('first'));
+		expect(await provider.list('devices/')).toEqual([first]);
+		expect(await provider.list('')).toEqual([]);
+		await provider.refresh();
+		expect(await provider.get('devices/a.json')).toEqual(text('second'));
+
+		fake.requests.length = 0;
+		await provider.refresh();
+		expect(await provider.list('devices/')).toHaveLength(1);
+		expect(fake.requests).toHaveLength(1);
+		expect(fake.requests[0].headers.get('if-none-match')).toBeTruthy();
+	});
+
+	it('publishes a large initial batch with one ref update and leaves other paths alone', async () => {
+		const { fake, repo, api, provider } = github({ files: { 'README.md': 'outside' } });
+		const changes = Array.from({ length: 300 }, (_, i) => ({
+			path: `objects/${i}.json.gz`,
+			bytes: text(String(i))
+		}));
+		await provider.commitBatch(changes);
+
+		expect(await provider.list('objects/')).toHaveLength(300);
+		expect(fake.requests.filter(({ method }) => method === 'PATCH')).toHaveLength(1);
+		expect(repo.commits.size).toBe(2);
+		const { branch } = await api.getBranch(repo, repo.defaultBranch);
+		const readme = await api.getTreePath(repo, branch.treeSha, 'README.md');
+		expect(await api.getBlob(repo, readme!.sha)).toEqual(text('outside'));
+		await expect(provider.destroy()).rejects.toThrow('Remove the pixeldoll-sync folder in GitHub');
+		expect(await provider.list('objects/')).toHaveLength(300);
+	});
+
+	it.each([false, true])(
+		'rebases other paths and protects the same path (after staging: %s)',
+		async (late) => {
+			const { fake, repo, provider } = github({
+				files: { 'pixeldoll-sync/devices/a.json': 'original' }
+			});
+			await provider.refresh();
+			const concurrent = () =>
+				fake.commitFiles(repo, repo.defaultBranch, {
+					'pixeldoll-sync/devices/b.json': 'teammate'
+				});
+			if (late) {
+				fake.beforeRequest = ({ method }) => {
+					if (method !== 'PATCH') return;
+					fake.beforeRequest = undefined;
+					concurrent();
+				};
+			} else concurrent();
+			await provider.commitBatch([{ path: 'devices/a.json', bytes: text('mine') }]);
+			expect(await provider.get('devices/a.json')).toEqual(text('mine'));
+			expect(await provider.get('devices/b.json')).toEqual(text('teammate'));
+
+			await provider.refresh();
+			const samePath = () =>
+				fake.commitFiles(repo, repo.defaultBranch, {
+					'pixeldoll-sync/devices/a.json': 'updated by teammate'
+				});
+			if (late) {
+				fake.beforeRequest = ({ method }) => {
+					if (method !== 'PATCH') return;
+					fake.beforeRequest = undefined;
+					samePath();
+				};
+			} else samePath();
+			await expect(
+				provider.commitBatch([
+					{ path: 'devices/a.json', bytes: text('another edit') },
+					{ path: 'devices/c.json', bytes: text('part of the batch') }
+				])
+			).rejects.toMatchObject({
+				code: 'failed',
+				message: expect.stringContaining('devices/a.json')
+			});
+			await provider.refresh();
+			expect(await provider.get('devices/a.json')).toEqual(text('updated by teammate'));
+			expect(await provider.get('devices/c.json')).toBeNull();
+		}
+	);
+
+	it.each(['protected', 'public', 'no push', 'uninitialized', 'changed visibility', 'occupied'])(
+		'refuses mutations for a %s repository',
+		async (mode) => {
+			const { fake, repo, api } = github({
+				protected: mode === 'protected',
+				private: mode !== 'public',
+				canPush: mode !== 'no push',
+				files: mode === 'occupied' ? { 'pixeldoll-sync': 'not a folder' } : undefined
+			});
+			const provider = new GitHubProvider(api, { ...repo });
+			if (mode === 'uninitialized') repo.branches.clear();
+			if (mode === 'changed visibility') repo.private = false;
+			await expect(provider.put('devices/a.json', text('a'))).rejects.toMatchObject({
+				code: 'failed'
+			});
+			expect(fake.requests.every(({ method }) => method === 'GET')).toBe(true);
+		}
+	);
 });

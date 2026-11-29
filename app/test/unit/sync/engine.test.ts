@@ -1,7 +1,11 @@
 // The research's twelve sync scenarios and its robustness cases, against the simulated cloud folder.
 import { describe, expect, it } from 'vitest';
+import { Engine, type Rev } from '../../../src/lib/sync/core/engine.ts';
+import { GitHubApi } from '../../../src/lib/sync/providers/github-api.ts';
+import { GitHubProvider } from '../../../src/lib/sync/providers/github.ts';
 import { SimProvider } from '../../../src/lib/sync/providers/sim.ts';
 import { character, Device, type Character } from './devices.ts';
+import { GitHubFake } from './fakes/github-fake.ts';
 
 const C = 'rig-c1';
 async function pair() {
@@ -437,6 +441,126 @@ describe('sync engine', () => {
 		await desktop.sync();
 		await phone.sync();
 		expect(phone.library.get(C).manifest.name).toBe('Knight');
+	});
+});
+
+describe('sync engine on GitHub', () => {
+	function team() {
+		const fake = new GitHubFake();
+		const repo = fake.addRepo({ id: 1, owner: 'studio', name: 'team', private: true });
+		const provider = (writes = true) => {
+			const api = new GitHubApi(async () => 'test', { fetch: fake.fetch, sleep: async () => {} });
+			return new GitHubProvider(api, { ...repo }, { writes });
+		};
+		const device = (writes = true) => {
+			const teammate = new Device(provider(writes));
+			teammate.engine = new Engine(teammate.store, teammate.remote, teammate.library, {
+				account: teammate.account,
+				writes
+			});
+			return teammate;
+		};
+		return { fake, repo, device, provider };
+	}
+
+	it('shares edits and their artwork across teammates in one commit per publishing sync', async () => {
+		const { fake, device } = team();
+		const author = device();
+		const teammate = device();
+		author.library.save(C, await character(author, 'Knight'));
+		expect(await author.sync()).toBe('synced');
+		expect(fake.requests.filter(({ method }) => method === 'PATCH')).toHaveLength(1);
+		expect(await teammate.sync()).toBe('synced');
+		const art = await teammate.library.art('teammate artwork');
+		edit(teammate, (c) => (item(c, 'boots').cells = [art]));
+		fake.requests.length = 0;
+		expect(await teammate.sync()).toBe('synced');
+		expect(fake.requests.filter(({ method }) => method === 'PATCH')).toHaveLength(1);
+		expect(await author.sync()).toBe('synced');
+		expect(author.library.get(C)).toEqual(teammate.library.get(C));
+		expect(author.library.blobs.get(art.slice(7))).toEqual(
+			teammate.library.blobs.get(art.slice(7))
+		);
+
+		// Observe our own confirmed heads, then an idle sync needs only the conditional branch read.
+		await author.sync();
+		fake.requests.length = 0;
+		expect(await author.sync()).toBe('synced');
+		expect(fake.requests).toHaveLength(1);
+		expect(fake.requests[0].headers.get('if-none-match')).toBeTruthy();
+	});
+
+	it.each([false, true])(
+		'retries after a lost ref response (GitHub accepted: %s)',
+		async (accepted) => {
+			const { fake, repo, device, provider } = team();
+			const author = device();
+			author.library.save(C, await character(author, 'Knight'));
+			const initial = repo.branches.get(repo.defaultBranch)!.sha;
+			const disconnect = () => {
+				throw new TypeError('Connection lost');
+			};
+			if (accepted) {
+				fake.afterResponse = ({ method }) => {
+					if (method === 'PATCH') disconnect();
+				};
+			} else {
+				fake.beforeRequest = ({ method }) => {
+					if (method === 'PATCH') disconnect();
+				};
+			}
+
+			expect(await author.sync()).toBe('offline');
+			const state = (await author.store.get<{
+				device: string;
+				pending: string[];
+				devices: Record<string, unknown>;
+				packs: Record<string, unknown>;
+				objects: string[];
+			}>('kv', `state:${author.account}`))!;
+			expect(state).toMatchObject({ devices: {}, packs: {}, objects: [] });
+			expect(state.pending).toHaveLength(1);
+			expect(
+				(await author.store.get<Rev>('revs', `${state.device}:${state.pending[0]}`))?.up
+			).toBeUndefined();
+			const after = repo.branches.get(repo.defaultBranch)!.sha;
+			expect(after !== initial).toBe(accepted);
+			fake.afterResponse = fake.beforeRequest = undefined;
+			const reader = device(false);
+			expect(await reader.sync()).toBe('synced');
+			expect(reader.library.records.has(C)).toBe(accepted);
+
+			author.use(provider(), author.account);
+			fake.requests.length = 0;
+			expect(await author.sync()).toBe('synced');
+			expect(fake.requests.filter(({ method }) => method === 'PATCH')).toHaveLength(
+				accepted ? 0 : 1
+			);
+			expect((await author.store.get<Rev>('revs', `${state.device}:${state.pending[0]}`))?.up).toBe(
+				true
+			);
+			expect(await reader.sync()).toBe('synced');
+			expect(reader.library.get(C)).toEqual(author.library.get(C));
+		}
+	);
+
+	it('reads and applies changes on a protected branch with no write access', async () => {
+		const { fake, repo, device } = team();
+		const author = device();
+		author.library.save(C, await character(author, 'Knight'));
+		expect(await author.sync()).toBe('synced');
+		repo.branches.get(repo.defaultBranch)!.protected = true;
+		repo.canPush = false;
+		fake.requests.length = 0;
+		const reader = device(false);
+		expect(await reader.sync()).toBe('synced');
+		expect(reader.library.get(C)).toEqual(author.library.get(C));
+		edit(reader, (c) => (c.manifest.name = 'Local edit'));
+		expect(await reader.sync()).toBe('synced');
+		expect(fake.requests.every(({ method }) => method === 'GET')).toBe(true);
+		await expect(reader.remote.put('devices/a.json', new Uint8Array())).rejects.toThrow(
+			'read-only'
+		);
 	});
 });
 
