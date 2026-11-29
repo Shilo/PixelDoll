@@ -3153,6 +3153,23 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	await colorTab('Leather vest').click();
 	await expect(colorTab('Leather vest')).toHaveAttribute('aria-current', 'true');
 	await expect.poll(() => sectionTop('Leather vest')).toBeLessThanOrEqual(1);
+	const vestBody = colorsList
+		.locator('section')
+		.filter({ has: page.getByRole('heading', { name: 'Leather vest', exact: true }) })
+		.locator('.section-body');
+	await expect(vestBody).toHaveAttribute('data-bu-fade', '');
+	const outlineFits = await vestBody
+		.getByRole('radio', { name: 'Original' })
+		.first()
+		.evaluate((swatch) => {
+			const mask = swatch.closest('.section-body')!.getBoundingClientRect();
+			const { left } = swatch.getBoundingClientRect();
+			const { outlineWidth, outlineOffset } = getComputedStyle(swatch);
+			return left - mask.left >= parseFloat(outlineWidth) + parseFloat(outlineOffset);
+		});
+	expect(outlineFits, 'the pinned section mask leaves room for the leading swatch outline').toBe(
+		true
+	);
 	await colorsList.evaluate((list) => {
 		(list as HTMLElement).scrollTop = (list as HTMLElement).scrollHeight;
 	});
@@ -3187,26 +3204,27 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	const picker = pickWell.locator('input[type="color"]');
 	const picked = '#3366cc';
 	const azureStage = await stage();
+	const azureSwatch = page.locator('.colors .swatch[aria-label="azure"]').first();
+	const { width, height } = (await azureSwatch.boundingBox())!;
+	await expect(pickWell).toHaveCSS('width', `${width}px`);
+	await expect(pickWell).toHaveCSS('height', `${height}px`);
+	await picker.focus();
+	await expect(pickWell).not.toHaveAttribute('data-selected', 'true');
 	await picker.evaluate((input, value) => {
 		const element = input as HTMLInputElement;
 		element.value = value;
 		element.dispatchEvent(new Event('input', { bubbles: true }));
 	}, picked);
 	await expect.poll(stage).not.toBe(azureStage);
-	assert.equal(
-		await page.locator('.colors .swatch[aria-label="azure"]').first().getAttribute('aria-checked'),
-		'true',
-		'a dragged color is not committed yet'
-	);
+	await expect(pickWell).toHaveAttribute('data-selected', 'true');
+	await expect(azureSwatch).toHaveAttribute('aria-checked', 'false');
 	await expect
 		.poll(() => pickWell.evaluate((well) => getComputedStyle(well).backgroundColor))
 		.toBe('rgb(51, 102, 204)');
 	await picker.evaluate((input) => input.dispatchEvent(new Event('change', { bubbles: true })));
-	assert.equal(
-		await page.locator('.colors .swatch[aria-label="azure"]').first().getAttribute('aria-checked'),
-		'false'
-	);
+	await expect(pickWell).toHaveAttribute('data-selected', 'true');
 	await page.getByRole('button', { name: /^Undo/ }).click();
+	await expect(pickWell).not.toHaveAttribute('data-selected', 'true');
 	assert.equal(
 		await page.locator('.colors .swatch[aria-label="azure"]').first().getAttribute('aria-checked'),
 		'true',
@@ -3218,6 +3236,24 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 		'true',
 		'the drag was the only step after the swatch'
 	);
+	const resetCharacterColors = page.getByRole('button', {
+		name: 'Reset character colors',
+		exact: true
+	});
+	const randomCharacterColors = page.getByRole('button', {
+		name: 'Random character colors',
+		exact: true
+	});
+	await expect(resetCharacterColors).toHaveCount(0);
+	await azureSwatch.click();
+	await expect(resetCharacterColors).toBeVisible();
+	expect((await resetCharacterColors.boundingBox())!.x).toBeLessThan(
+		(await randomCharacterColors.boundingBox())!.x
+	);
+	await resetCharacterColors.press('Enter');
+	await expect(resetCharacterColors).toHaveCount(0);
+	await expect(randomCharacterColors).toBeFocused();
+	await expect(page.locator('.colors .swatch').first()).toHaveAttribute('aria-checked', 'true');
 	await page.locator('.colors .swatch[aria-label="azure"]').first().click();
 	step('a dragged custom color previews live and commits as one undo step');
 
