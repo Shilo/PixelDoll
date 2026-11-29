@@ -20,10 +20,16 @@ export type Classify = (response: Response) => Promise<SyncError | 'retry' | und
 const ATTEMPTS = 4;
 const MAX_WAIT_MS = 30_000;
 
-function backoff(attempt: number, response?: Response) {
-	const after = Number(response?.headers.get('retry-after'));
-	if (Number.isFinite(after) && after > 0) return Math.min(after * 1000, MAX_WAIT_MS);
+function backoff(attempt: number) {
 	return Math.min(500 * 2 ** attempt + Math.floor(Math.random() * 250), MAX_WAIT_MS);
+}
+
+function retryAfter(response: Response) {
+	const value = response.headers.get('retry-after');
+	if (!value) return 0;
+	const seconds = Number(value);
+	const delay = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(value) - Date.now();
+	return Number.isFinite(delay) && delay > 0 ? delay : 0;
 }
 
 /** Text of a failed response for an error message, never its headers (they may hold a token). */
@@ -39,8 +45,13 @@ export async function authorized(
 	transport: Transport,
 	classify?: Classify,
 	// Some writes need provider-specific accounting before they can be sent again.
-	{ retryAmbiguous = true } = {}
+	{
+		retryAmbiguous = true,
+		cooldown
+	}: { retryAmbiguous?: boolean; cooldown?: { until: number } } = {}
 ): Promise<Response> {
+	const throttled = () => new SyncError('failed', 'The cloud service is rate limited.');
+	if (cooldown && cooldown.until > Date.now()) throw throttled();
 	let refreshed = false;
 	let rejected: string | undefined;
 	for (let attempt = 0; ; attempt++) {
@@ -73,10 +84,16 @@ export async function authorized(
 		if (copy && !copy.bodyUsed) void copy.body?.cancel();
 		if (own instanceof SyncError) throw own;
 		if (own === 'retry' || response.status === 429 || response.status >= 500) {
+			const wait = retryAfter(response);
+			if (cooldown && wait > MAX_WAIT_MS) {
+				cooldown.until = Math.max(cooldown.until, Date.now() + wait);
+				await response.body?.cancel();
+				throw throttled();
+			}
 			if (attempt + 1 >= ATTEMPTS)
 				throw new SyncError('failed', `The cloud service is busy (${await describe(response)}).`);
 			await response.body?.cancel();
-			await transport.sleep(backoff(attempt, response));
+			await transport.sleep(wait ? Math.min(wait, MAX_WAIT_MS) : backoff(attempt));
 			continue;
 		}
 		return response;

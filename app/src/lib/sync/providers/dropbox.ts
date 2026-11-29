@@ -83,6 +83,7 @@ async function missing(response: Response) {
 
 export class Dropbox implements Provider {
 	readonly kind = 'dropbox' as const;
+	private readonly cooldown = { until: 0 };
 
 	constructor(
 		private token: TokenSource,
@@ -99,7 +100,8 @@ export class Dropbox implements Provider {
 			},
 			this.token,
 			this.transport,
-			classify
+			classify,
+			{ cooldown: this.cooldown }
 		);
 	}
 
@@ -116,7 +118,10 @@ export class Dropbox implements Provider {
 			this.token,
 			this.transport,
 			classify,
-			{ retryAmbiguous: route !== 'files/upload_session/finish' }
+			{
+				retryAmbiguous: route !== 'files/upload' && route !== 'files/upload_session/finish',
+				cooldown: this.cooldown
+			}
 		);
 	}
 
@@ -171,21 +176,27 @@ export class Dropbox implements Provider {
 				{ cursor: { session_id, offset: at }, commit },
 				bytes.subarray(at)
 			);
-		let response: Response | undefined;
-		try {
-			response = await finish(offset);
+		return this.confirmUpload(commit.path, bytes, async () => {
+			const response = await finish(offset);
 			// A new commit attempt is safe only if the open session accounts for the remaining bytes.
 			if (!response.ok && (await correctOffset(response)) === bytes.length) {
 				await response.body?.cancel();
-				response = await finish(bytes.length);
+				return finish(bytes.length);
 			}
+			return response;
+		});
+	}
+
+	private async confirmUpload(path: string, bytes: Uint8Array, send: () => Promise<Response>) {
+		let response: Response | undefined;
+		try {
+			response = await send();
 			return (await (await expectOk(response, 'Uploading to Dropbox')).json()) as Metadata;
 		} catch (error) {
 			const offline = error instanceof SyncError && error.code === 'offline';
 			if (!offline && !(response && (response.ok || response.status >= 500))) throw error;
-			// A lost finish can still have committed. Confirm the destination state without replaying the overwrite.
-			// If the read also fails, preserve the original finish error.
-			const file = await this.metadata(commit.path).catch(() => null);
+			// A lost response can still have committed. Confirm the destination without replaying the overwrite.
+			const file = await this.metadata(path).catch(() => null);
 			if (
 				file?.['.tag'] === 'file' &&
 				file.rev &&
@@ -201,8 +212,9 @@ export class Dropbox implements Provider {
 		const commit = { path: `/${path}`, mode: 'overwrite', mute: true };
 		let file: Metadata;
 		if (bytes.length <= CHUNK) {
-			const response = await this.content('files/upload', commit, bytes);
-			file = (await (await expectOk(response, 'Uploading to Dropbox')).json()) as Metadata;
+			file = await this.confirmUpload(commit.path, bytes, () =>
+				this.content('files/upload', commit, bytes)
+			);
 		} else {
 			const start = await this.content('files/upload_session/start', {}, bytes.subarray(0, CHUNK));
 			const { session_id } = (await (
