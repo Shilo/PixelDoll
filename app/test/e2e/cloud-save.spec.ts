@@ -70,7 +70,7 @@ const uploaded = (cloud: DropboxFake) =>
 
 async function openCloudSave(page: Page) {
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
-	await page.getByRole('button', { name: 'Settings...', exact: true }).click();
+	await page.getByRole('button', { name: 'Settings…', exact: true }).click();
 	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
 	await settings.getByRole('button', { name: 'Cloud Save' }).click();
 	return settings;

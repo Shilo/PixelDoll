@@ -188,7 +188,8 @@
 				>{openerLabel(t('export.sheet.settings'))}</span
 			>{#if cloudNeedsAttention()}<span class="attention-dot" aria-hidden="true"></span><span
 					class="sr">{t('cloudSave.attention')}</span
-				>{/if}<KeyShortcut keys={SETTINGS_KEYS} class="row-aside faint small" /><SurfaceChevron /></button
+				>{/if}<KeyShortcut keys={SETTINGS_KEYS} class="row-aside faint small" /><SurfaceChevron
+			/></button
 		>
 		<LanguagePicker />
 		<MenuDisclosure sectionKey="more-wardrobe-settings" label={t('toolbar.wardrobeSettings')}>

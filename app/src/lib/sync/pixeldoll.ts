@@ -28,7 +28,8 @@ const LOCAL_FIELDS = [
 	'creationSpec',
 	'moveRecovery',
 	'moveReviews',
-	'stateGeneration',
+	'stateGenerations',
+	'appearanceEdits',
 	'savedAt'
 ] as const;
 
@@ -47,8 +48,7 @@ export const pixeldollLibrary: Library = {
 	async read() {
 		const { projects } = await db.readWorkspaceSnapshot(
 			(key, value) => studioCharacter(key, value) || key.startsWith(RECENTLY_DELETED_PREFIX),
-			() => new Map(),
-			false
+			() => new Map()
 		);
 		const bodies = new Map<string, unknown>(),
 			deleted = new Set<string>();
@@ -69,7 +69,7 @@ export const pixeldollLibrary: Library = {
 		const manifest = (body as { manifest?: Manifest } | null)?.manifest;
 		// Conflict values (an item, a whole other version) are only uploaded: every hash in them that has a stored image.
 		if (!manifest) return [...blobReferences([body])];
-		for (const [hash] of artworkRefs(manifest, true)) {
+		for (const [hash] of artworkRefs(manifest)) {
 			const hex = typeof hash === 'string' && /^(?:sha256:)?([a-f0-9]{64})$/.exec(hash)?.[1];
 			if (hex) out.add(hex);
 		}
