@@ -3288,11 +3288,21 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await expect(saveStanding).toBeDisabled();
 	const desktop = page.viewportSize()!;
 	await page.setViewportSize({ width: 390, height: 844 });
+	const theme = await page.locator('html').getAttribute('data-theme');
+	await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
 	await moveRight.focus();
 	await page.keyboard.press('Space');
 	await expect(saveStanding).toBeEnabled();
+	await test.info().attach('Standing joints on a light phone layout', {
+		body: await joints.screenshot(),
+		contentType: 'image/png'
+	});
 	await joints.getByRole('button', { name: 'Reset this direction' }).click();
 	await expect(saveStanding).toBeDisabled();
+	await page.evaluate(
+		(value) => document.documentElement.setAttribute('data-theme', value ?? 'dark'),
+		theme
+	);
 	await page.setViewportSize(desktop);
 	await moveRight.click();
 	await saveStanding.click();
@@ -3361,6 +3371,11 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	// Item fitting is chosen after the body move is saved.
 	await expect(move.locator('.model-trigger')).toHaveCount(1);
 	await page.getByRole('button', { name: /^Generate / }).click();
+	// The reload used to verify the joint save cleared this session-only test key.
+	await connection
+		.getByLabel('Paste your Secret API key', { exact: true })
+		.fill('test-only-not-a-real-key');
+	await connection.getByRole('button', { name: 'Connect', exact: true }).click();
 	const review = page.getByRole('dialog', { name: 'Review move', exact: true });
 	await review.getByRole('button', { name: 'Save move', exact: true }).click({ timeout: 45_000 });
 	await expect(review).not.toBeVisible();
