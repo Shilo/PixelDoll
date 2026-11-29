@@ -293,7 +293,7 @@
 		color: var(--text-3);
 	}
 	:global(.studio-app) .model-menu {
-		width: min(460px, calc(100vw - 16px));
+		width: min(520px, calc(100vw - 16px));
 		container-type: inline-size;
 	}
 	/* Every row shares the list's columns, so badges end at one edge beside the model name on every row. */
