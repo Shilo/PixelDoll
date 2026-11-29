@@ -3432,6 +3432,7 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "Details",
+		"breakdownNote": "Each part below is its full price from scratch, retries included. The total above is what was spent plus what is still to go, so the parts can add up to more.",
 		"setup": "Character setup",
 		"setupNote": "{frame} px frame · {drawn} drawn views",
 		"moveCount": {

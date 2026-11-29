@@ -3432,6 +3432,7 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "Ayrıntılar",
+		"breakdownNote": "Aşağıdaki her bölüm, yeniden denemeler dahil sıfırdan tam fiyatını gösterir. Yukarıdaki toplam harcanan ile kalanın toplamıdır, bu yüzden bölümlerin toplamı daha fazla olabilir.",
 		"setup": "Karakter kurulumu",
 		"setupNote": "Kare boyutu: {frame} px · çizilen görünüm: {drawn}",
 		"moveCount": {

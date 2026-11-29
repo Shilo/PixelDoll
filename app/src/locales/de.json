@@ -3432,6 +3432,7 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "Details",
+		"breakdownNote": "Jeder Teil unten zeigt seinen vollen Preis von Grund auf, Wiederholungen eingeschlossen. Die Summe oben ist das Ausgegebene plus das, was noch fehlt, daher können die Teile zusammen mehr ergeben.",
 		"setup": "Figur einrichten",
 		"setupNote": "{frame}-px-Frame · {drawn} gezeichnete Ansichten",
 		"moveCount": {

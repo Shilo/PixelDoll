@@ -3432,6 +3432,7 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "Detalles",
+		"breakdownNote": "Cada parte de abajo muestra su precio completo desde cero, con reintentos incluidos. El total de arriba es lo gastado más lo que falta, así que las partes pueden sumar más.",
 		"setup": "Preparación del personaje",
 		"setupNote": "Marco de {frame} px · {drawn} vistas dibujadas",
 		"moveCount": {

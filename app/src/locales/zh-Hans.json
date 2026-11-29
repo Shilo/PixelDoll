@@ -3336,6 +3336,7 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "详情",
+		"breakdownNote": "下方每一项都是从头制作的完整价格，包含重试。上方总计是已花费加上剩余部分，因此各项相加可能更多。",
 		"setup": "角色准备",
 		"setupNote": "{frame} px 画框 · 绘制 {drawn} 个视图",
 		"moveCount": {

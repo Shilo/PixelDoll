@@ -3336,6 +3336,7 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "Detail",
+		"breakdownNote": "Setiap bagian di bawah menunjukkan harga penuhnya dari awal, termasuk percobaan ulang. Total di atas adalah yang sudah dipakai ditambah sisanya, jadi jumlah bagian bisa lebih besar.",
 		"setup": "Penyiapan karakter",
 		"setupNote": "Frame {frame} px · {drawn} tampilan digambar",
 		"moveCount": {

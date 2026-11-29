@@ -544,6 +544,11 @@
 						{/each}
 						{@render recorded()}
 					{:else if result && inputs && character}
+						<!-- The parts are priced from scratch with their retries; the total above is what was spent plus what is
+						     still to go, so the parts can add up to more than it. -->
+						{#if scope !== 'new'}<p class="faint small breakdown-note">
+								{t('costSheet.breakdownNote')}
+							</p>{/if}
 						{#if scope === 'new' && planned > 1}<div class="line">
 								<span class="label"
 									>{t('costSheet.perCharacter', { n: formatNumber(planned) })}<span
@@ -731,6 +736,9 @@
 {/snippet}
 
 <style>
+	.breakdown-note {
+		margin: 0 0 4px;
+	}
 	.cost-sheet {
 		display: grid;
 		gap: 14px;

@@ -3441,6 +3441,7 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "Detalhes",
+		"breakdownNote": "Cada parte abaixo mostra o preço completo do zero, com novas tentativas incluídas. O total acima é o que foi gasto mais o que falta, então as partes podem somar mais.",
 		"setup": "Preparação do personagem",
 		"setupNote": "Quadro de {frame} px · {drawn} vistas desenhadas",
 		"moveCount": {

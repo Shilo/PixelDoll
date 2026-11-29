@@ -3336,6 +3336,7 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "세부 정보",
+		"breakdownNote": "아래 각 항목은 재시도를 포함해 처음부터 만드는 전체 가격이에요. 위의 합계는 이미 사용한 양과 남은 양이라서 항목을 더하면 더 클 수 있어요.",
 		"setup": "캐릭터 준비",
 		"setupNote": "{frame}px 프레임 · 그린 뷰 {drawn}개",
 		"moveCount": {

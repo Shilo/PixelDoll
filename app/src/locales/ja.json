@@ -3336,6 +3336,7 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "詳細",
+		"breakdownNote": "下の各項目は、再試行を含めて最初から作る場合の価格です。上の合計は使用済みの分と残りの分なので、項目の合計の方が大きくなることがあります。",
 		"setup": "キャラクターの準備",
 		"setupNote": "{frame} px のフレーム・描画ビュー{drawn}個",
 		"moveCount": {
