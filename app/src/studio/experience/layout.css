@@ -376,7 +376,17 @@
 .world-loading {
 	position: absolute;
 	inset: 50% 0 auto;
-	text-align: center;
+	display: flex;
+	justify-content: center;
+	translate: 0 -50%;
+}
+.world-loading .spin {
+	animation: spin 1.2s linear infinite;
+}
+.world-loading-label {
+	position: absolute;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
 /* The playback bar sits under the feet, centered on the character. */
 .experience-playback {

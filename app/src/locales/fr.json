@@ -1046,7 +1046,6 @@
 		"materialUnavailable": "Le matériau du sol est indisponible. La scène statique est affichée.",
 		"sceneUnavailable": "La scène en direct est indisponible. Rechargez la page pour réessayer.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Aperçu du personnage. WASD ou les flèches changent l’orientation. F affiche la monture. Les touches 1, 2, 3 changent de vue.",
-		"loadingCharacter": "Chargement du personnage…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"one": "{count} objet masqué : images manquantes pour {move}",

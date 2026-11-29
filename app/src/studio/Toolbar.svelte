@@ -326,6 +326,7 @@
 				popovertarget="project-menu"
 				aria-haspopup="menu"
 				data-trail="toolbar.characterMenu"
+				disabled={!m}
 				onclick={() => void refreshProjects()}
 				><span class="name-line"
 					><span class="name-text"><CharacterName id={doc.id} {name} /></span>
@@ -374,6 +375,7 @@
 					aria-controls="world-stage"
 					aria-label={label}
 					title={label}
+					disabled={!m}
 					onpointerdown={(event) => (activationPointer = event.pointerType)}
 					onclick={(event) => changeMode(id, event)}
 					><span class="bu-tab-label"

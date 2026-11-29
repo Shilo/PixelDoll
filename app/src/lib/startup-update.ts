@@ -12,9 +12,16 @@ let eligible = false,
 	wallDeadline = 0;
 let marker = '';
 let cancel = () => {};
+let appTraversals = 0;
 
 export function cancelStartupUpdate() {
 	cancel();
+}
+
+/** The app is about to step through its own history (Studio leaving a closed panel's entry): that popstate is not the
+ *  person navigating, so it leaves the opportunity open. */
+export function expectAppTraversal() {
+	appTraversals++;
 }
 
 /** Called before bootstrap, so input cannot slip between rendering and attaching Studio's listeners. */
@@ -54,6 +61,10 @@ export function observeStartupUpdate() {
 	const restored = (event: PageTransitionEvent) => {
 		if (event.persisted) cancel();
 	};
+	const traversal = () => {
+		if (appTraversals) appTraversals--;
+		else cancel();
+	};
 	const inputs = [
 		'pointerdown',
 		'click',
@@ -66,12 +77,13 @@ export function observeStartupUpdate() {
 		'wheel',
 		'touchstart'
 	];
-	const exits = ['pagehide', 'popstate', 'hashchange', 'storage', 'offline'];
+	const exits = ['pagehide', 'hashchange', 'storage', 'offline'];
 	cancel = () => {
 		eligible = false;
 		clearTimeout(timer);
 		for (const type of inputs) window.removeEventListener(type, intent, true);
 		for (const type of exits) window.removeEventListener(type, cancel, true);
+		window.removeEventListener('popstate', traversal, true);
 		window.removeEventListener('blur', blur, true);
 		document.removeEventListener('visibilitychange', visibility);
 		window.removeEventListener('pageshow', restored);
@@ -80,6 +92,7 @@ export function observeStartupUpdate() {
 	for (const type of inputs)
 		window.addEventListener(type, intent, { capture: true, passive: true });
 	for (const type of exits) window.addEventListener(type, cancel, true);
+	window.addEventListener('popstate', traversal, true);
 	window.addEventListener('blur', blur, true);
 	document.addEventListener('visibilitychange', visibility);
 	window.addEventListener('pageshow', restored);

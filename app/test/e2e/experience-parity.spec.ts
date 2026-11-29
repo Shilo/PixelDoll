@@ -162,7 +162,12 @@ const modes = (page: Page) => page.getByRole('group', { name: 'Character view', 
 
 async function landing(page: Page, url = '/') {
 	await page.goto(url);
-	await expect(page.locator('.customize-action')).toBeEnabled();
+	// Loading the current address again is a refresh, which reopens a tab's Customize.
+	const customizeAction = page.locator('.customize-action');
+	await expect(customizeAction.or(world(page))).toBeVisible();
+	if (await world(page).isVisible())
+		await page.getByRole('button', { name: 'Characters', exact: true }).click();
+	await expect(customizeAction).toBeEnabled();
 }
 
 test('browser Back returns from Customize to Characters before leaving PixelDoll', async ({
@@ -175,8 +180,12 @@ test('browser Back returns from Customize to Characters before leaving PixelDoll
 	await landing(page);
 	await page.locator('.customize-action').click();
 	await expect(modes(page)).toBeVisible();
+	await page.reload();
+	await expect(modes(page)).toBeVisible();
 
 	await page.goBack();
+	await expect(selection(page)).toBeVisible();
+	await page.reload();
 	await expect(selection(page)).toBeVisible();
 	await page.goForward();
 	await expect(modes(page)).toBeVisible();
@@ -184,6 +193,129 @@ test('browser Back returns from Customize to Characters before leaving PixelDoll
 	await expect(selection(page)).toBeVisible();
 	await page.goBack();
 	await expect(page).toHaveTitle('Previous page');
+});
+
+async function openEditableCopy(page: Page) {
+	await landing(page);
+	await page.locator('.customize-action').click();
+	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	await page.getByRole('button', { name: 'Make editable copy', exact: true }).click();
+	await expect(page.locator('.name-text')).toHaveText('Adventurer copy');
+}
+
+/** Change the open character's saved record as another app on this origin could: rename, delete or break it. */
+async function editOpenCharacterInStorage(
+	page: Page,
+	change: { name: string } | 'delete' | 'unreadable'
+) {
+	await page.evaluate(async (change) => {
+		const id = history.state.projectId as string;
+		const db = await new Promise<IDBDatabase>((resolve, reject) => {
+			const request = indexedDB.open('pixeldoll');
+			request.onsuccess = () => resolve(request.result);
+			request.onerror = () => reject(request.error);
+		});
+		try {
+			await new Promise<void>((resolve, reject) => {
+				const tx = db.transaction('projects', 'readwrite');
+				const projects = tx.objectStore('projects');
+				if (change === 'delete') projects.delete(id);
+				else {
+					const request = projects.get(id);
+					request.onsuccess = () => {
+						const character = request.result;
+						if (change === 'unreadable') character.manifest.rig = null;
+						else character.manifest.name = change.name;
+						projects.put(character, id);
+					};
+				}
+				tx.oncomplete = () => resolve();
+				tx.onabort = () => reject(tx.error);
+			});
+		} finally {
+			db.close();
+		}
+	}, change);
+}
+
+test('refresh restores Customize by character ID without mounting Characters', async ({ page }) => {
+	await page.route('**/before-pixeldoll', (route) =>
+		route.fulfill({ contentType: 'text/html', body: '<title>Previous page</title>' })
+	);
+	await page.goto('/before-pixeldoll');
+	await openEditableCopy(page);
+	await editOpenCharacterInStorage(page, { name: 'Renamed in storage' });
+	// A sheet open at the refresh is not restored; its history entry is consumed.
+	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	const exportSheet = page.getByRole('dialog', { name: 'Export', exact: true });
+	await expect(exportSheet).toBeVisible();
+	await page.addInitScript(() => {
+		new MutationObserver((records) => {
+			for (const { addedNodes } of records)
+				for (const node of addedNodes)
+					if (
+						node instanceof Element &&
+						(node.matches('.selection-world') || node.querySelector('.selection-world'))
+					)
+						document.documentElement.dataset.mountedCharacters = 'true';
+		}).observe(document, { childList: true, subtree: true });
+	});
+	await page.reload();
+	await expect(modes(page)).toBeVisible();
+	await expect(page.locator('.name-text')).toHaveText('Renamed in storage');
+	await expect(page.locator('html')).not.toHaveAttribute('data-mounted-characters', 'true');
+	await expect(modes(page).getByRole('button', { name: 'Preview', exact: true })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	await expect(exportSheet).toHaveCount(0);
+	// A character chosen after a sheet closed is the one a refresh reopens.
+	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	await exportSheet.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(exportSheet).toHaveCount(0);
+	await page.locator('.project-btn').click();
+	await page.getByRole('menuitemradio', { name: 'Adventurer (demo)', exact: true }).click();
+	await expect(page.locator('.name-text')).toHaveText('Adventurer (demo)');
+	await page.reload();
+	await expect(page.locator('.name-text')).toHaveText('Adventurer (demo)');
+	await page.goBack();
+	await expect(selection(page)).toBeVisible();
+	await page.goForward();
+	await expect(page.locator('.name-text')).toHaveText('Adventurer (demo)');
+	await page.goBack();
+	await page.goBack();
+	await expect(page).toHaveTitle('Previous page');
+});
+
+test('refresh falls back to Characters when the open character was deleted', async ({ page }) => {
+	await openEditableCopy(page);
+	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	await expect(page.getByRole('dialog', { name: 'Export', exact: true })).toBeVisible();
+	await editOpenCharacterInStorage(page, 'delete');
+	await page.reload();
+	await expect(selection(page)).toBeVisible();
+	await expect(page.locator('.customize-action')).toBeEnabled();
+	await expect(page.locator('.character-row')).toHaveCount(1);
+	await expect(page.getByText(/could not open that character/i)).toHaveCount(0);
+	await page.goBack();
+	await expect(selection(page)).toBeVisible();
+	await page.goForward();
+	await expect(selection(page)).toBeVisible();
+	await page.reload();
+	await expect(selection(page)).toBeVisible();
+});
+
+test('refresh falls back to Characters and says why when the open character is unreadable', async ({
+	page
+}) => {
+	await openEditableCopy(page);
+	await editOpenCharacterInStorage(page, 'unreadable');
+	await page.reload();
+	await expect(selection(page)).toBeVisible();
+	await expect(page.locator('.customize-action')).toBeEnabled();
+	await expect(page.getByText(/could not open that character/i)).toBeVisible();
+	await page.reload();
+	await expect(selection(page)).toBeVisible();
 });
 
 /** The character search shows once the list overflows or holds six or more characters; short fixtures make it scroll. */
@@ -1301,8 +1433,7 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await expect(move).toHaveAttribute('value', 'cross-punch');
 	// Mount settings, including this character's Riding pose, survive a reload; Reset restores the defaults.
 	await page.reload();
-	await landing(page);
-	await page.keyboard.press('Enter');
+	await expect(world(page)).toBeVisible();
 	// The fixture State above is injected per response, so check the saved choice itself after the reload.
 	const savedMount = () =>
 		page.evaluate(() => JSON.parse(localStorage.getItem('pixeldoll.mount') ?? 'null'));
@@ -1312,8 +1443,7 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await expect(legMode('None')).toBeChecked();
 	await shown.check();
 	await page.reload();
-	await landing(page);
-	await page.keyboard.press('Enter');
+	await expect(world(page)).toBeVisible();
 	await expect(world(page)).toHaveAttribute('data-mount', /^narrow-saddle /);
 	await toggle.click();
 	await mountMenu.getByRole('button', { name: 'Reset this page' }).first().click();
@@ -1335,8 +1465,7 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await closeMount();
 	await expect(world(page)).not.toHaveAttribute('data-mount');
 	await page.reload();
-	await landing(page);
-	await page.keyboard.press('Enter');
+	await expect(world(page)).toBeVisible();
 	await toggle.click();
 	await adjust.click();
 	await facing.selectOption('east');
@@ -1518,7 +1647,7 @@ touchTest(
 		await mountMenu.getByRole('button', { name: 'Close', exact: true }).click();
 
 		await page.reload();
-		await customize.click();
+		await expect(world(page)).toBeVisible();
 		await page.setViewportSize({ width: 320, height: 568 });
 		await openCompactMount();
 		await adjustSeat.click();
@@ -4295,11 +4424,10 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 		localStorage.setItem('pixeldoll.studioPanel', JSON.stringify({ side: 'left', autoHide: true }))
 	);
 	await page.reload();
-	await customize(page);
+	await expect(world(page)).toBeVisible();
 	await check(4, 4);
 	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto('/');
-	await expect(page.locator('.customize-action')).toBeEnabled();
+	await landing(page);
 	// Phones touch their 44 px targets; the Characters label group keeps its own rhythm.
 	const phoneText = await check(4, 0);
 	// The demo's (demo) tag takes its own line on a phone; an editable copy keeps both names one line.
@@ -4576,7 +4704,7 @@ test('a mouse drag follows the Side panel position on either dock', async ({ pag
 		localStorage.setItem('pixeldoll.studioPanel', JSON.stringify({ side: 'left', autoHide: true }))
 	);
 	await page.reload();
-	await customize(page);
+	await expect(world(page)).toBeVisible();
 	const left = (await tabs.boundingBox())!;
 	expect((await rail.boundingBox())!.x).toBeCloseTo(left.x, 0);
 	expect(left.x).toBeLessThan(200);
@@ -4643,7 +4771,7 @@ test.describe('customization panel pull follows the dock on a phone', () => {
 				)
 			);
 			await page.reload();
-			await customize(page);
+			await expect(world(page)).toBeVisible();
 			expect((await rail.boundingBox())!.x).toBeLessThan(200);
 			row = (await tabs.boundingBox())!;
 			y = row.y + row.height / 2;
@@ -4655,7 +4783,7 @@ test.describe('customization panel pull follows the dock on a phone', () => {
 			// Portrait keeps the sheet, whatever the dock setting, and still pulls down.
 			await page.setViewportSize({ width: 390, height: 844 });
 			await page.reload();
-			await customize(page);
+			await expect(world(page)).toBeVisible();
 			const grip = (await rail.locator('.sheet-handle').boundingBox())!;
 			await drag(
 				{ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 },
@@ -6022,7 +6150,7 @@ test.describe('live views actions', () => {
 			await page.evaluate(() => JSON.parse(localStorage.getItem('pixeldoll.liveViews')!))
 		).toEqual({ roles: { 'fixture:s2': { attack: 'walk' } } });
 		await page.reload();
-		await page.locator('.customize-action').click();
+		await expect(world(page)).toBeVisible();
 		await page.keyboard.press('Control+,');
 		await open();
 		await expect(attack).toHaveAccessibleName('Attack: Walk');

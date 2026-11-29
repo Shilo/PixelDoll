@@ -1018,7 +1018,6 @@
 		"materialUnavailable": "地面のマテリアルを読み込めないため、静止シーンを表示しています。",
 		"sceneUnavailable": "ライブシーンを表示できません。ページを再読み込みしてください。",
 		"characterPreviewWASDOrArrowsChangeFacing": "キャラクターのプレビュー。WASDまたは矢印キーで向きを変えます。Fで乗り物を表示します。1、2、3キーでビューを切り替えます。",
-		"loadingCharacter": "キャラクターを読み込み中…",
 		"notice": {
 			"hiddenItemsInMove": {
 				"other": "アイテム{count}個を非表示：{move}のフレームが不足しています"

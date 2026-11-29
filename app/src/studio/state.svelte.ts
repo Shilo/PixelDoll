@@ -62,6 +62,7 @@ import {
 	listProjects,
 	loadProject,
 	pngBlobs,
+	ProjectNotFoundError,
 	readStoredImage,
 	repointItem,
 	type BeforeWrite,
@@ -69,6 +70,7 @@ import {
 	type StoredProject
 } from '../lib/store/project.ts';
 import * as db from '../lib/store/db.ts';
+import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
 import {
 	deleteForever as discardDeleted,
 	deletedEntry,
@@ -1060,7 +1062,11 @@ let openRequest = 0,
 export const openingProjectId = () => opening;
 /** keep.wear: equip that item (Keep it). keep.quiet: reload the open character in place (a draft saved itself): the view, the
  *  selection and undo stay, and the stage does not show loading. */
-export async function openProject(id: string, keep?: { wear?: string; quiet?: boolean }) {
+export async function openProject(
+	id: string,
+	keep?: { wear?: string; quiet?: boolean; restore?: true }
+) {
+	if (keep?.restore && id !== DEMO && !id.startsWith('rig-')) return;
 	const request = ++openRequest,
 		quiet = !!keep?.quiet && id === doc.id,
 		seen = edits,
@@ -1074,6 +1080,7 @@ export async function openProject(id: string, keep?: { wear?: string; quiet?: bo
 		const identityRevision = openingIdentityRevision;
 		const { r, split } = await readCharacter(id);
 		if (request !== openRequest) return;
+		if (keep?.restore && r.record?.origin === 'dev' && !localDeveloperToolsEnabled()) return;
 		if (split?.dirty && !id.startsWith('fixture:')) await saveSplit(id, r.project.manifest, split);
 		if (request !== openRequest) return;
 		await flushSave(); // an edit made to the previous character while this one loaded lands before it is replaced
@@ -1186,6 +1193,7 @@ export async function openProject(id: string, keep?: { wear?: string; quiet?: bo
 		}
 	} catch (e) {
 		if (request !== openRequest) return;
+		if (keep?.restore && e instanceof ProjectNotFoundError) return;
 		doc.error = errorMessage(e);
 		// The demo's own open clears doc.error: say why the requested character is not shown.
 		if (id !== DEMO) {
@@ -1194,7 +1202,7 @@ export async function openProject(id: string, keep?: { wear?: string; quiet?: bo
 				error: e,
 				tone: 'danger'
 			});
-			return openProject(DEMO);
+			if (!keep?.restore) return openProject(DEMO);
 		}
 	} finally {
 		if (request === openRequest) {
