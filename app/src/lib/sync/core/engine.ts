@@ -399,7 +399,7 @@ export class Engine {
 
 	private async node(record: string, id: string) {
 		const known = await this.store.get<Rev>('revs', id);
-		if (known) return known;
+		if (known) return known.record === record ? known : undefined;
 		const graph = await this.graph(record);
 		return graph.get(id) ?? (await this.graph(record, true)).get(id);
 	}
@@ -407,7 +407,10 @@ export class Engine {
 	/** A revision with its items expanded, from this device's cache or the cloud (verified against its id). */
 	private async rev(record: string, id: string): Promise<Rev | undefined> {
 		const cached = await this.store.get<Rev>('revs', id);
-		if (cached) return { ...cached, body: await this.expand(cached.body) };
+		if (cached)
+			return cached.record === record
+				? { ...cached, body: await this.expand(cached.body) }
+				: undefined;
 		const node = await this.node(record, id);
 		if (!node || !('path' in node)) return undefined;
 		const bytes = await this.remote.get(node.path as string);
@@ -422,8 +425,13 @@ export class Engine {
 		}
 		const full = { ...rev, body };
 		if (rev.record !== record || (await revId(full)) !== id) return undefined;
-		if (!rev.deleted && this.library.check(body) === 'newer')
-			throw new SyncError('update', 'A character was saved by a newer PixelDoll.');
+		if (!rev.deleted) {
+			const validity = this.library.check(body);
+			if (validity === 'newer')
+				throw new SyncError('update', 'A character was saved by a newer PixelDoll.');
+			if (validity === 'invalid')
+				throw new SyncError('failed', 'A character in the cloud has an invalid record.');
+		}
 		await this.store.put('revs', id, { ...rev, up: true });
 		return full;
 	}
@@ -696,16 +704,19 @@ export class Engine {
 		if (pending.length) {
 			await this.loadPacks(state.verifying);
 			const remote = new Set(Object.values(state.packs).flat());
+			const required = new Set<string>();
 			const need = new Set<string>();
 			for (const rev of pending) {
-				const body = await this.expand(rev.body);
-				for (const hash of [
-					...(rev.deleted ? [] : this.library.refs(body)),
-					...rev.conflicts.flatMap((c) => this.library.refs([c.a, c.b]))
-				])
-					if (!remote.has(hash)) need.add(hash);
+				if (!rev.deleted)
+					for (const hash of this.library.refs(await this.expand(rev.body))) required.add(hash);
+				for (const conflict of rev.conflicts)
+					for (const hash of this.library.refs([conflict.a, conflict.b])) need.add(hash);
 			}
-			await this.uploadArt([...need]);
+			for (const hash of required) need.add(hash);
+			await this.uploadArt(
+				[...need].filter((hash) => !remote.has(hash)),
+				required
+			);
 			if (state.verifying)
 				for (const entry of await this.remote.list('objects/')) {
 					const match = /^objects\/([0-9a-f]{64})\.json\.gz$/.exec(entry.path);
@@ -750,7 +761,8 @@ export class Engine {
 		state.devices[path] = { etag: entry.etag, heads };
 	}
 
-	private async uploadArt(hashes: string[]) {
+	private async uploadArt(hashes: string[], required: ReadonlySet<string>) {
+		let refreshed: Set<string> | undefined;
 		let batch: { name: string; data: Uint8Array }[] = [],
 			size = 0;
 		const flush = async () => {
@@ -767,7 +779,16 @@ export class Engine {
 		};
 		for (const hash of hashes) {
 			const data = await this.library.blob(hash);
-			if (!data) continue; // the revision still uploads; devices that need it wait until some device has it
+			if (!data) {
+				// A conflict note can reference artwork this device has never loaded, or a non-artwork provenance hash.
+				if (!required.has(hash)) continue;
+				if (!refreshed) {
+					await this.loadPacks(true);
+					refreshed = new Set(Object.values(this.state.packs).flat());
+				}
+				if (refreshed.has(hash)) continue;
+				throw new SyncError('failed', 'A character is missing artwork on this device.');
+			}
 			batch.push({ name: `${hash}.png`, data });
 			size += data.length;
 			if (size >= PACK_LIMIT) await flush();

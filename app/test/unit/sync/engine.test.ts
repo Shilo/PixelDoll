@@ -51,8 +51,10 @@ describe('sync engine', () => {
 
 	it('T4 keeps both versions of one item, converges, and syncs the resolution', async () => {
 		const { desktop, phone } = await pair();
-		edit(desktop, (c) => (item(c, 'helmet').color = 'gold'));
-		edit(phone, (c) => (item(c, 'helmet').name = 'Crown'));
+		const gold = await desktop.library.art('gold helmet');
+		const crown = await phone.library.art('crown helmet');
+		edit(desktop, (c) => Object.assign(item(c, 'helmet'), { color: 'gold', cells: [gold] }));
+		edit(phone, (c) => Object.assign(item(c, 'helmet'), { name: 'Crown', cells: [crown] }));
 		await desktop.sync();
 		expect(await phone.sync()).toBe('conflict');
 		expect(await desktop.sync()).toBe('conflict');
@@ -265,6 +267,26 @@ describe('sync engine', () => {
 		expect(desktop.library.get(C).dress).toEqual(phone.library.get(C).dress);
 	});
 
+	it('keeps the last restorable cloud head when new artwork is unavailable', async () => {
+		const { remote, desktop } = await pair();
+		const artwork = await desktop.library.art('new artwork');
+		const hash = artwork.slice(7);
+		const bytes = desktop.library.blobs.get(hash)!;
+		edit(desktop, (c) => item(c, 'boots').cells!.push(artwork));
+		desktop.library.blobs.delete(hash);
+		const heads = [...remote.files].filter(([path]) => path.startsWith('devices/'));
+		expect(await desktop.sync()).toBe('failed');
+		expect([...remote.files].filter(([path]) => path.startsWith('devices/'))).toEqual(heads);
+		const fresh = new Device(remote);
+		expect(await fresh.sync()).toBe('synced');
+		expect(item(fresh.library.get(C), 'boots').cells).not.toContain(artwork);
+
+		desktop.library.blobs.set(hash, bytes);
+		expect(await desktop.sync()).toBe('synced');
+		expect(await fresh.sync()).toBe('synced');
+		expect(item(fresh.library.get(C), 'boots').cells).toContain(artwork);
+	});
+
 	it('never applies a corrupt revision or artwork', async () => {
 		const { remote, desktop, phone } = await pair();
 		edit(desktop, async (c) => (item(c, 'boots').name = 'Corrupted'));
@@ -282,6 +304,25 @@ describe('sync engine', () => {
 		for (const path of art.files.keys()) if (path.endsWith('.zip')) art.corrupt(path);
 		await fresh.sync();
 		expect(fresh.library.records.size).toBe(0);
+	});
+
+	it('refuses a hash-valid revision with an invalid body', async () => {
+		const remote = new SimProvider();
+		const desktop = new Device(remote);
+		const phone = new Device(remote);
+		const body = await character(desktop, 'Knight');
+		Object.assign(body.manifest, { items: 'invalid' });
+		desktop.library.save(C, body);
+		expect(await desktop.sync()).toBe('synced');
+		expect(await phone.sync()).toBe('failed');
+		expect(phone.library.records.has(C)).toBe(false);
+	});
+
+	it('cannot restore a cached revision to a different character', async () => {
+		const { desktop } = await pair();
+		const [version] = await desktop.engine.history(C);
+		expect(await desktop.engine.restore('rig-c2', version.id)).toBe(false);
+		expect(desktop.library.records.has('rig-c2')).toBe(false);
 	});
 
 	it('lagging listings only delay', async () => {
