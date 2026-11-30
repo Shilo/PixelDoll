@@ -2254,7 +2254,7 @@ test('without its headwear worn, full hair beats hair made for under it whatever
 	});
 });
 
-test('PixelLab Arms and Hands keep their own names when a paper doll has both', async () => {
+test('PixelLab Arms gets its own Arms category, so it is worn beside Hands', async () => {
 	const enc = new TextEncoder();
 	const png = async (name: string, im: Img) => ({ name, data: await encodePngBytes(im) });
 	const box = (x0: number, x1: number, y0: number, y1: number, rgba: number[]) => {
@@ -2263,29 +2263,44 @@ test('PixelLab Arms and Hands keep their own names when a paper doll has both', 
 			for (let x = x0; x <= x1; x++) im.data.set(rgba, (y * 48 + x) * 4);
 		return im;
 	};
-	const archive = await zip([
-		{
-			name: 'layers/paperdoll.json',
-			data: enc.encode(
-				JSON.stringify({
-					size: { width: 48, height: 48 },
-					directions: ['east'],
-					slots: [
-						{ name: 'arms', variants: [{ description: 'Bracers', folder: 'arms/1_Bracers' }] },
-						{ name: 'hands', variants: [{ description: 'Gloves', folder: 'hands/2_Gloves' }] }
-					],
-					poses: [{ name: 'Base', description: null, folder: 'base' }],
-					animations: []
-				})
+	const archive = async (slotNames: string[]) =>
+		zip([
+			{
+				name: 'layers/paperdoll.json',
+				data: enc.encode(
+					JSON.stringify({
+						size: { width: 48, height: 48 },
+						directions: ['east'],
+						slots: [
+							{ name: 'arms', variants: [{ description: 'Bracers', folder: 'arms/1_Bracers' }] },
+							{ name: 'hands', variants: [{ description: 'Gloves', folder: 'hands/2_Gloves' }] }
+						].filter((slot) => slotNames.includes(slot.name)),
+						poses: [{ name: 'Base', description: null, folder: 'base' }],
+						animations: []
+					})
+				)
+			},
+			await png('layers/poses/base/east.png', box(20, 27, 12, 44, [200, 150, 120, 255])),
+			await png(
+				'layers/layers/arms/1_Bracers/base/east.png',
+				box(18, 20, 26, 30, [90, 60, 40, 255])
+			),
+			await png(
+				'layers/layers/hands/2_Gloves/base/east.png',
+				box(18, 20, 31, 33, [40, 40, 40, 255])
 			)
-		},
-		await png('layers/poses/base/east.png', box(20, 27, 12, 44, [200, 150, 120, 255])),
-		await png('layers/layers/arms/1_Bracers/base/east.png', box(18, 20, 26, 30, [90, 60, 40, 255])),
-		await png('layers/layers/hands/2_Gloves/base/east.png', box(18, 20, 31, 33, [40, 40, 40, 255]))
+		]);
+	const labels = async (slotNames: string[]) => {
+		const { slots, items } = (await readCharacterZip(await archive(slotNames), undefined, 'all'))
+			.project.manifest;
+		return items
+			.filter((item) => item.slot !== 'body')
+			.map((item) => [item.name, slots.find((slot) => slot.id === item.slot)?.label]);
+	};
+	expect(await labels(['arms', 'hands'])).toEqual([
+		['Bracers', 'Arms'],
+		['Gloves', 'Hands']
 	]);
-	const { slots, items } = (await readCharacterZip(archive, undefined, 'all')).project.manifest;
-	const labelOf = (name: string) =>
-		slots.find((slot) => slot.id === items.find((item) => item.name === name)?.slot)?.label;
-	expect(labelOf('Bracers')).toBe('Arms');
-	expect(labelOf('Gloves')).toBe('Hands');
+	// Without Hands in the download, Arms still keeps its own name rather than filling Hands.
+	expect(await labels(['arms'])).toEqual([['Bracers', 'Arms']]);
 });

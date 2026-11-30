@@ -321,19 +321,29 @@ export async function wornVariants(
 
 /** PixelLab slot → PixelDoll slot behavior. A kind with no built-in equivalent, or one whose built-in an earlier PixelLab slot
  *  already took, becomes its own category, so every PixelLab slot can still be worn at once as it was there. */
+/** PixelLab slots that keep their own category under their PixelLab name: Arms behaves like PixelDoll's Hands but is worn
+ *  beside it (bracers with gloves), and one category holds one worn item. */
+const OWN_CATEGORY = new Set(['arms']);
 const SLOT_MAP: Record<string, SlotProfile> = {
 	bottoms: 'legs',
 	shoes: 'feet',
+	boots: 'feet',
+	feet: 'feet',
+	pants: 'legs',
+	legs: 'legs',
 	knees: 'legs',
 	top: 'torso_inner',
+	chest: 'torso_inner',
 	dress: 'torso_outer',
 	waist: 'waist',
 	back: 'back',
 	hands: 'arms',
+	gloves: 'arms',
 	arms: 'arms',
 	shoulders: 'shoulders',
 	hair: 'hair',
 	head: 'head',
+	headwear: 'head',
 	held: 'main_hand',
 	legwear: 'legs',
 	barding: 'torso_outer',
@@ -356,9 +366,7 @@ export function paperDollItems(
 		outfit: Record<string, string> = {};
 	const slotIds = new Map<string, string>(),
 		taken = new Set<string>();
-	// A built-in category labeled like another PixelLab slot in this download is left to that slot: PixelLab's Arms and
-	// Hands both behave like PixelDoll's Hands category, and the one named Hands keeps it.
-	const named = new Set(variants.map((variant) => variant.slot.toLowerCase()));
+
 	let z = 10;
 	for (const variant of variants) {
 		let id = slotIds.get(variant.slot);
@@ -367,12 +375,7 @@ export function paperDollItems(
 			const builtin = SLOTS.find((slot) => slot.id === profile);
 			const label = variant.slot.charAt(0).toUpperCase() + variant.slot.slice(1);
 			let slot: Slot;
-			const builtinName = builtin?.label?.toLowerCase();
-			if (
-				builtin &&
-				!taken.has(profile) &&
-				(builtinName === variant.slot.toLowerCase() || !builtinName || !named.has(builtinName))
-			)
+			if (builtin && !taken.has(profile) && !OWN_CATEGORY.has(variant.slot))
 				slot = structuredClone(builtin);
 			else {
 				let custom = `pixellab-${variant.slot.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'slot'}`;
