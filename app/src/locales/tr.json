@@ -3665,7 +3665,12 @@
 	},
 	"itemImport": {
 		"title": "Eşyaları içe aktarın",
-		"intro": "Bir karakterin ZIP dosyası, bir yedek veya paylaşılan bir karakter. Eşyaları bu karaktere uyuyorsa ücretsizdir.",
+		"intro": "Bir PixelDoll ZIP dosyası, yedek, paylaşılan karakter veya PixelLab’den bir paper doll’un Equipment spritesheets ZIP dosyası. Eşyaları bu karaktere uyarsa ücretsizdir.",
+		"drop": "ZIP dosyasını buraya bırakın",
+		"steps": {
+			"open": "Karakteri PixelLab’de açın.",
+			"drop": "İndirilen ZIP dosyasını buraya bırakın veya {choose} seçeneğini seçin."
+		},
 		"empty": "Bu ZIP dosyasında tamamlanmış eşya yok.",
 		"skipped": {
 			"one": "{count} eşya okunamadı.",

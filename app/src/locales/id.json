@@ -3561,7 +3561,12 @@
 	},
 	"itemImport": {
 		"title": "Impor item",
-		"intro": "ZIP unduhan karakter, cadangan, atau karakter yang dibagikan. Gratis jika item-nya cocok dengan karakter ini.",
+		"intro": "ZIP PixelDoll, cadangan, karakter yang dibagikan, atau ZIP Equipment spritesheets paper doll dari PixelLab. Gratis jika itemnya cocok dengan karakter ini.",
+		"drop": "Letakkan ZIP di sini",
+		"steps": {
+			"open": "Buka karakter di PixelLab.",
+			"drop": "Letakkan ZIP yang diunduh di sini, atau pilih {choose}."
+		},
 		"empty": "ZIP ini tidak berisi item yang sudah selesai.",
 		"skipped": {
 			"other": "{count} item tidak dapat dibaca."

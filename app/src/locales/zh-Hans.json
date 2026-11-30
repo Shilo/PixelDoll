@@ -3561,7 +3561,12 @@
 	},
 	"itemImport": {
 		"title": "导入装备",
-		"intro": "角色的 ZIP、备份或分享的角色。如果装备适合此角色，则免费。",
+		"intro": "PixelDoll ZIP、备份、共享角色，或 PixelLab 纸娃娃的 Equipment spritesheets ZIP。物品适合此角色时免费。",
+		"drop": "将 ZIP 拖放到这里",
+		"steps": {
+			"open": "在 PixelLab 中打开角色。",
+			"drop": "将下载的 ZIP 拖放到这里，或选择{choose}。"
+		},
 		"empty": "此 ZIP 中没有已完成的装备。",
 		"skipped": {
 			"other": "有 {count} 件装备无法读取。"

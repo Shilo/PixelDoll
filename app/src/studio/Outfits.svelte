@@ -3,7 +3,7 @@
 	// Saved looks (presets) for the customization panel's Outfits tab.
 	import { store, doc, applyPreset, savePreset, sameOutfit, openRename } from './state.svelte.ts';
 	import type { Img } from '../lib/image/png.ts';
-	import { buildPresentation, southStill } from './experience/presentation.ts';
+	import { buildPresentation, portraitStill } from './experience/presentation.ts';
 	import OutfitThumb from './OutfitThumb.svelte';
 	import { tick } from 'svelte';
 	import { Plus, X } from './icons.ts';
@@ -30,7 +30,7 @@
 		void doc.rev;
 		if (!store.project) return null;
 		const assets = buildPresentation(store.project);
-		const pose = southStill(assets);
+		const pose = portraitStill(assets);
 		const images = new Map<string, Img>();
 		if (pose.clip)
 			for (const item of store.project.manifest.items)

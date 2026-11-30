@@ -3665,7 +3665,12 @@
 	},
 	"itemImport": {
 		"title": "Importer des objets",
-		"intro": "Le ZIP d’un personnage, une sauvegarde ou un personnage partagé. Gratuit si ses objets conviennent à ce personnage.",
+		"intro": "Un ZIP PixelDoll, une sauvegarde, un personnage partagé ou le ZIP Equipment spritesheets d’un paper doll de PixelLab. Gratuit si ses objets vont à ce personnage.",
+		"drop": "Déposez un ZIP ici",
+		"steps": {
+			"open": "Ouvrez le personnage sur PixelLab.",
+			"drop": "Déposez ici le ZIP téléchargé, ou sélectionnez {choose}."
+		},
 		"empty": "Ce ZIP ne contient aucun objet terminé.",
 		"skipped": {
 			"one": "{count} objet n’a pas pu être lu.",

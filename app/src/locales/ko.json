@@ -3561,7 +3561,12 @@
 	},
 	"itemImport": {
 		"title": "아이템 가져오기",
-		"intro": "캐릭터의 ZIP, 백업 또는 공유된 캐릭터. 아이템이 이 캐릭터에 맞으면 무료예요.",
+		"intro": "PixelDoll ZIP, 백업, 공유된 캐릭터 또는 PixelLab 페이퍼 돌의 Equipment spritesheets ZIP. 아이템이 이 캐릭터에 맞으면 무료예요.",
+		"drop": "여기에 ZIP을 놓으세요",
+		"steps": {
+			"open": "PixelLab에서 캐릭터를 여세요.",
+			"drop": "내려받은 ZIP을 여기에 놓거나 {choose}을 선택하세요."
+		},
 		"empty": "이 ZIP에는 완성된 아이템이 없어요.",
 		"skipped": {
 			"other": "아이템 {count}개를 읽을 수 없어요."

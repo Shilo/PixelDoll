@@ -46,7 +46,7 @@
 		type ImportedCharacter
 	} from '../lib/store/import.ts';
 	import { MAX_ZIP_BYTES } from '../lib/store/zip.ts';
-	import { assetUrl } from '../lib/assets.ts';
+	import EquipmentGuide from './EquipmentGuide.svelte';
 	import { clipKind } from '../lib/runtime/timeline.js';
 	import {
 		ui,
@@ -617,14 +617,6 @@
 				<p class="muted small">
 					{t('import.directionsHint')}
 				</p>
-				{#if replaced.length}<p
-						class="bu-notice"
-						data-size="compact"
-						data-tone="warning"
-						role="status"
-					>
-						{t('import.replaceDirectionArt', { directions: displayDirectionList(replaced) })}
-					</p>{/if}
 				<DirectionPresets
 					active={activePreset}
 					available={(preset) => availablePresets.includes(preset)}
@@ -651,6 +643,15 @@
 							})
 						: t('import.noDirections')}
 				</p>
+				<!-- Below the direction buttons, so turning a mirror on or off doesn't shift them. -->
+				{#if replaced.length}<p
+						class="bu-notice replace-note"
+						data-size="compact"
+						data-tone="warning"
+						role="status"
+					>
+						{t('import.replaceDirectionArt', { directions: displayDirectionList(replaced) })}
+					</p>{/if}
 				{#if previewFacing && directions.length > 1}<label class="field">
 						<span class="label">{t('import.previewDirectionLabel')}</span>
 						<select
@@ -929,34 +930,17 @@
 			<section class="equipment-step" aria-labelledby="import-equipment-title">
 				<h3 class="section-title" id="import-equipment-title">{t('import.equipment.title')}</h3>
 				<p class="muted small">{t('import.equipment.hint')}</p>
-				<details class="equipment-guide">
-					<summary>{t('import.equipment.instructions')}</summary>
-					<!-- On-screen names in bold; PixelLab's own menu names stay in English like its website. -->
-					{#snippet openLabel()}<b>{t('import.equipment.openName')}</b>{/snippet}
-					{#snippet exportLabel()}<b>Export</b>{/snippet}
-					{#snippet equipmentLabel()}<b>Equipment spritesheets (ZIP)</b>{/snippet}
-					{#snippet dropLabel()}<b>{t('import.equipment.drop')}</b>{/snippet}
-					<ol class="small">
-						<li><RichMessage key="import.equipment.steps.open" slots={{ open: openLabel }} /></li>
-						<li>
-							<RichMessage
-								key="import.equipment.steps.export"
-								slots={{ export: exportLabel, equipment: equipmentLabel }}
-							/>
-						</li>
-						<li><RichMessage key="import.equipment.steps.drop" slots={{ drop: dropLabel }} /></li>
-					</ol>
-					<figure class="equipment-example">
-						<figcaption class="faint small">{t('import.equipment.example')}</figcaption>
-						<img
-							src={assetUrl('guides/pixellab-equipment-export.png')}
-							width="293"
-							height="285"
-							alt={t('import.equipment.menuImage')}
-							loading="lazy"
-						/>
-					</figure>
-				</details>
+				{#snippet openStep()}{#snippet openLabel()}<b>{t('import.equipment.openName')}</b
+						>{/snippet}<RichMessage
+						key="import.equipment.steps.open"
+						slots={{ open: openLabel }}
+					/>{/snippet}
+				{#snippet dropStep()}{#snippet dropLabel()}<b>{t('import.equipment.drop')}</b
+						>{/snippet}<RichMessage
+						key="import.equipment.steps.drop"
+						slots={{ drop: dropLabel }}
+					/>{/snippet}
+				<EquipmentGuide first={openStep} last={dropStep} />
 				<div class="equipment-actions">
 					<a
 						class="bu-action btn equipment-open"
@@ -1220,32 +1204,8 @@
 		border-style: dashed;
 		white-space: normal;
 	}
-	.equipment-guide ol {
-		display: grid;
-		gap: 4px;
-		margin: 8px 0;
-		padding-inline-start: 20px;
-		list-style: decimal;
-	}
-	/* A framed picture with a caption, so PixelLab's buttons in it don't read as controls here. */
-	.equipment-example {
-		display: grid;
-		justify-items: center;
-		gap: 8px;
-		margin: 0;
-		padding: 10px 12px 14px;
-		border-radius: var(--r-ctl);
-		background: var(--bg-hover);
-	}
-	.equipment-example figcaption {
-		justify-self: start;
-	}
-	.equipment-example img {
-		display: block;
-		max-width: 100%;
-		height: auto;
-		pointer-events: none;
-		user-select: none;
+	.replace-note {
+		margin-block: 12px;
 	}
 	.equipment-drop.dragging {
 		outline: 2px dashed var(--accent);

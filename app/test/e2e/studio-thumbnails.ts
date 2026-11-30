@@ -137,16 +137,18 @@ test('move and outfit thumbnails load only with their tab and preserve saved col
 		const statePath = '/src/studio/state.svelte.ts',
 			state = await import(statePath);
 		const presentationPath = '/src/studio/experience/presentation.ts',
-			{ buildPresentation, southStill, renderPresentation } = await import(presentationPath);
+			{ buildPresentation, portraitStill, renderPresentation } = await import(presentationPath);
 		const dressPath = '/src/lib/dress/dress.ts',
 			{ recolor } = await import(dressPath);
 		const modelPath = '/src/studio/model.ts',
 			{ crop } = await import(modelPath);
 		return state.store.project.manifest.presets.map((preset: any, index: number) => {
 			const assets = buildPresentation(recolor(state.store.project, preset.variants));
-			const image = crop(renderPresentation(assets, preset.items, southStill(assets)).image);
+			const image = crop(renderPresentation(assets, preset.items, portraitStill(assets)).image);
 			const source = buildPresentation(state.store.project);
-			const sourceImage = crop(renderPresentation(source, preset.items, southStill(source)).image);
+			const sourceImage = crop(
+				renderPresentation(source, preset.items, portraitStill(source)).image
+			);
 			const canvas = document.querySelectorAll<HTMLCanvasElement>('.outfit-thumb canvas')[index];
 			const actual = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
 			const bounds = canvas.getBoundingClientRect();

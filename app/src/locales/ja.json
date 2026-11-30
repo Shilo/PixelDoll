@@ -3561,7 +3561,12 @@
 	},
 	"itemImport": {
 		"title": "アイテムを読み込む",
-		"intro": "キャラクターのZIP、バックアップ、共有されたキャラクター。アイテムがこのキャラクターに合うなら無料です。",
+		"intro": "PixelDoll の ZIP、バックアップ、共有キャラクター、または PixelLab のペーパードールの Equipment spritesheets ZIP。アイテムがこのキャラクターに合えば無料です。",
+		"drop": "ここに ZIP をドロップ",
+		"steps": {
+			"open": "PixelLab でキャラクターを開きます。",
+			"drop": "ダウンロードした ZIP をここにドロップするか、{choose} を選びます。"
+		},
 		"empty": "このZIPには完成したアイテムがありません。",
 		"skipped": {
 			"other": "{count}個のアイテムを読み込めませんでした。"

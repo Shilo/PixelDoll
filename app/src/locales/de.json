@@ -3665,7 +3665,12 @@
 	},
 	"itemImport": {
 		"title": "Gegenstände importieren",
-		"intro": "Das ZIP einer Figur, ein Backup oder eine geteilte Figur. Kostenlos, wenn die Gegenstände zu dieser Figur passen.",
+		"intro": "Ein PixelDoll-ZIP, eine Sicherung, eine geteilte Figur oder das Equipment-spritesheets-ZIP einer Paper Doll aus PixelLab. Kostenlos, wenn die Gegenstände zu dieser Figur passen.",
+		"drop": "ZIP hier ablegen",
+		"steps": {
+			"open": "Öffne die Figur in PixelLab.",
+			"drop": "Lege das heruntergeladene ZIP hier ab oder wähle {choose}."
+		},
 		"empty": "Dieses ZIP enthält keine fertigen Gegenstände.",
 		"skipped": {
 			"one": "{count} Gegenstand konnte nicht gelesen werden.",

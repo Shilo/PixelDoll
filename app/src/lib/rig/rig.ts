@@ -15,6 +15,17 @@ export const DIRECTIONS: DirectionName[] = [
 	'west',
 	'south-west'
 ];
+/** Thumbnail facings, most front-facing first: a character drawn only east and west, or only north, still gets a portrait. */
+export const PORTRAIT_FACINGS: readonly DirectionName[] = [
+	'south',
+	'south-east',
+	'south-west',
+	'east',
+	'west',
+	'north-east',
+	'north-west',
+	'north'
+];
 export type Sha256 = `sha256:${string}`;
 export type AnchorId = 'head' | 'neck' | 'hand_r' | 'hand_l' | 'hip' | 'foot_r' | 'foot_l';
 export const ANCHORS: AnchorId[] = ['head', 'neck', 'hand_r', 'hand_l', 'hip', 'foot_r', 'foot_l'];

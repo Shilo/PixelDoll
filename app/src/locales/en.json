@@ -3665,7 +3665,12 @@
 	},
 	"itemImport": {
 		"title": "Import items",
-		"intro": "A character’s Download ZIP, a backup or a shared character. Free when its items fit this character.",
+		"intro": "A PixelDoll ZIP, a backup, a shared character, or a paper doll’s Equipment spritesheets ZIP from PixelLab. Free when its items fit this character.",
+		"drop": "Drop a ZIP here",
+		"steps": {
+			"open": "Open the character on PixelLab.",
+			"drop": "Drop the downloaded ZIP here, or select {choose}."
+		},
 		"empty": "This ZIP has no finished items.",
 		"skipped": {
 			"one": "{count} item couldn’t be read.",

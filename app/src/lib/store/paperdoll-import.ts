@@ -356,6 +356,9 @@ export function paperDollItems(
 		outfit: Record<string, string> = {};
 	const slotIds = new Map<string, string>(),
 		taken = new Set<string>();
+	// A built-in category labeled like another PixelLab slot in this download is left to that slot: PixelLab's Arms and
+	// Hands both behave like PixelDoll's Hands category, and the one named Hands keeps it.
+	const named = new Set(variants.map((variant) => variant.slot.toLowerCase()));
 	let z = 10;
 	for (const variant of variants) {
 		let id = slotIds.get(variant.slot);
@@ -364,7 +367,13 @@ export function paperDollItems(
 			const builtin = SLOTS.find((slot) => slot.id === profile);
 			const label = variant.slot.charAt(0).toUpperCase() + variant.slot.slice(1);
 			let slot: Slot;
-			if (builtin && !taken.has(profile)) slot = structuredClone(builtin);
+			const builtinName = builtin?.label?.toLowerCase();
+			if (
+				builtin &&
+				!taken.has(profile) &&
+				(builtinName === variant.slot.toLowerCase() || !builtinName || !named.has(builtinName))
+			)
+				slot = structuredClone(builtin);
 			else {
 				let custom = `pixellab-${variant.slot.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'slot'}`;
 				while (taken.has(custom)) custom += '-2';

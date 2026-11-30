@@ -3673,7 +3673,12 @@
 	},
 	"itemImport": {
 		"title": "Importar itens",
-		"intro": "O ZIP de um personagem, um backup ou um personagem compartilhado. Grátis quando os itens servem neste personagem.",
+		"intro": "Um ZIP do PixelDoll, um backup, um personagem compartilhado ou o ZIP de Equipment spritesheets de um paper doll do PixelLab. Grátis quando os itens servem neste personagem.",
+		"drop": "Solte um ZIP aqui",
+		"steps": {
+			"open": "Abra o personagem no PixelLab.",
+			"drop": "Solte aqui o ZIP baixado ou selecione {choose}."
+		},
 		"empty": "Este ZIP não tem itens prontos.",
 		"skipped": {
 			"one": "Não foi possível ler {count} item.",
