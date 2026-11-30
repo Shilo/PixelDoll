@@ -14,7 +14,7 @@ import { LABELS } from '../../src/lib/rig/poses.ts';
 import type { Sha256 } from '../../src/lib/rig/rig.ts';
 import { editStandingJoint } from '../../src/lib/rig/standing-correction.ts';
 import { prepareStandingRevision } from '../../src/lib/rig/standing-revision.ts';
-import { saveStandingCalibration } from '../../src/lib/rig/standing-save.ts';
+import { restoreStandingSave, saveStandingCalibration } from '../../src/lib/rig/standing-save.ts';
 import * as db from '../../src/lib/store/db.ts';
 import { pngBlobs, type BeforeWrite, type StoredProject } from '../../src/lib/store/project.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
@@ -144,6 +144,20 @@ test('publishes equipment history, artwork and standing calibration with only th
 	expect(after.standingRevisions?.south?.id).toBe('standing-save');
 	expect(await blob()).toBeInstanceOf(Blob);
 	expect(await drafts()).toEqual([peer]);
+
+	const [{ before, blobs }] = onCommitted.mock.calls[0];
+	await db.put('jobs', 'mixed-history-job', { state: 'running' });
+	try {
+		expect(await restoreStandingSave(after, before, blobs)).toBe('active-work');
+		expect(await read()).toEqual(after);
+	} finally {
+		await db.del('jobs', 'mixed-history-job');
+	}
+	expect(await restoreStandingSave(after, before, blobs)).toBe('applied');
+	expect(await read()).toEqual(before);
+	expect(await restoreStandingSave(after, before, blobs)).toBe('conflict');
+	expect(await restoreStandingSave(before, after, blobs)).toBe('applied');
+	expect(await read()).toEqual(after);
 });
 
 test('rejects a stale equipment source inside the idle transaction', async () => {

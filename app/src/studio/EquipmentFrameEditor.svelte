@@ -36,11 +36,12 @@
 	import { displayError } from '../lib/i18n.ts';
 	import { displayDirection } from './displayDirection.ts';
 	import { displayMove } from './displayMove.ts';
-	import { doc, replaceFrames, ui } from './state.svelte.ts';
+	import { doc, replaceFrames, saveEditorStanding, ui } from './state.svelte.ts';
 	import Sheet from './Sheet.svelte';
 	import {
 		clearEquipmentFrameDraft,
 		createEquipmentFrameDraftSnapshot,
+		equipmentFrameCheckpoint,
 		EquipmentFrameDraftError,
 		listEquipmentFrameDraftSnapshots,
 		resumeEquipmentFrameDraftSnapshot,
@@ -660,7 +661,6 @@
 
 	async function save() {
 		if (!ready || !session || saving || recovering) return;
-		if (controller.getDraft(standingKey) !== undefined) return;
 		if (holding) {
 			notice = t('frameEditor.release');
 			return;
@@ -672,11 +672,12 @@
 		try {
 			const snapshot = controller.capture();
 			const edits = collectEdits(undefined, snapshot);
+			const standingDraft = snapshot.drafts[standingKey] as StandingRevisionDraft | undefined;
 			let sequence = draftSequence;
 			await autosave;
 			if (sequence !== draftSequence) throw new EquipmentFrameDraftError('conflict');
-			if (edits.size && draftStatus === 'failed') {
-				sequence = queueDraftSnapshot({ edits });
+			if ((edits.size || standingDraft) && draftStatus === 'failed') {
+				sequence = queueDraftSnapshot({ edits, standing: standingDraft });
 				await autosave;
 				if (sequence !== draftSequence) throw new EquipmentFrameDraftError('conflict');
 			}
@@ -690,10 +691,18 @@
 				? await prepareEquipmentFrame(session, edits, checkpoint)
 				: undefined;
 			if (sequence !== draftSequence) throw new EquipmentFrameDraftError('conflict');
-			if (prepared?.plan.changed.length) {
+			if (standingDraft || prepared?.plan.changed.length) {
 				if (draftStatus === 'failed') throw draftFailure;
 				if (!checkpoint) throw new EquipmentFrameDraftError('conflict');
-				await replaceFrames(prepared, session.frame.item.name, acknowledge);
+				if (standingDraft)
+					await saveEditorStanding(
+						session.rec,
+						standingDraft,
+						equipmentFrameCheckpoint(scope, checkpoint),
+						prepared,
+						acknowledge
+					);
+				else if (prepared) await replaceFrames(prepared, session.frame.item.name, acknowledge);
 			} else {
 				if (checkpoint) await clearEquipmentFrameDraft(scope, checkpoint);
 				acknowledge();
@@ -906,10 +915,8 @@
 	{#if notice}<p role="status">{notice}</p>{/if}
 	{#if problem}<p class="bu-notice" data-tone="danger" role="alert">{displayError(problem)}</p>{/if}
 	{#snippet footer()}
-		{#if standingDirty}
-			<p class="foot-note" role="status">{t('frameEditor.standing.pending')}</p>
-		{:else if parked}
-			<p class="foot-note">{t('frameEditor.standing.preview')}</p>
+		{#if standingDirty || parked}
+			<p class="foot-note">{t('frameEditor.standing.effect')}</p>
 		{/if}
 		{#if dirty && draft && draftStatus === 'saved'}
 			<button
@@ -923,7 +930,7 @@
 			class="bu-action btn primary"
 			data-variant="primary"
 			type="button"
-			disabled={!ready || !dirty || saving || recovering || standingDirty}
+			disabled={!ready || !dirty || saving || recovering}
 			onclick={save}>{t(saving ? 'frameEditor.saving' : 'frameEditor.save')}</button
 		>
 	{/snippet}

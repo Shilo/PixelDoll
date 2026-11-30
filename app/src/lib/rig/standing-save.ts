@@ -1,5 +1,6 @@
 import { stableStringify } from '../image/hash.ts';
 import {
+	asLoaded,
 	editIdleCharacter,
 	IdleCharacterWorkError,
 	withoutCharacters,
@@ -20,6 +21,16 @@ import {
 
 export type StandingSaveResult =
 	StandingRevisionResult | { readonly status: 'active-work' | 'overlap' };
+
+function hasRetainedWork(record: StoredProject, records: unknown[]) {
+	const projectIds = new Set([record.id]);
+	return (
+		Object.keys(record.moveReviews ?? {}).length > 0 ||
+		Object.keys(record.stateGenerations ?? {}).length > 0 ||
+		Object.keys(record.appearanceEdits ?? {}).length > 0 ||
+		records.some((entry) => withoutCharacters(entry, projectIds))
+	);
+}
 
 function standingInput(
 	record: StoredProject,
@@ -120,14 +131,7 @@ export function prepareStandingSave(
 				return { result: { status: 'overlap' } };
 
 			// Retained reviews can still publish work prepared against the earlier guides.
-			const projectIds = new Set([id]);
-			if (
-				Object.keys(live.moveReviews ?? {}).length ||
-				Object.keys(live.stateGenerations ?? {}).length ||
-				Object.keys(live.appearanceEdits ?? {}).length ||
-				records.some((record) => withoutCharacters(record, projectIds))
-			)
-				return { result: { status: 'active-work' } };
+			if (hasRetainedWork(live, records)) return { result: { status: 'active-work' } };
 
 			const next = structuredClone(live);
 			(next.standingRevisions ??= {})[direction] = revision;
@@ -210,4 +214,39 @@ export async function saveStandingCalibration(
 	return prepared.status === 'ready'
 		? publishStandingSave(prepared, { checkpoint, onCommitted })
 		: prepared;
+}
+
+/** Reverse the whole saved edit under the same work guard as forward publication. */
+export async function restoreStandingSave(
+	expected: StoredProject,
+	replacement: StoredProject,
+	blobs: Map<string, Blob>
+): Promise<'applied' | 'conflict' | 'active-work'> {
+	const { id } = expected;
+	if (replacement.id !== id) return 'conflict';
+	const version = stableStringify(asLoaded(expected));
+	let result: 'applied' | 'conflict' | 'active-work' = 'conflict';
+	try {
+		await editIdleCharacter(
+			id,
+			'calibrate',
+			(projects, records) => {
+				const live = asLoaded(
+					records.find((record) => record?.id === id) as StoredProject | undefined
+				);
+				if (!live || stableStringify(live) !== version) return false;
+				if (hasRetainedWork(live, records)) {
+					result = 'active-work';
+					return false;
+				}
+				projects.put(replacement, id);
+				result = 'applied';
+			},
+			blobs
+		);
+	} catch (error) {
+		if (error instanceof IdleCharacterWorkError) return 'active-work';
+		throw error;
+	}
+	return result;
 }

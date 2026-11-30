@@ -14519,7 +14519,7 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 	await history('Undo');
 	await history('Redo');
 	await expect(deviceDraftSaved).toBeVisible();
-	await expect(saveToCharacter).toBeDisabled();
+	await expect(saveToCharacter).toBeEnabled();
 	await history('Undo');
 	await expect(deviceDraftSaved).toHaveCount(0);
 	await returnToEquipment.click();
@@ -14584,10 +14584,7 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 	await page.mouse.up();
 	expect((await editorState()).jointDraft).not.toEqual(nudged.jointDraft);
 	expect((await editorState()).bytes).toEqual(standing.bytes);
-	await expect(editor.getByRole('button', { name: 'Save to character' })).toBeDisabled();
-	await canvas.focus();
-	await page.keyboard.press('ControlOrMeta+s');
-	await expect(editor).toBeVisible();
+	await expect(saveToCharacter).toBeEnabled();
 	expect(await snapshot()).toEqual(before);
 	await history('Undo');
 	expect((await editorState()).jointDraft).toEqual(nudged.jointDraft);
@@ -14617,7 +14614,7 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 	await jointPicker.selectOption('NOSE');
 	await nudgeRight.click();
 	await expect(deviceDraftSaved).toBeVisible();
-	await expect(saveToCharacter).toBeDisabled();
+	await expect(saveToCharacter).toBeEnabled();
 	await closeEditor.click();
 	await expect(editor).toHaveCount(0);
 	await expect(frames).toBeVisible();
@@ -14676,12 +14673,9 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 	const beforeStanding = await acceptedStanding();
 	await restoreDraft.click();
 	await expect(deviceDraftSaved).toBeVisible();
-	await expect(saveToCharacter).toBeDisabled();
+	await expect(saveToCharacter).toBeEnabled();
 	expect(await equipmentPixels()).toEqual(mixedPixels);
 	expect((await editorState()).jointDraft).toEqual(nudged.jointDraft);
-	await canvas.focus();
-	await page.keyboard.press('ControlOrMeta+s');
-	await expect(editor).toBeVisible();
 	expect(await snapshot()).toEqual(before.map((hash, i) => (i === 1 ? neighbor : hash)));
 	expect(await acceptedStanding()).toEqual(beforeStanding);
 	await history('Undo');
@@ -14692,17 +14686,6 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 	await expect(deviceDraftSaved).toBeVisible();
 	expect(await equipmentPixels()).toEqual(mixedPixels);
 	expect((await editorState()).jointDraft).toEqual(nudged.jointDraft);
-	await editJoints.click();
-	await jointPicker.selectOption('NOSE');
-	await editor.getByRole('button', { name: 'Left', exact: true }).click();
-	expect((await editorState()).jointDraft).toBeUndefined();
-	await returnToEquipment.click();
-	await expect(saveToCharacter).toBeEnabled();
-	await expect(deviceDraftSaved).toBeVisible();
-	await closeEditor.click();
-	await expect(editor).toHaveCount(0);
-	await frames.getByRole('button', { name: /^Edit east frame 4$/i }).click();
-	await restoreDraft.click();
 	await expect(saveToCharacter).toBeEnabled();
 	const later = await updateNeighbor(2);
 	await failDraftWrite();
@@ -14731,7 +14714,7 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 				const db = (await import(
 					'/src/lib/store/db.ts' as string
 				)) as typeof import('../../src/lib/store/db.ts');
-				const { listEquipmentFrameDrafts } = (await import(
+				const { listEquipmentFrameDraftSnapshots } = (await import(
 					'/src/lib/frames/editor-draft.ts' as string
 				)) as typeof import('../../src/lib/frames/editor-draft.ts');
 				const rec = await db.get<import('../../src/lib/store/project.ts').StoredProject>(
@@ -14743,13 +14726,13 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 				return {
 					cells: [row?.[3], row?.[4]],
 					sessions: (
-						await listEquipmentFrameDrafts({
+						await listEquipmentFrameDraftSnapshots({
 							projectId: id,
 							itemId: 'helmet_steel',
 							clip: 'walk',
 							sourceFacing: 'east'
 						})
-					).map(({ sessionId }) => sessionId),
+					).map(({ sessionId, hasStanding }) => ({ sessionId, hasStanding })),
 					blobs: await Promise.all(
 						hashes.map(async ([, hash]) => !!(await db.getBlob(hash.slice(7))))
 					)
@@ -14760,7 +14743,7 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 	expect(capturedHashes).toHaveLength(2);
 	const beforeCheckpoint = await storedCheckpoint();
 	expect(beforeCheckpoint.cells).toEqual([before[3], before[4]]);
-	expect(beforeCheckpoint.sessions).toHaveLength(1);
+	expect(beforeCheckpoint.sessions).toEqual([{ sessionId: expect.any(String), hasStanding: true }]);
 	await page.evaluate(() => {
 		const put = IDBObjectStore.prototype.put;
 		IDBObjectStore.prototype.put = function (value, key) {
@@ -14779,6 +14762,7 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 	await expect(editor.getByRole('alert')).toContainText('Synthetic checkpoint write failure');
 	await expect(editor.getByText('Draft saved on this device.')).toBeVisible();
 	expect(await storedCheckpoint()).toEqual(beforeCheckpoint);
+	expect(await acceptedStanding()).toEqual(beforeStanding);
 
 	await canvas.focus();
 	await page.keyboard.press('ControlOrMeta+s');
@@ -14795,6 +14779,23 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 	expect(after.filter((_, i) => ![1, 2, 3, 4].includes(i))).toEqual(
 		before.filter((_, i) => ![1, 2, 3, 4].includes(i))
 	);
+	const afterStanding = await acceptedStanding();
+	expect(afterStanding?.after).toEqual(nudged.jointDraft?.correction.edits);
+	const studioHistory = (action: 'undo' | 'redo') =>
+		page.evaluate(async (action) => {
+			const state = (await import(
+				'/src/studio/state.svelte.ts' as string
+			)) as typeof import('../../src/studio/state.svelte.ts');
+			await state[action]();
+		}, action);
+	await studioHistory('undo');
+	expect(await snapshot()).toEqual(
+		before.map((hash, i) => (i === 1 ? neighbor : i === 2 ? later : hash))
+	);
+	expect(await acceptedStanding()).toEqual(beforeStanding);
+	await studioHistory('redo');
+	expect(await snapshot()).toEqual(after);
+	expect(await acceptedStanding()).toEqual(afterStanding);
 	await expect(page.getByText('Draft saved on this device.')).toHaveCount(0);
 	await frames.getByRole('button', { name: /^Edit east frame 4$/i }).click();
 	await editor.getByRole('button', { name: 'Right', exact: true }).click();
@@ -14810,7 +14811,7 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 			.cells.walk.east[3];
 	}, projectId);
 	expect(stored).toBe(competing);
-	expect(await acceptedStanding()).toEqual(beforeStanding);
+	expect(await acceptedStanding()).toEqual(afterStanding);
 	await sibling.close();
 	expect(downloads).toEqual([]);
 	expect(apiCalls).toEqual([]);

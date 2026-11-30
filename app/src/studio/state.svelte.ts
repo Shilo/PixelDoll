@@ -189,7 +189,13 @@ import { lazy, LoadError } from '../lib/lazy.ts';
 import { knownErrorName, onceShown, type Problem } from '../lib/report/report.ts';
 import { track } from '../lib/report/trail.ts';
 import { captureProblem } from './problemCapture.svelte.ts';
-import type { FramesFile, PreparedFrames } from '../lib/frames/save.ts';
+import type { FramesFile, PreparedEquipmentFrames, PreparedFrames } from '../lib/frames/save.ts';
+import {
+	restoreStandingSave,
+	saveStandingCalibration,
+	type StandingSaveChange
+} from '../lib/rig/standing-save.ts';
+import type { StandingRevisionDraft } from '../lib/rig/standing-revision.ts';
 import { mountSeatOffset, validMountSeatOffset } from '../lib/rig/riderSeat.ts';
 import type { Img } from '../lib/image/png.ts';
 import { stableStringify } from '../lib/image/hash.ts';
@@ -1565,7 +1571,8 @@ const historyChanged = () =>
 		'This step was removed from the history: the character changed since, so it can no longer be undone or redone.',
 		'history.changed'
 	);
-type ArtworkAction = 'change the frame of' | 'change directions for' | 'replace body frames of';
+type ArtworkAction =
+	'change the frame of' | 'change directions for' | 'replace body frames of' | 'calibrate';
 /** Why the edit `action` names cannot be written again now: the same checks as the edit itself. */
 const artworkBlocked = (action: ArtworkAction, id: string) =>
 	action === 'change the frame of'
@@ -1588,7 +1595,7 @@ export async function prepareArtworkStep(
 		action?: ArtworkAction;
 		itemId?: string;
 	},
-	written: Map<string, Blob>
+	written: ReadonlyMap<string, Blob>
 ): Promise<UndoStep | undefined> {
 	const { projectId, before, after, action, itemId } = o;
 	// The artwork itself, not every hash-like string (a body hash or rig version names no stored image).
@@ -1623,7 +1630,12 @@ export async function prepareArtworkStep(
 			if (action) {
 				const current = db.asLoaded(await db.get<StoredProject>('projects', projectId));
 				if (!current?.manifest || artworkOf(current) !== artworkOf(expect)) throw historyChanged();
-				await db.saveIdleCharacter(current, withLiveParts(target, expect, current), blobs, action);
+				const replacement = withLiveParts(target, expect, current);
+				if (action === 'calibrate') {
+					const restored = await restoreStandingSave(current, replacement, blobs);
+					if (restored === 'active-work') throw standingSaveHeld();
+					if (restored === 'conflict') throw historyChanged();
+				} else await db.saveIdleCharacter(current, replacement, blobs, action);
 			} else
 				await db.updateCharacter<StoredProject>(projectId, blobs, (stored) => {
 					const current = db.asLoaded(stored);
@@ -3411,6 +3423,60 @@ export async function replaceFrames(
 			actionLabel: message('fixFrames.undo')
 		});
 }
+const standingSaveHeld = () =>
+	new LocalizedError(
+		'Wait for the current generation work to finish before fixing frames.',
+		'state.finishBeforeFixFrames'
+	);
+
+/** Publish one committed canvas snapshot and add the exact saved change to Studio Undo. */
+export async function saveEditorStanding(
+	baseline: StoredProject,
+	draft: StandingRevisionDraft,
+	checkpoint: db.CharacterCheckpoint,
+	prepared: PreparedEquipmentFrames | undefined,
+	acknowledge: () => void
+) {
+	const { id: projectId } = baseline;
+	const request = openRequest;
+	await flushSave();
+	assertSetupIdle(projectId);
+	const commitId = crypto.randomUUID();
+	const committed: { change?: StandingSaveChange } = {};
+	const saveChange = (change: StandingSaveChange) => (committed.change = change);
+	const result = prepared?.plan.changed.length
+		? await (
+				await framesModule()
+			).saveEquipmentFrameWithStanding(
+				prepared,
+				{ baseline, draft, commitId },
+				undefined,
+				saveChange
+			)
+		: await saveStandingCalibration(baseline, draft, commitId, checkpoint, saveChange);
+	if (result.status === 'active-work') throw standingSaveHeld();
+	const { change } = committed;
+	if (!change || result.status !== 'applied')
+		throw new LocalizedError(
+			'These frames changed after you opened the editor. Your draft is still available.',
+			'frameEditor.conflict'
+		);
+
+	acknowledge();
+	const step = await prepareArtworkStep(
+		{
+			projectId,
+			label: message('frameEditor.standing.edit'),
+			before: change.before,
+			after: change.after,
+			action: 'calibrate'
+		},
+		change.blobs
+	);
+	recordArtworkStep(projectId, step);
+	await refreshSaved(projectId, request);
+}
+
 /** Put a State saved before States were matched to the body's colors onto those colors: free and local, one history step
  *  that the notice's Undo (or Restore originals in Fix frames) reverses. `name` is how the Studio shows the State. */
 export async function matchStateColors(anim: string, name: string) {
