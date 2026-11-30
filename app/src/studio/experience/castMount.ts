@@ -46,7 +46,7 @@ export function mountedStill(
 	const cacheKey = stableStringify([revision, items, mountKey(id)]);
 	const cached = mountedRenders.get(project);
 	if (cached?.key === cacheKey) return cached.still;
-	const assets = buildPresentation(project);
+	const assets = buildPresentation(project, { includeInactiveDirections: true });
 	const p = resolveLive(assets, {
 		velocity: { x: 0, y: 0 },
 		riding: true,

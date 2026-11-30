@@ -8,6 +8,7 @@
 	import type { Item } from '../lib/store/manifest.ts';
 	// B10 (T1 P1-1): a worn item missing frames for the shown view would silently vanish there. Say so, with one action to fix it.
 	import { missingAt, moveDirs } from '../lib/dress/dress.ts';
+	import { activeDirectionIds } from '../lib/rig/directions.ts';
 	import { moveMinimumTier, unposedItemMoves } from './create.ts';
 	import { setupRedoMoves } from '../lib/rig/setup.ts';
 	import { extendable } from './movePricing.ts';
@@ -42,7 +43,11 @@
 	const m = $derived(store.project?.manifest);
 	const moveRefs = $derived(m?.rig.animations ?? []);
 	const anim = $derived(m?.rig.animations.find((a) => a.id === ui.anim));
-	const views = $derived(m && anim ? (ui.all ? moveDirs(m, anim.id) : [ui.dir]) : []);
+	const views = $derived.by(() => {
+		if (!m || !anim) return [];
+		const dirs = ui.all ? moveDirs(m, anim.id) : [ui.dir];
+		return activeDirectionIds(m).filter((id) => dirs.includes(id));
+	});
 	const missing = $derived.by(() => {
 		if (!m || !anim) return [];
 		return [...new Set(views.flatMap((d) => missingAt(m, doc.items, anim.id, d)))];

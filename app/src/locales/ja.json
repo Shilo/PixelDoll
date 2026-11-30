@@ -454,7 +454,14 @@
 	},
 	"directionsSheet": {
 		"previewLabel": "素体のプレビュー",
-		"previewRemoved": "{direction} は削除されます",
+		"previewRemoved": "{direction} は非表示です",
+		"chooseActiveViews": "{name} に表示する向きを選びます。非表示の向きと画像も保存されます。",
+		"addViewHint": "新しい向きを選び、保存済みの立ち絵を使うか、位置を合わせた PNG を読み込みます。動き、状態、装備の既存フレームは保持されます。",
+		"standingPng": "立ち絵の PNG",
+		"standingPngSize": "{w} × {h} の PNG を選択してください。",
+		"keepStanding": "立ち絵がある向きを残してください。",
+		"inactiveClips": "表示中の向きに画像がないクリップ：{clips}。",
+		"incompatibleStanding": "新しい向きには、共通フレーム内に素体レイヤーが 1 つだけある 1 フレームのデフォルトポーズが必要です。",
 		"confirmUnlink": "{directions} のミラーを解除すると、現在のフレームが独立した向きとして保持されます。",
 		"itemsWithoutArtwork": "次のアイテムはワードローブに残りますが、保持した向きに画像がありません：{items}。",
 		"characterUnavailable": "この保存済みキャラクターは利用できなくなりました。",
@@ -1224,6 +1231,15 @@
 		"trimUnder": "下の{name}をトリミング"
 	},
 	"export": {
+		"gameFacings": {
+			"title": "ゲーム内での向き",
+			"hint": "元の絵の向きを選び、PNG + JSONで使うゲーム内での向きを割り当てます。ZIP内の編集用プロジェクトには元の絵が保持されます。",
+			"savedOnly": "保存済みのキャラクターを開くと、ゲーム内での向きを割り当てられます。",
+			"assignment": "元の絵の{source}を{target}としてエクスポート",
+			"chooseFor": "元の絵の{source}に割り当てるゲーム内での向き",
+			"swapWith": "元の絵の{source}と入れ替え",
+			"reset": "ゲーム内での向きをリセット"
+		},
 		"sheet": {
 			"title": "エクスポート",
 			"back": "戻る",

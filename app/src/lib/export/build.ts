@@ -5,7 +5,7 @@ import { playbackClips } from '../runtime/timeline.js';
 import type { ActionSheetOptions } from './sheets.ts';
 import { exportZip, type ExportResult, type NoteTerm } from './export.ts';
 import { errorTranslation, message, type Message } from '../message.ts';
-import { coverageGaps, missingFrames, moveDirs, storeVariants, variantOf } from '../dress/dress.ts';
+import { missingFrames, moveDirs, storeVariants, variantOf } from '../dress/dress.ts';
 import { itemHashes } from '../equipment/copy.ts';
 import { SLOTS } from '../items/slots.ts';
 import { retainMoves } from '../rig/moves.ts';
@@ -13,6 +13,7 @@ import { cellHash, DEFAULT_MOVE, pinnedArtwork } from '../rig/rig.ts';
 import { validEquipment } from '../runtime/paperdoll.js';
 import { leaveEmptyFrames, recoverArtwork } from './recovery.ts';
 import { applyExportSettings, type ExportSettings } from '../store/export-settings.ts';
+import { exportDirectionRows } from './directions.ts';
 import {
 	fitsEditableImage,
 	hashPattern,
@@ -135,10 +136,16 @@ async function requestedExport(
 		}
 	))
 		warnings.add(warning);
+	const rows = exportDirectionRows(manifest, o.engine === 'generic');
 	if (o.engine !== 'rpg-maker' && o.engine !== 'rpg-maker-xp') {
+		const available = new Map(
+			manifest.rig.animations.map(({ id }) => [id, new Set(moveDirs(manifest, id))])
+		);
 		for (const clip of manifest.rig.animations) {
-			const directions = moveDirs(manifest, clip.id);
-			if (!directions.length || directions.length === manifest.rig.directions.length) continue;
+			const directions = rows
+				.filter(({ source }) => available.get(clip.id)!.has(source.id))
+				.map(({ target }) => target);
+			if (!directions.length || directions.length === rows.length) continue;
 			note(
 				`${exportedClips.get(clip.id) ?? clip.id}: Only ${directions.join(', ')}; other views are empty.`,
 				message('export.gaps.dirs', {
@@ -150,23 +157,31 @@ async function requestedExport(
 		for (const item of manifest.items) {
 			if (!item.coverage || item.variantOf || item.baseHash !== manifest.rig.baseHash) continue;
 			const whole: { label: string; view: Message }[] = [];
-			for (const gap of coverageGaps(manifest, item)) {
-				const [move, direction] = gap.split('/') as [string, DirectionName];
-				const count = manifest.rig.animations.find(({ id }) => id === move)!.cells;
-				// A populated layer still ships when its authoring coverage record is incomplete.
-				const missing = missingFrames(manifest, item, move, direction).filter(
-					(frame) => !item.layers.some((layer) => layer.cells?.[move]?.[direction]?.[frame])
-				).length;
-				if (!missing) continue;
-				const label = `${exportedClips.get(move) ?? move} facing ${direction}`;
-				const view = message('export.notes.rigIssue', { move: { move }, direction: { direction } });
-				if (missing === count) whole.push({ label, view });
-				else
-					note(
-						`${item.name}: ${missing} of ${count} frames are empty for ${label}.`,
-						message('export.gaps.missingFacing', { item: item.name, missing, count, view })
-					);
-			}
+			for (const { id: move, cells: count } of manifest.rig.animations)
+				for (const { source, target: direction, mirror, bakeMirror } of rows) {
+					if (mirror || !available.get(move)!.has(source.id)) continue;
+					// A populated layer still ships when its authoring coverage record is incomplete.
+					const missing = missingFrames(manifest, item, move, source.id).filter(
+						(frame) =>
+							!item.layers.some((layer) => {
+								const track = layer.cells?.[move];
+								const cells = track?.[source.id] ?? (bakeMirror && track?.[bakeMirror]);
+								return cells?.[frame];
+							})
+					).length;
+					if (!missing) continue;
+					const label = `${exportedClips.get(move) ?? move} facing ${direction}`;
+					const view = message('export.notes.rigIssue', {
+						move: { move },
+						direction: { direction }
+					});
+					if (missing === count) whole.push({ label, view });
+					else
+						note(
+							`${item.name}: ${missing} of ${count} frames are empty for ${label}.`,
+							message('export.gaps.missingFacing', { item: item.name, missing, count, view })
+						);
+				}
 			if (whole.length)
 				note(
 					`${item.name}: No frames for ${whole.map(({ label }) => label).join(', ')}.`,
@@ -193,7 +208,11 @@ async function requestedExport(
 			error
 		);
 	}
-	if (!hasVisibleBase({ manifest, images: p.images }))
+	const selected = {
+		...manifest,
+		rig: { ...manifest.rig, directions: rows.map(({ source }) => source) }
+	};
+	if (!hasVisibleBase({ manifest: selected, images: p.images }))
 		return blocked('The body has no visible frames.', message('export.problem.noVisibleFrames'));
 	const images: Project['images'] = new Map();
 	const missing = new Set<string>();

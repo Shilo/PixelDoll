@@ -27,7 +27,12 @@ import { unzip, zip } from '../../src/lib/store/zip.ts';
 import { decodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { readAseprite } from '../../src/lib/export/aseprite.ts';
 import { EXPORT_SETTINGS_KEY } from '../../src/lib/store/export-settings.ts';
-import { CURRENT_FORMAT, type Layer } from '../../src/lib/store/manifest.ts';
+import {
+	CURRENT_FORMAT,
+	type Layer,
+	type Manifest,
+	type Project
+} from '../../src/lib/store/manifest.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
 import { PAPERDOLL_JS } from '../../src/lib/export/phaser.ts';
 import { runtimeTypes } from '../../src/lib/runtime/sources.ts';
@@ -2071,7 +2076,7 @@ test('Settings search opens the shared Export settings from the Studio menu', as
 	const folderAvailable = await page.evaluate(
 		() => 'showDirectoryPicker' in globalThis || 'brave' in navigator
 	);
-	const placeholder = `Search (${folderAvailable ? 47 : 46})`;
+	const placeholder = `Search (${folderAvailable ? 48 : 47})`;
 	await expect(search).toHaveAttribute('placeholder', placeholder);
 	await search.fill('no such preference');
 	await expect(settings.getByRole('status')).toHaveText('No settings match your search.');
@@ -2120,6 +2125,179 @@ test('Settings search opens the shared Export settings from the Studio menu', as
 	await expect(dialog.getByRole('button', { name: 'Settings', exact: true })).toHaveCount(0);
 	await dialog.getByRole('button', { name: 'Back to Settings', exact: true }).click();
 	await expect(shortcut).toBeVisible();
+});
+
+test('Game facings save from Settings and relabel PNG + JSON while keeping the editable artwork', async ({
+	page
+}, info) => {
+	const dev = info.config.projects.find((project) => project.name === 'browser-selftests')!.use
+		.baseURL!;
+	await page.route('https://*.pixellab.ai/**', (route) => route.abort());
+	await page.addInitScript(() => localStorage.setItem('pixeldoll.agentKey', 'off'));
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await openStudio(page, dev);
+	const fixture = await page.evaluate(async (format) => {
+		const statePath = '/src/studio/state.svelte.ts',
+			createPath = '/src/studio/create.ts',
+			imagePath = '/src/lib/image/png.ts',
+			rigPath = '/src/lib/rig/rig.ts';
+		const state = await import(statePath),
+			{ saveCopy } = await import(createPath),
+			{ makeImg } = await import(imagePath),
+			{ baseHashOf, cellHash } = await import(rigPath);
+		const south = makeImg(32, 32),
+			east = makeImg(32, 32);
+		south.data.set([240, 30, 30, 255], (16 * 32 + 16) * 4);
+		east.data.set([30, 240, 30, 255], (16 * 32 + 16) * 4);
+		const [southHash, eastHash] = await Promise.all([cellHash(south), cellHash(east)]);
+		const hashes = { 'default/south/0': southHash, 'default/east/0': eastHash };
+		const rig: Project['manifest']['rig'] = {
+			baseItem: 'base',
+			baseHash: southHash,
+			cell: { w: 32, h: 32 },
+			pivot: { x: 16, y: 30 },
+			directions: [{ id: 'south' }, { id: 'east' }],
+			animations: [{ id: 'default', cells: 1, loop: true, frames: [{ cell: 0, ms: 100 }] }]
+		};
+		rig.baseHash = await baseHashOf(rig, hashes);
+		const cells = { default: { south: [southHash], east: [eastHash] } };
+		const project: Project = {
+			images: new Map([
+				[southHash, south],
+				[eastHash, east]
+			]),
+			manifest: {
+				name: 'Facing fixture',
+				app: 'test',
+				format,
+				rig,
+				slots: [{ id: 'body', z: 10, class: 'base' }],
+				items: [
+					{
+						id: 'base',
+						name: 'Body',
+						slot: 'body',
+						status: 'accepted',
+						regions: 'shirt-shorts',
+						baseHash: rig.baseHash,
+						mirror: 'flip',
+						materials: [],
+						provenance: [],
+						prompt: '',
+						layers: [{ id: 'main', role: 'fg', z: 10, cells }]
+					}
+				],
+				materials: [],
+				presets: []
+			}
+		};
+		const id: string = await saveCopy(project, project.manifest.name);
+		await state.refreshProjects();
+		await state.openProject(id);
+		return { id, cells, directions: rig.directions };
+	}, CURRENT_FORMAT);
+	const readSaved = () =>
+		page.evaluate(async (id) => {
+			const dbPath = '/src/lib/store/db.ts';
+			const { get } = await import(dbPath);
+			return ((await get('projects', id)) as StoredProject).manifest.gameFacings;
+		}, fixture.id);
+
+	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	const exportDialog = page.getByRole('dialog', { name: 'Export', exact: true });
+	const section = page.locator('[data-setting="game-facings"]');
+	await expect(exportDialog.getByRole('radio', { name: 'PNG + JSON', exact: true })).toBeVisible();
+	await expect(section).toHaveCount(0);
+	await exportDialog.getByRole('button', { name: 'Close', exact: true }).click();
+
+	await page.setViewportSize({ width: 360, height: 740 });
+	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+	const openSettings = async () => {
+		await page.getByRole('button', { name: 'More options', exact: true }).click();
+		await page.getByRole('button', { name: 'Settings…', exact: true }).click();
+		await settings.getByRole('searchbox', { name: 'Search settings' }).fill('Game facings');
+		await settings.getByRole('button', { name: /^Game facings/ }).click();
+	};
+	await openSettings();
+	const source = (direction: string) => section.locator(`[data-source-facing="${direction}"]`);
+	const east = source('east'),
+		south = source('south');
+	const reset = section.getByRole('button', { name: 'Reset game facings' });
+	await expect(section.locator('[data-source-facing]')).toHaveCount(2);
+	await expect(east).toBeFocused();
+	await expect(south).toHaveAccessibleName('South artwork exports as South');
+	await expect(reset).toBeDisabled();
+	await south.press('Enter');
+	const menu = section.getByRole('menu', { name: 'Game facing for South artwork' });
+	const target = (direction: string) =>
+		menu.getByRole('menuitemradio').and(menu.locator(`[data-target-facing="${direction}"]`));
+	await expect(menu.getByRole('menuitemradio')).toHaveCount(8);
+	await expect(target('south')).toHaveAttribute('aria-checked', 'true');
+	await expect(target('south')).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(menu).toBeHidden();
+	await expect(south).toBeFocused();
+	await south.press('Enter');
+	await expect(target('south')).toBeFocused();
+	await page.keyboard.press('ArrowUp');
+	await page.keyboard.press('ArrowUp');
+	await expect(target('east')).toBeFocused();
+	await expect(target('east')).toContainText('Swaps with East artwork');
+	await page.keyboard.press('Enter');
+	await expect(menu).toBeHidden();
+	await expect(south).toBeFocused();
+	await expect(south).toHaveAttribute('data-game-facing', 'east');
+	await expect(east).toHaveAttribute('data-game-facing', 'south');
+	expect(await readSaved()).toEqual({ south: 'east', east: 'south' });
+
+	await south.press('Enter');
+	await expect(target('east')).toBeFocused();
+	await target('north').click();
+	await expect(south).toHaveAttribute('data-game-facing', 'north');
+	const mapping = { south: 'north', east: 'south' };
+	expect(await readSaved()).toEqual(mapping);
+	const cdp = await page.context().newCDPSession(page);
+	await Promise.all([page.waitForEvent('load'), cdp.send('Page.reload', { ignoreCache: true })]);
+	await cdp.detach();
+	await enterStudio(page);
+	expect(await readSaved()).toEqual(mapping);
+	await openSettings();
+	await expect(south).toHaveAccessibleName('South artwork exports as North');
+	await expect(east).toHaveAccessibleName('East artwork exports as South');
+
+	await settings.getByRole('button', { name: /^Export Facing fixture character/ }).click();
+	await exportDialog.getByRole('radio', { name: 'PNG + JSON', exact: true }).check();
+	const button = exportDialog.getByRole('button', { name: /^Download ZIP/ });
+	const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
+	const entries = await unzip(await readFile((await download.path())!));
+	const json = (name: string) => JSON.parse(new TextDecoder().decode(entries.get(name)!));
+	const manifest: Manifest = json('manifest.json');
+	expect(manifest.rig.directions).toEqual([{ id: 'south' }, { id: 'north' }]);
+	expect(manifest.gameFacings).toBeUndefined();
+	const prefix = 'generic/base_main/standing_';
+	expect(entries.has(`${prefix}east_strip1.png`)).toBe(false);
+	for (const [facing, color] of [
+		['north', [240, 30, 30, 255]],
+		['south', [30, 240, 30, 255]]
+	] as const) {
+		const png = await decodePngBytes(entries.get(`${prefix}${facing}_strip1.png`)!);
+		const offset = (16 * png.w + 16) * 4;
+		expect([...png.data.slice(offset, offset + 4)], facing).toEqual(color);
+	}
+	const editable: Manifest = json('project.json').manifest;
+	expect(editable.rig.directions).toEqual(fixture.directions);
+	expect(editable.items[0].layers[0].cells).toEqual(fixture.cells);
+	expect(editable.gameFacings).toEqual(mapping);
+	for (const [hash] of Object.values(fixture.cells.default))
+		expect(entries.has(`cells/${hash.slice(7)}.png`)).toBe(true);
+
+	await expect(exportDialog).toBeHidden();
+	await openSettings();
+	await reset.click();
+	await expect(reset).toBeDisabled();
+	await expect(east).toHaveAttribute('data-game-facing', 'east');
+	await expect(south).toHaveAttribute('data-game-facing', 'south');
+	expect(await readSaved()).toBeUndefined();
 });
 
 test('Export settings show storage failures without changing the choice or trapping navigation', async ({

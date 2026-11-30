@@ -9,7 +9,7 @@
 	import type { DirectionName } from '../lib/store/manifest.ts';
 	import Sprite from './Sprite.svelte';
 	import { ui, doc, store, view, stepPreviewFrame } from './state.svelte.ts';
-	import { moveDirs } from '../lib/dress/dress.ts';
+	import { buildPresentation } from './experience/presentation.ts';
 	import { displayMove } from './displayMove.ts';
 	import { displayNestedMessage } from '../lib/i18n.ts';
 	import {
@@ -84,18 +84,23 @@
 
 	const m = $derived(store.project?.manifest);
 	const moveRefs = $derived(m?.rig.animations ?? []);
+	const availability = $derived.by(() => {
+		void doc.rev;
+		return view.project ? buildPresentation(view.project) : null;
+	});
+	const clips = $derived(moveRefs.filter(({ id }) => availability?.clipStills.get(id)?.size));
+	const allDirs = $derived(
+		m?.rig.directions.filter(({ id }) => availability?.directions.includes(id)) ?? []
+	);
 	// oversize layers (96 px held items) show whole: the stage uses the union frame of every layer around the pivot
 	const frame = $derived(m ? bakedFrame(m) : undefined);
 	const cellW = $derived(frame?.w ?? 64);
 	const cellH = $derived(frame?.h ?? 64);
 	// Both desktop sidebars can leave less room than the full toolbar needs.
-	const phone = $derived(
-		ui.size !== 'expanded' || w < ((m?.rig.directions.length ?? 4) > 4 ? 620 : 440)
-	);
+	const phone = $derived(ui.size !== 'expanded' || w < (allDirs.length > 4 ? 620 : 440));
 	const barH = $derived(transportHeight + 28);
-	const allDirs = $derived(m?.rig.directions ?? []);
 	// B10: views the move has (the base has frames there); the others are disabled, not silently empty
-	const made = $derived(m ? moveDirs(m, ui.anim) : []);
+	const made = $derived([...(availability?.clipStills.get(ui.anim)?.keys() ?? [])]);
 	const dirs = $derived(allDirs.filter((d) => made.includes(d.id)));
 	// Fixed positions make views easy to compare. Eight directions face out from an empty center.
 	const order = $derived<(DirectionName | null)[]>(
@@ -164,7 +169,7 @@
 			: t('stage.characterFacing', { name, move, facing });
 	};
 	const cellImg = (d: DirectionName) =>
-		view.project && view.anim
+		view.project && view.anim && made.includes(d)
 			? composeCell(view.project, view.items, ui.anim, d, view.cell, frame)
 			: null;
 </script>
@@ -272,11 +277,13 @@
 				<select
 					class="bu-select select"
 					title={displayMove(ui.anim, moveRefs)}
-					bind:value={ui.anim}
-					onchange={() => (ui.frame = 0)}
+					value={ui.anim}
+					onchange={(event) => {
+						ui.anim = event.currentTarget.value;
+						ui.frame = 0;
+					}}
 				>
-					{#each m.rig.animations as a (a.id)}<option value={a.id}
-							>{displayMove(a.id, moveRefs)}</option
+					{#each clips as a (a.id)}<option value={a.id}>{displayMove(a.id, moveRefs)}</option
 						>{/each}
 				</select>
 				<ChevronDown size={12} />

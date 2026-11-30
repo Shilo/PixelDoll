@@ -454,7 +454,14 @@
 	},
 	"directionsSheet": {
 		"previewLabel": "Pratinjau karakter dasar",
-		"previewRemoved": "Arah {direction} akan dihapus",
+		"previewRemoved": "Arah {direction} disembunyikan",
+		"chooseActiveViews": "Pilih tampilan untuk {name}. Tampilan tersembunyi dan gambarnya tetap tersimpan.",
+		"addViewHint": "Pilih arah baru untuk memakai gambar berdiri yang tersimpan atau mengimpor PNG yang sudah sejajar. Gerakan, keadaan, dan perlengkapan tetap memiliki bingkai lama.",
+		"standingPng": "PNG tampilan berdiri",
+		"standingPngSize": "Pilih PNG berukuran {w} × {h}.",
+		"keepStanding": "Pertahankan arah dengan gambar berdiri.",
+		"inactiveClips": "Klip ini tidak memiliki gambar dalam arah yang ditampilkan: {clips}.",
+		"incompatibleStanding": "Tampilan baru membutuhkan pose Default satu bingkai dengan satu lapisan tubuh dalam bingkai karakter bersama.",
 		"confirmUnlink": "Menonaktifkan pencerminan untuk {directions} mempertahankan bingkai saat ini sebagai tampilan mandiri.",
 		"itemsWithoutArtwork": "Item berikut tetap ada di lemari, tetapi tidak memiliki gambar di arah yang dipertahankan: {items}.",
 		"characterUnavailable": "Karakter tersimpan ini tidak lagi tersedia.",
@@ -1224,6 +1231,15 @@
 		"trimUnder": "Pangkas {name} di bawahnya"
 	},
 	"export": {
+		"gameFacings": {
+			"title": "Arah hadap dalam game",
+			"hint": "Pilih arah gambar untuk menentukan arah hadapnya dalam ekspor PNG + JSON. Proyek yang bisa diedit di dalam ZIP menyimpan gambar asli.",
+			"savedOnly": "Buka karakter tersimpan untuk mengatur arah hadapnya dalam game.",
+			"assignment": "Gambar arah {source} diekspor sebagai {target}",
+			"chooseFor": "Arah hadap dalam game untuk gambar {source}",
+			"swapWith": "Bertukar dengan gambar arah {source}",
+			"reset": "Atur ulang arah hadap"
+		},
 		"sheet": {
 			"title": "Ekspor",
 			"back": "Kembali",

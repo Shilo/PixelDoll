@@ -24,7 +24,8 @@ import { projectEntries, readCharacterZip } from '../../src/lib/store/import.ts'
 import { splitBase } from '../../src/lib/dress/regions.ts';
 import { composeCell } from '../../src/lib/compose/compose.ts';
 import { loadFixture } from '../../src/lib/compose/fixture.ts';
-import { DEFAULT_MOVE, playlist } from '../../src/lib/rig/rig.ts';
+import { configureDirections, rehash } from '../../src/lib/rig/directions.ts';
+import { cellHash, DEFAULT_MOVE, playlist, type DirectionName } from '../../src/lib/rig/rig.ts';
 import { modelPicker } from './model-picker.ts';
 
 const ID = 'f6a0bdc5-354e-4682-8df3-55fc3d118737';
@@ -1420,6 +1421,17 @@ test('device import includes sibling moves and preserves explicit selections whe
 	await expect(capture.getByRole('button', { name: /^(Pause|Play)$/ })).toHaveCount(0);
 });
 
+async function openCharacterFrameSection(page: Page, name: string, expectedActions?: string[]) {
+	await page.locator('.project-btn').click();
+	await page.getByRole('button', { name: `More actions for ${name}`, exact: true }).click();
+	const menu = page.getByRole('menu', { name: `Actions for ${name}`, exact: true });
+	if (expectedActions) await expect(menu.getByRole('menuitem')).toHaveText(expectedActions);
+	await menu.getByRole('menuitem', { name: 'View and edit…', exact: true }).click();
+	const window = page.locator('dialog.character-window[open]');
+	await openItemSection(window, 'Frame & directions');
+	return window;
+}
+
 test('character directions can be mirrored and unlinked on import and after saving', async ({
 	page
 }) => {
@@ -1497,29 +1509,21 @@ test('character directions can be mirrored and unlinked on import and after savi
 	await expect(importer.locator('.import-preview')).toContainText('8 directions');
 	await importer.getByRole('button', { name: 'Import character', exact: true }).click();
 	await expect(importer).toBeHidden();
-	const openDirections = async () => {
-		await page.locator('.project-btn').click();
-		await page
-			.getByRole('button', { name: 'More actions for Direction test hero', exact: true })
+	const openDirections = async (expectedActions?: string[]) =>
+		(await openCharacterFrameSection(page, 'Direction test hero', expectedActions))
+			.getByRole('button', { name: /^Directions/ })
 			.click();
-		const menu = page.getByRole('menu', { name: 'Actions for Direction test hero', exact: true });
-		// Whole-character commands only, ending with Rename, Download ZIP and Move to Trash; frame and directions are in
-		// its window.
-		await expect(menu.getByRole('menuitem')).toHaveText([
-			'View and edit…',
-			'Make copy with new look…',
-			'Rename…',
-			'Download ZIP',
-			'Move to Trash…'
-		]);
-		await menu.getByRole('menuitem', { name: 'View and edit…', exact: true }).click();
-		const window = page.locator('dialog.character-window[open]');
-		await openItemSection(window, 'Frame & directions');
-		await window.getByRole('button', { name: /^Directions/ }).click();
-	};
-	await openDirections();
+	await openDirections([
+		'View and edit…',
+		'Make copy with new look…',
+		'Rename…',
+		'Download ZIP',
+		'Move to Trash…'
+	]);
 	const settings = page.getByRole('dialog', { name: 'Directions', exact: true });
-	const kept = settings.getByRole('group', { name: 'Directions to keep' });
+	const kept = settings.getByRole('group', { name: /^Directions to (keep|show)$/ });
+	const preview = settings.getByRole('list', { name: 'Character base preview' });
+	const saveDirections = settings.getByRole('button', { name: 'Save', exact: true });
 	const west = kept.getByRole('button', { name: 'West direction · Mirrors East', exact: true });
 	const east = kept.getByRole('button', { name: 'East direction', exact: true });
 	const northWest = kept.getByRole('button', {
@@ -1537,11 +1541,13 @@ test('character directions can be mirrored and unlinked on import and after savi
 	await expect(northWest).toHaveAttribute('aria-pressed', 'true');
 	await expect(southEast).toHaveAttribute('aria-pressed', 'true');
 	await expect(west).toHaveAttribute('aria-pressed', 'true');
-	const review = settings.getByRole('button', { name: 'Review removal' });
 	await east.click();
-	await expect(settings.getByRole('status')).toContainText('Keep East');
-	await expect(review).toBeDisabled();
-	await east.click();
+	await expect(preview.getByRole('img', { name: 'East is hidden', exact: true })).toBeVisible();
+	await expect(west).toHaveAttribute('aria-pressed', 'true');
+	await saveDirections.click();
+	await expect(settings).toBeHidden();
+	await openDirections();
+	await expect(east).toHaveAttribute('aria-pressed', 'false');
 	await savedWestMirror.click();
 	await expect(kept.getByRole('button', { name: 'West direction', exact: true })).toHaveAttribute(
 		'aria-pressed',
@@ -1569,17 +1575,14 @@ test('character directions can be mirrored and unlinked on import and after savi
 	await replacement.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(settings).toBeHidden();
 	await reloadStudio(page);
+	await openDirections();
+	await expect(west).toHaveAttribute('aria-pressed', 'true');
+	await expect(east).toHaveAttribute('aria-pressed', 'false');
+	await expect(preview.getByRole('img', { name: 'West direction · Mirrors East' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(settings).toBeHidden();
 	const openFrame = async () => {
-		await page.locator('.project-btn').click();
-		await page
-			.getByRole('button', { name: 'More actions for Direction test hero', exact: true })
-			.click();
-		await page
-			.getByRole('menu', { name: 'Actions for Direction test hero', exact: true })
-			.getByRole('menuitem', { name: 'View and edit…', exact: true })
-			.click();
-		const window = page.locator('dialog.character-window[open]');
-		await openItemSection(window, 'Frame & directions');
+		const window = await openCharacterFrameSection(page, 'Direction test hero');
 		await window.getByRole('button', { name: /^Adjust frame/ }).click();
 		return page.getByRole('dialog', { name: 'Adjust frame', exact: true });
 	};
@@ -1618,24 +1621,23 @@ test('character directions can be mirrored and unlinked on import and after savi
 	await expect(west).toHaveAttribute('aria-pressed', 'true');
 	await northWest.click();
 	await southEast.click();
-	await expect(settings.getByRole('img', { name: 'North-west will be removed' })).toBeVisible();
+	await expect(preview.getByRole('img', { name: 'North-west is hidden' })).toBeVisible();
+	await expect(preview.getByRole('listitem')).toHaveText([
+		'NW',
+		'N',
+		'NE',
+		'W',
+		'E',
+		'SW',
+		'S',
+		'SE'
+	]);
 	await page.setViewportSize({ width: 320, height: 568 });
-	const preview = settings.getByRole('list', { name: 'Character base preview' });
 	await expect.poll(() => preview.evaluate((strip) => strip.clientHeight >= 72)).toBe(true);
 	await page.setViewportSize(viewport);
-	await review.click();
-	const confirmation = page.getByRole('alertdialog', { name: 'Remove 2 directions?', exact: true });
-	await expect(
-		confirmation.getByRole('list', { name: 'Character base preview' }).getByRole('listitem')
-	).toHaveText(['N', 'NE', 'W', 'E', 'SW', 'S']);
-	await expect(confirmation).toContainText('North west');
-	await expect(confirmation).toContainText('South east');
-	await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click();
-	await expect(settings).toBeVisible();
-	await review.click();
-	await confirmation.getByRole('button', { name: 'Remove', exact: true }).click();
+	await saveDirections.click();
 	await expect(settings).toBeHidden();
-	// The removal is one history step: Undo brings the directions back and Redo removes them again.
+	// Visibility changes are one history step.
 	const undo = page.locator('.header-undo'),
 		redo = page.locator('.header-redo');
 	await expect(undo).toHaveAccessibleName('Undo Change directions');
@@ -1650,14 +1652,8 @@ test('character directions can be mirrored and unlinked on import and after savi
 	await expect(undo).toHaveAccessibleName('Undo Change directions');
 	await reloadStudio(page);
 	await openDirections();
-	await expect(northWest).toHaveCount(0);
-	await expect(southEast).toHaveCount(0);
-	await expect(
-		kept.getByRole('button', { name: 'North west direction', exact: true })
-	).toHaveAttribute('aria-pressed', 'false');
-	await expect(
-		kept.getByRole('button', { name: 'South east direction', exact: true })
-	).toHaveAttribute('aria-pressed', 'false');
+	await expect(northWest).toHaveAttribute('aria-pressed', 'false');
+	await expect(southEast).toHaveAttribute('aria-pressed', 'false');
 	await expect(west).toHaveAttribute('aria-pressed', 'true');
 	await page.keyboard.press('Escape');
 	await expect(settings).toBeHidden();
@@ -1687,7 +1683,20 @@ test('character directions can be mirrored and unlinked on import and after savi
 	);
 	await reloadStudio(page);
 	frame = await openFrame();
-	await expect(view.locator('option')).toHaveCount(6);
+	await expect(view.locator('option')).toHaveCount(8);
+	await view.selectOption({ label: 'North-west' });
+	await expect(frame.getByLabel('North-west view in a 64 px frame')).toBeVisible();
+	const hiddenViewTop = (size: number) =>
+		frame
+			.getByRole('img', { name: `North-west view in a ${size} px frame`, exact: true })
+			.locator('canvas')
+			.evaluate((canvas: HTMLCanvasElement, size) => {
+				const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+				const first = pixels.data.findIndex((value, i) => i % 4 === 3 && value > 0);
+				return first < 0 ? -1 : Math.floor(first / (4 * canvas.width)) / (canvas.height / size);
+			}, size);
+	await expect.poll(() => hiddenViewTop(64)).toBeGreaterThanOrEqual(0);
+	const top = await hiddenViewTop(64);
 	const size = frame.getByRole('spinbutton', { name: 'Frame size', exact: true });
 	const position = frame.getByRole('slider', { name: 'Character in its frame', exact: true });
 	await expect(size).toHaveValue('64');
@@ -1721,6 +1730,8 @@ test('character directions can be mirrored and unlinked on import and after savi
 	await reloadStudio(page);
 	frame = await openFrame();
 	await expect(size).toHaveValue('80');
+	await view.selectOption({ label: 'North-west' });
+	await expect.poll(() => hiddenViewTop(80)).toBe(top + 3);
 	await size.fill('64');
 	await save.click();
 	await expect(frame).toBeHidden();
@@ -1737,22 +1748,210 @@ test('character directions can be mirrored and unlinked on import and after savi
 	await expect(size).toHaveValue('64');
 	await page.keyboard.press('Escape');
 	await expect(frame).toBeHidden();
-	await openDirections();
-	for (const name of [/^North direction/, /^North east direction/, /^South west direction/]) {
-		await kept.getByRole('button', { name }).click();
-	}
-	await review.click();
-	const sparseReview = page.getByRole('alertdialog', { name: 'Remove 3 directions?' });
-	const sparsePreview = sparseReview.getByRole('list', { name: 'Character base preview' });
-	await expect(sparsePreview.getByRole('img').nth(0)).toHaveAccessibleName(
-		'West direction · Mirrors East'
+});
+
+test('standing PNGs expand two views to eight and hidden views preserve local character data', async ({
+	page
+}) => {
+	const name = 'Standing PNG hero';
+	const requests: string[] = [];
+	page.on('request', (request) => {
+		if (request.method() === 'POST' && new URL(request.url()).hostname.endsWith('.pixellab.ai'))
+			requests.push(request.url());
+	});
+	const fixture = await loadFixture((path) =>
+		readFile(new URL(`../../public/fixtures/s2/${path}`, import.meta.url))
 	);
-	await expect(sparsePreview.getByRole('img').nth(1)).toHaveAccessibleName('South');
-	await expect(sparsePreview.getByRole('img').nth(2)).toHaveAccessibleName('East');
-	await sparseReview.getByRole('button', { name: 'Remove', exact: true }).click();
-	await expect(settings).toBeHidden();
+	const { record: project } = await configureDirections(
+		fixture,
+		[{ id: 'south' }, { id: 'east' }],
+		fixture.images
+	);
+	const { rig, items } = project.manifest;
+	project.manifest.name = name;
+	for (const item of items)
+		for (const layer of item.layers) {
+			const walk = layer.cells!.walk!;
+			layer.cells![DEFAULT_MOVE] = { south: [walk.south![0]], east: [walk.east![0]] };
+			layer.cells!['rest-pose'] = { south: [walk.south![1]], east: [walk.east![1]] };
+		}
+	rig.animations.push(
+		{ id: DEFAULT_MOVE, kind: 'state', cells: 1, frames: playlist(1, 150), loop: true },
+		{ id: 'rest-pose', kind: 'state', cells: 1, frames: playlist(1, 190), loop: true }
+	);
+	await rehash(project.manifest);
+	const archive = await zip(await projectEntries(project));
+	await openStudio(page, '/');
+	await page.locator('.project-btn').click();
+	await page
+		.locator('#project-menu')
+		.getByRole('button', { name: 'Add character', exact: true })
+		.click();
+	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
+	const importer = page.getByRole('dialog', { name: 'Import from file', exact: true });
+	await importer.getByLabel('Character ZIP', { exact: true }).setInputFiles({
+		name: 'standing-png.zip',
+		mimeType: 'application/zip',
+		buffer: Buffer.from(archive)
+	});
+	await importer.getByRole('button', { name: 'Import character', exact: true }).click();
+	await expect(page.locator('.project-btn')).toContainText(name);
+
+	const readStored = () =>
+		page.evaluate(
+			(name) =>
+				new Promise<StoredProject>((resolve, reject) => {
+					const open = indexedDB.open('pixeldoll');
+					open.onerror = () => reject(open.error);
+					open.onsuccess = () => {
+						const db = open.result;
+						const all = db.transaction('projects').objectStore('projects').getAll();
+						all.onsuccess = () => {
+							db.close();
+							const record = all.result.find((p) => p?.manifest?.name === name);
+							if (record) resolve(record);
+							else reject(new Error(`Missing stored character ${name}`));
+						};
+						all.onerror = () => {
+							db.close();
+							reject(all.error);
+						};
+					};
+				}),
+			name
+		);
+	const directions = page.getByRole('dialog', { name: 'Directions', exact: true });
+	const preview = directions.getByRole('list', { name: 'Character base preview' });
+	const compass = directions.getByRole('group', { name: /^Directions to (keep|show)$/ });
+	const directionButton = (label: string) =>
+		compass.getByRole('button', { name: `${label} direction`, exact: true });
+	const openDirections = async () => {
+		const window = await openCharacterFrameSection(page, name);
+		await window.getByRole('button', { name: /^Directions/ }).click();
+		await expect(preview).toBeVisible();
+	};
+	const save = directions.getByRole('button', { name: 'Save', exact: true });
+	const saveChanges = async () => {
+		await save.click();
+		await expect(directions).toBeHidden();
+	};
+	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+	const openGameFacings = async () => {
+		await page.getByRole('button', { name: 'More options', exact: true }).click();
+		await page.getByRole('button', { name: 'Settings…', exact: true }).click();
+		await settings.locator('[data-setting-section="export"]').click();
+	};
+	const upload = async (label: string, image: Img) => {
+		const buffer = Buffer.from(await encodePngBytes(image));
+		const chooser = page.waitForEvent('filechooser');
+		await directionButton(label).click();
+		await (await chooser).setFiles({ name: 'standing.png', mimeType: 'image/png', buffer });
+	};
+
 	await openDirections();
-	await expect(preview.getByRole('img').nth(1)).toHaveAccessibleName('South');
+	await expect(preview.getByRole('listitem')).toHaveText(['S', 'E']);
+	const original = await readStored();
+	await upload('North', makeImg(64, 64));
+	await expect(directions.getByRole('alert')).toContainText('PNG with visible art');
+	await expect(directionButton('North')).toHaveAttribute('aria-pressed', 'false');
+	await expect(save).toBeDisabled();
+	const inserted = new Map<DirectionName, string>();
+	const addView = async (id: DirectionName, label: string) => {
+		const image = makeImg(64, 64);
+		image.data.set([180, 100, 80, 255], (45 * 64 + 29 + inserted.size) * 4);
+		await upload(label, image);
+		await expect(directionButton(label)).toHaveAttribute('aria-pressed', 'true');
+		inserted.set(id, await cellHash(image));
+	};
+	await addView('north', 'North');
+	await addView('west', 'West');
+	await expect(preview.getByRole('listitem')).toHaveText(['N', 'W', 'E', 'S']);
+	await saveChanges();
+	await openGameFacings();
+	const northMapping = settings.locator('[data-source-facing="north"]');
+	await northMapping.click();
+	await settings.getByRole('menu').locator('[data-target-facing="north-east"]').click();
+	await expect(northMapping).toHaveAttribute('data-game-facing', 'north-east');
+	await settings.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.locator('.header-undo').click();
+	await expect(page.locator('.header-redo')).toHaveAccessibleName('Redo Change directions');
+	expect((await readStored()).manifest.gameFacings).toBeUndefined();
+	await page.locator('.header-redo').click();
+	await expect(page.locator('.header-undo')).toHaveAccessibleName('Undo Change directions');
+	expect((await readStored()).manifest.gameFacings).toEqual({ north: 'north-east' });
+	await openDirections();
+	await expect(preview.getByRole('listitem')).toHaveText(['N', 'W', 'E', 'S']);
+	await addView('north-west', 'North west');
+	await addView('north-east', 'North east');
+	await addView('south-west', 'South west');
+	await addView('south-east', 'South east');
+	const denseOrder = ['NW', 'N', 'NE', 'W', 'E', 'SW', 'S', 'SE'];
+	await expect(preview.getByRole('listitem')).toHaveText(denseOrder);
+	await saveChanges();
+	await openDirections();
+	const beforeHide = await readStored();
+	const originalRig = original.manifest.rig;
+	const expandedRig = beforeHide.manifest.rig;
+	expect(expandedRig.directions).toHaveLength(8);
+	expect(expandedRig.animations.filter(({ id }) => id !== DEFAULT_MOVE)).toEqual(
+		originalRig.animations.filter(({ id }) => id !== DEFAULT_MOVE)
+	);
+	const body = beforeHide.manifest.items.find(({ id }) => id === expandedRig.baseItem)!;
+	for (const [id, hash] of inserted) {
+		expect(body.layers[0].cells![DEFAULT_MOVE]![id]).toEqual([hash]);
+		for (const layer of body.layers)
+			for (const [clip, rows] of Object.entries(layer.cells!))
+				if (clip !== DEFAULT_MOVE) expect(rows?.[id]).toBeUndefined();
+	}
+	const equipmentLayers = ({ manifest }: StoredProject) =>
+		manifest.items.filter(({ id }) => id !== manifest.rig.baseItem).map(({ layers }) => layers);
+	expect(equipmentLayers(beforeHide)).toEqual(equipmentLayers(original));
+
+	const reenable = ['North west', 'North east', 'East', 'South west', 'South', 'South east'];
+	for (const name of reenable) await directionButton(name).click();
+	await expect(
+		preview.getByRole('img', { name: 'North-west is hidden', exact: true })
+	).toBeVisible();
+	await saveChanges();
+	const activeDirections = expandedRig.directions
+		.map(({ id }) => id)
+		.filter((id) => id === 'north' || id === 'west');
+	const hidden = await readStored();
+	const expected = (record: StoredProject, savedAt: string) => ({ ...record, savedAt });
+	expect(hidden).toEqual({
+		...expected(beforeHide, hidden.savedAt),
+		manifest: { ...beforeHide.manifest, activeDirections }
+	});
+	await reloadStudio(page);
+	await page.getByRole('tab', { name: 'Moves', exact: true }).click();
+	await page.getByRole('button', { name: /^Walk preview Walk/ }).click();
+	const unavailableWalk = page.getByRole('dialog', { name: 'Walk', exact: true });
+	await expect(unavailableWalk).toBeVisible();
+	await expect(unavailableWalk.getByRole('button', { name: 'Play on stage' })).toHaveCount(0);
+	await unavailableWalk.getByRole('button', { name: 'Close', exact: true }).click();
+	await openGameFacings();
+	const hiddenEast = settings.locator('[data-source-facing="east"]');
+	await expect(hiddenEast).toHaveAccessibleDescription('East is hidden');
+	for (const facing of ['south', 'east']) {
+		await hiddenEast.click();
+		await settings.getByRole('menu').locator(`[data-target-facing="${facing}"]`).click();
+		await expect(hiddenEast).toHaveAttribute('data-game-facing', facing);
+	}
+	await settings.getByRole('button', { name: 'Close', exact: true }).click();
+	await openDirections();
+	await expect(preview.getByRole('listitem')).toHaveText(denseOrder);
+	await expect(preview.getByRole('img', { name: 'East is hidden', exact: true })).toBeVisible();
+	const remapped = await readStored();
+	expect(remapped).toEqual(expected(hidden, remapped.savedAt));
+	for (const name of reenable.slice(0, 2)) await directionButton(name).click();
+	await saveChanges();
+	expect((await readStored()).manifest.activeDirections).toHaveLength(4);
+	await openDirections();
+	for (const name of reenable.slice(2)) await directionButton(name).click();
+	await saveChanges();
+	const restored = await readStored();
+	expect(restored).toEqual(expected(beforeHide, restored.savedAt));
+	expect(requests).toEqual([]);
 });
 
 test('browser Back respects an atomic import and closes sheets after it finishes', async ({

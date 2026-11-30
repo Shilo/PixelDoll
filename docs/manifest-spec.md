@@ -13,6 +13,8 @@ The API key never appears in either file.
 
 Projects use `pixeldoll/3`, and the app reads no other version: data saved by earlier previews is deleted or rejected. Every item has independent materials: material IDs remain globally unique, while source RGB ramps need only be disjoint within the same owner. Two items may therefore share both original pixels and RGB values and still recolor independently. Engines must apply material swaps to the owning item, including its tucked variants.
 
+Editable projects can store `activeDirections` as a nonempty subset of the authored rig's directions and `gameFacings` as source-to-output direction overrides for PNG + JSON. Omitted settings use all authored directions and their original names. Engine-facing manifests include only the resulting output directions. An active mirror whose source is hidden is stored in engine assets as an independent row of resolved artwork. The editable project keeps the source, its mirror relationship, and its cells.
+
 `Material.defaultVariant` is the approved baseline when an outfit has no explicit color selection. For affected items, canonical `Layer.sheets` render that baseline for all supplied engine runtimes, while optional `Layer.sourceSheets` point to the original source-ramp PNGs under `sources/`. Palette-aware consumers must start from `sourceSheets` when present. Original material ramps remain disjoint even when two selected variants share a color. Editable `project.json` always retains original raw cells and the complete material definitions.
 
 An item copied from another character is an ordinary item with its own IDs and materials; its cells reference the same content-addressed images, so deleting the source does not affect it. An `Item.design` field written by earlier previews is ignored.
@@ -92,6 +94,8 @@ export interface Manifest {
   name: string;
   app: string; // "PixelDoll 0.1.0"
   rig: Rig;
+  activeDirections?: DirectionName[]; // editable project only
+  gameFacings?: Partial<Record<DirectionName, DirectionName>>; // editable project only, for PNG + JSON
   materials: Material[];
   slots: Slot[]; // array order = tie-break for equal z (earlier draws first)
   items: Item[]; // includes the base: the one item in slot "body"

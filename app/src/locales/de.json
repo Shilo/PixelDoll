@@ -462,7 +462,14 @@
 	},
 	"directionsSheet": {
 		"previewLabel": "Vorschau der Basisfigur",
-		"previewRemoved": "{direction} wird entfernt",
+		"previewRemoved": "{direction} ist ausgeblendet",
+		"chooseActiveViews": "Wähle die sichtbaren Ansichten für {name}. Ausgeblendete Ansichten und ihre Grafiken bleiben gespeichert.",
+		"addViewHint": "Wähle eine neue Richtung, um eine gespeicherte Standgrafik zu nutzen oder eine ausgerichtete PNG-Datei zu importieren. Bewegungen, Zustände und Ausrüstung behalten ihre Bilder.",
+		"standingPng": "PNG der Standansicht",
+		"standingPngSize": "Wähle eine PNG-Datei mit {w} × {h} Pixeln.",
+		"keepStanding": "Behalte eine Richtung mit einer Standgrafik.",
+		"inactiveClips": "Diese Clips haben in den sichtbaren Richtungen keine Grafiken: {clips}.",
+		"incompatibleStanding": "Die neue Ansicht benötigt eine Standardpose mit einem Bild und einer Körperebene im gemeinsamen Figurenrahmen.",
 		"confirmUnlink": "Wenn du die Spiegelung für {directions} ausschaltest, bleiben die aktuellen Bilder als eigenständige Ansicht erhalten.",
 		"itemsWithoutArtwork": "Diese Gegenstände bleiben in deiner Garderobe, haben aber in den beibehaltenen Richtungen keine Grafik mehr: {items}.",
 		"characterUnavailable": "Diese gespeicherte Figur ist nicht mehr verfügbar.",
@@ -1260,6 +1267,15 @@
 		"trimUnder": "{name} darunter kürzen"
 	},
 	"export": {
+		"gameFacings": {
+			"title": "Blickrichtungen im Spiel",
+			"hint": "Wähle eine Blickrichtung der Grafik und ordne ihr eine Spielrichtung für PNG + JSON zu. Das bearbeitbare Projekt in der ZIP behält die Originalgrafiken.",
+			"savedOnly": "Öffne einen gespeicherten Charakter, um seine Spielrichtungen zuzuordnen.",
+			"assignment": "Grafik für {source} wird als {target} exportiert",
+			"chooseFor": "Spielrichtung für die Grafik {source}",
+			"swapWith": "Tauscht mit der Grafik für {source}",
+			"reset": "Spielrichtungen zurücksetzen"
+		},
 		"sheet": {
 			"title": "Export",
 			"back": "Zurück",

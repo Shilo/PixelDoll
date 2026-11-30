@@ -22,6 +22,7 @@ import {
 	type RigAnimation
 } from '../lib/rig/rig.ts';
 import { opaqueBox } from '../lib/rig/normalize.ts';
+import { activeDirectionIds } from '../lib/rig/directions.ts';
 import { moveExportId } from '../lib/store/identity.ts';
 import { stateClipName } from '../lib/rig/poses.ts';
 import { clipKind } from '../lib/runtime/timeline.js';
@@ -129,7 +130,7 @@ export function characterFacts(m: Manifest): { frame: string; counts: Message[] 
 	return {
 		frame: pixelSize(m.rig.cell),
 		counts: [
-			message('export.count.directions', { count: m.rig.directions.length }),
+			message('export.count.directions', { count: activeDirectionIds(m).length }),
 			...clipCounts(m),
 			message('export.count.items', {
 				count: m.items.filter((item) => item.id !== m.rig.baseItem).length

@@ -114,7 +114,24 @@ export function manifestShape(m: Manifest) {
 		!Array.isArray(m.rig.animations) ||
 		m.rig.directions.length > 8 ||
 		m.rig.animations.length > 100 ||
-		m.items.length > 500
+		m.items.length > 500 ||
+		(m.activeDirections !== undefined &&
+			(!Array.isArray(m.activeDirections) ||
+				!m.activeDirections.length ||
+				m.activeDirections.length > 8 ||
+				new Set(m.activeDirections).size !== m.activeDirections.length ||
+				m.activeDirections.some(
+					(id) => !m.rig.directions.some((direction) => direction?.id === id)
+				))) ||
+		(m.gameFacings !== undefined &&
+			(!m.gameFacings ||
+				typeof m.gameFacings !== 'object' ||
+				Array.isArray(m.gameFacings) ||
+				Object.entries(m.gameFacings).some(
+					([source, target]) =>
+						!m.rig.directions.some((direction) => direction?.id === source) ||
+						!DIRECTIONS.includes(target)
+				)))
 	)
 		throw new LocalizedError(
 			'The character has an invalid or oversized rig.',

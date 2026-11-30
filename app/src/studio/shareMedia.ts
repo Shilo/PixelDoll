@@ -163,7 +163,9 @@ export function buildShareMedia(
 		const facing = directions.find((id) => a.stills.has(id));
 		const presentation = facing
 			? resolvePreview(a, { clip: move, direction: facing })
-			: resolveLive(a, { velocity: { x: 0, y: 0 }, defaultDirection: directions[0] });
+			: directions.length
+				? resolveLive(a, { velocity: { x: 0, y: 0 }, defaultDirection: directions[0] })
+				: resolvePreview(a, { clip: move, direction: direction as DirectionName });
 		const { image, frame } = renderPresentation(a, items, presentation);
 		const still = image ?? makeImg(frame.w, frame.h);
 		return {

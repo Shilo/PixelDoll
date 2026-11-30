@@ -24,6 +24,10 @@ export interface Manifest {
 	exportId?: string;
 	app: string;
 	rig: Rig;
+	/** Authoring views enabled for playback and export. Omitted when all saved views are enabled. */
+	activeDirections?: DirectionName[];
+	/** Saved artwork view to game-facing assignment. Unassigned views keep their own direction. */
+	gameFacings?: Partial<Record<DirectionName, DirectionName>>;
 	materials: Material[];
 	slots: Slot[]; // array order = tie-break for equal z
 	items: Item[]; // includes the base (slot "body")

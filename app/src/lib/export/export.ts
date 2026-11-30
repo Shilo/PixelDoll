@@ -6,7 +6,6 @@ import { fitsEditableZip, MAX_ZIP_BYTES, zip, type ZipEntry } from '../store/zip
 import {
 	bodyCutVariantCount,
 	bodyCutVariantLimit,
-	cellImg,
 	MAX_BODY_CUT_VARIANTS,
 	withTuckVariants
 } from '../compose/compose.ts';
@@ -19,12 +18,19 @@ import { phaserAeFiles, phaserAeRuntime } from './phaser-ae.ts';
 import { unityFiles, unityRuntime } from './unity.ts';
 import { gdevelopFiles } from './gdevelop.ts';
 import { rpgMakerFiles, walkMove } from './rpg-maker.ts';
-import { checkArchivePixels, projectEntries, type ImportedCharacter } from '../store/import.ts';
+import {
+	checkArchivePixels,
+	hasVisibleBase,
+	projectEntries,
+	type ImportedCharacter
+} from '../store/import.ts';
 import { reservedPathSegment } from './paths.ts';
 import { errorTranslation, message, type Message } from '../message.ts';
 import { checkExportIdentity } from '../store/identity.ts';
 import { playbackClips } from '../runtime/timeline.js';
 import { projectExportIdentity } from './identity.ts';
+import { exportDirectionRows, projectExportDirections } from './directions.ts';
+import { DIRECTIONS } from '../rig/rig.ts';
 
 import { actionSheets, type ActionSheetOptions } from './sheets.ts';
 import { acceptedAppearanceNotes, hasAppearanceReview } from './appearance.ts';
@@ -119,7 +125,23 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 		invalid.push('Pixels per unit must be a positive finite number.');
 		invalidMessages.push(message('export.error.pixelsPerUnit'));
 	}
-	const bodyVariants = bodyCutVariantCount(src.manifest);
+	const rows = exportDirectionRows(src.manifest, o.engines.includes('generic'));
+	const remapped = rows.some(({ source, target }) => source.id !== target);
+	if (remapped && o.engines.some((entry) => entry !== 'generic')) {
+		invalid.push('Game-facing overrides require a separate PNG + JSON export.');
+		invalidMessages.push(undefined);
+	}
+	if (
+		rows.some(({ target }) => !DIRECTIONS.includes(target)) ||
+		new Set(rows.map(({ target }) => target)).size !== rows.length
+	) {
+		invalid.push('Every enabled direction must have a different standard game facing.');
+		invalidMessages.push(undefined);
+	}
+	if (invalid.length)
+		return { entries: [], warnings: [], errors: invalid, errorMessages: invalidMessages };
+	const projected = await projectExportDirections(src, rows);
+	const bodyVariants = bodyCutVariantCount(projected.manifest);
 	if (bodyVariants > MAX_BODY_CUT_VARIANTS) {
 		invalid.push(bodyCutVariantLimit(bodyVariants));
 		invalidMessages.push(
@@ -130,7 +152,7 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 		);
 	}
 	// Body variants include combined covers. Other clipped slots still support one covering slot.
-	const source = src.manifest;
+	const source = projected.manifest;
 	const populated = new Set(
 		source.items
 			.filter((it) => !it.variantOf && it.baseHash === source.rig.baseHash)
@@ -174,22 +196,11 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 			problem: 'The body frames no longer match this character.',
 			problemMessage: message('export.problem.bodyMismatch')
 		};
-	const p = projectExportIdentity(await withTuckVariants(src)); // B14: hair under a helmet ships as a baked "<hair>~<helmet>" item; engines swap to it
+	const p = projectExportIdentity(await withTuckVariants(projected)); // B14: hair under a helmet ships as a baked "<hair>~<helmet>" item; engines swap to it
 	const errors = validate(p);
 	const errorMessages: (Message | undefined)[] = errors.map(() => undefined);
 	if (errors.length) return { entries: [], warnings: [], errors };
-	const exportedBase = p.manifest.items.find((item) => item.id === p.manifest.rig.baseItem);
-	if (
-		!exportedBase?.layers.some((l) =>
-			p.manifest.rig.animations.some((a) =>
-				p.manifest.rig.directions.some((d) =>
-					Array.from({ length: a.cells }, (_, i) => cellImg(p, l, a.id, d.id, i)).some((im) =>
-						im?.data.some((v, i) => i % 4 === 3 && v)
-					)
-				)
-			)
-		)
-	) {
+	if (!hasVisibleBase(p)) {
 		return {
 			entries: [],
 			warnings: [],
@@ -276,7 +287,7 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 	}
 	if (rpg) {
 		try {
-			const walk = walkMove(src.manifest, o.rpgWalk);
+			const walk = walkMove(projected.manifest, o.rpgWalk);
 			const clips = playbackClips(src.manifest.rig.animations);
 			const r = rpgMakerFiles(
 				p,
@@ -320,6 +331,23 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 		}
 	}
 	files.push(...agentFiles(o.engines, runtimePath));
+	// Review history and damaged-frame scopes refer to the original artwork, even when a game uses other facing names.
+	const reviewed = projected === src ? p : projectExportIdentity(src);
+	const originalFacings = new Map(rows.map(({ source, target }) => [target, source.id]));
+	const delivered =
+		projected === src
+			? m
+			: {
+					...m,
+					rig: {
+						...m.rig,
+						directions: rows.map(({ source }) => source),
+						animations: m.rig.animations.map((clip) => ({
+							...clip,
+							directions: clip.directions?.map((id) => originalFacings.get(id)!)
+						}))
+					}
+				};
 	const projectFiles = await projectEntries(src, o.projectData);
 	const names = new Set<string>();
 	for (const { name } of [...files, ...projectFiles]) {
@@ -386,7 +414,13 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 			: {}),
 		warnings,
 		warningMessages,
-		appearanceNotes: acceptedAppearanceNotes(p, m, identities, composites, o.damagedClips),
+		appearanceNotes: acceptedAppearanceNotes(
+			reviewed,
+			delivered,
+			identities,
+			composites,
+			o.damagedClips
+		),
 		errors,
 		errorMessages,
 		...(o.filesOnly || folder

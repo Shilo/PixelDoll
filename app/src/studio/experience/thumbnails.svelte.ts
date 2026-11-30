@@ -43,7 +43,7 @@ export function characterStill(
 	const key = stableStringify([revision, items]);
 	const cached = rendered.get(project);
 	if (cached?.key === key) return cached.still;
-	const assets = buildPresentation(project);
+	const assets = buildPresentation(project, { includeInactiveDirections: true });
 	const pose = portraitStill(assets);
 	const { image, frame } = renderPresentation(assets, items, pose);
 	const still = {

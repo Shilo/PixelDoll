@@ -70,7 +70,6 @@
 	const ringFlatness = (belowHorizon: number, worldScale: number, focal: number) =>
 		floorFlatness(belowHorizon, worldScale * focal);
 	import {
-		buildPresentation,
 		resolvePreview,
 		resolveLive,
 		renderPresentation,
@@ -79,7 +78,8 @@
 		livePlaybackDelta,
 		RIDE_MOVE,
 		RIDING_STATE,
-		type Presentation
+		type Presentation,
+		type PresentationAvailability
 	} from './presentation.ts';
 	import { displayLoadingItems, displayPresentationNotice } from './displayPresentation.ts';
 	import {
@@ -103,6 +103,7 @@
 		type Vector
 	} from './movement.ts';
 	let {
+		availability,
 		missing = $bindable(null),
 		place,
 		inputLayout,
@@ -113,6 +114,7 @@
 		onmode,
 		oncharacteractions
 	}: {
+		availability: PresentationAvailability | null;
 		missing: { clip: string; direction: DirectionName; items: Item[] } | null;
 		place: Layout;
 		inputLayout: Layout;
@@ -164,10 +166,6 @@
 	let sceneOptions: RenderOptions | null = null;
 	const secondaryTouches = new Map<number, { button: HTMLButtonElement; x: number; y: number }>();
 	let consumedTouch: { x: number; y: number; until: number } | null = null;
-	const availability = $derived.by(() => {
-		void doc.rev;
-		return view.project ? buildPresentation(view.project, { loading: doc.loading }) : null;
-	});
 	const bodyBounds = $derived.by(() => {
 		void doc.rev;
 		return view.project ? previewBounds(view.project) : null;
@@ -1451,6 +1449,8 @@
 			if (a) {
 				let p = loco ?? resolvePreview(a, { clip: ui.anim, direction: ui.dir }),
 					actionCell: number | null = null;
+				const attack = actions.attack?.sequence;
+				const activeAttack = attack && a.animations.get(attack.clip)?.has(attack.direction);
 				if (loco) {
 					const flying = airborne(actions.jump);
 					// The shown action: an attack, else the Jump art for the walking facing, else the walk itself.
@@ -1458,10 +1458,10 @@
 						flying && loco.direction
 							? roles.jump.map((clip) => a.animations.get(clip)?.get(loco.direction!)).find(Boolean)
 							: undefined;
-					const shown = actions.attack?.sequence ?? flight;
+					const shown = activeAttack ? attack : flight;
 					if (shown) {
 						p = resolvePreview(a, { clip: shown.clip, direction: shown.direction });
-						actionCell = actions.attack ? actions.attackCell() : actions.jumpCell(shown);
+						actionCell = activeAttack ? actions.attackCell() : actions.jumpCell(shown);
 					}
 					// Without Jump art the body holds its pose in the air and resumes its gait on landing.
 					// Walk standing in for Run (no Run art in this facing) still steps with the faster ground speed.
@@ -1483,7 +1483,7 @@
 					layeredAttack = actions.attack;
 					const layering = currentLiveLayering(doc.id);
 					const fallback =
-						actions.attack && loco && clock
+						activeAttack && loco && clock
 							? liveActionFallback(
 									layering.on,
 									actions.grounded,
@@ -1507,7 +1507,7 @@
 					clock
 				)
 					attackLower.cell = clock.cell;
-				const lower = attackLower;
+				const lower = activeAttack ? attackLower : undefined;
 				const nextKey = JSON.stringify([
 					p.kind,
 					p.clip,

@@ -7,6 +7,7 @@ import { makeImg, type Img } from '../image/png.ts';
 import { bakedFrame, composeCell, over, type Frame } from '../compose/compose.ts';
 import { DEFAULT_MOVE, type DirectionName, type RigAnimation } from '../rig/rig.ts';
 import { moveWords, WALK_WORDS } from '../rig/clips.ts';
+import { activeDirectionIds } from '../rig/directions.ts';
 import { moveDirs } from '../dress/dress.ts';
 import { boundedFileStem, portableAssetName } from './paths.ts';
 import type { Manifest, Project } from '../store/manifest.ts';
@@ -191,14 +192,18 @@ const safeName = (s: string) =>
 export type RpgLayout = 'vx' | 'xp';
 
 /** Moves RPG Maker sheets can take their steps from: animated moves (not States) whose id has a walk word, in move order. */
-export const walkMoves = (m: Manifest) =>
-	m.rig.animations.filter(
+export const walkMoves = (m: Manifest) => {
+	const directions = activeDirectionIds(m);
+	return m.rig.animations.filter(
 		(a) =>
 			a.kind !== 'state' &&
 			a.id !== DEFAULT_MOVE &&
 			moveWords(a.id).some((w) => WALK_WORDS.includes(w)) &&
-			moveDirs(m, a.id).some((direction) => ROWS.includes(direction))
+			moveDirs(m, a.id).some(
+				(direction) => ROWS.includes(direction) && directions.includes(direction)
+			)
 	);
+};
 /** The move RPG Maker sheets take their steps from: `id` when it is eligible, else the first eligible move. */
 export const walkMove = (m: Manifest, id?: string) => {
 	const all = walkMoves(m);

@@ -10,6 +10,7 @@ import { centeredMirrorFrame, flipH, flipX, mirrorPartner } from './mirror.ts';
 import { opaqueBox } from './normalize.ts';
 import { retainMoveMetadata, retainMoves } from './moves.ts';
 import { flipSkeleton } from './skeleton.ts';
+import { extendGameFacings } from './gameFacings.ts';
 import {
 	ANCHORS,
 	baseHashOf,
@@ -28,6 +29,13 @@ export const directionLabel = (id: DirectionName) =>
 	id[0].toUpperCase() + id.slice(1).replace('-', ' ');
 
 const visibleCells = new WeakMap<Img, boolean>();
+
+export function activeDirectionIds(manifest: Manifest): DirectionName[] {
+	const saved = manifest.rig.directions.map(({ id }) => id);
+	const selection = Array.isArray(manifest.activeDirections) ? manifest.activeDirections : saved;
+	const active = saved.filter((id) => selection.includes(id));
+	return active.length ? active : saved;
+}
 
 export function directionArtwork(original: readonly RigDirection[], direction: RigDirection) {
 	const existing = original.find(({ id }) => id === direction.id);
@@ -392,6 +400,19 @@ function pruneCharacterDirections(
 	const keepKey = (key: string) => keep.has(key.split('/')[1] as DirectionName);
 	const keepQa = (key: string) => keepKey(key) && !changed.has(key.split('/')[1] as DirectionName);
 	rig.directions = directions.map((dir) => ({ ...dir }));
+	if (manifest.activeDirections) {
+		const active = activeDirectionIds(manifest);
+		if (active.length === directions.length) delete manifest.activeDirections;
+		else manifest.activeDirections = active;
+	}
+	if (manifest.gameFacings) {
+		const facings = extendGameFacings(
+			directions.map(({ id }) => id),
+			manifest.gameFacings
+		);
+		if (facings) manifest.gameFacings = facings;
+		else delete manifest.gameFacings;
+	}
 	for (const move of rig.animations) {
 		pruneDirections(move.sources, keep);
 		if (move.directions) {

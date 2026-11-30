@@ -11,7 +11,7 @@
 	import { popoverFocus } from './experience/focus.ts';
 	import PlaybackPicker from './experience/PlaybackPicker.svelte';
 	import { lookClipThumbnail } from './moveThumbnails.ts';
-	import { playbackClips } from '../lib/runtime/timeline.js';
+	import { availablePlaybackClips } from './experience/presentation.ts';
 	import { ALL_CLIPS, ALL_MOVES, ALL_STATES, includesShareClip } from './shareClips.ts';
 	import {
 		ALL_DIRECTIONS,
@@ -51,7 +51,6 @@
 	let feedback = $state<(() => string) | null>(null);
 	let viewportWidth = $state(innerWidth);
 	let viewportHeight = $state(innerHeight);
-	const clips = $derived(playbackClips(store.project?.manifest.rig.animations ?? []));
 	const moveRefs = $derived(store.project?.manifest.rig.animations ?? []);
 	let serial = 0;
 	let rememberedId = '';
@@ -61,6 +60,7 @@
 			? buildSharePresentation(view.project, { loading: doc.loading })
 			: null;
 	});
+	const clips = $derived(availability ? availablePlaybackClips(availability) : []);
 	const canAnimate = $derived(
 		availability ? canAnimateShare(availability, move, direction) : false
 	);
@@ -217,9 +217,8 @@
 	});
 
 	function reconcileSelection() {
-		const manifest = store.project?.manifest;
-		if (!manifest || !doc.id || doc.loading) return;
-		const directions: string[] = manifest.rig.directions.map((entry) => entry.id);
+		if (!availability || !doc.id || doc.loading) return;
+		const directions = availability.directions;
 		const standing =
 			clips.find(({ id, kind }) => id === 'standing' && kind === 'state')?.key ??
 			clips[0]?.key ??
@@ -238,7 +237,7 @@
 			move = standing;
 			index = 0;
 		}
-		if (direction !== ALL_DIRECTIONS && !directions.includes(direction)) {
+		if (direction !== ALL_DIRECTIONS && !directions.some((id) => id === direction)) {
 			direction = currentDirection;
 			index = 0;
 		}
@@ -361,8 +360,8 @@
 					bind:value={direction}
 					onchange={() => (index = 0)}
 				>
-					{#each store.project?.manifest.rig.directions ?? [] as entry (entry.id)}<option
-							value={entry.id}>{displayDirection(entry.id as DirectionName)}</option
+					{#each availability?.directions ?? [] as id (id)}<option value={id}
+							>{displayDirection(id)}</option
 						>{/each}
 					<option value={ALL_DIRECTIONS}>{t('stage.allDirections')}</option>
 				</select>

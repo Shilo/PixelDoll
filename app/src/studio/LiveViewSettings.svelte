@@ -3,7 +3,7 @@
 
 	import { message } from '../lib/message.ts';
 
-	import { playbackClips } from '../lib/runtime/timeline.js';
+	import { availablePlaybackClips, buildPresentation } from './experience/presentation.ts';
 
 	import { displayMove } from './displayMove.ts';
 
@@ -31,7 +31,8 @@
 
 	const moves = $derived(store.project?.manifest.rig.animations ?? []);
 
-	const clips = $derived(playbackClips(moves));
+	const availability = $derived(view.project && buildPresentation(view.project));
+	const clips = $derived(availability ? availablePlaybackClips(availability) : []);
 
 	const layering = $derived(currentLiveLayering(doc.id));
 
@@ -57,7 +58,7 @@
 	function automatic(role: LiveRole) {
 		if (role === 'attackUp' || role === 'attackDown') return t('liveViews.sameAsAttack');
 		const automaticClips = liveClips(moves, { ...choices, [role]: undefined });
-		const clip = automaticClips[role].find((id) => moves.some((move) => move.id === id));
+		const clip = automaticClips[role].find((id) => availability?.animations.get(id)?.size);
 		// Run without its own clip sprints with Walk, played faster.
 		if (role === 'run' && clip && automaticClips.walk.includes(clip))
 			return t('liveViews.automaticFaster', { clip: displayMove(clip, moves) });

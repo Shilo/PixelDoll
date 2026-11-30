@@ -462,7 +462,14 @@
 	},
 	"directionsSheet": {
 		"previewLabel": "Prévia do personagem base",
-		"previewRemoved": "A direção {direction} será removida",
+		"previewRemoved": "A direção {direction} está oculta",
+		"chooseActiveViews": "Escolha as vistas de {name}. As vistas ocultas e suas artes continuam salvas.",
+		"addViewHint": "Escolha uma nova direção para usar a arte em pé salva ou importar um PNG alinhado. Movimentos, estados e equipamentos mantêm os quadros existentes.",
+		"standingPng": "PNG da vista em pé",
+		"standingPngSize": "Escolha um PNG de {w} × {h}.",
+		"keepStanding": "Mantenha uma direção com arte em pé.",
+		"inactiveClips": "Estes clipes não têm arte nas direções exibidas: {clips}.",
+		"incompatibleStanding": "A nova vista precisa de uma pose padrão de um quadro com uma única camada de corpo no quadro compartilhado.",
 		"confirmUnlink": "Desativar o espelhamento em {directions} mantém os quadros atuais como uma vista independente.",
 		"itemsWithoutArtwork": "Estes itens continuam no seu guarda-roupa, mas ficam sem arte nas direções mantidas: {items}.",
 		"characterUnavailable": "Este personagem salvo não está mais disponível.",
@@ -1262,6 +1269,15 @@
 		"trimUnder": "Recortar {name} embaixo"
 	},
 	"export": {
+		"gameFacings": {
+			"title": "Direções no jogo",
+			"hint": "Escolha uma direção da arte e atribua a ela uma direção no jogo para a exportação em PNG + JSON. O projeto editável dentro do ZIP preserva a arte original.",
+			"savedOnly": "Abra um personagem salvo para atribuir suas direções no jogo.",
+			"assignment": "A arte de {source} é exportada como {target}",
+			"chooseFor": "Direção no jogo para a arte de {source}",
+			"swapWith": "Troca com a arte de {source}",
+			"reset": "Redefinir direções no jogo"
+		},
 		"sheet": {
 			"title": "Exportar",
 			"back": "Voltar",

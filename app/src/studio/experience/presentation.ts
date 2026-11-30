@@ -1,4 +1,9 @@
-import { clipKind, sampleTimeline, timelineDuration } from '../../lib/runtime/timeline.js';
+import {
+	clipKind,
+	playbackClips,
+	sampleTimeline,
+	timelineDuration
+} from '../../lib/runtime/timeline.js';
 import {
 	bakedFrame,
 	composeCell,
@@ -9,6 +14,7 @@ import {
 	type Frame
 } from '../../lib/compose/compose.ts';
 import { DEFAULT_MOVE, PORTRAIT_FACINGS } from '../../lib/rig/rig.ts';
+import { activeDirectionIds } from '../../lib/rig/directions.ts';
 import { liveClips, type LiveClips } from './liveRoles.ts';
 import { moveLabel } from '../model.ts';
 import type { Img } from '../../lib/image/png.ts';
@@ -123,7 +129,9 @@ const withNotice = <T extends object>(
 export interface PresentationAvailability {
 	project: Project;
 	directions: DirectionName[];
+	scoped: boolean;
 	animations: Map<string, Map<DirectionName, BodySequence>>;
+	clipStills: Map<string, Map<DirectionName, number>>;
 	stills: Map<DirectionName, { clip: string; cell: number }>;
 	metadataIssues: string[];
 	loading: boolean;
@@ -139,6 +147,7 @@ interface CheckedCell {
 export interface PresentationOptions {
 	loading?: boolean;
 	allowPartialAnimations?: boolean;
+	includeInactiveDirections?: boolean;
 }
 
 /** Rebuild when the project, its images, or coverage changes. No requests or storage writes occur here. */
@@ -148,7 +157,7 @@ export function buildPresentation(
 ): PresentationAvailability {
 	const m = project.manifest,
 		metadataIssues: string[] = [];
-	const directions = [
+	const authoredDirections = [
 		...new Set(
 			m.rig.directions
 				.map((d) => d.id)
@@ -159,7 +168,12 @@ export function buildPresentation(
 				})
 		)
 	];
-	if (!directions.length) metadataIssues.push('No declared character directions');
+	if (!authoredDirections.length) metadataIssues.push('No declared character directions');
+	const active = new Set(activeDirectionIds(m));
+	const directions = options.includeInactiveDirections
+		? authoredDirections
+		: authoredDirections.filter((id) => active.has(id));
+	const scoped = directions.length < authoredDirections.length;
 	const visible = new WeakMap<Img, boolean>();
 	const validImage = (image: Img | undefined, width?: number, height?: number): image is Img =>
 		!!image &&
@@ -265,20 +279,27 @@ export function buildPresentation(
 	};
 	const body = m.items.find((item) => item.id === m.rig.baseItem);
 	const animations = new Map<string, Map<DirectionName, BodySequence>>(),
+		clipStills = new Map<string, Map<DirectionName, number>>(),
 		stills = new Map<DirectionName, { clip: string; cell: number }>();
 	if (body) {
-		// Rescue stills may use stored original directions outside the intentional animated set.
-		const storedDirections = [
-			...new Set([
-				...directions,
-				...body.layers.flatMap((layer) =>
-					Object.values(layer.cells ?? {}).flatMap((dirs) => Object.keys(dirs) as DirectionName[])
-				)
-			])
-		].filter((id) => directionInfo(id));
+		// Rescue undeclared artwork when the character has no explicit narrower selection.
+		const storedDirections = scoped
+			? directions
+			: [
+					...new Set([
+						...directions,
+						...body.layers.flatMap((layer) =>
+							Object.values(layer.cells ?? {}).flatMap(
+								(dirs) => Object.keys(dirs) as DirectionName[]
+							)
+						)
+					])
+				].filter((id) => directionInfo(id));
 		for (const animation of m.rig.animations) {
 			const usable = new Map<DirectionName, BodySequence>();
+			const clipPoses = new Map<DirectionName, number>();
 			animations.set(animation.id, usable);
+			clipStills.set(animation.id, clipPoses);
 			const duration = timelineDuration(animation.frames);
 			const validTimeline =
 				Number.isInteger(animation.cells) &&
@@ -293,25 +314,26 @@ export function buildPresentation(
 						Number.isFinite(frame.ms) &&
 						frame.ms > 0
 				);
-			for (const direction of storedDirections) {
-				// A short/broken timeline can still furnish an honest single-frame rescue.
-				const storedIndices = [
-					...new Set(
-						body.layers.flatMap((layer) =>
-							Object.values(layer.cells?.[animation.id] ?? {}).flatMap((cells) =>
-								Object.keys(cells ?? {}).map(Number)
-							)
+			// A short/broken timeline can still furnish an honest single-frame rescue.
+			const storedIndices = [
+				...new Set(
+					body.layers.flatMap((layer) =>
+						Object.values(layer.cells?.[animation.id] ?? {}).flatMap((cells) =>
+							Object.keys(cells ?? {}).map(Number)
 						)
 					)
-				]
-					.filter((index) => Number.isInteger(index) && index >= 0 && index < animation.cells)
-					.sort((x, y) => x - y);
+				)
+			]
+				.filter((index) => Number.isInteger(index) && index >= 0 && index < animation.cells)
+				.sort((x, y) => x - y);
+			for (const direction of storedDirections) {
 				for (const index of storedIndices) {
 					if (
 						complete(body, animation.id, direction, [index]) &&
 						body.layers.some((layer) => cell(layer, animation.id, direction, index).visible)
 					) {
 						if (!stills.has(direction)) stills.set(direction, { clip: animation.id, cell: index });
+						if (directions.includes(direction)) clipPoses.set(direction, index);
 						break;
 					}
 				}
@@ -341,13 +363,18 @@ export function buildPresentation(
 	return {
 		project,
 		directions,
+		scoped,
 		animations,
+		clipStills,
 		stills,
 		metadataIssues,
 		loading: options.loading ?? false,
 		complete
 	};
 }
+
+export const availablePlaybackClips = (a: PresentationAvailability) =>
+	playbackClips(a.project.manifest.rig.animations).filter(({ key }) => a.clipStills.get(key)?.size);
 
 const defaultFacing = (a: PresentationAvailability): DirectionName | undefined =>
 	a.directions.includes('south')
@@ -399,7 +426,8 @@ function withIssue(a: PresentationAvailability, result: Presentation): Presentat
 		result.direction === result.intendedDirection
 	)
 		return result;
-	const wholeClip = !a.animations.get(result.requestedClip)?.size;
+	const scopedClip = a.scoped && a.clipStills.has(result.requestedClip);
+	const wholeClip = !scopedClip && !a.animations.get(result.requestedClip)?.size;
 	if (wholeClip && result.clip === DEFAULT_MOVE) return result; // a new character stands in its Default pose until idle/walk are added
 	const move = result.requestedClip,
 		issueKey = `${move}:${wholeClip ? 'all' : result.intendedDirection}`;
@@ -435,7 +463,12 @@ export function resolvePreview(
 			? base
 			: withNotice(base, { kind: 'undeclared-direction' }, 'undeclared-direction');
 	const sequence = a.animations.get(options.clip)?.get(options.direction);
-	return withIssue(a, sequence ? animated(base, sequence) : still(a, base, options.direction));
+	const cell = a.clipStills.get(options.clip)?.get(options.direction);
+	const pose =
+		cell === undefined
+			? still(a, base, options.direction)
+			: { ...base, kind: 'still' as const, clip: options.clip, direction: options.direction, cell };
+	return withIssue(a, sequence ? animated(base, sequence) : pose);
 }
 
 /** Velocity chooses simulation state; incomplete artwork only changes the displayed presentation. */
@@ -459,7 +492,10 @@ export function resolveLive(
 	const velocity = unit(options.velocity, options.deadZone ?? 1e-6),
 		moving = !!(velocity.x || velocity.y),
 		previous = options.previous;
-	const saved = options.defaultDirection ?? defaultFacing(a);
+	const saved =
+		options.defaultDirection && a.directions.includes(options.defaultDirection)
+			? options.defaultDirection
+			: defaultFacing(a);
 	// A riding pose may show fallback art. Retain travel intent independently from the rider's drawn facing.
 	const lastFacing = options.riding
 		? (previous?.intendedDirection ?? previous?.direction)
@@ -507,7 +543,12 @@ export function resolveLive(
 		dot(directionInfo(direction)!.vector, facing) >= -1e-8;
 	// Pending resources are distinct from confirmed coverage gaps. Keep a still-valid
 	// presentation rather than changing the actor to a fallback during a partial load.
-	if (a.loading && previous?.direction && !a.animations.get(base.requestedClip)?.has(intended!)) {
+	if (
+		a.loading &&
+		previous?.direction &&
+		a.directions.includes(previous.direction) &&
+		!a.animations.get(base.requestedClip)?.has(intended!)
+	) {
 		const sequence =
 			previous.kind === 'animation' && previous.clip
 				? a.animations.get(previous.clip)?.get(previous.direction)
@@ -780,7 +821,7 @@ export function renderPresentation(
 	if (result.hiddenItems.length && !a.loading) {
 		// Missing in every view: naming the facing shown would read as if turning brought the items back.
 		const everywhere = result.hiddenItems.every((item) =>
-			m.rig.directions.every((d) => !a.complete(item, clip, d.id, cells))
+			a.directions.every((direction) => !a.complete(item, clip, direction, cells))
 		);
 		result.notice = {
 			kind: 'hidden-items',

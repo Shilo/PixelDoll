@@ -27,6 +27,7 @@
 	import { itemSuccessor } from './experience/focus.ts';
 	import WindowSection from './WindowSection.svelte';
 	import FacingStrip from './FacingStrip.svelte';
+	import { activeDirectionIds } from '../lib/rig/directions.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import ItemActions from './ItemActions.svelte';
 	import ItemFitPicker from './ItemFitPicker.svelte';
@@ -1425,6 +1426,19 @@
 													title={t('itemPane.titleShowThisFrame')}
 													data-trail="itemPane.showFitFrame"
 													onclick={() => {
+														if (!activeDirectionIds(m).includes(note.dir)) {
+															const clip = m.rig.animations.find(({ id }) => id === note.anim);
+															viewer = {
+																kind: 'outfit',
+																anim: note.anim,
+																view: note.dir,
+																frame: Math.max(
+																	0,
+																	clip?.frames.findIndex(({ cell }) => cell === note.frame) ?? 0
+																)
+															};
+															return;
+														}
 														// A fit is judged on the body: show the frame on the stage, which the sheet covers.
 														showFrame(note.anim, note.dir, note.frame);
 														ui.sheet = null;

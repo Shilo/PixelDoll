@@ -83,7 +83,8 @@
 		displayDirectionShort
 	} from '../displayDirection.ts';
 	import { displayMove } from '../displayMove.ts';
-	import { playbackClips } from '../../lib/runtime/timeline.js';
+	import { activeDirectionIds } from '../../lib/rig/directions.ts';
+	import { availablePlaybackClips, buildPresentation } from './presentation.ts';
 	import { pixelSize } from '../model.ts';
 	import { popoverFocus } from './focus.ts';
 	import type { DirectionName, Item } from '../../lib/store/manifest.ts';
@@ -133,7 +134,15 @@
 	const mountTitle = $derived(
 		experience.testMount ? t('toolbar.titleMountSettingsMounted') : t('toolbar.mountSettings')
 	);
-	const clips = $derived(playbackClips(m?.rig.animations ?? []));
+	const availability = $derived.by(() => {
+		void doc.rev;
+		return view.project ? buildPresentation(view.project, { loading: doc.loading }) : null;
+	});
+	const clips = $derived(availability ? availablePlaybackClips(availability) : []);
+	const dirs = $derived(m ? activeDirectionIds(m) : []);
+	$effect(() => {
+		if (dirs.length && !dirs.includes(ui.dir)) ui.dir = dirs[0];
+	});
 	const moveRefs = $derived(m?.rig.animations ?? []);
 	const selectedMove = $derived(m?.rig.animations.find((animation) => animation.id === ui.anim));
 	// A State saved before States were matched to the body's colors: recolors miss most of it (stateColors.ts).
@@ -1082,6 +1091,7 @@
 	{:else}
 		<div class="experience-stage" inert={g.panelOnly}>
 			<WorldStage
+				{availability}
 				place={stageLayout}
 				{inputLayout}
 				{panelFit}
@@ -1135,25 +1145,25 @@
 					<span class="playback-sep" aria-hidden="true"></span>
 					{#if g.cycleFacing}
 						<!-- Too narrow for a button per direction: one button steps through them, so the bar stays one row. -->
-						{@const dirs = m.rig.directions.map((d) => d.id)}
 						<button
 							class="bu-action facing-cycle"
 							data-trail="playback.nextDirection"
 							data-variant="direction"
 							aria-label={t('experience.facing', { direction: displayDirection(ui.dir) })}
 							title={t('experience.nextDirection', { direction: displayDirection(ui.dir) })}
+							disabled={dirs.length < 2}
 							onclick={() => (ui.dir = dirs[(dirs.indexOf(ui.dir) + 1) % dirs.length] ?? dirs[0])}
 							>{displayDirectionShort(ui.dir)}</button
 						>
 					{:else}
 						<div class="facing-buttons" role="group" aria-label={t('common.direction')}>
-							{#each m.rig.directions as d}<button
+							{#each dirs as d (d)}<button
 									class="bu-action"
 									data-variant="direction"
-									aria-pressed={ui.dir === d.id}
+									aria-pressed={ui.dir === d}
 									data-trail="playback.direction"
-									aria-label={t('stage.faceId', { id: displayDirectionInSentence(d.id) })}
-									onclick={() => (ui.dir = d.id)}>{displayDirectionShort(d.id)}</button
+									aria-label={t('stage.faceId', { id: displayDirectionInSentence(d) })}
+									onclick={() => (ui.dir = d)}>{displayDirectionShort(d)}</button
 								>{/each}
 						</div>
 					{/if}

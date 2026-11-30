@@ -38,6 +38,7 @@ import {
 	deriveMaterials,
 	randomOutfit,
 	missingFrames,
+	moveDirs,
 	randomVariants,
 	recolor,
 	storeVariants
@@ -191,6 +192,8 @@ import { track } from '../lib/report/trail.ts';
 import { captureProblem } from './problemCapture.svelte.ts';
 import type { FramesFile, PreparedFrames } from '../lib/frames/save.ts';
 import { mountSeatOffset, validMountSeatOffset } from '../lib/rig/riderSeat.ts';
+import { activeDirectionIds } from '../lib/rig/directions.ts';
+import { extendGameFacings } from '../lib/rig/gameFacings.ts';
 import type { Img } from '../lib/image/png.ts';
 import { stableStringify } from '../lib/image/hash.ts';
 import type { MoveImportPlan } from '../lib/rig/moveImport.ts';
@@ -502,10 +505,12 @@ export function initUi() {
 				if (typeof data.projectId === 'string' && data.projectId === doc.id)
 					void db.get<StoredProject>('projects', data.projectId).then(
 						async (record) => {
+							if (!viewing(data.projectId)) return;
 							if (record?.manifest) await openProject(data.projectId, { quiet: true });
-							else if (doc.id === data.projectId) {
+							else {
 								await refreshProjects();
-								await openProject(store.projects.find((p) => !p.demo && !p.dev)?.id ?? DEMO);
+								if (viewing(data.projectId))
+									await openProject(store.projects.find((p) => !p.demo && !p.dev)?.id ?? DEMO);
 							}
 						},
 						(error: unknown) => {
@@ -1163,11 +1168,23 @@ export async function openProject(
 			toast(message('state.demoOutfitsUnread'), { tone: 'danger' });
 		dressUnread = r.dressUnread ? id : '';
 		slotBase = { id, slots: savedSlots, presets: savedPresets };
-		if (!m.rig.directions.some((d) => d.id === ui.dir)) ui.dir = m.rig.directions[0].id;
+		// Mounted, a character opens on its saved Riding pose when it has artwork in an active view.
+		if (switched) ui.anim = syncRiderPose(id, m, ui.anim);
+		const directions = activeDirectionIds(m);
+		if (m.activeDirections) {
+			let playable = moveDirs(m, ui.anim).filter((dir) => directions.includes(dir));
+			if (!playable.length) {
+				const fallback =
+					m.rig.animations.find(({ id }) => id === DEFAULT_MOVE) ?? m.rig.animations[0];
+				ui.anim = fallback.id;
+				ui.frame = 0;
+				playable = moveDirs(m, fallback.id).filter((dir) => directions.includes(dir));
+			}
+			if (playable.length && !playable.includes(ui.dir)) ui.dir = playable[0];
+		}
+		if (directions.length && !directions.includes(ui.dir)) ui.dir = directions[0];
 		if (!quiet) ui.frame = 0;
 		store.project = r.project;
-		// Mounted, a character opens on its saved Riding pose (Mount settings).
-		if (switched) ui.anim = syncRiderPose(id, m, ui.anim);
 		store.moveReviews = r.record?.moveReviews ?? {};
 		store.stateAttempts = r.record?.stateGenerations ?? {};
 		store.exportRecord = r.record;
@@ -1510,7 +1527,7 @@ function liveParts(r: StoredProject): Part[] {
 		field((x) => x as unknown as Record<string, unknown>, 'savedAt'),
 		field((x) => x.character, 'looks'),
 		field((x) => x.manifest.rig, 'mountSeatOffsets'),
-		...(['name', 'exportId', 'presets', 'materials', 'slots'] as const).map((key) =>
+		...(['name', 'exportId', 'presets', 'materials', 'slots', 'gameFacings'] as const).map((key) =>
 			field(manifestOf, key)
 		),
 		...r.manifest.items.flatMap((it) =>
@@ -1533,6 +1550,14 @@ function withLiveParts(target: StoredProject, expect: StoredProject, current: St
 	for (const part of liveParts(current))
 		if (stableStringify(part.get(current)) !== stableStringify(part.get(expect)))
 			part.set(out, structuredClone(part.get(current)));
+	if (out.manifest.gameFacings) {
+		const facings = extendGameFacings(
+			out.manifest.rig.directions.map(({ id }) => id),
+			out.manifest.gameFacings
+		);
+		if (facings) out.manifest.gameFacings = facings;
+		else delete out.manifest.gameFacings;
+	}
 	// Slots edited since keep those edits, yet hold the per-direction layer order too: the overrides of directions this step
 	// brings back (removing a direction dropped them) come back with it, and those of directions it removes go.
 	if (stableStringify(current.manifest.slots) !== stableStringify(expect.manifest.slots)) {
@@ -1608,6 +1633,7 @@ export async function prepareArtworkStep(
 	);
 	if (found.some((blob) => !blob)) return;
 	const blobs = new Map(keys.map((key, i) => [key, found[i]!]));
+	const detachedFacings = new Map<DirectionName, DirectionName>();
 	return {
 		label: o.label,
 		edit: async (redo) => {
@@ -1618,7 +1644,34 @@ export async function prepareArtworkStep(
 			if (action) {
 				const current = db.asLoaded(await db.get<StoredProject>('projects', projectId));
 				if (!current?.manifest || artworkOf(current) !== artworkOf(expect)) throw historyChanged();
-				await db.saveIdleCharacter(current, withLiveParts(target, expect, current), blobs, action);
+				const next = withLiveParts(target, expect, current);
+				const beforeIds = current.manifest.rig.directions.map(({ id }) => id);
+				const afterIds = next.manifest.rig.directions.map(({ id }) => id);
+				if (action === 'change directions for') {
+					for (const source of afterIds) {
+						const facing = detachedFacings.get(source);
+						if (
+							!facing ||
+							beforeIds.includes(source) ||
+							afterIds.some(
+								(id) => id !== source && (next.manifest.gameFacings?.[id] ?? id) === facing
+							)
+						)
+							continue;
+						(next.manifest.gameFacings ??= {})[source] = facing;
+					}
+				}
+				await db.saveIdleCharacter(current, next, blobs, action);
+				if (action === 'change directions for') {
+					// An assignment made after adding artwork should survive temporarily undoing that addition.
+					for (const source of beforeIds) {
+						if (afterIds.includes(source)) continue;
+						const facing = current.manifest.gameFacings?.[source];
+						if (facing) detachedFacings.set(source, facing);
+						else detachedFacings.delete(source);
+					}
+					notifyLibraryChanged(projectId);
+				}
 			} else
 				await db.updateCharacter<StoredProject>(projectId, blobs, (stored) => {
 					const current = db.asLoaded(stored);

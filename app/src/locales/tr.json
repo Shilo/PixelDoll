@@ -462,7 +462,14 @@
 	},
 	"directionsSheet": {
 		"previewLabel": "Temel karakter önizlemesi",
-		"previewRemoved": "{direction} yönü kaldırılacak",
+		"previewRemoved": "{direction} yönü gizli",
+		"chooseActiveViews": "{name} için gösterilecek görünümleri seçin. Gizlenen görünümler ve görselleri kayıtlı kalır.",
+		"addViewHint": "Kayıtlı ayakta durma görselini kullanmak veya hizalı PNG içe aktarmak için yeni bir yön seçin. Hareketlerin, durumların ve ekipmanın mevcut kareleri korunur.",
+		"standingPng": "Ayakta görünüm PNG dosyası",
+		"standingPngSize": "{w} × {h} boyutunda bir PNG seçin.",
+		"keepStanding": "Ayakta durma görseli olan bir yönü koruyun.",
+		"inactiveClips": "Gösterilen yönlerde bu kliplerin görseli yok: {clips}.",
+		"incompatibleStanding": "Yeni görünüm, ortak karakter karesinde tek gövde katmanına sahip tek karelik bir varsayılan poz gerektirir.",
 		"confirmUnlink": "{directions} için yansıtmayı kapatmak mevcut kareleri bağımsız bir görünüm olarak korur.",
 		"itemsWithoutArtwork": "Bu eşyalar gardırobunda kalır, ancak korunan yönlerde görselleri olmaz: {items}.",
 		"characterUnavailable": "Bu kayıtlı karakter artık kullanılamıyor.",
@@ -1260,6 +1267,15 @@
 		"trimUnder": "Altındaki {name} kırpılsın"
 	},
 	"export": {
+		"gameFacings": {
+			"title": "Oyun içi yönler",
+			"hint": "PNG + JSON dışa aktarımında kullanılacak oyun içi yönü atamak için bir çizim yönü seçin. ZIP içindeki düzenlenebilir proje özgün çizimleri korur.",
+			"savedOnly": "Oyun içi yönleri atamak için kayıtlı bir karakter açın.",
+			"assignment": "{source} çizimi {target} olarak dışa aktarılır",
+			"chooseFor": "{source} çizimi için oyun içi yön",
+			"swapWith": "{source} çizimiyle yer değiştirir",
+			"reset": "Oyun içi yönleri sıfırla"
+		},
 		"sheet": {
 			"title": "Dışa aktarım",
 			"back": "Geri",

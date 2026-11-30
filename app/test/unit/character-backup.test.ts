@@ -1,6 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { cellHash, type Sha256 } from '../../src/lib/rig/rig.ts';
+import { rehash } from '../../src/lib/rig/directions.ts';
 import {
 	downloadArchivedBackup,
 	exportBackup,
@@ -120,6 +121,14 @@ const restored = (id: string) => saved.projects.get(id) as StoredProject;
 
 test('a backup holds only saved Studio characters and restores them with their artwork', async () => {
 	const reference = [...artwork.keys()].at(-1)!;
+	const { manifest } = character;
+	manifest.rig.directions.push({ id: 'east' });
+	manifest.items[0].layers[0].cells!.rest.east = manifest.items[0].layers[0].cells!.rest.south;
+	manifest.items[1].layers[0].cells!.rest.east = [`sha256:${reference}`];
+	manifest.items[1].coverage!.push('rest/east/0');
+	manifest.activeDirections = ['south'];
+	manifest.gameFacings = { south: 'west' };
+	await rehash(manifest);
 	character.manifest.rig.animations[0].sources = {
 		south: {
 			route: 'import',

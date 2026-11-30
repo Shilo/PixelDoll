@@ -462,7 +462,14 @@
 	},
 	"directionsSheet": {
 		"previewLabel": "Aperçu du personnage de base",
-		"previewRemoved": "La direction {direction} sera supprimée",
+		"previewRemoved": "La direction {direction} est masquée",
+		"chooseActiveViews": "Choisissez les vues à afficher pour {name}. Les vues masquées et leurs images restent enregistrées.",
+		"addViewHint": "Choisissez une nouvelle direction pour utiliser une pose debout enregistrée ou importer un PNG aligné. Les mouvements, états et équipements conservent leurs images.",
+		"standingPng": "PNG de la pose debout",
+		"standingPngSize": "Choisissez un PNG de {w} × {h}.",
+		"keepStanding": "Gardez une direction avec une pose debout.",
+		"inactiveClips": "Ces clips n’ont pas d’images dans les directions affichées : {clips}.",
+		"incompatibleStanding": "La nouvelle vue nécessite une pose par défaut avec une image et un seul calque de corps dans le cadre commun.",
 		"confirmUnlink": "Désactiver la symétrie pour {directions} conserve les images actuelles comme vue indépendante.",
 		"itemsWithoutArtwork": "Ces objets restent dans votre garde-robe, mais n’auront plus de visuel dans les directions conservées : {items}.",
 		"characterUnavailable": "Ce personnage enregistré n’est plus disponible.",
@@ -1260,6 +1267,15 @@
 		"trimUnder": "Rogner {name} dessous"
 	},
 	"export": {
+		"gameFacings": {
+			"title": "Directions en jeu",
+			"hint": "Choisissez une direction du visuel pour l’associer à une direction en jeu dans l’export PNG + JSON. Le projet modifiable dans le ZIP conserve les visuels d’origine.",
+			"savedOnly": "Ouvrez un personnage enregistré pour attribuer ses directions en jeu.",
+			"assignment": "Le visuel {source} est exporté sous la direction {target}",
+			"chooseFor": "Direction en jeu pour le visuel {source}",
+			"swapWith": "Échange avec le visuel {source}",
+			"reset": "Réinitialiser les directions en jeu"
+		},
 		"sheet": {
 			"title": "Export",
 			"back": "Retour",

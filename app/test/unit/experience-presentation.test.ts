@@ -10,6 +10,7 @@ import type {
 } from '../../src/lib/store/manifest.ts';
 import {
 	advancePlayback,
+	availablePlaybackClips,
 	buildPresentation,
 	livePlaybackDelta,
 	liveActionFallback,
@@ -19,6 +20,7 @@ import {
 	resolvePreview,
 	portraitStill
 } from '../../src/studio/experience/presentation.ts';
+import { ALL_DIRECTIONS, buildShareMedia } from '../../src/studio/shareMedia.ts';
 import { integrateMovement, keyboardVector } from '../../src/studio/experience/movement.ts';
 import { Joystick } from '../../src/lib/input/joystick.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
@@ -110,6 +112,52 @@ function fixture(
 const moving = { x: 1, y: 1 };
 
 describe('production body presentation', () => {
+	test('active facings mask playback and fallback while keeping inactive mirror sources and covered transparent gear', () => {
+		const project = fixture(['east', 'west', 'south'], ['walk', 'idle', 'slash']);
+		const { manifest } = project;
+		manifest.activeDirections = ['west'];
+		manifest.rig.directions[1].mirrorOf = 'east';
+		const [body, hat] = manifest.items;
+		const art = body.layers[0].cells!;
+		delete art.walk.west;
+		delete art.idle.west;
+		delete art.idle.east;
+		delete art.slash.west;
+		delete art.slash.east;
+		hat.layers[0].cells!.walk.east = [null, null];
+		hat.coverage!.push('walk/east/0', 'walk/east/1');
+		const a = buildPresentation(project);
+		const walking = resolvePreview(a, { clip: 'walk', direction: 'west' });
+		expect(a.directions).toEqual(['west']);
+		expect(availablePlaybackClips(a).map(({ key }) => key)).toEqual(['walk']);
+		expect(walking).toMatchObject({ kind: 'animation', clip: 'walk', direction: 'west' });
+		expect(renderPresentation(a, { head: 'hat' }, walking, 1).hiddenItems).toEqual([]);
+		expect(resolvePreview(a, { clip: 'walk', direction: 'east' }).kind).toBe('unavailable');
+		expect(resolvePreview(a, { clip: 'slash', direction: 'west' }).notice).toMatchObject({
+			kind: 'missing-direction',
+			move: 'slash',
+			direction: 'west'
+		});
+		expect(buildShareMedia(a, {}, 'walk', 'east', false).empty).toBe(true);
+		const shared = buildShareMedia(a, {}, 'walk', ALL_DIRECTIONS, false).still;
+		expect([shared.w, shared.data[0], shared.data[4]]).toEqual([2, 0, 40]);
+		const editing = buildPresentation(project, { includeInactiveDirections: true });
+		expect(availablePlaybackClips(editing).map(({ key }) => key)).toContain('slash');
+
+		delete art.walk.east;
+		const loading = buildPresentation(project, { loading: true });
+		expect(
+			resolveLive(loading, {
+				velocity: { x: 0, y: 0 },
+				defaultDirection: 'east',
+				previous: { ...walking, kind: 'still', direction: 'south' }
+			})
+		).toMatchObject({ kind: 'unavailable', intendedDirection: 'west', direction: null });
+		expect(resolveLive(buildPresentation(project), { velocity: { x: 0, y: 0 } }).kind).toBe(
+			'unavailable'
+		);
+	});
+
 	test('live views play the chosen Idle and Walk, and the walk gait follows travel', () => {
 		const a = buildPresentation(fixture(['east', 'west'], ['walk', 'idle', 'stroll', 'rest']));
 		const clips = { idle: ['rest', 'default'], walk: ['stroll', 'rest', 'default'] };

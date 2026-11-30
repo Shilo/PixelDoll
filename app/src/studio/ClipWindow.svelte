@@ -42,6 +42,7 @@
 	import { redrawItem } from './redrawItem.ts';
 	import { moveDeletionBlocked, removeMove, stateCaptureSource } from './moveActions.svelte.ts';
 	import { setupRedoMoves, unposedView } from '../lib/rig/setup.ts';
+	import { activeDirectionIds } from '../lib/rig/directions.ts';
 	import { moveExportId } from '../lib/store/identity.ts';
 	import { cropAll } from './model.ts';
 	import { displayMove } from './displayMove.ts';
@@ -122,6 +123,9 @@
 		m?.rig.directions.filter((direction) =>
 			clip?.frames.some((frame) => bodyAt(direction, frame.cell))
 		) ?? []
+	);
+	const playable = $derived(
+		m ? directions.filter(({ id }) => activeDirectionIds(m).includes(id)) : []
 	);
 	const strip = $derived(rows[0] ?? []);
 	const k = $derived(
@@ -223,7 +227,7 @@
 				size={18}
 			/>{/if}{/snippet}
 	{#snippet footer()}
-		{#if clip}<button
+		{#if clip && playable.length}<button
 				class="bu-action btn on-stage"
 				data-trail="clipWindow.showOnStage"
 				data-variant="primary"
@@ -231,9 +235,7 @@
 					ui.anim = id;
 					ui.frame = 0;
 					// The stage faces a direction the move has frames for: the current one when it has them, else its first.
-					const facing = m?.rig.directions.find((direction) => direction.id === ui.dir);
-					if (!facing || !clip?.frames.some((frame) => bodyAt(facing, frame.cell)))
-						ui.dir = directions[0]?.id ?? ui.dir;
+					if (!playable.some(({ id }) => id === ui.dir)) ui.dir = playable[0]?.id ?? ui.dir;
 					if (kind === 'move') ui.playing = true;
 					ui.sheet = null;
 				}}>{kind === 'state' ? t('clipWindow.showOnStage') : t('clipWindow.playOnStage')}</button

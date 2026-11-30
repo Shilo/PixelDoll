@@ -17,10 +17,13 @@
 
 	const loadExport = () => import('./ExportSheet.svelte');
 	let saving = $state(false);
+	let savingGameFacings = $state(false);
 	let libraryBusy = $state(false);
 	let reviewingBackup = $state(false);
 	let resetScope = $state<ResetScope | null>(null);
-	const busy = $derived(saving || libraryBusy || reviewingBackup || resetScope !== null);
+	const busy = $derived(
+		saving || savingGameFacings || libraryBusy || reviewingBackup || resetScope !== null
+	);
 	const canReset = $derived(!workspaceCopy && !settingsNavigation.fromExport);
 	$effect(() => (canReset ? watchExportDefaults() : undefined));
 	// Compact Settings drills into one page at a time, so a page steps back to the index; wide Settings shows both.
@@ -48,6 +51,7 @@
 	<SettingsContent
 		{busy}
 		openExport={openSettingsExport}
+		onSavingGameFacings={(value) => (savingGameFacings = value)}
 		bind:libraryBusy
 		bind:reviewingBackup
 		bind:resetScope

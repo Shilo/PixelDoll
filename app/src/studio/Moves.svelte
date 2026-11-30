@@ -24,6 +24,8 @@
 	import type { RigAnimation } from '../lib/rig/rig.ts';
 	import { STATE_CAPTURE_MODE, setupRedoMoves, unposedView } from '../lib/rig/setup.ts';
 	import { clipItemCoverage } from './itemGeneration.ts';
+	import { activeDirectionIds } from '../lib/rig/directions.ts';
+	import { moveDirs } from '../lib/dress/dress.ts';
 	import { characterBodySize } from './experience/bounds.ts';
 	import ClipActions from './ClipActions.svelte';
 	import ListSearch from './ListSearch.svelte';
@@ -228,6 +230,9 @@
 							m.rig.directions.filter((d) => d.mirrorOf && dirs.some((x) => x.id === d.mirrorOf))
 								.length}
 						{@const items = clipItemCoverage(m, a.id)}
+						{@const playable = m.activeDirections
+							? moveDirs(m, a.id).filter((dir) => activeDirectionIds(m).includes(dir))
+							: undefined}
 						{@const jobs = drawing.filter((job) => job.clip === a.id)}
 						{@const now = jobs.find((job) => job.status === 'drawing')}
 						<ClipActions id={a.id} {kind} name={nice(a.id)}>
@@ -235,8 +240,15 @@
 								class="move-row bu-action"
 								data-variant="tile"
 								aria-pressed={ui.anim === a.id}
+								aria-haspopup={playable?.length === 0 ? 'dialog' : undefined}
 								data-trail="moves.pick"
 								onclick={() => {
+									if (playable?.length === 0) {
+										ui.clip = a.id;
+										ui.sheet = 'clip';
+										return;
+									}
+									if (playable?.length && !playable.includes(ui.dir)) ui.dir = playable[0];
 									ui.anim = a.id;
 									ui.frame = 0;
 								}}

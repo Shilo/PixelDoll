@@ -2,6 +2,8 @@
 // as its Riding pose (docs/research/2026-11-21-riding-state/README.md). Choices persist through mountStorage.ts.
 import { clipKind } from '../../lib/runtime/timeline.js';
 import { DEFAULT_MOVE, type DirectionName } from '../../lib/rig/rig.ts';
+import { activeDirectionIds } from '../../lib/rig/directions.ts';
+import { moveDirs } from '../../lib/dress/dress.ts';
 import type { Manifest } from '../../lib/store/manifest.ts';
 import type { MountLegMode } from './mountLegs.ts';
 import {
@@ -23,11 +25,13 @@ export interface RiderPoseOption {
 export function riderPoseOptions(manifest: Manifest | undefined): RiderPoseOption[] {
 	if (!manifest) return [];
 	const { rig } = manifest;
+	const directions = activeDirectionIds(manifest);
 	const body = manifest.items.find((item) => item.id === rig.baseItem)?.layers[0];
 	// A mirrored facing is one hop from its drawn source (the rig validates that).
 	const drawn = (clip: string, cells: readonly number[], direction: DirectionName) => {
 		const source = rig.directions.find(({ id }) => id === direction)?.mirrorOf ?? direction;
-		return cells.length > 0 && cells.every((cell) => !!body?.cells?.[clip]?.[source]?.[cell]);
+		const row = body?.cells?.[clip]?.[direction] ?? body?.cells?.[clip]?.[source];
+		return cells.length > 0 && cells.every((cell) => !!row?.[cell]);
 	};
 	return rig.animations
 		.filter((clip) => clip.id !== DEFAULT_MOVE)
@@ -35,9 +39,7 @@ export function riderPoseOptions(manifest: Manifest | undefined): RiderPoseOptio
 			const cells = animation.frames.map(({ cell }) => cell);
 			return {
 				id: animation.id,
-				missing: rig.directions
-					.map((d) => d.id)
-					.filter((direction) => !drawn(animation.id, cells, direction))
+				missing: directions.filter((direction) => !drawn(animation.id, cells, direction))
 			};
 		});
 }
@@ -52,6 +54,11 @@ export function legsKept(manifest: Manifest | undefined, clip: string | null) {
 export function activeRiderPose(projectId: string, manifest: Manifest | undefined) {
 	const chosen = experience.ridingPoses[projectId];
 	if (!chosen) return undefined;
+	if (
+		manifest?.activeDirections &&
+		!moveDirs(manifest, chosen).some((dir) => activeDirectionIds(manifest).includes(dir))
+	)
+		return undefined;
 	return riderPoseOptions(manifest).some(({ id }) => id === chosen) ? chosen : undefined;
 }
 

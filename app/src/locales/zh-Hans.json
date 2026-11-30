@@ -454,7 +454,14 @@
 	},
 	"directionsSheet": {
 		"previewLabel": "基础角色预览",
-		"previewRemoved": "将移除{direction}方向",
+		"previewRemoved": "{direction}方向已隐藏",
+		"chooseActiveViews": "选择要为 {name} 显示的视角。隐藏视角及其图像仍会保留。",
+		"addViewHint": "选择新方向以使用已保存的站立图像，或导入已对齐的 PNG。动作、状态和装备会保留现有帧。",
+		"standingPng": "站立视角 PNG",
+		"standingPngSize": "请选择 {w} × {h} 的 PNG。",
+		"keepStanding": "请保留一个有站立图像的方向。",
+		"inactiveClips": "这些片段在显示的方向中没有图像：{clips}。",
+		"incompatibleStanding": "新视角需要共享角色画布中的单帧默认姿势，且只有一个身体图层。",
 		"confirmUnlink": "关闭{directions}的镜像后，当前帧会保留为独立视角。",
 		"itemsWithoutArtwork": "这些物品会留在衣橱中，但在保留的方向上将没有图像：{items}。",
 		"characterUnavailable": "此已保存角色已不可用。",
@@ -1224,6 +1231,15 @@
 		"trimUnder": "裁剪下方的{name}"
 	},
 	"export": {
+		"gameFacings": {
+			"title": "游戏朝向",
+			"hint": "选择原画朝向，为 PNG + JSON 导出指定游戏朝向。ZIP 中的可编辑项目会保留原画。",
+			"savedOnly": "打开已保存的角色以设置游戏朝向。",
+			"assignment": "将{source}原画导出为{target}",
+			"chooseFor": "为{source}原画选择游戏朝向",
+			"swapWith": "与{source}原画交换朝向",
+			"reset": "重置游戏朝向"
+		},
 		"sheet": {
 			"title": "导出",
 			"back": "返回",

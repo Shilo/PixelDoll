@@ -89,6 +89,8 @@ describe('rider pose', () => {
 		// An incomplete State stays chosen so its missing facings are named on stage, not hidden.
 		experience.ridingPoses = { a: 'half' };
 		expect(activeRiderPose('a', manifest)).toBe('half');
+		expect(activeRiderPose('a', { ...manifest, activeDirections: ['south'] })).toBeUndefined();
+		expect(activeRiderPose('a', { ...manifest, activeDirections: ['west'] })).toBe('half');
 		experience.ridingPoses = { a: 'gone' };
 		expect(activeRiderPose('a', manifest)).toBeUndefined();
 	});

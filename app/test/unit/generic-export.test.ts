@@ -2,11 +2,13 @@ import { expect, test } from 'vitest';
 import { bakedFrame, cellImg, composeCell } from '../../src/lib/compose/compose.ts';
 import { recolor } from '../../src/lib/dress/dress.ts';
 import { exportFiles, exportZip } from '../../src/lib/export/export.ts';
+import { buildExport } from '../../src/lib/export/build.ts';
 import { exportManifest, validate } from '../../src/lib/export/generic.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { decodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
 import { projectEntries, readCharacterZip } from '../../src/lib/store/import.ts';
+import { defaultExportSettings } from '../../src/lib/store/export-settings.ts';
 import type { Manifest, Project } from '../../src/lib/store/manifest.ts';
 import { zip } from '../../src/lib/store/zip.ts';
 import { expectPixels } from './pixels.ts';
@@ -244,6 +246,259 @@ test('raw export round-trips through editable archives with exact outfit pixels'
 			}
 });
 
+test('PNG + JSON cycles asymmetric facings together while other engines retain source labels', async () => {
+	const p = await fixture();
+	p.manifest.gameFacings = { south: 'east', east: 'west', west: 'south' };
+	p.manifest.slots[1].zOverrides = [
+		{ layer: 'fg', dir: 'east', anim: 'walk', z: 0 },
+		{ layer: 'fg', dir: 'south', anim: 'walk', z: 25 }
+	];
+	p.manifest.rig.anchors = {
+		hip: {
+			walk: {
+				south: [
+					[9, 10],
+					[5, 6]
+				],
+				east: [
+					[7, 8],
+					[3, 4]
+				]
+			}
+		}
+	};
+	p.manifest.rig.mountSeatOffsets = { west: { x: 4, y: -1 } };
+	p.manifest.rig.animations[0].exportId = 'stride';
+	const result = await exportFiles(p, opts());
+	expect(result.errors).toEqual([]);
+	const files = new Map(result.entries.map(({ name, data }) => [name, data]));
+	const exported = JSON.parse(new TextDecoder().decode(files.get('manifest.json'))) as Manifest;
+	expect(exported.gameFacings).toBeUndefined();
+	expect(exported.rig.directions).toEqual([
+		{ id: 'south', mirrorOf: 'west' },
+		{ id: 'east' },
+		{ id: 'west' }
+	]);
+	expect(exported.rig.animations.map(({ id, directions }) => [id, directions])).toEqual([
+		['stride', ['south', 'east', 'west']],
+		['strike', ['east']]
+	]);
+	expect(exported.rig.mountSeatOffsets).toEqual({ south: { x: 4, y: -1 } });
+	expect(exported.rig.anchors?.hip?.stride).toEqual({
+		east: [
+			[9, 10],
+			[5, 6]
+		],
+		west: [
+			[7, 8],
+			[3, 4]
+		]
+	});
+	expect(exported.slots[1].zOverrides).toEqual([
+		{ layer: 'fg', dir: 'west', anim: 'stride', z: 0 },
+		{ layer: 'fg', dir: 'east', anim: 'stride', z: 25 }
+	]);
+	const frame = bakedFrame(exported);
+	const baked = await decodePngBytes(files.get('baked/default/stride.png')!);
+	for (const [row, direction] of (['west', 'south', 'east'] as const).entries())
+		expectPixels(
+			crop(baked, 0, row * frame.h, frame.w, frame.h),
+			composeCell(recolor(p, {}), p.manifest.presets[0].items, 'walk', direction, 0, frame)
+		);
+	expect(files.has('generic/base_main/strike_east_strip2.png')).toBe(true);
+	expect(files.has('generic/base_main/strike_south_strip2.png')).toBe(false);
+	const native = await exportFiles(p, { ...opts(), engines: ['godot'] });
+	expect(native.errors).toEqual([]);
+	const original = JSON.parse(
+		new TextDecoder().decode(native.entries.find(({ name }) => name === 'manifest.json')!.data)
+	) as Manifest;
+	expect(original.rig.directions).toEqual(p.manifest.rig.directions);
+	expect(original.rig.animations[1].directions).toEqual(['south']);
+	expect((await exportFiles(p, { ...opts(), engines: ['generic', 'godot'] })).errors).toEqual([
+		'Game-facing overrides require a separate PNG + JSON export.'
+	]);
+	p.manifest.gameFacings = { south: 'east' };
+	expect((await exportFiles(p, opts())).errors).toEqual([]);
+	p.manifest.gameFacings = { south: 'east', west: 'east' };
+	expect((await exportFiles(p, opts())).errors).toEqual([
+		'Every enabled direction must have a different standard game facing.'
+	]);
+});
+
+test('disabled sources bake effective mirrors, with masks, anchors and seats, only into engine assets', async () => {
+	const p = await fixture();
+	const [base, sword] = p.manifest.items;
+	const body = base.layers[0].cells!.walk.south![0]!;
+	const [first] = sword.layers[0].cells!.walk.east!;
+	const prior = makeImg(96, 96);
+	prior.data.set([5, 10, 15, 255], 8);
+	const previous = await cellHash(prior);
+	p.images.set(previous, prior);
+	sword.layers[0].cells!.walk.south = [previous, null];
+	p.manifest.activeDirections = ['west'];
+	p.manifest.gameFacings = { west: 'north-west' };
+	p.manifest.rig.animations.push(
+		{
+			id: 'ride',
+			kind: 'state',
+			cells: 1,
+			loop: false,
+			frames: [{ cell: 0, ms: 100 }],
+			seatPoints: { west: { x: 53, y: 34, body, source: 'east' } }
+		},
+		{
+			id: 'crouch',
+			kind: 'state',
+			cells: 1,
+			loop: false,
+			frames: [{ cell: 0, ms: 100 }]
+		}
+	);
+	base.layers[0].cells!.ride = { east: [body] };
+	base.layers[0].cells!.crouch = { south: [body] };
+	p.manifest.rig.anchors = { hip: { ride: { east: [[9, 10]] } } };
+	p.manifest.rig.mountSeatOffsets = { west: { x: 5, y: 2 }, east: { x: 2, y: 5 } };
+	sword.layers[0].cells!.walk.west = [null, null];
+	sword.layers[0].cells!.ride = { east: [first] };
+	sword.coverage = ['walk/east/0', 'walk/east/1', 'ride/east/0'];
+	sword.baseCut = { walk: { east: [[11 * 64 + 11], null] } };
+	p.manifest.slots[1].zOverrides = [{ layer: 'fg', dir: 'west', anim: 'ride', z: 9 }];
+	sword.frameEdits = [
+		{
+			version: 'frames-v1',
+			id: 'edit-1',
+			anim: 'ride',
+			frames: [
+				{
+					dir: 'east',
+					cell: 0,
+					layers: [{ id: 'main', before: previous, after: first }],
+					cut: { before: null, after: null }
+				}
+			]
+		}
+	];
+	const before = structuredClone(p.manifest);
+	const result = await buildExport(p, {
+		engine: 'generic',
+		baked: true,
+		settings: defaultExportSettings(),
+		look: p.manifest.presets[0]
+	});
+	expect(result.errors).toEqual([]);
+	expect(result.kind, result.problem).toBe('requested');
+	const files = new Map(result.entries.map(({ name, data }) => [name, data]));
+	const exported = JSON.parse(new TextDecoder().decode(files.get('manifest.json'))) as Manifest;
+	expect(exported.activeDirections).toBeUndefined();
+	expect(exported.gameFacings).toBeUndefined();
+	expect(exported.rig.directions).toEqual([{ id: 'north-west' }]);
+	expect(exported.rig.animations.map(({ id, directions }) => [id, directions])).toEqual([
+		['walk', ['north-west']],
+		['strike', []],
+		['ride', ['north-west']],
+		['crouch', []]
+	]);
+	expect(result.warnings).toEqual(
+		expect.arrayContaining(['strike: No body frames to play.', 'crouch: No body frames to play.'])
+	);
+	expect(result.warnings.some((warning) => warning.includes('other views are empty'))).toBe(false);
+	expect(exported.rig.animations[2].riderSeat).toEqual({ 'north-west': { x: 21, y: -26 } });
+	expect(exported.rig.anchors?.hip?.ride).toEqual({ 'north-west': [[54, 10]] });
+	expect(exported.rig.mountSeatOffsets).toEqual({ 'north-west': { x: 5, y: 2 } });
+	// Walk has an explicit West row; only Ride actually follows the source's coverage.
+	expect(exported.items[1].coverage).toEqual(['ride/north-west/0']);
+	expect(exported.items[1].baseCut).toEqual({ walk: { 'north-west': [[11 * 64 + 52], null] } });
+	expect(exported.items[1].layers[0].pivot).toEqual({ x: 48, y: 76 });
+	expect(files.has('generic/sword_main/walk_north-west_strip2.png')).toBe(false);
+	expect(files.has('generic/sword_main/ride_north-west_strip1.png')).toBe(true);
+	const frame = bakedFrame(exported);
+	for (const clip of ['walk', 'ride']) {
+		const sheet = await decodePngBytes(files.get(`baked/default/${clip}.png`)!);
+		expect(sheet.h).toBe(frame.h);
+		expectPixels(
+			crop(sheet, 0, 0, frame.w, frame.h),
+			composeCell(recolor(p, {}), p.manifest.presets[0].items, clip, 'west', 0, frame),
+			clip
+		);
+	}
+	const editable = JSON.parse(new TextDecoder().decode(files.get('project.json')))
+		.manifest as Manifest;
+	expect(editable.rig.directions).toEqual(before.rig.directions);
+	expect(editable.activeDirections).toEqual(['west']);
+	expect(editable.gameFacings).toEqual({ west: 'north-west' });
+	expect(editable.items).toEqual(before.items);
+	expect(editable.rig.animations.map(({ id }) => id)).toEqual(
+		before.rig.animations.map(({ id }) => id)
+	);
+	expect([...files.keys()].filter((name) => name.startsWith('cells/')).sort()).toEqual(
+		[...p.images.keys()].map((hash) => `cells/${hash.slice(7)}.png`).sort()
+	);
+	const restored = (await readCharacterZip(result.zip!)).project;
+	expect(restored.manifest.items).toEqual(before.items);
+	expectPixels(restored.images.get(previous), prior);
+	expect(p.manifest).toEqual(before);
+});
+
+test('projection preflight distinguishes explicitly transparent equipment from missing coverage', async () => {
+	const p = await fixture();
+	p.manifest.activeDirections = ['west'];
+	p.manifest.gameFacings = { west: 'south' };
+	const sword = p.manifest.items[1];
+	sword.layers[0].cells!.walk.east = [null, null];
+	sword.coverage = ['walk/east/0', 'walk/south/0'];
+	const result = await buildExport(p, {
+		engine: 'generic',
+		baked: false,
+		settings: defaultExportSettings(),
+		look: p.manifest.presets[0]
+	});
+	expect(result.kind).toBe('requested');
+	expect(result.warnings).toContain('Sword: 1 of 2 frames are empty for walk facing south.');
+	expect(
+		result.warnings.some(
+			(warning) => warning.includes('facing east') || warning.includes('facing west')
+		)
+	).toBe(false);
+});
+
+test.each(['phaser', 'phaser-ae', 'godot', 'unity', 'gdevelop', 'aseprite'] as const)(
+	'%s export accepts unavailable clips and uses enabled source rows',
+	async (engine) => {
+		const p = await fixture();
+		p.manifest.activeDirections = ['west'];
+		p.manifest.gameFacings = { west: 'north-west' };
+		p.manifest.rig.animations.push({
+			id: 'ride',
+			kind: 'state',
+			cells: 1,
+			loop: false,
+			frames: [{ cell: 0, ms: 100 }]
+		});
+		const base = p.manifest.items[0].layers[0].cells!;
+		base.ride = { south: [base.walk.south![0]] };
+		const result = await exportFiles(p, { ...opts(), engines: [engine] });
+		expect(result.errors).toEqual([]);
+		const manifest = JSON.parse(
+			new TextDecoder().decode(result.entries.find(({ name }) => name === 'manifest.json')!.data)
+		) as Manifest;
+		expect(manifest.rig.directions).toEqual([{ id: 'west' }]);
+		expect(manifest.rig.animations.map(({ directions }) => directions)).toEqual([['west'], [], []]);
+		expect(manifest.rig.animations[2].kind).toBe('state');
+	}
+);
+
+test('RPG Maker preflight checks the enabled cardinal sources', async () => {
+	const p = await fixture();
+	p.manifest.rig.directions.push({ id: 'north' });
+	const body = p.manifest.items[0].layers[0].cells!;
+	body.walk.north = body.walk.south;
+	p.manifest.activeDirections = ['south', 'east', 'west'];
+	p.manifest.gameFacings = { south: 'north' };
+	const result = await exportFiles(p, { ...opts(), engines: ['rpg-maker'] });
+	expect(result.errors[0]).toContain('this one has no north view');
+	expect(result.entries).toEqual([]);
+});
+
 test('stale exclusion preserves linked outfit palettes while removing dangling owners and worn stale items', async () => {
 	const p = await fixture();
 	const stale = structuredClone(p.manifest.items[1]);
@@ -309,6 +564,10 @@ test('export refuses fractional indices, stale or invisible bodies, duplicate ou
 	const invisible = await fixture();
 	invisible.manifest.items[0].layers[0].cells = {};
 	expect((await exportFiles(invisible, opts())).errors.join()).toContain('no visible');
+	const missingSource = await fixture();
+	missingSource.manifest.activeDirections = ['west'];
+	missingSource.images.delete(missingSource.manifest.items[0].layers[0].cells!.walk.east![0]!);
+	expect((await exportFiles(missingSource, opts())).errors.join()).toMatch(/image .*missing/);
 	const duplicate = await fixture();
 	duplicate.manifest.presets[1].id = duplicate.manifest.presets[0].id;
 	const dup = await exportZip(duplicate, opts());

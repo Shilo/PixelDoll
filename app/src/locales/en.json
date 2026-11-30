@@ -462,7 +462,14 @@
 	},
 	"directionsSheet": {
 		"previewLabel": "Character base preview",
-		"previewRemoved": "{direction} will be removed",
+		"previewRemoved": "{direction} is hidden",
+		"chooseActiveViews": "Choose which views to show for {name}. Hidden views and their artwork stay saved.",
+		"addViewHint": "Choose a new direction to use saved standing artwork or import an aligned PNG. Moves, States, and equipment keep their existing frames.",
+		"standingPng": "Standing view PNG",
+		"standingPngSize": "Choose a {w} × {h} PNG.",
+		"keepStanding": "Keep a direction with standing artwork.",
+		"inactiveClips": "These clips have no artwork in the shown directions: {clips}.",
+		"incompatibleStanding": "The new view needs a one-frame Default with a single body layer in the shared character frame.",
 		"confirmUnlink": "Turning off mirroring for {directions} keeps the current frames as an independent view.",
 		"itemsWithoutArtwork": "These items stay in your wardrobe but will have no artwork in the kept directions: {items}.",
 		"characterUnavailable": "This saved character is no longer available.",
@@ -1260,6 +1267,15 @@
 		"trimUnder": "Trim {name} under it"
 	},
 	"export": {
+		"gameFacings": {
+			"title": "Game facings",
+			"hint": "Choose an artwork direction to assign its game facing in PNG + JSON. The editable project inside the ZIP keeps the original artwork.",
+			"savedOnly": "Open a saved character to map its game facings.",
+			"assignment": "{source} artwork exports as {target}",
+			"chooseFor": "Game facing for {source} artwork",
+			"swapWith": "Swaps with {source} artwork",
+			"reset": "Reset game facings"
+		},
 		"sheet": {
 			"title": "Export",
 			"back": "Back",

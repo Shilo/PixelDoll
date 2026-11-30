@@ -50,6 +50,7 @@
 	import AudioSettings from './AudioSettings.svelte';
 	import PixelLabSettings from './PixelLabSettings.svelte';
 	import LibrarySettings from './LibrarySettings.svelte';
+	import ExportGameFacings from './ExportGameFacings.svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import {
 		closeSettings,
@@ -71,6 +72,7 @@
 	let {
 		exportSettings,
 		openExport,
+		onSavingGameFacings,
 		busy,
 		libraryBusy = $bindable(false),
 		reviewingBackup = $bindable(false),
@@ -78,6 +80,7 @@
 	}: {
 		exportSettings: Snippet<[string | undefined]>;
 		openExport: () => void;
+		onSavingGameFacings: (value: boolean) => void;
 		busy: boolean;
 		libraryBusy?: boolean;
 		reviewingBackup?: boolean;
@@ -284,6 +287,11 @@
 			label: settingsLabels.export,
 			icon: Download,
 			entries: [
+				{
+					id: 'game-facings',
+					label: 'export.gameFacings.title',
+					terms: ['export.gameFacings.hint', 'common.directions']
+				},
 				{
 					id: 'playback',
 					label: 'export.settings.playOnce',
@@ -702,6 +710,7 @@
 						<SurfaceChevron />
 					</SettingsItemButton>
 				{/if}
+				<ExportGameFacings {busy} onSaving={onSavingGameFacings} />
 				{@render exportSettings(targetEntry)}
 			{:else if active.id === 'library'}
 				<LibrarySettings bind:busy={libraryBusy} bind:reviewing={reviewingBackup} />

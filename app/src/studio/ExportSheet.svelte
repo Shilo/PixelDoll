@@ -22,6 +22,7 @@
 	import { characterZipId, editableData, saveZip } from './download.svelte.ts';
 	import { ROWS as RPG_ROWS, walkMoves } from '../lib/export/rpg-maker.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
+	import { activeDirectionIds } from '../lib/rig/directions.ts';
 	import { stableStringify } from '../lib/image/hash.ts';
 	import { coverageGaps, missingFrames, moveDirs } from '../lib/dress/dress.ts';
 	import { listProjects, type StoredProject } from '../lib/store/project.ts';
@@ -220,9 +221,10 @@
 	);
 	let pendingWrites = $state(0);
 	const saving = $derived(pendingWrites > 0);
+	let savingGameFacings = $state(false);
 	let libraryBusy = $state(false);
 	let reviewingBackup = $state(false);
-	const settingsBusy = $derived(saving || libraryBusy || reviewingBackup);
+	const settingsBusy = $derived(saving || savingGameFacings || libraryBusy || reviewingBackup);
 	let writeSequence = 0,
 		publishedSequence = 0;
 	let refreshAgain = false,
@@ -526,13 +528,18 @@
 		if (!m || !rpg) return [];
 		const out: Message[] = [],
 			walk = rpgWalk;
+		const directions = new Set<string>(activeDirectionIds(m));
 		const facing = (key: string) => {
 			const [move, direction] = key.split('/') as [string, DirectionName];
 			return message('export.notes.rigIssue', { move: { move }, direction: { direction } });
 		};
 		const used = (key: string) => {
 			const [move, dir] = key.split('/');
-			return (move === DEFAULT_MOVE || move === walk) && (RPG_ROWS as string[]).includes(dir);
+			return (
+				(move === DEFAULT_MOVE || move === walk) &&
+				directions.has(dir) &&
+				(RPG_ROWS as string[]).includes(dir)
+			);
 		};
 		// RPG Maker draws only the outfits it exports (current look and saved outfits), so an item none of them wears is not in a sheet
 		const worn = new Set(
@@ -570,7 +577,7 @@
 			p = store.project;
 		const rec = store.exportRecord,
 			exportPreferences = preferences;
-		if (!p || !ready || saving) return;
+		if (!p || !ready || saving || savingGameFacings) return;
 		busy = true;
 		result = null;
 		const look = currentLook(p.manifest);
@@ -936,6 +943,7 @@
 					bind:reviewingBackup
 					{exportSettings}
 					openExport={navigate}
+					onSavingGameFacings={(value) => (savingGameFacings = value)}
 				/>
 			{:else}
 				<div class="export-page" bind:this={content}>
@@ -1053,7 +1061,7 @@
 									outfits.length ? 'export.summary.sheetsOutfits' : 'export.summary.sheetsCurrent',
 									{
 										directions: t('export.count.directions', {
-											count: m.rig.directions.length
+											count: activeDirectionIds(m).length
 										}),
 										moves: clipCounts(m).map(displayMessage).join(' · '),
 										items: t('export.count.items', { count: items.length }),

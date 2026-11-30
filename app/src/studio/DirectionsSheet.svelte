@@ -3,7 +3,7 @@
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
 	import { LocalizedError, errorMessage, message, type Message } from '../lib/message.ts';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper';
 	import ReportButton from './ReportButton.svelte';
 	import { displayError } from '../lib/i18n.ts';
 	import Sheet from './Sheet.svelte';
@@ -12,14 +12,18 @@
 	import Sprite from './Sprite.svelte';
 	import MirrorViews from '@lucide/svelte/icons/triangles-centerline-dashed-vertical';
 	import { composeCell } from '../lib/compose/compose.ts';
+	import { decodePng, pngSize, type Img } from '../lib/image/png.ts';
 	import { flipH } from '../lib/rig/mirror.ts';
+	import { addStandingDirection } from '../lib/rig/addDirection.ts';
+	import { extendGameFacings } from '../lib/rig/gameFacings.ts';
 	import {
-		availableDirectionViews,
+		activeDirectionIds,
 		configureDirections,
 		directionArtwork,
 		directionProblemError,
 		editDirectionChoice,
-		itemsLosingArtwork
+		itemsLosingArtwork,
+		movesWithoutArtwork
 	} from '../lib/rig/directions.ts';
 	import {
 		displayDirectionList,
@@ -27,7 +31,14 @@
 		formatList
 	} from './displayDirectionProblem.ts';
 	import { displayDirection, displayDirectionShort } from './displayDirection.ts';
-	import { DEFAULT_MOVE, type DirectionName, type RigDirection } from '../lib/rig/rig.ts';
+	import {
+		DEFAULT_MOVE,
+		DIRECTIONS,
+		type DirectionName,
+		type RigDirection,
+		type Sha256
+	} from '../lib/rig/rig.ts';
+	import { displayMove } from './displayMove.ts';
 	import { COMPASS } from './characterConfig.ts';
 	import * as db from '../lib/store/db.ts';
 	import { loadProject, pngBlobs } from '../lib/store/project.ts';
@@ -37,6 +48,7 @@
 		directionEditsBlocked,
 		flushSave,
 		openPendingWork,
+		notifyLibraryChanged,
 		prepareArtworkStep,
 		recordArtworkStep,
 		refreshCharacterDirections,
@@ -50,49 +62,79 @@
 	let { id }: { id: string } = $props();
 	let loaded = $state.raw<Awaited<ReturnType<typeof loadProject>>>();
 	const record = $derived(loaded?.rec);
-	const original = $derived(record?.manifest.rig.directions ?? []);
-	const originalIds = $derived(original.map(({ id }) => id));
-	let choices = $state.raw<RigDirection[] | null>(null);
+	let added = $state.raw<Awaited<ReturnType<typeof addStandingDirection>> | undefined>();
+	const draftRecord = $derived(added?.record ?? record);
+	const project = $derived(
+		loaded && draftRecord
+			? {
+					...loaded.project,
+					manifest: draftRecord.manifest,
+					images: added
+						? new Map([...loaded.project.images, ...added.newImages])
+						: loaded.project.images
+				}
+			: undefined
+	);
+	const original = $derived(draftRecord?.manifest.rig.directions ?? []);
+	const originallyActive = $derived(record ? activeDirectionIds(record.manifest) : []);
+	let selection = $state.raw<DirectionName[] | undefined>();
+	let mirrorChoices = $state.raw<RigDirection[] | undefined>();
+	let upload = $state<HTMLInputElement>();
+	let uploadDirection: DirectionName | undefined;
 	let confirm = $state(false);
 	let busy = $state(false);
 	let error = $state<string | Message>('');
-	const retained = $derived(choices ?? original);
-	const selected = $derived(retained.map(({ id }) => id));
-	const excluded = $derived(originalIds.filter((id) => !selected.includes(id)));
+	const authored = $derived(mirrorChoices ?? original);
+	const selected = $derived(selection ?? originallyActive);
+	const retained = $derived(authored.filter(({ id }) => selected.includes(id)));
 	const replaced = $derived(
 		original.flatMap(({ id, mirrorOf }) =>
-			!mirrorOf && retained.some((view) => view.id === id && view.mirrorOf) ? [id] : []
+			!mirrorOf && authored.some((view) => view.id === id && view.mirrorOf) ? [id] : []
 		)
 	);
 	const unlinked = $derived(
-		retained
+		authored
 			.filter(
 				({ id, mirrorOf }) => !mirrorOf && original.some((view) => view.id === id && view.mirrorOf)
 			)
 			.map(({ id }) => id)
 	);
-	const changed = $derived(
-		retained.length !== original.length ||
-			retained.some(
+	const mirrorChanged = $derived(
+		authored.length !== original.length ||
+			authored.some(
 				({ id, mirrorOf }) => !original.some((view) => view.id === id && view.mirrorOf === mirrorOf)
 			)
 	);
-	const removalOnly = $derived(
-		excluded.length > 0 &&
-			retained.every(({ id, mirrorOf }) =>
-				original.some((view) => view.id === id && view.mirrorOf === mirrorOf)
-			)
+	const changed = $derived(
+		!!added ||
+			mirrorChanged ||
+			selected.length !== originallyActive.length ||
+			selected.some((id) => !originallyActive.includes(id))
 	);
 	const blocked = $derived(directionEditsBlocked(id));
-	const problem = $derived(
-		record && changed ? directionProblemError(record.manifest, retained) : undefined
-	);
+	const problem = $derived.by(() => {
+		if (!draftRecord || !changed) return;
+		const { manifest } = draftRecord;
+		if (!retained.length || mirrorChanged) {
+			const failure = directionProblemError(manifest, retained.length ? authored : []);
+			if (failure) return failure;
+		}
+		if (movesWithoutArtwork(manifest, retained).some(({ id }) => id === DEFAULT_MOVE))
+			return new LocalizedError(
+				'Keep a direction with standing artwork.',
+				'directionsSheet.keepStanding'
+			);
+	});
 	const lostArtwork = $derived(
-		loaded && changed && !problem ? itemsLosingArtwork(loaded.project, retained) : []
+		project && changed && !problem ? itemsLosingArtwork(project, retained) : []
+	);
+	const inactiveMoves = $derived(
+		project && changed && !problem
+			? movesWithoutArtwork(project.manifest, retained).map(({ id }) => id)
+			: []
 	);
 	const previews = $derived.by(() => {
-		if (!loaded) return [];
-		const { project } = loaded;
+		if (!project) return [];
 		const move =
 			project.manifest.rig.animations.find(({ id }) => id === DEFAULT_MOVE) ??
 			project.manifest.rig.animations[0];
@@ -100,7 +142,7 @@
 		return COMPASS.flatMap((id, position) => {
 			if (!id) return [];
 			const picked = retained.find((view) => view.id === id);
-			const view = picked ?? original.find((view) => view.id === id);
+			const view = picked ?? authored.find((view) => view.id === id);
 			if (!view) return [];
 			const artwork = directionArtwork(original, view);
 			const image = composeCell(project, {}, move.id, artwork.id, move.frames[0]?.cell ?? 0);
@@ -121,8 +163,8 @@
 			: views;
 	}
 	const losesCardinal = $derived(
-		originalIds.filter((dir) => !dir.includes('-')).length === 4 &&
-			excluded.some((dir) => !dir.includes('-'))
+		originallyActive.filter((dir) => !dir.includes('-')).length === 4 &&
+			selected.filter((dir) => !dir.includes('-')).length < 4
 	);
 	$effect(() => {
 		const projectId = id;
@@ -145,22 +187,73 @@
 		return () => controller.abort();
 	});
 
-	function toggle(direction: DirectionName, control: 'direction' | 'mirror') {
+	function toggle(direction: DirectionName) {
 		error = '';
-		choices = editDirectionChoice(original, retained, direction, control);
+		if (authored.some(({ id }) => id === direction)) {
+			selection = selected.includes(direction)
+				? selected.filter((dir) => dir !== direction)
+				: [...selected, direction];
+		} else if (draftRecord?.manifest.rig.rest?.[direction]?.image) {
+			void stageStanding(direction);
+		} else {
+			uploadDirection = direction;
+			upload?.click();
+		}
+	}
+	function toggleMirror(direction: DirectionName) {
+		error = '';
+		mirrorChoices = editDirectionChoice(original, authored, direction, 'mirror');
+		if (!selected.includes(direction)) selection = [...selected, direction];
+	}
+	async function stageStanding(direction: DirectionName, file?: File) {
+		if (!draftRecord || !project || busy) return;
+		busy = true;
+		error = '';
+		try {
+			let image: Img | undefined;
+			if (file) {
+				const bytes = new Uint8Array(await file.arrayBuffer());
+				const size = pngSize(bytes);
+				const { w, h } = draftRecord.manifest.rig.cell;
+				if (size?.w !== w || size.h !== h)
+					throw new LocalizedError(`Choose a ${w} × ${h} PNG.`, 'directionsSheet.standingPngSize', {
+						w,
+						h
+					});
+				image = await decodePng(bytes);
+			}
+			const next = await addStandingDirection(draftRecord, direction, project.images, image);
+			added = {
+				record: next.record,
+				newImages: new Map([...(added?.newImages ?? []), ...next.newImages])
+			};
+			if (mirrorChoices) mirrorChoices = [...mirrorChoices, { id: direction }];
+			selection = [...selected, direction];
+		} catch (failure) {
+			error = errorMessage(failure);
+		} finally {
+			busy = false;
+		}
 	}
 	async function save() {
-		if (!loaded || !record || !changed || problem || blocked || busy) return;
+		if (!record || !draftRecord || !project || !changed || problem || blocked || busy) return;
 		busy = true;
 		error = '';
 		let step: Awaited<ReturnType<typeof prepareArtworkStep>>;
 		try {
 			if (Object.keys(record.appearanceEdits ?? {}).length) throw appearanceReviewHold();
-			const { record: next, newImages } = await configureDirections(
-				record,
-				retained,
-				loaded.project.images
-			);
+			const { record: next, newImages } = mirrorChanged
+				? await configureDirections(draftRecord, authored, project.images)
+				: { record: structuredClone(draftRecord), newImages: new Map<Sha256, Img>() };
+			for (const [hash, image] of added?.newImages ?? []) newImages.set(hash, image);
+			const savedIds = next.manifest.rig.directions.map(({ id }) => id);
+			if (selected.length === savedIds.length) delete next.manifest.activeDirections;
+			else next.manifest.activeDirections = savedIds.filter((id) => selected.includes(id));
+			if (next.manifest.gameFacings) {
+				const facings = extendGameFacings(savedIds, next.manifest.gameFacings);
+				if (facings) next.manifest.gameFacings = facings;
+				else delete next.manifest.gameFacings;
+			}
 			const blobs = await pngBlobs(newImages);
 			const reason = directionEditsBlocked(id);
 			if (reason) throw reason;
@@ -176,6 +269,7 @@
 				blobs
 			);
 			await db.saveIdleCharacter(record, next, blobs, 'change directions for');
+			notifyLibraryChanged(id);
 			recordArtworkStep(id, step);
 		} catch (failure) {
 			error = errorMessage(failure);
@@ -185,12 +279,7 @@
 		try {
 			// Without a step, the notice that it was saved but cannot be undone stays unless a reload is needed.
 			if (await refreshCharacterDirections(id)) {
-				if (step)
-					toast(
-						removalOnly
-							? message('directionsSheet.removed', { count: excluded.length })
-							: message('directionsSheet.saved')
-					);
+				if (step) toast(message('directionsSheet.saved'));
 			} else
 				toast(message('directionsSheet.directionsWereSavedReloadToRefreshThe'), {
 					tone: 'warning'
@@ -221,23 +310,37 @@
 >
 	{#if record}
 		<p class="muted">
-			{t('directionsSheet.chooseWhichDirectionsToKeepForName', { name: record.manifest.name })}.
+			{t('directionsSheet.chooseActiveViews', { name: record.manifest.name })}
 		</p>
 		{@render preview(false)}
 		<DirectionCompass
 			label={t('directionsSheet.labelDirectionsToKeep')}
-			available={availableDirectionViews(original)}
+			available={DIRECTIONS}
 			{selected}
-			mirrors={Object.fromEntries(retained.map(({ id, mirrorOf }) => [id, mirrorOf]))}
-			mirrorSources={originalIds}
-			mirrorTargets={availableDirectionViews(original)}
+			mirrors={Object.fromEntries(authored.map(({ id, mirrorOf }) => [id, mirrorOf]))}
+			mirrorSources={authored.map(({ id }) => id)}
+			mirrorTargets={DIRECTIONS}
 			disabled={busy}
-			ontoggle={(dir) => toggle(dir, 'direction')}
-			onmirror={(dir) => toggle(dir, 'mirror')}
+			ontoggle={toggle}
+			onmirror={toggleMirror}
 		/>
-		{#if originalIds.some((dir) => dir.includes('east') || dir.includes('west'))}
-			<p class="muted small">{t('directionsSheet.mirrorEditHint')}</p>
+		{#if authored.length < DIRECTIONS.length}
+			<p class="muted small">{t('directionsSheet.addViewHint')}</p>
 		{/if}
+		<input
+			bind:this={upload}
+			type="file"
+			accept="image/png,.png"
+			aria-label={t('directionsSheet.standingPng')}
+			hidden
+			onchange={(event) => {
+				const input = event.currentTarget;
+				const file = input.files?.[0];
+				input.value = '';
+				if (file && uploadDirection) void stageStanding(uploadDirection, file);
+				uploadDirection = undefined;
+			}}
+		/>
 		{#if problem || blocked}<p
 				class="bu-notice"
 				data-size="compact"
@@ -248,6 +351,19 @@
 			</p>{/if}
 		{#if !problem && blockedByWork(blocked)}{@render viewPending()}{/if}
 		{#if lostArtwork.length}{@render artworkWarning()}{/if}
+		{#if inactiveMoves.length}<p
+				class="bu-notice"
+				data-size="compact"
+				data-tone="warning"
+				role="status"
+			>
+				{t('directionsSheet.inactiveClips', {
+					clips: formatList(inactiveMoves.map((clip) => displayMove(clip)))
+				})}
+			</p>{/if}
+		{#if losesCardinal}<p class="muted small">
+				{t('directionsSheet.rPGMakerExportNeedsAllFourCardinal')}
+			</p>{/if}
 		{#if error && !confirm}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
 				{displayDirectionProblem(error)}<ReportButton {error} />
 			</p>{/if}
@@ -273,11 +389,11 @@
 			data-trail="directions.save"
 			onclick={() => {
 				error = '';
-				confirm = true;
+				if (mirrorChanged) confirm = true;
+				else void save();
 			}}
-			>{openerLabel(
-				t(removalOnly ? 'directionsSheet.reviewRemoval' : 'directionsSheet.reviewChanges')
-			)}<SurfaceChevron /></button
+			>{#if mirrorChanged}{openerLabel(t('directionsSheet.reviewChanges'))}<SurfaceChevron
+				/>{:else}{t('common.save')}{/if}</button
 		>
 	{/snippet}
 </Sheet>
@@ -335,14 +451,9 @@
 {/snippet}
 {#if confirm}
 	<ConfirmDialog
-		title={removalOnly
-			? t('directionsSheet.removeTitle', {
-					count: excluded.length,
-					n: formatNumber(excluded.length)
-				})
-			: t('directionsSheet.changeTitle')}
-		action={t(removalOnly ? 'directionsSheet.remove' : 'common.save')}
-		busyAction={t(removalOnly ? 'directionsSheet.removing' : 'directionsSheet.saving')}
+		title={t('directionsSheet.changeTitle')}
+		action={t('common.save')}
+		busyAction={t('directionsSheet.saving')}
 		{busy}
 		problem={error ? displayDirectionProblem(error) : displayError(blocked)}
 		problemAction={!error && blockedByWork(blocked) ? viewPending : undefined}
@@ -351,11 +462,6 @@
 		onconfirm={() => void save()}
 	>
 		{@render preview(true)}
-		{#if excluded.length}<p>
-				{t(removalOnly ? 'directionsSheet.confirmRemoval' : 'directionsSheet.confirmMixedRemoval', {
-					directions: displayDirectionList(excluded)
-				})}
-			</p>{/if}
 		{#if replaced.length}<p>
 				{t('directionsSheet.confirmReplace', { directions: displayDirectionList(replaced) })}
 			</p>{/if}

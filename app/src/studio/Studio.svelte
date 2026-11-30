@@ -28,6 +28,7 @@
 	import DeleteSheet from './DeleteSheet.svelte';
 	import DirectionsSheet from './DirectionsSheet.svelte';
 	import { moveDirs } from '../lib/dress/dress.ts';
+	import { activeDirectionIds } from '../lib/rig/directions.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { expectAppTraversal } from '../lib/startup-update.ts';
 	import { characters, customize, experience } from './experience/state.svelte.ts';
@@ -501,13 +502,12 @@
 			e.preventDefault();
 			stepPreviewFrame(e.key === '.' ? 1 : -1);
 		} else if (e.key === '0') ui.all = !ui.all;
-		else if (
-			/^[1-8]$/.test(e.key) &&
-			m.rig.directions[+e.key - 1] &&
-			moveDirs(m, ui.anim).includes(m.rig.directions[+e.key - 1].id)
-		) {
-			ui.dir = m.rig.directions[+e.key - 1].id;
-			ui.all = false;
+		else if (/^[1-8]$/.test(e.key)) {
+			const direction = activeDirectionIds(m)[+e.key - 1];
+			if (direction && moveDirs(m, ui.anim).includes(direction)) {
+				ui.dir = direction;
+				ui.all = false;
+			}
 		}
 	}
 

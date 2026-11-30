@@ -3,10 +3,13 @@
 	import { getLocale, t } from 'svelte-whisper';
 	import { message } from '../lib/message.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
-	import { playbackClips } from '../lib/runtime/timeline.js';
 	import { displayDirectionInSentence } from './displayDirection.ts';
 	import { displayMove } from './displayMove.ts';
-	import { buildPresentation, itemsHiddenIn } from './experience/presentation.ts';
+	import {
+		availablePlaybackClips,
+		buildPresentation,
+		itemsHiddenIn
+	} from './experience/presentation.ts';
 	import { experience } from './experience/state.svelte.ts';
 	import {
 		activeRiderPose,
@@ -27,7 +30,12 @@
 
 	const manifest = $derived(store.project?.manifest);
 	const moves = $derived(manifest?.rig.animations ?? []);
-	const clips = $derived(playbackClips(moves).filter((clip) => clip.key !== DEFAULT_MOVE));
+	const availability = $derived(view.project && buildPresentation(view.project));
+	const clips = $derived(
+		availability
+			? availablePlaybackClips(availability).filter((clip) => clip.key !== DEFAULT_MOVE)
+			: []
+	);
 	const poses = $derived(riderPoseOptions(manifest));
 	const pose = $derived(activeRiderPose(doc.id, manifest));
 	const unavailable = $derived(
@@ -44,10 +52,8 @@
 	);
 	// Items are drawn on Standing first, so a chosen pose may lack some; they hide while riding in it.
 	const hidden = $derived.by(() => {
-		if (!pose || !view.project) return '';
-		const names = itemsHiddenIn(buildPresentation(view.project), view.items, pose).map(
-			(item) => item.name
-		);
+		if (!pose || !availability) return '';
+		const names = itemsHiddenIn(availability, view.items, pose).map((item) => item.name);
 		return names.length
 			? new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(names)
 			: '';

@@ -462,7 +462,14 @@
 	},
 	"directionsSheet": {
 		"previewLabel": "Vista previa del personaje base",
-		"previewRemoved": "Se quitará {direction}",
+		"previewRemoved": "{direction} está oculta",
+		"chooseActiveViews": "Elige qué vistas mostrar para {name}. Las vistas ocultas y sus gráficos se conservan.",
+		"addViewHint": "Elige una dirección nueva para usar una pose de pie guardada o importar un PNG alineado. Los movimientos, estados y objetos conservan sus fotogramas.",
+		"standingPng": "PNG de pose de pie",
+		"standingPngSize": "Elige un PNG de {w} × {h}.",
+		"keepStanding": "Conserva una dirección con una pose de pie.",
+		"inactiveClips": "Estos clips no tienen gráficos en las direcciones visibles: {clips}.",
+		"incompatibleStanding": "La vista nueva requiere una pose predeterminada de un fotograma con una sola capa corporal en el marco compartido.",
 		"confirmUnlink": "Al desactivar el reflejo para {directions}, los fotogramas actuales se conservan como una vista independiente.",
 		"itemsWithoutArtwork": "Estos objetos seguirán en tu vestuario, pero no tendrán gráficos en las direcciones conservadas: {items}.",
 		"characterUnavailable": "Este personaje guardado ya no está disponible.",
@@ -1260,6 +1267,15 @@
 		"trimUnder": "Recortar {name} debajo"
 	},
 	"export": {
+		"gameFacings": {
+			"title": "Direcciones en el juego",
+			"hint": "Elige una dirección de la ilustración para asignarle una dirección en el juego al exportar en PNG + JSON. El proyecto editable del ZIP conserva las ilustraciones originales.",
+			"savedOnly": "Abre un personaje guardado para asignar sus direcciones en el juego.",
+			"assignment": "La ilustración de {source} se exporta como {target}",
+			"chooseFor": "Dirección en el juego para la ilustración de {source}",
+			"swapWith": "Se intercambia con la ilustración de {source}",
+			"reset": "Restablecer direcciones del juego"
+		},
 		"sheet": {
 			"title": "Exportar",
 			"back": "Atrás",

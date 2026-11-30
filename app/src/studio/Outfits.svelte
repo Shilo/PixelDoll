@@ -29,7 +29,7 @@
 	const preview = $derived.by(() => {
 		void doc.rev;
 		if (!store.project) return null;
-		const assets = buildPresentation(store.project);
+		const assets = buildPresentation(store.project, { includeInactiveDirections: true });
 		const pose = portraitStill(assets);
 		const images = new Map<string, Img>();
 		if (pose.clip)

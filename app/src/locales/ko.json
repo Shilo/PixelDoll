@@ -454,7 +454,14 @@
 	},
 	"directionsSheet": {
 		"previewLabel": "기본 캐릭터 미리보기",
-		"previewRemoved": "{direction} 방향이 제거됩니다",
+		"previewRemoved": "{direction} 방향이 숨겨져 있습니다",
+		"chooseActiveViews": "{name}에 표시할 방향을 선택하세요. 숨긴 방향과 그림도 저장됩니다.",
+		"addViewHint": "새 방향을 선택해 저장된 서 있는 그림을 쓰거나 정렬된 PNG를 가져오세요. 동작, 상태, 장비의 기존 프레임은 유지됩니다.",
+		"standingPng": "서 있는 모습 PNG",
+		"standingPngSize": "{w} × {h} PNG를 선택하세요.",
+		"keepStanding": "서 있는 그림이 있는 방향을 남기세요.",
+		"inactiveClips": "표시된 방향에 그림이 없는 클립: {clips}.",
+		"incompatibleStanding": "새 방향에는 공유 캐릭터 프레임 안에 몸 레이어 하나가 있는 한 프레임 기본 포즈가 필요합니다.",
 		"confirmUnlink": "{directions}의 미러링을 끄면 현재 프레임이 독립된 방향으로 유지됩니다.",
 		"itemsWithoutArtwork": "다음 아이템은 옷장에 남지만 유지한 방향에는 그림이 없습니다: {items}.",
 		"characterUnavailable": "이 저장된 캐릭터는 더 이상 사용할 수 없어요.",
@@ -1224,6 +1231,15 @@
 		"trimUnder": "아래의 {name} 다듬기"
 	},
 	"export": {
+		"gameFacings": {
+			"title": "게임에서 바라볼 방향",
+			"hint": "그림의 방향을 선택해 PNG + JSON으로 내보낼 게임 내 방향을 지정하세요. ZIP에 포함된 편집 가능한 프로젝트에는 원본 그림이 보존돼요.",
+			"savedOnly": "저장된 캐릭터를 열어 게임 내 방향을 지정하세요.",
+			"assignment": "원본 그림 {source} → 내보낼 방향 {target}",
+			"chooseFor": "원본 그림 {source}의 게임 내 방향",
+			"swapWith": "원본 그림 {source}의 설정과 교체",
+			"reset": "게임 내 방향 초기화"
+		},
 		"sheet": {
 			"title": "내보내기",
 			"back": "뒤로",

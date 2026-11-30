@@ -47,17 +47,28 @@ export function moveThumbnails(assets: PresentationAvailability, items: Preset['
 	};
 }
 
-const looks = new WeakMap<Project, { key: string; thumbnail: ReturnType<typeof moveThumbnails> }>();
+interface Look {
+	key: string;
+	assets: PresentationAvailability;
+	thumbnail: ReturnType<typeof moveThumbnails>;
+}
+const editingLooks = new WeakMap<Project, Look>();
+const playbackLooks = new WeakMap<Project, Look>();
 
-/** The dressed look's clip thumbnails, one cache per shown project and outfit, shared by the Moves and States tabs and
- *  every clip picker. A negative frame counts from the end. */
-export function lookThumbnails(project: Project, items: Preset['items']) {
+function getLook(project: Project, items: Preset['items'], includeInactiveDirections: boolean) {
+	const looks = includeInactiveDirections ? editingLooks : playbackLooks;
 	const key = stableStringify(items);
 	const cached = looks.get(project);
-	if (cached?.key === key) return cached.thumbnail;
-	const thumbnail = moveThumbnails(buildPresentation(project), items);
-	looks.set(project, { key, thumbnail });
-	return thumbnail;
+	if (cached?.key === key) return cached;
+	const assets = buildPresentation(project, { includeInactiveDirections });
+	const look = { key, assets, thumbnail: moveThumbnails(assets, items) };
+	looks.set(project, look);
+	return look;
+}
+
+/** The dressed playback of the authored frames on the Moves and States editing tabs. */
+export function lookThumbnails(project: Project, items: Preset['items']) {
+	return getLook(project, items, true).thumbnail;
 }
 
 /** A picker row: the dressed look's last frame of a clip, in the given facing when it has art, else any facing. */
@@ -67,9 +78,10 @@ export function lookClipThumbnail(
 	key: string,
 	facing: DirectionName
 ): Img | null {
-	const thumbnail = lookThumbnails(project, items);
-	const facings = [facing, ...project.manifest.rig.directions.map(({ id }) => id)];
-	for (const direction of new Set(facings)) {
+	const { assets, thumbnail } = getLook(project, items, false);
+	const poses = assets.clipStills.get(key);
+	for (const direction of new Set([facing, ...assets.directions])) {
+		if (!poses?.has(direction)) continue;
 		const image = thumbnail(key, direction, -1);
 		if (image && opaqueBox(image)) return image;
 	}
