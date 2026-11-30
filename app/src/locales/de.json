@@ -706,7 +706,8 @@
 		"titleDrawBehindThePreviousLayer": "Hinter der vorherigen Ebene zeichnen",
 		"backward": "Nach hinten",
 		"makeFor": "Für {move} erstellen",
-		"hideWhenWorn": "Markierte Gegenstände werden ausgeblendet, solange {name} angelegt ist."
+		"hideWhenWorn": "Markierte Gegenstände werden ausgeblendet, solange {name} angelegt ist.",
+		"showWholeUnder": "{slot} darunter ganz zeigen"
 	},
 	"newCharacterButton": {
 		"newCharacter": "Neue Figur",
@@ -1250,7 +1251,9 @@
 		"notRecorded": "Gespeichert, aber diese Änderung kann nicht rückgängig gemacht werden: Einige ihrer Frames sind nicht mehr gespeichert.",
 		"busy": "Warte, bis das letzte Rückgängig oder Wiederholen fertig ist. Wenn es nie fertig wird, lade die Seite neu.",
 		"notInHistory": "Dieser Schritt ist nicht mehr im Verlauf.",
-		"saveFailed": "Deine letzten Änderungen konnten nicht gespeichert werden. Behebe den Speicherfehler und versuche es dann erneut."
+		"saveFailed": "Deine letzten Änderungen konnten nicht gespeichert werden. Behebe den Speicherfehler und versuche es dann erneut.",
+		"showWholeUnder": "{name} darunter ganz zeigen",
+		"trimUnder": "{name} darunter kürzen"
 	},
 	"export": {
 		"sheet": {

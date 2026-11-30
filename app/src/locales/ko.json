@@ -683,7 +683,8 @@
 		"titleDrawBehindThePreviousLayer": "이전 레이어 뒤에 그리기",
 		"backward": "뒤로",
 		"makeFor": "{move} 동작용 만들기",
-		"hideWhenWorn": "{name} 착용 중에는 선택한 아이템이 가려져요."
+		"hideWhenWorn": "{name} 착용 중에는 선택한 아이템이 가려져요.",
+		"showWholeUnder": "아래의 {slot} 전체 표시"
 	},
 	"newCharacterButton": {
 		"newCharacter": "새 캐릭터",
@@ -1214,7 +1215,9 @@
 		"notRecorded": "저장했지만 이 변경은 되돌릴 수 없어요. 일부 프레임이 더 이상 저장되어 있지 않아요.",
 		"busy": "마지막 실행 취소나 다시 실행이 끝날 때까지 기다려 주세요. 끝나지 않으면 페이지를 새로고침하세요.",
 		"notInHistory": "이 단계는 더 이상 기록에 없어요.",
-		"saveFailed": "최근 변경을 저장하지 못했어요. 저장소 오류를 해결한 다음 다시 시도하세요."
+		"saveFailed": "최근 변경을 저장하지 못했어요. 저장소 오류를 해결한 다음 다시 시도하세요.",
+		"showWholeUnder": "아래의 {name} 전체 표시",
+		"trimUnder": "아래의 {name} 다듬기"
 	},
 	"export": {
 		"sheet": {

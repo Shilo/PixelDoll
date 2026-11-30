@@ -27,6 +27,7 @@ import {
 	paperDollItems,
 	paperDollRoot,
 	readPaperDoll,
+	untuckFromSheet,
 	wornVariants,
 	type PaperDollArchive
 } from './paperdoll-import.ts';
@@ -1227,6 +1228,31 @@ async function pixelLab(
 					]
 				: [{ id: 'default', name: 'Base', items: { body: 'base' }, variants: {} }]
 		};
+		if (paperDoll?.outfitSheet && equipment.items.length) {
+			const { size, views } = paperDoll,
+				sheet = await image(required(files, paperDoll.outfitSheet));
+			if (sheet.w === size.width * views.length && sheet.h === size.height) {
+				// The worn sheet's cells are standing views, so they land where the standing views did.
+				const worn = new Map(
+					views.map((dir, index) => {
+						const cell = makeImg(size.width, size.height);
+						for (let y = 0; y < size.height; y++)
+							cell.data.set(
+								sheet.data.subarray(
+									(y * sheet.w + index * size.width) * 4,
+									(y * sheet.w + (index + 1) * size.width) * 4
+								),
+								y * size.width * 4
+							);
+						return [
+							dir,
+							normalize(cell, frame, frame, ALPHA_THRESHOLD, centered ? frame : char).img
+						];
+					})
+				);
+				untuckFromSheet({ manifest, images }, worn);
+			}
+		}
 		return {
 			format: 'pixellab',
 			project: { manifest, images },

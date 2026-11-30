@@ -706,7 +706,8 @@
 		"titleDrawBehindThePreviousLayer": "Draw behind the previous layer",
 		"backward": "Backward",
 		"makeFor": "Make for {move}",
-		"hideWhenWorn": "Checked items are hidden while {name} is worn."
+		"hideWhenWorn": "Checked items are hidden while {name} is worn.",
+		"showWholeUnder": "Show all of {slot} under it"
 	},
 	"newCharacterButton": {
 		"newCharacter": "New character",
@@ -1250,7 +1251,9 @@
 		"notRecorded": "Saved, but this change cannot be undone: some of its frames are no longer stored.",
 		"busy": "Wait for the last Undo or Redo to finish. If it never does, reload the page.",
 		"notInHistory": "This step is no longer in the history.",
-		"saveFailed": "Your latest changes could not be saved. Resolve the storage error, then try again."
+		"saveFailed": "Your latest changes could not be saved. Resolve the storage error, then try again.",
+		"showWholeUnder": "Show all of {name} under it",
+		"trimUnder": "Trim {name} under it"
 	},
 	"export": {
 		"sheet": {

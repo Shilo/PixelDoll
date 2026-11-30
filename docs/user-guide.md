@@ -204,7 +204,7 @@ After import or creation, open the character's **⋯ → Directions…** to use 
 
 Artwork uses a shared square canvas, at least 64 px and up to 256 px. Larger transparent padding can be cropped only when no visible pixels are lost; artwork is never rescaled. Existing clothes and hair in a PixelLab character are part of its base and cannot be removed as separate items, because PixelLab's character API and its character ZIP only contain composited artwork.
 
-To keep PixelLab paper-doll equipment separate, open the character on the PixelLab website, choose **Download everything** in its Equipment section, then import that ZIP from this device. Its base body becomes the character, and every slot variant becomes a wearable item in a matching category, drawn in PixelLab's order. The **Outfit** preset wears what the download shows the character wearing; **Base** shows the bare body. Only the base pose is imported, and a variant without artwork in the download is left out with a note. Importing the same character by ID or from your PixelLab library brings in the composited character only. Standalone PNGs are not supported because they do not describe the direction and animation layout.
+To keep PixelLab paper-doll equipment separate, open the character on the PixelLab website, choose **Download everything** in its Equipment section, then import that ZIP from this device. Its base body becomes the character, and every slot variant becomes a wearable item in a matching category, drawn in PixelLab's order. The **Outfit** preset wears what the download shows the character wearing, and a headwear that PixelLab draws over whole hair (a crown) comes in with **Show all of Hair under it** turned on; **Base** shows the bare body. Only the base pose is imported, and a variant without artwork in the download is left out with a note. Importing the same character by ID or from your PixelLab library brings in the composited character only. Standalone PNGs are not supported because they do not describe the direction and animation layout.
 
 If a move has different frame counts by direction, those direction groups appear as separate moves so no frames are dropped or repeated. Missing directions stay unavailable. PixelLab ZIPs do not provide playback speed, so imported animation frames default to 100 ms. Move names display spaces instead of underscores or hyphens; distinct moves remain separate even when their readable names match.
 
@@ -295,7 +295,8 @@ compare the weapon on the original body: removing the model's temporary body col
 - **Details** in an item's ⋮ menu opens the item window. Pick a move and facing at the top; tap any facing to see it full
   size. **Moves & States** draws the item for missing moves (tick several to generate them together), **Quality** shows
   what the checks found and fixes one view, and **Outfit** sets its layer order and which categories it hides while worn,
-  with a preview of the outfit beside them. Its own ⋮ has Recolor, Rename, Create a variant and Move to Trash.
+  with a preview of the outfit beside them. Headwear trims the hair under it to what hangs below its edge; turn on
+  **Show all of Hair under it** for a crown or circlet that should leave the hair whole. Its own ⋮ has Recolor, Rename, Create a variant and Move to Trash.
 - **Undo** and **Redo** are in the toolbar (Ctrl+Z, Ctrl+Shift+Z). Besides dressing, they cover renames, moving an item to
   another slot, the move description, Adjust frame, Directions, Fix frames and Match item colors. Each character keeps its
   own history while the page is open. A step that something newer has changed since (in this tab or another) is refused

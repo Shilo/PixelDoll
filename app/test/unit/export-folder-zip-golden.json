@@ -61,7 +61,7 @@
 		}
 	},
 	"phaser": {
-		"archive": "5dd49f6e03f156a7140b98e5abf9fe1c60e34ca572a54e05e0746c92f07837e8",
+		"archive": "535657063420c07dbb1c3f693c83cbe76cbee173619ad2fb6fdcd95ca28940de",
 		"entries": {
 			"Export notes.txt": "6eb3cc5765d015de1eb54bd157bdb4a573f1d608074f8e0ca644e926d57fe61d",
 			"README.txt": "864bf1ecf2348127f19260d32537dafef9634df433fe8c6bfc8f3e711fb1e45a",
@@ -78,8 +78,8 @@
 			"phaser/4-base_4-main_4-walk.json": "ff45a2463681f847defdf0647f42f3e227d9d41c3b47a9a69d4aab97a3f72e34",
 			"phaser/3-hat_4-main_4-rest.json": "b360ebdd9f7d8665416b81f33ff420ae7ee2fcc143374c9a71aba94031ad06f8",
 			"phaser/3-hat_4-main_4-walk.json": "4df7a08af18a62fe35c6ea66f7ab0aea2597341f0c161a678b3033ab4c5b48bb",
-			"phaser/PaperdollContainer.js": "9f016d61c94f9699ef77a71644e30f2072eb78ff6701c5a20e4fceeecfde9695",
-			"phaser/types.d.ts": "a6ff375cd63a8106e0c97cb976cfb2001e2c9475221dc8442f95098f32fd6e29",
+			"phaser/PaperdollContainer.js": "e2ad50129704b26e6da9b9fb7c1bcf8a6c493e567dcc793d9f787df07abd08bc",
+			"phaser/types.d.ts": "252f271b3095381ec906c76b258438cc19d238f08355c7f6d5af353beefb91b3",
 			"phaser/README.txt": "151690a9bd0232abd2b8f6b86d515863950aad6fb8ad4cb2d7912f7dea338582",
 			"AGENTS.md": "ca55ecd415e2a0fd1fd76e1a4ab05a7ab6c48eafda0ac811d74f1790ab4d32fc",
 			"CLAUDE.md": "e0430a774aa267fcecfae3215c6e4411f9db124cde3dc5089a1cd52e66fd5710",
@@ -90,7 +90,7 @@
 		}
 	},
 	"phaser-ae": {
-		"archive": "437dce4b90dc01e30e96a5553ce442770823d40bc7c13b45f9adf9e4651716f3",
+		"archive": "fd3fa7c1c1793558cccf385c7253bd867b232b6652ca8978a28cf7984b9f6ef3",
 		"entries": {
 			"Export notes.txt": "6eb3cc5765d015de1eb54bd157bdb4a573f1d608074f8e0ca644e926d57fe61d",
 			"README.txt": "46decd38cc1127e89f6612d4d83e360313a2b9a9cce6c8182a535b0330a0b456",
@@ -103,9 +103,9 @@
 			"baked/current/walk.png": "2cc2934263fce7bfe904ce5455ab8fe2bdb71afcf6659270590c14b668ddd244",
 			"baked/default/rest.png": "adaf5d179448ce3d77608394d3fc824658681c71b3b3dade218e5bfe765ce725",
 			"baked/default/walk.png": "fbe5926069296a4869c6ca607ecc6f8450262fa0891a94303061d33a10ad2edb",
-			"phaser-ae/paperdoll.js": "5cd66c78109233533b58d27c22ce761dfa6784a67b7966db101060e863a97c78",
+			"phaser-ae/paperdoll.js": "42db5a5794b7203f2c8ff452cdbaa378c6897dff7c9fe17715a4657adf7fdf52",
 			"phaser-ae/paperdoll.d.ts": "0a4ce98975a3d010b485dbec0870e0f05048dcc32bfd4a76fae74efd03fb6909",
-			"phaser-ae/types.d.ts": "a6ff375cd63a8106e0c97cb976cfb2001e2c9475221dc8442f95098f32fd6e29",
+			"phaser-ae/types.d.ts": "252f271b3095381ec906c76b258438cc19d238f08355c7f6d5af353beefb91b3",
 			"phaser-ae/assets.json": "ad57c3f4a8a49963aaaff61f47d705ec7019db733ac615b5db971adf9cee3d55",
 			"phaser-ae/README.txt": "c95c98fbaa18d1a61d4d3b17e18f70bb32e78103f66c1c218a65c2d252dab14e",
 			"AGENTS.md": "ca55ecd415e2a0fd1fd76e1a4ab05a7ab6c48eafda0ac811d74f1790ab4d32fc",
@@ -145,7 +145,7 @@
 		}
 	},
 	"gdevelop": {
-		"archive": "bd15cd16f7ceab577e51d1dd118f21fb2d26afc7152b53a58c193aaaa6db5698",
+		"archive": "20530358575cfdf2e9de5a50ef393116a834d2268e78e18a594bfd03c566d7d5",
 		"entries": {
 			"Export notes.txt": "6eb3cc5765d015de1eb54bd157bdb4a573f1d608074f8e0ca644e926d57fe61d",
 			"README.txt": "fdcc18ccea8ec0176fad44faa72c1c9eab89c5161b49a4303894a58ec0478647",
@@ -161,8 +161,8 @@
 			"gdevelop/images/2cc3ab347943371b_0_0_0_0_0.png": "a1c889c7f6c09469634082d9fcfe06c492f3c937ea869ad770401abe69b2568f",
 			"gdevelop/images/2cc3ab347943371b_0_0_0_1_0.png": "8d447892b6efbc450beab391a7003090694cfcd0014d20766150112cab1675a0",
 			"gdevelop/images/2cc3ab347943371b_1_0_0_0_0.png": "afc7b0f71c139517459f97f247cba8b89a92a21f9bfee07dda8c7ced12297714",
-			"gdevelop/game.json": "caee6b24f369cd05827ae4e2b605b9a2a0d676e9540c83f5c02998eb393a6781",
-			"gdevelop/Paperdoll.js": "6d3653df8b689989dcac5c4685c7277419a082d9a80c8f94bf117a72e32d05f0",
+			"gdevelop/game.json": "ae8273fb0e7335486f107e0d449f88d2fc12710802ecd171a77b6b8685d090d0",
+			"gdevelop/Paperdoll.js": "b118158842ec753210712a469366c04ad50b798bfda91742929f55cdb002a293",
 			"gdevelop/README.txt": "5ea0060f830b9196c059d107857112f7b865091541a6a28a036abca9c6e1a730",
 			"AGENTS.md": "ca55ecd415e2a0fd1fd76e1a4ab05a7ab6c48eafda0ac811d74f1790ab4d32fc",
 			"CLAUDE.md": "e0430a774aa267fcecfae3215c6e4411f9db124cde3dc5089a1cd52e66fd5710",

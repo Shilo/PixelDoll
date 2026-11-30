@@ -7,7 +7,7 @@ import type { Manifest, Sha256 } from '../../src/lib/store/manifest.ts';
 import { editIdentity } from '../../src/lib/store/identity.ts';
 import { readCharacterZip } from '../../src/lib/store/import.ts';
 import { zip } from '../../src/lib/store/zip.ts';
-import { resolvePreset, validEquipment } from '../../src/lib/runtime/paperdoll.js';
+import { drawList, resolvePreset, validEquipment } from '../../src/lib/runtime/paperdoll.js';
 
 const fixture = () =>
 	loadFixture(
@@ -125,4 +125,31 @@ test('tucked copies grow as hairs x clipping head items, minus covers that hide 
 	expect((await tuckedIds(p)).length).toBe((hairs + 2) * (heads + 2));
 	m.items.find((i) => i.id === 'helmet_steel_0')!.hides = ['hair'];
 	expect((await tuckedIds(p)).length).toBe((hairs + 2) * (heads + 1));
+});
+
+test('a head item set to show all of the hair under it is never tucked over, in Studio or in exports', async () => {
+	const p = await fixture(),
+		hair = p.manifest.items.find((i) => i.slot === 'hair')!,
+		heads = p.manifest.items.filter((i) => i.slot === 'head'),
+		[crown, helmet] = heads;
+	expect(helmet).toBeDefined();
+	crown.untucks = ['hair'];
+	expect(await tuckedIds(p)).not.toContain(`${hair.id}~${crown.id}`);
+	expect(await tuckedIds(p)).toContain(`${hair.id}~${helmet.id}`);
+	const draws = (head: string) =>
+		drawList(
+			p.manifest,
+			{ body: p.manifest.rig.baseItem, hair: hair.id, head },
+			'default',
+			'south',
+			0
+		);
+	expect(draws(crown.id).find((d) => d.item.id === hair.id)!.under).toEqual([]);
+	expect(draws(helmet.id).find((d) => d.item.id === hair.id)!.under).toEqual([helmet]);
+	const result = await exportFiles(p, { engines: ['phaser'], baked: false });
+	expect(result.errors).toEqual([]);
+	const exported: Manifest = JSON.parse(
+		new TextDecoder().decode(result.entries.find((entry) => entry.name === 'manifest.json')!.data)
+	);
+	expect(exported.items.find((item) => item.id === crown.id)?.untucks).toEqual(['hair']);
 });

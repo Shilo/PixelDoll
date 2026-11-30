@@ -706,7 +706,8 @@
 		"titleDrawBehindThePreviousLayer": "Placer derrière le calque précédent",
 		"backward": "Reculer",
 		"makeFor": "Créer pour {move}",
-		"hideWhenWorn": "Les objets cochés sont masqués quand {name} est porté."
+		"hideWhenWorn": "Les objets cochés sont masqués quand {name} est porté.",
+		"showWholeUnder": "Afficher {slot} en entier dessous"
 	},
 	"newCharacterButton": {
 		"newCharacter": "Nouveau personnage",
@@ -1250,7 +1251,9 @@
 		"notRecorded": "Enregistré, mais cette modification ne peut pas être annulée : certaines de ses images ne sont plus enregistrées.",
 		"busy": "Attendez la fin du dernier Annuler ou Rétablir. S’il ne se termine jamais, rechargez la page.",
 		"notInHistory": "Cette étape n’est plus dans l’historique.",
-		"saveFailed": "Vos dernières modifications n’ont pas pu être enregistrées. Corrigez l’erreur de stockage, puis réessayez."
+		"saveFailed": "Vos dernières modifications n’ont pas pu être enregistrées. Corrigez l’erreur de stockage, puis réessayez.",
+		"showWholeUnder": "Afficher {name} en entier dessous",
+		"trimUnder": "Rogner {name} dessous"
 	},
 	"export": {
 		"sheet": {

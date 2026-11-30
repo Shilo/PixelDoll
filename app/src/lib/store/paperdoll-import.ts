@@ -5,8 +5,10 @@
 // passes through the same placement as the base frame it was drawn on.
 import { createSlot, SLOTS } from '../items/slots.ts';
 import { LocalizedError, message, type Message } from '../message.ts';
-import { cellKey, DIRECTIONS, type DirectionName, type Sha256 } from '../rig/rig.ts';
-import type { CellKey, Item, Slot, SlotProfile } from './manifest.ts';
+import { composeCell } from '../compose/compose.ts';
+import type { Img } from '../image/png.ts';
+import { cellKey, DEFAULT_MOVE, DIRECTIONS, type DirectionName, type Sha256 } from '../rig/rig.ts';
+import type { CellKey, Item, Project, Slot, SlotProfile } from './manifest.ts';
 
 export interface PaperDollVariant {
 	/** PixelLab's slot name, an item kind such as `hair` or `held`. */
@@ -352,4 +354,34 @@ export function paperDollItems(
 		if (!worn || item.coverage!.length > worn.coverage!.length) outfit[item.slot] = item.id;
 	}
 	return { slots, items, outfit };
+}
+
+/** PixelDoll tucks a slot under the items its slot `clips` (hair under headwear: only what hangs below the brim shows), but
+ *  PixelLab keeps some of it whole (hair over a crown). For each worn item whose slot tucks a worn slot, its "show all" goes
+ *  on only when the standing views composed that way match the download's worn sheet strictly better than tucked ones.
+ *  Without that proof the default stays: tucked. `sheet` holds the worn sheet's cells, placed like the standing views. */
+export function untuckFromSheet(project: Project, sheet: ReadonlyMap<DirectionName, Img>) {
+	const m = project.manifest,
+		outfit = m.presets[0].items;
+	const matching = () => {
+		let same = 0;
+		for (const [dir, worn] of sheet) {
+			const shown = composeCell(project, outfit, DEFAULT_MOVE, dir, 0);
+			if (shown.w !== worn.w || shown.h !== worn.h) return -1;
+			for (let i = 0; i < worn.data.length; i += 4)
+				if ([0, 1, 2, 3].every((k) => shown.data[i + k] === worn.data[i + k])) same++;
+		}
+		return same;
+	};
+	for (const over of m.items) {
+		if (outfit[over.slot] !== over.id) continue;
+		for (const slot of m.slots.find(({ id }) => id === over.slot)?.clips ?? []) {
+			if (!outfit[slot]) continue;
+			const tucked = matching();
+			over.untucks = [...(over.untucks ?? []), slot];
+			if (matching() > tucked) continue;
+			over.untucks = over.untucks.filter((target) => target !== slot);
+			if (!over.untucks.length) delete over.untucks;
+		}
+	}
 }

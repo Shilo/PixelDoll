@@ -1994,3 +1994,61 @@ test('a move frame reaching past the 256 px cell leaves only that direction out'
 		vars: { move: 'walk', direction: 'east' }
 	});
 });
+
+test.each([
+	['shows the hair whole above it', true],
+	['tucks the hair under it', false]
+])(
+	'an imported headwear shows all of the hair under it only when the worn sheet %s',
+	async (_, whole) => {
+		const png = async (name: string, im: Img) => ({ name, data: await encodePngBytes(im) });
+		const box = (x0: number, x1: number, y0: number, y1: number, rgba: number[]) => {
+			const im = makeImg(48, 48);
+			for (let y = y0; y <= y1; y++)
+				for (let x = x0; x <= x1; x++) im.data.set(rgba, (y * 48 + x) * 4);
+			return im;
+		};
+		const over = (...layers: Img[]) => {
+			const out = makeImg(48, 48);
+			for (const im of layers)
+				for (let i = 0; i < im.data.length; i += 4)
+					if (im.data[i + 3]) out.data.set(im.data.subarray(i, i + 4), i);
+			return out;
+		};
+		const base = sprite(100, 18),
+			hair = box(16, 29, 8, 22, [90, 50, 20, 255]),
+			crown = box(18, 27, 12, 14, [230, 200, 40, 255]);
+		// What PixelDoll's tuck would leave of the hair: only what hangs below the crown's bottom edge.
+		const trimmed = box(16, 29, 15, 22, [90, 50, 20, 255]);
+		const layout = {
+			size: { width: 48, height: 48 },
+			directions: ['east'],
+			slots: [
+				{ name: 'hair', variants: [{ description: 'Long hair', folder: 'hair/1_Long_hair' }] },
+				{ name: 'head', variants: [{ description: 'Crown', folder: 'head/2_Crown' }] }
+			],
+			poses: [{ name: 'Base', description: null, folder: 'base' }],
+			animations: []
+		};
+		const imported = await readCharacterZip(
+			await zip([
+				{ name: 'layers/paperdoll.json', data: enc.encode(JSON.stringify(layout)) },
+				await png(
+					'with the outfit/Hero-Rotations-E.png',
+					over(base, whole ? hair : trimmed, crown)
+				),
+				await png('layers/poses/base/east.png', base),
+				await png('layers/layers/hair/1_Long_hair/base/east.png', hair),
+				await png('layers/layers/head/2_Crown/base/east.png', crown)
+			])
+		);
+		const items = imported.project.manifest.items;
+		expect(imported.project.manifest.presets[0].items).toMatchObject({
+			hair: 'hair-long-hair',
+			head: 'head-crown'
+		});
+		expect(items.find((item) => item.name === 'Crown')!.untucks).toEqual(
+			whole ? ['hair'] : undefined
+		);
+	}
+);

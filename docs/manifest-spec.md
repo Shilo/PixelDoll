@@ -217,6 +217,7 @@ export interface Item {
   status: "draft" | "accepted" | "stale"; // stale = baseHash != rig.baseHash
   mirror: "flip" | "generate";
   hides?: string[]; // replaces slot.hides when present
+  untucks?: string[]; // slots in its slot's clips this item shows whole (a crown over full hair); default: tucked
   variantOf?: string; // B14, export only: this item is the baked "<variantOf>~<under>" copy of item variantOf,
   under?: string; //   tucked under item `under` (invariant 11)
   materials: string[]; // recolor regions present in this item's pixels
@@ -425,6 +426,7 @@ frame index or name; only each layer's rect and pivot differ. Conventions:
 = rig.cell.w` (v1.3.1; a flip of an off-center cell would move the item).
 11. Tuck-under (B14): while an item of slot S is worn, the layers of every item in `slots[S].clips` drop their px at or above the
     covering item's lowest opaque row, per column (columns beside the cover use the nearest covered column); `hides` wins.
+    A covering item whose `untucks` lists the slot does not tuck it, and exports bake no copy for that pair.
     Exports bake one item `"<item>~<cover>"` (`variantOf`, `under`) per pair; a runtime draws that item instead of `<item>`
     whenever `<cover>` is equipped (Godot `_shown`, Phaser `shown`, Unity `Shown`). Mirrored rows stay flips (tucking commutes).
     Preview/import can represent multiple covering slots, but export currently refuses combinations where two distinct,

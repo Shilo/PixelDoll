@@ -683,7 +683,8 @@
 		"titleDrawBehindThePreviousLayer": "前のレイヤーの奥に描画",
 		"backward": "背面へ",
 		"makeFor": "{move}用に作成",
-		"hideWhenWorn": "チェックしたアイテムは、{name}の装備中は非表示になります。"
+		"hideWhenWorn": "チェックしたアイテムは、{name}の装備中は非表示になります。",
+		"showWholeUnder": "下の{slot}をすべて表示"
 	},
 	"newCharacterButton": {
 		"newCharacter": "新しいキャラクター",
@@ -1214,7 +1215,9 @@
 		"notRecorded": "保存しましたが、この変更は元に戻せません。一部のフレームが保存されていません。",
 		"busy": "直前の「元に戻す」または「やり直す」が終わるまでお待ちください。終わらない場合は、ページを再読み込みしてください。",
 		"notInHistory": "この操作はもう履歴にありません。",
-		"saveFailed": "最新の変更を保存できませんでした。ストレージのエラーを解決してから、もう一度お試しください。"
+		"saveFailed": "最新の変更を保存できませんでした。ストレージのエラーを解決してから、もう一度お試しください。",
+		"showWholeUnder": "下の{name}をすべて表示",
+		"trimUnder": "下の{name}をトリミング"
 	},
 	"export": {
 		"sheet": {

@@ -2860,6 +2860,24 @@ export function toggleHide(itemId: string, slot: string) {
 	);
 }
 
+/** Show a slot this item's slot would tuck in full under it (a crown over full hair). Off by default: the slot is tucked. */
+export function toggleUntuck(itemId: string, slot: string) {
+	const m = store.project!.manifest,
+		it = itemById(itemId)!;
+	const whole = !!it.untucks?.includes(slot);
+	commit(
+		message(whole ? 'history.trimUnder' : 'history.showWholeUnder', { name: slotLabel(m, slot) }),
+		() => {
+			const next = whole
+				? it.untucks!.filter((target) => target !== slot)
+				: [...(it.untucks ?? []), slot];
+			if (next.length) it.untucks = next;
+			else delete it.untucks;
+		},
+		{ keepHand: it.slot }
+	);
+}
+
 const hideTargets = (m: Manifest, it: Item) =>
 	it.hides ?? m.slots.find((s) => s.id === it.slot)?.hides ?? [];
 

@@ -13289,6 +13289,15 @@ test('tile status shows on the tile and in its name, and Recolor opens the itemâ
 		.getByRole('group', { name: 'Hide other items while worn', exact: true })
 		.getByRole('switch', { name: 'Hair', exact: true });
 	await expect(hairChip).not.toBeChecked();
+	// Hair is trimmed under the helmet by default; showing all of it is an explicit, undoable choice.
+	const wholeHair = details
+		.getByRole('group', { name: 'Hide other items while worn', exact: true })
+		.getByRole('switch', { name: 'Show all of Hair under it', exact: true });
+	await expect(wholeHair).not.toBeChecked();
+	await wholeHair.click();
+	await expect(wholeHair).toBeChecked();
+	await wholeHair.click();
+	await expect(wholeHair).not.toBeChecked();
 	await hairChip.click();
 	// The chip itself shows the saved hide (the manifest is raw state, refreshed through doc.rev).
 	await expect(hairChip).toBeChecked();

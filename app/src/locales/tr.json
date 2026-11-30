@@ -706,7 +706,8 @@
 		"titleDrawBehindThePreviousLayer": "Önceki katmanın arkasında çizin",
 		"backward": "Arkaya alın",
 		"makeFor": "{move} için üretin",
-		"hideWhenWorn": "{name} giyildiğinde işaretli eşyalar gizlenir."
+		"hideWhenWorn": "{name} giyildiğinde işaretli eşyalar gizlenir.",
+		"showWholeUnder": "Altındaki {slot} tamamen gösterilsin"
 	},
 	"newCharacterButton": {
 		"newCharacter": "Yeni karakter",
@@ -1250,7 +1251,9 @@
 		"notRecorded": "Kaydedildi ancak bu değişiklik geri alınamaz: Karelerinin bazıları artık kayıtlı değil.",
 		"busy": "Son “Geri alın” veya “Yineleyin” işleminin bitmesini bekleyin. Hiç bitmezse sayfayı yenileyin.",
 		"notInHistory": "Bu adım artık geçmişte değil.",
-		"saveFailed": "Son değişiklikleriniz kaydedilemedi. Depolama hatasını giderin, ardından tekrar deneyin."
+		"saveFailed": "Son değişiklikleriniz kaydedilemedi. Depolama hatasını giderin, ardından tekrar deneyin.",
+		"showWholeUnder": "Altındaki {name} tamamen gösterilsin",
+		"trimUnder": "Altındaki {name} kırpılsın"
 	},
 	"export": {
 		"sheet": {

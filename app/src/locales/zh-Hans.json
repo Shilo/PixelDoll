@@ -683,7 +683,8 @@
 		"titleDrawBehindThePreviousLayer": "绘制在上一图层下方",
 		"backward": "后移",
 		"makeFor": "为{move}制作",
-		"hideWhenWorn": "穿戴{name}时，勾选的装备会被隐藏。"
+		"hideWhenWorn": "穿戴{name}时，勾选的装备会被隐藏。",
+		"showWholeUnder": "完整显示下方的{slot}"
 	},
 	"newCharacterButton": {
 		"newCharacter": "新建角色",
@@ -1214,7 +1215,9 @@
 		"notRecorded": "已保存，但无法撤销此更改：它的部分帧已不再保存。",
 		"busy": "请等待上一次撤销或重做完成。如果一直未完成，请重新加载页面。",
 		"notInHistory": "此步骤已不在历史记录中。",
-		"saveFailed": "无法保存你最近的更改。请先解决存储错误，然后重试。"
+		"saveFailed": "无法保存你最近的更改。请先解决存储错误，然后重试。",
+		"showWholeUnder": "完整显示下方的{name}",
+		"trimUnder": "裁剪下方的{name}"
 	},
 	"export": {
 		"sheet": {

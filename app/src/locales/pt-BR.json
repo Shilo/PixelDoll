@@ -706,7 +706,8 @@
 		"titleDrawBehindThePreviousLayer": "Desenhar atrás da camada anterior",
 		"backward": "Para trás",
 		"makeFor": "Criar para {move}",
-		"hideWhenWorn": "Os itens marcados ficam ocultos enquanto {name} estiver equipado."
+		"hideWhenWorn": "Os itens marcados ficam ocultos enquanto {name} estiver equipado.",
+		"showWholeUnder": "Mostrar {slot} inteiro embaixo"
 	},
 	"newCharacterButton": {
 		"newCharacter": "Novo personagem",
@@ -1252,7 +1253,9 @@
 		"notRecorded": "Salvo, mas esta alteração não pode ser desfeita: alguns dos quadros dela não estão mais salvos.",
 		"busy": "Aguarde o último Desfazer ou Refazer terminar. Se nunca terminar, recarregue a página.",
 		"notInHistory": "Esta etapa não está mais no histórico.",
-		"saveFailed": "Não foi possível salvar suas últimas alterações. Resolva o erro de armazenamento e tente novamente."
+		"saveFailed": "Não foi possível salvar suas últimas alterações. Resolva o erro de armazenamento e tente novamente.",
+		"showWholeUnder": "Mostrar {name} inteiro embaixo",
+		"trimUnder": "Recortar {name} embaixo"
 	},
 	"export": {
 		"sheet": {

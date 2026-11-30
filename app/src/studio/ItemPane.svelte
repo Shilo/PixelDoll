@@ -97,6 +97,7 @@
 		wear,
 		toast,
 		toggleHide,
+		toggleUntuck,
 		toggleTwoHanded,
 		otherHandOf,
 		itemHiders,
@@ -1867,6 +1868,18 @@
 												role="switch"
 												checked={hides.includes(slot)}
 												onchange={() => toggleHide(it.id, slot)}
+											/>
+										</label>
+									{/each}
+									{#each tucks as slot (slot)}
+										<label class="switch-row bu-check">
+											<span>{t('itemPane.showWholeUnder', { slot: slotName(slot) })}</span>
+											<input
+												class="bu-switch"
+												type="checkbox"
+												role="switch"
+												checked={!!it.untucks?.includes(slot)}
+												onchange={() => toggleUntuck(it.id, slot)}
 											/>
 										</label>
 									{/each}

@@ -127,6 +127,8 @@ export interface Item {
 	status: 'draft' | 'accepted' | 'stale';
 	mirror: 'flip' | 'generate';
 	hides?: string[];
+	/** Slots its slot's `clips` would tuck that this item shows whole instead (a crown over full hair). Off by default. */
+	untucks?: string[];
 	variantOf?: string; // B14 export only: baked "<item>~<under>" copy of item `variantOf` tucked under item `under` (slot.clips)
 	under?: string;
 	/** Export-only body variant requiring every listed equipped item. Canonical owner stays `variantOf`. */
