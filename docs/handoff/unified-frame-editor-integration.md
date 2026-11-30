@@ -1,8 +1,8 @@
-# Implement the unified image editor in PixelDoll
+# Integrate the existing image editor into PixelDoll Studio
 
 ## Assignment for the receiving session
 
-Implement the actual unified image editor in PixelDoll Studio. One workspace covers **pixel editing, frame and timeline editing, layer editing and movement, and skeleton joint editing**. It opens real user-owned artwork from characters, items, Moves, States and supported future assets, then saves the changes back to the correct PixelDoll record. “Frame Editor” is the name of the existing board card for this work.
+Embed the existing `pixeldoll-image-editor` package, starting from the tested `dbab40c` tarball below. Use its canvas, tools, layers, timeline, and history as the Studio editing surface for **pixels, frames, layers and layer movement, and skeleton joints**. Adapt the controls through the package's host APIs. PixelDoll supplies the selected artwork, the Joints interaction, and direct Save back to the correct character, item, Move, State, or other supported asset. “Frame Editor” is the name of the existing board card for this work.
 
 Use **GPT-6.2 Sol, medium reasoning effort** for every subagent. Use as many subagents as needed. Give implementation agents distinct file ownership and dedicated worktrees where needed. The coordinator owns the integration. Read each checkout's repository instructions before editing. Track the work on the existing Frame Editor card.
 
