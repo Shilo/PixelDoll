@@ -1579,7 +1579,7 @@
 			"stateMovesLeftOut": "As animações de “{state}” ficaram de fora: esse estado usa outro tamanho de personagem ou outra vista de câmera. Importe-o como um personagem separado.",
 			"paperDollPoses": "Só a pose base foi importada. As outras poses do boneco de papel ficaram de fora.",
 			"paperDollVariant": "“{item}” ficou de fora: não há imagens dele nesta exportação.",
-			"paperDollLayers": "“{item}” ficou de fora: as camadas não correspondem aos quadros do personagem.",
+			"paperDollLayers": "Alguns quadros de “{item}” ficaram de fora: as camadas não correspondem aos quadros do personagem.",
 			"tooManyMoves": "Só as primeiras {kept} animações foram importadas; outras {left} ficaram de fora. Um personagem comporta até 99 animações além da pose em pé.",
 			"obliqueView": "O PixelLab desenhou este personagem em vista oblíqua. A imagem é mantida como está; novos itens e animações usam a câmera de cima alta, então confira se eles se encaixam."
 		},

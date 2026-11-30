@@ -27,7 +27,8 @@ import {
 	paperDollItems,
 	paperDollRoot,
 	readPaperDoll,
-	type PaperDollVariant
+	wornVariants,
+	type PaperDollArchive
 } from './paperdoll-import.ts';
 import { pruneHistory } from './workspace.ts';
 import * as db from './db.ts';
@@ -246,7 +247,7 @@ export async function readCharacterZip(
 	} else if (layered !== undefined) {
 		checkArchivePixels(files.values());
 		const archive = readPaperDoll(files, layered);
-		result = await pixelLab(archive.files, undefined, undefined, [], archive.variants);
+		result = await pixelLab(archive.files, undefined, undefined, [], archive);
 		result.warnings.push(...archive.warnings);
 		result.warningKeys?.push(...archive.warningKeys);
 	} else
@@ -448,7 +449,7 @@ async function pixelLab(
 	stateId?: string,
 	animationStateIds?: readonly string[] | 'all',
 	poseStateIds: PoseSelection = [],
-	paperDoll: readonly PaperDollVariant[] = []
+	paperDoll?: PaperDollArchive
 ): Promise<ImportedCharacter> {
 	const metadata = json(files, 'metadata.json');
 	if (!object(metadata))
@@ -997,12 +998,21 @@ async function pixelLab(
 			importedPaths = new Map<string, Sha256>(),
 			cells: NonNullable<Manifest['items'][number]['layers'][number]['cells']> = {};
 		let semi = 0;
+		// Where each source landed. A paper-doll move frame states where the standing view sits on its canvas, so it lands
+		// relative to that view instead of centered by size, which can differ by a pixel.
+		const placedAt = new Map<string, readonly [number, number]>();
+		const movedAt = (path: string) => {
+			const offset = paperDoll?.canvas.get(path);
+			const standing = offset && placedAt.get(`rotations/${offset.dir}.png`);
+			return standing && ([standing[0] - offset.dx, standing[1] - offset.dy] as const);
+		};
 		/** Null for an empty animation frame, which leaves its direction out; an empty standing view stops the import. */
 		const put = async (path: string, animation = false) => {
 			const cached = importedPaths.get(path);
 			if (cached) return cached;
 			const im = await decode(path),
-				n = normalize(im, frame, frame, ALPHA_THRESHOLD, centered ? frame : char);
+				n = normalize(im, frame, frame, ALPHA_THRESHOLD, centered ? frame : char, 0, movedAt(path));
+			placedAt.set(path, n.offset);
 			decoded.delete(path); // importedPaths keeps the result; the source need not stay in memory
 			if (n.cutPx)
 				throw new LocalizedError(
@@ -1111,32 +1121,37 @@ async function pixelLab(
 				for (let i = 0; i < a.cells; i++)
 					hashes[`${a.id}/${d}/${i}`] = cells[a.id][d]?.[i] ?? empty;
 		rig.baseHash = await baseHashOf(rig, hashes);
-		// A layer is placed exactly like the base frame it was drawn on; one whose canvas differs cannot line up.
+		// A layer is placed exactly like the base frame it was drawn on; a frame whose layer canvas differs cannot line up and
+		// is left out of that item alone.
 		const placedLayers = new Map<string, Sha256 | null>();
-		const variants = paperDoll.filter((variant) => {
-			const fits = [...variant.layers].every(([base, layer]) => {
-				if (!sourceCells.has(base)) return true;
-				const a = pngSize(required(files, base)),
-					b = pngSize(required(files, layer));
-				return !!a && !!b && a.w === b.w && a.h === b.h;
-			});
-			if (!fits) {
+		const variants = (paperDoll?.variants ?? []).flatMap((variant) => {
+			const drawn = [...variant.layers].filter(([base]) => sourceCells.has(base));
+			const layers = new Map(
+				drawn.filter(([base, layer]) => {
+					const a = pngSize(required(files, base)),
+						b = pngSize(required(files, layer));
+					return !!a && !!b && a.w === b.w && a.h === b.h;
+				})
+			);
+			if (layers.size < drawn.length) {
 				warnings.push(
-					`“${variant.name}” was left out: its layers do not match the character's frames.`
+					`Some frames of “${variant.name}” were left out: their layers do not match the character's frames.`
 				);
 				warningKeys.push(message('import.warning.paperDollLayers', { item: variant.name }));
 			}
-			return fits;
+			return layers.size ? [{ ...variant, layers }] : [];
 		});
 		for (const variant of variants)
 			for (const [base, layer] of variant.layers) {
-				if (!sourceCells.has(base) || placedLayers.has(layer)) continue;
+				if (placedLayers.has(layer)) continue;
 				const n = normalize(
 					await image(required(files, layer)),
 					frame,
 					frame,
 					ALPHA_THRESHOLD,
-					centered ? frame : char
+					centered ? frame : char,
+					0,
+					placedAt.get(base)
 				);
 				if (n.cutPx)
 					throw new LocalizedError(
@@ -1149,7 +1164,10 @@ async function pixelLab(
 				if (h) images.set(h, n.img);
 				placedLayers.set(layer, h);
 			}
-		const equipment = paperDollItems(variants, sourceCells, placedLayers, rig.baseHash);
+		const worn =
+			paperDoll &&
+			(await wornVariants(paperDoll, variants, (path) => image(required(files, path))));
+		const equipment = paperDollItems(variants, sourceCells, placedLayers, rig.baseHash, worn);
 		const manifest: Manifest = {
 			format: CURRENT_FORMAT,
 			app: 'PixelDoll 0.1.0',

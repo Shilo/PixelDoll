@@ -19,6 +19,12 @@ export interface PaperDollArchive {
 	/** The base in PixelLab's character ZIP layout plus every layer PNG at its original path. */
 	files: Map<string, Uint8Array>;
 	variants: PaperDollVariant[];
+	/** Rebuilt move frame path → where the standing view's top-left sits on that move's canvas (paperdoll.json `canvas`). */
+	canvas: Map<string, { dir: DirectionName; dx: number; dy: number }>;
+	/** The worn look's standing sheet (`with the outfit/<name>-Rotations-…png`): one `size` cell per direction, in order. */
+	outfitSheet?: string;
+	size: { width: number; height: number };
+	views: DirectionName[];
 	warnings: string[];
 	warningKeys: Message[];
 }
@@ -97,7 +103,7 @@ export function readPaperDoll(files: Map<string, Uint8Array>, root: string): Pap
 		out.set(`rotations/${dir}.png`, bytes);
 	}
 	// animations/<n>_<action>/<dir>/<base | slot__folder>/<frame>.png; <n> counts paperdoll.json's animations from 1.
-	const actions = (animations ?? []) as { action: string }[];
+	const actions = (animations ?? []) as { action: string; canvas?: unknown }[];
 	const moveNames = new Map<string, string>(),
 		used = new Set<string>();
 	const frames: { folder: string; dir: string; layer: string; frame: string; path: string }[] = [];
@@ -118,8 +124,32 @@ export function readPaperDoll(files: Map<string, Uint8Array>, root: string): Pap
 	}
 	const framePath = (folder: string, dir: string, frame: string) =>
 		`animations/${moveNames.get(folder)}/${dir}/frame_${frame.padStart(3, '0')}.png`;
-	for (const { folder, dir, layer, frame, path } of frames)
-		if (layer === 'base') out.set(framePath(folder, dir, frame), files.get(path)!);
+	const canvas: PaperDollArchive['canvas'] = new Map();
+	for (const { folder, dir, layer, frame, path } of frames) {
+		if (layer !== 'base') continue;
+		out.set(framePath(folder, dir, frame), files.get(path)!);
+		const offset = (actions[parseInt(folder) - 1]?.canvas as Record<string, unknown> | undefined)?.[
+			dir
+		];
+		if (
+			object(offset) &&
+			Number.isInteger(offset.dx) &&
+			Number.isInteger(offset.dy) &&
+			DIRECTIONS.includes(dir as DirectionName)
+		)
+			canvas.set(framePath(folder, dir, frame), {
+				dir: dir as DirectionName,
+				dx: offset.dx as number,
+				dy: offset.dy as number
+			});
+	}
+	for (const [index, { action }] of actions.entries())
+		if (!frames.some((f) => f.layer === 'base' && parseInt(f.folder) === index + 1)) {
+			warnings.push(
+				`“${action}” was left out: its animation frames could not be read. Export it again with individual numbered frames.`
+			);
+			warningKeys.push(message('import.warning.skippedMove', { move: action }));
+		}
 	const variants: PaperDollVariant[] = [];
 	for (const slot of (slots ?? []) as {
 		name: string;
@@ -136,7 +166,8 @@ export function readPaperDoll(files: Map<string, Uint8Array>, root: string): Pap
 				const path = `${root}layers/${folder}/${pose}/${dir}.png`;
 				if (files.has(path)) layers.set(`rotations/${dir}.png`, path);
 			}
-			const own = `${slot.name}__${folder.split('/').pop()}`;
+			// A move's layer folder is the variant folder with its slot separator written as `__`.
+			const own = folder.replace('/', '__');
 			for (const { folder: move, dir, layer, frame, path } of frames)
 				if (layer === own) layers.set(framePath(move, dir, frame), path);
 			if (!layers.size) {
@@ -154,6 +185,9 @@ export function readPaperDoll(files: Map<string, Uint8Array>, root: string): Pap
 		)
 		.find(Boolean)?.[1];
 	const name = sheet?.replace(/_/g, ' ').trim() || 'Imported character';
+	const outfitSheet = [...files.keys()].find((path) =>
+		/(?:^|\/)with the outfit\/.+-Rotations-[A-Z-]+\.png$/.test(path)
+	);
 	const side = views.every((dir) => dir === 'east' || dir === 'west');
 	out.set(
 		'metadata.json',
@@ -167,7 +201,56 @@ export function readPaperDoll(files: Map<string, Uint8Array>, root: string): Pap
 			})
 		)
 	);
-	return { files: out, variants, warnings, warningKeys };
+	if (outfitSheet) out.set(outfitSheet, files.get(outfitSheet)!);
+	return {
+		files: out,
+		variants,
+		canvas,
+		...(outfitSheet && { outfitSheet }),
+		size: { width: size.width as number, height: size.height as number },
+		views,
+		warnings,
+		warningKeys
+	};
+}
+
+/** The variants the download shows worn, or undefined when it has no usable worn sheet. paperdoll.json does not say which
+ *  variant is worn; the with-the-outfit standing sheet shows it. Per slot, the variant whose standing layers best match the
+ *  sheet's pixels is worn, and none when no variant mostly matches (an empty slot, or a dress worn instead of a top). A hair
+ *  variant made for under a headwear matches where the full hair is partly hidden, so it wins with that headwear. */
+export async function wornVariants(
+	archive: PaperDollArchive,
+	variants: readonly PaperDollVariant[],
+	decode: (path: string) => Promise<{ w: number; h: number; data: Uint8ClampedArray }>
+): Promise<Set<PaperDollVariant> | undefined> {
+	const { outfitSheet, size, views } = archive;
+	if (!outfitSheet) return undefined;
+	const sheet = await decode(outfitSheet);
+	if (sheet.w !== size.width * views.length || sheet.h !== size.height) return undefined;
+	const best = new Map<string, { variant: PaperDollVariant; score: number }>();
+	for (const variant of variants) {
+		let opaque = 0,
+			matching = 0;
+		for (const [index, dir] of views.entries()) {
+			const path = variant.layers.get(`rotations/${dir}.png`);
+			if (!path) continue;
+			const layer = await decode(path);
+			if (layer.w !== size.width || layer.h !== size.height) continue;
+			for (let y = 0; y < layer.h; y++)
+				for (let x = 0; x < layer.w; x++) {
+					const at = (y * layer.w + x) * 4;
+					if (!layer.data[at + 3]) continue;
+					opaque++;
+					const on = (y * sheet.w + index * size.width + x) * 4;
+					if ([0, 1, 2, 3].every((k) => layer.data[at + k] === sheet.data[on + k])) matching++;
+				}
+		}
+		const score = opaque ? matching / opaque : 0;
+		const current = best.get(variant.slot);
+		if (score >= 0.5 && (!current || score > current.score))
+			best.set(variant.slot, { variant, score });
+	}
+	return new Set([...best.values()].map(({ variant }) => variant));
 }
 
 /** PixelLab slot → PixelDoll slot behavior. A kind with no built-in equivalent, or one whose built-in an earlier PixelLab slot
@@ -189,7 +272,7 @@ const SLOT_MAP: Record<string, SlotProfile> = {
 	legwear: 'legs',
 	barding: 'torso_outer',
 	saddle: 'back',
-	tack: 'neck'
+	tack: 'head' // a bridle and reins
 };
 
 /** One accepted item per variant, drawn in PixelLab's order: each layer's z keeps its PixelDoll slot's depth unless that
@@ -198,7 +281,9 @@ export function paperDollItems(
 	variants: readonly PaperDollVariant[],
 	cells: Map<string, { move: string; dir: DirectionName; index: number; length: number }>,
 	placed: Map<string, Sha256 | null>,
-	baseHash: Sha256
+	baseHash: Sha256,
+	/** The variants the download shows worn (wornVariants); undefined falls back to the most-drawn variant per slot. */
+	worn?: ReadonlySet<PaperDollVariant>
 ): { slots: Slot[]; items: Item[]; outfit: Record<string, string> } {
 	const slots: Slot[] = [],
 		items: Item[] = [],
@@ -257,9 +342,11 @@ export function paperDollItems(
 			coverage,
 			provenance: []
 		});
+		if (worn?.has(variant)) outfit[id] = itemId;
 	}
-	// The download does not say which variant is worn, but PixelLab draws only worn items on moves: wear the variant drawn
-	// on the most frames, the first listed on a tie.
+	if (worn) return { slots, items, outfit };
+	// Without a worn sheet, PixelLab draws only worn items on moves: wear the variant drawn on the most frames, the first
+	// listed on a tie.
 	for (const item of items) {
 		const worn = items.find((other) => other.id === outfit[item.slot]);
 		if (!worn || item.coverage!.length > worn.coverage!.length) outfit[item.slot] = item.id;

@@ -1524,7 +1524,7 @@
 			"stateMovesLeftOut": "Animasi dari “{state}” tidak disertakan: varian itu memakai ukuran karakter atau sudut kamera yang berbeda. Impor sebagai karakter terpisah.",
 			"paperDollPoses": "Hanya pose dasar yang diimpor. Pose boneka kertas lainnya tidak disertakan.",
 			"paperDollVariant": "“{item}” tidak disertakan: tidak ada gambarnya dalam ekspor ini.",
-			"paperDollLayers": "“{item}” tidak disertakan: lapisannya tidak cocok dengan frame karakter.",
+			"paperDollLayers": "Beberapa frame “{item}” tidak disertakan: lapisannya tidak cocok dengan frame karakter.",
 			"tooManyMoves": "Hanya {kept} animasi pertama yang diimpor; {left} lainnya tidak disertakan. Karakter dapat memiliki hingga 99 animasi selain pose berdiri.",
 			"obliqueView": "PixelLab menggambar karakter ini dalam tampilan oblik. Gambarnya tetap seperti aslinya; item dan animasi baru memakai kamera atas tinggi, jadi periksa kecocokannya."
 		},

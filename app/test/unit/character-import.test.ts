@@ -1883,3 +1883,84 @@ test('an oblique PixelLab character imports as high top-down with a note', async
 	expect(imported.project.manifest.rig.view).toBe('high top-down');
 	expect(imported.warningKeys).toContainEqual({ key: 'import.warning.obliqueView' });
 });
+
+test('a paper-doll download wears what its outfit sheet shows and places moves by their canvas offset', async () => {
+	const png = async (name: string, im: Img) => ({ name, data: await encodePngBytes(im) });
+	const shift = (im: Img, w: number, h: number, dx: number, dy: number) => {
+		const out = makeImg(w, h);
+		for (let y = 0; y < im.h; y++)
+			for (let x = 0; x < im.w; x++)
+				if (x + dx >= 0 && y + dy >= 0 && x + dx < w && y + dy < h)
+					out.data.set(
+						im.data.subarray((y * im.w + x) * 4, (y * im.w + x) * 4 + 4),
+						((y + dy) * w + x + dx) * 4
+					);
+		return out;
+	};
+	const over = (...layers: Img[]) => {
+		const out = makeImg(layers[0].w, layers[0].h);
+		for (const im of layers)
+			for (let i = 0; i < im.data.length; i += 4)
+				if (im.data[i + 3]) out.data.set(im.data.subarray(i, i + 4), i);
+		return out;
+	};
+	const base = sprite(100, 18),
+		red = sprite(200, 18),
+		blue = sprite(30, 18);
+	const layout = {
+		size: { width: 48, height: 48 },
+		directions: ['east'],
+		slots: [
+			{
+				name: 'top',
+				variants: [
+					{ description: 'Red', folder: 'top/1_Red' },
+					{ description: 'Blue', folder: 'top/2_Blue' }
+				]
+			},
+			{ name: 'head', variants: [{ description: 'Cap', folder: 'head/3_Cap' }] }
+		],
+		poses: [{ name: 'Base', description: null, folder: 'base' }],
+		animations: [
+			// An odd size difference: centering would put the body a pixel off the canvas offset PixelLab states.
+			{
+				action: 'walk',
+				canvas: { east: { width: 51, height: 51, dx: 1, dy: 2 } },
+				directions: ['east']
+			},
+			{ action: 'jump', canvas: {}, directions: ['east'] }
+		]
+	};
+	const bytes = await zip([
+		{ name: 'layers/paperdoll.json', data: enc.encode(JSON.stringify(layout)) },
+		// Worn: Blue in the top slot and nothing on the head, though Red is listed first and drawn on the walk.
+		await png('with the outfit/Hero-Rotations-E.png', over(base, blue)),
+		await png('layers/poses/base/east.png', base),
+		await png('layers/layers/top/1_Red/base/east.png', red),
+		await png('layers/layers/top/2_Blue/base/east.png', blue),
+		await png('layers/layers/head/3_Cap/base/east.png', sprite(60, 18)),
+		await png('layers/animations/1_walk/east/base/00.png', shift(base, 51, 51, 1, 2)),
+		await png('layers/animations/1_walk/east/base/01.png', shift(base, 51, 51, 1, 2)),
+		await png('layers/animations/1_walk/east/top__1_Red/00.png', shift(red, 51, 51, 1, 2)),
+		await png('layers/animations/1_walk/east/top__1_Red/01.png', makeImg(40, 40)) // wrong canvas
+	]);
+	const imported = await readCharacterZip(bytes, undefined, 'all');
+	const { manifest: m } = imported.project;
+	expect(m.presets[0].items).toEqual({ body: 'base', torso_inner: 'torso_inner-blue' });
+	const standing = cellImg(imported.project, m.items[0].layers[0], 'default', 'east', 0);
+	expectPixels(cellImg(imported.project, m.items[0].layers[0], 'walk', 'east', 0), standing);
+	// Only the mismatched walk frame of Red is left out; its standing view and first walk frame stay.
+	expect(m.items.find((item) => item.name === 'Red')!.coverage).toEqual([
+		'default/east/0',
+		'walk/east/0'
+	]);
+	expect(imported.warningKeys).toContainEqual({
+		key: 'import.warning.paperDollLayers',
+		vars: { item: 'Red' }
+	});
+	expect(imported.warningKeys).toContainEqual({
+		key: 'import.warning.skippedMove',
+		vars: { move: 'jump' }
+	});
+	expect(validate(imported.project)).toEqual([]);
+});
