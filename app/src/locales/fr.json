@@ -1576,7 +1576,8 @@
 			"paperDollVariant": "« {item} » a été laissé de côté : cet export ne contient aucune image pour lui.",
 			"paperDollLayers": "Certaines images de « {item} » ont été laissées de côté : leurs calques ne correspondent pas aux images du personnage.",
 			"tooManyMoves": "Seules les {kept} premières animations ont été importées ; {left} autres ont été laissées de côté. Un personnage peut avoir jusqu’à 99 animations en plus de la pose debout.",
-			"obliqueView": "PixelLab a dessiné ce personnage en vue oblique. Ses images restent telles quelles ; les nouveaux objets et animations utilisent la caméra en vue de dessus haute, vérifiez donc leur alignement."
+			"obliqueView": "PixelLab a dessiné ce personnage en vue oblique. Ses images restent telles quelles ; les nouveaux objets et animations utilisent la caméra en vue de dessus haute, vérifiez donc leur alignement.",
+			"skippedOversized": "« {move} » vers {direction} a été laissée de côté : ses images dépassent la plus grande image prise en charge par PixelDoll (256 px)."
 		},
 		"error": {
 			"detail": "{detail}",

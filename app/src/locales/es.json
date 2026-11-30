@@ -1576,7 +1576,8 @@
 			"paperDollVariant": "Se omitió «{item}»: no tiene imágenes en esta exportación.",
 			"paperDollLayers": "Se omitieron algunos fotogramas de «{item}»: sus capas no coinciden con los fotogramas del personaje.",
 			"tooManyMoves": "Solo se importaron las primeras {kept} animaciones; se omitieron {left} más. Un personaje admite hasta 99 animaciones además de la pose de pie.",
-			"obliqueView": "PixelLab dibujó este personaje en vista oblicua. Su imagen se conserva tal cual; los objetos y animaciones nuevos usan la cámara cenital alta, así que revisa cómo encajan."
+			"obliqueView": "PixelLab dibujó este personaje en vista oblicua. Su imagen se conserva tal cual; los objetos y animaciones nuevos usan la cámara cenital alta, así que revisa cómo encajan.",
+			"skippedOversized": "Se omitió «{move}» en la dirección {direction}: su imagen supera el fotograma más grande que admite PixelDoll (256 px)."
 		},
 		"error": {
 			"detail": "{detail}",

@@ -1581,7 +1581,8 @@
 			"paperDollVariant": "“{item}” ficou de fora: não há imagens dele nesta exportação.",
 			"paperDollLayers": "Alguns quadros de “{item}” ficaram de fora: as camadas não correspondem aos quadros do personagem.",
 			"tooManyMoves": "Só as primeiras {kept} animações foram importadas; outras {left} ficaram de fora. Um personagem comporta até 99 animações além da pose em pé.",
-			"obliqueView": "O PixelLab desenhou este personagem em vista oblíqua. A imagem é mantida como está; novos itens e animações usam a câmera de cima alta, então confira se eles se encaixam."
+			"obliqueView": "O PixelLab desenhou este personagem em vista oblíqua. A imagem é mantida como está; novos itens e animações usam a câmera de cima alta, então confira se eles se encaixam.",
+			"skippedOversized": "“{move}” na direção {direction} ficou de fora: a imagem passa do maior quadro que o PixelDoll suporta (256 px)."
 		},
 		"error": {
 			"detail": "{detail}",

@@ -1964,3 +1964,33 @@ test('a paper-doll download wears what its outfit sheet shows and places moves b
 	});
 	expect(validate(imported.project)).toEqual([]);
 });
+
+test('a move frame reaching past the 256 px cell leaves only that direction out', async () => {
+	const big = (w: number) => {
+		const im = makeImg(w, w);
+		for (let y = w / 2 - 40; y < w / 2 + 40; y++)
+			for (let x = w / 2 - 10; x < w / 2 + 10; x++)
+				im.data.set([120, 80, 60, 255], (y * w + x) * 4);
+		return im;
+	};
+	const reaching = big(300);
+	reaching.data.set([255, 0, 0, 255], 0); // a pixel in the corner of a 300 px canvas
+	const imported = await readCharacterZip(
+		await zip([
+			{
+				name: 'metadata.json',
+				data: enc.encode(JSON.stringify({ name: 'Giant', size: { width: 256, height: 256 } }))
+			},
+			{ name: 'rotations/south.png', data: await encodePngBytes(big(256)) },
+			{ name: 'rotations/east.png', data: await encodePngBytes(big(256)) },
+			{ name: 'animations/walk/south/frame_000.png', data: await encodePngBytes(big(256)) },
+			{ name: 'animations/walk/east/frame_000.png', data: await encodePngBytes(reaching) }
+		])
+	);
+	const walk = imported.project.manifest.items[0].layers[0].cells!.walk;
+	expect(Object.keys(walk)).toEqual(['south']);
+	expect(imported.warningKeys).toContainEqual({
+		key: 'import.warning.skippedOversized',
+		vars: { move: 'walk', direction: 'east' }
+	});
+});

@@ -1576,7 +1576,8 @@
 			"paperDollVariant": "„{item}“ wurde weggelassen: Dieser Export enthält keine Grafik dafür.",
 			"paperDollLayers": "Einige Frames von „{item}“ wurden weggelassen: Ihre Ebenen passen nicht zu den Frames der Figur.",
 			"tooManyMoves": "Nur die ersten {kept} Animationen wurden importiert; {left} weitere wurden weggelassen. Eine Figur kann neben dem Stand bis zu 99 Animationen haben.",
-			"obliqueView": "PixelLab hat diese Figur in schräger Ansicht gezeichnet. Ihre Grafik bleibt unverändert; neue Gegenstände und Animationen nutzen die hohe Draufsicht, prüfe also, wie sie passen."
+			"obliqueView": "PixelLab hat diese Figur in schräger Ansicht gezeichnet. Ihre Grafik bleibt unverändert; neue Gegenstände und Animationen nutzen die hohe Draufsicht, prüfe also, wie sie passen.",
+			"skippedOversized": "„{move}“ in Blickrichtung {direction} wurde weggelassen: Die Grafik reicht über den größten Frame hinaus, den PixelDoll unterstützt (256 px)."
 		},
 		"error": {
 			"detail": "{detail}",

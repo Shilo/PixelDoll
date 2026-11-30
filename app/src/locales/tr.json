@@ -1576,7 +1576,8 @@
 			"paperDollVariant": "“{item}” dışarıda bırakıldı: bu dışa aktarımda görseli yok.",
 			"paperDollLayers": "“{item}” eşyasının bazı kareleri dışarıda bırakıldı: katmanları karakterin karelerine uymuyor.",
 			"tooManyMoves": "Yalnızca ilk {kept} animasyon içe aktarıldı; {left} animasyon daha dışarıda bırakıldı. Bir karakter, duruş dışında en fazla 99 animasyon içerebilir.",
-			"obliqueView": "PixelLab bu karakteri eğik görünümde çizdi. Görseli olduğu gibi korunur; yeni eşyalar ve animasyonlar yüksek yukarıdan bakış kamerasını kullanır, uyumlarını kontrol edin."
+			"obliqueView": "PixelLab bu karakteri eğik görünümde çizdi. Görseli olduğu gibi korunur; yeni eşyalar ve animasyonlar yüksek yukarıdan bakış kamerasını kullanır, uyumlarını kontrol edin.",
+			"skippedOversized": "“{move}” animasyonunun {direction} yönü dışarıda bırakıldı: görseli PixelDoll’un desteklediği en büyük kareyi (256 px) aşıyor."
 		},
 		"error": {
 			"detail": "{detail}",

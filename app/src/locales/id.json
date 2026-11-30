@@ -1526,7 +1526,8 @@
 			"paperDollVariant": "“{item}” tidak disertakan: tidak ada gambarnya dalam ekspor ini.",
 			"paperDollLayers": "Beberapa frame “{item}” tidak disertakan: lapisannya tidak cocok dengan frame karakter.",
 			"tooManyMoves": "Hanya {kept} animasi pertama yang diimpor; {left} lainnya tidak disertakan. Karakter dapat memiliki hingga 99 animasi selain pose berdiri.",
-			"obliqueView": "PixelLab menggambar karakter ini dalam tampilan oblik. Gambarnya tetap seperti aslinya; item dan animasi baru memakai kamera atas tinggi, jadi periksa kecocokannya."
+			"obliqueView": "PixelLab menggambar karakter ini dalam tampilan oblik. Gambarnya tetap seperti aslinya; item dan animasi baru memakai kamera atas tinggi, jadi periksa kecocokannya.",
+			"skippedOversized": "“{move}” yang menghadap {direction} tidak disertakan: gambarnya melewati frame terbesar yang didukung PixelDoll (256 px)."
 		},
 		"error": {
 			"detail": "{detail}",

@@ -470,21 +470,27 @@ async function pixelLab(
 		warningKeys: Message[] = [];
 	// A bad animation or direction is left out with a warning instead of failing the whole character. Standing art, archive
 	// bounds, decoding and clipping stay hard. Each warning is listed once.
-	const leaveOut = (move: string, direction?: string, standing = false) => {
+	const leaveOut = (move: string, direction?: string, standing = false, oversized = false) => {
 		const text = !direction
 			? `“${move}” was left out: its animation frames could not be read. Export it again with individual numbered frames.`
 			: standing
 				? `“${move}” facing ${direction} was left out: the character has no standing view facing that way.`
-				: `“${move}” facing ${direction} was left out: its frames are empty, missing or out of order.`;
+				: oversized
+					? `“${move}” facing ${direction} was left out: its art reaches past the largest frame PixelDoll supports (256 px).`
+					: `“${move}” facing ${direction} was left out: its frames are empty, missing or out of order.`;
 		if (warnings.includes(text)) return;
 		warnings.push(text);
 		warningKeys.push(
 			!direction
 				? message('import.warning.skippedMove', { move })
-				: message(standing ? 'import.warning.skippedStanding' : 'import.warning.skippedDirection', {
-						move,
-						direction
-					})
+				: message(
+						standing
+							? 'import.warning.skippedStanding'
+							: oversized
+								? 'import.warning.skippedOversized'
+								: 'import.warning.skippedDirection',
+						{ move, direction }
+					)
 		);
 	};
 	const frameSize = (path: string) => {
@@ -1006,7 +1012,11 @@ async function pixelLab(
 			const standing = offset && placedAt.get(`rotations/${offset.dir}.png`);
 			return standing && ([standing[0] - offset.dx, standing[1] - offset.dy] as const);
 		};
-		/** Null for an empty animation frame, which leaves its direction out; an empty standing view stops the import. */
+		// A move frame whose art reaches past the cell (PixelLab grows move canvases past its 256 px characters) leaves that
+		// direction out; PixelLab's own tools stop at 256 px, so a larger cell could not be dressed or animated.
+		const oversized = new Set<string>();
+		/** Null for an empty or oversized animation frame, which leaves its direction out; such a standing view stops the
+		 *  import. */
 		const put = async (path: string, animation = false) => {
 			const cached = importedPaths.get(path);
 			if (cached) return cached;
@@ -1014,6 +1024,10 @@ async function pixelLab(
 				n = normalize(im, frame, frame, ALPHA_THRESHOLD, centered ? frame : char, 0, movedAt(path));
 			placedAt.set(path, n.offset);
 			decoded.delete(path); // importedPaths keeps the result; the source need not stay in memory
+			if (n.cutPx && animation) {
+				oversized.add(path);
+				return null;
+			}
 			if (n.cutPx)
 				throw new LocalizedError(
 					`${path} would lose ${n.cutPx} visible pixels in a ${frame} px cell. Import a smaller character; artwork is never rescaled.`,
@@ -1069,7 +1083,13 @@ async function pixelLab(
 					cells[id][dir] = row;
 					for (const [index, { path }] of frames.entries())
 						sourceCells.set(path, { move: id, dir, index, length: frames.length });
-				} else leaveOut(move.name, dir);
+				} else
+					leaveOut(
+						move.name,
+						dir,
+						false,
+						frames.some(({ path }) => oversized.has(path))
+					);
 			}
 			if (!Object.keys(cells[id]).length) {
 				delete cells[id];
@@ -1153,12 +1173,16 @@ async function pixelLab(
 					0,
 					placedAt.get(base)
 				);
-				if (n.cutPx)
-					throw new LocalizedError(
-						`${layer} would lose ${n.cutPx} visible pixels in a ${frame} px cell. Import a smaller character; artwork is never rescaled.`,
-						'import.error.cutPixels',
-						{ path: layer, cut: n.cutPx, frame }
-					);
+				if (n.cutPx) {
+					// Art past the cell cannot be kept: that frame of the item is left out, like a mismatched layer.
+					variant.layers.delete(base);
+					const text = `Some frames of “${variant.name}” were left out: their layers do not match the character's frames.`;
+					if (!warnings.includes(text)) {
+						warnings.push(text);
+						warningKeys.push(message('import.warning.paperDollLayers', { item: variant.name }));
+					}
+					continue;
+				}
 				semi += n.semiAlpha;
 				const h = hasPixels(n.img) ? await cellHash(n.img) : null;
 				if (h) images.set(h, n.img);
