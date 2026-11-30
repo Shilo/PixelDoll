@@ -55,8 +55,9 @@ The checked standing writer and editable ZIP v2 support are implemented separate
 accepted standing heads with exact artwork and measurement bindings, validates them on read, and
 assigns the new local project ID on import. The internal mixed writer publishes equipment pixels,
 the standing correction, and the owned equipment checkpoint in one transaction. Studio wiring
-still needs device recovery for pending joint edits. Before enabling joint Save, fitting and future
-requests must read and stamp the effective calibration, and Library backup must preserve it.
+still needs device recovery for pending joint edits. Library backup validates standing heads and
+rebinds valid revisions on conflict copies. Before enabling joint Save, fitting and future requests
+must read and stamp the effective calibration.
 
 ### Body fitting integration boundary
 

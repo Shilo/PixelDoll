@@ -6,6 +6,7 @@ import { manifestShape } from './import.ts';
 import { artworkHashPattern as hashPattern, artworkRefs, pruneHistory } from './artwork.ts';
 import { supportedFormat } from './manifest.ts';
 import type { StoredProject } from './project.ts';
+import { validateStandingRevisions } from './standing-archive.ts';
 import { MAX_ZIP_BYTES, MAX_ZIP_ENTRIES, zip } from './zip.ts';
 import { LocalizedError } from '../message.ts';
 
@@ -69,7 +70,13 @@ function recoverRecords(
 			delete record.stateGenerations;
 			delete record.appearanceEdits;
 			manifestShape(manifest);
+			if (record.standingRevisions !== undefined) {
+				const heads = validateStandingRevisions(record.standingRevisions, manifest.rig, id);
+				if (!heads) throw new Error('Invalid standing revisions.');
+				record.standingRevisions = heads;
+			}
 			if (pruneHistory(manifest, () => true)) trimmed.add(key);
+			// A valid head cites the rig's current standing artwork, which follows the same verification and missing-file path.
 			for (const [hash, frame] of artworkRefs(manifest)) add(hash, frame);
 			for (const [hash, frame] of local) found.set(hash, frame);
 		} catch {

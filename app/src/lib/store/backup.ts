@@ -12,6 +12,7 @@ import {
 } from './incompatible-archive.ts';
 import { supportedFormat } from './manifest.ts';
 import type { RestoredFrom, StoredProject } from './project.ts';
+import { rebindStandingRevisions, validateStandingRevisions } from './standing-archive.ts';
 import {
 	archiveBuild,
 	artworkRefs,
@@ -276,12 +277,25 @@ function canonical(record: StoredProject & { dress?: unknown }) {
 		restoredFrom: _restoredFrom,
 		dress: _dress,
 		origin: _origin,
+		standingRevisions,
 		...content
 	} = record;
 	const items = content.manifest.items.map(
 		({ frameEdits: _frameEdits, paletteRepairs: _paletteRepairs, ...item }) => item
 	);
-	return stableStringify({ ...content, manifest: { ...content.manifest, items } });
+	const heads =
+		standingRevisions !== undefined &&
+		validateStandingRevisions(standingRevisions, content.manifest.rig, record.id);
+	return stableStringify({
+		...content,
+		manifest: { ...content.manifest, items },
+		// The character's own ID changes on a fork. A stale binding remains distinct from a valid head.
+		standingRevisions: heads
+			? { bound: rebindStandingRevisions(heads, '') }
+			: standingRevisions === undefined
+				? undefined
+				: { stale: standingRevisions }
+	});
 }
 
 /** Equal for two characters with the same content, whatever their IDs. */
@@ -471,6 +485,8 @@ export async function restoreCharacters(
 						do id = `rig-${crypto.randomUUID()}`;
 						while (records.has(id) || out.records.has(id));
 					const record = structuredClone(source.characters.get(from)!);
+					if (id !== from && record.standingRevisions)
+						record.standingRevisions = rebindStandingRevisions(record.standingRevisions, id);
 					const renamed = renamedCopies.get(from);
 					if (renamed) record.manifest.name = renamed.name;
 					delete record.creationSpec;

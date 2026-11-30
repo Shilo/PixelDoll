@@ -16,9 +16,8 @@ import {
 	type Sha256
 } from '../rig/rig.ts';
 import { normalize, opaqueBox, pivotOf } from '../rig/normalize.ts';
-import { hasAll, LABELS, stateClipId, stateClipName } from '../rig/poses.ts';
+import { stateClipId, stateClipName } from '../rig/poses.ts';
 import { roomFrame, standingRoom } from '../rig/reframe.ts';
-import { effectiveStandingCalibration, type StandingRevision } from '../rig/standing-revision.ts';
 import type { Manifest, Project } from './manifest.ts';
 import { CURRENT_FORMAT, supportedFormat } from './manifest.ts';
 import type { StoredProject } from './project.ts';
@@ -31,6 +30,7 @@ import {
 	matchesArtworkSize,
 	pruneHistory
 } from './artwork.ts';
+import { rebindStandingRevisions, validateStandingRevisions } from './standing-archive.ts';
 import * as db from './db.ts';
 import type { WhisperKey, WhisperVars } from 'svelte-whisper';
 import { LocalizedError, errorMessage, errorText, message, type Message } from '../message.ts';
@@ -319,122 +319,17 @@ const plainObject = (value: unknown): value is Record<string, unknown> =>
 const keypoint = (value: unknown) =>
 	plainObject(value) && Number.isFinite(value.x) && Number.isFinite(value.y);
 
-type StandingHeads = NonNullable<StoredProject['standingRevisions']>;
-const boundedId = (value: unknown): value is string =>
-	typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(value);
-const normalizedCoordinate = (value: unknown) =>
-	typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
-const jointEdits = (value: unknown): value is StandingRevision['after'] =>
-	Array.isArray(value) &&
-	value.length <= LABELS.length &&
-	value.every(
-		(edit) =>
-			plainObject(edit) &&
-			Object.keys(edit).length === 3 &&
-			typeof edit.label === 'string' &&
-			LABELS.includes(edit.label) &&
-			normalizedCoordinate(edit.x) &&
-			normalizedCoordinate(edit.y)
-	);
-
 const invalidEditorState = () =>
 	new LocalizedError('Could not read project.json.', 'import.error.unreadableFile', {
 		path: 'project.json'
 	});
 
-/** Only the current drawn standing reference can back a head. The head cannot add artwork to the archive. */
-function readStandingRevisions(
-	value: unknown,
-	{ manifest: { rig }, images }: Project
-): StandingHeads {
-	if (
-		!plainObject(value) ||
-		!plainObject(rig.cell) ||
-		Object.keys(rig.cell).length !== 2 ||
-		!Number.isInteger(rig.cell.w) ||
-		rig.cell.w !== rig.cell.h ||
-		rig.cell.w < 32 ||
-		rig.cell.w > 256 ||
-		rig.directions.some((facing) => !plainObject(facing))
-	)
-		throw invalidEditorState();
-	const directions = Object.keys(value) as DirectionName[];
-	if (!directions.length || directions.length > DIRECTIONS.length) throw invalidEditorState();
-	const heads: StandingHeads = {};
-	let projectId: string | undefined;
-	for (const direction of directions) {
-		const head = value[direction];
-		const rest = rig.rest?.[direction];
-		if (!DIRECTIONS.includes(direction) || !plainObject(head)) throw invalidEditorState();
-		const facings = rig.directions.filter(({ id }) => id === direction);
-		const { version, id, parentId, target, image, measurement, before, after } = head;
-		if (
-			Object.keys(head).length !== 8 ||
-			facings.length !== 1 ||
-			facings[0].mirrorOf !== undefined ||
-			version !== 1 ||
-			!boundedId(id) ||
-			(parentId !== null && (!boundedId(parentId) || parentId === id)) ||
-			!plainObject(target) ||
-			Object.keys(target).length !== 2 ||
-			!boundedId(target.projectId) ||
-			target.direction !== direction ||
-			(projectId !== undefined && projectId !== target.projectId) ||
-			typeof image !== 'string' ||
-			!hashPattern.test(image) ||
-			!plainObject(rest) ||
-			rest.image !== image ||
-			rest.registrationOnly !== undefined ||
-			typeof measurement !== 'string' ||
-			!measurement.length ||
-			measurement.length > 8192 ||
-			!jointEdits(before) ||
-			!jointEdits(after) ||
-			(parentId === null && before.length !== 0)
-		)
-			throw invalidEditorState();
+function readStandingRevisions(value: unknown, { manifest: { rig }, images }: Project) {
+	const heads = validateStandingRevisions(value, rig);
+	if (!heads) throw invalidEditorState();
+	for (const { image } of Object.values(heads)) {
 		const artwork = images.get(image);
-		if (
-			!artwork ||
-			!matchesArtworkSize(artwork, rig.cell) ||
-			!hasAll(rest.keypoints) ||
-			rest.keypoints.some(
-				(point) =>
-					Object.keys(point).some(
-						(key) => !['label', 'x', 'y', 'depth', 'z_index'].includes(key)
-					) ||
-					(point.depth !== undefined &&
-						(!Number.isFinite(point.depth) || point.depth < 0 || point.depth > 255)) ||
-					(point.z_index !== undefined && !Number.isFinite(point.z_index))
-			)
-		)
-			throw invalidEditorState();
-		projectId = target.projectId;
-		const revision: StandingRevision = {
-			version,
-			id,
-			parentId,
-			target: { projectId, direction },
-			image: image as Sha256,
-			measurement,
-			before,
-			after
-		};
-		const binding = { rig, target: revision.target, image: revision.image };
-		const previous = effectiveStandingCalibration({
-			...binding,
-			current: { ...revision, after: before }
-		});
-		const current = effectiveStandingCalibration({ ...binding, current: revision });
-		if (
-			!previous ||
-			!current ||
-			current.points.every(
-				({ x, y }, index) => x === previous.points[index].x && y === previous.points[index].y
-			)
-		)
-			throw invalidEditorState();
-		heads[direction] = revision;
+		if (!artwork || !matchesArtworkSize(artwork, rig.cell)) throw invalidEditorState();
 	}
 	return heads;
 }
@@ -1305,12 +1200,7 @@ export async function saveImportedCharacter(
 	manifest.exportId ??= defaultCharacterExportId(id, manifest.name);
 	const extra = { ...imported.extra };
 	if (extra.standingRevisions)
-		extra.standingRevisions = Object.fromEntries(
-			Object.entries(extra.standingRevisions).map(([direction, head]) => [
-				direction,
-				{ ...head, target: { ...head.target, projectId: id } }
-			])
-		);
+		extra.standingRevisions = rebindStandingRevisions(extra.standingRevisions, id);
 	const blobs = new Map<string, Blob>();
 	for (const [h, im] of imported.project.images)
 		blobs.set(
