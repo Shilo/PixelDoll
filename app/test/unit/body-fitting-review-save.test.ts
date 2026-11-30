@@ -190,3 +190,21 @@ test('refuses Save when the receipt differs from the preview reviewed on screen'
 	expect(prepared).toEqual({ status: 'stale-binding' });
 	expect(await read()).toEqual(record);
 });
+
+test('refuses a fitting approval when verified artwork disappears before the transaction', async () => {
+	const { record, prepare, read, blobs, hatHash } = await fixture('artwork-race');
+	const prepared = await prepare();
+	const key = hatHash.slice(7);
+	const edit = db.editIdleCharacter;
+	const race = vi.spyOn(db, 'editIdleCharacter').mockImplementationOnce(async (...args) => {
+		await db.del('blobs', key);
+		return edit(...args);
+	});
+	try {
+		expect(await prepared.publish()).toEqual({ status: 'conflict' });
+		expect(await read()).toEqual(record);
+	} finally {
+		race.mockRestore();
+		await db.put('blobs', key, blobs.get(key));
+	}
+});

@@ -139,7 +139,7 @@
 		openPendingWork,
 		openFrames,
 		framesBlocked,
-		bodyEditorEnabled
+		bodyFittingReviewEnabled
 	} from './state.svelte.ts';
 	import {
 		ArrowUp,
@@ -293,7 +293,7 @@
 		gaps.filter((g) => g.startsWith(`${animId}/`)).map((g) => g.split('/')[1])
 	);
 	const record = $derived(activeStoredProject());
-	const fitting = $derived(bodyEditorEnabled() ? record?.bodyFitting : undefined);
+	const fitting = $derived(bodyFittingReviewEnabled() ? record?.bodyFitting : undefined);
 	const carriedFit = $derived(m && fitting && it && boundCarriedFit(m, fitting, it));
 	const fittingScopes = $derived(
 		m && fitting && it && carriedFit ? unresolvedFittingScopes(m, fitting, it) : []

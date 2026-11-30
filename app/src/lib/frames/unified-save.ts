@@ -438,6 +438,13 @@ export async function publishUnifiedFrameEdit(
 	}
 
 	const blobs = await pngBlobs(added);
+	const originals = new Set(
+		expected.flatMap(({ entry }) =>
+			entry.frames.flatMap(({ layers }) =>
+				layers.flatMap(({ before }) => (before && !added.has(before) ? [before.slice(7)] : []))
+			)
+		)
+	);
 	for (let attempt = 0; attempt < 3; attempt++) {
 		const current = await db.get<StoredProject>('projects', id);
 		if (!current || !supportedFormat(current.manifest?.format)) return { status: 'stale-binding' };
@@ -536,7 +543,11 @@ export async function publishUnifiedFrameEdit(
 				},
 				blobs,
 				false,
-				checkpoint
+				checkpoint,
+				{
+					keys: originals,
+					missing: () => new Error('The original frame artwork disappeared before saving.')
+				}
 			);
 		} catch (cause) {
 			return cause instanceof db.IdleCharacterWorkError

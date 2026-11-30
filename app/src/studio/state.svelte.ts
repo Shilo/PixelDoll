@@ -3434,18 +3434,20 @@ const standingSaveHeld = () =>
 /** Body-frame editing is confined to a Developer-mode workspace copy without a PixelLab key. */
 export const bodyEditorEnabled = () => workspaceCopy && developerModeEnabled() && !app.key;
 
-function assertBodyWorkspace() {
-	if (!bodyEditorEnabled())
+export const bodyFittingReviewEnabled = () => bodyEditorEnabled() || localDeveloperToolsEnabled();
+
+function assertBodyEditorAccess(enabled = bodyEditorEnabled) {
+	if (!enabled())
 		throw new LocalizedError(
 			'Could not save these frames. Nothing was changed. Try again.',
 			'fixFrames.errors.saveFailed'
 		);
 }
 
-function assertBodyEditorTarget(projectId: string, request: number) {
+function assertBodyEditorTarget(projectId: string, request: number, enabled = bodyEditorEnabled) {
 	if (doc.id !== projectId || request !== openRequest)
 		throw new LocalizedError('This item or move no longer exists.', 'fixFrames.errors.targetGone');
-	assertBodyWorkspace();
+	assertBodyEditorAccess(enabled);
 	const blocked = framesBlocked();
 	if (blocked) throw blocked;
 	assertSetupIdle(projectId);
@@ -3455,7 +3457,8 @@ async function recordBodyEditorStep(
 	projectId: string,
 	{ before, after, blobs }: BodySaveChange,
 	label: Message,
-	notice: Message
+	notice: Message,
+	enabled = bodyEditorEnabled
 ) {
 	const step = await prepareArtworkStep(
 		{ projectId, label, before, after, action: 'calibrate' },
@@ -3464,7 +3467,7 @@ async function recordBodyEditorStep(
 	const apply = step?.edit;
 	if (step && apply)
 		step.edit = (redo) => {
-			assertBodyWorkspace();
+			assertBodyEditorAccess(enabled);
 			return apply(redo);
 		};
 	recordArtworkStep(projectId, step);
@@ -3540,12 +3543,12 @@ export async function saveEditorFittingReview(
 			'frameEditor.fitting.changed'
 		);
 	await flushSave();
-	assertBodyEditorTarget(projectId, request);
+	assertBodyEditorTarget(projectId, request, bodyFittingReviewEnabled);
 	const { prepareBodyFittingReviewSave } =
 		await import('../lib/frames/body-fitting-review-save.ts');
 	const prepared = await prepareBodyFittingReviewSave(baseline, images, receipt);
 	if (prepared.status !== 'ready') throw changed();
-	assertBodyEditorTarget(projectId, request);
+	assertBodyEditorTarget(projectId, request, bodyFittingReviewEnabled);
 	const result = await prepared.publish();
 	if (result.status === 'active-work') throw standingSaveHeld();
 	if (result.status !== 'applied' && result.status !== 'already-applied') throw changed();
@@ -3554,7 +3557,8 @@ export async function saveEditorFittingReview(
 			projectId,
 			result.change,
 			message('frameEditor.fitting.review'),
-			message('frameEditor.fitting.saved')
+			message('frameEditor.fitting.saved'),
+			bodyFittingReviewEnabled
 		);
 	await refreshSaved(projectId, request);
 }

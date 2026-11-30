@@ -375,13 +375,18 @@ export interface CharacterCheckpoint {
 	readonly update: (record: unknown) => unknown;
 }
 
+interface RequiredCharacterBlobs {
+	keys: Iterable<string>;
+	missing: (key: string) => Error;
+}
+
 /** Publish a completed rig without a gap between new image blobs and their project references. Check any required stored
  *  blobs and update the checkpoint's side record in the same transaction. */
 export async function updateCharacter<T>(
 	id: string,
 	blobs: Map<string, Blob>,
 	fn: (record: T | undefined) => T,
-	stored?: { keys: Iterable<string>; missing: (key: string) => Error },
+	stored?: RequiredCharacterBlobs,
 	checkpoint?: CharacterCheckpoint
 ): Promise<void> {
 	if (checkpoint?.key === id) throw new Error('A checkpoint must update a separate record.');
@@ -511,7 +516,8 @@ export async function editIdleCharacter(
 	/** Adjust frame from a stopped move's review: that failed move of this character waits for the resize and continues on
 	 *  it, so it does not hold the edit. Any other stopped or running work still does. */
 	stoppedMove = false,
-	checkpoint?: CharacterCheckpoint
+	checkpoint?: CharacterCheckpoint,
+	stored?: RequiredCharacterBlobs
 ): Promise<void> {
 	if (!id.startsWith('rig-')) throw new Error(`You can only ${action} a saved character.`);
 	if (checkpoint?.key === id) throw new Error('A checkpoint must update a separate record.');
@@ -528,6 +534,7 @@ export async function editIdleCharacter(
 		r.projectId === id &&
 		!r.queued?.length;
 	if (copy) {
+		for (const key of stored?.keys ?? []) if (!copy.blobs.has(key)) throw stored!.missing(key);
 		const projects = new Map(copy.projects);
 		const records = [...projects.values()];
 		if (action === 'calibrate' && generationWork(records, [...copy.jobs.values()], holds))
@@ -553,14 +560,22 @@ export async function editIdleCharacter(
 	}
 	const db = await open();
 	return new Promise((res, rej) => {
-		const t = writable(db, blobs?.size ? ['projects', 'jobs', 'blobs'] : ['projects', 'jobs']),
+		const required = [...(stored?.keys ?? [])];
+		const t = writable(
+				db,
+				blobs?.size || required.length ? ['projects', 'jobs', 'blobs'] : ['projects', 'jobs']
+			),
 			projects = t.objectStore('projects');
 		const records = projects.getAll(),
 			side = checkpoint && projects.get(checkpoint.key),
 			jobs = t.objectStore('jobs').getAll();
-		let error: unknown;
-		jobs.onsuccess = () => {
+		let error: unknown,
+			missing: string | undefined,
+			pending = required.length + 1;
+		const write = () => {
+			if (--pending) return;
 			try {
+				if (missing) throw stored!.missing(missing);
 				if (
 					generationWork(records.result, jobs.result, (record) => holds(record) && !waits(record))
 				) {
@@ -603,6 +618,14 @@ export async function editIdleCharacter(
 				t.abort();
 			}
 		};
+		jobs.onsuccess = write;
+		for (const key of required) {
+			const count = t.objectStore('blobs').count(key);
+			count.onsuccess = () => {
+				if (!count.result) missing ??= key;
+				write();
+			};
+		}
 		t.oncomplete = () => res();
 		t.onerror = (event) => (error ??= (event.target as IDBRequest).error);
 		t.onabort = () => rej(error ?? t.error);

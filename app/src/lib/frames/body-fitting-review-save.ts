@@ -9,7 +9,7 @@ import {
 } from '../store/db.ts';
 import { supportedFormat, type Project } from '../store/manifest.ts';
 import type { StoredProject } from '../store/project.ts';
-import { copyMissingArtwork, workspaceCopy } from '../store/workspace-mode.ts';
+import { copyMissingArtwork } from '../store/workspace-mode.ts';
 import { planBodyFittingConfirmation, type ExactFittingReceipt } from './body-fit-record.ts';
 import type { BodySaveChange } from './body-save.ts';
 
@@ -23,9 +23,11 @@ export type BodyFittingReviewSaveResult =
 	| { readonly status: 'unavailable' | 'stale-binding' | 'active-work' }
 	| { readonly status: 'conflict'; readonly cause?: unknown };
 
+class FittingArtworkChanged extends Error {}
+
 type ReviewSavePreparation =
 	| { readonly status: 'ready'; readonly publish: () => Promise<BodyFittingReviewSaveResult> }
-	| { readonly status: 'unavailable' | 'stale-binding' };
+	| { readonly status: 'stale-binding' };
 
 function hasRetainedWork(record: StoredProject, records: unknown[]) {
 	const ids = new Set([record.id]);
@@ -43,8 +45,6 @@ export async function prepareBodyFittingReviewSave(
 	images: Project['images'],
 	previewReceipt: ExactFittingReceipt
 ): Promise<ReviewSavePreparation> {
-	// Normal-library Save needs a blob read guard inside the metadata transaction.
-	if (!workspaceCopy) return { status: 'unavailable' };
 	const { id, manifest, bodyFitting } = baseline;
 	if (!id.startsWith('rig-') || !supportedFormat(manifest?.format) || !bodyFitting)
 		return { status: 'stale-binding' };
@@ -111,35 +111,47 @@ export async function prepareBodyFittingReviewSave(
 				let raced = false;
 				let result: BodyFittingReviewSaveResult = { status: 'stale-binding' };
 				try {
-					await editIdleCharacter(id, 'calibrate', (projects, records) => {
-						const live = records.find((record) => record?.id === id) as StoredProject | undefined;
-						if (!live) return false;
-						if (stableStringify(live) !== version) {
-							raced = true;
-							return false;
+					await editIdleCharacter(
+						id,
+						'calibrate',
+						(projects, records) => {
+							const live = records.find((record) => record?.id === id) as StoredProject | undefined;
+							if (!live) return false;
+							if (stableStringify(live) !== version) {
+								raced = true;
+								return false;
+							}
+							if (hasRetainedWork(live, records)) {
+								result = { status: 'active-work' };
+								return false;
+							}
+							if (existing) {
+								result = { status: 'already-applied', receipt: verified.receipt };
+								return false;
+							}
+							const next = {
+								...live,
+								bodyFitting: verified.bodyFitting,
+								savedAt: new Date().toISOString()
+							};
+							projects.put(next, id);
+							result = {
+								status: 'applied',
+								receipt: verified.receipt,
+								change: { before: live, after: next, blobs: new Map() }
+							};
+						},
+						undefined,
+						false,
+						undefined,
+						{
+							keys: approved.requiredImages.map((hash) => hash.slice(7)),
+							missing: () => new FittingArtworkChanged()
 						}
-						if (hasRetainedWork(live, records)) {
-							result = { status: 'active-work' };
-							return false;
-						}
-						if (existing) {
-							result = { status: 'already-applied', receipt: verified.receipt };
-							return false;
-						}
-						const next = {
-							...live,
-							bodyFitting: verified.bodyFitting,
-							savedAt: new Date().toISOString()
-						};
-						projects.put(next, id);
-						result = {
-							status: 'applied',
-							receipt: verified.receipt,
-							change: { before: live, after: next, blobs: new Map() }
-						};
-					});
+					);
 				} catch (error) {
 					if (error instanceof IdleCharacterWorkError) return { status: 'active-work' };
+					if (error instanceof FittingArtworkChanged) return { status: 'conflict' };
 					throw error;
 				}
 				if (!raced) return result;

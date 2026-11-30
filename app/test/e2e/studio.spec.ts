@@ -15138,15 +15138,14 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	});
 	await save.click();
 	await expect(
-		editor.getByText(
-			'These frames changed after you opened the editor. Your draft is still available.',
-			{ exact: true }
-		)
+		editor.getByRole('status').filter({ hasText: 'These frames changed' })
 	).toBeVisible();
 	expect((await read()).manifest.items).toEqual(fixture.items);
 	await expect(dialog.getByText('Draft saved on this device.')).toBeVisible();
 	await canvas.press('Control+s');
-	await expect(editor.getByText(/^Saved to Adventurer/)).toBeVisible();
+	await expect(
+		editor.getByRole('status').filter({ hasText: /^Saved to Adventurer/ })
+	).toBeVisible();
 	const saved = await read();
 	const bodyEdit = saved.manifest.items.find(({ id }) => id === 'base')?.frameEdits?.at(-1);
 	expect(bodyEdit).toMatchObject({
@@ -15210,6 +15209,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await page.keyboard.press('Escape');
 	await expect(dialog).toHaveCount(0);
 	await expect(opener).toBeFocused();
+	await expect(details.getByRole('button', { name: /^Review fitting/ })).toBeVisible();
 	await page.reload();
 	expect(
 		(await read()).manifest.rig.animations.find(({ id }) => id === 'walk')?.jointObservations
