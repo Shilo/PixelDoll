@@ -1626,8 +1626,8 @@ test('character directions can be mirrored and unlinked on import and after savi
 	await review.click();
 	const confirmation = page.getByRole('alertdialog', { name: 'Remove 2 directions?', exact: true });
 	await expect(
-		confirmation.getByRole('list', { name: 'Character base preview' }).getByRole('img')
-	).toHaveCount(6);
+		confirmation.getByRole('list', { name: 'Character base preview' }).getByRole('listitem')
+	).toHaveText(['N', 'NE', 'W', 'E', 'SW', 'S']);
 	await expect(confirmation).toContainText('North west');
 	await expect(confirmation).toContainText('South east');
 	await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -1735,6 +1735,24 @@ test('character directions can be mirrored and unlinked on import and after savi
 	await expect(page.locator('.header-undo')).toHaveAccessibleName('Undo Adjust frame');
 	frame = await openFrame();
 	await expect(size).toHaveValue('64');
+	await page.keyboard.press('Escape');
+	await expect(frame).toBeHidden();
+	await openDirections();
+	for (const name of [/^North direction/, /^North east direction/, /^South west direction/]) {
+		await kept.getByRole('button', { name }).click();
+	}
+	await review.click();
+	const sparseReview = page.getByRole('alertdialog', { name: 'Remove 3 directions?' });
+	const sparsePreview = sparseReview.getByRole('list', { name: 'Character base preview' });
+	await expect(sparsePreview.getByRole('img').nth(0)).toHaveAccessibleName(
+		'West direction · Mirrors East'
+	);
+	await expect(sparsePreview.getByRole('img').nth(1)).toHaveAccessibleName('South');
+	await expect(sparsePreview.getByRole('img').nth(2)).toHaveAccessibleName('East');
+	await sparseReview.getByRole('button', { name: 'Remove', exact: true }).click();
+	await expect(settings).toBeHidden();
+	await openDirections();
+	await expect(preview.getByRole('img').nth(1)).toHaveAccessibleName('South');
 });
 
 test('browser Back respects an atomic import and closes sheets after it finishes', async ({

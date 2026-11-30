@@ -97,16 +97,29 @@
 			project.manifest.rig.animations.find(({ id }) => id === DEFAULT_MOVE) ??
 			project.manifest.rig.animations[0];
 		if (!move) return [];
-		return COMPASS.flatMap((id) => {
+		return COMPASS.flatMap((id, position) => {
 			if (!id) return [];
 			const picked = retained.find((view) => view.id === id);
 			const view = picked ?? original.find((view) => view.id === id);
 			if (!view) return [];
 			const artwork = directionArtwork(original, view);
 			const image = composeCell(project, {}, move.id, artwork.id, move.frames[0]?.cell ?? 0);
-			return [{ ...view, removed: !picked, image: artwork.flip ? flipH(image) : image }];
+			return [
+				{
+					...view,
+					column: position % 3,
+					removed: !picked,
+					image: artwork.flip ? flipH(image) : image
+				}
+			];
 		});
 	});
+	function previewOrder(views: typeof previews) {
+		// With one view per column, read left to right even when the buttons span multiple rows.
+		return new Set(views.map(({ column }) => column)).size === views.length
+			? views.toSorted((a, b) => a.column - b.column)
+			: views;
+	}
 	const losesCardinal = $derived(
 		originalIds.filter((dir) => !dir.includes('-')).length === 4 &&
 			excluded.some((dir) => !dir.includes('-'))
@@ -271,7 +284,7 @@
 
 {#snippet preview(after: boolean)}
 	<ul class="direction-preview" role="list" aria-label={t('directionsSheet.previewLabel')}>
-		{#each after ? previews.filter(({ removed }) => !removed) : previews as view (view.id)}
+		{#each previewOrder(after ? previews.filter(({ removed }) => !removed) : previews) as view (view.id)}
 			{@const direction = displayDirection(view.id)}
 			<li data-removed={view.removed || undefined}>
 				<Sprite
