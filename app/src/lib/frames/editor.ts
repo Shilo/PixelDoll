@@ -82,6 +82,11 @@ export function equipmentFrameCells(project: Project, intent: FrameEditorTarget)
 	);
 }
 
+export function canEditEquipmentFrame(project: Project, intent: FrameEditorIntent): boolean {
+	const target = equipmentTarget(project, intent);
+	return !!target && !!equipmentParts(project, target, intent.cell);
+}
+
 function equipmentFrameAt(
 	project: Project,
 	target: NonNullable<ReturnType<typeof equipmentTarget>>,

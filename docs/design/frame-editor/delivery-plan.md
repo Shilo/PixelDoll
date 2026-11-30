@@ -16,9 +16,11 @@ The local development branch uses the verified `@pixeldoll/editor` tarball built
 The package reference is a workstation file path. When the editor is available publicly, replace it
 with the pinned GitHub release tarball and regenerate the npm lockfile with its integrity hash.
 
-For the internal flow, enable Developer mode on the dev server, open an accepted item's **Fix frames**
-grid, and choose an actual cell. Switch between editable frames of that move and facing in one canvas
-with one Undo history. Move applies to every stored piece in the active frame. Pencil and Eraser apply
+For the internal flow, enable Developer mode on the dev server. In an accepted item's **Quality**
+section, **Edit frame** opens the preview's stored cell for the selected move and facing. Use the
+**Fix frames** grid to choose a different starting cell or to exchange PNGs. Switch between editable
+frames of that move and facing in one canvas with one Undo history. Move applies to every stored
+piece in the active frame. Pencil and Eraser apply
 to the selected piece, and Pencil uses exact RGB from the item's source art. **As worn** reuses the
 canonical compositor. Existing body-cut masks and missing or stale equipment remain outside this slice.
 
@@ -32,7 +34,8 @@ fresh storage. It preserves unrelated frame edits, refuses overlapping edits, an
 atomic Fix frames item writer and Studio history. An edit that lands while Save prepares that history
 can still trigger a retryable conflict at the transaction boundary. The accepted pixels, their
 blobs, and the exact owned recovery draft checkpoint are written in one transaction. An aborted
-transaction leaves the draft available for retry. The successful save returns to the grid.
+transaction leaves the draft available for retry. The successful save returns to the originating
+item or grid.
 
 This verifies one equipment item per session. The release checklist remains open for cross-target
 drafts and atomic publication, portable draft recovery, body fitting, and durable joint edits.

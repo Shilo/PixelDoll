@@ -14404,15 +14404,33 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 		info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
 	);
 	const frames = page.getByRole('dialog', { name: 'Fix frames' });
-	const openFrame = async () => {
-		const details = await openItemDetails(page, 'Steel helmet');
-		await openItemSection(details, 'Quality');
-		await details.getByRole('button', { name: /^Fix frames/ }).click();
+	const editor = page.getByRole('dialog', { name: 'Edit frame' });
+	await page.evaluate(async () => {
+		const state = (await import(
+			'/src/studio/state.svelte.ts' as string
+		)) as typeof import('../../src/studio/state.svelte.ts');
+		state.showFrame('walk', 'east', 3);
+	});
+	const details = await openItemDetails(page, 'Steel helmet');
+	await openItemSection(details, 'Quality');
+	const editFrame = details.getByRole('button', { name: 'Edit frame', exact: true });
+	await editFrame.press('Enter');
+	await expect(editor.getByRole('combobox', { name: /East, frame 4/i })).toHaveValue('3');
+	await page.keyboard.press('Escape');
+	await expect(editor).toHaveCount(0);
+	await expect(editFrame).toBeFocused();
+
+	const openFromGrid = async (itemDetails: Locator) => {
+		await itemDetails.getByRole('button', { name: /^Fix frames/ }).click();
 		await frames.getByRole('combobox', { name: 'Move' }).selectOption('walk');
 		await frames.getByRole('button', { name: /^Edit east frame 4$/i }).click();
 	};
-	await openFrame();
-	const editor = page.getByRole('dialog', { name: 'Edit frame' });
+	const openFrame = async () => {
+		const itemDetails = await openItemDetails(page, 'Steel helmet');
+		await openItemSection(itemDetails, 'Quality');
+		await openFromGrid(itemDetails);
+	};
+	await openFromGrid(details);
 	await expect(editor.getByRole('button', { name: 'Move', exact: true })).toHaveAttribute(
 		'aria-pressed',
 		'true'
