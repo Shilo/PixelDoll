@@ -1520,7 +1520,12 @@
 			"semiAlpha": "部分透明的边缘已转换为像素画透明。",
 			"upscaledBase": "站立图像看起来是 {scale}x 放大后的结果。它会保持原样：用它制作的装备会占用更多像素、混用不同的像素尺寸，重新着色也更不干净。如果可以，请导入原始的 1x 图像。",
 			"detailsDropped": "部分已保存的角色信息已损坏，已被略过。如有需要，请重新设置其姿势绑定结构。",
-			"compressedBase": "站立图看起来经过压缩或重新缩放：许多颜色只出现一次。仍按原样导入，但用它制作的物品更难抠图、换色和对齐。如有可能，请导入原始图像。"
+			"compressedBase": "站立图看起来经过压缩或重新缩放：许多颜色只出现一次。仍按原样导入，但用它制作的物品更难抠图、换色和对齐。如有可能，请导入原始图像。",
+			"stateMovesLeftOut": "已略过来自“{state}”的动作：该状态使用不同的角色尺寸或相机视图。请将其作为独立角色导入。",
+			"paperDollPoses": "仅导入了基础姿势。纸娃娃的其他姿势已略过。",
+			"paperDollVariant": "已略过“{item}”：此导出中没有它的图像。",
+			"paperDollLayers": "已略过“{item}”：其图层与角色的帧不匹配。",
+			"tooManyMoves": "仅导入了前 {kept} 个动作，另有 {left} 个已略过。角色除站立外最多可包含 99 个动作。"
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1572,9 +1577,12 @@
 			"frameImage": "{path}不是 PNG，或超出导入大小限制。",
 			"cutPixels": "{path}在 {frame} px 单元格中会丢失 {cut} 个可见像素。请导入更小的角色；图像绝不会被缩放。",
 			"emptyFrame": "{path}是空帧。",
-			"nameLength": "请输入 1–60 个字符的角色名称。"
+			"nameLength": "请输入 1–60 个字符的角色名称。",
+			"paperDollShape": "此纸娃娃导出中的 paperdoll.json 无效。请从 PixelLab 重新下载。",
+			"paperDollFile": "此纸娃娃导出缺少 {path}。请从 PixelLab 重新下载。"
 		},
-		"titleFile": "从文件导入"
+		"titleFile": "从文件导入",
+		"movesLeftOut": "这些朝向中没有图像的动作将被略过：{moves}。"
 	},
 	"incompatible": {
 		"error": {

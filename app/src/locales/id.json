@@ -1520,7 +1520,12 @@
 			"semiAlpha": "Tepi yang transparan sebagian diubah menjadi transparansi khas pixel art.",
 			"upscaledBase": "Gambar berdiri tampak diperbesar {scale}x. Gambar tetap seperti apa adanya: item yang dibuat darinya memakai lebih banyak piksel, mencampur ukuran piksel, dan pewarnaan ulang kurang bersih. Impor gambar asli 1x jika ada.",
 			"detailsDropped": "Beberapa detail karakter yang tersimpan rusak dan tidak disertakan. Siapkan rig pose-nya lagi jika perlu.",
-			"compressedBase": "Gambar berdiri tampak terkompresi atau diskalakan ulang: banyak warnanya hanya muncul sekali. Gambar tetap seperti apa adanya: item yang dibuat darinya lebih sulit dipotong, diwarnai ulang, dan disejajarkan. Impor gambar aslinya jika bisa."
+			"compressedBase": "Gambar berdiri tampak terkompresi atau diskalakan ulang: banyak warnanya hanya muncul sekali. Gambar tetap seperti apa adanya: item yang dibuat darinya lebih sulit dipotong, diwarnai ulang, dan disejajarkan. Impor gambar aslinya jika bisa.",
+			"stateMovesLeftOut": "Animasi dari “{state}” tidak disertakan: varian itu memakai ukuran karakter atau sudut kamera yang berbeda. Impor sebagai karakter terpisah.",
+			"paperDollPoses": "Hanya pose dasar yang diimpor. Pose boneka kertas lainnya tidak disertakan.",
+			"paperDollVariant": "“{item}” tidak disertakan: tidak ada gambarnya dalam ekspor ini.",
+			"paperDollLayers": "“{item}” tidak disertakan: lapisannya tidak cocok dengan frame karakter.",
+			"tooManyMoves": "Hanya {kept} animasi pertama yang diimpor; {left} lainnya tidak disertakan. Karakter dapat memiliki hingga 99 animasi selain pose berdiri."
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1572,9 +1577,12 @@
 			"frameImage": "{path} bukan PNG atau melebihi batas ukuran impor.",
 			"cutPixels": "{path} akan kehilangan {cut} piksel terlihat dalam sel berukuran {frame} px. Impor karakter yang lebih kecil. Skala gambar tidak pernah diubah.",
 			"emptyFrame": "{path} adalah frame kosong.",
-			"nameLength": "Masukkan nama karakter sepanjang 1–60 karakter."
+			"nameLength": "Masukkan nama karakter sepanjang 1–60 karakter.",
+			"paperDollShape": "Ekspor boneka kertas ini memiliki paperdoll.json yang tidak valid. Unduh lagi dari PixelLab.",
+			"paperDollFile": "Ekspor boneka kertas ini tidak memiliki {path}. Unduh lagi dari PixelLab."
 		},
-		"titleFile": "Impor dari file"
+		"titleFile": "Impor dari file",
+		"movesLeftOut": "Animasi tanpa gambar di arah ini tidak disertakan: {moves}."
 	},
 	"incompatible": {
 		"error": {

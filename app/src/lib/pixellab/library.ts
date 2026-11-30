@@ -86,7 +86,9 @@ export async function downloadCharacter(
 					? 'PixelLab is still generating this character. Try importing again when it finishes.'
 					: response.status === 404
 						? 'PixelLab could not find this character.'
-						: `PixelLab export failed (${response.status}). Try again later.`
+						: response.status === 422
+							? 'PixelLab could not finish generating this character, so there is nothing to import.'
+							: `PixelLab export failed (${response.status}). Try again later.`
 			);
 		if (Number(response.headers.get('content-length')) > MAX_ZIP_BYTES)
 			throw new Error('This character ZIP exceeds the 64 MB import limit.');

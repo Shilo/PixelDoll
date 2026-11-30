@@ -1575,7 +1575,12 @@
 			"semiAlpha": "As bordas parcialmente transparentes foram convertidas para transparência de pixel art.",
 			"upscaledBase": "A arte parada parece ter sido ampliada em {scale}x. Ela é mantida como está: os itens feitos a partir dela usam mais pixels, misturam tamanhos de pixel e recoloram com menos limpeza. Importe a arte original em 1x se puder.",
 			"detailsDropped": "Alguns dados salvos do personagem estavam danificados e foram deixados de fora. Configure o rig de poses de novo, se precisar.",
-			"compressedBase": "A arte parada parece comprimida ou redimensionada: muitas das suas cores aparecem uma única vez. Ela é mantida como está: os itens feitos a partir dela são mais difíceis de recortar, recolorir e alinhar. Importe a arte original se puder."
+			"compressedBase": "A arte parada parece comprimida ou redimensionada: muitas das suas cores aparecem uma única vez. Ela é mantida como está: os itens feitos a partir dela são mais difíceis de recortar, recolorir e alinhar. Importe a arte original se puder.",
+			"stateMovesLeftOut": "As animações de “{state}” ficaram de fora: esse estado usa outro tamanho de personagem ou outra vista de câmera. Importe-o como um personagem separado.",
+			"paperDollPoses": "Só a pose base foi importada. As outras poses do boneco de papel ficaram de fora.",
+			"paperDollVariant": "“{item}” ficou de fora: não há imagens dele nesta exportação.",
+			"paperDollLayers": "“{item}” ficou de fora: as camadas não correspondem aos quadros do personagem.",
+			"tooManyMoves": "Só as primeiras {kept} animações foram importadas; outras {left} ficaram de fora. Um personagem comporta até 99 animações além da pose em pé."
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1627,9 +1632,12 @@
 			"frameImage": "{path} não é um PNG ou excede o limite de tamanho para importação.",
 			"cutPixels": "{path} perderia {cut} pixels visíveis em uma célula de {frame} px. Importe um personagem menor. A arte nunca é redimensionada.",
 			"emptyFrame": "{path} é um quadro vazio.",
-			"nameLength": "Digite um nome de personagem com 1 a 60 caracteres."
+			"nameLength": "Digite um nome de personagem com 1 a 60 caracteres.",
+			"paperDollShape": "Esta exportação de boneco de papel tem um paperdoll.json inválido. Baixe-a novamente no PixelLab.",
+			"paperDollFile": "Falta {path} nesta exportação de boneco de papel. Baixe-a novamente no PixelLab."
 		},
-		"titleFile": "Importar do arquivo"
+		"titleFile": "Importar do arquivo",
+		"movesLeftOut": "As animações sem imagem nessas direções ficam de fora: {moves}."
 	},
 	"incompatible": {
 		"error": {

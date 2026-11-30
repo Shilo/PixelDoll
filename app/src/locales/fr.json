@@ -1570,7 +1570,12 @@
 			"semiAlpha": "Les pixels partiellement transparents en bordure ont été convertis en pixels opaques ou transparents, comme en pixel art.",
 			"upscaledBase": "L’illustration debout semble agrandie {scale} fois. Elle est conservée telle quelle : les objets qui en dérivent utilisent plus de pixels, mélangent des tailles de pixel et se recolorent moins proprement. Importez l’original en 1x si possible.",
 			"detailsDropped": "Certaines informations enregistrées du personnage étaient endommagées et ont été ignorées. Configurez de nouveau son rig de pose si nécessaire.",
-			"compressedBase": "L'illustration debout semble compressée ou redimensionnée : beaucoup de ses couleurs n'apparaissent qu'une fois. Elle est conservée telle quelle : les objets qui en dérivent sont plus difficiles à détourer, recolorer et aligner. Importez l'original si possible."
+			"compressedBase": "L'illustration debout semble compressée ou redimensionnée : beaucoup de ses couleurs n'apparaissent qu'une fois. Elle est conservée telle quelle : les objets qui en dérivent sont plus difficiles à détourer, recolorer et aligner. Importez l'original si possible.",
+			"stateMovesLeftOut": "Les animations de « {state} » ont été laissées de côté : cet état utilise une autre taille de personnage ou une autre vue de caméra. Importez-le comme personnage distinct.",
+			"paperDollPoses": "Seule la pose de base a été importée. Les autres poses de la poupée à habiller ont été laissées de côté.",
+			"paperDollVariant": "« {item} » a été laissé de côté : cet export ne contient aucune image pour lui.",
+			"paperDollLayers": "« {item} » a été laissé de côté : ses calques ne correspondent pas aux images du personnage.",
+			"tooManyMoves": "Seules les {kept} premières animations ont été importées ; {left} autres ont été laissées de côté. Un personnage peut avoir jusqu’à 99 animations en plus de la pose debout."
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1622,9 +1627,12 @@
 			"frameImage": "{path} n’est pas un PNG ou dépasse la taille limite d’import.",
 			"cutPixels": "{path} perdrait {cut} pixels visibles dans une cellule de {frame} px. Importez un personnage plus petit ; les visuels ne sont jamais redimensionnés.",
 			"emptyFrame": "{path} est une image vide.",
-			"nameLength": "Saisissez un nom de personnage de 1 à 60 caractères."
+			"nameLength": "Saisissez un nom de personnage de 1 à 60 caractères.",
+			"paperDollShape": "Cet export de poupée à habiller contient un paperdoll.json invalide. Téléchargez-le à nouveau depuis PixelLab.",
+			"paperDollFile": "Il manque {path} dans cet export de poupée à habiller. Téléchargez-le à nouveau depuis PixelLab."
 		},
-		"titleFile": "Importer depuis un fichier"
+		"titleFile": "Importer depuis un fichier",
+		"movesLeftOut": "Les animations sans image dans ces directions sont laissées de côté : {moves}."
 	},
 	"incompatible": {
 		"error": {

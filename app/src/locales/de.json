@@ -1570,7 +1570,12 @@
 			"semiAlpha": "Teiltransparente Kanten wurden in harte Pixelgrafik-Transparenz umgewandelt.",
 			"upscaledBase": "Die Standbilder sehen wie eine {scale}x-Vergrößerung aus. Sie bleiben unverändert: Gegenstände daraus brauchen mehr Pixel, mischen Pixelgrößen und lassen sich weniger sauber umfärben. Importiere nach Möglichkeit die Originalgrafik in 1x.",
 			"detailsDropped": "Einige gespeicherte Angaben zur Figur waren beschädigt und wurden ausgelassen. Richte bei Bedarf ihr Posen-Rig erneut ein.",
-			"compressedBase": "Die Standbilder sehen komprimiert oder neu skaliert aus: Viele Farben kommen nur einmal vor. Sie bleiben unverändert: Gegenstände daraus lassen sich schlechter freistellen, umfärben und ausrichten. Importiere nach Möglichkeit das Original."
+			"compressedBase": "Die Standbilder sehen komprimiert oder neu skaliert aus: Viele Farben kommen nur einmal vor. Sie bleiben unverändert: Gegenstände daraus lassen sich schlechter freistellen, umfärben und ausrichten. Importiere nach Möglichkeit das Original.",
+			"stateMovesLeftOut": "Animationen aus „{state}“ wurden weggelassen: Dieser Zustand verwendet eine andere Figurengröße oder Perspektive. Importiere ihn als eigene Figur.",
+			"paperDollPoses": "Nur die Grundpose wurde importiert. Weitere Posen der Anziehfigur wurden weggelassen.",
+			"paperDollVariant": "„{item}“ wurde weggelassen: Dieser Export enthält keine Grafik dafür.",
+			"paperDollLayers": "„{item}“ wurde weggelassen: Die Ebenen passen nicht zu den Frames der Figur.",
+			"tooManyMoves": "Nur die ersten {kept} Animationen wurden importiert; {left} weitere wurden weggelassen. Eine Figur kann neben dem Stand bis zu 99 Animationen haben."
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1622,9 +1627,12 @@
 			"frameImage": "{path} ist keine PNG-Datei oder überschreitet das Größenlimit für den Import.",
 			"cutPixels": "Bei {path} gingen in einer Zelle mit {frame} px Seitenlänge {cut} sichtbare Pixel verloren. Importiere eine kleinere Figur. Grafiken werden nie skaliert.",
 			"emptyFrame": "{path} ist ein leerer Frame.",
-			"nameLength": "Gib einen Figurennamen mit 1–60 Zeichen ein."
+			"nameLength": "Gib einen Figurennamen mit 1–60 Zeichen ein.",
+			"paperDollShape": "Dieser Anziehfigur-Export hat eine ungültige paperdoll.json. Lade ihn erneut von PixelLab herunter.",
+			"paperDollFile": "In diesem Anziehfigur-Export fehlt {path}. Lade ihn erneut von PixelLab herunter."
 		},
-		"titleFile": "Aus Datei importieren"
+		"titleFile": "Aus Datei importieren",
+		"movesLeftOut": "Animationen ohne Grafik in diesen Blickrichtungen werden weggelassen: {moves}."
 	},
 	"incompatible": {
 		"error": {

@@ -1867,12 +1867,8 @@ test('failed standing state updates retain the old preview but block saving unti
 		mimeType: 'application/zip',
 		buffer: Buffer.from(bytes)
 	});
-	await expect(dialog.getByRole('alert')).toBeVisible();
-	await dialog
-		.getByRole('group', { name: 'Moves to import' })
-		.getByRole('checkbox', { name: /^Punch appearance/ })
-		.uncheck();
 	await expect(dialog.locator('.import-preview')).toContainText('1 move');
+	await expect(dialog.getByRole('alert')).toHaveCount(0);
 	await dialog.getByLabel('Character name', { exact: true }).fill('Preserved through failure');
 	const bounds = await dialog.boundingBox();
 	const state = dialog.getByRole('combobox', { name: 'Standing pose state', exact: true });
@@ -1921,7 +1917,7 @@ test('a single-state import can exclude its own animation and retain static Defa
 	await expect(dialog.getByRole('button', { name: 'Import character', exact: true })).toBeEnabled();
 });
 
-test('an incompatible sibling move can be unchecked after the initial import error', async ({
+test('an incompatible sibling state starts unchecked with a note instead of blocking the import', async ({
 	page
 }) => {
 	const bytes = await multiStateImportZip(true);
@@ -1938,22 +1934,21 @@ test('an incompatible sibling move can be unchecked after the initial import err
 		mimeType: 'application/zip',
 		buffer: Buffer.from(bytes)
 	});
-	await expect(dialog.getByRole('alert')).toContainText('Uncheck that state to continue');
+	await expect(dialog.locator('.import-preview')).toContainText('1 move');
+	await expect(dialog.getByRole('alert')).toHaveCount(0);
+	await expect(dialog).toContainText('Moves from “Punch appearance” were left out');
 	const incompatible = dialog
 		.getByRole('group', { name: 'Also import as states' })
 		.getByRole('checkbox', { name: 'Punch appearance', exact: true });
 	await expect(incompatible).not.toBeChecked();
 	await expect(incompatible).toBeDisabled();
 	await expect(incompatible).toHaveAccessibleDescription(/Import it as a separate character/);
-	await expect(
-		dialog.getByRole('button', { name: 'Import character', exact: true })
-	).toBeDisabled();
-	await dialog
+	const moves = dialog
 		.getByRole('group', { name: 'Moves to import' })
-		.getByRole('checkbox', { name: /^Punch appearance/ })
-		.uncheck();
-	await expect(dialog.getByRole('alert')).toHaveCount(0);
-	await expect(dialog.locator('.import-preview')).toContainText('1 move');
+		.getByRole('checkbox', { name: /^Punch appearance/ });
+	await expect(moves).not.toBeChecked();
+	await expect(moves).toBeDisabled();
+	await expect(moves).toHaveAccessibleDescription(/Import it as a separate character/);
 	await expect(dialog.getByRole('button', { name: 'Import character', exact: true })).toBeEnabled();
 });
 

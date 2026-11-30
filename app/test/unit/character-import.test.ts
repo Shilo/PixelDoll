@@ -18,7 +18,8 @@ import { cellHash, DIRECTIONS, type DirectionName } from '../../src/lib/rig/rig.
 import {
 	configureImportedDirections,
 	configureDirections,
-	editDirectionChoice
+	editDirectionChoice,
+	importDirectionChoice
 } from '../../src/lib/rig/directions.ts';
 import { flipH } from '../../src/lib/rig/mirror.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
@@ -194,7 +195,14 @@ test('an import replaces a supplied mirror, preserves sparse moves and round-tri
 	expect(restored.manifest.items[0].layers[0].cells!.default.west).toEqual(
 		source.cells!.default.west
 	);
-	await expect(configureImportedDirections(project, [{ id: 'east' }])).rejects.toThrow('walking');
+	// A south-only move has no artwork in an east-only import: it is left out instead of blocking the choice.
+	expect(importDirectionChoice(project, [{ id: 'east' }])).toEqual({
+		problem: undefined,
+		leftOut: ['walking']
+	});
+	const eastOnly = await configureImportedDirections(project, [{ id: 'east' }]);
+	expect(eastOnly.manifest.rig.animations.map((a) => a.id)).toEqual(['default']);
+	expect(validate(eastOnly)).toEqual([]);
 	const exported = await exportFiles(next, { engines: ['generic'], baked: false });
 	expect(exported.errors).toEqual([]);
 	expect((await readCharacterZip(await zip(exported.entries))).project.manifest).toEqual(
@@ -946,7 +954,16 @@ test('PixelLab rejects oversized animation metadata and duplicate frame indices'
 		Array.from({ length: 100 }, (_, i) => [`move-${i}`, clip])
 	);
 	entries[0].data = enc.encode(JSON.stringify(meta));
-	await expect(readCharacterZip(await zip(entries))).rejects.toThrow('too many moves');
+	// One state can carry more moves than a character holds: the first 99 come in and the rest are named as left out.
+	const crowded = await readCharacterZip(await zip(entries));
+	expect(crowded.project.manifest.rig.animations.map((a) => a.id)).toEqual([
+		'default',
+		...Array.from({ length: 99 }, (_, i) => `move-${i}`)
+	]);
+	expect(crowded.warningKeys).toContainEqual({
+		key: 'import.warning.tooManyMoves',
+		vars: { kept: 99, left: 1 }
+	});
 	const png = await encodePngBytes(sprite(80));
 	await expect(
 		readCharacterZip(
@@ -1049,12 +1066,18 @@ test('PixelLab malformed metadata and incompatible sibling states retain useful 
 	meta.states[1].frames.animations = meta.states[0].frames.animations;
 	entries[0].data = enc.encode(JSON.stringify(meta));
 	const bytes = await zip(entries);
-	await expect(readCharacterZip(bytes, id, 'all')).rejects.toMatchObject({
+	// Every state's moves by default: the incompatible one is left out with a warning instead of failing the import.
+	const all = await readCharacterZip(bytes, id, 'all');
+	expect(all.states).toEqual([
+		{ id, name: 'Test adventurer', animations: 1 },
+		{ id: 'second', name: 'Second state', animations: 1, movesCompatible: false }
+	]);
+	expect(all.project.manifest.rig.animations.map((a) => a.id)).toEqual(['default', 'walking']);
+	expect(all.warningKeys).toContainEqual(
+		expect.objectContaining({ key: 'import.warning.stateMovesLeftOut' })
+	);
+	await expect(readCharacterZip(bytes, id, [id, 'second'])).rejects.toMatchObject({
 		stateId: id,
-		states: [
-			{ id, name: 'Test adventurer', animations: 1 },
-			{ id: 'second', name: 'Second state', animations: 1 }
-		],
 		message: expect.stringContaining('different character size or camera view')
 	});
 	expect((await readCharacterZip(bytes)).project.manifest.rig.animations).toHaveLength(2);
@@ -1153,7 +1176,8 @@ test('PixelLab validates selected metadata and included sibling geometry while l
 	meta.states[1].character.size = { width: '48', height: 48 };
 	entries[0].data = enc.encode(JSON.stringify(meta));
 	const bytes = await zip(entries);
-	await expect(readCharacterZip(bytes, id, 'all')).rejects.toThrow(
+	expect((await readCharacterZip(bytes, id, 'all')).states?.[1].movesCompatible).toBe(false);
+	await expect(readCharacterZip(bytes, id, [id, 'second'])).rejects.toThrow(
 		'invalid size or camera metadata'
 	);
 	expect(
@@ -1743,4 +1767,102 @@ test('import bounds repeated logical frame references before decoding their imag
 	);
 	m.items[0].layers[0].cell!.w = -256;
 	await expect(readCharacterZip(await archive())).rejects.toThrow('invalid layer size');
+});
+
+test('a PixelLab layered paper-doll download imports its base and every variant as aligned items', async () => {
+	const pad = (im: Img, by: number) => {
+		const out = makeImg(im.w + 2 * by, im.h + 2 * by);
+		for (let y = 0; y < im.h; y++)
+			out.data.set(im.data.subarray(y * im.w * 4, (y + 1) * im.w * 4), ((y + by) * out.w + by) * 4);
+		return out;
+	};
+	const png = async (name: string, im: Img) => ({ name, data: await encodePngBytes(im) });
+	const layout = {
+		size: { width: 48, height: 48 },
+		directions: ['east', 'west'],
+		slots: [
+			{ name: 'bottoms', variants: [{ description: 'Pants', folder: 'bottoms/1_Pants' }] },
+			{ name: 'shoes', variants: [{ description: 'Boots', folder: 'shoes/2_Boots' }] },
+			{
+				name: 'held',
+				variants: [
+					{ description: 'Sword', folder: 'held/3_Sword' },
+					{ description: 'Ghost', folder: 'held/4_Ghost' }
+				]
+			}
+		],
+		poses: [{ name: 'Base', description: null, folder: 'base' }],
+		animations: [
+			{
+				action: 'walk',
+				canvas: { east: { width: 56, height: 56, dx: 4, dy: 4 } },
+				directions: ['east']
+			}
+		]
+	};
+	const bytes = await zip([
+		{ name: 'Side_Hero/layers/paperdoll.json', data: enc.encode(JSON.stringify(layout)) },
+		await png('Side_Hero/with the outfit/Side_Hero-Rotations-E-W.png', makeImg(4, 4)),
+		await png('Side_Hero/layers/poses/base/east.png', sprite(100, 18)),
+		await png('Side_Hero/layers/poses/base/west.png', sprite(110, 20)),
+		await png('Side_Hero/layers/layers/bottoms/1_Pants/base/east.png', sprite(20, 18)),
+		await png('Side_Hero/layers/layers/bottoms/1_Pants/base/west.png', sprite(21, 20)),
+		await png('Side_Hero/layers/layers/shoes/2_Boots/base/east.png', sprite(30, 18)),
+		await png('Side_Hero/layers/layers/shoes/2_Boots/base/west.png', makeImg(48, 48)),
+		await png('Side_Hero/layers/layers/held/3_Sword/base/east.png', sprite(40, 18)),
+		await png('Side_Hero/layers/animations/1_walk/east/base/00.png', pad(sprite(100, 16), 4)),
+		await png('Side_Hero/layers/animations/1_walk/east/base/01.png', pad(sprite(100, 19), 4)),
+		await png(
+			'Side_Hero/layers/animations/1_walk/east/held__3_Sword/00.png',
+			pad(sprite(40, 16), 4)
+		),
+		await png(
+			'Side_Hero/layers/animations/1_walk/east/held__3_Sword/01.png',
+			pad(sprite(40, 19), 4)
+		)
+	]);
+	const imported = await readCharacterZip(bytes, undefined, 'all');
+	const { manifest: m } = imported.project;
+	expect(m.name).toBe('Side Hero');
+	expect(m.rig.view).toBe('side');
+	expect(m.rig.directions).toEqual([{ id: 'east' }, { id: 'west' }]);
+	expect(m.rig.animations.map((a) => `${a.id}:${a.cells}`)).toEqual(['default:1', 'walk:2']);
+	expect(m.items.map((item) => [item.name, item.slot, item.layers[0].z])).toEqual([
+		['Base body', 'body', 10],
+		['Pants', 'legs', 30],
+		['Boots', 'feet', 31], // PixelLab draws shoes over bottoms
+		['Sword', 'main_hand', 150]
+	]);
+	expect(m.presets[0].items).toEqual({
+		body: 'base',
+		legs: 'legs-pants',
+		feet: 'feet-boots',
+		main_hand: 'main_hand-sword'
+	});
+	expect(m.presets[1]).toMatchObject({ name: 'Base', items: { body: 'base' } });
+	expect(imported.warningKeys).toContainEqual(
+		expect.objectContaining({ key: 'import.warning.paperDollVariant', vars: { item: 'Ghost' } })
+	);
+	expect(validate(imported.project)).toEqual([]);
+	// Each layer lands on exactly the base pixels it was drawn over, including the larger animation canvas.
+	const opaque = (im: Img | null) =>
+		Array.from({ length: im!.w * im!.h }, (_, i) => im!.data[i * 4 + 3] > 0);
+	const base = m.items[0].layers[0],
+		sword = m.items[3];
+	for (const [move, frame] of [
+		['default', 0],
+		['walk', 0],
+		['walk', 1]
+	] as const)
+		expect(opaque(cellImg(imported.project, sword.layers[0], move, 'east', frame))).toEqual(
+			opaque(cellImg(imported.project, base, move, 'east', frame))
+		);
+	expect(sword.coverage).toEqual(['default/east/0', 'walk/east/0', 'walk/east/1']);
+	expect(cellImg(imported.project, m.items[2].layers[0], 'default', 'west', 0)).toBeNull();
+	const mirrored = await configureImportedDirections(imported.project, [
+		{ id: 'east' },
+		{ id: 'west', mirrorOf: 'east' }
+	]);
+	expect(validate(mirrored)).toEqual([]);
+	expect(mirrored.manifest.items).toHaveLength(4);
 });
