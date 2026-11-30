@@ -1,5 +1,9 @@
 import { variantCovers } from '../compose/compose.ts';
-import { boundCarriedFit, type BodyFitting } from '../frames/body-fit-record.ts';
+import {
+	boundCarriedFit,
+	unresolvedFittingScopes,
+	type BodyFitting
+} from '../frames/body-fit-record.ts';
 import type { Item, Manifest, Preset } from '../store/manifest.ts';
 import { detachExportPalettes } from './palette-projection.ts';
 
@@ -23,12 +27,12 @@ export function projectBodyFittingForExport(
 	const compatible = new Set<string>();
 	for (const item of source.items) {
 		if (item.id === baseItem || item.variantOf) continue;
-		const carries = fitting.carried.filter(({ itemId }) => itemId === item.id);
-		if (!carries.length) continue;
+		if (!fitting.carried.some(({ itemId }) => itemId === item.id)) continue;
 		const fit = boundCarriedFit(source, fitting, item);
-		// A changed hash alone does not resolve pending fitting. Keep exclusion until review
-		// explicitly updates the record, even if a different writer already advanced the hash.
-		if (carries.some(({ pending }) => pending.length > 0) || (!fit && item.baseHash === baseHash)) {
+		if (
+			unresolvedFittingScopes(source, fitting, item).length ||
+			(!fit && item.baseHash === baseHash)
+		) {
 			removed.add(item.id);
 			excludedItems.push({ id: item.id, name: item.name });
 		} else if (fit && item.baseHash !== baseHash) compatible.add(item.id);

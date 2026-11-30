@@ -6,6 +6,7 @@ import { buildExport } from '../../src/lib/export/build.ts';
 import { exportFiles } from '../../src/lib/export/export.ts';
 import { exportManifest, validate } from '../../src/lib/export/generic.ts';
 import { planBodyEdit } from '../../src/lib/frames/body-edit.ts';
+import { planBodyFittingConfirmation } from '../../src/lib/frames/body-fit-record.ts';
 import { applyBodyEdit } from '../../src/lib/frames/body-revision.ts';
 import { baseHashOf, cellHash, storedCellHashes } from '../../src/lib/rig/rig.ts';
 import { defaultExportSettings } from '../../src/lib/store/export-settings.ts';
@@ -170,6 +171,62 @@ test('engine projection excludes pending gear before baking and keeps the unaffe
 		manifest: accepted,
 		editorState: { bodyFitting: staged.bodyFitting }
 	});
+});
+
+test('engine projection restores gear and its variants only after every display scope is reviewed', async () => {
+	const project = await equipmentFixture();
+	const { manifest, images } = project;
+	const [body, hat] = manifest.items;
+	const originalHash = body.layers[0].cells!.rest.south![0]!;
+	const before = images.get(originalHash)!;
+	const after = { ...before, data: before.data.slice() };
+	after.data[(50 * 64 + 20) * 4]++;
+	manifest.rig.directions.push({ id: 'east' }, { id: 'west', mirrorOf: 'east' });
+	manifest.rig.animations.push({ ...manifest.rig.animations[0], id: 'walk' });
+	body.layers[0].cells!.walk = { east: [originalHash] };
+	hat.layers[0].cells!.walk = { east: hat.layers[0].cells!.rest.south!.slice() };
+	hat.coverage!.push('walk/east/0');
+	manifest.slots[1].clips = ['body'];
+
+	const target = { clip: 'walk', direction: 'east', cell: 0 } as const;
+	const plan = (await planBodyEdit(project, target, before, after))!;
+	const first = await applyBodyEdit(project, plan, 'body-r1');
+	const accepted = { manifest: first.manifest, images: new Map([...images, ...first.images]) };
+	const baseHash = accepted.manifest.rig.baseHash;
+	const variants = [
+		{ ...hat, id: tuckedId('hat', 'base'), variantOf: 'hat', under: 'base', baseHash },
+		{ ...accepted.manifest.items[0], id: tuckedId('base', 'hat'), variantOf: 'base', under: 'hat' }
+	];
+	accepted.manifest.items.push(...variants);
+
+	const sourceReview = { itemId: 'hat', key: 'walk/east/0', revisionId: 'body-r1' } as const;
+	const source = (await planBodyFittingConfirmation(accepted, first.bodyFitting, sourceReview))!;
+	const partial = projectBodyFittingForExport(accepted.manifest, source.bodyFitting);
+	expect(partial.excludedItems.map(({ id }) => id)).toEqual(['hat']);
+	expect(partial.manifest.items.map(({ id }) => id)).toEqual(['base']);
+
+	const mirror = (await planBodyFittingConfirmation(accepted, source.bodyFitting, {
+		...sourceReview,
+		key: 'walk/west/0'
+	}))!;
+	const resolved = projectBodyFittingForExport(accepted.manifest, mirror.bodyFitting);
+	expect(resolved.excludedItems).toEqual([]);
+	expect(resolved.manifest.items).toEqual([
+		accepted.manifest.items[0],
+		{ ...hat, baseHash },
+		...variants
+	]);
+	expect(resolved.manifest.presets[0].items.head).toBe('hat');
+
+	const next = await applyBodyEdit(
+		accepted,
+		(await planBodyEdit(accepted, target, after, before))!,
+		'body-r2',
+		mirror.bodyFitting
+	);
+	const reopened = projectBodyFittingForExport(next.manifest, next.bodyFitting);
+	expect(reopened.excludedItems.map(({ id }) => id)).toEqual(['hat']);
+	expect(reopened.manifest.presets[0].items.head).toBeUndefined();
 });
 
 test('scoped ZIPs keep fitting review after the body returns to its previous hash', async () => {

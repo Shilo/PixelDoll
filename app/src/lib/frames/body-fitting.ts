@@ -7,7 +7,7 @@ import type {
 	Project,
 	Sha256
 } from '../store/manifest.ts';
-import { boundCarriedFit, type BodyFitting } from './body-fit-record.ts';
+import { boundCarriedFit, unresolvedFittingScopes, type BodyFitting } from './body-fit-record.ts';
 import type { UnresolvedBodyFitting } from './body-revision.ts';
 
 /** Prepare the compositor's view for immutable project, outfit and fitting inputs. */
@@ -38,7 +38,7 @@ export function prepareBodyFitting(
 			delete selection[item.slot];
 			return item;
 		}
-		for (const { key } of fit.pending) {
+		for (const { key } of unresolvedFittingScopes(manifest, fitting, item)) {
 			const slots = pending.get(key) ?? [];
 			slots.push(item.slot);
 			pending.set(key, slots);

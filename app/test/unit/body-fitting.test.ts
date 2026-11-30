@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { composeCell } from '../../src/lib/compose/compose.ts';
 import { planBodyEdit } from '../../src/lib/frames/body-edit.ts';
+import { planBodyFittingConfirmation } from '../../src/lib/frames/body-fit-record.ts';
 import {
 	composeFittingPreview,
 	fittingExportExclusions,
@@ -218,6 +219,35 @@ test('uses the displayed mirror key when a linked stored mirror already matched 
 	const image = composeCell(west.project, west.items, 'walk', 'west', 1);
 	expect(pixel(image, 50 * 64 + 43)[3]).toBe(0);
 	expect(pixel(image, 18 * 64 + 43)[3]).toBe(255);
+});
+
+test('preview restores a reviewed mirror independently and keeps it visible through an edit at another cell', async () => {
+	const { preview, staged } = await fixture();
+	const outfit = preview.manifest.presets[0].items;
+	const { bodyFitting } = (await planBodyFittingConfirmation(preview, staged.bodyFitting, {
+		itemId: 'hat',
+		key: 'walk/west/1',
+		revisionId: 'body-r1'
+	}))!;
+	const select = prepareBodyFitting(preview, outfit, bodyFitting);
+	expect(select('walk/east/1').items.head).toBeUndefined();
+	const mirror = select('walk/west/1');
+	const image = composeCell(mirror.project, mirror.items, 'walk', 'west', 1);
+	expect(pixel(image, 18 * 64 + 43)[3]).toBe(255);
+	expect(pixel(image, 50 * 64 + 43)[3]).toBe(0);
+
+	const before = preview.images.get(preview.manifest.items[0].layers[0].cells!.walk.east![0]!)!;
+	const after = { ...before, data: before.data.slice() };
+	after.data[bodyPixel * 4] += 2;
+	const plan = (await planBodyEdit(preview, { ...target, cell: 0 }, before, after))!;
+	const next = await applyBodyEdit(preview, plan, 'body-r2', bodyFitting);
+	const accepted = {
+		manifest: next.manifest,
+		images: new Map([...preview.images, ...next.images])
+	};
+	const nextSelection = prepareBodyFitting(accepted, outfit, next.bodyFitting);
+	expect(nextSelection('walk/west/1').items.head).toBe('hat');
+	expect(nextSelection('walk/west/0').items.head).toBeUndefined();
 });
 
 test('withholds gear with ambiguous recorded fitting and preserves the existing stale preview', async () => {
