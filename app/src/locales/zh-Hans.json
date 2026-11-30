@@ -3165,6 +3165,7 @@
 		"noArtwork": "此图像没有可见画面。请选择其他文件。"
 	},
 	"frameEditor": {
+		"fittingChangeBlocked": "此更改会使已保存的身体适配检查失效。",
 		"standing": {
 			"unavailable": "此朝向没有可编辑的站姿关节。",
 			"edit": "编辑站姿关节",

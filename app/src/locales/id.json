@@ -3165,6 +3165,7 @@
 		"noArtwork": "Gambar ini tidak memiliki bagian yang terlihat. Pilih file lain."
 	},
 	"frameEditor": {
+		"fittingChangeBlocked": "Perubahan ini akan membatalkan tinjauan kecocokan tubuh yang tersimpan.",
 		"standing": {
 			"unavailable": "Sendi pose berdiri tidak tersedia untuk arah ini.",
 			"edit": "Edit sendi pose berdiri",

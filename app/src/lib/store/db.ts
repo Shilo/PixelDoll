@@ -648,6 +648,12 @@ export async function saveIdleCharacter(
 	action: Exclude<IdleAction, 'delete' | 'calibrate'>,
 	stoppedMove = false
 ): Promise<void> {
+	// These legacy writers cannot rebind review evidence to changed artwork or geometry.
+	if (original.bodyFitting && action !== 'restore')
+		throw new LocalizedError(
+			'This change would invalidate the saved body fitting review.',
+			'frameEditor.fittingChangeBlocked'
+		);
 	const { id } = original;
 	const version = stableStringify(original);
 	const frames = action === 'replace body frames of',

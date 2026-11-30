@@ -3247,6 +3247,7 @@
 		"noArtwork": "Bu görselde görünür bir çizim yok. Farklı bir dosya seçin."
 	},
 	"frameEditor": {
+		"fittingChangeBlocked": "Bu değişiklik kaydedilen gövde uyumu incelemesini geçersiz kılar.",
 		"standing": {
 			"unavailable": "Bu bakış yönü için duruş eklemleri kullanılamıyor.",
 			"edit": "Ayakta duruş eklemlerini düzenle",

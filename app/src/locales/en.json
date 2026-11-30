@@ -3247,6 +3247,7 @@
 		"noArtwork": "This image has no visible artwork. Choose a different file."
 	},
 	"frameEditor": {
+		"fittingChangeBlocked": "This change would invalidate the saved body fitting review.",
 		"standing": {
 			"unavailable": "The standing joints are unavailable for this facing.",
 			"edit": "Edit standing joints",

@@ -3247,6 +3247,7 @@
 		"noArtwork": "Cette image ne contient aucun visuel visible. Choisissez un autre fichier."
 	},
 	"frameEditor": {
+		"fittingChangeBlocked": "Cette modification invaliderait le contrôle d’ajustement enregistré.",
 		"standing": {
 			"unavailable": "Les articulations de la pose debout ne sont pas disponibles pour cette orientation.",
 			"edit": "Modifier les articulations debout",

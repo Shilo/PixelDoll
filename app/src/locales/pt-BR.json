@@ -3255,6 +3255,7 @@
 		"noArtwork": "Esta imagem não tem arte visível. Escolha outro arquivo."
 	},
 	"frameEditor": {
+		"fittingChangeBlocked": "Esta alteração invalidaria a revisão de ajuste salva.",
 		"standing": {
 			"unavailable": "As articulações da pose em pé não estão disponíveis para esta direção.",
 			"edit": "Editar articulações da pose em pé",

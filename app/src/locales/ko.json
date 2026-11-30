@@ -3165,6 +3165,7 @@
 		"noArtwork": "이 이미지에는 보이는 그림이 없어요. 다른 파일을 선택하세요."
 	},
 	"frameEditor": {
+		"fittingChangeBlocked": "이 변경을 적용하면 저장된 몸과 장비의 맞춤 검토가 무효화됩니다.",
 		"standing": {
 			"unavailable": "이 방향에서는 서 있는 자세의 관절을 편집할 수 없습니다.",
 			"edit": "서 있는 자세의 관절 편집",

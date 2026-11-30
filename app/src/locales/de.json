@@ -3247,6 +3247,7 @@
 		"noArtwork": "Dieses Bild enthält keine sichtbare Grafik. Wähle eine andere Datei."
 	},
 	"frameEditor": {
+		"fittingChangeBlocked": "Diese Änderung würde die gespeicherte Passformprüfung ungültig machen.",
 		"standing": {
 			"unavailable": "Die Gelenke der Standpose sind für diese Blickrichtung nicht verfügbar.",
 			"edit": "Gelenke der Standpose bearbeiten",

@@ -1,4 +1,6 @@
-import { expect, test, vi } from 'vitest';
+import { beforeAll, expect, test, vi } from 'vitest';
+import { planBodyEdit } from '../../src/lib/frames/body-edit.ts';
+import { applyBodyEdit } from '../../src/lib/frames/body-revision.ts';
 import { validate } from '../../src/lib/export/generic.ts';
 import { validFrameEdits } from '../../src/lib/dress/item-palette.ts';
 import {
@@ -40,6 +42,8 @@ vi.mock('../../src/lib/store/workspace-mode.ts', async (original) => ({
 	...(await original<typeof import('../../src/lib/store/workspace-mode.ts')>()),
 	workspaceCopy: true
 }));
+
+beforeAll(() => db.installWorkspaceCopy(new Map(), new Map()));
 
 const W = 8;
 const dot = (x: number, y: number, rgb = [200, 40, 40], size = W): Img => {
@@ -843,7 +847,7 @@ test('equipment checkpoint in a workspace copy consumes only its current draft r
 		savedAt: '2026-11-30T00:00:00.000Z',
 		origin: 'studio'
 	};
-	db.installWorkspaceCopy(new Map([[projectId, rec]]), await pngBlobs(images));
+	await db.updateCharacter(projectId, await pngBlobs(images), () => rec);
 	const intent = { itemId: 'hat', clip: 'walk', facing: 'south', cell: 1 } as const;
 	const scope = {
 		projectId,
@@ -872,4 +876,36 @@ test('equipment checkpoint in a workspace copy consumes only its current draft r
 	).toBe(after);
 	expect(await db.getBlob(hash)).toBeInstanceOf(Blob);
 	expect(await listEquipmentFrameDrafts(scope)).toEqual([peer]);
+});
+
+test('legacy artwork writers retain accepted body fitting review', async () => {
+	const { p, body2 } = await project();
+	const plan = (await planBodyEdit(
+		p,
+		{ clip: 'walk', direction: 'south', cell: 1 },
+		p.images.get(body2)!,
+		dot(2, 6)
+	))!;
+	const revision = await applyBodyEdit(p, plan, 'accepted-body-edit');
+	const original = db.asLoaded({
+		id: 'rig-protected-body-review',
+		manifest: revision.manifest,
+		bodyFitting: revision.bodyFitting,
+		savedAt: '2026-11-30T00:00:00.000Z',
+		origin: 'studio'
+	})!;
+	const next = structuredClone(original);
+	next.manifest.rig.pivot.x++;
+	await db.put('projects', original.id, original);
+	for (const action of [
+		'change the frame of',
+		'change directions for',
+		'replace body frames of',
+		'import moves into'
+	] as const) {
+		await expect(db.saveIdleCharacter(original, next, new Map(), action)).rejects.toMatchObject({
+			translation: { key: 'frameEditor.fittingChangeBlocked' }
+		});
+	}
+	expect(await db.get('projects', original.id)).toEqual(original);
 });
