@@ -143,6 +143,67 @@ test('rebases over a separate body cell edit and unrelated wardrobe and playback
 	});
 });
 
+test('carries fitting evidence across successive revisions and linked mirror cells', async () => {
+	const { project, before, after, original, mirror } = await fixture();
+	const [body, hat] = project.manifest.items;
+	const art = hat.layers[0].cells!.walk.east![1];
+	hat.layers[0].cells!.walk.east![0] = art;
+	hat.coverage!.push('walk/east/0');
+	const reloaded = (
+		start: Project,
+		revision: Awaited<ReturnType<typeof applyBodyEdit>>
+	): Project => ({
+		manifest: structuredClone(revision.manifest),
+		images: new Map([...start.images, ...revision.images])
+	});
+
+	const first = await applyBodyEdit(
+		project,
+		(await planBodyEdit(project, target, before, after))!,
+		'first'
+	);
+	const fresh = reloaded(project, first);
+	const other = { ...target, cell: 0 };
+	const second = await applyBodyEdit(
+		fresh,
+		(await planBodyEdit(fresh, other, before, after))!,
+		'second',
+		structuredClone(first.bodyFitting)
+	);
+	const accepted = reloaded(fresh, second);
+	const third = await applyBodyEdit(
+		accepted,
+		(await planBodyEdit(accepted, target, after, before))!,
+		'third',
+		structuredClone(second.bodyFitting)
+	);
+	expect(third.bodyFitting.revisionId).toBe('third');
+	expect(third.bodyFitting.carried.map(({ itemId }) => itemId)).toEqual(['hat', 'missing']);
+	expect(third.bodyFitting.carried[0]).toMatchObject({
+		itemId: hat.id,
+		baseHash: body.baseHash,
+		pending: [
+			{ key: 'walk/east/1', revisionId: 'third', afterBody: original },
+			{ key: 'walk/west/1', revisionId: 'third', afterBody: mirror },
+			{ key: 'walk/east/0', revisionId: 'second' },
+			{ key: 'walk/west/0', revisionId: 'second' }
+		]
+	});
+	expect(third.bodyFitting.carried[1].pending).toEqual(
+		expect.arrayContaining([expect.objectContaining({ key: 'walk/east/1', revisionId: 'third' })])
+	);
+	expect(third.manifest.items[1]).toEqual(hat);
+	expect(first.bodyFitting.carried[0].pending.map(({ revisionId }) => revisionId)).toEqual([
+		'first',
+		'first'
+	]);
+
+	const proposed = (await planBodyEdit(accepted, target, after, before))!;
+	await expect(applyBodyEdit(accepted, proposed, 'third', first.bodyFitting)).rejects.toThrow(
+		'no longer matches'
+	);
+});
+
 const conflicts: [name: string, change: (project: Project) => void][] = [
 	[
 		'source artwork',

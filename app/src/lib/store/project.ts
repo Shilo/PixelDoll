@@ -3,6 +3,7 @@
 import { decodePng, type Img } from '../image/png.ts';
 import { encodePngBytes } from '../image/pngraw.ts';
 import { copyMissingArtwork } from './workspace-mode.ts';
+import type { BodyFitting } from '../frames/body-fit-record.ts';
 import type { Skeleton } from '../rig/skeleton.ts';
 import type { StandingRevision } from '../rig/standing-revision.ts';
 import { pinnedArtwork, type DirectionName } from '../rig/rig.ts';
@@ -34,6 +35,7 @@ export interface StoredProject {
 	skeletons?: Record<string, Skeleton>; // cell key -> keypoints (mirrored cells flipped)
 	/** Internal accepted Standing calibration heads, keyed by drawn facing. */
 	standingRevisions?: Partial<Record<DirectionName, StandingRevision>>;
+	bodyFitting?: BodyFitting;
 	rigQa?: unknown;
 	character?: { id: string; looks: string };
 	/** Set by a restore: the backup's character ID and content fingerprint, so restoring that backup again can tell an

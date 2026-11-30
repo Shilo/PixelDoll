@@ -8,6 +8,7 @@ import {
 	type Sha256
 } from '../rig/rig.ts';
 import type { CellKey, ItemFrameEdit, Manifest, Project } from '../store/manifest.ts';
+import { carryBodyFitting, type BodyFitting } from './body-fit-record.ts';
 import { planBodyEdit, type BodyEditPlan } from './body-edit.ts';
 
 type FrameImpact = BodyEditPlan['impact'][number];
@@ -25,6 +26,7 @@ interface BodyRevision {
 	manifest: Manifest;
 	images: Map<Sha256, Img>;
 	unresolvedFitting: UnresolvedBodyFitting[];
+	bodyFitting: BodyFitting;
 }
 
 function changed(key: CellKey, cause?: unknown) {
@@ -55,7 +57,8 @@ function fittingMatches(
 export async function applyBodyEdit(
 	project: Project,
 	plan: BodyEditPlan,
-	revisionId: string
+	revisionId: string,
+	previousFitting?: BodyFitting
 ): Promise<BodyRevision> {
 	const [source] = plan.impact;
 	if (!source || source.mirrorOf || !source.before) throw new Error('Expected a body source edit.');
@@ -128,12 +131,20 @@ export async function applyBodyEdit(
 		baseHash: await baseHashOf(manifest.rig, storedCellHashes(manifest.rig, layer.cells))
 	};
 	body.baseHash = rig.baseHash;
+	const afterManifest = {
+		...manifest,
+		rig,
+		items: manifest.items.map((item) => (item.id === body.id ? body : item))
+	};
 	return {
-		manifest: {
-			...manifest,
-			rig,
-			items: manifest.items.map((item) => (item.id === body.id ? body : item))
-		},
+		manifest: afterManifest,
+		bodyFitting: carryBodyFitting(
+			manifest,
+			afterManifest,
+			fresh.impact,
+			revisionId,
+			previousFitting
+		),
 		images: fresh.images,
 		unresolvedFitting: fresh.impact.flatMap(({ before, after, fitting }) =>
 			fitting.map(({ itemId, key, impact }) => ({
