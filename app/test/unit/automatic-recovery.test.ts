@@ -9,9 +9,10 @@ import { sha256 } from '../../src/lib/image/hash.ts';
 import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { cellHash, DIRECTIONS, type Keypoint } from '../../src/lib/rig/rig.ts';
 import { fromApi, LABELS } from '../../src/lib/rig/poses.ts';
+import { readStandingInput } from '../../src/lib/rig/standing-input.ts';
 import { toChroma } from '../../src/lib/image/chroma.ts';
 import { over } from '../../src/lib/compose/compose.ts';
-import { HAND_MARK, itemRoute, packGrid, padImg } from '../../src/lib/items/items.ts';
+import { HAND_MARK, itemRoute, packGrid, padImg, padKeypoints } from '../../src/lib/items/items.ts';
 import { clipAppearanceFindings } from '../../src/lib/items/appearance-findings.ts';
 import { acceptQa } from '../../src/lib/items/qa-summary.ts';
 import {
@@ -2002,4 +2003,75 @@ test('a held dress keeps its hand wording and wrist dot on an unpadded 256 px ce
 		/in the character's (?:right|left) hand/
 	);
 	expect(await marked(req!)).toBe(0);
+});
+
+test('implicit standing equipment binds corrected joints through pose decoding and refuses a changed binding', async () => {
+	const { ctx, dressed } = await fixture();
+	const { rig } = ctx.rec.manifest;
+	const rest = rig.rest!.south!;
+	const poseSource = rig.animations[0].sources!.south!;
+	poseSource.keypoints = [
+		rest.keypoints,
+		rest.keypoints.map((point) => ({ ...point, x: point.x - 2 / 32 })),
+		rest.keypoints
+	];
+	rig.animations.push({ id: 'idle', cells: 1, loop: true, frames: [{ cell: 0, ms: 100 }] });
+	ctx.rec.manifest.items[0].layers[0].cells!.idle = { south: [rest.image] };
+	const historical = structuredClone(rig);
+	const original = readStandingInput(ctx.rec, 'south');
+	if (original.status !== 'ready') throw new Error('The fixture needs measured standing joints');
+	const corrected = rest.keypoints.map((point) => ({ ...point, x: point.x + 2 / 32 }));
+	const revision = {
+		version: 1 as const,
+		id: 'correction',
+		parentId: null,
+		target: { projectId: ctx.rec.id, direction: 'south' as const },
+		image: original.stamp.image,
+		measurement: original.stamp.measurement,
+		before: [],
+		after: corrected.map(({ label, x, y }) => ({ label, x, y }))
+	};
+	const input: Parameters<typeof newDraft>[1] = {
+		name: 'Sword',
+		slot: 'main_hand',
+		prompt: 'steel sword',
+		key: 'green',
+		standing: 'idle',
+		anims: ['idle', 'walking'],
+		dirs: ['south']
+	};
+	ctx.rec.standingRevisions = { south: { ...revision, measurement: 'obsolete' } };
+	expect(() => newDraft(ctx, input)).toThrow('Reopen it and review the attempt');
+
+	ctx.rec.standingRevisions = { south: revision };
+	const draft = JSON.parse(JSON.stringify(newDraft(ctx, input))) as Draft;
+	ledger.project = structuredClone(ctx.rec);
+	ledger.project.standingRevisions = { south: { ...revision, id: 'replacement' } };
+	await expect(runItem(draft, ctx)).rejects.toThrow('Reopen it and review the attempt');
+	expect(ledger.enqueues).toBe(0);
+
+	ledger.project = structuredClone(ctx.rec);
+	const frames = Array.from({ length: 3 }, (_, i) => {
+		const frame = padImg(dressed, 16);
+		paint(frame, 35, 35, 8, 2, [200 + i, 145, 100]);
+		return frame;
+	});
+	ledger.output = async (request) => {
+		if (request.path === '/edit-animation-v2') return [frames[0], frames[0]];
+		expect(request.path).toBe('/animate-with-skeleton-v3');
+		expect(request.body).toMatchObject({
+			first_frame_keypoints: padKeypoints(corrected, rig.cell, 16),
+			keypoints: poseSource.keypoints!.map((points) => padKeypoints(points, rig.cell, 16))
+		});
+		return frames;
+	};
+	const result = (await runItem(draft, ctx))!;
+	expect(result.cells.find((cell) => cell.key === 'walking/south/0')?.out.data).toEqual(
+		frames[0].data
+	);
+	expect(ctx.rec.manifest.rig).toEqual(historical);
+
+	ledger.project.standingRevisions = { south: { ...revision, id: 'replacement' } };
+	await expect(acceptItem(draft, ctx, result)).rejects.toThrow('Reopen it and review the attempt');
+	expect(ledger.project.manifest.items.some((item) => item.id === draft.spec.id)).toBe(false);
 });

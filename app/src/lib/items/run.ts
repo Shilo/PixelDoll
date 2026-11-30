@@ -52,6 +52,7 @@ import { standingMove } from '../equipment/refit.ts';
 import type { DirectionName, Keypoint, Rig } from '../rig/rig.ts';
 import { fromApi, hasAll } from '../rig/poses.ts';
 import { paddedPoses } from '../rig/clips.ts';
+import { readStandingInput, type StandingInputResult } from '../rig/standing-input.ts';
 import { acceptQa, clipOf, mergeQa } from './qa-summary.ts';
 import {
 	chromaLayer,
@@ -180,6 +181,10 @@ interface CallState {
 	reference?: { image: Sha256; cell: CellKey };
 	concept?: true;
 }
+type ItemStandingInputs = Partial<
+	Record<DirectionName, Extract<StandingInputResult, { status: 'ready' }> | null>
+>;
+
 export interface Draft {
 	spec: ItemSpec;
 	rigId: string;
@@ -188,6 +193,8 @@ export interface Draft {
 	log: (string | LoggedMessage)[];
 	acceptedAt?: string;
 	activityScope?: string;
+	/** Standing source captured for each independently drawn view of an implicit dress plan. */
+	standingInputs?: ItemStandingInputs;
 	/** Each call's Activity title, when the call draws one view of a move (else "request k of n"). */
 	titles?: Message[];
 }
@@ -279,6 +286,70 @@ function draftContext(d: Draft, ctx: RigCtx): RigCtx {
 	};
 }
 
+function implicitStandingDirs(
+	spec: Pick<ItemSpec, 'reference' | 'standing'>,
+	calls: readonly CallState[]
+) {
+	if (!spec.standing || spec.reference || calls.some((call) => call.reference)) return [];
+	return [
+		...new Set(
+			calls
+				.filter((call) => call.kind === 'dress')
+				.flatMap((call) => call.cells.map((key) => key.split('/')[1] as DirectionName))
+		)
+	];
+}
+
+class ItemStandingChangedError extends LocalizedError {
+	constructor() {
+		super(
+			'This character or item changed. Reopen it and review the attempt before generating.',
+			'state.thisCharacterOrItemChangedReopenIt'
+		);
+	}
+}
+
+function captureItemStanding(d: Draft, rec: StoredProject): ItemStandingInputs | undefined {
+	const dirs = implicitStandingDirs(d.spec, d.calls);
+	if (!dirs.length) return undefined;
+	const inputs: ItemStandingInputs = {};
+	for (const dir of dirs) {
+		const input = readStandingInput(rec, dir);
+		if (input.status === 'stale') throw new ItemStandingChangedError();
+		inputs[dir] = input.status === 'ready' ? input : null;
+	}
+	return inputs;
+}
+
+function assertItemStanding(d: Draft, rec: StoredProject | undefined) {
+	if (!rec || d.rigId !== rec.id) throw new ItemStandingChangedError();
+	const current = captureItemStanding(d, rec);
+	if (d.standingInputs === undefined) {
+		// Unbound work has no reviewed correction to replay.
+		if (Object.values(current ?? {}).some((input) => input && input.stamp.revisionId !== null))
+			throw new ItemStandingChangedError();
+	} else if (stableStringify(d.standingInputs) !== stableStringify(current)) {
+		throw new ItemStandingChangedError();
+	}
+}
+
+/** Use a request-local rest view so clip sources and the provider's measurement stay intact. */
+function itemStandingContext(d: Draft, ctx: RigCtx): RigCtx {
+	assertItemStanding(d, ctx.rec);
+	const { rig } = ctx.rec.manifest;
+	const rest = { ...rig.rest };
+	let corrected = false;
+	for (const dir of implicitStandingDirs(d.spec, d.calls)) {
+		const input = d.standingInputs?.[dir];
+		if (!input || input.stamp.revisionId === null) continue;
+		rest[dir] = { image: input.stamp.image, keypoints: input.points };
+		corrected = true;
+	}
+	if (!corrected) return ctx;
+	const manifest = { ...ctx.rec.manifest, rig: { ...rig, rest } };
+	return { rec: { ...ctx.rec, manifest }, project: { ...ctx.project, manifest } };
+}
+
 const seed = () => 1 + Math.floor(Math.random() * 2_000_000);
 const slug = (s: string) =>
 	s
@@ -317,7 +388,7 @@ export function newDraft(
 	};
 	if (s.method === 'skel' && (s.key === 'none' || !canPose(ctx.rec.manifest.rig, s)))
 		s.method = 'anchor';
-	return {
+	const draft: Draft = {
 		spec: s,
 		rigId: ctx.rec.id,
 		calls: planItem(ctx.rec.manifest.rig, s).map((c, index) => ({
@@ -330,6 +401,9 @@ export function newDraft(
 		})),
 		log: []
 	};
+	const standingInputs = captureItemStanding(draft, ctx.rec);
+	if (standingInputs) draft.standingInputs = standingInputs;
+	return draft;
 }
 
 export function draftMinimumTier(draft: Draft, rig: Rig): number {
@@ -710,7 +784,7 @@ function drop(c: CallState) {
 	drops.set(c, (drops.get(c) ?? 0) + 1);
 }
 async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
-	ctx = draftContext(d, ctx);
+	ctx = itemStandingContext(d, draftContext(d, ctx));
 	const c = d.calls[k],
 		route = d.spec.key,
 		{ rig } = ctx.rec.manifest,
@@ -838,6 +912,7 @@ async function submit(d: Draft, k: number, ctx: RigCtx, signal?: AbortSignal): P
 			: ''
 	})`;
 	const req = await callRequest(d, k, ctx);
+	if (d.standingInputs) assertItemStanding(d, await db.get<StoredProject>('projects', d.rigId));
 	signal?.throwIfAborted();
 	const id = (
 		await queue.enqueue(req, {
@@ -999,6 +1074,7 @@ export async function runItem(
 	const ctx = draftContext(d, savedCtx);
 	if (d.rigId !== ctx.rec.id)
 		throw new Error(`${d.spec.id} belongs to ${d.rigId}, not ${ctx.rec.id}`);
+	assertItemStanding(d, ctx.rec);
 	const persist = h.persist ?? (async () => {}),
 		status = h.status ?? (() => {});
 	if (d.spec.method === 'skel')
@@ -1189,6 +1265,7 @@ export async function runItem(
 			);
 		} while (false);
 	} catch (e) {
+		if (e instanceof ItemStandingChangedError) throw e;
 		if (!h.signal?.aborted)
 			d.log.push(e instanceof LocalizedError ? loggedMessage(e) : `error: ${errorText(e)}`);
 	} finally {
@@ -1295,6 +1372,7 @@ export async function evaluateItem(
 	const ctx = draftContext(d, savedCtx);
 	if (d.rigId !== ctx.rec.id)
 		throw new Error(`${d.spec.id} belongs to ${d.rigId}, not ${ctx.rec.id}`);
+	const standingCtx = itemStandingContext(d, ctx);
 	type Out = {
 		k: number;
 		key: string;
@@ -1384,7 +1462,7 @@ export async function evaluateItem(
 				o,
 				f0Last(
 					requireSlot(ctx.rec.manifest, d.spec.slot),
-					rig.rest?.[dir]?.keypoints ?? [],
+					standingCtx.rec.manifest.rig.rest?.[dir]?.keypoints ?? [],
 					poses,
 					rig.cell
 				)
@@ -1426,8 +1504,9 @@ export async function evaluateItem(
 		keyRec = new Map(dressOuts.map((o) => [dirOf(o.key), o.rec]));
 	// the signature names the output (record + cell) and every extraction input that can change for it (a posed cut follows its
 	// keyframe's record)
-	const ex = (o: Out, useCc?: boolean, restView = false) =>
-		extractOnce(
+	const ex = (o: Out, useCc?: boolean, restView = false) => {
+		const source = restView ? standingCtx : ctx;
+		return extractOnce(
 			d,
 			[
 				o.rec,
@@ -1441,19 +1520,20 @@ export async function evaluateItem(
 				o.posed,
 				rig.baseHash,
 				keyRec.get(dirOf(o.key)),
-				o.stencilHash
+				o.stencilHash,
+				restView ? d.standingInputs?.[dirOf(o.key)]?.stamp.revisionId : undefined
 			].join('|'),
 			() =>
 				// ponytail: padded (held) slots have no keypoint band, so the rig-cell skeleton is not shifted
 				extractCell({
 					key: o.key,
 					call: o.k,
-					base: padImg(baseCell(ctx, o.key, restView), pad),
+					base: padImg(baseCell(source, o.key, restView), pad),
 					out: o.out,
 					route,
 					band: bandOf(
 						requireSlot(ctx.rec.manifest, d.spec.slot),
-						pad ? undefined : skelOf(ctx, o.key, restView),
+						pad ? undefined : skelOf(source, o.key, restView),
 						H
 					),
 					useCc,
@@ -1461,10 +1541,11 @@ export async function evaluateItem(
 					clip: slot.band,
 					held: slot.class === 'held',
 					pad,
-					cut: cutFor(ctx, d.spec.slot, o.key, o.posed, keyCut, restView),
+					cut: cutFor(source, d.spec.slot, o.key, o.posed, keyCut, restView),
 					...(o.stencil ? { stencil: o.stencil } : {})
 				})
 		);
+	};
 	// the dress call only makes keyframes: gate them (G2, G3, presence); they are not item cells themselves
 	const keys: Partial<Record<DirectionName, Img>> = {}; // dressed keyframe layers per direction (H4)
 	const kfCells = dressOuts.map((o) => ex(o, undefined, true));
@@ -1510,7 +1591,7 @@ export async function evaluateItem(
 		d.spec.prompt,
 		standingViews(
 			d,
-			ctx,
+			standingCtx,
 			dressOuts.map((o) => ({ dir: dirOf(o.key), im: o.out }))
 		)
 	);
@@ -1774,6 +1855,7 @@ export async function acceptItem(
 		rig = ctx.rec.manifest.rig;
 	if (d.rigId !== ctx.rec.id)
 		throw new Error(`${d.spec.id} belongs to ${d.rigId}, not ${ctx.rec.id}`);
+	assertItemStanding(d, ctx.rec);
 	const r = res ?? (await evaluateItem(d, savedCtx));
 	if (available) {
 		if (!availableGaps(d, rig, r)) throw keepWithoutStandingError();
@@ -1880,6 +1962,7 @@ export async function acceptItem(
 			throw new Error(
 				`${d.spec.name}: the category depth changed while this item was being kept. Nothing was saved; try again.`
 			);
+		assertItemStanding(d, cur);
 		if (cur.manifest.rig.baseHash === item.baseHash) return;
 		if (bodyCells(cur.manifest, anims) !== bodyCells(made, anims))
 			throw new Error(
