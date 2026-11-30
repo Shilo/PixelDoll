@@ -1577,10 +1577,10 @@
 			"stateMovesLeftOut": "Animationen aus „{state}“ wurden weggelassen: Dieser Zustand verwendet eine andere Figurengröße oder Perspektive. Importiere ihn als eigene Figur.",
 			"paperDollPoses": "Nur die Grundpose wurde importiert. Weitere Posen der Anziehfigur wurden weggelassen.",
 			"paperDollVariant": "„{item}“ wurde weggelassen: Dieser Export enthält keine Grafik dafür.",
-			"paperDollLayers": "Einige Frames von „{item}“ wurden weggelassen: Ihre Ebenen passen nicht zu den Frames der Figur.",
+			"paperDollLayers": "Einige Frames von „{item}“ wurden weggelassen: Sie passen nicht zu den Frames der Figur.",
 			"tooManyMoves": "Nur die ersten {kept} Animationen wurden importiert; {left} weitere wurden weggelassen. Eine Figur kann neben dem Stand bis zu 99 Animationen haben.",
 			"obliqueView": "PixelLab hat diese Figur in schräger Ansicht gezeichnet. Ihre Grafik bleibt unverändert; neue Gegenstände und Animationen nutzen die hohe Draufsicht, prüfe also, wie sie passen.",
-			"skippedOversized": "„{move}“ in Blickrichtung {direction} wurde weggelassen: Die Grafik reicht über den größten Frame hinaus, den PixelDoll unterstützt (256 px)."
+			"skippedOversized": "„{move}“ in Blickrichtung {direction} wurde weggelassen: Die Grafik reicht über den Frame der Figur hinaus."
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1634,10 +1634,15 @@
 			"emptyFrame": "{path} ist ein leerer Frame.",
 			"nameLength": "Gib einen Figurennamen mit 1–60 Zeichen ein.",
 			"paperDollShape": "Dieser Anziehfigur-Export hat eine ungültige paperdoll.json. Lade ihn erneut von PixelLab herunter.",
-			"paperDollFile": "In diesem Anziehfigur-Export fehlt {path}. Lade ihn erneut von PixelLab herunter."
+			"paperDollFile": "In diesem Anziehfigur-Export fehlt {path}. Lade ihn erneut von PixelLab herunter.",
+			"pixelLabPending": "PixelLab erstellt diese Figur noch. Versuche den Import erneut, wenn sie fertig ist.",
+			"pixelLabNotFound": "PixelLab konnte diese Figur nicht finden.",
+			"pixelLabFailed": "PixelLab konnte diese Figur nicht fertig erstellen, daher gibt es nichts zu importieren.",
+			"pixelLabExport": "Der PixelLab-Export ist fehlgeschlagen ({status}). Versuche es später erneut."
 		},
 		"titleFile": "Aus Datei importieren",
-		"movesLeftOut": "Animationen ohne Grafik in diesen Blickrichtungen werden weggelassen: {moves}."
+		"movesLeftOut": "Animationen und Zustände ohne Grafik in diesen Blickrichtungen werden weggelassen: {moves}.",
+		"movesMismatch": "Diese Animationen verwenden eine andere Figurengröße oder Perspektive. Importiere den Zustand als eigene Figur."
 	},
 	"incompatible": {
 		"error": {

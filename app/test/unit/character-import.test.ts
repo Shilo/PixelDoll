@@ -2052,3 +2052,59 @@ test.each([
 		);
 	}
 );
+
+test('the worn sheet is read by its named column order and covered items still count as worn', async () => {
+	const png = async (name: string, im: Img) => ({ name, data: await encodePngBytes(im) });
+	const box = (x0: number, x1: number, y0: number, y1: number, rgba: number[]) => {
+		const im = makeImg(48, 48);
+		for (let y = y0; y <= y1; y++)
+			for (let x = x0; x <= x1; x++) im.data.set(rgba, (y * 48 + x) * 4);
+		return im;
+	};
+	const over = (...layers: Img[]) => {
+		const out = makeImg(48, 48);
+		for (const im of layers)
+			for (let i = 0; i < im.data.length; i += 4)
+				if (im.data[i + 3]) out.data.set(im.data.subarray(i, i + 4), i);
+		return out;
+	};
+	const side = (west: Img, east: Img) => {
+		const out = makeImg(96, 48);
+		for (let y = 0; y < 48; y++) {
+			out.data.set(west.data.subarray(y * 192, y * 192 + 192), y * 384);
+			out.data.set(east.data.subarray(y * 192, y * 192 + 192), y * 384 + 192);
+		}
+		return out;
+	};
+	const base = sprite(100, 18),
+		// Hair mostly under the helmet: only a fifth of it shows in the worn sheet.
+		hair = box(16, 29, 10, 24, [90, 50, 20, 255]),
+		helmet = box(16, 29, 8, 21, [150, 150, 160, 255]);
+	const worn = over(base, hair, helmet);
+	const layout = {
+		size: { width: 48, height: 48 },
+		directions: ['east', 'west'],
+		slots: [
+			{ name: 'hair', variants: [{ description: 'Long hair', folder: 'hair/1_Long_hair' }] },
+			{ name: 'head', variants: [{ description: 'Helmet', folder: 'head/2_Helmet' }] }
+		],
+		poses: [{ name: 'Base', description: null, folder: 'base' }],
+		animations: []
+	};
+	const imported = await readCharacterZip(
+		await zip([
+			{ name: 'layers/paperdoll.json', data: enc.encode(JSON.stringify(layout)) },
+			// Columns named west then east, unlike paperdoll.json; the east cell differs so the order matters.
+			await png('with the outfit/Hero-Rotations-W-E.png', side(base, worn)),
+			await png('layers/poses/base/east.png', base),
+			await png('layers/poses/base/west.png', base),
+			await png('layers/layers/hair/1_Long_hair/base/east.png', hair),
+			await png('layers/layers/head/2_Helmet/base/east.png', helmet)
+		])
+	);
+	expect(imported.project.manifest.presets[0].items).toEqual({
+		body: 'base',
+		hair: 'hair-long-hair',
+		head: 'head-helmet'
+	});
+});

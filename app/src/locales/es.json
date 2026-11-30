@@ -1577,10 +1577,10 @@
 			"stateMovesLeftOut": "Se omitieron las animaciones de «{state}»: ese estado usa otro tamaño de personaje u otra vista de cámara. Impórtalo como un personaje aparte.",
 			"paperDollPoses": "Solo se importó la pose base. Se omitieron las demás poses del muñeco recortable.",
 			"paperDollVariant": "Se omitió «{item}»: no tiene imágenes en esta exportación.",
-			"paperDollLayers": "Se omitieron algunos fotogramas de «{item}»: sus capas no coinciden con los fotogramas del personaje.",
+			"paperDollLayers": "Se omitieron algunos fotogramas de «{item}»: no encajan en los fotogramas del personaje.",
 			"tooManyMoves": "Solo se importaron las primeras {kept} animaciones; se omitieron {left} más. Un personaje admite hasta 99 animaciones además de la pose de pie.",
 			"obliqueView": "PixelLab dibujó este personaje en vista oblicua. Su imagen se conserva tal cual; los objetos y animaciones nuevos usan la cámara cenital alta, así que revisa cómo encajan.",
-			"skippedOversized": "Se omitió «{move}» en la dirección {direction}: su imagen supera el fotograma más grande que admite PixelDoll (256 px)."
+			"skippedOversized": "Se omitió «{move}» en la dirección {direction}: su imagen sale del fotograma del personaje."
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1634,10 +1634,15 @@
 			"emptyFrame": "{path} es un fotograma vacío.",
 			"nameLength": "Escribe un nombre de personaje de 1 a 60 caracteres.",
 			"paperDollShape": "Esta exportación de muñeco recortable tiene un paperdoll.json no válido. Descárgala de nuevo desde PixelLab.",
-			"paperDollFile": "A esta exportación de muñeco recortable le falta {path}. Descárgala de nuevo desde PixelLab."
+			"paperDollFile": "A esta exportación de muñeco recortable le falta {path}. Descárgala de nuevo desde PixelLab.",
+			"pixelLabPending": "PixelLab todavía está generando este personaje. Vuelve a importarlo cuando termine.",
+			"pixelLabNotFound": "PixelLab no encontró este personaje.",
+			"pixelLabFailed": "PixelLab no pudo terminar de generar este personaje, así que no hay nada que importar.",
+			"pixelLabExport": "Falló la exportación de PixelLab ({status}). Inténtalo de nuevo más tarde."
 		},
 		"titleFile": "Importar desde archivo",
-		"movesLeftOut": "Se omiten las animaciones sin imagen en estas direcciones: {moves}."
+		"movesLeftOut": "Se omiten las animaciones y los estados sin imagen en estas direcciones: {moves}.",
+		"movesMismatch": "Estas animaciones usan otro tamaño de personaje u otra vista de cámara. Importa ese estado como un personaje aparte."
 	},
 	"incompatible": {
 		"error": {

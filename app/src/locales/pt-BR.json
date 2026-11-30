@@ -1582,10 +1582,10 @@
 			"stateMovesLeftOut": "As animações de “{state}” ficaram de fora: esse estado usa outro tamanho de personagem ou outra vista de câmera. Importe-o como um personagem separado.",
 			"paperDollPoses": "Só a pose base foi importada. As outras poses do boneco de papel ficaram de fora.",
 			"paperDollVariant": "“{item}” ficou de fora: não há imagens dele nesta exportação.",
-			"paperDollLayers": "Alguns quadros de “{item}” ficaram de fora: as camadas não correspondem aos quadros do personagem.",
+			"paperDollLayers": "Alguns quadros de “{item}” ficaram de fora: eles não cabem nos quadros do personagem.",
 			"tooManyMoves": "Só as primeiras {kept} animações foram importadas; outras {left} ficaram de fora. Um personagem comporta até 99 animações além da pose em pé.",
 			"obliqueView": "O PixelLab desenhou este personagem em vista oblíqua. A imagem é mantida como está; novos itens e animações usam a câmera de cima alta, então confira se eles se encaixam.",
-			"skippedOversized": "“{move}” na direção {direction} ficou de fora: a imagem passa do maior quadro que o PixelDoll suporta (256 px)."
+			"skippedOversized": "“{move}” na direção {direction} ficou de fora: a imagem sai do quadro do personagem."
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1639,10 +1639,15 @@
 			"emptyFrame": "{path} é um quadro vazio.",
 			"nameLength": "Digite um nome de personagem com 1 a 60 caracteres.",
 			"paperDollShape": "Esta exportação de boneco de papel tem um paperdoll.json inválido. Baixe-a novamente no PixelLab.",
-			"paperDollFile": "Falta {path} nesta exportação de boneco de papel. Baixe-a novamente no PixelLab."
+			"paperDollFile": "Falta {path} nesta exportação de boneco de papel. Baixe-a novamente no PixelLab.",
+			"pixelLabPending": "O PixelLab ainda está gerando este personagem. Tente importar novamente quando terminar.",
+			"pixelLabNotFound": "O PixelLab não encontrou este personagem.",
+			"pixelLabFailed": "O PixelLab não conseguiu terminar de gerar este personagem, então não há nada para importar.",
+			"pixelLabExport": "A exportação do PixelLab falhou ({status}). Tente novamente mais tarde."
 		},
 		"titleFile": "Importar do arquivo",
-		"movesLeftOut": "As animações sem imagem nessas direções ficam de fora: {moves}."
+		"movesLeftOut": "As animações e os estados sem imagem nessas direções ficam de fora: {moves}.",
+		"movesMismatch": "Estas animações usam outro tamanho de personagem ou outra vista de câmera. Importe esse estado como um personagem separado."
 	},
 	"incompatible": {
 		"error": {

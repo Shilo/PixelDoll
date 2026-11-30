@@ -153,3 +153,23 @@ test('a head item set to show all of the hair under it is never tucked over, in 
 	);
 	expect(exported.items.find((item) => item.id === crown.id)?.untucks).toEqual(['hair']);
 });
+
+test('a second slot that clips hair does not block export when its item shows all of the hair', async () => {
+	const p = await fixture(),
+		m = p.manifest,
+		head = m.items.find((i) => i.slot === 'head')!;
+	m.slots.push({
+		...structuredClone(
+			m.slots.find((s) => s.id === 'head') ?? { id: 'head', z: 130, class: 'rigid' }
+		),
+		id: 'crown',
+		profile: 'head',
+		clips: ['hair']
+	});
+	m.items.push({ ...structuredClone(head), id: 'circlet', slot: 'crown', untucks: ['hair'] });
+	expect((await exportFiles(p, { engines: ['generic'], baked: false })).errors).toEqual([]);
+	delete m.items.at(-1)!.untucks;
+	expect((await exportFiles(p, { engines: ['generic'], baked: false })).errors.join()).toContain(
+		'one populated clipping slot'
+	);
+});

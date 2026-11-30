@@ -1527,10 +1527,10 @@
 			"stateMovesLeftOut": "Animasi dari “{state}” tidak disertakan: varian itu memakai ukuran karakter atau sudut kamera yang berbeda. Impor sebagai karakter terpisah.",
 			"paperDollPoses": "Hanya pose dasar yang diimpor. Pose boneka kertas lainnya tidak disertakan.",
 			"paperDollVariant": "“{item}” tidak disertakan: tidak ada gambarnya dalam ekspor ini.",
-			"paperDollLayers": "Beberapa frame “{item}” tidak disertakan: lapisannya tidak cocok dengan frame karakter.",
+			"paperDollLayers": "Beberapa frame “{item}” tidak disertakan: tidak pas dengan frame karakter.",
 			"tooManyMoves": "Hanya {kept} animasi pertama yang diimpor; {left} lainnya tidak disertakan. Karakter dapat memiliki hingga 99 animasi selain pose berdiri.",
 			"obliqueView": "PixelLab menggambar karakter ini dalam tampilan oblik. Gambarnya tetap seperti aslinya; item dan animasi baru memakai kamera atas tinggi, jadi periksa kecocokannya.",
-			"skippedOversized": "“{move}” yang menghadap {direction} tidak disertakan: gambarnya melewati frame terbesar yang didukung PixelDoll (256 px)."
+			"skippedOversized": "“{move}” yang menghadap {direction} tidak disertakan: gambarnya keluar dari frame karakter."
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1584,10 +1584,15 @@
 			"emptyFrame": "{path} adalah frame kosong.",
 			"nameLength": "Masukkan nama karakter sepanjang 1–60 karakter.",
 			"paperDollShape": "Ekspor boneka kertas ini memiliki paperdoll.json yang tidak valid. Unduh lagi dari PixelLab.",
-			"paperDollFile": "Ekspor boneka kertas ini tidak memiliki {path}. Unduh lagi dari PixelLab."
+			"paperDollFile": "Ekspor boneka kertas ini tidak memiliki {path}. Unduh lagi dari PixelLab.",
+			"pixelLabPending": "PixelLab masih membuat karakter ini. Coba impor lagi setelah selesai.",
+			"pixelLabNotFound": "PixelLab tidak dapat menemukan karakter ini.",
+			"pixelLabFailed": "PixelLab tidak dapat menyelesaikan karakter ini, jadi tidak ada yang bisa diimpor.",
+			"pixelLabExport": "Ekspor PixelLab gagal ({status}). Coba lagi nanti."
 		},
 		"titleFile": "Impor dari file",
-		"movesLeftOut": "Animasi tanpa gambar di arah ini tidak disertakan: {moves}."
+		"movesLeftOut": "Animasi dan varian tanpa gambar di arah ini tidak disertakan: {moves}.",
+		"movesMismatch": "Animasi ini memakai ukuran karakter atau sudut kamera yang berbeda. Impor varian itu sebagai karakter terpisah."
 	},
 	"incompatible": {
 		"error": {

@@ -467,7 +467,7 @@ to keep the art crisp.
 
 ![A helmet-and-sword outfit in four directions during a slash animation rendered in Godot 4](media/godot-render-slash.png)
 
-_A separate Adventurer outfit playing Slash in Godot._
+*A separate Adventurer outfit playing Slash in Godot.*
 
 To support attacking while walking, turn on **Moving attack layers** in Export for a supported engine, then enable
 layered playback in your game. See the [action-layer runtime options](architecture/javascript-runtime.md#one-shot-actions-over-a-loop)

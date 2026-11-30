@@ -216,43 +216,91 @@ export function readPaperDoll(files: Map<string, Uint8Array>, root: string): Pap
 	};
 }
 
-/** The variants the download shows worn, or undefined when it has no usable worn sheet. paperdoll.json does not say which
- *  variant is worn; the with-the-outfit standing sheet shows it. Per slot, the variant whose standing layers best match the
- *  sheet's pixels is worn, and none when no variant mostly matches (an empty slot, or a dress worn instead of a top). A hair
- *  variant made for under a headwear matches where the full hair is partly hidden, so it wins with that headwear. */
+/** The worn sheet's direction per column, from its name's letters (`-Rotations-S-E-N-W.png`), or undefined if unreadable. */
+const SHEET_LETTERS: Record<string, DirectionName> = {
+	S: 'south',
+	SE: 'south-east',
+	E: 'east',
+	NE: 'north-east',
+	N: 'north',
+	NW: 'north-west',
+	W: 'west',
+	SW: 'south-west'
+};
+export function sheetColumns(path: string, views: readonly DirectionName[]) {
+	const letters = /-Rotations-([A-Z-]+)\.png$/.exec(path)?.[1].split('-') ?? [];
+	const columns = letters.map((letter) =>
+		Object.hasOwn(SHEET_LETTERS, letter) ? SHEET_LETTERS[letter] : undefined
+	);
+	return columns.length === views.length &&
+		new Set(columns).size === columns.length &&
+		columns.every((dir) => dir && views.includes(dir))
+		? (columns as DirectionName[])
+		: undefined;
+}
+
+/** The variants the download shows worn, or undefined when it has no usable worn sheet (missing, unreadable or nothing
+ *  comparable), so the caller falls back. paperdoll.json does not say which variant is worn; the with-the-outfit standing
+ *  sheet shows it. Per slot, the variant whose standing layers best match the sheet's pixels is worn, and none when no
+ *  variant mostly matches (an empty slot, or a dress worn instead of a top). A pixel that a later-drawn slot's item explains
+ *  in the sheet does not count against an item it covers (hair under a wide helmet). A hair variant made for under a
+ *  headwear matches where the full hair is partly hidden, so it wins with that headwear. */
 export async function wornVariants(
 	archive: PaperDollArchive,
 	variants: readonly PaperDollVariant[],
 	decode: (path: string) => Promise<{ w: number; h: number; data: Uint8ClampedArray }>
 ): Promise<Set<PaperDollVariant> | undefined> {
 	const { outfitSheet, size, views } = archive;
-	if (!outfitSheet) return undefined;
+	const columns = outfitSheet && sheetColumns(outfitSheet, views);
+	if (!outfitSheet || !columns) return undefined;
 	const sheet = await decode(outfitSheet);
 	if (sheet.w !== size.width * views.length || sheet.h !== size.height) return undefined;
-	const best = new Map<string, { variant: PaperDollVariant; score: number }>();
+	const order = [...new Set(variants.map(({ slot }) => slot))];
+	const standing = new Map<PaperDollVariant, Map<DirectionName, Uint8ClampedArray>>();
 	for (const variant of variants) {
-		let opaque = 0,
-			matching = 0;
-		for (const [index, dir] of views.entries()) {
+		const byDir = new Map<DirectionName, Uint8ClampedArray>();
+		for (const dir of columns) {
 			const path = variant.layers.get(`rotations/${dir}.png`);
 			if (!path) continue;
 			const layer = await decode(path);
-			if (layer.w !== size.width || layer.h !== size.height) continue;
-			for (let y = 0; y < layer.h; y++)
-				for (let x = 0; x < layer.w; x++) {
-					const at = (y * layer.w + x) * 4;
-					if (!layer.data[at + 3]) continue;
-					opaque++;
+			if (layer.w === size.width && layer.h === size.height) byDir.set(dir, layer.data);
+		}
+		standing.set(variant, byDir);
+	}
+	const same = (a: Uint8ClampedArray, at: number, on: number) =>
+		[0, 1, 2, 3].every((k) => a[at + k] === sheet.data[on + k]);
+	const best = new Map<string, { variant: PaperDollVariant; score: number }>();
+	let compared = false;
+	for (const variant of variants) {
+		const above = variants.filter(({ slot }) => order.indexOf(slot) > order.indexOf(variant.slot));
+		let counted = 0,
+			matching = 0;
+		for (const [index, dir] of columns.entries()) {
+			const layer = standing.get(variant)!.get(dir);
+			if (!layer) continue;
+			for (let y = 0; y < size.height; y++)
+				for (let x = 0; x < size.width; x++) {
+					const at = (y * size.width + x) * 4;
+					if (!layer[at + 3]) continue;
 					const on = (y * sheet.w + index * size.width + x) * 4;
-					if ([0, 1, 2, 3].every((k) => layer.data[at + k] === sheet.data[on + k])) matching++;
+					if (same(layer, at, on)) matching++;
+					else if (
+						above.some((other) => {
+							const cover = standing.get(other)!.get(dir);
+							return !!cover?.[at + 3] && same(cover, at, on);
+						})
+					)
+						continue; // covered by a later-drawn slot's item: says nothing about this one
+					counted++;
 				}
 		}
-		const score = opaque ? matching / opaque : 0;
+		if (counted) compared = true;
+		const score = counted ? matching / counted : 0;
 		const current = best.get(variant.slot);
 		if (score >= 0.5 && (!current || score > current.score))
 			best.set(variant.slot, { variant, score });
 	}
-	return new Set([...best.values()].map(({ variant }) => variant));
+	return compared ? new Set([...best.values()].map(({ variant }) => variant)) : undefined;
 }
 
 /** PixelLab slot → PixelDoll slot behavior. A kind with no built-in equivalent, or one whose built-in an earlier PixelLab slot
@@ -296,7 +344,7 @@ export function paperDollItems(
 	for (const variant of variants) {
 		let id = slotIds.get(variant.slot);
 		if (!id) {
-			const profile = SLOT_MAP[variant.slot] ?? 'accessory';
+			const profile = Object.hasOwn(SLOT_MAP, variant.slot) ? SLOT_MAP[variant.slot] : 'accessory';
 			const builtin = SLOTS.find((slot) => slot.id === profile);
 			const label = variant.slot.charAt(0).toUpperCase() + variant.slot.slice(1);
 			let slot: Slot;
@@ -305,6 +353,9 @@ export function paperDollItems(
 				let custom = `pixellab-${variant.slot.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'slot'}`;
 				while (taken.has(custom)) custom += '-2';
 				slot = createSlot(custom, profile, label);
+				// A second PixelLab slot on the same behavior (a quadruped's tack beside a head item) does not inherit its
+				// tucking: two populated clipping slots over one slot cannot be exported.
+				delete slot.clips;
 			}
 			z = Math.max(z + 1, slot.z);
 			slot.z = z;

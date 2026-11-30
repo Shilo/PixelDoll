@@ -1577,10 +1577,10 @@
 			"stateMovesLeftOut": "“{state}” durumundaki animasyonlar dışarıda bırakıldı: bu durum farklı karakter boyutu veya kamera açısı kullanıyor. Ayrı bir karakter olarak içe aktarın.",
 			"paperDollPoses": "Yalnızca temel poz içe aktarıldı. Kâğıt bebeğin diğer pozları dışarıda bırakıldı.",
 			"paperDollVariant": "“{item}” dışarıda bırakıldı: bu dışa aktarımda görseli yok.",
-			"paperDollLayers": "“{item}” eşyasının bazı kareleri dışarıda bırakıldı: katmanları karakterin karelerine uymuyor.",
+			"paperDollLayers": "“{item}” eşyasının bazı kareleri dışarıda bırakıldı: karakterin karelerine sığmıyor.",
 			"tooManyMoves": "Yalnızca ilk {kept} animasyon içe aktarıldı; {left} animasyon daha dışarıda bırakıldı. Bir karakter, duruş dışında en fazla 99 animasyon içerebilir.",
 			"obliqueView": "PixelLab bu karakteri eğik görünümde çizdi. Görseli olduğu gibi korunur; yeni eşyalar ve animasyonlar yüksek yukarıdan bakış kamerasını kullanır, uyumlarını kontrol edin.",
-			"skippedOversized": "“{move}” animasyonunun {direction} yönü dışarıda bırakıldı: görseli PixelDoll’un desteklediği en büyük kareyi (256 px) aşıyor."
+			"skippedOversized": "“{move}” animasyonunun {direction} yönü dışarıda bırakıldı: görseli karakterin karesinin dışına taşıyor."
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1634,10 +1634,15 @@
 			"emptyFrame": "{path} boş bir kare.",
 			"nameLength": "1–60 karakter uzunluğunda bir karakter adı girin.",
 			"paperDollShape": "Bu kâğıt bebek dışa aktarımında geçersiz bir paperdoll.json var. PixelLab’den yeniden indirin.",
-			"paperDollFile": "Bu kâğıt bebek dışa aktarımında {path} eksik. PixelLab’den yeniden indirin."
+			"paperDollFile": "Bu kâğıt bebek dışa aktarımında {path} eksik. PixelLab’den yeniden indirin.",
+			"pixelLabPending": "PixelLab bu karakteri hâlâ oluşturuyor. Bittiğinde yeniden içe aktarmayı deneyin.",
+			"pixelLabNotFound": "PixelLab bu karakteri bulamadı.",
+			"pixelLabFailed": "PixelLab bu karakteri oluşturmayı bitiremedi, bu yüzden içe aktarılacak bir şey yok.",
+			"pixelLabExport": "PixelLab dışa aktarımı başarısız oldu ({status}). Daha sonra yeniden deneyin."
 		},
 		"titleFile": "Dosyadan içe aktar",
-		"movesLeftOut": "Bu yönlerde görseli olmayan animasyonlar dışarıda bırakılır: {moves}."
+		"movesLeftOut": "Bu yönlerde görseli olmayan animasyonlar ve durumlar dışarıda bırakılır: {moves}.",
+		"movesMismatch": "Bu animasyonlar farklı karakter boyutu veya kamera açısı kullanıyor. O durumu ayrı bir karakter olarak içe aktarın."
 	},
 	"incompatible": {
 		"error": {

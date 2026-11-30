@@ -1527,10 +1527,10 @@
 			"stateMovesLeftOut": "已略过来自“{state}”的动作：该状态使用不同的角色尺寸或相机视图。请将其作为独立角色导入。",
 			"paperDollPoses": "仅导入了基础姿势。纸娃娃的其他姿势已略过。",
 			"paperDollVariant": "已略过“{item}”：此导出中没有它的图像。",
-			"paperDollLayers": "已略过“{item}”的部分帧：其图层与角色的帧不匹配。",
+			"paperDollLayers": "已略过“{item}”的部分帧：它们与角色的帧不匹配。",
 			"tooManyMoves": "仅导入了前 {kept} 个动作，另有 {left} 个已略过。角色除站立外最多可包含 99 个动作。",
 			"obliqueView": "PixelLab 以斜投影绘制了此角色。其图像保持不变；新装备和动作使用高俯视相机，请检查它们是否对齐。",
-			"skippedOversized": "已略过朝向{direction}的“{move}”：其图像超出了 PixelDoll 支持的最大帧（256 px）。"
+			"skippedOversized": "已略过朝向{direction}的“{move}”：其图像超出了角色的帧。"
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1584,10 +1584,15 @@
 			"emptyFrame": "{path}是空帧。",
 			"nameLength": "请输入 1–60 个字符的角色名称。",
 			"paperDollShape": "此纸娃娃导出中的 paperdoll.json 无效。请从 PixelLab 重新下载。",
-			"paperDollFile": "此纸娃娃导出缺少 {path}。请从 PixelLab 重新下载。"
+			"paperDollFile": "此纸娃娃导出缺少 {path}。请从 PixelLab 重新下载。",
+			"pixelLabPending": "PixelLab 仍在生成此角色。完成后请重新导入。",
+			"pixelLabNotFound": "PixelLab 找不到此角色。",
+			"pixelLabFailed": "PixelLab 未能完成此角色的生成，因此没有可导入的内容。",
+			"pixelLabExport": "PixelLab 导出失败（{status}）。请稍后重试。"
 		},
 		"titleFile": "从文件导入",
-		"movesLeftOut": "这些朝向中没有图像的动作将被略过：{moves}。"
+		"movesLeftOut": "这些朝向中没有图像的动作和状态将被略过：{moves}。",
+		"movesMismatch": "这些动作使用不同的角色尺寸或相机视图。请将该状态作为独立角色导入。"
 	},
 	"incompatible": {
 		"error": {

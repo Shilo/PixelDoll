@@ -13290,12 +13290,12 @@ test('tile status shows on the tile and in its name, and Recolor opens the itemâ
 		.getByRole('switch', { name: 'Hair', exact: true });
 	await expect(hairChip).not.toBeChecked();
 	// Hair is trimmed under the helmet by default; showing all of it is an explicit, undoable choice.
-	const wholeHair = details
-		.getByRole('group', { name: 'Hide other items while worn', exact: true })
-		.getByRole('switch', { name: 'Show all of Hair under it', exact: true });
+	const wholeHair = details.getByRole('switch', { name: 'Show all of Hair under it', exact: true });
 	await expect(wholeHair).not.toBeChecked();
+	await expect(details).toContainText('This item may partly cover Hair.');
 	await wholeHair.click();
 	await expect(wholeHair).toBeChecked();
+	await expect(details).not.toContainText('This item may partly cover Hair.');
 	await wholeHair.click();
 	await expect(wholeHair).not.toBeChecked();
 	await hairChip.click();

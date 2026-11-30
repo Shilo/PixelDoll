@@ -1948,7 +1948,7 @@ test('an incompatible sibling state starts unchecked with a note instead of bloc
 		.getByRole('checkbox', { name: /^Punch appearance/ });
 	await expect(moves).not.toBeChecked();
 	await expect(moves).toBeDisabled();
-	await expect(moves).toHaveAccessibleDescription(/Import it as a separate character/);
+	await expect(moves).toHaveAccessibleDescription(/Import that state as its own character/);
 	await expect(dialog.getByRole('button', { name: 'Import character', exact: true })).toBeEnabled();
 });
 

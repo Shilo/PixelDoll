@@ -1577,10 +1577,10 @@
 			"stateMovesLeftOut": "Moves from “{state}” were left out: that state uses a different character size or camera view. Import it as its own character.",
 			"paperDollPoses": "Only the base pose was imported. Other paper-doll poses were left out.",
 			"paperDollVariant": "“{item}” was left out: it has no artwork in this export.",
-			"paperDollLayers": "Some frames of “{item}” were left out: their layers do not match the character's frames.",
+			"paperDollLayers": "Some frames of “{item}” were left out: they do not fit the character's frames.",
 			"tooManyMoves": "Only the first {kept} moves were imported; {left} more were left out. A character holds up to 99 moves besides Standing.",
 			"obliqueView": "PixelLab drew this character in oblique view. Its artwork is kept as is; new items and moves use the high top-down camera, so check how they line up.",
-			"skippedOversized": "“{move}” facing {direction} was left out: its art reaches past the largest frame PixelDoll supports (256 px)."
+			"skippedOversized": "“{move}” facing {direction} was left out: its art reaches outside the character's frame."
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1634,10 +1634,15 @@
 			"emptyFrame": "{path} is an empty frame.",
 			"nameLength": "Enter a character name of 1–60 characters.",
 			"paperDollShape": "This paper-doll export has an invalid paperdoll.json. Download it again from PixelLab.",
-			"paperDollFile": "This paper-doll export is missing {path}. Download it again from PixelLab."
+			"paperDollFile": "This paper-doll export is missing {path}. Download it again from PixelLab.",
+			"pixelLabPending": "PixelLab is still generating this character. Try importing again when it finishes.",
+			"pixelLabNotFound": "PixelLab could not find this character.",
+			"pixelLabFailed": "PixelLab could not finish generating this character, so there is nothing to import.",
+			"pixelLabExport": "PixelLab export failed ({status}). Try again later."
 		},
 		"titleFile": "Import from file",
-		"movesLeftOut": "Moves without artwork in these directions are left out: {moves}."
+		"movesLeftOut": "Moves and States without artwork in these directions are left out: {moves}.",
+		"movesMismatch": "These moves use a different character size or camera view. Import that state as its own character."
 	},
 	"incompatible": {
 		"error": {

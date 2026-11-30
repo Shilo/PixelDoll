@@ -1577,10 +1577,10 @@
 			"stateMovesLeftOut": "Les animations de « {state} » ont été laissées de côté : cet état utilise une autre taille de personnage ou une autre vue de caméra. Importez-le comme personnage distinct.",
 			"paperDollPoses": "Seule la pose de base a été importée. Les autres poses de la poupée à habiller ont été laissées de côté.",
 			"paperDollVariant": "« {item} » a été laissé de côté : cet export ne contient aucune image pour lui.",
-			"paperDollLayers": "Certaines images de « {item} » ont été laissées de côté : leurs calques ne correspondent pas aux images du personnage.",
+			"paperDollLayers": "Certaines images de « {item} » ont été laissées de côté : elles ne correspondent pas au cadre du personnage.",
 			"tooManyMoves": "Seules les {kept} premières animations ont été importées ; {left} autres ont été laissées de côté. Un personnage peut avoir jusqu’à 99 animations en plus de la pose debout.",
 			"obliqueView": "PixelLab a dessiné ce personnage en vue oblique. Ses images restent telles quelles ; les nouveaux objets et animations utilisent la caméra en vue de dessus haute, vérifiez donc leur alignement.",
-			"skippedOversized": "« {move} » vers {direction} a été laissée de côté : ses images dépassent la plus grande image prise en charge par PixelDoll (256 px)."
+			"skippedOversized": "« {move} » vers {direction} a été laissée de côté : ses images sortent du cadre du personnage."
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1634,10 +1634,15 @@
 			"emptyFrame": "{path} est une image vide.",
 			"nameLength": "Saisissez un nom de personnage de 1 à 60 caractères.",
 			"paperDollShape": "Cet export de poupée à habiller contient un paperdoll.json invalide. Téléchargez-le à nouveau depuis PixelLab.",
-			"paperDollFile": "Il manque {path} dans cet export de poupée à habiller. Téléchargez-le à nouveau depuis PixelLab."
+			"paperDollFile": "Il manque {path} dans cet export de poupée à habiller. Téléchargez-le à nouveau depuis PixelLab.",
+			"pixelLabPending": "PixelLab génère encore ce personnage. Réessayez l’importation lorsqu’il sera terminé.",
+			"pixelLabNotFound": "PixelLab n’a pas trouvé ce personnage.",
+			"pixelLabFailed": "PixelLab n’a pas pu terminer la génération de ce personnage : il n’y a rien à importer.",
+			"pixelLabExport": "L’export PixelLab a échoué ({status}). Réessayez plus tard."
 		},
 		"titleFile": "Importer depuis un fichier",
-		"movesLeftOut": "Les animations sans image dans ces directions sont laissées de côté : {moves}."
+		"movesLeftOut": "Les animations et les états sans image dans ces directions sont laissés de côté : {moves}.",
+		"movesMismatch": "Ces animations utilisent une autre taille de personnage ou une autre vue de caméra. Importez cet état comme personnage distinct."
 	},
 	"incompatible": {
 		"error": {

@@ -1527,10 +1527,10 @@
 			"stateMovesLeftOut": "“{state}” 상태의 동작은 제외됐어요. 이 상태는 다른 캐릭터 크기나 카메라 뷰를 사용해요. 별도의 캐릭터로 가져오세요.",
 			"paperDollPoses": "기본 포즈만 가져왔어요. 종이 인형의 다른 포즈는 제외됐어요.",
 			"paperDollVariant": "“{item}” 항목은 제외됐어요. 이 내보내기에 이미지가 없어요.",
-			"paperDollLayers": "“{item}” 항목의 일부 프레임이 제외됐어요. 레이어가 캐릭터 프레임과 맞지 않아요.",
+			"paperDollLayers": "“{item}” 항목의 일부 프레임이 제외됐어요. 캐릭터 프레임에 맞지 않아요.",
 			"tooManyMoves": "처음 {kept}개의 동작만 가져왔어요. 나머지 {left}개는 제외됐어요. 캐릭터에는 서 있기 외에 동작을 최대 99개까지 넣을 수 있어요.",
 			"obliqueView": "PixelLab이 이 캐릭터를 사선 투영으로 그렸어요. 이미지는 그대로 유지돼요. 새 아이템과 동작은 높은 탑다운 카메라를 사용하니 잘 맞는지 확인하세요.",
-			"skippedOversized": "“{move}”의 {direction} 방향은 제외됐어요. 이미지가 PixelDoll이 지원하는 가장 큰 프레임(256 px)을 넘어가요."
+			"skippedOversized": "“{move}”의 {direction} 방향은 제외됐어요. 이미지가 캐릭터 프레임 밖으로 나가요."
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1584,10 +1584,15 @@
 			"emptyFrame": "{path} 파일은 빈 프레임이에요.",
 			"nameLength": "캐릭터 이름은 1–60자로 입력하세요.",
 			"paperDollShape": "이 종이 인형 내보내기의 paperdoll.json이 올바르지 않아요. PixelLab에서 다시 다운로드하세요.",
-			"paperDollFile": "이 종이 인형 내보내기에 {path} 파일이 없어요. PixelLab에서 다시 다운로드하세요."
+			"paperDollFile": "이 종이 인형 내보내기에 {path} 파일이 없어요. PixelLab에서 다시 다운로드하세요.",
+			"pixelLabPending": "PixelLab이 아직 이 캐릭터를 만드는 중이에요. 완료된 후 다시 가져오세요.",
+			"pixelLabNotFound": "PixelLab에서 이 캐릭터를 찾을 수 없어요.",
+			"pixelLabFailed": "PixelLab이 이 캐릭터 생성을 끝내지 못해 가져올 것이 없어요.",
+			"pixelLabExport": "PixelLab 내보내기에 실패했어요({status}). 나중에 다시 시도하세요."
 		},
 		"titleFile": "파일에서 가져오기",
-		"movesLeftOut": "이 방향에 이미지가 없는 동작은 제외돼요: {moves}."
+		"movesLeftOut": "이 방향에 이미지가 없는 동작과 상태는 제외돼요: {moves}.",
+		"movesMismatch": "이 동작들은 다른 캐릭터 크기나 카메라 뷰를 사용해요. 해당 상태를 별도의 캐릭터로 가져오세요."
 	},
 	"incompatible": {
 		"error": {

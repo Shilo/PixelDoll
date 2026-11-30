@@ -1527,10 +1527,10 @@
 			"stateMovesLeftOut": "「{state}」のモーションは除外されました。このステートはキャラクターのサイズまたはカメラビューが異なります。別のキャラクターとしてインポートしてください。",
 			"paperDollPoses": "基本ポーズのみをインポートしました。着せ替えキャラクターのほかのポーズは除外されました。",
 			"paperDollVariant": "「{item}」は除外されました。このエクスポートに画像がありません。",
-			"paperDollLayers": "「{item}」の一部のフレームは除外されました。レイヤーがキャラクターのフレームと一致しません。",
+			"paperDollLayers": "「{item}」の一部のフレームは除外されました。キャラクターのフレームに収まりません。",
 			"tooManyMoves": "最初の{kept}個のモーションのみインポートしました。残りの{left}個は除外されました。キャラクターには立ち姿のほかに最大99個のモーションを追加できます。",
 			"obliqueView": "PixelLab はこのキャラクターを斜投影で描いています。画像はそのまま保持されます。新しいアイテムとモーションはハイアングルの見下ろしカメラを使うため、位置が合っているか確認してください。",
-			"skippedOversized": "「{move}」の{direction}向きは除外されました。画像が PixelDoll の対応する最大フレーム（256 px）をはみ出しています。"
+			"skippedOversized": "「{move}」の{direction}向きは除外されました。画像がキャラクターのフレームからはみ出しています。"
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1584,10 +1584,15 @@
 			"emptyFrame": "{path}は空のフレームです。",
 			"nameLength": "キャラクター名は1～60文字で入力してください。",
 			"paperDollShape": "この着せ替えキャラクターのエクスポートには無効な paperdoll.json が含まれています。PixelLab から再度ダウンロードしてください。",
-			"paperDollFile": "この着せ替えキャラクターのエクスポートには {path} がありません。PixelLab から再度ダウンロードしてください。"
+			"paperDollFile": "この着せ替えキャラクターのエクスポートには {path} がありません。PixelLab から再度ダウンロードしてください。",
+			"pixelLabPending": "PixelLab はまだこのキャラクターを生成中です。完了してから再度インポートしてください。",
+			"pixelLabNotFound": "PixelLab でこのキャラクターが見つかりませんでした。",
+			"pixelLabFailed": "PixelLab がこのキャラクターの生成を完了できなかったため、インポートするものがありません。",
+			"pixelLabExport": "PixelLab のエクスポートに失敗しました（{status}）。しばらくしてから再試行してください。"
 		},
 		"titleFile": "ファイルからインポート",
-		"movesLeftOut": "これらの向きに画像がないモーションは除外されます: {moves}。"
+		"movesLeftOut": "これらの向きに画像がないモーションとステートは除外されます: {moves}。",
+		"movesMismatch": "これらのモーションはキャラクターのサイズまたはカメラビューが異なります。そのステートを別のキャラクターとしてインポートしてください。"
 	},
 	"incompatible": {
 		"error": {

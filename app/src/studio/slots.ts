@@ -605,7 +605,13 @@ export function deleteCustom(m: Editable, key: string) {
 			'studioSlots.errors.nonemptyRemoval'
 		);
 	m.slots = m.slots.filter((s) => s.id !== key);
-	for (const item of m.items) if (item.hides) item.hides = item.hides.filter((id) => id !== key);
+	for (const item of m.items) {
+		if (item.hides) item.hides = item.hides.filter((id) => id !== key);
+		if (item.untucks) {
+			item.untucks = item.untucks.filter((id) => id !== key);
+			if (!item.untucks.length) delete item.untucks;
+		}
+	}
 	for (const slot of m.slots) {
 		if (slot.hides) slot.hides = slot.hides.filter((id) => id !== key);
 		if (slot.clips) slot.clips = slot.clips.filter((id) => id !== key);

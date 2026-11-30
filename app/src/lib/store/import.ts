@@ -27,6 +27,7 @@ import {
 	paperDollItems,
 	paperDollRoot,
 	readPaperDoll,
+	sheetColumns,
 	untuckFromSheet,
 	wornVariants,
 	type PaperDollArchive
@@ -477,7 +478,7 @@ async function pixelLab(
 			: standing
 				? `“${move}” facing ${direction} was left out: the character has no standing view facing that way.`
 				: oversized
-					? `“${move}” facing ${direction} was left out: its art reaches past the largest frame PixelDoll supports (256 px).`
+					? `“${move}” facing ${direction} was left out: its art reaches outside the character's frame.`
 					: `“${move}” facing ${direction} was left out: its frames are empty, missing or out of order.`;
 		if (warnings.includes(text)) return;
 		warnings.push(text);
@@ -952,7 +953,11 @@ async function pixelLab(
 			256,
 			dimensions.reduce((max, size) => Math.max(max, size), 0)
 		);
-		const fits = (size: number) => paths.length * size * size <= 64 * 1024 * 1024;
+		// Every paper-doll layer frame becomes a full cell too.
+		const cellCount =
+			paths.length +
+			(paperDoll?.variants ?? []).reduce((count, { layers }) => count + layers.size, 0);
+		const fits = (size: number) => cellCount * size * size <= 64 * 1024 * 1024;
 		let frame = Math.max(64, char);
 		if (!fits(frame))
 			throw new LocalizedError(
@@ -1156,7 +1161,7 @@ async function pixelLab(
 			);
 			if (layers.size < drawn.length) {
 				warnings.push(
-					`Some frames of “${variant.name}” were left out: their layers do not match the character's frames.`
+					`Some frames of “${variant.name}” were left out: they do not fit the character's frames.`
 				);
 				warningKeys.push(message('import.warning.paperDollLayers', { item: variant.name }));
 			}
@@ -1177,7 +1182,7 @@ async function pixelLab(
 				if (n.cutPx) {
 					// Art past the cell cannot be kept: that frame of the item is left out, like a mismatched layer.
 					variant.layers.delete(base);
-					const text = `Some frames of “${variant.name}” were left out: their layers do not match the character's frames.`;
+					const text = `Some frames of “${variant.name}” were left out: they do not fit the character's frames.`;
 					if (!warnings.includes(text)) {
 						warnings.push(text);
 						warningKeys.push(message('import.warning.paperDollLayers', { item: variant.name }));
@@ -1228,13 +1233,14 @@ async function pixelLab(
 					]
 				: [{ id: 'default', name: 'Base', items: { body: 'base' }, variants: {} }]
 		};
-		if (paperDoll?.outfitSheet && equipment.items.length) {
-			const { size, views } = paperDoll,
+		const columns = paperDoll?.outfitSheet && sheetColumns(paperDoll.outfitSheet, paperDoll.views);
+		if (paperDoll?.outfitSheet && columns && equipment.items.length) {
+			const { size } = paperDoll,
 				sheet = await image(required(files, paperDoll.outfitSheet));
-			if (sheet.w === size.width * views.length && sheet.h === size.height) {
+			if (sheet.w === size.width * columns.length && sheet.h === size.height) {
 				// The worn sheet's cells are standing views, so they land where the standing views did.
 				const worn = new Map(
-					views.map((dir, index) => {
+					columns.map((dir, index) => {
 						const cell = makeImg(size.width, size.height);
 						for (let y = 0; y < size.height; y++)
 							cell.data.set(

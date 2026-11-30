@@ -576,7 +576,7 @@
 				>
 			{/each}
 			{#if states.some((state) => state.movesCompatible === false)}
-				<p class="faint small" id="import-moves-mismatch">{t('import.poseMismatch')}</p>
+				<p class="faint small" id="import-moves-mismatch">{t('import.movesMismatch')}</p>
 			{/if}
 		</section>
 	{/if}
