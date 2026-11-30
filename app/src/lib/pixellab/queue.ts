@@ -35,6 +35,13 @@ import { sha256, stableStringify } from '../image/hash.ts';
 import { base64ToBytes, bytesToBase64, pngSize } from '../image/png.ts';
 import { encodePngBytes } from '../image/pngraw.ts';
 import * as db from '../store/db.ts';
+import type { StoredProject } from '../store/project.ts';
+import {
+	sameStandingReview,
+	standingReviewBinding,
+	STANDING_REVIEW_CHANGED,
+	type StandingReviewBinding
+} from '../rig/standing-review.ts';
 import {
 	activityRequest,
 	beginActivityCall,
@@ -95,6 +102,8 @@ export interface JobRec {
 	requestHash: string;
 	/** Pre-submit ownership for new State purchases and their quoted measurements. */
 	submitCredential?: SubmitCredential;
+	/** Standing input reviewed for this body Move request, independent of HTTP/cache identity. */
+	standingReview?: StandingReviewBinding;
 	state: RecState;
 	attempts: number;
 	requestStarted?: boolean; // persisted immediately before transport; false means preparation never reached a request
@@ -227,6 +236,7 @@ export function queueErrorParts(record: JobRec): (Message | string)[] {
 	if (record.state === 'failed' && record.requestStarted === false) {
 		if (raw === 'page closed before request preparation finished; nothing was sent.')
 			return [message('activity.error.closedBeforeSend')];
+		if (raw === STANDING_REVIEW_CHANGED) return [message('moveSheet.checkpoint.changed')];
 		if (raw === 'request could not be saved; nothing was sent')
 			return [message('activity.error.notSaved')];
 		const missing = /^input image (\S+) missing from storage; nothing was sent$/.exec(raw);
@@ -273,6 +283,7 @@ export interface Deps {
 		projectAdmission?: db.JobProjectAdmission<JobRec>
 	) => Promise<JobRec>;
 	get: (key: string) => Promise<JobRec | undefined>;
+	getStandingProject: (id: string) => Promise<StoredProject | undefined>;
 	/** Atomic read-modify-write of one record: `next` sees the stored record and returns the record to write, or undefined to
 	 * leave it untouched. Resolves with the record stored afterward. `next` must be synchronous. */
 	transition: (
@@ -577,6 +588,7 @@ export class Queue {
 			put: (k, r) => db.put('jobs', k, r),
 			claimEstimate: (r, choose, projectAdmission) => db.claimJob(r, choose, projectAdmission),
 			get: (k) => db.get<JobRec>('jobs', k),
+			getStandingProject: (id) => db.get<StoredProject>('projects', id),
 			transition: async (k, next) => {
 				let stored: JobRec | undefined;
 				const unchanged = new Error('unchanged');
@@ -653,6 +665,7 @@ export class Queue {
 		this.deps.putBlob = track(this.deps.putBlob, 'blob');
 		this.deps.all = track(this.deps.all, 'read');
 		this.deps.get = track(this.deps.get, 'read');
+		this.deps.getStandingProject = track(this.deps.getStandingProject, 'read');
 		const { all, get } = this.deps;
 		const owns = (r: JobRec) => this.ownsRecord(r);
 		// Every stored row is read through readableRecord: one damaged row must never stop the queue.
@@ -1294,6 +1307,27 @@ export class Queue {
 		return same;
 	}
 
+	private async standingReviewMatches(binding: StandingReviewBinding): Promise<boolean> {
+		if (!binding || typeof binding.projectId !== 'string') return false;
+		const project = await this.deps.getStandingProject(binding.projectId);
+		return (
+			!!project && sameStandingReview(binding, standingReviewBinding(project, binding.direction))
+		);
+	}
+
+	private standingReviewFailure() {
+		return {
+			state: 'failed' as const,
+			requestStarted: false,
+			finishedAt: this.deps.now(),
+			waitingForPlan: undefined,
+			waitingForCapacity: false,
+			submittedAt: undefined,
+			error: STANDING_REVIEW_CHANGED,
+			errorKind: undefined
+		};
+	}
+
 	private async hasPreparedInputs(): Promise<boolean> {
 		// A broken stored request should fail locally without even an account lookup.
 		const connection = this.connection;
@@ -1307,7 +1341,11 @@ export class Queue {
 					!(await this.matchesSubmitCredential(r.submitCredential, key))
 				)
 					continue;
-				const blobs = await Promise.all(r.inputs.map((sha) => this.deps.getBlob(sha)));
+				const standingMatches =
+					r.standingReview === undefined || (await this.standingReviewMatches(r.standingReview));
+				const blobs = standingMatches
+					? await Promise.all(r.inputs.map((sha) => this.deps.getBlob(sha)))
+					: [];
 				if (
 					this.disconnected ||
 					connection !== this.connection ||
@@ -1322,6 +1360,17 @@ export class Queue {
 					this.busy.has(r.id)
 				)
 					continue;
+				if (!standingMatches) {
+					const failed = { ...r, ...this.standingReviewFailure() };
+					const stored = await this.saveIf(failed, queuedWithoutJobs);
+					if (this.recs.get(r.id) === r) {
+						const result = stored ?? failed;
+						this.recs.set(r.id, result);
+						if (!live(result)) this.submitScopes.delete(r.id);
+						this.emit();
+					}
+					continue;
+				}
 				const missing = blobs.findIndex((blob) => !blob);
 				if (missing < 0) {
 					prepared = true;
@@ -1359,6 +1408,7 @@ export class Queue {
 			quotedEstimate?: { reuseOnly: boolean; changed: () => never };
 			estimateRetry?: EstimateRetryIntent;
 			projectAdmission?: db.JobProjectAdmission<JobRec>;
+			standingReview?: StandingReviewBinding;
 		} = {}
 	): Promise<JobRec> {
 		const connection = this.connection;
@@ -1389,6 +1439,13 @@ export class Queue {
 			if (bindSubmit && (key !== this.key || revision !== this.keyRevision)) throw reconnect();
 		};
 		const assertReusable = async (r: JobRec) => {
+			if (
+				meta.standingReview &&
+				!r.jobs.length &&
+				(r.state === 'queued' || (r.state === 'submitting' && r.submittedAt === undefined)) &&
+				!sameStandingReview(meta.standingReview, r.standingReview)
+			)
+				throw new LocalizedError(STANDING_REVIEW_CHANGED, 'moveSheet.checkpoint.changed');
 			if (!r.jobs.length && live(r) && r.submitCredential !== undefined) {
 				const same = await this.matchesSubmitCredential(r.submitCredential, key);
 				assertConnected();
@@ -1419,7 +1476,8 @@ export class Queue {
 		// Retries and repeats of one request share its hash. Prefer useful newer work before considering an old failure.
 		const active = matches.find(live);
 		if (active) {
-			if (active.submitCredential !== undefined) await assertReusable(active);
+			if (active.submitCredential !== undefined || meta.standingReview)
+				await assertReusable(active);
 			this.observeScope(active.id, meta.signal, meta.attempt);
 			if (this.pollSubmitted(active)) {
 				await this.save(active);
@@ -1468,6 +1526,7 @@ export class Queue {
 			params,
 			inputs,
 			requestHash,
+			...(meta.standingReview ? { standingReview: meta.standingReview } : {}),
 			...(salt ? { submitCredential: { salt, digest: await submitDigest(salt, key) } } : {}),
 			state: 'queued',
 			attempts: 0,
@@ -1535,7 +1594,8 @@ export class Queue {
 				claimed.state === 'done' && owned?.state === 'queued' && !this.busy.has(owned.id)
 					? claimed
 					: (owned ?? claimed);
-			if (!inserted && result.submitCredential !== undefined) await assertReusable(result);
+			if (!inserted && (result.submitCredential !== undefined || meta.standingReview))
+				await assertReusable(result);
 			if (owned !== result) this.recs.set(claimed.id, result);
 			this.observeScope(result.id, meta.signal, meta.attempt);
 			try {
@@ -1737,6 +1797,14 @@ export class Queue {
 		if (disconnected()) return { ops: [] }; // a suspended tick cannot drive jobs after its lock/session was released
 		const ops: Promise<void>[] = [...saving];
 		let capacity: Promise<void> | undefined;
+		// A bound project read can fail before account discovery. Retry the local read while sending stays paused,
+		// even if an unverified plan would hold the request out of the submit loop.
+		if (
+			this.paused === 'storage' &&
+			this.readBad > this.readOk &&
+			[...this.recs.values()].some((r) => r.state === 'queued' && r.standingReview !== undefined)
+		)
+			await this.hasPreparedInputs();
 		if (
 			this.key &&
 			!this.paused &&
@@ -1870,6 +1938,7 @@ export class Queue {
 		const credentialRevision = this.keyRevision;
 		const key = this.key;
 		const binding = r.submitCredential;
+		const standingReview = r.standingReview;
 		const before = {
 			waitingForPlan: r.waitingForPlan,
 			attempts: r.attempts,
@@ -1888,7 +1957,8 @@ export class Queue {
 				(current) =>
 					queuedWithoutJobs(current) &&
 					current.submitCredential?.salt === binding?.salt &&
-					current.submitCredential?.digest === binding?.digest
+					current.submitCredential?.digest === binding?.digest &&
+					sameStandingReview(current.standingReview, standingReview)
 			);
 		} catch (e) {
 			// Nothing was sent: back to queued as it was, so a later tick submits it once storage works (the storage notice
@@ -1905,6 +1975,23 @@ export class Queue {
 			this.emit();
 			return;
 		}
+		const requeueBeforeSend = async () => {
+			r.waitingForPlan = this.planWait(r) ?? undefined;
+			r.requestStarted = false;
+			r.state = 'queued';
+			r.attempts--;
+			r.nextAt = Math.max(r.nextAt, this.capacityRetryAt);
+			await this.save(r);
+		};
+		let blockedByStorage = false;
+		const checkStandingReview = async (review: StandingReviewBinding) => {
+			try {
+				return await this.standingReviewMatches(review);
+			} catch (e) {
+				blockedByStorage = true;
+				throw e;
+			}
+		};
 		try {
 			const body = await mapDeep(r.params, (o) => {
 				// inside the try: a missing input fails the record, never sticks it in `submitting`
@@ -1953,34 +2040,52 @@ export class Queue {
 				(this.paused && !storageProven()) ||
 				this.deps.now() < this.capacityRetryAt ||
 				this.planWait(r);
-			if (held()) {
-				r.waitingForPlan = this.planWait(r) ?? undefined;
-				r.state = 'queued';
+			const failStandingReview = async () => {
+				Object.assign(r, this.standingReviewFailure());
 				r.attempts--;
-				r.nextAt = Math.max(r.nextAt, this.capacityRetryAt);
+				this.submitScopes.delete(r.id);
 				await this.save(r);
-				return;
+			};
+			if (held()) {
+				return requeueBeforeSend();
+			}
+			if (standingReview !== undefined) {
+				const matches = await checkStandingReview(standingReview);
+				if (canceled()) {
+					await cancelBeforeSend();
+					return;
+				}
+				if (held()) {
+					return requeueBeforeSend();
+				}
+				if (!matches) {
+					return failStandingReview();
+				}
 			}
 			r.requestStarted = true;
 			try {
 				await this.save(r);
-			} catch {
-				// a crash from this point has an unknown transport outcome; never auto-resubmit it
+			} catch (e) {
 				r.requestStarted = false;
+				if (standingReview !== undefined) {
+					blockedByStorage = true;
+					throw e;
+				}
+				// a crash from this point has an unknown transport outcome; never auto-resubmit it
 				throw new Error('request could not be saved; nothing was sent');
 			}
+			// The final ledger save can yield to an editor publication. Recheck before invoking HTTP.
+			const standingMatches =
+				standingReview === undefined || (await checkStandingReview(standingReview));
 			if (canceled()) {
 				await cancelBeforeSend();
 				return;
 			}
 			if (held()) {
-				r.waitingForPlan = this.planWait(r) ?? undefined;
-				r.requestStarted = false;
-				r.state = 'queued';
-				r.attempts--;
-				r.nextAt = Math.max(r.nextAt, this.capacityRetryAt);
-				await this.save(r);
-				return;
+				return requeueBeforeSend();
+			}
+			if (!standingMatches) {
+				return failStandingReview();
 			}
 			// Once invoked, HTTP may have left the browser. Scope cancellation never aborts it or changes uncertainty handling.
 			r.submittedAt = this.deps.now();
@@ -2021,6 +2126,9 @@ export class Queue {
 				}
 			}
 		} catch (e) {
+			if (blockedByStorage) {
+				return requeueBeforeSend();
+			}
 			const err =
 				e instanceof ApiError ? e : new ApiError(-1, 'other', (e as Error)?.message ?? String(e));
 			const currentCredential = credentialRevision === this.keyRevision;

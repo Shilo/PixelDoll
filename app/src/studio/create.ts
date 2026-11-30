@@ -78,6 +78,7 @@ import {
 	type Sha256
 } from '../lib/rig/rig.ts';
 import { anchorsOf, flipSkeleton, type Skeleton } from '../lib/rig/skeleton.ts';
+import { standingReviewBinding, type StandingReviewBinding } from '../lib/rig/standing-review.ts';
 import { LABELS, armDepth, authoredPoses, fromApi, hasAll, toApi } from '../lib/rig/poses.ts';
 import {
 	importedClipSource,
@@ -332,6 +333,7 @@ export const labelViews = <T extends { label: string }>(
 // ---------- queue helpers ----------
 /** Cancel sibling continuations when one direction fails; already submitted jobs remain queue-owned. */
 const generationAttempts = new WeakMap<AbortSignal, number>();
+const moveStandingReviews = new WeakMap<AbortSignal, StandingReviewBinding>();
 const moveDispatchGuards = new WeakMap<AbortSignal, () => Promise<void>>();
 const generationMinimumTiers = new WeakMap<AbortSignal, number>();
 interface GenerationRecovery {
@@ -477,23 +479,22 @@ export async function parallelGeneration<T>(
 	minimumTier = 0,
 	cacheOnly?: CacheOnly,
 	replay?: MoveReplayView[],
-	guard?: () => Promise<void>
+	guard?: () => Promise<void>,
+	standingReviews?: readonly StandingReviewBinding[]
 ): Promise<T[]> {
 	const scope = new AbortController();
-	if (cacheOnly) cacheOnlyRuns.set(scope.signal, cacheOnly);
-	if (guard) moveDispatchGuards.set(scope.signal, guard);
-	if (Number.isSafeInteger(attempt)) generationAttempts.set(scope.signal, attempt!);
-	if (recovery) measurementRecoveries.set(scope.signal, recovery);
-	generationMinimumTiers.set(scope.signal, minimumTier);
 	return Promise.all(
 		tasks.map(async (task, index) => {
 			try {
 				scope.signal.throwIfAborted();
 				const view = replay?.[index];
-				if (!view) return await task(scope.signal);
-				const signal = AbortSignal.any([scope.signal]);
-				reviewedMoveReplays.set(signal, view);
+				const standing = standingReviews?.[index];
+				const signal = view || standing ? AbortSignal.any([scope.signal]) : scope.signal;
+				if (view) reviewedMoveReplays.set(signal, view);
+				if (standing) moveStandingReviews.set(signal, standing);
 				if (guard) moveDispatchGuards.set(signal, guard);
+				if (!view && cacheOnly) cacheOnlyRuns.set(signal, cacheOnly);
+				if (!view && recovery) measurementRecoveries.set(signal, recovery);
 				generationMinimumTiers.set(signal, minimumTier);
 				if (Number.isSafeInteger(attempt)) generationAttempts.set(signal, attempt!);
 				return await task(signal);
@@ -618,6 +619,7 @@ export async function run(
 		attempt: approval?.attempt ?? (signal ? generationAttempts.get(signal) : undefined),
 		quotedEstimate: approval?.quotedEstimate,
 		projectAdmission: projectAdmission ?? approval?.projectAdmission,
+		standingReview: req.method === 'POST' && signal ? moveStandingReviews.get(signal) : undefined,
 		...(recovery && req.path === '/estimate-skeleton' ? { estimateRetry: recovery.intent } : {})
 	});
 	// Queue cancellation is consumer-aware: a failed flow cannot cancel deduplicated work another flow still needs.
@@ -5148,6 +5150,14 @@ async function addBodyClip(
 				const current = await db.get<StoredProject>('projects', projectId);
 				if (!current || sourceChanged(current)) throw changedMoveCandidate();
 			};
+	const standingReviews = (current: StoredProject) =>
+		spec.startFrom
+			? undefined
+			: dirs.map((direction) => {
+					const binding = standingReviewBinding(current, direction);
+					if (!binding) throw changedMoveCandidate();
+					return binding;
+				});
 	const starts = new Map<DirectionName, Img>();
 	const sourceImages = new Map<DirectionName, Img>();
 	const startChecks = dirs.filter((direction) => moveChecksStart(m, spec, direction));
@@ -5217,7 +5227,8 @@ async function addBodyClip(
 				minimumTier,
 				cacheOnly,
 				spec.moveReplay?.views,
-				guard
+				guard,
+				standingReviews(rec)
 			)
 		: [];
 	// Preserve exact measurements while the dependent artwork is still pending.
@@ -5260,6 +5271,7 @@ async function addBodyClip(
 		return record;
 	};
 	let remembered = false;
+	let standingRecord = rec;
 	if (sourceFits.length && !intent && !approval && !cacheOnly) {
 		const projected = saveSourceFits(structuredClone(rec));
 		if (moveFrames(projected.manifest, spec) === n) {
@@ -5270,6 +5282,7 @@ async function addBodyClip(
 			});
 			version = moveRigVersion(saved);
 			candidateInput = moveCandidateInput(saved, spec.id);
+			standingRecord = saved;
 			remembered = true;
 		}
 	}
@@ -5293,7 +5306,8 @@ async function addBodyClip(
 		minimumTier,
 		cacheOnly,
 		spec.moveReplay?.views,
-		guard
+		guard,
+		standingReviews(standingRecord)
 	);
 
 	onProgress({ step: 'save', done: 0, total: 1, recIds: [] });

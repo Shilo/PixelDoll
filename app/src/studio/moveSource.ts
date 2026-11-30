@@ -1,7 +1,8 @@
 import { stableStringify } from '../lib/image/hash.ts';
 import { hasAll } from '../lib/rig/poses.ts';
-import { DEFAULT_MOVE, type DirectionName, type RestView, type Sha256 } from '../lib/rig/rig.ts';
+import type { DirectionName, RestView, Sha256 } from '../lib/rig/rig.ts';
 import { readStandingInput, type StandingInputStamp } from '../lib/rig/standing-input.ts';
+import { implicitStandingView } from '../lib/rig/standing-review.ts';
 import type { StoredProject } from '../lib/store/project.ts';
 import { lastPlaybackCell } from '../lib/runtime/timeline.js';
 import type { Manifest } from '../lib/store/manifest.ts';
@@ -27,16 +28,7 @@ export function moveReferenceView(
 		const fitted = current?.views[direction];
 		return current?.geometry === source.geometry && fitted?.image === view.image ? fitted : view;
 	}
-	const { rig, items } = manifest;
-	const rest = rig.rest?.[direction];
-	if (rest && !rest.registrationOnly) return rest;
-	const layers = items.find((item) => item.id === rig.baseItem)?.layers;
-	const image =
-		layers?.length === 1 ? layers[0].cells?.[DEFAULT_MOVE]?.[direction]?.[0] : undefined;
-	const standing = rig.animations.find((clip) => clip.id === DEFAULT_MOVE);
-	const source = standing?.sources?.[direction];
-	const points = source?.reference === image ? source?.measured?.[0] : undefined;
-	return image ? { image, keypoints: hasAll(points) ? points! : [] } : undefined;
+	return implicitStandingView(manifest, direction);
 }
 
 export function moveStartImages(
