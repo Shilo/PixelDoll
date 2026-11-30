@@ -251,6 +251,8 @@ export function queueErrorParts(record: JobRec): (Message | string)[] {
 }
 
 export type Role = 'solo' | 'leader' | 'follower';
+/** Stop a local runner after yielding, leaving its paid requests for the next owner. */
+export const queueOwnershipYield = Symbol('queue ownership yielded');
 export interface QueueSnapshot {
 	jobs: JobRec[];
 	role: Role;
@@ -325,6 +327,7 @@ type CapacityState = Pick<
 type Msg = {
 	forget?: boolean;
 	keyReady?: boolean;
+	keyNeeded?: boolean;
 	handoff?: boolean;
 	editHandoff?: unknown;
 	rec?: string;
@@ -530,6 +533,9 @@ export class Queue {
 	/** While this tab starts leading and reads its records again. */
 	private reloading: Promise<void> | null = null;
 	private recoveringLedger: ReadonlyMap<string, JobRec> | null = null;
+	private connectedFollowerWaiting = false;
+	private savedWorkNeedsKey = false;
+	private stopping = new Map<string, Promise<void>>();
 	private ledgerVersion = 0;
 	private recoveryFailed = false;
 	// Order of the latest storage outcomes (reads and writes apart): the storage notice lifts only once a later read and a
@@ -732,6 +738,7 @@ export class Queue {
 		for (const l of this.listeners) l(s);
 		if (this.role === 'leader')
 			this.chan?.postMessage({
+				keyNeeded: this.savedWorkNeedsKey && !this.key,
 				capacity: {
 					concurrency: this.concurrency,
 					current: this.current,
@@ -835,23 +842,20 @@ export class Queue {
 								this.chan?.postMessage({ stopped: { reply: stopReply, ok } } satisfies Msg);
 						});
 				}
+				if (m.keyReady === true && !this.key && (this.role === 'leader' || this.reloading)) {
+					if (this.canYieldForKey()) {
+						this.stepBack();
+						return;
+					}
+					this.connectedFollowerWaiting = true;
+				}
 				if (this.reloading) return;
-				// Let a connected tab drive its work without sending its credential to this keyless tab.
-				if (
-					m.keyReady === true &&
-					this.role === 'leader' &&
-					this.release &&
-					!this.key &&
-					!this.busy.size &&
-					!this.holdsUnsaved() &&
-					this.canYieldToConnected()
-				)
-					this.stepBack(); // a follower from the start: never act as leader while reconnecting
 				// Another tab has a click waiting: step back (rejoin as follower) when nothing here is in flight.
 				if (
 					m.handoff === true &&
 					this.role === 'leader' &&
 					this.release &&
+					!this.stopping.size &&
 					!this.busy.size &&
 					!this.holdsUnsaved() &&
 					this.idle() &&
@@ -865,6 +869,7 @@ export class Queue {
 					this.deps.lockName === studioQueueLock &&
 					this.role === 'leader' &&
 					this.release &&
+					!this.stopping.size &&
 					!this.busy.size &&
 					this.idle() &&
 					this.canYield() &&
@@ -882,7 +887,7 @@ export class Queue {
 						this.capacityPlan = capacityPlan;
 					if (Number.isFinite(capacityRetryAt)) this.capacityRetryAt = capacityRetryAt;
 					this.emit();
-					this.requestLeadership();
+					this.requestLeadership(m.keyNeeded === true);
 				}
 				if (m.capacitySync && this.role === 'leader') this.emit();
 			};
@@ -1021,6 +1026,8 @@ export class Queue {
 		this.connection = null;
 		this.ledgerVersion++;
 		this.disconnected = true;
+		this.connectedFollowerWaiting = false;
+		this.savedWorkNeedsKey = false;
 		this.stop();
 		this.follower?.();
 		this.follower = null;
@@ -1045,6 +1052,7 @@ export class Queue {
 		for (const [id, entry] of this.writes)
 			if (!entry.pending && this.recs.get(id) !== before.get(id)) this.writes.delete(id);
 		this.emit();
+		if (this.follower) this.requestLeadership();
 	}
 	/** Inspect mirrored/persisted submissions without making requests or eagerly decoding every saved input. */
 	async inspectActivity(ids: string[], activityScope?: string): Promise<void> {
@@ -1084,12 +1092,16 @@ export class Queue {
 			this.recs.set(id, r);
 			if (!this.writes.get(id)?.pending) this.writes.delete(id); // the stored row is authoritative
 			this.emit();
+			this.requestLeadership();
 		} else if (this.role === 'leader' && this.adopt(r)) this.emit();
 	}
 	/** Leader: full re-read fallback (a missed channel message). */
 	private async merge() {
+		const version = this.ledgerVersion;
+		const records = await this.deps.all();
+		if (version !== this.ledgerVersion) return;
 		let changed = false;
-		for (const r of await this.deps.all()) changed = this.adopt(r) || changed;
+		for (const r of records) changed = this.adopt(r) || changed;
 		if (changed) this.emit();
 	}
 	/** Leader: adopt a record another tab enqueued (unless it repeats a live or cached request of mine: R6 P1-1), or its cancel
@@ -1296,17 +1308,38 @@ export class Queue {
 		}
 		this.detectCapacity = !!key;
 		this.key = key;
+		this.connectedFollowerWaiting = false;
 		if (!key && notifyForget) this.chan?.postMessage({ forget: true } satisfies Msg);
 		if (key && this.paused === 'auth') this.paused = null;
 		this.emit();
+		if (key && this.role === 'follower')
+			this.chan?.postMessage({ capacitySync: true } satisfies Msg);
 		this.requestLeadership();
 	}
-	private requestLeadership() {
+	private requestLeadership(keyNeeded = false) {
 		if (this.recoveryFailed) return;
-		if (this.role === 'follower' && this.key && [...this.recs.values()].some(live))
+		if (this.role === 'follower' && this.key && (keyNeeded || [...this.recs.values()].some(live)))
 			this.chan?.postMessage({ keyReady: true } satisfies Msg);
 		if (this.role === 'follower' && this.wantsLead)
 			this.chan?.postMessage({ handoff: true } satisfies Msg);
+	}
+	private canYieldForKey(): boolean {
+		return (
+			!this.reloading &&
+			this.role === 'leader' &&
+			!!this.release &&
+			!this.key &&
+			!this.stopping.size &&
+			!this.busy.size &&
+			!this.holdsUnsaved() &&
+			this.canYieldToConnected()
+		);
+	}
+	/** Saved Studio work can need a key before it has a ledger row. Ask without sending any work or credential data. */
+	setSavedWorkNeedsKey(needed: boolean) {
+		if (this.savedWorkNeedsKey === needed) return;
+		this.savedWorkNeedsKey = needed;
+		if (needed && !this.key && this.role === 'leader') this.emit();
 	}
 	/** A follower with a waiting click asks the leader to hand over now, then every ASK_MS until it leads: a busy leader
 	 *  can turn idle without any queue update. */
@@ -1701,6 +1734,11 @@ export class Queue {
 		if (consumers.signals.has(signal)) return;
 		consumers.signals.set(signal, Number.isSafeInteger(attempt) ? attempt : undefined);
 		const abort = () => {
+			if (signal.reason === queueOwnershipYield) {
+				for (const previous of consumers.signals.keys())
+					if (previous.aborted) consumers.signals.delete(previous);
+				return;
+			}
 			if (this.flowAborted(id)) {
 				const r = this.recs.get(id);
 				if (r?.state === 'queued') r.autoCanceledAttempts = this.cancellationAttempts(id);
@@ -1778,6 +1816,11 @@ export class Queue {
 	}
 	async tick(): Promise<void> {
 		if (this.ticking) return;
+		if (this.connectedFollowerWaiting && this.canYieldForKey()) {
+			// Request a fresh reply. The connected follower could have closed while recovery was running.
+			this.connectedFollowerWaiting = false;
+			this.emit();
+		}
 		this.ticking = true;
 		let work: { ops: Promise<void>[]; capacity?: Promise<void> };
 		try {
@@ -1948,7 +1991,7 @@ export class Queue {
 			for (const r of this.recs.values()) {
 				if (r.state !== 'running') continue;
 				for (const s of r.jobs) {
-					if (s.done || this.busy.has(s.id)) continue;
+					if (s.done || this.busy.has(s.id) || this.stopping.has(r.id)) continue;
 					if (s.remoteDone) {
 						if (
 							!(s.tries || s.unsaved) ||
@@ -2249,6 +2292,7 @@ export class Queue {
 					}
 				);
 			} catch (e) {
+				if (s.done) return;
 				if (!(e instanceof ApiError)) throw e;
 				if (e.kind === 'auth') {
 					s.error = e.message;
@@ -2265,6 +2309,7 @@ export class Queue {
 				} else s.error = e.message; // transient: poll again in 5 s, never resubmit
 				return this.save(r);
 			}
+		if (s.done) return;
 		const lr = job.last_response;
 		s.status = job.status;
 		s.progress = lr?.progress;
@@ -2456,6 +2501,8 @@ export class Queue {
 			});
 		const r = this.recs.get(id);
 		if (!r || (queuedOnly && r.state !== 'queued')) return;
+		const stopping = this.stopping.get(id);
+		if (stopping) return stopping;
 		if (!queuedOnly) delete r.autoCanceledAttempts; // an explicit user cancellation is never reopened by recovery
 		if (this.role === 'follower' && r.state === 'running') {
 			// The leader owns the job and the key that started it; never write its record or stop it with this tab's key.
@@ -2501,36 +2548,45 @@ export class Queue {
 			this.submitScopes.delete(r.id);
 			return;
 		}
+		if (r.state !== 'running') return this.save(r);
+		const pending = Promise.resolve()
+			.then(() => this.stopRunning(r))
+			.finally(() => this.stopping.delete(id));
+		this.stopping.set(id, pending);
+		return pending;
+	}
+	private async stopRunning(r: JobRec) {
 		let unconfirmed = false;
-		if (r.state === 'running') {
-			for (const s of r.jobs.filter((s) => !s.done && !s.remoteDone)) {
-				try {
-					const stopped = await this.deps.api<{ usage?: Usage | null } | undefined>(
-						this.key,
-						'DELETE',
-						`/background-jobs/${encodeURIComponent(s.id)}`,
-						undefined,
-						undefined,
-						{
-							queueId: r.id,
-							queueTag: r.tag,
-							activityScope: r.activityScope,
-							label: `Stop ${r.label}`,
-							background: false
-						}
-					);
-					s.done = true;
-					s.status = 'cancelled';
-					s.usage = stopped?.usage; // the cancel response is the job's final usage report
-				} catch (e) {
-					s.error = (e as Error).message; // 400/409: already finished -> polling picks up the result
-					// Any other refusal or no answer: the job may still run and charge, so the stop must not look done.
-					if (!(e instanceof ApiError && (e.status === 400 || e.status === 409)))
-						unconfirmed = true;
-				}
+		for (const s of r.jobs) {
+			const finished = () => s.done || s.remoteDone || s.status === 'completed';
+			if (finished()) continue;
+			try {
+				const stopped = await this.deps.api<{ usage?: Usage | null } | undefined>(
+					this.key,
+					'DELETE',
+					`/background-jobs/${encodeURIComponent(s.id)}`,
+					undefined,
+					undefined,
+					{
+						queueId: r.id,
+						queueTag: r.tag,
+						activityScope: r.activityScope,
+						label: `Stop ${r.label}`,
+						background: false
+					}
+				);
+				if (finished()) continue;
+				s.done = true;
+				s.status = 'cancelled';
+				s.usage = stopped?.usage; // the cancel response is the job's final usage report
+			} catch (e) {
+				if (finished()) continue;
+				s.error = (e as Error).message; // 400/409: already finished -> polling picks up the result
+				// Any other refusal or no answer: the job may still run and charge, so the stop must not look done.
+				if (!(e instanceof ApiError && (e.status === 400 || e.status === 409))) unconfirmed = true;
 			}
-			this.settle(r);
 		}
+		this.settle(r);
 		await this.save(r);
 		if (unconfirmed)
 			throw new LocalizedError(
@@ -3185,6 +3241,8 @@ async function handoffTest() {
 	};
 	const a = new Queue(deps),
 		b = new Queue(deps);
+	let restoring = true;
+	a.canYieldToConnected = () => !restoring;
 	await a.connect();
 	await b.connect();
 	let finishBusy!: () => void;
@@ -3210,6 +3268,10 @@ async function handoffTest() {
 	console.assert(a.key === '', 'keyless leader never borrows the follower credential');
 	finishBusy();
 	await busy; // no ledger save: guard completion must still notify waiting followers
+	await delivered(deps.channel!);
+	console.assert(a.role === 'leader' && posts === 0, 'Studio recovery also keeps ownership');
+	restoring = false;
+	await a.tick(); // no save or capacity change to prompt the connected follower to ask again
 	await until(
 		() => store.get(rec.id)?.state === 'done',
 		() => b.tick()

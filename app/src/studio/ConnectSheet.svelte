@@ -6,7 +6,14 @@
 	import { displayMessage } from '../lib/i18n.ts';
 	import { balanceFacts } from './report.svelte.ts';
 	import { onDestroy, onMount, tick } from 'svelte';
-	import { app, setKey, replaceKey, forgetKey, refreshBalance } from '../lib/app.svelte.ts';
+	import {
+		app,
+		setKey,
+		replaceKey,
+		forgetKey,
+		refreshBalance,
+		getKeyRevision
+	} from '../lib/app.svelte.ts';
 	import { ApiError } from '../lib/pixellab/client.ts';
 	import Sheet from './Sheet.svelte';
 	import SettingsItemToggle from './SettingsItemToggle.svelte';
@@ -69,9 +76,15 @@
 	const purchaseHint = `${externalHint}-purchase`;
 	const formId = `${externalHint}-form`;
 	const purchaseCost = `${externalHint}-cost`;
-	let purchase = $state(pendingConnectionPurchase());
+	const purchase = $derived(pendingConnectionPurchase());
 	const purchaseEstimate = $derived(purchase ? displayMessage(purchase.estimate) : '');
-	let minimumTier = $state(pendingConnectionMinimumTier() ?? 0);
+	let rejectedTier = $state<{ tier: number; revision: number }>();
+	const minimumTier = $derived(
+		pendingConnectionMinimumTier() ??
+			(app.key && app.balance && rejectedTier?.revision === getKeyRevision()
+				? rejectedTier.tier
+				: 0)
+	);
 	const submitLabel = $derived(
 		t(
 			checking
@@ -130,13 +143,14 @@
 		checking = false;
 		connectionFailed = !!app.balanceError && !app.keyRejected;
 		if (needsKey || app.balanceError || replacementError) return;
+		const tier = tierDecision(app.balance, { required: minimumTier });
 		limitedAccess =
 			accountTier(app.balance) === 0 &&
-			(pendingConnectionMinimumTier() === null ||
-				tierDecision(app.balance, { required: minimumTier }).kind === 'required');
-		if (tierDecision(app.balance, { required: minimumTier }).kind === 'required')
+			(pendingConnectionMinimumTier() === null || tier.kind === 'required');
+		if (tier.kind === 'required') {
+			rejectedTier = { tier: tier.tier, revision: getKeyRevision() };
 			clearPendingConnection();
-		else if (!limitedAccess) finishConnection();
+		} else if (!limitedAccess) finishConnection();
 	}
 	function finishConnection() {
 		if (!closeSettingsAccount()) connected();
@@ -193,8 +207,7 @@
 	}
 	function forget() {
 		clearPendingConnection();
-		purchase = undefined;
-		minimumTier = 0;
+		rejectedTier = undefined;
 		forgetKey();
 		replacing = false;
 		replacementError = undefined;

@@ -26,6 +26,7 @@
 		view,
 		openNewItem,
 		cancelGen,
+		editRecoveryBlock,
 		openGenerationReview,
 		type Gen
 	} from './state.svelte.ts';
@@ -65,6 +66,14 @@
 	let cancelling = $state(false);
 	let cancelBusy = $state(false);
 	let cancelError = $state<Message | string>('');
+	const recovery = $derived(editRecoveryBlock());
+	const cancelBlocked = $derived(
+		$queue.role === 'follower'
+			? ownerGuidance(t('itemMenu.cancelFromTheTabThatIsGenerating'))
+			: recovery
+				? t(recovery)
+				: ''
+	);
 	async function cancel() {
 		if (!generation) return;
 		cancelBusy = true;
@@ -191,7 +200,7 @@
 						onclick={() => act(() => (ui.sheet = 'activity'))}
 						><Info size={16} />{openerLabel(t('itemMenu.activity'))}<SurfaceChevron /></button
 					>
-					{#if generation.phase === 'running' && $queue.role !== 'follower'}
+					{#if generation.phase === 'running' && !cancelBlocked}
 						<button
 							{@attach focusKeep}
 							class="row bu-action danger"
@@ -204,9 +213,9 @@
 						>
 					{/if}
 				</div>
-				{#if generation.phase === 'running' && $queue.role === 'follower'}<p class="small">
-						{ownerGuidance(t('itemMenu.cancelFromTheTabThatIsGenerating'))}
-					</p>{/if}
+				{#if generation.phase === 'running' && cancelBlocked}
+					<p class="small">{cancelBlocked}</p>
+				{/if}
 				{#if cancelError && !cancelling}<p
 						class="bu-notice"
 						data-size="compact"
@@ -297,10 +306,8 @@
 		busyAction={t('itemMenu.canceling')}
 		cancel={t('itemMenu.keep')}
 		busy={cancelBusy}
-		problem={typeof cancelError !== 'string' &&
-		cancelError.key === 'state.cancelThisItemInTheTabThat'
-			? ownerGuidance(displayMessage(cancelError))
-			: displayMessage(cancelError)}
+		blocked={!!cancelBlocked}
+		problem={cancelBlocked || displayMessage(cancelError)}
 		oncancel={() => {
 			cancelling = false;
 			cancelError = '';

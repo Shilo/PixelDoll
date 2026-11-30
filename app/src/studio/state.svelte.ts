@@ -162,7 +162,7 @@ import {
 	slotUseMessages,
 	type SlotUse
 } from './slots.ts';
-import { live, queue, type JobRec } from '../lib/pixellab/queue.ts';
+import { live, queue, queueOwnershipYield, type JobRec } from '../lib/pixellab/queue.ts';
 import { itemJobs } from './itemJobs.ts';
 import { mirroredMove, type ElsewhereMove } from './elsewhereMove.ts';
 import { appearanceBatchScope, stateBatchScope } from '../lib/pixellab/activity.ts';
@@ -468,11 +468,11 @@ export function generationPurchase(name: string, gens: number): ConnectionPurcha
 		estimate: message('generationDetails.gens', { value: formatNumber(gens) })
 	};
 }
-let afterConnect: {
+let afterConnect = $state.raw<{
 	run: () => void;
 	minimumTier: number;
 	purchase?: ConnectionPurchase;
-} | null = null;
+} | null>(null);
 let afterTakeOver: (() => void) | null = null;
 let handoffPanel: SheetId = null;
 let waitingNotice: ReturnType<typeof setTimeout> | undefined;
@@ -793,6 +793,11 @@ export function withStateHandoff(run: () => void) {
 /** Run the waiting click: only in the lead, after takeOver resumed the stored create, move and setup (so it queues behind
  *  them instead of overwriting them). */
 function runWaiting() {
+	if (connectionReadyRevision !== undefined) {
+		if (connectionReadyRevision !== getKeyRevision() || !app.key || app.keyRejected)
+			clearPendingConnection();
+		else if (editRecoveryBlock() !== 'tabGuidance.checking') connected();
+	}
 	if (!afterTakeOver || queue.role === 'follower' || !resumedHere || editRecoveryBlock()) return;
 	const run = afterTakeOver;
 	cancelWaitingForTab();
@@ -828,16 +833,22 @@ export function withKey(fn: () => void, minimumTier = 0, purchase?: ConnectionPu
 	}
 	if (follower(() => withKey(fn, minimumTier, purchase))) return;
 	if (app.key && !app.keyRejected && !allowsTier(minimumTier)) {
-		afterConnect = null;
+		clearPendingConnection();
 		return;
 	}
 	if (app.key && !app.keyRejected) return fn();
+	connectionReadyRevision = undefined;
 	afterConnect = { run: fn, minimumTier, purchase };
 	ui.sheet = 'connect';
 }
+let connectionReadyRevision: number | undefined;
 export function connected() {
+	if (afterConnect && editRecoveryBlock() === 'tabGuidance.checking') {
+		connectionReadyRevision = getKeyRevision();
+		return;
+	}
 	const f = afterConnect;
-	afterConnect = null;
+	clearPendingConnection();
 	// Connected from New character's More: back to it, as its Back would.
 	if (canReturnToCreator()) returnToCreator();
 	else ui.sheet = null;
@@ -848,6 +859,7 @@ export const pendingConnectionPurchase = () => afterConnect?.purchase;
 /** Closing Connect cancels its spending action, including when the balance request is still in flight. */
 export function clearPendingConnection() {
 	afterConnect = null;
+	connectionReadyRevision = undefined;
 }
 
 // ---------- project + outfit ----------
@@ -1846,7 +1858,7 @@ let characterJobsPending = $state(false),
 	queueLedgerRecovering = $state(false),
 	queueRecoveryFailed = $state(false);
 
-function editRecoveryBlock() {
+export function editRecoveryBlock() {
 	if (
 		takeOverFailed ||
 		draftRecoveryFailed ||
@@ -2192,6 +2204,7 @@ function activeGenerationSettled() {
 		!moveRunning &&
 		!moveReviewPublishing &&
 		!setupRunning &&
+		!deferredPaidFlows.size &&
 		!editRecoveryBlock() &&
 		!itemStarting &&
 		!paidStates &&
@@ -2225,22 +2238,39 @@ export async function duringCharacterEdit<T>(write: () => Promise<T>): Promise<T
 		editingCharacter--;
 	}
 }
-queue.canYieldToConnected = () => !editingCharacter && !editRecoveryBlock() && !ui.sheetBusy;
+queue.canYieldToConnected = () =>
+	!afterConnect &&
+	!editingCharacter &&
+	!itemStarting &&
+	!paidStates &&
+	!settling.size &&
+	!creates.some((run) => run.running) &&
+	!moveRunning &&
+	!moveReviewPublishing &&
+	!setupRunning &&
+	!editRecoveryBlock() &&
+	!ui.sheetBusy;
 queue.canYield = () => queue.canYieldToConnected() && workIdle();
 
-/** Why an update cannot reload this tab now, with English for logs and a translation for display. An idle queue alone
- *  says nothing about unsaved forms or local writes. */
-function updateBlocker(allowAbout?: () => boolean): LocalizedError | undefined {
-	if (studioStartup === 'failed')
+function savedWorkLoadBlocker(): LocalizedError | undefined {
+	const recovery = editRecoveryBlock();
+	if (recovery === 'state.update.loadFailed' || studioStartup === 'failed')
 		return new LocalizedError(
 			'PixelDoll could not finish loading your saved work.',
 			'state.update.loadFailed'
 		);
-	if (studioStartup !== 'ready' || doc.loading)
+	if (studioStartup !== 'ready' || doc.loading || recovery)
 		return new LocalizedError(
 			'Wait for your character and saved work to finish loading.',
 			'state.update.loading'
 		);
+}
+
+/** Why an update cannot reload this tab now, with English for logs and a translation for display. An idle queue alone
+ *  says nothing about unsaved forms or local writes. */
+function updateBlocker(allowAbout?: () => boolean): LocalizedError | undefined {
+	const load = savedWorkLoadBlocker();
+	if (load) return load;
 	// Standalone About has no editable form. Export and a suspended creator still own their work.
 	if (
 		ui.sheetBusy ||
@@ -2370,11 +2400,8 @@ export async function prepareForUpdate(allowAbout?: () => boolean): Promise<void
 /** Why this tab cannot delete its local work now: generation work here could write deleted work back. Other tabs and
  *  saved jobs are checked when the deletion runs. */
 export function localWorkDeletionBlocked(): LocalizedError | '' {
-	if (studioStartup !== 'ready' || doc.loading)
-		return new LocalizedError(
-			'Wait for your character and saved work to finish loading.',
-			'state.update.loading'
-		);
+	const load = savedWorkLoadBlocker();
+	if (load) return load;
 	return !workIdle() || ui.waitingForTab || moving.resolvingRepair
 		? new LocalizedError(
 				'Finish or dismiss pending generation work before deleting local work. Nothing was deleted.',
@@ -4424,6 +4451,7 @@ let loading: Promise<void> | null = null,
 let takeOverRunning = $state(false);
 let takeOverFailed = $state(false);
 let draftRecoveryFailed = $state(false);
+const deferredPaidFlows = new SvelteSet<'create' | 'move' | 'setup'>();
 let itemStarting = $state(0);
 let studioStartup = $state<'unmounted' | 'loading' | 'ready' | 'failed'>('unmounted');
 export function startupBegan() {
@@ -4453,7 +4481,10 @@ export function loadGens(): Promise<void> {
 	if (hmrReloading) return Promise.resolve();
 	return (loading ??= (async () => {
 		try {
-			setGens(await readGens());
+			const wasFollower = queue.role === 'follower';
+			const drafts = await readGens();
+			// The previous owner could have written another draft before releasing the queue lock.
+			setGens(wasFollower && queue.role !== 'follower' ? await readGens() : drafts);
 		} catch (error) {
 			draftRecoveryFailed = true;
 			throw error;
@@ -4514,9 +4545,14 @@ queue.subscribe((s) => {
 		cancelWaitingForTab();
 		toast(message('state.update.loadFailed'), { tone: 'danger' });
 	}
-	// This tab handed the jobs to another (only ever while idle): mirror its drafts again, and resume again when it leads.
-	if (s.role === 'follower' && driving)
-		driving = takingOver = resumedHere = createResumed = moveResumed = setupResumed = false;
+	if (s.role === 'follower') {
+		deferredPaidFlows.clear();
+		if (driving)
+			driving = takingOver = resumedHere = createResumed = moveResumed = setupResumed = false;
+		// A keyless owner can hand over existing receipts while an item runner is waiting for them.
+		for (const controller of generationControllers.values()) controller.abort(queueOwnershipYield);
+	}
+	void resumeDeferredPaidFlows();
 	runWaiting();
 	if (driving) return;
 	if (s.role !== 'follower') {
@@ -4567,14 +4603,51 @@ async function takeOver() {
 		await resumeSetup();
 		resumedHere = true;
 	} catch (e) {
-		takeOverFailed = true;
-		cancelWaitingForTab(); // never run a click on top of work this tab could not resume
-		toast(message('state.thisTabCouldNotTakeOverThe', { reason: errorMessage(e) }), {
-			error: e,
-			tone: 'danger'
-		});
+		failTakeOver(e);
 	} finally {
 		takeOverRunning = false;
+	}
+	void resumeDeferredPaidFlows();
+	runWaiting();
+}
+
+function failTakeOver(error: unknown) {
+	takeOverFailed = true;
+	cancelWaitingForTab();
+	toast(message('state.thisTabCouldNotTakeOverThe', { reason: errorMessage(error) }), {
+		error,
+		tone: 'danger'
+	});
+}
+
+/** Allow a connected follower to take over before starting a runner whose next paid step needs a key. */
+function deferKeylessFlow(flow: 'create' | 'move' | 'setup'): boolean {
+	if (queue.role !== 'leader' || queue.key) return false;
+	deferredPaidFlows.add(flow);
+	queue.setSavedWorkNeedsKey(true);
+	return true;
+}
+
+async function resumeDeferredPaidFlows() {
+	if (
+		!deferredPaidFlows.size ||
+		!queue.key ||
+		queue.role === 'follower' ||
+		studioStartup !== 'ready' ||
+		takeOverRunning ||
+		takeOverFailed
+	)
+		return;
+	takeOverRunning = true;
+	try {
+		if (deferredPaidFlows.has('create')) await resumeCreate();
+		if (deferredPaidFlows.has('move')) await resumeMove();
+		if (deferredPaidFlows.has('setup')) await resumeSetup();
+	} catch (error) {
+		failTakeOver(error);
+	} finally {
+		takeOverRunning = false;
+		if (!deferredPaidFlows.size) queue.setSavedWorkNeedsKey(false);
 	}
 	runWaiting();
 }
@@ -4586,6 +4659,7 @@ export function startupResumed() {
 		resumedHere = true;
 		announceStoppedWork();
 	}
+	void resumeDeferredPaidFlows();
 	runWaiting();
 }
 /** Stopped item drafts, moves, setups and new characters: each waits for the user and blocks related edits. */
@@ -4873,6 +4947,7 @@ async function fitItemStanding(
 async function runGen(g: Gen, ctx?: Awaited<ReturnType<typeof loadProject>>, announce = false) {
 	const id = g.draft.spec.id;
 	if (
+		queue.role === 'follower' ||
 		runningGens.has(id) ||
 		cancellationRequested.has(id) ||
 		g.canceled ||
@@ -4891,6 +4966,11 @@ async function runGen(g: Gen, ctx?: Awaited<ReturnType<typeof loadProject>>, ann
 		runningGens.delete(id);
 		generationControllers.delete(id);
 		generationRuns.delete(id);
+		// A rapid return to ownership can load the replacement draft before this runner has exited.
+		if (controller.signal.reason === queueOwnershipYield && driving) {
+			const restored = gens.find((draft) => draft !== g && draft.draft.spec.id === id);
+			if (restored) void runGen(restored);
+		}
 	}
 }
 async function runGenOnce(
@@ -4901,9 +4981,14 @@ async function runGenOnce(
 ) {
 	g.phase = 'running';
 	g.error = undefined;
+	const persist = () => {
+		signal.throwIfAborted();
+		return duringCharacterEdit(saveGens);
+	};
 	// a draft saved or discarded meanwhile keeps no result: a late preview must not bring it back
 	const result = (r: ItemResult | null) => {
-		if (gens.includes(g)) store.results = { ...store.results, [g.draft.spec.id]: r };
+		if (!signal.aborted && gens.includes(g))
+			store.results = { ...store.results, [g.draft.spec.id]: r };
 	};
 	try {
 		ctx ??= await loadProject(g.draft.rigId);
@@ -4914,7 +4999,7 @@ async function runGenOnce(
 			status: (s) =>
 				(g.status =
 					s === 'design call' ? GENERATION_PHASES.designing : GENERATION_PHASES.addingMoves),
-			persist: saveGens,
+			persist,
 			result
 		});
 		if (!gens.includes(g) || signal?.aborted) return;
@@ -4934,7 +5019,8 @@ async function runGenOnce(
 		g.error = errorMessage(e);
 	}
 	takeOffGone();
-	await saveGens();
+	await persist();
+	if (signal.aborted) return;
 	if (announce && !signal.aborted && gens.includes(g)) {
 		if (g.phase === 'review') playAudioCue('item');
 		else if (!isGenerationCancellation(g.error)) playAudioCue('failure');
@@ -4949,7 +5035,8 @@ async function runGenOnce(
 	if (g.phase !== 'review') return;
 	// Review is optional (round 10, changes D7): a clean draft saves itself; warned or failed ones wait with their badge.
 	const res = store.results[g.draft.spec.id];
-	if (res && (await itemRun()).isClean(res) && (await autoSave(g))) return;
+	const clean = res && (await itemRun()).isClean(res);
+	if (signal.aborted || (clean && (await autoSave(g)))) return;
 	toast(message('state.nameHasIssuesToReviewNoPaid', { name: g.input.name }), {
 		tone: 'warning',
 		report: false,
@@ -5011,6 +5098,10 @@ export async function openPendingWork(
 	if (move !== undefined && !moving.error && (flows || ours(move))) return openFlow('move', move);
 	if (setup !== undefined && !settingUp.error && (flows || ours(setup)))
 		return openFlow('setup', setup);
+	if (deferredPaidFlows.size && !queue.key && queue.role !== 'follower') {
+		ui.sheet = 'connect';
+		return;
+	}
 	ui.sheet = 'activity';
 }
 export async function acceptItemIssues(
@@ -5214,17 +5305,21 @@ export async function acceptGen(
 	}
 }
 export async function cancelGen(g: Gen): Promise<boolean> {
+	const recovery = editRecoveryBlock();
+	if (recovery) throw new LocalizedError('Saved work is not ready in this tab.', recovery);
 	const id = g.draft.spec.id;
 	if (queue.role === 'follower')
 		throw new LocalizedError(
 			'Cancel this item in the tab that is generating it. This tab has not stopped the generation.',
 			'state.cancelThisItemInTheTabThat'
 		);
-	if (settling.has(id) || (g.phase !== 'running' && !g.canceled)) return false;
+	if (!gens.includes(g) || settling.has(id) || (g.phase !== 'running' && !g.canceled)) return false;
 	settling.add(id);
 	cancellationRequested.add(id);
 	try {
-		const controller = generationControllers.get(id) ?? new AbortController();
+		const previous = generationControllers.get(id);
+		const controller =
+			previous && previous.signal.reason !== queueOwnershipYield ? previous : new AbortController();
 		for (const call of g.draft.calls)
 			if (call.recId) queue.observeScope(call.recId, controller.signal);
 		controller.abort();
@@ -5940,6 +6035,7 @@ let createRestoring = $state(false);
 export async function resumeCreate() {
 	if (!canDriveCreate() || createResumed || createRestoring) return;
 	createRestoring = true;
+	deferredPaidFlows.delete('create');
 	try {
 		const records = await readCreateDrafts();
 		if (!canDriveCreate()) return;
@@ -5947,8 +6043,10 @@ export async function resumeCreate() {
 		for (const record of records) {
 			const id = record.id.slice(db.CREATE_DRAFT_PREFIX.length);
 			if (creates.some((run) => run.id === id)) continue;
-			if (!halted(record)) void startCreate(record.spec, false, id);
-			else {
+			if (!halted(record)) {
+				if (deferKeylessFlow('create')) createResumed = false;
+				else void startCreate(record.spec, false, id);
+			} else {
 				const run = addCreate(id, record.spec);
 				run.progress = record.progress ?? null;
 				run.error = restoredFlowError(record, STOPPED);
@@ -6681,6 +6779,7 @@ export async function resumeMove() {
 	const ownsQueue = () => !hmrReloading && queue.role !== 'follower';
 	if (moveResumed || !ownsQueue()) return;
 	moveResumed = true;
+	deferredPaidFlows.delete('move');
 	// An unreadable record is not an empty one: fail startup or takeover visibly instead of resuming as if no move were saved,
 	// and stay unresumed so a later resume reads it again.
 	const r = await db
@@ -6721,6 +6820,10 @@ export async function resumeMove() {
 		}
 	}
 	if (!ownsQueue()) return;
+	if (!halted(r) && deferKeylessFlow('move')) {
+		moveResumed = false;
+		return;
+	}
 	const { queued, ...record } = r;
 	moving.queued = queued ?? [];
 	moveRecord = record; // a halted move keeps its stored record while moves are queued behind it
@@ -6895,6 +6998,7 @@ export async function startSetup(spec: SetupSpec, announce = true, retryOf?: Set
 export async function resumeSetup() {
 	if (hmrReloading || setupResumed || queue.role === 'follower') return;
 	setupResumed = true;
+	deferredPaidFlows.delete('setup');
 	const revision = setupRevision;
 	const current = () => revision === setupRevision && queue.role !== 'follower';
 	setupRecovering = true;
@@ -6909,6 +7013,7 @@ export async function resumeSetup() {
 		if (!rec?.spec || !current() || (settingUp.spec && !settingUp.done)) return;
 		const { projectId } = rec.spec;
 		let needsReview = halted(rec);
+		let published = false;
 		try {
 			const project =
 				typeof projectId === 'string' && projectId.startsWith('rig-')
@@ -6922,8 +7027,8 @@ export async function resumeSetup() {
 				console.warn('Removed saved setup with no character to resume.');
 				return;
 			}
-			if (rec.spec.activityScope && project?.setupReceipt === rec.spec.activityScope)
-				needsReview = false;
+			published = !!rec.spec.activityScope && project?.setupReceipt === rec.spec.activityScope;
+			if (published) needsReview = false;
 		} catch (error) {
 			console.error('Could not check or remove stale character setup', error);
 			needsReview = true;
@@ -6937,6 +7042,7 @@ export async function resumeSetup() {
 				done: false,
 				warnings: []
 			});
+		else if (!published && deferKeylessFlow('setup')) setupResumed = false;
 		else void startSetup(rec.spec, false);
 	} finally {
 		setupRecovering = false;

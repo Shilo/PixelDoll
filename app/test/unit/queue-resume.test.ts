@@ -4,6 +4,7 @@ import {
 	Queue,
 	live,
 	queueErrorParts,
+	queueOwnershipYield,
 	type Deps,
 	type JobRec
 } from '../../src/lib/pixellab/queue.ts';
@@ -43,6 +44,19 @@ const request = {
 	path: '/create-character-v3',
 	body: { description: 'synthetic', seed: 123 }
 };
+
+const followerLocks = {
+	request: async (
+		_name: string,
+		options: LockOptions,
+		acquired: (lock: Lock | null) => unknown
+	) => {
+		if (options.ifAvailable) return acquired(null);
+		await new Promise<void>((resolve) =>
+			options.signal?.addEventListener('abort', () => resolve(), { once: true })
+		);
+	}
+} as Deps['locks'];
 
 for (const status of [0, 500, 422])
 	test(`automatic paid flow resume cannot resend terminal status ${status}`, async () => {
@@ -113,7 +127,25 @@ test.each([false, true])(
 	async (fail) => {
 		const saved = await fixture(500).make().enqueue(request);
 		const channel = `test-ledger-recovery-${fail}`;
+		const remote: JobRec = {
+			...saved,
+			id: 'remote-stop-row',
+			state: 'running',
+			attempts: 1,
+			jobs: [{ id: 'existing-receipt', status: 'processing', done: false, results: [] }]
+		};
+		const stored = new Map([[remote.id, remote]]);
+		const calls: string[] = [];
+		let finishDelete!: () => void;
+		const deleteResponse = new Promise<void>((resolve) => (finishDelete = resolve));
 		const peer = new BroadcastChannel(channel);
+		const follower = new Queue({
+			channel,
+			lockName: 'test-ledger-recovery',
+			locks: followerLocks,
+			all: async () => [...stored.values()].map((record) => structuredClone(record)),
+			get: async (id) => structuredClone(stored.get(id))
+		});
 		let resolveLedger!: (records: JobRec[]) => void;
 		let rejectLedger!: (error: Error) => void;
 		const ledger = new Promise<JobRec[]>((resolve, reject) => {
@@ -124,6 +156,7 @@ test.each([false, true])(
 		const q = new Queue({
 			channel,
 			lockName: 'test-ledger-recovery',
+			online: () => false,
 			locks: {
 				request: async (
 					name: string,
@@ -132,8 +165,14 @@ test.each([false, true])(
 				) => acquired(options.ifAvailable ? null : { name, mode: 'exclusive' })
 			} as Deps['locks'],
 			all: async () => (++reads === 1 ? [saved] : ledger),
+			put: async (id, record) => void stored.set(id, structuredClone(record)),
 			transition: async () => undefined,
-			api: async () => {
+			api: async <T>(_key: string, method: string, path: string): Promise<T> => {
+				calls.push(`${method} ${path}`);
+				if (method === 'DELETE') {
+					await deleteResponse;
+					return {} as T;
+				}
 				throw new Error('Unexpected API request during ledger recovery');
 			}
 		});
@@ -162,22 +201,31 @@ test.each([false, true])(
 				expect(q.snapshot().jobs.map(({ id }) => id)).toEqual([saved.id]);
 			} else {
 				const stop = q.cancel(saved.id);
-				const remote = { ...saved, id: 'remote-stop-row' };
-				const messages: unknown[] = [];
-				peer.onmessage = (event) => messages.push(event.data);
-				peer.postMessage({ stop: remote.id, stopReply: 'stop-from-follower' });
-				// Messages from the peer arrive in order, so Forget proves Stop reached the recovering owner.
-				peer.postMessage({ forget: true });
+				await follower.connect();
+				const remoteStop = follower.cancel(remote.id);
+				// Messages from the follower arrive in order, so Forget proves Stop reached the recovering owner.
+				follower.setKey('');
 				await expect.poll(() => q.key).toBe('');
 				expect(q.snapshot().jobs[0]?.state).toBe('queued');
+				expect(calls).toEqual([]);
+				q.setKey('synthetic-connection');
 				const fresh = { ...saved, id: 'new-ledger-row' };
 				resolveLedger([saved, fresh, remote]);
-				await stop;
-				await expect
-					.poll(() => messages)
-					.toContainEqual({
-						stopped: { reply: 'stop-from-follower', ok: true }
-					});
+				await expect.poll(() => calls.length).toBe(1);
+				const capacity: unknown[] = [];
+				peer.onmessage = ({ data }) => {
+					if (data.capacity) capacity.push(data);
+				};
+				peer.postMessage({ forget: true });
+				peer.postMessage({ keyReady: true });
+				peer.postMessage({ capacitySync: true });
+				// Forget and capacitySync each get a reply only while the same queue owns the lock.
+				await expect.poll(() => capacity.length).toBeGreaterThanOrEqual(2);
+				expect(q.role).toBe('leader');
+				finishDelete();
+				await Promise.all([stop, remoteStop]);
+				expect(calls).toEqual(['DELETE /background-jobs/existing-receipt']);
+				expect(stored.get(remote.id)?.state).toBe('canceled');
 				await expect.poll(() => q.snapshot().role).toBe('leader');
 				expect(q.snapshot()).toMatchObject({ recovering: false, recoveryFailed: false });
 				expect(q.snapshot().jobs.map(({ id, state }) => ({ id, state }))).toEqual([
@@ -187,12 +235,150 @@ test.each([false, true])(
 				]);
 			}
 		} finally {
+			finishDelete();
 			unsubscribe();
+			q.disconnect();
+			follower.disconnect();
+			peer.close();
+		}
+	}
+);
+
+test.each(['rec', 'sync', 'keyNeeded'])(
+	'a connected follower asks to take over when %s reveals new work',
+	async (kind) => {
+		const saved = await fixture(500).make().enqueue(request);
+		const channel = `test-follower-ready-${kind}`;
+		const peer = new BroadcastChannel(channel);
+		let release!: (record: JobRec) => void;
+		const record = new Promise<JobRec>((resolve) => (release = resolve));
+		let rows: JobRec[] = [];
+		const q = new Queue({
+			channel,
+			locks: followerLocks,
+			all: async () => rows,
+			get: () => record
+		});
+		const messages: unknown[] = [];
+		peer.onmessage = ({ data }) => messages.push(data);
+		if (kind !== 'keyNeeded') q.setKey('synthetic-connection');
+		try {
+			await q.connect();
+			if (kind === 'rec') {
+				peer.postMessage({ rec: saved.id });
+				peer.postMessage({ capacity: { current: 3 } });
+				await expect.poll(() => q.snapshot().current).toBe(3);
+				expect(q.snapshot().jobs).toEqual([]);
+				release(saved);
+			} else if (kind === 'sync') {
+				rows = [saved];
+				peer.postMessage({ sync: true });
+			} else {
+				await expect.poll(() => messages).toContainEqual({ capacitySync: true });
+				messages.length = 0;
+				q.setKey('synthetic-connection');
+				await expect.poll(() => messages).toContainEqual({ capacitySync: true });
+				peer.postMessage({ keyNeeded: true, capacity: { current: 3 } });
+				expect(q.snapshot().jobs).toEqual([]);
+			}
+			await expect.poll(() => messages).toContainEqual({ keyReady: true });
+		} finally {
+			release(saved);
 			q.disconnect();
 			peer.close();
 		}
 	}
 );
+
+test('a ledger merge fetched by the old owner cannot publish after the connection ends', async () => {
+	const first = await fixture(500).make().enqueue(request);
+	const duplicate = { ...first, id: 'second-owner-row' };
+	let resolve!: (rows: JobRec[]) => void;
+	const reading = new Promise<JobRec[]>((done) => (resolve = done));
+	let reads = 0;
+	const stored: JobRec[] = [];
+	const q = new Queue({
+		locks: null,
+		all: async () => (++reads === 1 ? [first] : reading),
+		put: async (_id, row) => void stored.push(row)
+	});
+	await q.load();
+	const merge = (q as unknown as { merge(): Promise<void> }).merge();
+	q.disconnect();
+	resolve([first, duplicate]);
+	await merge;
+	expect(stored).toEqual([]);
+	expect(q.snapshot().jobs.map(({ id }) => id)).toEqual([first.id]);
+});
+
+test('two Stops share one DELETE, and its saved outcome survives a stale poll', async () => {
+	const prior = await fixture(500).make().enqueue(request);
+	let stored: JobRec = {
+		...prior,
+		state: 'running',
+		attempts: 1,
+		jobs: [{ id: 'receipt', status: 'processing', done: false, results: [] }]
+	};
+	let polling!: () => void;
+	let releasePoll!: () => void;
+	let releaseStop!: () => void;
+	const pollStarted = new Promise<void>((resolve) => (polling = resolve));
+	const pollResponse = new Promise<void>((resolve) => (releasePoll = resolve));
+	const stopResponse = new Promise<void>((resolve) => (releaseStop = resolve));
+	let deletes = 0;
+	const q = new Queue({
+		locks: null,
+		all: async () => [structuredClone(stored)],
+		put: async (_id, row) => void (stored = structuredClone(row)),
+		api: async <T>(_key: string, method: string, path: string): Promise<T> => {
+			if (path === '/balance') return accountBalance as T;
+			if (method === 'DELETE') {
+				deletes++;
+				await stopResponse;
+				return {} as T;
+			}
+			if (method !== 'GET') throw new Error(`Unexpected ${method} ${path}`);
+			polling();
+			await pollResponse;
+			return { id: 'receipt', status: 'processing' } as T;
+		}
+	});
+	q.setKey('synthetic-connection');
+	await q.load();
+	const poll = q.tick();
+	try {
+		await pollStarted;
+		const first = q.cancel(prior.id);
+		const second = q.cancel(prior.id);
+		releaseStop();
+		await Promise.all([first, second]);
+	} finally {
+		releaseStop();
+		releasePoll();
+		await poll;
+	}
+	expect(deletes).toBe(1);
+	expect(stored).toMatchObject({
+		state: 'canceled',
+		jobs: [{ id: 'receipt', status: 'cancelled', done: true }]
+	});
+});
+
+test('pausing an item scope for handoff leaves unsent work for the next owner', async () => {
+	const f = fixture(500);
+	const q = f.make();
+	const oldScope = new AbortController();
+	const row = await q.enqueue(request, { signal: oldScope.signal });
+	oldScope.abort(queueOwnershipYield);
+	await q.cancelAbortedScope(row.id);
+	expect(f.records.get(row.id)?.state).toBe('queued');
+	const resumedScope = new AbortController();
+	q.observeScope(row.id, resumedScope.signal);
+	resumedScope.abort();
+	await q.cancelAbortedScope(row.id);
+	expect(f.records.get(row.id)?.state).toBe('canceled');
+	expect(f.posts()).toBe(0);
+});
 
 test('disconnect during input storage prevents the old flow publishing a request after reconnect', async () => {
 	const records = new Map<string, JobRec>();

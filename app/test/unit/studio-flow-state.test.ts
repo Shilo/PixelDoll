@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
 	clear: vi.fn(),
 	subscribe: vi.fn(),
 	handoff: vi.fn(),
+	savedWorkNeedsKey: vi.fn(),
 	all: vi.fn(),
 	cancelScoped: vi.fn(),
 	observe: vi.fn(),
@@ -40,7 +41,9 @@ const mocks = vi.hoisted(() => ({
 	playAudioCue: vi.fn()
 }));
 const ledger = vi.hoisted(() => ({ jobs: [] as JobRec[] }));
-const mockAccount = vi.hoisted(() => ({ key: '', balance: null as Balance | null }));
+const mockAccount = vi.hoisted(() => ({ key: '', balance: null as Balance | null, revision: 0 }));
+const mockQueueKey = vi.hoisted(() => ({ current: 'synthetic-queue-key' }));
+const ownershipYield = vi.hoisted(() => Symbol('test queue ownership yielded'));
 vi.mock('../../src/studio/audio.svelte.ts', () => ({ playAudioCue: mocks.playAudioCue }));
 vi.mock('../../src/studio/create.ts', () => ({
 	createCharacter: mocks.create,
@@ -94,14 +97,22 @@ vi.mock('../../src/lib/store/db.ts', async (original) => ({
 	update: mocks.update,
 	all: mocks.all
 }));
-vi.mock('../../src/lib/app.svelte.ts', () => ({ app: mockAccount }));
+vi.mock('../../src/lib/app.svelte.ts', () => ({
+	app: mockAccount,
+	getKeyRevision: () => mockAccount.revision
+}));
 vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 	live: (r?: JobRec) => !!r && ['queued', 'submitting', 'running'].includes(r.state),
+	queueOwnershipYield: ownershipYield,
 	queue: {
 		role: 'leader',
+		get key() {
+			return mockQueueKey.current;
+		},
 		snapshot: () => ({ jobs: ledger.jobs }),
 		subscribe: mocks.subscribe,
 		requestHandoff: mocks.handoff,
+		setSavedWorkNeedsKey: mocks.savedWorkNeedsKey,
 		idle: () => true,
 		clearFinished: mocks.clear,
 		observeScope: mocks.observe,
@@ -131,6 +142,8 @@ beforeEach(() => {
 	Object.values(mocks).forEach((m) => m.mockReset());
 	mockAccount.key = '';
 	mockAccount.balance = null;
+	mockAccount.revision = 0;
+	mockQueueKey.current = 'synthetic-queue-key';
 	mocks.put.mockResolvedValue(undefined);
 	mocks.get.mockResolvedValue(undefined);
 	mocks.update.mockImplementation(async (store, key, change, _relatedKeys, preserve) => {
@@ -156,6 +169,29 @@ test('the Studio owner keeps ownership until startup has restored saved work', a
 	expect(queue.canYieldToConnected()).toBe(false);
 	state.startupResumed();
 	expect(queue.canYield()).toBe(true);
+	expect(queue.canYieldToConnected()).toBe(true);
+});
+
+test('a failed queue recovery explains why update and local deletion are unavailable', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	s.startupResumed();
+	s.doc.loading = false;
+	const notify = mocks.subscribe.mock.calls.at(-1)![0];
+	notify({ role: 'follower', recovering: false, recoveryFailed: true });
+	expect(s.updateBlocked()).toMatchObject({ key: 'state.update.loadFailed' });
+	expect(s.localWorkDeletionBlocked()).toMatchObject({
+		translation: { key: 'state.update.loadFailed' }
+	});
+});
+
+test('the keyless Studio owner keeps a generation approval while Connect is open', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	const { queue } = await import('../../src/lib/pixellab/queue.ts');
+	s.startupResumed();
+	s.withKey(vi.fn());
+	expect(s.ui.sheet).toBe('connect');
+	expect(queue.canYieldToConnected()).toBe(false);
+	s.clearPendingConnection();
 	expect(queue.canYieldToConnected()).toBe(true);
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -2876,6 +2912,98 @@ describe('move queue', () => {
 		directions: [{ id: 'south' as const }]
 	};
 
+	test.each([false, true])(
+		'keyless recovery defers saved flows and preserves only valid Connect approvals (Forget: %s)',
+		async (forget) => {
+			const s = await import('../../src/studio/state.svelte.ts');
+			const { queue } = await import('../../src/lib/pixellab/queue.ts');
+			const records = storage();
+			const running = { status: 'running', requestText: s.REQUEST_TEXT };
+			records.set('studio-create:rig-a', { ...running, id: 'studio-create:rig-a', spec: specA });
+			records.set('studio-move', {
+				...running,
+				id: 'studio-move',
+				projectId: 'project',
+				spec: idle
+			});
+			records.set('studio-setup', {
+				...running,
+				id: 'studio-setup',
+				spec: { projectId: 'project', seed: 2 }
+			});
+			mocks.all.mockImplementation(async () => [...records.values()]);
+			for (const flow of [mocks.create, mocks.move, mocks.setup])
+				flow.mockReturnValue(new Promise(() => {}));
+			mockQueueKey.current = '';
+			s.startupBegan();
+			await s.loadGens();
+			await s.resumeCreate();
+			await s.resumeMove();
+			await s.resumeSetup();
+			s.startupResumed();
+			for (const flow of [mocks.create, mocks.move, mocks.setup])
+				expect(flow).not.toHaveBeenCalled();
+			expect(queue.canYield()).toBe(false);
+			expect(queue.canYieldToConnected()).toBe(true);
+			expect(mocks.savedWorkNeedsKey).toHaveBeenCalledWith(true);
+			const approved = vi.fn();
+			const purchase = s.generationPurchase('Adventurer', 5);
+			s.withKey(approved, 1, purchase);
+			expect(s.ui.sheet).toBe('connect');
+			expect(s.pendingConnectionPurchase()).toBe(purchase);
+			expect(s.pendingConnectionMinimumTier()).toBe(1);
+			const deferredRead = pending<unknown[]>();
+			mocks.all.mockReturnValueOnce(deferredRead.promise);
+			mockAccount.key = 'synthetic-queue-key';
+			mockQueueKey.current = 'synthetic-queue-key';
+			const notify = mocks.subscribe.mock.calls.at(-1)![0];
+			notify({ role: 'leader' });
+			s.connected();
+			expect(s.ui.sheet).toBe('connect');
+			expect(approved).not.toHaveBeenCalled();
+			if (forget) {
+				mockAccount.key = '';
+				mockQueueKey.current = '';
+				mockAccount.revision++;
+				notify({ role: 'leader' });
+				expect(s.pendingConnectionPurchase()).toBeUndefined();
+				expect(s.pendingConnectionMinimumTier()).toBeNull();
+				mockAccount.key = mockQueueKey.current = 'unverified-replacement';
+				mockAccount.revision++;
+				notify({ role: 'leader' });
+			}
+			deferredRead.resolve([...records.values()]);
+			await vi.waitFor(() => {
+				for (const flow of [mocks.create, mocks.move, mocks.setup])
+					expect(flow).toHaveBeenCalledOnce();
+				expect(approved).toHaveBeenCalledTimes(forget ? 0 : 1);
+			});
+			expect(s.ui.sheet).toBe(forget ? 'connect' : null);
+			mockQueueKey.current = '';
+			expect(queue.canYieldToConnected()).toBe(false);
+			expect(mocks.savedWorkNeedsKey).toHaveBeenLastCalledWith(false);
+		}
+	);
+
+	test('a published Setup resumes its local cleanup without a key', async () => {
+		const s = await import('../../src/studio/state.svelte.ts');
+		const records = storage();
+		const scope = 'setup:2:approved';
+		records.set('rig-setup', { setupReceipt: scope });
+		records.set('studio-setup', {
+			id: 'studio-setup',
+			status: 'running',
+			requestText: s.REQUEST_TEXT,
+			spec: { projectId: 'rig-setup', seed: 2, activityScope: scope }
+		});
+		mockQueueKey.current = '';
+		mocks.setup.mockResolvedValue(undefined);
+		await s.resumeSetup();
+		await vi.waitFor(() => expect(records.has('studio-setup')).toBe(false));
+		expect(mocks.setup).toHaveBeenCalledOnce();
+		expect(mocks.savedWorkNeedsKey).not.toHaveBeenCalled();
+	});
+
 	test('records an earlier version saved stay exactly as stored at startup and never resume', async () => {
 		const records = storage();
 		const { REQUEST_TEXT } = await import('../../src/studio/state.svelte.ts');
@@ -3020,9 +3148,16 @@ describe('move queue', () => {
 		mocks.create.mockReturnValue(new Promise(() => {}));
 		const { REQUEST_TEXT } = await import('../../src/studio/state.svelte.ts');
 		vi.resetModules();
-		const drafts = pending<undefined>();
+		const drafts = pending<{ gens: ReturnType<typeof draftGen>[] }>();
+		const earlier = draftGen('earlier', 'rig-a', 'failed');
+		const latest = draftGen('latest', 'rig-a', 'failed');
+		let draftReads = 0;
 		mocks.get.mockImplementation(async (_store, id) =>
-			id === 'studio-drafts' ? drafts.promise : structuredClone(records.get(id))
+			id === 'studio-drafts'
+				? ++draftReads === 1
+					? drafts.promise
+					: { gens: [earlier, latest] }
+				: structuredClone(records.get(id))
 		);
 		const { app } = (await import('../../src/lib/app.svelte.ts')) as unknown as {
 			app: { key: string };
@@ -3050,8 +3185,9 @@ describe('move queue', () => {
 			});
 			queue.role = 'leader';
 			notify({ role: 'leader' }); // the other tab closed
-			drafts.resolve(undefined);
+			drafts.resolve({ gens: [earlier] });
 			await loaded;
+			expect(s.gens.map((g) => g.draft.spec.id)).toEqual(['earlier', 'latest']);
 			notify({ role: 'leader' }); // a later queue update
 			expect(ran).toBe(0);
 			await s.resumeCreate();
@@ -3298,8 +3434,12 @@ describe('accepted draft publication', () => {
 
 	test('failed draft-ledger persistence keeps the saved draft visible and later snapshots exclude it', async () => {
 		const { s, project, saved, drafts, accept } = await setup();
-		mocks.put.mockImplementationOnce(async () => {
-			throw new Error('Draft ledger unavailable');
+		let failed = false;
+		mocks.put.mockImplementation(async (_store, key) => {
+			if (key === 'studio-drafts' && !failed) {
+				failed = true;
+				throw new Error('Draft ledger unavailable');
+			}
 		});
 		await expect(s.acceptGen(drafts[0], true)).rejects.toThrow('Draft ledger unavailable');
 		expect(drafts[0].draft.acceptedAt).toBeTypeOf('string');
@@ -3393,6 +3533,55 @@ describe('optional review', () => {
 		vi.doUnmock('../../src/studio/itemRoute.ts');
 		vi.doUnmock('../../src/lib/dress/regions.ts');
 		vi.doUnmock('../../src/lib/dress/dress.ts');
+	});
+
+	test('a yielding tab suspends its item runner and can cancel the restored draft', async () => {
+		const started = pending<{ signal?: AbortSignal; persist?: () => Promise<unknown> }>();
+		const finish = pending<null>();
+		routeMock((_draft, _character, hooks) => {
+			started.resolve(hooks);
+			return finish.promise;
+		});
+		const s = await import('../../src/studio/state.svelte.ts');
+		const { queue } = await import('../../src/lib/pixellab/queue.ts');
+		const draft = {
+			...draftGen('transferring_item', 'rig-a'),
+			requestText: s.REQUEST_TEXT
+		};
+		Object.assign(draft.draft, { calls: [{ recId: 'unsent-item-call' }] });
+		mocks.load.mockResolvedValue({});
+		mocks.get.mockImplementation(async (_store, key) =>
+			key === 'studio-drafts' ? { gens: [structuredClone(draft)] } : undefined
+		);
+		await s.loadGens();
+		const original = s.gens[0];
+		const hooks = await started.promise;
+		const notify = mocks.subscribe.mock.calls.at(-1)![0];
+		queue.role = 'follower';
+		try {
+			notify({ role: 'follower' });
+			expect(hooks.signal?.reason).toBe(ownershipYield);
+			expect(() => hooks.persist?.()).toThrow();
+			expect(draftsSaved()).toEqual([]);
+			queue.role = 'leader';
+			notify({ role: 'leader' });
+			await expect(s.cancelGen(original)).rejects.toMatchObject({
+				translation: { key: 'tabGuidance.checking' }
+			});
+			await vi.waitFor(() => expect(s.gens[0]).not.toBe(original));
+			await vi.waitFor(() => expect(s.editRecoveryBlock()).toBe(''));
+			const cancel = s.cancelGen(s.gens[0]);
+			const [, cancelSignal] = mocks.observe.mock.calls.at(-1)!;
+			expect(cancelSignal.aborted).toBe(true);
+			expect(cancelSignal).not.toBe(hooks.signal);
+			finish.resolve(null);
+			await expect(cancel).resolves.toBe(true);
+			expect(mocks.cancelScoped).toHaveBeenCalledWith('unsent-item-call');
+			expect(draftsSaved()).toHaveLength(1);
+		} finally {
+			finish.resolve(null);
+			queue.role = 'leader';
+		}
 	});
 
 	test('another draft cannot save cancellation as complete before its ledger writes commit', async () => {
