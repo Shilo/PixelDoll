@@ -51,6 +51,7 @@ export function clipItemOffer(
 		redo?: readonly string[];
 		/** The loaded frames, so a sheet can be measured and offered (missingItemMoves). */
 		images?: ReadonlyMap<string, Img>;
+		record?: Parameters<typeof itemMoveOffer>[3];
 	} = {}
 ) {
 	const specs = missingItemMoves(
@@ -69,7 +70,7 @@ export function clipItemOffer(
 		...spec,
 		...(options.reviewedMoveItems ? { reviewedMoveItems: true } : {})
 	}));
-	return specs.length ? itemMoveOffer(m, specs, options.redo) : null;
+	return specs.length ? itemMoveOffer(m, specs, options.redo, options.record) : null;
 }
 
 export type FitOffer = ReturnType<typeof clipItemOffer>;

@@ -72,6 +72,7 @@
 	import TierNotice from './TierNotice.svelte';
 	import PoseIssues from './PoseIssues.svelte';
 	import GenerationDetails from './GenerationDetails.svelte';
+	import { itemOfferAccess } from './itemOfferAccess.ts';
 	import { movePlan } from './apiPlans.ts';
 	import ApiPeek from './ApiPeek.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
@@ -119,6 +120,7 @@
 		moveItemToSlot,
 		withKey,
 		generationPurchase,
+		activeStoredProject,
 		openProject,
 		startMove,
 		queueMoves,
@@ -284,9 +286,10 @@
 	const moveGaps = $derived(
 		gaps.filter((g) => g.startsWith(`${animId}/`)).map((g) => g.split('/')[1])
 	);
-	const redo = $derived(setupRedoMoves(store.exportRecord));
-	const offerTier = (offer: { specs: MoveSpec[] } | null, manifest = m) =>
-		manifest ? Math.max(0, ...(offer?.specs ?? []).map((s) => moveMinimumTier(manifest, s))) : 0;
+	const record = $derived(activeStoredProject());
+	const redo = $derived(setupRedoMoves(record));
+	const offerAccess = (offer: { specs: MoveSpec[] } | null) =>
+		itemOfferAccess(m, offer?.specs ?? [], record);
 	const tierBlocked = (required: number) =>
 		tierDecision(app.balance, { required }).kind === 'required';
 	// Work already running for this item stays visible in the list instead of leaving a lower count with no explanation.
@@ -302,8 +305,10 @@
 		const { id: itemId } = it;
 		return m.rig.animations.flatMap(({ id }) => {
 			if (pendingMoveIds.includes(id)) return [];
-			const fits = clipFitOffers(m!, itemId, id, { redo, images: store.project?.images });
-			return Object.values(fits).some((offer) => offer?.specs.length) ? [{ id, fits }] : [];
+			const fits = clipFitOffers(m!, itemId, id, { redo, images: store.project?.images, record });
+			return Object.values(fits).some((offer) => offer?.specs.length || offer?.error)
+				? [{ id, fits }]
+				: [];
 		});
 	});
 	// Moves whose views were all kept without poses get no offer; they are named so the player knows to make them again.
@@ -343,14 +348,21 @@
 	);
 	const selectedSpecs = $derived(selected.flatMap((id) => moveOffers.get(id)?.specs ?? []));
 	const missingOffer = $derived(
-		m && selectedSpecs.length ? itemMoveOffer(m, selectedSpecs, redo) : null
+		m && selectedSpecs.length ? itemMoveOffer(m, selectedSpecs, redo, record) : null
 	);
-	const missingTier = $derived(offerTier(missingOffer));
+	const missingAccess = $derived(offerAccess(missingOffer));
+	const missingTier = $derived(missingAccess.minimumTier);
 	function toggleMove(id: string, checked: boolean) {
 		chosen = checked ? [...selected, id] : selected.filter((move) => move !== id);
 	}
 	function generateMoves() {
-		if (!it || !missingOffer?.specs.length || missingOffer.gens == null || tierBlocked(missingTier))
+		if (
+			!it ||
+			!missingOffer?.specs.length ||
+			missingOffer.gens == null ||
+			missingAccess.error ||
+			tierBlocked(missingTier)
+		)
 			return;
 		const projectId = doc.id,
 			approved = stableStringify(missingOffer.specs),
@@ -361,26 +373,37 @@
 				choice,
 				overrides: $state.snapshot(overrides)
 			};
+		const current = () => doc.id === projectId && ui.selected === saved.id;
+		const proceed = async () => {
+			if (!current()) return;
+			const {
+				rec,
+				project: { manifest, images }
+			} = await loadProject(projectId);
+			if (!current()) return;
+			const pending = new Set(pendingMoves(projectId, saved.id).map((spec) => spec.id));
+			const redo = setupRedoMoves(rec);
+			const freshSpecs = saved.chosen.flatMap((id) => {
+				if (pending.has(id)) return [];
+				const fits = clipFitOffers(manifest, saved.id, id, { redo, images, record: rec });
+				return fits[saved.overrides?.[id] ?? saved.choice ?? currentItemDrawing()]?.specs ?? [];
+			});
+			const fresh = itemMoveOffer(manifest, freshSpecs, redo, rec);
+			const access = itemOfferAccess(manifest, fresh.specs, rec);
+			if (
+				stableStringify(fresh.specs) !== approved ||
+				access.minimumTier !== tier ||
+				access.error
+			) {
+				await openProject(projectId, { quiet: true });
+				if (current()) reviewAgain(saved);
+				return;
+			}
+			ui.sheet = 'move';
+			await queueMoves(projectId, seeded(fresh.specs));
+		};
 		withKey(
-			() => {
-				const project = store.project;
-				if (doc.id !== projectId || !project || ui.selected !== saved.id) return;
-				const { manifest, images } = project;
-				const pending = new Set(pendingMoves(projectId, saved.id).map((spec) => spec.id));
-				const redo = setupRedoMoves(store.exportRecord);
-				const freshSpecs = saved.chosen.flatMap((id) => {
-					if (pending.has(id)) return [];
-					const fits = clipFitOffers(manifest, saved.id, id, { redo, images });
-					return fits[saved.overrides?.[id] ?? saved.choice ?? currentItemDrawing()]?.specs ?? [];
-				});
-				const fresh = itemMoveOffer(manifest, freshSpecs, redo);
-				if (stableStringify(fresh.specs) !== approved || offerTier(fresh, manifest) !== tier) {
-					reviewAgain(saved);
-					return;
-				}
-				void queueMoves(projectId, seeded(fresh.specs));
-				ui.sheet = 'move';
-			},
+			() => void proceed().catch((error) => toast(errorMessage(error), { tone: 'warning', error })),
 			tier,
 			generationPurchase(
 				`${it.name} · ${formatList(selected.map((id) => displayMove(id, moveRefs)))}`,
@@ -490,13 +513,16 @@
 		};
 	}
 	const repairSpec = $derived(repairSpecFor(m, id, animId, sourceDir));
-	const repairOffer = $derived(m && repairSpec ? itemMoveOffer(m, [repairSpec], redo) : null);
+	const repairOffer = $derived(
+		m && repairSpec ? itemMoveOffer(m, [repairSpec], redo, record) : null
+	);
 	const redrawOffer = $derived(
 		m && repairSpec
 			? itemMoveOffer(
 					m,
 					[{ ...repairSpec, preferTierOneRepair: undefined, redrawItem: true }],
-					redo
+					redo,
+					record
 				)
 			: null
 	);
@@ -528,7 +554,8 @@
 			const spec = choice.offer?.specs[0],
 				requests =
 					m && spec
-						? movePlan({ manifest: m }, spec).filter((call) => call.method === 'POST').length
+						? movePlan(record ?? { manifest: m }, spec).filter((call) => call.method === 'POST')
+								.length
 						: 0,
 				repairGens = repairOffer?.gens,
 				redrawGens = redrawOffer?.gens;
@@ -551,7 +578,13 @@
 						})
 					: ''
 			];
-			return { ...choice, help: notes.filter(Boolean).join(' '), tier: offerTier(choice.offer) };
+			const access = offerAccess(choice.offer);
+			return {
+				...choice,
+				help: notes.filter(Boolean).join(' '),
+				tier: access.minimumTier,
+				error: access.error
+			};
 		})
 	);
 	const repairInProgress = () =>
@@ -566,8 +599,7 @@
 			approved = $state.snapshot(offer.specs[0]),
 			redraw = approved.redrawItem,
 			saved = viewResume(),
-			direction = sourceDir,
-			needsConnection = !app.key || app.keyRejected;
+			direction = sourceDir;
 		const proceed = async () => {
 			const returnSheet = ui.sheet;
 			const current = () =>
@@ -578,17 +610,17 @@
 			if (!current()) return;
 			// Connect replaces this component. Rebuild from saved inputs and the current account, rather than this
 			// window's last rendered offer.
-			const latest = needsConnection ? await loadProject(projectId) : undefined;
+			const { rec, project } = await loadProject(projectId);
 			if (!current()) return;
-			const manifest = latest?.project.manifest ?? store.project?.manifest;
+			const { manifest } = project;
 			const item = manifest?.items.find((entry) => entry.id === saved.id);
 			const next = repairSpecFor(manifest, saved.id, approved.id, direction);
 			if (next && redraw) {
 				next.preferTierOneRepair = undefined;
 				next.redrawItem = true;
 			}
-			const latestRedo = setupRedoMoves(latest?.rec ?? store.exportRecord);
-			const fresh = manifest && next ? itemMoveOffer(manifest, [next], latestRedo) : null;
+			const latestRedo = setupRedoMoves(rec);
+			const fresh = manifest && next ? itemMoveOffer(manifest, [next], latestRedo, rec) : null;
 			const cell = item?.layers[0]?.cell ?? manifest?.rig.cell;
 			if (
 				!manifest ||
@@ -596,15 +628,15 @@
 				!next ||
 				!fresh?.specs.length ||
 				fresh.gens !== offer.gens ||
-				moveMinimumTier(manifest, next) !== tier ||
-				!itemMoveReviewMatches(manifest, approved, latestRedo) ||
+				moveMinimumTier(manifest, next, rec) !== tier ||
+				!itemMoveReviewMatches(manifest, approved, latestRedo, rec) ||
 				(approved.preferTierOneRepair !== next.preferTierOneRepair &&
 					stableStringify(
 						repairGridPlan(cell, approved.frames, approved.preferTierOneRepair, redraw)
 					) !==
 						stableStringify(repairGridPlan(cell, next.frames, next.preferTierOneRepair, redraw)))
 			) {
-				if (needsConnection) await openProject(projectId, { quiet: true });
+				await openProject(projectId, { quiet: true });
 				if (current()) reviewAgain(saved);
 				return;
 			}
@@ -1046,7 +1078,9 @@
 							{
 								scope: 'item-missing-move',
 								label: t('itemPane.drawForMoves'),
-								plan: missingOffer.specs.flatMap((spec) => movePlan({ manifest: m }, spec))
+								plan: missingOffer.specs.flatMap((spec) =>
+									movePlan(record ?? { manifest: m }, spec)
+								)
 							}
 						]
 					: []),
@@ -1056,13 +1090,17 @@
 								scope: 'item-repair',
 								label: t('itemPane.repairView', { direction: directionName(facing) }),
 								plan:
-									repairOffer?.specs[0] && m ? movePlan({ manifest: m }, repairOffer.specs[0]) : []
+									repairOffer?.specs[0] && m
+										? movePlan(record ?? { manifest: m }, repairOffer.specs[0])
+										: []
 							},
 							{
 								scope: 'item-redraw',
 								label: t('itemPane.redrawView', { direction: directionName(facing) }),
 								plan:
-									redrawOffer?.specs[0] && m ? movePlan({ manifest: m }, redrawOffer.specs[0]) : []
+									redrawOffer?.specs[0] && m
+										? movePlan(record ?? { manifest: m }, redrawOffer.specs[0])
+										: []
 							}
 						]
 					: [])
@@ -1218,7 +1256,7 @@
 								>
 									{displayNestedMessage(note)}
 								</p>{/each}
-							{#if fitsByMove.length && !copyOffer}
+							{#if !copyOffer && fitsByMove.some( ({ fits }) => Object.values(fits).some((offer) => offer?.specs.length) )}
 								<ItemFitPicker
 									value={choice}
 									rows={fitsByMove
@@ -1286,11 +1324,7 @@
 												checked={selected.includes(clip.id)}
 												onchange={(event) => toggleMove(clip.id, event.currentTarget.checked)}
 											/>
-											<span class="clip-text"
-												><span>{clip.name}</span><small>{detail}</small>{#if offer?.error}<small
-														>{displayMessage(offer.error)}</small
-													>{/if}</span
-											>
+											<span class="clip-text"><span>{clip.name}</span><small>{detail}</small></span>
 										</label>
 									{:else}
 										<div class="clip-row" data-missing={!clip.drawn || undefined}>
@@ -1301,11 +1335,13 @@
 													/>{:else}<TriangleAlert size={16} />{/if}</span
 											>
 											<span class="clip-text"
-												><span>{clip.name}</span>{#if detail}<small>{detail}</small>{/if}</span
+												><span>{clip.name}</span>{#if detail}<small>{detail}</small
+													>{/if}{#if offer?.error}<small>{displayMessage(offer.error)}</small
+													>{/if}</span
 											>
 										</div>
 									{/if}
-									{#if fits && !copyOffer}
+									{#if fits && !copyOffer && Object.values(fits).some((option) => option?.specs.length)}
 										<div class="clip-method">
 											<ItemFitPicker
 												value={method}
@@ -1352,13 +1388,13 @@
 								</p>
 							{/if}
 							{#if eligible.length && !copyOffer}
-								{#if missingOffer?.error}<p
+								{#if missingOffer?.error || (missingAccess.error && !missingTier)}<p
 										class="bu-notice"
 										data-size="compact"
 										data-tone="warning"
 										role="status"
 									>
-										{displayMessage(missingOffer.error)}
+										{missingOffer?.error ? displayMessage(missingOffer.error) : missingAccess.error}
 									</p>{/if}
 								{#each missingOffer?.unposed ?? [] as note, i (i)}
 									<p class="bu-notice" data-size="compact" data-tone="warning">
@@ -1378,7 +1414,7 @@
 									<button
 										class="bu-action btn"
 										data-variant="primary"
-										disabled={missingOffer?.gens == null || tierBlocked(missingTier)}
+										disabled={missingOffer?.gens == null || !!missingAccess.error}
 										aria-describedby={tierBlocked(missingTier)
 											? 'item-missing-tier'
 											: 'item-missing-help'}
@@ -1625,8 +1661,7 @@
 																		gens: number(Math.ceil(choice.offer.gens))
 																	}),
 														paid: true,
-														disabled:
-															repairBusy || choice.offer?.gens == null || tierBlocked(choice.tier),
+														disabled: repairBusy || choice.offer?.gens == null || !!choice.error,
 														describedby: tierBlocked(choice.tier)
 															? `item-${choice.id}-tier`
 															: mirrored
@@ -1641,13 +1676,13 @@
 									</div>
 									{#if !isDemo() && repairSpec}
 										{#each fixChoices as choice (choice.id)}
-											{#if choice.offer?.error}<p
+											{#if choice.offer?.error || (choice.error && !choice.tier)}<p
 													class="bu-notice"
 													data-size="compact"
 													data-tone="warning"
 													role="status"
 												>
-													{displayMessage(choice.offer.error)}
+													{choice.offer?.error ? displayMessage(choice.offer.error) : choice.error}
 												</p>{/if}
 											{#if choice.tier}<TierNotice
 													id={`item-${choice.id}-tier`}

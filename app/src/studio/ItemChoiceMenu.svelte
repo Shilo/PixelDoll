@@ -11,6 +11,7 @@
 	import { itemOfferAccess } from './itemOfferAccess.ts';
 	import { Circle, CircleCheck, Sparkles } from './icons.ts';
 	import {
+		activeStoredProject,
 		doc,
 		openItemGeneration,
 		pendingMoves,
@@ -23,7 +24,7 @@
 	import { openerLabel } from './openerLabel.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { setupRedoMoves } from '../lib/rig/setup.ts';
-	import { displayNestedMessage } from '../lib/i18n.ts';
+	import { displayMessage, displayNestedMessage } from '../lib/i18n.ts';
 
 	// A dimmed Wardrobe tile's own menu: its item has no frames for the move or State Preview shows, so a tap offers to
 	// draw it there (priced) or to wear it anyway, instead of quietly switching Preview back to Standing.
@@ -49,16 +50,18 @@
 	const shownIn = $derived(m && it && wearClip(m, it, clip));
 	const pending = $derived(!!it && pendingMoves(projectId, it.id).some((spec) => spec.id === clip));
 	const choice = $derived(currentItemDrawing());
+	const record = $derived(activeStoredProject(projectId));
 	const fits = $derived(
 		open && m && it && !pending
 			? clipFitOffers(m, it.id, clip, {
-					redo: setupRedoMoves(store.exportRecord),
-					images: store.project?.images
+					redo: setupRedoMoves(record),
+					images: store.project?.images,
+					record
 				})
 			: null
 	);
 	const offer = $derived(fits?.[choice]);
-	const access = $derived(itemOfferAccess(m, offer?.specs ?? []));
+	const access = $derived(itemOfferAccess(m, offer?.specs ?? [], record));
 
 	/** Opens the menu for an item, anchored to its tile. */
 	export function show(id: string, tile: HTMLElement, wrap?: (change: () => void) => void) {
@@ -78,7 +81,7 @@
 				!it ||
 				pending ||
 				!fits ||
-				!Object.values(fits).some((fit) => fit?.specs.length))
+				!Object.values(fits).some((fit) => fit?.specs.length || fit?.error))
 		)
 			close();
 	});
@@ -170,13 +173,13 @@
 							: t('common.wear')}{/if}</button
 				>
 			</div>
-			{#if access.error}<p
+			{#if offer?.error || access.error}<p
 					class="bu-notice item-choice-note"
 					data-size="compact"
 					data-tone="warning"
 					role="status"
 				>
-					{access.error}
+					{offer?.error ? displayMessage(offer.error) : access.error}
 				</p>{/if}
 		</div>
 	{/if}

@@ -1817,7 +1817,12 @@ export interface MoveSpec {
 	preferTierOneRepair?: true;
 	redrawItem?: true;
 	reuseItemFrames?: true;
-	itemReview?: { gens: number; artwork: string };
+	itemReview?: {
+		gens: number;
+		artwork: string;
+		/** Remaining item pose batches, including which ranges use the grid fallback. */
+		batches?: string[];
+	};
 	/** Durable consent for a long skeleton fit. The job ledger then resumes the exact seed. */
 	itemPoseApproval?: { input: string; batches: string[] };
 	/** Standing inputs reviewed for the paid equipment requests, by item. */
@@ -3006,13 +3011,7 @@ export function moveMinimumTier(
 					'The selected equipment is no longer available.',
 					'create.errors.selectedEquipmentLongerAvailable'
 				);
-			const dirs = moveDirections(manifest, spec.dirs).filter(
-				(dir) =>
-					spec.itemMethod === 'grid' ||
-					spec.replaceItemFrames ||
-					redraw ||
-					!hasCompleteCells(manifest, item, spec.id, dir)
-			);
+			const dirs = itemFitDirs(manifest, spec, item);
 			if (spec.itemMethod === 'grid')
 				return dirs.length
 					? Math.max(
@@ -3221,17 +3220,25 @@ export function reviewItemMove(
 		}
 	});
 	const itemFitStanding = record ? reviewItemFitStanding(record, spec) : spec.itemFitStanding;
-	const gens =
-		record && !spec.itemMethod
-			? itemMovePosePlan(m, spec, record).reduce(
-					(sum, call) => sum + itemPoseBatchGens(call, call.cell),
-					spec.measureItemJoints ? itemJointHashes(m, spec).length * EST : 0
-				)
-			: moveEstimate(m, spec).items;
+	const plan = record && !spec.itemMethod ? itemMovePosePlan(m, spec, record) : undefined;
+	const gens = plan
+		? plan.reduce(
+				(sum, call) => sum + itemPoseBatchGens(call, call.cell),
+				spec.measureItemJoints ? itemJointHashes(m, spec).length * EST : 0
+			)
+		: moveEstimate(m, spec).items;
 	return {
 		...spec,
 		...(itemFitStanding ? { itemFitStanding } : {}),
-		itemReview: { gens, artwork }
+		itemReview: {
+			gens,
+			artwork,
+			...(plan && {
+				batches: plan.map((call) =>
+					stableStringify([call.itemId, call.kind, call.cells, call.cell])
+				)
+			})
+		}
 	};
 }
 
@@ -3259,12 +3266,15 @@ export function itemMoveReviewMatches(
 	}
 	if (longItemPose(spec) && !spec.itemReview && !spec.reuseItemFrames) return false;
 	if (!spec.itemReview) return !spec.reviewedMoveItems;
+	const { artwork, batches, gens } = spec.itemReview;
 	const reviewed = reviewItemMove(m, spec, redo, record).itemReview!;
 	return (
-		reviewed.artwork === spec.itemReview.artwork &&
-		(spec.reviewedMoveItems
-			? reviewed.gens <= spec.itemReview.gens
-			: reviewed.gens === spec.itemReview.gens)
+		reviewed.artwork === artwork &&
+		(!batches ||
+			(spec.reviewedMoveItems
+				? !!reviewed.batches?.every((batch) => batches.includes(batch))
+				: stableStringify(reviewed.batches) === stableStringify(batches))) &&
+		(spec.reviewedMoveItems ? reviewed.gens <= gens : reviewed.gens === gens)
 	);
 }
 
@@ -3287,7 +3297,7 @@ function itemMovePosePlan(m: Manifest, spec: MoveSpec, record?: ItemFitRecord) {
 			record
 		)
 			.filter((call) => !call.kept)
-			.map((call) => ({ ...call, cell: item.layers[0]?.cell ?? m.rig.cell }));
+			.map((call) => ({ ...call, itemId: item.id, cell: item.layers[0]?.cell ?? m.rig.cell }));
 	});
 }
 

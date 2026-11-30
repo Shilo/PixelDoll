@@ -44,6 +44,8 @@
 	import type { StoredProject } from '../lib/store/project.ts';
 	import type { DirectionName } from '../lib/store/manifest.ts';
 	import { queue } from '../lib/pixellab/queue.ts';
+	import { clipKeypoints } from '../lib/items/items.ts';
+	import { setupRedoMoves } from '../lib/rig/setup.ts';
 	import { DEFAULT_MOVE, DIRECTIONS } from '../lib/rig/rig.ts';
 	import { cellImg } from '../lib/compose/compose.ts';
 	import { flipH } from '../lib/rig/mirror.ts';
@@ -74,7 +76,7 @@
 		b64,
 		bodyMoveIssue,
 		partialMoveFrameIssue,
-		longItemPose,
+		reviewItemFitStanding,
 		reviewItemMove,
 		resolveMoveMotionSource,
 		reservedMove,
@@ -105,6 +107,7 @@
 	} from './movePricing.ts';
 	import { MOVE_TEMPLATES } from '../lib/pixellab/routes.ts';
 	import {
+		activeStoredProject,
 		ui,
 		doc,
 		store,
@@ -922,21 +925,32 @@
 	const itemFit = $derived.by(() => {
 		if (!m || !id || !targetDirs.length || !formEstimate || !worn.length) return;
 		try {
-			return itemFitEstimate(
-				m,
-				{ id, frames: formEstimate.frames },
-				targetDirs,
-				worn,
-				currentItemDrawing()
-			);
+			return {
+				estimate: itemFitEstimate(
+					m,
+					{ id, frames: formEstimate.frames },
+					targetDirs,
+					worn,
+					currentItemDrawing(),
+					activeStoredProject()
+				)
+			};
 		} catch (error) {
-			console.warn('Could not estimate equipment fitting.', error);
+			return { error: displayError(error) };
 		}
 	});
 	const dirs = $derived(targetDirs.length);
-	const specAccess = (spec: MoveSpec | undefined, manifest = m) => {
+	const specAccess = (
+		spec: MoveSpec | undefined,
+		record: StoredProject | null | undefined = activeStoredProject()
+	) => {
+		const manifest = record?.manifest ?? (record === null ? undefined : m);
 		try {
-			return { tier: manifest && spec ? moveMinimumTier(manifest, spec) : 0, error: '' };
+			if (record && spec?.itemsOnly) reviewItemFitStanding(record, spec);
+			return {
+				tier: manifest && spec ? moveMinimumTier(manifest, spec, record ?? undefined) : 0,
+				error: ''
+			};
 		} catch (error) {
 			return { tier: 0, error: displayError(error) };
 		}
@@ -1018,6 +1032,20 @@
 					(errorKey(moving.error) === 'itemRoute.errors.itemMoveSaveConflict' ||
 						errorKey(moving.error) === 'itemRoute.errors.itemMoveSaveConflictAlso'))
 	);
+	const repriceItemRetry = (spec: MoveSpec) =>
+		spec.itemsOnly && (!spec.itemMethod || spec.itemMethod === 'grid');
+	const reviewItemRetry = (record: StoredProject, spec: MoveSpec) => {
+		const { manifest } = record;
+		const measured =
+			spec.measureItemJoints &&
+			spec.dirs?.every((dir) => clipKeypoints(manifest.rig, spec.id, dir));
+		return reviewItemMove(
+			manifest,
+			measured ? { ...spec, measureItemJoints: undefined } : spec,
+			setupRedoMoves(record),
+			record
+		);
+	};
 	const retryQuote = $derived.by((): { spec?: MoveSpec; error?: string } => {
 		if (!moving.spec) return {};
 		const spec = {
@@ -1029,35 +1057,47 @@
 			moveReplay: undefined,
 			itemPoseApproval: undefined
 		};
-		if (!longItemPose(spec)) return { spec };
+		if (!repriceItemRetry(spec)) return { spec };
+		// A replacement with a new seed cannot reuse the previous replacement's saved batches.
+		if (spec.replaceItemFrames) spec.seed = 0;
 		if (
 			recFor !== moving.projectId ||
 			recAttempt.failure !== moving.error ||
-			recAttempt.seed !== spec.seed
+			recAttempt.seed !== moving.spec.seed
 		)
 			return {};
 		if (!rec) return { error: recError };
 		try {
-			return { spec: reviewItemMove(rec.manifest, spec) };
+			return { spec: reviewItemRetry(rec, spec) };
 		} catch (error) {
 			return { error: displayError(error) };
 		}
 	});
 	const retrySpec = $derived(retryQuote.spec);
 	const retryAccess = $derived(
-		retryQuote.error ? { tier: 0, error: retryQuote.error } : specAccess(retrySpec, rec?.manifest)
+		retryQuote.error
+			? { tier: 0, error: retryQuote.error }
+			: specAccess(retrySpec, rec?.id === moving.projectId ? rec : null)
 	);
 	const retryPlan = $derived(
 		moving.error && retrySpec && !retryAccess.error
-			? movePlan(rec, { ...retrySpec, seed: undefined })
+			? movePlan(
+					rec?.id === moving.projectId ? rec : null,
+					repriceItemRetry(retrySpec) ? retrySpec : { ...retrySpec, seed: undefined }
+				)
 			: []
 	);
 	const retryTier = $derived(retryAccess.tier);
-	const recoveryAccess = $derived(specAccess(moving.spec ?? undefined));
+	const recoveryAccess = $derived(
+		specAccess(
+			moving.spec ?? undefined,
+			rec?.id === moving.projectId ? rec : (activeStoredProject(moving.projectId) ?? null)
+		)
+	);
 	const recoveryTier = $derived(recoveryAccess.tier);
 	const retryGens = $derived(
 		Math.ceil(
-			retrySpec && longItemPose(retrySpec)
+			retrySpec && repriceItemRetry(retrySpec)
 				? (retrySpec.itemReview?.gens ?? 0)
 				: retryPlan.reduce((sum, call) => sum + (call.generations ?? 0), 0)
 		)
@@ -1262,29 +1302,48 @@
 		if (
 			!prior ||
 			!retrySpec ||
-			(longItemPose(retrySpec) && !retryGens) ||
+			(repriceItemRetry(retrySpec) && !retryGens) ||
 			paidRunning ||
 			retryAccess.error ||
 			tierBlocked(retryTier)
 		)
 			return;
 		const projectId = moving.projectId;
-		const spec = {
-			...$state.snapshot(retrySpec),
-			attempt: undefined,
-			seed: 1 + Math.floor(Math.random() * 1_000_000)
+		const approved = $state.snapshot(retrySpec);
+		const tier = retryTier;
+		const stillStopped = () =>
+			moving.spec === prior && moving.projectId === projectId && !!moving.error && !moving.done;
+		const changed = () => toast(message('moveSheet.checkpoint.changed'), { tone: 'warning' });
+		const proceed = async () => {
+			if (!stillStopped()) return changed();
+			const spec = {
+				...approved,
+				attempt: undefined,
+				seed: 1 + Math.floor(Math.random() * 1_000_000)
+			};
+			if (repriceItemRetry(approved)) {
+				const latest = await db.get<StoredProject>('projects', projectId);
+				if (!stillStopped() || !latest) return changed();
+				const current = reviewItemRetry(latest, spec);
+				const access = specAccess(current, latest);
+				if (
+					stableStringify(current.itemFitStanding) !== stableStringify(approved.itemFitStanding) ||
+					stableStringify(current.itemReview) !== stableStringify(approved.itemReview) ||
+					access.tier !== tier ||
+					access.error
+				) {
+					rec = latest;
+					if (doc.id === projectId) ui.sheet = 'move';
+					return changed();
+				}
+			}
+			ui.sheet = 'move';
+			await startMove(projectId, spec);
 		};
 		withKey(
-			() => {
-				if (moving.spec !== prior || moving.projectId !== projectId || !moving.error) {
-					toast(message('genCard.estimateFailed'), { tone: 'warning' });
-					return;
-				}
-				void startMove(projectId, spec);
-				ui.sheet = 'move';
-			},
-			retryTier,
-			retryGens ? generationPurchase(jobName(spec), retryGens) : undefined
+			() => void proceed().catch(showChangedRecovery),
+			tier,
+			retryGens ? generationPurchase(jobName(approved), retryGens) : undefined
 		);
 	}
 	// Make room from the room warning: free; the form keeps every choice and its warnings are checked again.
@@ -1922,7 +1981,7 @@
 							class={['bu-action btn', { primary: !freeWayOn }]}
 							data-variant={freeWayOn ? 'outline' : 'primary'}
 							disabled={!retrySpec ||
-								(longItemPose(retrySpec) && !retryGens) ||
+								(repriceItemRetry(retrySpec) && !retryGens) ||
 								!!retryAccess.error ||
 								tierBlocked(retryTier) ||
 								paidRunning}
@@ -2006,13 +2065,13 @@
 				></button
 			></span
 		>
-		{#if itemFit?.gens}<p class="muted small">
+		{#if itemFit?.estimate?.gens}<p class="muted small">
 				{t('itemGeneration.wornEstimate', {
-					count: itemFit.count,
-					n: formatNumber(itemFit.count),
-					gens: formatNumber(itemFit.gens)
+					count: itemFit.estimate.count,
+					n: formatNumber(itemFit.estimate.count),
+					gens: formatNumber(itemFit.estimate.gens)
 				})}
-			</p>{/if}
+			</p>{:else if itemFit?.error}<p class="muted small">{itemFit.error}</p>{/if}
 	{/if}
 {/snippet}
 
@@ -2302,7 +2361,10 @@
 								{
 									scope: 'move-progress',
 									label: t('moveSheet.progressLabel'),
-									plan: moving.spec && !recoveryAccess.error ? movePlan(rec, moving.spec) : [],
+									plan:
+										moving.spec && !recoveryAccess.error && rec?.id === moving.projectId
+											? movePlan(rec, moving.spec)
+											: [],
 									activityScope: moving.spec?.activityScope
 								},
 								...(moving.error && !moving.done

@@ -867,6 +867,11 @@ class Store {
 	resultsUnread = $state.raw<Record<string, true>>({});
 }
 export const store = new Store();
+
+export function activeStoredProject(projectId = doc.id) {
+	const record = store.exportRecord;
+	return doc.id === projectId && record?.id === projectId ? record : undefined;
+}
 /** Entries in Recently deleted, newest first: one per deletion, each restorable after a reload. */
 class DeletedList {
 	entries = $state.raw<RecentlyDeleted[]>([]);
@@ -6057,6 +6062,11 @@ export function queueQuickFit(
 			});
 			return;
 		}
+		const {
+			rec,
+			project: { manifest, images }
+		} = await loadProject(projectId);
+		if (doc.id !== projectId || !store.project) return;
 		if (
 			pendingMoves(projectId).some(
 				(spec) => spec.id === clip && spec.items.some((id) => ids.includes(id))
@@ -6065,21 +6075,23 @@ export function queueQuickFit(
 			toast(message('moveSheet.alreadyQueued', { move }), { tone: 'warning', report: false });
 			return;
 		}
-		const { manifest, images } = store.project;
 		const fresh = quickFitOffer(manifest, ids, clip, currentItemDrawing(), {
-			redo: setupRedoMoves(store.exportRecord),
-			images
+			redo: setupRedoMoves(rec),
+			images,
+			record: rec
 		});
-		const access = itemOfferAccess(manifest, fresh?.specs ?? []);
+		const access = itemOfferAccess(manifest, fresh?.specs ?? [], rec);
 		if (
 			!fresh ||
 			fingerprint(fresh.specs) !== approved ||
 			access.minimumTier !== minimumTier ||
 			access.error
 		) {
+			await openProject(projectId, { quiet: true });
+			if (doc.id !== projectId) return;
 			ui.returnTo = null;
 			openItemGeneration(clip, ids);
-			toast(message('stateGeneration.changed'), { tone: 'warning', report: false });
+			toast(fresh?.error || message('stateGeneration.changed'), { tone: 'warning', report: false });
 			return;
 		}
 		ui.sheet = 'move';
@@ -6234,9 +6246,16 @@ export async function startMove(projectId: string, spec: MoveSpec, announce = tr
 				if (current() && moving.spec) moving.spec.appearance = spec.appearance;
 			}
 		}
-		if (spec.itemReview || spec.reviewedMoveItems) {
+		if (
+			spec.itemReview ||
+			spec.reviewedMoveItems ||
+			spec.itemPoseApproval ||
+			spec.itemFitStanding
+		) {
 			const { rec } = await loadProject(projectId);
-			if (!(await createFlow()).itemMoveReviewMatches(rec.manifest, spec)) {
+			if (
+				!(await createFlow()).itemMoveReviewMatches(rec.manifest, spec, setupRedoMoves(rec), rec)
+			) {
 				throw new LocalizedError(
 					'This character, item or price changed. Reopen the item and review its current estimate before generating. No paid request was made.',
 					'create.errors.characterItemPriceChanged'

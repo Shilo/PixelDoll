@@ -41,6 +41,7 @@
 	import { createFavoriteSearch } from './searchVisibility.svelte.ts';
 	import {
 		ui,
+		activeStoredProject,
 		doc,
 		store,
 		view,
@@ -73,7 +74,7 @@
 	} from './state.svelte.ts';
 	import { displayMove } from './displayMove.ts';
 	import { extendable } from './movePricing.ts';
-	import { clipFitOffers } from './itemFitLabels.ts';
+	import { hasOtherWays } from './itemFitLabels.ts';
 	import { queue } from '../lib/pixellab/queue.ts';
 	import { app } from '../lib/app.svelte.ts';
 	import { generationStatus } from './generationStatus.ts';
@@ -181,9 +182,10 @@
 	) {
 		if (
 			m &&
-			Object.values(clipFitOffers(m, it.id, ui.anim, { images: store.project?.images })).some(
-				(offer) => offer?.specs.length
-			)
+			hasOtherWays(m, [it.id], ui.anim, {
+				images: store.project?.images,
+				record: activeStoredProject()
+			})
 		)
 			choice?.show(it.id, tile, around);
 		else around(() => wear(it.id));

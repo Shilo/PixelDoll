@@ -11,6 +11,7 @@ import {
 	canPoseItem,
 	ITEM_SHEET_CHANGED,
 	itemDrawingFor,
+	itemFitStandingReview,
 	itemPoseGens,
 	itemSheetLayout,
 	planAnchoredMove,
@@ -252,6 +253,7 @@ export function moveEstimate(
 		| 'items'
 		| 'dirs'
 		| 'itemMethod'
+		| 'fitItem'
 		| 'itemSheet'
 		| 'replace'
 		| 'itemsOnly'
@@ -289,13 +291,19 @@ export function moveEstimate(
 							'create.errors.selectedEquipmentLongerAvailable'
 						);
 					const cell = item.layers[0]?.cell ?? m.rig.cell;
+					const targets =
+						s.fitItem && !s.replaceItemFrames
+							? moveDirections(m, s.dirs).filter((dir) => !hasCompleteCells(m, item, s.id, dir))
+									.length
+							: dirs;
+					if (!targets) return sum;
 					return (
 						sum +
 						repairGridPlan(cell, n, s.preferTierOneRepair, s.redrawItem).reduce(
 							(total, batch) => total + batch.gens,
 							0
 						) *
-							dirs
+							targets
 					);
 				}, 0)
 			: s.items.reduce((sum, id) => {
@@ -342,7 +350,8 @@ export function itemFitEstimate(
 	move: { id: string; frames: number },
 	dirs: readonly DirectionName[],
 	worn: readonly string[],
-	choice: ItemDrawing
+	choice: ItemDrawing,
+	record?: Parameters<typeof itemFitStandingReview>[0]
 ): { gens: number; count: number } | undefined {
 	const items = worn.flatMap((id) => {
 		const item = extendable(m, id);
@@ -371,6 +380,7 @@ export function itemFitEstimate(
 				(choice === 'skeleton' || (!anchored && !held)) &&
 				hasAll(m.rig.rest?.[dir]?.keypoints) &&
 				canPoseItem(m, item, [dir]);
+			if (record && (pose || held)) itemFitStandingReview(record, item, [dir]);
 			if (pose) return sum + itemPoseGens(rig, item, move.id, move.frames, [dir], m);
 			if (held)
 				return (

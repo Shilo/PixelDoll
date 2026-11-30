@@ -46,6 +46,7 @@ import {
 	type MoveSpec
 } from '../../src/studio/create.ts';
 import { moveEstimate } from '../../src/studio/movePricing.ts';
+import { clipItemOffer } from '../../src/studio/itemGeneration.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
 
 const ledger = vi.hoisted(() => ({
@@ -2196,4 +2197,33 @@ test('a long fit keeps the old receipt identity on unchanged Standing and binds 
 		expect(batch.observed).toEqual(historical[index].observed);
 	}
 	expect(rig.rest).toEqual(rest);
+});
+
+test('a clip fit and API plan quote the same remaining batches for corrected Standing', async () => {
+	const f = await longMoveFixture();
+	const revision = correctFitStanding(f.ctx.rec);
+	ledger.project = structuredClone(f.ctx.rec);
+	let requests = 0;
+	ledger.output = async (req) =>
+		++requests === 1
+			? Array((req.body as { keypoints: unknown[] }).keypoints.length).fill(f.missing)
+			: 'lost';
+	await expect(poseItemClip(f.ctx, f.item, 'walking')).rejects.toThrow();
+
+	const record = structuredClone(ledger.project!);
+	const quote = (rec: StoredProject) =>
+		clipItemOffer(rec.manifest, f.item.id, 'walking', 'skeleton', { record: rec });
+	const offer = quote(record)!;
+	const [approved] = offer.specs;
+	expect(offer.gens).toBe(3);
+	expect(approved.itemFitStanding?.[f.item.id].facings.south?.revisionId).toBe(revision.id);
+	expect(movePlan(record, approved).filter((call) => call.method === 'POST')).toMatchObject([
+		{ path: '/animate-with-skeleton-v3', label: expect.stringContaining('10–18'), generations: 3 }
+	]);
+	expect(itemMoveReviewMatches(record.manifest, approved, [], record)).toBe(true);
+
+	record.standingRevisions = { south: { ...revision, id: 'new-standing-head' } };
+	expect(quote(record)?.gens).toBe(6);
+	expect(itemMoveReviewMatches(record.manifest, approved, [], record)).toBe(false);
+	expect(ledger.requests).toHaveLength(2);
 });
