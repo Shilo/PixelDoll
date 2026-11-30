@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agreed standing joint editor concept</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --background: light-dark(#faf7f0, #111317);
+  --card: light-dark(#fffdf7, #202329);
+  --foreground: light-dark(#25282d, #f2eee6);
+  --muted-foreground: light-dark(#5e625f, #b8b5ad);
+  --border: color-mix(in srgb, var(--muted-foreground) 30%, var(--card));
+  --font-sans: system-ui, sans-serif;
+}
+body { margin: 12px auto; padding: 0 8px; max-width: 900px; background: var(--background); }
+@media (max-height: 430px) and (min-width: 571px) {
+  body { margin-block: 4px; }
+}
+</style>
+</head>
+<body>
+<style>
+ #pd-agreed { --surface:light-dark(#faf7f0,#202329); --ink:light-dark(#25282d,#f2eee6); --low:light-dark(#5e625f,#b8b5ad); --edge:color-mix(in srgb,var(--low) 30%,var(--surface)); --stage:light-dark(#eeeae2,#16191e); --gold:light-dark(#76562f,#d4ae74); --max-art:256; color:var(--ink); font:14px/1.45 var(--font-sans,sans-serif); min-width:0; }
+ #pd-agreed :is(h2,h3,p,figure) {margin:0}
+ #pd-agreed .joint-dialog {background:var(--surface);border:1px solid var(--edge);border-radius:16px;overflow:hidden}
+ #pd-agreed .joint-head {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 16px;border-bottom:1px solid var(--edge)}
+ #pd-agreed h2 {font-size:1rem;font-weight:650}
+ #pd-agreed h3 {font-size:.875rem;font-weight:600}
+ #pd-agreed .body {display:grid;grid-template-columns:minmax(0,1.5fr) minmax(262px,1fr);gap:16px;padding:14px}
+ #pd-agreed .work-area {display:grid;grid-template-rows:auto 1fr;gap:8px}
+ #pd-agreed .stage-head {display:flex;justify-content:space-between;align-items:center;gap:8px}
+ #pd-agreed .stage {position:relative;isolation:isolate;display:grid;place-items:center;min-width:0;min-height:220px;background:var(--stage);border:1px solid var(--edge);border-radius:8px}
+ #pd-agreed .art {position:relative;width:min(100%,256px);aspect-ratio:1}
+ #pd-agreed .art {--grid:color-mix(in srgb,var(--ink) 8%,transparent);background-image:linear-gradient(to right,var(--grid) 1px,transparent 1px),linear-gradient(to bottom,var(--grid) 1px,transparent 1px);background-size:12.5% 12.5%}
+ #pd-agreed .stage.placing .art {background-size:calc(100% / 64) calc(100% / 64)}
+ #pd-agreed .art img,#pd-agreed .art svg {position:absolute;inset:0;width:100%;height:100%}
+ #pd-agreed .art img {image-rendering:pixelated}
+ #pd-agreed .art svg {overflow:visible;touch-action:pan-y}
+ #pd-agreed .stage.placing {touch-action:none}
+ #pd-agreed .stage.placing svg {touch-action:none;cursor:crosshair}
+ #pd-agreed .bone {stroke:var(--ink);stroke-opacity:.55;stroke-width:1;vector-effect:non-scaling-stroke}
+ #pd-agreed .bone.active {stroke:var(--gold);stroke-opacity:1;stroke-width:2}
+ #pd-agreed .joint-point {fill:var(--ink);stroke:var(--stage);stroke-width:1;vector-effect:non-scaling-stroke}
+ #pd-agreed .joint-point.active {fill:none;stroke:var(--gold);stroke-width:2.4}
+ #pd-agreed .inspector {display:grid;align-content:start;gap:12px;min-width:0;padding-top:2px}
+ #pd-agreed .field {display:grid;gap:4px;min-width:0;font-weight:550}
+ #pd-agreed select,#pd-agreed button {font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--edge);border-radius:8px;min-height:44px;padding:0 10px}
+ #pd-agreed .stage-head select {width:min(100%,174px)}
+ #pd-agreed button {cursor:pointer}
+ #pd-agreed button:disabled {opacity:.47;cursor:default}
+ #pd-agreed button:focus-visible,#pd-agreed select:focus-visible {outline:2px solid var(--gold);outline-offset:2px}
+ #pd-agreed .quiet {border-color:transparent;background:transparent}
+ #pd-agreed .primary {border-color:var(--gold);background:var(--gold);color:light-dark(#fff,var(--stage));font-weight:650;white-space:nowrap}
+ #pd-agreed .nudge {display:grid;grid-template-columns:minmax(66px,1.48fr) repeat(4,minmax(44px,1fr));gap:4px}
+ #pd-agreed .nudge button {padding:0;display:grid;place-items:center}
+ #pd-agreed .nudge [data-action="place"] {font-size:.875em;line-height:1.15;padding:0 4px}
+ #pd-agreed .nudge svg {width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+ #pd-agreed .low {color:var(--low);font-size:.875em}
+ #pd-agreed .readout {font-variant-numeric:tabular-nums;color:var(--low)}
+ #pd-agreed .inspector-actions {display:flex;justify-content:space-between;gap:4px;align-items:center;min-height:44px}
+ #pd-agreed .inspector-actions button {text-align:end;padding-inline:2px}
+ #pd-agreed .revert-facing {justify-self:start}
+ #pd-agreed .joint-footer {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-top:1px solid var(--edge)}
+ #pd-agreed .art .hit {fill:transparent;pointer-events:all;touch-action:none;cursor:grab}
+ #pd-agreed .art .joint-point,#pd-agreed .art .bone,#pd-agreed .art .saved-point {pointer-events:none}
+ #pd-agreed .saved-point {fill:none;stroke:var(--ink);stroke-width:1;stroke-dasharray:2 2;vector-effect:non-scaling-stroke}
+ #pd-agreed .landing-pixel {pointer-events:none;fill:none;stroke:var(--gold);stroke-width:1;vector-effect:non-scaling-stroke}
+ #pd-agreed button[data-action="place"][aria-pressed="true"] {outline:2px solid var(--gold);outline-offset:-2px}
+ #pd-agreed .joint-footer {position:sticky;bottom:0;background:var(--surface)}
+ #pd-agreed [hidden] {display:none!important}
+ @media (max-width:570px) {
+  #pd-agreed {--max-art:192}
+  #pd-agreed .body {grid-template-columns:minmax(0,1fr);gap:8px;padding:8px 12px}
+  #pd-agreed .work-area {gap:6px}
+  #pd-agreed .stage {min-height:164px}
+  #pd-agreed .art {width:min(100%,192px)}
+  #pd-agreed .inspector {gap:5px;padding:0}
+  #pd-agreed .joint-footer,#pd-agreed .joint-head {padding:8px 12px}
+  #pd-agreed .joint-dialog {display:flex;flex-direction:column;max-height:548px}
+  #pd-agreed .body {overflow:auto;min-height:0}
+  #pd-agreed .joint-head,#pd-agreed .joint-footer {flex:none}
+ }
+ #pd-agreed.short {--max-art:192}
+ #pd-agreed.short .joint-dialog {display:flex;flex-direction:column;max-height:374px}
+ #pd-agreed.short .body {min-height:0;overflow:hidden;align-items:stretch;padding-block:6px}
+ #pd-agreed.short :is(.joint-head,.joint-footer) {flex:none;padding-block:6px}
+ #pd-agreed.short .inspector {overflow:auto;min-height:0}
+ #pd-agreed.short .stage {min-height:0}
+ #pd-agreed.short .work-area {min-height:0}
+ #pd-agreed.short .art {width:min(100%,192px)}
+ @media (forced-colors:active) {
+  #pd-agreed .joint-point.active,#pd-agreed .landing-pixel {stroke:Highlight}
+  #pd-agreed .saved-point {stroke:CanvasText}
+ }
+</style>
+<div id="pd-agreed">
+ <div class="joint-dialog" aria-label="Joint editor redesign prototype">
+  <header class="joint-head"><span class="low">Adventurer</span><h2>Edit standing joints</h2><span></span></header>
+  <div class="body">
+   <div class="work-area">
+    <label class="stage-head" for="pd-facing"><span>Facing</span><select id="pd-facing"><option value="south">South</option><option value="east">East</option><option value="west">West · mirrors East</option></select></label>
+    <figure class="stage">
+     <div class="art"><img src="../../../app/dev-fixtures/s4rig/walk_south_0.png" alt="Illustrative pixel character"><svg viewBox="0 0 64 64" aria-hidden="true"></svg></div>
+     <img data-east src="../../../app/dev-fixtures/s4rig/walk_east_0.png" alt="" hidden>
+    </figure>
+   </div>
+   <div class="inspector">
+    <label class="field">Selected joint<select id="pd-joint"></select></label>
+    <p class="low" id="pd-hint">Drag the joint, place it, or nudge it 1 px.</p>
+    <div class="nudge" role="group" aria-label="Position selected joint">
+     <button type="button" data-action="place" aria-pressed="false">Place joint</button>
+     <button type="button" data-x="-1" data-y="0" aria-label="Move left"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10H4m0 0 5-5m-5 5 5 5"/></svg></button>
+     <button type="button" data-x="0" data-y="-1" aria-label="Move up"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4m0 0-5 5m5-5 5 5"/></svg></button>
+     <button type="button" data-x="0" data-y="1" aria-label="Move down"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12m0 0-5-5m5 5 5-5"/></svg></button>
+     <button type="button" data-x="1" data-y="0" aria-label="Move right"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m0 0-5-5m5 5-5 5"/></svg></button>
+    </div>
+    <div class="inspector-actions">
+     <p class="readout" role="status"></p>
+     <button type="button" class="quiet" data-action="reset">Revert joint</button>
+    </div>
+    <button type="button" class="quiet revert-facing" data-action="reset-facing">Revert facing</button>
+    <button type="button" data-action="source" hidden>Edit East</button>
+   </div>
+  </div>
+  <footer class="joint-footer">
+   <div><p data-summary role="status"></p><p class="low">Free · Future moves and item fitting</p></div>
+   <button type="button" class="primary" data-action="save">Save joints</button>
+  </footer>
+ </div>
+</div>
+<script>
+ (() => {
+ const root=document.getElementById('pd-agreed');
+ const shortLayout=matchMedia('(max-height:430px) and (min-width:571px)');
+ function adapt(){root.classList.toggle('short',shortLayout.matches);}
+ shortLayout.addEventListener('change',adapt);adapt();
+ const facing=root.querySelector('#pd-facing'), picker=root.querySelector('#pd-joint');
+ const svg=root.querySelector('.art svg'), img=root.querySelector('.art img'), hint=root.querySelector('#pd-hint');
+ const stage=root.querySelector('.stage'), artBox=root.querySelector('.art');
+ const art={south:img.src,east:root.querySelector('[data-east]').src};
+ const labels=['Nose','Neck','Right eye','Left eye','Right ear','Left ear','Right shoulder','Left shoulder','Right elbow','Left elbow','Right wrist','Left wrist','Right hip','Left hip','Right knee','Left knee','Right ankle','Left ankle'];
+ const south=[[32,24],[32,29],[30,22],[34,22],[28,23],[36,23],[26,30],[38,30],[24,36],[40,36],[19.5,43],[41,43],[29,42],[35,42],[29,49],[35,49],[29,55],[35,55]];
+ const east=[[35,24],[33,29],[34,22],[35,22],[31,23],[32,23],[31,30],[35,30],[29,36],[36,36],[29,42],[37,42],[31,42],[35,42],[31,49],[35,49],[31,55],[35,55]];
+ const saved={south,east}, drafts={south:south.map(p=>[...p]),east:east.map(p=>[...p])};
+ drafts.south[10]=[24.5,43];
+ let selected=10, placing=false, gesture;
+ picker.replaceChildren(...labels.map((label,index)=>new Option(label,index)));
+ const edges=[[0,1],[1,6],[1,7],[6,8],[7,9],[8,10],[9,11],[1,12],[1,13],[12,13],[12,14],[13,15],[14,16],[15,17]];
+ const action=name=>root.querySelector('[data-action="'+name+'"]');
+ const mirror=()=>facing.value==='west', source=()=>mirror()?'east':facing.value;
+ const nameFor=key=>key==='south'?'South':'East';
+ const changed=(key,index)=>drafts[key][index].some((value,axis)=>value!==saved[key][index][axis]);
+ const dirty=key=>drafts[key].some((_,index)=>changed(key,index));
+ const clamp=v=>Math.max(0,Math.min(64,v));
+ function el(tag,attributes){
+   const item=document.createElementNS('http://www.w3.org/2000/svg',tag);
+   for(const [key,value] of Object.entries(attributes))item.setAttribute(key,value);
+   return item;
+ }
+ function finish(cancel){
+  if(!gesture)return;
+  if(cancel&&gesture.kind==='drag')drafts[gesture.side][gesture.index]=gesture.original;
+  const id=gesture.id; gesture=null;
+  if(svg.hasPointerCapture(id))svg.releasePointerCapture(id);
+ }
+ function draw(){
+  const side=source(), mirrored=mirror(), pointInView=([x,y])=>[mirrored?64-x:x,y];
+  if(img.src!==art[side])img.src=art[side];
+  img.style.transform=mirrored?'scaleX(-1)':'';
+  stage.classList.toggle('placing',placing);
+  const points=drafts[side].map(pointInView);
+  const landing=gesture?.kind==='place' ? gesture.at : undefined;
+  if(landing)points[selected]=landing;
+  const nodes=edges.map(([i,j])=>el('line',{x1:points[i][0],y1:points[i][1],x2:points[j][0],y2:points[j][1],class:'bone'+([i,j].includes(selected)?' active':'')}));
+  if(changed(side,selected)){
+   const [x,y]=pointInView(saved[side][selected]);
+   nodes.push(el('circle',{cx:x,cy:y,r:2.1,class:'saved-point'}));
+  }
+  const [x,y]=points[selected];
+  if(landing)nodes.push(el('rect',{x:Math.min(63,Math.floor(x)),y:Math.min(63,Math.floor(y)),width:1,height:1,class:'landing-pixel'}));
+  points.forEach(([a,b],i)=>{if(i!==selected)nodes.push(el('circle',{cx:a,cy:b,r:.65,class:'joint-point'}))});
+  nodes.push(el('circle',{cx:x,cy:y,r:2.1,class:'joint-point active'}));
+  if(!mirrored&&!placing){
+   const radius=22*64/(svg.getBoundingClientRect().width||256);
+   points.forEach(([a,b],i)=>nodes.push(el('circle',{cx:a,cy:b,r:radius,class:'hit','data-index':i})));
+  }
+  svg.replaceChildren(...nodes);
+  picker.value=selected;
+  const readout=root.querySelector('.readout');
+  readout.setAttribute('aria-live',gesture?'off':'polite');
+  readout.textContent='X '+Number(x.toFixed(1))+' · Y '+Number(y.toFixed(1))+' px';
+  hint.textContent=mirrored?'West follows East.':placing?'Tap or slide to place the '+labels[selected].toLowerCase()+'.':'Drag a joint or nudge it 1 px.';
+  root.querySelectorAll('[data-x]').forEach(button=>button.disabled=mirrored||placing||!!gesture);
+  action('reset').hidden=mirrored||!changed(side,selected);
+  action('reset').disabled=placing||!changed(side,selected);
+  action('reset').textContent='Revert '+labels[selected].toLowerCase();
+  action('reset-facing').hidden=mirrored||!dirty(side);
+  action('reset-facing').disabled=placing;
+  action('reset-facing').textContent='Revert '+nameFor(side)+' to saved';
+  action('place').hidden=mirrored;
+  action('place').textContent=placing?'Cancel placing':'Place joint';
+  action('place').setAttribute('aria-pressed',placing);
+  action('source').hidden=!mirrored;
+  for(const option of facing.options){
+   const key=option.value==='west'?'east':option.value;
+   option.textContent=option.value==='west'?'West · mirrors East':nameFor(key)+(dirty(key)?' · edited':'');
+  }
+  const names=['south','east'].filter(dirty).map(nameFor);
+  root.querySelector('[data-summary]').textContent=names.length?names.join(' and ')+' edited':'All joints saved';
+  action('save').disabled=!names.length||placing||!!gesture;
+ }
+ facing.addEventListener('change',()=>{finish(true);placing=false;draw()});
+ picker.addEventListener('change',()=>{finish(true);placing=false;selected=Number(picker.value);draw()});
+ root.querySelectorAll('[data-x]').forEach(button=>button.addEventListener('click',()=>{
+  const p=drafts[source()][selected];
+  drafts[source()][selected]=[clamp(p[0]+Number(button.dataset.x)),clamp(p[1]+Number(button.dataset.y))];draw();
+ }));
+ action('place').addEventListener('click',()=>{finish(true);placing=!placing;draw()});
+ action('reset').addEventListener('click',()=>{drafts[source()][selected]=[...saved[source()][selected]];draw()});
+ action('reset-facing').addEventListener('click',()=>{drafts[source()]=saved[source()].map(p=>[...p]);draw()});
+ action('source').addEventListener('click',()=>{facing.value='east';facing.focus();draw()});
+ action('save').addEventListener('click',()=>{for(const key of ['south','east'])saved[key]=drafts[key].map(p=>[...p]);draw()});
+ root.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&(placing||gesture)){
+   event.preventDefault();event.stopPropagation();finish(true);placing=false;draw();action('place').focus();
+  }
+ });
+ function coords(event){
+  const box=svg.getBoundingClientRect();
+  return [(event.clientX-box.left)*64/box.width,(event.clientY-box.top)*64/box.height];
+ }
+ svg.addEventListener('pointerdown',event=>{
+  if(mirror()||gesture||event.button!==0)return;
+  const start=coords(event), side=source();
+  if(placing){
+   gesture={id:event.pointerId,kind:'place',start,side,at:start.map(clamp)};
+   svg.setPointerCapture(event.pointerId);draw();return;
+  }
+  if(!event.target.hasAttribute('data-index'))return;
+  const radius=22*64/(svg.getBoundingClientRect().width||256);
+  const points=drafts[side];
+  const distance=([a,b])=>Math.hypot(a-start[0],b-start[1]);
+  if(distance(points[selected])>radius){
+   selected=points.map((point,index)=>({index,distance:distance(point)})).sort((a,b)=>a.distance-b.distance)[0].index;
+  }
+  gesture={id:event.pointerId,kind:'drag',start,side,index:selected,original:[...points[selected]],moved:false};
+  svg.setPointerCapture(event.pointerId);draw();
+ });
+ svg.addEventListener('pointermove',event=>{
+  if(gesture?.id!==event.pointerId)return;
+  const at=coords(event), delta=at.map((value,axis)=>value-gesture.start[axis]);
+  if(gesture.kind==='place'){gesture.at=at.map(clamp);draw();return;}
+  if(!gesture.moved&&Math.hypot(...delta)*svg.getBoundingClientRect().width/64<4)return;
+  gesture.moved=true;
+  drafts[gesture.side][gesture.index]=gesture.original.map((value,axis)=>clamp(value+delta[axis]));draw();
+ });
+ svg.addEventListener('pointerup',event=>{
+  if(gesture?.id!==event.pointerId)return;
+  const at=coords(event);
+  if(gesture.kind==='place'&&at.every(value=>value>=0&&value<=64)){
+   drafts[gesture.side][selected]=at;placing=false;
+  }
+  finish(false);draw();
+ });
+ svg.addEventListener('pointercancel',event=>{if(gesture?.id===event.pointerId){finish(true);draw();}});
+ svg.addEventListener('lostpointercapture',event=>{if(gesture?.id===event.pointerId){finish(true);draw();}});
+ function fit(){
+  const cap=Number(getComputedStyle(root).getPropertyValue('--max-art'));
+  const available=root.classList.contains('short')?Math.min(stage.clientWidth,stage.clientHeight):stage.clientWidth;
+  const size=64*Math.max(1,Math.floor(Math.min(cap,available)/64));
+  if(artBox.style.width===size+'px')return;
+  if(gesture)finish(true);
+  artBox.style.width=size+'px';
+  draw();
+ }
+ new ResizeObserver(fit).observe(stage);
+ fit();
+ draw();
+ })();
+</script>
+</body>
+</html>

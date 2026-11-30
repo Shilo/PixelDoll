@@ -1,0 +1,1352 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Opus independent concept</title>
+</head>
+<body>
+<!-- PixelDoll standing joint editor, independent redesign mockup (Opus). Fragment: inline CSS and JS, no dependencies.
+     Illustrative only: one real 64 px front-facing sprite stands in for every facing, and joint estimates are hand-placed. -->
+<style>
+	:root {
+		--canvas: #111317;
+		--surface: #202329;
+		--text: #f2eee6;
+		--muted: #b8b5ad;
+		--accent: #c9a66b;
+		--on-accent: #111317;
+		--scrim: rgb(0 0 0 / 0.5);
+		--shadow: 0 20px 64px rgb(0 0 0 / 0.32);
+		color-scheme: dark;
+	}
+	@media (prefers-color-scheme: light) {
+		:root:not([data-theme='dark']) {
+			--canvas: #eeeae2;
+			--surface: #faf7f0;
+			--text: #25282d;
+			--muted: #5e625f;
+			--accent: #76562f;
+			--on-accent: #ffffff;
+			--scrim: rgb(0 0 0 / 0.34);
+			--shadow: 0 20px 64px rgb(0 0 0 / 0.2);
+			color-scheme: light;
+		}
+	}
+	:root[data-theme='light'] {
+		--canvas: #eeeae2;
+		--surface: #faf7f0;
+		--text: #25282d;
+		--muted: #5e625f;
+		--accent: #76562f;
+		--on-accent: #ffffff;
+		--scrim: rgb(0 0 0 / 0.34);
+		--shadow: 0 20px 64px rgb(0 0 0 / 0.2);
+		color-scheme: light;
+	}
+	:root {
+		--line: color-mix(in srgb, var(--muted) 27%, var(--surface));
+		--border: color-mix(in srgb, var(--muted) 80%, transparent);
+		--rim: color-mix(in srgb, var(--muted) 38%, transparent);
+		--hover: color-mix(in srgb, var(--text) 7%, var(--surface));
+		--selected: color-mix(in srgb, var(--accent) 13%, var(--surface));
+		--well: color-mix(in srgb, var(--canvas) 70%, var(--surface));
+		--grid: color-mix(in srgb, var(--text) 5%, transparent);
+		--grid-major: color-mix(in srgb, var(--text) 10%, transparent);
+		--ui: 'Segoe UI', system-ui, sans-serif;
+		--dur: 140ms;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		:root {
+			--dur: 0ms;
+		}
+	}
+	* {
+		box-sizing: border-box;
+	}
+	html,
+	body {
+		margin: 0;
+		height: 100%;
+	}
+	body {
+		background: var(--canvas);
+		color: var(--text);
+		font: 400 14px/1.4 var(--ui);
+		overflow: hidden;
+	}
+	::selection {
+		background: var(--selected);
+		color: var(--text);
+	}
+	button {
+		font: inherit;
+		color: inherit;
+	}
+	:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	.icon {
+		width: 18px;
+		height: 18px;
+		flex: none;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.8;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	/* Page behind the sheet: dimmed Character details, as in the app. */
+	.backdrop {
+		position: fixed;
+		inset: 0;
+		background: var(--scrim);
+	}
+	.mock-pill {
+		position: fixed;
+		z-index: 5;
+		top: 8px;
+		left: 50%;
+		translate: -50% 0;
+		display: flex;
+		gap: 4px;
+		align-items: center;
+		padding: 3px 3px 3px 12px;
+		border: 1px solid var(--rim);
+		border-radius: 999px;
+		background: var(--surface);
+		color: var(--muted);
+		font-size: 12px;
+	}
+	.mock-pill button {
+		display: grid;
+		place-items: center;
+		width: 28px;
+		height: 28px;
+		border: 0;
+		border-radius: 50%;
+		background: none;
+		cursor: pointer;
+	}
+	.mock-pill button:hover {
+		background: var(--hover);
+	}
+
+	/* Sheet: Bronze dialog material. */
+	.sheet {
+		position: fixed;
+		inset: 0;
+		margin: auto;
+		width: min(100% - 32px, 880px);
+		height: min(100dvh - 64px, 720px);
+		display: flex;
+		flex-direction: column;
+		background: var(--surface);
+		border: 1px solid var(--rim);
+		border-radius: 16px;
+		box-shadow: var(--shadow);
+		overflow: hidden;
+	}
+	.sheet-head {
+		display: grid;
+		grid-template-columns: 1fr auto 1fr;
+		align-items: center;
+		min-height: 56px;
+		padding: 6px 8px;
+		border-bottom: 1px solid var(--line);
+	}
+	.sheet-head h2 {
+		margin: 0;
+		font-size: 18px;
+		font-weight: 600;
+		white-space: nowrap;
+	}
+	.head-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		min-height: 44px;
+		min-width: 44px;
+		padding: 0 10px;
+		border: 0;
+		border-radius: 8px;
+		background: none;
+		cursor: pointer;
+		justify-self: start;
+	}
+	.head-btn.close {
+		justify-self: end;
+		justify-content: center;
+		padding: 0;
+	}
+	.head-btn:hover {
+		background: var(--hover);
+	}
+	.sheet-body {
+		flex: 1;
+		min-height: 0;
+		overflow: auto;
+		container-type: inline-size;
+		scrollbar-color: var(--line) transparent;
+	}
+	.sheet-foot {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 10px 16px;
+		border-top: 1px solid var(--line);
+	}
+	.foot-status {
+		flex: 1;
+		min-width: 0;
+		color: var(--muted);
+		font-size: 13px;
+	}
+	.foot-status b {
+		color: var(--text);
+		font-weight: 600;
+	}
+
+	/* Bronze-like buttons. */
+	.btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		min-height: 40px;
+		padding: 8px 12px;
+		border: 1px solid var(--line);
+		border-radius: 8px;
+		background: color-mix(in srgb, var(--surface) 40%, transparent);
+		cursor: pointer;
+		transition: background var(--dur), border-color var(--dur);
+	}
+	.btn:hover:not(:disabled) {
+		background: var(--hover);
+		border-color: var(--border);
+	}
+	.btn:disabled {
+		opacity: 0.45;
+		cursor: not-allowed;
+	}
+	.btn.quiet {
+		border-color: transparent;
+		background: none;
+	}
+	.btn.primary {
+		min-height: 46px;
+		padding-inline: 20px;
+		border: 0;
+		background: var(--accent);
+		color: var(--on-accent);
+		font-weight: 600;
+		font-size: 16px;
+	}
+	.btn.primary:hover:not(:disabled) {
+		background: var(--accent);
+		box-shadow: inset 0 0 0 2px var(--on-accent);
+	}
+
+	/* Editor layout. */
+	.je {
+		display: grid;
+		grid-template-areas: 'dirs' 'stage' 'panel';
+		gap: 12px;
+		padding: 12px 16px 16px;
+	}
+	.je-dirs {
+		grid-area: dirs;
+	}
+	.je-stage-wrap {
+		grid-area: stage;
+		display: grid;
+		place-items: center;
+		min-width: 0;
+	}
+	.je-panel {
+		grid-area: panel;
+		display: grid;
+		gap: 14px;
+		align-content: start;
+		min-width: 0;
+	}
+	@container (min-width: 640px) {
+		.je {
+			grid-template-columns: minmax(0, 1fr) 20rem;
+			grid-template-areas: 'dirs panel' 'stage panel';
+			grid-template-rows: auto 1fr;
+			column-gap: 24px;
+			padding: 16px 20px 20px;
+		}
+		.je-stage-wrap {
+			align-self: start;
+		}
+	}
+
+	/* Direction switch: one tap, status visible. */
+	.dirs {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(4.25rem, 1fr));
+		gap: 4px;
+		padding: 3px;
+		border: 1px solid var(--line);
+		border-radius: 10px;
+	}
+	.dir {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 5px;
+		min-height: 40px;
+		padding: 0 8px;
+		border: 1px solid transparent;
+		border-radius: 7px;
+		background: none;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+	.dir:hover {
+		background: var(--hover);
+	}
+	.dir[aria-pressed='true'] {
+		border-color: var(--accent);
+		background: var(--selected);
+		color: var(--accent);
+		font-weight: 600;
+	}
+	.dir .icon {
+		width: 15px;
+		height: 15px;
+		opacity: 0.8;
+	}
+	.dot {
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		background: var(--accent);
+		flex: none;
+	}
+	.dir .dot {
+		position: absolute;
+		top: 5px;
+		right: 6px;
+	}
+
+	/* Stage: native pixel grid as a measuring surface; the sprite itself is never tinted. */
+	.stage {
+		--s: 5;
+		position: relative;
+		width: calc(64px * var(--s));
+		height: calc(64px * var(--s));
+		border-radius: 8px;
+		background-color: var(--well);
+		background-image:
+			linear-gradient(var(--grid-major) 1px, transparent 1px),
+			linear-gradient(90deg, var(--grid-major) 1px, transparent 1px),
+			linear-gradient(var(--grid) 1px, transparent 1px),
+			linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+		background-size:
+			calc(8px * var(--s)) calc(8px * var(--s)),
+			calc(8px * var(--s)) calc(8px * var(--s)),
+			calc(1px * var(--s)) calc(1px * var(--s)),
+			calc(1px * var(--s)) calc(1px * var(--s));
+		box-shadow: inset 0 0 0 1px var(--line);
+		touch-action: none;
+		cursor: crosshair;
+		user-select: none;
+		-webkit-user-select: none;
+	}
+	.stage.over-joint {
+		cursor: grab;
+	}
+	.stage.dragging {
+		cursor: grabbing;
+	}
+	.stage:focus-visible {
+		outline-offset: 3px;
+	}
+	.stage img {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		image-rendering: pixelated;
+		pointer-events: none;
+	}
+	.stage.mirror img {
+		transform: scaleX(-1);
+	}
+	.stage svg {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		overflow: visible;
+		pointer-events: none;
+		transition: opacity var(--dur);
+	}
+	.stage.peek svg {
+		opacity: 0;
+	}
+	.bone {
+		stroke: var(--text);
+		stroke-opacity: 0.55;
+		stroke-width: 1.5;
+	}
+	.bone-halo {
+		stroke: var(--surface);
+		stroke-opacity: 0.7;
+		stroke-width: 3.5;
+	}
+	.bone.active {
+		stroke: var(--accent);
+		stroke-opacity: 1;
+		stroke-width: 2;
+	}
+	.j {
+		fill: var(--text);
+		stroke: var(--surface);
+		stroke-width: 2.5;
+		paint-order: stroke;
+	}
+	.j.ring {
+		fill: none;
+		stroke: var(--text);
+		stroke-width: 2;
+	}
+	.j.ring-halo {
+		fill: none;
+		stroke: var(--surface);
+		stroke-width: 5;
+	}
+	.j.sel {
+		fill: var(--accent);
+	}
+	.j.ring.sel {
+		fill: none;
+		stroke: var(--accent);
+	}
+	.reticle {
+		fill: none;
+		stroke: var(--accent);
+		stroke-width: 2;
+	}
+	.reticle-halo {
+		fill: none;
+		stroke: var(--surface);
+		stroke-width: 4.5;
+	}
+	.pixel-box {
+		fill: none;
+		stroke: var(--accent);
+		stroke-width: 1.5;
+	}
+	.ghost {
+		fill: none;
+		stroke: var(--muted);
+		stroke-width: 1.5;
+		stroke-dasharray: 2 2;
+	}
+	.hover-ring {
+		fill: none;
+		stroke: var(--text);
+		stroke-width: 1.5;
+		stroke-dasharray: 3 3;
+	}
+	.tip {
+		position: absolute;
+		z-index: 2;
+		padding: 3px 8px;
+		border: 1px solid var(--rim);
+		border-radius: 6px;
+		background: var(--surface);
+		box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
+		font-size: 12px;
+		white-space: nowrap;
+		pointer-events: none;
+		translate: -50% calc(-100% - 14px);
+	}
+	.tip[hidden] {
+		display: none;
+	}
+
+	/* Readout: what is selected, where, and how far it moved. */
+	.readout {
+		display: grid;
+		gap: 2px;
+		min-height: 52px;
+	}
+	.readout-top {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.readout-name {
+		font-size: 16px;
+		font-weight: 600;
+	}
+	.coords {
+		margin-left: auto;
+		font-variant-numeric: tabular-nums;
+		color: var(--muted);
+	}
+	.coords b {
+		color: var(--text);
+		font-weight: 600;
+	}
+	.readout-sub {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 28px;
+		color: var(--muted);
+		font-size: 13px;
+	}
+	.link {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		min-height: 28px;
+		padding: 0 6px;
+		margin-left: auto;
+		border: 0;
+		border-radius: 6px;
+		background: none;
+		color: var(--accent);
+		cursor: pointer;
+	}
+	.link:hover {
+		background: var(--hover);
+	}
+	.link .icon {
+		width: 15px;
+		height: 15px;
+	}
+
+	/* Move controls: a real d-pad, plus history and peek. */
+	.tools {
+		display: flex;
+		gap: 12px;
+		align-items: stretch;
+	}
+	.pad {
+		display: grid;
+		grid-template-columns: repeat(3, 44px);
+		grid-template-rows: repeat(3, 44px);
+		gap: 4px;
+		flex: none;
+	}
+	.pad .btn {
+		min-height: 0;
+		padding: 0;
+	}
+	.pad [data-d='up'] {
+		grid-area: 1 / 2;
+	}
+	.pad [data-d='left'] {
+		grid-area: 2 / 1;
+	}
+	.pad [data-d='right'] {
+		grid-area: 2 / 3;
+	}
+	.pad [data-d='down'] {
+		grid-area: 3 / 2;
+	}
+	.pad-center {
+		grid-area: 2 / 2;
+		display: grid;
+		place-items: center;
+		color: var(--muted);
+		font-size: 11px;
+		font-variant-numeric: tabular-nums;
+	}
+	.side-tools {
+		display: grid;
+		gap: 4px;
+		flex: 1;
+		min-width: 0;
+	}
+	.side-tools .btn {
+		justify-content: flex-start;
+		min-height: 44px;
+	}
+	.side-tools .btn[aria-pressed='true'] {
+		border-color: var(--accent);
+		background: var(--selected);
+		color: var(--accent);
+	}
+
+	/* Joint picker: columns follow the screen, so the list matches the sprite. */
+	.picker {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 4px;
+	}
+	.picker-head {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		padding: 0 4px 2px;
+		color: var(--muted);
+		font-size: 12px;
+	}
+	.picker-gap {
+		grid-column: 1 / -1;
+		height: 4px;
+	}
+	.chip {
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		min-width: 0;
+		min-height: 36px;
+		padding: 0 10px;
+		border: 1px solid var(--line);
+		border-radius: 8px;
+		background: none;
+		text-align: left;
+		cursor: pointer;
+		transition: background var(--dur), border-color var(--dur);
+	}
+	@media (pointer: coarse) {
+		.chip {
+			min-height: 44px;
+		}
+	}
+	.chip:hover {
+		background: var(--hover);
+	}
+	.chip[aria-pressed='true'] {
+		border-color: var(--accent);
+		background: var(--selected);
+		color: var(--accent);
+		font-weight: 600;
+	}
+	.chip span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.chip .dot {
+		margin-left: auto;
+	}
+	.glyph {
+		width: 12px;
+		height: 12px;
+		flex: none;
+		overflow: visible;
+	}
+	.glyph * {
+		fill: currentColor;
+		stroke: none;
+	}
+	.glyph .ring {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.8;
+	}
+
+	.notice {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		gap: 2px 8px;
+		padding: 8px 12px;
+		border-radius: 8px;
+		border-left: 3px solid var(--muted);
+		background: color-mix(in srgb, var(--muted) 8%, var(--surface));
+	}
+	.notice .icon {
+		width: 16px;
+		height: 16px;
+		margin-top: 1px;
+	}
+	.notice p {
+		margin: 0;
+	}
+	.notice .link {
+		grid-column: 2;
+		justify-self: start;
+		margin: 2px 0 0 -6px;
+	}
+	.notice[hidden] {
+		display: none;
+	}
+	.panel-foot {
+		display: grid;
+		gap: 8px;
+		padding-top: 4px;
+		border-top: 1px solid var(--line);
+	}
+	.panel-foot .btn {
+		justify-self: start;
+		margin-left: -12px;
+	}
+	.caption {
+		margin: 0;
+		color: var(--muted);
+		font-size: 12px;
+	}
+	kbd {
+		display: inline-block;
+		min-width: 18px;
+		padding: 0 4px;
+		border: 1px solid var(--line);
+		border-bottom-width: 2px;
+		border-radius: 4px;
+		font: 11px/16px var(--ui);
+		text-align: center;
+		color: var(--text);
+	}
+	.keys {
+		display: none;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.keys {
+			display: block;
+		}
+		.touch-only {
+			display: none;
+		}
+	}
+
+	/* Phone: bottom sheet. */
+	@media (max-width: 760px) and (min-height: 501px) {
+		.sheet {
+			inset: auto 0 0;
+			width: 100%;
+			height: min(92dvh, 100dvh - 44px);
+			border-radius: 16px 16px 0 0;
+			border-bottom: 0;
+		}
+		.sheet-head {
+			min-height: 52px;
+		}
+	}
+	@media (max-width: 360px) {
+		.sheet-head h2 {
+			font-size: 16px;
+		}
+		.back-text {
+			display: none;
+		}
+	}
+	/* Short landscape (844 x 390): stage on the left at full height, controls scroll beside it. */
+	@media (max-height: 500px) and (orientation: landscape) {
+		.mock-pill {
+			top: auto;
+			bottom: 8px;
+		}
+		.sheet {
+			inset: 0;
+			width: 100%;
+			height: 100dvh;
+			border-radius: 0;
+			border: 0;
+		}
+		.sheet-head {
+			min-height: 44px;
+			padding: 0 8px;
+		}
+		.sheet-foot {
+			padding: 6px 16px;
+		}
+		.sheet-foot .btn.primary {
+			min-height: 44px;
+		}
+		.sheet-body {
+			overflow: hidden;
+		}
+		.je {
+			height: 100%;
+			grid-template-columns: auto minmax(0, 1fr);
+			grid-template-rows: auto minmax(0, 1fr);
+			grid-template-areas: 'stage dirs' 'stage panel';
+			column-gap: 16px;
+			padding: 8px 0 0 16px;
+		}
+		.je-dirs {
+			padding-right: 16px;
+		}
+		.je-stage-wrap {
+			align-self: start;
+		}
+		.je-panel {
+			overflow: auto;
+			padding: 0 16px 12px 0;
+			scrollbar-color: var(--line) transparent;
+		}
+	}
+</style>
+
+<div class="backdrop" aria-hidden="true"></div>
+<div class="mock-pill" aria-label="Mockup controls">
+	Mockup
+	<button id="theme" type="button" aria-label="Switch theme">
+		<svg class="icon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></svg>
+	</button>
+	<button id="demo-reset" type="button" aria-label="Reset demo">
+		<svg class="icon" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></svg>
+	</button>
+</div>
+
+<section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+	<header class="sheet-head">
+		<button class="head-btn" type="button">
+			<svg class="icon" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></svg><span class="back-text">Back</span>
+		</button>
+		<h2 id="sheet-title">Edit standing joints</h2>
+		<button class="head-btn close" type="button" aria-label="Close">
+			<svg class="icon" viewBox="0 0 24 24"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+		</button>
+	</header>
+
+	<div class="sheet-body">
+		<div class="je">
+			<div class="je-dirs">
+				<div class="dirs" id="dirs" role="group" aria-label="Direction"></div>
+			</div>
+
+			<div class="je-stage-wrap" id="stage-wrap">
+				<div
+					class="stage"
+					id="stage"
+					tabindex="0"
+					role="application"
+					aria-roledescription="joint canvas"
+					aria-label="Joints on the standing sprite"
+					aria-describedby="keys-help"
+				>
+					<img id="sprite" alt="" draggable="false" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAMAAACdt4HsAAAAWlBMVEUAAAAAAADkl27xr4DJbk7QeFb558m+YkfZhWDupnkBAgXH1OP3u4wxMj07O0apTjm2WUGZRDNicoBQXWyerLGJl59tfId3hY84P1FCTF2Bj5dfYWJERk5NTVSrSMYrAAAAAXRSTlMAQObYZgAAAZFJREFUWMPtlt2SgjAMhTn9kdpdKNBSZavv/5qbFsf1NmHv9Fww6Ey+JiFJ03UfffTRWwhNB+yVJhkxAVafCKB6KQGuOqCV2AXYM44B/BecAqQhwPjvs9U4wQkJw6i1pRhCkCdB95NWByrBKzer6UglzVCzvI6weO+plCM9JfYppWUKIUR6WfmEap9SJlX7tHAJyGtOTy3pwgcs8Q8Q1ywA+KcLcciZWwx1kFwfhHylH9xqAPXgdctN2wajuP0AR4D2CSqBD4BzUwW0EC4RvreWRYCmFth+1kv1gAAI1NdMQMC2rdWBNUZMSnEBDi0Ha80ihUBzgQ94lWEDTIdhHAE/kkB/cAFkM5ZyK+VeigiggWo93glwAwZBDjwByjCQHwWwjldJCHRoqYAaSKG5NPO6iQBDI4w7wIM7Guk8/wTAd6LRvi8HB1YE9JauRRgnvhydoTGC3vEa8QVgdg+M9H4ngMHjKY2heSCN4N8A/YE1raYPvR6kSbR2B/Aa8eX8tmQCOsh2DJipRS+u5YN78hvpFzvMF3NwAeAtAAAAAElFTkSuQmCC" />
+					<svg id="overlay" aria-hidden="true"></svg>
+					<div class="tip" id="tip" hidden></div>
+				</div>
+			</div>
+
+			<div class="je-panel">
+				<div class="notice" id="mirror-note" hidden>
+					<svg class="icon" viewBox="0 0 24 24"><path d="m3 7 5 5-5 5V7" /><path d="m21 7-5 5 5 5V7" /><path d="M12 20v2" /><path d="M12 14v2" /><path d="M12 8v2" /><path d="M12 2v2" /></svg>
+					<p id="mirror-text"></p>
+					<button class="link" id="mirror-go" type="button"></button>
+				</div>
+
+				<div class="readout">
+					<div class="readout-top">
+						<svg class="glyph" id="ro-glyph" viewBox="-6 -6 12 12" aria-hidden="true"></svg>
+						<span class="readout-name" id="ro-name"></span>
+						<span class="coords" id="ro-coords"></span>
+					</div>
+					<div class="readout-sub" id="ro-sub"></div>
+				</div>
+
+				<div class="tools">
+					<div class="pad" role="group" aria-label="Move joint one pixel">
+						<button class="btn" data-d="up" type="button" aria-label="Move up">
+							<svg class="icon" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7" /><path d="M12 19V5" /></svg>
+						</button>
+						<button class="btn" data-d="left" type="button" aria-label="Move left">
+							<svg class="icon" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></svg>
+						</button>
+						<span class="pad-center" aria-hidden="true">1 px</span>
+						<button class="btn" data-d="right" type="button" aria-label="Move right">
+							<svg class="icon" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
+						</button>
+						<button class="btn" data-d="down" type="button" aria-label="Move down">
+							<svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14" /><path d="m19 12-7 7-7-7" /></svg>
+						</button>
+					</div>
+					<div class="side-tools">
+						<button class="btn" id="undo" type="button">
+							<svg class="icon" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" /></svg>Undo
+						</button>
+						<button class="btn" id="redo" type="button">
+							<svg class="icon" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5" /><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 0 9.5 20H13" /></svg>Redo
+						</button>
+						<button class="btn" id="peek" type="button" aria-pressed="false">
+							<svg class="icon" viewBox="0 0 24 24"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" /><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /><path d="m2 2 20 20" /></svg>Hide joints
+						</button>
+					</div>
+				</div>
+
+				<div class="picker" id="picker" role="group" aria-label="Joint"></div>
+
+				<div class="panel-foot">
+					<button class="btn quiet" id="revert-dir" type="button">
+						<svg class="icon" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></svg><span id="revert-dir-text"></span>
+					</button>
+					<p class="caption keys" id="keys-help">
+						<kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> move 1 px, with <kbd>Shift</kbd> 4 px · <kbd>[</kbd> <kbd>]</kbd> previous or next joint · <kbd>Ctrl</kbd> <kbd>Z</kbd> undo
+					</p>
+					<p class="caption">These joints guide future moves and item fitting. Existing sprites and items keep their artwork.</p>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<footer class="sheet-foot">
+		<p class="foot-status" id="status" aria-live="polite"></p>
+		<button class="btn primary" id="save" type="button">Save joints</button>
+	</footer>
+	<p class="sr-only" id="live" aria-live="polite"></p>
+</section>
+
+<script>
+	(() => {
+		const N = 64; // native frame size (px)
+		const NAMES = {
+			NOSE: 'Nose', NECK: 'Neck',
+			'RIGHT EYE': 'Right eye', 'LEFT EYE': 'Left eye',
+			'RIGHT EAR': 'Right ear', 'LEFT EAR': 'Left ear',
+			'RIGHT SHOULDER': 'Right shoulder', 'LEFT SHOULDER': 'Left shoulder',
+			'RIGHT ELBOW': 'Right elbow', 'LEFT ELBOW': 'Left elbow',
+			'RIGHT ARM': 'Right wrist', 'LEFT ARM': 'Left wrist',
+			'RIGHT HIP': 'Right hip', 'LEFT HIP': 'Left hip',
+			'RIGHT KNEE': 'Right knee', 'LEFT KNEE': 'Left knee',
+			'RIGHT LEG': 'Right ankle', 'LEFT LEG': 'Left ankle'
+		};
+		const ORDER = Object.keys(NAMES);
+		const ROWS = [['NOSE', 'NECK'], 'EYE', 'EAR', 0, 'SHOULDER', 'ELBOW', 'ARM', 0, 'HIP', 'KNEE', 'LEG'];
+		const EDGES = [
+			['PELVIS', 'RIGHT HIP'], ['RIGHT HIP', 'RIGHT KNEE'], ['RIGHT KNEE', 'RIGHT LEG'],
+			['PELVIS', 'LEFT HIP'], ['LEFT HIP', 'LEFT KNEE'], ['LEFT KNEE', 'LEFT LEG'],
+			['PELVIS', 'NECK'], ['NECK', 'RIGHT SHOULDER'], ['RIGHT SHOULDER', 'RIGHT ELBOW'],
+			['RIGHT ELBOW', 'RIGHT ARM'], ['NECK', 'LEFT SHOULDER'], ['LEFT SHOULDER', 'LEFT ELBOW'],
+			['LEFT ELBOW', 'LEFT ARM'], ['NECK', 'HEAD']
+		];
+		// Hand-placed on the real sprite. The right wrist estimate is deliberately wrong (it sits on the hip)
+		// to show the editing story and the overlap case.
+		const ESTIMATE = {
+			NOSE: [32.5, 22.5], NECK: [32.5, 26.5],
+			'RIGHT EYE': [30.5, 20.5], 'LEFT EYE': [34.5, 20.5],
+			'RIGHT EAR': [27.5, 21.5], 'LEFT EAR': [37.5, 21.5],
+			'RIGHT SHOULDER': [26.5, 29.5], 'LEFT SHOULDER': [38.5, 29.5],
+			'RIGHT ELBOW': [24.5, 35.5], 'LEFT ELBOW': [39.5, 35.5],
+			'RIGHT ARM': [28.3, 39.6], 'LEFT ARM': [40.5, 42.5],
+			'RIGHT HIP': [28.5, 40.5], 'LEFT HIP': [35.5, 40.5],
+			'RIGHT KNEE': [29.5, 49.5], 'LEFT KNEE': [34.5, 49.5],
+			'RIGHT LEG': [29.5, 57.5], 'LEFT LEG': [34.5, 57.5]
+		};
+		const flipPose = (p) => Object.fromEntries(Object.entries(p).map(([k, [x, y]]) => [k, [N - x, y]]));
+		const DIRS = [
+			{ id: 'south', name: 'South', src: 'south' },
+			{ id: 'east', name: 'East', src: 'east' },
+			{ id: 'north', name: 'North', src: 'north' },
+			{ id: 'west', name: 'West', src: 'east', mirror: true }
+		];
+		const nameOf = (src) => DIRS.find((d) => d.id === src).name;
+		const side = (l) => (l.startsWith('RIGHT') ? 'r' : l.startsWith('LEFT') ? 'l' : 'c');
+		const HIT = 22; // CSS px radius: a 44 px target around every joint
+
+		let saved, edits, history, future, dir, joint, peek, drag, hover, scale, cycle;
+		function resetDemo() {
+			saved = { south: structuredClone(ESTIMATE), east: structuredClone(ESTIMATE), north: flipPose(ESTIMATE) };
+			edits = {};
+			history = [];
+			future = [];
+			dir = DIRS[0];
+			joint = 'RIGHT ARM';
+			peek = false;
+			drag = hover = cycle = null;
+		}
+
+		const $ = (id) => document.getElementById(id);
+		const stage = $('stage'), svg = $('overlay'), tip = $('tip');
+		const srcPose = (src) => ({ ...saved[src], ...edits[src] });
+		const toView = (d, [x, y]) => (d.mirror ? [N - x, y] : [x, y]);
+		const viewPose = (d = dir) => Object.fromEntries(Object.entries(srcPose(d.src)).map(([k, p]) => [k, toView(d, p)]));
+		const isEdited = (src, l) => !!edits[src]?.[l];
+		const dirEdited = (src) => Object.keys(edits[src] ?? {}).length > 0;
+		const px = (v) => Math.floor(v);
+		const fmt = ([x, y]) => `${px(x)}, ${px(y)}`;
+		const clampPt = ([x, y]) => [Math.min(N - 0.5, Math.max(0.5, x)), Math.min(N - 0.5, Math.max(0.5, y))];
+		const snap = ([x, y]) => clampPt([Math.floor(x) + 0.5, Math.floor(y) + 0.5]);
+
+		function setRaw(src, l, p) {
+			const same = saved[src][l][0] === p[0] && saved[src][l][1] === p[1];
+			edits[src] = { ...edits[src] };
+			if (same) delete edits[src][l];
+			else edits[src][l] = p;
+		}
+		function commit(src, l, from, to) {
+			if (from[0] === to[0] && from[1] === to[1]) return;
+			setRaw(src, l, to);
+			history.push({ src, l, from, to });
+			future = [];
+			announce();
+		}
+		function moveView(l, viewPt) {
+			const to = clampPt(toView(dir, viewPt));
+			commit(dir.src, l, srcPose(dir.src)[l], to);
+			render();
+		}
+		function nudge(dx, dy) {
+			const [x, y] = viewPose()[joint];
+			moveView(joint, [x + dx, y + dy]);
+		}
+		function step(list, back) {
+			const entry = list.pop();
+			if (!entry) return;
+			setRaw(entry.src, entry.l, back ? entry.from : entry.to);
+			(back ? future : history).push(entry);
+			if (dir.src !== entry.src) dir = DIRS.find((d) => d.id === entry.src);
+			joint = entry.l;
+			render();
+			announce(back ? 'Undid' : 'Redid');
+		}
+		const undo = () => step(history, true);
+		const redo = () => step(future, false);
+		function announce(prefix = '') {
+			$('live').textContent = `${prefix ? prefix + ' ' : ''}${NAMES[joint]} ${fmt(viewPose()[joint])}`;
+		}
+
+		// Stage size: the largest whole scale that fits, so every sprite pixel is the same size.
+		const shortLandscape = matchMedia('(max-height: 500px) and (orientation: landscape)');
+		function fit() {
+			const wrap = $('stage-wrap');
+			const body = document.querySelector('.sheet-body');
+			let room;
+			if (shortLandscape.matches) room = Math.min(body.clientHeight - 16, innerWidth * 0.5);
+			else if (body.clientWidth >= 640) room = Math.min(wrap.clientWidth, innerHeight * 0.62, 576);
+			else room = Math.min(wrap.clientWidth, innerHeight * 0.5, 448);
+			scale = Math.max(2, Math.min(9, Math.floor(room / N)));
+			stage.style.setProperty('--s', scale);
+			render();
+		}
+
+		function glyphSvg(l, x, y, sel, r = 4) {
+			const s = side(l);
+			const c = sel ? ' sel' : '';
+			if (s === 'l')
+				return `<circle class="j ring-halo" cx="${x}" cy="${y}" r="${r}"/><circle class="j ring${c}" cx="${x}" cy="${y}" r="${r}"/>`;
+			if (s === 'c') {
+				const d = r + 1;
+				return `<path class="j${c}" d="M${x} ${y - d}L${x + d} ${y}L${x} ${y + d}L${x - d} ${y}Z"/>`;
+			}
+			return `<circle class="j${c}" cx="${x}" cy="${y}" r="${r}"/>`;
+		}
+		function miniGlyph(l) {
+			const s = side(l);
+			if (s === 'l') return '<circle class="ring" r="4"/>';
+			if (s === 'c') return '<path d="M0 -5L5 0L0 5L-5 0Z"/>';
+			return '<circle r="4.5"/>';
+		}
+
+		function drawOverlay() {
+			const s = scale, size = N * s;
+			const v = viewPose();
+			const at = (k) => [v[k][0] * s, v[k][1] * s];
+			const pts = Object.fromEntries(ORDER.map((k) => [k, at(k)]));
+			pts.PELVIS = [(pts['LEFT HIP'][0] + pts['RIGHT HIP'][0]) / 2, (pts['LEFT HIP'][1] + pts['RIGHT HIP'][1]) / 2];
+			pts.HEAD = pts.NOSE;
+			svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
+			let out = '';
+			for (const [a, b] of EDGES)
+				out += `<line class="bone-halo" x1="${pts[a][0]}" y1="${pts[a][1]}" x2="${pts[b][0]}" y2="${pts[b][1]}"/>`;
+			for (const [a, b] of EDGES) {
+				const active = a === joint || b === joint || (joint === 'NOSE' && b === 'HEAD');
+				out += `<line class="bone${active ? ' active' : ''}" x1="${pts[a][0]}" y1="${pts[a][1]}" x2="${pts[b][0]}" y2="${pts[b][1]}"/>`;
+			}
+			// Where moved joints were saved, so a stray tap is visible and reversible.
+			for (const l of ORDER)
+				if (isEdited(dir.src, l)) {
+					const [gx, gy] = toView(dir, saved[dir.src][l]).map((n) => n * s);
+					if (l === joint)
+						out += `<line class="ghost" x1="${gx}" y1="${gy}" x2="${pts[l][0]}" y2="${pts[l][1]}"/>`;
+					out += `<circle class="ghost" cx="${gx}" cy="${gy}" r="4"/>`;
+				}
+			for (const l of ORDER) if (l !== joint) out += glyphSvg(l, ...pts[l], false);
+			if (hover && hover !== joint) out += `<circle class="hover-ring" cx="${pts[hover][0]}" cy="${pts[hover][1]}" r="11"/>`;
+			// Selected: a reticle that leaves the joint's own pixel visible, plus that pixel outlined.
+			const [sx, sy] = pts[joint];
+			const R = Math.max(10, s * 1.6);
+			if (s >= 3) out += `<rect class="pixel-box" x="${px(v[joint][0]) * s}" y="${px(v[joint][1]) * s}" width="${s}" height="${s}"/>`;
+			const ticks = [[0, -1], [1, 0], [0, 1], [-1, 0]]
+				.map(([dx, dy]) => `M${sx + dx * (R + 1)} ${sy + dy * (R + 1)}L${sx + dx * (R + 6)} ${sy + dy * (R + 6)}`)
+				.join('');
+			out += `<circle class="reticle-halo" cx="${sx}" cy="${sy}" r="${R}"/><path class="reticle-halo" d="${ticks}"/>`;
+			out += `<circle class="reticle" cx="${sx}" cy="${sy}" r="${R}"/><path class="reticle" d="${ticks}"/>`;
+			out += glyphSvg(joint, sx, sy, true, 3.5);
+			svg.innerHTML = out;
+		}
+
+		function drawDirs() {
+			const box = $('dirs');
+			box.innerHTML = '';
+			for (const d of DIRS) {
+				const b = document.createElement('button');
+				b.type = 'button';
+				b.className = 'dir';
+				b.setAttribute('aria-pressed', String(d === dir));
+				const changed = dirEdited(d.src);
+				b.innerHTML =
+					(d.mirror ? '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 5 5-5 5V7"/><path d="m21 7-5 5 5 5V7"/><path d="M12 20v2"/><path d="M12 14v2"/><path d="M12 8v2"/><path d="M12 2v2"/></svg>' : '') +
+					`<span>${d.name}</span>` +
+					(changed ? '<span class="dot" aria-hidden="true"></span>' : '');
+				b.setAttribute(
+					'aria-label',
+					`${d.name}${d.mirror ? `, mirrors ${nameOf(d.src)}` : ''}${changed ? ', changed' : ''}`
+				);
+				b.onclick = () => {
+					dir = d;
+					render();
+				};
+				box.append(b);
+			}
+		}
+
+		function drawPicker() {
+			const v = viewPose();
+			// Order the side columns by where that side appears on screen in this direction.
+			const rightFirst = v['RIGHT SHOULDER'][0] <= v['LEFT SHOULDER'][0];
+			const cols = rightFirst ? ['RIGHT', 'LEFT'] : ['LEFT', 'RIGHT'];
+			const box = $('picker');
+			let html = cols
+				.map(
+					(c) =>
+						`<div class="picker-head" aria-hidden="true"><svg class="glyph" viewBox="-6 -6 12 12">${miniGlyph(c + ' X')}</svg>Character’s ${c.toLowerCase()}</div>`
+				)
+				.join('');
+			for (const row of ROWS) {
+				if (!row) {
+					html += '<div class="picker-gap"></div>';
+					continue;
+				}
+				const labels = Array.isArray(row) ? row : cols.map((c) => `${c} ${row}`);
+				for (const l of labels) {
+					const edited = isEdited(dir.src, l);
+					html += `<button type="button" class="chip" data-l="${l}" aria-pressed="${l === joint}" aria-label="${NAMES[l]}${edited ? ', moved' : ''}"><svg class="glyph" viewBox="-6 -6 12 12" aria-hidden="true">${miniGlyph(l)}</svg><span>${NAMES[l]}</span>${edited ? '<i class="dot" aria-hidden="true"></i>' : ''}</button>`;
+				}
+			}
+			box.innerHTML = html;
+		}
+
+		function drawReadout() {
+			const v = viewPose();
+			$('ro-glyph').innerHTML = miniGlyph(joint);
+			$('ro-glyph').style.color = 'var(--accent)';
+			$('ro-name').textContent = NAMES[joint];
+			$('ro-coords').innerHTML = `x <b>${px(v[joint][0])}</b> · y <b>${px(v[joint][1])}</b> px`;
+			const sub = $('ro-sub');
+			if (isEdited(dir.src, joint)) {
+				sub.innerHTML = `Was ${fmt(toView(dir, saved[dir.src][joint]))}`;
+				const b = document.createElement('button');
+				b.className = 'link';
+				b.type = 'button';
+				b.innerHTML =
+					'<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>Revert';
+				b.setAttribute('aria-label', `Revert ${NAMES[joint]}`);
+				b.onclick = () => {
+					commit(dir.src, joint, srcPose(dir.src)[joint], saved[dir.src][joint]);
+					render();
+				};
+				sub.append(b);
+			} else if (cycle && cycle.length > 1) {
+				sub.textContent = `${cycle.length} joints here. Tap again for the next one.`;
+			} else {
+				sub.innerHTML = `<span class="touch-only">Drag a joint, or tap where ${NAMES[joint].toLowerCase()} belongs.</span><span class="keys">Drag a joint, or click where ${NAMES[joint].toLowerCase()} belongs.</span>`;
+			}
+		}
+
+		function render() {
+			stage.classList.toggle('mirror', !!dir.mirror);
+			stage.classList.toggle('peek', peek);
+			stage.setAttribute('aria-label', `Joints on the ${dir.name} standing sprite. ${NAMES[joint]} selected at ${fmt(viewPose()[joint])}.`);
+			drawOverlay();
+			drawDirs();
+			drawPicker();
+			drawReadout();
+			const note = $('mirror-note');
+			note.hidden = !dir.mirror;
+			if (dir.mirror) {
+				const src = nameOf(dir.src);
+				$('mirror-text').textContent = `${dir.name} mirrors ${src}. Moving a joint here moves it in ${src} too, and left and right follow ${src}.`;
+				$('mirror-go').textContent = `Show ${src}`;
+				$('mirror-go').onclick = () => {
+					dir = DIRS.find((d) => d.id === dir.src);
+					render();
+				};
+			}
+			$('undo').disabled = !history.length;
+			$('redo').disabled = !future.length;
+			$('peek').setAttribute('aria-pressed', String(peek));
+			const rd = $('revert-dir');
+			rd.disabled = !dirEdited(dir.src);
+			$('revert-dir-text').textContent = `Revert ${dir.mirror ? nameOf(dir.src) : dir.name} to saved`;
+			const changed = Object.keys(saved).filter(dirEdited);
+			$('save').disabled = !changed.length;
+			$('status').innerHTML = changed.length
+				? `<b>Changed:</b> ${changed.map(nameOf).join(', ')} · free and local`
+				: 'No changes · free and local';
+		}
+
+		// Pointer: grab the selected joint first in a cluster, tap again to cycle, tap empty space to place.
+		function localPt(e) {
+			const r = stage.getBoundingClientRect();
+			return [((e.clientX - r.left) / r.width) * N, ((e.clientY - r.top) / r.height) * N];
+		}
+		function hits(pt) {
+			const v = viewPose();
+			return ORDER.map((l) => [l, Math.hypot((v[l][0] - pt[0]) * scale, (v[l][1] - pt[1]) * scale)])
+				.filter(([, d]) => d <= HIT)
+				.sort((a, b) => a[1] - b[1])
+				.map(([l]) => l);
+		}
+		stage.addEventListener('pointerdown', (e) => {
+			if (e.button !== 0 || drag) return;
+			const pt = localPt(e);
+			const near = hits(pt);
+			const wasSelected = near.includes(joint);
+			const target = wasSelected ? joint : near[0];
+			drag = { id: e.pointerId, start: pt, near, wasSelected, target, moved: false, from: target ? srcPose(dir.src)[target] : null, origin: target ? viewPose()[target] : null };
+			if (target) joint = target;
+			stage.setPointerCapture(e.pointerId);
+			stage.focus({ preventScroll: true });
+			hover = null;
+			tip.hidden = true;
+			render();
+		});
+		stage.addEventListener('pointermove', (e) => {
+			const pt = localPt(e);
+			if (drag && drag.id === e.pointerId) {
+				const dist = Math.hypot((pt[0] - drag.start[0]) * scale, (pt[1] - drag.start[1]) * scale);
+				if (!drag.moved && dist < 4) return;
+				drag.moved = true;
+				if (!drag.target) return;
+				stage.classList.add('dragging');
+				const next = snap([drag.origin[0] + pt[0] - drag.start[0], drag.origin[1] + pt[1] - drag.start[1]]);
+				setRaw(dir.src, drag.target, toView(dir, next));
+				cycle = null;
+				drawOverlay();
+				drawReadout();
+				return;
+			}
+			if (e.pointerType !== 'mouse') return;
+			const near = hits(pt);
+			hover = near[0] ?? null;
+			stage.classList.toggle('over-joint', !!hover);
+			const r = stage.getBoundingClientRect();
+			tip.hidden = false;
+			tip.style.left = `${e.clientX - r.left}px`;
+			tip.style.top = `${e.clientY - r.top}px`;
+			tip.textContent = hover ? NAMES[hover] : `Place ${NAMES[joint].toLowerCase()} here`;
+			drawOverlay();
+		});
+		stage.addEventListener('pointerleave', () => {
+			if (drag) return;
+			hover = null;
+			tip.hidden = true;
+			drawOverlay();
+		});
+		function finish(e, cancelled) {
+			if (!drag || drag.id !== e.pointerId) return;
+			const d = drag;
+			drag = null;
+			stage.classList.remove('dragging');
+			if (d.target && d.moved) {
+				const to = srcPose(dir.src)[d.target];
+				setRaw(dir.src, d.target, d.from);
+				if (!cancelled) commit(dir.src, d.target, d.from, to);
+			} else if (d.target && !cancelled) {
+				// A tap on a cluster that already holds the selection steps through the overlapping joints.
+				if (d.wasSelected && d.near.length > 1) joint = d.near[(d.near.indexOf(joint) + 1) % d.near.length];
+				cycle = d.near.length > 1 ? d.near : null;
+				announce();
+			} else if (!d.target && !cancelled) {
+				cycle = null;
+				moveView(joint, snap(localPt(e)));
+				return;
+			}
+			render();
+		}
+		stage.addEventListener('pointerup', (e) => finish(e, false));
+		stage.addEventListener('pointercancel', (e) => finish(e, true));
+
+		stage.addEventListener('keydown', (e) => {
+			const k = e.key;
+			const dist = e.shiftKey ? 4 : 1;
+			const arrows = { ArrowLeft: [-dist, 0], ArrowRight: [dist, 0], ArrowUp: [0, -dist], ArrowDown: [0, dist] };
+			if (arrows[k]) {
+				e.preventDefault();
+				nudge(...arrows[k]);
+			} else if (k === '[' || k === ']') {
+				e.preventDefault();
+				const i = ORDER.indexOf(joint);
+				joint = ORDER[(i + (k === ']' ? 1 : ORDER.length - 1)) % ORDER.length];
+				cycle = null;
+				render();
+				announce();
+			} else if (k === 'Escape' && drag) {
+				e.preventDefault();
+				e.stopPropagation();
+				finish({ pointerId: drag.id }, true);
+			}
+		});
+		document.addEventListener('keydown', (e) => {
+			if (!(e.ctrlKey || e.metaKey)) return;
+			const k = e.key.toLowerCase();
+			if (k === 'z' || k === 'y') {
+				e.preventDefault();
+				k === 'y' || e.shiftKey ? redo() : undo();
+			}
+		});
+
+		$('picker').addEventListener('click', (e) => {
+			const b = e.target.closest('.chip');
+			if (!b) return;
+			joint = b.dataset.l;
+			cycle = null;
+			render();
+			b.parentElement.querySelector(`[data-l="${joint}"]`)?.focus();
+		});
+		document.querySelectorAll('.pad .btn').forEach((b) => {
+			const d = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[b.dataset.d];
+			b.onclick = () => nudge(...d);
+		});
+		$('undo').onclick = undo;
+		$('redo').onclick = redo;
+		$('peek').onclick = () => {
+			peek = !peek;
+			render();
+		};
+		$('revert-dir').onclick = () => {
+			for (const l of Object.keys(edits[dir.src] ?? {})) commit(dir.src, l, srcPose(dir.src)[l], saved[dir.src][l]);
+			render();
+		};
+		$('save').onclick = () => {
+			for (const [src, e] of Object.entries(edits)) saved[src] = { ...saved[src], ...e };
+			edits = {};
+			history = [];
+			future = [];
+			render();
+			$('status').innerHTML = '<b>Standing joints saved.</b> Undo in Studio restores them.';
+		};
+		$('theme').onclick = () => {
+			const root = document.documentElement;
+			const dark = root.dataset.theme
+				? root.dataset.theme === 'dark'
+				: !matchMedia('(prefers-color-scheme: light)').matches;
+			root.dataset.theme = dark ? 'light' : 'dark';
+		};
+		$('demo-reset').onclick = () => {
+			resetDemo();
+			fit();
+		};
+
+		resetDemo();
+		new ResizeObserver(fit).observe(document.querySelector('.sheet-body'));
+		shortLandscape.addEventListener('change', fit);
+		fit();
+	})();
+</script>
+</body>
+</html>

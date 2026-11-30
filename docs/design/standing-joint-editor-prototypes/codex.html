@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Codex independent concept</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --background: light-dark(#faf7f0, #111317);
+  --card: light-dark(#fffdf7, #202329);
+  --foreground: light-dark(#25282d, #f2eee6);
+  --muted-foreground: light-dark(#5e625f, #b8b5ad);
+  --border: color-mix(in srgb, var(--muted-foreground) 30%, var(--card));
+  --font-sans: system-ui, sans-serif;
+}
+body { margin: 12px auto; padding: 0 8px; max-width: 900px; background: var(--background); }
+@media (max-height: 430px) and (min-width: 571px) {
+  body { margin-block: 4px; }
+}
+</style>
+</head>
+<body>
+<style>
+ #pd-codex { --surface:var(--card); --ink:var(--foreground); --low:var(--muted-foreground); --edge:var(--border); --stage:var(--background); --gold:light-dark(#845223,#e1a871); color:var(--ink); font:14px/1.45 var(--font-sans,sans-serif); min-width:0; }
+ #pd-codex :is(h2,h3,p,figure) {margin:0}
+ #pd-codex .joint-dialog {background:var(--surface);border:1px solid var(--edge);border-radius:16px;overflow:hidden}
+ #pd-codex .joint-head {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;border-bottom:1px solid var(--edge)}
+ #pd-codex h2 {font-size:1rem;font-weight:650}
+ #pd-codex h3 {font-size:.875rem;font-weight:600}
+ #pd-codex .body {display:grid;grid-template-columns:minmax(0,1.5fr) minmax(210px,1fr);gap:20px;padding:16px}
+ #pd-codex .work-area {display:grid;grid-template-rows:auto 1fr;gap:8px}
+ #pd-codex .stage-head {display:flex;justify-content:space-between;align-items:center;gap:8px}
+ #pd-codex .stage {position:relative;isolation:isolate;display:grid;place-items:center;min-width:0;min-height:220px;background:var(--stage);border:1px solid var(--edge);border-radius:8px}
+ #pd-codex .art {position:relative;width:min(100%,270px);aspect-ratio:1}
+ #pd-codex .art img,#pd-codex .art svg {position:absolute;inset:0;width:100%;height:100%}
+ #pd-codex .art img {image-rendering:pixelated}
+ #pd-codex .art svg {overflow:visible;touch-action:none}
+ #pd-codex .bone {stroke:var(--ink);stroke-opacity:.55;stroke-width:1;vector-effect:non-scaling-stroke}
+ #pd-codex .bone.active {stroke:var(--gold);stroke-opacity:1;stroke-width:2}
+ #pd-codex .joint-point {fill:var(--ink);stroke:var(--stage);stroke-width:1;vector-effect:non-scaling-stroke}
+ #pd-codex .joint-point.active {fill:var(--gold);stroke:var(--stage);stroke-width:2}
+ #pd-codex .inspector {display:grid;align-content:start;gap:12px;min-width:0;padding-top:2px}
+ #pd-codex .field {display:grid;gap:4px;min-width:0;font-weight:550}
+ #pd-codex select,#pd-codex button {font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--edge);border-radius:8px;min-height:44px;padding:0 10px}
+ #pd-codex .stage-head select {width:min(100%,142px)}
+ #pd-codex button {cursor:pointer}
+ #pd-codex button:disabled {opacity:.47;cursor:default}
+ #pd-codex button:focus-visible,#pd-codex select:focus-visible {outline:2px solid var(--gold);outline-offset:2px}
+ #pd-codex .quiet {border-color:transparent;background:transparent}
+ #pd-codex .primary {border-color:var(--gold);background:var(--gold);color:light-dark(#fff,#211407);font-weight:650;white-space:nowrap}
+ #pd-codex .nudge {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+ #pd-codex .nudge button {padding:0;display:grid;place-items:center}
+ #pd-codex .nudge svg {width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+ #pd-codex .low {color:var(--low);font-size:.875em}
+ #pd-codex .readout {font-variant-numeric:tabular-nums;color:var(--low)}
+ #pd-codex .inspector-actions {display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+ #pd-codex .inspector-actions button {text-align:start}
+ #pd-codex .joint-footer {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-top:1px solid var(--edge)}
+ #pd-codex [hidden] {display:none!important}
+ @media (max-width:510px) {
+  #pd-codex .body {grid-template-columns:minmax(0,1fr);gap:12px;padding:12px}
+  #pd-codex .stage {min-height:164px}
+  #pd-codex .art {width:min(100%,204px)}
+  #pd-codex .inspector {gap:7px;padding:0}
+  #pd-codex .joint-footer,#pd-codex .joint-head {padding:8px 12px}
+ }
+</style>
+<div id="pd-codex">
+ <div class="joint-dialog">
+  <header class="joint-head"><span class="low">Adventurer</span><h2>Edit standing joints</h2><span></span></header>
+  <div class="body">
+   <div class="work-area">
+    <label class="stage-head" for="pd-facing"><span>Facing</span><select id="pd-facing"><option value="south">South</option><option value="east">East</option><option value="west">West · mirrored</option></select></label>
+    <figure class="stage">
+     <div class="art"><img src="../../../app/dev-fixtures/s4rig/walk_south_0.png" alt="Illustrative pixel character"><svg viewBox="0 0 64 64" aria-hidden="true"></svg></div>
+     <img data-east src="../../../app/dev-fixtures/s4rig/walk_east_0.png" alt="" hidden>
+    </figure>
+   </div>
+   <div class="inspector">
+    <label class="field">Selected joint<select id="pd-joint"></select></label>
+    <p class="low" id="pd-hint">Drag a joint on the sprite or move it one pixel at a time.</p>
+    <div class="nudge" role="group" aria-label="Move joint one pixel">
+     <button type="button" data-x="-1" data-y="0" aria-label="Move left"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10H4m0 0 5-5m-5 5 5 5"/></svg></button>
+     <button type="button" data-x="0" data-y="-1" aria-label="Move up"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4m0 0-5 5m5-5 5 5"/></svg></button>
+     <button type="button" data-x="0" data-y="1" aria-label="Move down"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12m0 0-5-5m5 5 5-5"/></svg></button>
+     <button type="button" data-x="1" data-y="0" aria-label="Move right"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m0 0-5-5m5 5-5 5"/></svg></button>
+    </div>
+    <p class="readout" role="status"></p>
+    <div class="inspector-actions">
+     <button type="button" class="quiet" data-action="reset">Reset this joint</button>
+     <button type="button" class="quiet" data-action="compare" aria-pressed="false">Preview saved</button>
+     <button type="button" data-action="source" hidden>Edit East</button>
+    </div>
+   </div>
+  </div>
+  <footer class="joint-footer">
+   <div><p data-summary role="status"></p><p class="low">Used for future moves and item fitting.</p></div>
+   <button type="button" class="primary" data-action="save">Save joints</button>
+  </footer>
+ </div>
+</div>
+<script>
+ (() => {
+ const root=document.getElementById('pd-codex'), facing=root.querySelector('#pd-facing'), picker=root.querySelector('#pd-joint'), svg=root.querySelector('.art svg'), img=root.querySelector('.art img');
+ const art={south:img.src,east:root.querySelector('[data-east]').src};
+ const labels=['Nose','Neck','Right eye','Left eye','Right ear','Left ear','Right shoulder','Left shoulder','Right elbow','Left elbow','Right wrist','Left wrist','Right hip','Left hip','Right knee','Left knee','Right ankle','Left ankle'];
+ const south=[[32,24],[32,29],[30,22],[34,22],[28,23],[36,23],[26,30],[38,30],[24,36],[40,36],[19,43],[41,43],[29,42],[35,42],[29,49],[35,49],[29,55],[35,55]];
+ const east=[[35,24],[33,29],[34,22],[35,22],[31,23],[32,23],[31,30],[35,30],[29,36],[36,36],[29,42],[37,42],[31,42],[35,42],[31,49],[35,49],[31,55],[35,55]];
+ const limbs=[[0,1],[1,6],[1,7],[6,8],[7,9],[8,10],[9,11],[1,12],[1,13],[12,13],[12,14],[13,15],[14,16],[15,17]];
+ const saved={south,east}, drafts={south:south.map(p=>[...p]),east:east.map(p=>[...p])};
+ drafts.south[10]=[24,43];
+ let selected=10, compare=false, drag;
+ picker.replaceChildren(...labels.map((label,index)=>new Option(label,index)));
+ const action=name=>root.querySelector('[data-action="'+name+'"]');
+ const mirrored=()=>facing.value==='west';
+ const source=()=>mirrored()?'east':facing.value;
+ const make=(tag,attributes)=>{
+   const item=document.createElementNS('http://www.w3.org/2000/svg',tag);
+   for(const [key,val] of Object.entries(attributes)) item.setAttribute(key,val);
+   return item;
+ };
+ const pointChanged=(k,i)=>drafts[k][i].some((coord,axis)=>coord!==saved[k][i][axis]);
+ function draw(){
+  const side=source(), busy=mirrored()||compare;
+  if(img.src!==art[side])img.src=art[side];
+  img.style.transform=mirrored()?'scaleX(-1)':'';
+  const points=(compare?saved:drafts)[side].map(([x,y])=>[mirrored()?64-x:x,y]);
+  svg.replaceChildren(...limbs.map(([i,j])=>make('line',{x1:points[i][0],y1:points[i][1],x2:points[j][0],y2:points[j][1],class:'bone'+([i,j].includes(selected)?' active':'')})),...points.map(([x,y],i)=>make('circle',{cx:x,cy:y,r:i===selected?1.65:.8,class:'joint-point'+(selected===i?' active':''),'data-index':i})));
+  svg.append(svg.querySelector('.joint-point.active'));
+  picker.value=selected;
+  const [x,y]=points[selected];
+  root.querySelector('.readout').textContent='X '+x+' · Y '+y+' px';
+  root.querySelector('#pd-hint').textContent=mirrored()?'West follows the drawn East facing.':compare?'Saved positions shown.':'Drag a joint on the sprite or move it one pixel at a time.';
+  root.querySelectorAll('[data-x]').forEach(button=>button.disabled=busy);
+  action('reset').disabled=busy||!pointChanged(side,selected);
+  action('compare').hidden=mirrored();
+  action('compare').disabled=!drafts[side].some((_,i)=>pointChanged(side,i));
+  action('compare').textContent=compare?'Back to edits':'Preview saved';
+  action('compare').setAttribute('aria-pressed',compare);
+  action('source').hidden=!mirrored();
+  const count=['south','east'].filter(k=>drafts[k].some((_,i)=>pointChanged(k,i))).length;
+  root.querySelector('[data-summary]').textContent=count?count+' '+(count===1?'facing':'facings')+' with unsaved edits':'All joints saved';
+  action('save').disabled=!count||compare;
+ }
+ facing.addEventListener('change',()=>{compare=false;draw()});
+ picker.addEventListener('change',()=>{selected=Number(picker.value);draw()});
+ root.querySelectorAll('[data-x]').forEach(button=>button.addEventListener('click',()=>{
+  const p=drafts[source()][selected]; drafts[source()][selected]=[Math.max(0,Math.min(64,p[0]+Number(button.dataset.x))),Math.max(0,Math.min(64,p[1]+Number(button.dataset.y)))];draw();
+ }));
+ action('reset').addEventListener('click',()=>{drafts[source()][selected]=[...saved[source()][selected]];draw()});
+ action('compare').addEventListener('click',()=>{compare=!compare;draw()});
+ action('source').addEventListener('click',()=>{facing.value='east';facing.focus();draw()});
+ action('save').addEventListener('click',()=>{for(const k of ['south','east'])saved[k]=drafts[k].map(p=>[...p]);draw()});
+ function coords(event){
+  const r=svg.getBoundingClientRect();
+  return [Math.max(0,Math.min(64,Math.round((event.clientX-r.left)*64/r.width))),Math.max(0,Math.min(64,Math.round((event.clientY-r.top)*64/r.height)))];
+ }
+ svg.addEventListener('pointerdown',event=>{
+  if(compare||mirrored()||event.button!==0||drag)return;
+  const [x,y]=coords(event), points=drafts[source()];
+  const candidates=points.map(([a,b],i)=>({i,d:Math.hypot(a-x,b-y)})).sort((a,b)=>a.d-b.d||((b.i===selected)-(a.i===selected)));
+  if(candidates[0].d>3.4)return;
+  selected=candidates[0].i;
+  drag={id:event.pointerId,side:source(),index:selected,initial:[...points[selected]],start:[x,y]};
+  svg.setPointerCapture(event.pointerId);draw();
+ });
+ svg.addEventListener('pointermove',event=>{
+  if(drag?.id!==event.pointerId)return;
+  const at=coords(event);
+  drafts[drag.side][drag.index]=drag.initial.map((value,axis)=>Math.max(0,Math.min(64,value+at[axis]-drag.start[axis])));
+  draw();
+ });
+ svg.addEventListener('pointerup',event=>{if(drag?.id===event.pointerId)drag=null});
+ svg.addEventListener('pointercancel',event=>{if(drag?.id===event.pointerId){drafts[drag.side][drag.index]=drag.initial;drag=null;draw()}});
+ draw();
+ })();
+</script>
+</body>
+</html>
