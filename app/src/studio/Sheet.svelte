@@ -157,6 +157,8 @@
 		if (!unmounting && !locked) onclose();
 	}}
 	oncancel={(e) => {
+		// A file input inside fires a bubbling cancel when its picker is closed; only Escape on the dialog closes it.
+		if (e.target !== e.currentTarget) return;
 		e.preventDefault();
 		requestClose();
 	}}

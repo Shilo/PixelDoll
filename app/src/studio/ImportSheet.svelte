@@ -38,13 +38,7 @@
 		pixelLabCharacterPage,
 		type LibraryCharacter
 	} from '../lib/pixellab/library.ts';
-	import {
-		canWatchFolder,
-		isEquipmentZip,
-		sameStandingArt,
-		watchFolder,
-		type WatchedFolder
-	} from './equipmentZip.ts';
+	import { isEquipmentZip, sameStandingArt } from './equipmentZip.ts';
 	import {
 		CharacterImportError,
 		readCharacterZip,
@@ -53,6 +47,7 @@
 		type ImportedCharacter
 	} from '../lib/store/import.ts';
 	import { MAX_ZIP_BYTES } from '../lib/store/zip.ts';
+	import { assetUrl } from '../lib/assets.ts';
 	import { clipKind } from '../lib/runtime/timeline.js';
 	import {
 		ui,
@@ -167,47 +162,28 @@
 		}
 	);
 	// A character picked from PixelLab arrives as its body alone: PixelLab hands out a paper doll's separate items only
-	// through its website's Export → Equipment spritesheets (ZIP). That ZIP is an optional second step, dropped in or
-	// picked up from the Downloads folder, and then replaces the body-only import.
+	// through its website's Export → Equipment spritesheets (ZIP). That ZIP is an optional second step, dropped anywhere
+	// on the dialog or chosen, and then replaces the body-only import.
 	let picked = $state(''),
-		pickedAt = 0,
 		pickedProject: Project | null = null;
 	let equipment = $state<'none' | 'added' | 'mismatch'>('none');
-	let watching = $state(false),
-		watchStop: AbortController | null = null;
 	let equipmentInput = $state<HTMLInputElement>();
 	let equipmentDragging = $state(false);
-	const canWatch = canWatchFolder();
+	const equipmentOpen = $derived(!!prepared && !!picked && equipment !== 'added');
 	const equipmentItems = $derived(
 		prepared?.project.manifest.items.filter((item) => item.slot !== 'body').length ?? 0
 	);
-	function stopWatching() {
-		watchStop?.abort();
-		watchStop = null;
-		watching = false;
-	}
-	/** Swaps in the equipment ZIP, compared with the character as picked (not the State chosen since). From the folder
-	 *  `watch` it must show that body, and any other download is skipped; chosen by hand it is taken with a warning when
-	 *  its body differs. */
-	async function addEquipment(data: Uint8Array, watch?: AbortSignal) {
-		let layered = false;
-		try {
-			layered = await isEquipmentZip(data);
-		} catch (e) {
-			// Any other ZIP in the Downloads folder, even a broken one, is simply not this character's.
-			if (!watch) throw e;
-		}
-		if (!layered) {
-			if (watch) return false;
+	/** Swaps in the equipment ZIP, compared with the character as picked (not the State chosen since); a different body is
+	 *  still taken, with a warning. */
+	async function addEquipment(data: Uint8Array) {
+		if (!(await isEquipmentZip(data)))
 			throw new LocalizedError(
 				'This ZIP has no PixelLab items. In PixelLab, choose Export → Equipment spritesheets (ZIP).',
 				'import.error.noEquipment'
 			);
-		}
 		const result = await readCharacterZip(data, undefined, 'all');
+		if (!alive) return;
 		const same = !!pickedProject && sameStandingArt(pickedProject, result.project);
-		if ((!same && watch) || watch?.aborted || !alive) return false;
-		stopWatching();
 		bytes = data;
 		prepared = result;
 		previewValid = true;
@@ -218,7 +194,6 @@
 		moveStates = [];
 		excludedPoses = [];
 		equipment = same ? 'added' : 'mismatch';
-		return true;
 	}
 	async function equipmentFiles(files: readonly File[]) {
 		if (busy || !files.length) return;
@@ -250,66 +225,18 @@
 			else void equipmentFiles(files);
 		}
 	);
+	// While the equipment step is open, a ZIP dropped anywhere on the dialog adds it.
+	const windowDrop = {
+		enter: (e: DragEvent) => equipmentOpen && equipmentDrop.enter(e),
+		leave: (e: DragEvent) => equipmentOpen && equipmentDrop.leave(e),
+		over: (e: DragEvent) => (equipmentOpen ? equipmentDrop.over(e) : preventFileNavigation(e)),
+		drop: (e: DragEvent) => (equipmentOpen ? equipmentDrop.drop(e) : preventFileNavigation(e))
+	};
 	function equipmentChanged(e: Event) {
 		const input = e.currentTarget as HTMLInputElement,
 			files = Array.from(input.files ?? []);
 		input.value = '';
 		void equipmentFiles(files);
-	}
-	async function toggleWatch(on: boolean) {
-		if (!on) return stopWatching();
-		let folder: FileSystemDirectoryHandle;
-		try {
-			folder = await showDirectoryPicker({
-				id: 'pixellab-downloads',
-				mode: 'read',
-				startIn: 'downloads'
-			});
-		} catch (e) {
-			// Closing the folder picker is a choice, not a failure.
-			if ((e as DOMException)?.name !== 'AbortError') fail(e);
-			return;
-		}
-		if (!alive) return;
-		stopWatching();
-		const stop = (watchStop = new AbortController());
-		watching = true;
-		// Anything saved shortly before the character was picked counts, in case it was exported first.
-		void watchFolder(
-			folder as unknown as WatchedFolder,
-			pickedAt - 10 * 60_000,
-			async (file) => {
-				if (file.size > MAX_ZIP_BYTES) return false;
-				if (busy) return null; // Offer it again once the current step finishes.
-				busy = true;
-				try {
-					let data: Uint8Array;
-					try {
-						data = new Uint8Array(await file.arrayBuffer());
-					} catch {
-						// The file moved or is still locked by the browser saving it: try again on the next poll.
-						return null;
-					}
-					return await addEquipment(data, stop.signal);
-				} catch (e) {
-					// This character's ZIP that cannot be imported: say why and keep watching for a good copy.
-					if (alive && !stop.signal.aborted) fail(e);
-					return false;
-				} finally {
-					if (alive) busy = false;
-				}
-			},
-			stop.signal
-		)
-			.catch((e) => {
-				if (alive && !stop.signal.aborted) fail(e);
-			})
-			.finally(() => {
-				if (watchStop === stop) {
-					watchStop = null;
-					watching = false;
-				}
-			});
 	}
 	const reads = new AbortController();
 	const peekScope = crypto.randomUUID();
@@ -324,7 +251,6 @@
 	onDestroy(() => {
 		alive = false;
 		reads.abort();
-		stopWatching();
 	});
 	const preview = $derived.by(() => {
 		const p = prepared?.project;
@@ -366,7 +292,6 @@
 		}
 	});
 	function reset() {
-		stopWatching();
 		picked = '';
 		pickedProject = null;
 		equipment = 'none';
@@ -503,7 +428,6 @@
 			);
 			if (alive) {
 				picked = selected;
-				pickedAt = Date.now();
 				pickedProject = prepared?.project ?? null;
 			}
 		} catch (e) {
@@ -605,7 +529,12 @@
 	}
 </script>
 
-<svelte:window ondragover={preventFileNavigation} ondrop={preventFileNavigation} />
+<svelte:window
+	ondragenter={windowDrop.enter}
+	ondragleave={windowDrop.leave}
+	ondragover={windowDrop.over}
+	ondrop={windowDrop.drop}
+/>
 
 <Sheet
 	title={source === 'device' ? t('import.titleFile') : t('import.titlePixelLab')}
@@ -667,6 +596,72 @@
 			/>{/if}
 	{/snippet}
 
+	{#if prepared}
+		<label class="field"
+			><span class="label">{t('import.characterName')}</span><input
+				class="bu-input input"
+				type="text"
+				bind:value={name}
+				maxlength="60"
+				disabled={busy}
+			/></label
+		>
+		{#if originalDirections.length}
+			<details>
+				<summary>{t('common.directions')}</summary>
+				<p class="muted small">
+					{t('import.directionsHint')}
+				</p>
+				{#if replaced.length}<p
+						class="bu-notice"
+						data-size="compact"
+						data-tone="warning"
+						role="status"
+					>
+						{t('import.replaceDirectionArt', { directions: displayDirectionList(replaced) })}
+					</p>{/if}
+				<DirectionPresets
+					active={activePreset}
+					available={(preset) => availablePresets.includes(preset)}
+					disabled={busy}
+					onselect={choosePreset}
+				/>
+				{#if availablePresets.length < PRESETS.length}<p class="muted small">
+						{t('import.unavailablePresets')}
+					</p>{/if}
+				<DirectionCompass
+					label={t('import.directionsToImport')}
+					{selected}
+					available={availableDirections}
+					mirrorSources={originalIds}
+					{mirrors}
+					disabled={busy}
+					ontoggle={(dir) => changeDirection(dir, 'direction')}
+					onmirror={(dir) => changeDirection(dir, 'mirror')}
+				/>
+				<p class="sr" role="status">
+					{previewFacing
+						? t('import.previewDirection', {
+								direction: displayDirection(previewFacing.id)
+							})
+						: t('import.noDirections')}
+				</p>
+				{#if previewFacing && directions.length > 1}<label class="field">
+						<span class="label">{t('import.previewDirectionLabel')}</span>
+						<select
+							class="bu-input input"
+							value={previewFacing.id}
+							disabled={busy}
+							onchange={(event) => (facing = event.currentTarget.value as DirectionName)}
+						>
+							{#each directions as direction (direction.id)}<option value={direction.id}
+									>{displayDirection(direction.id)}</option
+								>{/each}
+						</select>
+					</label>{/if}
+			</details>
+		{/if}
+	{/if}
 	{#if states.length > 1}
 		<div class="field">
 			<label class="label" for="import-standing-state">{t('import.standingState')}</label>
@@ -706,9 +701,7 @@
 	{#if states.some((state) => state.animations !== 0)}
 		<section class="state-moves" role="group" aria-labelledby="import-moves-title">
 			<h3 class="section-title" id="import-moves-title">{t('import.movesTitle')}</h3>
-			<p class="faint small">
-				{t('import.movesHint')}
-			</p>
+			{#if states.length > 1}<p class="faint small">{t('import.movesHint')}</p>{/if}
 			{#each states.filter((state) => state.animations !== 0) as state (state.id)}
 				<label class="check"
 					><input
@@ -829,12 +822,7 @@
 										/>{/key}{/if}
 								<span
 									><b>{ch.name || t('import.untitledCharacter')}</b><span class="faint small"
-										>{t('import.libraryCounts', {
-											directions: t('export.count.directions', {
-												count: ch.directions
-											}),
-											moves: t('export.count.moves', { count: ch.animation_count })
-										})}</span
+										>{t('export.count.directions', { count: ch.directions })}</span
 									></span
 								>
 							</button>
@@ -916,7 +904,7 @@
 					{t('import.stalePreview')}
 				</p>
 			{:else}<p class="muted">
-					{t('import.previewSummary', {
+					{t(equipmentItems ? 'import.previewSummary' : 'import.previewSummaryNoItems', {
 						directions: t('export.count.directions', { count: directions.length }),
 						states: t('import.count.states', {
 							count: prepared.project.manifest.rig.animations.filter(
@@ -928,74 +916,88 @@
 								(clip) => clipKind(clip) === 'move' && !directionChoice?.leftOut.includes(clip.id)
 							).length
 						}),
-						items: t('import.count.separateItems', {
-							count: prepared.project.manifest.items.filter((i) => i.slot !== 'body').length
-						})
+						items: t('import.count.separateItems', { count: equipmentItems })
 					})}
 				</p>{/if}
 		</div>
-		{#if picked && equipment === 'none'}
+		{#if equipmentOpen}
 			<section class="equipment-step" aria-labelledby="import-equipment-title">
 				<h3 class="section-title" id="import-equipment-title">{t('import.equipment.title')}</h3>
-				<p class="faint small">{t('import.equipment.hint')}</p>
+				<p class="muted small">{t('import.equipment.hint')}</p>
+				<details class="equipment-guide">
+					<summary>{t('import.equipment.instructions')}</summary>
+					<!-- On-screen names in bold; PixelLab's own menu names stay in English like its website. -->
+					{#snippet openLabel()}<b>{t('import.equipment.openName')}</b>{/snippet}
+					{#snippet exportLabel()}<b>Export</b>{/snippet}
+					{#snippet equipmentLabel()}<b>Equipment spritesheets (ZIP)</b>{/snippet}
+					{#snippet dropLabel()}<b>{t('import.equipment.drop')}</b>{/snippet}
+					<ol class="small">
+						<li><RichMessage key="import.equipment.steps.open" slots={{ open: openLabel }} /></li>
+						<li>
+							<RichMessage
+								key="import.equipment.steps.export"
+								slots={{ export: exportLabel, equipment: equipmentLabel }}
+							/>
+						</li>
+						<li><RichMessage key="import.equipment.steps.drop" slots={{ drop: dropLabel }} /></li>
+					</ol>
+					<figure class="equipment-example">
+						<figcaption class="faint small">{t('import.equipment.example')}</figcaption>
+						<img
+							src={assetUrl('guides/pixellab-equipment-export.png')}
+							width="293"
+							height="285"
+							alt={t('import.equipment.menuImage')}
+							loading="lazy"
+						/>
+					</figure>
+				</details>
 				<div class="equipment-actions">
 					<a
-						class="bu-action btn"
+						class="bu-action btn equipment-open"
 						data-variant="outline"
 						data-trail="import.equipment.open"
 						href={pixelLabCharacterPage(picked)}
 						target="_blank"
 						rel="noopener noreferrer"
-						><ExternalLink size={16} aria-hidden="true" />{t('import.equipment.open')}</a
+						><ExternalLink size={16} aria-hidden="true" /><span>{t('import.equipment.open')}</span
+						></a
 					>
 					<button
-						class="bu-action btn"
+						type="button"
+						class="bu-action btn equipment-drop"
 						data-variant="outline"
+						class:dragging={equipmentDragging}
 						disabled={busy}
+						aria-busy={busy}
 						data-trail="import.equipment.choose"
-						onclick={() => equipmentInput?.click()}>{t('import.chooseZip')}</button
+						onclick={() => equipmentInput?.click()}
 					>
-					<input
-						hidden
-						type="file"
-						accept=".zip,application/zip"
-						aria-label={t('import.equipment.zip')}
-						bind:this={equipmentInput}
-						disabled={busy}
-						onchange={equipmentChanged}
-					/>
+						<FileArchive size={20} aria-hidden="true" />
+						<span
+							>{busy
+								? t('import.reading')
+								: equipmentDragging
+									? t('import.equipment.release')
+									: t('import.equipment.drop')}</span
+						>
+					</button>
 				</div>
-				<section
-					class="bu-dialog-surface equipment-drop"
-					aria-label={t('import.equipment.dropArea')}
-					aria-busy={busy}
-					ondragenter={equipmentDrop.enter}
-					ondragleave={equipmentDrop.leave}
-					ondragover={equipmentDrop.over}
-					ondrop={equipmentDrop.drop}
-				>
-					<FileArchive size={20} aria-hidden="true" />
-					<span>{equipmentDragging ? t('import.release') : t('import.equipment.drop')}</span>
-				</section>
-				{#if canWatch}
-					<SettingsItemToggle
-						setting="watch-downloads"
-						checked={watching}
-						disabled={busy && !watching}
-						onchange={async (event) => {
-							const input = event.currentTarget;
-							await toggleWatch(input.checked);
-							input.checked = watching; // A canceled folder picker leaves the switch off.
-						}}
-					>
-						<span class="row-name">{t('import.equipment.watch')}</span>
-					</SettingsItemToggle>
-					<p class="faint small" role="status">
-						{watching ? t('import.equipment.watching') : t('import.equipment.watchHint')}
-					</p>
-				{/if}
+				<input
+					hidden
+					type="file"
+					accept=".zip,application/zip"
+					aria-label={t('import.equipment.zip')}
+					bind:this={equipmentInput}
+					disabled={busy}
+					onchange={equipmentChanged}
+				/>
 			</section>
-		{:else if equipment !== 'none'}
+			{#if equipmentDragging}<div class="equipment-overlay" aria-hidden="true">
+					<span>{t('import.equipment.release')}</span>
+				</div>{/if}
+		{/if}
+		{#if equipment !== 'none'}
 			<p
 				class="bu-notice"
 				data-size="compact"
@@ -1012,88 +1014,16 @@
 				>
 			</p>
 		{/if}
-		{#if preview && previewValid}
+		{#if preview && previewValid && equipment === 'none'}
 			<p class="bu-notice" data-size="compact" data-tone="neutral">
 				<Info size={16} aria-hidden="true" />
-				<span>
-					{t('import.appearanceTip')}<br />
-					{t('import.appearanceTipPath')}<br />
-					{#snippet nameCode()}<code>{name.trim() || t('import.characterName')}</code>{/snippet}
-					{#snippet actionCode()}<code>{t('appearance.action')}</code>{/snippet}
-					<span class="steps"
-						><RichMessage
-							key="import.appearanceTipSteps"
-							slots={{ name: nameCode, action: actionCode }}
-						/></span
-					>
-				</span>
+				{#snippet actionCode()}<code>{t('appearance.action')}</code>{/snippet}
+				<span class="steps"
+					><RichMessage key="import.appearanceTip" slots={{ action: actionCode }} /></span
+				>
 			</p>
 		{/if}
 		{#if busy && !saving}<p class="muted" role="status">{t('import.updatingPreview')}</p>{/if}
-		<label class="field"
-			><span class="label">{t('import.characterName')}</span><input
-				class="bu-input input"
-				type="text"
-				bind:value={name}
-				maxlength="60"
-				disabled={busy}
-			/></label
-		>
-		{#if originalDirections.length}
-			<details>
-				<summary>{t('common.directions')}</summary>
-				<p class="muted small">
-					{t('import.directionsHint')}
-				</p>
-				{#if replaced.length}<p
-						class="bu-notice"
-						data-size="compact"
-						data-tone="warning"
-						role="status"
-					>
-						{t('import.replaceDirectionArt', { directions: displayDirectionList(replaced) })}
-					</p>{/if}
-				<DirectionPresets
-					active={activePreset}
-					available={(preset) => availablePresets.includes(preset)}
-					disabled={busy}
-					onselect={choosePreset}
-				/>
-				{#if availablePresets.length < PRESETS.length}<p class="muted small">
-						{t('import.unavailablePresets')}
-					</p>{/if}
-				<DirectionCompass
-					label={t('import.directionsToImport')}
-					{selected}
-					available={availableDirections}
-					mirrorSources={originalIds}
-					{mirrors}
-					disabled={busy}
-					ontoggle={(dir) => changeDirection(dir, 'direction')}
-					onmirror={(dir) => changeDirection(dir, 'mirror')}
-				/>
-				<p class="sr" role="status">
-					{previewFacing
-						? t('import.previewDirection', {
-								direction: displayDirection(previewFacing.id)
-							})
-						: t('import.noDirections')}
-				</p>
-				{#if previewFacing && directions.length > 1}<label class="field">
-						<span class="label">{t('import.previewDirectionLabel')}</span>
-						<select
-							class="bu-input input"
-							value={previewFacing.id}
-							disabled={busy}
-							onchange={(event) => (facing = event.currentTarget.value as DirectionName)}
-						>
-							{#each directions as direction (direction.id)}<option value={direction.id}
-									>{displayDirection(direction.id)}</option
-								>{/each}
-						</select>
-					</label>{/if}
-			</details>
-		{/if}
 		{#if leftOutMoves && !directionError}<p
 				class="bu-notice"
 				data-size="compact"
@@ -1259,18 +1189,76 @@
 	.equipment-step p {
 		margin: 0;
 	}
+	/* Open on the left at its narrowest (its label wraps to two lines), the drop box fills the rest at the same height. */
 	.equipment-actions {
 		display: flex;
-		flex-wrap: wrap;
+		align-items: stretch;
 		gap: 8px;
 	}
+	.equipment-open {
+		flex: none;
+		height: auto;
+		max-width: 11em;
+		padding-block: 8px;
+		text-align: start;
+		white-space: normal;
+		text-wrap: balance;
+	}
+	/* The same outline control as Open, dashed so it reads as a place to drop a file. */
 	.equipment-drop {
-		display: flex;
-		align-items: center;
-		justify-content: center;
+		flex: 1;
+		justify-content: flex-start;
+		text-align: start;
+		height: auto;
+		min-width: 0;
+		padding: 12px 16px;
+		border-style: dashed;
+		white-space: normal;
+	}
+	.equipment-guide ol {
+		display: grid;
+		gap: 4px;
+		margin: 8px 0;
+		padding-inline-start: 20px;
+		list-style: decimal;
+	}
+	/* A framed picture with a caption, so PixelLab's buttons in it don't read as controls here. */
+	.equipment-example {
+		display: grid;
+		justify-items: center;
 		gap: 8px;
-		padding: 16px;
-		text-align: center;
+		margin: 0;
+		padding: 10px 12px 14px;
+		border-radius: var(--r-ctl);
+		background: var(--bg-hover);
+	}
+	.equipment-example figcaption {
+		justify-self: start;
+	}
+	.equipment-example img {
+		display: block;
+		max-width: 100%;
+		height: auto;
+		pointer-events: none;
+		user-select: none;
+	}
+	.equipment-drop.dragging {
+		outline: 2px dashed var(--accent);
+		outline-offset: -6px;
+	}
+	/* While a ZIP is dragged over the dialog, the whole dialog takes it, wherever the drop box has scrolled to. */
+	.equipment-overlay {
+		position: absolute;
+		inset: 0;
+		z-index: 2;
+		display: grid;
+		place-items: center;
+		outline: 2px dashed var(--accent);
+		outline-offset: -8px;
+		border-radius: inherit;
+		background: color-mix(in srgb, var(--bg) 75%, transparent);
+		font-weight: 600;
+		pointer-events: none;
 	}
 	.state-moves h3 {
 		margin: 0;

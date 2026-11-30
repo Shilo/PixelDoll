@@ -1360,7 +1360,7 @@ test('device import includes sibling moves and preserves explicit selections whe
 	await expect(dialog.locator('.import-preview')).toContainText('3 states · 2 moves');
 	await punchState.uncheck();
 	await expect(dialog.locator('.import-preview')).toContainText('2 states · 2 moves');
-	await expect(moves).toContainText('Moves keep the appearance of their source state.');
+	await expect(moves).toContainText('Moves keep their state’s look.');
 	await expect(base).toBeChecked();
 	await expect(base).toBeEnabled();
 	await expect(punch).toBeChecked();
@@ -2034,7 +2034,7 @@ test('PixelLab link import initially selects all compatible states and sibling m
 	expect(requests).toEqual(['GET']);
 });
 
-test('a character picked from PixelLab gains its separate items from the Equipment spritesheets ZIP', async ({
+test('a character picked from PixelLab gains its equipment items from the Equipment spritesheets ZIP', async ({
 	page,
 	context
 }) => {
@@ -2081,18 +2081,44 @@ test('a character picked from PixelLab gains its separate items from the Equipme
 	const dialog = page.getByRole('dialog', { name: 'Import from PixelLab', exact: true });
 	await dialog.getByLabel('Direct import (connection optional)', { exact: true }).fill(ID);
 	await dialog.getByRole('button', { name: 'Preview character', exact: true }).click();
-	await expect(dialog.locator('.import-preview')).toContainText('0 separate items');
-	const step = dialog.getByRole('region', { name: 'Separate items', exact: true });
+	await expect(dialog.locator('.import-preview')).toContainText('1 direction');
+	await expect(dialog.locator('.import-preview')).not.toContainText('equipment item');
+	const step = dialog.getByRole('region', {
+		name: 'Separate equipment items (optional)',
+		exact: true
+	});
 	const popup = page.waitForEvent('popup');
-	await step.getByRole('link', { name: 'Open in PixelLab', exact: true }).click();
+	await step.getByRole('link', { name: 'Open character in PixelLab', exact: true }).click();
 	expect((await popup).url()).toContain(`pixellab.ai/create-character/${ID}`);
-	await step.getByLabel('Equipment ZIP', { exact: true }).setInputFiles({
+	// Closing the file picker fires a bubbling cancel; it must not ask to discard the review.
+	await step
+		.getByLabel('Equipment ZIP', { exact: true })
+		.evaluate((input) => input.dispatchEvent(new Event('cancel', { bubbles: true })));
+	await expect(page.getByRole('alertdialog', { name: 'Discard changes?' })).toHaveCount(0);
+	// A ZIP dropped anywhere on the dialog is read as equipment: the body-only ZIP is refused.
+	await dialog.getByRole('heading', { name: 'Import from PixelLab' }).evaluate((target, bytes) => {
+		const files = new DataTransfer();
+		files.items.add(new File([new Uint8Array(bytes)], 'Hero.zip', { type: 'application/zip' }));
+		for (const type of ['dragenter', 'dragover', 'drop'])
+			target.dispatchEvent(
+				new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: files })
+			);
+	}, Array.from(character));
+	await expect(dialog).toContainText('This ZIP has no PixelLab items.');
+	const chooser = page.waitForEvent('filechooser');
+	await step
+		.getByRole('button', { name: 'Drop the ZIP here or choose a file', exact: true })
+		.click();
+	await (
+		await chooser
+	).setFiles({
 		name: 'Paper_hero.zip',
 		mimeType: 'application/zip',
 		buffer: Buffer.from(equipment)
 	});
-	await expect(dialog).toContainText('Added 1 separate item from the Equipment spritesheets ZIP.');
-	await expect(dialog.locator('.import-preview')).toContainText('1 separate item');
+	await expect(dialog).toContainText('Added 1 equipment item.');
+	await expect(dialog.locator('.import-preview')).toContainText('1 equipment item');
+	await expect(step).toHaveCount(0);
 	await expect(dialog.getByLabel('Character name', { exact: true })).toHaveValue('Paper hero');
 	await expect(dialog).not.toContainText('Set up the pose rig to fit gear');
 	await dialog.getByRole('button', { name: 'Import character', exact: true }).click();
@@ -2651,10 +2677,9 @@ test('device import roundtrip, duplicate copies, persistence and local deletion'
 		await expect(page.getByRole('img', { name: 'Character import preview' })).toBeVisible();
 		const appearanceNote = page
 			.locator('.bu-notice[data-size="compact"]')
-			.filter({ hasText: 'Clothes drawn on the character' });
-		await expect(appearanceNote).toContainText('To remove or change them after import:');
+			.filter({ hasText: 'Clothes drawn on the body' });
 		await page.getByLabel('Character name', { exact: true }).fill(name);
-		await expect(appearanceNote.locator('code')).toHaveText([name, 'Make copy with new look…']);
+		await expect(appearanceNote.locator('code')).toHaveText(['Make copy with new look…']);
 		const setup = page.getByRole('switch', { name: 'Review pose setup after import' });
 		await expect(setup).toHaveCount(0);
 		await page.getByRole('button', { name: 'Import character', exact: true }).click();
@@ -2959,7 +2984,9 @@ test('PixelLab library connection, pagination and direct import use only free re
 		.getByLabel('Paste your Secret API key', { exact: true })
 		.fill('test-only-not-a-real-key');
 	await page.getByRole('dialog').getByRole('button', { name: 'Connect', exact: true }).click();
-	await expect(page.getByRole('button', { name: /Library hero 1 direction ·/ })).toBeVisible();
+	await expect(
+		page.getByRole('button', { name: 'Library hero 1 direction', exact: true })
+	).toBeVisible();
 	await expect(page.locator('.character-library .library-character')).toHaveCount(20);
 	const dialog = page.getByRole('dialog', { name: 'Import from PixelLab', exact: true }),
 		library = dialog.locator('.character-library');
@@ -3069,7 +3096,7 @@ test('PixelLab library connection, pagination and direct import use only free re
 	await expect(
 		dialog
 			.locator('.bu-notice[data-size="compact"]')
-			.filter({ hasText: 'Clothes drawn on the character' })
+			.filter({ hasText: 'Clothes drawn on the body' })
 	).toBeVisible();
 	// Back drops the staged review, so it asks first.
 	await dialog.getByRole('button', { name: 'Back', exact: true }).click();

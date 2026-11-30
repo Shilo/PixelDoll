@@ -1444,7 +1444,7 @@
 		"standingState": "站立姿势状态",
 		"standingStateHint": "使用此状态的静态朝向视图。",
 		"movesTitle": "要导入的动作",
-		"movesHint": "动作会保留其源状态的外观。取消勾选你不需要的任何版本。",
+		"movesHint": "动作会保留其状态的外观。",
 		"stateMoves": {
 			"other": "{name} · {count} 个动作"
 		},
@@ -1469,13 +1469,12 @@
 		"previewNamed": "预览{name}",
 		"character": "角色",
 		"untitledCharacter": "未命名角色",
-		"libraryCounts": "{directions} · {moves}",
 		"count": {
 			"states": {
 				"other": "{count} 个状态"
 			},
 			"separateItems": {
-				"other": "{count} 件独立装备"
+				"other": "{count} 件装备物品"
 			}
 		},
 		"previousCharacterPage": "上一页角色",
@@ -1489,15 +1488,14 @@
 		"previewZip": "预览角色 ZIP",
 		"previewCharacter": "预览角色",
 		"preview": "预览",
-		"appearanceTip": "画在角色身上的衣服可能会从装备下露出来。",
-		"appearanceTipPath": "导入后若要移除或更换衣服：",
-		"appearanceTipSteps": "点击顶部栏中的{name} → 点击{action}",
+		"appearanceTip": "画在身体上的衣服可能会从装备下露出来。以后要更改，请使用 {action}。",
 		"previewArtwork": "角色导入预览",
 		"stalePreview": "正在显示上一次预览。请更新选择以继续。",
 		"previewSummary": "{directions} · {states} · {moves} · {items}",
+		"previewSummaryNoItems": "{directions} · {states} · {moves}",
 		"updatingPreview": "正在更新预览…",
 		"characterName": "角色名称",
-		"directionsHint": "使用箭头保留或跳过视图。镜像按钮会翻转相对视图。导入前关闭镜像可保留原图；没有原图时，翻转后的帧将保留为独立视图。",
+		"directionsHint": "使用箭头保留或跳过视图。镜像按钮会翻转相对视图。",
 		"replaceDirectionArt": "导入时将替换此副本中以下朝向的原图：{directions}。来源不变。",
 		"unavailablePresets": "不可用的预设需要此 ZIP 中缺少的视图。",
 		"directionsToImport": "要导入的朝向",
@@ -1594,20 +1592,26 @@
 		"movesLeftOut": "这些朝向中没有图像的动作和状态将被略过：{moves}。",
 		"movesMismatch": "这些动作使用不同的角色尺寸或相机视图。请将该状态作为独立角色导入。",
 		"equipment": {
-			"title": "独立装备",
-			"hint": "PixelLab 将纸娃娃的装备保存在其网站上。请在那里打开该角色，选择 Export → Equipment spritesheets (ZIP)，然后将文件拖放到这里。",
-			"open": "在 PixelLab 中打开",
+			"title": "独立装备物品（可选）",
+			"hint": "对于纸娃娃，请从 PixelLab 导出 Equipment spritesheets ZIP 并拖放到这里，即可将其装备添加为独立物品。",
+			"instructions": "操作说明",
+			"steps": {
+				"open": "选择{open}。",
+				"export": "在角色页面顶部选择 {export}，然后选择 {equipment}。",
+				"drop": "将下载的 ZIP 拖放到这里的任意位置，或选择{drop}。"
+			},
+			"example": "PixelLab 中的示例",
+			"menuImage": "PixelLab 的 Export 菜单，其中 Equipment spritesheets (ZIP) 已高亮",
+			"open": "在 PixelLab 中打开角色",
+			"openName": "在 PixelLab 中打开角色",
 			"zip": "装备 ZIP",
-			"dropArea": "装备 ZIP 拖放区域",
-			"drop": "将 Equipment spritesheets ZIP 拖放到这里",
-			"watch": "从我的下载文件夹自动导入",
-			"watchHint": "选择一次下载文件夹后，PixelLab 一保存 ZIP，PixelDoll 就会添加它。",
-			"watching": "正在下载文件夹中等待此角色的 Equipment spritesheets ZIP…",
+			"drop": "将 ZIP 拖放到这里或选择文件",
+			"release": "松开以添加装备",
 			"added": {
-				"other": "已从 Equipment spritesheets ZIP 添加 {count} 个独立装备。"
+				"other": "已添加 {count} 件装备物品。"
 			},
 			"mismatch": {
-				"other": "此 ZIP 显示的身体与上方所选角色不同。请确认是同一个角色。已添加 {count} 个独立装备。"
+				"other": "此 ZIP 显示的是不同的身体。请确认是同一个角色。已添加 {count} 件装备物品。"
 			}
 		}
 	},

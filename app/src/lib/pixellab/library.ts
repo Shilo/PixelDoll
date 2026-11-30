@@ -58,6 +58,21 @@ export function characterId(value: string): string {
 	return id;
 }
 
+/** Where a library preview may be: PixelLab's preview_url always names the south view, which a 2-direction (east/west)
+ *  character does not have, so its other standing views are tried after it. */
+export function previewUrls(url: string): string[] {
+	const view = /\/rotations\/(south|east|west|north)\.png$/,
+		named = new URL(url).pathname.match(view)?.[1];
+	if (!named) return [url];
+	return [named, ...['south', 'east', 'west', 'north'].filter((dir) => dir !== named)].map(
+		(dir) => {
+			const next = new URL(url);
+			next.pathname = next.pathname.replace(view, `/rotations/${dir}.png`);
+			return next.href;
+		}
+	);
+}
+
 /** The character's page on PixelLab. Its Export → Equipment spritesheets (ZIP) is the only download of a paper doll's
  *  separate items: the API and the character ZIP carry the body alone. */
 export const pixelLabCharacterPage = (id: string) =>

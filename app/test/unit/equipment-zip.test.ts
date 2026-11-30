@@ -1,15 +1,10 @@
 import { expect, test } from 'vitest';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
-import { pixelLabCharacterPage } from '../../src/lib/pixellab/library.ts';
+import { pixelLabCharacterPage, previewUrls } from '../../src/lib/pixellab/library.ts';
 import { readCharacterZip } from '../../src/lib/store/import.ts';
 import { zip } from '../../src/lib/store/zip.ts';
-import {
-	isEquipmentZip,
-	sameStandingArt,
-	watchFolder,
-	type WatchedFolder
-} from '../../src/studio/equipmentZip.ts';
+import { isEquipmentZip, sameStandingArt } from '../../src/studio/equipmentZip.ts';
 
 const enc = new TextEncoder();
 const id = '5352683c-54aa-4617-b303-e942e472c66d';
@@ -68,82 +63,13 @@ test('an equipment ZIP is recognized and matched to the picked character by its 
 	).toBe(false);
 });
 
-test('the folder watch offers a new ZIP once its size settles, skips older files, and stops when one is taken', async () => {
-	const now = Date.now();
-	const files: { name: string; file: File }[] = [
-		{
-			name: 'Old.zip',
-			file: new File([new Uint8Array(3)], 'Old.zip', { lastModified: now - 60_000 })
-		},
-		{ name: 'notes.txt', file: new File(['x'], 'notes.txt', { lastModified: now + 1 }) }
-	];
-	const folder: WatchedFolder = {
-		async *values() {
-			for (const { name, file } of files) yield { kind: 'file', name, getFile: async () => file };
-		}
-	};
-	const offered: string[] = [];
-	const stop = new AbortController();
-	const watching = watchFolder(
-		folder,
-		now - 1000,
-		async (file) => {
-			offered.push(file.name);
-			return file.name === 'Hero.zip';
-		},
-		stop.signal,
-		1
-	);
-	// Two downloads land later: another ZIP the caller declines, then this character's, which ends the watch.
-	await new Promise((done) => setTimeout(done, 5));
-	files.push({
-		name: 'Other.zip',
-		file: new File([new Uint8Array(4)], 'Other.zip', { lastModified: now + 2 })
-	});
-	files.push({
-		name: 'Hero.zip',
-		file: new File([new Uint8Array(9)], 'Hero.zip', { lastModified: now + 3 })
-	});
-	const ended = await Promise.race([
-		watching.then(() => 'taken'),
-		new Promise((done) => setTimeout(() => done('timed out'), 2000))
+test('a library preview falls back to the views a 2-direction character has', () => {
+	const south = 'https://backblaze.pixellab.ai/file/c/abc/rotations/south.png?t=1';
+	expect(previewUrls(south)).toEqual([
+		south,
+		'https://backblaze.pixellab.ai/file/c/abc/rotations/east.png?t=1',
+		'https://backblaze.pixellab.ai/file/c/abc/rotations/west.png?t=1',
+		'https://backblaze.pixellab.ai/file/c/abc/rotations/north.png?t=1'
 	]);
-	stop.abort();
-	expect(ended).toBe('taken');
-	expect(offered).toEqual(['Other.zip', 'Hero.zip']);
-});
-
-test('the folder watch offers a file again after a busy answer or a read that fails for now', async () => {
-	const now = Date.now();
-	const hero = new File([new Uint8Array(9)], 'Hero.zip', { lastModified: now + 3 });
-	let locked = 2;
-	const folder: WatchedFolder = {
-		async *values() {
-			yield {
-				kind: 'file',
-				name: 'Hero.zip',
-				getFile: async () => {
-					if (locked-- > 0) throw new DOMException('Saving', 'NotReadableError');
-					return hero;
-				}
-			};
-		}
-	};
-	let offers = 0;
-	const stop = new AbortController();
-	const watching = watchFolder(
-		folder,
-		now,
-		// Busy on the first offer, taken on the next.
-		async () => (offers++ === 0 ? null : true),
-		stop.signal,
-		1
-	);
-	const ended = await Promise.race([
-		watching.then(() => 'taken'),
-		new Promise((done) => setTimeout(() => done('timed out'), 2000))
-	]);
-	stop.abort();
-	expect(ended).toBe('taken');
-	expect(offers).toBe(2);
+	expect(previewUrls('https://example.com/other.png')).toEqual(['https://example.com/other.png']);
 });

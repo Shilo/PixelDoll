@@ -1495,7 +1495,7 @@
 		"standingState": "Estado da pose em pé",
 		"standingStateHint": "Usa as vistas estáticas deste estado em cada direção.",
 		"movesTitle": "Animações a importar",
-		"movesHint": "As animações mantêm a aparência do estado de origem. Desmarque as versões que você não quer.",
+		"movesHint": "As animações mantêm a aparência do seu estado.",
 		"stateMoves": {
 			"one": "{name} · {count} animação",
 			"other": "{name} · {count} animações"
@@ -1521,16 +1521,15 @@
 		"previewNamed": "Ver prévia de {name}",
 		"character": "personagem",
 		"untitledCharacter": "Personagem sem nome",
-		"libraryCounts": "{directions} · {moves}",
 		"count": {
 			"states": {
 				"one": "{count} estado",
 				"other": "{count} estados"
 			},
 			"separateItems": {
-				"0": "{count} itens separados",
-				"one": "{count} item separado",
-				"other": "{count} itens separados"
+				"0": "{count} itens de equipamento",
+				"one": "{count} item de equipamento",
+				"other": "{count} itens de equipamento"
 			}
 		},
 		"previousCharacterPage": "Página anterior de personagens",
@@ -1544,15 +1543,14 @@
 		"previewZip": "Ver prévia do ZIP do personagem",
 		"previewCharacter": "Ver prévia do personagem",
 		"preview": "Prévia",
-		"appearanceTip": "A roupa desenhada pode aparecer por baixo do equipamento.",
-		"appearanceTipPath": "Para remover ou trocar a roupa após importar:",
-		"appearanceTipSteps": "Pressione {name} na barra superior → pressione {action}",
+		"appearanceTip": "A roupa desenhada no corpo pode aparecer por baixo do equipamento. Para mudá-la depois, use {action}.",
 		"previewArtwork": "Prévia da importação do personagem",
 		"stalePreview": "Mostrando a última prévia. Atualize suas seleções para continuar.",
 		"previewSummary": "{directions} · {states} · {moves} · {items}",
+		"previewSummaryNoItems": "{directions} · {states} · {moves}",
 		"updatingPreview": "Atualizando prévia…",
 		"characterName": "Nome do personagem",
-		"directionsHint": "Use as setas para manter ou pular vistas. O botão de espelhar inverte a vista oposta. Desative-o antes de importar para manter a arte original. Se não houver arte original, os quadros invertidos ficam como uma vista independente.",
+		"directionsHint": "Use as setas para manter ou pular vistas. O botão de espelhar inverte a vista oposta.",
 		"replaceDirectionArt": "A importação substitui a arte original de {directions} nesta cópia. A origem não muda.",
 		"unavailablePresets": "As predefinições indisponíveis precisam de vistas que não estão neste ZIP.",
 		"directionsToImport": "Direções a importar",
@@ -1649,22 +1647,28 @@
 		"movesLeftOut": "As animações e os estados sem imagem nessas direções ficam de fora: {moves}.",
 		"movesMismatch": "Estas animações usam outro tamanho de personagem ou outra vista de câmera. Importe esse estado como um personagem separado.",
 		"equipment": {
-			"title": "Itens separados",
-			"hint": "O PixelLab guarda os itens de um boneco de papel no site dele. Abra o personagem lá, escolha Export → Equipment spritesheets (ZIP) e solte o arquivo aqui.",
-			"open": "Abrir no PixelLab",
+			"title": "Itens de equipamento separados (opcional)",
+			"hint": "Para um paper doll, exporte o ZIP de Equipment spritesheets no PixelLab e solte-o aqui para adicionar o equipamento como itens separados.",
+			"instructions": "Instruções",
+			"steps": {
+				"open": "Selecione {open} no PixelLab.",
+				"export": "Na página do personagem, selecione {export} no topo e depois {equipment}.",
+				"drop": "Solte o ZIP baixado em qualquer lugar aqui ou selecione {drop}."
+			},
+			"example": "Exemplo do PixelLab",
+			"menuImage": "Menu Export do PixelLab com Equipment spritesheets (ZIP) em destaque",
+			"open": "Abrir personagem no PixelLab",
+			"openName": "Abrir personagem",
 			"zip": "ZIP de equipamentos",
-			"dropArea": "Área para soltar o ZIP de equipamentos",
-			"drop": "Solte aqui o ZIP de Equipment spritesheets",
-			"watch": "Importar automaticamente da minha pasta de downloads",
-			"watchHint": "Escolha sua pasta de downloads uma vez. O PixelDoll adiciona o ZIP assim que o PixelLab o salvar.",
-			"watching": "Observando sua pasta de downloads em busca do ZIP de Equipment spritesheets deste personagem…",
+			"drop": "Solte o ZIP aqui ou escolha um arquivo",
+			"release": "Solte para adicionar o equipamento",
 			"added": {
-				"one": "{count} item separado adicionado do ZIP de Equipment spritesheets.",
-				"other": "{count} itens separados adicionados do ZIP de Equipment spritesheets."
+				"one": "{count} item de equipamento adicionado.",
+				"other": "{count} itens de equipamento adicionados."
 			},
 			"mismatch": {
-				"one": "Este ZIP mostra um corpo diferente do personagem escolhido acima. Confira se é o mesmo personagem. {count} item separado foi adicionado.",
-				"other": "Este ZIP mostra um corpo diferente do personagem escolhido acima. Confira se é o mesmo personagem. {count} itens separados foram adicionados."
+				"one": "Este ZIP mostra outro corpo. Confira se é o mesmo personagem. {count} item de equipamento adicionado.",
+				"other": "Este ZIP mostra outro corpo. Confira se é o mesmo personagem. {count} itens de equipamento adicionados."
 			}
 		}
 	},

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { ImageOff } from './icons.ts';
 	import { beginActivityCall, finishActivityCall } from '../lib/pixellab/activity.ts';
+	import { previewUrls } from '../lib/pixellab/library.ts';
 	import { t } from 'svelte-whisper';
 	let { src, activityScope }: { src: string; activityScope?: string } = $props();
 	let frame: HTMLSpanElement;
@@ -30,14 +32,19 @@
 				'download'
 			);
 			try {
-				// Keep signed URLs intact while refreshing mutable artwork without cookies or the browser HTTP cache.
-				const response = await fetch(src, {
-					credentials: 'omit',
-					cache: 'no-store',
-					signal: AbortSignal.any([reads.signal, AbortSignal.timeout(120_000)])
-				});
-				status = response.status;
-				if (!response.ok) throw new Error('Preview download failed');
+				let response: Response | undefined;
+				// A missing view answers 404: try the character's other standing views before giving up.
+				for (const url of previewUrls(src)) {
+					// Keep signed URLs intact while refreshing mutable artwork without cookies or the browser HTTP cache.
+					response = await fetch(url, {
+						credentials: 'omit',
+						cache: 'no-store',
+						signal: AbortSignal.any([reads.signal, AbortSignal.timeout(120_000)])
+					});
+					status = response.status;
+					if (response.status !== 404) break;
+				}
+				if (!response?.ok) throw new Error('Preview download failed');
 				const blob = await response.blob();
 				if (reads.signal.aborted) return;
 				objectUrl = URL.createObjectURL(blob);
@@ -80,8 +87,11 @@
 			}}
 			onerror={() => finish(false)}
 		/>{/if}
-	{#if failed}<span class="preview-error faint small" role="status"
-			>{t('apiPeek.previewUnavailable')}</span
+	{#if failed}<span
+			class="preview-error faint"
+			role="img"
+			aria-label={t('apiPeek.previewUnavailable')}
+			title={t('apiPeek.previewUnavailable')}><ImageOff size={20} aria-hidden="true" /></span
 		>{/if}
 </span>
 
@@ -93,10 +103,6 @@
 		height: 48px;
 		flex: none;
 	}
-	.preview-frame.failed {
-		height: auto;
-		min-height: 48px;
-	}
 	img {
 		width: 48px;
 		height: 48px;
@@ -105,8 +111,7 @@
 		flex: none;
 	}
 	.preview-error {
-		width: 48px;
-		flex: none;
-		overflow-wrap: anywhere;
+		display: grid;
+		place-items: center;
 	}
 </style>

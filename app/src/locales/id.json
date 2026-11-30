@@ -1444,7 +1444,7 @@
 		"standingState": "Varian pose berdiri",
 		"standingStateHint": "Menggunakan tampilan statis dari tiap arah pada varian ini.",
 		"movesTitle": "Animasi yang akan diimpor",
-		"movesHint": "Animasi mempertahankan tampilan varian asalnya. Hapus centang pada versi yang tidak Anda inginkan.",
+		"movesHint": "Animasi mempertahankan tampilan variannya.",
 		"stateMoves": {
 			"other": "{name} · {count} animasi"
 		},
@@ -1469,13 +1469,12 @@
 		"previewNamed": "Pratinjau {name}",
 		"character": "karakter",
 		"untitledCharacter": "Karakter tanpa nama",
-		"libraryCounts": "{directions} · {moves}",
 		"count": {
 			"states": {
 				"other": "{count} keadaan"
 			},
 			"separateItems": {
-				"other": "{count} item terpisah"
+				"other": "{count} item perlengkapan"
 			}
 		},
 		"previousCharacterPage": "Halaman karakter sebelumnya",
@@ -1489,15 +1488,14 @@
 		"previewZip": "Pratinjau ZIP karakter",
 		"previewCharacter": "Pratinjau karakter",
 		"preview": "Pratinjau",
-		"appearanceTip": "Pakaian yang digambar bisa terlihat di balik perlengkapan.",
-		"appearanceTipPath": "Untuk melepas atau mengubahnya setelah impor:",
-		"appearanceTipSteps": "Tekan {name} di bilah atas → tekan {action}",
+		"appearanceTip": "Pakaian yang digambar di tubuh bisa terlihat di balik perlengkapan. Untuk mengubahnya nanti, gunakan {action}.",
 		"previewArtwork": "Pratinjau impor karakter",
 		"stalePreview": "Menampilkan pratinjau terakhir. Perbarui pilihan Anda untuk melanjutkan.",
 		"previewSummary": "{directions} · {states} · {moves} · {items}",
+		"previewSummaryNoItems": "{directions} · {states} · {moves}",
 		"updatingPreview": "Memperbarui pratinjau…",
 		"characterName": "Nama karakter",
-		"directionsHint": "Gunakan panah untuk mempertahankan atau melewati tampilan. Tombol cermin membalik tampilan dari arah berlawanan. Nonaktifkan sebelum mengimpor untuk mempertahankan gambar asli. Jika tidak ada gambar asli, frame terbalik menjadi tampilan tersendiri.",
+		"directionsHint": "Gunakan panah untuk mempertahankan atau melewati tampilan. Tombol cermin membalik tampilan dari arah berlawanan.",
 		"replaceDirectionArt": "Impor ini mengganti gambar asli untuk {directions} dalam salinan ini. Sumbernya tidak berubah.",
 		"unavailablePresets": "Prasetel yang tidak tersedia memerlukan tampilan yang tidak ada dalam ZIP ini.",
 		"directionsToImport": "Arah yang akan diimpor",
@@ -1594,20 +1592,26 @@
 		"movesLeftOut": "Animasi dan varian tanpa gambar di arah ini tidak disertakan: {moves}.",
 		"movesMismatch": "Animasi ini memakai ukuran karakter atau sudut kamera yang berbeda. Impor varian itu sebagai karakter terpisah.",
 		"equipment": {
-			"title": "Item terpisah",
-			"hint": "PixelLab menyimpan item boneka kertas di situsnya. Buka karakternya di sana, pilih Export → Equipment spritesheets (ZIP), lalu letakkan berkasnya di sini.",
-			"open": "Buka di PixelLab",
+			"title": "Item perlengkapan terpisah (opsional)",
+			"hint": "Untuk paper doll, ekspor ZIP Equipment spritesheets dari PixelLab lalu letakkan di sini untuk menambahkan perlengkapannya sebagai item terpisah.",
+			"instructions": "Petunjuk",
+			"steps": {
+				"open": "Pilih {open} di PixelLab.",
+				"export": "Di halaman karakter, pilih {export} di bagian atas, lalu {equipment}.",
+				"drop": "Letakkan ZIP yang diunduh di mana saja di sini, atau pilih {drop}."
+			},
+			"example": "Contoh dari PixelLab",
+			"menuImage": "Menu Export PixelLab dengan Equipment spritesheets (ZIP) disorot",
+			"open": "Buka karakter di PixelLab",
+			"openName": "Buka karakter",
 			"zip": "ZIP perlengkapan",
-			"dropArea": "Area letakkan ZIP perlengkapan",
-			"drop": "Letakkan ZIP Equipment spritesheets di sini",
-			"watch": "Impor otomatis dari folder Unduhan saya",
-			"watchHint": "Pilih folder Unduhan sekali. PixelDoll lalu menambahkan ZIP begitu PixelLab menyimpannya.",
-			"watching": "Memantau folder Unduhan Anda untuk ZIP Equipment spritesheets karakter ini…",
+			"drop": "Letakkan ZIP di sini atau pilih file",
+			"release": "Lepas untuk menambahkan perlengkapan",
 			"added": {
-				"other": "{count} item terpisah ditambahkan dari ZIP Equipment spritesheets."
+				"other": "{count} item perlengkapan ditambahkan."
 			},
 			"mismatch": {
-				"other": "ZIP ini menunjukkan tubuh yang berbeda dari karakter yang dipilih di atas. Pastikan karakternya sama. {count} item terpisah ditambahkan."
+				"other": "ZIP ini menunjukkan tubuh yang berbeda. Pastikan karakternya sama. {count} item perlengkapan ditambahkan."
 			}
 		}
 	},

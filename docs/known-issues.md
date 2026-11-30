@@ -297,12 +297,9 @@ limits of what PixelLab provides:
 - **Separate equipment needs one manual download.** PixelLab's API, its character ZIP and an import by ID or from the
   library carry the body only (a paper-doll base comes in bare). Items are handed out only by the website's Export →
   **Equipment spritesheets (ZIP)**, the same file as the Equipment section's **Download everything**
-  (`layers/paperdoll.json`). Import from PixelLab therefore offers **Open in
-  PixelLab** plus a drop for that ZIP. **Import it from my Downloads folder automatically** removes the drop in Chrome
-  and Edge only (File System Access API), asks for the folder again each session, and cannot tell in advance whether a
-  character has items, so the step is always offered. It recognizes the ZIP by its body art, so another character with
-  the very same body would match too, and it rereads the folder listing every 1.5 seconds, which is slower in a folder
-  with thousands of files.
+  (`layers/paperdoll.json`). Import from PixelLab therefore offers **Open character in
+  PixelLab** plus a drop for that ZIP. It is not picked up from the Downloads folder automatically: Chrome and Edge
+  refuse to share the Downloads folder itself (folders inside it work), and browsers save there by default.
 - **Worn outfit comes from the outfit sheet.** `paperdoll.json` does not say which variant is worn. PixelDoll matches each
   slot against the download's "with the outfit" standing sheet; without that sheet it falls back to the variant drawn on
   the most frames.

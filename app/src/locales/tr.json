@@ -1491,7 +1491,7 @@
 		"standingState": "Ayakta duruş durumu",
 		"standingStateHint": "Bu durumdaki sabit yön görünümlerini kullanır.",
 		"movesTitle": "İçe aktarılacak animasyonlar",
-		"movesHint": "Animasyonlar kaynak durumlarının görünümünü korur. İstemediğiniz sürümlerin işaretini kaldırın.",
+		"movesHint": "Animasyonlar durumlarının görünümünü korur.",
 		"stateMoves": {
 			"one": "{name} · {count} animasyon",
 			"other": "{name} · {count} animasyon"
@@ -1517,15 +1517,14 @@
 		"previewNamed": "Şu karakteri önizleyin: {name}",
 		"character": "karakter",
 		"untitledCharacter": "Adsız karakter",
-		"libraryCounts": "{directions} · {moves}",
 		"count": {
 			"states": {
 				"one": "{count} durum",
 				"other": "{count} durum"
 			},
 			"separateItems": {
-				"one": "{count} ayrı eşya",
-				"other": "{count} ayrı eşya"
+				"one": "{count} ekipman eşyası",
+				"other": "{count} ekipman eşyası"
 			}
 		},
 		"previousCharacterPage": "Önceki karakter sayfası",
@@ -1539,15 +1538,14 @@
 		"previewZip": "Karakter ZIP dosyasını önizleyin",
 		"previewCharacter": "Karakteri önizleyin",
 		"preview": "Önizleme",
-		"appearanceTip": "Çizilmiş kıyafetler ekipmanın altından görünebilir.",
-		"appearanceTipPath": "İçe aktardıktan sonra kıyafetleri çıkarmak veya değiştirmek için:",
-		"appearanceTipSteps": "Üst çubukta {name} öğesine basın → {action} öğesine basın",
+		"appearanceTip": "Bedene çizilmiş kıyafetler ekipmanın altından görünebilir. Daha sonra değiştirmek için {action} kullanın.",
 		"previewArtwork": "Karakter içe aktarım önizlemesi",
 		"stalePreview": "Son önizleme gösteriliyor. Devam etmek için seçimlerinizi güncelleyin.",
 		"previewSummary": "{directions} · {states} · {moves} · {items}",
+		"previewSummaryNoItems": "{directions} · {states} · {moves}",
 		"updatingPreview": "Önizleme güncelleniyor…",
 		"characterName": "Karakter adı",
-		"directionsHint": "Görünümleri tutmak veya atlamak için okları kullanın. Aynalama düğmesi karşı görünümü çevirir. Özgün görselleri tutmak için aynalamayı içe aktarmadan önce kapatın. Özgün görsel yoksa çevrilmiş kareler bağımsız bir görünüm olarak kalır.",
+		"directionsHint": "Görünümleri tutmak veya atlamak için okları kullanın. Aynalama düğmesi karşı görünümü çevirir.",
 		"replaceDirectionArt": "İçe aktarma, bu kopyada şu yönlerin özgün görsellerini değiştirir: {directions}. Kaynak değişmez.",
 		"unavailablePresets": "Kullanılamayan ön ayarlar için bu ZIP dosyasında bulunmayan görünümler gerekir.",
 		"directionsToImport": "İçe aktarılacak yönler",
@@ -1644,22 +1642,28 @@
 		"movesLeftOut": "Bu yönlerde görseli olmayan animasyonlar ve durumlar dışarıda bırakılır: {moves}.",
 		"movesMismatch": "Bu animasyonlar farklı karakter boyutu veya kamera açısı kullanıyor. O durumu ayrı bir karakter olarak içe aktarın.",
 		"equipment": {
-			"title": "Ayrı eşyalar",
-			"hint": "PixelLab, bir kâğıt bebeğin eşyalarını kendi sitesinde tutar. Karakteri orada açın, Export → Equipment spritesheets (ZIP) seçeneğini seçin ve dosyayı buraya bırakın.",
-			"open": "PixelLab’de aç",
+			"title": "Ayrı ekipman eşyaları (isteğe bağlı)",
+			"hint": "Paper doll için PixelLab’den Equipment spritesheets ZIP dosyasını dışa aktarın ve ekipmanını ayrı eşyalar olarak eklemek için buraya bırakın.",
+			"instructions": "Talimatlar",
+			"steps": {
+				"open": "{open} seçeneğini seçin.",
+				"export": "Karakterin sayfasında üstteki {export} seçeneğini, ardından {equipment} seçeneğini seçin.",
+				"drop": "İndirilen ZIP dosyasını buraya herhangi bir yere bırakın veya {drop} seçeneğini seçin."
+			},
+			"example": "PixelLab’den örnek",
+			"menuImage": "Equipment spritesheets (ZIP) vurgulanmış PixelLab Export menüsü",
+			"open": "Karakteri PixelLab’de aç",
+			"openName": "Karakteri PixelLab’de aç",
 			"zip": "Ekipman ZIP dosyası",
-			"dropArea": "Ekipman ZIP bırakma alanı",
-			"drop": "Equipment spritesheets ZIP dosyasını buraya bırakın",
-			"watch": "İndirilenler klasörümden otomatik içe aktar",
-			"watchHint": "İndirilenler klasörünüzü bir kez seçin. PixelLab ZIP dosyasını kaydeder kaydetmez PixelDoll onu ekler.",
-			"watching": "Bu karakterin Equipment spritesheets ZIP dosyası için İndirilenler klasörünüz izleniyor…",
+			"drop": "ZIP dosyasını buraya bırakın veya bir dosya seçin",
+			"release": "Ekipmanı eklemek için bırakın",
 			"added": {
-				"one": "Equipment spritesheets ZIP dosyasından {count} ayrı eşya eklendi.",
-				"other": "Equipment spritesheets ZIP dosyasından {count} ayrı eşya eklendi."
+				"one": "{count} ekipman eşyası eklendi.",
+				"other": "{count} ekipman eşyası eklendi."
 			},
 			"mismatch": {
-				"one": "Bu ZIP, yukarıda seçilen karakterden farklı bir gövde gösteriyor. Aynı karakter olduğunu kontrol edin. {count} ayrı eşya eklendi.",
-				"other": "Bu ZIP, yukarıda seçilen karakterden farklı bir gövde gösteriyor. Aynı karakter olduğunu kontrol edin. {count} ayrı eşya eklendi."
+				"one": "Bu ZIP farklı bir beden gösteriyor. Aynı karakter olduğundan emin olun. {count} ekipman eşyası eklendi.",
+				"other": "Bu ZIP farklı bir beden gösteriyor. Aynı karakter olduğundan emin olun. {count} ekipman eşyası eklendi."
 			}
 		}
 	},

@@ -1444,7 +1444,7 @@
 		"standingState": "立ちポーズのステート",
 		"standingStateHint": "このステートの各向きの静止画像を使います。",
 		"movesTitle": "インポートするモーション",
-		"movesHint": "モーションは元のステートの見た目を引き継ぎます。不要なバージョンはチェックを外してください。",
+		"movesHint": "モーションはそのステートの見た目を引き継ぎます。",
 		"stateMoves": {
 			"other": "{name}・{count}個のモーション"
 		},
@@ -1469,13 +1469,12 @@
 		"previewNamed": "{name}をプレビュー",
 		"character": "キャラクター",
 		"untitledCharacter": "無題のキャラクター",
-		"libraryCounts": "{directions}・{moves}",
 		"count": {
 			"states": {
 				"other": "ステート{count}個"
 			},
 			"separateItems": {
-				"other": "素体とは別のアイテム{count}個"
+				"other": "装備アイテム{count}個"
 			}
 		},
 		"previousCharacterPage": "キャラクター一覧の前のページ",
@@ -1489,15 +1488,14 @@
 		"previewZip": "キャラクターのZIPをプレビュー",
 		"previewCharacter": "キャラクターをプレビュー",
 		"preview": "プレビュー",
-		"appearanceTip": "描かれた服は装備の下から見えることがあります。",
-		"appearanceTipPath": "インポート後に服を脱がせたり変えたりするには：",
-		"appearanceTipSteps": "上部バーの{name}を押す → {action}を押す",
+		"appearanceTip": "体に描かれた服は装備の下から見えることがあります。後で変えるには {action} を使います。",
 		"previewArtwork": "キャラクターのインポートのプレビュー",
 		"stalePreview": "前回のプレビューを表示しています。続けるには選択内容を更新してください。",
 		"previewSummary": "{directions}・{states}・{moves}・{items}",
+		"previewSummaryNoItems": "{directions} · {states} · {moves}",
 		"updatingPreview": "プレビューを更新中…",
 		"characterName": "キャラクター名",
-		"directionsHint": "矢印で取り込む向きを選びます。反転ボタンで反対向きの画像を左右反転します。取り込み前に解除すると元の画像を残します。元の画像がない場合は、反転フレームを独立したビューとして残します。",
+		"directionsHint": "矢印で取り込む向きを選びます。反転ボタンで反対向きの画像を左右反転します。",
 		"replaceDirectionArt": "取り込むと、このコピーの{directions}の元の画像が置き換わります。取り込み元は変更されません。",
 		"unavailablePresets": "利用できないプリセットには、このZIPに含まれていない方向の画像が必要です。",
 		"directionsToImport": "インポートする向き",
@@ -1594,20 +1592,26 @@
 		"movesLeftOut": "これらの向きに画像がないモーションとステートは除外されます: {moves}。",
 		"movesMismatch": "これらのモーションはキャラクターのサイズまたはカメラビューが異なります。そのステートを別のキャラクターとしてインポートしてください。",
 		"equipment": {
-			"title": "個別のアイテム",
-			"hint": "PixelLab は着せ替えキャラクターのアイテムを Web サイトに保存しています。そこでキャラクターを開き、Export → Equipment spritesheets (ZIP) を選んで、ファイルをここにドロップしてください。",
-			"open": "PixelLab で開く",
+			"title": "個別の装備アイテム（任意）",
+			"hint": "ペーパードールの場合は、PixelLab から Equipment spritesheets の ZIP を書き出してここにドロップすると、装備を個別のアイテムとして追加できます。",
+			"instructions": "手順",
+			"steps": {
+				"open": "{open} を選びます。",
+				"export": "キャラクターのページ上部の {export} を選び、{equipment} を選びます。",
+				"drop": "ダウンロードした ZIP をここのどこかにドロップするか、{drop} を選びます。"
+			},
+			"example": "PixelLab での例",
+			"menuImage": "Equipment spritesheets (ZIP) が強調表示された PixelLab の Export メニュー",
+			"open": "キャラクターを PixelLab で開く",
+			"openName": "キャラクターを PixelLab で開く",
 			"zip": "装備 ZIP",
-			"dropArea": "装備 ZIP のドロップ領域",
-			"drop": "Equipment spritesheets の ZIP をここにドロップ",
-			"watch": "ダウンロード フォルダーから自動でインポート",
-			"watchHint": "ダウンロード フォルダーを一度選ぶと、PixelLab が ZIP を保存した時点で PixelDoll が追加します。",
-			"watching": "このキャラクターの Equipment spritesheets ZIP をダウンロード フォルダーで待っています…",
+			"drop": "ZIP をここにドロップするか、ファイルを選択",
+			"release": "離すと装備を追加します",
 			"added": {
-				"other": "Equipment spritesheets ZIP から個別のアイテムを {count}個追加しました。"
+				"other": "装備アイテムを {count}個追加しました。"
 			},
 			"mismatch": {
-				"other": "この ZIP は上で選んだキャラクターと体が異なります。同じキャラクターか確認してください。個別のアイテムを {count}個追加しました。"
+				"other": "この ZIP は別の体を示しています。同じキャラクターか確認してください。装備アイテムを {count}個追加しました。"
 			}
 		}
 	},

@@ -1444,7 +1444,7 @@
 		"standingState": "서 있는 자세 상태",
 		"standingStateHint": "이 상태의 정적 방향 뷰를 사용해요.",
 		"movesTitle": "가져올 동작",
-		"movesHint": "동작은 원본 상태의 모습을 유지해요. 원하지 않는 버전은 선택을 해제하세요.",
+		"movesHint": "동작은 해당 상태의 모습을 유지해요.",
 		"stateMoves": {
 			"other": "{name} · 동작 {count}개"
 		},
@@ -1469,13 +1469,12 @@
 		"previewNamed": "{name} 미리보기",
 		"character": "캐릭터",
 		"untitledCharacter": "제목 없는 캐릭터",
-		"libraryCounts": "{directions} · {moves}",
 		"count": {
 			"states": {
 				"other": "상태 {count}개"
 			},
 			"separateItems": {
-				"other": "별도 아이템 {count}개"
+				"other": "장비 아이템 {count}개"
 			}
 		},
 		"previousCharacterPage": "이전 캐릭터 페이지",
@@ -1489,15 +1488,14 @@
 		"previewZip": "캐릭터 ZIP 미리보기",
 		"previewCharacter": "캐릭터 미리보기",
 		"preview": "미리보기",
-		"appearanceTip": "캐릭터에 그려진 옷은 장비 아래로 보일 수 있습니다.",
-		"appearanceTipPath": "가져온 후 옷을 벗기거나 바꾸려면:",
-		"appearanceTipSteps": "상단 바에서 {name} 누르기 → {action} 누르기",
+		"appearanceTip": "몸에 그려진 옷은 장비 아래로 보일 수 있어요. 나중에 바꾸려면 {action}을 사용하세요.",
 		"previewArtwork": "캐릭터 가져오기 미리보기",
 		"stalePreview": "마지막 미리보기를 표시하고 있어요. 계속하려면 선택을 업데이트하세요.",
 		"previewSummary": "{directions} · {states} · {moves} · {items}",
+		"previewSummaryNoItems": "{directions} · {states} · {moves}",
 		"updatingPreview": "미리보기 업데이트 중…",
 		"characterName": "캐릭터 이름",
-		"directionsHint": "화살표로 뷰를 유지하거나 건너뛰세요. 대칭 버튼은 반대쪽 뷰를 뒤집어요. 가져오기 전에 끄면 원본이 유지돼요. 원본이 없으면 뒤집힌 프레임이 독립 뷰로 남아요.",
+		"directionsHint": "화살표로 뷰를 유지하거나 건너뛰세요. 대칭 버튼은 반대쪽 뷰를 뒤집어요.",
 		"replaceDirectionArt": "이 사본의 {directions} 방향 원본이 가져오기로 대체돼요. 가져오기 원본은 바뀌지 않아요.",
 		"unavailablePresets": "사용할 수 없는 프리셋에는 이 ZIP에 없는 방향의 이미지가 필요합니다.",
 		"directionsToImport": "가져올 방향",
@@ -1594,20 +1592,26 @@
 		"movesLeftOut": "이 방향에 이미지가 없는 동작과 상태는 제외돼요: {moves}.",
 		"movesMismatch": "이 동작들은 다른 캐릭터 크기나 카메라 뷰를 사용해요. 해당 상태를 별도의 캐릭터로 가져오세요.",
 		"equipment": {
-			"title": "개별 아이템",
-			"hint": "PixelLab은 종이 인형의 아이템을 웹사이트에 보관해요. 그곳에서 캐릭터를 열고 Export → Equipment spritesheets (ZIP)를 선택한 뒤 파일을 여기에 놓으세요.",
-			"open": "PixelLab에서 열기",
+			"title": "개별 장비 아이템(선택)",
+			"hint": "페이퍼 돌이라면 PixelLab에서 Equipment spritesheets ZIP을 내보낸 뒤 여기에 놓아 장비를 개별 아이템으로 추가하세요.",
+			"instructions": "안내",
+			"steps": {
+				"open": "PixelLab에서 {open}를 선택하세요.",
+				"export": "캐릭터 페이지 위쪽의 {export}를 선택한 다음 {equipment}을 선택하세요.",
+				"drop": "내려받은 ZIP을 여기 아무 곳에나 놓거나 {drop}을 선택하세요."
+			},
+			"example": "PixelLab 예시",
+			"menuImage": "Equipment spritesheets (ZIP)이 강조된 PixelLab의 Export 메뉴",
+			"open": "PixelLab에서 캐릭터 열기",
+			"openName": "캐릭터 열기",
 			"zip": "장비 ZIP",
-			"dropArea": "장비 ZIP 놓기 영역",
-			"drop": "Equipment spritesheets ZIP을 여기에 놓으세요",
-			"watch": "다운로드 폴더에서 자동으로 가져오기",
-			"watchHint": "다운로드 폴더를 한 번 선택하면 PixelLab이 ZIP을 저장하는 즉시 PixelDoll이 추가해요.",
-			"watching": "이 캐릭터의 Equipment spritesheets ZIP을 다운로드 폴더에서 기다리는 중…",
+			"drop": "ZIP을 여기에 놓거나 파일을 선택하세요",
+			"release": "놓으면 장비를 추가해요",
 			"added": {
-				"other": "Equipment spritesheets ZIP에서 개별 아이템 {count}개를 추가했어요."
+				"other": "장비 아이템 {count}개를 추가했어요."
 			},
 			"mismatch": {
-				"other": "이 ZIP은 위에서 고른 캐릭터와 몸이 달라요. 같은 캐릭터인지 확인하세요. 개별 아이템 {count}개를 추가했어요."
+				"other": "이 ZIP은 다른 몸을 보여 줘요. 같은 캐릭터인지 확인하세요. 장비 아이템 {count}개를 추가했어요."
 			}
 		}
 	},

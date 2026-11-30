@@ -1491,7 +1491,7 @@
 		"standingState": "Standing pose state",
 		"standingStateHint": "Uses this state’s static directional views.",
 		"movesTitle": "Moves to import",
-		"movesHint": "Moves keep the appearance of their source state. Uncheck any versions you do not want.",
+		"movesHint": "Moves keep their state’s look.",
 		"stateMoves": {
 			"one": "{name} · {count} move",
 			"other": "{name} · {count} moves"
@@ -1517,15 +1517,14 @@
 		"previewNamed": "Preview {name}",
 		"character": "character",
 		"untitledCharacter": "Untitled character",
-		"libraryCounts": "{directions} · {moves}",
 		"count": {
 			"states": {
 				"one": "{count} state",
 				"other": "{count} states"
 			},
 			"separateItems": {
-				"one": "{count} separate item",
-				"other": "{count} separate items"
+				"one": "{count} equipment item",
+				"other": "{count} equipment items"
 			}
 		},
 		"previousCharacterPage": "Previous character page",
@@ -1539,15 +1538,14 @@
 		"previewZip": "Preview character ZIP",
 		"previewCharacter": "Preview character",
 		"preview": "Preview",
-		"appearanceTip": "Clothes drawn on the character can show under gear.",
-		"appearanceTipPath": "To remove or change them after import:",
-		"appearanceTipSteps": "Press {name} in top bar → press {action}",
+		"appearanceTip": "Clothes drawn on the body can show under gear. To change them later, use {action}.",
 		"previewArtwork": "Character import preview",
 		"stalePreview": "Showing the last preview. Update your selections to continue.",
 		"previewSummary": "{directions} · {states} · {moves} · {items}",
+		"previewSummaryNoItems": "{directions} · {states} · {moves}",
 		"updatingPreview": "Updating preview…",
 		"characterName": "Character name",
-		"directionsHint": "Use the arrows to keep or skip views. A mirror button flips the opposite view. Turn it off before importing to keep the original artwork, or keep the flipped frames as an independent view when there’s no original.",
+		"directionsHint": "Keep or skip views with the arrows. A mirror button flips the opposite view.",
 		"replaceDirectionArt": "This import replaces the original artwork for {directions} in this copy. The source is unchanged.",
 		"unavailablePresets": "Unavailable presets need views that this ZIP is missing.",
 		"directionsToImport": "Directions to import",
@@ -1644,22 +1642,28 @@
 		"movesLeftOut": "Moves and States without artwork in these directions are left out: {moves}.",
 		"movesMismatch": "These moves use a different character size or camera view. Import that state as its own character.",
 		"equipment": {
-			"title": "Separate items",
-			"hint": "PixelLab keeps a paper doll's items on its website. Open the character there, choose Export → Equipment spritesheets (ZIP), then drop the file here.",
-			"open": "Open in PixelLab",
+			"title": "Separate equipment items (optional)",
+			"hint": "For a paper doll, export its Equipment spritesheets ZIP from PixelLab and drop it here to add its equipment as separate items.",
+			"instructions": "Instructions",
+			"steps": {
+				"open": "Select {open} in PixelLab.",
+				"export": "On the character’s page, select {export} at the top, then {equipment}.",
+				"drop": "Drop the downloaded ZIP anywhere here, or select {drop}."
+			},
+			"example": "Example from PixelLab",
+			"menuImage": "PixelLab’s Export menu with Equipment spritesheets (ZIP) highlighted",
+			"open": "Open character in PixelLab",
+			"openName": "Open character",
 			"zip": "Equipment ZIP",
-			"dropArea": "Equipment ZIP drop area",
-			"drop": "Drop the Equipment spritesheets ZIP here",
-			"watch": "Import it from my Downloads folder automatically",
-			"watchHint": "Choose your Downloads folder once. PixelDoll then adds the ZIP as soon as PixelLab saves it.",
-			"watching": "Watching your Downloads folder for this character's Equipment spritesheets ZIP…",
+			"drop": "Drop the ZIP here or choose a file",
+			"release": "Release to add equipment",
 			"added": {
-				"one": "Added {count} separate item from the Equipment spritesheets ZIP.",
-				"other": "Added {count} separate items from the Equipment spritesheets ZIP."
+				"one": "Added {count} equipment item.",
+				"other": "Added {count} equipment items."
 			},
 			"mismatch": {
-				"one": "This ZIP shows a different body than the character picked above. Check it's the same character. {count} separate item was added.",
-				"other": "This ZIP shows a different body than the character picked above. Check it's the same character. {count} separate items were added."
+				"one": "This ZIP shows a different body. Check it’s the same character. {count} equipment item added.",
+				"other": "This ZIP shows a different body. Check it’s the same character. {count} equipment items added."
 			}
 		}
 	},

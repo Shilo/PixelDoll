@@ -1491,7 +1491,7 @@
 		"standingState": "Zustand für die Standpose",
 		"standingStateHint": "Verwendet die statischen Ansichten dieses Zustands.",
 		"movesTitle": "Animationen zum Importieren",
-		"movesHint": "Animationen behalten das Aussehen ihres Ausgangszustands. Entferne das Häkchen bei allen Varianten, die du nicht brauchst.",
+		"movesHint": "Animationen behalten das Aussehen ihres Zustands.",
 		"stateMoves": {
 			"one": "{name} · {count} Animation",
 			"other": "{name} · {count} Animationen"
@@ -1517,15 +1517,14 @@
 		"previewNamed": "Vorschau für {name}",
 		"character": "Figur",
 		"untitledCharacter": "Unbenannte Figur",
-		"libraryCounts": "{directions} · {moves}",
 		"count": {
 			"states": {
 				"one": "{count} Zustand",
 				"other": "{count} Zustände"
 			},
 			"separateItems": {
-				"one": "{count} separater Gegenstand",
-				"other": "{count} separate Gegenstände"
+				"one": "{count} Ausrüstungsgegenstand",
+				"other": "{count} Ausrüstungsgegenstände"
 			}
 		},
 		"previousCharacterPage": "Vorherige Figurenseite",
@@ -1539,15 +1538,14 @@
 		"previewZip": "Vorschau des Figuren-ZIP",
 		"previewCharacter": "Figur in Vorschau anzeigen",
 		"preview": "Vorschau",
-		"appearanceTip": "Auf die Figur gezeichnete Kleidung kann unter der Ausrüstung sichtbar bleiben.",
-		"appearanceTipPath": "Zum Entfernen oder Ändern nach dem Import:",
-		"appearanceTipSteps": "Oben in der Leiste {name} drücken → {action} drücken",
+		"appearanceTip": "Auf den Körper gezeichnete Kleidung kann unter der Ausrüstung sichtbar bleiben. Ändere sie später mit {action}.",
 		"previewArtwork": "Vorschau für den Figurenimport",
 		"stalePreview": "Die letzte Vorschau wird angezeigt. Aktualisiere deine Auswahl, um fortzufahren.",
 		"previewSummary": "{directions} · {states} · {moves} · {items}",
+		"previewSummaryNoItems": "{directions} · {states} · {moves}",
 		"updatingPreview": "Vorschau wird aktualisiert…",
 		"characterName": "Figurenname",
-		"directionsHint": "Wähle mit den Pfeilen, welche Ansichten du behältst. Die Spiegelschaltfläche spiegelt die gegenüberliegende Ansicht. Schalte sie vor dem Import aus, um die Originalgrafiken zu behalten. Gibt es keine, bleiben die gespiegelten Frames als eigenständige Ansicht erhalten.",
+		"directionsHint": "Wähle mit den Pfeilen, welche Ansichten du behältst. Die Spiegelschaltfläche spiegelt die gegenüberliegende Ansicht.",
 		"replaceDirectionArt": "Beim Import werden die Originalgrafiken für {directions} in dieser Kopie ersetzt. Die Quelle bleibt unverändert.",
 		"unavailablePresets": "Nicht verfügbare Voreinstellungen benötigen Ansichten, die in dieser ZIP-Datei fehlen.",
 		"directionsToImport": "Blickrichtungen zum Importieren",
@@ -1644,22 +1642,28 @@
 		"movesLeftOut": "Animationen und Zustände ohne Grafik in diesen Blickrichtungen werden weggelassen: {moves}.",
 		"movesMismatch": "Diese Animationen verwenden eine andere Figurengröße oder Perspektive. Importiere den Zustand als eigene Figur.",
 		"equipment": {
-			"title": "Einzelne Gegenstände",
-			"hint": "PixelLab speichert die Gegenstände einer Anziehfigur auf seiner Website. Öffne die Figur dort, wähle Export → Equipment spritesheets (ZIP) und lege die Datei hier ab.",
-			"open": "In PixelLab öffnen",
+			"title": "Separate Ausrüstungsgegenstände (optional)",
+			"hint": "Exportiere für eine Paper Doll das Equipment-spritesheets-ZIP aus PixelLab und lege es hier ab, um ihre Ausrüstung als separate Gegenstände hinzuzufügen.",
+			"instructions": "Anleitung",
+			"steps": {
+				"open": "Wähle {open}.",
+				"export": "Wähle auf der Seite der Figur oben {export} und dann {equipment}.",
+				"drop": "Lege das heruntergeladene ZIP irgendwo hier ab oder wähle {drop}."
+			},
+			"example": "Beispiel aus PixelLab",
+			"menuImage": "Das Export-Menü von PixelLab mit hervorgehobenem Equipment spritesheets (ZIP)",
+			"open": "Figur in PixelLab öffnen",
+			"openName": "Figur in PixelLab öffnen",
 			"zip": "Ausrüstungs-ZIP",
-			"dropArea": "Ablagebereich für das Ausrüstungs-ZIP",
-			"drop": "Lege das Equipment-spritesheets-ZIP hier ab",
-			"watch": "Automatisch aus meinem Download-Ordner importieren",
-			"watchHint": "Wähle einmal deinen Download-Ordner. PixelDoll fügt das ZIP dann hinzu, sobald PixelLab es speichert.",
-			"watching": "Dein Download-Ordner wird auf das Equipment-spritesheets-ZIP dieser Figur überwacht …",
+			"drop": "ZIP hier ablegen oder Datei auswählen",
+			"release": "Loslassen, um Ausrüstung hinzuzufügen",
 			"added": {
-				"one": "{count} einzelner Gegenstand aus dem Equipment-spritesheets-ZIP hinzugefügt.",
-				"other": "{count} einzelne Gegenstände aus dem Equipment-spritesheets-ZIP hinzugefügt."
+				"one": "{count} Ausrüstungsgegenstand hinzugefügt.",
+				"other": "{count} Ausrüstungsgegenstände hinzugefügt."
 			},
 			"mismatch": {
-				"one": "Dieses ZIP zeigt einen anderen Körper als die oben gewählte Figur. Prüfe, ob es dieselbe Figur ist. {count} einzelner Gegenstand wurde hinzugefügt.",
-				"other": "Dieses ZIP zeigt einen anderen Körper als die oben gewählte Figur. Prüfe, ob es dieselbe Figur ist. {count} einzelne Gegenstände wurden hinzugefügt."
+				"one": "Dieses ZIP zeigt einen anderen Körper. Prüfe, ob es dieselbe Figur ist. {count} Ausrüstungsgegenstand hinzugefügt.",
+				"other": "Dieses ZIP zeigt einen anderen Körper. Prüfe, ob es dieselbe Figur ist. {count} Ausrüstungsgegenstände hinzugefügt."
 			}
 		}
 	},
