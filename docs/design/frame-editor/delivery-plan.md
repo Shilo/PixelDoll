@@ -53,6 +53,20 @@ against a changed image, changed measurement, or superseded correction remains r
 Include accepted corrections in editable archive validation once the envelope is specified. A Save
 containing pixels and joints needs one checked publication and draft checkpoint.
 
+### Body fitting integration boundary
+
+The offline body planner stages one existing non-Standing source cell and its baked mirrors. It
+rechecks affected gear, art, and guide inputs against fresh project data, and preserves the earlier
+body images in frame history. Virtual mirrors contribute fitting impacts even when there is no
+stored mirror row to write. The planner reports prior fit state for each affected item and cell.
+
+Before publishing such a plan, carry forward valid fitting for unaffected cells explicitly. Changing
+the body hash alone would drop compatibility-dependent rendering on those cells, while advancing all
+gear to the new hash would misrepresent unresolved fitting. Apply recorded review scope before
+ordinary preview resolves cuts or tucked layers. Exclude unresolved gear from engine output and
+keep its source and history in the editable copy. Save must also invalidate effective guides for
+the edited body image while retaining the provider measurements and requested pose history.
+
 ## Planning completion checklist
 
 - [x] User scope captured: separate embedded tool, body/items, per-frame alignment, drawing/erasing, joints and saving; no implementation in this task.

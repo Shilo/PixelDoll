@@ -177,6 +177,7 @@ export async function planBodyEdit(project: Project, target: BodyCell, before: I
 	return {
 		itemId: rig.baseItem,
 		baseHash: rig.baseHash,
+		rigGeometry: { cell: { ...rig.cell }, pivot: { ...rig.pivot } },
 		frame,
 		writes,
 		images: newImages,
