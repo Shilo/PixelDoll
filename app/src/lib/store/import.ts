@@ -30,6 +30,7 @@ import {
 	matchesArtworkSize,
 	pruneHistory
 } from './artwork.ts';
+import { validateBodyFitting } from './body-fitting-archive.ts';
 import { rebindStandingRevisions, validateStandingRevisions } from './standing-archive.ts';
 import * as db from './db.ts';
 import type { WhisperKey, WhisperVars } from 'svelte-whisper';
@@ -45,7 +46,10 @@ type PoseSelection = readonly string[] | { exclude: readonly string[] };
 export interface ImportedCharacter {
 	format?: 'pixellab';
 	project: Project;
-	extra: Pick<StoredProject, 'character' | 'skeletons' | 'rigQa' | 'standingRevisions'>;
+	extra: Pick<
+		StoredProject,
+		'character' | 'skeletons' | 'rigQa' | 'standingRevisions' | 'bodyFitting'
+	>;
 	warnings: string[];
 	/** Localized counterparts aligned with `warnings`; an empty slot keeps the English text. */
 	warningKeys?: (Message | undefined)[];
@@ -188,16 +192,31 @@ export async function projectEntries(
 	extra: ImportedCharacter['extra'] = {},
 	historyArtwork?: Project['images']
 ): Promise<ZipEntry[]> {
-	const { standingRevisions, ...details } = extra;
-	const editorState = Object.keys(standingRevisions ?? {}).length
+	const { standingRevisions, bodyFitting, ...details } = extra;
+	const standing = Object.keys(standingRevisions ?? {}).length
 		? { standingRevisions: readStandingRevisions(standingRevisions, p) }
 		: undefined;
+	const editorState =
+		bodyFitting === undefined
+			? standing
+			: {
+					...standing,
+					bodyFitting: await readBodyFitting(bodyFitting, {
+						manifest: p.manifest,
+						images: new Map([...(historyArtwork ?? []), ...p.images])
+					})
+				};
 	const entries: ZipEntry[] = [
 		{
 			name: 'project.json',
 			data: new TextEncoder().encode(
 				JSON.stringify({
-					format: editorState ? 'pixeldoll-project/2' : 'pixeldoll-project/1',
+					format:
+						bodyFitting !== undefined
+							? 'pixeldoll-project/3'
+							: editorState
+								? 'pixeldoll-project/2'
+								: 'pixeldoll-project/1',
 					manifest: p.manifest,
 					...details,
 					...(editorState && { editorState })
@@ -334,6 +353,18 @@ function readStandingRevisions(value: unknown, { manifest: { rig }, images }: Pr
 	return heads;
 }
 
+async function readBodyFitting(value: unknown, project: Project) {
+	try {
+		const fitting = await validateBodyFitting(value, project);
+		if (fitting) return fitting;
+	} catch (cause) {
+		const error = invalidEditorState();
+		error.cause = cause;
+		throw error;
+	}
+	throw invalidEditorState();
+}
+
 /** The saved details an editable project carries, keeping only the ones shaped as the Studio reads them: a hand-edited file
  *  imports without them instead of failing later (Frame size reads every skeleton point). */
 function savedDetails(data: Record<string, unknown>): {
@@ -370,7 +401,9 @@ async function editable(files: Map<string, Uint8Array>): Promise<ImportedCharact
 	const data = json(files, 'project.json') as unknown;
 	if (
 		!plainObject(data) ||
-		(data.format !== 'pixeldoll-project/1' && data.format !== 'pixeldoll-project/2')
+		(data.format !== 'pixeldoll-project/1' &&
+			data.format !== 'pixeldoll-project/2' &&
+			data.format !== 'pixeldoll-project/3')
 	)
 		throw new LocalizedError(
 			'This PixelDoll project version is not supported.',
@@ -434,6 +467,20 @@ async function editable(files: Map<string, Uint8Array>): Promise<ImportedCharact
 		} catch (error) {
 			console.warn('Could not read frame edit artwork from the character ZIP', error);
 		}
+	}
+	if (data.format === 'pixeldoll-project/3') {
+		const { editorState } = data;
+		if (
+			!plainObject(editorState) ||
+			Object.keys(editorState).some((key) => key !== 'bodyFitting' && key !== 'standingRevisions')
+		)
+			throw invalidEditorState();
+		extra.bodyFitting = await readBodyFitting(editorState.bodyFitting, { manifest: m, images });
+		if ('standingRevisions' in editorState)
+			extra.standingRevisions = readStandingRevisions(editorState.standingRevisions, {
+				manifest: m,
+				images
+			});
 	}
 	const warnings: string[] = [];
 	const warningKeys: Message[] = [];
