@@ -494,7 +494,10 @@ type IdleAction =
 	| 'change directions for'
 	| 'replace body frames of'
 	| 'change the frame of'
-	| 'import moves into';
+	| 'import moves into'
+	| 'calibrate';
+
+export class IdleCharacterWorkError extends Error {}
 
 export async function editIdleCharacter(
 	id: string,
@@ -509,14 +512,29 @@ export async function editIdleCharacter(
 	stoppedMove = false
 ): Promise<void> {
 	if (!id.startsWith('rig-')) throw new Error(`You can only ${action} a saved character.`);
+	// Stopped work waits for the user and holds only its own character.
+	const holds = (r: FlowRecord) =>
+		runningFlow(r) ||
+		r.projectId === id ||
+		r.spec?.projectId === id ||
+		!!r.queued?.some((queued) => queued.projectId === id);
+	const waits = (r: { id?: string; status?: string; projectId?: string; queued?: unknown[] }) =>
+		stoppedMove &&
+		r.id === 'studio-move' &&
+		r.status === 'failed' &&
+		r.projectId === id &&
+		!r.queued?.length;
 	if (copy) {
 		const projects = new Map(copy.projects);
+		const records = [...projects.values()];
+		if (action === 'calibrate' && generationWork(records, [...copy.jobs.values()], holds))
+			throw new IdleCharacterWorkError();
 		edit(
 			{
 				delete: (key) => projects.delete(key),
 				put: (value, key) => projects.set(key, structuredClone(value))
 			},
-			[...projects.values()]
+			records
 		);
 		for (const [hash, blob] of blobs ?? []) copy.blobs.set(hash, blob);
 		copy.projects = projects;
@@ -530,22 +548,11 @@ export async function editIdleCharacter(
 			jobs = t.objectStore('jobs').getAll();
 		let error: unknown;
 		jobs.onsuccess = () => {
-			// Stopped work waits for the user and holds only its own character.
-			const holds = (r: FlowRecord) =>
-				runningFlow(r) ||
-				r.projectId === id ||
-				r.spec?.projectId === id ||
-				!!r.queued?.some((queued) => queued.projectId === id);
-			const waits = (r: { id?: string; status?: string; projectId?: string; queued?: unknown[] }) =>
-				stoppedMove &&
-				r.id === 'studio-move' &&
-				r.status === 'failed' &&
-				r.projectId === id &&
-				!r.queued?.length;
 			try {
 				if (
 					generationWork(records.result, jobs.result, (record) => holds(record) && !waits(record))
-				)
+				) {
+					if (action === 'calibrate') throw new IdleCharacterWorkError();
 					throw action === 'delete'
 						? new LocalizedError(
 								'Finish or dismiss pending generation work before moving a character to the Trash.',
@@ -575,6 +582,7 @@ export async function editIdleCharacter(
 												'Finish or dismiss pending generation work before changing directions.',
 												'state.finishBeforeDirectionRemoval'
 											);
+				}
 				edit(projects, records.result);
 				for (const [hash, blob] of blobs ?? []) t.objectStore('blobs').put(blob, hash);
 			} catch (failure) {
@@ -623,7 +631,7 @@ export async function saveIdleCharacter(
 	original: StoredProject,
 	next: StoredProject,
 	blobs: Map<string, Blob>,
-	action: Exclude<IdleAction, 'delete'>,
+	action: Exclude<IdleAction, 'delete' | 'calibrate'>,
 	stoppedMove = false
 ): Promise<void> {
 	const { id } = original;

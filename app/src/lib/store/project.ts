@@ -4,7 +4,8 @@ import { decodePng, type Img } from '../image/png.ts';
 import { encodePngBytes } from '../image/pngraw.ts';
 import { copyMissingArtwork } from './workspace-mode.ts';
 import type { Skeleton } from '../rig/skeleton.ts';
-import { pinnedArtwork } from '../rig/rig.ts';
+import type { StandingRevision } from '../rig/standing-revision.ts';
+import { pinnedArtwork, type DirectionName } from '../rig/rig.ts';
 import * as db from './db.ts';
 import type { Item, Manifest, Preset, Project, Sha256, Slot } from './manifest.ts';
 import { supportedFormat } from './manifest.ts';
@@ -31,6 +32,8 @@ export interface StoredProject {
 	}; // internal atomic body-publication receipt; never exported
 	manifest: Manifest;
 	skeletons?: Record<string, Skeleton>; // cell key -> keypoints (mirrored cells flipped)
+	/** Internal accepted Standing calibration heads, keyed by drawn facing. */
+	standingRevisions?: Partial<Record<DirectionName, StandingRevision>>;
 	rigQa?: unknown;
 	character?: { id: string; looks: string };
 	/** Set by a restore: the backup's character ID and content fingerprint, so restoring that backup again can tell an
