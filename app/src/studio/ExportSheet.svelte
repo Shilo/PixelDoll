@@ -24,7 +24,7 @@
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import { stableStringify } from '../lib/image/hash.ts';
 	import { coverageGaps, missingFrames, moveDirs } from '../lib/dress/dress.ts';
-	import { listProjects, type StoredProject } from '../lib/store/project.ts';
+	import { listProjects, readStoredImage, type StoredProject } from '../lib/store/project.ts';
 	import {
 		exportAnimationCatalog,
 		InvalidAnimationNames,
@@ -607,6 +607,7 @@
 					look,
 					settings: exportPreferences!,
 					projectData: editableData(rec),
+					readFrameArtwork: rec && readStoredImage,
 					rpgWalk: w,
 					actionLayering
 				})),

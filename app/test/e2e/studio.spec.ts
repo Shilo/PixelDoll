@@ -14176,6 +14176,19 @@ test('Fix frames: download, edit, review, replace, Undo and Restore for an item 
 	await expect(page.locator('.header-redo')).toHaveAccessibleName('Redo Fix frames');
 	await page.locator('.header-redo').click();
 	await expect.poll(() => pixels('walk', 'helmet_steel')).not.toEqual(original);
+	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	const exportSheet = page.getByRole('dialog', { name: 'Export', exact: true });
+	await exportSheet.getByRole('radio', { name: /PNG \+ JSON/ }).click();
+	const [editedZip] = await Promise.all([
+		page.waitForEvent('download'),
+		exportSheet.getByRole('button', { name: /^Download ZIP/ }).click()
+	]);
+	const { readCharacterZip } = await import('../../src/lib/store/import.ts');
+	const editable = await readCharacterZip(new Uint8Array(readFileSync((await editedZip.path())!)));
+	expect(
+		editable.project.manifest.items.find(({ id }) => id === 'helmet_steel')?.frameEdits
+	).toHaveLength(1);
+	await expect(exportSheet).toHaveCount(0);
 	await page.locator('.header-undo').click();
 	await expect.poll(() => pixels('walk', 'helmet_steel')).toEqual(original);
 	await openItemFixFrames();
