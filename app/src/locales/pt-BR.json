@@ -473,33 +473,17 @@
 		"confirmUnlink": "Desativar o espelhamento em {directions} mantém os quadros atuais como uma vista independente.",
 		"itemsWithoutArtwork": "Estes itens continuam no seu guarda-roupa, mas ficam sem arte nas direções mantidas: {items}.",
 		"characterUnavailable": "Este personagem salvo não está mais disponível.",
-		"removed": {
-			"one": "{count} direção removida",
-			"other": "{count} direções removidas"
-		},
-		"removeTitle": {
-			"1": "Remover direção?",
-			"one": "Remover {n} direção?",
-			"other": "Remover {n} direções?"
-		},
-		"remove": "Remover",
-		"removing": "Removendo…",
 		"savedOnly": "Você só pode editar personagens salvos.",
 		"waitForGeneration": "Aguarde até que as gerações em andamento terminem.",
 		"resolveDrafts": "Mantenha ou descarte os rascunhos de itens deste personagem antes de alterar as direções.",
-		"chooseWhichDirectionsToKeepForName": "Escolha as direções que você quer manter para {name}",
-		"mirrorEditHint": "Use as setas para manter ou remover vistas. Use o botão de espelhar para inverter a vista oposta ou manter os quadros atuais como uma vista independente.",
 		"saved": "Direções salvas",
 		"saving": "Salvando…",
 		"reviewChanges": "Revisar alterações",
 		"changeTitle": "Alterar direções?",
-		"confirmMixedRemoval": "Estas direções serão removidas das animações e dos equipamentos do personagem: {directions}. Até você recarregar ou fechar esta página, Desfazer pode trazê-las de volta se nada mais mudar este personagem antes.",
 		"confirmReplace": "O espelhamento substitui a arte de {directions} pelos quadros invertidos da vista oposta. Se você desativar o espelhamento depois, os quadros invertidos serão mantidos. Baixe um backup para guardar a arte original.",
 		"labelDirectionsToKeep": "Direções a manter",
 		"loadingDirections": "Carregando direções…",
 		"downloadBackup": "Baixar cópia de segurança",
-		"reviewRemoval": "Revisar remoção",
-		"confirmRemoval": "Estas direções serão removidas das animações e dos equipamentos deste personagem: {directions}. As outras direções não mudam. Até você recarregar ou fechar esta página, Desfazer pode trazê-las de volta se nada mais mudar este personagem antes.",
 		"rPGMakerExportNeedsAllFourCardinal": "A exportação para RPG Maker precisa das quatro direções cardeais.",
 		"directionsWereSavedReloadToRefreshThe": "As direções foram salvas. Recarregue a página para atualizar o personagem.",
 		"directionsWereSavedReloadToRefreshThe2": "As direções foram salvas. Recarregue a página para atualizar o personagem: {reason}"

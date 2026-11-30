@@ -473,33 +473,17 @@
 		"confirmUnlink": "{directions} için yansıtmayı kapatmak mevcut kareleri bağımsız bir görünüm olarak korur.",
 		"itemsWithoutArtwork": "Bu eşyalar gardırobunda kalır, ancak korunan yönlerde görselleri olmaz: {items}.",
 		"characterUnavailable": "Bu kayıtlı karakter artık kullanılamıyor.",
-		"removed": {
-			"one": "{count} yön kaldırıldı",
-			"other": "{count} yön kaldırıldı"
-		},
-		"removeTitle": {
-			"1": "Yön kaldırılsın mı?",
-			"one": "{n} yön kaldırılsın mı?",
-			"other": "{n} yön kaldırılsın mı?"
-		},
-		"remove": "Kaldırın",
-		"removing": "Kaldırılıyor…",
 		"savedOnly": "Yalnızca kayıtlı karakterler düzenlenebilir.",
 		"waitForGeneration": "Devam eden üretimin bitmesini bekleyin.",
 		"resolveDrafts": "Yönleri değiştirmeden önce bu karakterin eşya taslaklarını kaydedin veya atın.",
-		"chooseWhichDirectionsToKeepForName": "{name} için hangi yönlerin kalacağını seçin",
-		"mirrorEditHint": "Görünümleri tutmak veya kaldırmak için okları kullanın. Karşı görünümü çevirmek veya mevcut kareleri bağımsız bir görünüm olarak tutmak için aynalama düğmesini kullanın.",
 		"saved": "Yönler kaydedildi",
 		"saving": "Kaydediliyor…",
 		"reviewChanges": "Değişiklikleri incele",
 		"changeTitle": "Yönler değiştirilsin mi?",
-		"confirmMixedRemoval": "Şu yönler karakterin animasyonlarından ve ekipmanından kaldırılacak: {directions}. Sayfayı yenileyene veya kapatana kadar, bu karakterde başka bir şey değişmezse “Geri alın” düğmesiyle geri getirebilirsiniz.",
 		"confirmReplace": "Aynalama, şu yönlerdeki görselleri karşı görünümün çevrilmiş kareleriyle değiştirir: {directions}. Aynalamayı daha sonra kapatırsanız çevrilmiş kareler kalır. Özgün görselleri korumak için bir yedek indirin.",
 		"labelDirectionsToKeep": "Kalacak yönler",
 		"loadingDirections": "Yönler yükleniyor…",
 		"downloadBackup": "Yedeği indirin",
-		"reviewRemoval": "Kaldırılacak yönleri inceleyin",
-		"confirmRemoval": "Bu karakterin animasyonlarından ve ekipmanından şu yönler kaldırılacak: {directions}. Diğer yönler değişmez. Sayfayı yenileyene veya kapatana kadar, bu karakterde başka bir şey değişmezse “Geri alın” düğmesiyle geri getirebilirsiniz.",
 		"rPGMakerExportNeedsAllFourCardinal": "RPG Maker dışa aktarımı için dört ana yönün tümü gerekir.",
 		"directionsWereSavedReloadToRefreshThe": "Yönler kaydedildi. Karakteri güncellemek için sayfayı yeniden yükleyin.",
 		"directionsWereSavedReloadToRefreshThe2": "Yönler kaydedildi. Karakteri güncellemek için sayfayı yeniden yükleyin: {reason}"

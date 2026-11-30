@@ -465,31 +465,17 @@
 		"confirmUnlink": "{directions}의 미러링을 끄면 현재 프레임이 독립된 방향으로 유지됩니다.",
 		"itemsWithoutArtwork": "다음 아이템은 옷장에 남지만 유지한 방향에는 그림이 없습니다: {items}.",
 		"characterUnavailable": "이 저장된 캐릭터는 더 이상 사용할 수 없어요.",
-		"removed": {
-			"other": "방향 {count}개를 제거했어요"
-		},
-		"removeTitle": {
-			"1": "방향을 제거할까요?",
-			"other": "방향 {n}개를 제거할까요?"
-		},
-		"remove": "제거",
-		"removing": "제거 중…",
 		"savedOnly": "저장된 캐릭터만 편집할 수 있어요.",
 		"waitForGeneration": "진행 중인 생성 작업이 끝날 때까지 기다려 주세요.",
 		"resolveDrafts": "방향을 바꾸기 전에 이 캐릭터의 아이템 초안을 유지하거나 버려 주세요.",
-		"chooseWhichDirectionsToKeepForName": "{name} 캐릭터에 유지할 방향을 선택하세요",
-		"mirrorEditHint": "화살표로 뷰를 유지하거나 제거하세요. 대칭 버튼으로 반대쪽 뷰를 뒤집거나 현재 프레임을 독립 뷰로 유지할 수 있어요.",
 		"saved": "방향을 저장했어요",
 		"saving": "저장 중…",
 		"reviewChanges": "변경 사항 확인",
 		"changeTitle": "방향을 변경할까요?",
-		"confirmMixedRemoval": "캐릭터의 동작과 장비에서 다음 방향을 제거해요: {directions}. 이 페이지를 새로고침하거나 닫기 전까지, 그사이 캐릭터가 달리 바뀌지 않았다면 실행 취소로 되돌릴 수 있어요.",
 		"confirmReplace": "대칭을 켜면 {directions} 방향의 이미지가 반대쪽의 뒤집힌 프레임으로 바뀌어요. 나중에 대칭을 꺼도 이 프레임은 유지돼요. 원본을 보관하려면 백업을 다운로드하세요.",
 		"labelDirectionsToKeep": "유지할 방향",
 		"loadingDirections": "방향을 불러오는 중…",
 		"downloadBackup": "백업 다운로드",
-		"reviewRemoval": "제거 검토",
-		"confirmRemoval": "{directions} 방향이 이 캐릭터의 동작과 장비에서 제거돼요. 다른 방향은 그대로예요. 이 페이지를 새로고침하거나 닫기 전까지, 그사이 캐릭터가 달리 바뀌지 않았다면 실행 취소로 되돌릴 수 있어요.",
 		"rPGMakerExportNeedsAllFourCardinal": "RPG Maker로 내보내려면 동서남북 네 방향이 모두 필요해요.",
 		"directionsWereSavedReloadToRefreshThe": "방향이 저장됐어요. 캐릭터를 새로 고치려면 다시 불러와 주세요.",
 		"directionsWereSavedReloadToRefreshThe2": "방향이 저장됐어요. 캐릭터를 새로 고치려면 다시 불러와 주세요: {reason}"

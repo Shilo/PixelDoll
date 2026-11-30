@@ -473,33 +473,17 @@
 		"confirmUnlink": "Désactiver la symétrie pour {directions} conserve les images actuelles comme vue indépendante.",
 		"itemsWithoutArtwork": "Ces objets restent dans votre garde-robe, mais n’auront plus de visuel dans les directions conservées : {items}.",
 		"characterUnavailable": "Ce personnage enregistré n’est plus disponible.",
-		"removed": {
-			"one": "{count} direction supprimée",
-			"other": "{count} directions supprimées"
-		},
-		"removeTitle": {
-			"1": "Supprimer la direction ?",
-			"one": "Supprimer {n} direction ?",
-			"other": "Supprimer {n} directions ?"
-		},
-		"remove": "Retirer",
-		"removing": "Suppression…",
 		"savedOnly": "Seuls les personnages enregistrés peuvent être modifiés.",
 		"waitForGeneration": "Attendez la fin de la génération en cours.",
 		"resolveDrafts": "Gardez ou abandonnez les brouillons d’objets de ce personnage avant de changer les directions.",
-		"chooseWhichDirectionsToKeepForName": "Choisissez les directions à conserver pour {name}",
-		"mirrorEditHint": "Utilisez les flèches pour garder ou retirer des vues. Le bouton miroir retourne la vue opposée ou conserve les images actuelles comme vue indépendante.",
 		"saved": "Directions enregistrées",
 		"saving": "Enregistrement…",
 		"reviewChanges": "Vérifier les modifications",
 		"changeTitle": "Modifier les directions ?",
-		"confirmMixedRemoval": "Ces directions seront retirées des animations et des équipements du personnage : {directions}. Jusqu’à ce que vous rechargiez ou fermiez cette page, « Annuler » peut les rétablir si rien d’autre ne modifie ce personnage entre-temps.",
 		"confirmReplace": "La symétrie remplace les visuels pour {directions} par les images retournées de la vue opposée. Si vous désactivez ensuite la symétrie, les images retournées sont conservées. Téléchargez une sauvegarde pour conserver les visuels d’origine.",
 		"labelDirectionsToKeep": "Directions à conserver",
 		"loadingDirections": "Chargement des directions…",
 		"downloadBackup": "Télécharger une sauvegarde",
-		"reviewRemoval": "Vérifier la suppression",
-		"confirmRemoval": "Suppression définitive de ces directions pour les animations et l’équipement de ce personnage : {directions}. Les autres directions ne changent pas. Jusqu’à ce que vous rechargiez ou fermiez cette page, « Annuler » peut les rétablir si rien d’autre ne modifie ce personnage entre-temps.",
 		"rPGMakerExportNeedsAllFourCardinal": "L’export RPG Maker nécessite les quatre directions cardinales.",
 		"directionsWereSavedReloadToRefreshThe": "Les directions ont été enregistrées. Rechargez pour actualiser le personnage.",
 		"directionsWereSavedReloadToRefreshThe2": "Les directions ont été enregistrées. Rechargez pour actualiser le personnage : {reason}"

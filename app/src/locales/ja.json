@@ -465,31 +465,17 @@
 		"confirmUnlink": "{directions} のミラーを解除すると、現在のフレームが独立した向きとして保持されます。",
 		"itemsWithoutArtwork": "次のアイテムはワードローブに残りますが、保持した向きに画像がありません：{items}。",
 		"characterUnavailable": "この保存済みキャラクターは利用できなくなりました。",
-		"removed": {
-			"other": "{count}方向を削除しました"
-		},
-		"removeTitle": {
-			"1": "この向きを削除しますか？",
-			"other": "{n}方向を削除しますか？"
-		},
-		"remove": "削除",
-		"removing": "削除中…",
 		"savedOnly": "編集できるのは保存済みのキャラクターだけです。",
 		"waitForGeneration": "実行中の生成が終わるまでお待ちください。",
 		"resolveDrafts": "向きを変更する前に、このキャラクターのアイテムの下書きを残すか破棄してください。",
-		"chooseWhichDirectionsToKeepForName": "{name}に残す向きを選んでください",
-		"mirrorEditHint": "矢印でビューを残すか削除できます。反転ボタンで反対向きの画像に切り替えたり、現在のフレームを独立したビューとして残したりできます。",
 		"saved": "向きを保存しました",
 		"saving": "保存中…",
 		"reviewChanges": "変更を確認",
 		"changeTitle": "向きを変更しますか？",
-		"confirmMixedRemoval": "次の向きは、このキャラクターのモーションと装備から削除されます：{directions}。このページを再読み込みするか閉じるまでは、その前にこのキャラクターがほかに変更されなければ「元に戻す」で復元できます。",
 		"confirmReplace": "反転すると、{directions}の画像が反対向きの反転フレームで置き換わります。後で反転を解除しても、そのフレームは残ります。元の画像を残すにはバックアップをダウンロードしてください。",
 		"labelDirectionsToKeep": "残す向き",
 		"loadingDirections": "向きを読み込み中…",
 		"downloadBackup": "バックアップをダウンロード",
-		"reviewRemoval": "削除内容を確認",
-		"confirmRemoval": "このキャラクターのモーションと装備から{directions}が削除されます。他の向きは変わりません。このページを再読み込みするか閉じるまでは、その前にこのキャラクターがほかに変更されなければ「元に戻す」で復元できます。",
 		"rPGMakerExportNeedsAllFourCardinal": "RPG Makerへのエクスポートには、東西南北の4方向すべてが必要です。",
 		"directionsWereSavedReloadToRefreshThe": "向きを保存しました。再読み込みするとキャラクターが更新されます。",
 		"directionsWereSavedReloadToRefreshThe2": "向きを保存しました。再読み込みするとキャラクターが更新されます：{reason}"

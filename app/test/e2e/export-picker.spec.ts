@@ -862,7 +862,8 @@ test('loading global preferences preserves native focus and permits settings nav
 	await dialog.getByRole('button', { name: 'Settings', exact: true }).click();
 	const back = dialog.getByRole('button', { name: 'Back to Export', exact: true });
 	await expect(dialog.getByRole('heading', { name: 'Settings', exact: true })).toBeFocused();
-	await expect(dialog.getByRole('status')).toHaveText('Loading export settings…');
+	const loading = dialog.getByRole('status').filter({ hasText: /^Loading export settings…$/ });
+	await expect(loading).toBeVisible();
 	const dressed = dialog.getByRole('checkbox', {
 		name: 'Include dressed character sheets',
 		exact: true
@@ -872,7 +873,7 @@ test('loading global preferences preserves native focus and permits settings nav
 	await expect(dressed).toBeEnabled();
 	await expect(back).toBeEnabled();
 	await expect(dialog.getByRole('heading', { name: 'Settings', exact: true })).toBeFocused();
-	await expect(dialog.getByRole('status')).toHaveCount(0);
+	await expect(loading).toHaveCount(0);
 });
 
 test('a committed earlier format and a failed latest format keep the write error visible after refresh', async ({

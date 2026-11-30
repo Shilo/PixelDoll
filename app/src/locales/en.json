@@ -473,33 +473,17 @@
 		"confirmUnlink": "Turning off mirroring for {directions} keeps the current frames as an independent view.",
 		"itemsWithoutArtwork": "These items stay in your wardrobe but will have no artwork in the kept directions: {items}.",
 		"characterUnavailable": "This saved character is no longer available.",
-		"removed": {
-			"one": "Removed {count} direction",
-			"other": "Removed {count} directions"
-		},
-		"removeTitle": {
-			"1": "Remove direction?",
-			"one": "Remove {n} direction?",
-			"other": "Remove {n} directions?"
-		},
-		"remove": "Remove",
-		"removing": "Removing…",
 		"savedOnly": "Only saved characters can be edited.",
 		"waitForGeneration": "Wait for the current generation work to finish.",
 		"resolveDrafts": "Keep or dismiss this character’s item drafts before changing directions.",
-		"chooseWhichDirectionsToKeepForName": "Choose which directions to keep for {name}",
-		"mirrorEditHint": "Use an arrow to keep or remove a view. Use its mirror button to flip the opposite view or keep the current frames as an independent view.",
 		"saved": "Directions saved",
 		"saving": "Saving…",
 		"reviewChanges": "Review changes",
 		"changeTitle": "Change directions?",
-		"confirmMixedRemoval": "{directions} will be removed from this character’s moves and equipment. Until you reload or close this page, Undo can bring them back if nothing else changes this character first.",
 		"confirmReplace": "Mirroring replaces the artwork for {directions} with flipped frames from the opposite view. Turning mirroring off later keeps those flipped frames. Download a backup to keep the original artwork.",
 		"labelDirectionsToKeep": "Directions to keep",
 		"loadingDirections": "Loading directions…",
 		"downloadBackup": "Download backup",
-		"reviewRemoval": "Review removal",
-		"confirmRemoval": "{directions} will be removed from this character’s moves and equipment. The other directions stay unchanged. Until you reload or close this page, Undo can bring them back if nothing else changes this character first.",
 		"rPGMakerExportNeedsAllFourCardinal": "RPG Maker export needs all four cardinal directions.",
 		"directionsWereSavedReloadToRefreshThe": "Directions were saved. Reload to refresh the character.",
 		"directionsWereSavedReloadToRefreshThe2": "Directions were saved. Reload to refresh the character: {reason}"

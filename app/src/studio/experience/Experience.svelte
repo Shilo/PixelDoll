@@ -83,7 +83,6 @@
 		displayDirectionShort
 	} from '../displayDirection.ts';
 	import { displayMove } from '../displayMove.ts';
-	import { activeDirectionIds } from '../../lib/rig/directions.ts';
 	import { availablePlaybackClips, buildPresentation } from './presentation.ts';
 	import { pixelSize } from '../model.ts';
 	import { popoverFocus } from './focus.ts';
@@ -139,7 +138,7 @@
 		return view.project ? buildPresentation(view.project, { loading: doc.loading }) : null;
 	});
 	const clips = $derived(availability ? availablePlaybackClips(availability) : []);
-	const dirs = $derived(m ? activeDirectionIds(m) : []);
+	const dirs = $derived(availability?.directions ?? []);
 	$effect(() => {
 		if (dirs.length && !dirs.includes(ui.dir)) ui.dir = dirs[0];
 	});

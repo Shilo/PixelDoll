@@ -465,31 +465,17 @@
 		"confirmUnlink": "关闭{directions}的镜像后，当前帧会保留为独立视角。",
 		"itemsWithoutArtwork": "这些物品会留在衣橱中，但在保留的方向上将没有图像：{items}。",
 		"characterUnavailable": "此已保存角色已不可用。",
-		"removed": {
-			"other": "已移除 {count} 个朝向"
-		},
-		"removeTitle": {
-			"1": "移除朝向？",
-			"other": "移除 {n} 个朝向？"
-		},
-		"remove": "移除",
-		"removing": "正在移除…",
 		"savedOnly": "只能编辑已保存的角色。",
 		"waitForGeneration": "请等待当前生成任务完成。",
 		"resolveDrafts": "更改朝向之前，请先保留或放弃此角色的装备草稿。",
-		"chooseWhichDirectionsToKeepForName": "选择要为{name}保留的朝向",
-		"mirrorEditHint": "使用箭头保留或移除视图。使用镜像按钮翻转相对视图，或将当前帧保留为独立视图。",
 		"saved": "已保存朝向",
 		"saving": "正在保存…",
 		"reviewChanges": "查看更改",
 		"changeTitle": "更改朝向？",
-		"confirmMixedRemoval": "这些朝向将从角色的动作和装备中移除：{directions}。在重新加载或关闭此页面之前，如果此角色没有先发生其他更改，可以用“撤销”恢复。",
 		"confirmReplace": "镜像会将这些朝向的图像替换为相对视图的翻转帧：{directions}。之后关闭镜像也会保留翻转后的帧。如需保留原图，请下载备份。",
 		"labelDirectionsToKeep": "要保留的朝向",
 		"loadingDirections": "正在加载朝向…",
 		"downloadBackup": "下载备份",
-		"reviewRemoval": "查看要移除的内容",
-		"confirmRemoval": "{directions}将从此角色的动作和装备中移除。其他朝向保持不变。在重新加载或关闭此页面之前，如果此角色没有先发生其他更改，可以用“撤销”恢复。",
 		"rPGMakerExportNeedsAllFourCardinal": "RPG Maker 导出需要全部四个基本朝向。",
 		"directionsWereSavedReloadToRefreshThe": "朝向已保存。请重新加载以刷新角色。",
 		"directionsWereSavedReloadToRefreshThe2": "朝向已保存。请重新加载以刷新角色：{reason}"

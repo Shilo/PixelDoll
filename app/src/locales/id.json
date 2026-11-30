@@ -465,31 +465,17 @@
 		"confirmUnlink": "Menonaktifkan pencerminan untuk {directions} mempertahankan bingkai saat ini sebagai tampilan mandiri.",
 		"itemsWithoutArtwork": "Item berikut tetap ada di lemari, tetapi tidak memiliki gambar di arah yang dipertahankan: {items}.",
 		"characterUnavailable": "Karakter tersimpan ini tidak lagi tersedia.",
-		"removed": {
-			"other": "{count} arah dihapus"
-		},
-		"removeTitle": {
-			"1": "Hapus arah?",
-			"other": "Hapus {n} arah?"
-		},
-		"remove": "Hapus",
-		"removing": "Menghapus…",
 		"savedOnly": "Hanya karakter tersimpan yang dapat diedit.",
 		"waitForGeneration": "Tunggu hingga proses generasi saat ini selesai.",
 		"resolveDrafts": "Simpan atau buang draf item karakter ini sebelum mengubah arah.",
-		"chooseWhichDirectionsToKeepForName": "Pilih arah yang akan dipertahankan untuk {name}",
-		"mirrorEditHint": "Gunakan panah untuk mempertahankan atau menghapus tampilan. Tombol cermin membalik tampilan dari arah berlawanan atau mempertahankan frame saat ini sebagai tampilan tersendiri.",
 		"saved": "Arah disimpan",
 		"saving": "Menyimpan…",
 		"reviewChanges": "Tinjau perubahan",
 		"changeTitle": "Ubah arah?",
-		"confirmMixedRemoval": "Arah berikut akan dihapus dari animasi dan perlengkapan karakter: {directions}. Sampai Anda memuat ulang atau menutup halaman ini, Urungkan dapat mengembalikannya jika tidak ada hal lain yang mengubah karakter ini lebih dulu.",
 		"confirmReplace": "Pencerminan mengganti gambar untuk {directions} dengan frame terbalik dari arah berlawanan. Jika pencerminan dinonaktifkan nanti, frame tersebut tetap digunakan. Unduh cadangan untuk menyimpan gambar asli.",
 		"labelDirectionsToKeep": "Arah yang dipertahankan",
 		"loadingDirections": "Memuat arah…",
 		"downloadBackup": "Unduh cadangan",
-		"reviewRemoval": "Tinjau penghapusan",
-		"confirmRemoval": "Arah berikut akan dihapus dari animasi dan perlengkapan karakter ini: {directions}. Arah lainnya tidak berubah. Sampai Anda memuat ulang atau menutup halaman ini, Urungkan dapat mengembalikannya jika tidak ada hal lain yang mengubah karakter ini lebih dulu.",
 		"rPGMakerExportNeedsAllFourCardinal": "Ekspor RPG Maker memerlukan keempat arah mata angin utama.",
 		"directionsWereSavedReloadToRefreshThe": "Arah sudah disimpan. Muat ulang untuk memperbarui karakter.",
 		"directionsWereSavedReloadToRefreshThe2": "Arah sudah disimpan. Muat ulang untuk memperbarui karakter: {reason}"

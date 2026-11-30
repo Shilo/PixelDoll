@@ -473,33 +473,17 @@
 		"confirmUnlink": "Wenn du die Spiegelung für {directions} ausschaltest, bleiben die aktuellen Bilder als eigenständige Ansicht erhalten.",
 		"itemsWithoutArtwork": "Diese Gegenstände bleiben in deiner Garderobe, haben aber in den beibehaltenen Richtungen keine Grafik mehr: {items}.",
 		"characterUnavailable": "Diese gespeicherte Figur ist nicht mehr verfügbar.",
-		"removed": {
-			"one": "{count} Blickrichtung entfernt",
-			"other": "{count} Blickrichtungen entfernt"
-		},
-		"removeTitle": {
-			"1": "Blickrichtung entfernen?",
-			"one": "{n} Blickrichtung entfernen?",
-			"other": "{n} Blickrichtungen entfernen?"
-		},
-		"remove": "Entfernen",
-		"removing": "Wird entfernt…",
 		"savedOnly": "Nur gespeicherte Figuren lassen sich bearbeiten.",
 		"waitForGeneration": "Warte, bis die laufende Generierung abgeschlossen ist.",
 		"resolveDrafts": "Behalte oder verwirf die Gegenstandsentwürfe dieser Figur, bevor du die Blickrichtungen änderst.",
-		"chooseWhichDirectionsToKeepForName": "Wähle, welche Blickrichtungen für {name} erhalten bleiben sollen",
-		"mirrorEditHint": "Mit dem Pfeil behältst oder entfernst du eine Ansicht. Die Spiegelschaltfläche spiegelt die gegenüberliegende Ansicht oder behält die aktuellen Frames als eigenständige Ansicht.",
 		"saved": "Blickrichtungen gespeichert",
 		"saving": "Wird gespeichert…",
 		"reviewChanges": "Änderungen prüfen",
 		"changeTitle": "Blickrichtungen ändern?",
-		"confirmMixedRemoval": "Folgende Blickrichtungen werden aus Animationen und Ausrüstung entfernt: {directions}. Bis du die Seite neu lädst oder schließt, kann „Rückgängig“ sie zurückholen, solange sich an dieser Figur sonst nichts ändert.",
 		"confirmReplace": "Beim Spiegeln werden die Grafiken für {directions} durch gespiegelte Frames der gegenüberliegenden Ansicht ersetzt. Wenn du die Spiegelung später ausschaltest, bleiben diese Frames erhalten. Lade eine Sicherung herunter, um die ursprünglichen Grafiken zu behalten.",
 		"labelDirectionsToKeep": "Blickrichtungen, die erhalten bleiben",
 		"loadingDirections": "Blickrichtungen werden geladen…",
 		"downloadBackup": "Sicherung herunterladen",
-		"reviewRemoval": "Entfernung prüfen",
-		"confirmRemoval": "Diese Blickrichtungen werden aus den Animationen und der Ausrüstung dieser Figur entfernt: {directions}. Die übrigen Blickrichtungen bleiben unverändert. Bis du die Seite neu lädst oder schließt, kann „Rückgängig“ sie zurückholen, solange sich an dieser Figur sonst nichts ändert.",
 		"rPGMakerExportNeedsAllFourCardinal": "Der Export für RPG Maker braucht alle vier Hauptblickrichtungen.",
 		"directionsWereSavedReloadToRefreshThe": "Die Blickrichtungen wurden gespeichert. Lade die Seite neu, um die Figur zu aktualisieren.",
 		"directionsWereSavedReloadToRefreshThe2": "Die Blickrichtungen wurden gespeichert. Lade die Seite neu, um die Figur zu aktualisieren: {reason}"

@@ -473,33 +473,17 @@
 		"confirmUnlink": "Al desactivar el reflejo para {directions}, los fotogramas actuales se conservan como una vista independiente.",
 		"itemsWithoutArtwork": "Estos objetos seguirán en tu vestuario, pero no tendrán gráficos en las direcciones conservadas: {items}.",
 		"characterUnavailable": "Este personaje guardado ya no está disponible.",
-		"removed": {
-			"one": "Se quitó {count} dirección",
-			"other": "Se quitaron {count} direcciones"
-		},
-		"removeTitle": {
-			"1": "¿Quitar la dirección?",
-			"one": "¿Quitar {n} dirección?",
-			"other": "¿Quitar {n} direcciones?"
-		},
-		"remove": "Quitar",
-		"removing": "Quitando…",
 		"savedOnly": "Solo se pueden editar personajes guardados.",
 		"waitForGeneration": "Espera a que termine la generación en curso.",
 		"resolveDrafts": "Conserva o descarta los borradores de objetos de este personaje antes de cambiar las direcciones.",
-		"chooseWhichDirectionsToKeepForName": "Elige qué direcciones conservar para {name}",
-		"mirrorEditHint": "Usa las flechas para conservar o quitar vistas. Usa el botón de reflejo para invertir la vista opuesta o conservar los fotogramas actuales como vista independiente.",
 		"saved": "Direcciones guardadas",
 		"saving": "Guardando…",
 		"reviewChanges": "Revisar cambios",
 		"changeTitle": "¿Cambiar direcciones?",
-		"confirmMixedRemoval": "Estas direcciones se quitarán de las animaciones y el equipo del personaje: {directions}. Hasta que recargues o cierres esta página, «Deshacer» puede recuperarlas si nada más cambia antes a este personaje.",
 		"confirmReplace": "Al activar el reflejo, las imágenes de {directions} se sustituyen por fotogramas invertidos de la vista opuesta. Si lo desactivas después, esos fotogramas se conservan. Descarga una copia de seguridad para conservar las imágenes originales.",
 		"labelDirectionsToKeep": "Direcciones para conservar",
 		"loadingDirections": "Cargando direcciones…",
 		"downloadBackup": "Descargar copia de seguridad",
-		"reviewRemoval": "Revisar eliminación",
-		"confirmRemoval": "Se quitarán estas direcciones de las animaciones y del equipamiento de este personaje: {directions}. Las demás direcciones no cambian. Hasta que recargues o cierres esta página, «Deshacer» puede recuperarlas si nada más cambia antes a este personaje.",
 		"rPGMakerExportNeedsAllFourCardinal": "La exportación a RPG Maker necesita las cuatro direcciones cardinales.",
 		"directionsWereSavedReloadToRefreshThe": "Se guardaron las direcciones. Recarga para actualizar el personaje.",
 		"directionsWereSavedReloadToRefreshThe2": "Se guardaron las direcciones. Recarga para actualizar el personaje: {reason}"
