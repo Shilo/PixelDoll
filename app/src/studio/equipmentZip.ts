@@ -20,6 +20,7 @@ function standingArt(p: Project, dir: DirectionName) {
 	const box = im && opaqueBox(im);
 	if (!im || !box) return null;
 	const rows = [String(box.x1 - box.x0 + 1)];
+	// Import binarizes alpha and clears the color under clear pixels, so equal art gives equal bytes.
 	for (let y = box.y0; y <= box.y1; y++)
 		rows.push(im.data.subarray((y * im.w + box.x0) * 4, (y * im.w + box.x1 + 1) * 4).join());
 	return rows.join('|');
@@ -50,12 +51,13 @@ export const canWatchFolder = () =>
 	typeof (globalThis as { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function';
 
 /** Polls `folder` until `accept` takes a ZIP saved since `since`, or `signal` aborts. A file is offered once its size
- *  holds between two polls (a download still being written grows), and each saved version only once. Browsers do not
- *  announce new files, so polling is the only way to notice one. */
+ *  holds between two polls (a download still being written grows), and each saved version only once unless `accept`
+ *  answers null (not now: offer it again on the next poll). Browsers do not announce new files, so polling is the only
+ *  way to notice one. */
 export async function watchFolder(
 	folder: WatchedFolder,
 	since: number,
-	accept: (file: File) => Promise<boolean>,
+	accept: (file: File) => Promise<boolean | null>,
 	signal: AbortSignal,
 	everyMs = 1500
 ) {
@@ -65,14 +67,27 @@ export async function watchFolder(
 		for await (const entry of folder.values()) {
 			if (signal.aborted) return;
 			if (entry.kind !== 'file' || !entry.getFile || !/\.zip$/i.test(entry.name)) continue;
-			const file = await entry.getFile();
+			let file: File;
+			try {
+				file = await entry.getFile();
+			} catch (e) {
+				// A download renamed, removed or still locked between listing and reading: look again on the next poll.
+				if (
+					e instanceof DOMException &&
+					(e.name === 'NotFoundError' || e.name === 'NotReadableError')
+				)
+					continue;
+				throw e;
+			}
 			const key = `${entry.name}:${file.lastModified}`;
 			if (file.lastModified < since || offered.has(key)) continue;
 			const before = sizes.get(key);
 			sizes.set(key, file.size);
 			if (before !== file.size) continue;
 			offered.add(key);
-			if (await accept(file)) return;
+			const taken = await accept(file);
+			if (taken) return;
+			if (taken === null) offered.delete(key);
 		}
 		await new Promise<void>((done) => {
 			const timer = setTimeout(done, everyMs);

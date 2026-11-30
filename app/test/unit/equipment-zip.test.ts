@@ -112,3 +112,38 @@ test('the folder watch offers a new ZIP once its size settles, skips older files
 	expect(ended).toBe('taken');
 	expect(offered).toEqual(['Other.zip', 'Hero.zip']);
 });
+
+test('the folder watch offers a file again after a busy answer or a read that fails for now', async () => {
+	const now = Date.now();
+	const hero = new File([new Uint8Array(9)], 'Hero.zip', { lastModified: now + 3 });
+	let locked = 2;
+	const folder: WatchedFolder = {
+		async *values() {
+			yield {
+				kind: 'file',
+				name: 'Hero.zip',
+				getFile: async () => {
+					if (locked-- > 0) throw new DOMException('Saving', 'NotReadableError');
+					return hero;
+				}
+			};
+		}
+	};
+	let offers = 0;
+	const stop = new AbortController();
+	const watching = watchFolder(
+		folder,
+		now,
+		// Busy on the first offer, taken on the next.
+		async () => (offers++ === 0 ? null : true),
+		stop.signal,
+		1
+	);
+	const ended = await Promise.race([
+		watching.then(() => 'taken'),
+		new Promise((done) => setTimeout(() => done('timed out'), 2000))
+	]);
+	stop.abort();
+	expect(ended).toBe('taken');
+	expect(offers).toBe(2);
+});

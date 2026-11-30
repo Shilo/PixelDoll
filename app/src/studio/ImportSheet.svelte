@@ -30,6 +30,7 @@
 	import { displayMove } from './displayMove.ts';
 	import { flipH } from '../lib/rig/mirror.ts';
 	import type { DirectionName, RigDirection } from '../lib/rig/rig.ts';
+	import type { Project } from '../lib/store/manifest.ts';
 	import {
 		characterId,
 		downloadCharacter,
@@ -175,7 +176,8 @@
 	// through its website's Export → Equipment spritesheets (ZIP). That ZIP is an optional second step, dropped in or
 	// picked up from the Downloads folder, and then replaces the body-only import.
 	let picked = $state(''),
-		pickedAt = 0;
+		pickedAt = 0,
+		pickedProject: Project | null = null;
 	let equipment = $state<'none' | 'added' | 'mismatch'>('none');
 	let watching = $state(false),
 		watchStop: AbortController | null = null;
@@ -190,19 +192,27 @@
 		watchStop = null;
 		watching = false;
 	}
-	/** Swaps in the equipment ZIP. From the folder watch it must be this character's (any other download is skipped);
-	 *  chosen by hand it is taken with a warning when its body differs. */
-	async function addEquipment(data: Uint8Array, fromFolder: boolean) {
-		if (!(await isEquipmentZip(data))) {
-			if (fromFolder) return false;
+	/** Swaps in the equipment ZIP, compared with the character as picked (not the State chosen since). From the folder
+	 *  `watch` it must show that body, and any other download is skipped; chosen by hand it is taken with a warning when
+	 *  its body differs. */
+	async function addEquipment(data: Uint8Array, watch?: AbortSignal) {
+		let layered = false;
+		try {
+			layered = await isEquipmentZip(data);
+		} catch (e) {
+			// Any other ZIP in the Downloads folder, even a broken one, is simply not this character's.
+			if (!watch) throw e;
+		}
+		if (!layered) {
+			if (watch) return false;
 			throw new LocalizedError(
 				'This ZIP has no PixelLab items. In PixelLab, choose Export → Equipment spritesheets (ZIP).',
 				'import.error.noEquipment'
 			);
 		}
 		const result = await readCharacterZip(data, undefined, 'all');
-		const same = !!prepared && sameStandingArt(prepared.project, result.project);
-		if ((!same && fromFolder) || !alive) return false;
+		const same = !!pickedProject && sameStandingArt(pickedProject, result.project);
+		if ((!same && watch) || watch?.aborted || !alive) return false;
 		stopWatching();
 		bytes = data;
 		prepared = result;
@@ -230,7 +240,7 @@
 				);
 			if (files[0].size > MAX_ZIP_BYTES)
 				throw new LocalizedError('Choose a ZIP smaller than 64 MB.', 'zip.tooLarge');
-			await addEquipment(new Uint8Array(await files[0].arrayBuffer()), false);
+			await addEquipment(new Uint8Array(await files[0].arrayBuffer()));
 		} catch (e) {
 			if (alive) fail(e);
 		} finally {
@@ -275,12 +285,21 @@
 			folder as unknown as WatchedFolder,
 			pickedAt - 10 * 60_000,
 			async (file) => {
-				if (busy || file.size > MAX_ZIP_BYTES) return false;
+				if (file.size > MAX_ZIP_BYTES) return false;
+				if (busy) return null; // Offer it again once the current step finishes.
 				busy = true;
 				try {
-					return await addEquipment(new Uint8Array(await file.arrayBuffer()), true);
-				} catch {
-					// Another unreadable download in the folder is not this character's ZIP: keep watching.
+					let data: Uint8Array;
+					try {
+						data = new Uint8Array(await file.arrayBuffer());
+					} catch {
+						// The file moved or is still locked by the browser saving it: try again on the next poll.
+						return null;
+					}
+					return await addEquipment(data, stop.signal);
+				} catch (e) {
+					// This character's ZIP that cannot be imported: say why and keep watching for a good copy.
+					if (alive && !stop.signal.aborted) fail(e);
 					return false;
 				} finally {
 					if (alive) busy = false;
@@ -355,6 +374,7 @@
 	function reset() {
 		stopWatching();
 		picked = '';
+		pickedProject = null;
 		equipment = 'none';
 		prepared = null;
 		directionChoices = null;
@@ -490,6 +510,7 @@
 			if (alive) {
 				picked = selected;
 				pickedAt = Date.now();
+				pickedProject = prepared?.project ?? null;
 			}
 		} catch (e) {
 			if (alive) fail(e);
@@ -932,12 +953,14 @@
 				<h3 class="section-title" id="import-equipment-title">{t('import.equipment.title')}</h3>
 				<p class="faint small">{t('import.equipment.hint')}</p>
 				<div class="equipment-actions">
-					<button
+					<a
 						class="bu-action btn"
 						data-variant="outline"
 						data-trail="import.equipment.open"
-						onclick={() => window.open(pixelLabCharacterPage(picked), '_blank', 'noopener')}
-						><ExternalLink size={16} />{t('import.equipment.open')}</button
+						href={pixelLabCharacterPage(picked)}
+						target="_blank"
+						rel="noopener noreferrer"
+						><ExternalLink size={16} aria-hidden="true" />{t('import.equipment.open')}</a
 					>
 					<button
 						class="bu-action btn"
@@ -973,7 +996,11 @@
 						setting="watch-downloads"
 						checked={watching}
 						disabled={busy && !watching}
-						onchange={(event) => void toggleWatch(event.currentTarget.checked)}
+						onchange={async (event) => {
+							const input = event.currentTarget;
+							await toggleWatch(input.checked);
+							input.checked = watching; // A canceled folder picker leaves the switch off.
+						}}
 					>
 						<span class="row-name">{t('import.equipment.watch')}</span>
 					</SettingsItemToggle>
@@ -991,6 +1018,7 @@
 			>
 				{#if equipment === 'added'}<Info size={16} aria-hidden="true" />{:else}<TriangleAlert
 						size={16}
+						aria-hidden="true"
 					/>{/if}<span
 					>{equipment === 'added'
 						? t('import.equipment.added', { count: equipmentItems })

@@ -2070,7 +2070,7 @@ test('a character picked from PixelLab gains its separate items from the Equipme
 	await expect(dialog.locator('.import-preview')).toContainText('0 separate items');
 	const step = dialog.getByRole('region', { name: 'Separate items', exact: true });
 	const popup = page.waitForEvent('popup');
-	await step.getByRole('button', { name: 'Open in PixelLab', exact: true }).click();
+	await step.getByRole('link', { name: 'Open in PixelLab', exact: true }).click();
 	expect((await popup).url()).toContain(`pixellab.ai/create-character/${ID}`);
 	await step.getByLabel('Equipment ZIP', { exact: true }).setInputFiles({
 		name: 'Paper_hero.zip',
