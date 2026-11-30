@@ -1,8 +1,11 @@
-import { isBodyGuideInvalidated } from '../lib/frames/body-fit-record.ts';
+import { verifiedFittingImage } from '../lib/frames/body-fit-evidence.ts';
+import { carryBodyFittingAppend, isBodyGuideInvalidated } from '../lib/frames/body-fit-record.ts';
+import { verifyBodyFittingAppend } from '../lib/frames/body-fitting-append.ts';
 import { bodyMoveView } from '../lib/frames/body-move-input.ts';
 import { retainMoves, retainMoveMetadata } from '../lib/rig/moves.ts';
 import { appearanceReviewHold } from './appearanceSource.ts';
 import { stableStringify } from '../lib/image/hash.ts';
+import { decodePng } from '../lib/image/png.ts';
 import {
 	baseHashOf,
 	cellKey,
@@ -14,10 +17,11 @@ import { fromApi, hasAll, stateClipBase, stateClipId, stateClipName } from '../l
 import { STATE_CAPTURE_MODE } from '../lib/rig/setup.ts';
 import { flipSkeleton } from '../lib/rig/skeleton.ts';
 import { clipKind } from '../lib/runtime/timeline.js';
-import type { CellKey, Manifest } from '../lib/store/manifest.ts';
+import type { CellKey, Manifest, Sha256 } from '../lib/store/manifest.ts';
 import * as db from '../lib/store/db.ts';
 import { assignNewClipExportId } from '../lib/store/identity.ts';
 import type { StoredProject } from '../lib/store/project.ts';
+import { copyMissingArtwork } from '../lib/store/workspace-mode.ts';
 import { deletedEntry, quotaError, type RecentlyDeleted } from '../lib/store/recently-deleted.ts';
 import { LocalizedError, message } from '../lib/message.ts';
 import { moveLabel } from './model.ts';
@@ -140,8 +144,15 @@ async function captureStateUnlocked(
 	const snapshot = await db.get<StoredProject>('projects', projectId);
 	if (!snapshot)
 		throw new LocalizedError('This character is no longer saved.', 'detailsSheet.notSaved');
-	const manifest = snapshot.manifest;
-	const version = stableStringify(manifest);
+	const { manifest: before, bodyFitting } = snapshot;
+	const manifest = structuredClone(before);
+	const version = stableStringify(before);
+	const fittingVersion = stableStringify(bodyFitting);
+	const fittingBlocked = () =>
+		new LocalizedError(
+			'This change would invalidate the saved body fitting review.',
+			'frameEditor.fittingChangeBlocked'
+		);
 	const rig = manifest.rig;
 	const capture = stateCaptureSource(manifest, moveId);
 	if (!capture || capture.version !== sourceVersion)
@@ -165,29 +176,22 @@ async function captureStateUnlocked(
 		);
 	const captured: typeof sourceCells = {};
 	const sources: NonNullable<typeof move.sources> = {};
-	const guideDenied = (dir: (typeof drawn)[number]['id'], guide: 'skeleton' | 'pose') => {
-		const key: CellKey = `${moveId}/${dir}/${cell}`;
-		return isBodyGuideInvalidated(manifest, snapshot.bodyFitting, key, guide);
+	const guideDenied = ({ id, mirrorOf }: (typeof drawn)[number]) => {
+		const key: CellKey = `${moveId}/${id}/${cell}`;
+		const source: CellKey | undefined =
+			mirrorOf && !move.sources?.[id] ? `${moveId}/${mirrorOf}/${cell}` : undefined;
+		return (
+			isBodyGuideInvalidated(before, bodyFitting, key, 'skeleton') ||
+			isBodyGuideInvalidated(before, bodyFitting, key, 'pose', source)
+		);
 	};
-	const deniedSkeletons = new Set(
-		rig.directions.filter(({ id }) => guideDenied(id, 'skeleton')).map(({ id }) => id)
-	);
-	const deniedAnchors = new Set(
-		rig.directions
-			.filter(({ id }) => deniedSkeletons.has(id) || guideDenied(id, 'pose'))
-			.map(({ id }) => id)
-	);
+	const deniedGuides = new Set(rig.directions.filter(guideDenied).map(({ id }) => id));
 	for (const { id: dir } of drawn) {
 		const hash = sourceCells[dir]?.[cell];
 		if (!hash) continue;
 		captured[dir] = [hash];
 		const source = move.sources?.[dir];
-		const measured = bodyMoveView(
-			manifest,
-			snapshot.bodyFitting,
-			{ clip: move, cell },
-			dir
-		)?.keypoints;
+		const measured = bodyMoveView(before, bodyFitting, { clip: move, cell }, dir)?.keypoints;
 		if (source && measured && hasAll(measured))
 			sources[dir] = {
 				route: source.route,
@@ -207,7 +211,7 @@ async function captureStateUnlocked(
 	for (const track of Object.values(rig.anchors ?? {}))
 		for (const { id: dir, mirrorOf } of rig.directions) {
 			const point = track[moveId]?.[dir]?.[cell];
-			if (point && captured[mirrorOf ?? dir] && !deniedAnchors.has(dir))
+			if (point && captured[mirrorOf ?? dir] && !deniedGuides.has(dir))
 				(track[id] ??= {})[dir] = [point];
 		}
 	const name = stateClipName(id);
@@ -228,15 +232,48 @@ async function captureStateUnlocked(
 	for (const item of manifest.items)
 		if (item.baseHash === previousHash) item.baseHash = rig.baseHash;
 
+	const append = bodyFitting && (await verifyBodyFittingAppend(before, manifest));
+	const nextFitting =
+		bodyFitting &&
+		append &&
+		carryBodyFittingAppend(before, manifest, bodyFitting, append.operation);
+	const verified = new Set<Sha256>();
+	if (bodyFitting) {
+		if (!nextFitting) throw fittingBlocked();
+		for (const row of Object.values(captured)) {
+			const hash = row?.[0];
+			if (!hash || verified.has(hash)) continue;
+			const key = hash.slice(7);
+			const blob = await db.getBlob(key);
+			if (!(blob instanceof Blob) || copyMissingArtwork.has(hash)) throw fittingBlocked();
+			// Read the stored original so a decoded cache hit cannot hide missing or damaged art.
+			const image = await decodePng(blob).catch((cause: unknown) => {
+				throw Object.assign(fittingBlocked(), { cause });
+			});
+			if (
+				!(await verifiedFittingImage(
+					new Map([[hash, image]]),
+					hash,
+					body.cell ?? rig.cell,
+					verified
+				))
+			)
+				throw fittingBlocked();
+		}
+	}
+
 	await flushSave();
-	await db.update<StoredProject>('projects', projectId, (record) => {
+	const write = (record: StoredProject | undefined) => {
 		check();
 		if (!record)
 			throw new LocalizedError('This character is no longer saved.', 'detailsSheet.notSaved');
 		if (
-			stableStringify(record.manifest) !== version ||
-			stableStringify(record.bodyFitting?.guideDenials) !==
-				stableStringify(snapshot.bodyFitting?.guideDenials) ||
+			stableStringify(record.bodyFitting) !== fittingVersion ||
+			(append && !append.matches(record.manifest, manifest))
+		)
+			throw fittingBlocked();
+		if (
+			(!append && stableStringify(record.manifest) !== version) ||
 			Object.hasOwn(record.moveReviews ?? {}, id)
 		)
 			throw new LocalizedError(
@@ -244,20 +281,28 @@ async function captureStateUnlocked(
 				'stateCapture.concurrentEdit'
 			);
 		const skeletons = { ...record.skeletons };
+		if (append && Object.keys(skeletons).some((key) => key.startsWith(`${id}/`)))
+			throw fittingBlocked();
+		const sourceSkeleton = (key: string) => {
+			const value = skeletons[key];
+			if (append && stableStringify(value) !== stableStringify(snapshot.skeletons?.[key]))
+				throw fittingBlocked();
+			return value;
+		};
 		for (const { id: dir, mirrorOf } of rig.directions) {
-			if (!captured[dir] || mirrorOf || deniedSkeletons.has(dir)) continue;
+			if (!captured[dir] || mirrorOf || deniedGuides.has(dir)) continue;
 			const measured = sources[dir]?.measured?.[0];
 			const skeleton =
-				skeletons[cellKey(moveId, dir, cell)] ?? (measured && fromApi(measured, rig.cell));
+				sourceSkeleton(cellKey(moveId, dir, cell)) ?? (measured && fromApi(measured, rig.cell));
 			if (skeleton) skeletons[cellKey(id, dir, 0)] = skeleton;
 		}
 		for (const { id: dir, mirrorOf } of rig.directions) {
-			if (!mirrorOf || !captured[mirrorOf] || deniedSkeletons.has(dir)) continue;
+			if (!mirrorOf || !captured[mirrorOf] || deniedGuides.has(dir)) continue;
 			const original = skeletons[cellKey(id, mirrorOf, 0)];
 			const display: CellKey = `${moveId}/${dir}/${cell}`;
 			const source: CellKey = `${moveId}/${mirrorOf}/${cell}`;
 			const skeleton =
-				skeletons[display] ??
+				sourceSkeleton(display) ??
 				(original &&
 				!isBodyGuideInvalidated(record.manifest, record.bodyFitting, display, 'skeleton', source)
 					? flipSkeleton(original, rig.cell.w)
@@ -266,9 +311,16 @@ async function captureStateUnlocked(
 		}
 		if (Object.keys(skeletons).length) record.skeletons = skeletons;
 		record.manifest = manifest;
+		if (nextFitting) record.bodyFitting = nextFitting;
 		record.savedAt = new Date().toISOString();
 		return record;
-	});
+	};
+	if (append)
+		await db.updateCharacter(projectId, new Map(), write, {
+			keys: [...verified].map((hash) => hash.slice(7)),
+			missing: fittingBlocked
+		});
+	else await db.update('projects', projectId, write);
 	if (doc.id !== projectId) return syncStoredProject(projectId);
 	await openProject(projectId, { quiet: true });
 	if (
