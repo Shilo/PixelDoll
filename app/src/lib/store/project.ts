@@ -199,7 +199,8 @@ export async function saveItem(
 	ladder: Slot[],
 	check?: (rec: StoredProject) => void,
 	stored?: Parameters<typeof db.updateCharacter>[3],
-	encoded?: Map<string, Blob>
+	encoded?: Map<string, Blob>,
+	checkpoint?: db.CharacterCheckpoint
 ): Promise<void> {
 	await db.updateCharacter<StoredProject>(
 		id,
@@ -217,7 +218,8 @@ export async function saveItem(
 			rec.savedAt = new Date().toISOString();
 			return rec;
 		},
-		stored
+		stored,
+		checkpoint
 	);
 }
 

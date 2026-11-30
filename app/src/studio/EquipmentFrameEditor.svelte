@@ -2,9 +2,9 @@
 	import {
 		definePixelEditor,
 		type CelAddress,
+		type CommittedSnapshot,
 		type HostCelInput,
-		type HostEditorController,
-		type SnapshotToken
+		type HostEditorController
 	} from '@pixeldoll/editor';
 	import { untrack } from 'svelte';
 	import { formatNumber, t } from 'svelte-whisper';
@@ -28,10 +28,12 @@
 	import {
 		clearEquipmentFrameDraft,
 		createEquipmentFrameDraft,
+		EquipmentFrameDraftError,
 		listEquipmentFrameDrafts,
 		resumeEquipmentFrameDraft,
 		saveEquipmentFrameDraft,
 		type EquipmentFrameDraftInfo,
+		type EquipmentFrameDraftEdits,
 		type EquipmentFrameDraftScope
 	} from '../lib/frames/editor-draft.ts';
 	import ConfirmDialog from './ConfirmDialog.svelte';
@@ -64,6 +66,7 @@
 	let proposedDiscard = $state.raw<EquipmentFrameDraftInfo>();
 	let recovering = $state(false);
 	let draftStatus = $state<'pending' | 'saved' | 'failed'>();
+	let draftFailure: unknown;
 	let scope: EquipmentFrameDraftScope;
 	let autosave = Promise.resolve();
 	let draftSequence = 0;
@@ -254,17 +257,23 @@
 		cell = next;
 	}
 
-	function collectEdits(changed?: ReadonlySet<number>) {
+	function collectEdits(changed?: ReadonlySet<number>, snapshot?: CommittedSnapshot) {
+		const captures =
+			snapshot &&
+			new Map(snapshot.cels.map((cel) => [JSON.stringify([cel.layerKey, cel.frameKey]), cel]));
 		const updates = new Map<number, Map<string, Img>>();
 		for (const view of session!.frames) {
 			if (changed && !changed.has(view.cell)) continue;
-			if (changed) working.delete(view.cell);
 			const parts = new Map<string, Img>();
 			for (const part of view.parts) {
-				const source = controller.readCel({
-					layerId: layerIds.get(part.id)!,
-					frameId: frameIds.get(view.cell)!
-				})!;
+				const source = (
+					captures
+						? captures.get(JSON.stringify([partKey(part.id), String(view.cell)]))
+						: controller.readCel({
+								layerId: layerIds.get(part.id)!,
+								frameId: frameIds.get(view.cell)!
+							})
+				)!;
 				parts.set(part.id, { w: source.width, h: source.height, data: source.data });
 			}
 			if (
@@ -332,10 +341,14 @@
 	const draftStamp = async (cells: Iterable<number>) =>
 		'frame-editor-v2:' + (await sha256(equipmentFrameVersion(session!, cells)));
 
-	function queueDraft(changed?: ReadonlySet<number>) {
-		const sequence = ++draftSequence;
+	function queueDraft(changed: ReadonlySet<number>) {
+		for (const index of changed) working.delete(index);
 		for (const [index, parts] of collectEdits(changed)) working.set(index, parts);
-		const edits = new Map(working);
+		queueDraftSnapshot(new Map(working));
+	}
+
+	function queueDraftSnapshot(edits: EquipmentFrameDraftEdits) {
+		const sequence = ++draftSequence;
 		draftStatus = 'pending';
 		autosave = autosave.then(async () => {
 			if (sequence !== draftSequence) return;
@@ -351,10 +364,14 @@
 					draft = undefined;
 				}
 				if (sequence === draftSequence) draftStatus = edits.size ? 'saved' : undefined;
-			} catch {
-				if (sequence === draftSequence) draftStatus = 'failed';
+			} catch (error) {
+				if (sequence === draftSequence) {
+					draftFailure = error;
+					draftStatus = 'failed';
+				}
 			}
 		});
+		return sequence;
 	}
 
 	async function recover(entry: EquipmentFrameDraftInfo) {
@@ -421,14 +438,6 @@
 		}
 	}
 
-	async function acknowledge(token: SnapshotToken) {
-		controller.acknowledgeSaved(token);
-		if (draft) {
-			await clearEquipmentFrameDraft(scope, draft);
-			draft = undefined;
-		}
-	}
-
 	async function save() {
 		if (!ready || !session || saving || recovering) return;
 		if (holding) {
@@ -439,25 +448,41 @@
 		saving = true;
 		problem = undefined;
 		notice = '';
-		let published = false;
-		let token: SnapshotToken | undefined;
 		try {
 			const snapshot = controller.capture();
-			token = snapshot.token;
+			const edits = collectEdits(undefined, snapshot);
+			let sequence = draftSequence;
 			await autosave;
-			const prepared = await prepareEquipmentFrame(session, collectEdits());
-			if (prepared.plan.changed.length)
-				await replaceFrames(prepared, session.frame.item.name, () => {
-					published = true;
-				});
-			await acknowledge(snapshot.token);
-			close();
+			if (sequence !== draftSequence) throw new EquipmentFrameDraftError('conflict');
+			if (edits.size && draftStatus === 'failed') {
+				sequence = queueDraftSnapshot(edits);
+				await autosave;
+				if (sequence !== draftSequence) throw new EquipmentFrameDraftError('conflict');
+			}
+			const checkpoint = draft;
+			const acknowledge = () => {
+				if (draft === checkpoint) draft = undefined;
+				if (sequence === draftSequence) draftStatus = undefined;
+				controller.acknowledgeSaved(snapshot.token);
+			};
+			const prepared = edits.size
+				? await prepareEquipmentFrame(session, edits, checkpoint)
+				: undefined;
+			if (sequence !== draftSequence) throw new EquipmentFrameDraftError('conflict');
+			if (prepared?.plan.changed.length) {
+				if (draftStatus === 'failed') throw draftFailure;
+				if (!checkpoint) throw new EquipmentFrameDraftError('conflict');
+				await replaceFrames(prepared, session.frame.item.name, acknowledge);
+			} else {
+				if (checkpoint) await clearEquipmentFrameDraft(scope, checkpoint);
+				acknowledge();
+			}
+			if (!controller.getState().dirty) close();
 		} catch (error) {
-			if (published && token && controller.getState().dirty)
-				await acknowledge(token).catch(() => {
-					draftStatus = 'failed';
-				});
-			problem = error;
+			problem =
+				error instanceof EquipmentFrameDraftError && error.code === 'conflict'
+					? new Error(t('frameEditor.conflict'))
+					: error;
 		} finally {
 			saving = false;
 		}

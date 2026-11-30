@@ -30,8 +30,9 @@ RGBA per item, move, and source facing.
 Save compares the addressed cells and their linked mirrors, geometry, coverage, and cut masks with
 fresh storage. It preserves unrelated frame edits, refuses overlapping edits, and uses the existing
 atomic Fix frames item writer and Studio history. An edit that lands while Save prepares that history
-can still trigger a retryable conflict at the transaction boundary. The successful save returns to
-the grid.
+can still trigger a retryable conflict at the transaction boundary. The accepted pixels, their
+blobs, and the exact owned recovery draft checkpoint are written in one transaction. An aborted
+transaction leaves the draft available for retry. The successful save returns to the grid.
 
 This verifies one equipment item per session. The release checklist remains open for cross-target
 drafts and atomic publication, portable draft recovery, body fitting, and durable joint edits.

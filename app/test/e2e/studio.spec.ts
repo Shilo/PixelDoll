@@ -14509,6 +14509,90 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 	await editor.getByRole('button', { name: /^Restore draft/ }).click();
 	await expect(editor.getByRole('button', { name: 'Save to character' })).toBeEnabled();
 	const later = await updateNeighbor(2);
+	await page.evaluate(() => {
+		const put = IDBObjectStore.prototype.put;
+		IDBObjectStore.prototype.put = function (value, key) {
+			if (typeof key === 'string' && key.startsWith('dress-frame-editor:')) {
+				IDBObjectStore.prototype.put = put;
+				throw new Error('Synthetic draft autosave failure');
+			}
+			return put.call(this, value, key);
+		};
+	});
+	await editor.getByRole('button', { name: 'Right', exact: true }).click();
+	await expect(editor.getByText('This draft could not be saved on this device.')).toBeVisible();
+	const capturedHashes = await page.evaluate(async () => {
+		const { cellHash } = (await import(
+			'/src/lib/rig/rig.ts' as string
+		)) as typeof import('../../src/lib/rig/rig.ts');
+		const element = document.querySelector(
+			'pixel-editor'
+		) as import('@pixeldoll/editor').PixelEditorElement;
+		const controller = await element.getController();
+		return Promise.all(
+			controller
+				.capture()
+				.cels.filter((cel) => cel.writable && (cel.frameKey === '3' || cel.frameKey === '4'))
+				.map(({ frameKey, width, height, data }) =>
+					cellHash({ w: width, h: height, data }).then((hash) => [Number(frameKey), hash] as const)
+				)
+		);
+	});
+	const storedCheckpoint = () =>
+		sibling.evaluate(
+			async ({ id, hashes }) => {
+				const db = (await import(
+					'/src/lib/store/db.ts' as string
+				)) as typeof import('../../src/lib/store/db.ts');
+				const { listEquipmentFrameDrafts } = (await import(
+					'/src/lib/frames/editor-draft.ts' as string
+				)) as typeof import('../../src/lib/frames/editor-draft.ts');
+				const rec = await db.get<import('../../src/lib/store/project.ts').StoredProject>(
+					'projects',
+					id
+				);
+				const row = rec?.manifest.items.find(({ id }) => id === 'helmet_steel')?.layers[0].cells
+					?.walk?.east;
+				return {
+					cells: [row?.[3], row?.[4]],
+					sessions: (
+						await listEquipmentFrameDrafts({
+							projectId: id,
+							itemId: 'helmet_steel',
+							clip: 'walk',
+							sourceFacing: 'east'
+						})
+					).map(({ sessionId }) => sessionId),
+					blobs: await Promise.all(
+						hashes.map(async ([, hash]) => !!(await db.getBlob(hash.slice(7))))
+					)
+				};
+			},
+			{ id: projectId, hashes: capturedHashes }
+		);
+	expect(capturedHashes).toHaveLength(2);
+	const beforeCheckpoint = await storedCheckpoint();
+	expect(beforeCheckpoint.cells).toEqual([before[3], before[4]]);
+	expect(beforeCheckpoint.sessions).toHaveLength(1);
+	await page.evaluate(() => {
+		const put = IDBObjectStore.prototype.put;
+		IDBObjectStore.prototype.put = function (value, key) {
+			if (
+				typeof key === 'string' &&
+				key.startsWith('dress-frame-editor:') &&
+				this.transaction.objectStoreNames.contains('blobs')
+			) {
+				IDBObjectStore.prototype.put = put;
+				throw new Error('Synthetic checkpoint write failure');
+			}
+			return put.call(this, value, key);
+		};
+	});
+	await editor.getByRole('button', { name: 'Save to character' }).click();
+	await expect(editor.getByRole('alert')).toContainText('Synthetic checkpoint write failure');
+	await expect(editor.getByText('Draft saved on this device.')).toBeVisible();
+	expect(await storedCheckpoint()).toEqual(beforeCheckpoint);
+
 	await canvas.focus();
 	await page.keyboard.press('ControlOrMeta+s');
 	await expect(editor).toHaveCount(0);
@@ -14519,6 +14603,8 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 	expect(later).not.toBe(before[2]);
 	expect(after[3]).not.toBe(before[3]);
 	expect(after[4]).not.toBe(before[4]);
+	for (const [cell, hash] of capturedHashes) expect(after[cell]).toBe(hash);
+	expect((await storedCheckpoint()).sessions).toEqual([]);
 	expect(after.filter((_, i) => ![1, 2, 3, 4].includes(i))).toEqual(
 		before.filter((_, i) => ![1, 2, 3, 4].includes(i))
 	);

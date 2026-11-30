@@ -38,6 +38,7 @@ import {
 	planEquipmentFrames,
 	type FrameEditorIntent
 } from './editor.ts';
+import { equipmentFrameCheckpoint, type EquipmentFrameDraftRef } from './editor-draft.ts';
 import { standingHistory, type FrameHistory } from './history.ts';
 import {
 	applyPlan,
@@ -127,6 +128,7 @@ export interface PreparedFrames {
 	ignored: number;
 	/** Body only: items fitted to the current body, which stay worn on the new frames. */
 	fitted: string[];
+	checkpoint?: db.CharacterCheckpoint;
 }
 
 const assertEditable = (projectId: string) => {
@@ -224,9 +226,21 @@ export function equipmentFrameVersion(
 
 export async function prepareEquipmentFrame(
 	session: OpenEquipmentFrame,
-	pixels: ReadonlyMap<number, ReadonlyMap<string, Img>>
+	pixels: ReadonlyMap<number, ReadonlyMap<string, Img>>,
+	draft?: EquipmentFrameDraftRef
 ): Promise<PreparedFrames> {
-	const { projectId, intent } = session;
+	const { projectId, intent, frame } = session;
+	const checkpoint =
+		draft &&
+		equipmentFrameCheckpoint(
+			{
+				projectId,
+				itemId: intent.itemId,
+				clip: intent.clip,
+				sourceFacing: frame.source.id
+			},
+			draft
+		);
 	const { rec, project } = await loadProject(projectId);
 	if (
 		equipmentFrameVersion(session, pixels.keys()) !==
@@ -238,7 +252,7 @@ export async function prepareEquipmentFrame(
 		);
 	// Prepare Studio history against the same fresh item that saveTarget checks inside IndexedDB.
 	const plan = await planEquipmentFrames(project, intent, pixels);
-	return { projectId, rec, project, plan, ignored: 0, fitted: [] };
+	return { projectId, rec, project, plan, ignored: 0, fitted: [], checkpoint };
 }
 
 /** A State saved before States were matched to the body's colors, as a Fix frames import of its own frames on those
@@ -349,7 +363,8 @@ async function saveTarget(
 	images: Map<Sha256, Img>,
 	stored: Sha256[],
 	reverted: FrameHistory[] = [],
-	beforeWrite?: BeforeWrite
+	beforeWrite?: BeforeWrite,
+	checkpoint?: db.CharacterCheckpoint
 ): Promise<void> {
 	assertEditable(projectId);
 	const missing = () =>
@@ -385,7 +400,8 @@ async function saveTarget(
 			if (itemVersion(current, item.id) !== version) throw changedSince();
 		},
 		stored.length ? { keys: new Set(stored.map((h) => h.slice(7))), missing } : undefined,
-		blobs
+		blobs,
+		checkpoint
 	);
 	for (const [h, im] of images) rememberDecoded(h, im);
 }
@@ -395,10 +411,10 @@ export async function saveFrames(
 	prepared: PreparedFrames,
 	beforeWrite?: BeforeWrite
 ): Promise<void> {
-	const { projectId, rec, project, plan } = prepared;
+	const { projectId, rec, project, plan, checkpoint } = prepared;
 	if (!plan.changed.length) throw new Error('No frames changed');
 	const item = applyPlan(project, plan, crypto.randomUUID());
-	await saveTarget(projectId, rec, item, plan.images, [], [], beforeWrite);
+	await saveTarget(projectId, rec, item, plan.images, [], [], beforeWrite, checkpoint);
 }
 
 /** Restore all an item's edited frames to their originals. Returns how many. */

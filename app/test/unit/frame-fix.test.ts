@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { validate } from '../../src/lib/export/generic.ts';
 import { validFrameEdits } from '../../src/lib/dress/item-palette.ts';
 import {
@@ -16,13 +16,30 @@ import {
 	planEquipmentFrame,
 	planEquipmentFrames
 } from '../../src/lib/frames/editor.ts';
-import { bodyRecord, equipmentFrameVersion } from '../../src/lib/frames/save.ts';
+import {
+	createEquipmentFrameDraft,
+	listEquipmentFrameDrafts,
+	resumeEquipmentFrameDraft
+} from '../../src/lib/frames/editor-draft.ts';
+import {
+	bodyRecord,
+	equipmentFrameVersion,
+	openEquipmentFrame,
+	prepareEquipmentFrame,
+	saveFrames
+} from '../../src/lib/frames/save.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { cellHash, matchesStanding, type Sha256 } from '../../src/lib/rig/rig.ts';
 import { fromApi } from '../../src/lib/rig/poses.ts';
 import type { Item, Project } from '../../src/lib/store/manifest.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
-import type { StoredProject } from '../../src/lib/store/project.ts';
+import * as db from '../../src/lib/store/db.ts';
+import { pngBlobs, type StoredProject } from '../../src/lib/store/project.ts';
+
+vi.mock('../../src/lib/store/workspace-mode.ts', async (original) => ({
+	...(await original<typeof import('../../src/lib/store/workspace-mode.ts')>()),
+	workspaceCopy: true
+}));
 
 const W = 8;
 const dot = (x: number, y: number, rgb = [200, 40, 40], size = W): Img => {
@@ -36,7 +53,7 @@ const px = (im: Img, x: number, y: number, rgba: number[]) => im.data.set(rgba, 
 /** 8×8 body with south and east stored, west mirroring east, a 2-frame walk and a 1-frame default; a one-layer hat (south
  *  only in walk) and a padded two-layer sword (12×12 cell). */
 async function project() {
-	const images = new Map<string, Img>();
+	const images = new Map<Sha256, Img>();
 	const add = async (im: Img) => {
 		const h = await cellHash(im);
 		images.set(h, im);
@@ -150,7 +167,7 @@ async function project() {
 			presets: [{ id: 'default', name: 'Default', items: { body: 'base' }, variants: {} }]
 		}
 	};
-	return { p, body, body2, hat, swordFg };
+	return { p, images, body, body2, hat, swordFg };
 }
 const sheetOf = (p: Project, item: string, anim: string, layer = 'main') =>
 	clone(frameSheets(p, item, anim).find((s) => s.layerId === layer)!.image);
@@ -815,4 +832,44 @@ test('editor dependency stamps distinguish neighboring pixels, overlap, and targ
 	row[1] = hat;
 	item.baseCut!.walk.south![1] = [2];
 	expect(stamp(latest)).not.toBe(before);
+});
+
+test('equipment checkpoint in a workspace copy consumes only its current draft revision', async () => {
+	const { p, images } = await project();
+	const projectId = 'rig-editor-checkpoint';
+	const rec: StoredProject = {
+		id: projectId,
+		manifest: p.manifest,
+		savedAt: '2026-11-30T00:00:00.000Z',
+		origin: 'studio'
+	};
+	db.installWorkspaceCopy(new Map([[projectId, rec]]), await pngBlobs(images));
+	const intent = { itemId: 'hat', clip: 'walk', facing: 'south', cell: 1 } as const;
+	const scope = {
+		projectId,
+		itemId: intent.itemId,
+		clip: intent.clip,
+		sourceFacing: intent.facing
+	};
+	const session = await openEquipmentFrame(projectId, intent);
+	const edits = new Map([[1, new Map([[session.frame.parts[0].id, dot(3, 1, [10, 10, 200])]])]]);
+	const stamp = equipmentFrameVersion(session, edits.keys());
+	const stale = await createEquipmentFrameDraft(scope, stamp, edits);
+	const peer = await createEquipmentFrameDraft(scope, stamp, edits);
+	const prepared = await prepareEquipmentFrame(session, edits, stale);
+	const [{ after }] = prepared.plan.changed[0].layers;
+	const hash = after!.slice(7);
+	const { draft: claimed } = await resumeEquipmentFrameDraft(scope, stale, stamp);
+	await expect(saveFrames(prepared)).rejects.toMatchObject({ code: 'conflict' });
+	expect(await db.get('projects', projectId)).toEqual(rec);
+	expect(await db.getBlob(hash)).toBeUndefined();
+	expect(await listEquipmentFrameDrafts(scope)).toEqual(expect.arrayContaining([claimed, peer]));
+
+	await saveFrames(await prepareEquipmentFrame(session, edits, claimed));
+	const saved = await db.get<StoredProject>('projects', projectId);
+	expect(
+		saved?.manifest.items.find(({ id }) => id === 'hat')?.layers[0].cells?.walk?.south?.[1]
+	).toBe(after);
+	expect(await db.getBlob(hash)).toBeInstanceOf(Blob);
+	expect(await listEquipmentFrameDrafts(scope)).toEqual([peer]);
 });

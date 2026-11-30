@@ -369,20 +369,31 @@ async function characterBatch(
 	});
 }
 
-/** Publish a completed rig without a gap between new image blobs and their project references. `stored`: blobs the record
- *  references that are already stored; they are checked in the same transaction, so a concurrent cleanup cannot sweep them
- *  between the check and the write. */
+export interface CharacterCheckpoint {
+	readonly key: string;
+	/** Synchronous read-modify-write against the side record as it exists at commit. */
+	readonly update: (record: unknown) => unknown;
+}
+
+/** Publish a completed rig without a gap between new image blobs and their project references. Check any required stored
+ *  blobs and update the checkpoint's side record in the same transaction. */
 export async function updateCharacter<T>(
 	id: string,
 	blobs: Map<string, Blob>,
 	fn: (record: T | undefined) => T,
-	stored?: { keys: Iterable<string>; missing: (key: string) => Error }
+	stored?: { keys: Iterable<string>; missing: (key: string) => Error },
+	checkpoint?: CharacterCheckpoint
 ): Promise<void> {
+	if (checkpoint?.key === id) throw new Error('A checkpoint must update a separate record.');
 	if (copy) {
 		for (const key of stored?.keys ?? []) if (!copy.blobs.has(key)) throw stored!.missing(key);
 		const saved = structuredClone(fn(structuredClone(copy.projects.get(id)) as T | undefined));
+		const side =
+			checkpoint &&
+			structuredClone(checkpoint.update(structuredClone(copy.projects.get(checkpoint.key))));
 		for (const [hash, blob] of blobs) copy.blobs.set(hash, blob);
 		copy.projects.set(id, saved);
+		if (checkpoint) copy.projects.set(checkpoint.key, side);
 		return;
 	}
 	const db = await open();
@@ -390,23 +401,27 @@ export async function updateCharacter<T>(
 		const t = writable(db, ['projects', 'blobs']),
 			projects = t.objectStore('projects'),
 			read = projects.get(id),
+			side = checkpoint && projects.get(checkpoint.key),
 			keys = [...(stored?.keys ?? [])];
 		let error: unknown,
-			pending = keys.length + 1,
+			pending = keys.length + (side ? 2 : 1),
 			missing: string | undefined;
 		const write = () => {
 			if (--pending) return;
 			try {
 				if (missing) throw stored!.missing(missing);
 				const record = fn(read.result);
+				const nextSide = checkpoint?.update(side?.result);
 				for (const [hash, blob] of blobs) t.objectStore('blobs').put(blob, hash);
 				projects.put(record, id);
+				if (checkpoint) projects.put(nextSide, checkpoint.key);
 			} catch (e) {
 				error = e;
 				t.abort();
 			}
 		};
 		read.onsuccess = write;
+		if (side) side.onsuccess = write;
 		for (const key of keys) {
 			const count = t.objectStore('blobs').count(key);
 			count.onsuccess = () => {
@@ -415,7 +430,8 @@ export async function updateCharacter<T>(
 			};
 		}
 		t.oncomplete = () => res();
-		t.onerror = t.onabort = () => rej(error ?? t.error);
+		t.onerror = (event) => (error ??= (event.target as IDBRequest).error);
+		t.onabort = () => rej(error ?? t.error);
 	});
 }
 

@@ -215,18 +215,37 @@ export async function resumeEquipmentFrameDraft(
 	return { draft: draftInfo(claimed), edits };
 }
 
-/** Clear exactly the saved revision, after publication or explicit discard. An older save cannot resurrect it. */
+function withoutDraft(
+	drafts: StoredDraft[],
+	expected: EquipmentFrameDraftRef,
+	requireOwner = false
+) {
+	const draft = findDraft(drafts, expected);
+	if (requireOwner && draft.owner !== owner()) throw new EquipmentFrameDraftError('conflict');
+	return drafts.filter(({ sessionId }) => sessionId !== expected.sessionId);
+}
+
+/** Consume the exact owned autosave beside the accepted item and its artwork. */
+export function equipmentFrameCheckpoint(
+	scope: EquipmentFrameDraftScope,
+	ref: EquipmentFrameDraftRef
+): db.CharacterCheckpoint {
+	const expected = { ...ref };
+	return {
+		key: draftKey(scope),
+		update: (record) =>
+			({
+				version: 1,
+				drafts: withoutDraft(draftsOf(record as DraftBucket | undefined), expected, true)
+			}) satisfies DraftBucket
+	};
+}
+
+/** Clear exactly the saved revision for a no-op or explicit discard. An older autosave cannot resurrect it. */
 export async function clearEquipmentFrameDraft(
 	scope: EquipmentFrameDraftScope,
 	ref: EquipmentFrameDraftRef
 ) {
 	const expected = { ...ref };
-	await updateDrafts(
-		scope,
-		(drafts) => {
-			findDraft(drafts, expected);
-			return drafts.filter(({ sessionId }) => sessionId !== expected.sessionId);
-		},
-		false
-	);
+	await updateDrafts(scope, (drafts) => withoutDraft(drafts, expected), false);
 }
