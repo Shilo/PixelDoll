@@ -10,16 +10,18 @@ import type {
 import { boundCarriedFit, type BodyFitting } from './body-fit-record.ts';
 import type { UnresolvedBodyFitting } from './body-revision.ts';
 
-/** Project the accepted outfit for one displayed cell before canonical visibility and masks. */
-export function projectBodyFitting(
+/** Prepare the compositor's view for immutable project, outfit and fitting inputs. */
+export function prepareBodyFitting(
 	project: Project,
 	items: Preset['items'],
-	fitting: BodyFitting | undefined,
-	key: CellKey
-) {
-	if (!fitting) return { project, items };
+	fitting: BodyFitting | undefined
+): (key: CellKey) => { project: Project; items: Preset['items'] } {
+	const unchanged = { project, items };
+	if (!fitting?.carried.length) return () => unchanged;
+
 	const { manifest } = project;
 	const carriedIds = new Set(fitting.carried.map(({ itemId }) => itemId));
+	const pending = new Map<CellKey, string[]>();
 	let selection = items;
 	const projected = manifest.items.map((item) => {
 		if (
@@ -31,23 +33,43 @@ export function projectBodyFitting(
 		)
 			return item;
 		const fit = boundCarriedFit(manifest, fitting, item);
-		if (!fit || fit.pending.some((scope) => scope.key === key)) {
+		if (!fit) {
 			if (selection === items) selection = { ...items };
 			delete selection[item.slot];
 			return item;
 		}
-		// Only the compositor's item view gets the current compatibility hash. Layer identity
-		// must survive this projection because owner-local recolor images are keyed by layer.
+		for (const { key } of fit.pending) {
+			const slots = pending.get(key) ?? [];
+			slots.push(item.slot);
+			pending.set(key, slots);
+		}
+		// Keep layer identity for owner-local recolors.
 		return item.baseHash === manifest.rig.baseHash
 			? item
 			: { ...item, baseHash: manifest.rig.baseHash };
 	});
-	return {
-		project: projected.some((item, index) => item !== manifest.items[index])
-			? { ...project, manifest: { ...manifest, items: projected } }
-			: project,
-		items: selection
-	};
+	const compatibleProject = projected.some((item, index) => item !== manifest.items[index])
+		? { ...project, manifest: { ...manifest, items: projected } }
+		: project;
+	const compatible = { project: compatibleProject, items: selection };
+	const cells = new Map(
+		[...pending].map(([key, slots]) => {
+			const visible = { ...selection };
+			for (const slot of slots) delete visible[slot];
+			return [key, { project: compatibleProject, items: visible }] as const;
+		})
+	);
+	return (key) => cells.get(key) ?? compatible;
+}
+
+/** Project the accepted outfit for one displayed cell before canonical visibility and masks. */
+export function projectBodyFitting(
+	project: Project,
+	items: Preset['items'],
+	fitting: BodyFitting | undefined,
+	key: CellKey
+) {
+	return prepareBodyFitting(project, items, fitting)(key);
 }
 
 function needsFittingReview(

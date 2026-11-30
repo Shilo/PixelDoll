@@ -4,6 +4,7 @@ import type { Frame } from '../../lib/compose/compose.ts';
 import { spriteScale } from '../spriteScale.ts';
 import { crop, characterFacts } from '../model.ts';
 import { stableStringify } from '../../lib/image/hash.ts';
+import type { BodyFitting } from '../../lib/frames/body-fit-record.ts';
 import type { Preset, Project } from '../../lib/store/manifest.ts';
 import { buildPresentation, southStill, renderPresentation } from './presentation.ts';
 import { characterBodySize, standingFrame, paintedPixels } from './bounds.ts';
@@ -33,17 +34,21 @@ export type CharacterStill = {
 	bodySize: ReturnType<typeof characterBodySize>;
 	facts: ReturnType<typeof characterFacts>;
 };
-const rendered = new WeakMap<Project, { key: string; still: CharacterStill }>();
+const rendered = new WeakMap<
+	Project,
+	{ key: string; bodyFitting?: BodyFitting; still: CharacterStill }
+>();
 
 export function characterStill(
 	project: Project,
 	items: Preset['items'],
-	revision = 0
+	revision = 0,
+	bodyFitting?: BodyFitting
 ): CharacterStill {
 	const key = stableStringify([revision, items]);
 	const cached = rendered.get(project);
-	if (cached?.key === key) return cached.still;
-	const assets = buildPresentation(project);
+	if (cached?.key === key && cached.bodyFitting === bodyFitting) return cached.still;
+	const assets = buildPresentation(project, { bodyFitting });
 	const pose = southStill(assets);
 	const { image, frame } = renderPresentation(assets, items, pose);
 	const still = {
@@ -53,7 +58,7 @@ export function characterStill(
 		bodySize: characterBodySize(project),
 		facts: characterFacts(project.manifest)
 	};
-	rendered.set(project, { key, still });
+	rendered.set(project, { key, bodyFitting, still });
 	return still;
 }
 

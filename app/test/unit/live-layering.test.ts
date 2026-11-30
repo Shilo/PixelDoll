@@ -4,6 +4,14 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { exportFiles } from '../../src/lib/export/export.ts';
+import type { BodyFitting } from '../../src/lib/frames/body-fit-record.ts';
+import { planBodyEdit } from '../../src/lib/frames/body-edit.ts';
+import { applyBodyEdit } from '../../src/lib/frames/body-revision.ts';
+import {
+	buildPresentation,
+	renderPresentation,
+	resolvePreview
+} from '../../src/studio/experience/presentation.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { decodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
@@ -421,6 +429,63 @@ test('Live shares shaped body trimming and keeps the attack sword and walk boots
 	expect(
 		composeLayeredAction(project, items, walk, { ...attack, direction: 'east' }, 0, frame).fallback
 	).toBe('direction');
+});
+
+test('Studio layers matching accepted fitting selections and falls back on mixed source cells', async () => {
+	const original = await fixture();
+	for (const item of original.manifest.items.slice(1))
+		item.coverage = ['walk/south/0', 'walk/south/1', 'slash/south/0', 'slash/south/1'];
+	const edit = async (project: Project, clip: string, fitting?: BodyFitting) => {
+		const body = project.manifest.items[0];
+		const source = project.images.get(body.layers[0].cells![clip].south![1]!)!;
+		const after = { ...source, data: source.data.slice() };
+		after.data[(20 * 64 + 32) * 4]++;
+		const plan = (await planBodyEdit(
+			project,
+			{ clip, direction: 'south', cell: 1 },
+			source,
+			after
+		))!;
+		const next = await applyBodyEdit(project, plan, clip + '-edit', fitting);
+		return {
+			project: { manifest: next.manifest, images: new Map([...project.images, ...next.images]) },
+			fitting: next.bodyFitting
+		};
+	};
+	const walkEdit = await edit(original, 'walk');
+	const accepted = await edit(walkEdit.project, 'slash', walkEdit.fitting);
+	const assets = buildPresentation(accepted.project, { bodyFitting: accepted.fitting });
+	const walk = resolvePreview(assets, { clip: 'walk', direction: 'south' });
+	const attack = resolvePreview(assets, { clip: 'slash', direction: 'south' });
+	const outfit = { feet: 'boots', main_hand: 'sword' };
+	const render = (lowerCell: number, upperCell: number) =>
+		renderPresentation(assets, outfit, attack, upperCell, undefined, {
+			pose: walk,
+			cell: lowerCell,
+			waist: 0
+		});
+	const red = (result: ReturnType<typeof render>, x: number, y: number) =>
+		result.image?.data[((y + result.frame.y - 51) * result.frame.w + x + result.frame.x - 32) * 4];
+
+	const wearing = render(0, 0);
+	expect(wearing.attackLayered).toBe(true);
+	expect(red(wearing, 30, 50)).toBe(20); // gait boots
+	expect(red(wearing, 45, 35)).toBe(200); // action sword
+	const pending = render(1, 1);
+	expect(pending.attackLayered).toBe(true);
+	expect(red(pending, 30, 50)).toBe(70);
+	expect(red(pending, 45, 34)).toBe(0);
+
+	const pendingAction = render(0, 1);
+	expect(pendingAction.attackFallback).toBe('fitting');
+	expect(red(pendingAction, 30, 50)).toBe(70);
+	expect(red(pendingAction, 45, 35)).toBe(0);
+	const pendingGait = render(1, 0);
+	expect(pendingGait.attackFallback).toBe('fitting');
+	expect(red(pendingGait, 30, 50)).toBe(100); // ordinary action boots, no gait boots
+	expect(red(pendingGait, 45, 35)).toBe(200);
+	expect(render(0, 0).image).toEqual(wearing.image);
+	expect(outfit).toEqual({ feet: 'boots', main_hand: 'sword' });
 });
 
 test('exports ship precut source layers and exact integer hip registration only when enabled', async () => {

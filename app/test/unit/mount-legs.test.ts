@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { composeCell, over } from '../../src/lib/compose/compose.ts';
+import { carryBodyFitting } from '../../src/lib/frames/body-fit-record.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { flipH } from '../../src/lib/rig/mirror.ts';
 import { DEFAULT_MOVE, type Keypoint, type Rig, type Sha256 } from '../../src/lib/rig/rig.ts';
@@ -14,6 +15,11 @@ import {
 	placeRider,
 	TEST_MOUNT
 } from '../../src/studio/experience/mounts.ts';
+import {
+	buildPresentation,
+	renderPresentation,
+	resolvePreview
+} from '../../src/studio/experience/presentation.ts';
 import { offsetMountSeat } from '../../src/studio/experience/mountPlacement.ts';
 import {
 	CURRENT_FORMAT,
@@ -170,6 +176,43 @@ describe('mounted-leg experimental cutout', () => {
 				const edge = direction === 'east' ? 0 : 19;
 				expect(pixel(split.image, edge, 17)[3]).toBe(mode === 'both' ? 0 : 255);
 			}
+
+			// An accepted body edit elsewhere leaves this cell's fit intact. Mounted leg
+			// coverage must use the projected body cut to see the cape through the boot.
+			for (const item of items.filter(({ slot }) => slot !== 'body'))
+				item.coverage = ['walk/east/0', 'walk/east/1'];
+			const revisedHash = 'sha256:edited-body';
+			const revised: Project = {
+				...project,
+				manifest: {
+					...project.manifest,
+					rig: { ...rig, baseHash: revisedHash },
+					items: items.map((item) =>
+						item.slot === 'body'
+							? {
+									...item,
+									baseHash: revisedHash,
+									frameEdits: [{ version: 'frames-v1', id: 'body-edit', anim: 'idle', frames: [] }]
+								}
+							: item
+					)
+				}
+			};
+			const bodyFitting = carryBodyFitting(project.manifest, revised.manifest, [], 'body-edit');
+			const assets = buildPresentation(revised, { bodyFitting });
+			const pose = resolvePreview(assets, { clip: 'walk', direction: 'east' });
+			const result = renderPresentation(assets, outfit, pose, 0, () => frame);
+			const split = splitMountedRider(
+				revised,
+				result.image!,
+				result.frame,
+				'walk',
+				'east',
+				result.composition,
+				mode
+			);
+			expect(pixel(split.image, 6, 15)).toEqual(pixel(result.image!, 6, 15));
+			expect(pixel(split.behind!, 6, 16)).toEqual([140, 160, 180, 255]);
 		}
 	);
 

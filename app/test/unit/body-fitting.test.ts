@@ -5,6 +5,7 @@ import {
 	composeFittingPreview,
 	fittingExportExclusions,
 	fittingSelectionForCell,
+	prepareBodyFitting,
 	projectBodyFitting
 } from '../../src/lib/frames/body-fitting.ts';
 import { applyBodyEdit } from '../../src/lib/frames/body-revision.ts';
@@ -13,6 +14,12 @@ import { flipH } from '../../src/lib/rig/mirror.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
 import { recolor } from '../../src/lib/runtime/colors.js';
 import type { CellKey, Item, Project } from '../../src/lib/store/manifest.ts';
+import {
+	advancePlayback,
+	buildPresentation,
+	renderPresentation,
+	resolvePreview
+} from '../../src/studio/experience/presentation.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
 
 const target = { clip: 'walk', direction: 'east', cell: 1 } as const;
@@ -258,4 +265,33 @@ test('withholds gear with ambiguous recorded fitting and preserves the existing 
 	const image = composeCell(projected.project, projected.items, 'rest', 'south', 0);
 	expect(pixel(image, hatPixel)[3]).toBe(255);
 	expect(pixel(image, bodyPixel)[3]).toBe(255);
+});
+
+test('Studio projects accepted fitting on the displayed animation cell before visibility and cuts', async () => {
+	const { preview, staged } = await fixture();
+	const outfit = Object.freeze({ ...preview.manifest.presets[0].items });
+	const select = prepareBodyFitting(preview, outfit, staged.bodyFitting);
+	expect(select('walk/east/1')).toBe(select('walk/east/1'));
+	expect(select('walk/east/1').project).toBe(select('walk/east/0').project);
+
+	const available = buildPresentation(preview, { bodyFitting: staged.bodyFitting });
+	const pose = resolvePreview(available, { clip: 'walk', direction: 'east' });
+	const first = advancePlayback(pose, undefined, 0);
+	const next = advancePlayback(pose, first, 100);
+	const repeat = advancePlayback(pose, next, 100);
+	expect([first.cell, next.cell, repeat.cell]).toEqual([1, 0, 1]);
+
+	const pending = renderPresentation(available, outfit, pose, first.cell);
+	const unaffected = renderPresentation(available, outfit, pose, next.cell);
+	expect(pixel(pending.image!, bodyPixel)).toEqual([181, 120, 90, 255]);
+	expect(pixel(pending.image!, hatPixel)[3]).toBe(0);
+	expect(pixel(pending.image!, pinPixel)[3]).toBe(255);
+	expect(pixel(unaffected.image!, bodyPixel)[3]).toBe(0);
+	expect(pixel(unaffected.image!, hatPixel)[3]).toBe(255);
+	expect(pixel(unaffected.image!, pinPixel)[3]).toBe(0);
+	expect(renderPresentation(available, outfit, pose, repeat.cell).image).toEqual(pending.image);
+	expect(pending.composition?.items.head).toBeUndefined();
+	expect(unaffected.composition?.items.head).toBe('hat');
+	expect(pending.composition?.project).toBe(unaffected.composition?.project);
+	expect(outfit.head).toBe('hat');
 });

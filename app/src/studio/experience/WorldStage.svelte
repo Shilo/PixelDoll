@@ -4,7 +4,7 @@
 	import { displayNestedMessage } from '../../lib/i18n.ts';
 	import MissingItemsFit from '../MissingItemsFit.svelte';
 	import { nextLiveHidden, type LiveHidden } from './liveHidden.ts';
-	import { ui, doc, view, toast, stepPreviewFrame } from '../state.svelte.ts';
+	import { ui, doc, view, toast, stepPreviewFrame, activeStoredProject } from '../state.svelte.ts';
 	import { experience, characters, sharedZoom, type WorldMode } from './state.svelte.ts';
 	import type { Ground, RenderOptions } from './ground.ts';
 	import { MOTION, WORLDS, worldArt } from './config.ts';
@@ -166,7 +166,12 @@
 	let consumedTouch: { x: number; y: number; until: number } | null = null;
 	const availability = $derived.by(() => {
 		void doc.rev;
-		return view.project ? buildPresentation(view.project, { loading: doc.loading }) : null;
+		return view.project
+			? buildPresentation(view.project, {
+					loading: doc.loading,
+					bodyFitting: activeStoredProject()?.bodyFitting
+				})
+			: null;
 	});
 	const bodyBounds = $derived.by(() => {
 		void doc.rev;
@@ -1519,9 +1524,11 @@
 				]);
 				if (lastProject !== a || nextKey !== renderKey) {
 					imageCache = renderPresentation(a, view.items, p, cell, undefined, lower);
-					if (lower && !imageCache.attackLayered) {
+					if (lower) {
 						attackLayerFallback = imageCache.attackFallback ?? '';
-						attackLower = undefined;
+						// Fitting may differ on only one sampled cell. Try layering again on the next pair.
+						if (!imageCache.attackLayered && attackLayerFallback !== 'fitting')
+							attackLower = undefined;
 					}
 					renderKey = nextKey;
 					lastProject = a;

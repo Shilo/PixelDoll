@@ -8,11 +8,14 @@ import {
 	shownItems,
 	type Frame
 } from '../../lib/compose/compose.ts';
+import { prepareBodyFitting } from '../../lib/frames/body-fitting.ts';
+import type { BodyFitting } from '../../lib/frames/body-fit-record.ts';
 import { DEFAULT_MOVE } from '../../lib/rig/rig.ts';
 import { liveClips, type LiveClips } from './liveRoles.ts';
 import { moveLabel } from '../model.ts';
 import type { Img } from '../../lib/image/png.ts';
 import type {
+	CellKey,
 	DirectionName,
 	Item,
 	Layer,
@@ -122,6 +125,10 @@ const withNotice = <T extends object>(
 });
 export interface PresentationAvailability {
 	project: Project;
+	fittingAt?: (
+		items: Preset['items'],
+		key: CellKey
+	) => { project: Project; items: Preset['items'] };
 	directions: DirectionName[];
 	animations: Map<string, Map<DirectionName, BodySequence>>;
 	stills: Map<DirectionName, { clip: string; cell: number }>;
@@ -137,6 +144,7 @@ interface CheckedCell {
 	source?: DirectionName;
 }
 export interface PresentationOptions {
+	bodyFitting?: BodyFitting;
 	loading?: boolean;
 	allowPartialAnimations?: boolean;
 }
@@ -338,8 +346,20 @@ export function buildPresentation(
 			}
 		}
 	}
+	const { bodyFitting } = options;
+	const fittingByOutfit = new WeakMap<Preset['items'], ReturnType<typeof prepareBodyFitting>>();
+	const fittingAt = (items: Preset['items'], key: CellKey) => {
+		let select = fittingByOutfit.get(items);
+		if (!select) {
+			select = prepareBodyFitting(project, items, bodyFitting);
+			fittingByOutfit.set(items, select);
+		}
+		return select(key);
+	};
+
 	return {
 		project,
+		fittingAt: bodyFitting?.carried.length ? fittingAt : undefined,
 		directions,
 		animations,
 		stills,
@@ -669,8 +689,8 @@ export function advancePlayback(
 export interface RenderedPresentation {
 	image: Img | null;
 	frame: Frame;
-	/** The exact outfit and cell used for an ordinary composition, including facing fallback. */
-	composition?: { items: Preset['items']; cell: number };
+	/** The exact project, outfit and cell used for an ordinary composition, including facing fallback. */
+	composition?: { project: Project; items: Preset['items']; cell: number };
 	hiddenItems: Item[];
 	issue: string | null;
 	notice?: PresentationNotice;
@@ -706,9 +726,7 @@ export function renderPresentation(
 	fitFrame?: (items: Preset['items'], cells: readonly number[]) => Frame,
 	lower?: { pose: Presentation; cell: number; waist: number }
 ): RenderedPresentation {
-	const p = a.project,
-		m = p.manifest,
-		frame = bakedFrame(m);
+	const frame = bakedFrame(a.project.manifest);
 	const result: RenderedPresentation = {
 		image: null,
 		frame,
@@ -725,10 +743,15 @@ export function renderPresentation(
 		presentation.kind === 'animation'
 			? presentation.sequence!.frames.map((f) => f.cell)
 			: [presentation.cell];
-	const on = equipped(m, items),
+	const actualCell = cells.includes(cell) ? cell : cells[0];
+	const current = a.fittingAt?.(items, `${clip}/${direction}/${actualCell}`);
+	const project = current?.project ?? a.project;
+	const selection = current?.items ?? items;
+	const m = project.manifest;
+	const on = equipped(m, selection),
 		hidden = hiddenSlots(m, on),
 		worn = shownItems(m, on);
-	const filtered = { ...items },
+	const filtered = { ...selection },
 		loading = result.loadingItems,
 		mirrored = m.rig.directions.find((d) => d.id === direction)?.mirrorOf;
 	for (const item of worn) {
@@ -753,25 +776,37 @@ export function renderPresentation(
 			.map((entry) => `${entry.name} loading — ${entry.directions.map(directionLabel).join(', ')}`)
 			.join(' · ') || null;
 	result.frame = fitFrame?.(filtered, cells) ?? frame;
-	const actualCell = cells.includes(cell) ? cell : cells[0];
 	if (lower?.pose.direction && lower.pose.clip) {
 		const walk = { clip: lower.pose.clip, direction: lower.pose.direction, cell: lower.cell };
-		const layered = composeLayeredAction(
-			p,
-			filtered,
-			walk,
-			{ clip, direction, cell: actualCell },
-			lower.waist,
-			result.frame
-		);
-		result.image = layered.image;
-		result.frame = layered.frame;
-		result.attackLayered = !!layered.image;
-		result.attackFallback = layered.fallback ?? undefined;
+		const gait = a.fittingAt?.(items, `${walk.clip}/${walk.direction}/${walk.cell}`);
+		const gaitItems = gait?.items ?? items;
+		// The shared compositor uses a single outfit for both source cells. If the fitting
+		// selections differ, only the ordinary action pose can apply its own visibility rules.
+		if (
+			gaitItems !== selection &&
+			(Object.entries(selection).some(([slot, id]) => gaitItems[slot] !== id) ||
+				Object.entries(gaitItems).some(([slot, id]) => selection[slot] !== id))
+		) {
+			result.attackLayered = false;
+			result.attackFallback = 'fitting';
+		} else {
+			const layered = composeLayeredAction(
+				project,
+				filtered,
+				walk,
+				{ clip, direction, cell: actualCell },
+				lower.waist,
+				result.frame
+			);
+			result.image = layered.image;
+			result.frame = layered.frame;
+			result.attackLayered = !!layered.image;
+			result.attackFallback = layered.fallback ?? undefined;
+		}
 	}
 	if (!result.image) {
-		result.image = composeCell(p, filtered, clip, direction, actualCell, result.frame);
-		result.composition = { items: filtered, cell: actualCell };
+		result.image = composeCell(project, filtered, clip, direction, actualCell, result.frame);
+		result.composition = { project, items: filtered, cell: actualCell };
 	}
 	if (result.hiddenItems.length && !a.loading) {
 		// Missing in every view: naming the facing shown would read as if turning brought the items back.

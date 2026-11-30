@@ -3,6 +3,7 @@
 import { makeImg } from '../../lib/image/png.ts';
 import { over } from '../../lib/compose/compose.ts';
 import { stableStringify } from '../../lib/image/hash.ts';
+import type { BodyFitting } from '../../lib/frames/body-fit-record.ts';
 import type { Preset, Project } from '../../lib/store/manifest.ts';
 import { characterFacts } from '../model.ts';
 import { characterBodySize, previewBounds, standingFrame } from './bounds.ts';
@@ -31,7 +32,10 @@ export function mountKey(id: string) {
 		: '';
 }
 
-const mountedRenders = new WeakMap<Project, { key: string; still: CharacterStill | null }>();
+const mountedRenders = new WeakMap<
+	Project,
+	{ key: string; bodyFitting?: BodyFitting; still: CharacterStill | null }
+>();
 /**
  * The character in its default facing on the test mount's first gait frame, placed and leg-cut exactly as on stage, in the pose
  * Top-down and Side-scroller ride in (its Riding pose, else Ride, Riding, Idle or Standing). The body stays the standing body, so the cast keeps every character's size; the frame
@@ -41,12 +45,13 @@ export function mountedStill(
 	id: string,
 	project: Project,
 	items: Preset['items'],
-	revision = 0
+	revision = 0,
+	bodyFitting?: BodyFitting
 ): CharacterStill | null {
 	const cacheKey = stableStringify([revision, items, mountKey(id)]);
 	const cached = mountedRenders.get(project);
-	if (cached?.key === cacheKey) return cached.still;
-	const assets = buildPresentation(project);
+	if (cached?.key === cacheKey && cached.bodyFitting === bodyFitting) return cached.still;
+	const assets = buildPresentation(project, { bodyFitting });
 	const p = resolveLive(assets, {
 		velocity: { x: 0, y: 0 },
 		riding: true,
@@ -96,7 +101,7 @@ export function mountedStill(
 			};
 		}
 	}
-	mountedRenders.set(project, { key: cacheKey, still });
+	mountedRenders.set(project, { key: cacheKey, bodyFitting, still });
 	return still;
 }
 

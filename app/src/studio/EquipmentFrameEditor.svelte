@@ -20,6 +20,7 @@
 		prepareEquipmentFrame,
 		equipmentFrameVersion
 	} from '../lib/frames/save.ts';
+	import { prepareBodyFitting } from '../lib/frames/body-fitting.ts';
 	import type { FrameEditorIntent } from '../lib/frames/editor.ts';
 	import {
 		openStandingEditor,
@@ -515,15 +516,17 @@
 			asWorn = false;
 			return;
 		}
-		const { frame, project } = session;
+		const { frame, project, rec } = session;
 		const look = $state.snapshot(doc.variants);
 		const outfit = { ...doc.items, [frame.item.slot]: frame.item.id };
+		const fitted = prepareBodyFitting(project, outfit, rec.bodyFitting);
 		controller.setDisplay({
 			readOnlyMessage: t('frameEditor.source'),
 			render(frameId) {
 				const selected = cellsById.get(frameId) ?? cell;
 				const sourceFrameId = frameIds.get(selected)!;
-				const images = new Map(project.images);
+				const view = fitted(`${frame.clip.id}/${frame.facing.id}/${selected}`);
+				const images = new Map(view.project.images);
 				const layers = frame.item.layers.map((layer) => {
 					const cel = controller.readCel({
 						layerId: layerIds.get(layer.id)!,
@@ -546,14 +549,14 @@
 					return { ...layer, cells: { ...layer.cells, [frame.clip.id]: rows } };
 				});
 				const manifest = {
-					...project.manifest,
-					items: project.manifest.items.map((item) =>
+					...view.project.manifest,
+					items: view.project.manifest.items.map((item) =>
 						item.id === frame.item.id ? { ...item, layers } : item
 					)
 				};
 				const shown = composeCell(
 					recolor({ manifest, images }, look),
-					outfit,
+					view.items,
 					frame.clip.id,
 					frame.facing.id,
 					selected,
