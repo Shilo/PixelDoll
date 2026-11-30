@@ -78,7 +78,12 @@ import {
 	type Sha256
 } from '../lib/rig/rig.ts';
 import { anchorsOf, flipSkeleton, type Skeleton } from '../lib/rig/skeleton.ts';
-import { standingReviewBinding, type StandingReviewBinding } from '../lib/rig/standing-review.ts';
+import {
+	ItemStandingChangedError,
+	standingReviewBinding,
+	type EquipmentStandingReview,
+	type StandingReviewBinding
+} from '../lib/rig/standing-review.ts';
 import { LABELS, armDepth, authoredPoses, fromApi, hasAll, toApi } from '../lib/rig/poses.ts';
 import {
 	importedClipSource,
@@ -115,7 +120,9 @@ import {
 	repairGridPlan,
 	planAnchoredMove,
 	itemPlanMinimumTier,
+	itemFitStandingReview,
 	itemPoseBatches,
+	itemPoseBatchGens,
 	poseFitIssues
 } from '../lib/items/items.ts';
 import { requireSlot } from '../lib/items/slots.ts';
@@ -1813,6 +1820,8 @@ export interface MoveSpec {
 	itemReview?: { gens: number; artwork: string };
 	/** Durable consent for a long skeleton fit. The job ledger then resumes the exact seed. */
 	itemPoseApproval?: { input: string; batches: string[] };
+	/** Standing inputs reviewed for the paid equipment requests, by item. */
+	itemFitStanding?: Record<string, EquipmentStandingReview>;
 	poseStyle?: 'visible-side-v1';
 	measurementRecovery?: {
 		id: string;
@@ -2917,7 +2926,65 @@ export function skeletonMoveReview(
 	}
 }
 
-export function moveMinimumTier(manifest: Manifest, spec: MoveSpec): number {
+type ItemFitRecord = Parameters<typeof itemFitStandingReview>[0];
+
+function itemFitDirs(m: Manifest, spec: MoveSpec, item: Item) {
+	const existing = m.rig.animations.some((move) => move.id === spec.id);
+	return moveDirections(m, spec.dirs).filter(
+		(dir) =>
+			spec.replaceItemFrames ||
+			(!spec.fitItem && spec.itemMethod === 'grid') ||
+			(!spec.itemsOnly && (spec.replace || !existing)) ||
+			!hasCompleteCells(m, item, spec.id, dir)
+	);
+}
+
+/** Capture the Standing inputs of the equipment included in a move quote. */
+export function reviewItemFitStanding(record: ItemFitRecord, spec: MoveSpec) {
+	const result: Record<string, EquipmentStandingReview> = {};
+	if (spec.itemMethod === 'anchor' || spec.itemMethod === 'sheet') return result;
+	const m = record.manifest;
+	for (const item of m.items) {
+		if (!spec.items.includes(item.id)) continue;
+		const input = itemFitStandingReview(record, item, itemFitDirs(m, spec, item));
+		if (input) result[item.id] = input;
+	}
+	return result;
+}
+
+function assertItemFitStanding(record: ItemFitRecord, spec: MoveSpec) {
+	const current = reviewItemFitStanding(record, spec);
+	for (const item of record.manifest.items) {
+		if (!spec.items.includes(item.id)) continue;
+		const approved = spec.itemFitStanding?.[item.id];
+		const binding = current[item.id];
+		if (
+			approved &&
+			(approved.projectId !== record.id || (binding && approved.standing !== binding.standing))
+		)
+			throw new ItemStandingChangedError();
+		for (const dir of itemFitDirs(record.manifest, spec, item)) {
+			const now = binding?.facings[dir];
+			const then = approved?.facings[dir];
+			if (spec.itemFitStanding) {
+				if (stableStringify(now) !== stableStringify(then)) throw new ItemStandingChangedError();
+			} else if (
+				now?.revisionId &&
+				(spec.itemsOnly ||
+					spec.startFrom ||
+					stableStringify(now) !== stableStringify(spec.approvedStandingInputs?.[dir]))
+			) {
+				throw new ItemStandingChangedError();
+			}
+		}
+	}
+}
+
+export function moveMinimumTier(
+	manifest: Manifest,
+	spec: MoveSpec,
+	record?: ItemFitRecord
+): number {
 	const frameIssue = itemMoveFrameIssue(manifest, spec);
 	if (frameIssue) throw frameIssue;
 	if (spec.reuseItemFrames) return 0;
@@ -2967,7 +3034,8 @@ export function moveMinimumTier(manifest: Manifest, spec: MoveSpec): number {
 							spec.id,
 							frames,
 							dirs,
-							spec.replaceItemFrames ? spec.seed : undefined
+							spec.replaceItemFrames ? spec.seed : undefined,
+							record
 						).filter((call) => !call.kept);
 			return itemPlanMinimumTier(calls, item.layers[0]?.cell ?? rig.cell, true);
 		})
@@ -2977,25 +3045,24 @@ export function moveMinimumTier(manifest: Manifest, spec: MoveSpec): number {
 export const longItemPose = (spec: MoveSpec) =>
 	!!(spec.itemsOnly && !spec.replace && !spec.itemMethod && poseBatches(spec.frames).length > 1);
 
-function itemPoseApproval(m: Manifest, spec: MoveSpec) {
+function itemPoseApproval(m: Manifest, spec: MoveSpec, record?: ItemFitRecord) {
 	const dirs = moveDirections(m, spec.dirs);
 	const calls = spec.items.flatMap((id) => {
 		const item = m.items.find((candidate) => candidate.id === id);
 		if (!item) return [];
-		return itemPoseBatches(
-			m,
-			item,
-			spec.id,
-			spec.frames,
-			dirs,
-			spec.replaceItemFrames ? spec.seed : undefined
-		).map((call) => ({
+		const replacementSeed = spec.replaceItemFrames ? spec.seed : undefined;
+		const pending = itemFitDirs(m, spec, item);
+		const needed = new Set(
+			itemPoseBatches(m, item, spec.id, spec.frames, pending, replacementSeed, record)
+				.filter((call) => !call.kept)
+				.map((call) => call.cells[0])
+		);
+		// Durable consent keeps the existing move identity as views finish. The Standing approval
+		// independently binds the effective source of the remaining views.
+		return itemPoseBatches(m, item, spec.id, spec.frames, dirs, replacementSeed).map((call) => ({
 			id: stableStringify([id, call.cells]),
 			inputs: [item.route, call.inputs],
-			needed:
-				!call.kept &&
-				(spec.replaceItemFrames ||
-					!hasCompleteCells(m, item, spec.id, call.cells[0].split('/')[1] as DirectionName))
+			needed: needed.has(call.cells[0])
 		}));
 	});
 	return {
@@ -3016,7 +3083,8 @@ function itemPoseApproval(m: Manifest, spec: MoveSpec) {
 export function reviewItemMove(
 	m: Manifest,
 	spec: MoveSpec,
-	redo: readonly string[] = []
+	redo: readonly string[] = [],
+	record?: ItemFitRecord
 ): MoveSpec {
 	if (!spec.itemsOnly)
 		throw new LocalizedError(
@@ -3142,7 +3210,7 @@ export function reviewItemMove(
 			redrawItem: spec.redrawItem,
 			poseBatches:
 				longItemPose(spec) && !spec.measureItemJoints
-					? itemPoseApproval(m, { ...spec, seed: 0 })
+					? itemPoseApproval(m, { ...spec, seed: 0 }, record)
 					: undefined,
 			// The redraw and sheet prompts read the slot (its creative hint and behavior): a change must refuse a resumed request
 			// before it is rebuilt with another identity and paid for again.
@@ -3152,18 +3220,38 @@ export function reviewItemMove(
 					: undefined
 		}
 	});
-	return { ...spec, itemReview: { gens: moveEstimate(m, spec).items, artwork } };
+	const itemFitStanding = record ? reviewItemFitStanding(record, spec) : spec.itemFitStanding;
+	const gens =
+		record && !spec.itemMethod
+			? itemMovePosePlan(m, spec, record).reduce(
+					(sum, call) => sum + itemPoseBatchGens(call, call.cell),
+					spec.measureItemJoints ? itemJointHashes(m, spec).length * EST : 0
+				)
+			: moveEstimate(m, spec).items;
+	return {
+		...spec,
+		...(itemFitStanding ? { itemFitStanding } : {}),
+		itemReview: { gens, artwork }
+	};
 }
 
 export function itemMoveReviewMatches(
 	m: Manifest,
 	spec: MoveSpec,
-	redo: readonly string[] = []
+	redo: readonly string[] = [],
+	record?: ItemFitRecord
 ): boolean {
 	if (itemMoveFrameIssue(m, spec)) return false;
+	if (record)
+		try {
+			assertItemFitStanding(record, spec);
+		} catch (error) {
+			if (error instanceof ItemStandingChangedError) return false;
+			throw error;
+		}
 	if (spec.itemPoseApproval) {
 		if (!longItemPose(spec) || spec.itemReview) return false;
-		const approval = itemPoseApproval(m, spec);
+		const approval = itemPoseApproval(m, spec, record);
 		return (
 			approval.input === spec.itemPoseApproval.input &&
 			approval.batches.every((batch) => spec.itemPoseApproval!.batches.includes(batch))
@@ -3171,7 +3259,7 @@ export function itemMoveReviewMatches(
 	}
 	if (longItemPose(spec) && !spec.itemReview && !spec.reuseItemFrames) return false;
 	if (!spec.itemReview) return !spec.reviewedMoveItems;
-	const reviewed = reviewItemMove(m, spec, redo).itemReview!;
+	const reviewed = reviewItemMove(m, spec, redo, record).itemReview!;
 	return (
 		reviewed.artwork === spec.itemReview.artwork &&
 		(spec.reviewedMoveItems
@@ -3180,7 +3268,7 @@ export function itemMoveReviewMatches(
 	);
 }
 
-function itemMovePosePlan(m: Manifest, spec: MoveSpec) {
+function itemMovePosePlan(m: Manifest, spec: MoveSpec, record?: ItemFitRecord) {
 	const move = m.rig.animations.find((animation) => animation.id === spec.id);
 	if (!move || spec.itemMethod) return [];
 	return spec.items.flatMap((id) => {
@@ -3195,8 +3283,11 @@ function itemMovePosePlan(m: Manifest, spec: MoveSpec) {
 			spec.id,
 			move.cells,
 			dirs,
-			spec.replaceItemFrames ? spec.seed : undefined
-		).filter((call) => !call.kept);
+			spec.replaceItemFrames ? spec.seed : undefined,
+			record
+		)
+			.filter((call) => !call.kept)
+			.map((call) => ({ ...call, cell: item.layers[0]?.cell ?? m.rig.cell }));
 	});
 }
 
@@ -3209,7 +3300,8 @@ export type ItemFitMethod =
 export function itemMoveOffer(
 	m: Manifest,
 	specs: MoveSpec[],
-	redo: readonly string[] = []
+	redo: readonly string[] = [],
+	record?: ItemFitRecord
 ): {
 	specs: MoveSpec[];
 	gens: number | null;
@@ -3223,8 +3315,8 @@ export function itemMoveOffer(
 		.flatMap((spec) => unposedViewNote(m, spec, redo))
 		.filter((note, i, all) => all.findIndex((other) => sameMessage(note, other)) === i);
 	try {
-		const reviewed = specs.map((spec) => reviewItemMove(m, spec, redo));
-		const plans = reviewed.map((spec) => ({ spec, calls: itemMovePosePlan(m, spec) }));
+		const reviewed = specs.map((spec) => reviewItemMove(m, spec, redo, record));
+		const plans = reviewed.map((spec) => ({ spec, calls: itemMovePosePlan(m, spec, record) }));
 		const methods = plans.flatMap(({ spec, calls }): ItemFitMethod[] => {
 			if (spec.measureItemJoints)
 				return [spec.itemMethod === 'grid' ? 'measure-and-redraw' : 'measure-and-reuse'];
@@ -3355,7 +3447,10 @@ async function prepareItemJoints(
 	});
 	if (check.fails.length || findings.length) throw unavailable();
 	await db.update<StoredProject>('projects', ctx.rec.id, (current) => {
-		if (!current || !itemMoveReviewMatches(current.manifest, spec, setupRedoMoves(current)))
+		if (
+			!current ||
+			!itemMoveReviewMatches(current.manifest, spec, setupRedoMoves(current), current)
+		)
 			throw changedMoveCandidate();
 		const { rig: savedRig, items } = current.manifest;
 		if (clipKeypoints(savedRig, spec.id, dir)) return current;
@@ -3516,17 +3611,19 @@ async function addMoveUnlocked(
 			'Saved equipment recovery needs an existing move and its equipment only. No generation was requested.',
 			'create.errors.savedEquipmentRecoveryNeeds'
 		);
-	const assertReview = (m: Manifest) => {
-		const frameIssue = itemMoveFrameIssue(m, spec);
+	const assertReview = (record: StoredProject) => {
+		const { manifest } = record;
+		const frameIssue = itemMoveFrameIssue(manifest, spec);
 		if (frameIssue) throw frameIssue;
-		if (!itemMoveReviewMatches(m, spec, setupRedoMoves(rec))) {
+		assertItemFitStanding(record, spec);
+		if (!itemMoveReviewMatches(manifest, spec, setupRedoMoves(record), record)) {
 			throw new LocalizedError(
 				'This character, item or price changed. Reopen the item and review its current estimate before generating. No paid request was made.',
 				'create.errors.characterItemPriceChanged'
 			);
 		}
 	};
-	assertReview(rec.manifest);
+	assertReview(rec);
 	if (spec.replaceItemFrames && (!spec.fitItem || !spec.itemsOnly)) throw changedMoveCandidate();
 	if (spec.redrawItem && (spec.itemMethod !== 'grid' || !spec.itemReview))
 		throw new LocalizedError(
@@ -3637,7 +3734,7 @@ async function addMoveUnlocked(
 	const intent = spec.measurementRecovery ?? spec.bodyPaletteRepair;
 	const published = await publishedMoveRecovery(rec, spec);
 	assertRecoveryEquipment(rec.manifest, spec, published);
-	const minimumTier = moveMinimumTier(rec.manifest, spec);
+	const minimumTier = moveMinimumTier(rec.manifest, spec, rec);
 	const blocked =
 		!spec.reuseItemFrames && minimumTier > 0
 			? queue.planBlocks({ method: 'POST', path: '/animate-with-skeleton-v3' }, minimumTier)
@@ -3685,14 +3782,15 @@ async function addMoveUnlocked(
 		await prepareItemJoints(normalized, spec, dirs[0], onProgress);
 	const fresh = await loadProject(projectId),
 		frames = fresh.rec.manifest.rig.animations.find((a) => a.id === spec.id)!.cells;
-	assertReview(fresh.rec.manifest);
+	assertReview(fresh.rec);
 	if (
 		spec.itemReview &&
 		!reviewedItemRoute(spec) &&
 		(!spec.reviewedMoveItems || longItemPose(spec))
 	) {
 		const reviewed = spec.itemReview;
-		if (longItemPose(spec)) spec.itemPoseApproval = itemPoseApproval(fresh.rec.manifest, spec);
+		if (longItemPose(spec))
+			spec.itemPoseApproval = itemPoseApproval(fresh.rec.manifest, spec, fresh.rec);
 		delete spec.itemReview;
 		try {
 			await onReviewed();
@@ -3703,12 +3801,14 @@ async function addMoveUnlocked(
 			throw error;
 		}
 	}
-	const assertArtwork = (m: Manifest, id: string, targetDirs: DirectionName[]) => {
-		if (!spec.itemsOnly) return;
+	const assertArtwork = (record: StoredProject, id: string, targetDirs: DirectionName[]) => {
 		const target = { ...spec, items: [id], dirs: targetDirs };
+		assertItemFitStanding(record, target);
+		if (!spec.itemsOnly) return;
+		const m = record.manifest;
 		if (
-			reviewItemMove(m, target).itemReview!.artwork !==
-			reviewItemMove(fresh.rec.manifest, target).itemReview!.artwork
+			reviewItemMove(m, target, [], record).itemReview!.artwork !==
+			reviewItemMove(fresh.rec.manifest, target, [], fresh.rec).itemReview!.artwork
 		)
 			throw new LocalizedError(
 				'The item frames changed before generation. Reopen the item to review them again.',
@@ -3745,7 +3845,8 @@ async function addMoveUnlocked(
 						spec.id,
 						frames,
 						plan.dirs,
-						spec.replaceItemFrames ? spec.seed : undefined
+						spec.replaceItemFrames ? spec.seed : undefined,
+						fresh.rec
 					).filter((call) => !call.kept).length
 		};
 	}
@@ -3832,7 +3933,7 @@ async function addMoveUnlocked(
 				'This item changed or went to the Trash while the move was being prepared.',
 				'create.errors.itemChangedWasRemoved'
 			);
-		assertArtwork(ctx.rec.manifest, plan.id, plan.dirs);
+		assertArtwork(ctx.rec, plan.id, plan.dirs);
 		assertRecoveryEquipment(ctx.rec.manifest, spec, true);
 		if (spec.itemMethod === 'anchor')
 			await animateAnchoredItem(ctx, it, spec.id, plan.dirs, spec.seed, tick, {
@@ -3865,7 +3966,7 @@ async function addMoveUnlocked(
 						'This item changed or went to the Trash while the move was being prepared.',
 						'create.errors.itemChangedWasRemoved'
 					);
-				assertArtwork(current.rec.manifest, plan.id, [d]);
+				assertArtwork(current.rec, plan.id, [d]);
 				const result = await regridClip(
 					current,
 					item,

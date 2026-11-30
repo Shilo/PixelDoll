@@ -12,7 +12,14 @@ import { fromApi, LABELS } from '../../src/lib/rig/poses.ts';
 import { readStandingInput } from '../../src/lib/rig/standing-input.ts';
 import { toChroma } from '../../src/lib/image/chroma.ts';
 import { over } from '../../src/lib/compose/compose.ts';
-import { HAND_MARK, itemRoute, packGrid, padImg, padKeypoints } from '../../src/lib/items/items.ts';
+import {
+	HAND_MARK,
+	itemPoseBatches,
+	itemRoute,
+	packGrid,
+	padImg,
+	padKeypoints
+} from '../../src/lib/items/items.ts';
 import { clipAppearanceFindings } from '../../src/lib/items/appearance-findings.ts';
 import { acceptQa } from '../../src/lib/items/qa-summary.ts';
 import {
@@ -64,7 +71,7 @@ vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 			return () => ledger.listeners.delete(cb);
 		},
 		planBlocks: () => null,
-		async enqueue(req: Req, meta: { label: string }) {
+		async enqueue(req: Req, meta: { label: string; standingReview?: JobRec['standingReview'] }) {
 			ledger.enqueues++;
 			if (req.path === '/edit-animation-v2')
 				expect((req.body as { frames: unknown[] }).frames.length).toBeGreaterThanOrEqual(2);
@@ -100,6 +107,7 @@ vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 				params,
 				inputs,
 				requestHash: id,
+				standingReview: meta.standingReview,
 				state: outputs === 'lost' ? 'lost' : 'done',
 				attempts: 1,
 				nextAt: 0,
@@ -2074,4 +2082,118 @@ test('implicit standing equipment binds corrected joints through pose decoding a
 	ledger.project.standingRevisions = { south: { ...revision, id: 'replacement' } };
 	await expect(acceptItem(draft, ctx, result)).rejects.toThrow('Reopen it and review the attempt');
 	expect(ledger.project.manifest.items.some((item) => item.id === draft.spec.id)).toBe(false);
+});
+
+function correctFitStanding(rec: StoredProject) {
+	const input = readStandingInput(rec, 'south');
+	if (input.status !== 'ready') throw new Error('Expected measured Standing');
+	const neck = input.points.find(({ label }) => label === 'NECK')!;
+	const revision = {
+		version: 1 as const,
+		id: 'fit-standing-correction',
+		parentId: null,
+		target: { projectId: rec.id, direction: 'south' as const },
+		image: input.stamp.image,
+		measurement: input.stamp.measurement,
+		before: [],
+		after: [{ ...neck, y: neck.y + 4 / rec.manifest.rig.cell.h }]
+	};
+	rec.standingRevisions = { south: revision };
+	return revision;
+}
+
+test('a reviewed short equipment fit uses corrected Standing and the original selected move source', async () => {
+	const { ctx, item, dressed } = await fixture();
+	const { rec } = ctx;
+	const { rig } = rec.manifest;
+	const source = rig.animations[0].sources!.south!;
+	source.referenceKeypoints = source.keypoints![1].map((point) => ({
+		...point,
+		x: point.x + 1 / 32
+	}));
+	const historical = structuredClone(source);
+	const measured = structuredClone(rec.skeletons);
+	const revision = correctFitStanding(rec);
+	const effective = readStandingInput(rec, 'south');
+	if (effective.status !== 'ready') throw new Error('Expected corrected Standing');
+	ledger.project = structuredClone(rec);
+	const spec: MoveSpec = {
+		id: 'walking',
+		frames: 3,
+		items: [item.id],
+		itemsOnly: true,
+		fitItem: true,
+		seed: 81
+	};
+	const unbound = reviewItemMove(rec.manifest, spec);
+	await expect(addMove(rec.id, unbound)).rejects.toThrow('Reopen it and review the attempt');
+	expect(ledger.enqueues).toBe(0);
+	const reviewed = reviewItemMove(rec.manifest, spec, [], rec);
+	expect(itemMoveReviewMatches(rec.manifest, reviewed, [], rec)).toBe(true);
+	ledger.output = async (req) => {
+		expect(req.body).toMatchObject({
+			first_frame_keypoints: effective.points,
+			keypoints: historical.keypoints
+		});
+		return [dressed, dressed, dressed];
+	};
+	await addMove(rec.id, reviewed);
+	expect([...ledger.records.values()][0].standingReview).toMatchObject({
+		kind: 'equipment',
+		projectId: rec.id,
+		facings: { south: { revisionId: revision.id } }
+	});
+	expect(ledger.project!.manifest.items[1].provenance.at(-1)?.itemPoseInputs).toContain(
+		revision.id
+	);
+	expect(ledger.project!.manifest.rig.animations[0].sources!.south).toEqual(historical);
+	expect(ledger.project!.skeletons).toEqual(measured);
+});
+
+test('an implicit grid fit uses corrected Standing and keeps current art if the head changes before save', async () => {
+	const { ctx, item, dressed } = await fixture(true);
+	const { rec } = ctx;
+	const baseline = await gridRepairRequest(ctx, item, 'walking', 'south', 1);
+	const revision = correctFitStanding(rec);
+	const effective = readStandingInput(rec, 'south');
+	if (effective.status !== 'ready') throw new Error('Expected corrected Standing');
+	const corrected = structuredClone(rec.manifest);
+	corrected.rig.rest!.south!.keypoints = effective.points;
+	const correctedCtx = { ...ctx, rec: { ...rec, manifest: corrected } };
+	const expected = await gridRepairRequest(correctedCtx, item, 'walking', 'south', 1);
+	const mask = (req: Req) => (req.body as { mask_image: unknown }).mask_image;
+	expect(mask(baseline)).not.toEqual(mask(expected));
+	const before = structuredClone(rec.manifest);
+	ledger.project = structuredClone(rec);
+	ledger.output = async (req) => {
+		expect(req.path).toBe('/inpaint-v3');
+		expect(mask(req)).toEqual(mask(expected));
+		ledger.project!.standingRevisions = { south: { ...revision, id: 'changed-during-fit' } };
+		const { width } = (req.body as { inpainting_image: { size: { width: number } } })
+			.inpainting_image.size;
+		return [packGrid(Array(4).fill(dressed), Array(4).fill(null), width / 32).image];
+	};
+	await expect(poseItemClip(ctx, item, 'walking')).rejects.toMatchObject({
+		translation: { key: 'itemRoute.errors.itemMoveSaveConflict' }
+	});
+	expect(ledger.requests).toHaveLength(1);
+	expect(ledger.project!.manifest).toEqual(before);
+});
+
+test('a long fit keeps the old receipt identity on unchanged Standing and binds each corrected batch', async () => {
+	const { ctx, item, rig } = await longMoveFixture();
+	const { rec } = ctx;
+	const plan = (record?: StoredProject) =>
+		itemPoseBatches(rec.manifest, item, 'walking', 18, ['south'], undefined, record);
+	const historical = plan();
+	const rest = structuredClone(rig.rest);
+	expect(plan(rec).map(({ inputs }) => inputs)).toEqual(historical.map(({ inputs }) => inputs));
+	const revision = correctFitStanding(rec);
+	const corrected = plan(rec);
+	expect(corrected).toHaveLength(2);
+	for (const [index, batch] of corrected.entries()) {
+		expect(batch.inputs).toContain(revision.id);
+		expect(batch.observed).toEqual(historical[index].observed);
+	}
+	expect(rig.rest).toEqual(rest);
 });

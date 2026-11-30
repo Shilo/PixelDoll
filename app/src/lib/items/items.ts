@@ -46,6 +46,9 @@ import {
 	type Sha256
 } from '../rig/rig.ts';
 import type { Skeleton } from '../rig/skeleton.ts';
+import { readStandingInput, type StandingInputStamp } from '../rig/standing-input.ts';
+import { ItemStandingChangedError, type EquipmentStandingReview } from '../rig/standing-review.ts';
+import type { StoredProject } from '../store/project.ts';
 import { backView, fromApi, hasAll } from '../rig/poses.ts';
 import {
 	actionOf,
@@ -853,6 +856,45 @@ export function canPoseItem(m: Manifest, item: Item, dirs: readonly DirectionNam
 	);
 }
 
+type ItemFitRecord = Pick<StoredProject, 'id' | 'manifest' | 'standingRevisions' | 'skeletons'>;
+
+function itemFitStanding(rec: ItemFitRecord, item: Item, direction: DirectionName) {
+	const { rig, items } = rec.manifest;
+	const standing = item.standing ?? DEFAULT_MOVE;
+	if (!item.dressed?.[direction]) return;
+	if (item.route === 'ea2-anchor') {
+		const clip = rig.animations.find((entry) => entry.id === item.standing);
+		const body = items.find((entry) => entry.id === rig.baseItem)?.layers[0];
+		// A separately drawn Standing design has its own body and joints.
+		if (!clip || !matchesStanding(rig, clip, direction, body?.cells?.[standing]?.[direction]?.[0]))
+			return;
+	} else if (item.route !== 'skeleton-pose') return;
+
+	const input = readStandingInput(rec, direction);
+	if (input.status === 'stale') throw new ItemStandingChangedError();
+	if (input.status !== 'ready') return;
+	return input;
+}
+
+export function itemFitStandingReview(
+	rec: ItemFitRecord,
+	item: Item,
+	dirs: readonly DirectionName[]
+): EquipmentStandingReview | undefined {
+	const facings: Partial<Record<DirectionName, StandingInputStamp>> = {};
+	for (const dir of dirs) {
+		const input = itemFitStanding(rec, item, dir);
+		if (input) facings[dir] = input.stamp;
+	}
+	if (Object.keys(facings).length)
+		return {
+			kind: 'equipment',
+			projectId: rec.id,
+			standing: item.standing ?? DEFAULT_MOVE,
+			facings
+		};
+}
+
 const ITEM_POSE_INPUT_VERSION = 'item-pose-v2:';
 
 /** Plan of the existing move's pending batches. Coverage alone cannot prove that a batch used these inputs. */
@@ -862,27 +904,36 @@ export function itemPoseBatches(
 	anim: string,
 	frames: number,
 	dirs: DirectionName[],
-	replacementSeed?: number
+	replacementSeed?: number,
+	record?: ItemFitRecord
 ) {
 	const { rig } = m;
 	const slot = requireSlot(m, item.slot);
 	const calls = itemPosePlan(rig, { ...item, slotConfig: slot }, anim, frames, dirs);
 	const move = rig.animations.find((a) => a.id === anim);
-	if (poseBatches(frames).length < 2 || move?.cells !== frames)
-		return calls.map((call) => ({ ...call, inputs: undefined, observed: undefined, kept: false }));
+	const long = poseBatches(frames).length > 1 && move?.cells === frames;
+	const standingInputs = new Map(
+		dirs.map((dir) => [dir, record && itemFitStanding(record, item, dir)])
+	);
 	const base = m.items.find((candidate) => candidate.slot === 'body');
 	const covered = new Set(item.coverage);
 	return calls.map((call) => {
 		const dir = call.cells[0].split('/')[1] as DirectionName;
+		const standing = standingInputs.get(dir);
+		const corrected = standing && standing.stamp.revisionId !== null ? standing : undefined;
+		if (!long && !corrected)
+			return { ...call, inputs: undefined, observed: undefined, kept: false };
 		const rest = rig.rest?.[dir];
 		const joints = clipKeypoints(rig, anim, dir);
-		const measured = move.sources?.[dir]?.measured;
+		const measured = move?.sources?.[dir]?.measured;
 		const indices = call.cells.map((key) => Number(key.split('/')[2]));
 		// This same projection supplies the extraction bands and frozen-grid garment masks at dispatch.
-		const observed = indices.map((index) => {
-			const points = measured?.[index];
-			return hasAll(points) ? fromApi(points!, rig.cell) : undefined;
-		});
+		const observed = long
+			? indices.map((index) => {
+					const points = measured?.[index];
+					return hasAll(points) ? fromApi(points!, rig.cell) : undefined;
+				})
+			: undefined;
 		const inputs =
 			ITEM_POSE_INPUT_VERSION +
 			stableStringify({
@@ -892,9 +943,10 @@ export function itemPoseBatches(
 				cell: rig.cell,
 				view: call.kind === 'pose' ? rig.view : undefined,
 				restImage: rest?.image,
-				restJoints: rest?.keypoints,
+				restJoints: corrected?.points ?? rest?.keypoints,
+				standing: corrected?.stamp,
 				joints: indices.map((index) => joints?.[index]),
-				observed,
+				observed: observed ?? call.cells.map((key) => record?.skeletons?.[key]),
 				dressed: item.dressed?.[dir],
 				prompt: creativePrompt(item.prompt, slot),
 				key: item.key,
@@ -910,6 +962,7 @@ export function itemPoseBatches(
 		// A receipt fingerprints its request, but cannot prove which frozen body and joints the old extraction read.
 		// The continuation action cannot review replacements of these ranges, so keep the saved art and withhold the quote.
 		if (
+			long &&
 			replacementSeed === undefined &&
 			!hasCompleteCells(m, item, anim, dir) &&
 			call.cells.some((key) => {
@@ -934,6 +987,7 @@ export function itemPoseBatches(
 		const source = item.qa?.cells[call.cells[0]]?.provenance;
 		const receipt = source === undefined ? undefined : item.provenance[source];
 		const kept =
+			long &&
 			!!receipt &&
 			!receipt.replaced &&
 			receipt.itemPoseInputs === inputs &&

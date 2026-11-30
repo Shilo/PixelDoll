@@ -104,6 +104,7 @@ import {
 	anchored,
 	planGens,
 	itemPlanMinimumTier,
+	itemFitStandingReview,
 	itemPoseBatches,
 	slotLadder,
 	putItem,
@@ -596,7 +597,7 @@ const cutFor = (
 };
 /** Dressed keyframe layers (H4, trims) and the body px they hide, per direction, for later moves and grid repairs. Every dressed
  * view, also when only some directions are posed: hidden views are judged over all of them. */
-async function dressedKeys(ctx: RigCtx, item: Item, pad: number) {
+async function dressedKeys(ctx: RigCtx, item: Item, pad: number, review?: EquipmentStandingReview) {
 	const keys: Partial<Record<DirectionName, Img>> = {},
 		cuts: Cuts = {},
 		H = ctx.rec.manifest.rig.cell.h + 2 * pad,
@@ -604,13 +605,17 @@ async function dressedKeys(ctx: RigCtx, item: Item, pad: number) {
 	for (const d of Object.keys(item.dressed ?? {}) as DirectionName[]) {
 		const k = restKey(d),
 			standing = savedDesignBody(ctx, item, d),
+			pose =
+				item.route === 'ea2-anchor' && review?.facings[d]?.revisionId
+					? skelOf(ctx, k, true)
+					: standing.pose,
 			c = extractCell({
 				key: k,
 				call: 0,
 				base: padImg(standing.body, pad),
 				out: await img(item.dressed![d]!.slice(7)),
 				route: item.key!,
-				band: bandOf(requireSlot(ctx.rec.manifest, item.slot), pad ? undefined : standing.pose, H),
+				band: bandOf(requireSlot(ctx.rec.manifest, item.slot), pad ? undefined : pose, H),
 				cut: cutFor(ctx, item.slot, k, false, {}, true)
 			});
 		keys[d] = c.layer;
@@ -2330,6 +2335,35 @@ async function submitOrSaved(
 	return saved;
 }
 
+function fitStandingFacings(
+	review: EquipmentStandingReview | undefined,
+	dirs: readonly DirectionName[]
+): EquipmentStandingReview | undefined {
+	if (!review) return;
+	const facings = Object.fromEntries(
+		Object.entries(review.facings).filter(([dir]) => dirs.includes(dir as DirectionName))
+	);
+	if (Object.keys(facings).length) return { ...review, facings };
+}
+
+function fitStandingContext(ctx: RigCtx, review: EquipmentStandingReview | undefined): RigCtx {
+	if (!review) return ctx;
+	if (!matchesStandingReview(ctx.rec, review)) throw new ItemStandingChangedError();
+	const { rig } = ctx.rec.manifest;
+	const rest = { ...rig.rest };
+	let corrected = false;
+	for (const dir of Object.keys(review.facings) as DirectionName[]) {
+		if (!review.facings[dir]?.revisionId) continue;
+		const input = readStandingInput(ctx.rec, dir);
+		if (input.status !== 'ready') throw new ItemStandingChangedError();
+		rest[dir] = { image: input.stamp.image, keypoints: input.points };
+		corrected = true;
+	}
+	if (!corrected) return ctx;
+	const manifest = { ...ctx.rec.manifest, rig: { ...rig, rest } };
+	return { rec: { ...ctx.rec, manifest }, project: { ...ctx.project, manifest } };
+}
+
 /** Pose each planned clip-direction batch once, retaining its checks for explicit player review.
  * Stable request seeds reattach to accepted jobs after reload; only a new player request changes moveSeed. */
 export async function poseItemClip(
@@ -2344,11 +2378,9 @@ export async function poseItemClip(
 	title?: ItemViewTitle,
 	replacementSeed?: number
 ): Promise<QaResult> {
-	const { rig } = ctx.rec.manifest,
-		slot = requireSlot(ctx.rec.manifest, item.slot),
-		key = item.key!,
-		pad = ((item.layers[0].cell?.w ?? rig.cell.w) - rig.cell.w) / 2;
-	const available = rig.directions
+	const original = ctx;
+	const { rig: savedRig } = ctx.rec.manifest;
+	const available = savedRig.directions
 		.filter((d) => !d.mirrorOf && item.dressed?.[d.id])
 		.map((d) => d.id);
 	if (
@@ -2363,10 +2395,17 @@ export async function poseItemClip(
 		ctx.rec.manifest,
 		item,
 		anim,
-		rig.animations.find((animation) => animation.id === anim)!.cells,
+		savedRig.animations.find((animation) => animation.id === anim)!.cells,
 		dirs,
-		replacementSeed
+		replacementSeed,
+		ctx.rec
 	);
+	const standingReview = itemFitStandingReview(ctx.rec, item, dirs);
+	ctx = fitStandingContext(ctx, standingReview);
+	const { rig } = ctx.rec.manifest,
+		slot = requireSlot(ctx.rec.manifest, item.slot),
+		key = item.key!,
+		pad = ((item.layers[0].cell?.w ?? rig.cell.w) - rig.cell.w) / 2;
 	// Long fits use the measured joints stored with the move. The record-level skeleton cache can differ
 	// from those reviewed inputs; it must never change a frozen-grid mask or the extraction bands.
 	if (plan.some((call) => call.observed))
@@ -2390,13 +2429,14 @@ export async function poseItemClip(
 		true
 	);
 	const keys: Partial<Record<DirectionName, Img>> = {};
-	const { keys: k0, cuts, hidden } = await dressedKeys(ctx, item, pad);
+	const { keys: k0, cuts, hidden } = await dressedKeys(ctx, item, pad, standingReview);
 	const bodies = referenceBodies(rig, ctx.project.images);
 	Object.assign(keys, k0);
 	const posed: { kind: 'pose'; cells: string[] }[] = [];
 	const perDir = await Promise.allSettled(
 		dirs.map(async (dir, k) => {
-			const allPoses = clipKeypoints(rig, anim, dir),
+			const facingReview = fitStandingFacings(standingReview, [dir]);
+			const allPoses = clipKeypoints(savedRig, anim, dir),
 				rest = rig.rest?.[dir]?.keypoints;
 			if (!allPoses || !rest) throw new Error(`${anim}/${dir}: no stored keypoints`);
 			const collected: CellOut[] = [],
@@ -2426,7 +2466,8 @@ export async function poseItemClip(
 							activityScope,
 							savedOnly,
 							undefined,
-							title
+							title,
+							facingReview
 						);
 						if ('blocked' in g)
 							throw new Error(
@@ -2459,7 +2500,8 @@ export async function poseItemClip(
 							...(title ? { title: title(anim, dir) } : {}),
 							tag: 'studio-move',
 							activityScope,
-							minimumTier
+							minimumTier,
+							...(facingReview ? { standingReview: facingReview } : {})
 						},
 						savedOnly
 					);
@@ -2601,10 +2643,25 @@ export async function poseItemClip(
 		bodies,
 		item.prompt
 	);
-	discloseJoints(q, rig, posed);
+	discloseJoints(q, savedRig, posed);
 	const first = failures.length ? errorText(failure) : '';
 	try {
-		await mergeClip(ctx, item, anim, savedDirs, cells, prov, q, pad, undefined, kept);
+		await publishClip(
+			ctx.rec.id,
+			await prepareClip(
+				original,
+				item,
+				anim,
+				savedDirs,
+				cells,
+				prov,
+				q,
+				pad,
+				undefined,
+				kept,
+				fitStandingFacings(standingReview, savedDirs)
+			)
+		);
 	} catch (error) {
 		// The save error leads and keeps its code: the Studio offers free saved-frame recovery on a save conflict.
 		throw failures.length
@@ -2680,8 +2737,19 @@ async function prepareClip(
 	/** Frames taken from artwork an earlier call already paid for: the item's record of that call, by frame. */
 	reused?: ReadonlyMap<string, number>,
 	/** Frames a stopped repair did not replace: they keep their current art, cut and checks. */
-	kept: ReadonlySet<string> = new Set()
+	kept: ReadonlySet<string> = new Set(),
+	standingReview?: EquipmentStandingReview
 ) {
+	if (
+		standingReview &&
+		(!matchesStandingReview(ctx.rec, standingReview) ||
+			(Object.values(standingReview.facings).some((stamp) => stamp?.revisionId) &&
+				!matchesStandingReview(
+					await db.get<StoredProject>('projects', ctx.rec.id),
+					standingReview
+				)))
+	)
+		throw new LocalizedError(ITEM_MOVE_SAVE_CONFLICT, 'itemRoute.errors.itemMoveSaveConflict');
 	const { rig } = ctx.rec.manifest,
 		slot = requireSlot(ctx.rec.manifest, item.slot),
 		key = item.key!;
@@ -2785,7 +2853,14 @@ async function prepareClip(
 			else delete clip.jointReviewFrames;
 		}
 	out.qa = mergeQa(item, next, qaCells);
-	return { out, images: built.images, originalItem, version, ladder: slotLadder(rig) };
+	return {
+		out,
+		images: built.images,
+		originalItem,
+		version,
+		ladder: slotLadder(rig),
+		...(standingReview ? { standingReview } : {})
+	};
 }
 /** QA statuses from best to worst. */
 const STATUS_ORDER = ['pass', 'accepted', 'warn', 'fail'];
@@ -2871,12 +2946,13 @@ async function publishClip(
 	prepared: PreparedClip,
 	standingMaterials?: Material[]
 ) {
-	const { images, originalItem, version, ladder } = prepared;
+	const { images, originalItem, version, ladder, standingReview } = prepared;
 	const out = structuredClone(prepared.out);
 	await saveItem(projectId, out, images, ladder, (current) => {
 		const currentItem = current.manifest.items.find((i) => i.id === out.id);
 		if (
 			!currentItem ||
+			(standingReview && !matchesStandingReview(current, standingReview)) ||
 			rigArtworkVersion(current.manifest.rig, current.character) !== version ||
 			clipArtwork(currentItem) !== originalItem
 		)
@@ -3224,7 +3300,8 @@ async function gridItemClip(
 		start: number;
 		count: number;
 	},
-	title?: ItemViewTitle
+	title?: ItemViewTitle,
+	standingReview?: EquipmentStandingReview
 ): Promise<
 	{ cells: CellOut[]; prov: Provenance; registrationIssue?: string } | { blocked: string }
 > {
@@ -3252,7 +3329,8 @@ async function gridItemClip(
 			...(title ? { title: title(anim, dir) } : {}),
 			tag: 'studio-move',
 			activityScope,
-			minimumTier: prepared?.tier ?? 1
+			minimumTier: prepared?.tier ?? 1,
+			...(standingReview ? { standingReview } : {})
 		},
 		savedOnly
 	);
@@ -3330,13 +3408,16 @@ export async function regridClip(
 	redraw = false,
 	title?: ItemViewTitle
 ): Promise<{ qa: QaResult; saved: boolean; cells: CellOut[]; review?: RepairReview }> {
+	const original = ctx;
+	const standingReview = itemFitStandingReview(ctx.rec, item, [dir]);
+	ctx = fitStandingContext(ctx, standingReview);
 	const { rig } = ctx.rec.manifest,
 		slot = requireSlot(ctx.rec.manifest, item.slot),
 		key = item.key!;
 	if (!item.key || !item.dressed?.[dir])
 		throw new Error(`${item.name}: no grid reference for this item`);
 	const pad = ((item.layers[0].cell?.w ?? rig.cell.w) - rig.cell.w) / 2;
-	const { keys, cuts, hidden } = await dressedKeys(ctx, item, pad);
+	const { keys, cuts, hidden } = await dressedKeys(ctx, item, pad, standingReview);
 	const frames = rig.animations.find((a) => a.id === anim)?.cells;
 	if (!frames)
 		throw new LocalizedError(
@@ -3437,7 +3518,8 @@ export async function regridClip(
 				activityScope,
 				savedOnly,
 				request,
-				title
+				title,
+				standingReview
 			);
 		} catch (error) {
 			// The finished batches are paid and verified, so they stay usable; the frames of this batch and of the batches
@@ -3484,7 +3566,7 @@ export async function regridClip(
 		}
 	const kept = stopped === undefined ? [] : requests.slice(stopped).flatMap((r) => r.cells);
 	const clip = await prepareClip(
-		ctx,
+		original,
 		item,
 		anim,
 		[dir],
@@ -3493,7 +3575,8 @@ export async function regridClip(
 		qa,
 		pad,
 		undefined,
-		new Set(kept)
+		new Set(kept),
+		standingReview
 	);
 	if (!redraw && !qa.failCalls.size && !kept.length) {
 		await publishClip(ctx.rec.id, clip);
