@@ -3165,6 +3165,11 @@
 		"noArtwork": "此图像没有可见画面。请选择其他文件。"
 	},
 	"frameEditor": {
+		"body": {
+			"effect": "需要检查适配的装备会在受影响的帧中隐藏。编辑会清除这些帧的姿势参考。",
+			"empty": "至少保留一个可见的身体像素。",
+			"colorRefused": "请从原始身体帧中选择颜色。"
+		},
 		"fittingChangeBlocked": "此更改会使已保存的身体适配检查失效。",
 		"standing": {
 			"unavailable": "此朝向没有可编辑的站姿关节。",

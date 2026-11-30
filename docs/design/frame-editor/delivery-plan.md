@@ -81,9 +81,17 @@ the stored original PNGs in its editable ZIP.
 
 The internal body writer publishes the fitting record, body history, native PNGs and an optional
 owned draft checkpoint in one checked write. It removes stale stored skeletons and attachments
-and reports the invalidated guide addresses while preserving the provider measurements and
-requested poses. Before enabling body Save in Studio, persist image-bound guide availability
-and apply it wherever generation or fitting would otherwise fall back to those historical poses.
+and records image-bound guide denials while preserving provider measurements and requested
+poses. Selected-frame Move starts, State capture, and equipment pose and grid fitting respect
+those denials at the points where they consume guides. Stored queue reviews recheck the inputs
+before dispatch.
+
+In a keyless Developer-mode workspace copy, open **Fix frames**, choose **Body** and a move,
+then select a drawn frame that uses artwork separate from Standing. The shared canvas offers
+Move, Pencil with source colors, and Eraser. **Save to character** publishes directly to the copy
+and records one Studio Undo step. Pending body edits live in the open canvas. Normal saved
+characters still need durable body drafts, fitting review, and proof continuity across later
+artwork changes before this entry can be enabled there.
 
 Studio preview uses the fitting projection on the active and mounted characters. A moving attack
 uses the ordinary action pose on ticks when the lower and upper cells have different resolved

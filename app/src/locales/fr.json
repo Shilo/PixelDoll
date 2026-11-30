@@ -3247,6 +3247,11 @@
 		"noArtwork": "Cette image ne contient aucun visuel visible. Choisissez un autre fichier."
 	},
 	"frameEditor": {
+		"body": {
+			"effect": "L’équipement à vérifier est masqué dans les images concernées. La modification efface leurs repères de pose.",
+			"empty": "Gardez au moins un pixel visible du corps.",
+			"colorRefused": "Choisissez une couleur de l’image d’origine du corps."
+		},
 		"fittingChangeBlocked": "Cette modification invaliderait le contrôle d’ajustement enregistré.",
 		"standing": {
 			"unavailable": "Les articulations de la pose debout ne sont pas disponibles pour cette orientation.",

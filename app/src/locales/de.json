@@ -3247,6 +3247,11 @@
 		"noArtwork": "Dieses Bild enthält keine sichtbare Grafik. Wähle eine andere Datei."
 	},
 	"frameEditor": {
+		"body": {
+			"effect": "Ausrüstung mit offenem Passformcheck wird in den betroffenen Frames ausgeblendet. Die Bearbeitung entfernt deren Posenhilfen.",
+			"empty": "Lass mindestens ein Körperpixel sichtbar.",
+			"colorRefused": "Wähle eine Farbe aus dem ursprünglichen Körperframe."
+		},
 		"fittingChangeBlocked": "Diese Änderung würde die gespeicherte Passformprüfung ungültig machen.",
 		"standing": {
 			"unavailable": "Die Gelenke der Standpose sind für diese Blickrichtung nicht verfügbar.",

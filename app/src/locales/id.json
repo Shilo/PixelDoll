@@ -3165,6 +3165,11 @@
 		"noArtwork": "Gambar ini tidak memiliki bagian yang terlihat. Pilih file lain."
 	},
 	"frameEditor": {
+		"body": {
+			"effect": "Perlengkapan yang perlu ditinjau disembunyikan pada bingkai yang terdampak. Penyuntingan menghapus panduan posenya.",
+			"empty": "Sisakan paling sedikit satu piksel tubuh yang terlihat.",
+			"colorRefused": "Pilih warna dari bingkai tubuh asli."
+		},
 		"fittingChangeBlocked": "Perubahan ini akan membatalkan tinjauan kecocokan tubuh yang tersimpan.",
 		"standing": {
 			"unavailable": "Sendi pose berdiri tidak tersedia untuk arah ini.",

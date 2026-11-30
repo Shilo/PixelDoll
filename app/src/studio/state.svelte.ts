@@ -70,7 +70,8 @@ import {
 	type StoredProject
 } from '../lib/store/project.ts';
 import * as db from '../lib/store/db.ts';
-import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
+import { developerModeEnabled, localDeveloperToolsEnabled } from './developerMode.svelte.ts';
+import type { prepareBodySave } from '../lib/frames/body-save.ts';
 import {
 	deleteForever as discardDeleted,
 	deletedEntry,
@@ -3428,6 +3429,81 @@ const standingSaveHeld = () =>
 		'Wait for the current generation work to finish before fixing frames.',
 		'state.finishBeforeFixFrames'
 	);
+
+/** Body-frame editing is confined to a Developer-mode workspace copy without a PixelLab key. */
+export const bodyEditorEnabled = () => workspaceCopy && developerModeEnabled() && !app.key;
+
+export async function saveEditorBody(
+	projectId: string,
+	prepare: () => ReturnType<typeof prepareBodySave>,
+	acknowledge: () => void
+) {
+	const request = openRequest;
+	const assertOffline = () => {
+		if (!bodyEditorEnabled())
+			throw new LocalizedError(
+				'Could not save these frames. Nothing was changed. Try again.',
+				'fixFrames.errors.saveFailed'
+			);
+	};
+	const assertAvailable = () => {
+		if (doc.id !== projectId || request !== openRequest)
+			throw new LocalizedError(
+				'This item or move no longer exists.',
+				'fixFrames.errors.targetGone'
+			);
+		assertOffline();
+		const blocked = framesBlocked();
+		if (blocked) throw blocked;
+		assertSetupIdle(projectId);
+	};
+	await flushSave();
+	assertAvailable();
+	const prepared = await prepare();
+	if (prepared.status === 'empty-body')
+		throw new LocalizedError('Keep at least one visible body pixel.', 'frameEditor.body.empty');
+	if (prepared.status !== 'ready') {
+		acknowledge();
+		return;
+	}
+	assertAvailable();
+	const result = await prepared.publish();
+	if (result.status === 'active-work') throw standingSaveHeld();
+	if (result.status === 'conflict' || result.status === 'stale-binding')
+		throw new LocalizedError(
+			'These frames changed after you opened the editor. Your draft is still available.',
+			'frameEditor.conflict'
+		);
+	acknowledge();
+	if (result.status === 'applied') {
+		const { before, after, blobs } = result.change;
+		const step = await prepareArtworkStep(
+			{ projectId, label: message('fixFrames.title'), before, after, action: 'calibrate' },
+			blobs
+		);
+		const apply = step?.edit;
+		if (step && apply)
+			step.edit = (redo) => {
+				assertOffline();
+				return apply(redo);
+			};
+		recordArtworkStep(projectId, step);
+		if (step)
+			toast(
+				message('fixFrames.replaced', {
+					count: 1,
+					name: displayMessage(message('fixFrames.body'))
+				}),
+				{
+					tone: 'success',
+					duration: 10000,
+					action: () => undoStep(projectId, step),
+					actionLabel: message('fixFrames.undo')
+				}
+			);
+	}
+	await refreshSaved(projectId, request);
+}
 
 /** Publish one committed canvas snapshot and add the exact saved change to Studio Undo. */
 export async function saveEditorStanding(

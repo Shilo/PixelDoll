@@ -3247,6 +3247,11 @@
 		"noArtwork": "Bu görselde görünür bir çizim yok. Farklı bir dosya seçin."
 	},
 	"frameEditor": {
+		"body": {
+			"effect": "Uyumu incelenecek ekipman etkilenen karelerde gizlenir. Düzenleme bu karelerdeki poz kılavuzlarını temizler.",
+			"empty": "En az bir gövde pikselini görünür bırakın.",
+			"colorRefused": "Özgün gövde karesinden bir renk seçin."
+		},
 		"fittingChangeBlocked": "Bu değişiklik kaydedilen gövde uyumu incelemesini geçersiz kılar.",
 		"standing": {
 			"unavailable": "Bu bakış yönü için duruş eklemleri kullanılamıyor.",

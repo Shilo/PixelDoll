@@ -3247,6 +3247,11 @@
 		"noArtwork": "Esta imagen no tiene arte visible. Elige otro archivo."
 	},
 	"frameEditor": {
+		"body": {
+			"effect": "El equipo pendiente de revisión se oculta en los fotogramas afectados. Editarlos elimina sus guías de pose.",
+			"empty": "Deja al menos un píxel visible del cuerpo.",
+			"colorRefused": "Elige un color del fotograma original del cuerpo."
+		},
 		"fittingChangeBlocked": "Este cambio invalidaría la revisión de ajuste guardada.",
 		"standing": {
 			"unavailable": "Las articulaciones de la pose de pie no están disponibles para esta orientación.",

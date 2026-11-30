@@ -1,11 +1,17 @@
 import { beforeAll, expect, test, vi } from 'vitest';
+import {
+	bodyEditorFrame,
+	openBodyEditor,
+	prepareBodyFrameSave
+} from '../../src/lib/frames/body-editor.ts';
 import { isBodyGuideInvalidated } from '../../src/lib/frames/body-fit-record.ts';
 import { prepareBodySave } from '../../src/lib/frames/body-save.ts';
 import { editedHistory } from '../../src/lib/frames/history.ts';
 import { decodePng } from '../../src/lib/image/png.ts';
 import { flipH } from '../../src/lib/rig/mirror.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
-import { cellHash } from '../../src/lib/rig/rig.ts';
+import { cellHash, DEFAULT_MOVE } from '../../src/lib/rig/rig.ts';
+import { restoreStandingSave } from '../../src/lib/rig/standing-save.ts';
 import * as db from '../../src/lib/store/db.ts';
 import type { Sha256 } from '../../src/lib/store/manifest.ts';
 import { pngBlobs, type StoredProject } from '../../src/lib/store/project.ts';
@@ -138,6 +144,47 @@ async function fixture(
 		images
 	};
 }
+
+test('opens one native Body editor cell and saves its captured pixels directly in the workspace copy', async () => {
+	const { record, read, images } = await fixture('editor', 'changed');
+	const intent = {
+		kind: 'body',
+		projectId: record.id,
+		itemId: record.manifest.rig.baseItem,
+		clip: 'crouch',
+		facing: 'east',
+		cell: 0
+	} as const;
+	const project = { manifest: record.manifest, images };
+	expect(bodyEditorFrame(project, { ...intent, facing: 'west' })).toBeUndefined();
+	expect(bodyEditorFrame(project, { ...intent, clip: DEFAULT_MOVE })).toBeUndefined();
+	expect(bodyEditorFrame(project, { ...intent, cell: 1 })).toBeUndefined();
+	const opened = await openBodyEditor(intent);
+	const [part] = opened.bodyFrame.parts;
+	const { image, x, y } = part;
+	const cel = { x, y, width: image.w, height: image.h, data: image.data.slice() };
+	expect(await prepareBodyFrameSave(opened, cel, 'unchanged')).toEqual({ status: 'unchanged' });
+	const painted = cel.data.findIndex((value, index) => index % 4 === 3 && value !== 0);
+	expect(painted).toBeGreaterThanOrEqual(3);
+	cel.data.copyWithin(painted + 1, painted - 3, painted + 1);
+	const next = await prepareBodyFrameSave(opened, cel, 'editor-r1');
+	if (next.status !== 'ready') throw new Error(next.status);
+	const saved = await next.publish();
+	if (saved.status !== 'applied') throw new Error(saved.status);
+	const current = await read();
+	const hash = await cellHash({ w: cel.width, h: cel.height, data: cel.data });
+	expect(current.manifest.items[0].layers[0].cells?.crouch.east).toEqual([hash]);
+	expect(saved.change.before).toEqual(record);
+	expect(saved.change.after).toEqual(current);
+	expect(current.bodyFitting?.carried[0].pending.map(({ key }) => key)).toEqual([
+		'crouch/east/0',
+		'crouch/west/0'
+	]);
+	expect(
+		await restoreStandingSave(saved.change.after, saved.change.before, new Map(saved.change.blobs))
+	).toBe('applied');
+	expect(await read()).toEqual(record);
+});
 
 test('publishes native art, history, carried fit and an exact side checkpoint atomically', async () => {
 	const { record, read, write, prepare, blob, source, after, afterHash, bakedHash, mirrorHash } =

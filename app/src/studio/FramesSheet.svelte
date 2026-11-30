@@ -17,6 +17,7 @@
 	import { errorTranslation } from '../lib/message.ts';
 	import { Download, RotateCcw, TriangleAlert, Upload } from './icons.ts';
 	import {
+		bodyEditorEnabled,
 		doc,
 		frames,
 		framesBlocked,
@@ -33,6 +34,7 @@
 	import type { PreparedFrames } from '../lib/frames/save.ts';
 	import type { DirectionName, Project } from '../lib/store/manifest.ts';
 	import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
+	import { bodyEditorFrame, type BodyEditorIntent } from '../lib/frames/body-editor.ts';
 	import type { FrameEditorIntent } from '../lib/frames/editor.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 
@@ -51,10 +53,17 @@
 	const blocked = $derived(framesBlocked());
 	const frame = $derived(m && item ? layerFrame(m.rig, item.layers[0]) : undefined);
 
-	let canvasTarget = $state.raw<FrameEditorIntent>();
+	let canvasTarget = $state.raw<FrameEditorIntent | BodyEditorIntent>();
 	let prepared = $state.raw<PreparedFrames | null>(null);
 	let working = $state<'' | 'reading' | 'saving' | 'restoring'>('');
 	const busy = $derived(!!working);
+	const editOnCanvas = $derived(
+		!demo &&
+			!blocked &&
+			!busy &&
+			!prepared &&
+			(isBody ? bodyEditorEnabled() && doc.id.startsWith('rig-') : localDeveloperToolsEnabled())
+	);
 	let error = $state<unknown>(null);
 	let dragging = $state(false);
 	let confirmRestore = $state(false);
@@ -318,6 +327,7 @@
 					>
 					{#each row.tiles as tile, c (c)}
 						{@const key = `${row.dir}/${c}`}
+						{@const target = { itemId: item.id, clip: move.id, facing: row.dir, cell: c }}
 						{#if changed.has(key)}
 							<button
 								class="tile changed"
@@ -328,15 +338,18 @@
 							>
 								<Sprite img={tile} {k} limit={tileLimit} checker label="" />
 							</button>
-						{:else if localDeveloperToolsEnabled() && !isBody && !demo && !blocked && !busy && !prepared}
+						{:else if editOnCanvas && (!isBody || (p && bodyEditorFrame(p, target)))}
 							<button
 								class="bu-action tile"
 								type="button"
 								aria-label={t('frameEditor.open', frameName(row.dir, c))}
 								onclick={() =>
-									(canvasTarget = { itemId: item.id, clip: move.id, facing: row.dir, cell: c })}
-								><Sprite img={tile} {k} limit={tileLimit} checker label="" /></button
+									(canvasTarget = isBody ? { ...target, kind: 'body', projectId: doc.id } : target)}
 							>
+								<Sprite img={tile} {k} limit={tileLimit} checker label="" />
+								{#if isBody && edited.has(key)}<i class="dot" title={t('fixFrames.editedByYou')}
+									></i>{/if}
+							</button>
 						{:else}
 							<span class="tile" class:mirror={!!row.mirror}>
 								<Sprite

@@ -3247,6 +3247,11 @@
 		"noArtwork": "This image has no visible artwork. Choose a different file."
 	},
 	"frameEditor": {
+		"body": {
+			"effect": "Gear that needs fitting review is hidden on affected frames. Editing clears their pose guides.",
+			"empty": "Keep at least one visible body pixel.",
+			"colorRefused": "Pick a color from the original body frame."
+		},
 		"fittingChangeBlocked": "This change would invalidate the saved body fitting review.",
 		"standing": {
 			"unavailable": "The standing joints are unavailable for this facing.",

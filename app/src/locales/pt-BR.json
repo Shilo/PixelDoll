@@ -3255,6 +3255,11 @@
 		"noArtwork": "Esta imagem não tem arte visível. Escolha outro arquivo."
 	},
 	"frameEditor": {
+		"body": {
+			"effect": "Equipamentos que precisam de revisão de ajuste ficam ocultos nos quadros afetados. A edição limpa as guias de pose desses quadros.",
+			"empty": "Mantenha pelo menos um pixel visível do corpo.",
+			"colorRefused": "Escolha uma cor do quadro original do corpo."
+		},
 		"fittingChangeBlocked": "Esta alteração invalidaria a revisão de ajuste salva.",
 		"standing": {
 			"unavailable": "As articulações da pose em pé não estão disponíveis para esta direção.",
