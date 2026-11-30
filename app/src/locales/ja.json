@@ -1590,11 +1590,29 @@
 			"pixelLabFailed": "PixelLab がこのキャラクターの生成を完了できなかったため、インポートするものがありません。",
 			"pixelLabExport": "PixelLab のエクスポートに失敗しました（{status}）。しばらくしてから再試行してください。",
 			"pixelLabTooLarge": "このキャラクター ZIP はインポート上限の 64 MB を超えています。",
-			"pixelLabEmpty": "PixelLab から空のエクスポートが返されました。"
+			"pixelLabEmpty": "PixelLab から空のエクスポートが返されました。",
+			"noEquipment": "この ZIP には PixelLab のアイテムがありません。PixelLab で Export → Equipment spritesheets (ZIP) を選んでください。"
 		},
 		"titleFile": "ファイルからインポート",
 		"movesLeftOut": "これらの向きに画像がないモーションとステートは除外されます: {moves}。",
-		"movesMismatch": "これらのモーションはキャラクターのサイズまたはカメラビューが異なります。そのステートを別のキャラクターとしてインポートしてください。"
+		"movesMismatch": "これらのモーションはキャラクターのサイズまたはカメラビューが異なります。そのステートを別のキャラクターとしてインポートしてください。",
+		"equipment": {
+			"title": "個別のアイテム",
+			"hint": "PixelLab は着せ替えキャラクターのアイテムを Web サイトに保存しています。そこでキャラクターを開き、Export → Equipment spritesheets (ZIP) を選んで、ファイルをここにドロップしてください。",
+			"open": "PixelLab で開く",
+			"zip": "装備 ZIP",
+			"dropArea": "装備 ZIP のドロップ領域",
+			"drop": "Equipment spritesheets の ZIP をここにドロップ",
+			"watch": "ダウンロード フォルダーから自動でインポート",
+			"watchHint": "ダウンロード フォルダーを一度選ぶと、PixelLab が ZIP を保存した時点で PixelDoll が追加します。",
+			"watching": "このキャラクターの Equipment spritesheets ZIP をダウンロード フォルダーで待っています…",
+			"added": {
+				"other": "Equipment spritesheets ZIP から個別のアイテムを {count}個追加しました。"
+			},
+			"mismatch": {
+				"other": "この ZIP は上で選んだキャラクターと体が異なります。同じキャラクターか確認してください。個別のアイテムを {count}個追加しました。"
+			}
+		}
 	},
 	"incompatible": {
 		"error": {

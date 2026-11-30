@@ -34,8 +34,16 @@
 		characterId,
 		downloadCharacter,
 		listCharacters,
+		pixelLabCharacterPage,
 		type LibraryCharacter
 	} from '../lib/pixellab/library.ts';
+	import {
+		canWatchFolder,
+		isEquipmentZip,
+		sameStandingArt,
+		watchFolder,
+		type WatchedFolder
+	} from './equipmentZip.ts';
 	import {
 		CharacterImportError,
 		readCharacterZip,
@@ -61,6 +69,7 @@
 		ChevronLeft,
 		ChevronRight,
 		Download,
+		ExternalLink,
 		FileArchive,
 		Info,
 		KeyRound,
@@ -143,6 +152,7 @@
 		'import.error.chooseZipFile',
 		'import.error.oneAtATime',
 		'import.error.chooseZip',
+		'import.error.noEquipment',
 		'zip.tooLarge'
 	]);
 	function fail(e: unknown) {
@@ -161,6 +171,133 @@
 			else void importFiles(files);
 		}
 	);
+	// A character picked from PixelLab arrives as its body alone: PixelLab hands out a paper doll's separate items only
+	// through its website's Export → Equipment spritesheets (ZIP). That ZIP is an optional second step, dropped in or
+	// picked up from the Downloads folder, and then replaces the body-only import.
+	let picked = $state(''),
+		pickedAt = 0;
+	let equipment = $state<'none' | 'added' | 'mismatch'>('none');
+	let watching = $state(false),
+		watchStop: AbortController | null = null;
+	let equipmentInput = $state<HTMLInputElement>();
+	let equipmentDragging = $state(false);
+	const canWatch = canWatchFolder();
+	const equipmentItems = $derived(
+		prepared?.project.manifest.items.filter((item) => item.slot !== 'body').length ?? 0
+	);
+	function stopWatching() {
+		watchStop?.abort();
+		watchStop = null;
+		watching = false;
+	}
+	/** Swaps in the equipment ZIP. From the folder watch it must be this character's (any other download is skipped);
+	 *  chosen by hand it is taken with a warning when its body differs. */
+	async function addEquipment(data: Uint8Array, fromFolder: boolean) {
+		if (!(await isEquipmentZip(data))) {
+			if (fromFolder) return false;
+			throw new LocalizedError(
+				'This ZIP has no PixelLab items. In PixelLab, choose Export → Equipment spritesheets (ZIP).',
+				'import.error.noEquipment'
+			);
+		}
+		const result = await readCharacterZip(data, undefined, 'all');
+		const same = !!prepared && sameStandingArt(prepared.project, result.project);
+		if ((!same && fromFolder) || !alive) return false;
+		stopWatching();
+		bytes = data;
+		prepared = result;
+		previewValid = true;
+		directionChoices = null;
+		facing = 'south';
+		states = [];
+		stateId = '';
+		moveStates = [];
+		excludedPoses = [];
+		equipment = same ? 'added' : 'mismatch';
+		return true;
+	}
+	async function equipmentFiles(files: readonly File[]) {
+		if (busy || !files.length) return;
+		fail(undefined);
+		busy = true;
+		try {
+			if (files.length !== 1)
+				throw new LocalizedError('Choose one character ZIP at a time.', 'import.error.oneAtATime');
+			if (!/\.zip$/i.test(files[0].name))
+				throw new LocalizedError(
+					'Choose a ZIP file exported from PixelLab or PixelDoll.',
+					'import.error.chooseZip'
+				);
+			if (files[0].size > MAX_ZIP_BYTES)
+				throw new LocalizedError('Choose a ZIP smaller than 64 MB.', 'zip.tooLarge');
+			await addEquipment(new Uint8Array(await files[0].arrayBuffer()), false);
+		} catch (e) {
+			if (alive) fail(e);
+		} finally {
+			if (alive) busy = false;
+		}
+	}
+	const equipmentDrop = fileDrop(
+		() => busy,
+		(active) => (equipmentDragging = active),
+		(files) => {
+			if (!files.length)
+				fail(new LocalizedError('Choose a ZIP file, not a folder.', 'import.error.chooseZipFile'));
+			else void equipmentFiles(files);
+		}
+	);
+	function equipmentChanged(e: Event) {
+		const input = e.currentTarget as HTMLInputElement,
+			files = Array.from(input.files ?? []);
+		input.value = '';
+		void equipmentFiles(files);
+	}
+	async function toggleWatch(on: boolean) {
+		if (!on) return stopWatching();
+		let folder: FileSystemDirectoryHandle;
+		try {
+			folder = await showDirectoryPicker({
+				id: 'pixellab-downloads',
+				mode: 'read',
+				startIn: 'downloads'
+			});
+		} catch (e) {
+			// Closing the folder picker is a choice, not a failure.
+			if ((e as DOMException)?.name !== 'AbortError') fail(e);
+			return;
+		}
+		if (!alive) return;
+		stopWatching();
+		const stop = (watchStop = new AbortController());
+		watching = true;
+		// Anything saved shortly before the character was picked counts, in case it was exported first.
+		void watchFolder(
+			folder as unknown as WatchedFolder,
+			pickedAt - 10 * 60_000,
+			async (file) => {
+				if (busy || file.size > MAX_ZIP_BYTES) return false;
+				busy = true;
+				try {
+					return await addEquipment(new Uint8Array(await file.arrayBuffer()), true);
+				} catch {
+					// Another unreadable download in the folder is not this character's ZIP: keep watching.
+					return false;
+				} finally {
+					if (alive) busy = false;
+				}
+			},
+			stop.signal
+		)
+			.catch((e) => {
+				if (alive && !stop.signal.aborted) fail(e);
+			})
+			.finally(() => {
+				if (watchStop === stop) {
+					watchStop = null;
+					watching = false;
+				}
+			});
+	}
 	const reads = new AbortController();
 	const peekScope = crypto.randomUUID();
 	const listScope = (page: number) => `${peekScope}:library:${page}`;
@@ -174,6 +311,7 @@
 	onDestroy(() => {
 		alive = false;
 		reads.abort();
+		stopWatching();
 	});
 	const preview = $derived.by(() => {
 		const p = prepared?.project;
@@ -215,6 +353,9 @@
 		}
 	});
 	function reset() {
+		stopWatching();
+		picked = '';
+		equipment = 'none';
 		prepared = null;
 		directionChoices = null;
 		facing = 'south';
@@ -346,6 +487,10 @@
 				selected,
 				'all'
 			);
+			if (alive) {
+				picked = selected;
+				pickedAt = Date.now();
+			}
 		} catch (e) {
 			if (alive) fail(e);
 		} finally {
@@ -782,6 +927,77 @@
 					})}
 				</p>{/if}
 		</div>
+		{#if picked && equipment === 'none'}
+			<section class="equipment-step" aria-labelledby="import-equipment-title">
+				<h3 class="section-title" id="import-equipment-title">{t('import.equipment.title')}</h3>
+				<p class="faint small">{t('import.equipment.hint')}</p>
+				<div class="equipment-actions">
+					<button
+						class="bu-action btn"
+						data-variant="outline"
+						data-trail="import.equipment.open"
+						onclick={() => window.open(pixelLabCharacterPage(picked), '_blank', 'noopener')}
+						><ExternalLink size={16} />{t('import.equipment.open')}</button
+					>
+					<button
+						class="bu-action btn"
+						data-variant="outline"
+						disabled={busy}
+						data-trail="import.equipment.choose"
+						onclick={() => equipmentInput?.click()}>{t('import.chooseZip')}</button
+					>
+					<input
+						hidden
+						type="file"
+						accept=".zip,application/zip"
+						aria-label={t('import.equipment.zip')}
+						bind:this={equipmentInput}
+						disabled={busy}
+						onchange={equipmentChanged}
+					/>
+				</div>
+				<section
+					class="bu-dialog-surface equipment-drop"
+					aria-label={t('import.equipment.dropArea')}
+					aria-busy={busy}
+					ondragenter={equipmentDrop.enter}
+					ondragleave={equipmentDrop.leave}
+					ondragover={equipmentDrop.over}
+					ondrop={equipmentDrop.drop}
+				>
+					<FileArchive size={20} aria-hidden="true" />
+					<span>{equipmentDragging ? t('import.release') : t('import.equipment.drop')}</span>
+				</section>
+				{#if canWatch}
+					<SettingsItemToggle
+						setting="watch-downloads"
+						checked={watching}
+						disabled={busy && !watching}
+						onchange={(event) => void toggleWatch(event.currentTarget.checked)}
+					>
+						<span class="row-name">{t('import.equipment.watch')}</span>
+					</SettingsItemToggle>
+					<p class="faint small" role="status">
+						{watching ? t('import.equipment.watching') : t('import.equipment.watchHint')}
+					</p>
+				{/if}
+			</section>
+		{:else if equipment !== 'none'}
+			<p
+				class="bu-notice"
+				data-size="compact"
+				data-tone={equipment === 'added' ? 'neutral' : 'warning'}
+				role="status"
+			>
+				{#if equipment === 'added'}<Info size={16} aria-hidden="true" />{:else}<TriangleAlert
+						size={16}
+					/>{/if}<span
+					>{equipment === 'added'
+						? t('import.equipment.added', { count: equipmentItems })
+						: t('import.equipment.mismatch', { count: equipmentItems })}</span
+				>
+			</p>
+		{/if}
 		{#if preview && previewValid}
 			<p class="bu-notice" data-size="compact" data-tone="neutral">
 				<Info size={16} aria-hidden="true" />
@@ -1033,10 +1249,28 @@
 		padding: 28px 16px;
 		text-align: center;
 	}
-	.state-moves {
+	.state-moves,
+	.equipment-step {
 		display: grid;
 		gap: 10px;
 		min-width: 0;
+	}
+	.equipment-step h3,
+	.equipment-step p {
+		margin: 0;
+	}
+	.equipment-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.equipment-drop {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+		padding: 16px;
+		text-align: center;
 	}
 	.state-moves h3 {
 		margin: 0;

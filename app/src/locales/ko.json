@@ -1590,11 +1590,29 @@
 			"pixelLabFailed": "PixelLab이 이 캐릭터 생성을 끝내지 못해 가져올 것이 없어요.",
 			"pixelLabExport": "PixelLab 내보내기에 실패했어요({status}). 나중에 다시 시도하세요.",
 			"pixelLabTooLarge": "이 캐릭터 ZIP이 가져오기 한도인 64 MB를 넘어요.",
-			"pixelLabEmpty": "PixelLab이 빈 내보내기를 반환했어요."
+			"pixelLabEmpty": "PixelLab이 빈 내보내기를 반환했어요.",
+			"noEquipment": "이 ZIP에는 PixelLab 아이템이 없어요. PixelLab에서 Export → Equipment spritesheets (ZIP)를 선택하세요."
 		},
 		"titleFile": "파일에서 가져오기",
 		"movesLeftOut": "이 방향에 이미지가 없는 동작과 상태는 제외돼요: {moves}.",
-		"movesMismatch": "이 동작들은 다른 캐릭터 크기나 카메라 뷰를 사용해요. 해당 상태를 별도의 캐릭터로 가져오세요."
+		"movesMismatch": "이 동작들은 다른 캐릭터 크기나 카메라 뷰를 사용해요. 해당 상태를 별도의 캐릭터로 가져오세요.",
+		"equipment": {
+			"title": "개별 아이템",
+			"hint": "PixelLab은 종이 인형의 아이템을 웹사이트에 보관해요. 그곳에서 캐릭터를 열고 Export → Equipment spritesheets (ZIP)를 선택한 뒤 파일을 여기에 놓으세요.",
+			"open": "PixelLab에서 열기",
+			"zip": "장비 ZIP",
+			"dropArea": "장비 ZIP 놓기 영역",
+			"drop": "Equipment spritesheets ZIP을 여기에 놓으세요",
+			"watch": "다운로드 폴더에서 자동으로 가져오기",
+			"watchHint": "다운로드 폴더를 한 번 선택하면 PixelLab이 ZIP을 저장하는 즉시 PixelDoll이 추가해요.",
+			"watching": "이 캐릭터의 Equipment spritesheets ZIP을 다운로드 폴더에서 기다리는 중…",
+			"added": {
+				"other": "Equipment spritesheets ZIP에서 개별 아이템 {count}개를 추가했어요."
+			},
+			"mismatch": {
+				"other": "이 ZIP은 위에서 고른 캐릭터와 몸이 달라요. 같은 캐릭터인지 확인하세요. 개별 아이템 {count}개를 추가했어요."
+			}
+		}
 	},
 	"incompatible": {
 		"error": {

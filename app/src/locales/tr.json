@@ -1640,11 +1640,31 @@
 			"pixelLabFailed": "PixelLab bu karakteri oluşturmayı bitiremedi, bu yüzden içe aktarılacak bir şey yok.",
 			"pixelLabExport": "PixelLab dışa aktarımı başarısız oldu ({status}). Daha sonra yeniden deneyin.",
 			"pixelLabTooLarge": "Bu karakter ZIP dosyası 64 MB içe aktarma sınırını aşıyor.",
-			"pixelLabEmpty": "PixelLab boş bir dışa aktarım döndürdü."
+			"pixelLabEmpty": "PixelLab boş bir dışa aktarım döndürdü.",
+			"noEquipment": "Bu ZIP dosyasında PixelLab eşyası yok. PixelLab’de Export → Equipment spritesheets (ZIP) seçeneğini seçin."
 		},
 		"titleFile": "Dosyadan içe aktar",
 		"movesLeftOut": "Bu yönlerde görseli olmayan animasyonlar ve durumlar dışarıda bırakılır: {moves}.",
-		"movesMismatch": "Bu animasyonlar farklı karakter boyutu veya kamera açısı kullanıyor. O durumu ayrı bir karakter olarak içe aktarın."
+		"movesMismatch": "Bu animasyonlar farklı karakter boyutu veya kamera açısı kullanıyor. O durumu ayrı bir karakter olarak içe aktarın.",
+		"equipment": {
+			"title": "Ayrı eşyalar",
+			"hint": "PixelLab, bir kâğıt bebeğin eşyalarını kendi sitesinde tutar. Karakteri orada açın, Export → Equipment spritesheets (ZIP) seçeneğini seçin ve dosyayı buraya bırakın.",
+			"open": "PixelLab’de aç",
+			"zip": "Ekipman ZIP dosyası",
+			"dropArea": "Ekipman ZIP bırakma alanı",
+			"drop": "Equipment spritesheets ZIP dosyasını buraya bırakın",
+			"watch": "İndirilenler klasörümden otomatik içe aktar",
+			"watchHint": "İndirilenler klasörünüzü bir kez seçin. PixelLab ZIP dosyasını kaydeder kaydetmez PixelDoll onu ekler.",
+			"watching": "Bu karakterin Equipment spritesheets ZIP dosyası için İndirilenler klasörünüz izleniyor…",
+			"added": {
+				"one": "Equipment spritesheets ZIP dosyasından {count} ayrı eşya eklendi.",
+				"other": "Equipment spritesheets ZIP dosyasından {count} ayrı eşya eklendi."
+			},
+			"mismatch": {
+				"one": "Bu ZIP, yukarıda seçilen karakterden farklı bir gövde gösteriyor. Aynı karakter olduğunu kontrol edin. {count} ayrı eşya eklendi.",
+				"other": "Bu ZIP, yukarıda seçilen karakterden farklı bir gövde gösteriyor. Aynı karakter olduğunu kontrol edin. {count} ayrı eşya eklendi."
+			}
+		}
 	},
 	"incompatible": {
 		"error": {

@@ -1640,11 +1640,31 @@
 			"pixelLabFailed": "PixelLab no pudo terminar de generar este personaje, así que no hay nada que importar.",
 			"pixelLabExport": "Falló la exportación de PixelLab ({status}). Inténtalo de nuevo más tarde.",
 			"pixelLabTooLarge": "Este ZIP de personaje supera el límite de importación de 64 MB.",
-			"pixelLabEmpty": "PixelLab devolvió una exportación vacía."
+			"pixelLabEmpty": "PixelLab devolvió una exportación vacía.",
+			"noEquipment": "Este ZIP no tiene objetos de PixelLab. En PixelLab, elige Export → Equipment spritesheets (ZIP)."
 		},
 		"titleFile": "Importar desde archivo",
 		"movesLeftOut": "Se omiten las animaciones y los estados sin imagen en estas direcciones: {moves}.",
-		"movesMismatch": "Estas animaciones usan otro tamaño de personaje u otra vista de cámara. Importa ese estado como un personaje aparte."
+		"movesMismatch": "Estas animaciones usan otro tamaño de personaje u otra vista de cámara. Importa ese estado como un personaje aparte.",
+		"equipment": {
+			"title": "Objetos por separado",
+			"hint": "PixelLab guarda los objetos de un muñeco recortable en su web. Abre allí el personaje, elige Export → Equipment spritesheets (ZIP) y suelta el archivo aquí.",
+			"open": "Abrir en PixelLab",
+			"zip": "ZIP de equipo",
+			"dropArea": "Zona para soltar el ZIP de equipo",
+			"drop": "Suelta aquí el ZIP de Equipment spritesheets",
+			"watch": "Importarlo automáticamente desde mi carpeta de descargas",
+			"watchHint": "Elige una vez tu carpeta de descargas. PixelDoll añadirá el ZIP en cuanto PixelLab lo guarde.",
+			"watching": "Vigilando tu carpeta de descargas en busca del ZIP de Equipment spritesheets de este personaje…",
+			"added": {
+				"one": "Se añadió {count} objeto por separado desde el ZIP de Equipment spritesheets.",
+				"other": "Se añadieron {count} objetos por separado desde el ZIP de Equipment spritesheets."
+			},
+			"mismatch": {
+				"one": "Este ZIP muestra un cuerpo distinto del personaje elegido arriba. Comprueba que sea el mismo personaje. Se añadió {count} objeto por separado.",
+				"other": "Este ZIP muestra un cuerpo distinto del personaje elegido arriba. Comprueba que sea el mismo personaje. Se añadieron {count} objetos por separado."
+			}
+		}
 	},
 	"incompatible": {
 		"error": {

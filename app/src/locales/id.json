@@ -1590,11 +1590,29 @@
 			"pixelLabFailed": "PixelLab tidak dapat menyelesaikan karakter ini, jadi tidak ada yang bisa diimpor.",
 			"pixelLabExport": "Ekspor PixelLab gagal ({status}). Coba lagi nanti.",
 			"pixelLabTooLarge": "ZIP karakter ini melebihi batas impor 64 MB.",
-			"pixelLabEmpty": "PixelLab mengembalikan ekspor kosong."
+			"pixelLabEmpty": "PixelLab mengembalikan ekspor kosong.",
+			"noEquipment": "ZIP ini tidak berisi item PixelLab. Di PixelLab, pilih Export → Equipment spritesheets (ZIP)."
 		},
 		"titleFile": "Impor dari file",
 		"movesLeftOut": "Animasi dan varian tanpa gambar di arah ini tidak disertakan: {moves}.",
-		"movesMismatch": "Animasi ini memakai ukuran karakter atau sudut kamera yang berbeda. Impor varian itu sebagai karakter terpisah."
+		"movesMismatch": "Animasi ini memakai ukuran karakter atau sudut kamera yang berbeda. Impor varian itu sebagai karakter terpisah.",
+		"equipment": {
+			"title": "Item terpisah",
+			"hint": "PixelLab menyimpan item boneka kertas di situsnya. Buka karakternya di sana, pilih Export → Equipment spritesheets (ZIP), lalu letakkan berkasnya di sini.",
+			"open": "Buka di PixelLab",
+			"zip": "ZIP perlengkapan",
+			"dropArea": "Area letakkan ZIP perlengkapan",
+			"drop": "Letakkan ZIP Equipment spritesheets di sini",
+			"watch": "Impor otomatis dari folder Unduhan saya",
+			"watchHint": "Pilih folder Unduhan sekali. PixelDoll lalu menambahkan ZIP begitu PixelLab menyimpannya.",
+			"watching": "Memantau folder Unduhan Anda untuk ZIP Equipment spritesheets karakter ini…",
+			"added": {
+				"other": "{count} item terpisah ditambahkan dari ZIP Equipment spritesheets."
+			},
+			"mismatch": {
+				"other": "ZIP ini menunjukkan tubuh yang berbeda dari karakter yang dipilih di atas. Pastikan karakternya sama. {count} item terpisah ditambahkan."
+			}
+		}
 	},
 	"incompatible": {
 		"error": {

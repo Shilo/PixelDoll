@@ -1640,11 +1640,31 @@
 			"pixelLabFailed": "PixelLab konnte diese Figur nicht fertig erstellen, daher gibt es nichts zu importieren.",
 			"pixelLabExport": "Der PixelLab-Export ist fehlgeschlagen ({status}). Versuche es später erneut.",
 			"pixelLabTooLarge": "Diese Figuren-ZIP überschreitet das Importlimit von 64 MB.",
-			"pixelLabEmpty": "PixelLab hat einen leeren Export geliefert."
+			"pixelLabEmpty": "PixelLab hat einen leeren Export geliefert.",
+			"noEquipment": "Dieses ZIP enthält keine PixelLab-Gegenstände. Wähle in PixelLab Export → Equipment spritesheets (ZIP)."
 		},
 		"titleFile": "Aus Datei importieren",
 		"movesLeftOut": "Animationen und Zustände ohne Grafik in diesen Blickrichtungen werden weggelassen: {moves}.",
-		"movesMismatch": "Diese Animationen verwenden eine andere Figurengröße oder Perspektive. Importiere den Zustand als eigene Figur."
+		"movesMismatch": "Diese Animationen verwenden eine andere Figurengröße oder Perspektive. Importiere den Zustand als eigene Figur.",
+		"equipment": {
+			"title": "Einzelne Gegenstände",
+			"hint": "PixelLab speichert die Gegenstände einer Anziehfigur auf seiner Website. Öffne die Figur dort, wähle Export → Equipment spritesheets (ZIP) und lege die Datei hier ab.",
+			"open": "In PixelLab öffnen",
+			"zip": "Ausrüstungs-ZIP",
+			"dropArea": "Ablagebereich für das Ausrüstungs-ZIP",
+			"drop": "Lege das Equipment-spritesheets-ZIP hier ab",
+			"watch": "Automatisch aus meinem Download-Ordner importieren",
+			"watchHint": "Wähle einmal deinen Download-Ordner. PixelDoll fügt das ZIP dann hinzu, sobald PixelLab es speichert.",
+			"watching": "Dein Download-Ordner wird auf das Equipment-spritesheets-ZIP dieser Figur überwacht …",
+			"added": {
+				"one": "{count} einzelner Gegenstand aus dem Equipment-spritesheets-ZIP hinzugefügt.",
+				"other": "{count} einzelne Gegenstände aus dem Equipment-spritesheets-ZIP hinzugefügt."
+			},
+			"mismatch": {
+				"one": "Dieses ZIP zeigt einen anderen Körper als die oben gewählte Figur. Prüfe, ob es dieselbe Figur ist. {count} einzelner Gegenstand wurde hinzugefügt.",
+				"other": "Dieses ZIP zeigt einen anderen Körper als die oben gewählte Figur. Prüfe, ob es dieselbe Figur ist. {count} einzelne Gegenstände wurden hinzugefügt."
+			}
+		}
 	},
 	"incompatible": {
 		"error": {
