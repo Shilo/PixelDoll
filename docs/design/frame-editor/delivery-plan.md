@@ -53,10 +53,10 @@ tool. Pending joint corrections live in the current editor session and block Sav
 
 The checked standing writer and editable ZIP v2 support are implemented separately. ZIP v2 carries
 accepted standing heads with exact artwork and measurement bindings, validates them on read, and
-assigns the new local project ID on import. Before enabling joint Save, fitting and future request
-preparation must read and stamp the effective calibration. Library backup and mixed Save still
-need integration. A mixed Save needs one checked publication and draft checkpoint, preserving the
-draft for review if the standing image, source measurement, or revision has changed.
+assigns the new local project ID on import. The internal mixed writer publishes equipment pixels,
+the standing correction, and the owned equipment checkpoint in one transaction. Studio wiring
+still needs device recovery for pending joint edits. Before enabling joint Save, fitting and future
+requests must read and stamp the effective calibration, and Library backup must preserve it.
 
 ### Body fitting integration boundary
 

@@ -1,5 +1,10 @@
 import { stableStringify } from '../image/hash.ts';
-import { editIdleCharacter, IdleCharacterWorkError, withoutCharacters } from '../store/db.ts';
+import {
+	editIdleCharacter,
+	IdleCharacterWorkError,
+	withoutCharacters,
+	type CharacterCheckpoint
+} from '../store/db.ts';
 import { supportedFormat } from '../store/manifest.ts';
 import type { StoredProject } from '../store/project.ts';
 import type { DirectionName } from './rig.ts';
@@ -56,12 +61,20 @@ function stageGuides(record: StoredProject, revision: StandingRevision) {
 	return { updates, stamp };
 }
 
-/** Save from the record the draft was reviewed against. Reuse the same fresh commit ID on retry. */
-export async function saveStandingCalibration(
+type StandingAcceptance = { readonly result: StandingSaveResult; readonly next?: StoredProject };
+
+interface PreparedStandingSave {
+	readonly status: 'ready';
+	readonly id: string;
+	readonly accept: (live: StoredProject | undefined, records: unknown[]) => StandingAcceptance;
+}
+
+/** Capture the binding, parent and guide inputs the draft was reviewed against. */
+export function prepareStandingSave(
 	baseline: StoredProject,
 	draft: StandingRevisionDraft,
 	commitId: string
-): Promise<StandingSaveResult> {
+): PreparedStandingSave | StandingSaveResult {
 	const { id } = baseline;
 	const { direction } = draft.target;
 	if (draft.target.projectId !== id) return { status: 'conflict' };
@@ -85,34 +98,26 @@ export async function saveStandingCalibration(
 		}
 	};
 
-	let result: StandingSaveResult = { status: 'stale-binding' };
-	try {
-		await editIdleCharacter(id, 'calibrate', (projects, records) => {
-			const live = records.find((record) => record?.id === id) as StoredProject | undefined;
-			if (!live || !supportedFormat(live.manifest?.format)) return;
+	return {
+		status: 'ready',
+		id,
+		accept(live, records) {
+			if (!live || !supportedFormat(live.manifest?.format))
+				return { result: { status: 'stale-binding' } };
 			const current = standingInput(live, direction);
-			if (!current) return;
+			if (!current) return { result: { status: 'stale-binding' } };
 			if (
 				stableStringify(current.current) === revisionStamp &&
 				effectiveStandingCalibration(current)
-			) {
-				result = prepared;
-				return;
-			}
+			)
+				return { result: prepared };
 
 			const accepted = applyStandingRevision(current, proposed, commitId);
-			if (accepted.status !== 'applied') {
-				result = accepted;
-				return;
-			}
-			if (stableStringify(current.current) !== parentStamp) {
-				result = { status: 'conflict' };
-				return;
-			}
-			if (stageGuides(live, accepted.revision)?.stamp !== guides.stamp) {
-				result = { status: 'overlap' };
-				return;
-			}
+			if (accepted.status !== 'applied') return { result: accepted };
+			if (stableStringify(current.current) !== parentStamp)
+				return { result: { status: 'conflict' } };
+			if (stageGuides(live, accepted.revision)?.stamp !== guides.stamp)
+				return { result: { status: 'overlap' } };
 
 			// Retained reviews can still publish work prepared against the earlier guides.
 			const projectIds = new Set([id]);
@@ -121,10 +126,8 @@ export async function saveStandingCalibration(
 				Object.keys(live.stateGenerations ?? {}).length ||
 				Object.keys(live.appearanceEdits ?? {}).length ||
 				records.some((record) => withoutCharacters(record, projectIds))
-			) {
-				result = { status: 'active-work' };
-				return;
-			}
+			)
+				return { result: { status: 'active-work' } };
 
 			const next = structuredClone(live);
 			(next.standingRevisions ??= {})[direction] = revision;
@@ -137,12 +140,55 @@ export async function saveStandingCalibration(
 				}
 			}
 			next.savedAt = new Date().toISOString();
-			projects.put(next, id);
-			result = prepared;
-		});
+			return { result: prepared, next };
+		}
+	};
+}
+
+/** Check and stage the standing save with any paired artwork inside the idle character transaction. */
+export async function publishStandingSave(
+	prepared: PreparedStandingSave,
+	artwork?: {
+		blobs: Map<string, Blob>;
+		checkpoint?: CharacterCheckpoint;
+		merge: (live: StoredProject, staged: StoredProject) => void;
+	}
+): Promise<StandingSaveResult> {
+	const { id } = prepared;
+	let result: StandingSaveResult = { status: 'stale-binding' };
+	try {
+		await editIdleCharacter(
+			id,
+			'calibrate',
+			(projects, records) => {
+				const live = records.find((record) => record?.id === id) as StoredProject | undefined;
+				const accepted = prepared.accept(live, records);
+				result = accepted.result;
+				if (!accepted.next || !live) {
+					// A prior standing-only commit does not authorize publication of paired artwork.
+					if (artwork && result.status === 'applied') result = { status: 'conflict' };
+					return false;
+				}
+				artwork?.merge(live, accepted.next);
+				projects.put(accepted.next, id);
+			},
+			artwork?.blobs,
+			false,
+			artwork?.checkpoint
+		);
 	} catch (error) {
 		if (error instanceof IdleCharacterWorkError) return { status: 'active-work' };
 		throw error;
 	}
 	return result;
+}
+
+/** Save from the record the draft was reviewed against. Reuse the same fresh commit ID on retry. */
+export async function saveStandingCalibration(
+	baseline: StoredProject,
+	draft: StandingRevisionDraft,
+	commitId: string
+): Promise<StandingSaveResult> {
+	const prepared = prepareStandingSave(baseline, draft, commitId);
+	return prepared.status === 'ready' ? publishStandingSave(prepared) : prepared;
 }

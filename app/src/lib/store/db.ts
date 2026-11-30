@@ -502,16 +502,19 @@ export class IdleCharacterWorkError extends Error {}
 export async function editIdleCharacter(
 	id: string,
 	action: IdleAction,
+	/** Return false before making any project writes to decline publication of the blobs and checkpoint. */
 	edit: (
 		projects: { delete(key: string): void; put(value: unknown, key: string): void },
 		records: any[]
-	) => void,
+	) => void | false,
 	blobs?: Map<string, Blob>,
 	/** Adjust frame from a stopped move's review: that failed move of this character waits for the resize and continues on
 	 *  it, so it does not hold the edit. Any other stopped or running work still does. */
-	stoppedMove = false
+	stoppedMove = false,
+	checkpoint?: CharacterCheckpoint
 ): Promise<void> {
 	if (!id.startsWith('rig-')) throw new Error(`You can only ${action} a saved character.`);
+	if (checkpoint?.key === id) throw new Error('A checkpoint must update a separate record.');
 	// Stopped work waits for the user and holds only its own character.
 	const holds = (r: FlowRecord) =>
 		runningFlow(r) ||
@@ -529,13 +532,21 @@ export async function editIdleCharacter(
 		const records = [...projects.values()];
 		if (action === 'calibrate' && generationWork(records, [...copy.jobs.values()], holds))
 			throw new IdleCharacterWorkError();
-		edit(
-			{
-				delete: (key) => projects.delete(key),
-				put: (value, key) => projects.set(key, structuredClone(value))
-			},
-			records
-		);
+		if (
+			edit(
+				{
+					delete: (key) => projects.delete(key),
+					put: (value, key) => projects.set(key, structuredClone(value))
+				},
+				records
+			) === false
+		)
+			return;
+		if (checkpoint)
+			projects.set(
+				checkpoint.key,
+				structuredClone(checkpoint.update(structuredClone(copy.projects.get(checkpoint.key))))
+			);
 		for (const [hash, blob] of blobs ?? []) copy.blobs.set(hash, blob);
 		copy.projects = projects;
 		return;
@@ -545,6 +556,7 @@ export async function editIdleCharacter(
 		const t = writable(db, blobs?.size ? ['projects', 'jobs', 'blobs'] : ['projects', 'jobs']),
 			projects = t.objectStore('projects');
 		const records = projects.getAll(),
+			side = checkpoint && projects.get(checkpoint.key),
 			jobs = t.objectStore('jobs').getAll();
 		let error: unknown;
 		jobs.onsuccess = () => {
@@ -583,7 +595,8 @@ export async function editIdleCharacter(
 												'state.finishBeforeDirectionRemoval'
 											);
 				}
-				edit(projects, records.result);
+				if (edit(projects, records.result) === false) return;
+				if (checkpoint) projects.put(checkpoint.update(side?.result), checkpoint.key);
 				for (const [hash, blob] of blobs ?? []) t.objectStore('blobs').put(blob, hash);
 			} catch (failure) {
 				error = failure;
@@ -591,7 +604,8 @@ export async function editIdleCharacter(
 			}
 		};
 		t.oncomplete = () => res();
-		t.onerror = t.onabort = () => rej(error ?? t.error);
+		t.onerror = (event) => (error ??= (event.target as IDBRequest).error);
+		t.onabort = () => rej(error ?? t.error);
 	});
 }
 
