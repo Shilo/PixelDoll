@@ -3279,6 +3279,7 @@
 			"unavailable": "Este dibujo ya no está disponible para editarlo.",
 			"loading": "Abriendo el dibujo del personaje…",
 			"recover": "Recuperar borrador de {when}",
+			"discardStale": "Descartar borrador desactualizado de {when}",
 			"effect": "Editar el cuerpo puede ocultar el equipo en los fotogramas afectados hasta que revises su ajuste.",
 			"editStandingJoints": "Editar las articulaciones de la pose de pie en el editor de fotogramas",
 			"titleFor": "Editor de fotogramas · {name}",

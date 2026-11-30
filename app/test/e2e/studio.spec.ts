@@ -14964,6 +14964,9 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 		const { LABELS } = (await import(
 			'/src/lib/rig/poses.ts' as string
 		)) as typeof import('../../src/lib/rig/poses.ts');
+		const { unifiedDraftStore } = (await import(
+			'/src/lib/frames/unified-draft.ts' as string
+		)) as typeof import('../../src/lib/frames/unified-draft.ts');
 		const id = state.doc.id;
 		const record = await db.update<import('../../src/lib/store/project.ts').StoredProject>(
 			'projects',
@@ -14993,6 +14996,8 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 			}
 		);
 		state.showFrame('walk', 'east', 0);
+		for (let i = 0; i < 8; i++)
+			await unifiedDraftStore(id).write('outdated artwork', { edits: [], joints: {} });
 		return {
 			id,
 			items: record.manifest.items,
@@ -15016,10 +15021,29 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 				session: s.sessionId,
 				occurrence: s.activeOccurrence,
 				clip: s.activeClip,
+				layer: s.layers.find(({ id }) => id === s.target.layerId)?.name,
 				undo: s.undoLabel
 			};
 		});
 	const session = (await editorStatus()).session;
+	const swordLayer = (await editorStatus()).layer;
+	expect(swordLayer).toMatch(/^Steel longsword/);
+	await dialog
+		.getByRole('combobox', { name: 'Artwork' })
+		.selectOption({ label: 'Standing reference' });
+	await expect.poll(async () => (await editorStatus()).layer).toBe('Body');
+	await dialog.getByRole('combobox', { name: 'Artwork' }).selectOption({ label: 'Walk' });
+	await expect.poll(async () => (await editorStatus()).layer).toBe(swordLayer);
+	await editor.getByRole('button', { name: /^Document: Adventurer/ }).click();
+	await editor
+		.getByText(/^Discard out-of-date draft/)
+		.first()
+		.click();
+	await page
+		.getByRole('alertdialog', { name: 'Discard changes?' })
+		.getByRole('button', { name: 'Discard' })
+		.click();
+	await expect(page.getByRole('alertdialog')).toHaveCount(0);
 	await dialog.getByRole('combobox', { name: 'Move frames' }).selectOption('range');
 	await dialog.getByLabel('First playback frame').fill('1');
 	await dialog.getByLabel('Last playback frame').fill('3');
@@ -15142,7 +15166,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	).toBeVisible();
 	expect((await read()).manifest.items).toEqual(fixture.items);
 	await expect(dialog.getByText('Draft saved on this device.')).toBeVisible();
-	await canvas.press('Control+s');
+	await dialog.getByRole('button', { name: 'Right', exact: true }).press('Control+s');
 	await expect(
 		editor.getByRole('status').filter({ hasText: /^Saved to Adventurer/ })
 	).toBeVisible();

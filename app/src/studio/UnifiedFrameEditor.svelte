@@ -36,6 +36,7 @@
 	import { displayDirection } from './displayDirection.ts';
 	import { displayMove } from './displayMove.ts';
 	import { assertSetupIdle, doc, flushSave, finishUnifiedFrameSave, ui } from './state.svelte.ts';
+	import ConfirmDialog from './ConfirmDialog.svelte';
 	import Sheet from './Sheet.svelte';
 
 	let { intent, close }: { intent: UnifiedEditorIntent; close: () => void } = $props();
@@ -57,8 +58,10 @@
 	let pickJoint: (label: string) => void;
 	let nudge: (dx: number, dy: number) => void;
 	let recover: (ref: Recovery) => Promise<void>;
+	let discard: (ref: Recovery) => Promise<void>;
 	type Recovery = Awaited<ReturnType<ReturnType<typeof unifiedDraftStore>['list']>>[number];
 	let recoveries = $state.raw<Recovery[]>([]);
+	let discarding = $state.raw<Recovery>();
 	const occurrence = $derived(editorState?.activeOccurrence ?? 0);
 	const source = $derived(
 		contexts.find(
@@ -142,16 +145,41 @@
 			projectDownload: false,
 			documentMenuItems: () =>
 				recoveries.map((entry) => ({
-					label: t('frameEditor.unified.recover', {
-						when: new Date(entry.updatedAt).toLocaleString()
-					}),
-					disabled: busy || dirty || entry.stale,
-					run: () => recover(entry)
+					label: t(
+						entry.stale ? 'frameEditor.unified.discardStale' : 'frameEditor.unified.recover',
+						{
+							when: new Date(entry.updatedAt).toLocaleString()
+						}
+					),
+					disabled: busy || (dirty && !entry.stale),
+					run: () => {
+						if (entry.stale) discarding = entry;
+						else return recover(entry);
+					}
 				}))
 		};
 		container.append(host);
-		const drafts = unifiedDraftStore(target.projectId);
 		let active = true;
+		const dialog = container.closest('dialog');
+		const saveFromContext = (event: KeyboardEvent) => {
+			if (
+				!loading &&
+				!error &&
+				!event.defaultPrevented &&
+				!event.composedPath().includes(host) &&
+				!event.isComposing &&
+				!event.altKey &&
+				(event.ctrlKey || event.metaKey) &&
+				event.key.toLowerCase() === 's'
+			) {
+				event.preventDefault();
+				void host.save().catch((failure: unknown) => {
+					if (active) feedback = displayMessage(errorMessage(failure));
+				});
+			}
+		};
+		dialog?.addEventListener('keydown', saveFromContext);
+		const drafts = unifiedDraftStore(target.projectId);
 		let timeout: ReturnType<typeof setTimeout> | undefined;
 		let unsubscribe: (() => void) | undefined;
 		let removeOverlay: (() => void) | undefined;
@@ -175,6 +203,21 @@
 			const initialRecovery = await drafts.list(binding);
 			if (!active) return;
 			recoveries = initialRecovery;
+			discard = async (entry) => {
+				if (busy) return;
+				busy = true;
+				try {
+					await drafts.discard(entry);
+					recoveries = await drafts.list(binding);
+				} catch (failure) {
+					if (active) feedback = displayMessage(errorMessage(failure));
+				} finally {
+					if (active) {
+						discarding = undefined;
+						busy = false;
+					}
+				}
+			};
 			name = baseline.manifest.name;
 			const positions = new Map<string, number>();
 			const clipKey = ({ clip, standing }: UnifiedContext) => JSON.stringify([clip, standing]);
@@ -295,7 +338,7 @@
 				}
 				lastFrame = current.target.frameId;
 				const next = bound.locate(current.target);
-				if (next?.hasCel && next.itemId && !context?.standing) selected = next;
+				if (!settingTarget && next?.hasCel && next.itemId && !context?.standing) selected = next;
 				editorState = current;
 				jointView = current.hostTool ? joints.getView() : undefined;
 			}
@@ -582,6 +625,7 @@
 		return () => {
 			active = false;
 			clearTimeout(timeout);
+			dialog?.removeEventListener('keydown', saveFromContext);
 			unsubscribe?.();
 			removeOverlay?.();
 			host.remove();
@@ -734,6 +778,18 @@
 		</div>
 	{/if}
 </Sheet>
+
+{#if discarding}
+	<ConfirmDialog
+		title={t('common.discardChangesTitle')}
+		action={t('common.discard')}
+		{busy}
+		oncancel={() => (discarding = undefined)}
+		onconfirm={() => discarding && void discard(discarding)}
+	>
+		<p>{t('common.discardChangesBody')}</p>
+	</ConfirmDialog>
+{/if}
 
 <style>
 	:global(dialog.sheet.unified-frame-editor) {

@@ -3279,6 +3279,7 @@
 			"unavailable": "Ce dessin ne peut plus être modifié.",
 			"loading": "Ouverture du dessin du personnage…",
 			"recover": "Récupérer le brouillon du {when}",
+			"discardStale": "Abandonner le brouillon obsolète du {when}",
 			"effect": "Modifier le corps peut masquer l’équipement dans les images concernées jusqu’à ce que vous vérifiiez son ajustement.",
 			"editStandingJoints": "Modifier les articulations de la pose debout dans l’éditeur d’images",
 			"titleFor": "Éditeur d’images · {name}",

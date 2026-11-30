@@ -3279,6 +3279,7 @@
 			"unavailable": "Diese Grafik ist nicht mehr zur Bearbeitung verfügbar.",
 			"loading": "Charaktergrafik wird geöffnet…",
 			"recover": "Entwurf vom {when} wiederherstellen",
+			"discardStale": "Veralteten Entwurf vom {when} verwerfen",
 			"effect": "Änderungen am Körper können Ausrüstung in den betroffenen Frames ausblenden, bis du ihre Passform überprüfst.",
 			"editStandingJoints": "Gelenke der Standpose im Frame-Editor bearbeiten",
 			"titleFor": "Frame-Editor · {name}",

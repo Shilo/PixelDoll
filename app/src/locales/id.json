@@ -3196,6 +3196,7 @@
 			"unavailable": "Gambar ini sudah tidak dapat diedit.",
 			"loading": "Membuka gambar karakter…",
 			"recover": "Pulihkan draf dari {when}",
+			"discardStale": "Buang draf lama dari {when}",
 			"effect": "Setelah tubuh dasar diedit, perlengkapan pada frame yang terdampak mungkin disembunyikan sampai Anda meninjau kecocokannya.",
 			"editStandingJoints": "Edit sendi pose berdiri di editor frame",
 			"titleFor": "Editor frame · {name}",

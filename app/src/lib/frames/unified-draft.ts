@@ -100,6 +100,16 @@ export function unifiedDraftStore(projectId: string) {
 		return { ...bucket, drafts };
 	}
 
+	async function remove(ref: DraftRef, owned: boolean) {
+		await update((bucket) => {
+			find(bucket, ref, owned);
+			return {
+				...bucket,
+				drafts: bucket.drafts.filter(({ session }) => session !== ref.session)
+			};
+		});
+	}
+
 	return {
 		async list(binding: string) {
 			const { drafts } = bucketOf(key, await db.get<DraftBucket>('projects', key));
@@ -173,15 +183,9 @@ export function unifiedDraftStore(projectId: string) {
 					draft.session === ref.session && draft.revision === ref.revision && draft.owner === owner
 			);
 		},
-		async clear(ref: DraftRef) {
-			await update((bucket) => {
-				find(bucket, ref);
-				return {
-					...bucket,
-					drafts: bucket.drafts.filter(({ session }) => session !== ref.session)
-				};
-			});
-		},
+		clear: (ref: DraftRef) => remove(ref, true),
+		// A user-confirmed discard names the listed revision. A tab that resumed or replaced it wins.
+		discard: (ref: DraftRef) => remove(ref, false),
 		checkpoint(ref: DraftRef, publication: string) {
 			const receipt = { ...ref, publication };
 			const matches = (record: unknown) =>

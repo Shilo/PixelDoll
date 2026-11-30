@@ -159,6 +159,22 @@ export function animationJointObservation(
 	if (points) return { id: measurement.head.id, image: measurement.image, points };
 }
 
+/** Rebind an accepted correction after a lossless transform of both pixels and measurements. */
+export function reframeAnimationJointObservation(
+	before: Pick<AnimationJointRecord, 'manifest' | 'bodyFitting'>,
+	after: Pick<AnimationJointRecord, 'manifest' | 'bodyFitting'>,
+	target: AnimationJointAddress,
+	transform: (points: Keypoint[]) => Keypoint[]
+): AnimationJointObservation | undefined {
+	const original = animationMeasurement(before.manifest, before.bodyFitting, target);
+	if (!original?.head || !acceptedPoints(original)) return;
+	const current = animationMeasurement(after.manifest, after.bodyFitting, target);
+	const edits = transform([...original.head.edits]).map(({ label, x, y }) => ({ label, x, y }));
+	if (!current || !applyJointPositions(current.points, edits))
+		throw new Error('Could not carry the accepted joint correction into the adjusted frame.');
+	return { ...original.head, image: current.image, binding: current.binding, edits };
+}
+
 export function animationJointDraft(record: AnimationJointRecord, target: AnimationJointAddress) {
 	const current = animationMeasurement(record.manifest, record.bodyFitting, target);
 	if (!current) return;

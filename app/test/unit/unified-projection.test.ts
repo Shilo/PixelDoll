@@ -40,8 +40,8 @@ test('projects native source cells, occurrence ranges, live mirrors and accepted
 			cells: 2,
 			frames: [
 				{ cell: 0, ms: 70 },
-				{ cell: 1, ms: 120 },
-				{ cell: 0, ms: 160 }
+				{ cell: 1, ms: 12_000 },
+				{ cell: 0, ms: 5 }
 			],
 			loop: true
 		}
@@ -89,8 +89,8 @@ test('projects native source cells, occurrence ranges, live mirrors and accepted
 	expect(bound.target(west, intent.occurrence)).toEqual(main);
 	expect(bound.clips.find(({ key }) => key === east.key)?.occurrences).toEqual([
 		{ frameId: main.frameId, duration: 70 },
-		{ frameId: second.frameId, duration: 120 },
-		{ frameId: main.frameId, duration: 160 }
+		{ frameId: second.frameId, duration: 12_000 },
+		{ frameId: main.frameId, duration: 5 }
 	]);
 	expect(bound.clips.some(({ key }) => key === standing.key)).toBe(false);
 	expect(projection.session.policy?.writable?.(standingBody)).toBe(false);

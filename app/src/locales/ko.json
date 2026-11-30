@@ -3196,6 +3196,7 @@
 			"unavailable": "이 이미지는 더 이상 편집할 수 없어요.",
 			"loading": "캐릭터 이미지 여는 중…",
 			"recover": "초안 복구 · {when}",
+			"discardStale": "오래된 초안 삭제 · {when}",
 			"effect": "기본 몸체를 편집하면 착용 상태를 검토할 때까지 해당 프레임에서 아이템이 숨겨질 수 있어요.",
 			"editStandingJoints": "프레임 편집기에서 서 있는 자세의 관절 편집",
 			"titleFor": "프레임 편집기 · {name}",

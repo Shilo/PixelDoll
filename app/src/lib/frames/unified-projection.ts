@@ -239,7 +239,7 @@ export function projectUnifiedEditor(
 				false,
 				clip.frames.map(({ cell, ms }) => ({
 					cell,
-					duration: Math.min(10000, Math.max(10, Math.round(ms))),
+					duration: Math.min(65_535, Math.max(1, Math.round(ms))),
 					frameKey: addFrame({ clip: clip.id, facing: sourceFacing, cell, standing: false })
 				}))
 			);

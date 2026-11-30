@@ -3279,6 +3279,7 @@
 			"unavailable": "Bu çizim artık düzenlenemiyor.",
 			"loading": "Karakter çizimi açılıyor…",
 			"recover": "Taslağı geri yükle ({when})",
+			"discardStale": "Güncel olmayan taslağı sil ({when})",
 			"effect": "Gövdeyi düzenlediğinizde, uyumunu inceleyene kadar ekipman etkilenen karelerde gizlenebilir.",
 			"editStandingJoints": "Ayakta duruş eklemlerini kare düzenleyicide düzenle",
 			"titleFor": "Kare düzenleyici · {name}",

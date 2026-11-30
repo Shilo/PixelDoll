@@ -3196,6 +3196,7 @@
 			"unavailable": "此图像已无法编辑。",
 			"loading": "正在打开角色图像…",
 			"recover": "恢复 {when} 的草稿",
+			"discardStale": "丢弃 {when} 的过时草稿",
 			"effect": "编辑基础身体后，装备可能会在受影响的帧中隐藏，直到检查其贴合情况。",
 			"editStandingJoints": "在帧编辑器中编辑站姿关节",
 			"titleFor": "帧编辑器 · {name}",

@@ -9,6 +9,7 @@ import {
 import { planBodyEdit } from '../../src/lib/frames/body-edit.ts';
 import { applyBodyEdit } from '../../src/lib/frames/body-revision.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
+import { reframeCharacter } from '../../src/lib/rig/reframe.ts';
 import { baseHashOf, playlist, storedCellHashes } from '../../src/lib/rig/rig.ts';
 import { artworkRefs } from '../../src/lib/store/artwork.ts';
 import { BACKUP_FORMAT, readBackupCopy, readRestoreSource } from '../../src/lib/store/backup.ts';
@@ -92,6 +93,31 @@ test('editable ZIP retains the accepted head and leaves engine files byte-identi
 	expect(
 		animationJointObservation(imported.project.manifest, undefined, target)?.points[0]
 	).toEqual({ ...points[0], x: 0.75 });
+});
+
+test('a lossless frame change moves an accepted joint with its artwork and retains editable export', async () => {
+	const { project, record, points, head } = await fixture();
+	const { record: adjusted, newImages } = await reframeCharacter(record, project.images, {
+		size: 80,
+		dy: 2
+	});
+	const { manifest } = adjusted;
+	const observed = animationJointObservation(manifest, undefined, target);
+	expect(observed).toMatchObject({ id: head.id });
+	expect(observed?.image).not.toBe(head.image);
+	expect(observed?.points[0]).toEqual({ ...points[0], x: 0.7, y: 0.525 });
+	expect(manifest.rig.animations[1].sources?.south?.measured?.[0][0]).toEqual({
+		...points[0],
+		x: 0.3,
+		y: 0.525
+	});
+	const result = await exportFiles(
+		{ manifest, images: new Map([...project.images, ...newImages]) },
+		{ engines: ['generic'], baked: false }
+	);
+	expect(result.errors).toEqual([]);
+	const imported = await readCharacterZip(await zip(result.entries));
+	expect(animationJointObservation(imported.project.manifest, undefined, target)).toEqual(observed);
 });
 
 test.each(['walk', 'rest'])('move ZIP keeps only retained observations for %s', async (moveId) => {

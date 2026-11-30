@@ -3279,6 +3279,7 @@
 			"unavailable": "This artwork is no longer available to edit.",
 			"loading": "Opening character artwork…",
 			"recover": "Restore draft from {when}",
+			"discardStale": "Discard out-of-date draft from {when}",
 			"effect": "Body edits can hide equipment on affected frames until you review its fit.",
 			"editStandingJoints": "Edit standing joints in Frame Editor",
 			"titleFor": "Frame Editor · {name}",
