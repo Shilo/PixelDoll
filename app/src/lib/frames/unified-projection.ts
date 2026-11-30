@@ -1,0 +1,701 @@
+import type {
+	CelAddress,
+	Clip,
+	DisplaySource,
+	EditPolicy,
+	HostLayerInfo,
+	HostSessionInput,
+	HostSessionMapping,
+	SourceCelCopy
+} from '@pixeldoll/editor';
+import {
+	compareDraws,
+	layerFrame,
+	over,
+	resolveZ,
+	rigFrame,
+	unionFrame,
+	type Frame
+} from '../compose/compose.ts';
+import { fromHex, toHex } from '../dress/palette.ts';
+import { makeImg, type Img } from '../image/png.ts';
+import { LocalizedError } from '../message.ts';
+import { flipH } from '../rig/mirror.ts';
+import { DEFAULT_MOVE, type Sha256 } from '../rig/rig.ts';
+import { dollPixels } from '../runtime/paperdoll.js';
+import type { DirectionName, Item, Layer, Preset, Project } from '../store/manifest.ts';
+import { bodyEditorFrame, bodyEditorUnavailable } from './body-editor.ts';
+import { canEditEquipmentFrame, withCarriedEditorArtwork } from './editor.ts';
+import type { BodyFitting } from './body-fit-record.ts';
+
+export interface UnifiedEditorIntent {
+	projectId: string;
+	itemId: string;
+	clip: string;
+	facing: DirectionName;
+	/** Zero-based position in the visible playlist, independent of its stored cell index. */
+	occurrence: number;
+	source?: { facing: DirectionName; cell: number };
+	tool: 'pencil' | 'eraser' | 'picker' | 'move' | 'hand' | 'joints';
+	standing?: true;
+	layerId?: string;
+}
+
+export interface UnifiedRasterEdit {
+	itemId: string;
+	clip: string;
+	facing: DirectionName;
+	cell: number;
+	/** All native pieces of the addressed item and cell, including transparent pieces. */
+	pieces: ReadonlyMap<string, Img>;
+}
+
+export interface UnifiedOccurrence {
+	frameKey: string;
+	cell: number;
+	duration: number;
+}
+
+export interface UnifiedContext {
+	key: string;
+	name: string;
+	clip: string;
+	facing: DirectionName;
+	sourceFacing: DirectionName;
+	standing: boolean;
+	occurrences: readonly UnifiedOccurrence[];
+}
+
+export interface UnifiedMoveRange {
+	contextKey: string;
+	/** Current position, even when several positions use the same frame id. */
+	occurrence: number;
+	start: number;
+	end: number;
+}
+
+interface ProjectionOptions {
+	bodyFitting?: BodyFitting;
+	outfit?: Preset['items'];
+	restored?: readonly UnifiedRasterEdit[];
+	drafts?: HostSessionInput['drafts'];
+	clipName?: (context: Omit<UnifiedContext, 'name' | 'occurrences'>) => string;
+	layerName?: (item: Item, layer: Layer) => string;
+	messages?: { palette?: string; moveRange?: string; mirror?: string; bodyEmpty?: string };
+	maxBytes?: number;
+}
+
+interface Piece {
+	item: Item;
+	layer: Layer;
+	z: number;
+	key: string;
+}
+
+interface Raster {
+	frame: string;
+	piece: Piece;
+	bounds: Frame;
+	image: Img | null;
+	writable: boolean;
+}
+
+type FrameSource = Omit<UnifiedRasterEdit, 'itemId' | 'pieces'> & { standing: boolean };
+type ReadCel = (address: CelAddress) => SourceCelCopy | undefined;
+
+const key = (...parts: (string | number | boolean)[]) => JSON.stringify(parts);
+const tools = ['pencil', 'eraser', 'picker', 'move', 'hand'];
+const maxLiveBytes = 512 * 1024 * 1024;
+const historyHeadroom = 128 * 1024 * 1024;
+const groupKey = ({ itemId, clip, facing, cell }: Omit<UnifiedRasterEdit, 'pieces'>) =>
+	key(itemId, clip, facing, cell);
+const validImage = (image: Img | undefined, { w, h }: Frame): image is Img =>
+	!!image && image.w === w && image.h === h && image.data.length === w * h * 4;
+const matches = (data: Uint8ClampedArray, image: Img | null) =>
+	data.every((byte, index) => byte === (image?.data[index] ?? 0));
+const budgetExceeded = () =>
+	new LocalizedError('The frame editor draft is too large.', 'frameEditor.unified.draftLimit');
+const colorAt = (data: Uint8ClampedArray, i: number) =>
+	(data[i] << 16) | (data[i + 1] << 8) | data[i + 2];
+
+/** Project a saved character into one fixed-structure editor session. */
+export function projectUnifiedEditor(
+	project: Project,
+	intent: UnifiedEditorIntent,
+	options: ProjectionOptions = {}
+) {
+	const { manifest, images } = withCarriedEditorArtwork(project, options.bodyFitting);
+	const { rig } = manifest;
+	const selectedItem = manifest.items.find(({ id }) => id === intent.itemId);
+	const body = manifest.items.find(({ id }) => id === rig.baseItem);
+	if (
+		!intent.projectId.startsWith('rig-') ||
+		!body ||
+		!selectedItem ||
+		selectedItem.variantOf ||
+		selectedItem.status === 'draft'
+	)
+		throw bodyEditorUnavailable();
+
+	const outfit = options.outfit ?? manifest.presets[0]?.items;
+	const initiallyVisible = (item: Item) =>
+		item === body ||
+		item === selectedItem ||
+		(item.slot !== selectedItem.slot && outfit?.[item.slot] === item.id);
+	const items = manifest.items.filter(
+		(item) =>
+			!item.variantOf &&
+			(item === body ||
+				item === selectedItem ||
+				(item.status === 'accepted' && item.baseHash === rig.baseHash))
+	);
+	const bounds = unionFrame([
+		rigFrame(rig),
+		...items.flatMap((item) => item.layers.map((layer) => layerFrame(rig, layer)))
+	]);
+	const slots = new Map(manifest.slots.map((slot) => [slot.id, slot]));
+	const compare = compareDraws(manifest);
+	const sourceProject: Project = { manifest, images };
+	const bodyLayer = body.layers.find(({ id }) => id === 'main');
+	const rastersByFrame = new Map<string, Raster[]>();
+	const frameSources = new Map<string, FrameSource>();
+	const pieces = new Map<string, Piece>();
+	const contexts: UnifiedContext[] = [];
+	const groups = new Map<
+		string,
+		{ target: Omit<UnifiedRasterEdit, 'pieces'>; rasters: Raster[] }
+	>();
+
+	function nativeSource(p: Project, item: Item, layer: Layer, source: FrameSource, geo: Frame) {
+		const hash = source.standing
+			? p.manifest.rig.rest?.[source.facing]?.image
+			: layer.cells?.[source.clip]?.[source.facing]?.[source.cell];
+		if (hash === null && item.id !== rig.baseItem) return null;
+		const image = hash ? p.images.get(hash) : undefined;
+		return validImage(image, geo) ? image : undefined;
+	}
+
+	function addFrame(source: FrameSource) {
+		const frame = key(source.standing, source.clip, source.facing, source.cell);
+		if (rastersByFrame.has(frame)) return frame;
+		const rasters: Raster[] = [];
+		for (const item of source.standing ? [body!] : items) {
+			const target = {
+				itemId: item.id,
+				clip: source.clip,
+				facing: source.facing,
+				cell: source.cell
+			};
+			const nativeLayers = source.standing
+				? item.layers.filter((layer) => layer === bodyLayer)
+				: item.layers;
+			const natives = nativeLayers.map((layer) => {
+				const geo = source.standing ? rigFrame(rig) : layerFrame(rig, layer);
+				return { layer, geo, image: nativeSource(sourceProject, item, layer, source, geo) };
+			});
+			const writable =
+				!source.standing &&
+				natives.every(({ image }) => image !== undefined) &&
+				(item === body
+					? !!bodyEditorFrame(sourceProject, target)
+					: canEditEquipmentFrame(sourceProject, target));
+			for (const { layer, geo, image } of natives) {
+				if (image === undefined) continue;
+				const z = resolveZ(slots.get(item.slot), layer, source.clip, source.facing, source.cell);
+				// The package's layer order is global. Each cel occupies only its resolved depth row.
+				const row = key(item.id, layer.id, z);
+				const piece = pieces.get(row) ?? { item, layer, z, key: row };
+				pieces.set(row, piece);
+				rasters.push({
+					frame,
+					piece,
+					bounds: geo,
+					image,
+					writable: writable && (item !== body || layer === bodyLayer)
+				});
+			}
+			if (writable)
+				groups.set(groupKey(target), {
+					target,
+					rasters: rasters.filter((r) => r.piece.item === item && r.writable)
+				});
+		}
+		rastersByFrame.set(frame, rasters);
+		frameSources.set(frame, source);
+		return frame;
+	}
+
+	const drawn = new Set(rig.directions.filter(({ mirrorOf }) => !mirrorOf).map(({ id }) => id));
+	for (const direction of rig.directions) {
+		const sourceFacing = direction.mirrorOf ?? direction.id;
+		if (!drawn.has(sourceFacing)) continue;
+		for (const clip of rig.animations) {
+			const row = bodyLayer?.cells?.[clip.id]?.[sourceFacing];
+			if (!row?.some(Boolean) || !clip.frames.length) continue;
+			addContext(
+				clip.id,
+				direction.id,
+				sourceFacing,
+				false,
+				clip.frames.map(({ cell, ms }) => ({
+					cell,
+					duration: Math.min(10000, Math.max(10, Math.round(ms))),
+					frameKey: addFrame({ clip: clip.id, facing: sourceFacing, cell, standing: false })
+				}))
+			);
+		}
+		const rest = rig.rest?.[sourceFacing]?.image;
+		if (rest && validImage(images.get(rest), rigFrame(rig)))
+			addContext(DEFAULT_MOVE, direction.id, sourceFacing, true, [
+				{
+					cell: 0,
+					duration: 100,
+					frameKey: addFrame({ clip: DEFAULT_MOVE, facing: sourceFacing, cell: 0, standing: true })
+				}
+			]);
+	}
+
+	function addContext(
+		clip: string,
+		facing: DirectionName,
+		sourceFacing: DirectionName,
+		standing: boolean,
+		occurrences: readonly UnifiedOccurrence[]
+	) {
+		const context = { key: key(standing, clip, facing), clip, facing, sourceFacing, standing };
+		const name = options.clipName?.(context) ?? `${clip} · ${facing}`;
+		contexts.push({ ...context, name: name.slice(0, 200), occurrences });
+	}
+
+	const initial = contexts.find(
+		(c) => c.clip === intent.clip && c.facing === intent.facing && c.standing === !!intent.standing
+	);
+	const initialOccurrence = initial?.occurrences[intent.occurrence];
+	if (
+		!initial ||
+		!initialOccurrence ||
+		(intent.source &&
+			(intent.source.facing !== initial.sourceFacing ||
+				intent.source.cell !== initialOccurrence.cell))
+	)
+		throw bodyEditorUnavailable();
+	const frameRasters = rastersByFrame.get(initialOccurrence.frameKey) ?? [];
+	const initialLayer =
+		intent.layerId ??
+		(selectedItem.layers.find(({ role }) => role === 'fg') ?? selectedItem.layers[0])?.id;
+	const initialRaster = frameRasters.find(
+		({ piece }) => piece.item === selectedItem && piece.layer.id === initialLayer
+	);
+	if (!initialRaster) throw bodyEditorUnavailable();
+
+	const restored = new Map<string, Img>();
+	for (const edit of options.restored ?? []) {
+		const group = groups.get(groupKey(edit));
+		if (!group || group.rasters.length !== edit.pieces.size) throw bodyEditorUnavailable();
+		for (const raster of group.rasters) {
+			const image = edit.pieces.get(raster.piece.layer.id);
+			if (!validImage(image, raster.bounds)) throw bodyEditorUnavailable();
+			restored.set(key(raster.frame, raster.piece.key), image);
+		}
+	}
+	const flat = [...rastersByFrame.values()].flat();
+	const restoredImage = (r: Raster) => restored.get(key(r.frame, r.piece.key)) ?? r.image;
+	const nativeBytes = (r: Raster) => r.bounds.w * r.bounds.h * 4;
+	const bytesPerProjection = bounds.w * bounds.h * 4;
+	const allocatedBytes = flat.filter((r) => restoredImage(r)).length * bytesPerProjection;
+	const potentialLiveBytes =
+		flat.filter((r) => r.writable || restoredImage(r)).length * bytesPerProjection;
+	const captureBytes = flat.reduce((sum, r) => sum + nativeBytes(r), 0);
+	// Include a detached capture, plus one additional projected buffer per writable cel for grouped Move previews.
+	const backingBuffers = new Set(
+		[...images.values(), ...restored.values()].map(({ data }) => data.buffer)
+	);
+	const sourceBytes = [...backingBuffers].reduce((sum, buffer) => sum + buffer.byteLength, 0);
+	const estimatedPeakBytes =
+		sourceBytes +
+		historyHeadroom +
+		potentialLiveBytes +
+		captureBytes +
+		flat.filter((r) => r.writable).length * bytesPerProjection;
+	const memory = {
+		sourceBytes,
+		allocatedBytes,
+		potentialLiveBytes,
+		captureBytes,
+		estimatedPeakBytes
+	};
+	if (
+		estimatedPeakBytes > Math.min(maxLiveBytes, options.maxBytes ?? maxLiveBytes) ||
+		pieces.size > 256 ||
+		rastersByFrame.size > 4096 ||
+		contexts.filter((c) => !c.standing && c.clip !== DEFAULT_MOVE).length > 256
+	)
+		throw budgetExceeded();
+
+	const colorsByItem = new Map<Item, Set<number>>();
+	const paletteImages = new Map<Item, Set<Img>>();
+	for (const {
+		piece: { item },
+		image
+	} of flat) {
+		if (!colorsByItem.has(item)) {
+			colorsByItem.set(
+				item,
+				new Set(
+					manifest.materials.filter((m) => m.owner === item.id).flatMap((m) => m.ramp.map(fromHex))
+				)
+			);
+			paletteImages.set(item, new Set());
+		}
+		if (!image || paletteImages.get(item)!.has(image)) continue;
+		paletteImages.get(item)!.add(image);
+		for (let i = 0; i < image.data.length; i += 4)
+			if (image.data[i + 3]) colorsByItem.get(item)!.add(colorAt(image.data, i));
+	}
+
+	const rect = (r: Raster) => ({
+		x: bounds.x - r.bounds.x,
+		y: bounds.y - r.bounds.y,
+		width: r.bounds.w,
+		height: r.bounds.h
+	});
+	const validCel = (r: Raster, cel: SourceCelCopy) => {
+		const expected = rect(r);
+		if (
+			cel.x !== expected.x ||
+			cel.y !== expected.y ||
+			cel.width !== expected.width ||
+			cel.height !== expected.height ||
+			cel.data.length !== nativeBytes(r)
+		)
+			throw bodyEditorUnavailable();
+	};
+	const rasterByHostKey = new Map(flat.map((r) => [key(r.frame, r.piece.key), r]));
+	let boundPolicy: EditPolicy | undefined;
+	const session: HostSessionInput = {
+		title: manifest.name,
+		width: bounds.w,
+		height: bounds.h,
+		layers: [...pieces.values()].sort(compare).map(({ key, item, layer }) => ({
+			key,
+			visible: initiallyVisible(item),
+			name:
+				options.layerName?.(item, layer) ??
+				(item.layers.length === 1 ? item.name : `${item.name} · ${layer.id}`)
+		})),
+		frames: [...rastersByFrame.keys()].map((key) => ({ key })),
+		cels: flat.map((r) => ({
+			frame: r.frame,
+			layer: r.piece.key,
+			...rect(r),
+			data: restoredImage(r)?.data
+		})),
+		palette: [...new Set([...colorsByItem.values()].flatMap((colors) => [...colors]))]
+			.sort((a, b) => a - b)
+			.map(toHex),
+		drafts: options.drafts,
+		target: { frame: initialRaster.frame, layer: initialRaster.piece.key },
+		policy: {
+			preset: 'fixed-structure',
+			capabilities: { palette: false, paste: false },
+			tools,
+			writable: (address) => boundPolicy?.writable?.(address) ?? false,
+			moveGroup: (address) => boundPolicy?.moveGroup?.(address) ?? [],
+			preflight: (proposal) => boundPolicy?.preflight?.(proposal)
+		}
+	};
+
+	function bind(mapping: HostSessionMapping, getMoveRange?: () => UnifiedMoveRange | undefined) {
+		const addressOf = (r: Raster): CelAddress => ({
+			frameId: mapping.frames[r.frame],
+			layerId: mapping.layers[r.piece.key]
+		});
+		const rasterByAddress = new Map(
+			flat.map((r) => {
+				const { frameId, layerId } = addressOf(r);
+				return [key(frameId, layerId), r];
+			})
+		);
+		const lookup = ({ frameId, layerId }: CelAddress) => rasterByAddress.get(key(frameId, layerId));
+		const frameKeyById = new Map(Object.entries(mapping.frames).map(([key, id]) => [id, key]));
+		const pieceById = new Map(
+			[...pieces.values()].map((piece) => [mapping.layers[piece.key], piece])
+		);
+		const contextByKey = new Map(contexts.map((c) => [c.key, c]));
+
+		function locate(address: CelAddress) {
+			const frameKey = frameKeyById.get(address.frameId);
+			if (frameKey === undefined) return;
+			const source = frameSources.get(frameKey);
+			if (!source) return;
+			const raster = lookup(address);
+			const piece = pieceById.get(address.layerId);
+			return {
+				...source,
+				frameKey,
+				itemId: piece?.item.id,
+				layerId: piece?.layer.id,
+				hasCel: raster !== undefined,
+				writable: raster?.writable ?? false
+			};
+		}
+
+		function target(
+			context: UnifiedContext,
+			occurrence: number,
+			itemId = intent.itemId,
+			layerId?: string
+		) {
+			const frame = context.occurrences[occurrence]?.frameKey;
+			const rows = frame ? (rastersByFrame.get(frame) ?? []) : [];
+			const found =
+				rows.find((r) => r.piece.item.id === itemId && r.piece.layer.id === layerId) ??
+				rows.find((r) => r.piece.item.id === itemId && r.piece.layer.role === 'fg') ??
+				rows.find((r) => r.piece.item.id === itemId) ??
+				rows.find((r) => r.piece.item === body && r.piece.layer === bodyLayer);
+			return found ? addressOf(found) : undefined;
+		}
+
+		function movePlan(address: CelAddress, range = getMoveRange?.()) {
+			const raster = lookup(address);
+			if (!raster?.writable) return;
+			const groupFor = (frame: string) =>
+				rastersByFrame.get(frame)?.filter((r) => r.piece.item === raster.piece.item && r.writable);
+			if (!range) return groupFor(raster.frame)?.map(addressOf);
+			const context = contextByKey.get(range.contextKey);
+			const { start, end, occurrence } = range;
+			if (
+				!context ||
+				context.facing !== context.sourceFacing ||
+				![start, end, occurrence].every(Number.isInteger) ||
+				start < 0 ||
+				end >= context.occurrences.length ||
+				occurrence < start ||
+				occurrence > end ||
+				context.occurrences[occurrence]?.frameKey !== raster.frame
+			)
+				return;
+			const frames = new Set(context.occurrences.slice(start, end + 1).map((o) => o.frameKey));
+			const batch = [...frames].map(groupFor);
+			if (batch.some((parts) => !parts?.length)) return;
+			return batch.flatMap((parts) => parts!.map(addressOf));
+		}
+
+		let moveTargets: Set<string> | undefined;
+		boundPolicy = {
+			writable: (address) => lookup(address)?.writable === true,
+			// The pinned API always includes the active cel. Validate the resolved batch again
+			// at commit so an invalid scope cannot degrade into a single-cel write.
+			moveGroup(address) {
+				const batch = movePlan(address);
+				moveTargets = batch && new Set(batch.map(({ frameId, layerId }) => key(frameId, layerId)));
+				return batch ?? [];
+			},
+			preflight(proposal) {
+				const nativeMove = proposal.origin === 'user' && proposal.label === 'Move';
+				for (const change of proposal.changes) {
+					if (change.kind !== 'pixels') continue;
+					if (nativeMove && !moveTargets?.has(key(change.frameId, change.layerId)))
+						return options.messages?.moveRange ?? false;
+					const item = lookup(change)?.piece.item;
+					const data = proposal.readProposed(change)?.data;
+					if (!item || !data) continue;
+					if (item === body && !data.some((byte, index) => index % 4 === 3 && byte !== 0))
+						return options.messages?.bodyEmpty ?? false;
+					const colors = colorsByItem.get(item);
+					for (let i = 0; i < data.length; i += 4)
+						if (data[i + 3] && !colors?.has(colorAt(data, i)))
+							return options.messages?.palette ?? false;
+				}
+			}
+		};
+
+		const clips: Clip[] = contexts
+			.filter((c) => !c.standing && c.clip !== DEFAULT_MOVE)
+			.map((c) => ({
+				key: c.key,
+				name: c.name,
+				occurrences: c.occurrences.map(({ frameKey, duration }) => ({
+					frameId: mapping.frames[frameKey],
+					duration
+				}))
+			}));
+
+		function display(
+			context: UnifiedContext,
+			readCel: ReadCel,
+			layerView?: (layerId: string) => Pick<HostLayerInfo, 'opacity' | 'visible'> | undefined
+		): DisplaySource | null {
+			if (context.facing === context.sourceFacing) return null;
+			return {
+				readOnlyMessage: options.messages?.mirror,
+				render(frameId) {
+					const frameKey = frameKeyById.get(frameId);
+					const source = frameKey === undefined ? undefined : frameSources.get(frameKey);
+					const output = makeImg(bounds.w, bounds.h);
+					if (
+						source &&
+						frameKey !== undefined &&
+						source.facing === context.sourceFacing &&
+						source.clip === context.clip &&
+						source.standing === context.standing
+					) {
+						const rows = rastersByFrame.get(frameKey) ?? [];
+						if (source.standing) {
+							const reference = rows.find(
+								({ piece }) => piece.item === body && piece.layer === bodyLayer
+							);
+							if (reference?.image)
+								over(
+									output,
+									flipH(reference.image),
+									bounds.x - reference.bounds.x,
+									bounds.y - reference.bounds.y
+								);
+						} else {
+							const equipped: Preset['items'] = {};
+							const layerImages: NonNullable<Project['layerImages']> = new Map();
+							const visibility = new Map<Layer, number>();
+							const viewItems = items.map((item) => {
+								const layers = item.layers.map((layer) => {
+									const raster = rows.find((r) => r.piece.item === item && r.piece.layer === layer);
+									const view = raster && layerView?.(mapping.layers[raster.piece.key]);
+									if (!(view?.visible ?? initiallyVisible(item))) return layer;
+									const current = raster?.writable ? readCel(addressOf(raster)) : undefined;
+									if (!current || !raster || matches(current.data, raster.image)) {
+										visibility.set(layer, view?.opacity ?? 1);
+										return layer;
+									}
+									const hash: Sha256 = 'sha256:editor-mirror-draft';
+									const clipRows = layer.cells?.[source.clip];
+									const row = [...(clipRows?.[context.facing] ?? [])];
+									row[source.cell] = hash;
+									const draftLayer = {
+										...layer,
+										cells: { ...layer.cells, [source.clip]: { ...clipRows, [context.facing]: row } }
+									};
+									layerImages.set(
+										draftLayer,
+										new Map([
+											[
+												hash,
+												flipH({
+													w: current.width,
+													h: current.height,
+													data: current.data
+												})
+											]
+										])
+									);
+									visibility.set(draftLayer, view?.opacity ?? 1);
+									return draftLayer;
+								});
+								if (
+									layers.some((layer) => visibility.has(layer)) &&
+									(!equipped[item.slot] || item === selectedItem)
+								)
+									equipped[item.slot] = item.id;
+								return { ...item, layers };
+							});
+							const view = { manifest: { ...manifest, items: viewItems }, images, layerImages };
+							for (const draw of dollPixels(
+								view,
+								equipped,
+								source.clip,
+								context.facing,
+								source.cell
+							)) {
+								const opacity = visibility.get(draw.layer);
+								if (!opacity) continue;
+								const { image, frame } = draw;
+								const rgba = opacity === 1 ? image : { ...image, data: image.data.slice() };
+								if (opacity !== 1)
+									for (let i = 3; i < rgba.data.length; i += 4)
+										rgba.data[i] = Math.round(rgba.data[i] * opacity);
+								over(output, rgba, bounds.x - frame.x, bounds.y - frame.y);
+							}
+						}
+					}
+					return { width: output.w, height: output.h, data: output.data };
+				}
+			};
+		}
+
+		/** Compare against this session's last acknowledged publication when saving again. */
+		function edits(cels: Iterable<SourceCelCopy>, accepted = project): UnifiedRasterEdit[] {
+			const candidates = new Map<Raster, SourceCelCopy>();
+			const changedGroups = new Set<string>();
+			const baselines = new Map<Raster, Img | null>();
+			const baseline = (r: Raster, source: FrameSource) => {
+				if (accepted === project) return r.image;
+				if (baselines.has(r)) return baselines.get(r)!;
+				const item = accepted.manifest.items.find(({ id }) => id === r.piece.item.id);
+				const layer = item?.layers.find(({ id }) => id === r.piece.layer.id);
+				if (!item || !layer) throw bodyEditorUnavailable();
+				const geometry = layerFrame(accepted.manifest.rig, layer);
+				if (
+					geometry.x !== r.bounds.x ||
+					geometry.y !== r.bounds.y ||
+					geometry.w !== r.bounds.w ||
+					geometry.h !== r.bounds.h
+				)
+					throw bodyEditorUnavailable();
+				const image = nativeSource(accepted, item, layer, source, r.bounds);
+				if (image === undefined) throw bodyEditorUnavailable();
+				baselines.set(r, image);
+				return image;
+			};
+			for (const cel of cels) {
+				if (!cel.frameKey || !cel.layerKey) continue;
+				const r = rasterByHostKey.get(key(cel.frameKey, cel.layerKey));
+				if (!r?.writable) continue;
+				validCel(r, cel);
+				candidates.set(r, cel);
+				const source = frameSources.get(r.frame)!;
+				if (!matches(cel.data, baseline(r, source)))
+					changedGroups.add(groupKey({ ...source, itemId: r.piece.item.id }));
+			}
+			return [...changedGroups].map((id) => {
+				const group = groups.get(id)!;
+				return {
+					...group.target,
+					pieces: new Map(
+						group.rasters.map((r) => {
+							const cel = candidates.get(r);
+							if (!cel) throw bodyEditorUnavailable();
+							return [r.piece.layer.id, { w: cel.width, h: cel.height, data: cel.data }];
+						})
+					)
+				};
+			});
+		}
+
+		/** Expand a sparse set from commit events to the complete native save groups. */
+		function readEdits(addresses: Iterable<CelAddress>, readCel: ReadCel, accepted = project) {
+			const changed = new Set<Raster>();
+			for (const address of addresses) {
+				const r = lookup(address);
+				if (!r?.writable) continue;
+				const source = frameSources.get(r.frame)!;
+				for (const part of groups.get(groupKey({ ...source, itemId: r.piece.item.id }))!.rasters)
+					changed.add(part);
+			}
+			return edits(
+				[...changed].map((r) => {
+					const cel = readCel(addressOf(r));
+					if (!cel) throw bodyEditorUnavailable();
+					return cel;
+				}),
+				accepted
+			);
+		}
+
+		const palette = (address: CelAddress) => {
+			const r = lookup(address);
+			return r ? [...(colorsByItem.get(r.piece.item) ?? [])].sort((a, b) => a - b).map(toHex) : [];
+		};
+		return { clips, target, locate, display, edits, readEdits, movePlan, palette };
+	}
+
+	return { projectId: intent.projectId, bounds, session, contexts, initial, memory, bind };
+}

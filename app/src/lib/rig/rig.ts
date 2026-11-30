@@ -77,6 +77,16 @@ export interface RiderSeatPoint {
 export type MountSeatOffset = Pick<RiderSeatPoint, 'x' | 'y'>;
 export type MountSeatOffsets = Partial<Record<DirectionName, MountSeatOffset>>;
 
+/** A local correction bound to one saved source cell and its original measured points. */
+export interface AnimationJointObservation {
+	readonly version: 1;
+	readonly id: string;
+	readonly parentId: string | null;
+	readonly image: Sha256;
+	readonly binding: string;
+	readonly edits: readonly Readonly<Pick<Keypoint, 'label' | 'x' | 'y'>>[];
+}
+
 export interface RigAnimation {
 	/** Internal key of every frame, job and draft of the move; never changes. Exports use `exportId` when set. */
 	id: string;
@@ -107,6 +117,7 @@ export interface RigAnimation {
 		action_description?: string;
 	};
 	sources?: Partial<Record<DirectionName, ClipSource>>; // v1.3: generated directions only (mirrors derive)
+	jointObservations?: Partial<Record<DirectionName, Record<number, AnimationJointObservation>>>;
 }
 /** points[anim][dir][cell] = [x, y] pixel index (column, row). Mirrored directions included. */
 export type AnchorTrack = Record<string, Partial<Record<DirectionName, [number, number][]>>>;

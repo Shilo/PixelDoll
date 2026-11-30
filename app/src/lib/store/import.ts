@@ -32,6 +32,7 @@ import {
 } from './artwork.ts';
 import { validateBodyFitting } from './body-fitting-archive.ts';
 import { rebindStandingRevisions, validateStandingRevisions } from './standing-archive.ts';
+import { validAnimationJointObservations } from './animation-joint-archive.ts';
 import * as db from './db.ts';
 import type { WhisperKey, WhisperVars } from 'svelte-whisper';
 import { LocalizedError, errorMessage, errorText, message, type Message } from '../message.ts';
@@ -231,16 +232,15 @@ export async function projectEntries(
 	const standing = Object.keys(standingRevisions ?? {}).length
 		? { standingRevisions: readStandingRevisions(standingRevisions, p) }
 		: undefined;
-	const editorState =
+	const fitting =
 		bodyFitting === undefined
-			? standing
-			: {
-					...standing,
-					bodyFitting: await readBodyFitting(bodyFitting, {
-						manifest: p.manifest,
-						images: new Map([...(historyArtwork ?? []), ...p.images])
-					})
-				};
+			? undefined
+			: await readBodyFitting(bodyFitting, {
+					manifest: p.manifest,
+					images: new Map([...(historyArtwork ?? []), ...p.images])
+				});
+	const editorState = fitting ? { ...standing, bodyFitting: fitting } : standing;
+	readAnimationJointObservations(p.manifest, fitting);
 	const entries: ZipEntry[] = [
 		{
 			name: 'project.json',
@@ -389,6 +389,20 @@ function readStandingRevisions(value: unknown, { manifest: { rig }, images }: Pr
 	return heads;
 }
 
+function readAnimationJointObservations(
+	manifest: Manifest,
+	fitting: ImportedCharacter['extra']['bodyFitting']
+) {
+	try {
+		if (validAnimationJointObservations(manifest, fitting)) return;
+	} catch (cause) {
+		const error = invalidEditorState();
+		error.cause = cause;
+		throw error;
+	}
+	throw invalidEditorState();
+}
+
 async function readBodyFitting(value: unknown, project: Project) {
 	try {
 		const fitting = await validateBodyFitting(value, project);
@@ -518,6 +532,7 @@ async function editable(files: Map<string, Uint8Array>): Promise<ImportedCharact
 				images
 			});
 	}
+	readAnimationJointObservations(m, extra.bodyFitting);
 	const warnings: string[] = [];
 	const warningKeys: Message[] = [];
 	if (dropped) {

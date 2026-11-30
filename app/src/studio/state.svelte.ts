@@ -3477,6 +3477,19 @@ async function recordBodyEditorStep(
 		});
 }
 
+export async function finishUnifiedFrameSave(
+	projectId: string,
+	{ before, after, blobs }: BodySaveChange
+) {
+	const request = openRequest;
+	const step = await prepareArtworkStep(
+		{ projectId, label: message('frameEditor.unified.title'), before, after, action: 'calibrate' },
+		blobs
+	);
+	recordArtworkStep(projectId, step);
+	await refreshSaved(projectId, request);
+}
+
 export async function saveEditorBody(
 	projectId: string,
 	prepare: () => ReturnType<typeof prepareBodySave>,

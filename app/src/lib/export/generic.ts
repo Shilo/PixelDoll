@@ -445,6 +445,7 @@ export function exportManifest(
 		for (const s in pr.items) if (pr.items[s] && !ids.has(pr.items[s]!)) pr.items[s] = null;
 	// B10: the views each move has (the base has frames there); the other rows of its sheets are empty
 	for (const [index, a] of m.rig.animations.entries()) {
+		delete a.jointObservations;
 		const directions = moveDirs(src, a.id);
 		Object.assign(a, { directions });
 		const sourceClip = src.rig.animations[index];

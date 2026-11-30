@@ -1,0 +1,184 @@
+import type { HostSessionMapping, SourceCelCopy } from '@pixeldoll/editor';
+import { expect, test } from 'vitest';
+import {
+	projectUnifiedEditor,
+	type UnifiedEditorIntent,
+	type UnifiedMoveRange
+} from '../../src/lib/frames/unified-projection.ts';
+import { makeImg } from '../../src/lib/image/png.ts';
+import { cellHash, DEFAULT_MOVE } from '../../src/lib/rig/rig.ts';
+import { equipmentFixture } from './equipment-fixture.ts';
+
+test('projects native source cells, occurrence ranges, live mirrors and accepted save baselines', async () => {
+	const project = await equipmentFixture();
+	const { manifest, images } = project;
+	const { rig } = manifest;
+	const [body, hat] = manifest.items;
+	const bodyHash = body.layers[0].cells!.rest.south![0]!;
+	const pad = makeImg(68, 64);
+	const line = (x: number) => (18 * pad.w + x) * 4;
+	pad.data.set([120, 120, 120, 255], line(20));
+	const hatHash = await cellHash(pad);
+	images.set(hatHash, pad);
+	hat.layers = [
+		{
+			...hat.layers[0],
+			cell: { w: pad.w, h: pad.h },
+			pivot: { x: 34, y: 56 },
+			cells: { walk: { east: [hatHash, hatHash] } }
+		},
+		{ id: 'bg', role: 'bg', z: 5, cells: { walk: { east: [null, null] } } }
+	];
+	hat.coverage = ['walk/east/0', 'walk/east/1'];
+	manifest.items.push({ ...structuredClone(hat), id: 'other-hat', name: 'Other hat' });
+	manifest.slots[1].zOverrides = [{ layer: 'fg', anim: 'walk', cell: 1, z: 8 }];
+	body.layers[0].cells = { walk: { east: [bodyHash, bodyHash] } };
+	rig.directions = [{ id: 'east' }, { id: 'west', mirrorOf: 'east' }];
+	rig.animations = [
+		{
+			id: 'walk',
+			cells: 2,
+			frames: [
+				{ cell: 0, ms: 70 },
+				{ cell: 1, ms: 120 },
+				{ cell: 0, ms: 160 }
+			],
+			loop: true
+		}
+	];
+	rig.rest = { east: { image: bodyHash, keypoints: [] } };
+	const intent: UnifiedEditorIntent = {
+		projectId: 'rig-projection',
+		itemId: 'hat',
+		clip: 'walk',
+		facing: 'west',
+		occurrence: 2,
+		tool: 'move'
+	};
+
+	const projection = projectUnifiedEditor(project, intent);
+	expect(projection.initial.facing).toBe('west');
+	expect(() =>
+		projectUnifiedEditor(project, {
+			...intent,
+			source: { facing: 'east', cell: 1 }
+		})
+	).toThrow();
+	expect(projection.bounds).toEqual({ w: 68, h: 64, x: 34, y: 56 });
+	expect(projection.session.frames).toHaveLength(3);
+	expect(projection.session.layers.find(({ name }) => name === 'Other hat · main')?.visible).toBe(
+		false
+	);
+	expect(() =>
+		projectUnifiedEditor(project, intent, { maxBytes: projection.memory.estimatedPeakBytes - 1 })
+	).toThrow();
+	const mapping: HostSessionMapping = {
+		sessionId: 'test',
+		frames: Object.fromEntries(projection.session.frames.map(({ key }, i) => [key, `f${i}`])),
+		layers: Object.fromEntries(projection.session.layers.map(({ key }, i) => [key, `l${i}`]))
+	};
+	const east = projection.contexts.find((c) => !c.standing && c.facing === 'east')!;
+	const west = projection.initial;
+	const standing = projection.contexts.find((c) => c.standing && c.facing === 'east')!;
+	expect(standing.clip).toBe(DEFAULT_MOVE);
+	let range: UnifiedMoveRange | undefined;
+	const bound = projection.bind(mapping, () => range);
+	const main = bound.target(east, 0)!;
+	const second = bound.target(east, 1)!;
+	const standingBody = bound.target(standing, 0, 'base')!;
+	expect(bound.target(west, intent.occurrence)).toEqual(main);
+	expect(bound.clips.find(({ key }) => key === east.key)?.occurrences).toEqual([
+		{ frameId: main.frameId, duration: 70 },
+		{ frameId: second.frameId, duration: 120 },
+		{ frameId: main.frameId, duration: 160 }
+	]);
+	expect(bound.clips.some(({ key }) => key === standing.key)).toBe(false);
+	expect(projection.session.policy?.writable?.(standingBody)).toBe(false);
+	const depth = (layerId: string) =>
+		projection.session.layers.findIndex(({ key }) => mapping.layers[key] === layerId);
+	const bodyRow = bound.target(east, 0, 'base')!;
+	expect(depth(second.layerId)).toBeLessThan(depth(bodyRow.layerId));
+	expect(depth(main.layerId)).toBeGreaterThan(depth(bodyRow.layerId));
+	expect(bound.locate({ ...main, frameId: second.frameId })).toMatchObject({
+		itemId: 'hat',
+		layerId: 'main',
+		hasCel: false
+	});
+	expect(bound.locate(second)).toMatchObject({
+		itemId: 'hat',
+		layerId: 'main',
+		cell: 1,
+		facing: 'east'
+	});
+
+	range = { contextKey: east.key, occurrence: 2, start: 0, end: 1 };
+	expect(bound.movePlan(main)).toBeUndefined();
+	range.end = 2;
+	const batch = projection.session.policy?.moveGroup?.(main);
+	expect(batch).toHaveLength(4);
+	expect(new Set(batch?.map((a) => a.frameId)).size).toBe(2);
+	const proposal = {
+		label: 'Move',
+		origin: 'user' as const,
+		changes: [{ ...second, kind: 'pixels' as const, rect: { x: 0, y: 0, w: pad.w, h: pad.h } }],
+		readProposed: () => ({ x: 0, y: 0, width: pad.w, height: pad.h, data: pad.data })
+	};
+	expect(projection.session.policy?.preflight?.(proposal)).toBeUndefined();
+	range.end = 1;
+	projection.session.policy?.moveGroup?.(main);
+	expect(projection.session.policy?.preflight?.(proposal)).toBe(false);
+
+	const copies = projection.session.cels!.map((cel): SourceCelCopy => {
+		const address = { frameId: mapping.frames[cel.frame], layerId: mapping.layers[cel.layer] };
+		return {
+			address,
+			frameKey: cel.frame,
+			layerKey: cel.layer,
+			width: cel.width,
+			height: cel.height,
+			x: cel.x ?? 0,
+			y: cel.y ?? 0,
+			data: cel.data
+				? new Uint8ClampedArray(cel.data)
+				: new Uint8ClampedArray(cel.width * cel.height * 4),
+			status: cel.data ? 'content' : 'unallocated',
+			writable: projection.session.policy?.writable?.(address) === true
+		};
+	});
+	const read = ({ frameId, layerId }: SourceCelCopy['address']) =>
+		copies.find((cel) => cel.address.frameId === frameId && cel.address.layerId === layerId);
+	const flipped = bound.display(west, read)!;
+	expect(flipped.render(main.frameId).data[line(47) + 3]).toBe(255);
+	const current = read(main)!;
+	current.data.fill(0, line(20), line(20) + 4);
+	current.data.set([120, 120, 120, 255], line(21));
+	expect(flipped.render(main.frameId).data[line(46) + 3]).toBe(255);
+	expect(flipped.render(main.frameId).data[line(47) + 3]).toBe(0);
+	const edits = bound.readEdits([main], read);
+	expect(edits).toHaveLength(1);
+	expect(edits[0]).toMatchObject({ itemId: 'hat', clip: 'walk', facing: 'east', cell: 0 });
+	expect(edits[0].pieces.get('bg')?.data.some(Boolean)).toBe(false);
+	expect(bound.edits(copies)).toEqual(edits);
+	expect(read(second)?.data[line(20) + 3]).toBe(255);
+	expect(pad.data[line(20) + 3]).toBe(255);
+
+	const restored = projectUnifiedEditor(project, intent, { restored: edits });
+	expect(
+		restored.session.cels?.find(
+			({ frame, layer }) =>
+				frame === restored.session.target?.frame && layer === restored.session.target.layer
+		)?.data?.[line(21) + 3]
+	).toBe(255);
+
+	const editedHat = edits[0].pieces.get('main')!;
+	const editedHash = await cellHash(editedHat);
+	const accepted = { manifest: structuredClone(manifest), images: new Map(images) };
+	accepted.images.set(editedHash, { ...editedHat, data: editedHat.data.slice() });
+	accepted.manifest.items.find(({ id }) => id === 'hat')!.layers[0].cells!.walk.east![0] =
+		editedHash;
+	expect(bound.edits(copies, accepted)).toEqual([]);
+	current.data.set(pad.data);
+	const undo = bound.readEdits([main], read, accepted);
+	expect(undo).toHaveLength(1);
+	expect(undo[0].pieces.get('main')?.data).toEqual(pad.data);
+});

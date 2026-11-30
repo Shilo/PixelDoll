@@ -385,3 +385,43 @@ export function carryBodyFitting(
 		...(previous?.appends && { appends: previous.appends })
 	};
 }
+
+/** Carry only evidence that still agrees with the edited equipment. The caller must replay
+ * the body history against the new gear before storing this proposal.
+ */
+export function rebindCarriedArtwork(
+	before: Manifest,
+	after: Manifest,
+	fitting: BodyFitting,
+	edited: ReadonlySet<string>
+): BodyFitting {
+	if (!fitting.carried.some(({ itemId }) => edited.has(itemId))) return fitting;
+	const oldItems = new Map(before.items.map((item) => [item.id, item]));
+	const newItems = new Map(after.items.map((item) => [item.id, item]));
+	return {
+		...fitting,
+		carried: fitting.carried.map((entry) => {
+			if (!edited.has(entry.itemId)) return entry;
+			const previous = oldItems.get(entry.itemId);
+			const next = newItems.get(entry.itemId);
+			if (!previous || !next || boundCarriedFit(before, fitting, previous) !== entry)
+				throw new Error('The edited equipment no longer matches its recorded fitting.');
+			const scopes = new Map(entry.pending.map((scope) => [scope.key, scope]));
+			const coverage = new Set(next.coverage);
+			const reviews = entry.reviews?.filter((review) => {
+				const scope = scopes.get(review.key);
+				return (
+					scope &&
+					matchesScope(review, next, scope) &&
+					fittingEvidence(after, next, scope, coverage)?.binding === review.binding
+				);
+			});
+			const { reviews: _reviews, ...prior } = entry;
+			return {
+				...prior,
+				artwork: gearBinding(after, next),
+				...(reviews?.length && { reviews })
+			};
+		})
+	};
+}

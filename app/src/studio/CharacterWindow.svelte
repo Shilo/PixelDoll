@@ -46,7 +46,14 @@
 		type StandingEditorIntent
 	} from '../lib/frames/standing-editor.ts';
 	import * as db from '../lib/store/db.ts';
-	import { Calculator, Compass, Frame, PersonStanding } from './icons.ts';
+	import { Calculator, Compass, Frame, Pencil, PersonStanding } from './icons.ts';
+	import {
+		firstUnifiedBodyFrame,
+		launchUnifiedEditor,
+		unifiedFrameLaunchIntent
+	} from './unifiedEditorLaunch.svelte.ts';
+	import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
+	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import type { Img } from '../lib/image/png.ts';
 	import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
 	import { restoreTrigger } from './experience/focus.ts';
@@ -229,6 +236,41 @@
 			}));
 	});
 
+	function bodyEditIntent(clip: string, facing: string, occurrence: number) {
+		if (!base) return;
+		return unifiedFrameLaunchIntent(project, {
+			projectId: id,
+			itemId: base.id,
+			clip,
+			facing,
+			occurrence,
+			tool: 'pencil'
+		});
+	}
+	const frameIntent = $derived.by((): UnifiedEditorIntent | undefined => {
+		if (!editable || !project || !localDeveloperToolsEnabled()) return;
+		const preferred = id === doc.id ? ui.dir : undefined;
+		const selection =
+			(preferred ? bodyEditIntent(animId, preferred, 0) : undefined) ??
+			directions.map(({ id }) => bodyEditIntent(animId, id, 0)).find(Boolean);
+		if (selection || animId !== DEFAULT_MOVE) return selection;
+		const first = firstUnifiedBodyFrame(project, project.manifest.rig.directions, preferred);
+		if (first) return { ...first, projectId: id, tool: 'pencil' };
+	});
+	const standingEditIntent = $derived.by((): UnifiedEditorIntent | undefined => {
+		if (!standingChoice || !base) return;
+		return {
+			projectId: id,
+			itemId: base.id,
+			clip: DEFAULT_MOVE,
+			facing: standingChoice.intent.facing,
+			occurrence: 0,
+			source: { facing: standingChoice.source, cell: 0 },
+			standing: true,
+			tool: 'joints'
+		};
+	});
+
 	// ---------- cost: the character's own calls, then with the items made for it ----------
 	const items = $derived(m ? ownItems(m) : []);
 	const withItems = $derived(m ? displayCost(recordedCost(ownProvenance(m))) : '');
@@ -364,6 +406,23 @@
 										}}
 									/>
 								</div>
+								{#if frameIntent}
+									<ToolRow
+										icon={Pencil}
+										label={t('frameEditor.unified.openBody')}
+										detail={`${displayMove(frameIntent.clip, moveRefs)} · ${t(
+											'fixFrames.frameLabel',
+											{
+												dir: displayDirection(frameIntent.facing),
+												n: formatNumber(frameIntent.occurrence + 1)
+											}
+										)}`}
+										aside=""
+										opens
+										trail="characterWindow.unifiedBody"
+										onclick={() => frameIntent && launchUnifiedEditor(frameIntent)}
+									/>
+								{/if}
 								{#if standingChoice}
 									{#if standingTargets.length > 1}
 										<select
@@ -399,6 +458,19 @@
 										trail="characterWindow.standingJoints"
 										onclick={() => (standingIntent = standingChoice?.intent)}
 									/>
+									{#if standingEditIntent}
+										<ToolRow
+											icon={PersonStanding}
+											label={t('frameEditor.unified.editStandingJoints')}
+											detail={t('frameEditor.standing.context', {
+												dir: displayDirection(standingChoice.source)
+											})}
+											aside=""
+											opens
+											trail="characterWindow.unifiedStanding"
+											onclick={() => standingEditIntent && launchUnifiedEditor(standingEditIntent)}
+										/>
+									{/if}
 								{/if}
 							</div>{:else}<p class="muted small">{t('characterWindow.frameLocked')}</p>{/if}
 					</div>
@@ -482,6 +554,13 @@
 					if (viewer) viewer = { ...viewer, anim: key };
 				}
 			}}
+			edit={localDeveloperToolsEnabled() && editable
+				? {
+						label: t('frameEditor.unified.openBody'),
+						intent: (facing, occurrence) =>
+							viewer ? bodyEditIntent(viewer.anim, facing, occurrence) : undefined
+					}
+				: undefined}
 			onclose={() => (viewer = null)}
 		/>
 	{/if}

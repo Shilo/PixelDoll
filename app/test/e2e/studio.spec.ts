@@ -14936,3 +14936,283 @@ test('native editor prototype shares range Move, pixels and joints across clips'
 	await canvas.press('.');
 	await expect(page.locator('#status')).toContainText('Standing reference');
 });
+
+test('unified Studio editor publishes range Move, body pixels and a measured joint together', async ({
+	page,
+	context
+}, info) => {
+	const apiCalls: string[] = [];
+	await context.route('https://*.pixellab.ai/**', (route) => {
+		apiCalls.push(route.request().url());
+		return route.abort();
+	});
+	await page.addInitScript(() => {
+		localStorage.setItem('pixeldoll.agentKey', 'off');
+		localStorage.setItem('pixeldoll.developerMode', '1');
+	});
+	await editableCopy(
+		page,
+		info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
+	);
+	const fixture = await page.evaluate(async () => {
+		const state = (await import(
+			'/src/studio/state.svelte.ts' as string
+		)) as typeof import('../../src/studio/state.svelte.ts');
+		const db = (await import(
+			'/src/lib/store/db.ts' as string
+		)) as typeof import('../../src/lib/store/db.ts');
+		const { LABELS } = (await import(
+			'/src/lib/rig/poses.ts' as string
+		)) as typeof import('../../src/lib/rig/poses.ts');
+		const id = state.doc.id;
+		const record = await db.update<import('../../src/lib/store/project.ts').StoredProject>(
+			'projects',
+			id,
+			(saved) => {
+				if (!saved) throw new Error('Expected a saved fixture.');
+				const { rig } = saved.manifest;
+				const walk = rig.animations.find((clip) => clip.id === 'walk')!;
+				const layer = saved.manifest.items.find(({ id }) => id === rig.baseItem)!.layers[0];
+				const east = layer.cells!.walk!.east!;
+				const first = east[0]!;
+				const points = LABELS.map((label) => ({
+					label,
+					x: label === 'RIGHT ARM' ? 0.6 : 0.5,
+					y: 0.5
+				}));
+				(walk.sources ??= {}).east = {
+					route: 'import',
+					reference: first,
+					measured: east.map(() => points),
+					keypoints: east.map(() => points),
+					provenance: []
+				};
+				walk.frames.push({ cell: walk.frames[0].cell, ms: 179 });
+				(rig.rest ??= {}).east = { image: first, keypoints: points };
+				return saved;
+			}
+		);
+		state.showFrame('walk', 'east', 0);
+		return {
+			id,
+			items: record.manifest.items,
+			walk: record.manifest.rig.animations.find(({ id }) => id === 'walk')!
+		};
+	});
+	const details = await openItemDetails(page, 'Steel longsword');
+	await openItemSection(details, 'Quality');
+	const opener = details.getByRole('button', { name: /^Adjust alignment/ });
+	await opener.press('Enter');
+	const dialog = page.getByRole('dialog', { name: /Frame Editor/ });
+	const editor = dialog.locator('pixel-editor');
+	const canvas = editor.getByRole('application');
+	await expect(dialog.getByRole('combobox', { name: 'Facing' })).toContainText('East');
+	await expect(editor.getByRole('listbox', { name: 'Frames' })).toBeVisible();
+	const editorStatus = () =>
+		editor.evaluate(async (node) => {
+			const c = await (node as import('@pixeldoll/editor').PixelEditorElement).getController();
+			const s = c.getState();
+			return {
+				session: s.sessionId,
+				occurrence: s.activeOccurrence,
+				clip: s.activeClip,
+				undo: s.undoLabel
+			};
+		});
+	const session = (await editorStatus()).session;
+	await dialog.getByRole('combobox', { name: 'Move frames' }).selectOption('range');
+	await dialog.getByLabel('First playback frame').fill('1');
+	await dialog.getByLabel('Last playback frame').fill('3');
+	await dialog.getByLabel('Last playback frame').press('Tab');
+	await expect(dialog.getByText('3 source frames')).toBeVisible();
+	await canvas.press('ArrowLeft');
+	await expect.poll(async () => (await editorStatus()).undo).toBe('Move');
+	await dialog.getByRole('combobox', { name: 'Artwork' }).selectOption({ label: 'Cross punch' });
+	const body = editor.getByRole('button', { name: 'Body', exact: true });
+	await expect(body).toBeVisible();
+	await body.click();
+	await editor.locator('button[data-tool="eraser"]').click();
+	const point = await editor.evaluate(async (node) => {
+		const c = await (node as import('@pixeldoll/editor').PixelEditorElement).getController();
+		const cel = c.readCel(c.getState().target)!;
+		const i = cel.data.findIndex((value, offset) => offset % 4 === 3 && value !== 0) >> 2;
+		if (i < 0 || !cel.writable) throw new Error('The active body cel must be editable.');
+		return c.documentToClient({
+			x: cel.x + (i % cel.width) + 0.5,
+			y: cel.y + Math.floor(i / cel.width) + 0.5
+		});
+	});
+	await page.mouse.click(point.x, point.y);
+	await expect.poll(async () => (await editorStatus()).undo).toMatch(/Erase/i);
+	await dialog.getByRole('combobox', { name: 'Artwork' }).selectOption({ label: 'Walk' });
+	await editor
+		.getByRole('option', {
+			name: new RegExp(
+				`${fixture.walk.frames.length} of ${fixture.walk.frames.length}:.*same frame as 1`
+			)
+		})
+		.click();
+	await expect
+		.poll(async () => (await editorStatus()).occurrence)
+		.toBe(fixture.walk.frames.length - 1);
+	await editor.getByRole('button', { name: 'Joints', exact: true }).click();
+	await dialog.getByRole('combobox', { name: 'Choose a joint' }).selectOption('RIGHT ARM');
+	await dialog.getByRole('button', { name: 'Right', exact: true }).click();
+	await expect.poll(async () => (await editorStatus()).undo).toBe('Adjust joint');
+	await dialog
+		.getByRole('combobox', { name: 'Artwork' })
+		.selectOption({ label: 'Standing reference' });
+	await expect.poll(async () => (await editorStatus()).clip).toBeNull();
+	await dialog.getByRole('combobox', { name: 'Artwork' }).selectOption({ label: 'Walk' });
+	await expect
+		.poll(async () => (await editorStatus()).occurrence)
+		.toBe(fixture.walk.frames.length - 1);
+	expect((await editorStatus()).session).toBe(session);
+	await canvas.press('Control+z');
+	await expect.poll(async () => (await editorStatus()).undo).toMatch(/Erase/i);
+	await canvas.press('Control+z');
+	await expect.poll(async () => (await editorStatus()).undo).toBe('Move');
+	await canvas.press('Control+Shift+z');
+	await canvas.press('Control+Shift+z');
+	await expect.poll(async () => (await editorStatus()).undo).toBe('Adjust joint');
+	await expect(dialog.getByText('Draft saved on this device.')).toBeVisible();
+
+	// Native compact chrome leaves the save control reachable at both phone sizes. Use Chromium
+	// touch input so the platform owns real pointer capture during pinch and cancellation.
+	const save = editor.getByRole('button', { name: /^Save to Adventurer/ });
+	await page.setViewportSize({ width: 320, height: 568 });
+	await expect(save).toBeInViewport();
+	await page.setViewportSize({ width: 844, height: 390 });
+	await expect(save).toBeInViewport();
+	const gestureState = () =>
+		editor.evaluate(async (node) => {
+			const c = await (node as import('@pixeldoll/editor').PixelEditorElement).getController();
+			const s = c.getState();
+			return { zoom: s.zoom, sequence: s.sequence, wrist: c.documentToClient({ x: 39.4, y: 32 }) };
+		});
+	const cdp = await context.newCDPSession(page);
+	const touch = (
+		type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel',
+		points: { x: number; y: number; id: number }[]
+	) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+	const beforeTouch = await gestureState();
+	const { x, y } = beforeTouch.wrist;
+	await touch('touchStart', [
+		{ x: x - 14, y, id: 1 },
+		{ x: x + 14, y, id: 2 }
+	]);
+	await touch('touchMove', [
+		{ x: x - 35, y: y + 8, id: 1 },
+		{ x: x + 35, y: y + 8, id: 2 }
+	]);
+	await touch('touchEnd', []);
+	await expect.poll(async () => (await gestureState()).zoom).toBeGreaterThan(beforeTouch.zoom);
+	const { wrist } = await gestureState();
+	await touch('touchStart', [{ ...wrist, id: 1 }]);
+	await touch('touchMove', [{ x: wrist.x + 14, y: wrist.y, id: 1 }]);
+	await touch('touchCancel', []);
+	expect((await gestureState()).sequence).toBe(beforeTouch.sequence);
+	await cdp.detach();
+	await page.setViewportSize({ width: 1440, height: 900 });
+
+	const read = () =>
+		page.evaluate(async (id) => {
+			const { loadProject } = (await import(
+				'/src/lib/store/project.ts' as string
+			)) as typeof import('../../src/lib/store/project.ts');
+			return (await loadProject(id)).rec;
+		}, fixture.id);
+	await page.evaluate(() => {
+		const put = IDBObjectStore.prototype.put;
+		IDBObjectStore.prototype.put = function (value, key) {
+			if (
+				typeof key === 'string' &&
+				key.startsWith('dress-unified-frame-editor:') &&
+				this.transaction.objectStoreNames.contains('blobs')
+			) {
+				IDBObjectStore.prototype.put = put;
+				throw new Error('Synthetic checkpoint write failure');
+			}
+			return put.call(this, value, key);
+		};
+	});
+	await save.click();
+	await expect(
+		editor.getByText(
+			'These frames changed after you opened the editor. Your draft is still available.',
+			{ exact: true }
+		)
+	).toBeVisible();
+	expect((await read()).manifest.items).toEqual(fixture.items);
+	await expect(dialog.getByText('Draft saved on this device.')).toBeVisible();
+	await canvas.press('Control+s');
+	await expect(editor.getByText(/^Saved to Adventurer/)).toBeVisible();
+	const saved = await read();
+	const bodyEdit = saved.manifest.items.find(({ id }) => id === 'base')?.frameEdits?.at(-1);
+	expect(bodyEdit).toMatchObject({
+		anim: 'cross-punch',
+		frames: [expect.objectContaining({ dir: 'south', cell: 0 })]
+	});
+	const savedSword = saved.manifest.items.find(({ id }) => id === 'sword_steel')!;
+	const oldSword = fixture.items.find(({ id }) => id === 'sword_steel')!;
+	expect(savedSword.layers[0].cells?.walk?.east?.slice(0, 3)).not.toEqual(
+		oldSword.layers[0].cells?.walk?.east?.slice(0, 3)
+	);
+	expect(savedSword.layers[0].cells?.walk?.east?.slice(3)).toEqual(
+		oldSword.layers[0].cells?.walk?.east?.slice(3)
+	);
+	const walk = saved.manifest.rig.animations.find(({ id }) => id === 'walk')!;
+	expect(walk.jointObservations?.east?.[0]?.edits).toEqual([
+		{ label: 'RIGHT ARM', x: 0.6 + 1 / saved.manifest.rig.cell.w, y: 0.5 }
+	]);
+	expect(walk.sources?.east?.measured).toEqual(fixture.walk.sources?.east?.measured);
+	const archive = await page.evaluate(async (id) => {
+		const { loadProject, readStoredImage } = (await import(
+			'/src/lib/store/project.ts' as string
+		)) as typeof import('../../src/lib/store/project.ts');
+		const { buildExport } = (await import(
+			'/src/lib/export/build.ts' as string
+		)) as typeof import('../../src/lib/export/build.ts');
+		const { readCharacterZip } = (await import(
+			'/src/lib/store/import.ts' as string
+		)) as typeof import('../../src/lib/store/import.ts');
+		const { defaultExportSettings } = (await import(
+			'/src/lib/store/export-settings.ts' as string
+		)) as typeof import('../../src/lib/store/export-settings.ts');
+		const { rec, project } = await loadProject(id);
+		const built = await buildExport(project, {
+			engine: 'generic',
+			baked: false,
+			look: project.manifest.presets[0],
+			settings: defaultExportSettings(),
+			projectData: { bodyFitting: rec.bodyFitting },
+			readFrameArtwork: readStoredImage
+		});
+		if (built.kind !== 'requested') throw new Error(built.problem);
+		const portable = await readCharacterZip(built.zip!);
+		const manifest = JSON.parse(
+			new TextDecoder().decode(built.entries.find(({ name }) => name === 'manifest.json')!.data)
+		);
+		const portableRig = portable.project.manifest.rig;
+		return {
+			bodyHash: portableRig.baseHash,
+			points: portableRig.animations.find(({ id }) => id === 'walk')?.jointObservations,
+			engineExposesJoints: manifest.rig.animations.some(
+				(clip: object) => 'jointObservations' in clip
+			)
+		};
+	}, fixture.id);
+	expect(archive).toEqual({
+		bodyHash: saved.manifest.rig.baseHash,
+		points: walk.jointObservations,
+		engineExposesJoints: false
+	});
+	await page.keyboard.press('Escape');
+	await expect(dialog).toHaveCount(0);
+	await expect(opener).toBeFocused();
+	await page.reload();
+	expect(
+		(await read()).manifest.rig.animations.find(({ id }) => id === 'walk')?.jointObservations
+	).toEqual(walk.jointObservations);
+	expect(apiCalls).toEqual([]);
+});

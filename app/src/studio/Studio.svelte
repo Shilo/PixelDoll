@@ -24,6 +24,7 @@
 	import { app, refreshBalance } from '../lib/app.svelte.ts';
 	import { queue } from '../lib/pixellab/queue.ts';
 	import Lazy from './Lazy.svelte';
+	import { closeUnifiedEditor, unifiedEditorLaunch } from './unifiedEditorLaunch.svelte.ts';
 	import RenameSheet from './RenameSheet.svelte';
 	import DeleteSheet from './DeleteSheet.svelte';
 	import DirectionsSheet from './DirectionsSheet.svelte';
@@ -107,7 +108,8 @@
 		adjustFrame: () => import('./AdjustFrameSheet.svelte'),
 		cost: () => import('./CostSheet.svelte'),
 		workspace: () => import('./WorkspaceSheet.svelte'),
-		projectFolder: () => import('./ProjectFolderAuto.svelte')
+		projectFolder: () => import('./ProjectFolderAuto.svelte'),
+		unifiedEditor: () => import('./UnifiedFrameEditor.svelte')
 	};
 
 	$effect(() => {
@@ -594,6 +596,15 @@
 	{/if}
 	{#if ui.releaseOverlay && !releaseNews.blocked}
 		<Lazy load={parts.releaseNews} onLoadError={releaseNews.close} />
+	{/if}
+	{#if import.meta.env.DEV && unifiedEditorLaunch.intent}
+		<Lazy
+			load={parts.unifiedEditor}
+			sheet={false}
+			intent={unifiedEditorLaunch.intent}
+			close={closeUnifiedEditor}
+			onLoadError={closeUnifiedEditor}
+		/>
 	{/if}
 	{#if reportDialog.report}{#key reportDialog.report}<ReportDialog
 				report={reportDialog.report}

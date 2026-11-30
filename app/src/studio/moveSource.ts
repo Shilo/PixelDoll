@@ -103,10 +103,13 @@ export function moveStartMatches(
 		const frame = selectedBodyMoveFrame(manifest, source);
 		if (
 			directions.some((direction) => {
-				const denied = bodyMoveView(manifest, bodyFitting, frame, direction)?.guideInvalidated;
+				const current = bodyMoveView(manifest, bodyFitting, frame, direction);
 				const approved = source.views[direction];
 				return (
-					denied !== approved?.guideInvalidated || (denied === true && !!approved?.keypoints.length)
+					current?.guideInvalidated !== approved?.guideInvalidated ||
+					(current?.guideInvalidated === true && !!approved?.keypoints.length) ||
+					current?.jointObservationId !== approved?.jointObservationId ||
+					(!!current?.jointObservationId && stableStringify(current) !== stableStringify(approved))
 				);
 			})
 		)

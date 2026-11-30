@@ -23,6 +23,8 @@
 	import ClipMenu from './ClipMenu.svelte';
 	import TrashDialog from './TrashDialog.svelte';
 	import SpritePreview, { type SpriteView } from './SpritePreview.svelte';
+	import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
+	import { launchUnifiedEditor, unifiedFrameLaunchIntent } from './unifiedEditorLaunch.svelte.ts';
 	import {
 		ui,
 		doc,
@@ -54,6 +56,8 @@
 		TriangleAlert,
 		Footprints,
 		Grid2x2,
+		Pencil,
+		PersonStanding,
 		Image,
 		Plus,
 		RefreshCw,
@@ -122,6 +126,24 @@
 		m?.rig.directions.filter((direction) =>
 			clip?.frames.some((frame) => bodyAt(direction, frame.cell))
 		) ?? []
+	);
+	function bodyEditIntent(
+		facing: string,
+		occurrence: number,
+		tool: 'pencil' | 'joints' = 'pencil'
+	) {
+		if (!base || doc.id !== projectId) return;
+		return unifiedFrameLaunchIntent(
+			store.project,
+			{ projectId, itemId: base.id, clip: id, facing, occurrence, tool },
+			store.exportRecord
+		);
+	}
+	const frameIntent = $derived(
+		bodyEditIntent(ui.dir, 0) ?? directions.map(({ id }) => bodyEditIntent(id, 0)).find(Boolean)
+	);
+	const jointsIntent = $derived(
+		frameIntent && bodyEditIntent(frameIntent.facing, frameIntent.occurrence, 'joints')
 	);
 	const strip = $derived(rows[0] ?? []);
 	const k = $derived(
@@ -266,6 +288,28 @@
 				>
 					<div class="window-body">
 						<div class="tool-list">
+							{#if frameIntent}
+								<ToolRow
+									icon={Pencil}
+									label={t('frameEditor.unified.openBody')}
+									detail={`${name} · ${displayDirection(frameIntent.facing)}`}
+									aside=""
+									opens
+									trail="clipWindow.unifiedBody"
+									onclick={() => frameIntent && launchUnifiedEditor(frameIntent)}
+								/>
+							{/if}
+							{#if jointsIntent}
+								<ToolRow
+									icon={PersonStanding}
+									label={t('frameEditor.unified.editJoints')}
+									detail={`${name} · ${displayDirection(jointsIntent.facing)}`}
+									aside=""
+									opens
+									trail="clipWindow.unifiedJoints"
+									onclick={() => jointsIntent && launchUnifiedEditor(jointsIntent)}
+								/>
+							{/if}
 							<div class="tool-slot" data-tool="frames">
 								<ToolRow
 									{...{
@@ -403,6 +447,9 @@
 			views={viewerViews}
 			view={viewerView}
 			durations={clip.frames.map((frame) => frame.ms)}
+			edit={localDeveloperToolsEnabled() && !isDemo()
+				? { label: t('frameEditor.unified.openBody'), intent: bodyEditIntent }
+				: undefined}
 			onclose={() => (viewerView = null)}
 		/>
 	{/if}

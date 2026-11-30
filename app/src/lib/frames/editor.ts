@@ -6,6 +6,7 @@ import { LocalizedError } from '../message.ts';
 import type { DirectionName } from '../rig/rig.ts';
 import type { Project } from '../store/manifest.ts';
 import type { FramesPlan } from './fix.ts';
+import { boundCarriedFit, type BodyFitting } from './body-fit-record.ts';
 
 export interface FrameEditorTarget {
 	itemId: string;
@@ -19,6 +20,18 @@ export interface FrameEditorIntent extends FrameEditorTarget {
 
 const unavailable = () =>
 	new LocalizedError('This equipment frame is unavailable for editing.', 'frameEditor.unavailable');
+
+/** Editing needs the source gear even when the Studio preview is waiting for fitting review. */
+export function withCarriedEditorArtwork(project: Project, fitting?: BodyFitting): Project {
+	if (!fitting?.carried.length) return project;
+	const { manifest } = project;
+	const items = manifest.items.map((item) =>
+		item.baseHash !== manifest.rig.baseHash && boundCarriedFit(manifest, fitting, item)
+			? { ...item, baseHash: manifest.rig.baseHash }
+			: item
+	);
+	return { ...project, manifest: { ...manifest, items } };
+}
 
 function equipmentTarget({ manifest }: Project, intent: FrameEditorTarget) {
 	const { rig } = manifest;

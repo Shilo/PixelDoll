@@ -79,6 +79,8 @@
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import Sprite from './Sprite.svelte';
 	import SpritePreview, { type SpriteView } from './SpritePreview.svelte';
+	import { launchUnifiedEditor, unifiedFrameLaunchIntent } from './unifiedEditorLaunch.svelte.ts';
+	import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
 	import ToolRow from './ToolRow.svelte';
 	import BodyFittingReview from './BodyFittingReview.svelte';
 	import GroupIcon from './GroupIcon.svelte';
@@ -147,6 +149,7 @@
 		ChevronRight,
 		CopyPlus,
 		EyeOff,
+		Frame,
 		Grid2x2,
 		LoaderCircle,
 		Maximize,
@@ -475,16 +478,69 @@
 
 	// ---------- quality and one-view fixes ----------
 	let canvasTarget = $state.raw<FrameEditorIntent>();
-	const editableFrame = $derived.by(() => {
+	const localFrameTarget = $derived.by(() => {
 		const project = store.project;
 		if (!localDeveloperToolsEnabled() || !project || isDemo() || framesBlocked()) return;
 		// Playback can repeat or reorder the source cells.
 		const cell = anim?.frames[frameIndex]?.cell;
 		if (cell === undefined) return;
 		const target = { itemId: id, clip: animId, facing, cell };
-		return canEditEquipmentFrame(project, target) ? target : undefined;
+		return target;
 	});
+	const editableFrame = $derived(
+		localFrameTarget && store.project && canEditEquipmentFrame(store.project, localFrameTarget)
+			? localFrameTarget
+			: undefined
+	);
 	const editFrame = $derived(canvasTarget ?? editableFrame);
+	const unifiedItemIntent = $derived.by((): UnifiedEditorIntent | undefined => {
+		if (!localFrameTarget) return;
+		return unifiedFrameLaunchIntent(
+			store.project,
+			{
+				...localFrameTarget,
+				projectId: doc.id,
+				occurrence: frameIndex,
+				tool: 'pencil'
+			},
+			store.exportRecord
+		);
+	});
+	const unifiedItemDetail = $derived(
+		unifiedItemIntent &&
+			`${moveName} · ${t('fixFrames.frameLabel', {
+				dir: displayDirection(unifiedItemIntent.facing),
+				n: number(unifiedItemIntent.occurrence + 1)
+			})}`
+	);
+	function openUnifiedItem(tool: 'pencil' | 'move') {
+		if (!unifiedItemIntent) return;
+		const { projectId } = unifiedItemIntent;
+		const { playing, frame } = ui;
+		if (
+			launchUnifiedEditor({ ...unifiedItemIntent, tool }, undefined, () => {
+				if (doc.id !== projectId) return;
+				ui.frame = frame;
+				ui.playing = playing;
+			})
+		)
+			ui.playing = false;
+	}
+	function viewerEditIntent(facing: string, occurrence: number) {
+		if (!viewer || framesBlocked()) return;
+		return unifiedFrameLaunchIntent(
+			store.project,
+			{
+				projectId: doc.id,
+				itemId: id,
+				clip: viewer.anim,
+				facing,
+				occurrence,
+				tool: 'pencil'
+			},
+			store.exportRecord
+		);
+	}
 	const loadFrameEditor = () =>
 		lazy(() => import('./EquipmentFrameEditor.svelte')).catch((error: unknown) => {
 			void closeFrameEditor();
@@ -1615,6 +1671,26 @@
 										onclick: () => leaveFor(() => openFrames(it.id, animId, 'item'))
 									}}
 								/>
+								{#if unifiedItemIntent && unifiedItemDetail}
+									<ToolRow
+										icon={Pencil}
+										label={t('frameEditor.unified.openItem')}
+										detail={unifiedItemDetail}
+										aside=""
+										opens
+										trail="itemPane.unifiedItem"
+										onclick={() => openUnifiedItem('pencil')}
+									/>
+									<ToolRow
+										icon={Frame}
+										label={t('frameEditor.unified.alignItem')}
+										detail={unifiedItemDetail}
+										aside=""
+										opens
+										trail="itemPane.unifiedAlignment"
+										onclick={() => openUnifiedItem('move')}
+									/>
+								{/if}
 								{#if editFrame}
 									<ToolRow
 										{...{
@@ -2130,6 +2206,9 @@
 					if (viewer) viewer = { ...viewer, anim: key };
 				}
 			}}
+			edit={localDeveloperToolsEnabled() && !isDemo()
+				? { label: t('frameEditor.unified.openItem'), intent: viewerEditIntent }
+				: undefined}
 			onclose={() => (viewer = null)}
 		/>
 	{/if}

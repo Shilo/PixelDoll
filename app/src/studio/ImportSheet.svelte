@@ -1,7 +1,7 @@
 <script lang="ts">
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 	import SettingsItemToggle from './SettingsItemToggle.svelte';
 	import Sheet from './Sheet.svelte';
 	import { fileDrop, preventFileNavigation } from './fileDrop.ts';
@@ -41,6 +41,8 @@
 	import { MAX_ZIP_BYTES } from '../lib/store/zip.ts';
 	import { rigReady } from '../lib/rig/setup.ts';
 	import { clipKind } from '../lib/runtime/timeline.js';
+	import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
+	import { firstUnifiedBodyFrame, launchUnifiedEditor } from './unifiedEditorLaunch.svelte.ts';
 	import {
 		ui,
 		doc,
@@ -381,8 +383,16 @@
 			if (alive) busy = false;
 		}
 	}
-	async function save() {
+	const canImportAndEdit = $derived(
+		localDeveloperToolsEnabled() &&
+			prepared &&
+			!setupNext &&
+			!!firstUnifiedBodyFrame(prepared.project, directions, previewFacing?.id)
+	);
+
+	async function save(edit = false) {
 		if (!prepared || !previewValid || busy || directionError) return;
+		const preferred = previewFacing?.id;
 		busy = true;
 		saving = true;
 		fail(undefined);
@@ -425,6 +435,14 @@
 							}
 						: undefined
 				);
+			if (edit) {
+				await tick();
+				const project = doc.id === projectId ? store.project : null;
+				const target =
+					project && firstUnifiedBodyFrame(project, project.manifest.rig.directions, preferred);
+				if (target) launchUnifiedEditor({ ...target, projectId, tool: 'pencil' });
+				else toast(message('frameEditor.unified.unavailable'), { tone: 'warning' });
+			}
 		} catch (e) {
 			if (alive) fail(e);
 		} finally {
@@ -880,12 +898,22 @@
 		</p>{/if}
 	{#snippet footer()}
 		<span class="foot-note import-note">{t('import.note')}</span>
+		{#if canImportAndEdit}
+			<button
+				class="bu-action btn"
+				data-variant="outline"
+				aria-haspopup="dialog"
+				disabled={!previewValid || busy || !name.trim() || !!directionError}
+				data-trail="import.saveAndEdit"
+				onclick={() => save(true)}>{t('frameEditor.unified.importAndEdit')}</button
+			>
+		{/if}
 		<button
 			class="bu-action btn primary"
 			data-variant="primary"
 			disabled={!prepared || !previewValid || busy || !name.trim() || !!directionError}
 			data-trail="import.save"
-			onclick={save}
+			onclick={() => save()}
 			><Download size={16} />{busy ? t('import.working') : t('import.importCharacter')}</button
 		>
 	{/snippet}

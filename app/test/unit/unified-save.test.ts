@@ -1,0 +1,298 @@
+import { beforeAll, expect, test, vi } from 'vitest';
+import { boundCarriedFit, unresolvedFittingScopes } from '../../src/lib/frames/body-fit-record.ts';
+import {
+	publishUnifiedFrameEdit,
+	type UnifiedFrameCheckpoint,
+	type UnifiedRasterEdit
+} from '../../src/lib/frames/unified-save.ts';
+import { projectUnifiedEditor } from '../../src/lib/frames/unified-projection.ts';
+import { makeImg, type Img } from '../../src/lib/image/png.ts';
+import { flipH } from '../../src/lib/rig/mirror.ts';
+import { baseHashOf, cellHash, storedCellHashes } from '../../src/lib/rig/rig.ts';
+import { validateBodyFitting } from '../../src/lib/store/body-fitting-archive.ts';
+import * as db from '../../src/lib/store/db.ts';
+import { pngBlobs, type StoredProject } from '../../src/lib/store/project.ts';
+import { equipmentFixture } from './equipment-fixture.ts';
+
+vi.mock('../../src/lib/store/workspace-mode.ts', async (original) => ({
+	...(await original<typeof import('../../src/lib/store/workspace-mode.ts')>()),
+	workspaceCopy: true
+}));
+
+beforeAll(() => db.installWorkspaceCopy(new Map(), new Map()));
+
+async function fixture(name: string) {
+	const { manifest, images } = await equipmentFixture();
+	const {
+		rig,
+		items: [body, hat]
+	} = manifest;
+	const bodyRows = body.layers[0].cells!;
+	const hatRows = hat.layers[0].cells!;
+	const bodyHash = bodyRows.rest.south![0]!;
+	const hatHash = hatRows.rest.south![0]!;
+	const originalBody = images.get(bodyHash)!;
+	const baked = flipH(originalBody);
+	const bakedHash = await cellHash(baked);
+	images.set(bakedHash, baked);
+	rig.directions.push({ id: 'north', mirrorOf: 'south' });
+	rig.animations.push({
+		id: 'walk',
+		cells: 2,
+		frames: [
+			{ cell: 1, ms: 50 },
+			{ cell: 0, ms: 70 },
+			{ cell: 1, ms: 90 }
+		],
+		loop: true
+	});
+	bodyRows.rest.north = [bakedHash];
+	bodyRows.walk = { south: [bodyHash, bodyHash] };
+	hatRows.walk = { south: [hatHash, hatHash] };
+	hat.coverage!.push('walk/south/0', 'walk/south/1');
+	hat.layers.push({
+		id: 'bg',
+		role: 'bg',
+		z: 5,
+		cell: { w: 66, h: 64 },
+		pivot: { x: 33, y: 56 },
+		cells: { walk: { south: [null, null] } }
+	});
+	const record: StoredProject = {
+		id: `rig-unified-${name}`,
+		manifest,
+		origin: 'studio',
+		savedAt: '2026-11-30T00:00:00.000Z'
+	};
+	await db.updateCharacter(
+		record.id,
+		await pngBlobs(
+			new Map([
+				[bodyHash, originalBody],
+				[hatHash, images.get(hatHash)!],
+				[bakedHash, baked]
+			])
+		),
+		() => record
+	);
+
+	const rest = structuredClone(originalBody);
+	const walk = structuredClone(originalBody);
+	const newHat = structuredClone(images.get(hatHash)!);
+	const background = makeImg(66, 64);
+	rest.data.set([10, name.charCodeAt(0), 30, 255], 4);
+	walk.data.set([20, 30, 40, 255], 8);
+	newHat.data.set([30, 40, 50, 255], 12);
+	background.data.set([40, 50, 60, 255], 0);
+	return {
+		record,
+		images,
+		bakedHash,
+		rest,
+		walk,
+		hatHash,
+		newHat,
+		background,
+		edits: [
+			{
+				itemId: body.id,
+				clip: 'rest',
+				facing: 'south',
+				cell: 0,
+				pieces: new Map([['main', rest]])
+			},
+			{
+				itemId: body.id,
+				clip: 'walk',
+				facing: 'south',
+				cell: 1,
+				pieces: new Map([['main', walk]])
+			},
+			{
+				itemId: hat.id,
+				clip: 'walk',
+				facing: 'south',
+				cell: 1,
+				pieces: new Map([
+					['main', newHat],
+					['bg', background]
+				])
+			}
+		] satisfies UnifiedRasterEdit[],
+		read: async () => (await db.get<StoredProject>('projects', record.id))!
+	};
+}
+
+test('publishes mixed native cells in one durable revision with replayable fitting and an exact checkpoint', async () => {
+	const { record, images, edits, read, rest, walk, hatHash, newHat, background } =
+		await fixture('mixed');
+	const key = 'test-unified-mixed';
+	const draft = { session: 'mine', revision: 'captured' };
+	const peer = { session: 'another', revision: 'preserve' };
+	const side = { key, drafts: [draft, peer], receipt: '' };
+	await db.put('projects', key, side);
+	const checkpoint: UnifiedFrameCheckpoint = {
+		key,
+		update(value) {
+			const current = value as typeof side;
+			if (
+				!current.drafts.some(
+					(entry) => entry.session === draft.session && entry.revision === draft.revision
+				)
+			)
+				throw new Error('The owned snapshot changed.');
+			return { ...current, drafts: [peer], receipt: 'mixed-save' };
+		},
+		isApplied: (records) =>
+			records.some(
+				(entry) =>
+					(entry as typeof side)?.key === key && (entry as typeof side).receipt === 'mixed-save'
+			)
+	};
+	const concurrent = structuredClone(record);
+	concurrent.manifest.items[1].name = 'Travel hat';
+	const editIdleCharacter = db.editIdleCharacter;
+	const race = vi.spyOn(db, 'editIdleCharacter').mockImplementationOnce(async (...args) => {
+		await db.put('projects', record.id, concurrent);
+		return editIdleCharacter(...args);
+	});
+	const transform = vi.fn((_live: StoredProject, staged: StoredProject) => {
+		staged.manifest.presets[0].name = 'Staged metadata';
+	});
+	const saved = await publishUnifiedFrameEdit(
+		record,
+		images,
+		edits,
+		'mixed-save',
+		checkpoint,
+		transform
+	).finally(() => race.mockRestore());
+	if (saved.status !== 'applied')
+		throw new Error(saved.status, { cause: saved.status === 'conflict' ? saved.cause : undefined });
+	const current = await read();
+	const {
+		rig,
+		items: [body, hat]
+	} = current.manifest;
+	const [restHash, restMirror, walkHash, newHatHash, bgHash] = await Promise.all(
+		[rest, flipH(rest), walk, newHat, background].map(cellHash)
+	);
+	expect(saved.change.before).toEqual(concurrent);
+	expect(saved.change.after).toEqual(current);
+	expect(current.manifest.presets[0].name).toBe('Staged metadata');
+	expect(body.layers[0].cells!.rest).toEqual({ south: [restHash], north: [restMirror] });
+	expect(body.layers[0].cells!.walk.south).toEqual([
+		record.manifest.items[0].layers[0].cells!.walk.south![0],
+		walkHash
+	]);
+	expect(body.layers[0].cells!.walk.north).toBeUndefined();
+	expect(hat.name).toBe('Travel hat');
+	expect(hat.layers[0].cells!.walk.south).toEqual([hatHash, newHatHash]);
+	expect(hat.layers[1].cells!.walk.south).toEqual([null, bgHash]);
+	expect(body.frameEdits?.map(({ anim }) => anim)).toEqual(['rest', 'walk']);
+	expect(hat.frameEdits?.[0].frames).toHaveLength(1);
+	expect(rig.baseHash).toBe(await baseHashOf(rig, storedCellHashes(rig, body.layers[0].cells)));
+	const fitting = current.bodyFitting!;
+	expect(boundCarriedFit(current.manifest, fitting, hat)).toBeDefined();
+	expect(unresolvedFittingScopes(current.manifest, fitting, hat).map(({ key }) => key)).toContain(
+		'walk/south/1'
+	);
+	expect(
+		await validateBodyFitting(fitting, {
+			manifest: current.manifest,
+			images: new Map([...images, ...saved.images])
+		})
+	).toEqual(fitting);
+	expect(await db.get('projects', key)).toEqual({ ...side, drafts: [peer], receipt: 'mixed-save' });
+
+	expect(
+		await publishUnifiedFrameEdit(
+			record,
+			images,
+			[...edits].reverse(),
+			'mixed-save',
+			checkpoint,
+			transform
+		)
+	).toEqual({ status: 'already-applied', revisionId: 'mixed-save' });
+	expect(transform).toHaveBeenCalledTimes(1);
+});
+
+test('refuses a mixed save after a native binding changes or the checkpoint is taken over', async () => {
+	const { record, images, edits, read, rest } = await fixture('conflict');
+	const peer = { owner: 'peer' };
+	const key = 'test-unified-takeover';
+	await db.put('projects', key, peer);
+	const changed = structuredClone(record);
+	changed.manifest.items[1].layers[1].pivot!.x++;
+	await db.put('projects', record.id, changed);
+	expect((await publishUnifiedFrameEdit(record, images, edits, 'stale-binding')).status).toBe(
+		'conflict'
+	);
+	expect(await read()).toEqual(changed);
+
+	await db.put('projects', record.id, record);
+	const cause = new Error('Draft ownership changed.');
+	expect(
+		await publishUnifiedFrameEdit(record, images, edits, 'owned-write', {
+			key,
+			update() {
+				throw cause;
+			}
+		})
+	).toEqual({ status: 'conflict', cause });
+	expect(await read()).toEqual(record);
+	expect(await db.getBlob((await cellHash(rest)).slice(7))).toBeUndefined();
+	expect(await db.get('projects', key)).toEqual(peer);
+});
+
+test('keeps pending fitting after editing carried gear and replays its changed binding', async () => {
+	const { record, images, edits, read, newHat, background } = await fixture('pending');
+	const bodyOnly = await publishUnifiedFrameEdit(record, images, edits.slice(0, 2), 'body-first');
+	if (bodyOnly.status !== 'applied') throw new Error(bodyOnly.status);
+	const beforeGear = await read();
+	const currentImages = new Map([...images, ...bodyOnly.images]);
+	const reopen = projectUnifiedEditor(
+		{ manifest: beforeGear.manifest, images: currentImages },
+		{
+			projectId: record.id,
+			itemId: 'hat',
+			clip: 'walk',
+			facing: 'south',
+			occurrence: 0,
+			tool: 'move'
+		},
+		{ bodyFitting: beforeGear.bodyFitting }
+	);
+	expect(
+		reopen.session.layers.some(({ name }) => name?.startsWith(beforeGear.manifest.items[1].name))
+	).toBe(true);
+	const gear = await publishUnifiedFrameEdit(
+		beforeGear,
+		currentImages,
+		edits.slice(2),
+		'gear-second'
+	);
+	if (gear.status !== 'applied')
+		throw new Error(gear.status, { cause: gear.status === 'conflict' ? gear.cause : undefined });
+	const current = await read();
+	const hat = current.manifest.items[1];
+	expect(hat.layers.map((layer) => layer.cells!.walk.south![1])).toEqual(
+		await Promise.all([newHat, background].map(cellHash))
+	);
+	const scopes = unresolvedFittingScopes(current.manifest, current.bodyFitting!, hat);
+	expect(scopes).toEqual(
+		unresolvedFittingScopes(
+			beforeGear.manifest,
+			beforeGear.bodyFitting!,
+			beforeGear.manifest.items[1]
+		)
+	);
+	expect(scopes.some(({ key }) => key === 'walk/south/1')).toBe(true);
+	expect(
+		await validateBodyFitting(current.bodyFitting, {
+			manifest: current.manifest,
+			images: new Map([...currentImages, ...gear.images])
+		})
+	).toEqual(current.bodyFitting);
+});

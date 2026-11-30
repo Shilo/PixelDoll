@@ -8,6 +8,7 @@ import { artworkHashPattern as hashPattern, artworkRefs, pruneHistory } from './
 import { supportedFormat, type Project } from './manifest.ts';
 import type { StoredProject } from './project.ts';
 import { validateStandingRevisions } from './standing-archive.ts';
+import { validAnimationJointObservations } from './animation-joint-archive.ts';
 import { MAX_ZIP_BYTES, MAX_ZIP_ENTRIES, zip } from './zip.ts';
 import { LocalizedError } from '../message.ts';
 
@@ -76,6 +77,8 @@ function recoverRecords(
 				if (!heads) throw new Error('Invalid standing revisions.');
 				record.standingRevisions = heads;
 			}
+			if (!validAnimationJointObservations(manifest, record.bodyFitting))
+				throw new Error('Invalid animation joint observations.');
 			if (pruneHistory(manifest, () => true)) trimmed.add(key);
 			// A valid head cites the rig's current standing artwork, which follows the same verification and missing-file path.
 			for (const [hash, frame] of artworkRefs(manifest)) add(hash, frame);

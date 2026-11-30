@@ -11,9 +11,19 @@ const declarations = [];
 for (const path of ['../store/manifest.ts', '../rig/rig.ts', '../image/png.ts']) {
 	const text = await readFile(new URL(path, directory), 'utf8');
 	const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
-	for (const statement of source.statements)
-		if (ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement))
-			declarations.push(statement.getText(source));
+	for (const statement of source.statements) {
+		if (!ts.isInterfaceDeclaration(statement) && !ts.isTypeAliasDeclaration(statement)) continue;
+		if (path === '../rig/rig.ts' && statement.name.text === 'AnimationJointObservation') continue;
+		// The observation head lives in the editable project and is removed from the exported manifest.
+		const member =
+			path === '../rig/rig.ts' &&
+			ts.isInterfaceDeclaration(statement) &&
+			statement.name.text === 'RigAnimation'
+				? statement.members.find((entry) => entry.name?.getText(source) === 'jointObservations')
+				: undefined;
+		const declaration = statement.getText(source);
+		declarations.push(member ? declaration.replace(member.getText(source), '') : declaration);
+	}
 }
 const runtimeTypes = await format(
 	declarations

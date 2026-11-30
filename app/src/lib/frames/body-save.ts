@@ -53,7 +53,7 @@ type BodySavePreparation =
 	| { readonly status: 'ready'; readonly publish: () => Promise<BodySaveResult> }
 	| { readonly status: 'unchanged' | 'empty-body' };
 
-function retainedWork(record: StoredProject, records: unknown[]) {
+export function retainedWork(record: StoredProject, records: unknown[]) {
 	const ids = new Set([record.id]);
 	return (
 		Object.keys(record.moveReviews ?? {}).length > 0 ||
@@ -63,7 +63,7 @@ function retainedWork(record: StoredProject, records: unknown[]) {
 	);
 }
 
-function guideInputs(
+export function guideInputs(
 	record: StoredProject,
 	{ clip, direction, cell }: BodyTarget,
 	plan: BodyEditPlan
@@ -108,7 +108,11 @@ function guideInputs(
 	});
 }
 
-function reviewedArtwork(record: StoredProject, { clip, cell }: BodyTarget, plan: BodyEditPlan) {
+export function reviewedArtwork(
+	record: StoredProject,
+	{ clip, cell }: BodyTarget,
+	plan: BodyEditPlan
+) {
 	const { manifest } = record;
 	const body = manifest.items.find(({ id }) => id === plan.itemId);
 	const gear = new Set(plan.impact.flatMap(({ fitting }) => fitting.map(({ itemId }) => itemId)));
@@ -141,7 +145,7 @@ function reviewedArtwork(record: StoredProject, { clip, cell }: BodyTarget, plan
 	};
 }
 
-function invalidateGuides(
+export function invalidateGuides(
 	next: StoredProject,
 	{ clip, cell }: BodyTarget,
 	inputs: ReturnType<typeof guideInputs>
