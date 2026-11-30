@@ -36,6 +36,23 @@ the grid.
 This verifies one equipment item per session. The release checklist remains open for cross-target
 drafts and atomic publication, portable draft recovery, body fitting, and durable joint edits.
 
+### Standing-joint integration boundary
+
+Start the offline standing exercise with a complete measured reference on a drawn facing. Enter
+**Edit standing joints** in the same editor shell with the standing artwork protected. Select a
+named joint, preview its drag on the canvas, and commit the correction through the editor's draft
+history. A mirrored view resolves to its drawn source. Returning to a frame restores the previous
+target, tool, and viewport. Verify that Undo walks back through both joint corrections and pixel
+edits and that a joint-only edit preserves every RGBA byte.
+
+Before enabling Save for joints, bind each correction to the standing image and the measurement it
+was based on. Store the correction as a separate editable-project record with its parent revision.
+Leave the provider measurements and previously submitted poses intact. Fitting and future request
+preparation must resolve the effective calibration and include it in their input checks. A correction
+against a changed image, changed measurement, or superseded correction remains recoverable for review.
+Include accepted corrections in editable archive validation once the envelope is specified. A Save
+containing pixels and joints needs one checked publication and draft checkpoint.
+
 ## Planning completion checklist
 
 - [x] User scope captured: separate embedded tool, body/items, per-frame alignment, drawing/erasing, joints and saving; no implementation in this task.
