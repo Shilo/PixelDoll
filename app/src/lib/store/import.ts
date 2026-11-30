@@ -23,7 +23,13 @@ import { CURRENT_FORMAT, supportedFormat } from './manifest.ts';
 import type { StoredProject } from './project.ts';
 import { checkExportIdentity, defaultCharacterExportId } from './identity.ts';
 import { unzip, type ZipEntry } from './zip.ts';
-import { pruneHistory } from './workspace.ts';
+import {
+	DROPPED_EDIT_HISTORY,
+	artworkRefs,
+	frameHistoryRefs,
+	matchesArtworkSize,
+	pruneHistory
+} from './artwork.ts';
 import * as db from './db.ts';
 import type { WhisperKey, WhisperVars } from 'svelte-whisper';
 import { LocalizedError, errorMessage, errorText, message, type Message } from '../message.ts';
@@ -178,7 +184,8 @@ export function manifestShape(m: Manifest) {
 const CELL_ENCODE_BATCH = 16;
 export async function projectEntries(
 	p: Project,
-	extra: ImportedCharacter['extra'] = {}
+	extra: ImportedCharacter['extra'] = {},
+	historyArtwork?: Project['images']
 ): Promise<ZipEntry[]> {
 	const entries: ZipEntry[] = [
 		{
@@ -191,6 +198,7 @@ export async function projectEntries(
 	// Encoded a few at a time: the cells are independent, and one compression stream per cell at once costs more than
 	// these batches (measured 2.5x the batched time on a 341-cell character).
 	const cells = [...p.images];
+	for (const [hash, im] of historyArtwork ?? []) if (!p.images.has(hash)) cells.push([hash, im]);
 	for (let i = 0; i < cells.length; i += CELL_ENCODE_BATCH)
 		entries.push(
 			...(await Promise.all(
@@ -250,19 +258,31 @@ export async function readCharacterZip(
 			'The character has no visible base frames.',
 			'import.error.noVisibleBase'
 		);
-	// An editable ZIP carries only shown artwork (a loaded project holds no history images), so its valid Undo history may
-	// name images it lacks: the copy keeps only what Undo and Adjust frame can read.
-	const { images } = result.project;
-	pruneHistory(result.project.manifest, (hex) => images.has(`sha256:${hex}`));
+
+	const { manifest, images } = result.project;
+	if (
+		pruneHistory(manifest, (hex, size) => {
+			const im = images.get(`sha256:${hex}`);
+			return !!im && matchesArtworkSize(im, size);
+		})
+	) {
+		const reachable = new Set([...artworkRefs(manifest)].map(([hash]) => hash));
+		for (const hash of images.keys()) if (!reachable.has(hash)) images.delete(hash);
+		result.warnings.push(DROPPED_EDIT_HISTORY);
+		(result.warningKeys ??= []).push(message('import.warning.historyDropped'));
+	}
+
 	return result;
 }
+
+export const MAX_ARCHIVE_PIXELS = 64 * 1024 * 1024;
 
 export function checkArchivePixels(files: Iterable<Uint8Array>) {
 	let decodedPixels = 0;
 	for (const bytes of files) {
 		const size = pngSize(bytes);
 		if (size) decodedPixels += size.w * size.h;
-		if (decodedPixels > 64 * 1024 * 1024)
+		if (decodedPixels > MAX_ARCHIVE_PIXELS)
 			throw new LocalizedError(
 				'This archive contains too many image pixels. Export a smaller character or fewer moves.',
 				'import.error.archivePixels'
@@ -347,7 +367,17 @@ async function editable(files: Map<string, Uint8Array>): Promise<ImportedCharact
 			);
 		cells.set(h, required(files, `cells/${h.slice(7)}.png`));
 	}
-	checkArchivePixels(cells.values());
+	// Older ZIPs omit some history images. Keep required/current images strict and read only referenced
+	// optional history PNGs whose headers fit the same artwork limits.
+	const history = new Map<string, Uint8Array>();
+	for (const [hash, expected] of frameHistoryRefs(m)) {
+		if (cells.has(hash) || history.has(hash)) continue;
+		const bytes = files.get(`cells/${hash.slice(7)}.png`);
+		const size = bytes && pngSize(bytes);
+		if (bytes && size && fitsEditableImage(size) && matchesArtworkSize(size, expected))
+			history.set(hash, bytes);
+	}
+	checkArchivePixels([...cells.values(), ...history.values()]);
 	const images = new Map<string, Img>();
 	for (const [h, bytes] of cells) {
 		const im = await image(bytes);
@@ -358,17 +388,26 @@ async function editable(files: Map<string, Uint8Array>): Promise<ImportedCharact
 			);
 		images.set(h, im);
 	}
+	for (const [hash, bytes] of history) {
+		try {
+			const im = await image(bytes);
+			if ((await cellHash(im)) === hash) images.set(hash, im);
+		} catch (error) {
+			console.warn('Could not read frame edit artwork from the character ZIP', error);
+		}
+	}
 	const { extra, dropped } = savedDetails(data);
-	return {
-		project: { manifest: m, images },
-		extra,
-		warnings: dropped
-			? [
-					'Some saved character details were damaged and were left out. Set up its pose rig again if needed.'
-				]
-			: [],
-		...(dropped ? { warningKeys: [message('import.warning.detailsDropped')] } : {})
-	};
+	const warnings: string[] = [];
+	const warningKeys: Message[] = [];
+	if (dropped) {
+		warnings.push(
+			'Some saved character details were damaged and were left out. Set up its pose rig again if needed.'
+		);
+		warningKeys.push(message('import.warning.detailsDropped'));
+	}
+	// Leave malformed record shapes for validate to reject as before. Availability is checked once
+	// the accepted artwork and metadata have passed validation.
+	return { project: { manifest: m, images }, extra, warnings, warningKeys };
 }
 
 interface PixelLabCharacter {

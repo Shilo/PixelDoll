@@ -10,6 +10,8 @@ import { itemHashes } from '../equipment/copy.ts';
 import { SLOTS } from '../items/slots.ts';
 import { retainMoves } from '../rig/moves.ts';
 import { cellHash, DEFAULT_MOVE, pinnedArtwork } from '../rig/rig.ts';
+import type { Img } from '../image/png.ts';
+import { MAX_ZIP_ENTRIES } from '../store/zip.ts';
 import { validEquipment } from '../runtime/paperdoll.js';
 import { leaveEmptyFrames, recoverArtwork } from './recovery.ts';
 import { applyExportSettings, type ExportSettings } from '../store/export-settings.ts';
@@ -18,9 +20,19 @@ import {
 	hashPattern,
 	hasVisibleBase,
 	manifestShape,
+	MAX_ARCHIVE_PIXELS,
 	type ImportedCharacter
 } from '../store/import.ts';
-import type { DirectionName, Engine, Item, Manifest, Preset, Project } from '../store/manifest.ts';
+import { DROPPED_EDIT_HISTORY, frameHistoryRefs, matchesArtworkSize } from '../store/artwork.ts';
+import type {
+	DirectionName,
+	Engine,
+	Item,
+	Manifest,
+	Preset,
+	Project,
+	Sha256
+} from '../store/manifest.ts';
 
 export type Look = Pick<Preset, 'items' | 'variants'> & Partial<Pick<Preset, 'id' | 'name'>>;
 
@@ -69,6 +81,7 @@ async function requestedExport(
 		look: Look;
 		settings: ExportSettings;
 		projectData?: ImportedCharacter['extra'];
+		readFrameArtwork?: (hash: Sha256) => Promise<Img>;
 		rpgWalk?: string;
 		actionLayering?: ActionSheetOptions;
 		/** A fixed manifest timestamp, so a project folder republish of an unchanged character writes identical files. */
@@ -251,12 +264,44 @@ async function requestedExport(
 			if (!(await include(hash)))
 				return blocked('Some saved images are damaged.', message('export.problem.damagedImages'));
 	}
+	const historyArtwork: Project['images'] = new Map();
+	if (o.readFrameArtwork) {
+		const unavailable = new Set<Sha256>();
+		let pixels = 0;
+		for (const im of images.values()) pixels += im.w * im.h;
+		for (const [hash, size] of frameHistoryRefs(manifest)) {
+			let im = images.get(hash) ?? historyArtwork.get(hash);
+			if (!im && !unavailable.has(hash)) {
+				try {
+					const candidate = p.images.get(hash) ?? (await o.readFrameArtwork(hash));
+					if (!fitsEditableImage(candidate) || (await cellHash(candidate)) !== hash)
+						unavailable.add(hash);
+					else if (matchesArtworkSize(candidate, size)) {
+						pixels += candidate.w * candidate.h;
+						if (
+							pixels > MAX_ARCHIVE_PIXELS ||
+							images.size + historyArtwork.size + 1 >= MAX_ZIP_ENTRIES
+						)
+							return blocked('This export is too large.', message('export.problem.tooLarge'));
+						im = candidate;
+						historyArtwork.set(hash, im);
+					}
+				} catch (error) {
+					console.warn('Could not read saved frame edit artwork for the character ZIP', error);
+					unavailable.add(hash);
+				}
+			}
+			if (!im || !matchesArtworkSize(im, size))
+				note(DROPPED_EDIT_HISTORY, message('import.warning.historyDropped'));
+		}
+	}
 	return exportZip(
 		{ manifest, images },
 		{
 			engines: [o.engine],
 			baked: o.baked,
 			projectData: o.projectData,
+			historyArtwork,
 			rpgWalk: o.rpgWalk,
 			actionLayering: o.actionLayering,
 			exportedAt: o.exportedAt,

@@ -8,13 +8,14 @@ import {
 import { recoverArtwork } from '../../src/lib/export/recovery.ts';
 import { retainMoves, retainMoveMetadata } from '../../src/lib/rig/moves.ts';
 import { variantOf } from '../../src/lib/dress/dress.ts';
+import { restoreOriginals } from '../../src/lib/frames/fix.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { decodePngBytes } from '../../src/lib/image/pngraw.ts';
-import { baseHashOf, cellHash } from '../../src/lib/rig/rig.ts';
+import { baseHashOf, cellHash, DEFAULT_MOVE } from '../../src/lib/rig/rig.ts';
 import { defaultExportSettings } from '../../src/lib/store/export-settings.ts';
 import { readCharacterZip } from '../../src/lib/store/import.ts';
 import { CURRENT_FORMAT, type ItemQa, type Project } from '../../src/lib/store/manifest.ts';
-import { unzip } from '../../src/lib/store/zip.ts';
+import { unzip, zip } from '../../src/lib/store/zip.ts';
 
 async function project(): Promise<Project> {
 	const image = makeImg(32, 32);
@@ -85,6 +86,95 @@ test('item ZIP imports back with only body and item without mutating source', as
 		'hat'
 	);
 	expect(source.manifest).toEqual(before);
+});
+
+test('Character ZIP keeps frame edit PNGs for Restore originals beside identical engine files', async () => {
+	const source = await project();
+	const body = source.manifest.items[0];
+	const [current] = body.layers[0].cells!.idle.south!;
+	source.manifest.rig.animations[0].id = DEFAULT_MOVE;
+	for (const item of source.manifest.items) {
+		const { idle } = item.layers[0].cells!;
+		item.layers[0].cells = { [DEFAULT_MOVE]: idle };
+	}
+	const saved = new Map(
+		await Promise.all(
+			[61, 62, 63].map(async (red) => {
+				const im = makeImg(32, 32);
+				im.data.set([red, 34, 51, 255]);
+				return [await cellHash(im), im] as const;
+			})
+		)
+	);
+	const [original, intermediate, rest] = [...saved.keys()];
+	body.frameEdits = [original, intermediate].map((before, index) => ({
+		version: 'frames-v1',
+		id: `edit-${index}`,
+		anim: DEFAULT_MOVE,
+		frames: [
+			{
+				dir: 'south',
+				cell: 0,
+				layers: [{ id: 'main', before, after: index === 0 ? intermediate : current }],
+				cut: { before: null, after: null },
+				...(index === 0 ? { rest } : {})
+			}
+		]
+	}));
+	const options = {
+		engine: 'generic' as const,
+		baked: false,
+		look: { items: { body: 'base', hair: 'hair', head: 'hat' }, variants: {} },
+		settings: defaultExportSettings(),
+		exportedAt: '2026-11-30T00:00:00.000Z'
+	};
+	const reads: string[] = [];
+	const withHistory = await buildExport(source, {
+		...options,
+		readFrameArtwork: async (hash) => {
+			reads.push(hash);
+			return saved.get(hash)!;
+		}
+	});
+	expect(withHistory.kind).toBe('requested');
+	expect(withHistory.warnings).toEqual([]);
+	expect(reads.sort()).toEqual([...saved.keys()].sort());
+	expect(source.images.size).toBe(1);
+
+	const withoutHistory = await buildExport(source, options);
+	expect(withHistory.entries.filter(({ name }) => !name.startsWith('cells/'))).toEqual(
+		withoutHistory.entries.filter(({ name }) => !name.startsWith('cells/'))
+	);
+	const imported = await readCharacterZip(withHistory.zip!);
+	expect(imported.warnings).toEqual([]);
+	const { manifest, images } = imported.project;
+	const importedBody = manifest.items[0];
+	expect(importedBody.frameEdits).toEqual(body.frameEdits);
+	for (const [hash, im] of saved) expect(images.get(hash)).toEqual(im);
+	const restored = restoreOriginals(manifest, importedBody);
+	expect(restored?.item.layers[0].cells?.[DEFAULT_MOVE]?.south).toEqual([original]);
+	expect(restored?.frames[0].first.rest).toBe(rest);
+
+	// A history PNG with a valid ZIP checksum but mismatched artwork cannot replace the original.
+	const originalPath = `cells/${original.slice(7)}.png`;
+	const corrupt = await zip(
+		withHistory.entries.map((entry) =>
+			entry.name === originalPath
+				? {
+						...entry,
+						data: withHistory.entries.find(({ name }) => name === `cells/${rest.slice(7)}.png`)!
+							.data
+					}
+				: entry
+		)
+	);
+	const incomplete = await readCharacterZip(corrupt);
+	expect(incomplete.warningKeys).toContainEqual(
+		expect.objectContaining({ key: 'import.warning.historyDropped' })
+	);
+	expect(incomplete.project.images.has(original)).toBe(false);
+	expect(incomplete.project.images.has(rest)).toBe(false);
+	expect(incomplete.project.manifest.items[0].frameEdits?.map(({ id }) => id)).toEqual(['edit-1']);
 });
 
 test('detaching omitted palette owner preserves uncolored selection', async () => {

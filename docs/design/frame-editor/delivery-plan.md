@@ -37,6 +37,9 @@ blobs, and the exact owned recovery draft checkpoint are written in one transact
 transaction leaves the draft available for retry. The successful save returns to the originating
 item or grid.
 
+Character ZIP includes available frame-edit originals in its editable copy. Import verifies those
+images and reports any history it had to drop. Engine sheets continue to use the accepted artwork.
+
 This verifies one equipment item per session. The release checklist remains open for cross-target
 drafts and atomic publication, portable draft recovery, body fitting, and durable joint edits.
 

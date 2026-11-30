@@ -1575,6 +1575,7 @@
 			"semiAlpha": "As bordas parcialmente transparentes foram convertidas para transparência de pixel art.",
 			"upscaledBase": "A arte parada parece ter sido ampliada em {scale}x. Ela é mantida como está: os itens feitos a partir dela usam mais pixels, misturam tamanhos de pixel e recoloram com menos limpeza. Importe a arte original em 1x se puder.",
 			"detailsDropped": "Alguns dados salvos do personagem estavam danificados e foram deixados de fora. Configure o rig de poses de novo, se precisar.",
+			"historyDropped": "Não foi possível manter parte do histórico de edição. Isso pode limitar a restauração das imagens originais.",
 			"compressedBase": "A arte parada parece comprimida ou redimensionada: muitas das suas cores aparecem uma única vez. Ela é mantida como está: os itens feitos a partir dela são mais difíceis de recortar, recolorir e alinhar. Importe a arte original se puder."
 		},
 		"error": {

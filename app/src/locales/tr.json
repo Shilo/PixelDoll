@@ -1570,6 +1570,7 @@
 			"semiAlpha": "Kısmen şeffaf kenarlar piksel sanatına uygun şeffaflığa dönüştürüldü.",
 			"upscaledBase": "Ayakta duran görsel {scale}x büyütülmüş gibi görünüyor. Olduğu gibi tutulur: ondan yapılan eşyalar daha fazla piksel kullanır, piksel boyutlarını karıştırır ve renk değişimi daha az temiz olur. Mümkünse özgün 1x görseli içe aktarın.",
 			"detailsDropped": "Kayıtlı bazı karakter bilgileri bozuktu ve dahil edilmedi. Gerekirse poz rig’ini yeniden kurun.",
+			"historyDropped": "Düzenleme geçmişinin bir bölümü korunamadı. Bu durum özgün görselleri geri yüklemeyi sınırlayabilir.",
 			"compressedBase": "Ayakta duran görsel sıkıştırılmış veya yeniden ölçeklenmiş görünüyor: birçok rengi yalnızca bir kez geçiyor. Olduğu gibi tutulur: ondan yapılan eşyaları kesmek, renklendirmek ve hizalamak zorlaşır. Mümkünse özgün görseli içe aktarın."
 		},
 		"error": {

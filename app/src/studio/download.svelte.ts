@@ -3,7 +3,7 @@
 import type { Look } from '../lib/export/build.ts';
 import { lazy, LoadError } from '../lib/lazy.ts';
 import { readExportSettings } from '../lib/store/export-settings.ts';
-import type { StoredProject } from '../lib/store/project.ts';
+import { readStoredImage, type StoredProject } from '../lib/store/project.ts';
 import type { Manifest, Project } from '../lib/store/manifest.ts';
 import { itemExportId, moveExportId } from '../lib/store/identity.ts';
 import { retainMoveMetadata } from '../lib/rig/moves.ts';
@@ -98,7 +98,11 @@ export const loadExportBuild = () => lazy(() => import('../lib/export/build.ts')
 /** Names the step a download is on, so its report can say where it failed. */
 type MarkStep = (step: DownloadStep) => void;
 
-async function zipOf({ project, look, record }: DownloadSource, mark: MarkStep) {
+async function zipOf(
+	{ project, look, record }: DownloadSource,
+	mark: MarkStep,
+	readFrameArtwork?: typeof readStoredImage
+) {
 	mark('builder');
 	const { buildExport } = await loadExportBuild();
 	mark('settings');
@@ -114,7 +118,8 @@ async function zipOf({ project, look, record }: DownloadSource, mark: MarkStep) 
 		baked: false,
 		look,
 		settings,
-		projectData: extra
+		projectData: extra,
+		readFrameArtwork
 	});
 	return {
 		zip: r.zip,
@@ -193,7 +198,7 @@ export function downloadCharacterZip(projectId: string) {
 	return download('character', projectId, name, async (mark) => {
 		const snapshot = await exportSource(projectId);
 		return {
-			...(await zipOf(snapshot, mark)),
+			...(await zipOf(snapshot, mark, snapshot.record ? readStoredImage : undefined)),
 			name: characterZipId(snapshot.project.manifest)
 		};
 	});

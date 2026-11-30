@@ -1,21 +1,15 @@
-import { layerFrame } from '../compose/compose.ts';
 import { pngSize } from '../image/png.ts';
 import { decodePngBytes } from '../image/pngraw.ts';
-import { cellHash, pinnedArtwork } from '../rig/rig.ts';
+import { cellHash } from '../rig/rig.ts';
 import { readWorkspaceSnapshot } from './db.ts';
 import { manifestShape } from './import.ts';
-import { replayable } from '../frames/history.ts';
-import {
-	supportedFormat,
-	type ItemFrameEdit,
-	type ItemPaletteRepair,
-	type Manifest
-} from './manifest.ts';
+import { artworkHashPattern as hashPattern, artworkRefs, pruneHistory } from './artwork.ts';
+import { supportedFormat } from './manifest.ts';
 import type { StoredProject } from './project.ts';
 import { MAX_ZIP_BYTES, MAX_ZIP_ENTRIES, zip } from './zip.ts';
 import { LocalizedError } from '../message.ts';
 
-const hashPattern = /^(?:sha256:)?([a-f0-9]{64})$/;
+export { artworkRefs, pruneHistory } from './artwork.ts';
 const maxRecords = 500;
 const maxPixels = 64 * 1024 * 1024;
 /** Thrown past the artwork budget: each archive reports it in its own words. */
@@ -42,11 +36,6 @@ export interface CopyArchive {
 	omitted?: number;
 }
 
-const object = (value: unknown): Record<string, unknown> | undefined =>
-	value !== null && typeof value === 'object' && !Array.isArray(value)
-		? (value as Record<string, unknown>)
-		: undefined;
-
 /** A saved Studio character (developer rigs stay out of every archive). */
 export const studioCharacter = (key: string, value: unknown) =>
 	key.startsWith('rig-') && (value as Partial<StoredProject> | undefined)?.origin === 'studio';
@@ -54,90 +43,6 @@ export const studioCharacter = (key: string, value: unknown) =>
 type FrameSize = { w: number; h: number };
 /** Characters an archive left out because they failed validation. */
 type Omitted = { characters: number };
-
-/** Every artwork reference of a character, Undo history included, with the frame size it must have when the reference fixes
- *  one. */
-export function* artworkRefs(manifest: Manifest): Generator<[unknown, FrameSize | undefined]> {
-	for (const pose of Object.values(manifest.rig.rest ?? {})) yield [pose?.image, manifest.rig.cell];
-	for (const hash of pinnedArtwork(manifest.rig)) yield [hash, manifest.rig.cell];
-	for (const item of manifest.items) {
-		for (const hash of Object.values(item.dressed ?? {})) yield [hash, undefined];
-		for (const layer of item.layers) {
-			const frame = layerFrame(manifest.rig, layer);
-			for (const dirs of Object.values(layer.cells ?? {}))
-				for (const cells of Object.values(dirs ?? {}))
-					for (const hash of cells ?? []) yield [hash, frame];
-		}
-		for (const edit of item.frameEdits ?? [])
-			for (const frame of edit.frames) {
-				if (frame.rest) yield [frame.rest, manifest.rig.cell];
-				for (const layer of frame.layers) {
-					if (layer.before) yield [layer.before, undefined];
-					if (layer.after) yield [layer.after, undefined];
-				}
-			}
-		for (const repair of item.paletteRepairs ?? [])
-			for (const frame of repair.frames)
-				for (const layer of frame.layers) {
-					yield [layer.before, undefined];
-					yield [layer.after, undefined];
-				}
-	}
-}
-
-/** Drop the Undo history (Fix frames edits and palette repairs) that is malformed or whose artwork `has` lacks, frame by frame.
- *  Compose and export never read it, so a character stays whole without it, while a reference to absent artwork would leave
- *  every later archive of the character incomplete. Returns whether anything was dropped. */
-export function pruneHistory(manifest: Manifest, has: (hex: string) => boolean): boolean {
-	const available = (hash: unknown) => {
-		const hex = typeof hash === 'string' && hashPattern.exec(hash)?.[1];
-		return !!hex && has(hex);
-	};
-	const optional = (hash: unknown) => hash == null || available(hash);
-	const layers = (value: unknown, kept: (layer: Record<string, unknown>) => boolean) =>
-		Array.isArray(value) && value.every((layer) => !!object(layer) && kept(object(layer)!));
-	let dropped = false;
-	function prune<T extends { frames: unknown[] }>(
-		list: unknown,
-		valid: (entry: T) => boolean,
-		keep: (frame: T['frames'][number]) => boolean
-	): T[] | undefined {
-		if (list === undefined) return undefined;
-		const entries = Array.isArray(list) ? (list as unknown[]) : [];
-		const out: T[] = [];
-		for (const value of entries) {
-			const entry = value as T;
-			if (!object(value) || !Array.isArray(entry.frames) || !valid(entry)) continue;
-			const frames = entry.frames.filter(keep);
-			if (frames.length)
-				out.push(frames.length === entry.frames.length ? entry : { ...entry, frames });
-		}
-		dropped ||=
-			!Array.isArray(list) ||
-			out.length !== entries.length ||
-			out.some((entry, index) => entry !== entries[index]);
-		return out;
-	}
-	for (const item of manifest.items) {
-		const edits = prune<ItemFrameEdit>(
-			item.frameEdits,
-			replayable,
-			(frame) =>
-				optional(frame.rest) &&
-				layers(frame.layers, (layer) => optional(layer.before) && optional(layer.after))
-		);
-		const repairs = prune<ItemPaletteRepair>(
-			item.paletteRepairs,
-			() => true,
-			(frame) =>
-				!!object(frame) &&
-				layers(frame.layers, (layer) => available(layer.before) && available(layer.after))
-		);
-		if (edits) item.frameEdits = edits;
-		if (repairs) item.paletteRepairs = repairs;
-	}
-	return dropped;
-}
 
 function recoverRecords(
 	projects: Map<string, unknown>,

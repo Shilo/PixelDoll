@@ -69,6 +69,8 @@ export interface ExportOptions {
 	/** One engine, with character files and its shared runtime delivered separately. Implies filesOnly. */
 	layout?: 'zip' | 'folder';
 	projectData?: ImportedCharacter['extra'];
+	/** Optional frame-edit art for the editable copy. */
+	historyArtwork?: Project['images'];
 	/** The walk move RPG Maker sheets take their steps from; the first eligible one when unset or not eligible. */
 	rpgWalk?: string;
 	/** Export IDs of item/clip/facing scopes whose original frames could not be recovered. */
@@ -319,7 +321,7 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 		}
 	}
 	files.push(...agentFiles(o.engines, runtimePath));
-	const projectFiles = await projectEntries(src, o.projectData);
+	const projectFiles = await projectEntries(src, o.projectData, o.historyArtwork);
 	const names = new Set<string>();
 	for (const { name } of [...files, ...projectFiles]) {
 		if (name.split('/').some(reservedPathSegment)) {

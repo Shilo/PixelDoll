@@ -1570,6 +1570,7 @@
 			"semiAlpha": "Partially transparent edges were converted to pixel-art transparency.",
 			"upscaledBase": "The standing artwork looks like a {scale}x upscale. It is kept as it is: items made from it cost more pixels, mix pixel sizes and recolor less cleanly. Import the original 1x art if you can.",
 			"detailsDropped": "Some saved character details were damaged and were left out. Set up its pose rig again if needed.",
+			"historyDropped": "Some edit history could not be kept. This can limit restoring original artwork.",
 			"compressedBase": "The standing artwork looks compressed or resampled: many of its colors appear only once. It is kept as it is: items made from it are harder to cut out, recolor and line up. Import the original art if you can."
 		},
 		"error": {
