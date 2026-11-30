@@ -1866,3 +1866,17 @@ test('a PixelLab layered paper-doll download imports its base and every variant 
 	expect(validate(mirrored)).toEqual([]);
 	expect(mirrored.manifest.items).toHaveLength(4);
 });
+
+test('an oblique PixelLab character imports as high top-down with a note', async () => {
+	const imported = await readCharacterZip(
+		await zip([
+			{
+				name: 'metadata.json',
+				data: enc.encode(JSON.stringify({ name: 'Oblique knight', view: 'oblique' }))
+			},
+			{ name: 'rotations/south.png', data: await encodePngBytes(sprite(100)) }
+		])
+	);
+	expect(imported.project.manifest.rig.view).toBe('high top-down');
+	expect(imported.warningKeys).toContainEqual({ key: 'import.warning.obliqueView' });
+});

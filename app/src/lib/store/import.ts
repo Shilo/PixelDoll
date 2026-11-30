@@ -391,7 +391,8 @@ interface PixelLabCharacter {
 	id?: string;
 	name?: string;
 	prompt?: string;
-	view?: Manifest['rig']['view'];
+	/** PixelLab's camera; `oblique` has no PixelDoll camera and imports as high top-down, as PixelLab's own ZIP labels it. */
+	view?: Manifest['rig']['view'] | 'oblique';
 	template_id?: string;
 	size?: { width: number; height: number };
 }
@@ -409,7 +410,10 @@ interface PixelLabMove {
 const object = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
 function pixelLabGeometry(character: PixelLabCharacter) {
-	if (character.view != null && !['low top-down', 'high top-down', 'side'].includes(character.view))
+	if (
+		character.view != null &&
+		!['low top-down', 'high top-down', 'side', 'oblique'].includes(character.view)
+	)
 		throw new LocalizedError(
 			'The character has an unsupported camera view.',
 			'import.error.cameraView'
@@ -1079,7 +1083,16 @@ async function pixelLab(
 			});
 		}
 		const rest = images.get(cells[restId][directions[0]]![0]!)!;
-		const view = meta.view ?? meta.character?.view ?? 'low top-down',
+		const camera = meta.view ?? meta.character?.view;
+		// PixelLab's oblique projection is drawn art PixelDoll keeps as is; its own calls only take the three v3 cameras, and
+		// PixelLab's character ZIP already labels an oblique character high top-down.
+		if (camera === 'oblique') {
+			warnings.push(
+				'PixelLab drew this character in oblique view. Its artwork is kept as is; new items and moves use the high top-down camera, so check how they line up.'
+			);
+			warningKeys.push(message('import.warning.obliqueView'));
+		}
+		const view = !camera ? 'low top-down' : camera === 'oblique' ? 'high top-down' : camera,
 			template = meta.template_id ?? meta.character?.template_id ?? 'mannequin';
 		const rig: Manifest['rig'] = {
 			cell: { w: frame, h: frame },

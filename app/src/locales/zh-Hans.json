@@ -1525,7 +1525,8 @@
 			"paperDollPoses": "仅导入了基础姿势。纸娃娃的其他姿势已略过。",
 			"paperDollVariant": "已略过“{item}”：此导出中没有它的图像。",
 			"paperDollLayers": "已略过“{item}”：其图层与角色的帧不匹配。",
-			"tooManyMoves": "仅导入了前 {kept} 个动作，另有 {left} 个已略过。角色除站立外最多可包含 99 个动作。"
+			"tooManyMoves": "仅导入了前 {kept} 个动作，另有 {left} 个已略过。角色除站立外最多可包含 99 个动作。",
+			"obliqueView": "PixelLab 以斜投影绘制了此角色。其图像保持不变；新装备和动作使用高俯视相机，请检查它们是否对齐。"
 		},
 		"error": {
 			"detail": "{detail}",

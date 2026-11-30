@@ -1575,7 +1575,8 @@
 			"paperDollPoses": "Only the base pose was imported. Other paper-doll poses were left out.",
 			"paperDollVariant": "“{item}” was left out: it has no artwork in this export.",
 			"paperDollLayers": "“{item}” was left out: its layers do not match the character's frames.",
-			"tooManyMoves": "Only the first {kept} moves were imported; {left} more were left out. A character holds up to 99 moves besides Standing."
+			"tooManyMoves": "Only the first {kept} moves were imported; {left} more were left out. A character holds up to 99 moves besides Standing.",
+			"obliqueView": "PixelLab drew this character in oblique view. Its artwork is kept as is; new items and moves use the high top-down camera, so check how they line up."
 		},
 		"error": {
 			"detail": "{detail}",

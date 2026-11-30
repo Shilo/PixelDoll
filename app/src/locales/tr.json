@@ -1575,7 +1575,8 @@
 			"paperDollPoses": "Yalnızca temel poz içe aktarıldı. Kâğıt bebeğin diğer pozları dışarıda bırakıldı.",
 			"paperDollVariant": "“{item}” dışarıda bırakıldı: bu dışa aktarımda görseli yok.",
 			"paperDollLayers": "“{item}” dışarıda bırakıldı: katmanları karakterin karelerine uymuyor.",
-			"tooManyMoves": "Yalnızca ilk {kept} animasyon içe aktarıldı; {left} animasyon daha dışarıda bırakıldı. Bir karakter, duruş dışında en fazla 99 animasyon içerebilir."
+			"tooManyMoves": "Yalnızca ilk {kept} animasyon içe aktarıldı; {left} animasyon daha dışarıda bırakıldı. Bir karakter, duruş dışında en fazla 99 animasyon içerebilir.",
+			"obliqueView": "PixelLab bu karakteri eğik görünümde çizdi. Görseli olduğu gibi korunur; yeni eşyalar ve animasyonlar yüksek yukarıdan bakış kamerasını kullanır, uyumlarını kontrol edin."
 		},
 		"error": {
 			"detail": "{detail}",

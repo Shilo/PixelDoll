@@ -1575,7 +1575,8 @@
 			"paperDollPoses": "Seule la pose de base a été importée. Les autres poses de la poupée à habiller ont été laissées de côté.",
 			"paperDollVariant": "« {item} » a été laissé de côté : cet export ne contient aucune image pour lui.",
 			"paperDollLayers": "« {item} » a été laissé de côté : ses calques ne correspondent pas aux images du personnage.",
-			"tooManyMoves": "Seules les {kept} premières animations ont été importées ; {left} autres ont été laissées de côté. Un personnage peut avoir jusqu’à 99 animations en plus de la pose debout."
+			"tooManyMoves": "Seules les {kept} premières animations ont été importées ; {left} autres ont été laissées de côté. Un personnage peut avoir jusqu’à 99 animations en plus de la pose debout.",
+			"obliqueView": "PixelLab a dessiné ce personnage en vue oblique. Ses images restent telles quelles ; les nouveaux objets et animations utilisent la caméra en vue de dessus haute, vérifiez donc leur alignement."
 		},
 		"error": {
 			"detail": "{detail}",
