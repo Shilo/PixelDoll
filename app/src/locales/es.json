@@ -3251,7 +3251,7 @@
 			"context": "Referencia de pie · {dir}",
 			"joint": "Articulación",
 			"chooseJoint": "Elige una articulación",
-			"preview": "Los cambios de articulación son temporales en esta vista previa.",
+			"preview": "Puedes restaurar los cambios en las articulaciones de la pose de pie en este dispositivo.",
 			"pending": "Deshaz los cambios de las articulaciones de pie antes de guardar en el personaje.",
 			"protected": "La imagen de referencia de pie está protegida.",
 			"nose": "Nariz",

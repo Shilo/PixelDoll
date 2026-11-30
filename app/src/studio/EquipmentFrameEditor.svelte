@@ -7,7 +7,8 @@
 		type HostEditorController,
 		type HostEditorState,
 		type OverlayRenderContext,
-		type ParkedView
+		type ParkedView,
+		type SnapshotToken
 	} from '@pixeldoll/editor';
 	import { untrack } from 'svelte';
 	import { formatNumber, t } from 'svelte-whisper';
@@ -28,7 +29,10 @@
 		createStandingInteraction,
 		type StandingJointView
 	} from '../lib/rig/standing-interaction.ts';
-	import { prepareStandingRevision } from '../lib/rig/standing-revision.ts';
+	import {
+		prepareStandingRevision,
+		type StandingRevisionDraft
+	} from '../lib/rig/standing-revision.ts';
 	import { displayError } from '../lib/i18n.ts';
 	import { displayDirection } from './displayDirection.ts';
 	import { displayMove } from './displayMove.ts';
@@ -36,14 +40,14 @@
 	import Sheet from './Sheet.svelte';
 	import {
 		clearEquipmentFrameDraft,
-		createEquipmentFrameDraft,
+		createEquipmentFrameDraftSnapshot,
 		EquipmentFrameDraftError,
-		listEquipmentFrameDrafts,
-		resumeEquipmentFrameDraft,
-		saveEquipmentFrameDraft,
+		listEquipmentFrameDraftSnapshots,
+		resumeEquipmentFrameDraftSnapshot,
+		saveEquipmentFrameDraftSnapshot,
 		type EquipmentFrameDraftInfo,
-		type EquipmentFrameDraftEdits,
-		type EquipmentFrameDraftScope
+		type EquipmentFrameDraftScope,
+		type EquipmentFrameDraftSnapshot
 	} from '../lib/frames/editor-draft.ts';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
@@ -75,6 +79,7 @@
 	let draft = $state.raw<EquipmentFrameDraftInfo>();
 	let proposedDiscard = $state.raw<EquipmentFrameDraftInfo>();
 	let recovering = $state(false);
+	let restoredToken: SnapshotToken | undefined;
 	let draftStatus = $state<'pending' | 'saved' | 'failed'>();
 	let draftFailure: unknown;
 	let scope: EquipmentFrameDraftScope;
@@ -83,6 +88,7 @@
 	const standingKey = 'standing-reference';
 	let standing = $state.raw<{
 		address: CelAddress;
+		baseline: StandingRevisionDraft;
 		joints: NonNullable<ReturnType<typeof createStandingInteraction>>;
 	}>();
 	let parked = $state.raw<{ view: ParkedView; tool: HostEditorState['tool']; asWorn: boolean }>();
@@ -156,11 +162,6 @@
 					clip: frame.clip.id,
 					sourceFacing: frame.source.id
 				};
-				recovery = await listEquipmentFrameDrafts(scope).catch(() => {
-					draftStatus = 'failed';
-					return [];
-				});
-				if (!active) return;
 				const body = project.manifest.items.find((item) => item.id === rig.baseItem);
 				const reference = body && layerFrame(rig, body.layers[0]);
 				const cels: HostCelInput[] = [];
@@ -174,10 +175,8 @@
 					current: rec.standingRevisions?.[direction]
 				};
 				// loadProject already decoded the measured reference into Project.images.
-				const artwork =
-					standingInput && prepareStandingRevision(standingInput)
-						? project.images.get(standingInput.image)
-						: undefined;
+				const standingBaseline = standingInput ? prepareStandingRevision(standingInput) : undefined;
+				const artwork = standingBaseline && project.images.get(standingBaseline.correction.image);
 				const origin = { x: frame.bounds.x - rig.pivot.x, y: frame.bounds.y - rig.pivot.y };
 				const standingArtwork = artwork?.w === rig.cell.w && artwork.h === rig.cell.h && artwork;
 				if (standingArtwork)
@@ -262,7 +261,7 @@
 				element = editor;
 				controller = c;
 				session = opened;
-				if (standingArtwork && standingInput) {
+				if (standingArtwork && standingInput && standingBaseline) {
 					const address = { layerId: mapping.layers.context, frameId: mapping.frames[standingKey] };
 					const joints = createStandingInteraction({
 						controller: c,
@@ -277,10 +276,15 @@
 						onRefusal: (result) => (notice = result.reason.message)
 					});
 					if (joints) {
-						standing = { address, joints };
+						standing = { address, baseline: standingBaseline, joints };
 						removeOverlay = c.addOverlay(joints.overlay);
 					}
 				}
+				recovery = await listRecoverableDrafts().catch(() => {
+					draftStatus = 'failed';
+					return [];
+				});
+				if (!active) return;
 				part = first;
 				shades = [...palette].sort();
 				color = shades[0] ?? '';
@@ -297,7 +301,21 @@
 								return index === undefined ? [] : [index];
 							})
 						);
-						if (changed.size) queueDraft(changed);
+						const changedStanding = event.changes.some(
+							(entry) => entry.kind === 'draft' && entry.keys.includes(standingKey)
+						);
+						if (changed.size || changedStanding) {
+							for (const index of changed) working.delete(index);
+							for (const [index, parts] of collectEdits(changed)) working.set(index, parts);
+							// A claimed snapshot is already durable. Track the restored pixels for later edits.
+							if (restoredToken && c.sameState(event.token, restoredToken))
+								restoredToken = undefined;
+							else
+								queueDraftSnapshot({
+									edits: new Map(working),
+									standing: c.getDraft(standingKey) as StandingRevisionDraft | undefined
+								});
+						}
 					}
 					if (event.type === 'tool') {
 						if (parked && standing && !event.hostTool)
@@ -524,29 +542,29 @@
 	const draftStamp = async (cells: Iterable<number>) =>
 		'frame-editor-v2:' + (await sha256(equipmentFrameVersion(session!, cells)));
 
-	function queueDraft(changed: ReadonlySet<number>) {
-		for (const index of changed) working.delete(index);
-		for (const [index, parts] of collectEdits(changed)) working.set(index, parts);
-		queueDraftSnapshot(new Map(working));
+	async function listRecoverableDrafts() {
+		const entries = await listEquipmentFrameDraftSnapshots(scope);
+		return entries.filter(({ hasStanding }) => !hasStanding || standing);
 	}
 
-	function queueDraftSnapshot(edits: EquipmentFrameDraftEdits) {
+	function queueDraftSnapshot(snapshot: EquipmentFrameDraftSnapshot) {
 		const sequence = ++draftSequence;
+		const hasChanges = snapshot.edits.size > 0 || snapshot.standing !== undefined;
 		draftStatus = 'pending';
 		autosave = autosave.then(async () => {
 			if (sequence !== draftSequence) return;
 			try {
-				if (edits.size) {
-					const baseline = await draftStamp(edits.keys());
+				if (hasChanges) {
+					const baseline = await draftStamp(snapshot.edits.keys());
 					if (sequence !== draftSequence) return;
 					draft = draft
-						? await saveEquipmentFrameDraft(scope, draft, baseline, edits)
-						: await createEquipmentFrameDraft(scope, baseline, edits);
+						? await saveEquipmentFrameDraftSnapshot(scope, draft, baseline, snapshot)
+						: await createEquipmentFrameDraftSnapshot(scope, baseline, snapshot);
 				} else if (draft) {
 					await clearEquipmentFrameDraft(scope, draft);
 					draft = undefined;
 				}
-				if (sequence === draftSequence) draftStatus = edits.size ? 'saved' : undefined;
+				if (sequence === draftSequence) draftStatus = hasChanges ? 'saved' : undefined;
 			} catch (error) {
 				if (sequence === draftSequence) {
 					draftFailure = error;
@@ -559,13 +577,16 @@
 
 	async function recover(entry: EquipmentFrameDraftInfo) {
 		if (recovering || dirty) return;
+		const { token } = controller.getState();
 		recovering = true;
 		problem = undefined;
 		try {
-			const recovered = await resumeEquipmentFrameDraft(
+			await autosave;
+			const recovered = await resumeEquipmentFrameDraftSnapshot(
 				scope,
 				entry,
-				await draftStamp(entry.cellIndices)
+				await draftStamp(entry.cellIndices),
+				standing?.baseline
 			);
 			const cels = [...recovered.edits].flatMap(([index, parts]) => {
 				const frameId = frameIds.get(index);
@@ -588,15 +609,31 @@
 					};
 				});
 			});
-			const applied = controller.execute({ type: 'write', cels, label: t('frameEditor.recover') });
+			const label = t('frameEditor.recover');
+			const write = { type: 'write' as const, cels, label };
+			const applied = controller.execute(
+				recovered.standing
+					? {
+							type: 'transaction',
+							label,
+							commands: [
+								...(cels.length ? [write] : []),
+								{ type: 'draft', set: { [standingKey]: recovered.standing }, label }
+							]
+						}
+					: write,
+				token
+			);
 			if (!applied.ok) throw new Error(applied.reason.message);
+			if (applied.changed) restoredToken = applied.token;
 			draft = recovered.draft;
 			recovery = recovery.filter(({ sessionId }) => sessionId !== entry.sessionId);
 			draftStatus = 'saved';
-			if (applied.changed) chooseFrame(recovered.edits.keys().next().value ?? cell);
+			const firstCell = recovered.edits.keys().next().value;
+			if (applied.changed && firstCell !== undefined) chooseFrame(firstCell);
 		} catch {
 			// Refresh revisions if another tab wrote or claimed this entry.
-			recovery = await listEquipmentFrameDrafts(scope).catch(() => recovery);
+			recovery = await listRecoverableDrafts().catch(() => recovery);
 			problem = new Error(t('frameEditor.conflict'));
 		} finally {
 			recovering = false;
@@ -639,7 +676,7 @@
 			await autosave;
 			if (sequence !== draftSequence) throw new EquipmentFrameDraftError('conflict');
 			if (edits.size && draftStatus === 'failed') {
-				sequence = queueDraftSnapshot(edits);
+				sequence = queueDraftSnapshot({ edits });
 				await autosave;
 				if (sequence !== draftSequence) throw new EquipmentFrameDraftError('conflict');
 			}
@@ -693,7 +730,7 @@
 	title={t('frameEditor.title')}
 	wide
 	overlay
-	dirty={standingDirty || (dirty && draftStatus !== 'saved')}
+	dirty={dirty && draftStatus !== 'saved'}
 	locked={saving || recovering}
 	onclose={close}
 >
@@ -861,7 +898,7 @@
 			{/each}
 		</div>
 	{/if}
-	{#if dirty && !standingDirty && draftStatus === 'saved'}
+	{#if dirty && draftStatus === 'saved'}
 		<p role="status">{t('frameEditor.draftSaved')}</p>
 	{:else if draftStatus === 'failed'}
 		<p class="bu-notice" data-tone="warning" role="status">{t('frameEditor.draftFailed')}</p>
@@ -874,7 +911,7 @@
 		{:else if parked}
 			<p class="foot-note">{t('frameEditor.standing.preview')}</p>
 		{/if}
-		{#if dirty && !standingDirty && draft && draftStatus === 'saved'}
+		{#if dirty && draft && draftStatus === 'saved'}
 			<button
 				class="bu-action btn"
 				type="button"

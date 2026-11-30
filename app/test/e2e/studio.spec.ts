@@ -14392,7 +14392,11 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 	page,
 	context
 }, info) => {
-	await context.route('https://*.pixellab.ai/**', (route) => route.abort());
+	const apiCalls: string[] = [];
+	await context.route('https://*.pixellab.ai/**', (route) => {
+		apiCalls.push(route.request().url());
+		return route.abort();
+	});
 	await page.addInitScript(() => {
 		localStorage.setItem('pixeldoll.agentKey', 'off');
 		localStorage.setItem('pixeldoll.developerMode', '1');
@@ -14484,6 +14488,41 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 		}, opaque);
 	const history = async (name: 'Undo' | 'Redo') =>
 		editor.getByRole('button', { name, exact: true }).click();
+	const deviceDraftSaved = editor.getByText('Draft saved on this device.');
+	const saveToCharacter = editor.getByRole('button', { name: 'Save to character' });
+	const editJoints = editor.getByRole('button', { name: 'Edit standing joints' });
+	const returnToEquipment = editor.getByRole('button', { name: 'Back to equipment frame' });
+	const jointPicker = editor.getByRole('combobox', { name: 'Joint', exact: true });
+	const nudgeRight = editor.getByRole('button', { name: 'Right', exact: true });
+	const closeEditor = editor.getByRole('button', { name: 'Close', exact: true });
+	const restoreDraft = editor.getByRole('button', { name: /^Restore draft/ });
+	const deviceDraftFailed = editor.getByText('This draft could not be saved on this device.');
+	const failDraftWrite = () =>
+		page.evaluate(() => {
+			const put = IDBObjectStore.prototype.put;
+			IDBObjectStore.prototype.put = function (value, key) {
+				if (typeof key === 'string' && key.startsWith('dress-frame-editor:')) {
+					IDBObjectStore.prototype.put = put;
+					throw new Error('Synthetic draft autosave failure');
+				}
+				return put.call(this, value, key);
+			};
+		});
+	await editJoints.click();
+	await jointPicker.selectOption('NOSE');
+	await failDraftWrite();
+	await nudgeRight.click();
+	await expect(deviceDraftFailed).toBeVisible();
+	await closeEditor.click();
+	await page.getByRole('button', { name: 'Keep editing', exact: true }).click();
+	await expect(editor).toBeVisible();
+	await history('Undo');
+	await history('Redo');
+	await expect(deviceDraftSaved).toBeVisible();
+	await expect(saveToCharacter).toBeDisabled();
+	await history('Undo');
+	await expect(deviceDraftSaved).toHaveCount(0);
+	await returnToEquipment.click();
 	await editor.getByRole('button', { name: 'Pencil', exact: true }).click();
 	const blank = await point(false);
 	await page.mouse.click(blank.x, blank.y);
@@ -14513,13 +14552,19 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 			const controller = await element.getController();
 			const { target, tool, presentation } = controller.getState();
 			const cel = controller.readCel(target)!;
+			const jointDraft = controller.getDraft('standing-reference') as
+				import('../../src/lib/rig/standing-revision.ts').StandingRevisionDraft | undefined;
+			const nose = jointDraft?.correction.edits.find(({ label }) => label === 'NOSE');
 			return {
 				target,
 				tool,
 				presentation,
 				bytes: Array.from(cel.data),
-				jointDraft: controller.getDraft('standing-reference'),
-				center: controller.documentToClient({ x: cel.x + cel.width / 2, y: cel.y + cel.height / 2 })
+				jointDraft,
+				nose: controller.documentToClient({
+					x: cel.x + cel.width * (nose?.x ?? 0.5),
+					y: cel.y + cel.height * (nose?.y ?? 0.5)
+				})
 			};
 		});
 	await editor.getByRole('button', { name: 'As worn', exact: true }).click();
@@ -14530,11 +14575,12 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 	expect(standing.target).not.toEqual(parked.target);
 	await editor.getByRole('combobox', { name: 'Joint', exact: true }).selectOption('NOSE');
 	await editor.getByRole('button', { name: 'Right', exact: true }).click();
+	await canvas.scrollIntoViewIfNeeded();
 	const nudged = await editorState();
 	expect(nudged.jointDraft).toBeDefined();
-	await page.mouse.move(nudged.center.x, nudged.center.y);
+	await page.mouse.move(nudged.nose.x, nudged.nose.y);
 	await page.mouse.down();
-	await page.mouse.move(nudged.center.x + 10, nudged.center.y + 10, { steps: 4 });
+	await page.mouse.move(nudged.nose.x + 10, nudged.nose.y + 10, { steps: 4 });
 	await page.mouse.up();
 	expect((await editorState()).jointDraft).not.toEqual(nudged.jointDraft);
 	expect((await editorState()).bytes).toEqual(standing.bytes);
@@ -14555,6 +14601,26 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 	expect(resumed.presentation).toBe(parked.presentation);
 	await editor.getByRole('button', { name: 'Source artwork', exact: true }).click();
 	await expect(editor.getByRole('button', { name: 'Save to character' })).toBeEnabled();
+
+	const equipmentPixels = () =>
+		page.evaluate(async () => {
+			const element = document.querySelector(
+				'pixel-editor'
+			) as import('@pixeldoll/editor').PixelEditorElement;
+			return (await element.getController())
+				.capture()
+				.cels.filter((cel) => cel.writable && (cel.frameKey === '3' || cel.frameKey === '4'))
+				.map(({ frameKey, data }) => [frameKey, Array.from(data)] as const);
+		});
+	const mixedPixels = await equipmentPixels();
+	await editJoints.click();
+	await jointPicker.selectOption('NOSE');
+	await nudgeRight.click();
+	await expect(deviceDraftSaved).toBeVisible();
+	await expect(saveToCharacter).toBeDisabled();
+	await closeEditor.click();
+	await expect(editor).toHaveCount(0);
+	await expect(frames).toBeVisible();
 
 	const projectId = await page.evaluate(
 		async () => (await import('/src/studio/state.svelte.ts' as string)).doc.id
@@ -14597,19 +14663,49 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 	expect(neighbor).not.toBe(before[1]);
 	await page.reload();
 	await openFrame();
-	await editor.getByRole('button', { name: /^Restore draft/ }).click();
-	await expect(editor.getByRole('button', { name: 'Save to character' })).toBeEnabled();
+	await expect(restoreDraft).toBeVisible();
+	const originalPixels = await equipmentPixels();
+	const acceptedStanding = () =>
+		sibling.evaluate(async (id) => {
+			const db = (await import(
+				'/src/lib/store/db.ts' as string
+			)) as typeof import('../../src/lib/store/db.ts');
+			return (await db.get<import('../../src/lib/store/project.ts').StoredProject>('projects', id))
+				?.standingRevisions?.east;
+		}, projectId);
+	const beforeStanding = await acceptedStanding();
+	await restoreDraft.click();
+	await expect(deviceDraftSaved).toBeVisible();
+	await expect(saveToCharacter).toBeDisabled();
+	expect(await equipmentPixels()).toEqual(mixedPixels);
+	expect((await editorState()).jointDraft).toEqual(nudged.jointDraft);
+	await canvas.focus();
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect(editor).toBeVisible();
+	expect(await snapshot()).toEqual(before.map((hash, i) => (i === 1 ? neighbor : hash)));
+	expect(await acceptedStanding()).toEqual(beforeStanding);
+	await history('Undo');
+	expect(await equipmentPixels()).toEqual(originalPixels);
+	expect((await editorState()).jointDraft).toBeUndefined();
+	await expect(saveToCharacter).toBeDisabled();
+	await history('Redo');
+	await expect(deviceDraftSaved).toBeVisible();
+	expect(await equipmentPixels()).toEqual(mixedPixels);
+	expect((await editorState()).jointDraft).toEqual(nudged.jointDraft);
+	await editJoints.click();
+	await jointPicker.selectOption('NOSE');
+	await editor.getByRole('button', { name: 'Left', exact: true }).click();
+	expect((await editorState()).jointDraft).toBeUndefined();
+	await returnToEquipment.click();
+	await expect(saveToCharacter).toBeEnabled();
+	await expect(deviceDraftSaved).toBeVisible();
+	await closeEditor.click();
+	await expect(editor).toHaveCount(0);
+	await frames.getByRole('button', { name: /^Edit east frame 4$/i }).click();
+	await restoreDraft.click();
+	await expect(saveToCharacter).toBeEnabled();
 	const later = await updateNeighbor(2);
-	await page.evaluate(() => {
-		const put = IDBObjectStore.prototype.put;
-		IDBObjectStore.prototype.put = function (value, key) {
-			if (typeof key === 'string' && key.startsWith('dress-frame-editor:')) {
-				IDBObjectStore.prototype.put = put;
-				throw new Error('Synthetic draft autosave failure');
-			}
-			return put.call(this, value, key);
-		};
-	});
+	await failDraftWrite();
 	await editor.getByRole('button', { name: 'Right', exact: true }).click();
 	await expect(editor.getByText('This draft could not be saved on this device.')).toBeVisible();
 	const capturedHashes = await page.evaluate(async () => {
@@ -14714,6 +14810,8 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 			.cells.walk.east[3];
 	}, projectId);
 	expect(stored).toBe(competing);
+	expect(await acceptedStanding()).toEqual(beforeStanding);
 	await sibling.close();
 	expect(downloads).toEqual([]);
+	expect(apiCalls).toEqual([]);
 });

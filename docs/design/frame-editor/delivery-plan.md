@@ -49,15 +49,16 @@ The developer-only preview uses the equipment editor's existing canvas and Undo 
 standing joints** opens a complete measured reference on the drawn facing, with its artwork
 protected. A mirrored view resolves to its drawn source. The Studio test checks marker drag, named
 nudging, chronological Undo, and raster byte equality. Returning restores the equipment view and
-tool. Pending joint corrections live in the current editor session and block Save.
+tool. Pending joint corrections block Save to the character.
 
 The checked standing writer and editable ZIP v2 support are implemented separately. ZIP v2 carries
 accepted standing heads with exact artwork and measurement bindings, validates them on read, and
 assigns the new local project ID on import. The internal mixed writer publishes equipment pixels,
-the standing correction, and the owned equipment checkpoint in one transaction. Studio wiring
-still needs device recovery for pending joint edits. Library backup validates standing heads and
-rebinds valid revisions on conflict copies. Before enabling joint Save, fitting and future requests
-must read and stamp the effective calibration.
+the standing correction, and the owned editor checkpoint in one transaction. The preview stores
+pending joint edits with equipment pixels on the device and restores them as one Undo step. Library
+backup validates standing heads and rebinds valid revisions on conflict copies. Add Move checks
+the approved binding at dispatch. Equipment still needs the equivalent queue check before joint
+Save is enabled.
 
 ### Body fitting integration boundary
 

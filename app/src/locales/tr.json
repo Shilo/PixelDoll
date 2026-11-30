@@ -3251,7 +3251,7 @@
 			"context": "Ayakta duruş referansı · {dir}",
 			"joint": "Eklem",
 			"chooseJoint": "Bir eklem seç",
-			"preview": "Eklem değişiklikleri bu önizlemede geçicidir.",
+			"preview": "Ayakta duruşun eklem değişikliklerini bu cihazda geri yükleyebilirsin.",
 			"pending": "Karaktere kaydetmeden önce ayakta duruş eklemlerindeki değişiklikleri geri al.",
 			"protected": "Ayakta duruş referans görseli korumalıdır.",
 			"nose": "Burun",

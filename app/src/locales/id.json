@@ -3169,7 +3169,7 @@
 			"context": "Referensi pose berdiri · {dir}",
 			"joint": "Sendi",
 			"chooseJoint": "Pilih sendi",
-			"preview": "Perubahan sendi hanya sementara di pratinjau ini.",
+			"preview": "Kamu bisa memulihkan perubahan sendi pose berdiri di perangkat ini.",
 			"pending": "Urungkan perubahan sendi pose berdiri sebelum menyimpan ke karakter.",
 			"protected": "Gambar referensi pose berdiri dilindungi.",
 			"nose": "Hidung",

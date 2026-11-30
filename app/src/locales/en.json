@@ -3251,7 +3251,7 @@
 			"context": "Standing reference · {dir}",
 			"joint": "Joint",
 			"chooseJoint": "Choose a joint",
-			"preview": "Joint edits are temporary in this preview.",
+			"preview": "You can restore standing joint edits on this device.",
 			"pending": "Undo standing joint edits before saving to the character.",
 			"protected": "The standing reference artwork is protected.",
 			"nose": "Nose",
