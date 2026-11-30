@@ -535,4 +535,5 @@ test('turning on Show all of a slot under the item while its move generates keep
 	save.mockImplementationOnce(async (_id, _item, _images, _ladder, guard) => guard!(stored));
 	await animateAnchoredItem(ctx, item, 'custom_18', ['east'], 99);
 	expect(save.mock.calls.at(-1)![1].layers[0].cells!.custom_18?.east).toHaveLength(18);
+	expect(save.mock.calls.at(-1)![1].untucks).toEqual(['hair']);
 });

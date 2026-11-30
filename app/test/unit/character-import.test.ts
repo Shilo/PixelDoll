@@ -2203,3 +2203,51 @@ test('paper-doll outfit scoring ignores fully hidden items, prefers hair made fo
 	);
 	expect(odd.project.manifest.slots.some((slot) => slot.id === 'pixellab-constructor')).toBe(true);
 });
+
+test('without its headwear worn, full hair beats hair made for under it whatever the listing order', async () => {
+	const png = async (name: string, im: Img) => ({ name, data: await encodePngBytes(im) });
+	const box = (x0: number, x1: number, y0: number, y1: number, rgba: number[]) => {
+		const im = makeImg(48, 48);
+		for (let y = y0; y <= y1; y++)
+			for (let x = x0; x <= x1; x++) im.data.set(rgba, (y * 48 + x) * 4);
+		return im;
+	};
+	const base = sprite(100, 18),
+		fullHair = box(16, 29, 8, 24, [90, 50, 20, 255]),
+		underHair = box(16, 29, 22, 24, [90, 50, 20, 255]),
+		helmet = box(16, 29, 6, 21, [150, 150, 160, 255]);
+	const sheet = makeImg(48, 48);
+	for (const im of [base, fullHair])
+		for (let i = 0; i < im.data.length; i += 4)
+			if (im.data[i + 3]) sheet.data.set(im.data.subarray(i, i + 4), i);
+	const layout = {
+		size: { width: 48, height: 48 },
+		directions: ['east'],
+		slots: [
+			{
+				name: 'hair',
+				variants: [
+					{ description: 'Hair under helmet', folder: 'hair/1_Hair_under_helmet' },
+					{ description: 'Full hair', folder: 'hair/2_Full_hair' }
+				]
+			},
+			{ name: 'head', variants: [{ description: 'Helmet', folder: 'head/3_Helmet' }] }
+		],
+		poses: [{ name: 'Base', description: null, folder: 'base' }],
+		animations: []
+	};
+	const imported = await readCharacterZip(
+		await zip([
+			{ name: 'layers/paperdoll.json', data: enc.encode(JSON.stringify(layout)) },
+			await png('with the outfit/Hero-Rotations-E.png', sheet),
+			await png('layers/poses/base/east.png', base),
+			await png('layers/layers/hair/1_Hair_under_helmet/base/east.png', underHair),
+			await png('layers/layers/hair/2_Full_hair/base/east.png', fullHair),
+			await png('layers/layers/head/3_Helmet/base/east.png', helmet)
+		])
+	);
+	expect(imported.project.manifest.presets[0].items).toEqual({
+		body: 'base',
+		hair: 'hair-full-hair'
+	});
+});

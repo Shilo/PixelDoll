@@ -269,7 +269,10 @@ export async function wornVariants(
 	}
 	const same = (a: Uint8ClampedArray, at: number, on: number) =>
 		[0, 1, 2, 3].every((k) => a[at + k] === sheet.data[on + k]);
-	const best = new Map<string, { variant: PaperDollVariant; score: number; covered: number }>();
+	const best = new Map<
+		string,
+		{ variant: PaperDollVariant; score: number; matching: number; covered: number }
+	>();
 	let compared = false;
 	for (const variant of variants) {
 		const above = variants.filter(({ slot }) => order.indexOf(slot) > order.indexOf(variant.slot));
@@ -301,12 +304,17 @@ export async function wornVariants(
 		if (counted) compared = true;
 		const score = counted ? matching / counted : 0;
 		const current = best.get(variant.slot);
-		// On a tie the variant the sheet hides least wins: hair made to sit under a headwear over the full hair.
+		// On a tie the variant showing more of the sheet wins (full hair when no headwear is worn), then the one the sheet hides
+		// least (hair made to sit under the worn headwear, which matches the same visible pixels as the full hair).
 		if (
 			score >= 0.5 &&
-			(!current || score > current.score || (score === current.score && covered < current.covered))
+			(!current ||
+				score > current.score ||
+				(score === current.score &&
+					(matching > current.matching ||
+						(matching === current.matching && covered < current.covered))))
 		)
-			best.set(variant.slot, { variant, score, covered });
+			best.set(variant.slot, { variant, score, matching, covered });
 	}
 	return compared ? new Set([...best.values()].map(({ variant }) => variant)) : undefined;
 }
