@@ -48,7 +48,7 @@
 	import { encodePng } from '../lib/image/png.ts';
 	import { readReference } from '../lib/image/reference.ts';
 	import { SWATCHES } from '../lib/dress/dress.ts';
-	import type { RigCtx } from '../lib/items/run.ts';
+	import { reviewItemStanding, type RigCtx } from '../lib/items/run.ts';
 	import { padOf, type Method } from '../lib/items/items.ts';
 	import { ChevronRight, Import, Info, Sparkles, TriangleAlert } from './icons.ts';
 	import ImportItemsPane from './ImportItemsPane.svelte';
@@ -335,7 +335,18 @@ ${name}` !== typedAtStart || reference !== openedReference
 		}
 	}
 	function go() {
-		if (!canMake || !plan || !m || gens === undefined) return;
+		if (!canMake || !plan || !m || !context || gens === undefined) return;
+		const i = { ...$state.snapshot(plannedInput), method: plan.method };
+		let standingInputs: ReturnType<typeof reviewItemStanding>;
+		try {
+			standingInputs = reviewItemStanding(context.rec, {
+				...newItemSpec(context, i),
+				method: i.method
+			});
+		} catch (error) {
+			toast(errorMessage(error), { tone: 'danger', error });
+			return;
+		}
 		busy = true;
 		formDrafts.item = {
 			projectId: doc.id,
@@ -350,10 +361,10 @@ ${name}` !== typedAtStart || reference !== openedReference
 			method: plan.method,
 			...(reference ? { reference } : {})
 		};
-		const i = { ...$state.snapshot(plannedInput), method: plan.method };
 		const consent = {
 			projectId: doc.id,
 			gens,
+			standingInputs,
 			rig: JSON.stringify(m.rig),
 			...(app.key && !app.keyRejected ? { keyRevision: getKeyRevision() } : {}),
 			...(joints?.quote ? { joints: joints.quote } : {})

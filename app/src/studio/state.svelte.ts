@@ -4514,6 +4514,7 @@ interface ItemAttemptConsent {
 	rig?: string;
 	keyRevision?: number;
 	joints?: ItemJointQuote;
+	standingInputs?: Draft['standingInputs'];
 	replaces?: { id: string; reviewed: string };
 }
 export async function startItem(input: NewItemInput, consent?: ItemAttemptConsent) {
@@ -4554,8 +4555,11 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 		if (shown) toast(shown);
 	}
 	await flushSave();
+	const routes = await lazy(() => import('./itemRoute.ts'));
+	const route = routes.itemRoute;
+	const { assertItemStanding, reviewItemStanding, ItemStandingChangedError } =
+		await import('../lib/items/run.ts');
 	let ctx = await loadProject(projectId);
-	const route = await itemFlow();
 	// Taking over another tab rehydrates drafts. Match reviewed content, not the old in-memory object.
 	const replaced = consent?.replaces && gens.find((g) => g.draft.spec.id === consent.replaces!.id);
 	if (
@@ -4578,6 +4582,17 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 		return false;
 	}
 	const plan = route.plan(ctx.rec.manifest.rig, ctx, input);
+	let standingInputs = consent?.standingInputs;
+	if (replaced) {
+		assertItemStanding(replaced.draft, ctx.rec);
+	} else if (consent) {
+		const reviewed = reviewItemStanding(ctx.rec, {
+			...routes.newItemSpec(ctx, input),
+			method: plan.method
+		});
+		if (stableStringify(standingInputs) !== stableStringify(reviewed))
+			throw new ItemStandingChangedError();
+	}
 	if (
 		consent &&
 		(!Number.isFinite(consent.gens) ||
@@ -4596,7 +4611,13 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 				'The source or quote changed. Check the cost again before generating.',
 				'stateGeneration.changed'
 			);
-		ctx = await fitItemStanding(ctx, input, plan, consent.joints, consent.keyRevision);
+		({ ctx, standingInputs } = await fitItemStanding(
+			ctx,
+			input,
+			plan,
+			consent.joints,
+			consent.keyRevision
+		));
 		const fitted = route.plan(ctx.rec.manifest.rig, ctx, input);
 		if (fitted.jointViews.length || fitted.gens !== plan.gens || fitted.method !== plan.method)
 			throw new LocalizedError(
@@ -4605,9 +4626,16 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 			);
 	}
 	const taken = gens.map((g) => g.draft.spec.id); // read and claimed with no await between: concurrent starts get distinct ids
+	const draft = route.draft(ctx, input, taken);
+	if (replaced) {
+		if (draft.standingInputs)
+			assertItemStanding({ ...draft, standingInputs: replaced.draft.standingInputs }, ctx.rec);
+	} else if (consent && stableStringify(draft.standingInputs) !== stableStringify(standingInputs)) {
+		throw new ItemStandingChangedError();
+	}
 	// The runner and the list must share a proxy so mutations persist and identity checks recognize this draft.
 	const g = $state<Gen>({
-		draft: route.draft(ctx, input, taken),
+		draft,
 		input,
 		phase: 'running',
 		status: GENERATION_PHASES.starting,
@@ -4675,15 +4703,22 @@ async function fitItemStanding(
 	const { applyStandingItemJoints, itemJointImage, measureItemJoints } =
 		await import('./itemJointFit.ts');
 	const { newItemSpec } = await import('./itemRoute.ts');
-	const { itemReferenceFrame } = await import('../lib/items/run.ts');
-	const spec = newItemSpec(ctx, input);
+	const { itemReferenceFrame, reviewItemStanding } = await import('../lib/items/run.ts');
+	const spec = { ...newItemSpec(ctx, input), method: plan.method };
+	const standingReview = (rec: StoredProject) => reviewItemStanding(rec, spec);
 	const version = (rec: StoredProject) =>
 		stableStringify({
 			rig: rec.manifest.rig,
 			body: rec.manifest.items.find((item) => item.id === rec.manifest.rig.baseItem)?.layers,
-			slot: rec.manifest.slots.find((slot) => slot.id === spec.slot)
+			slot: rec.manifest.slots.find((slot) => slot.id === spec.slot),
+			standingInputs: standingReview(rec)
 		});
 	const approved = version(ctx.rec);
+	const verifyRecord = (record: StoredProject | undefined) => {
+		verify();
+		if (!record || version(record) !== approved) throw changed();
+		return record;
+	};
 	const hashes = plan.jointViews.map(({ hash }) => hash);
 	const base = ctx.rec.manifest.items.find((item) => item.id === ctx.rec.manifest.rig.baseItem);
 	const artwork = new Set(hashes);
@@ -4715,9 +4750,7 @@ async function fitItemStanding(
 			);
 		if (!allowsTier(plan.minimumTier)) throw changed();
 	}
-	const current = await db.get<StoredProject>('projects', projectId);
-	verify();
-	if (!current || version(current) !== approved) throw changed();
+	verifyRecord(await db.get<StoredProject>('projects', projectId));
 	const measured = await measureItemJoints(
 		ctx.project,
 		hashes,
@@ -4729,8 +4762,7 @@ async function fitItemStanding(
 		{
 			projectId,
 			admit: (record) => {
-				verify();
-				if (!record || version(record) !== approved) throw changed();
+				verifyRecord(record);
 			}
 		}
 	);
@@ -4738,16 +4770,19 @@ async function fitItemStanding(
 		const joint = measured.get(view.hash);
 		return joint ? [{ ...view, ...joint }] : [];
 	});
+	// The approved fitting can fill missing views. Pin exactly what this transaction saves.
+	let fittedVersion = approved;
 	if (fits.length) {
 		await flushSave();
 		await db.updateCharacter<StoredProject>(
 			projectId,
 			new Map(),
-			(rec) => {
-				verify();
-				if (!rec || version(rec) !== approved) throw changed();
+			(record) => {
+				const rec = verifyRecord(record);
 				rec.savedAt = new Date().toISOString();
-				return applyStandingItemJoints(rec, spec.standing!, fits);
+				const fitted = applyStandingItemJoints(rec, spec.standing!, fits);
+				fittedVersion = version(fitted);
+				return fitted;
 			},
 			{ keys: [...artwork].map((hash) => hash.slice(7)), missing: changed }
 		);
@@ -4759,7 +4794,8 @@ async function fitItemStanding(
 	if (fits.length !== plan.jointViews.length) throw unavailable();
 	const fitted = await loadProject(projectId);
 	verify();
-	return fitted;
+	if (version(fitted.rec) !== fittedVersion) throw changed();
+	return { ctx: fitted, standingInputs: standingReview(fitted.rec) };
 }
 async function runGen(g: Gen, ctx?: Awaited<ReturnType<typeof loadProject>>, announce = false) {
 	const id = g.draft.spec.id;
@@ -5162,6 +5198,7 @@ export function retryGen(
 	minimumTier = requestTier({ method: 'POST', endpoint: '/edit-animation-v2', params: null })
 ) {
 	const input = { ...structuredClone($state.snapshot(g.input)), ...(key ? { key } : {}) };
+	const reviewedDraft = structuredClone($state.snapshot(g.draft));
 	const consent = {
 		projectId: g.draft.rigId,
 		gens: reviewedGens,
@@ -5170,12 +5207,31 @@ export function retryGen(
 			: {}),
 		replaces: {
 			id: g.draft.spec.id,
-			reviewed: stableStringify($state.snapshot({ draft: g.draft, input: g.input, phase: g.phase }))
+			reviewed: stableStringify({
+				draft: reviewedDraft,
+				input: $state.snapshot(g.input),
+				phase: g.phase
+			})
 		}
 	};
 	withKey(
 		() =>
-			void startItem(input, consent).catch((error) =>
+			void (async () => {
+				const { assertItemStanding, ItemStandingChangedError } =
+					await import('../lib/items/run.ts');
+				const { rec } = await loadProject(consent.projectId);
+				try {
+					assertItemStanding(reviewedDraft, rec);
+				} catch (error) {
+					if (!(error instanceof ItemStandingChangedError)) throw error;
+					toast(message('state.thisCharacterOrItemChangedReopenIt'), {
+						tone: 'warning',
+						report: false
+					});
+					return;
+				}
+				await startItem(input, consent);
+			})().catch((error) =>
 				toast(
 					error instanceof Error || (typeof error === 'string' && error)
 						? errorMessage(error)

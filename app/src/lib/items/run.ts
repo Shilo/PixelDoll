@@ -288,7 +288,7 @@ function draftContext(d: Draft, ctx: RigCtx): RigCtx {
 
 function implicitStandingDirs(
 	spec: Pick<ItemSpec, 'reference' | 'standing'>,
-	calls: readonly CallState[]
+	calls: readonly Pick<CallState, 'kind' | 'cells' | 'reference'>[]
 ) {
 	if (!spec.standing || spec.reference || calls.some((call) => call.reference)) return [];
 	return [
@@ -300,7 +300,7 @@ function implicitStandingDirs(
 	];
 }
 
-class ItemStandingChangedError extends LocalizedError {
+export class ItemStandingChangedError extends LocalizedError {
 	constructor() {
 		super(
 			'This character or item changed. Reopen it and review the attempt before generating.',
@@ -309,8 +309,12 @@ class ItemStandingChangedError extends LocalizedError {
 	}
 }
 
-function captureItemStanding(d: Draft, rec: StoredProject): ItemStandingInputs | undefined {
-	const dirs = implicitStandingDirs(d.spec, d.calls);
+function captureItemStanding(
+	rec: StoredProject,
+	spec: Pick<ItemSpec, 'reference' | 'standing'>,
+	calls: readonly Pick<CallState, 'kind' | 'cells' | 'reference'>[]
+): ItemStandingInputs | undefined {
+	const dirs = implicitStandingDirs(spec, calls);
 	if (!dirs.length) return undefined;
 	const inputs: ItemStandingInputs = {};
 	for (const dir of dirs) {
@@ -321,9 +325,14 @@ function captureItemStanding(d: Draft, rec: StoredProject): ItemStandingInputs |
 	return inputs;
 }
 
-function assertItemStanding(d: Draft, rec: StoredProject | undefined) {
+/** Capture what the reviewed plan will use, including facings still awaiting approved joint fitting. */
+export function reviewItemStanding(rec: StoredProject, spec: Parameters<typeof planItem>[1]) {
+	return captureItemStanding(rec, spec, planItem(rec.manifest.rig, spec));
+}
+
+export function assertItemStanding(d: Draft, rec: StoredProject | undefined) {
 	if (!rec || d.rigId !== rec.id) throw new ItemStandingChangedError();
-	const current = captureItemStanding(d, rec);
+	const current = captureItemStanding(rec, d.spec, d.calls);
 	if (d.standingInputs === undefined) {
 		// Unbound work has no reviewed correction to replay.
 		if (Object.values(current ?? {}).some((input) => input && input.stamp.revisionId !== null))
@@ -401,7 +410,7 @@ export function newDraft(
 		})),
 		log: []
 	};
-	const standingInputs = captureItemStanding(draft, ctx.rec);
+	const standingInputs = captureItemStanding(ctx.rec, draft.spec, draft.calls);
 	if (standingInputs) draft.standingInputs = standingInputs;
 	return draft;
 }
