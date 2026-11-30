@@ -79,10 +79,17 @@ cuts, and keeps valid unaffected cuts. The engine projection excludes whole unre
 and dependent variants while preserving the surviving outfit colors. The Export dialog includes
 the stored original PNGs in its editable ZIP.
 
-Before body Save is enabled, publish the fitting record, body history, and exact draft checkpoint
-in one checked write. Invalidate the effective guides for the edited artwork while retaining the
-provider observations and requested poses. Wire the projections through live preview, export,
-and editable recovery, and verify the same policies on the real Studio paths.
+The internal body writer publishes the fitting record, body history, native PNGs and an optional
+owned draft checkpoint in one checked write. It removes stale stored skeletons and attachments
+and reports the invalidated guide addresses while preserving the provider measurements and
+requested poses. Before enabling body Save in Studio, persist image-bound guide availability
+and apply it wherever generation or fitting would otherwise fall back to those historical poses.
+
+Studio preview uses the fitting projection on the active and mounted characters. A moving attack
+uses the ordinary action pose on ticks when the lower and upper cells have different resolved
+equipment; compatible ticks keep layering. Export keeps the review in the editable copy. A Move
+ZIP preserves the full editable character and scopes its game files to the selected move and
+required references.
 
 ## Planning completion checklist
 

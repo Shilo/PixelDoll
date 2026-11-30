@@ -1,0 +1,316 @@
+import { beforeAll, expect, test, vi } from 'vitest';
+import { prepareBodySave } from '../../src/lib/frames/body-save.ts';
+import { editedHistory } from '../../src/lib/frames/history.ts';
+import { decodePng } from '../../src/lib/image/png.ts';
+import { flipH } from '../../src/lib/rig/mirror.ts';
+import { LABELS } from '../../src/lib/rig/poses.ts';
+import { cellHash } from '../../src/lib/rig/rig.ts';
+import * as db from '../../src/lib/store/db.ts';
+import type { Sha256 } from '../../src/lib/store/manifest.ts';
+import { pngBlobs, type StoredProject } from '../../src/lib/store/project.ts';
+import { equipmentFixture } from './equipment-fixture.ts';
+
+vi.mock('../../src/lib/store/workspace-mode.ts', async (original) => ({
+	...(await original<typeof import('../../src/lib/store/workspace-mode.ts')>()),
+	workspaceCopy: true
+}));
+
+beforeAll(() => db.installWorkspaceCopy(new Map(), new Map()));
+
+const skeleton = { NECK: { x: 28, y: 12, z: 0 } };
+const pose = (x: number) => LABELS.map((label) => ({ label, x, y: 0.5 }));
+
+async function fixture(suffix: string, mirror: 'virtual' | 'changed' | 'matching' = 'virtual') {
+	const { manifest, images } = await equipmentFixture();
+	const { rig, items } = manifest;
+	const [body, hat] = items;
+	const source = body.layers[0].cells!.rest.south![0]!;
+	const before = images.get(source)!;
+	const after = structuredClone(before);
+	after.data.set([125, suffix.length, 210, 255], (20 * 64 + 30) * 4);
+	const afterHash = await cellHash(after);
+	const reflected = flipH(mirror === 'matching' ? after : before);
+	const mirrorHash = await cellHash(reflected);
+	const bakedHash = await cellHash(flipH(after));
+	images.set(mirrorHash, reflected);
+
+	rig.directions.push({ id: 'east' }, { id: 'west', mirrorOf: 'east' });
+	rig.animations.push({
+		id: 'crouch',
+		cells: 1,
+		frames: [{ cell: 0, ms: 100 }],
+		loop: true,
+		sources: {
+			east: {
+				route: 'skeleton-v3',
+				reference: source,
+				keypoints: [pose(0.4)],
+				measured: [pose(0.5)],
+				provenance: []
+			}
+		},
+		seatPoints: {
+			east: { body: source, source: 'east', x: 24, y: 20 },
+			west: {
+				body: mirror === 'virtual' ? source : mirrorHash,
+				source: mirror === 'virtual' ? 'east' : 'west',
+				x: 40,
+				y: 20
+			}
+		}
+	});
+	rig.animations.push({ id: 'walk', cells: 2, frames: [{ cell: 1, ms: 90 }], loop: true });
+	rig.anchors = {
+		hip: {
+			crouch: { east: [[24, 20]] },
+			walk: {
+				east: [
+					[22, 18],
+					[23, 19]
+				]
+			}
+		},
+		head: { crouch: { west: [[40, 10]] } }
+	};
+	body.layers[0].cells!.crouch = {
+		east: [source],
+		...(mirror !== 'virtual' && { west: [mirrorHash] })
+	};
+	body.layers[0].cells!.walk = { east: [source, source] };
+	hat.layers[0].cells!.crouch = { east: [hat.layers[0].cells!.rest.south![0]] };
+	hat.coverage!.push('crouch/east/0');
+	hat.baseCut = { crouch: { east: [[17]] } };
+
+	const id = `rig-body-save-${suffix}`;
+	const target = { clip: 'crouch', direction: 'east', cell: 0 } as const;
+	const record: StoredProject = {
+		id,
+		manifest,
+		origin: 'studio',
+		savedAt: '2026-11-30T00:00:00.000Z',
+		skeletons: { 'crouch/east/0': skeleton, 'crouch/west/0': skeleton, 'walk/east/1': skeleton }
+	};
+	await db.updateCharacter(id, await pngBlobs(images as Map<Sha256, typeof before>), () => record);
+	const read = async () => (await db.get<StoredProject>('projects', id))!;
+	const write = (project: StoredProject) => db.put('projects', id, project);
+	const prepare = async (checkpoint?: db.CharacterCheckpoint) => {
+		const prepared = await prepareBodySave(
+			record,
+			images,
+			target,
+			before,
+			after,
+			'body-r1',
+			checkpoint
+		);
+		if (prepared.status !== 'ready') throw new Error(prepared.status);
+		return prepared;
+	};
+	const blob = () => db.getBlob(afterHash.slice(7));
+	return {
+		record,
+		read,
+		write,
+		prepare,
+		blob,
+		after,
+		source,
+		afterHash,
+		bakedHash,
+		mirrorHash,
+		target,
+		images
+	};
+}
+
+test('publishes native art, history, carried fit and an exact side checkpoint atomically', async () => {
+	const { record, read, write, prepare, blob, source, after, afterHash, bakedHash, mirrorHash } =
+		await fixture('commit', 'changed');
+	const key = 'body-save-drafts';
+	const draft = { id: 'mine', revision: 3, target: 'crouch/east/0' };
+	const peer = { id: 'peer', revision: 1, target: 'crouch/east/0' };
+	await db.put('projects', key, [draft, peer]);
+	const checkpoint = {
+		key,
+		update(value: unknown) {
+			const latest = value as (typeof draft)[];
+			if (latest[0].id !== draft.id || latest[0].revision !== draft.revision)
+				throw new Error('checkpoint conflict');
+			return latest.slice(1);
+		}
+	};
+	const prepared = await prepare(checkpoint);
+	const concurrent = structuredClone(record);
+	concurrent.manifest.presets[0].name = 'Travel outfit';
+	concurrent.manifest.items[1].name = 'Renamed hat';
+	concurrent.manifest.rig.animations[0].name = 'Renamed clip';
+	const edit = db.editIdleCharacter;
+	const race = vi.spyOn(db, 'editIdleCharacter').mockImplementationOnce(async (...args) => {
+		await write(concurrent);
+		return edit(...args);
+	});
+
+	const saved = await prepared.publish().finally(() => race.mockRestore());
+	if (saved.status !== 'applied') throw new Error(saved.status);
+	const result = await read();
+	const [body, hat] = result.manifest.items;
+	expect(saved.change.before).toEqual(concurrent);
+	expect(saved.change.after).toEqual(result);
+	expect(saved.change.blobs.get(afterHash.slice(7))?.type).toBe('image/png');
+	expect(await decodePng((await blob())!)).toEqual(after);
+	expect(await db.getBlob(bakedHash.slice(7))).toBeInstanceOf(Blob);
+	expect(body.layers[0].cells!.crouch).toEqual({ east: [afterHash], west: [bakedHash] });
+	expect(editedHistory(result.manifest, body).map(({ latest }) => latest.layers[0])).toEqual([
+		{ id: 'main', before: source, after: afterHash },
+		{ id: 'main', before: mirrorHash, after: bakedHash }
+	]);
+	expect(await db.getBlob(source.slice(7))).toBeInstanceOf(Blob);
+	expect(hat).toEqual(concurrent.manifest.items[1]);
+	expect(result.manifest.presets[0].name).toBe('Travel outfit');
+	expect(result.manifest.rig.animations[0].name).toBe('Renamed clip');
+	expect(result.bodyFitting?.carried[0].pending.map(({ key }) => key)).toEqual([
+		'crouch/east/0',
+		'crouch/west/0'
+	]);
+	expect(saved.invalidatedGuides).toEqual([
+		{
+			key: 'crouch/east/0',
+			skeleton: true,
+			poseSource: 'crouch/east/0',
+			anchors: [{ anchor: 'hip', source: 'crouch/east/0' }],
+			reviewedSeat: true
+		},
+		{
+			key: 'crouch/west/0',
+			skeleton: true,
+			poseSource: 'crouch/east/0',
+			anchors: [
+				{ anchor: 'head', source: 'crouch/west/0' },
+				{ anchor: 'hip', source: 'crouch/east/0' }
+			],
+			reviewedSeat: true
+		}
+	]);
+	const { rig } = result.manifest;
+	expect(result.skeletons).toEqual({ 'walk/east/1': skeleton });
+	expect(rig.anchors?.hip?.crouch.east?.[0]).toBeUndefined();
+	expect(rig.anchors?.head?.crouch.west?.[0]).toBeUndefined();
+	expect(rig.anchors?.hip?.walk).toEqual(concurrent.manifest.rig.anchors?.hip?.walk);
+	expect(rig.animations[1].sources).toEqual(concurrent.manifest.rig.animations[1].sources);
+	expect(rig.animations[1].seatPoints).toEqual({});
+	expect(await db.get('projects', key)).toEqual([peer]);
+});
+
+test('marks a virtual mirror and preserves a proven seat on a matching baked mirror', async () => {
+	const virtual = await fixture('virtual-mirror');
+	const first = await (await virtual.prepare()).publish();
+	if (first.status !== 'applied') throw new Error(first.status);
+	expect(first.invalidatedGuides.map(({ key }) => key)).toEqual(['crouch/east/0', 'crouch/west/0']);
+	expect(first.change.after.manifest.items[0].layers[0].cells!.crouch.west).toBeUndefined();
+	expect(await db.getBlob(virtual.bakedHash.slice(7))).toBeUndefined();
+
+	const matching = await fixture('already-matching', 'matching');
+	const second = await (await matching.prepare()).publish();
+	if (second.status !== 'applied') throw new Error(second.status);
+	expect(second.invalidatedGuides[1]).toEqual({
+		key: 'crouch/west/0',
+		skeleton: true,
+		poseSource: 'crouch/east/0',
+		anchors: [{ anchor: 'hip', source: 'crouch/east/0' }],
+		reviewedSeat: false
+	});
+	expect(second.change.after.manifest.rig.anchors?.head?.crouch.west?.[0]).toEqual([40, 10]);
+	expect(second.change.after.manifest.rig.animations[1].seatPoints?.west).toEqual(
+		matching.record.manifest.rig.animations[1].seatPoints?.west
+	);
+	expect(second.change.after.manifest.items[0].frameEdits?.[0].frames).toHaveLength(1);
+});
+
+test.each(['skeleton', 'requested pose', 'gear cell', 'wardrobe membership'] as const)(
+	'rejects a concurrent change to reviewed %s before the transaction writes',
+	async (dependency) => {
+		const { record, read, write, prepare, blob } = await fixture(`conflict-${dependency}`);
+		const prepared = await prepare();
+		const altered = structuredClone(record);
+		if (dependency === 'skeleton') altered.skeletons!['crouch/west/0'].NECK.x++;
+		if (dependency === 'requested pose')
+			altered.manifest.rig.animations[1].sources!.east!.keypoints![0][0].x++;
+		if (dependency === 'gear cell')
+			altered.manifest.items[1].layers[0].cells!.crouch.east![0] = null;
+		if (dependency === 'wardrobe membership')
+			altered.manifest.items.push({ ...altered.manifest.items[1], id: 'other' });
+		const edit = db.editIdleCharacter;
+		const race = vi.spyOn(db, 'editIdleCharacter').mockImplementationOnce(async (...args) => {
+			await write(altered);
+			return edit(...args);
+		});
+		try {
+			expect(await prepared.publish()).toMatchObject({ status: 'conflict' });
+		} finally {
+			race.mockRestore();
+		}
+		expect(await read()).toEqual(altered);
+		expect(await blob()).toBeUndefined();
+	}
+);
+
+test('declines active or retained work, then leaves both records intact on checkpoint conflict', async () => {
+	const { record, read, write, prepare, blob } = await fixture('work-guard');
+	const key = 'body-save-conflicting-draft';
+	await db.put('projects', key, { revision: 2 });
+	const update = vi.fn(() => {
+		throw new Error('checkpoint conflict');
+	});
+	const prepared = await prepare({ key, update });
+	await db.put('jobs', 'body-save-active-job', { state: 'running' });
+	try {
+		expect(await prepared.publish()).toEqual({ status: 'active-work' });
+	} finally {
+		await db.del('jobs', 'body-save-active-job');
+	}
+	const retained = structuredClone(record);
+	retained.stateGenerations = {
+		saved: {} as NonNullable<StoredProject['stateGenerations']>[string]
+	};
+	await write(retained);
+	expect(await prepared.publish()).toEqual({ status: 'active-work' });
+	expect(update).not.toHaveBeenCalled();
+	await write(record);
+	await expect(prepared.publish()).rejects.toThrow('checkpoint conflict');
+	expect(update).toHaveBeenCalledExactlyOnceWith({ revision: 2 });
+	expect(await read()).toEqual(record);
+	expect(await db.get('projects', key)).toEqual({ revision: 2 });
+	expect(await blob()).toBeUndefined();
+});
+
+test('carries a previous body fitting forward and invalidates only the selected anchor index', async () => {
+	const initial = await fixture('second-revision');
+	const prepared = await initial.prepare();
+	const first = await prepared.publish();
+	if (first.status !== 'applied') throw new Error(first.status);
+	expect(await prepared.publish()).toEqual({ status: 'already-applied', revisionId: 'body-r1' });
+
+	const source = initial.images.get(initial.source)!;
+	const after = structuredClone(source);
+	after.data.set([100, 214, 220, 255], (20 * 64 + 30) * 4);
+	const next = await prepareBodySave(
+		first.change.after,
+		initial.images,
+		{ clip: 'walk', direction: 'east', cell: 1 },
+		source,
+		after,
+		'body-r2'
+	);
+	if (next.status !== 'ready') throw new Error(next.status);
+	const second = await next.publish();
+	if (second.status !== 'applied') throw new Error(second.status);
+	const result = second.change.after;
+	expect(result.bodyFitting?.carried[0].pending.map(({ key }) => key)).toEqual([
+		'crouch/east/0',
+		'crouch/west/0'
+	]);
+	expect(result.manifest.items[0].frameEdits?.map(({ id }) => id)).toEqual(['body-r1', 'body-r2']);
+	expect(result.manifest.rig.anchors?.hip?.walk.east?.[0]).toEqual([22, 18]);
+	expect(result.manifest.rig.anchors?.hip?.walk.east?.[1]).toBeUndefined();
+	expect(result.manifest.items[1]).toEqual(initial.record.manifest.items[1]);
+});
