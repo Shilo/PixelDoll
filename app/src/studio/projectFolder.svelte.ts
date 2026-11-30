@@ -49,6 +49,7 @@ import { folderSupport, type FolderSupport } from '../lib/project-folder/support
 import { directoryTarget, type FolderTarget } from '../lib/project-folder/target.ts';
 import { readExportSettings } from '../lib/store/export-settings.ts';
 import type { Engine } from '../lib/store/manifest.ts';
+import { readStoredImage } from '../lib/store/project.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { characterZipId, editableData, exportSource } from './download.svelte.ts';
 import { exportActionLayering } from './exportLayering.ts';
@@ -327,6 +328,7 @@ async function buildFiles(
 		look: input.look,
 		settings,
 		projectData: input.projectData,
+		readFrameArtwork: input.projectData && readStoredImage,
 		rpgWalk: rpg ? walkMoves(input.project.manifest)[0]?.id : undefined,
 		actionLayering:
 			settings.actionLayers && ACTION_LAYER_ENGINES.includes(link.engine)

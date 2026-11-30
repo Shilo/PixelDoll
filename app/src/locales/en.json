@@ -1456,6 +1456,8 @@
 			"missingOtherMoves": "Some moves from another character are missing from settings.",
 			"missingNamedMoves": "Some moves from {name} are missing from settings.",
 			"staleItem": "{item}: Left out because it no longer matches the body.",
+			"pendingBodyFitting": "{item}: Left out of the game files until its fit on the edited body is reviewed.",
+			"fullEditableMove": "The editable PixelDoll copy includes the full character and its fitting review. The game files include the selected move and its required reference moves.",
 			"unfittedItem": "{item}: worn as drawn for another body, not fitted to this character.",
 			"noBodyFrames": "{move}: No body frames to play.",
 			"emptyFrames": {

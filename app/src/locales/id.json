@@ -1412,6 +1412,8 @@
 			"missingOtherMoves": "Sebagian animasi dari karakter lain tidak tercantum dalam pengaturan.",
 			"missingNamedMoves": "Sebagian animasi dari {name} tidak tercantum dalam pengaturan.",
 			"staleItem": "{item}: tidak disertakan karena tidak lagi cocok dengan tubuh.",
+			"pendingBodyFitting": "{item}: Tidak disertakan dalam berkas gim sampai kecocokannya pada tubuh yang diedit ditinjau.",
+			"fullEditableMove": "Salinan PixelDoll yang dapat diedit berisi karakter lengkap beserta tinjauan kecocokannya. Berkas gim berisi gerakan yang dipilih dan gerakan acuan yang diperlukan.",
 			"unfittedItem": "{item}: dikenakan sesuai gambar untuk tubuh lain, tanpa penyesuaian ke karakter ini.",
 			"noBodyFrames": "{move}: Tidak ada frame tubuh yang dapat diputar.",
 			"emptyFrames": {

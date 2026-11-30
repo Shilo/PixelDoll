@@ -1412,6 +1412,8 @@
 			"missingOtherMoves": "다른 캐릭터의 일부 동작이 설정에서 빠져 있어요.",
 			"missingNamedMoves": "{name} 쪽 동작 일부가 설정에서 빠져 있어요.",
 			"staleItem": "{item}: 더 이상 몸체와 일치하지 않아 제외했어요.",
+			"pendingBodyFitting": "{item}: 편집한 몸과의 맞춤을 검토할 때까지 게임 파일에서 제외됩니다.",
+			"fullEditableMove": "편집 가능한 PixelDoll 사본에는 전체 캐릭터와 장비 맞춤 검토가 포함됩니다. 게임 파일에는 선택한 동작과 필요한 참조 동작이 포함됩니다.",
 			"unfittedItem": "{item}: 다른 몸체용으로 그려진 대로 착용되어 이 캐릭터에 맞춰지지 않았어요.",
 			"noBodyFrames": "{move}: 재생할 몸체 프레임이 없어요.",
 			"emptyFrames": {

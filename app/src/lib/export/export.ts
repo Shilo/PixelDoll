@@ -70,6 +70,8 @@ export interface ExportOptions {
 	/** One engine, with character files and its shared runtime delivered separately. Implies filesOnly. */
 	layout?: 'zip' | 'folder';
 	projectData?: ImportedCharacter['extra'];
+	/** Narrow the engine files after fitting is resolved against the original editable project. */
+	scopeEngineProject?: (project: Project) => Promise<Project>;
 	/** Optional frame-edit art for the editable copy. */
 	historyArtwork?: Project['images'];
 	/** The walk move RPG Maker sheets take their steps from; the first eligible one when unset or not eligible. */
@@ -105,11 +107,13 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 		: undefined;
 	const runtime = folder && runtimeEngine ? folderRuntimes[runtimeEngine] : undefined;
 	const runtimePath = runtime && `../pixeldoll-${runtimeEngine}/${runtime.files[0]!.name}`;
-	const { manifest: source, excludedItems } = projectBodyFittingForExport(
+	const { manifest: projected, excludedItems } = projectBodyFittingForExport(
 		src.manifest,
 		o.projectData?.bodyFitting
 	);
-	const engineSource = source === src.manifest ? src : { ...src, manifest: source };
+	const fitted = projected === src.manifest ? src : { ...src, manifest: projected };
+	const engineSource = o.scopeEngineProject ? await o.scopeEngineProject(fitted) : fitted;
+	const source = engineSource.manifest;
 	const invalid = validate(engineSource);
 	const invalidMessages: (Message | undefined)[] = invalid.map(() => undefined);
 	if (!invalid.length) {
@@ -207,9 +211,9 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 	}
 	const { manifest: m, warnings, warningMessages } = exportManifest(p, o);
 	for (const { name } of excludedItems) {
-		const warning = `${name}: Left out because it no longer matches the body.`;
+		const warning = `${name}: Left out of the game files until its fit on the edited body is reviewed.`;
 		warnings.push(warning);
-		warningMessages.set(warning, message('export.warnings.staleItem', { item: name }));
+		warningMessages.set(warning, message('export.warnings.pendingBodyFitting', { item: name }));
 	}
 	// RPG Maker uses no layers, manifest or generic README: its zip holds only its sheets, README and the editable copy
 	const rpg = o.engines.includes('rpg-maker')

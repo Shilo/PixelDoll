@@ -1456,6 +1456,8 @@
 			"missingOtherMoves": "Başka bir karakterin bazı animasyonları ayarlarda bulunamadı.",
 			"missingNamedMoves": "{name} karakterinin bazı animasyonları ayarlarda bulunamadı.",
 			"staleItem": "{item}: Artık gövdeyle eşleşmediği için dahil edilmedi.",
+			"pendingBodyFitting": "{item}: Düzenlenen gövdeye uyumu incelenene kadar oyun dosyalarına eklenmez.",
+			"fullEditableMove": "Düzenlenebilir PixelDoll kopyasında karakterin tamamı ve uyum incelemesi bulunur. Oyun dosyalarında seçilen hareket ve gerekli referans hareketleri bulunur.",
 			"unfittedItem": "{item}: Bu karaktere uyarlanmadı; başka bir gövde için çizildiği hâliyle giydirildi.",
 			"noBodyFrames": "{move}: Oynatılacak gövde karesi yok.",
 			"emptyFrames": {

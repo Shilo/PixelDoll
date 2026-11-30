@@ -2,11 +2,14 @@ import { expect, test } from 'vitest';
 import { equipped, tuckedId } from '../../src/lib/runtime/paperdoll.js';
 import { paletteMap, variantOf } from '../../src/lib/runtime/colors.js';
 import { projectBodyFittingForExport } from '../../src/lib/export/body-fitting.ts';
+import { buildExport } from '../../src/lib/export/build.ts';
 import { exportFiles } from '../../src/lib/export/export.ts';
 import { exportManifest, validate } from '../../src/lib/export/generic.ts';
 import { planBodyEdit } from '../../src/lib/frames/body-edit.ts';
 import { applyBodyEdit } from '../../src/lib/frames/body-revision.ts';
-import { baseHashOf, storedCellHashes } from '../../src/lib/rig/rig.ts';
+import { baseHashOf, cellHash, storedCellHashes } from '../../src/lib/rig/rig.ts';
+import { defaultExportSettings } from '../../src/lib/store/export-settings.ts';
+import { readCharacterZip } from '../../src/lib/store/import.ts';
 import type { Item, Manifest } from '../../src/lib/store/manifest.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
 
@@ -155,7 +158,9 @@ test('engine projection excludes pending gear before baking and keeps the unaffe
 		}
 	);
 	expect(packed.errors).toEqual([]);
-	expect(packed.warnings).toContain('Hat: Left out because it no longer matches the body.');
+	expect(packed.warnings).toContain(
+		'Hat: Left out of the game files until its fit on the edited body is reviewed.'
+	);
 	const json = (name: string) =>
 		JSON.parse(new TextDecoder().decode(packed.entries.find((entry) => entry.name === name)!.data));
 	const engineFile: Manifest = json('manifest.json');
@@ -165,4 +170,100 @@ test('engine projection excludes pending gear before baking and keeps the unaffe
 		manifest: accepted,
 		editorState: { bodyFitting: staged.bodyFitting }
 	});
+});
+
+test('scoped ZIPs keep fitting review after the body returns to its previous hash', async () => {
+	const source = await equipmentFixture();
+	const { manifest, images } = source;
+	const [body, hat] = manifest.items;
+	const scarf = {
+		...structuredClone(hat),
+		id: 'scarf',
+		name: 'Scarf',
+		slot: 'neck',
+		materials: []
+	};
+	manifest.items.push(scarf);
+	manifest.slots.push({ id: 'neck', class: 'worn', z: 120 });
+	const originalHash = body.layers[0].cells!.rest.south![0]!;
+	const original = images.get(originalHash)!;
+	const edited = { ...original, data: original.data.slice() };
+	edited.data[(50 * 64 + 20) * 4]++;
+	const editedHash = await cellHash(edited);
+	manifest.rig.animations.push({ ...manifest.rig.animations[0], id: 'walk' });
+	body.layers[0].cells!.walk = { south: [originalHash] };
+	hat.layers[0].cells!.walk = { south: hat.layers[0].cells!.rest.south!.slice() };
+	hat.coverage!.push('walk/south/0');
+	manifest.rig.baseHash = await baseHashOf(
+		manifest.rig,
+		storedCellHashes(manifest.rig, body.layers[0].cells)
+	);
+	for (const item of manifest.items) item.baseHash = manifest.rig.baseHash;
+	manifest.materials[1].defaultVariant = 'blue';
+	manifest.materials[0].linkTo = 'hat';
+	manifest.materials[0].variants.blue = ['#435fac'];
+	manifest.presets[0].variants.hat = '';
+	const target = { clip: 'walk', direction: 'south', cell: 0 } as const;
+	const first = await applyBodyEdit(
+		source,
+		(await planBodyEdit(source, target, original, edited))!,
+		'body-r1'
+	);
+	const firstProject = { manifest: first.manifest, images: new Map([...images, ...first.images]) };
+	const second = await applyBodyEdit(
+		firstProject,
+		(await planBodyEdit(firstProject, target, edited, original))!,
+		'body-r2',
+		first.bodyFitting
+	);
+	expect(second.manifest.rig.baseHash).toBe(hat.baseHash);
+	expect(second.bodyFitting.carried[0].pending).toHaveLength(1);
+	const accepted = { manifest: second.manifest, images };
+	const look = { items: { body: 'base', head: 'hat' }, variants: { hat: '' } };
+	const options = {
+		engine: 'generic',
+		baked: true,
+		look,
+		settings: defaultExportSettings(),
+		projectData: { bodyFitting: second.bodyFitting },
+		readFrameArtwork: async (hash: string) => {
+			expect(hash).toBe(editedHash);
+			return edited;
+		}
+	} as const;
+	for (const scope of [undefined, { itemId: 'hat' }, { outfitId: 'default' }, { moveId: 'rest' }]) {
+		const packed = await buildExport(accepted, { ...options, scope });
+		expect(packed.kind).toBe('requested');
+		expect(packed.errors).toEqual([]);
+		expect(packed.warnings).toContain(
+			`${hat.name}: Left out of the game files until its fit on the edited body is reviewed.`
+		);
+		const engine: Manifest = JSON.parse(
+			new TextDecoder().decode(packed.entries.find(({ name }) => name === 'manifest.json')!.data)
+		);
+		const itemOrOutfit = !!scope && !('moveId' in scope);
+		expect(engine.items.map(({ id }) => id)).toEqual(itemOrOutfit ? ['base'] : ['base', 'scarf']);
+		expect(engine.presets[0].items.head).toBeUndefined();
+		expect(engine.presets[0].variants.base).toBe('');
+		const moveOnly = !!scope && 'moveId' in scope;
+		expect(engine.rig.animations.map(({ id }) => id)).toEqual(
+			moveOnly ? ['rest'] : ['rest', 'walk']
+		);
+		expect(packed.warnings.some((text) => text.startsWith('The editable PixelDoll copy'))).toBe(
+			moveOnly
+		);
+		const imported = await readCharacterZip(packed.zip!);
+		expect(imported.extra.bodyFitting).toEqual({
+			...second.bodyFitting,
+			carried: itemOrOutfit
+				? second.bodyFitting.carried.filter(({ itemId }) => itemId === 'hat')
+				: second.bodyFitting.carried
+		});
+		expect(imported.project.manifest.items.map(({ id }) => id)).toEqual(
+			itemOrOutfit ? ['base', 'hat'] : ['base', 'hat', 'scarf']
+		);
+		expect(imported.project.images.has(editedHash)).toBe(true);
+		expect(imported.project.manifest.rig.animations.map(({ id }) => id)).toEqual(['rest', 'walk']);
+		expect(imported.project.manifest.presets[0].variants.hat).toBe('');
+	}
 });

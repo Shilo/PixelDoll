@@ -1460,6 +1460,8 @@
 			"missingOtherMoves": "Algumas animações de outro personagem não estão nas configurações.",
 			"missingNamedMoves": "Algumas animações de {name} não estão nas configurações.",
 			"staleItem": "{item}: ficou de fora porque não corresponde mais ao corpo.",
+			"pendingBodyFitting": "{item}: Fica fora dos arquivos do jogo até a revisão do ajuste ao corpo editado.",
+			"fullEditableMove": "A cópia editável do PixelDoll inclui o personagem completo e a revisão de ajuste. Os arquivos do jogo incluem o movimento selecionado e os movimentos de referência necessários.",
 			"unfittedItem": "{item}: equipado com a arte desenhada para outro corpo, sem ajuste a este personagem.",
 			"noBodyFrames": "{move}: sem quadros do corpo para reproduzir.",
 			"emptyFrames": {

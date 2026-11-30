@@ -1456,6 +1456,8 @@
 			"missingOtherMoves": "Einige Animationen einer anderen Figur fehlen in den Einstellungen.",
 			"missingNamedMoves": "Einige Animationen von {name} fehlen in den Einstellungen.",
 			"staleItem": "{item}: Ausgelassen, weil der Gegenstand nicht mehr auf den Grundkörper passt.",
+			"pendingBodyFitting": "{item}: Bleibt aus den Spieldateien ausgeschlossen, bis der Sitz am bearbeiteten Körper geprüft wurde.",
+			"fullEditableMove": "Die bearbeitbare PixelDoll-Kopie enthält den vollständigen Charakter und seine Passformprüfung. Die Spieldateien enthalten die gewählte Bewegung und ihre erforderlichen Referenzbewegungen.",
 			"unfittedItem": "{item}: Wie für einen anderen Grundkörper gezeichnet angelegt, nicht an diese Figur angepasst.",
 			"noBodyFrames": "{move}: Keine Frames des Grundkörpers zum Abspielen vorhanden.",
 			"emptyFrames": {

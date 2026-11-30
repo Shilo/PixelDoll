@@ -1412,6 +1412,8 @@
 			"missingOtherMoves": "另一个角色的一些动作在设置中缺失。",
 			"missingNamedMoves": "{name}的一些动作在设置中缺失。",
 			"staleItem": "{item}：因不再匹配身体而省略。",
+			"pendingBodyFitting": "{item}：与编辑后身体的适配通过检查前，不会包含在游戏文件中。",
+			"fullEditableMove": "可编辑的 PixelDoll 副本包含完整角色和适配检查。游戏文件包含所选动作及其必需的参考动作。",
 			"unfittedItem": "{item}：按为另一个身体绘制的样子穿戴，未适配此角色。",
 			"noBodyFrames": "{move}：没有可播放的身体帧。",
 			"emptyFrames": {

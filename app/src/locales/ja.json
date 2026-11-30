@@ -1412,6 +1412,8 @@
 			"missingOtherMoves": "別のキャラクターの一部のモーションが設定にありません。",
 			"missingNamedMoves": "{name}の一部のモーションが設定にありません。",
 			"staleItem": "{item}：素体と一致しなくなったため除外しました。",
+			"pendingBodyFitting": "{item}: 編集した体への適合を確認するまで、ゲーム用ファイルには含まれません。",
+			"fullEditableMove": "PixelDoll の編集用コピーには、キャラクター全体と装備の適合確認情報が含まれます。ゲーム用ファイルには、選択した動きと必要な参照動作が含まれます。",
 			"unfittedItem": "{item}：別の素体用に描いた状態のまま装備しており、このキャラクターには合わせていません。",
 			"noBodyFrames": "{move}：再生する体のフレームがありません。",
 			"emptyFrames": {

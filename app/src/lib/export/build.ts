@@ -8,7 +8,7 @@ import { errorTranslation, message, type Message } from '../message.ts';
 import { coverageGaps, missingFrames, moveDirs, storeVariants, variantOf } from '../dress/dress.ts';
 import { itemHashes } from '../equipment/copy.ts';
 import { SLOTS } from '../items/slots.ts';
-import { retainMoves } from '../rig/moves.ts';
+import { retainMoveMetadata, retainMoves } from '../rig/moves.ts';
 import { cellHash, DEFAULT_MOVE, pinnedArtwork } from '../rig/rig.ts';
 import type { Img } from '../image/png.ts';
 import { MAX_ZIP_ENTRIES } from '../store/zip.ts';
@@ -33,6 +33,8 @@ import type {
 	Project,
 	Sha256
 } from '../store/manifest.ts';
+
+type ExportScope = { itemId: string } | { outfitId: string } | { moveId: string };
 
 export type Look = Pick<Preset, 'items' | 'variants'> & Partial<Pick<Preset, 'id' | 'name'>>;
 
@@ -81,6 +83,7 @@ async function requestedExport(
 		look: Look;
 		settings: ExportSettings;
 		projectData?: ImportedCharacter['extra'];
+		scope?: ExportScope;
 		readFrameArtwork?: (hash: Sha256) => Promise<Img>;
 		rpgWalk?: string;
 		actionLayering?: ActionSheetOptions;
@@ -90,6 +93,8 @@ async function requestedExport(
 		layout?: 'zip' | 'folder';
 	}
 ): Promise<ExportResult & { zip: Uint8Array | null }> {
+	const fittingMove =
+		o.projectData?.bodyFitting && o.scope && 'moveId' in o.scope ? o.scope.moveId : undefined;
 	const current: Preset = {
 		id: o.look.id ?? CURRENT_OUTFIT_ID,
 		name: o.look.name ?? 'Current look',
@@ -107,6 +112,11 @@ async function requestedExport(
 		warnings.add(text);
 		warningMessages.set(text, display);
 	};
+	if (fittingMove !== undefined)
+		note(
+			'The editable PixelDoll copy includes the full character and its fitting review. The game files include the selected move and its required reference moves.',
+			message('export.warnings.fullEditableMove')
+		);
 	for (const preset of manifest.presets) {
 		const omitted: string[] = [],
 			omittedSlots: NoteTerm[] = [];
@@ -265,7 +275,7 @@ async function requestedExport(
 				return blocked('Some saved images are damaged.', message('export.problem.damagedImages'));
 	}
 	const historyArtwork: Project['images'] = new Map();
-	if (o.readFrameArtwork) {
+	if (o.readFrameArtwork || o.projectData?.bodyFitting) {
 		const unavailable = new Set<Sha256>();
 		let pixels = 0;
 		for (const im of images.values()) pixels += im.w * im.h;
@@ -273,8 +283,8 @@ async function requestedExport(
 			let im = images.get(hash) ?? historyArtwork.get(hash);
 			if (!im && !unavailable.has(hash)) {
 				try {
-					const candidate = p.images.get(hash) ?? (await o.readFrameArtwork(hash));
-					if (!fitsEditableImage(candidate) || (await cellHash(candidate)) !== hash)
+					const candidate = p.images.get(hash) ?? (await o.readFrameArtwork?.(hash));
+					if (!candidate || !fitsEditableImage(candidate) || (await cellHash(candidate)) !== hash)
 						unavailable.add(hash);
 					else if (matchesArtworkSize(candidate, size)) {
 						pixels += candidate.w * candidate.h;
@@ -301,6 +311,8 @@ async function requestedExport(
 			engines: [o.engine],
 			baked: o.baked,
 			projectData: o.projectData,
+			scopeEngineProject:
+				fittingMove === undefined ? undefined : (project) => moveProject(project, fittingMove),
 			historyArtwork,
 			rpgWalk: o.rpgWalk,
 			actionLayering: o.actionLayering,
@@ -320,6 +332,42 @@ export async function buildExport(
 	project: Project,
 	options: Parameters<typeof requestedExport>[1]
 ) {
+	const { scope, projectData } = options;
+	if (scope && 'moveId' in scope && !projectData?.bodyFitting) {
+		project = await moveProject(project, scope.moveId);
+		if (projectData)
+			options = {
+				...options,
+				projectData: {
+					...projectData,
+					...retainMoveMetadata(
+						projectData,
+						new Set(project.manifest.rig.animations.map(({ id }) => id))
+					)
+				}
+			};
+	} else if (scope && !('moveId' in scope)) {
+		const selected =
+			'itemId' in scope
+				? itemProject(project, scope.itemId, options.look)
+				: outfitProject(project, scope.outfitId);
+		project = selected.project;
+		const fitting = projectData?.bodyFitting;
+		const kept = new Set(project.manifest.items.map(({ id }) => id));
+		options = {
+			...options,
+			look: selected.look,
+			projectData: fitting
+				? {
+						...projectData,
+						bodyFitting: {
+							...fitting,
+							carried: fitting.carried.filter(({ itemId }) => kept.has(itemId))
+						}
+					}
+				: projectData
+		};
+	}
 	let problem = 'Could not build this export.';
 	let problemMessage = message('export.problem.buildFailed');
 	let errors: string[] = [];
@@ -338,6 +386,11 @@ export async function buildExport(
 		requestedWarningMessages = result.warningMessages;
 	} catch (error) {
 		console.error('Could not build export', error);
+		const translated = errorTranslation(error);
+		if (translated && error instanceof Error) {
+			problem = error.message;
+			problemMessage = translated;
+		}
 		retryable = true;
 	}
 	try {
@@ -426,7 +479,7 @@ function lookProject(
 			delete mat.linkTo;
 			delete mat.defaultVariant;
 		}
-		if (chosen && !mat.linkTo) variants[mat.id] = chosen;
+		if (chosen !== undefined && !mat.linkTo) variants[mat.id] = chosen;
 	}
 	const hashes = new Set<string>(items.flatMap(itemHashes));
 	for (const view of Object.values(m.rig.rest ?? {})) if (view?.image) hashes.add(view.image);

@@ -19,6 +19,7 @@
 	import { tick, untrack } from 'svelte';
 	import { exportFormatNames } from './exportFormatNames.ts';
 	import { buildExport } from '../lib/export/build.ts';
+	import { projectBodyFittingForExport } from '../lib/export/body-fitting.ts';
 	import { characterZipId, editableData, saveZip } from './download.svelte.ts';
 	import { ROWS as RPG_ROWS, walkMoves } from '../lib/export/rpg-maker.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
@@ -322,10 +323,19 @@
 				? t('export.outfits.saved')
 				: t('export.outfits.current')
 	);
-	const items = $derived(m ? m.items.filter((i) => i.slot !== 'body') : []);
+	const fittingWarnings = $derived(
+		result?.warnings.filter(
+			(warning) =>
+				result?.warningMessages?.get(warning)?.key === 'export.warnings.pendingBodyFitting'
+		) ?? []
+	);
+	const engineManifest = $derived(
+		m && projectBodyFittingForExport(m, store.exportRecord?.bodyFitting).manifest
+	);
+	const items = $derived(engineManifest?.items.filter((item) => item.slot !== 'body') ?? []);
 	// Studio also flags saved reviews whose findings cannot be attributed to exact artwork in this package.
 	const reviewItems = $derived(
-		(m?.items ?? [])
+		(engineManifest?.items ?? [])
 			.filter((item) => item.designWarnings?.length || (item.qa && item.qa.status !== 'pass'))
 			.map((item) => item.name)
 	);
@@ -523,6 +533,7 @@
 	// The layered export supplies its own coverage notes. RPG Maker needs the Studio estimate for the selected
 	// standing and walking views, since it bakes only parts of those clips.
 	const gaps = $derived.by(() => {
+		const m = engineManifest;
 		if (!m || !rpg) return [];
 		const out: Message[] = [],
 			walk = rpgWalk;
@@ -1042,6 +1053,12 @@
 						</p>
 					{/if}
 					{#if m && result?.kind === 'requested'}
+						{#if fittingWarnings.length}
+							<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
+								<TriangleAlert size={14} aria-hidden="true" />
+								<span>{fittingWarnings.map(displayWarning).join(' ')}</span>
+							</p>
+						{/if}
 						{#if rpg}<p class="muted">
 								{outfits.length
 									? t('export.summary.rpgOutfits', {
