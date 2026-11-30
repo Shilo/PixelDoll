@@ -45,20 +45,18 @@ drafts and atomic publication, portable draft recovery, body fitting, and durabl
 
 ### Standing-joint integration boundary
 
-Start the offline standing exercise with a complete measured reference on a drawn facing. Enter
-**Edit standing joints** in the same editor shell with the standing artwork protected. Select a
-named joint, preview its drag on the canvas, and commit the correction through the editor's draft
-history. A mirrored view resolves to its drawn source. Returning to a frame restores the previous
-target, tool, and viewport. Verify that Undo walks back through both joint corrections and pixel
-edits and that a joint-only edit preserves every RGBA byte.
+The developer-only preview uses the equipment editor's existing canvas and Undo history. **Edit
+standing joints** opens a complete measured reference on the drawn facing, with its artwork
+protected. A mirrored view resolves to its drawn source. The Studio test checks marker drag, named
+nudging, chronological Undo, and raster byte equality. Returning restores the equipment view and
+tool. Pending joint corrections live in the current editor session and block Save.
 
-Before enabling Save for joints, bind each correction to the standing image and the measurement it
-was based on. Store the correction as a separate editable-project record with its parent revision.
-Leave the provider measurements and previously submitted poses intact. Fitting and future request
-preparation must resolve the effective calibration and include it in their input checks. A correction
-against a changed image, changed measurement, or superseded correction remains recoverable for review.
-Include accepted corrections in editable archive validation once the envelope is specified. A Save
-containing pixels and joints needs one checked publication and draft checkpoint.
+The checked standing writer and editable ZIP v2 support are implemented separately. ZIP v2 carries
+accepted standing heads with exact artwork and measurement bindings, validates them on read, and
+assigns the new local project ID on import. Before enabling joint Save, fitting and future request
+preparation must read and stamp the effective calibration. Library backup and mixed Save still
+need integration. A mixed Save needs one checked publication and draft checkpoint, preserving the
+draft for review if the standing image, source measurement, or revision has changed.
 
 ### Body fitting integration boundary
 

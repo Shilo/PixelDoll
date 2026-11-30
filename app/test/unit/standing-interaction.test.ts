@@ -51,7 +51,7 @@ function fixture(direction: 'east' | 'west' = 'east') {
 		execute: vi.fn((command: HostEditorCommand, expected?: SnapshotToken): CommandResult => {
 			if (expected !== state.token)
 				return { ok: false, reason: { code: 'stale', message: 'Stale state' } };
-			if (command.type === 'draft') stored = JSON.parse(JSON.stringify(command.set[draftKey]));
+			if (command.type === 'draft') stored = structuredClone(command.set[draftKey]);
 			state.token = { sessionId: state.sessionId } as SnapshotToken;
 			return { ok: true, changed: true, token: state.token, sequence: 1 };
 		})
@@ -177,6 +177,16 @@ test('selecting an overlapping joint by name makes its marker draggable', () => 
 	expect(f.point('RIGHT ARM')).toEqual({ x: before.x + 1, y: before.y });
 	expect(f.point('LEFT ARM')).toEqual(before);
 	expect(f.controller.execute).toHaveBeenCalledTimes(1);
+});
+
+test('returning to the baseline removes the pending correction', () => {
+	const f = fixture();
+	f.select('NOSE');
+	f.nudge(1, 0);
+	expect(f.controller.getDraft(f.draftKey)).toBeDefined();
+	f.nudge(-1, 0);
+	expect(f.controller.getDraft(f.draftKey)).toBeUndefined();
+	expect(f.controller.execute).toHaveBeenCalledTimes(2);
 });
 
 test('cancelling a preview restores the prior point and named selection can nudge through history', () => {

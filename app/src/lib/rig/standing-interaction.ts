@@ -167,8 +167,19 @@ export function createStandingInteraction(options: StandingInteractionOptions) {
 		token: SnapshotToken,
 		execute: StandingController['execute']
 	) {
+		const original = baseline.correction.edits;
+		const edits = draft.correction.edits;
+		const atBaseline =
+			edits.length === original.length &&
+			edits.every(({ label, x, y }) =>
+				original.some((edit) => edit.label === label && edit.x === x && edit.y === y)
+			);
 		const result = execute(
-			{ type: 'draft', set: { [draftKey]: draft }, label: options.editLabel },
+			{
+				type: 'draft',
+				set: { [draftKey]: atBaseline ? undefined : draft },
+				label: options.editLabel
+			},
 			token
 		);
 		if (!result.ok) options.onRefusal(result);

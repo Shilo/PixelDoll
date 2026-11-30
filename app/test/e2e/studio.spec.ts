@@ -14409,6 +14409,28 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 		const state = (await import(
 			'/src/studio/state.svelte.ts' as string
 		)) as typeof import('../../src/studio/state.svelte.ts');
+		const db = (await import(
+			'/src/lib/store/db.ts' as string
+		)) as typeof import('../../src/lib/store/db.ts');
+		const { LABELS } = (await import(
+			'/src/lib/rig/poses.ts' as string
+		)) as typeof import('../../src/lib/rig/poses.ts');
+		await db.update<import('../../src/lib/store/project.ts').StoredProject>(
+			'projects',
+			state.doc.id,
+			(record) => {
+				if (!record) throw new Error('Expected the editable copy of the demo.');
+				const { rig, items } = record.manifest;
+				const body = items.find(({ id }) => id === rig.baseItem);
+				const image = rig.rest?.east?.image ?? body?.layers[0].cells?.default?.east?.[0];
+				if (!image) throw new Error('Expected saved standing artwork.');
+				(rig.rest ??= {}).east = {
+					image,
+					keypoints: LABELS.map((label) => ({ label, x: label === 'NOSE' ? 0.5 : 0.7, y: 0.5 }))
+				};
+				return record;
+			}
+		);
 		state.showFrame('walk', 'east', 3);
 	});
 	const details = await openItemDetails(page, 'Steel helmet');
@@ -14482,6 +14504,57 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 	await history('Redo');
 	await expect(editor.getByText('Draft saved on this device.')).toBeVisible();
 	expect(await snapshot()).toEqual(before);
+
+	const editorState = () =>
+		page.evaluate(async () => {
+			const element = document.querySelector(
+				'pixel-editor'
+			) as import('@pixeldoll/editor').PixelEditorElement;
+			const controller = await element.getController();
+			const { target, tool, presentation } = controller.getState();
+			const cel = controller.readCel(target)!;
+			return {
+				target,
+				tool,
+				presentation,
+				bytes: Array.from(cel.data),
+				jointDraft: controller.getDraft('standing-reference'),
+				center: controller.documentToClient({ x: cel.x + cel.width / 2, y: cel.y + cel.height / 2 })
+			};
+		});
+	await editor.getByRole('button', { name: 'As worn', exact: true }).click();
+	const parked = await editorState();
+	await editor.getByRole('button', { name: 'Edit standing joints' }).click();
+	await expect(editor.getByText('Standing reference · East')).toBeVisible();
+	const standing = await editorState();
+	expect(standing.target).not.toEqual(parked.target);
+	await editor.getByRole('combobox', { name: 'Joint', exact: true }).selectOption('NOSE');
+	await editor.getByRole('button', { name: 'Right', exact: true }).click();
+	const nudged = await editorState();
+	expect(nudged.jointDraft).toBeDefined();
+	await page.mouse.move(nudged.center.x, nudged.center.y);
+	await page.mouse.down();
+	await page.mouse.move(nudged.center.x + 10, nudged.center.y + 10, { steps: 4 });
+	await page.mouse.up();
+	expect((await editorState()).jointDraft).not.toEqual(nudged.jointDraft);
+	expect((await editorState()).bytes).toEqual(standing.bytes);
+	await expect(editor.getByRole('button', { name: 'Save to character' })).toBeDisabled();
+	await canvas.focus();
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect(editor).toBeVisible();
+	expect(await snapshot()).toEqual(before);
+	await history('Undo');
+	expect((await editorState()).jointDraft).toEqual(nudged.jointDraft);
+	await history('Undo');
+	expect((await editorState()).jointDraft).toBeUndefined();
+	await editor.getByRole('button', { name: 'Back to equipment frame' }).click();
+	await expect(editor.getByRole('button', { name: 'Source artwork', exact: true })).toBeVisible();
+	const resumed = await editorState();
+	expect(resumed.target).toEqual(parked.target);
+	expect(resumed.tool).toBe(parked.tool);
+	expect(resumed.presentation).toBe(parked.presentation);
+	await editor.getByRole('button', { name: 'Source artwork', exact: true }).click();
+	await expect(editor.getByRole('button', { name: 'Save to character' })).toBeEnabled();
 
 	const projectId = await page.evaluate(
 		async () => (await import('/src/studio/state.svelte.ts' as string)).doc.id
