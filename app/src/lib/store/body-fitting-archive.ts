@@ -12,6 +12,7 @@ import {
 import {
 	matchesBodyFittingAppend,
 	reverseBodyFittingAppend,
+	scopeBodyFittingAppend,
 	type BodyFittingAppend
 } from '../frames/body-fitting-append.ts';
 import { holds } from '../frames/history.ts';
@@ -195,9 +196,26 @@ function bodySource({ rig }: Project['manifest'], edit: ItemFrameEdit) {
 
 /** Rebuild the accepted scope from the saved body writes and verified native artwork. A virtual
  * mirror has no write or separate PNG. The planner derives it from the source on both sides. */
-export async function validateBodyFitting(
+export function validateBodyFitting(
 	value: unknown,
-	{ manifest, images }: Project
+	project: Project
+): Promise<BodyFitting | undefined> {
+	return replayBodyFitting(value, project);
+}
+
+/** Verify the full source first, then keep only the evidence for the exported items. */
+export function scopeBodyFitting(
+	value: unknown,
+	source: Project,
+	retained: ReadonlySet<string>
+): Promise<BodyFitting | undefined> {
+	return replayBodyFitting(value, source, retained);
+}
+
+async function replayBodyFitting(
+	value: unknown,
+	{ manifest, images }: Project,
+	retained?: ReadonlySet<string>
 ): Promise<BodyFitting | undefined> {
 	if (!fittingShape(value)) return;
 	const { rig, items } = manifest;
@@ -229,10 +247,20 @@ export async function validateBodyFitting(
 	let cells = structuredClone(layer.cells);
 	let snapshot = { ...body, layers: body.layers.map((l) => (l === layer ? { ...l, cells } : l)) };
 	let working = { ...manifest, items: items.map((item) => (item === body ? snapshot : item)) };
-	const useSnapshot = (next: Manifest) => {
+	const useSnapshot = (next: Manifest, copyBody = false) => {
 		working = next;
 		snapshot = working.items.find(({ id }) => id === rig.baseItem)!;
 		cells = snapshot.layers.find(({ id }) => id === 'main')!.cells!;
+		if (copyBody) {
+			// The following raster replay mutates the working cells and frame history.
+			cells = structuredClone(cells);
+			const copy = { ...snapshot, layers: [{ ...snapshot.layers[0], cells }] };
+			working = {
+				...working,
+				items: working.items.map((item) => (item === snapshot ? copy : item))
+			};
+			snapshot = copy;
+		}
 	};
 	const size = layerFrame(rig, layer);
 	const verified = new Set<Sha256>();
@@ -293,13 +321,16 @@ export async function validateBodyFitting(
 	if (!steps.length || appendIndex >= 0) return;
 
 	let replayed: BodyFitting | undefined;
+	const scopes = new Map<BodyFittingAppend, { before: Manifest; after: Manifest }>();
 	for (const step of steps.reverse()) {
 		if ('operation' in step) {
 			const { operation, after } = step;
 			if (!replayed || !(await matchesBodyFittingAppend(working, after, operation))) return;
 			replayed = carryBodyFittingAppend(working, after, replayed, operation);
 			if (!replayed) return;
-			useSnapshot(after);
+			const narrowed = !!retained && operation.gearRemaps.some((id) => !retained.has(id));
+			if (narrowed) scopes.set(operation, { before: working, after });
+			useSnapshot(after, narrowed);
 			continue;
 		}
 		const { edit, source, index } = step;
@@ -358,9 +389,23 @@ export async function validateBodyFitting(
 			.sort((a, b) => a.itemId.localeCompare(b.itemId))
 	});
 	if (
-		replayed &&
-		stableStringify(normalized(replayed)) === stableStringify(normalized(value)) &&
-		(await verifyBodyFittingReviews({ manifest, images }, value, verified))
+		!replayed ||
+		stableStringify(normalized(replayed)) !== stableStringify(normalized(value)) ||
+		!(await verifyBodyFittingReviews({ manifest, images }, value, verified))
 	)
-		return value;
+		return;
+	if (!retained) return value;
+
+	const scoped = { ...value, carried: value.carried.filter(({ itemId }) => retained.has(itemId)) };
+	if (!scopes.size) return scoped;
+	const scopedAppends: BodyFittingAppend[] = [];
+	for (const operation of appends) {
+		const snapshots = scopes.get(operation);
+		scopedAppends.push(
+			snapshots
+				? await scopeBodyFittingAppend(snapshots.before, snapshots.after, operation, retained)
+				: operation
+		);
+	}
+	return { ...scoped, appends: scopedAppends };
 }

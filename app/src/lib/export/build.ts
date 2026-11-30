@@ -24,6 +24,7 @@ import {
 	type ImportedCharacter
 } from '../store/import.ts';
 import { DROPPED_EDIT_HISTORY, frameHistoryRefs, matchesArtworkSize } from '../store/artwork.ts';
+import { scopeBodyFitting } from '../store/body-fitting-archive.ts';
 import type {
 	DirectionName,
 	Engine,
@@ -91,7 +92,8 @@ async function requestedExport(
 		exportedAt?: string;
 		filesOnly?: boolean;
 		layout?: 'zip' | 'folder';
-	}
+	},
+	fittingSource?: Project
 ): Promise<ExportResult & { zip: Uint8Array | null }> {
 	const fittingMove =
 		o.projectData?.bodyFitting && o.scope && 'moveId' in o.scope ? o.scope.moveId : undefined;
@@ -283,7 +285,10 @@ async function requestedExport(
 			let im = images.get(hash) ?? historyArtwork.get(hash);
 			if (!im && !unavailable.has(hash)) {
 				try {
-					const candidate = p.images.get(hash) ?? (await o.readFrameArtwork?.(hash));
+					const candidate =
+						p.images.get(hash) ??
+						fittingSource?.images.get(hash) ??
+						(await o.readFrameArtwork?.(hash));
 					if (!candidate || !fitsEditableImage(candidate) || (await cellHash(candidate)) !== hash)
 						unavailable.add(hash);
 					else if (matchesArtworkSize(candidate, size)) {
@@ -305,12 +310,31 @@ async function requestedExport(
 				note(DROPPED_EDIT_HISTORY, message('import.warning.historyDropped'));
 		}
 	}
+	let projectData = o.projectData;
+	if (fittingSource) {
+		// Body history was loaded for the scoped ZIP. The full replay still needs source gear
+		// for its receipts, and those images must stay out of the ZIP's artwork maps.
+		const fitting = await scopeBodyFitting(
+			projectData?.bodyFitting,
+			{
+				manifest: fittingSource.manifest,
+				images: new Map([...historyArtwork, ...fittingSource.images])
+			},
+			new Set(manifest.items.map(({ id }) => id))
+		);
+		if (!fitting)
+			return blocked(
+				'Could not read project.json.',
+				message('import.error.unreadableFile', { path: 'project.json' })
+			);
+		projectData = { ...projectData, bodyFitting: fitting };
+	}
 	return exportZip(
 		{ manifest, images },
 		{
 			engines: [o.engine],
 			baked: o.baked,
-			projectData: o.projectData,
+			projectData,
 			scopeEngineProject:
 				fittingMove === undefined ? undefined : (project) => moveProject(project, fittingMove),
 			historyArtwork,
@@ -333,6 +357,7 @@ export async function buildExport(
 	options: Parameters<typeof requestedExport>[1]
 ) {
 	const { scope, projectData } = options;
+	let fittingSource: Project | undefined;
 	if (scope && 'moveId' in scope && !projectData?.bodyFitting) {
 		project = await moveProject(project, scope.moveId);
 		if (projectData)
@@ -351,22 +376,9 @@ export async function buildExport(
 			'itemId' in scope
 				? itemProject(project, scope.itemId, options.look)
 				: outfitProject(project, scope.outfitId);
+		if (projectData?.bodyFitting !== undefined) fittingSource = project;
 		project = selected.project;
-		const fitting = projectData?.bodyFitting;
-		const kept = new Set(project.manifest.items.map(({ id }) => id));
-		options = {
-			...options,
-			look: selected.look,
-			projectData: fitting
-				? {
-						...projectData,
-						bodyFitting: {
-							...fitting,
-							carried: fitting.carried.filter(({ itemId }) => kept.has(itemId))
-						}
-					}
-				: projectData
-		};
+		options = { ...options, look: selected.look };
 	}
 	let problem = 'Could not build this export.';
 	let problemMessage = message('export.problem.buildFailed');
@@ -376,7 +388,7 @@ export async function buildExport(
 	let requestedWarningMessages: ExportResult['warningMessages'];
 	let retryable = false;
 	try {
-		const result = await requestedExport(project, options);
+		const result = await requestedExport(project, options, fittingSource);
 		if (result.zip) return { ...result, kind: 'requested' as const };
 		problem = result.problem ?? problem;
 		problemMessage = result.problemMessage ?? problemMessage;

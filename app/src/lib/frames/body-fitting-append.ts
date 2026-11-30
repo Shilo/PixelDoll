@@ -94,6 +94,26 @@ function scopeOf(
 	});
 }
 
+/** Rebind an already replay-verified append to the items retained in an editable export. */
+export async function scopeBodyFittingAppend(
+	before: Manifest,
+	after: Manifest,
+	operation: BodyFittingAppend,
+	retained: ReadonlySet<string>
+): Promise<BodyFittingAppend> {
+	const { before: oldScope, after: newScope, gearRemaps, ...rest } = operation;
+	const delta = { ...rest, gearRemaps: gearRemaps.filter((id) => retained.has(id)) };
+	const [beforeHash, afterHash] = await Promise.all([
+		sha256(scopeOf(before, nativeBody(before)!, delta)),
+		sha256(scopeOf(after, nativeBody(after)!, delta))
+	]);
+	return {
+		...delta,
+		before: { ...oldScope, scopeHash: `sha256:${beforeHash}` },
+		after: { ...newScope, scopeHash: `sha256:${afterHash}` }
+	};
+}
+
 function validRows(
 	clip: RigAnimation,
 	rows: NonNullable<Layer['cells']>[string],

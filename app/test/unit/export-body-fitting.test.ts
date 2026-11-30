@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { equipped, tuckedId } from '../../src/lib/runtime/paperdoll.js';
 import { paletteMap, variantOf } from '../../src/lib/runtime/colors.js';
 import { projectBodyFittingForExport } from '../../src/lib/export/body-fitting.ts';
@@ -6,12 +6,18 @@ import { buildExport } from '../../src/lib/export/build.ts';
 import { exportFiles } from '../../src/lib/export/export.ts';
 import { exportManifest, validate } from '../../src/lib/export/generic.ts';
 import { planBodyEdit } from '../../src/lib/frames/body-edit.ts';
-import { planBodyFittingConfirmation } from '../../src/lib/frames/body-fit-record.ts';
+import {
+	carryBodyFittingAppend,
+	planBodyFittingConfirmation,
+	type BodyFitting
+} from '../../src/lib/frames/body-fit-record.ts';
+import { verifyBodyFittingAppend } from '../../src/lib/frames/body-fitting-append.ts';
 import { applyBodyEdit } from '../../src/lib/frames/body-revision.ts';
+import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { baseHashOf, cellHash, storedCellHashes } from '../../src/lib/rig/rig.ts';
 import { defaultExportSettings } from '../../src/lib/store/export-settings.ts';
 import { readCharacterZip } from '../../src/lib/store/import.ts';
-import type { Item, Manifest } from '../../src/lib/store/manifest.ts';
+import type { Item, Manifest, Sha256 } from '../../src/lib/store/manifest.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
 
 test('engine projection excludes pending gear before baking and keeps the unaffected gear and linked colors', async () => {
@@ -323,4 +329,236 @@ test('scoped ZIPs keep fitting review after the body returns to its previous has
 		expect(imported.project.manifest.rig.animations.map(({ id }) => id)).toEqual(['rest', 'walk']);
 		expect(imported.project.manifest.presets[0].variants.hat).toBe('');
 	}
+});
+
+async function appendedFittingFixture() {
+	const project = await equipmentFixture();
+	const { manifest, images } = project;
+	const [body, hat] = manifest.items;
+	const rest = body.layers[0].cells!.rest.south![0]!;
+	const hatArt = hat.layers[0].cells!.rest.south![0]!;
+	const original = images.get(rest)!;
+	const tinted = (red: number) => {
+		const image = { ...original, data: original.data.slice() };
+		image.data[(50 * 64 + 20) * 4] = red;
+		return image;
+	};
+	const privateImage = tinted(160);
+	const privateArt = await cellHash(privateImage);
+	images.set(privateArt, privateImage);
+	const privateHistory = tinted(175);
+	const privateHistoryHash = await cellHash(privateHistory);
+	images.set(privateHistoryHash, privateHistory);
+	const scarf: Item = {
+		...structuredClone(hat),
+		id: 'private-scarf',
+		name: 'Private scarf',
+		slot: 'neck',
+		materials: ['private-scarf'],
+		coverage: ['rest/south/0', 'walk/south/0'],
+		frameEdits: [
+			{
+				version: 'frames-v1',
+				id: 'private-edit',
+				anim: 'walk',
+				frames: [
+					{
+						dir: 'south',
+						cell: 0,
+						layers: [{ id: 'main', before: privateHistoryHash, after: privateArt }],
+						cut: { before: null, after: null }
+					}
+				]
+			}
+		]
+	};
+	scarf.layers[0].cells = { rest: { south: [privateArt] }, walk: { south: [privateArt] } };
+	manifest.items.push(scarf);
+	manifest.slots.push({ id: 'neck', class: 'worn', z: 120 });
+	manifest.materials.push({
+		id: 'private-scarf',
+		owner: 'private-scarf',
+		label: 'Fabric',
+		ramp: ['#a0785a'],
+		variants: { blue: ['#223399'] }
+	});
+	manifest.materials[0].linkTo = 'private-scarf';
+	manifest.materials[0].variants.blue = ['#435fac'];
+	manifest.presets.push({
+		id: 'body-look',
+		name: 'Body look',
+		items: { body: 'base' },
+		variants: { 'private-scarf': 'blue' }
+	});
+	const clip = (id: string) => ({ ...manifest.rig.animations[0], id });
+	manifest.rig.animations.push(clip('walk'));
+	body.layers[0].cells!.walk = { south: [rest] };
+	hat.layers[0].cells!.walk = { south: [hatArt] };
+	hat.coverage!.push('walk/south/0');
+	manifest.rig.baseHash = await baseHashOf(
+		manifest.rig,
+		storedCellHashes(manifest.rig, body.layers[0].cells)
+	);
+	for (const item of manifest.items) item.baseHash = manifest.rig.baseHash;
+
+	let fitting: BodyFitting | undefined;
+	async function edit(
+		id: string,
+		revision: string,
+		before: typeof original,
+		after: typeof original
+	) {
+		const target = { clip: id, direction: 'south', cell: 0 } as const;
+		const plan = (await planBodyEdit(project, target, before, after))!;
+		const next = await applyBodyEdit(project, plan, revision, fitting);
+		fitting = next.bodyFitting;
+		project.manifest = next.manifest;
+		for (const [hash, image] of next.images) images.set(hash, image);
+	}
+	async function append(id: string) {
+		const prior = project.manifest;
+		const after = structuredClone(prior);
+		const [nextBody] = after.items;
+		after.rig.animations.push(clip(id));
+		nextBody.layers[0].cells![id] = { south: [rest] };
+		after.rig.baseHash = await baseHashOf(
+			after.rig,
+			storedCellHashes(after.rig, nextBody.layers[0].cells)
+		);
+		for (const item of after.items)
+			if (item.baseHash === prior.rig.baseHash) item.baseHash = after.rig.baseHash;
+		const { operation } = (await verifyBodyFittingAppend(prior, after))!;
+		fitting = carryBodyFittingAppend(prior, after, fitting!, operation)!;
+		project.manifest = after;
+	}
+
+	const intermediate = tinted(140);
+	const intermediateHash = await cellHash(intermediate);
+	await edit('walk', 'body-r1', original, intermediate);
+	await edit('walk', 'body-r2', intermediate, original);
+	for (const item of [hat, scarf])
+		fitting = (await planBodyFittingConfirmation(project, fitting!, {
+			itemId: item.id,
+			key: 'walk/south/0',
+			revisionId: 'body-r2'
+		}))!.bodyFitting;
+	await append('slide');
+	await append('dash');
+	await edit('slide', 'body-r3', original, tinted(150));
+	await append('jump');
+	images.delete(intermediateHash);
+
+	const readFrameArtwork = vi.fn(async (hash: Sha256) => {
+		if (hash !== intermediateHash) throw new Error(`Unexpected history request: ${hash}`);
+		return intermediate;
+	});
+	const options = {
+		engine: 'generic',
+		baked: true,
+		look: { items: { body: 'base', head: 'hat' }, variants: { 'private-scarf': 'blue' } },
+		settings: defaultExportSettings(),
+		projectData: { bodyFitting: fitting! },
+		readFrameArtwork
+	} as const;
+	return { project, options, intermediateHash, privateArt, privateHistoryHash };
+}
+
+test.each([
+	{ scope: { itemId: 'hat' }, retained: ['hat'] },
+	{ scope: { outfitId: 'body-look' }, retained: [] as string[] }
+])('editable ZIP replays scoped append evidence for $scope', async ({ scope, retained }) => {
+	const { project, options, intermediateHash, privateArt, privateHistoryHash } =
+		await appendedFittingFixture();
+	const source = options.projectData.bodyFitting;
+	const sourceSnapshot = structuredClone(source);
+	const packed = await buildExport(project, { ...options, scope });
+	expect(packed.kind).toBe('requested');
+	expect(packed.errors).toEqual([]);
+	expect(options.readFrameArtwork).toHaveBeenCalledExactlyOnceWith(intermediateHash);
+
+	const imported = await readCharacterZip(packed.zip!);
+	const scoped = imported.extra.bodyFitting!;
+	expect(scoped.carried).toEqual(source.carried.filter(({ itemId }) => retained.includes(itemId)));
+	expect(scoped.guideDenials).toEqual(source.guideDenials);
+	expect(source.appends!.map(({ gearRemaps }) => gearRemaps)).toEqual([
+		['hat', 'private-scarf'],
+		['hat', 'private-scarf'],
+		[]
+	]);
+	expect(
+		scoped.appends!.map(({ clip, rasterHead, gearRemaps }) => [clip, rasterHead, gearRemaps])
+	).toEqual([
+		['slide', 'body-r2', retained],
+		['dash', 'body-r2', retained],
+		['jump', 'body-r3', []]
+	]);
+	for (const [index, operation] of source.appends!.slice(0, 2).entries()) {
+		const projected = scoped.appends![index];
+		expect(projected.before.baseHash).toBe(operation.before.baseHash);
+		expect(projected.after.baseHash).toBe(operation.after.baseHash);
+		expect(projected.before.scopeHash).not.toBe(operation.before.scopeHash);
+		expect(projected.after.scopeHash).not.toBe(operation.after.scopeHash);
+	}
+	expect(scoped.appends![2]).toEqual(source.appends![2]);
+	expect(source).toEqual(sourceSnapshot);
+	expect(imported.project.manifest.items.map(({ id }) => id)).toEqual(['base', ...retained]);
+	expect(imported.project.manifest.presets[0].variants).toEqual({ base: 'blue' });
+	expect(
+		paletteMap(
+			imported.project.manifest,
+			imported.project.manifest.items[0],
+			imported.project.manifest.presets[0].variants
+		)
+	).toEqual(new Map([[0xb4785a, 0x435fac]]));
+	expect(imported.project.images.has(intermediateHash)).toBe(true);
+
+	const decoder = new TextDecoder();
+	const text = decoder.decode(packed.entries.find(({ name }) => name === 'project.json')!.data);
+	const engine: Manifest = JSON.parse(
+		decoder.decode(packed.entries.find(({ name }) => name === 'manifest.json')!.data)
+	);
+	expect(engine.items.map(({ id }) => id)).toEqual(['base', ...retained]);
+	expect(text).not.toMatch(/private-scarf|private-edit/);
+	for (const hash of [privateArt, privateHistoryHash]) {
+		expect(text).not.toContain(hash);
+		expect(imported.project.images.has(hash)).toBe(false);
+		expect(packed.entries.some(({ name }) => name === `cells/${hash.slice(7)}.png`)).toBe(false);
+		const png = await encodePngBytes(project.images.get(hash)!);
+		expect(packed.entries.map(({ data }) => data)).not.toContainEqual(png);
+	}
+});
+
+test.each([
+	'append remaps',
+	'excluded receipt',
+	'excluded receipt pixels',
+	'body history'
+] as const)('scoped ZIP fails closed for corrupt source %s', async (corruption) => {
+	const { project, options, privateArt, intermediateHash } = await appendedFittingFixture();
+	const fitting = structuredClone(options.projectData.bodyFitting);
+	const omitted = fitting.carried.find(({ itemId }) => itemId === 'private-scarf')!;
+	if (corruption === 'append remaps') {
+		const [first, ...remaining] = fitting.appends!;
+		fitting.appends = [{ ...first, gearRemaps: ['hat'] }, ...remaining];
+	} else if (corruption === 'excluded receipt') {
+		omitted.reviews![0] = { ...omitted.reviews![0], binding: 'forged' };
+	} else {
+		const image =
+			corruption === 'body history'
+				? await options.readFrameArtwork(intermediateHash)
+				: project.images.get(privateArt)!;
+		const damaged = { ...image, data: image.data.slice() };
+		damaged.data[0] ^= 1;
+		project.images.set(corruption === 'body history' ? intermediateHash : privateArt, damaged);
+	}
+	const packed = await buildExport(project, {
+		...options,
+		scope: { itemId: 'hat' },
+		projectData: { bodyFitting: fitting }
+	});
+	expect(packed.kind).toBe('recovery');
+	expect(packed.problemMessage).toMatchObject({ key: 'import.error.unreadableFile' });
+	expect(packed.entries.some(({ name }) => name === 'project.json')).toBe(false);
+	const index = packed.entries.find(({ name }) => name === 'frames.json')!;
+	expect(new TextDecoder().decode(index.data)).not.toContain('Private scarf');
 });

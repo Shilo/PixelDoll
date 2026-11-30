@@ -103,7 +103,9 @@ Studio preview uses the fitting projection on the active and mounted characters.
 uses the ordinary action pose on ticks when the lower and upper cells have different resolved
 equipment; compatible ticks keep layering. Export keeps the review in the editable copy. A Move
 ZIP preserves the full editable character and scopes its game files to the selected move and
-required references.
+required references. Offline State capture carries fitting history when it can verify the clip
+append. Item and Outfit ZIPs verify the source history before narrowing that evidence to the
+exported items. Their artwork remains limited to the selected scope.
 
 ## Planning completion checklist
 
