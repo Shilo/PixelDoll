@@ -1865,6 +1865,7 @@
 			"waist": "Waist",
 			"neck": "Neck",
 			"shoulders": "Shoulders",
+			"arms": "Arms",
 			"accessory": "Accessory"
 		},
 		"icons": {
@@ -1877,7 +1878,6 @@
 			"hair": ["long braided hair", "short spiky hair", "ponytail"],
 			"face_acc": ["round glasses", "eye patch", "bandit mask"],
 			"torso_inner": ["leather vest", "chainmail shirt", "blue tunic"],
-			"arms": ["leather gloves", "iron gauntlets", "cloth wraps"],
 			"legs": ["brown trousers", "plate greaves", "pleated skirt"],
 			"feet": ["leather boots", "sandals", "iron sabatons"],
 			"back": ["red cape", "travel backpack", "quiver of arrows"],
@@ -1889,7 +1889,9 @@
 			"waist": ["leather belt", "red sash", "belt pouch"],
 			"neck": ["gold amulet", "wool scarf", "bead necklace"],
 			"shoulders": ["steel pauldrons", "fur mantle"],
-			"accessory": ["brass brooch", "ribbon bow", "charm pouch"]
+			"accessory": ["brass brooch", "ribbon bow", "charm pouch"],
+			"hands": ["leather gloves", "iron gauntlets", "cloth wraps"],
+			"arms": ["leather bracers", "steel vambraces", "cloth arm wraps"]
 		},
 		"enterName": "Enter a name.",
 		"nameExists": "{name} already exists.",

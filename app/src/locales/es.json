@@ -1865,6 +1865,7 @@
 			"waist": "Cintura",
 			"neck": "Cuello",
 			"shoulders": "Hombros",
+			"arms": "Brazos",
 			"accessory": "Accesorio"
 		},
 		"icons": {
@@ -1877,7 +1878,6 @@
 			"hair": ["pelo largo trenzado", "pelo corto en punta", "coleta"],
 			"face_acc": ["gafas redondas", "parche en el ojo", "máscara de bandido"],
 			"torso_inner": ["chaleco de cuero", "camisa de cota de malla", "túnica azul"],
-			"arms": ["guantes de cuero", "guanteletes de hierro", "vendas de tela"],
 			"legs": ["pantalones marrones", "grebas de placas", "falda plisada"],
 			"feet": ["botas de cuero", "sandalias", "escarpes de hierro"],
 			"back": ["capa roja", "mochila de viaje", "carcaj con flechas"],
@@ -1889,7 +1889,9 @@
 			"waist": ["cinturón de cuero", "faja roja", "bolsa de cinturón"],
 			"neck": ["amuleto de oro", "bufanda de lana", "collar de cuentas"],
 			"shoulders": ["hombreras de acero", "manto de piel"],
-			"accessory": ["broche de latón", "lazo de cinta", "bolsita de amuletos"]
+			"accessory": ["broche de latón", "lazo de cinta", "bolsita de amuletos"],
+			"hands": ["guantes de cuero", "guanteletes de hierro", "vendas de tela"],
+			"arms": ["brazales de cuero", "avambrazos de acero", "vendas de tela en los brazos"]
 		},
 		"enterName": "Escribe un nombre.",
 		"nameExists": "{name} ya existe.",

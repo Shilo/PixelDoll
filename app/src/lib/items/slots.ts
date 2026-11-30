@@ -23,7 +23,7 @@ export const DEFAULT_WARDROBE_ORDER = [
 	'hair',
 	'face_acc',
 	'torso_inner',
-	'arms',
+	'hands',
 	'legs',
 	'feet',
 	'back',
@@ -34,7 +34,8 @@ export const DEFAULT_WARDROBE_ORDER = [
 	'underwear',
 	'waist',
 	'neck',
-	'shoulders'
+	'shoulders',
+	'arms'
 ] as const;
 const LABELS: Record<SlotProfile, string> = {
 	body: 'Base',
@@ -42,7 +43,8 @@ const LABELS: Record<SlotProfile, string> = {
 	hair: 'Hair',
 	face_acc: 'Face',
 	torso_inner: 'Body',
-	arms: 'Hands',
+	hands: 'Hands',
+	arms: 'Arms',
 	legs: 'Legs',
 	feet: 'Feet',
 	back: 'Back',
@@ -75,7 +77,9 @@ const BUILTINS: Slot[] = [
 	{ id: 'waist', z: 50, class: 'worn', anchor: 'hip' },
 	{ id: 'torso_outer', z: 60, class: 'worn', anchor: 'neck' },
 	{ id: 'shoulders', z: 65, class: 'worn', anchor: 'neck' },
-	{ id: 'arms', z: 70, class: 'worn', anchor: 'hand_r' },
+	{ id: 'hands', z: 70, class: 'worn', anchor: 'hand_r' },
+	// Bracers and armguards: drawn over gloves, as PixelLab draws its Arms slot over Hands.
+	{ id: 'arms', z: 72, class: 'worn', anchor: 'hand_r' },
 	{ id: 'neck', z: 80, class: 'rigid', anchor: 'neck' },
 	{ id: 'back', z: 90, bgZ: 4, class: 'worn', anchor: 'neck' },
 	{ id: 'facial_hair', z: 100, class: 'rigid', anchor: 'head' },
