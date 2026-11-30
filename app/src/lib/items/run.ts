@@ -15,7 +15,14 @@ import {
 } from '../image/png.ts';
 import { normalize, opaqueBox } from '../rig/normalize.ts';
 import { sha256, stableStringify } from '../image/hash.ts';
-import { cellHash, cellKey, matchesStanding, rigArtworkVersion, type Sha256 } from '../rig/rig.ts';
+import {
+	cellHash,
+	cellKey,
+	DEFAULT_MOVE,
+	matchesStanding,
+	rigArtworkVersion,
+	type Sha256
+} from '../rig/rig.ts';
 import {
 	itemPaletteMatcher,
 	ITEM_PALETTE_POLICY,
@@ -26,6 +33,7 @@ import { colorCounts, fromHex } from '../dress/palette.ts';
 import { coverageGaps, deriveMaterials } from '../dress/dress.ts';
 import { decodePngBytes, encodePngBytes } from '../image/pngraw.ts';
 import { hardMaskBits } from '../image/hard-mask.ts';
+import { isBodyGuideInvalidated } from '../frames/body-fit-record.ts';
 import * as db from '../store/db.ts';
 import {
 	loadProject,
@@ -59,6 +67,7 @@ import {
 	ItemStandingChangedError,
 	matchesStandingReview,
 	standingReviewStamp,
+	type EquipmentBodyGuide,
 	type EquipmentStandingReview
 } from '../rig/standing-review.ts';
 import { acceptQa, clipOf, mergeQa } from './qa-summary.ts';
@@ -105,9 +114,12 @@ import {
 	anchored,
 	planGens,
 	itemPlanMinimumTier,
+	assertItemBodyGuides,
+	heldGridBodyGuides,
 	itemFitStandingReview,
 	itemGridStandingDirs,
 	itemPoseBatches,
+	itemPoseBodyGuides,
 	slotLadder,
 	putItem,
 	gridEstimate,
@@ -566,6 +578,11 @@ export function baseCell(ctx: RigCtx, k: string, restView = false): Img {
 const skelOf = (ctx: RigCtx, k: string, restView = false) => {
 	const [a, d] = k.split('/') as [string, DirectionName],
 		rest = ctx.rec.manifest.rig.rest?.[d]?.keypoints;
+	if (
+		!restView &&
+		isBodyGuideInvalidated(ctx.rec.manifest, ctx.rec.bodyFitting, k as CellKey, 'skeleton')
+	)
+		return;
 	const saved = restView ? undefined : ctx.rec.skeletons?.[k];
 	return (
 		saved ??
@@ -699,6 +716,12 @@ const standingDesign = (
 		key,
 		padImg(item ? savedDesignBody(ctx, item, dir).body : baseCell(ctx, restKey(dir), true), pad)
 	).layer;
+function gridBodyGuides(ctx: RigCtx, item: Item, cells: readonly CellKey[]): EquipmentBodyGuide[] {
+	const held = heldGridBodyGuides(ctx.rec.manifest, item, cells);
+	if (held.length) return held;
+	return cells.flatMap((key) => (skelOf(ctx, key) ? [{ key, guide: 'skeleton' as const }] : []));
+}
+
 /** Redraw's permission for a worn or rigid item on frame `k`: the slot's repair band, widened to the view's standing design. */
 const garmentStencil = (ctx: RigCtx, slot: string, design: Img, k: string, w: number, h: number) =>
 	bandMask(
@@ -2339,6 +2362,24 @@ async function submitOrSaved(
 	return saved;
 }
 
+function equipmentGuideReview(
+	rec: StoredProject,
+	item: Item,
+	standingReview: EquipmentStandingReview | undefined,
+	bodyGuides: readonly EquipmentBodyGuide[]
+): EquipmentStandingReview | undefined {
+	if (!bodyGuides.length) return standingReview;
+	assertItemBodyGuides(rec, bodyGuides);
+	return {
+		kind: 'equipment',
+		projectId: rec.id,
+		standing: item.standing ?? DEFAULT_MOVE,
+		facings: {},
+		...standingReview,
+		bodyGuides
+	};
+}
+
 function fitStandingFacings(
 	review: EquipmentStandingReview | undefined,
 	dirs: readonly DirectionName[]
@@ -2436,7 +2477,8 @@ export async function poseItemClip(
 	const { keys: k0, cuts, hidden } = await dressedKeys(ctx, item, pad, standingReview);
 	const bodies = referenceBodies(rig, ctx.project.images);
 	Object.assign(keys, k0);
-	const posed: { kind: 'pose'; cells: string[] }[] = [];
+	const posed: { kind: 'pose'; cells: CellKey[] }[] = [];
+	const usedGridGuides: EquipmentBodyGuide[] = [];
 	const perDir = await Promise.allSettled(
 		dirs.map(async (dir, k) => {
 			const facingReview = fitStandingFacings(standingReview, [dir]);
@@ -2480,6 +2522,7 @@ export async function poseItemClip(
 						onCall();
 						prov.push({ ...g.prov, ...(inputs && { itemPoseInputs: inputs }) });
 						collected.push(...g.cells);
+						usedGridGuides.push(...gridBodyGuides(ctx, item, cells));
 						continue;
 					}
 					posed.push({ kind: 'pose', cells });
@@ -2497,6 +2540,12 @@ export async function poseItemClip(
 						pad,
 						view: rig.view
 					});
+					const review = equipmentGuideReview(
+						original.rec,
+						item,
+						facingReview,
+						itemPoseBodyGuides(cells)
+					);
 					const rec = await submitOrSaved(
 						req,
 						{
@@ -2505,7 +2554,7 @@ export async function poseItemClip(
 							tag: 'studio-move',
 							activityScope,
 							minimumTier,
-							...(facingReview ? { standingReview: facingReview } : {})
+							...(review ? { standingReview: review } : {})
 						},
 						savedOnly
 					);
@@ -2648,6 +2697,15 @@ export async function poseItemClip(
 		item.prompt
 	);
 	discloseJoints(q, savedRig, posed);
+	const produced = new Set(cells.map(({ key }) => key));
+	const review = equipmentGuideReview(
+		original.rec,
+		item,
+		fitStandingFacings(standingReview, savedDirs),
+		[...itemPoseBodyGuides(posed.flatMap((call) => call.cells)), ...usedGridGuides].filter(
+			({ key }) => produced.has(key)
+		)
+	);
 	const first = failures.length ? errorText(failure) : '';
 	try {
 		await publishClip(
@@ -2663,7 +2721,7 @@ export async function poseItemClip(
 				pad,
 				undefined,
 				kept,
-				fitStandingFacings(standingReview, savedDirs)
+				review
 			)
 		);
 	} catch (error) {
@@ -3243,6 +3301,7 @@ export async function gridRepairRequest(
 	)
 		throw new Error('Choose unique existing frames from this move and direction to repair.');
 	const slot = requireSlot(ctx.rec.manifest, item.slot);
+	assertItemBodyGuides(ctx.rec, heldGridBodyGuides(ctx.rec.manifest, item, cells as CellKey[]));
 	if (item.layers.length !== (slot.bgZ == null ? 1 : 2))
 		throw new LocalizedError(
 			'Equipment layers do not match this slot. No generation was requested.',
@@ -3326,6 +3385,12 @@ async function gridItemClip(
 	const w = rig.cell.w + 2 * pad,
 		h = rig.cell.h + 2 * pad;
 	const stencils = await inpaintStencils((prepared?.maskRequest ?? req).body, n, w, h);
+	const review = equipmentGuideReview(
+		ctx.rec,
+		item,
+		standingReview,
+		gridBodyGuides(ctx, item, cells as CellKey[])
+	);
 	const rec = await submitOrSaved(
 		req,
 		{
@@ -3334,7 +3399,7 @@ async function gridItemClip(
 			tag: 'studio-move',
 			activityScope,
 			minimumTier: prepared?.tier ?? 1,
-			...(standingReview ? { standingReview } : {})
+			...(review ? { standingReview: review } : {})
 		},
 		savedOnly
 	);
@@ -3585,7 +3650,16 @@ export async function regridClip(
 		pad,
 		undefined,
 		new Set(kept),
-		standingReview
+		equipmentGuideReview(
+			original.rec,
+			item,
+			standingReview,
+			gridBodyGuides(
+				ctx,
+				item,
+				cells.map(({ key }) => key as CellKey)
+			)
+		)
 	);
 	if (!redraw && !qa.failCalls.size && !kept.length) {
 		await publishClip(ctx.rec.id, clip);

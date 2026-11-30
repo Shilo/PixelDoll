@@ -1,11 +1,14 @@
+import { isBodyGuideInvalidated } from '../frames/body-fit-record.ts';
+import { bodyMoveReviewMatches, type BodyMoveReview } from '../frames/body-move-input.ts';
 import { stableStringify } from '../image/hash.ts';
 import { LocalizedError } from '../message.ts';
+import type { CellKey } from '../store/manifest.ts';
 import type { StoredProject } from '../store/project.ts';
 import { hasAll } from './poses.ts';
 import { DEFAULT_MOVE, type DirectionName, type RestView } from './rig.ts';
 import { readStandingInput, type StandingInputStamp } from './standing-input.ts';
 
-type StandingRecord = Pick<StoredProject, 'id' | 'manifest' | 'standingRevisions'>;
+type StandingRecord = Pick<StoredProject, 'id' | 'manifest' | 'standingRevisions' | 'bodyFitting'>;
 
 export interface StandingReviewBinding extends StandingInputStamp {
 	readonly kind?: never;
@@ -13,14 +16,22 @@ export interface StandingReviewBinding extends StandingInputStamp {
 	readonly direction: DirectionName;
 }
 
+export interface EquipmentBodyGuide {
+	readonly key: CellKey;
+	readonly guide: 'pose' | 'skeleton';
+	readonly source?: CellKey;
+}
+
 export interface EquipmentStandingReview {
 	readonly kind: 'equipment';
 	readonly projectId: string;
 	readonly standing: string;
 	readonly facings: Readonly<Partial<Record<DirectionName, StandingInputStamp>>>;
+	readonly bodyGuides?: readonly EquipmentBodyGuide[];
 }
 
-export type RequestStandingReview = StandingReviewBinding | EquipmentStandingReview;
+export type RequestStandingReview =
+	StandingReviewBinding | EquipmentStandingReview | BodyMoveReview;
 
 export const STANDING_REVIEW_CHANGED =
 	'The Standing input changed. Review the move again before continuing. Nothing was sent.';
@@ -82,8 +93,7 @@ export function sameStandingReview(
 	a: RequestStandingReview | undefined,
 	b: RequestStandingReview | undefined
 ): boolean {
-	if (a?.kind === 'equipment' || b?.kind === 'equipment')
-		return a?.kind === b?.kind && stableStringify(a) === stableStringify(b);
+	if (a?.kind || b?.kind) return a?.kind === b?.kind && stableStringify(a) === stableStringify(b);
 	return (
 		a === b ||
 		(!!a &&
@@ -96,17 +106,29 @@ export function sameStandingReview(
 	);
 }
 
+export function equipmentBodyGuidesMatch(
+	project: Pick<StandingRecord, 'manifest' | 'bodyFitting'>,
+	guides: readonly EquipmentBodyGuide[]
+) {
+	return guides.every(
+		({ key, guide, source }) =>
+			!isBodyGuideInvalidated(project.manifest, project.bodyFitting, key, guide, source)
+	);
+}
+
 export function matchesStandingReview(
 	project: StandingRecord | undefined,
 	review: RequestStandingReview
 ): boolean {
 	if (!project || project.id !== review.projectId) return false;
+	if (review.kind === 'body-frame') return bodyMoveReviewMatches(project, review);
 	if (review.kind !== 'equipment')
 		return sameStandingReview(review, standingReviewBinding(project, review.direction));
 	if (typeof review.standing !== 'string' || !review.facings) return false;
 	const directions = Object.keys(review.facings) as DirectionName[];
 	return (
-		directions.length > 0 &&
+		(directions.length > 0 || !!review.bodyGuides?.length) &&
+		(!review.bodyGuides || equipmentBodyGuidesMatch(project, review.bodyGuides)) &&
 		directions.every((direction) => {
 			const current = standingReviewStamp(project, direction, review.standing);
 			return !!current && stableStringify(current) === stableStringify(review.facings[direction]);

@@ -58,6 +58,9 @@ import {
 import { workspaceCopy } from '../store/workspace-mode.ts';
 import { LocalizedError, message, type Message } from '../message.ts';
 
+const BODY_FRAME_REVIEW_CHANGED = 'The selected starting frame changed. Nothing was sent.';
+const BODY_FRAME_REVIEW_KEY = 'moveSheet.startFrom.changed';
+
 export type RecState =
 	'queued' | 'submitting' | 'running' | 'done' | 'failed' | 'canceled' | 'lost';
 export interface Result {
@@ -240,6 +243,7 @@ export function queueErrorParts(record: JobRec): (Message | string)[] {
 		if (raw === 'page closed before request preparation finished; nothing was sent.')
 			return [message('activity.error.closedBeforeSend')];
 		if (raw === STANDING_REVIEW_CHANGED) return [message('moveSheet.checkpoint.changed')];
+		if (raw === BODY_FRAME_REVIEW_CHANGED) return [message(BODY_FRAME_REVIEW_KEY)];
 		if (raw === ITEM_STANDING_REVIEW_CHANGED) return [message(ITEM_STANDING_REVIEW_KEY)];
 		if (raw === 'request could not be saved; nothing was sent')
 			return [message('activity.error.notSaved')];
@@ -1325,7 +1329,12 @@ export class Queue {
 			waitingForPlan: undefined,
 			waitingForCapacity: false,
 			submittedAt: undefined,
-			error: review?.kind === 'equipment' ? ITEM_STANDING_REVIEW_CHANGED : STANDING_REVIEW_CHANGED,
+			error:
+				review?.kind === 'equipment'
+					? ITEM_STANDING_REVIEW_CHANGED
+					: review?.kind === 'body-frame'
+						? BODY_FRAME_REVIEW_CHANGED
+						: STANDING_REVIEW_CHANGED,
 			errorKind: undefined
 		};
 	}
@@ -1453,6 +1462,8 @@ export class Queue {
 				!sameStandingReview(meta.standingReview, r.standingReview)
 			) {
 				if (meta.standingReview.kind === 'equipment') throw new ItemStandingChangedError();
+				if (meta.standingReview.kind === 'body-frame')
+					throw new LocalizedError(BODY_FRAME_REVIEW_CHANGED, BODY_FRAME_REVIEW_KEY);
 				throw new LocalizedError(STANDING_REVIEW_CHANGED, 'moveSheet.checkpoint.changed');
 			}
 			if (!r.jobs.length && live(r) && r.submitCredential !== undefined) {

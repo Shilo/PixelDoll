@@ -1,7 +1,10 @@
 import { expect, test } from 'vitest';
+import { planBodyEdit } from '../../src/lib/frames/body-edit.ts';
+import { bodyMoveReviewBinding } from '../../src/lib/frames/body-move-input.ts';
+import { applyBodyEdit } from '../../src/lib/frames/body-revision.ts';
 import { Queue, queueErrorParts, type Deps, type JobRec } from '../../src/lib/pixellab/queue.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
-import { DEFAULT_MOVE } from '../../src/lib/rig/rig.ts';
+import { cellHash, DEFAULT_MOVE } from '../../src/lib/rig/rig.ts';
 import {
 	ITEM_STANDING_REVIEW_CHANGED,
 	ITEM_STANDING_REVIEW_KEY,
@@ -277,4 +280,64 @@ test('equipment cannot attach a new approval to legacy queued work but can reuse
 	await afterCompletion.load();
 	await expect(f.enqueue(afterCompletion)).resolves.toMatchObject({ id: legacy.id, state: 'done' });
 	expect(f.calls).toEqual([dressRequest.path]);
+});
+
+test('a selected-frame Move requires fresh review after its pixels return to the original hash', async () => {
+	const f = await fixture();
+	const { images } = await equipmentFixture();
+	const { manifest } = f;
+	const before = structuredClone(images.get(f.rest.image)!);
+	before.data[(50 * 64 + 20) * 4]--;
+	const image = await cellHash(before);
+	images.set(image, before);
+	const after = structuredClone(before);
+	after.data[(50 * 64 + 20) * 4]--;
+	const target = { clip: 'walk', direction: 'south', cell: 0 } as const;
+	manifest.items[0].layers[0].cells!.walk = { south: [image] };
+	manifest.rig.animations.push({
+		id: target.clip,
+		cells: 1,
+		frames: [{ cell: 0, ms: 100 }],
+		loop: true,
+		sources: {
+			south: { route: 'import', reference: image, measured: [f.rest.keypoints], provenance: [] }
+		}
+	});
+	const project = { manifest, images };
+	const first = await applyBodyEdit(
+		project,
+		(await planBodyEdit(project, target, before, after))!,
+		'body-edit'
+	);
+	const edited = { manifest: first.manifest, images: new Map([...images, ...first.images]) };
+	const second = await applyBodyEdit(
+		edited,
+		(await planBodyEdit(edited, target, after, before))!,
+		'body-revert-pixels',
+		first.bodyFitting
+	);
+	const review = bodyMoveReviewBinding(f.project, target, 'south')!;
+	expect(review.view).toEqual({ image, keypoints: f.rest.keypoints });
+	const queue = f.make();
+	const queued = await queue.enqueue(request, { tag: 'studio-rig', standingReview: review });
+	f.hold.afterMarkStarted = () => {
+		f.project.manifest = second.manifest;
+		f.project.bodyFitting = second.bodyFitting;
+	};
+	await queue.tick();
+
+	expect(f.markers).toEqual([queued.id]);
+	expect(f.calls).toEqual([]);
+	expect(f.records.get(queued.id)).toMatchObject({
+		state: 'failed',
+		attempts: 0,
+		requestStarted: false,
+		error: 'The selected starting frame changed. Nothing was sent.'
+	});
+	expect(bodyMoveReviewBinding(f.project, target, 'south')?.view).toEqual({
+		image,
+		keypoints: [],
+		guideInvalidated: true
+	});
+	expect(second.manifest.rig.animations[1].sources?.south?.measured).toEqual([f.rest.keypoints]);
 });

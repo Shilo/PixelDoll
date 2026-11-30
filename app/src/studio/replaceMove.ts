@@ -83,7 +83,8 @@ export function moveCandidateMatches(record: StoredProject, candidate: MoveCandi
 	return (
 		moveCandidateInput(record, spec.id) === candidate.input &&
 		moveStartMatches(record, spec, dirs) &&
-		(!spec.startFrom || moveSourceMatches(record.manifest, spec.startFrom, dirs))
+		(!spec.startFrom ||
+			moveSourceMatches(record.manifest, spec.startFrom, dirs, record.bodyFitting))
 	);
 }
 

@@ -1,4 +1,5 @@
 // Character creation freezes standing art. Generation measures missing joints for the exact source it uses.
+import { bodyMoveReviewBinding } from '../lib/frames/body-move-input.ts';
 import {
 	live,
 	queue,
@@ -84,6 +85,7 @@ import {
 	ItemStandingChangedError,
 	standingReviewBinding,
 	type EquipmentStandingReview,
+	type RequestStandingReview,
 	type StandingReviewBinding
 } from '../lib/rig/standing-review.ts';
 import { LABELS, armDepth, authoredPoses, fromApi, hasAll, toApi } from '../lib/rig/poses.ts';
@@ -122,6 +124,8 @@ import {
 	repairGridPlan,
 	planAnchoredMove,
 	itemPlanMinimumTier,
+	assertItemBodyGuides,
+	heldGridBodyGuides,
 	itemFitStandingReview,
 	itemGridStandingDirs,
 	itemPoseBatches,
@@ -343,7 +347,7 @@ export const labelViews = <T extends { label: string }>(
 // ---------- queue helpers ----------
 /** Cancel sibling continuations when one direction fails; already submitted jobs remain queue-owned. */
 const generationAttempts = new WeakMap<AbortSignal, number>();
-const moveStandingReviews = new WeakMap<AbortSignal, StandingReviewBinding>();
+const moveRequestReviews = new WeakMap<AbortSignal, RequestStandingReview>();
 const moveDispatchGuards = new WeakMap<AbortSignal, () => Promise<void>>();
 const generationMinimumTiers = new WeakMap<AbortSignal, number>();
 interface GenerationRecovery {
@@ -490,7 +494,7 @@ export async function parallelGeneration<T>(
 	cacheOnly?: CacheOnly,
 	replay?: MoveReplayView[],
 	guard?: () => Promise<void>,
-	standingReviews?: readonly StandingReviewBinding[]
+	requestReviews?: readonly RequestStandingReview[]
 ): Promise<T[]> {
 	const scope = new AbortController();
 	return Promise.all(
@@ -498,10 +502,10 @@ export async function parallelGeneration<T>(
 			try {
 				scope.signal.throwIfAborted();
 				const view = replay?.[index];
-				const standing = standingReviews?.[index];
-				const signal = view || standing ? AbortSignal.any([scope.signal]) : scope.signal;
+				const review = requestReviews?.[index];
+				const signal = view || review ? AbortSignal.any([scope.signal]) : scope.signal;
 				if (view) reviewedMoveReplays.set(signal, view);
-				if (standing) moveStandingReviews.set(signal, standing);
+				if (review) moveRequestReviews.set(signal, review);
 				if (guard) moveDispatchGuards.set(signal, guard);
 				if (!view && cacheOnly) cacheOnlyRuns.set(signal, cacheOnly);
 				if (!view && recovery) measurementRecoveries.set(signal, recovery);
@@ -629,7 +633,7 @@ export async function run(
 		attempt: approval?.attempt ?? (signal ? generationAttempts.get(signal) : undefined),
 		quotedEstimate: approval?.quotedEstimate,
 		projectAdmission: projectAdmission ?? approval?.projectAdmission,
-		standingReview: req.method === 'POST' && signal ? moveStandingReviews.get(signal) : undefined,
+		standingReview: req.method === 'POST' && signal ? moveRequestReviews.get(signal) : undefined,
 		...(recovery && req.path === '/estimate-skeleton' ? { estimateRetry: recovery.intent } : {})
 	});
 	// Queue cancellation is consumer-aware: a failed flow cannot cancel deduplicated work another flow still needs.
@@ -2879,7 +2883,7 @@ export function skeletonMoveReview(
 			bodyRejected || draftWarning
 				? spec.startFrom
 				: savedReplacementSource(manifest, spec.id, dirs);
-		if (startFrom && !moveSourceMatches(manifest, startFrom, dirs)) return;
+		if (startFrom && !moveSourceMatches(manifest, startFrom, dirs, rec.bodyFitting)) return;
 		const loop =
 			candidate && movePlaybackChanged(candidate.basePlayback, saved)
 				? (saved?.moveLoop ?? saved?.loop)
@@ -2961,6 +2965,13 @@ export function reviewItemFitStanding(record: ItemFitRecord, spec: MoveSpec) {
 	const m = record.manifest;
 	for (const item of m.items) {
 		if (!spec.items.includes(item.id)) continue;
+		if (spec.itemMethod === 'grid') {
+			const frames = m.rig.animations.find((move) => move.id === spec.id)?.cells ?? 0;
+			const cells = itemFitDirs(m, spec, item).flatMap((dir) =>
+				Array.from({ length: frames }, (_, i) => cellKey(spec.id, dir, i) as CellKey)
+			);
+			assertItemBodyGuides(record, heldGridBodyGuides(m, item, cells));
+		}
 		const source = spec.itemMethod === 'grid' || spec.itemMethod === 'sheet' ? 'rest' : 'design';
 		const input = itemFitStandingReview(record, item, itemFitReviewedDirs(m, spec, item), source);
 		if (input) result[item.id] = input;
@@ -3276,8 +3287,8 @@ export function itemMoveReviewMatches(
 	record?: ItemFitRecord
 ): boolean {
 	if ((!record && spec.measureItemJoints) || itemMoveFrameIssue(m, spec)) return false;
-	if (record)
-		try {
+	try {
+		if (record) {
 			assertItemFitStanding(record, spec);
 			if (
 				spec.measureItemJoints &&
@@ -3285,30 +3296,31 @@ export function itemMoveReviewMatches(
 					stableStringify(itemJointStandingReview(record, moveDirections(m, spec.dirs)))
 			)
 				return false;
-		} catch (error) {
-			if (error instanceof ItemStandingChangedError) return false;
-			throw error;
 		}
-	if (spec.itemPoseApproval) {
-		if (!longItemPose(spec) || spec.itemReview) return false;
-		const approval = itemPoseApproval(m, spec, record);
+		if (spec.itemPoseApproval) {
+			if (!longItemPose(spec) || spec.itemReview) return false;
+			const approval = itemPoseApproval(m, spec, record);
+			return (
+				approval.input === spec.itemPoseApproval.input &&
+				approval.batches.every((batch) => spec.itemPoseApproval!.batches.includes(batch))
+			);
+		}
+		if (longItemPose(spec) && !spec.itemReview && !spec.reuseItemFrames) return false;
+		if (!spec.itemReview) return !spec.reviewedMoveItems;
+		const { artwork, batches, gens } = spec.itemReview;
+		const reviewed = reviewItemMove(m, spec, redo, record).itemReview!;
 		return (
-			approval.input === spec.itemPoseApproval.input &&
-			approval.batches.every((batch) => spec.itemPoseApproval!.batches.includes(batch))
+			reviewed.artwork === artwork &&
+			(!batches ||
+				(spec.reviewedMoveItems
+					? !!reviewed.batches?.every((batch) => batches.includes(batch))
+					: stableStringify(reviewed.batches) === stableStringify(batches))) &&
+			(spec.reviewedMoveItems ? reviewed.gens <= gens : reviewed.gens === gens)
 		);
+	} catch (error) {
+		if (error instanceof ItemStandingChangedError) return false;
+		throw error;
 	}
-	if (longItemPose(spec) && !spec.itemReview && !spec.reuseItemFrames) return false;
-	if (!spec.itemReview) return !spec.reviewedMoveItems;
-	const { artwork, batches, gens } = spec.itemReview;
-	const reviewed = reviewItemMove(m, spec, redo, record).itemReview!;
-	return (
-		reviewed.artwork === artwork &&
-		(!batches ||
-			(spec.reviewedMoveItems
-				? !!reviewed.batches?.every((batch) => batches.includes(batch))
-				: stableStringify(reviewed.batches) === stableStringify(batches))) &&
-		(spec.reviewedMoveItems ? reviewed.gens <= gens : reviewed.gens === gens)
-	);
 }
 
 function itemMovePosePlan(m: Manifest, spec: MoveSpec, record?: ItemFitRecord) {
@@ -3461,7 +3473,7 @@ async function prepareItemJoints(
 	assertPreparedInputs(ctx.rec);
 	const signal = new AbortController().signal;
 	const standing = spec.itemJointStanding?.[dir];
-	if (standing) moveStandingReviews.set(signal, standing);
+	if (standing) moveRequestReviews.set(signal, standing);
 	moveDispatchGuards.set(signal, async () => {
 		assertPreparedInputs(await db.get<StoredProject>('projects', ctx.rec.id));
 	});
@@ -4861,6 +4873,7 @@ async function makeRoomOption(
 ): Promise<MovePaidOption | undefined> {
 	if (
 		moveMotionSource(plan.spec) === 'standalone' ||
+		Object.values(plan.spec.startFrom?.views ?? {}).some((view) => view?.guideInvalidated) ||
 		!failed.length ||
 		failed.some((v) => v.error?.paid.failure !== 'overflow')
 	)
@@ -4908,7 +4921,7 @@ async function makeRoomOption(
 	if (spec.startFrom) {
 		const source = spec.startFrom.replacement
 			? savedReplacementSource(record.manifest, spec.startFrom.clip, dirs)
-			: resolveMoveSource(record.manifest, spec.startFrom, dirs, false);
+			: resolveMoveSource(record.manifest, spec.startFrom, dirs, false, record.bodyFitting);
 		if (!source) return undefined;
 		spec.startFrom = source;
 	}
@@ -5266,7 +5279,7 @@ async function addBodyClip(
 	const sourceChanged = (current: StoredProject) =>
 		!moveStartMatches(current, spec, dirs) ||
 		(spec.startFrom
-			? !recovery && !moveSourceMatches(current.manifest, spec.startFrom, dirs)
+			? !recovery && !moveSourceMatches(current.manifest, spec.startFrom, dirs, current.bodyFitting)
 			: dirs.some(
 					(direction) =>
 						moveReferenceView(current.manifest, spec, direction)?.image !==
@@ -5277,7 +5290,7 @@ async function addBodyClip(
 		!moveStartMatches(rec, spec, dirs) ||
 		(spec.startFrom &&
 			(!moveSourceFitsGeometry(m, spec.startFrom) ||
-				(!recovery && !moveSourceMatches(m, spec.startFrom, dirs))))
+				(!recovery && !moveSourceMatches(m, spec.startFrom, dirs, rec.bodyFitting))))
 	)
 		throw new LocalizedError(
 			'The selected starting frame changed. Choose the source again. No generation was requested.',
@@ -5306,17 +5319,19 @@ async function addBodyClip(
 		)
 			throw changedMoveReplay();
 	}
-	const guard = spec.startFrom
+	const guard = spec.startFrom?.replacement
 		? undefined
 		: async () => {
 				const current = await db.get<StoredProject>('projects', projectId);
 				if (!current || sourceChanged(current)) throw changedMoveCandidate();
 			};
-	const standingReviews = (current: StoredProject) =>
-		spec.startFrom
+	const requestReviews = (current: StoredProject) =>
+		spec.startFrom?.replacement
 			? undefined
 			: dirs.map((direction) => {
-					const binding = standingReviewBinding(current, direction);
+					const binding = spec.startFrom
+						? bodyMoveReviewBinding(current, spec.startFrom, direction)
+						: standingReviewBinding(current, direction);
 					if (!binding) throw changedMoveCandidate();
 					return binding;
 				});
@@ -5390,7 +5405,7 @@ async function addBodyClip(
 				cacheOnly,
 				spec.moveReplay?.views,
 				guard,
-				standingReviews(rec)
+				requestReviews(rec)
 			)
 		: [];
 	// Preserve exact measurements while the dependent artwork is still pending.
@@ -5419,6 +5434,8 @@ async function addBodyClip(
 					const record = extra[index][0];
 					const hash = moveRequestReference(rec, spec, direction)?.image;
 					if (!start || !record || starts.has(direction) || !hash) return [];
+					// Use the new estimate for this Move only. The State still holds its historical observation.
+					if (spec.startFrom?.views[direction]?.guideInvalidated) return [];
 					const active = bodyCells?.[fittedClip]?.[direction]?.[0];
 					const fit = { direction, hash, keypoints: start.keypoints, record };
 					if (chosenState) return active === hash ? [{ ...fit, binding: 'state' }] : [];
@@ -5469,7 +5486,7 @@ async function addBodyClip(
 		cacheOnly,
 		spec.moveReplay?.views,
 		guard,
-		standingReviews(standingRecord)
+		requestReviews(standingRecord)
 	);
 
 	onProgress({ step: 'save', done: 0, total: 1, recIds: [] });

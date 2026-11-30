@@ -47,7 +47,12 @@ import {
 } from '../rig/rig.ts';
 import type { Skeleton } from '../rig/skeleton.ts';
 import { readStandingInput, type StandingInputStamp } from '../rig/standing-input.ts';
-import { ItemStandingChangedError, type EquipmentStandingReview } from '../rig/standing-review.ts';
+import {
+	equipmentBodyGuidesMatch,
+	ItemStandingChangedError,
+	type EquipmentBodyGuide,
+	type EquipmentStandingReview
+} from '../rig/standing-review.ts';
 import type { StoredProject } from '../store/project.ts';
 import { backView, fromApi, hasAll } from '../rig/poses.ts';
 import {
@@ -856,7 +861,10 @@ export function canPoseItem(m: Manifest, item: Item, dirs: readonly DirectionNam
 	);
 }
 
-type ItemFitRecord = Pick<StoredProject, 'id' | 'manifest' | 'standingRevisions' | 'skeletons'>;
+type ItemFitRecord = Pick<
+	StoredProject,
+	'id' | 'manifest' | 'standingRevisions' | 'skeletons' | 'bodyFitting'
+>;
 
 /** A separately drawn Standing design has its own body and joints. */
 export function itemDesignUsesRest({ rig, items }: Manifest, item: Item, direction: DirectionName) {
@@ -910,6 +918,26 @@ export function itemGridStandingDirs(m: Manifest, item: Item, dirs: readonly Dir
 		: dirs;
 }
 
+export function assertItemBodyGuides(
+	record: Pick<ItemFitRecord, 'manifest' | 'bodyFitting'>,
+	guides: readonly EquipmentBodyGuide[]
+) {
+	if (!equipmentBodyGuidesMatch(record, guides)) throw new ItemStandingChangedError();
+}
+
+export function itemPoseBodyGuides(cells: readonly CellKey[]): EquipmentBodyGuide[] {
+	return cells.map((key) => ({ key, guide: 'pose', source: key }));
+}
+
+export function heldGridBodyGuides(
+	m: Manifest,
+	item: Item,
+	cells: readonly CellKey[]
+): EquipmentBodyGuide[] {
+	if (requireSlot(m, item.slot).class !== 'held') return [];
+	return cells.map((key) => ({ key, guide: 'skeleton' }));
+}
+
 const ITEM_POSE_INPUT_VERSION = 'item-pose-v2:';
 
 /** Plan of the existing move's pending batches. Coverage alone cannot prove that a batch used these inputs. */
@@ -945,7 +973,7 @@ export function itemPoseBatches(
 	const long = poseBatches(frames).length > 1 && move?.cells === frames;
 	const base = m.items.find((candidate) => candidate.slot === 'body');
 	const covered = new Set(item.coverage);
-	return calls.map((call) => {
+	const batches = calls.map((call) => {
 		const dir = call.cells[0].split('/')[1] as DirectionName;
 		const standing = standingInputs.get(dir);
 		const corrected = standing && standing.stamp.revisionId !== null ? standing : undefined;
@@ -1028,6 +1056,14 @@ export function itemPoseBatches(
 			);
 		return { ...call, inputs, observed, kept };
 	});
+	if (record && move?.cells === frames)
+		assertItemBodyGuides(
+			record,
+			itemPoseBodyGuides(
+				batches.flatMap((call) => (call.kind === 'pose' && !call.kept ? call.cells : []))
+			)
+		);
+	return batches;
 }
 
 export const itemPoseBatchGens = (

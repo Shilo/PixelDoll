@@ -207,6 +207,7 @@
 		};
 	});
 	const ok = $derived(!!m && !!rec && recFor === doc.id);
+	const bodyFitting = $derived(recFor === doc.id ? rec?.bodyFitting : undefined);
 	const sourceClips = $derived(playbackClips(m?.rig.animations ?? []));
 	const have = $derived(new Set(sourceClips.filter((a) => a.kind === 'move').map((a) => a.key)));
 	const stateIds = $derived(
@@ -244,7 +245,13 @@
 		if (sourceId !== undefined || hasStanding || staleStanding || !manifest || !images) return;
 		for (const { key, clip } of sourceClips)
 			for (const cell of new Set(clip?.frames.map(({ cell }) => cell) ?? [])) {
-				const source = resolveMoveSource(manifest, { clip: key, cell }, targetDirs, false);
+				const source = resolveMoveSource(
+					manifest,
+					{ clip: key, cell },
+					targetDirs,
+					false,
+					bodyFitting
+				);
 				if (
 					source &&
 					targetDirs.every((direction) => {
@@ -429,7 +436,13 @@
 					? savedReplacementSource(m, action, targetDirs)
 					: undefined) ??
 					(explicitFrame && sourceSelection
-						? resolveMoveSource(m, sourceSelection, targetDirs, false)
+						? resolveMoveSource(
+								m,
+								{ ...sourceSelection, cell: startCell },
+								targetDirs,
+								false,
+								bodyFitting
+							)
 						: undefined))
 			: undefined
 	);
@@ -555,7 +568,8 @@
 			isGeneratedState(sourceClip) &&
 			m &&
 			sourceSelection &&
-			!resolveMoveSource(m, sourceSelection, targetDirs)
+			!Object.values(startFrom?.views ?? {}).some((view) => view?.guideInvalidated) &&
+			!resolveMoveSource(m, sourceSelection, targetDirs, true, bodyFitting)
 	);
 	const usesSavedFrames = $derived(!replacing && describing && frameChoice === undefined);
 	// Model-valid counts for this character's actual canvas; the same object prices and submits the move.
@@ -1499,7 +1513,8 @@
 			if (
 				!latest ||
 				!moveStartMatches(latest, spec, approvedDirs) ||
-				(spec.startFrom && !moveSourceMatches(latest.manifest, spec.startFrom, approvedDirs))
+				(spec.startFrom &&
+					!moveSourceMatches(latest.manifest, spec.startFrom, approvedDirs, latest.bodyFitting))
 			) {
 				if (formDrafts.move?.projectId === projectId) formDrafts.move.reopen = true;
 				ui.sheet = 'move';

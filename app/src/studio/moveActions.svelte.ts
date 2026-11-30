@@ -1,3 +1,5 @@
+import { isBodyGuideInvalidated } from '../lib/frames/body-fit-record.ts';
+import { bodyMoveView } from '../lib/frames/body-move-input.ts';
 import { retainMoves, retainMoveMetadata } from '../lib/rig/moves.ts';
 import { appearanceReviewHold } from './appearanceSource.ts';
 import { stableStringify } from '../lib/image/hash.ts';
@@ -12,7 +14,7 @@ import { fromApi, hasAll, stateClipBase, stateClipId, stateClipName } from '../l
 import { STATE_CAPTURE_MODE } from '../lib/rig/setup.ts';
 import { flipSkeleton } from '../lib/rig/skeleton.ts';
 import { clipKind } from '../lib/runtime/timeline.js';
-import type { Manifest } from '../lib/store/manifest.ts';
+import type { CellKey, Manifest } from '../lib/store/manifest.ts';
 import * as db from '../lib/store/db.ts';
 import { assignNewClipExportId } from '../lib/store/identity.ts';
 import type { StoredProject } from '../lib/store/project.ts';
@@ -163,12 +165,29 @@ async function captureStateUnlocked(
 		);
 	const captured: typeof sourceCells = {};
 	const sources: NonNullable<typeof move.sources> = {};
+	const guideDenied = (dir: (typeof drawn)[number]['id'], guide: 'skeleton' | 'pose') => {
+		const key: CellKey = `${moveId}/${dir}/${cell}`;
+		return isBodyGuideInvalidated(manifest, snapshot.bodyFitting, key, guide);
+	};
+	const deniedSkeletons = new Set(
+		rig.directions.filter(({ id }) => guideDenied(id, 'skeleton')).map(({ id }) => id)
+	);
+	const deniedAnchors = new Set(
+		rig.directions
+			.filter(({ id }) => deniedSkeletons.has(id) || guideDenied(id, 'pose'))
+			.map(({ id }) => id)
+	);
 	for (const { id: dir } of drawn) {
 		const hash = sourceCells[dir]?.[cell];
 		if (!hash) continue;
 		captured[dir] = [hash];
 		const source = move.sources?.[dir];
-		const measured = source?.measured?.[cell];
+		const measured = bodyMoveView(
+			manifest,
+			snapshot.bodyFitting,
+			{ clip: move, cell },
+			dir
+		)?.keypoints;
 		if (source && measured && hasAll(measured))
 			sources[dir] = {
 				route: source.route,
@@ -188,7 +207,8 @@ async function captureStateUnlocked(
 	for (const track of Object.values(rig.anchors ?? {}))
 		for (const { id: dir, mirrorOf } of rig.directions) {
 			const point = track[moveId]?.[dir]?.[cell];
-			if (point && captured[mirrorOf ?? dir]) (track[id] ??= {})[dir] = [point];
+			if (point && captured[mirrorOf ?? dir] && !deniedAnchors.has(dir))
+				(track[id] ??= {})[dir] = [point];
 		}
 	const name = stateClipName(id);
 	const clip: RigAnimation = {
@@ -213,24 +233,35 @@ async function captureStateUnlocked(
 		check();
 		if (!record)
 			throw new LocalizedError('This character is no longer saved.', 'detailsSheet.notSaved');
-		if (stableStringify(record.manifest) !== version || Object.hasOwn(record.moveReviews ?? {}, id))
+		if (
+			stableStringify(record.manifest) !== version ||
+			stableStringify(record.bodyFitting?.guideDenials) !==
+				stableStringify(snapshot.bodyFitting?.guideDenials) ||
+			Object.hasOwn(record.moveReviews ?? {}, id)
+		)
 			throw new LocalizedError(
 				'The source changed. Close and reopen to choose a frame from the updated Move.',
 				'stateCapture.concurrentEdit'
 			);
 		const skeletons = { ...record.skeletons };
 		for (const { id: dir, mirrorOf } of rig.directions) {
-			if (!captured[dir] || mirrorOf) continue;
+			if (!captured[dir] || mirrorOf || deniedSkeletons.has(dir)) continue;
 			const measured = sources[dir]?.measured?.[0];
 			const skeleton =
 				skeletons[cellKey(moveId, dir, cell)] ?? (measured && fromApi(measured, rig.cell));
 			if (skeleton) skeletons[cellKey(id, dir, 0)] = skeleton;
 		}
 		for (const { id: dir, mirrorOf } of rig.directions) {
-			if (!mirrorOf || !captured[mirrorOf]) continue;
+			if (!mirrorOf || !captured[mirrorOf] || deniedSkeletons.has(dir)) continue;
 			const original = skeletons[cellKey(id, mirrorOf, 0)];
+			const display: CellKey = `${moveId}/${dir}/${cell}`;
+			const source: CellKey = `${moveId}/${mirrorOf}/${cell}`;
 			const skeleton =
-				skeletons[cellKey(moveId, dir, cell)] ?? (original && flipSkeleton(original, rig.cell.w));
+				skeletons[display] ??
+				(original &&
+				!isBodyGuideInvalidated(record.manifest, record.bodyFitting, display, 'skeleton', source)
+					? flipSkeleton(original, rig.cell.w)
+					: undefined);
 			if (skeleton) skeletons[cellKey(id, dir, 0)] = skeleton;
 		}
 		if (Object.keys(skeletons).length) record.skeletons = skeletons;
