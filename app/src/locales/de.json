@@ -3243,6 +3243,26 @@
 		"noArtworkResized": "Nach der Größenänderung ist keine sichtbare Grafik übrig. Wähle ein anderes Bild.",
 		"noArtwork": "Dieses Bild enthält keine sichtbare Grafik. Wähle eine andere Datei."
 	},
+	"frameEditor": {
+		"outfit": "Am Charakter",
+		"source": "Originalgrafik",
+		"title": "Frame bearbeiten",
+		"open": "Frame {n} für {dir} bearbeiten",
+		"loading": "Frame wird geöffnet…",
+		"unavailable": "Dieser Ausrüstungsframe kann nicht bearbeitet werden.",
+		"colorRefused": "Wähle eine Farbe aus der Originalgrafik des Gegenstands.",
+		"release": "Beende die Eingabe auf der Zeichenfläche vor dem Speichern.",
+		"move": "Verschieben",
+		"pencil": "Stift",
+		"eraser": "Radierer",
+		"color": "Originalfarbe",
+		"left": "Links",
+		"right": "Rechts",
+		"up": "Oben",
+		"down": "Unten",
+		"saving": "Wird gespeichert…",
+		"save": "Im Charakter speichern"
+	},
 	"fixFrames": {
 		"open": "Frames korrigieren",
 		"title": "Frames korrigieren",

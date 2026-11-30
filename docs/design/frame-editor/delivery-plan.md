@@ -1,12 +1,30 @@
 # Frame Editor delivery plan
 
-Date: 2026-10-23. Planning only: every implementation/spike checkbox below is unstarted. This is the agreed target and execution sequence, not authorization to implement in this research task.
+Date: 2026-10-23. This is the agreed target and delivery sequence. The internal milestone below records implementation evidence. Its partial coverage leaves the phase checklists open.
 
 ## Outcome
 
 A separate full-screen editor embedded in PixelDoll edits both body and equipment frames using Move, Draw, Erase and Joints. One recoverable draft spans targets, tools and frames. Save publishes reviewed local changes; Done returns to the same character/outfit context. Body editing is required for the first coherent local-editor release, with fitting safeguards rather than a permanent lock.
 
 Read [product/UX](README.md), [data and safety](data-and-safety.md), [research/spikes](research-and-spikes.md) and [consensus](consensus.md) together. Their contracts control the tasks below. The earlier repair mock-up is reference evidence, not the implementation skeleton or a completed editor phase.
+
+
+## Internal equipment milestone
+
+The local development branch uses the verified `@pixeldoll/editor` tarball built from `847fe89`
+(SHA-256 `d92f795992d59a0e304f87cb2d409021b7123fbc295a45825dec3868c54c156a`).
+The package reference is a workstation file path. When the editor is available publicly, replace it
+with the pinned GitHub release tarball and regenerate the npm lockfile with its integrity hash.
+
+For the internal flow, enable Developer mode on the dev server, open an accepted item's **Fix frames**
+grid, and choose an actual cell. Move applies to every stored piece in that frame. Pencil and Eraser
+apply to the selected piece, and Pencil uses exact RGB from the item's source art. **As worn** reuses
+the canonical compositor. Save publishes the detached native pixels through the existing Fix frames
+transaction and Studio history, then returns to the grid. The accepted item and rig stamp are checked
+inside that transaction. Existing body-cut masks and missing or stale equipment remain outside this slice.
+
+This verifies a single equipment target. The release checklist remains open for recoverable multi-target
+drafts, body fitting, durable joint edits, and transactions that reconcile disjoint writes.
 
 ## Planning completion checklist
 

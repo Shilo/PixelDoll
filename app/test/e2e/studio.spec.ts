@@ -14387,3 +14387,80 @@ test('studio demo: Not shown keeps its header steady while toggling', async ({
 	}
 	finish();
 });
+
+test('embedded equipment editor saves the selected source frame', async ({
+	page,
+	context
+}, info) => {
+	await context.route('https://*.pixellab.ai/**', (route) => route.abort());
+	await page.addInitScript(() => {
+		localStorage.setItem('pixeldoll.agentKey', 'off');
+		localStorage.setItem('pixeldoll.developerMode', '1');
+	});
+	const downloads: string[] = [];
+	page.on('download', (file) => downloads.push(file.suggestedFilename()));
+	await editableCopy(
+		page,
+		info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
+	);
+	const details = await openItemDetails(page, 'Steel helmet');
+	await openItemSection(details, 'Quality');
+	await details.getByRole('button', { name: /^Fix frames/ }).click();
+	const frames = page.getByRole('dialog', { name: 'Fix frames' });
+	await frames.getByRole('combobox', { name: 'Move' }).selectOption('walk');
+	await frames.getByRole('button', { name: /^Edit east frame 4$/i }).click();
+	const editor = page.getByRole('dialog', { name: 'Edit frame' });
+	await expect(editor.getByRole('button', { name: 'Move', exact: true })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	const snapshot = () =>
+		page.evaluate(async () => {
+			const state = await import('/src/studio/state.svelte.ts' as string);
+			return state.store.project.manifest.items.find(
+				(item: { id: string }) => item.id === 'helmet_steel'
+			).layers[0].cells.walk.east as string[];
+		});
+	const before = await snapshot();
+	await editor.getByRole('button', { name: 'As worn', exact: true }).click();
+	await expect(editor.getByRole('button', { name: 'Right', exact: true })).toHaveCount(0);
+	await editor.getByRole('button', { name: 'Source artwork', exact: true }).click();
+	const canvas = editor.locator('pixel-editor canvas[role=application]');
+	const point = (opaque: boolean) =>
+		page.evaluate(async (opaque) => {
+			const element = document.querySelector(
+				'pixel-editor'
+			) as import('@pixeldoll/editor').PixelEditorElement;
+			const controller = await element.getController();
+			const cel = controller.readCel(controller.getState().target)!;
+			const i = cel.data.findIndex((value, i) => i % 4 === 3 && value > 0 === opaque) >> 2;
+			return controller.documentToClient({
+				x: cel.x + (i % cel.width) + 0.5,
+				y: cel.y + Math.floor(i / cel.width) + 0.5
+			});
+		}, opaque);
+	const history = async (name: 'Undo' | 'Redo') =>
+		editor.getByRole('button', { name, exact: true }).click();
+	await editor.getByRole('button', { name: 'Pencil', exact: true }).click();
+	const blank = await point(false);
+	await page.mouse.click(blank.x, blank.y);
+	await expect(editor.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
+	await history('Undo');
+	await expect(editor.getByRole('button', { name: 'Save to character' })).toBeDisabled();
+	await editor.getByRole('button', { name: 'Eraser', exact: true }).click();
+	const painted = await point(true);
+	await page.mouse.click(painted.x, painted.y);
+	await expect(editor.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
+	await history('Undo');
+	await editor.getByRole('button', { name: 'Move', exact: true }).click();
+	await editor.getByRole('button', { name: 'Right', exact: true }).click();
+	await expect(editor.getByRole('button', { name: 'Save to character' })).toBeEnabled();
+	await canvas.focus();
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect(editor).toHaveCount(0);
+	await expect(frames).toBeVisible();
+	const after = await snapshot();
+	expect(after[3]).not.toBe(before[3]);
+	expect(after.filter((_, i) => i !== 3)).toEqual(before.filter((_, i) => i !== 3));
+	expect(downloads).toEqual([]);
+});

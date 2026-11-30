@@ -10,6 +10,7 @@ import {
 	planFrames,
 	restoreOriginals
 } from '../../src/lib/frames/fix.ts';
+import { equipmentFrame, planEquipmentFrame } from '../../src/lib/frames/editor.ts';
 import { bodyRecord } from '../../src/lib/frames/save.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { cellHash, matchesStanding, type Sha256 } from '../../src/lib/rig/rig.ts';
@@ -692,4 +693,45 @@ test('restore leaves a standing view that Directions rebuilt since alone', async
 	const restored = restoreOriginals(p.manifest, item(p, 'base'))!;
 	const next = await bodyRecord(rec(), restored.item, restored.frames);
 	expect(next.manifest.rig.rest!.south!.image).toBe(rebuilt);
+});
+
+test('embedded item edit preserves native alpha, shared neighbor cells and baked mirror geometry', async () => {
+	const { p } = await project();
+	const sword = p.manifest.items.find((item) => item.id === 'sword')!;
+	const [front, back] = sword.layers;
+	const old = front.cells!.walk!.south![0]!;
+	front.cells!.walk!.east = [old, old];
+	front.cells!.walk!.west = [old, old];
+	back.cells!.walk!.east = [null, null];
+	sword.coverage!.push('walk/east/0');
+	const target = equipmentFrame(p, { itemId: sword.id, clip: 'walk', facing: 'west', cell: 0 });
+	expect(target.source.id).toBe('east');
+	expect(target.parts.map((part) => [part.id, part.image.w, part.image.h])).toEqual([
+		['fg', 12, 12],
+		['bg', 12, 12]
+	]);
+	const image = clone(target.parts[0].image);
+	px(image, 8, 5, [150, 150, 150, 100]);
+	const plan = await planEquipmentFrame(
+		p,
+		target,
+		new Map([
+			['fg', image],
+			['bg', target.parts[1].image]
+		])
+	);
+	expect(plan.changed.map(({ dir, cell }) => [dir, cell])).toEqual([
+		['east', 0],
+		['west', 0]
+	]);
+	const change = applyPlan(p, plan, 'embed');
+	const result = change.layers[0].cells!.walk!;
+	expect(result.east![1]).toBe(old);
+	expect(result.west![1]).toBe(old);
+	expect(plan.images.get(result.east![0]!)!.data[(5 * 12 + 8) * 4 + 3]).toBe(100);
+	expect(plan.images.get(result.west![0]!)!.data[(5 * 12 + 3) * 4 + 3]).toBe(100);
+	expect(p.images.get(old)!.data[(5 * 12 + 8) * 4 + 3]).toBe(0);
+	expect(() =>
+		equipmentFrame(p, { itemId: sword.id, clip: 'walk', facing: 'east', cell: 1 })
+	).toThrow();
 });

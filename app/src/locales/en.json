@@ -3243,6 +3243,26 @@
 		"noArtworkResized": "No visible artwork remains after resizing. Choose a different image.",
 		"noArtwork": "This image has no visible artwork. Choose a different file."
 	},
+	"frameEditor": {
+		"outfit": "As worn",
+		"source": "Source artwork",
+		"title": "Edit frame",
+		"open": "Edit {dir} frame {n}",
+		"loading": "Opening frame…",
+		"unavailable": "This equipment frame is unavailable for editing.",
+		"colorRefused": "Pick a color from the original item artwork.",
+		"release": "Finish the canvas gesture before saving.",
+		"move": "Move",
+		"pencil": "Pencil",
+		"eraser": "Eraser",
+		"color": "Source color",
+		"left": "Left",
+		"right": "Right",
+		"up": "Up",
+		"down": "Down",
+		"saving": "Saving…",
+		"save": "Save to character"
+	},
 	"fixFrames": {
 		"open": "Fix frames",
 		"title": "Fix frames",

@@ -3243,6 +3243,26 @@
 		"noArtworkResized": "Küçültmeden sonra görünür bir çizim kalmadı. Farklı bir görsel seçin.",
 		"noArtwork": "Bu görselde görünür bir çizim yok. Farklı bir dosya seçin."
 	},
+	"frameEditor": {
+		"outfit": "Takılı görünüm",
+		"source": "Özgün çizim",
+		"title": "Kareyi düzenle",
+		"open": "{dir} yönünde {n}. kareyi düzenle",
+		"loading": "Kare açılıyor…",
+		"unavailable": "Bu ekipman karesi düzenlenemiyor.",
+		"colorRefused": "Öğenin özgün çiziminden bir renk seç.",
+		"release": "Kaydetmeden önce tuvaldeki işlemi bitir.",
+		"move": "Taşı",
+		"pencil": "Kalem",
+		"eraser": "Silgi",
+		"color": "Özgün renk",
+		"left": "Sol",
+		"right": "Sağ",
+		"up": "Yukarı",
+		"down": "Aşağı",
+		"saving": "Kaydediliyor…",
+		"save": "Karaktere kaydet"
+	},
 	"fixFrames": {
 		"open": "Kareleri düzeltin",
 		"title": "Kareleri düzeltin",

@@ -3251,6 +3251,26 @@
 		"noArtworkResized": "Nenhuma arte visível resta após o redimensionamento. Escolha outra imagem.",
 		"noArtwork": "Esta imagem não tem arte visível. Escolha outro arquivo."
 	},
+	"frameEditor": {
+		"outfit": "Como equipado",
+		"source": "Arte original",
+		"title": "Editar quadro",
+		"open": "Editar quadro {n} de {dir}",
+		"loading": "Abrindo quadro…",
+		"unavailable": "Este quadro do equipamento não pode ser editado.",
+		"colorRefused": "Escolha uma cor da arte original do item.",
+		"release": "Conclua o gesto na tela antes de salvar.",
+		"move": "Mover",
+		"pencil": "Lápis",
+		"eraser": "Borracha",
+		"color": "Cor original",
+		"left": "Esquerda",
+		"right": "Direita",
+		"up": "Cima",
+		"down": "Baixo",
+		"saving": "Salvando…",
+		"save": "Salvar no personagem"
+	},
 	"fixFrames": {
 		"open": "Corrigir quadros",
 		"title": "Corrigir quadros",

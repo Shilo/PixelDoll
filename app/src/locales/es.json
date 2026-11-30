@@ -3243,6 +3243,26 @@
 		"noArtworkResized": "No queda arte visible tras cambiar el tamaño. Elige otra imagen.",
 		"noArtwork": "Esta imagen no tiene arte visible. Elige otro archivo."
 	},
+	"frameEditor": {
+		"outfit": "Puesto en el personaje",
+		"source": "Dibujo original",
+		"title": "Editar fotograma",
+		"open": "Editar fotograma {n} de {dir}",
+		"loading": "Abriendo fotograma…",
+		"unavailable": "No se puede editar este fotograma del equipo.",
+		"colorRefused": "Elige un color del dibujo original del objeto.",
+		"release": "Termina el gesto en el lienzo antes de guardar.",
+		"move": "Mover",
+		"pencil": "Lápiz",
+		"eraser": "Borrador",
+		"color": "Color original",
+		"left": "Izquierda",
+		"right": "Derecha",
+		"up": "Arriba",
+		"down": "Abajo",
+		"saving": "Guardando…",
+		"save": "Guardar en el personaje"
+	},
 	"fixFrames": {
 		"open": "Corregir fotogramas",
 		"title": "Corregir fotogramas",

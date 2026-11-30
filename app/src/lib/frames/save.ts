@@ -32,6 +32,7 @@ import {
 	type StoredProject
 } from '../store/project.ts';
 import { unzip } from '../store/zip.ts';
+import { equipmentFrame, planEquipmentFrame, type FrameEditorIntent } from './editor.ts';
 import { standingHistory, type FrameHistory } from './history.ts';
 import {
 	applyPlan,
@@ -155,6 +156,21 @@ export async function prepareFrames(
 				.map((i) => i.name)
 		: [];
 	return { projectId, rec, project, plan, ignored, fitted };
+}
+
+export async function openEquipmentFrame(projectId: string, intent: FrameEditorIntent) {
+	assertEditable(projectId);
+	const { rec, project } = await loadProject(projectId);
+	return { projectId, rec, project, frame: equipmentFrame(project, intent) };
+}
+
+export async function prepareEquipmentFrame(
+	session: Awaited<ReturnType<typeof openEquipmentFrame>>,
+	pixels: ReadonlyMap<string, Img>
+): Promise<PreparedFrames> {
+	const { projectId, rec, project, frame } = session;
+	const plan = await planEquipmentFrame(project, frame, pixels);
+	return { projectId, rec, project, plan, ignored: 0, fitted: [] };
 }
 
 /** A State saved before States were matched to the body's colors, as a Fix frames import of its own frames on those

@@ -3243,6 +3243,26 @@
 		"noArtworkResized": "Aucun visuel visible ne reste après le redimensionnement. Choisissez une autre image.",
 		"noArtwork": "Cette image ne contient aucun visuel visible. Choisissez un autre fichier."
 	},
+	"frameEditor": {
+		"outfit": "Sur le personnage",
+		"source": "Dessin d’origine",
+		"title": "Modifier l’image",
+		"open": "Modifier l’image {n} pour {dir}",
+		"loading": "Ouverture de l’image…",
+		"unavailable": "Cette image de l’équipement ne peut pas être modifiée.",
+		"colorRefused": "Choisis une couleur dans le dessin d’origine de l’objet.",
+		"release": "Termine le geste sur la zone de dessin avant d’enregistrer.",
+		"move": "Déplacer",
+		"pencil": "Crayon",
+		"eraser": "Gomme",
+		"color": "Couleur d’origine",
+		"left": "Gauche",
+		"right": "Droite",
+		"up": "Haut",
+		"down": "Bas",
+		"saving": "Enregistrement…",
+		"save": "Enregistrer dans le personnage"
+	},
 	"fixFrames": {
 		"open": "Corriger les images",
 		"title": "Corriger les images",

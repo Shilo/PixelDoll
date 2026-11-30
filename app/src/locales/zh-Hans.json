@@ -3161,6 +3161,26 @@
 		"noArtworkResized": "调整大小后没有可见画面。请选择其他图像。",
 		"noArtwork": "此图像没有可见画面。请选择其他文件。"
 	},
+	"frameEditor": {
+		"outfit": "穿戴效果",
+		"source": "原始图像",
+		"title": "编辑帧",
+		"open": "编辑{dir}第 {n} 帧",
+		"loading": "正在打开帧…",
+		"unavailable": "此装备帧无法编辑。",
+		"colorRefused": "请选择该物品原图中的颜色。",
+		"release": "请先完成画布上的操作，再保存。",
+		"move": "移动",
+		"pencil": "画笔",
+		"eraser": "橡皮擦",
+		"color": "原图颜色",
+		"left": "向左",
+		"right": "向右",
+		"up": "向上",
+		"down": "向下",
+		"saving": "正在保存…",
+		"save": "保存到角色"
+	},
 	"fixFrames": {
 		"open": "修正帧",
 		"title": "修正帧",
