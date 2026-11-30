@@ -464,17 +464,19 @@ export async function saveEquipmentFrameWithStanding(
 	await beforeWrite?.({ before: rec, after: withItem(review.next, item) }, blobs);
 
 	const result = await publishStandingSave(calibration, {
-		blobs,
 		checkpoint,
-		merge(live, staged) {
-			checkSource(live);
-			// The prepared item includes whole-frame history. Keep its review-time content check and
-			// preserve the latest name and export ID, just as an equipment-only save does.
-			const index = live.manifest.items.findIndex(({ id }) => id === item.id);
-			const current = live.manifest.items[index];
-			if (!current || stableStringify(itemContent(current)) !== version) throw changedSince();
-			const { name, exportId } = current;
-			staged.manifest.items[index] = { ...item, name, exportId };
+		artwork: {
+			blobs,
+			merge(live, staged) {
+				checkSource(live);
+				// The prepared item includes whole-frame history. Keep its review-time content check and
+				// preserve the latest name and export ID, just as an equipment-only save does.
+				const index = live.manifest.items.findIndex(({ id }) => id === item.id);
+				const current = live.manifest.items[index];
+				if (!current || stableStringify(itemContent(current)) !== version) throw changedSince();
+				const { name, exportId } = current;
+				staged.manifest.items[index] = { ...item, name, exportId };
+			}
 		}
 	});
 	if (result.status === 'applied')

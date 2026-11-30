@@ -56,9 +56,10 @@ accepted standing heads with exact artwork and measurement bindings, validates t
 assigns the new local project ID on import. The internal mixed writer publishes equipment pixels,
 the standing correction, and the owned editor checkpoint in one transaction. The preview stores
 pending joint edits with equipment pixels on the device and restores them as one Undo step. Library
-backup validates standing heads and rebinds valid revisions on conflict copies. Add Move and new
-equipment Build check the approved binding at dispatch. Existing equipment fitting still needs to
-read and stamp the effective calibration before joint Save is enabled.
+backup validates standing heads and rebinds valid revisions on conflict copies. Add Move, new
+equipment Build, and existing equipment fitting check the approved binding at dispatch. Studio
+quotes existing equipment fits from the saved project and asks for a fresh review when the binding
+or remaining work changes.
 
 ### Body fitting integration boundary
 

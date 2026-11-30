@@ -148,13 +148,16 @@ export function prepareStandingSave(
 /** Check and stage the standing save with any paired artwork inside the idle character transaction. */
 export async function publishStandingSave(
 	prepared: PreparedStandingSave,
-	artwork?: {
-		blobs: Map<string, Blob>;
+	options?: {
 		checkpoint?: CharacterCheckpoint;
-		merge: (live: StoredProject, staged: StoredProject) => void;
+		artwork?: {
+			blobs: Map<string, Blob>;
+			merge: (live: StoredProject, staged: StoredProject) => void;
+		};
 	}
 ): Promise<StandingSaveResult> {
 	const { id } = prepared;
+	const { artwork, checkpoint } = options ?? {};
 	let result: StandingSaveResult = { status: 'stale-binding' };
 	try {
 		await editIdleCharacter(
@@ -165,8 +168,9 @@ export async function publishStandingSave(
 				const accepted = prepared.accept(live, records);
 				result = accepted.result;
 				if (!accepted.next || !live) {
-					// A prior standing-only commit does not authorize publication of paired artwork.
-					if (artwork && result.status === 'applied') result = { status: 'conflict' };
+					// An already-applied head alone cannot confirm an artwork write or draft checkpoint.
+					if ((artwork || checkpoint) && result.status === 'applied')
+						result = { status: 'conflict' };
 					return false;
 				}
 				artwork?.merge(live, accepted.next);
@@ -174,7 +178,7 @@ export async function publishStandingSave(
 			},
 			artwork?.blobs,
 			false,
-			artwork?.checkpoint
+			checkpoint
 		);
 	} catch (error) {
 		if (error instanceof IdleCharacterWorkError) return { status: 'active-work' };
@@ -187,8 +191,9 @@ export async function publishStandingSave(
 export async function saveStandingCalibration(
 	baseline: StoredProject,
 	draft: StandingRevisionDraft,
-	commitId: string
+	commitId: string,
+	checkpoint?: CharacterCheckpoint
 ): Promise<StandingSaveResult> {
 	const prepared = prepareStandingSave(baseline, draft, commitId);
-	return prepared.status === 'ready' ? publishStandingSave(prepared) : prepared;
+	return prepared.status === 'ready' ? publishStandingSave(prepared, { checkpoint }) : prepared;
 }

@@ -1,4 +1,11 @@
 import { beforeAll, expect, test, vi } from 'vitest';
+import {
+	createEquipmentFrameDraftSnapshot,
+	EquipmentFrameDraftError,
+	equipmentFrameCheckpoint,
+	listEquipmentFrameDraftSnapshots,
+	saveEquipmentFrameDraftSnapshot
+} from '../../src/lib/frames/editor-draft.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import type { DirectionName } from '../../src/lib/rig/rig.ts';
 import { editStandingJoint } from '../../src/lib/rig/standing-correction.ts';
@@ -151,4 +158,44 @@ test('refuses changed bindings, affected-guide overlap and active work without w
 	expect(
 		await saveStandingCalibration({ ...record, id: 'rig-other' }, awaitingSave, 'other-save')
 	).toEqual({ status: 'conflict' });
+});
+
+test('publishes joint-only edits with exactly the owned device draft revision', async () => {
+	const { record, read, draft } = await fixture('rig-standing-checkpoint');
+	const standing = draft('south');
+	const scope = {
+		projectId: record.id,
+		itemId: 'hat',
+		clip: 'rest',
+		sourceFacing: 'south'
+	} as const;
+	const snapshot = { edits: new Map(), standing };
+	const stamp = 'standing-only';
+	const first = await createEquipmentFrameDraftSnapshot(scope, stamp, snapshot);
+	const peer = await createEquipmentFrameDraftSnapshot(scope, stamp, snapshot);
+	const current = await saveEquipmentFrameDraftSnapshot(scope, first, stamp, snapshot);
+	const save = (ref: typeof first) =>
+		saveStandingCalibration(
+			record,
+			standing,
+			'checkpoint-save',
+			equipmentFrameCheckpoint(scope, ref)
+		);
+
+	await expect(save(first)).rejects.toThrow(EquipmentFrameDraftError);
+	expect(await read()).toEqual(record);
+	expect(await listEquipmentFrameDraftSnapshots(scope)).toEqual(
+		expect.arrayContaining([
+			{ ...current, hasStanding: true },
+			{ ...peer, hasStanding: true }
+		])
+	);
+
+	expect(await save(current)).toMatchObject({ status: 'applied' });
+	const saved = await read();
+	expect(saved.standingRevisions?.south?.id).toBe('checkpoint-save');
+	expect(saved.manifest.items).toEqual(record.manifest.items);
+	expect(await listEquipmentFrameDraftSnapshots(scope)).toEqual([{ ...peer, hasStanding: true }]);
+	expect(await save(peer)).toEqual({ status: 'conflict' });
+	expect(await listEquipmentFrameDraftSnapshots(scope)).toEqual([{ ...peer, hasStanding: true }]);
 });
