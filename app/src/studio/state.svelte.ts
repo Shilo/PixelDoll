@@ -4354,10 +4354,10 @@ let loading: Promise<void> | null = null,
 	gensReady = false,
 	driving = false,
 	takingOver = false,
-	takeOverRunning = false,
 	resumedHere = false,
 	mirrored = '',
 	mirrorAt = 0;
+let takeOverRunning = $state(false);
 let itemStarting = $state(0);
 let studioStartup = $state<'loading' | 'ready' | 'failed'>('loading');
 // A failed read rejects: an empty list would let the next save overwrite the stored drafts and cleanUp prune their records.
@@ -5839,8 +5839,8 @@ function refreshAfterCreate() {
 	createRefresh = refresh.catch(() => false);
 	return refresh;
 }
-let createResumed = false,
-	createRestoring = false;
+let createResumed = false;
+let createRestoring = $state(false);
 export async function resumeCreate() {
 	if (!canDriveCreate() || createResumed || createRestoring) return;
 	createRestoring = true;

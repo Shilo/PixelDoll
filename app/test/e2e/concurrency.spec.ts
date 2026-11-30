@@ -1,4 +1,10 @@
-import { equipmentMode, newItem, openStudio, reloadStudio } from './immersive-helpers.ts';
+import {
+	equipmentMode,
+	newItem,
+	openItemSection,
+	openStudio,
+	reloadStudio
+} from './immersive-helpers.ts';
 import { followerTab } from './queue-lock.ts';
 import { expect, test } from '@playwright/test';
 
@@ -368,4 +374,69 @@ test('a follower tab lists the move another tab is running in Moves, read-only',
 	await expect(rows.filter({ hasText: 'Spin' })).toHaveCount(0, { timeout: 10_000 });
 	await expect(rows.filter({ hasText: 'Jump' })).toHaveCount(0);
 	expect(requests).toEqual([]);
+});
+
+test('an open Directions dialog unblocks after the idle queue owner closes', async ({
+	page,
+	context
+}) => {
+	await context.addInitScript(() => localStorage.setItem('pixeldoll.agentKey', 'off'));
+	await context.route('https://api.pixellab.ai/**', (route) => route.abort());
+	const follower = await followerTab(page, context);
+	await newItem(page, 'Head');
+	await page.getByRole('button', { name: 'Copy the demo body', exact: true }).click();
+	await expect(page.locator('.project-btn')).toContainText('Adventurer copy');
+	await reloadStudio(follower);
+	await follower.locator('.project-btn').click();
+	await follower
+		.getByRole('button', { name: 'More actions for Adventurer copy', exact: true })
+		.click();
+	await follower.getByRole('menuitem', { name: 'View and edit…', exact: true }).click();
+	const details = follower.locator('dialog.character-window[open]');
+	await openItemSection(details, 'Frame & directions');
+	await details.getByRole('button', { name: /^Directions/ }).click();
+	const directions = follower.getByRole('dialog', { name: 'Directions', exact: true });
+	const blocked = directions.getByRole('status');
+	await expect(blocked).toHaveText(
+		'Manage characters in the other PixelDoll tab, or close it first.'
+	);
+	await directions.getByRole('button', { name: 'North direction', exact: true }).click();
+	const review = directions.getByRole('button', { name: 'Review removal' });
+	await expect(review).toBeDisabled();
+
+	// Pause delivery of the last takeover read so the open sheet observes the guard while recovery is in progress.
+	const recovery = await follower.evaluateHandle(() => {
+		const get = IDBObjectStore.prototype.get;
+		let markReady!: () => void;
+		let release!: () => void;
+		const ready = new Promise<void>((resolve) => (markReady = resolve));
+		const released = new Promise<void>((resolve) => (release = resolve));
+		IDBObjectStore.prototype.get = function (key) {
+			const request = get.call(this, key);
+			if (this.name === 'projects' && key === 'studio-setup') {
+				IDBObjectStore.prototype.get = get;
+				const transaction = this.transaction;
+				transaction.addEventListener(
+					'complete',
+					(event) => {
+						event.stopImmediatePropagation();
+						markReady();
+						void released.then(() => transaction.oncomplete?.call(transaction, event));
+					},
+					{ once: true }
+				);
+			}
+			return request;
+		};
+		return { ready, release };
+	});
+	await page.close();
+	await recovery.evaluate(({ ready }) => ready);
+	await expect(blocked).toHaveText('Wait for the current generation work to finish.');
+	await expect(review).toBeDisabled();
+	await recovery.evaluate(({ release }) => release());
+
+	await expect(blocked).toHaveCount(0);
+	await expect(directions.getByRole('button', { name: 'View pending work' })).toHaveCount(0);
+	await expect(review).toBeEnabled();
 });
