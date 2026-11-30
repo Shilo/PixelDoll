@@ -1786,6 +1786,7 @@ test('a PixelLab layered paper-doll download imports its base and every variant 
 			{
 				name: 'held',
 				variants: [
+					{ description: 'Dagger', folder: 'held/5_Dagger' },
 					{ description: 'Sword', folder: 'held/3_Sword' },
 					{ description: 'Ghost', folder: 'held/4_Ghost' }
 				]
@@ -1809,6 +1810,7 @@ test('a PixelLab layered paper-doll download imports its base and every variant 
 		await png('Side_Hero/layers/layers/bottoms/1_Pants/base/west.png', sprite(21, 20)),
 		await png('Side_Hero/layers/layers/shoes/2_Boots/base/east.png', sprite(30, 18)),
 		await png('Side_Hero/layers/layers/shoes/2_Boots/base/west.png', makeImg(48, 48)),
+		await png('Side_Hero/layers/layers/held/5_Dagger/base/east.png', sprite(50, 18)),
 		await png('Side_Hero/layers/layers/held/3_Sword/base/east.png', sprite(40, 18)),
 		await png('Side_Hero/layers/animations/1_walk/east/base/00.png', pad(sprite(100, 16), 4)),
 		await png('Side_Hero/layers/animations/1_walk/east/base/01.png', pad(sprite(100, 19), 4)),
@@ -1831,13 +1833,14 @@ test('a PixelLab layered paper-doll download imports its base and every variant 
 		['Base body', 'body', 10],
 		['Pants', 'legs', 30],
 		['Boots', 'feet', 31], // PixelLab draws shoes over bottoms
+		['Dagger', 'main_hand', 150],
 		['Sword', 'main_hand', 150]
 	]);
 	expect(m.presets[0].items).toEqual({
 		body: 'base',
 		legs: 'legs-pants',
 		feet: 'feet-boots',
-		main_hand: 'main_hand-sword'
+		main_hand: 'main_hand-sword' // the variant PixelLab drew on the walk, though Dagger is listed first
 	});
 	expect(m.presets[1]).toMatchObject({ name: 'Base', items: { body: 'base' } });
 	expect(imported.warningKeys).toContainEqual(
@@ -1848,7 +1851,7 @@ test('a PixelLab layered paper-doll download imports its base and every variant 
 	const opaque = (im: Img | null) =>
 		Array.from({ length: im!.w * im!.h }, (_, i) => im!.data[i * 4 + 3] > 0);
 	const base = m.items[0].layers[0],
-		sword = m.items[3];
+		sword = m.items[4];
 	for (const [move, frame] of [
 		['default', 0],
 		['walk', 0],
@@ -1864,7 +1867,7 @@ test('a PixelLab layered paper-doll download imports its base and every variant 
 		{ id: 'west', mirrorOf: 'east' }
 	]);
 	expect(validate(mirrored)).toEqual([]);
-	expect(mirrored.manifest.items).toHaveLength(4);
+	expect(mirrored.manifest.items).toHaveLength(5);
 });
 
 test('an oblique PixelLab character imports as high top-down with a note', async () => {

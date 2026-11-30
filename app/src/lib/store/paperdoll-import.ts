@@ -192,7 +192,7 @@ const SLOT_MAP: Record<string, SlotProfile> = {
 	tack: 'neck'
 };
 
-/** One accepted item per variant, worn in PixelLab's draw order: each layer's z keeps its PixelDoll slot's depth unless that
+/** One accepted item per variant, drawn in PixelLab's order: each layer's z keeps its PixelDoll slot's depth unless that
  *  would draw it under a slot PixelLab drew first. */
 export function paperDollItems(
 	variants: readonly PaperDollVariant[],
@@ -257,7 +257,12 @@ export function paperDollItems(
 			coverage,
 			provenance: []
 		});
-		outfit[id] ??= itemId;
+	}
+	// The download does not say which variant is worn, but PixelLab draws only worn items on moves: wear the variant drawn
+	// on the most frames, the first listed on a tie.
+	for (const item of items) {
+		const worn = items.find((other) => other.id === outfit[item.slot]);
+		if (!worn || item.coverage!.length > worn.coverage!.length) outfit[item.slot] = item.id;
 	}
 	return { slots, items, outfit };
 }
