@@ -324,26 +324,22 @@ export async function wornVariants(
 /** PixelLab slots that keep their own category under their PixelLab name: Arms behaves like PixelDoll's Hands but is worn
  *  beside it (bracers with gloves), and one category holds one worn item. */
 const OWN_CATEGORY = new Set(['arms']);
+// PixelLab's humanoid editor slots, by their names in paperdoll.json (checked against a download using all ten):
+// Headwear head, Hair hair, Chest top, Pants bottoms, Shoes shoes, Shoulders shoulders, Back back, Arms arms, Hands hands,
+// Waist waist. Any other name imports as its own category named after it.
 const SLOT_MAP: Record<string, SlotProfile> = {
 	bottoms: 'legs',
 	shoes: 'feet',
-	boots: 'feet',
-	feet: 'feet',
-	pants: 'legs',
-	legs: 'legs',
 	knees: 'legs',
 	top: 'torso_inner',
-	chest: 'torso_inner',
 	dress: 'torso_outer',
 	waist: 'waist',
 	back: 'back',
 	hands: 'arms',
-	gloves: 'arms',
 	arms: 'arms',
 	shoulders: 'shoulders',
 	hair: 'hair',
 	head: 'head',
-	headwear: 'head',
 	held: 'main_hand',
 	legwear: 'legs',
 	barding: 'torso_outer',

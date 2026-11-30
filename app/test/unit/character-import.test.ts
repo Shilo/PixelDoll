@@ -2304,3 +2304,67 @@ test('PixelLab Arms gets its own Arms category, so it is worn beside Hands', asy
 	// Without Hands in the download, Arms still keeps its own name rather than filling Hands.
 	expect(await labels(['arms'])).toEqual([['Bracers', 'Arms']]);
 });
+
+test('every PixelLab humanoid slot lands in its PixelDoll category, in PixelLab order', async () => {
+	// The names and order of a real Equipment spritesheets download that uses all ten editor slots.
+	const slots = [
+		['bottoms', 'Trousers', 'Legs'],
+		['shoes', 'Boots', 'Feet'],
+		['top', 'Vest', 'Body'],
+		['waist', 'Belt', 'Waist'],
+		['back', 'Cape', 'Back'],
+		['hands', 'Gloves', 'Hands'],
+		['arms', 'Bracers', 'Arms'],
+		['shoulders', 'Pauldrons', 'Shoulders'],
+		['hair', 'Short hair', 'Hair'],
+		['head', 'Cap', 'Head']
+	];
+	const enc = new TextEncoder();
+	const png = async (name: string, im: Img) => ({ name, data: await encodePngBytes(im) });
+	const box = (y: number, rgba: number[]) => {
+		const im = makeImg(48, 48);
+		for (let x = 18; x <= 28; x++) im.data.set(rgba, (y * 48 + x) * 4);
+		return im;
+	};
+	const base = makeImg(48, 48);
+	for (let y = 10; y < 46; y++)
+		for (let x = 20; x < 27; x++) base.data.set([200, 150, 120, 255], (y * 48 + x) * 4);
+	const archive = await zip([
+		{
+			name: 'layers/paperdoll.json',
+			data: enc.encode(
+				JSON.stringify({
+					size: { width: 48, height: 48 },
+					directions: ['east'],
+					slots: slots.map(([name, item], i) => ({
+						name,
+						variants: [{ description: item, folder: `${name}/${i + 1}_${item}` }]
+					})),
+					poses: [{ name: 'Base', description: null, folder: 'base' }],
+					animations: []
+				})
+			)
+		},
+		await png('layers/poses/base/east.png', base),
+		...(await Promise.all(
+			slots.map(([name, item], i) =>
+				png(
+					`layers/layers/${name}/${i + 1}_${item}/base/east.png`,
+					box(12 + i * 3, [i * 20, 60, 90, 255])
+				)
+			)
+		))
+	]);
+	const m = (await readCharacterZip(archive, undefined, 'all')).project.manifest;
+	const placed = m.items
+		.filter((item) => item.slot !== 'body')
+		.map((item) => {
+			const slot = m.slots.find((s) => s.id === item.slot)!;
+			return { item: item.name, label: slot.label, z: slot.z };
+		});
+	expect(placed.map(({ item, label }) => [item, label])).toEqual(
+		slots.map(([, item, label]) => [item, label])
+	);
+	// Drawn in PixelLab's order: each slot over the ones PixelLab drew before it.
+	expect(placed.map(({ z }) => z)).toEqual([...placed.map(({ z }) => z)].sort((a, b) => a - b));
+});

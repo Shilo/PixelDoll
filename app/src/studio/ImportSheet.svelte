@@ -1003,7 +1003,8 @@
 				>
 			</p>
 		{/if}
-		{#if preview && previewValid && equipment === 'none'}
+		<!-- A PixelLab paper doll's body is bare: its clothes are separate items, so the tip about painted-on clothes is moot. -->
+		{#if preview && previewValid && !(prepared.format === 'pixellab' && equipmentItems)}
 			<p class="bu-notice" data-size="compact" data-tone="neutral">
 				<Info size={16} aria-hidden="true" />
 				{#snippet actionCode()}<code>{t('appearance.action')}</code>{/snippet}
