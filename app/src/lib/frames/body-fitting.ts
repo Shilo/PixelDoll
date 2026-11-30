@@ -1,0 +1,77 @@
+import { composeCell } from '../compose/compose.ts';
+import type {
+	CellKey,
+	DirectionName,
+	Manifest,
+	Preset,
+	Project,
+	Sha256
+} from '../store/manifest.ts';
+import type { UnresolvedBodyFitting } from './body-revision.ts';
+
+function needsFittingReview(
+	manifest: Manifest,
+	fitting: readonly UnresolvedBodyFitting[],
+	key?: CellKey
+) {
+	const ids = new Set(
+		fitting
+			.filter((entry) => entry.priorFit === 'review' && (key === undefined || key === entry.key))
+			.map(({ itemId }) => itemId)
+	);
+	// The staged body already has a new baseHash. priorFit records compatibility before the edit.
+	return manifest.items.filter(
+		(item) =>
+			item.slot !== 'body' && item.status === 'accepted' && !item.variantOf && ids.has(item.id)
+	);
+}
+
+/** Pass this selection to the compositor so the omitted gear contributes no hides, tuck or cuts. */
+export function fittingSelectionForCell(
+	manifest: Manifest,
+	items: Preset['items'],
+	fitting: readonly UnresolvedBodyFitting[],
+	key: CellKey
+): Preset['items'] {
+	let selection = items;
+	for (const { id, slot } of needsFittingReview(manifest, fitting, key)) {
+		if (items[slot] !== id) continue;
+		if (selection === items) selection = { ...items };
+		delete selection[slot];
+	}
+	return selection;
+}
+
+/** Compose a single pre-publication body edit using its reviewed baseline fitting and proposed pixels. */
+export function composeFittingPreview(
+	project: Project,
+	baselineBody: Sha256,
+	items: Preset['items'],
+	fitting: readonly UnresolvedBodyFitting[],
+	clip: string,
+	direction: DirectionName,
+	cell: number
+) {
+	const selected = fittingSelectionForCell(
+		project.manifest,
+		items,
+		fitting,
+		`${clip}/${direction}/${cell}`
+	);
+	const { manifest } = project;
+	// Use the reviewed compatibility for gear still in the selection. Keep this projection local to
+	// composeCell so it cannot become the accepted body identity or a generation input.
+	const preview = {
+		...project,
+		manifest: { ...manifest, rig: { ...manifest.rig, baseHash: baselineBody } }
+	};
+	return composeCell(preview, selected, clip, direction, cell);
+}
+
+/** Whole-item exclusions to disclose in engine export review. Keep the accepted project for recovery. */
+export function fittingExportExclusions(
+	manifest: Manifest,
+	fitting: readonly UnresolvedBodyFitting[]
+): string[] {
+	return needsFittingReview(manifest, fitting).map(({ id }) => id);
+}
