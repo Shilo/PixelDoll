@@ -22,8 +22,8 @@ Everyone on the team, including the coordinator and implementation agents, must 
 | --- | --- |
 | PixelDoll continuation checkout | `C:/Programming_Files/Shilocity/PixelLab/PixelDoll-frame-editor`. Start a dedicated implementation branch from the handoff commit on `prototype/unified-frame-editor`. The demo implementation is at `3c163766f`. |
 | Earlier Studio experiment | Local branch `archive/embedded-frame-editor` at `8c1605003`. The owner chose to keep the archive local. Reuse helpers where they meet the unified integration contract. |
-| Editor package | `C:/Programming_Files/Shilocity/pixeldoll-image-editor`. At the final handoff check, `main` was clean at `a1e8a68`. Recheck and establish a dedicated implementation worktree before editing the package. |
-| Pinned local tarball | `C:/Programming_Files/Shilocity/pixeldoll-editor-847fe89/pixeldoll-editor-0.1.0.tgz`, editor commit `847fe89`, SHA-256 `d92f795992d59a0e304f87cb2d409021b7123fbc295a45825dec3868c54c156a`. This is the build the prototype actually consumes. |
+| Editor package | `C:/Programming_Files/Shilocity/pixeldoll-image-editor`. The re-verification baseline is `00200d2`. Recheck and establish a dedicated implementation worktree before editing the package. |
+| Current local tarball | `C:/Programming_Files/Shilocity/pixeldoll-editor-00200d2/pixeldoll-editor-0.1.0.tgz`, SHA-256 `8f7ae7e872345910d87b8cd7627873c1417bb815fc866774ed34b6e2e438edcc`. The older dependency in the historical prototype is superseded. Update the pin in the implementation checkout and use the current artifact or a requalified successor. |
 
 Use the named frame-editor checkout. The main `PixelDoll` checkout is shared with other sessions. The editor source checkout and the pinned tarball are different snapshots. Inspect the current API and coordinate any pending changes before selecting the source commit for a new pack. Verify the archive and hash against Studio's stock build guard. Keep the dependency local for development. The pinned public GitHub release asset is a separate release step when the owner publishes the package.
 
@@ -31,8 +31,25 @@ Use the named frame-editor checkout. The main `PixelDoll` checkout is shared wit
 - [Frame Editor user model](../design/frame-editor/README.md)
 - [Data and safety contract](../design/frame-editor/data-and-safety.md)
 - [Editor host controller contract](../../../../pixeldoll-image-editor/docs/architecture/host-controller.md)
+- [Iteration 6 package changes and consumer test brief](../../../../pixeldoll-image-editor/docs/handoffs/iteration-6-branch-handoff.md)
 - [Frame Editor board card](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=282482235)
 - [Deferred theme task](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=323349344)
+
+### Iteration 6 qualification
+
+PixelDoll's unmodified distribution guard passed with the exact `00200d2` artifact in a disposable checkout at `32729fef6`. This qualifies packaging. Resolve or explicitly gate the following before qualifying the production workspace.
+
+- **Native transforms must respect the active piece.** Rotating four opaque pixels at the boundary of a 4×4 piece in a 10×10 document immediately committed two pixels, with no placement step. The editor tests the document extent before applying the smaller native write boundary. Add a checked transform policy or a supported way to withhold unsafe transforms. Preserve atomic clipping refusal for Move.
+- **Fit and controls must work in short Studio panels.** In the temporary full-chrome Studio host at 844×390, the timeline intercepted Save and the palette could cover the artwork. Resizing from desktop to narrow portrait could leave the artwork off-canvas even though a cold portrait open fit it. Test fit and hit targets after open, resize and rotation. Give the work surface enough height and qualify any editor fix against the actual layout.
+- **Use a single checked Undo path for joints and pixels.** A native Ctrl/Cmd+Z could undo an earlier record while a joint drag stayed live, then release committed the drag. A raster stroke cancellation could also announce that it undid a prior joint while leaving that joint unchanged. Define the live gesture boundary and announce the actual outcome. Test toolbar, keyboard and touch against that contract.
+- **Keep onion skin off until frame scope is available.** It defaults to off, but opting in ghosts adjacent document frames, even protected Standing. Use the scoped timeline API before enabling it in a mixed workspace.
+- **Route Save through the controller.** The native Save button in this package is provisioned by `onSave`, but a host document sends `save-requested` instead of calling that callback. Wire the controller event and durable checkpoint. Standalone affordances such as the Export button can still appear under fixed structure. Qualify policy-aware chrome and explicit host Save state.
+- **Restore the actual launch context.** The disposable adapter returned to the item heading when the details dialog remounted. Carry a stable focus target and restore it after the parent renders. Keep the visible selection and playback state in the launch intent.
+- **Constrain memory before loading.** The bundled 64×64 fixture used 1.20 MiB for Walk east across all available layers and 4.64 MiB for the drawn directions and clips in the sample. The 960 MiB projection was refused as expected. Measure peak memory for a real padded wardrobe and keep clip and facing navigation inside the same chronological draft.
+
+The offline run confirmed checked equipment Save and retry, linked mirror bytes, reload and accepted PNG and ZIP export. It used a synthetic wrist on protected stored art, and two-finger Undo passed in Chromium emulation. The queued cases reported the focus, compact layout, rotation and optional onion-skin failures above. Physical touch, Safari, screen readers and real joint publication remain open. The consumer report is `C:/Users/shilo/AppData/Local/Temp/pixeldoll-studio-dogfood-00200d2-results.md`.
+
+Use the current package's accessible names and state fields in tests. The pack adds `setToolOptions`, `setOnionSkin`, the `onion-skin` event and `documentMenuItems`. The editor's own size gate now needs `npm run size -- --strict` when strict enforcement is intended. PixelDoll's stock distribution guard still applies.
 
 ## Earlier attempts are research
 
@@ -87,7 +104,7 @@ npm run e2e -- studio --workers=1 -g "native editor prototype shares range Move"
 
 The demo uses one available drawn facing per clip and sample joint metadata. Its save covers the demo tab. Production Studio Save, linked mirror gestures, repeated playback, touch, and memory on large characters need their own integration evidence.
 
-The entry, package and persistence reviews were source-based. They identified gaps in scoped playback, native host tools and Save, and atomic writeback across body, equipment and joints. Verify which APIs are available in the exact package artifact selected for implementation. A newer source tree and the pinned tarball can advertise the same version while exposing different APIs.
+The architectural reviews identified gaps in scoped playback, native host tools and Save, and atomic writeback across body, equipment and joints. Verify API availability in the exact package artifact selected for implementation. Multiple source snapshots advertise version `0.1.0`.
 
 ## Acceptance for the receiving session
 
