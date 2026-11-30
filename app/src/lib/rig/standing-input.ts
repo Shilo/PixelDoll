@@ -2,7 +2,9 @@ import type { StoredProject } from '../store/project.ts';
 import type { DirectionName, Keypoint, Sha256 } from './rig.ts';
 import { effectiveStandingCalibration } from './standing-revision.ts';
 
-type StandingRecord = Pick<StoredProject, 'id' | 'manifest' | 'standingRevisions'>;
+type StandingRecord = Pick<StoredProject, 'id' | 'standingRevisions'> & {
+	manifest: Pick<StoredProject['manifest'], 'rig'>;
+};
 
 export interface StandingInputStamp {
 	readonly image: Sha256;

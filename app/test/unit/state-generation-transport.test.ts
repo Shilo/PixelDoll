@@ -3,26 +3,41 @@ import { expect, test, vi } from 'vitest';
 import { base64ToBytes, bytesToBase64, makeImg } from '../../src/lib/image/png.ts';
 import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { png, type B64Image } from '../../src/lib/pixellab/routes.ts';
-import { queue } from '../../src/lib/pixellab/queue.ts';
+import { queue, type JobRec } from '../../src/lib/pixellab/queue.ts';
 import { DEFAULT_MOVE, DIRECTIONS, type Rig } from '../../src/lib/rig/rig.ts';
 import {
 	planStateGeneration,
 	type StateGenerationInput
 } from '../../src/studio/stateGenerationPlan.ts';
+import { beginStandingCorrection } from '../../src/lib/rig/standing-correction.ts';
+import type { StandingRevision } from '../../src/lib/rig/standing-revision.ts';
+import * as db from '../../src/lib/store/db.ts';
+import { CURRENT_FORMAT, type Project } from '../../src/lib/store/manifest.ts';
+import * as projects from '../../src/lib/store/project.ts';
+import * as create from '../../src/studio/create.ts';
+import * as itemFit from '../../src/studio/itemJointFit.ts';
 import { ridingStateJoints, ridingStatePlan } from '../../src/studio/ridingStatePlan.ts';
-import { continueState, startState, type PreparedState } from '../../src/studio/stateGeneration.ts';
+import {
+	continueState,
+	prepareState,
+	startState,
+	type PreparedState
+} from '../../src/studio/stateGeneration.ts';
 import type { StateGenerationSource } from '../../src/studio/stateGenerationSource.ts';
 import { decodeStateBatch, stateRequests } from '../../src/studio/stateGenerationTransport.ts';
 
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	doc: { id: 'rig-test' },
 	assertSetupIdle: vi.fn(),
+	flushSave: vi.fn(async () => undefined),
+	pendingBodyMoveName: vi.fn(async () => false),
 	// Model an operation that entered with ownership and lost it before its Web Lock callback.
 	withPaidStateOwnership: (run: () => Promise<unknown>) => run()
 }));
 vi.mock('../../src/lib/app.svelte.ts', () => ({
-	app: { key: 'test-account', keyRejected: false },
-	getKeyRevision: () => 1
+	app: { key: 'test-account', keyRejected: false, balance: null },
+	getKeyRevision: () => 1,
+	refreshBalance: vi.fn(async () => undefined)
 }));
 
 const square = (side: number) => ({ width: side, height: side });
@@ -293,7 +308,8 @@ test('Riding sends one transparent guided pose per drawn facing and retains one 
 		});
 		for (const view of source.views) view.hash = rig.rest![view.direction]!.image;
 		const frame = { clip: DEFAULT_MOVE, frame: 0 };
-		const plan = ridingStatePlan(rig, frame, source)!;
+		const record = { id: 'rig-rider', manifest: { rig } };
+		const plan = ridingStatePlan(record, frame, source)!;
 		expect(plan.cost).toEqual({ kind: 'estimate', minGenerations: 4, maxGenerations: 4 });
 		const [south, east] = await stateRequests(plan, source, 'riding', description, controls.seed);
 		expect(south).toMatchObject({
@@ -319,7 +335,7 @@ test('Riding sends one transparent guided pose per drawn facing and retains one 
 		expect(decodeStateBatch(plan, plan.batches[0], [image, image, image])).toEqual([
 			{ direction: 'south', image }
 		]);
-		expect(ridingStatePlan(rig, { ...frame, clip: 'riding' }, source)).toBeUndefined();
+		expect(ridingStatePlan(record, { ...frame, clip: 'riding' }, source)).toBeUndefined();
 	}
 });
 
@@ -356,19 +372,274 @@ test('Riding prepares only drawn Standing views without joints for their exact s
 	};
 	rig.animations.unshift(standing);
 	const frame = { clip: DEFAULT_MOVE, frame: 0 };
-	expect(ridingStateJoints(rig, frame, source)).toEqual({
+	const record = { id: 'rig-rider', manifest: { rig } };
+	expect(ridingStateJoints(record, frame, source)).toMatchObject({
 		missing: [
 			{ ...south, measure: south.hash },
 			{ ...east, measure: east.hash }
 		],
 		fitted: [{ ...north, joints: northJoints }]
 	});
-	expect(ridingStatePlan(rig, frame, source)).toBeUndefined();
+	expect(ridingStatePlan(record, frame, source)).toBeUndefined();
 	rest.south.keypoints = southJoints;
 	standing.sources!.east!.reference = east.hash;
-	expect(ridingStatePlan(rig, frame, source)?.guides.map(({ reference }) => reference)).toEqual([
+	expect(ridingStatePlan(record, frame, source)?.guides.map(({ reference }) => reference)).toEqual([
 		south.hash,
 		east.hash,
 		north.hash
 	]);
 });
+
+test('Riding binds guided and unfitted facings to the exact reviewed Standing inputs', () => {
+	const { rig } = JSON.parse(
+		readFileSync(new URL('../fixtures/bench/bodyA.json', import.meta.url), 'utf8')
+	) as { rig: Rig };
+	const { source } = setup({
+		model: 'pro',
+		cellSize: { width: rig.cell.w, height: rig.cell.h },
+		facingIds: ['south', 'east', 'north']
+	});
+	const [south, east, north] = source.views;
+	// South is the color-prepared version of its rest art. East needs an estimate on new art.
+	const southRest = rig.rest!.south!;
+	const northRest = rig.rest!.north!;
+	north.hash = northRest.image;
+	east.edited = true;
+	const standing: Rig['animations'][number] = {
+		id: DEFAULT_MOVE,
+		cells: 1,
+		loop: false,
+		frames: [{ cell: 0, ms: 100 }],
+		sources: {
+			south: {
+				route: 'import',
+				motion: 'imported-rest',
+				reference: southRest.image,
+				measured: [southRest.keypoints],
+				provenance: []
+			},
+			north: {
+				route: 'skeleton-v3',
+				reference: north.hash,
+				measured: [northRest.keypoints],
+				provenance: []
+			}
+		}
+	};
+	rig.animations.unshift(standing);
+	const frame = { clip: DEFAULT_MOVE, frame: 0 };
+	const id = 'rig-rider';
+	const head = (direction: 'south' | 'north', revisionId: string): StandingRevision => {
+		const rest = rig.rest![direction]!;
+		const point = rest.keypoints.find(({ label }) => label === 'NECK')!;
+		const measurement = beginStandingCorrection(rig, direction, rest.image)!.measurement;
+		return {
+			version: 1,
+			id: revisionId,
+			parentId: null,
+			image: rest.image,
+			target: { projectId: id, direction },
+			measurement,
+			before: [],
+			after: [{ label: point.label, x: point.x + 0.015, y: point.y }]
+		};
+	};
+	const record = { id, manifest: { rig } };
+	const southHead = head('south', 'south-revision');
+	const revised = { ...record, standingRevisions: { south: southHead } };
+	const original = ridingStateJoints(record, frame, source)!;
+	const reviewed = ridingStateJoints(revised, frame, source)!;
+	expect(reviewed.binding).not.toBe(original.binding);
+	expect(reviewed.missing).toEqual([{ ...east, measure: east.hash }]);
+	expect(
+		reviewed.fitted.find(({ direction }) => direction === south.direction)?.joints
+	).toContainEqual(expect.objectContaining(southHead.after[0]));
+	expect(ridingStatePlan(revised, frame, source)).toBeUndefined();
+
+	const historicalHead = {
+		...revised,
+		standingRevisions: { south: southHead, north: head('north', 'north-revision') }
+	};
+	expect(ridingStateJoints(historicalHead, frame, source)?.binding).toBe(reviewed.binding);
+	expect(
+		ridingStateJoints(
+			{
+				...record,
+				standingRevisions: { south: { ...southHead, id: 'another-head' } }
+			},
+			frame,
+			source
+		)?.binding
+	).not.toBe(reviewed.binding);
+
+	expect(
+		ridingStateJoints(
+			{
+				...record,
+				standingRevisions: { south: { ...southHead, measurement: 'stale measurement' } }
+			},
+			frame,
+			source
+		)
+	).toBeUndefined();
+
+	standing.sources!.east = {
+		route: 'import',
+		reference: east.hash,
+		measured: [rig.rest!.east!.keypoints],
+		provenance: []
+	};
+	const plan = ridingStatePlan(historicalHead, frame, source)!;
+	expect(plan.guides.find(({ direction }) => direction === south.direction)?.joints).toContainEqual(
+		expect.objectContaining(southHead.after[0])
+	);
+	expect(plan.guides.find(({ direction }) => direction === north.direction)?.joints).toEqual(
+		northRest.keypoints
+	);
+});
+
+test.each(['estimate admission', 'State attempt write'])(
+	'Riding detects a corrected facing during %s even with the same partial artwork and price',
+	async (boundary) => {
+		const { rig } = JSON.parse(
+			readFileSync(new URL('../fixtures/bench/bodyA.json', import.meta.url), 'utf8')
+		) as { rig: Rig };
+		const frame = { clip: DEFAULT_MOVE, frame: 0 };
+		const { source } = setup({
+			model: 'pro',
+			cellSize: { width: rig.cell.w, height: rig.cell.h },
+			facingIds: ['south', 'east']
+		});
+		const [south, east] = source.views;
+		const joints = rig.rest!.east!.keypoints;
+		south.hash = rig.rest!.south!.image;
+		east.hash = rig.rest!.east!.image;
+		rig.rest!.east = { image: east.hash, keypoints: [] };
+		rig.directions = [{ id: 'south' }, { id: 'east' }];
+		rig.animations = [
+			{
+				id: DEFAULT_MOVE,
+				cells: 1,
+				loop: false,
+				frames: [{ cell: 0, ms: 100 }]
+			}
+		];
+		const project: Project = {
+			images: new Map(source.views.map(({ hash, image }) => [hash, image])),
+			manifest: {
+				format: CURRENT_FORMAT,
+				app: 'test',
+				name: 'Rider',
+				rig,
+				materials: [],
+				presets: [],
+				slots: [],
+				items: [
+					{
+						id: rig.baseItem,
+						name: 'Rider',
+						prompt: 'Rider',
+						slot: 'body',
+						status: 'accepted',
+						baseHash: rig.baseHash,
+						mirror: 'flip',
+						materials: [],
+						provenance: [],
+						layers: [
+							{
+								id: 'main',
+								role: 'fg',
+								z: 0,
+								cells: {
+									[DEFAULT_MOVE]: { south: [south.hash], east: [east.hash] }
+								}
+							}
+						]
+					}
+				]
+			}
+		};
+		const id = 'rig-test';
+		const rec: projects.StoredProject = {
+			id,
+			savedAt: '',
+			origin: 'studio',
+			manifest: project.manifest
+		};
+		const point = rig.rest!.south!.keypoints.find(({ label }) => label === 'NECK')!;
+		const revised: projects.StoredProject = {
+			...rec,
+			standingRevisions: {
+				south: {
+					version: 1,
+					id: 'new-head',
+					parentId: null,
+					target: { projectId: id, direction: 'south' },
+					image: south.hash,
+					measurement: beginStandingCorrection(rig, 'south', south.hash)!.measurement,
+					before: [],
+					after: [{ label: point.label, x: point.x + 0.01, y: point.y }]
+				}
+			}
+		};
+		const record: JobRec = {
+			id: 'fit-receipt',
+			label: 'Fit east joints',
+			method: 'POST',
+			endpoint: '/estimate-skeleton',
+			requestHash: 'estimate-east',
+			params: {},
+			inputs: [],
+			jobs: [],
+			attempts: 1,
+			nextAt: 0,
+			createdAt: 0,
+			gens: 0.15,
+			usd: 0,
+			state: 'done',
+			response: { keypoints: joints }
+		};
+		vi.stubGlobal('navigator', {
+			locks: {
+				request: (_name: string, _options: unknown, run: (lock: object) => unknown) => run({})
+			}
+		});
+		const load = vi.spyOn(projects, 'loadProject').mockResolvedValue({ project, rec });
+		const quote = vi.spyOn(itemFit, 'quoteItemJoints').mockResolvedValue({
+			attempt: 0,
+			generations: 0.15,
+			checks: [{ hash: east.hash, requestHash: record.requestHash, status: 'new' }]
+		});
+		const estimate = vi
+			.spyOn(itemFit, 'measureItemJoints')
+			.mockImplementation(
+				async (_project, _hashes, _quote, _scope, _current, _signal, _requireAll, admission) => {
+					admission!.admit(boundary === 'estimate admission' ? revised : rec, [], record);
+					return new Map([[east.hash, { keypoints: joints, record }]]);
+				}
+			);
+		const draw = vi.spyOn(create, 'run').mockRejectedValue(new Error('Unexpected State draw'));
+		const publish = vi
+			.spyOn(db, 'updateCharacter')
+			.mockImplementation(async (_id, _blobs, update) => {
+				update(revised as Parameters<typeof update>[0]);
+			});
+		try {
+			const prepared = await prepareState(id, frame, 'riding', description, 'pro', undefined, true);
+			await expect(startState(prepared, true)).rejects.toMatchObject({
+				translation: { key: 'stateGeneration.changed' }
+			});
+			expect(estimate).toHaveBeenCalledTimes(1);
+			expect(publish).toHaveBeenCalledTimes(boundary === 'State attempt write' ? 1 : 0);
+			expect(revised.stateGenerations).toBeUndefined();
+			expect(draw).not.toHaveBeenCalled();
+		} finally {
+			publish.mockRestore();
+			draw.mockRestore();
+			estimate.mockRestore();
+			quote.mockRestore();
+			load.mockRestore();
+			vi.unstubAllGlobals();
+		}
+	}
+);
