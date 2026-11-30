@@ -3246,6 +3246,7 @@
 	},
 	"frameEditor": {
 		"standing": {
+			"unavailable": "Bu bakış yönü için duruş eklemleri kullanılamıyor.",
 			"edit": "Ayakta duruş eklemlerini düzenle",
 			"return": "Ekipman karesine dön",
 			"context": "Ayakta duruş referansı · {dir}",

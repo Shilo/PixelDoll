@@ -3164,6 +3164,7 @@
 	},
 	"frameEditor": {
 		"standing": {
+			"unavailable": "Sendi pose berdiri tidak tersedia untuk arah ini.",
 			"edit": "Edit sendi pose berdiri",
 			"return": "Kembali ke frame perlengkapan",
 			"context": "Referensi pose berdiri · {dir}",

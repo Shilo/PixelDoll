@@ -3164,6 +3164,7 @@
 	},
 	"frameEditor": {
 		"standing": {
+			"unavailable": "この向きでは立ちポーズの関節を編集できません。",
 			"edit": "立ち姿勢の関節を編集",
 			"return": "装備フレームに戻る",
 			"context": "立ち姿勢の参照画像 · {dir}",

@@ -3246,6 +3246,7 @@
 	},
 	"frameEditor": {
 		"standing": {
+			"unavailable": "Las articulaciones de la pose de pie no están disponibles para esta orientación.",
 			"edit": "Editar articulaciones de pie",
 			"return": "Volver al fotograma de equipo",
 			"context": "Referencia de pie · {dir}",

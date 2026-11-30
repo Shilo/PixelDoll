@@ -3164,6 +3164,7 @@
 	},
 	"frameEditor": {
 		"standing": {
+			"unavailable": "此朝向没有可编辑的站姿关节。",
 			"edit": "编辑站姿关节",
 			"return": "返回装备帧",
 			"context": "站姿参考图 · {dir}",

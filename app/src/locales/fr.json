@@ -3246,6 +3246,7 @@
 	},
 	"frameEditor": {
 		"standing": {
+			"unavailable": "Les articulations de la pose debout ne sont pas disponibles pour cette orientation.",
 			"edit": "Modifier les articulations debout",
 			"return": "Revenir à l’image de l’équipement",
 			"context": "Référence debout · {dir}",

@@ -3254,6 +3254,7 @@
 	},
 	"frameEditor": {
 		"standing": {
+			"unavailable": "As articulações da pose em pé não estão disponíveis para esta direção.",
 			"edit": "Editar articulações da pose em pé",
 			"return": "Voltar ao quadro do equipamento",
 			"context": "Referência em pé · {dir}",

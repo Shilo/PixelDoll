@@ -3246,6 +3246,7 @@
 	},
 	"frameEditor": {
 		"standing": {
+			"unavailable": "Die Gelenke der Standpose sind für diese Blickrichtung nicht verfügbar.",
 			"edit": "Gelenke der Standpose bearbeiten",
 			"return": "Zurück zum Ausrüstungsframe",
 			"context": "Standreferenz · {dir}",

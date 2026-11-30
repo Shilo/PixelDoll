@@ -2122,6 +2122,87 @@ test('import can be canceled before choosing a file and reopened', async ({ page
 	}
 });
 
+test('Character details edit and recover Standing joints on the drawn facing without equipment', async ({
+	page,
+	context
+}, info) => {
+	await context.route('https://api.pixellab.ai/**', (route) => route.abort());
+	await page.addInitScript(() => localStorage.setItem('pixeldoll.developerMode', '1'));
+	await openStudio(
+		page,
+		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
+	);
+	const id = await page.evaluate(async () => {
+		const statePath = '/src/studio/state.svelte.ts',
+			dbPath = '/src/lib/store/db.ts',
+			posesPath = '/src/lib/rig/poses.ts';
+		const state = await import(statePath);
+		const db = await import(dbPath);
+		const { LABELS } = await import(posesPath);
+		const id = await state.copyDemo();
+		const rec: StoredProject = await db.get('projects', id);
+		const { rig } = rec.manifest;
+		const body = rec.manifest.items.find(({ id }) => id === rig.baseItem)!;
+		rec.manifest.items = [body];
+		rec.manifest.presets = [];
+		rig.rest = {
+			east: {
+				image: body.layers[0].cells!.default!.east![0]!,
+				keypoints: LABELS.map((label: string, index: number) => ({
+					label,
+					x: 0.5,
+					y: (index + 1) / 20
+				}))
+			}
+		};
+		await db.put('projects', id, rec);
+		await state.openProject(id);
+		return id;
+	});
+	const read = () =>
+		page.evaluate(async (id): Promise<StoredProject> => {
+			const dbPath = '/src/lib/store/db.ts';
+			return (await import(dbPath)).get('projects', id);
+		}, id);
+	const before = await read();
+	await page.locator('.project-btn').click();
+	await currentCharacterAction(page, 'View and edit…');
+	const character = page.locator('dialog.character-window[open]');
+	await openItemSection(character, 'Frame & directions');
+	const direction = character.getByRole('combobox', { name: 'Direction', exact: true });
+	await expect(direction.getByRole('option')).toHaveText(['East', 'West direction · Mirrors East']);
+	await direction.selectOption('west');
+	const trigger = character.getByRole('button', { name: 'Edit standing joints' });
+	await trigger.click();
+
+	const editor = page.getByRole('dialog', { name: 'Edit standing joints' });
+	await expect(editor.getByText('Standing reference · East')).toBeVisible();
+	await expect(editor.getByText('West direction · Mirrors East')).toBeVisible();
+	await expect(editor.getByRole('button', { name: 'Pencil' })).toHaveCount(0);
+	await editor.getByRole('combobox', { name: 'Joint', exact: true }).selectOption('NOSE');
+	await editor.getByRole('button', { name: 'Right', exact: true }).click();
+	await expect(editor.getByText('Draft saved on this device.')).toBeVisible();
+	await editor.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(trigger).toBeFocused();
+	expect((await read()).standingRevisions).toEqual(before.standingRevisions);
+
+	await trigger.click();
+	await editor.getByRole('button', { name: /^Restore draft/ }).click();
+	await editor.getByRole('button', { name: 'Save to character' }).click();
+	await expect(editor).toBeHidden();
+	await expect(trigger).toBeFocused();
+	const after = await read();
+	expect(after.standingRevisions?.east?.after).toEqual([
+		{ label: 'NOSE', x: 0.5 + 1 / before.manifest.rig.cell.w, y: 0.05 }
+	]);
+	expect(after.standingRevisions?.west).toBeUndefined();
+	expect(after.manifest.items).toEqual(before.manifest.items);
+	expect(after.manifest.rig.rest).toEqual(before.manifest.rig.rest);
+	await character.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: 'Undo Edit standing joints', exact: true }).click();
+	await expect.poll(async () => (await read()).standingRevisions).toEqual(before.standingRevisions);
+});
+
 test('suspicious imported walking joints plan a priced frozen-frame alternative before any API request', async ({
 	page,
 	context

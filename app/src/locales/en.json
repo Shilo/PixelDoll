@@ -3246,6 +3246,7 @@
 	},
 	"frameEditor": {
 		"standing": {
+			"unavailable": "The standing joints are unavailable for this facing.",
 			"edit": "Edit standing joints",
 			"return": "Back to equipment frame",
 			"context": "Standing reference · {dir}",
