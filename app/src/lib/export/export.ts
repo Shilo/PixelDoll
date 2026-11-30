@@ -25,6 +25,7 @@ import { errorTranslation, message, type Message } from '../message.ts';
 import { checkExportIdentity } from '../store/identity.ts';
 import { playbackClips } from '../runtime/timeline.js';
 import { projectExportIdentity } from './identity.ts';
+import { projectBodyFittingForExport } from './body-fitting.ts';
 
 import { actionSheets, type ActionSheetOptions } from './sheets.ts';
 import { acceptedAppearanceNotes, hasAppearanceReview } from './appearance.ts';
@@ -104,11 +105,16 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 		: undefined;
 	const runtime = folder && runtimeEngine ? folderRuntimes[runtimeEngine] : undefined;
 	const runtimePath = runtime && `../pixeldoll-${runtimeEngine}/${runtime.files[0]!.name}`;
-	const invalid = validate(src);
+	const { manifest: source, excludedItems } = projectBodyFittingForExport(
+		src.manifest,
+		o.projectData?.bodyFitting
+	);
+	const engineSource = source === src.manifest ? src : { ...src, manifest: source };
+	const invalid = validate(engineSource);
 	const invalidMessages: (Message | undefined)[] = invalid.map(() => undefined);
 	if (!invalid.length) {
 		try {
-			checkExportIdentity(src.manifest);
+			checkExportIdentity(source);
 		} catch (error) {
 			invalid.push(error instanceof Error ? error.message : String(error));
 			invalidMessages.push(errorTranslation(error));
@@ -121,7 +127,7 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 		invalid.push('Pixels per unit must be a positive finite number.');
 		invalidMessages.push(message('export.error.pixelsPerUnit'));
 	}
-	const bodyVariants = bodyCutVariantCount(src.manifest);
+	const bodyVariants = bodyCutVariantCount(source);
 	if (bodyVariants > MAX_BODY_CUT_VARIANTS) {
 		invalid.push(bodyCutVariantLimit(bodyVariants));
 		invalidMessages.push(
@@ -132,7 +138,6 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 		);
 	}
 	// Body variants include combined covers. Other clipped slots still support one covering slot.
-	const source = src.manifest;
 	const populated = new Set(
 		source.items
 			.filter((it) => !it.variantOf && it.baseHash === source.rig.baseHash)
@@ -165,8 +170,8 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 	}
 	if (invalid.length)
 		return { entries: [], warnings: [], errors: invalid, errorMessages: invalidMessages };
-	const base = src.manifest.items.find((it) => it.id === src.manifest.rig.baseItem);
-	if (base && base.baseHash !== src.manifest.rig.baseHash)
+	const base = source.items.find((it) => it.id === source.rig.baseItem);
+	if (base && base.baseHash !== source.rig.baseHash)
 		return {
 			entries: [],
 			warnings: [],
@@ -175,7 +180,7 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 			problem: 'The body frames no longer match this character.',
 			problemMessage: message('export.problem.bodyMismatch')
 		};
-	const p = projectExportIdentity(await withTuckVariants(src)); // B14: hair under a helmet ships as a baked "<hair>~<helmet>" item; engines swap to it
+	const p = projectExportIdentity(await withTuckVariants(engineSource)); // B14: hair under a helmet ships as a baked "<hair>~<helmet>" item; engines swap to it
 	const errors = validate(p);
 	const errorMessages: (Message | undefined)[] = errors.map(() => undefined);
 	if (errors.length) return { entries: [], warnings: [], errors };
@@ -201,6 +206,11 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 		};
 	}
 	const { manifest: m, warnings, warningMessages } = exportManifest(p, o);
+	for (const { name } of excludedItems) {
+		const warning = `${name}: Left out because it no longer matches the body.`;
+		warnings.push(warning);
+		warningMessages.set(warning, message('export.warnings.staleItem', { item: name }));
+	}
 	// RPG Maker uses no layers, manifest or generic README: its zip holds only its sheets, README and the editable copy
 	const rpg = o.engines.includes('rpg-maker')
 		? 'vx'
@@ -215,9 +225,7 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 			errors: ['RPG Maker sheets export on their own; choose one format.'],
 			errorMessages: [message('export.error.rpgAlone')]
 		};
-	const identities = new Map(
-		playbackClips(src.manifest.rig.animations).map(({ key, id }) => [key, id])
-	);
+	const identities = new Map(playbackClips(source.rig.animations).map(({ key, id }) => [key, id]));
 	const composites = rpg
 		? new Map(m.items.filter(hasAppearanceReview).map(({ id }) => [id, new Set<string>()]))
 		: undefined;
@@ -277,8 +285,8 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 	}
 	if (rpg) {
 		try {
-			const walk = walkMove(src.manifest, o.rpgWalk);
-			const clips = playbackClips(src.manifest.rig.animations);
+			const walk = walkMove(source, o.rpgWalk);
+			const clips = playbackClips(source.rig.animations);
 			const r = rpgMakerFiles(
 				p,
 				m,

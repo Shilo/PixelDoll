@@ -2,10 +2,12 @@ import { expect, test } from 'vitest';
 import { equipped, tuckedId } from '../../src/lib/runtime/paperdoll.js';
 import { paletteMap, variantOf } from '../../src/lib/runtime/colors.js';
 import { projectBodyFittingForExport } from '../../src/lib/export/body-fitting.ts';
+import { exportFiles } from '../../src/lib/export/export.ts';
 import { exportManifest, validate } from '../../src/lib/export/generic.ts';
 import { planBodyEdit } from '../../src/lib/frames/body-edit.ts';
 import { applyBodyEdit } from '../../src/lib/frames/body-revision.ts';
-import type { Item } from '../../src/lib/store/manifest.ts';
+import { baseHashOf, storedCellHashes } from '../../src/lib/rig/rig.ts';
+import type { Item, Manifest } from '../../src/lib/store/manifest.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
 
 test('engine projection excludes pending gear before baking and keeps the unaffected gear and linked colors', async () => {
@@ -57,6 +59,12 @@ test('engine projection excludes pending gear before baking and keeps the unaffe
 	body.layers[0].cells!.walk = { south: [original] };
 	hat.layers[0].cells!.walk = { south: hat.layers[0].cells!.rest.south!.slice() };
 	hat.coverage!.push('walk/south/0');
+	manifest.rig.baseHash = await baseHashOf(
+		manifest.rig,
+		storedCellHashes(manifest.rig, body.layers[0].cells)
+	);
+	for (const item of manifest.items) item.baseHash = manifest.rig.baseHash;
+
 	const plan = (await planBodyEdit(
 		project,
 		{ clip: 'walk', direction: 'south', cell: 0 },
@@ -138,4 +146,23 @@ test('engine projection excludes pending gear before baking and keeps the unaffe
 	);
 	expect(accepted).toEqual(snapshot);
 	expect(staged.bodyFitting).toEqual(originalFitting);
+	const packed = await exportFiles(
+		{ manifest: accepted, images: engine.images },
+		{
+			engines: ['generic'],
+			baked: true,
+			projectData: { bodyFitting: staged.bodyFitting }
+		}
+	);
+	expect(packed.errors).toEqual([]);
+	expect(packed.warnings).toContain('Hat: Left out because it no longer matches the body.');
+	const json = (name: string) =>
+		JSON.parse(new TextDecoder().decode(packed.entries.find((entry) => entry.name === name)!.data));
+	const engineFile: Manifest = json('manifest.json');
+	expect(engineFile.items.map(({ id }) => id)).toEqual(['base', 'scarf']);
+	expect(json('project.json')).toMatchObject({
+		format: 'pixeldoll-project/3',
+		manifest: accepted,
+		editorState: { bodyFitting: staged.bodyFitting }
+	});
 });

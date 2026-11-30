@@ -232,7 +232,7 @@ test('withholds gear with ambiguous recorded fitting and preserves the existing 
 		[project, fitting],
 		[changedGear, fitting],
 		[preview, { ...fitting, carried: [...fitting.carried, fitting.carried[0]] }]
-	] as const) {
+	] satisfies [Project, typeof fitting][]) {
 		const projected = projectBodyFitting(current, outfit, record, 'rest/south/0');
 		expect(projected.items.head).toBeUndefined();
 		expect(projected.project.images).toBe(current.images);
