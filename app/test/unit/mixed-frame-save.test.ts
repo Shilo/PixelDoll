@@ -77,8 +77,10 @@ async function fixture(suffix: string) {
 	};
 	const standing = { baseline: record, draft, commitId: 'standing-save' };
 	const drafts = () => listEquipmentFrameDrafts(scope);
-	const save = (beforeWrite?: Parameters<typeof saveEquipmentFrameWithStanding>[2]) =>
-		saveEquipmentFrameWithStanding(prepared, standing, beforeWrite);
+	const save = (
+		beforeWrite?: Parameters<typeof saveEquipmentFrameWithStanding>[2],
+		onCommitted?: Parameters<typeof saveEquipmentFrameWithStanding>[3]
+	) => saveEquipmentFrameWithStanding(prepared, standing, beforeWrite, onCommitted);
 	return {
 		record,
 		read,
@@ -111,12 +113,23 @@ test('publishes equipment history, artwork and standing calibration with only th
 		await write(latest);
 	});
 
-	expect(await save(beforeWrite)).toMatchObject({
+	const onCommitted = vi.fn();
+	expect(await save(beforeWrite, onCommitted)).toMatchObject({
 		status: 'applied',
 		revision: { id: 'standing-save' }
 	});
 	expect(beforeWrite).toHaveBeenCalledOnce();
 	const after = await read();
+	expect(onCommitted).toHaveBeenCalledExactlyOnceWith({
+		before: expect.objectContaining({
+			manifest: expect.objectContaining({
+				presets: [expect.objectContaining({ name: 'Keeper' })],
+				items: [record.manifest.items[0], expect.objectContaining({ name: 'Renamed hat' })]
+			})
+		}),
+		after,
+		blobs: new Map([[hash.slice(7), expect.any(Blob)]])
+	});
 	expect(after.manifest.items[0]).toEqual(record.manifest.items[0]);
 	expect(after.manifest.items[1]).toMatchObject({
 		name: 'Renamed hat',

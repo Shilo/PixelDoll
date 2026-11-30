@@ -20,6 +20,7 @@ import { importedClipSource } from '../rig/setup.ts';
 import {
 	prepareStandingSave,
 	publishStandingSave,
+	type StandingSaveChange,
 	type StandingSaveResult
 } from '../rig/standing-save.ts';
 import type { StandingRevisionDraft } from '../rig/standing-revision.ts';
@@ -446,7 +447,8 @@ export async function saveFrames(
 export async function saveEquipmentFrameWithStanding(
 	prepared: PreparedEquipmentFrames,
 	standing: { baseline: StoredProject; draft: StandingRevisionDraft; commitId: string },
-	beforeWrite?: BeforeWrite
+	beforeWrite?: BeforeWrite,
+	onCommitted?: (change: StandingSaveChange) => void
 ): Promise<StandingSaveResult> {
 	const { projectId, rec, project, plan, checkpoint, checkSource } = prepared;
 	if (standing.baseline.id !== projectId) return { status: 'conflict' };
@@ -465,6 +467,7 @@ export async function saveEquipmentFrameWithStanding(
 
 	const result = await publishStandingSave(calibration, {
 		checkpoint,
+		onCommitted,
 		artwork: {
 			blobs,
 			merge(live, staged) {

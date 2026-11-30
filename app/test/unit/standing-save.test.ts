@@ -174,15 +174,18 @@ test('publishes joint-only edits with exactly the owned device draft revision', 
 	const first = await createEquipmentFrameDraftSnapshot(scope, stamp, snapshot);
 	const peer = await createEquipmentFrameDraftSnapshot(scope, stamp, snapshot);
 	const current = await saveEquipmentFrameDraftSnapshot(scope, first, stamp, snapshot);
+	const onCommitted = vi.fn();
 	const save = (ref: typeof first) =>
 		saveStandingCalibration(
 			record,
 			standing,
 			'checkpoint-save',
-			equipmentFrameCheckpoint(scope, ref)
+			equipmentFrameCheckpoint(scope, ref),
+			onCommitted
 		);
 
 	await expect(save(first)).rejects.toThrow(EquipmentFrameDraftError);
+	expect(onCommitted).not.toHaveBeenCalled();
 	expect(await read()).toEqual(record);
 	expect(await listEquipmentFrameDraftSnapshots(scope)).toEqual(
 		expect.arrayContaining([
@@ -197,5 +200,10 @@ test('publishes joint-only edits with exactly the owned device draft revision', 
 	expect(saved.manifest.items).toEqual(record.manifest.items);
 	expect(await listEquipmentFrameDraftSnapshots(scope)).toEqual([{ ...peer, hasStanding: true }]);
 	expect(await save(peer)).toEqual({ status: 'conflict' });
+	expect(onCommitted).toHaveBeenCalledExactlyOnceWith({
+		before: record,
+		after: saved,
+		blobs: new Map()
+	});
 	expect(await listEquipmentFrameDraftSnapshots(scope)).toEqual([{ ...peer, hasStanding: true }]);
 });

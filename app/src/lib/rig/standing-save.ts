@@ -145,11 +145,18 @@ export function prepareStandingSave(
 	};
 }
 
+export type StandingSaveChange = {
+	readonly before: StoredProject;
+	readonly after: StoredProject;
+	readonly blobs: ReadonlyMap<string, Blob>;
+};
+
 /** Check and stage the standing save with any paired artwork inside the idle character transaction. */
 export async function publishStandingSave(
 	prepared: PreparedStandingSave,
 	options?: {
 		checkpoint?: CharacterCheckpoint;
+		onCommitted?: (change: StandingSaveChange) => void;
 		artwork?: {
 			blobs: Map<string, Blob>;
 			merge: (live: StoredProject, staged: StoredProject) => void;
@@ -158,6 +165,7 @@ export async function publishStandingSave(
 ): Promise<StandingSaveResult> {
 	const { id } = prepared;
 	const { artwork, checkpoint } = options ?? {};
+	let change: StandingSaveChange | undefined;
 	let result: StandingSaveResult = { status: 'stale-binding' };
 	try {
 		await editIdleCharacter(
@@ -175,6 +183,8 @@ export async function publishStandingSave(
 				}
 				artwork?.merge(live, accepted.next);
 				projects.put(accepted.next, id);
+				if (options?.onCommitted)
+					change = { before: live, after: accepted.next, blobs: artwork?.blobs ?? new Map() };
 			},
 			artwork?.blobs,
 			false,
@@ -184,6 +194,7 @@ export async function publishStandingSave(
 		if (error instanceof IdleCharacterWorkError) return { status: 'active-work' };
 		throw error;
 	}
+	if (change) options?.onCommitted?.(change);
 	return result;
 }
 
@@ -192,8 +203,11 @@ export async function saveStandingCalibration(
 	baseline: StoredProject,
 	draft: StandingRevisionDraft,
 	commitId: string,
-	checkpoint?: CharacterCheckpoint
+	checkpoint?: CharacterCheckpoint,
+	onCommitted?: (change: StandingSaveChange) => void
 ): Promise<StandingSaveResult> {
 	const prepared = prepareStandingSave(baseline, draft, commitId);
-	return prepared.status === 'ready' ? publishStandingSave(prepared, { checkpoint }) : prepared;
+	return prepared.status === 'ready'
+		? publishStandingSave(prepared, { checkpoint, onCommitted })
+		: prepared;
 }
