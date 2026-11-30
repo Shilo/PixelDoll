@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import type { Rig, Sha256 } from '../../src/lib/rig/rig.ts';
 import { editStandingJoint } from '../../src/lib/rig/standing-correction.ts';
+import { readStandingInput } from '../../src/lib/rig/standing-input.ts';
 import {
 	applyStandingRevision,
 	effectiveStandingCalibration,
@@ -65,6 +66,30 @@ function accept(input: StandingRevisionInput, draft: StandingRevisionDraft, id: 
 	if (result.status !== 'applied') throw new Error('Expected an accepted standing revision.');
 	return result.revision;
 }
+
+test('future inputs pin the effective correction and distinguish stale heads from missing measurements', async () => {
+	const { rig, input } = fixture();
+	const { manifest } = await equipmentFixture();
+	manifest.rig = rig;
+	const record = { id: input.target.projectId, manifest };
+	const revision = accept(input, change(input, 0.75, 'NOSE'), 'a');
+	const corrected = { ...record, standingRevisions: { east: revision } };
+	expect(readStandingInput(record, 'east')).toMatchObject({
+		status: 'ready',
+		stamp: { image, revisionId: null }
+	});
+	const effective = readStandingInput(corrected, 'east');
+	expect(effective).toMatchObject({
+		status: 'ready',
+		stamp: { image, measurement: revision.measurement, revisionId: 'a' }
+	});
+	if (effective.status !== 'ready') throw new Error('Expected valid standing input.');
+	expect(effective.points.find(({ label }) => label === 'NOSE')?.x).toBe(0.75);
+	expect(rig.rest!.east!.keypoints[0].x).toBe(0.25);
+	expect(readStandingInput(corrected, 'west')).toEqual({ status: 'missing' });
+	rig.rest!.east!.image = replacement;
+	expect(readStandingInput(corrected, 'east')).toEqual({ status: 'stale' });
+});
 
 test('repeated saves retain one prior step and returning to provider coordinates keeps a new head', () => {
 	const { rig, input } = fixture();
