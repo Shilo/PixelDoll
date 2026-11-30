@@ -2,9 +2,10 @@ import { pngSize } from '../image/png.ts';
 import { decodePngBytes } from '../image/pngraw.ts';
 import { cellHash } from '../rig/rig.ts';
 import { readWorkspaceSnapshot } from './db.ts';
+import { validateBodyFitting } from './body-fitting-archive.ts';
 import { manifestShape } from './import.ts';
 import { artworkHashPattern as hashPattern, artworkRefs, pruneHistory } from './artwork.ts';
-import { supportedFormat } from './manifest.ts';
+import { supportedFormat, type Project } from './manifest.ts';
 import type { StoredProject } from './project.ts';
 import { validateStandingRevisions } from './standing-archive.ts';
 import { MAX_ZIP_BYTES, MAX_ZIP_ENTRIES, zip } from './zip.ts';
@@ -87,22 +88,41 @@ function recoverRecords(
 	return found;
 }
 
-/** Prune the history of each validated character to the artwork `has` holds: every hash the characters still reference, and
- *  how many characters lost history. */
-function prunedReferences(
+/** Validate fitting against verified artwork and collect the remaining characters' references. */
+async function prunedReferences(
 	projects: Map<string, unknown>,
-	has: (hash: string) => boolean,
+	verified: (hash: string) => Uint8Array | undefined,
+	omitted: Omitted,
 	trimmed = new Set<string>()
 ) {
 	const refs = new Set<string>();
 	for (const [key, value] of projects) {
 		if (!key.startsWith('rig-')) continue;
-		const { manifest } = value as StoredProject;
-		if (pruneHistory(manifest, has)) trimmed.add(key);
+		const { manifest, bodyFitting } = value as StoredProject;
+		if (pruneHistory(manifest, (hash) => !!verified(hash))) trimmed.add(key);
+		const local = new Set<string>();
 		for (const [hash] of artworkRefs(manifest)) {
 			const hex = typeof hash === 'string' && hashPattern.exec(hash)?.[1];
-			if (hex) refs.add(hex);
+			if (hex) local.add(hex);
 		}
+		if (bodyFitting !== undefined) {
+			const valid = await (async () => {
+				const images: Project['images'] = new Map();
+				for (const hash of local) {
+					const bytes = verified(hash);
+					if (bytes) images.set(`sha256:${hash}`, await decodePngBytes(bytes));
+				}
+				return validateBodyFitting(bodyFitting, { manifest, images });
+			})().catch(() => undefined);
+			// Dropping only the fitting proof would make unresolved gear look safe.
+			if (!valid) {
+				projects.delete(key);
+				trimmed.delete(key);
+				omitted.characters++;
+				continue;
+			}
+		}
+		for (const hash of local) refs.add(hash);
 	}
 	return refs;
 }
@@ -156,7 +176,7 @@ export async function packArchive(
 	}
 	// History whose artwork is gone from this device (or failed verification) is left out, so the archive never references
 	// artwork it lacks and its own restore accepts it.
-	const kept = prunedReferences(projects, (hash) => verified.has(hash));
+	const kept = await prunedReferences(projects, (hash) => verified.get(hash), omitted);
 	const artwork: { name: string; data: Uint8Array }[] = [];
 	let artworkBytes = 0;
 	for (const [hash, bytes] of verified) {
@@ -311,7 +331,15 @@ export async function readArchiveFiles(
 			blobs.set(hash, new Blob([data as Uint8Array<ArrayBuffer>], { type: 'image/png' }));
 		}
 	}
-	const refs = prunedReferences(projects, (hash) => blobs.has(hash), trimmed);
+	const beforeFitting = omitted.characters;
+	const refs = await prunedReferences(
+		projects,
+		(hash) => (blobs.has(hash) ? files.get(`blobs/${hash}`) : undefined),
+		omitted,
+		trimmed
+	);
+	if (omitted.characters !== beforeFitting)
+		for (const hash of blobs.keys()) if (!refs.has(hash)) blobs.delete(hash);
 	return {
 		projects,
 		blobs,

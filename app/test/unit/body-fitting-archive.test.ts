@@ -8,6 +8,8 @@ import {
 	applyStandingRevision,
 	prepareStandingRevision
 } from '../../src/lib/rig/standing-revision.ts';
+import { artworkRefs } from '../../src/lib/store/artwork.ts';
+import { readBackupCopy, readRestoreSource } from '../../src/lib/store/backup.ts';
 import * as db from '../../src/lib/store/db.ts';
 import {
 	projectEntries,
@@ -202,4 +204,51 @@ test('v3 rejects corrupted fitting scopes, bindings, and archived body artwork',
 		)
 	).rejects.toMatchObject(unreadable);
 	await expect(projectEntries(current, extra)).rejects.toMatchObject(unreadable);
+});
+
+test('workspace and Library restore retain valid fitting and omit characters with unverifiable fitting', async () => {
+	const { current, extra, history, originalHash } = await fixture();
+	const { manifest } = current;
+	const record = {
+		id: 'rig-source',
+		origin: 'studio',
+		savedAt: '2026-11-30T00:00:00.000Z',
+		manifest,
+		...extra
+	};
+	const refs = new Set(
+		[...artworkRefs(manifest)].map(([hash]) => `cells/${String(hash).slice(7)}.png`)
+	);
+	const cells = (await projectEntries(current, extra, history))
+		.filter(({ name }) => refs.has(name))
+		.map(({ name, data }) => ({ name: name.slice(0, -4).replace('cells/', 'blobs/'), data }));
+	const archive = (input: typeof record, omitHistory = false) =>
+		zip([
+			{
+				name: 'backup.json',
+				data: encode.encode(
+					JSON.stringify({
+						format: 'pixeldoll-backup/1',
+						build: 'test',
+						characters: [[input.id, input]],
+						missing: omitHistory ? [originalHash.slice(7)] : []
+					})
+				)
+			},
+			...cells.filter(({ name }) => !omitHistory || name !== `blobs/${originalHash.slice(7)}`)
+		]);
+	const copy = await readBackupCopy(await archive(record));
+	expect(copy.projects.get(record.id)).toEqual(record);
+	expect(copy.blobs.has(originalHash.slice(7))).toBe(true);
+	const invalid = structuredClone(record);
+	invalid.bodyFitting.carried[0].pending.pop();
+	const [forged, missing] = await Promise.all([
+		readRestoreSource(await archive(invalid)),
+		readRestoreSource(await archive(record, true))
+	]);
+	for (const result of [forged, missing]) {
+		expect(result.unreadable).toBe(1);
+		expect(result.characters.size).toBe(0);
+		expect(result.blobs.size).toBe(0);
+	}
 });
