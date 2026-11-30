@@ -71,7 +71,8 @@ import {
 } from '../lib/store/project.ts';
 import * as db from '../lib/store/db.ts';
 import { developerModeEnabled, localDeveloperToolsEnabled } from './developerMode.svelte.ts';
-import type { prepareBodySave } from '../lib/frames/body-save.ts';
+import type { ExactFittingReceipt } from '../lib/frames/body-fit-record.ts';
+import type { BodySaveChange, prepareBodySave } from '../lib/frames/body-save.ts';
 import {
 	deleteForever as discardDeleted,
 	deletedEntry,
@@ -3433,32 +3434,57 @@ const standingSaveHeld = () =>
 /** Body-frame editing is confined to a Developer-mode workspace copy without a PixelLab key. */
 export const bodyEditorEnabled = () => workspaceCopy && developerModeEnabled() && !app.key;
 
+function assertBodyWorkspace() {
+	if (!bodyEditorEnabled())
+		throw new LocalizedError(
+			'Could not save these frames. Nothing was changed. Try again.',
+			'fixFrames.errors.saveFailed'
+		);
+}
+
+function assertBodyEditorTarget(projectId: string, request: number) {
+	if (doc.id !== projectId || request !== openRequest)
+		throw new LocalizedError('This item or move no longer exists.', 'fixFrames.errors.targetGone');
+	assertBodyWorkspace();
+	const blocked = framesBlocked();
+	if (blocked) throw blocked;
+	assertSetupIdle(projectId);
+}
+
+async function recordBodyEditorStep(
+	projectId: string,
+	{ before, after, blobs }: BodySaveChange,
+	label: Message,
+	notice: Message
+) {
+	const step = await prepareArtworkStep(
+		{ projectId, label, before, after, action: 'calibrate' },
+		blobs
+	);
+	const apply = step?.edit;
+	if (step && apply)
+		step.edit = (redo) => {
+			assertBodyWorkspace();
+			return apply(redo);
+		};
+	recordArtworkStep(projectId, step);
+	if (step)
+		toast(notice, {
+			tone: 'success',
+			duration: 10000,
+			action: () => undoStep(projectId, step),
+			actionLabel: message('fixFrames.undo')
+		});
+}
+
 export async function saveEditorBody(
 	projectId: string,
 	prepare: () => ReturnType<typeof prepareBodySave>,
 	acknowledge: () => void
 ) {
 	const request = openRequest;
-	const assertOffline = () => {
-		if (!bodyEditorEnabled())
-			throw new LocalizedError(
-				'Could not save these frames. Nothing was changed. Try again.',
-				'fixFrames.errors.saveFailed'
-			);
-	};
-	const assertAvailable = () => {
-		if (doc.id !== projectId || request !== openRequest)
-			throw new LocalizedError(
-				'This item or move no longer exists.',
-				'fixFrames.errors.targetGone'
-			);
-		assertOffline();
-		const blocked = framesBlocked();
-		if (blocked) throw blocked;
-		assertSetupIdle(projectId);
-	};
 	await flushSave();
-	assertAvailable();
+	assertBodyEditorTarget(projectId, request);
 	const prepared = await prepare();
 	if (prepared.status === 'empty-body')
 		throw new LocalizedError('Keep at least one visible body pixel.', 'frameEditor.body.empty');
@@ -3466,7 +3492,7 @@ export async function saveEditorBody(
 		acknowledge();
 		return;
 	}
-	assertAvailable();
+	assertBodyEditorTarget(projectId, request);
 	const result = await prepared.publish();
 	if (result.status === 'active-work') throw standingSaveHeld();
 	if (result.status === 'conflict' || result.status === 'stale-binding')
@@ -3475,33 +3501,48 @@ export async function saveEditorBody(
 			'frameEditor.conflict'
 		);
 	acknowledge();
-	if (result.status === 'applied') {
-		const { before, after, blobs } = result.change;
-		const step = await prepareArtworkStep(
-			{ projectId, label: message('fixFrames.title'), before, after, action: 'calibrate' },
-			blobs
+	if (result.status === 'applied')
+		await recordBodyEditorStep(
+			projectId,
+			result.change,
+			message('fixFrames.title'),
+			message('fixFrames.replaced', {
+				count: 1,
+				name: displayMessage(message('fixFrames.body'))
+			})
 		);
-		const apply = step?.edit;
-		if (step && apply)
-			step.edit = (redo) => {
-				assertOffline();
-				return apply(redo);
-			};
-		recordArtworkStep(projectId, step);
-		if (step)
-			toast(
-				message('fixFrames.replaced', {
-					count: 1,
-					name: displayMessage(message('fixFrames.body'))
-				}),
-				{
-					tone: 'success',
-					duration: 10000,
-					action: () => undoStep(projectId, step),
-					actionLabel: message('fixFrames.undo')
-				}
-			);
-	}
+	await refreshSaved(projectId, request);
+}
+
+export async function saveEditorFittingReview(
+	baseline: StoredProject,
+	images: Project['images'],
+	receipt: ExactFittingReceipt
+) {
+	const { id: projectId } = baseline;
+	const request = openRequest;
+	const changed = () =>
+		new LocalizedError(
+			'This fitting changed. Open the review again.',
+			'frameEditor.fitting.changed'
+		);
+	await flushSave();
+	assertBodyEditorTarget(projectId, request);
+	const { prepareBodyFittingReviewSave } =
+		await import('../lib/frames/body-fitting-review-save.ts');
+	const prepared = await prepareBodyFittingReviewSave(baseline, images, receipt);
+	if (prepared.status !== 'ready') throw changed();
+	assertBodyEditorTarget(projectId, request);
+	const result = await prepared.publish();
+	if (result.status === 'active-work') throw standingSaveHeld();
+	if (result.status !== 'applied' && result.status !== 'already-applied') throw changed();
+	if (result.status === 'applied')
+		await recordBodyEditorStep(
+			projectId,
+			result.change,
+			message('frameEditor.fitting.review'),
+			message('frameEditor.fitting.saved')
+		);
 	await refreshSaved(projectId, request);
 }
 

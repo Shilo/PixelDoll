@@ -3165,6 +3165,18 @@
 		"noArtwork": "Gambar ini tidak memiliki bagian yang terlihat. Pilih file lain."
 	},
 	"frameEditor": {
+		"fitting": {
+			"pending": "Kecocokan perlu ditinjau",
+			"review": "Tinjau kecocokan",
+			"detail": "Disembunyikan pada frame yang kecocokannya masih perlu ditinjau.",
+			"inspect": "Periksa kecocokan {name} dengan tubuh yang diedit pada frame terpilih.",
+			"pendingFrame": "Frame untuk ditinjau",
+			"frameLabel": "{move} · {view}",
+			"compatible": "Kecocokan dikonfirmasi",
+			"unavailable": "Gambar asli frame ini tidak tersedia untuk ditinjau.",
+			"changed": "Frame ini berubah. Tutup dan buka kembali tinjauan kecocokan.",
+			"saved": "Tinjauan kecocokan disimpan."
+		},
 		"body": {
 			"effect": "Perlengkapan yang perlu ditinjau disembunyikan pada bingkai yang terdampak. Penyuntingan menghapus panduan posenya.",
 			"empty": "Sisakan paling sedikit satu piksel tubuh yang terlihat.",

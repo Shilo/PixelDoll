@@ -3247,6 +3247,18 @@
 		"noArtwork": "This image has no visible artwork. Choose a different file."
 	},
 	"frameEditor": {
+		"fitting": {
+			"pending": "Needs fitting review",
+			"review": "Review fitting",
+			"detail": "Hidden on frames that still need fitting review.",
+			"inspect": "Check how {name} fits the edited body in the selected frame.",
+			"pendingFrame": "Frame to review",
+			"frameLabel": "{move} · {view}",
+			"compatible": "Reviewed compatible",
+			"unavailable": "The original artwork for this frame is unavailable for review.",
+			"changed": "This frame changed. Close and reopen the fitting review.",
+			"saved": "Fitting review saved."
+		},
 		"body": {
 			"effect": "Gear that needs fitting review is hidden on affected frames. Editing clears their pose guides.",
 			"empty": "Keep at least one visible body pixel.",

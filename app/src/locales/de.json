@@ -3247,6 +3247,18 @@
 		"noArtwork": "Dieses Bild enthält keine sichtbare Grafik. Wähle eine andere Datei."
 	},
 	"frameEditor": {
+		"fitting": {
+			"pending": "Passform prüfen",
+			"review": "Passform überprüfen",
+			"detail": "In Frames mit ausstehender Passformprüfung ausgeblendet.",
+			"inspect": "Prüfe im ausgewählten Frame, wie {name} zum bearbeiteten Körper passt.",
+			"pendingFrame": "Frame zur Prüfung",
+			"frameLabel": "{move} · {view}",
+			"compatible": "Passform bestätigt",
+			"unavailable": "Das Originalbild dieses Frames ist für die Prüfung nicht verfügbar.",
+			"changed": "Dieser Frame hat sich geändert. Schließe die Passformprüfung und öffne sie erneut.",
+			"saved": "Passformprüfung gespeichert."
+		},
 		"body": {
 			"effect": "Ausrüstung mit offenem Passformcheck wird in den betroffenen Frames ausgeblendet. Die Bearbeitung entfernt deren Posenhilfen.",
 			"empty": "Lass mindestens ein Körperpixel sichtbar.",

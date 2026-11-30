@@ -3247,6 +3247,18 @@
 		"noArtwork": "Esta imagen no tiene arte visible. Elige otro archivo."
 	},
 	"frameEditor": {
+		"fitting": {
+			"pending": "Ajuste pendiente de revisión",
+			"review": "Revisar ajuste",
+			"detail": "Se oculta en los fotogramas cuyo ajuste está pendiente de revisión.",
+			"inspect": "Comprueba cómo encaja {name} en el cuerpo editado en el fotograma seleccionado.",
+			"pendingFrame": "Fotograma para revisar",
+			"frameLabel": "{move} · {view}",
+			"compatible": "Ajuste confirmado",
+			"unavailable": "El dibujo original de este fotograma no está disponible para su revisión.",
+			"changed": "Este fotograma ha cambiado. Cierra y vuelve a abrir la revisión de ajuste.",
+			"saved": "Revisión de ajuste guardada."
+		},
 		"body": {
 			"effect": "El equipo pendiente de revisión se oculta en los fotogramas afectados. Editarlos elimina sus guías de pose.",
 			"empty": "Deja al menos un píxel visible del cuerpo.",

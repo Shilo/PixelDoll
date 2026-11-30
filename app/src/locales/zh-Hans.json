@@ -3165,6 +3165,18 @@
 		"noArtwork": "此图像没有可见画面。请选择其他文件。"
 	},
 	"frameEditor": {
+		"fitting": {
+			"pending": "需要检查贴合",
+			"review": "检查贴合",
+			"detail": "在仍需检查贴合的帧中隐藏。",
+			"inspect": "检查在所选帧中，「{name}」与编辑后的身体是否贴合。",
+			"pendingFrame": "要检查的帧",
+			"frameLabel": "{move} · {view}",
+			"compatible": "确认贴合",
+			"unavailable": "无法检查此帧的原始图像。",
+			"changed": "此帧已更改。请关闭并重新打开贴合检查。",
+			"saved": "已保存贴合检查结果。"
+		},
 		"body": {
 			"effect": "需要检查适配的装备会在受影响的帧中隐藏。编辑会清除这些帧的姿势参考。",
 			"empty": "至少保留一个可见的身体像素。",

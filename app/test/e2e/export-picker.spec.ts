@@ -1,6 +1,8 @@
 import {
 	enterStudio,
+	equipmentMode,
 	noDisabledHover,
+	openItemSection,
 	openStudio,
 	selectPlaybackClip
 } from './immersive-helpers.ts';
@@ -546,10 +548,37 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 		copy.off('filechooser', pickerOpened);
 	}
 	await frames.getByRole('button', { name: 'Close', exact: true }).click();
+	await enterStudio(copy);
+	await equipmentMode(copy, 'Wardrobe');
 	await copy
-		.locator('button[data-trail="toast.action"]')
-		.filter({ hasText: /^Undo$/ })
+		.getByRole('button', { name: 'More options for Steel helmet', exact: true })
+		.first()
 		.click();
+	await copy.getByRole('menuitem', { name: 'View and edit…', exact: true }).click();
+	const helmet = copy.locator('dialog.item-detail[open]');
+	await openItemSection(helmet, 'Quality');
+	const afterBody = await savedBody();
+	await helmet.getByRole('button', { name: /^Review fitting/ }).click();
+	const reviewFit = copy.getByRole('dialog', { name: 'Review fitting', exact: true });
+	await reviewFit.getByRole('button', { name: 'Reviewed compatible', exact: true }).click();
+	await expect(
+		reviewFit.getByRole('button', { name: 'Reviewed compatible', exact: true })
+	).toBeHidden();
+	await reviewFit.getByRole('button', { name: 'Close', exact: true }).click();
+	const approvedFit = await savedBody();
+	expect(approvedFit.manifest).toEqual(afterBody.manifest);
+	expect(
+		approvedFit.bodyFitting?.carried.find(({ itemId }) => itemId === 'helmet_steel')?.reviews
+	).toEqual([expect.objectContaining({ key: 'walk/south/1', kind: 'exact-compatible' })]);
+	expect(requests).toEqual([]);
+	await helmet.getByRole('button', { name: 'Close', exact: true }).click();
+	await copy.locator('.header-undo').click();
+	await expect.poll(savedBody).toEqual({ ...afterBody, savedAt: expect.any(String) });
+	await copy.locator('.header-redo').click();
+	await expect.poll(savedBody).toEqual({ ...approvedFit, savedAt: expect.any(String) });
+	await copy.locator('.header-undo').click();
+	await expect.poll(savedBody).toEqual({ ...afterBody, savedAt: expect.any(String) });
+	await copy.locator('.header-undo').click();
 	await expect.poll(savedBody).toEqual({ ...beforeBody, savedAt: expect.any(String) });
 	expect(await captureWorkspaceStore(page, recipientKeys, artworkKeys)).toEqual(recipient);
 	const copyKey = 'synthetic-workspace-tab-key';

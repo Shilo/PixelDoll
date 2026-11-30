@@ -3247,6 +3247,18 @@
 		"noArtwork": "Cette image ne contient aucun visuel visible. Choisissez un autre fichier."
 	},
 	"frameEditor": {
+		"fitting": {
+			"pending": "Ajustement à vérifier",
+			"review": "Vérifier l’ajustement",
+			"detail": "Masqué dans les images dont l’ajustement reste à vérifier.",
+			"inspect": "Vérifiez comment l’objet « {name} » s’ajuste au corps modifié dans l’image sélectionnée.",
+			"pendingFrame": "Image à vérifier",
+			"frameLabel": "{move} · {view}",
+			"compatible": "Ajustement confirmé",
+			"unavailable": "Le dessin original de cette image est indisponible pour la vérification.",
+			"changed": "Cette image a changé. Fermez puis rouvrez la vérification de l’ajustement.",
+			"saved": "Vérification de l’ajustement enregistrée."
+		},
 		"body": {
 			"effect": "L’équipement à vérifier est masqué dans les images concernées. La modification efface leurs repères de pose.",
 			"empty": "Gardez au moins un pixel visible du corps.",

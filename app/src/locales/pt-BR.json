@@ -3255,6 +3255,18 @@
 		"noArtwork": "Esta imagem não tem arte visível. Escolha outro arquivo."
 	},
 	"frameEditor": {
+		"fitting": {
+			"pending": "Ajuste precisa de revisão",
+			"review": "Revisar ajuste",
+			"detail": "Fica oculto nos quadros cujo ajuste ainda precisa de revisão.",
+			"inspect": "Confira como o item “{name}” se ajusta ao corpo editado no quadro selecionado.",
+			"pendingFrame": "Quadro para revisar",
+			"frameLabel": "{move} · {view}",
+			"compatible": "Ajuste confirmado",
+			"unavailable": "A arte original deste quadro não está disponível para revisão.",
+			"changed": "Este quadro mudou. Feche e reabra a revisão de ajuste.",
+			"saved": "Revisão de ajuste salva."
+		},
 		"body": {
 			"effect": "Equipamentos que precisam de revisão de ajuste ficam ocultos nos quadros afetados. A edição limpa as guias de pose desses quadros.",
 			"empty": "Mantenha pelo menos um pixel visível do corpo.",

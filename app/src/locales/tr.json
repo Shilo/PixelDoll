@@ -3247,6 +3247,18 @@
 		"noArtwork": "Bu görselde görünür bir çizim yok. Farklı bir dosya seçin."
 	},
 	"frameEditor": {
+		"fitting": {
+			"pending": "Uyum incelemesi gerekiyor",
+			"review": "Uyumu incele",
+			"detail": "Uyum incelemesi bekleyen karelerde gizlenir.",
+			"inspect": "Seçili karede “{name}” adlı eşyanın düzenlenen gövdeye uyumunu kontrol edin.",
+			"pendingFrame": "İncelenecek kare",
+			"frameLabel": "{move} · {view}",
+			"compatible": "Uyumu onayla",
+			"unavailable": "Bu karenin özgün çizimi inceleme için kullanılamıyor.",
+			"changed": "Bu kare değişti. Uyum incelemesini kapatıp yeniden açın.",
+			"saved": "Uyum incelemesi kaydedildi."
+		},
 		"body": {
 			"effect": "Uyumu incelenecek ekipman etkilenen karelerde gizlenir. Düzenleme bu karelerdeki poz kılavuzlarını temizler.",
 			"empty": "En az bir gövde pikselini görünür bırakın.",

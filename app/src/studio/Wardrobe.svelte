@@ -17,6 +17,7 @@
 	// One continuous list of every equipment category with sticky headers, and a slot rail that follows and drives it.
 	import { onMount, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
+	import { boundCarriedFit, unresolvedFittingScopes } from '../lib/frames/body-fit-record.ts';
 	import { equipped, handSide, hiddenSlots, twoHanded } from '../lib/compose/compose.ts';
 	import { experience } from './experience/state.svelte.ts';
 	import { edgeFade, scrollToTop, stickyFade } from '@shilo/bronze-ui/svelte';
@@ -42,6 +43,7 @@
 	import {
 		ui,
 		activeStoredProject,
+		bodyEditorEnabled,
 		doc,
 		store,
 		view,
@@ -114,6 +116,7 @@
 	const outcomeFormatters = { render: displayNestedMessage, formatNumber };
 	let { initialScroll, favorites }: { initialScroll?: number; favorites: ItemFavorites } = $props();
 	const m = $derived(store.project?.manifest);
+	const fitting = $derived(bodyEditorEnabled() ? activeStoredProject()?.bodyFitting : undefined);
 	const formatList = (parts: string[]) =>
 		new Intl.ListFormat(getLocale(), { type: 'unit' }).format(parts);
 	let list = $state<HTMLElement>();
@@ -139,8 +142,10 @@
 	/** Status words for a saved item: warnings (needs a look, made for another body, missing frames) and whether another
 	 * worn item hides it. */
 	function statusOf(it: NonNullable<typeof m>['items'][number]) {
-		const h = m ? healthOf(m, it) : 'demo';
+		const carried = m && fitting && boundCarriedFit(m, fitting, it);
+		const h = m ? healthOf(m, carried ? { ...it, baseHash: m.rig.baseHash } : it) : 'demo';
 		return {
+			fitting: !!(m && fitting && carried && unresolvedFittingScopes(m, fitting, it).length),
 			look: h === 'look' || h === 'stale' ? displayMessage(HEALTH_LABEL[h]) : '',
 			unfit:
 				h === 'unfitted' && m
@@ -229,10 +234,18 @@
 				text: t('wardrobe.copiedFree', { from })
 			},
 			!!st.unfit && unfitMark(st.unfit),
-			!!st.look && {
+			(st.fitting || !!st.look) && {
 				kind: 'check',
-				label: st.look,
-				text: t('wardrobe.statusNote', { status: st.look })
+				label: formatList(
+					[st.fitting ? t('frameEditor.fitting.pending') : '', st.look].filter(Boolean)
+				),
+				text: [
+					st.fitting ? t('wardrobe.statusNote', { status: t('frameEditor.fitting.pending') }) : '',
+					st.fitting ? t('frameEditor.fitting.detail') : '',
+					st.look ? t('wardrobe.statusNote', { status: st.look }) : ''
+				]
+					.filter(Boolean)
+					.join(' ')
 			},
 			missingMark(st.missing),
 			st.hidden

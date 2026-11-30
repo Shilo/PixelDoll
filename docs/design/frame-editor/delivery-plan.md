@@ -93,6 +93,12 @@ and records one Studio Undo step. Pending body edits live in the open canvas. No
 characters still need durable body drafts, fitting review, and proof continuity across later
 artwork changes before this entry can be enabled there.
 
+In the same workspace copy, affected wardrobe items show **Needs fitting review**. Open the item's
+**Quality** section and choose **Review fitting** to inspect the exact body and equipment pixels for
+one displayed cell. Mark that cell **Reviewed compatible** to restore it to preview. A linked view
+has its own review. Studio Undo reverses the confirmation, and a new edit to the reviewed cell
+requires a new confirmation. Game export includes the item after its last pending cell is resolved.
+
 Studio preview uses the fitting projection on the active and mounted characters. A moving attack
 uses the ordinary action pose on ticks when the lower and upper cells have different resolved
 equipment; compatible ticks keep layering. Export keeps the review in the editable copy. A Move

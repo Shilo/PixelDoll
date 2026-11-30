@@ -37,6 +37,7 @@
 	import { message, type Message } from '../lib/message.ts';
 	import { stableStringify } from '../lib/image/hash.ts';
 	import { loadProject } from '../lib/store/project.ts';
+	import { boundCarriedFit, unresolvedFittingScopes } from '../lib/frames/body-fit-record.ts';
 	import { canEditEquipmentFrame, type FrameEditorIntent } from '../lib/frames/editor.ts';
 	import { lazy } from '../lib/lazy.ts';
 	import { displayDirection, displayDirectionInSentence } from './displayDirection.ts';
@@ -79,6 +80,7 @@
 	import Sprite from './Sprite.svelte';
 	import SpritePreview, { type SpriteView } from './SpritePreview.svelte';
 	import ToolRow from './ToolRow.svelte';
+	import BodyFittingReview from './BodyFittingReview.svelte';
 	import GroupIcon from './GroupIcon.svelte';
 	import {
 		HEALTH_LABEL,
@@ -134,7 +136,8 @@
 		restoreFromDesign,
 		openPendingWork,
 		openFrames,
-		framesBlocked
+		framesBlocked,
+		bodyEditorEnabled
 	} from './state.svelte.ts';
 	import {
 		ArrowUp,
@@ -287,6 +290,21 @@
 		gaps.filter((g) => g.startsWith(`${animId}/`)).map((g) => g.split('/')[1])
 	);
 	const record = $derived(activeStoredProject());
+	const fitting = $derived(bodyEditorEnabled() ? record?.bodyFitting : undefined);
+	const carriedFit = $derived(m && fitting && it && boundCarriedFit(m, fitting, it));
+	const fittingScopes = $derived(
+		m && fitting && it && carriedFit ? unresolvedFittingScopes(m, fitting, it) : []
+	);
+	const displayedHealth = $derived(
+		m && it && carriedFit ? healthOf(m, { ...it, baseHash: m.rig.baseHash }) : health
+	);
+	let reviewingFitting = $state(false);
+	async function closeFittingReview() {
+		reviewingFitting = false;
+		await tick();
+		if (!fittingScopes.length)
+			sections.quality?.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true });
+	}
 	const redo = $derived(setupRedoMoves(record));
 	const offerAccess = (offer: { specs: MoveSpec[] } | null) =>
 		itemOfferAccess(m, offer?.specs ?? [], record);
@@ -729,7 +747,10 @@
 			: []
 	);
 	const findings = $derived(
-		(health === 'look' || health === 'unfitted' || health === 'accepted') && reasons.length
+		(displayedHealth === 'look' ||
+			displayedHealth === 'unfitted' ||
+			displayedHealth === 'accepted') &&
+			reasons.length
 	);
 	// A re-fit's issues are its fit, which only a new item for this body fixes: nothing to accept.
 	const canAccept = $derived(
@@ -868,16 +889,19 @@
 	const generating = $derived(pendingMoveIds.length > 0);
 	// One status, most urgent first: fit, review, running work, missing artwork, then the settled states.
 	const status = $derived.by((): { label: string; tone: Tone } | null => {
-		if (health === 'unfitted')
+		if (fittingScopes.length) return { label: t('frameEditor.fitting.pending'), tone: 'warn' };
+		if (displayedHealth === 'unfitted')
 			return { label: displayMessage(HEALTH_LABEL.unfitted), tone: 'warn' };
-		if (health === 'look') return { label: displayMessage(HEALTH_LABEL.look), tone: 'warn' };
+		if (displayedHealth === 'look')
+			return { label: displayMessage(HEALTH_LABEL.look), tone: 'warn' };
 		if (generating) return { label: t('itemPane.statusGenerating'), tone: 'neutral' };
-		if (health === 'stale') return { label: displayMessage(HEALTH_LABEL.stale), tone: 'warn' };
+		if (displayedHealth === 'stale')
+			return { label: displayMessage(HEALTH_LABEL.stale), tone: 'warn' };
 		if (incomplete) return { label: t('itemPane.statusIncomplete'), tone: 'warn' };
-		if (health === 'demo') return null;
+		if (displayedHealth === 'demo') return null;
 		return {
-			label: displayMessage(HEALTH_LABEL[health]),
-			tone: health === 'clean' ? 'ok' : 'neutral'
+			label: displayMessage(HEALTH_LABEL[displayedHealth]),
+			tone: displayedHealth === 'clean' ? 'ok' : 'neutral'
 		};
 	});
 
@@ -885,15 +909,14 @@
 	let open = $state<Record<Section, boolean>>(
 		resumed?.open ??
 			untrack(() => {
-				// At most one section opens on entry, the one that explains what the Details dot flagged: none for an unfitted
-				// item (its notice holds the one action), then a move with nothing to show (or frames to add for free), then
-				// failed checks, then moves missing frames.
-				const first: Section | '' =
-					health === 'unfitted'
+				// Open the section that explains the most pressing issue. An unfitted item already has an action in its notice.
+				const first: Section | '' = fittingScopes.length
+					? 'quality'
+					: displayedHealth === 'unfitted'
 						? ''
 						: (!strip.length && fitsByMove.length > 0) || restorable.length > 0 || copyOffer
 							? 'moves'
-							: health === 'look'
+							: displayedHealth === 'look'
 								? 'quality'
 								: incomplete > 0
 									? 'moves'
@@ -999,7 +1022,7 @@
 							? undefined
 							: { label: t('itemPane.reviewMissingMoves'), run: () => void reveal('moves') }
 				};
-			if (health === 'stale') return { tone: 'warn', text: t('itemPane.staleNote') };
+			if (displayedHealth === 'stale') return { tone: 'warn', text: t('itemPane.staleNote') };
 			return null;
 		}
 	);
@@ -1441,17 +1464,30 @@
 				{#if hasQuality || hasFixTools || !isDemo()}
 					<WindowSection
 						label={t('itemPane.qualitySection')}
-						state={health === 'look' || health === 'unfitted'
-							? { text: displayMessage(HEALTH_LABEL[health]), tone: 'warn' }
-							: health === 'accepted'
+						state={displayedHealth === 'look' || displayedHealth === 'unfitted'
+							? { text: displayMessage(HEALTH_LABEL[displayedHealth]), tone: 'warn' }
+							: displayedHealth === 'accepted'
 								? { text: displayMessage(HEALTH_LABEL.accepted), tone: 'neutral' }
-								: it.qa?.status === 'pass'
+								: !fittingScopes.length && it.qa?.status === 'pass'
 									? { text: t('itemPane.passed'), tone: 'ok' }
 									: undefined}
 						bind:element={sections.quality}
 						bind:open={open.quality}
 					>
 						<div class="window-body">
+							{#if fittingScopes.length}
+								<div class="tool-list">
+									<ToolRow
+										icon={Grid2x2}
+										label={t('frameEditor.fitting.review')}
+										detail={t('frameEditor.fitting.detail')}
+										aside={t('common.free')}
+										opens
+										trail="itemPane.reviewFitting"
+										onclick={() => (reviewingFitting = true)}
+									/>
+								</div>
+							{/if}
 							{#if designReasons.length && !it.refit}
 								<div class="finding-group">
 									<h4>{t('itemPane.acceptedAppearanceWarnings')}</h4>
@@ -1563,7 +1599,7 @@
 											{displayMessage(acceptanceError)}<ReportButton error={acceptanceError} />
 										</p>{/if}
 								</div>
-							{:else if health === 'accepted'}
+							{:else if displayedHealth === 'accepted'}
 								<p class="muted small">{t('itemPane.youAcceptedThisArtworkWithItsRecorded')}</p>
 							{/if}
 
@@ -2068,6 +2104,16 @@
 		>
 	{/if}
 
+	{#if reviewingFitting && it}
+		<BodyFittingReview
+			itemId={it.id}
+			itemName={it.name}
+			baseline={record}
+			project={store.project}
+			scopes={fittingScopes}
+			onclose={closeFittingReview}
+		/>
+	{/if}
 	{#if viewer && it && m}
 		<SpritePreview
 			title={viewer.kind === 'outfit' ? t('itemPane.outfitTitle', { name: it.name }) : it.name}
