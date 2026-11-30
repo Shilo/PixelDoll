@@ -1,10 +1,12 @@
 import { expect, test, vi } from 'vitest';
 import { planBodyEdit } from '../../src/lib/frames/body-edit.ts';
 import {
+	carryBodyFittingAppend,
 	isBodyGuideInvalidated,
 	planBodyFittingConfirmation,
 	unresolvedFittingScopes
 } from '../../src/lib/frames/body-fit-record.ts';
+import { verifyBodyFittingAppend } from '../../src/lib/frames/body-fitting-append.ts';
 import { applyBodyEdit } from '../../src/lib/frames/body-revision.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { baseHashOf, cellHash, storedCellHashes } from '../../src/lib/rig/rig.ts';
@@ -22,7 +24,7 @@ import {
 	readCharacterZip,
 	saveImportedCharacter
 } from '../../src/lib/store/import.ts';
-import type { Project } from '../../src/lib/store/manifest.ts';
+import type { Project, Sha256 } from '../../src/lib/store/manifest.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
 import { zip } from '../../src/lib/store/zip.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
@@ -33,7 +35,7 @@ const encode = new TextEncoder();
 const decode = new TextDecoder();
 const unreadable = { translation: { key: 'import.error.unreadableFile' } };
 
-async function fixture(storedMirror = false, missingCoverage = false) {
+async function fixture(storedMirror = false, missingCoverage = false, appendMove = false) {
 	const project = await equipmentFixture();
 	const { manifest, images } = project;
 	const { items, rig } = manifest;
@@ -91,19 +93,57 @@ async function fixture(storedMirror = false, missingCoverage = false) {
 	))!;
 	const first = await applyBodyEdit(project, firstPlan, 'body-r1');
 	const middle = { manifest: first.manifest, images: new Map([...images, ...first.images]) };
+	let fitting = first.bodyFitting;
+	let secondClip = 'walk';
+	let appendedImage: Sha256 | undefined;
+	if (appendMove) {
+		const review = (await planBodyFittingConfirmation(middle, fitting, eastReview))!;
+		fitting = review.bodyFitting;
+		const prior = middle.manifest;
+		prior.items.push(
+			{ ...structuredClone(hat), id: 'new-fit', materials: [], baseHash: prior.rig.baseHash },
+			{ ...structuredClone(hat), id: 'other-outfit', materials: [] }
+		);
+		const after = structuredClone(prior);
+		after.rig.animations.push({
+			id: 'slide',
+			cells: 2,
+			frames: [
+				{ cell: 0, ms: 100 },
+				{ cell: 1, ms: 100 }
+			],
+			loop: false
+		});
+		after.rig.anchors = { hip: { slide: { east: [[28, 48]] } } };
+		after.rig.anchors.hip!.slide.east!.length = 2;
+		const [nextBody] = after.items;
+		appendedImage = await cellHash(painted(170));
+		middle.images.set(appendedImage, painted(170));
+		nextBody.layers[0].cells!.slide = { east: [originalHash, appendedImage] };
+		after.rig.baseHash = await baseHashOf(
+			after.rig,
+			storedCellHashes(after.rig, nextBody.layers[0].cells)
+		);
+		nextBody.baseHash = after.items.find(({ id }) => id === 'new-fit')!.baseHash =
+			after.rig.baseHash;
+		const verified = (await verifyBodyFittingAppend(prior, after))!;
+		fitting = carryBodyFittingAppend(prior, after, fitting, verified.operation)!;
+		middle.manifest = after;
+		secondClip = 'slide';
+	}
 	const secondPlan = (await planBodyEdit(
 		middle,
-		{ clip: 'walk', direction: 'east', cell: 0 },
+		{ clip: secondClip, direction: 'east', cell: 0 },
 		original,
 		painted(150)
 	))!;
-	const second = await applyBodyEdit(middle, secondPlan, 'body-r2', first.bodyFitting);
+	const second = await applyBodyEdit(middle, secondPlan, 'body-r2', fitting);
 	const currentImages = new Map([...middle.images, ...second.images]);
-	currentImages.delete(originalHash);
+	if (!appendMove) currentImages.delete(originalHash);
 	const current: Project = { manifest: second.manifest, images: currentImages };
 	const history = new Map([[originalHash, original]]);
 	const extra = { bodyFitting: second.bodyFitting, standingRevisions: { south: saved.revision } };
-	return { current, extra, history, originalHash, standingImage };
+	return { current, extra, history, originalHash, standingImage, appendedImage };
 }
 
 test('v3 restores the original gear and both body edits with virtual mirrors and optional Standing heads', async () => {
@@ -142,6 +182,48 @@ test('v3 restores the original gear and both body edits with virtual mirrors and
 
 const eastReview = { itemId: 'hat', key: 'walk/east/1', revisionId: 'body-r1' } as const;
 const westReview = { ...eastReview, key: 'walk/west/1' } as const;
+
+test('v3 reverses and replays a pure append between raster edits without losing prior evidence', async () => {
+	const { current, extra, history, appendedImage } = await fixture(false, false, true);
+	const { manifest } = current;
+	const fitting = extra.bodyFitting;
+	const [operation] = fitting.appends!;
+	expect(operation).toMatchObject({
+		clip: 'slide',
+		rasterHead: 'body-r1',
+		gearRemaps: ['new-fit']
+	});
+	const [hat, newFit] = fitting.carried;
+	expect(hat.reviews).toEqual([expect.objectContaining(eastReview)]);
+	expect(newFit).toMatchObject({ itemId: 'new-fit', baseHash: operation.after.baseHash });
+	expect(isBodyGuideInvalidated(manifest, fitting, 'walk/west/1', 'pose', 'walk/east/1')).toBe(
+		true
+	);
+	expect(isBodyGuideInvalidated(manifest, fitting, 'slide/east/0', 'skeleton')).toBe(true);
+
+	manifest.name = 'Renamed character';
+	manifest.rig.animations.at(-1)!.name = 'Renamed slide';
+	manifest.items[1].name = 'Renamed hat';
+	manifest.presets[0].name = 'Renamed outfit';
+	manifest.items = manifest.items.filter(({ id }) => id !== 'other-outfit');
+	const entries = await projectEntries(current, extra, history);
+	expect((await readCharacterZip(await zip(entries))).extra.bodyFitting).toEqual(fitting);
+
+	const project = { manifest, images: new Map([...current.images, ...history]) };
+	const { appends: _appends, ...legacy } = fitting;
+	await expect(validateBodyFitting(legacy, project)).resolves.toBeUndefined();
+	for (const altered of [
+		{ ...operation, gearRemaps: [] },
+		{ ...operation, rasterHead: 'body-r2' },
+		{ ...operation, before: { ...operation.before, scopeHash: operation.after.scopeHash } }
+	])
+		await expect(
+			validateBodyFitting({ ...fitting, appends: [altered] }, project)
+		).resolves.toBeUndefined();
+
+	project.images.delete(appendedImage!);
+	await expect(validateBodyFitting(fitting, project)).resolves.toBeUndefined();
+});
 
 test.each([false, true])(
 	'v3 replays independent exact reviews with stored mirror %s',

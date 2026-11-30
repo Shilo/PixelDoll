@@ -3,6 +3,7 @@ import { stableStringify } from '../image/hash.ts';
 import type { DirectionName, RigAnimation, Sha256 } from '../rig/rig.ts';
 import type { CellKey, Item, Manifest, Project } from '../store/manifest.ts';
 import type { BodyEditPlan } from './body-edit.ts';
+import type { BodyFittingAppend } from './body-fitting-append.ts';
 import {
 	fittingEvidence,
 	verifyFittingEvidence,
@@ -38,6 +39,8 @@ export interface BodyFitting {
 	body: string;
 	carried: CarriedFit[];
 	guideDenials: BodyGuideDenial[];
+	/** In publication order, between raster revisions sharing the same history. */
+	appends?: readonly BodyFittingAppend[];
 }
 
 type BodyFrame = BodyEditPlan['impact'][number];
@@ -245,6 +248,62 @@ export async function verifyBodyFittingReviews(
 	return true;
 }
 
+/** Carry accepted fitting through an already verified pure append at its raster head. */
+export function carryBodyFittingAppend(
+	before: Manifest,
+	after: Manifest,
+	previous: BodyFitting,
+	operation: BodyFittingAppend
+): BodyFitting | undefined {
+	if (
+		previous.body !== bodyBinding(before) ||
+		previous.revisionId !== operation.rasterHead ||
+		before.rig.baseHash !== operation.before.baseHash ||
+		after.rig.baseHash !== operation.after.baseHash
+	)
+		return;
+	const carried: CarriedFit[] = [];
+	const remapped = new Set(operation.gearRemaps);
+	for (const entry of previous.carried) {
+		const item = after.items.find(({ id }) => id === entry.itemId);
+		if (!item || gearBinding(after, item) !== entry.artwork) return;
+		if (item.baseHash === entry.baseHash) {
+			carried.push(entry);
+			continue;
+		}
+		if (
+			!remapped.has(item.id) ||
+			entry.baseHash !== operation.before.baseHash ||
+			item.baseHash !== operation.after.baseHash
+		)
+			return;
+		// A remap can follow a raster edit that restored a previous base hash. Keep the
+		// receipt only when its display evidence agrees at the original item hash.
+		const reviews: ExactFittingReceipt[] = [];
+		const coverage = new Set(item.coverage);
+		const original = { ...item, baseHash: entry.baseHash };
+		for (const review of entry.reviews ?? []) {
+			const scope = entry.pending.find(({ key }) => key === review.key);
+			if (
+				!scope ||
+				!matchesScope(review, item, scope) ||
+				fittingEvidence(after, original, scope, coverage)?.binding !== review.binding
+			)
+				return;
+			const evidence = fittingEvidence(after, item, scope, coverage);
+			if (!evidence) return;
+			reviews.push({ ...review, binding: evidence.binding });
+		}
+		carried.push({ ...entry, baseHash: item.baseHash, ...(reviews.length && { reviews }) });
+	}
+	return {
+		...previous,
+		body: bodyBinding(after),
+		carried,
+		appends: [...(previous.appends ?? []), operation]
+	};
+}
+
 /** Carry original fit proof forward, including items with no contribution on this edit's cells. */
 export function carryBodyFitting(
 	before: Manifest,
@@ -322,6 +381,7 @@ export function carryBodyFitting(
 		revisionId,
 		body: bodyBinding(after),
 		carried: carries,
-		guideDenials: [...guideDenials.values()]
+		guideDenials: [...guideDenials.values()],
+		...(previous?.appends && { appends: previous.appends })
 	};
 }

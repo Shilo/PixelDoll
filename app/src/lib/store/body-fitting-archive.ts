@@ -5,19 +5,27 @@ import { fittingArtworkHash as hash, verifiedFittingImage } from '../frames/body
 import {
 	boundCarriedFit,
 	carryBodyFitting,
+	carryBodyFittingAppend,
 	verifyBodyFittingReviews,
 	type BodyFitting
 } from '../frames/body-fit-record.ts';
+import {
+	matchesBodyFittingAppend,
+	reverseBodyFittingAppend,
+	type BodyFittingAppend
+} from '../frames/body-fitting-append.ts';
 import { holds } from '../frames/history.ts';
 import { stableStringify } from '../image/hash.ts';
 import {
 	baseHashOf,
+	ANCHORS,
 	cellKey,
 	DEFAULT_MOVE,
 	matchesStanding,
-	storedCellHashes
+	storedCellHashes,
+	validAnimationId
 } from '../rig/rig.ts';
-import type { ItemFrameEdit, Project, Sha256 } from './manifest.ts';
+import type { ItemFrameEdit, Manifest, Project, Sha256 } from './manifest.ts';
 
 const object = (value: unknown): value is Record<string, unknown> =>
 	!!value && typeof value === 'object' && !Array.isArray(value);
@@ -28,17 +36,49 @@ const MAX_ARTWORK_BINDING = 16 * 1024 * 1024;
 const MAX_PENDING_SCOPES = 100_000;
 const MAX_REPLAY_CELLS = 4_000_000;
 
+function appendShape(value: unknown): value is BodyFittingAppend {
+	const scope = (input: unknown) =>
+		object(input) &&
+		Object.keys(input).length === 2 &&
+		hash(input.baseHash) &&
+		hash(input.scopeHash);
+	return (
+		object(value) &&
+		Object.keys(value).length === 8 &&
+		boundedText(value.clip, 256) &&
+		validAnimationId(value.clip) &&
+		boundedText(value.rasterHead, 100) &&
+		Array.isArray(value.gearRemaps) &&
+		value.gearRemaps.length <= 500 &&
+		value.gearRemaps.every((id: unknown) => boundedText(id, 256)) &&
+		Array.isArray(value.createdAnchorTracks) &&
+		value.createdAnchorTracks.length <= ANCHORS.length &&
+		value.createdAnchorTracks.every((id) => ANCHORS.includes(id)) &&
+		typeof value.createdAnchors === 'boolean' &&
+		typeof value.provenanceStart === 'number' &&
+		Number.isSafeInteger(value.provenanceStart) &&
+		value.provenanceStart >= 0 &&
+		scope(value.before) &&
+		scope(value.after)
+	);
+}
+
 function fittingShape(value: unknown): value is BodyFitting {
 	if (
 		!object(value) ||
-		Object.keys(value).length !== 5 ||
+		Object.keys(value).length !== (Object.hasOwn(value, 'appends') ? 6 : 5) ||
 		value.version !== 1 ||
 		!boundedText(value.revisionId, 100) ||
 		!boundedText(value.body, 8192) ||
 		!Array.isArray(value.carried) ||
 		value.carried.length > 500 ||
 		!Array.isArray(value.guideDenials) ||
-		value.guideDenials.length > MAX_PENDING_SCOPES
+		value.guideDenials.length > MAX_PENDING_SCOPES ||
+		(Object.hasOwn(value, 'appends') &&
+			(!Array.isArray(value.appends) ||
+				!value.appends.length ||
+				value.appends.length > 1000 ||
+				!value.appends.every(appendShape)))
 	)
 		return false;
 
@@ -181,26 +221,54 @@ export async function validateBodyFitting(
 	)
 		return;
 
-	const hashes = storedCellHashes(rig, layer.cells);
+	const cellsPerRevision =
+		rig.animations.reduce((count, clip) => count + clip.cells, 0) * rig.directions.length;
+	if (cellsPerRevision > MAX_REPLAY_CELLS) return;
+	let hashes = storedCellHashes(rig, layer.cells);
 	if ((await baseHashOf(rig, hashes)) !== rig.baseHash) return;
-	const cells = structuredClone(layer.cells);
-	const snapshot = { ...body, layers: body.layers.map((l) => (l === layer ? { ...l, cells } : l)) };
-	const working = { ...manifest, items: items.map((item) => (item === body ? snapshot : item)) };
+	let cells = structuredClone(layer.cells);
+	let snapshot = { ...body, layers: body.layers.map((l) => (l === layer ? { ...l, cells } : l)) };
+	let working = { ...manifest, items: items.map((item) => (item === body ? snapshot : item)) };
+	const useSnapshot = (next: Manifest) => {
+		working = next;
+		snapshot = working.items.find(({ id }) => id === rig.baseItem)!;
+		cells = snapshot.layers.find(({ id }) => id === 'main')!.cells!;
+	};
 	const size = layerFrame(rig, layer);
 	const verified = new Set<Sha256>();
 	const available = async (ref: Sha256 | null) =>
 		ref === null || !!(await verifiedFittingImage(images, ref, size, verified));
 
-	const cellsPerRevision =
-		rig.animations.reduce((count, clip) => count + clip.cells, 0) * rig.directions.length;
 	// A sparse rig can have many logical cells and a long history despite a small ZIP.
 	let replayCells = 0;
-	const steps: { edit: ItemFrameEdit; source: ItemFrameEdit['frames'][number]; before: Sha256 }[] =
-		[];
+	type Step =
+		| { operation: BodyFittingAppend; after: Manifest }
+		| {
+				edit: ItemFrameEdit;
+				source: ItemFrameEdit['frames'][number];
+				index: number;
+				after: Sha256;
+		  };
+	const steps: Step[] = [];
+	const appends = value.appends ?? [];
+	let appendIndex = appends.length - 1;
 	for (let i = history.length - 1; i >= 0; i--) {
 		const edit = history[i];
-		const source = bodySource(manifest, edit);
-		if (!source || !edit.frames.every((frame) => holds(working, snapshot, edit.anim, frame))) break;
+		while (appends[appendIndex]?.rasterHead === edit.id) {
+			if ((replayCells += cellsPerRevision) > MAX_REPLAY_CELLS) return;
+			const operation = appends[appendIndex--];
+			snapshot.frameEdits = history.slice(0, i + 1);
+			const before = await reverseBodyFittingAppend(working, operation);
+			if (!before) return;
+			for (const row of Object.values(cells[operation.clip]))
+				for (const ref of row ?? []) if (!(await available(ref))) return;
+			steps.push({ operation, after: working });
+			useSnapshot(before);
+			hashes = storedCellHashes(working.rig, cells);
+		}
+		const source = bodySource(working, edit);
+		if (!source || !edit.frames.every((frame) => holds(working, snapshot, edit.anim, frame)))
+			return;
 		if ((replayCells += cellsPerRevision) > MAX_REPLAY_CELLS) return;
 		for (const {
 			layers: [change]
@@ -217,25 +285,38 @@ export async function validateBodyFitting(
 			else delete hashes[key];
 		}
 
-		steps.push({ edit, source, before: await baseHashOf(rig, hashes) });
+		steps.push({ edit, source, index: i, after: working.rig.baseHash });
+		const before = await baseHashOf(working.rig, hashes);
+		working.rig = { ...working.rig, baseHash: before };
+		snapshot.baseHash = before;
 	}
-	if (!steps.length) return;
+	if (!steps.length || appendIndex >= 0) return;
 
 	let replayed: BodyFitting | undefined;
-	for (let i = steps.length - 1; i >= 0; i--) {
-		const { edit, source, before } = steps[i];
+	for (const step of steps.reverse()) {
+		if ('operation' in step) {
+			const { operation, after } = step;
+			if (!replayed || !(await matchesBodyFittingAppend(working, after, operation))) return;
+			replayed = carryBodyFittingAppend(working, after, replayed, operation);
+			if (!replayed) return;
+			useSnapshot(after);
+			continue;
+		}
+		const { edit, source, index } = step;
 		const change = source.layers[0];
-		const index = history.length - 1 - i;
 		snapshot.frameEdits = history.slice(0, index);
-		working.rig = { ...rig, baseHash: before };
-		snapshot.baseHash = before;
 		const target = { clip: edit.anim, direction: source.dir, cell: source.cell };
-		const plan = await planBodyEdit(
-			{ manifest: working, images },
-			target,
-			images.get(change.before!)!,
-			images.get(change.after!)!
-		);
+		let plan;
+		try {
+			plan = await planBodyEdit(
+				{ manifest: working, images },
+				target,
+				images.get(change.before!)!,
+				images.get(change.after!)!
+			);
+		} catch {
+			return;
+		}
 		if (!plan || plan.emptyBody || plan.writes.length !== edit.frames.length) return;
 		// Matching baked mirrors can share the invalidated source guide without a history write.
 		for (const { storedBefore } of plan.impact)
@@ -249,13 +330,20 @@ export async function validateBodyFitting(
 
 		const after = {
 			...working,
-			rig: { ...rig, baseHash: i > 0 ? steps[i - 1].before : rig.baseHash },
+			rig: { ...working.rig, baseHash: step.after },
 			items: working.items.map((item) =>
-				item === snapshot ? { ...snapshot, frameEdits: history.slice(0, index + 1) } : item
+				item === snapshot
+					? { ...snapshot, baseHash: step.after, frameEdits: history.slice(0, index + 1) }
+					: item
 			)
 		};
-		replayed = carryBodyFitting(working, after, plan.impact, edit.id, replayed);
+		try {
+			replayed = carryBodyFitting(working, after, plan.impact, edit.id, replayed);
+		} catch {
+			return;
+		}
 		for (const { dir, cell, layers } of edit.frames) cells[edit.anim][dir]![cell] = layers[0].after;
+		useSnapshot(after);
 	}
 
 	// Array order is incidental. Each item/cell must have exactly the last scope replay left there.
