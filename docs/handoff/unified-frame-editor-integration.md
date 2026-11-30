@@ -4,9 +4,17 @@
 
 Implement the actual unified image editor in PixelDoll Studio. One workspace covers **pixel editing, frame and timeline editing, layer editing and movement, and skeleton joint editing**. It opens real user-owned artwork from characters, items, Moves, States and supported future assets, then saves the changes back to the correct PixelDoll record. “Frame Editor” is the name of the existing board card for this work.
 
-Use **GPT-6.2 Sol, medium reasoning effort** for every subagent. Use as many subagents as needed to research, challenge, implement and verify the integration. Start with independent reviews of preview and entry UX, the editor package API, and the PixelDoll asset and save contract. Review both archived attempts adversarially before selecting a design. Give implementation agents distinct file ownership and dedicated worktrees where needed. The coordinator owns the integration and gets fresh reviews of the completed workflow. Read each checkout's repository instructions before editing. Track the work on the existing Frame Editor card.
+Use **GPT-6.2 Sol, medium reasoning effort** for every subagent. Use as many subagents as needed. Give implementation agents distinct file ownership and dedicated worktrees where needed. The coordinator owns the integration. Read each checkout's repository instructions before editing. Track the work on the existing Frame Editor card.
 
 Keep the image editor's original theme and retain its real editor UI throughout. Tailor controls through supported APIs. Open on the asset, frame, layer and tool implied by the user's entry point. Users can switch among the relevant tools, layers, frames, moves and facings inside the same workspace. Aim for the same discoverability and control on desktop and mobile.
+
+## Whole-team design review and testing
+
+Everyone on the team, including the coordinator and implementation agents, must research, challenge, review and test the decisions they work on. Treat every design and implementation choice as open to scrutiny within the owner's stated requirements. That includes proposals in this handoff, the team's own ideas, and anything inherited from either archive.
+
+1. **Research independently.** Examine the real Studio flows, the exact editor package API and how PixelDoll stores and saves each asset. Reproduce the relevant successes and failures of both archived attempts. Develop independent alternatives before converging, including simpler and substantially different approaches.
+2. **Challenge each other directly.** Share the strongest case for each proposal and its strongest counterexample. Ask peers what would fail, what evidence would change their mind, and what they would try instead. The coordinator must respond to substantive objections and seek another review when an objection changes the proposal. Record the alternatives, evidence, tradeoffs and open disagreements in a short decision log.
+3. **Test the decisions and the integrated workflow.** Turn objections into checks that could disprove the chosen approach. Exercise real desktop and touch workflows, the packaged editor in Studio, and save, retry, reload, recovery and export with offline fixtures. Have fresh reviewers attempt the tasks and verify the resulting saved artwork and metadata. Revisit decisions when the evidence contradicts them. Report what passed, failed or remains unverified.
 
 ## Checkouts and dependency
 
