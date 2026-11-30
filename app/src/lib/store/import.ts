@@ -16,8 +16,9 @@ import {
 	type Sha256
 } from '../rig/rig.ts';
 import { normalize, opaqueBox, pivotOf } from '../rig/normalize.ts';
-import { stateClipId, stateClipName } from '../rig/poses.ts';
+import { hasAll, LABELS, stateClipId, stateClipName } from '../rig/poses.ts';
 import { roomFrame, standingRoom } from '../rig/reframe.ts';
+import { effectiveStandingCalibration, type StandingRevision } from '../rig/standing-revision.ts';
 import type { Manifest, Project } from './manifest.ts';
 import { CURRENT_FORMAT, supportedFormat } from './manifest.ts';
 import type { StoredProject } from './project.ts';
@@ -44,7 +45,7 @@ type PoseSelection = readonly string[] | { exclude: readonly string[] };
 export interface ImportedCharacter {
 	format?: 'pixellab';
 	project: Project;
-	extra: Pick<StoredProject, 'character' | 'skeletons' | 'rigQa'>;
+	extra: Pick<StoredProject, 'character' | 'skeletons' | 'rigQa' | 'standingRevisions'>;
 	warnings: string[];
 	/** Localized counterparts aligned with `warnings`; an empty slot keeps the English text. */
 	warningKeys?: (Message | undefined)[];
@@ -187,11 +188,20 @@ export async function projectEntries(
 	extra: ImportedCharacter['extra'] = {},
 	historyArtwork?: Project['images']
 ): Promise<ZipEntry[]> {
+	const { standingRevisions, ...details } = extra;
+	const editorState = Object.keys(standingRevisions ?? {}).length
+		? { standingRevisions: readStandingRevisions(standingRevisions, p) }
+		: undefined;
 	const entries: ZipEntry[] = [
 		{
 			name: 'project.json',
 			data: new TextEncoder().encode(
-				JSON.stringify({ format: 'pixeldoll-project/1', manifest: p.manifest, ...extra })
+				JSON.stringify({
+					format: editorState ? 'pixeldoll-project/2' : 'pixeldoll-project/1',
+					manifest: p.manifest,
+					...details,
+					...(editorState && { editorState })
+				})
 			)
 		}
 	];
@@ -308,6 +318,127 @@ const plainObject = (value: unknown): value is Record<string, unknown> =>
 	!!value && typeof value === 'object' && !Array.isArray(value);
 const keypoint = (value: unknown) =>
 	plainObject(value) && Number.isFinite(value.x) && Number.isFinite(value.y);
+
+type StandingHeads = NonNullable<StoredProject['standingRevisions']>;
+const boundedId = (value: unknown): value is string =>
+	typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(value);
+const normalizedCoordinate = (value: unknown) =>
+	typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
+const jointEdits = (value: unknown): value is StandingRevision['after'] =>
+	Array.isArray(value) &&
+	value.length <= LABELS.length &&
+	value.every(
+		(edit) =>
+			plainObject(edit) &&
+			Object.keys(edit).length === 3 &&
+			typeof edit.label === 'string' &&
+			LABELS.includes(edit.label) &&
+			normalizedCoordinate(edit.x) &&
+			normalizedCoordinate(edit.y)
+	);
+
+const invalidEditorState = () =>
+	new LocalizedError('Could not read project.json.', 'import.error.unreadableFile', {
+		path: 'project.json'
+	});
+
+/** Only the current drawn standing reference can back a head. The head cannot add artwork to the archive. */
+function readStandingRevisions(
+	value: unknown,
+	{ manifest: { rig }, images }: Project
+): StandingHeads {
+	if (
+		!plainObject(value) ||
+		!plainObject(rig.cell) ||
+		Object.keys(rig.cell).length !== 2 ||
+		!Number.isInteger(rig.cell.w) ||
+		rig.cell.w !== rig.cell.h ||
+		rig.cell.w < 32 ||
+		rig.cell.w > 256 ||
+		rig.directions.some((facing) => !plainObject(facing))
+	)
+		throw invalidEditorState();
+	const directions = Object.keys(value) as DirectionName[];
+	if (!directions.length || directions.length > DIRECTIONS.length) throw invalidEditorState();
+	const heads: StandingHeads = {};
+	let projectId: string | undefined;
+	for (const direction of directions) {
+		const head = value[direction];
+		const rest = rig.rest?.[direction];
+		if (!DIRECTIONS.includes(direction) || !plainObject(head)) throw invalidEditorState();
+		const facings = rig.directions.filter(({ id }) => id === direction);
+		const { version, id, parentId, target, image, measurement, before, after } = head;
+		if (
+			Object.keys(head).length !== 8 ||
+			facings.length !== 1 ||
+			facings[0].mirrorOf !== undefined ||
+			version !== 1 ||
+			!boundedId(id) ||
+			(parentId !== null && (!boundedId(parentId) || parentId === id)) ||
+			!plainObject(target) ||
+			Object.keys(target).length !== 2 ||
+			!boundedId(target.projectId) ||
+			target.direction !== direction ||
+			(projectId !== undefined && projectId !== target.projectId) ||
+			typeof image !== 'string' ||
+			!hashPattern.test(image) ||
+			!plainObject(rest) ||
+			rest.image !== image ||
+			rest.registrationOnly !== undefined ||
+			typeof measurement !== 'string' ||
+			!measurement.length ||
+			measurement.length > 8192 ||
+			!jointEdits(before) ||
+			!jointEdits(after) ||
+			(parentId === null && before.length !== 0)
+		)
+			throw invalidEditorState();
+		const artwork = images.get(image);
+		if (
+			!artwork ||
+			!matchesArtworkSize(artwork, rig.cell) ||
+			!hasAll(rest.keypoints) ||
+			rest.keypoints.some(
+				(point) =>
+					Object.keys(point).some(
+						(key) => !['label', 'x', 'y', 'depth', 'z_index'].includes(key)
+					) ||
+					(point.depth !== undefined &&
+						(!Number.isFinite(point.depth) || point.depth < 0 || point.depth > 255)) ||
+					(point.z_index !== undefined && !Number.isFinite(point.z_index))
+			)
+		)
+			throw invalidEditorState();
+		projectId = target.projectId;
+		const revision: StandingRevision = {
+			version,
+			id,
+			parentId,
+			target: { projectId, direction },
+			image: image as Sha256,
+			measurement,
+			before,
+			after
+		};
+		const binding = { rig, target: revision.target, image: revision.image };
+		const previous = effectiveStandingCalibration({
+			...binding,
+			current: { ...revision, after: before }
+		});
+		const current = effectiveStandingCalibration({ ...binding, current: revision });
+		if (
+			!previous ||
+			!current ||
+			current.points.every(
+				({ x, y }, index) => x === previous.points[index].x && y === previous.points[index].y
+			)
+		)
+			throw invalidEditorState();
+		heads[direction] = revision;
+	}
+	return heads;
+}
+
 /** The saved details an editable project carries, keeping only the ones shaped as the Studio reads them: a hand-edited file
  *  imports without them instead of failing later (Frame size reads every skeleton point). */
 function savedDetails(data: Record<string, unknown>): {
@@ -342,7 +473,10 @@ function savedDetails(data: Record<string, unknown>): {
 
 async function editable(files: Map<string, Uint8Array>): Promise<ImportedCharacter> {
 	const data = json(files, 'project.json') as unknown;
-	if (!plainObject(data) || data.format !== 'pixeldoll-project/1')
+	if (
+		!plainObject(data) ||
+		(data.format !== 'pixeldoll-project/1' && data.format !== 'pixeldoll-project/2')
+	)
 		throw new LocalizedError(
 			'This PixelDoll project version is not supported.',
 			'import.error.unsupportedProject'
@@ -360,7 +494,7 @@ async function editable(files: Map<string, Uint8Array>): Promise<ImportedCharact
 	for (const hash of pinnedArtwork(m.rig)) refs.add(hash);
 	const cells = new Map<string, Uint8Array>();
 	for (const h of refs) {
-		if (!hashPattern.test(h))
+		if (typeof h !== 'string' || !hashPattern.test(h))
 			throw new LocalizedError(
 				'The project contains an invalid image hash.',
 				'import.error.invalidHash'
@@ -388,6 +522,16 @@ async function editable(files: Map<string, Uint8Array>): Promise<ImportedCharact
 			);
 		images.set(h, im);
 	}
+	const { extra, dropped } = savedDetails(data);
+	if (data.format === 'pixeldoll-project/2') {
+		const { editorState } = data;
+		if (!plainObject(editorState) || Object.keys(editorState).length !== 1)
+			throw invalidEditorState();
+		extra.standingRevisions = readStandingRevisions(editorState.standingRevisions, {
+			manifest: m,
+			images
+		});
+	}
 	for (const [hash, bytes] of history) {
 		try {
 			const im = await image(bytes);
@@ -396,7 +540,6 @@ async function editable(files: Map<string, Uint8Array>): Promise<ImportedCharact
 			console.warn('Could not read frame edit artwork from the character ZIP', error);
 		}
 	}
-	const { extra, dropped } = savedDetails(data);
 	const warnings: string[] = [];
 	const warningKeys: Message[] = [];
 	if (dropped) {
@@ -1160,6 +1303,14 @@ export async function saveImportedCharacter(
 	manifest.name = name.trim();
 	const id = `rig-${crypto.randomUUID()}`; // Always a new copy; never overwrite another character with the same body.
 	manifest.exportId ??= defaultCharacterExportId(id, manifest.name);
+	const extra = { ...imported.extra };
+	if (extra.standingRevisions)
+		extra.standingRevisions = Object.fromEntries(
+			Object.entries(extra.standingRevisions).map(([direction, head]) => [
+				direction,
+				{ ...head, target: { ...head.target, projectId: id } }
+			])
+		);
 	const blobs = new Map<string, Blob>();
 	for (const [h, im] of imported.project.images)
 		blobs.set(
@@ -1170,7 +1321,7 @@ export async function saveImportedCharacter(
 		id,
 		savedAt: new Date().toISOString(),
 		manifest,
-		...imported.extra,
+		...extra,
 		origin: 'studio'
 	};
 	await db.putCharacter(id, rec, blobs);

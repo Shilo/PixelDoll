@@ -21,6 +21,7 @@ export const editableData = (rec: StoredProject | undefined) =>
 				character: rec.character,
 				skeletons: rec.skeletons,
 				rigQa: rec.rigQa,
+				standingRevisions: rec.standingRevisions,
 				build: `${__APP_VERSION__} (${__APP_COMMIT__})`
 			}
 		: undefined;
