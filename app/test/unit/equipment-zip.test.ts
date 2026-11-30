@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { pixelLabCharacterPage, previewUrls } from '../../src/lib/pixellab/library.ts';
+import { listShared } from '../../src/lib/equipment/shared.ts';
 import { readCharacterZip } from '../../src/lib/store/import.ts';
 import { zip } from '../../src/lib/store/zip.ts';
 import { isEquipmentZip, sameStandingArt } from '../../src/studio/equipmentZip.ts';
@@ -72,4 +73,60 @@ test('a library preview falls back to the views a 2-direction character has', ()
 		'https://backblaze.pixellab.ai/file/c/abc/rotations/north.png?t=1'
 	]);
 	expect(previewUrls('https://example.com/other.png')).toEqual(['https://example.com/other.png']);
+	expect(previewUrls('rotations/south.png')).toEqual(['rotations/south.png']);
+});
+
+test('equipment added after import fits the body-only character exactly, for free', async () => {
+	// New item → Import items on a high top-down character imported without its equipment. The equipment ZIP names no
+	// camera, so it must not claim one that would stop the same body matching.
+	const im = body(100);
+	const saved = (
+		await readCharacterZip(
+			await zip([
+				{
+					name: 'metadata.json',
+					data: enc.encode(JSON.stringify({ character: { name: 'Hero', view: 'high top-down' } }))
+				},
+				await png('rotations/south.png', im)
+			])
+		)
+	).project;
+	const equipment = (
+		await readCharacterZip(
+			await zip([
+				{
+					name: 'layers/paperdoll.json',
+					data: enc.encode(
+						JSON.stringify({
+							size: { width: 48, height: 48 },
+							directions: ['south'],
+							slots: [{ name: 'head', variants: [{ description: 'Cap', folder: 'head/1_Cap' }] }],
+							poses: [{ name: 'Base', description: null, folder: 'base' }],
+							animations: []
+						})
+					)
+				},
+				await png('layers/poses/base/south.png', im),
+				await png('layers/layers/head/1_Cap/base/south.png', body(30))
+			])
+		)
+	).project;
+	expect(saved.manifest.rig.view).toBe('high top-down');
+	expect(equipment.manifest.rig.view).toBeUndefined();
+	const { items, skipped } = await listShared(
+		'saved',
+		saved.manifest,
+		saved.images,
+		[
+			{
+				id: 'zip:equipment',
+				manifest: equipment.manifest,
+				variants: equipment.manifest.presets[0]?.variants ?? {},
+				images: equipment.images
+			}
+		],
+		{ saved: false }
+	);
+	expect(skipped).toBe(0);
+	expect(items.map((entry) => [entry.item.prompt, entry.fit])).toEqual([['Cap', 'copy']]);
 });

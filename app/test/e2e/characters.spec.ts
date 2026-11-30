@@ -2045,7 +2045,7 @@ test('a character picked from PixelLab gains its equipment items from the Equipm
 	const character = await zip([
 		{
 			name: 'metadata.json',
-			data: new TextEncoder().encode(JSON.stringify({ name: 'Paper hero' }))
+			data: new TextEncoder().encode(JSON.stringify({ name: 'Paper hero', view: 'high top-down' }))
 		},
 		{ name: 'rotations/south.png', data: await encodePngBytes(body) }
 	]);
@@ -2123,6 +2123,30 @@ test('a character picked from PixelLab gains its equipment items from the Equipm
 	await expect(dialog).not.toContainText('Set up the pose rig to fit gear');
 	await dialog.getByRole('button', { name: 'Import character', exact: true }).click();
 	await expect(page.locator('.project-btn')).toContainText('Paper hero');
+	// The equipment ZIP names no camera: the saved character keeps the picked character's.
+	await expect
+		.poll(() =>
+			page.evaluate(
+				() =>
+					new Promise<unknown[]>((resolve, reject) => {
+						const request = indexedDB.open('pixeldoll');
+						request.onerror = () => reject(request.error);
+						request.onsuccess = () => {
+							const q = request.result.transaction('projects').objectStore('projects').getAll();
+							q.onsuccess = () => {
+								request.result.close();
+								resolve(
+									q.result
+										.filter((value) => value?.manifest?.name === 'Paper hero')
+										.map((value) => value.manifest.rig.view)
+								);
+							};
+							q.onerror = () => reject(q.error);
+						};
+					})
+			)
+		)
+		.toEqual(['high top-down']);
 	await expect(dialog).toHaveCount(0);
 	await expect(page.getByRole('dialog', { name: 'Set up character', exact: true })).toHaveCount(0);
 });

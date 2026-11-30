@@ -62,7 +62,7 @@ export function characterId(value: string): string {
  *  character does not have, so its other standing views are tried after it. */
 export function previewUrls(url: string): string[] {
 	const view = /\/rotations\/(south|east|west|north)\.png$/,
-		named = new URL(url).pathname.match(view)?.[1];
+		named = URL.canParse(url) && new URL(url).pathname.match(view)?.[1];
 	if (!named) return [url];
 	return [named, ...['south', 'east', 'west', 'north'].filter((dir) => dir !== named)].map(
 		(dir) => {

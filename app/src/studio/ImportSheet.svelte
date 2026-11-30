@@ -2,7 +2,6 @@
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
 	import { onDestroy } from 'svelte';
-	import SettingsItemToggle from './SettingsItemToggle.svelte';
 	import Sheet from './Sheet.svelte';
 	import { fileDrop, preventFileNavigation } from './fileDrop.ts';
 	import DirectionCompass from './DirectionCompass.svelte';
@@ -184,6 +183,11 @@
 		const result = await readCharacterZip(data, undefined, 'all');
 		if (!alive) return;
 		const same = !!pickedProject && sameStandingArt(pickedProject, result.project);
+		// The equipment ZIP names no camera or template; the picked character's own are the truth for the same body.
+		if (same && pickedProject) {
+			const { view, template } = pickedProject.manifest.rig;
+			result.project.manifest.rig = { ...result.project.manifest.rig, view, template };
+		}
 		bytes = data;
 		prepared = result;
 		previewValid = true;
@@ -308,6 +312,7 @@
 		moveStates = [];
 		excludedPoses = [];
 		drop.reset();
+		equipmentDrop.reset();
 	}
 	function close() {
 		if (!saving) {

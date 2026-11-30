@@ -1132,7 +1132,15 @@ async function pixelLab(
 			);
 			warningKeys.push(message('import.warning.obliqueView'));
 		}
-		const view = !camera ? 'low top-down' : camera === 'oblique' ? 'high top-down' : camera,
+		// PixelLab's Equipment spritesheets ZIP does not name its camera: leave it unknown rather than guess, so the body still
+		// matches the same character imported with its camera, and whatever reads it chooses its own default.
+		const view = !camera
+				? paperDoll
+					? undefined
+					: 'low top-down'
+				: camera === 'oblique'
+					? 'high top-down'
+					: camera,
 			template = meta.template_id ?? meta.character?.template_id ?? 'mannequin';
 		const rig: Manifest['rig'] = {
 			cell: { w: frame, h: frame },
@@ -1141,7 +1149,7 @@ async function pixelLab(
 			animations,
 			baseItem: 'base',
 			baseHash: 'sha256:' as Sha256,
-			view,
+			...(view && { view }),
 			template
 		};
 		const hashes: Record<string, Sha256> = {};

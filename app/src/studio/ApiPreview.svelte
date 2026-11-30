@@ -23,18 +23,20 @@
 		let objectUrl: string | undefined;
 		let started = false;
 		async function load() {
-			call = beginActivityCall(
-				'GET',
-				src,
-				undefined,
-				// Persisted activity records keep their English label; it is copied verbatim.
-				{ label: 'Character preview', background: true, activityScope },
-				'download'
-			);
 			try {
 				let response: Response | undefined;
-				// A missing view answers 404: try the character's other standing views before giving up.
+				// A missing view answers 404: try the character's other standing views before giving up. Each try is its own
+				// Activity entry, so the log names the image that actually loaded.
 				for (const url of previewUrls(src)) {
+					if (call) finishActivityCall(call, status, false);
+					call = beginActivityCall(
+						'GET',
+						url,
+						undefined,
+						// Persisted activity records keep their English label; it is copied verbatim.
+						{ label: 'Character preview', background: true, activityScope },
+						'download'
+					);
 					// Keep signed URLs intact while refreshing mutable artwork without cookies or the browser HTTP cache.
 					response = await fetch(url, {
 						credentials: 'omit',
