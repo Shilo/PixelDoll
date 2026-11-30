@@ -706,7 +706,8 @@
 		"titleDrawBehindThePreviousLayer": "Hinter der vorherigen Ebene zeichnen",
 		"backward": "Nach hinten",
 		"makeFor": "Für {move} erstellen",
-		"hideWhenWorn": "Markierte Gegenstände werden ausgeblendet, solange {name} angelegt ist."
+		"hideWhenWorn": "Markierte Gegenstände werden ausgeblendet, solange {name} angelegt ist.",
+		"showWholeUnder": "{slot} darunter ganz zeigen"
 	},
 	"newCharacterButton": {
 		"newCharacter": "Neue Figur",
@@ -1250,7 +1251,9 @@
 		"notRecorded": "Gespeichert, aber diese Änderung kann nicht rückgängig gemacht werden: Einige ihrer Frames sind nicht mehr gespeichert.",
 		"busy": "Warte, bis das letzte Rückgängig oder Wiederholen fertig ist. Wenn es nie fertig wird, lade die Seite neu.",
 		"notInHistory": "Dieser Schritt ist nicht mehr im Verlauf.",
-		"saveFailed": "Deine letzten Änderungen konnten nicht gespeichert werden. Behebe den Speicherfehler und versuche es dann erneut."
+		"saveFailed": "Deine letzten Änderungen konnten nicht gespeichert werden. Behebe den Speicherfehler und versuche es dann erneut.",
+		"showWholeUnder": "{name} darunter ganz zeigen",
+		"trimUnder": "{name} darunter kürzen"
 	},
 	"export": {
 		"sheet": {
@@ -1570,7 +1573,14 @@
 			"semiAlpha": "Teiltransparente Kanten wurden in harte Pixelgrafik-Transparenz umgewandelt.",
 			"upscaledBase": "Die Standbilder sehen wie eine {scale}x-Vergrößerung aus. Sie bleiben unverändert: Gegenstände daraus brauchen mehr Pixel, mischen Pixelgrößen und lassen sich weniger sauber umfärben. Importiere nach Möglichkeit die Originalgrafik in 1x.",
 			"detailsDropped": "Einige gespeicherte Angaben zur Figur waren beschädigt und wurden ausgelassen. Richte bei Bedarf ihr Posen-Rig erneut ein.",
-			"compressedBase": "Die Standbilder sehen komprimiert oder neu skaliert aus: Viele Farben kommen nur einmal vor. Sie bleiben unverändert: Gegenstände daraus lassen sich schlechter freistellen, umfärben und ausrichten. Importiere nach Möglichkeit das Original."
+			"compressedBase": "Die Standbilder sehen komprimiert oder neu skaliert aus: Viele Farben kommen nur einmal vor. Sie bleiben unverändert: Gegenstände daraus lassen sich schlechter freistellen, umfärben und ausrichten. Importiere nach Möglichkeit das Original.",
+			"stateMovesLeftOut": "Animationen aus „{state}“ wurden weggelassen: Dieser Zustand verwendet eine andere Figurengröße oder Perspektive. Importiere ihn als eigene Figur.",
+			"paperDollPoses": "Nur die Grundpose wurde importiert. Weitere Posen der Anziehfigur wurden weggelassen.",
+			"paperDollVariant": "„{item}“ wurde weggelassen: Dieser Export enthält keine Grafik dafür.",
+			"paperDollLayers": "Einige Frames von „{item}“ wurden weggelassen: Sie passen nicht zu den Frames der Figur.",
+			"tooManyMoves": "Nur die ersten {kept} Animationen wurden importiert; {left} weitere wurden weggelassen. Eine Figur kann neben dem Stand bis zu 99 Animationen haben.",
+			"obliqueView": "PixelLab hat diese Figur in schräger Ansicht gezeichnet. Ihre Grafik bleibt unverändert; neue Gegenstände und Animationen nutzen die hohe Draufsicht, prüfe also, wie sie passen.",
+			"skippedOversized": "„{move}“ in Blickrichtung {direction} wurde weggelassen: Die Grafik reicht über den Frame der Figur hinaus."
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1622,9 +1632,19 @@
 			"frameImage": "{path} ist keine PNG-Datei oder überschreitet das Größenlimit für den Import.",
 			"cutPixels": "Bei {path} gingen in einer Zelle mit {frame} px Seitenlänge {cut} sichtbare Pixel verloren. Importiere eine kleinere Figur. Grafiken werden nie skaliert.",
 			"emptyFrame": "{path} ist ein leerer Frame.",
-			"nameLength": "Gib einen Figurennamen mit 1–60 Zeichen ein."
+			"nameLength": "Gib einen Figurennamen mit 1–60 Zeichen ein.",
+			"paperDollShape": "Dieser Anziehfigur-Export hat eine ungültige paperdoll.json. Lade ihn erneut von PixelLab herunter.",
+			"paperDollFile": "In diesem Anziehfigur-Export fehlt {path}. Lade ihn erneut von PixelLab herunter.",
+			"pixelLabPending": "PixelLab erstellt diese Figur noch. Versuche den Import erneut, wenn sie fertig ist.",
+			"pixelLabNotFound": "PixelLab konnte diese Figur nicht finden.",
+			"pixelLabFailed": "PixelLab konnte diese Figur nicht fertig erstellen, daher gibt es nichts zu importieren.",
+			"pixelLabExport": "Der PixelLab-Export ist fehlgeschlagen ({status}). Versuche es später erneut.",
+			"pixelLabTooLarge": "Diese Figuren-ZIP überschreitet das Importlimit von 64 MB.",
+			"pixelLabEmpty": "PixelLab hat einen leeren Export geliefert."
 		},
-		"titleFile": "Aus Datei importieren"
+		"titleFile": "Aus Datei importieren",
+		"movesLeftOut": "Animationen und Zustände ohne Grafik in diesen Blickrichtungen werden weggelassen: {moves}.",
+		"movesMismatch": "Diese Animationen verwenden eine andere Figurengröße oder Perspektive. Importiere den Zustand als eigene Figur."
 	},
 	"incompatible": {
 		"error": {

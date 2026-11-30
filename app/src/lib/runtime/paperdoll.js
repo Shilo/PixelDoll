@@ -228,7 +228,10 @@ export function settleHands(m, items, keep) {
  */
 export const tuckers = (m, on, slot) =>
 	on.filter(
-		(c) => c.slot !== slot && (m.slots.find((s) => s.id === c.slot)?.clips ?? []).includes(slot)
+		(c) =>
+			c.slot !== slot &&
+			(m.slots.find((s) => s.id === c.slot)?.clips ?? []).includes(slot) &&
+			!c.untucks?.includes(slot)
 	);
 /**
  * @param {string} item

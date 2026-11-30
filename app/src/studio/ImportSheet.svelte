@@ -18,11 +18,16 @@
 		availableDirectionViews,
 		configureImportedDirections,
 		directionArtwork,
-		directionProblemError,
+		importDirectionChoice,
 		editDirectionChoice
 	} from '../lib/rig/directions.ts';
 	import { displayDirection } from './displayDirection.ts';
-	import { displayDirectionList, displayDirectionProblem } from './displayDirectionProblem.ts';
+	import {
+		displayDirectionList,
+		displayDirectionProblem,
+		formatList
+	} from './displayDirectionProblem.ts';
+	import { displayMove } from './displayMove.ts';
 	import { flipH } from '../lib/rig/mirror.ts';
 	import type { DirectionName, RigDirection } from '../lib/rig/rig.ts';
 	import {
@@ -92,12 +97,22 @@
 			? PRESETS.filter(
 					(preset) =>
 						facingOf(preset).every(({ id, mirrorOf }) => originalIds.includes(mirrorOf ?? id)) &&
-						!directionProblemError(prepared!.project, facingOf(preset))
+						!importDirectionChoice(prepared!.project, facingOf(preset)).problem
 				)
 			: []
 	);
-	const directionError = $derived(
-		prepared && directionChoices ? directionProblemError(prepared.project, directions) : undefined
+	const directionChoice = $derived(
+		prepared && directionChoices ? importDirectionChoice(prepared.project, directions) : undefined
+	);
+	const directionError = $derived(directionChoice?.problem);
+	const leftOutMoves = $derived(
+		directionChoice?.leftOut.length && prepared
+			? formatList(
+					directionChoice.leftOut.map((id) =>
+						displayMove(id, prepared!.project.manifest.rig.animations)
+					)
+				)
+			: ''
 	);
 	const previewFacing = $derived(directions.find(({ id }) => id === facing) ?? directions[0]);
 	const needsSetup = $derived(
@@ -251,7 +266,9 @@
 		moveStates = [
 			...new Set(
 				selection === 'all'
-					? available.filter((s) => s.animations !== 0).map((s) => s.id)
+					? available
+							.filter((s) => s.animations !== 0 && s.movesCompatible !== false)
+							.map((s) => s.id)
 					: (selection ?? (stateId ? [stateId] : []))
 			)
 		];
@@ -545,7 +562,8 @@
 					><input
 						type="checkbox"
 						checked={moveStates.includes(state.id)}
-						disabled={busy}
+						disabled={busy || (state.movesCompatible === false && !moveStates.includes(state.id))}
+						aria-describedby={state.movesCompatible === false ? 'import-moves-mismatch' : undefined}
 						onchange={(e) => changeMoves(state.id, e.currentTarget.checked)}
 					/><span
 						>{state.animations === null
@@ -557,6 +575,9 @@
 					></label
 				>
 			{/each}
+			{#if states.some((state) => state.movesCompatible === false)}
+				<p class="faint small" id="import-moves-mismatch">{t('import.movesMismatch')}</p>
+			{/if}
 		</section>
 	{/if}
 	{#if !prepared}
@@ -752,7 +773,7 @@
 						}),
 						moves: t('export.count.moves', {
 							count: prepared.project.manifest.rig.animations.filter(
-								(clip) => clipKind(clip) === 'move'
+								(clip) => clipKind(clip) === 'move' && !directionChoice?.leftOut.includes(clip.id)
 							).length
 						}),
 						items: t('import.count.separateItems', {
@@ -843,6 +864,14 @@
 					</label>{/if}
 			</details>
 		{/if}
+		{#if leftOutMoves && !directionError}<p
+				class="bu-notice"
+				data-size="compact"
+				data-tone="warning"
+				role="status"
+			>
+				<TriangleAlert size={16} /><span>{t('import.movesLeftOut', { moves: leftOutMoves })}</span>
+			</p>{/if}
 		{#if directionError}<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
 				<TriangleAlert size={16} /><span>{displayDirectionProblem(directionError.translation)}</span
 				>

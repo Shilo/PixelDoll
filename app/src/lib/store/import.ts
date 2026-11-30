@@ -23,6 +23,15 @@ import { CURRENT_FORMAT, supportedFormat } from './manifest.ts';
 import type { StoredProject } from './project.ts';
 import { checkExportIdentity, defaultCharacterExportId } from './identity.ts';
 import { unzip, type ZipEntry } from './zip.ts';
+import {
+	paperDollItems,
+	paperDollRoot,
+	readPaperDoll,
+	sheetColumns,
+	untuckFromSheet,
+	wornVariants,
+	type PaperDollArchive
+} from './paperdoll-import.ts';
 import { pruneHistory } from './workspace.ts';
 import * as db from './db.ts';
 import type { WhisperKey, WhisperVars } from 'svelte-whisper';
@@ -33,6 +42,8 @@ export interface CharacterImportState {
 	name: string;
 	animations: number | null;
 	poseCompatible?: boolean;
+	/** False when the state's moves use another size or camera view than the standing state, so they cannot be added. */
+	movesCompatible?: boolean;
 }
 type PoseSelection = readonly string[] | { exclude: readonly string[] };
 export interface ImportedCharacter {
@@ -229,10 +240,18 @@ export async function readCharacterZip(
 		}
 	}
 	let result: ImportedCharacter;
+	const layered =
+		!files.has('project.json') && !files.has('metadata.json') ? paperDollRoot(files) : undefined;
 	if (files.has('project.json')) result = await editable(files);
 	else if (files.has('metadata.json')) {
 		checkArchivePixels(files.values());
 		result = await pixelLab(files, stateId, animationStateIds, poseStateIds);
+	} else if (layered !== undefined) {
+		checkArchivePixels(files.values());
+		const archive = readPaperDoll(files, layered);
+		result = await pixelLab(archive.files, undefined, undefined, [], archive);
+		result.warnings.push(...archive.warnings);
+		result.warningKeys?.push(...archive.warningKeys);
 	} else
 		throw new LocalizedError(
 			'This ZIP needs PixelLab metadata.json or a PixelDoll project.json. Arbitrary PNG folders and spritesheet ZIPs need a direction and frame layout; they are not supported yet.',
@@ -375,7 +394,8 @@ interface PixelLabCharacter {
 	id?: string;
 	name?: string;
 	prompt?: string;
-	view?: Manifest['rig']['view'];
+	/** PixelLab's camera; `oblique` has no PixelDoll camera and imports as high top-down, as PixelLab's own ZIP labels it. */
+	view?: Manifest['rig']['view'] | 'oblique';
 	template_id?: string;
 	size?: { width: number; height: number };
 }
@@ -393,7 +413,10 @@ interface PixelLabMove {
 const object = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
 function pixelLabGeometry(character: PixelLabCharacter) {
-	if (character.view != null && !['low top-down', 'high top-down', 'side'].includes(character.view))
+	if (
+		character.view != null &&
+		!['low top-down', 'high top-down', 'side', 'oblique'].includes(character.view)
+	)
 		throw new LocalizedError(
 			'The character has an unsupported camera view.',
 			'import.error.cameraView'
@@ -427,7 +450,8 @@ async function pixelLab(
 	files: Map<string, Uint8Array>,
 	stateId?: string,
 	animationStateIds?: readonly string[] | 'all',
-	poseStateIds: PoseSelection = []
+	poseStateIds: PoseSelection = [],
+	paperDoll?: PaperDollArchive
 ): Promise<ImportedCharacter> {
 	const metadata = json(files, 'metadata.json');
 	if (!object(metadata))
@@ -448,21 +472,27 @@ async function pixelLab(
 		warningKeys: Message[] = [];
 	// A bad animation or direction is left out with a warning instead of failing the whole character. Standing art, archive
 	// bounds, decoding and clipping stay hard. Each warning is listed once.
-	const leaveOut = (move: string, direction?: string, standing = false) => {
+	const leaveOut = (move: string, direction?: string, standing = false, oversized = false) => {
 		const text = !direction
 			? `“${move}” was left out: its animation frames could not be read. Export it again with individual numbered frames.`
 			: standing
 				? `“${move}” facing ${direction} was left out: the character has no standing view facing that way.`
-				: `“${move}” facing ${direction} was left out: its frames are empty, missing or out of order.`;
+				: oversized
+					? `“${move}” facing ${direction} was left out: its art reaches outside the character's frame.`
+					: `“${move}” facing ${direction} was left out: its frames are empty, missing or out of order.`;
 		if (warnings.includes(text)) return;
 		warnings.push(text);
 		warningKeys.push(
 			!direction
 				? message('import.warning.skippedMove', { move })
-				: message(standing ? 'import.warning.skippedStanding' : 'import.warning.skippedDirection', {
-						move,
-						direction
-					})
+				: message(
+						standing
+							? 'import.warning.skippedStanding'
+							: oversized
+								? 'import.warning.skippedOversized'
+								: 'import.warning.skippedDirection',
+						{ move, direction }
+					)
 		);
 	};
 	const frameSize = (path: string) => {
@@ -651,12 +681,31 @@ async function pixelLab(
 				rotations.push({ dir: dir as DirectionName, path });
 			}
 			const standingSizes = new Map(rotations.map(({ path }) => [path, frameSize(path)]));
+			const own = selected.character;
+			const otherFrame = ({ view, size }: PixelLabCharacter) =>
+				(!!view && !!own.view && view !== own.view) ||
+				(!!size &&
+					!!own.size &&
+					(size.width !== own.size.width || size.height !== own.size.height));
+			for (const [index, state] of meta.states.entries())
+				if (state !== selected && states[index].animations)
+					states[index].movesCompatible = !otherFrame(state.character);
+			// Importing every state's moves takes the ones that fit; naming an incompatible state still fails below.
 			const requested =
 				animationStateIds === undefined
 					? [selected.character.id]
 					: animationStateIds === 'all'
-						? states.filter((s) => s.animations !== 0).map((s) => s.id)
+						? states
+								.filter((s) => s.animations !== 0 && s.movesCompatible !== false)
+								.map((s) => s.id)
 						: animationStateIds;
+			if (animationStateIds === 'all')
+				for (const state of states.filter((s) => s.movesCompatible === false)) {
+					warnings.push(
+						`Moves from “${state.name}” were left out: that state uses a different character size or camera view. Import it as its own character.`
+					);
+					warningKeys.push(message('import.warning.stateMovesLeftOut', { state: state.name }));
+				}
 			const poseViews = (sibling: PixelLabState | undefined) => {
 				const siblingRotations = sibling?.frames?.rotations;
 				const incompatible = () =>
@@ -721,8 +770,7 @@ async function pixelLab(
 			);
 			for (const state of included) {
 				const sibling = state !== selected,
-					character = state.character,
-					own = selected.character;
+					character = state.character;
 				const entry = parsed.find((entry) => entry.state === state)!;
 				if (entry.error)
 					throw new LocalizedError(
@@ -743,14 +791,7 @@ async function pixelLab(
 						);
 					}
 				}
-				if (
-					sibling &&
-					((character.view && own.view && character.view !== own.view) ||
-						(character.size &&
-							own.size &&
-							(character.size.width !== own.size.width ||
-								character.size.height !== own.size.height)))
-				)
+				if (sibling && otherFrame(character))
 					throw new LocalizedError(
 						`Moves from “${character.name}” use a different character size or camera view. Uncheck that state to continue.`,
 						'import.error.stateMismatch',
@@ -769,11 +810,6 @@ async function pixelLab(
 						);
 					}
 					if (dirs.size) source.push({ name, state: character.name, sibling, dirs });
-					if (source.length > 99)
-						throw new LocalizedError(
-							'This character contains too many moves. Select fewer states or export fewer animations (up to 99 plus Standing).',
-							'import.error.tooManyMoves'
-						);
 				}
 			}
 			if (
@@ -885,11 +921,22 @@ async function pixelLab(
 				};
 			});
 		});
-		if (groups.length + poses.length > 99)
+		if (poses.length > 99)
 			throw new LocalizedError(
 				'This character contains too many moves. Select fewer states or export fewer animations (up to 99 plus Standing).',
 				'import.error.tooManyMoves'
 			);
+		// A character holds up to 99 moves besides Standing. One PixelLab state can carry more, and nothing could be unchecked to
+		// fit it, so the first moves in PixelLab's order are kept and the rest are named as left out.
+		const moveRoom = 99 - poses.length;
+		if (groups.length > moveRoom) {
+			const left = groups.length - moveRoom;
+			groups.splice(moveRoom);
+			warnings.push(
+				`Only the first ${moveRoom} moves were imported; ${left} more were left out. A character holds up to 99 moves besides Standing.`
+			);
+			warningKeys.push(message('import.warning.tooManyMoves', { kept: moveRoom, left }));
+		}
 		const paths = [
 			...rotations.map((r) => r.path),
 			...poses.flatMap((pose) => pose.rotations.map(({ path }) => path)),
@@ -906,7 +953,15 @@ async function pixelLab(
 			256,
 			dimensions.reduce((max, size) => Math.max(max, size), 0)
 		);
-		const fits = (size: number) => paths.length * size * size <= 64 * 1024 * 1024;
+		// Every paper-doll layer frame becomes a full cell too.
+		const kept = new Set(paths);
+		const cellCount =
+			paths.length +
+			(paperDoll?.variants ?? []).reduce(
+				(count, { layers }) => count + [...layers.keys()].filter((base) => kept.has(base)).length,
+				0
+			);
+		const fits = (size: number) => cellCount * size * size <= 64 * 1024 * 1024;
 		let frame = Math.max(64, char);
 		if (!fits(frame))
 			throw new LocalizedError(
@@ -959,13 +1014,30 @@ async function pixelLab(
 			importedPaths = new Map<string, Sha256>(),
 			cells: NonNullable<Manifest['items'][number]['layers'][number]['cells']> = {};
 		let semi = 0;
-		/** Null for an empty animation frame, which leaves its direction out; an empty standing view stops the import. */
+		// Where each source landed. A paper-doll move frame states where the standing view sits on its canvas, so it lands
+		// relative to that view instead of centered by size, which can differ by a pixel.
+		const placedAt = new Map<string, readonly [number, number]>();
+		const movedAt = (path: string) => {
+			const offset = paperDoll?.canvas.get(path);
+			const standing = offset && placedAt.get(`rotations/${offset.dir}.png`);
+			return standing && ([standing[0] - offset.dx, standing[1] - offset.dy] as const);
+		};
+		// A move frame whose art reaches past the cell (PixelLab grows move canvases past its 256 px characters) leaves that
+		// direction out; PixelLab's own tools stop at 256 px, so a larger cell could not be dressed or animated.
+		const oversized = new Set<string>();
+		/** Null for an empty or oversized animation frame, which leaves its direction out; such a standing view stops the
+		 *  import. */
 		const put = async (path: string, animation = false) => {
 			const cached = importedPaths.get(path);
 			if (cached) return cached;
 			const im = await decode(path),
-				n = normalize(im, frame, frame, ALPHA_THRESHOLD, centered ? frame : char);
+				n = normalize(im, frame, frame, ALPHA_THRESHOLD, centered ? frame : char, 0, movedAt(path));
+			placedAt.set(path, n.offset);
 			decoded.delete(path); // importedPaths keeps the result; the source need not stay in memory
+			if (n.cutPx && animation) {
+				oversized.add(path);
+				return null;
+			}
 			if (n.cutPx)
 				throw new LocalizedError(
 					`${path} would lose ${n.cutPx} visible pixels in a ${frame} px cell. Import a smaller character; artwork is never rescaled.`,
@@ -986,8 +1058,16 @@ async function pixelLab(
 			prompt = meta.prompt ?? meta.character?.prompt ?? name;
 		const standing = async (path: string) => (await put(path))!;
 		const restId = DEFAULT_MOVE;
+		// Where each source frame landed, so a paper-doll layer drawn on it lands on the same cell.
+		const sourceCells = new Map<
+			string,
+			{ move: string; dir: DirectionName; index: number; length: number }
+		>();
 		cells[restId] = {};
-		for (const r of rotations) cells[restId][r.dir] = [await standing(r.path)];
+		for (const r of rotations) {
+			cells[restId][r.dir] = [await standing(r.path)];
+			sourceCells.set(r.path, { move: restId, dir: r.dir, index: 0, length: 1 });
+		}
 		const animations: Manifest['rig']['animations'] = [
 			{ id: restId, cells: 1, loop: true, frames: playlist(1, 150) }
 		];
@@ -1009,8 +1089,17 @@ async function pixelLab(
 					if (!hash) break;
 					row.push(hash);
 				}
-				if (row.length === frames.length) cells[id][dir] = row;
-				else leaveOut(move.name, dir);
+				if (row.length === frames.length) {
+					cells[id][dir] = row;
+					for (const [index, { path }] of frames.entries())
+						sourceCells.set(path, { move: id, dir, index, length: frames.length });
+				} else
+					leaveOut(
+						move.name,
+						dir,
+						false,
+						frames.some(({ path }) => oversized.has(path))
+					);
 			}
 			if (!Object.keys(cells[id]).length) {
 				delete cells[id];
@@ -1034,7 +1123,16 @@ async function pixelLab(
 			});
 		}
 		const rest = images.get(cells[restId][directions[0]]![0]!)!;
-		const view = meta.view ?? meta.character?.view ?? 'low top-down',
+		const camera = meta.view ?? meta.character?.view;
+		// PixelLab's oblique projection is drawn art PixelDoll keeps as is; its own calls only take the three v3 cameras, and
+		// PixelLab's character ZIP already labels an oblique character high top-down.
+		if (camera === 'oblique') {
+			warnings.push(
+				'PixelLab drew this character in oblique view. Its artwork is kept as is; new items and moves use the high top-down camera, so check how they line up.'
+			);
+			warningKeys.push(message('import.warning.obliqueView'));
+		}
+		const view = !camera ? 'low top-down' : camera === 'oblique' ? 'high top-down' : camera,
 			template = meta.template_id ?? meta.character?.template_id ?? 'mannequin';
 		const rig: Manifest['rig'] = {
 			cell: { w: frame, h: frame },
@@ -1053,13 +1151,64 @@ async function pixelLab(
 				for (let i = 0; i < a.cells; i++)
 					hashes[`${a.id}/${d}/${i}`] = cells[a.id][d]?.[i] ?? empty;
 		rig.baseHash = await baseHashOf(rig, hashes);
+		// A layer is placed exactly like the base frame it was drawn on; a frame whose layer canvas differs cannot line up and
+		// is left out of that item alone.
+		const placedLayers = new Map<string, Sha256 | null>();
+		const variants = (paperDoll?.variants ?? []).flatMap((variant) => {
+			const drawn = [...variant.layers].filter(([base]) => sourceCells.has(base));
+			const layers = new Map(
+				drawn.filter(([base, layer]) => {
+					const a = pngSize(required(files, base)),
+						b = pngSize(required(files, layer));
+					return !!a && !!b && a.w === b.w && a.h === b.h;
+				})
+			);
+			if (layers.size < drawn.length) {
+				warnings.push(
+					`Some frames of “${variant.name}” were left out: they do not fit the character's frames.`
+				);
+				warningKeys.push(message('import.warning.paperDollLayers', { item: variant.name }));
+			}
+			return layers.size ? [{ ...variant, layers }] : [];
+		});
+		for (const variant of variants)
+			for (const [base, layer] of variant.layers) {
+				if (placedLayers.has(layer)) continue;
+				const n = normalize(
+					await image(required(files, layer)),
+					frame,
+					frame,
+					ALPHA_THRESHOLD,
+					centered ? frame : char,
+					0,
+					placedAt.get(base)
+				);
+				if (n.cutPx) {
+					// Art past the cell cannot be kept: that frame of the item is left out, like a mismatched layer.
+					variant.layers.delete(base);
+					const text = `Some frames of “${variant.name}” were left out: they do not fit the character's frames.`;
+					if (!warnings.includes(text)) {
+						warnings.push(text);
+						warningKeys.push(message('import.warning.paperDollLayers', { item: variant.name }));
+					}
+					continue;
+				}
+				semi += n.semiAlpha;
+				const h = hasPixels(n.img) ? await cellHash(n.img) : null;
+				if (h) images.set(h, n.img);
+				placedLayers.set(layer, h);
+			}
+		const worn =
+			paperDoll &&
+			(await wornVariants(paperDoll, variants, (path) => image(required(files, path))));
+		const equipment = paperDollItems(variants, sourceCells, placedLayers, rig.baseHash, worn);
 		const manifest: Manifest = {
 			format: CURRENT_FORMAT,
 			app: 'PixelDoll 0.1.0',
 			name,
 			rig,
 			materials: [],
-			slots: [{ id: 'body', z: 10, class: 'base', required: true }],
+			slots: [{ id: 'body', z: 10, class: 'base', required: true }, ...equipment.slots],
 			items: [
 				{
 					id: 'base',
@@ -1072,10 +1221,48 @@ async function pixelLab(
 					baseHash: rig.baseHash,
 					layers: [{ id: 'main', role: 'fg', z: 10, cells }],
 					provenance: []
-				}
+				},
+				...equipment.items
 			],
-			presets: [{ id: 'default', name: 'Base', items: { body: 'base' }, variants: {} }]
+			// A paper doll opens wearing its PixelLab outfit, one variant per slot; the bare base stays one choice away.
+			presets: equipment.items.length
+				? [
+						{
+							id: 'default',
+							name: 'Outfit',
+							items: { body: 'base', ...equipment.outfit },
+							variants: {}
+						},
+						{ id: 'base', name: 'Base', items: { body: 'base' }, variants: {} }
+					]
+				: [{ id: 'default', name: 'Base', items: { body: 'base' }, variants: {} }]
 		};
+		const columns = paperDoll?.outfitSheet && sheetColumns(paperDoll.outfitSheet, paperDoll.views);
+		if (paperDoll?.outfitSheet && columns && equipment.items.length) {
+			const { size } = paperDoll,
+				sheet = await image(required(files, paperDoll.outfitSheet));
+			if (sheet.w === size.width * columns.length && sheet.h === size.height) {
+				// The worn sheet's cells are standing views, so they land where the standing views did.
+				const worn = new Map(
+					columns.map((dir, index) => {
+						const cell = makeImg(size.width, size.height);
+						for (let y = 0; y < size.height; y++)
+							cell.data.set(
+								sheet.data.subarray(
+									(y * sheet.w + index * size.width) * 4,
+									(y * sheet.w + (index + 1) * size.width) * 4
+								),
+								y * size.width * 4
+							);
+						return [
+							dir,
+							normalize(cell, frame, frame, ALPHA_THRESHOLD, centered ? frame : char).img
+						];
+					})
+				);
+				untuckFromSheet({ manifest, images }, worn);
+			}
+		}
 		return {
 			format: 'pixellab',
 			project: { manifest, images },

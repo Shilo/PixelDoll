@@ -146,7 +146,8 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 						it.slot === s.id &&
 						!it.variantOf &&
 						it.baseHash === source.rig.baseHash &&
-						!(it.hides ?? s.hides ?? []).includes(target.id)
+						!(it.hides ?? s.hides ?? []).includes(target.id) &&
+						!it.untucks?.includes(target.id)
 				)
 		);
 		if (new Set(covers.map((s) => s.id)).size > 1) {

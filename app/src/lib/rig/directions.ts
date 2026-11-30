@@ -8,6 +8,7 @@ import type { Item, Manifest, Project } from '../store/manifest.ts';
 import type { StoredProject } from '../store/project.ts';
 import { centeredMirrorFrame, flipH, flipX, mirrorPartner } from './mirror.ts';
 import { opaqueBox } from './normalize.ts';
+import { retainMoveMetadata, retainMoves } from './moves.ts';
 import { flipSkeleton } from './skeleton.ts';
 import {
 	ANCHORS,
@@ -112,9 +113,7 @@ export function directionProblemError(
 			'directionProblem.offCenterLayer'
 		);
 	const artworkDirs = artwork.map(({ id }) => id);
-	const empty = manifest.rig.animations.filter(
-		({ id }) => !artworkDirs.some((dir) => hasCells(manifest, base, id, dir))
-	);
+	const empty = movesWithoutArtwork(manifest, directions);
 	if (empty.length)
 		return new LocalizedError(
 			`Keep a direction with artwork for ${empty.map(({ id }) => id.replaceAll(/[-_]/g, ' ')).join(', ')}.`,
@@ -147,6 +146,36 @@ export function directionProblemError(
 			);
 	}
 	return undefined;
+}
+
+/** Moves whose base has no artwork in any of `directions`, counting a mirror as its source's artwork. */
+export function movesWithoutArtwork(manifest: Manifest, directions: readonly RigDirection[]) {
+	const base = manifest.items.find(({ id }) => id === manifest.rig.baseItem);
+	const artworkDirs = directions.map((dir) => directionArtwork(manifest.rig.directions, dir).id);
+	return manifest.rig.animations.filter(
+		({ id }) => !artworkDirs.some((dir) => hasCells(manifest, base, id, dir))
+	);
+}
+
+/** An import leaves out the moves that have no artwork in the chosen directions instead of refusing the choice: a
+ *  side-scroller import of a character whose PixelLab moves were made only for south keeps its standing views. The
+ *  standing move is never left out, so a choice without any of its views still reports the problem. */
+export function importDirectionChoice(project: Project, directions: readonly RigDirection[]) {
+	const { manifest } = project;
+	const leftOut = movesWithoutArtwork(manifest, directions).filter(({ id }) => id !== DEFAULT_MOVE);
+	const kept = leftOut.length
+		? {
+				...project,
+				manifest: {
+					...manifest,
+					rig: {
+						...manifest.rig,
+						animations: manifest.rig.animations.filter((move) => !leftOut.includes(move))
+					}
+				}
+			}
+		: project;
+	return { problem: directionProblemError(kept, directions), leftOut: leftOut.map(({ id }) => id) };
 }
 
 function pruneDirections<T>(
@@ -400,6 +429,14 @@ export async function configureImportedDirections(
 	directions: RigDirection[],
 	extra: Pick<StoredProject, 'skeletons' | 'rigQa'> = {}
 ) {
+	const { leftOut } = importDirectionChoice(project, directions);
+	if (leftOut.length) {
+		const keep = new Set(
+			project.manifest.rig.animations.map(({ id }) => id).filter((id) => !leftOut.includes(id))
+		);
+		project = { ...project, manifest: await retainMoves(project.manifest, keep) };
+		extra = retainMoveMetadata(extra, keep);
+	}
 	const { record, newImages } = await configureDirections(
 		{ manifest: project.manifest, ...extra },
 		directions,

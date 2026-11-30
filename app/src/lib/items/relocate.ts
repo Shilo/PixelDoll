@@ -78,6 +78,10 @@ export function relocateItem(manifest: Manifest, item: Item, target: Slot): Item
 	}
 	const next = { ...item, slot: target.id, layers };
 	if (next.hides) next.hides = next.hides.filter((slot) => slot !== target.id);
+	if (next.untucks) {
+		next.untucks = next.untucks.filter((slot) => slot !== target.id);
+		if (!next.untucks.length) delete next.untucks;
+	}
 	putItem(manifest, next, slotLadder(manifest.rig));
 	for (const outfit of manifest.presets)
 		relocateWornItem(outfit.items, item.id, item.slot, target.id);

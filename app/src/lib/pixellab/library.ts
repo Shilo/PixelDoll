@@ -2,6 +2,7 @@
 import { api, API_BASE } from './client.ts';
 import { MAX_ZIP_BYTES } from '../store/zip.ts';
 import { beginActivityCall, finishActivityCall, type ActivityContext } from './activity.ts';
+import { LocalizedError } from '../message.ts';
 
 export interface LibraryCharacter {
 	id: string;
@@ -81,17 +82,34 @@ export async function downloadCharacter(
 		});
 		status = response.status;
 		if (!response.ok)
-			throw new Error(
-				response.status === 423
-					? 'PixelLab is still generating this character. Try importing again when it finishes.'
-					: response.status === 404
-						? 'PixelLab could not find this character.'
-						: `PixelLab export failed (${response.status}). Try again later.`
-			);
+			throw response.status === 423
+				? new LocalizedError(
+						'PixelLab is still generating this character. Try importing again when it finishes.',
+						'import.error.pixelLabPending'
+					)
+				: response.status === 404
+					? new LocalizedError(
+							'PixelLab could not find this character.',
+							'import.error.pixelLabNotFound'
+						)
+					: response.status === 422
+						? new LocalizedError(
+								'PixelLab could not finish generating this character, so there is nothing to import.',
+								'import.error.pixelLabFailed'
+							)
+						: new LocalizedError(
+								`PixelLab export failed (${response.status}). Try again later.`,
+								'import.error.pixelLabExport',
+								{ status: response.status }
+							);
 		if (Number(response.headers.get('content-length')) > MAX_ZIP_BYTES)
-			throw new Error('This character ZIP exceeds the 64 MB import limit.');
+			throw new LocalizedError(
+				'This character ZIP exceeds the 64 MB import limit.',
+				'import.error.pixelLabTooLarge'
+			);
 		const reader = response.body?.getReader();
-		if (!reader) throw new Error('PixelLab returned an empty export.');
+		if (!reader)
+			throw new LocalizedError('PixelLab returned an empty export.', 'import.error.pixelLabEmpty');
 		const chunks: Uint8Array[] = [];
 		let size = 0;
 		try {
@@ -100,7 +118,10 @@ export async function downloadCharacter(
 				if (r.done) break;
 				size += r.value.length;
 				if (size > MAX_ZIP_BYTES)
-					throw new Error('This character ZIP exceeds the 64 MB import limit.');
+					throw new LocalizedError(
+						'This character ZIP exceeds the 64 MB import limit.',
+						'import.error.pixelLabTooLarge'
+					);
 				chunks.push(r.value);
 			}
 		} finally {

@@ -113,7 +113,9 @@ export async function withTuckVariants(p: Project): Promise<Project> {
 	for (const over of m.items.filter(current)) {
 		const overSlot = m.slots.find((s) => s.id === over.slot),
 			hides = over.hides ?? overSlot?.hides ?? [];
-		for (const slot of (overSlot?.clips ?? []).filter((s) => !hides.includes(s)))
+		for (const slot of (overSlot?.clips ?? []).filter(
+			(s) => !hides.includes(s) && !over.untucks?.includes(s)
+		))
 			for (const it of m.items.filter(
 				(x) => x.slot === slot && x.id !== m.rig.baseItem && current(x)
 			)) {

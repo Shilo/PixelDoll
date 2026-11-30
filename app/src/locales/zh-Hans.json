@@ -683,7 +683,8 @@
 		"titleDrawBehindThePreviousLayer": "绘制在上一图层下方",
 		"backward": "后移",
 		"makeFor": "为{move}制作",
-		"hideWhenWorn": "穿戴{name}时，勾选的装备会被隐藏。"
+		"hideWhenWorn": "穿戴{name}时，勾选的装备会被隐藏。",
+		"showWholeUnder": "完整显示下方的{slot}"
 	},
 	"newCharacterButton": {
 		"newCharacter": "新建角色",
@@ -1214,7 +1215,9 @@
 		"notRecorded": "已保存，但无法撤销此更改：它的部分帧已不再保存。",
 		"busy": "请等待上一次撤销或重做完成。如果一直未完成，请重新加载页面。",
 		"notInHistory": "此步骤已不在历史记录中。",
-		"saveFailed": "无法保存你最近的更改。请先解决存储错误，然后重试。"
+		"saveFailed": "无法保存你最近的更改。请先解决存储错误，然后重试。",
+		"showWholeUnder": "完整显示下方的{name}",
+		"trimUnder": "裁剪下方的{name}"
 	},
 	"export": {
 		"sheet": {
@@ -1520,7 +1523,14 @@
 			"semiAlpha": "部分透明的边缘已转换为像素画透明。",
 			"upscaledBase": "站立图像看起来是 {scale}x 放大后的结果。它会保持原样：用它制作的装备会占用更多像素、混用不同的像素尺寸，重新着色也更不干净。如果可以，请导入原始的 1x 图像。",
 			"detailsDropped": "部分已保存的角色信息已损坏，已被略过。如有需要，请重新设置其姿势绑定结构。",
-			"compressedBase": "站立图看起来经过压缩或重新缩放：许多颜色只出现一次。仍按原样导入，但用它制作的物品更难抠图、换色和对齐。如有可能，请导入原始图像。"
+			"compressedBase": "站立图看起来经过压缩或重新缩放：许多颜色只出现一次。仍按原样导入，但用它制作的物品更难抠图、换色和对齐。如有可能，请导入原始图像。",
+			"stateMovesLeftOut": "已略过来自“{state}”的动作：该状态使用不同的角色尺寸或相机视图。请将其作为独立角色导入。",
+			"paperDollPoses": "仅导入了基础姿势。纸娃娃的其他姿势已略过。",
+			"paperDollVariant": "已略过“{item}”：此导出中没有它的图像。",
+			"paperDollLayers": "已略过“{item}”的部分帧：它们与角色的帧不匹配。",
+			"tooManyMoves": "仅导入了前 {kept} 个动作，另有 {left} 个已略过。角色除站立外最多可包含 99 个动作。",
+			"obliqueView": "PixelLab 以斜投影绘制了此角色。其图像保持不变；新装备和动作使用高俯视相机，请检查它们是否对齐。",
+			"skippedOversized": "已略过朝向{direction}的“{move}”：其图像超出了角色的帧。"
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1572,9 +1582,19 @@
 			"frameImage": "{path}不是 PNG，或超出导入大小限制。",
 			"cutPixels": "{path}在 {frame} px 单元格中会丢失 {cut} 个可见像素。请导入更小的角色；图像绝不会被缩放。",
 			"emptyFrame": "{path}是空帧。",
-			"nameLength": "请输入 1–60 个字符的角色名称。"
+			"nameLength": "请输入 1–60 个字符的角色名称。",
+			"paperDollShape": "此纸娃娃导出中的 paperdoll.json 无效。请从 PixelLab 重新下载。",
+			"paperDollFile": "此纸娃娃导出缺少 {path}。请从 PixelLab 重新下载。",
+			"pixelLabPending": "PixelLab 仍在生成此角色。完成后请重新导入。",
+			"pixelLabNotFound": "PixelLab 找不到此角色。",
+			"pixelLabFailed": "PixelLab 未能完成此角色的生成，因此没有可导入的内容。",
+			"pixelLabExport": "PixelLab 导出失败（{status}）。请稍后重试。",
+			"pixelLabTooLarge": "此角色 ZIP 超过了 64 MB 的导入上限。",
+			"pixelLabEmpty": "PixelLab 返回了空的导出。"
 		},
-		"titleFile": "从文件导入"
+		"titleFile": "从文件导入",
+		"movesLeftOut": "这些朝向中没有图像的动作和状态将被略过：{moves}。",
+		"movesMismatch": "这些动作使用不同的角色尺寸或相机视图。请将该状态作为独立角色导入。"
 	},
 	"incompatible": {
 		"error": {

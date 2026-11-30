@@ -706,7 +706,8 @@
 		"titleDrawBehindThePreviousLayer": "Önceki katmanın arkasında çizin",
 		"backward": "Arkaya alın",
 		"makeFor": "{move} için üretin",
-		"hideWhenWorn": "{name} giyildiğinde işaretli eşyalar gizlenir."
+		"hideWhenWorn": "{name} giyildiğinde işaretli eşyalar gizlenir.",
+		"showWholeUnder": "Altındaki {slot} tamamen gösterilsin"
 	},
 	"newCharacterButton": {
 		"newCharacter": "Yeni karakter",
@@ -1250,7 +1251,9 @@
 		"notRecorded": "Kaydedildi ancak bu değişiklik geri alınamaz: Karelerinin bazıları artık kayıtlı değil.",
 		"busy": "Son “Geri alın” veya “Yineleyin” işleminin bitmesini bekleyin. Hiç bitmezse sayfayı yenileyin.",
 		"notInHistory": "Bu adım artık geçmişte değil.",
-		"saveFailed": "Son değişiklikleriniz kaydedilemedi. Depolama hatasını giderin, ardından tekrar deneyin."
+		"saveFailed": "Son değişiklikleriniz kaydedilemedi. Depolama hatasını giderin, ardından tekrar deneyin.",
+		"showWholeUnder": "Altındaki {name} tamamen gösterilsin",
+		"trimUnder": "Altındaki {name} kırpılsın"
 	},
 	"export": {
 		"sheet": {
@@ -1570,7 +1573,14 @@
 			"semiAlpha": "Kısmen şeffaf kenarlar piksel sanatına uygun şeffaflığa dönüştürüldü.",
 			"upscaledBase": "Ayakta duran görsel {scale}x büyütülmüş gibi görünüyor. Olduğu gibi tutulur: ondan yapılan eşyalar daha fazla piksel kullanır, piksel boyutlarını karıştırır ve renk değişimi daha az temiz olur. Mümkünse özgün 1x görseli içe aktarın.",
 			"detailsDropped": "Kayıtlı bazı karakter bilgileri bozuktu ve dahil edilmedi. Gerekirse poz rig’ini yeniden kurun.",
-			"compressedBase": "Ayakta duran görsel sıkıştırılmış veya yeniden ölçeklenmiş görünüyor: birçok rengi yalnızca bir kez geçiyor. Olduğu gibi tutulur: ondan yapılan eşyaları kesmek, renklendirmek ve hizalamak zorlaşır. Mümkünse özgün görseli içe aktarın."
+			"compressedBase": "Ayakta duran görsel sıkıştırılmış veya yeniden ölçeklenmiş görünüyor: birçok rengi yalnızca bir kez geçiyor. Olduğu gibi tutulur: ondan yapılan eşyaları kesmek, renklendirmek ve hizalamak zorlaşır. Mümkünse özgün görseli içe aktarın.",
+			"stateMovesLeftOut": "“{state}” durumundaki animasyonlar dışarıda bırakıldı: bu durum farklı karakter boyutu veya kamera açısı kullanıyor. Ayrı bir karakter olarak içe aktarın.",
+			"paperDollPoses": "Yalnızca temel poz içe aktarıldı. Kâğıt bebeğin diğer pozları dışarıda bırakıldı.",
+			"paperDollVariant": "“{item}” dışarıda bırakıldı: bu dışa aktarımda görseli yok.",
+			"paperDollLayers": "“{item}” eşyasının bazı kareleri dışarıda bırakıldı: karakterin karelerine sığmıyor.",
+			"tooManyMoves": "Yalnızca ilk {kept} animasyon içe aktarıldı; {left} animasyon daha dışarıda bırakıldı. Bir karakter, duruş dışında en fazla 99 animasyon içerebilir.",
+			"obliqueView": "PixelLab bu karakteri eğik görünümde çizdi. Görseli olduğu gibi korunur; yeni eşyalar ve animasyonlar yüksek yukarıdan bakış kamerasını kullanır, uyumlarını kontrol edin.",
+			"skippedOversized": "“{move}” animasyonunun {direction} yönü dışarıda bırakıldı: görseli karakterin karesinin dışına taşıyor."
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1622,9 +1632,19 @@
 			"frameImage": "{path} dosyası PNG değil veya içe aktarım boyut sınırını aşıyor.",
 			"cutPixels": "{path} dosyası {frame} px boyutundaki bir hücrede {cut} görünür piksel kaybeder. Daha küçük bir karakter içe aktarın; görseller yeniden ölçeklenmez.",
 			"emptyFrame": "{path} boş bir kare.",
-			"nameLength": "1–60 karakter uzunluğunda bir karakter adı girin."
+			"nameLength": "1–60 karakter uzunluğunda bir karakter adı girin.",
+			"paperDollShape": "Bu kâğıt bebek dışa aktarımında geçersiz bir paperdoll.json var. PixelLab’den yeniden indirin.",
+			"paperDollFile": "Bu kâğıt bebek dışa aktarımında {path} eksik. PixelLab’den yeniden indirin.",
+			"pixelLabPending": "PixelLab bu karakteri hâlâ oluşturuyor. Bittiğinde yeniden içe aktarmayı deneyin.",
+			"pixelLabNotFound": "PixelLab bu karakteri bulamadı.",
+			"pixelLabFailed": "PixelLab bu karakteri oluşturmayı bitiremedi, bu yüzden içe aktarılacak bir şey yok.",
+			"pixelLabExport": "PixelLab dışa aktarımı başarısız oldu ({status}). Daha sonra yeniden deneyin.",
+			"pixelLabTooLarge": "Bu karakter ZIP dosyası 64 MB içe aktarma sınırını aşıyor.",
+			"pixelLabEmpty": "PixelLab boş bir dışa aktarım döndürdü."
 		},
-		"titleFile": "Dosyadan içe aktar"
+		"titleFile": "Dosyadan içe aktar",
+		"movesLeftOut": "Bu yönlerde görseli olmayan animasyonlar ve durumlar dışarıda bırakılır: {moves}.",
+		"movesMismatch": "Bu animasyonlar farklı karakter boyutu veya kamera açısı kullanıyor. O durumu ayrı bir karakter olarak içe aktarın."
 	},
 	"incompatible": {
 		"error": {

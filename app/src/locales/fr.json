@@ -706,7 +706,8 @@
 		"titleDrawBehindThePreviousLayer": "Placer derrière le calque précédent",
 		"backward": "Reculer",
 		"makeFor": "Créer pour {move}",
-		"hideWhenWorn": "Les objets cochés sont masqués quand {name} est porté."
+		"hideWhenWorn": "Les objets cochés sont masqués quand {name} est porté.",
+		"showWholeUnder": "Afficher {slot} en entier dessous"
 	},
 	"newCharacterButton": {
 		"newCharacter": "Nouveau personnage",
@@ -1250,7 +1251,9 @@
 		"notRecorded": "Enregistré, mais cette modification ne peut pas être annulée : certaines de ses images ne sont plus enregistrées.",
 		"busy": "Attendez la fin du dernier Annuler ou Rétablir. S’il ne se termine jamais, rechargez la page.",
 		"notInHistory": "Cette étape n’est plus dans l’historique.",
-		"saveFailed": "Vos dernières modifications n’ont pas pu être enregistrées. Corrigez l’erreur de stockage, puis réessayez."
+		"saveFailed": "Vos dernières modifications n’ont pas pu être enregistrées. Corrigez l’erreur de stockage, puis réessayez.",
+		"showWholeUnder": "Afficher {name} en entier dessous",
+		"trimUnder": "Rogner {name} dessous"
 	},
 	"export": {
 		"sheet": {
@@ -1570,7 +1573,14 @@
 			"semiAlpha": "Les pixels partiellement transparents en bordure ont été convertis en pixels opaques ou transparents, comme en pixel art.",
 			"upscaledBase": "L’illustration debout semble agrandie {scale} fois. Elle est conservée telle quelle : les objets qui en dérivent utilisent plus de pixels, mélangent des tailles de pixel et se recolorent moins proprement. Importez l’original en 1x si possible.",
 			"detailsDropped": "Certaines informations enregistrées du personnage étaient endommagées et ont été ignorées. Configurez de nouveau son rig de pose si nécessaire.",
-			"compressedBase": "L'illustration debout semble compressée ou redimensionnée : beaucoup de ses couleurs n'apparaissent qu'une fois. Elle est conservée telle quelle : les objets qui en dérivent sont plus difficiles à détourer, recolorer et aligner. Importez l'original si possible."
+			"compressedBase": "L'illustration debout semble compressée ou redimensionnée : beaucoup de ses couleurs n'apparaissent qu'une fois. Elle est conservée telle quelle : les objets qui en dérivent sont plus difficiles à détourer, recolorer et aligner. Importez l'original si possible.",
+			"stateMovesLeftOut": "Les animations de « {state} » ont été laissées de côté : cet état utilise une autre taille de personnage ou une autre vue de caméra. Importez-le comme personnage distinct.",
+			"paperDollPoses": "Seule la pose de base a été importée. Les autres poses de la poupée à habiller ont été laissées de côté.",
+			"paperDollVariant": "« {item} » a été laissé de côté : cet export ne contient aucune image pour lui.",
+			"paperDollLayers": "Certaines images de « {item} » ont été laissées de côté : elles ne correspondent pas au cadre du personnage.",
+			"tooManyMoves": "Seules les {kept} premières animations ont été importées ; {left} autres ont été laissées de côté. Un personnage peut avoir jusqu’à 99 animations en plus de la pose debout.",
+			"obliqueView": "PixelLab a dessiné ce personnage en vue oblique. Ses images restent telles quelles ; les nouveaux objets et animations utilisent la caméra en vue de dessus haute, vérifiez donc leur alignement.",
+			"skippedOversized": "« {move} » vers {direction} a été laissée de côté : ses images sortent du cadre du personnage."
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1622,9 +1632,19 @@
 			"frameImage": "{path} n’est pas un PNG ou dépasse la taille limite d’import.",
 			"cutPixels": "{path} perdrait {cut} pixels visibles dans une cellule de {frame} px. Importez un personnage plus petit ; les visuels ne sont jamais redimensionnés.",
 			"emptyFrame": "{path} est une image vide.",
-			"nameLength": "Saisissez un nom de personnage de 1 à 60 caractères."
+			"nameLength": "Saisissez un nom de personnage de 1 à 60 caractères.",
+			"paperDollShape": "Cet export de poupée à habiller contient un paperdoll.json invalide. Téléchargez-le à nouveau depuis PixelLab.",
+			"paperDollFile": "Il manque {path} dans cet export de poupée à habiller. Téléchargez-le à nouveau depuis PixelLab.",
+			"pixelLabPending": "PixelLab génère encore ce personnage. Réessayez l’importation lorsqu’il sera terminé.",
+			"pixelLabNotFound": "PixelLab n’a pas trouvé ce personnage.",
+			"pixelLabFailed": "PixelLab n’a pas pu terminer la génération de ce personnage : il n’y a rien à importer.",
+			"pixelLabExport": "L’export PixelLab a échoué ({status}). Réessayez plus tard.",
+			"pixelLabTooLarge": "Ce ZIP de personnage dépasse la limite d’importation de 64 Mo.",
+			"pixelLabEmpty": "PixelLab a renvoyé un export vide."
 		},
-		"titleFile": "Importer depuis un fichier"
+		"titleFile": "Importer depuis un fichier",
+		"movesLeftOut": "Les animations et les états sans image dans ces directions sont laissés de côté : {moves}.",
+		"movesMismatch": "Ces animations utilisent une autre taille de personnage ou une autre vue de caméra. Importez cet état comme personnage distinct."
 	},
 	"incompatible": {
 		"error": {

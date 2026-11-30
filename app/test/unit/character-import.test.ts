@@ -18,7 +18,8 @@ import { cellHash, DIRECTIONS, type DirectionName } from '../../src/lib/rig/rig.
 import {
 	configureImportedDirections,
 	configureDirections,
-	editDirectionChoice
+	editDirectionChoice,
+	importDirectionChoice
 } from '../../src/lib/rig/directions.ts';
 import { flipH } from '../../src/lib/rig/mirror.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
@@ -194,7 +195,14 @@ test('an import replaces a supplied mirror, preserves sparse moves and round-tri
 	expect(restored.manifest.items[0].layers[0].cells!.default.west).toEqual(
 		source.cells!.default.west
 	);
-	await expect(configureImportedDirections(project, [{ id: 'east' }])).rejects.toThrow('walking');
+	// A south-only move has no artwork in an east-only import: it is left out instead of blocking the choice.
+	expect(importDirectionChoice(project, [{ id: 'east' }])).toEqual({
+		problem: undefined,
+		leftOut: ['walking']
+	});
+	const eastOnly = await configureImportedDirections(project, [{ id: 'east' }]);
+	expect(eastOnly.manifest.rig.animations.map((a) => a.id)).toEqual(['default']);
+	expect(validate(eastOnly)).toEqual([]);
 	const exported = await exportFiles(next, { engines: ['generic'], baked: false });
 	expect(exported.errors).toEqual([]);
 	expect((await readCharacterZip(await zip(exported.entries))).project.manifest).toEqual(
@@ -946,7 +954,16 @@ test('PixelLab rejects oversized animation metadata and duplicate frame indices'
 		Array.from({ length: 100 }, (_, i) => [`move-${i}`, clip])
 	);
 	entries[0].data = enc.encode(JSON.stringify(meta));
-	await expect(readCharacterZip(await zip(entries))).rejects.toThrow('too many moves');
+	// One state can carry more moves than a character holds: the first 99 come in and the rest are named as left out.
+	const crowded = await readCharacterZip(await zip(entries));
+	expect(crowded.project.manifest.rig.animations.map((a) => a.id)).toEqual([
+		'default',
+		...Array.from({ length: 99 }, (_, i) => `move-${i}`)
+	]);
+	expect(crowded.warningKeys).toContainEqual({
+		key: 'import.warning.tooManyMoves',
+		vars: { kept: 99, left: 1 }
+	});
 	const png = await encodePngBytes(sprite(80));
 	await expect(
 		readCharacterZip(
@@ -1049,12 +1066,18 @@ test('PixelLab malformed metadata and incompatible sibling states retain useful 
 	meta.states[1].frames.animations = meta.states[0].frames.animations;
 	entries[0].data = enc.encode(JSON.stringify(meta));
 	const bytes = await zip(entries);
-	await expect(readCharacterZip(bytes, id, 'all')).rejects.toMatchObject({
+	// Every state's moves by default: the incompatible one is left out with a warning instead of failing the import.
+	const all = await readCharacterZip(bytes, id, 'all');
+	expect(all.states).toEqual([
+		{ id, name: 'Test adventurer', animations: 1 },
+		{ id: 'second', name: 'Second state', animations: 1, movesCompatible: false }
+	]);
+	expect(all.project.manifest.rig.animations.map((a) => a.id)).toEqual(['default', 'walking']);
+	expect(all.warningKeys).toContainEqual(
+		expect.objectContaining({ key: 'import.warning.stateMovesLeftOut' })
+	);
+	await expect(readCharacterZip(bytes, id, [id, 'second'])).rejects.toMatchObject({
 		stateId: id,
-		states: [
-			{ id, name: 'Test adventurer', animations: 1 },
-			{ id: 'second', name: 'Second state', animations: 1 }
-		],
 		message: expect.stringContaining('different character size or camera view')
 	});
 	expect((await readCharacterZip(bytes)).project.manifest.rig.animations).toHaveLength(2);
@@ -1153,7 +1176,8 @@ test('PixelLab validates selected metadata and included sibling geometry while l
 	meta.states[1].character.size = { width: '48', height: 48 };
 	entries[0].data = enc.encode(JSON.stringify(meta));
 	const bytes = await zip(entries);
-	await expect(readCharacterZip(bytes, id, 'all')).rejects.toThrow(
+	expect((await readCharacterZip(bytes, id, 'all')).states?.[1].movesCompatible).toBe(false);
+	await expect(readCharacterZip(bytes, id, [id, 'second'])).rejects.toThrow(
 		'invalid size or camera metadata'
 	);
 	expect(
@@ -1743,4 +1767,487 @@ test('import bounds repeated logical frame references before decoding their imag
 	);
 	m.items[0].layers[0].cell!.w = -256;
 	await expect(readCharacterZip(await archive())).rejects.toThrow('invalid layer size');
+});
+
+test('a PixelLab layered paper-doll download imports its base and every variant as aligned items', async () => {
+	const pad = (im: Img, by: number) => {
+		const out = makeImg(im.w + 2 * by, im.h + 2 * by);
+		for (let y = 0; y < im.h; y++)
+			out.data.set(im.data.subarray(y * im.w * 4, (y + 1) * im.w * 4), ((y + by) * out.w + by) * 4);
+		return out;
+	};
+	const png = async (name: string, im: Img) => ({ name, data: await encodePngBytes(im) });
+	const layout = {
+		size: { width: 48, height: 48 },
+		directions: ['east', 'west'],
+		slots: [
+			{ name: 'bottoms', variants: [{ description: 'Pants', folder: 'bottoms/1_Pants' }] },
+			{ name: 'shoes', variants: [{ description: 'Boots', folder: 'shoes/2_Boots' }] },
+			{
+				name: 'held',
+				variants: [
+					{ description: 'Dagger', folder: 'held/5_Dagger' },
+					{ description: 'Sword', folder: 'held/3_Sword' },
+					{ description: 'Ghost', folder: 'held/4_Ghost' }
+				]
+			}
+		],
+		poses: [{ name: 'Base', description: null, folder: 'base' }],
+		animations: [
+			{
+				action: 'walk',
+				canvas: { east: { width: 56, height: 56, dx: 4, dy: 4 } },
+				directions: ['east']
+			}
+		]
+	};
+	const bytes = await zip([
+		{ name: 'Side_Hero/layers/paperdoll.json', data: enc.encode(JSON.stringify(layout)) },
+		await png('Side_Hero/with the outfit/Side_Hero-Rotations-E-W.png', makeImg(4, 4)),
+		await png('Side_Hero/layers/poses/base/east.png', sprite(100, 18)),
+		await png('Side_Hero/layers/poses/base/west.png', sprite(110, 20)),
+		await png('Side_Hero/layers/layers/bottoms/1_Pants/base/east.png', sprite(20, 18)),
+		await png('Side_Hero/layers/layers/bottoms/1_Pants/base/west.png', sprite(21, 20)),
+		await png('Side_Hero/layers/layers/shoes/2_Boots/base/east.png', sprite(30, 18)),
+		await png('Side_Hero/layers/layers/shoes/2_Boots/base/west.png', makeImg(48, 48)),
+		await png('Side_Hero/layers/layers/held/5_Dagger/base/east.png', sprite(50, 18)),
+		await png('Side_Hero/layers/layers/held/3_Sword/base/east.png', sprite(40, 18)),
+		await png('Side_Hero/layers/animations/1_walk/east/base/00.png', pad(sprite(100, 16), 4)),
+		await png('Side_Hero/layers/animations/1_walk/east/base/01.png', pad(sprite(100, 19), 4)),
+		await png(
+			'Side_Hero/layers/animations/1_walk/east/held__3_Sword/00.png',
+			pad(sprite(40, 16), 4)
+		),
+		await png(
+			'Side_Hero/layers/animations/1_walk/east/held__3_Sword/01.png',
+			pad(sprite(40, 19), 4)
+		)
+	]);
+	const imported = await readCharacterZip(bytes, undefined, 'all');
+	const { manifest: m } = imported.project;
+	expect(m.name).toBe('Side Hero');
+	expect(m.rig.view).toBe('side');
+	expect(m.rig.directions).toEqual([{ id: 'east' }, { id: 'west' }]);
+	expect(m.rig.animations.map((a) => `${a.id}:${a.cells}`)).toEqual(['default:1', 'walk:2']);
+	expect(m.items.map((item) => [item.name, item.slot, item.layers[0].z])).toEqual([
+		['Base body', 'body', 10],
+		['Pants', 'legs', 30],
+		['Boots', 'feet', 31], // PixelLab draws shoes over bottoms
+		['Dagger', 'main_hand', 150],
+		['Sword', 'main_hand', 150]
+	]);
+	expect(m.presets[0].items).toEqual({
+		body: 'base',
+		legs: 'legs-pants',
+		feet: 'feet-boots',
+		main_hand: 'main_hand-sword' // the variant PixelLab drew on the walk, though Dagger is listed first
+	});
+	expect(m.presets[1]).toMatchObject({ name: 'Base', items: { body: 'base' } });
+	expect(imported.warningKeys).toContainEqual(
+		expect.objectContaining({ key: 'import.warning.paperDollVariant', vars: { item: 'Ghost' } })
+	);
+	expect(validate(imported.project)).toEqual([]);
+	// Each layer lands on exactly the base pixels it was drawn over, including the larger animation canvas.
+	const opaque = (im: Img | null) =>
+		Array.from({ length: im!.w * im!.h }, (_, i) => im!.data[i * 4 + 3] > 0);
+	const base = m.items[0].layers[0],
+		sword = m.items[4];
+	for (const [move, frame] of [
+		['default', 0],
+		['walk', 0],
+		['walk', 1]
+	] as const)
+		expect(opaque(cellImg(imported.project, sword.layers[0], move, 'east', frame))).toEqual(
+			opaque(cellImg(imported.project, base, move, 'east', frame))
+		);
+	expect(sword.coverage).toEqual(['default/east/0', 'walk/east/0', 'walk/east/1']);
+	expect(cellImg(imported.project, m.items[2].layers[0], 'default', 'west', 0)).toBeNull();
+	const mirrored = await configureImportedDirections(imported.project, [
+		{ id: 'east' },
+		{ id: 'west', mirrorOf: 'east' }
+	]);
+	expect(validate(mirrored)).toEqual([]);
+	expect(mirrored.manifest.items).toHaveLength(5);
+});
+
+test('an oblique PixelLab character imports as high top-down with a note', async () => {
+	const imported = await readCharacterZip(
+		await zip([
+			{
+				name: 'metadata.json',
+				data: enc.encode(JSON.stringify({ name: 'Oblique knight', view: 'oblique' }))
+			},
+			{ name: 'rotations/south.png', data: await encodePngBytes(sprite(100)) }
+		])
+	);
+	expect(imported.project.manifest.rig.view).toBe('high top-down');
+	expect(imported.warningKeys).toContainEqual({ key: 'import.warning.obliqueView' });
+});
+
+test('a paper-doll download wears what its outfit sheet shows and places moves by their canvas offset', async () => {
+	const png = async (name: string, im: Img) => ({ name, data: await encodePngBytes(im) });
+	const shift = (im: Img, w: number, h: number, dx: number, dy: number) => {
+		const out = makeImg(w, h);
+		for (let y = 0; y < im.h; y++)
+			for (let x = 0; x < im.w; x++)
+				if (x + dx >= 0 && y + dy >= 0 && x + dx < w && y + dy < h)
+					out.data.set(
+						im.data.subarray((y * im.w + x) * 4, (y * im.w + x) * 4 + 4),
+						((y + dy) * w + x + dx) * 4
+					);
+		return out;
+	};
+	const over = (...layers: Img[]) => {
+		const out = makeImg(layers[0].w, layers[0].h);
+		for (const im of layers)
+			for (let i = 0; i < im.data.length; i += 4)
+				if (im.data[i + 3]) out.data.set(im.data.subarray(i, i + 4), i);
+		return out;
+	};
+	const base = sprite(100, 18),
+		red = sprite(200, 18),
+		blue = sprite(30, 18);
+	const layout = {
+		size: { width: 48, height: 48 },
+		directions: ['east'],
+		slots: [
+			{
+				name: 'top',
+				variants: [
+					{ description: 'Red', folder: 'top/1_Red' },
+					{ description: 'Blue', folder: 'top/2_Blue' }
+				]
+			},
+			{ name: 'head', variants: [{ description: 'Cap', folder: 'head/3_Cap' }] }
+		],
+		poses: [{ name: 'Base', description: null, folder: 'base' }],
+		animations: [
+			// An odd size difference: centering would put the body a pixel off the canvas offset PixelLab states.
+			{
+				action: 'walk',
+				canvas: { east: { width: 51, height: 51, dx: 1, dy: 2 } },
+				directions: ['east']
+			},
+			{ action: 'jump', canvas: {}, directions: ['east'] }
+		]
+	};
+	const bytes = await zip([
+		{ name: 'layers/paperdoll.json', data: enc.encode(JSON.stringify(layout)) },
+		// Worn: Blue in the top slot and nothing on the head, though Red is listed first and drawn on the walk.
+		await png('with the outfit/Hero-Rotations-E.png', over(base, blue)),
+		await png('layers/poses/base/east.png', base),
+		await png('layers/layers/top/1_Red/base/east.png', red),
+		await png('layers/layers/top/2_Blue/base/east.png', blue),
+		await png('layers/layers/head/3_Cap/base/east.png', sprite(60, 18)),
+		await png('layers/animations/1_walk/east/base/00.png', shift(base, 51, 51, 1, 2)),
+		await png('layers/animations/1_walk/east/base/01.png', shift(base, 51, 51, 1, 2)),
+		await png('layers/animations/1_walk/east/top__1_Red/00.png', shift(red, 51, 51, 1, 2)),
+		await png('layers/animations/1_walk/east/top__1_Red/01.png', makeImg(40, 40)) // wrong canvas
+	]);
+	const imported = await readCharacterZip(bytes, undefined, 'all');
+	const { manifest: m } = imported.project;
+	expect(m.presets[0].items).toEqual({ body: 'base', torso_inner: 'torso_inner-blue' });
+	const standing = cellImg(imported.project, m.items[0].layers[0], 'default', 'east', 0);
+	expectPixels(cellImg(imported.project, m.items[0].layers[0], 'walk', 'east', 0), standing);
+	// Only the mismatched walk frame of Red is left out; its standing view and first walk frame stay.
+	expect(m.items.find((item) => item.name === 'Red')!.coverage).toEqual([
+		'default/east/0',
+		'walk/east/0'
+	]);
+	expect(imported.warningKeys).toContainEqual({
+		key: 'import.warning.paperDollLayers',
+		vars: { item: 'Red' }
+	});
+	expect(imported.warningKeys).toContainEqual({
+		key: 'import.warning.skippedMove',
+		vars: { move: 'jump' }
+	});
+	expect(validate(imported.project)).toEqual([]);
+});
+
+test('a move frame reaching past the 256 px cell leaves only that direction out', async () => {
+	const big = (w: number) => {
+		const im = makeImg(w, w);
+		for (let y = w / 2 - 40; y < w / 2 + 40; y++)
+			for (let x = w / 2 - 10; x < w / 2 + 10; x++)
+				im.data.set([120, 80, 60, 255], (y * w + x) * 4);
+		return im;
+	};
+	const reaching = big(300);
+	reaching.data.set([255, 0, 0, 255], 0); // a pixel in the corner of a 300 px canvas
+	const imported = await readCharacterZip(
+		await zip([
+			{
+				name: 'metadata.json',
+				data: enc.encode(JSON.stringify({ name: 'Giant', size: { width: 256, height: 256 } }))
+			},
+			{ name: 'rotations/south.png', data: await encodePngBytes(big(256)) },
+			{ name: 'rotations/east.png', data: await encodePngBytes(big(256)) },
+			{ name: 'animations/walk/south/frame_000.png', data: await encodePngBytes(big(256)) },
+			{ name: 'animations/walk/east/frame_000.png', data: await encodePngBytes(reaching) }
+		])
+	);
+	const walk = imported.project.manifest.items[0].layers[0].cells!.walk;
+	expect(Object.keys(walk)).toEqual(['south']);
+	expect(imported.warningKeys).toContainEqual({
+		key: 'import.warning.skippedOversized',
+		vars: { move: 'walk', direction: 'east' }
+	});
+});
+
+test.each([
+	['shows the hair whole above it', true],
+	['tucks the hair under it', false]
+])(
+	'an imported headwear shows all of the hair under it only when the worn sheet %s',
+	async (_, whole) => {
+		const png = async (name: string, im: Img) => ({ name, data: await encodePngBytes(im) });
+		const box = (x0: number, x1: number, y0: number, y1: number, rgba: number[]) => {
+			const im = makeImg(48, 48);
+			for (let y = y0; y <= y1; y++)
+				for (let x = x0; x <= x1; x++) im.data.set(rgba, (y * 48 + x) * 4);
+			return im;
+		};
+		const over = (...layers: Img[]) => {
+			const out = makeImg(48, 48);
+			for (const im of layers)
+				for (let i = 0; i < im.data.length; i += 4)
+					if (im.data[i + 3]) out.data.set(im.data.subarray(i, i + 4), i);
+			return out;
+		};
+		const base = sprite(100, 18),
+			hair = box(16, 29, 8, 22, [90, 50, 20, 255]),
+			crown = box(18, 27, 12, 14, [230, 200, 40, 255]);
+		// What PixelDoll's tuck would leave of the hair: only what hangs below the crown's bottom edge.
+		const trimmed = box(16, 29, 15, 22, [90, 50, 20, 255]);
+		const layout = {
+			size: { width: 48, height: 48 },
+			directions: ['east'],
+			slots: [
+				{ name: 'hair', variants: [{ description: 'Long hair', folder: 'hair/1_Long_hair' }] },
+				{ name: 'head', variants: [{ description: 'Crown', folder: 'head/2_Crown' }] }
+			],
+			poses: [{ name: 'Base', description: null, folder: 'base' }],
+			animations: []
+		};
+		const imported = await readCharacterZip(
+			await zip([
+				{ name: 'layers/paperdoll.json', data: enc.encode(JSON.stringify(layout)) },
+				await png(
+					'with the outfit/Hero-Rotations-E.png',
+					over(base, whole ? hair : trimmed, crown)
+				),
+				await png('layers/poses/base/east.png', base),
+				await png('layers/layers/hair/1_Long_hair/base/east.png', hair),
+				await png('layers/layers/head/2_Crown/base/east.png', crown)
+			])
+		);
+		const items = imported.project.manifest.items;
+		expect(imported.project.manifest.presets[0].items).toMatchObject({
+			hair: 'hair-long-hair',
+			head: 'head-crown'
+		});
+		expect(items.find((item) => item.name === 'Crown')!.untucks).toEqual(
+			whole ? ['hair'] : undefined
+		);
+	}
+);
+
+test('the worn sheet is read by its named column order and covered items still count as worn', async () => {
+	const png = async (name: string, im: Img) => ({ name, data: await encodePngBytes(im) });
+	const box = (x0: number, x1: number, y0: number, y1: number, rgba: number[]) => {
+		const im = makeImg(48, 48);
+		for (let y = y0; y <= y1; y++)
+			for (let x = x0; x <= x1; x++) im.data.set(rgba, (y * 48 + x) * 4);
+		return im;
+	};
+	const over = (...layers: Img[]) => {
+		const out = makeImg(48, 48);
+		for (const im of layers)
+			for (let i = 0; i < im.data.length; i += 4)
+				if (im.data[i + 3]) out.data.set(im.data.subarray(i, i + 4), i);
+		return out;
+	};
+	const side = (west: Img, east: Img) => {
+		const out = makeImg(96, 48);
+		for (let y = 0; y < 48; y++) {
+			out.data.set(west.data.subarray(y * 192, y * 192 + 192), y * 384);
+			out.data.set(east.data.subarray(y * 192, y * 192 + 192), y * 384 + 192);
+		}
+		return out;
+	};
+	const base = sprite(100, 18),
+		// Hair mostly under the helmet: only a fifth of it shows in the worn sheet.
+		hair = box(16, 29, 10, 24, [90, 50, 20, 255]),
+		helmet = box(16, 29, 8, 21, [150, 150, 160, 255]);
+	const worn = over(base, hair, helmet);
+	const layout = {
+		size: { width: 48, height: 48 },
+		directions: ['east', 'west'],
+		slots: [
+			{ name: 'hair', variants: [{ description: 'Long hair', folder: 'hair/1_Long_hair' }] },
+			{ name: 'head', variants: [{ description: 'Helmet', folder: 'head/2_Helmet' }] }
+		],
+		poses: [{ name: 'Base', description: null, folder: 'base' }],
+		animations: []
+	};
+	const imported = await readCharacterZip(
+		await zip([
+			{ name: 'layers/paperdoll.json', data: enc.encode(JSON.stringify(layout)) },
+			// Columns named west then east, unlike paperdoll.json; the east cell differs so the order matters.
+			await png('with the outfit/Hero-Rotations-W-E.png', side(base, worn)),
+			await png('layers/poses/base/east.png', base),
+			await png('layers/poses/base/west.png', base),
+			await png('layers/layers/hair/1_Long_hair/base/east.png', hair),
+			await png('layers/layers/head/2_Helmet/base/east.png', helmet)
+		])
+	);
+	expect(imported.project.manifest.presets[0].items).toEqual({
+		body: 'base',
+		hair: 'hair-long-hair',
+		head: 'head-helmet'
+	});
+});
+
+test.each([
+	[423, 'import.error.pixelLabPending'],
+	[404, 'import.error.pixelLabNotFound'],
+	[422, 'import.error.pixelLabFailed'],
+	[500, 'import.error.pixelLabExport']
+])(
+	'a PixelLab ZIP download answering %i explains itself in the active language',
+	async (status, key) => {
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status })));
+		try {
+			await expect(downloadCharacter(id)).rejects.toMatchObject({ translation: { key } });
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	}
+);
+
+test('paper-doll outfit scoring ignores fully hidden items, prefers hair made for the headwear, and falls back without a readable sheet', async () => {
+	const png = async (name: string, im: Img) => ({ name, data: await encodePngBytes(im) });
+	const box = (x0: number, x1: number, y0: number, y1: number, rgba: number[]) => {
+		const im = makeImg(48, 48);
+		for (let y = y0; y <= y1; y++)
+			for (let x = x0; x <= x1; x++) im.data.set(rgba, (y * 48 + x) * 4);
+		return im;
+	};
+	const over = (...layers: Img[]) => {
+		const out = makeImg(48, 48);
+		for (const im of layers)
+			for (let i = 0; i < im.data.length; i += 4)
+				if (im.data[i + 3]) out.data.set(im.data.subarray(i, i + 4), i);
+		return out;
+	};
+	const outline = [20, 20, 20, 255];
+	const base = sprite(100, 18),
+		fullHair = box(16, 29, 8, 24, [90, 50, 20, 255]),
+		underHair = box(16, 29, 22, 24, [90, 50, 20, 255]),
+		helmet = box(16, 29, 6, 21, [150, 150, 160, 255]),
+		// Shorts entirely under a robe; one outline pixel happens to share the robe's color there.
+		shorts = box(18, 27, 30, 36, [40, 40, 200, 255]),
+		robe = box(16, 30, 26, 44, [120, 30, 30, 255]);
+	shorts.data.set(outline, (33 * 48 + 22) * 4);
+	robe.data.set(outline, (33 * 48 + 22) * 4);
+	const layout = (slotNames: string[]) => ({
+		size: { width: 48, height: 48 },
+		directions: ['east'],
+		slots: [
+			{
+				name: slotNames[0],
+				variants: [{ description: 'Shorts', folder: `${slotNames[0]}/1_Shorts` }]
+			},
+			{ name: 'top', variants: [{ description: 'Robe', folder: 'top/2_Robe' }] },
+			{
+				name: 'hair',
+				variants: [
+					{ description: 'Full hair', folder: 'hair/3_Full_hair' },
+					{ description: 'Hair under helmet', folder: 'hair/4_Hair_under_helmet' }
+				]
+			},
+			{ name: 'head', variants: [{ description: 'Helmet', folder: 'head/5_Helmet' }] }
+		],
+		poses: [{ name: 'Base', description: null, folder: 'base' }],
+		animations: []
+	});
+	const archive = async (sheetName: string, slotNames = ['bottoms']) =>
+		zip([
+			{ name: 'layers/paperdoll.json', data: enc.encode(JSON.stringify(layout(slotNames))) },
+			await png(`with the outfit/${sheetName}`, over(base, robe, underHair, helmet)),
+			await png('layers/poses/base/east.png', base),
+			await png(`layers/layers/${slotNames[0]}/1_Shorts/base/east.png`, shorts),
+			await png('layers/layers/top/2_Robe/base/east.png', robe),
+			await png('layers/layers/hair/3_Full_hair/base/east.png', fullHair),
+			await png('layers/layers/hair/4_Hair_under_helmet/base/east.png', underHair),
+			await png('layers/layers/head/5_Helmet/base/east.png', helmet)
+		]);
+	const worn = (await readCharacterZip(await archive('Hero-Rotations-E.png'), undefined, 'all'))
+		.project.manifest.presets[0].items;
+	expect(worn).toEqual({
+		body: 'base',
+		torso_inner: 'torso_inner-robe',
+		hair: 'hair-hair-under-helmet',
+		head: 'head-helmet'
+	});
+	// No readable sheet: every slot falls back to a drawn variant instead of leaving the outfit bare.
+	const fallback = (await readCharacterZip(await archive('Hero-Rotations-Q.png'), undefined, 'all'))
+		.project.manifest.presets[0].items;
+	expect(Object.keys(fallback).sort()).toEqual(['body', 'hair', 'head', 'legs', 'torso_inner']);
+	// A slot named like an object key imports as its own category instead of failing.
+	const odd = await readCharacterZip(
+		await archive('Hero-Rotations-E.png', ['constructor']),
+		undefined,
+		'all'
+	);
+	expect(odd.project.manifest.slots.some((slot) => slot.id === 'pixellab-constructor')).toBe(true);
+});
+
+test('without its headwear worn, full hair beats hair made for under it whatever the listing order', async () => {
+	const png = async (name: string, im: Img) => ({ name, data: await encodePngBytes(im) });
+	const box = (x0: number, x1: number, y0: number, y1: number, rgba: number[]) => {
+		const im = makeImg(48, 48);
+		for (let y = y0; y <= y1; y++)
+			for (let x = x0; x <= x1; x++) im.data.set(rgba, (y * 48 + x) * 4);
+		return im;
+	};
+	const base = sprite(100, 18),
+		fullHair = box(16, 29, 8, 24, [90, 50, 20, 255]),
+		underHair = box(16, 29, 22, 24, [90, 50, 20, 255]),
+		helmet = box(16, 29, 6, 21, [150, 150, 160, 255]);
+	const sheet = makeImg(48, 48);
+	for (const im of [base, fullHair])
+		for (let i = 0; i < im.data.length; i += 4)
+			if (im.data[i + 3]) sheet.data.set(im.data.subarray(i, i + 4), i);
+	const layout = {
+		size: { width: 48, height: 48 },
+		directions: ['east'],
+		slots: [
+			{
+				name: 'hair',
+				variants: [
+					{ description: 'Hair under helmet', folder: 'hair/1_Hair_under_helmet' },
+					{ description: 'Full hair', folder: 'hair/2_Full_hair' }
+				]
+			},
+			{ name: 'head', variants: [{ description: 'Helmet', folder: 'head/3_Helmet' }] }
+		],
+		poses: [{ name: 'Base', description: null, folder: 'base' }],
+		animations: []
+	};
+	const imported = await readCharacterZip(
+		await zip([
+			{ name: 'layers/paperdoll.json', data: enc.encode(JSON.stringify(layout)) },
+			await png('with the outfit/Hero-Rotations-E.png', sheet),
+			await png('layers/poses/base/east.png', base),
+			await png('layers/layers/hair/1_Hair_under_helmet/base/east.png', underHair),
+			await png('layers/layers/hair/2_Full_hair/base/east.png', fullHair),
+			await png('layers/layers/head/3_Helmet/base/east.png', helmet)
+		])
+	);
+	expect(imported.project.manifest.presets[0].items).toEqual({
+		body: 'base',
+		hair: 'hair-full-hair'
+	});
 });

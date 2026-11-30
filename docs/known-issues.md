@@ -289,6 +289,30 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
 - If PixelLab cannot find joints on a saved standing original that is separate from the Standing clip, Fix frames
   cannot replace that original. Import a new copy with clearer standing artwork to use pose setup.
 
+### PixelLab characters and paper dolls
+
+Verified on 2026-11-30 against every character on the owner's accounts and live website downloads (PR 10). These are
+limits of what PixelLab provides:
+
+- **Separate equipment needs the website download.** PixelLab's API, its character ZIP and an import by ID or from the
+  library carry composited art only. Paper-doll items come in separately only from the website's Equipment →
+  **Download everything** ZIP (`layers/paperdoll.json`).
+- **Worn outfit comes from the outfit sheet.** `paperdoll.json` does not say which variant is worn. PixelDoll matches each
+  slot against the download's "with the outfit" standing sheet; without that sheet it falls back to the variant drawn on
+  the most frames.
+- **The name is the state's.** The download has no character name; PixelDoll uses the name in its sheet files (often
+  `Idle`). Rename during import.
+- **Only the base pose.** The format allows more paper-doll poses, but PixelLab's website cannot make them yet, so extra
+  poses are left out with a note and that path is untested on real data.
+- **PixelLab artifacts stay.** Moves are imported exactly as drawn, including stray marks PixelLab sometimes paints
+  above a character.
+- **Oblique characters** import as high top-down, as PixelLab's own ZIP labels them; PixelLab's v3 calls have no oblique
+  camera for new items and moves.
+- **Directions without a move canvas offset** (older PixelLab data) are centered by size, as other PixelLab ZIPs are.
+- **256 px frames.** PixelLab grows a move's canvas past a 256 px character when the motion needs room, but its own
+  skeleton, dressing and motion tools stop at 256 px, so PixelDoll keeps 256 px cells. A move direction or item frame
+  whose art reaches past the cell is left out with a note; the rest of the character imports.
+
 ## Shared items between characters
 
 Free sharing copies exactly onto byte-identical frozen body cells with the same geometry and slot semantics. When no

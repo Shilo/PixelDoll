@@ -706,7 +706,8 @@
 		"titleDrawBehindThePreviousLayer": "Dibujar detrás de la capa anterior",
 		"backward": "Atrás",
 		"makeFor": "Crear para {move}",
-		"hideWhenWorn": "Los objetos marcados se ocultan mientras se lleva {name}."
+		"hideWhenWorn": "Los objetos marcados se ocultan mientras se lleva {name}.",
+		"showWholeUnder": "Mostrar {slot} completo debajo"
 	},
 	"newCharacterButton": {
 		"newCharacter": "Nuevo personaje",
@@ -1250,7 +1251,9 @@
 		"notRecorded": "Se guardó, pero este cambio no se puede deshacer: algunos de sus fotogramas ya no están guardados.",
 		"busy": "Espera a que termine el último Deshacer o Rehacer. Si nunca termina, recarga la página.",
 		"notInHistory": "Este paso ya no está en el historial.",
-		"saveFailed": "No se pudieron guardar tus últimos cambios. Resuelve el error de almacenamiento y vuelve a intentarlo."
+		"saveFailed": "No se pudieron guardar tus últimos cambios. Resuelve el error de almacenamiento y vuelve a intentarlo.",
+		"showWholeUnder": "Mostrar {name} completo debajo",
+		"trimUnder": "Recortar {name} debajo"
 	},
 	"export": {
 		"sheet": {
@@ -1570,7 +1573,14 @@
 			"semiAlpha": "Los bordes semitransparentes se convirtieron a transparencia de pixel art.",
 			"upscaledBase": "El arte de pie parece una ampliación de {scale}x. Se mantiene tal cual: los objetos hechos a partir de él usan más píxeles, mezclan tamaños de píxel y se recolorean con menos limpieza. Importa el arte original de 1x si lo tienes.",
 			"detailsDropped": "Algunos datos guardados del personaje estaban dañados y se omitieron. Vuelve a configurar su rig de pose si hace falta.",
-			"compressedBase": "El arte de pie parece comprimido o reescalado: muchos de sus colores aparecen una sola vez. Se mantiene tal cual: los objetos hechos a partir de él son más difíciles de recortar, recolorear y alinear. Importa el arte original si puedes."
+			"compressedBase": "El arte de pie parece comprimido o reescalado: muchos de sus colores aparecen una sola vez. Se mantiene tal cual: los objetos hechos a partir de él son más difíciles de recortar, recolorear y alinear. Importa el arte original si puedes.",
+			"stateMovesLeftOut": "Se omitieron las animaciones de «{state}»: ese estado usa otro tamaño de personaje u otra vista de cámara. Impórtalo como un personaje aparte.",
+			"paperDollPoses": "Solo se importó la pose base. Se omitieron las demás poses del muñeco recortable.",
+			"paperDollVariant": "Se omitió «{item}»: no tiene imágenes en esta exportación.",
+			"paperDollLayers": "Se omitieron algunos fotogramas de «{item}»: no encajan en los fotogramas del personaje.",
+			"tooManyMoves": "Solo se importaron las primeras {kept} animaciones; se omitieron {left} más. Un personaje admite hasta 99 animaciones además de la pose de pie.",
+			"obliqueView": "PixelLab dibujó este personaje en vista oblicua. Su imagen se conserva tal cual; los objetos y animaciones nuevos usan la cámara cenital alta, así que revisa cómo encajan.",
+			"skippedOversized": "Se omitió «{move}» en la dirección {direction}: su imagen sale del fotograma del personaje."
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1622,9 +1632,19 @@
 			"frameImage": "{path} no es PNG o supera el límite de tamaño de importación.",
 			"cutPixels": "{path} perdería {cut} píxeles visibles en una celda de {frame} px. Importa un personaje más pequeño; el arte nunca se reescala.",
 			"emptyFrame": "{path} es un fotograma vacío.",
-			"nameLength": "Escribe un nombre de personaje de 1 a 60 caracteres."
+			"nameLength": "Escribe un nombre de personaje de 1 a 60 caracteres.",
+			"paperDollShape": "Esta exportación de muñeco recortable tiene un paperdoll.json no válido. Descárgala de nuevo desde PixelLab.",
+			"paperDollFile": "A esta exportación de muñeco recortable le falta {path}. Descárgala de nuevo desde PixelLab.",
+			"pixelLabPending": "PixelLab todavía está generando este personaje. Vuelve a importarlo cuando termine.",
+			"pixelLabNotFound": "PixelLab no encontró este personaje.",
+			"pixelLabFailed": "PixelLab no pudo terminar de generar este personaje, así que no hay nada que importar.",
+			"pixelLabExport": "Falló la exportación de PixelLab ({status}). Inténtalo de nuevo más tarde.",
+			"pixelLabTooLarge": "Este ZIP de personaje supera el límite de importación de 64 MB.",
+			"pixelLabEmpty": "PixelLab devolvió una exportación vacía."
 		},
-		"titleFile": "Importar desde archivo"
+		"titleFile": "Importar desde archivo",
+		"movesLeftOut": "Se omiten las animaciones y los estados sin imagen en estas direcciones: {moves}.",
+		"movesMismatch": "Estas animaciones usan otro tamaño de personaje u otra vista de cámara. Importa ese estado como un personaje aparte."
 	},
 	"incompatible": {
 		"error": {

@@ -706,7 +706,8 @@
 		"titleDrawBehindThePreviousLayer": "Draw behind the previous layer",
 		"backward": "Backward",
 		"makeFor": "Make for {move}",
-		"hideWhenWorn": "Checked items are hidden while {name} is worn."
+		"hideWhenWorn": "Checked items are hidden while {name} is worn.",
+		"showWholeUnder": "Show all of {slot} under it"
 	},
 	"newCharacterButton": {
 		"newCharacter": "New character",
@@ -1250,7 +1251,9 @@
 		"notRecorded": "Saved, but this change cannot be undone: some of its frames are no longer stored.",
 		"busy": "Wait for the last Undo or Redo to finish. If it never does, reload the page.",
 		"notInHistory": "This step is no longer in the history.",
-		"saveFailed": "Your latest changes could not be saved. Resolve the storage error, then try again."
+		"saveFailed": "Your latest changes could not be saved. Resolve the storage error, then try again.",
+		"showWholeUnder": "Show all of {name} under it",
+		"trimUnder": "Trim {name} under it"
 	},
 	"export": {
 		"sheet": {
@@ -1570,7 +1573,14 @@
 			"semiAlpha": "Partially transparent edges were converted to pixel-art transparency.",
 			"upscaledBase": "The standing artwork looks like a {scale}x upscale. It is kept as it is: items made from it cost more pixels, mix pixel sizes and recolor less cleanly. Import the original 1x art if you can.",
 			"detailsDropped": "Some saved character details were damaged and were left out. Set up its pose rig again if needed.",
-			"compressedBase": "The standing artwork looks compressed or resampled: many of its colors appear only once. It is kept as it is: items made from it are harder to cut out, recolor and line up. Import the original art if you can."
+			"compressedBase": "The standing artwork looks compressed or resampled: many of its colors appear only once. It is kept as it is: items made from it are harder to cut out, recolor and line up. Import the original art if you can.",
+			"stateMovesLeftOut": "Moves from “{state}” were left out: that state uses a different character size or camera view. Import it as its own character.",
+			"paperDollPoses": "Only the base pose was imported. Other paper-doll poses were left out.",
+			"paperDollVariant": "“{item}” was left out: it has no artwork in this export.",
+			"paperDollLayers": "Some frames of “{item}” were left out: they do not fit the character's frames.",
+			"tooManyMoves": "Only the first {kept} moves were imported; {left} more were left out. A character holds up to 99 moves besides Standing.",
+			"obliqueView": "PixelLab drew this character in oblique view. Its artwork is kept as is; new items and moves use the high top-down camera, so check how they line up.",
+			"skippedOversized": "“{move}” facing {direction} was left out: its art reaches outside the character's frame."
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1622,9 +1632,19 @@
 			"frameImage": "{path} is not a PNG or exceeds the import size limit.",
 			"cutPixels": "{path} would lose {cut} visible pixels in a {frame} px cell. Import a smaller character; artwork is never rescaled.",
 			"emptyFrame": "{path} is an empty frame.",
-			"nameLength": "Enter a character name of 1–60 characters."
+			"nameLength": "Enter a character name of 1–60 characters.",
+			"paperDollShape": "This paper-doll export has an invalid paperdoll.json. Download it again from PixelLab.",
+			"paperDollFile": "This paper-doll export is missing {path}. Download it again from PixelLab.",
+			"pixelLabPending": "PixelLab is still generating this character. Try importing again when it finishes.",
+			"pixelLabNotFound": "PixelLab could not find this character.",
+			"pixelLabFailed": "PixelLab could not finish generating this character, so there is nothing to import.",
+			"pixelLabExport": "PixelLab export failed ({status}). Try again later.",
+			"pixelLabTooLarge": "This character ZIP exceeds the 64 MB import limit.",
+			"pixelLabEmpty": "PixelLab returned an empty export."
 		},
-		"titleFile": "Import from file"
+		"titleFile": "Import from file",
+		"movesLeftOut": "Moves and States without artwork in these directions are left out: {moves}.",
+		"movesMismatch": "These moves use a different character size or camera view. Import that state as its own character."
 	},
 	"incompatible": {
 		"error": {

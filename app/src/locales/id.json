@@ -683,7 +683,8 @@
 		"titleDrawBehindThePreviousLayer": "Gambar di belakang lapisan sebelumnya",
 		"backward": "Ke belakang",
 		"makeFor": "Buat untuk animasi {move}",
-		"hideWhenWorn": "Item yang dicentang disembunyikan saat {name} dikenakan."
+		"hideWhenWorn": "Item yang dicentang disembunyikan saat {name} dikenakan.",
+		"showWholeUnder": "Tampilkan {slot} utuh di bawahnya"
 	},
 	"newCharacterButton": {
 		"newCharacter": "Karakter baru",
@@ -1214,7 +1215,9 @@
 		"notRecorded": "Tersimpan, tetapi perubahan ini tidak dapat dibatalkan: beberapa frame-nya tidak lagi tersimpan.",
 		"busy": "Tunggu hingga Urungkan atau Ulangi terakhir selesai. Jika tidak pernah selesai, muat ulang halaman.",
 		"notInHistory": "Langkah ini sudah tidak ada di riwayat.",
-		"saveFailed": "Perubahan terakhir Anda tidak dapat disimpan. Atasi kesalahan penyimpanan, lalu coba lagi."
+		"saveFailed": "Perubahan terakhir Anda tidak dapat disimpan. Atasi kesalahan penyimpanan, lalu coba lagi.",
+		"showWholeUnder": "Tampilkan {name} utuh di bawahnya",
+		"trimUnder": "Pangkas {name} di bawahnya"
 	},
 	"export": {
 		"sheet": {
@@ -1520,7 +1523,14 @@
 			"semiAlpha": "Tepi yang transparan sebagian diubah menjadi transparansi khas pixel art.",
 			"upscaledBase": "Gambar berdiri tampak diperbesar {scale}x. Gambar tetap seperti apa adanya: item yang dibuat darinya memakai lebih banyak piksel, mencampur ukuran piksel, dan pewarnaan ulang kurang bersih. Impor gambar asli 1x jika ada.",
 			"detailsDropped": "Beberapa detail karakter yang tersimpan rusak dan tidak disertakan. Siapkan rig pose-nya lagi jika perlu.",
-			"compressedBase": "Gambar berdiri tampak terkompresi atau diskalakan ulang: banyak warnanya hanya muncul sekali. Gambar tetap seperti apa adanya: item yang dibuat darinya lebih sulit dipotong, diwarnai ulang, dan disejajarkan. Impor gambar aslinya jika bisa."
+			"compressedBase": "Gambar berdiri tampak terkompresi atau diskalakan ulang: banyak warnanya hanya muncul sekali. Gambar tetap seperti apa adanya: item yang dibuat darinya lebih sulit dipotong, diwarnai ulang, dan disejajarkan. Impor gambar aslinya jika bisa.",
+			"stateMovesLeftOut": "Animasi dari “{state}” tidak disertakan: varian itu memakai ukuran karakter atau sudut kamera yang berbeda. Impor sebagai karakter terpisah.",
+			"paperDollPoses": "Hanya pose dasar yang diimpor. Pose boneka kertas lainnya tidak disertakan.",
+			"paperDollVariant": "“{item}” tidak disertakan: tidak ada gambarnya dalam ekspor ini.",
+			"paperDollLayers": "Beberapa frame “{item}” tidak disertakan: tidak pas dengan frame karakter.",
+			"tooManyMoves": "Hanya {kept} animasi pertama yang diimpor; {left} lainnya tidak disertakan. Karakter dapat memiliki hingga 99 animasi selain pose berdiri.",
+			"obliqueView": "PixelLab menggambar karakter ini dalam tampilan oblik. Gambarnya tetap seperti aslinya; item dan animasi baru memakai kamera atas tinggi, jadi periksa kecocokannya.",
+			"skippedOversized": "“{move}” yang menghadap {direction} tidak disertakan: gambarnya keluar dari frame karakter."
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1572,9 +1582,19 @@
 			"frameImage": "{path} bukan PNG atau melebihi batas ukuran impor.",
 			"cutPixels": "{path} akan kehilangan {cut} piksel terlihat dalam sel berukuran {frame} px. Impor karakter yang lebih kecil. Skala gambar tidak pernah diubah.",
 			"emptyFrame": "{path} adalah frame kosong.",
-			"nameLength": "Masukkan nama karakter sepanjang 1–60 karakter."
+			"nameLength": "Masukkan nama karakter sepanjang 1–60 karakter.",
+			"paperDollShape": "Ekspor boneka kertas ini memiliki paperdoll.json yang tidak valid. Unduh lagi dari PixelLab.",
+			"paperDollFile": "Ekspor boneka kertas ini tidak memiliki {path}. Unduh lagi dari PixelLab.",
+			"pixelLabPending": "PixelLab masih membuat karakter ini. Coba impor lagi setelah selesai.",
+			"pixelLabNotFound": "PixelLab tidak dapat menemukan karakter ini.",
+			"pixelLabFailed": "PixelLab tidak dapat menyelesaikan karakter ini, jadi tidak ada yang bisa diimpor.",
+			"pixelLabExport": "Ekspor PixelLab gagal ({status}). Coba lagi nanti.",
+			"pixelLabTooLarge": "ZIP karakter ini melebihi batas impor 64 MB.",
+			"pixelLabEmpty": "PixelLab mengembalikan ekspor kosong."
 		},
-		"titleFile": "Impor dari file"
+		"titleFile": "Impor dari file",
+		"movesLeftOut": "Animasi dan varian tanpa gambar di arah ini tidak disertakan: {moves}.",
+		"movesMismatch": "Animasi ini memakai ukuran karakter atau sudut kamera yang berbeda. Impor varian itu sebagai karakter terpisah."
 	},
 	"incompatible": {
 		"error": {

@@ -683,7 +683,8 @@
 		"titleDrawBehindThePreviousLayer": "이전 레이어 뒤에 그리기",
 		"backward": "뒤로",
 		"makeFor": "{move} 동작용 만들기",
-		"hideWhenWorn": "{name} 착용 중에는 선택한 아이템이 가려져요."
+		"hideWhenWorn": "{name} 착용 중에는 선택한 아이템이 가려져요.",
+		"showWholeUnder": "아래의 {slot} 전체 표시"
 	},
 	"newCharacterButton": {
 		"newCharacter": "새 캐릭터",
@@ -1214,7 +1215,9 @@
 		"notRecorded": "저장했지만 이 변경은 되돌릴 수 없어요. 일부 프레임이 더 이상 저장되어 있지 않아요.",
 		"busy": "마지막 실행 취소나 다시 실행이 끝날 때까지 기다려 주세요. 끝나지 않으면 페이지를 새로고침하세요.",
 		"notInHistory": "이 단계는 더 이상 기록에 없어요.",
-		"saveFailed": "최근 변경을 저장하지 못했어요. 저장소 오류를 해결한 다음 다시 시도하세요."
+		"saveFailed": "최근 변경을 저장하지 못했어요. 저장소 오류를 해결한 다음 다시 시도하세요.",
+		"showWholeUnder": "아래의 {name} 전체 표시",
+		"trimUnder": "아래의 {name} 다듬기"
 	},
 	"export": {
 		"sheet": {
@@ -1520,7 +1523,14 @@
 			"semiAlpha": "부분적으로 투명한 가장자리를 픽셀 아트 투명도로 변환했어요.",
 			"upscaledBase": "서 있는 그림이 {scale}배 확대된 것 같습니다. 그대로 유지됩니다. 여기서 만든 아이템은 픽셀이 더 많이 들고 픽셀 크기가 섞이며 색상 교체도 덜 깔끔합니다. 가능하면 원본 1x 이미지를 가져오세요.",
 			"detailsDropped": "저장된 캐릭터 정보 일부가 손상되어 제외했어요. 필요하면 자세 리그를 다시 설정하세요.",
-			"compressedBase": "서 있는 그림이 압축되거나 다시 조정된 것 같습니다. 많은 색이 한 번만 쓰였습니다. 그대로 가져오지만, 여기서 만든 아이템은 잘라내기, 색 변경, 정렬이 더 어렵습니다. 가능하면 원본을 가져오세요."
+			"compressedBase": "서 있는 그림이 압축되거나 다시 조정된 것 같습니다. 많은 색이 한 번만 쓰였습니다. 그대로 가져오지만, 여기서 만든 아이템은 잘라내기, 색 변경, 정렬이 더 어렵습니다. 가능하면 원본을 가져오세요.",
+			"stateMovesLeftOut": "“{state}” 상태의 동작은 제외됐어요. 이 상태는 다른 캐릭터 크기나 카메라 뷰를 사용해요. 별도의 캐릭터로 가져오세요.",
+			"paperDollPoses": "기본 포즈만 가져왔어요. 종이 인형의 다른 포즈는 제외됐어요.",
+			"paperDollVariant": "“{item}” 항목은 제외됐어요. 이 내보내기에 이미지가 없어요.",
+			"paperDollLayers": "“{item}” 항목의 일부 프레임이 제외됐어요. 캐릭터 프레임에 맞지 않아요.",
+			"tooManyMoves": "처음 {kept}개의 동작만 가져왔어요. 나머지 {left}개는 제외됐어요. 캐릭터에는 서 있기 외에 동작을 최대 99개까지 넣을 수 있어요.",
+			"obliqueView": "PixelLab이 이 캐릭터를 사선 투영으로 그렸어요. 이미지는 그대로 유지돼요. 새 아이템과 동작은 높은 탑다운 카메라를 사용하니 잘 맞는지 확인하세요.",
+			"skippedOversized": "“{move}”의 {direction} 방향은 제외됐어요. 이미지가 캐릭터 프레임 밖으로 나가요."
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1572,9 +1582,19 @@
 			"frameImage": "{path} 파일이 PNG가 아니거나 가져오기 크기 한도를 넘어요.",
 			"cutPixels": "{path} 파일은 {frame}px 셀에서 표시 픽셀 {cut}개를 잃게 돼요. 더 작은 캐릭터를 가져오세요. 아트워크 크기는 조정되지 않아요.",
 			"emptyFrame": "{path} 파일은 빈 프레임이에요.",
-			"nameLength": "캐릭터 이름은 1–60자로 입력하세요."
+			"nameLength": "캐릭터 이름은 1–60자로 입력하세요.",
+			"paperDollShape": "이 종이 인형 내보내기의 paperdoll.json이 올바르지 않아요. PixelLab에서 다시 다운로드하세요.",
+			"paperDollFile": "이 종이 인형 내보내기에 {path} 파일이 없어요. PixelLab에서 다시 다운로드하세요.",
+			"pixelLabPending": "PixelLab이 아직 이 캐릭터를 만드는 중이에요. 완료된 후 다시 가져오세요.",
+			"pixelLabNotFound": "PixelLab에서 이 캐릭터를 찾을 수 없어요.",
+			"pixelLabFailed": "PixelLab이 이 캐릭터 생성을 끝내지 못해 가져올 것이 없어요.",
+			"pixelLabExport": "PixelLab 내보내기에 실패했어요({status}). 나중에 다시 시도하세요.",
+			"pixelLabTooLarge": "이 캐릭터 ZIP이 가져오기 한도인 64 MB를 넘어요.",
+			"pixelLabEmpty": "PixelLab이 빈 내보내기를 반환했어요."
 		},
-		"titleFile": "파일에서 가져오기"
+		"titleFile": "파일에서 가져오기",
+		"movesLeftOut": "이 방향에 이미지가 없는 동작과 상태는 제외돼요: {moves}.",
+		"movesMismatch": "이 동작들은 다른 캐릭터 크기나 카메라 뷰를 사용해요. 해당 상태를 별도의 캐릭터로 가져오세요."
 	},
 	"incompatible": {
 		"error": {

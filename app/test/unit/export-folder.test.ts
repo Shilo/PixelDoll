@@ -29,18 +29,21 @@ const revisionGoldens: Record<keyof typeof runtimeFiles, Record<number, string>>
 	phaser: {
 		1: '5b65b219d3e7dba5ec472bd64eaca071ba57958bc93a66e77e9863bb5f703632',
 		2: '69e4bd1f391187c474298a09e9f2b90bb222cb55c87a55c6ef9a68da1a634382',
-		3: '1f27d0c87698477bbfd5e561bb83180f483d864e3b86372b82bd7ed8695c6916'
+		3: '1f27d0c87698477bbfd5e561bb83180f483d864e3b86372b82bd7ed8695c6916',
+		4: '1fe2ec12e678814d92c1f3fb93dbea65c6d76fe6399a4958962d8be3d2cf2fca'
 	},
 	'phaser-ae': {
 		1: 'dd4f21b017a8a5fa43a356d7b9dc69dc7e24e3da63ba5207c873fec71b81fc1c',
 		2: '99732f47cbc4c06ec1f3b3476dca0d1f0ae22d5234b012c8af49acdd7138f8a9',
-		3: 'e1c2dc825fd1da5b6aba5c1a07fb447b823d0a3403a809adf847a1620219169f'
+		3: 'e1c2dc825fd1da5b6aba5c1a07fb447b823d0a3403a809adf847a1620219169f',
+		4: '88bf05ebc761215bc512946ff2a4a9dddd79e3fee22fe155e34bc4a08575e017'
 	},
 	unity: { 2: 'ada697c9ac5fef326e92340f94483bb8965ce9d75f7e9213ed83210e9e88058d' }
 };
 
 // Captured at the fixture's fixed exportedAt from an isolated archive of 67b40dc8e. Updates cover integration guide
-// wording, layered coverage notes, and additive authoring declarations in the Phaser and Phaser AE schemas.
+// wording, layered coverage notes, additive authoring declarations in the Phaser and Phaser AE schemas, and the
+// runtime's per-item `untucks`.
 test.each(engines)('%s default ZIP preserves the archive and every entry', async (engine) => {
 	const built = await buildExport(await folderExportFixture(), exportOptions(engine));
 	expect(built.kind).toBe('requested');
