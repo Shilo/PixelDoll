@@ -7,7 +7,48 @@ import type {
 	Project,
 	Sha256
 } from '../store/manifest.ts';
+import { boundCarriedFit, type BodyFitting } from './body-fit-record.ts';
 import type { UnresolvedBodyFitting } from './body-revision.ts';
+
+/** Project the accepted outfit for one displayed cell before canonical visibility and masks. */
+export function projectBodyFitting(
+	project: Project,
+	items: Preset['items'],
+	fitting: BodyFitting | undefined,
+	key: CellKey
+) {
+	if (!fitting) return { project, items };
+	const { manifest } = project;
+	const carriedIds = new Set(fitting.carried.map(({ itemId }) => itemId));
+	let selection = items;
+	const projected = manifest.items.map((item) => {
+		if (
+			item.slot === 'body' ||
+			item.status !== 'accepted' ||
+			item.variantOf ||
+			items[item.slot] !== item.id ||
+			!carriedIds.has(item.id)
+		)
+			return item;
+		const fit = boundCarriedFit(manifest, fitting, item);
+		if (!fit || fit.pending.some((scope) => scope.key === key)) {
+			if (selection === items) selection = { ...items };
+			delete selection[item.slot];
+			return item;
+		}
+		// Only the compositor's item view gets the current compatibility hash. Layer identity
+		// must survive this projection because owner-local recolor images are keyed by layer.
+		return item.baseHash === manifest.rig.baseHash
+			? item
+			: { ...item, baseHash: manifest.rig.baseHash };
+	});
+	return {
+		project: projected.some((item, index) => item !== manifest.items[index])
+			? { ...project, manifest: { ...manifest, items: projected } }
+			: project,
+		items: selection
+	};
+}
 
 function needsFittingReview(
 	manifest: Manifest,

@@ -1,14 +1,18 @@
 import { expect, test } from 'vitest';
+import { composeCell } from '../../src/lib/compose/compose.ts';
 import { planBodyEdit } from '../../src/lib/frames/body-edit.ts';
 import {
 	composeFittingPreview,
 	fittingExportExclusions,
-	fittingSelectionForCell
+	fittingSelectionForCell,
+	projectBodyFitting
 } from '../../src/lib/frames/body-fitting.ts';
 import { applyBodyEdit } from '../../src/lib/frames/body-revision.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
+import { flipH } from '../../src/lib/rig/mirror.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
-import type { CellKey, Item } from '../../src/lib/store/manifest.ts';
+import { recolor } from '../../src/lib/runtime/colors.js';
+import type { CellKey, Item, Project } from '../../src/lib/store/manifest.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
 
 const target = { clip: 'walk', direction: 'east', cell: 1 } as const;
@@ -21,7 +25,7 @@ function pixel(image: Img, index: number) {
 	return Array.from(image.data.subarray(index * 4, index * 4 + 4));
 }
 
-async function fixture() {
+async function fixture(storedMirrorAlreadyMatches = false) {
 	const project = await equipmentFixture();
 	const { manifest, images } = project;
 	const { items, rig, slots, presets } = manifest;
@@ -38,10 +42,16 @@ async function fixture() {
 		loop: true
 	});
 	body.layers[0].cells!.walk = { east: [original, original] };
+	if (storedMirrorAlreadyMatches) {
+		const mirror = flipH(after);
+		const hash = await cellHash(mirror);
+		images.set(hash, mirror);
+		body.layers[0].cells!.walk.west = [null, hash];
+	}
 	const hatArt = hat.layers[0].cells!.rest.south![0]!;
 	hat.layers[0].cells!.walk = { east: [hatArt, hatArt] };
 	hat.coverage!.push('walk/east/0', 'walk/east/1');
-	hat.baseCut = { walk: { east: [[bodyPixel], [bodyPixel]] } };
+	hat.baseCut = { rest: { south: [[bodyPixel]] }, walk: { east: [[bodyPixel], [bodyPixel]] } };
 	hat.hides = ['accessory'];
 	slots[1].clips = ['hair'];
 	slots.push({ id: 'hair', class: 'worn', z: 120 }, { id: 'accessory', class: 'rigid', z: 140 });
@@ -146,4 +156,106 @@ test('reports each previously current affected item once and preserves editable 
 	expect(preview.manifest.presets[0].items.head).toBe('hat');
 	expect(preview.manifest.materials.find(({ id }) => id === 'hair')?.linkTo).toBe('hat');
 	expect(preview.images.get(staged.unresolvedFitting[0].beforeBody!)).toBeDefined();
+});
+
+test('projects successive accepted edits at source and linked mirror cells while keeping unaffected cuts', async () => {
+	const { project, staged, preview } = await fixture();
+	const other = { ...target, cell: 0 };
+	const original = project.images.get(project.manifest.items[0].layers[0].cells!.walk.east![0]!)!;
+	const edited = { ...original, data: original.data.slice() };
+	edited.data[bodyPixel * 4] += 2;
+	const plan = (await planBodyEdit(preview, other, original, edited))!;
+	const second = await applyBodyEdit(preview, plan, 'body-r2', staged.bodyFitting);
+	const accepted: Project = {
+		manifest: second.manifest,
+		images: new Map([...preview.images, ...second.images])
+	};
+	const outfit = accepted.manifest.presets[0].items;
+	const originalOutfit = { ...outfit };
+	const fitting = structuredClone(second.bodyFitting);
+
+	for (const cell of [0, 1])
+		for (const dir of ['east', 'west'] as const) {
+			const projected = projectBodyFitting(accepted, outfit, fitting, `walk/${dir}/${cell}`);
+			expect(projected.items.head).toBeUndefined();
+			const image = composeCell(projected.project, projected.items, 'walk', dir, cell);
+			const displayed = (index: number) => (dir === 'east' ? index : index - 2 * (index % 64) + 63);
+			expect(pixel(image, displayed(bodyPixel))).toEqual([182 - cell, 120, 90, 255]);
+			expect(pixel(image, displayed(hatPixel))[3]).toBe(0);
+			expect(pixel(image, displayed(pinPixel))[3]).toBe(255);
+		}
+
+	const colored = recolor(accepted, { hat: 'blue', 'spare-hat': 'red' });
+	const projected = projectBodyFitting(colored, outfit, fitting, 'rest/south/0');
+	const [body, hat] = accepted.manifest.items;
+	expect(projected.project.manifest.rig).toBe(accepted.manifest.rig);
+	expect(projected.project.manifest.items[0]).toBe(body);
+	expect(projected.project.manifest.items[1].layers).toBe(hat.layers);
+	expect(projected.project.layerImages).toBe(colored.layerImages);
+	expect(projected.items).toBe(outfit);
+	const unaffected = composeCell(projected.project, projected.items, 'rest', 'south', 0);
+	expect(pixel(unaffected, bodyPixel)[3]).toBe(0);
+	expect(pixel(unaffected, hatPixel)).toEqual([0, 0, 255, 255]);
+	expect(pixel(composeCell(colored, outfit, 'rest', 'south', 0), bodyPixel)[3]).toBe(255);
+	expect(hat.baseHash).toBe(project.manifest.rig.baseHash);
+	expect(outfit).toEqual(originalOutfit);
+});
+
+test('uses the displayed mirror key when a linked stored mirror already matched the body edit', async () => {
+	const { preview, staged } = await fixture(true);
+	const outfit = preview.manifest.presets[0].items;
+	const east = projectBodyFitting(preview, outfit, staged.bodyFitting, 'walk/east/1');
+	const west = projectBodyFitting(preview, outfit, staged.bodyFitting, 'walk/west/1');
+	expect(east.items.head).toBeUndefined();
+	expect(west.items.head).toBe('hat');
+	const image = composeCell(west.project, west.items, 'walk', 'west', 1);
+	expect(pixel(image, 50 * 64 + 43)[3]).toBe(0);
+	expect(pixel(image, 18 * 64 + 43)[3]).toBe(255);
+});
+
+test('withholds gear with ambiguous recorded fitting and preserves the existing stale preview', async () => {
+	const { project, preview, staged } = await fixture();
+	const outfit = preview.manifest.presets[0].items;
+	const fitting = staged.bodyFitting;
+	const hat = preview.manifest.items[1];
+	const changedGear: Project = {
+		...preview,
+		manifest: {
+			...preview.manifest,
+			items: preview.manifest.items.map((item) =>
+				item === hat ? { ...item, baseCut: undefined } : item
+			)
+		}
+	};
+	for (const [current, record] of [
+		[preview, { ...fitting, revisionId: 'wrong-revision' }],
+		[project, fitting],
+		[changedGear, fitting],
+		[preview, { ...fitting, carried: [...fitting.carried, fitting.carried[0]] }]
+	] as const) {
+		const projected = projectBodyFitting(current, outfit, record, 'rest/south/0');
+		expect(projected.items.head).toBeUndefined();
+		expect(projected.project.images).toBe(current.images);
+		expect(projected.project.manifest.items.find(({ id }) => id === hat.id)).toBe(
+			current.manifest.items.find(({ id }) => id === hat.id)
+		);
+	}
+
+	const stale: Project = {
+		...preview,
+		manifest: {
+			...preview.manifest,
+			items: preview.manifest.items.map((item) =>
+				item === hat ? { ...item, status: 'stale' } : item
+			)
+		}
+	};
+	const projected = projectBodyFitting(stale, outfit, fitting, 'rest/south/0');
+	expect(projected.project.manifest.items.find(({ id }) => id === hat.id)).toBe(
+		stale.manifest.items.find(({ id }) => id === hat.id)
+	);
+	expect(projected.items).toBe(outfit);
+	const image = composeCell(projected.project, projected.items, 'rest', 'south', 0);
+	expect(pixel(image, hatPixel)[3]).toBe(255);
+	expect(pixel(image, bodyPixel)[3]).toBe(255);
 });

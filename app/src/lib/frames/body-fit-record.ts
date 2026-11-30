@@ -58,6 +58,25 @@ function gearBinding(manifest: Manifest, item: Item) {
 	});
 }
 
+/** Return the single current proof for this exact accepted body and equipment artwork. */
+export function boundCarriedFit(manifest: Manifest, fitting: BodyFitting, item: Item) {
+	if (item.slot === 'body' || item.status !== 'accepted' || item.variantOf || fitting.version !== 1)
+		return;
+	const entries = fitting.carried.filter(({ itemId }) => itemId === item.id);
+	const [entry] = entries;
+	if (
+		entries.length !== 1 ||
+		!entry ||
+		entry.baseHash !== item.baseHash ||
+		entry.artwork !== gearBinding(manifest, item) ||
+		fitting.body !== bodyBinding(manifest) ||
+		fitting.revisionId !==
+			manifest.items.find(({ id }) => id === manifest.rig.baseItem)?.frameEdits?.at(-1)?.id
+	)
+		return;
+	return entry;
+}
+
 /** Carry original fit proof forward, including items with no contribution on this edit's cells. */
 export function carryBodyFitting(
 	before: Manifest,
