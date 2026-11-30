@@ -333,7 +333,7 @@
 		"unavailable": "Diese Blickrichtung ist für die Figur nicht verfügbar.",
 		"mirrorSource": "Behalte {source} oder schalte die Spiegelung für {mirror} aus.",
 		"moveArtwork": "Behalte eine Blickrichtung mit Grafiken für {moves}.",
-		"equipmentArtwork": "Behalte eine Richtung mit Grafik für {items} oder verschiebe diese Gegenstände zuerst in den Papierkorb."
+		"equipmentArtwork": "Behalte eine Richtung mit Grafik für {items}."
 	},
 	"directionNames": {
 		"south": "Süden",
@@ -461,6 +461,10 @@
 		"noGenerationDetailsWereSavedForThis": "Für diese Figur wurden keine Generierungsdetails gespeichert."
 	},
 	"directionsSheet": {
+		"previewLabel": "Vorschau der Basisfigur",
+		"previewRemoved": "{direction} wird entfernt",
+		"confirmUnlink": "Wenn du die Spiegelung für {directions} ausschaltest, bleiben die aktuellen Bilder als eigenständige Ansicht erhalten.",
+		"itemsWithoutArtwork": "Diese Gegenstände bleiben in deiner Garderobe, haben aber in den beibehaltenen Richtungen keine Grafik mehr: {items}.",
 		"characterUnavailable": "Diese gespeicherte Figur ist nicht mehr verfügbar.",
 		"removed": {
 			"one": "{count} Blickrichtung entfernt",

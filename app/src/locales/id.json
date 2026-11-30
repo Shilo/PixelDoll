@@ -326,7 +326,7 @@
 		"unavailable": "Arah tersebut tidak tersedia untuk karakter ini.",
 		"mirrorSource": "Pertahankan arah {source} atau nonaktifkan cerminan untuk arah {mirror}.",
 		"moveArtwork": "Pertahankan arah yang memiliki gambar untuk {moves}.",
-		"equipmentArtwork": "Pertahankan satu arah yang punya gambar untuk {items}, atau pindahkan item itu ke tempat sampah dulu."
+		"equipmentArtwork": "Pertahankan satu arah yang punya gambar untuk {items}."
 	},
 	"directionNames": {
 		"south": "Selatan",
@@ -453,6 +453,10 @@
 		"noGenerationDetailsWereSavedForThis": "Tidak ada detail generasi yang tersimpan untuk karakter ini."
 	},
 	"directionsSheet": {
+		"previewLabel": "Pratinjau karakter dasar",
+		"previewRemoved": "Arah {direction} akan dihapus",
+		"confirmUnlink": "Menonaktifkan pencerminan untuk {directions} mempertahankan bingkai saat ini sebagai tampilan mandiri.",
+		"itemsWithoutArtwork": "Item berikut tetap ada di lemari, tetapi tidak memiliki gambar di arah yang dipertahankan: {items}.",
 		"characterUnavailable": "Karakter tersimpan ini tidak lagi tersedia.",
 		"removed": {
 			"other": "{count} arah dihapus"

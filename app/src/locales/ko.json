@@ -326,7 +326,7 @@
 		"unavailable": "이 캐릭터에는 해당 방향을 사용할 수 없어요.",
 		"mirrorSource": "{source} 방향을 유지하거나 {mirror} 대칭을 끄세요.",
 		"moveArtwork": "{moves} 동작에 아트워크가 있는 방향을 유지하세요.",
-		"equipmentArtwork": "{items}의 그림이 있는 방향을 하나 남기거나, 먼저 그 아이템을 휴지통으로 옮기세요."
+		"equipmentArtwork": "{items}의 그림이 있는 방향을 하나 남기세요."
 	},
 	"directionNames": {
 		"south": "남쪽",
@@ -453,6 +453,10 @@
 		"noGenerationDetailsWereSavedForThis": "이 캐릭터에 저장된 생성 세부 정보가 없어요."
 	},
 	"directionsSheet": {
+		"previewLabel": "기본 캐릭터 미리보기",
+		"previewRemoved": "{direction} 방향이 제거됩니다",
+		"confirmUnlink": "{directions}의 미러링을 끄면 현재 프레임이 독립된 방향으로 유지됩니다.",
+		"itemsWithoutArtwork": "다음 아이템은 옷장에 남지만 유지한 방향에는 그림이 없습니다: {items}.",
 		"characterUnavailable": "이 저장된 캐릭터는 더 이상 사용할 수 없어요.",
 		"removed": {
 			"other": "방향 {count}개를 제거했어요"

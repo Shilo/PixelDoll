@@ -333,7 +333,7 @@
 		"unavailable": "Cette direction n’est pas disponible pour ce personnage.",
 		"mirrorSource": "Conservez la vue {source} ou désactivez le miroir pour la vue {mirror}.",
 		"moveArtwork": "Conservez une direction avec des images pour {moves}.",
-		"equipmentArtwork": "Gardez une direction avec un visuel pour {items}, ou placez d’abord ces objets dans la corbeille."
+		"equipmentArtwork": "Gardez une direction avec un visuel pour {items}."
 	},
 	"directionNames": {
 		"south": "Sud",
@@ -461,6 +461,10 @@
 		"noGenerationDetailsWereSavedForThis": "Aucun détail de génération n’a été enregistré pour ce personnage."
 	},
 	"directionsSheet": {
+		"previewLabel": "Aperçu du personnage de base",
+		"previewRemoved": "La direction {direction} sera supprimée",
+		"confirmUnlink": "Désactiver la symétrie pour {directions} conserve les images actuelles comme vue indépendante.",
+		"itemsWithoutArtwork": "Ces objets restent dans votre garde-robe, mais n’auront plus de visuel dans les directions conservées : {items}.",
 		"characterUnavailable": "Ce personnage enregistré n’est plus disponible.",
 		"removed": {
 			"one": "{count} direction supprimée",

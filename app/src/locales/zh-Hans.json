@@ -326,7 +326,7 @@
 		"unavailable": "此角色无法使用该朝向。",
 		"mirrorSource": "请保留{source}，或关闭其{mirror}镜像。",
 		"moveArtwork": "请保留一个有{moves}图像的朝向。",
-		"equipmentArtwork": "请保留一个有 {items} 图像的方向，或先将这些物品移到回收站。"
+		"equipmentArtwork": "请保留一个有 {items} 图像的方向。"
 	},
 	"directionNames": {
 		"south": "南",
@@ -453,6 +453,10 @@
 		"noGenerationDetailsWereSavedForThis": "未为此角色保存生成详情。"
 	},
 	"directionsSheet": {
+		"previewLabel": "基础角色预览",
+		"previewRemoved": "将移除{direction}方向",
+		"confirmUnlink": "关闭{directions}的镜像后，当前帧会保留为独立视角。",
+		"itemsWithoutArtwork": "这些物品会留在衣橱中，但在保留的方向上将没有图像：{items}。",
 		"characterUnavailable": "此已保存角色已不可用。",
 		"removed": {
 			"other": "已移除 {count} 个朝向"

@@ -72,7 +72,7 @@ export function editDirectionChoice(
 }
 
 export function directionProblemError(
-	{ manifest, images }: Project,
+	manifest: Manifest,
 	directions: readonly RigDirection[]
 ): LocalizedError | undefined {
 	if (!directions.length)
@@ -98,7 +98,6 @@ export function directionProblemError(
 				{ source: mirrorOf, mirror: id }
 			);
 	}
-	const base = manifest.items.find(({ id }) => id === manifest.rig.baseItem);
 	const artwork = directions.map((dir) => directionArtwork(manifest.rig.directions, dir));
 	if (
 		artwork.some(({ flip }) => flip) &&
@@ -112,7 +111,6 @@ export function directionProblemError(
 			'This character has an off-center layer that cannot be mirrored.',
 			'directionProblem.offCenterLayer'
 		);
-	const artworkDirs = artwork.map(({ id }) => id);
 	const empty = movesWithoutArtwork(manifest, directions);
 	if (empty.length)
 		return new LocalizedError(
@@ -120,32 +118,37 @@ export function directionProblemError(
 			'directionProblem.moveArtwork',
 			{ moves: empty.map(({ id }) => id), moveIds: manifest.rig.animations.map(({ id }) => id) }
 		);
-	if (manifest.items.length > 1) {
-		const visible = (hash: Sha256) => {
-			const image = images.get(hash);
-			if (!image) return false;
-			const cached = visibleCells.get(image);
-			if (cached !== undefined) return cached;
-			const opaque = !!opaqueBox(image);
-			visibleCells.set(image, opaque);
-			return opaque;
-		};
-		const hasArtwork = (item: Item, views: readonly DirectionName[]) =>
-			views.some((dir) =>
-				manifest.rig.animations.some((move) => hasCells(manifest, item, move.id, dir, visible))
-			);
-		const stranded = manifest.items.filter(
-			(item) =>
-				item !== base && !hasArtwork(item, artworkDirs) && hasArtwork(item, [...original.keys()])
-		);
-		if (stranded.length)
-			return new LocalizedError(
-				`Keep a direction with artwork for ${stranded.map(({ name }) => name).join(', ')}, or move those items to the Trash first.`,
-				'directionProblem.equipmentArtwork',
-				{ items: stranded.map(({ name }) => name) }
-			);
-	}
 	return undefined;
+}
+
+/** Equipment whose last visible fitted frame would be removed or replaced. */
+export function itemsLosingArtwork(
+	{ manifest, images }: Project,
+	directions: readonly RigDirection[]
+): Item[] {
+	const original = manifest.rig.directions;
+	const originalIds = original.map(({ id }) => id);
+	const retained = directions.map((dir) => directionArtwork(original, dir).id);
+	const visible = (hash: Sha256) => {
+		const image = images.get(hash);
+		if (!image) return false;
+		const cached = visibleCells.get(image);
+		if (cached !== undefined) return cached;
+		const opaque = !!opaqueBox(image);
+		visibleCells.set(image, opaque);
+		return opaque;
+	};
+	const hasArtwork = (item: Item, views: readonly DirectionName[]) =>
+		views.some((dir) =>
+			manifest.rig.animations.some((move) => hasCells(manifest, item, move.id, dir, visible))
+		);
+	return manifest.items.filter(
+		(item) =>
+			item.slot !== 'body' &&
+			!item.variantOf &&
+			!hasArtwork(item, retained) &&
+			hasArtwork(item, originalIds)
+	);
 }
 
 /** Moves whose base has no artwork in any of `directions`, counting a mirror as its source's artwork. */
@@ -175,7 +178,20 @@ export function importDirectionChoice(project: Project, directions: readonly Rig
 				}
 			}
 		: project;
-	return { problem: directionProblemError(kept, directions), leftOut: leftOut.map(({ id }) => id) };
+	const problem = directionProblemError(kept.manifest, directions);
+	const lostItems = problem ? [] : itemsLosingArtwork(kept, directions).map(({ name }) => name);
+	return {
+		problem:
+			problem ??
+			(lostItems.length
+				? new LocalizedError(
+						`Keep a direction with artwork for ${lostItems.join(', ')}.`,
+						'directionProblem.equipmentArtwork',
+						{ items: lostItems }
+					)
+				: undefined),
+		leftOut: leftOut.map(({ id }) => id)
+	};
 }
 
 function pruneDirections<T>(
@@ -216,7 +232,7 @@ export async function configureDirections<Data extends DirectionData>(
 	directions: RigDirection[],
 	images: Project['images']
 ): Promise<{ record: Data; newImages: Map<Sha256, Img> }> {
-	const problem = directionProblemError({ manifest: record.manifest, images }, directions);
+	const problem = directionProblemError(record.manifest, directions);
 	if (problem) throw problem;
 	const result = structuredClone(record);
 	const { manifest } = result;
@@ -429,7 +445,8 @@ export async function configureImportedDirections(
 	directions: RigDirection[],
 	extra: Pick<StoredProject, 'skeletons' | 'rigQa'> = {}
 ) {
-	const { leftOut } = importDirectionChoice(project, directions);
+	const { problem, leftOut } = importDirectionChoice(project, directions);
+	if (problem) throw problem;
 	if (leftOut.length) {
 		const keep = new Set(
 			project.manifest.rig.animations.map(({ id }) => id).filter((id) => !leftOut.includes(id))

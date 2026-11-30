@@ -1547,14 +1547,24 @@ test('character directions can be mirrored and unlinked on import and after savi
 		'aria-pressed',
 		'true'
 	);
-	await settings.getByRole('button', { name: 'Save', exact: true }).click();
+	const reviewChanges = settings.getByRole('button', { name: 'Review changes' });
+	await reviewChanges.click();
+	const replacement = page.getByRole('alertdialog', { name: 'Change directions?', exact: true });
+	await expect(replacement).toContainText(
+		'Turning off mirroring for West keeps the current frames'
+	);
+	await expect(replacement.getByRole('img', { name: 'West', exact: true })).toBeVisible();
+	await expect(replacement.getByRole('button', { name: 'Cancel' })).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(settings).toBeVisible();
+	await reviewChanges.click();
+	await replacement.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(settings).toBeHidden();
 	await reloadStudio(page);
 	await openDirections();
 	await expect(savedWestMirror).toHaveAttribute('aria-pressed', 'false');
 	await savedWestMirror.click();
-	await settings.getByRole('button', { name: 'Review changes' }).click();
-	const replacement = page.getByRole('alertdialog', { name: 'Change directions?', exact: true });
+	await reviewChanges.click();
 	await expect(replacement).toContainText('replaces the artwork for West');
 	await replacement.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(settings).toBeHidden();
@@ -1608,8 +1618,16 @@ test('character directions can be mirrored and unlinked on import and after savi
 	await expect(west).toHaveAttribute('aria-pressed', 'true');
 	await northWest.click();
 	await southEast.click();
+	await expect(settings.getByRole('img', { name: 'North-west will be removed' })).toBeVisible();
+	await page.setViewportSize({ width: 320, height: 568 });
+	const preview = settings.getByRole('list', { name: 'Character base preview' });
+	await expect.poll(() => preview.evaluate((strip) => strip.clientHeight >= 72)).toBe(true);
+	await page.setViewportSize(viewport);
 	await review.click();
 	const confirmation = page.getByRole('alertdialog', { name: 'Remove 2 directions?', exact: true });
+	await expect(
+		confirmation.getByRole('list', { name: 'Character base preview' }).getByRole('img')
+	).toHaveCount(6);
 	await expect(confirmation).toContainText('North west');
 	await expect(confirmation).toContainText('South east');
 	await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click();

@@ -333,7 +333,7 @@
 		"unavailable": "That direction is not available for this character.",
 		"mirrorSource": "Keep {source} or turn off its {mirror} mirror.",
 		"moveArtwork": "Keep a direction with artwork for {moves}.",
-		"equipmentArtwork": "Keep a direction with artwork for {items}, or move those items to the Trash first."
+		"equipmentArtwork": "Keep a direction with artwork for {items}."
 	},
 	"directionNames": {
 		"south": "South",
@@ -461,6 +461,10 @@
 		"noGenerationDetailsWereSavedForThis": "No generation details were saved for this character."
 	},
 	"directionsSheet": {
+		"previewLabel": "Character base preview",
+		"previewRemoved": "{direction} will be removed",
+		"confirmUnlink": "Turning off mirroring for {directions} keeps the current frames as an independent view.",
+		"itemsWithoutArtwork": "These items stay in your wardrobe but will have no artwork in the kept directions: {items}.",
 		"characterUnavailable": "This saved character is no longer available.",
 		"removed": {
 			"one": "Removed {count} direction",

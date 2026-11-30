@@ -333,7 +333,7 @@
 		"unavailable": "Bu yön bu karakter için kullanılamıyor.",
 		"mirrorSource": "{source} yönünü tutun veya {mirror} aynalamasını kapatın.",
 		"moveArtwork": "Şu animasyonlar için görseli olan bir yön tutun: {moves}.",
-		"equipmentArtwork": "{items} için görseli olan bir yönü koruyun ya da önce o eşyaları çöp kutusuna taşıyın."
+		"equipmentArtwork": "{items} için görseli olan bir yönü koruyun."
 	},
 	"directionNames": {
 		"south": "Güney",
@@ -461,6 +461,10 @@
 		"noGenerationDetailsWereSavedForThis": "Bu karakterin üretim ayrıntıları kaydedilmemiş."
 	},
 	"directionsSheet": {
+		"previewLabel": "Temel karakter önizlemesi",
+		"previewRemoved": "{direction} yönü kaldırılacak",
+		"confirmUnlink": "{directions} için yansıtmayı kapatmak mevcut kareleri bağımsız bir görünüm olarak korur.",
+		"itemsWithoutArtwork": "Bu eşyalar gardırobunda kalır, ancak korunan yönlerde görselleri olmaz: {items}.",
 		"characterUnavailable": "Bu kayıtlı karakter artık kullanılamıyor.",
 		"removed": {
 			"one": "{count} yön kaldırıldı",

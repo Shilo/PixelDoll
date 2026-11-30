@@ -19,7 +19,8 @@ import {
 	configureImportedDirections,
 	configureDirections,
 	editDirectionChoice,
-	importDirectionChoice
+	importDirectionChoice,
+	itemsLosingArtwork
 } from '../../src/lib/rig/directions.ts';
 import { flipH } from '../../src/lib/rig/mirror.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
@@ -399,6 +400,8 @@ test('removing saved directions prunes fitted equipment but never changes retain
 	const retained = manifest.rig.directions.filter(({ id }) => id !== 'west');
 	const sparse = structuredClone(original);
 	const hat = sparse.manifest.items.find(({ id }) => id === stale.id)!;
+	hat.baseHash = sparse.manifest.rig.baseHash;
+	sparse.manifest.presets[0].items[hat.slot] = hat.id;
 	for (const layer of hat.layers)
 		for (const rows of Object.values(layer.cells ?? {})) {
 			rows.west = rows.south;
@@ -407,8 +410,17 @@ test('removing saved directions prunes fitted equipment but never changes retain
 	const blank = makeImg(64, 64);
 	const blankHash = await cellHash(blank);
 	const images = new Map(project.images).set(blankHash, blank);
-	hat.layers[0].cells!.walk.south = [blankHash];
-	await expect(configureDirections(sparse, retained, images)).rejects.toThrow(hat.name);
+	hat.layers[0].cells!.walk.south = Array.from(
+		{ length: manifest.rig.animations.find(({ id }) => id === 'walk')!.cells },
+		() => blankHash
+	);
+	expect(itemsLosingArtwork({ manifest: sparse.manifest, images }, retained)).toEqual([hat]);
+	const { record: sparseTrimmed } = await configureDirections(sparse, retained, images);
+	const keptHat = sparseTrimmed.manifest.items.find(({ id }) => id === hat.id)!;
+	expect(keptHat.name).toBe(hat.name);
+	expect(keptHat.layers[0].cells!.walk.west).toBeUndefined();
+	expect(sparseTrimmed.manifest.presets).toEqual(sparse.manifest.presets);
+	expect(validate({ manifest: sparseTrimmed.manifest, images })).toEqual([]);
 	const {
 		record: { manifest: trimmed }
 	} = await configureDirections(original, retained, project.images);

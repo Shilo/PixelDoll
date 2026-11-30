@@ -333,7 +333,7 @@
 		"unavailable": "Essa direção não está disponível para este personagem.",
 		"mirrorSource": "Mantenha {source} ou desative o espelhamento de {mirror}.",
 		"moveArtwork": "Mantenha uma direção com arte para {moves}.",
-		"equipmentArtwork": "Mantenha uma direção com arte para {items} ou mova esses itens para a lixeira primeiro."
+		"equipmentArtwork": "Mantenha uma direção com arte para {items}."
 	},
 	"directionNames": {
 		"south": "Sul",
@@ -461,6 +461,10 @@
 		"noGenerationDetailsWereSavedForThis": "Nenhum detalhe de geração foi salvo para este personagem."
 	},
 	"directionsSheet": {
+		"previewLabel": "Prévia do personagem base",
+		"previewRemoved": "A direção {direction} será removida",
+		"confirmUnlink": "Desativar o espelhamento em {directions} mantém os quadros atuais como uma vista independente.",
+		"itemsWithoutArtwork": "Estes itens continuam no seu guarda-roupa, mas ficam sem arte nas direções mantidas: {items}.",
 		"characterUnavailable": "Este personagem salvo não está mais disponível.",
 		"removed": {
 			"one": "{count} direção removida",

@@ -326,7 +326,7 @@
 		"unavailable": "その向きはこのキャラクターでは利用できません。",
 		"mirrorSource": "{source}を残すか、{mirror}の反転をオフにしてください。",
 		"moveArtwork": "{moves}のアートワークがある向きを残してください。",
-		"equipmentArtwork": "{items} の画像がある向きを 1 つ残すか、先にそれらのアイテムをゴミ箱に移動してください。"
+		"equipmentArtwork": "{items} の画像がある向きを 1 つ残してください。"
 	},
 	"directionNames": {
 		"south": "南",
@@ -453,6 +453,10 @@
 		"noGenerationDetailsWereSavedForThis": "このキャラクターの生成の詳細は保存されていません。"
 	},
 	"directionsSheet": {
+		"previewLabel": "素体のプレビュー",
+		"previewRemoved": "{direction} は削除されます",
+		"confirmUnlink": "{directions} のミラーを解除すると、現在のフレームが独立した向きとして保持されます。",
+		"itemsWithoutArtwork": "次のアイテムはワードローブに残りますが、保持した向きに画像がありません：{items}。",
 		"characterUnavailable": "この保存済みキャラクターは利用できなくなりました。",
 		"removed": {
 			"other": "{count}方向を削除しました"

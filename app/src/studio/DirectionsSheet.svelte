@@ -9,14 +9,26 @@
 	import Sheet from './Sheet.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import DirectionCompass from './DirectionCompass.svelte';
+	import Sprite from './Sprite.svelte';
+	import MirrorViews from '@lucide/svelte/icons/triangles-centerline-dashed-vertical';
+	import { composeCell } from '../lib/compose/compose.ts';
+	import { flipH } from '../lib/rig/mirror.ts';
 	import {
 		availableDirectionViews,
 		configureDirections,
+		directionArtwork,
 		directionProblemError,
-		editDirectionChoice
+		editDirectionChoice,
+		itemsLosingArtwork
 	} from '../lib/rig/directions.ts';
-	import { displayDirectionList, displayDirectionProblem } from './displayDirectionProblem.ts';
-	import type { DirectionName, RigDirection } from '../lib/rig/rig.ts';
+	import {
+		displayDirectionList,
+		displayDirectionProblem,
+		formatList
+	} from './displayDirectionProblem.ts';
+	import { displayDirection, displayDirectionShort } from './displayDirection.ts';
+	import { DEFAULT_MOVE, type DirectionName, type RigDirection } from '../lib/rig/rig.ts';
+	import { COMPASS } from './characterConfig.ts';
 	import * as db from '../lib/store/db.ts';
 	import { loadProject, pngBlobs } from '../lib/store/project.ts';
 	import { downloadCharacterZip } from './download.svelte.ts';
@@ -33,7 +45,7 @@
 		toast,
 		ui
 	} from './state.svelte.ts';
-	import { Download } from './icons.ts';
+	import { Download, TriangleAlert } from './icons.ts';
 
 	let { id }: { id: string } = $props();
 	let loaded = $state.raw<Awaited<ReturnType<typeof loadProject>>>();
@@ -52,6 +64,13 @@
 			!mirrorOf && retained.some((view) => view.id === id && view.mirrorOf) ? [id] : []
 		)
 	);
+	const unlinked = $derived(
+		retained
+			.filter(
+				({ id, mirrorOf }) => !mirrorOf && original.some((view) => view.id === id && view.mirrorOf)
+			)
+			.map(({ id }) => id)
+	);
 	const changed = $derived(
 		retained.length !== original.length ||
 			retained.some(
@@ -66,9 +85,32 @@
 	);
 	const blocked = $derived(directionEditsBlocked(id));
 	const problem = $derived(
-		loaded && changed ? directionProblemError(loaded.project, retained) : undefined
+		record && changed ? directionProblemError(record.manifest, retained) : undefined
 	);
-	const losesCardinal = $derived(excluded.some((dir) => !dir.includes('-')));
+	const lostArtwork = $derived(
+		loaded && changed && !problem ? itemsLosingArtwork(loaded.project, retained) : []
+	);
+	const previews = $derived.by(() => {
+		if (!loaded) return [];
+		const { project } = loaded;
+		const move =
+			project.manifest.rig.animations.find(({ id }) => id === DEFAULT_MOVE) ??
+			project.manifest.rig.animations[0];
+		if (!move) return [];
+		return COMPASS.flatMap((id) => {
+			if (!id) return [];
+			const picked = retained.find((view) => view.id === id);
+			const view = picked ?? original.find((view) => view.id === id);
+			if (!view) return [];
+			const artwork = directionArtwork(original, view);
+			const image = composeCell(project, {}, move.id, artwork.id, move.frames[0]?.cell ?? 0);
+			return [{ ...view, removed: !picked, image: artwork.flip ? flipH(image) : image }];
+		});
+	});
+	const losesCardinal = $derived(
+		originalIds.filter((dir) => !dir.includes('-')).length === 4 &&
+			excluded.some((dir) => !dir.includes('-'))
+	);
 	$effect(() => {
 		const projectId = id;
 		const controller = new AbortController();
@@ -168,9 +210,7 @@
 		<p class="muted">
 			{t('directionsSheet.chooseWhichDirectionsToKeepForName', { name: record.manifest.name })}.
 		</p>
-		{#if originalIds.some((dir) => dir.includes('east') || dir.includes('west'))}
-			<p class="muted small">{t('directionsSheet.mirrorEditHint')}</p>
-		{/if}
+		{@render preview(false)}
 		<DirectionCompass
 			label={t('directionsSheet.labelDirectionsToKeep')}
 			available={availableDirectionViews(original)}
@@ -182,6 +222,9 @@
 			ontoggle={(dir) => toggle(dir, 'direction')}
 			onmirror={(dir) => toggle(dir, 'mirror')}
 		/>
+		{#if originalIds.some((dir) => dir.includes('east') || dir.includes('west'))}
+			<p class="muted small">{t('directionsSheet.mirrorEditHint')}</p>
+		{/if}
 		{#if problem || blocked}<p
 				class="bu-notice"
 				data-size="compact"
@@ -191,6 +234,7 @@
 				{problem ? displayDirectionProblem(problem.translation) : displayError(blocked)}
 			</p>{/if}
 		{#if !problem && blockedByWork(blocked)}{@render viewPending()}{/if}
+		{#if lostArtwork.length}{@render artworkWarning()}{/if}
 		{#if error && !confirm}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
 				{displayDirectionProblem(error)}<ReportButton {error} />
 			</p>{/if}
@@ -216,17 +260,52 @@
 			data-trail="directions.save"
 			onclick={() => {
 				error = '';
-				if (excluded.length || replaced.length) confirm = true;
-				else void save();
+				confirm = true;
 			}}
-			>{#if excluded.length || replaced.length}
-				{openerLabel(
-					t(removalOnly ? 'directionsSheet.reviewRemoval' : 'directionsSheet.reviewChanges')
-				)}<SurfaceChevron />
-			{:else}{t('common.save')}{/if}</button
+			>{openerLabel(
+				t(removalOnly ? 'directionsSheet.reviewRemoval' : 'directionsSheet.reviewChanges')
+			)}<SurfaceChevron /></button
 		>
 	{/snippet}
 </Sheet>
+
+{#snippet preview(after: boolean)}
+	<ul class="direction-preview" role="list" aria-label={t('directionsSheet.previewLabel')}>
+		{#each after ? previews.filter(({ removed }) => !removed) : previews as view (view.id)}
+			{@const direction = displayDirection(view.id)}
+			<li data-removed={view.removed || undefined}>
+				<Sprite
+					img={view.image}
+					k={2}
+					limit={72}
+					label={view.removed
+						? t('directionsSheet.previewRemoved', { direction })
+						: view.mirrorOf
+							? t('directionCompass.mirroredDirection', {
+									name: direction,
+									source: displayDirection(view.mirrorOf)
+								})
+							: direction}
+				/>
+				<span aria-hidden="true">
+					{displayDirectionShort(view.id)}
+					{#if view.mirrorOf && !view.removed}<MirrorViews size={13} />{/if}
+				</span>
+			</li>
+		{/each}
+	</ul>
+{/snippet}
+
+{#snippet artworkWarning()}
+	<p class="bu-notice artwork-warning" data-size="compact" data-tone="warning" role="status">
+		<TriangleAlert size={16} aria-hidden="true" />
+		<span
+			>{t('directionsSheet.itemsWithoutArtwork', {
+				items: formatList(lostArtwork.map(({ name }) => name))
+			})}</span
+		>
+	</p>
+{/snippet}
 
 {#snippet viewPending()}
 	<button
@@ -258,6 +337,7 @@
 		oncancel={() => (confirm = false)}
 		onconfirm={() => void save()}
 	>
+		{@render preview(true)}
 		{#if excluded.length}<p>
 				{t(removalOnly ? 'directionsSheet.confirmRemoval' : 'directionsSheet.confirmMixedRemoval', {
 					directions: displayDirectionList(excluded)
@@ -266,6 +346,48 @@
 		{#if replaced.length}<p>
 				{t('directionsSheet.confirmReplace', { directions: displayDirectionList(replaced) })}
 			</p>{/if}
+		{#if unlinked.length}<p>
+				{t('directionsSheet.confirmUnlink', { directions: displayDirectionList(unlinked) })}
+			</p>{/if}
+		{#if lostArtwork.length}{@render artworkWarning()}{/if}
 		{#if losesCardinal}<p>{t('directionsSheet.rPGMakerExportNeedsAllFourCardinal')}</p>{/if}
 	</ConfirmDialog>
 {/if}
+
+<style>
+	.direction-preview {
+		display: flex;
+		flex-shrink: 0;
+		justify-content: safe center;
+		gap: 8px;
+		margin: 0 0 12px;
+		padding: 8px;
+		list-style: none;
+		overflow-x: auto;
+		background: var(--stage);
+		border-radius: var(--r-card);
+	}
+	.direction-preview li {
+		display: grid;
+		grid-template-rows: 72px auto;
+		place-items: center;
+		gap: 4px;
+		flex: 0 0 72px;
+		font-size: var(--fs-sm);
+	}
+	.direction-preview li > span {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+	}
+	.direction-preview [data-removed] {
+		opacity: 0.55;
+		text-decoration: line-through;
+	}
+	.artwork-warning {
+		text-align: start;
+	}
+	.direction-preview ~ p + p {
+		margin-top: 8px;
+	}
+</style>
