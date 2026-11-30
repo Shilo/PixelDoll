@@ -14829,3 +14829,110 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 	expect(downloads).toEqual([]);
 	expect(apiCalls).toEqual([]);
 });
+
+test('native editor prototype shares range Move, pixels and joints across clips', async ({
+	page
+}, info) => {
+	const dev = info.config.projects.find(({ name }) => name === 'browser-selftests')!.use.baseURL!;
+	await page.goto(new URL('/editor-prototype.html', dev).href);
+	const editor = page.locator('pixel-editor');
+	const canvas = editor.getByRole('application');
+	const state = () =>
+		editor.evaluate(async (element) => {
+			const controller = await (
+				element as import('@pixeldoll/editor').PixelEditorElement
+			).getController();
+			const current = controller.getState();
+			return {
+				session: current.sessionId,
+				tool: current.tool,
+				hostTool: current.hostTool,
+				label: current.undoLabel,
+				frames: current.frames.length,
+				layers: current.layers.length
+			};
+		});
+	await expect(page.locator('#status')).toContainText(/Walk.*frame 3/i);
+	expect(await state()).toMatchObject({ frames: 15, hostTool: null });
+	expect((await state()).layers).toBeGreaterThan(6);
+	const session = (await state()).session;
+	await expect(editor.getByRole('listbox', { name: 'Frames' })).toBeVisible();
+	await page.getByLabel('Move from').fill('3');
+	await page.getByLabel('Through').fill('5');
+	await editor.locator('button[data-tool="move"]').click();
+	await canvas.press('ArrowLeft');
+	await expect.poll(async () => (await state()).label).toBe('Move');
+
+	await page.getByRole('combobox', { name: 'View', exact: true }).selectOption('cross-punch');
+	expect((await state()).session).toBe(session);
+	const layers = editor.getByRole('button', { name: 'Layers', exact: true });
+	if ((await layers.getAttribute('aria-pressed')) !== 'true') await layers.click();
+	const body = editor.getByRole('button', { name: 'Body', exact: true });
+	await expect(body).toBeVisible();
+	await body.click();
+	await editor.locator('button[data-tool="eraser"]').click();
+	const bodyPoint = await editor.evaluate(async (element) => {
+		const controller = await (
+			element as import('@pixeldoll/editor').PixelEditorElement
+		).getController();
+		const cel = controller.readCel(controller.getState().target)!;
+		const index = cel.data.findIndex((alpha, i) => i % 4 === 3 && alpha !== 0) >> 2;
+		const { x, y } = controller.documentToClient({
+			x: cel.x + (index % cel.width) + 0.5,
+			y: cel.y + Math.floor(index / cel.width) + 0.5
+		});
+		return { x, y };
+	});
+	await page.mouse.click(bodyPoint.x, bodyPoint.y);
+	await expect.poll(async () => (await state()).label).toMatch(/erase/i);
+
+	await page
+		.getByRole('combobox', { name: 'View', exact: true })
+		.selectOption('standing-reference');
+	await page.getByRole('button', { name: 'Joints', exact: true }).click();
+	await expect.poll(async () => (await state()).hostTool).toBe('Joints');
+	await canvas.press('ArrowRight');
+	await expect.poll(async () => (await state()).label).toBe('Adjust joint');
+	await canvas.press('Control+z');
+	await expect.poll(async () => (await state()).label).toMatch(/erase/i);
+	await canvas.press('Control+z');
+	await expect.poll(async () => (await state()).label).toBe('Move');
+	await canvas.press('Control+Shift+z');
+	await canvas.press('Control+Shift+z');
+	await canvas.press('Control+s');
+
+	const saved = await page.evaluate(() =>
+		JSON.parse(sessionStorage.getItem('pixeldoll.unified-editor-prototype.v1')!)
+	);
+	const changed = Object.keys(saved.pixels);
+	expect(
+		changed
+			.filter((key) => key.startsWith('walk/'))
+			.map((key) => key.split('/')[1])
+			.sort()
+	).toEqual(expect.arrayContaining(['2', '3', '4']));
+	expect(
+		changed
+			.filter((key) => key.startsWith('walk/'))
+			.every((key) => /^walk\/[234]\/sword_steel\//.test(key))
+	).toBe(true);
+	expect(changed.filter((key) => key.startsWith('cross-punch/'))).toEqual([
+		'cross-punch/0/base/main'
+	]);
+	expect(saved.drafts['joints/standing-reference']).toHaveProperty('shoulder');
+	await page.reload();
+	await expect(page.locator('#status')).toContainText(/Walk.*frame 3/i);
+	await page.getByRole('button', { name: 'Save demo draft' }).click();
+	expect(
+		await page.evaluate(() =>
+			JSON.parse(sessionStorage.getItem('pixeldoll.unified-editor-prototype.v1')!)
+		)
+	).toEqual(saved);
+	// Stock stepping follows the full document across clip and reference boundaries.
+	await editor.getByRole('option', { name: 'Frame 8', exact: true }).click();
+	await canvas.press('.');
+	await expect(page.locator('#status')).toContainText(/Cross.?punch.*frame 1/i);
+	await editor.getByRole('option', { name: 'Frame 14', exact: true }).click();
+	await canvas.press('.');
+	await expect(page.locator('#status')).toContainText('Standing reference');
+});
