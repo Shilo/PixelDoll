@@ -145,12 +145,16 @@ import { baseClothesIn, basePrompt, looksOf, moveName, withoutBaseBody } from '.
 import { moveLooks } from './appearanceDescription.ts';
 import {
 	moveReferenceView,
+	moveRequestReference,
+	moveStandingInputs,
 	moveStartImages,
+	moveStartMatches,
 	moveSourceFitsGeometry,
 	moveSourceMatches,
 	resolveMoveSource,
 	savedReplacementSource,
-	type MoveSource
+	type MoveSource,
+	type MoveStandingInputs
 } from './moveSource.ts';
 import {
 	affectedMoveDirections,
@@ -160,6 +164,7 @@ import {
 	invalidateMoveItems,
 	moveCandidateHasStructuralFailure,
 	moveCandidateInput,
+	moveCandidateMatches,
 	moveRigVersion,
 	type MoveCandidate
 } from './replaceMove.ts';
@@ -327,6 +332,7 @@ export const labelViews = <T extends { label: string }>(
 // ---------- queue helpers ----------
 /** Cancel sibling continuations when one direction fails; already submitted jobs remain queue-owned. */
 const generationAttempts = new WeakMap<AbortSignal, number>();
+const moveDispatchGuards = new WeakMap<AbortSignal, () => Promise<void>>();
 const generationMinimumTiers = new WeakMap<AbortSignal, number>();
 interface GenerationRecovery {
 	intent: EstimateRetryIntent;
@@ -470,10 +476,12 @@ export async function parallelGeneration<T>(
 	recovery?: GenerationRecovery,
 	minimumTier = 0,
 	cacheOnly?: CacheOnly,
-	replay?: MoveReplayView[]
+	replay?: MoveReplayView[],
+	guard?: () => Promise<void>
 ): Promise<T[]> {
 	const scope = new AbortController();
 	if (cacheOnly) cacheOnlyRuns.set(scope.signal, cacheOnly);
+	if (guard) moveDispatchGuards.set(scope.signal, guard);
 	if (Number.isSafeInteger(attempt)) generationAttempts.set(scope.signal, attempt!);
 	if (recovery) measurementRecoveries.set(scope.signal, recovery);
 	generationMinimumTiers.set(scope.signal, minimumTier);
@@ -485,6 +493,7 @@ export async function parallelGeneration<T>(
 				if (!view) return await task(scope.signal);
 				const signal = AbortSignal.any([scope.signal]);
 				reviewedMoveReplays.set(signal, view);
+				if (guard) moveDispatchGuards.set(signal, guard);
 				generationMinimumTiers.set(signal, minimumTier);
 				if (Number.isSafeInteger(attempt)) generationAttempts.set(signal, attempt!);
 				return await task(signal);
@@ -591,6 +600,11 @@ export async function run(
 				'Cached joint results changed. Review the body frames again before continuing. No replacement request was made.',
 				'create.errors.cachedJointResultsChanged'
 			);
+	}
+	const guard = signal && moveDispatchGuards.get(signal);
+	if (guard) {
+		await guard();
+		signal?.throwIfAborted();
 	}
 	const rec = await queue.enqueue(req, {
 		label,
@@ -1778,6 +1792,8 @@ export interface MoveSpec {
 	approvedStartChecks?: DirectionName[];
 	/** Saved starting images bound to the approved quote. Uploads travel with their own pixels. */
 	approvedStartImages?: Partial<Record<DirectionName, Sha256>>;
+	/** Effective Standing binding for each approved implicit facing. Null means its measurement is incomplete. */
+	approvedStandingInputs?: MoveStandingInputs;
 	/** Description frozen with the request so a later edit cannot change a resumed render. */
 	appearance?: string;
 	itemMethod?: 'grid' | 'anchor' | 'sheet';
@@ -1923,17 +1939,6 @@ function approvedMoveDirections(m: Manifest, spec: MoveSpec): DirectionName[] {
 		);
 	return dirs;
 }
-
-const approvedMoveStartMatches = (
-	m: Manifest,
-	spec: MoveSpec,
-	directions: readonly DirectionName[]
-) =>
-	directions.every(
-		(direction) =>
-			!spec.approvedStartImages ||
-			moveReferenceView(m, spec, direction)?.image === spec.approvedStartImages[direction]
-	);
 
 /** If an interrupted purchase never bound the source artwork, a reconstructed render may have a different request identity. */
 function unboundMoveRender(spec: MoveSpec): boolean {
@@ -2361,13 +2366,13 @@ async function inspectMeasurementRecovery(
 		changedFrames: 0
 	};
 	const directions = moveDirections(rec.manifest, spec.dirs);
-	if (unboundMoveRender(spec) || !approvedMoveStartMatches(rec.manifest, spec, directions))
+	if (unboundMoveRender(spec) || !moveStartMatches(rec, spec, directions))
 		throw new RecoveryUnavailable(
 			'The selected starting frame changed.',
 			'moveSheet.startFrom.changed'
 		);
 	for (const d of directions) {
-		const rest = moveReferenceView(rec.manifest, spec, d);
+		const rest = moveRequestReference(rec, spec, d);
 		if (!rest)
 			throw new LocalizedError(
 				`${d}: original standing artwork or joints are missing.`,
@@ -2819,7 +2824,7 @@ export function skeletonMoveReview(
 	if (candidate ? !draftWarning : Object.hasOwn(rec.moveReviews ?? {}, spec.id)) return;
 	try {
 		const input = moveCandidateInput(rec, spec.id);
-		if (candidate && candidate.input !== input) return;
+		if (candidate && !moveCandidateMatches(rec, candidate)) return;
 		const dirs = draftWarning
 			? candidate.dirs
 			: bodyRejected
@@ -2829,6 +2834,7 @@ export function skeletonMoveReview(
 						return qualityDirs.includes(dir) && (route === 'pixminimax' || route === 'v3');
 					});
 		if (!dirs.length || (bodyRejected && !!saved !== !!spec.replace)) return;
+		if (bodyRejected && !moveStartMatches(rec, spec, dirs)) return;
 		const motions = new Set(
 			dirs.map((dir) => {
 				const source = saved?.sources?.[dir];
@@ -2896,6 +2902,8 @@ export function skeletonMoveReview(
 			return;
 		review.approvedStartChecks = dirsToCheckStart(manifest, { ...review, dirs });
 		review.approvedStartImages = moveStartImages(manifest, review, dirs);
+		review.approvedStandingInputs = moveStandingInputs(rec, review, dirs);
+		if (!moveStartMatches(rec, review, dirs)) return;
 		const estimate = moveEstimate(manifest, review);
 		const tier = moveMinimumTier(manifest, review);
 		if (Number.isFinite(estimate.gens) && estimate.gens > 0)
@@ -3473,18 +3481,18 @@ async function addMoveUnlocked(
 			saved &&
 			saved.spec.activityScope === spec.activityScope &&
 			saved.spec.seed === spec.seed &&
-			saved.input === moveCandidateInput(rec, spec.id)
+			moveCandidateMatches(rec, saved)
 		)
 			return { warnings: saved.warnings, moveReview: spec.id };
 		if (saved || spec.reviewRegeneration) {
 			if (!saved || spec.reviewRegeneration?.id !== spec.id) throw changedMoveCandidate();
 			const original = currentMoveCandidate(rec, spec.reviewRegeneration);
-			if (moveCandidateInput(rec, spec.id) !== original.input) throw changedMoveCandidate();
+			if (!moveCandidateMatches(rec, original)) throw changedMoveCandidate();
 		}
 	}
 	if (!spec.itemsOnly) {
 		const dirs = approvedMoveDirections(rec.manifest, spec);
-		if (unboundMoveRender(spec) || !approvedMoveStartMatches(rec.manifest, spec, dirs))
+		if (unboundMoveRender(spec) || !moveStartMatches(rec, spec, dirs))
 			throw new LocalizedError(
 				'The selected starting frame changed.',
 				'moveSheet.startFrom.changed'
@@ -4242,7 +4250,7 @@ async function bodyClip(
 	const { rec, project, spec, model, authored, n } = plan,
 		m = rec.manifest,
 		rig = m.rig;
-	const reference = moveReferenceView(m, spec, d)!;
+	const reference = moveRequestReference(rec, spec, d)!;
 	const restKps =
 			hasAll(reference.keypoints) || startImage
 				? reference.keypoints
@@ -4528,8 +4536,7 @@ async function replayView(
 			await moveReferenceImage(reference, 'end', plan.rec.manifest.rig.cell);
 		const start = moveChecksStart(plan.rec.manifest, plan.spec, d)
 			? await bodyStartPose(
-					image ??
-						plan.project.images.get(moveReferenceView(plan.rec.manifest, plan.spec, d)!.image)!,
+					image ?? plan.project.images.get(moveRequestReference(plan.rec, plan.spec, d)!.image)!,
 					d,
 					plan.spec,
 					scope.signal
@@ -4597,7 +4604,12 @@ async function moveReplayApproval(
  * the quote and checks the receipts as each request is reached. */
 export async function assertReframedMoveReplay(rec: StoredProject, spec: MoveSpec): Promise<void> {
 	const approval = spec.moveReplay;
-	if (!approval || (await moveReplayInput(rec, spec)) !== approval.input) throw changedMoveReplay();
+	if (
+		!approval ||
+		!moveStartMatches(rec, spec, approvedMoveDirections(rec.manifest, spec)) ||
+		(await moveReplayInput(rec, spec)) !== approval.input
+	)
+		throw changedMoveReplay();
 	const completed = new Map(
 		queue
 			.snapshot()
@@ -4739,6 +4751,10 @@ async function makeRoomOption(
 	if (bodyMoveIssue(record.manifest, spec)) return undefined;
 	if (spec.approvedStartImages)
 		spec.approvedStartImages = moveStartImages(record.manifest, spec, dirs);
+	if (spec.approvedStandingInputs)
+		spec.approvedStandingInputs = moveStandingInputs(record, spec, dirs);
+	// Reframing can invalidate a standing correction. Replaying without it would change the approved request.
+	if (!moveStartMatches(record, spec, dirs)) return undefined;
 	const next = bodyClipPlan(
 		record,
 		{ manifest: record.manifest, images: new Map([...project.images, ...newImages]) },
@@ -4843,9 +4859,9 @@ export async function reviewMoveResults(
 	const dirs = approvedMoveDirections(m, spec) as Direction[],
 		plan = bodyClipPlan(rec, project, resumeSpec(spec));
 	if (
-		dirs.some((direction) => !moveReferenceView(m, spec, direction)) ||
+		dirs.some((direction) => !moveRequestReference(rec, spec, direction)) ||
 		unboundMoveRender(spec) ||
-		!approvedMoveStartMatches(m, spec, dirs)
+		!moveStartMatches(rec, spec, dirs)
 	)
 		return;
 	const replay = (candidate: MoveSpec) =>
@@ -5083,15 +5099,26 @@ async function addBodyClip(
 		name = m.name;
 	const plan = bodyClipPlan(rec, project, spec),
 		{ model, authored } = plan;
-	const sourceChanged = (manifest: Manifest) =>
-		spec.startFrom
-			? !recovery && !moveSourceMatches(manifest, spec.startFrom, dirs)
+	const sourceChanged = (current: StoredProject) =>
+		!moveStartMatches(current, spec, dirs) ||
+		(spec.startFrom
+			? !recovery && !moveSourceMatches(current.manifest, spec.startFrom, dirs)
 			: dirs.some(
 					(direction) =>
-						moveReferenceView(manifest, spec, direction)?.image !==
+						moveReferenceView(current.manifest, spec, direction)?.image !==
 						moveReferenceView(m, spec, direction)?.image
-				);
+				));
 	assertRecoveryEquipment(m, spec, false);
+	if (
+		!moveStartMatches(rec, spec, dirs) ||
+		(spec.startFrom &&
+			(!moveSourceFitsGeometry(m, spec.startFrom) ||
+				(!recovery && !moveSourceMatches(m, spec.startFrom, dirs))))
+	)
+		throw new LocalizedError(
+			'The selected starting frame changed. Choose the source again. No generation was requested.',
+			'moveSheet.startFrom.changed'
+		);
 	const approval = spec.moveReplay;
 	if (approval) {
 		if ((await moveReplayInput(rec, spec)) !== approval.input) throw changedMoveReplay();
@@ -5115,16 +5142,12 @@ async function addBodyClip(
 		)
 			throw changedMoveReplay();
 	}
-	if (
-		!approvedMoveStartMatches(m, spec, dirs) ||
-		(spec.startFrom &&
-			(!moveSourceFitsGeometry(m, spec.startFrom) ||
-				(!recovery && !moveSourceMatches(m, spec.startFrom, dirs))))
-	)
-		throw new LocalizedError(
-			'The selected starting frame changed. Choose the source again. No generation was requested.',
-			'moveSheet.startFrom.changed'
-		);
+	const guard = spec.startFrom
+		? undefined
+		: async () => {
+				const current = await db.get<StoredProject>('projects', projectId);
+				if (!current || sourceChanged(current)) throw changedMoveCandidate();
+			};
 	const starts = new Map<DirectionName, Img>();
 	const sourceImages = new Map<DirectionName, Img>();
 	const startChecks = dirs.filter((direction) => moveChecksStart(m, spec, direction));
@@ -5141,7 +5164,7 @@ async function addBodyClip(
 		const start = await moveReferenceImage(reference, 'start', rig.cell);
 		if (start) starts.set(direction, start);
 		if (model !== 'skeleton-v3') await moveReferenceImage(reference, 'end', rig.cell);
-		const rest = moveReferenceView(m, spec, direction);
+		const rest = moveRequestReference(rec, spec, direction);
 		const image = rest && project.images.get(rest.image);
 		if (!rest || image?.w !== rig.cell.w || image.h !== rig.cell.h || !opaqueBox(image))
 			throw new LocalizedError(
@@ -5193,7 +5216,8 @@ async function addBodyClip(
 				recoveryState,
 				minimumTier,
 				cacheOnly,
-				spec.moveReplay?.views
+				spec.moveReplay?.views,
+				guard
 			)
 		: [];
 	// Preserve exact measurements while the dependent artwork is still pending.
@@ -5220,7 +5244,7 @@ async function addBodyClip(
 				}>((direction, index) => {
 					const start = startPoses[index];
 					const record = extra[index][0];
-					const hash = moveReferenceView(m, spec, direction)?.image;
+					const hash = moveRequestReference(rec, spec, direction)?.image;
 					if (!start || !record || starts.has(direction) || !hash) return [];
 					const active = bodyCells?.[fittedClip]?.[direction]?.[0];
 					const fit = { direction, hash, keypoints: start.keypoints, record };
@@ -5240,7 +5264,7 @@ async function addBodyClip(
 		const projected = saveSourceFits(structuredClone(rec));
 		if (moveFrames(projected.manifest, spec) === n) {
 			const saved = await db.update<StoredProject>('projects', projectId, (current) => {
-				if (!current || moveRigVersion(current) !== version || sourceChanged(current.manifest))
+				if (!current || moveRigVersion(current) !== version || sourceChanged(current))
 					throw changedMoveCandidate();
 				return saveSourceFits(current);
 			});
@@ -5268,12 +5292,13 @@ async function addBodyClip(
 		recoveryState,
 		minimumTier,
 		cacheOnly,
-		spec.moveReplay?.views
+		spec.moveReplay?.views,
+		guard
 	);
 
 	onProgress({ step: 'save', done: 0, total: 1, recIds: [] });
 	const fresh = (await db.get<StoredProject>('projects', projectId))!;
-	if (!fresh || moveRigVersion(fresh) !== version || sourceChanged(fresh.manifest))
+	if (!fresh || moveRigVersion(fresh) !== version || sourceChanged(fresh))
 		throw new LocalizedError(
 			'This character changed in another tab while the move was generating. Reopen it before trying again.',
 			'create.errors.characterChangedAnotherTab'
@@ -5361,14 +5386,17 @@ async function addBodyClip(
 		const idx = [...sources, ...c.out.recs].map(
 			(r, j) => baseIt.provenance.push(provOf(r, j >= sources.length ? produced : [])) - 1
 		);
+		const reference = moveRequestReference(rec, spec, c.d)!;
 		const src: ClipSource = {
 			route: model,
-			reference: moveReferenceView(fm, spec, c.d)!.image,
+			reference: reference.image,
 			...(spec.startFrom
 				? {
 						referenceKeypoints: startPoses[index]?.keypoints ?? spec.startFrom.views[c.d]!.keypoints
 					}
-				: {}),
+				: spec.approvedStandingInputs?.[c.d]?.revisionId
+					? { referenceKeypoints: reference.keypoints }
+					: {}),
 			keypoints: c.keypoints,
 			motion:
 				model !== 'skeleton-v3'
@@ -5502,7 +5530,7 @@ async function addBodyClip(
 				if (
 					!current ||
 					moveCandidateInput(current, spec.id) !== candidate.input ||
-					sourceChanged(current.manifest)
+					sourceChanged(current)
 				)
 					throw new LocalizedError(
 						'The character changed before the review was saved.',
@@ -5536,7 +5564,7 @@ async function addBodyClip(
 	// transaction, so an item accepted or an outfit autosaved meanwhile survives.
 	await db.update<StoredProject>('projects', projectId, (cur) => {
 		if (!cur) throw new Error(`project ${projectId} vanished`);
-		if (moveRigVersion(cur) !== version || sourceChanged(cur.manifest))
+		if (moveRigVersion(cur) !== version || sourceChanged(cur))
 			throw new LocalizedError(
 				'This character changed in another tab before the move could be saved. Reopen it before trying again.',
 				'create.errors.characterChangedAnotherTab2'
@@ -5639,12 +5667,7 @@ export async function resolveMoveCandidate(
 	}
 	const { rec, project } = await loadProject(projectId);
 	const candidate = currentMoveCandidate(rec, reviewed.spec);
-	const source = candidate.spec.startFrom;
-	if (
-		moveCandidateInput(rec, id) !== candidate.input ||
-		(source && !moveSourceMatches(rec.manifest, source, candidate.dirs))
-	)
-		throw changedMoveCandidate();
+	if (!moveCandidateMatches(rec, candidate)) throw changedMoveCandidate();
 	if (moveCandidateHasStructuralFailure(candidate))
 		throw new LocalizedError(
 			'This move needs fixes before it can be kept.',
@@ -5690,7 +5713,8 @@ export async function resolveMoveCandidate(
 				current.manifest.rig.baseHash !== oldHash
 			)
 				throw changedMoveCandidate();
-			currentMoveCandidate(current, reviewed.spec);
+			if (!moveCandidateMatches(current, currentMoveCandidate(current, reviewed.spec)))
+				throw changedMoveCandidate();
 			const manifest = current.manifest;
 			const currentBase = manifest.items.find((item) => item.id === rig.baseItem)!;
 			if (currentBase.provenance.length !== provenanceStart) throw changedMoveCandidate();

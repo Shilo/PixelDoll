@@ -14,7 +14,9 @@ import {
 	moveMotionRequest,
 	nativeMoveRequest,
 	reviewItemMove,
+	resolveMoveCandidate,
 	reviewMoveRecovery,
+	reviewMoveResults,
 	resolveMoveMotionSource,
 	skeletonMoveReview,
 	trimStandingSeam
@@ -33,7 +35,12 @@ import {
 	moveTemplatePrompt,
 	templateLoops
 } from '../../src/studio/moveAnimationOptions.ts';
-import { moveReferenceView, resolveMoveSource } from '../../src/studio/moveSource.ts';
+import {
+	moveReferenceView,
+	moveStandingInputs,
+	moveStartImages,
+	resolveMoveSource
+} from '../../src/studio/moveSource.ts';
 import { movePlan } from '../../src/studio/apiPlans.ts';
 import { withClipWriteLock } from '../../src/studio/clipName.ts';
 import { queue, requestIdentity, type JobRec } from '../../src/lib/pixellab/queue.ts';
@@ -42,7 +49,12 @@ import * as db from '../../src/lib/store/db.ts';
 import * as projects from '../../src/lib/store/project.ts';
 import { decodePng, makeImg } from '../../src/lib/image/png.ts';
 import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
-import { LABELS } from '../../src/lib/rig/poses.ts';
+import { armDepth, authoredPoses, fromApi, LABELS, toApi } from '../../src/lib/rig/poses.ts';
+import { editStandingJoint } from '../../src/lib/rig/standing-correction.ts';
+import {
+	applyStandingRevision,
+	prepareStandingRevision
+} from '../../src/lib/rig/standing-revision.ts';
 import { PaidStepError } from '../../src/lib/pixellab/paid-results.ts';
 import { skeletonInput } from '../../src/lib/rig/estimate.ts';
 import { cellHash, type Keypoint, type DirectionName } from '../../src/lib/rig/rig.ts';
@@ -474,6 +486,75 @@ async function fixture(
 	};
 }
 
+test('an implicit Move uses its approved Standing correction and rejects a later head before replay or Save', async () => {
+	const f = await fixture();
+	f.cache();
+	const rec = f.saved();
+	const { rig } = rec.manifest;
+	const rest = rig.rest!.east!;
+	const input = {
+		rig,
+		image: rest.image,
+		target: { projectId: rec.id, direction: 'east' as const }
+	};
+	const draft = prepareStandingRevision(input)!;
+	const correction = editStandingJoint(rig, draft.correction, 'NOSE', { x: 0.32 })!;
+	const first = applyStandingRevision(input, { ...draft, correction }, 'first');
+	if (first.status !== 'applied') throw new Error('Expected a Standing correction');
+	rec.standingRevisions = { east: first.revision };
+
+	const spec: MoveSpec = {
+		id: 'idle',
+		action: 'idle',
+		frames: 4,
+		items: [],
+		seed: 23,
+		replace: true,
+		poseStyle: 'visible-side-v1',
+		dirs: ['east'],
+		reviewBeforePublish: true,
+		approvedStartImages: moveStartImages(rec.manifest, {}, ['east']),
+		approvedStandingInputs: moveStandingInputs(rec, {}, ['east'])
+	};
+	await expect(f.run({ ...spec })).resolves.toMatchObject({
+		moveReview: 'idle'
+	});
+	const candidate = f.saved().moveReviews!.idle!;
+	const corrected = rest.keypoints.map((point) =>
+		point.label === 'NOSE' ? { ...point, x: 0.32 } : point
+	);
+	expect(candidate.animation.sources?.east?.referenceKeypoints).toEqual(corrected);
+	const payload = f.enqueue.mock.calls.find(([req]) => req.path === '/animate-with-skeleton-v3')![0]
+		.body as { keypoints: Keypoint[][] };
+	const expected = authoredPoses(
+		'idle',
+		fromApi(corrected, rig.cell),
+		'east',
+		rig.cell.w,
+		spec.poseStyle
+	);
+	expect(payload.keypoints[0]).toEqual(armDepth(toApi(expected[0], rig.cell), 'east'));
+
+	// Undoing the edit adds a head even though the same original artwork and measurement are visible again.
+	const nextInput = { ...input, current: first.revision };
+	const nextDraft = prepareStandingRevision(nextInput)!;
+	const undo = editStandingJoint(rig, nextDraft.correction, 'NOSE', { x: 0.3 })!;
+	const later = applyStandingRevision(nextInput, { ...nextDraft, correction: undo }, 'later');
+	if (later.status !== 'applied') throw new Error('Expected a second Standing revision');
+	f.saved().standingRevisions!.east = later.revision;
+	f.enqueue.mockClear();
+	await expect(reviewMoveResults(rec.id, candidate.spec)).resolves.toBeUndefined();
+	await expect(resolveMoveCandidate(rec.id, candidate, true)).rejects.toMatchObject({
+		translation: { key: 'moveSheet.checkpoint.changed' }
+	});
+	delete f.saved().moveReviews;
+	await expect(f.run({ ...spec })).rejects.toMatchObject({
+		translation: { key: 'moveSheet.startFrom.changed' }
+	});
+	expect(f.enqueue).not.toHaveBeenCalled();
+	expect(f.saved().manifest.rig.animations[0]).toEqual(f.original.manifest.rig.animations[0]);
+});
+
 test('an unregistered character with stored joints can render a prompt-driven Skeleton V3 move', async () => {
 	const f = await fixture(false, 'exact');
 	delete f.saved().character;
@@ -528,7 +609,11 @@ test.each(['pixminimax', 'v3', 'skeleton-v3'] as const)(
 			translation: { key: 'moveSheet.startFrom.changed' }
 		});
 		expect(f.enqueue).not.toHaveBeenCalled();
-		await f.run({ ...approved, approvedStartImages: { east: standing } });
+		await f.run({
+			...approved,
+			approvedStartImages: { east: standing },
+			approvedStandingInputs: moveStandingInputs(f.saved(), {}, ['east'])
+		});
 		const paths = f.enqueue.mock.calls.map(([request]) => request.path);
 		if (model === 'skeleton-v3') {
 			expect(paths.slice(0, 2)).toEqual(['/estimate-skeleton', '/animate-with-skeleton-v3']);

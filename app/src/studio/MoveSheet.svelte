@@ -51,6 +51,9 @@
 	import {
 		moveReferenceView,
 		moveStartImages,
+		moveStandingInputs,
+		moveStandingInputsMatch,
+		moveStartMatches,
 		moveSourceMatches,
 		moveSourceMissingViews,
 		resolveMoveSource,
@@ -132,7 +135,7 @@
 	import { leaveSheetForm, showSheetPage } from './sheetPage.ts';
 	import { bodyQualityNote, displayMoveJob, plainReasonMessage } from './model.ts';
 	import { displayMove } from './displayMove.ts';
-	import { affectedMoveDirections, moveCandidateInput } from './replaceMove.ts';
+	import { affectedMoveDirections, moveCandidateMatches } from './replaceMove.ts';
 	import { displayDirection as directionLabel, displayDirectionShort } from './displayDirection.ts';
 	import { displayDirectionList } from './displayDirectionProblem.ts';
 	import { ANGLES } from './characterConfig.ts';
@@ -235,7 +238,7 @@
 	const fallbackSource = $derived.by(() => {
 		const manifest = m;
 		const images = store.project?.images;
-		if (sourceId !== undefined || hasStanding || !manifest || !images) return undefined;
+		if (sourceId !== undefined || hasStanding || staleStanding || !manifest || !images) return;
 		for (const { key, clip } of sourceClips)
 			for (const cell of new Set(clip?.frames.map(({ cell }) => cell) ?? [])) {
 				const source = resolveMoveSource(manifest, { clip: key, cell }, targetDirs, false);
@@ -402,6 +405,14 @@
 	let selectedDirs = $state<DirectionName[]>(draft?.dirs ?? untrack(() => [...availableDirs]));
 	const targetDirs = $derived(
 		replacing ? availableDirs.filter((d) => selectedDirs.includes(d)) : availableDirs
+	);
+	const standingInputs = $derived(
+		rec && recFor === doc.id ? moveStandingInputs(rec, {}, targetDirs) : undefined
+	);
+	const staleStanding = $derived(
+		!!rec &&
+			!!standingInputs &&
+			!moveStandingInputsMatch(rec, { approvedStandingInputs: standingInputs }, targetDirs)
 	);
 	const sourceSelection = $derived(
 		sourceId === undefined && !fallbackSource
@@ -782,6 +793,7 @@
 				? t('moveSheet.startFrom.missingViews', { directions: displayDirectionList(gaps) })
 				: t('moveSheet.startFrom.unavailable');
 		}
+		if (!motion.startFrom && staleStanding) return t('moveSheet.startFrom.changed');
 		const missing = targetDirs.filter((direction) => {
 			const source = moveReferenceView(manifest, motion, direction);
 			const image = source && store.project?.images.get(source.image);
@@ -1374,7 +1386,8 @@
 			);
 			return;
 		}
-		if (!m || !formEstimate || addAccess.error || checkingUploads || uploadIssue) return;
+		if (!m || !rec || !ok || !formEstimate || addAccess.error || checkingUploads || uploadIssue)
+			return;
 		if (
 			model === 'skeleton-v3' &&
 			!customStartAcknowledged &&
@@ -1392,6 +1405,7 @@
 			seed: 1 + Math.floor(Math.random() * 1_000_000),
 			approvedStartChecks: startChecks,
 			approvedStartImages: moveStartImages(m, motion, targetDirs),
+			approvedStandingInputs: motion.startFrom ? undefined : standingInputs,
 			...(replacing ? { dirs: [...targetDirs] } : { approvedDirs: [...targetDirs] }),
 			...(preflight.length ? { acceptedWarnings: preflight.map((warning) => warning.id) } : {})
 		};
@@ -1420,11 +1434,22 @@
 				toast(message('genCard.estimateFailed'), { tone: 'warning' });
 				return;
 			}
+			const latest = await db.get<StoredProject>('projects', projectId);
+			if (doc.id !== projectId || pendingMoves(projectId).some((entry) => entry.id === spec.id))
+				return;
+			if (
+				!latest ||
+				!moveStartMatches(latest, spec, approvedDirs) ||
+				(spec.startFrom && !moveSourceMatches(latest.manifest, spec.startFrom, approvedDirs))
+			) {
+				if (formDrafts.move?.projectId === projectId) formDrafts.move.reopen = true;
+				ui.sheet = 'move';
+				toast(message('moveSheet.startFrom.changed'), { tone: 'warning', report: false });
+				return;
+			}
 			if (needsConnection && !spec.reviewRegeneration) {
-				const current = store.project?.manifest;
+				const current = latest.manifest;
 				if (
-					!current ||
-					(spec.startFrom && !moveSourceMatches(current, spec.startFrom, approvedDirs)) ||
 					stableStringify(moveEstimate(current, { ...spec, dirs: approvedDirs })) !==
 						stableStringify(estimate) ||
 					moveMinimumTier(current, spec) !== minimumTier
@@ -1436,17 +1461,13 @@
 				}
 			}
 			if (spec.reviewRegeneration) {
-				const latest = await db.get<StoredProject>('projects', projectId);
-				const candidate = latest?.moveReviews?.[spec.id];
-				const nextEstimate = latest && moveEstimate(latest.manifest, spec);
+				const candidate = latest.moveReviews?.[spec.id];
+				const nextEstimate = moveEstimate(latest.manifest, spec);
 				if (
-					!latest ||
 					!candidate ||
-					doc.id !== projectId ||
 					candidate.spec.seed !== spec.reviewRegeneration.seed ||
 					candidate.spec.activityScope !== spec.reviewRegeneration.activityScope ||
-					moveCandidateInput(latest, spec.id) !== candidate.input ||
-					(spec.startFrom && !moveSourceMatches(latest.manifest, spec.startFrom, approvedDirs)) ||
+					!moveCandidateMatches(latest, candidate) ||
 					(skeletonRetry &&
 						stableStringify(
 							skeletonMoveReview(latest, candidate.spec, undefined, [], candidate)
