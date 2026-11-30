@@ -2020,6 +2020,68 @@ test('PixelLab link import initially selects all compatible states and sibling m
 	expect(requests).toEqual(['GET']);
 });
 
+test('a character picked from PixelLab gains its separate items from the Equipment spritesheets ZIP', async ({
+	page,
+	context
+}) => {
+	const body = makeImg(48, 48),
+		cap = makeImg(48, 48);
+	body.data.set([180, 100, 80, 255], (30 * 48 + 24) * 4);
+	cap.data.set([40, 160, 60, 255], (29 * 48 + 24) * 4);
+	const character = await zip([
+		{
+			name: 'metadata.json',
+			data: new TextEncoder().encode(JSON.stringify({ name: 'Paper hero' }))
+		},
+		{ name: 'rotations/south.png', data: await encodePngBytes(body) }
+	]);
+	const equipment = await zip([
+		{
+			name: 'layers/paperdoll.json',
+			data: new TextEncoder().encode(
+				JSON.stringify({
+					size: { width: 48, height: 48 },
+					directions: ['south'],
+					slots: [{ name: 'head', variants: [{ description: 'Cap', folder: 'head/1_Cap' }] }],
+					poses: [{ name: 'Base', description: null, folder: 'base' }],
+					animations: []
+				})
+			)
+		},
+		{ name: 'layers/poses/base/south.png', data: await encodePngBytes(body) },
+		{ name: 'layers/layers/head/1_Cap/base/south.png', data: await encodePngBytes(cap) }
+	]);
+	await context.route('https://api.pixellab.ai/**', (route) =>
+		route.fulfill({ contentType: 'application/zip', body: Buffer.from(character) })
+	);
+	await context.route('https://www.pixellab.ai/**', (route) =>
+		route.fulfill({ contentType: 'text/html', body: '' })
+	);
+	await openStudio(page, '/');
+	await page.locator('.project-btn').click();
+	await page
+		.locator('#project-menu')
+		.getByRole('button', { name: 'Add character', exact: true })
+		.click();
+	await page.getByRole('menuitem', { name: 'From PixelLab…', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Import from PixelLab', exact: true });
+	await dialog.getByLabel('Direct import (connection optional)', { exact: true }).fill(ID);
+	await dialog.getByRole('button', { name: 'Preview character', exact: true }).click();
+	await expect(dialog.locator('.import-preview')).toContainText('0 separate items');
+	const step = dialog.getByRole('region', { name: 'Separate items', exact: true });
+	const popup = page.waitForEvent('popup');
+	await step.getByRole('link', { name: 'Open in PixelLab', exact: true }).click();
+	expect((await popup).url()).toContain(`pixellab.ai/create-character/${ID}`);
+	await step.getByLabel('Equipment ZIP', { exact: true }).setInputFiles({
+		name: 'Paper_hero.zip',
+		mimeType: 'application/zip',
+		buffer: Buffer.from(equipment)
+	});
+	await expect(dialog).toContainText('Added 1 separate item from the Equipment spritesheets ZIP.');
+	await expect(dialog.locator('.import-preview')).toContainText('1 separate item');
+	await expect(dialog.getByLabel('Character name', { exact: true })).toHaveValue('Paper hero');
+});
+
 test('a canceled library error cannot affect a newly opened device ZIP preview', async ({
 	page,
 	context

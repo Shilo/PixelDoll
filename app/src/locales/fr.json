@@ -1640,11 +1640,31 @@
 			"pixelLabFailed": "PixelLab n’a pas pu terminer la génération de ce personnage : il n’y a rien à importer.",
 			"pixelLabExport": "L’export PixelLab a échoué ({status}). Réessayez plus tard.",
 			"pixelLabTooLarge": "Ce ZIP de personnage dépasse la limite d’importation de 64 Mo.",
-			"pixelLabEmpty": "PixelLab a renvoyé un export vide."
+			"pixelLabEmpty": "PixelLab a renvoyé un export vide.",
+			"noEquipment": "Ce ZIP ne contient aucun objet PixelLab. Dans PixelLab, choisissez Export → Equipment spritesheets (ZIP)."
 		},
 		"titleFile": "Importer depuis un fichier",
 		"movesLeftOut": "Les animations et les états sans image dans ces directions sont laissés de côté : {moves}.",
-		"movesMismatch": "Ces animations utilisent une autre taille de personnage ou une autre vue de caméra. Importez cet état comme personnage distinct."
+		"movesMismatch": "Ces animations utilisent une autre taille de personnage ou une autre vue de caméra. Importez cet état comme personnage distinct.",
+		"equipment": {
+			"title": "Objets séparés",
+			"hint": "PixelLab conserve les objets d’une poupée à habiller sur son site. Ouvrez-y le personnage, choisissez Export → Equipment spritesheets (ZIP), puis déposez le fichier ici.",
+			"open": "Ouvrir dans PixelLab",
+			"zip": "ZIP d’équipement",
+			"dropArea": "Zone de dépôt du ZIP d’équipement",
+			"drop": "Déposez ici le ZIP Equipment spritesheets",
+			"watch": "L’importer automatiquement depuis mon dossier Téléchargements",
+			"watchHint": "Choisissez une fois votre dossier Téléchargements. PixelDoll ajoute le ZIP dès que PixelLab l’enregistre.",
+			"watching": "Surveillance de votre dossier Téléchargements pour le ZIP Equipment spritesheets de ce personnage…",
+			"added": {
+				"one": "{count} objet séparé ajouté depuis le ZIP Equipment spritesheets.",
+				"other": "{count} objets séparés ajoutés depuis le ZIP Equipment spritesheets."
+			},
+			"mismatch": {
+				"one": "Ce ZIP montre un autre corps que le personnage choisi plus haut. Vérifiez qu’il s’agit du même personnage. {count} objet séparé a été ajouté.",
+				"other": "Ce ZIP montre un autre corps que le personnage choisi plus haut. Vérifiez qu’il s’agit du même personnage. {count} objets séparés ont été ajoutés."
+			}
+		}
 	},
 	"incompatible": {
 		"error": {

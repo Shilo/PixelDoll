@@ -58,6 +58,11 @@ export function characterId(value: string): string {
 	return id;
 }
 
+/** The character's page on PixelLab. Its Export → Equipment spritesheets (ZIP) is the only download of a paper doll's
+ *  separate items: the API and the character ZIP carry the body alone. */
+export const pixelLabCharacterPage = (id: string) =>
+	`https://www.pixellab.ai/create-character/${characterId(id)}`;
+
 export async function downloadCharacter(
 	id: string,
 	signal?: AbortSignal,
