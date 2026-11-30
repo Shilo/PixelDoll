@@ -1,4 +1,5 @@
 import { stableStringify } from '../image/hash.ts';
+import { LocalizedError } from '../message.ts';
 import type { StoredProject } from '../store/project.ts';
 import { hasAll } from './poses.ts';
 import { DEFAULT_MOVE, type DirectionName, type RestView } from './rig.ts';
@@ -7,24 +8,43 @@ import { readStandingInput, type StandingInputStamp } from './standing-input.ts'
 type StandingRecord = Pick<StoredProject, 'id' | 'manifest' | 'standingRevisions'>;
 
 export interface StandingReviewBinding extends StandingInputStamp {
+	readonly kind?: never;
 	readonly projectId: string;
 	readonly direction: DirectionName;
 }
 
+export interface EquipmentStandingReview {
+	readonly kind: 'equipment';
+	readonly projectId: string;
+	readonly standing: string;
+	readonly facings: Readonly<Partial<Record<DirectionName, StandingInputStamp>>>;
+}
+
+export type RequestStandingReview = StandingReviewBinding | EquipmentStandingReview;
+
 export const STANDING_REVIEW_CHANGED =
 	'The Standing input changed. Review the move again before continuing. Nothing was sent.';
+export const ITEM_STANDING_REVIEW_CHANGED =
+	'This character or item changed. Reopen it and review the attempt before generating.';
+export const ITEM_STANDING_REVIEW_KEY = 'state.thisCharacterOrItemChangedReopenIt';
+
+export class ItemStandingChangedError extends LocalizedError {
+	constructor() {
+		super(ITEM_STANDING_REVIEW_CHANGED, ITEM_STANDING_REVIEW_KEY);
+	}
+}
 
 /** Imports can have Standing artwork and its own measured pose before they have a rest view. */
 export function implicitStandingView(
 	{ rig, items }: StandingRecord['manifest'],
-	direction: DirectionName
+	direction: DirectionName,
+	clip: string = DEFAULT_MOVE
 ): RestView | undefined {
 	const rest = rig.rest?.[direction];
 	if (rest && !rest.registrationOnly) return rest;
 	const layers = items.find((item) => item.id === rig.baseItem)?.layers;
-	const image =
-		layers?.length === 1 ? layers[0].cells?.[DEFAULT_MOVE]?.[direction]?.[0] : undefined;
-	const standing = rig.animations.find((clip) => clip.id === DEFAULT_MOVE);
+	const image = layers?.length === 1 ? layers[0].cells?.[clip]?.[direction]?.[0] : undefined;
+	const standing = rig.animations.find((entry) => entry.id === clip);
 	const source = standing?.sources?.[direction];
 	const points = source?.reference === image ? source?.measured?.[0] : undefined;
 	return image ? { image, keypoints: hasAll(points) ? points! : [] } : undefined;
@@ -34,27 +54,36 @@ export function standingReviewBinding(
 	project: StandingRecord,
 	direction: DirectionName
 ): StandingReviewBinding | undefined {
+	const stamp = standingReviewStamp(project, direction);
+	return stamp && { projectId: project.id, direction, ...stamp };
+}
+
+export function standingReviewStamp(
+	project: StandingRecord,
+	direction: DirectionName,
+	clip: string = DEFAULT_MOVE
+): StandingInputStamp | undefined {
 	const { rig } = project.manifest;
 	if (!rig.directions.some((facing) => facing.id === direction && !facing.mirrorOf)) return;
 	const input = readStandingInput(project, direction);
 	if (input.status === 'stale') return;
-	const view = implicitStandingView(project.manifest, direction);
+	const view = implicitStandingView(project.manifest, direction, clip);
 	if (!view) return;
-	const stamp =
-		input.status === 'ready'
-			? input.stamp
-			: {
-					image: view.image,
-					measurement: stableStringify({ cell: rig.cell, keypoints: view.keypoints }),
-					revisionId: null
-				};
-	return { projectId: project.id, direction, ...stamp };
+	return input.status === 'ready'
+		? input.stamp
+		: {
+				image: view.image,
+				measurement: stableStringify({ cell: rig.cell, keypoints: view.keypoints }),
+				revisionId: null
+			};
 }
 
 export function sameStandingReview(
-	a: StandingReviewBinding | undefined,
-	b: StandingReviewBinding | undefined
+	a: RequestStandingReview | undefined,
+	b: RequestStandingReview | undefined
 ): boolean {
+	if (a?.kind === 'equipment' || b?.kind === 'equipment')
+		return a?.kind === b?.kind && stableStringify(a) === stableStringify(b);
 	return (
 		a === b ||
 		(!!a &&
@@ -64,5 +93,23 @@ export function sameStandingReview(
 			a.image === b.image &&
 			a.measurement === b.measurement &&
 			a.revisionId === b.revisionId)
+	);
+}
+
+export function matchesStandingReview(
+	project: StandingRecord | undefined,
+	review: RequestStandingReview
+): boolean {
+	if (!project || project.id !== review.projectId) return false;
+	if (review.kind !== 'equipment')
+		return sameStandingReview(review, standingReviewBinding(project, review.direction));
+	if (typeof review.standing !== 'string' || !review.facings) return false;
+	const directions = Object.keys(review.facings) as DirectionName[];
+	return (
+		directions.length > 0 &&
+		directions.every((direction) => {
+			const current = standingReviewStamp(project, direction, review.standing);
+			return !!current && stableStringify(current) === stableStringify(review.facings[direction]);
+		})
 	);
 }

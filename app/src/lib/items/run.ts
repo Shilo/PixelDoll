@@ -53,6 +53,14 @@ import type { DirectionName, Keypoint, Rig } from '../rig/rig.ts';
 import { fromApi, hasAll } from '../rig/poses.ts';
 import { paddedPoses } from '../rig/clips.ts';
 import { readStandingInput, type StandingInputResult } from '../rig/standing-input.ts';
+import {
+	implicitStandingView,
+	ITEM_STANDING_REVIEW_CHANGED,
+	ItemStandingChangedError,
+	matchesStandingReview,
+	standingReviewStamp,
+	type EquipmentStandingReview
+} from '../rig/standing-review.ts';
 import { acceptQa, clipOf, mergeQa } from './qa-summary.ts';
 import {
 	chromaLayer,
@@ -286,27 +294,20 @@ function draftContext(d: Draft, ctx: RigCtx): RigCtx {
 	};
 }
 
+export { ItemStandingChangedError };
+
+const callDirections = (cells: readonly string[]) => [
+	...new Set(cells.map((key) => key.split('/')[1] as DirectionName))
+];
+
 function implicitStandingDirs(
 	spec: Pick<ItemSpec, 'reference' | 'standing'>,
 	calls: readonly Pick<CallState, 'kind' | 'cells' | 'reference'>[]
 ) {
 	if (!spec.standing || spec.reference || calls.some((call) => call.reference)) return [];
-	return [
-		...new Set(
-			calls
-				.filter((call) => call.kind === 'dress')
-				.flatMap((call) => call.cells.map((key) => key.split('/')[1] as DirectionName))
-		)
-	];
-}
-
-export class ItemStandingChangedError extends LocalizedError {
-	constructor() {
-		super(
-			'This character or item changed. Reopen it and review the attempt before generating.',
-			'state.thisCharacterOrItemChangedReopenIt'
-		);
-	}
+	return callDirections(
+		calls.filter((call) => call.kind === 'dress').flatMap((call) => call.cells)
+	);
 }
 
 function captureItemStanding(
@@ -342,21 +343,53 @@ export function assertItemStanding(d: Draft, rec: StoredProject | undefined) {
 	}
 }
 
-/** Use a request-local rest view so clip sources and the provider's measurement stay intact. */
+/** Resolve Standing for the request while preserving stored clip sources and provider measurements. */
 function itemStandingContext(d: Draft, ctx: RigCtx): RigCtx {
 	assertItemStanding(d, ctx.rec);
 	const { rig } = ctx.rec.manifest;
 	const rest = { ...rig.rest };
-	let corrected = false;
+	let resolved = false;
 	for (const dir of implicitStandingDirs(d.spec, d.calls)) {
 		const input = d.standingInputs?.[dir];
-		if (!input || input.stamp.revisionId === null) continue;
-		rest[dir] = { image: input.stamp.image, keypoints: input.points };
-		corrected = true;
+		if (input === undefined || input?.stamp.revisionId === null) continue;
+		const view =
+			input === null
+				? implicitStandingView(ctx.rec.manifest, dir, d.spec.standing)
+				: { image: input.stamp.image, keypoints: input.points };
+		if (!view) continue;
+		rest[dir] = view;
+		resolved = true;
 	}
-	if (!corrected) return ctx;
+	if (!resolved) return ctx;
 	const manifest = { ...ctx.rec.manifest, rig: { ...rig, rest } };
 	return { rec: { ...ctx.rec, manifest }, project: { ...ctx.project, manifest } };
+}
+
+/** Bind the approved rest inputs this call reads. The dressed anchor in later chunks is a paid output. */
+function itemCallStandingReview(
+	d: Draft,
+	call: CallState,
+	rec: StoredProject
+): EquipmentStandingReview | undefined {
+	const { standing, reference } = d.spec;
+	if (
+		!d.standingInputs ||
+		!standing ||
+		reference ||
+		call.reference ||
+		(call.kind !== 'dress' && call.kind !== 'pose' && call.kind !== 'grid')
+	)
+		return;
+	const facings: EquipmentStandingReview['facings'] = Object.fromEntries(
+		callDirections(call.cells).map((direction) => {
+			const input = d.standingInputs?.[direction];
+			// Incomplete baseline measurements have no calibration stamp. Bind the exact request view.
+			const stamp = input === null ? standingReviewStamp(rec, direction, standing) : input?.stamp;
+			if (!stamp) throw new ItemStandingChangedError();
+			return [direction, { ...stamp }];
+		})
+	);
+	return { kind: 'equipment', projectId: d.rigId, standing, facings };
 }
 
 const seed = () => 1 + Math.floor(Math.random() * 2_000_000);
@@ -920,8 +953,13 @@ async function submit(d: Draft, k: number, ctx: RigCtx, signal?: AbortSignal): P
 					.join(' + ')}/${c.cells[0].split('/')[1]}`
 			: ''
 	})`;
+	const standingReview = itemCallStandingReview(d, c, ctx.rec);
 	const req = await callRequest(d, k, ctx);
-	if (d.standingInputs) assertItemStanding(d, await db.get<StoredProject>('projects', d.rigId));
+	if (
+		standingReview &&
+		!matchesStandingReview(await db.get<StoredProject>('projects', d.rigId), standingReview)
+	)
+		throw new ItemStandingChangedError();
 	signal?.throwIfAborted();
 	const id = (
 		await queue.enqueue(req, {
@@ -936,6 +974,7 @@ async function submit(d: Draft, k: number, ctx: RigCtx, signal?: AbortSignal): P
 				}),
 			tag: d.activityScope ? 'studio-move' : 'm3',
 			activityScope: d.activityScope,
+			...(standingReview ? { standingReview } : {}),
 			minimumTier: draftMinimumTier(d, ctx.rec.manifest.rig)
 		})
 	).id;
@@ -964,7 +1003,14 @@ async function runCall(
 	const r = recOf(id)!;
 	if (signal) queue.observeScope(id, signal);
 	signal?.throwIfAborted();
-	return terminal(r) ? r : settled(r.id, signal);
+	const result = terminal(r) ? r : await settled(r.id, signal);
+	if (
+		result.state === 'failed' &&
+		result.requestStarted === false &&
+		result.error === ITEM_STANDING_REVIEW_CHANGED
+	)
+		throw new ItemStandingChangedError();
+	return result;
 }
 
 /** A paid call of the draft that ended without results, as its log keeps it. */

@@ -1,10 +1,14 @@
 import { expect, test } from 'vitest';
-import { Queue, type Deps, type JobRec } from '../../src/lib/pixellab/queue.ts';
+import { Queue, queueErrorParts, type Deps, type JobRec } from '../../src/lib/pixellab/queue.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { DEFAULT_MOVE } from '../../src/lib/rig/rig.ts';
 import {
+	ITEM_STANDING_REVIEW_CHANGED,
+	ITEM_STANDING_REVIEW_KEY,
 	standingReviewBinding,
-	STANDING_REVIEW_CHANGED
+	standingReviewStamp,
+	STANDING_REVIEW_CHANGED,
+	type EquipmentStandingReview
 } from '../../src/lib/rig/standing-review.ts';
 import { editStandingJoint } from '../../src/lib/rig/standing-correction.ts';
 import {
@@ -176,4 +180,101 @@ test('an accepted bound Move polls after Standing changes and an explicit input 
 	expect(f.records.get(queued.id)?.jobs[0]?.id).toBe('accepted');
 	expect(f.calls.filter((path) => path === request.path)).toHaveLength(2);
 	expect(f.calls).toContain('/background-jobs/accepted');
+});
+
+const dressRequest = { method: 'POST' as const, path: '/edit-animation-v2', body: { seed: 19 } };
+
+async function equipmentReviewFixture() {
+	const f = await fixture();
+	const { rig, items } = f.manifest;
+	rig.directions.push({ id: 'east' }, { id: 'north' });
+	const measured = structuredClone(f.rest.keypoints);
+	const standing = rig.animations[0];
+	items[0].layers[0].cells!.rest.east = [f.rest.image];
+	standing.sources = {
+		east: { route: 'import', reference: f.rest.image, measured: [measured], provenance: [] }
+	};
+	rig.rest!.north = structuredClone(f.rest);
+	const south = standingReviewStamp(f.project, 'south', standing.id)!;
+	const east = standingReviewStamp(f.project, 'east', standing.id)!;
+	const review: EquipmentStandingReview = {
+		kind: 'equipment',
+		projectId: f.project.id,
+		standing: standing.id,
+		facings: { south, east }
+	};
+	const enqueue = (queue = f.make(), standingReview = review) =>
+		queue.enqueue(dressRequest, { tag: 'm3', standingReview });
+	return { ...f, review, enqueue, measured };
+}
+
+test.each(['restored queue', 'final marker'] as const)(
+	'a changed second equipment facing stops dispatch at the %s',
+	async (when) => {
+		const f = await equipmentReviewFixture();
+		const queue = f.make();
+		const queued = await f.enqueue(queue);
+		expect(f.review.facings.east).toMatchObject({
+			image: f.rest.image,
+			measurement: expect.stringContaining('NOSE'),
+			revisionId: null
+		});
+		expect(f.records.get(queued.id)?.standingReview).toEqual(f.review);
+		const edit = () => {
+			f.measured[0].x = 0.6;
+		};
+		if (when === 'restored queue') {
+			edit();
+			const restored = f.make(false);
+			await restored.load();
+			await restored.tick();
+		} else {
+			f.hold.afterMarkStarted = edit;
+			await queue.tick();
+		}
+		expect(f.calls).toEqual([]);
+		expect(f.markers).toEqual(when === 'final marker' ? [queued.id] : []);
+		const failed = f.records.get(queued.id)!;
+		expect(failed).toMatchObject({
+			state: 'failed',
+			requestStarted: false,
+			attempts: 0,
+			error: ITEM_STANDING_REVIEW_CHANGED
+		});
+		expect(queueErrorParts(failed)).toEqual([
+			expect.objectContaining({ key: ITEM_STANDING_REVIEW_KEY })
+		]);
+	}
+);
+
+test('restored equipment reuses its exact queued approval and ignores unrelated facings', async () => {
+	const f = await equipmentReviewFixture();
+	const queued = await f.enqueue();
+	const restored = f.make();
+	await restored.load();
+	await expect(f.enqueue(restored)).resolves.toMatchObject({ id: queued.id });
+	await expect(
+		f.enqueue(restored, { ...f.review, facings: { south: f.review.facings.south } })
+	).rejects.toMatchObject({ translation: { key: ITEM_STANDING_REVIEW_KEY } });
+	f.manifest.rig.rest!.north!.keypoints[0].x = 0.5;
+	await restored.tick();
+	expect(f.calls).toEqual([dressRequest.path]);
+});
+
+test('equipment cannot attach a new approval to legacy queued work but can reuse its completed receipt', async () => {
+	const f = await equipmentReviewFixture();
+	const queue = f.make();
+	const legacy = await queue.enqueue(dressRequest, { tag: 'm3' });
+	f.measured[0].x = 0.6;
+	const restored = f.make();
+	await restored.load();
+	await expect(f.enqueue(restored)).rejects.toMatchObject({
+		translation: { key: ITEM_STANDING_REVIEW_KEY }
+	});
+	await restored.tick();
+	expect(f.calls).toEqual([dressRequest.path]);
+	const afterCompletion = f.make();
+	await afterCompletion.load();
+	await expect(f.enqueue(afterCompletion)).resolves.toMatchObject({ id: legacy.id, state: 'done' });
+	expect(f.calls).toEqual([dressRequest.path]);
 });

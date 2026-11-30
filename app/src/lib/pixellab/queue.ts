@@ -37,10 +37,13 @@ import { encodePngBytes } from '../image/pngraw.ts';
 import * as db from '../store/db.ts';
 import type { StoredProject } from '../store/project.ts';
 import {
+	ITEM_STANDING_REVIEW_CHANGED,
+	ITEM_STANDING_REVIEW_KEY,
+	ItemStandingChangedError,
+	matchesStandingReview,
 	sameStandingReview,
-	standingReviewBinding,
 	STANDING_REVIEW_CHANGED,
-	type StandingReviewBinding
+	type RequestStandingReview
 } from '../rig/standing-review.ts';
 import {
 	activityRequest,
@@ -102,8 +105,8 @@ export interface JobRec {
 	requestHash: string;
 	/** Pre-submit ownership for new State purchases and their quoted measurements. */
 	submitCredential?: SubmitCredential;
-	/** Standing input reviewed for this body Move request, independent of HTTP/cache identity. */
-	standingReview?: StandingReviewBinding;
+	/** Standing inputs reviewed for this request, independent of HTTP/cache identity. */
+	standingReview?: RequestStandingReview;
 	state: RecState;
 	attempts: number;
 	requestStarted?: boolean; // persisted immediately before transport; false means preparation never reached a request
@@ -237,6 +240,7 @@ export function queueErrorParts(record: JobRec): (Message | string)[] {
 		if (raw === 'page closed before request preparation finished; nothing was sent.')
 			return [message('activity.error.closedBeforeSend')];
 		if (raw === STANDING_REVIEW_CHANGED) return [message('moveSheet.checkpoint.changed')];
+		if (raw === ITEM_STANDING_REVIEW_CHANGED) return [message(ITEM_STANDING_REVIEW_KEY)];
 		if (raw === 'request could not be saved; nothing was sent')
 			return [message('activity.error.notSaved')];
 		const missing = /^input image (\S+) missing from storage; nothing was sent$/.exec(raw);
@@ -1307,15 +1311,13 @@ export class Queue {
 		return same;
 	}
 
-	private async standingReviewMatches(binding: StandingReviewBinding): Promise<boolean> {
+	private async standingReviewMatches(binding: RequestStandingReview): Promise<boolean> {
 		if (!binding || typeof binding.projectId !== 'string') return false;
 		const project = await this.deps.getStandingProject(binding.projectId);
-		return (
-			!!project && sameStandingReview(binding, standingReviewBinding(project, binding.direction))
-		);
+		return matchesStandingReview(project, binding);
 	}
 
-	private standingReviewFailure() {
+	private standingReviewFailure(review: RequestStandingReview | undefined) {
 		return {
 			state: 'failed' as const,
 			requestStarted: false,
@@ -1323,7 +1325,7 @@ export class Queue {
 			waitingForPlan: undefined,
 			waitingForCapacity: false,
 			submittedAt: undefined,
-			error: STANDING_REVIEW_CHANGED,
+			error: review?.kind === 'equipment' ? ITEM_STANDING_REVIEW_CHANGED : STANDING_REVIEW_CHANGED,
 			errorKind: undefined
 		};
 	}
@@ -1361,8 +1363,13 @@ export class Queue {
 				)
 					continue;
 				if (!standingMatches) {
-					const failed = { ...r, ...this.standingReviewFailure() };
-					const stored = await this.saveIf(failed, queuedWithoutJobs);
+					const failed = { ...r, ...this.standingReviewFailure(r.standingReview) };
+					const stored = await this.saveIf(
+						failed,
+						(current) =>
+							queuedWithoutJobs(current) &&
+							sameStandingReview(current.standingReview, r.standingReview)
+					);
 					if (this.recs.get(r.id) === r) {
 						const result = stored ?? failed;
 						this.recs.set(r.id, result);
@@ -1408,7 +1415,7 @@ export class Queue {
 			quotedEstimate?: { reuseOnly: boolean; changed: () => never };
 			estimateRetry?: EstimateRetryIntent;
 			projectAdmission?: db.JobProjectAdmission<JobRec>;
-			standingReview?: StandingReviewBinding;
+			standingReview?: RequestStandingReview;
 		} = {}
 	): Promise<JobRec> {
 		const connection = this.connection;
@@ -1444,8 +1451,10 @@ export class Queue {
 				!r.jobs.length &&
 				(r.state === 'queued' || (r.state === 'submitting' && r.submittedAt === undefined)) &&
 				!sameStandingReview(meta.standingReview, r.standingReview)
-			)
+			) {
+				if (meta.standingReview.kind === 'equipment') throw new ItemStandingChangedError();
 				throw new LocalizedError(STANDING_REVIEW_CHANGED, 'moveSheet.checkpoint.changed');
+			}
 			if (!r.jobs.length && live(r) && r.submitCredential !== undefined) {
 				const same = await this.matchesSubmitCredential(r.submitCredential, key);
 				assertConnected();
@@ -1984,7 +1993,7 @@ export class Queue {
 			await this.save(r);
 		};
 		let blockedByStorage = false;
-		const checkStandingReview = async (review: StandingReviewBinding) => {
+		const checkStandingReview = async (review: RequestStandingReview) => {
 			try {
 				return await this.standingReviewMatches(review);
 			} catch (e) {
@@ -2041,7 +2050,7 @@ export class Queue {
 				this.deps.now() < this.capacityRetryAt ||
 				this.planWait(r);
 			const failStandingReview = async () => {
-				Object.assign(r, this.standingReviewFailure());
+				Object.assign(r, this.standingReviewFailure(standingReview));
 				r.attempts--;
 				this.submitScopes.delete(r.id);
 				await this.save(r);
