@@ -1,24 +1,26 @@
 import { layerFrame } from '../compose/compose.ts';
 import { validFrameEdits } from '../dress/item-palette.ts';
 import { planBodyEdit } from '../frames/body-edit.ts';
-import { boundCarriedFit, carryBodyFitting, type BodyFitting } from '../frames/body-fit-record.ts';
+import { fittingArtworkHash as hash, verifiedFittingImage } from '../frames/body-fit-evidence.ts';
+import {
+	boundCarriedFit,
+	carryBodyFitting,
+	verifyBodyFittingReviews,
+	type BodyFitting
+} from '../frames/body-fit-record.ts';
 import { holds } from '../frames/history.ts';
 import { stableStringify } from '../image/hash.ts';
 import {
 	baseHashOf,
-	cellHash,
 	cellKey,
 	DEFAULT_MOVE,
 	matchesStanding,
 	storedCellHashes
 } from '../rig/rig.ts';
-import { artworkHashPattern, matchesArtworkSize } from './artwork.ts';
 import type { ItemFrameEdit, Project, Sha256 } from './manifest.ts';
 
 const object = (value: unknown): value is Record<string, unknown> =>
 	!!value && typeof value === 'object' && !Array.isArray(value);
-const hash = (value: unknown): value is Sha256 =>
-	typeof value === 'string' && value.startsWith('sha256:') && artworkHashPattern.test(value);
 const boundedText = (value: unknown, limit: number): value is string =>
 	typeof value === 'string' && value.length > 0 && value.length <= limit;
 
@@ -60,10 +62,11 @@ function fittingShape(value: unknown): value is BodyFitting {
 	const ids = new Set<string>();
 	let artworkLength = 0;
 	let scopeCount = 0;
+	let reviewBindingLength = 0;
 	for (const entry of value.carried) {
 		if (
 			!object(entry) ||
-			Object.keys(entry).length !== 4 ||
+			Object.keys(entry).length !== (Object.hasOwn(entry, 'reviews') ? 5 : 4) ||
 			!boundedText(entry.itemId, 256) ||
 			ids.has(entry.itemId) ||
 			!hash(entry.baseHash) ||
@@ -88,6 +91,28 @@ function fittingShape(value: unknown): value is BodyFitting {
 			)
 				return false;
 			keys.add(scope.key);
+		}
+		if (!Object.hasOwn(entry, 'reviews')) continue;
+		if (!Array.isArray(entry.reviews) || !entry.reviews.length || entry.reviews.length > keys.size)
+			return false;
+		const reviewed = new Set<string>();
+		for (const review of entry.reviews) {
+			if (
+				!object(review) ||
+				Object.keys(review).length !== 7 ||
+				review.kind !== 'exact-compatible' ||
+				review.itemId !== entry.itemId ||
+				!boundedText(review.key, 256) ||
+				!keys.has(review.key) ||
+				reviewed.has(review.key) ||
+				!boundedText(review.revisionId, 100) ||
+				(review.beforeBody !== null && !hash(review.beforeBody)) ||
+				!hash(review.afterBody) ||
+				!boundedText(review.binding, MAX_ARTWORK_BINDING) ||
+				(reviewBindingLength += review.binding.length) > MAX_ARTWORK_BINDING
+			)
+				return false;
+			reviewed.add(review.key);
 		}
 	}
 	return true;
@@ -163,19 +188,8 @@ export async function validateBodyFitting(
 	const working = { ...manifest, items: items.map((item) => (item === body ? snapshot : item)) };
 	const size = layerFrame(rig, layer);
 	const verified = new Set<Sha256>();
-	async function available(ref: Sha256 | null) {
-		if (ref === null || verified.has(ref)) return true;
-		const image = images.get(ref);
-		if (
-			!image ||
-			!matchesArtworkSize(image, size) ||
-			image.data.length !== size.w * size.h * 4 ||
-			(await cellHash(image)) !== ref
-		)
-			return false;
-		verified.add(ref);
-		return true;
-	}
+	const available = async (ref: Sha256 | null) =>
+		ref === null || !!(await verifiedFittingImage(images, ref, size, verified));
 
 	const cellsPerRevision =
 		rig.animations.reduce((count, clip) => count + clip.cells, 0) * rig.directions.length;
@@ -249,12 +263,16 @@ export async function validateBodyFitting(
 		...fitting,
 		guideDenials: [...fitting.guideDenials].sort((a, b) => a.key.localeCompare(b.key)),
 		carried: fitting.carried
-			.map((entry) => ({
+			.map(({ reviews: _reviews, ...entry }) => ({
 				...entry,
 				pending: [...entry.pending].sort((a, b) => a.key.localeCompare(b.key))
 			}))
 			.sort((a, b) => a.itemId.localeCompare(b.itemId))
 	});
-	if (replayed && stableStringify(normalized(replayed)) === stableStringify(normalized(value)))
+	if (
+		replayed &&
+		stableStringify(normalized(replayed)) === stableStringify(normalized(value)) &&
+		(await verifyBodyFittingReviews({ manifest, images }, value, verified))
+	)
 		return value;
 }

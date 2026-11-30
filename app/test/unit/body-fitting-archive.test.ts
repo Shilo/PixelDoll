@@ -1,6 +1,10 @@
 import { expect, test, vi } from 'vitest';
 import { planBodyEdit } from '../../src/lib/frames/body-edit.ts';
-import { isBodyGuideInvalidated } from '../../src/lib/frames/body-fit-record.ts';
+import {
+	isBodyGuideInvalidated,
+	planBodyFittingConfirmation,
+	unresolvedFittingScopes
+} from '../../src/lib/frames/body-fit-record.ts';
 import { applyBodyEdit } from '../../src/lib/frames/body-revision.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { baseHashOf, cellHash, storedCellHashes } from '../../src/lib/rig/rig.ts';
@@ -11,6 +15,7 @@ import {
 } from '../../src/lib/rig/standing-revision.ts';
 import { artworkRefs } from '../../src/lib/store/artwork.ts';
 import { readBackupCopy, readRestoreSource } from '../../src/lib/store/backup.ts';
+import { validateBodyFitting } from '../../src/lib/store/body-fitting-archive.ts';
 import * as db from '../../src/lib/store/db.ts';
 import {
 	projectEntries,
@@ -28,7 +33,7 @@ const encode = new TextEncoder();
 const decode = new TextDecoder();
 const unreadable = { translation: { key: 'import.error.unreadableFile' } };
 
-async function fixture(storedMirror = false) {
+async function fixture(storedMirror = false, missingCoverage = false) {
 	const project = await equipmentFixture();
 	const { manifest, images } = project;
 	const { items, rig } = manifest;
@@ -72,7 +77,8 @@ async function fixture(storedMirror = false) {
 	};
 	const gearArt = hat.layers[0].cells!.rest.south![0]!;
 	hat.layers[0].cells!.walk = { east: [gearArt, gearArt] };
-	hat.coverage!.push('walk/east/0', 'walk/east/1');
+	hat.coverage!.push('walk/east/0');
+	if (!missingCoverage) hat.coverage!.push('walk/east/1');
 	manifest.materials[1].linkTo = 'base';
 	rig.baseHash = await baseHashOf(rig, storedCellHashes(rig, bodyCells));
 	body.baseHash = hat.baseHash = rig.baseHash;
@@ -132,6 +138,129 @@ test('v3 restores the original gear and both body edits with virtual mirrors and
 	expect((await readCharacterZip(await zip(fitOnly))).extra).toEqual({
 		bodyFitting: extra.bodyFitting
 	});
+});
+
+const eastReview = { itemId: 'hat', key: 'walk/east/1', revisionId: 'body-r1' } as const;
+const westReview = { ...eastReview, key: 'walk/west/1' } as const;
+
+test.each([false, true])(
+	'v3 replays independent exact reviews with stored mirror %s',
+	async (stored) => {
+		const { current, extra, history } = await fixture(stored);
+		const review = (await planBodyFittingConfirmation(current, extra.bodyFitting, westReview))!;
+		const { manifest } = current;
+		const [, item] = manifest.items;
+		const [carry] = review.bodyFitting.carried;
+		const [prior] = extra.bodyFitting.carried;
+		expect(carry.pending).toEqual(prior.pending);
+		expect(prior.reviews).toBeUndefined();
+		expect(
+			unresolvedFittingScopes(manifest, review.bodyFitting, item).map(({ key }) => key)
+		).toEqual(['walk/east/1', 'walk/east/0', 'walk/west/0']);
+		const next = (await planBodyFittingConfirmation(current, review.bodyFitting, eastReview))!;
+		expect(next.bodyFitting.carried[0].reviews).toEqual([review.receipt, next.receipt]);
+		const entries = await projectEntries(
+			current,
+			{ ...extra, bodyFitting: next.bodyFitting },
+			history
+		);
+		expect((await readCharacterZip(await zip(entries))).extra.bodyFitting).toEqual(
+			next.bodyFitting
+		);
+
+		const altered = structuredClone(manifest);
+		altered.items[1].layers[0].z += 1;
+		expect(unresolvedFittingScopes(altered, next.bodyFitting, altered.items[1])).toEqual(
+			carry.pending
+		);
+	}
+);
+
+test('confirmation requires current coverage and exact available original artwork', async () => {
+	const { current, extra } = await fixture();
+	const { manifest } = current;
+	const [, gear] = manifest.items;
+	const { bodyFitting } = extra;
+	const gearHash = gear.layers[0].cells!.walk.east![1]!;
+	const corrupt = new Map(current.images);
+	const original = corrupt.get(gearHash)!;
+	corrupt.set(gearHash, { ...original, data: original.data.slice() });
+	corrupt.get(gearHash)!.data[0] ^= 1;
+	const wrongSize = new Map(current.images).set(gearHash, { ...original, w: 32, h: 128 });
+	const missing = new Map(current.images);
+	missing.delete(gearHash);
+	for (const images of [corrupt, wrongSize, missing])
+		expect(
+			await planBodyFittingConfirmation({ manifest, images }, bodyFitting, eastReview)
+		).toBeUndefined();
+	expect(
+		await planBodyFittingConfirmation(current, bodyFitting, {
+			...eastReview,
+			revisionId: 'body-r2'
+		})
+	).toBeUndefined();
+
+	const uncovered = await fixture(false, true);
+	expect(uncovered.extra.bodyFitting.carried[0].pending).toContainEqual(
+		expect.objectContaining({ key: eastReview.key })
+	);
+	expect(
+		await planBodyFittingConfirmation(uncovered.current, uncovered.extra.bodyFitting, eastReview)
+	).toBeUndefined();
+	gear.status = 'stale';
+	expect(await planBodyFittingConfirmation(current, bodyFitting, eastReview)).toBeUndefined();
+});
+
+test('replay rejects forged receipts and verifies original gear bytes', async () => {
+	const { current, extra, history } = await fixture();
+	const project = { ...current, images: new Map([...current.images, ...history]) };
+	const { bodyFitting, receipt } = (await planBodyFittingConfirmation(
+		project,
+		extra.bodyFitting,
+		eastReview
+	))!;
+	const [carry] = bodyFitting.carried;
+	const invalid = [
+		[{ ...receipt, key: westReview.key }],
+		[{ ...receipt, revisionId: 'body-r2' }],
+		[{ ...receipt, itemId: 'base' }],
+		[{ ...receipt, binding: 'other' }],
+		[receipt, receipt]
+	];
+	for (const reviews of invalid) {
+		const fitting = { ...bodyFitting, carried: [{ ...carry, reviews }] };
+		await expect(validateBodyFitting(fitting, project)).resolves.toBeUndefined();
+	}
+
+	const [, gear] = current.manifest.items;
+	const hash = gear.layers[0].cells!.walk.east![1]!;
+	const image = project.images.get(hash)!;
+	project.images.set(hash, { ...image, data: image.data.slice() });
+	project.images.get(hash)!.data[0] ^= 1;
+	await expect(validateBodyFitting(bodyFitting, project)).resolves.toBeUndefined();
+});
+
+test('later body edits keep independent reviews and retire receipts for rewritten scopes', async () => {
+	const { current, extra } = await fixture();
+	const first = (await planBodyFittingConfirmation(current, extra.bodyFitting, eastReview))!;
+	const other = { ...eastReview, key: 'walk/east/0', revisionId: 'body-r2' } as const;
+	const second = (await planBodyFittingConfirmation(current, first.bodyFitting, other))!;
+	const bodyHash = current.manifest.items[0].layers[0].cells!.walk.east![1]!;
+	const before = current.images.get(bodyHash)!;
+	const after = { ...before, data: before.data.slice() };
+	after.data[(50 * 64 + 20) * 4] = 160;
+	const plan = (await planBodyEdit(
+		current,
+		{ clip: 'walk', direction: 'east', cell: 1 },
+		before,
+		after
+	))!;
+	const revision = await applyBodyEdit(current, plan, 'body-r3', second.bodyFitting);
+	const [carry] = revision.bodyFitting.carried;
+	expect(carry.reviews).toEqual([second.receipt]);
+	expect(carry.pending).toContainEqual(
+		expect.objectContaining({ key: eastReview.key, revisionId: 'body-r3' })
+	);
 });
 
 test('v3 verifies a changed stored mirror as a native PNG, including a previously empty cell', async () => {

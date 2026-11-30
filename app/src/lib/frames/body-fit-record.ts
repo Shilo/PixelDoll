@@ -1,21 +1,24 @@
 import { hidesOf } from '../compose/compose.ts';
 import { stableStringify } from '../image/hash.ts';
 import type { DirectionName, RigAnimation, Sha256 } from '../rig/rig.ts';
-import type { CellKey, Item, Manifest } from '../store/manifest.ts';
+import type { CellKey, Item, Manifest, Project } from '../store/manifest.ts';
 import type { BodyEditPlan } from './body-edit.ts';
+import {
+	fittingEvidence,
+	verifyFittingEvidence,
+	type ExactFittingReceipt,
+	type FittingScope
+} from './body-fit-evidence.ts';
 
-interface FittingScope {
-	key: CellKey;
-	revisionId: string;
-	beforeBody: Sha256 | null;
-	afterBody: Sha256;
-}
+export type { ExactFittingReceipt, FittingScope } from './body-fit-evidence.ts';
 
 interface CarriedFit {
 	itemId: string;
 	baseHash: Sha256;
 	artwork: string;
+	/** Replay derives these scopes even after a reviewer confirms one. */
 	pending: FittingScope[];
+	reviews?: ExactFittingReceipt[];
 }
 
 interface BodyGuideDenial {
@@ -129,6 +132,119 @@ export function boundCarriedFit(manifest: Manifest, fitting: BodyFitting, item: 
 	return entry;
 }
 
+function matchesScope(review: ExactFittingReceipt, item: Item, scope: FittingScope) {
+	return (
+		review.kind === 'exact-compatible' &&
+		typeof review.binding === 'string' &&
+		review.itemId === item.id &&
+		review.key === scope.key &&
+		review.revisionId === scope.revisionId &&
+		review.beforeBody === scope.beforeBody &&
+		review.afterBody === scope.afterBody
+	);
+}
+
+/** Current replay scopes lacking a receipt bound to the exact displayed inputs. */
+export function unresolvedFittingScopes(
+	manifest: Manifest,
+	fitting: BodyFitting,
+	item: Item
+): FittingScope[] {
+	const entry = boundCarriedFit(manifest, fitting, item);
+	if (!entry)
+		return fitting.carried
+			.filter(({ itemId }) => itemId === item.id)
+			.flatMap(({ pending }) => pending);
+	if (!entry.reviews?.length) return entry.pending;
+	const reviews = new Map<CellKey, ExactFittingReceipt | undefined>();
+	for (const review of entry.reviews)
+		reviews.set(review.key, reviews.has(review.key) ? undefined : review);
+	const coverage = new Set(item.coverage);
+	return entry.pending.filter((scope) => {
+		const review = reviews.get(scope.key);
+		return (
+			!review ||
+			!matchesScope(review, item, scope) ||
+			fittingEvidence(manifest, item, scope, coverage)?.binding !== review.binding
+		);
+	});
+}
+
+/** Prepare a receipt from original decoded images for one reviewed display address. The writer
+ * must atomically recheck the accepted fitting snapshot, addressed manifest inputs and continued
+ * availability of the verified content-addressed images before publishing the updated record. */
+export async function planBodyFittingConfirmation(
+	{ manifest, images }: Project,
+	fitting: BodyFitting,
+	{ itemId, key, revisionId }: Pick<ExactFittingReceipt, 'itemId' | 'key' | 'revisionId'>
+) {
+	const item = manifest.items.find(({ id }) => id === itemId);
+	if (!item) return;
+	const entry = boundCarriedFit(manifest, fitting, item);
+	const [scope, duplicate] = entry?.pending.filter((candidate) => candidate.key === key) ?? [];
+	if (
+		!entry ||
+		!scope ||
+		duplicate ||
+		scope.revisionId !== revisionId ||
+		entry.reviews?.some((r) => r.key === key)
+	)
+		return;
+	const evidence = fittingEvidence(manifest, item, scope, new Set(item.coverage));
+	if (
+		!evidence ||
+		!(await verifyFittingEvidence(images, scope, evidence, {
+			verified: new Set(),
+			displayed: new Map()
+		}))
+	)
+		return;
+	const receipt: ExactFittingReceipt = {
+		...scope,
+		kind: 'exact-compatible',
+		itemId,
+		binding: evidence.binding
+	};
+	return {
+		receipt,
+		requiredImages: [...new Set(evidence.images.map(({ hash }) => hash))],
+		bodyFitting: {
+			...fitting,
+			carried: fitting.carried.map((carry) =>
+				carry === entry ? { ...entry, reviews: [...(entry.reviews ?? []), receipt] } : carry
+			)
+		}
+	};
+}
+
+/** Check archived receipts against already replay-validated scopes and original image bytes. */
+export async function verifyBodyFittingReviews(
+	{ manifest, images }: Project,
+	fitting: BodyFitting,
+	verified: Set<Sha256>
+) {
+	const verification = { verified, displayed: new Map<string, Sha256 | null>() };
+	for (const entry of fitting.carried) {
+		if (!entry.reviews?.length) continue;
+		const item = manifest.items.find(({ id }) => id === entry.itemId);
+		if (!item) return false;
+		const scopes = new Map(entry.pending.map((scope) => [scope.key, scope]));
+		const coverage = new Set(item.coverage);
+		for (const review of entry.reviews) {
+			const scope = scopes.get(review.key);
+			if (!scope || !matchesScope(review, item, scope)) return false;
+			const evidence = fittingEvidence(manifest, item, scope, coverage);
+			if (
+				!evidence ||
+				review.binding !== evidence.binding ||
+				!(await verifyFittingEvidence(images, scope, evidence, verification))
+			)
+				return false;
+		}
+	}
+	return true;
+}
+
 /** Carry original fit proof forward, including items with no contribution on this edit's cells. */
 export function carryBodyFitting(
 	before: Manifest,
@@ -172,11 +288,15 @@ export function carryBodyFitting(
 				afterBody: frame.after
 			});
 		}
+		const reviews = carried?.reviews?.filter(
+			({ key, revisionId: reviewedRevision }) => pending.get(key)?.revisionId === reviewedRevision
+		);
 		carries.push({
 			itemId: item.id,
 			baseHash: item.baseHash,
 			artwork,
-			pending: [...pending.values()]
+			pending: [...pending.values()],
+			...(reviews?.length && { reviews })
 		});
 	}
 	const guideDenials = new Map(previous?.guideDenials?.map((entry) => [entry.key, entry]));
