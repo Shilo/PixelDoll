@@ -1,5 +1,7 @@
 import type { Img } from '../image/png.ts';
-import type { DirectionName } from '../rig/rig.ts';
+import { LABELS } from '../rig/poses.ts';
+import { DIRECTIONS, type DirectionName } from '../rig/rig.ts';
+import { prepareStandingRevision, type StandingRevisionDraft } from '../rig/standing-revision.ts';
 import * as db from '../store/db.ts';
 import type { StoredProject } from '../store/project.ts';
 
@@ -13,6 +15,11 @@ export interface EquipmentFrameDraftScope {
 /** Logical cell index to edited native layer images, in source-facing coordinates. */
 export type EquipmentFrameDraftEdits = ReadonlyMap<number, ReadonlyMap<string, Img>>;
 
+export interface EquipmentFrameDraftSnapshot {
+	edits: EquipmentFrameDraftEdits;
+	standing?: StandingRevisionDraft;
+}
+
 export interface EquipmentFrameDraftRef {
 	sessionId: string;
 	revision: string;
@@ -22,6 +29,10 @@ export interface EquipmentFrameDraftInfo extends EquipmentFrameDraftRef {
 	baselineStamp: string;
 	updatedAt: number;
 	cellIndices: number[];
+}
+
+export interface EquipmentFrameDraftSnapshotInfo extends EquipmentFrameDraftInfo {
+	hasStanding: boolean;
 }
 
 export class EquipmentFrameDraftError extends Error {
@@ -47,30 +58,60 @@ interface StoredDraft extends EquipmentFrameDraftRef {
 	baselineStamp: string;
 	updatedAt: number;
 	cells: StoredCell[];
+	standing?: StandingRevisionDraft;
 }
 
-interface DraftBucket {
-	version: 1;
-	drafts: StoredDraft[];
-}
+type DraftBucket =
+	| { version: 1; drafts: Omit<StoredDraft, 'standing'>[] }
+	| { version: 2; key: string; drafts: StoredDraft[] };
 
 const maxDrafts = 8;
 const maxBytes = 64 * 1024 * 1024;
+const maxMeasurementLength = 16 * 1024;
+const maxParentLength = 256;
 let tabId: string | undefined;
 const owner = () => (tabId ??= crypto.randomUUID());
 
 function draftKey({ projectId, itemId, clip, sourceFacing }: EquipmentFrameDraftScope) {
-	if (!projectId.startsWith('rig-')) throw new EquipmentFrameDraftError('project');
+	if (typeof projectId !== 'string' || !projectId.startsWith('rig-'))
+		throw new EquipmentFrameDraftError('project');
+	if (!validString(itemId) || !validString(clip) || !DIRECTIONS.includes(sourceFacing))
+		throw new EquipmentFrameDraftError('invalid');
 	// Dress side records participate in Delete local work and stay outside character archives. In an
 	// opened backup the same db helpers use the workspace copy's isolated, in-memory records.
 	return `dress-frame-editor:${JSON.stringify([projectId, itemId, clip, sourceFacing])}`;
 }
 
-function draftsOf(bucket: DraftBucket | undefined) {
+function draftsOf(bucket: DraftBucket | undefined, scope: EquipmentFrameDraftScope, key: string) {
 	if (bucket === undefined) return [];
-	if (bucket?.version !== 1 || !Array.isArray(bucket.drafts))
+	if (
+		!bucket ||
+		(bucket.version !== 1 && (bucket.version !== 2 || bucket.key !== key)) ||
+		!Array.isArray(bucket.drafts)
+	)
 		throw new EquipmentFrameDraftError('invalid');
-	return bucket.drafts;
+	if (bucket.drafts.length > maxDrafts) throw new EquipmentFrameDraftError('limit');
+	const sessions = new Set<string>();
+	const drafts = Array.from(bucket.drafts as StoredDraft[], (draft) => {
+		if (
+			!draft ||
+			!validString(draft.sessionId) ||
+			sessions.has(draft.sessionId) ||
+			!validString(draft.revision) ||
+			!validString(draft.owner) ||
+			typeof draft.baselineStamp !== 'string' ||
+			!Number.isFinite(draft.updatedAt) ||
+			!Array.isArray(draft.cells) ||
+			(draft.standing === undefined ? !draft.cells.length : bucket.version === 1)
+		)
+			throw new EquipmentFrameDraftError('invalid');
+		sessions.add(draft.sessionId);
+		return draft.standing === undefined
+			? draft
+			: { ...draft, standing: snapshotStanding(scope, draft.standing) };
+	});
+	checkBudget(drafts);
+	return drafts;
 }
 
 function findDraft(drafts: StoredDraft[], { sessionId, revision }: EquipmentFrameDraftRef) {
@@ -89,20 +130,106 @@ function draftInfo({ sessionId, revision, baselineStamp, updatedAt, cells }: Sto
 	};
 }
 
+const validString = (value: unknown): value is string =>
+	typeof value === 'string' && value.length > 0;
+const validCell = (cell: number) => Number.isSafeInteger(cell) && cell >= 0;
+const validAxis = (value: number) => Number.isFinite(value) && value >= 0 && value <= 1;
+const validImageSize = (w: number, h: number, length: number) =>
+	Number.isSafeInteger(w) && Number.isSafeInteger(h) && w > 0 && h > 0 && length === w * h * 4;
+
+function snapshotStanding(
+	{ projectId, sourceFacing }: EquipmentFrameDraftScope,
+	value: StandingRevisionDraft
+): StandingRevisionDraft {
+	const { target, parentId, correction } = value ?? {};
+	if (
+		!target ||
+		!correction ||
+		(parentId !== null && (!validString(parentId) || parentId.length > maxParentLength)) ||
+		typeof correction.image !== 'string' ||
+		!/^sha256:[0-9a-f]{64}$/.test(correction.image) ||
+		!validString(correction.measurement) ||
+		correction.measurement.length > maxMeasurementLength ||
+		!Array.isArray(correction.edits) ||
+		correction.edits.length > LABELS.length
+	)
+		throw new EquipmentFrameDraftError('invalid');
+	if (
+		target.projectId !== projectId ||
+		target.direction !== sourceFacing ||
+		correction.direction !== sourceFacing
+	)
+		throw new EquipmentFrameDraftError('baseline');
+	const labels = new Set<string>();
+	const edits = Array.from(correction.edits, (edit) => {
+		if (
+			!edit ||
+			!LABELS.includes(edit.label) ||
+			labels.has(edit.label) ||
+			!validAxis(edit.x) ||
+			!validAxis(edit.y)
+		)
+			throw new EquipmentFrameDraftError('invalid');
+		const { label, x, y } = edit;
+		labels.add(label);
+		return { label, x, y };
+	});
+	return {
+		target: { projectId, direction: sourceFacing },
+		parentId,
+		correction: {
+			direction: sourceFacing,
+			image: correction.image,
+			measurement: correction.measurement,
+			edits
+		}
+	};
+}
+
+function matchesStandingBaseline(draft: StandingRevisionDraft, baseline?: StandingRevisionDraft) {
+	return (
+		baseline?.target.projectId === draft.target.projectId &&
+		baseline.target.direction === draft.target.direction &&
+		baseline.parentId === draft.parentId &&
+		baseline.correction.direction === draft.correction.direction &&
+		baseline.correction.image === draft.correction.image &&
+		baseline.correction.measurement === draft.correction.measurement
+	);
+}
+
+function checkStandingBaseline(
+	{ projectId, itemId, clip, sourceFacing }: EquipmentFrameDraftScope,
+	draft: StandingRevisionDraft,
+	project: StoredProject | undefined
+) {
+	if (!project) throw new EquipmentFrameDraftError('project');
+	const { rig, items } = project.manifest;
+	if (!items.some(({ id }) => id === itemId) || !rig.animations.some(({ id }) => id === clip))
+		throw new EquipmentFrameDraftError('baseline');
+	const image = rig.rest?.[sourceFacing]?.image;
+	const baseline =
+		image &&
+		prepareStandingRevision({
+			rig,
+			target: { projectId, direction: sourceFacing },
+			image,
+			current: project.standingRevisions?.[sourceFacing]
+		});
+	if (!matchesStandingBaseline(draft, baseline)) throw new EquipmentFrameDraftError('baseline');
+}
+
 function snapshotEdits(edits: EquipmentFrameDraftEdits) {
-	if (!edits.size) throw new EquipmentFrameDraftError('invalid');
+	if (!(edits instanceof Map)) throw new EquipmentFrameDraftError('invalid');
 	let bytes = 0;
 	return [...edits].map(([cell, parts]): StoredCell => {
-		if (!Number.isSafeInteger(cell) || cell < 0 || !parts.size)
+		if (!validCell(cell) || !(parts instanceof Map) || !parts.size)
 			throw new EquipmentFrameDraftError('invalid');
-		const layers = [...parts].map(([id, { w, h, data }]): StoredLayer => {
+		const layers = [...parts].map(([id, image]): StoredLayer => {
+			const { w, h, data } = image ?? {};
 			if (
-				!id ||
-				!Number.isSafeInteger(w) ||
-				!Number.isSafeInteger(h) ||
-				w < 1 ||
-				h < 1 ||
-				data.byteLength !== w * h * 4
+				!validString(id) ||
+				!(data instanceof Uint8ClampedArray) ||
+				!validImageSize(w, h, data.byteLength)
 			)
 				throw new EquipmentFrameDraftError('invalid');
 			bytes += data.byteLength;
@@ -114,19 +241,35 @@ function snapshotEdits(edits: EquipmentFrameDraftEdits) {
 	});
 }
 
-async function updateDrafts(
+function snapshotContents(
 	scope: EquipmentFrameDraftScope,
-	change: (drafts: StoredDraft[]) => StoredDraft[],
+	baselineStamp: string,
+	snapshot: EquipmentFrameDraftSnapshot
+) {
+	if (!snapshot || typeof baselineStamp !== 'string') throw new EquipmentFrameDraftError('invalid');
+	const { edits, standing } = snapshot;
+	const standingCopy = standing === undefined ? undefined : snapshotStanding(scope, standing);
+	const cells = snapshotEdits(edits);
+	if (!cells.length && !standingCopy) throw new EquipmentFrameDraftError('invalid');
+	return { baselineStamp, cells, standing: standingCopy };
+}
+
+function updateDrafts(
+	scope: EquipmentFrameDraftScope,
+	change: (drafts: StoredDraft[], project: StoredProject | undefined) => StoredDraft[],
 	requireProject = true
 ) {
 	const { projectId } = scope;
+	const target = { ...scope };
+	const key = draftKey(target);
 	return db.update<DraftBucket>(
 		'projects',
-		draftKey(scope),
+		key,
 		(previous, related) => {
-			if (requireProject && related<StoredProject>(projectId)?.id !== projectId)
+			const project = related<StoredProject>(projectId);
+			if (requireProject && project?.id !== projectId)
 				throw new EquipmentFrameDraftError('project');
-			return { version: 1, drafts: change(draftsOf(previous)) };
+			return { version: 2, key, drafts: change(draftsOf(previous, target, key), project) };
 		},
 		requireProject ? [projectId] : []
 	);
@@ -134,21 +277,67 @@ async function updateDrafts(
 
 function withDraft(drafts: StoredDraft[], draft: StoredDraft) {
 	const next = [...drafts.filter(({ sessionId }) => sessionId !== draft.sessionId), draft];
-	let bytes = 0;
-	for (const entry of next)
-		for (const cell of entry.cells) for (const layer of cell.layers) bytes += layer.rgba.size;
-	if (next.length > maxDrafts || bytes > maxBytes) throw new EquipmentFrameDraftError('limit');
+	checkBudget(next);
 	return next;
+}
+
+function checkBudget(drafts: StoredDraft[]) {
+	if (drafts.length > maxDrafts) throw new EquipmentFrameDraftError('limit');
+	let bytes = 0;
+	for (const { cells, standing } of drafts) {
+		if (standing) bytes += new TextEncoder().encode(JSON.stringify(standing)).byteLength;
+		const indices = new Set<number>();
+		for (const cell of cells) {
+			if (
+				!cell ||
+				!validCell(cell.cell) ||
+				indices.has(cell.cell) ||
+				!Array.isArray(cell.layers) ||
+				!cell.layers.length
+			)
+				throw new EquipmentFrameDraftError('invalid');
+			indices.add(cell.cell);
+			const layerIds = new Set<string>();
+			for (const layer of cell.layers) {
+				if (
+					!layer ||
+					!validString(layer.id) ||
+					layerIds.has(layer.id) ||
+					!(layer.rgba instanceof Blob) ||
+					!validImageSize(layer.w, layer.h, layer.rgba.size)
+				)
+					throw new EquipmentFrameDraftError('invalid');
+				layerIds.add(layer.id);
+				bytes += layer.rgba.size;
+				if (bytes > maxBytes) throw new EquipmentFrameDraftError('limit');
+			}
+		}
+		if (bytes > maxBytes) throw new EquipmentFrameDraftError('limit');
+	}
 }
 
 /** Recoverable session metadata, most recent first. Opening a cell alone never claims a draft. */
 export async function listEquipmentFrameDrafts(
 	scope: EquipmentFrameDraftScope
 ): Promise<EquipmentFrameDraftInfo[]> {
-	const bucket = await db.get<DraftBucket>('projects', draftKey(scope));
-	return draftsOf(bucket)
-		.map(draftInfo)
-		.sort((a, b) => b.updatedAt - a.updatedAt);
+	return (await readDrafts(scope)).filter(({ standing }) => !standing).map(draftInfo);
+}
+
+export async function listEquipmentFrameDraftSnapshots(
+	scope: EquipmentFrameDraftScope
+): Promise<EquipmentFrameDraftSnapshotInfo[]> {
+	return (await readDrafts(scope)).map((entry) => ({
+		...draftInfo(entry),
+		hasStanding: entry.standing !== undefined
+	}));
+}
+
+async function readDrafts(scope: EquipmentFrameDraftScope) {
+	const target = { ...scope };
+	const key = draftKey(target);
+	return draftsOf(await db.get<DraftBucket>('projects', key), target, key).sort(
+		(a, b) => b.updatedAt - a.updatedAt
+	);
 }
 
 /** Persist the first edits in a fresh session. Other tabs can keep drafts for the same source facing. */
@@ -157,15 +346,27 @@ export async function createEquipmentFrameDraft(
 	baselineStamp: string,
 	edits: EquipmentFrameDraftEdits
 ) {
+	return createEquipmentFrameDraftSnapshot(scope, baselineStamp, { edits });
+}
+
+/** Persist one editor session in its equipment source scope. */
+export async function createEquipmentFrameDraftSnapshot(
+	scope: EquipmentFrameDraftScope,
+	baselineStamp: string,
+	snapshot: EquipmentFrameDraftSnapshot
+) {
+	const target = { ...scope };
 	const draft: StoredDraft = {
+		...snapshotContents(target, baselineStamp, snapshot),
 		sessionId: crypto.randomUUID(),
 		revision: crypto.randomUUID(),
 		owner: owner(),
-		baselineStamp,
-		updatedAt: Date.now(),
-		cells: snapshotEdits(edits)
+		updatedAt: Date.now()
 	};
-	await updateDrafts(scope, (drafts) => withDraft(drafts, draft));
+	await updateDrafts(target, (drafts, project) => {
+		if (draft.standing) checkStandingBaseline(target, draft.standing, project);
+		return withDraft(drafts, draft);
+	});
 	return draftInfo(draft);
 }
 
@@ -176,13 +377,36 @@ export async function saveEquipmentFrameDraft(
 	baselineStamp: string,
 	edits: EquipmentFrameDraftEdits
 ) {
+	return replaceDraft(scope, ref, baselineStamp, { edits }, false);
+}
+
+/** Replace both halves at once, using the revision returned by the previous write. */
+export async function saveEquipmentFrameDraftSnapshot(
+	scope: EquipmentFrameDraftScope,
+	ref: EquipmentFrameDraftRef,
+	baselineStamp: string,
+	snapshot: EquipmentFrameDraftSnapshot
+) {
+	return replaceDraft(scope, ref, baselineStamp, snapshot, true);
+}
+
+async function replaceDraft(
+	scope: EquipmentFrameDraftScope,
+	ref: EquipmentFrameDraftRef,
+	baselineStamp: string,
+	snapshot: EquipmentFrameDraftSnapshot,
+	allowStanding: boolean
+) {
+	const target = { ...scope };
 	const expected = { ...ref };
-	const cells = snapshotEdits(edits);
+	const contents = snapshotContents(target, baselineStamp, snapshot);
 	const revision = crypto.randomUUID();
-	const bucket = await updateDrafts(scope, (drafts) => {
+	const bucket = await updateDrafts(target, (drafts, project) => {
 		const draft = findDraft(drafts, expected);
 		if (draft.owner !== owner()) throw new EquipmentFrameDraftError('conflict');
-		return withDraft(drafts, { ...draft, baselineStamp, revision, updatedAt: Date.now(), cells });
+		if (draft.standing && !allowStanding) throw new EquipmentFrameDraftError('baseline');
+		if (contents.standing) checkStandingBaseline(target, contents.standing, project);
+		return withDraft(drafts, { ...draft, ...contents, revision, updatedAt: Date.now() });
 	});
 	return draftInfo(findDraft(bucket.drafts, { sessionId: expected.sessionId, revision }));
 }
@@ -193,11 +417,25 @@ export async function resumeEquipmentFrameDraft(
 	ref: EquipmentFrameDraftRef,
 	baselineStamp: string
 ) {
+	const { draft, edits } = await resumeEquipmentFrameDraftSnapshot(scope, ref, baselineStamp);
+	return { draft, edits };
+}
+
+/** Claim and decode the entire snapshot. Pass the Standing baseline prepared for the open editor. */
+export async function resumeEquipmentFrameDraftSnapshot(
+	scope: EquipmentFrameDraftScope,
+	ref: EquipmentFrameDraftRef,
+	baselineStamp: string,
+	standingBaseline?: StandingRevisionDraft
+) {
 	const target = { ...scope };
 	const expected = { ...ref };
-	const bucket = await db.get<DraftBucket>('projects', draftKey(target));
-	const draft = findDraft(draftsOf(bucket), expected);
+	const openStanding = standingBaseline && snapshotStanding(target, standingBaseline);
+	const draft = findDraft(await readDrafts(target), expected);
 	if (draft.baselineStamp !== baselineStamp) throw new EquipmentFrameDraftError('baseline');
+	const { standing } = draft;
+	if (standing && !matchesStandingBaseline(standing, openStanding))
+		throw new EquipmentFrameDraftError('baseline');
 	const edits = new Map<number, Map<string, Img>>();
 	for (const { cell, layers } of draft.cells) {
 		const parts = new Map<string, Img>();
@@ -208,11 +446,12 @@ export async function resumeEquipmentFrameDraft(
 		edits.set(cell, parts);
 	}
 	const claimed = { ...draft, owner: owner(), revision: crypto.randomUUID() };
-	await updateDrafts(target, (drafts) => {
+	await updateDrafts(target, (drafts, project) => {
 		findDraft(drafts, expected);
+		if (standing) checkStandingBaseline(target, standing, project);
 		return withDraft(drafts, claimed);
 	});
-	return { draft: draftInfo(claimed), edits };
+	return { draft: draftInfo(claimed), edits, standing };
 }
 
 function withoutDraft(
@@ -230,13 +469,20 @@ export function equipmentFrameCheckpoint(
 	scope: EquipmentFrameDraftScope,
 	ref: EquipmentFrameDraftRef
 ): db.CharacterCheckpoint {
+	const target = { ...scope };
+	const key = draftKey(target);
 	const expected = { ...ref };
 	return {
-		key: draftKey(scope),
+		key,
 		update: (record) =>
 			({
-				version: 1,
-				drafts: withoutDraft(draftsOf(record as DraftBucket | undefined), expected, true)
+				version: 2,
+				key,
+				drafts: withoutDraft(
+					draftsOf(record as DraftBucket | undefined, target, key),
+					expected,
+					true
+				)
 			}) satisfies DraftBucket
 	};
 }
