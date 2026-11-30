@@ -126,6 +126,37 @@ beforeEach(async () => {
 const backup = async () => (await exportBackup(['secret-key'])).bytes;
 const restored = (id: string) => saved.projects.get(id) as StoredProject;
 
+test('Library backup preserves adjacent anchors and restores an indexed absence', async () => {
+	const { rig } = character.manifest;
+	const move = rig.animations[0];
+	move.cells = 3;
+	move.frames = Array.from({ length: move.cells }, (_, cell) => ({ cell, ms: 100 }));
+	for (const item of character.manifest.items) {
+		const row = item.layers[0].cells![move.id].south!;
+		row.push(row[0], row[0]);
+	}
+	const points: [number, number][] = [
+		[20, 34],
+		[20, 35],
+		[21, 36]
+	];
+	delete points[1];
+	rig.anchors = { hip: { [move.id]: { south: points } } };
+	const bytes = await backup();
+	const source = await readRestoreSource(bytes);
+
+	expect(source.unreadable).toBe(0);
+	expect(await characterFingerprint(source.characters.get(character.id)!)).toEqual(
+		await characterFingerprint(character)
+	);
+	saved.projects.clear();
+	saved.blobs.clear();
+	await restoreCharacters(await planRestore(source));
+	const restoredPoints = restored(character.id).manifest.rig.anchors!.hip![move.id].south!;
+	expect(restoredPoints).toStrictEqual(points);
+	expect(Object.hasOwn(restoredPoints, 1)).toBe(false);
+});
+
 function addStandingRevision() {
 	const hex = [...artwork.keys()].at(-1)!;
 	const image = `sha256:${hex}` as Sha256;

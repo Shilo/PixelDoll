@@ -124,6 +124,28 @@ async function character(): Promise<{
 }
 const read = (history: Map<Sha256, Img>) => async (h: Sha256) => history.get(h)!;
 
+test('reframe keeps missing anchor cells and translates the occupied cells on either side', async () => {
+	const { rec, project, history } = await character();
+	const { rig } = rec.manifest;
+	const cells = rig.animations.find(({ id }) => id === 'walk')!.cells;
+	const points = Array.from({ length: cells }, (): [number, number] => [32, 10]);
+	points[0] = [0, 0];
+	delete points[1];
+	points[2] = [62, 61];
+	rig.anchors!.head!.walk.south = points;
+	const size = rig.cell.w + 2;
+	const facts = await frameFacts(rec, project.images, read(history));
+	expect(facts.free.top).toBe(0);
+	expect(facts.free.left).toBe(0);
+	const { record } = await reframeCharacter(rec, project.images, { size, dy: 1 }, read(history));
+	const shifted = record.manifest.rig.anchors!.head!.walk.south!;
+	expect(shifted).toHaveLength(cells);
+	expect(shifted[0]).toEqual([1, 2]);
+	expect(Object.hasOwn(shifted, 1)).toBe(false);
+	expect(shifted[2]).toEqual([63, 63]);
+	expect(points[0]).toEqual([0, 0]);
+});
+
 test('Frame size pads every layer, move, direction and frame by the same centered border', async () => {
 	const { rec, project, history } = await character();
 	const body = rec.manifest.items[0].layers[0].cells!;

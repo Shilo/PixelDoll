@@ -1598,6 +1598,18 @@ test('editable projects preserve slot metadata while the runtime manifest keeps 
 	});
 });
 
+test('editable import rejects an invalid occupied anchor coordinate', async () => {
+	const { project } = await readCharacterZip(await zip(await pixelLabFiles()));
+	const { rig } = project.manifest;
+	const { id, cells } = rig.animations[0];
+	rig.anchors = {
+		hip: { [id]: { south: Array.from({ length: cells }, () => [1.5, 12]) } }
+	};
+	await expect(readCharacterZip(await zip(await projectEntries(project)))).rejects.toThrow(
+		'The character has an invalid or oversized rig.'
+	);
+});
+
 test('editable import rejects unsupported slot metadata with an actionable message', async () => {
 	const imported = await readCharacterZip(await zip(await pixelLabFiles()));
 	const entries = await projectEntries(imported.project);

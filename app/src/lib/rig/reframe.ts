@@ -218,9 +218,10 @@ function storedFree(record: FrameRecord, all: ReadonlyMap<Sha256, Img>): FrameFr
 	for (const s of Object.values(record.skeletons ?? {}))
 		for (const point of Object.values(s)) edge(point.x, point.y);
 	const index = (x: number, y: number) => within(free, y, c - 1 - y, x, c - 1 - x); // pixel indices, 0..c-1
+	// Missing anchor cells leave holes in their rows so neighboring anchors keep their cell indices.
 	for (const track of Object.values(rig.anchors ?? {}))
 		for (const rows of Object.values(track ?? {}))
-			for (const pts of Object.values(rows ?? {})) for (const [x, y] of pts ?? []) index(x, y);
+			for (const pts of Object.values(rows ?? {})) pts?.forEach(([x, y]) => index(x, y));
 	for (const item of record.manifest.items)
 		for (const list of indexLists(item))
 			for (const i of list ?? []) index(i % c, Math.floor(i / c));
@@ -489,7 +490,7 @@ export async function reframeCharacter<R extends FrameRecord>(
 	for (const track of Object.values(rig.anchors ?? {}))
 		for (const rows of Object.values(track ?? {}))
 			for (const [dir, pts] of Object.entries(rows ?? {}))
-				rows![dir as keyof typeof rows] = pts!.map(([x, y]) => [x + p, y + q]);
+				if (pts) rows![dir as keyof typeof rows] = pts.map(([x, y]) => [x + p, y + q]);
 	for (const item of m.items) {
 		for (const layer of item.layers) {
 			if (layer.cell) layer.cell = { w: layer.cell.w + 2 * p, h: layer.cell.h + 2 * p };

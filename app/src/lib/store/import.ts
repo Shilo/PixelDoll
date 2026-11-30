@@ -94,6 +94,40 @@ async function image(bytes: Uint8Array): Promise<Img> {
 	return decodePng(bytes);
 }
 const hasPixels = (im: Img) => !!opaqueBox(im);
+/** Editable JSON uses null for an absent anchor at that cell. Restore the holes before geometry readers use the rig. */
+function restoreAnchorHoles(anchors: unknown): void {
+	if (anchors === undefined) return;
+	const invalid = () =>
+		new LocalizedError('The character has an invalid or oversized rig.', 'import.error.invalidRig');
+	if (!plainObject(anchors)) throw invalid();
+	for (const track of Object.values(anchors)) {
+		if (track === undefined) continue;
+		if (!plainObject(track)) throw invalid();
+		for (const rows of Object.values(track)) {
+			if (!plainObject(rows)) throw invalid();
+			for (const row of Object.values(rows)) {
+				if (row === undefined) continue;
+				if (!Array.isArray(row)) throw invalid();
+				row.forEach((point: unknown, cell) => {
+					if (point === null) {
+						delete row[cell];
+						return;
+					}
+					// Patch tracking can place an anchor outside the artwork frame.
+					if (
+						!Array.isArray(point) ||
+						point.length !== 2 ||
+						!Number.isSafeInteger(point[0]) ||
+						!Number.isSafeInteger(point[1])
+					)
+						throw invalid();
+				});
+			}
+		}
+	}
+}
+
+/** Checks editable archive limits and restores the in-memory representation of indexed anchor absence. */
 export function manifestShape(m: Manifest) {
 	if (
 		!supportedFormat(m?.format) ||
@@ -153,6 +187,7 @@ export function manifestShape(m: Manifest) {
 			'import.error.duplicateItems'
 		);
 	checkExportIdentity(m);
+	restoreAnchorHoles(m.rig.anchors);
 	// Count logical cells, including repeated hash references: a tiny archive can otherwise request gigabytes of copies.
 	let pixels = 0;
 	for (const item of m.items)
@@ -217,6 +252,7 @@ export async function projectEntries(
 							: editorState
 								? 'pixeldoll-project/2'
 								: 'pixeldoll-project/1',
+					// JSON writes empty anchor cells as null. manifestShape restores their holes on import.
 					manifest: p.manifest,
 					...details,
 					...(editorState && { editorState })

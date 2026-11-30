@@ -244,6 +244,12 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 					attacks: opts.attacks.flatMap((id) => identities.get(id) ?? [])
 				})
 			: [];
+	// Action sheets use the editable tracks above. Portable tracks require a point at every index of an included row.
+	for (const track of Object.values(m.rig.anchors ?? {}))
+		for (const rows of Object.values(track ?? {}))
+			for (const [dir, points] of Object.entries(rows))
+				if (points && points.filter(Boolean).length !== points.length)
+					delete rows[dir as DirectionName];
 	const files: OutFile[] = rpg ? [] : [...coreFiles(p, m, runtimePath), ...fragments];
 	const sheets = new Map(
 		files.flatMap((f) =>
