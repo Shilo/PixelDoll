@@ -71,12 +71,18 @@ rechecks affected gear, art, and guide inputs against fresh project data, and pr
 body images in frame history. Virtual mirrors contribute fitting impacts even when there is no
 stored mirror row to write. The planner reports prior fit state for each affected item and cell.
 
-Before publishing such a plan, carry forward valid fitting for unaffected cells explicitly. Changing
-the body hash alone would drop compatibility-dependent rendering on those cells, while advancing all
-gear to the new hash would misrepresent unresolved fitting. Apply recorded review scope before
-ordinary preview resolves cuts or tucked layers. Exclude unresolved gear from engine output and
-keep its source and history in the editable copy. Save must also invalidate effective guides for
-the edited body image while retaining the provider measurements and requested pose history.
+The staged revision now carries fitting evidence against the accepted body, exact equipment
+artwork and logical source cells. Linked mirrors receive their own display scopes. Later edits
+keep earlier pending scopes and refresh the review when the same cell changes again. Preview
+and engine projections are tested offline. Preview removes pending gear before hides, tuck and
+cuts, and keeps valid unaffected cuts. The engine projection excludes whole unresolved items
+and dependent variants while preserving the surviving outfit colors. The Export dialog includes
+the stored original PNGs in its editable ZIP.
+
+Before body Save is enabled, publish the fitting record, body history, and exact draft checkpoint
+in one checked write. Invalidate the effective guides for the edited artwork while retaining the
+provider observations and requested poses. Wire the projections through live preview, export,
+and editable recovery, and verify the same policies on the real Studio paths.
 
 ## Planning completion checklist
 
