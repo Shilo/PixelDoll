@@ -3162,6 +3162,10 @@
 		"noArtwork": "Gambar ini tidak memiliki bagian yang terlihat. Pilih file lain."
 	},
 	"frameEditor": {
+		"recover": "Pulihkan draf",
+		"draftSaved": "Draf disimpan di perangkat ini.",
+		"draftFailed": "Draf tidak dapat disimpan di perangkat ini.",
+		"conflict": "Bingkai ini berubah setelah editor dibuka. Drafmu masih tersedia.",
 		"outfit": "Saat dikenakan",
 		"source": "Gambar asli",
 		"title": "Edit bingkai",

@@ -3,21 +3,24 @@ import { makeImg, type Img } from '../image/png.ts';
 import { cellHash } from '../rig/rig.ts';
 import { flipH } from '../rig/mirror.ts';
 import { LocalizedError } from '../message.ts';
-import type { DirectionName, Sha256 } from '../rig/rig.ts';
+import type { DirectionName } from '../rig/rig.ts';
 import type { Project } from '../store/manifest.ts';
 import type { FramesPlan } from './fix.ts';
 
-export interface FrameEditorIntent {
+export interface FrameEditorTarget {
 	itemId: string;
 	clip: string;
 	facing: DirectionName;
+}
+
+export interface FrameEditorIntent extends FrameEditorTarget {
 	cell: number;
 }
 
 const unavailable = () =>
 	new LocalizedError('This equipment frame is unavailable for editing.', 'frameEditor.unavailable');
 
-export function equipmentFrame({ manifest, images }: Project, intent: FrameEditorIntent) {
+function equipmentTarget({ manifest }: Project, intent: FrameEditorTarget) {
 	const { rig } = manifest;
 	const item = manifest.items.find((candidate) => candidate.id === intent.itemId);
 	const clip = rig.animations.find((candidate) => candidate.id === intent.clip);
@@ -35,25 +38,71 @@ export function equipmentFrame({ manifest, images }: Project, intent: FrameEdito
 		item.variantOf ||
 		item.status !== 'accepted' ||
 		item.baseHash !== rig.baseHash ||
-		!Number.isInteger(intent.cell) ||
-		intent.cell < 0 ||
-		intent.cell >= clip.cells ||
-		!item.layers.length ||
-		item.baseCut?.[clip.id]?.[source.id]?.[intent.cell]?.length ||
-		(item.coverage && !item.coverage.includes(`${clip.id}/${source.id}/${intent.cell}`))
+		!item.layers.length
 	)
-		throw unavailable();
+		return;
+	return { item, clip, facing, source };
+}
 
-	const bounds = unionFrame([rigFrame(rig), ...item.layers.map((part) => layerFrame(rig, part))]);
-	const parts = item.layers.map((part) => {
+function equipmentParts(
+	{ manifest: { rig }, images }: Project,
+	{ item, clip, source }: NonNullable<ReturnType<typeof equipmentTarget>>,
+	cell: number
+) {
+	if (
+		!Number.isInteger(cell) ||
+		cell < 0 ||
+		cell >= clip.cells ||
+		rig.directions.some(
+			({ id, mirrorOf }) =>
+				(id === source.id || mirrorOf === source.id) &&
+				item.baseCut?.[clip.id]?.[id]?.[cell]?.length
+		) ||
+		(item.coverage && !item.coverage.includes(`${clip.id}/${source.id}/${cell}`))
+	)
+		return;
+	const parts = [];
+	for (const part of item.layers) {
 		const geo = layerFrame(rig, part);
-		const row = part.cells?.[clip.id]?.[source.id];
-		const hash = row?.[intent.cell];
-		const image = hash ? images.get(hash) : makeImg(geo.w, geo.h);
-		if (hash === undefined || !image || image.w !== geo.w || image.h !== geo.h) throw unavailable();
-		return { id: part.id, x: bounds.x - geo.x, y: bounds.y - geo.y, image };
-	});
-	return { item, clip, facing, source, bounds, cell: intent.cell, parts };
+		const hash = part.cells?.[clip.id]?.[source.id]?.[cell];
+		if (hash === undefined) return;
+		const image = hash ? images.get(hash) : null;
+		if (image === undefined || (image && (image.w !== geo.w || image.h !== geo.h))) return;
+		parts.push({ id: part.id, geo, image });
+	}
+	return parts;
+}
+
+/** Editable source cell indices, in stored order even when playback repeats or reorders them. */
+export function equipmentFrameCells(project: Project, intent: FrameEditorTarget): number[] {
+	const target = equipmentTarget(project, intent);
+	if (!target) return [];
+	return Array.from({ length: target.clip.cells }, (_, cell) => cell).filter((cell) =>
+		equipmentParts(project, target, cell)
+	);
+}
+
+function equipmentFrameAt(
+	project: Project,
+	target: NonNullable<ReturnType<typeof equipmentTarget>>,
+	cell: number
+) {
+	const sourceParts = equipmentParts(project, target, cell);
+	if (!sourceParts) throw unavailable();
+	const bounds = unionFrame([rigFrame(project.manifest.rig), ...sourceParts.map(({ geo }) => geo)]);
+	const parts = sourceParts.map(({ id, geo, image }) => ({
+		id,
+		x: bounds.x - geo.x,
+		y: bounds.y - geo.y,
+		image: image ?? makeImg(geo.w, geo.h)
+	}));
+	return { ...target, bounds, cell, parts };
+}
+
+export function equipmentFrame(project: Project, intent: FrameEditorIntent) {
+	const target = equipmentTarget(project, intent);
+	if (!target) throw unavailable();
+	return equipmentFrameAt(project, target, intent.cell);
 }
 
 export type EquipmentFrame = ReturnType<typeof equipmentFrame>;
@@ -64,8 +113,36 @@ export async function planEquipmentFrame(
 	frame: EquipmentFrame,
 	pixels: ReadonlyMap<string, Img>
 ): Promise<FramesPlan> {
+	const plan = equipmentPlan(frame.item.id, frame.clip.id);
+	await appendEquipmentFrame(project, plan, frame, pixels);
+	return plan;
+}
+
+/** Compile native layer pixels for addressed source cells into a single save and history entry. */
+export async function planEquipmentFrames(
+	project: Project,
+	intent: FrameEditorTarget,
+	updates: ReadonlyMap<number, ReadonlyMap<string, Img>>
+): Promise<FramesPlan> {
+	const target = equipmentTarget(project, intent);
+	if (!target) throw unavailable();
+	const plan = equipmentPlan(target.item.id, target.clip.id);
+	for (const [cell, pixels] of [...updates].sort(([a], [b]) => a - b))
+		await appendEquipmentFrame(project, plan, equipmentFrameAt(project, target, cell), pixels);
+	return plan;
+}
+
+function equipmentPlan(itemId: string, anim: string): FramesPlan {
+	return { itemId, anim, images: new Map(), changed: [], softAlpha: 0, newColors: 0, notes: [] };
+}
+
+async function appendEquipmentFrame(
+	project: Project,
+	plan: FramesPlan,
+	frame: EquipmentFrame,
+	pixels: ReadonlyMap<string, Img>
+) {
 	const { item, clip, source, cell, parts } = frame;
-	const images = new Map<Sha256, Img>();
 	const writes = new Map<DirectionName, FramesPlan['changed'][number]['layers']>();
 	if (pixels.size !== parts.length) throw unavailable();
 	for (const [index, part] of parts.entries()) {
@@ -86,7 +163,7 @@ export async function planEquipmentFrame(
 				? await cellHash(image)
 				: null;
 			if (after === before) return;
-			if (after) images.set(after, image);
+			if (after) plan.images.set(after, image);
 			const changes = writes.get(direction) ?? [];
 			changes.push({ id: part.id, before, after });
 			writes.set(direction, changes);
@@ -97,13 +174,5 @@ export async function planEquipmentFrame(
 				await add(direction.id, flipH(next));
 		}
 	}
-	return {
-		itemId: item.id,
-		anim: clip.id,
-		images,
-		changed: [...writes].map(([dir, layers]) => ({ dir, cell, layers })),
-		softAlpha: 0,
-		newColors: 0,
-		notes: []
-	};
+	for (const [dir, layers] of writes) plan.changed.push({ dir, cell, layers });
 }

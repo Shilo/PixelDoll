@@ -10,8 +10,13 @@ import {
 	planFrames,
 	restoreOriginals
 } from '../../src/lib/frames/fix.ts';
-import { equipmentFrame, planEquipmentFrame } from '../../src/lib/frames/editor.ts';
-import { bodyRecord } from '../../src/lib/frames/save.ts';
+import {
+	equipmentFrame,
+	equipmentFrameCells,
+	planEquipmentFrame,
+	planEquipmentFrames
+} from '../../src/lib/frames/editor.ts';
+import { bodyRecord, equipmentFrameVersion } from '../../src/lib/frames/save.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { cellHash, matchesStanding, type Sha256 } from '../../src/lib/rig/rig.ts';
 import { fromApi } from '../../src/lib/rig/poses.ts';
@@ -734,4 +739,80 @@ test('embedded item edit preserves native alpha, shared neighbor cells and baked
 	expect(() =>
 		equipmentFrame(p, { itemId: sword.id, clip: 'walk', facing: 'east', cell: 1 })
 	).toThrow();
+});
+
+test('embedded edits address stored source cells and save all changes in one history entry', async () => {
+	const { p, swordFg } = await project();
+	const sword = item(p, 'sword');
+	const [front, back] = sword.layers;
+	const walk = p.manifest.rig.animations.find((clip) => clip.id === 'walk')!;
+	walk.cells = 5;
+	walk.frames = [4, 0, 4, 2].map((cell) => ({ cell, ms: 100 }));
+	front.cells!.walk.east = Array(5).fill(swordFg);
+	front.cells!.walk.west = Array(5).fill(swordFg);
+	back.cells!.walk.east = [null, null, null, 'sha256:missing', null];
+	sword.coverage!.push('walk/east/0', 'walk/east/2', 'walk/east/3', 'walk/east/4');
+	const target = { itemId: sword.id, clip: 'walk', facing: 'west' } as const;
+	expect(equipmentFrameCells(p, target)).toEqual([0, 2, 4]);
+	expect(equipmentFrameCells(p, { ...target, facing: 'east' })).toEqual([0, 2, 4]);
+	const pixelsAt = (cell: number) =>
+		new Map(
+			equipmentFrame(p, { ...target, cell }).parts.map(({ id, image }) => [id, clone(image)])
+		);
+	const first = pixelsAt(0);
+	const last = pixelsAt(4);
+	px(first.get('fg')!, 8, 5, [150, 150, 150, 100]);
+	last.get('fg')!.data.fill(0);
+	px(last.get('bg')!, 7, 5, [50, 60, 70, 90]);
+
+	const plan = await planEquipmentFrames(
+		p,
+		target,
+		new Map([
+			[4, last],
+			[2, pixelsAt(2)],
+			[0, first]
+		])
+	);
+	expect(plan.changed.map(({ dir, cell }) => [dir, cell])).toEqual([
+		['east', 0],
+		['west', 0],
+		['east', 4],
+		['west', 4]
+	]);
+	const saved = applyPlan(p, plan, 'embed-batch');
+	const [savedFront, savedBack] = saved.layers;
+	const frontRows = savedFront.cells!.walk;
+	const backRows = savedBack.cells!.walk;
+	expect(plan.images.get(frontRows.east![0]!)!.data[(5 * 12 + 8) * 4 + 3]).toBe(100);
+	expect(plan.images.get(frontRows.west![0]!)!.data[(5 * 12 + 3) * 4 + 3]).toBe(100);
+	expect(frontRows.east!.slice(1)).toEqual([swordFg, swordFg, swordFg, null]);
+	expect(frontRows.west!.slice(1)).toEqual([swordFg, swordFg, swordFg, null]);
+	expect(frontRows.south).toEqual(front.cells!.walk.south);
+	expect(plan.images.get(backRows.east![4]!)!.data[(5 * 12 + 7) * 4 + 3]).toBe(90);
+	expect(backRows.west).toBeUndefined();
+	expect(saved.frameEdits).toHaveLength(1);
+	expect(saved.frameEdits![0].frames).toHaveLength(4);
+	expect(restoreOriginals(p.manifest, saved)?.item.layers).toEqual(sword.layers);
+	await expect(planEquipmentFrames(p, target, new Map([[1, first]]))).rejects.toThrow();
+});
+
+test('editor dependency stamps distinguish neighboring pixels, overlap, and target cuts', async () => {
+	const { p, hat, body } = await project();
+	const intent = { itemId: 'hat', clip: 'walk', facing: 'south', cell: 1 } as const;
+	const frame = equipmentFrame(p, intent);
+	const rec = { id: 'rig-editor-stamp', manifest: p.manifest } as StoredProject;
+	const session = { projectId: rec.id, rec, project: p, intent, frame, frames: [frame] };
+	const stamp = (current = rec) => equipmentFrameVersion(session, [1], current);
+	const latest = structuredClone(rec);
+	const item = latest.manifest.items.find(({ id }) => id === 'hat')!;
+	const row = item.layers[0].cells!.walk!.south!;
+	const before = stamp();
+	row[0] = body;
+	expect(stamp(latest)).toBe(before);
+	row[1] = body;
+	expect(stamp(latest)).not.toBe(before);
+	row[1] = hat;
+	item.baseCut!.walk.south![1] = [2];
+	expect(stamp(latest)).not.toBe(before);
 });

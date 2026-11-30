@@ -14388,7 +14388,7 @@ test('studio demo: Not shown keeps its header steady while toggling', async ({
 	finish();
 });
 
-test('embedded equipment editor saves the selected source frame', async ({
+test('embedded equipment editor recovers and saves multiple source frames', async ({
 	page,
 	context
 }, info) => {
@@ -14403,12 +14403,15 @@ test('embedded equipment editor saves the selected source frame', async ({
 		page,
 		info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
 	);
-	const details = await openItemDetails(page, 'Steel helmet');
-	await openItemSection(details, 'Quality');
-	await details.getByRole('button', { name: /^Fix frames/ }).click();
 	const frames = page.getByRole('dialog', { name: 'Fix frames' });
-	await frames.getByRole('combobox', { name: 'Move' }).selectOption('walk');
-	await frames.getByRole('button', { name: /^Edit east frame 4$/i }).click();
+	const openFrame = async () => {
+		const details = await openItemDetails(page, 'Steel helmet');
+		await openItemSection(details, 'Quality');
+		await details.getByRole('button', { name: /^Fix frames/ }).click();
+		await frames.getByRole('combobox', { name: 'Move' }).selectOption('walk');
+		await frames.getByRole('button', { name: /^Edit east frame 4$/i }).click();
+	};
+	await openFrame();
 	const editor = page.getByRole('dialog', { name: 'Edit frame' });
 	await expect(editor.getByRole('button', { name: 'Move', exact: true })).toHaveAttribute(
 		'aria-pressed',
@@ -14454,13 +14457,86 @@ test('embedded equipment editor saves the selected source frame', async ({
 	await history('Undo');
 	await editor.getByRole('button', { name: 'Move', exact: true }).click();
 	await editor.getByRole('button', { name: 'Right', exact: true }).click();
+	await editor.getByRole('combobox', { name: /East, frame 4/i }).selectOption('4');
+	await editor.getByRole('button', { name: 'Right', exact: true }).click();
+	await history('Undo');
 	await expect(editor.getByRole('button', { name: 'Save to character' })).toBeEnabled();
+	await history('Redo');
+	await expect(editor.getByText('Draft saved on this device.')).toBeVisible();
+	expect(await snapshot()).toEqual(before);
+
+	const projectId = await page.evaluate(
+		async () => (await import('/src/studio/state.svelte.ts' as string)).doc.id
+	);
+	const sibling = await context.newPage();
+	// Use an independent same-origin writer without opening another Studio or taking its leadership lock.
+	const writer = new URL('/__frame-editor-test-writer', page.url()).href;
+	await sibling.route(writer, (route) =>
+		route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Frame writer</title>' })
+	);
+	await sibling.goto(writer);
+	const updateNeighbor = (cell: number) =>
+		sibling.evaluate(
+			async ({ id, cell }) => {
+				const frames = (await import(
+					'/src/lib/frames/save.ts' as string
+				)) as typeof import('../../src/lib/frames/save.ts');
+				const session = await frames.openEquipmentFrame(id, {
+					itemId: 'helmet_steel',
+					clip: 'walk',
+					facing: 'east',
+					cell
+				});
+				const parts = new Map(
+					session.frame.parts.map(({ id, image }) => {
+						const data = image.data.slice();
+						const opaque = data.findIndex((value, i) => i % 4 === 3 && value > 0);
+						if (opaque < 0) throw new Error('Expected visible helmet artwork');
+						data.fill(0, opaque - 3, opaque + 1);
+						return [id, { ...image, data }];
+					})
+				);
+				const prepared = await frames.prepareEquipmentFrame(session, new Map([[cell, parts]]));
+				await frames.saveFrames(prepared);
+				return prepared.plan.changed.find(({ dir }) => dir === 'east')!.layers[0].after;
+			},
+			{ id: projectId, cell }
+		);
+	const neighbor = await updateNeighbor(1);
+	expect(neighbor).not.toBe(before[1]);
+	await page.reload();
+	await openFrame();
+	await editor.getByRole('button', { name: /^Restore draft/ }).click();
+	await expect(editor.getByRole('button', { name: 'Save to character' })).toBeEnabled();
+	const later = await updateNeighbor(2);
 	await canvas.focus();
 	await page.keyboard.press('ControlOrMeta+s');
 	await expect(editor).toHaveCount(0);
 	await expect(frames).toBeVisible();
 	const after = await snapshot();
+	expect(after[1]).toBe(neighbor);
+	expect(after[2]).toBe(later);
+	expect(later).not.toBe(before[2]);
 	expect(after[3]).not.toBe(before[3]);
-	expect(after.filter((_, i) => i !== 3)).toEqual(before.filter((_, i) => i !== 3));
+	expect(after[4]).not.toBe(before[4]);
+	expect(after.filter((_, i) => ![1, 2, 3, 4].includes(i))).toEqual(
+		before.filter((_, i) => ![1, 2, 3, 4].includes(i))
+	);
+	await expect(page.getByText('Draft saved on this device.')).toHaveCount(0);
+	await frames.getByRole('button', { name: /^Edit east frame 4$/i }).click();
+	await editor.getByRole('button', { name: 'Right', exact: true }).click();
+	await expect(editor.getByText('Draft saved on this device.')).toBeVisible();
+	const competing = await updateNeighbor(3);
+	await editor.getByRole('button', { name: 'Save to character' }).click();
+	await expect(editor.getByRole('alert')).toContainText('These frames changed');
+	await expect(editor.getByText('Draft saved on this device.')).toBeVisible();
+	const stored = await sibling.evaluate(async (id) => {
+		const { loadProject } = await import('/src/lib/store/project.ts' as string);
+		const { project } = await loadProject(id);
+		return project.manifest.items.find(({ id }: { id: string }) => id === 'helmet_steel').layers[0]
+			.cells.walk.east[3];
+	}, projectId);
+	expect(stored).toBe(competing);
+	await sibling.close();
 	expect(downloads).toEqual([]);
 });

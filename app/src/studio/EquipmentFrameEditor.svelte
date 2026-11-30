@@ -1,10 +1,21 @@
 <script lang="ts">
-	import { definePixelEditor, type CelAddress, type HostEditorController } from '@pixeldoll/editor';
+	import {
+		definePixelEditor,
+		type CelAddress,
+		type HostCelInput,
+		type HostEditorController,
+		type SnapshotToken
+	} from '@pixeldoll/editor';
 	import { untrack } from 'svelte';
 	import { formatNumber, t } from 'svelte-whisper';
-	import { makeImg, type Img } from '../lib/image/png.ts';
-	import { cellImg, composeCell, rigFrame } from '../lib/compose/compose.ts';
-	import { openEquipmentFrame, prepareEquipmentFrame } from '../lib/frames/save.ts';
+	import type { Img } from '../lib/image/png.ts';
+	import { sha256 } from '../lib/image/hash.ts';
+	import { cellImg, composeCell, layerFrame } from '../lib/compose/compose.ts';
+	import {
+		openEquipmentFrame,
+		prepareEquipmentFrame,
+		equipmentFrameVersion
+	} from '../lib/frames/save.ts';
 	import type { FrameEditorIntent } from '../lib/frames/editor.ts';
 	import { recolor } from '../lib/dress/dress.ts';
 	import { flipH } from '../lib/rig/mirror.ts';
@@ -14,6 +25,16 @@
 	import { displayMove } from './displayMove.ts';
 	import { doc, replaceFrames, ui } from './state.svelte.ts';
 	import Sheet from './Sheet.svelte';
+	import {
+		clearEquipmentFrameDraft,
+		createEquipmentFrameDraft,
+		listEquipmentFrameDrafts,
+		resumeEquipmentFrameDraft,
+		saveEquipmentFrameDraft,
+		type EquipmentFrameDraftInfo,
+		type EquipmentFrameDraftScope
+	} from '../lib/frames/editor-draft.ts';
+	import ConfirmDialog from './ConfirmDialog.svelte';
 
 	let { intent, close }: { intent: FrameEditorIntent; close: () => void } = $props();
 	let session = $state.raw<Awaited<ReturnType<typeof openEquipmentFrame>>>();
@@ -31,9 +52,23 @@
 	let color = $state('');
 	let shades = $state<string[]>([]);
 	let controller: HostEditorController;
-	let addresses = $state.raw(new Map<string, CelAddress>());
+	let layerIds = $state.raw(new Map<string, string>());
+	let layersById = new Map<string, string>();
+	let frameIds = new Map<number, string>();
+	let cellsById = new Map<string, number>();
+	let cell = $state(0);
 	let element: InstanceType<ReturnType<typeof definePixelEditor>>;
 	let holding = false;
+	let recovery = $state.raw<EquipmentFrameDraftInfo[]>([]);
+	let draft = $state.raw<EquipmentFrameDraftInfo>();
+	let proposedDiscard = $state.raw<EquipmentFrameDraftInfo>();
+	let recovering = $state(false);
+	let draftStatus = $state<'pending' | 'saved' | 'failed'>();
+	let scope: EquipmentFrameDraftScope;
+	let autosave = Promise.resolve();
+	let draftSequence = 0;
+	const working = new Map<number, Map<string, Img>>();
+	const partKey = (id: string) => 'part/' + id;
 	const tools = ['move', 'pencil', 'eraser'] as const;
 
 	function updateHistory() {
@@ -62,25 +97,50 @@
 					editor.getController()
 				]);
 				if (!active) return;
-				const { project, frame } = opened;
+				const { project, frame, frames } = opened;
 				const { rig } = project.manifest;
+				scope = {
+					projectId,
+					itemId: frame.item.id,
+					clip: frame.clip.id,
+					sourceFacing: frame.source.id
+				};
+				recovery = await listEquipmentFrameDrafts(scope).catch(() => {
+					draftStatus = 'failed';
+					return [];
+				});
+				if (!active) return;
 				const body = project.manifest.items.find((item) => item.id === rig.baseItem);
-				const artwork =
-					body && cellImg(project, body.layers[0], frame.clip.id, frame.source.id, frame.cell);
-				const reference = rigFrame(rig);
-				const parts = frame.parts.map((p) => ({
-					layer: `part/${p.id}`,
-					frame: 'target',
-					x: p.x,
-					y: p.y,
-					width: p.image.w,
-					height: p.image.h,
-					data: p.image.data
-				}));
+				const reference = body && layerFrame(rig, body.layers[0]);
+				const cels: HostCelInput[] = [];
 				const palette = new Set<string>();
-				for (const { image } of frame.parts) {
-					for (let i = 0; i < image.data.length; i += 4)
-						if (image.data[i + 3]) palette.add(shade(image.data, i));
+				for (const view of frames) {
+					const key = String(view.cell);
+					const artwork =
+						body && cellImg(project, body.layers[0], view.clip.id, view.source.id, view.cell);
+					if (artwork && reference)
+						cels.push({
+							layer: 'context',
+							frame: key,
+							x: view.bounds.x - reference.x,
+							y: view.bounds.y - reference.y,
+							width: artwork.w,
+							height: artwork.h,
+							data: artwork.data
+						});
+					for (const { id, x, y, image } of view.parts) {
+						cels.push({
+							layer: partKey(id),
+							frame: key,
+							x,
+							y,
+							width: image.w,
+							height: image.h,
+							data: image.data
+						});
+						for (let i = 0; i < image.data.length; i += 4)
+							if (image.data[i + 3]) palette.add(shade(image.data, i));
+					}
 				}
 				const first = frame.parts[0].id;
 				const mapping = c.load({
@@ -88,33 +148,18 @@
 					height: frame.bounds.h,
 					layers: [
 						{ key: 'context', name: t('fixFrames.body') },
-						...frame.parts.map((p) => ({ key: `part/${p.id}`, name: p.id }))
+						...frame.parts.map((p) => ({ key: partKey(p.id), name: p.id }))
 					],
-					frames: [{ key: 'target' }],
-					cels: artwork
-						? [
-								{
-									layer: 'context',
-									frame: 'target',
-									x: frame.bounds.x - reference.x,
-									y: frame.bounds.y - reference.y,
-									width: artwork.w,
-									height: artwork.h,
-									data: artwork.data
-								},
-								...parts
-							]
-						: parts,
-					target: { layer: `part/${first}`, frame: 'target' },
+					frames: frames.map((view) => ({ key: String(view.cell) })),
+					cels,
+					target: { layer: partKey(first), frame: String(frame.cell) },
 					policy: {
 						preset: 'fixed-structure',
 						capabilities: { palette: false, layerProperties: false, paste: false },
 						tools,
-						writable: (a) =>
-							[...addresses.values()].some(
-								({ layerId, frameId }) => a.layerId === layerId && a.frameId === frameId
-							),
-						moveGroup: () => [...addresses.values()],
+						writable: (a) => cellsById.has(a.frameId) && layersById.has(a.layerId),
+						moveGroup: (a) =>
+							[...layersById.keys()].map((layerId) => ({ layerId, frameId: a.frameId })),
 						preflight: (proposal) => {
 							for (const change of proposal.changes)
 								if (change.kind === 'pixels') {
@@ -128,12 +173,11 @@
 						}
 					}
 				});
-				addresses = new Map(
-					frame.parts.map((p) => [
-						p.id,
-						{ layerId: mapping.layers[`part/${p.id}`], frameId: mapping.frames.target }
-					])
-				);
+				layerIds = new Map(frame.parts.map(({ id }) => [id, mapping.layers[partKey(id)]]));
+				layersById = new Map([...layerIds].map(([id, layerId]) => [layerId, id]));
+				frameIds = new Map(frames.map(({ cell }) => [cell, mapping.frames[String(cell)]]));
+				cellsById = new Map([...frameIds].map(([cell, frameId]) => [frameId, cell]));
+				cell = frame.cell;
 				element = editor;
 				controller = c;
 				session = opened;
@@ -146,6 +190,14 @@
 				unsubscribe = c.subscribe((event) => {
 					if (event.type === 'save-requested') void save();
 					if (event.type === 'commit' || event.type === 'dirty') updateHistory();
+					if (event.type === 'commit') {
+						const changed = new Set(
+							event.changes.flatMap((entry) =>
+								entry.kind === 'pixels' ? [cellsById.get(entry.frameId)!] : []
+							)
+						);
+						if (changed.size) queueDraft(changed);
+					}
 					if (event.type === 'tool') {
 						const next = event.tool;
 						if (next === 'move' || next === 'pencil' || next === 'eraser') tool = next;
@@ -181,7 +233,48 @@
 
 	function nudge(dx: number, dy: number) {
 		notice = '';
-		controller.execute({ type: 'translate', cels: [...addresses.values()], dx, dy });
+		controller.execute({
+			type: 'translate',
+			cels: [...layerIds.values()].map((layerId): CelAddress => ({
+				layerId,
+				frameId: frameIds.get(cell)!
+			})),
+			dx,
+			dy
+		});
+	}
+
+	function chooseFrame(next: number) {
+		if (holding) {
+			notice = t('frameEditor.release');
+			return;
+		}
+		notice = '';
+		controller.setTarget({ layerId: layerIds.get(part)!, frameId: frameIds.get(next)! });
+		cell = next;
+	}
+
+	function collectEdits(changed?: ReadonlySet<number>) {
+		const updates = new Map<number, Map<string, Img>>();
+		for (const view of session!.frames) {
+			if (changed && !changed.has(view.cell)) continue;
+			if (changed) working.delete(view.cell);
+			const parts = new Map<string, Img>();
+			for (const part of view.parts) {
+				const source = controller.readCel({
+					layerId: layerIds.get(part.id)!,
+					frameId: frameIds.get(view.cell)!
+				})!;
+				parts.set(part.id, { w: source.width, h: source.height, data: source.data });
+			}
+			if (
+				view.parts.some(
+					({ id, image }) => !parts.get(id)!.data.every((value, i) => value === image.data[i])
+				)
+			)
+				updates.set(view.cell, parts);
+		}
+		return updates;
 	}
 
 	function toggleOutfit() {
@@ -196,21 +289,22 @@
 		const outfit = { ...doc.items, [frame.item.slot]: frame.item.id };
 		controller.setDisplay({
 			readOnlyMessage: t('frameEditor.source'),
-			render() {
+			render(frameId) {
+				const selected = cellsById.get(frameId)!;
 				const images = new Map(project.images);
 				const layers = frame.item.layers.map((layer) => {
-					const cel = controller.readCel(addresses.get(layer.id)!)!;
+					const cel = controller.readCel({ layerId: layerIds.get(layer.id)!, frameId })!;
 					const image = { w: cel.width, h: cel.height, data: cel.data };
 					const sourceHash = `sha256:editor/source/${layer.id}` as Sha256;
 					const rows = { ...layer.cells?.[frame.clip.id] };
 					const source = [...(rows[frame.source.id] ?? [])];
-					source[frame.cell] = sourceHash;
+					source[selected] = sourceHash;
 					rows[frame.source.id] = source;
 					images.set(sourceHash, image);
 					if (frame.facing.id !== frame.source.id && rows[frame.facing.id]) {
 						const mirrorHash = `sha256:editor/mirror/${layer.id}` as Sha256;
 						const mirror = [...rows[frame.facing.id]!];
-						mirror[frame.cell] = mirrorHash;
+						mirror[selected] = mirrorHash;
 						rows[frame.facing.id] = mirror;
 						images.set(mirrorHash, flipH(image));
 					}
@@ -227,7 +321,7 @@
 					outfit,
 					frame.clip.id,
 					frame.facing.id,
-					frame.cell,
+					selected,
 					frame.bounds
 				);
 				return { width: shown.w, height: shown.h, data: shown.data };
@@ -235,8 +329,108 @@
 		});
 		asWorn = true;
 	}
+	const draftStamp = async (cells: Iterable<number>) =>
+		'frame-editor-v2:' + (await sha256(equipmentFrameVersion(session!, cells)));
+
+	function queueDraft(changed?: ReadonlySet<number>) {
+		const sequence = ++draftSequence;
+		for (const [index, parts] of collectEdits(changed)) working.set(index, parts);
+		const edits = new Map(working);
+		draftStatus = 'pending';
+		autosave = autosave.then(async () => {
+			if (sequence !== draftSequence) return;
+			try {
+				if (edits.size) {
+					const baseline = await draftStamp(edits.keys());
+					if (sequence !== draftSequence) return;
+					draft = draft
+						? await saveEquipmentFrameDraft(scope, draft, baseline, edits)
+						: await createEquipmentFrameDraft(scope, baseline, edits);
+				} else if (draft) {
+					await clearEquipmentFrameDraft(scope, draft);
+					draft = undefined;
+				}
+				if (sequence === draftSequence) draftStatus = edits.size ? 'saved' : undefined;
+			} catch {
+				if (sequence === draftSequence) draftStatus = 'failed';
+			}
+		});
+	}
+
+	async function recover(entry: EquipmentFrameDraftInfo) {
+		if (recovering || dirty) return;
+		recovering = true;
+		problem = undefined;
+		try {
+			const recovered = await resumeEquipmentFrameDraft(
+				scope,
+				entry,
+				await draftStamp(entry.cellIndices)
+			);
+			const cels = [...recovered.edits].flatMap(([index, parts]) => {
+				const frameId = frameIds.get(index);
+				const view = session?.frames.find((candidate) => candidate.cell === index);
+				if (!frameId || parts.size !== layerIds.size || !view)
+					throw new Error(t('frameEditor.conflict'));
+				return [...parts].map(([id, image]) => {
+					const layerId = layerIds.get(id);
+					const native = view.parts.find((candidate) => candidate.id === id);
+					if (!layerId || !native || image.w !== native.image.w || image.h !== native.image.h)
+						throw new Error(t('frameEditor.conflict'));
+					return {
+						layerId,
+						frameId,
+						x: native.x,
+						y: native.y,
+						width: image.w,
+						height: image.h,
+						data: image.data
+					};
+				});
+			});
+			const applied = controller.execute({ type: 'write', cels, label: t('frameEditor.recover') });
+			if (!applied.ok) throw new Error(applied.reason.message);
+			draft = recovered.draft;
+			recovery = recovery.filter(({ sessionId }) => sessionId !== entry.sessionId);
+			draftStatus = 'saved';
+			if (applied.changed) chooseFrame(recovered.edits.keys().next().value ?? cell);
+		} catch {
+			// Refresh revisions if another tab wrote or claimed this entry.
+			recovery = await listEquipmentFrameDrafts(scope).catch(() => recovery);
+			problem = new Error(t('frameEditor.conflict'));
+		} finally {
+			recovering = false;
+		}
+	}
+
+	async function discard() {
+		const entry = proposedDiscard;
+		if (!entry || recovering) return;
+		recovering = true;
+		try {
+			await autosave;
+			const current = draft?.sessionId === entry.sessionId ? draft : entry;
+			await clearEquipmentFrameDraft(scope, current);
+			recovery = recovery.filter(({ sessionId }) => sessionId !== current.sessionId);
+			if (draft?.sessionId === current.sessionId) close();
+		} catch {
+			problem = new Error(t('frameEditor.conflict'));
+		} finally {
+			proposedDiscard = undefined;
+			recovering = false;
+		}
+	}
+
+	async function acknowledge(token: SnapshotToken) {
+		controller.acknowledgeSaved(token);
+		if (draft) {
+			await clearEquipmentFrameDraft(scope, draft);
+			draft = undefined;
+		}
+	}
+
 	async function save() {
-		if (!ready || !session || saving) return;
+		if (!ready || !session || saving || recovering) return;
 		if (holding) {
 			notice = t('frameEditor.release');
 			return;
@@ -245,23 +439,24 @@
 		saving = true;
 		problem = undefined;
 		notice = '';
+		let published = false;
+		let token: SnapshotToken | undefined;
 		try {
 			const snapshot = controller.capture();
-			const pixels = new Map<string, Img>();
-			for (const [id, address] of addresses) {
-				const cel = snapshot.cels.find(
-					(candidate) => candidate.address.layerId === address.layerId
-				);
-				if (!cel) throw new Error(t('frameEditor.unavailable'));
-				const image = makeImg(cel.width, cel.height);
-				image.data.set(cel.data);
-				pixels.set(id, image);
-			}
-			const prepared = await prepareEquipmentFrame(session, pixels);
-			if (prepared.plan.changed.length) await replaceFrames(prepared, session.frame.item.name);
-			controller.acknowledgeSaved(snapshot.token);
+			token = snapshot.token;
+			await autosave;
+			const prepared = await prepareEquipmentFrame(session, collectEdits());
+			if (prepared.plan.changed.length)
+				await replaceFrames(prepared, session.frame.item.name, () => {
+					published = true;
+				});
+			await acknowledge(snapshot.token);
 			close();
 		} catch (error) {
+			if (published && token && controller.getState().dirty)
+				await acknowledge(token).catch(() => {
+					draftStatus = 'failed';
+				});
 			problem = error;
 		} finally {
 			saving = false;
@@ -275,14 +470,21 @@
 	onblur={() => (holding = false)}
 />
 
-<Sheet title={t('frameEditor.title')} wide overlay {dirty} locked={saving} onclose={close}>
+<Sheet
+	title={t('frameEditor.title')}
+	wide
+	overlay
+	dirty={dirty && draftStatus !== 'saved'}
+	locked={saving || recovering}
+	onclose={close}
+>
 	{#if loading}<p role="status">{t('frameEditor.loading')}</p>{/if}
 	{#if session}
 		{@const frame = session.frame}
 		<p>
 			{frame.item.name} · {displayMove(frame.clip.id, [frame.clip])} · {t('fixFrames.frameLabel', {
 				dir: displayDirection(frame.source.id),
-				n: formatNumber(frame.cell + 1)
+				n: formatNumber(cell + 1)
 			})}
 		</p>
 		{#if frame.facing.id !== frame.source.id}<p class="muted">
@@ -296,9 +498,30 @@
 		{@attach mount}
 		class="editor"
 		hidden={!loading && !ready}
-		inert={!ready || saving}
+		inert={!ready || saving || recovering}
 		style:visibility={ready ? 'visible' : 'hidden'}
 	></div>
+	{#if ready && session && session.frames.length > 1}
+		<select
+			class="bu-input input"
+			aria-label={t('fixFrames.frameLabel', {
+				dir: displayDirection(session.frame.source.id),
+				n: formatNumber(cell + 1)
+			})}
+			value={cell}
+			disabled={saving}
+			onchange={(event) => chooseFrame(Number(event.currentTarget.value))}
+		>
+			{#each session.frames as view (view.cell)}
+				<option value={view.cell}
+					>{t('fixFrames.frameLabel', {
+						dir: displayDirection(view.source.id),
+						n: formatNumber(view.cell + 1)
+					})}</option
+				>
+			{/each}
+		</select>
+	{/if}
 	{#if ready}
 		<button class="bu-action btn" type="button" disabled={saving} onclick={toggleOutfit}>
 			{t(asWorn ? 'frameEditor.source' : 'frameEditor.outfit')}
@@ -323,14 +546,14 @@
 					)}
 				</button>
 			{/each}
-			{#if addresses.size > 1 && tool !== 'move'}
+			{#if layerIds.size > 1 && tool !== 'move'}
 				<select
 					class="bu-input input"
 					aria-label={t('fixFrames.target')}
 					bind:value={part}
-					onchange={() => controller.setTarget(addresses.get(part)!)}
+					onchange={() => chooseFrame(cell)}
 				>
-					{#each [...addresses.keys()] as id (id)}<option value={id}>{id}</option>{/each}
+					{#each [...layerIds.keys()] as id (id)}<option value={id}>{id}</option>{/each}
 				</select>
 			{/if}
 			{#if tool === 'pencil' && shades.length}
@@ -381,9 +604,44 @@
 			>
 		</div>
 	{/if}
+	{#if ready && !dirty && recovery.length}
+		<div class="tools">
+			{#each recovery as entry (entry.sessionId)}
+				<button
+					class="bu-action btn"
+					type="button"
+					disabled={recovering}
+					onclick={() => recover(entry)}
+				>
+					{t('frameEditor.recover')} · {new Date(entry.updatedAt).toLocaleString()}
+				</button>
+				<button
+					class="bu-action btn"
+					type="button"
+					disabled={recovering}
+					onclick={() => (proposedDiscard = entry)}
+				>
+					{t('common.discard')}
+				</button>
+			{/each}
+		</div>
+	{/if}
+	{#if dirty && draftStatus === 'saved'}
+		<p role="status">{t('frameEditor.draftSaved')}</p>
+	{:else if draftStatus === 'failed'}
+		<p class="bu-notice" data-tone="warning" role="status">{t('frameEditor.draftFailed')}</p>
+	{/if}
 	{#if notice}<p role="status">{notice}</p>{/if}
 	{#if problem}<p class="bu-notice" data-tone="danger" role="alert">{displayError(problem)}</p>{/if}
 	{#snippet footer()}
+		{#if dirty && draft && draftStatus === 'saved'}
+			<button
+				class="bu-action btn"
+				type="button"
+				disabled={saving}
+				onclick={() => (proposedDiscard = draft)}>{t('common.discard')}</button
+			>
+		{/if}
 		<button
 			class="bu-action btn primary"
 			data-variant="primary"
@@ -393,6 +651,17 @@
 		>
 	{/snippet}
 </Sheet>
+{#if proposedDiscard}
+	<ConfirmDialog
+		title={t('common.discardChangesTitle')}
+		action={t('common.discard')}
+		busy={recovering}
+		onconfirm={discard}
+		oncancel={() => (proposedDiscard = undefined)}
+	>
+		<p>{t('common.discardChangesBody')}</p>
+	</ConfirmDialog>
+{/if}
 
 <style>
 	.editor {

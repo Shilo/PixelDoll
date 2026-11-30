@@ -3244,6 +3244,10 @@
 		"noArtwork": "This image has no visible artwork. Choose a different file."
 	},
 	"frameEditor": {
+		"recover": "Restore draft",
+		"draftSaved": "Draft saved on this device.",
+		"draftFailed": "This draft could not be saved on this device.",
+		"conflict": "These frames changed after you opened the editor. Your draft is still available.",
 		"outfit": "As worn",
 		"source": "Source artwork",
 		"title": "Edit frame",

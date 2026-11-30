@@ -3244,6 +3244,10 @@
 		"noArtwork": "Dieses Bild enthält keine sichtbare Grafik. Wähle eine andere Datei."
 	},
 	"frameEditor": {
+		"recover": "Entwurf wiederherstellen",
+		"draftSaved": "Entwurf auf diesem Gerät gespeichert.",
+		"draftFailed": "Der Entwurf konnte auf diesem Gerät nicht gespeichert werden.",
+		"conflict": "Diese Frames wurden nach dem Öffnen des Editors geändert. Dein Entwurf ist noch verfügbar.",
 		"outfit": "Am Charakter",
 		"source": "Originalgrafik",
 		"title": "Frame bearbeiten",

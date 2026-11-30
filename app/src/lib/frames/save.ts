@@ -32,7 +32,12 @@ import {
 	type StoredProject
 } from '../store/project.ts';
 import { unzip } from '../store/zip.ts';
-import { equipmentFrame, planEquipmentFrame, type FrameEditorIntent } from './editor.ts';
+import {
+	equipmentFrame,
+	equipmentFrameCells,
+	planEquipmentFrames,
+	type FrameEditorIntent
+} from './editor.ts';
 import { standingHistory, type FrameHistory } from './history.ts';
 import {
 	applyPlan,
@@ -161,15 +166,78 @@ export async function prepareFrames(
 export async function openEquipmentFrame(projectId: string, intent: FrameEditorIntent) {
 	assertEditable(projectId);
 	const { rec, project } = await loadProject(projectId);
-	return { projectId, rec, project, frame: equipmentFrame(project, intent) };
+	const frame = equipmentFrame(project, intent);
+	const frames = equipmentFrameCells(project, intent).map((cell) =>
+		cell === intent.cell ? frame : equipmentFrame(project, { ...intent, cell })
+	);
+	return { projectId, rec, project, intent, frame, frames };
+}
+
+type OpenEquipmentFrame = Awaited<ReturnType<typeof openEquipmentFrame>>;
+
+/** Dependencies read by native-cel editing and by applyPlan's whole-frame history entry. */
+export function equipmentFrameVersion(
+	session: OpenEquipmentFrame,
+	cells: Iterable<number>,
+	rec = session.rec
+): string {
+	const { intent, frame } = session;
+	const { manifest, character } = rec;
+	const { rig } = manifest;
+	const item = manifest.items.find(({ id }) => id === intent.itemId);
+	const body = manifest.items.find(({ id }) => id === rig.baseItem);
+	const directions = [
+		frame.source.id,
+		...rig.directions.filter((d) => d.mirrorOf === frame.source.id).map((d) => d.id)
+	];
+	const selected = [...cells].sort((a, b) => a - b);
+	const rows = (layers: Item['layers']) =>
+		layers.map((layer) => ({
+			id: layer.id,
+			sources: directions.map((direction) => {
+				const row = layer.cells?.[intent.clip]?.[direction];
+				return { present: !!row, hashes: selected.map((cell) => ({ hash: row?.[cell] })) };
+			})
+		}));
+	const equipment = item && itemContent(item);
+	return stableStringify({
+		rig: rigArtworkVersion(rig, character),
+		item: equipment && {
+			...equipment,
+			frameEdits: undefined,
+			baseCut: undefined,
+			coverage: undefined,
+			layers: equipment.layers.map(({ cells: _cells, ...layer }) => layer)
+		},
+		equipment: item && rows(item.layers),
+		body: body && rows(body.layers),
+		coverage:
+			item?.coverage &&
+			directions.map((dir) =>
+				selected.map((cell) => item.coverage!.includes(`${intent.clip}/${dir}/${cell}`))
+			),
+		cuts: directions.map((dir) =>
+			selected.map((cell) => item?.baseCut?.[intent.clip]?.[dir]?.[cell] ?? null)
+		)
+	});
 }
 
 export async function prepareEquipmentFrame(
-	session: Awaited<ReturnType<typeof openEquipmentFrame>>,
-	pixels: ReadonlyMap<string, Img>
+	session: OpenEquipmentFrame,
+	pixels: ReadonlyMap<number, ReadonlyMap<string, Img>>
 ): Promise<PreparedFrames> {
-	const { projectId, rec, project, frame } = session;
-	const plan = await planEquipmentFrame(project, frame, pixels);
+	const { projectId, intent } = session;
+	const { rec, project } = await loadProject(projectId);
+	if (
+		equipmentFrameVersion(session, pixels.keys()) !==
+		equipmentFrameVersion(session, pixels.keys(), rec)
+	)
+		throw new LocalizedError(
+			'These frames changed after you opened the editor. Your draft is still available.',
+			'frameEditor.conflict'
+		);
+	// Prepare Studio history against the same fresh item that saveTarget checks inside IndexedDB.
+	const plan = await planEquipmentFrames(project, intent, pixels);
 	return { projectId, rec, project, plan, ignored: 0, fitted: [] };
 }
 

@@ -3252,6 +3252,10 @@
 		"noArtwork": "Esta imagem não tem arte visível. Escolha outro arquivo."
 	},
 	"frameEditor": {
+		"recover": "Recuperar rascunho",
+		"draftSaved": "Rascunho salvo neste dispositivo.",
+		"draftFailed": "Não foi possível salvar o rascunho neste dispositivo.",
+		"conflict": "Estes quadros mudaram após a abertura do editor. Seu rascunho ainda está disponível.",
 		"outfit": "Como equipado",
 		"source": "Arte original",
 		"title": "Editar quadro",

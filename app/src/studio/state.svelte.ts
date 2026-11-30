@@ -3378,7 +3378,11 @@ async function withItemStep<T>(
 }
 /** Save a reviewed import as one history step, which the notice's Undo also reverses. `name` is how the sheet calls the
  *  target. */
-export async function replaceFrames(prepared: PreparedFrames, name: string) {
+export async function replaceFrames(
+	prepared: PreparedFrames,
+	name: string,
+	onCommitted?: () => void
+) {
 	const request = openRequest,
 		{ projectId, plan } = prepared;
 	assertSetupIdle(projectId);
@@ -3392,6 +3396,7 @@ export async function replaceFrames(prepared: PreparedFrames, name: string) {
 			return frames.saveFrames(prepared, beforeWrite);
 		}
 	);
+	onCommitted?.();
 	await refreshSaved(projectId, request);
 	if (step)
 		toast(message('fixFrames.replaced', { count: plan.changed.length, name }), {

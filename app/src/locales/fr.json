@@ -3244,6 +3244,10 @@
 		"noArtwork": "Cette image ne contient aucun visuel visible. Choisissez un autre fichier."
 	},
 	"frameEditor": {
+		"recover": "Récupérer le brouillon",
+		"draftSaved": "Brouillon enregistré sur cet appareil.",
+		"draftFailed": "Impossible d’enregistrer le brouillon sur cet appareil.",
+		"conflict": "Ces images ont changé après l’ouverture de l’éditeur. Ton brouillon reste disponible.",
 		"outfit": "Sur le personnage",
 		"source": "Dessin d’origine",
 		"title": "Modifier l’image",

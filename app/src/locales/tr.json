@@ -3244,6 +3244,10 @@
 		"noArtwork": "Bu görselde görünür bir çizim yok. Farklı bir dosya seçin."
 	},
 	"frameEditor": {
+		"recover": "Taslağı geri yükle",
+		"draftSaved": "Taslak bu cihaza kaydedildi.",
+		"draftFailed": "Taslak bu cihaza kaydedilemedi.",
+		"conflict": "Düzenleyiciyi açtıktan sonra bu kareler değişti. Taslağın hâlâ kullanılabilir.",
 		"outfit": "Takılı görünüm",
 		"source": "Özgün çizim",
 		"title": "Kareyi düzenle",

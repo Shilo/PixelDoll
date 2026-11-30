@@ -3244,6 +3244,10 @@
 		"noArtwork": "Esta imagen no tiene arte visible. Elige otro archivo."
 	},
 	"frameEditor": {
+		"recover": "Recuperar borrador",
+		"draftSaved": "Borrador guardado en este dispositivo.",
+		"draftFailed": "No se ha podido guardar el borrador en este dispositivo.",
+		"conflict": "Estos fotogramas cambiaron después de abrir el editor. Tu borrador sigue disponible.",
 		"outfit": "Puesto en el personaje",
 		"source": "Dibujo original",
 		"title": "Editar fotograma",

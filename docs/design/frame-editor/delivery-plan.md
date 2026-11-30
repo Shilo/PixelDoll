@@ -17,14 +17,24 @@ The package reference is a workstation file path. When the editor is available p
 with the pinned GitHub release tarball and regenerate the npm lockfile with its integrity hash.
 
 For the internal flow, enable Developer mode on the dev server, open an accepted item's **Fix frames**
-grid, and choose an actual cell. Move applies to every stored piece in that frame. Pencil and Eraser
-apply to the selected piece, and Pencil uses exact RGB from the item's source art. **As worn** reuses
-the canonical compositor. Save publishes the detached native pixels through the existing Fix frames
-transaction and Studio history, then returns to the grid. The accepted item and rig stamp are checked
-inside that transaction. Existing body-cut masks and missing or stale equipment remain outside this slice.
+grid, and choose an actual cell. Switch between editable frames of that move and facing in one canvas
+with one Undo history. Move applies to every stored piece in the active frame. Pencil and Eraser apply
+to the selected piece, and Pencil uses exact RGB from the item's source art. **As worn** reuses the
+canonical compositor. Existing body-cut masks and missing or stale equipment remain outside this slice.
 
-This verifies a single equipment target. The release checklist remains open for recoverable multi-target
-drafts, body fitting, durable joint edits, and transactions that reconcile disjoint writes.
+Edits autosave to separate, per-session IndexedDB drafts. Reopening the same item and source facing
+offers explicit restoration. Restoring creates one Undo step for the recovered pixels. The original
+gesture history lives in the open editor. Drafts have a limit of eight sessions and 64 MiB of native
+RGBA per item, move, and source facing.
+
+Save compares the addressed cells and their linked mirrors, geometry, coverage, and cut masks with
+fresh storage. It preserves unrelated frame edits, refuses overlapping edits, and uses the existing
+atomic Fix frames item writer and Studio history. An edit that lands while Save prepares that history
+can still trigger a retryable conflict at the transaction boundary. The successful save returns to
+the grid.
+
+This verifies one equipment item per session. The release checklist remains open for cross-target
+drafts and atomic publication, portable draft recovery, body fitting, and durable joint edits.
 
 ## Planning completion checklist
 

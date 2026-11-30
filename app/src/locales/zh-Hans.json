@@ -3162,6 +3162,10 @@
 		"noArtwork": "此图像没有可见画面。请选择其他文件。"
 	},
 	"frameEditor": {
+		"recover": "恢复草稿",
+		"draftSaved": "草稿已保存到此设备。",
+		"draftFailed": "无法在此设备上保存草稿。",
+		"conflict": "打开编辑器后，这些帧已发生变化。你的草稿仍然可用。",
 		"outfit": "穿戴效果",
 		"source": "原始图像",
 		"title": "编辑帧",
