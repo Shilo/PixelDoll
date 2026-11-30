@@ -1554,8 +1554,6 @@
 		"previewDirection": "Vorschau: {direction}",
 		"noDirections": "Keine Blickrichtungen ausgewählt",
 		"previewDirectionLabel": "Blickrichtung der Vorschau",
-		"setupNext": "Pose-Rig nach dem Import prüfen",
-		"setupNextHint": "Du kannst die Figur sofort ausstatten, ansehen, exportieren oder animieren. Das Pose-Rig kannst du später im Figurenmenü prüfen.",
 		"saving": "Deine lokale Kopie wird gespeichert…",
 		"preparing": "Deine Figur wird vorbereitet…",
 		"note": "Kostenlos · speichert eine neue lokale Kopie",
@@ -1565,7 +1563,6 @@
 		"untitledState": "Unbenannter Zustand",
 		"warning": {
 			"noRoom": "Platz für Animationen wurde nicht hinzugefügt, weil diese Figur zu viele Bildpixel hat. Nutze nach dem Import Frame anpassen, um ihn hinzuzufügen.",
-			"fixedBase": "Richte das Posen-Rig ein, um Ausrüstung anzupassen. Bewegungen und Zustände kannst du schon vorher erstellen.",
 			"frameCounts": "„{move}“ hat je nach Blickrichtung unterschiedlich viele Frames. Die Blickrichtungen wurden als separate Animationen importiert, damit alle Originalframes und die jeweilige Länge erhalten bleiben.",
 			"skippedMove": "„{move}“ wurde weggelassen: Die Animationsframes konnten nicht gelesen werden. Exportiere sie erneut mit einzelnen nummerierten Frames.",
 			"skippedDirection": "„{move}“ in Blickrichtung {direction} wurde weggelassen: Die Frames sind leer, fehlen oder sind nicht in Reihenfolge.",

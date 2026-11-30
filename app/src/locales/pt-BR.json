@@ -1559,8 +1559,6 @@
 		"previewDirection": "Prévia: {direction}",
 		"noDirections": "Nenhuma direção selecionada",
 		"previewDirectionLabel": "Direção da prévia",
-		"setupNext": "Revisar a configuração do rig após importar",
-		"setupNextHint": "Você já pode equipar, visualizar, exportar ou criar uma animação. Você pode revisar a configuração do rig depois no menu do personagem.",
 		"saving": "Salvando sua cópia local…",
 		"preparing": "Preparando seu personagem…",
 		"note": "Grátis · salva uma nova cópia local",
@@ -1570,7 +1568,6 @@
 		"untitledState": "Estado sem nome",
 		"warning": {
 			"noRoom": "Não foi adicionado espaço para animações porque este personagem tem pixels de imagem demais. Use Ajustar quadro depois de importar para adicioná-lo.",
-			"fixedBase": "Configure o rig de poses para ajustar o equipamento. Você pode criar movimentos e estados antes da configuração.",
 			"frameCounts": "“{move}” tem quantidades diferentes de quadros em cada direção. As direções foram importadas como animações separadas para preservar todos os quadros originais e a duração de cada direção.",
 			"skippedMove": "“{move}” ficou de fora: não foi possível ler seus quadros de animação. Exporte novamente com quadros numerados individuais.",
 			"skippedDirection": "“{move}” na direção {direction} ficou de fora: os quadros estão vazios, faltando ou fora de ordem.",

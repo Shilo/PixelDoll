@@ -1504,8 +1504,6 @@
 		"previewDirection": "Pratinjau: {direction}",
 		"noDirections": "Tidak ada arah yang dipilih",
 		"previewDirectionLabel": "Arah pratinjau",
-		"setupNext": "Tinjau penyiapan rig setelah impor",
-		"setupNextHint": "Anda bisa langsung mengenakan perlengkapan, melihat pratinjau, mengekspor, atau membuat animasi. Anda dapat meninjau penyiapan rig nanti dari menu karakter.",
 		"saving": "Menyimpan salinan lokal Anda…",
 		"preparing": "Menyiapkan karakter Anda…",
 		"note": "Gratis · Menyimpan salinan lokal baru",
@@ -1515,7 +1513,6 @@
 		"untitledState": "Varian tanpa nama",
 		"warning": {
 			"noRoom": "Ruang untuk animasi tidak ditambahkan karena karakter ini memiliki terlalu banyak piksel gambar. Gunakan Sesuaikan frame setelah mengimpor untuk menambahkannya.",
-			"fixedBase": "Siapkan rig pose untuk menyesuaikan perlengkapan. Gerakan dan status dapat dibuat sebelum penyiapan.",
 			"frameCounts": "Jumlah frame “{move}” berbeda di setiap arah. Setiap arah diimpor sebagai animasi terpisah agar semua frame asli dan durasi tiap arah tetap utuh.",
 			"skippedMove": "“{move}” tidak disertakan: frame animasinya tidak bisa dibaca. Ekspor lagi dengan frame bernomor satu per satu.",
 			"skippedDirection": "“{move}” yang menghadap {direction} tidak disertakan: frame-nya kosong, hilang, atau tidak berurutan.",

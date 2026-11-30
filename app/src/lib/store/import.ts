@@ -1270,15 +1270,10 @@ async function pixelLab(
 			states,
 			stateId,
 			warnings: [
-				'Set up the pose rig to fit items and add new moves.',
 				...warnings,
 				...(semi ? ['Partially transparent edges were converted to pixel-art transparency.'] : [])
 			],
-			warningKeys: [
-				message('import.warning.fixedBase'),
-				...warningKeys,
-				...(semi ? [message('import.warning.semiAlpha')] : [])
-			]
+			warningKeys: [...warningKeys, ...(semi ? [message('import.warning.semiAlpha')] : [])]
 		};
 	} catch (error) {
 		const english = (error as Error).message;

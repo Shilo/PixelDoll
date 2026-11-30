@@ -163,6 +163,8 @@ test('current PixelLab multi-state ZIP preserves independent directions and spar
 	expect(images.get(base.cells!.default.south![0]!)!.data[(27 * 64 + 26) * 4]).toBe(100); // exact 48 -> 64 padding +8,+12
 	expect(imported.extra.character).toBeUndefined();
 	expect(m.rig.rest).toBeUndefined();
+	expect(imported.warnings).toEqual([]);
+	expect(imported.warningKeys).toEqual([]);
 	expect((await readCharacterZip(bytes, 'second')).project.manifest.rig.animations).toHaveLength(1);
 	await expect(readCharacterZip(bytes, 'missing')).rejects.toThrow('selected character state');
 });

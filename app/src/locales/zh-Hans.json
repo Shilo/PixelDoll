@@ -1504,8 +1504,6 @@
 		"previewDirection": "预览：{direction}",
 		"noDirections": "未选择朝向",
 		"previewDirectionLabel": "预览朝向",
-		"setupNext": "导入后查看姿势设置",
-		"setupNextHint": "导入后即可装备道具、预览、导出或创建动作。稍后可从角色菜单查看姿势设置。",
 		"saving": "正在保存本地副本…",
 		"preparing": "正在准备你的角色…",
 		"note": "免费 · 保存新的本地副本",
@@ -1515,7 +1513,6 @@
 		"untitledState": "未命名状态",
 		"warning": {
 			"noRoom": "由于此角色的图像像素过多，未添加动作空间。导入后可使用“调整帧”添加。",
-			"fixedBase": "设置姿势骨骼可让装备贴合角色。设置前也可以创建动作和状态。",
 			"frameCounts": "“{move}”各朝向的帧数不同。其朝向已作为独立动作导入，以保留每个原始帧和朝向长度。",
 			"skippedMove": "已略过“{move}”：无法读取其动画帧。请使用逐帧编号的帧重新导出。",
 			"skippedDirection": "已略过朝向{direction}的“{move}”：其帧为空、缺失或顺序不对。",

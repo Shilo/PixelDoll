@@ -1554,8 +1554,6 @@
 		"previewDirection": "Önizleme: {direction}",
 		"noDirections": "Hiç yön seçilmedi",
 		"previewDirectionLabel": "Önizleme yönü",
-		"setupNext": "İçe aktarmadan sonra poz kurulumunu incele",
-		"setupNextHint": "Hemen ekipman takabilir, ön izleyebilir, dışa aktarabilir veya animasyon oluşturabilirsiniz. Poz kurulumunu daha sonra karakter menüsünden inceleyebilirsiniz.",
 		"saving": "Yerel kopyanız kaydediliyor…",
 		"preparing": "Karakteriniz hazırlanıyor…",
 		"note": "Ücretsiz · Yeni bir yerel kopya kaydeder",
@@ -1565,7 +1563,6 @@
 		"untitledState": "Adsız durum",
 		"warning": {
 			"noRoom": "Bu karakterde çok fazla görüntü pikseli olduğu için animasyon alanı eklenmedi. Eklemek için içe aktardıktan sonra Kareyi ayarla’yı kullanın.",
-			"fixedBase": "Ekipmanı uyarlamak için poz iskeletini kurun. Kurulumdan önce hareket ve durum oluşturabilirsiniz.",
 			"frameCounts": "“{move}” animasyonunda yönlere göre kare sayısı değişiyor. Özgün karelerin tümünü ve her yönün uzunluğunu korumak için yönler ayrı animasyonlar olarak içe aktarıldı.",
 			"skippedMove": "“{move}” dışarıda bırakıldı: animasyon kareleri okunamadı. Tek tek numaralı karelerle yeniden dışa aktarın.",
 			"skippedDirection": "“{move}” animasyonunun {direction} yönü dışarıda bırakıldı: kareleri boş, eksik veya sırasız.",

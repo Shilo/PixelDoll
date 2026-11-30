@@ -1554,8 +1554,6 @@
 		"previewDirection": "Preview: {direction}",
 		"noDirections": "No directions selected",
 		"previewDirectionLabel": "Preview direction",
-		"setupNext": "Review pose setup after import",
-		"setupNextHint": "Dress, preview, export, or make a move right away. You can review pose setup later from the character menu.",
 		"saving": "Saving your local copy…",
 		"preparing": "Preparing your character…",
 		"note": "Free · saves a new local copy",
@@ -1565,7 +1563,6 @@
 		"untitledState": "Untitled state",
 		"warning": {
 			"noRoom": "Room for moves was not added because this character has too many image pixels. Use Adjust frame after importing to add it.",
-			"fixedBase": "Set up the pose rig to fit gear. You can make moves and states before setup.",
 			"frameCounts": "“{move}” has different frame counts by direction. Its directions were imported as separate moves to keep every original frame and direction length.",
 			"skippedMove": "“{move}” was left out: its animation frames could not be read. Export it again with individual numbered frames.",
 			"skippedDirection": "“{move}” facing {direction} was left out: its frames are empty, missing or out of order.",

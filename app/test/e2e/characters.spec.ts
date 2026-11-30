@@ -1175,7 +1175,21 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 		await choosing
 	).setFiles({ name: 'character.ZIP', mimeType: 'application/zip', buffer: Buffer.from(bytes) });
 	await expect(dialog.getByLabel('Character name', { exact: true })).toHaveValue('Drop preview');
+	await dialog.getByRole('button', { name: 'Back', exact: true }).click();
+	await page
+		.getByRole('alertdialog', { name: 'Discard changes?', exact: true })
+		.getByRole('button', { name: 'Discard', exact: true })
+		.click();
+	await drop.dispatchEvent('drop', { dataTransfer: transfer });
 	await expect(dialog.getByRole('button', { name: 'Import character', exact: true })).toBeEnabled();
+	await expect(dialog.getByRole('switch', { name: 'Review pose setup after import' })).toHaveCount(
+		0
+	);
+	await expect(dialog).not.toContainText('Set up the pose rig to fit gear');
+	await dialog.getByRole('button', { name: 'Import character', exact: true }).click();
+	await expect(page.locator('.project-btn')).toContainText('Drop preview');
+	await expect(dialog).toHaveCount(0);
+	await expect(page.getByRole('dialog', { name: 'Set up character', exact: true })).toHaveCount(0);
 	await transfer.dispose();
 	expect(requests).toEqual([]);
 });
@@ -2080,6 +2094,11 @@ test('a character picked from PixelLab gains its separate items from the Equipme
 	await expect(dialog).toContainText('Added 1 separate item from the Equipment spritesheets ZIP.');
 	await expect(dialog.locator('.import-preview')).toContainText('1 separate item');
 	await expect(dialog.getByLabel('Character name', { exact: true })).toHaveValue('Paper hero');
+	await expect(dialog).not.toContainText('Set up the pose rig to fit gear');
+	await dialog.getByRole('button', { name: 'Import character', exact: true }).click();
+	await expect(page.locator('.project-btn')).toContainText('Paper hero');
+	await expect(dialog).toHaveCount(0);
+	await expect(page.getByRole('dialog', { name: 'Set up character', exact: true })).toHaveCount(0);
 });
 
 test('a canceled library error cannot affect a newly opened device ZIP preview', async ({
@@ -2637,7 +2656,7 @@ test('device import roundtrip, duplicate copies, persistence and local deletion'
 		await page.getByLabel('Character name', { exact: true }).fill(name);
 		await expect(appearanceNote.locator('code')).toHaveText([name, 'Make copy with new look…']);
 		const setup = page.getByRole('switch', { name: 'Review pose setup after import' });
-		await expect(setup).not.toBeChecked();
+		await expect(setup).toHaveCount(0);
 		await page.getByRole('button', { name: 'Import character', exact: true }).click();
 		// Saving then reopening a full character decodes every frame; parallel workers can stretch it past 10s.
 		await expect(page.locator('.project-btn')).toContainText(name, { timeout: 30_000 });
@@ -3070,8 +3089,13 @@ test('PixelLab library connection, pagination and direct import use only free re
 	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: /Page two hero/ }).click();
 	await expect(page.getByRole('img', { name: 'Character import preview' })).toBeVisible();
+	await expect(dialog).not.toContainText('Set up the pose rig to fit gear');
+	await expect(dialog.getByRole('switch', { name: 'Review pose setup after import' })).toHaveCount(
+		0
+	);
 	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await expect(page.locator('.project-btn')).toContainText('Library hero');
+	await expect(page.getByRole('dialog', { name: 'Set up character', exact: true })).toHaveCount(0);
 	await expect(page.locator('.world-loading')).toBeHidden();
 	await page.locator('.project-btn').click();
 	await currentCharacterAction(page, 'Move to Trash…');
@@ -3237,8 +3261,10 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await page
 		.getByLabel('Character ZIP', { exact: true })
 		.setInputFiles({ name: 'hero.zip', mimeType: 'application/zip', buffer: Buffer.from(data) });
-	await page.getByRole('switch', { name: 'Review pose setup after import' }).check();
 	await page.getByRole('button', { name: 'Import character', exact: true }).click();
+	await expect(page.locator('.project-btn')).toContainText('Rig parity fixture');
+	await page.locator('.project-btn').click();
+	await page.getByRole('menuitem', { name: 'Set up character…', exact: true }).click();
 	await expect(page.getByRole('button', { name: /^Set up.*0.35 gens$/ })).toBeEnabled();
 	await expect(page.getByLabel('Existing appearance')).toHaveValue('red hair, blue coat and boots');
 	await page.getByRole('button', { name: /^Set up.*0.35 gens$/ }).click();

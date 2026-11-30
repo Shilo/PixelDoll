@@ -217,8 +217,8 @@ body/gear safety contracts and reviewer agreement are linked from the plan; exis
 
 ## Progressive equipment generation (2026-11-03)
 
-Character import opens the saved artwork directly. An optional import switch opens the pose setup estimate, which is
-also available from the character menu. Setup prepares reusable joints and registers
+Character import opens the saved artwork directly. Optional pose setup is available from the character name menu.
+Setup prepares reusable joints and registers
 standing images for PixelLab's managed features. Image-based states, existing artwork and gear, and export can be used
 without that preparation. For registration, an explicit horizontal mirror can supply a missing facing from its drawn
 counterpart. Saved originals take precedence, and the mirrored view needs no separate joint check.

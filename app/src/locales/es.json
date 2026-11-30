@@ -1554,8 +1554,6 @@
 		"previewDirection": "Vista previa: {direction}",
 		"noDirections": "No hay direcciones seleccionadas",
 		"previewDirectionLabel": "Dirección de la vista previa",
-		"setupNext": "Revisar la configuración del rig tras importar",
-		"setupNextHint": "Puedes equipar, previsualizar, exportar o crear una animación enseguida. Puedes revisar la configuración del rig más tarde desde el menú del personaje.",
 		"saving": "Guardando tu copia local…",
 		"preparing": "Preparando tu personaje…",
 		"note": "Gratis · guarda una copia local nueva",
@@ -1565,7 +1563,6 @@
 		"untitledState": "Estado sin título",
 		"warning": {
 			"noRoom": "No se añadió espacio para animaciones porque este personaje tiene demasiados píxeles de imagen. Usa Ajustar marco después de importar para añadirlo.",
-			"fixedBase": "Configura el esqueleto de poses para ajustar el equipamiento. Puedes crear movimientos y estados antes de configurarlo.",
 			"frameCounts": "“{move}” tiene distinta cantidad de fotogramas según la dirección. Sus direcciones se importaron como animaciones separadas para conservar todos los fotogramas originales y la duración de cada dirección.",
 			"skippedMove": "Se omitió «{move}»: no se pudieron leer sus fotogramas de animación. Vuelve a exportarla con fotogramas numerados individuales.",
 			"skippedDirection": "Se omitió «{move}» en la dirección {direction}: sus fotogramas están vacíos, faltan o están desordenados.",

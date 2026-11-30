@@ -53,7 +53,6 @@
 		type ImportedCharacter
 	} from '../lib/store/import.ts';
 	import { MAX_ZIP_BYTES } from '../lib/store/zip.ts';
-	import { rigReady } from '../lib/rig/setup.ts';
 	import { clipKind } from '../lib/runtime/timeline.js';
 	import {
 		ui,
@@ -86,8 +85,6 @@
 	let prepared = $state.raw<ImportedCharacter | null>(null);
 	let previewValid = $state(false),
 		nameInitialized = false;
-	let setupNext = $state(false);
-	const setupHint = $props.id();
 	let directionChoices = $state.raw<RigDirection[] | null>(null);
 	let facing = $state<DirectionName>('south');
 	const originalDirections = $derived(prepared?.project.manifest.rig.directions ?? []);
@@ -125,9 +122,6 @@
 			: ''
 	);
 	const previewFacing = $derived(directions.find(({ id }) => id === facing) ?? directions[0]);
-	const needsSetup = $derived(
-		!!prepared && !rigReady({ manifest: prepared.project.manifest, ...prepared.extra }, false)
-	);
 	let states = $state.raw<CharacterImportState[]>([]),
 		stateId = $state(''),
 		moveStates = $state.raw<string[]>([]),
@@ -585,10 +579,7 @@
 			await openProject(projectId);
 			if (!alive) return;
 			customize();
-			ui.sheet =
-				setupNext && !rigReady({ manifest: imported.project.manifest, ...imported.extra }, false)
-					? 'setup'
-					: null;
+			ui.sheet = null;
 			const alias = imported.project.manifest.exportId;
 			if (
 				alias &&
@@ -596,18 +587,13 @@
 			)
 				toast(message('renameSheet.characterIdConflict'), { tone: 'warning', report: false });
 			else
-				toast(
-					message('import.imported', { name: name.trim() }),
-					!ui.sheet
-						? {
-								duration: 8000,
-								actionLabel: message('appearance.action'),
-								action: () => {
-									if (doc.id === projectId) openAppearance(projectId);
-								}
-							}
-						: undefined
-				);
+				toast(message('import.imported', { name: name.trim() }), {
+					duration: 8000,
+					actionLabel: message('appearance.action'),
+					action: () => {
+						if (doc.id === projectId) openAppearance(projectId);
+					}
+				});
 		} catch (e) {
 			if (alive) fail(e);
 		} finally {
@@ -1129,20 +1115,6 @@
 					>{displayMessage(prepared.warningKeys?.[index] ?? warning)}</span
 				>
 			</p>{/each}
-		{#if needsSetup}
-			<SettingsItemToggle
-				setting="setup-after-import"
-				checked={setupNext}
-				disabled={busy}
-				aria-describedby={setupHint}
-				onchange={(event) => (setupNext = event.currentTarget.checked)}
-			>
-				<span class="row-name">{t('import.setupNext')}</span>
-			</SettingsItemToggle>
-			<p class="faint small" id={setupHint}>
-				{t('import.setupNextHint')}
-			</p>
-		{/if}
 	{/if}
 	{#if busy && (!prepared || saving)}<p class="muted" role="status">
 			{saving ? t('import.saving') : t('import.preparing')}
