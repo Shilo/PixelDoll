@@ -1,6 +1,6 @@
 import { hidesOf } from '../compose/compose.ts';
 import { stableStringify } from '../image/hash.ts';
-import type { Sha256 } from '../rig/rig.ts';
+import type { DirectionName, RigAnimation, Sha256 } from '../rig/rig.ts';
 import type { CellKey, Item, Manifest } from '../store/manifest.ts';
 import type { BodyEditPlan } from './body-edit.ts';
 
@@ -18,12 +18,64 @@ interface CarriedFit {
 	pending: FittingScope[];
 }
 
+interface BodyGuideDenial {
+	key: CellKey;
+	poseSource: CellKey;
+	revisionId: string;
+	bodySource: CellKey;
+	sourceBody: Sha256;
+	/** Native displayed artwork, or null when the displayed cell is a virtual mirror. */
+	displayedBody: Sha256 | null;
+}
+
 /** Accepted editor data, kept outside the engine manifest. */
 export interface BodyFitting {
 	version: 1;
 	revisionId: string;
 	body: string;
 	carried: CarriedFit[];
+	guideDenials: BodyGuideDenial[];
+}
+
+type BodyFrame = BodyEditPlan['impact'][number];
+
+/** Match publication and replay, including the source-dependent guide on a matching baked mirror. */
+export function bodyGuideImpact(
+	move: RigAnimation | undefined,
+	frame: BodyFrame,
+	editedDirection: DirectionName
+) {
+	const [clip, facing, index] = frame.key.split('/') as [string, DirectionName, string];
+	const poseFacing = move?.sources?.[facing] ? facing : (frame.mirrorOf ?? facing);
+	const rasterChanged = frame.before !== frame.after;
+	const poseSource: CellKey | undefined =
+		rasterChanged || poseFacing === editedDirection
+			? `${clip}/${poseFacing}/${Number(index)}`
+			: undefined;
+	return { facing, poseFacing, rasterChanged, poseSource };
+}
+
+/**
+ * Check the addressed guide, including a mirror's explicit fallback to its source. Publication
+ * and archive replay verify the artwork bindings. A live artwork change does not, by itself,
+ * restore trust in a previously denied guide.
+ */
+export function isBodyGuideInvalidated(
+	manifest: Manifest,
+	fitting: BodyFitting | undefined,
+	key: CellKey,
+	guide: 'skeleton' | 'pose',
+	source?: CellKey
+): boolean {
+	if (!fitting?.guideDenials?.length) return false;
+	const [clip, facing, index] = key.split('/');
+	const mirror = manifest.rig.directions.find(({ id }) => id === facing)?.mirrorOf;
+	const fallback = mirror ? `${clip}/${mirror}/${index}` : undefined;
+	return fitting.guideDenials.some(
+		(denial) =>
+			(denial.key === key || (source === fallback && denial.key === source)) &&
+			(guide === 'skeleton' || !source || denial.poseSource === source)
+	);
 }
 
 function bodyBinding({ rig, items }: Manifest) {
@@ -127,5 +179,29 @@ export function carryBodyFitting(
 			pending: [...pending.values()]
 		});
 	}
-	return { version: 1, revisionId, body: bodyBinding(after), carried: carries };
+	const guideDenials = new Map(previous?.guideDenials?.map((entry) => [entry.key, entry]));
+	const [source] = impact;
+	if (source) {
+		const [clip, direction] = source.key.split('/') as [string, DirectionName];
+		const move = before.rig.animations.find(({ id }) => id === clip);
+		for (const frame of impact) {
+			const { poseSource } = bodyGuideImpact(move, frame, direction);
+			if (!poseSource) continue;
+			guideDenials.set(frame.key, {
+				key: frame.key,
+				poseSource,
+				revisionId,
+				bodySource: source.key,
+				sourceBody: source.after,
+				displayedBody: frame.storedBefore === undefined ? null : frame.after
+			});
+		}
+	}
+	return {
+		version: 1,
+		revisionId,
+		body: bodyBinding(after),
+		carried: carries,
+		guideDenials: [...guideDenials.values()]
+	};
 }

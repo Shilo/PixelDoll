@@ -1,4 +1,5 @@
 import { beforeAll, expect, test, vi } from 'vitest';
+import { isBodyGuideInvalidated } from '../../src/lib/frames/body-fit-record.ts';
 import { prepareBodySave } from '../../src/lib/frames/body-save.ts';
 import { editedHistory } from '../../src/lib/frames/history.ts';
 import { decodePng } from '../../src/lib/image/png.ts';
@@ -20,14 +21,20 @@ beforeAll(() => db.installWorkspaceCopy(new Map(), new Map()));
 const skeleton = { NECK: { x: 28, y: 12, z: 0 } };
 const pose = (x: number) => LABELS.map((label) => ({ label, x, y: 0.5 }));
 
-async function fixture(suffix: string, mirror: 'virtual' | 'changed' | 'matching' = 'virtual') {
+let editShade = 0;
+
+async function fixture(
+	suffix: string,
+	mirror: 'virtual' | 'changed' | 'matching' = 'virtual',
+	independent = false
+) {
 	const { manifest, images } = await equipmentFixture();
 	const { rig, items } = manifest;
 	const [body, hat] = items;
 	const source = body.layers[0].cells!.rest.south![0]!;
 	const before = images.get(source)!;
 	const after = structuredClone(before);
-	after.data.set([125, suffix.length, 210, 255], (20 * 64 + 30) * 4);
+	after.data.set([125, ++editShade, 210, 255], (20 * 64 + 30) * 4);
 	const afterHash = await cellHash(after);
 	const reflected = flipH(mirror === 'matching' ? after : before);
 	const mirrorHash = await cellHash(reflected);
@@ -47,7 +54,16 @@ async function fixture(suffix: string, mirror: 'virtual' | 'changed' | 'matching
 				keypoints: [pose(0.4)],
 				measured: [pose(0.5)],
 				provenance: []
-			}
+			},
+			...(independent && {
+				west: {
+					route: 'import' as const,
+					reference: mirrorHash,
+					keypoints: [pose(0.6)],
+					measured: [pose(0.7)],
+					provenance: []
+				}
+			})
 		},
 		seatPoints: {
 			east: { body: source, source: 'east', x: 24, y: 20 },
@@ -225,6 +241,36 @@ test('marks a virtual mirror and preserves a proven seat on a matching baked mir
 	);
 	expect(second.change.after.manifest.items[0].frameEdits?.[0].frames).toHaveLength(1);
 });
+
+test.each(['virtual', 'changed', 'matching', 'independent', 'independent-changed'] as const)(
+	'persists effective guides by native address for a %s mirror',
+	async (kind) => {
+		const independent = kind.startsWith('independent');
+		const mirror =
+			kind === 'independent' ? 'matching' : kind === 'independent-changed' ? 'changed' : kind;
+		const { record, prepare, read } = await fixture(`guide-${kind}`, mirror, independent);
+		const save = await (await prepare()).publish();
+		expect(save.status).toBe('applied');
+		const { manifest, bodyFitting, skeletons } = await read();
+		const east = 'crouch/east/0';
+		const west = 'crouch/west/0';
+		const preserved = kind === 'independent';
+		expect(isBodyGuideInvalidated(manifest, bodyFitting, east, 'skeleton')).toBe(true);
+		expect(isBodyGuideInvalidated(manifest, bodyFitting, west, 'skeleton')).toBe(!preserved);
+		expect(isBodyGuideInvalidated(manifest, bodyFitting, east, 'pose', east)).toBe(true);
+		const externallyChanged = structuredClone(manifest);
+		const body = externallyChanged.items.find(({ id }) => id === manifest.rig.baseItem)!;
+		body.layers[0].cells!.crouch.east![0] = null;
+		expect(isBodyGuideInvalidated(externallyChanged, bodyFitting, east, 'pose', east)).toBe(true);
+		expect(
+			isBodyGuideInvalidated(manifest, bodyFitting, west, 'pose', independent ? west : east)
+		).toBe(!preserved);
+		expect(isBodyGuideInvalidated(manifest, bodyFitting, west, 'pose', east)).toBe(true);
+		expect(isBodyGuideInvalidated(manifest, bodyFitting, 'walk/east/1', 'pose')).toBe(false);
+		expect(skeletons?.[west]).toEqual(preserved ? skeleton : undefined);
+		expect(manifest.rig.animations[1].sources).toEqual(record.manifest.rig.animations[1].sources);
+	}
+);
 
 test.each(['skeleton', 'requested pose', 'gear cell', 'wardrobe membership'] as const)(
 	'rejects a concurrent change to reviewed %s before the transaction writes',

@@ -14,6 +14,7 @@ import {
 import { supportedFormat, type CellKey, type Project } from '../store/manifest.ts';
 import { pngBlobs, rememberDecoded, type StoredProject } from '../store/project.ts';
 import { planBodyEdit, type BodyEditPlan } from './body-edit.ts';
+import { bodyGuideImpact } from './body-fit-record.ts';
 import { applyBodyEdit, type UnresolvedBodyFitting } from './body-revision.ts';
 import { holds, replayable } from './history.ts';
 
@@ -70,11 +71,12 @@ function guideInputs(
 	const { rig } = record.manifest;
 	const move = rig.animations.find(({ id }) => id === clip);
 	return plan.impact.map((frame) => {
-		const [, facing] = frame.key.split('/') as [string, DirectionName];
-		const rasterChanged = frame.before !== frame.after;
-		const poseFacing = move?.sources?.[facing] ? facing : (frame.mirrorOf ?? facing);
-		const affectsPose = rasterChanged || poseFacing === direction;
-		const pose = affectsPose ? move?.sources?.[poseFacing] : undefined;
+		const { facing, poseFacing, rasterChanged, poseSource } = bodyGuideImpact(
+			move,
+			frame,
+			direction
+		);
+		const pose = poseSource ? move?.sources?.[poseFacing] : undefined;
 		const anchors = ANCHORS.flatMap((anchor) => {
 			const rows = rig.anchors?.[anchor]?.[clip];
 			const own = rows?.[facing]?.[cell];
@@ -86,9 +88,9 @@ function guideInputs(
 		return {
 			key: frame.key,
 			facing,
-			affectsPose,
-			skeleton: affectsPose ? record.skeletons?.[frame.key] : undefined,
-			pose: affectsPose
+			poseSource,
+			skeleton: poseSource ? record.skeletons?.[frame.key] : undefined,
+			pose: poseSource
 				? {
 						facing: poseFacing,
 						route: pose?.route,
@@ -146,7 +148,7 @@ function invalidateGuides(
 ): InvalidatedBodyGuide[] {
 	const move = next.manifest.rig.animations.find(({ id }) => id === clip)!;
 	return inputs
-		.map<InvalidatedBodyGuide>(({ key, facing, affectsPose, skeleton, pose, anchors, seat }) => {
+		.map<InvalidatedBodyGuide>(({ key, facing, poseSource, skeleton, anchors, seat }) => {
 			if (skeleton) delete next.skeletons![key];
 			for (const { anchor, source } of anchors) {
 				// Leave the other indices in place. Splicing would attach their anchors to different artwork.
@@ -156,8 +158,8 @@ function invalidateGuides(
 			if (seat) delete move.seatPoints![facing];
 			return {
 				key,
-				skeleton: affectsPose,
-				poseSource: pose && `${clip}/${pose.facing}/${cell}`,
+				skeleton: !!poseSource,
+				poseSource,
 				anchors: anchors.map(({ anchor, source }) => ({
 					anchor,
 					source: `${clip}/${source}/${cell}`
@@ -203,8 +205,8 @@ function hasReceipt(
 
 /** Prepare a local edit against the opened project and its native images. Use a fresh revision ID
  * for each proposal, including its checkpoint, and retry an uncertain save with the same preparation.
- * Guide addresses describe the effects of this commit. Consumers that fall back to historical
- * ClipSource tracks need a durable, image-bound availability check before this route is exposed.
+ * Guide addresses describe this commit. The body fitting record carries the skeleton and pose
+ * denials forward for consumers of the historical ClipSource tracks.
  */
 export async function prepareBodySave(
 	baseline: StoredProject,

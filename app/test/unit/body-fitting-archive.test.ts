@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { planBodyEdit } from '../../src/lib/frames/body-edit.ts';
+import { isBodyGuideInvalidated } from '../../src/lib/frames/body-fit-record.ts';
 import { applyBodyEdit } from '../../src/lib/frames/body-revision.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { baseHashOf, cellHash, storedCellHashes } from '../../src/lib/rig/rig.ts';
@@ -145,12 +146,48 @@ test('v3 verifies a changed stored mirror as a native PNG, including a previousl
 	);
 });
 
+test('v3 replay keeps a guide invalid after restoring the original body pixels', async () => {
+	const { current, extra, history, originalHash } = await fixture();
+	const target = { clip: 'walk', direction: 'east', cell: 1 } as const;
+	const images = new Map([...current.images, ...history]);
+	const currentHash = current.manifest.items[0].layers[0].cells!.walk.east![1]!;
+	const plan = (await planBodyEdit(
+		{ ...current, images },
+		target,
+		images.get(currentHash)!,
+		images.get(originalHash)!
+	))!;
+	const revision = await applyBodyEdit({ ...current, images }, plan, 'body-r3', extra.bodyFitting);
+	const { manifest, bodyFitting } = revision;
+	expect(manifest.items[0].layers[0].cells!.walk.east![1]).toBe(originalHash);
+	const entries = await projectEntries({ manifest, images }, { bodyFitting });
+	const imported = await readCharacterZip(await zip(entries));
+	expect(
+		isBodyGuideInvalidated(
+			imported.project.manifest,
+			imported.extra.bodyFitting,
+			'walk/east/1',
+			'skeleton'
+		)
+	).toBe(true);
+	expect(
+		isBodyGuideInvalidated(
+			imported.project.manifest,
+			imported.extra.bodyFitting,
+			'walk/west/1',
+			'pose',
+			'walk/east/1'
+		)
+	).toBe(true);
+});
+
 test('v3 rejects corrupted fitting scopes, bindings, and archived body artwork', async () => {
 	const { current, extra, history, originalHash, standingImage } = await fixture();
 	const entries = await projectEntries(current, extra, history);
 	const [editable, ...cells] = entries;
 	const data = JSON.parse(decode.decode(editable.data));
 	const fitting = extra.bodyFitting;
+	const [guide, reflectedGuide, ...laterGuides] = fitting.guideDenials;
 	const [entry] = fitting.carried;
 	const [scope, mirror, ...later] = entry.pending;
 	const withScopes = (...pending: typeof entry.pending) => ({
@@ -162,6 +199,25 @@ test('v3 rejects corrupted fitting scopes, bindings, and archived body artwork',
 		{ ...fitting, body: 'x' },
 		{ ...fitting, body: 'x'.repeat(8193) },
 		{ ...fitting, revisionId: 'body-r1' },
+		{ ...fitting, guideDenials: undefined },
+		{ ...fitting, guideDenials: [] },
+		{ ...fitting, guideDenials: [guide, guide, ...laterGuides] },
+		{
+			...fitting,
+			guideDenials: [{ ...guide, sourceBody: originalHash }, reflectedGuide, ...laterGuides]
+		},
+		{
+			...fitting,
+			guideDenials: [guide, { ...reflectedGuide, poseSource: 'walk/west/1' }, ...laterGuides]
+		},
+		{
+			...fitting,
+			guideDenials: [guide, { ...reflectedGuide, bodySource: 'walk/west/1' }, ...laterGuides]
+		},
+		{
+			...fitting,
+			guideDenials: [guide, { ...reflectedGuide, displayedBody: originalHash }, ...laterGuides]
+		},
 		{ ...fitting, carried: [...fitting.carried, entry] },
 		{ ...fitting, carried: [{ ...entry, artwork: 'x' }] },
 		{ ...fitting, carried: [{ ...entry, baseHash: standingImage }] },
@@ -242,11 +298,14 @@ test('workspace and Library restore retain valid fitting and omit characters wit
 	expect(copy.blobs.has(originalHash.slice(7))).toBe(true);
 	const invalid = structuredClone(record);
 	invalid.bodyFitting.carried[0].pending.pop();
-	const [forged, missing] = await Promise.all([
+	const missingGuide = structuredClone(record);
+	missingGuide.bodyFitting.guideDenials.pop();
+	const [forged, missing, withoutGuide] = await Promise.all([
 		readRestoreSource(await archive(invalid)),
-		readRestoreSource(await archive(record, true))
+		readRestoreSource(await archive(record, true)),
+		readRestoreSource(await archive(missingGuide))
 	]);
-	for (const result of [forged, missing]) {
+	for (const result of [forged, missing, withoutGuide]) {
 		expect(result.unreadable).toBe(1);
 		expect(result.characters.size).toBe(0);
 		expect(result.blobs.size).toBe(0);

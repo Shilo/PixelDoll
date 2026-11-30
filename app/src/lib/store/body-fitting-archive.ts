@@ -29,14 +29,33 @@ const MAX_REPLAY_CELLS = 4_000_000;
 function fittingShape(value: unknown): value is BodyFitting {
 	if (
 		!object(value) ||
-		Object.keys(value).length !== 4 ||
+		Object.keys(value).length !== 5 ||
 		value.version !== 1 ||
 		!boundedText(value.revisionId, 100) ||
 		!boundedText(value.body, 8192) ||
 		!Array.isArray(value.carried) ||
-		value.carried.length > 500
+		value.carried.length > 500 ||
+		!Array.isArray(value.guideDenials) ||
+		value.guideDenials.length > MAX_PENDING_SCOPES
 	)
 		return false;
+
+	const displays = new Set<string>();
+	for (const denial of value.guideDenials) {
+		if (
+			!object(denial) ||
+			Object.keys(denial).length !== 6 ||
+			!boundedText(denial.key, 256) ||
+			displays.has(denial.key) ||
+			!boundedText(denial.poseSource, 256) ||
+			!boundedText(denial.bodySource, 256) ||
+			!boundedText(denial.revisionId, 100) ||
+			!hash(denial.sourceBody) ||
+			(denial.displayedBody !== null && !hash(denial.displayedBody))
+		)
+			return false;
+		displays.add(denial.key);
+	}
 
 	const ids = new Set<string>();
 	let artworkLength = 0;
@@ -204,6 +223,9 @@ export async function validateBodyFitting(
 			images.get(change.after!)!
 		);
 		if (!plan || plan.emptyBody || plan.writes.length !== edit.frames.length) return;
+		// Matching baked mirrors can share the invalidated source guide without a history write.
+		for (const { storedBefore } of plan.impact)
+			if (storedBefore && !(await available(storedBefore))) return;
 		const writes = new Map(plan.writes.map((write) => [write.key as string, write]));
 		for (const frame of edit.frames) {
 			const write = writes.get(cellKey(edit.anim, frame.dir, frame.cell));
@@ -225,6 +247,7 @@ export async function validateBodyFitting(
 	// Array order is incidental. Each item/cell must have exactly the last scope replay left there.
 	const normalized = (fitting: BodyFitting) => ({
 		...fitting,
+		guideDenials: [...fitting.guideDenials].sort((a, b) => a.key.localeCompare(b.key)),
 		carried: fitting.carried
 			.map((entry) => ({
 				...entry,
