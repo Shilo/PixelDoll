@@ -15154,12 +15154,13 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	});
 	const savedSword = saved.manifest.items.find(({ id }) => id === 'sword_steel')!;
 	const oldSword = fixture.items.find(({ id }) => id === 'sword_steel')!;
-	expect(savedSword.layers[0].cells?.walk?.east?.slice(0, 3)).not.toEqual(
-		oldSword.layers[0].cells?.walk?.east?.slice(0, 3)
-	);
-	expect(savedSword.layers[0].cells?.walk?.east?.slice(3)).toEqual(
-		oldSword.layers[0].cells?.walk?.east?.slice(3)
-	);
+	const swordRow = (sword: typeof savedSword, piece: 'fg' | 'bg') =>
+		sword.layers.find(({ id }) => id === piece)!.cells!.walk!.east!;
+	expect(swordRow(savedSword, 'fg')).toEqual(swordRow(oldSword, 'fg'));
+	const savedBack = swordRow(savedSword, 'bg');
+	const oldBack = swordRow(oldSword, 'bg');
+	for (const cell of [0, 1, 2]) expect(savedBack[cell]).not.toBe(oldBack[cell]);
+	expect(savedBack.slice(3)).toEqual(oldBack.slice(3));
 	const walk = saved.manifest.rig.animations.find(({ id }) => id === 'walk')!;
 	expect(walk.jointObservations?.east?.[0]?.edits).toEqual([
 		{ label: 'RIGHT ARM', x: 0.6 + 1 / saved.manifest.rig.cell.w, y: 0.5 }
