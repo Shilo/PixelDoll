@@ -1102,7 +1102,8 @@ test('the startup notice and More menu download a library backup with archives',
 });
 
 test('Library deletes local work only after confirmation and offers a backup first', async ({
-	page
+	page,
+	context
 }, info) => {
 	const dev = info.config.projects.find((project) => project.name === 'browser-selftests')!.use
 		.baseURL!;
@@ -1185,6 +1186,20 @@ test('Library deletes local work only after confirmation and offers a backup fir
 	await deleteButton.press('Enter');
 	await expect(confirmDelete).toBeFocused();
 	expect(await saved()).toEqual(original);
+	const other = await context.newPage();
+	await other.route('https://api.pixellab.ai/v2/balance', (route) =>
+		route.fulfill({ json: { credits: { usd: 0 } } })
+	);
+	await openStudio(other, dev);
+	await expect(other).toHaveTitle(/^PixelDoll · [0-9A-F]{8}$/);
+	await confirmDelete.press('Enter');
+	await expect(confirmation).toContainText('Close other PixelDoll tabs and windows');
+	await expect(confirmation).toContainText(await other.title());
+	await expect(confirmation.getByRole('button', { name: 'Continue in this tab' })).toHaveCount(0);
+	expect(await saved()).toEqual(original);
+	await other.close();
+	await deleteButton.press('Enter');
+	await expect(confirmDelete).toBeFocused();
 	const reloaded = page.waitForEvent('load');
 	await confirmDelete.press('Enter');
 	await reloaded;

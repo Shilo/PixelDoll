@@ -1,11 +1,12 @@
 <script lang="ts">
+	import TabHandoff from './TabHandoff.svelte';
+	import { displayTabError, displayTabMessage, queueTabBlock } from './tabGuidance.svelte.ts';
 	import { appearanceReviewHold } from './appearanceSource.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
 	import { LocalizedError, errorMessage, message, type Message } from '../lib/message.ts';
 	import { formatNumber, t } from 'svelte-whisper';
 	import ReportButton from './ReportButton.svelte';
-	import { displayError } from '../lib/i18n.ts';
 	import Sheet from './Sheet.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import DirectionCompass from './DirectionCompass.svelte';
@@ -35,6 +36,7 @@
 	import {
 		blockedByWork,
 		directionEditsBlocked,
+		duringCharacterEdit,
 		flushSave,
 		openPendingWork,
 		prepareArtworkStep,
@@ -175,7 +177,11 @@
 				},
 				blobs
 			);
-			await db.saveIdleCharacter(record, next, blobs, 'change directions for');
+			const changedOwner = directionEditsBlocked(id);
+			if (changedOwner) throw changedOwner;
+			await duringCharacterEdit(() =>
+				db.saveIdleCharacter(record, next, blobs, 'change directions for')
+			);
 			recordArtworkStep(id, step);
 		} catch (failure) {
 			error = errorMessage(failure);
@@ -244,15 +250,17 @@
 				data-tone="warning"
 				role="status"
 			>
-				{problem ? displayDirectionProblem(problem.translation) : displayError(blocked)}
+				{problem ? displayDirectionProblem(problem.translation) : displayTabError(blocked)}
 			</p>{/if}
-		{#if !problem && blockedByWork(blocked)}{@render viewPending()}{/if}
+		{#if !problem && queueTabBlock(blocked)}
+			<TabHandoff />
+		{:else if !problem && blockedByWork(blocked)}{@render viewPending()}{/if}
 		{#if lostArtwork.length}{@render artworkWarning()}{/if}
 		{#if error && !confirm}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
-				{displayDirectionProblem(error)}<ReportButton {error} />
+				{displayTabMessage(error, displayDirectionProblem)}<ReportButton {error} />
 			</p>{/if}
 	{:else if error}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
-			{displayDirectionProblem(error)}<ReportButton {error} />
+			{displayTabMessage(error, displayDirectionProblem)}<ReportButton {error} />
 		</p>
 	{:else}<p class="muted" role="status">{t('directionsSheet.loadingDirections')}</p>{/if}
 	{#snippet footer()}
@@ -320,6 +328,7 @@
 	</p>
 {/snippet}
 
+{#snippet handoff()}<TabHandoff />{/snippet}
 {#snippet viewPending()}
 	<button
 		class="bu-btn"
@@ -344,8 +353,12 @@
 		action={t(removalOnly ? 'directionsSheet.remove' : 'common.save')}
 		busyAction={t(removalOnly ? 'directionsSheet.removing' : 'directionsSheet.saving')}
 		{busy}
-		problem={error ? displayDirectionProblem(error) : displayError(blocked)}
-		problemAction={!error && blockedByWork(blocked) ? viewPending : undefined}
+		problem={error ? displayTabMessage(error, displayDirectionProblem) : displayTabError(blocked)}
+		problemAction={queueTabBlock(blocked)
+			? handoff
+			: !error && blockedByWork(blocked)
+				? viewPending
+				: undefined}
 		blocked={!!blocked}
 		oncancel={() => (confirm = false)}
 		onconfirm={() => void save()}

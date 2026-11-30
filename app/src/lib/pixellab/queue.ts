@@ -47,6 +47,14 @@ import {
 
 import { workspaceCopy } from '../store/workspace-mode.ts';
 import { LocalizedError, message, type Message } from '../message.ts';
+import {
+	cancelTabHandoff,
+	clearTabHandoff,
+	grantTabHandoff,
+	isTabHandoffRequest,
+	publishTabHandoff,
+	tabHandoffGrant
+} from './tab-handoff.ts';
 
 export type RecState =
 	'queued' | 'submitting' | 'running' | 'done' | 'failed' | 'canceled' | 'lost';
@@ -246,6 +254,8 @@ export type Role = 'solo' | 'leader' | 'follower';
 export interface QueueSnapshot {
 	jobs: JobRec[];
 	role: Role;
+	recovering: boolean;
+	recoveryFailed: boolean;
 	paused: null | 'auth' | 'credits' | 'offline' | 'storage'; // offline (B15): browser offline or a request got no answer; storage: the ledger could not be read or saved; nothing is sent
 	concurrency: number;
 	current: number;
@@ -299,6 +309,7 @@ const POLL_MS = 5000,
 	MAX_TRIES = 10,
 	MAX_PX = 2048,
 	LOCK = 'pixeldoll-queue';
+export const studioQueueLock = LOCK;
 export const MOTION_LAB_TAG = 'motion-lab-2026-10-28';
 export const ITEM_TRIAL_TAG = 'item-trials-2026-11-06';
 const LOST_AFTER_MS = 120_000;
@@ -315,6 +326,7 @@ type Msg = {
 	forget?: boolean;
 	keyReady?: boolean;
 	handoff?: boolean;
+	editHandoff?: unknown;
 	rec?: string;
 	sync?: boolean;
 	capacity?: CapacityState;
@@ -517,6 +529,9 @@ export class Queue {
 	private stopReplies = new Map<string, (ok: boolean) => void>();
 	/** While this tab starts leading and reads its records again. */
 	private reloading: Promise<void> | null = null;
+	private recoveringLedger: ReadonlyMap<string, JobRec> | null = null;
+	private ledgerVersion = 0;
+	private recoveryFailed = false;
 	// Order of the latest storage outcomes (reads and writes apart): the storage notice lifts only once a later read and a
 	// later write have both succeeded, never because a tick returned without touching storage.
 	private storageSeq = 0;
@@ -555,9 +570,11 @@ export class Queue {
 	private chan: BroadcastChannel | null = null;
 	private activityInspection = new Map<string, Promise<void>>();
 	role: Role = 'solo';
+	readonly tabId = globalThis.crypto?.randomUUID?.();
 	key = '';
 	/** The app's own check that nothing in this tab is mid-generation; an idle leader hands the jobs to a tab that asks. */
 	canYield: () => boolean = () => true;
+	canYieldToConnected: () => boolean = () => true;
 	private wantsLead = false;
 	private asking: (() => void) | null = null;
 	paused: QueueSnapshot['paused'] = null;
@@ -676,7 +693,7 @@ export class Queue {
 		return () => this.listeners.delete(fn);
 	}
 	snapshot(): QueueSnapshot {
-		const jobs = [...this.recs.values()]
+		const jobs = [...(this.recoveringLedger ?? this.recs).values()]
 			.sort((a, b) => a.createdAt - b.createdAt)
 			.map(({ submitCredential: _, ...r }) => ({
 				...r,
@@ -697,6 +714,8 @@ export class Queue {
 		return {
 			jobs,
 			role: this.role,
+			recovering: !!this.reloading,
+			recoveryFailed: this.recoveryFailed,
 			paused: this.paused,
 			concurrency: this.concurrency,
 			current: this.current,
@@ -788,12 +807,35 @@ export class Queue {
 			if (!signal.aborted) this.start();
 			return;
 		}
+		this.role = 'follower';
+		this.recoveryFailed = false;
 		if (typeof BroadcastChannel !== 'undefined') {
 			this.chan = new BroadcastChannel(this.deps.channel);
 			this.chan.onmessage = (e: MessageEvent<Msg>) => {
 				if (signal.aborted) return;
 				const m = e.data ?? {};
 				if (m.forget === true) this.setKey('', false);
+				if (m.stopped && typeof m.stopped.reply === 'string')
+					this.stopReplies.get(m.stopped.reply)?.(m.stopped.ok === true);
+				if (typeof m.stop === 'string' && (this.role === 'leader' || this.reloading)) {
+					const { stop, stopReply } = m;
+					const respond = async () => {
+						await this.reloading;
+						if (signal.aborted || this.role !== 'leader') return false;
+						await this.cancel(stop);
+						return true;
+					};
+					void respond()
+						.catch((error: unknown) => {
+							console.error('queue stop', error);
+							return false;
+						})
+						.then((ok) => {
+							if (!signal.aborted && typeof stopReply === 'string')
+								this.chan?.postMessage({ stopped: { reply: stopReply, ok } } satisfies Msg);
+						});
+				}
+				if (this.reloading) return;
 				// Let a connected tab drive its work without sending its credential to this keyless tab.
 				if (
 					m.keyReady === true &&
@@ -801,7 +843,8 @@ export class Queue {
 					this.release &&
 					!this.key &&
 					!this.busy.size &&
-					!this.holdsUnsaved()
+					!this.holdsUnsaved() &&
+					this.canYieldToConnected()
 				)
 					this.stepBack(); // a follower from the start: never act as leader while reconnecting
 				// Another tab has a click waiting: step back (rejoin as follower) when nothing here is in flight.
@@ -813,6 +856,19 @@ export class Queue {
 					!this.holdsUnsaved() &&
 					this.idle() &&
 					this.canYield()
+				)
+					this.stepBack();
+				if (
+					isTabHandoffRequest(m.editHandoff) &&
+					m.editHandoff.owner === this.tabId &&
+					m.editHandoff.requester !== this.tabId &&
+					this.deps.lockName === studioQueueLock &&
+					this.role === 'leader' &&
+					this.release &&
+					!this.busy.size &&
+					this.idle() &&
+					this.canYield() &&
+					grantTabHandoff(this.deps.lockName, m.editHandoff)
 				)
 					this.stepBack();
 				if (typeof m.rec === 'string') void this.pull(m.rec);
@@ -828,26 +884,15 @@ export class Queue {
 					this.emit();
 					this.requestLeadership();
 				}
-				if (typeof m.stop === 'string' && this.role === 'leader') {
-					const reply = m.stopReply;
-					void this.cancel(m.stop)
-						.then(
-							() => true,
-							(e) => {
-								console.error('queue', e);
-								return false;
-							}
-						)
-						.then((ok) => {
-							if (typeof reply === 'string')
-								this.chan?.postMessage({ stopped: { reply, ok } } satisfies Msg);
-						});
-				}
-				if (m.stopped && typeof m.stopped.reply === 'string')
-					this.stopReplies.get(m.stopped.reply)?.(m.stopped.ok === true);
 				if (m.capacitySync && this.role === 'leader') this.emit();
 			};
 		}
+		// A replaced connection's recovery still owns its lock until the read settles. Sync after its cleanup.
+		if (this.reloading)
+			await this.reloading.catch((error: unknown) =>
+				console.error('abandoned queue recovery', error)
+			);
+		if (signal.aborted) return;
 		await this.sync(); // the UI has the ledger at once, whoever leads
 		if (signal.aborted) return;
 		const hold = () =>
@@ -860,9 +905,12 @@ export class Queue {
 		try {
 			got = await new Promise<boolean>((res, reject) => {
 				void locks
-					.request(this.deps.lockName, { ifAvailable: true }, (lock) => {
-						res(!!lock && !signal.aborted);
-						return lock && !signal.aborted ? hold() : undefined;
+					.request(this.deps.lockName, { ifAvailable: true }, async (lock) => {
+						const take = !!lock && !signal.aborted && this.acceptTabHandoff();
+						if (!take) return res(false);
+						await this.lead(connection);
+						res(true);
+						if (!signal.aborted) return hold();
 					})
 					.catch(reject);
 			});
@@ -871,28 +919,65 @@ export class Queue {
 			throw e;
 		}
 		if (signal.aborted) return;
-		if (got) return this.lead(connection);
-		this.role = 'follower';
+		if (got) return;
 		this.chan?.postMessage({ capacitySync: true } satisfies Msg);
 		this.follower = every(this.chan ? FULL_SYNC_MS : SYNC_MS, () => void this.sync());
 		this.emit();
-		void locks
-			.request(this.deps.lockName, { signal }, async () => {
-				if (signal.aborted) return;
-				await this.lead(connection);
-				if (!signal.aborted) return hold();
-			})
-			.catch((e) => {
-				if (!signal.aborted) console.error('queue lock', e);
-			});
+		const waitForLock = async () => {
+			while (!signal.aborted) {
+				let skipped = false;
+				await locks.request(this.deps.lockName, { signal }, async () => {
+					if (signal.aborted) return;
+					if (!this.acceptTabHandoff()) {
+						skipped = true;
+						return;
+					}
+					await this.lead(connection);
+					if (!signal.aborted) return hold();
+				});
+				if (!skipped || signal.aborted) return;
+				// Release the lock before rejoining behind the requested tab. If it disappeared, the grant expires.
+				await new Promise((resolve) => setTimeout(resolve, 100));
+			}
+		};
+		void waitForLock().catch((e) => {
+			if (!signal.aborted) this.failRecovery(e);
+		});
 		this.requestLeadership();
+	}
+	private acceptTabHandoff(): boolean {
+		if (this.deps.lockName !== studioQueueLock || !this.chan || !this.tabId) return true;
+		const grant = tabHandoffGrant(this.deps.lockName);
+		if (!grant) return true;
+		if (grant.requester !== this.tabId) return false;
+		clearTabHandoff(this.deps.lockName, grant.id);
+		return true;
+	}
+	requestEditHandoff(owner: string, id: string): boolean {
+		if (!this.canRequestEditHandoff || !this.chan || !this.tabId) return false;
+		const editHandoff = { owner, requester: this.tabId, id };
+		if (!publishTabHandoff(this.deps.lockName, editHandoff)) return false;
+		this.chan.postMessage({ editHandoff } satisfies Msg);
+		return true;
+	}
+	get canRequestEditHandoff(): boolean {
+		return (
+			this.role === 'follower' &&
+			!this.reloading &&
+			!this.recoveryFailed &&
+			!!this.chan &&
+			this.deps.lockName === studioQueueLock
+		);
+	}
+	cancelEditHandoff(id: string): void {
+		cancelTabHandoff(this.deps.lockName, id);
 	}
 	private async lead(connection: AbortController) {
 		if (connection.signal.aborted) return;
 		this.follower?.();
 		this.follower = null;
 		this.requestHandoff(false);
-		this.role = 'leader';
+		this.ledgerVersion++;
 		this.capacityCheckedAt = -Infinity;
 		this.capacityKnown = false;
 		// An explicit Stop of ours still waiting for its Try again survives the reload over a stored automatic cancel; a Try
@@ -900,26 +985,41 @@ export class Queue {
 		const stops = [...this.recs.values()].filter(
 			(r) => this.writes.get(r.id)?.failed && r.state === 'canceled' && !r.autoCanceledAttempts
 		);
-		this.recs.clear();
-		this.reloading = (async () => {
-			await this.load();
+		// Keep review forms mounted with the last complete ledger while the lock holder reloads.
+		const previous = this.recs;
+		this.recs = new Map();
+		this.recoveringLedger = previous;
+		const reloading = (async () => {
+			await this.load(false);
 			for (const mine of stops) {
 				const stored = this.recs.get(mine.id);
 				if (stored && this.keepsExplicitStop(mine, stored)) this.recs.set(mine.id, mine);
 			}
-			if (stops.length) this.emit();
 		})();
+		this.reloading = reloading;
+		this.emit();
 		try {
-			await this.reloading;
+			await reloading;
+		} catch (error) {
+			if (this.reloading === reloading) this.recs = previous;
+			throw error;
 		} finally {
-			this.reloading = null;
+			if (this.reloading === reloading) {
+				this.reloading = null;
+				this.recoveringLedger = null;
+			}
 		}
-		if (!connection.signal.aborted) this.start();
+		if (!connection.signal.aborted) {
+			this.role = 'leader';
+			this.emit();
+			this.start();
+		}
 	}
 	/** Stop driving jobs and release/cancel this connection's lock; paid requests are never resent. */
 	disconnect() {
 		this.connection?.abort();
 		this.connection = null;
+		this.ledgerVersion++;
 		this.disconnected = true;
 		this.stop();
 		this.follower?.();
@@ -931,9 +1031,12 @@ export class Queue {
 	}
 	/** Follower: replace the mirror with the stored ledger. */
 	async sync() {
+		const version = this.ledgerVersion;
 		const before = this.recs;
+		const records = await this.deps.all();
+		if (version !== this.ledgerVersion || this.reloading) return;
 		this.recs = new Map(
-			(await this.deps.all()).map((r) => {
+			records.map((r) => {
 				const mine = before.get(r.id);
 				return [r.id, mine && this.keepsExplicitStop(mine, r) ? mine : r];
 			})
@@ -973,8 +1076,9 @@ export class Queue {
 	}
 	/** One record another tab saved: a follower mirrors it, the leader adopts it. */
 	private async pull(id: string) {
+		const version = this.ledgerVersion;
 		const r = await this.deps.get(id);
-		if (!r) return;
+		if (!r || version !== this.ledgerVersion || this.reloading) return;
 		if (this.role === 'follower') {
 			if (this.keepsExplicitStop(this.recs.get(id), r)) return;
 			this.recs.set(id, r);
@@ -1069,7 +1173,7 @@ export class Queue {
 		r.waitingForCapacity = false;
 		return true;
 	}
-	async load() {
+	async load(notify = true) {
 		for (const r of await this.deps.all()) {
 			if (repaired.has(r) || this.pollSubmitted(r)) await this.deps.put(r.id, r);
 			// Crashed between "submitting" and saving the job id: the server may have it. Never auto-resubmit.
@@ -1097,7 +1201,7 @@ export class Queue {
 				.sort((a, b) => a.createdAt - b.createdAt)
 				.slice(-200))
 				await this.restoreActivity(r);
-		this.emit();
+		if (notify) this.emit();
 	}
 	private async restoreActivity(r: JobRec) {
 		const pending = this.activityInspection.get(r.id);
@@ -1198,6 +1302,7 @@ export class Queue {
 		this.requestLeadership();
 	}
 	private requestLeadership() {
+		if (this.recoveryFailed) return;
 		if (this.role === 'follower' && this.key && [...this.recs.values()].some(live))
 			this.chan?.postMessage({ keyReady: true } satisfies Msg);
 		if (this.role === 'follower' && this.wantsLead)
@@ -1215,7 +1320,17 @@ export class Queue {
 	private stepBack() {
 		this.role = 'follower';
 		this.emit();
-		void this.connect();
+		const reconnect = this.connect();
+		const connection = this.connection;
+		void reconnect.catch((error: unknown) => {
+			if (this.connection === connection && !connection?.signal.aborted) this.failRecovery(error);
+		});
+	}
+	private failRecovery(error: unknown) {
+		this.recoveryFailed = true;
+		this.paused = 'storage';
+		this.emit();
+		console.error('queue lock', error);
 	}
 	resume() {
 		this.paused = null;
@@ -2332,6 +2447,13 @@ export class Queue {
 
 	// ---- user actions ----
 	async cancel(id: string, queuedOnly = false) {
+		if (this.reloading)
+			await this.reloading.catch(() => {
+				throw new LocalizedError(
+					'PixelDoll could not finish loading your saved work.',
+					'state.update.loadFailed'
+				);
+			});
 		const r = this.recs.get(id);
 		if (!r || (queuedOnly && r.state !== 'queued')) return;
 		if (!queuedOnly) delete r.autoCanceledAttempts; // an explicit user cancellation is never reopened by recovery

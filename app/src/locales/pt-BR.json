@@ -862,6 +862,16 @@
 		"makeYourOwn": "Criar o seu",
 		"labelMakeMissingEquipmentFrames": "Gerar quadros de equipamento que faltam"
 	},
+	"tabGuidance": {
+		"ownerChanged": "A aba que controla o PixelDoll mudou. Confira as abas ou janelas abertas do PixelDoll e tente novamente.",
+		"checking": "Verificando o trabalho salvo nesta aba.",
+		"storageBlocked": "Feche as abas ou janelas antigas do PixelDoll e recarregue esta aba.",
+		"findOwner": "Procure {title} nas abas ou janelas do navegador.",
+		"findStorage": "Entre as abas ou janelas abertas do PixelDoll estão {titles}.",
+		"continueHere": "Continuar nesta aba",
+		"waiting": "Aguardando a outra aba terminar o trabalho.",
+		"unavailable": "Esta aba não conseguiu assumir. Verifique se há tarefas ou revisões na outra aba e tente novamente."
+	},
 	"studio": {
 		"workspaceCopyTabTitle": "Cópia do espaço de trabalho · PixelDoll",
 		"previewTitle": "Versão preliminar · v{version}",

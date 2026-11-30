@@ -862,6 +862,16 @@
 		"makeYourOwn": "Kendinizinkini oluşturun",
 		"labelMakeMissingEquipmentFrames": "Eksik ekipman karelerini üretin"
 	},
+	"tabGuidance": {
+		"ownerChanged": "PixelDoll’u yöneten sekme değişti. Açık PixelDoll sekmelerini veya pencerelerini kontrol edip tekrar dene.",
+		"checking": "Bu sekmede kaydedilmiş işler kontrol ediliyor.",
+		"storageBlocked": "Eski PixelDoll sekmelerini veya pencerelerini kapat, ardından bu sekmeyi yenile.",
+		"findOwner": "Tarayıcının sekmelerinde veya pencerelerinde {title} başlığını ara.",
+		"findStorage": "Açık PixelDoll sekmeleri veya pencereleri arasında {titles} var.",
+		"continueHere": "Bu sekmede devam et",
+		"waiting": "Diğer sekmenin işini bitirmesi bekleniyor.",
+		"unavailable": "Bu sekme işi devralamadı. Diğer sekmedeki işleri veya incelemeleri kontrol edip tekrar dene."
+	},
 	"studio": {
 		"workspaceCopyTabTitle": "Çalışma alanı kopyası · PixelDoll",
 		"previewTitle": "Ön sürüm · v{version}",

@@ -838,6 +838,16 @@
 		"makeYourOwn": "직접 만들기",
 		"labelMakeMissingEquipmentFrames": "빠진 장비 프레임 만들기"
 	},
+	"tabGuidance": {
+		"ownerChanged": "PixelDoll을 관리하는 탭이 바뀌었습니다. 열려 있는 PixelDoll 탭이나 창을 확인한 후 다시 시도하세요.",
+		"checking": "이 탭에서 저장된 작업을 확인하는 중입니다.",
+		"storageBlocked": "이전 PixelDoll 탭이나 창을 닫은 후 이 탭을 새로고침하세요.",
+		"findOwner": "브라우저 탭이나 창에서 {title}을 찾아보세요.",
+		"findStorage": "열려 있는 PixelDoll 탭이나 창에는 {titles}이 포함됩니다.",
+		"continueHere": "이 탭에서 계속",
+		"waiting": "다른 탭에서 작업을 마칠 때까지 기다리는 중입니다.",
+		"unavailable": "이 탭에서 작업을 이어받지 못했습니다. 다른 탭에 작업이나 검토 항목이 있는지 확인한 후 다시 시도하세요."
+	},
 	"studio": {
 		"workspaceCopyTabTitle": "워크스페이스 사본 · PixelDoll",
 		"previewTitle": "출시 전 · v{version}",

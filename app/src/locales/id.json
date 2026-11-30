@@ -838,6 +838,16 @@
 		"makeYourOwn": "Buat sendiri",
 		"labelMakeMissingEquipmentFrames": "Buat frame perlengkapan yang belum ada"
 	},
+	"tabGuidance": {
+		"ownerChanged": "Tab yang menjalankan PixelDoll telah berubah. Periksa tab atau jendela PixelDoll yang terbuka, lalu coba lagi.",
+		"checking": "Memeriksa pekerjaan yang tersimpan di tab ini.",
+		"storageBlocked": "Tutup tab atau jendela PixelDoll yang lebih lama, lalu muat ulang tab ini.",
+		"findOwner": "Cari {title} di tab atau jendela browser.",
+		"findStorage": "Tab atau jendela PixelDoll yang terbuka mencakup {titles}.",
+		"continueHere": "Lanjutkan di tab ini",
+		"waiting": "Menunggu tab lain menyelesaikan pekerjaannya.",
+		"unavailable": "Tab ini tidak dapat mengambil alih. Periksa pekerjaan atau tinjauan di tab lain, lalu coba lagi."
+	},
 	"studio": {
 		"workspaceCopyTabTitle": "Salinan ruang kerja · PixelDoll",
 		"previewTitle": "Prarilis · v{version}",

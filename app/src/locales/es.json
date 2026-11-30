@@ -862,6 +862,16 @@
 		"makeYourOwn": "Crea el tuyo",
 		"labelMakeMissingEquipmentFrames": "Crear los fotogramas de equipamiento que faltan"
 	},
+	"tabGuidance": {
+		"ownerChanged": "Cambió la pestaña que gestiona PixelDoll. Comprueba las pestañas o ventanas abiertas de PixelDoll e inténtalo de nuevo.",
+		"checking": "Buscando trabajo guardado en esta pestaña.",
+		"storageBlocked": "Cierra las pestañas o ventanas antiguas de PixelDoll y vuelve a cargar esta.",
+		"findOwner": "Busca {title} entre las pestañas o ventanas del navegador.",
+		"findStorage": "Entre las pestañas o ventanas abiertas de PixelDoll están {titles}.",
+		"continueHere": "Continuar en esta pestaña",
+		"waiting": "Esperando a que la otra pestaña termine su trabajo.",
+		"unavailable": "Esta pestaña no pudo tomar el control. Revisa las tareas o revisiones de la otra pestaña e inténtalo de nuevo."
+	},
 	"studio": {
 		"workspaceCopyTabTitle": "Copia del espacio de trabajo · PixelDoll",
 		"previewTitle": "Versión preliminar · v{version}",

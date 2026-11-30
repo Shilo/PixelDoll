@@ -862,6 +862,16 @@
 		"makeYourOwn": "Créer le vôtre",
 		"labelMakeMissingEquipmentFrames": "Créer les images d’équipement manquantes"
 	},
+	"tabGuidance": {
+		"ownerChanged": "L’onglet qui gère PixelDoll a changé. Vérifiez vos onglets ou fenêtres PixelDoll, puis réessayez.",
+		"checking": "Vérification du travail enregistré dans cet onglet.",
+		"storageBlocked": "Fermez les anciens onglets ou fenêtres PixelDoll, puis rechargez celui-ci.",
+		"findOwner": "Cherchez {title} dans les onglets ou fenêtres du navigateur.",
+		"findStorage": "Parmi les onglets ou fenêtres ouverts de PixelDoll figurent {titles}.",
+		"continueHere": "Continuer dans cet onglet",
+		"waiting": "En attente de la fin du travail dans l’autre onglet.",
+		"unavailable": "Cet onglet n’a pas pu prendre le relais. Vérifiez les tâches ou éléments à examiner dans l’autre onglet, puis réessayez."
+	},
 	"studio": {
 		"workspaceCopyTabTitle": "Copie de l’espace de travail · PixelDoll",
 		"previewTitle": "Préversion · v{version}",

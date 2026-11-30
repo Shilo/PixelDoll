@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ownerGuidance } from './tabGuidance.svelte.ts';
 	import { currentItemDrawing } from './settingsDefaults.svelte.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	// Add a move: an authored action (raw skeleton-v3 keypoints from the rest pose, S3) or a described one (pixminimax motion,
@@ -116,6 +117,7 @@
 		resolveRepairReview,
 		dismissMove,
 		frameEditsBlocked,
+		duringCharacterEdit,
 		adjustCharacter,
 		makeRoomFor,
 		toast,
@@ -1467,7 +1469,7 @@
 		};
 		withKey(
 			() =>
-				void confirm().catch((error: unknown) =>
+				void duringCharacterEdit(confirm).catch((error: unknown) =>
 					toast(errorMessage(error), { tone: 'warning', error })
 				),
 			minimumTier,
@@ -2431,8 +2433,8 @@
 			{#if moving.error}<ProblemNotice error={moving.error} />{/if}
 			{#if queue.role === 'follower'}<p class="bu-notice" data-size="compact" data-tone="neutral">
 					{redrawing
-						? t('moveSheet.review.redrawInManagingTab')
-						: t('moveSheet.review.repairInManagingTab')}
+						? ownerGuidance(t('moveSheet.review.redrawInManagingTab'))
+						: ownerGuidance(t('moveSheet.review.repairInManagingTab'))}
 				</p>{/if}
 			{#if moving.queued.length}<p class="muted small">
 					{t('moveSheet.review.resumesQueue')}

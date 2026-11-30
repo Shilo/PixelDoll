@@ -2,6 +2,7 @@
 // item generations (drafts) and the create-character run. Pixel data lives in $state.raw (deep proxies over the manifest
 // made recolor/compose take seconds, B5); manifest edits bump doc.rev.
 import type { Snippet } from 'svelte';
+import { displayTabError, ownerGuidance, queueTabBlock } from './tabGuidance.svelte.ts';
 import { playAudioCue } from './audio.svelte.ts';
 import {
 	errorMessage,
@@ -778,7 +779,12 @@ const follower = (
 	return true;
 };
 export function withStateHandoff(run: () => void) {
-	if (follower(run, () => toast(message('activity.waitingTitle'), { report: false }))) {
+	if (reportEditRecovery()) return;
+	if (
+		follower(run, () =>
+			toast(ownerGuidance(displayMessage(message('activity.waitingTitle'))), { report: false })
+		)
+	) {
 		handoffPanel = ui.sheet;
 		return;
 	}
@@ -787,7 +793,7 @@ export function withStateHandoff(run: () => void) {
 /** Run the waiting click: only in the lead, after takeOver resumed the stored create, move and setup (so it queues behind
  *  them instead of overwriting them). */
 function runWaiting() {
-	if (!afterTakeOver || queue.role === 'follower' || !resumedHere) return;
+	if (!afterTakeOver || queue.role === 'follower' || !resumedHere || editRecoveryBlock()) return;
 	const run = afterTakeOver;
 	cancelWaitingForTab();
 	run();
@@ -815,6 +821,7 @@ function allowsTier(minimumTier: number): boolean {
 	return true;
 }
 export function withKey(fn: () => void, minimumTier = 0, purchase?: ConnectionPurchase) {
+	if (reportEditRecovery()) return;
 	if (moveReviewPublishing) {
 		toast(message('directionsSheet.waitForGeneration'), { tone: 'warning', report: false });
 		return;
@@ -834,7 +841,7 @@ export function connected() {
 	// Connected from New character's More: back to it, as its Back would.
 	if (canReturnToCreator()) returnToCreator();
 	else ui.sheet = null;
-	if (f && allowsTier(f.minimumTier)) f.run();
+	if (f && !reportEditRecovery() && allowsTier(f.minimumTier)) f.run();
 }
 export const pendingConnectionMinimumTier = () => afterConnect?.minimumTier ?? null;
 export const pendingConnectionPurchase = () => afterConnect?.purchase;
@@ -1618,7 +1625,11 @@ export async function prepareArtworkStep(
 			if (action) {
 				const current = db.asLoaded(await db.get<StoredProject>('projects', projectId));
 				if (!current?.manifest || artworkOf(current) !== artworkOf(expect)) throw historyChanged();
-				await db.saveIdleCharacter(current, withLiveParts(target, expect, current), blobs, action);
+				const blocked = artworkBlocked(action, projectId);
+				if (blocked) throw blocked;
+				await duringCharacterEdit(() =>
+					db.saveIdleCharacter(current, withLiveParts(target, expect, current), blobs, action)
+				);
 			} else
 				await db.updateCharacter<StoredProject>(projectId, blobs, (stored) => {
 					const current = db.asLoaded(stored);
@@ -1831,7 +1842,29 @@ const DELETE_GENERATION_BLOCK = new LocalizedError(
 );
 
 let characterJobsPending = $state(false),
-	characterJobsInOtherTab = $state(false);
+	characterJobsInOtherTab = $state(false),
+	queueLedgerRecovering = $state(false),
+	queueRecoveryFailed = $state(false);
+
+function editRecoveryBlock() {
+	if (
+		takeOverFailed ||
+		draftRecoveryFailed ||
+		queueRecoveryFailed ||
+		(!workspaceCopy && studioStartup === 'failed')
+	)
+		return 'state.update.loadFailed';
+	if (takeOverRunning || queueLedgerRecovering || (!workspaceCopy && studioStartup === 'loading'))
+		return 'tabGuidance.checking';
+	return '';
+}
+
+function reportEditRecovery(): boolean {
+	const recovery = editRecoveryBlock();
+	if (!recovery) return false;
+	toast(message(recovery), { tone: 'warning', report: false });
+	return true;
+}
 
 /** Running work can write to any character, so it holds them all. Stopped work waits for the user and holds only its own
  *  character: a failed move or setup must not lock every other character until it is found and dismissed. */
@@ -1872,6 +1905,14 @@ function characterEditBlocked(
 		return new LocalizedError(
 			'Wait for the character to finish loading.',
 			'state.waitForCharacter'
+		);
+	const recovery = editRecoveryBlock();
+	if (recovery)
+		return new LocalizedError(
+			recovery === 'tabGuidance.checking'
+				? 'Checking for saved work in this tab.'
+				: 'PixelDoll could not finish loading your saved work.',
+			recovery
 		);
 	if (characterJobsInOtherTab)
 		return action === 'delete move'
@@ -2025,7 +2066,9 @@ export async function adjustCharacter(
 	);
 	if (continuing) await (await createFlow()).assertReframedMoveReplay(next, continuing);
 	blocked();
-	await db.saveIdleCharacter(rec, next, blobs, 'change the frame of', stoppedMove);
+	await duringCharacterEdit(() =>
+		db.saveIdleCharacter(rec, next, blobs, 'change the frame of', stoppedMove)
+	);
 	recordArtworkStep(id, step);
 	await refreshCharacterDirections(id);
 	// Without a step, its notice already said the change was saved but cannot be undone.
@@ -2109,11 +2152,13 @@ export async function importMoves(
 	);
 	const blobs = await pngBlobs(images);
 	blocked();
-	await db.saveIdleCharacter(
-		rec,
-		{ ...rec, ...record, savedAt: new Date().toISOString() },
-		blobs,
-		'import moves into'
+	await duringCharacterEdit(() =>
+		db.saveIdleCharacter(
+			rec,
+			{ ...rec, ...record, savedAt: new Date().toISOString() },
+			blobs,
+			'import moves into'
+		)
 	);
 	notifyLibraryChanged(id);
 	await refreshCharacterDirections(id);
@@ -2124,6 +2169,8 @@ function generationSettled() {
 }
 let paidStates = $state(0);
 export async function withPaidStateOwnership<T>(run: () => Promise<T>): Promise<T> {
+	const recovery = editRecoveryBlock();
+	if (recovery) throw new LocalizedError('Saved work is not ready in this tab.', recovery);
 	if (queue.role === 'follower')
 		throw new LocalizedError(
 			'The source or quote changed. Check the cost again before generating.',
@@ -2145,7 +2192,7 @@ function activeGenerationSettled() {
 		!moveRunning &&
 		!moveReviewPublishing &&
 		!setupRunning &&
-		!takeOverRunning &&
+		!editRecoveryBlock() &&
 		!itemStarting &&
 		!paidStates &&
 		!runningGens.size
@@ -2169,7 +2216,17 @@ function workIdle() {
 		!heldSetup()
 	);
 }
-queue.canYield = workIdle;
+let editingCharacter = 0;
+export async function duringCharacterEdit<T>(write: () => Promise<T>): Promise<T> {
+	editingCharacter++;
+	try {
+		return await write();
+	} finally {
+		editingCharacter--;
+	}
+}
+queue.canYieldToConnected = () => !editingCharacter && !editRecoveryBlock() && !ui.sheetBusy;
+queue.canYield = () => queue.canYieldToConnected() && workIdle();
 
 /** Why an update cannot reload this tab now, with English for logs and a translation for display. An idle queue alone
  *  says nothing about unsaved forms or local writes. */
@@ -2179,7 +2236,7 @@ function updateBlocker(allowAbout?: () => boolean): LocalizedError | undefined {
 			'PixelDoll could not finish loading your saved work.',
 			'state.update.loadFailed'
 		);
-	if (studioStartup === 'loading' || doc.loading)
+	if (studioStartup !== 'ready' || doc.loading)
 		return new LocalizedError(
 			'Wait for your character and saved work to finish loading.',
 			'state.update.loading'
@@ -2444,7 +2501,7 @@ async function restoreDeletedEntry(id: string): Promise<boolean> {
 					'Finish or discard this character’s item drafts before restoring a move.',
 					'moveRemoval.resolveDrafts'
 				);
-			const out = await restoreMoveEntry(id);
+			const out = await duringCharacterEdit(() => restoreMoveEntry(id));
 			await refreshRecentlyDeleted();
 			notifyLibraryChanged(out.projectId);
 			if (doc.id === out.projectId) await openProject(out.projectId, { quiet: true });
@@ -2505,7 +2562,10 @@ async function restoreDeletedEntry(id: string): Promise<boolean> {
 		);
 		return true;
 	} catch (error) {
-		toast(errorTranslation(error) ?? errorMessage(error), { tone: 'danger', error });
+		toast(queueTabBlock(error) ? displayTabError(error) : errorMessage(error), {
+			tone: 'danger',
+			error
+		});
 		return false;
 	}
 }
@@ -2565,18 +2625,22 @@ export async function removeProject(id = doc.id): Promise<void> {
 	const prune = await keysToPruneAndForget();
 	let kept: RecentlyDeleted | undefined;
 	try {
-		kept = await db.deleteCharacter<RecentlyDeleted>(id, (record, drafts) => {
-			if (Object.keys(record.appearanceEdits ?? {}).length) throw appearanceReviewHold();
-			const entry = deletedEntry({
-				kind: 'character',
-				record,
-				name: record.manifest.name || name,
-				context: '',
-				scope: {},
-				drafts
-			});
-			return { key: entry.id, entry, prune };
-		});
+		kept = await duringCharacterEdit(() =>
+			db.deleteCharacter<RecentlyDeleted>(id, (record, drafts) => {
+				const blocked = deletionBlocked(id);
+				if (blocked) throw blocked;
+				if (Object.keys(record.appearanceEdits ?? {}).length) throw appearanceReviewHold();
+				const entry = deletedEntry({
+					kind: 'character',
+					record,
+					name: record.manifest.name || name,
+					context: '',
+					scope: {},
+					drafts
+				});
+				return { key: entry.id, entry, prune };
+			})
+		);
 	} catch (error) {
 		if ((error as DOMException)?.name === 'QuotaExceededError') throw quotaError();
 		throw error;
@@ -3400,15 +3464,14 @@ export async function replaceFrames(prepared: PreparedFrames, name: string) {
 	const request = openRequest,
 		{ projectId, plan } = prepared;
 	assertSetupIdle(projectId);
-	const { step } = await withItemStep(
-		projectId,
-		plan.itemId,
-		message('fixFrames.title'),
-		async (beforeWrite) => {
+	const blocked = characterEditBlocked('fix frames of', projectId);
+	if (blocked) throw blocked;
+	const { step } = await duringCharacterEdit(() =>
+		withItemStep(projectId, plan.itemId, message('fixFrames.title'), async (beforeWrite) => {
 			const frames = await framesModule();
 			assertSetupIdle(projectId);
 			return frames.saveFrames(prepared, beforeWrite);
-		}
+		})
 	);
 	await refreshSaved(projectId, request);
 	if (step)
@@ -3459,11 +3522,12 @@ export async function restoreFrames(projectId: string, itemId: string) {
 	try {
 		await flushSave();
 		assertSetupIdle(projectId);
-		const { result: count, step } = await withItemStep(
-			projectId,
-			itemId,
-			message('history.restoreOriginals'),
-			async (beforeWrite) => (await framesModule()).restoreFrames(projectId, itemId, beforeWrite)
+		const blocked = characterEditBlocked('fix frames of', projectId);
+		if (blocked) throw blocked;
+		const { result: count, step } = await duringCharacterEdit(() =>
+			withItemStep(projectId, itemId, message('history.restoreOriginals'), async (beforeWrite) =>
+				(await framesModule()).restoreFrames(projectId, itemId, beforeWrite)
+			)
 		);
 		await refreshSaved(projectId, request);
 		if (step) toast(message('fixFrames.restored', { count }), { tone: 'success' });
@@ -4358,8 +4422,13 @@ let loading: Promise<void> | null = null,
 	mirrored = '',
 	mirrorAt = 0;
 let takeOverRunning = $state(false);
+let takeOverFailed = $state(false);
+let draftRecoveryFailed = $state(false);
 let itemStarting = $state(0);
-let studioStartup = $state<'loading' | 'ready' | 'failed'>('loading');
+let studioStartup = $state<'unmounted' | 'loading' | 'ready' | 'failed'>('unmounted');
+export function startupBegan() {
+	studioStartup = 'loading';
+}
 // A failed read rejects: an empty list would let the next save overwrite the stored drafts and cleanUp prune their records.
 const readGens = async () =>
 	uniqueBy(
@@ -4383,7 +4452,12 @@ function takeOffGone() {
 export function loadGens(): Promise<void> {
 	if (hmrReloading) return Promise.resolve();
 	return (loading ??= (async () => {
-		setGens(await readGens());
+		try {
+			setGens(await readGens());
+		} catch (error) {
+			draftRecoveryFailed = true;
+			throw error;
+		}
 		gensReady = true;
 		if (queue.role !== 'follower') drive();
 		else {
@@ -4434,16 +4508,24 @@ export async function mirrorElsewhereMove() {
 queue.subscribe((s) => {
 	characterJobsPending = !queue.idle();
 	characterJobsInOtherTab = s.role === 'follower';
+	queueLedgerRecovering = s.recovering;
+	queueRecoveryFailed = s.recoveryFailed;
+	if (s.recoveryFailed && afterTakeOver) {
+		cancelWaitingForTab();
+		toast(message('state.update.loadFailed'), { tone: 'danger' });
+	}
 	// This tab handed the jobs to another (only ever while idle): mirror its drafts again, and resume again when it leads.
 	if (s.role === 'follower' && driving)
 		driving = takingOver = resumedHere = createResumed = moveResumed = setupResumed = false;
 	runWaiting();
-	if (!gensReady || driving) return;
+	if (driving) return;
 	if (s.role !== 'follower') {
+		if (!gensReady && (!draftRecoveryFailed || studioStartup !== 'ready')) return;
 		clearElsewhereMove();
 		void takeOver();
 		return;
 	}
+	if (!gensReady) return;
 	if (Date.now() - mirrorAt < 2000) return;
 	mirrorAt = Date.now();
 	void mirrorElsewhereMove();
@@ -4462,17 +4544,30 @@ queue.subscribe((s) => {
 async function takeOver() {
 	if (driving || takingOver) return;
 	takingOver = takeOverRunning = true;
+	takeOverFailed = false;
 	clearElsewhereMove(); // this tab now runs the stored move itself (resumeMove below)
 	try {
-		const list = await readGens();
-		if (driving) return; // startup drove first; its own resumes follow and call startupResumed
-		setGens(list);
-		drive();
+		if (!draftRecoveryFailed) {
+			const list = await readGens().catch((error: unknown) => {
+				draftRecoveryFailed = true;
+				cancelWaitingForTab();
+				toast(message('state.savedItemDraftsCouldNotBeRead', { reason: errorMessage(error) }), {
+					error,
+					tone: 'danger'
+				});
+			});
+			if (driving) return; // startup drove first; its own resumes follow and call startupResumed
+			if (list) {
+				setGens(list);
+				drive();
+			}
+		}
 		await resumeCreate();
 		await resumeMove();
 		await resumeSetup();
 		resumedHere = true;
 	} catch (e) {
+		takeOverFailed = true;
 		cancelWaitingForTab(); // never run a click on top of work this tab could not resume
 		toast(message('state.thisTabCouldNotTakeOverThe', { reason: errorMessage(e) }), {
 			error: e,
@@ -4487,6 +4582,7 @@ async function takeOver() {
 export function startupResumed() {
 	studioStartup = 'ready';
 	if (queue.role !== 'follower') {
+		if (draftRecoveryFailed) void takeOver();
 		resumedHere = true;
 		announceStoppedWork();
 	}
@@ -5933,25 +6029,35 @@ function storeMove(record = moveRecord) {
  * is retried (the queue continues) or dismissed (the queue is dropped). */
 export async function queueMoves(projectId: string, specs: MoveSpec[]) {
 	if (hmrReloading || !specs.length) return;
-	if (specs.some((spec) => !spec.itemsOnly && spec.appearance === undefined)) {
-		const rec = await db.get<StoredProject>('projects', projectId);
-		if (rec) {
-			specs = specs.map((spec) =>
-				spec.itemsOnly ? spec : { ...spec, appearance: moveLooks(rec, spec) }
-			);
-		}
-	}
-	const added = specs.map((spec) => {
-		const entry = $state<QueuedMove>({ projectId, spec });
-		localQueuedMoves.add(entry);
-		return entry;
-	});
-	moving.queued = [...moving.queued, ...added];
-	if (moveRunning || (moving.spec && !moving.done)) {
-		await storeMove();
+	if (reportEditRecovery()) return;
+	if (queue.role === 'follower') {
+		toast(ownerGuidance(displayMessage(message('state.manageMovesInOtherTab'))), {
+			tone: 'warning',
+			report: false
+		});
 		return;
 	}
-	await startQueuedMove();
+	await duringCharacterEdit(async () => {
+		if (specs.some((spec) => !spec.itemsOnly && spec.appearance === undefined)) {
+			const rec = await db.get<StoredProject>('projects', projectId);
+			if (rec) {
+				specs = specs.map((spec) =>
+					spec.itemsOnly ? spec : { ...spec, appearance: moveLooks(rec, spec) }
+				);
+			}
+		}
+		const added = specs.map((spec) => {
+			const entry = $state<QueuedMove>({ projectId, spec });
+			localQueuedMoves.add(entry);
+			return entry;
+		});
+		moving.queued = [...moving.queued, ...added];
+		if (moveRunning || (moving.spec && !moving.done)) {
+			await storeMove();
+			return;
+		}
+		await startQueuedMove();
+	});
 }
 
 async function startQueuedMove() {
@@ -6053,6 +6159,8 @@ export function queueQuickFit(
 }
 
 export function moveReviewBlocked(projectId: string) {
+	const recovery = editRecoveryBlock();
+	if (recovery) return recovery;
 	if (characterJobsInOtherTab) return 'state.manageMovesInOtherTab';
 	if (workHolds(projectId)) return 'directionsSheet.waitForGeneration';
 	return '';
@@ -6139,7 +6247,10 @@ export async function startMove(projectId: string, spec: MoveSpec, announce = tr
 		return;
 	}
 	if (spec.reuseItemFrames && queue.role === 'follower') {
-		toast(message('state.useSavedFramesInTheTabThat'), { tone: 'warning', report: false });
+		toast(ownerGuidance(displayMessage(message('state.useSavedFramesInTheTabThat'))), {
+			tone: 'warning',
+			report: false
+		});
 		return;
 	}
 	if (moveRunning || moveReviewPublishing) {
@@ -6567,7 +6678,8 @@ export async function matchMoveBodyColors(
 }
 let moveResumed = false;
 export async function resumeMove() {
-	if (hmrReloading || moveResumed || queue.role === 'follower') return;
+	const ownsQueue = () => !hmrReloading && queue.role !== 'follower';
+	if (moveResumed || !ownsQueue()) return;
 	moveResumed = true;
 	// An unreadable record is not an empty one: fail startup or takeover visibly instead of resuming as if no move were saved,
 	// and stay unresumed so a later resume reads it again.
@@ -6583,7 +6695,7 @@ export async function resumeMove() {
 			moveResumed = false;
 			throw error;
 		});
-	if (!r?.spec || (moving.spec && !moving.done)) return;
+	if (!r?.spec || !ownsQueue() || (moving.spec && !moving.done)) return;
 	// A move whose character is gone can never be opened to retry or dismiss. Moves queued behind it wait for a decision.
 	if (
 		r.projectId?.startsWith('rig-') &&
@@ -6591,6 +6703,7 @@ export async function resumeMove() {
 		!(await db.get('projects', r.projectId).catch(() => true))
 	) {
 		try {
+			if (!ownsQueue()) return;
 			await db.del('projects', MOVE_KEY);
 			console.warn('Removed saved move with no character to resume.');
 			return;
@@ -6598,9 +6711,6 @@ export async function resumeMove() {
 			console.error('Could not remove a saved move with no character', error); // kept and shown as stopped
 		}
 	}
-	const { queued, ...record } = r;
-	moving.queued = queued ?? [];
-	moveRecord = record; // a halted move keeps its stored record while moves are queued behind it
 	let applied = false,
 		repairError: string | LocalizedError = '';
 	if (r.repairReview) {
@@ -6610,6 +6720,10 @@ export async function resumeMove() {
 			repairError = error instanceof LocalizedError ? error : errorText(error);
 		}
 	}
+	if (!ownsQueue()) return;
+	const { queued, ...record } = r;
+	moving.queued = queued ?? [];
+	moveRecord = record; // a halted move keeps its stored record while moves are queued behind it
 	if (halted(r))
 		Object.assign(moving, {
 			spec: r.spec,

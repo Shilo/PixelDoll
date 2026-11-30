@@ -862,6 +862,16 @@
 		"makeYourOwn": "Make your own",
 		"labelMakeMissingEquipmentFrames": "Make missing equipment frames"
 	},
+	"tabGuidance": {
+		"ownerChanged": "The tab running PixelDoll changed. Check your open PixelDoll tabs or windows and try again.",
+		"checking": "Checking for saved work in this tab.",
+		"storageBlocked": "Close the older PixelDoll tabs or windows, then reload this one.",
+		"findOwner": "Look for {title} in your browser’s tabs or windows.",
+		"findStorage": "Open PixelDoll tabs or windows include {titles}.",
+		"continueHere": "Continue in this tab",
+		"waiting": "Waiting for the other tab to finish its work.",
+		"unavailable": "This tab couldn’t take over. Check the other tab for work or reviews, then try again."
+	},
 	"studio": {
 		"workspaceCopyTabTitle": "Workspace copy · PixelDoll",
 		"previewTitle": "Pre-release · v{version}",

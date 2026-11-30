@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { displayTabError, queueTabBlock } from './tabGuidance.svelte.ts';
 	// A move or State row with its ⋮ (and right-click) menu: the shared move and State actions, and the Trash confirmation.
 	import type { Snippet } from 'svelte';
 	import { t } from 'svelte-whisper';
@@ -6,7 +7,6 @@
 	import ClipMenu from './ClipMenu.svelte';
 	import TrashDialog from './TrashDialog.svelte';
 	import { selectedTab, successorFocus } from './experience/focus.ts';
-	import { displayError } from '../lib/i18n.ts';
 	import { doc, openPendingWork } from './state.svelte.ts';
 	import { blockedByWork } from './state.svelte.ts';
 	import { moveDeletionBlocked, removeMove } from './moveActions.svelte.ts';
@@ -36,7 +36,8 @@
 		body={t(
 			kind === 'state' ? 'savedActions.removeState' : 'savedActions.thisRemovesTheMoveFromTheBody'
 		)}
-		locked={displayError(lock)}
+		locked={displayTabError(lock)}
+		allowHandoff={queueTabBlock(lock)}
 		onlocked={blockedByWork(lock)
 			? () =>
 					void openPendingWork({

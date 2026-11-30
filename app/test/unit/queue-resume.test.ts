@@ -108,6 +108,92 @@ test('a disconnected Studio queue rejects obsolete flows; reconnect permits new 
 	q.disconnect();
 });
 
+test.each([false, true])(
+	'queued leadership fails closed until its ledger loads (failure: %s)',
+	async (fail) => {
+		const saved = await fixture(500).make().enqueue(request);
+		const channel = `test-ledger-recovery-${fail}`;
+		const peer = new BroadcastChannel(channel);
+		let resolveLedger!: (records: JobRec[]) => void;
+		let rejectLedger!: (error: Error) => void;
+		const ledger = new Promise<JobRec[]>((resolve, reject) => {
+			resolveLedger = resolve;
+			rejectLedger = reject;
+		});
+		let reads = 0;
+		const q = new Queue({
+			channel,
+			lockName: 'test-ledger-recovery',
+			locks: {
+				request: async (
+					name: string,
+					options: LockOptions,
+					acquired: (lock: Lock | null) => unknown
+				) => acquired(options.ifAvailable ? null : { name, mode: 'exclusive' })
+			} as Deps['locks'],
+			all: async () => (++reads === 1 ? [saved] : ledger),
+			transition: async () => undefined,
+			api: async () => {
+				throw new Error('Unexpected API request during ledger recovery');
+			}
+		});
+		const states: ReturnType<Queue['snapshot']>[] = [];
+		const unsubscribe = q.subscribe((state) => states.push(state));
+		try {
+			await q.connect();
+			await expect.poll(() => q.snapshot().recovering).toBe(true);
+			// A concurrent connection update emits a snapshot while the ledger read is in flight.
+			q.setKey('synthetic-connection');
+			expect(states.at(-1)?.role).toBe('follower');
+			expect(q.snapshot().jobs.map(({ id }) => id)).toEqual([saved.id]);
+			if (fail) {
+				const stop = expect(q.cancel(saved.id)).rejects.toMatchObject({
+					translation: { key: 'state.update.loadFailed' }
+				});
+				rejectLedger(new Error('Synthetic ledger read failed'));
+				await stop;
+				await expect.poll(() => q.snapshot().recoveryFailed).toBe(true);
+				expect(q.snapshot()).toMatchObject({
+					role: 'follower',
+					recovering: false,
+					paused: 'storage'
+				});
+				expect(states.some(({ role }) => role === 'leader')).toBe(false);
+				expect(q.snapshot().jobs.map(({ id }) => id)).toEqual([saved.id]);
+			} else {
+				const stop = q.cancel(saved.id);
+				const remote = { ...saved, id: 'remote-stop-row' };
+				const messages: unknown[] = [];
+				peer.onmessage = (event) => messages.push(event.data);
+				peer.postMessage({ stop: remote.id, stopReply: 'stop-from-follower' });
+				// Messages from the peer arrive in order, so Forget proves Stop reached the recovering owner.
+				peer.postMessage({ forget: true });
+				await expect.poll(() => q.key).toBe('');
+				expect(q.snapshot().jobs[0]?.state).toBe('queued');
+				const fresh = { ...saved, id: 'new-ledger-row' };
+				resolveLedger([saved, fresh, remote]);
+				await stop;
+				await expect
+					.poll(() => messages)
+					.toContainEqual({
+						stopped: { reply: 'stop-from-follower', ok: true }
+					});
+				await expect.poll(() => q.snapshot().role).toBe('leader');
+				expect(q.snapshot()).toMatchObject({ recovering: false, recoveryFailed: false });
+				expect(q.snapshot().jobs.map(({ id, state }) => ({ id, state }))).toEqual([
+					{ id: saved.id, state: 'canceled' },
+					{ id: fresh.id, state: 'queued' },
+					{ id: remote.id, state: 'canceled' }
+				]);
+			}
+		} finally {
+			unsubscribe();
+			q.disconnect();
+			peer.close();
+		}
+	}
+);
+
 test('disconnect during input storage prevents the old flow publishing a request after reconnect', async () => {
 	const records = new Map<string, JobRec>();
 	let finish!: (hash: string) => void, entered!: () => void;

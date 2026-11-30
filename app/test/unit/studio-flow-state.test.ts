@@ -147,6 +147,17 @@ beforeEach(() => {
 	mocks.all.mockResolvedValue([]);
 	stubGlobals();
 });
+
+test('the Studio owner keeps ownership until startup has restored saved work', async () => {
+	const state = await import('../../src/studio/state.svelte.ts');
+	const { queue } = await import('../../src/lib/pixellab/queue.ts');
+	state.startupBegan();
+	expect(queue.canYield()).toBe(false);
+	expect(queue.canYieldToConnected()).toBe(false);
+	state.startupResumed();
+	expect(queue.canYield()).toBe(true);
+	expect(queue.canYieldToConnected()).toBe(true);
+});
 afterEach(() => vi.unstubAllGlobals());
 test('a review draft whose frames cannot be read says so and reads them again for free', async () => {
 	const state = await import('../../src/studio/state.svelte.ts');
@@ -2391,6 +2402,40 @@ describe('move queue', () => {
 		});
 		return records;
 	}
+
+	test('promotion recovers a stopped move even when saved item drafts are unreadable', async () => {
+		const { queue } = await import('../../src/lib/pixellab/queue.ts');
+		queue.role = 'follower';
+		try {
+			const s = await import('../../src/studio/state.svelte.ts');
+			s.startupBegan();
+			mocks.get.mockImplementation(async (_store, id) => {
+				if (id === 'studio-drafts') throw new Error('Unreadable item drafts');
+				if (id === 'studio-move')
+					return {
+						projectId: 'project',
+						spec: idle,
+						status: 'failed',
+						requestText: s.REQUEST_TEXT
+					};
+			});
+			await expect(s.loadGens()).rejects.toThrow('Unreadable item drafts');
+			await s.resumeMove();
+			s.startupResumed();
+			expect(s.moving.spec).toBeNull();
+
+			queue.role = 'leader';
+			mocks.subscribe.mock.calls.at(-1)![0]({ role: 'leader' });
+			await vi.waitFor(() => expect(s.moving.spec).toMatchObject(idle));
+			expect(mocks.move).not.toHaveBeenCalled();
+			expect(queue.canYield()).toBe(false);
+			const action = vi.fn();
+			s.withKey(action);
+			expect(action).not.toHaveBeenCalled();
+		} finally {
+			queue.role = 'leader';
+		}
+	});
 
 	test('queued moves run one at a time in order, and the waiting ones are saved with the running move', async () => {
 		const records = storage(),

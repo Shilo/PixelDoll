@@ -838,6 +838,16 @@
 		"makeYourOwn": "自分で作成",
 		"labelMakeMissingEquipmentFrames": "不足している装備のフレームを作成"
 	},
+	"tabGuidance": {
+		"ownerChanged": "PixelDoll を管理するタブが変わりました。開いている PixelDoll のタブやウィンドウを確認して、もう一度お試しください。",
+		"checking": "このタブで保存済みの作業を確認しています。",
+		"storageBlocked": "古い PixelDoll のタブまたはウィンドウを閉じてから、このタブを再読み込みしてください。",
+		"findOwner": "ブラウザーのタブやウィンドウで {title} を探してください。",
+		"findStorage": "開いている PixelDoll のタブやウィンドウには {titles} が含まれます。",
+		"continueHere": "このタブで続ける",
+		"waiting": "別のタブの作業が終わるまで待っています。",
+		"unavailable": "このタブに切り替えられませんでした。別のタブの作業や確認待ちの項目を確認して、もう一度お試しください。"
+	},
 	"studio": {
 		"workspaceCopyTabTitle": "ワークスペースのコピー・PixelDoll",
 		"previewTitle": "プレリリース版・v{version}",

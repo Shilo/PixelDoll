@@ -1,11 +1,13 @@
 <script lang="ts">
+	import TabHandoff from './TabHandoff.svelte';
+	import { displayTabError, displayTabMessage, queueTabBlock } from './tabGuidance.svelte.ts';
 	// The Import page of New move and New State (moveImporter.svelte.ts holds its state): the ZIP's moves and States with what
 	// importing each does here. The sheet renders the footer (ImportFoot).
 	import Sprite from './Sprite.svelte';
 	import ReportButton from './ReportButton.svelte';
 	import ZipDrop from './ZipDrop.svelte';
 	import { formatNumber, t } from 'svelte-whisper';
-	import { displayError, displayNestedMessage } from '../lib/i18n.ts';
+	import { displayError } from '../lib/i18n.ts';
 	import { message } from '../lib/message.ts';
 	import type { MoveImportRow } from '../lib/rig/moveImport.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
@@ -274,11 +276,13 @@
 				data-tone="warning"
 				role="status"
 			>
-				{displayError(importer.blocked)}
-			</p>{/if}
+				{displayTabError(importer.blocked)}
+			</p>
+			{#if queueTabBlock(importer.blocked)}<TabHandoff />{/if}
+		{/if}
 	{/if}
 	{#if importer.error}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
-			{displayNestedMessage(importer.error)}{#if importer.cause}<ReportButton
+			{displayTabMessage(importer.error)}{#if importer.cause}<ReportButton
 					error={importer.cause}
 				/>{/if}
 		</p>{/if}

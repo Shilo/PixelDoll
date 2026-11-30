@@ -838,6 +838,16 @@
 		"makeYourOwn": "自己制作",
 		"labelMakeMissingEquipmentFrames": "制作缺失的装备帧"
 	},
+	"tabGuidance": {
+		"ownerChanged": "运行 PixelDoll 的标签页已更改。请查看已打开的 PixelDoll 标签页或窗口，然后重试。",
+		"checking": "正在此标签页中检查已保存的工作。",
+		"storageBlocked": "请关闭较旧的 PixelDoll 标签页或窗口，然后重新加载此标签页。",
+		"findOwner": "在浏览器的标签页或窗口中查找 {title}。",
+		"findStorage": "已打开的 PixelDoll 标签页或窗口包括 {titles}。",
+		"continueHere": "在此标签页继续",
+		"waiting": "正在等待另一个标签页完成工作。",
+		"unavailable": "此标签页未能接手。请查看另一个标签页的任务或待审核项目，然后重试。"
+	},
 	"studio": {
 		"workspaceCopyTabTitle": "工作区副本 · PixelDoll",
 		"previewTitle": "预发布版 · v{version}",

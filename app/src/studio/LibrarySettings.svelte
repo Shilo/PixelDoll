@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { displayStorageTabMessage, refreshTabGuidance } from './tabGuidance.svelte.ts';
 	import SettingsBackupCopy from './SettingsBackupCopy.svelte';
 	import SettingsItemButton from './SettingsItemButton.svelte';
 	import SettingsItemToggle from './SettingsItemToggle.svelte';
@@ -166,6 +167,7 @@
 			await deleteLocalWorkAndReload(); // the page reloads, so busy stays set
 		} catch (cause) {
 			deleteError = errorMessage(cause);
+			void refreshTabGuidance();
 			busy = false;
 		}
 	}
@@ -449,7 +451,7 @@
 			busyAction={backingUp ? t('librarySettings.deleteWork.deleteAll') : t('common.deleting')}
 			busy={busy || backingUp}
 			problem={deleteError
-				? displayMessage(deleteError)
+				? displayStorageTabMessage(deleteError)
 				: deleteBlocked
 					? displayError(deleteBlocked)
 					: ''}

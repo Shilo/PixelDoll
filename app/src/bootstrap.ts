@@ -5,9 +5,12 @@ import { queue } from './lib/pixellab/queue.ts';
 import { askPersist } from './lib/store/db.ts';
 import { app, getKeyRevision, setKey } from './lib/app.svelte.ts';
 import { workspaceCopy } from './lib/store/workspace-mode.ts';
-import { setupI18n } from './lib/i18n.ts';
+import { displayError, setupI18n } from './lib/i18n.ts';
+import { errorKey, errorText } from './lib/message.ts';
+import { startupBegan } from './studio/state.svelte.ts';
 
 export async function launchStudio() {
+	startupBegan();
 	askPersist();
 	const target = document.getElementById('app')!;
 	const startup = document.getElementById('startup-message');
@@ -25,8 +28,14 @@ export async function launchStudio() {
 		const status = startup?.querySelector('p');
 		if (status) {
 			status.setAttribute('role', 'alert');
-			status.textContent =
-				'PixelDoll could not open your saved work. Allow site data and check that your device has free storage, then reload.';
+			if (errorKey(e) === 'tabGuidance.storageBlocked') {
+				status.textContent = errorText(e);
+				void i18n.then(() => {
+					status.textContent = displayError(e);
+				}, console.error);
+			} else
+				status.textContent =
+					'PixelDoll could not open your saved work. Allow site data and check that your device has free storage, then reload.';
 		}
 		throw e;
 	}

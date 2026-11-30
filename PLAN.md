@@ -28,7 +28,9 @@ visual, touch and new-generation quality limits. No paid generations were used f
   Held items use a 96 px oversize layer sharing the body pivot. Fallback per clip: Pro `inpaint-v3` packed masked grid.
 - **Studio:** look A, dark default + light switch, Lucide, responsive desktop/tablet/phone/landscape. Wardrobe, stage,
   inspector, exact palette recolor (incl. Shirt/Shorts/Skin), outfits, undo/redo, create character, new item, add a move,
-  export, activity, offline pause, cross-tab queue lock, worker-driven polling. Dev-only pages `#/m1…#/m5` are excluded
+  export, activity, offline pause, cross-tab queue lock, worker-driven polling. Blocked edit dialogs identify the queue-owning tab
+  when its title is available and offer an explicit handoff. The edit stays open and requires its own confirmation after recovery.
+  Local-work deletion still requires all other storage users to close. Dev-only pages `#/m1…#/m5` are excluded
   from production.
 - **Exports verified pixel-identical:** Godot 4.7.1, Phaser 3.80/3.90/4.2.1, Aseprite CLI. Unity compiles only.
 - **Quality evidence:** full item coverage (hair, cape, chest, trousers, boots, helmet, sword × idle/walk/slash/hurt × 4

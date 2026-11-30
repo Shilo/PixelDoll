@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { activityStopError, otherQueueTab, ownerGuidance } from './tabGuidance.svelte.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { closeSettingsActivity, settingsNavigation } from './settingsNavigation.svelte.ts';
 	import { openerLabel } from './openerLabel.ts';
@@ -67,9 +68,11 @@
 	import { LocalizedError, message } from '../lib/message.ts';
 	/** A cancel whose save fails stays canceled in this tab (nothing is sent from here); say so and offer to save it again. */
 	function cancelRecord(id: string) {
+		const target = otherQueueTab();
 		queue.cancel(id).catch((error: unknown) => {
 			console.error('cancel', error);
-			if (error instanceof LocalizedError) toast(displayError(error), { tone: 'danger', error });
+			if (error instanceof LocalizedError)
+				toast(activityStopError(error, target), { tone: 'danger', error });
 			else cancelNotSaved(id);
 		});
 	}
@@ -326,12 +329,19 @@
 				</ul>
 			</section>
 		{/if}
+		{#if $queue.recovering && !ui.waitingForTab}
+			<p class="bu-notice" data-size="compact" data-tone="neutral" role="status">
+				{t('tabGuidance.checking')}
+			</p>
+		{/if}
 		{#if ui.waitingForTab}
 			<div class="bu-notice" data-size="compact" data-tone="warning" role="status">
 				<CircleAlert size={18} />
 				<div class="waiting-copy">
-					<h3 class="section-title">{t('activity.waitingTitle')}</h3>
-					<p>{t('activity.waitingBody')}</p>
+					<h3 class="section-title">
+						{t($queue.recovering ? 'tabGuidance.checking' : 'activity.waitingTitle')}
+					</h3>
+					{#if !$queue.recovering}<p>{ownerGuidance(t('activity.waitingBody'))}</p>{/if}
 					<!-- Leaving Activity cancels the waiting click (Studio.svelte), so this leaves it the same way: back to
 					     New character when it waited there, so its draft stays. -->
 					<button
@@ -384,7 +394,7 @@
 		{/if}
 		{#if $queue.role === 'follower' && !ui.waitingForTab}
 			<p class="bu-notice" data-size="compact" data-tone="neutral">
-				<CircleAlert size={14} />{t('activity.follower')}
+				<CircleAlert size={14} />{ownerGuidance(t('activity.follower'))}
 			</p>
 		{/if}
 		{#if $queue.paused}
@@ -546,8 +556,9 @@
 						data-trail="activity.clear"
 						onclick={clear}
 						disabled={$queue.role === 'follower'}
-						title={$queue.role === 'follower' ? t('activity.clearFollower') : undefined}
-						>{t('activity.clear')}</button
+						title={$queue.role === 'follower'
+							? ownerGuidance(t('activity.clearFollower'), true)
+							: undefined}>{t('activity.clear')}</button
 					>
 				</div>
 				<div style="overflow:auto;max-height:240px">

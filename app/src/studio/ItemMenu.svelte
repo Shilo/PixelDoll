@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ownerGuidance } from './tabGuidance.svelte.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
 	import { t } from 'svelte-whisper';
@@ -204,7 +205,7 @@
 					{/if}
 				</div>
 				{#if generation.phase === 'running' && $queue.role === 'follower'}<p class="small">
-						{t('itemMenu.cancelFromTheTabThatIsGenerating')}
+						{ownerGuidance(t('itemMenu.cancelFromTheTabThatIsGenerating'))}
 					</p>{/if}
 				{#if cancelError && !cancelling}<p
 						class="bu-notice"
@@ -296,7 +297,10 @@
 		busyAction={t('itemMenu.canceling')}
 		cancel={t('itemMenu.keep')}
 		busy={cancelBusy}
-		problem={displayMessage(cancelError)}
+		problem={typeof cancelError !== 'string' &&
+		cancelError.key === 'state.cancelThisItemInTheTabThat'
+			? ownerGuidance(displayMessage(cancelError))
+			: displayMessage(cancelError)}
 		oncancel={() => {
 			cancelling = false;
 			cancelError = '';

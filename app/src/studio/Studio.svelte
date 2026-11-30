@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ownTabTitle, trackTabGuidance } from './tabGuidance.svelte.ts';
 	import { message } from '../lib/message.ts';
 	import { t } from 'svelte-whisper';
 	import './studio.css';
@@ -146,6 +147,7 @@
 				loadGens
 			};
 		const off = initUi();
+		const stopTabGuidance = trackTabGuidance();
 		const stopTrail = installTrail();
 		const previewNotice = () =>
 			toast(previewNoticeDetails, { ...PREVIEW_NOTICE, action: downloadLibraryBackupWithFeedback });
@@ -214,6 +216,7 @@
 		})().catch(startupFailed);
 		return () => {
 			stopReleaseNews?.();
+			stopTabGuidance?.();
 			off();
 			stopTrail();
 			delete document.documentElement.dataset.app;
@@ -425,8 +428,8 @@
 		document.title = workspaceCopy
 			? t('studio.workspaceCopyTabTitle')
 			: running
-				? `(${running}) PixelDoll`
-				: 'PixelDoll';
+				? `${ownTabTitle()} (${running})`
+				: ownTabTitle();
 	});
 
 	function onkey(e: KeyboardEvent) {

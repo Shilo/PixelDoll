@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ownerGuidance } from './tabGuidance.svelte.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
 	import Sprite from './Sprite.svelte';
@@ -359,7 +360,7 @@
 							>
 							<span class="move-text"
 								><b>{jobName(elsewhereRunning)}</b><span class="muted small"
-									>{t('moves.inAnotherTab')}</span
+									>{ownerGuidance(t('moves.inAnotherTab'), true)}</span
 								></span
 							>
 						</div>
@@ -369,7 +370,7 @@
 							<span class="move-thumb"><span class="bu-ring ring" aria-hidden="true"></span></span>
 							<span class="move-text"
 								><b>{jobName(q.spec)}</b><span class="muted small"
-									>{t('moves.queuedInAnotherTab')}</span
+									>{ownerGuidance(t('moves.queuedInAnotherTab'), true)}</span
 								></span
 							>
 						</div>

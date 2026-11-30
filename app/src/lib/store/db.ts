@@ -42,7 +42,12 @@ function openDatabase(name: string): Promise<IDBDatabase> {
 		}; // another page's version change (a fence) is never blocked
 		r.onerror = () => rej(r.error);
 		r.onblocked = () =>
-			rej(new Error('storage is held by an older PixelDoll tab; close it and reload'));
+			rej(
+				new LocalizedError(
+					'Close the older PixelDoll tabs or windows, then reload this one.',
+					'tabGuidance.storageBlocked'
+				)
+			);
 	});
 }
 
@@ -74,10 +79,12 @@ interface Fence {
 	/** Forget the connection a refused version change closed. */
 	reset(): void;
 }
+export const storagePresenceLock = 'pixeldoll-storage';
+export const storageDeletionLock = 'pixeldoll-storage-delete';
 const storage: Fence = {
 	name: DB,
-	lock: 'pixeldoll-storage',
-	intent: 'pixeldoll-storage-delete',
+	lock: storagePresenceLock,
+	intent: storageDeletionLock,
 	sealed: false,
 	connection: () => open(),
 	reset: () => (dbp = null)
