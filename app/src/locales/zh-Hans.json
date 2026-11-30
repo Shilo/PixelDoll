@@ -1588,7 +1588,9 @@
 			"pixelLabPending": "PixelLab 仍在生成此角色。完成后请重新导入。",
 			"pixelLabNotFound": "PixelLab 找不到此角色。",
 			"pixelLabFailed": "PixelLab 未能完成此角色的生成，因此没有可导入的内容。",
-			"pixelLabExport": "PixelLab 导出失败（{status}）。请稍后重试。"
+			"pixelLabExport": "PixelLab 导出失败（{status}）。请稍后重试。",
+			"pixelLabTooLarge": "此角色 ZIP 超过了 64 MB 的导入上限。",
+			"pixelLabEmpty": "PixelLab 返回了空的导出。"
 		},
 		"titleFile": "从文件导入",
 		"movesLeftOut": "这些朝向中没有图像的动作和状态将被略过：{moves}。",

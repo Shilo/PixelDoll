@@ -251,11 +251,13 @@ test('only empty custom categories can be deleted, and outfits forget their key'
 	const key = addCustom(m, { label: 'Charm' }, none);
 	m.presets[0].items[key] = null;
 	m.items[0].hides = [key, 'hair'];
+	m.items[0].untucks = [key, 'hair'];
 	m.slots.find((slot) => slot.id === 'back')!.hides = [key];
 	deleteCustom(m, key);
 	expect(m.slots.some((s) => s.id === key)).toBe(false);
 	expect(key in m.presets[0].items).toBe(false);
 	expect(m.items.at(-1)!.hides).toEqual(['hair']);
+	expect(m.items.at(-1)!.untucks).toEqual(['hair']);
 	expect(m.slots.find((slot) => slot.id === 'back')!.hides).toEqual([]);
 	expect(() => deleteCustom(m, 'neck')).toThrow();
 	const used = addCustom(m, { label: 'Charm' }, none);

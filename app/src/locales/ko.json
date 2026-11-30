@@ -1588,7 +1588,9 @@
 			"pixelLabPending": "PixelLab이 아직 이 캐릭터를 만드는 중이에요. 완료된 후 다시 가져오세요.",
 			"pixelLabNotFound": "PixelLab에서 이 캐릭터를 찾을 수 없어요.",
 			"pixelLabFailed": "PixelLab이 이 캐릭터 생성을 끝내지 못해 가져올 것이 없어요.",
-			"pixelLabExport": "PixelLab 내보내기에 실패했어요({status}). 나중에 다시 시도하세요."
+			"pixelLabExport": "PixelLab 내보내기에 실패했어요({status}). 나중에 다시 시도하세요.",
+			"pixelLabTooLarge": "이 캐릭터 ZIP이 가져오기 한도인 64 MB를 넘어요.",
+			"pixelLabEmpty": "PixelLab이 빈 내보내기를 반환했어요."
 		},
 		"titleFile": "파일에서 가져오기",
 		"movesLeftOut": "이 방향에 이미지가 없는 동작과 상태는 제외돼요: {moves}.",

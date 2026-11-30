@@ -340,11 +340,12 @@ export function restoreRemoved(
 	// A category can also be hidden by an item, and the delete stripped those edges from the other items.
 	for (const item of m.items) {
 		const was = b.items.find((it) => it.id === item.id);
-		if (!was?.hides?.length) continue;
-		const back = was.hides.filter(
-			(key) => categories.has(key) && !(item.hides ?? []).includes(key)
-		);
-		if (back.length) item.hides = [...(item.hides ?? []), ...back];
+		for (const field of ['hides', 'untucks'] as const) {
+			const back = (was?.[field] ?? []).filter(
+				(key) => categories.has(key) && !(item[field] ?? []).includes(key)
+			);
+			if (back.length) item[field] = [...(item[field] ?? []), ...back];
+		}
 	}
 	// The items, at the place they held, with an export ID nothing here uses.
 	let items = 0,

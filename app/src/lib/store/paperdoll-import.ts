@@ -269,12 +269,13 @@ export async function wornVariants(
 	}
 	const same = (a: Uint8ClampedArray, at: number, on: number) =>
 		[0, 1, 2, 3].every((k) => a[at + k] === sheet.data[on + k]);
-	const best = new Map<string, { variant: PaperDollVariant; score: number }>();
+	const best = new Map<string, { variant: PaperDollVariant; score: number; covered: number }>();
 	let compared = false;
 	for (const variant of variants) {
 		const above = variants.filter(({ slot }) => order.indexOf(slot) > order.indexOf(variant.slot));
 		let counted = 0,
-			matching = 0;
+			matching = 0,
+			covered = 0;
 		for (const [index, dir] of columns.entries()) {
 			const layer = standing.get(variant)!.get(dir);
 			if (!layer) continue;
@@ -283,22 +284,29 @@ export async function wornVariants(
 					const at = (y * size.width + x) * 4;
 					if (!layer[at + 3]) continue;
 					const on = (y * sheet.w + index * size.width + x) * 4;
-					if (same(layer, at, on)) matching++;
-					else if (
+					// A pixel a later-drawn slot's item explains says nothing about this one, even where the colors agree.
+					if (
 						above.some((other) => {
 							const cover = standing.get(other)!.get(dir);
 							return !!cover?.[at + 3] && same(cover, at, on);
 						})
-					)
-						continue; // covered by a later-drawn slot's item: says nothing about this one
+					) {
+						covered++;
+						continue;
+					}
 					counted++;
+					if (same(layer, at, on)) matching++;
 				}
 		}
 		if (counted) compared = true;
 		const score = counted ? matching / counted : 0;
 		const current = best.get(variant.slot);
-		if (score >= 0.5 && (!current || score > current.score))
-			best.set(variant.slot, { variant, score });
+		// On a tie the variant the sheet hides least wins: hair made to sit under a headwear over the full hair.
+		if (
+			score >= 0.5 &&
+			(!current || score > current.score || (score === current.score && covered < current.covered))
+		)
+			best.set(variant.slot, { variant, score, covered });
 	}
 	return compared ? new Set([...best.values()].map(({ variant }) => variant)) : undefined;
 }

@@ -1588,7 +1588,9 @@
 			"pixelLabPending": "PixelLab masih membuat karakter ini. Coba impor lagi setelah selesai.",
 			"pixelLabNotFound": "PixelLab tidak dapat menemukan karakter ini.",
 			"pixelLabFailed": "PixelLab tidak dapat menyelesaikan karakter ini, jadi tidak ada yang bisa diimpor.",
-			"pixelLabExport": "Ekspor PixelLab gagal ({status}). Coba lagi nanti."
+			"pixelLabExport": "Ekspor PixelLab gagal ({status}). Coba lagi nanti.",
+			"pixelLabTooLarge": "ZIP karakter ini melebihi batas impor 64 MB.",
+			"pixelLabEmpty": "PixelLab mengembalikan ekspor kosong."
 		},
 		"titleFile": "Impor dari file",
 		"movesLeftOut": "Animasi dan varian tanpa gambar di arah ini tidak disertakan: {moves}.",

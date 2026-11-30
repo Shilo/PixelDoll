@@ -1588,7 +1588,9 @@
 			"pixelLabPending": "PixelLab はまだこのキャラクターを生成中です。完了してから再度インポートしてください。",
 			"pixelLabNotFound": "PixelLab でこのキャラクターが見つかりませんでした。",
 			"pixelLabFailed": "PixelLab がこのキャラクターの生成を完了できなかったため、インポートするものがありません。",
-			"pixelLabExport": "PixelLab のエクスポートに失敗しました（{status}）。しばらくしてから再試行してください。"
+			"pixelLabExport": "PixelLab のエクスポートに失敗しました（{status}）。しばらくしてから再試行してください。",
+			"pixelLabTooLarge": "このキャラクター ZIP はインポート上限の 64 MB を超えています。",
+			"pixelLabEmpty": "PixelLab から空のエクスポートが返されました。"
 		},
 		"titleFile": "ファイルからインポート",
 		"movesLeftOut": "これらの向きに画像がないモーションとステートは除外されます: {moves}。",

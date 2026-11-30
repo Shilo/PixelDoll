@@ -954,9 +954,13 @@ async function pixelLab(
 			dimensions.reduce((max, size) => Math.max(max, size), 0)
 		);
 		// Every paper-doll layer frame becomes a full cell too.
+		const kept = new Set(paths);
 		const cellCount =
 			paths.length +
-			(paperDoll?.variants ?? []).reduce((count, { layers }) => count + layers.size, 0);
+			(paperDoll?.variants ?? []).reduce(
+				(count, { layers }) => count + [...layers.keys()].filter((base) => kept.has(base)).length,
+				0
+			);
 		const fits = (size: number) => cellCount * size * size <= 64 * 1024 * 1024;
 		let frame = Math.max(64, char);
 		if (!fits(frame))

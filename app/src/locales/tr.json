@@ -1638,7 +1638,9 @@
 			"pixelLabPending": "PixelLab bu karakteri hâlâ oluşturuyor. Bittiğinde yeniden içe aktarmayı deneyin.",
 			"pixelLabNotFound": "PixelLab bu karakteri bulamadı.",
 			"pixelLabFailed": "PixelLab bu karakteri oluşturmayı bitiremedi, bu yüzden içe aktarılacak bir şey yok.",
-			"pixelLabExport": "PixelLab dışa aktarımı başarısız oldu ({status}). Daha sonra yeniden deneyin."
+			"pixelLabExport": "PixelLab dışa aktarımı başarısız oldu ({status}). Daha sonra yeniden deneyin.",
+			"pixelLabTooLarge": "Bu karakter ZIP dosyası 64 MB içe aktarma sınırını aşıyor.",
+			"pixelLabEmpty": "PixelLab boş bir dışa aktarım döndürdü."
 		},
 		"titleFile": "Dosyadan içe aktar",
 		"movesLeftOut": "Bu yönlerde görseli olmayan animasyonlar ve durumlar dışarıda bırakılır: {moves}.",

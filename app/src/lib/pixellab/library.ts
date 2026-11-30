@@ -103,9 +103,13 @@ export async function downloadCharacter(
 								{ status: response.status }
 							);
 		if (Number(response.headers.get('content-length')) > MAX_ZIP_BYTES)
-			throw new Error('This character ZIP exceeds the 64 MB import limit.');
+			throw new LocalizedError(
+				'This character ZIP exceeds the 64 MB import limit.',
+				'import.error.pixelLabTooLarge'
+			);
 		const reader = response.body?.getReader();
-		if (!reader) throw new Error('PixelLab returned an empty export.');
+		if (!reader)
+			throw new LocalizedError('PixelLab returned an empty export.', 'import.error.pixelLabEmpty');
 		const chunks: Uint8Array[] = [];
 		let size = 0;
 		try {
@@ -114,7 +118,10 @@ export async function downloadCharacter(
 				if (r.done) break;
 				size += r.value.length;
 				if (size > MAX_ZIP_BYTES)
-					throw new Error('This character ZIP exceeds the 64 MB import limit.');
+					throw new LocalizedError(
+						'This character ZIP exceeds the 64 MB import limit.',
+						'import.error.pixelLabTooLarge'
+					);
 				chunks.push(r.value);
 			}
 		} finally {

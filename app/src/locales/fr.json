@@ -1638,7 +1638,9 @@
 			"pixelLabPending": "PixelLab génère encore ce personnage. Réessayez l’importation lorsqu’il sera terminé.",
 			"pixelLabNotFound": "PixelLab n’a pas trouvé ce personnage.",
 			"pixelLabFailed": "PixelLab n’a pas pu terminer la génération de ce personnage : il n’y a rien à importer.",
-			"pixelLabExport": "L’export PixelLab a échoué ({status}). Réessayez plus tard."
+			"pixelLabExport": "L’export PixelLab a échoué ({status}). Réessayez plus tard.",
+			"pixelLabTooLarge": "Ce ZIP de personnage dépasse la limite d’importation de 64 Mo.",
+			"pixelLabEmpty": "PixelLab a renvoyé un export vide."
 		},
 		"titleFile": "Importer depuis un fichier",
 		"movesLeftOut": "Les animations et les états sans image dans ces directions sont laissés de côté : {moves}.",

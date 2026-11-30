@@ -2108,3 +2108,98 @@ test('the worn sheet is read by its named column order and covered items still c
 		head: 'head-helmet'
 	});
 });
+
+test.each([
+	[423, 'import.error.pixelLabPending'],
+	[404, 'import.error.pixelLabNotFound'],
+	[422, 'import.error.pixelLabFailed'],
+	[500, 'import.error.pixelLabExport']
+])(
+	'a PixelLab ZIP download answering %i explains itself in the active language',
+	async (status, key) => {
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status })));
+		try {
+			await expect(downloadCharacter(id)).rejects.toMatchObject({ translation: { key } });
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	}
+);
+
+test('paper-doll outfit scoring ignores fully hidden items, prefers hair made for the headwear, and falls back without a readable sheet', async () => {
+	const png = async (name: string, im: Img) => ({ name, data: await encodePngBytes(im) });
+	const box = (x0: number, x1: number, y0: number, y1: number, rgba: number[]) => {
+		const im = makeImg(48, 48);
+		for (let y = y0; y <= y1; y++)
+			for (let x = x0; x <= x1; x++) im.data.set(rgba, (y * 48 + x) * 4);
+		return im;
+	};
+	const over = (...layers: Img[]) => {
+		const out = makeImg(48, 48);
+		for (const im of layers)
+			for (let i = 0; i < im.data.length; i += 4)
+				if (im.data[i + 3]) out.data.set(im.data.subarray(i, i + 4), i);
+		return out;
+	};
+	const outline = [20, 20, 20, 255];
+	const base = sprite(100, 18),
+		fullHair = box(16, 29, 8, 24, [90, 50, 20, 255]),
+		underHair = box(16, 29, 22, 24, [90, 50, 20, 255]),
+		helmet = box(16, 29, 6, 21, [150, 150, 160, 255]),
+		// Shorts entirely under a robe; one outline pixel happens to share the robe's color there.
+		shorts = box(18, 27, 30, 36, [40, 40, 200, 255]),
+		robe = box(16, 30, 26, 44, [120, 30, 30, 255]);
+	shorts.data.set(outline, (33 * 48 + 22) * 4);
+	robe.data.set(outline, (33 * 48 + 22) * 4);
+	const layout = (slotNames: string[]) => ({
+		size: { width: 48, height: 48 },
+		directions: ['east'],
+		slots: [
+			{
+				name: slotNames[0],
+				variants: [{ description: 'Shorts', folder: `${slotNames[0]}/1_Shorts` }]
+			},
+			{ name: 'top', variants: [{ description: 'Robe', folder: 'top/2_Robe' }] },
+			{
+				name: 'hair',
+				variants: [
+					{ description: 'Full hair', folder: 'hair/3_Full_hair' },
+					{ description: 'Hair under helmet', folder: 'hair/4_Hair_under_helmet' }
+				]
+			},
+			{ name: 'head', variants: [{ description: 'Helmet', folder: 'head/5_Helmet' }] }
+		],
+		poses: [{ name: 'Base', description: null, folder: 'base' }],
+		animations: []
+	});
+	const archive = async (sheetName: string, slotNames = ['bottoms']) =>
+		zip([
+			{ name: 'layers/paperdoll.json', data: enc.encode(JSON.stringify(layout(slotNames))) },
+			await png(`with the outfit/${sheetName}`, over(base, robe, underHair, helmet)),
+			await png('layers/poses/base/east.png', base),
+			await png(`layers/layers/${slotNames[0]}/1_Shorts/base/east.png`, shorts),
+			await png('layers/layers/top/2_Robe/base/east.png', robe),
+			await png('layers/layers/hair/3_Full_hair/base/east.png', fullHair),
+			await png('layers/layers/hair/4_Hair_under_helmet/base/east.png', underHair),
+			await png('layers/layers/head/5_Helmet/base/east.png', helmet)
+		]);
+	const worn = (await readCharacterZip(await archive('Hero-Rotations-E.png'), undefined, 'all'))
+		.project.manifest.presets[0].items;
+	expect(worn).toEqual({
+		body: 'base',
+		torso_inner: 'torso_inner-robe',
+		hair: 'hair-hair-under-helmet',
+		head: 'head-helmet'
+	});
+	// No readable sheet: every slot falls back to a drawn variant instead of leaving the outfit bare.
+	const fallback = (await readCharacterZip(await archive('Hero-Rotations-Q.png'), undefined, 'all'))
+		.project.manifest.presets[0].items;
+	expect(Object.keys(fallback).sort()).toEqual(['body', 'hair', 'head', 'legs', 'torso_inner']);
+	// A slot named like an object key imports as its own category instead of failing.
+	const odd = await readCharacterZip(
+		await archive('Hero-Rotations-E.png', ['constructor']),
+		undefined,
+		'all'
+	);
+	expect(odd.project.manifest.slots.some((slot) => slot.id === 'pixellab-constructor')).toBe(true);
+});

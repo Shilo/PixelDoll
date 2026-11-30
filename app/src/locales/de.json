@@ -1638,7 +1638,9 @@
 			"pixelLabPending": "PixelLab erstellt diese Figur noch. Versuche den Import erneut, wenn sie fertig ist.",
 			"pixelLabNotFound": "PixelLab konnte diese Figur nicht finden.",
 			"pixelLabFailed": "PixelLab konnte diese Figur nicht fertig erstellen, daher gibt es nichts zu importieren.",
-			"pixelLabExport": "Der PixelLab-Export ist fehlgeschlagen ({status}). Versuche es später erneut."
+			"pixelLabExport": "Der PixelLab-Export ist fehlgeschlagen ({status}). Versuche es später erneut.",
+			"pixelLabTooLarge": "Diese Figuren-ZIP überschreitet das Importlimit von 64 MB.",
+			"pixelLabEmpty": "PixelLab hat einen leeren Export geliefert."
 		},
 		"titleFile": "Aus Datei importieren",
 		"movesLeftOut": "Animationen und Zustände ohne Grafik in diesen Blickrichtungen werden weggelassen: {moves}.",

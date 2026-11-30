@@ -250,13 +250,16 @@ test('a restored item brings back the hides edge another item had on its categor
 	};
 	before.manifest.slots[1].wardrobeHidden = true;
 	before.manifest.items.find((item) => item.id === 'base')!.hides = ['head'];
+	before.manifest.items.find((item) => item.id === 'base')!.untucks = ['head'];
 	const rec = withoutHat(structuredClone(before));
 	rec.manifest.slots = rec.manifest.slots.filter((slot) => slot.id !== 'head');
 	rec.manifest.items.find((item) => item.id === 'base')!.hides = [];
+	delete rec.manifest.items.find((item) => item.id === 'base')!.untucks;
 	const result = restoreRemoved(rec, before, { itemIds: ['hat'] });
 	expect(result.items).toBe(1);
 	expect(rec.manifest.slots.find((slot) => slot.id === 'head')?.wardrobeHidden).toBe(true);
 	expect(rec.manifest.items.find((item) => item.id === 'base')?.hides).toEqual(['head']);
+	expect(rec.manifest.items.find((item) => item.id === 'base')?.untucks).toEqual(['head']);
 });
 
 test('a live material link into a deleted item is put back', async () => {
