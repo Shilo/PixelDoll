@@ -42,8 +42,8 @@ export interface StandingRevisionDraft {
 	readonly correction: StandingCorrectionDraft;
 }
 
-const sameTarget = (a: StandingRevisionTarget, b: StandingRevisionTarget) =>
-	a.projectId === b.projectId && a.direction === b.direction;
+const sameTarget = (a: StandingRevisionTarget | null | undefined, b: StandingRevisionTarget) =>
+	a?.projectId === b.projectId && a?.direction === b.direction;
 
 const copyEdits = (edits: JointEdits): JointEdits =>
 	edits.map(({ label, x, y }) => ({ label, x, y }));
@@ -64,8 +64,10 @@ function resolveStanding(input: StandingRevisionInput) {
 	const measurement = beginStandingCorrection(rig, target.direction, image);
 	if (!measurement) return undefined;
 	if (
-		current &&
-		(current.version !== 1 ||
+		current !== undefined &&
+		(!current ||
+			current.version !== 1 ||
+			typeof current.id !== 'string' ||
 			!current.id ||
 			!sameTarget(current.target, target) ||
 			current.image !== image ||

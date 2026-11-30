@@ -87,6 +87,8 @@ test('future inputs pin the effective correction and distinguish stale heads fro
 	expect(effective.points.find(({ label }) => label === 'NOSE')?.x).toBe(0.75);
 	expect(rig.rest!.east!.keypoints[0].x).toBe(0.25);
 	expect(readStandingInput(corrected, 'west')).toEqual({ status: 'missing' });
+	const malformed = { ...corrected, standingRevisions: JSON.parse('{"east":null}') };
+	expect(readStandingInput(malformed, 'east')).toEqual({ status: 'stale' });
 	rig.rest!.east!.image = replacement;
 	expect(readStandingInput(corrected, 'east')).toEqual({ status: 'stale' });
 });
