@@ -13,6 +13,7 @@ import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { inputCell, padImg, repairGridPlan } from '../../src/lib/items/items.ts';
 import { cellHash, type DirectionName } from '../../src/lib/rig/rig.ts';
 import { LABELS, fromApi } from '../../src/lib/rig/poses.ts';
+import { readStandingInput } from '../../src/lib/rig/standing-input.ts';
 import { sha256 } from '../../src/lib/image/hash.ts';
 import type { Item, Manifest } from '../../src/lib/store/manifest.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
@@ -335,6 +336,46 @@ test('a long blade widens the held repair disc beyond the former fixed 34 px, so
 	// Still a disc around the wrist, not the whole cell.
 	expect(long.data[(2 * 384 + 90) * 4]).toBe(0);
 });
+
+test('a held grid sizes its wrist mask with other dressed facings and binds them through publication', async () => {
+	const f = await fixture();
+	const { rec } = f.ctx;
+	const baseline = await gridRepairRequest(f.ctx, f.item, 'slash', 'west', 123);
+	const standing = readStandingInput(rec, 'north');
+	if (standing.status !== 'ready') throw new Error('Expected measured Standing');
+	const wrist = standing.points.find(({ label }) => label === 'RIGHT ARM')!;
+	const revision = {
+		version: 1 as const,
+		id: 'north-wrist-for-west-grid',
+		parentId: null,
+		target: { projectId: rec.id, direction: 'north' as const },
+		image: standing.stamp.image,
+		measurement: standing.stamp.measurement,
+		before: [],
+		after: [{ ...wrist, y: 4 / rec.manifest.rig.cell.h }]
+	};
+	rec.standingRevisions = { north: revision };
+	f.current().standingRevisions = { north: { ...revision, id: 'new-north-wrist' } };
+	vi.spyOn(db, 'get').mockResolvedValue(f.current());
+	await expect(regridClip(f.ctx, f.item, 'slash', 'west', 123)).rejects.toMatchObject({
+		translation: { key: 'itemRoute.errors.itemMoveSaveConflict' }
+	});
+	expect(f.enqueue).toHaveBeenCalledOnce();
+	const [request, meta] = f.enqueue.mock.calls[0];
+	expect(meta?.standingReview).toMatchObject({
+		kind: 'equipment',
+		facings: { north: { revisionId: revision.id }, west: { revisionId: null } }
+	});
+	const maskAt = async (req: typeof request) => {
+		const body = req.body as { mask_image: { image: { base64: string } } };
+		const mask = await decodePngBytes(base64ToBytes(body.mask_image.image.base64));
+		return mask.data[(91 * mask.w + 41) * 4];
+	};
+	expect(await maskAt(baseline)).toBe(0);
+	expect(await maskAt(request)).toBe(255);
+	expect(f.save).not.toHaveBeenCalled();
+});
+
 test('successful fixed-frame repair retains96px pivot, other directions and idle while linking real grid provenance', async () => {
 	const f = await fixture(),
 		before = structuredClone(f.item),

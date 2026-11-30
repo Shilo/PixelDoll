@@ -99,12 +99,14 @@ import {
 	markHand,
 	planAnchoredMove,
 	itemDesignClip,
+	itemDesignUsesRest,
 	reusesStanding,
 	canPoseItem,
 	anchored,
 	planGens,
 	itemPlanMinimumTier,
 	itemFitStandingReview,
+	itemGridStandingDirs,
 	itemPoseBatches,
 	slotLadder,
 	putItem,
@@ -606,7 +608,9 @@ async function dressedKeys(ctx: RigCtx, item: Item, pad: number, review?: Equipm
 		const k = restKey(d),
 			standing = savedDesignBody(ctx, item, d),
 			pose =
-				item.route === 'ea2-anchor' && review?.facings[d]?.revisionId
+				item.route === 'ea2-anchor' &&
+				review?.facings[d]?.revisionId &&
+				itemDesignUsesRest(ctx.rec.manifest, item, d)
 					? skelOf(ctx, k, true)
 					: standing.pose,
 			c = extractCell({
@@ -3409,7 +3413,12 @@ export async function regridClip(
 	title?: ItemViewTitle
 ): Promise<{ qa: QaResult; saved: boolean; cells: CellOut[]; review?: RepairReview }> {
 	const original = ctx;
-	const standingReview = itemFitStandingReview(ctx.rec, item, [dir]);
+	const standingReview = itemFitStandingReview(
+		ctx.rec,
+		item,
+		itemGridStandingDirs(ctx.rec.manifest, item, [dir]),
+		'rest'
+	);
 	ctx = fitStandingContext(ctx, standingReview);
 	const { rig } = ctx.rec.manifest,
 		slot = requireSlot(ctx.rec.manifest, item.slot),
@@ -3653,16 +3662,19 @@ export async function readItemSheet(
 	ctx: RigCtx,
 	item: Item,
 	anim: string,
-	sheet: { sent: Img; got: Img; cell: { w: number; h: number }; plan: ItemSheetCell[] }
+	sheet: { sent: Img; got: Img; cell: { w: number; h: number }; plan: ItemSheetCell[] },
+	standingReview?: EquipmentStandingReview
 ) {
+	const targets = sheet.plan.filter((c) => !c.ref),
+		dirs = [...new Set(targets.map((c) => c.dir))];
+	standingReview ??= itemFitStandingReview(ctx.rec, item, dirs, 'rest');
+	ctx = fitStandingContext(ctx, standingReview);
 	const m = ctx.rec.manifest,
 		{ rig } = m,
 		slot = requireSlot(m, item.slot),
-		key = item.key!,
-		targets = sheet.plan.filter((c) => !c.ref),
-		dirs = [...new Set(targets.map((c) => c.dir))];
+		key = item.key!;
 	const offset = sheetOffset(sheet.sent, sheet.got);
-	const { keys, hidden } = await dressedKeys(ctx, item, 0);
+	const { keys, hidden } = await dressedKeys(ctx, item, 0, standingReview);
 	const designs = new Map(
 		await Promise.all(
 			dirs.map(
@@ -3731,6 +3743,7 @@ export async function sheetItemMove(
 	cell: { w: number; h: number },
 	options: { savedOnly?: boolean; activityScope?: string; title?: Message } = {}
 ): Promise<RepairReview> {
+	const standingReview = itemFitStandingReview(ctx.rec, item, dirs, 'rest');
 	const { req, sent, plan } = await itemSheetRequest(ctx, item, anim, dirs, seed, cell);
 	if (!options.savedOnly) {
 		const blocked = queue.planBlocks(req, 1);
@@ -3743,7 +3756,8 @@ export async function sheetItemMove(
 			...(options.title ? { title: options.title } : {}),
 			tag: 'studio-move',
 			activityScope: options.activityScope,
-			minimumTier: 1
+			minimumTier: 1,
+			...(standingReview ? { standingReview } : {})
 		},
 		options.savedOnly
 	);
@@ -3761,7 +3775,7 @@ export async function sheetItemMove(
 			`${INVALID_ITEM_GRID} The sheet has the wrong frame layout. Existing artwork was kept.`,
 			'itemRoute.errors.invalidItemGridLayout'
 		);
-	const read = await readItemSheet(ctx, item, anim, { sent, got, cell, plan });
+	const read = await readItemSheet(ctx, item, anim, { sent, got, cell, plan }, standingReview);
 	const usable = dirs.filter((d) => !read.empty.includes(d));
 	if (!usable.length)
 		throw new LocalizedError(
@@ -3777,7 +3791,19 @@ export async function sheetItemMove(
 		const cells = read.cells.filter(within(keep)),
 			qa = keep.length === dirs.length ? read.qa : read.check(cells),
 			prov = toProv(r, { cells: cells.map((c) => c.key), seed, rerolls: 0, old: [] });
-		return prepareClip(ctx, item, anim, keep, snapped.cells.filter(within(keep)), [prov], qa, 0);
+		return prepareClip(
+			ctx,
+			item,
+			anim,
+			keep,
+			snapped.cells.filter(within(keep)),
+			[prov],
+			qa,
+			0,
+			undefined,
+			undefined,
+			standingReview
+		);
 	};
 	const clip = await prepare(usable);
 	return {

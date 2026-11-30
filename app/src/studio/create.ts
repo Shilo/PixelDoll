@@ -78,7 +78,9 @@ import {
 	type Sha256
 } from '../lib/rig/rig.ts';
 import { anchorsOf, flipSkeleton, type Skeleton } from '../lib/rig/skeleton.ts';
+import { readStandingInput } from '../lib/rig/standing-input.ts';
 import {
+	implicitStandingView,
 	ItemStandingChangedError,
 	standingReviewBinding,
 	type EquipmentStandingReview,
@@ -121,6 +123,7 @@ import {
 	planAnchoredMove,
 	itemPlanMinimumTier,
 	itemFitStandingReview,
+	itemGridStandingDirs,
 	itemPoseBatches,
 	itemPoseBatchGens,
 	poseFitIssues
@@ -1812,6 +1815,8 @@ export interface MoveSpec {
 	replaceItemFrames?: true;
 	/** Approved joint checks on the frozen target before a held-item fit. */
 	measureItemJoints?: true;
+	/** Standing references reviewed for frozen joint QA, by drawn facing. Null means no reference exists. */
+	itemJointStanding?: Partial<Record<DirectionName, StandingReviewBinding | null>>;
 	/** The sheet route's measured crop cell (itemSheetWindows), priced and reviewed with the offer. */
 	itemSheet?: { w: number; h: number };
 	preferTierOneRepair?: true;
@@ -2944,14 +2949,20 @@ function itemFitDirs(m: Manifest, spec: MoveSpec, item: Item) {
 	);
 }
 
+function itemFitReviewedDirs(m: Manifest, spec: MoveSpec, item: Item) {
+	const dirs = itemFitDirs(m, spec, item);
+	return spec.itemMethod === 'grid' ? itemGridStandingDirs(m, item, dirs) : dirs;
+}
+
 /** Capture the Standing inputs of the equipment included in a move quote. */
 export function reviewItemFitStanding(record: ItemFitRecord, spec: MoveSpec) {
 	const result: Record<string, EquipmentStandingReview> = {};
-	if (spec.itemMethod === 'anchor' || spec.itemMethod === 'sheet') return result;
+	if (spec.itemMethod === 'anchor') return result;
 	const m = record.manifest;
 	for (const item of m.items) {
 		if (!spec.items.includes(item.id)) continue;
-		const input = itemFitStandingReview(record, item, itemFitDirs(m, spec, item));
+		const source = spec.itemMethod === 'grid' || spec.itemMethod === 'sheet' ? 'rest' : 'design';
+		const input = itemFitStandingReview(record, item, itemFitReviewedDirs(m, spec, item), source);
 		if (input) result[item.id] = input;
 	}
 	return result;
@@ -2968,7 +2979,7 @@ function assertItemFitStanding(record: ItemFitRecord, spec: MoveSpec) {
 			(approved.projectId !== record.id || (binding && approved.standing !== binding.standing))
 		)
 			throw new ItemStandingChangedError();
-		for (const dir of itemFitDirs(record.manifest, spec, item)) {
+		for (const dir of itemFitReviewedDirs(record.manifest, spec, item)) {
 			const now = binding?.facings[dir];
 			const then = approved?.facings[dir];
 			if (spec.itemFitStanding) {
@@ -3075,6 +3086,18 @@ function itemPoseApproval(m: Manifest, spec: MoveSpec, record?: ItemFitRecord) {
 		}),
 		batches: calls.filter((call) => call.needed).map((call) => call.id)
 	};
+}
+
+function itemJointStandingReview(
+	record: ItemFitRecord,
+	dirs: readonly DirectionName[]
+): NonNullable<MoveSpec['itemJointStanding']> {
+	return Object.fromEntries(
+		dirs.map((dir) => {
+			if (readStandingInput(record, dir).status === 'stale') throw new ItemStandingChangedError();
+			return [dir, standingReviewBinding(record, dir) ?? null];
+		})
+	);
 }
 
 /** Bind a delayed item-only click to its priced artwork. Other queued moves may update this item's unrelated clips. */
@@ -3219,6 +3242,9 @@ export function reviewItemMove(
 					: undefined
 		}
 	});
+	if (spec.measureItemJoints && !record) throw new ItemStandingChangedError();
+	const itemJointStanding =
+		spec.measureItemJoints && record ? itemJointStandingReview(record, dirs) : undefined;
 	const itemFitStanding = record ? reviewItemFitStanding(record, spec) : spec.itemFitStanding;
 	const plan = record && !spec.itemMethod ? itemMovePosePlan(m, spec, record) : undefined;
 	const gens = plan
@@ -3229,6 +3255,7 @@ export function reviewItemMove(
 		: moveEstimate(m, spec).items;
 	return {
 		...spec,
+		itemJointStanding,
 		...(itemFitStanding ? { itemFitStanding } : {}),
 		itemReview: {
 			gens,
@@ -3248,10 +3275,16 @@ export function itemMoveReviewMatches(
 	redo: readonly string[] = [],
 	record?: ItemFitRecord
 ): boolean {
-	if (itemMoveFrameIssue(m, spec)) return false;
+	if ((!record && spec.measureItemJoints) || itemMoveFrameIssue(m, spec)) return false;
 	if (record)
 		try {
 			assertItemFitStanding(record, spec);
+			if (
+				spec.measureItemJoints &&
+				stableStringify(spec.itemJointStanding) !==
+					stableStringify(itemJointStandingReview(record, moveDirections(m, spec.dirs)))
+			)
+				return false;
 		} catch (error) {
 			if (error instanceof ItemStandingChangedError) return false;
 			throw error;
@@ -3412,7 +3445,26 @@ async function prepareItemJoints(
 	const { rig } = manifest;
 	if (clipKeypoints(rig, spec.id, dir)) return;
 	const move = rig.animations.find((clip) => clip.id === spec.id)!;
-	const rest = rig.rest?.[dir];
+	const input = readStandingInput(ctx.rec, dir);
+	const rest =
+		input.status === 'ready'
+			? { image: input.stamp.image, keypoints: input.points }
+			: implicitStandingView(manifest, dir);
+	const assertPreparedInputs = (current: StoredProject | undefined) => {
+		if (
+			!current ||
+			!itemMoveReviewMatches(current.manifest, spec, setupRedoMoves(current), current)
+		)
+			throw changedMoveCandidate();
+		return current;
+	};
+	assertPreparedInputs(ctx.rec);
+	const signal = new AbortController().signal;
+	const standing = spec.itemJointStanding?.[dir];
+	if (standing) moveStandingReviews.set(signal, standing);
+	moveDispatchGuards.set(signal, async () => {
+		assertPreparedInputs(await db.get<StoredProject>('projects', ctx.rec.id));
+	});
 	const seen = new Map<Sha256, Awaited<ReturnType<typeof measureJoints>>>();
 	const keypoints: Keypoint[][] = [];
 	const frames = Array.from({ length: move.cells }, (_, i) =>
@@ -3436,7 +3488,7 @@ async function prepareItemJoints(
 		const hash = await cellHash(frame);
 		let result = seen.get(hash);
 		if (!result) {
-			result = await measureJoints(frame, true, undefined, spec.activityScope);
+			result = await measureJoints(frame, true, signal, spec.activityScope);
 			if (!result.keypoints) throw unavailable();
 			seen.set(hash, result);
 			report();
@@ -3446,7 +3498,10 @@ async function prepareItemJoints(
 	const reference = rest?.image ?? (await cellHash(frames[0]));
 	const source = importedClipSource(reference, keypoints, []);
 	const measuredMove = { ...move, sources: { ...move.sources, [dir]: source } };
-	const findings = importedPoseIssues({ ...rig, animations: [measuredMove] }, { dirs: [dir] });
+	const findings = importedPoseIssues(
+		{ ...rig, rest: { [dir]: rest }, animations: [measuredMove] },
+		{ dirs: [dir] }
+	);
 	const check = clipQa({
 		anim: move.id,
 		rest: ctx.project.images.get(reference) ?? frames[0],
@@ -3456,12 +3511,8 @@ async function prepareItemJoints(
 		...(rest && fixedFacingLocomotion(move.id) ? { facing: { dir, rest: rest.keypoints } } : {})
 	});
 	if (check.fails.length || findings.length) throw unavailable();
-	await db.update<StoredProject>('projects', ctx.rec.id, (current) => {
-		if (
-			!current ||
-			!itemMoveReviewMatches(current.manifest, spec, setupRedoMoves(current), current)
-		)
-			throw changedMoveCandidate();
+	await db.update<StoredProject>('projects', ctx.rec.id, (live) => {
+		const current = assertPreparedInputs(live);
 		const { rig: savedRig, items } = current.manifest;
 		if (clipKeypoints(savedRig, spec.id, dir)) return current;
 		const savedMove = savedRig.animations.find((clip) => clip.id === spec.id)!;

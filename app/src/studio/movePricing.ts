@@ -12,6 +12,7 @@ import {
 	ITEM_SHEET_CHANGED,
 	itemDrawingFor,
 	itemFitStandingReview,
+	itemGridStandingDirs,
 	itemPoseGens,
 	itemSheetLayout,
 	planAnchoredMove,
@@ -371,8 +372,10 @@ export function itemFitEstimate(
 	const plan: Manifest = { ...m, rig };
 	const fit = (item: Item, dressed: DirectionName[]) => {
 		const sheet = { anim: move.id, cell: m.rig.cell, frames: move.frames };
-		if (choice === 'sheet' && itemDrawingFor(plan, item, choice, dressed, sheet) === 'sheet')
+		if (choice === 'sheet' && itemDrawingFor(plan, item, choice, dressed, sheet) === 'sheet') {
+			if (record) itemFitStandingReview(record, item, dressed, 'rest');
 			return itemSheetLayout(m.rig.cell, dressed.length, move.frames)?.gens ?? 0;
+		}
 		const held = requireSlot(m, item.slot).class === 'held';
 		return dressed.reduce((sum, dir) => {
 			const anchored = canAnchor(m, item, [dir]);
@@ -380,9 +383,13 @@ export function itemFitEstimate(
 				(choice === 'skeleton' || (!anchored && !held)) &&
 				hasAll(m.rig.rest?.[dir]?.keypoints) &&
 				canPoseItem(m, item, [dir]);
-			if (record && (pose || held)) itemFitStandingReview(record, item, [dir]);
-			if (pose) return sum + itemPoseGens(rig, item, move.id, move.frames, [dir], m);
-			if (held)
+			if (pose) {
+				if (record) itemFitStandingReview(record, item, [dir]);
+				return sum + itemPoseGens(rig, item, move.id, move.frames, [dir], m);
+			}
+			if (held) {
+				if (record)
+					itemFitStandingReview(record, item, itemGridStandingDirs(m, item, [dir]), 'rest');
 				return (
 					sum +
 					repairGridPlan(item.layers[0]?.cell ?? rig.cell, move.frames).reduce(
@@ -390,6 +397,7 @@ export function itemFitEstimate(
 						0
 					)
 				);
+			}
 			return sum + (anchored ? planGens(planAnchoredMove(rig, item, move.id, [dir]), rig.cell) : 0);
 		}, 0);
 	};

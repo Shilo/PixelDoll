@@ -858,18 +858,25 @@ export function canPoseItem(m: Manifest, item: Item, dirs: readonly DirectionNam
 
 type ItemFitRecord = Pick<StoredProject, 'id' | 'manifest' | 'standingRevisions' | 'skeletons'>;
 
-function itemFitStanding(rec: ItemFitRecord, item: Item, direction: DirectionName) {
-	const { rig, items } = rec.manifest;
-	const standing = item.standing ?? DEFAULT_MOVE;
-	if (!item.dressed?.[direction]) return;
-	if (item.route === 'ea2-anchor') {
-		const clip = rig.animations.find((entry) => entry.id === item.standing);
-		const body = items.find((entry) => entry.id === rig.baseItem)?.layers[0];
-		// A separately drawn Standing design has its own body and joints.
-		if (!clip || !matchesStanding(rig, clip, direction, body?.cells?.[standing]?.[direction]?.[0]))
-			return;
-	} else if (item.route !== 'skeleton-pose') return;
+/** A separately drawn Standing design has its own body and joints. */
+export function itemDesignUsesRest({ rig, items }: Manifest, item: Item, direction: DirectionName) {
+	if (item.route !== 'ea2-anchor') return item.route === 'skeleton-pose';
+	const clip = rig.animations.find((entry) => entry.id === item.standing);
+	const body = items.find((entry) => entry.id === rig.baseItem)?.layers[0];
+	return !!clip && matchesStanding(rig, clip, direction, body?.cells?.[clip.id]?.[direction]?.[0]);
+}
 
+function itemFitStanding(
+	rec: ItemFitRecord,
+	item: Item,
+	direction: DirectionName,
+	source: 'design' | 'rest' = 'design'
+) {
+	if (
+		!item.dressed?.[direction] ||
+		(source === 'design' && !itemDesignUsesRest(rec.manifest, item, direction))
+	)
+		return;
 	const input = readStandingInput(rec, direction);
 	if (input.status === 'stale') throw new ItemStandingChangedError();
 	if (input.status !== 'ready') return;
@@ -879,11 +886,12 @@ function itemFitStanding(rec: ItemFitRecord, item: Item, direction: DirectionNam
 export function itemFitStandingReview(
 	rec: ItemFitRecord,
 	item: Item,
-	dirs: readonly DirectionName[]
+	dirs: readonly DirectionName[],
+	source: 'design' | 'rest' = 'design'
 ): EquipmentStandingReview | undefined {
 	const facings: Partial<Record<DirectionName, StandingInputStamp>> = {};
 	for (const dir of dirs) {
-		const input = itemFitStanding(rec, item, dir);
+		const input = itemFitStanding(rec, item, dir, source);
 		if (input) facings[dir] = input.stamp;
 	}
 	if (Object.keys(facings).length)
@@ -893,6 +901,13 @@ export function itemFitStandingReview(
 			standing: item.standing ?? DEFAULT_MOVE,
 			facings
 		};
+}
+
+/** Held grids size their wrist mask using every dressed view, even when editing only one facing. */
+export function itemGridStandingDirs(m: Manifest, item: Item, dirs: readonly DirectionName[]) {
+	return dirs.length && requireSlot(m, item.slot).class === 'held'
+		? (Object.keys(item.dressed ?? {}) as DirectionName[])
+		: dirs;
 }
 
 const ITEM_POSE_INPUT_VERSION = 'item-pose-v2:';
@@ -909,12 +924,25 @@ export function itemPoseBatches(
 ) {
 	const { rig } = m;
 	const slot = requireSlot(m, item.slot);
-	const calls = itemPosePlan(rig, { ...item, slotConfig: slot }, anim, frames, dirs);
-	const move = rig.animations.find((a) => a.id === anim);
-	const long = poseBatches(frames).length > 1 && move?.cells === frames;
 	const standingInputs = new Map(
 		dirs.map((dir) => [dir, record && itemFitStanding(record, item, dir)])
 	);
+	// The imported-pose assessment must use the same Standing guides as the reviewed fit.
+	const reviewedRest = { ...rig.rest };
+	for (const [dir, standing] of standingInputs) {
+		const rest = reviewedRest[dir];
+		if (rest && standing?.stamp.revisionId)
+			reviewedRest[dir] = { ...rest, keypoints: standing.points };
+	}
+	const calls = itemPosePlan(
+		{ ...rig, rest: reviewedRest },
+		{ ...item, slotConfig: slot },
+		anim,
+		frames,
+		dirs
+	);
+	const move = rig.animations.find((a) => a.id === anim);
+	const long = poseBatches(frames).length > 1 && move?.cells === frames;
 	const base = m.items.find((candidate) => candidate.slot === 'body');
 	const covered = new Set(item.coverage);
 	return calls.map((call) => {
