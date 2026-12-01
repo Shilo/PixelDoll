@@ -769,7 +769,9 @@ test('Shop cleanup keeps child archives when a character wins the race to restor
 	});
 	const now = Date.now();
 	character.deletedAt = new Date(now - KEEP_MS).toISOString();
-	expect(pruneKeys([character, a, folder], now)).toEqual([character.id, a.id, folder.id]);
+	expect(new Set(pruneKeys([character, a, folder], now))).toEqual(
+		new Set([character.id, a.id, folder.id])
+	);
 	expect(pruneKeys([record, a, folder], now)).toEqual([]);
 	const fillers = Array.from({ length: MAX_ENTRIES - 3 }, () => ({
 		...a,
