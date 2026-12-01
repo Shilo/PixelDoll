@@ -11,14 +11,15 @@
 	import { app } from '../lib/app.svelte.ts';
 	import { characterEnhanceInput } from './enhanceCharacter.ts';
 	import type { EnhanceSpec } from './promptEnhance.ts';
-	import { ChevronRight } from './icons.ts';
+	import { Check, ChevronRight } from './icons.ts';
 	import PromptField from './PromptField.svelte';
 	import PromptSuggestions from './PromptSuggestions.svelte';
 	import { promptSuggestions } from './promptSuggestions.svelte.ts';
 	import { displayDirectionShort } from './displayDirection.ts';
+	import { isHorizontalFacing, sideFacingAvailable } from '../lib/rig/sideFacing.ts';
 	import { displayError, displayMessage, errorMessage } from '../lib/i18n.ts';
 	import { message as notice, type Message } from '../lib/message.ts';
-	import { t, type WhisperKey } from 'svelte-whisper';
+	import { formatNumber, t, type WhisperKey } from 'svelte-whisper';
 	import {
 		autoFrame,
 		BODY_SIZES,
@@ -167,12 +168,24 @@
 			.join(' · ')
 	);
 	const preset = $derived(presetOf(d));
+	const sideFacing = $derived(
+		sideFacingAvailable(d.view, d.selected)
+			? d.selected.find((dir) => isHorizontalFacing(dir) && !d.mirrors[dir])
+			: undefined
+	);
+	const facingAngle = $derived(d.sideFacingAngle ?? 0);
+	const facingAngleOptions = [
+		{ angle: 0, label: 'create.form.facingAngle.profile' },
+		{ angle: 22.5, label: 'create.form.facingAngle.slight' },
+		{ angle: 45, label: 'create.form.facingAngle.threeQuarter' }
+	] as const;
 	let promoted = $state<DirectionName | undefined>();
 	const announcement = $derived(
 		promoted ? t('create.form.ownView', { direction: displayDirectionShort(promoted) }) : ''
 	);
 	const editorHelpId = $props.id(),
-		bodyErrorId = `${editorHelpId}-body-error`;
+		bodyErrorId = `${editorHelpId}-body-error`,
+		facingAngleGroup = `${editorHelpId}-facing-angle`;
 	const editorHelpText = $derived(
 		d.tab === 'appearance' ? t('create.form.appearanceHelp') : t('create.form.promptHelp')
 	);
@@ -367,7 +380,23 @@
 	<section class="creator-rail" aria-label={t('create.form.sizeGuideReference')}>
 		<div class="creator-guide">
 			<h3>{t('create.form.sizeGuide')}</h3>
-			<SizePreview body={d.body || 0} frame={frame || 0} />
+			<SizePreview
+				body={d.body || 0}
+				frame={frame || 0}
+				side={sideFacing === 'east' || sideFacing === 'west'
+					? {
+							direction: sideFacing,
+							angle: facingAngle,
+							label: t(
+								facingAngle === 45
+									? 'create.form.facingAngle.threeQuarter'
+									: facingAngle === 22.5
+										? 'create.form.facingAngle.slight'
+										: 'create.form.facingAngle.profile'
+							)
+						}
+					: undefined}
+			/>
 		</div>
 		<ReferenceField
 			bind:value={d.reference}
@@ -487,6 +516,36 @@
 			onmirror={(dir) => toggleMirror(d, dir)}
 		/>
 		<span class="direction-announcement" aria-live="polite">{announcement}</span>
+		{#if sideFacing}
+			<div class="creator-field facing-angle">
+				<div class="facing-angle-label">
+					<Help
+						title={t('create.form.facingAngle.label')}
+						text={t('create.form.facingAngle.help')}
+					/>
+				</div>
+				<div class="bu-segmented" role="radiogroup" aria-label={t('create.form.facingAngle.label')}>
+					{#each facingAngleOptions as option (option.angle)}
+						<label class="bu-segment">
+							<input
+								type="radio"
+								name={facingAngleGroup}
+								value={option.angle}
+								checked={facingAngle === option.angle}
+								onchange={() => (d.sideFacingAngle = option.angle || undefined)}
+							/>
+							<span class="bu-segment-face facing-angle-option">
+								<Check size={14} aria-hidden="true" />
+								<span class="facing-angle-name">{t(option.label)}</span>
+								<span class="bu-muted bu-number">
+									{t('create.form.facingAngle.degrees', { angle: formatNumber(option.angle) })}
+								</span>
+							</span>
+						</label>
+					{/each}
+				</div>
+			</div>
+		{/if}
 		<details class="disclosure advanced" bind:open={advancedOpen}>
 			<summary
 				><ChevronRight size={14} />{t('common.advanced')}{#if advancedNote}<span
@@ -692,6 +751,23 @@
 		overflow: hidden;
 		clip-path: inset(50%);
 		white-space: nowrap;
+	}
+	.facing-angle-label {
+		font-size: var(--fs-sm);
+		font-weight: 600;
+	}
+	.facing-angle-option {
+		display: grid;
+		grid-template-columns: minmax(14px, 1fr) auto minmax(14px, 1fr);
+		align-content: center;
+		row-gap: 2px;
+	}
+	.facing-angle-name {
+		grid-column: 1 / -1;
+		grid-row: 1;
+	}
+	.facing-angle-option :global(svg) {
+		justify-self: end;
 	}
 	.advanced {
 		margin-top: 4px;

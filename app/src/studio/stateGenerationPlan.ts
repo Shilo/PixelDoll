@@ -72,6 +72,7 @@ export type StateGenerationPlan =
 					readonly view: NonNullable<Rig['view']>;
 					readonly guides: readonly {
 						direction: DirectionName;
+						artDirection?: DirectionName;
 						reference: Sha256;
 						joints: Keypoint[];
 						poses: Keypoint[][];

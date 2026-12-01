@@ -327,6 +327,7 @@
 		"mirrorFrom": "{name} yönünü {source} yönünden aynalayın"
 	},
 	"directionProblem": {
+		"slightTurnMirror": "Aynalanmış yönü koruyun. Bağımsız kullanım için bu yöne ait hafif dönüş çizimi gerekir.",
 		"offCenterLayer": "Bu karakterde aynalanamayan, merkezden kaymış bir katman var.",
 		"keepOne": "En az bir yön tutun.",
 		"duplicate": "Bir yön yalnızca bir kez kullanılabilir.",
@@ -2100,6 +2101,7 @@
 			"downloadZip": "Karakter ZIP dosyasını indirin",
 			"downloadZipNote": "Geçerli bir karakter UUID değeri veya PixelLab oluşturucu bağlantısı gerekir. Hesap belirteci olmadan herkese açık indirme yapılır; üretim hakkı kullanılmaz. ZIP incelenir ve yerel olarak kaydedilir.",
 			"createBase": "Temel karakteri oluşturun",
+			"facingRotation": "Hafif dönüş çiz · {direction}",
 			"dressFrozen": {
 				"one": "Sabit kareleri giydirin · {count} kare",
 				"other": "Sabit kareleri giydirin · {count} kare"
@@ -2198,6 +2200,7 @@
 		"titleSetup": "{name}: karakter kurulumu",
 		"titleRegistering": "{name}: görünümler hazırlanıyor",
 		"titleDrawing": "{name}: karakter çiziliyor",
+		"titleFacingRotation": "{name}: {direction} görünümü döndürülüyor",
 		"titleMoveMotion": "{name}: {move} hareketi, {direction}",
 		"titleMoveView": "{name}: {move}, {direction}",
 		"state": {
@@ -2477,6 +2480,8 @@
 			"creationIdentityBelongsAnother": "Bu oluşturma kimliği başka bir kayıtlı karaktere ait. İkisini de tutmak için yeni bir karakter başlatın.",
 			"creationAttemptSavedFingerprint": "Bu oluşturma denemesinin kayıtlı parmak izi yok.",
 			"creationAttemptInvalidProject": "Bu oluşturma denemesinin proje kimliği geçersiz. Yeni bir karakter başlatın.",
+			"facingAngleUnavailable": "Açıyı ayarlamak için yan kamerayı ve yalnızca doğu veya batı yönlerini seçin.",
+			"facingAngleFrame": "PixelLab {direction} için kullanılabilir bir hafif dönüş oluşturamadı.",
 			"reviewedJointCheckHashes": "İncelenen eklem kontrollerinin özetleri geçersiz. Gövde karelerini ve ücreti yeniden inceleyin.",
 			"jointCheckRecoveryIntent": "Eklem kontrolünü kurtarma talebi geçersiz.",
 			"bodyColorRepairIntent": "Gövde rengi onarım talebi geçersiz.",
@@ -2709,6 +2714,14 @@
 			"directionsSection": "Karakter yönleri",
 			"directionsHelp": "Tutulacak ve canlandırılacak görünümleri seçin. V3 önce sekiz özgün görünümün tümünü oluşturur. Yönün yanındaki aynalama düğmesi, yatayda karşısındaki görünümü aynalar. Mavi düğme aynalanmış görünümü belirtir; burada eller yer değiştirir (Ana el kılıcı sol elde görünür). 8 özgün yön ile oluşturulan karakterlerde eller değişmez. Aynalamayı kapatırsanız görünümün özgün çizimi kullanılır. Tek yön için Yandan 2 yön seçeneğini seçin ve B yönünü kapatın.",
 			"directionPresets": "Hazır yön ayarları",
+			"facingAngle": {
+				"help": "Karakteri Gelişmiş ayarlarındaki yapay zekâ modeli çizer. Hafif dönüşte PixMiniMax 22,5° hedefler. Gerçek açı değişebilir.",
+				"label": "Bakış açısı",
+				"profile": "Tam profil",
+				"slight": "Hafif dönüş",
+				"threeQuarter": "Üç çeyrek",
+				"degrees": "{angle}°"
+			},
 			"facingDirections": "Bakış yönleri",
 			"modelHelp": "Karakteri çizen PixelLab modeli. Her modelin kabul ettiği gövde boyutları ve seçenekler farklıdır; denetimler buna göre değişir. Her model karakteri V3 ile kaydeder, bu yüzden animasyonlar ve eşyalar aynı şekilde çalışır.",
 			"outlineHelp": "Character V3 için dış çizgi tarzı ipucu. Model bu ipucuna tam olarak uymayabilir.",
@@ -2916,6 +2929,7 @@
 		"moreTemplates": "Diğer şablonlar",
 		"moreTemplatesHelp": "PixelLab'ın kendi hareketleri. Şablon metnin yerine geçer, PixelLab'a kayıtlı bir karakter gerektirir ve açıklanan hareketten daha pahalıdır.",
 		"chooseTemplate": "Şablon seçin…",
+		"templateUnavailableSlightTurn": "Hafif dönük karakterler hareket için kayıtlı çizimlerini kullanır. Hareket oluşturmak için Açıkla’yı seçin.",
 		"templateUnavailable": "Şablonlar için PixelLab'a kayıtlı bir karakterde Skeleton V3 hareketi ve başlangıç karesi olmaması gerekir.",
 		"describeMotion": "Hareketi tarif edin",
 		"motionOnly": "Yalnızca gövdenin hareketini tarif edin. Silah ve aksesuarları eşya olarak ekleyin.",
@@ -3436,6 +3450,8 @@
 		"notLiftable": "Yükseltmek yetmez: Hareket bir yanda ya da üstte kesilmiş."
 	},
 	"createReview": {
+		"keepThreeQuarter": "Üç çeyrek görünümleri kullan",
+		"retrySlightTurn": "Hafif dönüşü yeniden çiz",
 		"resume": "Ücretli sonuçlarla devam et",
 		"lift": "Sığdırmak için yükselt",
 		"liftDetail": "Tüm görünümleri {size} piksellik çerçevede {px} piksel yukarı taşır.",

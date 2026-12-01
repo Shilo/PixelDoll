@@ -10,6 +10,7 @@ import {
 	type SlotRef
 } from './slots.ts';
 export { SLOTS, slotOf, slotLadder } from './slots.ts';
+import { artFacing, type SideFacingAngle } from '../rig/sideFacing.ts';
 import { centroid, maskOf, simAligned } from '../image/similarity.ts';
 export { simAligned } from '../image/similarity.ts';
 // Item lab core (architecture §3.1–3.4, §4): slot ladder, call packing, prompts, per-cell extraction, gates G1–G8, fg/bg split,
@@ -408,6 +409,7 @@ export function gridPrompt(o: {
 	cell: { w: number; h: number };
 	cols?: number;
 	parts?: { anim: string; n: number }[];
+	sideFacingAngle?: SideFacingAngle;
 }): string {
 	const item = creativePrompt(o.item, slotOf(o.slot)),
 		cols = o.cols ?? GRID_COLS,
@@ -419,10 +421,10 @@ export function gridPrompt(o: {
 		: `Draw the identical ${item} on every animation frame, following each frame's pose${behaviorOf(o.slot) === 'back' ? '; it never wraps around or follows the arms' : ''}; empty hands, no weapon, no effects. `;
 	return (
 		`This image is a sprite sheet: a ${cols}x${rows} grid of ${o.cell.w}x${o.cell.h} px frames of the same pixel art character, a solid ${color} mannequin. ` +
-		`The first ${o.n} frames (left to right, top to bottom) are ${(o.parts && o.parts.length > 1 ? o.parts : [{ anim: o.anim, n: o.n }]).map((p, i) => `${i ? 'then ' : ''}a ${p.n}-frame ${actionOf(p.anim)} animation`).join(', ')} ${facing(o.dir)}. ` +
-		`The next ${o.refs.length} frames show the reference design (${o.refs.map((d) => facing(d)).join(', ')}): ${item}. ` +
+		`The first ${o.n} frames (left to right, top to bottom) are ${(o.parts && o.parts.length > 1 ? o.parts : [{ anim: o.anim, n: o.n }]).map((p, i) => `${i ? 'then ' : ''}a ${p.n}-frame ${actionOf(p.anim)} animation`).join(', ')} ${facing(o.dir, o.sideFacingAngle)}. ` +
+		`The next ${o.refs.length} frames show the reference design (${o.refs.map((d) => facing(d, o.sideFacingAngle)).join(', ')}): ${item}. ` +
 		`The ${color} color is intentional (a chroma key) and must stay exactly the same ${color}. ` +
-		`Every target keeps ${facing(o.dir)} throughout the animation. Match that reference's front or back features; never turn around or swap front and back details between frames. ` +
+		`Every target keeps ${facing(o.dir, o.sideFacingAngle)} throughout the animation. Match that reference's front or back features; never turn around or swap front and back details between frames. ` +
 		instruction +
 		`Keep every other pixel, the poses, the outlines, the grid layout and the transparent background unchanged.`
 	);
@@ -1132,6 +1134,7 @@ export function itemSheetPrompt(o: {
 	dirs: readonly DirectionName[];
 	frames: number;
 	cell: { w: number; h: number };
+	sideFacingAngle?: SideFacingAngle;
 }): string {
 	const item = creativePrompt(o.item, slotOf(o.slot)),
 		color = KEY_NAME[o.key],
@@ -1141,7 +1144,7 @@ export function itemSheetPrompt(o: {
 		o.dirs
 			.map(
 				(d, k) =>
-					`Row ${k + 1}: frame 1 is the reference design ${facing(d)}, then a ${o.frames}-frame ${action} animation ${facing(d)}.`
+					`Row ${k + 1}: frame 1 is the reference design ${facing(d, o.sideFacingAngle)}, then a ${o.frames}-frame ${action} animation ${facing(d, o.sideFacingAngle)}.`
 			)
 			.join(' ') +
 		` The reference shows the mannequin wearing ${item}. ` +
@@ -1324,19 +1327,28 @@ export function planAnchoredMove(
 	});
 }
 
-const facing = (d: string) =>
-	`facing ${d}${d === 'south' ? ' (front view)' : d === 'north' ? ' (back view)' : d.includes('-') ? ` (${d.startsWith('south') ? 'front' : 'back'} three-quarter view)` : ' (side view)'}`;
+const facing = (direction: string, sideFacingAngle?: SideFacingAngle) => {
+	const horizontal = direction === 'east' || direction === 'west';
+	if (horizontal && sideFacingAngle === 22.5)
+		return `facing ${direction} with the slight turn toward the viewer shown in the supplied frame`;
+	const d = horizontal ? artFacing({ sideFacingAngle }, direction) : direction;
+	return `facing ${d}${d === 'south' ? ' (front view)' : d === 'north' ? ' (back view)' : d.includes('-') ? ` (${d.startsWith('south') ? 'front' : 'back'} three-quarter view)` : ' (side view)'}`;
+};
 /** "Cells in order: 8 cells walk facing south (front view), …" */
-export function cellsNote(cells: string[], anchor?: string): string {
+export function cellsNote(
+	cells: string[],
+	anchor?: string,
+	sideFacingAngle?: SideFacingAngle
+): string {
 	const groups: [string, number][] = [];
 	for (const k of cells) {
 		const [a, d] = k.split('/'),
-			g = `${a} ${facing(d)}`;
+			g = `${a} ${facing(d, sideFacingAngle)}`;
 		if (groups.at(-1)?.[0] === g) groups.at(-1)![1]++;
 		else groups.push([g, 1]);
 	}
 	const ref = anchor
-		? `frame 1 = reference (${anchor.split('/')[0]} ${facing(anchor.split('/')[1])}), then `
+		? `frame 1 = reference (${anchor.split('/')[0]} ${facing(anchor.split('/')[1], sideFacingAngle)}), then `
 		: '';
 	return `Cells in order: ${ref}${groups.map(([g, n]) => `${n} cells ${g}`).join(', ')}. `;
 }
@@ -1346,17 +1358,19 @@ export function itemPrompt(
 	route: Route,
 	cells: string[],
 	anchor?: string,
-	concept = false
+	concept = false,
+	sideFacingAngle?: SideFacingAngle
 ): string {
 	if (concept)
-		return `Frame 1 shows the reference item only. Use its design and colors for the item on the remaining frames, not its background or pose. The following instructions and cell order apply only to frames 2 onward. ${itemPrompt(item, route, cells)}`;
-	if (route !== 'none') return chromaPrompt(item, route, cellsNote(cells, anchor), !!anchor);
+		return `Frame 1 shows the reference item only. Use its design and colors for the item on the remaining frames, not its background or pose. The following instructions and cell order apply only to frames 2 onward. ${itemPrompt(item, route, cells, undefined, false, sideFacingAngle)}`;
+	if (route !== 'none')
+		return chromaPrompt(item, route, cellsNote(cells, anchor, sideFacingAngle), !!anchor);
 	return (
 		`Add only ${item} to this pixel art character, drawn in its own colors, identical design in all frames. ` +
 		(anchor
 			? `Frame 1 already wears ${item}: copy exactly that design, colors and size onto the other frames. `
 			: '') +
-		`${cellsNote(cells, anchor)}Keep every other pixel, the pose, the outline and the transparent background exactly unchanged.`
+		`${cellsNote(cells, anchor, sideFacingAngle)}Keep every other pixel, the pose, the outline and the transparent background exactly unchanged.`
 	);
 }
 

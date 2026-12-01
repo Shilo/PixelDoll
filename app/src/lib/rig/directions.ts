@@ -10,6 +10,7 @@ import { centeredMirrorFrame, flipH, flipX, mirrorPartner } from './mirror.ts';
 import { opaqueBox } from './normalize.ts';
 import { retainMoveMetadata, retainMoves } from './moves.ts';
 import { flipSkeleton } from './skeleton.ts';
+import { isHorizontalFacing } from './sideFacing.ts';
 import {
 	ANCHORS,
 	baseHashOf,
@@ -78,6 +79,22 @@ export function directionProblemError(
 	if (!directions.length)
 		return new LocalizedError('Keep at least one direction.', 'directionProblem.keepOne');
 	const original = new Map(manifest.rig.directions.map((dir) => [dir.id, dir]));
+	const angle = manifest.rig.sideFacingAngle;
+	if (angle && directions.some(({ id }) => !isHorizontalFacing(id)))
+		return new LocalizedError(
+			'This facing angle supports east and west.',
+			'create.errors.facingAngleUnavailable'
+		);
+	if (
+		angle === 22.5 &&
+		directions.some(
+			({ id, mirrorOf }) => !mirrorOf && (!original.has(id) || original.get(id)?.mirrorOf)
+		)
+	)
+		return new LocalizedError(
+			'Keep the mirrored facing. It needs its own slight-turn artwork to be used independently.',
+			'directionProblem.slightTurnMirror'
+		);
 	if (new Set(directions.map(({ id }) => id)).size !== directions.length)
 		return new LocalizedError('A direction can only be used once.', 'directionProblem.duplicate');
 	for (const { id, mirrorOf } of directions) {
@@ -275,6 +292,7 @@ export async function configureDirections<Data extends DirectionData>(
 		} else {
 			(rig.rest ??= {})[id] = {
 				...rest,
+				registrationImage: original.rest?.[id]?.registrationImage,
 				image: flipRig ? await flipImage(rest.image) : rest.image,
 				keypoints: flipRig ? flipPose(rest.keypoints) : structuredClone(rest.keypoints)
 			};
@@ -465,7 +483,10 @@ export async function configureImportedDirections(
 		if (hash && !images.has(hash))
 			images.set(hash, newImages.get(hash) ?? project.images.get(hash)!);
 	};
-	for (const rest of Object.values(manifest.rig.rest ?? {})) add(rest?.image);
+	for (const rest of Object.values(manifest.rig.rest ?? {})) {
+		add(rest?.image);
+		add(rest?.registrationImage);
+	}
 	for (const item of manifest.items) {
 		for (const hash of Object.values(item.dressed ?? {})) add(hash);
 		for (const layer of item.layers)

@@ -327,6 +327,7 @@
 		"mirrorFrom": "Reflejar {source} en {name}"
 	},
 	"directionProblem": {
+		"slightTurnMirror": "Conserva la vista reflejada. Para usarla de forma independiente, necesita su propia imagen con un giro leve.",
 		"offCenterLayer": "Este personaje tiene una capa descentrada que no se puede reflejar.",
 		"keepOne": "Conserva al menos una dirección.",
 		"duplicate": "Cada dirección solo se puede usar una vez.",
@@ -2100,6 +2101,7 @@
 			"downloadZip": "Descargar ZIP del personaje",
 			"downloadZipNote": "Requiere un UUID de personaje válido o un enlace del creador de PixelLab. Descarga pública sin token de la cuenta; sin generaciones. El ZIP se inspecciona y se guarda en local.",
 			"createBase": "Crear personaje base",
+			"facingRotation": "Crear giro leve · {direction}",
 			"dressFrozen": {
 				"one": "Vestir fotogramas congelados · {count} fotograma",
 				"other": "Vestir fotogramas congelados · {count} fotogramas"
@@ -2198,6 +2200,7 @@
 		"titleSetup": "{name}: configuración del personaje",
 		"titleRegistering": "{name}: preparando las vistas",
 		"titleDrawing": "{name}: dibujando el personaje",
+		"titleFacingRotation": "{name}: girando la vista {direction}",
 		"titleMoveMotion": "{name}: movimiento de {move}, {direction}",
 		"titleMoveView": "{name}: {move}, {direction}",
 		"state": {
@@ -2477,6 +2480,8 @@
 			"creationIdentityBelongsAnother": "Esta identidad de creación pertenece a otro personaje guardado. Empieza un personaje nuevo para conservar ambos.",
 			"creationAttemptSavedFingerprint": "Este intento de creación no tiene una huella guardada.",
 			"creationAttemptInvalidProject": "Este intento de creación tiene una identidad de proyecto no válida. Empieza un personaje nuevo.",
+			"facingAngleUnavailable": "Elige la cámara lateral y solo este u oeste para ajustar el ángulo.",
+			"facingAngleFrame": "PixelLab no pudo crear un giro leve utilizable para {direction}.",
 			"reviewedJointCheckHashes": "Los hashes de las comprobaciones de articulaciones revisadas no son válidos. Revisa de nuevo los fotogramas del cuerpo y el costo.",
 			"jointCheckRecoveryIntent": "La intención de recuperación de comprobaciones de articulaciones no es válida.",
 			"bodyColorRepairIntent": "La intención de reparación de color del cuerpo no es válida.",
@@ -2709,6 +2714,14 @@
 			"directionsSection": "Direcciones del personaje",
 			"directionsHelp": "Elige qué vistas conservar y animar. V3 crea primero las ocho vistas originales. Cada botón de reflejo invierte la vista del lado opuesto. Si el botón está en azul, la vista es reflejada y se intercambian las manos (una espada en Mano principal aparece en la izquierda). La opción «8 únicas» conserva cada mano. Desactiva el reflejo para usar la imagen original de esa vista. Para una sola dirección, elige «Lateral: 2» y desactiva O.",
 			"directionPresets": "Preajustes de dirección",
+			"facingAngle": {
+				"help": "El modelo de IA de Avanzado sigue dibujando el personaje. El giro leve usa PixMiniMax para acercarse a 22,5°. El ángulo exacto puede variar.",
+				"label": "Ángulo de la vista",
+				"profile": "Perfil",
+				"slight": "Giro leve",
+				"threeQuarter": "Tres cuartos",
+				"degrees": "{angle}°"
+			},
 			"facingDirections": "Direcciones del personaje",
 			"modelHelp": "El modelo de PixelLab que dibuja el personaje. Cada modelo acepta sus propios tamaños de cuerpo y opciones, así que los controles cambian con él. Todos los modelos registran el personaje con V3, así que las animaciones y los objetos funcionan igual.",
 			"outlineHelp": "Indicación de estilo de contorno para Character V3. Puede que el modelo no la siga exactamente.",
@@ -2916,6 +2929,7 @@
 		"moreTemplates": "Más plantillas",
 		"moreTemplatesHelp": "Movimientos propios de PixelLab. Una plantilla sustituye al texto, necesita un personaje registrado en PixelLab y cuesta más que un movimiento descrito.",
 		"chooseTemplate": "Elige una plantilla…",
+		"templateUnavailableSlightTurn": "Los personajes con giro leve usan su imagen guardada para moverse. Elige Describir para crear un movimiento.",
 		"templateUnavailable": "Las plantillas necesitan un movimiento de Skeleton V3 en un personaje registrado en PixelLab y sin fotograma inicial.",
 		"describeMotion": "Describe el movimiento",
 		"motionOnly": "Describe solo el movimiento del cuerpo. Añade las armas y los accesorios como objetos.",
@@ -3436,6 +3450,8 @@
 		"notLiftable": "Elevarlo no basta: el movimiento está cortado por un lado o por arriba."
 	},
 	"createReview": {
+		"keepThreeQuarter": "Usar vistas de tres cuartos",
+		"retrySlightTurn": "Volver a crear el giro leve",
 		"resume": "Continuar con los resultados pagados",
 		"lift": "Subir para que quepa",
 		"liftDetail": "Sube todas las vistas {px} px dentro de su marco de {size} px.",

@@ -327,6 +327,7 @@
 		"mirrorFrom": "Mirror {name} from {source}"
 	},
 	"directionProblem": {
+		"slightTurnMirror": "Keep the mirrored facing. It needs its own slight-turn artwork to be used independently.",
 		"offCenterLayer": "This character has an off-center layer that cannot be mirrored.",
 		"keepOne": "Keep at least one direction.",
 		"duplicate": "A direction can only be used once.",
@@ -2100,6 +2101,7 @@
 			"downloadZip": "Download character ZIP",
 			"downloadZipNote": "Requires a valid character UUID or PixelLab creator link. Public download without an account token; no generations. The ZIP is inspected and saved locally.",
 			"createBase": "Create base character",
+			"facingRotation": "Draw slight turn · {direction}",
 			"dressFrozen": {
 				"one": "Dress frozen frames · {count} frame",
 				"other": "Dress frozen frames · {count} frames"
@@ -2198,6 +2200,7 @@
 		"titleSetup": "{name}: character setup",
 		"titleRegistering": "{name}: preparing the views",
 		"titleDrawing": "{name}: drawing the character",
+		"titleFacingRotation": "{name}: turning the {direction} view",
 		"titleMoveMotion": "{name}: {move} motion, {direction}",
 		"titleMoveView": "{name}: {move}, {direction}",
 		"state": {
@@ -2477,6 +2480,8 @@
 			"creationIdentityBelongsAnother": "This creation identity belongs to another saved character. Start a new character to keep both.",
 			"creationAttemptSavedFingerprint": "This creation attempt has no saved fingerprint.",
 			"creationAttemptInvalidProject": "This creation attempt has an invalid project identity. Start a new character.",
+			"facingAngleUnavailable": "Choose a Side camera and only east or west to set a facing angle.",
+			"facingAngleFrame": "PixelLab could not produce a usable slight turn for {direction}.",
 			"reviewedJointCheckHashes": "The reviewed joint-check hashes are invalid. Review the body frames and cost again.",
 			"jointCheckRecoveryIntent": "The joint-check recovery intent is invalid.",
 			"bodyColorRepairIntent": "The body color-repair intent is invalid.",
@@ -2709,6 +2714,14 @@
 			"directionsSection": "Character directions",
 			"directionsHelp": "Choose the views to keep and animate. V3 first creates all eight original views. Attached mirror buttons mirror a horizontal partner; a blue mirror button marks a derived view, so hands swap there (a Main hand sword appears in the left hand). Characters made with Unique 8 keep each hand. Turning it off uses that view’s original artwork. For one facing, choose Side-scroller 2 and turn W off.",
 			"directionPresets": "Direction presets",
+			"facingAngle": {
+				"help": "The AI model in Advanced still draws the character. Slight turn uses PixMiniMax to aim for 22.5°. The exact angle can vary.",
+				"label": "Facing angle",
+				"profile": "Side profile",
+				"slight": "Slight turn",
+				"threeQuarter": "Three-quarter",
+				"degrees": "{angle}°"
+			},
 			"facingDirections": "Facing directions",
 			"modelHelp": "The PixelLab model that draws the character. Each model accepts its own body sizes and options, so the controls change with it. Every model registers the character with V3, so moves and items work the same.",
 			"outlineHelp": "Outline style guidance for Character V3. The model may not follow it exactly.",
@@ -2916,6 +2929,7 @@
 		"moreTemplates": "More templates",
 		"moreTemplatesHelp": "PixelLab's own motions. A template replaces the prompt, needs a character registered with PixelLab and costs more than a described move.",
 		"chooseTemplate": "Choose a template…",
+		"templateUnavailableSlightTurn": "Slight-turn characters use their saved artwork for motion. Choose Describe to make a move.",
 		"templateUnavailable": "Templates need a Skeleton V3 move on a character registered with PixelLab, with no start frame.",
 		"describeMotion": "Describe the motion",
 		"motionOnly": "Describe body motion only. Add weapons and props as items.",
@@ -3436,6 +3450,8 @@
 		"notLiftable": "Lifting cannot fit this motion: it is cut at a side or at the top."
 	},
 	"createReview": {
+		"keepThreeQuarter": "Use three-quarter views",
+		"retrySlightTurn": "Draw the slight turn again",
 		"resume": "Continue with paid results",
 		"lift": "Raise to fit",
 		"liftDetail": "Raises all views {px} px in their {size} px frame.",

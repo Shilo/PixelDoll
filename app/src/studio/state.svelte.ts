@@ -4411,8 +4411,8 @@ const STOPPED = GENERATION_STOPPED;
 const SETUP_STOPPED = 'Setup stopped. Review Activity before trying again.';
 const REPAIR_REVIEW_RECOVERY =
 	'The review could not be saved. Use saved frames to recover it without another charge.';
-const halted = (r: { status?: string; requestText?: number }) =>
-	r.status === 'failed' || r.status === 'review' || r.requestText !== REQUEST_TEXT;
+const halted = (r: { status?: string; requestText?: number }, requestText = REQUEST_TEXT) =>
+	r.status === 'failed' || r.status === 'review' || r.requestText !== requestText;
 export interface Gen {
 	draft: Draft;
 	input: NewItemInput;
@@ -5903,6 +5903,8 @@ interface CreateAttempt {
 }
 export const creates = $state<CreateAttempt[]>([]);
 const createDraftKey = (id: string) => `${db.CREATE_DRAFT_PREFIX}${id}`;
+// Older tabs cannot interpret the angle. Keep them from automatically resuming this paid draft as a profile.
+const createRequestText = (spec: CreateSpec) => REQUEST_TEXT + (spec.sideFacingAngle ? 1 : 0);
 async function readCreateDrafts() {
 	return (await db.all<FlowDraft<CreateSpec> & { id: string }>('projects')).filter(
 		(record) =>
@@ -5938,9 +5940,11 @@ export async function startCreate(
 	input: CreateSpec,
 	present = false,
 	attemptId?: string,
-	publishedOnly = false
+	publishedOnly = false,
+	reuseOnly = false
 ) {
 	if (!canDriveCreate()) return;
+	const revision = queue.credentialRevision;
 	// A new creation fixes its placement now (absent when 0, like other defaults); a resumed one keeps the lift its
 	// registration was sent with.
 	const lift = input.projectId || !input.frame ? input.lift : canvasLift(input.size, input.frame);
@@ -5970,7 +5974,7 @@ export async function startCreate(
 			id: key,
 			spec,
 			status: 'running',
-			requestText: REQUEST_TEXT
+			requestText: createRequestText(spec)
 		});
 		const flow = await createFlow();
 		if (!current()) return;
@@ -5983,7 +5987,9 @@ export async function startCreate(
 				if (current() && !callbacksDone) run.views = views;
 			},
 			undefined,
-			publishedOnly
+			publishedOnly,
+			reuseOnly,
+			revision
 		);
 		if (!current()) return;
 		callbacksDone = true;
@@ -6050,14 +6056,21 @@ export async function resumeCreate() {
 		for (const record of records) {
 			const id = record.id.slice(db.CREATE_DRAFT_PREFIX.length);
 			if (creates.some((run) => run.id === id)) continue;
-			if (!halted(record)) {
+			if (!halted(record, createRequestText(record.spec))) {
 				const projectId = queue.role === 'leader' && !queue.key ? record.spec.projectId : undefined;
 				// The Create pipeline checks the exact publication receipt before it can request anything.
 				const published =
 					projectId && (await db.get<StoredProject>('projects', projectId))?.creationSpec;
 				if (!canDriveCreate()) return;
 				if (!published && deferKeylessFlow('create')) createResumed = false;
-				else void startCreate(record.spec, false, id, !!published);
+				else
+					void startCreate(
+						record.spec,
+						false,
+						id,
+						!!published,
+						record.spec.sideFacingAngle === 22.5
+					);
 			} else {
 				const run = addCreate(id, record.spec);
 				run.progress = record.progress ?? null;

@@ -320,6 +320,7 @@
 		"mirrorFrom": "Cerminkan {name} dari {source}"
 	},
 	"directionProblem": {
+		"slightTurnMirror": "Pertahankan tampilan cermin. Agar bisa dipakai sendiri, tampilan ini perlu gambar putaran kecilnya sendiri.",
 		"offCenterLayer": "Karakter ini memiliki lapisan yang tidak terpusat dan tidak dapat dicerminkan.",
 		"keepOne": "Pertahankan setidaknya satu arah.",
 		"duplicate": "Setiap arah hanya dapat digunakan sekali.",
@@ -2037,6 +2038,7 @@
 			"downloadZip": "Unduh ZIP karakter",
 			"downloadZipNote": "Memerlukan UUID karakter yang valid atau tautan pembuat karakter PixelLab. Unduhan publik tanpa token akun dan tanpa generasi. ZIP diperiksa dan disimpan secara lokal.",
 			"createBase": "Buat karakter dasar",
+			"facingRotation": "Buat putaran kecil · {direction}",
 			"dressFrozen": {
 				"other": "Kenakan perlengkapan pada frame terkunci · {count} frame"
 			},
@@ -2131,6 +2133,7 @@
 		"titleSetup": "{name}: penyiapan karakter",
 		"titleRegistering": "{name}: menyiapkan tampilan",
 		"titleDrawing": "{name}: menggambar karakter",
+		"titleFacingRotation": "{name}: memutar tampilan {direction}",
 		"titleMoveMotion": "{name}: gerakan {move}, {direction}",
 		"titleMoveView": "{name}: {move}, {direction}",
 		"state": {
@@ -2402,6 +2405,8 @@
 			"creationIdentityBelongsAnother": "Identitas pembuatan ini milik karakter tersimpan lain. Mulai karakter baru untuk menyimpan keduanya.",
 			"creationAttemptSavedFingerprint": "Percobaan pembuatan ini tidak memiliki sidik data tersimpan.",
 			"creationAttemptInvalidProject": "Identitas proyek pada percobaan pembuatan ini tidak valid. Mulai karakter baru.",
+			"facingAngleUnavailable": "Pilih kamera samping dan hanya arah timur atau barat untuk mengatur sudut hadap.",
+			"facingAngleFrame": "PixelLab tidak bisa membuat putaran kecil yang layak untuk {direction}.",
 			"reviewedJointCheckHashes": "Hash pemeriksaan sendi yang ditinjau tidak valid. Tinjau ulang frame tubuh dan biayanya.",
 			"jointCheckRecoveryIntent": "Instruksi pemulihan pemeriksaan sendi tidak valid.",
 			"bodyColorRepairIntent": "Instruksi perbaikan warna tubuh tidak valid.",
@@ -2634,6 +2639,14 @@
 			"directionsSection": "Arah karakter",
 			"directionsHelp": "Pilih tampilan yang ingin dipertahankan dan dianimasikan. V3 terlebih dahulu membuat kedelapan tampilan asli. Tombol cermin di sebelah arah membalik tampilan pasangannya secara horizontal. Tombol biru menandai tampilan hasil cerminan, sehingga tangan bertukar sisi di sana (pedang di Tangan utama terlihat di tangan kiri). Karakter dengan 8 arah unik mempertahankan masing-masing tangan. Nonaktifkan cerminan untuk memakai gambar asli arah itu. Untuk satu arah hadap, pilih Gulir samping 2 arah lalu nonaktifkan B.",
 			"directionPresets": "Prasetel arah",
+			"facingAngle": {
+				"help": "Model AI di pengaturan Lanjutan tetap menggambar karakter. Putar sedikit memakai PixMiniMax dengan target 22,5°. Sudutnya bisa berbeda.",
+				"label": "Sudut hadap",
+				"profile": "Tampak samping",
+				"slight": "Sedikit menoleh",
+				"threeQuarter": "Tiga perempat",
+				"degrees": "{angle}°"
+			},
 			"facingDirections": "Arah hadap",
 			"modelHelp": "Model PixelLab yang menggambar karakter. Pilihan ukuran tubuh dan opsi berbeda untuk tiap model, jadi kontrolnya ikut berubah. Semua model mendaftarkan karakter dengan V3, sehingga animasi dan item bekerja dengan cara yang sama.",
 			"outlineHelp": "Petunjuk gaya garis tepi untuk Character V3. Model mungkin tidak mengikutinya secara persis.",
@@ -2836,6 +2849,7 @@
 		"moreTemplates": "Templat lainnya",
 		"moreTemplatesHelp": "Gerakan bawaan PixelLab. Templat menggantikan teks, memerlukan karakter yang terdaftar di PixelLab, dan lebih mahal daripada gerakan yang dijelaskan.",
 		"chooseTemplate": "Pilih templat…",
+		"templateUnavailableSlightTurn": "Karakter yang sedikit berputar menggunakan gambar tersimpan untuk gerakan. Pilih Deskripsikan untuk membuat gerakan.",
 		"templateUnavailable": "Templat memerlukan gerakan Skeleton V3 pada karakter yang terdaftar di PixelLab, tanpa bingkai awal.",
 		"describeMotion": "Deskripsikan gerakannya",
 		"motionOnly": "Jelaskan gerakan tubuh saja. Tambahkan senjata dan properti sebagai item.",
@@ -3341,6 +3355,8 @@
 		"notLiftable": "Menaikkan tidak cukup: gerakan terpotong di sisi atau di atas."
 	},
 	"createReview": {
+		"keepThreeQuarter": "Gunakan tampilan tiga perempat",
+		"retrySlightTurn": "Buat ulang putaran kecil",
 		"resume": "Lanjutkan dengan hasil berbayar",
 		"lift": "Naikkan agar muat",
 		"liftDetail": "Mengangkat semua tampilan {px} px di dalam bingkai {size} px.",

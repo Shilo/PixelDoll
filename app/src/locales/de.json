@@ -327,6 +327,7 @@
 		"mirrorFrom": "{name} aus {source} spiegeln"
 	},
 	"directionProblem": {
+		"slightTurnMirror": "Behalte die gespiegelte Ansicht. Für eine eigenständige Ansicht braucht sie eine eigene leicht gedrehte Zeichnung.",
 		"offCenterLayer": "Diese Figur hat eine nicht zentrierte Ebene, die sich nicht spiegeln lässt.",
 		"keepOne": "Behalte mindestens eine Blickrichtung.",
 		"duplicate": "Jede Blickrichtung kann nur einmal verwendet werden.",
@@ -2100,6 +2101,7 @@
 			"downloadZip": "Figuren-ZIP herunterladen",
 			"downloadZipNote": "Benötigt eine gültige Figuren-UUID oder einen Link zum PixelLab-Editor. Öffentlicher Download ohne Konto-Token und ohne Generierungen. Das ZIP wird geprüft und lokal gespeichert.",
 			"createBase": "Grundfigur erstellen",
+			"facingRotation": "Leichte Drehung zeichnen · {direction}",
 			"dressFrozen": {
 				"one": "Fixierte Frames ausstatten · {count} Frame",
 				"other": "Fixierte Frames ausstatten · {count} Frames"
@@ -2198,6 +2200,7 @@
 		"titleSetup": "{name}: Figur einrichten",
 		"titleRegistering": "{name}: Ansichten werden vorbereitet",
 		"titleDrawing": "{name}: Figur wird gezeichnet",
+		"titleFacingRotation": "{name}: Die Ansicht {direction} wird gedreht",
 		"titleMoveMotion": "{name}: Bewegung für {move}, {direction}",
 		"titleMoveView": "{name}: {move}, {direction}",
 		"state": {
@@ -2477,6 +2480,8 @@
 			"creationIdentityBelongsAnother": "Diese Erstellungs-ID gehört zu einer anderen gespeicherten Figur. Erstelle eine neue Figur, um beide zu behalten.",
 			"creationAttemptSavedFingerprint": "Für diesen Erstellungsversuch ist kein Fingerabdruck gespeichert.",
 			"creationAttemptInvalidProject": "Dieser Erstellungsversuch hat eine ungültige Projekt-ID. Erstelle eine neue Figur.",
+			"facingAngleUnavailable": "Wähle die Seitenkamera und nur Ost oder West, um einen Blickwinkel einzustellen.",
+			"facingAngleFrame": "PixelLab konnte keine brauchbare leichte Drehung für {direction} erstellen.",
 			"reviewedJointCheckHashes": "Die Hashes der geprüften Gelenkprüfungen sind ungültig. Prüfe die Grundkörperframes und Kosten erneut.",
 			"jointCheckRecoveryIntent": "Die Anforderung zur Wiederherstellung der Gelenkprüfung ist ungültig.",
 			"bodyColorRepairIntent": "Die Anforderung zur Farbkorrektur am Grundkörper ist ungültig.",
@@ -2709,6 +2714,14 @@
 			"directionsSection": "Blickrichtungen der Figur",
 			"directionsHelp": "Wähle die Ansichten, die du behalten und animieren möchtest. V3 erstellt zunächst alle acht Originalansichten. Die zugehörigen Spiegelschaltflächen spiegeln die waagerecht gegenüberliegende Ansicht. Eine blaue Schaltfläche markiert eine abgeleitete Ansicht: Dort tauschen die Hände die Seiten (ein Schwert in der Haupthand erscheint links). Mit „8 eigene Ansichten“ erstellte Figuren behalten ihre Handzuordnung. Wenn du die Spiegelung ausschaltest, wird die Originalgrafik der Ansicht verwendet. Für nur eine Blickrichtung wähle „Seitenansicht · 2“ und schalte W aus.",
 			"directionPresets": "Vorgaben für Blickrichtungen",
+			"facingAngle": {
+				"help": "Das KI-Modell unter Erweitert zeichnet weiterhin die Figur. Für die leichte Drehung zielt PixMiniMax auf 22,5°. Der genaue Winkel kann abweichen.",
+				"label": "Blickwinkel",
+				"profile": "Seitenprofil",
+				"slight": "Leicht gedreht",
+				"threeQuarter": "Dreiviertelansicht",
+				"degrees": "{angle}°"
+			},
 			"facingDirections": "Blickrichtungen",
 			"modelHelp": "Das PixelLab-Modell, das die Figur zeichnet. Jedes Modell unterstützt eigene Grundkörpergrößen und Optionen, daher ändern sich die Einstellungen mit dem Modell. Alle Modelle registrieren die Figur mit V3, damit Animationen und Gegenstände gleich funktionieren.",
 			"outlineHelp": "Vorgabe für den Konturstil bei Character V3. Das Modell kann davon abweichen.",
@@ -2916,6 +2929,7 @@
 		"moreTemplates": "Weitere Vorlagen",
 		"moreTemplatesHelp": "Eigene Bewegungen von PixelLab. Eine Vorlage ersetzt den Prompt, braucht eine bei PixelLab registrierte Figur und kostet mehr als eine beschriebene Animation.",
 		"chooseTemplate": "Vorlage wählen…",
+		"templateUnavailableSlightTurn": "Figuren mit leichter Drehung verwenden für Bewegungen ihre gespeicherten Bilder. Wähle Beschreiben, um eine Bewegung zu erstellen.",
 		"templateUnavailable": "Vorlagen brauchen eine Skeleton-V3-Animation für eine bei PixelLab registrierte Figur, ohne Startframe.",
 		"describeMotion": "Beschreibe die Bewegung",
 		"motionOnly": "Beschreibe nur die Körperbewegung. Füge Waffen und Requisiten als Gegenstände hinzu.",
@@ -3436,6 +3450,8 @@
 		"notLiftable": "Anheben reicht nicht: Die Bewegung ist seitlich oder oben abgeschnitten."
 	},
 	"createReview": {
+		"keepThreeQuarter": "Dreiviertelansichten verwenden",
+		"retrySlightTurn": "Leichte Drehung erneut zeichnen",
 		"resume": "Mit bezahlten Ergebnissen fortfahren",
 		"lift": "Zum Einpassen anheben",
 		"liftDetail": "Hebt alle Ansichten im {size}-px-Rahmen um {px} px an.",

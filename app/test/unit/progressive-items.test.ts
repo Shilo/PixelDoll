@@ -285,7 +285,8 @@ test('standing gear fits only missing drawn views and reuses exact saved joints 
 	rig.directions[2].mirrorOf = 'east';
 	const standing = rig.animations[0].id;
 	const { image: hash, keypoints } = rig.rest!.east!;
-	rig.rest!.east = { image: hash, keypoints: [] };
+	const registrationImage = rig.rest!.south!.image;
+	rig.rest!.east = { image: hash, keypoints: [], registrationImage };
 	const hat = { slot: 'head', name: 'Helmet', prompt: 'steel helmet' };
 	const sword = { slot: 'main_hand', name: 'Sword', prompt: 'long steel sword' };
 	expect(itemRoute.plan(rig, ctx, hat)).toMatchObject({
@@ -330,7 +331,7 @@ test('standing gear fits only missing drawn views and reuses exact saved joints 
 	]);
 	expect(items.map(({ layers }) => layers)).toEqual(originalLayers);
 	expect(rig.pivot).toEqual(originalPivot);
-	expect(rig.rest?.east).toEqual({ image: hash, keypoints });
+	expect(rig.rest?.east).toEqual({ image: hash, keypoints, registrationImage });
 	expect(rec.skeletons?.[`${standing}/north/0`]).toBeDefined();
 	expect(rec.character).toBeUndefined();
 	expect(itemRoute.plan(rig, ctx, sword).jointViews).toEqual([]);

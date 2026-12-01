@@ -1,10 +1,12 @@
 <script lang="ts">
 	import Sheet from './Sheet.svelte';
 	import TierNotice from './TierNotice.svelte';
-	import { GENERATION_RECOMMENDATION } from '../lib/pixellab/plans.ts';
+	import { GENERATION_RECOMMENDATION, tierDecision } from '../lib/pixellab/plans.ts';
+	import { app } from '../lib/app.svelte.ts';
 	import { customize } from './experience/state.svelte.ts';
 	import { default as ApiPeek } from './ApiPeek.svelte';
 	import { routes } from '../lib/pixellab/routes.ts';
+	import { queue } from '../lib/pixellab/queue.ts';
 	import { characterEnhanceInput } from './enhanceCharacter.ts';
 	import { createPlan } from './apiPlans.ts';
 	import { formDrafts } from './formDrafts.ts';
@@ -15,6 +17,7 @@
 	import type { Project } from '../lib/store/manifest.ts';
 	import type { ClipQa } from '../lib/rig/clips.ts';
 	import {
+		createMinimumTier,
 		reviewCreateResults,
 		type CreatePaidOption,
 		type CreatePaidReview,
@@ -33,6 +36,7 @@
 		freshSeed,
 		newCharacterDraft,
 		draftTyped,
+		sideFacingAngleOf,
 		styleOf
 	} from './characterConfig.ts';
 	import { nameFrom, bodyQualityNote as plain } from './model.ts';
@@ -126,9 +130,14 @@
 		frame: frameSize,
 		view: d.view,
 		directions: facingOf(d),
+		sideFacingAngle: sideFacingAngleOf(d),
 		exactPrompt: true,
 		...styleOf(d)
 	});
+	const minimumTier = $derived(createMinimumTier(creating?.spec ?? formSpec));
+	const tierBlocked = $derived(
+		tierDecision(app.balance, { required: minimumTier }).kind === 'required'
+	);
 	const est = $derived(estimate(creating?.spec ?? formSpec));
 	const cost = $derived(
 		est.gens === est.maxGens
@@ -201,6 +210,15 @@
 			active = false;
 		};
 	});
+	$effect(() => {
+		const ids = paid?.running;
+		if (!ids?.length) return;
+		let active = true;
+		void Promise.allSettled(ids.map((id) => queue.settled(id))).then(() => {
+			if (active) paidReads++;
+		});
+		return () => (active = false);
+	});
 	function choosePaid(option: CreatePaidOption) {
 		if (!creating) return;
 		const id = creating.id,
@@ -209,7 +227,8 @@
 			if (creates.some((attempt) => attempt.id === id && attempt.error && !attempt.running))
 				void startCreate(spec, true, id);
 		};
-		if (option.paid) withKey(go, 0, generationPurchase(spec.name, option.gens));
+		if (option.paid)
+			withKey(go, createMinimumTier(spec), generationPurchase(spec.name, option.gens));
 		else go();
 	}
 	let frame = $state(0);
@@ -220,7 +239,8 @@
 	const k = $derived(Math.max(1, Math.floor(ui.dpr * (ui.size === 'compact' ? 1.25 : 2))));
 
 	function go() {
-		if (createPresentation.id || errors.length || enhancing || referenceLoading) return;
+		if (createPresentation.id || errors.length || enhancing || referenceLoading || tierBlocked)
+			return;
 		formDrafts.character = $state.snapshot(d);
 		const spec = {
 			...$state.snapshot(formSpec),
@@ -232,7 +252,7 @@
 				formDrafts.character = undefined;
 				void startCreate(spec, true);
 			},
-			0,
+			createMinimumTier(spec),
 			{
 				name: spec.name,
 				estimate: cost
@@ -413,7 +433,7 @@
 		</div>
 	{:else}
 		<TierNotice
-			minimumTier={0}
+			{minimumTier}
 			recommendedTier={GENERATION_RECOMMENDATION.tier}
 			feature={t('create.sheet.feature')}
 			recommendation={GENERATION_RECOMMENDATION.reason}
@@ -487,7 +507,7 @@
 										)
 											void startCreate(spec, true, id);
 									},
-									0,
+									createMinimumTier(spec),
 									{
 										name: spec.name,
 										estimate: cost
@@ -516,7 +536,7 @@
 					class="bu-action btn primary lg"
 					data-variant="primary"
 					aria-describedby={blocker ? blockerId + ' ' + costId : costId}
-					disabled={!!errors.length || enhancing || referenceLoading}
+					disabled={!!errors.length || enhancing || referenceLoading || tierBlocked}
 					data-trail="create.generate"
 					onclick={go}
 					>{accepted.length ? t('create.sheet.createAnyway') : t('create.sheet.create')}

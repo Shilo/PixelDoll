@@ -320,6 +320,7 @@
 		"mirrorFrom": "{source}を反転して{name}にする"
 	},
 	"directionProblem": {
+		"slightTurnMirror": "反転の向きはそのままにしてください。個別に使うには、その向き専用のやや斜めの画像が必要です。",
 		"offCenterLayer": "このキャラクターには中央からずれているため反転できないレイヤーがあります。",
 		"keepOne": "少なくとも1つの向きを残してください。",
 		"duplicate": "同じ向きは1回しか使えません。",
@@ -2037,6 +2038,7 @@
 			"downloadZip": "キャラクターのZIPをダウンロード",
 			"downloadZipNote": "有効なキャラクターUUIDまたはPixelLabの作成画面のリンクが必要です。公開ZIPのダウンロードにトークンは送信せず、生成回数も消費しません。ZIPの内容を確認してから、このデバイスに保存します。",
 			"createBase": "素体を作成",
+			"facingRotation": "やや斜めの画像を作成 · {direction}",
 			"dressFrozen": {
 				"other": "固定したフレームに着せる・{count}フレーム"
 			},
@@ -2131,6 +2133,7 @@
 		"titleSetup": "{name}：キャラクターのセットアップ",
 		"titleRegistering": "{name}：向きを準備",
 		"titleDrawing": "{name}：キャラクターを描画",
+		"titleFacingRotation": "{name}：{direction}の画像を回転中",
 		"titleMoveMotion": "{name}：{move}の動き、{direction}",
 		"titleMoveView": "{name}：{move}、{direction}",
 		"state": {
@@ -2402,6 +2405,8 @@
 			"creationIdentityBelongsAnother": "この作成IDは別の保存済みキャラクターのものです。両方を残すには、新しいキャラクターを始めてください。",
 			"creationAttemptSavedFingerprint": "この作成の試行には、保存されたフィンガープリントがありません。",
 			"creationAttemptInvalidProject": "この作成の試行のプロジェクトIDが無効です。新しいキャラクターを始めてください。",
+			"facingAngleUnavailable": "向きの角度を設定するには、横視点と東または西だけを選んでください。",
+			"facingAngleFrame": "PixelLabで{direction}のやや斜めの画像を作成できませんでした。",
 			"reviewedJointCheckHashes": "確認済みの関節チェックのハッシュが無効です。体のフレームと費用をもう一度確認してください。",
 			"jointCheckRecoveryIntent": "関節チェックの復旧の指定が無効です。",
 			"bodyColorRepairIntent": "体の色の修復の指定が無効です。",
@@ -2634,6 +2639,14 @@
 			"directionsSection": "キャラクターの向き",
 			"directionsHelp": "残してアニメーションさせる向きを選びます。V3は、まず元の8方向すべての画像を作成します。向きの横にある反転ボタンを使うと、左右の対になる向きの画像を反転します。青いボタンは反転で作った向きで、持ち手が左右で入れ替わります（メインハンドの剣が左手に表示されます）。「個別8方向」で作成した場合、向きを変えても持ち手は変わりません。反転をオフにすると、その向きの元の画像を使います。1方向だけにするには、「横スクロール2方向」を選び、西をオフにしてください。",
 			"directionPresets": "向きのプリセット",
+			"facingAngle": {
+				"help": "キャラクターの描画には詳細設定のAIモデルを使用します。軽いひねりにはPixMiniMaxを使用し、22.5°を目指します。実際の角度は異なる場合があります。",
+				"label": "向きの角度",
+				"profile": "真横",
+				"slight": "やや斜め",
+				"threeQuarter": "斜め向き",
+				"degrees": "{angle}°"
+			},
 			"facingDirections": "向き",
 			"modelHelp": "キャラクターを描画するPixelLabのモデルです。モデルごとに対応する体のサイズやオプションが異なるため、設定項目も変わります。どのモデルでもキャラクターはV3で登録されるため、モーションとアイテムは同じように使えます。",
 			"outlineHelp": "Character V3向けのアウトラインのスタイルの指定です。モデルが正確に従わない場合があります。",
@@ -2836,6 +2849,7 @@
 		"moreTemplates": "その他のテンプレート",
 		"moreTemplatesHelp": "PixelLab 独自のモーションです。テンプレートはテキストの代わりに使われ、PixelLab に登録済みのキャラクターが必要で、テキストから作るモーションより費用がかかります。",
 		"chooseTemplate": "テンプレートを選択…",
+		"templateUnavailableSlightTurn": "軽くひねったキャラクターの動きには保存済みの画像を使います。「説明」を選んで動きを作成してください。",
 		"templateUnavailable": "テンプレートには、PixelLab に登録済みのキャラクターでの Skeleton V3 モーションと、開始フレームなしが必要です。",
 		"describeMotion": "動きを説明",
 		"motionOnly": "体の動きだけを説明してください。武器や小道具はアイテムとして追加します。",
@@ -3341,6 +3355,8 @@
 		"notLiftable": "持ち上げても収まりません：モーションが横か上で切れています。"
 	},
 	"createReview": {
+		"keepThreeQuarter": "斜め向きの画像を使う",
+		"retrySlightTurn": "やや斜めの画像を作り直す",
 		"resume": "支払い済みの結果で続ける",
 		"lift": "持ち上げて収める",
 		"liftDetail": "すべての向きで、{size} px のフレーム内の画像を {px} px 上げます。",

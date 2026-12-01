@@ -14,6 +14,7 @@ import {
 	type Img
 } from '../image/png.ts';
 import { normalize, opaqueBox } from '../rig/normalize.ts';
+import { artFacing } from '../rig/sideFacing.ts';
 import { sha256, stableStringify } from '../image/hash.ts';
 import { cellHash, cellKey, matchesStanding, rigArtworkVersion, type Sha256 } from '../rig/rig.ts';
 import {
@@ -678,7 +679,8 @@ async function gridReq(
 			refs: refs.map((r) => r.dir),
 			cell,
 			cols,
-			parts: callParts(cells)
+			parts: callParts(cells),
+			sideFacingAngle: rig.sideFacingAngle
 		}),
 		inpainting_image: { image: await b64(g.image), size: { width: g.image.w, height: g.image.h } },
 		mask_image: { image: await b64(g.mask), size: { width: g.mask.w, height: g.mask.h } },
@@ -743,7 +745,7 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 			slot: requireSlot(ctx.rec.manifest, d.spec.slot),
 			key: route,
 			anim,
-			dir,
+			dir: artFacing(rig, dir),
 			seed: c.seed,
 			cell: rig.cell,
 			pad,
@@ -793,7 +795,8 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 				route,
 				c.cells,
 				c.reference?.cell ?? (anchored(k, c.kind) ? d.calls[0].cells[0] : undefined),
-				c.concept
+				c.concept,
+				rig.sideFacingAngle
 			),
 			c.seed,
 			cell
@@ -2308,7 +2311,7 @@ export async function poseItemClip(
 						slot: requireSlot(ctx.rec.manifest, item.slot),
 						key,
 						anim,
-						dir,
+						dir: artFacing(rig, dir),
 						seed,
 						cell: rig.cell,
 						pad,
@@ -3419,7 +3422,8 @@ export async function itemSheetRequest(
 			anim,
 			dirs,
 			frames,
-			cell
+			cell,
+			sideFacingAngle: m.rig.sideFacingAngle
 		}),
 		edit_images: [{ ...size, image: png(bytesToBase64(await encodePngBytes(sent))) }],
 		image_size: size,

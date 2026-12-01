@@ -96,7 +96,14 @@ async function registration(
 		plan.registrationDirections === 8 ? DIRECTIONS : (['south', 'east', 'north', 'west'] as const);
 	const direction_images = Object.fromEntries(
 		await Promise.all(
-			directions.filter((d) => d !== 'south').map(async (d) => [d, png(await b64(plan.rest[d]!))])
+			directions
+				.filter((d) => d !== 'south')
+				.map(async (d) => {
+					const original = project.manifest.rig.rest?.[d]?.registrationImage;
+					const image = original ? project.images.get(original) : plan.rest[d];
+					if (!image) throw new Error(`Missing standing registration artwork for ${d}.`);
+					return [d, png(await b64(image))];
+				})
 		)
 	);
 	return routes.createCharacterV3({

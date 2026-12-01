@@ -73,12 +73,16 @@ test('paid feature checks do not reject allowed tools, reads, unknown plans, or 
 		'/create-character-pro',
 		'/create-character-pro-flash',
 		'/animate-with-skeleton-v3',
-		'/animate-pixminimax',
 		'/animate-with-text-v3',
 		'/estimate-skeleton'
 	])
 		expect(planRestriction(free, req(endpoint))).toBeNull();
-	for (const endpoint of ['/edit-animation-v2', '/inpaint-v3', '/transfer-outfit-v2'])
+	for (const endpoint of [
+		'/edit-animation-v2',
+		'/inpaint-v3',
+		'/transfer-outfit-v2',
+		'/animate-pixminimax'
+	])
 		expect(planRestriction(free, req(endpoint))).toContain('Tier 1');
 	expect(planRestriction(free, { ...req('/create-character-v3'), minimumTier: 1 })).toContain(
 		'No request sent'

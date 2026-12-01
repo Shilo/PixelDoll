@@ -42,7 +42,10 @@ export const GENERATION_RECOMMENDATION = {
 		'Free/Trial generations may have daily limits and limited availability during high demand. Review the estimated cost before continuing.'
 } as const;
 
+export const PIXMINIMAX_MINIMUM_TIER = 1;
+
 export const ENDPOINT_MINIMUM_TIERS: Readonly<Record<string, number>> = {
+	'/animate-pixminimax': PIXMINIMAX_MINIMUM_TIER,
 	'/edit-animation-v2': 1,
 	'/edit-images-v2': 1,
 	'/transfer-outfit-v2': 1,

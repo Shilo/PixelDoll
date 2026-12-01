@@ -320,6 +320,7 @@
 		"mirrorFrom": "{name} 대칭 원본: {source}"
 	},
 	"directionProblem": {
+		"slightTurnMirror": "대칭 방향을 유지하세요. 독립적으로 사용하려면 이 방향에도 살짝 돌린 그림이 필요해요.",
 		"offCenterLayer": "이 캐릭터에는 중앙에서 벗어나 대칭을 적용할 수 없는 레이어가 있어요.",
 		"keepOne": "방향을 하나 이상 유지하세요.",
 		"duplicate": "한 방향은 한 번만 사용할 수 있어요.",
@@ -2037,6 +2038,7 @@
 			"downloadZip": "캐릭터 ZIP 다운로드",
 			"downloadZipNote": "유효한 캐릭터 UUID나 PixelLab 크리에이터 링크가 필요해요. 계정 토큰 없이 공개 다운로드하며 생성은 없어요. ZIP은 검사 후 로컬에 저장돼요.",
 			"createBase": "기본 캐릭터 생성",
+			"facingRotation": "살짝 돌린 모습 그리기 · {direction}",
 			"dressFrozen": {
 				"other": "고정된 프레임에 입히기 · 프레임 {count}개"
 			},
@@ -2131,6 +2133,7 @@
 		"titleSetup": "{name}: 캐릭터 설정",
 		"titleRegistering": "{name}: 방향 준비",
 		"titleDrawing": "{name}: 캐릭터 그리기",
+		"titleFacingRotation": "{name}: {direction} 뷰를 돌리는 중",
 		"titleMoveMotion": "{name}: {move} 움직임, {direction}",
 		"titleMoveView": "{name}: {move}, {direction}",
 		"state": {
@@ -2402,6 +2405,8 @@
 			"creationIdentityBelongsAnother": "이 생성 ID는 다른 저장 캐릭터에 속해 있어요. 둘 다 보관하려면 새 캐릭터를 시작하세요.",
 			"creationAttemptSavedFingerprint": "이 생성 시도에 저장된 지문이 없어요.",
 			"creationAttemptInvalidProject": "이 생성 시도의 프로젝트 ID가 잘못됐어요. 새 캐릭터를 시작하세요.",
+			"facingAngleUnavailable": "각도를 설정하려면 측면 카메라를 선택하고 동쪽이나 서쪽만 선택하세요.",
+			"facingAngleFrame": "PixelLab에서 {direction} 방향의 살짝 돌린 모습을 만들지 못했어요.",
 			"reviewedJointCheckHashes": "검토한 관절 검사 해시가 잘못됐어요. 몸체 프레임과 비용을 다시 검토하세요.",
 			"jointCheckRecoveryIntent": "관절 검사 복구 의도가 잘못됐어요.",
 			"bodyColorRepairIntent": "몸체 색상 복구 의도가 잘못됐어요.",
@@ -2634,6 +2639,14 @@
 			"directionsSection": "캐릭터 방향",
 			"directionsHelp": "유지하고 애니메이션할 뷰를 선택하세요. V3는 먼저 여덟 개 원본 뷰를 모두 만들어요. 연결된 대칭 버튼은 가로 파트너를 대칭 복사하고, 파란 대칭 버튼은 파생 뷰를 표시하므로 그곳에서는 손이 바뀌어요(주 손 검은 왼손에 나타나요). 독립 8로 만든 캐릭터는 각 손을 유지해요. 끄면 해당 뷰의 원본 아트워크를 사용해요. 한 방향만 쓰려면 사이드 스크롤러 2를 선택하고 W를 끄세요.",
 			"directionPresets": "방향 프리셋",
+			"facingAngle": {
+				"help": "고급 설정의 AI 모델로 캐릭터를 그립니다. 살짝 돌리기는 PixMiniMax로 22.5°를 목표로 합니다. 실제 각도는 달라질 수 있습니다.",
+				"label": "캐릭터 각도",
+				"profile": "측면",
+				"slight": "살짝 돌림",
+				"threeQuarter": "사선",
+				"degrees": "{angle}°"
+			},
 			"facingDirections": "방향",
 			"modelHelp": "캐릭터를 그리는 PixelLab 모델이에요. 모델마다 지원하는 몸체 크기와 옵션이 달라서 컨트롤도 함께 바뀌어요. 모든 모델이 V3로 캐릭터를 등록하므로 동작과 아이템은 같게 작동해요.",
 			"outlineHelp": "Character V3용 외곽선 스타일 안내예요. 모델이 정확히 따르지 않을 수 있어요.",
@@ -2836,6 +2849,7 @@
 		"moreTemplates": "더 많은 템플릿",
 		"moreTemplatesHelp": "PixelLab 자체 모션이에요. 템플릿은 텍스트 대신 사용되고, PixelLab에 등록된 캐릭터가 필요하며, 설명으로 만드는 모션보다 비용이 더 들어요.",
 		"chooseTemplate": "템플릿 선택…",
+		"templateUnavailableSlightTurn": "살짝 돌린 캐릭터의 모션에는 저장된 이미지를 사용합니다. 모션을 만들려면 설명을 선택하세요.",
 		"templateUnavailable": "템플릿을 쓰려면 PixelLab에 등록된 캐릭터의 Skeleton V3 모션이 필요하고, 시작 프레임이 없어야 해요.",
 		"describeMotion": "움직임 설명",
 		"motionOnly": "몸체의 움직임만 설명하세요. 무기와 소품은 아이템으로 추가하세요.",
@@ -3341,6 +3355,8 @@
 		"notLiftable": "올려도 맞지 않아요: 모션이 옆이나 위에서 잘려 있어요."
 	},
 	"createReview": {
+		"keepThreeQuarter": "사선 뷰 사용",
+		"retrySlightTurn": "살짝 돌린 모습 다시 그리기",
 		"resume": "결제된 결과로 계속",
 		"lift": "올려서 맞추기",
 		"liftDetail": "{size}px 프레임 안에서 모든 방향의 이미지를 {px}px 올려요.",

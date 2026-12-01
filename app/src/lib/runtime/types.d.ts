@@ -339,6 +339,8 @@ export interface Keypoint {
 
 export interface RestView {
 	image: Sha256;
+	/** Original compass artwork retained for PixelLab's eight-view registration. */
+	registrationImage?: Sha256;
 	keypoints: Keypoint[];
 	registrationOnly?: true;
 }
@@ -418,6 +420,7 @@ export interface RigAnimation {
 export type AnchorTrack = Record<string, Partial<Record<DirectionName, [number, number][]>>>;
 
 export interface Rig {
+	sideFacingAngle?: 22.5 | 45;
 	view?: 'low top-down' | 'high top-down' | 'side';
 	template?: string;
 	cell: { w: number; h: number };

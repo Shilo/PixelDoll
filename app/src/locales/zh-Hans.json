@@ -320,6 +320,7 @@
 		"mirrorFrom": "从{source}镜像{name}"
 	},
 	"directionProblem": {
+		"slightTurnMirror": "请保留镜像朝向。要独立使用此朝向，需要为它制作专用的略微转向图。",
 		"offCenterLayer": "此角色有一个未居中的图层，无法镜像。",
 		"keepOne": "请至少保留一个朝向。",
 		"duplicate": "每个朝向只能使用一次。",
@@ -2037,6 +2038,7 @@
 			"downloadZip": "下载角色 ZIP",
 			"downloadZipNote": "需要有效的角色 UUID 或 PixelLab 角色创建器链接。公开下载无需账户令牌；不消耗生成次数。ZIP 会经过检查并保存在本地。",
 			"createBase": "创建基础角色",
+			"facingRotation": "绘制略微转向 · {direction}",
 			"dressFrozen": {
 				"other": "为冻结帧换装 · {count} 帧"
 			},
@@ -2131,6 +2133,7 @@
 		"titleSetup": "{name}：角色设置",
 		"titleRegistering": "{name}：准备视角",
 		"titleDrawing": "{name}：绘制角色",
+		"titleFacingRotation": "{name}：正在转动{direction}视图",
 		"titleMoveMotion": "{name}：{move}动作轨迹，{direction}",
 		"titleMoveView": "{name}：{move}，{direction}",
 		"state": {
@@ -2402,6 +2405,8 @@
 			"creationIdentityBelongsAnother": "此创建标识属于另一个已保存角色。请新建角色以同时保留两者。",
 			"creationAttemptSavedFingerprint": "此创建尝试没有已保存的指纹。",
 			"creationAttemptInvalidProject": "此创建尝试的项目标识无效。请新建角色。",
+			"facingAngleUnavailable": "请选择侧视相机，并且只选择东或西来设置朝向角度。",
+			"facingAngleFrame": "PixelLab 未能为{direction}生成可用的略微转向图。",
 			"reviewedJointCheckHashes": "已查看的关节检查哈希无效。请再次检查身体帧和费用。",
 			"jointCheckRecoveryIntent": "关节检查恢复意图无效。",
 			"bodyColorRepairIntent": "身体颜色修复意图无效。",
@@ -2634,6 +2639,14 @@
 			"directionsSection": "角色朝向",
 			"directionsHelp": "选择要保留和制作动画的视图。V3 首先创建全部八个原始视图。附带的镜像按钮会镜像水平配对的视图；蓝色镜像按钮标记派生视图，因此手会在那里互换（主手剑会出现在左手中）。使用独立 8 向创建的角色会保留每只手。关闭它会使用该视图的原始图像。若只需要一个朝向，请选择“横版 2 向”并关闭“西”。",
 			"directionPresets": "朝向预设",
+			"facingAngle": {
+				"help": "角色仍由高级设置中的 AI 模型绘制。轻微转身使用 PixMiniMax，目标角度为 22.5°。实际角度可能有所不同。",
+				"label": "角色朝向角度",
+				"profile": "正侧面",
+				"slight": "略微转向",
+				"threeQuarter": "四分之三侧面",
+				"degrees": "{angle}°"
+			},
 			"facingDirections": "朝向",
 			"modelHelp": "绘制角色的 PixelLab 模型。每个模型接受自己的身体尺寸和选项，因此控件会随之变化。每个模型都会以 V3 注册角色，因此动作和装备的工作方式相同。",
 			"outlineHelp": "Character V3 的描边风格指导。模型可能不会完全遵循。",
@@ -2836,6 +2849,7 @@
 		"moreTemplates": "更多模板",
 		"moreTemplatesHelp": "PixelLab 自带的动作。模板会取代文本，需要已注册到 PixelLab 的角色，并且比描述动作花费更多。",
 		"chooseTemplate": "选择模板…",
+		"templateUnavailableSlightTurn": "轻微转身的角色使用已保存的图像制作动作。请选择描述以创建动作。",
 		"templateUnavailable": "模板需要已注册到 PixelLab 的角色上的 Skeleton V3 动作，且不能有起始帧。",
 		"describeMotion": "描述动作",
 		"motionOnly": "只描述身体动作。武器和道具请通过装备添加。",
@@ -3341,6 +3355,8 @@
 		"notLiftable": "抬高也放不下：运动在侧边或顶部被裁切。"
 	},
 	"createReview": {
+		"keepThreeQuarter": "使用四分之三侧面视图",
+		"retrySlightTurn": "重新绘制略微转向",
 		"resume": "使用付费结果继续",
 		"lift": "上移以放入",
 		"liftDetail": "将所有视图在 {size} 像素的画框内向上移动 {px} 像素。",

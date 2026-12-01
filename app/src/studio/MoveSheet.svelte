@@ -605,17 +605,6 @@
 			: {})
 	});
 	const animationOptions = $derived(animationFor(model, chosenFrameCount));
-	// What the core resolves with no explicit count, so the Default label matches the price and the request.
-	const defaultFrames = $derived(
-		m
-			? moveFrames(m, {
-					action: describing ? undefined : action,
-					frames: baseFrames,
-					animation: { model }
-				})
-			: baseFrames
-	);
-	const shownFrames = $derived(userFrameCount ?? defaultFrames);
 	let managedMotion = $state<{
 		id: string;
 		key: string;
@@ -628,6 +617,7 @@
 	const managedMotionId = $derived(
 		(describing || !isAuthoredAction(action) || !!MOVE_TEMPLATES[action]) &&
 			!startFrom &&
+			rec?.manifest.rig.sideFacingAngle !== 22.5 &&
 			!draft?.skeletonRetry &&
 			!targetDirs.some((direction) => frameReferences[direction]?.start)
 			? rec?.character?.id
@@ -642,7 +632,11 @@
 		!!startFrom || targetDirs.some((direction) => !!frameReferences[direction]?.start)
 	);
 	const templateAccessId = $derived(
-		model === 'skeleton-v3' && advancedOpen && !replacing && !templateStartBlocked
+		model === 'skeleton-v3' &&
+			advancedOpen &&
+			!replacing &&
+			!templateStartBlocked &&
+			rec?.manifest.rig.sideFacingAngle !== 22.5
 			? rec?.character?.id
 			: undefined
 	);
@@ -681,6 +675,7 @@
 	const templatesBlocked = $derived(
 		recFor === doc.id &&
 			(!rec?.character?.id ||
+				rec?.manifest.rig.sideFacingAngle === 22.5 ||
 				templateStartBlocked ||
 				(!!templateAccess && templateAccess.source !== 'managed'))
 	);
@@ -730,6 +725,9 @@
 		return keepsDescribedRoute && moveTemplate(spec) ? { ...spec, action: undefined } : spec;
 	};
 	const motion = $derived(motionFor(model, animationOptions));
+	// Resolve the same route as the request, without an explicit count.
+	const defaultFrames = $derived(m ? moveFrames(m, motionFor(model, { model })) : baseFrames);
+	const shownFrames = $derived(userFrameCount ?? defaultFrames);
 	// The picker shows a template only while that template is the route, so editing the prompt or passing its frame
 	// count leaves the field empty and picking the same template again works.
 	const pickerValue = $derived(
@@ -2057,7 +2055,11 @@
 				</p>
 			{:else if templateNote === 'blocked'}
 				<p class="faint small" id={`${advancedId}-template-note`} role="status">
-					{t('moveSheet.templateUnavailable')}
+					{t(
+						m?.rig.sideFacingAngle === 22.5
+							? 'moveSheet.templateUnavailableSlightTurn'
+							: 'moveSheet.templateUnavailable'
+					)}
 				</p>
 			{/if}
 		</div>

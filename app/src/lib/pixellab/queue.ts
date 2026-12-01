@@ -103,6 +103,8 @@ export interface JobRec {
 	requestHash: string;
 	/** Pre-submit ownership for new State purchases and their quoted measurements. */
 	submitCredential?: SubmitCredential;
+	/** An unfinished purchase belongs to the explicit approval for this activity. */
+	boundActivity?: true;
 	state: RecState;
 	attempts: number;
 	requestStarted?: boolean; // persisted immediately before transport; false means preparation never reached a request
@@ -125,6 +127,15 @@ export interface JobRec {
 	costUnknown?: true; // settled without a usage report for every job: the cost is unknown, never $0
 	saving?: true; // snapshot only: finished in this tab, its result is still being stored (shown in progress, no Stop)
 }
+
+export const canReuseActivity = (
+	record: Pick<JobRec, 'state' | 'activityScope' | 'boundActivity'>,
+	activityScope?: string,
+	bound = false
+) =>
+	record.state === 'done' ||
+	record.activityScope === activityScope ||
+	(!record.boundActivity && !bound);
 
 const isManagedState = (record: JobRec) =>
 	record.method === 'POST' && record.endpoint === '/create-character-state';
@@ -1396,11 +1407,13 @@ export class Queue {
 		return [...this.recs.values()].reduce(
 			(n, r) =>
 				n +
-				(r.state === 'submitting'
-					? requestedSlots(r.endpoint, r.params)
-					: r.state === 'running'
-						? r.jobs.filter((s) => !s.done && !s.remoteDone).length
-						: 0),
+				(r.submitCredential && this.submitMatches.get(r.submitCredential) === false
+					? 0
+					: r.state === 'submitting'
+						? requestedSlots(r.endpoint, r.params)
+						: r.state === 'running'
+							? r.jobs.filter((s) => !s.done && !s.remoteDone).length
+							: 0),
 			0
 		);
 	}
@@ -1440,6 +1453,21 @@ export class Queue {
 		const same = (await submitDigest(binding.salt, key)) === binding.digest;
 		if (key === this.key) matches.set(binding, same);
 		return same;
+	}
+
+	get credentialRevision() {
+		return this.keyRevision;
+	}
+
+	async canResumeBoundSubmission(id: string): Promise<boolean> {
+		const record = this.recs.get(id);
+		if (record?.state !== 'queued') return true;
+		const key = this.key;
+		return (
+			!!record.submitCredential &&
+			(await this.matchesSubmitCredential(record.submitCredential, key)) &&
+			key === this.key
+		);
 	}
 
 	private async hasPreparedInputs(): Promise<boolean> {
@@ -1500,6 +1528,7 @@ export class Queue {
 			tag?: string;
 			activityScope?: string;
 			minimumTier?: number;
+			bindSubmitCredential?: boolean;
 			cache?: boolean;
 			resumeSafe?: boolean;
 			signal?: AbortSignal;
@@ -1519,7 +1548,8 @@ export class Queue {
 		if (meta.quotedEstimate && (req.method !== 'POST' || req.path !== '/estimate-skeleton'))
 			throw new Error('Quoted joint checks can only estimate a skeleton.');
 		const bindSubmit =
-			req.method === 'POST' && (meta.tag === 'studio-state' || !!meta.quotedEstimate);
+			req.method === 'POST' &&
+			(meta.tag === 'studio-state' || !!meta.quotedEstimate || !!meta.bindSubmitCredential);
 		const stateAdmission = !!meta.projectAdmission && !meta.quotedEstimate;
 		if (stateAdmission && (!bindSubmit || meta.tag !== 'studio-state'))
 			throw new Error(
@@ -1561,7 +1591,11 @@ export class Queue {
 		// A resumed paid flow must never turn a terminal/unknown outcome into another submission. Explicit re-rolls change seed.
 		const resumeSafe = meta.resumeSafe ?? req.method === 'POST';
 		const matches = (meta.quotedEstimate || meta.projectAdmission ? [] : [...this.recs.values()])
-			.filter((r) => r.requestHash === requestHash)
+			.filter(
+				(r) =>
+					r.requestHash === requestHash &&
+					canReuseActivity(r, meta.activityScope, meta.bindSubmitCredential)
+			)
 			.reverse()
 			.sort((a, b) => b.createdAt - a.createdAt);
 		// Retries and repeats of one request share its hash. Prefer useful newer work before considering an old failure.
@@ -1616,6 +1650,7 @@ export class Queue {
 			params,
 			inputs,
 			requestHash,
+			...(meta.bindSubmitCredential ? { boundActivity: true } : {}),
 			...(salt ? { submitCredential: { salt, digest: await submitDigest(salt, key) } } : {}),
 			state: 'queued',
 			attempts: 0,
@@ -2268,6 +2303,9 @@ export class Queue {
 		// result PixelLab later expires is not lost while storage recovers. Saving it needs no credential or connection.
 		const held = this.held.get(s.id);
 		if (!held) {
+			// A different account can report an accepted job as missing. Keep it recoverable for its paying account.
+			if (r.submitCredential && !(await this.matchesSubmitCredential(r.submitCredential, key)))
+				return;
 			if (this.deps.api === realApi) await this.restoreActivity(r);
 			// Restoring inspection data awaits storage: Forget/reconnect or releasing the queue must stop the old poll.
 			if (!key || !currentCredential()) return;

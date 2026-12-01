@@ -805,6 +805,31 @@ test('all direction presets, reverse mirrors and source promotion keep a valid p
 		await sheet.getByRole('button', { name: preset, exact: true }).click();
 		await expect(sheet.locator('.direction[aria-pressed=true]')).toHaveCount(selected);
 		await expect(sheet.locator('.mirror[aria-pressed=true]')).toHaveCount(selected - unique);
+		const angle = sheet.getByRole('radiogroup', { name: 'Facing angle' });
+		if (preset !== 'Side-scroller 2') {
+			await expect(angle).toHaveCount(0);
+			continue;
+		}
+		await expect(angle.locator('label')).toHaveText([
+			'Side profile 0°',
+			'Slight turn 22.5°',
+			'Three-quarter 45°'
+		]);
+		const lines = await angle.getByText('Three-quarter', { exact: true }).evaluate((label) => {
+			const text = document.createRange();
+			text.selectNodeContents(label);
+			return text.getClientRects().length;
+		});
+		expect(lines).toBe(1);
+		await expect(angle.getByRole('radio', { name: 'Side profile 0°' })).toBeChecked();
+		const canvas = sheet.getByRole('img', { name: /Side profile/ }).locator('canvas');
+		const profile = await canvas.evaluate((image: HTMLCanvasElement) => image.toDataURL());
+		await angle.getByRole('radio', { name: 'Slight turn 22.5°' }).check();
+		const slightTurn = await sheet
+			.getByRole('img', { name: /Slight turn/ })
+			.locator('canvas')
+			.evaluate((image: HTMLCanvasElement) => image.toDataURL());
+		expect(slightTurn).not.toBe(profile);
 	}
 	await sheet.getByRole('button', { name: 'Top-down 8', exact: true }).click();
 	for (const [east, west] of [
