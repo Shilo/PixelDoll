@@ -44,7 +44,6 @@ import {
 	doc,
 	generationPurchase,
 	isDemo,
-	keysToPruneAndForget,
 	notifyLibraryChanged,
 	openingProjectId,
 	openProject,
@@ -750,16 +749,11 @@ async function moveShopToTrash(
 	entry: RecentlyDeleted,
 	change: (record: StoredProject | undefined) => StoredProject
 ) {
-	const prune = await keysToPruneAndForget();
 	try {
-		await db.update<StoredProject>(
-			'projects',
-			entry.projectId,
-			change,
-			[],
-			() => ({ key: entry.id, record: entry }),
-			prune.filter((key) => key !== entry.id)
-		);
+		await db.update<StoredProject>('projects', entry.projectId, change, [], () => ({
+			key: entry.id,
+			record: entry
+		}));
 	} catch (cause) {
 		if ((cause as DOMException)?.name === 'QuotaExceededError') throw quotaError();
 		throw cause;

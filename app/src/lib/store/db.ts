@@ -156,7 +156,8 @@ export async function deleteProjectRecords(
 	select: (values: readonly unknown[]) => Iterable<string>
 ) {
 	if (copy) {
-		for (const key of select([...copy.projects.values()])) copy.projects.delete(key);
+		const keys = [...select(structuredClone([...copy.projects.values()]))];
+		for (const key of keys) copy.projects.delete(key);
 		return;
 	}
 	const database = await open();
@@ -607,7 +608,7 @@ export async function deleteCharacter<T>(
 	keep?: (
 		record: StoredProject,
 		drafts: { list: 'gens' | 'drafts'; entry: unknown }[]
-	) => { key: string; entry: T; prune?: readonly string[] }
+	) => { key: string; entry: T }
 ): Promise<T | undefined> {
 	let kept: T | undefined;
 	await editIdleCharacter(id, 'delete', (projects, records) => {
@@ -618,7 +619,6 @@ export async function deleteCharacter<T>(
 				records.flatMap((r) => takenDrafts(r, id))
 			);
 			projects.put(out.entry, out.key);
-			for (const gone of out.prune ?? []) if (gone !== out.key) projects.delete(gone);
 			kept = out.entry;
 		}
 		projects.delete(id);
@@ -713,7 +713,7 @@ export function update<T>(
 	fn: (v: T | undefined, related: RelatedRecord) => T,
 	relatedKeys: readonly string[],
 	preserve?: PreserveRecord<T>,
-	/** Keys removed in the same transaction: a recovery entry a restore consumes, or entries a delete prunes. */
+	/** Recovery entries consumed by the same transaction as the restore. */
 	consume?: readonly string[]
 ): Promise<T>;
 export function update<T>(s: StoreName, key: string, fn: (v: T | undefined) => T): Promise<T>;

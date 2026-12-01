@@ -22,6 +22,7 @@ import { stableStringify } from '../../src/lib/image/hash.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
 import type { Preset, Sha256 } from '../../src/lib/store/manifest.ts';
 import type { ItemVariantPlan } from '../../src/lib/items/variations.ts';
+import { artworkRefs } from '../../src/lib/store/workspace.ts';
 
 // IndexedDB is a browser API: this stand-in keeps the saved records and artwork the Trash restores read and write.
 const saved = vi.hoisted(() => ({
@@ -149,9 +150,7 @@ test('expired and over-cap entries are pruned, newest kept', async () => {
 	const many = Array.from({ length: MAX_ENTRIES + 1 }, (_, index) =>
 		make(`entry-${index}`, now - (MAX_ENTRIES - index) * 1000)
 	);
-	// One room is kept for the entry about to be written: the two oldest go.
-	expect(pruneKeys(many).sort()).toEqual([many[0].id, many[1].id].sort());
-	expect(pruneKeys(many, now, 0)).toEqual([many[0].id]);
+	expect(pruneKeys(many, now)).toEqual([many[0].id]);
 });
 
 test('deleting an item and restoring it puts the item, material, outfit and color back', async () => {
@@ -231,6 +230,36 @@ test('an entry this version cannot read still expires instead of pinning its art
 	expect(readEntry(future)).toBeUndefined();
 	expect(pruneKeys([future])).toEqual([]);
 	expect(pruneKeys([old])).toEqual([old.id]);
+});
+
+test('a restore rechecks expiry in the write transaction', async () => {
+	const record = await stored();
+	const entry = deletedEntry({
+		kind: 'items',
+		record,
+		name: 'hat',
+		context: 'Fixture',
+		scope: { itemIds: ['hat'] }
+	});
+	const live = withoutHat(structuredClone(record));
+	saved.projects.set(live.id, live);
+	saved.projects.set(entry.id, entry);
+	for (const [hash] of artworkRefs(entry.before.manifest))
+		if (typeof hash === 'string') saved.blobs.add(hash.replace(/^sha256:/, ''));
+	const cutoff = Date.parse(entry.deletedAt) + KEEP_MS;
+	const time = vi
+		.spyOn(Date, 'now')
+		.mockReturnValueOnce(cutoff - 1)
+		.mockReturnValue(cutoff);
+	try {
+		await expect(restoreParts(entry.id)).rejects.toMatchObject({
+			translation: { key: 'recentlyDeleted.errors.expired' }
+		});
+		expect(saved.projects.get(live.id)).toEqual(live);
+		expect(saved.projects.get(entry.id)).toEqual(entry);
+	} finally {
+		time.mockRestore();
+	}
 });
 
 test('restoring an item after the frame changed is refused and changes nothing', async () => {
@@ -740,9 +769,20 @@ test('Shop cleanup keeps child archives when a character wins the race to restor
 	});
 	const now = Date.now();
 	character.deletedAt = new Date(now - KEEP_MS).toISOString();
-	expect(pruneKeys([character, a, folder], now)).toEqual([character.id]);
-	expect(pruneKeys([character, a, folder], now, 0)).toEqual([character.id, a.id, folder.id]);
-	expect(pruneKeys([record, a, folder], now, 0)).toEqual([]);
+	expect(pruneKeys([character, a, folder], now)).toEqual([character.id, a.id, folder.id]);
+	expect(pruneKeys([record, a, folder], now)).toEqual([]);
+	const fillers = Array.from({ length: MAX_ENTRIES - 3 }, () => ({
+		...a,
+		id: `${RECENTLY_DELETED_PREFIX}${crypto.randomUUID()}`,
+		deletedAt: new Date(now).toISOString()
+	}));
+	const archived = { ...character, deletedAt: new Date(now).toISOString() };
+	a.deletedAt = new Date(now - 1000).toISOString();
+	const beforeRestore = [archived, a, folder, ...fillers];
+	const newest = { ...folder, id: `${RECENTLY_DELETED_PREFIX}newest` };
+	expect(beforeRestore).toHaveLength(MAX_ENTRIES);
+	expect(pruneKeys([record, a, folder, ...fillers, newest], now)).toEqual([]);
+	expect(pruneKeys([newest, ...beforeRestore], now)).toEqual([a.id]);
 });
 
 test('a Shop draft waits for its folder, then restores only the discarded draft and its paid finish', async () => {
@@ -846,7 +886,7 @@ test('restoring a character as a copy retargets its Shop plans and keeps its fol
 		for (const hash of item.layers[0].cells!.rest.south!) saved.blobs.add(hash!.slice(7));
 	const { id } = await restoreCharacter(character.id, { copyName: (name) => `${name} copy` });
 	expect(id).not.toBe(record.id);
-	await deleteForever(character.id);
+	await expect(deleteForever(character.id)).resolves.toBeUndefined();
 	const copied = saved.projects.get(id) as StoredProject;
 	expect(copied.itemVariations?.[liveId]).toMatchObject({
 		plan: { rigId: id },

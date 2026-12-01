@@ -289,8 +289,7 @@ export async function repointItem(id: string, from: string, to: string) {
 	});
 }
 
-/** What a deletion keeps for a restore: the entry, and any old entries it pushes past the cap. */
-export type KeptDeletion<T> = { key: string; entry: T; prune?: readonly string[] };
+export type KeptDeletion<T> = { key: string; entry: T };
 
 const kept = <T>(out: KeptDeletion<T> | undefined) =>
 	out && { key: out.key, record: out.entry as unknown };
@@ -436,8 +435,7 @@ export function restoreRemoved(
 export async function deleteItem<T>(
 	id: string,
 	itemId: string,
-	keep?: (rec: DressedRecord) => KeptDeletion<T> | undefined,
-	prune?: readonly string[]
+	keep?: (rec: DressedRecord) => KeptDeletion<T> | undefined
 ): Promise<T | undefined> {
 	let keptOut: T | undefined;
 	await db.update<DressedRecord>(
@@ -457,8 +455,7 @@ export async function deleteItem<T>(
 					keptOut = out.entry;
 					return kept(out);
 				}
-			: undefined,
-		prune
+			: undefined
 	);
 	return keptOut;
 }
@@ -470,8 +467,7 @@ export async function deleteItems<T>(
 	id: string,
 	itemIds: readonly string[],
 	finish: (rec: DressedRecord) => void,
-	keep?: (rec: DressedRecord) => KeptDeletion<T>,
-	prune?: readonly string[]
+	keep?: (rec: DressedRecord) => KeptDeletion<T>
 ): Promise<T | undefined> {
 	let keptOut: T | undefined;
 	await db.update<DressedRecord>(
@@ -497,8 +493,7 @@ export async function deleteItems<T>(
 					keptOut = out.entry;
 					return kept(out);
 				}
-			: undefined,
-		prune
+			: undefined
 	);
 	return keptOut;
 }
