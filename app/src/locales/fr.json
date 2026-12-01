@@ -3277,7 +3277,7 @@
 			"jointHelp": "Corrigez la position mesurée des articulations dans cette image.",
 			"draftConflict": "Le brouillon enregistré dans l’éditeur a changé.",
 			"draftLimit": "Cette modification est trop volumineuse pour être récupérée automatiquement.",
-			"unavailable": "Ce dessin ne peut plus être modifié.",
+			"unavailable": "Ce dessin ne peut pas être modifié.",
 			"loading": "Ouverture du dessin du personnage…",
 			"recover": "Récupérer le brouillon du {when}",
 			"discardStale": "Abandonner le brouillon obsolète du {when}",

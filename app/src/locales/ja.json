@@ -3194,7 +3194,7 @@
 			"jointHelp": "このフレームで計測された関節の位置を修正します。",
 			"draftConflict": "保存済みの編集の下書きが変更されました。",
 			"draftLimit": "編集内容が大きすぎるため、自動で復元できません。",
-			"unavailable": "この画像は編集できなくなりました。",
+			"unavailable": "この画像は編集できません。",
 			"loading": "キャラクター画像を開いています…",
 			"recover": "{when}の下書きを復元",
 			"discardStale": "{when}の古い下書きを破棄",

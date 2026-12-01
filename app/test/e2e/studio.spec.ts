@@ -15185,7 +15185,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await artwork.selectOption({ label: 'Ready pose' });
 	await expect.poll(editorStatus).toMatchObject({ layer: swordLayer, writable: false });
 	await expect(
-		editor.getByRole('status').filter({ hasText: 'This artwork is no longer available to edit.' })
+		editor.getByRole('status').filter({ hasText: 'This artwork isn’t available to edit.' })
 	).toBeVisible();
 
 	const body = editor.getByRole('button', { name: 'Body', exact: true });

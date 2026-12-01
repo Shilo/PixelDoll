@@ -3277,7 +3277,7 @@
 			"jointHelp": "Corrige la posición medida de las articulaciones en este fotograma.",
 			"draftConflict": "El borrador guardado en el editor ha cambiado.",
 			"draftLimit": "Esta edición es demasiado grande para recuperarla automáticamente.",
-			"unavailable": "Este dibujo ya no está disponible para editarlo.",
+			"unavailable": "Este dibujo no está disponible para editarlo.",
 			"loading": "Abriendo el dibujo del personaje…",
 			"recover": "Recuperar borrador de {when}",
 			"discardStale": "Descartar borrador desactualizado de {when}",

@@ -3277,7 +3277,7 @@
 			"jointHelp": "Correct measured joints on this frame.",
 			"draftConflict": "The saved editor draft has changed.",
 			"draftLimit": "This edit is too large to recover automatically.",
-			"unavailable": "This artwork is no longer available to edit.",
+			"unavailable": "This artwork isn’t available to edit.",
 			"loading": "Opening character artwork…",
 			"recover": "Restore draft from {when}",
 			"discardStale": "Discard out-of-date draft from {when}",

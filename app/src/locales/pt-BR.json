@@ -3285,7 +3285,7 @@
 			"jointHelp": "Corrija a posição medida das articulações neste quadro.",
 			"draftConflict": "O rascunho salvo no editor mudou.",
 			"draftLimit": "Esta edição é grande demais para ser recuperada automaticamente.",
-			"unavailable": "Esta arte não está mais disponível para edição.",
+			"unavailable": "Esta arte não está disponível para edição.",
 			"loading": "Abrindo a arte do personagem…",
 			"recover": "Recuperar rascunho de {when}",
 			"discardStale": "Descartar rascunho desatualizado de {when}",

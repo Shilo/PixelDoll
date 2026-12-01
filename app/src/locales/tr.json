@@ -3277,7 +3277,7 @@
 			"jointHelp": "Bu karede ölçülen eklem konumlarını düzeltin.",
 			"draftConflict": "Düzenleyicide kaydedilen taslak değişti.",
 			"draftLimit": "Bu düzenleme otomatik olarak geri yüklenemeyecek kadar büyük.",
-			"unavailable": "Bu çizim artık düzenlenemiyor.",
+			"unavailable": "Bu çizim düzenlenemiyor.",
 			"loading": "Karakter çizimi açılıyor…",
 			"recover": "Taslağı geri yükle ({when})",
 			"discardStale": "Güncel olmayan taslağı sil ({when})",

@@ -3194,7 +3194,7 @@
 			"jointHelp": "이 프레임에서 측정한 관절 위치를 보정하세요.",
 			"draftConflict": "저장된 편집 초안이 변경됐어요.",
 			"draftLimit": "편집 내용이 너무 커서 자동으로 복구할 수 없어요.",
-			"unavailable": "이 이미지는 더 이상 편집할 수 없어요.",
+			"unavailable": "이 이미지는 편집할 수 없어요.",
 			"loading": "캐릭터 이미지 여는 중…",
 			"recover": "초안 복구 · {when}",
 			"discardStale": "오래된 초안 삭제 · {when}",

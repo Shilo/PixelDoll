@@ -3194,7 +3194,7 @@
 			"jointHelp": "修正此帧测得的关节位置。",
 			"draftConflict": "已保存的编辑草稿已更改。",
 			"draftLimit": "此次编辑内容过多，无法自动恢复。",
-			"unavailable": "此图像已无法编辑。",
+			"unavailable": "此图像无法编辑。",
 			"loading": "正在打开角色图像…",
 			"recover": "恢复 {when} 的草稿",
 			"discardStale": "丢弃 {when} 的过时草稿",

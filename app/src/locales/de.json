@@ -3277,7 +3277,7 @@
 			"jointHelp": "Korrigiere die gemessenen Gelenkpositionen in diesem Frame.",
 			"draftConflict": "Der gespeicherte Editorentwurf wurde geändert.",
 			"draftLimit": "Diese Bearbeitung ist zu umfangreich für die automatische Wiederherstellung.",
-			"unavailable": "Diese Grafik ist nicht mehr zur Bearbeitung verfügbar.",
+			"unavailable": "Diese Grafik kann nicht bearbeitet werden.",
 			"loading": "Charaktergrafik wird geöffnet…",
 			"recover": "Entwurf vom {when} wiederherstellen",
 			"discardStale": "Veralteten Entwurf vom {when} verwerfen",

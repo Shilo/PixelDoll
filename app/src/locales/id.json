@@ -3194,7 +3194,7 @@
 			"jointHelp": "Koreksi posisi sendi yang terukur pada frame ini.",
 			"draftConflict": "Draf edit yang tersimpan telah berubah.",
 			"draftLimit": "Edit ini terlalu besar untuk dipulihkan secara otomatis.",
-			"unavailable": "Gambar ini sudah tidak dapat diedit.",
+			"unavailable": "Gambar ini tidak dapat diedit.",
 			"loading": "Membuka gambar karakter…",
 			"recover": "Pulihkan draf dari {when}",
 			"discardStale": "Buang draf lama dari {when}",
