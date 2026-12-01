@@ -15001,7 +15001,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 					frames: [{ cell: 0, ms: 100 }],
 					loop: false
 				});
-				layer.cells!['qa-state'] = { east: [first] };
+				layer.cells!['qa-state'] = { east: [east.find((hash) => hash && hash !== first)!] };
 				return saved;
 			}
 		);
@@ -15159,8 +15159,8 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 
 	await showOptions(moveScope);
 	await moveScope.selectOption('range');
-	await editor.getByRole('combobox', { name: 'First playback frame' }).selectOption('0');
-	await editor.getByRole('combobox', { name: 'Last playback frame' }).selectOption('2');
+	await editor.getByRole('combobox', { name: 'First playback frame' }).selectOption({ value: '0' });
+	await editor.getByRole('combobox', { name: 'Last playback frame' }).selectOption({ value: '2' });
 	await canvas.press('Space');
 	await showOptions(moveScope);
 	await expect(moveScope).toHaveValue('range');
@@ -15181,6 +15181,8 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await expect(moveScope).toHaveValue('current');
 	await artwork.selectOption({ label: 'Cross punch' });
 	await expect(facingLabel()).toHaveText('East');
+	// The fixture's new State has body artwork and deliberately has no equipment rows.
+	await artwork.selectOption({ label: 'Ready pose' });
 	await expect.poll(editorStatus).toMatchObject({ layer: swordLayer, writable: false });
 	await expect(
 		editor.getByRole('status').filter({ hasText: 'This artwork is no longer available to edit.' })
@@ -15215,6 +15217,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await page.mouse.click(protectedPixel.x, protectedPixel.y);
 	expect((await editorStatus()).sequence).toBe(beforeRefusal);
 
+	await artwork.selectOption({ label: 'Cross punch' });
 	await facing.selectOption({ label: 'South' });
 	await body.click();
 	await expect.poll(editorStatus).toMatchObject({ layer: 'Body', writable: true });
