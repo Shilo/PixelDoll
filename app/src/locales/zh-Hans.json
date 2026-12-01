@@ -2971,6 +2971,7 @@
 		"reviewFinish": "将{name}加入衣柜… · {estimate}",
 		"finishUnavailable": "暂时无法添加这个款式。",
 		"newPreviews": "新款式",
+		"newLooksDescription": "为同一件装备制作不同款式，再试穿看看。",
 		"referenceSent": "你的参考图片将发送给 PixelLab。",
 		"itemName": "装备名称",
 		"quantity": "需要几个款式？",

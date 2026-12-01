@@ -3057,6 +3057,7 @@
 		"reviewFinish": "Ajouter {name} à la garde-robe… · {estimate}",
 		"finishUnavailable": "Ce modèle ne peut pas être ajouté pour le moment.",
 		"newPreviews": "Nouveaux modèles",
+		"newLooksDescription": "Créez plusieurs versions d’un objet à essayer.",
 		"referenceSent": "PixelLab recevra votre image de référence.",
 		"itemName": "Nom de l’objet",
 		"quantity": "Combien de modèles ?",

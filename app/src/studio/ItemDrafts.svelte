@@ -716,7 +716,13 @@
 		{/each}
 	</div>
 {:else}
-	<form id={createId} {@attach shopEscape} onsubmit={create} aria-labelledby={createId + '-title'}>
+	<form
+		id={createId}
+		{@attach shopEscape}
+		onsubmit={create}
+		aria-labelledby={createId + '-title'}
+		aria-describedby={createId + '-description'}
+	>
 		<header class="shop-header">
 			<button
 				class="bu-action icon"
@@ -730,6 +736,9 @@
 			<h3 id={createId + '-title'} tabindex="-1">{t('itemDrafts.newPreviews')}</h3>
 		</header>
 		<div class="draft-scroll create">
+			<p id={createId + '-description'} class="muted small">
+				{t('itemDrafts.newLooksDescription')}
+			</p>
 			{@render categoryPicker()}
 
 			{#if quote}
