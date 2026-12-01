@@ -3,15 +3,16 @@
 	import DemoCopyRow from './DemoCopyRow.svelte';
 	import ItemDrafts from './ItemDrafts.svelte';
 	import { itemVariationEligible } from './itemVariations.svelte.ts';
-	import { categories } from './slots.ts';
-	import { doc, isDemo, store } from './state.svelte.ts';
+	import SlotPicker from './SlotPicker.svelte';
+	import { categories, shownCategories } from './slots.ts';
+	import { busySlots, doc, isDemo, store } from './state.svelte.ts';
 
 	let category = $state('');
+	const manifest = $derived(store.project?.manifest);
 	const slots = $derived(
-		store.project
-			? categories(store.project.manifest).filter((slot) => itemVariationEligible(slot.key))
-			: []
+		manifest ? categories(manifest).filter((slot) => itemVariationEligible(slot.key)) : []
 	);
+	const shown = $derived(manifest ? shownCategories(manifest, busySlots(manifest)) : []);
 	const active = $derived(
 		slots.find((slot) => slot.key === category) ??
 			slots.find((slot) => slot.key === 'torso_inner') ??
@@ -26,19 +27,15 @@
 	{:else}
 		<ItemDrafts slot={active?.key ?? ''} label={active?.label ?? ''}>
 			{#snippet categoryPicker()}
-				{#if slots.length}
-					<label class="category">
-						<span>{t('newItem.where')}</span>
-						<select
-							class="bu-select"
-							value={active?.key}
-							onchange={(event) => (category = event.currentTarget.value)}
-						>
-							{#each slots as slot (slot.key)}
-								<option value={slot.key}>{slot.label}</option>
-							{/each}
-						</select>
-					</label>
+				{#if active}
+					<SlotPicker
+						{manifest}
+						categories={slots}
+						{shown}
+						value={active.key}
+						label={t('newItem.where')}
+						onselect={(key) => (category = key)}
+					/>
 				{/if}
 			{/snippet}
 		</ItemDrafts>
@@ -50,15 +47,6 @@
 		--wardrobe-art-size: 78px;
 		padding-inline: 5px;
 		scrollbar-gutter: stable;
-	}
-	.category {
-		display: grid;
-		gap: 4px;
-		margin-block-end: 8px;
-	}
-	.category select {
-		min-height: 44px;
-		width: 100%;
 	}
 	@media (max-height: 650px) and (orientation: portrait) {
 		.shop {

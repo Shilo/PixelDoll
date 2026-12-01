@@ -3034,6 +3034,7 @@
 		"editAnimationPro": "Animation bearbeiten (Pro)",
 		"inpaintPro": "Inpainting (Pro)",
 		"generate": "Entwürfe erstellen",
+		"what": "Was ist das?",
 		"added": "{name} ist jetzt in der Garderobe.",
 		"shopEmpty": "Erstelle Entwürfe, um sie hier anzuprobieren.",
 		"shopDemo": "Erstelle eine bearbeitbare Kopie, um eigene Entwürfe anzuprobieren.",
@@ -3990,6 +3991,8 @@
 		"generateItemsBody": "Öffne bei dieser Animation **{menu} weitere Optionen**, wähle **Ansehen und bearbeiten** und dann **Gegenstände generieren**, um deine Ausrüstung in dieser Animation zu zeichnen.",
 		"addMoveTitle": "Animation hinzufügen",
 		"addMoveBody": "Animiere deine Figur, zum Beispiel mit Idle, Walk oder Attack.",
+		"addDraftsTitle": "Verschiedene Designs anprobieren",
+		"addDraftsBody": "Wähle **Neue Entwürfe** und beschreibe einen Gegenstand. Probiere die Designs an, bevor du eines fertigstellst.",
 		"addStateTitle": "Zustand hinzufügen",
 		"addStateBody": "Erstelle eine **neue Standpose** als Start für Animationen, etwa das Ausholen zum Angriff, einen Schritt mitten im Gehen oder eine Sitzhaltung."
 	},

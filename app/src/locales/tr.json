@@ -3034,6 +3034,7 @@
 		"editAnimationPro": "Animasyonu düzenle (Pro)",
 		"inpaintPro": "Maskeli düzenleme (Pro)",
 		"generate": "Taslak oluştur",
+		"what": "Bu nedir?",
 		"added": "Gardıroba eklendi: {name}",
 		"shopEmpty": "Burada denemek için taslak oluşturun.",
 		"shopDemo": "Kendi tasarımlarınızı denemek için düzenlenebilir bir kopya oluşturun.",
@@ -3990,6 +3991,8 @@
 		"generateItemsBody": "Bu animasyonun **{menu} diğer seçenekler** menüsünü aç, **Görüntüle ve düzenle**’yi, ardından eşyalarını bu animasyonda çizmek için **Eşya üret**’i seç.",
 		"addMoveTitle": "Animasyon ekle",
 		"addMoveBody": "Karakterini Idle, Walk veya Attack gibi hareketlerle canlandır.",
+		"addDraftsTitle": "Farklı tasarımları dene",
+		"addDraftsBody": "**Yeni taslaklar** seçeneğini seç ve bir eşya tarif et. Tamamlamadan önce tasarımları üzerinde dene.",
 		"addStateTitle": "Durum ekle",
 		"addStateBody": "Animasyonlara başlangıç olacak **yeni bir duruş pozu** oluştur: örneğin saldırıya hazırlık, yürüyüşün ortası veya oturma duruşu."
 	},

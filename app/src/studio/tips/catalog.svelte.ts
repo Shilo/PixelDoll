@@ -199,6 +199,15 @@ export const catalog: TipSpec[] = [
 		doneWhen: () => ui.sheet === 'newitem'
 	},
 	{
+		id: 'add-drafts',
+		title: 'tips.addDraftsTitle',
+		body: () => 'tips.addDraftsBody',
+		anchor: () => first('#customization-panel [data-tip-anchor="add-drafts"]'),
+		onePerVisit: true,
+		when: () => calm() && ui.tab === 'shop' && ownOpen(),
+		doneOn: '[data-tip-anchor="add-drafts"]'
+	},
+	{
 		id: 'generate-items',
 		title: 'tips.generateItemsTitle',
 		body: () => 'tips.generateItemsBody',

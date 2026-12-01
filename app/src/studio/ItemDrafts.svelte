@@ -4,7 +4,7 @@
 	import { app } from '../lib/app.svelte.ts';
 	import { errorMessage } from '../lib/i18n.ts';
 	import { defaultItemVariantCount } from '../lib/items/variations.ts';
-	import { accountTier } from '../lib/pixellab/plans.ts';
+	import { accountTier, tierDecision } from '../lib/pixellab/plans.ts';
 	import type { DirectionName } from '../lib/rig/rig.ts';
 	import type { CellKey } from '../lib/store/manifest.ts';
 	import { displayDirection } from './displayDirection.ts';
@@ -131,6 +131,11 @@
 		return selected >= 0 ? selected : choices.findIndex((choice) => choice.count === defaultCount);
 	});
 	const quote = $derived(choices[choiceIndex]);
+	const tierBlocked = $derived(
+		!!quote &&
+			tierDecision(app.key && !app.keyRejected ? app.balance : null, { required: quote.tier })
+				.kind === 'required'
+	);
 	const suggestedName = $derived(itemNameFrom(prompt) || label);
 	const input: ItemVariationInput = $derived({
 		slot,
@@ -148,6 +153,7 @@
 	const promptId = createId + '-prompt';
 	const countId = createId + '-count';
 	const costId = createId + '-cost';
+	const tierId = createId + '-tier';
 	const enhanceScope = `item-draft-enhance:${crypto.randomUUID()}`;
 	const estimate = (gens: number) => t('moves.estimate', { gens: formatNumber(gens) });
 	const draftCount = (count: number) => t('itemDrafts.count', { count, n: formatNumber(count) });
@@ -318,7 +324,7 @@
 	}
 	async function create(event: SubmitEvent) {
 		event.preventDefault();
-		if (!quote || !input.prompt || creating || enhancing) return;
+		if (!quote || !input.prompt || creating || enhancing || tierBlocked) return;
 		creating = true;
 		try {
 			await startItemVariations(
@@ -500,6 +506,7 @@
 				type="button"
 				data-variant="add"
 				data-trail="shop.newDrafts"
+				data-tip-anchor="add-drafts"
 				onclick={openCreate}
 			>
 				<span class="bu-tile-art" aria-hidden="true"><Plus size={26} /></span>
@@ -608,15 +615,12 @@
 					>
 					<span>{estimate(quote.gens)}</span>
 				</p>
-				{#if quote.tier > Math.max(1, accountTier(app.balance) ?? 1)}
-					<p class="muted small">{t('tierNotice.requiredTitle', { tier: quote.tier })}</p>
-				{/if}
 				<p class="muted small">
 					{t('itemDrafts.sourcePose', { pose: pose(quote.key) })}
 				</p>
 			{/if}
 			<div class="draft-prompt">
-				<label for={promptId}>{t('common.prompt')}</label>
+				<label for={promptId}>{t('itemDrafts.what')}</label>
 				<PromptField
 					id={promptId}
 					value={prompt}
@@ -645,11 +649,20 @@
 				</div>
 			</details>
 			<div class="draft-actions">
+				<p
+					id={tierId}
+					class="draft-tier muted small"
+					class:reserved={!tierBlocked}
+					aria-hidden={!tierBlocked}
+				>
+					{#if quote}{t('tierNotice.requiredTitle', { tier: quote.tier })}{/if}
+				</p>
 				<button
 					class="bu-action"
 					data-variant="primary"
 					type="submit"
-					disabled={!quote || !input.prompt || creating || enhancing}
+					aria-describedby={tierBlocked ? tierId : undefined}
+					disabled={!quote || !input.prompt || creating || enhancing || tierBlocked}
 				>
 					{creating
 						? t('common.preparing')
@@ -810,11 +823,16 @@
 	}
 
 	.draft-actions {
-		display: flex;
-		justify-content: flex-end;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) fit-content(65%);
 		align-items: center;
-		flex-wrap: wrap;
-		gap: 4px 8px;
+		gap: 8px;
+	}
+	.draft-tier {
+		overflow-wrap: anywhere;
+	}
+	.draft-tier.reserved {
+		visibility: hidden;
 	}
 	.draft-actions button {
 		min-height: 44px;

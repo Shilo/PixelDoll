@@ -10473,7 +10473,7 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	const rust = [205, 46, 62, 255];
 	const blue = [47, 78, 201, 255];
 	const olive = [118, 138, 42, 255];
-	const api = new CharacterApi();
+	let plan = 'Tier 1';
 	const posts: string[] = [];
 	const jobId = 'offline-item-drafts';
 	let responseImage: { type: string; base64: string } | undefined;
@@ -10481,7 +10481,18 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 		const request = route.request();
 		const path = new URL(request.url()).pathname;
 		if (request.method() === 'GET' && path === '/v2/balance')
-			return route.fulfill({ json: await (await api.handle('GET', request.url())).json() });
+			return route.fulfill({
+				json: {
+					subscription: {
+						plan,
+						type: 'generations',
+						status: 'active',
+						generations: 100,
+						total: 100
+					},
+					credits: { type: 'usd', usd: 0 }
+				}
+			});
 		if (request.method() === 'POST') {
 			posts.push(path);
 			if (path !== '/v2/inpaint-v3' || posts.length !== 1) return route.abort();
@@ -10522,10 +10533,17 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 			});
 		return route.abort();
 	});
-	await page.addInitScript(() => {
-		localStorage.setItem('pixeldoll.agentKey', 'off');
-		localStorage.setItem('pixeldoll.visited', '1');
-	});
+	await page.addInitScript(
+		(done) => {
+			localStorage.setItem('pixeldoll.agentKey', 'off');
+			localStorage.setItem('pixeldoll.visited', '1');
+			if (!sessionStorage.getItem('shop-tip-test')) {
+				localStorage.setItem('pixeldoll.tips', JSON.stringify(done));
+				sessionStorage.setItem('shop-tip-test', '1');
+			}
+		},
+		(await import('../../src/studio/tips/ids.ts')).TIP_IDS.filter((id) => id !== 'add-drafts')
+	);
 	await openStudio(page, '/');
 	await page.locator('.project-btn').click();
 	await page
@@ -10549,23 +10567,35 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	const batch = page.locator('button[data-item-draft-case]').filter({ hasText: batchName });
 	const saved = section(page, 'Legs').locator('button[data-tile]').filter({ hasText: batchName });
 	const form = page.getByRole('form', { name: 'New drafts', exact: true });
+	const tierNotice = form.getByText('PixelLab Tier 2 required', { exact: true });
+	const shopTip = page
+		.locator('[data-tip]')
+		.getByRole('heading', { name: 'Try different designs' });
+	await expect(shopTip).toBeVisible();
 	async function requestPreviews(rememberedCount: string) {
 		if (!(await form.isVisible()))
 			await page.getByRole('button', { name: 'New drafts', exact: true }).click();
-		await form.getByRole('combobox', { name: 'Where does it go?' }).selectOption('legs');
+		await expect(shopTip).toBeHidden();
+		await form.getByRole('button', { name: /^Where does it go\?: / }).click();
+		await page
+			.getByRole('menu', { name: 'Where does it go?' })
+			.getByRole('menuitemradio', { name: 'Legs', exact: true })
+			.click();
 		const quantity = form.getByRole('slider', { name: 'Number of drafts', exact: true });
 		await expect(quantity).toHaveAttribute('aria-valuetext', rememberedCount);
 		await expect(form.getByText('~10 gens', { exact: true })).toBeVisible();
 		if (rememberedCount === '16') {
 			await expect(form.getByRole('textbox', { name: 'Item name', exact: true })).toBeHidden();
+			await quantity.press('End');
+			await expect(tierNotice).toBeHidden();
 			await quantity.press('Home');
 			await quantity.press('ArrowRight');
 			await quantity.press('ArrowRight');
 			await expect(quantity).toHaveAttribute('aria-valuetext', '6');
 		}
-		await form.getByRole('textbox', { name: 'Prompt', exact: true }).fill(batchName);
+		await form.getByRole('textbox', { name: 'What is this?', exact: true }).fill(batchName);
 		expect(posts).toEqual([]);
-		await form.getByRole('button', { name: 'Generate drafts · ~10 gens', exact: true }).click();
+		await form.getByRole('button', { name: 'Create drafts · ~10 gens', exact: true }).click();
 	}
 	const connect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
 	await requestPreviews('16');
@@ -10732,7 +10762,10 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await moveToTrash(firstName);
 	await expect(first).toHaveCount(0);
 	await expect(candidate(4)).toHaveCount(0);
-	await page.evaluate(() => localStorage.setItem('pixeldoll.theme', 'light'));
+	await page.evaluate(() => {
+		localStorage.setItem('pixeldoll.theme', 'light');
+		localStorage.setItem('pixellabApiKey', 'fixture-draft-key');
+	});
 	await reloadStudio(page);
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 	await shop.click();
@@ -10821,6 +10854,32 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await page.getByRole('tab', { name: 'Wardrobe', exact: true }).click();
 	await equipmentGroup(page, 'Legs');
 	await expect(saved).toHaveCount(3);
+	await shop.click();
+	await page.getByRole('button', { name: 'New drafts', exact: true }).click();
+	await form.getByRole('slider', { name: 'Number of drafts', exact: true }).press('End');
+	await form.getByRole('textbox', { name: 'What is this?', exact: true }).fill(batchName);
+	const createDrafts = form.getByRole('button', { name: /^Create drafts/ });
+	await expect(tierNotice).toBeVisible();
+	await expect(createDrafts).toBeDisabled();
+	const noticeBox = (await tierNotice.boundingBox())!;
+	const actionBox = (await createDrafts.boundingBox())!;
+	expect(noticeBox.x + noticeBox.width).toBeLessThan(actionBox.x);
+	expect(noticeBox.y + noticeBox.height / 2).toBeCloseTo(actionBox.y + actionBox.height / 2, 0);
+	for (const tier of ['Tier 2', 'Tier 3']) {
+		plan = tier;
+		await page.getByRole('button', { name: 'More options', exact: true }).click();
+		await page
+			.locator('#experience-options')
+			.getByRole('button', { name: /^Activity/ })
+			.click();
+		const balance = page.waitForResponse((response) => response.url().endsWith('/v2/balance'));
+		await activity.getByRole('button', { name: 'Refresh balance', exact: true }).click();
+		await balance;
+		await activity.getByRole('button', { name: 'Close', exact: true }).click();
+		await expect(tierNotice).toBeHidden();
+		await expect(createDrafts).toBeEnabled();
+		expect(await createDrafts.boundingBox()).toEqual(actionBox);
+	}
 	expect(posts).toEqual(['/v2/inpaint-v3']);
 });
 
@@ -10932,12 +10991,16 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	const saved = section(page, 'Legs').locator('button[data-tile]').filter({ hasText: name });
 	await page.getByRole('button', { name: 'New drafts', exact: true }).click();
 	const form = page.getByRole('form', { name: 'New drafts', exact: true });
-	await form.getByRole('combobox', { name: 'Where does it go?' }).selectOption('legs');
+	await form.getByRole('button', { name: /^Where does it go\?: / }).click();
+	await page
+		.getByRole('menu', { name: 'Where does it go?' })
+		.getByRole('menuitemradio', { name: 'Legs', exact: true })
+		.click();
 	await form.getByText('Advanced', { exact: true }).click();
 	await form.getByRole('textbox', { name: 'Item name', exact: true }).fill(name);
-	await form.getByRole('textbox', { name: 'Prompt', exact: true }).fill('blue jeans');
+	await form.getByRole('textbox', { name: 'What is this?', exact: true }).fill('blue jeans');
 	await form.getByRole('slider', { name: 'Number of drafts', exact: true }).press('Home');
-	await form.getByRole('button', { name: /^Generate drafts/ }).click();
+	await form.getByRole('button', { name: /^Create drafts/ }).click();
 	await expect(draftCase).toContainText('1 draft');
 	await draftCase.click();
 	const drafts = panel.getByRole('group', { name: 'Item drafts', exact: true });

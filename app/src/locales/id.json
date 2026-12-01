@@ -2949,6 +2949,7 @@
 		"editAnimationPro": "Edit animasi (Pro)",
 		"inpaintPro": "Edit dengan mask (Pro)",
 		"generate": "Buat draf",
+		"what": "Apa ini?",
 		"added": "{name} ditambahkan ke Lemari.",
 		"shopEmpty": "Buat draf untuk dicoba di sini.",
 		"shopDemo": "Buat salinan yang bisa diedit untuk mencoba desain sendiri.",
@@ -3881,6 +3882,8 @@
 		"generateItemsBody": "Buka **{menu} opsi lainnya** pada animasi ini, pilih **Lihat dan edit**, lalu **Buat item** untuk menggambar perlengkapan Anda di animasi ini.",
 		"addMoveTitle": "Tambah animasi",
 		"addMoveBody": "Animasikan karakter Anda, misalnya Idle, Walk, atau Attack.",
+		"addDraftsTitle": "Coba berbagai desain",
+		"addDraftsBody": "Pilih **Draf baru**, lalu deskripsikan sebuah benda. Coba kenakan desain sebelum menyelesaikan salah satunya.",
 		"addStateTitle": "Tambah status",
 		"addStateBody": "Buat **pose diam baru** sebagai awal animasi, seperti ancang-ancang serangan, langkah di tengah berjalan, atau sikap duduk."
 	},
