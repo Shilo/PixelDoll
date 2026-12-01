@@ -3989,7 +3989,7 @@
 		"addMoveTitle": "Añade una animación",
 		"addMoveBody": "Anima a tu personaje, por ejemplo con Idle, Walk o Attack.",
 		"addDraftsTitle": "Prueba varios diseños",
-		"addDraftsBody": "Elige **Nuevos diseños** y describe un objeto. Abre la maleta para probar los diseños y añade tu favorito al guardarropa.",
+		"addDraftsBody": "Elige **Nuevos diseños** y describe un objeto para crear variaciones. Pruébatelas y añade tu favorita al guardarropa.",
 		"addStateTitle": "Añade un estado",
 		"addStateBody": "Crea una **nueva pose fija** desde la que empezar animaciones, como el inicio de un ataque, un paso a mitad de caminar o una postura sentada."
 	},

@@ -962,7 +962,7 @@ test('referenced looks price a protected source cell and publish only the select
 	});
 	expect(quoteItemVariants(f.ctx, input.slot, 64, true)).toBeNull();
 
-	for (const count of [1, 3]) {
+	for (const count of [1, 3, 6]) {
 		const { plan, request } = await planItemVariants(f.ctx, { ...input, count }, 29);
 		const quote = quoteItemVariants(f.ctx, input.slot, count, true)!;
 		expect(plan).toMatchObject({
@@ -981,14 +981,21 @@ test('referenced looks price a protected source cell and publish only the select
 			ledger.output = async () => [expectedReference, f.dressed];
 		} else {
 			const { inpainting_image, mask_image } = request.body as InpaintV3;
-			const cells = cutGrid(await decoded(inpainting_image.image.base64), 4, 32, 32, 2);
+			const cols = count === 3 ? 2 : 3;
+			const total = cols * Math.ceil((count + 1) / cols);
+			expect(plan.layout).toEqual({ cols, w: cols * 32, h: (total / cols) * 32 });
+			const cells = cutGrid(await decoded(inpainting_image.image.base64), total, 32, 32, cols);
 			expect(cells[0]).toEqual(expectedReference);
-			const masks = cutGrid(await decoded(mask_image.image.base64), 4, 32, 32, 2);
-			expect(masks.map(({ data }) => data[(16 * 32 + 16) * 4])).toEqual([0, 255, 255, 255]);
+			const masks = cutGrid(await decoded(mask_image.image.base64), total, 32, 32, cols);
+			expect(masks.map(({ data }) => data[(16 * 32 + 16) * 4])).toEqual(
+				Array.from({ length: total }, (_, index) => (index > 0 && index <= count ? 255 : 0))
+			);
 			const grid = packGrid(
-				[expectedReference, f.missing, f.missing, f.dressed],
-				[null, null, null, null],
-				2
+				Array.from({ length: total }, (_, index) =>
+					index === 0 ? expectedReference : index === count ? f.dressed : f.missing
+				),
+				Array<null>(total).fill(null),
+				cols
 			);
 			ledger.output = async () => [grid.image];
 		}
@@ -1000,7 +1007,7 @@ test('referenced looks price a protected source cell and publish only the select
 		const { item } = await acceptItem(draft, f.ctx, result);
 		expect(item.dressed?.south).toBe(await cellHash(f.dressed));
 	}
-	expect(ledger.enqueues).toBe(2);
+	expect(ledger.enqueues).toBe(3);
 });
 
 test('Shop uses published rectangular prices and defaults to the most drafts in the cheapest accessible band', async () => {

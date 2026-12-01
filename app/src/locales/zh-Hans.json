@@ -3880,7 +3880,7 @@
 		"addMoveTitle": "添加动作",
 		"addMoveBody": "为角色加入动画，例如 Idle、Walk 或 Attack。",
 		"addDraftsTitle": "试穿几种款式",
-		"addDraftsBody": "选择**新款式**，描述一件装备。打开行李箱试穿，再将最喜欢的款式加入衣柜。",
+		"addDraftsBody": "选择**新款式**，描述一件装备来生成多个变体。试穿后，将最喜欢的款式加入衣柜。",
 		"addStateTitle": "添加状态",
 		"addStateBody": "创建一个**新的静止姿势**作为动作的起点，例如攻击的起手、行走中途或坐姿。"
 	},

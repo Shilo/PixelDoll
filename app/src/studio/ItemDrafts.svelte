@@ -11,6 +11,7 @@
 	import { displayDirection } from './displayDirection.ts';
 	import { displayMove } from './displayMove.ts';
 	import { selectedTab, successorFocus } from './experience/focus.ts';
+	import { experience, panelIsOpen } from './experience/state.svelte.ts';
 	import { croppedThumbnail } from './experience/thumbnails.svelte.ts';
 	import GroupIcon from './GroupIcon.svelte';
 	import { ArrowLeft, Ban, ChevronRight, Luggage, Plus } from './icons.ts';
@@ -33,6 +34,7 @@
 		type ItemVariationInput
 	} from './itemVariations.svelte.ts';
 	import { itemNameFrom } from './model.ts';
+	import { openerLabel } from './openerLabel.ts';
 	import type { EnhanceSpec } from './promptEnhance.ts';
 	import PromptField from './PromptField.svelte';
 	import ReferenceField from './ReferenceField.svelte';
@@ -125,10 +127,12 @@
 	export function headerState() {
 		return {
 			lookCount,
-			canCreate: canCreate && !createOpen,
+			canCreate: canCreate && !createOpen && !creating,
+			createOpen,
+			createId,
 			hasEmptyTile: showCreateTile,
 			canShuffle: !createOpen && !busy && nextLooks.length > 0,
-			canTakeOff: !createOpen && !busy && !!selected
+			canTakeOff: !createOpen && !busy && (!!selected || (!!batch && empty && !!equippedName))
 		};
 	}
 	export async function shuffleLook() {
@@ -137,8 +141,10 @@
 		activeId = item.id;
 		const choosing = choose(item, candidate);
 		await tick();
-		if (activeId === item.id && selectedId === candidate.id)
-			document.getElementById(uid + '-tile-' + candidate.id)?.scrollIntoView({ block: 'nearest' });
+		if (activeId === item.id && selectedId === candidate.id) {
+			document.getElementById(uid + '-tile-' + candidate.id)?.scrollIntoView({ block: 'start' });
+			announcement = candidate.name;
+		}
 		await choosing;
 	}
 	export function takeOffLook() {
@@ -241,7 +247,7 @@
 		activeId = '';
 		if (!restoreFocus) return;
 		await tick();
-		(document.getElementById(opener) ?? createButton ?? selectedTab())?.focus();
+		if (!createOpen) (document.getElementById(opener) ?? createButton ?? selectedTab())?.focus();
 	}
 	onDestroy(() => {
 		mounted = false;
@@ -288,7 +294,14 @@
 		}
 		await land();
 	}
-	export async function openCreate(opener: HTMLButtonElement) {
+	export function toggleCreate(opener: HTMLButtonElement) {
+		if (createOpen) {
+			createOpener = opener;
+			return closeCreate();
+		}
+		return openCreate(opener);
+	}
+	async function openCreate(opener: HTMLButtonElement) {
 		if (!headerState().canCreate) return;
 		createOpener = opener;
 		createOpen = true;
@@ -298,7 +311,10 @@
 	async function closeCreate() {
 		createOpen = false;
 		await tick();
-		(createOpener?.isConnected ? createOpener : (createButton ?? selectedTab()))?.focus();
+		const opener = [createOpener, createButton].find(
+			(button) => button?.isConnected && !button.disabled
+		);
+		(opener ?? selectedTab())?.focus();
 		createOpener = undefined;
 	}
 	async function choose(batch: Batch, candidate: Candidate) {
@@ -326,6 +342,37 @@
 		if (!selected || !canAdd || pricing || busy) return;
 		if (addPrice === 0) void add(batch, selected);
 		else if (finishOffer) openItemVariationFinish(batch.id, selected.id, finishOffer);
+	}
+	function menuAdd(batch: Batch, candidate: Candidate) {
+		if (!candidate.image || busy) return;
+		const current = selectedId === candidate.id;
+		if (current && (pricing || !canAdd)) return;
+		if (candidate.phase !== 'complete' && candidate.phase !== 'preview') return;
+		const label =
+			candidate.phase === 'complete' || (current && addPrice === 0)
+				? t('itemDrafts.addFree')
+				: current && addPrice
+					? t('itemDrafts.finishShort', { estimate: estimate(addPrice) })
+					: openerLabel(t('itemDrafts.add'));
+		return {
+			label,
+			run: async () => {
+				if (selectedId === candidate.id) return addSelected(batch);
+				const choosing = choose(batch, candidate);
+				const selection = request;
+				await choosing;
+				if (
+					mounted &&
+					panelIsOpen() &&
+					experience.mode === 'preview' &&
+					!createOpen &&
+					!ui.sheet &&
+					request === selection &&
+					activeId === batch.id
+				)
+					addSelected(batch);
+			}
+		};
 	}
 	function stepBack() {
 		if (createOpen) void closeCreate();
@@ -355,7 +402,7 @@
 		if (batches.some((entry) => entry.id === batchId)) {
 			currentOutfit(true);
 			await tick();
-			document.getElementById(folderId(batchId))?.focus({ preventScroll: true });
+			if (!createOpen) document.getElementById(folderId(batchId))?.focus({ preventScroll: true });
 			return;
 		}
 		await closeCase();
@@ -394,12 +441,24 @@
 			referenceIssue
 		)
 			return;
+		const submitted = { slot, name, prompt, count, reference };
 		creating = true;
 		try {
 			await startItemVariations(
 				input,
 				quote,
-				(id) => void created(id),
+				(id) => {
+					// Connect or a tab handoff can admit the approved request after the form was edited.
+					if (
+						slot === submitted.slot &&
+						name === submitted.name &&
+						prompt === submitted.prompt &&
+						count === submitted.count &&
+						reference === submitted.reference &&
+						!referenceLoading
+					)
+						void created(id);
+				},
 				(preparing) => {
 					if (mounted) creating = preparing;
 				}
@@ -446,22 +505,30 @@
 					{/each}
 				</select>
 			{/if}
-			<button
-				class="bu-action selection-action"
-				class:action-hidden={!selected}
-				data-variant="primary"
-				type="button"
-				aria-busy={pricing}
-				aria-label={addPrice && selected ? reviewLabel(selected.name, addPrice) : undefined}
-				disabled={busy || (!pricing && !canAdd)}
-				onclick={() => addSelected(batch)}
-			>
-				{addPrice === undefined
-					? t('itemDrafts.add')
-					: addPrice === 0
-						? t('itemDrafts.addFree')
-						: t('itemDrafts.finishShort', { estimate: estimate(addPrice) })}
-			</button>
+			<div class="folder-primary">
+				{#if !selected}
+					<h3 class="bu-section-title folder-title">
+						<GroupIcon group={batch.slot} surface="header" />
+						<span>{batch.name}</span>
+					</h3>
+				{/if}
+				<button
+					class="bu-action selection-action"
+					class:action-hidden={!selected}
+					data-variant="primary"
+					type="button"
+					aria-busy={pricing}
+					aria-label={addPrice && selected ? reviewLabel(selected.name, addPrice) : undefined}
+					disabled={busy || (!pricing && !canAdd)}
+					onclick={() => addSelected(batch)}
+				>
+					{addPrice === undefined
+						? t('itemDrafts.add')
+						: addPrice === 0
+							? t('itemDrafts.addFree')
+							: t('itemDrafts.finishShort', { estimate: estimate(addPrice) })}
+				</button>
+			</div>
 			<ShopTileMenu
 				id={folderMenuId(batch.id)}
 				name={batch.name}
@@ -535,6 +602,7 @@
 					</button>
 					<ShopTileMenu
 						name={candidate.name}
+						add={menuAdd(batch, candidate)}
 						ontrash={() =>
 							(trash = { name: candidate.name, batchId: batch.id, candidateId: candidate.id })}
 					/>
@@ -567,6 +635,7 @@
 				data-variant="add"
 				data-trail="shop.newDrafts"
 				data-tip-anchor="add-drafts"
+				disabled={creating}
 				onclick={(event) => void openCreate(event.currentTarget)}
 			>
 				<span class="bu-tile-art" aria-hidden="true"><Plus size={26} /></span>
@@ -705,7 +774,7 @@
 					sideBySide
 					hint={t('newItem.referenceHint')}
 					issue={referenceIssue}
-					disabled={creating}
+					disabled={creating && !referenceLoading}
 				/>
 				{#if reference}<p class="muted small" id={referenceId}>
 						{t('itemDrafts.referenceSent')}
@@ -847,6 +916,7 @@
 	}
 	.draft-count {
 		min-height: 44px;
+		margin: 0;
 		accent-color: var(--bu-accent);
 	}
 	.draft-prompt {
@@ -870,21 +940,40 @@
 		flex-wrap: wrap;
 		gap: 4px 8px;
 	}
-	.folder-header,
-	.draft-case :global(.tile-wrap) {
-		scroll-margin-block-start: var(--try-on-header-height, 0px);
-	}
 	.folder-header > :global(.tile-more) {
 		margin-inline-start: auto;
 		min-width: 44px;
 		min-height: 44px;
-		scroll-margin-block-start: var(--try-on-header-height, 0px);
 	}
 	.folder-header select {
 		min-width: 0;
 		max-width: 100%;
 	}
+	.folder-primary {
+		display: grid;
+		align-items: center;
+		min-width: 0;
+		flex: 1;
+	}
+	.folder-primary > * {
+		grid-area: 1 / 1;
+	}
+	.folder-title {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-width: 0;
+	}
+	.folder-title > span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.folder-title > :global(svg) {
+		flex: none;
+	}
 	.selection-action {
+		justify-self: start;
 		min-height: 44px;
 		max-width: 100%;
 		padding-inline: 8px;

@@ -3989,7 +3989,7 @@
 		"addMoveTitle": "Animasyon ekle",
 		"addMoveBody": "Karakterini Idle, Walk veya Attack gibi hareketlerle canlandır.",
 		"addDraftsTitle": "Birkaç tasarımı dene",
-		"addDraftsBody": "**Yeni tasarımlar** seçeneğini seç ve bir eşya tarif et. Tasarımları denemek için valizi aç ve favorini gardıroba ekle.",
+		"addDraftsBody": "**Yeni tasarımlar** seçeneğini seç ve bir eşya tarif ederek varyasyonlar oluştur. Bunları dene, sonra favorini gardıroba ekle.",
 		"addStateTitle": "Durum ekle",
 		"addStateBody": "Animasyonlara başlangıç olacak **yeni bir duruş pozu** oluştur: örneğin saldırıya hazırlık, yürüyüşün ortası veya oturma duruşu."
 	},

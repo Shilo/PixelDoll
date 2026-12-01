@@ -10568,12 +10568,15 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await expect(railOverview).toHaveAccessibleName('Equipped');
 	await shop.click();
 	await expect(shop).toHaveAttribute('aria-selected', 'true');
+	const playback = page.getByRole('toolbar', { name: 'Preview controls', exact: true });
+	await expect(playback).toHaveCount(0);
 	await expect(railOverview).toHaveAccessibleName('Try on');
 	await expect(page.locator('.equipment-modes [role="tab"]')).toHaveCount(5);
 	const batchName = 'Tailored trousers';
 	const batch = page.locator('button[data-item-draft-case]').filter({ hasText: batchName });
 	const tryOnHeader = page.locator('[data-try-on-header]');
 	const newLooks = tryOnHeader.getByRole('button', { name: 'New looks', exact: true });
+	const closeLooks = tryOnHeader.getByRole('button', { name: 'Close', exact: true });
 	const newLooksTile = page.locator('[data-trail="shop.newDrafts"]');
 	const randomLook = tryOnHeader.getByRole('button', { name: 'Random look', exact: true });
 	const takeOffLook = tryOnHeader.getByRole('button', { name: 'Take off', exact: true });
@@ -10582,13 +10585,15 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	const tierNotice = form.getByText('PixelLab Tier 2 required', { exact: true });
 	const shopTip = page.locator('[data-tip]').getByRole('heading', { name: 'Try a few looks' });
 	await expect(shopTip).toBeVisible();
+	await expect(page.locator('[data-tip]')).toContainText('variations');
 	await expect(newLooksTile).toBeVisible();
 	await expect(newLooks).toBeEnabled();
 	await expect(tryOnHeader.locator('.bu-section-count > [aria-hidden]')).toHaveText('0');
 	await expect(randomLook).toBeDisabled();
-	await expect(takeOffLook).toBeDisabled();
+	await expect(takeOffLook).toHaveCount(0);
 	async function requestPreviews(rememberedCount: string) {
 		if (!(await form.isVisible())) await newLooksTile.click();
+		await expect(closeLooks).toHaveAttribute('aria-expanded', 'true');
 		await expect(shopTip).toBeHidden();
 		await form.getByRole('button', { name: /^Where does it go\?: / }).click();
 		await page
@@ -10654,19 +10659,23 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	const third = candidate(5);
 	const firstName = `${batchName} 1`;
 	const addToWardrobe = review.getByRole('button', { name: 'Add to Wardrobe · Free', exact: true });
+	const groupTitle = review.getByRole('heading', { name: batchName, exact: true });
 	const selectedLook = drafts.locator(
 		'button[aria-pressed="true"]:not(.baseline-equipped, .baseline-empty)'
 	);
 	await expect(selectedLook).toHaveCount(1);
+	await expect(groupTitle).toHaveCount(0);
 	const firstDrawName = await selectedLook.textContent();
 	await randomLook.click();
 	await expect(selectedLook).toHaveCount(1);
 	expect(await selectedLook.textContent()).not.toBe(firstDrawName);
 	await takeOffLook.click();
 	await expect(selectedLook).toHaveCount(0);
-	await expect(takeOffLook).toBeFocused();
-	await expect(takeOffLook).toBeDisabled();
+	await expect(takeOffLook).toHaveCount(0);
+	await expect(randomLook).toBeFocused();
 	await expect(review).toBeVisible();
+	await expect(groupTitle).toBeVisible();
+	await expect(groupTitle.locator('[data-icon]')).toBeVisible();
 	await randomLook.press('Escape');
 	await expect(review).toBeHidden();
 	await expect(batch).toBeFocused();
@@ -10674,6 +10683,13 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await takeOffLook.click();
 	await newLooks.click();
 	await expect(form).toBeVisible();
+	await expect(closeLooks).toHaveAttribute('aria-controls', (await form.getAttribute('id'))!);
+	await expect(newLooks).toHaveCount(0);
+	await closeLooks.press('Enter');
+	await expect(form).toBeHidden();
+	await expect(newLooks).toHaveAttribute('aria-expanded', 'false');
+	await expect(newLooks).toBeFocused();
+	await newLooks.click();
 	await form.getByRole('button', { name: 'Back', exact: true }).click();
 	await expect(newLooks).toBeFocused();
 	expect(posts).toEqual(['/v2/inpaint-v3']);
@@ -10728,6 +10744,18 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 		await page.setViewportSize(viewport);
 		await expect(review).toBeVisible();
 		await expect(tryOnHeader.locator('.bu-section-count > [aria-hidden]')).toBeVisible();
+		await expect(takeOffLook).toHaveCount(0);
+		await randomLook.press('Enter');
+		await expect
+			.poll(() =>
+				selectedLook.evaluate((tile) => {
+					const rect = tile.getBoundingClientRect();
+					return tile.contains(
+						document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
+					);
+				})
+			)
+			.toBe(true);
 		for (const control of [newLooks, randomLook, takeOffLook]) {
 			await expect(control).toBeVisible();
 			await expect
@@ -10737,6 +10765,8 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 				.poll(async () => (await control.boundingBox())?.height)
 				.toBeGreaterThanOrEqual(44);
 		}
+		await takeOffLook.click();
+		await expect(takeOffLook).toHaveCount(0);
 		await expect.poll(async () => (await outfit.boundingBox())?.height).toBeGreaterThanOrEqual(44);
 		await expect.poll(async () => (await empty.boundingBox())?.height).toBeGreaterThanOrEqual(44);
 		await expect
@@ -10773,6 +10803,10 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await expect(outfit).toHaveAttribute('aria-pressed', 'true');
 	expect((await second.boundingBox())!.y).toBe(secondY);
 	await expect.poll(() => showsColor([58, 84, 150, 255])).toBe(true);
+	await empty.click();
+	await takeOffLook.click();
+	await expect(takeOffLook).toHaveCount(0);
+	await expect.poll(() => showsColor([58, 84, 150, 255])).toBe(true);
 	await second.click();
 	await second.press('Escape');
 	await expect(review).toBeHidden();
@@ -10783,6 +10817,7 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await shop.press('ArrowLeft');
 	await expect(equipped).toBeFocused();
 	await expect(equipped).toHaveAttribute('aria-selected', 'true');
+	await expect(playback).toBeVisible();
 	await expect(railOverview).toHaveAccessibleName('Equipped');
 	await expect(batch).toHaveCount(0);
 	await expect.poll(() => showsColor(blue)).toBe(false);
@@ -10790,7 +10825,9 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await shop.click();
 	await batch.click();
 	await first.click({ button: 'right' });
-	await expect(trashAction).toBeFocused();
+	await expect(
+		page.getByRole('menuitem', { name: 'Add to Wardrobe · Free', exact: true })
+	).toBeFocused();
 	await second.click();
 	await expect(trashAction).toBeHidden();
 	await expect(second).toHaveAttribute('aria-pressed', 'false');
@@ -10909,8 +10946,8 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await addToWardrobe.click();
 	await expect(first).toHaveCount(0);
 	await expect(candidate(4)).toHaveCount(0);
-	await third.click();
-	await addToWardrobe.click();
+	await third.click({ button: 'right' });
+	await page.getByRole('menuitem', { name: /^Add to Wardrobe/ }).click();
 	await expect(review).toBeHidden();
 	await expect(batch).toHaveCount(0);
 	await expect(newLooksTile).toBeVisible();
@@ -11087,7 +11124,9 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	await drafts.getByRole('button', { name: /^Finished trousers\b/ }).click();
 	await expect(addLook).toHaveAttribute('aria-busy', 'false');
 	await expect(addLook).toHaveAttribute('data-test-original-action', '');
-	await addLook.click();
+	await drafts.getByRole('button', { name: 'Empty', exact: true }).click();
+	await drafts.getByRole('button', { name: /^Finished trousers\b/ }).click({ button: 'right' });
+	await page.getByRole('menuitem', { name: 'Add to Wardrobe…', exact: true }).click();
 	const finish = page.getByRole('dialog', {
 		name: 'Add Finished trousers to Wardrobe',
 		exact: true

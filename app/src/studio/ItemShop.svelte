@@ -10,7 +10,7 @@
 	let category = $state('');
 	let drafts = $state<ReturnType<typeof ItemDrafts>>();
 	export const headerState = () => drafts?.headerState();
-	export const openCreate = (opener: HTMLButtonElement) => drafts?.openCreate(opener);
+	export const toggleCreate = (opener: HTMLButtonElement) => drafts?.toggleCreate(opener);
 	export const shuffleLook = () => drafts?.shuffleLook();
 	export const takeOffLook = () => drafts?.takeOffLook();
 	export const handleEscape = (event: KeyboardEvent) => drafts?.handleEscape(event);

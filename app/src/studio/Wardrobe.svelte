@@ -112,7 +112,8 @@
 		PersonStanding,
 		Plus,
 		RotateCcw,
-		Shuffle
+		Shuffle,
+		X
 	} from './icons.ts';
 
 	const artSize = 78;
@@ -135,6 +136,7 @@
 	const tryingOn = $derived(canTryOn && ui.tryOnCharacter === doc.id);
 	const overviewLabel = $derived(t(tryingOn ? 'experience.tabShop' : 'wardrobe.equippedTitle'));
 	let shop = $state<ReturnType<typeof ItemShop>>();
+	let tryOnShuffle = $state<HTMLButtonElement>();
 	const tryOnHeader = $derived(shop?.headerState());
 	let overviewHeight = $state(0);
 	function overviewKeys(node: HTMLElement) {
@@ -1663,6 +1665,7 @@
 				class="section-list equipment-scroll"
 				id="wardrobe-list"
 				bind:this={list}
+				style:scroll-padding-block-start={tryingOn ? overviewHeight + 'px' : undefined}
 				onscroll={scrolled}
 				{@attach stickyFade({ inside: 6, outside: 10 })}
 			>
@@ -1723,16 +1726,22 @@
 												})}</span
 											>
 										</span>
+										{#if tryOnHeader.canTakeOff}
+											<button
+												type="button"
+												class="bu-action section-action"
+												data-variant="quiet"
+												aria-label={t('common.takeOff')}
+												title={t('common.takeOff')}
+												onclick={(event) => {
+													shop?.takeOffLook();
+													if (document.activeElement === event.currentTarget)
+														tryOnShuffle?.focus({ preventScroll: true });
+												}}><RotateCcw size={16} /></button
+											>
+										{/if}
 										<button
-											type="button"
-											class="bu-action section-action"
-											data-variant="quiet"
-											aria-label={t('common.takeOff')}
-											aria-disabled={!tryOnHeader.canTakeOff}
-											title={t('common.takeOff')}
-											onclick={() => shop?.takeOffLook()}><RotateCcw size={16} /></button
-										>
-										<button
+											bind:this={tryOnShuffle}
 											type="button"
 											class="bu-action section-action"
 											data-variant="quiet"
@@ -1745,13 +1754,21 @@
 											type="button"
 											class="bu-action section-action"
 											data-variant="quiet"
-											data-tip-anchor={!tryOnHeader.hasEmptyTile ? 'add-drafts' : undefined}
+											data-tip-anchor={!tryOnHeader.createOpen && !tryOnHeader.hasEmptyTile
+												? 'add-drafts'
+												: undefined}
 											data-trail="shop.newDraftsHeader"
-											aria-label={t('itemDrafts.newPreviews')}
-											disabled={!tryOnHeader.canCreate}
-											title={t('itemDrafts.newPreviews')}
-											onclick={(event) => void shop?.openCreate(event.currentTarget)}
-											><Plus size={18} /></button
+											aria-label={t(
+												tryOnHeader.createOpen ? 'common.close' : 'itemDrafts.newPreviews'
+											)}
+											aria-expanded={tryOnHeader.createOpen}
+											aria-controls={tryOnHeader.createOpen ? tryOnHeader.createId : undefined}
+											disabled={!tryOnHeader.createOpen && !tryOnHeader.canCreate}
+											title={t(tryOnHeader.createOpen ? 'common.close' : 'itemDrafts.newPreviews')}
+											onclick={(event) => void shop?.toggleCreate(event.currentTarget)}
+											>{#if tryOnHeader.createOpen}<X size={18} />{:else}<Plus
+													size={18}
+												/>{/if}</button
 										>
 									</div>
 								{/if}
@@ -1799,7 +1816,6 @@
 							id={overviewPanel}
 							role={canTryOn ? 'tabpanel' : undefined}
 							aria-labelledby={canTryOn ? (tryingOn ? tryOnTitle : equippedTitle) : undefined}
-							style:--try-on-header-height={tryingOn ? overviewHeight + 'px' : undefined}
 						>
 							{#if tryingOn}
 								{#key doc.id}<ItemShop bind:this={shop} />{/key}

@@ -259,7 +259,7 @@
 		['moves', 'experience.tabMoves'],
 		['states', 'experience.tabStates']
 	] as const);
-	const g = $derived(experienceLayout(viewportWidth, viewportHeight));
+	const g = $derived(experienceLayout(viewportWidth, viewportHeight, panelShown, !realFitting));
 	let panelProgress = $state<number | null>(null);
 	let panelFit = $state.raw<{ open: typeof g; closed: typeof g }>();
 	const closedLayout = $derived(experienceLayout(viewportWidth, viewportHeight, false));
@@ -1150,25 +1150,18 @@
 			</div>
 		{/if}
 		{#if experience.mode === 'preview' && m}
-			<div class="experience-playback" bind:offsetHeight={experience.playbackHeight}>
+			<div
+				class="experience-playback"
+				style:display={realFitting ? 'none' : undefined}
+				bind:offsetHeight={experience.playbackHeight}
+			>
 				<div
 					class="playback-bar bu-floating"
 					role="toolbar"
 					aria-label={t('stage.previewControls')}
 				>
 					{#if fitting}
-						<span class="small">
-							{#if realFitting}
-								{displayMove(realFitting.clip, m.rig.animations)} · {displayDirection(
-									realFitting.direction
-								)} · {t('stage.framePosition', {
-									frame: realFitting.cell + 1,
-									total: m.rig.animations.find((clip) => clip.id === realFitting.clip)?.cells ?? 1
-								})}
-							{:else}
-								{mockText(fitting.direction === 'east' ? 'east' : 'south')}
-							{/if}
-						</span>
+						<span class="small">{mockText(fitting.direction === 'east' ? 'east' : 'south')}</span>
 					{:else}
 						{#if canPlay}
 							<button
