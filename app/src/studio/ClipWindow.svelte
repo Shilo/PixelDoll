@@ -23,7 +23,6 @@
 	import ClipMenu from './ClipMenu.svelte';
 	import TrashDialog from './TrashDialog.svelte';
 	import SpritePreview, { type SpriteView } from './SpritePreview.svelte';
-	import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
 	import { launchUnifiedEditor, unifiedFrameLaunchIntent } from './unifiedEditorLaunch.svelte.ts';
 	import {
 		ui,
@@ -460,7 +459,7 @@
 			views={viewerViews}
 			view={viewerView}
 			durations={clip.frames.map((frame) => frame.ms)}
-			edit={localDeveloperToolsEnabled() && !isDemo()
+			edit={!isDemo()
 				? { label: t('frameEditor.unified.openBody'), intent: bodyEditIntent }
 				: undefined}
 			onclose={() => (viewerView = null)}

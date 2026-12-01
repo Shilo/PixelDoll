@@ -14401,12 +14401,30 @@ test('studio demo: Not shown keeps its header steady while toggling', async ({
 	finish();
 });
 
+test('a saved character opens the Frame Editor on mobile without Developer mode', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await editableCopy(page);
+	await equipmentMode(page, 'Moves');
+	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'View and edit…', exact: true }).click();
+	const details = page.locator('dialog[open]').filter({
+		has: page.getByRole('heading', { name: 'Walk', exact: true })
+	});
+	await details.getByRole('heading', { name: 'Frames & quality', exact: true }).click();
+	await details.getByRole('button', { name: 'Edit body frames', exact: true }).click();
+	const editor = page.getByRole('dialog', { name: /^Frame Editor/ });
+	await expect(
+		editor.locator('pixel-editor').getByRole('combobox', { name: 'Facing' })
+	).toBeVisible();
+});
+
 test('Fix frames opens the selected source cell in the unified Frame Editor', async ({
 	page
 }, info) => {
 	await page.addInitScript(() => {
 		localStorage.setItem('pixeldoll.agentKey', 'off');
-		localStorage.setItem('pixeldoll.developerMode', '1');
 	});
 	await editableCopy(
 		page,
@@ -14478,7 +14496,6 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	});
 	await page.addInitScript(() => {
 		localStorage.setItem('pixeldoll.agentKey', 'off');
-		localStorage.setItem('pixeldoll.developerMode', '1');
 	});
 	await editableCopy(
 		page,

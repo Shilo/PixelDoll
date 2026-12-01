@@ -70,7 +70,7 @@ import {
 	type StoredProject
 } from '../lib/store/project.ts';
 import * as db from '../lib/store/db.ts';
-import { developerModeEnabled, localDeveloperToolsEnabled } from './developerMode.svelte.ts';
+import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
 import type { ExactFittingReceipt } from '../lib/frames/body-fit-record.ts';
 import type { BodySaveChange } from '../lib/frames/body-save.ts';
 import {
@@ -3426,10 +3426,10 @@ const standingSaveHeld = () =>
 		'state.finishBeforeFixFrames'
 	);
 
-/** Body-frame editing is confined to a Developer-mode workspace copy without a PixelLab key. */
-export const bodyEditorEnabled = () => workspaceCopy && developerModeEnabled() && !app.key;
+/** Workspace copies allow body-frame editing without a PixelLab key. */
+export const bodyEditorEnabled = () => workspaceCopy && !app.key;
 
-export const bodyFittingReviewEnabled = () => bodyEditorEnabled() || localDeveloperToolsEnabled();
+export const bodyFittingReviewEnabled = () => !workspaceCopy || bodyEditorEnabled();
 
 function assertBodyEditorAccess(enabled = bodyEditorEnabled) {
 	if (!enabled())

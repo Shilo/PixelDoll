@@ -17,7 +17,6 @@
 	import { errorTranslation } from '../lib/message.ts';
 	import { Download, RotateCcw, TriangleAlert, Upload } from './icons.ts';
 	import {
-		bodyEditorEnabled,
 		doc,
 		frames,
 		framesBlocked,
@@ -33,7 +32,6 @@
 	import { applyPlan, editedCount, editedFrames, frameTile } from '../lib/frames/fix.ts';
 	import type { PreparedFrames } from '../lib/frames/save.ts';
 	import type { DirectionName, Project } from '../lib/store/manifest.ts';
-	import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
 	import { launchUnifiedEditor, unifiedFrameLaunchIntent } from './unifiedEditorLaunch.svelte.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 
@@ -55,13 +53,7 @@
 	let prepared = $state.raw<PreparedFrames | null>(null);
 	let working = $state<'' | 'reading' | 'saving' | 'restoring'>('');
 	const busy = $derived(!!working);
-	const editOnCanvas = $derived(
-		!demo &&
-			!blocked &&
-			!busy &&
-			!prepared &&
-			(localDeveloperToolsEnabled() || (isBody && bodyEditorEnabled()))
-	);
+	const editOnCanvas = $derived(!demo && !blocked && !busy && !prepared);
 	let error = $state<unknown>(null);
 	let dragging = $state(false);
 	let confirmRestore = $state(false);

@@ -44,6 +44,7 @@
 	import * as db from '../lib/store/db.ts';
 	import { Calculator, Compass, Frame, Pencil, PersonStanding } from './icons.ts';
 	import {
+		canLaunchUnifiedEditor,
 		firstUnifiedBodyFrame,
 		launchUnifiedEditor,
 		unifiedFrameLaunchIntent
@@ -51,7 +52,6 @@
 	import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import type { Img } from '../lib/image/png.ts';
-	import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
 
 	const id = untrack(() => ui.details || doc.id);
 	const name = $derived(store.projects.find((p) => p.id === id)?.name ?? t('common.character'));
@@ -108,7 +108,13 @@
 	const editable = id.startsWith('rig-');
 	let selectedStanding = $state<DirectionName>();
 	const standingTargets = $derived.by(() => {
-		if (!localDeveloperToolsEnabled() || !editable || !project || !base?.layers.length) return [];
+		if (
+			!editable ||
+			!project ||
+			!base?.layers.length ||
+			!canLaunchUnifiedEditor({ projectId: id, itemId: base.id, tool: 'joints' })
+		)
+			return [];
 		const { rig } = project.manifest;
 		const rec = store.exportRecord;
 		return rig.directions.flatMap(({ id: facing, mirrorOf }) => {
@@ -239,7 +245,13 @@
 		});
 	}
 	const frameIntent = $derived.by((): UnifiedEditorIntent | undefined => {
-		if (!editable || !project || !localDeveloperToolsEnabled()) return;
+		if (
+			!editable ||
+			!project ||
+			!base ||
+			!canLaunchUnifiedEditor({ projectId: id, itemId: base.id, tool: 'pencil' })
+		)
+			return;
 		const preferred = id === doc.id ? ui.dir : undefined;
 		const selection =
 			(preferred ? bodyEditIntent(animId, preferred, 0) : undefined) ??
@@ -540,7 +552,7 @@
 					if (viewer) viewer = { ...viewer, anim: key };
 				}
 			}}
-			edit={localDeveloperToolsEnabled() && editable
+			edit={editable
 				? {
 						label: t('frameEditor.unified.openBody'),
 						intent: (facing, occurrence) =>

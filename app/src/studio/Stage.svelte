@@ -11,7 +11,6 @@
 	import { ui, doc, store, view, stepPreviewFrame, framesBlocked } from './state.svelte.ts';
 	import { moveDirs } from '../lib/dress/dress.ts';
 	import { displayMove } from './displayMove.ts';
-	import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
 	import { launchUnifiedEditor, unifiedFrameLaunchIntent } from './unifiedEditorLaunch.svelte.ts';
 	import { displayNestedMessage } from '../lib/i18n.ts';
 	import {
@@ -180,7 +179,7 @@
 	}
 
 	const editTargets = $derived.by(() => {
-		if (!localDeveloperToolsEnabled() || !m || !view.project || !view.anim || ui.all) return [];
+		if (!m || !view.project || !view.anim || ui.all) return [];
 		const items = new Set(
 			drawList(view.project.manifest, view.items, ui.anim, ui.dir, view.cell).map(
 				({ item }) => item.id

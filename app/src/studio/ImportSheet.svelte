@@ -41,7 +41,7 @@
 	import { MAX_ZIP_BYTES } from '../lib/store/zip.ts';
 	import { rigReady } from '../lib/rig/setup.ts';
 	import { clipKind } from '../lib/runtime/timeline.js';
-	import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
+	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { firstUnifiedBodyFrame, launchUnifiedEditor } from './unifiedEditorLaunch.svelte.ts';
 	import {
 		ui,
@@ -384,7 +384,7 @@
 		}
 	}
 	const canImportAndEdit = $derived(
-		localDeveloperToolsEnabled() &&
+		!workspaceCopy &&
 			prepared &&
 			!setupNext &&
 			!!firstUnifiedBodyFrame(prepared.project, directions, previewFacing?.id)

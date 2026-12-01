@@ -5,17 +5,17 @@ import { animationJointBaseline } from '../lib/frames/unified-joints.ts';
 import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
 import type { DirectionName, Project, RigDirection } from '../lib/store/manifest.ts';
 import type { StoredProject } from '../lib/store/project.ts';
-import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
+import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { openingTrigger, restoreTrigger } from './experience/focus.ts';
 import { bodyEditorEnabled, doc, store } from './state.svelte.ts';
 
-function canLaunch({
+export function canLaunchUnifiedEditor({
 	projectId,
 	itemId,
 	tool
 }: Pick<UnifiedEditorIntent, 'projectId' | 'itemId' | 'tool'>) {
 	return (
-		localDeveloperToolsEnabled() ||
+		!workspaceCopy ||
 		(bodyEditorEnabled() &&
 			projectId === doc.id &&
 			itemId === store.project?.manifest.rig.baseItem &&
@@ -41,7 +41,7 @@ export function launchUnifiedEditor(
 	trigger?: HTMLElement,
 	onReturn?: () => void
 ) {
-	if (!canLaunch(intent) || activeIntent) return false;
+	if (!canLaunchUnifiedEditor(intent) || activeIntent) return false;
 	returnContext = { trigger: trigger ?? openingTrigger(), onReturn };
 	activeIntent = intent;
 	return true;
@@ -91,7 +91,7 @@ export function unifiedFrameLaunchIntent(
 	intent: Omit<UnifiedEditorIntent, 'facing'> & { facing: string },
 	record?: StoredProject | null
 ): UnifiedEditorIntent | undefined {
-	if (!canLaunch(intent) || !project || !intent.projectId.startsWith('rig-')) return;
+	if (!canLaunchUnifiedEditor(intent) || !project || !intent.projectId.startsWith('rig-')) return;
 	const { rig } = project.manifest;
 	const facing = rig.directions.find(({ id }) => id === intent.facing);
 	const clip = rig.animations.find(({ id }) => id === intent.clip);

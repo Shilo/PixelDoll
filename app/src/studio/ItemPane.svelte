@@ -65,7 +65,6 @@
 	import { redrawItem } from './redrawItem.ts';
 	import { seeded, itemClipDrawn } from './itemGeneration.ts';
 	import { clipFitOffers, fitPriceLabel } from './itemFitLabels.ts';
-	import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
 	import { playbackClips } from '../lib/runtime/timeline.js';
 	import { app } from '../lib/app.svelte.ts';
 	import { accountTier, tierDecision } from '../lib/pixellab/plans.ts';
@@ -478,7 +477,7 @@
 	// ---------- quality and one-view fixes ----------
 	const localFrameTarget = $derived.by(() => {
 		const project = store.project;
-		if (!localDeveloperToolsEnabled() || !project || isDemo() || framesBlocked()) return;
+		if (!project || isDemo() || framesBlocked()) return;
 		// Playback can repeat or reorder the source cells.
 		const cell = anim?.frames[frameIndex]?.cell;
 		if (cell === undefined) return;
@@ -2166,7 +2165,7 @@
 					if (viewer) viewer = { ...viewer, anim: key };
 				}
 			}}
-			edit={localDeveloperToolsEnabled() && !isDemo()
+			edit={!isDemo()
 				? { label: t('frameEditor.unified.openItem'), intent: viewerEditIntent }
 				: undefined}
 			onclose={() => (viewer = null)}
