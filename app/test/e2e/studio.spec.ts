@@ -10711,6 +10711,7 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 		name: `More options for ${secondName}`,
 		exact: true
 	});
+	await expect(secondMore).toHaveCSS('opacity', '1');
 	await expect
 		.poll(async () => (await secondMore.boundingBox())?.height)
 		.toBeGreaterThanOrEqual(44);
@@ -10731,7 +10732,9 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await moveToTrash(firstName);
 	await expect(first).toHaveCount(0);
 	await expect(candidate(4)).toHaveCount(0);
+	await page.evaluate(() => localStorage.setItem('pixeldoll.theme', 'light'));
 	await reloadStudio(page);
+	await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 	await shop.click();
 	await expect(batch).toContainText('2 drafts');
 	await expect(cover).toHaveAttribute('data-covers', '2');
@@ -10761,6 +10764,10 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await expect(batch).toContainText('1 draft');
 	await expect(cover).toHaveAttribute('data-covers', '1');
 	await batch.click();
+	await batch.click({ button: 'right' });
+	await expect(trashAction).toBeVisible();
+	await expect(batch).toHaveAttribute('aria-expanded', 'true');
+	await trashAction.press('Escape');
 	await review.getByRole('button', { name: `More options for ${batchName}`, exact: true }).click();
 	await moveToTrash(batchName);
 	await expect(batch).toHaveCount(0);
