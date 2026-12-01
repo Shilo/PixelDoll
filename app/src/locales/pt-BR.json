@@ -3288,7 +3288,9 @@
 			"loading": "Abrindo a arte do personagem…",
 			"recover": "Recuperar rascunho de {when}",
 			"discardStale": "Descartar rascunho desatualizado de {when}",
-			"effect": "Editar o corpo pode ocultar equipamentos nos quadros afetados até que você revise o ajuste.",
+			"discardDraft": "Descartar rascunho de {when}",
+			"discardDraftBody": "O rascunho selecionado será excluído.",
+			"effect": "Alterações no corpo podem ocultar o equipamento até a revisão do ajuste.",
 
 			"titleFor": "Editor de quadros · {name}",
 			"piece": "{name} · {piece}",
@@ -3336,7 +3338,7 @@
 			"rightEar": "Orelha direita",
 			"leftEar": "Orelha esquerda"
 		},
-		"draftSaved": "Rascunho salvo neste dispositivo.",
+		"draftSaved": "Rascunho salvo.",
 		"conflict": "Estes quadros mudaram após a abertura do editor. Seu rascunho ainda está disponível.",
 		"open": "Editar quadro {n} de {dir}",
 		"loading": "Abrindo quadro…",

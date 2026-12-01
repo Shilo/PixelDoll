@@ -23,7 +23,7 @@ import { makeImg, type Img } from '../image/png.ts';
 import { LocalizedError } from '../message.ts';
 import { flipH } from '../rig/mirror.ts';
 import { DEFAULT_MOVE, type Sha256 } from '../rig/rig.ts';
-import { dollPixels } from '../runtime/paperdoll.js';
+import { dollPixels, equipped as wornItems, hiddenSlots } from '../runtime/paperdoll.js';
 import type { DirectionName, Item, Layer, Preset, Project } from '../store/manifest.ts';
 import { bodyEditorFrame, bodyEditorUnavailable } from './body-editor.ts';
 import { canEditEquipmentFrame, isBakedMirror, withCarriedEditorArtwork } from './editor.ts';
@@ -698,13 +698,33 @@ export function projectUnifiedEditor(
 								return { ...item, layers };
 							});
 							const view = { manifest: { ...manifest, items: viewItems }, images, layerImages };
-							for (const draw of dollPixels(
-								view,
-								equipped,
-								source.clip,
-								context.facing,
-								source.cell
-							)) {
+							const draws = [
+								...dollPixels(view, equipped, source.clip, context.facing, source.cell)
+							];
+							const hidden = hiddenSlots(view.manifest, wornItems(view.manifest, equipped));
+							// The outfit compositor has one item per slot. The editor can explicitly
+							// show other layers in that slot, so include them as editable overlays.
+							for (const item of viewItems) {
+								const worn = equipped[item.slot];
+								if (
+									!worn ||
+									worn === item.id ||
+									hidden.has(item.slot) ||
+									item.id === manifest.rig.baseItem
+								)
+									continue;
+								if (!item.layers.some((layer) => visibility.has(layer))) continue;
+								const alternate = { ...equipped, [item.slot]: item.id };
+								for (const draw of dollPixels(
+									view,
+									alternate,
+									source.clip,
+									context.facing,
+									source.cell
+								))
+									if (draw.item.id === item.id) draws.push(draw);
+							}
+							for (const draw of draws.sort(compareDraws(manifest))) {
 								const opacity = visibility.get(draw.layer);
 								if (!opacity) continue;
 								const { image, frame } = draw;

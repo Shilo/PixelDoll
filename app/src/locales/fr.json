@@ -3280,7 +3280,9 @@
 			"loading": "Ouverture du dessin du personnage…",
 			"recover": "Récupérer le brouillon du {when}",
 			"discardStale": "Abandonner le brouillon obsolète du {when}",
-			"effect": "Modifier le corps peut masquer l’équipement dans les images concernées jusqu’à ce que vous vérifiiez son ajustement.",
+			"discardDraft": "Supprimer le brouillon du {when}",
+			"discardDraftBody": "Le brouillon sélectionné sera supprimé.",
+			"effect": "Modifier le corps peut masquer l’équipement jusqu’à la vérification de l’ajustement.",
 
 			"titleFor": "Éditeur d’images · {name}",
 			"piece": "{name} · {piece}",
@@ -3328,7 +3330,7 @@
 			"rightEar": "Oreille droite",
 			"leftEar": "Oreille gauche"
 		},
-		"draftSaved": "Brouillon enregistré sur cet appareil.",
+		"draftSaved": "Brouillon enregistré.",
 		"conflict": "Ces images ont changé après l’ouverture de l’éditeur. Ton brouillon reste disponible.",
 		"open": "Modifier l’image {n} pour {dir}",
 		"loading": "Ouverture de l’image…",

@@ -3197,7 +3197,9 @@
 			"loading": "캐릭터 이미지 여는 중…",
 			"recover": "초안 복구 · {when}",
 			"discardStale": "오래된 초안 삭제 · {when}",
-			"effect": "기본 몸체를 편집하면 착용 상태를 검토할 때까지 해당 프레임에서 아이템이 숨겨질 수 있어요.",
+			"discardDraft": "{when}에 저장된 초안 삭제",
+			"discardDraftBody": "선택한 초안이 삭제됩니다.",
+			"effect": "몸체를 편집하면 착용 상태를 검토할 때까지 장비가 숨겨질 수 있어요.",
 
 			"titleFor": "프레임 편집기 · {name}",
 			"piece": "{name} · {piece}",
@@ -3245,7 +3247,7 @@
 			"rightEar": "오른쪽 귀",
 			"leftEar": "왼쪽 귀"
 		},
-		"draftSaved": "이 기기에 초안을 저장했습니다.",
+		"draftSaved": "초안을 저장했습니다.",
 		"conflict": "편집기를 연 뒤 이 프레임이 변경되었습니다. 초안은 남아 있습니다.",
 		"open": "{dir} 프레임 {n} 편집",
 		"loading": "프레임 여는 중…",

@@ -129,10 +129,11 @@ export type EquipmentFrame = ReturnType<typeof equipmentFrame>;
 export async function planEquipmentFrame(
 	project: Project,
 	frame: EquipmentFrame,
-	pixels: ReadonlyMap<string, Img>
+	pixels: ReadonlyMap<string, Img>,
+	sessionArtwork = project
 ): Promise<FramesPlan> {
 	const plan = equipmentPlan(frame.item.id, frame.clip.id);
-	await appendEquipmentFrame(project, plan, frame, pixels);
+	await appendEquipmentFrame(project, plan, frame, pixels, sessionArtwork);
 	return plan;
 }
 
@@ -144,11 +145,13 @@ async function appendEquipmentFrame(
 	project: Project,
 	plan: FramesPlan,
 	frame: EquipmentFrame,
-	pixels: ReadonlyMap<string, Img>
+	pixels: ReadonlyMap<string, Img>,
+	sessionArtwork: Project
 ) {
 	const { item, clip, source, cell, parts } = frame;
+	const originalItem = sessionArtwork.manifest.items.find(({ id }) => id === item.id);
 	const writes = new Map<DirectionName, FramesPlan['changed'][number]['layers']>();
-	if (pixels.size !== parts.length) throw unavailable();
+	if (!originalItem || pixels.size !== parts.length) throw unavailable();
 	for (const [index, part] of parts.entries()) {
 		const next = pixels.get(part.id);
 		const layer = item.layers[index];
@@ -173,12 +176,17 @@ async function appendEquipmentFrame(
 			writes.set(direction, changes);
 		};
 		await add(source.id, next);
+		// Match the projection's ownership from when the editor opened. A source edit can
+		// happen to match a separate mirror without making that mirror editable in this session.
+		const originalRows = originalItem.layers.find(({ id }) => id === part.id)?.cells?.[clip.id];
+		const sourceHash = originalRows?.[source.id]?.[cell];
+		const original = sourceHash ? sessionArtwork.images.get(sourceHash) : sourceHash;
 		for (const direction of project.manifest.rig.directions) {
 			if (direction.mirrorOf !== source.id || !rows?.[direction.id]) continue;
-			const old = rows[direction.id]?.[cell];
-			const reflected = old ? project.images.get(old) : old;
-			const original = rows[source.id]?.[cell] ? part.image : null;
-			if (isBakedMirror(original, reflected)) await add(direction.id, flipH(next));
+			const hash = originalRows?.[direction.id]?.[cell];
+			const reflected = hash ? sessionArtwork.images.get(hash) : hash;
+			if (original !== undefined && isBakedMirror(original, reflected))
+				await add(direction.id, flipH(next));
 		}
 	}
 	for (const [dir, layers] of writes) plan.changed.push({ dir, cell, layers });

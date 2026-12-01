@@ -174,6 +174,20 @@ test('projects native source cells, occurrence ranges, live mirrors and accepted
 	expect(bound.edits(copies)).toEqual(edits);
 	expect(read(second)?.data[line(20) + 3]).toBe(255);
 	expect(pad.data[line(20) + 3]).toBe(255);
+	const other = bound.target(west, 0, 'other-hat')!;
+	const otherPixels = read(other)!;
+	otherPixels.data.set([208, 65, 35, 255], line(22));
+	const withBothHats = bound.display(west, read, () => [
+		{ id: main.layerId, visible: true, opacity: 1 },
+		{ id: other.layerId, visible: true, opacity: 1 }
+	])!;
+	expect([...withBothHats.render(main.frameId).data.slice(line(45), line(45) + 4)]).toEqual([
+		208, 65, 35, 255
+	]);
+	body.hides = ['head'];
+	expect(withBothHats.render(main.frameId).data[line(45) + 3]).toBe(0);
+	delete body.hides;
+	otherPixels.data.set(pad.data);
 
 	const restored = projectUnifiedEditor(project, intent, { restored: edits });
 	expect(

@@ -3280,7 +3280,9 @@
 			"loading": "Charaktergrafik wird geöffnet…",
 			"recover": "Entwurf vom {when} wiederherstellen",
 			"discardStale": "Veralteten Entwurf vom {when} verwerfen",
-			"effect": "Änderungen am Körper können Ausrüstung in den betroffenen Frames ausblenden, bis du ihre Passform überprüfst.",
+			"discardDraft": "Entwurf vom {when} verwerfen",
+			"discardDraftBody": "Der ausgewählte Entwurf wird gelöscht.",
+			"effect": "Körperänderungen können Ausrüstung bis zur Passformprüfung ausblenden.",
 
 			"titleFor": "Frame-Editor · {name}",
 			"piece": "{name} · {piece}",
@@ -3328,7 +3330,7 @@
 			"rightEar": "Rechtes Ohr",
 			"leftEar": "Linkes Ohr"
 		},
-		"draftSaved": "Entwurf auf diesem Gerät gespeichert.",
+		"draftSaved": "Entwurf gespeichert.",
 		"conflict": "Diese Frames wurden nach dem Öffnen des Editors geändert. Dein Entwurf ist noch verfügbar.",
 		"open": "Frame {n} für {dir} bearbeiten",
 		"loading": "Frame wird geöffnet…",

@@ -3197,7 +3197,9 @@
 			"loading": "正在打开角色图像…",
 			"recover": "恢复 {when} 的草稿",
 			"discardStale": "丢弃 {when} 的过时草稿",
-			"effect": "编辑基础身体后，装备可能会在受影响的帧中隐藏，直到检查其贴合情况。",
+			"discardDraft": "丢弃 {when} 的草稿",
+			"discardDraftBody": "所选草稿将被删除。",
+			"effect": "编辑身体后，装备可能会隐藏，直到检查其贴合情况。",
 
 			"titleFor": "帧编辑器 · {name}",
 			"piece": "{name} · {piece}",
@@ -3245,7 +3247,7 @@
 			"rightEar": "右耳",
 			"leftEar": "左耳"
 		},
-		"draftSaved": "草稿已保存到此设备。",
+		"draftSaved": "草稿已保存。",
 		"conflict": "打开编辑器后，这些帧已发生变化。你的草稿仍然可用。",
 		"open": "编辑{dir}第 {n} 帧",
 		"loading": "正在打开帧…",

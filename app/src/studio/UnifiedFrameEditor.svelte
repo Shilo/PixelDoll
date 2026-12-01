@@ -7,7 +7,6 @@
 		type HostChromeControl,
 		type ViewportInteraction,
 		type HostEditorState,
-		type SnapshotToken,
 		type OverlayRenderContext
 	} from '@pixeldoll/editor';
 	import { tick, untrack } from 'svelte';
@@ -76,6 +75,8 @@
 	let nudge: (dx: number, dy: number) => void;
 	let recover: (ref: Recovery) => Promise<void>;
 	let discard: (ref: Recovery) => Promise<void>;
+	let prepareClose: (() => boolean | Promise<boolean>) | undefined;
+	let checkingClose = false;
 	type Recovery = Awaited<ReturnType<ReturnType<typeof unifiedDraftStore>['list']>>[number];
 	let recoveries = $state.raw<Recovery[]>([]);
 	let discarding = $state.raw<Recovery>();
@@ -128,10 +129,15 @@
 		'LEFT EAR': t('frameEditor.standing.leftEar')
 	});
 
-	function requestClose() {
-		if (busy || discarding || confirmExit) return;
-		if (dirty && (workspaceCopy || !draftSaved)) confirmExit = true;
-		else close();
+	async function requestClose() {
+		if (busy || discarding || confirmExit || checkingClose) return;
+		checkingClose = true;
+		try {
+			if (await prepareClose?.()) confirmExit = true;
+			else if (!busy && !discarding) close();
+		} finally {
+			checkingClose = false;
+		}
 	}
 
 	function requestSurfaceExit() {
@@ -345,21 +351,49 @@
 			theme: untrack(() => ui.theme),
 			projectDownload: false,
 			documentMenuItems: () =>
-				recoveries.map((entry) => ({
-					label: t(
-						entry.stale ? 'frameEditor.unified.discardStale' : 'frameEditor.unified.recover',
-						{
-							when: new Date(entry.updatedAt).toLocaleString()
+				recoveries.flatMap((entry) => {
+					const when = new Date(entry.updatedAt).toLocaleString();
+					const remove = {
+						label: t(
+							entry.stale ? 'frameEditor.unified.discardStale' : 'frameEditor.unified.discardDraft',
+							{ when }
+						),
+						disabled: busy,
+						run: () => {
+							discarding = entry;
 						}
-					),
-					disabled: busy || (dirty && !entry.stale),
-					run: () => {
-						if (entry.stale) discarding = entry;
-						else return recover(entry);
-					}
-				}))
+					};
+					return entry.stale
+						? [remove]
+						: [
+								{
+									label: t('frameEditor.unified.recover', { when }),
+									disabled: busy || dirty,
+									run: () => recover(entry)
+								},
+								remove
+							];
+				})
 		};
 		container.append(host);
+		const listeners = new AbortController();
+		const activePointers = new Set<number>();
+		const pointerOptions = { capture: true, signal: listeners.signal };
+		host.addEventListener(
+			'pointerdown',
+			(event) => {
+				if (
+					event instanceof PointerEvent &&
+					event.composedPath().some((node) => node instanceof HTMLCanvasElement)
+				)
+					activePointers.add(event.pointerId);
+			},
+			pointerOptions
+		);
+		const endPointer = (event: PointerEvent) => activePointers.delete(event.pointerId);
+		window.addEventListener('pointerup', endPointer, pointerOptions);
+		window.addEventListener('pointercancel', endPointer, pointerOptions);
+		window.addEventListener('blur', () => activePointers.clear(), { signal: listeners.signal });
 		let active = true;
 		const drafts = unifiedDraftStore(target.projectId);
 		let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -379,27 +413,13 @@
 			editorController = controller;
 			const opened = await loadProject(target.projectId);
 			if (!active) return;
-			const baseline = opened.rec;
+			let source = opened;
+			let baseline = source.rec;
 			let accepted = opened;
 			let binding = await unifiedDraftBinding(baseline);
 			const initialRecovery = await drafts.list(binding);
 			if (!active) return;
 			recoveries = initialRecovery;
-			discard = async (entry) => {
-				if (busy) return;
-				busy = true;
-				try {
-					await drafts.discard(entry);
-					recoveries = await drafts.list(binding);
-				} catch (failure) {
-					if (active) feedback = displayMessage(errorMessage(failure));
-				} finally {
-					if (active) {
-						discarding = undefined;
-						busy = false;
-					}
-				}
-			};
 			name = baseline.manifest.name;
 			const positions = new Map<string, number>();
 			const clipKey = ({ clip, standing }: UnifiedContext) => JSON.stringify([clip, standing]);
@@ -410,7 +430,9 @@
 			let records: Record<string, unknown> = {};
 			let acceptedRecords: Readonly<Record<string, unknown>> = {};
 			let ref: Pick<Recovery, 'session' | 'revision'> | undefined;
-			let draftToken: SnapshotToken | undefined;
+			// Draft freshness follows publishable content, independent of native view history.
+			let editVersion = 0;
+			let draftVersion: number | undefined;
 			let pending: Promise<void> = Promise.resolve();
 			let editing = false;
 			let restoring = false;
@@ -423,15 +445,18 @@
 			const readDisplayCel = (address: CelAddress) => controller.readDisplayCel(address);
 			const bodyId = baseline.manifest.rig.baseItem;
 
-			const projectionFor = (restored?: Awaited<ReturnType<typeof drafts.resume>>) =>
-				projectUnifiedEditor(opened.project, target, {
+			const projectionFor = (
+				restored?: Awaited<ReturnType<typeof drafts.resume>>,
+				project = source
+			) =>
+				projectUnifiedEditor(project.project, target, {
 					bodyOnly: workspaceCopy,
 					outfit: doc.id === target.projectId ? { ...doc.items } : undefined,
-					bodyFitting: baseline.bodyFitting,
+					bodyFitting: project.rec.bodyFitting,
 					restored: restored?.edits,
 					drafts: restored?.joints,
 					clipName: ({ clip, facing, standing }) =>
-						`${standing ? t('frameEditor.unified.standing') : displayMove(clip, baseline.manifest.rig.animations)} · ${displayDirection(facing)}`,
+						`${standing ? t('frameEditor.unified.standing') : displayMove(clip, project.rec.manifest.rig.animations)} · ${displayDirection(facing)}`,
 					layerName: (item, part) =>
 						item.id === bodyId
 							? t('fixFrames.body')
@@ -590,7 +615,6 @@
 				controller.setDisplay(
 					bound.display(next, readDisplayCel, () => controller.getState().layers)
 				);
-				if (next.facing !== next.sourceFacing) controller.setOnionSkin(false);
 				settingTarget = false;
 				controller.invalidateOverlays();
 				feedback = '';
@@ -604,9 +628,11 @@
 						next
 				);
 
-			function install(p: typeof projection, occurrence: number) {
+			function install(p: typeof projection, occurrence: number, nextSource = source) {
+				const mapping = controller.load(p.session);
 				projection = p;
-				const mapping = controller.load(projection.session);
+				source = nextSource;
+				baseline = source.rec;
 				bound = projection.bind(
 					mapping,
 					() => {
@@ -629,66 +655,179 @@
 				sync();
 			}
 
+			async function refreshRecoveries() {
+				const entries = await drafts.list(binding);
+				if (active) recoveries = entries.filter(({ session }) => session !== ref?.session);
+			}
+
+			async function reportDraftError(failure: unknown) {
+				if (!active) return;
+				feedback = displayMessage(errorMessage(failure));
+				await refreshRecoveries().catch((refreshFailure: unknown) => {
+					if (active) feedback = displayMessage(errorMessage(refreshFailure));
+				});
+			}
+
+			function readChanges() {
+				return {
+					edits: bound.readEdits(changed.values(), readCel, accepted.project),
+					joints: rebaseUnifiedJointDrafts(baseline, accepted.rec, records, acceptedRecords)
+				};
+			}
+
+			function updateDirty({ edits, joints }: ReturnType<typeof readChanges>) {
+				dirty = !!checkpoint || edits.length > 0 || Object.keys(joints).length > 0;
+				bodyChanged = edits.some(({ itemId }) => itemId === bodyId);
+			}
+
+			function reconcileDirty() {
+				try {
+					updateDirty(readChanges());
+				} catch (failure) {
+					dirty = true;
+					feedback = displayMessage(errorMessage(failure));
+				}
+			}
+
 			function autosave() {
 				clearTimeout(timeout);
 				draftSaved = false;
-				timeout = setTimeout(() => {
+				const version = editVersion;
+				const clean = !dirty;
+				const enqueue = () => {
 					pending = pending
 						.then(async () => {
-							if (!active || editing || restoring || checkpoint) return;
-							const token = controller.getState().token;
-							const edits = bound.readEdits(changed.values(), readCel, accepted.project);
-							const jointDrafts = rebaseUnifiedJointDrafts(
-								baseline,
-								accepted.rec,
-								records,
-								acceptedRecords
-							);
-							bodyChanged = edits.some(({ itemId }) => itemId === bodyId);
-							if (edits.length || Object.keys(jointDrafts).length) {
-								ref = await drafts.write(binding, { edits, joints: jointDrafts }, ref);
-								draftToken = token;
+							if (version !== editVersion || editing || checkpoint) return;
+							if (!clean && (!active || restoring)) return;
+							const changes = clean ? undefined : readChanges();
+							if (changes) updateDirty(changes);
+							if (!dirty) {
+								// Finish clearing an undone draft even if the clean editor has closed.
+								if (ref) await drafts.clear(ref);
+								ref = draftVersion = undefined;
+							} else if (changes) {
+								ref = await drafts.write(binding, changes, ref);
+								draftVersion = version;
 								const recoverable = await drafts.recoverable(ref, binding);
-								if (active && controller.sameState(token, controller.getState().token))
-									draftSaved = recoverable;
-							} else if (ref) {
-								await drafts.clear(ref);
-								ref = undefined;
+								if (active && version === editVersion) draftSaved = recoverable;
 							}
 						})
-						.catch((failure: unknown) => {
-							if (active) feedback = displayMessage(errorMessage(failure));
-						});
-				}, 150);
+						.catch(reportDraftError);
+				};
+				if (clean) enqueue();
+				else timeout = setTimeout(enqueue, 150);
 			}
+
+			discard = async (entry) => {
+				if (busy) return;
+				busy = true;
+				try {
+					await drafts.discard(entry);
+					if (active) feedback = '';
+					await refreshRecoveries();
+					if (active && dirty && !draftSaved) autosave();
+				} catch (failure) {
+					await reportDraftError(failure);
+				} finally {
+					if (active) {
+						discarding = undefined;
+						busy = false;
+					}
+				}
+			};
+
+			function hasLiveWork({ target }: HostEditorState) {
+				if (activePointers.size) return true;
+				try {
+					const committed = controller.readCel(target)?.data;
+					const preview = controller.readDisplayCel(target)?.data;
+					return (
+						!!committed && !!preview && committed.some((byte, index) => byte !== preview[index])
+					);
+				} catch (failure) {
+					feedback = displayMessage(errorMessage(failure));
+					return true;
+				}
+			}
+
+			prepareClose = () => {
+				if (hasLiveWork(controller.getState())) return true;
+				if (dirty && !draftSaved) {
+					reconcileDirty();
+					if (!dirty) autosave();
+				}
+				if (!dirty) return false;
+				if (workspaceCopy || !draftSaved || !ref) return true;
+				const version = editVersion;
+				return drafts
+					.recoverable(ref, binding)
+					.catch(() => false)
+					.then((recoverable) => {
+						if (!active) return false;
+						if (version !== editVersion || hasLiveWork(controller.getState())) return true;
+						draftSaved = recoverable;
+						return !recoverable;
+					});
+			};
 
 			recover = async (entry) => {
 				if (busy || dirty || entry.stale || !active) return;
+				const before = controller.getState();
+				if (hasLiveWork(before)) return;
+				host.inert = true;
 				busy = restoring = true;
 				feedback = '';
 				try {
-					const restored = await drafts.resume(binding, entry);
+					await pending;
 					if (!active) return;
+					const restored = await drafts.resume(binding, entry);
+					const recoverable = active && (await drafts.recoverable(restored.ref, binding));
+					if (!active) return;
+					const current = controller.getState();
+					// A native commit can arrive while reading storage, even with user input disabled.
+					if (
+						!recoverable ||
+						dirty ||
+						current.sequence !== before.sequence ||
+						!controller.sameState(before.token, current.token) ||
+						hasLiveWork(current)
+					)
+						throw new LocalizedError(
+							'The saved editor draft has changed.',
+							'frameEditor.unified.draftConflict'
+						);
+					const next = projectionFor(restored, accepted);
 					unsubscribe?.();
+					try {
+						install(next, target.occurrence, accepted);
+					} finally {
+						subscribe();
+					}
+					changed.clear();
 					records = { ...restored.joints };
+					acceptedRecords = {};
 					ref = restored.ref;
-					install(projectionFor(restored), target.occurrence);
-					draftToken = controller.getState().token;
+					draftVersion = ++editVersion;
 					for (const address of bound.restoredAddresses(restored.edits))
 						changed.set(JSON.stringify(address), address);
 					recoveries = recoveries.filter(({ session }) => session !== entry.session);
-					bodyChanged = restored.edits.some(({ itemId }) => itemId === bodyId);
-					dirty = draftSaved = true;
-					subscribe();
+					reconcileDirty();
+					draftSaved = dirty;
 				} catch (failure) {
-					feedback = displayMessage(errorMessage(failure));
+					await reportDraftError(failure);
 				} finally {
-					busy = restoring = false;
+					if (active) {
+						host.inert = false;
+						busy = restoring = false;
+						if (!draftSaved) autosave();
+						host.focus();
+					}
 				}
 			};
 
 			async function save(c: HostEditorController) {
-				if (editing || restoring || !dirty) return;
+				if (busy || !dirty) return;
+				const version = editVersion;
 				let captured: ReturnType<HostEditorController['capture']> | undefined;
 				let change: Parameters<typeof finishUnifiedFrameSave>[1] | undefined;
 				editing = busy = true;
@@ -719,7 +858,7 @@
 						throw unavailable();
 					if (!checkpoint && (edits.length || Object.keys(jointDrafts).length)) {
 						ref = await drafts.write(binding, { edits, joints: jointDrafts }, ref);
-						draftToken = captured.token;
+						draftVersion = version;
 						publication = crypto.randomUUID();
 						checkpoint = drafts.checkpoint(ref, publication);
 						publishing = captured;
@@ -753,7 +892,8 @@
 										);
 									Object.assign(staged, applied.next);
 									stagedBinding = unifiedDraftContent(staged);
-								}
+								},
+								source.project
 							);
 							if (result.status === 'empty-body')
 								throw new LocalizedError(
@@ -786,7 +926,7 @@
 						}
 						binding = await unifiedDraftBinding(accepted.rec);
 						ref = checkpoint = publication = publishing = stagedBinding = undefined;
-						draftToken = undefined;
+						draftVersion = undefined;
 						acceptedRecords = captured.drafts;
 					} else if (ref) {
 						await drafts.clear(ref);
@@ -796,24 +936,35 @@
 						await finishUnifiedFrameSave(target.projectId, change).catch(
 							(failure: unknown) => (feedback = displayMessage(errorMessage(failure)))
 						);
+					if (!active) return;
 					const acknowledged = c.acknowledgeSaved(captured.token);
 					if (acknowledged.status !== 'saved') throw unavailable();
-					dirty = acknowledged.dirty;
-					bodyChanged = false;
+					reconcileDirty();
 					draftSaved = false;
 					c.setSaveState({ status: 'saved', message: t('frameEditor.unified.saved', { name }) });
+					await refreshRecoveries().catch(reportDraftError);
 				} catch (failure) {
 					const retryApplied = checkpoint && (await checkpoint.wasApplied().catch(() => undefined));
-					if (retryApplied === false)
+					if (!active) return;
+					if (retryApplied === false) {
 						checkpoint = publication = publishing = stagedBinding = undefined;
-					const translated = displayMessage(errorMessage(failure));
+						reconcileDirty();
+					}
 					draftSaved = false;
-					if (ref && draftToken && !retryApplied && c.sameState(draftToken, c.getState().token))
-						draftSaved = await drafts.recoverable(ref, binding).catch(() => false);
-					c.setSaveState({ status: 'error', message: translated });
+					if (ref && draftVersion === editVersion && !retryApplied) {
+						const version = editVersion;
+						const recoverable = await drafts.recoverable(ref, binding).catch(() => false);
+						if (version === editVersion) draftSaved = recoverable;
+					}
+					await reportDraftError(failure);
+					if (active)
+						c.setSaveState({ status: 'error', message: displayMessage(errorMessage(failure)) });
 				} finally {
-					editing = busy = false;
-					if (dirty && !draftSaved) autosave();
+					editing = false;
+					if (active) {
+						busy = false;
+						if (!draftSaved) autosave();
+					}
 				}
 			}
 
@@ -825,13 +976,15 @@
 						return;
 					}
 					if (event.type === 'commit') {
-						if (!busy && event.dirty) controller.setSaveState({ status: 'idle' });
+						let contentChanged = false;
 						for (const change of event.changes) {
 							if (change.kind === 'pixels') {
 								const { frameId, layerId } = change;
 								changed.set(JSON.stringify({ frameId, layerId }), { frameId, layerId });
+								contentChanged = true;
 								if (bound.locate({ frameId, layerId })?.itemId === bodyId) bodyChanged = true;
 							} else if (change.kind === 'draft') {
+								contentChanged = true;
 								for (const key of change.keys) {
 									const value = controller.getDraft(key);
 									if (value === undefined) delete records[key];
@@ -839,11 +992,13 @@
 								}
 							}
 						}
-						dirty = event.dirty || !!ref;
-						autosave();
+						if (contentChanged) {
+							editVersion++;
+							dirty = true;
+							if (!busy) controller.setSaveState({ status: 'idle' });
+							autosave();
+						}
 					}
-					if (event.type === 'onion-skin' && event.on && context?.facing !== context?.sourceFacing)
-						controller.setOnionSkin(false);
 					if (
 						event.type === 'target' ||
 						event.type === 'tool' ||
@@ -866,6 +1021,7 @@
 		}
 		return () => {
 			active = false;
+			listeners.abort();
 			clearTimeout(timeout);
 			unsubscribe?.();
 			removeOverlay?.();
@@ -912,7 +1068,7 @@
 		oncancel={() => (discarding = undefined)}
 		onconfirm={() => discarding && void discard(discarding)}
 	>
-		<p>{t('common.discardChangesBody')}</p>
+		<p>{t('frameEditor.unified.discardDraftBody')}</p>
 	</ConfirmDialog>
 {/if}
 

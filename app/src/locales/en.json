@@ -3280,7 +3280,9 @@
 			"loading": "Opening character artwork…",
 			"recover": "Restore draft from {when}",
 			"discardStale": "Discard out-of-date draft from {when}",
-			"effect": "Body edits can hide equipment on affected frames until you review its fit.",
+			"discardDraft": "Discard draft from {when}",
+			"discardDraftBody": "The selected draft will be deleted.",
+			"effect": "Body edits may hide gear until you check its fit.",
 
 			"titleFor": "Frame Editor · {name}",
 			"piece": "{name} · {piece}",
@@ -3328,7 +3330,7 @@
 			"rightEar": "Right ear",
 			"leftEar": "Left ear"
 		},
-		"draftSaved": "Draft saved on this device.",
+		"draftSaved": "Draft saved.",
 		"conflict": "These frames changed after you opened the editor. Your draft is still available.",
 		"open": "Edit {dir} frame {n}",
 		"loading": "Opening frame…",

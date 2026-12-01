@@ -14633,7 +14633,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	const chooseJoint = editor.getByRole('combobox', { name: 'Choose a joint' });
 	const nudgeRight = editor.getByRole('button', { name: 'Right', exact: true });
 	const save = editor.getByRole('button', { name: 'Save', exact: true });
-	const draftSaved = /Draft saved on this device\./;
+	const draftSaved = /Draft saved\./;
 	const showOptions = async (control: Locator) => {
 		if (!(await control.isVisible())) await options.click();
 		await expect(control).toBeVisible();
@@ -14742,6 +14742,25 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	const onceLeft = await walkSwordHashes(-1);
 	expect(originalSwordHashes[0]).toHaveLength(fixture.walk.cells);
 	expect(onceLeft[0][0]).not.toBe(originalSwordHashes[0][0]);
+	const flip = editor
+		.getByRole('button', { name: 'Flip horizontally', exact: true })
+		.filter({ visible: true });
+	const layers = editor.getByRole('list', { name: 'Layers' });
+	if (!(await layers.isVisible())) await editor.getByRole('button', { name: 'Layers' }).click();
+	await layers.getByRole('button', { name: 'Body', exact: true }).click();
+	const activePixels = () =>
+		editor.evaluate(async (node) => {
+			const c = await (node as import('@pixeldoll/editor').PixelEditorElement).getController();
+			return c.readCel(c.getState().target)?.data.toString();
+		});
+	const beforeFlip = await activePixels();
+	await showOptions(flip);
+	await flip.click();
+	await expect.poll(async () => (await editorStatus()).undo).toBe('Flip horizontally');
+	expect(await activePixels()).not.toEqual(beforeFlip);
+	await canvas.press('Control+z');
+	expect(await activePixels()).toEqual(beforeFlip);
+	await layers.getByRole('button', { name: swordLayer, exact: true }).click();
 	await showOptions(moveScope);
 	await expect(moveScope).toHaveValue('current');
 	await moveScope.selectOption('all');
@@ -14764,6 +14783,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 
 	await facing.selectOption({ label: 'West' });
 	await expect(editor.getByRole('button', { name: 'Edit East artwork' })).toHaveCount(0);
+	await expect(editor.getByRole('button', { name: 'Onion skin' })).toHaveCount(0);
 	await showOptions(moveScope);
 	await moveScope.selectOption('all');
 	await canvas.press('ArrowRight');

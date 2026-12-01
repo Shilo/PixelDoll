@@ -3280,7 +3280,9 @@
 			"loading": "Karakter çizimi açılıyor…",
 			"recover": "Taslağı geri yükle ({when})",
 			"discardStale": "Güncel olmayan taslağı sil ({when})",
-			"effect": "Gövdeyi düzenlediğinizde, uyumunu inceleyene kadar ekipman etkilenen karelerde gizlenebilir.",
+			"discardDraft": "{when} tarihli taslağı sil",
+			"discardDraftBody": "Seçili taslak silinecek.",
+			"effect": "Gövde düzenlemeleri, uyum kontrolüne kadar ekipmanı gizleyebilir.",
 
 			"titleFor": "Kare düzenleyici · {name}",
 			"piece": "{name} · {piece}",
@@ -3328,7 +3330,7 @@
 			"rightEar": "Sağ kulak",
 			"leftEar": "Sol kulak"
 		},
-		"draftSaved": "Taslak bu cihaza kaydedildi.",
+		"draftSaved": "Taslak kaydedildi.",
 		"conflict": "Düzenleyiciyi açtıktan sonra bu kareler değişti. Taslağın hâlâ kullanılabilir.",
 		"open": "{dir} yönünde {n}. kareyi düzenle",
 		"loading": "Kare açılıyor…",

@@ -2269,16 +2269,60 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await tools.getByRole('button', { name: 'Right', exact: true }).click();
 	await page.keyboard.press('Escape');
 	await expect(tools).toBeHidden();
-	await expect(save).toHaveAccessibleDescription(/Draft saved on this device\./);
+	await expect(save).toHaveAccessibleDescription(/Draft saved\./);
 	await close.click();
 	await expect(editor).toBeHidden();
 	await expect(trigger).toBeFocused();
 	expect((await read()).standingRevisions).toEqual(before.standingRevisions);
 
+	const countDrafts = (seed = false) =>
+		page.evaluate(
+			async ({ id, seed }) => {
+				const storePath = '/src/lib/frames/unified-draft.ts';
+				const dbPath = '/src/lib/store/db.ts';
+				const { unifiedDraftBinding, unifiedDraftStore } = await import(storePath);
+				const db = await import(dbPath);
+				const binding = await unifiedDraftBinding(await db.get('projects', id));
+				const store = unifiedDraftStore(id);
+				const entries = await store.list(binding);
+				if (!seed) return entries.length;
+				const existing = await store.resume(binding, entries[0]);
+				for (let i = 0; i < 7; i++) await store.write(binding, existing);
+				return (await store.list(binding)).length;
+			},
+			{ id, seed }
+		);
+	expect(await countDrafts(true)).toBe(8);
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await trigger.click();
+	await host.getByRole('combobox', { name: 'Choose a joint' }).selectOption('NOSE');
+	await host.getByRole('button', { name: 'Right', exact: true }).click();
+	await save.click();
+	await expect(save).toHaveAccessibleDescription(/This edit is too large to recover automatically/);
 	await host.getByRole('button', { name: /^Document:/ }).click();
-	await host.getByText(/^Restore draft from /).click();
+	await host
+		.getByText(/^Discard draft from /)
+		.first()
+		.click();
+	const discard = page.getByRole('alertdialog', { name: 'Discard changes?' });
+	await discard.getByRole('button', { name: 'Discard', exact: true }).click();
+	await expect(discard).toBeHidden();
+	await expect(save).toHaveAccessibleDescription(/Draft saved\./);
+
+	await host.getByRole('button', { name: 'Undo', exact: true }).click();
+	const hideBody = host.getByRole('button', { name: 'Hide Body', exact: true });
+	if (!(await hideBody.isVisible())) await host.getByRole('button', { name: 'Layers' }).click();
+	await hideBody.click();
+	await close.click();
+	await expect(editor).toBeHidden();
+	await expect.poll(() => countDrafts()).toBe(7);
+
+	await trigger.click();
+	await host.getByRole('button', { name: /^Document:/ }).click();
+	await host
+		.getByText(/^Restore draft from /)
+		.first()
+		.click();
 	await save.click();
 	await expect(host.getByRole('button', { name: 'Save', exact: true })).toHaveAccessibleDescription(
 		/Saved to /
@@ -2290,7 +2334,22 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	expect(after.standingRevisions?.west).toBeUndefined();
 	expect(after.manifest.items).toEqual(before.manifest.items);
 	expect(after.manifest.rig.rest).toEqual(before.manifest.rig.rest);
+	await host.getByRole('combobox', { name: 'Choose a joint' }).selectOption('NOSE');
+	await host.getByRole('button', { name: 'Right', exact: true }).click();
+	await expect(save).toHaveAccessibleDescription(/Draft saved\./);
+	await page.evaluate(async (id) => {
+		const storePath = '/src/lib/frames/unified-draft.ts';
+		const dbPath = '/src/lib/store/db.ts';
+		const { unifiedDraftBinding, unifiedDraftStore } = await import(storePath);
+		const db = await import(dbPath);
+		const binding = await unifiedDraftBinding(await db.get('projects', id));
+		const peer = unifiedDraftStore(id);
+		const draft = (await peer.list(binding)).find((entry: { stale: boolean }) => !entry.stale)!;
+		await peer.discard(draft);
+	}, id);
 	await close.click();
+	await expect(discard).toBeVisible();
+	await discard.getByRole('button', { name: 'Discard', exact: true }).click();
 	await expect(editor).toBeHidden();
 	await expect(trigger).toBeFocused();
 	await character.getByRole('button', { name: 'Close', exact: true }).click();

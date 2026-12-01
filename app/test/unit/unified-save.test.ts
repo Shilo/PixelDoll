@@ -246,6 +246,79 @@ test('refuses a mixed save after a native binding changes or the checkpoint is t
 	expect(await db.get('projects', key)).toEqual(peer);
 });
 
+test('keeps session mirror ownership after a save makes independent equipment match the source', async () => {
+	const { record, images, edits, read, hatHash, newHat, background } =
+		await fixture('mirror-owner');
+	const rows = (project: StoredProject) =>
+		project.manifest.items[1].layers.map((l) => l.cells!.walk);
+	const linked = flipH(images.get(hatHash)!);
+	const independent = flipH(newHat);
+	const linkedHash = await cellHash(linked);
+	const independentHash = await cellHash(independent);
+	const originalMirrors = new Map([
+		[linkedHash, linked],
+		[independentHash, independent]
+	]);
+	rows(record)[0].north = [linkedHash, independentHash];
+	record.manifest.items[1].coverage!.push('walk/north/0', 'walk/north/1');
+	await db.updateCharacter(record.id, await pngBlobs(originalMirrors), () => record);
+	const session = { manifest: record.manifest, images: new Map([...images, ...originalMirrors]) };
+	const gear = edits[2];
+	const paint = (main: Img) =>
+		[0, 1].map((cell) => ({
+			...gear,
+			cell,
+			pieces: new Map([
+				['main', main],
+				['bg', background]
+			])
+		}));
+	const first = await publishUnifiedFrameEdit(
+		record,
+		session.images,
+		paint(newHat),
+		'mirror-first',
+		undefined,
+		undefined,
+		session
+	);
+	if (first.status !== 'applied')
+		throw new Error(first.status, { cause: first.status === 'conflict' ? first.cause : undefined });
+	const accepted = await read();
+	expect(rows(accepted)[0].north).toEqual([independentHash, independentHash]);
+	expect(rows(accepted)[1].north).toBeUndefined();
+
+	const nextHat = structuredClone(newHat);
+	nextHat.data.set([60, 70, 80, 255], 12);
+	const acceptedImages = new Map([...session.images, ...first.images]);
+	const saveAgain = () =>
+		publishUnifiedFrameEdit(
+			accepted,
+			acceptedImages,
+			paint(nextHat),
+			'mirror-second',
+			undefined,
+			undefined,
+			session
+		);
+	const concurrent = structuredClone(accepted);
+	rows(concurrent)[0].north![0] = linkedHash;
+	await db.put('projects', record.id, concurrent);
+	expect((await saveAgain()).status).toBe('conflict');
+	expect(await read()).toEqual(concurrent);
+	await db.put('projects', record.id, accepted);
+	const second = await saveAgain();
+	if (second.status !== 'applied')
+		throw new Error(second.status, {
+			cause: second.status === 'conflict' ? second.cause : undefined
+		});
+	const [main, back] = rows(await read());
+	const nextHash = await cellHash(nextHat);
+	expect(main.south).toEqual([nextHash, nextHash]);
+	expect(main.north).toEqual([await cellHash(flipH(nextHat)), independentHash]);
+	expect(back.north).toBeUndefined();
+});
+
 test('keeps pending fitting after editing carried gear and replays its changed binding', async () => {
 	const { record, images, edits, read, newHat, background } = await fixture('pending');
 	const bodyOnly = await publishUnifiedFrameEdit(record, images, edits.slice(0, 2), 'body-first');

@@ -3197,7 +3197,9 @@
 			"loading": "Membuka gambar karakter…",
 			"recover": "Pulihkan draf dari {when}",
 			"discardStale": "Buang draf lama dari {when}",
-			"effect": "Setelah tubuh dasar diedit, perlengkapan pada frame yang terdampak mungkin disembunyikan sampai Anda meninjau kecocokannya.",
+			"discardDraft": "Buang draf dari {when}",
+			"discardDraftBody": "Draf yang dipilih akan dihapus.",
+			"effect": "Edit tubuh dapat menyembunyikan perlengkapan hingga kecocokan ditinjau.",
 
 			"titleFor": "Editor frame · {name}",
 			"piece": "{name} · {piece}",
@@ -3245,7 +3247,7 @@
 			"rightEar": "Telinga kanan",
 			"leftEar": "Telinga kiri"
 		},
-		"draftSaved": "Draf disimpan di perangkat ini.",
+		"draftSaved": "Draf tersimpan.",
 		"conflict": "Bingkai ini berubah setelah editor dibuka. Drafmu masih tersedia.",
 		"open": "Edit bingkai {n} arah {dir}",
 		"loading": "Membuka bingkai…",

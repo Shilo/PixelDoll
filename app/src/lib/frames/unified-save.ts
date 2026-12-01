@@ -333,6 +333,7 @@ function fittingImpact(
 /** Publish one captured revision. Use a fresh ID for each captured proposal, including its checkpoint
  * and transform. Async staging works from an exact project snapshot; only the guarded transaction
  * can apply the transform, consume the owned draft, and publish its matching records and images.
+ * Session artwork fixes equipment mirror ownership as the publication baseline advances.
  */
 export async function publishUnifiedFrameEdit(
 	baseline: StoredProject,
@@ -340,7 +341,8 @@ export async function publishUnifiedFrameEdit(
 	edits: readonly UnifiedRasterEdit[],
 	revisionId: string,
 	checkpoint?: UnifiedFrameCheckpoint,
-	transform?: UnifiedFrameTransform
+	transform?: UnifiedFrameTransform,
+	sessionArtwork?: Project
 ): Promise<UnifiedFrameSaveResult> {
 	const { id } = baseline;
 	if (!id.startsWith('rig-') || !supportedFormat(baseline.manifest?.format))
@@ -379,7 +381,8 @@ export async function publishUnifiedFrameEdit(
 			const plan = await planEquipmentFrame(
 				{ manifest: baseline.manifest, images },
 				frame,
-				edit.pieces
+				edit.pieces,
+				sessionArtwork
 			);
 			if (!plan.changed.length) continue;
 			equipmentInputs.push({ edit, binding: equipmentBinding(baseline, edit, frame.source) });

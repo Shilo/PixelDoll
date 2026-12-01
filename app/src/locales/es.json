@@ -3280,7 +3280,9 @@
 			"loading": "Abriendo el dibujo del personaje…",
 			"recover": "Recuperar borrador de {when}",
 			"discardStale": "Descartar borrador desactualizado de {when}",
-			"effect": "Editar el cuerpo puede ocultar el equipo en los fotogramas afectados hasta que revises su ajuste.",
+			"discardDraft": "Descartar borrador del {when}",
+			"discardDraftBody": "Se eliminará el borrador seleccionado.",
+			"effect": "Los cambios en el cuerpo pueden ocultar el equipo hasta revisar el ajuste.",
 
 			"titleFor": "Editor de fotogramas · {name}",
 			"piece": "{name} · {piece}",
@@ -3328,7 +3330,7 @@
 			"rightEar": "Oreja derecha",
 			"leftEar": "Oreja izquierda"
 		},
-		"draftSaved": "Borrador guardado en este dispositivo.",
+		"draftSaved": "Borrador guardado.",
 		"conflict": "Estos fotogramas cambiaron después de abrir el editor. Tu borrador sigue disponible.",
 		"open": "Editar fotograma {n} de {dir}",
 		"loading": "Abriendo fotograma…",
