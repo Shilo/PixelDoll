@@ -3305,9 +3305,7 @@
 			"saved": "Revisión de ajuste guardada."
 		},
 		"body": {
-			"effect": "El equipo pendiente de revisión se oculta en los fotogramas afectados. Editarlos elimina sus guías de pose.",
-			"empty": "Deja al menos un píxel visible del cuerpo.",
-			"colorRefused": "Elige un color del fotograma original del cuerpo."
+			"empty": "Deja al menos un píxel visible del cuerpo."
 		},
 		"fittingChangeBlocked": "Este cambio invalidaría la revisión de ajuste guardada.",
 		"standing": {
@@ -3333,28 +3331,16 @@
 			"rightEar": "Oreja derecha",
 			"leftEar": "Oreja izquierda"
 		},
-		"recover": "Recuperar borrador",
 		"draftSaved": "Borrador guardado en este dispositivo.",
-		"draftFailed": "No se ha podido guardar el borrador en este dispositivo.",
 		"conflict": "Estos fotogramas cambiaron después de abrir el editor. Tu borrador sigue disponible.",
-		"outfit": "Puesto en el personaje",
-		"source": "Dibujo original",
-		"title": "Editar fotograma",
 		"open": "Editar fotograma {n} de {dir}",
 		"loading": "Abriendo fotograma…",
 		"unavailable": "No se puede editar este fotograma del equipo.",
-		"colorRefused": "Elige un color del dibujo original del objeto.",
-		"release": "Termina el gesto en el lienzo antes de guardar.",
-		"move": "Mover",
-		"pencil": "Lápiz",
-		"eraser": "Borrador",
-		"color": "Color original",
 		"left": "Izquierda",
 		"right": "Derecha",
 		"up": "Arriba",
 		"down": "Abajo",
-		"saving": "Guardando…",
-		"save": "Guardar en el personaje"
+		"saving": "Guardando…"
 	},
 	"fixFrames": {
 		"open": "Corregir fotogramas",

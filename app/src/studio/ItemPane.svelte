@@ -24,7 +24,7 @@
 	import { tick, untrack } from 'svelte';
 	import { currentItemDrawing } from './settingsDefaults.svelte.ts';
 	import ObjectWindow from './ObjectWindow.svelte';
-	import { itemSuccessor, restoreTrigger } from './experience/focus.ts';
+	import { itemSuccessor } from './experience/focus.ts';
 	import WindowSection from './WindowSection.svelte';
 	import FacingStrip from './FacingStrip.svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
@@ -38,8 +38,7 @@
 	import { stableStringify } from '../lib/image/hash.ts';
 	import { loadProject } from '../lib/store/project.ts';
 	import { boundCarriedFit, unresolvedFittingScopes } from '../lib/frames/body-fit-record.ts';
-	import { canEditEquipmentFrame, type FrameEditorIntent } from '../lib/frames/editor.ts';
-	import { lazy } from '../lib/lazy.ts';
+
 	import { displayDirection, displayDirectionInSentence } from './displayDirection.ts';
 	import { displayMove } from './displayMove.ts';
 	import { displayKey } from './displayKey.ts';
@@ -477,7 +476,6 @@
 	);
 
 	// ---------- quality and one-view fixes ----------
-	let canvasTarget = $state.raw<FrameEditorIntent>();
 	const localFrameTarget = $derived.by(() => {
 		const project = store.project;
 		if (!localDeveloperToolsEnabled() || !project || isDemo() || framesBlocked()) return;
@@ -487,12 +485,6 @@
 		const target = { itemId: id, clip: animId, facing, cell };
 		return target;
 	});
-	const editableFrame = $derived(
-		localFrameTarget && store.project && canEditEquipmentFrame(store.project, localFrameTarget)
-			? localFrameTarget
-			: undefined
-	);
-	const editFrame = $derived(canvasTarget ?? editableFrame);
 	const unifiedItemIntent = $derived.by((): UnifiedEditorIntent | undefined => {
 		if (!localFrameTarget) return;
 		return unifiedFrameLaunchIntent(
@@ -541,22 +533,6 @@
 			store.exportRecord
 		);
 	}
-	const loadFrameEditor = () =>
-		lazy(() => import('./EquipmentFrameEditor.svelte')).catch((error: unknown) => {
-			void closeFrameEditor();
-			toast(errorMessage(error), { tone: 'danger', error });
-			return null;
-		});
-	async function closeFrameEditor() {
-		canvasTarget = undefined;
-		await tick();
-		restoreTrigger(
-			body?.querySelector<HTMLElement>(
-				editableFrame ? '[data-trail="itemPane.editFrame"]' : '[data-trail="itemPane.fixFrames"]'
-			) ?? null
-		);
-	}
-
 	function repairSpecFor(
 		manifest: Manifest | undefined,
 		itemId: string,
@@ -1691,22 +1667,6 @@
 										onclick={() => openUnifiedItem('move')}
 									/>
 								{/if}
-								{#if editFrame}
-									<ToolRow
-										{...{
-											icon: Pencil,
-											label: t('frameEditor.title'),
-											detail: `${moveName} · ${t('fixFrames.frameLabel', {
-												dir: displayDirection(editFrame.facing),
-												n: number(editFrame.cell + 1)
-											})}`,
-											aside: t('common.free'),
-											opens: true,
-											trail: 'itemPane.editFrame',
-											onclick: () => (canvasTarget ??= editableFrame)
-										}}
-									/>
-								{/if}
 							</div>
 							{#if hasFixTools}<div class="fix-view">
 									<div class="fix-head">
@@ -2213,14 +2173,6 @@
 		/>
 	{/if}
 </ObjectWindow>
-
-{#if canvasTarget}
-	{#await loadFrameEditor() then editor}
-		{#if editor}
-			<editor.default intent={canvasTarget} close={closeFrameEditor} />
-		{/if}
-	{/await}
-{/if}
 
 <style>
 	/* Every grid here keeps its column to the sheet's width, so long rows wrap instead of widening the sheet. */

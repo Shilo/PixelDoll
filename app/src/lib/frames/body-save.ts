@@ -1,22 +1,12 @@
 import { hidesOf } from '../compose/compose.ts';
-import { stableStringify } from '../image/hash.ts';
-import type { Img } from '../image/png.ts';
 import { clipKeypoints } from '../items/items.ts';
 import { ANCHORS, type AnchorId, type DirectionName } from '../rig/rig.ts';
 import { reviewedSeatPoint } from '../rig/riderSeat.ts';
-import {
-	editIdleCharacter,
-	get,
-	IdleCharacterWorkError,
-	withoutCharacters,
-	type CharacterCheckpoint
-} from '../store/db.ts';
-import { supportedFormat, type CellKey, type Project } from '../store/manifest.ts';
-import { pngBlobs, rememberDecoded, type StoredProject } from '../store/project.ts';
-import { planBodyEdit, type BodyEditPlan } from './body-edit.ts';
+import { withoutCharacters } from '../store/db.ts';
+import type { CellKey } from '../store/manifest.ts';
+import type { StoredProject } from '../store/project.ts';
+import type { planBodyEdit, BodyEditPlan } from './body-edit.ts';
 import { bodyGuideImpact } from './body-fit-record.ts';
-import { applyBodyEdit, type UnresolvedBodyFitting } from './body-revision.ts';
-import { holds, replayable } from './history.ts';
 
 type BodyTarget = Parameters<typeof planBodyEdit>[1];
 
@@ -36,22 +26,6 @@ export interface BodySaveChange {
 	readonly after: StoredProject;
 	readonly blobs: ReadonlyMap<string, Blob>;
 }
-
-export type BodySaveResult =
-	| {
-			readonly status: 'applied';
-			readonly revisionId: string;
-			readonly change: BodySaveChange;
-			readonly invalidatedGuides: readonly InvalidatedBodyGuide[];
-			readonly unresolvedFitting: readonly UnresolvedBodyFitting[];
-	  }
-	| { readonly status: 'already-applied'; readonly revisionId: string }
-	| { readonly status: 'active-work' | 'stale-binding' }
-	| { readonly status: 'conflict'; readonly cause?: unknown };
-
-type BodySavePreparation =
-	| { readonly status: 'ready'; readonly publish: () => Promise<BodySaveResult> }
-	| { readonly status: 'unchanged' | 'empty-body' };
 
 export function retainedWork(record: StoredProject, records: unknown[]) {
 	const ids = new Set([record.id]);
@@ -174,155 +148,4 @@ export function invalidateGuides(
 		.filter(
 			({ skeleton, anchors, reviewedSeat }) => skeleton || anchors.length > 0 || reviewedSeat
 		);
-}
-
-function hasReceipt(
-	live: StoredProject,
-	target: BodyTarget,
-	plan: BodyEditPlan,
-	revisionId: string
-) {
-	const item = live.manifest.items.find(({ id }) => id === plan.itemId);
-	const entries = item?.frameEdits?.filter(({ id }) => id === revisionId) ?? [];
-	const [entry] = entries;
-	if (!entries.length) return undefined;
-	return (
-		!!item &&
-		entries.length === 1 &&
-		replayable(entry) &&
-		entry.anim === target.clip &&
-		entry.frames.length === plan.writes.length &&
-		plan.writes.every(({ key, layerId, before, after }) => {
-			const frame = entry.frames.find(({ dir, cell }) => key === `${entry.anim}/${dir}/${cell}`);
-			const layer = frame?.layers[0];
-			return (
-				frame &&
-				frame.layers.length === 1 &&
-				layer?.id === layerId &&
-				layer.before === before &&
-				layer.after === after &&
-				holds(live.manifest, item, entry.anim, frame)
-			);
-		})
-	);
-}
-
-/** Prepare a local edit against the opened project and its native images. Use a fresh revision ID
- * for each proposal, including its checkpoint, and retry an uncertain save with the same preparation.
- * Guide addresses describe this commit. The body fitting record carries the skeleton and pose
- * denials forward for consumers of the historical ClipSource tracks.
- */
-export async function prepareBodySave(
-	baseline: StoredProject,
-	images: Project['images'],
-	target: BodyTarget,
-	before: Img,
-	after: Img,
-	revisionId: string,
-	checkpoint?: CharacterCheckpoint
-): Promise<BodySavePreparation> {
-	const { id } = baseline;
-	if (!id.startsWith('rig-')) throw new Error('Expected an editable saved character.');
-	if (!revisionId || revisionId.length > 100) throw new Error('Expected a body edit revision ID.');
-	const address = { ...target };
-	const plan = await planBodyEdit({ manifest: baseline.manifest, images }, address, before, after);
-	if (!plan) return { status: 'unchanged' };
-	if (plan.emptyBody) return { status: 'empty-body' };
-
-	const reviewedGuides = stableStringify(guideInputs(baseline, address, plan));
-	const reviewedGear = stableStringify(reviewedArtwork(baseline, address, plan));
-	const blobs = await pngBlobs(plan.images);
-
-	return {
-		status: 'ready',
-		async publish() {
-			// Hashing and native image encoding cannot run in an IndexedDB callback. Restage over
-			// concurrent writes, then use a synchronous compare-and-swap under the work guard.
-			for (let attempt = 0; attempt < 3; attempt++) {
-				const current = await get<StoredProject>('projects', id);
-				if (!current || !supportedFormat(current.manifest?.format))
-					return { status: 'stale-binding' };
-				const version = stableStringify(current);
-				const receipt = hasReceipt(current, address, plan, revisionId);
-				let result: BodySaveResult;
-				let next: StoredProject | undefined;
-				if (receipt !== undefined) {
-					// Frame history alone cannot confirm the state of an opaque side checkpoint.
-					result =
-						receipt && !checkpoint
-							? { status: 'already-applied', revisionId }
-							: { status: 'conflict' };
-				} else {
-					const guides = guideInputs(current, address, plan);
-					if (
-						stableStringify(guides) !== reviewedGuides ||
-						stableStringify(reviewedArtwork(current, address, plan)) !== reviewedGear
-					)
-						return { status: 'conflict' };
-					// Reviewed hashes name immutable images. The fresh plan checks each selected reference.
-					let revision;
-					try {
-						revision = await applyBodyEdit(
-							{ manifest: current.manifest, images },
-							plan,
-							revisionId,
-							current.bodyFitting
-						);
-					} catch (cause) {
-						return { status: 'conflict', cause };
-					}
-					next = structuredClone({
-						...current,
-						manifest: revision.manifest,
-						bodyFitting: revision.bodyFitting,
-						savedAt: new Date().toISOString()
-					});
-					const invalidatedGuides = invalidateGuides(next, address, guides);
-					result = {
-						status: 'applied',
-						revisionId,
-						change: { before: current, after: next, blobs },
-						invalidatedGuides,
-						unresolvedFitting: revision.unresolvedFitting
-					};
-				}
-
-				let raced = false;
-				try {
-					await editIdleCharacter(
-						id,
-						'calibrate',
-						(projects, records) => {
-							const live = records.find((record) => record?.id === id) as StoredProject | undefined;
-							if (!live || !supportedFormat(live.manifest?.format)) {
-								result = { status: 'stale-binding' };
-								return false;
-							}
-							if (stableStringify(live) !== version) {
-								raced = true;
-								return false;
-							}
-							if (!next) return false;
-							if (retainedWork(live, records)) {
-								result = { status: 'active-work' };
-								return false;
-							}
-							projects.put(next, id);
-						},
-						blobs,
-						false,
-						checkpoint
-					);
-				} catch (error) {
-					if (error instanceof IdleCharacterWorkError) return { status: 'active-work' };
-					throw error;
-				}
-				if (raced) continue;
-				if (result.status === 'applied')
-					for (const [hash, image] of plan.images) rememberDecoded(hash, image);
-				return result;
-			}
-			return { status: 'conflict' };
-		}
-	};
 }

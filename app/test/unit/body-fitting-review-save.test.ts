@@ -6,7 +6,7 @@ import {
 } from '../../src/lib/frames/body-fit-record.ts';
 import { prepareBodyFittingReviewSave } from '../../src/lib/frames/body-fitting-review-save.ts';
 import { applyBodyEdit } from '../../src/lib/frames/body-revision.ts';
-import { restoreStandingSave } from '../../src/lib/rig/standing-save.ts';
+import { restoreFrameEdit } from '../../src/lib/frames/restore-frame-edit.ts';
 import * as db from '../../src/lib/store/db.ts';
 import { pngBlobs, type StoredProject } from '../../src/lib/store/project.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
@@ -106,11 +106,7 @@ test('saves exactly the reviewed virtual mirror and returns the live records for
 	expect(await first.publish()).toEqual({ status: 'already-applied', receipt: result.receipt });
 	expect(await read()).toEqual(saved);
 	expect(
-		await restoreStandingSave(
-			result.change.after,
-			result.change.before,
-			new Map(result.change.blobs)
-		)
+		await restoreFrameEdit(result.change.after, result.change.before, new Map(result.change.blobs))
 	).toBe('applied');
 	expect(await read()).toEqual(concurrent);
 });

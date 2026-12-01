@@ -123,7 +123,7 @@ test('v1 remains the editable format without heads and engine entries are byte-i
 		...details
 	});
 	expect(editable(edited.entries)).toMatchObject({
-		format: 'pixeldoll-project/2',
+		format: 'pixeldoll-project/3',
 		editorState: { standingRevisions: extra.standingRevisions }
 	});
 	const otherFiles = (entries: typeof old.entries) =>
@@ -132,11 +132,20 @@ test('v1 remains the editable format without heads and engine entries are byte-i
 	expect((await readCharacterZip(await zip(old.entries))).extra).toEqual(details);
 });
 
-test('v2 rejects malformed heads and heads bound to the wrong image, measurement or address', async () => {
+test('the current editor archive rejects malformed heads and the retired Standing envelope', async () => {
 	const { project, bodyImage, itemImage, standingImage, head, extra } = await fixture();
 	const entries = await projectEntries(project, extra);
 	const [editable, ...cells] = entries;
 	const data = JSON.parse(decode.decode(editable.data));
+	const retired = { ...data, format: 'pixeldoll-project/2' };
+	await expect(
+		readCharacterZip(
+			await zip([
+				{ ...editable, data: new TextEncoder().encode(JSON.stringify(retired)) },
+				...cells
+			])
+		)
+	).rejects.toThrow('This PixelDoll project version is not supported.');
 	const withHead = (changes: object) => ({
 		standingRevisions: { south: { ...head, ...changes } }
 	});

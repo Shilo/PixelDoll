@@ -72,7 +72,7 @@ import {
 import * as db from '../lib/store/db.ts';
 import { developerModeEnabled, localDeveloperToolsEnabled } from './developerMode.svelte.ts';
 import type { ExactFittingReceipt } from '../lib/frames/body-fit-record.ts';
-import type { BodySaveChange, prepareBodySave } from '../lib/frames/body-save.ts';
+import type { BodySaveChange } from '../lib/frames/body-save.ts';
 import {
 	deleteForever as discardDeleted,
 	deletedEntry,
@@ -192,7 +192,7 @@ import { knownErrorName, onceShown, type Problem } from '../lib/report/report.ts
 import { track } from '../lib/report/trail.ts';
 import { captureProblem } from './problemCapture.svelte.ts';
 import type { FramesFile, PreparedFrames } from '../lib/frames/save.ts';
-import { restoreStandingSave } from '../lib/rig/standing-save.ts';
+import { restoreFrameEdit } from '../lib/frames/restore-frame-edit.ts';
 import { mountSeatOffset, validMountSeatOffset } from '../lib/rig/riderSeat.ts';
 import type { Img } from '../lib/image/png.ts';
 import { stableStringify } from '../lib/image/hash.ts';
@@ -1629,7 +1629,7 @@ export async function prepareArtworkStep(
 				if (!current?.manifest || artworkOf(current) !== artworkOf(expect)) throw historyChanged();
 				const replacement = withLiveParts(target, expect, current);
 				if (action === 'calibrate') {
-					const restored = await restoreStandingSave(current, replacement, blobs);
+					const restored = await restoreFrameEdit(current, replacement, blobs);
 					if (restored === 'active-work') throw standingSaveHeld();
 					if (restored === 'conflict') throw historyChanged();
 				} else await db.saveIdleCharacter(current, replacement, blobs, action);
@@ -3485,43 +3485,6 @@ export async function finishUnifiedFrameSave(
 		blobs
 	);
 	recordArtworkStep(projectId, step);
-	await refreshSaved(projectId, request);
-}
-
-export async function saveEditorBody(
-	projectId: string,
-	prepare: () => ReturnType<typeof prepareBodySave>,
-	acknowledge: () => void
-) {
-	const request = openRequest;
-	await flushSave();
-	assertBodyEditorTarget(projectId, request);
-	const prepared = await prepare();
-	if (prepared.status === 'empty-body')
-		throw new LocalizedError('Keep at least one visible body pixel.', 'frameEditor.body.empty');
-	if (prepared.status !== 'ready') {
-		acknowledge();
-		return;
-	}
-	assertBodyEditorTarget(projectId, request);
-	const result = await prepared.publish();
-	if (result.status === 'active-work') throw standingSaveHeld();
-	if (result.status === 'conflict' || result.status === 'stale-binding')
-		throw new LocalizedError(
-			'These frames changed after you opened the editor. Your draft is still available.',
-			'frameEditor.conflict'
-		);
-	acknowledge();
-	if (result.status === 'applied')
-		await recordBodyEditorStep(
-			projectId,
-			result.change,
-			message('fixFrames.title'),
-			message('fixFrames.replaced', {
-				count: 1,
-				name: displayMessage(message('fixFrames.body'))
-			})
-		);
 	await refreshSaved(projectId, request);
 }
 

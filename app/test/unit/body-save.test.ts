@@ -1,17 +1,13 @@
 import { beforeAll, expect, test, vi } from 'vitest';
-import {
-	bodyEditorFrame,
-	openBodyEditor,
-	prepareBodyFrameSave
-} from '../../src/lib/frames/body-editor.ts';
+import { bodyEditorFrame } from '../../src/lib/frames/body-editor.ts';
 import { isBodyGuideInvalidated } from '../../src/lib/frames/body-fit-record.ts';
-import { prepareBodySave } from '../../src/lib/frames/body-save.ts';
+import { publishUnifiedFrameEdit } from '../../src/lib/frames/unified-save.ts';
 import { editedHistory } from '../../src/lib/frames/history.ts';
 import { decodePng } from '../../src/lib/image/png.ts';
 import { flipH } from '../../src/lib/rig/mirror.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
-import { cellHash, DEFAULT_MOVE } from '../../src/lib/rig/rig.ts';
-import { restoreStandingSave } from '../../src/lib/rig/standing-save.ts';
+import { baseHashOf, cellHash, DEFAULT_MOVE, storedCellHashes } from '../../src/lib/rig/rig.ts';
+import { restoreFrameEdit } from '../../src/lib/frames/restore-frame-edit.ts';
 import * as db from '../../src/lib/store/db.ts';
 import type { Sha256 } from '../../src/lib/store/manifest.ts';
 import { pngBlobs, type StoredProject } from '../../src/lib/store/project.ts';
@@ -103,6 +99,11 @@ async function fixture(
 	hat.coverage!.push('crouch/east/0');
 	hat.baseCut = { crouch: { east: [[17]] } };
 
+	rig.baseHash =
+		body.baseHash =
+		hat.baseHash =
+			await baseHashOf(rig, storedCellHashes(rig, body.layers[0].cells));
+
 	const id = `rig-body-save-${suffix}`;
 	const target = { clip: 'crouch', direction: 'east', cell: 0 } as const;
 	const record: StoredProject = {
@@ -115,19 +116,24 @@ async function fixture(
 	await db.updateCharacter(id, await pngBlobs(images as Map<Sha256, typeof before>), () => record);
 	const read = async () => (await db.get<StoredProject>('projects', id))!;
 	const write = (project: StoredProject) => db.put('projects', id, project);
-	const prepare = async (checkpoint?: db.CharacterCheckpoint) => {
-		const prepared = await prepareBodySave(
-			record,
-			images,
-			target,
-			before,
-			after,
-			'body-r1',
-			checkpoint
-		);
-		if (prepared.status !== 'ready') throw new Error(prepared.status);
-		return prepared;
-	};
+	const prepare = (checkpoint?: db.CharacterCheckpoint) => ({
+		publish: () =>
+			publishUnifiedFrameEdit(
+				record,
+				images,
+				[
+					{
+						itemId: body.id,
+						clip: target.clip,
+						facing: target.direction,
+						cell: target.cell,
+						pieces: new Map([['main', after]])
+					}
+				],
+				'body-r1',
+				checkpoint
+			)
+	});
 	const blob = () => db.getBlob(afterHash.slice(7));
 	return {
 		record,
@@ -145,11 +151,9 @@ async function fixture(
 	};
 }
 
-test('opens one native Body editor cell and saves its captured pixels directly in the workspace copy', async () => {
+test('validates and saves a captured Body cel in the workspace copy', async () => {
 	const { record, read, images } = await fixture('editor', 'changed');
 	const intent = {
-		kind: 'body',
-		projectId: record.id,
 		itemId: record.manifest.rig.baseItem,
 		clip: 'crouch',
 		facing: 'east',
@@ -159,20 +163,23 @@ test('opens one native Body editor cell and saves its captured pixels directly i
 	expect(bodyEditorFrame(project, { ...intent, facing: 'west' })).toBeUndefined();
 	expect(bodyEditorFrame(project, { ...intent, clip: DEFAULT_MOVE })).toBeUndefined();
 	expect(bodyEditorFrame(project, { ...intent, cell: 1 })).toBeUndefined();
-	const opened = await openBodyEditor(intent);
-	const [part] = opened.bodyFrame.parts;
-	const { image, x, y } = part;
-	const cel = { x, y, width: image.w, height: image.h, data: image.data.slice() };
-	expect(await prepareBodyFrameSave(opened, cel, 'unchanged')).toEqual({ status: 'unchanged' });
-	const painted = cel.data.findIndex((value, index) => index % 4 === 3 && value !== 0);
+	const [{ image }] = bodyEditorFrame(project, intent)!.parts;
+	const changed = { ...image, data: image.data.slice() };
+	const write = (art: typeof image, revision: string) =>
+		publishUnifiedFrameEdit(
+			record,
+			images,
+			[{ ...intent, pieces: new Map([['main', art]]) }],
+			revision
+		);
+	expect(await write(image, 'unchanged')).toEqual({ status: 'unchanged' });
+	const painted = changed.data.findIndex((value, index) => index % 4 === 3 && value !== 0);
 	expect(painted).toBeGreaterThanOrEqual(3);
-	cel.data.copyWithin(painted + 1, painted - 3, painted + 1);
-	const next = await prepareBodyFrameSave(opened, cel, 'editor-r1');
-	if (next.status !== 'ready') throw new Error(next.status);
-	const saved = await next.publish();
+	changed.data.copyWithin(painted + 1, painted - 3, painted + 1);
+	const saved = await write(changed, 'editor-r1');
 	if (saved.status !== 'applied') throw new Error(saved.status);
 	const current = await read();
-	const hash = await cellHash({ w: cel.width, h: cel.height, data: cel.data });
+	const hash = await cellHash(changed);
 	expect(current.manifest.items[0].layers[0].cells?.crouch.east).toEqual([hash]);
 	expect(saved.change.before).toEqual(record);
 	expect(saved.change.after).toEqual(current);
@@ -181,7 +188,7 @@ test('opens one native Body editor cell and saves its captured pixels directly i
 		'crouch/west/0'
 	]);
 	expect(
-		await restoreStandingSave(saved.change.after, saved.change.before, new Map(saved.change.blobs))
+		await restoreFrameEdit(saved.change.after, saved.change.before, new Map(saved.change.blobs))
 	).toBe('applied');
 	expect(await read()).toEqual(record);
 });
@@ -369,7 +376,10 @@ test('declines active or retained work, then leaves both records intact on check
 	expect(await prepared.publish()).toEqual({ status: 'active-work' });
 	expect(update).not.toHaveBeenCalled();
 	await write(record);
-	await expect(prepared.publish()).rejects.toThrow('checkpoint conflict');
+	expect(await prepared.publish()).toMatchObject({
+		status: 'conflict',
+		cause: new Error('checkpoint conflict')
+	});
 	expect(update).toHaveBeenCalledExactlyOnceWith({ revision: 2 });
 	expect(await read()).toEqual(record);
 	expect(await db.get('projects', key)).toEqual({ revision: 2 });
@@ -386,23 +396,27 @@ test('carries a previous body fitting forward and invalidates only the selected 
 	const source = initial.images.get(initial.source)!;
 	const after = structuredClone(source);
 	after.data.set([100, 214, 220, 255], (20 * 64 + 30) * 4);
-	const next = await prepareBodySave(
+	const second = await publishUnifiedFrameEdit(
 		first.change.after,
-		initial.images,
-		{ clip: 'walk', direction: 'east', cell: 1 },
-		source,
-		after,
+		new Map([...initial.images, ...first.images]),
+		[
+			{
+				itemId: first.change.after.manifest.rig.baseItem,
+				clip: 'walk',
+				facing: 'east',
+				cell: 1,
+				pieces: new Map([['main', after]])
+			}
+		],
 		'body-r2'
 	);
-	if (next.status !== 'ready') throw new Error(next.status);
-	const second = await next.publish();
 	if (second.status !== 'applied') throw new Error(second.status);
 	const result = second.change.after;
 	expect(result.bodyFitting?.carried[0].pending.map(({ key }) => key)).toEqual([
 		'crouch/east/0',
 		'crouch/west/0'
 	]);
-	expect(result.manifest.items[0].frameEdits?.map(({ id }) => id)).toEqual(['body-r1', 'body-r2']);
+	expect(result.manifest.items[0].frameEdits?.map(({ anim }) => anim)).toEqual(['crouch', 'walk']);
 	expect(result.manifest.rig.anchors?.hip?.walk.east?.[0]).toEqual([22, 18]);
 	expect(result.manifest.rig.anchors?.hip?.walk.east?.[1]).toBeUndefined();
 	expect(result.manifest.items[1]).toEqual(initial.record.manifest.items[1]);

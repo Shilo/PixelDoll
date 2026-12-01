@@ -377,7 +377,7 @@
 				>
 			{:else if editTargets.length}
 				<label class="select-wrap move-select">
-					<span class="sr">{t('frameEditor.title')}</span>
+					<span class="sr">{t('frameEditor.unified.title')}</span>
 					<select
 						class="bu-select select"
 						value=""
@@ -387,7 +387,7 @@
 							select.value = '';
 						}}
 					>
-						<option value="" disabled>{t('frameEditor.title')}</option>
+						<option value="" disabled>{t('frameEditor.unified.title')}</option>
 						{#each editTargets as target (target.id)}
 							<option value={target.id}>{target.label}</option>
 						{/each}

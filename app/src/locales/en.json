@@ -3305,9 +3305,7 @@
 			"saved": "Fitting review saved."
 		},
 		"body": {
-			"effect": "Gear that needs fitting review is hidden on affected frames. Editing clears their pose guides.",
-			"empty": "Keep at least one visible body pixel.",
-			"colorRefused": "Pick a color from the original body frame."
+			"empty": "Keep at least one visible body pixel."
 		},
 		"fittingChangeBlocked": "This change would invalidate the saved body fitting review.",
 		"standing": {
@@ -3333,28 +3331,16 @@
 			"rightEar": "Right ear",
 			"leftEar": "Left ear"
 		},
-		"recover": "Restore draft",
 		"draftSaved": "Draft saved on this device.",
-		"draftFailed": "This draft could not be saved on this device.",
 		"conflict": "These frames changed after you opened the editor. Your draft is still available.",
-		"outfit": "As worn",
-		"source": "Source artwork",
-		"title": "Edit frame",
 		"open": "Edit {dir} frame {n}",
 		"loading": "Opening frame…",
 		"unavailable": "This equipment frame is unavailable for editing.",
-		"colorRefused": "Pick a color from the original item artwork.",
-		"release": "Finish the canvas gesture before saving.",
-		"move": "Move",
-		"pencil": "Pencil",
-		"eraser": "Eraser",
-		"color": "Source color",
 		"left": "Left",
 		"right": "Right",
 		"up": "Up",
 		"down": "Down",
-		"saving": "Saving…",
-		"save": "Save to character"
+		"saving": "Saving…"
 	},
 	"fixFrames": {
 		"open": "Fix frames",

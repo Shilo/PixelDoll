@@ -525,9 +525,26 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 	const beforeBody = await savedBody();
 	const frames = copy.getByRole('dialog', { name: 'Fix frames', exact: true });
 	await frames.getByRole('button', { name: 'Edit South frame 2', exact: true }).click();
-	const editor = copy.getByRole('dialog', { name: 'Edit frame', exact: true });
-	await editor.getByRole('button', { name: 'Right', exact: true }).click();
-	const saveBody = editor.getByRole('button', { name: 'Save to character', exact: true });
+	const editor = copy.getByRole('dialog', { name: /^Frame Editor/ });
+	const host = editor.locator('pixel-editor');
+	await expect(host.getByRole('application')).toBeVisible();
+	await expect(host.getByRole('button', { name: 'Joints', exact: true })).toHaveCount(0);
+	expect(
+		await host.evaluate(async (node) => {
+			const controller = await (
+				node as import('@pixeldoll/editor').PixelEditorElement
+			).getController();
+			const { layers } = controller.getState();
+			const writable = controller.capture().cels.filter(({ writable }) => writable);
+			return [
+				...new Set(
+					writable.map(({ address }) => layers.find(({ id }) => id === address.layerId)?.name)
+				)
+			];
+		})
+	).toEqual(['Body']);
+	await host.getByRole('application').press('ArrowRight');
+	const saveBody = host.getByRole('button', { name: /^Save to / });
 	await expect(saveBody).toBeEnabled();
 	const fileActions: string[] = [];
 	const downloadStarted = () => fileActions.push('download');
@@ -536,13 +553,15 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 	copy.on('filechooser', pickerOpened);
 	try {
 		await saveBody.click();
-		await expect(editor).toBeHidden();
+		await expect(host.getByRole('status').filter({ hasText: /^Saved to / })).toBeVisible();
 		const afterBody = await savedBody();
 		expect(afterBody.manifest.rig.baseHash).not.toBe(beforeBody.manifest.rig.baseHash);
 		expect(afterBody.bodyFitting?.guideDenials).toEqual(
 			expect.arrayContaining([expect.objectContaining({ key: 'walk/south/1' })])
 		);
 		expect(fileActions).toEqual([]);
+		await host.getByRole('button', { name: 'Close', exact: true }).click();
+		await expect(editor).toBeHidden();
 	} finally {
 		copy.off('download', downloadStarted);
 		copy.off('filechooser', pickerOpened);

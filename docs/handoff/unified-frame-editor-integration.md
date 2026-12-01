@@ -95,17 +95,15 @@ Start with details actions and contextual shortcuts in previews where people spo
 
 ## Prototype evidence and limits
 
-The development-only [demo](../../app/editor-prototype.html) and its [adapter](../../app/src/ui/unified-frame-editor-prototype.ts) use the actual editor package. They open 15 frames and nine layer rows on the bundled Adventurer. The Chromium case moved a multipart sword across Walk frames 3 through 5, erased a body pixel on Cross punch, nudged a sample Standing joint, and verified shared Undo and Redo. Ctrl+S saved exact demo data to sessionStorage, which survived a reload in the same tab. Native frame stepping also crossed from Walk into Cross punch and then into Standing. This finding motivates the timeline API.
+The development-only demo at commit `3c163766f` opened 15 frames and nine layer rows on the bundled Adventurer. The Chromium case moved a multipart sword across Walk frames 3 through 5, erased a body pixel on Cross punch, nudged a sample Standing joint, and verified shared Undo and Redo. Ctrl+S saved demo data to session storage. The demo has been superseded by the unified Studio editor.
 
-From `app`, rerun the [prototype browser case](../../app/test/e2e/studio.spec.ts) as a compatibility check:
+From `app`, run the [Studio browser case](../../app/test/e2e/studio.spec.ts) against the current editor:
 
 ```powershell
-npm run e2e -- studio --workers=1 -g "native editor prototype shares range Move"
+npm run e2e -- studio --workers=1 -g "unified Studio editor publishes"
 ```
 
-The demo uses one available drawn facing per clip and sample joint metadata. Its save covers the demo tab. Production Studio Save, linked mirror gestures, repeated playback, touch, and memory on large characters need their own integration evidence.
-
-The qualified package provides scoped playback, native host tools and host Save. Atomic Studio writeback across body, equipment and joints remains implementation work. Verify API availability in the exact package artifact selected for implementation. Multiple source snapshots advertise version `0.1.0`.
+See the [integration decisions](../design/frame-editor/unified-integration-decisions.md) for the current package, Studio Save evidence, and remaining release gates.
 
 ## Acceptance for the receiving session
 

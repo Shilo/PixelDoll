@@ -12,31 +12,16 @@ import {
 	planFrames,
 	restoreOriginals
 } from '../../src/lib/frames/fix.ts';
-import {
-	equipmentFrame,
-	equipmentFrameCells,
-	planEquipmentFrame,
-	planEquipmentFrames
-} from '../../src/lib/frames/editor.ts';
-import {
-	createEquipmentFrameDraft,
-	listEquipmentFrameDrafts,
-	resumeEquipmentFrameDraft
-} from '../../src/lib/frames/editor-draft.ts';
-import {
-	bodyRecord,
-	equipmentFrameVersion,
-	openEquipmentFrame,
-	prepareEquipmentFrame,
-	saveFrames
-} from '../../src/lib/frames/save.ts';
+import { equipmentFrame, planEquipmentFrame } from '../../src/lib/frames/editor.ts';
+import { bodyRecord } from '../../src/lib/frames/save.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
+import { flipH } from '../../src/lib/rig/mirror.ts';
 import { cellHash, matchesStanding, type Sha256 } from '../../src/lib/rig/rig.ts';
 import { fromApi } from '../../src/lib/rig/poses.ts';
 import type { Item, Project } from '../../src/lib/store/manifest.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
 import * as db from '../../src/lib/store/db.ts';
-import { pngBlobs, type StoredProject } from '../../src/lib/store/project.ts';
+import type { StoredProject } from '../../src/lib/store/project.ts';
 
 vi.mock('../../src/lib/store/workspace-mode.ts', async (original) => ({
 	...(await original<typeof import('../../src/lib/store/workspace-mode.ts')>()),
@@ -721,7 +706,7 @@ test('restore leaves a standing view that Directions rebuilt since alone', async
 	expect(next.manifest.rig.rest!.south!.image).toBe(rebuilt);
 });
 
-test('embedded item edit preserves native alpha, shared neighbor cells and baked mirror geometry', async () => {
+test('equipment edits preserve divergent linked rows and update baked reflections', async () => {
 	const { p } = await project();
 	const sword = p.manifest.items.find((item) => item.id === 'sword')!;
 	const [front, back] = sword.layers;
@@ -738,14 +723,17 @@ test('embedded item edit preserves native alpha, shared neighbor cells and baked
 	]);
 	const image = clone(target.parts[0].image);
 	px(image, 8, 5, [150, 150, 150, 100]);
-	const plan = await planEquipmentFrame(
-		p,
-		target,
-		new Map([
-			['fg', image],
-			['bg', target.parts[1].image]
-		])
-	);
+	const edits = new Map([
+		['fg', image],
+		['bg', target.parts[1].image]
+	]);
+	const independent = await planEquipmentFrame(p, target, edits);
+	expect(independent.changed.map(({ dir }) => dir)).toEqual(['east']);
+	const reflected = flipH(p.images.get(old)!);
+	const reflectedHash = await cellHash(reflected);
+	p.images.set(reflectedHash, reflected);
+	front.cells!.walk!.west![0] = reflectedHash;
+	const plan = await planEquipmentFrame(p, target, edits);
 	expect(plan.changed.map(({ dir, cell }) => [dir, cell])).toEqual([
 		['east', 0],
 		['west', 0]
@@ -760,122 +748,6 @@ test('embedded item edit preserves native alpha, shared neighbor cells and baked
 	expect(() =>
 		equipmentFrame(p, { itemId: sword.id, clip: 'walk', facing: 'east', cell: 1 })
 	).toThrow();
-});
-
-test('embedded edits address stored source cells and save all changes in one history entry', async () => {
-	const { p, swordFg } = await project();
-	const sword = item(p, 'sword');
-	const [front, back] = sword.layers;
-	const walk = p.manifest.rig.animations.find((clip) => clip.id === 'walk')!;
-	walk.cells = 5;
-	walk.frames = [4, 0, 4, 2].map((cell) => ({ cell, ms: 100 }));
-	front.cells!.walk.east = Array(5).fill(swordFg);
-	front.cells!.walk.west = Array(5).fill(swordFg);
-	back.cells!.walk.east = [null, null, null, 'sha256:missing', null];
-	sword.coverage!.push('walk/east/0', 'walk/east/2', 'walk/east/3', 'walk/east/4');
-	const target = { itemId: sword.id, clip: 'walk', facing: 'west' } as const;
-	expect(equipmentFrameCells(p, target)).toEqual([0, 2, 4]);
-	expect(equipmentFrameCells(p, { ...target, facing: 'east' })).toEqual([0, 2, 4]);
-	const pixelsAt = (cell: number) =>
-		new Map(
-			equipmentFrame(p, { ...target, cell }).parts.map(({ id, image }) => [id, clone(image)])
-		);
-	const first = pixelsAt(0);
-	const last = pixelsAt(4);
-	px(first.get('fg')!, 8, 5, [150, 150, 150, 100]);
-	last.get('fg')!.data.fill(0);
-	px(last.get('bg')!, 7, 5, [50, 60, 70, 90]);
-
-	const plan = await planEquipmentFrames(
-		p,
-		target,
-		new Map([
-			[4, last],
-			[2, pixelsAt(2)],
-			[0, first]
-		])
-	);
-	expect(plan.changed.map(({ dir, cell }) => [dir, cell])).toEqual([
-		['east', 0],
-		['west', 0],
-		['east', 4],
-		['west', 4]
-	]);
-	const saved = applyPlan(p, plan, 'embed-batch');
-	const [savedFront, savedBack] = saved.layers;
-	const frontRows = savedFront.cells!.walk;
-	const backRows = savedBack.cells!.walk;
-	expect(plan.images.get(frontRows.east![0]!)!.data[(5 * 12 + 8) * 4 + 3]).toBe(100);
-	expect(plan.images.get(frontRows.west![0]!)!.data[(5 * 12 + 3) * 4 + 3]).toBe(100);
-	expect(frontRows.east!.slice(1)).toEqual([swordFg, swordFg, swordFg, null]);
-	expect(frontRows.west!.slice(1)).toEqual([swordFg, swordFg, swordFg, null]);
-	expect(frontRows.south).toEqual(front.cells!.walk.south);
-	expect(plan.images.get(backRows.east![4]!)!.data[(5 * 12 + 7) * 4 + 3]).toBe(90);
-	expect(backRows.west).toBeUndefined();
-	expect(saved.frameEdits).toHaveLength(1);
-	expect(saved.frameEdits![0].frames).toHaveLength(4);
-	expect(restoreOriginals(p.manifest, saved)?.item.layers).toEqual(sword.layers);
-	await expect(planEquipmentFrames(p, target, new Map([[1, first]]))).rejects.toThrow();
-});
-
-test('editor dependency stamps distinguish neighboring pixels, overlap, and target cuts', async () => {
-	const { p, hat, body } = await project();
-	const intent = { itemId: 'hat', clip: 'walk', facing: 'south', cell: 1 } as const;
-	const frame = equipmentFrame(p, intent);
-	const rec = { id: 'rig-editor-stamp', manifest: p.manifest } as StoredProject;
-	const session = { projectId: rec.id, rec, project: p, intent, frame, frames: [frame] };
-	const stamp = (current = rec) => equipmentFrameVersion(session, [1], current);
-	const latest = structuredClone(rec);
-	const item = latest.manifest.items.find(({ id }) => id === 'hat')!;
-	const row = item.layers[0].cells!.walk!.south!;
-	const before = stamp();
-	row[0] = body;
-	expect(stamp(latest)).toBe(before);
-	row[1] = body;
-	expect(stamp(latest)).not.toBe(before);
-	row[1] = hat;
-	item.baseCut!.walk.south![1] = [2];
-	expect(stamp(latest)).not.toBe(before);
-});
-
-test('equipment checkpoint in a workspace copy consumes only its current draft revision', async () => {
-	const { p, images } = await project();
-	const projectId = 'rig-editor-checkpoint';
-	const rec: StoredProject = {
-		id: projectId,
-		manifest: p.manifest,
-		savedAt: '2026-11-30T00:00:00.000Z',
-		origin: 'studio'
-	};
-	await db.updateCharacter(projectId, await pngBlobs(images), () => rec);
-	const intent = { itemId: 'hat', clip: 'walk', facing: 'south', cell: 1 } as const;
-	const scope = {
-		projectId,
-		itemId: intent.itemId,
-		clip: intent.clip,
-		sourceFacing: intent.facing
-	};
-	const session = await openEquipmentFrame(projectId, intent);
-	const edits = new Map([[1, new Map([[session.frame.parts[0].id, dot(3, 1, [10, 10, 200])]])]]);
-	const stamp = equipmentFrameVersion(session, edits.keys());
-	const stale = await createEquipmentFrameDraft(scope, stamp, edits);
-	const peer = await createEquipmentFrameDraft(scope, stamp, edits);
-	const prepared = await prepareEquipmentFrame(session, edits, stale);
-	const [{ after }] = prepared.plan.changed[0].layers;
-	const hash = after!.slice(7);
-	const { draft: claimed } = await resumeEquipmentFrameDraft(scope, stale, stamp);
-	await expect(saveFrames(prepared)).rejects.toMatchObject({ code: 'conflict' });
-	expect(await db.get('projects', projectId)).toEqual(rec);
-	expect(await db.getBlob(hash)).toBeUndefined();
-	expect(await listEquipmentFrameDrafts(scope)).toEqual(expect.arrayContaining([claimed, peer]));
-
-	await saveFrames(await prepareEquipmentFrame(session, edits, claimed));
-	const saved = await db.get<StoredProject>('projects', projectId);
-	expect(
-		saved?.manifest.items.find(({ id }) => id === 'hat')?.layers[0].cells?.walk?.south?.[1]
-	).toBe(after);
-	expect(await db.getBlob(hash)).toBeInstanceOf(Blob);
-	expect(await listEquipmentFrameDrafts(scope)).toEqual([peer]);
 });
 
 test('legacy artwork writers retain accepted body fitting review', async () => {

@@ -3305,9 +3305,7 @@
 			"saved": "Passformprüfung gespeichert."
 		},
 		"body": {
-			"effect": "Ausrüstung mit offenem Passformcheck wird in den betroffenen Frames ausgeblendet. Die Bearbeitung entfernt deren Posenhilfen.",
-			"empty": "Lass mindestens ein Körperpixel sichtbar.",
-			"colorRefused": "Wähle eine Farbe aus dem ursprünglichen Körperframe."
+			"empty": "Lass mindestens ein Körperpixel sichtbar."
 		},
 		"fittingChangeBlocked": "Diese Änderung würde die gespeicherte Passformprüfung ungültig machen.",
 		"standing": {
@@ -3333,28 +3331,16 @@
 			"rightEar": "Rechtes Ohr",
 			"leftEar": "Linkes Ohr"
 		},
-		"recover": "Entwurf wiederherstellen",
 		"draftSaved": "Entwurf auf diesem Gerät gespeichert.",
-		"draftFailed": "Der Entwurf konnte auf diesem Gerät nicht gespeichert werden.",
 		"conflict": "Diese Frames wurden nach dem Öffnen des Editors geändert. Dein Entwurf ist noch verfügbar.",
-		"outfit": "Am Charakter",
-		"source": "Originalgrafik",
-		"title": "Frame bearbeiten",
 		"open": "Frame {n} für {dir} bearbeiten",
 		"loading": "Frame wird geöffnet…",
 		"unavailable": "Dieser Ausrüstungsframe kann nicht bearbeitet werden.",
-		"colorRefused": "Wähle eine Farbe aus der Originalgrafik des Gegenstands.",
-		"release": "Beende die Eingabe auf der Zeichenfläche vor dem Speichern.",
-		"move": "Verschieben",
-		"pencil": "Stift",
-		"eraser": "Radierer",
-		"color": "Originalfarbe",
 		"left": "Links",
 		"right": "Rechts",
 		"up": "Oben",
 		"down": "Unten",
-		"saving": "Wird gespeichert…",
-		"save": "Im Charakter speichern"
+		"saving": "Wird gespeichert…"
 	},
 	"fixFrames": {
 		"open": "Frames korrigieren",

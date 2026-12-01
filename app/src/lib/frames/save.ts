@@ -17,13 +17,6 @@ import {
 	type Sha256
 } from '../rig/rig.ts';
 import { importedClipSource } from '../rig/setup.ts';
-import {
-	prepareStandingSave,
-	publishStandingSave,
-	type StandingSaveChange,
-	type StandingSaveResult
-} from '../rig/standing-save.ts';
-import type { StandingRevisionDraft } from '../rig/standing-revision.ts';
 import * as db from '../store/db.ts';
 import { itemContent } from '../store/identity.ts';
 import type { Item, Project } from '../store/manifest.ts';
@@ -39,13 +32,6 @@ import {
 	type StoredProject
 } from '../store/project.ts';
 import { unzip } from '../store/zip.ts';
-import {
-	equipmentFrame,
-	equipmentFrameCells,
-	planEquipmentFrames,
-	type FrameEditorIntent
-} from './editor.ts';
-import { equipmentFrameCheckpoint, type EquipmentFrameDraftRef } from './editor-draft.ts';
 import { standingHistory, type FrameHistory } from './history.ts';
 import {
 	applyPlan,
@@ -135,11 +121,6 @@ export interface PreparedFrames {
 	ignored: number;
 	/** Body only: items fitted to the current body, which stay worn on the new frames. */
 	fitted: string[];
-	checkpoint?: db.CharacterCheckpoint;
-}
-
-export interface PreparedEquipmentFrames extends PreparedFrames {
-	readonly checkSource: (record: StoredProject) => void;
 }
 
 const assertEditable = (projectId: string) => {
@@ -174,110 +155,6 @@ export async function prepareFrames(
 				.map((i) => i.name)
 		: [];
 	return { projectId, rec, project, plan, ignored, fitted };
-}
-
-export async function openEquipmentFrame(projectId: string, intent: FrameEditorIntent) {
-	assertEditable(projectId);
-	const { rec, project } = await loadProject(projectId);
-	const frame = equipmentFrame(project, intent);
-	const frames = equipmentFrameCells(project, intent).map((cell) =>
-		cell === intent.cell ? frame : equipmentFrame(project, { ...intent, cell })
-	);
-	return { projectId, rec, project, intent, frame, frames };
-}
-
-type OpenEquipmentFrame = Awaited<ReturnType<typeof openEquipmentFrame>>;
-
-/** Dependencies read by native-cel editing and by applyPlan's whole-frame history entry. */
-export function equipmentFrameVersion(
-	session: OpenEquipmentFrame,
-	cells: Iterable<number>,
-	rec = session.rec
-): string {
-	return equipmentSourceVersion(session, cells, rec, true);
-}
-
-function equipmentSourceVersion(
-	session: OpenEquipmentFrame,
-	cells: Iterable<number>,
-	rec: StoredProject,
-	includeAnchors: boolean
-): string {
-	const { intent, frame } = session;
-	const { manifest, character } = rec;
-	const { rig } = manifest;
-	const item = manifest.items.find(({ id }) => id === intent.itemId);
-	const body = manifest.items.find(({ id }) => id === rig.baseItem);
-	const directions = [
-		frame.source.id,
-		...rig.directions.filter((d) => d.mirrorOf === frame.source.id).map((d) => d.id)
-	];
-	const selected = [...cells].sort((a, b) => a - b);
-	const rows = (layers: Item['layers']) =>
-		layers.map((layer) => ({
-			id: layer.id,
-			sources: directions.map((direction) => {
-				const row = layer.cells?.[intent.clip]?.[direction];
-				return { present: !!row, hashes: selected.map((cell) => ({ hash: row?.[cell] })) };
-			})
-		}));
-	const equipment = item && itemContent(item);
-	return stableStringify({
-		rig: rigArtworkVersion(includeAnchors ? rig : { ...rig, anchors: undefined }, character),
-		item: equipment && {
-			...equipment,
-			frameEdits: undefined,
-			baseCut: undefined,
-			coverage: undefined,
-			layers: equipment.layers.map(({ cells: _cells, ...layer }) => layer)
-		},
-		equipment: item && rows(item.layers),
-		body: body && rows(body.layers),
-		coverage:
-			item?.coverage &&
-			directions.map((dir) =>
-				selected.map((cell) => item.coverage!.includes(`${intent.clip}/${dir}/${cell}`))
-			),
-		cuts: directions.map((dir) =>
-			selected.map((cell) => item?.baseCut?.[intent.clip]?.[dir]?.[cell] ?? null)
-		)
-	});
-}
-
-export async function prepareEquipmentFrame(
-	session: OpenEquipmentFrame,
-	pixels: ReadonlyMap<number, ReadonlyMap<string, Img>>,
-	draft?: EquipmentFrameDraftRef
-): Promise<PreparedEquipmentFrames> {
-	const { projectId, intent, frame } = session;
-	const checkpoint =
-		draft &&
-		equipmentFrameCheckpoint(
-			{
-				projectId,
-				itemId: intent.itemId,
-				clip: intent.clip,
-				sourceFacing: frame.source.id
-			},
-			draft
-		);
-	const { rec, project } = await loadProject(projectId);
-	const cells = [...pixels.keys()];
-	const conflict = () =>
-		new LocalizedError(
-			'These frames changed after you opened the editor. Your draft is still available.',
-			'frameEditor.conflict'
-		);
-	if (equipmentFrameVersion(session, cells) !== equipmentFrameVersion(session, cells, rec))
-		throw conflict();
-	// During mixed publication, standing acceptance checks the affected anchors.
-	const sourceVersion = equipmentSourceVersion(session, cells, rec, false);
-	const checkSource = (live: StoredProject) => {
-		if (equipmentSourceVersion(session, cells, live, false) !== sourceVersion) throw conflict();
-	};
-	// Prepare Studio history against the same fresh item that saveTarget checks inside IndexedDB.
-	const plan = await planEquipmentFrames(project, intent, pixels);
-	return { projectId, rec, project, plan, ignored: 0, fitted: [], checkpoint, checkSource };
 }
 
 /** A State saved before States were matched to the body's colors, as a Fix frames import of its own frames on those
@@ -388,8 +265,7 @@ async function saveTarget(
 	images: Map<Sha256, Img>,
 	stored: Sha256[],
 	reverted: FrameHistory[] = [],
-	beforeWrite?: BeforeWrite,
-	checkpoint?: db.CharacterCheckpoint
+	beforeWrite?: BeforeWrite
 ): Promise<void> {
 	assertEditable(projectId);
 	const missing = () =>
@@ -425,8 +301,7 @@ async function saveTarget(
 			if (itemVersion(current, item.id) !== version) throw changedSince();
 		},
 		stored.length ? { keys: new Set(stored.map((h) => h.slice(7))), missing } : undefined,
-		blobs,
-		checkpoint
+		blobs
 	);
 	for (const [h, im] of images) rememberDecoded(h, im);
 }
@@ -436,55 +311,10 @@ export async function saveFrames(
 	prepared: PreparedFrames,
 	beforeWrite?: BeforeWrite
 ): Promise<void> {
-	const { projectId, rec, project, plan, checkpoint } = prepared;
+	const { projectId, rec, project, plan } = prepared;
 	if (!plan.changed.length) throw new Error('No frames changed');
 	const item = applyPlan(project, plan, crypto.randomUUID());
-	await saveTarget(projectId, rec, item, plan.images, [], [], beforeWrite, checkpoint);
-}
-
-/** Publish native equipment cells and a standing calibration as one idle-character edit. The optional
- * checkpoint is the existing owned equipment snapshot. The standing draft is supplied by the caller. */
-export async function saveEquipmentFrameWithStanding(
-	prepared: PreparedEquipmentFrames,
-	standing: { baseline: StoredProject; draft: StandingRevisionDraft; commitId: string },
-	beforeWrite?: BeforeWrite,
-	onCommitted?: (change: StandingSaveChange) => void
-): Promise<StandingSaveResult> {
-	const { projectId, rec, project, plan, checkpoint, checkSource } = prepared;
-	if (standing.baseline.id !== projectId) return { status: 'conflict' };
-	if (!plan.changed.length) throw new Error('No frames changed');
-	const calibration = prepareStandingSave(standing.baseline, standing.draft, standing.commitId);
-	if (calibration.status !== 'ready') return calibration;
-
-	const review = calibration.accept(rec, []);
-	if (!review.next)
-		return review.result.status === 'applied' ? { status: 'conflict' } : review.result;
-	const item = applyPlan(project, plan, crypto.randomUUID());
-	const previous = rec.manifest.items.find(({ id }) => id === item.id)!;
-	const version = stableStringify(itemContent(previous));
-	const blobs = await pngBlobs(plan.images);
-	await beforeWrite?.({ before: rec, after: withItem(review.next, item) }, blobs);
-
-	const result = await publishStandingSave(calibration, {
-		checkpoint,
-		onCommitted,
-		artwork: {
-			blobs,
-			merge(live, staged) {
-				checkSource(live);
-				// The prepared item includes whole-frame history. Keep its review-time content check and
-				// preserve the latest name and export ID, just as an equipment-only save does.
-				const index = live.manifest.items.findIndex(({ id }) => id === item.id);
-				const current = live.manifest.items[index];
-				if (!current || stableStringify(itemContent(current)) !== version) throw changedSince();
-				const { name, exportId } = current;
-				staged.manifest.items[index] = { ...item, name, exportId };
-			}
-		}
-	});
-	if (result.status === 'applied')
-		for (const [hash, image] of plan.images) rememberDecoded(hash, image);
-	return result;
+	await saveTarget(projectId, rec, item, plan.images, [], [], beforeWrite);
 }
 
 /** Restore all an item's edited frames to their originals. Returns how many. */

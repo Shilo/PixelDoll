@@ -14401,455 +14401,70 @@ test('studio demo: Not shown keeps its header steady while toggling', async ({
 	finish();
 });
 
-test('embedded equipment editor recovers and saves multiple source frames', async ({
-	page,
-	context
+test('Fix frames opens the selected source cell in the unified Frame Editor', async ({
+	page
 }, info) => {
-	const apiCalls: string[] = [];
-	await context.route('https://*.pixellab.ai/**', (route) => {
-		apiCalls.push(route.request().url());
-		return route.abort();
-	});
 	await page.addInitScript(() => {
 		localStorage.setItem('pixeldoll.agentKey', 'off');
 		localStorage.setItem('pixeldoll.developerMode', '1');
 	});
-	const downloads: string[] = [];
-	page.on('download', (file) => downloads.push(file.suggestedFilename()));
 	await editableCopy(
 		page,
 		info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
 	);
-	const frames = page.getByRole('dialog', { name: 'Fix frames' });
-	const editor = page.getByRole('dialog', { name: 'Edit frame' });
 	await page.evaluate(async () => {
-		const state = (await import(
-			'/src/studio/state.svelte.ts' as string
-		)) as typeof import('../../src/studio/state.svelte.ts');
-		const db = (await import(
-			'/src/lib/store/db.ts' as string
-		)) as typeof import('../../src/lib/store/db.ts');
-		const { LABELS } = (await import(
-			'/src/lib/rig/poses.ts' as string
-		)) as typeof import('../../src/lib/rig/poses.ts');
-		// Give the copy measured Standing artwork so the missing joint action is exercised.
-		await db.update<import('../../src/lib/store/project.ts').StoredProject>(
+		const state = await import('/src/studio/state.svelte.ts' as string);
+		const db = await import('/src/lib/store/db.ts' as string);
+		const id = state.doc.id;
+		await db.update(
 			'projects',
-			state.doc.id,
-			(record) => {
-				if (!record) throw new Error('Expected the editable copy of the demo.');
-				const { rig, items } = record.manifest;
-				const body = items.find(({ id }) => id === rig.baseItem);
-				const image = rig.rest?.east?.image ?? body?.layers[0].cells?.default?.east?.[0];
-				if (!image) throw new Error('Expected saved standing artwork.');
-				(rig.rest ??= {}).east = {
-					image,
-					keypoints: LABELS.map((label) => ({ label, x: label === 'NOSE' ? 0.5 : 0.7, y: 0.5 }))
-				};
+			id,
+			(record: import('../../src/lib/store/project.ts').StoredProject) => {
+				const walk = record.manifest.rig.animations.find(({ id }) => id === 'walk')!;
+				walk.frames.unshift({ ...walk.frames[0] });
 				return record;
 			}
 		);
-		state.showFrame('walk', 'east', 3);
+		await state.openProject(id);
 	});
 	const details = await openItemDetails(page, 'Steel helmet');
 	await openItemSection(details, 'Quality');
-	const editFrame = details.getByRole('button', { name: 'Edit frame', exact: true });
-	await editFrame.press('Enter');
-	await expect(editor.getByRole('combobox', { name: /East, frame 4/i })).toHaveValue('3');
-	await page.keyboard.press('Escape');
-	await expect(editor).toHaveCount(0);
-	await expect(editFrame).toBeFocused();
+	await expect(details.getByRole('button', { name: 'Edit frame', exact: true })).toHaveCount(0);
+	await details.getByRole('button', { name: /^Fix frames/ }).click();
+	const frames = page.getByRole('dialog', { name: 'Fix frames' });
+	await frames.getByRole('combobox', { name: 'Move' }).selectOption('walk');
+	const opener = frames.getByRole('button', { name: /^Edit east frame 4$/i });
+	await opener.click();
 
-	const openFromGrid = async (itemDetails: Locator) => {
-		await itemDetails.getByRole('button', { name: /^Fix frames/ }).click();
-		await frames.getByRole('combobox', { name: 'Move' }).selectOption('walk');
-		await frames.getByRole('button', { name: /^Edit east frame 4$/i }).click();
-	};
-	const openFrame = async () => {
-		const itemDetails = await openItemDetails(page, 'Steel helmet');
-		await openItemSection(itemDetails, 'Quality');
-		await openFromGrid(itemDetails);
-	};
-	await openFromGrid(details);
-	await expect(editor.getByRole('button', { name: 'Move', exact: true })).toHaveAttribute(
-		'aria-pressed',
-		'true'
+	const editor = page.getByRole('dialog', { name: /^Frame Editor/ });
+	const host = editor.locator('pixel-editor');
+	await expect(host.getByRole('combobox', { name: 'Facing' }).locator('option:checked')).toHaveText(
+		'East'
 	);
-	const snapshot = () =>
-		page.evaluate(async () => {
-			const state = await import('/src/studio/state.svelte.ts' as string);
-			return state.store.project.manifest.items.find(
-				(item: { id: string }) => item.id === 'helmet_steel'
-			).layers[0].cells.walk.east as string[];
-		});
-	const before = await snapshot();
-	await editor.getByRole('button', { name: 'As worn', exact: true }).click();
-	await expect(editor.getByRole('button', { name: 'Right', exact: true })).toHaveCount(0);
-	await editor.getByRole('button', { name: 'Source artwork', exact: true }).click();
-	await expect(editor.getByRole('button', { name: 'Edit standing joints' })).toHaveCount(0);
-	const canvas = editor.locator('pixel-editor canvas[role=application]');
-	const point = (opaque: boolean) =>
-		page.evaluate(async (opaque) => {
-			const element = document.querySelector(
-				'pixel-editor'
-			) as import('@pixeldoll/editor').PixelEditorElement;
-			const controller = await element.getController();
-			const cel = controller.readCel(controller.getState().target)!;
-			const i = cel.data.findIndex((value, i) => i % 4 === 3 && value > 0 === opaque) >> 2;
-			return controller.documentToClient({
-				x: cel.x + (i % cel.width) + 0.5,
-				y: cel.y + Math.floor(i / cel.width) + 0.5
-			});
-		}, opaque);
-	const history = async (name: 'Undo' | 'Redo') =>
-		editor.getByRole('button', { name, exact: true }).click();
-	const deviceDraftSaved = editor.getByText('Draft saved on this device.');
-	const saveToCharacter = editor.getByRole('button', { name: 'Save to character' });
-	const closeEditor = editor.getByRole('button', { name: 'Close', exact: true });
-	const restoreDraft = editor.getByRole('button', { name: /^Restore draft/ });
-	const deviceDraftFailed = editor.getByText('This draft could not be saved on this device.');
-	const failDraftWrite = () =>
-		page.evaluate(() => {
-			const put = IDBObjectStore.prototype.put;
-			IDBObjectStore.prototype.put = function (value, key) {
-				if (typeof key === 'string' && key.startsWith('dress-frame-editor:')) {
-					IDBObjectStore.prototype.put = put;
-					throw new Error('Synthetic draft autosave failure');
-				}
-				return put.call(this, value, key);
-			};
-		});
-	await editor.getByRole('button', { name: 'Pencil', exact: true }).click();
-	const blank = await point(false);
-	await failDraftWrite();
-	await page.mouse.click(blank.x, blank.y);
-	await expect(deviceDraftFailed).toBeVisible();
-	await closeEditor.click();
-	await page.getByRole('button', { name: 'Keep editing', exact: true }).click();
-	await expect(editor).toBeVisible();
-	await history('Undo');
-	await history('Redo');
-	await expect(deviceDraftSaved).toBeVisible();
-	await expect(saveToCharacter).toBeEnabled();
-	await history('Undo');
-	await expect(deviceDraftSaved).toHaveCount(0);
-	await expect(saveToCharacter).toBeDisabled();
-	await editor.getByRole('button', { name: 'Eraser', exact: true }).click();
-	const painted = await point(true);
-	await page.mouse.click(painted.x, painted.y);
-	await expect(editor.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
-	await history('Undo');
-	await editor.getByRole('button', { name: 'Move', exact: true }).click();
-	await editor.getByRole('button', { name: 'Right', exact: true }).click();
-	await editor.getByRole('combobox', { name: /East, frame 4/i }).selectOption('4');
-	await editor.getByRole('button', { name: 'Right', exact: true }).click();
-	await history('Undo');
-	await expect(editor.getByRole('button', { name: 'Save to character' })).toBeEnabled();
-	await history('Redo');
-	await expect(editor.getByText('Draft saved on this device.')).toBeVisible();
-	expect(await snapshot()).toEqual(before);
-
-	const equipmentPixels = () =>
-		page.evaluate(async () => {
-			const element = document.querySelector(
-				'pixel-editor'
-			) as import('@pixeldoll/editor').PixelEditorElement;
-			return (await element.getController())
-				.capture()
-				.cels.filter((cel) => cel.writable && (cel.frameKey === '3' || cel.frameKey === '4'))
-				.map(({ frameKey, data }) => [frameKey, Array.from(data)] as const);
-		});
-	const editedPixels = await equipmentPixels();
-	await closeEditor.click();
-	await expect(editor).toHaveCount(0);
-	await expect(frames).toBeVisible();
-
-	const projectId = await page.evaluate(
-		async () => (await import('/src/studio/state.svelte.ts' as string)).doc.id
-	);
-	const sibling = await context.newPage();
-	// Use an independent same-origin writer without opening another Studio or taking its leadership lock.
-	const writer = new URL('/__frame-editor-test-writer', page.url()).href;
-	await sibling.route(writer, (route) =>
-		route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Frame writer</title>' })
-	);
-	await sibling.goto(writer);
-	const updateNeighbor = (cell: number) =>
-		sibling.evaluate(
-			async ({ id, cell }) => {
-				const frames = (await import(
-					'/src/lib/frames/save.ts' as string
-				)) as typeof import('../../src/lib/frames/save.ts');
-				const session = await frames.openEquipmentFrame(id, {
-					itemId: 'helmet_steel',
-					clip: 'walk',
-					facing: 'east',
-					cell
-				});
-				const parts = new Map(
-					session.frame.parts.map(({ id, image }) => {
-						const data = image.data.slice();
-						const opaque = data.findIndex((value, i) => i % 4 === 3 && value > 0);
-						if (opaque < 0) throw new Error('Expected visible helmet artwork');
-						data.fill(0, opaque - 3, opaque + 1);
-						return [id, { ...image, data }];
-					})
-				);
-				const prepared = await frames.prepareEquipmentFrame(session, new Map([[cell, parts]]));
-				await frames.saveFrames(prepared);
-				return prepared.plan.changed.find(({ dir }) => dir === 'east')!.layers[0].after;
-			},
-			{ id: projectId, cell }
-		);
-	const neighbor = await updateNeighbor(1);
-	expect(neighbor).not.toBe(before[1]);
-	await page.reload();
-	await openFrame();
-	await expect(restoreDraft).toBeVisible();
-	const originalPixels = await equipmentPixels();
-	await restoreDraft.click();
-	await expect(deviceDraftSaved).toBeVisible();
-	await expect(saveToCharacter).toBeEnabled();
-	expect(await equipmentPixels()).toEqual(editedPixels);
-	expect(await snapshot()).toEqual(before.map((hash, i) => (i === 1 ? neighbor : hash)));
-	await history('Undo');
-	expect(await equipmentPixels()).toEqual(originalPixels);
-	await expect(saveToCharacter).toBeDisabled();
-	await history('Redo');
-	await expect(deviceDraftSaved).toBeVisible();
-	expect(await equipmentPixels()).toEqual(editedPixels);
-	await expect(saveToCharacter).toBeEnabled();
-	const later = await updateNeighbor(2);
-	await failDraftWrite();
-	await editor.getByRole('button', { name: 'Right', exact: true }).click();
-	await expect(editor.getByText('This draft could not be saved on this device.')).toBeVisible();
-	const capturedHashes = await page.evaluate(async () => {
-		const { cellHash } = (await import(
-			'/src/lib/rig/rig.ts' as string
-		)) as typeof import('../../src/lib/rig/rig.ts');
-		const element = document.querySelector(
-			'pixel-editor'
-		) as import('@pixeldoll/editor').PixelEditorElement;
-		const controller = await element.getController();
-		return Promise.all(
-			controller
-				.capture()
-				.cels.filter((cel) => cel.writable && (cel.frameKey === '3' || cel.frameKey === '4'))
-				.map(({ frameKey, width, height, data }) =>
-					cellHash({ w: width, h: height, data }).then((hash) => [Number(frameKey), hash] as const)
-				)
-		);
-	});
-	const storedCheckpoint = () =>
-		sibling.evaluate(
-			async ({ id, hashes }) => {
-				const db = (await import(
-					'/src/lib/store/db.ts' as string
-				)) as typeof import('../../src/lib/store/db.ts');
-				const { listEquipmentFrameDraftSnapshots } = (await import(
-					'/src/lib/frames/editor-draft.ts' as string
-				)) as typeof import('../../src/lib/frames/editor-draft.ts');
-				const rec = await db.get<import('../../src/lib/store/project.ts').StoredProject>(
-					'projects',
-					id
-				);
-				const row = rec?.manifest.items.find(({ id }) => id === 'helmet_steel')?.layers[0].cells
-					?.walk?.east;
+	await expect
+		.poll(() =>
+			host.evaluate(async (node) => {
+				const controller = await (
+					node as import('@pixeldoll/editor').PixelEditorElement
+				).getController();
+				const { target, tool, frames, layers, activeOccurrence } = controller.getState();
 				return {
-					cells: [row?.[3], row?.[4]],
-					sessions: (
-						await listEquipmentFrameDraftSnapshots({
-							projectId: id,
-							itemId: 'helmet_steel',
-							clip: 'walk',
-							sourceFacing: 'east'
-						})
-					).map(({ sessionId, cellIndices }) => ({ sessionId, cellIndices })),
-					blobs: await Promise.all(
-						hashes.map(async ([, hash]) => !!(await db.getBlob(hash.slice(7))))
-					)
+					frame: frames.find(({ id }) => id === target.frameId)?.key,
+					layer: layers.find(({ id }) => id === target.layerId)?.name,
+					activeOccurrence,
+					tool
 				};
-			},
-			{ id: projectId, hashes: capturedHashes }
-		);
-	expect(capturedHashes).toHaveLength(2);
-	const beforeCheckpoint = await storedCheckpoint();
-	expect(beforeCheckpoint.cells).toEqual([before[3], before[4]]);
-	expect(beforeCheckpoint.sessions).toEqual([
-		{ sessionId: expect.any(String), cellIndices: [3, 4] }
-	]);
-	await page.evaluate(() => {
-		const put = IDBObjectStore.prototype.put;
-		IDBObjectStore.prototype.put = function (value, key) {
-			if (
-				typeof key === 'string' &&
-				key.startsWith('dress-frame-editor:') &&
-				this.transaction.objectStoreNames.contains('blobs')
-			) {
-				IDBObjectStore.prototype.put = put;
-				throw new Error('Synthetic checkpoint write failure');
-			}
-			return put.call(this, value, key);
-		};
-	});
-	await editor.getByRole('button', { name: 'Save to character' }).click();
-	await expect(editor.getByRole('alert')).toContainText('Synthetic checkpoint write failure');
-	await expect(editor.getByText('Draft saved on this device.')).toBeVisible();
-	expect(await storedCheckpoint()).toEqual(beforeCheckpoint);
-
-	await canvas.focus();
-	await page.keyboard.press('ControlOrMeta+s');
-	await expect(editor).toHaveCount(0);
-	await expect(frames).toBeVisible();
-	const after = await snapshot();
-	expect(after[1]).toBe(neighbor);
-	expect(after[2]).toBe(later);
-	expect(later).not.toBe(before[2]);
-	expect(after[3]).not.toBe(before[3]);
-	expect(after[4]).not.toBe(before[4]);
-	for (const [cell, hash] of capturedHashes) expect(after[cell]).toBe(hash);
-	expect((await storedCheckpoint()).sessions).toEqual([]);
-	expect(after.filter((_, i) => ![1, 2, 3, 4].includes(i))).toEqual(
-		before.filter((_, i) => ![1, 2, 3, 4].includes(i))
-	);
-	const studioHistory = (action: 'undo' | 'redo') =>
-		page.evaluate(async (action) => {
-			const state = (await import(
-				'/src/studio/state.svelte.ts' as string
-			)) as typeof import('../../src/studio/state.svelte.ts');
-			await state[action]();
-		}, action);
-	await studioHistory('undo');
-	expect(await snapshot()).toEqual(
-		before.map((hash, i) => (i === 1 ? neighbor : i === 2 ? later : hash))
-	);
-	await studioHistory('redo');
-	expect(await snapshot()).toEqual(after);
-	await expect(page.getByText('Draft saved on this device.')).toHaveCount(0);
-	await frames.getByRole('button', { name: /^Edit east frame 4$/i }).click();
-	await editor.getByRole('button', { name: 'Right', exact: true }).click();
-	await expect(editor.getByText('Draft saved on this device.')).toBeVisible();
-	const competing = await updateNeighbor(3);
-	await editor.getByRole('button', { name: 'Save to character' }).click();
-	await expect(editor.getByRole('alert')).toContainText('These frames changed');
-	await expect(editor.getByText('Draft saved on this device.')).toBeVisible();
-	const stored = await sibling.evaluate(async (id) => {
-		const { loadProject } = await import('/src/lib/store/project.ts' as string);
-		const { project } = await loadProject(id);
-		return project.manifest.items.find(({ id }: { id: string }) => id === 'helmet_steel').layers[0]
-			.cells.walk.east[3];
-	}, projectId);
-	expect(stored).toBe(competing);
-	await sibling.close();
-	expect(downloads).toEqual([]);
-	expect(apiCalls).toEqual([]);
-});
-
-test('native editor prototype shares range Move, pixels and joints across clips', async ({
-	page
-}, info) => {
-	const dev = info.config.projects.find(({ name }) => name === 'browser-selftests')!.use.baseURL!;
-	await page.goto(new URL('/editor-prototype.html', dev).href);
-	const editor = page.locator('pixel-editor');
-	const canvas = editor.getByRole('application');
-	const state = () =>
-		editor.evaluate(async (element) => {
-			const controller = await (
-				element as import('@pixeldoll/editor').PixelEditorElement
-			).getController();
-			const current = controller.getState();
-			return {
-				session: current.sessionId,
-				tool: current.tool,
-				hostTool: current.hostTool,
-				label: current.undoLabel,
-				frames: current.frames.length,
-				layers: current.layers.length
-			};
-		});
-	await expect(page.locator('#status')).toContainText(/Walk.*frame 3/i);
-	expect(await state()).toMatchObject({ frames: 15, hostTool: null });
-	expect((await state()).layers).toBeGreaterThan(6);
-	const session = (await state()).session;
-	await expect(editor.getByRole('listbox', { name: 'Frames' })).toBeVisible();
-	await page.getByLabel('Move from').fill('3');
-	await page.getByLabel('Through').fill('5');
-	await editor.locator('button[data-tool="move"]').click();
-	await canvas.press('ArrowLeft');
-	await expect.poll(async () => (await state()).label).toBe('Move');
-
-	await page.getByRole('combobox', { name: 'View', exact: true }).selectOption('cross-punch');
-	expect((await state()).session).toBe(session);
-	const layers = editor.getByRole('button', { name: 'Layers', exact: true });
-	if ((await layers.getAttribute('aria-pressed')) !== 'true') await layers.click();
-	const body = editor.getByRole('button', { name: 'Body', exact: true });
-	await expect(body).toBeVisible();
-	await body.click();
-	await editor.locator('button[data-tool="eraser"]').click();
-	const bodyPoint = await editor.evaluate(async (element) => {
-		const controller = await (
-			element as import('@pixeldoll/editor').PixelEditorElement
-		).getController();
-		const cel = controller.readCel(controller.getState().target)!;
-		const index = cel.data.findIndex((alpha, i) => i % 4 === 3 && alpha !== 0) >> 2;
-		const { x, y } = controller.documentToClient({
-			x: cel.x + (index % cel.width) + 0.5,
-			y: cel.y + Math.floor(index / cel.width) + 0.5
-		});
-		return { x, y };
-	});
-	await page.mouse.click(bodyPoint.x, bodyPoint.y);
-	await expect.poll(async () => (await state()).label).toMatch(/erase/i);
-
-	await page
-		.getByRole('combobox', { name: 'View', exact: true })
-		.selectOption('standing-reference');
-	await page.getByRole('button', { name: 'Joints', exact: true }).click();
-	await expect.poll(async () => (await state()).hostTool).toBe('Joints');
-	await canvas.press('ArrowRight');
-	await expect.poll(async () => (await state()).label).toBe('Adjust joint');
-	await canvas.press('Control+z');
-	await expect.poll(async () => (await state()).label).toMatch(/erase/i);
-	await canvas.press('Control+z');
-	await expect.poll(async () => (await state()).label).toBe('Move');
-	await canvas.press('Control+Shift+z');
-	await canvas.press('Control+Shift+z');
-	await canvas.press('Control+s');
-
-	const saved = await page.evaluate(() =>
-		JSON.parse(sessionStorage.getItem('pixeldoll.unified-editor-prototype.v1')!)
-	);
-	const changed = Object.keys(saved.pixels);
-	expect(
-		changed
-			.filter((key) => key.startsWith('walk/'))
-			.map((key) => key.split('/')[1])
-			.sort()
-	).toEqual(expect.arrayContaining(['2', '3', '4']));
-	expect(
-		changed
-			.filter((key) => key.startsWith('walk/'))
-			.every((key) => /^walk\/[234]\/sword_steel\//.test(key))
-	).toBe(true);
-	expect(changed.filter((key) => key.startsWith('cross-punch/'))).toEqual([
-		'cross-punch/0/base/main'
-	]);
-	expect(saved.drafts['joints/standing-reference']).toHaveProperty('shoulder');
-	await page.reload();
-	await expect(page.locator('#status')).toContainText(/Walk.*frame 3/i);
-	await page.getByRole('button', { name: 'Save demo draft' }).click();
-	expect(
-		await page.evaluate(() =>
-			JSON.parse(sessionStorage.getItem('pixeldoll.unified-editor-prototype.v1')!)
+			})
 		)
-	).toEqual(saved);
-	// Stock stepping follows the full document across clip and reference boundaries.
-	await editor.getByRole('option', { name: 'Frame 8', exact: true }).click();
-	await canvas.press('.');
-	await expect(page.locator('#status')).toContainText(/Cross.?punch.*frame 1/i);
-	await editor.getByRole('option', { name: 'Frame 14', exact: true }).click();
-	await canvas.press('.');
-	await expect(page.locator('#status')).toContainText('Standing reference');
+		.toEqual({
+			frame: JSON.stringify([false, 'walk', 'east', 3]),
+			layer: 'Steel helmet',
+			activeOccurrence: 4,
+			tool: 'move'
+		});
+	await host.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(editor).toHaveCount(0);
+	await expect(opener).toBeFocused();
 });
 
 test('unified Studio editor publishes range Move, body pixels and a measured joint together', async ({

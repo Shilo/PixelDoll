@@ -34,8 +34,7 @@
 	import type { PreparedFrames } from '../lib/frames/save.ts';
 	import type { DirectionName, Project } from '../lib/store/manifest.ts';
 	import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
-	import { bodyEditorFrame, type BodyEditorIntent } from '../lib/frames/body-editor.ts';
-	import type { FrameEditorIntent } from '../lib/frames/editor.ts';
+	import { launchUnifiedEditor, unifiedFrameLaunchIntent } from './unifiedEditorLaunch.svelte.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 
 	const p = $derived(store.project);
@@ -53,7 +52,6 @@
 	const blocked = $derived(framesBlocked());
 	const frame = $derived(m && item ? layerFrame(m.rig, item.layers[0]) : undefined);
 
-	let canvasTarget = $state.raw<FrameEditorIntent | BodyEditorIntent>();
 	let prepared = $state.raw<PreparedFrames | null>(null);
 	let working = $state<'' | 'reading' | 'saving' | 'restoring'>('');
 	const busy = $derived(!!working);
@@ -62,7 +60,7 @@
 			!blocked &&
 			!busy &&
 			!prepared &&
-			(isBody ? bodyEditorEnabled() && doc.id.startsWith('rig-') : localDeveloperToolsEnabled())
+			(localDeveloperToolsEnabled() || (isBody && bodyEditorEnabled()))
 	);
 	let error = $state<unknown>(null);
 	let dragging = $state(false);
@@ -327,7 +325,20 @@
 					>
 					{#each row.tiles as tile, c (c)}
 						{@const key = `${row.dir}/${c}`}
-						{@const target = { itemId: item.id, clip: move.id, facing: row.dir, cell: c }}
+						{@const intent =
+							editOnCanvas &&
+							unifiedFrameLaunchIntent(
+								p,
+								{
+									projectId: doc.id,
+									itemId: item.id,
+									clip: move.id,
+									facing: row.dir,
+									occurrence: move.frames.findIndex(({ cell }) => cell === c),
+									tool: 'move'
+								},
+								store.exportRecord
+							)}
 						{#if changed.has(key)}
 							<button
 								class="tile changed"
@@ -338,13 +349,12 @@
 							>
 								<Sprite img={tile} {k} limit={tileLimit} checker label="" />
 							</button>
-						{:else if editOnCanvas && (!isBody || (p && bodyEditorFrame(p, target)))}
+						{:else if intent}
 							<button
 								class="bu-action tile"
 								type="button"
 								aria-label={t('frameEditor.open', frameName(row.dir, c))}
-								onclick={() =>
-									(canvasTarget = isBody ? { ...target, kind: 'body', projectId: doc.id } : target)}
+								onclick={(event) => launchUnifiedEditor(intent, event.currentTarget)}
 							>
 								<Sprite img={tile} {k} limit={tileLimit} checker label="" />
 								{#if isBody && edited.has(key)}<i class="dot" title={t('fixFrames.editedByYou')}
@@ -530,11 +540,6 @@
 		{/if}
 	{/snippet}
 </Sheet>
-{#if canvasTarget}
-	{#await import('./EquipmentFrameEditor.svelte') then { default: EquipmentFrameEditor }}
-		<EquipmentFrameEditor intent={canvasTarget} close={() => (canvasTarget = undefined)} />
-	{/await}
-{/if}
 
 {#if confirmRestore && item}
 	<ConfirmDialog

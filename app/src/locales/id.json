@@ -3222,9 +3222,7 @@
 			"saved": "Tinjauan kecocokan disimpan."
 		},
 		"body": {
-			"effect": "Perlengkapan yang perlu ditinjau disembunyikan pada bingkai yang terdampak. Penyuntingan menghapus panduan posenya.",
-			"empty": "Sisakan paling sedikit satu piksel tubuh yang terlihat.",
-			"colorRefused": "Pilih warna dari bingkai tubuh asli."
+			"empty": "Sisakan paling sedikit satu piksel tubuh yang terlihat."
 		},
 		"fittingChangeBlocked": "Perubahan ini akan membatalkan tinjauan kecocokan tubuh yang tersimpan.",
 		"standing": {
@@ -3250,28 +3248,16 @@
 			"rightEar": "Telinga kanan",
 			"leftEar": "Telinga kiri"
 		},
-		"recover": "Pulihkan draf",
 		"draftSaved": "Draf disimpan di perangkat ini.",
-		"draftFailed": "Draf tidak dapat disimpan di perangkat ini.",
 		"conflict": "Bingkai ini berubah setelah editor dibuka. Drafmu masih tersedia.",
-		"outfit": "Saat dikenakan",
-		"source": "Gambar asli",
-		"title": "Edit bingkai",
 		"open": "Edit bingkai {n} arah {dir}",
 		"loading": "Membuka bingkai…",
 		"unavailable": "Bingkai perlengkapan ini tidak dapat diedit.",
-		"colorRefused": "Pilih warna dari gambar asli item.",
-		"release": "Selesaikan gerakan di kanvas sebelum menyimpan.",
-		"move": "Pindahkan",
-		"pencil": "Pensil",
-		"eraser": "Penghapus",
-		"color": "Warna asli",
 		"left": "Kiri",
 		"right": "Kanan",
 		"up": "Atas",
 		"down": "Bawah",
-		"saving": "Menyimpan…",
-		"save": "Simpan ke karakter"
+		"saving": "Menyimpan…"
 	},
 	"fixFrames": {
 		"open": "Perbaiki frame",

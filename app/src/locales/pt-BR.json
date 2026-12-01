@@ -3313,9 +3313,7 @@
 			"saved": "Revisão de ajuste salva."
 		},
 		"body": {
-			"effect": "Equipamentos que precisam de revisão de ajuste ficam ocultos nos quadros afetados. A edição limpa as guias de pose desses quadros.",
-			"empty": "Mantenha pelo menos um pixel visível do corpo.",
-			"colorRefused": "Escolha uma cor do quadro original do corpo."
+			"empty": "Mantenha pelo menos um pixel visível do corpo."
 		},
 		"fittingChangeBlocked": "Esta alteração invalidaria a revisão de ajuste salva.",
 		"standing": {
@@ -3341,28 +3339,16 @@
 			"rightEar": "Orelha direita",
 			"leftEar": "Orelha esquerda"
 		},
-		"recover": "Recuperar rascunho",
 		"draftSaved": "Rascunho salvo neste dispositivo.",
-		"draftFailed": "Não foi possível salvar o rascunho neste dispositivo.",
 		"conflict": "Estes quadros mudaram após a abertura do editor. Seu rascunho ainda está disponível.",
-		"outfit": "Como equipado",
-		"source": "Arte original",
-		"title": "Editar quadro",
 		"open": "Editar quadro {n} de {dir}",
 		"loading": "Abrindo quadro…",
 		"unavailable": "Este quadro do equipamento não pode ser editado.",
-		"colorRefused": "Escolha uma cor da arte original do item.",
-		"release": "Conclua o gesto na tela antes de salvar.",
-		"move": "Mover",
-		"pencil": "Lápis",
-		"eraser": "Borracha",
-		"color": "Cor original",
 		"left": "Esquerda",
 		"right": "Direita",
 		"up": "Cima",
 		"down": "Baixo",
-		"saving": "Salvando…",
-		"save": "Salvar no personagem"
+		"saving": "Salvando…"
 	},
 	"fixFrames": {
 		"open": "Corrigir quadros",

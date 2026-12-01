@@ -3305,9 +3305,7 @@
 			"saved": "Uyum incelemesi kaydedildi."
 		},
 		"body": {
-			"effect": "Uyumu incelenecek ekipman etkilenen karelerde gizlenir. Düzenleme bu karelerdeki poz kılavuzlarını temizler.",
-			"empty": "En az bir gövde pikselini görünür bırakın.",
-			"colorRefused": "Özgün gövde karesinden bir renk seçin."
+			"empty": "En az bir gövde pikselini görünür bırakın."
 		},
 		"fittingChangeBlocked": "Bu değişiklik kaydedilen gövde uyumu incelemesini geçersiz kılar.",
 		"standing": {
@@ -3333,28 +3331,16 @@
 			"rightEar": "Sağ kulak",
 			"leftEar": "Sol kulak"
 		},
-		"recover": "Taslağı geri yükle",
 		"draftSaved": "Taslak bu cihaza kaydedildi.",
-		"draftFailed": "Taslak bu cihaza kaydedilemedi.",
 		"conflict": "Düzenleyiciyi açtıktan sonra bu kareler değişti. Taslağın hâlâ kullanılabilir.",
-		"outfit": "Takılı görünüm",
-		"source": "Özgün çizim",
-		"title": "Kareyi düzenle",
 		"open": "{dir} yönünde {n}. kareyi düzenle",
 		"loading": "Kare açılıyor…",
 		"unavailable": "Bu ekipman karesi düzenlenemiyor.",
-		"colorRefused": "Öğenin özgün çiziminden bir renk seç.",
-		"release": "Kaydetmeden önce tuvaldeki işlemi bitir.",
-		"move": "Taşı",
-		"pencil": "Kalem",
-		"eraser": "Silgi",
-		"color": "Özgün renk",
 		"left": "Sol",
 		"right": "Sağ",
 		"up": "Yukarı",
 		"down": "Aşağı",
-		"saving": "Kaydediliyor…",
-		"save": "Karaktere kaydet"
+		"saving": "Kaydediliyor…"
 	},
 	"fixFrames": {
 		"open": "Kareleri düzeltin",

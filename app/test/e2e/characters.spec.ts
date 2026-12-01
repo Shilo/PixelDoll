@@ -2253,13 +2253,16 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await expect(character.getByRole('button', { name: /^Edit standing joints/ })).toHaveCount(1);
 	await trigger.click();
 	await expect(
-		host
-			.getByRole('status')
+		editor
+			.getByRole('alert')
 			.filter({ hasText: 'This character is too large to open in the Frame Editor.' })
 	).toBeVisible();
 	await expect(page.getByRole('dialog', { name: 'Edit standing joints', exact: true })).toHaveCount(
 		0
 	);
+	await expect(host.getByRole('application')).toBeHidden();
+	await editor.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(trigger).toBeFocused();
 });
 
 test('suspicious imported walking joints plan a priced frozen-frame alternative before any API request', async ({

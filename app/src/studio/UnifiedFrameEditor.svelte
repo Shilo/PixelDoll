@@ -10,7 +10,7 @@
 		type SnapshotToken,
 		type OverlayRenderContext
 	} from '@pixeldoll/editor';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { formatNumber, t } from 'svelte-whisper';
 	import { displayMessage } from '../lib/i18n.ts';
 	import { errorMessage, LocalizedError } from '../lib/message.ts';
@@ -37,9 +37,17 @@
 	import { publishUnifiedFrameEdit } from '../lib/frames/unified-save.ts';
 	import { displayDirection } from './displayDirection.ts';
 	import { displayMove } from './displayMove.ts';
-	import { assertSetupIdle, doc, flushSave, finishUnifiedFrameSave, ui } from './state.svelte.ts';
+	import {
+		assertSetupIdle,
+		bodyEditorEnabled,
+		doc,
+		flushSave,
+		finishUnifiedFrameSave,
+		ui
+	} from './state.svelte.ts';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import { claimSheetExit } from './sheetExit.ts';
+	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 
 	let {
 		intent,
@@ -130,7 +138,7 @@
 
 	function requestClose() {
 		if (busy || discarding || confirmExit) return;
-		if (dirty && !draftSaved) confirmExit = true;
+		if (dirty && (workspaceCopy || !draftSaved)) confirmExit = true;
 		else close();
 	}
 
@@ -299,7 +307,7 @@
 				loading && t('frameEditor.unified.loading'),
 				bodyChanged && t('frameEditor.unified.effect'),
 				missingCel && t('frameEditor.unified.unavailable'),
-				draftSaved && t('frameEditor.draftSaved')
+				draftSaved && !workspaceCopy && t('frameEditor.draftSaved')
 			]
 				.filter(Boolean)
 				.join(' ');
@@ -335,6 +343,7 @@
 		const target = untrack(() => intent);
 		const Editor = definePixelEditor();
 		const host = new Editor();
+		host.inert = true;
 		host.setAttribute('safe-area', '');
 		host.options = {
 			chrome: 'full',
@@ -375,7 +384,6 @@
 			const controller = await host.getController();
 			if (!active) return;
 			editorController = controller;
-			host.focus();
 			const opened = await loadProject(target.projectId);
 			if (!active) return;
 			const baseline = opened.rec;
@@ -423,6 +431,7 @@
 
 			const projectionFor = (restored?: Awaited<ReturnType<typeof drafts.resume>>) =>
 				projectUnifiedEditor(opened.project, target, {
+					bodyOnly: workspaceCopy,
 					outfit: doc.id === target.projectId ? { ...doc.items } : undefined,
 					bodyFitting: baseline.bodyFitting,
 					restored: restored?.edits,
@@ -586,7 +595,7 @@
 						: undefined;
 				});
 				controller.setClips(bound.clips);
-				controller.setHostTools([joints.tool]);
+				if (!workspaceCopy) controller.setHostTools([joints.tool]);
 				controller.setSaveControl({
 					label: t('frameEditor.unified.saveTitle', { name }),
 					compactLabel: t('common.save')
@@ -681,6 +690,14 @@
 						captured.drafts,
 						acceptedRecords
 					);
+					if (
+						workspaceCopy &&
+						(!bodyEditorEnabled() ||
+							doc.id !== target.projectId ||
+							edits.some(({ itemId }) => itemId !== bodyId) ||
+							Object.keys(jointDrafts).length)
+					)
+						throw unavailable();
 					if (!checkpoint && (edits.length || Object.keys(jointDrafts).length)) {
 						ref = await drafts.write(binding, { edits, joints: jointDrafts }, ref);
 						draftToken = captured.token;
@@ -823,6 +840,10 @@
 			removeOverlay = controller.addOverlay(joints.overlay);
 			subscribe();
 			loading = false;
+			host.inert = false;
+			void tick().then(() => {
+				if (active) host.focus();
+			});
 		}
 		return () => {
 			active = false;
@@ -843,10 +864,10 @@
 		requestSurfaceExit();
 	}}
 >
-	<div class="editor-mount" {@attach mountEditor}></div>
-	{#if !editorController && error}
-		<div class="editor-failure" role="alert">
-			<p>{error}</p>
+	<div class="editor-mount" class:opening={loading || !!error} {@attach mountEditor}></div>
+	{#if loading || error}
+		<div class="editor-failure">
+			<p role={error ? 'alert' : 'status'}>{error || t('frameEditor.unified.loading')}</p>
 			<button class="bu-btn" type="button" onclick={requestClose}>{t('common.close')}</button>
 		</div>
 	{/if}
@@ -898,6 +919,9 @@
 		display: block;
 		width: 100%;
 		height: 100%;
+	}
+	.editor-mount.opening {
+		visibility: hidden;
 	}
 	.editor-failure {
 		position: absolute;

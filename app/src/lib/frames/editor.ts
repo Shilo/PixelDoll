@@ -18,6 +18,15 @@ export interface FrameEditorIntent extends FrameEditorTarget {
 	cell: number;
 }
 
+/** A materialized linked view may contain pixels of its own. Preserve those during source edits. */
+export function isBakedMirror(image: Img | null, saved: Img | null | undefined): boolean {
+	if (!image || !saved) return image === saved;
+	if (image.w !== saved.w || image.h !== saved.h || image.data.length !== saved.data.length)
+		return false;
+	const reflected = flipH(image);
+	return reflected.data.every((value, index) => value === saved.data[index]);
+}
+
 const unavailable = () =>
 	new LocalizedError('This equipment frame is unavailable for editing.', 'frameEditor.unavailable');
 
@@ -86,15 +95,6 @@ function equipmentParts(
 	return parts;
 }
 
-/** Editable source cell indices, in stored order even when playback repeats or reorders them. */
-export function equipmentFrameCells(project: Project, intent: FrameEditorTarget): number[] {
-	const target = equipmentTarget(project, intent);
-	if (!target) return [];
-	return Array.from({ length: target.clip.cells }, (_, cell) => cell).filter((cell) =>
-		equipmentParts(project, target, cell)
-	);
-}
-
 export function canEditEquipmentFrame(project: Project, intent: FrameEditorIntent): boolean {
 	const target = equipmentTarget(project, intent);
 	return !!target && !!equipmentParts(project, target, intent.cell);
@@ -136,20 +136,6 @@ export async function planEquipmentFrame(
 	return plan;
 }
 
-/** Compile native layer pixels for addressed source cells into a single save and history entry. */
-export async function planEquipmentFrames(
-	project: Project,
-	intent: FrameEditorTarget,
-	updates: ReadonlyMap<number, ReadonlyMap<string, Img>>
-): Promise<FramesPlan> {
-	const target = equipmentTarget(project, intent);
-	if (!target) throw unavailable();
-	const plan = equipmentPlan(target.item.id, target.clip.id);
-	for (const [cell, pixels] of [...updates].sort(([a], [b]) => a - b))
-		await appendEquipmentFrame(project, plan, equipmentFrameAt(project, target, cell), pixels);
-	return plan;
-}
-
 function equipmentPlan(itemId: string, anim: string): FramesPlan {
 	return { itemId, anim, images: new Map(), changed: [], softAlpha: 0, newColors: 0, notes: [] };
 }
@@ -188,8 +174,11 @@ async function appendEquipmentFrame(
 		};
 		await add(source.id, next);
 		for (const direction of project.manifest.rig.directions) {
-			if (direction.mirrorOf === source.id && rows?.[direction.id])
-				await add(direction.id, flipH(next));
+			if (direction.mirrorOf !== source.id || !rows?.[direction.id]) continue;
+			const old = rows[direction.id]?.[cell];
+			const reflected = old ? project.images.get(old) : old;
+			const original = rows[source.id]?.[cell] ? part.image : null;
+			if (isBakedMirror(original, reflected)) await add(direction.id, flipH(next));
 		}
 	}
 	for (const [dir, layers] of writes) plan.changed.push({ dir, cell, layers });

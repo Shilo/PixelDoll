@@ -139,12 +139,19 @@
 			store.exportRecord
 		);
 	}
-	const frameIntent = $derived(
-		bodyEditIntent(ui.dir, 0) ?? directions.map(({ id }) => bodyEditIntent(id, 0)).find(Boolean)
-	);
-	const jointsIntent = $derived(
-		frameIntent && bodyEditIntent(frameIntent.facing, frameIntent.occurrence, 'joints')
-	);
+	function firstEditIntent(tool: 'pencil' | 'joints') {
+		if (!clip?.frames.length) return;
+		const current = ui.anim === id ? ui.frame % clip.frames.length : 0;
+		const starts = [current, ...clip.frames.keys()];
+		for (const occurrence of new Set(starts)) {
+			const target =
+				bodyEditIntent(ui.dir, occurrence, tool) ??
+				directions.map(({ id }) => bodyEditIntent(id, occurrence, tool)).find(Boolean);
+			if (target) return target;
+		}
+	}
+	const frameIntent = $derived(firstEditIntent('pencil'));
+	const jointsIntent = $derived(firstEditIntent('joints'));
 	const strip = $derived(rows[0] ?? []);
 	const k = $derived(
 		strip.length
@@ -292,7 +299,10 @@
 								<ToolRow
 									icon={Pencil}
 									label={t('frameEditor.unified.openBody')}
-									detail={`${name} · ${displayDirection(frameIntent.facing)}`}
+									detail={t('fixFrames.frameLabel', {
+										dir: displayDirection(frameIntent.facing),
+										n: formatNumber(frameIntent.occurrence + 1)
+									})}
 									aside=""
 									opens
 									trail="clipWindow.unifiedBody"
@@ -303,7 +313,10 @@
 								<ToolRow
 									icon={PersonStanding}
 									label={t('frameEditor.unified.editJoints')}
-									detail={`${name} · ${displayDirection(jointsIntent.facing)}`}
+									detail={t('fixFrames.frameLabel', {
+										dir: displayDirection(jointsIntent.facing),
+										n: formatNumber(jointsIntent.occurrence + 1)
+									})}
 									aside=""
 									opens
 									trail="clipWindow.unifiedJoints"

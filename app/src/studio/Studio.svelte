@@ -632,7 +632,7 @@
 	{#if ui.releaseOverlay && !releaseNews.blocked}
 		<Lazy load={parts.releaseNews} onLoadError={releaseNews.close} />
 	{/if}
-	{#if import.meta.env.DEV && unifiedEditorLaunch.intent}
+	{#if unifiedEditorLaunch.intent}
 		<Lazy
 			load={parts.unifiedEditor}
 			sheet={false}

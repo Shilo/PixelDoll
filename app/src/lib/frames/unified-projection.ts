@@ -25,7 +25,7 @@ import { DEFAULT_MOVE, type Sha256 } from '../rig/rig.ts';
 import { dollPixels } from '../runtime/paperdoll.js';
 import type { DirectionName, Item, Layer, Preset, Project } from '../store/manifest.ts';
 import { bodyEditorFrame, bodyEditorUnavailable } from './body-editor.ts';
-import { canEditEquipmentFrame, withCarriedEditorArtwork } from './editor.ts';
+import { canEditEquipmentFrame, isBakedMirror, withCarriedEditorArtwork } from './editor.ts';
 import type { BodyFitting } from './body-fit-record.ts';
 
 export interface UnifiedEditorIntent {
@@ -75,6 +75,7 @@ export interface UnifiedMoveRange {
 }
 
 interface ProjectionOptions {
+	bodyOnly?: boolean;
 	bodyFitting?: BodyFitting;
 	outfit?: Preset['items'];
 	restored?: readonly UnifiedRasterEdit[];
@@ -199,6 +200,7 @@ export function projectUnifiedEditor(
 			});
 			const writable =
 				!source.standing &&
+				(!options.bodyOnly || item === body) &&
 				natives.every(({ image }) => image !== undefined) &&
 				(item === body
 					? !!bodyEditorFrame(sourceProject, target)
@@ -578,7 +580,16 @@ export function projectUnifiedEditor(
 									const view = raster && layerView?.(mapping.layers[raster.piece.key]);
 									if (!(view?.visible ?? initiallyVisible(item))) return layer;
 									const current = raster?.writable ? readCel(addressOf(raster)) : undefined;
-									if (!current || !raster || matches(current.data, raster.image)) {
+									const stored = layer.cells?.[source.clip]?.[context.facing];
+									const saved = stored?.[source.cell];
+									if (
+										!current ||
+										!raster ||
+										matches(current.data, raster.image) ||
+										(item !== body &&
+											stored !== undefined &&
+											!isBakedMirror(raster.image, saved ? images.get(saved) : saved))
+									) {
 										visibility.set(layer, view?.opacity ?? 1);
 										return layer;
 									}

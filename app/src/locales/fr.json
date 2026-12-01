@@ -3305,9 +3305,7 @@
 			"saved": "Vérification de l’ajustement enregistrée."
 		},
 		"body": {
-			"effect": "L’équipement à vérifier est masqué dans les images concernées. La modification efface leurs repères de pose.",
-			"empty": "Gardez au moins un pixel visible du corps.",
-			"colorRefused": "Choisissez une couleur de l’image d’origine du corps."
+			"empty": "Gardez au moins un pixel visible du corps."
 		},
 		"fittingChangeBlocked": "Cette modification invaliderait le contrôle d’ajustement enregistré.",
 		"standing": {
@@ -3333,28 +3331,16 @@
 			"rightEar": "Oreille droite",
 			"leftEar": "Oreille gauche"
 		},
-		"recover": "Récupérer le brouillon",
 		"draftSaved": "Brouillon enregistré sur cet appareil.",
-		"draftFailed": "Impossible d’enregistrer le brouillon sur cet appareil.",
 		"conflict": "Ces images ont changé après l’ouverture de l’éditeur. Ton brouillon reste disponible.",
-		"outfit": "Sur le personnage",
-		"source": "Dessin d’origine",
-		"title": "Modifier l’image",
 		"open": "Modifier l’image {n} pour {dir}",
 		"loading": "Ouverture de l’image…",
 		"unavailable": "Cette image de l’équipement ne peut pas être modifiée.",
-		"colorRefused": "Choisis une couleur dans le dessin d’origine de l’objet.",
-		"release": "Termine le geste sur la zone de dessin avant d’enregistrer.",
-		"move": "Déplacer",
-		"pencil": "Crayon",
-		"eraser": "Gomme",
-		"color": "Couleur d’origine",
 		"left": "Gauche",
 		"right": "Droite",
 		"up": "Haut",
 		"down": "Bas",
-		"saving": "Enregistrement…",
-		"save": "Enregistrer dans le personnage"
+		"saving": "Enregistrement…"
 	},
 	"fixFrames": {
 		"open": "Corriger les images",

@@ -3222,9 +3222,7 @@
 			"saved": "已保存贴合检查结果。"
 		},
 		"body": {
-			"effect": "需要检查适配的装备会在受影响的帧中隐藏。编辑会清除这些帧的姿势参考。",
-			"empty": "至少保留一个可见的身体像素。",
-			"colorRefused": "请从原始身体帧中选择颜色。"
+			"empty": "至少保留一个可见的身体像素。"
 		},
 		"fittingChangeBlocked": "此更改会使已保存的身体适配检查失效。",
 		"standing": {
@@ -3250,28 +3248,16 @@
 			"rightEar": "右耳",
 			"leftEar": "左耳"
 		},
-		"recover": "恢复草稿",
 		"draftSaved": "草稿已保存到此设备。",
-		"draftFailed": "无法在此设备上保存草稿。",
 		"conflict": "打开编辑器后，这些帧已发生变化。你的草稿仍然可用。",
-		"outfit": "穿戴效果",
-		"source": "原始图像",
-		"title": "编辑帧",
 		"open": "编辑{dir}第 {n} 帧",
 		"loading": "正在打开帧…",
 		"unavailable": "此装备帧无法编辑。",
-		"colorRefused": "请选择该物品原图中的颜色。",
-		"release": "请先完成画布上的操作，再保存。",
-		"move": "移动",
-		"pencil": "画笔",
-		"eraser": "橡皮擦",
-		"color": "原图颜色",
 		"left": "向左",
 		"right": "向右",
 		"up": "向上",
 		"down": "向下",
-		"saving": "正在保存…",
-		"save": "保存到角色"
+		"saving": "正在保存…"
 	},
 	"fixFrames": {
 		"open": "修正帧",

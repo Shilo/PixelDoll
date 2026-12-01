@@ -246,12 +246,7 @@ export async function projectEntries(
 			name: 'project.json',
 			data: new TextEncoder().encode(
 				JSON.stringify({
-					format:
-						bodyFitting !== undefined
-							? 'pixeldoll-project/3'
-							: editorState
-								? 'pixeldoll-project/2'
-								: 'pixeldoll-project/1',
+					format: editorState ? 'pixeldoll-project/3' : 'pixeldoll-project/1',
 					// JSON writes empty anchor cells as null. manifestShape restores their holes on import.
 					manifest: p.manifest,
 					...details,
@@ -451,9 +446,7 @@ async function editable(files: Map<string, Uint8Array>): Promise<ImportedCharact
 	const data = json(files, 'project.json') as unknown;
 	if (
 		!plainObject(data) ||
-		(data.format !== 'pixeldoll-project/1' &&
-			data.format !== 'pixeldoll-project/2' &&
-			data.format !== 'pixeldoll-project/3')
+		(data.format !== 'pixeldoll-project/1' && data.format !== 'pixeldoll-project/3')
 	)
 		throw new LocalizedError(
 			'This PixelDoll project version is not supported.',
@@ -501,15 +494,6 @@ async function editable(files: Map<string, Uint8Array>): Promise<ImportedCharact
 		images.set(h, im);
 	}
 	const { extra, dropped } = savedDetails(data);
-	if (data.format === 'pixeldoll-project/2') {
-		const { editorState } = data;
-		if (!plainObject(editorState) || Object.keys(editorState).length !== 1)
-			throw invalidEditorState();
-		extra.standingRevisions = readStandingRevisions(editorState.standingRevisions, {
-			manifest: m,
-			images
-		});
-	}
 	for (const [hash, bytes] of history) {
 		try {
 			const im = await image(bytes);
@@ -522,10 +506,12 @@ async function editable(files: Map<string, Uint8Array>): Promise<ImportedCharact
 		const { editorState } = data;
 		if (
 			!plainObject(editorState) ||
+			Object.keys(editorState).length === 0 ||
 			Object.keys(editorState).some((key) => key !== 'bodyFitting' && key !== 'standingRevisions')
 		)
 			throw invalidEditorState();
-		extra.bodyFitting = await readBodyFitting(editorState.bodyFitting, { manifest: m, images });
+		if ('bodyFitting' in editorState)
+			extra.bodyFitting = await readBodyFitting(editorState.bodyFitting, { manifest: m, images });
 		if ('standingRevisions' in editorState)
 			extra.standingRevisions = readStandingRevisions(editorState.standingRevisions, {
 				manifest: m,

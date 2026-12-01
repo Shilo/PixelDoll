@@ -7,6 +7,21 @@ import type { DirectionName, Project, RigDirection } from '../lib/store/manifest
 import type { StoredProject } from '../lib/store/project.ts';
 import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
 import { openingTrigger, restoreTrigger } from './experience/focus.ts';
+import { bodyEditorEnabled, doc, store } from './state.svelte.ts';
+
+function canLaunch({
+	projectId,
+	itemId,
+	tool
+}: Pick<UnifiedEditorIntent, 'projectId' | 'itemId' | 'tool'>) {
+	return (
+		localDeveloperToolsEnabled() ||
+		(bodyEditorEnabled() &&
+			projectId === doc.id &&
+			itemId === store.project?.manifest.rig.baseItem &&
+			tool !== 'joints')
+	);
+}
 
 let activeIntent = $state.raw<UnifiedEditorIntent>();
 export const unifiedEditorLaunch = {
@@ -26,7 +41,7 @@ export function launchUnifiedEditor(
 	trigger?: HTMLElement,
 	onReturn?: () => void
 ) {
-	if (!localDeveloperToolsEnabled() || activeIntent) return false;
+	if (!canLaunch(intent) || activeIntent) return false;
 	returnContext = { trigger: trigger ?? openingTrigger(), onReturn };
 	activeIntent = intent;
 	return true;
@@ -76,7 +91,7 @@ export function unifiedFrameLaunchIntent(
 	intent: Omit<UnifiedEditorIntent, 'facing'> & { facing: string },
 	record?: StoredProject | null
 ): UnifiedEditorIntent | undefined {
-	if (!localDeveloperToolsEnabled() || !project || !intent.projectId.startsWith('rig-')) return;
+	if (!canLaunch(intent) || !project || !intent.projectId.startsWith('rig-')) return;
 	const { rig } = project.manifest;
 	const facing = rig.directions.find(({ id }) => id === intent.facing);
 	const clip = rig.animations.find(({ id }) => id === intent.clip);
