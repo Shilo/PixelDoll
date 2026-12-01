@@ -13451,13 +13451,15 @@ test('item tiles open their own menu by ⋮, right-click and Shift+F10, and Esca
 	const deleteAlert = page.getByRole('alertdialog', { name: 'Move Wizard hat to Trash?' });
 	await expect(itemMenu(page)).not.toBeVisible();
 	await expect(deleteAlert.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
-	// Focus then lands on the next tile in the category, else the previous one (Empty at least), never the paid
-	// New item button.
+	// Focus lands on an item or Empty. Creation controls are outside the equipment sequence.
 	const neighbor = await hat.evaluate((tile) => {
-		const tiles = [...tile.closest('.slot-tiles')!.querySelectorAll<HTMLElement>('.bu-tile')];
+		const tiles = [
+			...tile.closest('.slot-tiles')!.querySelectorAll<HTMLElement>('[data-row], [data-tile]')
+		];
 		const at = tiles.indexOf(tile as HTMLElement);
 		return (tiles[at + 1] ?? tiles[at - 1]).getAttribute('aria-label')!;
 	});
+	expect(neighbor).toBeTruthy();
 	await deleteAlert.getByRole('button', { name: 'Move to Trash', exact: true }).click();
 	await expect(hat).toHaveCount(0);
 	await expect(grid.locator('.shared-tile', { hasText: 'Wizard hat' })).toHaveAccessibleName(
