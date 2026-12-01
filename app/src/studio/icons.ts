@@ -121,6 +121,7 @@ export { default as Jacket } from '@lucide/svelte/icons/jacket';
 export { default as Scissors } from '@lucide/svelte/icons/scissors';
 export { default as Glasses } from '@lucide/svelte/icons/glasses';
 export { default as Hand } from '@lucide/svelte/icons/hand';
+export { default as BicepsFlexed } from '@lucide/svelte/icons/biceps-flexed';
 export { default as Backpack } from '@lucide/svelte/icons/backpack';
 export { default as Shield } from '@lucide/svelte/icons/shield';
 export { default as Tag } from '@lucide/svelte/icons/tag';

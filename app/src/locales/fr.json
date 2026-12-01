@@ -1875,6 +1875,7 @@
 			"waist": "Taille",
 			"neck": "Cou",
 			"shoulders": "Épaules",
+			"arms": "Bras",
 			"accessory": "Accessoire"
 		},
 		"icons": {
@@ -1887,7 +1888,6 @@
 			"hair": ["longs cheveux tressés", "cheveux courts en pointes", "queue de cheval"],
 			"face_acc": ["lunettes rondes", "cache-œil", "masque de bandit"],
 			"torso_inner": ["gilet en cuir", "cotte de mailles", "tunique bleue"],
-			"arms": ["gants en cuir", "gantelets en fer", "bandages en tissu"],
 			"legs": ["pantalon marron", "jambières en plaques", "jupe plissée"],
 			"feet": ["bottes en cuir", "sandales", "solerets en fer"],
 			"back": ["cape rouge", "sac à dos de voyage", "carquois de flèches"],
@@ -1899,7 +1899,9 @@
 			"waist": ["ceinture en cuir", "ceinture-écharpe rouge", "bourse de ceinture"],
 			"neck": ["amulette en or", "écharpe en laine", "collier de perles"],
 			"shoulders": ["spalières en acier", "mantelet en fourrure"],
-			"accessory": ["broche en laiton", "nœud de ruban", "bourse à porte-bonheur"]
+			"accessory": ["broche en laiton", "nœud de ruban", "bourse à porte-bonheur"],
+			"hands": ["gants en cuir", "gantelets en fer", "bandages en tissu"],
+			"arms": ["brassards en cuir", "canons d’avant-bras en acier", "bandes de tissu aux bras"]
 		},
 		"enterName": "Saisissez un nom.",
 		"nameExists": "{name} existe déjà.",

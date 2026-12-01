@@ -136,10 +136,15 @@ export const promptSuggestionDefaults: Record<SuggestionListKey, readonly Sugges
 			prompt: 'chainmail shirt'
 		}
 	],
+	'item.hands': [
+		{ id: 'hands.leatherGloves', titleKey: 'studioSlots.ideas.hands.0', prompt: 'leather gloves' },
+		{ id: 'hands.ironGauntlets', titleKey: 'studioSlots.ideas.hands.1', prompt: 'iron gauntlets' },
+		{ id: 'hands.clothWraps', titleKey: 'studioSlots.ideas.hands.2', prompt: 'cloth wraps' }
+	],
 	'item.arms': [
-		{ id: 'arms.leatherGloves', titleKey: 'studioSlots.ideas.arms.0', prompt: 'leather gloves' },
-		{ id: 'arms.ironGauntlets', titleKey: 'studioSlots.ideas.arms.1', prompt: 'iron gauntlets' },
-		{ id: 'arms.clothWraps', titleKey: 'studioSlots.ideas.arms.2', prompt: 'cloth wraps' }
+		{ id: 'arms.leatherBracers', titleKey: 'studioSlots.ideas.arms.0', prompt: 'leather bracers' },
+		{ id: 'arms.steelVambraces', titleKey: 'studioSlots.ideas.arms.1', prompt: 'steel vambraces' },
+		{ id: 'arms.clothArmWraps', titleKey: 'studioSlots.ideas.arms.2', prompt: 'cloth arm wraps' }
 	],
 	'item.legs': [
 		{ id: 'legs.brownTrousers', titleKey: 'studioSlots.ideas.legs.0', prompt: 'brown trousers' },

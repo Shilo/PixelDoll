@@ -2838,7 +2838,7 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	await addSheet.getByRole('button', { name: 'Close', exact: true }).click();
 	const disclosure = page.getByRole('button', { name: /^Not shown \d+$/ });
 	const disclosureHead = list.locator('.not-shown > .bu-section-head');
-	const hiddenShortcut = page.getByRole('button', { name: 'Not shown, 6 slots', exact: true });
+	const hiddenShortcut = page.getByRole('button', { name: 'Not shown, 7 slots', exact: true });
 	const footer = page.locator('.slot-rail-footer');
 	await expect(footer.locator('.slot-add')).toHaveCount(1);
 	await expect(page.locator('.slot-rail .slot-add')).toHaveCount(0);
@@ -2859,7 +2859,7 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	});
 	expect((await add.boundingBox())!.y).toBe(addBounds.y);
 	await hiddenShortcut.click();
-	await expect(disclosure).toHaveAccessibleName('Not shown 6');
+	await expect(disclosure).toHaveAccessibleName('Not shown 7');
 	await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
 	await expect(hiddenShortcut).toBeFocused();
 	await expect(hiddenShortcut).toHaveAttribute('aria-current', 'true');
@@ -3082,7 +3082,7 @@ test('studio demo: slot header dragging and not-shown restoration are tolerant a
 	await expect.poll(keys).toEqual(['hair', ...original.filter((key) => key !== 'hair')]);
 	await page.locator('.header-undo').click();
 	await expect.poll(keys).toEqual(original);
-	const fixedHidden = page.getByRole('button', { name: 'Not shown, 6 slots', exact: true });
+	const fixedHidden = page.getByRole('button', { name: 'Not shown, 7 slots', exact: true });
 	const fixedBounds = (await page.locator('.slot-add').boundingBox())!;
 	const rejectSource = (await railHair.boundingBox())!;
 	await page.mouse.move(rejectSource.x + 20, rejectSource.y + rejectSource.height / 2);
@@ -3342,7 +3342,7 @@ test('studio demo: touch slot headers scroll before a hold and drag after arming
 	expect(await keys()).toEqual(beforeHold);
 	await page.keyboard.press('Escape');
 	await expect(railHead).toBeFocused();
-	await page.getByRole('button', { name: 'Not shown, 6 slots', exact: true }).click();
+	await page.getByRole('button', { name: 'Not shown, 7 slots', exact: true }).click();
 	const hiddenShow = page.getByRole('button', { name: 'Show Underwear', exact: true });
 	await hiddenShow.scrollIntoViewIfNeeded();
 	const holdHidden = (await hiddenShow.boundingBox())!;

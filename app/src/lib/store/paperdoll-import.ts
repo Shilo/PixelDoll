@@ -321,9 +321,6 @@ export async function wornVariants(
 
 /** PixelLab slot → PixelDoll slot behavior. A kind with no built-in equivalent, or one whose built-in an earlier PixelLab slot
  *  already took, becomes its own category, so every PixelLab slot can still be worn at once as it was there. */
-/** PixelLab slots that keep their own category under their PixelLab name: Arms behaves like PixelDoll's Hands but is worn
- *  beside it (bracers with gloves), and one category holds one worn item. */
-const OWN_CATEGORY = new Set(['arms']);
 // PixelLab's humanoid editor slots, by their names in paperdoll.json (checked against a download using all ten):
 // Headwear head, Hair hair, Chest top, Pants bottoms, Shoes shoes, Shoulders shoulders, Back back, Arms arms, Hands hands,
 // Waist waist. Any other name imports as its own category named after it.
@@ -335,7 +332,7 @@ const SLOT_MAP: Record<string, SlotProfile> = {
 	dress: 'torso_outer',
 	waist: 'waist',
 	back: 'back',
-	hands: 'arms',
+	hands: 'hands',
 	arms: 'arms',
 	shoulders: 'shoulders',
 	hair: 'hair',
@@ -371,8 +368,7 @@ export function paperDollItems(
 			const builtin = SLOTS.find((slot) => slot.id === profile);
 			const label = variant.slot.charAt(0).toUpperCase() + variant.slot.slice(1);
 			let slot: Slot;
-			if (builtin && !taken.has(profile) && !OWN_CATEGORY.has(variant.slot))
-				slot = structuredClone(builtin);
+			if (builtin && !taken.has(profile)) slot = structuredClone(builtin);
 			else {
 				let custom = `pixellab-${variant.slot.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'slot'}`;
 				while (taken.has(custom)) custom += '-2';

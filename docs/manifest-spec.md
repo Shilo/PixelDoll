@@ -170,6 +170,7 @@ export type SlotProfile =
   | "waist"
   | "torso_outer"
   | "shoulders"
+  | "hands"
   | "arms"
   | "neck"
   | "back"

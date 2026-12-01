@@ -83,7 +83,7 @@ test('the default Wardrobe order is separate from render order and names Body an
 	expect(slots.map((slot) => slot.z)).toEqual(
 		[...slots.map((slot) => slot.z)].sort((first, second) => first - second)
 	);
-	expect(slots.filter((slot) => slot.id !== 'body' && slot.wardrobeHidden)).toHaveLength(6);
+	expect(slots.filter((slot) => slot.id !== 'body' && slot.wardrobeHidden)).toHaveLength(7);
 });
 
 test('a copied face profile keeps the tiny-glyph palette exemption', () => {
