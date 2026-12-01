@@ -511,7 +511,10 @@
 
 			function sync() {
 				let current = controller.getState();
-				if (editorState?.tool === 'move' && (current.tool !== 'move' || current.hostTool)) {
+				if (
+					editorState?.selectedTool === 'move' &&
+					(current.selectedTool !== 'move' || current.hostTool)
+				) {
 					moveScope = 'current';
 					range = undefined;
 				}

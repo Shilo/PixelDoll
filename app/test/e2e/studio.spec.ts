@@ -15140,6 +15140,9 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await showOptions(moveScope);
 	await expect(moveScope).toHaveValue('current');
 	await moveScope.selectOption('all');
+	await canvas.press('Space');
+	await showOptions(moveScope);
+	await expect(moveScope).toHaveValue('all');
 	await editor
 		.getByRole('button', { name: 'More options', exact: true })
 		.filter({ visible: true })
