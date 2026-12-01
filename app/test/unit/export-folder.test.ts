@@ -25,27 +25,35 @@ const runtimeFiles = {
 // Pin each published revision's paths and bytes together. Keep old revision pins when adding a new one. (Revision 1
 // was re-pinned before release, when the runtime folders gained their agent docs.)
 const revisionGoldens: Record<keyof typeof runtimeFiles, Record<number, string>> = {
-	godot: { 1: '36d78d90e69c82f893d59fa5b43e37034f16e01d9d3ee0059d9bcf77c1699eca' },
+	godot: {
+		1: '36d78d90e69c82f893d59fa5b43e37034f16e01d9d3ee0059d9bcf77c1699eca',
+		2: 'e64e83b04c53ad54efecf12ce94e308f7da26b4880d7c7b8bb5ca642e6526dd7'
+	},
 	phaser: {
 		1: '5b65b219d3e7dba5ec472bd64eaca071ba57958bc93a66e77e9863bb5f703632',
 		2: '69e4bd1f391187c474298a09e9f2b90bb222cb55c87a55c6ef9a68da1a634382',
 		3: '1f27d0c87698477bbfd5e561bb83180f483d864e3b86372b82bd7ed8695c6916',
 		4: '1fe2ec12e678814d92c1f3fb93dbea65c6d76fe6399a4958962d8be3d2cf2fca',
-		5: '5e9315a1a54f38aee56d189f9e55d9531affdc180bc04642f388304193f964f3'
+		5: '5e9315a1a54f38aee56d189f9e55d9531affdc180bc04642f388304193f964f3',
+		6: '17d16364cdeb689395b8b6fecbd32b8d2cec558d3ecd8859cba0e57a30666789'
 	},
 	'phaser-ae': {
 		1: 'dd4f21b017a8a5fa43a356d7b9dc69dc7e24e3da63ba5207c873fec71b81fc1c',
 		2: '99732f47cbc4c06ec1f3b3476dca0d1f0ae22d5234b012c8af49acdd7138f8a9',
 		3: 'e1c2dc825fd1da5b6aba5c1a07fb447b823d0a3403a809adf847a1620219169f',
 		4: '88bf05ebc761215bc512946ff2a4a9dddd79e3fee22fe155e34bc4a08575e017',
-		5: '27b67f1fce98fd30f691d5c6d97489df4f20579daed10c77fa214ed2b1b50782'
+		5: '27b67f1fce98fd30f691d5c6d97489df4f20579daed10c77fa214ed2b1b50782',
+		6: 'c8af0815bbfee04dd30fbaca276a559ef6938e27e744dcda010f75f711ec1f3d'
 	},
-	unity: { 2: 'ada697c9ac5fef326e92340f94483bb8965ce9d75f7e9213ed83210e9e88058d' }
+	unity: {
+		2: 'ada697c9ac5fef326e92340f94483bb8965ce9d75f7e9213ed83210e9e88058d',
+		3: '9a57d0981e9e31af5e92ae911c7af0d4e93d4cb30424f054f1c688066b131c34'
+	}
 };
 
 // Captured at the fixture's fixed exportedAt from an isolated archive of 67b40dc8e. Updates cover integration guide
-// wording, layered coverage notes, additive authoring declarations in the Phaser and Phaser AE schemas, and the
-// runtime's per-item `untucks`.
+// wording, layered coverage notes, additive authoring declarations in the Phaser and Phaser AE schemas, the
+// runtime's per-item `untucks`, and categories exported under their English names (Base: layers/base).
 test.each(engines)('%s default ZIP preserves the archive and every entry', async (engine) => {
 	const built = await buildExport(await folderExportFixture(), exportOptions(engine));
 	expect(built.kind).toBe('requested');

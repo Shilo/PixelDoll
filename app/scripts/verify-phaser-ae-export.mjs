@@ -607,7 +607,11 @@ async function behavior(page, archive, check) {
 		rejects(d, () => d.play('missing-move', dir0), 'unknown move');
 		rejects(d, () => d.play(first.id, 'nowhere'), 'unknown direction');
 		rejects(d, () => d.setDirection('nowhere'), 'unknown turn');
-		rejects(d, () => d.equip('body', m.rig.baseItem), 'body slot');
+		rejects(
+			d,
+			() => d.equip(m.items.find((item) => item.id === m.rig.baseItem).slot, m.rig.baseItem),
+			'base slot'
+		);
 		rejects(d, () => d.equip(m.slots.at(-1).id, 'missing-item'), 'unknown item');
 		rejects(d, () => d.applyPreset('missing-outfit'), 'unknown outfit');
 		rejects(d, () => d.playAction('missing-move', dir0), 'unknown action');

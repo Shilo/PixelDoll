@@ -1875,7 +1875,7 @@
 			"waist": "Taille",
 			"neck": "Hals",
 			"shoulders": "Schultern",
-			"arms": "Arme",
+			"arm_acc": "Arme",
 			"accessory": "Accessoire"
 		},
 		"icons": {
@@ -1900,8 +1900,8 @@
 			"neck": ["Goldamulett", "Wollschal", "Perlenkette"],
 			"shoulders": ["Stählerne Schulterplatten", "Pelzkragen"],
 			"accessory": ["Messingbrosche", "Schleife", "Talismanbeutel"],
-			"hands": ["Lederhandschuhe", "Eisenhandschuhe", "Stoffwickel"],
-			"arms": ["Lederarmschienen", "Stahlarmschienen", "Stoffarmbinden"]
+			"arms": ["Lederhandschuhe", "Eisenhandschuhe", "Stoffwickel"],
+			"arm_acc": ["Lederarmschienen", "Stahlarmschienen", "Stoffarmbinden"]
 		},
 		"enterName": "Gib einen Namen ein.",
 		"nameExists": "{name} gibt es bereits.",

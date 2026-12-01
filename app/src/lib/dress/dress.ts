@@ -81,7 +81,7 @@ const SLOT_WORD: Record<string, string> = {
 	feet: 'Leather',
 	legs: 'Cloth',
 	waist: 'Leather',
-	arms: 'Leather',
+	arm_acc: 'Leather',
 	torso_inner: 'Cloth',
 	underwear: 'Cloth',
 	accessory: 'Cloth',

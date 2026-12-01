@@ -1875,7 +1875,7 @@
 			"waist": "Cintura",
 			"neck": "Cuello",
 			"shoulders": "Hombros",
-			"arms": "Brazos",
+			"arm_acc": "Brazos",
 			"accessory": "Accesorio"
 		},
 		"icons": {
@@ -1900,8 +1900,8 @@
 			"neck": ["amuleto de oro", "bufanda de lana", "collar de cuentas"],
 			"shoulders": ["hombreras de acero", "manto de piel"],
 			"accessory": ["broche de latón", "lazo de cinta", "bolsita de amuletos"],
-			"hands": ["guantes de cuero", "guanteletes de hierro", "vendas de tela"],
-			"arms": ["brazales de cuero", "avambrazos de acero", "vendas de tela en los brazos"]
+			"arms": ["guantes de cuero", "guanteletes de hierro", "vendas de tela"],
+			"arm_acc": ["brazales de cuero", "avambrazos de acero", "vendas de tela en los brazos"]
 		},
 		"enterName": "Escribe un nombre.",
 		"nameExists": "{name} ya existe.",

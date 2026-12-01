@@ -1817,7 +1817,7 @@
 			"waist": "Pinggang",
 			"neck": "Leher",
 			"shoulders": "Bahu",
-			"arms": "Lengan",
+			"arm_acc": "Lengan",
 			"accessory": "Aksesori"
 		},
 		"icons": {
@@ -1842,8 +1842,8 @@
 			"neck": ["jimat emas", "syal wol", "kalung manik-manik"],
 			"shoulders": ["pelindung bahu dari baja", "mantel bahu berbulu"],
 			"accessory": ["bros kuningan", "pita berbentuk kupu-kupu", "kantong jimat"],
-			"hands": ["sarung tangan kulit", "sarung tangan zirah besi", "balutan kain"],
-			"arms": ["pelindung lengan kulit", "pelindung lengan baja", "balutan kain lengan"]
+			"arms": ["sarung tangan kulit", "sarung tangan zirah besi", "balutan kain"],
+			"arm_acc": ["pelindung lengan kulit", "pelindung lengan baja", "balutan kain lengan"]
 		},
 		"enterName": "Masukkan nama.",
 		"nameExists": "{name} sudah ada.",

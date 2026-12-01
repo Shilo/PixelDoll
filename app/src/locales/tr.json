@@ -1875,7 +1875,7 @@
 			"waist": "Bel",
 			"neck": "Boyun",
 			"shoulders": "Omuzlar",
-			"arms": "Kollar",
+			"arm_acc": "Kollar",
 			"accessory": "Aksesuar"
 		},
 		"icons": {
@@ -1900,8 +1900,8 @@
 			"neck": ["altın muska", "yün atkı", "boncuklu kolye"],
 			"shoulders": ["çelik omuz zırhı", "kürk omuz pelerini"],
 			"accessory": ["pirinç broş", "kurdele fiyonk", "muska kesesi"],
-			"hands": ["deri eldiven", "demir zırh eldiveni", "bez sargılar"],
-			"arms": ["deri bileklik", "çelik kolluk", "kumaş kol sargısı"]
+			"arms": ["deri eldiven", "demir zırh eldiveni", "bez sargılar"],
+			"arm_acc": ["deri bileklik", "çelik kolluk", "kumaş kol sargısı"]
 		},
 		"enterName": "Bir ad girin.",
 		"nameExists": "{name} zaten var.",

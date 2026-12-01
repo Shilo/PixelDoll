@@ -5,7 +5,7 @@ import { centeredMirrorFrame } from '../rig/mirror.ts';
 import type { Engine, Item, Manifest, Preset, Project } from '../store/manifest.ts';
 import { mountSeatOffset, reviewedSeatPoint, riderSeatOffset } from '../rig/riderSeat.ts';
 import { CURRENT_FORMAT } from '../store/manifest.ts';
-import { behaviorOf, SLOTS } from '../items/slots.ts';
+import { behaviorOf, exportSlotName, savedProfile, SLOTS } from '../items/slots.ts';
 import { bakedSheet, layerSheet, sheetPath, sheetRow } from './sheets.ts';
 import { moveDirs, recolor, storeVariants, variantOf, variantRampOf } from '../dress/dress.ts';
 import { bakedFrame, layerFrame, tuckedId, variantCovers } from '../compose/compose.ts';
@@ -46,9 +46,12 @@ const validCut = (m: Manifest, cut: NonNullable<Item['baseCut']>) =>
 			)
 		);
 	});
-export function validate(p: Project): string[] {
+/** `exported`: the manifest after projectExportIdentity, whose categories carry their export names. */
+export function validate(p: Project, { exported = false } = {}): string[] {
 	const m = p.manifest,
 		e = validateRig(m.rig);
+	// Saved characters key Base as body; exports name it after its English label.
+	const baseKey = exported ? exportSlotName('body') : 'body';
 	if (m.format !== CURRENT_FORMAT) e.push(`unsupported manifest format: ${m.format}`);
 	for (const preset of m.presets) {
 		try {
@@ -80,7 +83,7 @@ export function validate(p: Project): string[] {
 		}
 	}
 	// Built-in keys are valid hide/clip targets even when a project has no item for them yet.
-	for (const builtin of SLOTS) slotIds.add(builtin.id);
+	for (const builtin of SLOTS) slotIds.add(exported ? exportSlotName(builtin.id) : builtin.id);
 	const itemIds = new Set<string>();
 	for (const it of m.items) {
 		const covers = Array.isArray(it.underAll) ? it.underAll : it.under ? [it.under] : [];
@@ -91,7 +94,7 @@ export function validate(p: Project): string[] {
 			covers.length > 0 &&
 			covers.every((cover) => typeof cover === 'string' && id.test(cover)) &&
 			(!combined ||
-				(it.slot === 'body' &&
+				(it.slot === baseKey &&
 					!it.under &&
 					covers.length >= 2 &&
 					new Set(covers).size === covers.length &&
@@ -125,10 +128,10 @@ export function validate(p: Project): string[] {
 		for (const f of a.frames)
 			if (!Number.isInteger(f.cell)) e.push(`${a.id}: frame cell ${f.cell} must be an integer`);
 	}
-	const bodies = m.items.filter((i) => i.slot === 'body' && !i.variantOf);
+	const bodies = m.items.filter((i) => i.slot === baseKey && !i.variantOf);
 	if (bodies.length !== 1 || bodies[0].id !== m.rig.baseItem)
-		e.push('exactly one item in slot "body" must be rig.baseItem');
-	for (const variant of m.items.filter((i) => i.slot === 'body' && i.variantOf)) {
+		e.push(`exactly one item in slot "${baseKey}" must be rig.baseItem`);
+	for (const variant of m.items.filter((i) => i.slot === baseKey && i.variantOf)) {
 		const required = Array.isArray(variant.underAll)
 			? variantCovers(variant)
 			: variant.under
@@ -143,9 +146,9 @@ export function validate(p: Project): string[] {
 				(cover) =>
 					!cover ||
 					cover.variantOf ||
-					cover.slot === 'body' ||
+					cover.slot === baseKey ||
 					cover.baseHash !== m.rig.baseHash ||
-					!(cover.baseCut || m.slots.find((s) => s.id === cover.slot)?.clips?.includes('body'))
+					!(cover.baseCut || m.slots.find((s) => s.id === cover.slot)?.clips?.includes(baseKey))
 			) ||
 			new Set(covers.map((cover) => cover?.slot)).size !== covers.length ||
 			variant.baseHash !== m.rig.baseHash
@@ -216,9 +219,12 @@ export function validate(p: Project): string[] {
 		if (slot.label !== undefined && typeof slot.label !== 'string')
 			e.push(`${slot.id}: label must be text`);
 		if (slot.origin !== undefined) {
-			if (typeof slot.origin !== 'string' || !SLOTS.some((builtin) => builtin.id === slot.origin))
+			if (
+				typeof slot.origin !== 'string' ||
+				!SLOTS.some((builtin) => builtin.id === savedProfile(slot.origin))
+			)
 				e.push(`${slot.id}: origin must name a supported built-in slot profile`);
-			else if (slot.id !== 'body' && slot.origin === 'body')
+			else if (slot.id !== baseKey && slot.origin === 'body')
 				e.push(`${slot.id}: only the Base slot can originate from body`);
 		}
 		if (slot.profile !== undefined) {
@@ -233,7 +239,7 @@ export function validate(p: Project): string[] {
 						`${slot.id}: behavior profile "${slot.profile}" is not supported; choose a built-in slot profile`
 					);
 				}
-				if (slot.profile === 'body' && slot.id !== 'body')
+				if (slot.profile === 'body' && slot.id !== baseKey)
 					e.push(`${slot.id}: profile body is reserved for the Base slot`);
 			}
 		} else

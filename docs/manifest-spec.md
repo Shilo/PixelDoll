@@ -94,7 +94,7 @@ export interface Manifest {
   rig: Rig;
   materials: Material[];
   slots: Slot[]; // array order = tie-break for equal z (earlier draws first)
-  items: Item[]; // includes the base: the one item in slot "body"
+  items: Item[]; // includes the base: the one item in the base slot ("body" saved, "base" exported)
   presets: Preset[]; // saved outfits; presets[0] is the default
   export?: ExportInfo; // only in an exported manifest.json
 }
@@ -106,7 +106,7 @@ export interface Rig {
   directions: RigDirection[]; // order = sheet row order
   rest: Partial<Record<DirectionName, RestView>>; // original standing views; may include unselected views for reconnection
   animations: Clip[]; // order = export order
-  baseItem: string; // id of the item in slot "body"
+  baseItem: string; // id of the item in the base slot
   baseHash: Sha256; // hash over all base cell hashes (anim, dir, cell order)
   pad?: { x: number; y: number }; // translation applied at freeze (48 px base padded to 64: {x: 8, y: 12}, 4 px floor)
   pixelsPerUnit?: number; // export world unit kept by Adjust frame (the cell width before the first resize); absent = cell width
@@ -170,8 +170,8 @@ export type SlotProfile =
   | "waist"
   | "torso_outer"
   | "shoulders"
-  | "hands"
   | "arms"
+  | "arm_acc"
   | "neck"
   | "back"
   | "facial_hair"
@@ -184,7 +184,7 @@ export type SlotProfile =
   | "accessory";
 
 export interface Slot {
-  id: string; // "head", "main_hand"
+  id: string; // "head", "main_hand"; see "Category names in exports" below
   label?: string;
   z: number; // z of the item's main/fg layer
   bgZ?: number; // present = items in this slot are split into fg/bg layers
@@ -401,6 +401,18 @@ frame index or name; only each layer's rect and pivot differ. Conventions:
   Since B9 the item pipeline gives every `skeleton-pose` held item (`main_hand`, `off_hand`) `cell {96, 96}` and
   `pivot = rig.pivot + (16, 16)` automatically (`lib/items` `padOf`); anchor-route held items stay on the rig cell.
 
+### Category names in exports
+
+Saved characters (`project.json`, backups) keep each category's permanent key. An exported `manifest.json`, its
+`layers/<slot>/` folders, Aseprite layer names and engine calls such as `equip(slot, item)` name every built-in category
+after its English label in snake case: Base `base` (saved `body`), Body `body` (saved `torso_inner`), Outerwear
+`outerwear` (`torso_outer`), Face `face` (`face_acc`), Hands `hands` (`arms`) and Arms `arms` (`arm_acc`); the other
+built-ins already match. A custom category keeps its key unless that is a built-in export name, then it exports with
+the first free suffix (`face_2`). Runtimes find the base as the slot of `rig.baseItem`, so they also play characters
+exported before this rename, whose base slot is `body`. The reverse does not hold: runtimes from before this rename
+treat `body` as the base, so ship new exports with their updated `pixeldoll-<engine>/` runtime (project folder
+publishing does this).
+
 ---
 
 ## 3. Invariants (validated before every export; export refuses on failure)
@@ -413,7 +425,7 @@ frame index or name; only each layer's rect and pivot differ. Conventions:
 3. Every `frames[].cell < cells`. Every `frames[].ms` is a positive integer.
 4. `item.baseHash === rig.baseHash` for exported items (stale items are excluded with a warning).
 5. Material IDs are globally unique. Ramps are pairwise disjoint within an owner; `variants[*].length === ramp.length`. Source and variant colors use six-digit `#RRGGBB` values.
-6. Exactly one item has `slot: "body"`; it is `rig.baseItem`. Every item has either one `main` layer with role `fg`, or an `fg`/`bg` pair with matching roles. Import and export reject other layouts because native playback uses the foreground body as its clock.
+6. Exactly one item is in the base slot (the slot of class `base`); it is `rig.baseItem`. Every item has either one `main` layer with role `fg`, or an `fg`/`bg` pair with matching roles. Import and export reject other layouts because native playback uses the foreground body as its clock.
 7. Draw order: ascending resolved z; ties broken by `slots` order, then `role` (bg before fg), then item id. Slot, layer and override depths must be signed 32-bit integers; native consumers store integer depths.
 8. Resolved z for a cell = the most specific matching `zOverride` (cell > anim > dir > none; on equal specificity the later entry
    wins), else `layer.z`.
@@ -593,7 +605,7 @@ are preserved; use the character root's depth for positioning among scene object
     },
   ],
   "slots": [
-    { "id": "body", "z": 10, "class": "base", "required": true },
+    { "id": "base", "z": 10, "class": "base", "required": true },
     { "id": "back", "z": 90, "bgZ": 4, "class": "worn", "anchor": "neck" },
     { "id": "hair", "z": 110, "bgZ": 3, "class": "head", "anchor": "head" },
     { "id": "head", "z": 130, "class": "head", "anchor": "head" },
@@ -611,7 +623,7 @@ are preserved; use the character root's depth for positioning among scene object
     {
       "id": "base",
       "name": "Base body",
-      "slot": "body",
+      "slot": "base",
       "status": "accepted",
       "mirror": "flip",
       "materials": ["skin", "shirt", "shorts"],
@@ -623,8 +635,8 @@ are preserved; use the character root's depth for positioning among scene object
           "role": "fg",
           "z": 10,
           "sheets": {
-            "idle": "layers/body/base/main/idle.png",
-            "walk": "layers/body/base/main/walk.png",
+            "idle": "layers/base/base/main/idle.png",
+            "walk": "layers/base/base/main/walk.png",
           },
         },
       ],
@@ -860,7 +872,7 @@ are preserved; use the character root's depth for positioning among scene object
       "id": "default",
       "name": "Knight",
       "items": {
-        "body": "base",
+        "base": "base",
         "head": "helmet_iron",
         "back": "cape_red",
         "hair": null,
@@ -945,7 +957,7 @@ z override, and renders 0 differing px vs `baked/`.
 ms / msBase}`. AtlasTexture `filter_clip = true`, region = the layer's own cell rect. No `.import` files shipped.
 - `Paperdoll.tscn`: `Node2D` root with `paperdoll.gd`; one `AnimatedSprite2D` per (slot, role) named `<slot>_<role>`,
   `centered = false`, `offset = -layer.pivot` (of the equipped layer; `equip` re-sets it, so a 96 sword and a 64 item can share a
-  slot), `z_index = layer z`, `texture_filter = NEAREST`. `body_fg` is the master clock. Verified with a 96 sword [B8].
+  slot), `z_index = layer z`, `texture_filter = NEAREST`. The base foreground (`base_fg`; `body_fg` in exports before the English category names) is the master clock. Verified with a 96 sword [B8].
 - `paperdoll.gd`: master `frame_changed`/`animation_changed` → every other layer `set_frame_and_progress`;
   `equip(slot, item_id)` swaps the slot's fg/bg resources and applies `hides`; `play_anim(anim, dir, restart = false)` selects a supported
   move/view and applies `zOverrides`; `set_direction(dir)` turns the active move, keeping its frame, progress and completion.
