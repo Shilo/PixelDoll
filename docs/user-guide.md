@@ -268,16 +268,16 @@ how many drafts PixelLab can draw on one saved character pose and estimates the 
 A 64 × 64 character starts with 16 drafts for about 10 gens. The prompt supplies the name unless you enter one under
 **Advanced**.
 
-The results arrive in a folder in Shop. Its cover shows up to three drafts. Open it and select a draft to try it on.
-**Current outfit** shows the same pose with your saved equipment. **Empty** takes off the item in that category
-for comparison. Back closes the folder. Open the ⋮ menu on a draft or folder and choose **Move to Trash**. Moving a
+The results arrive in a folder in Shop. Its cover shows up to four drafts. Select a folder to expand it beneath its row,
+and select it again to close it. Try on a draft, or use the equipped item and **Empty** in the comparison tile to see the
+same pose with or without the saved item in that category. Open the ⋮ menu on a draft or folder and choose **Move to Trash**. Moving a
 folder also moves the drafts still inside it. If generation is pending, check **Activity** and wait for it to finish.
 Restore drafts and folders from **Settings → Trash**. If a draft's folder is also in Trash, restore the folder first.
 
-Choose **Finish** to review the missing frames and their cost. PixelDoll keeps the chosen preview and generates only
-the remaining independently drawn frames. Mirrored views reuse their source. Once those frames are ready, the finished
-item appears in Wardrobe automatically. If the draft already covers the character, **Add to Wardrobe · Free** saves it
-immediately. Other drafts stay in the folder.
+Choose **Finish** to review the remaining standing views and their cost in the New item sheet. PixelDoll keeps the
+chosen design as the reference and draws the other standing views. Mirrored views reuse their source. Once the standing
+views are ready, the item appears in Wardrobe. Add artwork for moves and other States from the saved item's details.
+If the draft already covers Standing, **Add to Wardrobe · Free** saves it immediately. Other drafts stay in the folder.
 
 ### While it generates
 

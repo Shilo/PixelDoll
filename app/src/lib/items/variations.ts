@@ -1,6 +1,6 @@
 import { KEY_NAME, pickKey } from '../image/chroma.ts';
 import { sha256, stableStringify } from '../image/hash.ts';
-import { bytesToBase64 } from '../image/png.ts';
+import { bytesToBase64, type Img } from '../image/png.ts';
 import { encodePngBytes } from '../image/pngraw.ts';
 import { LocalizedError } from '../message.ts';
 import { INPAINT_TIER_ONE_SIDE, inpaintTier } from '../pixellab/plans.ts';
@@ -8,14 +8,8 @@ import { requestIdentity } from '../pixellab/queue.ts';
 import { editFrameCap, png, routes, type InpaintV3, type Req } from '../pixellab/routes.ts';
 import { fromApi, hasAll } from '../rig/poses.ts';
 import type { Skeleton } from '../rig/skeleton.ts';
-import {
-	cellKey,
-	DEFAULT_MOVE,
-	matchesStanding,
-	PORTRAIT_FACINGS,
-	rigArtworkVersion
-} from '../rig/rig.ts';
-import type { CellKey, Slot } from '../store/manifest.ts';
+import { cellKey, matchesStanding, PORTRAIT_FACINGS, rigArtworkVersion } from '../rig/rig.ts';
+import type { CellKey, DirectionName, Slot } from '../store/manifest.ts';
 import type { StoredProject } from '../store/project.ts';
 import {
 	anchorChunks,
@@ -37,6 +31,7 @@ import {
 	planGens,
 	type ItemSpec
 } from './items.ts';
+import { availableStandingCoverage } from './coverage.ts';
 import type { RigCtx } from './run.ts';
 import { behaviorOf, handOf, requireSlot, specSlot } from './slots.ts';
 
@@ -117,7 +112,7 @@ function variantCanvas(ctx: RigCtx, id: string) {
 		slot = requireSlot(ctx.rec.manifest, id),
 		pad = padOf(slot, 'skel', rig.cell),
 		size = { w: rig.cell.w + 2 * pad, h: rig.cell.h + 2 * pad };
-	return { slot, pad, size, cap: editFrameCap(Math.max(size.w, size.h)) };
+	return { slot, pad, size };
 }
 
 const MAX_SHEET_SIDE = 512;
@@ -206,87 +201,102 @@ const variantCountError = () =>
 		'itemRoute.errors.variantCount'
 	);
 
-function variantRows(ctx: RigCtx) {
-	const { rig } = ctx.rec.manifest,
-		body = bodyLayer(ctx.rec);
-	const dirs = rig.directions.filter((dir) => !dir.mirrorOf).map((dir) => dir.id);
-	let incomplete = false;
-	const rows = rig.animations.flatMap((clip) =>
-		dirs.flatMap((dir) => {
-			const hashes = body?.cells?.[clip.id]?.[dir];
-			if (!hashes?.some(Boolean)) return [];
-			if (
-				hashes.length !== clip.cells ||
-				!hashes.every((hash) => {
-					const base = hash && ctx.project.images.get(hash);
-					return base && base.w === rig.cell.w && base.h === rig.cell.h;
-				})
-			) {
-				incomplete = true;
-				return [];
-			}
-			return [{ clip, dir, hashes }];
-		})
-	);
-	return { rows, incomplete };
-}
+type StandingScope = NonNullable<ReturnType<typeof availableStandingCoverage>>;
 
-function variantSource(ctx: RigCtx, rows: ReturnType<typeof variantRows>['rows']) {
-	const { rig } = ctx.rec.manifest;
-	const score = ({ clip, dir, hashes }: (typeof rows)[number]) =>
-		(clip.id === DEFAULT_MOVE ? 8 : 0) +
-		(matchesStanding(rig, clip, dir, hashes[0]) ? 4 : 0) +
-		(clip.cells === 1 ? 2 : 0) +
-		(1 - PORTRAIT_FACINGS.indexOf(dir) / PORTRAIT_FACINGS.length);
-	for (const row of [...rows].sort((a, b) => score(b) - score(a))) {
-		for (const { cell: index } of row.clip.frames) {
-			const hash = row.hashes[index];
-			const base = hash && ctx.project.images.get(hash);
-			if (
-				base &&
-				base.w === rig.cell.w &&
-				base.h === rig.cell.h &&
-				base.data.some((alpha, i) => i % 4 === 3 && alpha)
-			)
-				return { row, index, cell: cellKey(row.clip.id, row.dir, index) as CellKey, base };
+export function variantStandingTargets(
+	ctx: RigCtx,
+	scope: StandingScope,
+	source: CellKey,
+	pad: number,
+	retained: readonly string[] = []
+) {
+	const { cell } = ctx.rec.manifest.rig;
+	const size = { w: cell.w + 2 * pad, h: cell.h + 2 * pad };
+	const cap = editFrameCap(Math.max(size.w, size.h));
+	const body = bodyLayer(ctx.rec)?.cells;
+	const copied = new Map<string, CellKey>();
+	const signature = (key: string) => {
+		const [anim, dir, frame] = key.split('/') as [string, DirectionName, string];
+		const hash = body?.[anim]?.[dir]?.[Number(frame)];
+		return hash ? `${dir}/${hash}` : undefined;
+	};
+	for (const key of [source, ...retained]) {
+		const id = signature(key);
+		if (id && !copied.has(id)) copied.set(id, key as CellKey);
+	}
+	const covered = new Set([source, ...retained]);
+	const targets: CellKey[] = [];
+	const aliases: ItemVariantPlan['aliases'] = [];
+	for (const anim of scope.anims) {
+		for (const dir of scope.clipDirs[anim]) {
+			const to = cellKey(anim, dir, 0) as CellKey;
+			if (anim !== scope.standing) {
+				aliases.push({ from: cellKey(scope.standing, dir, 0) as CellKey, to });
+				continue;
+			}
+			if (covered.has(to)) continue;
+			const id = signature(to)!;
+			const from = copied.get(id);
+			if (from) aliases.push({ from, to });
+			else {
+				copied.set(id, to);
+				targets.push(to);
+			}
 		}
 	}
+	const batches = anchorChunks(targets, cap, true).filter((batch) => batch.length);
+	return { aliases, batches };
 }
 
 function variantOptions(ctx: RigCtx, id: string) {
 	const canvas = variantCanvas(ctx, id);
 	const { slot, size } = canvas;
-	const { rows, incomplete } = variantRows(ctx);
-	const source = variantSource(ctx, rows);
+	const { rig } = ctx.rec.manifest;
+	const scope = availableStandingCoverage(ctx);
+	const body = bodyLayer(ctx.rec)?.cells;
 	const counts: number[] = [];
-	const options = { ...canvas, rows, source, counts, skeleton: undefined as Skeleton | undefined };
+	const options = {
+		...canvas,
+		scope,
+		counts,
+		source: undefined as { cell: CellKey; base: Img } | undefined,
+		skeleton: undefined as Skeleton | undefined
+	};
 	if (
-		incomplete ||
+		!scope ||
 		slot.class === 'base' ||
 		slot.class === 'held' ||
 		Math.min(size.w, size.h) < 16 ||
 		Math.max(size.w, size.h) > 256
 	)
 		return options;
-	counts.push(1);
-	if (!source) return options;
 
-	const { rig } = ctx.rec.manifest;
-	const { row, index, cell } = source;
+	const frames = scope.dirs.map((dir) => {
+		const hash = body?.[scope.standing]?.[dir]?.[0];
+		return { dir, hash, base: hash ? ctx.project.images.get(hash) : undefined };
+	});
+	if (frames.some(({ base }) => !base || base.w !== rig.cell.w || base.h !== rig.cell.h))
+		return options;
+	const source = PORTRAIT_FACINGS.map((dir) => frames.find((frame) => frame.dir === dir)).find(
+		(frame) => frame?.base?.data.some((alpha, i) => i % 4 === 3 && alpha)
+	);
+	if (!source?.base) return options;
+
+	const { dir, hash, base } = source;
+	const standing = rig.animations.find((clip) => clip.id === scope.standing)!;
+	const cell = cellKey(standing.id, dir, 0) as CellKey;
 	const keypoints =
-		observedKeypoints(rig, row.clip.id, row.dir, index) ??
-		(matchesStanding(rig, row.clip, row.dir, row.hashes[index])
-			? rig.rest?.[row.dir]?.keypoints
-			: undefined);
+		observedKeypoints(rig, standing.id, dir, 0) ??
+		(matchesStanding(rig, standing, dir, hash) ? rig.rest?.[dir]?.keypoints : undefined);
 	const skeleton =
 		ctx.rec.skeletons?.[cell] ?? (hasAll(keypoints) ? fromApi(keypoints!, rig.cell) : undefined);
 	const batches = new Set([3, 6, ...variantCapacities(size)]);
 	counts.push(
+		1,
 		...[...batches].filter((count) => count > 1 && variantLayout(size, count)).sort((a, b) => a - b)
 	);
-	return { ...options, skeleton };
+	return { ...options, source: { cell, base }, skeleton };
 }
-
 export function itemVariantCounts(ctx: RigCtx, slot: string): number[] {
 	return variantOptions(ctx, slot).counts;
 }
@@ -361,36 +371,16 @@ export async function planItemVariants(
 	input: ItemVariantInput,
 	seed: number
 ): Promise<{ plan: ItemVariantPlan; request: Req }> {
-	const { slot, pad, size, cap, counts, rows, source, skeleton } = variantOptions(ctx, input.slot);
-	if (!counts.includes(input.count)) throw variantCountError();
-	if (!source)
+	const { slot, pad, size, counts, scope, source, skeleton } = variantOptions(ctx, input.slot);
+
+	if (!scope || !source)
 		throw new LocalizedError(
 			'No independently drawn character frame is ready for equipment variations.',
 			'itemRoute.errors.variantSource'
 		);
+	if (!counts.includes(input.count)) throw variantCountError();
 	const { cell } = source;
-	const clipDirs: NonNullable<ItemSpec['clipDirs']> = {};
-	const aliases: ItemVariantPlan['aliases'] = [];
-	const stills = new Map<string, CellKey>();
-	const targets: CellKey[] = [];
-	for (const row of [source.row, ...rows.filter((row) => row !== source.row)]) {
-		const { clip, dir, hashes } = row;
-		(clipDirs[clip.id] ??= []).push(dir);
-		if (clip.cells === 1) {
-			const key = cellKey(clip.id, dir, 0) as CellKey;
-			const signature = `${dir}/${hashes[0]}`;
-			const from = stills.get(signature);
-			if (from) {
-				aliases.push({ from, to: key });
-				continue;
-			}
-			stills.set(signature, key);
-		}
-		for (let frame = 0; frame < clip.cells; frame++) {
-			const key = cellKey(clip.id, dir, frame) as CellKey;
-			if (key !== cell) targets.push(key);
-		}
-	}
+	const { aliases, batches } = variantStandingTargets(ctx, scope, cell, pad);
 	const key = pickKey(input.prompt);
 	const spec: ItemVariantPlan['spec'] = {
 		name: input.name,
@@ -399,10 +389,7 @@ export async function planItemVariants(
 		prompt: input.prompt,
 		method: 'anchor',
 		key,
-		anims: Object.keys(clipDirs),
-		dirs: [...new Set(rows.map((row) => row.dir))],
-		clipDirs,
-		...(source.row.clip.cells === 1 ? { standing: source.row.clip.id } : {})
+		...scope
 	};
 	const route = variantRoute(size, cell, input.count);
 	const mannequin = padImg(inputCell(source.base, key), pad);
@@ -441,7 +428,6 @@ export async function planItemVariants(
 			`${cellsNote([cell])}All input frames show that same pose. Keep the mannequin color, pose, scale, outline and transparent background unchanged. Do not use ${color} for the equipment.`;
 		request = itemRoute.edit([image], description, seed, size);
 	}
-	const batches = anchorChunks(targets, cap, true).filter((batch) => batch.length);
 	const remaining = batches.map((cells) => ({ kind: 'edit' as const, cells }));
 	const [{ requestHash }, version] = await Promise.all([
 		requestIdentity(request),

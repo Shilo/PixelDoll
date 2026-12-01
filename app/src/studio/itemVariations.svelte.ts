@@ -1,10 +1,11 @@
-import { SvelteMap } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { app, getKeyRevision } from '../lib/app.svelte.ts';
 import { errorMessage } from '../lib/i18n.ts';
 import { LocalizedError, message } from '../lib/message.ts';
 import { stableStringify } from '../lib/image/hash.ts';
 import type { Img } from '../lib/image/png.ts';
 import { cellImg, composeCell } from '../lib/compose/compose.ts';
+import { editGens } from '../lib/items/items.ts';
 import { SLOTS } from '../lib/items/slots.ts';
 import { cellHash, DEFAULT_MOVE, matchesStanding, PORTRAIT_FACINGS } from '../lib/rig/rig.ts';
 import {
@@ -24,7 +25,9 @@ import {
 	hasStructuralFailure,
 	incompleteCoverage,
 	isClean,
+	itemVariantWork,
 	runItem,
+	standingItemVariantFinish,
 	type Draft,
 	type ItemResult,
 	type RigCtx
@@ -46,6 +49,7 @@ import {
 	isDemo,
 	notifyLibraryChanged,
 	openingProjectId,
+	openNewItem,
 	openProject,
 	refreshRecentlyDeleted,
 	restoreDeleted,
@@ -114,7 +118,7 @@ const cache = new SvelteMap<string, BatchView[]>();
 const reviews = new Map<string, Review>();
 const activeFinishes = new Set<string>();
 const admittingPreviews = new Set<string>();
-const savingVariations = new Set<string>();
+const savingVariations = new SvelteSet<string>();
 const draftChanges =
 	!workspaceCopy && typeof BroadcastChannel !== 'undefined'
 		? new BroadcastChannel('pixeldoll:item-drafts')
@@ -249,6 +253,9 @@ export function itemVariationQuote(input: ItemVariationInput): Quote | null {
 }
 export function itemVariationBatches() {
 	return cache.get(doc.id) ?? [];
+}
+export function itemVariationSaving(candidateId: string) {
+	return savingVariations.has(candidateId);
 }
 export function clearItemVariationPreview() {
 	currentPreview = undefined;
@@ -422,7 +429,9 @@ async function readBatch(
 			continue;
 		const attempt = batch.finishes[id];
 		try {
-			const draft = await loadCandidate(ctx, batch, index, id);
+			const candidate = await loadCandidate(ctx, batch, index, id);
+			const finish = standingItemVariantFinish(ctx, candidate);
+			const draft = finish ?? candidate;
 			const review = await evaluateItem(draft, ctx);
 			const source = sourceCell(review, batch);
 			if (!review.preview || !source) continue;
@@ -430,11 +439,17 @@ async function readBatch(
 			if (batch.discardedArt?.includes(pixels)) continue;
 			if (!attempt && sourceArt.has(pixels)) continue;
 			sourceArt.add(pixels);
+			const finishing =
+				activeFinishes.has(id) ||
+				!!attempt?.draft.calls.some((call) => running(jobs.get(call.recId ?? '')));
 			const complete =
-				draft.calls.every((call) => call.recId && jobs.get(call.recId)?.state === 'done') &&
+				!!finish &&
+				!finishing &&
+				itemVariantWork(draft).every(
+					(call) => call.recId && jobs.get(call.recId)?.state === 'done'
+				) &&
 				!hasStructuralFailure(review) &&
-				!incompleteCoverage(draft, ctx.rec.manifest.rig, review) &&
-				(!attempt ? batch.plan.finishGens === 0 : true);
+				!incompleteCoverage(draft, ctx.rec.manifest.rig, review);
 			seen.set(id, { draft, result: review });
 			result.candidates.push({
 				id,
@@ -444,17 +459,15 @@ async function readBatch(
 					composeCell(review.preview, { [batch.input.slot]: id }, clip, direction, cell),
 				phase: complete
 					? 'complete'
-					: attempt
-						? activeFinishes.has(id) ||
-							attempt.draft.calls.some((call) => running(jobs.get(call.recId ?? '')))
-							? 'finishing'
-							: offerFor(draft, ctx)?.gens
-								? 'preview'
-								: 'stopped'
-						: 'preview',
+					: finishing
+						? 'finishing'
+						: finish && (!attempt || offerFor(finish, ctx)?.gens)
+							? 'preview'
+							: 'stopped',
 				warning: !isClean(review),
 				discardable:
 					!activeFinishes.has(id) &&
+					!savingVariations.has(id) &&
 					!attempt?.draft.calls.some((call) => running(jobs.get(call.recId ?? '')))
 			});
 		} catch (cause) {
@@ -610,14 +623,17 @@ async function currentDraft(batchId: string, candidateId: string) {
 }
 
 function offerFor(full: Draft, ctx: RigCtx): FinishOffer | null {
-	const jobs = new Map(queue.snapshot().jobs.map((job) => [job.id, job.state]));
-	const work = full.calls.slice(1);
-	if (work.some((call) => call.recId && jobs.get(call.recId) !== 'done')) return null;
+	const jobs = new Map(queue.snapshot().jobs.map((job) => [job.id, job]));
+	const work = itemVariantWork(full);
+	if (
+		full.calls.some((call) => running(jobs.get(call.recId ?? ''))) ||
+		work.some((call) => call.recId && jobs.get(call.recId)?.state !== 'done')
+	)
+		return null;
 	const missing = work.filter((call) => !call.recId);
-	const plan = full.variation!.plan;
-	const gens = missing.length
-		? Math.round(plan.finishGens / plan.batches.length) * missing.length
-		: 0;
+	const { cell } = ctx.rec.manifest.rig;
+	const pad = 2 * full.variation!.plan.pad;
+	const gens = editGens({ w: cell.w + pad, h: cell.h + pad }) * missing.length;
 	const frames = missing.reduce((n, call) => n + call.cells.length, 0);
 	return {
 		name: full.spec.name,
@@ -627,8 +643,10 @@ function offerFor(full: Draft, ctx: RigCtx): FinishOffer | null {
 		signature: stableStringify([
 			full.spec.id,
 			full.variation,
+			full.spec.anims,
+			full.spec.clipDirs,
 			itemVariantVersionInput(ctx.rec, full.spec.slot),
-			work.map((call) => [call.cells, call.recId])
+			full.calls.map((call) => [call.cells, call.seed, call.recId])
 		])
 	};
 }
@@ -658,12 +676,32 @@ export async function itemVariationFinishQuote(
 	const full = await planFinish(ctx, draft);
 	return offerFor(full, ctx);
 }
+
+export function openItemVariationFinish(batchId: string, candidateId: string, offer: FinishOffer) {
+	const batch = cache.get(doc.id)?.find((entry) => entry.id === batchId);
+	if (
+		!batch?.candidates.some(
+			(candidate) => candidate.id === candidateId && candidate.phase === 'preview'
+		)
+	)
+		return;
+	openNewItem(batch.slot, { variation: { batchId, candidateId, offer } });
+}
+
 export async function finishItemVariation(
 	batchId: string,
 	candidateId: string,
-	offer: FinishOffer
+	offer: FinishOffer,
+	onAdmitted?: () => void
 ) {
-	if (!offer.gens || activeFinishes.has(candidateId)) throw error();
+	if (activeFinishes.has(candidateId)) throw error();
+	if (offer.gens === 0) {
+		const current = await itemVariationFinishQuote(batchId, candidateId);
+		if (stableStringify(current) !== stableStringify(offer)) throw error();
+		await acceptItemVariation(batchId, candidateId);
+		onAdmitted?.();
+		return true;
+	}
 	const projectId = doc.id;
 	return paid(offer.name, offer.gens, offer.tier, async (revision) => {
 		if (doc.id !== projectId || activeFinishes.has(candidateId)) throw error();
@@ -687,12 +725,12 @@ export async function finishItemVariation(
 						removedArt(value, pixels)
 					)
 						throw error();
-					const priorCalls = value.finishes[candidateId]?.draft.calls;
-					if (priorCalls && priorCalls.some((call, i) => call.recId !== planned.calls[i]?.recId))
+					if (stableStringify(value.finishes[candidateId]) !== stableStringify(current.attempt))
 						throw error();
 					value.finishes[candidateId] = { draft: planned };
 				})
 			);
+			onAdmitted?.();
 			const persist = () =>
 				db
 					.update<StoredProject>('projects', projectId, (rec) =>
@@ -874,14 +912,10 @@ export async function trashItemVariationBatch(batchId: string) {
 }
 
 export async function acceptItemVariation(batchId: string, candidateId: string) {
-	const { ctx, batch, draft, attempt } = await currentDraft(batchId, candidateId);
+	const { ctx, batch, draft } = await currentDraft(batchId, candidateId);
 	if (activeFinishes.has(candidateId)) throw error();
 	const full = await planFinish(ctx, draft);
-	if (
-		(!attempt && full.calls.length !== draft.calls.length) ||
-		full.calls.some((call) => !call.recId)
-	)
-		throw error();
+	if (offerFor(full, ctx)?.gens !== 0) throw error();
 	const jobs = new Map(queue.snapshot().jobs.map((job) => [job.id, job]));
 	const remaining = await readBatch(ctx, batch, jobs);
 	const onlyCandidate =

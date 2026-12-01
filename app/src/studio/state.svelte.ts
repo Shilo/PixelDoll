@@ -440,6 +440,13 @@ export const ui = $state({
 		supersedes?: { id: string; name: string };
 		/** Wear the new item as it generates (started from Wardrobe's Equipped). */
 		wear?: boolean;
+		variation?: {
+			batchId: string;
+			candidateId: string;
+			offer: NonNullable<
+				Awaited<ReturnType<typeof import('./itemVariations.svelte.ts').itemVariationFinishQuote>>
+			>;
+		};
 	},
 	anim: '',
 	dir: 'south' as DirectionName,
@@ -5333,6 +5340,7 @@ export function openNewItem(
 		supersedes?: { id: string; name: string };
 		wear?: boolean;
 		redrawRoute?: Item['route'];
+		variation?: typeof ui.newItem.variation;
 	}
 ) {
 	ui.newItem = {
@@ -5343,7 +5351,8 @@ export function openNewItem(
 		...(prefill?.referenceFrom ? { referenceFrom: prefill.referenceFrom } : {}),
 		...(prefill?.supersedes ? { supersedes: prefill.supersedes } : {}),
 		...(prefill?.wear ? { wear: true } : {}),
-		...(prefill?.redrawRoute ? { redrawRoute: prefill.redrawRoute } : {})
+		...(prefill?.redrawRoute ? { redrawRoute: prefill.redrawRoute } : {}),
+		...(prefill?.variation ? { variation: prefill.variation } : {})
 	};
 	ui.sheet = 'newitem';
 }

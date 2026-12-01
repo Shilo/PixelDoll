@@ -1104,6 +1104,12 @@
 	height: 25px;
 	min-height: 0;
 }
+@media (pointer: coarse) {
+	.tile-wrap > .tile-more {
+		min-width: 44px;
+		min-height: 44px;
+	}
+}
 /* Cover only the top and right border gaps; the left and bottom follow the visible button. */
 .tile-wrap > .tile-more::before {
 	content: '';

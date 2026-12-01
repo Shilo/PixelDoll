@@ -13,7 +13,6 @@
 	import { formatNumber, formatPercent, getLocale, t } from 'svelte-whisper';
 	import { displayMessage, errorMessage } from '../lib/i18n.ts';
 	import { message, type Message } from '../lib/message.ts';
-	import { contextMenu } from '../lib/input/contextMenu.ts';
 	// One continuous list of every equipment category with sticky headers, and a slot rail that follows and drives it.
 	import { onMount, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
@@ -88,6 +87,8 @@
 	import SharedThumb from './SharedThumb.svelte';
 	import { croppedThumbnail } from './experience/thumbnails.svelte.ts';
 	import ItemMenu from './ItemMenu.svelte';
+	import ItemTileFrame from './ItemTileFrame.svelte';
+	import ItemTileMore from './ItemTileMore.svelte';
 	import ItemChoiceMenu from './ItemChoiceMenu.svelte';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import ListSearch from './ListSearch.svelte';
@@ -1384,20 +1385,17 @@
 					)}
 					<TileMarks {marks} />
 				</button>
-				<button
-					class="bu-tile-more tile-more hover-actions-button"
+				<ItemTileMore
+					name={it.name}
 					popovertarget="item-menu"
-					aria-haspopup="menu"
 					aria-expanded={menuOpen && menuFor === it.id}
 					data-trail="wardrobe.itemMenu"
-					aria-label={t('wardrobe.moreOptionsForName', { name: it.name })}
-					title={t('wardrobe.titleOptions')}
 					onclick={() => {
 						// The same ⋮ toggles the menu closed; another tile's ⋮ reopens it for that tile.
 						if (menuOpen && menuFor !== it.id) document.getElementById('item-menu')?.hidePopover();
 						menuFor = it.id;
-					}}><EllipsisVertical size={18} /></button
-				>
+					}}
+				/>
 			</div>
 		{/snippet}
 		{#snippet draftTile(x: (typeof gens)[number])}
@@ -1515,7 +1513,7 @@
 			{@const remake = x.fit === 'remake'}
 			{@const marks = sharedMarks(x)}
 			<!-- Like an own tile: the tile wears it (on the demo, in a saved copy), the ⋮ explains how it fits. -->
-			<div class="tile-wrap hover-actions" role="none" {@attach contextMenu(openMenu)}>
+			<ItemTileFrame onmenu={openMenu}>
 				<button
 					class="bu-tile item-tile shared-tile"
 					data-selected={ui.selected === key || undefined}
@@ -1538,20 +1536,17 @@
 					>{@render tileCaption(x.item.name)}
 					<TileMarks {marks} />
 				</button>
-				<button
-					class="bu-tile-more tile-more hover-actions-button"
+				<ItemTileMore
+					name={x.item.name}
 					popovertarget="item-menu"
-					aria-haspopup="menu"
 					aria-expanded={menuOpen && menuFor === key}
 					data-trail="wardrobe.sharedItemMenu"
-					aria-label={t('wardrobe.moreOptionsForName', { name: x.item.name })}
-					title={t('wardrobe.titleOptions')}
 					onclick={() => {
 						if (menuOpen && menuFor !== key) document.getElementById('item-menu')?.hidePopover();
 						menuFor = key;
-					}}><EllipsisVertical size={18} /></button
-				>
-			</div>
+					}}
+				/>
+			</ItemTileFrame>
 		{/snippet}
 		{#each tilesFor(s) as tile (tile.key)}
 			{#if tile.kind === 'own'}

@@ -28,7 +28,13 @@
 	import { untrack } from 'svelte';
 	import { handSide } from '../lib/compose/compose.ts';
 	import { referenceKey } from '../lib/image/chroma.ts';
+	import { stableStringify } from '../lib/image/hash.ts';
 	import { itemMethod, itemRoute, newItemSpec, type NewItemInput } from './itemRoute.ts';
+	import {
+		finishItemVariation,
+		itemVariationBatches,
+		itemVariationFinishQuote
+	} from './itemVariations.svelte.ts';
 	import { quoteItemJoints, type ItemJointQuote } from './itemJointFit.ts';
 	import {
 		ui,
@@ -62,7 +68,18 @@
 	import { displayError, displayMessage, errorMessage } from '../lib/i18n.ts';
 	import { formatNumber, getLocale, t } from 'svelte-whisper';
 
+	const variation = untrack(() => ui.newItem.variation);
+	const openedProject = untrack(() => doc.id);
+	let finishOffer = $state(variation?.offer);
+	let finishNotice = $state('');
+	const candidate = $derived(
+		variation &&
+			itemVariationBatches()
+				.find((batch) => batch.id === variation.batchId)
+				?.candidates.find((draft) => draft.id === variation.candidateId)
+	);
 	const draft =
+		!variation &&
 		formDrafts.item?.projectId === doc.id &&
 		formDrafts.item.sourceGroup === ui.newItem.group &&
 		formDrafts.item.sourcePrompt === ui.newItem.prompt &&
@@ -180,6 +197,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 		...(requestedMethod ? { method: requestedMethod } : {})
 	});
 	const planned = $derived.by(() => {
+		if (variation) return { plan: null, error: '' };
 		try {
 			return {
 				plan: context ? itemRoute.plan(context.rec.manifest.rig, context, plannedInput) : null,
@@ -222,8 +240,16 @@ ${name}` !== typedAtStart || reference !== openedReference
 			? +(plan.gens + (joints?.quote?.generations ?? 0)).toFixed(2)
 			: undefined
 	);
+	const minimumTier = $derived(finishOffer?.tier ?? plan?.minimumTier ?? 0);
 	const tierBlocked = $derived(
-		tierDecision(app.balance, { required: plan?.minimumTier ?? 0 }).kind === 'required'
+		tierDecision(app.balance, { required: minimumTier }).kind === 'required'
+	);
+	const canFinish = $derived(
+		!!finishOffer &&
+			!tierBlocked &&
+			!busy &&
+			(candidate?.phase === 'preview' ||
+				(candidate?.phase === 'complete' && finishOffer.gens === 0))
 	);
 	const canMake = $derived(
 		!!prompt.trim() &&
@@ -275,7 +301,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 	);
 
 	// Import: a page of this sheet (a ZIP dropped on the Wardrobe opens on it); Back keeps the form as it was.
-	const opening = takeImport('items');
+	const opening = variation ? undefined : takeImport('items');
 	let importing = $state(!!opening);
 	const importer = new ItemImporter();
 	if (opening?.files) void importer.read(opening.files);
@@ -334,7 +360,45 @@ ${name}` !== typedAtStart || reference !== openedReference
 			busy = false;
 		}
 	}
+	async function finishDraft() {
+		if (!variation || !canFinish || !finishOffer) return;
+		const { batchId, candidateId } = variation;
+		const keyRevision = getKeyRevision();
+		const stillReviewing = () =>
+			ui.sheet === 'newitem' &&
+			doc.id === openedProject &&
+			ui.newItem.variation?.batchId === batchId &&
+			ui.newItem.variation.candidateId === candidateId;
+		busy = true;
+		finishNotice = '';
+		try {
+			const fresh = await itemVariationFinishQuote(batchId, candidateId);
+			if (!stillReviewing()) return;
+			if (getKeyRevision() !== keyRevision) {
+				finishNotice = t('connectSheet.connectionChanged');
+				return;
+			}
+			if (!fresh || stableStringify(fresh) !== stableStringify(finishOffer)) {
+				finishOffer = fresh ?? undefined;
+				finishNotice = t(
+					fresh ? 'state.theAttemptPriceChangedReviewTheCurrent' : 'itemDrafts.finishUnavailable'
+				);
+				return;
+			}
+			await finishItemVariation(batchId, candidateId, fresh, () => {
+				if (stillReviewing()) ui.sheet = null;
+			});
+		} catch (error) {
+			if (stillReviewing()) finishNotice = displayError(error);
+		} finally {
+			busy = false;
+		}
+	}
 	function go() {
+		if (variation) {
+			void finishDraft();
+			return;
+		}
 		if (!canMake || !plan || !m || gens === undefined) return;
 		busy = true;
 		formDrafts.item = {
@@ -384,14 +448,24 @@ ${name}` !== typedAtStart || reference !== openedReference
 		><button
 			class="bu-action btn primary lg"
 			data-variant="primary"
-			disabled={!canMake}
+			disabled={variation ? !canFinish : !canMake}
 			aria-describedby={tierBlocked ? 'new-item-tier' : undefined}
 			data-trail="newItem.make"
 			onclick={go}
-			>{t('newItem.make')}
-			<span class="cost"
-				>{t('moves.estimate', { gens: gens === undefined ? '–' : formatNumber(gens) })}</span
-			></button
+			>{#if variation}
+				{#if finishOffer?.gens === 0}{t('itemDrafts.addFree')}{:else}
+					{t('itemDrafts.generateFrames', {
+						estimate: t('moves.estimate', {
+							gens: finishOffer ? formatNumber(finishOffer.gens) : '–'
+						})
+					})}
+				{/if}
+			{:else}
+				{t('newItem.make')}
+				<span class="cost"
+					>{t('moves.estimate', { gens: gens === undefined ? '–' : formatNumber(gens) })}</span
+				>
+			{/if}</button
 		></span
 	>
 {/snippet}
@@ -404,20 +478,24 @@ ${name}` !== typedAtStart || reference !== openedReference
 {/snippet}
 
 <Sheet
-	title={importing ? t('itemImport.title') : t('newItem.title')}
+	title={variation
+		? t('itemDrafts.finish', { name: variation.offer.name })
+		: importing
+			? t('itemImport.title')
+			: t('newItem.title')}
 	className={importing ? 'importing' : ''}
 	{dirty}
 	onclose={() => (ui.sheet = null)}
 	back={importing ? () => page(false) : undefined}
 	backTo={t('newItem.title')}
-	opener={isDemo() || importing
+	opener={isDemo() || importing || variation
 		? undefined
 		: { label: t('itemImport.title'), icon: Import, iconOnly: true, onclick: () => page(true) }}
 	locked={importing && importer.busy && !!importer.review}
 	footer={isDemo() ? undefined : importing ? (importer.ready ? importFoot : undefined) : foot}
 >
 	{#snippet developer()}
-		{#if !importing}<ApiPeek
+		{#if !importing && !variation}<ApiPeek
 				targets={[
 					{
 						scope: 'item-make',
@@ -429,6 +507,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 	{/snippet}
 
 	{#if importing}<ImportItemsPane {importer} onmake={makeFrom} />{/if}
+	{#if !isDemo()}<TierNotice id="new-item-tier" {minimumTier} feature={t('newItem.feature')} />{/if}
 	{#if isDemo()}
 		<div class="bu-notice" data-size="compact" data-tone="neutral">
 			<Sparkles size={16} />
@@ -453,12 +532,36 @@ ${name}` !== typedAtStart || reference !== openedReference
 				<span class:copy-hidden={!busy}>{t('common.copying')}</span>
 			</button>
 		</div>
+	{:else if variation}
+		<div class="form">
+			<p class="muted small">{t('newItem.standingFirst')}</p>
+			<div class="field">
+				<SlotPicker
+					manifest={m}
+					categories={all}
+					{shown}
+					value={group}
+					label={t('newItem.where')}
+					disabled
+					onselect={(key) => (group = key)}
+				/>
+			</div>
+			<div class="field">
+				<span class="label">{t('newItem.drawing')}</span>
+				<span>{t('newItem.direct')}</span>
+			</div>
+			{#if finishOffer}<p>{t('moves.frames', { count: finishOffer.frames })}</p>{/if}
+			<p class="muted small">{t('itemDrafts.preserve')}</p>
+			{#if finishNotice}
+				<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
+					{finishNotice}
+				</p>
+			{/if}
+			{#if candidate?.warning}<p class="bu-notice" data-size="compact" data-tone="warning">
+					<TriangleAlert size={16} /><span>{t('studioModel.health.look')}</span>
+				</p>{/if}
+		</div>
 	{:else}
-		<TierNotice
-			id="new-item-tier"
-			minimumTier={plan?.minimumTier ?? 0}
-			feature={t('newItem.feature')}
-		/>
 		<PoseIssues issues={plan?.poseIssues ?? []} />
 		{#if replacing}<p class="small bu-muted">
 				{t('newItem.replaces', { name: replacing.name })}

@@ -173,8 +173,10 @@ import {
 	changedItemVariant,
 	itemVariantPhrase,
 	itemVariantVersionInput,
+	variantStandingTargets,
 	type ItemVariantPlan
 } from './variations.ts';
+import { availableStandingCoverage, standingCoverage } from './coverage.ts';
 
 /** kind: 'edit' (packed edit-animation-v2, anchor cell after the first), 'dress' (rest keyframes), 'pose' (one clip x dir). */
 interface CallState {
@@ -199,7 +201,12 @@ export interface Draft {
 	/** Each call's Activity title, when the call draws one view of a move (else "request k of n"). */
 	titles?: Message[];
 	/** Call 0 is an indexed result in the set's shared paid receipt. */
-	variation?: { plan: ItemVariantPlan; index: number };
+	variation?: {
+		plan: ItemVariantPlan;
+		index: number;
+		/** Standing aliases for a finish. The original plan still identifies the paid preview. */
+		standingAliases?: ItemVariantPlan['aliases'];
+	};
 }
 export interface ItemResult {
 	cells: CellOut[];
@@ -356,7 +363,8 @@ const draftPad = (d: Draft, rig: Rig, slot = specSlot(d.spec)) =>
 
 export function draftMinimumTier(draft: Draft, rig: Rig): number {
 	const pad = draftPad(draft, rig);
-	return itemPlanMinimumTier(draft.calls, { w: rig.cell.w + 2 * pad, h: rig.cell.h + 2 * pad });
+	const calls = draft.variation ? [draft.calls[0], ...itemVariantWork(draft)] : draft.calls;
+	return itemPlanMinimumTier(calls, { w: rig.cell.w + 2 * pad, h: rig.cell.h + 2 * pad });
 }
 
 // ---------- ledger access ----------
@@ -523,29 +531,85 @@ export async function draftItemVariant(
 	return draft;
 }
 
-/** Prepare only the remaining paid calls. The caller persists the draft before running it. */
-export async function finishItemVariant(ctx: RigCtx, draft: Draft): Promise<Draft> {
+function inItemScope(spec: ItemSpec, key: string): boolean {
+	const [anim, dir] = key.split('/') as [string, DirectionName];
+	return spec.anims.includes(anim) && (spec.clipDirs?.[anim] ?? spec.dirs).includes(dir);
+}
+
+function inVariantStanding(spec: ItemSpec, key: string): boolean {
+	return inItemScope(spec, key) && (!spec.standing || key.split('/')[0] === spec.standing);
+}
+
+export function itemVariantWork(draft: Draft) {
+	return draft.calls.slice(1).filter((call) => variantCallInScope(draft, call));
+}
+
+function variantCellInScope(draft: Draft, key: string) {
+	return (
+		inVariantStanding(draft.spec, key) ||
+		!!draft.variation?.standingAliases?.some(
+			({ from, to }) => from === key && inVariantStanding(draft.spec, to)
+		)
+	);
+}
+
+function variantCallInScope(draft: Draft, call: CallState) {
+	return call.cells.some((key) => variantCellInScope(draft, key));
+}
+
+/** Keep admitted calls in their original positions so their labels, receipts and Activity scopes still match. */
+export function standingItemVariantFinish(ctx: RigCtx, draft: Draft): Draft | undefined {
 	const variation = draft.variation;
-	if (!variation) throw variantOutputError();
-	await assertItemVariantPlan(ctx.rec, variation.plan);
-	await verifyItemVariantFrame(ctx, draft);
-	if (draft.calls.length > 1 || !variation.plan.batches.length) return draft;
+	if (!variation) return undefined;
+	if (variation.standingAliases) return draft;
+	const scope = availableStandingCoverage(ctx);
+	if (!scope) return undefined;
+	const spec = { ...draft.spec, ...scope };
+	const calls = draft.calls.map((call, index) =>
+		index === 0 || call.recId || call.cells.every((key) => inVariantStanding(spec, key))
+			? { ...call, old: [...call.old] }
+			: { ...call, cells: [], old: [...call.old] }
+	);
+	// An admitted legacy call may have drawn the exact standing base under another clip's key.
+	const retained = calls.slice(1).flatMap((call) => call.cells);
+	const { aliases, batches } = variantStandingTargets(
+		ctx,
+		scope,
+		variation.plan.cell,
+		variation.plan.pad,
+		retained
+	);
+	for (const cells of batches) {
+		calls.push({
+			kind: 'edit',
+			cells,
+			seed: seedOf(
+				`${spec.id}/variation/${variation.plan.seed}/${variation.index}/${calls.length - 1}`
+			),
+			old: [],
+			rerolls: 0
+		});
+	}
 	return {
 		...draft,
+		spec,
+		variation: { ...variation, standingAliases: aliases },
 		log: [...draft.log],
-		calls: [
-			...draft.calls,
-			...variation.plan.batches.map((cells, index): CallState => ({
-				kind: 'edit',
-				cells: [...cells],
-				seed: seedOf(
-					`${draft.spec.id}/variation/${variation.plan.seed}/${variation.index}/${index}`
-				),
-				old: [],
-				rerolls: 0
-			}))
-		]
+		calls
 	};
+}
+
+/** Prepare only the remaining paid calls. The caller persists the draft before running it. */
+export async function finishItemVariant(ctx: RigCtx, draft: Draft): Promise<Draft> {
+	if (!draft.variation) throw variantOutputError();
+	await assertItemVariantPlan(ctx.rec, draft.variation.plan);
+	await verifyItemVariantFrame(ctx, draft);
+	const full = standingItemVariantFinish(ctx, draft);
+	if (!full) {
+		standingCoverage(ctx);
+		throw variantOutputError();
+	}
+	return full;
 }
 /** Generations spent on a draft, re-rolls included. */
 const draftRecords = (d: Draft) => [
@@ -1328,6 +1392,7 @@ export async function runItem(
 			const stopped = await Promise.all(
 				d.calls.slice(nd).map(async (c, i) => {
 					const k = i + nd;
+					if (d.variation && !variantCallInScope(d, c)) return false;
 					if (!c.recId && !designReady) return true;
 					if (!anchoredCallReady(c)) return true;
 					if (c.kind === 'pose' || c.kind === 'grid') {
@@ -1491,12 +1556,13 @@ export async function evaluateItem(
 			.map((a) => `${a.id}/${dir}/0` as CellKey);
 	const pending: CellKey[] = []; // cells of calls that have not landed: previews show them as loading, not as transparent
 	for (const [k, c] of d.calls.entries()) {
+		if (d.variation && k > 0 && !variantCallInScope(d, c)) continue;
 		const r = recOf(c.recId);
 		if (r?.state !== 'done') {
 			pending.push(
 				...(c.kind === 'dress'
 					? c.cells.flatMap((x) => restCells(dirOf(x)))
-					: (c.cells as CellKey[]))
+					: (c.cells.filter((key) => !d.variation || variantCellInScope(d, key)) as CellKey[]))
 			);
 			continue;
 		}
@@ -1564,6 +1630,7 @@ export async function evaluateItem(
 		// A frame that cannot be decoded is named with its own reason, like a wrong size. A standing frame it hides still
 		// blocks keeping the draft (availableGaps).
 		for (const [i, key] of c.cells.entries()) {
+			if (d.variation && k > 0 && !variantCellInScope(d, key)) continue;
 			const im = await decodedOutputFrame(d, k, o[i].sha);
 			if (im instanceof Error) {
 				g1.set(
@@ -1719,20 +1786,27 @@ export async function evaluateItem(
 			pad
 		);
 		const byKey = new Map(cells.map((cell) => [cell.key, cell]));
-		for (const { from, to } of d.variation.plan.aliases) {
+		for (const { from, to } of d.variation.standingAliases ?? d.variation.plan.aliases) {
+			if (byKey.has(to)) continue;
 			const source = byKey.get(from);
-			if (source) cells.push({ ...source, key: to });
-			else if (pending.includes(from)) pending.push(to);
+			if (source) {
+				const alias = { ...source, key: to };
+				byKey.set(to, alias);
+				cells.push(alias);
+			} else if (pending.includes(from)) pending.push(to);
 		}
 	} else postProcess(rig, slot, cells, keys, pad);
+	const scoped = d.variation ? cells.filter(({ key }) => inItemScope(d.spec, key)) : cells;
+	// Before its standing fits land, an older preview can still be reviewed at its original anchor.
+	const checked = scoped.length ? scoped : cells;
 	const kOut = d.spec.method === 'skel' ? GATES.keyOutsidePosed : GATES.keyOutside;
-	const qa = cells.length
+	const qa = checked.length
 		? withH4(
 				itemQa(
 					rig,
 					slot,
 					route,
-					cells,
+					checked,
 					d.calls.reduce((s, c) => s + c.old.length, 0),
 					kOut,
 					pad,
@@ -1740,7 +1814,7 @@ export async function evaluateItem(
 					standingPalettes
 				),
 				slot,
-				cells,
+				checked,
 				keys,
 				rig,
 				referenceBodies(rig, ctx.project.images),
@@ -1889,8 +1963,15 @@ async function previewProject(
 	qa: QaResult,
 	pending: CellKey[]
 ): Promise<Project> {
+	const source = d.variation?.plan.cell;
+	const spec = { ...d.spec, slotConfig: slot };
+	if (source && !inItemScope(spec, source)) {
+		const [anim, dir] = source.split('/') as [string, DirectionName];
+		spec.anims = [...spec.anims, anim];
+		spec.clipDirs = { ...spec.clipDirs, [anim]: [dir] };
+	}
 	const { item, images } = await buildItem({
-		spec: JSON.parse(JSON.stringify({ ...d.spec, slotConfig: slot })) as ItemSpec,
+		spec: JSON.parse(JSON.stringify(spec)) as ItemSpec,
 		rig: ctx.rec.manifest.rig,
 		cells,
 		route: d.spec.key,
@@ -1931,9 +2012,8 @@ function draftProvenance(d: Draft): { provenance: Provenance[]; index: Map<numbe
 		index.set(k, index.size);
 		const provenance = toProv(r, c);
 		if (d.variation)
-			for (const { from, to } of d.variation.plan.aliases)
-				if (c.cells.includes(from) && d.spec.anims.includes(to.split('/')[0]))
-					provenance.produced.push(to);
+			for (const { from, to } of d.variation.standingAliases ?? d.variation.plan.aliases)
+				if (c.cells.includes(from) && inItemScope(d.spec, to)) provenance.produced.push(to);
 		return [provenance];
 	});
 	const used = new Set(d.calls.flatMap((c) => (recOf(c.recId)?.state === 'done' ? [c.recId] : [])));
@@ -1981,7 +2061,8 @@ export async function acceptItem(
 			throw new Error(
 				`${d.spec.id}: a batch has missing or malformed frames. Try again before keeping this item.`
 			);
-		if (d.calls.some((c) => recOf(c.recId)?.state !== 'done'))
+		const calls = d.variation ? [d.calls[0], ...itemVariantWork(d)] : d.calls;
+		if (calls.some((c) => recOf(c.recId)?.state !== 'done'))
 			throw new Error(`${d.spec.id}: not all calls are done`);
 	}
 	if (!r.qa) throw new Error(`${d.spec.id}: not all calls are done`);
@@ -2018,7 +2099,14 @@ export async function acceptItem(
 	// selected standing body frames still exactly match the registered references.
 	else if (d.spec.standing && d.spec.key !== 'none')
 		for (const k of d.calls.keys())
-			await keepDressed(k, (key) => key.startsWith(`${d.spec.standing}/`));
+			await keepDressed(
+				k,
+				(key) =>
+					key.startsWith(`${d.spec.standing}/`) ||
+					!!d.variation?.standingAliases?.some(
+						({ from, to }) => from === key && to.startsWith(`${d.spec.standing}/`)
+					)
+			);
 	// A kept draft saves only the moves and views it has frames in; the others stay missing coverage like any gap.
 	const covered = [...new Set(r.cells.map((c) => c.key))];
 	const has = (anim: string, dir?: string) =>
@@ -2048,7 +2136,10 @@ export async function acceptItem(
 		...(Object.keys(dressed).length ? { dressed } : {}),
 		pad,
 		provenance,
-		anchorCell: d.calls.length > 1 ? d.calls[0].cells[0] : undefined
+		anchorCell:
+			d.calls.length > 1 && (!d.variation || inItemScope(d.spec, d.calls[0].cells[0]))
+				? d.calls[0].cells[0]
+				: undefined
 	});
 	// Accepted keyframe issues, and the dark-patch review notes, stay with the saved item (2026-11-07 session counter-review F2).
 	// Malformed frames are not design issues: a kept draft lists them as missing coverage instead.

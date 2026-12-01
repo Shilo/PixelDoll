@@ -32,6 +32,7 @@ import {
 	poseItemClip,
 	rerollCall,
 	runItem,
+	standingItemVariantFinish,
 	SAVED_FRAMES_UNAVAILABLE,
 	type Draft,
 	type RigCtx
@@ -905,8 +906,16 @@ test('footwear observations retain the first result and cost with no automatic r
 	expect(ledger.enqueues).toBe(count);
 });
 
+function shopStanding(ctx: RigCtx, id = 'default') {
+	const { rig } = ctx.rec.manifest;
+	rig.animations.push({ id, cells: 1, loop: true, frames: [{ cell: 0, ms: 100 }] });
+	ctx.rec.manifest.items[0].layers[0].cells![id] = { south: [rig.rest!.south!.image] };
+}
+
 test('packs the maximum variation sheet at each tier even when the source pose has no saved joints', async () => {
 	const { ctx } = await fixture();
+	expect(quoteItemVariants(ctx, 'torso_inner', 64)).toBeNull();
+	shopStanding(ctx);
 	delete ctx.rec.skeletons;
 	for (const rest of Object.values(ctx.rec.manifest.rig.rest ?? {})) if (rest) rest.keypoints = [];
 	for (const clip of ctx.rec.manifest.rig.animations) delete clip.sources;
@@ -953,6 +962,7 @@ test('Shop uses published rectangular prices and defaults to the most drafts in 
 	expect(shopInpaintGens(448, 256)).toBe(25);
 
 	const { ctx } = await fixture();
+	shopStanding(ctx);
 	const { rig } = ctx.rec.manifest;
 	const slot = 'torso_inner';
 	const setCell = (w: number, h: number) => {
@@ -990,20 +1000,28 @@ test('Shop uses published rectangular prices and defaults to the most drafts in 
 	}
 });
 
-test('finishing one indexed variation preserves its selected pixels and buys only sparse remaining coverage', async () => {
+test('finishing one indexed variation preserves its selected pixels and buys only standing coverage', async () => {
 	const f = await fixture();
 	const manifest = f.ctx.rec.manifest,
 		rig = manifest.rig,
 		body = manifest.items[0].layers[0],
 		hash = rig.rest!.south!.image;
 	rig.directions.push({ id: 'east' }, { id: 'west', mirrorOf: 'east' });
+	rig.rest!.east = { image: hash, keypoints: [] };
 	for (const id of ['default', 'still-alias']) {
-		rig.animations.push({ id, cells: 1, loop: true, frames: [{ cell: 0, ms: 100 }] });
-		body.cells![id] = { south: [hash] };
+		shopStanding(f.ctx, id);
+		body.cells![id]!.east = [hash];
 	}
+	const tintedRest = structuredClone(f.ctx.project.images.get(hash)!);
+	paint(tintedRest, 13, 4, 1, 1, [170, 120, 90]);
+	const tintedHash = await cellHash(tintedRest);
+	f.ctx.project.images.set(tintedHash, tintedRest);
+	body.cells!['still-alias'].south = [tintedHash];
+	const alias = rig.animations.find(({ id }) => id === 'still-alias')!;
+	alias.sources = {
+		south: { ...rig.animations[0].sources!.south!, motion: 'imported-rest', reference: hash }
+	};
 	body.cells!.walking!.east = [hash, null, hash];
-	expect(quoteItemVariants(f.ctx, 'torso_inner', 3)).toBeNull();
-	delete body.cells!.walking!.east;
 	body.cells!.walking!.west = [hash, hash, hash];
 	ledger.project = structuredClone(f.ctx.rec);
 	const { plan, request } = await planItemVariants(
@@ -1038,8 +1056,11 @@ test('finishing one indexed variation preserves its selected pixels and buys onl
 		endpoint: '/inpaint-v3',
 		layout: { w: 64, h: 64, cols: 2 },
 		cell: 'default/south/0',
-		aliases: [{ from: 'default/south/0', to: 'still-alias/south/0' }],
-		batches: [['walking/south/0', 'walking/south/1', 'walking/south/2']],
+		aliases: [
+			{ from: 'default/south/0', to: 'still-alias/south/0' },
+			{ from: 'default/east/0', to: 'still-alias/east/0' }
+		],
+		batches: [['default/east/0']],
 		gens: 10,
 		finishGens: 10
 	});
@@ -1082,9 +1103,90 @@ test('finishing one indexed variation preserves its selected pixels and buys onl
 	);
 	const { item } = await acceptItem(full, f.ctx, result);
 	expect(item.dressed?.south).toBe(await cellHash(f.dressed));
+	expect(item.coverage).toEqual([
+		'default/south/0',
+		'default/east/0',
+		'still-alias/south/0',
+		'still-alias/east/0'
+	]);
 	const cell = item.layers[0].cells!.default!.south![0];
 	expect(cell).toBe(await cellHash(selection.layer));
 	expect(item.layers[0].cells!['still-alias']!.south![0]).toBe(cell);
+});
+
+test('older Shop previews can reuse a matching standing anchor and keep admitted finish receipts', async () => {
+	const f = await fixture();
+	shopStanding(f.ctx);
+	const { rig } = f.ctx.rec.manifest;
+	rig.directions.push({ id: 'east' });
+	f.ctx.rec.manifest.items[0].layers[0].cells!.default!.east = [rig.baseHash];
+	shopStanding(f.ctx, 'old-still');
+	f.ctx.rec.manifest.items[0].layers[0].cells!['old-still'].east = [rig.baseHash];
+	ledger.project = structuredClone(f.ctx.rec);
+	const { plan, request } = await planItemVariants(
+		f.ctx,
+		{ name: 'Variations', slot: 'torso_inner', prompt: f.item.prompt!, count: 1 },
+		28
+	);
+	// A stored preview may have used a motion frame and originally requested every move.
+	const legacy = {
+		...plan,
+		cell: 'walking/south/0' as const,
+		spec: {
+			...plan.spec,
+			anims: ['walking', 'old-still', 'default'],
+			standing: undefined,
+			clipDirs: {
+				...plan.spec.clipDirs,
+				walking: ['south' as const],
+				'old-still': ['east' as const]
+			}
+		}
+	};
+	ledger.output = async () => [f.dressed, f.dressed];
+	const preview = await queue.enqueue(request, { label: 'Purchased preview' });
+	preview.requestHash = legacy.requestHash;
+	const draft = await draftItemVariant(f.ctx, legacy, preview.id, 0, 'legacy');
+	const planned = await finishItemVariant(f.ctx, draft);
+	expect(planned.calls.map(({ cells }) => cells)).toEqual([
+		['walking/south/0'],
+		['default/east/0']
+	]);
+	expect(planned.spec.anims).toEqual(['default']);
+
+	ledger.output = async () => [f.dressed, f.dressed, f.dressed];
+	const admitted = await queue.enqueue(
+		{ ...request, body: { ...(request.body as EditAnimationV2), seed: 29 } },
+		{ label: 'Admitted legacy finish' }
+	);
+	draft.calls.push(
+		{
+			kind: 'edit',
+			cells: ['walking/south/1', 'old-still/east/0'],
+			seed: 29,
+			recId: admitted.id,
+			old: [],
+			rerolls: 0
+		},
+		{ kind: 'edit', cells: ['walking/south/2'], seed: 30, old: [], rerolls: 0 }
+	);
+	const resumed = await finishItemVariant(f.ctx, draft);
+	expect(resumed.variation?.plan).toEqual(draft.variation?.plan);
+	expect(resumed.calls[1]).toEqual(draft.calls[1]);
+	const result = (await runItem(resumed, f.ctx))!;
+	expect(ledger.enqueues).toBe(2);
+	const { item } = await acceptItem(resumed, f.ctx, result);
+	expect(item.coverage).toEqual(['default/south/0', 'default/east/0']);
+	expect(item.provenance.map(({ jobId }) => jobId)).toEqual([
+		`${preview.id}-job`,
+		`${admitted.id}-job`
+	]);
+	expect(item.dressed?.south).toBe(await cellHash(f.dressed));
+	// A fully admitted motion-only finish keeps its receipts without publishing if Standing is absent.
+	rig.animations = rig.animations.filter(({ id }) => id !== 'default' && id !== 'old-still');
+	expect(
+		standingItemVariantFinish(f.ctx, { ...draft, calls: draft.calls.slice(0, 2) })
+	).toBeUndefined();
 });
 
 test('an explicit pose reroll authorizes one additional batch and does not launch child retries', async () => {
