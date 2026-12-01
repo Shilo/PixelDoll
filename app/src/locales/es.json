@@ -3257,7 +3257,7 @@
 			"saveTitle": "Guardar en {name}",
 			"saved": "Guardado en {name}.",
 			"standing": "Referencia de pose de pie",
-			"context": "Dibujo",
+			"context": "Animación",
 			"direction": "Dirección",
 			"range": "Fotogramas de la animación",
 			"rangeStart": "Primer fotograma de reproducción",

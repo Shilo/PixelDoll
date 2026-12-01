@@ -14622,7 +14622,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	const dialog = page.getByRole('dialog', { name: /Frame Editor/ });
 	const editor = dialog.locator('pixel-editor');
 	const canvas = editor.getByRole('application');
-	const artwork = editor.getByRole('combobox', { name: 'Artwork' });
+	const artwork = editor.getByRole('combobox', { name: 'Animation' });
 	const facing = editor.getByRole('combobox', { name: 'Facing' });
 	const facingLabel = () => facing.locator('option:checked');
 	const close = editor.getByRole('button', { name: 'Close', exact: true });
@@ -14671,6 +14671,8 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	for (const control of [close, artwork, facing])
 		expect(await control.evaluate((node) => node.getRootNode() instanceof ShadowRoot)).toBe(true);
 	await expect(editor.getByRole('listbox', { name: 'Frames' })).toBeVisible();
+	await expect(artwork.locator('xpath=ancestor::section')).toHaveClass(/timeline/);
+	await expect(editor.getByRole('button', { name: 'Fit to window' })).toBeInViewport();
 	const editorStatus = () =>
 		editor.evaluate(async (node) => {
 			const c = await (node as import('@pixeldoll/editor').PixelEditorElement).getController();
@@ -14688,6 +14690,8 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	const session = (await editorStatus()).session;
 	const swordLayer = (await editorStatus()).layer;
 	expect(swordLayer).toMatch(/^Steel longsword/);
+	const jointsTool = editor.getByRole('button', { name: 'Joints', exact: true });
+	await expect(jointsTool).toHaveCount(0);
 	await artwork.selectOption({ label: 'Ready pose' });
 	await expect(facingLabel()).toHaveText('East');
 	await expect.poll(async () => (await editorStatus()).clip).toContain('qa-state');
@@ -14833,6 +14837,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await facing.selectOption({ label: 'South' });
 	await body.click();
 	await expect.poll(editorStatus).toMatchObject({ layer: 'Body', writable: true });
+	await expect(jointsTool).toHaveCount(0);
 	const point = await bodyPixel();
 	await editor.locator('button[data-tool="pencil"]').click();
 	await editor.evaluate((node) =>
@@ -14860,7 +14865,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await expect
 		.poll(async () => (await editorStatus()).occurrence)
 		.toBe(fixture.walk.frames.length - 1);
-	await editor.getByRole('button', { name: 'Joints', exact: true }).click();
+	await jointsTool.click();
 	await showOptions(chooseJoint);
 	await chooseJoint.selectOption('RIGHT ARM');
 	await nudgeRight.click();

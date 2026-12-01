@@ -3175,7 +3175,7 @@
 			"saveTitle": "‘{name}’ 캐릭터에 저장",
 			"saved": "‘{name}’ 캐릭터에 저장했어요.",
 			"standing": "서 있는 자세 참조",
-			"context": "이미지",
+			"context": "애니메이션",
 			"direction": "방향",
 			"range": "프레임 이동",
 			"rangeStart": "재생 범위의 첫 프레임",

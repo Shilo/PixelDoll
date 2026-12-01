@@ -2175,7 +2175,7 @@ test('Character details opens measured animation joints without a Standing measu
 
 	const editor = page.getByRole('dialog', { name: /^Frame Editor/ }).locator('pixel-editor');
 	await expect(
-		editor.getByRole('combobox', { name: 'Artwork' }).locator('option:checked')
+		editor.getByRole('combobox', { name: 'Animation' }).locator('option:checked')
 	).toHaveText('Walk');
 	await expect(
 		editor.getByRole('combobox', { name: 'Facing' }).locator('option:checked')
@@ -2250,7 +2250,7 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	const close = host.getByRole('button', { name: 'Close', exact: true });
 	const save = host.getByRole('button', { name: /^Save to / });
 	await expect(
-		host.getByRole('combobox', { name: 'Artwork' }).locator('option:checked')
+		host.getByRole('combobox', { name: 'Animation' }).locator('option:checked')
 	).toHaveText('Standing reference');
 	await expect(host.getByRole('combobox', { name: 'Facing' }).locator('option:checked')).toHaveText(
 		'East'

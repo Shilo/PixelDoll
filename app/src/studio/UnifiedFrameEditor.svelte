@@ -283,7 +283,9 @@
 		}
 		const message = error || feedback || (missingCel && t('frameEditor.unified.unavailable'));
 		return {
-			controls,
+			timelineControls: controls,
+			fitLabel: t('imageViewer.fit'),
+			renameLayers: false,
 			toolOptions,
 			status: message ? { text: message, tone: error ? 'error' : 'info' } : undefined
 		};
@@ -447,6 +449,42 @@
 				});
 			let projection = projectionFor();
 			let bound: ReturnType<typeof projection.bind>;
+			function jointTarget(address: CelAddress) {
+				const location = bound?.locate(address);
+				if (
+					!location ||
+					location.itemId !== bodyId ||
+					!location.hasCel ||
+					!context ||
+					!controller.active ||
+					workspaceCopy
+				)
+					return;
+				const facing = context.sourceFacing;
+				const joint = context.standing
+					? standingJointBaseline(baseline, facing)
+					: animationJointBaseline(baseline, {
+							clip: context.clip,
+							direction: facing,
+							cell: location.cell
+						});
+				if (!joint) return;
+				const { cell, pivot } = baseline.manifest.rig;
+				const mirrored = context.facing !== facing;
+				const index = context.occurrences.findIndex(
+					({ frameKey }) => frameKey === location.frameKey
+				);
+				const bodyAddress = bound.target(context, index, bodyId);
+				return {
+					baseline: joint,
+					cell,
+					origin: { x: projection.bounds.x - pivot.x, y: projection.bounds.y - pivot.y },
+					mirrored,
+					editable: !mirrored || (!!bodyAddress && bound.linkedTarget(context, bodyAddress))
+				};
+			}
+
+			let jointToolVisible: boolean | undefined;
 			const joints = createUnifiedJoints({
 				controller,
 				button: {
@@ -461,32 +499,7 @@
 				},
 				editLabel: t('frameEditor.unified.jointEdit'),
 				hitRadiusCss: 12,
-				resolve(editorState) {
-					const location = bound?.locate(editorState.target);
-					if (!location || !context || !controller.active) return;
-					const facing = context.sourceFacing;
-					const joint = context.standing
-						? standingJointBaseline(baseline, facing)
-						: animationJointBaseline(baseline, {
-								clip: context.clip,
-								direction: facing,
-								cell: location.cell
-							});
-					if (!joint) return;
-					const { cell, pivot } = baseline.manifest.rig;
-					const mirrored = context.facing !== facing;
-					const index = context.occurrences.findIndex(
-						({ frameKey }) => frameKey === location.frameKey
-					);
-					const bodyAddress = bound.target(context, index, bodyId);
-					return {
-						baseline: joint,
-						cell,
-						origin: { x: projection.bounds.x - pivot.x, y: projection.bounds.y - pivot.y },
-						mirrored,
-						editable: !mirrored || (!!bodyAddress && bound.linkedTarget(context, bodyAddress))
-					};
-				},
+				resolve: ({ target }) => jointTarget(target),
 				render: (ctx, view) => drawJoints(host, ctx, view),
 				onSelectionChange: () => (jointView = joints.getView()),
 				onRefusal: ({ reason }) => (feedback = reason.message)
@@ -537,6 +550,15 @@
 					selected = next;
 				}
 				missingCel = next?.hasCel === false;
+				const showJoints = jointTarget(current.target)?.editable === true;
+				if (!showJoints && current.hostTool) {
+					controller.setInteraction(null);
+					current = controller.getState();
+				}
+				if (showJoints !== jointToolVisible) {
+					jointToolVisible = showJoints;
+					controller.setHostTools(showJoints ? [joints.tool] : []);
+				}
 				editorState = current;
 				jointView = current.hostTool ? joints.getView() : undefined;
 			}
@@ -591,11 +613,12 @@
 					() => context
 				);
 				controller.setClips(bound.clips);
-				if (!workspaceCopy) controller.setHostTools([joints.tool]);
+				jointToolVisible = undefined;
 				contexts = projection.contexts;
 				pickContext(projection.initial, occurrence);
-				if (target.tool === 'joints') controller.setInteraction(joints.tool.interaction);
-				else controller.setTool(target.tool);
+				if (target.tool === 'joints' && jointToolVisible)
+					controller.setInteraction(joints.tool.interaction);
+				else controller.setTool(target.tool === 'joints' ? 'pencil' : target.tool);
 				const color = bound.palette(controller.getState().target)[0];
 				if (color) host.setColor(color);
 				controller.fit();
