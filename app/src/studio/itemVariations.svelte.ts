@@ -1,6 +1,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { app } from '../lib/app.svelte.ts';
 import { errorMessage } from '../lib/i18n.ts';
+import { matchesSearch } from '../lib/search/match.ts';
 import { LocalizedError } from '../lib/message.ts';
 import { sha256, stableStringify } from '../lib/image/hash.ts';
 import type { Img } from '../lib/image/png.ts';
@@ -134,8 +135,13 @@ export function itemVariationQuote(input: ItemVariationInput): Quote | null {
 		version: itemVariantVersionInput(ctx!.rec, input.slot)
 	};
 }
-export function itemVariationBatches(slot: string) {
-	return (cache.get(doc.id) ?? []).filter((batch) => batch.slot === slot);
+export function itemVariationBatches(slot: string, query = '', category = '') {
+	return (cache.get(doc.id) ?? []).filter(
+		(batch) =>
+			batch.slot === slot &&
+			(!query.trim() ||
+				matchesSearch([category, batch.name, ...batch.candidates.map((item) => item.name)], query))
+	);
 }
 export function clearItemVariationPreview() {
 	currentPreview = undefined;
@@ -501,7 +507,7 @@ export async function finishItemVariation(
 	);
 }
 export async function acceptItemVariation(batchId: string, candidateId: string) {
-	const { ctx, draft, attempt } = await currentDraft(batchId, candidateId);
+	const { ctx, batch, draft, attempt } = await currentDraft(batchId, candidateId);
 	if (activeFinishes.has(candidateId)) throw error();
 	const full = await planFinish(ctx, draft);
 	if (
@@ -509,13 +515,21 @@ export async function acceptItemVariation(batchId: string, candidateId: string) 
 		full.calls.some((call) => !call.recId)
 	)
 		throw error();
+	const jobs = new Map(queue.snapshot().jobs.map((job) => [job.id, job]));
+	const remaining = await readBatch(ctx, batch, jobs);
+	const onlyCandidate =
+		remaining.candidates.length === 1 && remaining.candidates[0].id === candidateId;
 	const result = await evaluateItem(full, ctx);
 	await acceptItem(full, ctx, result, false, (rec) => {
-		replaceBatch(rec, batchId, (batch) => {
-			if (batch.accepted.includes(candidateId)) throw error();
-			batch.accepted.push(candidateId);
-			delete batch.finishes[candidateId];
-			if (batch.accepted.length >= batch.plan.count) delete rec.itemVariations![batchId];
+		replaceBatch(rec, batchId, (current) => {
+			if (current.accepted.includes(candidateId)) throw error();
+			current.accepted.push(candidateId);
+			delete current.finishes[candidateId];
+			if (
+				current.accepted.length >= current.plan.count ||
+				(onlyCandidate && Object.keys(current.finishes).length === 0)
+			)
+				delete rec.itemVariations![batchId];
 		});
 	});
 	clearItemVariationPreview();

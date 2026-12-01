@@ -29,7 +29,7 @@
 	import Sprite from './Sprite.svelte';
 	import { store, toast } from './state.svelte.ts';
 
-	let { slot, label }: { slot: string; label: string } = $props();
+	let { slot, label, query }: { slot: string; label: string; query: string } = $props();
 	type Batch = ReturnType<typeof itemVariationBatches>[number];
 	type Candidate = Batch['candidates'][number];
 	type FinishOffer = NonNullable<Awaited<ReturnType<typeof itemVariationFinishQuote>>>;
@@ -39,7 +39,7 @@
 	const createId = uid + '-create';
 	const portrait = new MediaQuery('(max-width: 900px) and (orientation: portrait)');
 	const placement = $derived(portrait.current ? 'bottom-start' : 'left-start');
-	const batches = $derived(itemVariationBatches(slot));
+	const batches = $derived(itemVariationBatches(slot, query, label));
 	let panel = $state<HTMLElement>();
 	let createButton = $state<HTMLButtonElement>();
 	let activeId = $state('');
@@ -60,17 +60,25 @@
 	let request = 0;
 	let name = $state('');
 	let prompt = $state('');
-	let count = $state(1);
+	let count = $state<number>();
+	const singleQuote = $derived(itemVariationQuote({ slot, name: '', prompt: '', count: 1 }));
+	const tripleQuote = $derived(itemVariationQuote({ slot, name: '', prompt: '', count: 3 }));
+	const defaultCount = $derived(
+		tripleQuote &&
+			singleQuote &&
+			tripleQuote.gens === singleQuote.gens &&
+			tripleQuote.tier === singleQuote.tier
+			? 3
+			: 1
+	);
 	const input: ItemVariationInput = $derived({
 		slot,
 		name: name.trim(),
 		prompt: prompt.trim(),
-		count
+		count: count ?? defaultCount
 	});
 	const quote = $derived(input.name && input.prompt ? itemVariationQuote(input) : null);
-	const counts = $derived(
-		quote?.counts ?? itemVariationQuote({ ...input, count: 1 })?.counts ?? [1]
-	);
+	const counts = $derived(singleQuote?.counts ?? [1]);
 	const estimate = (gens: number) => t('moves.estimate', { gens: formatNumber(gens) });
 	const draftCount = (count: number) => t('itemDrafts.count', { count, n: formatNumber(count) });
 	const status = (value: Batch['status'] | Candidate['phase']) => {
@@ -89,12 +97,10 @@
 	};
 	function pose(key: string) {
 		const [move, direction, frame] = key.split('/') as [string, DirectionName, string];
-		return t('itemDrafts.sourcePose', {
-			pose: t('moveSheet.frameLabel', {
-				move: displayMove(move, store.project?.manifest.rig.animations),
-				direction: displayDirection(direction),
-				number: formatNumber(Number(frame) + 1)
-			})
+		return t('moveSheet.frameLabel', {
+			move: displayMove(move, store.project?.manifest.rig.animations),
+			direction: displayDirection(direction),
+			number: formatNumber(Number(frame) + 1)
 		});
 	}
 	function position(event: {
@@ -229,7 +235,7 @@
 			if (!(await startItemVariations(input, quote))) return;
 			name = '';
 			prompt = '';
-			count = 1;
+			count = undefined;
 			if (formPanel?.matches(':popover-open')) {
 				formPanel.hidePopover();
 				await tick();
@@ -309,8 +315,8 @@
 		</header>
 		{#if batch}
 			<div class="draft-scroll">
-				<p class="muted small">{pose(batch.key)}</p>
 				{#if reviewing && selected && finishOffer}
+					<p class="muted small">{t('itemDrafts.sourcePose', { pose: pose(batch.key) })}</p>
 					<p>{t('moves.frames', { count: finishOffer.frames })}</p>
 					<p class="muted small">{t('itemDrafts.preserve')}</p>
 					{#if selected.warning}
@@ -339,7 +345,11 @@
 					</div>
 				{:else}
 					<div class="pose-line">
-						<p class="muted small">{status(batch.status)}</p>
+						<p class="muted small">
+							{batch.status === 'ready'
+								? t('itemDrafts.sourcePose', { pose: pose(batch.key) })
+								: status(batch.status)}
+						</p>
 						<button
 							class="bu-action"
 							data-variant="quiet"
@@ -352,7 +362,7 @@
 					{#if selected && reviewPoses.length > 1}
 						<select
 							class="bu-select"
-							aria-label={t('itemDrafts.sourcePose', { pose: '' }).trim()}
+							aria-label={t('generationDetails.settings.frame')}
 							bind:value={selectedPose}
 							onchange={() => selected && previewItemVariation(batch.id, selected.id, selectedPose)}
 						>
@@ -376,13 +386,18 @@
 										{#if img}<Sprite {img} k={3} limit={42} label="" />{/if}
 									</span>
 									<span class="bu-tile-label">{candidate.name}</span>
-									<span class="small muted draft-status">
-										{status(candidate.phase)}{#if candidate.warning}
-											<span class="draft-warning">
-												<CircleAlert size={13} />{t('studioModel.health.look')}
-											</span>
-										{/if}
-									</span>
+									{#if candidate.phase === 'finishing' || candidate.phase === 'stopped' || candidate.warning}
+										<span class="small muted draft-status">
+											{#if candidate.phase === 'finishing' || candidate.phase === 'stopped'}
+												{status(candidate.phase)}
+											{/if}
+											{#if candidate.warning}
+												<span class="draft-warning">
+													<CircleAlert size={13} />{t('studioModel.health.look')}
+												</span>
+											{/if}
+										</span>
+									{/if}
 								</button>
 							{/each}
 						</div>
@@ -423,7 +438,7 @@
 	</div>
 </div>
 
-{#if itemVariationEligible(slot) || creating || createOpen}
+{#if (!query.trim() && itemVariationEligible(slot)) || creating || createOpen}
 	<button
 		bind:this={createButton}
 		class="bu-tile item-tile"
@@ -466,13 +481,19 @@
 				</label>
 				<label>
 					{t('itemDrafts.quantity')}
-					<select class="bu-select" bind:value={count}>
+					<select
+						class="bu-select"
+						value={input.count}
+						onchange={(event) => (count = Number(event.currentTarget.value))}
+					>
 						{#each counts as amount (amount)}
 							<option value={amount}>{formatNumber(amount)}</option>
 						{/each}
 					</select>
 				</label>
-				{#if quote}<p class="muted small">{pose(quote.key)}</p>{/if}
+				{#if quote}<p class="muted small">
+						{t('itemDrafts.sourcePose', { pose: pose(quote.key) })}
+					</p>{/if}
 				<div class="draft-actions">
 					<button
 						class="bu-action"
@@ -535,6 +556,7 @@
 	}
 	.draft-scroll {
 		display: grid;
+		grid-auto-rows: max-content;
 		gap: 8px;
 		min-height: 0;
 		overflow: auto;

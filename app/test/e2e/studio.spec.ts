@@ -10538,7 +10538,9 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 		const form = page.getByRole('dialog', { name: 'New previews · Legs', exact: true });
 		await form.getByRole('textbox', { name: 'Item name', exact: true }).fill(batchName);
 		await form.getByRole('textbox', { name: 'Prompt', exact: true }).fill('Tailored trousers');
-		await form.getByRole('combobox', { name: 'Number of previews', exact: true }).selectOption('3');
+		await expect(
+			form.getByRole('combobox', { name: 'Number of previews', exact: true })
+		).toHaveValue('3');
 		expect(posts).toEqual([]);
 		await form.getByRole('button', { name: 'Generate previews · ~10 gens', exact: true }).click();
 	}
@@ -10575,6 +10577,12 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await expect(first).toHaveAttribute('aria-pressed', 'false');
 	await expect(second).toHaveAttribute('aria-pressed', 'true');
 	await expect.poll(() => showsColor(blue)).toBe(true);
+	await page.keyboard.press('Escape');
+	await expect(review).toBeHidden();
+	await expect(batch).toBeFocused();
+	await expect.poll(() => showsColor(blue)).toBe(false);
+	await batch.click();
+	await second.click();
 	await outfit.click();
 	await expect.poll(() => showsColor(blue)).toBe(false);
 	await expect(saved).toHaveCount(0);
@@ -10586,10 +10594,18 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await equipmentGroup(page, 'Legs');
 	await expect(saved).toHaveCount(1);
 	await expect(batch).toContainText('1 draft');
+	const search = page.getByRole('searchbox', { name: 'Search wardrobe', exact: true });
+	await search.fill(batchName + ' 3');
+	await expect(batch).toBeVisible();
+	await expect(saved).toHaveCount(0);
 	await batch.click();
 	await expect(options).toHaveCount(1);
 	await options.click();
 	await expect.poll(() => showsColor(blue)).toBe(true);
+	await review.getByRole('button', { name: 'Add to Wardrobe · Free', exact: true }).click();
+	await expect(batch).toHaveCount(0);
+	await search.fill('');
+	await expect(saved).toHaveCount(2);
 	expect(posts).toEqual(['/v2/inpaint-v3']);
 });
 

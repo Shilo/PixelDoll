@@ -261,6 +261,20 @@ as a reference, including characters with only two or diagonal views. This can c
 price is shown before spending. If a character has no identifiable complete standing move, creation stops before spending
 and asks for standing views. Missing item frames stay hidden in preview and empty in exports, with a notice.
 
+### Try on item drafts
+
+Use **New previews** in an eligible Wardrobe category to draw one or more designs on one saved character pose. The
+form shows the source and generation estimate. The number of previews available depends on the frame size and
+whether PixelDoll has stored joints for that pose.
+
+The results arrive in a travel case in that category. Open it and select a draft to try it on. The case stays open
+while you compare. **Current outfit** shows the same pose with your saved equipment. Click outside or press Escape
+to end the try-on.
+
+Choose **Finish** to review the missing frames and their cost. PixelDoll keeps the chosen preview and generates only
+the remaining independently drawn frames. Mirrored views reuse their source. When coverage is complete, **Add to
+Wardrobe · Free** saves the item. Other drafts stay in the case.
+
 ### While it generates
 
 The item's card fills in as PixelLab answers with its standing views, with a spinner on the
