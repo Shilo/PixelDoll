@@ -4045,7 +4045,7 @@ test('Moves stays in place, disabled with its reason, in the live views', async 
 	const tabs = page.getByRole('tablist', { name: 'Customization panels' });
 	const moves = tabs.getByRole('tab', { name: 'Moves', exact: true });
 	const states = tabs.getByRole('tab', { name: 'States', exact: true });
-	const shop = tabs.getByRole('tab', { name: 'Shop', exact: true });
+	const shop = tabs.getByRole('tab', { name: 'Try on', exact: true });
 	const before = (await moves.boundingBox())!;
 	const views = page.getByRole('group', { name: 'Character view', exact: true });
 	for (const view of ['Top-down', 'Side-scroller']) {
@@ -4053,7 +4053,7 @@ test('Moves stays in place, disabled with its reason, in the live views', async 
 		await expect(moves).toHaveAttribute('aria-disabled', 'true');
 		await expect(states).toHaveAttribute('aria-disabled', 'true');
 		await expect(shop).toHaveAttribute('aria-disabled', 'true');
-		await expect(shop).toHaveAccessibleDescription('Open Preview to use Shop.');
+		await expect(shop).toHaveAccessibleDescription('Open Preview to try on looks.');
 		await expect(moves).toHaveAccessibleDescription(/Moves are picked in Preview/);
 		const box = (await moves.boundingBox())!;
 		expect(Math.abs(box.x - before.x) + Math.abs(box.width - before.width)).toBeLessThan(1);

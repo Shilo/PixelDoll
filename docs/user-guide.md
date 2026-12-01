@@ -261,23 +261,19 @@ as a reference, including characters with only two or diagonal views. This can c
 price is shown before spending. If a character has no identifiable complete standing move, creation stops before spending
 and asks for standing views. Missing item frames stay hidden in preview and empty in exports, with a notice.
 
-### Try on item drafts
+### Try on looks
 
-Open **Shop** in Preview and choose **New drafts**. Pick a category and describe the item. The slider shows
-how many drafts PixelLab can draw on one saved character pose and estimates the cost before you enter a prompt.
-A 64 × 64 character starts with 16 drafts for about 10 gens. The prompt supplies the name unless you enter one under
-**Advanced**.
+Open **Try on** in Preview and choose **New looks**. Pick a category and describe the item. The slider shows how many
+looks you’ll get and what they’ll cost. A 64 × 64 character starts with 16 looks for about 10 gens. Your description
+supplies the name unless you enter one under **Advanced**.
 
-The results arrive in a folder in Shop. Its cover shows up to four drafts. Select a folder to expand it beneath its row,
-and select it again to close it. Try on a draft, or use the equipped item and **Empty** in the comparison tile to see the
-same pose with or without the saved item in that category. Open the ⋮ menu on a draft or folder and choose **Move to Trash**. Moving a
-folder also moves the drafts still inside it. If generation is pending, check **Activity** and wait for it to finish.
-Restore drafts and folders from **Settings → Trash**. If a draft's folder is also in Trash, restore the folder first.
+The looks arrive in a suitcase. Select it to open it beneath its row, and select it again to close it. Try on a look,
+or use the equipped item and **Empty** to compare. You can move a look or an entire suitcase to Trash from its ⋮ menu.
+Bring either back from **Settings → Trash**. If both are there, restore the suitcase first.
 
-Choose **Finish** to review the remaining standing views and their cost in the New item sheet. PixelDoll keeps the
-chosen design as the reference and draws the other standing views. Mirrored views reuse their source. Once the standing
-views are ready, the item appears in Wardrobe. Add artwork for moves and other States from the saved item's details.
-If the draft already covers Standing, **Add to Wardrobe · Free** saves it immediately. Other drafts stay in the folder.
+Choose **Add to Wardrobe** for your favorite. If PixelDoll needs to draw other standing angles, you’ll see the cost
+before you commit. You can add the look to moves and other States from the saved item in Wardrobe. If the standing
+angles are ready, **Add to Wardrobe · Free** saves it right away. The other looks stay in the suitcase.
 
 ### While it generates
 

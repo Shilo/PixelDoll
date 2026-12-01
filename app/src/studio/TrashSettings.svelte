@@ -4,7 +4,7 @@
 	import ReportButton from './ReportButton.svelte';
 	import {
 		Clapperboard,
-		FolderOpen,
+		Luggage,
 		Layers2,
 		PersonStanding,
 		RotateCcw,
@@ -49,7 +49,7 @@
 		state: { key: 'recentlyDeleted.kind.state', icon: PersonStanding },
 		outfit: { key: 'recentlyDeleted.kind.outfit', icon: Shirt },
 		'shop-draft': { key: 'recentlyDeleted.kind.shopDraft', icon: Shirt },
-		'shop-folder': { key: 'recentlyDeleted.kind.shopFolder', icon: FolderOpen }
+		'shop-folder': { key: 'recentlyDeleted.kind.shopFolder', icon: Luggage }
 	} as const;
 	/** A State is a clip like a move; its row says what it was, not how it is stored. */
 	function kindOf(entry: RecentlyDeleted): keyof typeof KIND {

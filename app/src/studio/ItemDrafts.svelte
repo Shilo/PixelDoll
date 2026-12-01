@@ -12,7 +12,7 @@
 	import { selectedTab, successorFocus } from './experience/focus.ts';
 	import { croppedThumbnail } from './experience/thumbnails.svelte.ts';
 	import GroupIcon from './GroupIcon.svelte';
-	import { ArrowLeft, Ban, ChevronRight, FolderOpen, Plus } from './icons.ts';
+	import { ArrowLeft, Ban, ChevronRight, Luggage, Plus } from './icons.ts';
 	import ItemTileFrame, { openTileMenu } from './ItemTileFrame.svelte';
 	import {
 		acceptItemVariation,
@@ -105,6 +105,10 @@
 	);
 	let finishOffer = $state<FinishOffer | null>(null);
 	let pricing = $state(false);
+	const addPrice = $derived(selected?.phase === 'complete' ? 0 : finishOffer?.gens);
+	const canAdd = $derived(
+		selected?.phase === 'complete' || (selected?.phase === 'preview' && !!finishOffer)
+	);
 	let busy = $state(false);
 	let creating = $state(false);
 	let createOpen = $state(false);
@@ -253,8 +257,8 @@
 		const chosenRequest = ++request;
 		selectedId = candidate.id;
 		selectedPose = batch.key as CellKey;
-		finishOffer = null;
 		pricing = candidate.phase === 'preview';
+		if (!pricing) finishOffer = null;
 		try {
 			previewItemVariation(batch.id, candidate.id);
 			if (pricing) {
@@ -262,10 +266,18 @@
 				if (chosenRequest === request) finishOffer = offer;
 			}
 		} catch (error) {
-			toast(errorMessage(error), { tone: 'danger', error });
+			if (chosenRequest === request) {
+				finishOffer = null;
+				toast(errorMessage(error), { tone: 'danger', error });
+			}
 		} finally {
 			if (chosenRequest === request) pricing = false;
 		}
+	}
+	function addSelected(batch: Batch) {
+		if (!selected || !canAdd || pricing || busy) return;
+		if (addPrice === 0) void add(batch, selected);
+		else if (finishOffer) openItemVariationFinish(batch.id, selected.id, finishOffer);
 	}
 	function stepBack() {
 		if (createOpen) void closeCreate();
@@ -376,32 +388,22 @@
 					{/each}
 				</select>
 			{/if}
-			{#if selected?.phase === 'complete' || (selected?.phase === 'preview' && finishOffer?.gens === 0)}
-				<button
-					class="bu-action selection-action"
-					data-variant="primary"
-					type="button"
-					aria-label={t('itemDrafts.addFree')}
-					disabled={busy}
-					onclick={() => selected && add(batch, selected)}
-				>
-					{t('itemDrafts.addShort')}
-				</button>
-			{:else if pricing}
-				<span class="sr" role="status">{t('common.preparing')}</span>
-			{:else if selected?.phase === 'preview' && finishOffer}
-				<button
-					class="bu-action selection-action"
-					data-variant="primary"
-					type="button"
-					aria-label={reviewLabel(selected.name, finishOffer.gens)}
-					disabled={busy}
-					onclick={() =>
-						selected && finishOffer && openItemVariationFinish(batch.id, selected.id, finishOffer)}
-				>
-					{t('itemDrafts.finishShort', { estimate: estimate(finishOffer.gens) })}
-				</button>
-			{/if}
+			<button
+				class="bu-action selection-action"
+				class:action-hidden={!selected}
+				data-variant="primary"
+				type="button"
+				aria-busy={pricing}
+				aria-label={addPrice && selected ? reviewLabel(selected.name, addPrice) : undefined}
+				disabled={busy || (!pricing && !canAdd)}
+				onclick={() => addSelected(batch)}
+			>
+				{addPrice === undefined
+					? t('itemDrafts.add')
+					: addPrice === 0
+						? t('itemDrafts.addFree')
+						: t('itemDrafts.finishShort', { estimate: estimate(addPrice) })}
+			</button>
 			<ShopTileMenu
 				id={folderMenuId(batch.id)}
 				name={batch.name}
@@ -551,7 +553,7 @@
 									label=""
 								/>
 							{:else}
-								<FolderOpen size={25} />
+								<Luggage size={25} />
 							{/each}
 						</span>
 						<span
@@ -609,15 +611,7 @@
 					disabled={creating || choices.length < 2}
 					oninput={(event) => (count = choices[event.currentTarget.valueAsNumber]?.count)}
 				/>
-				<p id={costId} class="pose-line muted small">
-					<span
-						>{t(quote.count === 1 ? 'itemDrafts.editAnimationPro' : 'itemDrafts.inpaintPro')}</span
-					>
-					<span>{estimate(quote.gens)}</span>
-				</p>
-				<p class="muted small">
-					{t('itemDrafts.sourcePose', { pose: pose(quote.key) })}
-				</p>
+				<p id={costId} class="muted small">{estimate(quote.gens)}</p>
 			{/if}
 			<div class="draft-prompt">
 				<label for={promptId}>{t('itemDrafts.what')}</label>
@@ -637,6 +631,16 @@
 			<details class="disclosure" bind:open={advanced}>
 				<summary><ChevronRight size={14} />{t('common.advanced')}</summary>
 				<div>
+					{#if quote}
+						<p class="pose-line muted small">
+							<span
+								>{t(
+									quote.count === 1 ? 'itemDrafts.editAnimationPro' : 'itemDrafts.inpaintPro'
+								)}</span
+							>
+							<span>{t('itemDrafts.sourcePose', { pose: pose(quote.key) })}</span>
+						</p>
+					{/if}
 					<label class="draft-name">
 						{t('itemDrafts.itemName')}
 						<input
@@ -782,6 +786,9 @@
 		font-size: 0.85rem;
 		white-space: normal;
 		overflow-wrap: anywhere;
+	}
+	.selection-action.action-hidden {
+		visibility: hidden;
 	}
 	.baseline-tile[data-split] {
 		display: grid;

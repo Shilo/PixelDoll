@@ -534,7 +534,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 		</div>
 	{:else if variation}
 		<div class="form">
-			<p class="muted small">{t('newItem.standingFirst')}</p>
+			<p class="muted small">{t('itemDrafts.preserve')}</p>
 			<div class="field">
 				<SlotPicker
 					manifest={m}
@@ -546,12 +546,13 @@ ${name}` !== typedAtStart || reference !== openedReference
 					onselect={(key) => (group = key)}
 				/>
 			</div>
-			<div class="field">
-				<span class="label">{t('newItem.drawing')}</span>
-				<span>{t('newItem.direct')}</span>
-			</div>
-			{#if finishOffer}<p>{t('moves.frames', { count: finishOffer.frames })}</p>{/if}
-			<p class="muted small">{t('itemDrafts.preserve')}</p>
+			<details class="disclosure">
+				<summary><ChevronRight size={14} />{t('common.advanced')}</summary>
+				<div class="field">
+					<span class="label">{t('newItem.drawing')}</span>
+					<span>{t('newItem.direct')}</span>
+				</div>
+			</details>
 			{#if finishNotice}
 				<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
 					{finishNotice}
