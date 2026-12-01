@@ -38,6 +38,7 @@
 	import { displayNestedMessage } from './nestedMessage.ts';
 	import { sharedItemsHidden } from './wardrobeVisibility.svelte.ts';
 	import { createFavoriteSearch } from './searchVisibility.svelte.ts';
+	import { contextMenu } from '../lib/input/contextMenu.ts';
 	import {
 		ui,
 		doc,
@@ -50,6 +51,7 @@
 		genOf,
 		genProgress,
 		openNewItem,
+		openImport,
 		randomize,
 		randomizeGroup,
 		groupRandomChoices,
@@ -99,6 +101,7 @@
 		ArrowDown,
 		ArrowUp,
 		Ban,
+		Briefcase,
 		Check,
 		ChevronRight,
 		CircleAlert,
@@ -107,7 +110,7 @@
 		Eye,
 		EyeOff,
 		GripVertical,
-		Briefcase,
+		Import,
 		Pencil,
 		PersonStanding,
 		Plus,
@@ -503,6 +506,8 @@
 	}
 
 	type Section = (typeof sections)[number];
+	const sectionHasGear = (s: Section) =>
+		s.items.length > 0 || s.pending.length > 0 || s.others.length > 0 || s.worn;
 	const wardrobeKey = (key: string) => JSON.stringify([doc.id, key]);
 	const offerTileKey = (item: Item, sourceId: string) => 'offer:' + itemKey(item, sourceId);
 	function tilesFor(section: Section) {
@@ -928,6 +933,11 @@
 	const slotEntry = $derived(
 		own.find((slot) => slot.key === slotFor) ?? notShown.find((slot) => slot.key === slotFor)
 	);
+	const slotItemActions = $derived(
+		!favoritesOnly && slotAt >= 0
+			? filteredSections.find((s) => s.key === slotFor && sectionHasGear(s))
+			: undefined
+	);
 	const slotCustom = $derived(!!m && categories(m).some((c) => c.key === slotFor && c.custom));
 	/** Why a slot can't be hidden now (it holds items or attempts), or '' when it is empty. */
 	function hideBlock(key: string, label: string) {
@@ -948,6 +958,10 @@
 		if (slotMenuOpen && !slotEntry) slotMenu?.hidePopover();
 	});
 	const closeSlotMenu = () => slotMenu?.hidePopover();
+	function selectSlotMenu(key: string) {
+		if (slotMenuOpen && slotFor !== key) closeSlotMenu();
+		slotFor = key;
+	}
 	function openSlotMenu(key: string, element: HTMLElement) {
 		closeSlotMenu();
 		slotFor = key;
@@ -1341,8 +1355,7 @@
 	 the Equipped picker, menus included. `picked`: a choice wears in place and closes the picker. -->
 {#snippet slotTiles(s: Section, picked: boolean)}
 	{@const lower = getLocale() === 'en' ? s.label.toLowerCase() : s.label}
-	{@const count = s.fromOthers ? s.others.length : s.items.length + s.pending.length}
-	{@const hasGear = count > 0 || s.others.length > 0 || s.worn}
+	{@const hasGear = sectionHasGear(s)}
 	<div
 		class="slot-tiles"
 		data-rows
@@ -1872,9 +1885,8 @@
 				{#each filteredSections as s (s.key)}
 					{@const lower = getLocale() === 'en' ? s.label.toLowerCase() : s.label}
 					{@const count = s.fromOthers ? s.others.length : s.items.length + s.pending.length}
-					{@const hasGear = count > 0 || s.others.length > 0 || s.worn}
 					<section
-						class="slot-section"
+						class={['slot-section', !s.fromOthers && 'hover-actions-section']}
 						data-group={s.key}
 						data-own={!s.fromOthers || undefined}
 						id={sectionId(s.key)}
@@ -1900,11 +1912,7 @@
 										popovertarget="slot-menu"
 										aria-haspopup="menu"
 										aria-expanded={slotMenuOpen && slotFor === s.key}
-										onclick={() => {
-											// The same header toggles the menu closed; another header reopens it for its slot.
-											if (slotMenuOpen && slotFor !== s.key) closeSlotMenu();
-											slotFor = s.key;
-										}}
+										onclick={() => selectSlotMenu(s.key)}
 										oncontextmenu={(e) => {
 											e.preventDefault();
 											if (!armed && !drag && !(slotMenuOpen && slotFor === s.key))
@@ -1932,27 +1940,7 @@
 										>{t('wardrobe.itemCount', { count, n: formatNumber(count) })}</span
 									></span
 								>{/if}
-							{#if !favoritesOnly && !s.fromOthers && hasGear}
-								{#if s.worn}
-									<button
-										class="bu-action section-action"
-										data-variant="quiet"
-										aria-label={t('wardrobe.takeOffLower', { lower })}
-										title={t('wardrobe.takeOffLower', { lower })}
-										data-trail="wardrobe.takeOffSlot"
-										onclick={(e) => takeOff([s.key], e.currentTarget)}
-										><RotateCcw size={16} /></button
-									>
-								{/if}
-								<button
-									class="bu-action section-action"
-									data-variant="quiet"
-									aria-label={t('wardrobe.randomLowerItem', { lower })}
-									title={t('wardrobe.randomLowerItem', { lower })}
-									disabled={!s.choices}
-									data-trail="wardrobe.randomSlot"
-									onclick={() => randomizeGroup(s.key)}><Shuffle size={16} /></button
-								>
+							{#if !favoritesOnly && !s.fromOthers && sectionHasGear(s)}
 								<button
 									class="bu-action section-action"
 									data-variant="quiet"
@@ -1961,6 +1949,20 @@
 									aria-label={t('wardrobe.newLowerItem', { lower })}
 									title={t('wardrobe.newLowerItem', { lower })}
 									onclick={() => openNewItem(s.key)}><Plus size={18} /></button
+								>
+							{/if}
+							{#if !s.fromOthers}
+								<button
+									class="bu-action section-action section-more hover-actions-button"
+									data-variant="quiet"
+									data-trail="wardrobe.slotMore"
+									popovertarget="slot-menu"
+									aria-haspopup="menu"
+									aria-expanded={slotMenuOpen && slotFor === s.key}
+									aria-label={t('experience.moreActionsFor', { name: s.label })}
+									title={t('experience.moreActionsFor', { name: s.label })}
+									{@attach contextMenu((button) => openSlotMenu(s.key, button))}
+									onclick={() => selectSlotMenu(s.key)}><EllipsisVertical size={18} /></button
 								>
 							{/if}
 						</div>
@@ -2114,15 +2116,28 @@
 			<div
 				id="slot-menu"
 				class="menu bu-popover-anchor"
-				data-placement="bottom-start"
 				popover
 				role="menu"
 				aria-label={slotEntry
 					? t('wardrobe.slotLabel', { label: slotEntry.label })
 					: t('wardrobe.slot')}
 				bind:this={slotMenu}
+				onfocusout={(e) => {
+					const to = e.relatedTarget;
+					if (
+						slotMenuOpen &&
+						to instanceof HTMLElement &&
+						!slotMenu?.contains(to) &&
+						!to.matches('[popovertarget="slot-menu"]:active')
+					)
+						closeSlotMenu();
+				}}
 				ontoggle={(e) => {
 					slotMenuOpen = e.newState === 'open';
+					if (slotMenuOpen)
+						e.currentTarget.dataset.placement = e.source?.matches('.section-more')
+							? 'bottom-end'
+							: 'bottom-start';
 					popoverFocus(e);
 				}}
 			>
@@ -2142,6 +2157,57 @@
 								}}><Eye size={16} aria-hidden="true" />{t('wardrobe.showSlot')}</button
 							>
 						{:else}
+							{@const canImport = !isDemo() && !favoritesOnly}
+							{#if slotItemActions}
+								{@const actions = slotItemActions}
+								{@const lower = getLocale() === 'en' ? s.label.toLowerCase() : s.label}
+								<button
+									class="row"
+									data-variant="quiet"
+									role="menuitem"
+									data-trail="wardrobe.randomSlot"
+									aria-disabled={!actions.choices || undefined}
+									onclick={() => {
+										if (!actions.choices) return;
+										closeSlotMenu();
+										randomizeGroup(s.key);
+									}}
+									><Shuffle size={16} aria-hidden="true" />{t('wardrobe.randomLowerItem', {
+										lower
+									})}</button
+								>
+								<button
+									class="row"
+									data-variant="quiet"
+									role="menuitem"
+									data-trail="wardrobe.takeOffSlot"
+									aria-disabled={!actions.worn || undefined}
+									onclick={() => {
+										if (!actions.worn) return;
+										closeSlotMenu();
+										clearSlots([s.key]);
+									}}
+									><RotateCcw size={16} aria-hidden="true" />{t('wardrobe.takeOffLower', {
+										lower
+									})}</button
+								>
+							{/if}
+							{#if canImport}
+								<button
+									class="row"
+									data-variant="quiet"
+									role="menuitem"
+									data-trail="slotMenu.import"
+									onclick={() => {
+										closeSlotMenu();
+										openImport('items', undefined, s.key);
+									}}
+									><Import size={16} aria-hidden="true" />{openerLabel(
+										t('itemImport.title')
+									)}<SurfaceChevron /></button
+								>
+							{/if}
+							{#if slotItemActions || canImport}<hr />{/if}
 							<button
 								class="row"
 								data-variant="quiet"
@@ -2448,6 +2514,10 @@
 	}
 	.wardrobe-section-head .section-action {
 		margin: 0;
+	}
+	/* Keep the category action visible in the phone layout even when a mouse is connected. */
+	:global(.phone-layout) .wardrobe .slot-section .wardrobe-section-head .section-more {
+		opacity: 1;
 	}
 	.not-shown-toggle > :global(svg) {
 		flex: none;

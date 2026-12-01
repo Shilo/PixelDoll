@@ -1236,8 +1236,7 @@ dialog.sheet.side::backdrop {
 	outline: none;
 }
 /* Full 44px targets in every header, whatever the control height. */
-.btn.icon.surface-close,
-.btn.icon.surface-opener {
+.btn.icon.surface-close {
 	flex: none;
 	width: 44px;
 	height: 44px;
@@ -1253,6 +1252,32 @@ dialog.sheet.side::backdrop {
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
+}
+.sheet-head-paired {
+	/* Back and the opener each keep their 44 px target, with the sheet-start gap between them. */
+	grid-template-columns: minmax(92px, 1fr) minmax(0, auto) minmax(92px, 1fr);
+}
+.surface-opener[data-compact] {
+	position: relative;
+	flex: none;
+	gap: 6px;
+	max-width: none;
+	padding-inline: 8px;
+}
+.surface-opener[data-compact] .surface-back-label {
+	flex: none;
+	white-space: nowrap;
+}
+.sheet-head-paired .surface-back:not(.surface-opener) {
+	flex-shrink: 0;
+}
+.surface-back[data-icon-only] {
+	width: 44px;
+	padding-inline: 0;
+}
+.surface-back[data-icon-only] .surface-back-label {
+	position: absolute;
+	visibility: hidden;
 }
 @media (max-width: 420px) {
 	.surface-back:not(.surface-opener) {

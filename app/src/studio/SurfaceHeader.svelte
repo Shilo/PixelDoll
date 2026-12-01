@@ -29,10 +29,8 @@
 		end?: Snippet;
 		back?: () => void;
 		backTo?: string;
-		/** A sibling page the sheet can open (Export's Settings); Back takes its place inside that page. `iconOnly` shows just
-		 *  the icon, named by its label and tooltip (Import, an infrequent page of New item, New move and New State), after Back
-		 *  when the sheet also has one (New move queued over a running move). */
-		opener?: { label: string; icon: Component; onclick: () => void; iconOnly?: boolean };
+		/** A compact opener can sit beside Back and drops its label when the header runs out of room. */
+		opener?: { label: string; icon: Component; onclick: () => void; compact?: boolean };
 		/** A full-window screen names itself beside Back, as the top bar names the open character. */
 		titleAtStart?: boolean;
 		/** The id of a note about what leaving does, read with the exit control (Back on a screen, else the X). */
@@ -42,34 +40,60 @@
 		locked?: boolean;
 		titleElement?: HTMLHeadingElement;
 	} = $props();
+
+	let backButton = $state<HTMLButtonElement>();
+
+	function fitOpenerLabel(button: HTMLButtonElement, backControl?: HTMLButtonElement) {
+		const start = button.parentElement!;
+		const label = button.querySelector('.surface-back-label')!;
+		const fits = () => {
+			const available = start.getBoundingClientRect();
+			const openerBounds = button.getBoundingClientRect();
+			return openerBounds.left >= available.left && openerBounds.right <= available.right;
+		};
+		const fit = () => {
+			// Measure against the header track with Back at its full width. Collapse Import first.
+			backControl?.removeAttribute('data-icon-only');
+			button.removeAttribute('data-icon-only');
+			if (fits()) return;
+			button.setAttribute('data-icon-only', '');
+			if (!fits()) backControl?.setAttribute('data-icon-only', '');
+		};
+		const resize = new ResizeObserver(fit);
+		resize.observe(start);
+		resize.observe(label);
+		if (backControl) resize.observe(backControl);
+		fit();
+		return () => {
+			resize.disconnect();
+			backControl?.removeAttribute('data-icon-only');
+		};
+	}
 </script>
 
 {#snippet titleHeading()}
 	<h2 id={titleId} class="sheet-title" tabindex="-1" bind:this={titleElement}>{title}</h2>
 {/snippet}
 
-<header class="sheet-head">
+<header class={['sheet-head', back && opener?.compact && 'sheet-head-paired']}>
 	<div class="sheet-start">
 		{#if back}<BackButton
+				bind:ref={backButton}
 				onclick={back}
 				to={backTo}
 				disabled={locked}
 				describedBy={end ? exitNote : undefined}
 			/>
 		{/if}
-		{#if opener?.iconOnly}<button
-				type="button"
-				class="bu-action btn plain icon surface-opener"
-				data-variant="quiet"
-				aria-label={opener.label}
-				title={opener.label}
-				disabled={locked}
-				onclick={opener.onclick}><opener.icon size={20} aria-hidden="true" /></button
-			>{:else if opener && !back}<button
+		{#if opener && (!back || opener.compact)}<button
 				type="button"
 				class="bu-action btn plain surface-back surface-opener"
+				data-compact={opener.compact || undefined}
 				data-variant="quiet"
+				aria-label={opener.label}
+				title={opener.compact ? opener.label : undefined}
 				disabled={locked}
+				{@attach opener.compact ? (button) => fitOpenerLabel(button, backButton) : undefined}
 				onclick={opener.onclick}
 				><opener.icon size={16} aria-hidden="true" /><span class="surface-back-label"
 					>{opener.label}</span

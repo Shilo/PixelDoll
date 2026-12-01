@@ -7,7 +7,7 @@
 @media (hover: hover) and (pointer: fine) {
 	.hover-actions:not(:hover):not(:has(:focus-visible))
 		> .hover-actions-button:not([aria-expanded='true']),
-	/* A whole section's ⋮ (Colors), which sits in its header rather than as an immediate child. */
+	/* A category's ⋮ sits inside its header, which is nested in the section. */
 	.hover-actions-section:not(:hover):not(:has(:focus-visible))
 		.hover-actions-button:not([aria-expanded='true']) {
 		opacity: 0;

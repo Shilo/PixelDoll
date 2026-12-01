@@ -2881,7 +2881,9 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	// New move pages to Import and back, then browses for the ZIP there.
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const moveSheet = page.getByRole('dialog', { name: 'New move', exact: true });
-	const importMoves = moveSheet.getByRole('button', { name: 'Import moves', exact: true });
+	const importMoves = moveSheet.getByRole('button', { name: 'Import', exact: true });
+	await expect(importMoves.locator('svg')).toBeVisible();
+	await expect(importMoves.getByText('Import', { exact: true })).toBeVisible();
 	await importMoves.click();
 	const sheet = page.getByRole('dialog', { name: 'Import moves', exact: true });
 	await expect(sheet.getByRole('heading', { name: 'Import moves', exact: true })).toBeFocused();
@@ -2915,11 +2917,41 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	const stateSheet = page.getByRole('dialog', { name: 'Import states', exact: true });
 	await expect(stateSheet.getByRole('status')).toHaveText(sameBody);
 	await stateSheet.getByRole('button', { name: 'Back to New state', exact: true }).click();
-	await expect(page.getByRole('dialog', { name: 'New state', exact: true })).toBeVisible();
+	const newState = page.getByRole('dialog', { name: 'New state', exact: true });
+	const importStates = newState.getByRole('button', { name: 'Import', exact: true });
+	await expect(importStates).toBeFocused();
+	await importStates.click();
+	await expect(stateSheet.getByRole('heading', { name: 'Import states' })).toBeFocused();
+	await stateSheet.getByRole('button', { name: 'Close', exact: true }).click();
+	// A state opened from a move has Back beside Import. The label follows the available header space.
+	await equipmentMode(page, 'Moves');
+	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'View and edit…', exact: true }).click();
+	const capture = page.locator('dialog[open] [data-trail="clipWindow.addState"]');
 	await page
-		.getByRole('dialog', { name: 'New state', exact: true })
-		.getByRole('button', { name: 'Close', exact: true })
+		.locator('dialog[open] details:has([data-trail="clipWindow.addState"]) > summary')
 		.click();
+	await capture.click();
+	await page.setViewportSize({ width: 320, height: 568 });
+	await expect(importStates.getByText('Import', { exact: true })).toBeHidden();
+	await expect(importStates.locator('svg')).toBeVisible();
+	await importStates.click();
+	await expect(stateSheet.getByRole('heading', { name: 'Import states' })).toBeFocused();
+	await stateSheet.getByRole('button', { name: 'Back to New state', exact: true }).click();
+	await expect(importStates).toBeFocused();
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect(importStates.getByText('Import', { exact: true })).toBeVisible();
+	const backToWalk = newState.getByRole('button', { name: 'Back to Walk', exact: true });
+	for (const viewport of [
+		{ width: 568, height: 320 },
+		{ width: 844, height: 390 }
+	]) {
+		await page.setViewportSize(viewport);
+		await expect(backToWalk.locator('svg')).toBeVisible();
+		await expect(backToWalk.getByText('Back', { exact: true })).toBeHidden();
+	}
+	await newState.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.setViewportSize({ width: 1280, height: 800 });
 	// Items: trash one, then New item pages to Import, keeping its typed draft, and takes the ZIP dropped on the page.
 	await equipmentMode(page, 'Wardrobe');
 	const hat = page.locator('.equipment-scroll .item-tile', { hasText: 'Wizard hat' });
@@ -2934,12 +2966,21 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	const itemSheet = page.getByRole('dialog', { name: 'New item', exact: true });
 	const prompt = itemSheet.getByRole('textbox', { name: 'What is it?', exact: true });
 	await prompt.fill('a straw hat');
-	await itemSheet.getByRole('button', { name: 'Import items', exact: true }).click();
+	const importItems = itemSheet.getByRole('button', { name: 'Import', exact: true });
+	await expect(importItems.locator('svg')).toBeVisible();
+	await importItems.click();
 	const items = page.getByRole('dialog', { name: 'Import items', exact: true });
 	await expect(items.getByRole('heading', { name: 'Import items', exact: true })).toBeFocused();
 	await items.getByRole('button', { name: 'Back to New item', exact: true }).click();
 	await expect(prompt).toHaveValue('a straw hat');
-	await itemSheet.getByRole('button', { name: 'Import items', exact: true }).click();
+	await expect(importItems).toBeFocused();
+	await prompt.fill('');
+	await itemSheet.getByRole('button', { name: 'Close', exact: true }).click();
+	const headMore = page.getByRole('button', { name: 'More actions for Head', exact: true });
+	const importFromCategory = page.getByRole('menuitem', { name: 'Import items…', exact: true });
+	await headMore.click();
+	await importFromCategory.click();
+	await expect(items.getByRole('heading', { name: 'Import items', exact: true })).toBeFocused();
 	const area = items.getByRole('region', { name: 'PixelDoll ZIP drop area', exact: true });
 	drop = await dragZip(area);
 	await expect(area).toContainText('Release ZIP to preview');
