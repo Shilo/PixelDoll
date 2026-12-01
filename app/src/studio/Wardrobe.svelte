@@ -697,13 +697,16 @@
 	const scrolled = () => (spyFrame ||= requestAnimationFrame(spy));
 	let previousOrder = '';
 	let restoreAnchor: { element: HTMLElement; top: number; key: string } | null = null;
+	let revealReordered = '';
 	$effect.pre(() => {
 		const order = own.map((slot) => slot.key).join('\0');
 		const changed = previousOrder && order !== previousOrder;
 		previousOrder = order;
 		const anchor = restoreAnchor;
 		restoreAnchor = null;
-		if (!changed || !list || untrack(() => ui.group !== reported)) return;
+		const moved = revealReordered;
+		revealReordered = '';
+		if (!changed || !list || (!moved && untrack(() => ui.group !== reported))) return;
 		const top = list.scrollTop;
 		void tick().then(() => {
 			if (!list) return;
@@ -718,6 +721,15 @@
 						: top,
 				behavior: 'instant'
 			});
+			if (moved) {
+				const button = list.querySelector<HTMLElement>(`[data-slot-button="${CSS.escape(moved)}"]`);
+				const rect = button?.getBoundingClientRect();
+				const box = list.getBoundingClientRect();
+				if (rect && (rect.top < box.top || rect.bottom > box.bottom)) {
+					void show(moved, true);
+					button?.focus({ preventScroll: true });
+				}
+			}
 			spy();
 		});
 	});
@@ -942,17 +954,12 @@
 		element.focus({ preventScroll: true });
 		slotMenu?.showPopover({ source: element });
 	}
-	async function settle(key: string, revealMoved = false) {
+	async function settle(key: string) {
 		await tick();
 		spy();
 		const button = list?.querySelector<HTMLElement>(`[data-slot-button="${CSS.escape(key)}"]`);
 		const box = list?.getBoundingClientRect();
 		const rect = button?.getBoundingClientRect();
-		if (revealMoved && box && rect && (rect.top < box.top || rect.bottom > box.bottom)) {
-			await show(key, true);
-			button?.focus({ preventScroll: true });
-			return;
-		}
 		const visible = box && rect && rect.top >= box.top && rect.bottom <= box.bottom;
 		const focus = visible
 			? button
@@ -960,9 +967,11 @@
 		focus?.focus({ preventScroll: true });
 	}
 	function moveTo(key: string, to: number, revealMoved = false) {
+		if (revealMoved && own[to]?.key !== key) revealReordered = key;
 		try {
 			moveSlot(key, to);
 		} catch (e) {
+			revealReordered = '';
 			toast(errorMessage(e));
 			return;
 		}
@@ -971,7 +980,7 @@
 			position: to + 1,
 			total: own.length
 		});
-		void settle(key, revealMoved);
+		void settle(key);
 	}
 	async function hide(key: string) {
 		const label = slotLabelMessage(m, key);

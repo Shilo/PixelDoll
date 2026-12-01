@@ -3204,7 +3204,7 @@ test('studio demo: touch slot headers scroll before a hold and drag after arming
 	page
 }) => {
 	const finish = await demoGuard(context);
-	await page.setViewportSize({ width: 390, height: 844 });
+	await page.setViewportSize({ width: 390, height: 780 });
 	await openDemo(page);
 	await page.getByRole('button', { name: 'Pause', exact: true }).click();
 	await page.clock.install();
@@ -3287,6 +3287,7 @@ test('studio demo: touch slot headers scroll before a hold and drag after arming
 	).resolves.toEqual(['hair', 'head']);
 	await expect(page.locator('.slot-drag-preview')).not.toBeVisible();
 	await expect(page.locator('#slot-menu')).not.toBeVisible();
+	await page.setViewportSize({ width: 390, height: 844 });
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
 	await page.locator('#experience-options .mobile-undo').click();
 	await expect.poll(keys).toEqual(original);
