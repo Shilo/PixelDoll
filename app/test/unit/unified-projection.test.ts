@@ -19,6 +19,9 @@ test('projects native source cells, occurrence ranges, live mirrors and accepted
 	const pad = makeImg(68, 64);
 	const line = (x: number) => (18 * pad.w + x) * 4;
 	pad.data.set([120, 120, 120, 255], line(20));
+	for (let i = 0; i < 12; i++) pad.data.set([i, i, i, 255], line(i));
+	pad.data.set([208, 65, 35, 255], line(12));
+	pad.data.set([248, 229, 190, 255], line(13));
 	const hatHash = await cellHash(pad);
 	images.set(hatHash, pad);
 	hat.layers = [
@@ -85,6 +88,10 @@ test('projects native source cells, occurrence ranges, live mirrors and accepted
 	let range: UnifiedMoveRange | undefined;
 	const bound = projection.bind(mapping, () => range);
 	const main = bound.target(east, 0)!;
+	const swatches = bound.palette(main);
+	expect(swatches.slice(0, 5)).toEqual(expect.arrayContaining(['#d04123', '#f8e5be']));
+	expect(swatches).toHaveLength(15);
+	expect(swatches).toContain('#080808');
 	const second = bound.target(east, 1)!;
 	const standingBody = bound.target(standing, 0, 'base')!;
 	expect(bound.target(west, intent.occurrence)).toEqual(main);

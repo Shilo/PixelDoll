@@ -18,7 +18,7 @@ import {
 	unionFrame,
 	type Frame
 } from '../compose/compose.ts';
-import { fromHex, toHex } from '../dress/palette.ts';
+import { colorCounts, fromHex, lab, toHex } from '../dress/palette.ts';
 import { makeImg, type Img } from '../image/png.ts';
 import { LocalizedError } from '../message.ts';
 import { flipH } from '../rig/mirror.ts';
@@ -120,6 +120,26 @@ const budgetExceeded = () =>
 		'This character is too large to open in the Frame Editor.',
 		'frameEditor.unified.projectLimit'
 	);
+/** Put distinct source shades first so the visible strip spans the artwork's palette. */
+function paintSwatches(colors: readonly number[]) {
+	const remaining = colors.map((color) => ({ color, lab: lab(color), distance: Infinity }));
+	const leading: number[] = [];
+	while (leading.length < 10 && remaining.length) {
+		let next = 0;
+		for (let i = 1; i < remaining.length; i++)
+			if (remaining[i].distance > remaining[next].distance) next = i;
+		const [picked] = remaining.splice(next, 1);
+		leading.push(picked.color);
+		for (const candidate of remaining) {
+			const [l, a, b] = candidate.lab;
+			const [pl, pa, pb] = picked.lab;
+			const distance = (l - pl) ** 2 + (a - pa) ** 2 + (b - pb) ** 2;
+			candidate.distance = Math.min(candidate.distance, distance);
+		}
+	}
+	return [...leading, ...remaining.map(({ color }) => color)].map(toHex);
+}
+
 const colorAt = (data: Uint8ClampedArray, i: number) =>
 	(data[i] << 16) | (data[i + 1] << 8) | data[i + 2];
 
@@ -780,20 +800,14 @@ export function projectUnifiedEditor(
 			if (!raster) return [];
 			const cached = celPalettes.get(raster);
 			if (cached) return cached;
-			const colors = new Map<number, number>();
-			const bytes = raster.image?.data;
-			if (bytes)
-				for (let i = 0; i < bytes.length; i += 4) {
-					if (!bytes[i + 3]) continue;
-					const color = colorAt(bytes, i);
-					colors.set(color, (colors.get(color) ?? 0) + 1);
-				}
-			const observed = [...colors].sort((a, b) => b[1] - a[1]).map(([color]) => color);
+			const observed = raster.image
+				? [...colorCounts([raster.image])].sort((a, b) => b[1] - a[1]).map(([color]) => color)
+				: [];
 			const ramps = manifest.materials
 				.filter(({ owner }) => owner === raster.piece.item.id)
 				.flatMap(({ ramp }) => ramp.map(fromHex));
 			const choices = observed.length ? observed : [...(colorsByItem.get(raster.piece.item) ?? [])];
-			const result = [...new Set([...ramps, ...choices])].map(toHex);
+			const result = paintSwatches([...new Set([...choices, ...ramps])]);
 			celPalettes.set(raster, result);
 			return result;
 		};
