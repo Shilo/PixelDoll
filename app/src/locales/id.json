@@ -56,8 +56,6 @@
 		},
 		"restoring": "Memulihkan…",
 		"confirmBodyCharacter": "Semua bagiannya yang lain di tempat sampah juga dihapus. Tindakan ini tidak dapat dibatalkan.",
-		"confirmRestore": "Tekan lagi untuk memulihkan",
-		"confirmRestoreNamed": "Tekan lagi untuk memulihkan {name}",
 		"daysLeft": {
 			"other": "tersisa {count} hari"
 		},

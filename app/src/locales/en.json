@@ -59,8 +59,6 @@
 		},
 		"restoring": "Restoring…",
 		"confirmBodyCharacter": "Everything else of it in the Trash is deleted too. This cannot be undone.",
-		"confirmRestore": "Press again to restore",
-		"confirmRestoreNamed": "Press again to restore {name}",
 		"daysLeft": {
 			"one": "{count} day left",
 			"other": "{count} days left"

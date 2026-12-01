@@ -59,8 +59,6 @@
 		},
 		"restoring": "Restauration…",
 		"confirmBodyCharacter": "Tout le reste de ce personnage dans la corbeille est aussi supprimé. Action irréversible.",
-		"confirmRestore": "Appuyez à nouveau pour restaurer",
-		"confirmRestoreNamed": "Appuyez à nouveau pour restaurer {name}",
 		"daysLeft": {
 			"one": "reste {count} jour",
 			"other": "restent {count} jours"

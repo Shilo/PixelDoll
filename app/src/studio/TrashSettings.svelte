@@ -7,7 +7,6 @@
 		Luggage,
 		Layers2,
 		PersonStanding,
-		RotateCcw,
 		Shirt,
 		Trash,
 		Trash2,
@@ -15,7 +14,7 @@
 		UserRound
 	} from './icons.ts';
 	import ConfirmDialog from './ConfirmDialog.svelte';
-	import { ignoreKeyRepeat, TwoStepConfirm } from './twoStepConfirm.svelte.ts';
+	import { ignoreKeyRepeat } from './twoStepConfirm.svelte.ts';
 	import { displayMessage, errorMessage } from '../lib/i18n.ts';
 	import { message, type Message } from '../lib/message.ts';
 	import { clipKind } from '../lib/runtime/timeline.js';
@@ -30,8 +29,7 @@
 	/** One entry being restored or deleted for good. */
 	let busy = $state('');
 	let confirmDelete = $state<string>();
-	/** A row restores on its second press within a few seconds; the first only asks. */
-	const restoreConfirm = new TwoStepConfirm<string>({ expireMs: 4000 });
+	let restoreFailure = $state.raw<{ id: string; text: Message | string; cause: unknown }>();
 	let failure = $state<Message | string>();
 	/** The exception behind `failure`, for Report. */
 	let failureCause = $state.raw<unknown>();
@@ -70,18 +68,15 @@
 	const daysLeft = (iso: string) =>
 		Math.max(1, Math.ceil((Date.parse(iso) + KEEP_MS - Date.now()) / 86_400_000));
 
-	const armedEntry = $derived(deleted.entries.find((e) => e.id === restoreConfirm.armed));
-
-	function pressRow(id: string, event: MouseEvent) {
-		const button = event.currentTarget as HTMLButtonElement;
-		if (!busy && restoreConfirm.press(id, event)) void restoreEntry(id, button);
-	}
-
 	async function restoreEntry(id: string, button: HTMLButtonElement) {
+		if (busy) return;
 		const at = deleted.entries.findIndex((entry) => entry.id === id);
 		busy = id;
+		restoreFailure = undefined;
 		try {
-			const restored = await restoreDeleted(id);
+			const restored = await restoreDeleted(id, (text, cause) => {
+				restoreFailure = { id, text, cause };
+			});
 			busy = '';
 			await tick();
 			if (restored) afterRow(at);
@@ -98,6 +93,7 @@
 		failure = undefined;
 		try {
 			await deleteDeletedForever(id);
+			if (restoreFailure?.id === id) restoreFailure = undefined;
 			confirmDelete = undefined;
 			busy = '';
 			await tick();
@@ -143,31 +139,17 @@
 		<ul class="trash-list">
 			{#each deleted.entries as entry (entry.id)}
 				{@const kind = KIND[kindOf(entry)]}
-				{@const armed = restoreConfirm.armed === entry.id}
-				{@const Icon = armed ? RotateCcw : kind.icon}
+				{@const Icon = kind.icon}
 				<li class="trash-row">
 					<button
 						type="button"
 						class="bu-action trash-restore"
 						data-variant="outline"
-						data-active={armed ? '' : undefined}
 						disabled={!!busy}
 						aria-busy={busy === entry.id}
-						aria-label={t(
-							armed ? 'recentlyDeleted.confirmRestoreNamed' : 'recentlyDeleted.restoreNamed',
-							{ name: entry.name }
-						)}
-						onclick={(event) => pressRow(entry.id, event)}
-						onblur={() => armed && restoreConfirm.disarm()}
-						onkeydown={(event) => {
-							ignoreKeyRepeat(event);
-							if (armed && event.key === 'Escape') {
-								// Escape takes back the question, not the whole Settings sheet.
-								event.preventDefault();
-								event.stopPropagation();
-								restoreConfirm.disarm();
-							}
-						}}
+						aria-label={t('recentlyDeleted.restoreNamed', { name: entry.name })}
+						onclick={(event) => void restoreEntry(entry.id, event.currentTarget)}
+						onkeydown={ignoreKeyRepeat}
 					>
 						<span class="trash-title">
 							<Icon size={18} aria-hidden="true" />
@@ -180,8 +162,6 @@
 							<span class="trash-date trash-confirm" role="status"
 								>{t('recentlyDeleted.restoring')}</span
 							>
-						{:else if armed}
-							<span class="trash-date trash-confirm">{t('recentlyDeleted.confirmRestore')}</span>
 						{:else}
 							<time class="bu-muted trash-date" datetime={entry.deletedAt}
 								>{dateOf(entry.deletedAt)} · {t('recentlyDeleted.daysLeft', {
@@ -189,6 +169,7 @@
 								})}</time
 							>
 						{/if}
+						<span class="trash-action">{t('librarySettings.restore')}</span>
 					</button>
 					<button
 						type="button"
@@ -205,12 +186,18 @@
 					>
 						<Trash2 size={18} aria-hidden="true" />
 					</button>
+					{#if restoreFailure?.id === entry.id}
+						<p class="bu-notice trash-error" data-size="compact" data-tone="danger" role="alert">
+							<TriangleAlert size={14} aria-hidden="true" />{displayMessage(restoreFailure.text)}
+							<ReportButton
+								error={restoreFailure.cause}
+								message={typeof restoreFailure.text === 'object' ? restoreFailure.text : undefined}
+							/>
+						</p>
+					{/if}
 				</li>
 			{/each}
 		</ul>
-		<p class="bu-sr" aria-live="polite">
-			{#if armedEntry}{t('recentlyDeleted.confirmRestoreNamed', { name: armedEntry.name })}{/if}
-		</p>
 	{/if}
 	{#if failure}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
 			<TriangleAlert size={14} aria-hidden="true" />{displayMessage(failure)}<ReportButton
@@ -264,33 +251,34 @@
 		display: grid;
 	}
 	/* The delete button sits inside the row's surface, on top of it in the same grid cell. */
-	.trash-row > * {
+	.trash-row > button {
 		grid-area: 1 / 1;
 	}
 	.trash-restore {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1fr) auto;
 		align-content: center;
 		justify-items: start;
-		gap: 2px;
+		gap: 2px 8px;
 		min-inline-size: 0;
 		min-block-size: 64px;
 		padding: 10px calc(44px + 20px) 10px 12px;
 		text-align: start;
 	}
-	/* Asking to restore is a question about a safe action, not a status: no hue, which would claim
-	   success or warning. The swapped glyph, the bold prompt and a brighter neutral edge carry it.
-	   This selector outranks Bronze's outline hover, so the row stays armed under the pointer. */
-	.trash-row
-		> .trash-restore[data-variant='outline'][data-active]:not(:disabled):not(
-			[aria-disabled='true']
-		) {
-		color: var(--bu-text);
-		border-color: color-mix(in srgb, var(--bu-text) 75%, var(--bu-surface));
-		background: var(--bu-hover);
+	.trash-restore > :not(.trash-action) {
+		grid-column: 1;
 	}
-	.trash-restore[data-active] .trash-meta {
-		color: inherit;
+	.trash-action {
+		grid-area: 1 / 2 / 4;
+		align-self: center;
+		font-size: 12px;
+	}
+	.trash-restore[aria-busy='true'] .trash-action {
+		visibility: hidden;
+	}
+	.trash-error {
+		grid-row: 2;
+		margin: 4px 0 0;
 	}
 	.trash-restore[aria-busy='true'] {
 		cursor: progress;
@@ -305,7 +293,7 @@
 	.trash-title > :global(svg) {
 		flex: none;
 	}
-	.trash-restore:not([data-active]) .trash-title > :global(svg) {
+	.trash-title > :global(svg) {
 		opacity: 0.65;
 	}
 	.trash-name {

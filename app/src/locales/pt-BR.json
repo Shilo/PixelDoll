@@ -59,8 +59,6 @@
 		},
 		"restoring": "Restaurando…",
 		"confirmBodyCharacter": "Todo o resto dele na lixeira também é excluído. Isso não pode ser desfeito.",
-		"confirmRestore": "Pressione de novo para restaurar",
-		"confirmRestoreNamed": "Pressione de novo para restaurar {name}",
 		"daysLeft": {
 			"one": "falta {count} dia",
 			"other": "faltam {count} dias"

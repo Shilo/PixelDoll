@@ -10650,9 +10650,6 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	}
 	async function restoreFromTrash(name: string) {
 		await restoreRow(name).click();
-		await trash
-			.getByRole('button', { name: `Press again to restore ${name}`, exact: true })
-			.click();
 	}
 	const outfit = drafts.getByRole('button', { name: original.name, exact: true });
 	const empty = drafts
@@ -10821,13 +10818,14 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await openTrash();
 	await expect(restoreRow(batchName)).toBeVisible();
 	await restoreFromTrash(firstName);
-	await expect(page.locator('.bu-toast-region')).toContainText(
+	await expect(trash.getByRole('alert')).toContainText(
 		'Bring back the suitcase first, then restore this look.'
 	);
 	await expect(restoreRow(firstName)).toBeFocused();
 	await restoreFromTrash(batchName);
 	await expect(restoreRow(batchName)).toHaveCount(0);
 	await expect(restoreRow(firstName)).toBeVisible();
+	await expect(trash.getByRole('alert')).toHaveCount(0);
 	await settings.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(batch).toContainText('1 look');
 
@@ -14990,21 +14988,11 @@ test('a deleted item comes back from the notice, the history and the Trash after
 	await settings.getByRole('button', { name: 'Trash', exact: true }).click();
 	const recently = settings.getByRole('region', { name: 'Trash', exact: true });
 	await expect(recently).toContainText('Red cape');
-	// The first press only asks, in place; Escape takes the question back and a second press restores.
+	// A single keyboard activation restores a recoverable row.
 	const row = recently.getByRole('button', { name: 'Restore Red cape', exact: true });
-	const asking = recently.getByRole('button', {
-		name: 'Press again to restore Red cape',
-		exact: true
-	});
-	await row.click();
-	await expect(asking).toBeFocused();
-	await expect(asking).toContainText('Press again to restore');
-	await page.keyboard.press('Escape');
-	await expect(row).toBeFocused();
-	await expect(settings).toBeVisible();
-	await page.keyboard.press('Enter');
-	await expect(asking).toBeFocused();
-	await page.keyboard.press('Enter');
+	await expect(row.getByText('Restore', { exact: true })).toBeVisible();
+	await row.press('Enter');
+	await expect(row).toHaveCount(0);
 	await expect(page.getByText('Restored Red cape')).toBeVisible();
 	await settings.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(tile()).toHaveCount(1);

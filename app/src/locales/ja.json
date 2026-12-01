@@ -56,8 +56,6 @@
 		},
 		"restoring": "復元中…",
 		"confirmBodyCharacter": "ゴミ箱にあるこのキャラクターの他のものもすべて削除されます。元に戻せません。",
-		"confirmRestore": "もう一度押すと復元します",
-		"confirmRestoreNamed": "もう一度押すと {name} を復元します",
 		"daysLeft": {
 			"other": "残り {count} 日"
 		},

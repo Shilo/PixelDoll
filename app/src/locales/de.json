@@ -59,8 +59,6 @@
 		},
 		"restoring": "Wird wiederhergestellt…",
 		"confirmBodyCharacter": "Alles andere davon im Papierkorb wird ebenfalls gelöscht. Das lässt sich nicht rückgängig machen.",
-		"confirmRestore": "Zum Wiederherstellen erneut drücken",
-		"confirmRestoreNamed": "Zum Wiederherstellen von {name} erneut drücken",
 		"daysLeft": {
 			"one": "noch {count} Tag",
 			"other": "noch {count} Tage"

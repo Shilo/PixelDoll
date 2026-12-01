@@ -2412,7 +2412,10 @@ function dropTrashSteps(keys: Iterable<string>) {
 	}
 }
 
-async function restoreDeletedEntry(id: string): Promise<boolean> {
+async function restoreDeletedEntry(
+	id: string,
+	onError?: (text: Message | string, cause: unknown) => void
+): Promise<boolean> {
 	try {
 		const entry =
 			deleted.entries.find((e) => e.id === id) ?? (await readDeleted()).find((e) => e.id === id);
@@ -2525,13 +2528,18 @@ async function restoreDeletedEntry(id: string): Promise<boolean> {
 		);
 		return true;
 	} catch (error) {
-		toast(errorTranslation(error) ?? errorMessage(error), { tone: 'danger', error });
+		const text = errorTranslation(error) ?? errorMessage(error);
+		if (onError) onError(text, error);
+		else toast(text, { tone: 'danger', error });
 		return false;
 	}
 }
 
-export async function restoreDeleted(id: string): Promise<boolean> {
-	const restored = await restoreDeletedEntry(id);
+export async function restoreDeleted(
+	id: string,
+	onError?: (text: Message | string, cause: unknown) => void
+): Promise<boolean> {
+	const restored = await restoreDeletedEntry(id, onError);
 	if (restored) dropTrashSteps([id]);
 	return restored;
 }

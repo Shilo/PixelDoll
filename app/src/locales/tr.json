@@ -59,8 +59,6 @@
 		},
 		"restoring": "Geri yükleniyor…",
 		"confirmBodyCharacter": "Çöp kutusundaki diğer her şeyi de silinir. Bu geri alınamaz.",
-		"confirmRestore": "Geri yüklemek için tekrar basın",
-		"confirmRestoreNamed": "{name} geri yüklemek için tekrar basın",
 		"daysLeft": {
 			"one": "{count} gün kaldı",
 			"other": "{count} gün kaldı"

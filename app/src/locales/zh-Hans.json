@@ -56,8 +56,6 @@
 		},
 		"restoring": "正在恢复…",
 		"confirmBodyCharacter": "回收站中属于它的其他内容也会一并删除。此操作无法撤销。",
-		"confirmRestore": "再按一次即可恢复",
-		"confirmRestoreNamed": "再按一次即可恢复 {name}",
 		"daysLeft": {
 			"other": "剩余 {count} 天"
 		},

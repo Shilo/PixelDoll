@@ -59,8 +59,6 @@
 		},
 		"restoring": "Restaurando…",
 		"confirmBodyCharacter": "También se elimina todo lo demás suyo que está en la papelera. No se puede deshacer.",
-		"confirmRestore": "Pulsa de nuevo para restaurar",
-		"confirmRestoreNamed": "Pulsa de nuevo para restaurar {name}",
 		"daysLeft": {
 			"one": "queda {count} día",
 			"other": "quedan {count} días"
