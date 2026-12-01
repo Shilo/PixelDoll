@@ -38,3 +38,11 @@ produced a pixel-exact mirror of East.
 - [Landscape, light, 844 × 390](landscape-try-on.png)
 
 The 320 px layout scrolls the candidate strip horizontally and the review vertically to reach its action. The first visual pass exposed the strip collapsing to its padding. The capture shows the corrected layout.
+
+## Automated verification
+
+The full browser run completed 507 tests. The initial 489 passed, and 17 of the 18 failures passed in a serial rerun
+after the fixes to draft loading and the shared-item grid expectation. The remaining item-menu test had counted the
+new creation tile as a focus destination. Its corrected equipment-row assertion passed. The final Wardrobe test
+also passed with the six-candidate sheet, exact-duplicate filtering, canceled Connect, Escape, search, free saving,
+sibling persistence after reload, and cleanup after adding the last usable draft.
