@@ -1370,13 +1370,11 @@ export class Queue {
 		assertConnected();
 		if (meta.quotedEstimate && (req.method !== 'POST' || req.path !== '/estimate-skeleton'))
 			throw new Error('Quoted joint checks can only estimate a skeleton.');
-		const bindSubmit =
-			req.method === 'POST' && (meta.tag === 'studio-state' || !!meta.quotedEstimate);
-		const stateAdmission = !!meta.projectAdmission && !meta.quotedEstimate;
-		if (stateAdmission && (!bindSubmit || meta.tag !== 'studio-state'))
-			throw new Error(
-				'Project admission is only available for State requests and quoted joint checks.'
-			);
+		const projectPurchase = meta.tag === 'studio-state' || meta.tag === 'studio-item-variations';
+		const bindSubmit = req.method === 'POST' && (projectPurchase || !!meta.quotedEstimate);
+		const projectAdmission = !!meta.projectAdmission && !meta.quotedEstimate;
+		if (projectAdmission && !bindSubmit)
+			throw new Error('Project admission requires a credential-bound purchase.');
 		const revision = this.keyRevision;
 		const key = this.key;
 		const reconnect = () =>
@@ -1483,13 +1481,13 @@ export class Queue {
 			resumeSafe &&
 			req.method === 'POST' &&
 			req.path === '/estimate-skeleton';
-		if (meta.estimateRetry || meta.quotedEstimate || exactEstimate || stateAdmission) {
-			// State admission and resume-safe measurements claim against the durable ledger before publishing.
+		if (meta.estimateRetry || meta.quotedEstimate || exactEstimate || projectAdmission) {
+			// Project admission and resume-safe measurements claim against the durable ledger before publishing.
 			let inserted = false;
 			const chooseExisting = (records: JobRec[]) => {
 				records = records.filter((r) => this.ownsRecord(r));
 				assertAdmission(); // scope/session changes before the transaction inserts must leave no queued orphan
-				if (stateAdmission) {
+				if (projectAdmission) {
 					if (!rec.submitCredential) throw reconnect();
 					inserted = true;
 					return undefined;

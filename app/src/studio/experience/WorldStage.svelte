@@ -29,8 +29,14 @@
 	import { LoaderCircle } from '../icons.ts';
 	import StageLoading from './StageLoading.svelte';
 	import { displayDirection, displayDirectionInSentence } from '../displayDirection.ts';
-	import type { DirectionName, Item } from '../../lib/store/manifest.ts';
-	import { bakedFrame, unionFrame, type Frame } from '../../lib/compose/compose.ts';
+	import type { DirectionName, Item, Project } from '../../lib/store/manifest.ts';
+	import {
+		bakedFrame,
+		composeCell,
+		settleHands,
+		unionFrame,
+		type Frame
+	} from '../../lib/compose/compose.ts';
 	import { paintedFrame, reachFrame, actorScale, previewBounds, framePosition } from './bounds.ts';
 	import { inspectionLineup, planLineup, slideLineup } from './lineup.ts';
 	import {
@@ -116,7 +122,17 @@
 		oncharacteractions
 	}: {
 		missing: { clip: string; direction: DirectionName; items: Item[] } | null;
-		fitting?: { direction: DirectionName; layer: Img | null };
+		fitting?:
+			| { direction: DirectionName; layer: Img | null }
+			| {
+					direction: DirectionName;
+					clip: string;
+					cell: number;
+					slot: string;
+					item?: string;
+					project: Project;
+			  };
+
 		place: Layout;
 		inputLayout: Layout;
 		panelFit?: { open: Layout; closed: Layout };
@@ -994,7 +1010,7 @@
 			}
 			return { mounted, source: legs ? mountCanvas(legs.image) : source, legs };
 		};
-		let mockupPaintedLayer: Img | null | undefined;
+		let paintedFitting: typeof fitting;
 		const drawActor = (
 			actor: ReturnType<typeof prepareActor>,
 			left: number,
@@ -1459,7 +1475,7 @@
 						resolvePreview(
 							a,
 							fitting
-								? { clip: 'walk', direction: fitting.direction }
+								? { clip: 'clip' in fitting ? fitting.clip : 'walk', direction: fitting.direction }
 								: { clip: ui.anim, direction: ui.dir }
 						),
 					actionCell: number | null = null;
@@ -1487,7 +1503,9 @@
 				}
 				experience.presentation = p.kind;
 				const cell = fitting
-					? 0
+					? 'cell' in fitting
+						? fitting.cell
+						: 0
 					: live
 						? (actionCell ?? clock?.cell ?? p.cell)
 						: p.kind === 'animation'
@@ -1532,10 +1550,46 @@
 					fitting?.direction,
 					lower && [lower.pose.clip, lower.pose.direction, lower.cell, lower.waist]
 				]);
-				if (lastProject !== a || nextKey !== renderKey || fitting?.layer !== mockupPaintedLayer) {
-					mockupPaintedLayer = fitting?.layer;
+				if (lastProject !== a || nextKey !== renderKey || fitting !== paintedFitting) {
+					paintedFitting = fitting;
 					imageCache = renderPresentation(a, view.items, p, cell, undefined, lower);
-					if (fitting?.layer && imageCache.image)
+					if (fitting && 'project' in fitting) {
+						const candidate = fitting.project.manifest.items.find(
+							(entry) => entry.id === fitting.item
+						);
+						const project = candidate
+							? {
+									manifest: {
+										...a.project.manifest,
+										slots: a.project.manifest.slots.some((slot) => slot.id === fitting.slot)
+											? a.project.manifest.slots
+											: fitting.project.manifest.slots,
+										items: [...a.project.manifest.items, candidate]
+									},
+									images: new Map([...fitting.project.images, ...a.project.images])
+								}
+							: a.project;
+						const items = settleHands(
+							project.manifest,
+							candidate ? { ...view.items, [fitting.slot]: candidate.id } : view.items,
+							candidate && fitting.slot
+						).items;
+						const frame = bakedFrame(project.manifest);
+						imageCache = {
+							...imageCache,
+							frame,
+							image: composeCell(
+								project,
+								items,
+								fitting.clip,
+								fitting.direction,
+								fitting.cell,
+								frame
+							),
+							hiddenItems: [],
+							loadingItems: []
+						};
+					} else if (fitting?.layer && imageCache.image)
 						imageCache.image = addMockupLayer(imageCache.image, imageCache.frame, fitting.layer);
 					if (lower && !imageCache.attackLayered) {
 						attackLayerFallback = imageCache.attackFallback ?? '';

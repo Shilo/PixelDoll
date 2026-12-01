@@ -3008,10 +3008,38 @@
 			"itemMoveSaveConflictAlso": "Este personagem ou item mudou enquanto seus quadros eram gerados. A arte existente foi mantida; os quadros prontos continuam em Atividade. Outra vista também parou: {reason}",
 			"keepWithoutStanding": "Faltam quadros deste item na animação da qual ele foi desenhado, então ele não pode ser mantido sem ela. Mostre essa animação e use Reparar item ou Redesenhar item se aparecerem, ou crie o item de novo.",
 			"keepWithoutNothingLeft": "Este item não tem nenhuma animação completa para manter. Crie os quadros que faltam.",
+			"variantChanged": "O personagem ou a categoria de equipamento mudou. Crie novas variantes para o personagem atual.",
+			"variantCount": "Escolha uma quantidade de prévias que caiba neste quadro de equipamento.",
+			"variantSource": "Nenhum quadro desenhado de forma independente está disponível para as prévias.",
+			"variantOutput": "Esta prévia tem um quadro ausente ou inválido.",
 			"savedFrameMissing": "Um quadro salvo deste item está faltando no armazenamento.",
 			"itemSheetChanged": "Este item ou esta animação mudou desde que o preço da folha foi calculado. Abra o item de novo para revisá-lo. Nenhuma geração foi solicitada.",
 			"itemSheetNoView": "O PixelLab não desenhou o item em nenhuma vista, então nada foi mantido. A folha continua em Atividade."
 		}
+	},
+	"itemDrafts": {
+		"count": {
+			"one": "{n} rascunho",
+			"other": "{n} rascunhos"
+		},
+		"preview": "Prévia",
+		"sourcePose": "Pose de origem · {pose}",
+		"finish": "Finalizar {name}",
+		"tryOn": "Experimentar {name}",
+		"preserve": "O desenho da pose de origem é preservado.",
+		"generateFrames": "Gerar quadros que faltam · {estimate}",
+		"currentOutfit": "Traje atual",
+		"previews": "Prévias de itens",
+		"addFree": "Adicionar ao guarda-roupa · Grátis",
+		"reviewFinish": "Finalizar {name}… · {estimate}",
+		"finishUnavailable": "Não há estimativa para finalizar este rascunho.",
+		"newPreviews": "Novas prévias",
+		"newInSlot": "Novas prévias · {slot}",
+		"itemName": "Nome do item",
+		"quantity": "Número de prévias",
+		"generateCost": "Gerar prévias · {estimate}",
+		"generate": "Gerar prévias",
+		"added": "{name} foi adicionado ao guarda-roupa."
 	},
 	"newItem": {
 		"drawing": "Método de ajuste",

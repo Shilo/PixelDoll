@@ -80,6 +80,7 @@
 	import { openGenerationReview } from './state.svelte.ts';
 	import { watchListSpacer } from './listSpacer.ts';
 	import Thumb from './Thumb.svelte';
+	import ItemDrafts from './ItemDrafts.svelte';
 	import VariationMockup from './VariationMockup.svelte';
 	import VariationFolderMockup from './VariationFolderMockup.svelte';
 	import type { FolderStyle } from './variationMockup.svelte.ts';
@@ -1581,6 +1582,11 @@
 				><span class="bu-tile-art tile-art" aria-hidden="true"><Plus size={26} /></span
 				>{@render tileCaption(t('common.new'), false)}</button
 			>
+		{/if}
+		{#if !picked && !s.fromOthers && !searching && !favoritesOnly && !folderTreatment}
+			{#key doc.id}
+				<ItemDrafts slot={s.key} label={s.label} />
+			{/key}
 		{/if}
 	</div>
 {/snippet}

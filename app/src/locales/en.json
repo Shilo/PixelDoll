@@ -3000,10 +3000,38 @@
 			"itemMoveSaveConflictAlso": "This character or item changed while its frames were generating. Existing artwork was kept; finished frames stay in Activity. Another view also stopped: {reason}",
 			"keepWithoutStanding": "This item is missing frames in the move it is designed from, so it cannot be kept without it. Show that move and use Repair item or Redraw item if offered, or make the item again.",
 			"keepWithoutNothingLeft": "This item has no complete move to keep. Make the missing frames instead.",
+			"variantChanged": "The character or equipment category changed. Make variations again for the current character.",
+			"variantCount": "Choose a preview count that fits this equipment frame.",
+			"variantSource": "No independently drawn character frame is ready for item previews.",
+			"variantOutput": "This preview has a missing or malformed frame.",
 			"savedFrameMissing": "A saved frame of this item is missing from storage.",
 			"itemSheetChanged": "This item or move changed since its sheet was priced. Reopen the item to review it again. No generation was requested.",
 			"itemSheetNoView": "PixelLab drew no item in any view, so nothing was kept. The sheet stays in Activity."
 		}
+	},
+	"itemDrafts": {
+		"count": {
+			"one": "{n} draft",
+			"other": "{n} drafts"
+		},
+		"preview": "Preview",
+		"sourcePose": "Source pose · {pose}",
+		"finish": "Finish {name}",
+		"tryOn": "Try on {name}",
+		"preserve": "The source pose stays as drawn.",
+		"generateFrames": "Generate missing frames · {estimate}",
+		"currentOutfit": "Current outfit",
+		"previews": "Item previews",
+		"addFree": "Add to Wardrobe · Free",
+		"reviewFinish": "Finish {name}… · {estimate}",
+		"finishUnavailable": "A finish estimate is unavailable for this draft.",
+		"newPreviews": "New previews",
+		"newInSlot": "New previews · {slot}",
+		"itemName": "Item name",
+		"quantity": "Number of previews",
+		"generateCost": "Generate previews · {estimate}",
+		"generate": "Generate previews",
+		"added": "{name} added to Wardrobe."
 	},
 	"newItem": {
 		"drawing": "Fit method",

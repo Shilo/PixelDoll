@@ -5277,6 +5277,17 @@ export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number;
 		(await db.get('projects', MOVE_KEY)) ||
 		(await db.get('projects', SETUP_KEY))
 	);
+	for (const project of projects)
+		for (const batch of Object.values(
+			(project as Partial<StoredProject> | null)?.itemVariations ?? {}
+		)) {
+			refs.add(batch.receiptId);
+			for (const attempt of Object.values(batch.finishes))
+				for (const call of attempt.draft.calls) {
+					refs.add(call.recId);
+					for (const id of call.old) refs.add(id);
+				}
+		}
 	const cutoff = Date.now() - maxAge;
 	const stateScopes = new Set(
 		projects.flatMap((value) =>

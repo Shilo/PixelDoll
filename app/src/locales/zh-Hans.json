@@ -2916,10 +2916,37 @@
 			"itemMoveSaveConflictAlso": "生成帧期间此角色或装备已更改。已保留现有图像；已完成的帧仍在“活动”中。另一个朝向也已停止：{reason}",
 			"keepWithoutStanding": "此装备在其设计所依据的动作中缺少帧，因此不能不含该动作而保留。请显示该动作，并在可用时使用“修复装备”或“重绘装备”，或重新制作此装备。",
 			"keepWithoutNothingLeft": "此装备没有可保留的完整动作。请改为制作缺少的帧。",
+			"variantChanged": "角色或装备类别已更改。请为当前角色重新创建变体。",
+			"variantCount": "请选择适合此装备帧的预览数量。",
+			"variantSource": "没有可用于装备预览的独立绘制角色帧。",
+			"variantOutput": "此预览缺少帧或包含无效帧。",
 			"savedFrameMissing": "此装备的一个已保存帧在存储中缺失。",
 			"itemSheetChanged": "计算图集价格后，此装备或动作已更改。请重新打开该装备再检查一次。未请求任何生成。",
 			"itemSheetNoView": "PixelLab 没有在任何视图中绘制装备，因此没有保留任何内容。图集仍保留在活动中。"
 		}
+	},
+	"itemDrafts": {
+		"count": {
+			"other": "{n} 个草稿"
+		},
+		"preview": "预览",
+		"sourcePose": "源姿势 · {pose}",
+		"finish": "完成 {name}",
+		"tryOn": "试穿 {name}",
+		"preserve": "源姿势的画面会保留原样。",
+		"generateFrames": "生成缺少的帧 · {estimate}",
+		"currentOutfit": "当前套装",
+		"previews": "装备预览",
+		"addFree": "添加到衣橱 · 免费",
+		"reviewFinish": "完成 {name}… · {estimate}",
+		"finishUnavailable": "目前无法估算完成此草稿的费用。",
+		"newPreviews": "新建预览",
+		"newInSlot": "新建预览 · {slot}",
+		"itemName": "装备名称",
+		"quantity": "预览数量",
+		"generateCost": "生成预览 · {estimate}",
+		"generate": "生成预览",
+		"added": "{name} 已添加到衣橱。"
 	},
 	"newItem": {
 		"drawing": "贴合方式",

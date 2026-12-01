@@ -2916,10 +2916,37 @@
 			"itemMoveSaveConflictAlso": "Karakter atau item ini berubah saat frame-nya sedang dibuat. Gambar yang ada tetap disimpan; frame yang selesai tetap ada di Aktivitas. Tampilan lain juga berhenti: {reason}",
 			"keepWithoutStanding": "Item ini kehilangan frame pada animasi yang menjadi dasar desainnya, jadi tidak dapat disimpan tanpa animasi itu. Tampilkan animasi itu lalu gunakan Perbaiki item atau Gambar ulang item jika tersedia, atau buat item lagi.",
 			"keepWithoutNothingLeft": "Item ini tidak punya animasi lengkap untuk disimpan. Buat frame yang hilang sebagai gantinya.",
+			"variantChanged": "Karakter atau kategori perlengkapan berubah. Buat variasi baru untuk karakter saat ini.",
+			"variantCount": "Pilih jumlah pratinjau yang muat pada frame perlengkapan ini.",
+			"variantSource": "Belum ada frame karakter yang digambar secara terpisah untuk pratinjau.",
+			"variantOutput": "Frame pada pratinjau ini hilang atau tidak valid.",
 			"savedFrameMissing": "Sebuah frame tersimpan dari item ini tidak ada di penyimpanan.",
 			"itemSheetChanged": "Item atau animasi ini berubah sejak harga sheet-nya dihitung. Buka kembali item untuk memeriksanya lagi. Tidak ada pembuatan yang diminta.",
 			"itemSheetNoView": "PixelLab tidak menggambar item di tampilan mana pun, jadi tidak ada yang disimpan. Sheet tetap ada di Aktivitas."
 		}
+	},
+	"itemDrafts": {
+		"count": {
+			"other": "{n} draf"
+		},
+		"preview": "Pratinjau",
+		"sourcePose": "Pose sumber · {pose}",
+		"finish": "Selesaikan {name}",
+		"tryOn": "Coba {name}",
+		"preserve": "Gambar pose sumber tetap dipertahankan.",
+		"generateFrames": "Buat frame yang belum ada · {estimate}",
+		"currentOutfit": "Setelan saat ini",
+		"previews": "Pratinjau item",
+		"addFree": "Tambahkan ke Lemari · Gratis",
+		"reviewFinish": "Selesaikan {name}… · {estimate}",
+		"finishUnavailable": "Perkiraan biaya untuk menyelesaikan draf ini tidak tersedia.",
+		"newPreviews": "Pratinjau baru",
+		"newInSlot": "Pratinjau baru · {slot}",
+		"itemName": "Nama item",
+		"quantity": "Jumlah pratinjau",
+		"generateCost": "Buat pratinjau · {estimate}",
+		"generate": "Buat pratinjau",
+		"added": "{name} ditambahkan ke Lemari."
 	},
 	"newItem": {
 		"drawing": "Metode pemasangan",

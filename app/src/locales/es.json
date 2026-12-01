@@ -3000,10 +3000,38 @@
 			"itemMoveSaveConflictAlso": "Este personaje u objeto cambió mientras se generaban sus fotogramas. Se conservó el arte existente; los fotogramas terminados siguen en Actividad. Otra vista también se detuvo: {reason}",
 			"keepWithoutStanding": "A este objeto le faltan fotogramas en la animación de la que parte su diseño, así que no se puede conservar sin ella. Muestra esa animación y usa Reparar objeto o Redibujar objeto si aparecen, o vuelve a crear el objeto.",
 			"keepWithoutNothingLeft": "Este objeto no tiene ninguna animación completa que conservar. Crea los fotogramas que faltan.",
+			"variantChanged": "El personaje o la categoría de equipo cambió. Crea nuevas variantes para el personaje actual.",
+			"variantCount": "Elige una cantidad de vistas previas que quepa en este fotograma de equipo.",
+			"variantSource": "No hay ningún fotograma dibujado de forma independiente para las vistas previas.",
+			"variantOutput": "A esta vista previa le falta un fotograma o hay uno dañado.",
 			"savedFrameMissing": "Falta en el almacenamiento un fotograma guardado de este objeto.",
 			"itemSheetChanged": "Este objeto o esta animación cambió desde que se calculó el precio de su hoja. Vuelve a abrir el objeto para revisarlo de nuevo. No se solicitó ninguna generación.",
 			"itemSheetNoView": "PixelLab no dibujó el objeto en ninguna vista, así que no se conservó nada. La hoja sigue en Actividad."
 		}
+	},
+	"itemDrafts": {
+		"count": {
+			"one": "{n} borrador",
+			"other": "{n} borradores"
+		},
+		"preview": "Vista previa",
+		"sourcePose": "Pose de origen · {pose}",
+		"finish": "Terminar {name}",
+		"tryOn": "Probar {name}",
+		"preserve": "El dibujo de la pose de origen se conserva.",
+		"generateFrames": "Generar los fotogramas que faltan · {estimate}",
+		"currentOutfit": "Atuendo actual",
+		"previews": "Vistas previas de objetos",
+		"addFree": "Añadir al armario · Gratis",
+		"reviewFinish": "Terminar {name}… · {estimate}",
+		"finishUnavailable": "No hay una estimación para terminar este borrador.",
+		"newPreviews": "Nuevas vistas previas",
+		"newInSlot": "Nuevas vistas previas · {slot}",
+		"itemName": "Nombre del objeto",
+		"quantity": "Número de vistas previas",
+		"generateCost": "Generar vistas previas · {estimate}",
+		"generate": "Generar vistas previas",
+		"added": "Se añadió {name} al armario."
 	},
 	"newItem": {
 		"drawing": "Método de ajuste",

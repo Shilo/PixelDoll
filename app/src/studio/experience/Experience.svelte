@@ -21,6 +21,7 @@
 		mockupLayer,
 		variationMockupEnabled
 	} from '../variationMockup.svelte.ts';
+	import { itemVariationPreview, refreshItemVariations } from '../itemVariations.svelte.ts';
 	import WorldStage from './WorldStage.svelte';
 	import MissingItemsFit from '../MissingItemsFit.svelte';
 	import PopoverArrow from '../PopoverArrow.svelte';
@@ -211,7 +212,10 @@
 		return () => Object.assign(workTabs, { wardrobe: false, moves: false, states: false });
 	});
 	const mockupAvailable = $derived(variationMockupEnabled && doc.id === 'fixture:s2');
-	const fitting = $derived(
+	$effect(() => {
+		void refreshItemVariations(doc.id);
+	});
+	const mockFitting = $derived(
 		mockupAvailable &&
 			experience.mode === 'preview' &&
 			panelOpen &&
@@ -224,6 +228,17 @@
 				}
 			: undefined
 	);
+	const preview = $derived(itemVariationPreview());
+	const realFitting = $derived(
+		preview?.projectId === doc.id &&
+			experience.mode === 'preview' &&
+			panelOpen &&
+			ui.tab === 'wardrobe' &&
+			!ui.sheet
+			? preview
+			: undefined
+	);
+	const fitting = $derived(realFitting ?? mockFitting);
 	const tabs = $derived([
 		['wardrobe', 'experience.tabWardrobe'],
 		...(mockupAvailable ? [['shop', null] as const] : []),
@@ -1130,7 +1145,18 @@
 					aria-label={t('stage.previewControls')}
 				>
 					{#if fitting}
-						<span class="small">{mockText(fitting.direction === 'east' ? 'east' : 'south')}</span>
+						<span class="small">
+							{#if realFitting}
+								{displayMove(realFitting.clip, m.rig.animations)} · {displayDirection(
+									realFitting.direction
+								)} · {t('stage.framePosition', {
+									frame: realFitting.cell + 1,
+									total: m.rig.animations.find((clip) => clip.id === realFitting.clip)?.cells ?? 1
+								})}
+							{:else}
+								{mockText(fitting.direction === 'east' ? 'east' : 'south')}
+							{/if}
+						</span>
 					{:else}
 						{#if canPlay}
 							<button

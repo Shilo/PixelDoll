@@ -3000,10 +3000,38 @@
 			"itemMoveSaveConflictAlso": "Kareleri oluşturulurken bu karakter veya eşya değişti. Mevcut çizimler korundu; tamamlanan kareler Etkinlik bölümünde duruyor. Başka bir görünüm de durdu: {reason}",
 			"keepWithoutStanding": "Bu eşyanın tasarlandığı animasyonda eksik kareler var, bu yüzden o animasyon olmadan tutulamaz. O animasyonu gösterin ve sunuluyorsa Eşyayı onarın veya Eşyayı yeniden çizin seçeneğini kullanın ya da eşyayı yeniden oluşturun.",
 			"keepWithoutNothingLeft": "Bu eşyanın tutulabilecek eksiksiz bir animasyonu yok. Bunun yerine eksik kareleri oluşturun.",
+			"variantChanged": "Karakter veya ekipman kategorisi değişti. Mevcut karakter için yeni varyasyonlar oluşturun.",
+			"variantCount": "Bu ekipman karesine sığan bir önizleme sayısı seçin.",
+			"variantSource": "Önizleme için bağımsız çizilmiş bir karakter karesi hazır değil.",
+			"variantOutput": "Bu önizlemede eksik veya geçersiz bir kare var.",
 			"savedFrameMissing": "Bu eşyanın kayıtlı bir karesi depolamada yok.",
 			"itemSheetChanged": "Sayfanın fiyatı hesaplandıktan sonra bu eşya veya animasyon değişti. Yeniden incelemek için eşyayı tekrar açın. Oluşturma istenmedi.",
 			"itemSheetNoView": "PixelLab hiçbir görünümde eşya çizmedi, bu yüzden hiçbir şey tutulmadı. Sayfa Etkinlik bölümünde kalır."
 		}
+	},
+	"itemDrafts": {
+		"count": {
+			"one": "{n} taslak",
+			"other": "{n} taslak"
+		},
+		"preview": "Önizleme",
+		"sourcePose": "Kaynak poz · {pose}",
+		"finish": "Tamamla: {name}",
+		"tryOn": "Üzerinde deneyin: {name}",
+		"preserve": "Kaynak pozun çizimi korunur.",
+		"generateFrames": "Eksik kareleri oluştur · {estimate}",
+		"currentOutfit": "Mevcut kıyafet",
+		"previews": "Eşya önizlemeleri",
+		"addFree": "Gardıroba ekle · Ücretsiz",
+		"reviewFinish": "Tamamla: {name}… · {estimate}",
+		"finishUnavailable": "Bu taslağı tamamlamanın maliyeti hesaplanamıyor.",
+		"newPreviews": "Yeni önizlemeler",
+		"newInSlot": "Yeni önizlemeler · {slot}",
+		"itemName": "Eşya adı",
+		"quantity": "Önizleme sayısı",
+		"generateCost": "Önizlemeleri oluştur · {estimate}",
+		"generate": "Önizlemeleri oluştur",
+		"added": "Gardıroba eklendi: {name}"
 	},
 	"newItem": {
 		"drawing": "Uyarlama yöntemi",

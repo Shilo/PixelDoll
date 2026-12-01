@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import type { JobRec } from '../../src/lib/pixellab/queue.ts';
-import type { Req } from '../../src/lib/pixellab/routes.ts';
+import { queue, type JobRec } from '../../src/lib/pixellab/queue.ts';
+import type { EditAnimationV2, InpaintV3, Req } from '../../src/lib/pixellab/routes.ts';
 import type { Item, Manifest } from '../../src/lib/store/manifest.ts';
 import { loadProject, type StoredProject } from '../../src/lib/store/project.ts';
 import type { LocalizedError } from '../../src/lib/message.ts';
@@ -11,12 +11,15 @@ import { cellHash, DIRECTIONS, type Keypoint } from '../../src/lib/rig/rig.ts';
 import { fromApi, LABELS } from '../../src/lib/rig/poses.ts';
 import { toChroma } from '../../src/lib/image/chroma.ts';
 import { over } from '../../src/lib/compose/compose.ts';
-import { HAND_MARK, itemRoute, packGrid, padImg } from '../../src/lib/items/items.ts';
+import { cutGrid, HAND_MARK, itemRoute, packGrid, padImg } from '../../src/lib/items/items.ts';
 import { clipAppearanceFindings } from '../../src/lib/items/appearance-findings.ts';
 import { acceptQa } from '../../src/lib/items/qa-summary.ts';
+import { planItemVariants, quoteItemVariants } from '../../src/lib/items/variations.ts';
 import {
 	acceptItem,
+	draftItemVariant,
 	evaluateItem,
+	finishItemVariant,
 	gensOf,
 	gridRepairRequest,
 	isClean,
@@ -895,6 +898,103 @@ test('footwear observations retain the first result and cost with no automatic r
 	const count = ledger.enqueues;
 	await runItem(JSON.parse(JSON.stringify(draft)), f.ctx);
 	expect(ledger.enqueues).toBe(count);
+});
+
+test('finishing one indexed variation preserves its selected pixels and buys only sparse remaining coverage', async () => {
+	const f = await fixture();
+	const manifest = f.ctx.rec.manifest,
+		rig = manifest.rig,
+		body = manifest.items[0].layers[0],
+		hash = rig.rest!.south!.image;
+	rig.directions.push({ id: 'east' }, { id: 'west', mirrorOf: 'east' });
+	for (const id of ['default', 'still-alias']) {
+		rig.animations.push({ id, cells: 1, loop: true, frames: [{ cell: 0, ms: 100 }] });
+		body.cells![id] = { south: [hash] };
+	}
+	body.cells!.walking!.east = [hash, null, hash];
+	expect(quoteItemVariants(f.ctx, 'torso_inner', 3)).toBeNull();
+	delete body.cells!.walking!.east;
+	body.cells!.walking!.west = [hash, hash, hash];
+	ledger.project = structuredClone(f.ctx.rec);
+	const { plan, request } = await planItemVariants(
+		f.ctx,
+		{ name: 'Variations', slot: 'torso_inner', prompt: f.item.prompt!, count: 3 },
+		28
+	);
+	expect(request.path).toBe('/inpaint-v3');
+	const input = request.body as InpaintV3;
+	expect(input).toMatchObject({
+		crop_to_mask: false,
+		inpainting_image: { size: { width: 64, height: 64 } },
+		mask_image: { size: { width: 64, height: 64 } }
+	});
+	expect(input.description).toMatch(/Top left: .+Top right: .+Bottom left:/);
+	const mask = await decodePngBytes(base64ToBytes(input.mask_image.image.base64));
+	const quadrants = cutGrid(mask, 4, 32, 32, 2);
+	expect(quadrants.map((cell) => [cell.data[0], cell.data[(16 * 32 + 16) * 4]])).toEqual([
+		[0, 255],
+		[0, 255],
+		[0, 255],
+		[0, 0]
+	]);
+	expect(quoteItemVariants(f.ctx, 'torso_inner', 3)).toMatchObject({
+		endpoint: '/inpaint-v3',
+		layout: { w: 64, h: 64, cols: 2 },
+		gens: 10,
+		minimumTier: 1
+	});
+	expect(quoteItemVariants(f.ctx, 'main_hand')).toBeNull();
+	expect(plan).toMatchObject({
+		endpoint: '/inpaint-v3',
+		layout: { w: 64, h: 64, cols: 2 },
+		cell: 'default/south/0',
+		aliases: [{ from: 'default/south/0', to: 'still-alias/south/0' }],
+		batches: [['walking/south/0', 'walking/south/1', 'walking/south/2']],
+		gens: 10,
+		finishGens: 10
+	});
+
+	const grid = packGrid([f.missing, f.missing, f.dressed, f.missing], Array(4).fill(null), 2);
+	ledger.output = async () => [grid.image];
+	const receipt = await queue.enqueue(request, { label: 'Variation set' });
+	receipt.requestHash = plan.requestHash;
+	const first = await draftItemVariant(f.ctx, plan, receipt.id, 0, 'first'),
+		selected = await draftItemVariant(f.ctx, plan, receipt.id, 2, 'selected');
+	const area = (await evaluateItem(first, f.ctx)).cells[0].area;
+	const preview = await evaluateItem(selected, f.ctx);
+	const selection = preview.cells.find((cell) => cell.key === plan.cell)!;
+	expect(selection.area).toBeGreaterThan(area);
+
+	const full = await finishItemVariant(f.ctx, JSON.parse(JSON.stringify(selected)));
+	full.activityScope = 'item-variation:selected';
+	const admission = vi.fn((_callIndex: number) => ({
+		projectId: full.rigId,
+		admit: () => undefined
+	}));
+	ledger.output = async (req) => (req.body as EditAnimationV2).frames.map(() => f.missing);
+	const enqueue = vi.spyOn(queue, 'enqueue');
+	const result = (await runItem(full, f.ctx, { admission }))!;
+	expect(admission.mock.calls).toEqual([[1]]);
+	expect(enqueue).toHaveBeenCalledWith(
+		expect.objectContaining({ path: '/edit-animation-v2' }),
+		expect.objectContaining({
+			tag: 'studio-item-variations',
+			activityScope: 'item-variation:selected:1',
+			projectAdmission: admission.mock.results[0].value
+		})
+	);
+	enqueue.mockRestore();
+	expect(ledger.enqueues).toBe(2);
+	const [anchor] = (ledger.requests[1].body as EditAnimationV2).frames;
+	expect((await decodePngBytes(base64ToBytes(anchor.image.base64))).data).toEqual(f.dressed.data);
+	expect(result.cells.find((cell) => cell.key === plan.cell)?.layer.data).toEqual(
+		selection.layer.data
+	);
+	const { item } = await acceptItem(full, f.ctx, result);
+	expect(item.dressed?.south).toBe(await cellHash(f.dressed));
+	const cell = item.layers[0].cells!.default!.south![0];
+	expect(cell).toBe(await cellHash(selection.layer));
+	expect(item.layers[0].cells!['still-alias']!.south![0]).toBe(cell);
 });
 
 test('an explicit pose reroll authorizes one additional batch and does not launch child retries', async () => {

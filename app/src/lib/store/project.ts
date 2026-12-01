@@ -21,6 +21,10 @@ export interface StoredProject {
 	moveReviews?: Record<string, import('../../studio/replaceMove.ts').MoveCandidate>;
 	/** Unsaved State attempts by token. */
 	stateGenerations?: Record<string, import('../../studio/stateGeneration.ts').StateAttempt>;
+	itemVariations?: Record<
+		string,
+		import('../../studio/itemVariations.svelte.ts').StoredVariationBatch
+	>;
 	appearanceEdits?: Record<string, import('../../studio/appearanceEdit.ts').AppearanceAttempt>;
 	managedStates?: Record<string, string>;
 	moveRecovery?: {

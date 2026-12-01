@@ -167,6 +167,13 @@ import {
 	type Message
 } from '../message.ts';
 import { localizedPlanRestriction } from '../pixellab/plans.ts';
+import {
+	assertItemVariantPlan,
+	changedItemVariant,
+	itemVariantPhrase,
+	itemVariantVersionInput,
+	type ItemVariantPlan
+} from './variations.ts';
 
 /** kind: 'edit' (packed edit-animation-v2, anchor cell after the first), 'dress' (rest keyframes), 'pose' (one clip x dir). */
 interface CallState {
@@ -190,6 +197,8 @@ export interface Draft {
 	activityScope?: string;
 	/** Each call's Activity title, when the call draws one view of a move (else "request k of n"). */
 	titles?: Message[];
+	/** Call 0 is an indexed result in the set's shared paid receipt. */
+	variation?: { plan: ItemVariantPlan; index: number };
 }
 export interface ItemResult {
 	cells: CellOut[];
@@ -295,12 +304,11 @@ export function defaultMethod(
 	return 'skel';
 }
 
-/** New draft with a unique id and its call plan (spec.id is derived from name/prompt when empty; method defaults per rig). */
-export function newDraft(
+function uniqueItemSpec(
 	ctx: RigCtx,
 	spec: Omit<ItemSpec, 'id'> & { id?: string },
-	taken: string[] = []
-): Draft {
+	taken: string[]
+): ItemSpec {
 	let id = spec.id || slug(spec.name || spec.prompt.split(/\s+/).slice(0, 3).join(' '));
 	while (
 		taken.includes(id) ||
@@ -317,6 +325,16 @@ export function newDraft(
 	};
 	if (s.method === 'skel' && (s.key === 'none' || !canPose(ctx.rec.manifest.rig, s)))
 		s.method = 'anchor';
+	return s;
+}
+
+/** New draft with a unique id and its call plan (spec.id is derived from name/prompt when empty; method defaults per rig). */
+export function newDraft(
+	ctx: RigCtx,
+	spec: Omit<ItemSpec, 'id'> & { id?: string },
+	taken: string[] = []
+): Draft {
+	const s = uniqueItemSpec(ctx, spec, taken);
 	return {
 		spec: s,
 		rigId: ctx.rec.id,
@@ -332,8 +350,11 @@ export function newDraft(
 	};
 }
 
+const draftPad = (d: Draft, rig: Rig, slot = specSlot(d.spec)) =>
+	d.variation?.plan.pad ?? padOf(slot, d.spec.method, rig.cell);
+
 export function draftMinimumTier(draft: Draft, rig: Rig): number {
-	const pad = padOf(specSlot(draft.spec), draft.spec.method, rig.cell);
+	const pad = draftPad(draft, rig);
 	return itemPlanMinimumTier(draft.calls, { w: rig.cell.w + 2 * pad, h: rig.cell.h + 2 * pad });
 }
 
@@ -373,13 +394,35 @@ const expectedCellOutputs = (k: number, c: CallState) =>
 		? Math.max(3, c.cells.length)
 		: Math.max(EDIT_MIN_FRAMES - Number(hasAnchor(k, c)), c.cells.length);
 
-function identifiedOutputs(k: number, c: CallState, r: JobRec) {
+function indexedOutputs(r: JobRec, count: number) {
 	const outputs = outputsOf(r);
 	return r.jobs.length === 1 &&
-		outputs.length === expectedCellOutputs(k, c) + Number(hasAnchor(k, c)) &&
+		outputs.length === count &&
 		outputs.every((frame, index) => frame.label.split('/').at(-1) === String(index))
-		? outputs.slice(Number(hasAnchor(k, c)))
+		? outputs
 		: undefined;
+}
+
+function identifiedOutputs(d: Draft, k: number, r: JobRec) {
+	const c = d.calls[k];
+	if (k === 0 && d.variation) {
+		const { plan, index } = d.variation;
+		if (
+			r.method !== 'POST' ||
+			r.endpoint !== plan.endpoint ||
+			r.requestHash !== plan.requestHash ||
+			!Number.isInteger(index) ||
+			index < 0 ||
+			index >= plan.count
+		)
+			return undefined;
+		const output = plan.layout
+			? indexedOutputs(r, 1)?.[0]
+			: indexedOutputs(r, EDIT_MIN_FRAMES)?.[index];
+		return output ? [output] : undefined;
+	}
+	const anchor = Number(hasAnchor(k, c));
+	return indexedOutputs(r, expectedCellOutputs(k, c) + anchor)?.slice(anchor);
 }
 /** Dressed keyframe outputs of dress call k, per rest cell (the call must be done). */
 function chunkOuts(
@@ -410,9 +453,102 @@ const keyframeOf = (calls: CallState[], dir: DirectionName) => {
 const identifiedCells = (d: Draft, k: number): [string, { sha: string }][] => {
 	const c = d.calls[k],
 		r = recOf(c.recId),
-		o = r?.state === 'done' ? identifiedOutputs(k, c, r) : undefined;
+		o = r?.state === 'done' ? identifiedOutputs(d, k, r) : undefined;
 	return o ? c.cells.map((key, i) => [key, o[i]]) : [];
 };
+
+const variantOutputError = () =>
+	new LocalizedError(
+		'This variation has a missing or malformed frame.',
+		'itemRoute.errors.variantOutput'
+	);
+
+function cutVariantFrame(variation: NonNullable<Draft['variation']>, image: Img) {
+	const { plan, index } = variation;
+	const layout = plan.layout;
+	if (!layout) return image;
+	if (image.w !== layout.w || image.h !== layout.h) throw variantOutputError();
+	return cutGrid(
+		image,
+		index + 1,
+		layout.w / layout.cols,
+		layout.h / Math.ceil(plan.count / layout.cols),
+		layout.cols
+	)[index];
+}
+
+async function decodedOutputFrame(d: Draft, k: number, sha: string): Promise<Img | Error> {
+	const image = await decodedFrame(sha);
+	if (image instanceof Error || k !== 0 || !d.variation) return image;
+	try {
+		return cutVariantFrame(d.variation, image);
+	} catch (error) {
+		return error instanceof Error ? error : new Error(String(error));
+	}
+}
+
+async function verifyItemVariantFrame(ctx: RigCtx, draft: Draft) {
+	const receipt = recOf(draft.calls[0]?.recId);
+	const output = receipt?.state === 'done' ? identifiedOutputs(draft, 0, receipt)?.[0] : undefined;
+	if (!output) throw variantOutputError();
+	const image = await decodedOutputFrame(draft, 0, output.sha);
+	const { rig } = ctx.rec.manifest,
+		pad = draftPad(draft, rig);
+	if (
+		image instanceof Error ||
+		image.w !== rig.cell.w + 2 * pad ||
+		image.h !== rig.cell.h + 2 * pad
+	)
+		throw variantOutputError();
+}
+
+/** Turn one verified result into a draft. Other concepts in the paid set keep their own indexes. */
+export async function draftItemVariant(
+	ctx: RigCtx,
+	plan: ItemVariantPlan,
+	receiptId: string,
+	index: number,
+	id: string
+): Promise<Draft> {
+	await assertItemVariantPlan(ctx.rec, plan);
+	const snapshot = JSON.parse(JSON.stringify(plan)) as ItemVariantPlan;
+	const draft: Draft = {
+		rigId: ctx.rec.id,
+		spec: uniqueItemSpec(ctx, { ...snapshot.spec, id }, []),
+		calls: [
+			{ kind: 'edit', cells: [plan.cell], seed: plan.seed, recId: receiptId, rerolls: 0, old: [] }
+		],
+		log: [],
+		variation: { plan: snapshot, index }
+	};
+	await verifyItemVariantFrame(ctx, draft);
+	return draft;
+}
+
+/** Prepare only the remaining paid calls. The caller persists the draft before running it. */
+export async function finishItemVariant(ctx: RigCtx, draft: Draft): Promise<Draft> {
+	const variation = draft.variation;
+	if (!variation) throw variantOutputError();
+	await assertItemVariantPlan(ctx.rec, variation.plan);
+	await verifyItemVariantFrame(ctx, draft);
+	if (draft.calls.length > 1 || !variation.plan.batches.length) return draft;
+	return {
+		...draft,
+		log: [...draft.log],
+		calls: [
+			...draft.calls,
+			...variation.plan.batches.map((cells, index): CallState => ({
+				kind: 'edit',
+				cells: [...cells],
+				seed: seedOf(
+					`${draft.spec.id}/variation/${variation.plan.seed}/${variation.index}/${index}`
+				),
+				old: [],
+				rerolls: 0
+			}))
+		]
+	};
+}
 /** Generations spent on a draft, re-rolls included. */
 const draftRecords = (d: Draft) => [
 	...new Set(d.calls.flatMap((c) => [c.recId, ...c.old]).filter((id): id is string => !!id))
@@ -714,7 +850,7 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 	const c = d.calls[k],
 		route = d.spec.key,
 		{ rig } = ctx.rec.manifest,
-		pad = padOf(requireSlot(ctx.rec.manifest, d.spec.slot), d.spec.method, rig.cell);
+		pad = draftPad(d, rig, requireSlot(ctx.rec.manifest, d.spec.slot));
 	let req;
 	if (c.kind === 'grid') {
 		// A grid only consumes the design for its own view.
@@ -761,13 +897,22 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 			// anchor cell: the design call's dressed cell 0 (cross-call design lock, S2; B16: dress chunks too)
 			const a = recOf(d.calls[0].recId);
 			if (a?.state !== 'done') throw new Error('design call not done');
-			const dressed = identifiedOutputs(0, d.calls[0], a)?.[0];
+			const dressed = identifiedOutputs(d, 0, a)?.[0];
 			if (!dressed)
 				throw new LocalizedError(
 					'The design call returned no dressed frame.',
 					'itemRoute.errors.designFrameMissing'
 				);
-			frames.push(await blobB64(dressed.sha));
+			const variation = d.variation;
+			frames.push(
+				variation?.plan.layout
+					? bytesToBase64(
+							await encodePngBytes(
+								cutVariantFrame(variation, await decodePng(await storedFrame(dressed.sha)))
+							)
+						)
+					: await blobB64(dressed.sha)
+			);
 		}
 		const mark =
 			c.kind === 'dress' && heldSkel(requireSlot(ctx.rec.manifest, d.spec.slot), d.spec.method);
@@ -786,10 +931,11 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 			);
 		}
 		// held (S5): dress the marked rest views on the padded canvas, held naturally, one held item
+		const spec = { ...d.spec, slotConfig: requireSlot(ctx.rec.manifest, d.spec.slot) };
 		req = itemRoute.edit(
 			frames,
 			itemPrompt(
-				dressItem({ ...d.spec, slotConfig: requireSlot(ctx.rec.manifest, d.spec.slot) }),
+				d.variation ? itemVariantPhrase(spec) : dressItem(spec),
 				route,
 				c.cells,
 				c.reference?.cell ?? (anchored(k, c.kind) ? d.calls[0].cells[0] : undefined),
@@ -826,7 +972,13 @@ export async function itemReferenceFrame(
 /** The Activity title of an item request for one view of a move, in the user's words; the Studio names moves and views. */
 export type ItemViewTitle = (anim: string, dir: DirectionName) => Message;
 /** A dropped call keeps its paid record in `old` so its previous design or key never lands in the current draft. */
-async function submit(d: Draft, k: number, ctx: RigCtx, signal?: AbortSignal): Promise<string> {
+async function submit(
+	d: Draft,
+	k: number,
+	ctx: RigCtx,
+	signal?: AbortSignal,
+	admission?: RunHooks['admission']
+): Promise<string> {
 	const c = d.calls[k],
 		dropped = drops.get(c),
 		route = d.spec.key;
@@ -850,8 +1002,13 @@ async function submit(d: Draft, k: number, ctx: RigCtx, signal?: AbortSignal): P
 					index: k + 1,
 					total: d.calls.length
 				}),
-			tag: d.activityScope ? 'studio-move' : 'm3',
-			activityScope: d.activityScope,
+			...(admission
+				? {
+						tag: 'studio-item-variations',
+						activityScope: `${d.activityScope}:${k}`,
+						projectAdmission: admission(k)
+					}
+				: { tag: d.activityScope ? 'studio-move' : 'm3', activityScope: d.activityScope }),
 			minimumTier: draftMinimumTier(d, ctx.rec.manifest.rig)
 		})
 	).id;
@@ -864,7 +1021,8 @@ async function runCall(
 	k: number,
 	ctx: RigCtx,
 	persist: () => Promise<unknown>,
-	signal?: AbortSignal
+	signal?: AbortSignal,
+	admission?: RunHooks['admission']
 ): Promise<JobRec> {
 	signal?.throwIfAborted();
 	let id = d.calls[k].recId;
@@ -873,7 +1031,7 @@ async function runCall(
 			'The saved generation record is unavailable. No request was resent. Review this item before starting a new attempt.'
 		);
 	if (!id) {
-		id = await submit(d, k, ctx, signal);
+		id = await submit(d, k, ctx, signal, admission);
 		signal?.throwIfAborted();
 		await persist();
 	}
@@ -893,6 +1051,7 @@ const callStopped = (call: number, r: JobRec): LoggedMessage => ({
 
 /** New seed for call k (k = 0 also drops the later calls: their anchor came from the old design). */
 export function rerollCall(d: Draft, k: number, why: string) {
+	if (k === 0 && d.variation) throw variantOutputError();
 	const c = d.calls[k];
 	drop(c);
 	c.seed = seed();
@@ -926,7 +1085,7 @@ export function failedCalls(d: Draft, res: Pick<ItemResult, 'g1'> | null): numbe
  *  completed calls that keep their records are free. */
 export function rerollFailed(d: Draft, ks: number[], rig: Rig): { draft: Draft; gens: number } {
 	const draft = structuredClone(d),
-		pad = padOf(specSlot(draft.spec), draft.spec.method, rig.cell);
+		pad = draftPad(draft, rig);
 	for (const k of ks) rerollCall(draft, k, 'player re-roll of a failed call');
 	const unbought = draft.calls
 		.filter((c) => !c.recId)
@@ -983,6 +1142,8 @@ export interface RunHooks {
 	persist?: () => Promise<unknown>;
 	result?: (r: ItemResult) => void;
 	standingPalettes?: ReadonlyMap<DirectionName, number[]>;
+	/** Atomically associate each newly enqueued variation finish with its saved draft call. */
+	admission?: (callIndex: number) => db.JobProjectAdmission<JobRec>;
 }
 
 /** Every check passed with nothing to look at: such a draft saves itself (round 10: review is optional). */
@@ -996,6 +1157,10 @@ export async function runItem(
 	h: RunHooks = {}
 ): Promise<ItemResult | null> {
 	h.signal?.throwIfAborted();
+	if (d.variation) {
+		await assertItemVariantPlan(savedCtx.rec, d.variation.plan);
+		if (!d.calls[0]?.recId) throw variantOutputError();
+	}
 	const ctx = draftContext(d, savedCtx);
 	if (d.rigId !== ctx.rec.id)
 		throw new Error(`${d.spec.id} belongs to ${d.rigId}, not ${ctx.rec.id}`);
@@ -1050,7 +1215,7 @@ export async function runItem(
 	// dress chunks report through their gate evaluation (poseEarly)
 	const started: Promise<JobRec>[] = [];
 	const call = (k: number) => {
-		const pending = runCall(d, k, ctx, persist, h.signal).then((r) => {
+		const pending = runCall(d, k, ctx, persist, h.signal, h.admission).then((r) => {
 			if (r.state === 'done' && d.calls[k]?.kind !== 'dress') landed();
 			return r;
 		});
@@ -1120,12 +1285,12 @@ export async function runItem(
 			const gates = [poseEarly(early, 0, r0)];
 			// Re-rolling call 1 drops every later call (rerollCall), so nothing after it is bought unless each of its requested
 			// frames is identified and of the item's size, not only the anchor frame.
-			const designOuts = identifiedOutputs(0, d.calls[0], r0)?.slice(0, d.calls[0].cells.length);
+			const designOuts = identifiedOutputs(d, 0, r0)?.slice(0, d.calls[0].cells.length);
 			const { cell } = ctx.rec.manifest.rig;
-			const pad = padOf(specSlot(d.spec), d.spec.method, cell);
+			const pad = draftPad(d, ctx.rec.manifest.rig);
 			const designIntact =
 				!!designOuts &&
-				(await Promise.all(designOuts.map((o) => img(o.sha)))).every(
+				(await Promise.all(designOuts.map((o) => img(o.sha, d)))).every(
 					(im) => im.w === cell.w + 2 * pad && im.h === cell.h + 2 * pad
 				);
 			const anchoredCallReady = (c: CallState) => !!c.recId || designIntact;
@@ -1200,8 +1365,8 @@ export async function runItem(
 
 // ---------- extraction + QA (re-derived from the ledger) ----------
 const decoded = new Map<string, Img>();
-async function img(sha: string) {
-	const im = await decodedFrame(sha);
+async function img(sha: string, draft?: Draft, call = 0) {
+	const im = draft ? await decodedOutputFrame(draft, call, sha) : await decodedFrame(sha);
 	if (im instanceof Error) throw im;
 	return im;
 }
@@ -1292,6 +1457,7 @@ export async function evaluateItem(
 	savedCtx: RigCtx,
 	standingPalettes?: ReadonlyMap<DirectionName, number[]>
 ): Promise<ItemResult> {
+	if (d.variation) await assertItemVariantPlan(savedCtx.rec, d.variation.plan);
 	const ctx = draftContext(d, savedCtx);
 	if (d.rigId !== ctx.rec.id)
 		throw new Error(`${d.spec.id} belongs to ${d.rigId}, not ${ctx.rec.id}`);
@@ -1301,6 +1467,7 @@ export async function evaluateItem(
 		out: Img;
 		posed: boolean;
 		rec: string;
+		variantIndex?: number;
 		stencil?: Uint8Array;
 		stencilHash?: string;
 	};
@@ -1309,8 +1476,8 @@ export async function evaluateItem(
 		g1 = new Map<number, string>(),
 		outs: Out[] = [],
 		dressOuts: Out[] = [];
-	const pad = padOf(requireSlot(ctx.rec.manifest, d.spec.slot), d.spec.method, rig.cell),
-		slot = requireSlot(ctx.rec.manifest, d.spec.slot),
+	const slot = requireSlot(ctx.rec.manifest, d.spec.slot),
+		pad = draftPad(d, rig, slot),
 		W = rig.cell.w + 2 * pad,
 		H = rig.cell.h + 2 * pad;
 	const dirOf = (key: string) => key.split('/')[1] as DirectionName;
@@ -1372,9 +1539,14 @@ export async function evaluateItem(
 			);
 			continue;
 		}
-		let o = identifiedOutputs(k, c, r);
+		let o = identifiedOutputs(d, k, r);
 		if (!o) {
-			g1.set(k, `G1 expected ${expectedCellOutputs(k, c)} identifiable frame outputs`);
+			g1.set(
+				k,
+				k === 0 && d.variation
+					? 'G1 the selected variation output could not be identified'
+					: `G1 expected ${expectedCellOutputs(k, c)} identifiable frame outputs`
+			);
 			continue;
 		}
 		if (c.kind === 'pose') {
@@ -1394,7 +1566,7 @@ export async function evaluateItem(
 		// A frame that cannot be decoded is named with its own reason, like a wrong size. A standing frame it hides still
 		// blocks keeping the draft (availableGaps).
 		for (const [i, key] of c.cells.entries()) {
-			const im = await decodedFrame(o[i].sha);
+			const im = await decodedOutputFrame(d, k, o[i].sha);
 			if (im instanceof Error) {
 				g1.set(
 					k,
@@ -1411,11 +1583,12 @@ export async function evaluateItem(
 				key,
 				out: im,
 				posed: c.kind === 'pose',
-				rec: r.id
+				rec: r.id,
+				...(k === 0 && d.variation ? { variantIndex: d.variation.index } : {})
 			});
 		}
 	}
-	if (d.spec.standing && d.spec.method !== 'skel')
+	if (!d.variation && d.spec.standing && d.spec.method !== 'skel')
 		for (const o of [...outs]) {
 			const dir = dirOf(o.key);
 			for (const key of restCells(dir)) if (key !== o.key) outs.push({ ...o, key });
@@ -1431,6 +1604,7 @@ export async function evaluateItem(
 			d,
 			[
 				o.rec,
+				o.variantIndex,
 				d.spec.slot,
 				o.key,
 				o.k,
@@ -1535,7 +1709,24 @@ export async function evaluateItem(
 		if (cc.reduce((s, c) => s + c.area, 0) * 0.75 > cells.reduce((s, c) => s + c.area, 0))
 			cells = cc;
 	}
-	postProcess(rig, slot, cells, keys, pad);
+	if (d.variation) {
+		// Clean the chosen result the same way before and after fitting, regardless of neighboring paid frames.
+		const chosen = cells.filter((cell) => cell.call === 0);
+		postProcess(rig, slot, chosen, keys, pad);
+		postProcess(
+			rig,
+			slot,
+			cells.filter((cell) => cell.call !== 0),
+			keys,
+			pad
+		);
+		const byKey = new Map(cells.map((cell) => [cell.key, cell]));
+		for (const { from, to } of d.variation.plan.aliases) {
+			const source = byKey.get(from);
+			if (source) cells.push({ ...source, key: to });
+			else if (pending.includes(from)) pending.push(to);
+		}
+	} else postProcess(rig, slot, cells, keys, pad);
 	const kOut = d.spec.method === 'skel' ? GATES.keyOutsidePosed : GATES.keyOutside;
 	const qa = cells.length
 		? withH4(
@@ -1569,9 +1760,10 @@ export async function evaluateItem(
 			d.calls.filter((c) => recOf(c.recId)?.state === 'done')
 		);
 	// Dressed item pixels can land before any target animation cell exists. Expose them without waiting for pose coverage.
-	const thumbnail = (
-		kfCells.find((c) => c.area && c.key.split('/')[1] === 'south') ?? kfCells.find((c) => c.area)
-	)?.layer;
+	const thumbnail =
+		(d.variation ? cells.find((c) => c.call === 0 && c.area)?.layer : undefined) ??
+		(kfCells.find((c) => c.area && c.key.split('/')[1] === 'south') ?? kfCells.find((c) => c.area))
+			?.layer;
 	return {
 		cells,
 		qa,
@@ -1706,7 +1898,7 @@ async function previewProject(
 		route: d.spec.key,
 		provenance: [],
 		qa: qa.qa,
-		pad: padOf(slot, d.spec.method, ctx.rec.manifest.rig.cell),
+		pad: draftPad(d, ctx.rec.manifest.rig, slot),
 		pending
 	});
 	const m: Manifest = structuredClone({ ...ctx.rec.manifest, slots: ctx.rec.manifest.slots ?? [] });
@@ -1739,7 +1931,12 @@ function draftProvenance(d: Draft): { provenance: Provenance[]; index: Map<numbe
 		const r = recOf(c.recId);
 		if (r?.state !== 'done') return [];
 		index.set(k, index.size);
-		return [toProv(r, c)];
+		const provenance = toProv(r, c);
+		if (d.variation)
+			for (const { from, to } of d.variation.plan.aliases)
+				if (c.cells.includes(from) && d.spec.anims.includes(to.split('/')[0]))
+					provenance.produced.push(to);
+		return [provenance];
 	});
 	const used = new Set(d.calls.flatMap((c) => (recOf(c.recId)?.state === 'done' ? [c.recId] : [])));
 	const replaced = [...new Set(d.calls.flatMap((c) => [...c.old, ...(c.recId ? [c.recId] : [])]))]
@@ -1768,8 +1965,10 @@ export async function acceptItem(
 	d: Draft,
 	savedCtx: RigCtx,
 	res?: ItemResult,
-	available = false
+	available = false,
+	finalize?: (rec: StoredProject) => void
 ): Promise<{ item: Item; cells: number }> {
+	if (d.variation) await assertItemVariantPlan(savedCtx.rec, d.variation.plan);
 	const ctx = draftContext(d, savedCtx),
 		rig = ctx.rec.manifest.rig;
 	if (d.rigId !== ctx.rec.id)
@@ -1788,7 +1987,7 @@ export async function acceptItem(
 			throw new Error(`${d.spec.id}: not all calls are done`);
 	}
 	if (!r.qa) throw new Error(`${d.spec.id}: not all calls are done`);
-	const pad = padOf(requireSlot(ctx.rec.manifest, d.spec.slot), d.spec.method, rig.cell);
+	const pad = draftPad(d, rig, requireSlot(ctx.rec.manifest, d.spec.slot));
 	const { provenance, index } = draftProvenance(d);
 	// Fresh cells, remapped from the review's own call numbers: the review stays intact for a Keep retried after a failed save.
 	const qa = {
@@ -1808,7 +2007,7 @@ export async function acceptItem(
 	const keepDressed = async (k: number, kept: (key: string) => boolean) => {
 		for (const [key, out] of identifiedCells(d, k)) {
 			if (!kept(key)) continue;
-			const im = await img(out.sha);
+			const im = await img(out.sha, d, k);
 			if (im.w === rig.cell.w + 2 * pad && im.h === rig.cell.h + 2 * pad)
 				dressed[key.split('/')[1] as DirectionName] = im;
 		}
@@ -1874,12 +2073,16 @@ export async function acceptItem(
 	const made = ctx.rec.manifest,
 		anims = made.rig.animations.map((a) => a.id);
 	const slot = specSlot(d.spec, made);
+	const variantVersion = d.variation && itemVariantVersionInput(savedCtx.rec, d.spec.slot);
 	await saveItem(d.rigId, item, images, [...slotLadder(made.rig), slot], (cur) => {
+		if (variantVersion && itemVariantVersionInput(cur, d.spec.slot) !== variantVersion)
+			throw changedItemVariant();
 		const current = specSlot({ slot: slot.id, slotConfig: slot }, cur.manifest);
 		if (current.z !== slot.z || current.bgZ !== slot.bgZ)
 			throw new Error(
 				`${d.spec.name}: the category depth changed while this item was being kept. Nothing was saved; try again.`
 			);
+		finalize?.(cur);
 		if (cur.manifest.rig.baseHash === item.baseHash) return;
 		if (bodyCells(cur.manifest, anims) !== bodyCells(made, anims))
 			throw new Error(

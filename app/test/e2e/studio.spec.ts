@@ -27,12 +27,15 @@ import { modelPicker } from './model-picker.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { unzip, zip } from '../../src/lib/store/zip.ts';
+import { projectEntries } from '../../src/lib/store/import.ts';
 import { CURRENT_FORMAT, type Manifest } from '../../src/lib/store/manifest.ts';
-import { makeImg } from '../../src/lib/image/png.ts';
+import { base64ToBytes, makeImg, type Img } from '../../src/lib/image/png.ts';
 import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
+import { baseHashOf, cellHash } from '../../src/lib/rig/rig.ts';
+import type { InpaintV3 } from '../../src/lib/pixellab/routes.ts';
 import { CharacterApi } from '../fixtures/character-api.ts';
 import { itemSheetCells, itemSheetLayout, itemSheetWindows } from '../../src/lib/items/items.ts';
-import { answer, sheetCharacter } from '../fixtures/item-sheet.ts';
+import { answer, FRAME, sheetCharacter } from '../fixtures/item-sheet.ts';
 import './studio-thumbnails.ts';
 import './dialog-dismissal.ts';
 
@@ -10389,6 +10392,205 @@ test('paid item repair review survives reload and both decisions send no extra r
 	await page.getByRole('button', { name: 'Close', exact: true }).click();
 	expect(await saved()).toMatchObject({ east: before.east, provenance: after.provenance + 1 });
 	expect(posts).toEqual(['/v2/inpaint-v3', '/v2/inpaint-v3', '/v2/edit-images-v2']);
+});
+
+test('item drafts share one paid request and survive trying on, adding and reloading', async ({
+	page,
+	context
+}) => {
+	const { manifest, images, jeans } = await sheetCharacter();
+	const body = manifest.items[0];
+	const size = 64;
+	const atFixtureSize = (image: Img) => {
+		const out = makeImg(size, size);
+		for (let y = 0; y < size; y++)
+			for (let x = 0; x < size; x++) {
+				const p =
+					(Math.floor((y * image.h) / size) * image.w + Math.floor((x * image.w) / size)) * 4;
+				out.data.set(image.data.subarray(p, p + 4), (y * size + x) * 4);
+			}
+		return out;
+	};
+	const source = atFixtureSize(images.get(body.layers[0].cells!.default.south![0]!)!);
+	const sourceHash = await cellHash(source);
+	const trousers = atFixtureSize(jeans('south', 0));
+	manifest.name = 'Standing draft fixture';
+	manifest.items = [body];
+	manifest.rig.cell = { w: size, h: size };
+	manifest.rig.pivot = { x: 32, y: 60 };
+	manifest.rig.directions = [{ id: 'south' }];
+	manifest.rig.animations = [manifest.rig.animations[0]];
+	const { LABELS } = await import('../../src/lib/rig/poses.ts');
+	const joints: [number, number][] = [
+		[46, 13],
+		[46, 21],
+		[34, 24],
+		[34, 35],
+		[34, 45],
+		[58, 24],
+		[58, 35],
+		[58, 45],
+		[41, 48],
+		[41, 65],
+		[41, 81],
+		[51, 48],
+		[51, 65],
+		[51, 81],
+		[44, 12],
+		[48, 12],
+		[41, 14],
+		[51, 14]
+	];
+	manifest.rig.rest = {
+		south: {
+			image: sourceHash,
+			keypoints: LABELS.map((label, index) => ({
+				label,
+				x: joints[index][0] / FRAME,
+				y: joints[index][1] / FRAME
+			}))
+		}
+	};
+	body.layers[0].cells = { default: { south: [sourceHash] } };
+	manifest.rig.baseHash = body.baseHash = await baseHashOf(manifest.rig, {
+		'default/south/0': sourceHash
+	});
+	const archive = await zip(
+		await projectEntries({ manifest, images: new Map([[sourceHash, source]]) })
+	);
+	const rust = [205, 46, 62, 255];
+	const blue = [47, 78, 201, 255];
+	const api = new CharacterApi();
+	const posts: string[] = [];
+	const jobId = 'offline-item-drafts';
+	let responseImage: { type: string; base64: string } | undefined;
+	await context.route('https://api.pixellab.ai/**', async (route) => {
+		const request = route.request();
+		const path = new URL(request.url()).pathname;
+		if (request.method() === 'GET' && path === '/v2/balance')
+			return route.fulfill({ json: await (await api.handle('GET', request.url())).json() });
+		if (request.method() === 'POST') {
+			posts.push(path);
+			if (path !== '/v2/inpaint-v3' || posts.length !== 1) return route.abort();
+			const { inpainting_image, mask_image } = request.postDataJSON() as InpaintV3;
+			const [sheet, mask] = await Promise.all(
+				[inpainting_image, mask_image].map(({ image }) =>
+					decodePngBytes(base64ToBytes(image.base64))
+				)
+			);
+			expect([sheet.w, sheet.h, mask.w, mask.h]).toEqual([128, 128, 128, 128]);
+			// Leave the second cell without gear and keep the protected fourth cell intact.
+			for (const [index, color] of [rust, null, blue].entries()) {
+				if (!color) continue;
+				const dx = (index % 2) * size;
+				const dy = Math.floor(index / 2) * size;
+				for (let y = 0; y < size; y++)
+					for (let x = 0; x < size; x++) {
+						const p = ((dy + y) * sheet.w + dx + x) * 4;
+						if (mask.data[p] === 255 && trousers.data[(y * size + x) * 4 + 3])
+							sheet.data.set(color, p);
+					}
+			}
+			responseImage = {
+				type: 'base64',
+				base64: Buffer.from(await encodePngBytes(sheet)).toString('base64')
+			};
+			return route.fulfill({ status: 202, json: { background_job_id: jobId } });
+		}
+		if (path === `/v2/background-jobs/${jobId}`)
+			return route.fulfill({
+				json: {
+					id: jobId,
+					status: 'completed',
+					created_at: '',
+					usage: { type: 'generations', generations: 10 },
+					last_response: { image: responseImage }
+				}
+			});
+		return route.abort();
+	});
+	await page.addInitScript(() => {
+		localStorage.setItem('pixeldoll.agentKey', 'off');
+		localStorage.setItem('pixeldoll.visited', '1');
+	});
+	await openStudio(page, '/');
+	await page.locator('.project-btn').click();
+	await page
+		.locator('#project-menu')
+		.getByRole('button', { name: 'Add character', exact: true })
+		.click();
+	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
+	await page.getByLabel('Character ZIP', { exact: true }).setInputFiles({
+		name: 'standing.zip',
+		mimeType: 'application/zip',
+		buffer: Buffer.from(archive)
+	});
+	await page.getByRole('img', { name: 'Character import preview', exact: true }).waitFor();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
+	await expect(page.locator('.project-btn')).toContainText(manifest.name);
+	await equipmentGroup(page, 'Legs');
+	const legs = section(page, 'Legs');
+	const batchName = 'Tailored trousers';
+	const batch = legs.locator('[data-item-draft-case]').filter({ hasText: batchName });
+	const saved = legs.locator('button[data-tile]').filter({ hasText: batchName });
+	async function requestPreviews() {
+		await legs.getByRole('button', { name: 'New previews', exact: true }).click();
+		const form = page.getByRole('dialog', { name: 'New previews · Legs', exact: true });
+		await form.getByRole('textbox', { name: 'Item name', exact: true }).fill(batchName);
+		await form.getByRole('textbox', { name: 'Prompt', exact: true }).fill('Tailored trousers');
+		await form.getByRole('combobox', { name: 'Number of previews', exact: true }).selectOption('3');
+		expect(posts).toEqual([]);
+		await form.getByRole('button', { name: 'Generate previews · ~10 gens', exact: true }).click();
+	}
+	const connect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
+	await requestPreviews();
+	await expect(connect).toContainText(`Connecting starts generation for ${batchName}.`);
+	await connect.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(batch).toHaveCount(0);
+	await requestPreviews();
+	await connect.getByLabel('Paste your Secret API key', { exact: true }).fill('fixture-draft-key');
+	await connect.getByRole('button', { name: 'Connect', exact: true }).click();
+	await expect(batch).toContainText('2 drafts');
+	expect(posts).toEqual(['/v2/inpaint-v3']);
+	await expect(saved).toHaveCount(0);
+	await batch.click();
+	const review = page.getByRole('dialog', { name: `Try on ${batchName}`, exact: true });
+	const options = review.getByRole('group', { name: 'Item previews' }).getByRole('button');
+	await expect(options).toHaveCount(2);
+	const [first, second] = [options.nth(0), options.nth(1)];
+	const outfit = review.getByRole('button', { name: 'Current outfit', exact: true });
+	const stage = page.locator('.experience-stage .world-actors');
+	const showsColor = (color: number[]) =>
+		stage.evaluate((canvas: HTMLCanvasElement, [r, g, b, a]) => {
+			const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+			for (let i = 0; i < data.length; i += 4)
+				if (data[i] === r && data[i + 1] === g && data[i + 2] === b && data[i + 3] === a)
+					return true;
+			return false;
+		}, color);
+	await expect(outfit).toHaveAttribute('aria-pressed', 'true');
+	await first.click();
+	await expect.poll(() => showsColor(rust)).toBe(true);
+	await second.click();
+	await expect(first).toHaveAttribute('aria-pressed', 'false');
+	await expect(second).toHaveAttribute('aria-pressed', 'true');
+	await expect.poll(() => showsColor(blue)).toBe(true);
+	await outfit.click();
+	await expect.poll(() => showsColor(blue)).toBe(false);
+	await expect(saved).toHaveCount(0);
+	await first.click();
+	await review.getByRole('button', { name: 'Add to Wardrobe · Free', exact: true }).click();
+	await expect(saved).toHaveCount(1);
+	await expect(batch).toContainText('1 draft');
+	await reloadStudio(page);
+	await equipmentGroup(page, 'Legs');
+	await expect(saved).toHaveCount(1);
+	await expect(batch).toContainText('1 draft');
+	await batch.click();
+	await expect(options).toHaveCount(1);
+	await options.click();
+	await expect.poll(() => showsColor(blue)).toBe(true);
+	expect(posts).toEqual(['/v2/inpaint-v3']);
 });
 
 test('the item sheet offers one priced edit-images-v2 request and holds its result for review', async ({

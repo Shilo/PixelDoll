@@ -3000,10 +3000,38 @@
 			"itemMoveSaveConflictAlso": "Diese Figur oder dieser Gegenstand hat sich geändert, während die Frames generiert wurden. Die vorhandenen Grafiken wurden behalten; fertige Frames bleiben unter „Aktivität“. Eine weitere Ansicht wurde ebenfalls gestoppt: {reason}",
 			"keepWithoutStanding": "Diesem Gegenstand fehlen Frames in der Animation, aus der er entworfen ist, daher kann er nicht ohne sie behalten werden. Zeige diese Animation und nutze „Gegenstand reparieren“ oder „Gegenstand neu zeichnen“, falls angeboten, oder erstelle den Gegenstand erneut.",
 			"keepWithoutNothingLeft": "Dieser Gegenstand hat keine vollständige Animation, die behalten werden kann. Erstelle stattdessen die fehlenden Frames.",
+			"variantChanged": "Die Figur oder die Ausrüstungskategorie hat sich geändert. Erstelle neue Varianten für die aktuelle Figur.",
+			"variantCount": "Wähle eine Anzahl an Vorschauen, die in diesen Ausrüstungsframe passt.",
+			"variantSource": "Für die Vorschau ist kein unabhängig gezeichneter Figurenframe verfügbar.",
+			"variantOutput": "In dieser Vorschau fehlt ein Frame oder ein Frame ist beschädigt.",
 			"savedFrameMissing": "Ein gespeicherter Frame dieses Gegenstands fehlt im Speicher.",
 			"itemSheetChanged": "Dieser Gegenstand oder diese Animation hat sich geändert, seit das Sheet berechnet wurde. Öffne den Gegenstand erneut, um ihn noch einmal zu prüfen. Es wurde keine Generierung angefordert.",
 			"itemSheetNoView": "PixelLab hat in keiner Ansicht einen Gegenstand gezeichnet, daher wurde nichts übernommen. Das Sheet bleibt in der Aktivität."
 		}
+	},
+	"itemDrafts": {
+		"count": {
+			"one": "{n} Entwurf",
+			"other": "{n} Entwürfe"
+		},
+		"preview": "Vorschau",
+		"sourcePose": "Ausgangspose · {pose}",
+		"finish": "{name} fertigstellen",
+		"tryOn": "{name} anprobieren",
+		"preserve": "Die Zeichnung der Ausgangspose bleibt erhalten.",
+		"generateFrames": "Fehlende Frames generieren · {estimate}",
+		"currentOutfit": "Aktuelles Outfit",
+		"previews": "Gegenstandsvorschauen",
+		"addFree": "Zur Garderobe hinzufügen · kostenlos",
+		"reviewFinish": "{name} fertigstellen… · {estimate}",
+		"finishUnavailable": "Für diesen Entwurf sind keine geschätzten Kosten verfügbar.",
+		"newPreviews": "Neue Vorschauen",
+		"newInSlot": "Neue Vorschauen · {slot}",
+		"itemName": "Name des Gegenstands",
+		"quantity": "Anzahl der Vorschauen",
+		"generateCost": "Vorschauen generieren · {estimate}",
+		"generate": "Vorschauen generieren",
+		"added": "{name} ist jetzt in der Garderobe."
 	},
 	"newItem": {
 		"drawing": "Anpassungsmethode",

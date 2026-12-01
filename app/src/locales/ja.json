@@ -2916,10 +2916,37 @@
 			"itemMoveSaveConflictAlso": "フレームの生成中にこのキャラクターまたはアイテムが変更されました。既存のアートはそのままです。完成したフレームはアクティビティに残っています。ほかの向きも停止しました：{reason}",
 			"keepWithoutStanding": "このアイテムはデザインの元になったモーションのフレームが不足しているため、そのモーションなしでは残せません。そのモーションを表示して、表示される場合は「アイテムを修復」か「アイテムを描き直す」を使うか、アイテムをもう一度作成してください。",
 			"keepWithoutNothingLeft": "このアイテムには残せる完全なモーションがありません。代わりに不足しているフレームを作成してください。",
+			"variantChanged": "キャラクターまたは装備カテゴリが変更されました。現在のキャラクターでバリエーションを作り直してください。",
+			"variantCount": "この装備フレームに収まるプレビュー数を選んでください。",
+			"variantSource": "プレビューに使用できる独立したキャラクターフレームがありません。",
+			"variantOutput": "このプレビューのフレームが欠落しているか無効です。",
 			"savedFrameMissing": "このアイテムの保存済みフレームがストレージにありません。",
 			"itemSheetChanged": "シートの価格を計算した後に、このアイテムまたはモーションが変更されました。アイテムを開き直して、もう一度確認してください。生成はリクエストしていません。",
 			"itemSheetNoView": "PixelLabはどの向きにもアイテムを描かなかったため、何も保存していません。シートはアクティビティに残っています。"
 		}
+	},
+	"itemDrafts": {
+		"count": {
+			"other": "下書き{n}件"
+		},
+		"preview": "プレビュー",
+		"sourcePose": "元のポーズ · {pose}",
+		"finish": "{name}を仕上げる",
+		"tryOn": "{name}を試着",
+		"preserve": "元のポーズの絵はそのまま使います。",
+		"generateFrames": "不足フレームを生成 · {estimate}",
+		"currentOutfit": "現在のコーディネート",
+		"previews": "アイテムのプレビュー",
+		"addFree": "装備に追加 · 無料",
+		"reviewFinish": "{name}を仕上げる… · {estimate}",
+		"finishUnavailable": "この下書きの仕上げにかかる費用を見積もれません。",
+		"newPreviews": "新しいプレビュー",
+		"newInSlot": "新しいプレビュー · {slot}",
+		"itemName": "アイテム名",
+		"quantity": "プレビュー数",
+		"generateCost": "プレビューを生成 · {estimate}",
+		"generate": "プレビューを生成",
+		"added": "{name}を装備に追加しました。"
 	},
 	"newItem": {
 		"drawing": "フィット方法",

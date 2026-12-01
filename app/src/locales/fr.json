@@ -3000,10 +3000,38 @@
 			"itemMoveSaveConflictAlso": "Ce personnage ou cet objet a changé pendant la génération de ses images. Les images existantes ont été conservées ; les images terminées restent dans Activité. Une autre vue s’est aussi arrêtée : {reason}",
 			"keepWithoutStanding": "Il manque des images à cet objet dans l’animation dont il est conçu, il ne peut donc pas être gardé sans elle. Affichez cette animation et utilisez Réparer l’objet ou Redessiner l’objet s’ils sont proposés, ou recréez l’objet.",
 			"keepWithoutNothingLeft": "Cet objet n’a aucune animation complète à garder. Créez plutôt les images manquantes.",
+			"variantChanged": "Le personnage ou la catégorie d’équipement a changé. Créez de nouvelles variantes pour le personnage actuel.",
+			"variantCount": "Choisissez un nombre d’aperçus adapté à cette image d’équipement.",
+			"variantSource": "Aucune image dessinée indépendamment n’est disponible pour les aperçus.",
+			"variantOutput": "Une image de cet aperçu est manquante ou invalide.",
 			"savedFrameMissing": "Une image enregistrée de cet objet est introuvable dans le stockage.",
 			"itemSheetChanged": "Cet objet ou cette animation a changé depuis le calcul du prix de sa feuille. Rouvrez l’objet pour le vérifier à nouveau. Aucune génération n’a été demandée.",
 			"itemSheetNoView": "PixelLab n’a dessiné l’objet dans aucune vue, rien n’a donc été conservé. La feuille reste dans Activité."
 		}
+	},
+	"itemDrafts": {
+		"count": {
+			"one": "{n} brouillon",
+			"other": "{n} brouillons"
+		},
+		"preview": "Aperçu",
+		"sourcePose": "Pose source · {pose}",
+		"finish": "Terminer {name}",
+		"tryOn": "Essayer {name}",
+		"preserve": "Le dessin de la pose source est conservé.",
+		"generateFrames": "Générer les images manquantes · {estimate}",
+		"currentOutfit": "Tenue actuelle",
+		"previews": "Aperçus d’objets",
+		"addFree": "Ajouter à la garde-robe · Gratuit",
+		"reviewFinish": "Terminer {name}… · {estimate}",
+		"finishUnavailable": "Aucune estimation n’est disponible pour terminer ce brouillon.",
+		"newPreviews": "Nouveaux aperçus",
+		"newInSlot": "Nouveaux aperçus · {slot}",
+		"itemName": "Nom de l’objet",
+		"quantity": "Nombre d’aperçus",
+		"generateCost": "Générer les aperçus · {estimate}",
+		"generate": "Générer les aperçus",
+		"added": "{name} a été ajouté à la garde-robe."
 	},
 	"newItem": {
 		"drawing": "Méthode d’ajustement",
