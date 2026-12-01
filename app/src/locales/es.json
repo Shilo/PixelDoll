@@ -3264,6 +3264,7 @@
 			"rangeEnd": "Último fotograma de reproducción",
 			"rangeSingle": "Fotograma actual",
 			"rangeSelected": "Intervalo seleccionado",
+			"rangeAll": "Todos los fotogramas de esta orientación",
 			"rangeOutside": "Selecciona un fotograma dentro del intervalo de la animación.",
 			"rangeCount": {
 				"one": "{n} fotograma de origen",
@@ -3281,14 +3282,14 @@
 			"recover": "Recuperar borrador de {when}",
 			"discardStale": "Descartar borrador desactualizado de {when}",
 			"effect": "Editar el cuerpo puede ocultar el equipo en los fotogramas afectados hasta que revises su ajuste.",
-			"editStandingJoints": "Editar las articulaciones de la pose de pie en el editor de fotogramas",
+
 			"titleFor": "Editor de fotogramas · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "Parte trasera",
 			"frontPiece": "Parte delantera",
 			"palette": "Elige un color del dibujo seleccionado.",
 			"editSourceNotice": "Cambia a la dirección del dibujo original para editarlo.",
-			"jointConflict": "Guarda por separado los cambios en el dibujo y las correcciones de articulaciones de un mismo fotograma."
+			"jointConflict": "Antes de guardar, deshaz el cambio en el dibujo o la corrección de la articulación del fotograma afectado."
 		},
 		"fitting": {
 			"pending": "Ajuste pendiente de revisión",

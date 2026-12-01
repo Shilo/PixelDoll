@@ -14977,6 +14977,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 				const walk = rig.animations.find((clip) => clip.id === 'walk')!;
 				const layer = saved.manifest.items.find(({ id }) => id === rig.baseItem)!.layers[0];
 				const east = layer.cells!.walk!.east!;
+				layer.cells!['cross-punch'].east = [...layer.cells!['cross-punch'].south!];
 				const first = east[0]!;
 				const points = LABELS.map((label) => ({
 					label,
@@ -14992,6 +14993,15 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 				};
 				walk.frames.push({ cell: walk.frames[0].cell, ms: 179 });
 				(rig.rest ??= {}).east = { image: first, keypoints: points };
+				rig.animations.push({
+					id: 'qa-state',
+					name: 'Ready pose',
+					kind: 'state',
+					cells: 1,
+					frames: [{ cell: 0, ms: 100 }],
+					loop: false
+				});
+				layer.cells!['qa-state'] = { east: [first] };
 				return saved;
 			}
 		);
@@ -15011,7 +15021,53 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	const dialog = page.getByRole('dialog', { name: /Frame Editor/ });
 	const editor = dialog.locator('pixel-editor');
 	const canvas = editor.getByRole('application');
-	await expect(dialog.getByRole('combobox', { name: 'Facing' })).toContainText('East');
+	const artwork = editor.getByRole('combobox', { name: 'Artwork' });
+	const facing = editor.getByRole('combobox', { name: 'Facing' });
+	const facingLabel = () => facing.locator('option:checked');
+	const close = editor.getByRole('button', { name: 'Close', exact: true });
+	const options = editor
+		.getByRole('button', { name: /^(Tool )?Options$/i })
+		.filter({ visible: true });
+	const moveScope = editor.getByRole('combobox', { name: 'Move frames' });
+	const chooseJoint = editor.getByRole('combobox', { name: 'Choose a joint' });
+	const nudgeRight = editor.getByRole('button', { name: 'Right', exact: true });
+	const draftSaved = editor.getByRole('status').filter({ hasText: 'Draft saved on this device.' });
+	const showOptions = async (control: Locator) => {
+		if (!(await control.isVisible())) await options.click();
+		await expect(control).toBeVisible();
+	};
+	const expectFullscreen = async () => {
+		await expect
+			.poll(() =>
+				dialog.evaluate((node) => {
+					const { x, y, width, height } = node.getBoundingClientRect();
+					const style = getComputedStyle(node);
+					const host = node.querySelector('pixel-editor')!.getBoundingClientRect();
+					return {
+						dialog: [x, y, width - innerWidth, height - innerHeight],
+						editor: [host.x, host.y, host.width - innerWidth, host.height - innerHeight],
+						border: [
+							style.borderTopWidth,
+							style.borderRightWidth,
+							style.borderBottomWidth,
+							style.borderLeftWidth
+						],
+						hasStudioHeader: node.querySelector('.sheet-head') !== null
+					};
+				})
+			)
+			.toEqual({
+				dialog: [0, 0, 0, 0],
+				editor: [0, 0, 0, 0],
+				border: ['0px', '0px', '0px', '0px'],
+				hasStudioHeader: false
+			});
+	};
+	await expect(facingLabel()).toHaveText('East');
+	await expectFullscreen();
+	await expect(close).toBeInViewport();
+	for (const control of [close, artwork, facing])
+		expect(await control.evaluate((node) => node.getRootNode() instanceof ShadowRoot)).toBe(true);
 	await expect(editor.getByRole('listbox', { name: 'Frames' })).toBeVisible();
 	const editorStatus = () =>
 		editor.evaluate(async (node) => {
@@ -15022,17 +15078,21 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 				occurrence: s.activeOccurrence,
 				clip: s.activeClip,
 				layer: s.layers.find(({ id }) => id === s.target.layerId)?.name,
+				writable: c.readCel(s.target)?.writable ?? false,
+				sequence: s.sequence,
 				undo: s.undoLabel
 			};
 		});
 	const session = (await editorStatus()).session;
 	const swordLayer = (await editorStatus()).layer;
 	expect(swordLayer).toMatch(/^Steel longsword/);
-	await dialog
-		.getByRole('combobox', { name: 'Artwork' })
-		.selectOption({ label: 'Standing reference' });
+	await artwork.selectOption({ label: 'Ready pose' });
+	await expect(facingLabel()).toHaveText('East');
+	await expect.poll(async () => (await editorStatus()).clip).toContain('qa-state');
+	await artwork.selectOption({ label: 'Walk' });
+	await artwork.selectOption({ label: 'Standing reference' });
 	await expect.poll(async () => (await editorStatus()).layer).toBe('Body');
-	await dialog.getByRole('combobox', { name: 'Artwork' }).selectOption({ label: 'Walk' });
+	await artwork.selectOption({ label: 'Walk' });
 	await expect.poll(async () => (await editorStatus()).layer).toBe(swordLayer);
 	await editor.getByRole('button', { name: /^Document: Adventurer/ }).click();
 	await editor
@@ -15044,31 +15104,118 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 		.getByRole('button', { name: 'Discard' })
 		.click();
 	await expect(page.getByRole('alertdialog')).toHaveCount(0);
-	await dialog.getByRole('combobox', { name: 'Move frames' }).selectOption('range');
-	await dialog.getByLabel('First playback frame').fill('1');
-	await dialog.getByLabel('Last playback frame').fill('3');
-	await dialog.getByLabel('Last playback frame').press('Tab');
-	await expect(dialog.getByText('3 source frames')).toBeVisible();
+	const walkSwordHashes = (dx: number) =>
+		editor.evaluate(async (node, dx) => {
+			const { translate } = (await import(
+				'/src/lib/items/items.ts' as string
+			)) as typeof import('../../src/lib/items/items.ts');
+			const { cellHash } = (await import(
+				'/src/lib/rig/rig.ts' as string
+			)) as typeof import('../../src/lib/rig/rig.ts');
+			const c = await (node as import('@pixeldoll/editor').PixelEditorElement).getController();
+			const { frames, layers } = c.getState();
+			return Promise.all(
+				['Back', 'Front'].map(async (piece) => {
+					const rows = layers.filter(({ name }) => name === 'Steel longsword · ' + piece);
+					return Promise.all(
+						frames
+							.filter(({ key }) => key?.startsWith('[false,"walk","east",'))
+							.sort((a, b) => JSON.parse(a.key!)[3] - JSON.parse(b.key!)[3])
+							.map(async ({ id: frameId }) => {
+								const cel = rows
+									.map(({ id: layerId }) => c.readCel({ frameId, layerId }))
+									.find((part) => part?.data.some((byte, i) => i % 4 === 3 && byte));
+								if (!cel) return null;
+								const image = { w: cel.width, h: cel.height, data: cel.data };
+								return cellHash(dx ? translate(image, dx, 0) : image);
+							})
+					);
+				})
+			);
+		}, dx);
+	const originalSwordHashes = await walkSwordHashes(0);
+	const onceLeft = await walkSwordHashes(-1);
+	expect(originalSwordHashes[0]).toHaveLength(fixture.walk.cells);
+	expect(onceLeft[0][0]).not.toBe(originalSwordHashes[0][0]);
+	await showOptions(moveScope);
+	await expect(moveScope).toHaveValue('current');
+	await moveScope.selectOption('all');
+	await editor
+		.getByRole('button', { name: 'More options', exact: true })
+		.filter({ visible: true })
+		.click();
+	await expect(
+		editor.getByText(fixture.walk.cells + ' source frames', { exact: true })
+	).toBeVisible();
+	await canvas.press('Escape');
 	await canvas.press('ArrowLeft');
 	await expect.poll(async () => (await editorStatus()).undo).toBe('Move');
-	await dialog.getByRole('combobox', { name: 'Artwork' }).selectOption({ label: 'Cross punch' });
+	expect(await walkSwordHashes(0)).toEqual(onceLeft);
+	await canvas.press('Control+z');
+	expect(await walkSwordHashes(0)).toEqual(originalSwordHashes);
+
+	await showOptions(moveScope);
+	await moveScope.selectOption('range');
+	await editor.getByRole('combobox', { name: 'First playback frame' }).selectOption('0');
+	await editor.getByRole('combobox', { name: 'Last playback frame' }).selectOption('2');
+	await editor
+		.getByRole('button', { name: 'More options', exact: true })
+		.filter({ visible: true })
+		.click();
+	await expect(editor.getByText('3 source frames', { exact: true })).toBeVisible();
+	await canvas.press('Escape');
+	await canvas.press('ArrowLeft');
+	await expect.poll(async () => (await editorStatus()).undo).toBe('Move');
+	await artwork.selectOption({ label: 'Cross punch' });
+	await facing.selectOption({ label: 'South' });
+	await artwork.selectOption({ label: 'Walk' });
+	await facing.selectOption({ label: 'East' });
+	await showOptions(moveScope);
+	await expect(moveScope).toHaveValue('current');
+	await artwork.selectOption({ label: 'Cross punch' });
+	await expect(facingLabel()).toHaveText('East');
+	await expect.poll(editorStatus).toMatchObject({ layer: swordLayer, writable: false });
+	await expect(
+		editor.getByRole('status').filter({ hasText: 'This artwork is no longer available to edit.' })
+	).toBeVisible();
+
 	const body = editor.getByRole('button', { name: 'Body', exact: true });
+	const eraser = editor.locator('button[data-tool="eraser"]');
 	await expect(body).toBeVisible();
-	await body.click();
-	await editor.locator('button[data-tool="eraser"]').click();
-	const point = await editor.evaluate(async (node) => {
-		const c = await (node as import('@pixeldoll/editor').PixelEditorElement).getController();
-		const cel = c.readCel(c.getState().target)!;
-		const i = cel.data.findIndex((value, offset) => offset % 4 === 3 && value !== 0) >> 2;
-		if (i < 0 || !cel.writable) throw new Error('The active body cel must be editable.');
-		return c.documentToClient({
-			x: cel.x + (i % cel.width) + 0.5,
-			y: cel.y + Math.floor(i / cel.width) + 0.5
+	await eraser.click();
+	const bodyPixel = () =>
+		editor.evaluate(async (node) => {
+			const c = await (node as import('@pixeldoll/editor').PixelEditorElement).getController();
+			const { target, layers } = c.getState();
+			const layerId = layers.find(({ name }) => name === 'Body')!.id;
+			const cel = c.readCel({ frameId: target.frameId, layerId })!;
+			const i = cel.data.findIndex((value, offset) => offset % 4 === 3 && value !== 0) >> 2;
+			if (i < 0 || !cel.writable) throw new Error('The body cel must be editable when selected.');
+			const { cellHash } = (await import(
+				'/src/lib/rig/rig.ts' as string
+			)) as typeof import('../../src/lib/rig/rig.ts');
+			cel.data.fill(0, i * 4, (i + 1) * 4);
+			return {
+				...c.documentToClient({
+					x: cel.x + (i % cel.width) + 0.5,
+					y: cel.y + Math.floor(i / cel.width) + 0.5
+				}),
+				erasedHash: await cellHash({ w: cel.width, h: cel.height, data: cel.data })
+			};
 		});
-	});
+	const protectedPixel = await bodyPixel();
+	const beforeRefusal = (await editorStatus()).sequence;
+	await page.mouse.click(protectedPixel.x, protectedPixel.y);
+	expect((await editorStatus()).sequence).toBe(beforeRefusal);
+
+	await facing.selectOption({ label: 'South' });
+	await body.click();
+	await expect.poll(editorStatus).toMatchObject({ layer: 'Body', writable: true });
+	const point = await bodyPixel();
 	await page.mouse.click(point.x, point.y);
 	await expect.poll(async () => (await editorStatus()).undo).toMatch(/Erase/i);
-	await dialog.getByRole('combobox', { name: 'Artwork' }).selectOption({ label: 'Walk' });
+	await artwork.selectOption({ label: 'Walk' });
+	await facing.selectOption({ label: 'East' });
 	await editor
 		.getByRole('option', {
 			name: new RegExp(
@@ -15080,14 +15227,13 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 		.poll(async () => (await editorStatus()).occurrence)
 		.toBe(fixture.walk.frames.length - 1);
 	await editor.getByRole('button', { name: 'Joints', exact: true }).click();
-	await dialog.getByRole('combobox', { name: 'Choose a joint' }).selectOption('RIGHT ARM');
-	await dialog.getByRole('button', { name: 'Right', exact: true }).click();
+	await showOptions(chooseJoint);
+	await chooseJoint.selectOption('RIGHT ARM');
+	await nudgeRight.click();
 	await expect.poll(async () => (await editorStatus()).undo).toBe('Adjust joint');
-	await dialog
-		.getByRole('combobox', { name: 'Artwork' })
-		.selectOption({ label: 'Standing reference' });
+	await artwork.selectOption({ label: 'Standing reference' });
 	await expect.poll(async () => (await editorStatus()).clip).toBeNull();
-	await dialog.getByRole('combobox', { name: 'Artwork' }).selectOption({ label: 'Walk' });
+	await artwork.selectOption({ label: 'Walk' });
 	await expect
 		.poll(async () => (await editorStatus()).occurrence)
 		.toBe(fixture.walk.frames.length - 1);
@@ -15099,15 +15245,33 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await canvas.press('Control+Shift+z');
 	await canvas.press('Control+Shift+z');
 	await expect.poll(async () => (await editorStatus()).undo).toBe('Adjust joint');
-	await expect(dialog.getByText('Draft saved on this device.')).toBeVisible();
+	await expect(draftSaved).toBeVisible();
 
 	// Native compact chrome leaves the save control reachable at both phone sizes. Use Chromium
 	// touch input so the platform owns real pointer capture during pinch and cancellation.
 	const save = editor.getByRole('button', { name: /^Save to Adventurer/ });
 	await page.setViewportSize({ width: 320, height: 568 });
+	await expectFullscreen();
+	await expect(close).toBeInViewport();
 	await expect(save).toBeInViewport();
+	await expect(options).toBeInViewport();
+	await options.click();
+	await expect(chooseJoint).toBeInViewport();
+	await page.goBack();
+	await expect(chooseJoint).toBeHidden();
+	await expect(dialog).toBeVisible();
 	await page.setViewportSize({ width: 844, height: 390 });
+	await expectFullscreen();
 	await expect(save).toBeInViewport();
+	await expect(close).toBeInViewport();
+	const compactJointOptions = !(await chooseJoint.isVisible());
+	await showOptions(chooseJoint);
+	await expect(chooseJoint).toBeInViewport();
+	if (compactJointOptions) {
+		await canvas.press('Escape');
+		await expect(dialog).toBeVisible();
+	}
+	await canvas.focus();
 	const gestureState = () =>
 		editor.evaluate(async (node) => {
 			const c = await (node as import('@pixeldoll/editor').PixelEditorElement).getController();
@@ -15139,52 +15303,80 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await cdp.detach();
 	await page.setViewportSize({ width: 1440, height: 900 });
 
+	const editedBlobKeys = [
+		point.erasedHash,
+		...onceLeft.flatMap((row, piece) =>
+			row.slice(0, 3).filter((hash, cell) => hash && hash !== originalSwordHashes[piece][cell])
+		)
+	].map((hash) => hash!.slice(7));
 	const read = () =>
-		page.evaluate(async (id) => {
-			const { loadProject } = (await import(
-				'/src/lib/store/project.ts' as string
-			)) as typeof import('../../src/lib/store/project.ts');
-			return (await loadProject(id)).rec;
-		}, fixture.id);
-	await page.evaluate(() => {
+		page.evaluate(
+			async ({ id, blobKeys }) => {
+				const db = (await import(
+					'/src/lib/store/db.ts' as string
+				)) as typeof import('../../src/lib/store/db.ts');
+				const rec = (await db.get<import('../../src/lib/store/project.ts').StoredProject>(
+					'projects',
+					id
+				))!;
+				const blobs = await Promise.all(blobKeys.map(async (key) => !!(await db.getBlob(key))));
+				return { rec, blobs };
+			},
+			{ id: fixture.id, blobKeys: editedBlobKeys }
+		);
+	const beforeSave = await read();
+	expect(beforeSave.blobs[0]).toBe(false);
+	await page.evaluate((bodyBlobKey) => {
 		const put = IDBObjectStore.prototype.put;
 		IDBObjectStore.prototype.put = function (value, key) {
+			const request = put.call(this, value, key);
 			if (
-				typeof key === 'string' &&
-				key.startsWith('dress-unified-frame-editor:') &&
-				this.transaction.objectStoreNames.contains('blobs')
+				this.name === 'blobs' &&
+				key === bodyBlobKey &&
+				this.transaction.objectStoreNames.contains('projects')
 			) {
 				IDBObjectStore.prototype.put = put;
-				throw new Error('Synthetic checkpoint write failure');
+				throw new Error('Synthetic artwork write failure');
 			}
-			return put.call(this, value, key);
+			return request;
 		};
-	});
+	}, editedBlobKeys[0]);
 	await save.click();
 	await expect(
 		editor.getByRole('status').filter({ hasText: 'These frames changed' })
 	).toBeVisible();
-	expect((await read()).manifest.items).toEqual(fixture.items);
-	await expect(dialog.getByText('Draft saved on this device.')).toBeVisible();
-	await dialog.getByRole('button', { name: 'Right', exact: true }).press('Control+s');
+	expect(await read()).toEqual(beforeSave);
+	await expect(draftSaved).toBeVisible();
+	await canvas.press('Control+s');
 	await expect(
 		editor.getByRole('status').filter({ hasText: /^Saved to Adventurer/ })
 	).toBeVisible();
-	const saved = await read();
+	const { rec: saved, blobs } = await read();
+	expect(blobs.every(Boolean)).toBe(true);
 	const bodyEdit = saved.manifest.items.find(({ id }) => id === 'base')?.frameEdits?.at(-1);
 	expect(bodyEdit).toMatchObject({
 		anim: 'cross-punch',
 		frames: [expect.objectContaining({ dir: 'south', cell: 0 })]
 	});
+	const bodyRow = saved.manifest.items.find(({ id }) => id === 'base')!.layers[0].cells!;
+	const originalBodyRow = fixture.items.find(({ id }) => id === 'base')!.layers[0].cells!;
+	expect(bodyRow).toEqual({
+		...originalBodyRow,
+		'cross-punch': {
+			...originalBodyRow['cross-punch'],
+			south: [point.erasedHash, ...originalBodyRow['cross-punch'].south!.slice(1)]
+		}
+	});
 	const savedSword = saved.manifest.items.find(({ id }) => id === 'sword_steel')!;
 	const oldSword = fixture.items.find(({ id }) => id === 'sword_steel')!;
 	const swordRow = (sword: typeof savedSword, piece: 'fg' | 'bg') =>
 		sword.layers.find(({ id }) => id === piece)!.cells!.walk!.east!;
-	expect(swordRow(savedSword, 'fg')).toEqual(swordRow(oldSword, 'fg'));
-	const savedBack = swordRow(savedSword, 'bg');
-	const oldBack = swordRow(oldSword, 'bg');
-	for (const cell of [0, 1, 2]) expect(savedBack[cell]).not.toBe(oldBack[cell]);
-	expect(savedBack.slice(3)).toEqual(oldBack.slice(3));
+	for (const [index, piece] of (['bg', 'fg'] as const).entries()) {
+		expect(swordRow(savedSword, piece)).toEqual([
+			...onceLeft[index].slice(0, 3),
+			...swordRow(oldSword, piece).slice(3)
+		]);
+	}
 	const walk = saved.manifest.rig.animations.find(({ id }) => id === 'walk')!;
 	expect(walk.jointObservations?.east?.[0]?.edits).toEqual([
 		{ label: 'RIGHT ARM', x: 0.6 + 1 / saved.manifest.rig.cell.w, y: 0.5 }
@@ -15231,13 +15423,17 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 		points: walk.jointObservations,
 		engineExposesJoints: false
 	});
-	await page.keyboard.press('Escape');
+	await page.goBack();
 	await expect(dialog).toHaveCount(0);
 	await expect(opener).toBeFocused();
+	await page.goForward();
+	await expect.poll(() => page.evaluate(() => history.state?.frameEditor === true)).toBe(false);
+	await expect(dialog).toHaveCount(0);
+	await expect(opener).toBeVisible();
 	await expect(details.getByRole('button', { name: /^Review fitting/ })).toBeVisible();
 	await page.reload();
-	expect(
-		(await read()).manifest.rig.animations.find(({ id }) => id === 'walk')?.jointObservations
-	).toEqual(walk.jointObservations);
+	const reopened = await read();
+	expect(reopened.rec.manifest).toEqual(saved.manifest);
+	expect(reopened.blobs).toEqual(blobs);
 	expect(apiCalls).toEqual([]);
 });

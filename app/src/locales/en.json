@@ -3264,6 +3264,7 @@
 			"rangeEnd": "Last playback frame",
 			"rangeSingle": "Current frame",
 			"rangeSelected": "Selected range",
+			"rangeAll": "All frames in this facing",
 			"rangeOutside": "Select a frame inside the Move range.",
 			"rangeCount": {
 				"one": "{n} source frame",
@@ -3281,14 +3282,14 @@
 			"recover": "Restore draft from {when}",
 			"discardStale": "Discard out-of-date draft from {when}",
 			"effect": "Body edits can hide equipment on affected frames until you review its fit.",
-			"editStandingJoints": "Edit standing joints in Frame Editor",
+
 			"titleFor": "Frame Editor · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "Back",
 			"frontPiece": "Front",
 			"palette": "Pick a color from the selected artwork.",
 			"editSourceNotice": "Switch to the drawn facing to edit its artwork.",
-			"jointConflict": "Save artwork and joint corrections for the same frame separately."
+			"jointConflict": "Undo the artwork change or the joint correction on the affected frame before saving."
 		},
 		"fitting": {
 			"pending": "Needs fitting review",

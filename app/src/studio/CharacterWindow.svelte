@@ -27,7 +27,7 @@
 	import GenerationDetails from './GenerationDetails.svelte';
 	import ApiPeek from './ApiPeek.svelte';
 	import ReportButton from './ReportButton.svelte';
-	import { ui, doc, store, openProject, saveDescription } from './state.svelte.ts';
+	import { ui, doc, store, openProject, saveDescription, toast } from './state.svelte.ts';
 	import { fixtureManifest, openSource } from '../lib/dress/project.ts';
 	import { ownItems, ownProvenance, recordedCost } from '../lib/store/generation.ts';
 	import { moveDirs } from '../lib/dress/dress.ts';
@@ -41,10 +41,13 @@
 	import { LocalizedError, type Message } from '../lib/message.ts';
 	import type { DirectionName, Manifest, Project } from '../lib/store/manifest.ts';
 	import type { StoredProject } from '../lib/store/project.ts';
+	import { listEquipmentFrameDraftSnapshots } from '../lib/frames/editor-draft.ts';
 	import {
+		openStandingEditor,
 		standingEditorTarget,
 		type StandingEditorIntent
 	} from '../lib/frames/standing-editor.ts';
+	import { sha256 } from '../lib/image/hash.ts';
 	import * as db from '../lib/store/db.ts';
 	import { Calculator, Compass, Frame, Pencil, PersonStanding } from './icons.ts';
 	import {
@@ -113,6 +116,7 @@
 	const editable = id.startsWith('rig-');
 	let selectedStanding = $state<DirectionName>();
 	let standingIntent = $state.raw<StandingEditorIntent>();
+	let openingStanding = false;
 	const loadFrameEditor = () => import('./EquipmentFrameEditor.svelte');
 	const standingTargets = $derived.by(() => {
 		if (!localDeveloperToolsEnabled() || !editable || !project) return [];
@@ -124,7 +128,7 @@
 				intent,
 				rec?.id === id ? rec.standingRevisions : undefined
 			);
-			return target ? [{ intent, source: target.scope.sourceFacing }] : [];
+			return target ? [{ intent, scope: target.scope }] : [];
 		});
 	});
 	const standingChoice = $derived(
@@ -132,6 +136,45 @@
 			({ intent }) => intent.facing === (selectedStanding ?? (id === doc.id ? ui.dir : undefined))
 		) ?? standingTargets[0]
 	);
+	async function editStanding() {
+		const choice = standingChoice;
+		const trigger = body?.querySelector<HTMLElement>(
+			'[data-trail="characterWindow.standingJoints"]'
+		);
+		if (!choice || !trigger || openingStanding || standingIntent) return;
+		const isCurrentChoice = () =>
+			trigger.isConnected &&
+			standingChoice?.intent.facing === choice.intent.facing &&
+			standingChoice.scope.sourceFacing === choice.scope.sourceFacing &&
+			standingChoice.scope.itemId === choice.scope.itemId;
+		const openScopedStanding = () => {
+			if (!isCurrentChoice()) return false;
+			standingIntent = choice.intent;
+			return true;
+		};
+		openingStanding = true;
+		try {
+			const drafts = (await listEquipmentFrameDraftSnapshots(choice.scope)).filter(
+				({ hasStanding, cellIndices }) => hasStanding && !cellIndices.length
+			);
+			let recoverable = false;
+			if (drafts.length) {
+				const { target } = await openStandingEditor(choice.intent);
+				// Match the legacy editor's stamp using the currently stored Standing revision.
+				const stamp = 'standing-editor-v1:' + (await sha256(JSON.stringify(target.baseline)));
+				recoverable = drafts.some(({ baselineStamp }) => baselineStamp === stamp);
+			}
+			if (!isCurrentChoice()) return;
+			if (recoverable) openScopedStanding();
+			else if (standingEditIntent)
+				launchUnifiedEditor(standingEditIntent, trigger, undefined, openScopedStanding);
+			else openScopedStanding();
+		} catch (failure) {
+			if (trigger.isConnected) toast(errorMessage(failure), { tone: 'warning', error: failure });
+		} finally {
+			openingStanding = false;
+		}
+	}
 	async function closeStandingEditor() {
 		standingIntent = undefined;
 		await tick();
@@ -258,14 +301,16 @@
 		if (first) return { ...first, projectId: id, tool: 'pencil' };
 	});
 	const standingEditIntent = $derived.by((): UnifiedEditorIntent | undefined => {
-		if (!standingChoice || !base) return;
+		if (!standingChoice || !base?.layers.some(({ id }) => id === 'main')) return;
+		const facing = standingChoice.scope.sourceFacing;
 		return {
 			projectId: id,
 			itemId: base.id,
 			clip: DEFAULT_MOVE,
-			facing: standingChoice.intent.facing,
+			facing,
 			occurrence: 0,
-			source: { facing: standingChoice.source, cell: 0 },
+			layerId: 'main',
+			source: { facing, cell: 0 },
 			standing: true,
 			tool: 'joints'
 		};
@@ -435,7 +480,7 @@
 												)?.intent.facing;
 											}}
 										>
-											{#each standingTargets as { intent, source } (intent.facing)}
+											{#each standingTargets as { intent, scope: { sourceFacing: source } } (intent.facing)}
 												<option value={intent.facing}>
 													{intent.facing === source
 														? displayDirection(source)
@@ -451,26 +496,13 @@
 										icon={PersonStanding}
 										label={t('frameEditor.standing.edit')}
 										detail={t('frameEditor.standing.context', {
-											dir: displayDirection(standingChoice.source)
+											dir: displayDirection(standingChoice.scope.sourceFacing)
 										})}
 										aside=""
 										opens
 										trail="characterWindow.standingJoints"
-										onclick={() => (standingIntent = standingChoice?.intent)}
+										onclick={editStanding}
 									/>
-									{#if standingEditIntent}
-										<ToolRow
-											icon={PersonStanding}
-											label={t('frameEditor.unified.editStandingJoints')}
-											detail={t('frameEditor.standing.context', {
-												dir: displayDirection(standingChoice.source)
-											})}
-											aside=""
-											opens
-											trail="characterWindow.unifiedStanding"
-											onclick={() => standingEditIntent && launchUnifiedEditor(standingEditIntent)}
-										/>
-									{/if}
 								{/if}
 							</div>{:else}<p class="muted small">{t('characterWindow.frameLocked')}</p>{/if}
 					</div>

@@ -14,16 +14,31 @@ export const unifiedEditorLaunch = {
 		return activeIntent;
 	}
 };
-let returnContext: { trigger: HTMLElement | null; onReturn?: () => void } | undefined;
+let returnContext:
+	| {
+			trigger: HTMLElement | null;
+			onReturn?: () => void;
+			onProjectionBudgetExceeded?: () => boolean;
+	  }
+	| undefined;
 
 export function launchUnifiedEditor(
 	intent: UnifiedEditorIntent,
 	trigger?: HTMLElement,
-	onReturn?: () => void
+	onReturn?: () => void,
+	onProjectionBudgetExceeded?: () => boolean
 ) {
 	if (!localDeveloperToolsEnabled() || activeIntent) return false;
-	returnContext = { trigger: trigger ?? openingTrigger(), onReturn };
+	returnContext = { trigger: trigger ?? openingTrigger(), onReturn, onProjectionBudgetExceeded };
 	activeIntent = intent;
+	return true;
+}
+
+export function handleUnifiedEditorProjectionBudgetExceeded(intent: UnifiedEditorIntent): boolean {
+	if (activeIntent !== intent || !returnContext?.onProjectionBudgetExceeded?.()) return false;
+	// The editor accepting the handoff now owns returning focus to the action.
+	returnContext = undefined;
+	activeIntent = undefined;
 	return true;
 }
 

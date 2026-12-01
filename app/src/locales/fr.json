@@ -3264,6 +3264,7 @@
 			"rangeEnd": "Dernière image à lire",
 			"rangeSingle": "Image actuelle",
 			"rangeSelected": "Plage sélectionnée",
+			"rangeAll": "Toutes les images de cette orientation",
 			"rangeOutside": "Sélectionnez une image dans la plage de l’animation.",
 			"rangeCount": {
 				"one": "{n} image source",
@@ -3281,14 +3282,14 @@
 			"recover": "Récupérer le brouillon du {when}",
 			"discardStale": "Abandonner le brouillon obsolète du {when}",
 			"effect": "Modifier le corps peut masquer l’équipement dans les images concernées jusqu’à ce que vous vérifiiez son ajustement.",
-			"editStandingJoints": "Modifier les articulations de la pose debout dans l’éditeur d’images",
+
 			"titleFor": "Éditeur d’images · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "Partie arrière",
 			"frontPiece": "Partie avant",
 			"palette": "Choisissez une couleur dans le dessin sélectionné.",
 			"editSourceNotice": "Passez à la direction du dessin d’origine pour le modifier.",
-			"jointConflict": "Enregistrez séparément les modifications du dessin et les corrections des articulations d’une même image."
+			"jointConflict": "Avant d’enregistrer, annulez la modification du dessin ou la correction de l’articulation sur l’image concernée."
 		},
 		"fitting": {
 			"pending": "Ajustement à vérifier",

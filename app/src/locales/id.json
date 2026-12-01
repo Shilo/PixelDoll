@@ -3182,6 +3182,7 @@
 			"rangeEnd": "Frame terakhir dalam pemutaran",
 			"rangeSingle": "Frame saat ini",
 			"rangeSelected": "Rentang terpilih",
+			"rangeAll": "Semua frame pada arah ini",
 			"rangeOutside": "Pilih frame dalam rentang pemindahan.",
 			"rangeCount": {
 				"other": "{n} frame sumber"
@@ -3198,14 +3199,14 @@
 			"recover": "Pulihkan draf dari {when}",
 			"discardStale": "Buang draf lama dari {when}",
 			"effect": "Setelah tubuh dasar diedit, perlengkapan pada frame yang terdampak mungkin disembunyikan sampai Anda meninjau kecocokannya.",
-			"editStandingJoints": "Edit sendi pose berdiri di editor frame",
+
 			"titleFor": "Editor frame · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "Belakang",
 			"frontPiece": "Depan",
 			"palette": "Pilih warna dari gambar terpilih.",
 			"editSourceNotice": "Beralih ke arah gambar asli untuk mengeditnya.",
-			"jointConflict": "Simpan perubahan gambar dan koreksi sendi pada frame yang sama secara terpisah."
+			"jointConflict": "Sebelum menyimpan, batalkan perubahan gambar atau koreksi sendi pada frame terkait."
 		},
 		"fitting": {
 			"pending": "Kecocokan perlu ditinjau",

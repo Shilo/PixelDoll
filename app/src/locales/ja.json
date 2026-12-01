@@ -3182,6 +3182,7 @@
 			"rangeEnd": "再生範囲の最後のフレーム",
 			"rangeSingle": "現在のフレーム",
 			"rangeSelected": "選択範囲",
+			"rangeAll": "この向きの全フレーム",
 			"rangeOutside": "移動範囲内のフレームを選択してください。",
 			"rangeCount": {
 				"other": "元フレーム{n}枚"
@@ -3198,14 +3199,14 @@
 			"recover": "{when}の下書きを復元",
 			"discardStale": "{when}の古い下書きを破棄",
 			"effect": "素体を編集すると、装着状態を確認するまで対象のフレームでアイテムが非表示になる場合があります。",
-			"editStandingJoints": "フレームエディターで立ち姿勢の関節を編集",
+
 			"titleFor": "フレームエディター · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "奥側",
 			"frontPiece": "手前側",
 			"palette": "選択した画像から色を選んでください。",
 			"editSourceNotice": "元画像の向きに切り替えて編集してください。",
-			"jointConflict": "同じフレームの画像編集と関節の修正は、別々に保存してください。"
+			"jointConflict": "保存する前に、該当フレームの画像編集か関節の修正を元に戻してください。"
 		},
 		"fitting": {
 			"pending": "装着状態の確認が必要",

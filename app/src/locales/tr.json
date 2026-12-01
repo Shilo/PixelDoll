@@ -3264,6 +3264,7 @@
 			"rangeEnd": "Oynatılacak son kare",
 			"rangeSingle": "Geçerli kare",
 			"rangeSelected": "Seçili aralık",
+			"rangeAll": "Bu yöndeki tüm kareler",
 			"rangeOutside": "Animasyon aralığından bir kare seçin.",
 			"rangeCount": {
 				"one": "{n} kaynak kare",
@@ -3281,14 +3282,14 @@
 			"recover": "Taslağı geri yükle ({when})",
 			"discardStale": "Güncel olmayan taslağı sil ({when})",
 			"effect": "Gövdeyi düzenlediğinizde, uyumunu inceleyene kadar ekipman etkilenen karelerde gizlenebilir.",
-			"editStandingJoints": "Ayakta duruş eklemlerini kare düzenleyicide düzenle",
+
 			"titleFor": "Kare düzenleyici · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "Arka parça",
 			"frontPiece": "Ön parça",
 			"palette": "Seçili çizimden bir renk seçin.",
 			"editSourceNotice": "Çizimi düzenlemek için özgün çizimin bulunduğu yöne geçin.",
-			"jointConflict": "Aynı karedeki çizim değişikliklerini ve eklem düzeltmelerini ayrı ayrı kaydedin."
+			"jointConflict": "Kaydetmeden önce ilgili karedeki çizim değişikliğini veya eklem düzeltmesini geri alın."
 		},
 		"fitting": {
 			"pending": "Uyum incelemesi gerekiyor",

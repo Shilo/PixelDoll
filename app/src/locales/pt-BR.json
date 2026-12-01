@@ -3272,6 +3272,7 @@
 			"rangeEnd": "Último quadro da reprodução",
 			"rangeSingle": "Quadro atual",
 			"rangeSelected": "Intervalo selecionado",
+			"rangeAll": "Todos os quadros desta direção",
 			"rangeOutside": "Selecione um quadro dentro do intervalo da animação.",
 			"rangeCount": {
 				"one": "{n} quadro de origem",
@@ -3289,14 +3290,14 @@
 			"recover": "Recuperar rascunho de {when}",
 			"discardStale": "Descartar rascunho desatualizado de {when}",
 			"effect": "Editar o corpo pode ocultar equipamentos nos quadros afetados até que você revise o ajuste.",
-			"editStandingJoints": "Editar articulações da pose em pé no editor de quadros",
+
 			"titleFor": "Editor de quadros · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "Parte de trás",
 			"frontPiece": "Parte da frente",
 			"palette": "Escolha uma cor da arte selecionada.",
 			"editSourceNotice": "Mude para a direção da arte original para editá-la.",
-			"jointConflict": "Salve separadamente as alterações na arte e as correções nas articulações do mesmo quadro."
+			"jointConflict": "Antes de salvar, desfaça a alteração na arte ou a correção da articulação no quadro afetado."
 		},
 		"fitting": {
 			"pending": "Ajuste precisa de revisão",

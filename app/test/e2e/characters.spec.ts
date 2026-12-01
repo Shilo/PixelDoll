@@ -2172,25 +2172,49 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	const direction = character.getByRole('combobox', { name: 'Direction', exact: true });
 	await expect(direction.getByRole('option')).toHaveText(['East', 'West direction · Mirrors East']);
 	await direction.selectOption('west');
-	const trigger = character.getByRole('button', { name: 'Edit standing joints' });
+	await expect(character.getByRole('button', { name: /^Edit standing joints/ })).toHaveCount(1);
+	const trigger = character.getByRole('button', { name: 'Edit standing joints', exact: true });
+	await expect(trigger).toHaveAccessibleDescription(/Standing reference · East/);
 	await trigger.click();
 
-	const editor = page.getByRole('dialog', { name: 'Edit standing joints' });
-	await expect(editor.getByText('Standing reference · East')).toBeVisible();
-	await expect(editor.getByText('West direction · Mirrors East')).toBeVisible();
-	await expect(editor.getByRole('button', { name: 'Pencil' })).toHaveCount(0);
-	await editor.getByRole('combobox', { name: 'Joint', exact: true }).selectOption('NOSE');
-	await editor.getByRole('button', { name: 'Right', exact: true }).click();
-	await expect(editor.getByText('Draft saved on this device.')).toBeVisible();
-	await editor.getByRole('button', { name: 'Close', exact: true }).click();
+	const editor = page.getByRole('dialog', { name: /^Frame Editor/ });
+	const host = editor.locator('pixel-editor');
+	const close = host.getByRole('button', { name: 'Close', exact: true });
+	const save = host.getByRole('button', { name: /^Save to / });
+	await expect(
+		host.getByRole('combobox', { name: 'Artwork' }).locator('option:checked')
+	).toHaveText('Standing reference');
+	await expect(host.getByRole('combobox', { name: 'Facing' }).locator('option:checked')).toHaveText(
+		'East'
+	);
+	await page.setViewportSize({ width: 1600, height: 900 });
+	await expect(editor).toHaveCSS('width', '1600px');
+	await expect(editor).toHaveCSS('height', '900px');
+	await page.setViewportSize({ width: 390, height: 844 });
+	const options = host.getByRole('button', { name: /^(Options|Tool options|More options)$/ });
+	await expect(options).toBeInViewport();
+	await expect(save).toBeInViewport();
+	await expect(close).toBeInViewport();
+	await options.click();
+	const tools = host.getByRole('dialog', { name: 'Tool options' });
+	await tools.getByRole('combobox', { name: 'Choose a joint' }).selectOption('NOSE');
+	await tools.getByRole('button', { name: 'Right', exact: true }).click();
+	await page.keyboard.press('Escape');
+	await expect(tools).toBeHidden();
+	await expect(
+		host.getByRole('status').filter({ hasText: 'Draft saved on this device.' })
+	).toBeVisible();
+	await close.click();
+	await expect(editor).toBeHidden();
 	await expect(trigger).toBeFocused();
 	expect((await read()).standingRevisions).toEqual(before.standingRevisions);
 
+	await page.setViewportSize({ width: 1440, height: 900 });
 	await trigger.click();
-	await editor.getByRole('button', { name: /^Restore draft/ }).click();
-	await editor.getByRole('button', { name: 'Save to character' }).click();
-	await expect(editor).toBeHidden();
-	await expect(trigger).toBeFocused();
+	await host.getByRole('button', { name: /^Document:/ }).click();
+	await host.getByText(/^Restore draft from /).click();
+	await save.click();
+	await expect(host.getByRole('status').filter({ hasText: /^Saved to / })).toBeVisible();
 	const after = await read();
 	expect(after.standingRevisions?.east?.after).toEqual([
 		{ label: 'NOSE', x: 0.5 + 1 / before.manifest.rig.cell.w, y: 0.05 }
@@ -2198,9 +2222,100 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	expect(after.standingRevisions?.west).toBeUndefined();
 	expect(after.manifest.items).toEqual(before.manifest.items);
 	expect(after.manifest.rig.rest).toEqual(before.manifest.rig.rest);
+	await close.click();
+	await expect(editor).toBeHidden();
+	await expect(trigger).toBeFocused();
 	await character.getByRole('button', { name: 'Close', exact: true }).click();
-	await page.getByRole('button', { name: 'Undo Edit standing joints', exact: true }).click();
+	await page.getByRole('button', { name: 'Undo Frame Editor', exact: true }).click();
 	await expect.poll(async () => (await read()).standingRevisions).toEqual(before.standingRevisions);
+
+	// Seed a joints-only draft in the previous editor's exact source scope.
+	await page.evaluate(async (projectId) => {
+		const { openStandingEditor } = (await import(
+			'/src/lib/frames/standing-editor.ts' as string
+		)) as typeof import('../../src/lib/frames/standing-editor.ts');
+		const { createEquipmentFrameDraftSnapshot } = (await import(
+			'/src/lib/frames/editor-draft.ts' as string
+		)) as typeof import('../../src/lib/frames/editor-draft.ts');
+		const { sha256 } = (await import(
+			'/src/lib/image/hash.ts' as string
+		)) as typeof import('../../src/lib/image/hash.ts');
+		const { target, rec } = await openStandingEditor({
+			kind: 'standing',
+			projectId,
+			facing: 'west'
+		});
+		const { baseline, scope } = target;
+		const stamp = 'standing-editor-v1:' + (await sha256(JSON.stringify(baseline)));
+		await createEquipmentFrameDraftSnapshot(scope, stamp, {
+			edits: new Map(),
+			standing: {
+				...baseline,
+				correction: {
+					...baseline.correction,
+					edits: [{ label: 'NOSE', x: 0.5 - 1 / rec.manifest.rig.cell.w, y: 0.05 }]
+				}
+			}
+		});
+	}, id);
+	await page.locator('.project-btn').click();
+	await currentCharacterAction(page, 'View and edit…');
+	await openItemSection(character, 'Frame & directions');
+	await direction.selectOption('west');
+	await trigger.click();
+	const legacy = page.getByRole('dialog', { name: 'Edit standing joints', exact: true });
+	await expect(legacy.getByText('Standing reference · East')).toBeVisible();
+	await expect(legacy.getByText('West direction · Mirrors East')).toBeVisible();
+	await legacy.getByRole('button', { name: /^Restore draft/ }).click();
+	await legacy.getByRole('button', { name: 'Save to character' }).click();
+	await expect(legacy).toBeHidden();
+	await expect(trigger).toBeFocused();
+	const recovered = await read();
+	expect(recovered.standingRevisions?.east?.after).toEqual([
+		{ label: 'NOSE', x: 0.5 - 1 / before.manifest.rig.cell.w, y: 0.05 }
+	]);
+	expect(recovered.standingRevisions?.west).toBeUndefined();
+
+	await character.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.evaluate(async (projectId) => {
+		const dbPath = '/src/lib/store/db.ts',
+			statePath = '/src/studio/state.svelte.ts';
+		const db = await import(dbPath);
+		const state = await import(statePath);
+		const rec: StoredProject = await db.get('projects', projectId);
+		const { rig, items } = rec.manifest;
+		const cells = items.find(({ id }) => id === rig.baseItem)!.layers[0].cells!;
+		// Two displayed facings per move exceed 256 native move contexts using existing pixels.
+		for (let i = 0; i < 129; i++) {
+			const clip = `extra-move-${i}`;
+			rig.animations.push({ id: clip, cells: 1, loop: true, frames: [{ cell: 0, ms: 100 }] });
+			cells[clip] = { east: [rig.rest!.east!.image] };
+		}
+		await db.put('projects', projectId, rec);
+		await state.openProject(projectId);
+	}, id);
+	await page.locator('.project-btn').click();
+	await currentCharacterAction(page, 'View and edit…');
+	await openItemSection(character, 'Frame & directions');
+	await direction.selectOption('west');
+	await expect(character.getByRole('button', { name: /^Edit standing joints/ })).toHaveCount(1);
+	await trigger.click();
+	await expect(legacy.getByText('Standing reference · East')).toBeVisible();
+	await expect(editor).toBeHidden();
+	await legacy.getByRole('combobox', { name: 'Joint', exact: true }).selectOption('NOSE');
+	await legacy.getByRole('button', { name: 'Down', exact: true }).click();
+	await legacy.getByRole('button', { name: 'Save to character' }).click();
+	await expect(legacy).toBeHidden();
+	await expect(trigger).toBeFocused();
+	const fallback = await read();
+	expect(fallback.standingRevisions?.east?.after).toEqual([
+		{
+			label: 'NOSE',
+			x: 0.5 - 1 / before.manifest.rig.cell.w,
+			y: expect.closeTo(0.05 + 1 / before.manifest.rig.cell.h, 12)
+		}
+	]);
+	expect(fallback.standingRevisions?.west).toBeUndefined();
 });
 
 test('suspicious imported walking joints plan a priced frozen-frame alternative before any API request', async ({

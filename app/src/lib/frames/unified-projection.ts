@@ -447,13 +447,22 @@ export function projectUnifiedEditor(
 			layerId?: string
 		) {
 			const frame = context.occurrences[occurrence]?.frameKey;
-			const rows = frame ? (rastersByFrame.get(frame) ?? []) : [];
+			if (!frame) return;
+			const rows = rastersByFrame.get(frame) ?? [];
 			const found =
 				rows.find((r) => r.piece.item.id === itemId && r.piece.layer.id === layerId) ??
 				rows.find((r) => r.piece.item.id === itemId && r.piece.layer.role === 'fg') ??
-				rows.find((r) => r.piece.item.id === itemId) ??
-				rows.find((r) => r.piece.item === body && r.piece.layer === bodyLayer);
-			return found ? addressOf(found) : undefined;
+				rows.find((r) => r.piece.item.id === itemId);
+			if (found) return addressOf(found);
+			// Keep uncovered artwork on its own layer so the host policy refuses edits to the missing cel.
+			const itemRows = [...pieceById].filter(([, piece]) => piece.item.id === itemId);
+			const emptyRow =
+				itemRows.find(([, piece]) => piece.layer.id === layerId) ??
+				itemRows.find(([, piece]) => piece.layer.role === 'fg') ??
+				itemRows[0];
+			if (emptyRow) return { frameId: mapping.frames[frame], layerId: emptyRow[0] };
+			const base = rows.find((r) => r.piece.item === body && r.piece.layer === bodyLayer);
+			return base ? addressOf(base) : undefined;
 		}
 
 		function movePlan(address: CelAddress, range = getMoveRange?.()) {

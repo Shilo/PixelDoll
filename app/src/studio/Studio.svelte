@@ -24,7 +24,11 @@
 	import { app, refreshBalance } from '../lib/app.svelte.ts';
 	import { queue } from '../lib/pixellab/queue.ts';
 	import Lazy from './Lazy.svelte';
-	import { closeUnifiedEditor, unifiedEditorLaunch } from './unifiedEditorLaunch.svelte.ts';
+	import {
+		closeUnifiedEditor,
+		handleUnifiedEditorProjectionBudgetExceeded,
+		unifiedEditorLaunch
+	} from './unifiedEditorLaunch.svelte.ts';
 	import RenameSheet from './RenameSheet.svelte';
 	import DeleteSheet from './DeleteSheet.svelte';
 	import DirectionsSheet from './DirectionsSheet.svelte';
@@ -256,6 +260,7 @@
 			? savedView.viewEntry
 			: charactersEntry;
 	let returningToView = false;
+	let frameEditorEntry = false;
 	let restoreRequest = 0;
 	const sheetOpen = () => !!ui.sheet || ui.settingsOverlay || ui.releaseOverlay;
 	const historyView = () => ({
@@ -289,10 +294,20 @@
 		if (restoringCharacter) return;
 		const studio = experience.screen === 'studio';
 		const sheet = sheetOpen();
+		const frameEditor = !!unifiedEditorLaunch.intent;
 		// Read before any early return: the effect tracks only what its last run read, and a character opened after a sheet
 		// closed must still reach the entry a refresh reopens.
 		const id = doc.id;
 		if (returningToView) return;
+		if (frameEditorEntry) {
+			if (!frameEditor) {
+				frameEditorEntry = false;
+				returningToView = true;
+				expectAppTraversal();
+				history.back();
+			}
+			return;
+		}
 		if (studio && !viewEntry.studio && viewEntry.sheet) {
 			// A sheet on Characters can lead to Customize after an import or creation. Its entry becomes Customize.
 			viewEntry = { studio: true, sheet: false };
@@ -315,6 +330,10 @@
 		}
 		if (studio && !workspaceCopy && id !== history.state?.projectId)
 			history.replaceState(historyView(), '');
+		if (frameEditor) {
+			frameEditorEntry = true;
+			history.pushState({ ...historyView(), frameEditor: true }, '');
+		}
 	}
 	$effect(syncViewHistory);
 	// Closing Connect cancels its spending action, also when the sheet closes before its code loaded (ConnectSheet never mounted).
@@ -373,6 +392,25 @@
 	}
 
 	function onpop(event: PopStateEvent) {
+		if (
+			!frameEditorEntry &&
+			!unifiedEditorLaunch.intent &&
+			event.state?.historySession === historySession &&
+			event.state.frameEditor === true
+		) {
+			// A closed local editor cannot be restored by Forward. Return to its invoking view.
+			returningToView = true;
+			expectAppTraversal();
+			history.back();
+			return;
+		}
+		if (frameEditorEntry && unifiedEditorLaunch.intent && event.state?.frameEditor !== true) {
+			frameEditorEntry = false;
+			if (document.querySelector('dialog.unified-frame-editor:modal')) sheetBrowserBack();
+			else closeUnifiedEditor();
+			syncViewHistory();
+			return;
+		}
 		const wasSheet = viewEntry.sheet;
 		const entry = event.state?.historySession === historySession ? event.state : null;
 		viewEntry = entry?.viewEntry ?? charactersEntry;
@@ -432,6 +470,7 @@
 	});
 
 	function onkey(e: KeyboardEvent) {
+		if (unifiedEditorLaunch.intent) return;
 		// Like other apps, the settings shortcut works from anywhere, including text fields and other sheets.
 		if (isSettingsShortcut(e)) {
 			e.preventDefault();
@@ -603,6 +642,7 @@
 			sheet={false}
 			intent={unifiedEditorLaunch.intent}
 			close={closeUnifiedEditor}
+			onProjectionBudgetExceeded={handleUnifiedEditorProjectionBudgetExceeded}
 			onLoadError={closeUnifiedEditor}
 		/>
 	{/if}

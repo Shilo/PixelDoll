@@ -3182,6 +3182,7 @@
 			"rangeEnd": "播放范围的结束帧",
 			"rangeSingle": "当前帧",
 			"rangeSelected": "所选范围",
+			"rangeAll": "此朝向的所有帧",
 			"rangeOutside": "请在移动范围内选择一帧。",
 			"rangeCount": {
 				"other": "{n} 个源帧"
@@ -3198,14 +3199,14 @@
 			"recover": "恢复 {when} 的草稿",
 			"discardStale": "丢弃 {when} 的过时草稿",
 			"effect": "编辑基础身体后，装备可能会在受影响的帧中隐藏，直到检查其贴合情况。",
-			"editStandingJoints": "在帧编辑器中编辑站姿关节",
+
 			"titleFor": "帧编辑器 · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "后侧",
 			"frontPiece": "前侧",
 			"palette": "请从所选图像中选取颜色。",
 			"editSourceNotice": "请切换到原图的朝向，再编辑图像。",
-			"jointConflict": "请分别保存同一帧的图像修改和关节修正。"
+			"jointConflict": "保存前，请撤销受影响帧的图像修改或关节修正。"
 		},
 		"fitting": {
 			"pending": "需要检查贴合",

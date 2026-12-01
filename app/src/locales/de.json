@@ -3264,6 +3264,7 @@
 			"rangeEnd": "Letzter Frame der Wiedergabe",
 			"rangeSingle": "Aktueller Frame",
 			"rangeSelected": "Ausgewählter Bereich",
+			"rangeAll": "Alle Frames in dieser Blickrichtung",
 			"rangeOutside": "Wähle einen Frame innerhalb des Animationsbereichs.",
 			"rangeCount": {
 				"one": "{n} Quellframe",
@@ -3281,14 +3282,14 @@
 			"recover": "Entwurf vom {when} wiederherstellen",
 			"discardStale": "Veralteten Entwurf vom {when} verwerfen",
 			"effect": "Änderungen am Körper können Ausrüstung in den betroffenen Frames ausblenden, bis du ihre Passform überprüfst.",
-			"editStandingJoints": "Gelenke der Standpose im Frame-Editor bearbeiten",
+
 			"titleFor": "Frame-Editor · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "Hinterer Teil",
 			"frontPiece": "Vorderer Teil",
 			"palette": "Wähle eine Farbe aus der ausgewählten Grafik.",
 			"editSourceNotice": "Wechsle zur Blickrichtung der Originalgrafik, um sie zu bearbeiten.",
-			"jointConflict": "Speichere Änderungen an der Grafik und Gelenkkorrekturen für denselben Frame getrennt."
+			"jointConflict": "Mache vor dem Speichern die Grafikänderung oder die Gelenkkorrektur im betroffenen Frame rückgängig."
 		},
 		"fitting": {
 			"pending": "Passform prüfen",

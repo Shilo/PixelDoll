@@ -182,3 +182,42 @@ test('projects native source cells, occurrence ranges, live mirrors and accepted
 	expect(undo).toHaveLength(1);
 	expect(undo[0].pieces.get('main')?.data).toEqual(pad.data);
 });
+
+test('targets the equipment layer on a frame without equipment artwork and denies writes', async () => {
+	const project = await equipmentFixture();
+	const {
+		rig,
+		items: [body, hat]
+	} = project.manifest;
+	const row = body.layers[0].cells!.rest.south!;
+	body.layers[0].cells!.rest.south = [row[0], row[0]];
+	rig.animations[0].cells = 2;
+	rig.animations[0].frames.push({ cell: 1, ms: 100 });
+	const projection = projectUnifiedEditor(project, {
+		projectId: 'rig-projection',
+		itemId: hat.id,
+		clip: 'rest',
+		facing: 'south',
+		occurrence: 0,
+		tool: 'move'
+	});
+	const mapping: HostSessionMapping = {
+		sessionId: 'test',
+		frames: Object.fromEntries(projection.session.frames.map(({ key }, i) => [key, `f${i}`])),
+		layers: Object.fromEntries(projection.session.layers.map(({ key }, i) => [key, `l${i}`]))
+	};
+	const bound = projection.bind(mapping);
+	const covered = bound.target(projection.initial, 0)!;
+	const missing = bound.target(projection.initial, 1)!;
+	const bodyTarget = bound.target(projection.initial, 1, body.id)!;
+	expect(missing).toEqual({ frameId: bodyTarget.frameId, layerId: covered.layerId });
+	expect(bound.locate(missing)).toMatchObject({
+		itemId: hat.id,
+		layerId: 'main',
+		cell: 1,
+		hasCel: false,
+		writable: false
+	});
+	expect(projection.session.policy?.writable?.(missing)).toBe(false);
+	expect(projection.session.policy?.moveGroup?.(missing)).toEqual([]);
+});

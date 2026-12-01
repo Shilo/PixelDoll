@@ -3,15 +3,17 @@
 		definePixelEditor,
 		type CelAddress,
 		type HostEditorController,
+		type HostChrome,
+		type HostChromeControl,
+		type ViewportInteraction,
 		type HostEditorState,
 		type SnapshotToken,
 		type OverlayRenderContext
 	} from '@pixeldoll/editor';
-	import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from '@lucide/svelte';
 	import { untrack } from 'svelte';
 	import { formatNumber, t } from 'svelte-whisper';
 	import { displayMessage } from '../lib/i18n.ts';
-	import { errorMessage, LocalizedError } from '../lib/message.ts';
+	import { errorKey, errorMessage, LocalizedError } from '../lib/message.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import { loadProject } from '../lib/store/project.ts';
 	import {
@@ -37,9 +39,17 @@
 	import { displayMove } from './displayMove.ts';
 	import { assertSetupIdle, doc, flushSave, finishUnifiedFrameSave, ui } from './state.svelte.ts';
 	import ConfirmDialog from './ConfirmDialog.svelte';
-	import Sheet from './Sheet.svelte';
+	import { claimSheetExit } from './sheetExit.ts';
 
-	let { intent, close }: { intent: UnifiedEditorIntent; close: () => void } = $props();
+	let {
+		intent,
+		close,
+		onProjectionBudgetExceeded
+	}: {
+		intent: UnifiedEditorIntent;
+		close: () => void;
+		onProjectionBudgetExceeded?: (intent: UnifiedEditorIntent) => boolean;
+	} = $props();
 	let contexts = $state.raw<readonly UnifiedContext[]>([]);
 	let context = $state.raw<UnifiedContext>();
 	let editorState = $state.raw<HostEditorState>();
@@ -62,6 +72,11 @@
 	type Recovery = Awaited<ReturnType<ReturnType<typeof unifiedDraftStore>['list']>>[number];
 	let recoveries = $state.raw<Recovery[]>([]);
 	let discarding = $state.raw<Recovery>();
+	let confirmExit = $state(false);
+	let editorController = $state.raw<HostEditorController>();
+	let jointInteraction = $state.raw<ViewportInteraction>();
+	let moveScope = $state<'current' | 'all' | 'range'>('current');
+	let missingCel = $state(false);
 	const occurrence = $derived(editorState?.activeOccurrence ?? 0);
 	const source = $derived(
 		contexts.find(
@@ -89,10 +104,10 @@
 			: 1
 	);
 	const jointNudges = $derived([
-		[ChevronLeft, -1, 0, t('frameEditor.left')],
-		[ChevronUp, 0, -1, t('frameEditor.up')],
-		[ChevronDown, 0, 1, t('frameEditor.down')],
-		[ChevronRight, 1, 0, t('frameEditor.right')]
+		['left', -1, 0, t('frameEditor.left')],
+		['up', 0, -1, t('frameEditor.up')],
+		['down', 0, 1, t('frameEditor.down')],
+		['right', 1, 0, t('frameEditor.right')]
 	] as const);
 	const jointNames = $derived<Record<string, string>>({
 		NOSE: t('frameEditor.standing.nose'),
@@ -115,6 +130,189 @@
 		'LEFT EAR': t('frameEditor.standing.leftEar')
 	});
 
+	function requestClose() {
+		if (busy || discarding || confirmExit) return;
+		if (dirty && !draftSaved) confirmExit = true;
+		else close();
+	}
+
+	function requestSurfaceExit() {
+		if (!editorController?.dismissTransient()) requestClose();
+	}
+
+	function mountSurface(dialog: HTMLDialogElement) {
+		const release = claimSheetExit({ close: requestSurfaceExit });
+		const isolateKeys = (event: KeyboardEvent) => event.stopPropagation();
+		dialog.addEventListener('keydown', isolateKeys);
+		dialog.showModal();
+		return () => {
+			release();
+			dialog.removeEventListener('keydown', isolateKeys);
+			dialog.close();
+		};
+	}
+
+	function selectContext(value: string, apply: (next: UnifiedContext) => void) {
+		const next = contexts.find(({ key }) => key === value);
+		if (next) apply(next);
+	}
+
+	function moveOptions(current: UnifiedContext): HostChrome['toolOptions'] {
+		const controls: HostChromeControl[] = [
+			{
+				id: 'move-scope',
+				kind: 'select',
+				label: t('frameEditor.unified.range'),
+				value: moveScope,
+				options: [
+					{ value: 'current', label: t('frameEditor.unified.rangeSingle') },
+					{ value: 'all', label: t('frameEditor.unified.rangeAll') },
+					{ value: 'range', label: t('frameEditor.unified.rangeSelected') }
+				],
+				onChange(value) {
+					if (value === 'all') {
+						moveScope = value;
+						range = { start: 0, end: current.occurrences.length - 1 };
+					} else if (value === 'range') {
+						moveScope = value;
+						range = { start: occurrence, end: occurrence };
+					} else {
+						moveScope = 'current';
+						range = undefined;
+					}
+				}
+			}
+		];
+		if (moveScope === 'range' && range) {
+			const frames = current.occurrences.map((_, index) => ({
+				value: String(index),
+				label: formatNumber(index + 1)
+			}));
+			for (const [edge, label] of [
+				['start', t('frameEditor.unified.rangeStart')],
+				['end', t('frameEditor.unified.rangeEnd')]
+			] as const)
+				controls.push({
+					id: edge,
+					kind: 'select',
+					label,
+					value: String(range[edge]),
+					options: frames,
+					onChange(value) {
+						if (range) range[edge] = Number(value);
+					}
+				});
+		}
+		const detail =
+			range && (occurrence < range.start || occurrence > range.end)
+				? t('frameEditor.unified.rangeOutside')
+				: t('frameEditor.unified.rangeCount', { count: rangeCount, n: formatNumber(rangeCount) });
+		return { tool: 'move', controls, details: [detail] };
+	}
+
+	function jointOptions(): HostChrome['toolOptions'] {
+		if (!jointView) return { tool: jointInteraction, details: [t('frameEditor.unified.noJoints')] };
+		const chooseJoint = t('frameEditor.standing.chooseJoint');
+		return {
+			tool: jointInteraction,
+			controls: [
+				{
+					id: 'joint',
+					kind: 'select',
+					label: chooseJoint,
+					value: jointView.selected ?? '',
+					options: [
+						{ value: '', label: chooseJoint, disabled: true },
+						...jointView.joints.map(({ label }) => ({
+							value: label,
+							label: jointNames[label] ?? label
+						}))
+					],
+					onChange: (value) => pickJoint(value)
+				},
+				...jointNudges.map(([id, dx, dy, label]): HostChromeControl => ({
+					id,
+					kind: 'button',
+					label,
+					disabled: !jointView?.editable || !jointView.selected,
+					onClick: () => nudge(dx, dy)
+				}))
+			]
+		};
+	}
+
+	const chrome = $derived.by<HostChrome>(() => {
+		const controls: HostChromeControl[] = [];
+		let toolOptions: HostChrome['toolOptions'];
+		if (context && !loading && !error) {
+			controls.push(
+				{
+					id: 'artwork',
+					kind: 'select',
+					label: t('frameEditor.unified.context'),
+					value:
+						moves.find((c) => c.clip === context?.clip && c.standing === context.standing)?.key ??
+						'',
+					options: moves.map((move) => ({
+						value: move.key,
+						label: move.standing
+							? t('frameEditor.unified.standing')
+							: move.name.split(' · ').slice(0, -1).join(' · ')
+					})),
+					onChange: (value) => selectContext(value, pickArtwork)
+				},
+				{
+					id: 'facing',
+					kind: 'select',
+					label: t('frameEditor.unified.direction'),
+					value: context.key,
+					options: facings.map((facing) => ({
+						value: facing.key,
+						label: displayDirection(facing.facing)
+					})),
+					onChange: (value) =>
+						selectContext(value, (next) =>
+							pickContext(next, Math.min(occurrence, next.occurrences.length - 1))
+						)
+				}
+			);
+			if (mirror && source)
+				controls.push({
+					id: 'edit-source',
+					kind: 'button',
+					label: t('frameEditor.unified.editSource', { dir: displayDirection(source.facing) }),
+					onClick: () => {
+						if (source) pickContext(source, occurrence);
+					}
+				});
+			if (editorState?.hostTool) toolOptions = jointOptions();
+			else if (
+				editorState?.tool === 'move' &&
+				!mirror &&
+				context.clip !== DEFAULT_MOVE &&
+				context.occurrences.length > 1
+			)
+				toolOptions = moveOptions(context);
+		}
+		const message =
+			error ||
+			[
+				feedback,
+				loading && t('frameEditor.unified.loading'),
+				bodyChanged && t('frameEditor.unified.effect'),
+				missingCel && t('frameEditor.unified.unavailable'),
+				draftSaved && t('frameEditor.draftSaved')
+			]
+				.filter(Boolean)
+				.join(' ');
+		return {
+			controls,
+			toolOptions,
+			status: message ? { text: message, tone: error ? 'error' : 'info' } : undefined
+		};
+	});
+	$effect(() => editorController?.setHostChrome(chrome));
+
 	function drawJoints(
 		host: HTMLElement,
 		{ ctx, documentToCanvas, dpr }: OverlayRenderContext,
@@ -127,10 +325,10 @@
 			ctx.beginPath();
 			ctx.arc(x, y, (selected ? 6 : 3) * dpr, 0, Math.PI * 2);
 			ctx.lineWidth = 4 * dpr;
-			ctx.strokeStyle = style.getPropertyValue('--bu-surface');
+			ctx.strokeStyle = style.getPropertyValue('--pe-surface-solid');
 			ctx.stroke();
 			ctx.lineWidth = (selected ? 2 : 1.5) * dpr;
-			ctx.strokeStyle = style.getPropertyValue(selected ? '--bu-accent' : '--bu-text');
+			ctx.strokeStyle = style.getPropertyValue(selected ? '--pe-accent' : '--pe-label');
 			ctx.stroke();
 		}
 	}
@@ -139,8 +337,11 @@
 		const target = untrack(() => intent);
 		const Editor = definePixelEditor();
 		const host = new Editor();
+		host.setAttribute('safe-area', '');
 		host.options = {
 			chrome: 'full',
+			onClose: requestClose,
+			closeLabel: untrack(() => t('common.close')),
 			theme: untrack(() => ui.theme),
 			projectDownload: false,
 			documentMenuItems: () =>
@@ -160,25 +361,6 @@
 		};
 		container.append(host);
 		let active = true;
-		const dialog = container.closest('dialog');
-		const saveFromContext = (event: KeyboardEvent) => {
-			if (
-				!loading &&
-				!error &&
-				!event.defaultPrevented &&
-				!event.composedPath().includes(host) &&
-				!event.isComposing &&
-				!event.altKey &&
-				(event.ctrlKey || event.metaKey) &&
-				event.key.toLowerCase() === 's'
-			) {
-				event.preventDefault();
-				void host.save().catch((failure: unknown) => {
-					if (active) feedback = displayMessage(errorMessage(failure));
-				});
-			}
-		};
-		dialog?.addEventListener('keydown', saveFromContext);
 		const drafts = unifiedDraftStore(target.projectId);
 		let timeout: ReturnType<typeof setTimeout> | undefined;
 		let unsubscribe: (() => void) | undefined;
@@ -192,10 +374,11 @@
 
 		async function start() {
 			await flushSave();
-			const [opened, controller] = await Promise.all([
-				loadProject(target.projectId),
-				host.getController()
-			]);
+			const controller = await host.getController();
+			if (!active) return;
+			editorController = controller;
+			host.focus();
+			const opened = await loadProject(target.projectId);
 			if (!active) return;
 			const baseline = opened.rec;
 			let accepted = opened;
@@ -263,11 +446,23 @@
 									}),
 					messages: {
 						palette: t('frameEditor.unified.palette'),
-						moveRange: t('frameEditor.unified.rangeOutside'),
+						moveRange: t('frameEditor.unified.unavailable'),
 						mirror: t('frameEditor.unified.editSourceNotice')
 					}
 				});
-			let projection = projectionFor();
+			let projection: ReturnType<typeof projectionFor>;
+			try {
+				projection = projectionFor();
+			} catch (failure) {
+				if (
+					target.standing &&
+					!initialRecovery.length &&
+					errorKey(failure) === 'frameEditor.unified.draftLimit' &&
+					onProjectionBudgetExceeded?.(target)
+				)
+					return;
+				throw failure;
+			}
 			let bound: ReturnType<typeof projection.bind>;
 			const joints = createUnifiedJoints({
 				controller,
@@ -308,6 +503,7 @@
 				onSelectionChange: () => (jointView = joints.getView()),
 				onRefusal: ({ reason }) => (feedback = reason.message)
 			});
+			jointInteraction = joints.tool.interaction;
 			pickJoint = (label) => joints.select(label);
 			nudge = (dx, dy) => {
 				joints.nudge(dx, dy);
@@ -315,6 +511,10 @@
 
 			function sync() {
 				let current = controller.getState();
+				if (editorState?.tool === 'move' && (current.tool !== 'move' || current.hostTool)) {
+					moveScope = 'current';
+					range = undefined;
+				}
 				const location = bound.locate(current.target);
 				if (
 					context &&
@@ -338,7 +538,8 @@
 				}
 				lastFrame = current.target.frameId;
 				const next = bound.locate(current.target);
-				if (!settingTarget && next?.hasCel && next.itemId && !context?.standing) selected = next;
+				if (!settingTarget && next?.itemId && !context?.standing) selected = next;
+				missingCel = next?.hasCel === false;
 				editorState = current;
 				jointView = current.hostTool ? joints.getView() : undefined;
 			}
@@ -347,6 +548,7 @@
 				controller.pause();
 				if (context && context.key !== next.key) {
 					positions.set(context.key, controller.getState().activeOccurrence ?? 0);
+					moveScope = 'current';
 					range = undefined;
 				}
 				const index = position ?? positions.get(next.key) ?? 0;
@@ -356,7 +558,9 @@
 				const clip = bound.clips.find(({ key }) => key === next.key);
 				if (clip) controller.setActiveClip(clip.key, index);
 				else controller.setActiveClip(null);
-				const address = bound.target(next, index, selected.itemId, selected.layerId);
+				const address = next.standing
+					? bound.target(next, index, bodyId)
+					: bound.target(next, index, selected.itemId, selected.layerId);
 				if (address) controller.setTarget(address);
 				controller.setDisplay(
 					bound.display(next, readCel, (id) =>
@@ -372,8 +576,8 @@
 
 			pickArtwork = (next) =>
 				pickContext(
-					lastContext.get(clipKey(next)) ??
-						contexts.find((c) => clipKey(c) === clipKey(next) && c.facing === context?.facing) ??
+					contexts.find((c) => clipKey(c) === clipKey(next) && c.facing === context?.facing) ??
+						lastContext.get(clipKey(next)) ??
 						next
 				);
 
@@ -388,7 +592,10 @@
 				});
 				controller.setClips(bound.clips);
 				controller.setHostTools([joints.tool]);
-				controller.setSaveControl({ label: t('frameEditor.unified.saveTitle', { name }) });
+				controller.setSaveControl({
+					label: t('frameEditor.unified.saveTitle', { name }),
+					compactLabel: t('common.save')
+				});
 				contexts = projection.contexts;
 				pickContext(projection.initial, occurrence);
 				if (target.tool === 'joints') controller.setInteraction(joints.tool.interaction);
@@ -510,7 +717,7 @@
 									);
 									if (applied.status !== 'ready')
 										throw new LocalizedError(
-											'Save artwork and joint corrections for the same frame separately.',
+											'Undo the artwork change or the joint correction on the affected frame before saving.',
 											'frameEditor.unified.jointConflict'
 										);
 									Object.assign(staged, applied.next);
@@ -554,16 +761,16 @@
 						await drafts.clear(ref);
 						ref = undefined;
 					}
+					if (change)
+						await finishUnifiedFrameSave(target.projectId, change).catch(
+							(failure: unknown) => (feedback = displayMessage(errorMessage(failure)))
+						);
 					const acknowledged = c.acknowledgeSaved(captured.token);
 					if (acknowledged.status !== 'saved') throw unavailable();
 					dirty = acknowledged.dirty;
 					bodyChanged = false;
 					draftSaved = false;
 					c.setSaveState({ status: 'saved', message: t('frameEditor.unified.saved', { name }) });
-					if (change)
-						await finishUnifiedFrameSave(target.projectId, change).catch(
-							(failure: unknown) => (feedback = displayMessage(errorMessage(failure)))
-						);
 				} catch (failure) {
 					const retryApplied = checkpoint && (await checkpoint.wasApplied().catch(() => undefined));
 					if (retryApplied === false)
@@ -625,7 +832,6 @@
 		return () => {
 			active = false;
 			clearTimeout(timeout);
-			dialog?.removeEventListener('keydown', saveFromContext);
 			unsubscribe?.();
 			removeOverlay?.();
 			host.remove();
@@ -633,151 +839,35 @@
 	}
 </script>
 
-<Sheet
-	title={name ? t('frameEditor.unified.titleFor', { name }) : t('frameEditor.unified.title')}
-	onclose={close}
-	locked={busy}
-	dirty={dirty && !draftSaved}
-	className="unified-frame-editor"
-	overlay
+<dialog
+	class="unified-frame-editor"
+	aria-label={name ? t('frameEditor.unified.titleFor', { name }) : t('frameEditor.unified.title')}
+	{@attach mountSurface}
+	oncancel={(event) => {
+		event.preventDefault();
+		requestSurfaceExit();
+	}}
 >
-	{#if loading}
-		<p role="status">{t('frameEditor.unified.loading')}</p>
-	{/if}
-	{#if error}
-		<p class="bu-notice" role="alert" data-tone="danger">{error}</p>
-	{/if}
-	{#if context && !loading}
-		<div class="editor-context">
-			<select
-				class="bu-input input"
-				aria-label={t('frameEditor.unified.context')}
-				value={moves.find((c) => c.clip === context?.clip && c.standing === context.standing)?.key}
-				onchange={(event) => {
-					const next = contexts.find((c) => c.key === event.currentTarget.value);
-					if (next) pickArtwork(next);
-				}}
-			>
-				{#each moves as move (move.key)}
-					<option value={move.key}>
-						{move.standing
-							? t('frameEditor.unified.standing')
-							: move.name.split(' · ').slice(0, -1).join(' · ')}
-					</option>
-				{/each}
-			</select>
-			<select
-				class="bu-input input"
-				aria-label={t('frameEditor.unified.direction')}
-				value={context.key}
-				onchange={(event) => {
-					const next = contexts.find((c) => c.key === event.currentTarget.value);
-					if (next) pickContext(next, Math.min(occurrence, next.occurrences.length - 1));
-				}}
-			>
-				{#each facings as facing (facing.key)}
-					<option value={facing.key}>{displayDirection(facing.facing)}</option>
-				{/each}
-			</select>
-			{#if mirror && source}
-				<button
-					class="bu-action btn"
-					type="button"
-					onclick={() => source && pickContext(source, occurrence)}
-				>
-					{t('frameEditor.unified.editSource', { dir: displayDirection(source.facing) })}
-				</button>
-			{/if}
-			{#if editorState?.hostTool}
-				{#if jointView}
-					<select
-						class="bu-input input"
-						aria-label={t('frameEditor.standing.chooseJoint')}
-						value={jointView.selected ?? ''}
-						onchange={(event) => pickJoint(event.currentTarget.value)}
-					>
-						<option value="" disabled>{t('frameEditor.standing.chooseJoint')}</option>
-						{#each jointView.joints as joint (joint.label)}
-							<option value={joint.label}>{jointNames[joint.label] ?? joint.label}</option>
-						{/each}
-					</select>
-					<div class="nudges" role="group" aria-label={t('frameEditor.unified.jointEdit')}>
-						{#each jointNudges as [Icon, dx, dy, label] (label)}
-							<button
-								class="bu-action btn icon"
-								type="button"
-								aria-label={label}
-								title={label}
-								disabled={!jointView?.editable || !jointView.selected}
-								onclick={() => nudge(dx, dy)}><Icon size={18} /></button
-							>
-						{/each}
-					</div>
-				{:else}
-					<span>{t('frameEditor.unified.noJoints')}</span>
-				{/if}
-			{:else if editorState?.tool === 'move' && !mirror && context.clip !== DEFAULT_MOVE && context.occurrences.length > 1}
-				<div class="move-range" role="group" aria-label={t('frameEditor.unified.range')}>
-					<select
-						class="bu-input input"
-						aria-label={t('frameEditor.unified.range')}
-						value={range ? 'range' : 'current'}
-						onchange={(event) =>
-							(range =
-								event.currentTarget.value === 'range'
-									? { start: occurrence, end: occurrence }
-									: undefined)}
-					>
-						<option value="current">{t('frameEditor.unified.rangeSingle')}</option>
-						<option value="range">{t('frameEditor.unified.rangeSelected')}</option>
-					</select>
-					{#if range}
-						<input
-							class="bu-input input"
-							type="number"
-							min="1"
-							max={context.occurrences.length}
-							aria-label={t('frameEditor.unified.rangeStart')}
-							value={range.start + 1}
-							onchange={(event) => {
-								if (range && event.currentTarget.validity.valid)
-									range.start = event.currentTarget.valueAsNumber - 1;
-							}}
-						/>
-						<input
-							class="bu-input input"
-							type="number"
-							min="1"
-							max={context.occurrences.length}
-							aria-label={t('frameEditor.unified.rangeEnd')}
-							value={range.end + 1}
-							onchange={(event) => {
-								if (range && event.currentTarget.validity.valid)
-									range.end = event.currentTarget.valueAsNumber - 1;
-							}}
-						/>
-						<span aria-live="polite">
-							{occurrence < range.start || occurrence > range.end
-								? t('frameEditor.unified.rangeOutside')
-								: t('frameEditor.unified.rangeCount', {
-										count: rangeCount,
-										n: formatNumber(rangeCount)
-									})}
-						</span>
-					{/if}
-				</div>
-			{/if}
+	<div class="editor-mount" {@attach mountEditor}></div>
+	{#if !editorController && error}
+		<div class="editor-failure" role="alert">
+			<p>{error}</p>
+			<button class="bu-btn" type="button" onclick={requestClose}>{t('common.close')}</button>
 		</div>
 	{/if}
-	<div class={['editor-mount', { hidden: !!error }]} {@attach mountEditor}></div>
-	{#if bodyChanged || feedback || draftSaved}
-		<div class="editor-status">
-			{#if bodyChanged}<span>{t('frameEditor.unified.effect')}</span>{/if}
-			{#if feedback}<span role="status">{feedback}</span>{/if}
-			{#if draftSaved}<span role="status">{t('frameEditor.draftSaved')}</span>{/if}
-		</div>
-	{/if}
-</Sheet>
+</dialog>
+
+{#if confirmExit}
+	<ConfirmDialog
+		title={t('common.discardChangesTitle')}
+		action={t('common.discard')}
+		cancel={t('common.keepEditing')}
+		oncancel={() => (confirmExit = false)}
+		onconfirm={close}
+	>
+		<p>{t('common.discardChangesBody')}</p>
+	</ConfirmDialog>
+{/if}
 
 {#if discarding}
 	<ConfirmDialog
@@ -792,69 +882,34 @@
 {/if}
 
 <style>
-	:global(dialog.sheet.unified-frame-editor) {
-		width: min(100%, 90rem);
+	.unified-frame-editor {
+		position: fixed;
+		inset: 0;
+		box-sizing: border-box;
+		width: 100%;
+		height: 100%;
 		height: 100dvh;
-		max-width: 100%;
-		max-height: 100dvh;
-	}
-	/* The canvas and editor chrome own this sheet's notice space. Studio notices resume on return. */
-	:global(.unified-frame-editor > .toast) {
-		display: none;
-	}
-
-	:global(.unified-frame-editor .sheet-body) {
-		min-height: 0;
+		max-width: none;
+		max-height: none;
+		margin: 0;
 		padding: 0;
-		gap: 0;
+		border: 0;
+		border-radius: 0;
 		overflow: hidden;
-		scrollbar-gutter: auto;
+		background: var(--bu-surface);
 	}
-	.editor-context,
-	.editor-status,
-	.move-range,
-	.nudges {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: 0.3rem;
-	}
-	.editor-context,
-	.editor-status {
-		padding: 0.2rem 0.5rem;
-	}
-	.editor-context select {
-		min-width: 0;
-		max-width: min(100%, 14rem);
-	}
-	.move-range input {
-		width: 4rem;
-	}
-	.editor-mount {
-		flex: 1 1 auto;
-		min-height: 0;
-		min-width: 0;
-	}
-	.editor-mount.hidden {
-		display: none;
-	}
+	.editor-mount,
 	.editor-mount :global(pixel-editor) {
 		display: block;
 		width: 100%;
 		height: 100%;
 	}
-
-	@media (max-width: 440px) {
-		.editor-context {
-			display: grid;
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
-		.editor-context > select {
-			width: 100%;
-			max-width: 100%;
-		}
-		.editor-context > :nth-child(n + 3) {
-			grid-column: 1 / -1;
-		}
+	.editor-failure {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		align-content: center;
+		justify-items: center;
+		padding: 1rem;
 	}
 </style>
