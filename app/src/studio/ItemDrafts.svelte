@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, tick } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { formatNumber, t } from 'svelte-whisper';
 	import { app } from '../lib/app.svelte.ts';
@@ -189,38 +189,42 @@
 		busy = true;
 		try {
 			await finishItemVariation(batch.id, candidate.id, offer);
-			if (activeId === batch.id && selectedId === candidate.id) await review(false);
+			if (store.project?.manifest.items.some((item) => item.id === candidate.id))
+				await leaveSaved(batch.id, candidate.id);
+			else if (activeId === batch.id && selectedId === candidate.id) await review(false);
 		} catch (error) {
 			toast(errorMessage(error), { tone: 'danger', error });
 		} finally {
 			busy = false;
 		}
 	}
+	async function leaveSaved(batchId: string, id: string) {
+		if (activeId !== batchId || selectedId !== id) return;
+		currentOutfit();
+		if (batches.some((entry) => entry.id === batchId)) {
+			await review(false);
+			return;
+		}
+		const grid = panel?.closest('.slot-tiles');
+		panel?.hidePopover();
+		await tick();
+		const tile = grid?.querySelector<HTMLElement>(`[data-tile="${CSS.escape(id)}"]`);
+		(tile || grid?.querySelector<HTMLElement>('[data-item-draft-case]') || createButton)?.focus();
+	}
+	$effect(() => {
+		if (busy || !activeId || !panel) return;
+		const saved = store.project?.manifest.items.find((item) => item.id === selectedId);
+		if (saved) {
+			const batchId = activeId;
+			untrack(() => void leaveSaved(batchId, saved.id));
+		} else if (!batch && !selectedId) untrack(() => panel?.hidePopover());
+	});
 	async function add(batch: Batch, candidate: Candidate) {
-		const before = new Set(store.project?.manifest.items.map((item) => item.id));
 		busy = true;
 		try {
 			await acceptItemVariation(batch.id, candidate.id);
 			announcement = t('itemDrafts.added', { name: candidate.name });
-			if (activeId !== batch.id || selectedId !== candidate.id) return;
-			currentOutfit();
-			if (batches.some((entry) => entry.id === batch.id)) {
-				await review(false);
-				return;
-			}
-			const grid = panel?.closest('.slot-tiles');
-			panel?.hidePopover();
-			await tick();
-			const added = store.project?.manifest.items.find(
-				(item) =>
-					item.slot === slot &&
-					!item.variantOf &&
-					!before.has(item.id) &&
-					item.name === candidate.name
-			);
-			const tile =
-				added && grid?.querySelector<HTMLElement>(`[data-tile="${CSS.escape(added.id)}"]`);
-			(tile || grid?.querySelector<HTMLElement>('[data-item-draft-case]') || createButton)?.focus();
+			await leaveSaved(batch.id, candidate.id);
 		} catch (error) {
 			toast(errorMessage(error), { tone: 'danger', error });
 		} finally {

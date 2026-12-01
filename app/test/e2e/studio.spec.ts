@@ -31,8 +31,9 @@ import { projectEntries } from '../../src/lib/store/import.ts';
 import { CURRENT_FORMAT, type Manifest } from '../../src/lib/store/manifest.ts';
 import { base64ToBytes, makeImg, type Img } from '../../src/lib/image/png.ts';
 import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
+import { over } from '../../src/lib/compose/compose.ts';
 import { baseHashOf, cellHash } from '../../src/lib/rig/rig.ts';
-import type { InpaintV3 } from '../../src/lib/pixellab/routes.ts';
+import type { EditAnimationV2, InpaintV3 } from '../../src/lib/pixellab/routes.ts';
 import { CharacterApi } from '../fixtures/character-api.ts';
 import { itemSheetCells, itemSheetLayout, itemSheetWindows } from '../../src/lib/items/items.ts';
 import { answer, FRAME, sheetCharacter } from '../fixtures/item-sheet.ts';
@@ -10608,6 +10609,110 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await search.fill('');
 	await expect(saved).toHaveCount(2);
 	expect(posts).toEqual(['/v2/inpaint-v3']);
+});
+
+test('a paid item draft saves to Wardrobe when its finish settles after reload', async ({
+	page,
+	context
+}) => {
+	const { manifest, images, jeans } = await sheetCharacter();
+	const body = manifest.items[0];
+	manifest.name = 'Finish recovery fixture';
+	manifest.items = [body];
+	manifest.rig.animations = [manifest.rig.animations[0]];
+	delete body.layers[0].cells!.walk;
+	const archive = await zip(await projectEntries({ manifest, images }));
+	const name = 'Finished trousers';
+	const api = new CharacterApi();
+	const posts = new Map<string, { type: string; base64: string }[]>();
+	let finishSettled = false;
+	await context.route('https://api.pixellab.ai/**', async (route) => {
+		const request = route.request();
+		const url = new URL(request.url());
+		if (request.method() === 'GET' && url.pathname === '/v2/balance')
+			return route.fulfill({ json: await (await api.handle('GET', request.url())).json() });
+		if (request.method() === 'POST' && url.pathname === '/v2/edit-animation-v2') {
+			const id = posts.size ? 'paid-finish' : 'preview';
+			expect(posts.has(id)).toBe(false);
+			const { frames } = request.postDataJSON() as EditAnimationV2;
+			const directions =
+				id === 'preview' ? (['south', 'south'] as const) : (['south', 'east', 'north'] as const);
+			expect(frames).toHaveLength(directions.length);
+			posts.set(
+				id,
+				await Promise.all(
+					frames.map(async ({ image }, index) => {
+						const result = await decodePngBytes(base64ToBytes(image.base64));
+						over(result, jeans(directions[index], 0));
+						return {
+							type: 'base64',
+							base64: Buffer.from(await encodePngBytes(result)).toString('base64')
+						};
+					})
+				)
+			);
+			return route.fulfill({ status: 202, json: { background_job_id: id } });
+		}
+		const id = url.pathname.split('/').at(-1) ?? '';
+		const output = posts.get(id);
+		if (url.pathname.startsWith('/v2/background-jobs/') && output) {
+			if (id === 'paid-finish' && !finishSettled)
+				return route.fulfill({ json: { id, status: 'processing', created_at: '' } });
+			return route.fulfill({
+				json: {
+					id,
+					status: 'completed',
+					created_at: '',
+					usage: { type: 'generations', generations: 10 },
+					last_response: { images: output }
+				}
+			});
+		}
+		return route.abort();
+	});
+	await page.addInitScript(() => {
+		localStorage.setItem('pixeldoll.agentKey', 'off');
+		localStorage.setItem('pixeldoll.visited', '1');
+		localStorage.setItem('pixellabApiKey', 'fixture-draft-key');
+	});
+	await openStudio(page, '/');
+	await page.locator('.project-btn').click();
+	await page
+		.locator('#project-menu')
+		.getByRole('button', { name: 'Add character', exact: true })
+		.click();
+	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
+	await page.getByLabel('Character ZIP', { exact: true }).setInputFiles({
+		name: 'finish.zip',
+		mimeType: 'application/zip',
+		buffer: Buffer.from(archive)
+	});
+	await page.getByRole('img', { name: 'Character import preview', exact: true }).waitFor();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
+	await expect(page.locator('.project-btn')).toContainText(manifest.name);
+	await equipmentGroup(page, 'Legs');
+	const legs = section(page, 'Legs');
+	const draftCase = legs.locator('[data-item-draft-case]').filter({ hasText: name });
+	const saved = legs.locator('button[data-tile]').filter({ hasText: name });
+	await legs.getByRole('button', { name: 'New previews', exact: true }).click();
+	const form = page.getByRole('dialog', { name: 'New previews · Legs', exact: true });
+	await form.getByRole('textbox', { name: 'Item name', exact: true }).fill(name);
+	await form.getByRole('textbox', { name: 'Prompt', exact: true }).fill('blue jeans');
+	await form.getByRole('combobox', { name: 'Number of previews', exact: true }).selectOption('1');
+	await form.getByRole('button', { name: /^Generate previews/ }).click();
+	await expect(draftCase).toContainText('1 draft');
+	await draftCase.click();
+	await page.getByRole('group', { name: 'Item previews' }).getByRole('button').click();
+	await page.getByRole('button', { name: /^Finish Finished trousers/ }).click();
+	await page.getByRole('button', { name: /^Generate missing frames/ }).click();
+	await expect.poll(() => posts.size).toBe(2);
+	await expect(saved).toHaveCount(0);
+	await reloadStudio(page);
+	await equipmentGroup(page, 'Legs');
+	finishSettled = true;
+	await expect(saved).toHaveCount(1);
+	await expect(draftCase).toHaveCount(0);
+	expect([...posts.keys()]).toEqual(['preview', 'paid-finish']);
 });
 
 test('the item sheet offers one priced edit-images-v2 request and holds its result for review', async ({

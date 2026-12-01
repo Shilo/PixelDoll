@@ -272,8 +272,9 @@ while you compare. **Current outfit** shows the same pose with your saved equipm
 to end the try-on.
 
 Choose **Finish** to review the missing frames and their cost. PixelDoll keeps the chosen preview and generates only
-the remaining independently drawn frames. Mirrored views reuse their source. When coverage is complete, **Add to
-Wardrobe · Free** saves the item. Other drafts stay in the case.
+the remaining independently drawn frames. Mirrored views reuse their source. Once those frames are ready, the finished
+item appears in Wardrobe automatically. If the draft already covers the character, **Add to Wardrobe · Free** saves it
+immediately. Other drafts stay in the case.
 
 ### While it generates
 

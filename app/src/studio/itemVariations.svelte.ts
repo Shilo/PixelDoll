@@ -2,7 +2,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import { app, getKeyRevision } from '../lib/app.svelte.ts';
 import { errorMessage } from '../lib/i18n.ts';
 import { matchesSearch } from '../lib/search/match.ts';
-import { LocalizedError } from '../lib/message.ts';
+import { LocalizedError, message } from '../lib/message.ts';
 import { stableStringify } from '../lib/image/hash.ts';
 import type { Img } from '../lib/image/png.ts';
 import { composeCell } from '../lib/compose/compose.ts';
@@ -98,6 +98,7 @@ const tag = 'studio-item-variations';
 const cache = new SvelteMap<string, BatchView[]>();
 const reviews = new Map<string, Review>();
 const activeFinishes = new Set<string>();
+const savingVariations = new Set<string>();
 let refreshSequence = 0;
 let ledgerVersion = '';
 let currentPreview = $state.raw<Preview | undefined>();
@@ -382,15 +383,51 @@ export async function refreshItemVariations(projectId: string, known?: StoredPro
 				})
 			)
 		);
+		const published = await savePaidFinishes(ctx, results);
 		if (sequence === refreshSequence && doc.id === projectId)
 			cache.set(
 				projectId,
 				results.filter((batch) => batch.count)
 			);
+		if (published.length && doc.id === projectId) {
+			await openProject(projectId, { quiet: true });
+			for (const name of published)
+				toast(message('itemDrafts.added', { name }), { tone: 'success' });
+		}
 	} catch (cause) {
 		if (doc.id === projectId && sequence === refreshSequence)
 			toast(errorMessage(cause), { tone: 'danger' });
 	}
+}
+
+/** Finish approval covers publication. Recovery uses the same settled receipts after a reload. */
+async function savePaidFinishes(ctx: RigCtx, results: BatchView[]) {
+	const published: string[] = [];
+	for (const result of results) {
+		const batch = ctx.rec.itemVariations?.[result.id];
+		for (const candidate of result.candidates) {
+			const id = candidate.id;
+			const review = reviews.get(id);
+			if (
+				!batch?.finishes[id] ||
+				candidate.phase !== 'complete' ||
+				activeFinishes.has(id) ||
+				!review
+			)
+				continue;
+			try {
+				const saved = await saveVariation(ctx, batch, review, result.candidates.length === 1);
+				if (!saved) continue;
+				result.candidates = result.candidates.filter((entry) => entry.id !== id);
+				result.count = result.candidates.length;
+				published.push(candidate.name);
+			} catch (cause) {
+				// A write failure leaves the finished candidate available for a free manual save.
+				console.error('item draft save', cause);
+			}
+		}
+	}
+	return published;
 }
 queue.subscribe((snapshot) => {
 	const next = snapshot.jobs
@@ -565,23 +602,41 @@ export async function acceptItemVariation(batchId: string, candidateId: string) 
 	const remaining = await readBatch(ctx, batch, jobs);
 	const onlyCandidate =
 		remaining.candidates.length === 1 && remaining.candidates[0].id === candidateId;
-	const pixels = await assertUsableSource(ctx, draft, batch);
 	const result = await evaluateItem(full, ctx);
-	await acceptItem(full, ctx, result, false, (rec) => {
-		replaceBatch(rec, batchId, (current) => {
-			if (current.accepted.includes(candidateId) || current.acceptedArt?.includes(pixels))
-				throw error();
-			current.accepted.push(candidateId);
-			(current.acceptedArt ??= []).push(pixels);
-			delete current.finishes[candidateId];
-			if (
-				current.accepted.length >= current.plan.count ||
-				(onlyCandidate && Object.keys(current.finishes).length === 0)
-			)
-				delete rec.itemVariations![batchId];
-		});
-	});
+	if (!(await saveVariation(ctx, batch, { draft: full, result }, onlyCandidate))) return;
 	clearItemVariationPreview();
 	if (doc.id === ctx.rec.id) await openProject(ctx.rec.id, { quiet: true });
 	await refreshItemVariations(ctx.rec.id);
+}
+
+async function saveVariation(
+	ctx: RigCtx,
+	batch: StoredVariationBatch,
+	{ draft, result }: Review,
+	onlyCandidate: boolean
+) {
+	const candidateId = draft.spec.id;
+	if (savingVariations.has(candidateId)) return false;
+	savingVariations.add(candidateId);
+	try {
+		const pixels = await assertUsableSource(ctx, draft, batch);
+		await acceptItem(draft, ctx, result, false, (rec) => {
+			replaceBatch(rec, batch.id, (current) => {
+				if (current.accepted.includes(candidateId) || current.acceptedArt?.includes(pixels))
+					throw error();
+				current.accepted.push(candidateId);
+				(current.acceptedArt ??= []).push(pixels);
+				delete current.finishes[candidateId];
+				if (
+					current.accepted.length >= current.plan.count ||
+					(onlyCandidate && Object.keys(current.finishes).length === 0)
+				)
+					delete rec.itemVariations![batch.id];
+			});
+		});
+		if (currentPreview?.item === candidateId) clearItemVariationPreview();
+		return true;
+	} finally {
+		savingVariations.delete(candidateId);
+	}
 }
