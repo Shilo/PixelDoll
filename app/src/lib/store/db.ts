@@ -150,6 +150,34 @@ export const all = async <T>(s: StoreName) =>
 	copy
 		? (structuredClone([...copy[s].values()]) as T[])
 		: tx<T[]>(s, 'readonly', (o) => o.getAll());
+
+/** Select and remove related records together so a concurrent restore cannot move them between the read and delete. */
+export async function deleteProjectRecords(
+	select: (values: readonly unknown[]) => Iterable<string>
+) {
+	if (copy) {
+		for (const key of select([...copy.projects.values()])) copy.projects.delete(key);
+		return;
+	}
+	const database = await open();
+	await new Promise<void>((resolve, reject) => {
+		const transaction = writable(database, 'projects');
+		const projects = transaction.objectStore('projects');
+		const records = projects.getAll();
+		let failure: unknown;
+		records.onsuccess = () => {
+			try {
+				for (const key of select(records.result)) projects.delete(key);
+			} catch (error) {
+				failure = error;
+				transaction.abort();
+			}
+		};
+		transaction.oncomplete = () => resolve();
+		transaction.onabort = () => reject(failure ?? transaction.error);
+	});
+}
+
 export const clear = async (s: StoreName) => {
 	if (copy) copy[s].clear();
 	else await tx(s, 'readwrite', (o) => o.clear());

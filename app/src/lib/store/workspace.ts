@@ -164,6 +164,7 @@ function recoverRecords(
 			delete record.stateGenerations;
 			delete record.appearanceEdits;
 			delete record.itemVariations;
+			delete record.shopTrashFolders;
 			manifestShape(manifest);
 			if (pruneHistory(manifest, () => true)) trimmed.add(key);
 			for (const [hash, frame] of artworkRefs(manifest)) add(hash, frame);

@@ -18,7 +18,7 @@
 		"open": "Abrir"
 	},
 	"recentlyDeleted": {
-		"empty": "Aquí no hay nada. Los personajes, objetos, categorías, movimientos y estados que muevas a la papelera se guardan hasta 30 días.",
+		"empty": "La papelera está vacía.",
 		"kept": "Se guarda hasta 30 días, hasta 50 entradas.",
 		"restoreNamed": "Restaurar {name}",
 		"deleteForeverNamed": "Eliminar {name} para siempre",
@@ -41,7 +41,9 @@
 			"category": "Categoría",
 			"move": "Movimiento",
 			"state": "Estado",
-			"outfit": "Atuendo"
+			"outfit": "Atuendo",
+			"shopDraft": "Borrador de la tienda",
+			"shopFolder": "Carpeta de la tienda"
 		},
 		"errors": {
 			"gone": "Esto ya no está en la papelera.",
@@ -3035,9 +3037,11 @@
 		"added": "Se añadió {name} al armario.",
 		"shopEmpty": "Crea borradores para probártelos aquí.",
 		"shopDemo": "Crea una copia editable para probar tus diseños.",
-		"discardDraft": "Descartar borrador…",
-		"discardNamed": "¿Descartar {name}?",
-		"discardNote": "Este borrador no se puede recuperar. Los cargos de PixelLab siguen vigentes.",
+		"trashDraftBody": "Puedes restaurar este borrador desde Ajustes → Papelera.",
+		"trashFolderBody": "La carpeta y los borradores que aún contiene se moverán juntos. Puedes restaurarlos desde Ajustes → Papelera.",
+		"trashPendingWork": "Espera a que termine la generación pendiente antes de mover esto a la papelera.",
+		"restoreFolderFirst": "Restaura primero la carpeta y después este borrador.",
+		"restoreConflict": "Este borrador o carpeta entra en conflicto con borradores guardados en la tienda u objetos del armario.",
 		"addShort": "Añadir · gratis",
 		"finishShort": "Terminar · {estimate}",
 		"shopPreviewOnly": "Abre Vista previa para usar la tienda.",

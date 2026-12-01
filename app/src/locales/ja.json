@@ -17,7 +17,7 @@
 		"open": "開く"
 	},
 	"recentlyDeleted": {
-		"empty": "ゴミ箱は空です。ゴミ箱に移動したキャラクター、アイテム、カテゴリ、モーション、ステートは 最大 30 日間残ります。",
+		"empty": "ゴミ箱は空です。",
 		"kept": "最大 30 日間、最大 50 件まで保管されます。",
 		"restoreNamed": "{name} を復元",
 		"deleteForeverNamed": "{name} を完全に削除",
@@ -38,7 +38,9 @@
 			"category": "カテゴリ",
 			"move": "モーション",
 			"state": "ステート",
-			"outfit": "衣装"
+			"outfit": "衣装",
+			"shopDraft": "ショップの下書き",
+			"shopFolder": "ショップのフォルダー"
 		},
 		"errors": {
 			"gone": "これはゴミ箱にありません。",
@@ -2950,9 +2952,11 @@
 		"added": "{name}を装備に追加しました。",
 		"shopEmpty": "下書きを作成して、ここで試着できます。",
 		"shopDemo": "編集用のコピーを作ると、自分のデザインを試着できます。",
-		"discardDraft": "下書きを破棄…",
-		"discardNamed": "{name} を破棄しますか？",
-		"discardNote": "この下書きは復元できません。PixelLab の料金は返金されません。",
+		"trashDraftBody": "この下書きは「設定 → ゴミ箱」から復元できます。",
+		"trashFolderBody": "フォルダーは中に残っている下書きと一緒に移動します。「設定 → ゴミ箱」から復元できます。",
+		"trashPendingWork": "ゴミ箱に移動するには、進行中の生成が終わるまでお待ちください。",
+		"restoreFolderFirst": "先にフォルダーを復元してから、この下書きを復元してください。",
+		"restoreConflict": "この下書きまたはフォルダーは、ショップに保存された下書きや保存済みの装備と競合しています。",
 		"addShort": "追加 · 無料",
 		"finishShort": "仕上げ · {estimate}",
 		"shopPreviewOnly": "プレビューを開くとショップを利用できます。",

@@ -25,6 +25,8 @@ export interface StoredProject {
 		string,
 		import('../../studio/itemVariations.svelte.ts').StoredVariationBatch
 	>;
+	/** The current Trash entry for each archived Shop folder. */
+	shopTrashFolders?: Record<string, string>;
 	appearanceEdits?: Record<string, import('../../studio/appearanceEdit.ts').AppearanceAttempt>;
 	managedStates?: Record<string, string>;
 	moveRecovery?: {

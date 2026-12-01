@@ -18,7 +18,7 @@
 		"open": "Abrir"
 	},
 	"recentlyDeleted": {
-		"empty": "Nada aqui. Personagens, itens, categorias, movimentos e estados que você mover para a lixeira ficam até 30 dias.",
+		"empty": "A lixeira está vazia.",
 		"kept": "Guardado por até 30 dias, até 50 entradas.",
 		"restoreNamed": "Restaurar {name}",
 		"deleteForeverNamed": "Excluir {name} para sempre",
@@ -41,7 +41,9 @@
 			"category": "Categoria",
 			"move": "Movimento",
 			"state": "Estado",
-			"outfit": "Roupa"
+			"outfit": "Roupa",
+			"shopDraft": "Rascunho da loja",
+			"shopFolder": "Pasta da loja"
 		},
 		"errors": {
 			"gone": "Isso não está mais na lixeira.",
@@ -3043,9 +3045,11 @@
 		"added": "{name} foi adicionado ao guarda-roupa.",
 		"shopEmpty": "Crie rascunhos para experimentar aqui.",
 		"shopDemo": "Crie uma cópia editável para experimentar seus designs.",
-		"discardDraft": "Descartar rascunho…",
-		"discardNamed": "Descartar {name}?",
-		"discardNote": "Não é possível recuperar este rascunho. As cobranças do PixelLab continuam válidas.",
+		"trashDraftBody": "Você pode restaurar este rascunho em Configurações → Lixeira.",
+		"trashFolderBody": "A pasta e os rascunhos que ainda estão nela serão movidos juntos. Você pode restaurá-los em Configurações → Lixeira.",
+		"trashPendingWork": "Aguarde a geração pendente terminar antes de mover para a lixeira.",
+		"restoreFolderFirst": "Restaure a pasta primeiro e depois este rascunho.",
+		"restoreConflict": "Este rascunho ou esta pasta entra em conflito com rascunhos salvos na loja ou itens do guarda-roupa.",
 		"addShort": "Adicionar · grátis",
 		"finishShort": "Concluir · {estimate}",
 		"shopPreviewOnly": "Abra a Prévia para usar a loja.",

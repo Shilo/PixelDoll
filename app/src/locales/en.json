@@ -18,7 +18,7 @@
 		"open": "Open"
 	},
 	"recentlyDeleted": {
-		"empty": "Nothing here. Characters, items, categories, moves and states you move to Trash stay for up to 30 days.",
+		"empty": "Trash is empty.",
 		"kept": "Kept for up to 30 days, up to 50 entries.",
 		"restoreNamed": "Restore {name}",
 		"deleteForeverNamed": "Delete {name} forever",
@@ -41,7 +41,9 @@
 			"category": "Category",
 			"move": "Move",
 			"state": "State",
-			"outfit": "Outfit"
+			"outfit": "Outfit",
+			"shopDraft": "Shop draft",
+			"shopFolder": "Shop folder"
 		},
 		"errors": {
 			"gone": "This is no longer in Trash.",
@@ -3035,9 +3037,11 @@
 		"added": "{name} added to Wardrobe.",
 		"shopEmpty": "Make drafts to try on here.",
 		"shopDemo": "Make an editable copy to try on your own designs.",
-		"discardDraft": "Discard draft…",
-		"discardNamed": "Discard {name}?",
-		"discardNote": "You can’t bring this draft back. PixelLab charges still apply.",
+		"trashDraftBody": "You can restore this draft from Settings → Trash.",
+		"trashFolderBody": "The folder and its remaining drafts will move together. You can restore them from Settings → Trash.",
+		"trashPendingWork": "Wait for the pending generation to finish before moving this to Trash.",
+		"restoreFolderFirst": "Restore the folder first, then restore this draft.",
+		"restoreConflict": "This draft or folder conflicts with saved Shop drafts or Wardrobe items.",
 		"addShort": "Add · Free",
 		"finishShort": "Finish · {estimate}",
 		"shopPreviewOnly": "Open Preview to use Shop.",

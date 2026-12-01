@@ -83,6 +83,7 @@ import {
 	restoreMoveEntry,
 	restoreOutfitEntry,
 	restoreParts,
+	restoreShopEntry,
 	draftCallIds,
 	quotaError,
 	type RecentlyDeleted
@@ -2367,20 +2368,23 @@ export function notifyLibraryChanged(projectId?: string) {
 /** Read Recently deleted again, oldest entries past the cap or the 30 days removed. */
 export async function refreshRecentlyDeleted(): Promise<void> {
 	try {
-		const values = await db.all<unknown>('projects');
-		const stale = pruneKeys(values, Date.now(), 0);
-		// Pruning is permanent too: forget the pose of every entry that leaves.
-		for (const value of values)
-			if (stale.includes((value as { id?: string })?.id ?? '')) {
-				const gone = readEntry(value);
-				if (gone) forgetPose(gone);
-			}
+		let stale: string[] = [];
+		let removed: RecentlyDeleted[] = [];
+		let retained: RecentlyDeleted[] = [];
+		await db.deleteProjectRecords((values) => {
+			const now = Date.now();
+			stale = pruneKeys(values, now, 0);
+			const keys = new Set(stale);
+			removed = values.flatMap((value) => {
+				const entry = readEntry(value);
+				return entry && keys.has(entry.id) ? [entry] : [];
+			});
+			retained = listEntries(values, now).filter((entry) => !keys.has(entry.id));
+			return stale;
+		});
+		for (const entry of removed) forgetPose(entry);
 		dropTrashSteps(stale);
-		await Promise.all(stale.map((key) => db.del('projects', key)));
-		deleted.entries = listEntries(
-			values.filter((value) => !stale.includes((value as { id?: string })?.id ?? '')),
-			Date.now()
-		);
+		deleted.entries = retained;
 		deleted.ready = true;
 		deleted.loadFailed = false;
 	} catch (error) {
@@ -2427,6 +2431,14 @@ async function restoreDeletedEntry(id: string): Promise<boolean> {
 						)
 					: new LocalizedError('This character is no longer saved.', 'detailsSheet.notSaved');
 			}
+		}
+		if (entry.kind === 'shop-draft' || entry.kind === 'shop-folder') {
+			const { refreshShopAfterTrash } = await import('./itemVariations.svelte.ts');
+			const out = await restoreShopEntry(id);
+			await refreshShopAfterTrash(out.projectId);
+			await refreshRecentlyDeleted();
+			toast(message('recentlyDeleted.restored', { name: out.name }), { tone: 'success' });
+			return true;
 		}
 		if (entry.kind === 'outfit') {
 			const out = await restoreOutfitEntry(id);
@@ -5289,8 +5301,11 @@ export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number;
 		(await db.get('projects', MOVE_KEY)) ||
 		(await db.get('projects', SETUP_KEY))
 	);
-	const deletedCharacters = entries.filter((entry) => entry.kind === 'character');
-	for (const project of [...projects, ...deletedCharacters.map((entry) => entry.before)])
+	const shopArchives = entries.filter(
+		(entry) =>
+			entry.kind === 'character' || entry.kind === 'shop-draft' || entry.kind === 'shop-folder'
+	);
+	for (const project of [...projects, ...shopArchives.map((entry) => entry.before)])
 		for (const batch of Object.values(
 			(project as Partial<StoredProject> | null)?.itemVariations ?? {}
 		)) {

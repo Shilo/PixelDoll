@@ -91,6 +91,10 @@ vi.mock('../../src/lib/store/db.ts', async (original) => ({
 	put: mocks.put,
 	get: mocks.get,
 	del: mocks.del,
+	deleteProjectRecords: async (select: (values: readonly unknown[]) => Iterable<string>) => {
+		const keys = select(await mocks.all('projects'));
+		await Promise.all([...keys].map((key) => mocks.del('projects', key)));
+	},
 	update: mocks.update,
 	all: mocks.all
 }));
@@ -2342,13 +2346,16 @@ test('Clear finished keeps all batches for pending State reviews, but not saved 
 	expect(keep(saved)).toBe(false);
 });
 
-test('Clear finished preserves Shop jobs for a character in Trash and jobs admitted during cleanup', async () => {
+test('Clear finished preserves Shop jobs for recoverable Trash entries and jobs admitted during cleanup', async () => {
 	const receipt = finishedJob('shop-receipt'),
 		finish = finishedJob('shop-finish'),
 		replaced = finishedJob('shop-replaced-finish'),
 		unreferenced = finishedJob('shop-discarded'),
-		newPurchase = finishedJob('shop-new-purchase');
-	ledger.jobs = [receipt, finish, replaced, unreferenced];
+		newPurchase = finishedJob('shop-new-purchase'),
+		draftReceipt = finishedJob('shop-trashed-draft'),
+		folderReceipt = finishedJob('shop-trashed-folder'),
+		oldReceipt = finishedJob('shop-expired-folder');
+	ledger.jobs = [receipt, finish, replaced, unreferenced, draftReceipt, folderReceipt, oldReceipt];
 	const character = {
 		id: 'recently-deleted:shop',
 		version: 1,
@@ -2370,7 +2377,31 @@ test('Clear finished preserves Shop jobs for a character in Trash and jobs admit
 			}
 		}
 	};
-	mocks.all.mockResolvedValue([character]);
+	const archived = (id: string, kind: 'shop-draft' | 'shop-folder', receiptId: string) => ({
+		...character,
+		id: `recently-deleted:${kind}:${id}`,
+		kind,
+		scope: { shopBatchId: id, shopCandidateIds: [`draft_${id}_0`], shopArt: 'art' },
+		before: {
+			...character.before,
+			itemVariations: {
+				[id]: {
+					id,
+					receiptId,
+					input: { slot: 'head', count: 1 },
+					plan: { rigId: character.projectId, count: 1, spec: { slot: 'head' } },
+					accepted: [],
+					finishes: {}
+				}
+			}
+		}
+	});
+	mocks.all.mockResolvedValue([
+		character,
+		archived('draft', 'shop-draft', draftReceipt.id),
+		archived('folder', 'shop-folder', folderReceipt.id),
+		{ ...archived('expired', 'shop-folder', oldReceipt.id), deletedAt: '2020-01-01T00:00:00.000Z' }
+	]);
 	mocks.clear.mockImplementationOnce(async () => {
 		ledger.jobs.push(newPurchase);
 		return 0;
@@ -2378,7 +2409,14 @@ test('Clear finished preserves Shop jobs for a character in Trash and jobs admit
 	const s = await import('../../src/studio/state.svelte.ts');
 	await s.cleanUp(0, false);
 	const [[keep]] = mocks.clear.mock.calls;
-	expect(ledger.jobs.filter(keep)).toEqual([receipt, finish, replaced, newPurchase]);
+	expect(ledger.jobs.filter(keep)).toEqual([
+		receipt,
+		finish,
+		replaced,
+		draftReceipt,
+		folderReceipt,
+		newPurchase
+	]);
 });
 
 test('a failed read of the stored drafts is reported and a new item cannot overwrite them', async () => {

@@ -18,7 +18,7 @@
 		"open": "Aç"
 	},
 	"recentlyDeleted": {
-		"empty": "Burada bir şey yok. Çöp kutusuna taşıdığınız karakterler, öğeler, kategoriler, hareketler ve durumlar en fazla 30 gün kalır.",
+		"empty": "Çöp kutusu boş.",
 		"kept": "en fazla 30 gün, en fazla 50 kayıt saklanır.",
 		"restoreNamed": "{name} geri yükle",
 		"deleteForeverNamed": "{name} kalıcı olarak silinsin",
@@ -41,7 +41,9 @@
 			"category": "Kategori",
 			"move": "Hareket",
 			"state": "Durum",
-			"outfit": "Kıyafet"
+			"outfit": "Kıyafet",
+			"shopDraft": "Mağaza taslağı",
+			"shopFolder": "Mağaza klasörü"
 		},
 		"errors": {
 			"gone": "Bu artık çöp kutusunda değil.",
@@ -3035,9 +3037,11 @@
 		"added": "Gardıroba eklendi: {name}",
 		"shopEmpty": "Burada denemek için taslak oluşturun.",
 		"shopDemo": "Kendi tasarımlarınızı denemek için düzenlenebilir bir kopya oluşturun.",
-		"discardDraft": "Taslağı at…",
-		"discardNamed": "{name} atılsın mı?",
-		"discardNote": "Bu taslak geri getirilemez. PixelLab ücretleri geçerlidir.",
+		"trashDraftBody": "Bu taslağı Ayarlar → Çöp kutusu bölümünden geri yükleyebilirsiniz.",
+		"trashFolderBody": "Klasör ve içinde kalan taslaklar birlikte taşınır. Bunları Ayarlar → Çöp kutusu bölümünden geri yükleyebilirsiniz.",
+		"trashPendingWork": "Çöp kutusuna taşımadan önce devam eden üretimin bitmesini bekleyin.",
+		"restoreFolderFirst": "Önce klasörü, ardından bu taslağı geri yükleyin.",
+		"restoreConflict": "Bu taslak veya klasör, mağazadaki kayıtlı taslaklarla ya da gardıroptaki eşyalarla çakışıyor.",
 		"addShort": "Ekle · ücretsiz",
 		"finishShort": "Tamamla · {estimate}",
 		"shopPreviewOnly": "Mağazayı kullanmak için Ön İzleme’yi açın.",

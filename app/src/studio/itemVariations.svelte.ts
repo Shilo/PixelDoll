@@ -30,6 +30,12 @@ import {
 	type RigCtx
 } from '../lib/items/run.ts';
 import * as db from '../lib/store/db.ts';
+import {
+	deletedEntry,
+	quotaError,
+	shopCandidateKey as candidateKey,
+	type RecentlyDeleted
+} from '../lib/store/recently-deleted.ts';
 import { loadProject, type StoredProject } from '../lib/store/project.ts';
 import type { CellKey, DirectionName, Project } from '../lib/store/manifest.ts';
 import { live as running, queue, type JobRec } from '../lib/pixellab/queue.ts';
@@ -38,8 +44,12 @@ import {
 	doc,
 	generationPurchase,
 	isDemo,
+	keysToPruneAndForget,
+	notifyLibraryChanged,
 	openingProjectId,
 	openProject,
+	refreshRecentlyDeleted,
+	restoreDeleted,
 	store,
 	syncStoredProject,
 	toast,
@@ -74,6 +84,7 @@ type BatchView = {
 	count: number;
 	slot: string;
 	status: 'generating' | 'ready' | 'stopped';
+	trashable: boolean;
 	version?: string;
 	candidates: Candidate[];
 };
@@ -136,8 +147,18 @@ function nameCandidate(draft: Draft, batch: StoredVariationBatch, index: number)
 	if (batch.plan.count > 1) draft.spec.name = batch.input.name + ' ' + (index + 1);
 	return draft;
 }
-const candidateKey = (batchId: string, index: number) =>
-	'draft_' + batchId.replaceAll('-', '') + '_' + index;
+const folderHasLocalWork = (batch: StoredVariationBatch) =>
+	Array.from({ length: batch.plan.count }, (_, index) => candidateKey(batch.id, index)).some(
+		(id) => activeFinishes.has(id) || savingVariations.has(id)
+	);
+const folderReceipts = (batch: StoredVariationBatch) => [
+	batch.receiptId,
+	...Object.values(batch.finishes).flatMap(({ draft }) =>
+		draft.calls.flatMap((call) => call.recId ?? [])
+	)
+];
+const canTrashFolder = (batch: StoredVariationBatch, jobs: ReadonlyMap<string, JobRec>) =>
+	!folderHasLocalWork(batch) && !folderReceipts(batch).some((id) => running(jobs.get(id)));
 const removedCandidate = (batch: StoredVariationBatch, id: string) =>
 	batch.accepted.includes(id) || batch.discarded?.includes(id);
 const remainingCount = (batch: StoredVariationBatch) =>
@@ -388,6 +409,7 @@ async function readBatch(
 		count: remainingCount(batch),
 		slot: batch.input.slot,
 		status,
+		trashable: canTrashFolder(batch, jobs),
 		candidates: []
 	};
 	if (status !== 'ready') return result;
@@ -489,6 +511,7 @@ export async function refreshItemVariations(projectId: string, known?: StoredPro
 						count: remainingCount(batch),
 						slot: batch.input.slot,
 						status: 'stopped' as const,
+						trashable: canTrashFolder(batch, jobs),
 						candidates: []
 					};
 				})
@@ -553,6 +576,11 @@ async function savePaidFinishes(ctx: RigCtx, results: BatchView[], seen: Map<str
 draftChanges?.addEventListener('message', (event: MessageEvent<unknown>) => {
 	if (event.data === doc.id) void refreshItemVariations(doc.id);
 });
+export async function refreshShopAfterTrash(projectId: string) {
+	draftChanges?.postMessage(projectId);
+	notifyLibraryChanged();
+	if (doc.id === projectId) await refreshItemVariations(projectId);
+}
 queue.subscribe((snapshot) => {
 	const next = snapshot.jobs
 		.filter((job) => job.tag === tag || job.activityScope?.startsWith('item-variation:'))
@@ -718,7 +746,34 @@ export async function finishItemVariation(
 		}
 	});
 }
-export async function discardItemVariation(batchId: string, candidateId: string): Promise<void> {
+async function moveShopToTrash(
+	entry: RecentlyDeleted,
+	change: (record: StoredProject | undefined) => StoredProject
+) {
+	const prune = await keysToPruneAndForget();
+	try {
+		await db.update<StoredProject>(
+			'projects',
+			entry.projectId,
+			change,
+			[],
+			() => ({ key: entry.id, record: entry }),
+			prune.filter((key) => key !== entry.id)
+		);
+	} catch (cause) {
+		if ((cause as DOMException)?.name === 'QuotaExceededError') throw quotaError();
+		throw cause;
+	}
+	await refreshShopAfterTrash(entry.projectId);
+	await refreshRecentlyDeleted();
+	toast(message('state.deletedNameFromThisDevice', { name: entry.name }), {
+		duration: 10000,
+		actionLabel: message('common.undo'),
+		action: () => void restoreDeleted(entry.id)
+	});
+}
+
+export async function trashItemVariation(batchId: string, candidateId: string): Promise<void> {
 	if (!currentContext() || activeFinishes.has(candidateId) || savingVariations.has(candidateId))
 		throw error();
 	const { ctx, batch, draft } = await currentDraft(batchId, candidateId);
@@ -755,7 +810,14 @@ export async function discardItemVariation(batchId: string, candidateId: string)
 	);
 	const paidJobs = await Promise.all(finishReceipts.map((id) => db.get<JobRec>('jobs', id)));
 	if (paidJobs.some((job) => !job || running(job))) throw error();
-	await db.update<StoredProject>('projects', projectId, (rec) =>
+	const entry = deletedEntry({
+		kind: 'shop-draft',
+		record: ctx.rec,
+		name: draft.spec.name,
+		context: ctx.rec.manifest.name,
+		scope: { shopBatchId: batchId, shopCandidateIds: discarded, shopArt: pixels }
+	});
+	await moveShopToTrash(entry, (rec) =>
 		replaceBatch(rec, batchId, (current) => {
 			if (
 				!rec ||
@@ -784,41 +846,37 @@ export async function discardItemVariation(batchId: string, candidateId: string)
 				delete rec.itemVariations![batchId];
 		})
 	);
-	for (const id of discarded) reviews.delete(id);
-	if (currentPreview?.item && discarded.includes(currentPreview.item)) clearItemVariationPreview();
-	draftChanges?.postMessage(projectId);
-	await refreshItemVariations(projectId);
 }
 
-export async function discardStoppedItemVariationBatch(batchId: string) {
+export async function trashItemVariationBatch(batchId: string) {
 	const projectId = doc.id;
-	const view = itemVariationBatches().find((batch) => batch.id === batchId);
-	if (!currentContext() || view?.status !== 'stopped' || view.candidates.length) throw error();
+	if (!currentContext()) throw error();
 	const rec = await db.get<StoredProject>('projects', projectId);
 	const batch = rec?.itemVariations?.[batchId];
-	if (!batch) throw error();
-	const finishes = Object.entries(batch.finishes);
-	const receipts = [
-		batch.receiptId,
-		...finishes.flatMap(([, { draft }]) => draft.calls.flatMap((call) => call.recId ?? []))
-	];
-	const jobs = await Promise.all(receipts.map((id) => db.get<JobRec>('jobs', id)));
-	if (jobs.some(running)) throw error();
+	if (!rec || !batch) throw error();
+	const jobs = await Promise.all(folderReceipts(batch).map((id) => db.get<JobRec>('jobs', id)));
+	if (jobs.some(running) || folderHasLocalWork(batch)) throw error();
 	const snapshot = stableStringify(batch);
-	await db.update<StoredProject>('projects', projectId, (current) =>
+	const entry = deletedEntry({
+		kind: 'shop-folder',
+		record: rec,
+		name: batch.input.name,
+		context: rec.manifest.name,
+		scope: { shopBatchId: batchId }
+	});
+	await moveShopToTrash(entry, (current) =>
 		replaceBatch(current, batchId, (value) => {
 			if (
 				!current ||
 				doc.id !== projectId ||
 				stableStringify(value) !== snapshot ||
-				finishes.some(([id]) => activeFinishes.has(id) || savingVariations.has(id))
+				folderHasLocalWork(value)
 			)
 				throw error();
+			(current.shopTrashFolders ??= {})[batchId] = entry.id;
 			delete current.itemVariations![batchId];
 		})
 	);
-	draftChanges?.postMessage(projectId);
-	await refreshItemVariations(projectId);
 }
 
 export async function acceptItemVariation(batchId: string, candidateId: string) {
@@ -852,16 +910,17 @@ async function saveVariation(
 	savingVariations.add(candidateId);
 	try {
 		const pixels = await assertUsableSource(ctx, draft, batch);
+		const lastCandidateSnapshot = onlyCandidate ? stableStringify(batch) : undefined;
 		await acceptItem(draft, ctx, result, false, (rec) => {
 			replaceBatch(rec, batch.id, (current) => {
 				if (removedCandidate(current, candidateId) || removedArt(current, pixels)) throw error();
+				// A Restore may have brought back a sibling while this candidate was being saved.
+				const stillLast =
+					lastCandidateSnapshot !== undefined && lastCandidateSnapshot === stableStringify(current);
 				current.accepted.push(candidateId);
 				(current.acceptedArt ??= []).push(pixels);
 				delete current.finishes[candidateId];
-				if (
-					!remainingCount(current) ||
-					(onlyCandidate && Object.keys(current.finishes).length === 0)
-				)
+				if (!remainingCount(current) || (stillLast && Object.keys(current.finishes).length === 0))
 					delete rec.itemVariations![batch.id];
 			});
 		});

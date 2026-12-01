@@ -4,6 +4,7 @@
 	import ReportButton from './ReportButton.svelte';
 	import {
 		Clapperboard,
+		FolderOpen,
 		Layers2,
 		PersonStanding,
 		RotateCcw,
@@ -46,7 +47,9 @@
 		category: { key: 'recentlyDeleted.kind.category', icon: Layers2 },
 		move: { key: 'recentlyDeleted.kind.move', icon: Clapperboard },
 		state: { key: 'recentlyDeleted.kind.state', icon: PersonStanding },
-		outfit: { key: 'recentlyDeleted.kind.outfit', icon: Shirt }
+		outfit: { key: 'recentlyDeleted.kind.outfit', icon: Shirt },
+		'shop-draft': { key: 'recentlyDeleted.kind.shopDraft', icon: Shirt },
+		'shop-folder': { key: 'recentlyDeleted.kind.shopFolder', icon: FolderOpen }
 	} as const;
 	/** A State is a clip like a move; its row says what it was, not how it is stored. */
 	function kindOf(entry: RecentlyDeleted): keyof typeof KIND {
@@ -54,6 +57,7 @@
 		if (entry.kind === 'category') return 'category';
 		if (entry.kind === 'character') return 'character';
 		if (entry.kind === 'outfit') return 'outfit';
+		if (entry.kind === 'shop-draft' || entry.kind === 'shop-folder') return entry.kind;
 		const clip = entry.before.manifest.rig.animations.find(
 			(anim) => anim.id === entry.scope.moveId
 		);
@@ -69,19 +73,19 @@
 	const armedEntry = $derived(deleted.entries.find((e) => e.id === restoreConfirm.armed));
 
 	function pressRow(id: string, event: MouseEvent) {
-		if (!busy && restoreConfirm.press(id, event)) void restoreEntry(id);
+		const button = event.currentTarget as HTMLButtonElement;
+		if (!busy && restoreConfirm.press(id, event)) void restoreEntry(id, button);
 	}
 
-	async function restoreEntry(id: string) {
+	async function restoreEntry(id: string, button: HTMLButtonElement) {
 		const at = deleted.entries.findIndex((entry) => entry.id === id);
 		busy = id;
 		try {
 			const restored = await restoreDeleted(id);
 			busy = '';
-			if (restored) {
-				await tick();
-				afterRow(at);
-			}
+			await tick();
+			if (restored) afterRow(at);
+			else if (button.isConnected) button.focus();
 		} finally {
 			busy = '';
 		}

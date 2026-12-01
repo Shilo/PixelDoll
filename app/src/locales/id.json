@@ -17,7 +17,7 @@
 		"open": "Buka"
 	},
 	"recentlyDeleted": {
-		"empty": "Tempat sampah kosong. Karakter, item, kategori, gerakan, dan status yang Anda pindahkan ke sini disimpan hingga 30 hari.",
+		"empty": "Tempat sampah kosong.",
 		"kept": "Disimpan hingga 30 hari, maksimal 50 entri.",
 		"restoreNamed": "Pulihkan {name}",
 		"deleteForeverNamed": "Hapus {name} permanen",
@@ -38,7 +38,9 @@
 			"category": "Kategori",
 			"move": "Gerakan",
 			"state": "Status",
-			"outfit": "Pakaian"
+			"outfit": "Pakaian",
+			"shopDraft": "Draf toko",
+			"shopFolder": "Folder toko"
 		},
 		"errors": {
 			"gone": "Ini tidak lagi ada di tempat sampah.",
@@ -2950,9 +2952,11 @@
 		"added": "{name} ditambahkan ke Lemari.",
 		"shopEmpty": "Buat draf untuk dicoba di sini.",
 		"shopDemo": "Buat salinan yang bisa diedit untuk mencoba desain sendiri.",
-		"discardDraft": "Buang draf…",
-		"discardNamed": "Buang {name}?",
-		"discardNote": "Draf ini tidak dapat dipulihkan. Biaya PixelLab tetap berlaku.",
+		"trashDraftBody": "Anda dapat memulihkan draf ini dari Pengaturan → Tempat sampah.",
+		"trashFolderBody": "Folder dan draf yang masih ada di dalamnya akan dipindahkan bersama. Anda dapat memulihkannya dari Pengaturan → Tempat sampah.",
+		"trashPendingWork": "Tunggu hingga pembuatan selesai sebelum memindahkannya ke tempat sampah.",
+		"restoreFolderFirst": "Pulihkan foldernya terlebih dahulu, lalu pulihkan draf ini.",
+		"restoreConflict": "Draf atau folder ini bertentangan dengan draf yang tersimpan di toko atau item di lemari.",
 		"addShort": "Tambah · gratis",
 		"finishShort": "Selesaikan · {estimate}",
 		"shopPreviewOnly": "Buka Pratinjau untuk memakai Toko.",

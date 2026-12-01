@@ -5,19 +5,23 @@ import {
 	MAX_ENTRIES,
 	RECENTLY_DELETED_PREFIX,
 	deletedEntry,
+	deleteForever,
 	draftCallIds,
 	listEntries,
 	pruneKeys,
 	readEntry,
 	restoreCharacter,
 	restoreOutfitEntry,
-	restoreParts
+	restoreParts,
+	restoreShopEntry,
+	shopCandidateKey
 } from '../../src/lib/store/recently-deleted.ts';
 import { restoreRemoved, type DressedRecord } from '../../src/lib/store/project.ts';
 import { retainMoveMetadata, retainMoves, restoreMove } from '../../src/lib/rig/moves.ts';
 import { stableStringify } from '../../src/lib/image/hash.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
 import type { Preset, Sha256 } from '../../src/lib/store/manifest.ts';
+import type { ItemVariantPlan } from '../../src/lib/items/variations.ts';
 
 // IndexedDB is a browser API: this stand-in keeps the saved records and artwork the Trash restores read and write.
 const saved = vi.hoisted(() => ({
@@ -28,6 +32,9 @@ vi.mock(import('../../src/lib/store/db.ts'), async (original) => ({
 	...(await original()),
 	get: async <T>(_store: string, key: string) =>
 		structuredClone(saved.projects.get(key)) as T | undefined,
+	deleteProjectRecords: async (select: (values: readonly unknown[]) => Iterable<string>) => {
+		for (const key of select([...saved.projects.values()])) saved.projects.delete(key);
+	},
 	readCharacters: async (hashes: readonly string[]) => ({
 		records: new Map(),
 		stored: new Set(hashes.filter((hash) => saved.blobs.has(hash)))
@@ -603,4 +610,259 @@ test('an outfit never comes back on another character that took its character’
 	});
 	expect((saved.projects.get(other.id) as StoredProject).manifest.presets).toEqual([]);
 	expect(saved.projects.has(entry.id)).toBe(true);
+});
+
+const batchId = 'batch-123';
+const [accepted, first, second, third, fourth] = Array.from({ length: 5 }, (_, i) =>
+	shopCandidateKey(batchId, i)
+);
+
+async function shopWithTrash() {
+	const record = await stored();
+	const input = { name: 'Caps', prompt: 'A blue cap', slot: 'head', count: 5 };
+	const plan: ItemVariantPlan = {
+		rigId: record.id,
+		version: 'rig-version',
+		requestHash: 'request-hash',
+		endpoint: '/inpaint-v3',
+		layout: { cols: 3, w: 192, h: 128 },
+		spec: { ...input, key: 'green', anims: ['rest'], dirs: ['south'] },
+		seed: 7,
+		count: input.count,
+		cell: 'rest/south/0',
+		pad: 0,
+		aliases: [],
+		batches: [['rest/south/1']],
+		gens: 10,
+		finishGens: 20,
+		minimumTier: 1
+	};
+	const batch: NonNullable<StoredProject['itemVariations']>[string] = {
+		id: batchId,
+		input,
+		plan,
+		receiptId: 'shared-preview',
+		accepted: [accepted],
+		acceptedArt: ['accepted-art'],
+		finishes: {}
+	};
+	for (const [id, index] of [
+		[first, 1],
+		[third, 3],
+		[fourth, 4]
+	] as const) {
+		batch.finishes[id] = {
+			draft: {
+				rigId: record.id,
+				spec: { ...plan.spec, id },
+				variation: { plan: structuredClone(plan), index },
+				log: [],
+				calls: [
+					{ recId: batch.receiptId, cells: [plan.cell], seed: 7, old: [], rerolls: 0 },
+					{
+						recId: `finish-${index}`,
+						cells: ['rest/south/1'],
+						seed: 8,
+						old: [`old-${index}`],
+						rerolls: 1
+					}
+				]
+			}
+		};
+	}
+	record.itemVariations = { [batchId]: batch };
+	const trash = (ids: string[], art: string) => {
+		const entry = deletedEntry({
+			kind: 'shop-draft',
+			record,
+			name: 'Cap draft',
+			context: record.manifest.name,
+			scope: { shopBatchId: batchId, shopCandidateIds: ids, shopArt: art }
+		});
+		(batch.discarded ??= []).push(...ids);
+		(batch.discardedArt ??= []).push(art);
+		for (const id of ids) delete batch.finishes[id];
+		saved.projects.set(entry.id, entry);
+		return entry;
+	};
+	const a = trash([first, second], 'first-art'); // Two paid positions showed the same draft.
+	const b = trash([third], 'third-art');
+	const folder = deletedEntry({
+		kind: 'shop-folder',
+		record,
+		name: input.name,
+		context: record.manifest.name,
+		scope: { shopBatchId: batchId }
+	});
+	saved.projects.set(folder.id, folder);
+	record.shopTrashFolders = { [batchId]: folder.id };
+	delete record.itemVariations[batchId];
+	saved.projects.set(record.id, record);
+	return { record, a, b, folder };
+}
+
+const savedBatch = (id: string) =>
+	(saved.projects.get(id) as StoredProject).itemVariations?.[batchId];
+
+test('a stale permanent delete cannot erase a Shop folder trashed again after restore', async () => {
+	const { record, a, folder } = await shopWithTrash();
+	await restoreShopEntry(folder.id);
+	const live = saved.projects.get(record.id) as StoredProject;
+	const newFolder = deletedEntry({
+		kind: 'shop-folder',
+		record: live,
+		name: folder.name,
+		context: folder.context,
+		scope: folder.scope
+	});
+	expect(newFolder.id).not.toBe(folder.id);
+	delete live.itemVariations![batchId];
+	live.shopTrashFolders = { [batchId]: newFolder.id };
+	saved.projects.set(newFolder.id, newFolder);
+
+	await deleteForever(folder.id);
+	await expect(restoreShopEntry(a.id)).rejects.toMatchObject({
+		translation: { key: 'itemDrafts.restoreFolderFirst' }
+	});
+	await restoreShopEntry(newFolder.id);
+	await restoreShopEntry(a.id);
+	expect(savedBatch(record.id)?.finishes[first].draft.calls[1]?.recId).toBe('finish-1');
+});
+
+test('Shop cleanup keeps child archives when a character wins the race to restore', async () => {
+	const { record, a, folder } = await shopWithTrash();
+	const character = deletedEntry({
+		kind: 'character',
+		record,
+		name: 'Fixture',
+		context: '',
+		scope: {}
+	});
+	const now = Date.now();
+	character.deletedAt = new Date(now - KEEP_MS).toISOString();
+	expect(pruneKeys([character, a, folder], now)).toEqual([character.id]);
+	expect(pruneKeys([character, a, folder], now, 0)).toEqual([character.id, a.id, folder.id]);
+	expect(pruneKeys([record, a, folder], now, 0)).toEqual([]);
+});
+
+test('a Shop draft waits for its folder, then restores only the discarded draft and its paid finish', async () => {
+	const { record, a, b, folder } = await shopWithTrash();
+	expect(record.shopTrashFolders?.[batchId]).toBe(folder.id);
+	expect(readEntry(a)).toBe(a);
+	expect(a.before.manifest.items).toEqual([]);
+	expect(a.before.itemVariations?.[batchId].finishes).toHaveProperty(first);
+	expect(a.before.itemVariations?.[batchId].finishes).not.toHaveProperty(third);
+	await expect(restoreShopEntry(a.id)).rejects.toMatchObject({
+		translation: { key: 'itemDrafts.restoreFolderFirst' }
+	});
+	expect(saved.projects.has(a.id)).toBe(true);
+	expect(savedBatch(record.id)).toBeUndefined();
+
+	await expect(restoreShopEntry(folder.id)).resolves.toEqual({
+		name: folder.name,
+		projectId: record.id
+	});
+	expect(savedBatch(record.id)?.discarded).toEqual([first, second, third]);
+	expect(savedBatch(record.id)?.finishes[fourth].draft.calls[1]?.recId).toBe('finish-4');
+	await restoreShopEntry(a.id);
+	expect(savedBatch(record.id)).toMatchObject({
+		accepted: [accepted],
+		discarded: [third],
+		discardedArt: ['third-art'],
+		receiptId: 'shared-preview',
+		finishes: {
+			[first]: {
+				draft: { calls: [{ recId: 'shared-preview' }, { recId: 'finish-1', old: ['old-1'] }] }
+			}
+		}
+	});
+	expect(saved.projects.has(a.id)).toBe(false);
+	expect(saved.projects.has(b.id)).toBe(true);
+	expect(saved.projects.has(folder.id)).toBe(false);
+});
+
+test.each([false, true])(
+	'after the folder is gone, Shop drafts reconstruct only their own positions (restore first draft first: %s)',
+	async (firstDraftFirst) => {
+		const { record, a, b, folder } = await shopWithTrash();
+		saved.projects.delete(folder.id);
+		const [one, two] = firstDraftFirst ? [a, b] : [b, a];
+		await restoreShopEntry(one.id);
+		expect(savedBatch(record.id)).toMatchObject({
+			accepted: [accepted],
+			acceptedArt: ['accepted-art'],
+			discarded: firstDraftFirst ? [third, fourth] : [first, second, fourth],
+			receiptId: 'shared-preview'
+		});
+		expect(savedBatch(record.id)?.discardedArt ?? []).toEqual(firstDraftFirst ? [] : ['first-art']);
+		expect(Object.keys(savedBatch(record.id)!.finishes)).toEqual([firstDraftFirst ? first : third]);
+		await restoreShopEntry(two.id);
+		expect(savedBatch(record.id)?.discarded).toEqual([fourth]);
+		expect(savedBatch(record.id)?.discardedArt ?? []).toEqual([]);
+		expect(Object.keys(savedBatch(record.id)!.finishes).sort()).toEqual([first, third]);
+	}
+);
+
+test('a conflicting Shop batch leaves both the live folder and Trash entry intact', async () => {
+	const { record, a, folder } = await shopWithTrash();
+	await restoreShopEntry(folder.id);
+	const current = savedBatch(record.id)!;
+	current.receiptId = 'different-preview';
+	const before = structuredClone(current);
+	await expect(restoreShopEntry(a.id)).rejects.toMatchObject({
+		translation: { key: 'itemDrafts.restoreConflict' }
+	});
+	expect(savedBatch(record.id)).toEqual(before);
+	expect(saved.projects.get(a.id)).toBe(a);
+});
+
+test('restoring a character as a copy retargets its Shop plans and keeps its folders’ Trash keys', async () => {
+	const { record, a, folder } = await shopWithTrash();
+	const liveId = 'live-batch';
+	const liveBatch = structuredClone(a.before.itemVariations![batchId]);
+	// Both a live batch and a deleted draft have finished calls to restore under the new rig key.
+	const copyCandidate = shopCandidateKey(liveId, 1);
+	const finish = liveBatch.finishes[first];
+	finish.draft.spec.id = copyCandidate;
+	liveBatch.id = liveId;
+	liveBatch.accepted = [shopCandidateKey(liveId, 0)];
+	liveBatch.finishes = { [copyCandidate]: finish };
+	record.itemVariations = { [liveId]: liveBatch };
+	const character = deletedEntry({
+		kind: 'character',
+		record,
+		name: 'Fixture',
+		context: '',
+		scope: {}
+	});
+	const unrelated = {
+		...a,
+		id: `${RECENTLY_DELETED_PREFIX}unrelated`,
+		lineageId: 'rig-unrelated'
+	};
+	saved.projects.set(character.id, character);
+	saved.projects.set(unrelated.id, unrelated);
+	for (const item of record.manifest.items)
+		for (const hash of item.layers[0].cells!.rest.south!) saved.blobs.add(hash!.slice(7));
+	const { id } = await restoreCharacter(character.id, { copyName: (name) => `${name} copy` });
+	expect(id).not.toBe(record.id);
+	await deleteForever(character.id);
+	const copied = saved.projects.get(id) as StoredProject;
+	expect(copied.itemVariations?.[liveId]).toMatchObject({
+		plan: { rigId: id },
+		finishes: {
+			[copyCandidate]: {
+				draft: { rigId: id, spec: { id: copyCandidate }, variation: { plan: { rigId: id } } }
+			}
+		}
+	});
+	expect(readEntry(saved.projects.get(folder.id))).toMatchObject({ id: folder.id, projectId: id });
+	expect(readEntry(saved.projects.get(unrelated.id))?.projectId).toBe(record.id);
+	await restoreShopEntry(folder.id);
+	await restoreShopEntry(a.id);
+	expect(savedBatch(id)?.finishes[first].draft).toMatchObject({
+		rigId: id,
+		spec: { id: first },
+		variation: { index: 1, plan: { rigId: id } }
+	});
 });

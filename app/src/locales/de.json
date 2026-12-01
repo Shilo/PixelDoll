@@ -18,7 +18,7 @@
 		"open": "Öffnen"
 	},
 	"recentlyDeleted": {
-		"empty": "Der Papierkorb ist leer. Charaktere, Gegenstände, Kategorien, Bewegungen und Zustände, die du in den Papierkorb verschiebst, bleiben bis zu 30 Tage lang hier.",
+		"empty": "Der Papierkorb ist leer.",
 		"kept": "bis zu 30 Tage lang aufbewahrt, bis zu 50 Einträge.",
 		"restoreNamed": "{name} wiederherstellen",
 		"deleteForeverNamed": "{name} endgültig löschen",
@@ -41,7 +41,9 @@
 			"category": "Kategorie",
 			"move": "Bewegung",
 			"state": "Zustand",
-			"outfit": "Outfit"
+			"outfit": "Outfit",
+			"shopDraft": "Entwurf aus dem Shop",
+			"shopFolder": "Ordner aus dem Shop"
 		},
 		"errors": {
 			"gone": "Das ist nicht mehr im Papierkorb.",
@@ -3035,9 +3037,11 @@
 		"added": "{name} ist jetzt in der Garderobe.",
 		"shopEmpty": "Erstelle Entwürfe, um sie hier anzuprobieren.",
 		"shopDemo": "Erstelle eine bearbeitbare Kopie, um eigene Entwürfe anzuprobieren.",
-		"discardDraft": "Entwurf verwerfen…",
-		"discardNamed": "{name} verwerfen?",
-		"discardNote": "Der Entwurf lässt sich nicht wiederherstellen. PixelLab-Kosten bleiben bestehen.",
+		"trashDraftBody": "Du kannst diesen Entwurf unter Einstellungen → Papierkorb wiederherstellen.",
+		"trashFolderBody": "Der Ordner und die übrigen Entwürfe darin werden zusammen verschoben. Du kannst sie unter Einstellungen → Papierkorb wiederherstellen.",
+		"trashPendingWork": "Warte, bis die laufende Generierung abgeschlossen ist, bevor du dies in den Papierkorb verschiebst.",
+		"restoreFolderFirst": "Stelle zuerst den Ordner und dann diesen Entwurf wieder her.",
+		"restoreConflict": "Dieser Entwurf oder Ordner steht im Konflikt mit gespeicherten Shop-Entwürfen oder Gegenständen in der Garderobe.",
 		"addShort": "Hinzufügen · gratis",
 		"finishShort": "Fertigstellen · {estimate}",
 		"shopPreviewOnly": "Öffne die Vorschau, um den Shop zu nutzen.",

@@ -2,14 +2,14 @@
 	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
 	import { formatNumber, t } from 'svelte-whisper';
 	import { app } from '../lib/app.svelte.ts';
-	import { displayMessage, errorMessage } from '../lib/i18n.ts';
+	import { errorMessage } from '../lib/i18n.ts';
 	import { defaultItemVariantCount } from '../lib/items/variations.ts';
 	import { accountTier } from '../lib/pixellab/plans.ts';
 	import type { DirectionName } from '../lib/rig/rig.ts';
 	import type { CellKey } from '../lib/store/manifest.ts';
 	import { displayDirection } from './displayDirection.ts';
 	import { displayMove } from './displayMove.ts';
-	import { popoverFocus } from './experience/focus.ts';
+	import { popoverFocus, selectedTab, successorFocus } from './experience/focus.ts';
 	import { croppedThumbnail } from './experience/thumbnails.svelte.ts';
 	import {
 		ArrowLeft,
@@ -22,13 +22,10 @@
 		Shirt,
 		Trash2
 	} from './icons.ts';
-	import ConfirmDialog from './ConfirmDialog.svelte';
 	import {
 		acceptItemVariation,
 		clearItemVariationPreview,
 		compareItemVariationBatch,
-		discardItemVariation,
-		discardStoppedItemVariationBatch,
 		itemVariationReviewPoses,
 		finishItemVariation,
 		itemVariationBatches,
@@ -37,15 +34,19 @@
 		itemVariationQuote,
 		previewItemVariation,
 		startItemVariations,
+		trashItemVariation,
+		trashItemVariationBatch,
 		type ItemVariationInput
 	} from './itemVariations.svelte.ts';
 	import { itemNameFrom } from './model.ts';
+	import { openerLabel } from './openerLabel.ts';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import type { EnhanceSpec } from './promptEnhance.ts';
 	import PromptField from './PromptField.svelte';
 	import Sprite from './Sprite.svelte';
 	import { slotLabel } from './slots.ts';
 	import { store, toast, ui } from './state.svelte.ts';
+	import TrashDialog from './TrashDialog.svelte';
 
 	let { slot, label, categoryPicker }: { slot: string; label: string; categoryPicker: Snippet } =
 		$props();
@@ -65,9 +66,15 @@
 	let selectedId = $state('');
 	let selectedPose = $state<CellKey>();
 	let empty = $state(false);
-	let discard = $state<{ name: string; candidateId?: string }>();
-	let discarding = $state(false);
-	let discardProblem = $state('');
+	let trash = $state<{ name: string; batchId: string; candidateId?: string }>();
+	const trashLocked = $derived.by(() => {
+		const target = trash;
+		if (!target) return false;
+		const folder = batches.find((item) => item.id === target.batchId);
+		return target.candidateId
+			? folder?.candidates.find((item) => item.id === target.candidateId)?.discardable === false
+			: folder?.trashable === false;
+	});
 	const batch = $derived(batches.find((item) => item.id === activeId));
 	const selected = $derived(batch?.candidates.find((item) => item.id === selectedId));
 	const reviewPoses = $derived(
@@ -160,7 +167,7 @@
 		currentOutfit();
 		activeId = '';
 		await tick();
-		(document.getElementById(opener) || createButton)?.focus();
+		(document.getElementById(opener) ?? createButton ?? selectedTab())?.focus();
 	}
 	onDestroy(() => {
 		mounted = false;
@@ -176,27 +183,24 @@
 		focusHeading(panel);
 		panel.scrollIntoView({ block: 'nearest' });
 	}
-	async function discardSelected() {
-		if (!batch || !discard) return;
-		const batchId = batch.id;
-		const { candidateId } = discard;
-		discarding = true;
-		discardProblem = '';
-		try {
-			if (candidateId) await discardItemVariation(batchId, candidateId);
-			else await discardStoppedItemVariationBatch(batchId);
-			discard = undefined;
-			if (selectedId === candidateId) currentOutfit(true);
-			if (!batches.some((entry) => entry.id === batchId)) await closeCase();
-			else {
-				await tick();
-				if (panel) focusHeading(panel);
+	async function moveToTrash() {
+		if (!trash || trashLocked) return;
+		const { batchId, candidateId } = trash;
+		const land = successorFocus(
+			document.getElementById(uid + '-tile-' + (candidateId ?? batchId)),
+			() => panel?.querySelector<HTMLElement>('h3') ?? createButton ?? selectedTab()
+		);
+		if (candidateId) await trashItemVariation(batchId, candidateId);
+		else await trashItemVariationBatch(batchId);
+		trash = undefined;
+		if (activeId === batchId) {
+			if (!batches.some((entry) => entry.id === batchId)) {
+				await closeCase();
+				return;
 			}
-		} catch (error) {
-			discardProblem = displayMessage(errorMessage(error));
-		} finally {
-			discarding = false;
+			if (selectedId === candidateId) currentOutfit(true);
 		}
+		await land();
 	}
 	async function openCreate() {
 		createOpen = true;
@@ -278,7 +282,7 @@
 		await closeCase();
 	}
 	$effect(() => {
-		if (busy || !activeId || !panel) return;
+		if (busy || trash || !activeId || !panel) return;
 		const saved = store.project?.manifest.items.find((item) => item.id === selectedId);
 		if (saved) {
 			const batchId = activeId;
@@ -329,11 +333,41 @@
 	}
 </script>
 
+{#snippet trashMenu(name: string, batchId: string, candidateId?: string)}
+	{@const menuId = uid + '-options-' + (candidateId ?? batchId)}
+	<button
+		class="bu-tile-more tile-more"
+		type="button"
+		popovertarget={menuId}
+		aria-label={t('wardrobe.moreOptionsForName', { name })}><EllipsisVertical size={16} /></button
+	>
+	<div
+		id={menuId}
+		popover
+		class="bu-popover-anchor"
+		data-placement="bottom-end"
+		ontoggle={(event) => popoverFocus(event)}
+	>
+		<PopoverArrow />
+		<div class="bu-popover-surface bu-floating">
+			<button
+				class="bu-action"
+				data-variant="quiet"
+				type="button"
+				onclick={(event) => {
+					event.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover();
+					trash = { name, batchId, candidateId };
+				}}><Trash2 size={16} />{openerLabel(t('common.moveToTrash'))}</button
+			>
+		</div>
+	</div>
+{/snippet}
+
 {#if !batch && !createOpen}
 	{#if !batches.length}
 		<p class="shop-note">{t(slot ? 'itemDrafts.shopEmpty' : 'itemRoute.errors.variantSource')}</p>
 	{/if}
-	<div class="slot-tiles">
+	<div class="slot-tiles" data-rows>
 		{#if itemVariationEligible(slot)}
 			<button
 				bind:this={createButton}
@@ -350,37 +384,40 @@
 			</button>
 		{/if}
 		{#each batches as item (item.id)}
-			<button
-				id={uid + '-' + item.id}
-				class="bu-tile item-tile"
-				type="button"
-				data-item-draft-case
-				onclick={() => openCase(item)}
-			>
-				<span class="bu-tile-art case-art" aria-hidden="true">
-					{#each item.candidates
-						.filter((candidate) => candidate.image)
-						.slice(0, 3) as candidate (candidate.id)}
-						{#if candidate.image}<Sprite
-								img={croppedThumbnail(candidate.image) ?? candidate.image}
-								k={2}
-								limit={27}
-								label=""
-							/>{/if}
-					{:else}
-						<FolderOpen size={25} />
-					{/each}
-				</span>
-				<span
-					class="tile-caption generation-caption"
-					title={slotLabel(store.project?.manifest, item.slot)}
+			<div class="tile-wrap" id={uid + '-tile-' + item.id} data-tile={item.id}>
+				<button
+					id={uid + '-' + item.id}
+					class="bu-tile item-tile"
+					type="button"
+					data-item-draft-case
+					onclick={() => openCase(item)}
 				>
-					<span class="generation-time bu-muted small">
-						{item.status === 'ready' ? draftCount(item.candidates.length) : status(item.status)}
+					<span class="bu-tile-art case-art" aria-hidden="true">
+						{#each item.candidates
+							.filter((candidate) => candidate.image)
+							.slice(0, 3) as candidate (candidate.id)}
+							{#if candidate.image}<Sprite
+									img={croppedThumbnail(candidate.image) ?? candidate.image}
+									k={2}
+									limit={27}
+									label=""
+								/>{/if}
+						{:else}
+							<FolderOpen size={25} />
+						{/each}
 					</span>
-					<span class="bu-tile-label tile-name">{item.name}</span>
-				</span>
-			</button>
+					<span
+						class="tile-caption generation-caption"
+						title={slotLabel(store.project?.manifest, item.slot)}
+					>
+						<span class="generation-time bu-muted small">
+							{item.status === 'ready' ? draftCount(item.candidates.length) : status(item.status)}
+						</span>
+						<span class="bu-tile-label tile-name">{item.name}</span>
+					</span>
+				</button>
+				{@render trashMenu(item.name, item.id)}
+			</div>
 		{/each}
 	</div>
 {:else if batch}
@@ -429,20 +466,9 @@
 			{:else}
 				{#if batch.status !== 'ready'}
 					<p class="muted small" role="status">{status(batch.status)}</p>
-					{#if batch.status === 'stopped' && !batch.candidates.length}
-						<button
-							class="bu-action"
-							data-variant="quiet"
-							type="button"
-							onclick={() => {
-								discardProblem = '';
-								discard = { name: batch.name };
-							}}><Trash2 size={16} />{t('itemDrafts.discardDraft')}</button
-						>
-					{/if}
 				{/if}
 				{#if batch.candidates.length}
-					<div class="slot-tiles" role="group" aria-label={t('itemDrafts.previews')}>
+					<div class="slot-tiles" data-rows role="group" aria-label={t('itemDrafts.previews')}>
 						{#each [false, true] as remove (remove)}
 							<button
 								class="bu-tile item-tile"
@@ -463,8 +489,7 @@
 							</button>
 						{/each}
 						{#each batch.candidates as candidate (candidate.id)}
-							{@const moreId = uid + '-options-' + candidate.id}
-							<div class="tile-wrap">
+							<div class="tile-wrap" id={uid + '-tile-' + candidate.id} data-tile={candidate.id}>
 								<button
 									class="bu-tile item-tile"
 									type="button"
@@ -491,36 +516,7 @@
 										<span class="bu-tile-label tile-name">{candidate.name}</span>
 									</span>
 								</button>
-								{#if candidate.discardable}
-									<button
-										class="bu-tile-more tile-more"
-										type="button"
-										popovertarget={moreId}
-										aria-label={t('wardrobe.moreOptionsForName', { name: candidate.name })}
-										><EllipsisVertical size={16} /></button
-									>
-									<div
-										id={moreId}
-										popover
-										class="bu-popover-anchor"
-										data-placement="bottom-end"
-										ontoggle={(event) => popoverFocus(event)}
-									>
-										<PopoverArrow />
-										<div class="bu-popover-surface bu-floating">
-											<button
-												class="bu-action"
-												data-variant="quiet"
-												type="button"
-												onclick={(event) => {
-													event.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover();
-													discardProblem = '';
-													discard = { name: candidate.name, candidateId: candidate.id };
-												}}><Trash2 size={16} />{t('itemDrafts.discardDraft')}</button
-											>
-										</div>
-									</div>
-								{/if}
+								{@render trashMenu(candidate.name, batch.id, candidate.id)}
 							</div>
 						{/each}
 					</div>
@@ -667,17 +663,15 @@
 	</form>
 {/if}
 
-{#if discard}
-	<ConfirmDialog
-		title={t('itemDrafts.discardNamed', { name: discard.name })}
-		action={t('common.discard')}
-		busy={discarding}
-		problem={discardProblem}
-		onconfirm={discardSelected}
-		oncancel={() => (discard = undefined)}
-	>
-		<p>{t('itemDrafts.discardNote')}</p>
-	</ConfirmDialog>
+{#if trash}
+	<TrashDialog
+		name={trash.name}
+		body={t(trash.candidateId ? 'itemDrafts.trashDraftBody' : 'itemDrafts.trashFolderBody')}
+		locked={trashLocked ? t('itemDrafts.trashPendingWork') : ''}
+		onlocked={() => (ui.sheet = 'activity')}
+		onconfirm={moveToTrash}
+		oncancel={() => (trash = undefined)}
+	/>
 {/if}
 
 <span class="sr" role="status">{announcement}</span>

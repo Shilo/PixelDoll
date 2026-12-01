@@ -17,7 +17,7 @@
 		"open": "打开"
 	},
 	"recentlyDeleted": {
-		"empty": "回收站是空的。你移到回收站的角色、物品、分类、动作和状态会保留 最多 30 天。",
+		"empty": "回收站为空。",
 		"kept": "保留 最多 30 天，最多 50 条。",
 		"restoreNamed": "恢复 {name}",
 		"deleteForeverNamed": "永久删除 {name}",
@@ -38,7 +38,9 @@
 			"category": "分类",
 			"move": "动作",
 			"state": "状态",
-			"outfit": "服装"
+			"outfit": "服装",
+			"shopDraft": "商店设计稿",
+			"shopFolder": "商店文件夹"
 		},
 		"errors": {
 			"gone": "这已不在回收站中。",
@@ -2950,9 +2952,11 @@
 		"added": "{name} 已添加到衣橱。",
 		"shopEmpty": "创建设计稿，在这里试穿。",
 		"shopDemo": "创建可编辑的副本，即可试穿自己的设计。",
-		"discardDraft": "丢弃设计稿…",
-		"discardNamed": "丢弃 {name}？",
-		"discardNote": "此设计稿无法恢复。PixelLab 仍会收费。",
+		"trashDraftBody": "可以在「设置 → 回收站」中恢复此设计稿。",
+		"trashFolderBody": "文件夹及其中剩余的设计稿会一起移走。可以在「设置 → 回收站」中恢复它们。",
+		"trashPendingWork": "请等正在进行的生成结束后再移到回收站。",
+		"restoreFolderFirst": "请先恢复文件夹，再恢复此设计稿。",
+		"restoreConflict": "此设计稿或文件夹与商店中已保存的设计稿或衣柜中的装备冲突。",
 		"addShort": "添加 · 免费",
 		"finishShort": "完成 · {estimate}",
 		"shopPreviewOnly": "打开预览即可使用商店。",

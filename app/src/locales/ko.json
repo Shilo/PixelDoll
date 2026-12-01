@@ -17,7 +17,7 @@
 		"open": "열기"
 	},
 	"recentlyDeleted": {
-		"empty": "휴지통이 비었습니다. 휴지통으로 이동한 캐릭터, 아이템, 카테고리, 모션, 상태는 최대 30일 동안 남습니다.",
+		"empty": "휴지통이 비어 있어요.",
 		"kept": "최대 30일 동안 최대 50개까지 보관됩니다.",
 		"restoreNamed": "{name} 복원",
 		"deleteForeverNamed": "{name} 영구 삭제",
@@ -38,7 +38,9 @@
 			"category": "카테고리",
 			"move": "모션",
 			"state": "상태",
-			"outfit": "의상"
+			"outfit": "의상",
+			"shopDraft": "상점 초안",
+			"shopFolder": "상점 폴더"
 		},
 		"errors": {
 			"gone": "이 항목은 더 이상 휴지통에 없습니다.",
@@ -2950,9 +2952,11 @@
 		"added": "옷장에 추가했어요 · {name}",
 		"shopEmpty": "초안을 만들어 여기에서 착용해 보세요.",
 		"shopDemo": "편집 가능한 사본을 만들어 디자인을 착용해 보세요.",
-		"discardDraft": "초안 삭제…",
-		"discardNamed": "{name}을(를) 삭제할까요?",
-		"discardNote": "이 초안은 복구할 수 없습니다. PixelLab 비용은 그대로 청구됩니다.",
+		"trashDraftBody": "설정 → 휴지통에서 이 초안을 복원할 수 있어요.",
+		"trashFolderBody": "폴더와 그 안에 남은 초안이 함께 이동해요. 설정 → 휴지통에서 복원할 수 있어요.",
+		"trashPendingWork": "휴지통으로 옮기려면 진행 중인 생성이 끝날 때까지 기다려 주세요.",
+		"restoreFolderFirst": "폴더를 먼저 복원한 다음 이 초안을 복원해 주세요.",
+		"restoreConflict": "이 초안이나 폴더가 상점에 저장된 초안 또는 옷장의 아이템과 충돌해요.",
 		"addShort": "추가 · 무료",
 		"finishShort": "완성 · {estimate}",
 		"shopPreviewOnly": "상점을 사용하려면 미리보기를 여세요.",

@@ -10492,8 +10492,8 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 				)
 			);
 			expect([sheet.w, sheet.h, mask.w, mask.h]).toEqual([192, 128, 192, 128]);
-			// The empty cells and the repeated rust design should never become extra drafts.
-			for (const [index, color] of [rust, null, blue, rust, olive, null].entries()) {
+			// Empty cells and repeated designs should never become extra drafts.
+			for (const [index, color] of [rust, null, blue, rust, olive, blue].entries()) {
 				if (!color) continue;
 				const dx = (index % 3) * size;
 				const dy = Math.floor(index / 3) * size;
@@ -10580,9 +10580,44 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await expect(saved).toHaveCount(0);
 	await batch.click();
 	const review = page.getByRole('region', { name: batchName, exact: true });
-	const first = review.getByRole('button', { name: new RegExp(`^${batchName} 1`) });
-	const second = review.getByRole('button', { name: new RegExp(`^${batchName} 3`) });
-	const third = review.getByRole('button', { name: new RegExp(`^${batchName} 5`) });
+	const candidate = (index: number) =>
+		review.getByRole('button', { name: new RegExp(`^${batchName} ${index}\\b`) });
+	const first = candidate(1);
+	const second = candidate(3);
+	const third = candidate(5);
+	const firstName = `${batchName} 1`;
+	const addToWardrobe = review.getByRole('button', { name: 'Add to Wardrobe · Free', exact: true });
+	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+	const trash = settings.getByRole('region', { name: 'Trash', exact: true });
+	const restoreRow = (name: string) =>
+		trash.getByRole('button', { name: `Restore ${name}`, exact: true });
+	async function moveToTrash(name: string) {
+		await page.getByRole('button', { name: `More options for ${name}`, exact: true }).click();
+		await page
+			.locator(':popover-open')
+			.getByRole('button', { name: 'Move to Trash…', exact: true })
+			.click();
+		const dialog = page.getByRole('alertdialog', { name: `Move ${name} to Trash?`, exact: true });
+		await dialog.getByRole('button', { name: 'Move to Trash', exact: true }).click();
+		await expect(dialog).toHaveCount(0);
+	}
+	async function openTrash() {
+		await page.getByRole('button', { name: 'More options', exact: true }).click();
+		await page
+			.locator('#experience-options')
+			.getByRole('button', { name: 'Settings…', exact: true })
+			.click();
+		await settings
+			.getByRole('navigation', { name: 'Settings', exact: true })
+			.getByRole('button', { name: 'Trash', exact: true })
+			.click();
+	}
+	async function restoreFromTrash(name: string) {
+		await restoreRow(name).click();
+		await trash
+			.getByRole('button', { name: `Press again to restore ${name}`, exact: true })
+			.click();
+	}
 	const outfit = review.getByRole('button', { name: 'Current outfit', exact: true });
 	const empty = review.getByRole('button', { name: 'Empty', exact: true });
 	const stage = page.locator('.experience-stage .world-actors');
@@ -10623,13 +10658,9 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await expect.poll(() => showsColor([58, 84, 150, 255])).toBe(true);
 	await shop.click();
 	await batch.click();
-	await review
-		.getByRole('button', { name: `More options for ${batchName} 1`, exact: true })
-		.click();
-	await page.getByRole('button', { name: 'Discard draft…', exact: true }).click();
-	const discard = page.getByRole('alertdialog', { name: `Discard ${batchName} 1?` });
-	await discard.getByRole('button', { name: 'Discard', exact: true }).click();
+	await moveToTrash(firstName);
 	await expect(first).toHaveCount(0);
+	await expect(candidate(4)).toHaveCount(0);
 	await reloadStudio(page);
 	await shop.click();
 	await expect(batch).toContainText('2 drafts');
@@ -10649,15 +10680,64 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await expect(first).toHaveCount(0);
 	await second.click();
 	await expect.poll(() => showsColor(blue)).toBe(true);
-	await review.getByRole('button', { name: 'Add to Wardrobe · Free', exact: true }).click();
+	await addToWardrobe.click();
 	await expect(second).toHaveCount(0);
+	await expect(candidate(6)).toHaveCount(0);
+	await expect(third).toBeVisible();
+	await review.getByRole('button', { name: 'Back', exact: true }).click();
+	await expect(batch).toContainText('1 draft');
+	await moveToTrash(batchName);
+	await expect(batch).toHaveCount(0);
+
+	// Clear finished while the paid receipt is referenced only by the Trash.
+	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	await page
+		.locator('#experience-options')
+		.getByRole('button', { name: /^Activity/ })
+		.click();
+	const activity = page.getByRole('dialog', { name: 'Activity', exact: true });
+	await activity.getByText('Details', { exact: true }).click();
+	const receipt = activity.getByRole('row').filter({ hasText: batchName });
+	await expect(receipt).toContainText('inpaint-v3');
+	await activity.getByRole('button', { name: 'Clear finished', exact: true }).click();
+	await expect(page.locator('.bu-toast-region')).toContainText('Cleared 0 finished jobs');
+	await expect(receipt).toContainText('inpaint-v3');
+	await activity.getByRole('button', { name: 'Close', exact: true }).click();
+
+	await openTrash();
+	await expect(restoreRow(batchName)).toBeVisible();
+	await restoreFromTrash(firstName);
+	await expect(page.locator('.bu-toast-region')).toContainText(
+		'Restore the folder first, then restore this draft.'
+	);
+	await expect(restoreRow(firstName)).toBeFocused();
+	await restoreFromTrash(batchName);
+	await expect(restoreRow(batchName)).toHaveCount(0);
+	await expect(restoreRow(firstName)).toBeVisible();
+	await settings.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(batch).toContainText('1 draft');
+
+	await openTrash();
+	await restoreFromTrash(firstName);
+	await expect(restoreRow(firstName)).toHaveCount(0);
+	await settings.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(batch).toContainText('2 drafts');
+	await batch.click();
+	await expect(candidate(4)).toHaveCount(0);
+	await expect(second).toHaveCount(0);
+	await expect(candidate(6)).toHaveCount(0);
+	await first.click();
+	await expect.poll(() => showsColor(rust)).toBe(true);
+	await addToWardrobe.click();
+	await expect(first).toHaveCount(0);
+	await expect(candidate(4)).toHaveCount(0);
 	await third.click();
-	await review.getByRole('button', { name: 'Add to Wardrobe · Free', exact: true }).click();
+	await addToWardrobe.click();
 	await expect(review).toBeHidden();
 	await expect(batch).toHaveCount(0);
 	await page.getByRole('tab', { name: 'Wardrobe', exact: true }).click();
 	await equipmentGroup(page, 'Legs');
-	await expect(saved).toHaveCount(2);
+	await expect(saved).toHaveCount(3);
 	expect(posts).toEqual(['/v2/inpaint-v3']);
 });
 
@@ -10763,6 +10843,18 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	await page.getByRole('button', { name: /^Generate missing frames/ }).click();
 	await expect.poll(() => posts.size).toBe(2);
 	await expect(saved).toHaveCount(0);
+	await page.getByRole('button', { name: 'Back', exact: true }).click();
+	await page.getByRole('button', { name: `More options for ${name}`, exact: true }).click();
+	await page
+		.locator(':popover-open')
+		.getByRole('button', { name: 'Move to Trash…', exact: true })
+		.click();
+	const pendingTrash = page.getByRole('alertdialog', { name: `Move ${name} to Trash?` });
+	await expect(
+		pendingTrash.getByRole('button', { name: 'Move to Trash', exact: true })
+	).toBeDisabled();
+	await expect(pendingTrash).toContainText('Wait for the pending generation to finish');
+	await pendingTrash.getByRole('button', { name: 'Cancel', exact: true }).click();
 	await reloadStudio(page);
 	await equipmentGroup(page, 'Legs');
 	finishSettled = true;

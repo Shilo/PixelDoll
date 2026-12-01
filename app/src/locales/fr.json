@@ -18,7 +18,7 @@
 		"open": "Ouvrir"
 	},
 	"recentlyDeleted": {
-		"empty": "Rien ici. Les personnages, objets, catégories, mouvements et états que vous déplacez vers la corbeille restent jusqu’à 30 jours.",
+		"empty": "La corbeille est vide.",
 		"kept": "Conservé jusqu’à 30 jours, jusqu’à 50 entrées.",
 		"restoreNamed": "Restaurer {name}",
 		"deleteForeverNamed": "Supprimer {name} définitivement",
@@ -41,7 +41,9 @@
 			"category": "Catégorie",
 			"move": "Mouvement",
 			"state": "État",
-			"outfit": "Tenue"
+			"outfit": "Tenue",
+			"shopDraft": "Brouillon de la boutique",
+			"shopFolder": "Dossier de la boutique"
 		},
 		"errors": {
 			"gone": "Ce n’est plus dans la corbeille.",
@@ -3035,9 +3037,11 @@
 		"added": "{name} a été ajouté à la garde-robe.",
 		"shopEmpty": "Créez des brouillons pour les essayer ici.",
 		"shopDemo": "Créez une copie modifiable pour essayer vos créations.",
-		"discardDraft": "Supprimer le brouillon…",
-		"discardNamed": "Supprimer {name} ?",
-		"discardNote": "Ce brouillon ne pourra pas être récupéré. Les frais PixelLab restent dus.",
+		"trashDraftBody": "Vous pouvez restaurer ce brouillon dans Réglages → Corbeille.",
+		"trashFolderBody": "Le dossier et les brouillons qu’il contient seront déplacés ensemble. Vous pouvez les restaurer dans Réglages → Corbeille.",
+		"trashPendingWork": "Attendez la fin de la génération en cours avant de déplacer cet élément dans la corbeille.",
+		"restoreFolderFirst": "Restaurez d’abord le dossier, puis ce brouillon.",
+		"restoreConflict": "Ce brouillon ou ce dossier entre en conflit avec des brouillons enregistrés dans la boutique ou des objets de la garde-robe.",
 		"addShort": "Ajouter · gratuit",
 		"finishShort": "Terminer · {estimate}",
 		"shopPreviewOnly": "Ouvrez l’aperçu pour utiliser la boutique.",
