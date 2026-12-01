@@ -729,7 +729,13 @@
 		"saveALookToSwitchBetweenOutfits": "Speichere einen Look, um in deinem Spiel zwischen Outfits zu wechseln.",
 		"outfitName": "Outfitname",
 		"saveCurrentLook": "Aktuellen Look speichern",
-		"noMatchingOutfits": "Keine passenden Outfits"
+		"noMatchingOutfits": "Keine passenden Outfits",
+		"noItems": "Keine Gegenstände",
+		"defaultColors": "Standardfarben",
+		"colorsChanged": {
+			"one": "{count} Farbe geändert",
+			"other": "{count} Farben geändert"
+		}
 	},
 	"pwaNotice": {
 		"readyToUpdateReloading": "Update bereit. Seite wird neu geladen…",

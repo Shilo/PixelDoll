@@ -706,7 +706,12 @@
 		"saveALookToSwitchBetweenOutfits": "Simpan penampilan agar Anda dapat berganti setelan di game.",
 		"outfitName": "Nama setelan",
 		"saveCurrentLook": "Simpan penampilan ini",
-		"noMatchingOutfits": "Tidak ada setelan yang cocok"
+		"noMatchingOutfits": "Tidak ada setelan yang cocok",
+		"noItems": "Tanpa item",
+		"defaultColors": "Warna bawaan",
+		"colorsChanged": {
+			"other": "{count} warna diubah"
+		}
 	},
 	"pwaNotice": {
 		"readyToUpdateReloading": "Siap diperbarui. Memuat ulang…",

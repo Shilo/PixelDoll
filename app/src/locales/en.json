@@ -729,7 +729,13 @@
 		"saveALookToSwitchBetweenOutfits": "Save a look to switch between outfits in your game.",
 		"outfitName": "Outfit name",
 		"saveCurrentLook": "Save current look",
-		"noMatchingOutfits": "No matching outfits"
+		"noMatchingOutfits": "No matching outfits",
+		"noItems": "No items",
+		"defaultColors": "Default colors",
+		"colorsChanged": {
+			"one": "{count} color changed",
+			"other": "{count} colors changed"
+		}
 	},
 	"pwaNotice": {
 		"readyToUpdateReloading": "Ready to update. Reloading…",

@@ -706,7 +706,12 @@
 		"saveALookToSwitchBetweenOutfits": "保存外观，以便在游戏中的套装之间切换。",
 		"outfitName": "套装名称",
 		"saveCurrentLook": "保存当前外观",
-		"noMatchingOutfits": "没有匹配的套装"
+		"noMatchingOutfits": "没有匹配的套装",
+		"noItems": "无装备",
+		"defaultColors": "默认颜色",
+		"colorsChanged": {
+			"other": "已更改 {count} 种颜色"
+		}
 	},
 	"pwaNotice": {
 		"readyToUpdateReloading": "已可更新。正在重新加载…",

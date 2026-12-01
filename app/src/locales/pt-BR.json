@@ -729,7 +729,13 @@
 		"saveALookToSwitchBetweenOutfits": "Salve um visual para alternar entre trajes no seu jogo.",
 		"outfitName": "Nome do traje",
 		"saveCurrentLook": "Salvar visual atual",
-		"noMatchingOutfits": "Nenhum traje correspondente"
+		"noMatchingOutfits": "Nenhum traje correspondente",
+		"noItems": "Sem itens",
+		"defaultColors": "Cores padrão",
+		"colorsChanged": {
+			"one": "{count} cor alterada",
+			"other": "{count} cores alteradas"
+		}
 	},
 	"pwaNotice": {
 		"readyToUpdateReloading": "Atualização pronta. Recarregando…",

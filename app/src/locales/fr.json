@@ -729,7 +729,13 @@
 		"saveALookToSwitchBetweenOutfits": "Enregistrez un look pour passer d’une tenue à l’autre dans votre jeu.",
 		"outfitName": "Nom de la tenue",
 		"saveCurrentLook": "Enregistrer le look actuel",
-		"noMatchingOutfits": "Aucune tenue correspondante"
+		"noMatchingOutfits": "Aucune tenue correspondante",
+		"noItems": "Aucun objet",
+		"defaultColors": "Couleurs par défaut",
+		"colorsChanged": {
+			"one": "{count} couleur modifiée",
+			"other": "{count} couleurs modifiées"
+		}
 	},
 	"pwaNotice": {
 		"readyToUpdateReloading": "Prêt pour la mise à jour. Rechargement…",

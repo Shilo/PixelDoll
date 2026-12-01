@@ -126,11 +126,32 @@ test('move and outfit thumbnails load only with their tab and preserve saved col
 		if (!material || !Object.values(preset.items).includes(material.owner))
 			throw new Error('The color regression must exercise equipped cape material');
 		preset.variants = { ...preset.variants, cape_red_1: 'azure' };
+		const base = state.store.project.manifest.presets.find(
+			({ id }: { id: string }) => id === 'base-only'
+		);
+		state.applyPreset({ ...base, items: { ...base.items, back: 'cape_red' } });
+		state.savePreset('Cape only');
 	});
 	await equipmentMode(page, 'Outfits');
 	await expect(page.locator('.outfit-thumb canvas').first()).toBeVisible();
 	expect(await rowHeight('.outfits .row')).toBe(characterHeight);
-	await expectFixedRow('.outfits .row', '.row-name');
+	await expectFixedRow('.outfits .row', '.move-text > *');
+	const outfitLines = (name: string) =>
+		page
+			.locator('[data-trail="outfits.apply"]', { has: page.getByText(name, { exact: true }) })
+			.locator('.move-text > *');
+	await expect(outfitLines('Adventurer')).toHaveText([
+		'Adventurer',
+		'Leather vest · Red cape · Messy brown hair · Steel helmet · Steel longsword',
+		'5 items · Default colors'
+	]);
+	await expect(outfitLines('Base only')).toHaveText(['Base only', 'No items', 'Default colors']);
+	await expect(outfitLines('Cape only')).toHaveText([
+		'Cape only',
+		'Red cape',
+		'1 item · Default colors'
+	]);
+	await expect(outfitLines('Thumbnail colors').last()).toHaveText('5 items · 1 color changed');
 	await expect(page.locator('.move-thumb')).toHaveCount(0);
 	expect(await page.evaluate(() => Reflect.get(window, '__moveThumbnailDraws'))).toBe(0);
 	const pixels = await page.evaluate(async () => {
@@ -280,7 +301,7 @@ test('move and outfit thumbnails load only with their tab and preserve saved col
 		await equipmentMode(page, 'Outfits');
 		await expect(saved).toHaveAttribute('aria-pressed', 'true');
 		expect(await rowHeight('.outfits .row')).toBe(characterHeight);
-		await expectFixedRow('.outfits .row', '.row-name');
+		await expectFixedRow('.outfits .row', '.move-text > *');
 		await expect(page.locator('.move-thumb')).toHaveCount(0);
 		const hiddenWork = await page.evaluate(async () => {
 			const before = Reflect.get(window, '__moveThumbnailDraws');

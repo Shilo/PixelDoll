@@ -706,7 +706,12 @@
 		"saveALookToSwitchBetweenOutfits": "게임에서 코디를 바꿀 수 있도록 룩을 저장해 보세요.",
 		"outfitName": "코디 이름",
 		"saveCurrentLook": "현재 룩 저장",
-		"noMatchingOutfits": "일치하는 코디가 없어요"
+		"noMatchingOutfits": "일치하는 코디가 없어요",
+		"noItems": "아이템 없음",
+		"defaultColors": "기본 색상",
+		"colorsChanged": {
+			"other": "색상 {count}개 변경"
+		}
 	},
 	"pwaNotice": {
 		"readyToUpdateReloading": "업데이트 준비 완료. 다시 불러오는 중…",

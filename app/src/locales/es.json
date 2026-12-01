@@ -729,7 +729,13 @@
 		"saveALookToSwitchBetweenOutfits": "Guarda un look para cambiar entre atuendos en tu juego.",
 		"outfitName": "Nombre del atuendo",
 		"saveCurrentLook": "Guardar el look actual",
-		"noMatchingOutfits": "No hay atuendos que coincidan"
+		"noMatchingOutfits": "No hay atuendos que coincidan",
+		"noItems": "Sin objetos",
+		"defaultColors": "Colores predeterminados",
+		"colorsChanged": {
+			"one": "{count} color cambiado",
+			"other": "{count} colores cambiados"
+		}
 	},
 	"pwaNotice": {
 		"readyToUpdateReloading": "Listo para actualizar. Recargando…",

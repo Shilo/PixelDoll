@@ -706,7 +706,12 @@
 		"saveALookToSwitchBetweenOutfits": "見た目を保存すると、ゲーム内でコーディネートを切り替えられます。",
 		"outfitName": "コーディネート名",
 		"saveCurrentLook": "今の見た目を保存",
-		"noMatchingOutfits": "一致するコーデはありません"
+		"noMatchingOutfits": "一致するコーデはありません",
+		"noItems": "アイテムなし",
+		"defaultColors": "デフォルトの色",
+		"colorsChanged": {
+			"other": "{count} 色変更"
+		}
 	},
 	"pwaNotice": {
 		"readyToUpdateReloading": "更新の準備ができました。再読み込みしています…",

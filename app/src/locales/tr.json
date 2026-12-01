@@ -729,7 +729,13 @@
 		"saveALookToSwitchBetweenOutfits": "Oyununuzda farklı kıyafetler arasında geçiş yapmak için bir görünüm kaydedin.",
 		"outfitName": "Kıyafet adı",
 		"saveCurrentLook": "Mevcut görünümü kaydedin",
-		"noMatchingOutfits": "Eşleşen kıyafet yok"
+		"noMatchingOutfits": "Eşleşen kıyafet yok",
+		"noItems": "Eşya yok",
+		"defaultColors": "Varsayılan renkler",
+		"colorsChanged": {
+			"one": "{count} renk değiştirildi",
+			"other": "{count} renk değiştirildi"
+		}
 	},
 	"pwaNotice": {
 		"readyToUpdateReloading": "Güncelleme hazır. Yeniden yükleniyor…",
