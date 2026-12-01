@@ -12465,6 +12465,31 @@ test('standing-first items quote standing and draw selected custom moves togethe
 		exact: true
 	});
 	await customWalkActions.scrollIntoViewIfNeeded();
+	// Rechecking the anchor after a layout change must reuse the row's gear eligibility.
+	const anchorChecks = await customWalkActions.evaluate(async (trigger) => {
+		const statePath = '/src/studio/state.svelte.ts';
+		const catalogPath = '/src/studio/tips/catalog.svelte.ts';
+		const { store } = await import(statePath);
+		const { catalog } = await import(catalogPath);
+		const tip = catalog.find(({ id }: { id: string }) => id === 'generate-items');
+		const images = store.project.images as Map<string, unknown>;
+		const get = images.get;
+		let reads = 0;
+		images.get = (key) => {
+			reads++;
+			return get.call(images, key);
+		};
+		try {
+			const first = tip.anchor() === trigger;
+			const planned = reads > 0;
+			reads = 0;
+			const second = tip.anchor() === trigger;
+			return { first, planned, second, repeatedReads: reads };
+		} finally {
+			Reflect.deleteProperty(images, 'get');
+		}
+	});
+	expect(anchorChecks).toEqual({ first: true, planned: true, second: true, repeatedReads: 0 });
 	await page.evaluate(() => {
 		const key = 'pixeldoll.tips';
 		const saved: string[] = JSON.parse(localStorage.getItem(key) ?? '[]');
@@ -12473,11 +12498,8 @@ test('standing-first items quote standing and draw selected custom moves togethe
 		window.dispatchEvent(new StorageEvent('storage', { key, newValue: next }));
 	});
 	await expect(page.getByRole('heading', { name: 'Fit gear to this move' })).toBeVisible();
-	await page.getByRole('button', { name: 'More actions for Custom walk', exact: true }).click();
-	await expect(page.getByRole('menuitem', { name: 'View and edit…', exact: true })).toHaveAttribute(
-		'data-tip-anchor',
-		'generate-items'
-	);
+	await expect(customWalkActions).toHaveAttribute('data-tip-revealed', '');
+	await customWalkActions.click();
 	await openClipTool(page, /^Generate items/);
 	const picker = page.getByRole('dialog', { name: 'Generate items for Custom walk', exact: true });
 	await expect(page.getByRole('heading', { name: 'Fit gear to this move' })).toHaveCount(0);

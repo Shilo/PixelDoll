@@ -7,9 +7,10 @@
 	import ClipMenu from './ClipMenu.svelte';
 	import TrashDialog from './TrashDialog.svelte';
 	import { selectedTab, successorFocus } from './experience/focus.ts';
-	import { doc, openPendingWork } from './state.svelte.ts';
+	import { doc, openPendingWork, store } from './state.svelte.ts';
 	import { blockedByWork } from './state.svelte.ts';
 	import { moveDeletionBlocked, removeMove } from './moveActions.svelte.ts';
+	import { gearTipCandidates, hasSavedClipItemGeneration } from './savedClipItemGeneration.ts';
 
 	let {
 		id,
@@ -20,6 +21,16 @@
 	let trashing = $state(false);
 	let entry = $state<HTMLElement>();
 	const lock = $derived(moveDeletionBlocked(id));
+	const canFitGear = $derived(hasSavedClipItemGeneration(store.project, doc.id, id));
+	$effect(() => {
+		const row = entry;
+		if (!row || kind !== 'move') return;
+		// The tip may check the same row on every scroll frame. Only the offer's inputs invalidate it.
+		gearTipCandidates.set(row, () => canFitGear);
+		return () => {
+			gearTipCandidates.delete(row);
+		};
+	});
 </script>
 
 <RowActions {name} key={id} bind:entry {children}>
