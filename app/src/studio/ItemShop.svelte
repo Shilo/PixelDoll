@@ -1,13 +1,28 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { t } from 'svelte-whisper';
 	import DemoCopyRow from './DemoCopyRow.svelte';
+	import { formDrafts, type NewLooksDraft } from './formDrafts.ts';
 	import ItemDrafts from './ItemDrafts.svelte';
 	import { itemVariationEligible } from './itemVariations.svelte.ts';
 	import SlotPicker from './SlotPicker.svelte';
 	import { categories, shownCategories } from './slots.ts';
 	import { busySlots, doc, isDemo, store } from './state.svelte.ts';
 
-	let category = $state('');
+	const savedForms = (formDrafts.newLooks ??= new Map());
+	const projectId = doc.id; // Wardrobe keys this component by the current character.
+	let form: NewLooksDraft = $state(
+		savedForms.get(projectId) ?? {
+			open: false,
+			category: '',
+			name: '',
+			prompt: '',
+			advanced: false,
+			creating: false,
+			referenceLoading: false
+		}
+	);
+	untrack(() => savedForms.set(projectId, form));
 	let drafts = $state<ReturnType<typeof ItemDrafts>>();
 	export const headerState = () => drafts?.headerState();
 	export const toggleCreate = (opener: HTMLButtonElement) => drafts?.toggleCreate(opener);
@@ -20,7 +35,7 @@
 	);
 	const shown = $derived(manifest ? shownCategories(manifest, busySlots(manifest)) : []);
 	const active = $derived(
-		slots.find((slot) => slot.key === category) ??
+		slots.find((slot) => slot.key === form.category) ??
 			slots.find((slot) => slot.key === 'torso_inner') ??
 			slots[0]
 	);
@@ -31,7 +46,7 @@
 		<p>{t('itemDrafts.shopDemo')}</p>
 		<DemoCopyRow id={doc.id} close={() => {}} menuItem={false} />
 	{:else}
-		<ItemDrafts bind:this={drafts} slot={active?.key ?? ''} label={active?.label ?? ''}>
+		<ItemDrafts bind:this={drafts} bind:form slot={active?.key ?? ''} label={active?.label ?? ''}>
 			{#snippet categoryPicker()}
 				{#if active}
 					<SlotPicker
@@ -40,7 +55,7 @@
 						{shown}
 						value={active.key}
 						label={t('newItem.where')}
-						onselect={(key) => (category = key)}
+						onselect={(key) => (form.category = key)}
 					/>
 				{/if}
 			{/snippet}

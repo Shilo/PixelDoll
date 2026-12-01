@@ -3,7 +3,6 @@
 	import { formatNumber, t } from 'svelte-whisper';
 	import { app } from '../lib/app.svelte.ts';
 	import { errorMessage } from '../lib/i18n.ts';
-	import type { PickedReference } from '../lib/image/reference.ts';
 	import { defaultItemVariantCount } from '../lib/items/variations.ts';
 	import { accountTier, tierDecision } from '../lib/pixellab/plans.ts';
 	import type { DirectionName } from '../lib/rig/rig.ts';
@@ -13,6 +12,7 @@
 	import { selectedTab, successorFocus } from './experience/focus.ts';
 	import { experience, panelIsOpen } from './experience/state.svelte.ts';
 	import { croppedThumbnail } from './experience/thumbnails.svelte.ts';
+	import type { NewLooksDraft } from './formDrafts.ts';
 	import GroupIcon from './GroupIcon.svelte';
 	import { ArrowLeft, Ban, ChevronRight, Luggage, Plus } from './icons.ts';
 	import ItemTileFrame, { openTileMenu } from './ItemTileFrame.svelte';
@@ -45,8 +45,12 @@
 	import Thumb from './Thumb.svelte';
 	import TrashDialog from './TrashDialog.svelte';
 
-	let { slot, label, categoryPicker }: { slot: string; label: string; categoryPicker: Snippet } =
-		$props();
+	let {
+		slot,
+		label,
+		form = $bindable(),
+		categoryPicker
+	}: { slot: string; label: string; form: NewLooksDraft; categoryPicker: Snippet } = $props();
 	type Batch = ReturnType<typeof itemVariationBatches>[number];
 	type Candidate = Batch['candidates'][number];
 	type FinishOffer = NonNullable<Awaited<ReturnType<typeof itemVariationFinishQuote>>>;
@@ -122,17 +126,15 @@
 		selected?.phase === 'complete' || (selected?.phase === 'preview' && !!finishOffer)
 	);
 	let busy = $state(false);
-	let creating = $state(false);
-	let createOpen = $state(false);
 	export function headerState() {
 		return {
 			lookCount,
-			canCreate: canCreate && !createOpen && !creating,
-			createOpen,
+			canCreate: canCreate && !form.open && !form.creating,
+			createOpen: form.open,
 			createId,
 			hasEmptyTile: showCreateTile,
-			canShuffle: !createOpen && !busy && nextLooks.length > 0,
-			canTakeOff: !createOpen && !busy && (!!selected || (!!batch && empty && !!equippedName))
+			canShuffle: !form.open && !busy && nextLooks.length > 0,
+			canTakeOff: !form.open && !busy && (!!selected || (!!batch && empty && !!equippedName))
 		};
 	}
 	export async function shuffleLook() {
@@ -153,27 +155,23 @@
 	let announcement = $state('');
 	let mounted = true;
 	let request = 0;
-	let name = $state('');
-	let prompt = $state('');
-	let reference = $state.raw<PickedReference>();
-	let referenceLoading = $state(false);
-	let count = $state<number>();
 	let enhancing = $state(false);
-	let advanced = $state(false);
 	const choices = $derived.by(() => {
-		if (!createOpen) return [];
-		const quoteAt = (count: number) => itemVariationQuote(slot, count, !!reference);
+		if (!form.open) return [];
+		const quoteAt = (count: number) => itemVariationQuote(slot, count, !!form.reference);
 		const single = quoteAt(1);
 		return (single?.counts ?? []).flatMap((count) => (count === 1 ? single : quoteAt(count)) ?? []);
 	});
 	const defaultCount = $derived(defaultItemVariantCount(choices, accountTier(app.balance)));
 	const choiceIndex = $derived.by(() => {
-		const selected = choices.findIndex((choice) => choice.count === count);
+		const selected = choices.findIndex((choice) => choice.count === form.count);
 		return selected >= 0 ? selected : choices.findIndex((choice) => choice.count === defaultCount);
 	});
 	const quote = $derived(choices[choiceIndex]);
 	const referenceIssue = $derived(
-		reference && quote && (reference.width > quote.size.w || reference.height > quote.size.h)
+		form.reference &&
+			quote &&
+			(form.reference.width > quote.size.w || form.reference.height > quote.size.h)
 			? t('itemRoute.errors.referenceNoFit')
 			: ''
 	);
@@ -182,16 +180,16 @@
 			tierDecision(app.key && !app.keyRejected ? app.balance : null, { required: quote.tier })
 				.kind === 'required'
 	);
-	const suggestedName = $derived(itemNameFrom(prompt) || label);
+	const suggestedName = $derived(itemNameFrom(form.prompt) || label);
 	const input: ItemVariationInput = $derived({
 		slot,
-		name: name.trim() || suggestedName,
-		prompt: prompt.trim(),
+		name: form.name.trim() || suggestedName,
+		prompt: form.prompt.trim(),
 		count: quote?.count ?? 1,
-		reference: reference && {
-			base64: reference.base64,
-			width: reference.width,
-			height: reference.height
+		reference: form.reference && {
+			base64: form.reference.base64,
+			width: form.reference.width,
+			height: form.reference.height
 		}
 	});
 	const cell = $derived(store.project?.manifest.rig.cell);
@@ -247,7 +245,7 @@
 		activeId = '';
 		if (!restoreFocus) return;
 		await tick();
-		if (!createOpen) (document.getElementById(opener) ?? createButton ?? selectedTab())?.focus();
+		if (!form.open) (document.getElementById(opener) ?? createButton ?? selectedTab())?.focus();
 	}
 	onDestroy(() => {
 		mounted = false;
@@ -295,7 +293,7 @@
 		await land();
 	}
 	export function toggleCreate(opener: HTMLButtonElement) {
-		if (createOpen) {
+		if (form.open) {
 			createOpener = opener;
 			return closeCreate();
 		}
@@ -304,12 +302,12 @@
 	async function openCreate(opener: HTMLButtonElement) {
 		if (!headerState().canCreate) return;
 		createOpener = opener;
-		createOpen = true;
+		form.open = true;
 		await tick();
 		document.getElementById(createId + '-title')?.focus();
 	}
 	async function closeCreate() {
-		createOpen = false;
+		form.open = false;
 		await tick();
 		const opener = [createOpener, createButton].find(
 			(button) => button?.isConnected && !button.disabled
@@ -365,7 +363,7 @@
 					mounted &&
 					panelIsOpen() &&
 					experience.mode === 'preview' &&
-					!createOpen &&
+					!form.open &&
 					!ui.sheet &&
 					request === selection &&
 					activeId === batch.id
@@ -375,12 +373,12 @@
 		};
 	}
 	function stepBack() {
-		if (createOpen) void closeCreate();
+		if (form.open) void closeCreate();
 		else void closeCase();
 	}
 	export function handleEscape(event: KeyboardEvent) {
 		if (
-			(!activeId && !createOpen) ||
+			(!activeId && !form.open) ||
 			event.key !== 'Escape' ||
 			event.repeat ||
 			event.defaultPrevented ||
@@ -402,7 +400,7 @@
 		if (batches.some((entry) => entry.id === batchId)) {
 			currentOutfit(true);
 			await tick();
-			if (!createOpen) document.getElementById(folderId(batchId))?.focus({ preventScroll: true });
+			if (!form.open) document.getElementById(folderId(batchId))?.focus({ preventScroll: true });
 			return;
 		}
 		await closeCase();
@@ -434,15 +432,15 @@
 		if (
 			!quote ||
 			!input.prompt ||
-			creating ||
+			form.creating ||
 			enhancing ||
-			referenceLoading ||
+			form.referenceLoading ||
 			tierBlocked ||
 			referenceIssue
 		)
 			return;
-		const submitted = { slot, name, prompt, count, reference };
-		creating = true;
+		const { category, name, prompt, count, reference } = form;
+		form.creating = true;
 		try {
 			await startItemVariations(
 				input,
@@ -450,33 +448,36 @@
 				(id) => {
 					// Connect or a tab handoff can admit the approved request after the form was edited.
 					if (
-						slot === submitted.slot &&
-						name === submitted.name &&
-						prompt === submitted.prompt &&
-						count === submitted.count &&
-						reference === submitted.reference &&
-						!referenceLoading
+						form.category === category &&
+						form.name === name &&
+						form.prompt === prompt &&
+						form.count === count &&
+						form.reference === reference &&
+						!form.referenceLoading
 					)
 						void created(id);
 				},
 				(preparing) => {
-					if (mounted) creating = preparing;
+					form.creating = preparing;
 				}
 			);
 		} catch (error) {
 			toast(errorMessage(error), { tone: 'danger', error });
 		} finally {
-			creating = false;
+			form.creating = false;
 		}
 	}
 	async function created(id: string) {
-		if (!mounted) return;
-		name = '';
-		prompt = '';
-		reference = undefined;
-		count = undefined;
-		advanced = false;
-		if (!createOpen) return;
+		form.name = '';
+		form.prompt = '';
+		form.reference = undefined;
+		form.count = undefined;
+		form.advanced = false;
+		if (!mounted) {
+			form.open = false;
+			return;
+		}
+		if (!form.open) return;
 		await closeCreate();
 		document.getElementById(folderId(id))?.focus();
 	}
@@ -615,7 +616,7 @@
 	</section>
 {/snippet}
 
-{#if !createOpen}
+{#if !form.open}
 	{#if !batches.length && !slot}
 		<p class="shop-note">{t('itemRoute.errors.variantSource')}</p>
 	{/if}
@@ -635,7 +636,7 @@
 				data-variant="add"
 				data-trail="shop.newDrafts"
 				data-tip-anchor="add-drafts"
-				disabled={creating}
+				disabled={form.creating}
 				onclick={(event) => void openCreate(event.currentTarget)}
 			>
 				<span class="bu-tile-art" aria-hidden="true"><Plus size={26} /></span>
@@ -746,8 +747,8 @@
 					value={choiceIndex}
 					aria-valuetext={formatNumber(quote.count)}
 					aria-describedby={costId}
-					disabled={creating || choices.length < 2}
-					oninput={(event) => (count = choices[event.currentTarget.valueAsNumber]?.count)}
+					disabled={form.creating || choices.length < 2}
+					oninput={(event) => (form.count = choices[event.currentTarget.valueAsNumber]?.count)}
 				/>
 				<p id={costId} class="muted small">{estimate(quote.gens)}</p>
 			{/if}
@@ -755,12 +756,12 @@
 				<label for={promptId}>{t('itemDrafts.what')}</label>
 				<PromptField
 					id={promptId}
-					value={prompt}
-					onvalue={(text) => (prompt = text)}
+					value={form.prompt}
+					onvalue={(text) => (form.prompt = text)}
 					spec={enhanceSpec}
 					activity={{ scope: enhanceScope, label: t('create.form.enhancePrompt') }}
 					bind:busy={enhancing}
-					disabled={creating}
+					disabled={form.creating}
 					maxOutput={promptLimit}
 					maxlength={promptLimit}
 					rows={2}
@@ -768,19 +769,19 @@
 			</div>
 			{#if quote}
 				<ReferenceField
-					bind:value={reference}
-					bind:loading={referenceLoading}
+					bind:value={form.reference}
+					bind:loading={form.referenceLoading}
 					max={{ width: quote.size.w, height: quote.size.h }}
 					sideBySide
 					hint={t('newItem.referenceHint')}
 					issue={referenceIssue}
-					disabled={creating && !referenceLoading}
+					disabled={form.creating && !form.referenceLoading}
 				/>
-				{#if reference}<p class="muted small" id={referenceId}>
+				{#if form.reference}<p class="muted small" id={referenceId}>
 						{t('itemDrafts.referenceSent')}
 					</p>{/if}
 			{/if}
-			<details class="disclosure" bind:open={advanced}>
+			<details class="disclosure" bind:open={form.advanced}>
 				<summary><ChevronRight size={14} />{t('common.advanced')}</summary>
 				<div>
 					{#if quote}
@@ -797,9 +798,9 @@
 						{t('itemDrafts.itemName')}
 						<input
 							class="bu-input"
-							bind:value={name}
+							bind:value={form.name}
 							placeholder={suggestedName}
-							disabled={creating}
+							disabled={form.creating}
 						/>
 					</label>
 				</div>
@@ -817,18 +818,18 @@
 					class="bu-action"
 					data-variant="primary"
 					type="submit"
-					aria-describedby={[tierBlocked && tierId, reference && referenceId]
+					aria-describedby={[tierBlocked && tierId, form.reference && referenceId]
 						.filter(Boolean)
 						.join(' ') || undefined}
 					disabled={!quote ||
 						!input.prompt ||
-						creating ||
+						form.creating ||
 						enhancing ||
-						referenceLoading ||
+						form.referenceLoading ||
 						tierBlocked ||
 						!!referenceIssue}
 				>
-					{creating
+					{form.creating
 						? t('common.preparing')
 						: quote
 							? t('itemDrafts.generateCost', { estimate: estimate(quote.gens) })

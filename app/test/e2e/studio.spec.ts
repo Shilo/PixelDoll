@@ -10634,7 +10634,20 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 			});
 			await expect(form.getByText('PixelLab will receive your reference image.')).toBeVisible();
 		}
-		await form.getByRole('textbox', { name: 'What is this?', exact: true }).fill(batchName);
+		const prompt = form.getByRole('textbox', { name: 'What is this?', exact: true });
+		await prompt.fill(batchName);
+		if (rememberedCount === '16') {
+			await page.getByRole('tab', { name: 'Colors', exact: true }).click();
+			await expect(form).toBeHidden();
+			await page.getByRole('tab', { name: 'Wardrobe', exact: true }).click();
+			await expect(form).toBeVisible();
+			await expect(prompt).toHaveValue(batchName);
+			await expect(quantity).toHaveAttribute('aria-valuetext', '6');
+			await expect(form.getByRole('button', { name: /^Where does it go.*Legs/ })).toBeVisible();
+			await expect(
+				form.getByRole('button', { name: 'Remove reference', exact: true })
+			).toBeVisible();
+		}
 		expect(posts).toEqual([]);
 		await form.getByRole('button', { name: 'Create looks · ~10 gens', exact: true }).click();
 	}
@@ -10997,6 +11010,11 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 		expect(await createDrafts.boundingBox()).toEqual(actionBox);
 	}
 	expect(posts).toEqual(['/v2/inpaint-v3']);
+	await page.reload();
+	await shop.click();
+	await expect(form).toBeHidden();
+	await newLooks.click();
+	await expect(form.getByRole('textbox', { name: 'What is this?', exact: true })).toHaveValue('');
 });
 
 test('a paid item draft saves to Wardrobe when its finish settles after reload', async ({

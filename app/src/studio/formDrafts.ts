@@ -1,7 +1,21 @@
+import type { PickedReference } from '../lib/image/reference.ts';
 import type { ItemDrawing } from '../lib/rig/rig.ts';
 import type { CharacterDraft } from './characterConfig.ts';
-// In-memory form values survive the Connect sheet replacing their form. Never persisted or exported.
+export interface NewLooksDraft {
+	open: boolean;
+	category: string;
+	name: string;
+	prompt: string;
+	count?: number;
+	reference?: PickedReference;
+	advanced: boolean;
+	creating: boolean;
+	referenceLoading: boolean;
+}
+
+// In-memory form values survive switching Studio tabs or opening Connect. Never persisted or exported.
 export const formDrafts: {
+	newLooks?: Map<string, NewLooksDraft>;
 	item?: {
 		projectId: string;
 		sourceGroup: string;
