@@ -213,8 +213,9 @@
 	});
 	const mockupAvailable = $derived(variationMockupEnabled && doc.id === 'fixture:s2');
 	$effect(() => {
-		void store.exportRecord;
-		void refreshItemVariations(doc.id);
+		if (experience.screen !== 'studio' || !panelOpen || ui.tab !== 'wardrobe') return;
+		const record = store.exportRecord;
+		if (record?.id === doc.id) untrack(() => void refreshItemVariations(record.id, record));
 	});
 	const mockFitting = $derived(
 		mockupAvailable &&

@@ -351,9 +351,11 @@ async function readBatch(
 	if (!result.candidates.length) result.status = 'stopped';
 	return result;
 }
-export async function refreshItemVariations(projectId: string) {
-	const sequence = ++refreshSequence;
+export async function refreshItemVariations(projectId: string, known?: StoredProject) {
 	if (!projectId || projectId.startsWith('fixture:') || workspaceCopy) return;
+	// A newly loaded character with no cases already supplied the answer. Paid updates read storage directly.
+	if (known && !Object.keys(known.itemVariations ?? {}).length && !cache.has(projectId)) return;
+	const sequence = ++refreshSequence;
 	try {
 		const rec = await db.get<StoredProject>('projects', projectId);
 		if (!rec) return;

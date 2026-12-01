@@ -27,6 +27,8 @@ The live fixtures covered pants, hats, and jackets. The current route uses a sav
 Reconnecting the same isolated agent credential during each preparation path rejected both purchases before admission.
 The local ledger recorded zero additional jobs. Changing a copied character’s pivot invalidated the cached try-on and
 marked its case stopped. Restoring the pivot recovered the five available drafts.
+The eight-direction jacket appeared once in a generic export, with both unpublished siblings omitted. Composing West
+produced a pixel-exact mirror of East.
 
 ## Studio captures
 
