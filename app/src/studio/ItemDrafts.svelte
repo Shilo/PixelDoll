@@ -490,8 +490,8 @@
 {/snippet}
 
 {#if !createOpen}
-	{#if !batches.length}
-		<p class="shop-note">{t(slot ? 'itemDrafts.shopEmpty' : 'itemRoute.errors.variantSource')}</p>
+	{#if !batches.length && !slot}
+		<p class="shop-note">{t('itemRoute.errors.variantSource')}</p>
 	{/if}
 	<div
 		class="slot-tiles shop-tiles"
@@ -558,12 +558,23 @@
 						</span>
 						<span
 							class="tile-caption generation-caption"
+							class:case-caption={item.status === 'ready'}
 							title={slotLabel(store.project?.manifest, item.slot)}
 						>
-							<span class="generation-time bu-muted small" id={folderId(item.id) + '-status'}>
-								{item.status === 'ready' ? draftCount(item.candidates.length) : status(item.status)}
-							</span>
+							{#if item.status !== 'ready'}
+								<span class="generation-time bu-muted small" id={folderId(item.id) + '-status'}>
+									{status(item.status)}
+								</span>
+							{/if}
 							<span class="bu-tile-label tile-name">{item.name}</span>
+							{#if item.status === 'ready'}
+								<span class="case-count bu-muted" aria-hidden="true">
+									{formatNumber(item.candidates.length)}
+								</span>
+								<span class="sr" id={folderId(item.id) + '-status'}>
+									{draftCount(item.candidates.length)}
+								</span>
+							{/if}
 						</span>
 					</button>
 					{#if activeId !== item.id}
@@ -707,6 +718,15 @@
 	}
 	.case-art[data-covers='3'] > :global(:first-child) {
 		grid-row: span 2;
+	}
+	.case-caption {
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: baseline;
+		gap: 4px;
+		padding-inline: 4px;
+	}
+	.case-count {
+		font-variant-numeric: tabular-nums;
 	}
 	.slot-tiles.shop-tiles {
 		grid-template-columns: repeat(var(--shop-columns), minmax(0, 1fr));

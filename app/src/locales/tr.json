@@ -3035,7 +3035,6 @@
 		"generate": "Tasarım oluştur",
 		"what": "Bu nedir?",
 		"added": "Gardıroba eklendi: {name}",
-		"shopEmpty": "Üzerinde deneyebileceğin birkaç tasarım için bir eşya tarif et.",
 		"shopDemo": "Kendi tasarımlarını denemek için bu karakterin bir kopyasını oluştur.",
 		"trashDraftBody": "Bu tasarımı Ayarlar → Çöp Kutusu bölümünden geri alabilirsin.",
 		"trashFolderBody": "Valiz ve içindeki tasarımlar birlikte Çöp Kutusuna taşınır. Bunları Ayarlar → Çöp Kutusu bölümünden geri alabilirsin.",
