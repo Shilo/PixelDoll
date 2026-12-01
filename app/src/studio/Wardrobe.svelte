@@ -942,19 +942,24 @@
 		element.focus({ preventScroll: true });
 		slotMenu?.showPopover({ source: element });
 	}
-	async function settle(key: string) {
+	async function settle(key: string, revealMoved = false) {
 		await tick();
 		spy();
 		const button = list?.querySelector<HTMLElement>(`[data-slot-button="${CSS.escape(key)}"]`);
 		const box = list?.getBoundingClientRect();
 		const rect = button?.getBoundingClientRect();
+		if (revealMoved && box && rect && (rect.top < box.top || rect.bottom > box.bottom)) {
+			await show(key, true);
+			button?.focus({ preventScroll: true });
+			return;
+		}
 		const visible = box && rect && rect.top >= box.top && rect.bottom <= box.bottom;
 		const focus = visible
 			? button
 			: list?.querySelector<HTMLElement>(`[data-slot-button="${CSS.escape(ui.group)}"]`);
 		focus?.focus({ preventScroll: true });
 	}
-	function moveTo(key: string, to: number) {
+	function moveTo(key: string, to: number, revealMoved = false) {
 		try {
 			moveSlot(key, to);
 		} catch (e) {
@@ -966,7 +971,7 @@
 			position: to + 1,
 			total: own.length
 		});
-		void settle(key);
+		void settle(key, revealMoved);
 	}
 	async function hide(key: string) {
 		const label = slotLabelMessage(m, key);
@@ -1263,7 +1268,7 @@
 				}
 				if (source.hidden) void showHidden(source.key, target.to);
 				else {
-					moveTo(source.key, target.to);
+					moveTo(source.key, target.to, !source.rail);
 					if (source.rail)
 						void tick().then(() =>
 							rail
