@@ -1011,6 +1011,8 @@ function syncProjectRef(p: StoredProject) {
  *  only opening it reloads the record. The summary is not work the save depends on, so a read failure is logged, never
  *  reported as a failed save. */
 export async function syncStoredProject(id: string) {
+	// The pending open may have read its record before the background save committed.
+	if (opening === id) openingIdentityRevision++;
 	const record = await db.get<StoredProject>('projects', id).catch((error: unknown) => {
 		console.error('saved character summary', error);
 		return undefined;

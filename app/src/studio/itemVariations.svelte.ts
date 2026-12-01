@@ -513,8 +513,7 @@ export async function refreshItemVariations(projectId: string, known?: StoredPro
 }
 
 async function refreshAfterSaving(projectId: string) {
-	const opening = openingProjectId();
-	if (doc.id !== projectId || (opening && opening !== projectId)) {
+	if (doc.id !== projectId || openingProjectId()) {
 		await syncStoredProject(projectId);
 		return false;
 	}

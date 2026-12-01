@@ -8,6 +8,7 @@ import {
 	selectedItemDetails,
 	openClipTool,
 	openItemSection,
+	currentCharacterAction,
 	inspectStage,
 	openAccount,
 	pickItem,
@@ -10632,12 +10633,11 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await reloadStudio(page);
 	await shop.click();
 	await expect(batch).toContainText('2 drafts');
-	await page.evaluate(async () => {
-		const path = '/src/studio/state.svelte.ts';
-		const state = await import(path);
-		state.ui.frameProject = state.doc.id;
-		state.ui.sheet = 'adjustFrame';
-	});
+	await page.locator('.project-btn').click();
+	await currentCharacterAction(page, 'View and edit…');
+	const details = page.getByRole('dialog', { name: manifest.name, exact: true });
+	await openItemSection(details, 'Frame & directions');
+	await details.getByRole('button', { name: /^Adjust frame/ }).click();
 	const frame = page.getByRole('dialog', { name: 'Adjust frame', exact: true });
 	await expect(frame).toContainText(
 		'Keep or dismiss this character’s item drafts before adjusting the frame.'

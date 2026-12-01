@@ -3976,6 +3976,30 @@ describe('optional review', () => {
 		}
 	});
 
+	test('a background item save invalidates a stale character read without canceling the switch', async () => {
+		const first = pending<unknown>();
+		const stale = opened();
+		const latest = opened();
+		latest.project.manifest.items.push({
+			...latest.project.manifest.items[0],
+			id: 'shop-hat',
+			slot: 'head',
+			name: 'Shop hat'
+		});
+		mocks.source.mockReturnValueOnce(first.promise).mockResolvedValueOnce(latest);
+		const s = await import('../../src/studio/state.svelte.ts');
+		s.doc.id = 'previous';
+		const opening = s.openProject('next');
+		await vi.waitFor(() => expect(mocks.source).toHaveBeenCalledOnce());
+		await s.syncStoredProject('next');
+		first.resolve(stale);
+		await opening;
+		expect(s.doc.id).toBe('next');
+		expect(s.store.project?.manifest.items).toContainEqual(
+			expect.objectContaining({ id: 'shop-hat' })
+		);
+	});
+
 	test('an unreadable record after another tab changed this character keeps it open and says so', async () => {
 		routeMock(async () => null);
 		vi.stubGlobal('addEventListener', vi.fn());
