@@ -3771,7 +3771,7 @@ for (const screen of [
 		});
 	});
 
-test('category Random is one named undo step and Equipped keeps Random look reachable on a 320 px phone', async ({
+test('category menu Random is one named undo step and Equipped keeps Random look reachable on a 320 px phone', async ({
 	page
 }) => {
 	// Not about onboarding: the first-visit tips are already done.
@@ -3788,13 +3788,16 @@ test('category Random is one named undo step and Equipped keeps Random look reac
 	const undo = page.locator('.header-undo'),
 		redo = page.locator('.header-redo');
 	await expect(undo).toBeDisabled();
-	await page.getByRole('button', { name: 'Random head item', exact: true }).click();
+	const slotMenu = page.locator('#slot-menu');
+	await page.getByRole('button', { name: 'More actions for Head', exact: true }).click();
+	await slotMenu.getByRole('menuitem', { name: 'Random head item', exact: true }).click();
 	await expect(undo).toHaveAccessibleName('Undo Random head item');
 	await undo.click();
 	await expect(undo).toBeDisabled();
 	await expect(redo).toHaveAccessibleName('Redo Random head item');
 	// The demo wears its only body item: Random keeps it and re-rolls its colors, as one named undo step.
-	const bodyRandom = page.getByRole('button', { name: 'Random body item', exact: true });
+	await page.getByRole('button', { name: 'More actions for Body', exact: true }).click();
+	const bodyRandom = slotMenu.getByRole('menuitem', { name: 'Random body item', exact: true });
 	await expect(bodyRandom).toBeEnabled();
 	await bodyRandom.click();
 	await expect(undo).toHaveAccessibleName('Undo Random body item');
@@ -3819,6 +3822,10 @@ test('category Random is one named undo step and Equipped keeps Random look reac
 	// Phones move lower-frequency actions into More, so the character name stays whole.
 	for (const width of [390, 320]) {
 		await page.setViewportSize({ width, height: 568 });
+		await page.mouse.move(0, 0);
+		await expect(
+			page.getByRole('button', { name: 'More actions for Head', exact: true })
+		).toHaveCSS('opacity', '1');
 		await expect
 			.poll(() =>
 				page.locator('.name-line .name-text').evaluate((h) => h.scrollWidth <= h.clientWidth)
