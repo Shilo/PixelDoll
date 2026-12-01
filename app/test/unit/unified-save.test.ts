@@ -6,6 +6,7 @@ import {
 	type UnifiedRasterEdit
 } from '../../src/lib/frames/unified-save.ts';
 import { projectUnifiedEditor } from '../../src/lib/frames/unified-projection.ts';
+import { unifiedDraftBinding, unifiedDraftStore } from '../../src/lib/frames/unified-draft.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { flipH } from '../../src/lib/rig/mirror.ts';
 import { baseHashOf, cellHash, storedCellHashes } from '../../src/lib/rig/rig.ts';
@@ -246,7 +247,7 @@ test('refuses a mixed save after a native binding changes or the checkpoint is t
 	expect(await db.get('projects', key)).toEqual(peer);
 });
 
-test('keeps session mirror ownership after a save makes independent equipment match the source', async () => {
+test('keeps independent mirror ownership through reopening, draft recovery, and another save', async () => {
 	const { record, images, edits, read, hatHash, newHat, background } =
 		await fixture('mirror-owner');
 	const rows = (project: StoredProject) =>
@@ -287,23 +288,44 @@ test('keeps session mirror ownership after a save makes independent equipment ma
 	const accepted = await read();
 	expect(rows(accepted)[0].north).toEqual([independentHash, independentHash]);
 	expect(rows(accepted)[1].north).toBeUndefined();
+	expect(accepted.manifest.items[1].layers[0].independentMirrors).toEqual({
+		'walk/north/1': independentHash
+	});
 
 	const nextHat = structuredClone(newHat);
 	nextHat.data.set([60, 70, 80, 255], 12);
 	const acceptedImages = new Map([...session.images, ...first.images]);
+	const drafts = unifiedDraftStore(record.id);
+	const binding = await unifiedDraftBinding(accepted);
+	const draft = await drafts.write(binding, { edits: paint(nextHat), joints: {} });
+	const restored = await unifiedDraftStore(record.id).resume(binding, draft);
+	const reopened = projectUnifiedEditor(
+		{ manifest: accepted.manifest, images: acceptedImages },
+		{
+			projectId: record.id,
+			itemId: gear.itemId,
+			clip: 'walk',
+			facing: 'north',
+			occurrence: 0,
+			tool: 'pencil'
+		},
+		{ restored: restored.edits }
+	);
+	const bound = reopened.bind({
+		sessionId: 'reopened-mirror',
+		frames: Object.fromEntries(reopened.session.frames.map(({ key }) => [key, key])),
+		layers: Object.fromEntries(reopened.session.layers.map(({ key }) => [key, key]))
+	});
+	expect(bound.linkedTarget(reopened.initial, bound.target(reopened.initial, 0)!)).toBe(false);
+	expect(bound.linkedTarget(reopened.initial, bound.target(reopened.initial, 1)!)).toBe(true);
 	const saveAgain = () =>
-		publishUnifiedFrameEdit(
-			accepted,
-			acceptedImages,
-			paint(nextHat),
-			'mirror-second',
-			undefined,
-			undefined,
-			session
-		);
+		publishUnifiedFrameEdit(accepted, acceptedImages, restored.edits, 'mirror-second');
 	const concurrent = structuredClone(accepted);
-	rows(concurrent)[0].north![0] = linkedHash;
+	delete concurrent.manifest.items[1].layers[0].independentMirrors;
 	await db.put('projects', record.id, concurrent);
+	expect(
+		(await publishUnifiedFrameEdit(record, session.images, paint(newHat), 'mirror-first')).status
+	).toBe('conflict');
 	expect((await saveAgain()).status).toBe('conflict');
 	expect(await read()).toEqual(concurrent);
 	await db.put('projects', record.id, accepted);

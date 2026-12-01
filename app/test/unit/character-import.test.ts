@@ -4,6 +4,7 @@ import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import { cellImg, composeCell } from '../../src/lib/compose/compose.ts';
 import { exportFiles } from '../../src/lib/export/export.ts';
 import { validate } from '../../src/lib/export/generic.ts';
+import { restoreOriginals } from '../../src/lib/frames/fix.ts';
 import { buildExport, moveProject } from '../../src/lib/export/build.ts';
 import { defaultExportSettings } from '../../src/lib/store/export-settings.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
@@ -24,6 +25,7 @@ import { flipH } from '../../src/lib/rig/mirror.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { rigReady, setupPlan } from '../../src/lib/rig/setup.ts';
 import { expectPixels } from './pixels.ts';
+import { equipmentFixture } from './equipment-fixture.ts';
 import {
 	CharacterImportError,
 	projectEntries,
@@ -200,6 +202,58 @@ test('an import replaces a supplied mirror, preserves sparse moves and round-tri
 	expect((await readCharacterZip(await zip(exported.entries))).project.manifest).toEqual(
 		next.manifest
 	);
+});
+
+test('Directions clears ownership and gear undo for a relink even when West keeps the same hash', async () => {
+	const project = await equipmentFixture();
+	const { manifest, images } = project;
+	manifest.rig.directions.push({ id: 'east' }, { id: 'west' });
+	const [base, gear] = manifest.items;
+	const layer = gear.layers[0];
+	for (const item of manifest.items) {
+		const rows = item.layers[0].cells!.rest;
+		const east = rows.south![0]!;
+		const west = flipH(images.get(east)!);
+		const westHash = await cellHash(west);
+		images.set(westHash, west);
+		rows.east = [east];
+		rows.west = [westHash];
+	}
+	const east = layer.cells!.rest.east![0]!;
+	const west = layer.cells!.rest.west![0]!;
+	layer.independentMirrors = { 'rest/west/0': west };
+	gear.frameEdits = [
+		{
+			version: 'frames-v1',
+			id: 'old-edit',
+			anim: 'rest',
+			frames: (['east', 'west', 'south'] as const).map((dir) => ({
+				dir,
+				cell: 0,
+				layers: [{ id: 'main', before: null, after: dir === 'west' ? west : east }],
+				cut: { before: null, after: null }
+			}))
+		}
+	];
+	base.frameEdits = structuredClone(gear.frameEdits);
+	expect(restoreOriginals(manifest, gear)?.count).toBe(3);
+
+	const linked = [{ id: 'south' }, { id: 'east' }, { id: 'west', mirrorOf: 'east' }] as const;
+	const relinked = await configureImportedDirections(project, [...linked]);
+	const [nextBase, nextGear] = relinked.manifest.items;
+	expect(nextGear.layers[0].cells!.rest.west).toEqual([west]);
+	expect(nextGear.layers[0].independentMirrors).toBeUndefined();
+	expect(nextBase.frameEdits).toEqual(base.frameEdits);
+	expect(
+		restoreOriginals(relinked.manifest, nextGear)?.frames.map(({ first }) => first.dir)
+	).toEqual(['south']);
+
+	// An unrelated change keeps a live mirror mark, and unlinking clears it.
+	nextGear.layers[0].independentMirrors = { 'rest/west/0': west };
+	const retained = await configureImportedDirections(relinked, linked.slice(1));
+	expect(retained.manifest.items[1].layers[0].independentMirrors).toEqual({ 'rest/west/0': west });
+	const unlinked = await configureImportedDirections(relinked, manifest.rig.directions);
+	expect(unlinked.manifest.items[1].layers[0].independentMirrors).toBeUndefined();
 });
 
 test('unlinking a source-only import creates independent West, even if East is not imported', async () => {

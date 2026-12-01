@@ -1,5 +1,6 @@
 import { layerFrame } from '../compose/compose.ts';
 import { hasCells } from '../dress/dress.ts';
+import { replayable } from '../frames/history.ts';
 import type { Img } from '../image/png.ts';
 import { retainItemQa } from '../items/qa-summary.ts';
 import { retainSlotDirections } from '../items/slots.ts';
@@ -344,8 +345,14 @@ function pruneCharacterDirections(
 	const { manifest } = result;
 	const { rig } = manifest;
 	const keep = new Set(directions.map(({ id }) => id));
+	const unchangedMirrors = new Set(
+		directions.flatMap(({ id, mirrorOf }) =>
+			mirrorOf && !changed.has(id) && !changed.has(mirrorOf) ? [id] : []
+		)
+	);
 	const keepKey = (key: string) => keep.has(key.split('/')[1] as DirectionName);
 	const keepQa = (key: string) => keepKey(key) && !changed.has(key.split('/')[1] as DirectionName);
+	const directionsChanged = changed.size > 0 || keep.size !== rig.directions.length;
 	rig.directions = directions.map((dir) => ({ ...dir }));
 	for (const move of rig.animations) {
 		pruneDirections(move.sources, keep);
@@ -360,8 +367,16 @@ function pruneCharacterDirections(
 		for (const row of Object.values(track)) pruneDirections(row, keep);
 	manifest.slots = retainSlotDirections(manifest.slots, rig.directions);
 	for (const item of manifest.items) {
-		for (const layer of item.layers)
+		for (const layer of item.layers) {
 			for (const row of Object.values(layer.cells ?? {})) pruneDirections(row, keep);
+			if (!layer.independentMirrors) continue;
+			layer.independentMirrors = Object.fromEntries(
+				Object.entries(layer.independentMirrors).filter(([key]) =>
+					unchangedMirrors.has(key.split('/')[1] as DirectionName)
+				)
+			);
+			if (!Object.keys(layer.independentMirrors).length) delete layer.independentMirrors;
+		}
 		for (const row of Object.values(item.baseCut ?? {})) pruneDirections(row, keep);
 		pruneDirections(item.dressed, keep);
 		for (const key of ['coverage', 'pending'] as const)
@@ -372,6 +387,24 @@ function pruneCharacterDirections(
 		if (item.unfitted) item.unfitted = item.unfitted.filter(({ dir }) => !dir || keepQa(`/${dir}`));
 		if (item.paletteRepairs)
 			item.paletteRepairs = item.paletteRepairs.filter(({ dir }) => keepQa(`/${dir}`));
+		if (item.slot !== 'body' && directionsChanged && item.frameEdits) {
+			// Rebuilt rows can still match the old hashes. Restoring just the source of a rebuilt
+			// stored mirror could also leave the pair out of sync.
+			item.frameEdits = item.frameEdits.filter(replayable).flatMap((edit) => {
+				const frames = edit.frames.filter(({ dir, cell }) => {
+					if (!keepQa(`/${dir}`)) return false;
+					const rebuilt = directions.find(
+						({ id, mirrorOf }) => mirrorOf === dir && !unchangedMirrors.has(id)
+					);
+					return (
+						!rebuilt ||
+						!item.layers.some(({ cells }) => cells?.[edit.anim]?.[rebuilt.id]?.[cell] !== undefined)
+					);
+				});
+				return frames.length ? [{ ...edit, frames }] : [];
+			});
+			if (!item.frameEdits.length) delete item.frameEdits;
+		}
 		retainItemQa(item, keepQa);
 	}
 	for (const key of Object.keys(result.skeletons ?? {}))

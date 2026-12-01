@@ -11,6 +11,7 @@ import {
 	packIncompatible
 } from './incompatible-archive.ts';
 import { supportedFormat } from './manifest.ts';
+import { itemsWithValidMirrorOwnership } from './import.ts';
 import type { RestoredFrom, StoredProject } from './project.ts';
 import { rebindStandingRevisions, validateStandingRevisions } from './standing-archive.ts';
 import {
@@ -280,7 +281,7 @@ function canonical(record: StoredProject & { dress?: unknown }) {
 		standingRevisions,
 		...content
 	} = record;
-	const items = content.manifest.items.map(
+	const items = itemsWithValidMirrorOwnership(content.manifest).map(
 		({ frameEdits: _frameEdits, paletteRepairs: _paletteRepairs, ...item }) => item
 	);
 	const heads =

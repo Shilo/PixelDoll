@@ -96,12 +96,16 @@ function equipmentBinding(
 			frame: layerFrame(rig, layer),
 			cells: directions.map(({ id }) => {
 				const row = layer.cells?.[edit.clip]?.[id];
-				return { present: !!row, hash: row?.[edit.cell] };
+				return {
+					present: !!row,
+					hash: row?.[edit.cell],
+					independent: layer.independentMirrors?.[`${edit.clip}/${id}/${edit.cell}`]
+				};
 			})
 		}));
 	return stableStringify({
 		content,
-		layers: layers.map(({ cells: _cells, ...layer }) => layer),
+		layers: layers.map(({ cells: _cells, independentMirrors: _ownership, ...layer }) => layer),
 		rig: { baseItem: rig.baseItem, cell: rig.cell, pivot: rig.pivot, view: rig.view },
 		directions: directions.map(({ id, mirrorOf }) => ({ id, mirrorOf })),
 		clip: { cells: clip.cells, kind: clip.kind },
@@ -176,6 +180,7 @@ function bodyGuideBinding(
 interface HistoryReceipt {
 	itemId: string;
 	entry: ItemFrameEdit;
+	independentMirrors?: FramesPlan['independentMirrors'];
 }
 
 function historyReceipt(
@@ -195,6 +200,14 @@ function historyReceipt(
 				receipt.itemId !== item.id ||
 				!replayable(entry) ||
 				!entry.frames.every((frame) => holds(record.manifest, item, entry.anim, frame)) ||
+				receipt.independentMirrors?.some(({ id, key, hash }) => {
+					const [, facing, cell] = key.split('/');
+					const layer = item.layers.find((layer) => layer.id === id);
+					return (
+						layer?.independentMirrors?.[key] !== hash ||
+						layer?.cells?.[entry.anim]?.[facing as DirectionName]?.[Number(cell)] !== hash
+					);
+				}) ||
 				stableStringify(entry) !== stableStringify(receipt.entry)
 			)
 				return false;
@@ -390,6 +403,8 @@ export async function publishUnifiedFrameEdit(
 			const group = grouped.get(key);
 			if (group) {
 				group.changed.push(...plan.changed);
+				if (plan.independentMirrors?.length)
+					(group.independentMirrors ??= []).push(...plan.independentMirrors);
 				for (const [hash, image] of plan.images) group.images.set(hash, image);
 			} else grouped.set(key, plan);
 			for (const [hash, image] of plan.images) added.set(hash, image);
@@ -434,7 +449,13 @@ export async function publishUnifiedFrameEdit(
 			await verifyReplay(reviewed, reviewedImages);
 		for (const item of reviewed.manifest.items)
 			for (const entry of item.frameEdits ?? [])
-				if (entry.id.startsWith(namespace)) expected.push({ itemId: item.id, entry });
+				if (entry.id.startsWith(namespace))
+					expected.push({
+						itemId: item.id,
+						entry,
+						independentMirrors: equipment.find(({ revision }) => revision === entry.id)?.plan
+							.independentMirrors
+					});
 		for (const [hash, image] of reviewedAdded) added.set(hash, image);
 	} catch (cause) {
 		return { status: 'conflict', cause };

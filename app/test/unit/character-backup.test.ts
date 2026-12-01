@@ -157,6 +157,21 @@ test('Library backup preserves adjacent anchors and restores an indexed absence'
 	expect(Object.hasOwn(restoredPoints, 1)).toBe(false);
 });
 
+test('Library backups keep live mirror ownership and ignore stale marks in restore comparisons', async () => {
+	const { manifest } = character;
+	manifest.rig.directions.push({ id: 'east' }, { id: 'west', mirrorOf: 'east' });
+	const layer = manifest.items[1].layers[0];
+	layer.cells!.rest.west = [null];
+	layer.independentMirrors = { 'rest/west/0': null, 'absent/west/0': null };
+	const source = await readRestoreSource(await backup());
+
+	expect(source.unreadable).toBe(0);
+	expect(
+		source.characters.get(character.id)?.manifest.items[1].layers[0].independentMirrors
+	).toEqual({ 'rest/west/0': null });
+	expect((await planRestore(source)).entries[0].action).toBe('skip');
+});
+
 function addStandingRevision() {
 	const hex = [...artwork.keys()].at(-1)!;
 	const image = `sha256:${hex}` as Sha256;

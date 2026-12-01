@@ -392,6 +392,35 @@ test('a mirrored direction with its own stored rows follows its edited source', 
 	expect(plan.notes).toEqual([]);
 });
 
+test('a reviewed sheet keeps an independent transparent mirror beside a linked gear cell', async () => {
+	const { p, images, swordFg } = await project();
+	const sword = item(p, 'sword');
+	const layer = sword.layers[0];
+	const baked = flipH(images.get(swordFg)!);
+	const hash = await cellHash(baked);
+	images.set(hash, baked);
+	const rows = layer.cells!.walk;
+	rows.east = [swordFg, swordFg];
+	rows.west = [hash, null];
+	const sheet = sheetOf(p, 'sword', 'walk', 'fg');
+	px(sheet, 1, 13, [150, 150, 150, 255]);
+	px(sheet, 13, 13, [150, 150, 150, 255]);
+	// The uploaded West cell is exactly the flip of the edited East cell, but it is independent.
+	px(sheet, 22, 25, [150, 150, 150, 255]);
+	px(sheet, 17, 30, [150, 150, 150, 255]);
+	const plan = await planFrames(p, 'sword', 'walk', [{ layerId: 'fg', image: sheet }]);
+	expect(plan.notes).toContainEqual({ kind: 'mirrored', dir: 'west', of: 'east' });
+	const edited = applyPlan(p, plan, 'mirror-ownership');
+	expect(edited.layers[0].cells!.walk.west).toEqual([
+		plan.changed.find(({ dir }) => dir === 'west')!.layers[0].after,
+		null
+	]);
+	expect(edited.layers[0].independentMirrors).toEqual({ 'walk/west/1': null });
+	const restored = restoreOriginals(p.manifest, edited)!;
+	expect(restored.item.layers[0].cells!.walk.west).toEqual([hash, null]);
+	expect(restored.item.layers[0].independentMirrors).toEqual({ 'walk/west/1': null });
+});
+
 test('restore puts a multi-layer frame back with its original cut once', async () => {
 	const { p } = await project();
 	const sword = item(p, 'sword');

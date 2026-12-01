@@ -433,6 +433,7 @@ export function exportManifest(
 		for (const l of it.layers) {
 			const f = layerFrame(m.rig, l);
 			delete l.cells;
+			delete l.independentMirrors;
 			l.sheets = Object.fromEntries(m.rig.animations.map((a) => [a.id, sheetPath(it, l, a.id)]));
 			if (it.materials.some((id) => variantOf(m, {}, id)))
 				l.sourceSheets = Object.fromEntries(

@@ -16,6 +16,7 @@ import {
 import { LocalizedError } from '../message.ts';
 import { editedHistory, replayable, type FrameEdit, type FrameHistory } from './history.ts';
 import type { CellKey, Item, ItemFrameEdit, Layer, Manifest, Project } from '../store/manifest.ts';
+import { mirrorFollowsSource } from './mirror-ownership.ts';
 
 export type LayerId = Layer['id'];
 
@@ -96,6 +97,7 @@ export interface FramesPlan {
 	itemId: string;
 	anim: string;
 	changed: FrameChange[];
+	independentMirrors?: { id: LayerId; key: CellKey; hash: Sha256 | null }[];
 	/** New cell images only (hash → pixels). */
 	images: Map<Sha256, Img>;
 	/** Pixels with alpha between 1 and 254, made opaque (from 128) or transparent. */
@@ -113,7 +115,7 @@ interface PlanOptions {
 }
 
 /** Compare edited sheets against the stored frames. Only frames whose visible pixels changed get new hashes. A direction
- *  that mirrors another is never edited on its own: it follows its source, re-baked where it stores its own rows. */
+ *  that mirrors another is never edited on its own. Its linked stored cells follow the source. */
 export async function planFrames(
 	p: Project,
 	itemId: string,
@@ -179,20 +181,7 @@ export async function planFrames(
 			return next;
 		};
 		for (const [row, d] of rig.directions.entries()) {
-			if (d.mirrorOf) {
-				const source = rig.directions.findIndex((x) => x.id === d.mirrorOf);
-				for (let c = 0; c < move.cells; c++) {
-					const now = edited(row, c);
-					if (
-						!sameVisible(cellImg(p, layer, anim, d.id, c), now) &&
-						!(source >= 0 && sameVisible(flipH(edited(source, c)), now))
-					) {
-						note({ kind: 'mirrored', dir: d.id, of: d.mirrorOf });
-						break;
-					}
-				}
-				continue;
-			}
+			if (d.mirrorOf) continue;
 			if (!layer.cells?.[anim]?.[d.id]) {
 				let touched = false;
 				for (let c = 0; c < move.cells && !touched; c++) touched = !empty(edited(row, c));
@@ -208,10 +197,38 @@ export async function planFrames(
 				if (o.mark && !empty(next)) next = o.mark(d.id, c, next);
 				const saved = await change(d.id, c, next);
 				if (!saved) continue;
-				// Directions may keep a mirrored direction's own flipped rows: they follow their source.
-				for (const mirror of rig.directions)
-					if (mirror.mirrorOf === d.id && layer.cells?.[anim]?.[mirror.id])
+				// Rebuild the linked cells in materialized rows and preserve independent artwork.
+				for (const mirror of rig.directions) {
+					const hash = layer.cells?.[anim]?.[mirror.id]?.[c];
+					if (mirror.mirrorOf !== d.id || hash === undefined) continue;
+					if (isBase || mirrorFollowsSource(layer, p.images, anim, d.id, mirror.id, c))
 						await change(mirror.id, c, flipH(saved));
+					else
+						(plan.independentMirrors ??= []).push({
+							id: layer.id,
+							key: `${anim}/${mirror.id}/${c}`,
+							hash
+						});
+				}
+			}
+		}
+		const plannedCell = (dir: DirectionName, cell: number) => {
+			const update = changes.get(`${dir}/${cell}`)?.layers.find(({ id }) => id === layer.id);
+			return update
+				? (update.after && plan.images.get(update.after)) || null
+				: cellImg(p, layer, anim, dir, cell);
+		};
+		for (const [row, { id, mirrorOf }] of rig.directions.entries()) {
+			if (!mirrorOf) continue;
+			const materialized = layer.cells?.[anim]?.[id];
+			for (let cell = 0; cell < move.cells; cell++) {
+				const uploaded = edited(row, cell);
+				if (sameVisible(cellImg(p, layer, anim, id, cell), uploaded)) continue;
+				const source = !materialized && plannedCell(mirrorOf, cell);
+				const planned = materialized ? plannedCell(id, cell) : source ? flipH(source) : null;
+				if (sameVisible(planned, uploaded)) continue;
+				note({ kind: 'mirrored', dir: id, of: mirrorOf });
+				break;
 			}
 		}
 	}
@@ -285,6 +302,10 @@ export function applyPlan(p: Project, plan: FramesPlan, id: string): Item {
 		cells = m.rig.animations.find((a) => a.id === plan.anim)!.cells,
 		isBase = item.id === m.rig.baseItem;
 	const entry: ItemFrameEdit = { version: 'frames-v1', id, anim: plan.anim, frames: [] };
+	for (const { id, key, hash } of plan.independentMirrors ?? []) {
+		const layer = item.layers.find((layer) => layer.id === id);
+		if (layer) (layer.independentMirrors ??= {})[key] = hash;
+	}
 	for (const c of plan.changed) {
 		const key: CellKey = `${plan.anim}/${c.dir}/${c.cell}`;
 		const cutBefore = item.baseCut?.[plan.anim]?.[c.dir]?.[c.cell] ?? null;

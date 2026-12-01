@@ -278,6 +278,8 @@ export interface Layer {
 	role: 'fg' | 'bg';
 	z: number;
 	cells?: Record<string, Partial<Record<DirectionName, (Sha256 | null)[]>>>; // project; null = transparent
+	/** Explicitly independent materialized mirror cells, bound to their stored artwork. */
+	independentMirrors?: Partial<Record<CellKey, Sha256 | null>>;
 	sheets?: Record<string, string>; // export manifest; anim -> sheet path
 	sourceSheets?: Record<string, string>; // v2 original source-ramp sheets when canonical sheets render defaults
 	cell?: { w: number; h: number }; // v1.3.1 oversize layer (held items: 96x96); default rig.cell; always written in manifest.json

@@ -177,6 +177,52 @@ test('Character ZIP keeps frame edit PNGs for Restore originals beside identical
 	expect(incomplete.project.manifest.items[0].frameEdits?.map(({ id }) => id)).toEqual(['edit-1']);
 });
 
+test('editable exports retain owned mirror cells in scope without exposing marks to engines', async () => {
+	const source = await project();
+	const { rig } = source.manifest;
+	rig.directions.push({ id: 'east' }, { id: 'west', mirrorOf: 'east' });
+	rig.animations.push({ id: 'walk', cells: 1, loop: true, frames: [{ cell: 0, ms: 100 }] });
+	const layer = source.manifest.items[1].layers[0];
+	const hash = layer.cells!.idle.south![0]!;
+	layer.cells!.idle.east = [hash];
+	layer.cells!.idle.west = [hash];
+	layer.cells!.walk = { west: [null] };
+	source.manifest.items[0].layers[0].cells!.walk = { south: [hash] };
+	layer.independentMirrors = {
+		'idle/west/0': hash,
+		'walk/west/0': null,
+		'idle/east/0': hash,
+		'idle/west/1': null,
+		'missing/west/0': hash
+	};
+	const options = {
+		engine: 'generic' as const,
+		baked: false,
+		look: { items: { body: 'base', hair: 'hair' }, variants: {} },
+		settings: defaultExportSettings()
+	};
+	const before = structuredClone(source.manifest);
+	const decoder = new TextDecoder();
+	for (const moveId of [undefined, 'walk']) {
+		const result = await buildExport(source, {
+			...options,
+			...(moveId && { scope: { moveId } })
+		});
+		expect(result.errors).toEqual([]);
+		const files = await unzip(result.zip!);
+		const editable = JSON.parse(decoder.decode(files.get('project.json')));
+		const runtime = JSON.parse(decoder.decode(files.get('manifest.json')));
+		const expected = moveId
+			? { 'walk/west/0': null }
+			: { 'idle/west/0': hash, 'walk/west/0': null };
+		expect(editable.manifest.items[1].layers[0].independentMirrors).toEqual(expected);
+		expect(runtime.items[1].layers[0]).not.toHaveProperty('independentMirrors');
+		const imported = await readCharacterZip(result.zip!);
+		expect(imported.project.manifest.items[1].layers[0].independentMirrors).toEqual(expected);
+	}
+	expect(source.manifest).toEqual(before);
+});
+
 test('detaching omitted palette owner preserves uncolored selection', async () => {
 	const source = await project();
 	const hair = source.manifest.materials.find((material) => material.id === 'hair_tone')!;

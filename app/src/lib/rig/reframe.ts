@@ -11,7 +11,7 @@ import {
 import { makeImg, type Img } from '../image/png.ts';
 import { padKeypoints } from '../items/items.ts';
 import { LocalizedError, message, type Message } from '../message.ts';
-import type { Item, Manifest } from '../store/manifest.ts';
+import type { Item, Layer, Manifest } from '../store/manifest.ts';
 import type { StoredProject } from '../store/project.ts';
 import { rehash } from './directions.ts';
 import { HEADROOM_MIN } from './freeze.ts';
@@ -512,9 +512,21 @@ export async function reframeCharacter<R extends FrameRecord>(
 		for (const layer of item.layers) {
 			if (layer.cell) layer.cell = { w: layer.cell.w + 2 * p, h: layer.cell.h + 2 * p };
 			if (layer.pivot) layer.pivot = { x: layer.pivot.x + p, y: layer.pivot.y + q };
-			for (const rows of Object.values(layer.cells ?? {}))
-				for (const [dir, row] of Object.entries(rows ?? {}))
-					rows![dir as keyof typeof rows] = await Promise.all((row ?? []).map(moveNull));
+			const marks = layer.independentMirrors;
+			const movedMarks: NonNullable<Layer['independentMirrors']> = {};
+			for (const [clip, rows] of Object.entries(layer.cells ?? {}))
+				for (const [dir, row] of Object.entries(rows)) {
+					const facing = dir as DirectionName;
+					const moved = await Promise.all((row ?? []).map(moveNull));
+					rows[facing] = moved;
+					if (marks && row)
+						for (const [index, hash] of row.entries()) {
+							const key = `${clip}/${facing}/${index}` as const;
+							if (hash !== undefined && marks[key] === hash) movedMarks[key] = moved[index];
+						}
+				}
+			if (Object.keys(movedMarks).length) layer.independentMirrors = movedMarks;
+			else delete layer.independentMirrors;
 		}
 		const dressed = item.dressed;
 		if (dressed)

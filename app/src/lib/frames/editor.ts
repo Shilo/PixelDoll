@@ -7,6 +7,7 @@ import type { DirectionName } from '../rig/rig.ts';
 import type { Project } from '../store/manifest.ts';
 import type { FramesPlan } from './fix.ts';
 import { boundCarriedFit, type BodyFitting } from './body-fit-record.ts';
+import { mirrorFollowsSource } from './mirror-ownership.ts';
 
 export interface FrameEditorTarget {
 	itemId: string;
@@ -16,15 +17,6 @@ export interface FrameEditorTarget {
 
 export interface FrameEditorIntent extends FrameEditorTarget {
 	cell: number;
-}
-
-/** A materialized linked view may contain pixels of its own. Preserve those during source edits. */
-export function isBakedMirror(image: Img | null, saved: Img | null | undefined): boolean {
-	if (!image || !saved) return image === saved;
-	if (image.w !== saved.w || image.h !== saved.h || image.data.length !== saved.data.length)
-		return false;
-	const reflected = flipH(image);
-	return reflected.data.every((value, index) => value === saved.data[index]);
 }
 
 const unavailable = () =>
@@ -178,15 +170,28 @@ async function appendEquipmentFrame(
 		await add(source.id, next);
 		// Match the projection's ownership from when the editor opened. A source edit can
 		// happen to match a separate mirror without making that mirror editable in this session.
-		const originalRows = originalItem.layers.find(({ id }) => id === part.id)?.cells?.[clip.id];
-		const sourceHash = originalRows?.[source.id]?.[cell];
-		const original = sourceHash ? sessionArtwork.images.get(sourceHash) : sourceHash;
+		const originalLayer = originalItem.layers.find(({ id }) => id === part.id);
+		if (!originalLayer) throw unavailable();
 		for (const direction of project.manifest.rig.directions) {
-			if (direction.mirrorOf !== source.id || !rows?.[direction.id]) continue;
-			const hash = originalRows?.[direction.id]?.[cell];
-			const reflected = hash ? sessionArtwork.images.get(hash) : hash;
-			if (original !== undefined && isBakedMirror(original, reflected))
+			const hash = rows?.[direction.id]?.[cell];
+			if (direction.mirrorOf !== source.id || hash === undefined) continue;
+			if (
+				mirrorFollowsSource(
+					originalLayer,
+					sessionArtwork.images,
+					clip.id,
+					source.id,
+					direction.id,
+					cell
+				)
+			)
 				await add(direction.id, flipH(next));
+			else
+				(plan.independentMirrors ??= []).push({
+					id: part.id,
+					key: `${clip.id}/${direction.id}/${cell}`,
+					hash
+				});
 		}
 	}
 	for (const [dir, layers] of writes) plan.changed.push({ dir, cell, layers });

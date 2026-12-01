@@ -26,7 +26,8 @@ import { DEFAULT_MOVE, type Sha256 } from '../rig/rig.ts';
 import { dollPixels, equipped as wornItems, hiddenSlots } from '../runtime/paperdoll.js';
 import type { DirectionName, Item, Layer, Preset, Project } from '../store/manifest.ts';
 import { bodyEditorFrame, bodyEditorUnavailable } from './body-editor.ts';
-import { canEditEquipmentFrame, isBakedMirror, withCarriedEditorArtwork } from './editor.ts';
+import { canEditEquipmentFrame, withCarriedEditorArtwork } from './editor.ts';
+import { mirrorFollowsSource } from './mirror-ownership.ts';
 import type { BodyFitting } from './body-fit-record.ts';
 
 export interface UnifiedEditorIntent {
@@ -509,10 +510,16 @@ export function projectUnifiedEditor(
 			const cached = cache.get(raster);
 			if (cached !== undefined) return cached;
 			const source = frameSources.get(raster.frame);
-			const row = source && raster.piece.layer.cells?.[source.clip]?.[context.facing];
-			const saved = source && row?.[source.cell];
 			const linked =
-				row === undefined || isBakedMirror(raster.image, saved ? images.get(saved) : saved);
+				!!source &&
+				mirrorFollowsSource(
+					raster.piece.layer,
+					images,
+					source.clip,
+					context.sourceFacing,
+					context.facing,
+					source.cell
+				);
 			cache.set(raster, linked);
 			return linked;
 		}

@@ -8,6 +8,7 @@ import { validate } from '../export/generic.ts';
 import {
 	baseHashOf,
 	cellHash,
+	cellKey,
 	DEFAULT_MOVE,
 	DIRECTIONS,
 	pinnedArtwork,
@@ -18,7 +19,7 @@ import {
 import { normalize, opaqueBox, pivotOf } from '../rig/normalize.ts';
 import { stateClipId, stateClipName } from '../rig/poses.ts';
 import { roomFrame, standingRoom } from '../rig/reframe.ts';
-import type { Manifest, Project } from './manifest.ts';
+import type { CellKey, Layer, Manifest, Project } from './manifest.ts';
 import { CURRENT_FORMAT, supportedFormat } from './manifest.ts';
 import type { StoredProject } from './project.ts';
 import { checkExportIdentity, defaultCharacterExportId } from './identity.ts';
@@ -128,6 +129,44 @@ function restoreAnchorHoles(anchors: unknown): void {
 	}
 }
 
+/** Keep editable mirror marks only where the scoped rig still has that exact stored cell. */
+export function itemsWithValidMirrorOwnership({ rig, items }: Manifest): Manifest['items'] {
+	const hasMarks = (item: Manifest['items'][number]) =>
+		item.layers?.some((layer) => layer?.independentMirrors !== undefined);
+	if (!items.some(hasMarks)) return items;
+	const clips = new Map(rig.animations.map(({ id, cells }) => [id, cells]));
+	const mirrors = new Set(
+		rig.directions.filter((direction) => direction?.mirrorOf).map(({ id }) => id)
+	);
+	return items.map((item) =>
+		hasMarks(item) ? { ...item, layers: item.layers.map(retainMarks) } : item
+	);
+
+	function retainMarks(layer: Layer): Layer {
+		const { independentMirrors, ...rest } = layer;
+		if (independentMirrors === undefined) return layer;
+		if (!plainObject(independentMirrors)) return rest;
+		const marks: NonNullable<Layer['independentMirrors']> = {};
+		for (const [key, hash] of Object.entries(independentMirrors)) {
+			const [clip, facing, index] = key.split('/') as [string, DirectionName, string];
+			const cell = Number(index);
+			const stored = layer.cells?.[clip]?.[facing]?.[cell];
+			if (
+				key === cellKey(clip, facing, cell) &&
+				Number.isInteger(cell) &&
+				cell >= 0 &&
+				cell < (clips.get(clip) ?? 0) &&
+				mirrors.has(facing) &&
+				stored !== undefined &&
+				stored === hash &&
+				(stored === null || hashPattern.test(stored))
+			)
+				marks[key as CellKey] = stored;
+		}
+		return Object.keys(marks).length ? { ...rest, independentMirrors: marks } : rest;
+	}
+}
+
 /** Checks editable archive limits and restores the in-memory representation of indexed anchor absence. */
 export function manifestShape(m: Manifest) {
 	if (
@@ -219,6 +258,7 @@ export function manifestShape(m: Manifest) {
 					'import.error.tooManyPixels'
 				);
 		}
+	m.items = itemsWithValidMirrorOwnership(m);
 }
 
 /** Editable data travels alongside engine files; includes original cells, rest views and rig metadata. */
@@ -249,7 +289,7 @@ export async function projectEntries(
 				JSON.stringify({
 					format: editorState ? 'pixeldoll-project/3' : 'pixeldoll-project/1',
 					// JSON writes empty anchor cells as null. manifestShape restores their holes on import.
-					manifest: p.manifest,
+					manifest: { ...p.manifest, items: itemsWithValidMirrorOwnership(p.manifest) },
 					...details,
 					...(editorState && { editorState })
 				})

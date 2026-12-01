@@ -213,9 +213,17 @@ test('a backed-up move comes back free onto the same character, with its items a
 
 test('a move this character already has is offered as present, a different one with its name is kept as a copy', async () => {
 	const hero = await character();
+	const other = await character({ walk: 3 });
+	for (const project of [hero, other]) {
+		project.manifest.rig.directions.push({ id: 'east' }, { id: 'west', mirrorOf: 'east' });
+		const standing = project.manifest.items[0].layers[0].cells!.default;
+		standing.east = [...standing.south!];
+	}
+	const heroHair = hero.manifest.items[1].layers[0];
+	heroHair.cells!.walk.west = [null, null];
+	heroHair.independentMirrors = { 'walk/west/0': null };
 	const zip = await walkZip(hero);
 	expect((await planMoveImport(target(hero), zip, options)).rows[0].action).toBe('present');
-	const other = await character({ walk: 3 });
 	const plan = await planMoveImport(target(other), zip, options);
 	expect(plan.rows[0]).toMatchObject({
 		action: 'copy',
@@ -230,6 +238,7 @@ test('a move this character already has is offered as present, a different one w
 		hero.manifest.items[1].layers[0].cells!.walk
 	);
 	expect(record.manifest.items[1].coverage).toContain('walk-2/south/0');
+	expect(record.manifest.items[1].layers[0].independentMirrors).toEqual({ 'walk-2/west/0': null });
 	// The copy's frames come from the same paid call as this character's walk: listed once, now producing both.
 	expect(record.manifest.items[0].provenance).toHaveLength(1);
 	expect(copy.sources!.south!.provenance).toEqual([0]);
