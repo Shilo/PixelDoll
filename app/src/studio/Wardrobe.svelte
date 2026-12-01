@@ -51,6 +51,7 @@
 		genOf,
 		genProgress,
 		openNewItem,
+		openImport,
 		randomize,
 		randomizeGroup,
 		groupRandomChoices,
@@ -108,6 +109,7 @@
 		Eye,
 		EyeOff,
 		GripVertical,
+		Import,
 		Luggage,
 		Pencil,
 		PersonStanding,
@@ -2155,6 +2157,7 @@
 								}}><Eye size={16} aria-hidden="true" />{t('wardrobe.showSlot')}</button
 							>
 						{:else}
+							{@const canImport = !isDemo() && !favoritesOnly}
 							{#if slotItemActions}
 								{@const actions = slotItemActions}
 								{@const lower = getLocale() === 'en' ? s.label.toLowerCase() : s.label}
@@ -2188,8 +2191,23 @@
 										lower
 									})}</button
 								>
-								<hr />
 							{/if}
+							{#if canImport}
+								<button
+									class="row"
+									data-variant="quiet"
+									role="menuitem"
+									data-trail="slotMenu.import"
+									onclick={() => {
+										closeSlotMenu();
+										openImport('items', undefined, s.key);
+									}}
+									><Import size={16} aria-hidden="true" />{openerLabel(
+										t('itemImport.title')
+									)}<SurfaceChevron /></button
+								>
+							{/if}
+							{#if slotItemActions || canImport}<hr />{/if}
 							<button
 								class="row"
 								data-variant="quiet"

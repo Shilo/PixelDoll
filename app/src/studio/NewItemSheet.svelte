@@ -491,7 +491,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 	backTo={t('newItem.title')}
 	opener={isDemo() || importing || variation
 		? undefined
-		: { label: t('itemImport.title'), icon: Import, iconOnly: true, onclick: () => page(true) }}
+		: { label: t('moveImport.import'), icon: Import, compact: true, onclick: () => page(true) }}
 	locked={importing && importer.busy && !!importer.review}
 	footer={isDemo() ? undefined : importing ? (importer.ready ? importFoot : undefined) : foot}
 >
