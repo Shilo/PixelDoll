@@ -12404,11 +12404,8 @@ test('standing-first items quote standing and draw selected custom moves togethe
 		window.dispatchEvent(new StorageEvent('storage', { key, newValue: next }));
 	});
 	await expect(page.getByRole('heading', { name: 'Fit gear to this move' })).toBeVisible();
-	await page.getByRole('button', { name: 'More actions for Custom walk', exact: true }).click();
-	await expect(page.getByRole('menuitem', { name: 'View and edit…', exact: true })).toHaveAttribute(
-		'data-tip-anchor',
-		'generate-items'
-	);
+	await expect(customWalkActions).toHaveAttribute('data-tip-revealed', '');
+	await customWalkActions.click();
 	await openClipTool(page, /^Generate items/);
 	const picker = page.getByRole('dialog', { name: 'Generate items for Custom walk', exact: true });
 	await expect(page.getByRole('heading', { name: 'Fit gear to this move' })).toHaveCount(0);
