@@ -4053,15 +4053,15 @@ test('Moves stays in place, disabled with its reason, in the live views', async 
 	const tabs = page.getByRole('tablist', { name: 'Customization panels' });
 	const moves = tabs.getByRole('tab', { name: 'Moves', exact: true });
 	const states = tabs.getByRole('tab', { name: 'States', exact: true });
-	const shop = tabs.getByRole('tab', { name: 'Try on', exact: true });
+	const tryOn = page.getByRole('tab', { name: 'Try on', exact: true });
+	await expect(tryOn).toBeVisible();
 	const before = (await moves.boundingBox())!;
 	const views = page.getByRole('group', { name: 'Character view', exact: true });
 	for (const view of ['Top-down', 'Side-scroller']) {
 		await views.getByRole('button', { name: view, exact: true }).click();
 		await expect(moves).toHaveAttribute('aria-disabled', 'true');
 		await expect(states).toHaveAttribute('aria-disabled', 'true');
-		await expect(shop).toHaveAttribute('aria-disabled', 'true');
-		await expect(shop).toHaveAccessibleDescription('Open Preview to try on looks.');
+		await expect(tryOn).toHaveCount(0);
 		await expect(moves).toHaveAccessibleDescription(/Moves are picked in Preview/);
 		const box = (await moves.boundingBox())!;
 		expect(Math.abs(box.x - before.x) + Math.abs(box.width - before.width)).toBeLessThan(1);
@@ -4091,7 +4091,8 @@ test('Moves stays in place, disabled with its reason, in the live views', async 
 	await expect(page.locator('.world-notes')).not.toContainText('missing —');
 	await views.getByRole('button', { name: 'Preview', exact: true }).click();
 	await expect(moves).not.toHaveAttribute('aria-disabled', 'true');
-	await expect(shop).not.toHaveAttribute('aria-disabled', 'true');
+	await tabs.getByRole('tab', { name: 'Wardrobe', exact: true }).click();
+	await expect(tryOn).toBeVisible();
 });
 
 test('customization panel docks on either side, gives the stage its width back and resets on reload', async ({
