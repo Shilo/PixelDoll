@@ -2248,7 +2248,7 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	const editor = page.getByRole('dialog', { name: /^Frame Editor/ });
 	const host = editor.locator('pixel-editor');
 	const close = host.getByRole('button', { name: 'Close', exact: true });
-	const save = host.getByRole('button', { name: /^Save to / });
+	const save = host.getByRole('button', { name: 'Save', exact: true });
 	await expect(
 		host.getByRole('combobox', { name: 'Animation' }).locator('option:checked')
 	).toHaveText('Standing reference');
@@ -2280,7 +2280,7 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await host.getByRole('button', { name: /^Document:/ }).click();
 	await host.getByText(/^Restore draft from /).click();
 	await save.click();
-	await expect(host.getByRole('button', { name: /^Save to / })).toHaveAccessibleDescription(
+	await expect(host.getByRole('button', { name: 'Save', exact: true })).toHaveAccessibleDescription(
 		/Saved to /
 	);
 	const after = await read();

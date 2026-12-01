@@ -3172,7 +3172,6 @@
 			"alignItem": "位置合わせを調整",
 			"editJoints": "関節を編集",
 			"importAndEdit": "インポートして編集",
-			"saveTitle": "「{name}」に保存",
 			"saved": "「{name}」に保存しました。",
 			"standing": "立ち姿のリファレンス",
 			"context": "アニメーション",

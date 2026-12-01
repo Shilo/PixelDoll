@@ -544,7 +544,7 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 		})
 	).toEqual(['Body']);
 	await host.getByRole('application').press('ArrowRight');
-	const saveBody = host.getByRole('button', { name: /^Save to / });
+	const saveBody = host.getByRole('button', { name: 'Save', exact: true });
 	await expect(saveBody).toBeEnabled();
 	const fileActions: string[] = [];
 	const downloadStarted = () => fileActions.push('download');
@@ -553,9 +553,9 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 	copy.on('filechooser', pickerOpened);
 	try {
 		await saveBody.click();
-		await expect(host.getByRole('button', { name: /^Save to / })).toHaveAccessibleDescription(
-			/Saved to /
-		);
+		await expect(
+			host.getByRole('button', { name: 'Save', exact: true })
+		).toHaveAccessibleDescription(/Saved to /);
 		const afterBody = await savedBody();
 		expect(afterBody.manifest.rig.baseHash).not.toBe(beforeBody.manifest.rig.baseHash);
 		expect(afterBody.bodyFitting?.guideDenials).toEqual(

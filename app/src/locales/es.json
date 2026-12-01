@@ -3254,7 +3254,6 @@
 			"alignItem": "Ajustar la alineación",
 			"editJoints": "Editar articulaciones",
 			"importAndEdit": "Importar y editar",
-			"saveTitle": "Guardar en {name}",
 			"saved": "Guardado en {name}.",
 			"standing": "Referencia de pose de pie",
 			"context": "Animación",

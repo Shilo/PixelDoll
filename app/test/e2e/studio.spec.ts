@@ -14632,7 +14632,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	const moveScope = editor.getByRole('combobox', { name: 'Move frames' });
 	const chooseJoint = editor.getByRole('combobox', { name: 'Choose a joint' });
 	const nudgeRight = editor.getByRole('button', { name: 'Right', exact: true });
-	const save = editor.getByRole('button', { name: /^Save to Adventurer/ });
+	const save = editor.getByRole('button', { name: 'Save', exact: true });
 	const draftSaved = /Draft saved on this device\./;
 	const showOptions = async (control: Locator) => {
 		if (!(await control.isVisible())) await options.click();
@@ -14672,7 +14672,6 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 		expect(await control.evaluate((node) => node.getRootNode() instanceof ShadowRoot)).toBe(true);
 	await expect(editor.getByRole('listbox', { name: 'Frames' })).toBeVisible();
 	await expect(artwork.locator('xpath=ancestor::section')).toHaveClass(/timeline/);
-	await expect(editor.getByRole('button', { name: 'Fit to window' })).toBeInViewport();
 	const editorStatus = () =>
 		editor.evaluate(async (node) => {
 			const c = await (node as import('@pixeldoll/editor').PixelEditorElement).getController();

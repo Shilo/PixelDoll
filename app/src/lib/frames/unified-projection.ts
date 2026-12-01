@@ -774,9 +774,28 @@ export function projectUnifiedEditor(
 			return edits.flatMap((edit) => groups.get(groupKey(edit))?.rasters.map(addressOf) ?? []);
 		}
 
+		const celPalettes = new WeakMap<Raster, string[]>();
 		const palette = (address: CelAddress) => {
-			const r = lookup(address);
-			return r ? [...(colorsByItem.get(r.piece.item) ?? [])].sort((a, b) => a - b).map(toHex) : [];
+			const raster = lookup(address);
+			if (!raster) return [];
+			const cached = celPalettes.get(raster);
+			if (cached) return cached;
+			const colors = new Map<number, number>();
+			const bytes = raster.image?.data;
+			if (bytes)
+				for (let i = 0; i < bytes.length; i += 4) {
+					if (!bytes[i + 3]) continue;
+					const color = colorAt(bytes, i);
+					colors.set(color, (colors.get(color) ?? 0) + 1);
+				}
+			const observed = [...colors].sort((a, b) => b[1] - a[1]).map(([color]) => color);
+			const ramps = manifest.materials
+				.filter(({ owner }) => owner === raster.piece.item.id)
+				.flatMap(({ ramp }) => ramp.map(fromHex));
+			const choices = observed.length ? observed : [...(colorsByItem.get(raster.piece.item) ?? [])];
+			const result = [...new Set([...ramps, ...choices])].map(toHex);
+			celPalettes.set(raster, result);
+			return result;
 		};
 		return {
 			clips,

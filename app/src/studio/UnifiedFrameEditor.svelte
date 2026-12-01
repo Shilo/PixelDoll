@@ -57,6 +57,7 @@
 		close: () => void;
 	} = $props();
 	let contexts = $state.raw<readonly UnifiedContext[]>([]);
+	let paintPalette = $state.raw<readonly string[]>([]);
 	let context = $state.raw<UnifiedContext>();
 	let editorState = $state.raw<HostEditorState>();
 	let jointView = $state.raw<UnifiedJointView>();
@@ -284,7 +285,11 @@
 		const message = error || feedback || (missingCel && t('frameEditor.unified.unavailable'));
 		return {
 			timelineControls: controls,
-			fitLabel: t('imageViewer.fit'),
+			fullscreen: {
+				enterLabel: t('fullscreenButton.enterFullScreen'),
+				exitLabel: t('fullscreenButton.exitFullScreen')
+			},
+			paintPalette,
 			renameLayers: false,
 			toolOptions,
 			status: message ? { text: message, tone: error ? 'error' : 'info' } : undefined
@@ -301,8 +306,7 @@
 			.filter(Boolean)
 			.join(' ');
 		editorController.setSaveControl({
-			label: t('frameEditor.unified.saveTitle', { name }),
-			compactLabel: t('common.save'),
+			label: t('common.save'),
 			feedback: 'button',
 			detail
 		});
@@ -559,6 +563,8 @@
 					jointToolVisible = showJoints;
 					controller.setHostTools(showJoints ? [joints.tool] : []);
 				}
+				const colors = bound.palette(current.target);
+				if (colors !== paintPalette) paintPalette = colors;
 				editorState = current;
 				jointView = current.hostTool ? joints.getView() : undefined;
 			}
@@ -619,8 +625,6 @@
 				if (target.tool === 'joints' && jointToolVisible)
 					controller.setInteraction(joints.tool.interaction);
 				else controller.setTool(target.tool === 'joints' ? 'pencil' : target.tool);
-				const color = bound.palette(controller.getState().target)[0];
-				if (color) host.setColor(color);
 				controller.fit();
 				sync();
 			}
@@ -876,7 +880,7 @@
 	{@attach mountSurface}
 	oncancel={(event) => {
 		event.preventDefault();
-		requestSurfaceExit();
+		if (!document.fullscreenElement) requestSurfaceExit();
 	}}
 >
 	<div class="editor-mount" class:opening={loading || !!error} {@attach mountEditor}></div>

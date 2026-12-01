@@ -3254,7 +3254,6 @@
 			"alignItem": "Adjust alignment",
 			"editJoints": "Edit joints",
 			"importAndEdit": "Import and edit",
-			"saveTitle": "Save to {name}",
 			"saved": "Saved to {name}.",
 			"standing": "Standing reference",
 			"context": "Animation",

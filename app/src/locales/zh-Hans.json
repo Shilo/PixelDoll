@@ -3172,7 +3172,6 @@
 			"alignItem": "调整对齐",
 			"editJoints": "编辑关节",
 			"importAndEdit": "导入并编辑",
-			"saveTitle": "保存到「{name}」",
 			"saved": "已保存到「{name}」。",
 			"standing": "站立参考",
 			"context": "动画",
