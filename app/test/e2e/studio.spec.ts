@@ -10679,16 +10679,29 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await expect(newLooksTile).toHaveCount(0);
 	await expect(tryOnHeader.locator('.bu-section-count > [aria-hidden]')).toHaveText('3');
 	await expect(batch).toHaveAttribute('aria-expanded', 'false');
+	await expect(page.locator('[data-item-draft-panel] .bu-popover-arrow')).toHaveCount(0);
 	expect(posts).toEqual(['/v2/inpaint-v3']);
 	await expect(saved).toHaveCount(0);
-	await randomLook.click();
 	const review = page
 		.getByRole('region', { name: batchName, exact: true })
 		.and(page.locator('[data-item-draft-panel]'));
+	await batch.click();
 	await expect(batch).toHaveAttribute('aria-expanded', 'true');
 	await expect(batch).toBeVisible();
 	await expect(review).toHaveAttribute('aria-labelledby', (await batch.getAttribute('id'))!);
 	await expect(review).toBeVisible();
+	const arrow = review.locator(':scope > .bu-popover-arrow');
+	await expect(arrow).toBeVisible();
+	await expect(batch).toHaveAttribute('data-selected', 'true');
+	const folderBox = (await batch.boundingBox())!;
+	const arrowBox = (await arrow.boundingBox())!;
+	expect(
+		Math.abs(arrowBox.x + arrowBox.width / 2 - folderBox.x - folderBox.width / 2)
+	).toBeLessThan(2);
+	await batch.click();
+	await expect(review).toHaveCount(0);
+	await expect(batch).not.toHaveAttribute('data-selected');
+	await randomLook.click();
 	await expect(review.getByRole('button', { name: 'Back', exact: true })).toHaveCount(0);
 	const drafts = review.getByRole('group', { name: 'Looks', exact: true });
 	const candidate = (index: number) =>

@@ -107,7 +107,7 @@
 		Eye,
 		EyeOff,
 		GripVertical,
-		Luggage,
+		Briefcase,
 		Pencil,
 		PersonStanding,
 		Plus,
@@ -2297,7 +2297,7 @@
 									aria-current={equippedCurrent ? 'true' : undefined}
 									tabindex={equippedCurrent ? 0 : -1}
 									onclick={() => void showEquipped()}
-									>{#if tryingOn}<Luggage size={24} aria-hidden="true" />{:else}<PersonStanding
+									>{#if tryingOn}<Briefcase size={24} aria-hidden="true" />{:else}<PersonStanding
 											size={24}
 											aria-hidden="true"
 										/>{/if}<span class="bu-rail-label">{overviewLabel}</span><i

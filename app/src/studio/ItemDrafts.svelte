@@ -14,7 +14,7 @@
 	import { croppedThumbnail } from './experience/thumbnails.svelte.ts';
 	import type { NewLooksDraft } from './formDrafts.ts';
 	import GroupIcon from './GroupIcon.svelte';
-	import { ArrowLeft, Ban, ChevronRight, Luggage, Plus } from './icons.ts';
+	import { ArrowLeft, Ban, ChevronRight, Briefcase, Plus } from './icons.ts';
 	import ItemTileFrame, { openTileMenu } from './ItemTileFrame.svelte';
 	import {
 		acceptItemVariation,
@@ -35,6 +35,7 @@
 	} from './itemVariations.svelte.ts';
 	import { itemNameFrom } from './model.ts';
 	import { openerLabel } from './openerLabel.ts';
+	import PopoverArrow from './PopoverArrow.svelte';
 	import type { EnhanceSpec } from './promptEnhance.ts';
 	import PromptField from './PromptField.svelte';
 	import ReferenceField from './ReferenceField.svelte';
@@ -96,9 +97,9 @@
 					folder?.candidates.some((item) => itemVariationSaving(item.id));
 	});
 	const batch = $derived(batches.find((item) => item.id === activeId));
+	const activeIndex = $derived(batches.findIndex((item) => item.id === activeId));
 	const entries = $derived.by(() => {
 		const list: { kind: 'folder' | 'panel'; item: Batch }[] = [];
-		const activeIndex = batches.findIndex((item) => item.id === activeId);
 		const rowEnd = Math.min(
 			batches.length - 1,
 			(Math.floor(activeIndex / columns) + 1) * columns - 1
@@ -489,7 +490,9 @@
 		id={panelId(batch.id)}
 		data-item-draft-panel
 		aria-labelledby={folderId(batch.id)}
+		style:--folder-arrow-position={((activeIndex % columns) + 0.5) / columns}
 	>
+		<PopoverArrow />
 		<header class="folder-header">
 			{#if batch.status !== 'ready'}
 				<p class="muted small" role="status">{status(batch.status)}</p>
@@ -681,7 +684,7 @@
 									label=""
 								/>
 							{:else}
-								<Luggage size={25} />
+								<Briefcase size={25} />
 							{/each}
 						</span>
 						<span
@@ -938,11 +941,19 @@
 		margin-block: 4px 12px;
 	}
 	.draft-case {
+		position: relative;
 		display: grid;
 		grid-column: 1 / -1;
 		min-width: 0;
 		gap: 6px;
+		margin-block-start: 2px;
 		padding: 4px 8px 8px;
+	}
+	.draft-case > :global(.bu-popover-arrow) {
+		inset-block-start: -9px;
+		inset-inline-start: calc(
+			(100% + var(--shop-gap)) * var(--folder-arrow-position) - var(--shop-gap) / 2 - 6px
+		);
 	}
 	.folder-header {
 		display: flex;
