@@ -3,6 +3,7 @@ import type {
 	Clip,
 	DisplaySource,
 	EditPolicy,
+	EditProposal,
 	HostLayerInfo,
 	HostSessionInput,
 	HostSessionMapping,
@@ -410,6 +411,7 @@ export function projectUnifiedEditor(
 			tools,
 			writable: (address) => boundPolicy?.writable?.(address) ?? false,
 			moveGroup: (address) => boundPolicy?.moveGroup?.(address) ?? [],
+			previewPaint: (proposal) => boundPolicy?.previewPaint?.(proposal),
 			preflight: (proposal) => boundPolicy?.preflight?.(proposal)
 		}
 	};
@@ -499,34 +501,44 @@ export function projectUnifiedEditor(
 			return batch.flatMap((parts) => parts!.map(addressOf));
 		}
 
+		function validatePixels(proposal: EditProposal) {
+			for (const change of proposal.changes) {
+				if (change.kind !== 'pixels') continue;
+				const item = lookup(change)?.piece.item;
+				const data = proposal.readProposed(change)?.data;
+				if (!item || !data) continue;
+				const colors = colorsByItem.get(item);
+				let visible = false;
+				for (let i = 0; i < data.length; i += 4) {
+					if (!data[i + 3]) continue;
+					visible = true;
+					if (!colors?.has(colorAt(data, i))) return options.messages?.palette ?? false;
+				}
+				if (item === body && !visible) return options.messages?.bodyEmpty ?? false;
+			}
+		}
+
 		let moveTargets: Set<string> | undefined;
 		boundPolicy = {
 			writable: (address) => lookup(address)?.writable === true,
-			// The pinned API always includes the active cel. Validate the resolved batch again
-			// at commit so an invalid scope cannot degrade into a single-cel write.
+			// The editor always includes the active cel. Recheck the batch so an invalid scope cannot become a single-cel write.
 			moveGroup(address) {
 				const batch = movePlan(address);
 				moveTargets = batch && new Set(batch.map(({ frameId, layerId }) => key(frameId, layerId)));
 				return batch ?? [];
 			},
+			previewPaint: validatePixels,
 			preflight(proposal) {
-				const nativeMove = proposal.origin === 'user' && proposal.label === 'Move';
-				for (const change of proposal.changes) {
-					if (change.kind !== 'pixels') continue;
-					if (nativeMove && !moveTargets?.has(key(change.frameId, change.layerId)))
-						return options.messages?.moveRange ?? false;
-					const item = lookup(change)?.piece.item;
-					const data = proposal.readProposed(change)?.data;
-					if (!item || !data) continue;
-					const colors = colorsByItem.get(item);
-					let visible = false;
-					for (let i = 0; i < data.length; i += 4) {
-						if (!data[i + 3]) continue;
-						visible = true;
-						if (!colors?.has(colorAt(data, i))) return options.messages?.palette ?? false;
-					}
-					if (item === body && !visible) return options.messages?.bodyEmpty ?? false;
-				}
+				if (
+					proposal.origin === 'user' &&
+					proposal.label === 'Move' &&
+					proposal.changes.some(
+						(change) =>
+							change.kind === 'pixels' && !moveTargets?.has(key(change.frameId, change.layerId))
+					)
+				)
+					return options.messages?.moveRange ?? false;
+				return validatePixels(proposal);
 			}
 		};
 

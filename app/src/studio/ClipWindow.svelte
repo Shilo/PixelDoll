@@ -23,7 +23,11 @@
 	import ClipMenu from './ClipMenu.svelte';
 	import TrashDialog from './TrashDialog.svelte';
 	import SpritePreview, { type SpriteView } from './SpritePreview.svelte';
-	import { launchUnifiedEditor, unifiedFrameLaunchIntent } from './unifiedEditorLaunch.svelte.ts';
+	import {
+		firstUnifiedClipFrame,
+		launchUnifiedEditor,
+		unifiedCompositeFrameIntents
+	} from './unifiedEditorLaunch.svelte.ts';
 	import {
 		ui,
 		doc,
@@ -126,28 +130,26 @@
 			clip?.frames.some((frame) => bodyAt(direction, frame.cell))
 		) ?? []
 	);
-	function bodyEditIntent(
-		facing: string,
-		occurrence: number,
-		tool: 'pencil' | 'joints' = 'pencil'
-	) {
-		if (!base || doc.id !== projectId) return;
-		return unifiedFrameLaunchIntent(
+	function firstEditIntent(tool: 'pencil' | 'joints') {
+		if (!clip?.frames.length || !store.project || !base || doc.id !== projectId) return;
+		const occurrence = ui.anim === id ? ui.frame % clip.frames.length : 0;
+		return firstUnifiedClipFrame(
 			store.project,
-			{ projectId, itemId: base.id, clip: id, facing, occurrence, tool },
+			{ projectId, itemId: base.id, clip: id, facing: ui.dir, occurrence, tool },
 			store.exportRecord
 		);
 	}
-	function firstEditIntent(tool: 'pencil' | 'joints') {
-		if (!clip?.frames.length) return;
-		const current = ui.anim === id ? ui.frame % clip.frames.length : 0;
-		const starts = [current, ...clip.frames.keys()];
-		for (const occurrence of new Set(starts)) {
-			const target =
-				bodyEditIntent(ui.dir, occurrence, tool) ??
-				directions.map(({ id }) => bodyEditIntent(id, occurrence, tool)).find(Boolean);
-			if (target) return target;
-		}
+	function viewerEditTargets(facing: string, occurrence: number) {
+		if (doc.id !== projectId || !view.project) return [];
+		return unifiedCompositeFrameIntents(
+			store.project,
+			{ manifest: view.project.manifest, items: view.items },
+			{ projectId, clip: id, facing, occurrence, tool: 'pencil' },
+			store.exportRecord
+		).map(({ item, intent }) => ({
+			label: item.id === base?.id ? t('fixFrames.body') : item.name,
+			intent
+		}));
 	}
 	const frameIntent = $derived(firstEditIntent('pencil'));
 	const jointsIntent = $derived(firstEditIntent('joints'));
@@ -460,7 +462,7 @@
 			view={viewerView}
 			durations={clip.frames.map((frame) => frame.ms)}
 			edit={!isDemo()
-				? { label: t('frameEditor.unified.openBody'), intent: bodyEditIntent }
+				? { label: t('frameEditor.unified.title'), targets: viewerEditTargets }
 				: undefined}
 			onclose={() => (viewerView = null)}
 		/>

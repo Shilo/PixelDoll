@@ -46,6 +46,7 @@
 	import {
 		canLaunchUnifiedEditor,
 		firstUnifiedBodyFrame,
+		firstUnifiedClipFrame,
 		launchUnifiedEditor,
 		unifiedFrameLaunchIntent
 	} from './unifiedEditorLaunch.svelte.ts';
@@ -60,6 +61,7 @@
 	const live = $derived(id === doc.id && !doc.loading ? store.project : null);
 	let saved = $state.raw<Manifest | null>(null),
 		loaded = $state.raw<Project | null>(null),
+		loadedRecord = $state.raw<StoredProject>(),
 		error = $state<Message | string>(''),
 		previewError = $state<Message | string>('');
 	// The failures behind them, for Report. They only happen for a character other than the open one, so its report carries
@@ -78,7 +80,10 @@
 			}
 		);
 		openSource(id, controller.signal).then(
-			(source) => (loaded = source.project),
+			(source) => {
+				loaded = source.project;
+				loadedRecord = source.record;
+			},
 			(failure: unknown) => {
 				if (controller.signal.aborted) return;
 				previewError = errorMessage(failure);
@@ -95,6 +100,7 @@
 		return rec.manifest;
 	}
 	const project = $derived(live ?? loaded);
+	const record = $derived(id === doc.id ? store.exportRecord : loadedRecord);
 	const m = $derived(live?.manifest ?? saved ?? loaded?.manifest);
 	const base = $derived(m?.items.find((item) => item.id === m.rig.baseItem));
 	const moveRefs = $derived(m?.rig.animations ?? []);
@@ -116,7 +122,6 @@
 		)
 			return [];
 		const { rig } = project.manifest;
-		const rec = store.exportRecord;
 		return rig.directions.flatMap(({ id: facing, mirrorOf }) => {
 			const source = mirrorOf ?? facing;
 			const image = rig.rest?.[source]?.image;
@@ -126,7 +131,7 @@
 				rig,
 				image,
 				target: { projectId: id, direction: source },
-				current: rec?.id === id ? rec.standingRevisions?.[source] : undefined
+				current: record?.id === id ? record.standingRevisions?.[source] : undefined
 			});
 			return baseline ? [{ facing, source }] : [];
 		});
@@ -260,6 +265,21 @@
 		const first = firstUnifiedBodyFrame(project, project.manifest.rig.directions, preferred);
 		if (first) return { ...first, projectId: id, tool: 'pencil' };
 	});
+	const animationJointIntent = $derived.by(() => {
+		if (!project || !base || record?.id !== id) return;
+		const facing = id === doc.id ? ui.dir : undefined;
+		for (const clip of new Set([animId, ...moveRefs.map(({ id }) => id)])) {
+			const count = moveRefs.find(({ id }) => id === clip)?.frames.length ?? 0;
+			if (clip === DEFAULT_MOVE || !count) continue;
+			const occurrence = id === doc.id && ui.anim === clip ? ui.frame % count : 0;
+			const intent = firstUnifiedClipFrame(
+				project,
+				{ projectId: id, itemId: base.id, clip, facing, occurrence, tool: 'joints' },
+				record
+			);
+			if (intent) return intent;
+		}
+	});
 	const standingEditIntent = $derived.by((): UnifiedEditorIntent | undefined => {
 		if (!standingChoice || !base) return;
 		const facing = standingChoice.source;
@@ -274,6 +294,16 @@
 			tool: 'joints'
 		};
 	});
+
+	function frameDetail(intent: UnifiedEditorIntent) {
+		return [
+			displayMove(intent.clip, moveRefs),
+			t('fixFrames.frameLabel', {
+				dir: displayDirection(intent.facing),
+				n: formatNumber(intent.occurrence + 1)
+			})
+		].join(' · ');
+	}
 
 	// ---------- cost: the character's own calls, then with the items made for it ----------
 	const items = $derived(m ? ownItems(m) : []);
@@ -414,17 +444,23 @@
 									<ToolRow
 										icon={Pencil}
 										label={t('frameEditor.unified.openBody')}
-										detail={`${displayMove(frameIntent.clip, moveRefs)} · ${t(
-											'fixFrames.frameLabel',
-											{
-												dir: displayDirection(frameIntent.facing),
-												n: formatNumber(frameIntent.occurrence + 1)
-											}
-										)}`}
+										detail={frameDetail(frameIntent)}
 										aside=""
 										opens
 										trail="characterWindow.unifiedBody"
 										onclick={() => frameIntent && launchUnifiedEditor(frameIntent)}
+									/>
+								{/if}
+								{#if animationJointIntent}
+									<ToolRow
+										icon={PersonStanding}
+										label={t('frameEditor.unified.editJoints')}
+										detail={frameDetail(animationJointIntent)}
+										aside=""
+										opens
+										trail="characterWindow.unifiedJoints"
+										onclick={() =>
+											animationJointIntent && launchUnifiedEditor(animationJointIntent)}
 									/>
 								{/if}
 								{#if standingChoice}

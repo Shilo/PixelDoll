@@ -14418,6 +14418,30 @@ test('a saved character opens the Frame Editor on mobile without Developer mode'
 	await expect(
 		editor.locator('pixel-editor').getByRole('combobox', { name: 'Facing' })
 	).toBeVisible();
+	await editor.locator('pixel-editor').getByRole('button', { name: 'Close', exact: true }).click();
+
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await details.getByRole('button', { name: 'Enlarge Walk facing South', exact: true }).click();
+	const preview = page.locator('dialog.image-viewer[open]');
+	await preview.locator('.sheet-title').press('.');
+	const target = preview.getByRole('combobox', { name: 'Frame Editor', exact: true });
+	await expect(target.getByRole('option', { name: 'Body', exact: true })).toBeAttached();
+	await target.selectOption({ label: 'Steel longsword' });
+	const host = editor.locator('pixel-editor');
+	await expect(host.getByRole('combobox', { name: 'Facing' }).locator('option:checked')).toHaveText(
+		'South'
+	);
+	const editTarget = await host.evaluate(async (node) => {
+		const editor = node as import('@pixeldoll/editor').PixelEditorElement;
+		const { activeOccurrence, layers, target } = (await editor.getController()).getState();
+		return {
+			occurrence: activeOccurrence,
+			layer: layers.find(({ id }) => id === target.layerId)?.name
+		};
+	});
+	expect(editTarget).toEqual({ occurrence: 1, layer: expect.stringMatching(/^Steel longsword/) });
+	await host.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(target).toBeFocused();
 });
 
 test('Fix frames opens the selected source cell in the unified Frame Editor', async ({
@@ -14793,6 +14817,18 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await body.click();
 	await expect.poll(editorStatus).toMatchObject({ layer: 'Body', writable: true });
 	const point = await bodyPixel();
+	await editor.locator('button[data-tool="pencil"]').click();
+	await editor.evaluate((node) =>
+		(node as import('@pixeldoll/editor').PixelEditorElement).setColor('#01fe02')
+	);
+	await page.mouse.move(point.x, point.y);
+	await page.mouse.down();
+	await expect(editor.locator('.notice')).toHaveText('Pick a color from the selected artwork.');
+	const rejectedSequence = (await editorStatus()).sequence;
+	await page.mouse.up();
+	expect((await editorStatus()).sequence).toBe(rejectedSequence);
+
+	await eraser.click();
 	await page.mouse.click(point.x, point.y);
 	await expect.poll(async () => (await editorStatus()).undo).toMatch(/Erase/i);
 	await artwork.selectOption({ label: 'Walk' });

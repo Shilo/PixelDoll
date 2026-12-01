@@ -5,13 +5,16 @@
 		displayDirectionInSentence,
 		displayDirectionShort
 	} from './displayDirection.ts';
-	import { bakedFrame, composeCell, drawList } from '../lib/compose/compose.ts';
+	import { bakedFrame, composeCell } from '../lib/compose/compose.ts';
 	import type { DirectionName } from '../lib/store/manifest.ts';
 	import Sprite from './Sprite.svelte';
 	import { ui, doc, store, view, stepPreviewFrame, framesBlocked } from './state.svelte.ts';
 	import { moveDirs } from '../lib/dress/dress.ts';
 	import { displayMove } from './displayMove.ts';
-	import { launchUnifiedEditor, unifiedFrameLaunchIntent } from './unifiedEditorLaunch.svelte.ts';
+	import {
+		launchUnifiedEditor,
+		unifiedCompositeFrameIntents
+	} from './unifiedEditorLaunch.svelte.ts';
 	import { displayNestedMessage } from '../lib/i18n.ts';
 	import {
 		ChevronDown,
@@ -168,30 +171,19 @@
 		view.project && view.anim
 			? composeCell(view.project, view.items, ui.anim, d, view.cell, frame)
 			: null;
-	function editIntent(itemId: string) {
-		if (!view.anim || framesBlocked()) return;
+	const editTargets = $derived.by(() => {
+		if (!view.project || !view.anim || ui.all || framesBlocked()) return [];
 		const occurrence = ui.frame % view.anim.frames.length;
-		return unifiedFrameLaunchIntent(
+		return unifiedCompositeFrameIntents(
 			store.project,
-			{ projectId: doc.id, itemId, clip: ui.anim, facing: ui.dir, occurrence, tool: 'pencil' },
+			{ manifest: view.project.manifest, items: view.items },
+			{ projectId: doc.id, clip: ui.anim, facing: ui.dir, occurrence, tool: 'pencil' },
 			store.exportRecord
 		);
-	}
-
-	const editTargets = $derived.by(() => {
-		if (!m || !view.project || !view.anim || ui.all) return [];
-		const items = new Set(
-			drawList(view.project.manifest, view.items, ui.anim, ui.dir, view.cell).map(
-				({ item }) => item.id
-			)
-		);
-		return m.items
-			.filter(({ id }) => items.has(id) && editIntent(id))
-			.map(({ id, name }) => ({ id, label: id === m?.rig.baseItem ? t('fixFrames.body') : name }));
 	});
 
 	function editInspected(assetId: string, trigger: HTMLElement) {
-		const intent = editIntent(assetId);
+		const intent = editTargets.find(({ item }) => item.id === assetId)?.intent;
 		if (!intent) return;
 		const { playing, frame } = ui;
 		if (
@@ -367,7 +359,7 @@
 				title={t('stage.titleAllDirections0')}
 				onclick={() => (ui.all = !ui.all)}><Grid2x2 size={16} /></button
 			>
-			{#if editTargets.length === 1 && editTargets[0].id === m.rig.baseItem}
+			{#if editTargets.length === 1 && editTargets[0].item.id === m.rig.baseItem}
 				<button
 					type="button"
 					class="bu-action btn sm"
@@ -387,8 +379,10 @@
 						}}
 					>
 						<option value="" disabled>{t('frameEditor.unified.title')}</option>
-						{#each editTargets as target (target.id)}
-							<option value={target.id}>{target.label}</option>
+						{#each editTargets as { item } (item.id)}
+							<option value={item.id}
+								>{item.id === m.rig.baseItem ? t('fixFrames.body') : item.name}</option
+							>
 						{/each}
 					</select>
 					<ChevronDown size={12} />

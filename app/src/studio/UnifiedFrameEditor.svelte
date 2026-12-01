@@ -302,12 +302,11 @@
 		}
 		const message =
 			error ||
+			feedback ||
+			(missingCel && t('frameEditor.unified.unavailable')) ||
 			[
-				feedback,
-				loading && t('frameEditor.unified.loading'),
-				bodyChanged && t('frameEditor.unified.effect'),
-				missingCel && t('frameEditor.unified.unavailable'),
-				draftSaved && !workspaceCopy && t('frameEditor.draftSaved')
+				draftSaved && !workspaceCopy && t('frameEditor.draftSaved'),
+				bodyChanged && t('frameEditor.unified.effect')
 			]
 				.filter(Boolean)
 				.join(' ');
@@ -453,6 +452,7 @@
 									}),
 					messages: {
 						palette: t('frameEditor.unified.palette'),
+						bodyEmpty: t('frameEditor.body.empty'),
 						moveRange: t('frameEditor.unified.unavailable'),
 						mirror: t('frameEditor.unified.editSourceNotice')
 					}
@@ -802,7 +802,6 @@
 						void save(controller);
 						return;
 					}
-					if (event.type === 'refused') feedback = event.reason.message;
 					if (event.type === 'commit') {
 						for (const change of event.changes) {
 							if (change.kind === 'pixels') {

@@ -44,10 +44,15 @@
 			unavailable?: ReadonlyMap<string, string>;
 			onselect: (key: string) => void;
 		};
-		edit?: {
-			label: string;
-			intent: (facing: string, occurrence: number) => UnifiedEditorIntent | undefined;
-		};
+		edit?: { label: string } & (
+			| { intent: (facing: string, occurrence: number) => UnifiedEditorIntent | undefined }
+			| {
+					targets: (
+						facing: string,
+						occurrence: number
+					) => { label: string; intent: UnifiedEditorIntent }[];
+			  }
+		);
 		onclose: () => void;
 	} = $props();
 
@@ -146,12 +151,15 @@
 		});
 	});
 	const canCycle = $derived(views.length > 1 || sequence.length > 1);
-	const editIntent = $derived(image && current ? edit?.intent(current.id, shown) : undefined);
+	const editTargets = $derived(
+		edit && 'targets' in edit && image && current ? edit.targets(current.id, shown) : []
+	);
+	const editIntent = $derived(
+		edit && 'intent' in edit && image && current ? edit.intent(current.id, shown) : undefined
+	);
 
-	function openEditor(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
-		if (!editIntent) return;
-		const intent = editIntent;
-		const trigger = event.currentTarget;
+	function openEditor(intent: UnifiedEditorIntent | undefined, trigger: HTMLElement) {
+		if (!intent) return;
 		const stage = trigger.closest('dialog')?.querySelector<HTMLElement>('.viewer-stage');
 		const wasPlaying = playing;
 		if (
@@ -160,7 +168,8 @@
 				frame = intent.occurrence;
 				playing = wasPlaying;
 				void tick().then(() => {
-					if (!trigger.isConnected || trigger.disabled) stage?.focus({ preventScroll: true });
+					if (!trigger.isConnected || trigger.matches(':disabled'))
+						stage?.focus({ preventScroll: true });
 				});
 			})
 		) {
@@ -231,14 +240,36 @@
 {#snippet frameControls()}
 	{#if edit && image}
 		<div class="viewer-edit bu-floating">
-			<button
-				class="bu-action btn"
-				data-variant="quiet"
-				aria-haspopup="dialog"
-				disabled={!editIntent}
-				title={editIntent ? undefined : t('frameEditor.unified.unavailable')}
-				onclick={openEditor}><Pencil size={16} aria-hidden="true" />{edit.label}</button
-			>
+			{#if 'targets' in edit}
+				<select
+					class="bu-input viewer-direction"
+					aria-label={edit.label}
+					disabled={!editTargets.length}
+					title={editTargets.length ? undefined : t('frameEditor.unified.unavailable')}
+					value=""
+					onchange={(event) => {
+						const select = event.currentTarget;
+						const target = editTargets.find(({ intent }) => intent.itemId === select.value);
+						select.value = '';
+						openEditor(target?.intent, select);
+					}}
+				>
+					<option value="" disabled>{edit.label}</option>
+					{#each editTargets as target (target.intent.itemId)}
+						<option value={target.intent.itemId}>{target.label}</option>
+					{/each}
+				</select>
+			{:else}
+				<button
+					class="bu-action btn"
+					data-variant="quiet"
+					aria-haspopup="dialog"
+					disabled={!editIntent}
+					title={editIntent ? undefined : t('frameEditor.unified.unavailable')}
+					onclick={(event) => openEditor(editIntent, event.currentTarget)}
+					><Pencil size={16} aria-hidden="true" />{edit.label}</button
+				>
+			{/if}
 		</div>
 	{/if}
 	{#if count > 1}{@render playButton()}{/if}
@@ -286,6 +317,10 @@
 		bottom: calc(100% + 8px);
 		inline-size: max-content;
 		max-inline-size: calc(100vw - 24px);
+	}
+	.viewer-edit select {
+		max-inline-size: 100%;
+		min-block-size: 44px;
 	}
 	.viewer-edit .btn {
 		min-block-size: 44px;

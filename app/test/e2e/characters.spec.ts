@@ -2122,6 +2122,71 @@ test('import can be canceled before choosing a file and reopened', async ({ page
 	}
 });
 
+test('Character details opens measured animation joints without a Standing measurement', async ({
+	page
+}, info) => {
+	await page.addInitScript(() => localStorage.setItem('pixeldoll.agentKey', 'off'));
+	await openStudio(
+		page,
+		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
+	);
+	await page.evaluate(async () => {
+		const state = (await import(
+			'/src/studio/state.svelte.ts' as string
+		)) as typeof import('../../src/studio/state.svelte.ts');
+		const db = (await import(
+			'/src/lib/store/db.ts' as string
+		)) as typeof import('../../src/lib/store/db.ts');
+		const { LABELS } = (await import(
+			'/src/lib/rig/poses.ts' as string
+		)) as typeof import('../../src/lib/rig/poses.ts');
+		const id = await state.copyDemo();
+		await db.update<StoredProject>('projects', id, (record) => {
+			if (!record) throw new Error('Expected a saved fixture.');
+			const { rig, items } = record.manifest;
+			delete rig.rest;
+			const walk = rig.animations.find(({ id }) => id === 'walk')!;
+			const east = items.find(({ id }) => id === rig.baseItem)!.layers[0].cells!.walk!.east!;
+			const cell = walk.frames[2].cell;
+			const points = LABELS.map((label) => ({ label, x: 0.5, y: 0.5 }));
+			(walk.sources ??= {}).east = {
+				route: 'import',
+				reference: east[cell]!,
+				measured: east.map((_, index) => (index === cell ? points : [])),
+				keypoints: east.map(() => points),
+				provenance: []
+			};
+			return record;
+		});
+		await state.openProject(id);
+		state.showFrame('walk', 'west', 2);
+	});
+	await page.locator('.project-btn').click();
+	await currentCharacterAction(page, 'View and edit…');
+	const character = page.locator('dialog.character-window[open]');
+	await openItemSection(character, 'Frame & directions');
+	await expect(character.getByRole('button', { name: 'Edit standing joints' })).toHaveCount(0);
+	const trigger = character.getByRole('button', { name: 'Edit joints', exact: true });
+	await expect(trigger).toHaveAccessibleDescription('Walk · East, frame 3');
+	await trigger.click();
+
+	const editor = page.getByRole('dialog', { name: /^Frame Editor/ }).locator('pixel-editor');
+	await expect(
+		editor.getByRole('combobox', { name: 'Artwork' }).locator('option:checked')
+	).toHaveText('Walk');
+	await expect(
+		editor.getByRole('combobox', { name: 'Facing' }).locator('option:checked')
+	).toHaveText('East');
+	const editorState = await editor.evaluate(async (node) => {
+		const editor = node as import('@pixeldoll/editor').PixelEditorElement;
+		const { activeOccurrence, hostTool } = (await editor.getController()).getState();
+		return { activeOccurrence, hostTool };
+	});
+	expect(editorState).toEqual({ activeOccurrence: 2, hostTool: 'Joints' });
+	await editor.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(trigger).toBeFocused();
+});
+
 test('Character details edit and recover Standing joints on the drawn facing without equipment', async ({
 	page,
 	context
