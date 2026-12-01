@@ -3,7 +3,7 @@ import { sha256, stableStringify } from '../image/hash.ts';
 import { bytesToBase64 } from '../image/png.ts';
 import { encodePngBytes } from '../image/pngraw.ts';
 import { LocalizedError } from '../message.ts';
-import { inpaintTier } from '../pixellab/plans.ts';
+import { INPAINT_TIER_ONE_SIDE, inpaintTier } from '../pixellab/plans.ts';
 import { requestIdentity } from '../pixellab/queue.ts';
 import { editFrameCap, png, routes, type InpaintV3, type Req } from '../pixellab/routes.ts';
 import { fromApi, hasAll } from '../rig/poses.ts';
@@ -119,7 +119,24 @@ function variantCanvas(ctx: RigCtx, id: string) {
 	return { slot, pad, size, cap: editFrameCap(Math.max(size.w, size.h)) };
 }
 
-const variantColumns = (count: number) => Math.ceil(Math.sqrt(count));
+const MAX_SHEET_SIDE = 512;
+
+function variantColumns(size: { w: number; h: number }, count: number) {
+	const preferred = Math.ceil(Math.sqrt((count * size.h) / size.w));
+	const tier = (cols: number) => inpaintTier(cols * size.w, Math.ceil(count / cols) * size.h);
+	return Array.from(
+		{ length: Math.min(count, Math.floor(MAX_SHEET_SIDE / size.w)) },
+		(_, index) => index + 1
+	)
+		.filter((cols) => gridFits(size, count, 0, cols))
+		.sort((a, b) => tier(a) - tier(b) || Math.abs(a - preferred) - Math.abs(b - preferred))[0];
+}
+
+const variantCountError = () =>
+	new LocalizedError(
+		'Choose a variation count that fits this equipment frame.',
+		'itemRoute.errors.variantCount'
+	);
 
 function variantRows(ctx: RigCtx) {
 	const { rig } = ctx.rec.manifest,
@@ -195,8 +212,13 @@ function variantOptions(ctx: RigCtx, id: string) {
 			: undefined);
 	const skeleton =
 		ctx.rec.skeletons?.[cell] ?? (hasAll(keypoints) ? fromApi(keypoints!, rig.cell) : undefined);
-	if (skeleton)
-		counts.push(...[3, 6].filter((count) => gridFits(size, count, 0, variantColumns(count))));
+	const capacity = (side: number) => Math.floor(side / size.w) * Math.floor(side / size.h);
+	const batches = new Set([3, 6, capacity(INPAINT_TIER_ONE_SIDE), capacity(MAX_SHEET_SIDE)]);
+	counts.push(
+		...[...batches]
+			.filter((count) => count > 1 && variantColumns(size, count))
+			.sort((a, b) => a - b)
+	);
 	return { ...options, skeleton };
 }
 
@@ -223,7 +245,8 @@ function variantRoute(
 			gens: editGens(size),
 			minimumTier: itemPlanMinimumTier([{ kind: 'edit', cells: [cell] }], size)
 		};
-	const cols = variantColumns(count);
+	const cols = variantColumns(size, count);
+	if (!cols) throw variantCountError();
 	const { w, h, gens } = gridEstimate(size, count, 0, cols);
 	return { endpoint: '/inpaint-v3', layout: { w, h, cols }, gens, minimumTier: inpaintTier(w, h) };
 }
@@ -238,15 +261,22 @@ function variationGridPrompt(item: string, color: string, count: number, cols: n
 		'a classic silhouette with understated texture',
 		'a layered silhouette with distinct finishing details'
 	];
-	const directions = designs.slice(0, count).map((design, index) => {
-		const row = index < cols ? 'Top' : 'Bottom';
-		return `${row} ${positions[index % cols]}: ${design}.`;
-	});
+	const rows = Math.ceil(count / cols);
+	const directions =
+		rows === 2 && (cols === 2 || cols === 3)
+			? designs
+					.slice(0, count)
+					.map((design, index) => {
+						const row = index < cols ? 'Top' : 'Bottom';
+						return `${row} ${positions[index % cols]}: ${design}.`;
+					})
+					.join(' ')
+			: 'Vary the cut, proportions, construction, accents and trim across all of the masked cells.';
 	return (
-		`This ${cols}-column, 2-row sprite grid repeats the same ${color} pixel art mannequin. ` +
+		`This ${cols}-column, ${rows}-row sprite grid repeats the same ${color} pixel art mannequin. ` +
 		`Draw only ${item} in each masked cell. Each position is an independent design for the same request. ` +
 		`Follow the requested colors and features, and make the silhouettes and details clearly different. ` +
-		`${directions.join(' ')} ` +
+		`${directions} ` +
 		`Keep all artwork within its own cell. Preserve the mannequin color, pose, scale, unmasked pixels and transparent background. Do not use ${color} for the equipment.`
 	);
 }
@@ -257,11 +287,7 @@ export async function planItemVariants(
 	seed: number
 ): Promise<{ plan: ItemVariantPlan; request: Req }> {
 	const { slot, pad, size, cap, counts, rows, source, skeleton } = variantOptions(ctx, input.slot);
-	if (!counts.includes(input.count))
-		throw new LocalizedError(
-			'Choose a variation count that fits this equipment frame.',
-			'itemRoute.errors.variantCount'
-		);
+	if (!counts.includes(input.count)) throw variantCountError();
 	if (!source)
 		throw new LocalizedError(
 			'No independently drawn character frame is ready for equipment variations.',

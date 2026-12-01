@@ -10540,12 +10540,13 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 		await form.getByRole('textbox', { name: 'Prompt', exact: true }).fill('Tailored trousers');
 		const quantity = form.getByRole('combobox', { name: 'Number of previews', exact: true });
 		await expect(quantity).toHaveValue(rememberedCount);
+		await expect(quantity.locator('option')).toHaveText(['1', '3', '6', '16', '64']);
 		await quantity.selectOption('6');
 		expect(posts).toEqual([]);
 		await form.getByRole('button', { name: 'Generate previews · ~10 gens', exact: true }).click();
 	}
 	const connect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
-	await requestPreviews('3');
+	await requestPreviews('16');
 	await expect(connect).toContainText(`Connecting starts generation for ${batchName}.`);
 	await connect.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(batch).toHaveCount(0);

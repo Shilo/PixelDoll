@@ -2,7 +2,9 @@
 	import { onDestroy, tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { formatNumber, t } from 'svelte-whisper';
+	import { app } from '../lib/app.svelte.ts';
 	import { errorMessage } from '../lib/i18n.ts';
+	import { accountTier } from '../lib/pixellab/plans.ts';
 	import type { DirectionName } from '../lib/rig/rig.ts';
 	import type { CellKey } from '../lib/store/manifest.ts';
 	import travelCase from '../ui/variation-case.png?url';
@@ -62,15 +64,16 @@
 	let prompt = $state('');
 	let count = $state<number>();
 	const singleQuote = $derived(itemVariationQuote({ slot, name: '', prompt: '', count: 1 }));
-	const tripleQuote = $derived(itemVariationQuote({ slot, name: '', prompt: '', count: 3 }));
-	const defaultCount = $derived(
-		tripleQuote &&
-			singleQuote &&
-			tripleQuote.gens === singleQuote.gens &&
-			tripleQuote.tier === singleQuote.tier
-			? 3
-			: 1
-	);
+	const counts = $derived(singleQuote?.counts ?? [1]);
+	const defaultCount = $derived.by(() => {
+		const tier = Math.max(1, accountTier(app.balance) ?? 1);
+		return (
+			counts.findLast((candidate) => {
+				const quote = itemVariationQuote({ slot, name: '', prompt: '', count: candidate });
+				return quote && quote.tier <= tier;
+			}) ?? 1
+		);
+	});
 	const input: ItemVariationInput = $derived({
 		slot,
 		name: name.trim(),
@@ -78,7 +81,6 @@
 		count: count ?? defaultCount
 	});
 	const quote = $derived(input.name && input.prompt ? itemVariationQuote(input) : null);
-	const counts = $derived(singleQuote?.counts ?? [1]);
 	const estimate = (gens: number) => t('moves.estimate', { gens: formatNumber(gens) });
 	const draftCount = (count: number) => t('itemDrafts.count', { count, n: formatNumber(count) });
 	const status = (value: Batch['status'] | Candidate['phase']) => {

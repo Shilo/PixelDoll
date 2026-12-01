@@ -103,6 +103,7 @@ import {
 	repairGridPlan,
 	bandMask,
 	cutGrid,
+	cutGridCell,
 	g2Fails,
 	automaticRepairError,
 	localizedAutomaticRepairError,
@@ -468,13 +469,10 @@ function cutVariantFrame(variation: NonNullable<Draft['variation']>, image: Img)
 	const layout = plan.layout;
 	if (!layout) return image;
 	if (image.w !== layout.w || image.h !== layout.h) throw variantOutputError();
-	return cutGrid(
-		image,
-		index + 1,
-		layout.w / layout.cols,
-		layout.h / Math.ceil(plan.count / layout.cols),
-		layout.cols
-	)[index];
+	const w = layout.w / layout.cols;
+	const h = layout.h / Math.ceil(plan.count / layout.cols);
+	if (!Number.isInteger(w) || !Number.isInteger(h)) throw variantOutputError();
+	return cutGridCell(image, index, w, h, layout.cols);
 }
 
 async function decodedOutputFrame(d: Draft, k: number, sha: string): Promise<Img | Error> {

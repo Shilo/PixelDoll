@@ -900,6 +900,31 @@ test('footwear observations retain the first result and cost with no automatic r
 	expect(ledger.enqueues).toBe(count);
 });
 
+test('packs the maximum variation sheet at each tier even when the source pose has no saved joints', async () => {
+	const { ctx } = await fixture();
+	delete ctx.rec.skeletons;
+	for (const rest of Object.values(ctx.rec.manifest.rig.rest ?? {})) if (rest) rest.keypoints = [];
+	for (const clip of ctx.rec.manifest.rig.animations) delete clip.sources;
+
+	expect(quoteItemVariants(ctx, 'torso_inner', 64)).toMatchObject({
+		layout: { w: 256, h: 256, cols: 8 },
+		minimumTier: 1,
+		gens: 10
+	});
+	const { request, plan } = await planItemVariants(
+		ctx,
+		{ name: 'Shirts', slot: 'torso_inner', prompt: 'linen shirts', count: 256 },
+		29
+	);
+	expect(request.path).toBe('/inpaint-v3');
+	expect(plan).toMatchObject({ layout: { w: 512, h: 512, cols: 16 }, minimumTier: 2, gens: 25 });
+	const input = request.body as InpaintV3;
+	const mask = await decodePngBytes(base64ToBytes(input.mask_image.image.base64));
+	expect(mask.data.every((channel) => channel === 255)).toBe(true);
+	expect(input.description).toContain('16-column, 16-row sprite grid');
+	expect(quoteItemVariants(ctx, 'torso_inner', 257)).toBeNull();
+});
+
 test('finishing one indexed variation preserves its selected pixels and buys only sparse remaining coverage', async () => {
 	const f = await fixture();
 	const manifest = f.ctx.rec.manifest,

@@ -264,8 +264,8 @@ and asks for standing views. Missing item frames stay hidden in preview and empt
 ### Try on item drafts
 
 Use **New previews** in an eligible Wardrobe category to draw one or more designs on one saved character pose. The
-form shows the source and generation estimate. The number of previews available depends on the frame size and
-whether PixelDoll has stored joints for that pose.
+form shows the source and generation estimate. It defaults to the largest sheet your PixelLab plan supports.
+A 64 × 64 frame fits 16 previews on a Tier 1 sheet or 64 on a Tier 2 or higher sheet.
 
 The results arrive in a travel case in that category. Open it and select a draft to try it on. The case stays open
 while you compare. **Current outfit** shows the same pose with your saved equipment. Click outside or press Escape
