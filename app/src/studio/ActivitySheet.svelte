@@ -1,5 +1,11 @@
 <script lang="ts">
-	import { activityStopError, otherQueueTab, ownerGuidance } from './tabGuidance.svelte.ts';
+	import {
+		activityStopError,
+		otherQueueTab,
+		ownerGuidance,
+		ownerTabTitle
+	} from './tabGuidance.svelte.ts';
+	import RichMessage from './RichMessage.svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { closeSettingsActivity, settingsNavigation } from './settingsNavigation.svelte.ts';
 	import { openerLabel } from './openerLabel.ts';
@@ -341,7 +347,7 @@
 					<h3 class="section-title">
 						{t($queue.recovering ? 'tabGuidance.checking' : 'activity.waitingTitle')}
 					</h3>
-					{#if !$queue.recovering}<p>{ownerGuidance(t('activity.waitingBody'))}</p>{/if}
+					{#if !$queue.recovering}<p>{@render switchTabCopy(t('activity.waitingBody'))}</p>{/if}
 					<!-- Leaving Activity cancels the waiting click (Studio.svelte), so this leaves it the same way: back to
 					     New character when it waited there, so its draft stays. -->
 					<button
@@ -394,7 +400,7 @@
 		{/if}
 		{#if $queue.role === 'follower' && !ui.waitingForTab}
 			<p class="bu-notice" data-size="compact" data-tone="neutral">
-				<CircleAlert size={14} />{ownerGuidance(t('activity.follower'))}
+				<CircleAlert size={14} /><span>{@render switchTabCopy(t('activity.follower'))}</span>
 			</p>
 		{/if}
 		{#if $queue.paused}
@@ -588,6 +594,16 @@
 		</details>
 	</div>
 </Sheet>
+
+{#snippet switchTabCopy(text: string)}
+	{text}{#if $queue.role === 'follower'}
+		{@const tab = ownerTabTitle()}
+		{#if tab}
+			{#snippet title()}<strong>{tab}</strong>{/snippet}
+			{' '}<RichMessage key="tabGuidance.findOwner" slots={{ title }} />
+		{/if}
+	{/if}
+{/snippet}
 
 {#snippet modelNote(job: JobRec)}
 	{@const model = jobModelLabel(job)}

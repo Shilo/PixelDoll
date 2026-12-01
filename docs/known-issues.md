@@ -18,6 +18,9 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
   update. A navigation that starts within a few milliseconds of that close sometimes never sees the activation and spins
   until reload; a reload or a new tab then loads normally. No PixelDoll worker code runs in that window, and a person
   reopening by hand is far slower. The end-to-end test waits for activation before reopening (2026-11-10 stress runs).
+- **Tab names during an update.** Tabs from before and after the change to numbered titles use general guidance when
+  pointing to each other. Reloading the older tabs restores named guidance. If another tab takes a number during a
+  reload, the reloading tab uses the lowest available number.
 
 ## PixelLab credits and API
 

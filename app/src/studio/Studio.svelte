@@ -428,7 +428,7 @@
 		document.title = workspaceCopy
 			? t('studio.workspaceCopyTabTitle')
 			: running
-				? `${ownTabTitle()} (${running})`
+				? `${ownTabTitle()} [${running}]`
 				: ownTabTitle();
 	});
 

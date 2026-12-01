@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ownerGuidance } from './tabGuidance.svelte.ts';
+	import { ownerTabTitle } from './tabGuidance.svelte.ts';
 	// The More menu: one instance at a time, in the top bar or in the New character screen's own bar while that
 	// screen covers it (a modal makes everything outside it inert), so Full screen and More are always in reach.
 	import SurfaceChevron from './SurfaceChevron.svelte';
@@ -211,9 +211,12 @@
 				ui.sheet = 'activity';
 			}}
 			><Activity size={18} /><span class="row-name">{openerLabel(t('activity.title'))}</span
-			>{#if $queue.role === 'follower'}<span class="small"
-					>{ownerGuidance(t('toolbar.otherTab'), true)}</span
-				>{/if}{#if activityStatus.stopped}<span class="badge danger"
+			>{#if $queue.role === 'follower'}
+				{@const title = ownerTabTitle()}
+				<span class="faint small"
+					>{title ? t('toolbar.tabTitle', { title }) : t('toolbar.otherTab')}</span
+				>
+			{/if}{#if activityStatus.stopped}<span class="badge danger"
 					>{formatNumber(activityStatus.stopped)}</span
 				>{:else if activityStatus.active}<span class="badge accent"
 					>{formatNumber(activityStatus.active)}</span

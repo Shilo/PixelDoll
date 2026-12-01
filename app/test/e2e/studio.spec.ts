@@ -1112,8 +1112,13 @@ test('Library deletes local work only after confirmation and offers a backup fir
 }, info) => {
 	const dev = info.config.projects.find((project) => project.name === 'browser-selftests')!.use
 		.baseURL!;
-	await page.route('https://api.pixellab.ai/v2/balance', (route) =>
-		route.fulfill({ json: { credits: { usd: 0 } } })
+	await context.route('https://api.pixellab.ai/v2/balance', (route) =>
+		route.fulfill({
+			json: {
+				credits: { type: 'usd', usd: 0 },
+				subscription: { type: 'generations', status: 'active', generations: 0, total: 100 }
+			}
+		})
 	);
 	await openStudio(page, dev);
 	const character = await page.evaluate(async () => {
@@ -1192,17 +1197,20 @@ test('Library deletes local work only after confirmation and offers a backup fir
 	await expect(confirmDelete).toBeFocused();
 	expect(await saved()).toEqual(original);
 	const other = await context.newPage();
-	await other.route('https://api.pixellab.ai/v2/balance', (route) =>
-		route.fulfill({ json: { credits: { usd: 0 } } })
-	);
 	await openStudio(other, dev);
-	await expect(other).toHaveTitle(/^PixelDoll · [0-9A-F]{8}$/);
+	await expect(other).toHaveTitle('PixelDoll (2)');
+	const third = await context.newPage();
+	await openStudio(third, dev);
+	await expect(third).toHaveTitle('PixelDoll (3)');
 	await confirmDelete.press('Enter');
 	await expect(confirmation).toContainText('Close other PixelDoll tabs and windows');
-	await expect(confirmation).toContainText(await other.title());
+	await expect(confirmation).toContainText(
+		'Open PixelDoll tabs or windows include PixelDoll (2) and PixelDoll (3).'
+	);
 	await expect(confirmation.getByRole('button', { name: 'Continue in this tab' })).toHaveCount(0);
 	expect(await saved()).toEqual(original);
 	await other.close();
+	await third.close();
 	await deleteButton.press('Enter');
 	await expect(confirmDelete).toBeFocused();
 	const reloaded = page.waitForEvent('load');
@@ -6277,7 +6285,7 @@ async function busyFirstTab(
 	const second = await context.newPage();
 	await openStudio(second, '/');
 	await second.getByRole('button', { name: 'More options', exact: true }).click();
-	await expect(second.locator('#experience-options')).toContainText('Other tab');
+	await expect(second.locator('#experience-options')).toContainText('Tab · PixelDoll');
 	await second.keyboard.press('Escape');
 	await second.locator('.project-btn').click();
 	await second
@@ -6294,6 +6302,7 @@ async function busyFirstTab(
 	const notice = activity.locator('.act-list > :first-child');
 	await expect(notice.getByRole('heading', { name: 'Waiting for another tab' })).toBeVisible();
 	await expect(notice).toContainText('Keep Activity open');
+	await expect(notice.locator('strong').filter({ hasText: /^PixelDoll$/ })).toBeVisible();
 	await expect(activity.getByText('Nothing generating.', { exact: true })).toHaveCount(0);
 	await expect(activity.getByRole('button', { name: 'Cancel request', exact: true })).toBeVisible();
 	return { second, activity };
@@ -6371,7 +6380,7 @@ test('a tab that is not running the generations still opens New item from an ite
 	const second = await context.newPage();
 	await openStudio(second, '/');
 	await second.getByRole('button', { name: 'More options', exact: true }).click();
-	await expect(second.locator('#experience-options')).toContainText('Other tab');
+	await expect(second.locator('#experience-options')).toContainText('Tab · PixelDoll');
 	await second.keyboard.press('Escape');
 	await equipmentGroup(second, 'Head');
 	await second.getByRole('button', { name: 'More options for Steel helmet', exact: true }).click();
@@ -6410,7 +6419,7 @@ test('Create in a second tab takes the jobs from the idle first tab at once and 
 	});
 	await openStudio(follower, '/');
 	await follower.getByRole('button', { name: 'More options', exact: true }).click();
-	await expect(follower.locator('#experience-options')).toContainText('Other tab');
+	await expect(follower.locator('#experience-options')).toContainText('Tab · PixelDoll');
 	await follower.keyboard.press('Escape');
 	async function openCreate() {
 		await follower.locator('.project-btn').click();
@@ -6433,7 +6442,7 @@ test('Create in a second tab takes the jobs from the idle first tab at once and 
 	await expect(connect).toBeVisible({ timeout: 15000 });
 	expect(await follower.evaluate(() => 'sawActivity' in window)).toBe(false);
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
-	await expect(page.locator('#experience-options')).toContainText('Other tab');
+	await expect(page.locator('#experience-options')).toContainText('Tab · PixelDoll (2)');
 	await page.keyboard.press('Escape');
 	await connect.getByRole('button', { name: 'Close', exact: true }).click();
 	create = await openCreate();
@@ -7444,6 +7453,7 @@ test('Activity distinguishes unknown progress and credits while item guidance ke
 		});
 		s.ui.selected = 'gen:' + it.id;
 	});
+	await expect(page).toHaveTitle('PixelDoll [1]');
 	await expect(page.locator('.gen')).toHaveCount(0);
 	await page.getByRole('button', { name: 'More options for Waiting fixture', exact: true }).click();
 	const menu = page.locator('#item-menu');
