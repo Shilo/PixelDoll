@@ -2957,7 +2957,6 @@
 		"restoreFolderFirst": "先にスーツケースを復元してから、このデザインを戻してください。",
 		"restoreConflict": "このデザインまたはスーツケースは保存済みの項目と競合します。",
 		"finishShort": "ワードローブに追加… · {estimate}",
-		"shopPreviewOnly": "プレビューを開いてデザインを試着してください。",
 		"fittingStage": "キャラクターの試着プレビュー"
 	},
 	"newItem": {

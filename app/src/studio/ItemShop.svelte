@@ -20,7 +20,7 @@
 	);
 </script>
 
-<div class="equipment-scroll panel-list shop">
+<div class="shop">
 	{#if isDemo()}
 		<p>{t('itemDrafts.shopDemo')}</p>
 		<DemoCopyRow id={doc.id} close={() => {}} menuItem={false} />
@@ -45,8 +45,7 @@
 <style>
 	.shop {
 		--wardrobe-art-size: 78px;
-		padding-inline: 5px;
-		scrollbar-gutter: stable;
+		padding-block: 4px 8px;
 	}
 	@media (max-height: 650px) and (orientation: portrait) {
 		.shop {

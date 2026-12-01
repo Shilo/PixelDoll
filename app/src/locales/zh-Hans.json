@@ -2957,7 +2957,6 @@
 		"restoreFolderFirst": "请先找回行李箱，再恢复这个款式。",
 		"restoreConflict": "这个款式或行李箱与已保存的内容冲突。",
 		"finishShort": "加入衣柜… · {estimate}",
-		"shopPreviewOnly": "打开预览即可试穿。",
 		"fittingStage": "角色试穿预览"
 	},
 	"newItem": {

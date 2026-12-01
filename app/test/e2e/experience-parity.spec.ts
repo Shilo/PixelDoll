@@ -3956,27 +3956,35 @@ test('leaving a live view clears its sky so Preview never shows a stale one', as
 	await expect.poll(painted).toBe(false);
 });
 
-test('translated customization tabs do not overlap on a 320px phone', async ({ page }) => {
-	await page.setViewportSize({ width: 320, height: 568 });
-	await page.addInitScript(() => localStorage.setItem('pixeldoll.locale', 'tr'));
-	await page.goto('/');
-	await page.locator('.customize-action').click();
-	const labels = page.locator('.equipment-modes [role="tab"] .bu-tab-label');
-	await expect(labels).toHaveCount(6);
-	const boxes = await labels.evaluateAll((elements) =>
-		elements.map((element) => {
-			const range = document.createRange();
-			range.selectNodeContents(element);
-			return range.getBoundingClientRect().toJSON();
-		})
-	);
-	for (const [index, box] of boxes.entries()) {
-		expect(box.left).toBeGreaterThanOrEqual(16);
-		expect(box.right).toBeLessThanOrEqual(304);
-		for (const next of boxes.slice(index + 1))
-			expect(box.right <= next.left || box.bottom <= next.top).toBe(true);
-	}
-});
+for (const locale of ['pt-BR', 'tr'])
+	test(`translated customization tabs fit one row on a 320px phone (${locale})`, async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 320, height: 568 });
+		await page.addInitScript(
+			(language) => localStorage.setItem('pixeldoll.locale', language),
+			locale
+		);
+		await page.goto('/');
+		await page.locator('.customize-action').click();
+		const labels = page.locator('.equipment-modes [role="tab"] .bu-tab-label');
+		await expect(labels).toHaveCount(5);
+		const boxes = await labels.evaluateAll((elements) =>
+			elements.map((element) => {
+				const range = document.createRange();
+				range.selectNodeContents(element);
+				return range.getBoundingClientRect().toJSON();
+			})
+		);
+		for (const [index, box] of boxes.entries()) {
+			expect(box.left).toBeGreaterThanOrEqual(16);
+			expect(box.right).toBeLessThanOrEqual(304);
+			for (const next of boxes.slice(index + 1)) {
+				expect(box.right).toBeLessThanOrEqual(next.left);
+				expect(box.top).toBe(next.top);
+			}
+		}
+	});
 
 test('a 320px bar keeps Export and the panel toggle reachable for a long name', async ({
 	page

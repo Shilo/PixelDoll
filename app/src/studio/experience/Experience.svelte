@@ -229,8 +229,8 @@
 		mockupAvailable &&
 			experience.mode === 'preview' &&
 			panelOpen &&
-			((ui.tab === 'wardrobe' && (mockup.layout === 'inline' || mockup.layout === 'wardrobe')) ||
-				(ui.tab === 'shop' && mockup.layout === 'shop')) &&
+			ui.tab === 'wardrobe' &&
+			(mockup.layout === 'inline' || mockup.layout === 'wardrobe' || mockup.layout === 'shop') &&
 			mockup.step !== 'prompt'
 			? {
 					direction: mockupDirection(),
@@ -242,7 +242,8 @@
 	const realFitting = $derived(
 		experience.mode === 'preview' &&
 			panelOpen &&
-			ui.tab === 'shop' &&
+			ui.tab === 'wardrobe' &&
+			ui.tryOnCharacter === doc.id &&
 			!ui.sheet &&
 			!(mockupAvailable && mockup.layout === 'shop')
 			? preview?.projectId === doc.id
@@ -253,7 +254,6 @@
 	const fitting = $derived(realFitting ?? mockFitting);
 	const tabs = $derived([
 		['wardrobe', 'experience.tabWardrobe'],
-		['shop', 'experience.tabShop'],
 		['colors', 'experience.tabColors'],
 		['outfits', 'experience.tabOutfits'],
 		['moves', 'experience.tabMoves'],
@@ -808,7 +808,7 @@
 				hiddenScroll = previewContext.scroll;
 				leavePanelFocus();
 			}
-			if (ui.tab === 'moves' || ui.tab === 'states' || ui.tab === 'shop') panel('wardrobe');
+			if (ui.tab === 'moves' || ui.tab === 'states') panel('wardrobe');
 		} else if (mode === 'preview') {
 			experience.livePanelOpen = null;
 			if (previewContext?.project === doc.id) {
@@ -825,6 +825,7 @@
 		coveragePopover?.hidePopover();
 		ui.group = item.slot;
 		ui.tab = 'wardrobe';
+		ui.tryOnCharacter = '';
 		ui.selected = item.id;
 		if (ui.anim !== missing.clip) {
 			ui.anim = missing.clip;
@@ -1350,9 +1351,7 @@
 				<!-- Moves stays in place in the live views, aria-disabled: there movement picks idle or walk. It stays in the Tab
 				     order so keyboard and screen reader users reach its reason (arrows step past it, Studio.svelte). -->
 				{#each tabs as [id, label] (id)}{@const off =
-						(id === 'moves' || id === 'states' || id === 'shop') &&
-						experience.mode !== 'preview'}{@const offReason =
-						id === 'shop' ? message('itemDrafts.shopPreviewOnly') : movesOff}{@const work =
+						(id === 'moves' || id === 'states') && experience.mode !== 'preview'}{@const work =
 						!off && id in tabWork ? tabWork[id as keyof typeof tabWork] : undefined}<button
 						class="bu-action"
 						data-variant="tab"
@@ -1362,23 +1361,19 @@
 						aria-selected={ui.tab === id}
 						aria-controls="customization-panel"
 						aria-disabled={off || undefined}
-						aria-describedby={[
-							off && (id === 'shop' ? 'shop-tab-note' : 'moves-tab-note'),
-							work && `tab-work-${work}`
-						]
+						aria-describedby={[off && 'moves-tab-note', work && `tab-work-${work}`]
 							.filter(Boolean)
 							.join(' ') || undefined}
 						data-activity={work}
-						title={off ? displayMessage(offReason) : undefined}
+						title={off ? displayMessage(movesOff) : undefined}
 						tabindex={ui.tab === id || off ? 0 : -1}
 						onclick={() => {
-							if (off) toast(offReason);
+							if (off) toast(movesOff);
 							else panel(id);
 						}}><span class="bu-tab-label">{t(label)}</span></button
 					>{/each}
 			</div>
 			<span class="sr" id="moves-tab-note">{displayMessage(movesOff)}</span>
-			<span class="sr" id="shop-tab-note">{t('itemDrafts.shopPreviewOnly')}</span>
 			<span hidden id="tab-work-busy">{t('experience.tabWorkRunning')}</span>
 			<span hidden id="tab-work-stopped">{t('experience.tabWorkAttention')}</span>
 			<PhonePanel {wardrobeScroll} {mockupAvailable} />

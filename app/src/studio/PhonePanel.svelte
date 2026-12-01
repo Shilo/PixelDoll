@@ -17,7 +17,6 @@
 	} from './variationMockup.svelte.ts';
 	import { doc, isDemo, openImport, store, ui, type ImportKind } from './state.svelte.ts';
 	import Wardrobe from './Wardrobe.svelte';
-	import ItemShop from './ItemShop.svelte';
 	import ColorSections from './ColorSections.svelte';
 	import Moves from './Moves.svelte';
 	import Outfits from './Outfits.svelte';
@@ -38,12 +37,10 @@
 		mockup.layout = layout;
 		mockup.step = folder ? 'prompt' : 'try';
 		mockup.baseline = false;
-		if (layout === 'off') {
-			if (ui.tab === 'shop') ui.tab = 'wardrobe';
-			return;
-		}
+		if (layout === 'off') return;
 		setMode('preview');
-		ui.tab = layout === 'shop' ? 'shop' : 'wardrobe';
+		ui.tab = 'wardrobe';
+		ui.tryOnCharacter = '';
 		if (layout === 'inline') {
 			ui.group = 'legs';
 			ui.wardrobeOpenRevision++;
@@ -138,10 +135,8 @@
 		</div>
 		{#if artworkFailed}<p class="small" role="alert">{mockText('artworkFailed')}</p>{/if}
 	{/if}
-	{#if mockupAvailable && ((ui.tab === 'shop' && mockup.layout === 'shop') || (ui.tab === 'wardrobe' && mockup.layout === 'wardrobe'))}
+	{#if mockupAvailable && ui.tab === 'wardrobe' && (mockup.layout === 'shop' || mockup.layout === 'wardrobe')}
 		<VariationMockup close={dismissMockup} />
-	{:else if ui.tab === 'shop'}
-		{#key doc.id}<ItemShop />{/key}
 	{:else if ui.tab === 'wardrobe'}
 		<Wardrobe
 			initialScroll={wardrobeScroll}

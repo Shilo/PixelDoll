@@ -10562,7 +10562,14 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await equipmentGroup(page, 'Legs');
 	await section(page, 'Legs').locator('button[data-tile="jeans"]').click();
 	const shop = page.getByRole('tab', { name: 'Try on', exact: true });
+	const equipped = page.getByRole('tab', { name: 'Equipped', exact: true });
+	const railOverview = page.locator('[data-rail-equipped]');
+	await expect(equipped).toHaveAttribute('aria-selected', 'true');
+	await expect(railOverview).toHaveAccessibleName('Equipped');
 	await shop.click();
+	await expect(shop).toHaveAttribute('aria-selected', 'true');
+	await expect(railOverview).toHaveAccessibleName('Try on');
+	await expect(page.locator('.equipment-modes [role="tab"]')).toHaveCount(5);
 	const batchName = 'Tailored trousers';
 	const batch = page.locator('button[data-item-draft-case]').filter({ hasText: batchName });
 	const saved = section(page, 'Legs').locator('button[data-tile]').filter({ hasText: batchName });
@@ -10718,7 +10725,10 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await expect(batch).toBeFocused();
 	await batch.click();
 	await second.click();
-	await page.getByRole('tab', { name: 'Wardrobe', exact: true }).click();
+	await shop.press('ArrowLeft');
+	await expect(equipped).toBeFocused();
+	await expect(equipped).toHaveAttribute('aria-selected', 'true');
+	await expect(railOverview).toHaveAccessibleName('Equipped');
 	await expect(batch).toHaveCount(0);
 	await expect.poll(() => showsColor(blue)).toBe(false);
 	await expect.poll(() => showsColor([58, 84, 150, 255])).toBe(true);

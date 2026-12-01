@@ -369,7 +369,8 @@ export const ui = $state({
 	size: sizeNow(),
 	dpr: devicePixelRatio || 1,
 	theme: (lsGet(K.theme) === 'light' ? 'light' : 'dark') as 'light' | 'dark',
-	tab: 'wardrobe' as 'wardrobe' | 'colors' | 'outfits' | 'states' | 'moves' | 'shop', // phone
+	tab: 'wardrobe' as 'wardrobe' | 'colors' | 'outfits' | 'states' | 'moves', // phone
+	tryOnCharacter: '',
 	colorsFocus: null as { project: string; item: string } | null, // one Recolor shortcut to a section
 	group: 'head', // a Wardrobe category: its slot key
 	wardrobeOpenRevision: 0,
@@ -4873,6 +4874,7 @@ export async function openGenerationReview(id: string) {
 	if (!gens.includes(g) || doc.id !== g.draft.rigId) return;
 	ui.sheet = 'gen';
 	ui.tab = 'wardrobe';
+	ui.tryOnCharacter = '';
 	ui.group = g.input.slot;
 	ui.selected = `gen:${id}`;
 }
@@ -4883,6 +4885,7 @@ export async function openDraft(g: Gen) {
 	if (!gens.includes(g) || doc.id !== g.draft.rigId) return;
 	ui.sheet = null;
 	ui.tab = 'wardrobe';
+	ui.tryOnCharacter = '';
 	setPanelOpen(true);
 	ui.group = g.input.slot;
 	ui.selected = `gen:${g.draft.spec.id}`;
@@ -4949,6 +4952,7 @@ export async function openItemReview(projectId: string, itemId: string, anim?: s
 	ui.selected = item.id;
 	ui.group = item.slot;
 	ui.tab = 'wardrobe';
+	ui.tryOnCharacter = '';
 	if (anim) {
 		ui.anim = anim;
 		ui.frame = 0;

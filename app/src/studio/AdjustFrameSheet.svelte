@@ -25,7 +25,7 @@
 	import { downloadCharacterZip } from './download.svelte.ts';
 	import { ArrowDown, ArrowUp, Download, WandSparkles } from './icons.ts';
 	import NumberStepper from './NumberStepper.svelte';
-	import { experience, setMode } from './experience/state.svelte.ts';
+	import { experience, setMode, setPanelOpen } from './experience/state.svelte.ts';
 	import {
 		adjustCharacter,
 		blockedByWork,
@@ -297,7 +297,9 @@
 						onclick={() => {
 							ui.sheet = null;
 							setMode('preview');
-							ui.tab = 'shop';
+							setPanelOpen(true);
+							ui.tab = 'wardrobe';
+							ui.tryOnCharacter = doc.id;
 						}}>{openerLabel(t('experience.tabShop'))}<SurfaceChevron /></button
 					>
 				{:else if blockedByWork(blocked)}<button

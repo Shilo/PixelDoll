@@ -92,6 +92,7 @@
 	import ItemChoiceMenu from './ItemChoiceMenu.svelte';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import ListSearch from './ListSearch.svelte';
+	import ItemShop from './ItemShop.svelte';
 	import { itemSuccessor, popoverFocus } from './experience/focus.ts';
 	import type { ItemFavorites } from './itemFavorites.svelte.ts';
 	import {
@@ -106,6 +107,7 @@
 		Eye,
 		EyeOff,
 		GripVertical,
+		Luggage,
 		Pencil,
 		PersonStanding,
 		Plus,
@@ -129,6 +131,9 @@
 		folderTreatment?: FolderStyle;
 	} = $props();
 	const m = $derived(store.project?.manifest);
+	const canTryOn = $derived(experience.mode === 'preview');
+	const tryingOn = $derived(canTryOn && ui.tryOnCharacter === doc.id);
+	const overviewLabel = $derived(t(tryingOn ? 'experience.tabShop' : 'wardrobe.equippedTitle'));
 	const formatList = (parts: string[]) =>
 		new Intl.ListFormat(getLocale(), { type: 'unit' }).format(parts);
 	let list = $state<HTMLElement>();
@@ -421,6 +426,8 @@
 	}
 	const uid = $props.id();
 	const equippedTitle = `${uid}-equipped`;
+	const tryOnTitle = `${uid}-try-on`;
+	const overviewPanel = `${uid}-overview`;
 	let picker = $state<HTMLElement>();
 	let pickerFor = $state(''),
 		pickerProject = $state(''),
@@ -538,6 +545,10 @@
 	);
 	/** Search and Favorites narrow the same list and rail without changing their order. */
 	const searching = $derived(query.trim() !== '');
+	function setQuery(value: string) {
+		query = value;
+		if (value.trim() && ui.tryOnCharacter === doc.id) ui.tryOnCharacter = '';
+	}
 	const favoriteTotal = $derived(
 		own.reduce((count, s) => count + s.items.filter((it) => favorites.has(it.id)).length, 0)
 	);
@@ -740,6 +751,20 @@
 			spy();
 		}
 	}
+	$effect(() => {
+		if (!tryingOn || !list) return;
+		// The Adjust frame shortcut can open Try on while the list is looking at a lower category.
+		const scroller = list;
+		queueMicrotask(async () => {
+			if (!tryingOn || list !== scroller) return;
+			query = '';
+			await tick();
+			if (tryingOn && list === scroller) {
+				scroller.scrollTop = 0;
+				spy();
+			}
+		});
+	});
 	/** Bring a tile fully into view below its category's sticky header, focus ring included. */
 	function reveal(key: string) {
 		const tile = list?.querySelector<HTMLElement>(`[data-tile="${CSS.escape(key)}"]`);
@@ -827,7 +852,8 @@
 		const restored = initialScroll;
 		void tick().then(() => {
 			if (!list) return;
-			if (restored !== undefined) list.scrollTop = restored;
+			if (tryingOn) list.scrollTop = 0;
+			else if (restored !== undefined) list.scrollTop = restored;
 			else if (memory?.id === doc.id && memory.open === open && memory.group === group)
 				list.scrollTop = memory.scroll;
 			else {
@@ -1613,7 +1639,7 @@
 		style:--wardrobe-art-size="{artSize}px"
 	>
 		<ListSearch
-			bind:value={query}
+			bind:value={() => query, setQuery}
 			{favoritesOnly}
 			label={t('search.wardrobe')}
 			total={searchTotal}
@@ -1633,83 +1659,129 @@
 				{@attach stickyFade({ inside: 6, outside: 10 })}
 			>
 				{#if !searching}
-					<!-- What is on now, one fixed cell per shown slot in Wardrobe order: equipping changes a cell, never the grid. -->
-					<section class="slot-section equipped-section" aria-labelledby={equippedTitle}>
+					<section
+						class="slot-section equipped-section"
+						aria-labelledby={tryingOn ? tryOnTitle : equippedTitle}
+					>
 						<div
-							class="bu-section-head wardrobe-section-head"
+							class="bu-section-head wardrobe-section-head overview-head"
 							data-current={equippedCurrent || undefined}
 						>
-							<PersonStanding aria-hidden="true" />
-							<h3 class="bu-section-title" id={equippedTitle} tabindex="-1">
-								{t('wardrobe.equippedTitle')}
-							</h3>
-							<span class="bu-section-count"
-								><span aria-hidden="true">{formatNumber(wornSlots.length)}</span><span class="sr"
-									>{t('wardrobe.wornCount', {
-										count: wornSlots.length,
-										n: formatNumber(wornSlots.length)
-									})}</span
-								></span
-							>
-							{#if wornSlots.length}
-								<button
-									class="bu-action section-action"
-									data-variant="quiet"
-									aria-label={t('wardrobe.takeOffAll')}
-									title={t('wardrobe.takeOffAll')}
-									data-trail="wardrobe.takeOffAll"
-									onclick={(e) => takeOff(wornSlots, e.currentTarget)}
-									><RotateCcw size={16} /></button
-								>
-							{/if}
-							<button
-								class="bu-action section-action"
-								data-variant="quiet"
-								aria-label={t('common.randomLook')}
-								title={t('toolbar.titleRandomLookItemsAndColors')}
-								data-trail="wardrobe.randomLook"
-								onclick={randomize}><Shuffle size={16} /></button
-							>
-							<button
-								class="bu-action section-action"
-								data-variant="quiet"
-								aria-label={t('newItem.title')}
-								title={t('newItem.title')}
-								data-trail="wardrobe.equippedNewItem"
-								onclick={() => openNewItem(own[0]?.key ?? 'head', { wear: true })}
-								><Plus size={18} /></button
-							>
-						</div>
-						<ul class="equipped-slots" role="list" aria-label={t('wardrobe.equippedTitle')}>
-							{#each own as s (s.key)}
-								{@const on = wornIn(s.key)}
-								<li>
+							{#if canTryOn}
+								<div class="overview-tabs" role="tablist" aria-label={t('experience.tabWardrobe')}>
 									<button
-										class="bu-tile item-tile equipped-slot"
-										data-variant={on ? undefined : 'empty'}
-										data-equipped-slot={s.key}
-										data-trail="wardrobe.equippedSlot"
-										popovertarget="equipped-picker"
-										aria-haspopup="dialog"
-										aria-expanded={pickerOpen && pickerFor === s.key}
-										aria-label={on
-											? t('wardrobe.equippedSlotWorn', { label: s.label, name: on.name })
-											: t('wardrobe.equippedSlotEmpty', { label: s.label })}
-										title={on ? on.name : undefined}
-										onclick={() => {
-											fitPicker();
-											// The same cell toggles the picker closed; another cell reopens it for its slot.
-											if (pickerOpen && pickerFor !== s.key) closePicker();
-											pickerFor = s.key;
-											pickerProject = doc.id;
-										}}
-										><span class="bu-tile-art tile-art" aria-hidden="true"
-											>{@render wornArt(on, s.key)}</span
-										>{@render tileCaption(s.label, false)}</button
+										id={equippedTitle}
+										type="button"
+										class="bu-action"
+										data-variant="tab"
+										role="tab"
+										aria-selected={!tryingOn}
+										aria-controls={overviewPanel}
+										tabindex={tryingOn ? -1 : 0}
+										onclick={() => (ui.tryOnCharacter = '')}
+										><span class="bu-tab-label">{t('wardrobe.equippedTitle')}</span></button
 									>
-								</li>
-							{/each}
-						</ul>
+									<button
+										id={tryOnTitle}
+										type="button"
+										class="bu-action"
+										data-variant="tab"
+										role="tab"
+										aria-selected={tryingOn}
+										aria-controls={overviewPanel}
+										tabindex={tryingOn ? 0 : -1}
+										data-trail="wardrobe.tryOn"
+										onclick={() => (ui.tryOnCharacter = doc.id)}
+										><span class="bu-tab-label">{t('experience.tabShop')}</span></button
+									>
+								</div>
+							{:else}
+								<PersonStanding aria-hidden="true" />
+								<h3 class="bu-section-title" id={equippedTitle} tabindex="-1">
+									{t('wardrobe.equippedTitle')}
+								</h3>
+							{/if}
+							{#if !tryingOn}<div class="overview-actions">
+									<span class="bu-section-count"
+										><span aria-hidden="true">{formatNumber(wornSlots.length)}</span><span
+											class="sr"
+											>{t('wardrobe.wornCount', {
+												count: wornSlots.length,
+												n: formatNumber(wornSlots.length)
+											})}</span
+										></span
+									>
+									{#if wornSlots.length}
+										<button
+											class="bu-action section-action"
+											data-variant="quiet"
+											aria-label={t('wardrobe.takeOffAll')}
+											title={t('wardrobe.takeOffAll')}
+											data-trail="wardrobe.takeOffAll"
+											onclick={(e) => takeOff(wornSlots, e.currentTarget)}
+											><RotateCcw size={16} /></button
+										>
+									{/if}
+									<button
+										class="bu-action section-action"
+										data-variant="quiet"
+										aria-label={t('common.randomLook')}
+										title={t('toolbar.titleRandomLookItemsAndColors')}
+										data-trail="wardrobe.randomLook"
+										onclick={randomize}><Shuffle size={16} /></button
+									>
+									<button
+										class="bu-action section-action"
+										data-variant="quiet"
+										aria-label={t('newItem.title')}
+										title={t('newItem.title')}
+										data-trail="wardrobe.equippedNewItem"
+										onclick={() => openNewItem(own[0]?.key ?? 'head', { wear: true })}
+										><Plus size={18} /></button
+									>
+								</div>{/if}
+						</div>
+						<div
+							id={overviewPanel}
+							role={canTryOn ? 'tabpanel' : undefined}
+							aria-labelledby={canTryOn ? (tryingOn ? tryOnTitle : equippedTitle) : undefined}
+						>
+							{#if tryingOn}
+								{#key doc.id}<ItemShop />{/key}
+							{:else}
+								<!-- One fixed tile per shown slot: equipping changes the tile and leaves the grid steady. -->
+								<ul class="equipped-slots" role="list" aria-label={t('wardrobe.equippedTitle')}>
+									{#each own as s (s.key)}
+										{@const on = wornIn(s.key)}
+										<li>
+											<button
+												class="bu-tile item-tile equipped-slot"
+												data-variant={on ? undefined : 'empty'}
+												data-equipped-slot={s.key}
+												data-trail="wardrobe.equippedSlot"
+												popovertarget="equipped-picker"
+												aria-haspopup="dialog"
+												aria-expanded={pickerOpen && pickerFor === s.key}
+												aria-label={on
+													? t('wardrobe.equippedSlotWorn', { label: s.label, name: on.name })
+													: t('wardrobe.equippedSlotEmpty', { label: s.label })}
+												title={on ? on.name : undefined}
+												onclick={() => {
+													fitPicker();
+													// The same cell toggles the picker closed; another cell reopens it for its slot.
+													if (pickerOpen && pickerFor !== s.key) closePicker();
+													pickerFor = s.key;
+													pickerProject = doc.id;
+												}}
+												><span class="bu-tile-art tile-art" aria-hidden="true"
+													>{@render wornArt(on, s.key)}</span
+												>{@render tileCaption(s.label, false)}</button
+											>
+										</li>
+									{/each}
+								</ul>
+							{/if}
+						</div>
 					</section>
 				{/if}
 				{#each filteredSections as s (s.key)}
@@ -2136,13 +2208,17 @@
 									data-variant="rail"
 									data-rail-equipped
 									data-trail="wardrobe.railEquipped"
-									data-filled={wornSlots.length > 0 || undefined}
+									data-filled={(!tryingOn && wornSlots.length > 0) || undefined}
 									aria-current={equippedCurrent ? 'true' : undefined}
 									tabindex={equippedCurrent ? 0 : -1}
 									onclick={() => void showEquipped()}
-									><PersonStanding size={24} aria-hidden="true" /><span class="bu-rail-label"
-										>{t('wardrobe.equippedTitle')}</span
-									><i class="bu-rail-dot" aria-hidden="true"></i></button
+									>{#if tryingOn}<Luggage size={24} aria-hidden="true" />{:else}<PersonStanding
+											size={24}
+											aria-hidden="true"
+										/>{/if}<span class="bu-rail-label">{overviewLabel}</span><i
+										class="bu-rail-dot"
+										aria-hidden="true"
+									></i></button
 								>
 							</li>{/if}
 						{#each filteredSections as s (s.key)}
@@ -2248,6 +2324,26 @@
 	/* Leave room for Bronze's focus outlines inside the scroll viewport in every sticky header. */
 	.wardrobe-section-head {
 		padding-block: 6px;
+	}
+	.overview-head {
+		flex-wrap: wrap;
+		row-gap: 2px;
+	}
+	.overview-tabs,
+	.overview-actions {
+		display: flex;
+		align-items: center;
+	}
+	.overview-tabs {
+		gap: 8px;
+		min-width: 0;
+	}
+	.overview-tabs button {
+		min-height: 44px;
+		padding-inline: 4px;
+	}
+	.overview-actions {
+		margin-inline-start: auto;
 	}
 	.wardrobe-section-head[data-slot-head] {
 		column-gap: 2px;

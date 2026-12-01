@@ -344,6 +344,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 				const slot = itemGenerations.find((g) => g.draft.spec.id === id)?.draft.spec.slot;
 				if (wearNew && slot && !doc.drafts[slot]) wearDraft(id);
 				ui.tab = 'wardrobe';
+				ui.tryOnCharacter = '';
 			} else if (doc.id === consent.projectId && !ui.sheet) ui.sheet = 'newitem';
 		} catch (error) {
 			toast(errorMessage(error), { tone: 'danger', error });

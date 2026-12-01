@@ -3042,7 +3042,6 @@
 		"restoreFolderFirst": "Récupérez d’abord la valise, puis ce modèle.",
 		"restoreConflict": "Ce modèle ou cette valise est en conflit avec un élément déjà enregistré.",
 		"finishShort": "Ajouter à la garde-robe… · {estimate}",
-		"shopPreviewOnly": "Ouvrez l’aperçu pour essayer des modèles.",
 		"fittingStage": "Aperçu de l’essayage"
 	},
 	"newItem": {

@@ -3042,7 +3042,6 @@
 		"restoreFolderFirst": "Recupera primero la maleta y después este diseño.",
 		"restoreConflict": "Este diseño o maleta entra en conflicto con algo que ya se guardó.",
 		"finishShort": "Añadir al guardarropa… · {estimate}",
-		"shopPreviewOnly": "Abre la vista previa para probar diseños.",
 		"fittingStage": "Vista previa de la prueba"
 	},
 	"newItem": {

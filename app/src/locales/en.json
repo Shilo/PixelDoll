@@ -3042,7 +3042,6 @@
 		"restoreFolderFirst": "Bring back the suitcase first, then restore this look.",
 		"restoreConflict": "This look or suitcase conflicts with something already saved.",
 		"finishShort": "Add to Wardrobe… · {estimate}",
-		"shopPreviewOnly": "Open Preview to try on looks.",
 		"fittingStage": "Character fitting preview"
 	},
 	"newItem": {
