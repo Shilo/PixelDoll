@@ -11118,6 +11118,33 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await expect(page.locator('.project-btn')).toContainText(manifest.name);
 	const shop = page.getByRole('tab', { name: 'Try on', exact: true });
+	const equipped = page.getByRole('tab', { name: 'Equipped', exact: true });
+	const experience = page.locator('.experience');
+	const stage = page.locator('.world-stage');
+	const framing = () =>
+		experience.evaluate((element) =>
+			['--feet-x', '--feet-y', '--world-x', '--world-y', '--world-w', '--world-h'].map((key) =>
+				getComputedStyle(element).getPropertyValue(key)
+			)
+		);
+	const viewport = page.viewportSize()!;
+	await expect(stage).toHaveAttribute('data-lineup', /\S+ \S+/);
+	const desktopFraming = await framing();
+	await shop.click();
+	await expect(stage).toHaveAttribute('data-lineup', 'south');
+	await expect.poll(framing).toEqual(desktopFraming);
+	await equipped.click();
+	await expect(stage).toHaveAttribute('data-lineup', /\S+ \S+/);
+	await expect.poll(framing).toEqual(desktopFraming);
+	await page.setViewportSize({ width: 320, height: 568 });
+	await expect(experience).toHaveClass(/sheet-layout/);
+	await expect(stage).toHaveAttribute('data-lineup', 'south');
+	const phoneFraming = await framing();
+	await shop.click();
+	await expect.poll(framing).toEqual(phoneFraming);
+	await equipped.click();
+	await expect.poll(framing).toEqual(phoneFraming);
+	await page.setViewportSize(viewport);
 	await shop.click();
 	const draftCase = page.locator('button[data-item-draft-case]').filter({ hasText: name });
 	const panel = page

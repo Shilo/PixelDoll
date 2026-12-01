@@ -1093,17 +1093,20 @@
 			// Preview fills a wide stage with a lineup of facings; the live views keep one moving actor.
 			const fittedRow =
 				!live && fitFrame ? (sliding?.lineup ?? previewLineup(place, fitFrame, dpr, room)) : null;
-			const row = fitting
-				? undefined
-				: inspecting && fittedRow && fitFrame
-					? inspectionLineup({
-							available: lineupDirections,
-							selected: ui.dir,
-							body: fitFrame,
-							reach: reach ?? fitFrame,
-							scale: fittedRow.scale
-						})
-					: fittedRow;
+			// Try on draws one actor in the same slot and scale as the selected Preview facing.
+			const framingRow =
+				fitting && !fittingPose
+					? undefined
+					: inspecting && fittedRow && fitFrame
+						? inspectionLineup({
+								available: lineupDirections,
+								selected: ui.dir,
+								body: fitFrame,
+								reach: reach ?? fitFrame,
+								scale: fittedRow.scale
+							})
+						: fittedRow;
+			const row = fitting ? undefined : framingRow;
 			// The live views stand the body at the stage's middle with its whole reach in view: every wardrobe item (worn
 			// or not, so dressing never reframes the scene), the mount and the jump's apex (geometry.ts liveFrame).
 			const standing = bodyBounds?.facings.get(ui.dir)?.standingHeight ?? fitFrame?.h ?? 0;
@@ -1116,7 +1119,7 @@
 					}
 				: null;
 			const fit =
-				row?.scale ??
+				framingRow?.scale ??
 				(fitFrame
 					? liveReach
 						? // Never larger than Preview's own fit of the body, unless Preview has no room at all (a squat window).
@@ -1174,7 +1177,7 @@
 			};
 			// Use the selected facing, not a lineup's center: even-count lineups place it away from the middle.
 			const focus = {
-				x: anchor.x + (row?.offsets[row.facings.indexOf(ui.dir)] ?? 0),
+				x: anchor.x + (framingRow?.offsets[framingRow.facings.indexOf(ui.dir)] ?? 0),
 				y: anchor.y
 			};
 			// The selected facing's fit in CSS px per art px; the shared zoom is absolute (zoom.ts).
@@ -1187,7 +1190,7 @@
 				if (ceiling !== experience.zoomCeiling) experience.zoomCeiling = ceiling;
 			}
 			const reference = grounding?.facings.get(ui.dir);
-			const bodyReference = bodyBounds?.facings.get(stageDirection);
+			const bodyReference = bodyBounds?.facings.get(ui.dir);
 			const framePivot = {
 				x: (drawingFrame?.x ?? 0) + (reference?.x ?? 0),
 				y: (drawingFrame?.y ?? 0) + (reference?.y ?? 0)
@@ -1745,12 +1748,14 @@
 								? zoomPoint(anchor, options.zoom.anchor, options.zoom.value, options.zoom.offset)
 								: anchor;
 					const fit = fitFrame ?? frame,
-						scale = live ? shared.scale : (row?.scale ?? actorScale(fit, room, dpr)),
+						scale = live ? shared.scale : (framingRow?.scale ?? actorScale(fit, room, dpr)),
 						hero = heroNow;
 					if (hero !== experience.heroHeight) experience.heroHeight = hero;
 					const snap = (n: number) => Math.round(n * dpr) / dpr;
 					const facings = visibleFacings,
-						at = (d: DirectionName) => point.x + (row?.offsets[row.facings.indexOf(d)] ?? 0);
+						at = (d: DirectionName) =>
+							point.x +
+							(fittingPose ? focus.x - anchor.x : (row?.offsets[row.facings.indexOf(d)] ?? 0));
 					const origin = (d: DirectionName) => grounding?.facings.get(d),
 						selectedOrigin = origin((mounted?.view && mountFacing) || p.direction || ui.dir);
 					const { x, y } = drawPosition(

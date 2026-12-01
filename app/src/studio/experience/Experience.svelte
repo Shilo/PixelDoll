@@ -259,7 +259,13 @@
 		['moves', 'experience.tabMoves'],
 		['states', 'experience.tabStates']
 	] as const);
-	const g = $derived(experienceLayout(viewportWidth, viewportHeight, panelShown, !realFitting));
+	const g = $derived(experienceLayout(viewportWidth, viewportHeight));
+	// Try on can use the playback space for the sheet while the scene keeps its Preview framing.
+	const sheetHeight = $derived(
+		realFitting && g.sheet && !g.panelOnly
+			? experienceLayout(viewportWidth, viewportHeight, panelShown, false).sheetHeight
+			: g.sheetHeight
+	);
 	let panelProgress = $state<number | null>(null);
 	let panelFit = $state.raw<{ open: typeof g; closed: typeof g }>();
 	const closedLayout = $derived(experienceLayout(viewportWidth, viewportHeight, false));
@@ -432,7 +438,7 @@
 			['--header-bottom', g.headerBottom],
 			['--rail', g.rail],
 			['--rail-top', g.railTop],
-			['--sheet-height', g.sheetHeight],
+			['--sheet-height', sheetHeight],
 			['--stage-left', stageLayout.stage.l],
 			['--stage-right', stageLayout.w - stageLayout.stage.r],
 			['--stage-top', stageLayout.stage.t],
@@ -1152,7 +1158,8 @@
 		{#if experience.mode === 'preview' && m}
 			<div
 				class="experience-playback"
-				style:display={realFitting ? 'none' : undefined}
+				style:visibility={realFitting ? 'hidden' : undefined}
+				inert={!!realFitting}
 				bind:offsetHeight={experience.playbackHeight}
 			>
 				<div
@@ -1160,8 +1167,10 @@
 					role="toolbar"
 					aria-label={t('stage.previewControls')}
 				>
-					{#if fitting}
-						<span class="small">{mockText(fitting.direction === 'east' ? 'east' : 'south')}</span>
+					{#if mockFitting && !realFitting}
+						<span class="small"
+							>{mockText(mockFitting.direction === 'east' ? 'east' : 'south')}</span
+						>
 					{:else}
 						{#if canPlay}
 							<button
