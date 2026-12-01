@@ -83,7 +83,7 @@ interface ProjectionOptions {
 	drafts?: HostSessionInput['drafts'];
 	clipName?: (context: Omit<UnifiedContext, 'name' | 'occurrences'>) => string;
 	layerName?: (item: Item, layer: Layer) => string;
-	messages?: { palette?: string; moveRange?: string; mirror?: string; bodyEmpty?: string };
+	messages?: { palette?: string; moveRange?: string; bodyEmpty?: string };
 	maxBytes?: number;
 }
 
@@ -416,7 +416,11 @@ export function projectUnifiedEditor(
 		}
 	};
 
-	function bind(mapping: HostSessionMapping, getMoveRange?: () => UnifiedMoveRange | undefined) {
+	function bind(
+		mapping: HostSessionMapping,
+		getMoveRange?: () => UnifiedMoveRange | undefined,
+		getContext?: () => UnifiedContext | undefined
+	) {
 		const addressOf = (r: Raster): CelAddress => ({
 			frameId: mapping.frames[r.frame],
 			layerId: mapping.layers[r.piece.key]
@@ -476,17 +480,37 @@ export function projectUnifiedEditor(
 			return base ? addressOf(base) : undefined;
 		}
 
+		const linkedByFacing = new Map<UnifiedContext['facing'], WeakMap<Raster, boolean>>();
+
+		function linkedRaster(raster: Raster, context: UnifiedContext): boolean {
+			if (context.facing === context.sourceFacing) return true;
+			let cache = linkedByFacing.get(context.facing);
+			if (!cache) linkedByFacing.set(context.facing, (cache = new WeakMap()));
+			const cached = cache.get(raster);
+			if (cached !== undefined) return cached;
+			const source = frameSources.get(raster.frame);
+			const row = source && raster.piece.layer.cells?.[source.clip]?.[context.facing];
+			const saved = source && row?.[source.cell];
+			const linked =
+				row === undefined || isBakedMirror(raster.image, saved ? images.get(saved) : saved);
+			cache.set(raster, linked);
+			return linked;
+		}
+
 		function movePlan(address: CelAddress, range = getMoveRange?.()) {
 			const raster = lookup(address);
 			if (!raster?.writable) return;
-			const groupFor = (frame: string) =>
-				rastersByFrame.get(frame)?.filter((r) => r.piece.item === raster.piece.item && r.writable);
+			const context = range ? contextByKey.get(range.contextKey) : getContext?.();
+			const groupFor = (frame: string) => {
+				const parts = rastersByFrame
+					.get(frame)
+					?.filter((r) => r.piece.item === raster.piece.item && r.writable);
+				return parts?.every((part) => !context || linkedRaster(part, context)) ? parts : undefined;
+			};
 			if (!range) return groupFor(raster.frame)?.map(addressOf);
-			const context = contextByKey.get(range.contextKey);
 			const { start, end, occurrence } = range;
 			if (
 				!context ||
-				context.facing !== context.sourceFacing ||
 				![start, end, occurrence].every(Number.isInteger) ||
 				start < 0 ||
 				end >= context.occurrences.length ||
@@ -553,6 +577,19 @@ export function projectUnifiedEditor(
 				}))
 			}));
 
+		function linkedTarget(context: UnifiedContext, address: CelAddress): boolean {
+			const raster = lookup(address);
+			const source = raster && frameSources.get(raster.frame);
+			return !!(
+				raster &&
+				source &&
+				source.facing === context.sourceFacing &&
+				source.clip === context.clip &&
+				source.standing === context.standing &&
+				(source.standing || linkedRaster(raster, context))
+			);
+		}
+
 		function display(
 			context: UnifiedContext,
 			readCel: ReadCel,
@@ -560,7 +597,12 @@ export function projectUnifiedEditor(
 		): DisplaySource | null {
 			if (context.facing === context.sourceFacing) return null;
 			return {
-				readOnlyMessage: options.messages?.mirror,
+				editable(address) {
+					const raster = lookup(address);
+					// The controller policy guards protected raster tools and Standing uses host Joints.
+					if (!raster || !linkedTarget(context, address)) return null;
+					return { reflectX: { x: bounds.x - raster.bounds.x, width: raster.bounds.w } };
+				},
 				render(frameId) {
 					const frameKey = frameKeyById.get(frameId);
 					const source = frameKey === undefined ? undefined : frameSources.get(frameKey);
@@ -595,15 +637,11 @@ export function projectUnifiedEditor(
 									const view = raster && views.get(mapping.layers[raster.piece.key]);
 									if (!(view?.visible ?? initiallyVisible(item))) return layer;
 									const current = raster?.writable ? readCel(addressOf(raster)) : undefined;
-									const stored = layer.cells?.[source.clip]?.[context.facing];
-									const saved = stored?.[source.cell];
 									if (
 										!current ||
 										!raster ||
 										matches(current.data, raster.image) ||
-										(item !== body &&
-											stored !== undefined &&
-											!isBakedMirror(raster.image, saved ? images.get(saved) : saved))
+										(item !== body && !linkedRaster(raster, context))
 									) {
 										visibility.set(layer, view?.opacity ?? 1);
 										return layer;
@@ -744,6 +782,7 @@ export function projectUnifiedEditor(
 			clips,
 			target,
 			locate,
+			linkedTarget,
 			display,
 			edits,
 			readEdits,

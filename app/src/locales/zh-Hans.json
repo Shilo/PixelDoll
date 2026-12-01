@@ -3187,7 +3187,6 @@
 			"rangeCount": {
 				"other": "{n} 个源帧"
 			},
-			"editSource": "编辑{dir}向图像",
 			"noJoints": "此帧没有可编辑的关节测量数据。",
 			"jointTool": "关节",
 			"jointEdit": "调整关节",
@@ -3206,7 +3205,6 @@
 			"backPiece": "后侧",
 			"frontPiece": "前侧",
 			"palette": "请从所选图像中选取颜色。",
-			"editSourceNotice": "请切换到原图的朝向，再编辑图像。",
 			"jointConflict": "保存前，请撤销受影响帧的图像修改或关节修正。"
 		},
 		"fitting": {

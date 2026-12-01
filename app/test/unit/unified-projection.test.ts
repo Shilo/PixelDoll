@@ -148,6 +148,11 @@ test('projects native source cells, occurrence ranges, live mirrors and accepted
 	const read = ({ frameId, layerId }: SourceCelCopy['address']) =>
 		copies.find((cel) => cel.address.frameId === frameId && cel.address.layerId === layerId);
 	const flipped = bound.display(west, read)!;
+	expect(flipped.editable?.(main)).toEqual({ reflectX: { x: 0, width: 68 } });
+	expect(flipped.editable?.(bodyRow)).toEqual({ reflectX: { x: 2, width: 64 } });
+	expect(bound.movePlan(main, { contextKey: west.key, occurrence: 2, start: 0, end: 2 })).toEqual(
+		batch
+	);
 	expect(flipped.render(main.frameId).data[line(47) + 3]).toBe(255);
 	const current = read(main)!;
 	current.data.fill(0, line(20), line(20) + 4);

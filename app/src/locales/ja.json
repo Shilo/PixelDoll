@@ -3187,7 +3187,6 @@
 			"rangeCount": {
 				"other": "元フレーム{n}枚"
 			},
-			"editSource": "{dir}向きの画像を編集",
 			"noJoints": "このフレームには編集できる関節の計測データがありません。",
 			"jointTool": "関節",
 			"jointEdit": "関節を調整",
@@ -3206,7 +3205,6 @@
 			"backPiece": "奥側",
 			"frontPiece": "手前側",
 			"palette": "選択した画像から色を選んでください。",
-			"editSourceNotice": "元画像の向きに切り替えて編集してください。",
 			"jointConflict": "保存する前に、該当フレームの画像編集か関節の修正を元に戻してください。"
 		},
 		"fitting": {

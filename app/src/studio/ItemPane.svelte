@@ -497,13 +497,6 @@
 			store.exportRecord
 		);
 	});
-	const unifiedItemDetail = $derived(
-		unifiedItemIntent &&
-			`${moveName} · ${t('fixFrames.frameLabel', {
-				dir: displayDirection(unifiedItemIntent.facing),
-				n: number(unifiedItemIntent.occurrence + 1)
-			})}`
-	);
 	function openUnifiedItem(tool: 'pencil' | 'move') {
 		if (!unifiedItemIntent) return;
 		const { projectId } = unifiedItemIntent;
@@ -1646,11 +1639,10 @@
 										onclick: () => leaveFor(() => openFrames(it.id, animId, 'item'))
 									}}
 								/>
-								{#if unifiedItemIntent && unifiedItemDetail}
+								{#if unifiedItemIntent}
 									<ToolRow
 										icon={Pencil}
 										label={t('frameEditor.unified.openItem')}
-										detail={unifiedItemDetail}
 										aside=""
 										opens
 										trail="itemPane.unifiedItem"
@@ -1659,7 +1651,6 @@
 									<ToolRow
 										icon={Frame}
 										label={t('frameEditor.unified.alignItem')}
-										detail={unifiedItemDetail}
 										aside=""
 										opens
 										trail="itemPane.unifiedAlignment"

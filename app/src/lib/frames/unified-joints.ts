@@ -395,8 +395,7 @@ export function createUnifiedJoints(options: UnifiedJointOptions) {
 		const record = controller.getDraft(key);
 		const draft = record === undefined ? baseline : record;
 		if (!matchesBaseline(draft, baseline)) return;
-		const editable =
-			state.presentation === 'source' && !target.mirrored && target.editable !== false;
+		const editable = target.editable !== false;
 		return { ...target, draft, editable, key };
 	}
 
@@ -440,7 +439,9 @@ export function createUnifiedJoints(options: UnifiedJointOptions) {
 		);
 		const measured = current.baseline.measured.find((joint) => joint.label === label);
 		if (!value || !measured) return;
-		const x = dx ? unit((point.x + dx) / current.cell.w) : value.x;
+		const visibleX = point.x + dx;
+		const sourceX = current.mirrored ? current.cell.w - visibleX : visibleX;
+		const x = dx ? unit(sourceX / current.cell.w) : value.x;
 		const y = dy ? unit((point.y + dy) / current.cell.h) : value.y;
 		if (sameJointPosition(value, { x, y })) return;
 		const edits = editsOf(current.draft).filter((edit) => edit.label !== label);

@@ -3270,7 +3270,6 @@
 				"one": "{n} kaynak kare",
 				"other": "{n} kaynak kare"
 			},
-			"editSource": "{dir} yönündeki çizimi düzenle",
 			"noJoints": "Bu karede düzenlenebilecek eklem ölçümü yok.",
 			"jointTool": "Eklemler",
 			"jointEdit": "Eklemi ayarla",
@@ -3289,7 +3288,6 @@
 			"backPiece": "Arka parça",
 			"frontPiece": "Ön parça",
 			"palette": "Seçili çizimden bir renk seçin.",
-			"editSourceNotice": "Çizimi düzenlemek için özgün çizimin bulunduğu yöne geçin.",
 			"jointConflict": "Kaydetmeden önce ilgili karedeki çizim değişikliğini veya eklem düzeltmesini geri alın."
 		},
 		"fitting": {

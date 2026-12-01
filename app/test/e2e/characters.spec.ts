@@ -2166,6 +2166,9 @@ test('Character details opens measured animation joints without a Standing measu
 	const character = page.locator('dialog.character-window[open]');
 	await openItemSection(character, 'Frame & directions');
 	await expect(character.getByRole('button', { name: 'Edit standing joints' })).toHaveCount(0);
+	await expect(character.getByRole('button', { name: 'Edit body frames', exact: true })).toHaveText(
+		'Edit body frames'
+	);
 	const trigger = character.getByRole('button', { name: 'Edit joints', exact: true });
 	await expect(trigger).toHaveAccessibleDescription('Walk · East, frame 3');
 	await trigger.click();
@@ -2266,9 +2269,7 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await tools.getByRole('button', { name: 'Right', exact: true }).click();
 	await page.keyboard.press('Escape');
 	await expect(tools).toBeHidden();
-	await expect(
-		host.getByRole('status').filter({ hasText: 'Draft saved on this device.' })
-	).toBeVisible();
+	await expect(save).toHaveAccessibleDescription(/Draft saved on this device\./);
 	await close.click();
 	await expect(editor).toBeHidden();
 	await expect(trigger).toBeFocused();
@@ -2279,7 +2280,9 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await host.getByRole('button', { name: /^Document:/ }).click();
 	await host.getByText(/^Restore draft from /).click();
 	await save.click();
-	await expect(host.getByRole('status').filter({ hasText: /^Saved to / })).toBeVisible();
+	await expect(host.getByRole('button', { name: /^Save to / })).toHaveAccessibleDescription(
+		/^Saved to /
+	);
 	const after = await read();
 	expect(after.standingRevisions?.east?.after).toEqual([
 		{ label: 'NOSE', x: 0.5 + 1 / before.manifest.rig.cell.w, y: 0.05 }

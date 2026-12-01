@@ -300,10 +300,6 @@
 								<ToolRow
 									icon={Pencil}
 									label={t('frameEditor.unified.openBody')}
-									detail={t('fixFrames.frameLabel', {
-										dir: displayDirection(frameIntent.facing),
-										n: formatNumber(frameIntent.occurrence + 1)
-									})}
 									aside=""
 									opens
 									trail="clipWindow.unifiedBody"

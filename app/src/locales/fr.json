@@ -3270,7 +3270,6 @@
 				"one": "{n} image source",
 				"other": "{n} images sources"
 			},
-			"editSource": "Modifier le dessin dans la direction {dir}",
 			"noJoints": "Cette image ne contient aucune mesure d’articulation modifiable.",
 			"jointTool": "Articulations",
 			"jointEdit": "Ajuster l’articulation",
@@ -3289,7 +3288,6 @@
 			"backPiece": "Partie arrière",
 			"frontPiece": "Partie avant",
 			"palette": "Choisissez une couleur dans le dessin sélectionné.",
-			"editSourceNotice": "Passez à la direction du dessin d’origine pour le modifier.",
 			"jointConflict": "Avant d’enregistrer, annulez la modification du dessin ou la correction de l’articulation sur l’image concernée."
 		},
 		"fitting": {

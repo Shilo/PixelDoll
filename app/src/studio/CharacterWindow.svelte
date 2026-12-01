@@ -444,7 +444,6 @@
 									<ToolRow
 										icon={Pencil}
 										label={t('frameEditor.unified.openBody')}
-										detail={frameDetail(frameIntent)}
 										aside=""
 										opens
 										trail="characterWindow.unifiedBody"

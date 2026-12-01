@@ -314,5 +314,8 @@ test('the native Joints interaction selects overlapping joints by name and cance
 	expect(point('LEFT ARM')).toEqual({ x: 36, y: 40 });
 	mirrored = true;
 	expect(point(joint)).toEqual({ x: 35, y: 40 });
-	expect(adapter.nudge(1, 0)).toBeUndefined();
+	expect(adapter.nudge(1, 0)?.ok).toBe(true);
+	expect(point(joint)).toEqual({ x: 36, y: 40 });
+	mirrored = false;
+	expect(point(joint)).toEqual({ x: 36, y: 40 });
 });

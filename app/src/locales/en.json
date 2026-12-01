@@ -3270,7 +3270,6 @@
 				"one": "{n} source frame",
 				"other": "{n} source frames"
 			},
-			"editSource": "Edit {dir} artwork",
 			"noJoints": "This frame has no eligible joint measurements.",
 			"jointTool": "Joints",
 			"jointEdit": "Adjust joint",
@@ -3289,7 +3288,6 @@
 			"backPiece": "Back",
 			"frontPiece": "Front",
 			"palette": "Pick a color from the selected artwork.",
-			"editSourceNotice": "Switch to the drawn facing to edit its artwork.",
 			"jointConflict": "Undo the artwork change or the joint correction on the affected frame before saving."
 		},
 		"fitting": {

@@ -3187,7 +3187,6 @@
 			"rangeCount": {
 				"other": "{n} frame sumber"
 			},
-			"editSource": "Edit gambar arah {dir}",
 			"noJoints": "Frame ini tidak memiliki hasil pengukuran sendi yang bisa diedit.",
 			"jointTool": "Sendi",
 			"jointEdit": "Sesuaikan sendi",
@@ -3206,7 +3205,6 @@
 			"backPiece": "Belakang",
 			"frontPiece": "Depan",
 			"palette": "Pilih warna dari gambar terpilih.",
-			"editSourceNotice": "Beralih ke arah gambar asli untuk mengeditnya.",
 			"jointConflict": "Sebelum menyimpan, batalkan perubahan gambar atau koreksi sendi pada frame terkait."
 		},
 		"fitting": {

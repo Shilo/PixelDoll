@@ -3278,7 +3278,6 @@
 				"one": "{n} quadro de origem",
 				"other": "{n} quadros de origem"
 			},
-			"editSource": "Editar a arte na direção {dir}",
 			"noJoints": "Este quadro não tem medições de articulações que possam ser editadas.",
 			"jointTool": "Articulações",
 			"jointEdit": "Ajustar articulação",
@@ -3297,7 +3296,6 @@
 			"backPiece": "Parte de trás",
 			"frontPiece": "Parte da frente",
 			"palette": "Escolha uma cor da arte selecionada.",
-			"editSourceNotice": "Mude para a direção da arte original para editá-la.",
 			"jointConflict": "Antes de salvar, desfaça a alteração na arte ou a correção da articulação no quadro afetado."
 		},
 		"fitting": {

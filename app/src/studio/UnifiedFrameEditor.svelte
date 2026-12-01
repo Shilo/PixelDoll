@@ -84,15 +84,6 @@
 	let moveScope = $state<'current' | 'all' | 'range'>('current');
 	let missingCel = $state(false);
 	const occurrence = $derived(editorState?.activeOccurrence ?? 0);
-	const source = $derived(
-		contexts.find(
-			(c) =>
-				c.clip === context?.clip &&
-				c.standing === context.standing &&
-				c.facing === context.sourceFacing
-		)
-	);
-	const mirror = $derived(!!context && context.facing !== context.sourceFacing);
 	const moves = $derived(
 		contexts.filter(
 			(c, i) =>
@@ -282,34 +273,15 @@
 						)
 				}
 			);
-			if (mirror && source)
-				controls.push({
-					id: 'edit-source',
-					kind: 'button',
-					label: t('frameEditor.unified.editSource', { dir: displayDirection(source.facing) }),
-					onClick: () => {
-						if (source) pickContext(source, occurrence);
-					}
-				});
 			if (editorState?.hostTool) toolOptions = jointOptions();
 			else if (
 				editorState?.tool === 'move' &&
-				!mirror &&
 				context.clip !== DEFAULT_MOVE &&
 				context.occurrences.length > 1
 			)
 				toolOptions = moveOptions(context);
 		}
-		const message =
-			error ||
-			feedback ||
-			(missingCel && t('frameEditor.unified.unavailable')) ||
-			[
-				draftSaved && !workspaceCopy && t('frameEditor.draftSaved'),
-				bodyChanged && t('frameEditor.unified.effect')
-			]
-				.filter(Boolean)
-				.join(' ');
+		const message = error || feedback || (missingCel && t('frameEditor.unified.unavailable'));
 		return {
 			controls,
 			toolOptions,
@@ -317,6 +289,22 @@
 		};
 	});
 	$effect(() => editorController?.setHostChrome(chrome));
+
+	$effect(() => {
+		if (!editorController || loading || error) return;
+		const detail = [
+			draftSaved && !workspaceCopy && t('frameEditor.draftSaved'),
+			bodyChanged && t('frameEditor.unified.effect')
+		]
+			.filter(Boolean)
+			.join(' ');
+		editorController.setSaveControl({
+			label: t('frameEditor.unified.saveTitle', { name }),
+			compactLabel: t('common.save'),
+			feedback: 'button',
+			detail
+		});
+	});
 
 	function drawJoints(
 		host: HTMLElement,
@@ -426,6 +414,7 @@
 			let publishing: ReturnType<HostEditorController['capture']> | undefined;
 			let stagedBinding: string | undefined;
 			const readCel = (address: CelAddress) => controller.readCel(address);
+			const readDisplayCel = (address: CelAddress) => controller.readDisplayCel(address);
 			const bodyId = baseline.manifest.rig.baseItem;
 
 			const projectionFor = (restored?: Awaited<ReturnType<typeof drafts.resume>>) =>
@@ -453,8 +442,7 @@
 					messages: {
 						palette: t('frameEditor.unified.palette'),
 						bodyEmpty: t('frameEditor.body.empty'),
-						moveRange: t('frameEditor.unified.unavailable'),
-						mirror: t('frameEditor.unified.editSourceNotice')
+						moveRange: t('frameEditor.unified.unavailable')
 					}
 				});
 			let projection = projectionFor();
@@ -486,12 +474,17 @@
 							});
 					if (!joint) return;
 					const { cell, pivot } = baseline.manifest.rig;
+					const mirrored = context.facing !== facing;
+					const index = context.occurrences.findIndex(
+						({ frameKey }) => frameKey === location.frameKey
+					);
+					const bodyAddress = bound.target(context, index, bodyId);
 					return {
 						baseline: joint,
 						cell,
 						origin: { x: projection.bounds.x - pivot.x, y: projection.bounds.y - pivot.y },
-						mirrored: context.facing !== facing,
-						editable: context.facing === facing
+						mirrored,
+						editable: !mirrored || (!!bodyAddress && bound.linkedTarget(context, bodyAddress))
 					};
 				},
 				render: (ctx, view) => drawJoints(host, ctx, view),
@@ -566,7 +559,9 @@
 					? bound.target(next, index, bodyId)
 					: bound.target(next, index, selected.itemId, selected.layerId);
 				if (address) controller.setTarget(address);
-				controller.setDisplay(bound.display(next, readCel, () => controller.getState().layers));
+				controller.setDisplay(
+					bound.display(next, readDisplayCel, () => controller.getState().layers)
+				);
 				if (next.facing !== next.sourceFacing) controller.setOnionSkin(false);
 				settingTarget = false;
 				controller.invalidateOverlays();
@@ -584,19 +579,19 @@
 			function install(p: typeof projection, occurrence: number) {
 				projection = p;
 				const mapping = controller.load(projection.session);
-				bound = projection.bind(mapping, () => {
-					if (!context || !range) return;
-					const occurrence = controller.getState().activeOccurrence;
-					return occurrence === null
-						? undefined
-						: { contextKey: context.key, occurrence, ...range };
-				});
+				bound = projection.bind(
+					mapping,
+					() => {
+						if (!context || !range) return;
+						const occurrence = controller.getState().activeOccurrence;
+						return occurrence === null
+							? undefined
+							: { contextKey: context.key, occurrence, ...range };
+					},
+					() => context
+				);
 				controller.setClips(bound.clips);
 				if (!workspaceCopy) controller.setHostTools([joints.tool]);
-				controller.setSaveControl({
-					label: t('frameEditor.unified.saveTitle', { name }),
-					compactLabel: t('common.save')
-				});
 				contexts = projection.contexts;
 				pickContext(projection.initial, occurrence);
 				if (target.tool === 'joints') controller.setInteraction(joints.tool.interaction);
@@ -803,6 +798,7 @@
 						return;
 					}
 					if (event.type === 'commit') {
+						if (!busy && event.dirty) controller.setSaveState({ status: 'idle' });
 						for (const change of event.changes) {
 							if (change.kind === 'pixels') {
 								const { frameId, layerId } = change;

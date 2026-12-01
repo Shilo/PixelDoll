@@ -17,7 +17,7 @@
 	}: {
 		icon: Component<{ size?: number; 'aria-hidden'?: 'true' }>;
 		label: string;
-		detail: string;
+		detail?: string;
 		/** The price or "Free". */
 		aside: string;
 		paid?: boolean;
@@ -38,18 +38,20 @@
 	data-variant="quiet"
 	{disabled}
 	aria-labelledby="{id}-label"
-	aria-describedby={[describedby, `${id}-detail`, `${id}-aside`].filter(Boolean).join(' ')}
+	aria-describedby={[describedby, detail && `${id}-detail`, aside && `${id}-aside`]
+		.filter(Boolean)
+		.join(' ') || undefined}
 	aria-haspopup={opens ? 'dialog' : undefined}
 	data-trail={trail}
 	{onclick}
 >
 	<Icon size={18} aria-hidden="true" />
-	<span class="tool-text"
-		><span class="tool-label" id="{id}-label">{label}</span><span
-			class="tool-detail"
-			id="{id}-detail">{detail}</span
-		></span
-	>
+	<span class="tool-text">
+		<span class="tool-label" id="{id}-label">{label}</span>
+		{#if detail}
+			<span class="tool-detail" id="{id}-detail">{detail}</span>
+		{/if}
+	</span>
 	<span class="tool-aside" id="{id}-aside" data-paid={paid || undefined}>{aside}</span>
 	{#if opens}<SurfaceChevron />{/if}
 </button>

@@ -3270,7 +3270,6 @@
 				"one": "{n} Quellframe",
 				"other": "{n} Quellframes"
 			},
-			"editSource": "Grafik für {dir} bearbeiten",
 			"noJoints": "Dieser Frame enthält keine bearbeitbaren Gelenkmesswerte.",
 			"jointTool": "Gelenke",
 			"jointEdit": "Gelenk anpassen",
@@ -3289,7 +3288,6 @@
 			"backPiece": "Hinterer Teil",
 			"frontPiece": "Vorderer Teil",
 			"palette": "Wähle eine Farbe aus der ausgewählten Grafik.",
-			"editSourceNotice": "Wechsle zur Blickrichtung der Originalgrafik, um sie zu bearbeiten.",
 			"jointConflict": "Mache vor dem Speichern die Grafikänderung oder die Gelenkkorrektur im betroffenen Frame rückgängig."
 		},
 		"fitting": {

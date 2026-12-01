@@ -14413,7 +14413,9 @@ test('a saved character opens the Frame Editor on mobile without Developer mode'
 		has: page.getByRole('heading', { name: 'Walk', exact: true })
 	});
 	await details.getByRole('heading', { name: 'Frames & quality', exact: true }).click();
-	await details.getByRole('button', { name: 'Edit body frames', exact: true }).click();
+	const editBody = details.getByRole('button', { name: 'Edit body frames', exact: true });
+	await expect(editBody).toHaveText('Edit body frames');
+	await editBody.click();
 	const editor = page.getByRole('dialog', { name: /^Frame Editor/ });
 	await expect(
 		editor.locator('pixel-editor').getByRole('combobox', { name: 'Facing' })
@@ -14611,7 +14613,11 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	});
 	const details = await openItemDetails(page, 'Steel longsword');
 	await openItemSection(details, 'Quality');
-	const opener = details.getByRole('button', { name: /^Adjust alignment/ });
+	await expect(details.getByRole('button', { name: 'Edit item frames', exact: true })).toHaveText(
+		'Edit item frames'
+	);
+	const opener = details.getByRole('button', { name: 'Adjust alignment', exact: true });
+	await expect(opener).toHaveText('Adjust alignment');
 	await opener.press('Enter');
 	const dialog = page.getByRole('dialog', { name: /Frame Editor/ });
 	const editor = dialog.locator('pixel-editor');
@@ -14626,7 +14632,8 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	const moveScope = editor.getByRole('combobox', { name: 'Move frames' });
 	const chooseJoint = editor.getByRole('combobox', { name: 'Choose a joint' });
 	const nudgeRight = editor.getByRole('button', { name: 'Right', exact: true });
-	const draftSaved = editor.getByRole('status').filter({ hasText: 'Draft saved on this device.' });
+	const save = editor.getByRole('button', { name: /^Save to Adventurer/ });
+	const draftSaved = /Draft saved on this device\./;
 	const showOptions = async (control: Locator) => {
 		if (!(await control.isVisible())) await options.click();
 		await expect(control).toBeVisible();
@@ -14752,6 +14759,16 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await canvas.press('Control+z');
 	expect(await walkSwordHashes(0)).toEqual(originalSwordHashes);
 
+	await facing.selectOption({ label: 'West' });
+	await expect(editor.getByRole('button', { name: 'Edit East artwork' })).toHaveCount(0);
+	await showOptions(moveScope);
+	await moveScope.selectOption('all');
+	await canvas.press('ArrowRight');
+	expect(await walkSwordHashes(0)).toEqual(onceLeft);
+	await facing.selectOption({ label: 'East' });
+	await canvas.press('Control+z');
+	expect(await walkSwordHashes(0)).toEqual(originalSwordHashes);
+
 	await showOptions(moveScope);
 	await moveScope.selectOption('range');
 	await editor.getByRole('combobox', { name: 'First playback frame' }).selectOption({ value: '0' });
@@ -14862,11 +14879,10 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await canvas.press('Control+Shift+z');
 	await canvas.press('Control+Shift+z');
 	await expect.poll(async () => (await editorStatus()).undo).toBe('Adjust joint');
-	await expect(draftSaved).toBeVisible();
+	await expect(save).toHaveAccessibleDescription(draftSaved);
 
 	// Native compact chrome leaves the save control reachable at both phone sizes. Use Chromium
 	// touch input so the platform owns real pointer capture during pinch and cancellation.
-	const save = editor.getByRole('button', { name: /^Save to Adventurer/ });
 	await page.setViewportSize({ width: 320, height: 568 });
 	await expectFullscreen();
 	await expect(close).toBeInViewport();
@@ -14959,15 +14975,11 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 		};
 	}, editedBlobKeys[0]);
 	await save.click();
-	await expect(
-		editor.getByRole('status').filter({ hasText: 'These frames changed' })
-	).toBeVisible();
+	await expect(save).toHaveAccessibleDescription(/These frames changed/);
 	expect(await read()).toEqual(beforeSave);
-	await expect(draftSaved).toBeVisible();
+	await expect(save).toHaveAccessibleDescription(draftSaved);
 	await canvas.press('Control+s');
-	await expect(
-		editor.getByRole('status').filter({ hasText: /^Saved to Adventurer/ })
-	).toBeVisible();
+	await expect(save).toHaveAccessibleDescription(/Saved to Adventurer/);
 	const { rec: saved, blobs } = await read();
 	expect(blobs.every(Boolean)).toBe(true);
 	const bodyEdit = saved.manifest.items.find(({ id }) => id === 'base')?.frameEdits?.at(-1);

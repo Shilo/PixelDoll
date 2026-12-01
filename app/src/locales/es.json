@@ -3270,7 +3270,6 @@
 				"one": "{n} fotograma de origen",
 				"other": "{n} fotogramas de origen"
 			},
-			"editSource": "Editar dibujo de la dirección {dir}",
 			"noJoints": "Este fotograma no tiene mediciones de articulaciones que se puedan editar.",
 			"jointTool": "Articulaciones",
 			"jointEdit": "Ajustar articulación",
@@ -3289,7 +3288,6 @@
 			"backPiece": "Parte trasera",
 			"frontPiece": "Parte delantera",
 			"palette": "Elige un color del dibujo seleccionado.",
-			"editSourceNotice": "Cambia a la dirección del dibujo original para editarlo.",
 			"jointConflict": "Antes de guardar, deshaz el cambio en el dibujo o la corrección de la articulación del fotograma afectado."
 		},
 		"fitting": {

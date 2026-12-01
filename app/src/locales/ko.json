@@ -3187,7 +3187,6 @@
 			"rangeCount": {
 				"other": "원본 프레임 {n}개"
 			},
-			"editSource": "{dir} 방향 이미지 편집",
 			"noJoints": "이 프레임에는 편집할 수 있는 관절 측정값이 없어요.",
 			"jointTool": "관절",
 			"jointEdit": "관절 조정",
@@ -3206,7 +3205,6 @@
 			"backPiece": "뒤쪽",
 			"frontPiece": "앞쪽",
 			"palette": "선택한 이미지에서 색상을 고르세요.",
-			"editSourceNotice": "원본 이미지의 방향으로 전환한 뒤 편집하세요.",
 			"jointConflict": "저장하기 전에 해당 프레임의 이미지 편집이나 관절 보정을 실행 취소하세요."
 		},
 		"fitting": {
