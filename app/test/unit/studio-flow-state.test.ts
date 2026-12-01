@@ -3004,6 +3004,55 @@ describe('move queue', () => {
 		expect(mocks.savedWorkNeedsKey).not.toHaveBeenCalled();
 	});
 
+	test.each([
+		{ items: ['coat'], itemsOnly: true, reuseItemFrames: true },
+		{ measurementRecovery: { keep: true } }
+	])('a saved-frame Move resumes without a key (%o)', async (savedOnly) => {
+		const s = await import('../../src/studio/state.svelte.ts');
+		const records = storage();
+		records.set('studio-move', {
+			id: 'studio-move',
+			status: 'running',
+			requestText: s.REQUEST_TEXT,
+			projectId: 'project',
+			spec: { ...idle, ...savedOnly }
+		});
+		mockQueueKey.current = '';
+		mocks.move.mockReturnValue(new Promise(() => {}));
+		await s.resumeMove();
+		await vi.waitFor(() => expect(mocks.move).toHaveBeenCalledOnce());
+		expect(mocks.savedWorkNeedsKey).not.toHaveBeenCalled();
+	});
+
+	test('a keyless saved-frame Move leaves its paid successor for a connected tab', async () => {
+		const s = await import('../../src/studio/state.svelte.ts');
+		const { queue } = await import('../../src/lib/pixellab/queue.ts');
+		const records = storage();
+		records.set('studio-move', {
+			id: 'studio-move',
+			status: 'running',
+			requestText: s.REQUEST_TEXT,
+			projectId: 'project',
+			spec: { ...idle, items: ['coat'], itemsOnly: true, reuseItemFrames: true },
+			queued: [{ projectId: 'project', spec: walk }]
+		});
+		mocks.move.mockResolvedValueOnce(done).mockReturnValue(new Promise(() => {}));
+		mockQueueKey.current = '';
+		s.startupBegan();
+		await s.loadGens();
+		await s.resumeMove();
+		s.startupResumed();
+		await vi.waitFor(() => expect(mocks.savedWorkNeedsKey).toHaveBeenCalledWith(true));
+		expect(mocks.move.mock.calls.map(([, spec]) => spec.id)).toEqual(['idle']);
+		expect(records.get('studio-move')).toMatchObject({ spec: { id: 'walk' }, status: 'running' });
+		expect(queue.canYieldToConnected()).toBe(true);
+		mockQueueKey.current = 'synthetic-queue-key';
+		mocks.subscribe.mock.calls.at(-1)![0]({ role: 'leader' });
+		await vi.waitFor(() => {
+			expect(mocks.move.mock.calls.map(([, spec]) => spec.id)).toEqual(['idle', 'walk']);
+		});
+	});
+
 	test('records an earlier version saved stay exactly as stored at startup and never resume', async () => {
 		const records = storage();
 		const { REQUEST_TEXT } = await import('../../src/studio/state.svelte.ts');

@@ -5934,7 +5934,12 @@ export function reviewFailedCreate(id: string) {
 	createPresentation.id = id;
 }
 const canDriveCreate = () => !hmrReloading && queue.role !== 'follower';
-export async function startCreate(input: CreateSpec, present = false, attemptId?: string) {
+export async function startCreate(
+	input: CreateSpec,
+	present = false,
+	attemptId?: string,
+	publishedOnly = false
+) {
 	if (!canDriveCreate()) return;
 	// A new creation fixes its placement now (absent when 0, like other defaults); a resumed one keeps the lift its
 	// registration was sent with.
@@ -5976,7 +5981,9 @@ export async function startCreate(input: CreateSpec, present = false, attemptId?
 			},
 			(views) => {
 				if (current() && !callbacksDone) run.views = views;
-			}
+			},
+			undefined,
+			publishedOnly
 		);
 		if (!current()) return;
 		callbacksDone = true;
@@ -6044,8 +6051,13 @@ export async function resumeCreate() {
 			const id = record.id.slice(db.CREATE_DRAFT_PREFIX.length);
 			if (creates.some((run) => run.id === id)) continue;
 			if (!halted(record)) {
-				if (deferKeylessFlow('create')) createResumed = false;
-				else void startCreate(record.spec, false, id);
+				const projectId = queue.role === 'leader' && !queue.key ? record.spec.projectId : undefined;
+				// The Create pipeline checks the exact publication receipt before it can request anything.
+				const published =
+					projectId && (await db.get<StoredProject>('projects', projectId))?.creationSpec;
+				if (!canDriveCreate()) return;
+				if (!published && deferKeylessFlow('create')) createResumed = false;
+				else void startCreate(record.spec, false, id, !!published);
 			} else {
 				const run = addCreate(id, record.spec);
 				run.progress = record.progress ?? null;
@@ -6159,10 +6171,20 @@ export async function queueMoves(projectId: string, specs: MoveSpec[]) {
 }
 
 async function startQueuedMove() {
-	const [next, ...rest] = moving.queued;
-	moving.queued = rest;
+	const next = moving.queued[0];
+	if (!next || queue.role === 'follower') return;
+	if (queue.role === 'leader' && !queue.key && !savedMoveOnly(next.spec)) {
+		await duringCharacterEdit(async () => {
+			await storeMove(null);
+			if (deferKeylessFlow('move')) moveResumed = false;
+		});
+		if (!queue.key || moving.queued[0] !== next) return;
+	}
+	moving.queued = moving.queued.slice(1);
 	await startMove(next.projectId, next.spec, localQueuedMoves.has(next));
 }
+
+const savedMoveOnly = (spec: MoveSpec) => spec.reuseItemFrames || spec.measurementRecovery?.keep;
 
 export async function refreshMoveReviews(projectId: string) {
 	const record = await db.get<StoredProject>('projects', projectId);
@@ -6820,7 +6842,7 @@ export async function resumeMove() {
 		}
 	}
 	if (!ownsQueue()) return;
-	if (!halted(r) && deferKeylessFlow('move')) {
+	if (!halted(r) && !savedMoveOnly(r.spec) && deferKeylessFlow('move')) {
 		moveResumed = false;
 		return;
 	}

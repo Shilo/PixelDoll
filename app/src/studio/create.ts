@@ -1515,7 +1515,8 @@ export async function createCharacter(
 	onProgress: (p: Progress) => void = () => {},
 	onViews: (views: { id: DirectionName; img: Img }[]) => void = () => {},
 	/** A review's dry run (reviewCreateResults): every request is read from the cache and nothing is published. */
-	signal?: AbortSignal
+	signal?: AbortSignal,
+	publishedOnly = false
 ): Promise<string> {
 	const projectId = spec.projectId ?? `rig-${crypto.randomUUID()}`;
 	if (!/^rig-[a-z0-9-]+$/.test(projectId))
@@ -1582,6 +1583,7 @@ export async function createCharacter(
 		})
 	);
 	if (await completedCreation(projectId, creationSpec)) return projectId; // completion may have committed before its UI acknowledgment
+	if (publishedOnly) throw missingCreateReceipt();
 	const approved = signal && dryRuns.has(signal) ? undefined : spec.approvedRecovery;
 	if (approved) {
 		signal ??= new AbortController().signal;
@@ -3311,6 +3313,7 @@ async function prepareItemJoints(
 			'The move’s joints could not be found reliably. Your artwork was kept.',
 			'itemGeneration.jointsUnavailable'
 		);
+	if (spec.reuseItemFrames) throw unavailable();
 	if (frames.some((frame) => !opaqueBox(frame))) throw unavailable();
 	const report = () =>
 		onProgress({
