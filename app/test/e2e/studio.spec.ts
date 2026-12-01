@@ -3356,6 +3356,25 @@ test('studio demo: touch slot headers scroll before a hold and drag after arming
 	expect(await keys()).toEqual(beforeHold);
 	await page.keyboard.press('Escape');
 	await expect(railHead).toBeFocused();
+	await page.getByRole('button', { name: 'More options', exact: true }).focus();
+	const more = section(page, 'Head').getByRole('button', { name: 'More actions for Head' });
+	await expect(more).toHaveCSS('opacity', '1');
+	const moreBox = (await more.boundingBox())!;
+	await touch('touchStart', [
+		{ x: moreBox.x + moreBox.width / 2, y: moreBox.y + moreBox.height / 2, id: 7 }
+	]);
+	await touch('touchEnd', []);
+	await page.clock.runFor(32);
+	await expect(slotMenu).toHaveAccessibleName('Head slot');
+	const takeOff = slotMenu.getByRole('menuitem', { name: 'Take off head item' });
+	const takeOffBox = (await takeOff.boundingBox())!;
+	await touch('touchStart', [
+		{ x: takeOffBox.x + takeOffBox.width / 2, y: takeOffBox.y + takeOffBox.height / 2, id: 8 }
+	]);
+	await touch('touchEnd', []);
+	await page.clock.runFor(32);
+	await expect(slotMenu).toBeHidden();
+	await expect(page.locator('[data-equipped-slot="head"]')).toHaveAccessibleName('Head: empty');
 	await page.getByRole('button', { name: 'Not shown, 7 slots', exact: true }).click();
 	const hiddenShow = page.getByRole('button', { name: 'Show Underwear', exact: true });
 	await hiddenShow.scrollIntoViewIfNeeded();
@@ -3490,10 +3509,35 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	assert.equal(await pressed('Steel helmet'), 'true');
 	// Worn in place: the list stays at Equipped instead of revealing the item's tile.
 	expect(await wardrobeList.evaluate((list) => list.scrollTop)).toBe(0);
-	const takeOffHead = page.getByRole('button', { name: 'Take off head item', exact: true });
+	const headMore = section(page, 'Head').getByRole('button', { name: 'More actions for Head' });
+	const headMenu = page.locator('#slot-menu');
+	await expect(page.locator('.overview-head .section-more')).toHaveCount(0);
+	await expect(section(page, 'Head').getByRole('button', { name: 'Random head item' })).toHaveCount(
+		0
+	);
+	await expect(
+		section(page, 'Head').getByRole('button', { name: 'Take off head item' })
+	).toHaveCount(0);
+	const randomHead = headMenu.getByRole('menuitem', { name: 'Random head item', exact: true });
+	await headMore.click({ button: 'right' });
+	await expect(randomHead).toBeFocused();
+	await page.keyboard.press('Shift+Tab');
+	await expect(headMenu).toBeHidden();
+	await headMore.click();
+	await expect(headMenu).toBeVisible();
+	await expect(headMenu.getByRole('menuitem', { name: 'New head item' })).toHaveCount(0);
+	const takeOffHead = headMenu.getByRole('menuitem', { name: 'Take off head item', exact: true });
 	await takeOffHead.click();
 	assert.equal(await pressed('Empty head'), 'true');
-	await expect(takeOffHead).toHaveCount(0);
+	await expect(headMenu).toBeHidden();
+	await expect(headMore).toBeFocused();
+	await headMore.click();
+	await expect(takeOffHead).toBeDisabled();
+	await randomHead.click();
+	await expect(headMenu).toBeHidden();
+	assert.equal(await pressed('Empty head'), 'false');
+	await page.getByRole('button', { name: /^Undo/ }).click();
+	assert.equal(await pressed('Empty head'), 'true');
 	await page.getByRole('button', { name: 'Take off all', exact: true }).click();
 	await expect(equipped.getByRole('button', { name: /: empty$/ })).toHaveCount(10);
 	await expect(page.getByRole('button', { name: 'Take off all', exact: true })).toHaveCount(0);
@@ -3504,7 +3548,9 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	assert.equal(await pressed('Empty head'), 'true');
 	for (let i = 0; i < 2; i++) await page.getByRole('button', { name: /^Undo/ }).click();
 	assert.equal(await pressed('Wizard hat'), 'true');
-	step('Equipped picks per slot and its resets take off one slot or everything in one step');
+	step(
+		'Equipped picks per slot, the category menu changes one slot, and Take off all clears the look'
+	);
 
 	await equipmentGroup(page, 'Main hand');
 	await expect(page.getByRole('heading', { name: 'Main hand', exact: true })).toBeVisible();
@@ -3514,6 +3560,10 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	// The empty slot has one New tile and no duplicate header action.
 	await expect(page.getByRole('group', { name: 'Off hand items', exact: true })).toHaveText('New');
 	await expect(page.getByRole('button', { name: 'New off hand item', exact: true })).toHaveCount(1);
+	await page.getByRole('button', { name: 'More actions for Off hand', exact: true }).click();
+	await expect(headMenu.getByRole('menuitem', { name: 'Hide slot' })).toBeEnabled();
+	await expect(headMenu.getByRole('menuitem', { name: /Random|Take off/ })).toHaveCount(0);
+	await page.keyboard.press('Escape');
 	await equipmentGroup(page, 'Head');
 	step('held items have separate Main hand and Off hand groups');
 
@@ -10601,6 +10651,7 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	const batchName = 'Tailored trousers';
 	const batch = page.locator('button[data-item-draft-case]').filter({ hasText: batchName });
 	const tryOnHeader = page.locator('[data-try-on-header]');
+	await expect(page.locator('.overview-head .section-more')).toHaveCount(0);
 	const newLooks = tryOnHeader.getByRole('button', { name: 'New looks', exact: true });
 	const closeLooks = tryOnHeader.getByRole('button', { name: 'Close', exact: true });
 	const newLooksTile = page.locator('[data-trail="shop.newDrafts"]');
@@ -14049,10 +14100,18 @@ test('item tiles open their own menu by ⋮, right-click and Shift+F10, and Esca
 	expect(status.x).toBeCloseTo(tile.x + 7, 0);
 	expect(status.x + status.width).toBeLessThan(hit.x);
 	// Category actions retain their contextual 44 px targets.
-	for (const name of ['Random head item', 'New head item']) {
+	const categoryMore = head.getByRole('button', { name: 'More actions for Head', exact: true });
+	await expect(categoryMore).toHaveCSS('opacity', '0');
+	await hat.hover();
+	await expect(categoryMore).toHaveCSS('opacity', '1');
+	for (const name of ['New head item', 'More actions for Head']) {
 		const box = (await head.getByRole('button', { name, exact: true }).boundingBox())!;
 		expect(Math.min(box.width, box.height), name).toBeGreaterThanOrEqual(44);
 	}
+	const plus = (await head
+		.getByRole('button', { name: 'New head item', exact: true })
+		.boundingBox())!;
+	expect((await categoryMore.boundingBox())!.x - (plus.x + plus.width)).toBeCloseTo(2, 0);
 	// Empty and New tiles have no menu.
 	await expect(head.getByRole('button', { name: /^More options for Empty/ })).toHaveCount(0);
 

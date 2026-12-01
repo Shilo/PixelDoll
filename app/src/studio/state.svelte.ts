@@ -4071,9 +4071,9 @@ export async function importItems(
 /** Where an import starts: the New item, New move or New State sheet opens on its Import page, reading a dropped ZIP. */
 export type ImportKind = 'items' | 'moves' | 'states';
 let importOpening: { kind: ImportKind; projectId: string; files?: File[] } | undefined;
-export function openImport(kind: ImportKind, files?: File[]) {
+export function openImport(kind: ImportKind, files?: File[], itemGroup = ui.group) {
 	importOpening = { kind, projectId: doc.id, files };
-	if (kind === 'items') openNewItem(ui.group);
+	if (kind === 'items') openNewItem(itemGroup);
 	else if (kind === 'moves') {
 		ui.redrawMove = '';
 		ui.sheet = 'move';

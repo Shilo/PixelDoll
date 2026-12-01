@@ -2255,9 +2255,9 @@
 			: undefined}
 	opener={canImport && !importPage && !redrawTarget
 		? {
-				label: t('moveImport.importMoves'),
+				label: t('moveImport.import'),
 				icon: Import,
-				iconOnly: true,
+				compact: true,
 				onclick: () => page(true)
 			}
 		: undefined}
