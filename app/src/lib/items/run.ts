@@ -13,7 +13,7 @@ import {
 	makeImg,
 	type Img
 } from '../image/png.ts';
-import { normalize, opaqueBox } from '../rig/normalize.ts';
+import { itemReferenceFrame } from '../image/reference.ts';
 import { sha256, stableStringify } from '../image/hash.ts';
 import { cellHash, cellKey, matchesStanding, rigArtworkVersion, type Sha256 } from '../rig/rig.ts';
 import {
@@ -427,7 +427,7 @@ function identifiedOutputs(d: Draft, k: number, r: JobRec) {
 			return undefined;
 		const output = plan.layout
 			? indexedOutputs(r, 1)?.[0]
-			: indexedOutputs(r, EDIT_MIN_FRAMES)?.[index];
+			: indexedOutputs(r, EDIT_MIN_FRAMES)?.[index + Number(!!plan.referenceCell)];
 		return output ? [output] : undefined;
 	}
 	const anchor = Number(hasAnchor(k, c));
@@ -477,10 +477,11 @@ function cutVariantFrame(variation: NonNullable<Draft['variation']>, image: Img)
 	const layout = plan.layout;
 	if (!layout) return image;
 	if (image.w !== layout.w || image.h !== layout.h) throw variantOutputError();
+	const offset = Number(!!plan.referenceCell);
 	const w = layout.w / layout.cols;
-	const h = layout.h / Math.ceil(plan.count / layout.cols);
+	const h = layout.h / Math.ceil((plan.count + offset) / layout.cols);
 	if (!Number.isInteger(w) || !Number.isInteger(h)) throw variantOutputError();
-	return cutGridCell(image, index, w, h, layout.cols);
+	return cutGridCell(image, index + offset, w, h, layout.cols);
 }
 
 async function decodedOutputFrame(d: Draft, k: number, sha: string): Promise<Img | Error> {
@@ -1010,26 +1011,7 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 	return req;
 }
 
-export async function itemReferenceFrame(
-	reference: ItemSpec['reference'],
-	cell: { w: number; h: number }
-): Promise<Img> {
-	if (!reference)
-		throw new LocalizedError('The item reference is missing.', 'itemRoute.errors.referenceMissing');
-	const image = await decodePng(base64ToBytes(reference.base64));
-	const prepared = normalize(image, cell.w, cell.h, 128, cell.h);
-	if (
-		image.w !== reference.width ||
-		image.h !== reference.height ||
-		prepared.cutPx ||
-		!opaqueBox(prepared.img)
-	)
-		throw new LocalizedError(
-			'The item reference does not fit the frame.',
-			'itemRoute.errors.referenceNoFit'
-		);
-	return prepared.img;
-}
+export { itemReferenceFrame };
 
 /** The Activity title of an item request for one view of a move, in the user's words; the Studio names moves and views. */
 export type ItemViewTitle = (anim: string, dir: DirectionName) => Message;

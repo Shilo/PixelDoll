@@ -3027,6 +3027,7 @@
 		"reviewFinish": "Añadir {name} al guardarropa… · {estimate}",
 		"finishUnavailable": "Ahora mismo no se puede añadir este diseño.",
 		"newPreviews": "Nuevos diseños",
+		"referenceSent": "PixelLab recibirá tu imagen de referencia.",
 		"itemName": "Nombre del objeto",
 		"quantity": "¿Cuántos diseños?",
 		"generateCost": "Crear diseños · {estimate}",

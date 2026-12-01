@@ -134,6 +134,14 @@
 	const canTryOn = $derived(experience.mode === 'preview');
 	const tryingOn = $derived(canTryOn && ui.tryOnCharacter === doc.id);
 	const overviewLabel = $derived(t(tryingOn ? 'experience.tabShop' : 'wardrobe.equippedTitle'));
+	let shop = $state<ReturnType<typeof ItemShop>>();
+	const tryOnHeader = $derived(shop?.headerState());
+	let overviewHeight = $state(0);
+	function overviewKeys(node: HTMLElement) {
+		const keydown = (event: KeyboardEvent) => shop?.handleEscape(event);
+		node.addEventListener('keydown', keydown);
+		return () => node.removeEventListener('keydown', keydown);
+	}
 	const formatList = (parts: string[]) =>
 		new Intl.ListFormat(getLocale(), { type: 'unit' }).format(parts);
 	let list = $state<HTMLElement>();
@@ -1666,6 +1674,8 @@
 						<div
 							class="bu-section-head wardrobe-section-head overview-head"
 							data-current={equippedCurrent || undefined}
+							bind:clientHeight={overviewHeight}
+							{@attach overviewKeys}
 						>
 							{#if canTryOn}
 								<div class="overview-tabs" role="tablist" aria-label={t('experience.tabWardrobe')}>
@@ -1701,7 +1711,51 @@
 									{t('wardrobe.equippedTitle')}
 								</h3>
 							{/if}
-							{#if !tryingOn}<div class="overview-actions">
+							{#if tryingOn}
+								{#if tryOnHeader}
+									<div class="overview-actions" data-try-on-header>
+										<span class="bu-section-count">
+											<span aria-hidden="true">{formatNumber(tryOnHeader.lookCount)}</span>
+											<span class="sr"
+												>{t('itemDrafts.count', {
+													count: tryOnHeader.lookCount,
+													n: formatNumber(tryOnHeader.lookCount)
+												})}</span
+											>
+										</span>
+										<button
+											type="button"
+											class="bu-action section-action"
+											data-variant="quiet"
+											aria-label={t('common.takeOff')}
+											aria-disabled={!tryOnHeader.canTakeOff}
+											title={t('common.takeOff')}
+											onclick={() => shop?.takeOffLook()}><RotateCcw size={16} /></button
+										>
+										<button
+											type="button"
+											class="bu-action section-action"
+											data-variant="quiet"
+											aria-label={t('common.randomLook')}
+											aria-disabled={!tryOnHeader.canShuffle}
+											title={t('common.randomLook')}
+											onclick={() => void shop?.shuffleLook()}><Shuffle size={16} /></button
+										>
+										<button
+											type="button"
+											class="bu-action section-action"
+											data-variant="quiet"
+											data-tip-anchor={!tryOnHeader.hasEmptyTile ? 'add-drafts' : undefined}
+											data-trail="shop.newDraftsHeader"
+											aria-label={t('itemDrafts.newPreviews')}
+											disabled={!tryOnHeader.canCreate}
+											title={t('itemDrafts.newPreviews')}
+											onclick={(event) => void shop?.openCreate(event.currentTarget)}
+											><Plus size={18} /></button
+										>
+									</div>
+								{/if}
+							{:else}<div class="overview-actions">
 									<span class="bu-section-count"
 										><span aria-hidden="true">{formatNumber(wornSlots.length)}</span><span
 											class="sr"
@@ -1745,9 +1799,10 @@
 							id={overviewPanel}
 							role={canTryOn ? 'tabpanel' : undefined}
 							aria-labelledby={canTryOn ? (tryingOn ? tryOnTitle : equippedTitle) : undefined}
+							style:--try-on-header-height={tryingOn ? overviewHeight + 'px' : undefined}
 						>
 							{#if tryingOn}
-								{#key doc.id}<ItemShop />{/key}
+								{#key doc.id}<ItemShop bind:this={shop} />{/key}
 							{:else}
 								<!-- One fixed tile per shown slot: equipping changes the tile and leaves the grid steady. -->
 								<ul class="equipped-slots" role="list" aria-label={t('wardrobe.equippedTitle')}>
@@ -2344,6 +2399,12 @@
 	}
 	.overview-actions {
 		margin-inline-start: auto;
+	}
+	.overview-head .overview-actions[data-try-on-header] .bu-section-count {
+		margin-inline-start: 0;
+	}
+	.overview-head .overview-actions[data-try-on-header] .bu-section-count > [aria-hidden='true'] {
+		display: inline;
 	}
 	.wardrobe-section-head[data-slot-head] {
 		column-gap: 2px;

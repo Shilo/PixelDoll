@@ -3027,6 +3027,7 @@
 		"reviewFinish": "{name} zur Garderobe hinzufügen… · {estimate}",
 		"finishUnavailable": "Dieser Look kann gerade nicht hinzugefügt werden.",
 		"newPreviews": "Neue Looks",
+		"referenceSent": "PixelLab erhält dein Referenzbild.",
 		"itemName": "Name des Gegenstands",
 		"quantity": "Wie viele Looks?",
 		"generateCost": "Looks erstellen · {estimate}",

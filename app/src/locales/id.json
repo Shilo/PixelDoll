@@ -2942,6 +2942,7 @@
 		"reviewFinish": "Tambahkan {name} ke Lemari… · {estimate}",
 		"finishUnavailable": "Desain ini belum bisa ditambahkan.",
 		"newPreviews": "Desain baru",
+		"referenceSent": "PixelLab akan menerima gambar referensimu.",
 		"itemName": "Nama item",
 		"quantity": "Berapa desain?",
 		"generateCost": "Buat desain · {estimate}",

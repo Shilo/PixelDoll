@@ -3027,6 +3027,7 @@
 		"reviewFinish": "Ajouter {name} à la garde-robe… · {estimate}",
 		"finishUnavailable": "Ce modèle ne peut pas être ajouté pour le moment.",
 		"newPreviews": "Nouveaux modèles",
+		"referenceSent": "PixelLab recevra votre image de référence.",
 		"itemName": "Nom de l’objet",
 		"quantity": "Combien de modèles ?",
 		"generateCost": "Créer des modèles · {estimate}",

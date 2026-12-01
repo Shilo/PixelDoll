@@ -67,9 +67,17 @@
 	const activityScope = crypto.randomUUID();
 	const externalHint = $props.id();
 	const purchaseHint = `${externalHint}-purchase`;
+	const purchaseReference = `${externalHint}-reference`;
 	const formId = `${externalHint}-form`;
 	const purchaseCost = `${externalHint}-cost`;
 	let purchase = $state(pendingConnectionPurchase());
+	const purchaseDescription = $derived(
+		purchase
+			? [purchaseHint, purchaseCost, purchase.includesReference ? purchaseReference : '']
+					.filter(Boolean)
+					.join(' ')
+			: undefined
+	);
 	const purchaseEstimate = $derived(purchase ? displayMessage(purchase.estimate) : '');
 	let minimumTier = $state(pendingConnectionMinimumTier() ?? 0);
 	const submitLabel = $derived(
@@ -410,7 +418,7 @@
 							class="bu-action btn sm"
 							data-variant="outline"
 							disabled={checking}
-							aria-describedby={purchase ? `${purchaseHint} ${purchaseCost}` : undefined}
+							aria-describedby={purchaseDescription}
 							data-trail="connect.useSavedKey"
 							onclick={useSavedKey}
 							>{t('workspaceCopy.useSavedKey')}
@@ -451,6 +459,9 @@
 			tabindex={purchase.name.length > 120 ? 0 : undefined}
 		>
 			<span id={purchaseHint}>{t('connectSheet.resumePurchase', { name: purchase.name })}</span>
+			{#if purchase.includesReference}
+				<div id={purchaseReference}>{t('itemDrafts.referenceSent')}</div>
+			{/if}
 		</div>
 	{/if}
 	<a
@@ -488,7 +499,7 @@
 				form={formId}
 				data-trail="connect.submit"
 				disabled={!key.trim() || checking}
-				aria-describedby={purchase && !replacing ? `${purchaseHint} ${purchaseCost}` : undefined}
+				aria-describedby={replacing ? undefined : purchaseDescription}
 				>{submitLabel}
 				{#if purchase && !replacing}<span class="cost" aria-hidden="true">~{purchaseEstimate}</span
 					>{/if}</button

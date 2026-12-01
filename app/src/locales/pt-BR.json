@@ -3035,6 +3035,7 @@
 		"reviewFinish": "Adicionar {name} ao guarda-roupa… · {estimate}",
 		"finishUnavailable": "Não dá para adicionar este design agora.",
 		"newPreviews": "Novos designs",
+		"referenceSent": "O PixelLab receberá sua imagem de referência.",
 		"itemName": "Nome do item",
 		"quantity": "Quantos designs?",
 		"generateCost": "Criar designs · {estimate}",

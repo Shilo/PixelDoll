@@ -30,6 +30,24 @@ marked its case stopped. Restoring the pivot recovered the five available drafts
 The eight-direction jacket appeared once in a generic export, with both unpublished siblings omitted. Composing West
 produced a pixel-exact mirror of East.
 
+## Optional references in Try on
+
+On December 1, the browser workflow used a 64 px Adventurer copy and had five confirmed PixelLab receipts totaling
+55 generations. Single-look edits placed the reference before the mannequin and kept only the dressed output.
+Inpaint batches reserved one unmasked cell for the reference. The quote accounted for that cell.
+
+| Request | Canvas | Billed gens | Selectable looks |
+| --- | --- | ---: | ---: |
+| Head reference, single look | 2 frames at 64 × 64 | 10 | 1 |
+| Body reference, masked grid | 128 × 128 | 10 | 3 |
+| Head reference, masked grid | 256 × 256 | 10 | 15 |
+| Head reference, masked grid | 320 × 320 | 15 | 24 |
+| Finish one look from the 15-look group | 3 frames at 64 × 64 | 10 | 1 item saved to Wardrobe |
+
+The hat batches retained the supplied palette while varying the silhouettes. Reload preserved the saved standing item
+and left the other 42 looks available. The browser also exercised shuffle across categories, Take off, and Escape
+from the header. These live probes covered headwear and body equipment on one rig.
+
 ## Studio captures
 
 - [Desktop, dark, 1440 × 900](desktop-try-on.png)

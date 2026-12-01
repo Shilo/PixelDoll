@@ -172,7 +172,7 @@ export const catalog: TipSpec[] = [
 		body: () => 'tips.gearBody',
 		anchor: gearAnchor,
 		placement: 'top',
-		when: () => calm() && ui.tab === 'wardrobe',
+		when: () => calm() && ui.tab === 'wardrobe' && ui.tryOnCharacter !== doc.id,
 		doneWhen: () =>
 			!!visit.outfit.key && visit.outfit.key === outfitKey() && outfitNow() !== visit.outfit.value
 	},
@@ -205,7 +205,7 @@ export const catalog: TipSpec[] = [
 		anchor: () => first('#customization-panel [data-tip-anchor="add-drafts"]'),
 		onePerVisit: true,
 		when: () => calm() && ui.tab === 'wardrobe' && ui.tryOnCharacter === doc.id && ownOpen(),
-		doneOn: '[data-tip-anchor="add-drafts"]'
+		doneOn: '[data-tip-anchor="add-drafts"], [data-trail="shop.newDraftsHeader"]'
 	},
 	{
 		id: 'generate-items',

@@ -3,6 +3,7 @@
 	import { formatNumber, t } from 'svelte-whisper';
 	import { app } from '../lib/app.svelte.ts';
 	import { errorMessage } from '../lib/i18n.ts';
+	import type { PickedReference } from '../lib/image/reference.ts';
 	import { defaultItemVariantCount } from '../lib/items/variations.ts';
 	import { accountTier, tierDecision } from '../lib/pixellab/plans.ts';
 	import type { DirectionName } from '../lib/rig/rig.ts';
@@ -34,6 +35,7 @@
 	import { itemNameFrom } from './model.ts';
 	import type { EnhanceSpec } from './promptEnhance.ts';
 	import PromptField from './PromptField.svelte';
+	import ReferenceField from './ReferenceField.svelte';
 	import ShopTileMenu from './ShopTileMenu.svelte';
 	import Sprite from './Sprite.svelte';
 	import { slotLabel } from './slots.ts';
@@ -56,6 +58,14 @@
 	const createId = uid + '-create';
 	const batches = $derived(itemVariationBatches());
 	const canCreate = $derived(itemVariationEligible(slot));
+	const showCreateTile = $derived(canCreate && batches.length === 0);
+	const lookCount = $derived(batches.reduce((sum, item) => sum + item.candidates.length, 0));
+	const shuffleChoices = $derived(
+		batches.flatMap((item) =>
+			item.candidates.flatMap((candidate) => (candidate.image ? [{ item, candidate }] : []))
+		)
+	);
+	const nextLooks = $derived(shuffleChoices.filter(({ candidate }) => candidate.id !== selectedId));
 	const tileGap = 8;
 	const minFolderWidth = 82;
 	let gridWidth = $state(0);
@@ -63,6 +73,7 @@
 		Math.max(1, Math.min(4, Math.floor((gridWidth + tileGap) / (minFolderWidth + tileGap))))
 	);
 	let createButton = $state<HTMLButtonElement>();
+	let createOpener: HTMLButtonElement | undefined;
 	let activeId = $state('');
 	let selectedId = $state('');
 	let selectedPose = $state<CellKey>();
@@ -82,10 +93,9 @@
 	const entries = $derived.by(() => {
 		const list: { kind: 'folder' | 'panel'; item: Batch }[] = [];
 		const activeIndex = batches.findIndex((item) => item.id === activeId);
-		const start = canCreate ? 1 : 0;
 		const rowEnd = Math.min(
 			batches.length - 1,
-			(Math.floor((activeIndex + start) / columns) + 1) * columns - start - 1
+			(Math.floor(activeIndex / columns) + 1) * columns - 1
 		);
 		for (const [index, item] of batches.entries()) {
 			list.push({ kind: 'folder', item });
@@ -112,22 +122,43 @@
 	let busy = $state(false);
 	let creating = $state(false);
 	let createOpen = $state(false);
+	export function headerState() {
+		return {
+			lookCount,
+			canCreate: canCreate && !createOpen,
+			hasEmptyTile: showCreateTile,
+			canShuffle: !createOpen && !busy && nextLooks.length > 0,
+			canTakeOff: !createOpen && !busy && !!selected
+		};
+	}
+	export async function shuffleLook() {
+		if (!headerState().canShuffle) return;
+		const { item, candidate } = nextLooks[Math.floor(Math.random() * nextLooks.length)];
+		activeId = item.id;
+		const choosing = choose(item, candidate);
+		await tick();
+		if (activeId === item.id && selectedId === candidate.id)
+			document.getElementById(uid + '-tile-' + candidate.id)?.scrollIntoView({ block: 'nearest' });
+		await choosing;
+	}
+	export function takeOffLook() {
+		if (headerState().canTakeOff) currentOutfit(true);
+	}
 	let announcement = $state('');
 	let mounted = true;
 	let request = 0;
 	let name = $state('');
 	let prompt = $state('');
+	let reference = $state.raw<PickedReference>();
+	let referenceLoading = $state(false);
 	let count = $state<number>();
 	let enhancing = $state(false);
 	let advanced = $state(false);
 	const choices = $derived.by(() => {
 		if (!createOpen) return [];
-		const quoteAt = (count: number) => itemVariationQuote({ slot, name: '', prompt: '', count });
+		const quoteAt = (count: number) => itemVariationQuote(slot, count, !!reference);
 		const single = quoteAt(1);
-		return (single?.counts ?? []).flatMap((count) => {
-			const price = count === 1 ? single : quoteAt(count);
-			return price ? [{ ...price, count }] : [];
-		});
+		return (single?.counts ?? []).flatMap((count) => (count === 1 ? single : quoteAt(count)) ?? []);
 	});
 	const defaultCount = $derived(defaultItemVariantCount(choices, accountTier(app.balance)));
 	const choiceIndex = $derived.by(() => {
@@ -135,6 +166,11 @@
 		return selected >= 0 ? selected : choices.findIndex((choice) => choice.count === defaultCount);
 	});
 	const quote = $derived(choices[choiceIndex]);
+	const referenceIssue = $derived(
+		reference && quote && (reference.width > quote.size.w || reference.height > quote.size.h)
+			? t('itemRoute.errors.referenceNoFit')
+			: ''
+	);
 	const tierBlocked = $derived(
 		!!quote &&
 			tierDecision(app.key && !app.keyRejected ? app.balance : null, { required: quote.tier })
@@ -145,7 +181,12 @@
 		slot,
 		name: name.trim() || suggestedName,
 		prompt: prompt.trim(),
-		count: quote?.count ?? 1
+		count: quote?.count ?? 1,
+		reference: reference && {
+			base64: reference.base64,
+			width: reference.width,
+			height: reference.height
+		}
 	});
 	const cell = $derived(store.project?.manifest.rig.cell);
 	const enhanceSpec = $derived<EnhanceSpec | null>(
@@ -158,6 +199,7 @@
 	const countId = createId + '-count';
 	const costId = createId + '-cost';
 	const tierId = createId + '-tier';
+	const referenceId = createId + '-reference';
 	const enhanceScope = `item-draft-enhance:${crypto.randomUUID()}`;
 	const estimate = (gens: number) => t('moves.estimate', { gens: formatNumber(gens) });
 	const draftCount = (count: number) => t('itemDrafts.count', { count, n: formatNumber(count) });
@@ -213,7 +255,10 @@
 		activeId = item.id;
 		currentOutfit(true);
 		await tick();
-		document.getElementById(panelId(item.id))?.scrollIntoView({ block: 'nearest' });
+		document
+			.getElementById(panelId(item.id))
+			?.querySelector('header')
+			?.scrollIntoView({ block: 'nearest' });
 	}
 	function openFolderMenu(item: Batch, node: HTMLElement) {
 		if (activeId !== item.id) {
@@ -243,7 +288,9 @@
 		}
 		await land();
 	}
-	async function openCreate() {
+	export async function openCreate(opener: HTMLButtonElement) {
+		if (!headerState().canCreate) return;
+		createOpener = opener;
 		createOpen = true;
 		await tick();
 		document.getElementById(createId + '-title')?.focus();
@@ -251,7 +298,8 @@
 	async function closeCreate() {
 		createOpen = false;
 		await tick();
-		createButton?.focus();
+		(createOpener?.isConnected ? createOpener : (createButton ?? selectedTab()))?.focus();
+		createOpener = undefined;
 	}
 	async function choose(batch: Batch, candidate: Candidate) {
 		const chosenRequest = ++request;
@@ -283,24 +331,24 @@
 		if (createOpen) void closeCreate();
 		else void closeCase();
 	}
+	export function handleEscape(event: KeyboardEvent) {
+		if (
+			(!activeId && !createOpen) ||
+			event.key !== 'Escape' ||
+			event.repeat ||
+			event.defaultPrevented ||
+			document.fullscreenElement ||
+			ui.sheet ||
+			document.querySelector(':popover-open, dialog:modal') ||
+			(event.target as HTMLElement).closest('select')
+		)
+			return;
+		event.preventDefault();
+		stepBack();
+	}
 	function shopEscape(node: HTMLElement) {
-		function back(event: KeyboardEvent) {
-			if (
-				(!activeId && !createOpen) ||
-				event.key !== 'Escape' ||
-				event.repeat ||
-				event.defaultPrevented ||
-				document.fullscreenElement ||
-				ui.sheet ||
-				document.querySelector(':popover-open, dialog:modal') ||
-				(event.target as HTMLElement).closest('select')
-			)
-				return;
-			event.preventDefault();
-			stepBack();
-		}
-		node.addEventListener('keydown', back);
-		return () => node.removeEventListener('keydown', back);
+		node.addEventListener('keydown', handleEscape);
+		return () => node.removeEventListener('keydown', handleEscape);
 	}
 	async function leaveSaved(batchId: string, id: string) {
 		if (activeId !== batchId || selectedId !== id) return;
@@ -336,7 +384,16 @@
 	}
 	async function create(event: SubmitEvent) {
 		event.preventDefault();
-		if (!quote || !input.prompt || creating || enhancing || tierBlocked) return;
+		if (
+			!quote ||
+			!input.prompt ||
+			creating ||
+			enhancing ||
+			referenceLoading ||
+			tierBlocked ||
+			referenceIssue
+		)
+			return;
 		creating = true;
 		try {
 			await startItemVariations(
@@ -357,6 +414,7 @@
 		if (!mounted) return;
 		name = '';
 		prompt = '';
+		reference = undefined;
 		count = undefined;
 		advanced = false;
 		if (!createOpen) return;
@@ -501,7 +559,7 @@
 		style:--shop-gap="{tileGap}px"
 		{@attach shopEscape}
 	>
-		{#if canCreate}
+		{#if showCreateTile}
 			<button
 				bind:this={createButton}
 				class="bu-tile item-tile"
@@ -509,7 +567,7 @@
 				data-variant="add"
 				data-trail="shop.newDrafts"
 				data-tip-anchor="add-drafts"
-				onclick={openCreate}
+				onclick={(event) => void openCreate(event.currentTarget)}
 			>
 				<span class="bu-tile-art" aria-hidden="true"><Plus size={26} /></span>
 				<span class="tile-caption"
@@ -639,6 +697,20 @@
 					rows={2}
 				/>
 			</div>
+			{#if quote}
+				<ReferenceField
+					bind:value={reference}
+					bind:loading={referenceLoading}
+					max={{ width: quote.size.w, height: quote.size.h }}
+					sideBySide
+					hint={t('newItem.referenceHint')}
+					issue={referenceIssue}
+					disabled={creating}
+				/>
+				{#if reference}<p class="muted small" id={referenceId}>
+						{t('itemDrafts.referenceSent')}
+					</p>{/if}
+			{/if}
 			<details class="disclosure" bind:open={advanced}>
 				<summary><ChevronRight size={14} />{t('common.advanced')}</summary>
 				<div>
@@ -676,8 +748,16 @@
 					class="bu-action"
 					data-variant="primary"
 					type="submit"
-					aria-describedby={tierBlocked ? tierId : undefined}
-					disabled={!quote || !input.prompt || creating || enhancing || tierBlocked}
+					aria-describedby={[tierBlocked && tierId, reference && referenceId]
+						.filter(Boolean)
+						.join(' ') || undefined}
+					disabled={!quote ||
+						!input.prompt ||
+						creating ||
+						enhancing ||
+						referenceLoading ||
+						tierBlocked ||
+						!!referenceIssue}
 				>
 					{creating
 						? t('common.preparing')
@@ -790,10 +870,15 @@
 		flex-wrap: wrap;
 		gap: 4px 8px;
 	}
+	.folder-header,
+	.draft-case :global(.tile-wrap) {
+		scroll-margin-block-start: var(--try-on-header-height, 0px);
+	}
 	.folder-header > :global(.tile-more) {
 		margin-inline-start: auto;
 		min-width: 44px;
 		min-height: 44px;
+		scroll-margin-block-start: var(--try-on-header-height, 0px);
 	}
 	.folder-header select {
 		min-width: 0;

@@ -2942,6 +2942,7 @@
 		"reviewFinish": "{name}をワードローブに追加… · {estimate}",
 		"finishUnavailable": "現在このデザインは追加できません。",
 		"newPreviews": "新しいデザイン",
+		"referenceSent": "参照画像はPixelLabに送信されます。",
 		"itemName": "アイテム名",
 		"quantity": "デザインの数",
 		"generateCost": "デザインを作成 · {estimate}",

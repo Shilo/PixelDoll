@@ -1,7 +1,8 @@
-import { KEY_NAME, pickKey } from '../image/chroma.ts';
+import { KEY_NAME, pickKey, referenceKey, referenceKeyCollisions } from '../image/chroma.ts';
 import { sha256, stableStringify } from '../image/hash.ts';
 import { bytesToBase64, type Img } from '../image/png.ts';
 import { encodePngBytes } from '../image/pngraw.ts';
+import { itemReferenceFrame, type ImageReference } from '../image/reference.ts';
 import { LocalizedError } from '../message.ts';
 import { INPAINT_TIER_ONE_SIDE, inpaintTier } from '../pixellab/plans.ts';
 import { requestIdentity } from '../pixellab/queue.ts';
@@ -40,6 +41,7 @@ export interface ItemVariantInput {
 	slot: string;
 	prompt: string;
 	count: number;
+	reference?: ImageReference;
 }
 
 /** Serializable paid intent. The request's image bytes live in the queue. */
@@ -49,6 +51,7 @@ export interface ItemVariantPlan {
 	requestHash: string;
 	endpoint: '/edit-animation-v2' | '/inpaint-v3';
 	layout: { cols: number; w: number; h: number } | null;
+	referenceCell?: true;
 	spec: Omit<ItemSpec, 'id'>;
 	seed: number;
 	count: number;
@@ -156,15 +159,16 @@ export function shopInpaintGens(w: number, h: number): number {
 	return gens;
 }
 
-function variantLayout(size: { w: number; h: number }, count: number) {
-	const preferred = Math.ceil(Math.sqrt((count * size.h) / size.w));
+function variantLayout(size: { w: number; h: number }, count: number, refs: number) {
+	const cells = count + refs;
+	const preferred = Math.ceil(Math.sqrt((cells * size.h) / size.w));
 	return Array.from(
-		{ length: Math.min(count, Math.floor(MAX_SHEET_SIDE / size.w)) },
+		{ length: Math.min(cells, Math.floor(MAX_SHEET_SIDE / size.w)) },
 		(_, index) => index + 1
 	)
-		.filter((cols) => gridFits(size, count, 0, cols))
+		.filter((cols) => gridFits(size, count, refs, cols))
 		.map((cols) => {
-			const { w, h } = gridEstimate(size, count, 0, cols);
+			const { w, h } = gridEstimate(size, count, refs, cols);
 			return { w, h, cols, gens: shopInpaintGens(w, h), tier: inpaintTier(w, h) };
 		})
 		.sort(
@@ -175,15 +179,15 @@ function variantLayout(size: { w: number; h: number }, count: number) {
 		)[0];
 }
 
-function variantCapacities({ w, h }: { w: number; h: number }) {
+function variantCapacities({ w, h }: { w: number; h: number }, refs: number) {
 	// Only add a higher-tier stop when it fits more candidates than the Tier 1 maximum.
 	const tierOneCount =
-		Math.floor(INPAINT_TIER_ONE_SIDE / w) * Math.floor(INPAINT_TIER_ONE_SIDE / h);
+		Math.floor(INPAINT_TIER_ONE_SIDE / w) * Math.floor(INPAINT_TIER_ONE_SIDE / h) - refs;
 	const counts = new Map<string, number>();
 	for (let cols = 1; cols * w <= MAX_SHEET_SIDE; cols++) {
 		for (let rows = 1; rows * h <= MAX_SHEET_SIDE; rows++) {
-			const count = cols * rows;
-			if (!gridFits({ w, h }, count, 0, cols)) continue;
+			const count = cols * rows - refs;
+			if (count < 2 || !gridFits({ w, h }, count, refs, cols)) continue;
 			const width = cols * w;
 			const height = rows * h;
 			const tier = inpaintTier(width, height);
@@ -248,7 +252,7 @@ export function variantStandingTargets(
 	return { aliases, batches };
 }
 
-function variantOptions(ctx: RigCtx, id: string) {
+function variantOptions(ctx: RigCtx, id: string, hasReference = false) {
 	const canvas = variantCanvas(ctx, id);
 	const { slot, size } = canvas;
 	const { rig } = ctx.rec.manifest;
@@ -290,10 +294,13 @@ function variantOptions(ctx: RigCtx, id: string) {
 		(matchesStanding(rig, standing, dir, hash) ? rig.rest?.[dir]?.keypoints : undefined);
 	const skeleton =
 		ctx.rec.skeletons?.[cell] ?? (hasAll(keypoints) ? fromApi(keypoints!, rig.cell) : undefined);
-	const batches = new Set([3, 6, ...variantCapacities(size)]);
+	const refs = Number(hasReference);
+	const batches = new Set([3, 6, ...variantCapacities(size, refs)]);
 	counts.push(
 		1,
-		...[...batches].filter((count) => count > 1 && variantLayout(size, count)).sort((a, b) => a - b)
+		...[...batches]
+			.filter((count) => count > 1 && variantLayout(size, count, refs))
+			.sort((a, b) => a - b)
 	);
 	return { ...options, source: { cell, base }, skeleton };
 }
@@ -312,31 +319,45 @@ export function defaultItemVariantCount(
 }
 
 /** Quote the same source, canvas and tier used to construct the paid request. */
-export function quoteItemVariants(ctx: RigCtx, slot: string, count = 1) {
-	const { counts, source, size } = variantOptions(ctx, slot);
+export function quoteItemVariants(ctx: RigCtx, slot: string, count = 1, hasReference = false) {
+	const { counts, source, size } = variantOptions(ctx, slot, hasReference);
 	if (!counts.includes(count) || !source) return null;
-	return { counts, cell: source.cell, ...variantRoute(size, source.cell, count) };
+	return {
+		counts,
+		size,
+		cell: source.cell,
+		...variantRoute(size, source.cell, count, hasReference)
+	};
 }
 
 function variantRoute(
 	size: { w: number; h: number },
 	cell: CellKey,
-	count: number
-): Pick<ItemVariantPlan, 'endpoint' | 'layout' | 'gens' | 'minimumTier'> {
+	count: number,
+	hasReference: boolean
+): Pick<ItemVariantPlan, 'endpoint' | 'layout' | 'gens' | 'minimumTier' | 'referenceCell'> {
+	const reference = hasReference ? { referenceCell: true as const } : {};
 	if (count === 1)
 		return {
+			...reference,
 			endpoint: '/edit-animation-v2',
 			layout: null,
 			gens: editGens(size),
 			minimumTier: itemPlanMinimumTier([{ kind: 'edit', cells: [cell] }], size)
 		};
-	const choice = variantLayout(size, count);
+	const choice = variantLayout(size, count, Number(hasReference));
 	if (!choice) throw variantCountError();
 	const { w, h, cols, gens, tier } = choice;
-	return { endpoint: '/inpaint-v3', layout: { w, h, cols }, gens, minimumTier: tier };
+	return { ...reference, endpoint: '/inpaint-v3', layout: { w, h, cols }, gens, minimumTier: tier };
 }
 
-function variationGridPrompt(item: string, color: string, count: number, cols: number) {
+function variationGridPrompt(
+	item: string,
+	color: string,
+	count: number,
+	cols: number,
+	refs: number
+) {
 	const positions = cols === 2 ? ['left', 'right'] : ['left', 'center', 'right'];
 	const designs = [
 		'a simple, clean silhouette with minimal detail',
@@ -346,19 +367,22 @@ function variationGridPrompt(item: string, color: string, count: number, cols: n
 		'a classic silhouette with understated texture',
 		'a layered silhouette with distinct finishing details'
 	];
-	const rows = Math.ceil(count / cols);
+	const rows = Math.ceil((count + refs) / cols);
 	const directions =
 		rows === 2 && (cols === 2 || cols === 3)
 			? designs
 					.slice(0, count)
 					.map((design, index) => {
-						const row = index < cols ? 'Top' : 'Bottom';
-						return `${row} ${positions[index % cols]}: ${design}.`;
+						const cell = index + refs;
+						const row = cell < cols ? 'Top' : 'Bottom';
+						return `${row} ${positions[cell % cols]}: ${design}.`;
 					})
 					.join(' ')
 			: 'Vary the cut, proportions, construction, accents and trim across all of the masked cells.';
 	return (
-		`This ${cols}-column, ${rows}-row sprite grid repeats the same ${color} pixel art mannequin. ` +
+		(refs
+			? `This is a ${cols}-column, ${rows}-row sprite grid. The first cell shows the equipment reference. Use its design and colors, varying details for each masked mannequin. Leave the reference cell untouched. All masked cells show the same ${color} pixel art mannequin. `
+			: `This ${cols}-column, ${rows}-row sprite grid repeats the same ${color} pixel art mannequin. `) +
 		`Draw only ${item} in each masked cell. Each position is an independent design for the same request. ` +
 		`Follow the requested colors and features, and make the silhouettes and details clearly different. ` +
 		`${directions} ` +
@@ -371,7 +395,12 @@ export async function planItemVariants(
 	input: ItemVariantInput,
 	seed: number
 ): Promise<{ plan: ItemVariantPlan; request: Req }> {
-	const { slot, pad, size, counts, scope, source, skeleton } = variantOptions(ctx, input.slot);
+	const hasReference = !!input.reference;
+	const { slot, pad, size, counts, scope, source, skeleton } = variantOptions(
+		ctx,
+		input.slot,
+		hasReference
+	);
 
 	if (!scope || !source)
 		throw new LocalizedError(
@@ -381,7 +410,10 @@ export async function planItemVariants(
 	if (!counts.includes(input.count)) throw variantCountError();
 	const { cell } = source;
 	const { aliases, batches } = variantStandingTargets(ctx, scope, cell, pad);
-	const key = pickKey(input.prompt);
+	const reference = input.reference && (await itemReferenceFrame(input.reference, size));
+	const key = reference
+		? referenceKey(input.prompt, referenceKeyCollisions(reference))
+		: pickKey(input.prompt);
 	const spec: ItemVariantPlan['spec'] = {
 		name: input.name,
 		slot: input.slot,
@@ -391,7 +423,8 @@ export async function planItemVariants(
 		key,
 		...scope
 	};
-	const route = variantRoute(size, cell, input.count);
+	const route = variantRoute(size, cell, input.count, hasReference);
+	const refs = Number(hasReference);
 	const mannequin = padImg(inputCell(source.base, key), pad);
 	const item = itemVariantPhrase(spec);
 	const color = KEY_NAME[key];
@@ -399,14 +432,18 @@ export async function planItemVariants(
 	if (route.layout) {
 		const mask = bandMask(bandOf(slot, skeleton, size.h, 'repair'), size.w, size.h);
 		const { cols, w, h } = route.layout;
-		const copies = cols * Math.ceil(input.count / cols);
+		const copies = cols * Math.ceil((input.count + refs) / cols);
 		const grid = packGrid(
-			Array.from({ length: copies }, () => mannequin),
-			Array.from({ length: copies }, (_, index) => (index < input.count ? mask : null)),
+			Array.from({ length: copies }, (_, index) =>
+				index === 0 ? (reference ?? mannequin) : mannequin
+			),
+			Array.from({ length: copies }, (_, index) =>
+				index >= refs && index < input.count + refs ? mask : null
+			),
 			cols
 		);
 		const body: InpaintV3 & { crop_to_mask: false } = {
-			description: variationGridPrompt(item, color, input.count, cols),
+			description: variationGridPrompt(item, color, input.count, cols, refs),
 			inpainting_image: {
 				image: png(bytesToBase64(await encodePngBytes(grid.image))),
 				size: { width: w, height: h }
@@ -422,11 +459,13 @@ export async function planItemVariants(
 		request = routes.inpaintV3(body);
 	} else {
 		const image = bytesToBase64(await encodePngBytes(mannequin));
+		const frames = reference ? [bytesToBase64(await encodePngBytes(reference)), image] : [image];
 		const description =
-			`Draw only ${item} on this ${color} pixel art mannequin. ` +
-			'Draw one equipment design, following the requested description. ' +
-			`${cellsNote([cell])}All input frames show that same pose. Keep the mannequin color, pose, scale, outline and transparent background unchanged. Do not use ${color} for the equipment.`;
-		request = itemRoute.edit([image], description, seed, size);
+			(reference
+				? `Frame 1 shows the reference item only. Draw only ${item} on the ${color} pixel art mannequin in frame 2. Use the design and colors from frame 1. Frame 2 is the only target. ${cellsNote([cell])}`
+				: `Draw only ${item} on this ${color} pixel art mannequin. Draw one equipment design, following the requested description. ${cellsNote([cell])}All input frames show that same pose. `) +
+			`Keep the mannequin color, pose, scale, outline and transparent background unchanged. Do not use ${color} for the equipment.`;
+		request = itemRoute.edit(frames, description, seed, size);
 	}
 	const remaining = batches.map((cells) => ({ kind: 'edit' as const, cells }));
 	const [{ requestHash }, version] = await Promise.all([

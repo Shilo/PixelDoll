@@ -4,7 +4,7 @@ import type { EditAnimationV2, InpaintV3, Req } from '../../src/lib/pixellab/rou
 import type { Item, Manifest } from '../../src/lib/store/manifest.ts';
 import { loadProject, type StoredProject } from '../../src/lib/store/project.ts';
 import type { LocalizedError } from '../../src/lib/message.ts';
-import { base64ToBytes, makeImg, type Img } from '../../src/lib/image/png.ts';
+import { base64ToBytes, bytesToBase64, makeImg, type Img } from '../../src/lib/image/png.ts';
 import { sha256 } from '../../src/lib/image/hash.ts';
 import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { cellHash, DIRECTIONS, type Keypoint } from '../../src/lib/rig/rig.ts';
@@ -937,6 +937,70 @@ test('packs the maximum variation sheet at each tier even when the source pose h
 	expect(mask.data.every((channel) => channel === 255)).toBe(true);
 	expect(input.description).toContain('16-column, 16-row sprite grid');
 	expect(quoteItemVariants(ctx, 'torso_inner', 257)).toBeNull();
+});
+
+test('referenced looks price a protected source cell and publish only the selected dressed frame', async () => {
+	const f = await fixture();
+	shopStanding(f.ctx);
+	ledger.project = structuredClone(f.ctx.rec);
+	const concept = makeImg(8, 8);
+	paint(concept, 0, 0, 8, 8, [225, 170, 20]);
+	const input = {
+		name: 'Robe',
+		slot: 'torso_inner',
+		prompt: f.item.prompt!,
+		reference: { base64: bytesToBase64(await encodePngBytes(concept)), width: 8, height: 8 }
+	};
+	const decoded = (base64: string) => decodePngBytes(base64ToBytes(base64));
+	const expectedReference = makeImg(32, 32);
+	paint(expectedReference, 12, 12, 8, 8, [225, 170, 20]);
+	expect(quoteItemVariants(f.ctx, input.slot, 63, true)).toMatchObject({
+		layout: { w: 256, h: 256, cols: 8 },
+		minimumTier: 1,
+		gens: 10,
+		referenceCell: true
+	});
+	expect(quoteItemVariants(f.ctx, input.slot, 64, true)).toBeNull();
+
+	for (const count of [1, 3]) {
+		const { plan, request } = await planItemVariants(f.ctx, { ...input, count }, 29);
+		const quote = quoteItemVariants(f.ctx, input.slot, count, true)!;
+		expect(plan).toMatchObject({
+			endpoint: quote.endpoint,
+			layout: quote.layout,
+			gens: quote.gens,
+			minimumTier: quote.minimumTier,
+			referenceCell: true
+		});
+		expect(plan.spec.reference).toBeUndefined();
+		if (count === 1) {
+			const { frames, description } = request.body as EditAnimationV2;
+			expect(frames).toHaveLength(2);
+			expect(description).toContain('Frame 2 is the only target');
+			expect(await decoded(frames[0].image.base64)).toEqual(expectedReference);
+			ledger.output = async () => [expectedReference, f.dressed];
+		} else {
+			const { inpainting_image, mask_image } = request.body as InpaintV3;
+			const cells = cutGrid(await decoded(inpainting_image.image.base64), 4, 32, 32, 2);
+			expect(cells[0]).toEqual(expectedReference);
+			const masks = cutGrid(await decoded(mask_image.image.base64), 4, 32, 32, 2);
+			expect(masks.map(({ data }) => data[(16 * 32 + 16) * 4])).toEqual([0, 255, 255, 255]);
+			const grid = packGrid(
+				[expectedReference, f.missing, f.missing, f.dressed],
+				[null, null, null, null],
+				2
+			);
+			ledger.output = async () => [grid.image];
+		}
+		const receipt = await queue.enqueue(request, { label: 'Referenced previews' });
+		receipt.requestHash = plan.requestHash;
+		const candidate = await draftItemVariant(f.ctx, plan, receipt.id, count - 1, `robe-${count}`);
+		const draft = await finishItemVariant(f.ctx, candidate);
+		const result = await evaluateItem(draft, f.ctx);
+		const { item } = await acceptItem(draft, f.ctx, result);
+		expect(item.dressed?.south).toBe(await cellHash(f.dressed));
+	}
+	expect(ledger.enqueues).toBe(2);
 });
 
 test('Shop uses published rectangular prices and defaults to the most drafts in the cheapest accessible band', async () => {

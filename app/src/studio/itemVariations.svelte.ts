@@ -14,6 +14,7 @@ import {
 	itemVariantVersionInput,
 	quoteItemVariants,
 	planItemVariants,
+	type ItemVariantInput,
 	type ItemVariantPlan
 } from '../lib/items/variations.ts';
 import {
@@ -59,11 +60,11 @@ import {
 	withKey
 } from './state.svelte.ts';
 
-export type ItemVariationInput = { name: string; slot: string; prompt: string; count: number };
+export type ItemVariationInput = ItemVariantInput;
 type Finish = { draft: Draft };
 export type StoredVariationBatch = {
 	id: string;
-	input: ItemVariationInput;
+	input: Omit<ItemVariationInput, 'reference'>;
 	plan: ItemVariantPlan;
 	receiptId: string;
 	finishes: Record<string, Finish>;
@@ -95,7 +96,10 @@ type Quote = {
 	gens: number;
 	tier: number;
 	key: string;
+	count: number;
+	size: { w: number; h: number };
 	counts: readonly number[];
+	hasReference: boolean;
 	version: string;
 };
 type FinishOffer = { name: string; gens: number; frames: number; tier: number; signature: string };
@@ -239,16 +243,24 @@ export function itemVariationEligible(slot: string) {
 	const ctx = currentContext();
 	return !!slot && !!ctx && !!quoteItemVariants(ctx, slot);
 }
-export function itemVariationQuote(input: ItemVariationInput): Quote | null {
+export function itemVariationQuote(
+	slot: string,
+	count: number,
+	hasReference: boolean
+): Quote | null {
 	const ctx = currentContext();
-	const quoted = ctx && quoteItemVariants(ctx, input.slot, input.count);
-	if (!quoted?.counts.includes(input.count)) return null;
+	if (!ctx) return null;
+	const quoted = quoteItemVariants(ctx, slot, count, hasReference);
+	if (!quoted) return null;
 	return {
 		gens: quoted.gens,
 		tier: quoted.minimumTier,
 		key: quoted.cell,
+		count,
+		size: quoted.size,
 		counts: quoted.counts,
-		version: itemVariantVersionInput(ctx!.rec, input.slot)
+		hasReference,
+		version: itemVariantVersionInput(ctx.rec, slot)
 	};
 }
 export function itemVariationBatches() {
@@ -304,7 +316,8 @@ async function paid(
 	name: string,
 	gens: number,
 	tier: number,
-	run: (revision: number) => Promise<void>
+	run: (revision: number) => Promise<void>,
+	includesReference = false
 ) {
 	const approved = app.key && !app.keyRejected ? getKeyRevision() : undefined;
 	let pending: Promise<void> | undefined;
@@ -318,7 +331,7 @@ async function paid(
 			void pending.catch((cause) => toast(errorMessage(cause), { tone: 'danger' }));
 		},
 		tier,
-		generationPurchase(name, gens)
+		{ ...generationPurchase(name, gens), includesReference }
 	);
 	if (!pending) return false;
 	await pending;
@@ -343,51 +356,64 @@ export async function startItemVariations(
 	const projectId = doc.id;
 	const id = crypto.randomUUID();
 	const seed = newSeed();
-	if (!input.name.trim() || !input.prompt.trim() || !itemVariationEligible(input.slot))
+	const { reference, ...batchInput } = input;
+	if (
+		!input.name.trim() ||
+		!input.prompt.trim() ||
+		!itemVariationEligible(input.slot) ||
+		input.count !== quote.count ||
+		!!reference !== quote.hasReference
+	)
 		throw error();
-	return paid(input.name, quote.gens, quote.tier, async (revision) => {
-		if (doc.id !== projectId || admittingPreviews.has(projectId)) throw error();
-		admittingPreviews.add(projectId);
-		onPreparing?.(true);
-		try {
-			const ctx = await loadProject(projectId);
-			const { plan, request } = await planItemVariants(ctx, input, seed);
-			if (plan.gens !== quote.gens || plan.cell !== quote.key || plan.minimumTier !== quote.tier)
-				throw error();
-			const version = itemVariantVersionInput(ctx.rec, input.slot);
-			if (version !== quote.version) throw error();
-			assertPurchaseAccount(revision);
-			await queue.enqueue(request, {
-				tag,
-				label: input.name,
-				minimumTier: plan.minimumTier,
-				activityScope: id,
-				projectAdmission: {
-					projectId,
-					admit(rec, _, record) {
-						assertPurchaseAccount(revision);
-						if (!rec || itemVariantVersionInput(rec, input.slot) !== version) throw error();
-						rec.itemVariations ??= {};
-						if (rec.itemVariations[id] || record.requestHash !== plan.requestHash) throw error();
-						rec.itemVariations[id] = {
-							id,
-							input,
-							plan,
-							receiptId: record.id,
-							finishes: {},
-							accepted: []
-						};
-						return rec;
+	return paid(
+		input.name,
+		quote.gens,
+		quote.tier,
+		async (revision) => {
+			if (doc.id !== projectId || admittingPreviews.has(projectId)) throw error();
+			admittingPreviews.add(projectId);
+			onPreparing?.(true);
+			try {
+				const ctx = await loadProject(projectId);
+				const { plan, request } = await planItemVariants(ctx, input, seed);
+				if (plan.gens !== quote.gens || plan.cell !== quote.key || plan.minimumTier !== quote.tier)
+					throw error();
+				const version = itemVariantVersionInput(ctx.rec, input.slot);
+				if (version !== quote.version) throw error();
+				assertPurchaseAccount(revision);
+				await queue.enqueue(request, {
+					tag,
+					label: input.name,
+					minimumTier: plan.minimumTier,
+					activityScope: id,
+					projectAdmission: {
+						projectId,
+						admit(rec, _, record) {
+							assertPurchaseAccount(revision);
+							if (!rec || itemVariantVersionInput(rec, input.slot) !== version) throw error();
+							rec.itemVariations ??= {};
+							if (rec.itemVariations[id] || record.requestHash !== plan.requestHash) throw error();
+							rec.itemVariations[id] = {
+								id,
+								input: batchInput,
+								plan,
+								receiptId: record.id,
+								finishes: {},
+								accepted: []
+							};
+							return rec;
+						}
 					}
-				}
-			});
-			await refreshItemVariations(projectId);
-			onAdmitted?.(id);
-		} finally {
-			admittingPreviews.delete(projectId);
-			onPreparing?.(false);
-		}
-	});
+				});
+				await refreshItemVariations(projectId);
+				onAdmitted?.(id);
+			} finally {
+				admittingPreviews.delete(projectId);
+				onPreparing?.(false);
+			}
+		},
+		!!reference
+	);
 }
 
 async function loadCandidate(ctx: RigCtx, batch: StoredVariationBatch, index: number, id: string) {

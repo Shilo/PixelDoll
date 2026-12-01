@@ -10572,14 +10572,23 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await expect(page.locator('.equipment-modes [role="tab"]')).toHaveCount(5);
 	const batchName = 'Tailored trousers';
 	const batch = page.locator('button[data-item-draft-case]').filter({ hasText: batchName });
+	const tryOnHeader = page.locator('[data-try-on-header]');
+	const newLooks = tryOnHeader.getByRole('button', { name: 'New looks', exact: true });
+	const newLooksTile = page.locator('[data-trail="shop.newDrafts"]');
+	const randomLook = tryOnHeader.getByRole('button', { name: 'Random look', exact: true });
+	const takeOffLook = tryOnHeader.getByRole('button', { name: 'Take off', exact: true });
 	const saved = section(page, 'Legs').locator('button[data-tile]').filter({ hasText: batchName });
 	const form = page.getByRole('form', { name: 'New looks', exact: true });
 	const tierNotice = form.getByText('PixelLab Tier 2 required', { exact: true });
 	const shopTip = page.locator('[data-tip]').getByRole('heading', { name: 'Try a few looks' });
 	await expect(shopTip).toBeVisible();
+	await expect(newLooksTile).toBeVisible();
+	await expect(newLooks).toBeEnabled();
+	await expect(tryOnHeader.locator('.bu-section-count > [aria-hidden]')).toHaveText('0');
+	await expect(randomLook).toBeDisabled();
+	await expect(takeOffLook).toBeDisabled();
 	async function requestPreviews(rememberedCount: string) {
-		if (!(await form.isVisible()))
-			await page.getByRole('button', { name: 'New looks', exact: true }).click();
+		if (!(await form.isVisible())) await newLooksTile.click();
 		await expect(shopTip).toBeHidden();
 		await form.getByRole('button', { name: /^Where does it go\?: / }).click();
 		await page
@@ -10597,6 +10606,12 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 			await quantity.press('ArrowRight');
 			await quantity.press('ArrowRight');
 			await expect(quantity).toHaveAttribute('aria-valuetext', '6');
+			await form.locator('input[type="file"]').setInputFiles({
+				name: 'trousers.png',
+				mimeType: 'image/png',
+				buffer: Buffer.from(await encodePngBytes(trousers))
+			});
+			await expect(form.getByText('PixelLab will receive your reference image.')).toBeVisible();
 		}
 		await form.getByRole('textbox', { name: 'What is this?', exact: true }).fill(batchName);
 		expect(posts).toEqual([]);
@@ -10605,17 +10620,24 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	const connect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
 	await requestPreviews('16');
 	await expect(connect).toContainText(`Connecting starts generation for ${batchName}.`);
+	await expect(connect).toContainText('PixelLab will receive your reference image.');
+	await expect(connect.getByRole('button', { name: /^Connect/ })).toHaveAccessibleDescription(
+		/PixelLab will receive your reference image/
+	);
 	await connect.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(batch).toHaveCount(0);
+	await form.getByRole('button', { name: 'Remove reference', exact: true }).click();
 	await requestPreviews('6');
 	await connect.getByLabel('Paste your Secret API key', { exact: true }).fill('fixture-draft-key');
 	await connect.getByRole('button', { name: 'Connect', exact: true }).click();
 	await expect(batch).toHaveAccessibleDescription('3 looks');
 	await expect(batch.locator('.case-count')).toHaveText('3');
+	await expect(newLooksTile).toHaveCount(0);
+	await expect(tryOnHeader.locator('.bu-section-count > [aria-hidden]')).toHaveText('3');
 	await expect(batch).toHaveAttribute('aria-expanded', 'false');
 	expect(posts).toEqual(['/v2/inpaint-v3']);
 	await expect(saved).toHaveCount(0);
-	await batch.click();
+	await randomLook.click();
 	const review = page
 		.getByRole('region', { name: batchName, exact: true })
 		.and(page.locator('[data-item-draft-panel]'));
@@ -10632,6 +10654,29 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	const third = candidate(5);
 	const firstName = `${batchName} 1`;
 	const addToWardrobe = review.getByRole('button', { name: 'Add to Wardrobe · Free', exact: true });
+	const selectedLook = drafts.locator(
+		'button[aria-pressed="true"]:not(.baseline-equipped, .baseline-empty)'
+	);
+	await expect(selectedLook).toHaveCount(1);
+	const firstDrawName = await selectedLook.textContent();
+	await randomLook.click();
+	await expect(selectedLook).toHaveCount(1);
+	expect(await selectedLook.textContent()).not.toBe(firstDrawName);
+	await takeOffLook.click();
+	await expect(selectedLook).toHaveCount(0);
+	await expect(takeOffLook).toBeFocused();
+	await expect(takeOffLook).toBeDisabled();
+	await expect(review).toBeVisible();
+	await randomLook.press('Escape');
+	await expect(review).toBeHidden();
+	await expect(batch).toBeFocused();
+	await randomLook.click();
+	await takeOffLook.click();
+	await newLooks.click();
+	await expect(form).toBeVisible();
+	await form.getByRole('button', { name: 'Back', exact: true }).click();
+	await expect(newLooks).toBeFocused();
+	expect(posts).toEqual(['/v2/inpaint-v3']);
 	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
 	const trash = settings.getByRole('region', { name: 'Trash', exact: true });
 	const restoreRow = (name: string) =>
@@ -10682,6 +10727,16 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	]) {
 		await page.setViewportSize(viewport);
 		await expect(review).toBeVisible();
+		await expect(tryOnHeader.locator('.bu-section-count > [aria-hidden]')).toBeVisible();
+		for (const control of [newLooks, randomLook, takeOffLook]) {
+			await expect(control).toBeVisible();
+			await expect
+				.poll(async () => (await control.boundingBox())?.width)
+				.toBeGreaterThanOrEqual(44);
+			await expect
+				.poll(async () => (await control.boundingBox())?.height)
+				.toBeGreaterThanOrEqual(44);
+		}
 		await expect.poll(async () => (await outfit.boundingBox())?.height).toBeGreaterThanOrEqual(44);
 		await expect.poll(async () => (await empty.boundingBox())?.height).toBeGreaterThanOrEqual(44);
 		await expect
@@ -10858,11 +10913,12 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await addToWardrobe.click();
 	await expect(review).toBeHidden();
 	await expect(batch).toHaveCount(0);
+	await expect(newLooksTile).toBeVisible();
 	await page.getByRole('tab', { name: 'Wardrobe', exact: true }).click();
 	await equipmentGroup(page, 'Legs');
 	await expect(saved).toHaveCount(3);
 	await shop.click();
-	await page.getByRole('button', { name: 'New looks', exact: true }).click();
+	await newLooks.click();
 	await form.getByRole('slider', { name: 'How many looks?', exact: true }).press('End');
 	await form.getByRole('textbox', { name: 'What is this?', exact: true }).fill(batchName);
 	const createDrafts = form.getByRole('button', { name: /^Create looks/ });
@@ -10932,6 +10988,7 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 			const directions =
 				id === 'preview' ? (['south', 'south'] as const) : (['south', 'east', 'north'] as const);
 			expect(frames).toHaveLength(directions.length);
+			if (id === 'preview') expect(description).toContain('Frame 1 shows the reference item only.');
 			expect(description).toContain(
 				id === 'preview'
 					? '1 cells default facing south (front view).'
@@ -10942,7 +10999,7 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 				await Promise.all(
 					frames.map(async ({ image }, index) => {
 						const result = await decodePngBytes(base64ToBytes(image.base64));
-						over(result, jeans(directions[index], 0));
+						if (id !== 'preview' || index > 0) over(result, jeans(directions[index], 0));
 						return {
 							type: 'base64',
 							base64: Buffer.from(await encodePngBytes(result)).toString('base64')
@@ -10996,7 +11053,7 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 		.getByRole('region', { name, exact: true })
 		.and(page.locator('[data-item-draft-panel]'));
 	const saved = section(page, 'Legs').locator('button[data-tile]').filter({ hasText: name });
-	await page.getByRole('button', { name: 'New looks', exact: true }).click();
+	await page.locator('[data-trail="shop.newDrafts"]').click();
 	const form = page.getByRole('form', { name: 'New looks', exact: true });
 	await form.getByRole('button', { name: /^Where does it go\?: / }).click();
 	await page
@@ -11007,6 +11064,12 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	await form.getByRole('textbox', { name: 'Item name', exact: true }).fill(name);
 	await form.getByRole('textbox', { name: 'What is this?', exact: true }).fill('blue jeans');
 	await form.getByRole('slider', { name: 'How many looks?', exact: true }).press('Home');
+	await form.locator('input[type="file"]').setInputFiles({
+		name: 'jeans.png',
+		mimeType: 'image/png',
+		buffer: Buffer.from(await encodePngBytes(jeans('south', 0)))
+	});
+	await expect(form.getByText('PixelLab will receive your reference image.')).toBeVisible();
 	await form.getByRole('button', { name: /^Create looks/ }).click();
 	await expect(draftCase).toHaveAccessibleDescription('1 look');
 	await draftCase.click();

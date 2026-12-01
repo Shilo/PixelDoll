@@ -8,6 +8,12 @@
 	import { busySlots, doc, isDemo, store } from './state.svelte.ts';
 
 	let category = $state('');
+	let drafts = $state<ReturnType<typeof ItemDrafts>>();
+	export const headerState = () => drafts?.headerState();
+	export const openCreate = (opener: HTMLButtonElement) => drafts?.openCreate(opener);
+	export const shuffleLook = () => drafts?.shuffleLook();
+	export const takeOffLook = () => drafts?.takeOffLook();
+	export const handleEscape = (event: KeyboardEvent) => drafts?.handleEscape(event);
 	const manifest = $derived(store.project?.manifest);
 	const slots = $derived(
 		manifest ? categories(manifest).filter((slot) => itemVariationEligible(slot.key)) : []
@@ -25,7 +31,7 @@
 		<p>{t('itemDrafts.shopDemo')}</p>
 		<DemoCopyRow id={doc.id} close={() => {}} menuItem={false} />
 	{:else}
-		<ItemDrafts slot={active?.key ?? ''} label={active?.label ?? ''}>
+		<ItemDrafts bind:this={drafts} slot={active?.key ?? ''} label={active?.label ?? ''}>
 			{#snippet categoryPicker()}
 				{#if active}
 					<SlotPicker
