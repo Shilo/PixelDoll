@@ -13,7 +13,7 @@
 	import { untrack } from 'svelte';
 	import { formatNumber, t } from 'svelte-whisper';
 	import { displayMessage } from '../lib/i18n.ts';
-	import { errorKey, errorMessage, LocalizedError } from '../lib/message.ts';
+	import { errorMessage, LocalizedError } from '../lib/message.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import { loadProject } from '../lib/store/project.ts';
 	import {
@@ -43,12 +43,10 @@
 
 	let {
 		intent,
-		close,
-		onProjectionBudgetExceeded
+		close
 	}: {
 		intent: UnifiedEditorIntent;
 		close: () => void;
-		onProjectionBudgetExceeded?: (intent: UnifiedEditorIntent) => boolean;
 	} = $props();
 	let contexts = $state.raw<readonly UnifiedContext[]>([]);
 	let context = $state.raw<UnifiedContext>();
@@ -450,19 +448,7 @@
 						mirror: t('frameEditor.unified.editSourceNotice')
 					}
 				});
-			let projection: ReturnType<typeof projectionFor>;
-			try {
-				projection = projectionFor();
-			} catch (failure) {
-				if (
-					target.standing &&
-					!initialRecovery.length &&
-					errorKey(failure) === 'frameEditor.unified.draftLimit' &&
-					onProjectionBudgetExceeded?.(target)
-				)
-					return;
-				throw failure;
-			}
+			let projection = projectionFor();
 			let bound: ReturnType<typeof projection.bind>;
 			const joints = createUnifiedJoints({
 				controller,

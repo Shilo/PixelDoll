@@ -191,13 +191,8 @@ import { lazy, LoadError } from '../lib/lazy.ts';
 import { knownErrorName, onceShown, type Problem } from '../lib/report/report.ts';
 import { track } from '../lib/report/trail.ts';
 import { captureProblem } from './problemCapture.svelte.ts';
-import type { FramesFile, PreparedEquipmentFrames, PreparedFrames } from '../lib/frames/save.ts';
-import {
-	restoreStandingSave,
-	saveStandingCalibration,
-	type StandingSaveChange
-} from '../lib/rig/standing-save.ts';
-import type { StandingRevisionDraft } from '../lib/rig/standing-revision.ts';
+import type { FramesFile, PreparedFrames } from '../lib/frames/save.ts';
+import { restoreStandingSave } from '../lib/rig/standing-save.ts';
 import { mountSeatOffset, validMountSeatOffset } from '../lib/rig/riderSeat.ts';
 import type { Img } from '../lib/image/png.ts';
 import { stableStringify } from '../lib/image/hash.ts';
@@ -3560,54 +3555,6 @@ export async function saveEditorFittingReview(
 			message('frameEditor.fitting.saved'),
 			bodyFittingReviewEnabled
 		);
-	await refreshSaved(projectId, request);
-}
-
-/** Publish one committed canvas snapshot and add the exact saved change to Studio Undo. */
-export async function saveEditorStanding(
-	baseline: StoredProject,
-	draft: StandingRevisionDraft,
-	checkpoint: db.CharacterCheckpoint,
-	prepared: PreparedEquipmentFrames | undefined,
-	acknowledge: () => void
-) {
-	const { id: projectId } = baseline;
-	const request = openRequest;
-	await flushSave();
-	assertSetupIdle(projectId);
-	const commitId = crypto.randomUUID();
-	const committed: { change?: StandingSaveChange } = {};
-	const saveChange = (change: StandingSaveChange) => (committed.change = change);
-	const result = prepared?.plan.changed.length
-		? await (
-				await framesModule()
-			).saveEquipmentFrameWithStanding(
-				prepared,
-				{ baseline, draft, commitId },
-				undefined,
-				saveChange
-			)
-		: await saveStandingCalibration(baseline, draft, commitId, checkpoint, saveChange);
-	if (result.status === 'active-work') throw standingSaveHeld();
-	const { change } = committed;
-	if (!change || result.status !== 'applied')
-		throw new LocalizedError(
-			'These frames changed after you opened the editor. Your draft is still available.',
-			'frameEditor.conflict'
-		);
-
-	acknowledge();
-	const step = await prepareArtworkStep(
-		{
-			projectId,
-			label: message('frameEditor.standing.edit'),
-			before: change.before,
-			after: change.after,
-			action: 'calibrate'
-		},
-		change.blobs
-	);
-	recordArtworkStep(projectId, step);
 	await refreshSaved(projectId, request);
 }
 

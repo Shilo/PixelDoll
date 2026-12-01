@@ -2229,54 +2229,6 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await page.getByRole('button', { name: 'Undo Frame Editor', exact: true }).click();
 	await expect.poll(async () => (await read()).standingRevisions).toEqual(before.standingRevisions);
 
-	// Seed a joints-only draft in the previous editor's exact source scope.
-	await page.evaluate(async (projectId) => {
-		const { openStandingEditor } = (await import(
-			'/src/lib/frames/standing-editor.ts' as string
-		)) as typeof import('../../src/lib/frames/standing-editor.ts');
-		const { createEquipmentFrameDraftSnapshot } = (await import(
-			'/src/lib/frames/editor-draft.ts' as string
-		)) as typeof import('../../src/lib/frames/editor-draft.ts');
-		const { sha256 } = (await import(
-			'/src/lib/image/hash.ts' as string
-		)) as typeof import('../../src/lib/image/hash.ts');
-		const { target, rec } = await openStandingEditor({
-			kind: 'standing',
-			projectId,
-			facing: 'west'
-		});
-		const { baseline, scope } = target;
-		const stamp = 'standing-editor-v1:' + (await sha256(JSON.stringify(baseline)));
-		await createEquipmentFrameDraftSnapshot(scope, stamp, {
-			edits: new Map(),
-			standing: {
-				...baseline,
-				correction: {
-					...baseline.correction,
-					edits: [{ label: 'NOSE', x: 0.5 - 1 / rec.manifest.rig.cell.w, y: 0.05 }]
-				}
-			}
-		});
-	}, id);
-	await page.locator('.project-btn').click();
-	await currentCharacterAction(page, 'View and edit…');
-	await openItemSection(character, 'Frame & directions');
-	await direction.selectOption('west');
-	await trigger.click();
-	const legacy = page.getByRole('dialog', { name: 'Edit standing joints', exact: true });
-	await expect(legacy.getByText('Standing reference · East')).toBeVisible();
-	await expect(legacy.getByText('West direction · Mirrors East')).toBeVisible();
-	await legacy.getByRole('button', { name: /^Restore draft/ }).click();
-	await legacy.getByRole('button', { name: 'Save to character' }).click();
-	await expect(legacy).toBeHidden();
-	await expect(trigger).toBeFocused();
-	const recovered = await read();
-	expect(recovered.standingRevisions?.east?.after).toEqual([
-		{ label: 'NOSE', x: 0.5 - 1 / before.manifest.rig.cell.w, y: 0.05 }
-	]);
-	expect(recovered.standingRevisions?.west).toBeUndefined();
-
-	await character.getByRole('button', { name: 'Close', exact: true }).click();
 	await page.evaluate(async (projectId) => {
 		const dbPath = '/src/lib/store/db.ts',
 			statePath = '/src/studio/state.svelte.ts';
@@ -2300,22 +2252,14 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await direction.selectOption('west');
 	await expect(character.getByRole('button', { name: /^Edit standing joints/ })).toHaveCount(1);
 	await trigger.click();
-	await expect(legacy.getByText('Standing reference · East')).toBeVisible();
-	await expect(editor).toBeHidden();
-	await legacy.getByRole('combobox', { name: 'Joint', exact: true }).selectOption('NOSE');
-	await legacy.getByRole('button', { name: 'Down', exact: true }).click();
-	await legacy.getByRole('button', { name: 'Save to character' }).click();
-	await expect(legacy).toBeHidden();
-	await expect(trigger).toBeFocused();
-	const fallback = await read();
-	expect(fallback.standingRevisions?.east?.after).toEqual([
-		{
-			label: 'NOSE',
-			x: 0.5 - 1 / before.manifest.rig.cell.w,
-			y: expect.closeTo(0.05 + 1 / before.manifest.rig.cell.h, 12)
-		}
-	]);
-	expect(fallback.standingRevisions?.west).toBeUndefined();
+	await expect(
+		host
+			.getByRole('status')
+			.filter({ hasText: 'This character is too large to open in the Frame Editor.' })
+	).toBeVisible();
+	await expect(page.getByRole('dialog', { name: 'Edit standing joints', exact: true })).toHaveCount(
+		0
+	);
 });
 
 test('suspicious imported walking joints plan a priced frozen-frame alternative before any API request', async ({

@@ -15,19 +15,18 @@
 	// A character's View and edit window, laid out like an item's: its facings in the chosen move or state (the body alone,
 	// any facing opens full size), then Frame & Directions, Cost and About, each tool beside what it changes. Works for the
 	// open character and for any other one (loaded by id, the stage unchanged); Open character switches to it.
-	import { tick, untrack } from 'svelte';
+	import { untrack } from 'svelte';
 	import { formatNumber, t } from 'svelte-whisper';
 	import ObjectWindow from './ObjectWindow.svelte';
 	import WindowSection from './WindowSection.svelte';
 	import FacingStrip from './FacingStrip.svelte';
 	import ToolRow from './ToolRow.svelte';
 	import CharacterMenu from './CharacterMenu.svelte';
-	import Lazy from './Lazy.svelte';
 	import SpritePreview, { type SpriteView } from './SpritePreview.svelte';
 	import GenerationDetails from './GenerationDetails.svelte';
 	import ApiPeek from './ApiPeek.svelte';
 	import ReportButton from './ReportButton.svelte';
-	import { ui, doc, store, openProject, saveDescription, toast } from './state.svelte.ts';
+	import { ui, doc, store, openProject, saveDescription } from './state.svelte.ts';
 	import { fixtureManifest, openSource } from '../lib/dress/project.ts';
 	import { ownItems, ownProvenance, recordedCost } from '../lib/store/generation.ts';
 	import { moveDirs } from '../lib/dress/dress.ts';
@@ -41,13 +40,7 @@
 	import { LocalizedError, type Message } from '../lib/message.ts';
 	import type { DirectionName, Manifest, Project } from '../lib/store/manifest.ts';
 	import type { StoredProject } from '../lib/store/project.ts';
-	import { listEquipmentFrameDraftSnapshots } from '../lib/frames/editor-draft.ts';
-	import {
-		openStandingEditor,
-		standingEditorTarget,
-		type StandingEditorIntent
-	} from '../lib/frames/standing-editor.ts';
-	import { sha256 } from '../lib/image/hash.ts';
+	import { prepareStandingRevision } from '../lib/rig/standing-revision.ts';
 	import * as db from '../lib/store/db.ts';
 	import { Calculator, Compass, Frame, Pencil, PersonStanding } from './icons.ts';
 	import {
@@ -59,7 +52,6 @@
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import type { Img } from '../lib/image/png.ts';
 	import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
-	import { restoreTrigger } from './experience/focus.ts';
 
 	const id = untrack(() => ui.details || doc.id);
 	const name = $derived(store.projects.find((p) => p.id === id)?.name ?? t('common.character'));
@@ -115,73 +107,29 @@
 	);
 	const editable = id.startsWith('rig-');
 	let selectedStanding = $state<DirectionName>();
-	let standingIntent = $state.raw<StandingEditorIntent>();
-	let openingStanding = false;
-	const loadFrameEditor = () => import('./EquipmentFrameEditor.svelte');
 	const standingTargets = $derived.by(() => {
-		if (!localDeveloperToolsEnabled() || !editable || !project) return [];
+		if (!localDeveloperToolsEnabled() || !editable || !project || !base?.layers.length) return [];
+		const { rig } = project.manifest;
 		const rec = store.exportRecord;
-		return project.manifest.rig.directions.flatMap(({ id: facing }) => {
-			const intent: StandingEditorIntent = { kind: 'standing', projectId: id, facing };
-			const target = standingEditorTarget(
-				project,
-				intent,
-				rec?.id === id ? rec.standingRevisions : undefined
-			);
-			return target ? [{ intent, scope: target.scope }] : [];
+		return rig.directions.flatMap(({ id: facing, mirrorOf }) => {
+			const source = mirrorOf ?? facing;
+			const image = rig.rest?.[source]?.image;
+			const artwork = image && project.images.get(image);
+			if (!image || !artwork || artwork.w !== rig.cell.w || artwork.h !== rig.cell.h) return [];
+			const baseline = prepareStandingRevision({
+				rig,
+				image,
+				target: { projectId: id, direction: source },
+				current: rec?.id === id ? rec.standingRevisions?.[source] : undefined
+			});
+			return baseline ? [{ facing, source }] : [];
 		});
 	});
 	const standingChoice = $derived(
 		standingTargets.find(
-			({ intent }) => intent.facing === (selectedStanding ?? (id === doc.id ? ui.dir : undefined))
+			({ facing }) => facing === (selectedStanding ?? (id === doc.id ? ui.dir : undefined))
 		) ?? standingTargets[0]
 	);
-	async function editStanding() {
-		const choice = standingChoice;
-		const trigger = body?.querySelector<HTMLElement>(
-			'[data-trail="characterWindow.standingJoints"]'
-		);
-		if (!choice || !trigger || openingStanding || standingIntent) return;
-		const isCurrentChoice = () =>
-			trigger.isConnected &&
-			standingChoice?.intent.facing === choice.intent.facing &&
-			standingChoice.scope.sourceFacing === choice.scope.sourceFacing &&
-			standingChoice.scope.itemId === choice.scope.itemId;
-		const openScopedStanding = () => {
-			if (!isCurrentChoice()) return false;
-			standingIntent = choice.intent;
-			return true;
-		};
-		openingStanding = true;
-		try {
-			const drafts = (await listEquipmentFrameDraftSnapshots(choice.scope)).filter(
-				({ hasStanding, cellIndices }) => hasStanding && !cellIndices.length
-			);
-			let recoverable = false;
-			if (drafts.length) {
-				const { target } = await openStandingEditor(choice.intent);
-				// Match the legacy editor's stamp using the currently stored Standing revision.
-				const stamp = 'standing-editor-v1:' + (await sha256(JSON.stringify(target.baseline)));
-				recoverable = drafts.some(({ baselineStamp }) => baselineStamp === stamp);
-			}
-			if (!isCurrentChoice()) return;
-			if (recoverable) openScopedStanding();
-			else if (standingEditIntent)
-				launchUnifiedEditor(standingEditIntent, trigger, undefined, openScopedStanding);
-			else openScopedStanding();
-		} catch (failure) {
-			if (trigger.isConnected) toast(errorMessage(failure), { tone: 'warning', error: failure });
-		} finally {
-			openingStanding = false;
-		}
-	}
-	async function closeStandingEditor() {
-		standingIntent = undefined;
-		await tick();
-		restoreTrigger(
-			body?.querySelector<HTMLElement>('[data-trail="characterWindow.standingJoints"]') ?? null
-		);
-	}
 	const open = $state(
 		resumed?.open ?? { frame: false, description: false, cost: false, about: false }
 	);
@@ -301,15 +249,14 @@
 		if (first) return { ...first, projectId: id, tool: 'pencil' };
 	});
 	const standingEditIntent = $derived.by((): UnifiedEditorIntent | undefined => {
-		if (!standingChoice || !base?.layers.some(({ id }) => id === 'main')) return;
-		const facing = standingChoice.scope.sourceFacing;
+		if (!standingChoice || !base) return;
+		const facing = standingChoice.source;
 		return {
 			projectId: id,
 			itemId: base.id,
 			clip: DEFAULT_MOVE,
 			facing,
 			occurrence: 0,
-			layerId: 'main',
 			source: { facing, cell: 0 },
 			standing: true,
 			tool: 'joints'
@@ -473,19 +420,19 @@
 										<select
 											class="bu-input input"
 											aria-label={t('common.direction')}
-											value={standingChoice.intent.facing}
+											value={standingChoice.facing}
 											onchange={(event) => {
 												selectedStanding = standingTargets.find(
-													({ intent }) => intent.facing === event.currentTarget.value
-												)?.intent.facing;
+													({ facing }) => facing === event.currentTarget.value
+												)?.facing;
 											}}
 										>
-											{#each standingTargets as { intent, scope: { sourceFacing: source } } (intent.facing)}
-												<option value={intent.facing}>
-													{intent.facing === source
+											{#each standingTargets as { facing, source } (facing)}
+												<option value={facing}>
+													{facing === source
 														? displayDirection(source)
 														: t('directionCompass.mirroredDirection', {
-																name: displayDirection(intent.facing),
+																name: displayDirection(facing),
 																source: displayDirection(source)
 															})}
 												</option>
@@ -496,12 +443,19 @@
 										icon={PersonStanding}
 										label={t('frameEditor.standing.edit')}
 										detail={t('frameEditor.standing.context', {
-											dir: displayDirection(standingChoice.scope.sourceFacing)
+											dir: displayDirection(standingChoice.source)
 										})}
 										aside=""
 										opens
 										trail="characterWindow.standingJoints"
-										onclick={editStanding}
+										onclick={() =>
+											standingEditIntent &&
+											launchUnifiedEditor(
+												standingEditIntent,
+												body?.querySelector<HTMLElement>(
+													'[data-trail="characterWindow.standingJoints"]'
+												) ?? undefined
+											)}
 									/>
 								{/if}
 							</div>{:else}<p class="muted small">{t('characterWindow.frameLocked')}</p>{/if}
@@ -594,15 +548,6 @@
 					}
 				: undefined}
 			onclose={() => (viewer = null)}
-		/>
-	{/if}
-	{#if standingIntent}
-		<Lazy
-			load={loadFrameEditor}
-			sheet={false}
-			intent={standingIntent}
-			close={closeStandingEditor}
-			onLoadError={closeStandingEditor}
 		/>
 	{/if}
 </ObjectWindow>

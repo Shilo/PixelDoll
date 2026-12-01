@@ -14432,6 +14432,7 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 		const { LABELS } = (await import(
 			'/src/lib/rig/poses.ts' as string
 		)) as typeof import('../../src/lib/rig/poses.ts');
+		// Give the copy measured Standing artwork so the missing joint action is exercised.
 		await db.update<import('../../src/lib/store/project.ts').StoredProject>(
 			'projects',
 			state.doc.id,
@@ -14485,6 +14486,7 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 	await editor.getByRole('button', { name: 'As worn', exact: true }).click();
 	await expect(editor.getByRole('button', { name: 'Right', exact: true })).toHaveCount(0);
 	await editor.getByRole('button', { name: 'Source artwork', exact: true }).click();
+	await expect(editor.getByRole('button', { name: 'Edit standing joints' })).toHaveCount(0);
 	const canvas = editor.locator('pixel-editor canvas[role=application]');
 	const point = (opaque: boolean) =>
 		page.evaluate(async (opaque) => {
@@ -14503,10 +14505,6 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 		editor.getByRole('button', { name, exact: true }).click();
 	const deviceDraftSaved = editor.getByText('Draft saved on this device.');
 	const saveToCharacter = editor.getByRole('button', { name: 'Save to character' });
-	const editJoints = editor.getByRole('button', { name: 'Edit standing joints' });
-	const returnToEquipment = editor.getByRole('button', { name: 'Back to equipment frame' });
-	const jointPicker = editor.getByRole('combobox', { name: 'Joint', exact: true });
-	const nudgeRight = editor.getByRole('button', { name: 'Right', exact: true });
 	const closeEditor = editor.getByRole('button', { name: 'Close', exact: true });
 	const restoreDraft = editor.getByRole('button', { name: /^Restore draft/ });
 	const deviceDraftFailed = editor.getByText('This draft could not be saved on this device.');
@@ -14521,10 +14519,10 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 				return put.call(this, value, key);
 			};
 		});
-	await editJoints.click();
-	await jointPicker.selectOption('NOSE');
+	await editor.getByRole('button', { name: 'Pencil', exact: true }).click();
+	const blank = await point(false);
 	await failDraftWrite();
-	await nudgeRight.click();
+	await page.mouse.click(blank.x, blank.y);
 	await expect(deviceDraftFailed).toBeVisible();
 	await closeEditor.click();
 	await page.getByRole('button', { name: 'Keep editing', exact: true }).click();
@@ -14535,13 +14533,7 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 	await expect(saveToCharacter).toBeEnabled();
 	await history('Undo');
 	await expect(deviceDraftSaved).toHaveCount(0);
-	await returnToEquipment.click();
-	await editor.getByRole('button', { name: 'Pencil', exact: true }).click();
-	const blank = await point(false);
-	await page.mouse.click(blank.x, blank.y);
-	await expect(editor.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
-	await history('Undo');
-	await expect(editor.getByRole('button', { name: 'Save to character' })).toBeDisabled();
+	await expect(saveToCharacter).toBeDisabled();
 	await editor.getByRole('button', { name: 'Eraser', exact: true }).click();
 	const painted = await point(true);
 	await page.mouse.click(painted.x, painted.y);
@@ -14557,61 +14549,6 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 	await expect(editor.getByText('Draft saved on this device.')).toBeVisible();
 	expect(await snapshot()).toEqual(before);
 
-	const editorState = () =>
-		page.evaluate(async () => {
-			const element = document.querySelector(
-				'pixel-editor'
-			) as import('@pixeldoll/editor').PixelEditorElement;
-			const controller = await element.getController();
-			const { target, tool, presentation } = controller.getState();
-			const cel = controller.readCel(target)!;
-			const jointDraft = controller.getDraft('standing-reference') as
-				import('../../src/lib/rig/standing-revision.ts').StandingRevisionDraft | undefined;
-			const nose = jointDraft?.correction.edits.find(({ label }) => label === 'NOSE');
-			return {
-				target,
-				tool,
-				presentation,
-				bytes: Array.from(cel.data),
-				jointDraft,
-				nose: controller.documentToClient({
-					x: cel.x + cel.width * (nose?.x ?? 0.5),
-					y: cel.y + cel.height * (nose?.y ?? 0.5)
-				})
-			};
-		});
-	await editor.getByRole('button', { name: 'As worn', exact: true }).click();
-	const parked = await editorState();
-	await editor.getByRole('button', { name: 'Edit standing joints' }).click();
-	await expect(editor.getByText('Standing reference · East')).toBeVisible();
-	const standing = await editorState();
-	expect(standing.target).not.toEqual(parked.target);
-	await editor.getByRole('combobox', { name: 'Joint', exact: true }).selectOption('NOSE');
-	await editor.getByRole('button', { name: 'Right', exact: true }).click();
-	await canvas.scrollIntoViewIfNeeded();
-	const nudged = await editorState();
-	expect(nudged.jointDraft).toBeDefined();
-	await page.mouse.move(nudged.nose.x, nudged.nose.y);
-	await page.mouse.down();
-	await page.mouse.move(nudged.nose.x + 10, nudged.nose.y + 10, { steps: 4 });
-	await page.mouse.up();
-	expect((await editorState()).jointDraft).not.toEqual(nudged.jointDraft);
-	expect((await editorState()).bytes).toEqual(standing.bytes);
-	await expect(saveToCharacter).toBeEnabled();
-	expect(await snapshot()).toEqual(before);
-	await history('Undo');
-	expect((await editorState()).jointDraft).toEqual(nudged.jointDraft);
-	await history('Undo');
-	expect((await editorState()).jointDraft).toBeUndefined();
-	await editor.getByRole('button', { name: 'Back to equipment frame' }).click();
-	await expect(editor.getByRole('button', { name: 'Source artwork', exact: true })).toBeVisible();
-	const resumed = await editorState();
-	expect(resumed.target).toEqual(parked.target);
-	expect(resumed.tool).toBe(parked.tool);
-	expect(resumed.presentation).toBe(parked.presentation);
-	await editor.getByRole('button', { name: 'Source artwork', exact: true }).click();
-	await expect(editor.getByRole('button', { name: 'Save to character' })).toBeEnabled();
-
 	const equipmentPixels = () =>
 		page.evaluate(async () => {
 			const element = document.querySelector(
@@ -14622,12 +14559,7 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 				.cels.filter((cel) => cel.writable && (cel.frameKey === '3' || cel.frameKey === '4'))
 				.map(({ frameKey, data }) => [frameKey, Array.from(data)] as const);
 		});
-	const mixedPixels = await equipmentPixels();
-	await editJoints.click();
-	await jointPicker.selectOption('NOSE');
-	await nudgeRight.click();
-	await expect(deviceDraftSaved).toBeVisible();
-	await expect(saveToCharacter).toBeEnabled();
+	const editedPixels = await equipmentPixels();
 	await closeEditor.click();
 	await expect(editor).toHaveCount(0);
 	await expect(frames).toBeVisible();
@@ -14675,30 +14607,17 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 	await openFrame();
 	await expect(restoreDraft).toBeVisible();
 	const originalPixels = await equipmentPixels();
-	const acceptedStanding = () =>
-		sibling.evaluate(async (id) => {
-			const db = (await import(
-				'/src/lib/store/db.ts' as string
-			)) as typeof import('../../src/lib/store/db.ts');
-			return (await db.get<import('../../src/lib/store/project.ts').StoredProject>('projects', id))
-				?.standingRevisions?.east;
-		}, projectId);
-	const beforeStanding = await acceptedStanding();
 	await restoreDraft.click();
 	await expect(deviceDraftSaved).toBeVisible();
 	await expect(saveToCharacter).toBeEnabled();
-	expect(await equipmentPixels()).toEqual(mixedPixels);
-	expect((await editorState()).jointDraft).toEqual(nudged.jointDraft);
+	expect(await equipmentPixels()).toEqual(editedPixels);
 	expect(await snapshot()).toEqual(before.map((hash, i) => (i === 1 ? neighbor : hash)));
-	expect(await acceptedStanding()).toEqual(beforeStanding);
 	await history('Undo');
 	expect(await equipmentPixels()).toEqual(originalPixels);
-	expect((await editorState()).jointDraft).toBeUndefined();
 	await expect(saveToCharacter).toBeDisabled();
 	await history('Redo');
 	await expect(deviceDraftSaved).toBeVisible();
-	expect(await equipmentPixels()).toEqual(mixedPixels);
-	expect((await editorState()).jointDraft).toEqual(nudged.jointDraft);
+	expect(await equipmentPixels()).toEqual(editedPixels);
 	await expect(saveToCharacter).toBeEnabled();
 	const later = await updateNeighbor(2);
 	await failDraftWrite();
@@ -14745,7 +14664,7 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 							clip: 'walk',
 							sourceFacing: 'east'
 						})
-					).map(({ sessionId, hasStanding }) => ({ sessionId, hasStanding })),
+					).map(({ sessionId, cellIndices }) => ({ sessionId, cellIndices })),
 					blobs: await Promise.all(
 						hashes.map(async ([, hash]) => !!(await db.getBlob(hash.slice(7))))
 					)
@@ -14756,7 +14675,9 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 	expect(capturedHashes).toHaveLength(2);
 	const beforeCheckpoint = await storedCheckpoint();
 	expect(beforeCheckpoint.cells).toEqual([before[3], before[4]]);
-	expect(beforeCheckpoint.sessions).toEqual([{ sessionId: expect.any(String), hasStanding: true }]);
+	expect(beforeCheckpoint.sessions).toEqual([
+		{ sessionId: expect.any(String), cellIndices: [3, 4] }
+	]);
 	await page.evaluate(() => {
 		const put = IDBObjectStore.prototype.put;
 		IDBObjectStore.prototype.put = function (value, key) {
@@ -14775,7 +14696,6 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 	await expect(editor.getByRole('alert')).toContainText('Synthetic checkpoint write failure');
 	await expect(editor.getByText('Draft saved on this device.')).toBeVisible();
 	expect(await storedCheckpoint()).toEqual(beforeCheckpoint);
-	expect(await acceptedStanding()).toEqual(beforeStanding);
 
 	await canvas.focus();
 	await page.keyboard.press('ControlOrMeta+s');
@@ -14792,8 +14712,6 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 	expect(after.filter((_, i) => ![1, 2, 3, 4].includes(i))).toEqual(
 		before.filter((_, i) => ![1, 2, 3, 4].includes(i))
 	);
-	const afterStanding = await acceptedStanding();
-	expect(afterStanding?.after).toEqual(nudged.jointDraft?.correction.edits);
 	const studioHistory = (action: 'undo' | 'redo') =>
 		page.evaluate(async (action) => {
 			const state = (await import(
@@ -14805,10 +14723,8 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 	expect(await snapshot()).toEqual(
 		before.map((hash, i) => (i === 1 ? neighbor : i === 2 ? later : hash))
 	);
-	expect(await acceptedStanding()).toEqual(beforeStanding);
 	await studioHistory('redo');
 	expect(await snapshot()).toEqual(after);
-	expect(await acceptedStanding()).toEqual(afterStanding);
 	await expect(page.getByText('Draft saved on this device.')).toHaveCount(0);
 	await frames.getByRole('button', { name: /^Edit east frame 4$/i }).click();
 	await editor.getByRole('button', { name: 'Right', exact: true }).click();
@@ -14824,7 +14740,6 @@ test('embedded equipment editor recovers and saves multiple source frames', asyn
 			.cells.walk.east[3];
 	}, projectId);
 	expect(stored).toBe(competing);
-	expect(await acceptedStanding()).toEqual(afterStanding);
 	await sibling.close();
 	expect(downloads).toEqual([]);
 	expect(apiCalls).toEqual([]);

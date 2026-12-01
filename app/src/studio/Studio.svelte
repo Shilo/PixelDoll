@@ -24,11 +24,7 @@
 	import { app, refreshBalance } from '../lib/app.svelte.ts';
 	import { queue } from '../lib/pixellab/queue.ts';
 	import Lazy from './Lazy.svelte';
-	import {
-		closeUnifiedEditor,
-		handleUnifiedEditorProjectionBudgetExceeded,
-		unifiedEditorLaunch
-	} from './unifiedEditorLaunch.svelte.ts';
+	import { closeUnifiedEditor, unifiedEditorLaunch } from './unifiedEditorLaunch.svelte.ts';
 	import RenameSheet from './RenameSheet.svelte';
 	import DeleteSheet from './DeleteSheet.svelte';
 	import DirectionsSheet from './DirectionsSheet.svelte';
@@ -642,7 +638,6 @@
 			sheet={false}
 			intent={unifiedEditorLaunch.intent}
 			close={closeUnifiedEditor}
-			onProjectionBudgetExceeded={handleUnifiedEditorProjectionBudgetExceeded}
 			onLoadError={closeUnifiedEditor}
 		/>
 	{/if}

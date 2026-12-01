@@ -114,7 +114,10 @@ const validImage = (image: Img | undefined, { w, h }: Frame): image is Img =>
 const matches = (data: Uint8ClampedArray, image: Img | null) =>
 	data.every((byte, index) => byte === (image?.data[index] ?? 0));
 const budgetExceeded = () =>
-	new LocalizedError('The frame editor draft is too large.', 'frameEditor.unified.draftLimit');
+	new LocalizedError(
+		'This character is too large to open in the Frame Editor.',
+		'frameEditor.unified.projectLimit'
+	);
 const colorAt = (data: Uint8ClampedArray, i: number) =>
 	(data[i] << 16) | (data[i + 1] << 8) | data[i + 2];
 
@@ -157,6 +160,7 @@ export function projectUnifiedEditor(
 	const compare = compareDraws(manifest);
 	const sourceProject: Project = { manifest, images };
 	const bodyLayer = body.layers.find(({ id }) => id === 'main');
+	const standingLayer = bodyLayer ?? body.layers[0];
 	const rastersByFrame = new Map<string, Raster[]>();
 	const frameSources = new Map<string, FrameSource>();
 	const pieces = new Map<string, Piece>();
@@ -187,7 +191,7 @@ export function projectUnifiedEditor(
 				cell: source.cell
 			};
 			const nativeLayers = source.standing
-				? item.layers.filter((layer) => layer === bodyLayer)
+				? item.layers.filter((layer) => layer === standingLayer)
 				: item.layers;
 			const natives = nativeLayers.map((layer) => {
 				const geo = source.standing ? rigFrame(rig) : layerFrame(rig, layer);
@@ -282,7 +286,10 @@ export function projectUnifiedEditor(
 	const frameRasters = rastersByFrame.get(initialOccurrence.frameKey) ?? [];
 	const initialLayer =
 		intent.layerId ??
-		(selectedItem.layers.find(({ role }) => role === 'fg') ?? selectedItem.layers[0])?.id;
+		(intent.standing
+			? standingLayer
+			: (selectedItem.layers.find(({ role }) => role === 'fg') ?? selectedItem.layers[0])
+		)?.id;
 	const initialRaster = frameRasters.find(
 		({ piece }) => piece.item === selectedItem && piece.layer.id === initialLayer
 	);
@@ -552,7 +559,7 @@ export function projectUnifiedEditor(
 						const rows = rastersByFrame.get(frameKey) ?? [];
 						if (source.standing) {
 							const reference = rows.find(
-								({ piece }) => piece.item === body && piece.layer === bodyLayer
+								({ piece }) => piece.item === body && piece.layer === standingLayer
 							);
 							if (reference?.image)
 								over(

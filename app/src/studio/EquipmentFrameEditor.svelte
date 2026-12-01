@@ -5,9 +5,6 @@
 		type CommittedSnapshot,
 		type HostCelInput,
 		type HostEditorController,
-		type HostEditorState,
-		type OverlayRenderContext,
-		type ParkedView,
 		type SnapshotToken
 	} from '@pixeldoll/editor';
 	import { untrack } from 'svelte';
@@ -28,22 +25,9 @@
 		type BodyEditorIntent
 	} from '../lib/frames/body-editor.ts';
 	import type { FrameEditorIntent } from '../lib/frames/editor.ts';
-	import {
-		openStandingEditor,
-		standingEditorReference,
-		standingEditorUnavailable,
-		type StandingEditorIntent
-	} from '../lib/frames/standing-editor.ts';
 	import { recolor } from '../lib/dress/dress.ts';
 	import { flipH } from '../lib/rig/mirror.ts';
 	import type { Sha256 } from '../lib/rig/rig.ts';
-	import { LABELS } from '../lib/rig/poses.ts';
-	import {
-		createStandingInteraction,
-		type StandingJointView
-	} from '../lib/rig/standing-interaction.ts';
-	import type { StandingRevisionDraft } from '../lib/rig/standing-revision.ts';
-	import type { StoredProject } from '../lib/store/project.ts';
 	import { displayError } from '../lib/i18n.ts';
 	import { displayDirection } from './displayDirection.ts';
 	import { displayMove } from './displayMove.ts';
@@ -53,35 +37,26 @@
 		framesBlocked,
 		replaceFrames,
 		saveEditorBody,
-		saveEditorStanding,
 		ui
 	} from './state.svelte.ts';
 	import Sheet from './Sheet.svelte';
 	import {
 		clearEquipmentFrameDraft,
-		createEquipmentFrameDraftSnapshot,
-		equipmentFrameCheckpoint,
+		createEquipmentFrameDraft,
 		EquipmentFrameDraftError,
-		listEquipmentFrameDraftSnapshots,
-		resumeEquipmentFrameDraftSnapshot,
-		saveEquipmentFrameDraftSnapshot,
+		listEquipmentFrameDrafts,
+		resumeEquipmentFrameDraft,
+		saveEquipmentFrameDraft,
 		type EquipmentFrameDraftInfo,
 		type EquipmentFrameDraftScope,
-		type EquipmentFrameDraftSnapshot
+		type EquipmentFrameDraftEdits
 	} from '../lib/frames/editor-draft.ts';
 	import ConfirmDialog from './ConfirmDialog.svelte';
-	import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
 
-	let {
-		intent,
-		close
-	}: { intent: FrameEditorIntent | BodyEditorIntent | StandingEditorIntent; close: () => void } =
+	let { intent, close }: { intent: FrameEditorIntent | BodyEditorIntent; close: () => void } =
 		$props();
-	const standingOnly = $derived('kind' in intent && intent.kind === 'standing');
 	let session = $state.raw<Awaited<ReturnType<typeof openEquipmentFrame>>>();
 	let bodySession = $state.raw<Awaited<ReturnType<typeof openBodyEditor>>>();
-	let direct = $state.raw<Awaited<ReturnType<typeof openStandingEditor>>['target']>();
-	let record: StoredProject;
 	let loading = $state(true);
 	let ready = $state(false);
 	let saving = $state(false);
@@ -113,58 +88,26 @@
 	let scope: EquipmentFrameDraftScope;
 	let autosave = Promise.resolve();
 	let draftSequence = 0;
-	const standingKey = 'standing-reference';
-	let standing = $state.raw<{
-		address: CelAddress;
-		baseline: StandingRevisionDraft;
-		joints: NonNullable<ReturnType<typeof createStandingInteraction>>;
-	}>();
-	let parked = $state.raw<{ view: ParkedView; tool: HostEditorState['tool']; asWorn: boolean }>();
-	const jointsActive = $derived(!!standing && (standingOnly || !!parked));
-	let selectedJoint = $state<string | null>(null);
-	let standingDirty = $state(false);
 	const working = new Map<number, Map<string, Img>>();
 	const partKey = (id: string) => 'part/' + id;
 	const tools = ['move', 'pencil', 'eraser'] as const;
 	const directions = [
-		[-1, 0, 'frameEditor.left', 'ArrowLeft'],
-		[1, 0, 'frameEditor.right', 'ArrowRight'],
-		[0, -1, 'frameEditor.up', 'ArrowUp'],
-		[0, 1, 'frameEditor.down', 'ArrowDown']
+		[-1, 0, 'frameEditor.left'],
+		[1, 0, 'frameEditor.right'],
+		[0, -1, 'frameEditor.up'],
+		[0, 1, 'frameEditor.down']
 	] as const;
-	const jointNames = $derived<Record<string, string>>({
-		NOSE: t('frameEditor.standing.nose'),
-		NECK: t('frameEditor.standing.neck'),
-		'RIGHT SHOULDER': t('frameEditor.standing.rightShoulder'),
-		'RIGHT ELBOW': t('frameEditor.standing.rightElbow'),
-		'RIGHT ARM': t('frameEditor.standing.rightWrist'),
-		'LEFT SHOULDER': t('frameEditor.standing.leftShoulder'),
-		'LEFT ELBOW': t('frameEditor.standing.leftElbow'),
-		'LEFT ARM': t('frameEditor.standing.leftWrist'),
-		'RIGHT HIP': t('frameEditor.standing.rightHip'),
-		'RIGHT KNEE': t('frameEditor.standing.rightKnee'),
-		'RIGHT LEG': t('frameEditor.standing.rightAnkle'),
-		'LEFT HIP': t('frameEditor.standing.leftHip'),
-		'LEFT KNEE': t('frameEditor.standing.leftKnee'),
-		'LEFT LEG': t('frameEditor.standing.leftAnkle'),
-		'RIGHT EYE': t('frameEditor.standing.rightEye'),
-		'LEFT EYE': t('frameEditor.standing.leftEye'),
-		'RIGHT EAR': t('frameEditor.standing.rightEar'),
-		'LEFT EAR': t('frameEditor.standing.leftEar')
-	});
 
 	function updateHistory() {
 		const state = controller.getState();
 		dirty = state.dirty;
 		undoable = state.canUndo;
 		redoable = state.canRedo;
-		standingDirty = controller.getDraft(standingKey) !== undefined;
 	}
 
 	function mount(container: HTMLDivElement) {
 		const projectId = untrack(() => doc.id);
 		const target = untrack(() => ({ ...intent }));
-		const showStanding = untrack(localDeveloperToolsEnabled);
 		const Editor = definePixelEditor();
 		const editor = new Editor();
 		editor.options = { chrome: 'none', theme: untrack(() => ui.theme) };
@@ -175,15 +118,11 @@
 		container.addEventListener('keydown', editorKey, true);
 		let active = true;
 		let unsubscribe: (() => void) | undefined;
-		let removeOverlay: (() => void) | undefined;
 		void (async () => {
 			try {
 				let open;
 				if (!('kind' in target)) open = openEquipmentFrame(projectId, target);
-				else if (target.kind === 'standing') {
-					if (!showStanding) throw standingEditorUnavailable();
-					open = openStandingEditor(target);
-				} else {
+				else {
 					if (!bodyEditorEnabled() || target.projectId !== projectId) throw bodyEditorUnavailable();
 					const blocked = framesBlocked();
 					if (blocked) throw blocked;
@@ -193,44 +132,19 @@
 				if (!active) return;
 				const equipment = 'frame' in opened ? opened : undefined;
 				const body = 'bodyFrame' in opened ? opened : undefined;
-				direct = 'target' in opened ? opened.target : undefined;
-				record = opened.rec;
-				const { rig } = record.manifest;
-				const frame = equipment?.frame ?? body?.bodyFrame;
-				const frames = equipment?.frames ?? (body ? [body.bodyFrame] : []);
-				const bounds = frame?.bounds ?? direct!.bounds;
-				const direction = frame?.source.id ?? direct!.scope.sourceFacing;
-				if (direct) scope = direct.scope;
-				else if (equipment)
+				const { rig } = opened.rec.manifest;
+				const frame = 'frame' in opened ? opened.frame : opened.bodyFrame;
+				const frames = equipment?.frames ?? [frame];
+				const { bounds } = frame;
+				if (equipment)
 					scope = {
 						projectId,
 						itemId: equipment.frame.item.id,
 						clip: equipment.frame.clip.id,
-						sourceFacing: direction
+						sourceFacing: frame.source.id
 					};
 				const cels: HostCelInput[] = [];
 				const palette = new Set<string>();
-				const standingReference =
-					direct ??
-					(showStanding && equipment
-						? standingEditorReference(
-								equipment.project,
-								projectId,
-								direction,
-								record.standingRevisions?.[direction]
-							)
-						: undefined);
-				const origin = { x: bounds.x - rig.pivot.x, y: bounds.y - rig.pivot.y };
-				const standingArtwork = standingReference?.artwork;
-				if (standingArtwork)
-					cels.push({
-						layer: 'context',
-						frame: standingKey,
-						...origin,
-						width: standingArtwork.w,
-						height: standingArtwork.h,
-						data: standingArtwork.data
-					});
 				const contextLayer = equipment?.project.manifest.items.find(
 					(item) => item.id === rig.baseItem
 				)?.layers[0];
@@ -270,7 +184,7 @@
 							if (image.data[i + 3]) palette.add(shade(image.data, i));
 					}
 				}
-				const parts = frame?.parts ?? [];
+				const { parts } = frame;
 				const first = parts[0]?.id ?? '';
 				const mapping = c.load({
 					width: bounds.w,
@@ -279,22 +193,14 @@
 						...(body ? [] : [{ key: 'context', name: t('fixFrames.body') }]),
 						...parts.map((p) => ({ key: partKey(p.id), name: body ? t('fixFrames.body') : p.id }))
 					],
-					frames: [
-						...frames.map((view) => ({ key: String(view.cell) })),
-						...(standingArtwork ? [{ key: standingKey }] : [])
-					],
+					frames: frames.map((view) => ({ key: String(view.cell) })),
 					cels,
-					target: frame
-						? { layer: partKey(first), frame: String(frame.cell) }
-						: { layer: 'context', frame: standingKey },
+					target: { layer: partKey(first), frame: String(frame.cell) },
 					policy: {
 						preset: 'fixed-structure',
 						capabilities: { palette: false, layerProperties: false, paste: false },
 						tools,
-						writable: (a) =>
-							a.frameId === standing?.address.frameId
-								? t('frameEditor.standing.protected')
-								: cellsById.has(a.frameId) && layersById.has(a.layerId),
+						writable: (a) => cellsById.has(a.frameId) && layersById.has(a.layerId),
 						moveGroup: (a) =>
 							[...layersById.keys()].map((layerId) => ({ layerId, frameId: a.frameId })),
 						preflight: (proposal) => {
@@ -316,33 +222,13 @@
 				layersById = new Map([...layerIds].map(([id, layerId]) => [layerId, id]));
 				frameIds = new Map(frames.map(({ cell }) => [cell, mapping.frames[String(cell)]]));
 				cellsById = new Map([...frameIds].map(([cell, frameId]) => [frameId, cell]));
-				cell = frame?.cell ?? 0;
+				cell = frame.cell;
 				element = editor;
 				controller = c;
 				session = equipment;
 				bodySession = body;
-				if (standingReference) {
-					const address = { layerId: mapping.layers.context, frameId: mapping.frames[standingKey] };
-					const joints = createStandingInteraction({
-						controller: c,
-						input: standingReference.input,
-						draftKey: standingKey,
-						view: { address, direction, origin },
-						hitRadiusCss: 12,
-						toolLabel: t('frameEditor.standing.joint'),
-						editLabel: t('frameEditor.standing.edit'),
-						render: (context, view) => renderJoints(editor, context, view),
-						onSelectionChange: (label) => (selectedJoint = label),
-						onRefusal: (result) => (notice = result.reason.message)
-					});
-					if (joints) {
-						standing = { address, baseline: standingReference.baseline, joints };
-						removeOverlay = c.addOverlay(joints.overlay);
-					}
-				}
-				if (direct && !standing) throw standingEditorUnavailable();
 				if (!body)
-					recovery = await listRecoverableDrafts().catch(() => {
+					recovery = await listEquipmentFrameDrafts(scope).catch(() => {
 						draftStatus = 'failed';
 						return [];
 					});
@@ -352,7 +238,6 @@
 				color = shades[0] ?? '';
 				if (color) editor.setColor(color);
 				c.setTool('move');
-				if (direct && standing) c.setInteraction(standing.joints.interaction);
 				c.fit();
 				unsubscribe = c.subscribe((event) => {
 					if (event.type === 'save-requested') void save();
@@ -364,28 +249,18 @@
 								return index === undefined ? [] : [index];
 							})
 						);
-						const changedStanding = event.changes.some(
-							(entry) => entry.kind === 'draft' && entry.keys.includes(standingKey)
-						);
-						if (changed.size || changedStanding) {
+						if (changed.size) {
 							for (const index of changed) working.delete(index);
 							for (const [index, parts] of collectEdits(changed)) working.set(index, parts);
 							// A claimed snapshot is already durable. Track the restored pixels for later edits.
 							if (restoredToken && c.sameState(event.token, restoredToken))
 								restoredToken = undefined;
-							else
-								queueDraftSnapshot({
-									edits: new Map(working),
-									standing: c.getDraft(standingKey) as StandingRevisionDraft | undefined
-								});
+							else queueDraftSnapshot(new Map(working));
 						}
 					}
 					if (event.type === 'tool') {
-						if (jointsActive && standing && !event.hostTool)
-							c.setInteraction(standing.joints.interaction);
 						const next = event.tool;
-						if (!jointsActive && (next === 'move' || next === 'pencil' || next === 'eraser'))
-							tool = next;
+						if (next === 'move' || next === 'pencil' || next === 'eraser') tool = next;
 					}
 					if (event.type === 'refused') notice = event.reason.message;
 				});
@@ -399,7 +274,6 @@
 		return () => {
 			active = false;
 			unsubscribe?.();
-			removeOverlay?.();
 			container.removeEventListener('pointerdown', begin);
 			container.removeEventListener('keydown', editorKey, true);
 			editor.remove();
@@ -407,76 +281,24 @@
 	}
 
 	function editorKey(event: KeyboardEvent) {
-		if ((!standing && !bodySession) || event.ctrlKey || event.metaKey || event.altKey) return;
-		// The embedded editor's frame shortcuts traverse every host frame, including the reference.
+		if (event.ctrlKey || event.metaKey || event.altKey) return;
 		if (event.key === ',' || event.key === '.') {
 			event.preventDefault();
 			event.stopPropagation();
-			if (jointsActive || !session) return;
+			if (!session) return;
+			// Use the same frame selection as the picker so nudges follow the active frame.
 			const { frames } = session;
 			const index = frames.findIndex((view) => view.cell === cell);
 			const step = event.key === ',' ? -1 : 1;
 			chooseFrame(frames[(index + step + frames.length) % frames.length].cell);
 		} else if (
-			event.key.toLowerCase() === 'o' ||
-			(event.key === 'Enter' && (jointsActive || tool === 'move'))
+			bodySession &&
+			(event.key.toLowerCase() === 'o' || (event.key === 'Enter' && tool === 'move'))
 		) {
-			// Built-in playback and onion skin cannot exclude the standing frame.
+			// The body editor exposes a single frame.
 			event.preventDefault();
 			event.stopPropagation();
-		} else if (jointsActive) {
-			const direction = directions.find(([, , , key]) => key === event.key);
-			if (direction) {
-				event.preventDefault();
-				event.stopPropagation();
-				nudge(direction[0], direction[1]);
-			}
 		}
-	}
-
-	function renderJoints(
-		editor: HTMLElement,
-		context: OverlayRenderContext,
-		view: StandingJointView
-	) {
-		const { ctx, dpr, documentToCanvas } = context;
-		const styles = getComputedStyle(editor);
-		const surface = styles.getPropertyValue('--bu-surface');
-		const text = styles.getPropertyValue('--bu-text');
-		const accent = styles.getPropertyValue('--bu-accent');
-		function draw(point: StandingJointView['joints'][number]['point'], selected: boolean) {
-			const { x, y } = documentToCanvas(point);
-			ctx.beginPath();
-			ctx.arc(x, y, (selected ? 5 : 3) * dpr, 0, 2 * Math.PI);
-			ctx.fillStyle = selected ? accent : text;
-			ctx.strokeStyle = surface;
-			ctx.lineWidth = (selected ? 2 : 1.5) * dpr;
-			ctx.fill();
-			ctx.stroke();
-		}
-		for (const joint of view.joints) if (joint.label !== view.selected) draw(joint.point, false);
-		const selected = view.joints.find((joint) => joint.label === view.selected);
-		if (selected) draw(selected.point, true);
-	}
-
-	function toggleStanding() {
-		if (!standing || holding || saving || recovering) return;
-		notice = '';
-		if (parked) {
-			const previous = parked;
-			parked = undefined;
-			controller.setInteraction(null);
-			controller.restoreView(previous.view);
-			controller.setTool(previous.tool);
-			if (previous.asWorn) toggleOutfit();
-			return;
-		}
-		controller.pause();
-		parked = { view: controller.saveView(), tool: controller.getState().tool, asWorn };
-		if (asWorn) toggleOutfit();
-		controller.setTarget(standing.address);
-		controller.setInteraction(standing.joints.interaction);
-		controller.fit();
 	}
 
 	function shade(data: Uint8ClampedArray, i: number) {
@@ -493,10 +315,6 @@
 
 	function nudge(dx: number, dy: number) {
 		notice = '';
-		if (jointsActive) {
-			standing?.joints.nudge(dx, dy);
-			return;
-		}
 		controller.execute({
 			type: 'translate',
 			cels: [...layerIds.values()].map((layerId): CelAddress => ({
@@ -605,31 +423,23 @@
 		});
 		asWorn = true;
 	}
+
 	const draftStamp = async (cells: Iterable<number>) =>
-		session
-			? 'frame-editor-v2:' + (await sha256(equipmentFrameVersion(session, cells)))
-			: 'standing-editor-v1:' + (await sha256(JSON.stringify(direct!.baseline)));
+		'frame-editor-v2:' + (await sha256(equipmentFrameVersion(session!, cells)));
 
-	async function listRecoverableDrafts() {
-		const entries = await listEquipmentFrameDraftSnapshots(scope);
-		return entries.filter(({ hasStanding, cellIndices }) =>
-			direct ? hasStanding && !cellIndices.length : !hasStanding || standing
-		);
-	}
-
-	function queueDraftSnapshot(snapshot: EquipmentFrameDraftSnapshot) {
+	function queueDraftSnapshot(edits: EquipmentFrameDraftEdits) {
 		const sequence = ++draftSequence;
-		const hasChanges = snapshot.edits.size > 0 || snapshot.standing !== undefined;
+		const hasChanges = edits.size > 0;
 		draftStatus = 'pending';
 		autosave = autosave.then(async () => {
 			if (sequence !== draftSequence) return;
 			try {
 				if (hasChanges) {
-					const baseline = await draftStamp(snapshot.edits.keys());
+					const baseline = await draftStamp(edits.keys());
 					if (sequence !== draftSequence) return;
 					draft = draft
-						? await saveEquipmentFrameDraftSnapshot(scope, draft, baseline, snapshot)
-						: await createEquipmentFrameDraftSnapshot(scope, baseline, snapshot);
+						? await saveEquipmentFrameDraft(scope, draft, baseline, edits)
+						: await createEquipmentFrameDraft(scope, baseline, edits);
 				} else if (draft) {
 					await clearEquipmentFrameDraft(scope, draft);
 					draft = undefined;
@@ -652,11 +462,10 @@
 		problem = undefined;
 		try {
 			await autosave;
-			const recovered = await resumeEquipmentFrameDraftSnapshot(
+			const recovered = await resumeEquipmentFrameDraft(
 				scope,
 				entry,
-				await draftStamp(entry.cellIndices),
-				standing?.baseline
+				await draftStamp(entry.cellIndices)
 			);
 			const cels = [...recovered.edits].flatMap(([index, parts]) => {
 				const frameId = frameIds.get(index);
@@ -680,20 +489,7 @@
 				});
 			});
 			const label = t('frameEditor.recover');
-			const write = { type: 'write' as const, cels, label };
-			const applied = controller.execute(
-				recovered.standing
-					? {
-							type: 'transaction',
-							label,
-							commands: [
-								...(cels.length ? [write] : []),
-								{ type: 'draft', set: { [standingKey]: recovered.standing }, label }
-							]
-						}
-					: write,
-				token
-			);
+			const applied = controller.execute({ type: 'write', cels, label }, token);
 			if (!applied.ok) throw new Error(applied.reason.message);
 			if (applied.changed) restoredToken = applied.token;
 			draft = recovered.draft;
@@ -703,7 +499,7 @@
 			if (applied.changed && firstCell !== undefined) chooseFrame(firstCell);
 		} catch {
 			// Refresh revisions if another tab wrote or claimed this entry.
-			recovery = await listRecoverableDrafts().catch(() => recovery);
+			recovery = await listEquipmentFrameDrafts(scope).catch(() => recovery);
 			problem = new Error(t('frameEditor.conflict'));
 		} finally {
 			recovering = false;
@@ -755,12 +551,11 @@
 				return;
 			}
 			const edits = collectEdits(undefined, snapshot);
-			const standingDraft = snapshot.drafts[standingKey] as StandingRevisionDraft | undefined;
 			let sequence = draftSequence;
 			await autosave;
 			if (sequence !== draftSequence) throw new EquipmentFrameDraftError('conflict');
-			if ((edits.size || standingDraft) && draftStatus === 'failed') {
-				sequence = queueDraftSnapshot({ edits, standing: standingDraft });
+			if (edits.size && draftStatus === 'failed') {
+				sequence = queueDraftSnapshot(edits);
 				await autosave;
 				if (sequence !== draftSequence) throw new EquipmentFrameDraftError('conflict');
 			}
@@ -770,25 +565,15 @@
 				if (sequence === draftSequence) draftStatus = undefined;
 				controller.acknowledgeSaved(snapshot.token);
 			};
-			const equipment = session;
-			const prepared =
-				equipment && edits.size
-					? await prepareEquipmentFrame(equipment, edits, checkpoint)
-					: undefined;
+			const equipment = session!;
+			const prepared = edits.size
+				? await prepareEquipmentFrame(equipment, edits, checkpoint)
+				: undefined;
 			if (sequence !== draftSequence) throw new EquipmentFrameDraftError('conflict');
-			if (standingDraft || prepared?.plan.changed.length) {
+			if (prepared?.plan.changed.length) {
 				if (draftStatus === 'failed') throw draftFailure;
 				if (!checkpoint) throw new EquipmentFrameDraftError('conflict');
-				if (standingDraft)
-					await saveEditorStanding(
-						record,
-						standingDraft,
-						equipmentFrameCheckpoint(scope, checkpoint),
-						prepared,
-						acknowledge
-					);
-				else if (prepared && equipment)
-					await replaceFrames(prepared, equipment.frame.item.name, acknowledge);
+				await replaceFrames(prepared, equipment.frame.item.name, acknowledge);
 			} else {
 				if (checkpoint) await clearEquipmentFrameDraft(scope, checkpoint);
 				acknowledge();
@@ -822,7 +607,7 @@
 />
 
 <Sheet
-	title={t(standingOnly ? 'frameEditor.standing.edit' : 'frameEditor.title')}
+	title={t('frameEditor.title')}
 	wide
 	overlay
 	dirty={dirty && draftStatus !== 'saved'}
@@ -830,19 +615,9 @@
 	onclose={close}
 >
 	{#if loading}<p role="status">
-			{t(standingOnly ? 'common.loading' : 'frameEditor.loading')}
+			{t('frameEditor.loading')}
 		</p>{/if}
-	{#if direct}
-		<p>{t('frameEditor.standing.context', { dir: displayDirection(direct.scope.sourceFacing) })}</p>
-		{#if direct.requested !== direct.scope.sourceFacing}
-			<p class="muted">
-				{t('directionCompass.mirroredDirection', {
-					name: displayDirection(direct.requested),
-					source: displayDirection(direct.scope.sourceFacing)
-				})}
-			</p>
-		{/if}
-	{:else if bodySession}
+	{#if bodySession}
 		{@const frame = bodySession.bodyFrame}
 		<p>
 			{t('fixFrames.body')} · {displayMove(frame.clip.id, [frame.clip])} · {t(
@@ -852,37 +627,18 @@
 		</p>
 	{:else if session}
 		{@const frame = session.frame}
-		{#if parked}
-			<p>{t('frameEditor.standing.context', { dir: displayDirection(frame.source.id) })}</p>
-		{:else}
-			<p>
-				{frame.item.name} · {displayMove(frame.clip.id, [frame.clip])} · {t(
-					'fixFrames.frameLabel',
-					{
-						dir: displayDirection(frame.source.id),
-						n: formatNumber(cell + 1)
-					}
-				)}
-			</p>
-			{#if frame.facing.id !== frame.source.id}<p class="muted">
-					{t('fixFrames.notes.mirrored', {
-						dir: displayDirection(frame.facing.id),
-						of: displayDirection(frame.source.id)
-					})}
-				</p>{/if}
-		{/if}
-	{/if}
-	{#if ready && standing && !standingOnly}
-		<div class="tools">
-			<button
-				class="bu-action btn"
-				type="button"
-				disabled={saving || recovering}
-				onclick={toggleStanding}
-			>
-				{t(parked ? 'frameEditor.standing.return' : 'frameEditor.standing.edit')}
-			</button>
-		</div>
+		<p>
+			{frame.item.name} · {displayMove(frame.clip.id, [frame.clip])} · {t('fixFrames.frameLabel', {
+				dir: displayDirection(frame.source.id),
+				n: formatNumber(cell + 1)
+			})}
+		</p>
+		{#if frame.facing.id !== frame.source.id}<p class="muted">
+				{t('fixFrames.notes.mirrored', {
+					dir: displayDirection(frame.facing.id),
+					of: displayDirection(frame.source.id)
+				})}
+			</p>{/if}
 	{/if}
 	<div
 		{@attach mount}
@@ -891,7 +647,7 @@
 		inert={!ready || saving || recovering}
 		style:visibility={ready ? 'visible' : 'hidden'}
 	></div>
-	{#if ready && !jointsActive && session && session.frames.length > 1}
+	{#if ready && session && session.frames.length > 1}
 		<select
 			class="bu-input input"
 			aria-label={t('fixFrames.frameLabel', {
@@ -912,28 +668,12 @@
 			{/each}
 		</select>
 	{/if}
-	{#if ready && !jointsActive && !bodySession}
+	{#if ready && !bodySession}
 		<button class="bu-action btn" type="button" disabled={saving} onclick={toggleOutfit}>
 			{t(asWorn ? 'frameEditor.source' : 'frameEditor.outfit')}
 		</button>
 	{/if}
-	{#if ready && jointsActive && standing}
-		<label class="joint-picker">
-			{t('frameEditor.standing.joint')}
-			<select
-				class="bu-input input"
-				value={selectedJoint ?? ''}
-				disabled={saving || recovering}
-				onchange={(event) => standing?.joints.select(event.currentTarget.value || null)}
-			>
-				<option value="">{t('frameEditor.standing.chooseJoint')}</option>
-				{#each LABELS as label (label)}
-					<option value={label}>{jointNames[label]}</option>
-				{/each}
-			</select>
-		</label>
-		{@render nudges(!selectedJoint || saving || recovering)}
-	{:else if ready && !asWorn}
+	{#if ready && !asWorn}
 		<div class="tools">
 			{#each tools as id (id)}
 				<button
@@ -975,7 +715,7 @@
 		</div>
 		{#if tool === 'move'}{@render nudges(saving)}{/if}
 	{/if}
-	{#if ready && (!asWorn || standingDirty)}
+	{#if ready && !asWorn}
 		<div class="tools">
 			<button
 				class="bu-action btn"
@@ -991,7 +731,7 @@
 			>
 		</div>
 	{/if}
-	{#if ready && (standingOnly || !parked) && !dirty && recovery.length}
+	{#if ready && !dirty && recovery.length}
 		<div class="tools">
 			{#each recovery as entry (entry.sessionId)}
 				<button
@@ -1023,8 +763,6 @@
 	{#snippet footer()}
 		{#if bodySession}
 			<p class="foot-note">{t('frameEditor.body.effect')}</p>
-		{:else if standingDirty || jointsActive}
-			<p class="foot-note">{t('frameEditor.standing.effect')}</p>
 		{/if}
 		{#if dirty && draft && draftStatus === 'saved'}
 			<button
@@ -1063,11 +801,6 @@
 	.tools {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.35rem;
-		margin-block: 0.45rem;
-	}
-	.joint-picker {
-		display: grid;
 		gap: 0.35rem;
 		margin-block: 0.45rem;
 	}

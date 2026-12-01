@@ -18,27 +18,17 @@ let returnContext:
 	| {
 			trigger: HTMLElement | null;
 			onReturn?: () => void;
-			onProjectionBudgetExceeded?: () => boolean;
 	  }
 	| undefined;
 
 export function launchUnifiedEditor(
 	intent: UnifiedEditorIntent,
 	trigger?: HTMLElement,
-	onReturn?: () => void,
-	onProjectionBudgetExceeded?: () => boolean
+	onReturn?: () => void
 ) {
 	if (!localDeveloperToolsEnabled() || activeIntent) return false;
-	returnContext = { trigger: trigger ?? openingTrigger(), onReturn, onProjectionBudgetExceeded };
+	returnContext = { trigger: trigger ?? openingTrigger(), onReturn };
 	activeIntent = intent;
-	return true;
-}
-
-export function handleUnifiedEditorProjectionBudgetExceeded(intent: UnifiedEditorIntent): boolean {
-	if (activeIntent !== intent || !returnContext?.onProjectionBudgetExceeded?.()) return false;
-	// The editor accepting the handoff now owns returning focus to the action.
-	returnContext = undefined;
-	activeIntent = undefined;
 	return true;
 }
 
