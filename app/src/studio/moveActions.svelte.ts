@@ -35,7 +35,6 @@ import {
 	syncStoredProject,
 	pendingBodyMoveName,
 	pushRecovery,
-	keysToPruneAndForget,
 	refreshRecentlyDeleted,
 	restoreDeleted,
 	toast
@@ -305,7 +304,6 @@ export async function removeMove(id: string) {
 		throw new LocalizedError('Keep at least one move on this character.', 'moveRemoval.keepOne');
 	const manifest = await retainMoves(snapshot.manifest, ids);
 	await flushSave();
-	const prune = await keysToPruneAndForget();
 	let kept: RecentlyDeleted | undefined;
 	try {
 		await duringCharacterEdit(() =>
@@ -346,8 +344,7 @@ export async function removeMove(id: string) {
 					});
 					kept = entry;
 					return { key: entry.id, record: entry };
-				},
-				prune
+				}
 			)
 		);
 	} catch (error) {

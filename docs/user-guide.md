@@ -261,6 +261,24 @@ as a reference, including characters with only two or diagonal views. This can c
 price is shown before spending. If a character has no identifiable complete standing move, creation stops before spending
 and asks for standing views. Missing item frames stay hidden in preview and empty in exports, with a notice.
 
+### Try on looks
+
+In Preview, open **Wardrobe → Try on** next to **Equipped**, then choose **New looks**. Pick a category and describe
+the item. You can attach a reference image to guide the design. The slider shows how many looks you’ll get and what
+they’ll cost. A 64 × 64 character starts with 16 looks for about 10 gens without a reference. Your description
+supplies the name unless you enter one under **Advanced**.
+
+The looks arrive in a suitcase. Select it to open it beneath its row, and select it again to close it. Try on a look,
+or use the equipped item and **Empty** to compare. You can move a look or an entire suitcase to Trash from its ⋮ menu.
+Bring either back from **Settings → Trash**. If both are there, restore the suitcase first.
+
+Use **Random look** to try a look from any group. **Take off** restores the saved outfit. To make another group,
+use **+** in the Try on header.
+
+Choose **Add to Wardrobe** for your favorite. If PixelDoll needs to draw other standing angles, you’ll see the cost
+before you commit. You can add the look to moves and other States from the saved item in Wardrobe. If the standing
+angles are ready, **Add to Wardrobe · Free** saves it right away. The other looks stay in the suitcase.
+
 ### While it generates
 
 The item's card fills in as PixelLab answers with its standing views, with a spinner on the

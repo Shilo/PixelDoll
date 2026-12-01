@@ -18,7 +18,7 @@
 		"open": "Ouvrir"
 	},
 	"recentlyDeleted": {
-		"empty": "Rien ici. Les personnages, objets, catégories, mouvements et états que vous déplacez vers la corbeille restent jusqu’à 30 jours.",
+		"empty": "La corbeille est vide.",
 		"kept": "Conservé jusqu’à 30 jours, jusqu’à 50 entrées.",
 		"restoreNamed": "Restaurer {name}",
 		"deleteForeverNamed": "Supprimer {name} définitivement",
@@ -41,7 +41,9 @@
 			"category": "Catégorie",
 			"move": "Mouvement",
 			"state": "État",
-			"outfit": "Tenue"
+			"outfit": "Tenue",
+			"shopDraft": "Modèle",
+			"shopFolder": "Valise"
 		},
 		"errors": {
 			"gone": "Ce n’est plus dans la corbeille.",
@@ -57,8 +59,6 @@
 		},
 		"restoring": "Restauration…",
 		"confirmBodyCharacter": "Tout le reste de ce personnage dans la corbeille est aussi supprimé. Action irréversible.",
-		"confirmRestore": "Appuyez à nouveau pour restaurer",
-		"confirmRestoreNamed": "Appuyez à nouveau pour restaurer {name}",
 		"daysLeft": {
 			"one": "reste {count} jour",
 			"other": "restent {count} jours"
@@ -1028,6 +1028,7 @@
 		"movesOffMounted": "Choisissez les animations dans « Aperçu ». Le déplacement à dos de monture suit la pose du cavalier des réglages de la monture.",
 		"movesOffWalking": "Choisissez les animations dans Aperçu. Les réglages du mode jeu définissent les animations jouées ici.",
 		"tabWardrobe": "Garde-robe",
+		"tabShop": "Essayer",
 		"tabColors": "Couleurs",
 		"tabOutfits": "Tenues",
 		"tabStates": "États",
@@ -3024,10 +3025,49 @@
 			"itemMoveSaveConflictAlso": "Ce personnage ou cet objet a changé pendant la génération de ses images. Les images existantes ont été conservées ; les images terminées restent dans Activité. Une autre vue s’est aussi arrêtée : {reason}",
 			"keepWithoutStanding": "Il manque des images à cet objet dans l’animation dont il est conçu, il ne peut donc pas être gardé sans elle. Affichez cette animation et utilisez Réparer l’objet ou Redessiner l’objet s’ils sont proposés, ou recréez l’objet.",
 			"keepWithoutNothingLeft": "Cet objet n’a aucune animation complète à garder. Créez plutôt les images manquantes.",
+			"variantChanged": "Le personnage ou la catégorie d’équipement a changé. Créez de nouvelles variantes pour le personnage actuel.",
+			"variantCount": "Choisissez un nombre d’aperçus adapté à cette image d’équipement.",
+			"variantSource": "Votre personnage a besoin d’une vue debout pour créer des modèles.",
+			"variantOutput": "Une image de cet aperçu est manquante ou invalide.",
 			"savedFrameMissing": "Une image enregistrée de cet objet est introuvable dans le stockage.",
 			"itemSheetChanged": "Cet objet ou cette animation a changé depuis le calcul du prix de sa feuille. Rouvrez l’objet pour le vérifier à nouveau. Aucune génération n’a été demandée.",
 			"itemSheetNoView": "PixelLab n’a dessiné l’objet dans aucune vue, rien n’a donc été conservé. La feuille reste dans Activité."
 		}
+	},
+	"itemDrafts": {
+		"count": {
+			"one": "{n} modèle",
+			"other": "{n} modèles"
+		},
+		"preview": "Essayer",
+		"sourcePose": "Pose source · {pose}",
+		"finish": "Ajouter {name} à la garde-robe",
+		"preserve": "Nous dessinerons ce modèle sous les autres angles en position debout. Vous pourrez l’ajouter aux mouvements depuis la garde-robe.",
+		"generateFrames": "Ajouter à la garde-robe · {estimate}",
+		"currentOutfit": "Tenue actuelle",
+		"previews": "Modèles",
+		"add": "Ajouter à la garde-robe",
+		"addFree": "Ajouter à la garde-robe · Gratuit",
+		"reviewFinish": "Ajouter {name} à la garde-robe… · {estimate}",
+		"finishUnavailable": "Ce modèle ne peut pas être ajouté pour le moment.",
+		"newPreviews": "Nouveaux modèles",
+		"referenceSent": "PixelLab recevra votre image de référence.",
+		"itemName": "Nom de l’objet",
+		"quantity": "Combien de modèles ?",
+		"generateCost": "Créer des modèles · {estimate}",
+		"editAnimationPro": "Modifier l’animation (Pro)",
+		"inpaintPro": "Retouche par masque (Pro)",
+		"generate": "Créer des modèles",
+		"what": "Qu’est-ce que c’est ?",
+		"added": "{name} a été ajouté à la garde-robe.",
+		"shopDemo": "Créez une copie de ce personnage pour essayer vos propres modèles.",
+		"trashDraftBody": "Vous pouvez récupérer ce modèle dans Paramètres → Corbeille.",
+		"trashFolderBody": "La valise et ses modèles vont ensemble à la corbeille. Vous pouvez les récupérer dans Paramètres → Corbeille.",
+		"trashPendingWork": "Attendez que PixelLab ait fini de dessiner avant de placer cet élément dans la corbeille.",
+		"restoreFolderFirst": "Récupérez d’abord la valise, puis ce modèle.",
+		"restoreConflict": "Ce modèle ou cette valise est en conflit avec un élément déjà enregistré.",
+		"finishShort": "Ajouter à la garde-robe… · {estimate}",
+		"fittingStage": "Aperçu de l’essayage"
 	},
 	"newItem": {
 		"drawing": "Méthode d’ajustement",
@@ -3974,6 +4014,8 @@
 		"generateItemsBody": "Ouvrez **{menu} plus d’options** de cette animation, choisissez **Voir et modifier**, puis **Générer des objets** pour dessiner votre équipement dans cette animation.",
 		"addMoveTitle": "Ajoutez une animation",
 		"addMoveBody": "Animez votre personnage, par exemple avec Idle, Walk ou Attack.",
+		"addDraftsTitle": "Essayez plusieurs modèles",
+		"addDraftsBody": "Choisissez **Nouveaux modèles** et décrivez un objet pour en créer des variantes. Essayez-les et ajoutez votre préférée à la garde-robe.",
 		"addStateTitle": "Ajoutez un état",
 		"addStateBody": "Créez une **nouvelle pose fixe** d’où partiront des animations, comme l’élan d’une attaque, un pas en pleine marche ou une position assise."
 	},

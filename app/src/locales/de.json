@@ -18,7 +18,7 @@
 		"open": "Öffnen"
 	},
 	"recentlyDeleted": {
-		"empty": "Der Papierkorb ist leer. Charaktere, Gegenstände, Kategorien, Bewegungen und Zustände, die du in den Papierkorb verschiebst, bleiben bis zu 30 Tage lang hier.",
+		"empty": "Der Papierkorb ist leer.",
 		"kept": "bis zu 30 Tage lang aufbewahrt, bis zu 50 Einträge.",
 		"restoreNamed": "{name} wiederherstellen",
 		"deleteForeverNamed": "{name} endgültig löschen",
@@ -41,7 +41,9 @@
 			"category": "Kategorie",
 			"move": "Bewegung",
 			"state": "Zustand",
-			"outfit": "Outfit"
+			"outfit": "Outfit",
+			"shopDraft": "Look",
+			"shopFolder": "Koffer"
 		},
 		"errors": {
 			"gone": "Das ist nicht mehr im Papierkorb.",
@@ -57,8 +59,6 @@
 		},
 		"restoring": "Wird wiederhergestellt…",
 		"confirmBodyCharacter": "Alles andere davon im Papierkorb wird ebenfalls gelöscht. Das lässt sich nicht rückgängig machen.",
-		"confirmRestore": "Zum Wiederherstellen erneut drücken",
-		"confirmRestoreNamed": "Zum Wiederherstellen von {name} erneut drücken",
 		"daysLeft": {
 			"one": "noch {count} Tag",
 			"other": "noch {count} Tage"
@@ -1028,6 +1028,7 @@
 		"movesOffMounted": "Wähle Animationen in der Vorschau. Beim Reiten gilt die Reitpose aus den Reittier-Einstellungen.",
 		"movesOffWalking": "Wähle Animationen in der Vorschau. Was hier abgespielt wird, stellst du unter Spielmodus ein.",
 		"tabWardrobe": "Garderobe",
+		"tabShop": "Anprobe",
 		"tabColors": "Farben",
 		"tabOutfits": "Outfits",
 		"tabStates": "Zustände",
@@ -3024,10 +3025,49 @@
 			"itemMoveSaveConflictAlso": "Diese Figur oder dieser Gegenstand hat sich geändert, während die Frames generiert wurden. Die vorhandenen Grafiken wurden behalten; fertige Frames bleiben unter „Aktivität“. Eine weitere Ansicht wurde ebenfalls gestoppt: {reason}",
 			"keepWithoutStanding": "Diesem Gegenstand fehlen Frames in der Animation, aus der er entworfen ist, daher kann er nicht ohne sie behalten werden. Zeige diese Animation und nutze „Gegenstand reparieren“ oder „Gegenstand neu zeichnen“, falls angeboten, oder erstelle den Gegenstand erneut.",
 			"keepWithoutNothingLeft": "Dieser Gegenstand hat keine vollständige Animation, die behalten werden kann. Erstelle stattdessen die fehlenden Frames.",
+			"variantChanged": "Die Figur oder die Ausrüstungskategorie hat sich geändert. Erstelle neue Varianten für die aktuelle Figur.",
+			"variantCount": "Wähle eine Anzahl an Vorschauen, die in diesen Ausrüstungsframe passt.",
+			"variantSource": "Deine Figur braucht eine stehende Ansicht, bevor du Looks erstellen kannst.",
+			"variantOutput": "In dieser Vorschau fehlt ein Frame oder ein Frame ist beschädigt.",
 			"savedFrameMissing": "Ein gespeicherter Frame dieses Gegenstands fehlt im Speicher.",
 			"itemSheetChanged": "Dieser Gegenstand oder diese Animation hat sich geändert, seit das Sheet berechnet wurde. Öffne den Gegenstand erneut, um ihn noch einmal zu prüfen. Es wurde keine Generierung angefordert.",
 			"itemSheetNoView": "PixelLab hat in keiner Ansicht einen Gegenstand gezeichnet, daher wurde nichts übernommen. Das Sheet bleibt in der Aktivität."
 		}
+	},
+	"itemDrafts": {
+		"count": {
+			"one": "{n} Look",
+			"other": "{n} Looks"
+		},
+		"preview": "Anprobieren",
+		"sourcePose": "Ausgangspose · {pose}",
+		"finish": "{name} zur Garderobe hinzufügen",
+		"preserve": "Wir zeichnen diesen Look aus den anderen Blickwinkeln im Stehen. In der Garderobe kannst du ihn später zu Bewegungen hinzufügen.",
+		"generateFrames": "Zur Garderobe hinzufügen · {estimate}",
+		"currentOutfit": "Aktuelles Outfit",
+		"previews": "Looks",
+		"add": "Zur Garderobe hinzufügen",
+		"addFree": "Zur Garderobe hinzufügen · kostenlos",
+		"reviewFinish": "{name} zur Garderobe hinzufügen… · {estimate}",
+		"finishUnavailable": "Dieser Look kann gerade nicht hinzugefügt werden.",
+		"newPreviews": "Neue Looks",
+		"referenceSent": "PixelLab erhält dein Referenzbild.",
+		"itemName": "Name des Gegenstands",
+		"quantity": "Wie viele Looks?",
+		"generateCost": "Looks erstellen · {estimate}",
+		"editAnimationPro": "Animation bearbeiten (Pro)",
+		"inpaintPro": "Inpainting (Pro)",
+		"generate": "Looks erstellen",
+		"what": "Was ist das?",
+		"added": "{name} ist jetzt in der Garderobe.",
+		"shopDemo": "Erstelle eine Kopie der Figur, um eigene Looks anzuprobieren.",
+		"trashDraftBody": "Du kannst diesen Look über Einstellungen → Papierkorb zurückholen.",
+		"trashFolderBody": "Der Koffer und seine Looks wandern gemeinsam in den Papierkorb. Du kannst sie über die Einstellungen zurückholen.",
+		"trashPendingWork": "Warte, bis PixelLab fertig gezeichnet hat, bevor du dies in den Papierkorb verschiebst.",
+		"restoreFolderFirst": "Hole erst den Koffer zurück, dann diesen Look.",
+		"restoreConflict": "Dieser Look oder Koffer steht im Konflikt mit bereits gespeicherten Daten.",
+		"finishShort": "Zur Garderobe hinzufügen… · {estimate}",
+		"fittingStage": "Vorschau der Anprobe"
 	},
 	"newItem": {
 		"drawing": "Anpassungsmethode",
@@ -3974,6 +4014,8 @@
 		"generateItemsBody": "Öffne bei dieser Animation **{menu} weitere Optionen**, wähle **Ansehen und bearbeiten** und dann **Gegenstände generieren**, um deine Ausrüstung in dieser Animation zu zeichnen.",
 		"addMoveTitle": "Animation hinzufügen",
 		"addMoveBody": "Animiere deine Figur, zum Beispiel mit Idle, Walk oder Attack.",
+		"addDraftsTitle": "Probiere ein paar Looks an",
+		"addDraftsBody": "Wähle **Neue Looks** und beschreibe einen Gegenstand, um Varianten zu erstellen. Probiere sie an und füge deinen Favoriten zur Garderobe hinzu.",
 		"addStateTitle": "Zustand hinzufügen",
 		"addStateBody": "Erstelle eine **neue Standpose** als Start für Animationen, etwa das Ausholen zum Angriff, einen Schritt mitten im Gehen oder eine Sitzhaltung."
 	},

@@ -17,7 +17,7 @@
 		"open": "Buka"
 	},
 	"recentlyDeleted": {
-		"empty": "Tempat sampah kosong. Karakter, item, kategori, gerakan, dan status yang Anda pindahkan ke sini disimpan hingga 30 hari.",
+		"empty": "Tempat sampah kosong.",
 		"kept": "Disimpan hingga 30 hari, maksimal 50 entri.",
 		"restoreNamed": "Pulihkan {name}",
 		"deleteForeverNamed": "Hapus {name} permanen",
@@ -38,7 +38,9 @@
 			"category": "Kategori",
 			"move": "Gerakan",
 			"state": "Status",
-			"outfit": "Pakaian"
+			"outfit": "Pakaian",
+			"shopDraft": "Desain",
+			"shopFolder": "Koper"
 		},
 		"errors": {
 			"gone": "Ini tidak lagi ada di tempat sampah.",
@@ -54,8 +56,6 @@
 		},
 		"restoring": "Memulihkan…",
 		"confirmBodyCharacter": "Semua bagiannya yang lain di tempat sampah juga dihapus. Tindakan ini tidak dapat dibatalkan.",
-		"confirmRestore": "Tekan lagi untuk memulihkan",
-		"confirmRestoreNamed": "Tekan lagi untuk memulihkan {name}",
 		"daysLeft": {
 			"other": "tersisa {count} hari"
 		},
@@ -1001,6 +1001,7 @@
 		"movesOffMounted": "Pilih animasi di Pratinjau. Saat menunggang, gerakan mengikuti Pose penunggang di pengaturan tunggangan.",
 		"movesOffWalking": "Pilih animasi di Pratinjau. Pengaturan Mode bermain menentukan animasi yang diputar di sini.",
 		"tabWardrobe": "Lemari",
+		"tabShop": "Coba pakai",
 		"tabColors": "Warna",
 		"tabOutfits": "Setelan",
 		"tabStates": "Keadaan",
@@ -2940,10 +2941,48 @@
 			"itemMoveSaveConflictAlso": "Karakter atau item ini berubah saat frame-nya sedang dibuat. Gambar yang ada tetap disimpan; frame yang selesai tetap ada di Aktivitas. Tampilan lain juga berhenti: {reason}",
 			"keepWithoutStanding": "Item ini kehilangan frame pada animasi yang menjadi dasar desainnya, jadi tidak dapat disimpan tanpa animasi itu. Tampilkan animasi itu lalu gunakan Perbaiki item atau Gambar ulang item jika tersedia, atau buat item lagi.",
 			"keepWithoutNothingLeft": "Item ini tidak punya animasi lengkap untuk disimpan. Buat frame yang hilang sebagai gantinya.",
+			"variantChanged": "Karakter atau kategori perlengkapan berubah. Buat variasi baru untuk karakter saat ini.",
+			"variantCount": "Pilih jumlah pratinjau yang muat pada frame perlengkapan ini.",
+			"variantSource": "Karakter ini perlu tampak berdiri sebelum Anda bisa membuat desain.",
+			"variantOutput": "Frame pada pratinjau ini hilang atau tidak valid.",
 			"savedFrameMissing": "Sebuah frame tersimpan dari item ini tidak ada di penyimpanan.",
 			"itemSheetChanged": "Item atau animasi ini berubah sejak harga sheet-nya dihitung. Buka kembali item untuk memeriksanya lagi. Tidak ada pembuatan yang diminta.",
 			"itemSheetNoView": "PixelLab tidak menggambar item di tampilan mana pun, jadi tidak ada yang disimpan. Sheet tetap ada di Aktivitas."
 		}
+	},
+	"itemDrafts": {
+		"count": {
+			"other": "{n} desain"
+		},
+		"preview": "Coba pakai",
+		"sourcePose": "Pose sumber · {pose}",
+		"finish": "Tambahkan {name} ke Lemari",
+		"preserve": "Kami akan menggambar desain ini dari sudut berdiri lainnya. Anda bisa menambahkannya ke gerakan nanti dari Lemari.",
+		"generateFrames": "Tambahkan ke Lemari · {estimate}",
+		"currentOutfit": "Setelan saat ini",
+		"previews": "Desain",
+		"add": "Tambahkan ke Lemari",
+		"addFree": "Tambahkan ke Lemari · Gratis",
+		"reviewFinish": "Tambahkan {name} ke Lemari… · {estimate}",
+		"finishUnavailable": "Desain ini belum bisa ditambahkan.",
+		"newPreviews": "Desain baru",
+		"referenceSent": "PixelLab akan menerima gambar referensimu.",
+		"itemName": "Nama item",
+		"quantity": "Berapa desain?",
+		"generateCost": "Buat desain · {estimate}",
+		"editAnimationPro": "Edit animasi (Pro)",
+		"inpaintPro": "Edit dengan mask (Pro)",
+		"generate": "Buat desain",
+		"what": "Apa ini?",
+		"added": "{name} ditambahkan ke Lemari.",
+		"shopDemo": "Buat salinan karakter ini untuk mencoba desain Anda sendiri.",
+		"trashDraftBody": "Anda bisa memulihkan desain ini dari Pengaturan → Sampah.",
+		"trashFolderBody": "Koper dan desainnya masuk ke Sampah bersama. Anda bisa memulihkannya dari Pengaturan → Sampah.",
+		"trashPendingWork": "Tunggu PixelLab selesai menggambar sebelum memindahkan ini ke Sampah.",
+		"restoreFolderFirst": "Pulihkan koper terlebih dahulu, lalu pulihkan desain ini.",
+		"restoreConflict": "Desain atau koper ini bertentangan dengan sesuatu yang sudah disimpan.",
+		"finishShort": "Tambahkan ke Lemari… · {estimate}",
+		"fittingStage": "Pratinjau uji pakai karakter"
 	},
 	"newItem": {
 		"drawing": "Metode pemasangan",
@@ -3866,6 +3905,8 @@
 		"generateItemsBody": "Buka **{menu} opsi lainnya** pada animasi ini, pilih **Lihat dan edit**, lalu **Buat item** untuk menggambar perlengkapan Anda di animasi ini.",
 		"addMoveTitle": "Tambah animasi",
 		"addMoveBody": "Animasikan karakter Anda, misalnya Idle, Walk, atau Attack.",
+		"addDraftsTitle": "Coba beberapa desain",
+		"addDraftsBody": "Pilih **Desain baru** dan deskripsikan satu benda untuk membuat variasi. Coba variasinya, lalu tambahkan favorit Anda ke Lemari.",
 		"addStateTitle": "Tambah status",
 		"addStateBody": "Buat **pose diam baru** sebagai awal animasi, seperti ancang-ancang serangan, langkah di tengah berjalan, atau sikap duduk."
 	},

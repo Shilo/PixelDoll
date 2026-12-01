@@ -75,7 +75,6 @@ import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
 import {
 	deleteForever as discardDeleted,
 	deletedEntry,
-	keysToPrune,
 	listEntries,
 	pruneKeys,
 	readDeleted,
@@ -84,6 +83,7 @@ import {
 	restoreMoveEntry,
 	restoreOutfitEntry,
 	restoreParts,
+	restoreShopEntry,
 	draftCallIds,
 	quotaError,
 	type RecentlyDeleted
@@ -371,6 +371,7 @@ export const ui = $state({
 	dpr: devicePixelRatio || 1,
 	theme: (lsGet(K.theme) === 'light' ? 'light' : 'dark') as 'light' | 'dark',
 	tab: 'wardrobe' as 'wardrobe' | 'colors' | 'outfits' | 'states' | 'moves', // phone
+	tryOnCharacter: '',
 	colorsFocus: null as { project: string; item: string } | null, // one Recolor shortcut to a section
 	group: 'head', // a Wardrobe category: its slot key
 	wardrobeOpenRevision: 0,
@@ -441,6 +442,13 @@ export const ui = $state({
 		supersedes?: { id: string; name: string };
 		/** Wear the new item as it generates (started from Wardrobe's Equipped). */
 		wear?: boolean;
+		variation?: {
+			batchId: string;
+			candidateId: string;
+			offer: NonNullable<
+				Awaited<ReturnType<typeof import('./itemVariations.svelte.ts').itemVariationFinishQuote>>
+			>;
+		};
 	},
 	anim: '',
 	dir: 'south' as DirectionName,
@@ -461,7 +469,7 @@ export const ui = $state({
 	toastProblem: null as Problem | null,
 	waitingForTab: false // a spending action waits for the other tab that runs the jobs
 });
-type ConnectionPurchase = { name: string; estimate: Message };
+type ConnectionPurchase = { name: string; estimate: Message; includesReference?: boolean };
 export function generationPurchase(name: string, gens: number): ConnectionPurchase {
 	return {
 		name,
@@ -1030,6 +1038,8 @@ function syncProjectRef(p: StoredProject) {
  *  only opening it reloads the record. The summary is not work the save depends on, so a read failure is logged, never
  *  reported as a failed save. */
 export async function syncStoredProject(id: string) {
+	// The pending open may have read its record before the background save committed.
+	if (opening === id) openingIdentityRevision++;
 	const record = await db.get<StoredProject>('projects', id).catch((error: unknown) => {
 		console.error('saved character summary', error);
 		return undefined;
@@ -2449,20 +2459,23 @@ export function notifyLibraryChanged(projectId?: string) {
 /** Read Recently deleted again, oldest entries past the cap or the 30 days removed. */
 export async function refreshRecentlyDeleted(): Promise<void> {
 	try {
-		const values = await db.all<unknown>('projects');
-		const stale = pruneKeys(values, Date.now(), 0);
-		// Pruning is permanent too: forget the pose of every entry that leaves.
-		for (const value of values)
-			if (stale.includes((value as { id?: string })?.id ?? '')) {
-				const gone = readEntry(value);
-				if (gone) forgetPose(gone);
-			}
+		let stale: string[] = [];
+		let removed: RecentlyDeleted[] = [];
+		let retained: RecentlyDeleted[] = [];
+		await db.deleteProjectRecords((values) => {
+			const now = Date.now();
+			stale = pruneKeys(values, now);
+			const keys = new Set(stale);
+			removed = values.flatMap((value) => {
+				const entry = readEntry(value);
+				return entry && keys.has(entry.id) ? [entry] : [];
+			});
+			retained = listEntries(values, now).filter((entry) => !keys.has(entry.id));
+			return stale;
+		});
+		for (const entry of removed) forgetPose(entry);
 		dropTrashSteps(stale);
-		await Promise.all(stale.map((key) => db.del('projects', key)));
-		deleted.entries = listEntries(
-			values.filter((value) => !stale.includes((value as { id?: string })?.id ?? '')),
-			Date.now()
-		);
+		deleted.entries = retained;
 		deleted.ready = true;
 		deleted.loadFailed = false;
 	} catch (error) {
@@ -2484,7 +2497,10 @@ function dropTrashSteps(keys: Iterable<string>) {
 	}
 }
 
-async function restoreDeletedEntry(id: string): Promise<boolean> {
+async function restoreDeletedEntry(
+	id: string,
+	onError?: (text: Message | string, cause: unknown) => void
+): Promise<boolean> {
 	try {
 		const entry =
 			deleted.entries.find((e) => e.id === id) ?? (await readDeleted()).find((e) => e.id === id);
@@ -2509,6 +2525,14 @@ async function restoreDeletedEntry(id: string): Promise<boolean> {
 						)
 					: new LocalizedError('This character is no longer saved.', 'detailsSheet.notSaved');
 			}
+		}
+		if (entry.kind === 'shop-draft' || entry.kind === 'shop-folder') {
+			const { refreshShopAfterTrash } = await import('./itemVariations.svelte.ts');
+			const out = await restoreShopEntry(id);
+			await refreshShopAfterTrash(out.projectId);
+			await refreshRecentlyDeleted();
+			toast(message('recentlyDeleted.restored', { name: out.name }), { tone: 'success' });
+			return true;
 		}
 		if (entry.kind === 'outfit') {
 			const out = await restoreOutfitEntry(id);
@@ -2589,39 +2613,28 @@ async function restoreDeletedEntry(id: string): Promise<boolean> {
 		);
 		return true;
 	} catch (error) {
-		toast(queueTabBlock(error) ? displayTabError(error) : errorMessage(error), {
-			tone: 'danger',
-			error
-		});
+		const text = queueTabBlock(error)
+			? displayTabError(error)
+			: (errorTranslation(error) ?? errorMessage(error));
+		if (onError) onError(text, error);
+		else toast(text, { tone: 'danger', error });
 		return false;
 	}
 }
 
-/** Delete one entry for good. Its artwork goes with it when the queue is idle, which is when a sweep is safe. */
-/** Keys a new entry pushes out, forgetting their riding poses first: these entries are removed by the delete's own transaction. */
-export async function keysToPruneAndForget(): Promise<string[]> {
-	const values = await db.all<unknown>('projects');
-	const keys = pruneKeys(values);
-	const gone = new Set(keys);
-	for (const value of values) {
-		if (!gone.has((value as { id?: string })?.id ?? '')) continue;
-		const entry = readEntry(value);
-		if (entry) forgetPose(entry);
-	}
-	return keys;
-}
-
-export async function restoreDeleted(id: string): Promise<boolean> {
-	const restored = await restoreDeletedEntry(id);
+export async function restoreDeleted(
+	id: string,
+	onError?: (text: Message | string, cause: unknown) => void
+): Promise<boolean> {
+	const restored = await restoreDeletedEntry(id, onError);
 	if (restored) dropTrashSteps([id]);
 	return restored;
 }
 
 export async function deleteDeletedForever(id: string): Promise<void> {
 	// Forgetting the riding pose belongs here, not on the recoverable delete: a restore keeps it, a permanent one does not.
-	const entry = readEntry(await db.get<unknown>('projects', id).catch(() => undefined));
+	const entry = await discardDeleted(id);
 	if (entry) forgetPose(entry);
-	await discardDeleted(id);
 	dropTrashSteps([id]);
 	await refreshRecentlyDeleted();
 	notifyLibraryChanged(id);
@@ -2648,8 +2661,6 @@ export async function removeProject(id = doc.id): Promise<void> {
 			store.projects.find((p) => p.id === id)?.name ??
 			'Character';
 	await flushSave();
-	// Entries this deletion pushes past the cap go in its own transaction, so the list never outgrows it.
-	const prune = await keysToPruneAndForget();
 	let kept: RecentlyDeleted | undefined;
 	try {
 		kept = await duringCharacterEdit(() =>
@@ -2665,7 +2676,7 @@ export async function removeProject(id = doc.id): Promise<void> {
 					scope: {},
 					drafts
 				});
-				return { key: entry.id, entry, prune };
+				return { key: entry.id, entry };
 			})
 		);
 	} catch (error) {
@@ -3574,27 +3585,21 @@ async function trashStoredItem(
 	name: string,
 	beforeToast?: () => void
 ) {
-	const prune = await keysToPruneAndForget();
 	let kept: RecentlyDeleted | undefined;
 	try {
-		kept = await deleteItem<RecentlyDeleted>(
-			projectId,
-			itemId,
-			(rec) => {
-				if (rec.appearanceEdits?.[itemId]) throw appearanceReviewHold();
-				// Another tab may have deleted it already: nothing was removed, so nothing needs an entry.
-				if (!rec.manifest.items.some((item) => item.id === itemId)) return undefined;
-				const entry = deletedEntry({
-					kind: 'items',
-					record: rec,
-					name,
-					context: rec.manifest.name,
-					scope: { itemIds: [itemId] }
-				});
-				return { key: entry.id, entry, prune };
-			},
-			prune
-		);
+		kept = await deleteItem<RecentlyDeleted>(projectId, itemId, (rec) => {
+			if (rec.appearanceEdits?.[itemId]) throw appearanceReviewHold();
+			// Another tab may have deleted it already: nothing was removed, so nothing needs an entry.
+			if (!rec.manifest.items.some((item) => item.id === itemId)) return undefined;
+			const entry = deletedEntry({
+				kind: 'items',
+				record: rec,
+				name,
+				context: rec.manifest.name,
+				scope: { itemIds: [itemId] }
+			});
+			return { key: entry.id, entry };
+		});
 	} catch (error) {
 		if ((error as DOMException)?.name === 'QuotaExceededError') throw quotaError();
 		throw error;
@@ -5051,6 +5056,7 @@ export async function openGenerationReview(id: string) {
 	if (!gens.includes(g) || doc.id !== g.draft.rigId) return;
 	ui.sheet = 'gen';
 	ui.tab = 'wardrobe';
+	ui.tryOnCharacter = '';
 	ui.group = g.input.slot;
 	ui.selected = `gen:${id}`;
 }
@@ -5061,6 +5067,7 @@ export async function openDraft(g: Gen) {
 	if (!gens.includes(g) || doc.id !== g.draft.rigId) return;
 	ui.sheet = null;
 	ui.tab = 'wardrobe';
+	ui.tryOnCharacter = '';
 	setPanelOpen(true);
 	ui.group = g.input.slot;
 	ui.selected = `gen:${g.draft.spec.id}`;
@@ -5131,6 +5138,7 @@ export async function openItemReview(projectId: string, itemId: string, anim?: s
 	ui.selected = item.id;
 	ui.group = item.slot;
 	ui.tab = 'wardrobe';
+	ui.tryOnCharacter = '';
 	if (anim) {
 		ui.anim = anim;
 		ui.frame = 0;
@@ -5457,9 +5465,19 @@ export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number;
 	await loadGens(); // before the drafts load, `gens` is empty and their records would look unreferenced
 	const drafts = [...gens.map((g) => g.draft), ...(await loadDrafts())];
 	const refs = new Set(drafts.flatMap((d) => d.calls.flatMap((c) => [c.recId, ...c.old])));
+	const now = Date.now();
+	// Shop claims publish the job and its project reference atomically. Collect the deletion candidates first so a
+	// later claim cannot be pruned using a projects snapshot that predates it.
+	const candidates = new Set(
+		queue
+			.snapshot()
+			.jobs.filter((job) => !live(job))
+			.map((job) => job.id)
+	);
 	const projects = await db.all<unknown>('projects');
+	const entries = listEntries(projects, now);
 	// A deleted character keeps its drafts in its entry: those paid results must survive until the entry goes.
-	for (const entry of listEntries(projects)) for (const id of draftCallIds(entry)) refs.add(id);
+	for (const entry of entries) for (const id of draftCallIds(entry)) refs.add(id);
 	const flow = !!(
 		heldCreate() ||
 		moving.spec ||
@@ -5468,7 +5486,22 @@ export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number;
 		(await db.get('projects', MOVE_KEY)) ||
 		(await db.get('projects', SETUP_KEY))
 	);
-	const cutoff = Date.now() - maxAge;
+	const shopArchives = entries.filter(
+		(entry) =>
+			entry.kind === 'character' || entry.kind === 'shop-draft' || entry.kind === 'shop-folder'
+	);
+	for (const project of [...projects, ...shopArchives.map((entry) => entry.before)])
+		for (const batch of Object.values(
+			(project as Partial<StoredProject> | null)?.itemVariations ?? {}
+		)) {
+			refs.add(batch.receiptId);
+			for (const attempt of Object.values(batch.finishes))
+				for (const call of attempt.draft.calls) {
+					refs.add(call.recId);
+					for (const id of call.old) refs.add(id);
+				}
+		}
+	const cutoff = now - maxAge;
 	const stateScopes = new Set(
 		projects.flatMap((value) =>
 			stateAttempts(value as StoredProject).flatMap((attempt) =>
@@ -5485,6 +5518,7 @@ export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number;
 	);
 	const jobs = await queue.clearFinished(
 		(r) =>
+			!candidates.has(r.id) ||
 			refs.has(r.id) ||
 			(r.tag === 'studio-state' && !!r.activityScope && stateScopes.has(r.activityScope)) ||
 			(r.tag === 'studio-appearance' &&
@@ -5508,6 +5542,7 @@ export function openNewItem(
 		supersedes?: { id: string; name: string };
 		wear?: boolean;
 		redrawRoute?: Item['route'];
+		variation?: typeof ui.newItem.variation;
 	}
 ) {
 	ui.newItem = {
@@ -5518,7 +5553,8 @@ export function openNewItem(
 		...(prefill?.referenceFrom ? { referenceFrom: prefill.referenceFrom } : {}),
 		...(prefill?.supersedes ? { supersedes: prefill.supersedes } : {}),
 		...(prefill?.wear ? { wear: true } : {}),
-		...(prefill?.redrawRoute ? { redrawRoute: prefill.redrawRoute } : {})
+		...(prefill?.redrawRoute ? { redrawRoute: prefill.redrawRoute } : {}),
+		...(prefill?.variation ? { variation: prefill.variation } : {})
 	};
 	ui.sheet = 'newitem';
 }
@@ -5695,7 +5731,6 @@ export async function deleteSlot(key: string, items = 0): Promise<Message | stri
 		return message('state.categoryItemsGettingMoves', { label });
 	if (isDemo()) return message('slotsSheet.demoDeleteLocked');
 	const definition = JSON.stringify(m.slots.find((s) => s.id === key));
-	const prune = await keysToPruneAndForget();
 	let kept: RecentlyDeleted | undefined;
 	try {
 		kept = await deleteItems<RecentlyDeleted>(
@@ -5725,9 +5760,8 @@ export async function deleteSlot(key: string, items = 0): Promise<Message | stri
 					context: rec.manifest.name,
 					scope: { itemIds: owned, slot: key }
 				});
-				return { key: entry.id, entry, prune };
-			},
-			prune
+				return { key: entry.id, entry };
+			}
 		);
 	} catch (e) {
 		if ((e as DOMException)?.name === 'QuotaExceededError')

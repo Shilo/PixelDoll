@@ -18,7 +18,7 @@
 		"open": "Aç"
 	},
 	"recentlyDeleted": {
-		"empty": "Burada bir şey yok. Çöp kutusuna taşıdığınız karakterler, öğeler, kategoriler, hareketler ve durumlar en fazla 30 gün kalır.",
+		"empty": "Çöp kutusu boş.",
 		"kept": "en fazla 30 gün, en fazla 50 kayıt saklanır.",
 		"restoreNamed": "{name} geri yükle",
 		"deleteForeverNamed": "{name} kalıcı olarak silinsin",
@@ -41,7 +41,9 @@
 			"category": "Kategori",
 			"move": "Hareket",
 			"state": "Durum",
-			"outfit": "Kıyafet"
+			"outfit": "Kıyafet",
+			"shopDraft": "Tasarım",
+			"shopFolder": "Valiz"
 		},
 		"errors": {
 			"gone": "Bu artık çöp kutusunda değil.",
@@ -57,8 +59,6 @@
 		},
 		"restoring": "Geri yükleniyor…",
 		"confirmBodyCharacter": "Çöp kutusundaki diğer her şeyi de silinir. Bu geri alınamaz.",
-		"confirmRestore": "Geri yüklemek için tekrar basın",
-		"confirmRestoreNamed": "{name} geri yüklemek için tekrar basın",
 		"daysLeft": {
 			"one": "{count} gün kaldı",
 			"other": "{count} gün kaldı"
@@ -1028,6 +1028,7 @@
 		"movesOffMounted": "Animasyonlar Önizleme'de seçilir. Binek üzerinde hareket, binek ayarlarındaki Binici pozunu izler.",
 		"movesOffWalking": "Animasyonlar Önizleme'de seçilir. Burada ne oynatılacağını Oyun modu ayarları belirler.",
 		"tabWardrobe": "Gardırop",
+		"tabShop": "Üzerinde dene",
 		"tabColors": "Renkler",
 		"tabOutfits": "Kıyafetler",
 		"tabStates": "Durumlar",
@@ -3024,10 +3025,49 @@
 			"itemMoveSaveConflictAlso": "Kareleri oluşturulurken bu karakter veya eşya değişti. Mevcut çizimler korundu; tamamlanan kareler Etkinlik bölümünde duruyor. Başka bir görünüm de durdu: {reason}",
 			"keepWithoutStanding": "Bu eşyanın tasarlandığı animasyonda eksik kareler var, bu yüzden o animasyon olmadan tutulamaz. O animasyonu gösterin ve sunuluyorsa Eşyayı onarın veya Eşyayı yeniden çizin seçeneğini kullanın ya da eşyayı yeniden oluşturun.",
 			"keepWithoutNothingLeft": "Bu eşyanın tutulabilecek eksiksiz bir animasyonu yok. Bunun yerine eksik kareleri oluşturun.",
+			"variantChanged": "Karakter veya ekipman kategorisi değişti. Mevcut karakter için yeni varyasyonlar oluşturun.",
+			"variantCount": "Bu ekipman karesine sığan bir önizleme sayısı seçin.",
+			"variantSource": "Tasarım oluşturmak için karakterin ayakta durduğu bir görünüm gerekli.",
+			"variantOutput": "Bu önizlemede eksik veya geçersiz bir kare var.",
 			"savedFrameMissing": "Bu eşyanın kayıtlı bir karesi depolamada yok.",
 			"itemSheetChanged": "Sayfanın fiyatı hesaplandıktan sonra bu eşya veya animasyon değişti. Yeniden incelemek için eşyayı tekrar açın. Oluşturma istenmedi.",
 			"itemSheetNoView": "PixelLab hiçbir görünümde eşya çizmedi, bu yüzden hiçbir şey tutulmadı. Sayfa Etkinlik bölümünde kalır."
 		}
+	},
+	"itemDrafts": {
+		"count": {
+			"one": "{n} tasarım",
+			"other": "{n} tasarım"
+		},
+		"preview": "Üzerinde dene",
+		"sourcePose": "Kaynak poz · {pose}",
+		"finish": "{name} gardıroba eklensin",
+		"preserve": "Bu tasarımı ayakta dururken diğer açılardan da çizeceğiz. Daha sonra gardıroptan hareketlere ekleyebilirsin.",
+		"generateFrames": "Gardıroba ekle · {estimate}",
+		"currentOutfit": "Mevcut kıyafet",
+		"previews": "Tasarımlar",
+		"add": "Gardıroba ekle",
+		"addFree": "Gardıroba ekle · Ücretsiz",
+		"reviewFinish": "{name} gardıroba eklensin… · {estimate}",
+		"finishUnavailable": "Bu tasarım şu anda eklenemiyor.",
+		"newPreviews": "Yeni tasarımlar",
+		"referenceSent": "Referans görselin PixelLab’a gönderilecek.",
+		"itemName": "Eşya adı",
+		"quantity": "Kaç tasarım?",
+		"generateCost": "Tasarım oluştur · {estimate}",
+		"editAnimationPro": "Animasyonu düzenle (Pro)",
+		"inpaintPro": "Maskeli düzenleme (Pro)",
+		"generate": "Tasarım oluştur",
+		"what": "Bu nedir?",
+		"added": "Gardıroba eklendi: {name}",
+		"shopDemo": "Kendi tasarımlarını denemek için bu karakterin bir kopyasını oluştur.",
+		"trashDraftBody": "Bu tasarımı Ayarlar → Çöp Kutusu bölümünden geri alabilirsin.",
+		"trashFolderBody": "Valiz ve içindeki tasarımlar birlikte Çöp Kutusuna taşınır. Bunları Ayarlar → Çöp Kutusu bölümünden geri alabilirsin.",
+		"trashPendingWork": "Bunu Çöp Kutusuna taşımadan önce PixelLab’in çizimi bitirmesini bekle.",
+		"restoreFolderFirst": "Önce valizi, ardından bu tasarımı geri al.",
+		"restoreConflict": "Bu tasarım veya valiz daha önce kaydedilen bir öğeyle çakışıyor.",
+		"finishShort": "Gardıroba ekle… · {estimate}",
+		"fittingStage": "Karakter deneme ön izlemesi"
 	},
 	"newItem": {
 		"drawing": "Uyarlama yöntemi",
@@ -3974,6 +4014,8 @@
 		"generateItemsBody": "Bu animasyonun **{menu} diğer seçenekler** menüsünü aç, **Görüntüle ve düzenle**’yi, ardından eşyalarını bu animasyonda çizmek için **Eşya üret**’i seç.",
 		"addMoveTitle": "Animasyon ekle",
 		"addMoveBody": "Karakterini Idle, Walk veya Attack gibi hareketlerle canlandır.",
+		"addDraftsTitle": "Birkaç tasarımı dene",
+		"addDraftsBody": "**Yeni tasarımlar** seçeneğini seç ve bir eşya tarif ederek varyasyonlar oluştur. Bunları dene, sonra favorini gardıroba ekle.",
 		"addStateTitle": "Durum ekle",
 		"addStateBody": "Animasyonlara başlangıç olacak **yeni bir duruş pozu** oluştur: örneğin saldırıya hazırlık, yürüyüşün ortası veya oturma duruşu."
 	},

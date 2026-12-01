@@ -17,7 +17,7 @@
 		"open": "열기"
 	},
 	"recentlyDeleted": {
-		"empty": "휴지통이 비었습니다. 휴지통으로 이동한 캐릭터, 아이템, 카테고리, 모션, 상태는 최대 30일 동안 남습니다.",
+		"empty": "휴지통이 비어 있어요.",
 		"kept": "최대 30일 동안 최대 50개까지 보관됩니다.",
 		"restoreNamed": "{name} 복원",
 		"deleteForeverNamed": "{name} 영구 삭제",
@@ -38,7 +38,9 @@
 			"category": "카테고리",
 			"move": "모션",
 			"state": "상태",
-			"outfit": "의상"
+			"outfit": "의상",
+			"shopDraft": "디자인",
+			"shopFolder": "여행 가방"
 		},
 		"errors": {
 			"gone": "이 항목은 더 이상 휴지통에 없습니다.",
@@ -54,8 +56,6 @@
 		},
 		"restoring": "복원 중…",
 		"confirmBodyCharacter": "휴지통에 있는 이 캐릭터의 다른 항목도 모두 삭제됩니다. 되돌릴 수 없습니다.",
-		"confirmRestore": "한 번 더 누르면 복원됩니다",
-		"confirmRestoreNamed": "한 번 더 누르면 {name}을(를) 복원합니다",
 		"daysLeft": {
 			"other": "{count}일 남음"
 		},
@@ -1001,6 +1001,7 @@
 		"movesOffMounted": "동작은 미리보기에서 선택해요. 탑승 이동은 탈것 설정의 탑승 포즈를 따라요.",
 		"movesOffWalking": "동작은 미리보기에서 선택해요. 여기서 재생할 동작은 플레이 모드 설정에서 골라요.",
 		"tabWardrobe": "옷장",
+		"tabShop": "입어 보기",
 		"tabColors": "색상",
 		"tabOutfits": "코디",
 		"tabStates": "상태",
@@ -2940,10 +2941,48 @@
 			"itemMoveSaveConflictAlso": "프레임을 생성하는 동안 이 캐릭터나 아이템이 바뀌었어요. 기존 그림은 그대로 두었고, 완성된 프레임은 활동에 남아 있어요. 다른 방향도 멈췄어요: {reason}",
 			"keepWithoutStanding": "이 아이템은 디자인의 기준이 된 동작에 빠진 프레임이 있어 그 동작 없이 유지할 수 없어요. 그 동작을 표시하고 아이템 복구나 아이템 다시 그리기가 있으면 사용하거나, 아이템을 다시 만드세요.",
 			"keepWithoutNothingLeft": "이 아이템에는 유지할 수 있는 완전한 동작이 없어요. 대신 빠진 프레임을 만드세요.",
+			"variantChanged": "캐릭터 또는 장비 카테고리가 변경됐어요. 현재 캐릭터의 변형을 다시 만들어 주세요.",
+			"variantCount": "이 장비 프레임에 맞는 미리보기 수를 선택해 주세요.",
+			"variantSource": "디자인을 만들려면 캐릭터의 서 있는 모습이 필요해요.",
+			"variantOutput": "이 미리보기의 프레임이 누락되었거나 잘못됐어요.",
 			"savedFrameMissing": "이 아이템의 저장된 프레임이 저장소에 없어요.",
 			"itemSheetChanged": "시트 가격을 계산한 뒤 이 아이템이나 동작이 바뀌었어요. 아이템을 다시 열어 한 번 더 검토하세요. 생성은 요청하지 않았어요.",
 			"itemSheetNoView": "PixelLab이 어떤 뷰에도 아이템을 그리지 않아 아무것도 보관하지 않았어요. 시트는 활동에 남아 있어요."
 		}
+	},
+	"itemDrafts": {
+		"count": {
+			"other": "디자인 {n}개"
+		},
+		"preview": "입어 보기",
+		"sourcePose": "원본 자세 · {pose}",
+		"finish": "{name}을(를) 옷장에 추가",
+		"preserve": "이 디자인의 서 있는 모습을 다른 각도에서도 그립니다. 나중에 옷장에서 동작에 추가할 수 있어요.",
+		"generateFrames": "옷장에 추가 · {estimate}",
+		"currentOutfit": "현재 코디",
+		"previews": "디자인",
+		"add": "옷장에 추가",
+		"addFree": "옷장에 추가 · 무료",
+		"reviewFinish": "{name}을(를) 옷장에 추가… · {estimate}",
+		"finishUnavailable": "지금은 이 디자인을 추가할 수 없어요.",
+		"newPreviews": "새 디자인",
+		"referenceSent": "참조 이미지가 PixelLab로 전송됩니다.",
+		"itemName": "아이템 이름",
+		"quantity": "디자인 개수",
+		"generateCost": "디자인 만들기 · {estimate}",
+		"editAnimationPro": "애니메이션 편집 (Pro)",
+		"inpaintPro": "인페인팅 (Pro)",
+		"generate": "디자인 만들기",
+		"what": "이것은 무엇인가요?",
+		"added": "옷장에 추가했어요 · {name}",
+		"shopDemo": "캐릭터를 복사해 나만의 디자인을 입어 보세요.",
+		"trashDraftBody": "설정 → 휴지통에서 이 디자인을 복원할 수 있어요.",
+		"trashFolderBody": "여행 가방과 안의 디자인을 함께 휴지통으로 옮깁니다. 설정 → 휴지통에서 복원할 수 있어요.",
+		"trashPendingWork": "PixelLab이 다 그린 후에 휴지통으로 옮기세요.",
+		"restoreFolderFirst": "여행 가방을 먼저 복원한 다음 이 디자인을 복원하세요.",
+		"restoreConflict": "이 디자인이나 여행 가방이 이미 저장된 항목과 충돌합니다.",
+		"finishShort": "옷장에 추가… · {estimate}",
+		"fittingStage": "캐릭터 착용 미리보기"
 	},
 	"newItem": {
 		"drawing": "맞춤 방식",
@@ -3866,6 +3905,8 @@
 		"generateItemsBody": "이 동작의 **{menu} 더 많은 옵션**을 열고 **보기 및 편집**을 선택한 뒤 **아이템 생성**을 선택하면 이 동작에 맞는 장비를 그려 줘요.",
 		"addMoveTitle": "동작 추가",
 		"addMoveBody": "Idle, Walk, Attack 같은 동작으로 캐릭터를 움직여 보세요.",
+		"addDraftsTitle": "여러 디자인 입어 보기",
+		"addDraftsBody": "**새 디자인**을 선택하고 아이템 하나를 설명해 여러 변형을 만들어 보세요. 입어 보고 마음에 드는 것을 옷장에 추가하세요.",
 		"addStateTitle": "상태 추가",
 		"addStateBody": "공격 준비 자세, 걷는 도중, 앉은 자세처럼 동작의 시작점이 될 **새 정지 포즈**를 만들어요."
 	},

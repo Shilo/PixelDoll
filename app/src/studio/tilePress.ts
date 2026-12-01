@@ -3,15 +3,20 @@
 export function swallowTilePress(menu: () => HTMLElement | undefined) {
 	const down = (e: PointerEvent) => {
 		const target = e.target instanceof Element ? e.target : null;
-		if (!target?.closest('.bu-tile') || menu()?.contains(target)) return;
+		const tile = target?.closest('.bu-tile');
+		if (!tile || menu()?.contains(tile)) return;
 		const swallow = (click: MouseEvent) => {
+			// Long press opens another tile's menu with a programmatic click during this press.
+			if (!click.isTrusted || !(click.target instanceof Node) || !tile.contains(click.target))
+				return;
 			click.preventDefault();
 			click.stopImmediatePropagation();
+			window.removeEventListener('click', swallow, { capture: true });
 		};
 		// Only the click this press makes; a press that turns into a scroll or drag makes none.
 		const stop = () =>
 			setTimeout(() => window.removeEventListener('click', swallow, { capture: true }));
-		window.addEventListener('click', swallow, { capture: true, once: true });
+		window.addEventListener('click', swallow, { capture: true });
 		window.addEventListener('pointerup', stop, { capture: true, once: true });
 		window.addEventListener('pointercancel', stop, { capture: true, once: true });
 	};

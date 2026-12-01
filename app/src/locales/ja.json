@@ -17,7 +17,7 @@
 		"open": "開く"
 	},
 	"recentlyDeleted": {
-		"empty": "ゴミ箱は空です。ゴミ箱に移動したキャラクター、アイテム、カテゴリ、モーション、ステートは 最大 30 日間残ります。",
+		"empty": "ゴミ箱は空です。",
 		"kept": "最大 30 日間、最大 50 件まで保管されます。",
 		"restoreNamed": "{name} を復元",
 		"deleteForeverNamed": "{name} を完全に削除",
@@ -38,7 +38,9 @@
 			"category": "カテゴリ",
 			"move": "モーション",
 			"state": "ステート",
-			"outfit": "衣装"
+			"outfit": "衣装",
+			"shopDraft": "デザイン",
+			"shopFolder": "スーツケース"
 		},
 		"errors": {
 			"gone": "これはゴミ箱にありません。",
@@ -54,8 +56,6 @@
 		},
 		"restoring": "復元中…",
 		"confirmBodyCharacter": "ゴミ箱にあるこのキャラクターの他のものもすべて削除されます。元に戻せません。",
-		"confirmRestore": "もう一度押すと復元します",
-		"confirmRestoreNamed": "もう一度押すと {name} を復元します",
 		"daysLeft": {
 			"other": "残り {count} 日"
 		},
@@ -1001,6 +1001,7 @@
 		"movesOffMounted": "モーションはプレビューで選びます。騎乗中の移動は、乗り物の設定の騎乗ポーズに従います。",
 		"movesOffWalking": "モーションはプレビューで選びます。ここで再生されるモーションはプレイモードの設定で選べます。",
 		"tabWardrobe": "装備",
+		"tabShop": "試着",
 		"tabColors": "カラー",
 		"tabOutfits": "コーデ一覧",
 		"tabStates": "ステート",
@@ -2940,10 +2941,48 @@
 			"itemMoveSaveConflictAlso": "フレームの生成中にこのキャラクターまたはアイテムが変更されました。既存のアートはそのままです。完成したフレームはアクティビティに残っています。ほかの向きも停止しました：{reason}",
 			"keepWithoutStanding": "このアイテムはデザインの元になったモーションのフレームが不足しているため、そのモーションなしでは残せません。そのモーションを表示して、表示される場合は「アイテムを修復」か「アイテムを描き直す」を使うか、アイテムをもう一度作成してください。",
 			"keepWithoutNothingLeft": "このアイテムには残せる完全なモーションがありません。代わりに不足しているフレームを作成してください。",
+			"variantChanged": "キャラクターまたは装備カテゴリが変更されました。現在のキャラクターでバリエーションを作り直してください。",
+			"variantCount": "この装備フレームに収まるプレビュー数を選んでください。",
+			"variantSource": "デザインを作るには、キャラクターの立ち姿が必要です。",
+			"variantOutput": "このプレビューのフレームが欠落しているか無効です。",
 			"savedFrameMissing": "このアイテムの保存済みフレームがストレージにありません。",
 			"itemSheetChanged": "シートの価格を計算した後に、このアイテムまたはモーションが変更されました。アイテムを開き直して、もう一度確認してください。生成はリクエストしていません。",
 			"itemSheetNoView": "PixelLabはどの向きにもアイテムを描かなかったため、何も保存していません。シートはアクティビティに残っています。"
 		}
+	},
+	"itemDrafts": {
+		"count": {
+			"other": "{n} 点のデザイン"
+		},
+		"preview": "試着",
+		"sourcePose": "元のポーズ · {pose}",
+		"finish": "{name}をワードローブに追加",
+		"preserve": "このデザインの立ち姿をほかの角度から描きます。動きへの追加は後からワードローブで行えます。",
+		"generateFrames": "ワードローブに追加 · {estimate}",
+		"currentOutfit": "現在のコーディネート",
+		"previews": "デザイン",
+		"add": "ワードローブに追加",
+		"addFree": "装備に追加 · 無料",
+		"reviewFinish": "{name}をワードローブに追加… · {estimate}",
+		"finishUnavailable": "現在このデザインは追加できません。",
+		"newPreviews": "新しいデザイン",
+		"referenceSent": "参照画像はPixelLabに送信されます。",
+		"itemName": "アイテム名",
+		"quantity": "デザインの数",
+		"generateCost": "デザインを作成 · {estimate}",
+		"editAnimationPro": "アニメーション編集（Pro）",
+		"inpaintPro": "インペイント（Pro）",
+		"generate": "デザインを作成",
+		"what": "これは何ですか？",
+		"added": "{name}を装備に追加しました。",
+		"shopDemo": "キャラクターをコピーすると、自分のデザインを試着できます。",
+		"trashDraftBody": "設定 → ゴミ箱からこのデザインを復元できます。",
+		"trashFolderBody": "スーツケースと中のデザインをまとめてゴミ箱に移します。設定 → ゴミ箱から復元できます。",
+		"trashPendingWork": "PixelLabが描き終わってから、ゴミ箱に移してください。",
+		"restoreFolderFirst": "先にスーツケースを復元してから、このデザインを戻してください。",
+		"restoreConflict": "このデザインまたはスーツケースは保存済みの項目と競合します。",
+		"finishShort": "ワードローブに追加… · {estimate}",
+		"fittingStage": "キャラクターの試着プレビュー"
 	},
 	"newItem": {
 		"drawing": "フィット方法",
@@ -3866,6 +3905,8 @@
 		"generateItemsBody": "このモーションの**{menu} その他のオプション**を開いて**表示・編集**を選び、**アイテムを生成**を選ぶと、このモーションでの装備を描きます。",
 		"addMoveTitle": "モーションを追加",
 		"addMoveBody": "Idle、Walk、Attackなどでキャラクターを動かしましょう。",
+		"addDraftsTitle": "いろいろなデザインを試着",
+		"addDraftsBody": "**新しいデザイン**でアイテムを一つ説明すると、バリエーションを作れます。試着して、お気に入りをワードローブに追加しましょう。",
 		"addStateTitle": "ステートを追加",
 		"addStateBody": "攻撃の構えや歩行の途中、座った姿勢など、モーションの起点になる**新しい静止ポーズ**を作ります。"
 	},

@@ -157,6 +157,35 @@ export const all = async <T>(s: StoreName) =>
 	copy
 		? (structuredClone([...copy[s].values()]) as T[])
 		: tx<T[]>(s, 'readonly', (o) => o.getAll());
+
+/** Select and remove related records together so a concurrent restore cannot move them between the read and delete. */
+export async function deleteProjectRecords(
+	select: (values: readonly unknown[]) => Iterable<string>
+) {
+	if (copy) {
+		const keys = [...select(structuredClone([...copy.projects.values()]))];
+		for (const key of keys) copy.projects.delete(key);
+		return;
+	}
+	const database = await open();
+	await new Promise<void>((resolve, reject) => {
+		const transaction = writable(database, 'projects');
+		const projects = transaction.objectStore('projects');
+		const records = projects.getAll();
+		let failure: unknown;
+		records.onsuccess = () => {
+			try {
+				for (const key of select(records.result)) projects.delete(key);
+			} catch (error) {
+				failure = error;
+				transaction.abort();
+			}
+		};
+		transaction.oncomplete = () => resolve();
+		transaction.onabort = () => reject(failure ?? transaction.error);
+	});
+}
+
 export const clear = async (s: StoreName) => {
 	if (copy) copy[s].clear();
 	else await tx(s, 'readwrite', (o) => o.clear());
@@ -586,7 +615,7 @@ export async function deleteCharacter<T>(
 	keep?: (
 		record: StoredProject,
 		drafts: { list: 'gens' | 'drafts'; entry: unknown }[]
-	) => { key: string; entry: T; prune?: readonly string[] }
+	) => { key: string; entry: T }
 ): Promise<T | undefined> {
 	let kept: T | undefined;
 	await editIdleCharacter(id, 'delete', (projects, records) => {
@@ -597,7 +626,6 @@ export async function deleteCharacter<T>(
 				records.flatMap((r) => takenDrafts(r, id))
 			);
 			projects.put(out.entry, out.key);
-			for (const gone of out.prune ?? []) if (gone !== out.key) projects.delete(gone);
 			kept = out.entry;
 		}
 		projects.delete(id);
@@ -626,7 +654,10 @@ export async function saveIdleCharacter(
 		id,
 		action,
 		(projects, records) => {
-			if (records.some((record) => withoutCharacters(record, new Set([id]))))
+			const current = asLoaded(records.find((record) => record?.id === id));
+			const hasShopDrafts =
+				action !== 'restore' && !!Object.keys(current?.itemVariations ?? {}).length;
+			if (hasShopDrafts || records.some((record) => withoutCharacters(record, new Set([id]))))
 				throw frames
 					? new LocalizedError(
 							'Keep or dismiss this character’s item drafts before replacing body frames.',
@@ -645,7 +676,7 @@ export async function saveIdleCharacter(
 							: new Error(
 									'Keep or dismiss this character’s item drafts before changing directions.'
 								);
-			if (stableStringify(asLoaded(records.find((record) => record?.id === id))) !== version)
+			if (stableStringify(current) !== version)
 				throw frames
 					? new LocalizedError(
 							'These frames changed since your review. Import the file again.',
@@ -689,7 +720,7 @@ export function update<T>(
 	fn: (v: T | undefined, related: RelatedRecord) => T,
 	relatedKeys: readonly string[],
 	preserve?: PreserveRecord<T>,
-	/** Keys removed in the same transaction: a recovery entry a restore consumes, or entries a delete prunes. */
+	/** Recovery entries consumed by the same transaction as the restore. */
 	consume?: readonly string[]
 ): Promise<T>;
 export function update<T>(s: StoreName, key: string, fn: (v: T | undefined) => T): Promise<T>;

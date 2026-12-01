@@ -13,7 +13,6 @@
 	import { formatNumber, formatPercent, getLocale, t } from 'svelte-whisper';
 	import { displayMessage, errorMessage } from '../lib/i18n.ts';
 	import { message, type Message } from '../lib/message.ts';
-	import { contextMenu } from '../lib/input/contextMenu.ts';
 	// One continuous list of every equipment category with sticky headers, and a slot rail that follows and drives it.
 	import { onMount, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
@@ -80,14 +79,20 @@
 	import { openGenerationReview } from './state.svelte.ts';
 	import { watchListSpacer } from './listSpacer.ts';
 	import Thumb from './Thumb.svelte';
+	import VariationMockup from './VariationMockup.svelte';
+	import VariationFolderMockup from './VariationFolderMockup.svelte';
+	import type { FolderStyle } from './variationMockup.svelte.ts';
 	import Sprite from './Sprite.svelte';
 	import GroupIcon from './GroupIcon.svelte';
 	import SharedThumb from './SharedThumb.svelte';
 	import { croppedThumbnail } from './experience/thumbnails.svelte.ts';
 	import ItemMenu from './ItemMenu.svelte';
+	import ItemTileFrame from './ItemTileFrame.svelte';
+	import ItemTileMore from './ItemTileMore.svelte';
 	import ItemChoiceMenu from './ItemChoiceMenu.svelte';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import ListSearch from './ListSearch.svelte';
+	import ItemShop from './ItemShop.svelte';
 	import { itemSuccessor, popoverFocus } from './experience/focus.ts';
 	import type { ItemFavorites } from './itemFavorites.svelte.ts';
 	import {
@@ -102,17 +107,43 @@
 		Eye,
 		EyeOff,
 		GripVertical,
+		Luggage,
 		Pencil,
 		PersonStanding,
 		Plus,
 		RotateCcw,
-		Shuffle
+		Shuffle,
+		X
 	} from './icons.ts';
 
 	const artSize = 78;
 	const outcomeFormatters = { render: displayNestedMessage, formatNumber };
-	let { initialScroll, favorites }: { initialScroll?: number; favorites: ItemFavorites } = $props();
+	let {
+		initialScroll,
+		favorites,
+		fitting = false,
+		closeFitting,
+		folderTreatment
+	}: {
+		initialScroll?: number;
+		favorites: ItemFavorites;
+		fitting?: boolean;
+		closeFitting?: () => void;
+		folderTreatment?: FolderStyle;
+	} = $props();
 	const m = $derived(store.project?.manifest);
+	const canTryOn = $derived(experience.mode === 'preview');
+	const tryingOn = $derived(canTryOn && ui.tryOnCharacter === doc.id);
+	const overviewLabel = $derived(t(tryingOn ? 'experience.tabShop' : 'wardrobe.equippedTitle'));
+	let shop = $state<ReturnType<typeof ItemShop>>();
+	let tryOnShuffle = $state<HTMLButtonElement>();
+	const tryOnHeader = $derived(shop?.headerState());
+	let overviewHeight = $state(0);
+	function overviewKeys(node: HTMLElement) {
+		const keydown = (event: KeyboardEvent) => shop?.handleEscape(event);
+		node.addEventListener('keydown', keydown);
+		return () => node.removeEventListener('keydown', keydown);
+	}
 	const formatList = (parts: string[]) =>
 		new Intl.ListFormat(getLocale(), { type: 'unit' }).format(parts);
 	let list = $state<HTMLElement>();
@@ -405,6 +436,8 @@
 	}
 	const uid = $props.id();
 	const equippedTitle = `${uid}-equipped`;
+	const tryOnTitle = `${uid}-try-on`;
+	const overviewPanel = `${uid}-overview`;
 	let picker = $state<HTMLElement>();
 	let pickerFor = $state(''),
 		pickerProject = $state(''),
@@ -522,6 +555,10 @@
 	);
 	/** Search and Favorites narrow the same list and rail without changing their order. */
 	const searching = $derived(query.trim() !== '');
+	function setQuery(value: string) {
+		query = value;
+		if (value.trim() && ui.tryOnCharacter === doc.id) ui.tryOnCharacter = '';
+	}
 	const favoriteTotal = $derived(
 		own.reduce((count, s) => count + s.items.filter((it) => favorites.has(it.id)).length, 0)
 	);
@@ -724,6 +761,20 @@
 			spy();
 		}
 	}
+	$effect(() => {
+		if (!tryingOn || !list) return;
+		// The Adjust frame shortcut can open Try on while the list is looking at a lower category.
+		const scroller = list;
+		queueMicrotask(async () => {
+			if (!tryingOn || list !== scroller) return;
+			query = '';
+			await tick();
+			if (tryingOn && list === scroller) {
+				scroller.scrollTop = 0;
+				spy();
+			}
+		});
+	});
 	/** Bring a tile fully into view below its category's sticky header, focus ring included. */
 	function reveal(key: string) {
 		const tile = list?.querySelector<HTMLElement>(`[data-tile="${CSS.escape(key)}"]`);
@@ -811,7 +862,8 @@
 		const restored = initialScroll;
 		void tick().then(() => {
 			if (!list) return;
-			if (restored !== undefined) list.scrollTop = restored;
+			if (tryingOn) list.scrollTop = 0;
+			else if (restored !== undefined) list.scrollTop = restored;
 			else if (memory?.id === doc.id && memory.open === open && memory.group === group)
 				list.scrollTop = memory.scroll;
 			else {
@@ -1369,20 +1421,17 @@
 					)}
 					<TileMarks {marks} />
 				</button>
-				<button
-					class="bu-tile-more tile-more hover-actions-button"
+				<ItemTileMore
+					name={it.name}
 					popovertarget="item-menu"
-					aria-haspopup="menu"
 					aria-expanded={menuOpen && menuFor === it.id}
 					data-trail="wardrobe.itemMenu"
-					aria-label={t('wardrobe.moreOptionsForName', { name: it.name })}
-					title={t('wardrobe.titleOptions')}
 					onclick={() => {
 						// The same ⋮ toggles the menu closed; another tile's ⋮ reopens it for that tile.
 						if (menuOpen && menuFor !== it.id) document.getElementById('item-menu')?.hidePopover();
 						menuFor = it.id;
-					}}><EllipsisVertical size={18} /></button
-				>
+					}}
+				/>
 			</div>
 		{/snippet}
 		{#snippet draftTile(x: (typeof gens)[number])}
@@ -1500,7 +1549,7 @@
 			{@const remake = x.fit === 'remake'}
 			{@const marks = sharedMarks(x)}
 			<!-- Like an own tile: the tile wears it (on the demo, in a saved copy), the ⋮ explains how it fits. -->
-			<div class="tile-wrap hover-actions" role="none" {@attach contextMenu(openMenu)}>
+			<ItemTileFrame onmenu={openMenu}>
 				<button
 					class="bu-tile item-tile shared-tile"
 					data-selected={ui.selected === key || undefined}
@@ -1523,20 +1572,17 @@
 					>{@render tileCaption(x.item.name)}
 					<TileMarks {marks} />
 				</button>
-				<button
-					class="bu-tile-more tile-more hover-actions-button"
+				<ItemTileMore
+					name={x.item.name}
 					popovertarget="item-menu"
-					aria-haspopup="menu"
 					aria-expanded={menuOpen && menuFor === key}
 					data-trail="wardrobe.sharedItemMenu"
-					aria-label={t('wardrobe.moreOptionsForName', { name: x.item.name })}
-					title={t('wardrobe.titleOptions')}
 					onclick={() => {
 						if (menuOpen && menuFor !== key) document.getElementById('item-menu')?.hidePopover();
 						menuFor = key;
-					}}><EllipsisVertical size={18} /></button
-				>
-			</div>
+					}}
+				/>
+			</ItemTileFrame>
 		{/snippet}
 		{#each tilesFor(s) as tile (tile.key)}
 			{#if tile.kind === 'own'}
@@ -1550,6 +1596,9 @@
 				{@render sharedTile(tile.entry, wardrobeKey(tile.position))}
 			{/if}
 		{/each}
+		{#if !picked && s.key === 'legs' && folderTreatment && !searching && !favoritesOnly}
+			<VariationFolderMockup treatment={folderTreatment} />
+		{/if}
 		{#if !hasGear && !s.fromOthers}
 			<button
 				class="bu-tile item-tile"
@@ -1600,7 +1649,7 @@
 		style:--wardrobe-art-size="{artSize}px"
 	>
 		<ListSearch
-			bind:value={query}
+			bind:value={() => query, setQuery}
 			{favoritesOnly}
 			label={t('search.wardrobe')}
 			total={searchTotal}
@@ -1616,87 +1665,194 @@
 				class="section-list equipment-scroll"
 				id="wardrobe-list"
 				bind:this={list}
+				style:scroll-padding-block-start={tryingOn ? overviewHeight + 'px' : undefined}
 				onscroll={scrolled}
 				{@attach stickyFade({ inside: 6, outside: 10 })}
 			>
 				{#if !searching}
-					<!-- What is on now, one fixed cell per shown slot in Wardrobe order: equipping changes a cell, never the grid. -->
-					<section class="slot-section equipped-section" aria-labelledby={equippedTitle}>
+					<section
+						class="slot-section equipped-section"
+						aria-labelledby={tryingOn ? tryOnTitle : equippedTitle}
+					>
 						<div
-							class="bu-section-head wardrobe-section-head"
+							class="bu-section-head wardrobe-section-head overview-head"
 							data-current={equippedCurrent || undefined}
+							bind:clientHeight={overviewHeight}
+							{@attach overviewKeys}
 						>
-							<PersonStanding aria-hidden="true" />
-							<h3 class="bu-section-title" id={equippedTitle} tabindex="-1">
-								{t('wardrobe.equippedTitle')}
-							</h3>
-							<span class="bu-section-count"
-								><span aria-hidden="true">{formatNumber(wornSlots.length)}</span><span class="sr"
-									>{t('wardrobe.wornCount', {
-										count: wornSlots.length,
-										n: formatNumber(wornSlots.length)
-									})}</span
-								></span
-							>
-							{#if wornSlots.length}
-								<button
-									class="bu-action section-action"
-									data-variant="quiet"
-									aria-label={t('wardrobe.takeOffAll')}
-									title={t('wardrobe.takeOffAll')}
-									data-trail="wardrobe.takeOffAll"
-									onclick={(e) => takeOff(wornSlots, e.currentTarget)}
-									><RotateCcw size={16} /></button
-								>
-							{/if}
-							<button
-								class="bu-action section-action"
-								data-variant="quiet"
-								aria-label={t('common.randomLook')}
-								title={t('toolbar.titleRandomLookItemsAndColors')}
-								data-trail="wardrobe.randomLook"
-								onclick={randomize}><Shuffle size={16} /></button
-							>
-							<button
-								class="bu-action section-action"
-								data-variant="quiet"
-								aria-label={t('newItem.title')}
-								title={t('newItem.title')}
-								data-trail="wardrobe.equippedNewItem"
-								onclick={() => openNewItem(own[0]?.key ?? 'head', { wear: true })}
-								><Plus size={18} /></button
-							>
-						</div>
-						<ul class="equipped-slots" role="list" aria-label={t('wardrobe.equippedTitle')}>
-							{#each own as s (s.key)}
-								{@const on = wornIn(s.key)}
-								<li>
+							{#if canTryOn}
+								<div class="overview-tabs" role="tablist" aria-label={t('experience.tabWardrobe')}>
 									<button
-										class="bu-tile item-tile equipped-slot"
-										data-variant={on ? undefined : 'empty'}
-										data-equipped-slot={s.key}
-										data-trail="wardrobe.equippedSlot"
-										popovertarget="equipped-picker"
-										aria-haspopup="dialog"
-										aria-expanded={pickerOpen && pickerFor === s.key}
-										aria-label={on
-											? t('wardrobe.equippedSlotWorn', { label: s.label, name: on.name })
-											: t('wardrobe.equippedSlotEmpty', { label: s.label })}
-										title={on ? on.name : undefined}
-										onclick={() => {
-											fitPicker();
-											// The same cell toggles the picker closed; another cell reopens it for its slot.
-											if (pickerOpen && pickerFor !== s.key) closePicker();
-											pickerFor = s.key;
-											pickerProject = doc.id;
-										}}
-										><span class="bu-tile-art tile-art" aria-hidden="true"
-											>{@render wornArt(on, s.key)}</span
-										>{@render tileCaption(s.label, false)}</button
+										id={equippedTitle}
+										type="button"
+										class="bu-action"
+										data-variant="tab"
+										role="tab"
+										aria-selected={!tryingOn}
+										aria-controls={overviewPanel}
+										tabindex={tryingOn ? -1 : 0}
+										onclick={() => (ui.tryOnCharacter = '')}
+										><span class="bu-tab-label">{t('wardrobe.equippedTitle')}</span></button
 									>
-								</li>
-							{/each}
-						</ul>
+									<button
+										id={tryOnTitle}
+										type="button"
+										class="bu-action"
+										data-variant="tab"
+										role="tab"
+										aria-selected={tryingOn}
+										aria-controls={overviewPanel}
+										tabindex={tryingOn ? 0 : -1}
+										data-trail="wardrobe.tryOn"
+										onclick={() => (ui.tryOnCharacter = doc.id)}
+										><span class="bu-tab-label">{t('experience.tabShop')}</span></button
+									>
+								</div>
+							{:else}
+								<PersonStanding aria-hidden="true" />
+								<h3 class="bu-section-title" id={equippedTitle} tabindex="-1">
+									{t('wardrobe.equippedTitle')}
+								</h3>
+							{/if}
+							{#if tryingOn}
+								{#if tryOnHeader}
+									<div class="overview-actions" data-try-on-header>
+										<span class="bu-section-count">
+											<span aria-hidden="true">{formatNumber(tryOnHeader.lookCount)}</span>
+											<span class="sr"
+												>{t('itemDrafts.count', {
+													count: tryOnHeader.lookCount,
+													n: formatNumber(tryOnHeader.lookCount)
+												})}</span
+											>
+										</span>
+										{#if tryOnHeader.canTakeOff}
+											<button
+												type="button"
+												class="bu-action section-action"
+												data-variant="quiet"
+												aria-label={t('common.takeOff')}
+												title={t('common.takeOff')}
+												onclick={(event) => {
+													shop?.takeOffLook();
+													if (document.activeElement === event.currentTarget)
+														tryOnShuffle?.focus({ preventScroll: true });
+												}}><RotateCcw size={16} /></button
+											>
+										{/if}
+										<button
+											bind:this={tryOnShuffle}
+											type="button"
+											class="bu-action section-action"
+											data-variant="quiet"
+											aria-label={t('common.randomLook')}
+											aria-disabled={!tryOnHeader.canShuffle}
+											title={t('common.randomLook')}
+											onclick={() => void shop?.shuffleLook()}><Shuffle size={16} /></button
+										>
+										<button
+											type="button"
+											class="bu-action section-action"
+											data-variant="quiet"
+											data-tip-anchor={!tryOnHeader.createOpen && !tryOnHeader.hasEmptyTile
+												? 'add-drafts'
+												: undefined}
+											data-trail="shop.newDraftsHeader"
+											aria-label={t(
+												tryOnHeader.createOpen ? 'common.close' : 'itemDrafts.newPreviews'
+											)}
+											aria-expanded={tryOnHeader.createOpen}
+											aria-controls={tryOnHeader.createOpen ? tryOnHeader.createId : undefined}
+											disabled={!tryOnHeader.createOpen && !tryOnHeader.canCreate}
+											title={t(tryOnHeader.createOpen ? 'common.close' : 'itemDrafts.newPreviews')}
+											onclick={(event) => void shop?.toggleCreate(event.currentTarget)}
+											>{#if tryOnHeader.createOpen}<X size={18} />{:else}<Plus
+													size={18}
+												/>{/if}</button
+										>
+									</div>
+								{/if}
+							{:else}<div class="overview-actions">
+									<span class="bu-section-count"
+										><span aria-hidden="true">{formatNumber(wornSlots.length)}</span><span
+											class="sr"
+											>{t('wardrobe.wornCount', {
+												count: wornSlots.length,
+												n: formatNumber(wornSlots.length)
+											})}</span
+										></span
+									>
+									{#if wornSlots.length}
+										<button
+											class="bu-action section-action"
+											data-variant="quiet"
+											aria-label={t('wardrobe.takeOffAll')}
+											title={t('wardrobe.takeOffAll')}
+											data-trail="wardrobe.takeOffAll"
+											onclick={(e) => takeOff(wornSlots, e.currentTarget)}
+											><RotateCcw size={16} /></button
+										>
+									{/if}
+									<button
+										class="bu-action section-action"
+										data-variant="quiet"
+										aria-label={t('common.randomLook')}
+										title={t('toolbar.titleRandomLookItemsAndColors')}
+										data-trail="wardrobe.randomLook"
+										onclick={randomize}><Shuffle size={16} /></button
+									>
+									<button
+										class="bu-action section-action"
+										data-variant="quiet"
+										aria-label={t('newItem.title')}
+										title={t('newItem.title')}
+										data-trail="wardrobe.equippedNewItem"
+										onclick={() => openNewItem(own[0]?.key ?? 'head', { wear: true })}
+										><Plus size={18} /></button
+									>
+								</div>{/if}
+						</div>
+						<div
+							id={overviewPanel}
+							role={canTryOn ? 'tabpanel' : undefined}
+							aria-labelledby={canTryOn ? (tryingOn ? tryOnTitle : equippedTitle) : undefined}
+						>
+							{#if tryingOn}
+								{#key doc.id}<ItemShop bind:this={shop} />{/key}
+							{:else}
+								<!-- One fixed tile per shown slot: equipping changes the tile and leaves the grid steady. -->
+								<ul class="equipped-slots" role="list" aria-label={t('wardrobe.equippedTitle')}>
+									{#each own as s (s.key)}
+										{@const on = wornIn(s.key)}
+										<li>
+											<button
+												class="bu-tile item-tile equipped-slot"
+												data-variant={on ? undefined : 'empty'}
+												data-equipped-slot={s.key}
+												data-trail="wardrobe.equippedSlot"
+												popovertarget="equipped-picker"
+												aria-haspopup="dialog"
+												aria-expanded={pickerOpen && pickerFor === s.key}
+												aria-label={on
+													? t('wardrobe.equippedSlotWorn', { label: s.label, name: on.name })
+													: t('wardrobe.equippedSlotEmpty', { label: s.label })}
+												title={on ? on.name : undefined}
+												onclick={() => {
+													fitPicker();
+													// The same cell toggles the picker closed; another cell reopens it for its slot.
+													if (pickerOpen && pickerFor !== s.key) closePicker();
+													pickerFor = s.key;
+													pickerProject = doc.id;
+												}}
+												><span class="bu-tile-art tile-art" aria-hidden="true"
+													>{@render wornArt(on, s.key)}</span
+												>{@render tileCaption(s.label, false)}</button
+											>
+										</li>
+									{/each}
+								</ul>
+							{/if}
+						</div>
 					</section>
 				{/if}
 				{#each filteredSections as s (s.key)}
@@ -1799,6 +1955,10 @@
 							{#if s.holder}<p class="section-note faint small">
 									{t('wardrobe.heldBy', { name: s.holder.name })}
 								</p>{/if}
+							{#if fitting && s.key === 'legs' && closeFitting}<VariationMockup
+									inline
+									close={closeFitting}
+								/>{/if}
 							{@render slotTiles(s, false)}
 						</div>
 					</section>
@@ -2119,13 +2279,17 @@
 									data-variant="rail"
 									data-rail-equipped
 									data-trail="wardrobe.railEquipped"
-									data-filled={wornSlots.length > 0 || undefined}
+									data-filled={(!tryingOn && wornSlots.length > 0) || undefined}
 									aria-current={equippedCurrent ? 'true' : undefined}
 									tabindex={equippedCurrent ? 0 : -1}
 									onclick={() => void showEquipped()}
-									><PersonStanding size={24} aria-hidden="true" /><span class="bu-rail-label"
-										>{t('wardrobe.equippedTitle')}</span
-									><i class="bu-rail-dot" aria-hidden="true"></i></button
+									>{#if tryingOn}<Luggage size={24} aria-hidden="true" />{:else}<PersonStanding
+											size={24}
+											aria-hidden="true"
+										/>{/if}<span class="bu-rail-label">{overviewLabel}</span><i
+										class="bu-rail-dot"
+										aria-hidden="true"
+									></i></button
 								>
 							</li>{/if}
 						{#each filteredSections as s (s.key)}
@@ -2231,6 +2395,32 @@
 	/* Leave room for Bronze's focus outlines inside the scroll viewport in every sticky header. */
 	.wardrobe-section-head {
 		padding-block: 6px;
+	}
+	.overview-head {
+		flex-wrap: wrap;
+		row-gap: 2px;
+	}
+	.overview-tabs,
+	.overview-actions {
+		display: flex;
+		align-items: center;
+	}
+	.overview-tabs {
+		gap: 8px;
+		min-width: 0;
+	}
+	.overview-tabs button {
+		min-height: 44px;
+		padding-inline: 4px;
+	}
+	.overview-actions {
+		margin-inline-start: auto;
+	}
+	.overview-head .overview-actions[data-try-on-header] .bu-section-count {
+		margin-inline-start: 0;
+	}
+	.overview-head .overview-actions[data-try-on-header] .bu-section-count > [aria-hidden='true'] {
+		display: inline;
 	}
 	.wardrobe-section-head[data-slot-head] {
 		column-gap: 2px;

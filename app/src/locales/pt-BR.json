@@ -18,7 +18,7 @@
 		"open": "Abrir"
 	},
 	"recentlyDeleted": {
-		"empty": "Nada aqui. Personagens, itens, categorias, movimentos e estados que você mover para a lixeira ficam até 30 dias.",
+		"empty": "A lixeira está vazia.",
 		"kept": "Guardado por até 30 dias, até 50 entradas.",
 		"restoreNamed": "Restaurar {name}",
 		"deleteForeverNamed": "Excluir {name} para sempre",
@@ -41,7 +41,9 @@
 			"category": "Categoria",
 			"move": "Movimento",
 			"state": "Estado",
-			"outfit": "Roupa"
+			"outfit": "Roupa",
+			"shopDraft": "Design",
+			"shopFolder": "Mala"
 		},
 		"errors": {
 			"gone": "Isso não está mais na lixeira.",
@@ -57,8 +59,6 @@
 		},
 		"restoring": "Restaurando…",
 		"confirmBodyCharacter": "Todo o resto dele na lixeira também é excluído. Isso não pode ser desfeito.",
-		"confirmRestore": "Pressione de novo para restaurar",
-		"confirmRestoreNamed": "Pressione de novo para restaurar {name}",
 		"daysLeft": {
 			"one": "falta {count} dia",
 			"other": "faltam {count} dias"
@@ -1030,6 +1030,7 @@
 		"movesOffMounted": "Escolha as animações na Prévia. Ao se mover montado, o personagem segue a pose de montaria das configurações da montaria.",
 		"movesOffWalking": "Escolha as animações na Prévia. As configurações do modo de jogo definem o que é reproduzido aqui.",
 		"tabWardrobe": "Guarda-roupa",
+		"tabShop": "Experimentar",
 		"tabColors": "Cores",
 		"tabOutfits": "Trajes",
 		"tabStates": "Estados",
@@ -3032,10 +3033,49 @@
 			"itemMoveSaveConflictAlso": "Este personagem ou item mudou enquanto seus quadros eram gerados. A arte existente foi mantida; os quadros prontos continuam em Atividade. Outra vista também parou: {reason}",
 			"keepWithoutStanding": "Faltam quadros deste item na animação da qual ele foi desenhado, então ele não pode ser mantido sem ela. Mostre essa animação e use Reparar item ou Redesenhar item se aparecerem, ou crie o item de novo.",
 			"keepWithoutNothingLeft": "Este item não tem nenhuma animação completa para manter. Crie os quadros que faltam.",
+			"variantChanged": "O personagem ou a categoria de equipamento mudou. Crie novas variantes para o personagem atual.",
+			"variantCount": "Escolha uma quantidade de prévias que caiba neste quadro de equipamento.",
+			"variantSource": "O personagem precisa de uma vista em pé para criar designs.",
+			"variantOutput": "Esta prévia tem um quadro ausente ou inválido.",
 			"savedFrameMissing": "Um quadro salvo deste item está faltando no armazenamento.",
 			"itemSheetChanged": "Este item ou esta animação mudou desde que o preço da folha foi calculado. Abra o item de novo para revisá-lo. Nenhuma geração foi solicitada.",
 			"itemSheetNoView": "O PixelLab não desenhou o item em nenhuma vista, então nada foi mantido. A folha continua em Atividade."
 		}
+	},
+	"itemDrafts": {
+		"count": {
+			"one": "{n} design",
+			"other": "{n} designs"
+		},
+		"preview": "Experimentar",
+		"sourcePose": "Pose de origem · {pose}",
+		"finish": "Adicionar {name} ao guarda-roupa",
+		"preserve": "Vamos desenhar este design de pé nos outros ângulos. Você pode adicioná-lo aos movimentos pelo guarda-roupa mais tarde.",
+		"generateFrames": "Adicionar ao guarda-roupa · {estimate}",
+		"currentOutfit": "Traje atual",
+		"previews": "Designs",
+		"add": "Adicionar ao guarda-roupa",
+		"addFree": "Adicionar ao guarda-roupa · Grátis",
+		"reviewFinish": "Adicionar {name} ao guarda-roupa… · {estimate}",
+		"finishUnavailable": "Não dá para adicionar este design agora.",
+		"newPreviews": "Novos designs",
+		"referenceSent": "O PixelLab receberá sua imagem de referência.",
+		"itemName": "Nome do item",
+		"quantity": "Quantos designs?",
+		"generateCost": "Criar designs · {estimate}",
+		"editAnimationPro": "Editar animação (Pro)",
+		"inpaintPro": "Preenchimento com máscara (Pro)",
+		"generate": "Criar designs",
+		"what": "O que é isto?",
+		"added": "{name} foi adicionado ao guarda-roupa.",
+		"shopDemo": "Faça uma cópia deste personagem para experimentar seus próprios designs.",
+		"trashDraftBody": "Você pode recuperar este design em Configurações → Lixeira.",
+		"trashFolderBody": "A mala e os designs vão juntos para a lixeira. Você pode recuperá-los em Configurações → Lixeira.",
+		"trashPendingWork": "Espere o PixelLab terminar de desenhar antes de mover isto para a lixeira.",
+		"restoreFolderFirst": "Recupere a mala primeiro e depois este design.",
+		"restoreConflict": "Este design ou mala entra em conflito com algo já salvo.",
+		"finishShort": "Adicionar ao guarda-roupa… · {estimate}",
+		"fittingStage": "Prévia da prova no personagem"
 	},
 	"newItem": {
 		"drawing": "Método de ajuste",
@@ -3982,6 +4022,8 @@
 		"generateItemsBody": "Abra **{menu} mais opções** desta animação, escolha **Ver e editar** e depois **Gerar itens** para desenhar seu equipamento nela.",
 		"addMoveTitle": "Adicione uma animação",
 		"addMoveBody": "Anime seu personagem, por exemplo com Idle, Walk ou Attack.",
+		"addDraftsTitle": "Experimente vários designs",
+		"addDraftsBody": "Escolha **Novos designs** e descreva um item para criar variações. Experimente as opções e adicione sua favorita ao guarda-roupa.",
 		"addStateTitle": "Adicione um estado",
 		"addStateBody": "Crie uma **nova pose parada** para começar animações, como a preparação de um ataque, um passo no meio da caminhada ou uma postura sentada."
 	},

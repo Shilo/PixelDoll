@@ -18,7 +18,7 @@
 		"open": "Abrir"
 	},
 	"recentlyDeleted": {
-		"empty": "Aquí no hay nada. Los personajes, objetos, categorías, movimientos y estados que muevas a la papelera se guardan hasta 30 días.",
+		"empty": "La papelera está vacía.",
 		"kept": "Se guarda hasta 30 días, hasta 50 entradas.",
 		"restoreNamed": "Restaurar {name}",
 		"deleteForeverNamed": "Eliminar {name} para siempre",
@@ -41,7 +41,9 @@
 			"category": "Categoría",
 			"move": "Movimiento",
 			"state": "Estado",
-			"outfit": "Atuendo"
+			"outfit": "Atuendo",
+			"shopDraft": "Diseño",
+			"shopFolder": "Maleta"
 		},
 		"errors": {
 			"gone": "Esto ya no está en la papelera.",
@@ -57,8 +59,6 @@
 		},
 		"restoring": "Restaurando…",
 		"confirmBodyCharacter": "También se elimina todo lo demás suyo que está en la papelera. No se puede deshacer.",
-		"confirmRestore": "Pulsa de nuevo para restaurar",
-		"confirmRestoreNamed": "Pulsa de nuevo para restaurar {name}",
 		"daysLeft": {
 			"one": "queda {count} día",
 			"other": "quedan {count} días"
@@ -1028,6 +1028,7 @@
 		"movesOffMounted": "Las animaciones se eligen en Vista previa. Al moverte con montura se sigue la pose de jinete de los ajustes de montura.",
 		"movesOffWalking": "Las animaciones se eligen en Vista previa. Los ajustes del Modo de juego determinan qué se reproduce aquí.",
 		"tabWardrobe": "Armario",
+		"tabShop": "Probar",
 		"tabColors": "Colores",
 		"tabOutfits": "Atuendos",
 		"tabStates": "Estados",
@@ -3024,10 +3025,49 @@
 			"itemMoveSaveConflictAlso": "Este personaje u objeto cambió mientras se generaban sus fotogramas. Se conservó el arte existente; los fotogramas terminados siguen en Actividad. Otra vista también se detuvo: {reason}",
 			"keepWithoutStanding": "A este objeto le faltan fotogramas en la animación de la que parte su diseño, así que no se puede conservar sin ella. Muestra esa animación y usa Reparar objeto o Redibujar objeto si aparecen, o vuelve a crear el objeto.",
 			"keepWithoutNothingLeft": "Este objeto no tiene ninguna animación completa que conservar. Crea los fotogramas que faltan.",
+			"variantChanged": "El personaje o la categoría de equipo cambió. Crea nuevas variantes para el personaje actual.",
+			"variantCount": "Elige una cantidad de vistas previas que quepa en este fotograma de equipo.",
+			"variantSource": "Tu personaje necesita una vista de pie para crear diseños.",
+			"variantOutput": "A esta vista previa le falta un fotograma o hay uno dañado.",
 			"savedFrameMissing": "Falta en el almacenamiento un fotograma guardado de este objeto.",
 			"itemSheetChanged": "Este objeto o esta animación cambió desde que se calculó el precio de su hoja. Vuelve a abrir el objeto para revisarlo de nuevo. No se solicitó ninguna generación.",
 			"itemSheetNoView": "PixelLab no dibujó el objeto en ninguna vista, así que no se conservó nada. La hoja sigue en Actividad."
 		}
+	},
+	"itemDrafts": {
+		"count": {
+			"one": "{n} diseño",
+			"other": "{n} diseños"
+		},
+		"preview": "Probar",
+		"sourcePose": "Pose de origen · {pose}",
+		"finish": "Añadir {name} al guardarropa",
+		"preserve": "Dibujaremos este diseño desde los demás ángulos de pie. Podrás añadirlo a los movimientos desde el guardarropa.",
+		"generateFrames": "Añadir al guardarropa · {estimate}",
+		"currentOutfit": "Atuendo actual",
+		"previews": "Diseños",
+		"add": "Añadir al guardarropa",
+		"addFree": "Añadir al armario · Gratis",
+		"reviewFinish": "Añadir {name} al guardarropa… · {estimate}",
+		"finishUnavailable": "Ahora mismo no se puede añadir este diseño.",
+		"newPreviews": "Nuevos diseños",
+		"referenceSent": "PixelLab recibirá tu imagen de referencia.",
+		"itemName": "Nombre del objeto",
+		"quantity": "¿Cuántos diseños?",
+		"generateCost": "Crear diseños · {estimate}",
+		"editAnimationPro": "Editar animación (Pro)",
+		"inpaintPro": "Relleno con máscara (Pro)",
+		"generate": "Crear diseños",
+		"what": "¿Qué es esto?",
+		"added": "Se añadió {name} al armario.",
+		"shopDemo": "Haz una copia del personaje para probar tus propios diseños.",
+		"trashDraftBody": "Puedes recuperar este diseño desde Ajustes → Papelera.",
+		"trashFolderBody": "La maleta y sus diseños van juntos a la papelera. Puedes recuperarlos desde Ajustes → Papelera.",
+		"trashPendingWork": "Espera a que PixelLab termine de dibujar antes de mover esto a la papelera.",
+		"restoreFolderFirst": "Recupera primero la maleta y después este diseño.",
+		"restoreConflict": "Este diseño o maleta entra en conflicto con algo que ya se guardó.",
+		"finishShort": "Añadir al guardarropa… · {estimate}",
+		"fittingStage": "Vista previa de la prueba"
 	},
 	"newItem": {
 		"drawing": "Método de ajuste",
@@ -3974,6 +4014,8 @@
 		"generateItemsBody": "Abre **{menu} más opciones** de esta animación, elige **Ver y editar** y luego **Generar objetos** para dibujar tu equipo en ella.",
 		"addMoveTitle": "Añade una animación",
 		"addMoveBody": "Anima a tu personaje, por ejemplo con Idle, Walk o Attack.",
+		"addDraftsTitle": "Prueba varios diseños",
+		"addDraftsBody": "Elige **Nuevos diseños** y describe un objeto para crear variaciones. Pruébatelas y añade tu favorita al guardarropa.",
 		"addStateTitle": "Añade un estado",
 		"addStateBody": "Crea una **nueva pose fija** desde la que empezar animaciones, como el inicio de un ataque, un paso a mitad de caminar o una postura sentada."
 	},

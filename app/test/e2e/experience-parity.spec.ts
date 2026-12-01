@@ -3956,27 +3956,35 @@ test('leaving a live view clears its sky so Preview never shows a stale one', as
 	await expect.poll(painted).toBe(false);
 });
 
-test('translated State and Move tabs do not overlap on a 320px phone', async ({ page }) => {
-	await page.setViewportSize({ width: 320, height: 568 });
-	await page.addInitScript(() => localStorage.setItem('pixeldoll.locale', 'tr'));
-	await page.goto('/');
-	await page.locator('.customize-action').click();
-	const labels = page.locator('.equipment-modes [role="tab"] .bu-tab-label');
-	await expect(labels).toHaveCount(5);
-	const boxes = await labels.evaluateAll((elements) =>
-		elements.map((element) => {
-			const range = document.createRange();
-			range.selectNodeContents(element);
-			return range.getBoundingClientRect().toJSON();
-		})
-	);
-	for (const [index, box] of boxes.entries()) {
-		expect(box.left).toBeGreaterThanOrEqual(16);
-		expect(box.right).toBeLessThanOrEqual(304);
-		for (const next of boxes.slice(index + 1))
-			expect(box.right <= next.left || box.bottom <= next.top).toBe(true);
-	}
-});
+for (const locale of ['pt-BR', 'tr'])
+	test(`translated customization tabs fit one row on a 320px phone (${locale})`, async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 320, height: 568 });
+		await page.addInitScript(
+			(language) => localStorage.setItem('pixeldoll.locale', language),
+			locale
+		);
+		await page.goto('/');
+		await page.locator('.customize-action').click();
+		const labels = page.locator('.equipment-modes [role="tab"] .bu-tab-label');
+		await expect(labels).toHaveCount(5);
+		const boxes = await labels.evaluateAll((elements) =>
+			elements.map((element) => {
+				const range = document.createRange();
+				range.selectNodeContents(element);
+				return range.getBoundingClientRect().toJSON();
+			})
+		);
+		for (const [index, box] of boxes.entries()) {
+			expect(box.left).toBeGreaterThanOrEqual(16);
+			expect(box.right).toBeLessThanOrEqual(304);
+			for (const next of boxes.slice(index + 1)) {
+				expect(box.right).toBeLessThanOrEqual(next.left);
+				expect(box.top).toBe(next.top);
+			}
+		}
+	});
 
 test('a 320px bar keeps Export and the panel toggle reachable for a long name', async ({
 	page
@@ -4045,12 +4053,15 @@ test('Moves stays in place, disabled with its reason, in the live views', async 
 	const tabs = page.getByRole('tablist', { name: 'Customization panels' });
 	const moves = tabs.getByRole('tab', { name: 'Moves', exact: true });
 	const states = tabs.getByRole('tab', { name: 'States', exact: true });
+	const tryOn = page.getByRole('tab', { name: 'Try on', exact: true });
+	await expect(tryOn).toBeVisible();
 	const before = (await moves.boundingBox())!;
 	const views = page.getByRole('group', { name: 'Character view', exact: true });
 	for (const view of ['Top-down', 'Side-scroller']) {
 		await views.getByRole('button', { name: view, exact: true }).click();
 		await expect(moves).toHaveAttribute('aria-disabled', 'true');
 		await expect(states).toHaveAttribute('aria-disabled', 'true');
+		await expect(tryOn).toHaveCount(0);
 		await expect(moves).toHaveAccessibleDescription(/Moves are picked in Preview/);
 		const box = (await moves.boundingBox())!;
 		expect(Math.abs(box.x - before.x) + Math.abs(box.width - before.width)).toBeLessThan(1);
@@ -4080,6 +4091,8 @@ test('Moves stays in place, disabled with its reason, in the live views', async 
 	await expect(page.locator('.world-notes')).not.toContainText('missing —');
 	await views.getByRole('button', { name: 'Preview', exact: true }).click();
 	await expect(moves).not.toHaveAttribute('aria-disabled', 'true');
+	await tabs.getByRole('tab', { name: 'Wardrobe', exact: true }).click();
+	await expect(tryOn).toBeVisible();
 });
 
 test('customization panel docks on either side, gives the stage its width back and resets on reload', async ({

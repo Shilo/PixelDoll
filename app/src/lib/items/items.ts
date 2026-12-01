@@ -379,17 +379,20 @@ export function packGrid(
 export function cutGrid(g: Img, n: number, w: number, h: number, cols = GRID_COLS): Img[] {
 	if (g.w !== cols * w || g.h < Math.ceil(n / cols) * h || g.h % h)
 		throw new Error(`Grid ${g.w}x${g.h} does not match ${cols} columns of ${w}x${h} cells`);
-	return Array.from({ length: n }, (_, k) => {
-		const o = makeImg(w, h),
-			ox = (k % cols) * w,
-			oy = ((k / cols) | 0) * h;
-		for (let y = 0; y < h; y++)
-			o.data.set(
-				g.data.subarray(((oy + y) * g.w + ox) * 4, ((oy + y) * g.w + ox + w) * 4),
-				y * w * 4
-			);
-		return o;
-	});
+	return Array.from({ length: n }, (_, index) => cutGridCell(g, index, w, h, cols));
+}
+
+/** Read one cell from an already validated grid. */
+export function cutGridCell(g: Img, index: number, w: number, h: number, cols: number): Img {
+	const o = makeImg(w, h),
+		ox = (index % cols) * w,
+		oy = Math.floor(index / cols) * h;
+	for (let y = 0; y < h; y++)
+		o.data.set(
+			g.data.subarray(((oy + y) * g.w + ox) * 4, ((oy + y) * g.w + ox + w) * 4),
+			y * w * 4
+		);
+	return o;
 }
 /** Mask of a slot band (full width) for one cell. */
 export const bandMask = (r: Rect, w: number, h: number) => {

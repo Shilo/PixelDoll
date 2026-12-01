@@ -18,7 +18,7 @@
 		"open": "Open"
 	},
 	"recentlyDeleted": {
-		"empty": "Nothing here. Characters, items, categories, moves and states you move to Trash stay for up to 30 days.",
+		"empty": "Trash is empty.",
 		"kept": "Kept for up to 30 days, up to 50 entries.",
 		"restoreNamed": "Restore {name}",
 		"deleteForeverNamed": "Delete {name} forever",
@@ -41,7 +41,9 @@
 			"category": "Category",
 			"move": "Move",
 			"state": "State",
-			"outfit": "Outfit"
+			"outfit": "Outfit",
+			"shopDraft": "Look",
+			"shopFolder": "Suitcase"
 		},
 		"errors": {
 			"gone": "This is no longer in Trash.",
@@ -57,8 +59,6 @@
 		},
 		"restoring": "Restoring…",
 		"confirmBodyCharacter": "Everything else of it in the Trash is deleted too. This cannot be undone.",
-		"confirmRestore": "Press again to restore",
-		"confirmRestoreNamed": "Press again to restore {name}",
 		"daysLeft": {
 			"one": "{count} day left",
 			"other": "{count} days left"
@@ -1028,6 +1028,7 @@
 		"movesOffMounted": "Moves are picked in Preview. Mounted movement follows the Riding pose in Mount settings.",
 		"movesOffWalking": "Moves are picked in Preview. Play mode settings choose what plays here.",
 		"tabWardrobe": "Wardrobe",
+		"tabShop": "Try on",
 		"tabColors": "Colors",
 		"tabOutfits": "Outfits",
 		"tabStates": "States",
@@ -3024,10 +3025,49 @@
 			"itemMoveSaveConflictAlso": "This character or item changed while its frames were generating. Existing artwork was kept; finished frames stay in Activity. Another view also stopped: {reason}",
 			"keepWithoutStanding": "This item is missing frames in the move it is designed from, so it cannot be kept without it. Show that move and use Repair item or Redraw item if offered, or make the item again.",
 			"keepWithoutNothingLeft": "This item has no complete move to keep. Make the missing frames instead.",
+			"variantChanged": "The character or equipment category changed. Make variations again for the current character.",
+			"variantCount": "Choose a preview count that fits this equipment frame.",
+			"variantSource": "This character needs a standing view before you can create looks.",
+			"variantOutput": "This preview has a missing or malformed frame.",
 			"savedFrameMissing": "A saved frame of this item is missing from storage.",
 			"itemSheetChanged": "This item or move changed since its sheet was priced. Reopen the item to review it again. No generation was requested.",
 			"itemSheetNoView": "PixelLab drew no item in any view, so nothing was kept. The sheet stays in Activity."
 		}
+	},
+	"itemDrafts": {
+		"count": {
+			"one": "{n} look",
+			"other": "{n} looks"
+		},
+		"preview": "Try on",
+		"sourcePose": "Source pose · {pose}",
+		"finish": "Add {name} to Wardrobe",
+		"preserve": "We’ll draw the other standing angles for this look. You can add it to moves later from the Wardrobe.",
+		"generateFrames": "Add to Wardrobe · {estimate}",
+		"currentOutfit": "Current outfit",
+		"previews": "Looks",
+		"add": "Add to Wardrobe",
+		"addFree": "Add to Wardrobe · Free",
+		"reviewFinish": "Add {name} to Wardrobe… · {estimate}",
+		"finishUnavailable": "This look can’t be added right now.",
+		"newPreviews": "New looks",
+		"referenceSent": "PixelLab will receive your reference image.",
+		"itemName": "Item name",
+		"quantity": "How many looks?",
+		"editAnimationPro": "Edit animation (Pro)",
+		"inpaintPro": "Inpaint (Pro)",
+		"generateCost": "Create looks · {estimate}",
+		"generate": "Create looks",
+		"what": "What is this?",
+		"added": "{name} added to Wardrobe.",
+		"shopDemo": "Make a copy of this character to try on your own looks.",
+		"trashDraftBody": "You can bring this look back from Settings → Trash.",
+		"trashFolderBody": "The suitcase and its looks go to Trash together. You can bring them back from Settings → Trash.",
+		"trashPendingWork": "Wait until PixelLab is done drawing before moving this to Trash.",
+		"restoreFolderFirst": "Bring back the suitcase first, then restore this look.",
+		"restoreConflict": "This look or suitcase conflicts with something already saved.",
+		"finishShort": "Add to Wardrobe… · {estimate}",
+		"fittingStage": "Character fitting preview"
 	},
 	"newItem": {
 		"drawing": "Fit method",
@@ -3974,6 +4014,8 @@
 		"generateItemsBody": "Open this move's **{menu} more options**, choose **View and edit**, then **Generate items** to draw your gear in this move.",
 		"addMoveTitle": "Add a move",
 		"addMoveBody": "Animate your character, such as Idle, Walk or Attack.",
+		"addDraftsTitle": "Try a few looks",
+		"addDraftsBody": "Choose **New looks** and describe one item to make variations. Try them on, then add your favorite to Wardrobe.",
 		"addStateTitle": "Add a state",
 		"addStateBody": "Make a **new still pose** to start moves from, such as an attack wind-up, mid-walk step or sitting stance."
 	},
