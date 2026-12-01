@@ -15161,6 +15161,10 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await moveScope.selectOption('range');
 	await editor.getByRole('combobox', { name: 'First playback frame' }).selectOption('0');
 	await editor.getByRole('combobox', { name: 'Last playback frame' }).selectOption('2');
+	await canvas.press('Space');
+	await showOptions(moveScope);
+	await expect(moveScope).toHaveValue('range');
+	await expect(editor.getByRole('combobox', { name: 'Last playback frame' })).toHaveValue('2');
 	await editor
 		.getByRole('button', { name: 'More options', exact: true })
 		.filter({ visible: true })

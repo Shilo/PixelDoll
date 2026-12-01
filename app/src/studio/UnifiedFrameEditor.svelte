@@ -541,7 +541,13 @@
 				}
 				lastFrame = current.target.frameId;
 				const next = bound.locate(current.target);
-				if (!settingTarget && next?.itemId && !context?.standing) selected = next;
+				if (!settingTarget && next?.itemId && !context?.standing) {
+					if (next.itemId !== selected.itemId) {
+						moveScope = 'current';
+						range = undefined;
+					}
+					selected = next;
+				}
 				missingCel = next?.hasCel === false;
 				editorState = current;
 				jointView = current.hostTool ? joints.getView() : undefined;

@@ -37,7 +37,7 @@
 	"dependencies": {
 		"@floating-ui/dom": "1.8.0",
 		"@lucide/svelte": "1.81.0",
-		"@pixeldoll/editor": "file:../../../pixeldoll-editor-immersive-d38d425b4c78/pixeldoll-editor-0.1.0.tgz",
+		"@pixeldoll/editor": "file:../../../pixeldoll-editor-immersive-8d8bc4e62528/pixeldoll-editor-0.1.0.tgz",
 		"@shilo/bronze-ui": "https://github.com/Shilo/bronze-ui/releases/download/v0.3.16/shilo-bronze-ui-0.3.16.tgz",
 		"gifenc": "1.0.3",
 		"svelte-whisper": "github:Shilo/svelte-whisper#v2.3.0"
