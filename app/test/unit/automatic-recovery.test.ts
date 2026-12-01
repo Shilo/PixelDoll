@@ -14,7 +14,12 @@ import { over } from '../../src/lib/compose/compose.ts';
 import { cutGrid, HAND_MARK, itemRoute, packGrid, padImg } from '../../src/lib/items/items.ts';
 import { clipAppearanceFindings } from '../../src/lib/items/appearance-findings.ts';
 import { acceptQa } from '../../src/lib/items/qa-summary.ts';
-import { planItemVariants, quoteItemVariants } from '../../src/lib/items/variations.ts';
+import {
+	defaultItemVariantCount,
+	planItemVariants,
+	quoteItemVariants,
+	shopInpaintGens
+} from '../../src/lib/items/variations.ts';
 import {
 	acceptItem,
 	draftItemVariant,
@@ -923,6 +928,66 @@ test('packs the maximum variation sheet at each tier even when the source pose h
 	expect(mask.data.every((channel) => channel === 255)).toBe(true);
 	expect(input.description).toContain('16-column, 16-row sprite grid');
 	expect(quoteItemVariants(ctx, 'torso_inner', 257)).toBeNull();
+});
+
+test('Shop uses published rectangular prices and defaults to the most drafts in the cheapest accessible band', async () => {
+	for (const [w, h, gens] of [
+		[288, 232, 10],
+		[300, 224, 10],
+		[316, 212, 10],
+		[344, 192, 10],
+		[384, 309, 15],
+		[400, 298, 15],
+		[421, 282, 15],
+		[458, 256, 15],
+		[432, 240, 15],
+		[480, 270, 25]
+	]) {
+		expect(shopInpaintGens(w, h), `${w}×${h}`).toBe(gens);
+		expect(shopInpaintGens(h, w), `${h}×${w}`).toBe(gens);
+	}
+	expect(shopInpaintGens(360, 168)).toBe(10);
+	expect(shopInpaintGens(168, 360)).toBe(15);
+	expect(shopInpaintGens(512, 64)).toBe(15);
+	expect(shopInpaintGens(512, 128)).toBe(15);
+	expect(shopInpaintGens(448, 256)).toBe(25);
+
+	const { ctx } = await fixture();
+	const { rig } = ctx.rec.manifest;
+	const slot = 'torso_inner';
+	const setCell = (w: number, h: number) => {
+		rig.cell = { w, h };
+		const body = makeImg(w, h);
+		paint(body, 0, 0, 1, 1, [180, 130, 100]);
+		ctx.project.images.set(rig.baseHash, body);
+	};
+	for (const [w, h, sheetWidth, sheetHeight] of [
+		[96, 232, 288, 232],
+		[232, 96, 232, 288]
+	]) {
+		setCell(w, h);
+		expect(quoteItemVariants(ctx, slot, 3)).toMatchObject({
+			layout: { w: sheetWidth, h: sheetHeight },
+			gens: 10,
+			minimumTier: 2
+		});
+	}
+	for (const [side, tierOneCount, tierTwoCount] of [
+		[64, 16, 16],
+		[80, 9, 9],
+		[92, 4, 6]
+	]) {
+		setCell(side, side);
+		const counts = quoteItemVariants(ctx, slot)!.counts;
+		if (side === 64) expect(counts).toEqual([1, 3, 6, 16, 25, 64]);
+		const choices = counts.map((count) => {
+			const { gens, minimumTier: tier } = quoteItemVariants(ctx, slot, count)!;
+			return { count, gens, tier };
+		});
+		expect(defaultItemVariantCount(choices, 1), `${side} px on Tier 1`).toBe(tierOneCount);
+		expect(defaultItemVariantCount(choices, 2), `${side} px on Tier 2`).toBe(tierTwoCount);
+		expect(choices.find(({ count }) => count === tierTwoCount)?.gens).toBe(10);
+	}
 });
 
 test('finishing one indexed variation preserves its selected pixels and buys only sparse remaining coverage', async () => {

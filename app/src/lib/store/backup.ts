@@ -273,6 +273,7 @@ function canonical(record: StoredProject & { dress?: unknown }) {
 		moveRecovery: _moveRecovery,
 		stateGenerations: _stateGenerations,
 		appearanceEdits: _appearanceEdits,
+		itemVariations: _itemVariations,
 		restoredFrom: _restoredFrom,
 		dress: _dress,
 		origin: _origin,

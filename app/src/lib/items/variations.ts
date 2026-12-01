@@ -29,6 +29,7 @@ import {
 	inputCell,
 	itemPlanMinimumTier,
 	itemRoute,
+	meanSideGens,
 	observedKeypoints,
 	packGrid,
 	padImg,
@@ -121,15 +122,82 @@ function variantCanvas(ctx: RigCtx, id: string) {
 
 const MAX_SHEET_SIDE = 512;
 
-function variantColumns(size: { w: number; h: number }, count: number) {
+// https://www.pixellab.ai/docs/tools/inpaint-v3#limitations and the provider's inpaint_image MCP help.
+const INPAINT_BANDS = [
+	{ ratio: 1, ten: [256, 256], fifteen: [341, 341] },
+	{ ratio: 5 / 4, ten: [288, 232], fifteen: [384, 309] },
+	{ ratio: 4 / 3, ten: [300, 224], fifteen: [400, 298] },
+	{ ratio: 3 / 2, ten: [316, 212], fifteen: [421, 282] },
+	{ ratio: 16 / 9, ten: [344, 192], fifteen: [458, 256] },
+	{ ratio: 21 / 9, ten: [396, 168], fifteen: [528, 224] }
+] as const;
+
+export function shopInpaintGens(w: number, h: number): number {
+	if (w <= 256 && h <= 256) return 10;
+	if (w === 360 && h === 168) return 10; // Published landscape example.
+	const portrait = h > w;
+	const [long, short] = portrait ? [h, w] : [w, h];
+	const aspect = long / short;
+	const receiptEstimate = meanSideGens(w, h);
+	// Portrait buckets stop at 9:16. Favor the higher price if two buckets are equally close.
+	let distance = Infinity;
+	let gens = 25;
+	for (const { ratio, ten, fifteen } of INPAINT_BANDS) {
+		if (portrait && ratio > 16 / 9) break;
+		const nextDistance = Math.abs(aspect - ratio);
+		if (nextDistance > distance) continue;
+		const price =
+			long <= ten[0] && short <= ten[1] ? 10 : long <= fifteen[0] && short <= fifteen[1] ? 15 : 25;
+		// Apply published bands directly at their ratios and ceiling pairs. Keep the receipt-based
+		// estimate as a floor for other shapes until billing confirms the lower band.
+		const published =
+			aspect === ratio ||
+			(long === ten[0] && short === ten[1]) ||
+			(long === fifteen[0] && short === fifteen[1]);
+		const estimate = published ? price : Math.max(price, receiptEstimate);
+		gens = nextDistance === distance ? Math.max(gens, estimate) : estimate;
+		distance = nextDistance;
+	}
+	return gens;
+}
+
+function variantLayout(size: { w: number; h: number }, count: number) {
 	const preferred = Math.ceil(Math.sqrt((count * size.h) / size.w));
-	const tier = (cols: number) => inpaintTier(cols * size.w, Math.ceil(count / cols) * size.h);
 	return Array.from(
 		{ length: Math.min(count, Math.floor(MAX_SHEET_SIDE / size.w)) },
 		(_, index) => index + 1
 	)
 		.filter((cols) => gridFits(size, count, 0, cols))
-		.sort((a, b) => tier(a) - tier(b) || Math.abs(a - preferred) - Math.abs(b - preferred))[0];
+		.map((cols) => {
+			const { w, h } = gridEstimate(size, count, 0, cols);
+			return { w, h, cols, gens: shopInpaintGens(w, h), tier: inpaintTier(w, h) };
+		})
+		.sort(
+			(a, b) =>
+				a.gens - b.gens ||
+				a.tier - b.tier ||
+				Math.abs(a.cols - preferred) - Math.abs(b.cols - preferred)
+		)[0];
+}
+
+function variantCapacities({ w, h }: { w: number; h: number }) {
+	// Only add a higher-tier stop when it fits more candidates than the Tier 1 maximum.
+	const tierOneCount =
+		Math.floor(INPAINT_TIER_ONE_SIDE / w) * Math.floor(INPAINT_TIER_ONE_SIDE / h);
+	const counts = new Map<string, number>();
+	for (let cols = 1; cols * w <= MAX_SHEET_SIDE; cols++) {
+		for (let rows = 1; rows * h <= MAX_SHEET_SIDE; rows++) {
+			const count = cols * rows;
+			if (!gridFits({ w, h }, count, 0, cols)) continue;
+			const width = cols * w;
+			const height = rows * h;
+			const tier = inpaintTier(width, height);
+			if (tier > 1 && count <= tierOneCount) continue;
+			const price = `${tier}:${shopInpaintGens(width, height)}`;
+			counts.set(price, Math.max(count, counts.get(price) ?? 0));
+		}
+	}
+	return counts.values();
 }
 
 const variantCountError = () =>
@@ -212,18 +280,25 @@ function variantOptions(ctx: RigCtx, id: string) {
 			: undefined);
 	const skeleton =
 		ctx.rec.skeletons?.[cell] ?? (hasAll(keypoints) ? fromApi(keypoints!, rig.cell) : undefined);
-	const capacity = (side: number) => Math.floor(side / size.w) * Math.floor(side / size.h);
-	const batches = new Set([3, 6, capacity(INPAINT_TIER_ONE_SIDE), capacity(MAX_SHEET_SIDE)]);
+	const batches = new Set([3, 6, ...variantCapacities(size)]);
 	counts.push(
-		...[...batches]
-			.filter((count) => count > 1 && variantColumns(size, count))
-			.sort((a, b) => a - b)
+		...[...batches].filter((count) => count > 1 && variantLayout(size, count)).sort((a, b) => a - b)
 	);
 	return { ...options, skeleton };
 }
 
 export function itemVariantCounts(ctx: RigCtx, slot: string): number[] {
 	return variantOptions(ctx, slot).counts;
+}
+
+export function defaultItemVariantCount(
+	choices: readonly { count: number; gens: number; tier: number }[],
+	accountTier: number | null
+): number | undefined {
+	const tier = Math.max(1, accountTier ?? 1);
+	return choices
+		.filter((choice) => choice.tier <= tier)
+		.sort((a, b) => a.gens - b.gens || b.count - a.count)[0]?.count;
 }
 
 /** Quote the same source, canvas and tier used to construct the paid request. */
@@ -245,10 +320,10 @@ function variantRoute(
 			gens: editGens(size),
 			minimumTier: itemPlanMinimumTier([{ kind: 'edit', cells: [cell] }], size)
 		};
-	const cols = variantColumns(size, count);
-	if (!cols) throw variantCountError();
-	const { w, h, gens } = gridEstimate(size, count, 0, cols);
-	return { endpoint: '/inpaint-v3', layout: { w, h, cols }, gens, minimumTier: inpaintTier(w, h) };
+	const choice = variantLayout(size, count);
+	if (!choice) throw variantCountError();
+	const { w, h, cols, gens, tier } = choice;
+	return { endpoint: '/inpaint-v3', layout: { w, h, cols }, gens, minimumTier: tier };
 }
 
 function variationGridPrompt(item: string, color: string, count: number, cols: number) {

@@ -10400,7 +10400,7 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	context
 }) => {
 	const { manifest, images, jeans } = await sheetCharacter();
-	const body = manifest.items[0];
+	const [body, original] = manifest.items;
 	const size = 64;
 	const atFixtureSize = (image: Img) => {
 		const out = makeImg(size, size);
@@ -10416,7 +10416,6 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	const sourceHash = await cellHash(source);
 	const trousers = atFixtureSize(jeans('south', 0));
 	manifest.name = 'Standing draft fixture';
-	manifest.items = [body];
 	manifest.rig.cell = { w: size, h: size };
 	manifest.rig.pivot = { x: 32, y: 60 };
 	manifest.rig.directions = [{ id: 'south' }];
@@ -10456,11 +10455,23 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	manifest.rig.baseHash = body.baseHash = await baseHashOf(manifest.rig, {
 		'default/south/0': sourceHash
 	});
+	const originalHash = await cellHash(trousers);
+	original.baseHash = body.baseHash;
+	original.layers[0].cells = { default: { south: [originalHash] } };
+	original.coverage = ['default/south/0'];
+	delete original.dressed;
 	const archive = await zip(
-		await projectEntries({ manifest, images: new Map([[sourceHash, source]]) })
+		await projectEntries({
+			manifest,
+			images: new Map([
+				[sourceHash, source],
+				[originalHash, trousers]
+			])
+		})
 	);
 	const rust = [205, 46, 62, 255];
 	const blue = [47, 78, 201, 255];
+	const olive = [118, 138, 42, 255];
 	const api = new CharacterApi();
 	const posts: string[] = [];
 	const jobId = 'offline-item-drafts';
@@ -10481,7 +10492,7 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 			);
 			expect([sheet.w, sheet.h, mask.w, mask.h]).toEqual([192, 128, 192, 128]);
 			// The empty cells and the repeated rust design should never become extra drafts.
-			for (const [index, color] of [rust, null, blue, rust, null, null].entries()) {
+			for (const [index, color] of [rust, null, blue, rust, olive, null].entries()) {
 				if (!color) continue;
 				const dx = (index % 3) * size;
 				const dy = Math.floor(index / 3) * size;
@@ -10530,21 +10541,30 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await expect(page.locator('.project-btn')).toContainText(manifest.name);
 	await equipmentGroup(page, 'Legs');
-	const legs = section(page, 'Legs');
+	await section(page, 'Legs').locator('button[data-tile="jeans"]').click();
+	const shop = page.getByRole('tab', { name: 'Shop', exact: true });
+	await shop.click();
 	const batchName = 'Tailored trousers';
-	const batch = legs.locator('[data-item-draft-case]').filter({ hasText: batchName });
-	const saved = legs.locator('button[data-tile]').filter({ hasText: batchName });
+	const batch = page.locator('[data-item-draft-case]').filter({ hasText: batchName });
+	const saved = section(page, 'Legs').locator('button[data-tile]').filter({ hasText: batchName });
+	const form = page.getByRole('form', { name: 'New drafts', exact: true });
 	async function requestPreviews(rememberedCount: string) {
-		await legs.getByRole('button', { name: 'New previews', exact: true }).click();
-		const form = page.getByRole('dialog', { name: 'New previews · Legs', exact: true });
-		await form.getByRole('textbox', { name: 'Item name', exact: true }).fill(batchName);
-		await form.getByRole('textbox', { name: 'Prompt', exact: true }).fill('Tailored trousers');
-		const quantity = form.getByRole('combobox', { name: 'Number of previews', exact: true });
-		await expect(quantity).toHaveValue(rememberedCount);
-		await expect(quantity.locator('option')).toHaveText(['1', '3', '6', '16', '64']);
-		await quantity.selectOption('6');
+		if (!(await form.isVisible()))
+			await page.getByRole('button', { name: 'New drafts', exact: true }).click();
+		await form.getByRole('combobox', { name: 'Where does it go?' }).selectOption('legs');
+		const quantity = form.getByRole('slider', { name: 'Number of drafts', exact: true });
+		await expect(quantity).toHaveAttribute('aria-valuetext', rememberedCount);
+		await expect(form.getByText('~10 gens', { exact: true })).toBeVisible();
+		if (rememberedCount === '16') {
+			await expect(form.getByRole('textbox', { name: 'Item name', exact: true })).toBeHidden();
+			await quantity.press('Home');
+			await quantity.press('ArrowRight');
+			await quantity.press('ArrowRight');
+			await expect(quantity).toHaveAttribute('aria-valuetext', '6');
+		}
+		await form.getByRole('textbox', { name: 'Prompt', exact: true }).fill(batchName);
 		expect(posts).toEqual([]);
-		await form.getByRole('button', { name: 'Generate previews · ~10 gens', exact: true }).click();
+		await form.getByRole('button', { name: 'Generate drafts · ~10 gens', exact: true }).click();
 	}
 	const connect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
 	await requestPreviews('16');
@@ -10554,15 +10574,16 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await requestPreviews('6');
 	await connect.getByLabel('Paste your Secret API key', { exact: true }).fill('fixture-draft-key');
 	await connect.getByRole('button', { name: 'Connect', exact: true }).click();
-	await expect(batch).toContainText('2 drafts');
+	await expect(batch).toContainText('3 drafts');
 	expect(posts).toEqual(['/v2/inpaint-v3']);
 	await expect(saved).toHaveCount(0);
 	await batch.click();
-	const review = page.getByRole('dialog', { name: `Try on ${batchName}`, exact: true });
-	const options = review.getByRole('group', { name: 'Item previews' }).getByRole('button');
-	await expect(options).toHaveCount(2);
-	const [first, second] = [options.nth(0), options.nth(1)];
+	const review = page.getByRole('region', { name: batchName, exact: true });
+	const first = review.getByRole('button', { name: new RegExp(`^${batchName} 1`) });
+	const second = review.getByRole('button', { name: new RegExp(`^${batchName} 3`) });
+	const third = review.getByRole('button', { name: new RegExp(`^${batchName} 5`) });
 	const outfit = review.getByRole('button', { name: 'Current outfit', exact: true });
+	const empty = review.getByRole('button', { name: 'Empty', exact: true });
 	const stage = page.locator('.experience-stage .world-actors');
 	const showsColor = (color: number[]) =>
 		stage.evaluate((canvas: HTMLCanvasElement, [r, g, b, a]) => {
@@ -10573,40 +10594,69 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 			return false;
 		}, color);
 	await expect(outfit).toHaveAttribute('aria-pressed', 'true');
+	await expect.poll(() => showsColor([58, 84, 150, 255])).toBe(true);
 	await first.click();
 	await expect.poll(() => showsColor(rust)).toBe(true);
 	await second.click();
 	await expect(first).toHaveAttribute('aria-pressed', 'false');
 	await expect(second).toHaveAttribute('aria-pressed', 'true');
 	await expect.poll(() => showsColor(blue)).toBe(true);
-	await page.keyboard.press('Escape');
+	const secondY = (await second.boundingBox())!.y;
+	await empty.click();
+	await expect(empty).toHaveAttribute('aria-pressed', 'true');
+	await expect.poll(() => showsColor(blue)).toBe(false);
+	await expect.poll(() => showsColor([58, 84, 150, 255])).toBe(false);
+	await outfit.click();
+	await expect(outfit).toHaveAttribute('aria-pressed', 'true');
+	expect((await second.boundingBox())!.y).toBe(secondY);
+	await expect.poll(() => showsColor([58, 84, 150, 255])).toBe(true);
+	await second.click();
+	await second.press('Escape');
 	await expect(review).toBeHidden();
 	await expect(batch).toBeFocused();
-	await expect.poll(() => showsColor(blue)).toBe(false);
 	await batch.click();
 	await second.click();
-	await outfit.click();
+	await page.getByRole('tab', { name: 'Wardrobe', exact: true }).click();
+	await expect(batch).toHaveCount(0);
 	await expect.poll(() => showsColor(blue)).toBe(false);
-	await expect(saved).toHaveCount(0);
-	await first.click();
-	await review.getByRole('button', { name: 'Add to Wardrobe · Free', exact: true }).click();
-	await expect(saved).toHaveCount(1);
-	await expect(batch).toContainText('1 draft');
-	await reloadStudio(page);
-	await equipmentGroup(page, 'Legs');
-	await expect(saved).toHaveCount(1);
-	await expect(batch).toContainText('1 draft');
-	const search = page.getByRole('searchbox', { name: 'Search wardrobe', exact: true });
-	await search.fill(batchName + ' 3');
-	await expect(batch).toBeVisible();
-	await expect(saved).toHaveCount(0);
+	await expect.poll(() => showsColor([58, 84, 150, 255])).toBe(true);
+	await shop.click();
 	await batch.click();
-	await expect(options).toHaveCount(1);
-	await options.click();
+	await review
+		.getByRole('button', { name: `More options for ${batchName} 1`, exact: true })
+		.click();
+	await page.getByRole('button', { name: 'Discard draft…', exact: true }).click();
+	const discard = page.getByRole('alertdialog', { name: `Discard ${batchName} 1?` });
+	await discard.getByRole('button', { name: 'Discard', exact: true }).click();
+	await expect(first).toHaveCount(0);
+	await reloadStudio(page);
+	await shop.click();
+	await expect(batch).toContainText('2 drafts');
+	await page.evaluate(async () => {
+		const path = '/src/studio/state.svelte.ts';
+		const state = await import(path);
+		state.ui.frameProject = state.doc.id;
+		state.ui.sheet = 'adjustFrame';
+	});
+	const frame = page.getByRole('dialog', { name: 'Adjust frame', exact: true });
+	await expect(frame).toContainText(
+		'Keep or dismiss this character’s item drafts before adjusting the frame.'
+	);
+	await expect(frame.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+	await frame.getByRole('button', { name: /^Shop/ }).click();
+	await expect(frame).toBeHidden();
+	await batch.click();
+	await expect(first).toHaveCount(0);
+	await second.click();
 	await expect.poll(() => showsColor(blue)).toBe(true);
 	await review.getByRole('button', { name: 'Add to Wardrobe · Free', exact: true }).click();
+	await expect(second).toHaveCount(0);
+	await third.click();
+	await review.getByRole('button', { name: 'Add to Wardrobe · Free', exact: true }).click();
+	await expect(review).toBeHidden();
 	await expect(batch).toHaveCount(0);
-	await search.fill('');
+	await page.getByRole('tab', { name: 'Wardrobe', exact: true }).click();
+	await equipmentGroup(page, 'Legs');
 	await expect(saved).toHaveCount(2);
 	expect(posts).toEqual(['/v2/inpaint-v3']);
 });
@@ -10690,19 +10740,25 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	await page.getByRole('img', { name: 'Character import preview', exact: true }).waitFor();
 	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await expect(page.locator('.project-btn')).toContainText(manifest.name);
-	await equipmentGroup(page, 'Legs');
-	const legs = section(page, 'Legs');
-	const draftCase = legs.locator('[data-item-draft-case]').filter({ hasText: name });
-	const saved = legs.locator('button[data-tile]').filter({ hasText: name });
-	await legs.getByRole('button', { name: 'New previews', exact: true }).click();
-	const form = page.getByRole('dialog', { name: 'New previews · Legs', exact: true });
+	const shop = page.getByRole('tab', { name: 'Shop', exact: true });
+	await shop.click();
+	const draftCase = page.locator('[data-item-draft-case]').filter({ hasText: name });
+	const saved = section(page, 'Legs').locator('button[data-tile]').filter({ hasText: name });
+	await page.getByRole('button', { name: 'New drafts', exact: true }).click();
+	const form = page.getByRole('form', { name: 'New drafts', exact: true });
+	await form.getByRole('combobox', { name: 'Where does it go?' }).selectOption('legs');
+	await form.getByText('Advanced', { exact: true }).click();
 	await form.getByRole('textbox', { name: 'Item name', exact: true }).fill(name);
 	await form.getByRole('textbox', { name: 'Prompt', exact: true }).fill('blue jeans');
-	await form.getByRole('combobox', { name: 'Number of previews', exact: true }).selectOption('1');
-	await form.getByRole('button', { name: /^Generate previews/ }).click();
+	await form.getByRole('slider', { name: 'Number of drafts', exact: true }).press('Home');
+	await form.getByRole('button', { name: /^Generate drafts/ }).click();
 	await expect(draftCase).toContainText('1 draft');
 	await draftCase.click();
-	await page.getByRole('group', { name: 'Item previews' }).getByRole('button').click();
+	await page
+		.getByRole('group', { name: 'Item drafts' })
+		.getByRole('button', { name, exact: false })
+		.first()
+		.click();
 	await page.getByRole('button', { name: /^Finish Finished trousers/ }).click();
 	await page.getByRole('button', { name: /^Generate missing frames/ }).click();
 	await expect.poll(() => posts.size).toBe(2);
@@ -10711,6 +10767,7 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	await equipmentGroup(page, 'Legs');
 	finishSettled = true;
 	await expect(saved).toHaveCount(1);
+	await shop.click();
 	await expect(draftCase).toHaveCount(0);
 	expect([...posts.keys()]).toEqual(['preview', 'paid-finish']);
 });

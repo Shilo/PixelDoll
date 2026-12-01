@@ -1,13 +1,12 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { app, getKeyRevision } from '../lib/app.svelte.ts';
 import { errorMessage } from '../lib/i18n.ts';
-import { matchesSearch } from '../lib/search/match.ts';
 import { LocalizedError, message } from '../lib/message.ts';
 import { stableStringify } from '../lib/image/hash.ts';
 import type { Img } from '../lib/image/png.ts';
-import { composeCell } from '../lib/compose/compose.ts';
+import { cellImg, composeCell } from '../lib/compose/compose.ts';
 import { SLOTS } from '../lib/items/slots.ts';
-import { cellHash } from '../lib/rig/rig.ts';
+import { cellHash, DEFAULT_MOVE, matchesStanding, PORTRAIT_FACINGS } from '../lib/rig/rig.ts';
 import {
 	assertItemVariantPlan,
 	changedItemVariant,
@@ -33,14 +32,16 @@ import {
 import * as db from '../lib/store/db.ts';
 import { loadProject, type StoredProject } from '../lib/store/project.ts';
 import type { CellKey, DirectionName, Project } from '../lib/store/manifest.ts';
-import { queue, type JobRec } from '../lib/pixellab/queue.ts';
+import { live as running, queue, type JobRec } from '../lib/pixellab/queue.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import {
 	doc,
 	generationPurchase,
 	isDemo,
+	openingProjectId,
 	openProject,
 	store,
+	syncStoredProject,
 	toast,
 	withKey
 } from './state.svelte.ts';
@@ -55,6 +56,8 @@ export type StoredVariationBatch = {
 	finishes: Record<string, Finish>;
 	accepted: string[];
 	acceptedArt?: string[];
+	discarded?: string[];
+	discardedArt?: string[];
 };
 type Candidate = {
 	id: string;
@@ -62,6 +65,7 @@ type Candidate = {
 	image: Img | null;
 	phase: 'preview' | 'finishing' | 'complete' | 'stopped';
 	warning: boolean;
+	discardable: boolean;
 };
 type BatchView = {
 	id: string;
@@ -83,10 +87,11 @@ type Quote = {
 type FinishOffer = { name: string; gens: number; frames: number; tier: number; signature: string };
 type Preview = {
 	projectId: string;
-	version: string;
+	version?: string;
 	project: Project;
 	slot: string;
 	item?: string;
+	empty?: boolean;
 	clip: string;
 	direction: DirectionName;
 	cell: number;
@@ -98,8 +103,13 @@ const tag = 'studio-item-variations';
 const cache = new SvelteMap<string, BatchView[]>();
 const reviews = new Map<string, Review>();
 const activeFinishes = new Set<string>();
+const admittingPreviews = new Set<string>();
 const savingVariations = new Set<string>();
-let refreshSequence = 0;
+const draftChanges =
+	!workspaceCopy && typeof BroadcastChannel !== 'undefined'
+		? new BroadcastChannel('pixeldoll:item-drafts')
+		: undefined;
+const refreshSequences = new Map<string, number>();
 let ledgerVersion = '';
 let currentPreview = $state.raw<Preview | undefined>();
 function previewVersionMatches(ctx: RigCtx, slot: string, version: string) {
@@ -111,14 +121,15 @@ function previewVersionMatches(ctx: RigCtx, slot: string, version: string) {
 }
 export function itemVariationPreview() {
 	const preview = currentPreview;
-	if (!preview) return;
+	if (!preview || preview.projectId !== doc.id) return;
+	if (preview.version === undefined)
+		return itemVariationBaseline(
+			preview.slot,
+			`${preview.clip}/${preview.direction}/${preview.cell}`,
+			preview.empty
+		);
 	const ctx = currentContext();
-	if (
-		ctx &&
-		preview.projectId === ctx.rec.id &&
-		previewVersionMatches(ctx, preview.slot, preview.version)
-	)
-		return preview;
+	if (ctx && previewVersionMatches(ctx, preview.slot, preview.version)) return preview;
 }
 
 function nameCandidate(draft: Draft, batch: StoredVariationBatch, index: number) {
@@ -127,8 +138,12 @@ function nameCandidate(draft: Draft, batch: StoredVariationBatch, index: number)
 }
 const candidateKey = (batchId: string, index: number) =>
 	'draft_' + batchId.replaceAll('-', '') + '_' + index;
-const running = (record?: JobRec) =>
-	!!record && ['queued', 'submitting', 'running'].includes(record.state);
+const removedCandidate = (batch: StoredVariationBatch, id: string) =>
+	batch.accepted.includes(id) || batch.discarded?.includes(id);
+const remainingCount = (batch: StoredVariationBatch) =>
+	batch.plan.count - batch.accepted.length - (batch.discarded?.length ?? 0);
+const removedArt = (batch: StoredVariationBatch, pixels: string) =>
+	batch.acceptedArt?.includes(pixels) || batch.discardedArt?.includes(pixels);
 const newSeed = () => (crypto.getRandomValues(new Uint32Array(1))[0] % 2_000_000) + 1;
 
 function currentContext(): RigCtx | null {
@@ -142,9 +157,63 @@ function poseFrom(key: CellKey) {
 	const [clip, direction, cell] = key.split('/');
 	return { clip, direction: direction as DirectionName, cell: Number(cell) };
 }
+export function itemVariationBaseline(
+	slot = '',
+	key?: CellKey,
+	empty = false
+): Preview | undefined {
+	const project = store.project;
+	if (!project || doc.loading) return;
+	const { rig, items } = project.manifest;
+	const body = items.find((item) => item.id === rig.baseItem)?.layers[0];
+	if (!body) return;
+	const hasFrame = (clip: string, direction: DirectionName, cell: number) =>
+		cellImg(project, body, clip, direction, cell)?.data.some((alpha, i) => i % 4 === 3 && alpha);
+	let pose = key && poseFrom(key);
+	if (pose) {
+		const { clip: id, direction, cell } = pose;
+		const clip = rig.animations.find((entry) => entry.id === id);
+		if (
+			!clip ||
+			!Number.isInteger(cell) ||
+			cell < 0 ||
+			cell >= clip.cells ||
+			!rig.directions.some((dir) => dir.id === direction) ||
+			!hasFrame(id, direction, cell)
+		)
+			return;
+	} else {
+		const south =
+			rig.animations.find((clip) => clip.id === DEFAULT_MOVE && hasFrame(clip.id, 'south', 0)) ??
+			rig.animations.find(
+				(clip) =>
+					matchesStanding(rig, clip, 'south', body.cells?.[clip.id]?.south?.[0]) &&
+					hasFrame(clip.id, 'south', 0)
+			);
+		if (south) pose = { clip: south.id, direction: 'south', cell: 0 };
+		else
+			for (const direction of PORTRAIT_FACINGS) {
+				if (!rig.directions.some((dir) => dir.id === direction && !dir.mirrorOf)) continue;
+				for (const clip of rig.animations) {
+					const frame = clip.frames.find(
+						({ cell }) =>
+							Number.isInteger(cell) &&
+							cell >= 0 &&
+							cell < clip.cells &&
+							hasFrame(clip.id, direction, cell)
+					);
+					if (!frame) continue;
+					pose = { clip: clip.id, direction, cell: frame.cell };
+					break;
+				}
+				if (pose) break;
+			}
+	}
+	if (pose) return { projectId: doc.id, project, slot, empty, ...pose };
+}
 export function itemVariationEligible(slot: string) {
 	const ctx = currentContext();
-	return !!ctx && !!quoteItemVariants(ctx, slot);
+	return !!slot && !!ctx && !!quoteItemVariants(ctx, slot);
 }
 export function itemVariationQuote(input: ItemVariationInput): Quote | null {
 	const ctx = currentContext();
@@ -158,19 +227,15 @@ export function itemVariationQuote(input: ItemVariationInput): Quote | null {
 		version: itemVariantVersionInput(ctx!.rec, input.slot)
 	};
 }
-export function itemVariationBatches(slot: string, query = '', category = '') {
-	return (cache.get(doc.id) ?? []).filter(
-		(batch) =>
-			batch.slot === slot &&
-			(!query.trim() ||
-				matchesSearch([category, batch.name, ...batch.candidates.map((item) => item.name)], query))
-	);
+export function itemVariationBatches() {
+	return cache.get(doc.id) ?? [];
 }
 export function clearItemVariationPreview() {
 	currentPreview = undefined;
 }
-export function compareItemVariationOutfit() {
-	if (currentPreview) currentPreview = { ...currentPreview, item: undefined };
+export function compareItemVariationBatch(batchId: string, empty = false) {
+	const batch = cache.get(doc.id)?.find((entry) => entry.id === batchId);
+	currentPreview = batch && itemVariationBaseline(batch.slot, batch.key as CellKey, empty);
 }
 export function itemVariationReviewPoses(candidateId: string) {
 	return reviews.get(candidateId)?.result.cells.map(({ key }) => key) ?? [];
@@ -182,6 +247,7 @@ export function previewItemVariation(batchId: string, candidateId: string, key?:
 	if (
 		!ctx ||
 		!batch?.version ||
+		!batch.candidates.some((item) => item.id === candidateId) ||
 		!review?.result.preview ||
 		review.draft.rigId !== doc.id ||
 		!previewVersionMatches(ctx, batch.slot, batch.version)
@@ -241,53 +307,76 @@ function replaceBatch(
 	fn(batch);
 	return rec;
 }
-export async function startItemVariations(input: ItemVariationInput, quote: Quote) {
+export async function startItemVariations(
+	input: ItemVariationInput,
+	quote: Quote,
+	onAdmitted?: (id: string) => void,
+	onPreparing?: (preparing: boolean) => void
+) {
 	const projectId = doc.id;
 	const id = crypto.randomUUID();
 	const seed = newSeed();
 	if (!input.name.trim() || !input.prompt.trim() || !itemVariationEligible(input.slot))
 		throw error();
 	return paid(input.name, quote.gens, quote.tier, async (revision) => {
-		if (doc.id !== projectId) throw error();
-		const ctx = await loadProject(projectId);
-		const { plan, request } = await planItemVariants(ctx, input, seed);
-		if (plan.gens !== quote.gens || plan.cell !== quote.key || plan.minimumTier !== quote.tier)
-			throw error();
-		const version = itemVariantVersionInput(ctx.rec, input.slot);
-		if (version !== quote.version) throw error();
-		assertPurchaseAccount(revision);
-		await queue.enqueue(request, {
-			tag,
-			label: input.name,
-			minimumTier: plan.minimumTier,
-			activityScope: id,
-			projectAdmission: {
-				projectId,
-				admit(rec, _, record) {
-					assertPurchaseAccount(revision);
-					if (!rec || itemVariantVersionInput(rec, input.slot) !== version) throw error();
-					rec.itemVariations ??= {};
-					if (rec.itemVariations[id] || record.requestHash !== plan.requestHash) throw error();
-					rec.itemVariations[id] = {
-						id,
-						input,
-						plan,
-						receiptId: record.id,
-						finishes: {},
-						accepted: []
-					};
-					return rec;
+		if (doc.id !== projectId || admittingPreviews.has(projectId)) throw error();
+		admittingPreviews.add(projectId);
+		onPreparing?.(true);
+		try {
+			const ctx = await loadProject(projectId);
+			const { plan, request } = await planItemVariants(ctx, input, seed);
+			if (plan.gens !== quote.gens || plan.cell !== quote.key || plan.minimumTier !== quote.tier)
+				throw error();
+			const version = itemVariantVersionInput(ctx.rec, input.slot);
+			if (version !== quote.version) throw error();
+			assertPurchaseAccount(revision);
+			await queue.enqueue(request, {
+				tag,
+				label: input.name,
+				minimumTier: plan.minimumTier,
+				activityScope: id,
+				projectAdmission: {
+					projectId,
+					admit(rec, _, record) {
+						assertPurchaseAccount(revision);
+						if (!rec || itemVariantVersionInput(rec, input.slot) !== version) throw error();
+						rec.itemVariations ??= {};
+						if (rec.itemVariations[id] || record.requestHash !== plan.requestHash) throw error();
+						rec.itemVariations[id] = {
+							id,
+							input,
+							plan,
+							receiptId: record.id,
+							finishes: {},
+							accepted: []
+						};
+						return rec;
+					}
 				}
-			}
-		});
-		await refreshItemVariations(projectId);
+			});
+			await refreshItemVariations(projectId);
+			onAdmitted?.(id);
+		} finally {
+			admittingPreviews.delete(projectId);
+			onPreparing?.(false);
+		}
 	});
 }
+
+async function loadCandidate(ctx: RigCtx, batch: StoredVariationBatch, index: number, id: string) {
+	const saved = batch.finishes[id]?.draft;
+	const draft = saved ?? (await draftItemVariant(ctx, batch.plan, batch.receiptId, index, id));
+	return nameCandidate(draft, batch, index);
+}
+
+const sourceCell = (result: ItemResult, batch: StoredVariationBatch) =>
+	result.cells.find(({ key, area }) => key === batch.plan.cell && area > 0);
 
 async function readBatch(
 	ctx: RigCtx,
 	batch: StoredVariationBatch,
-	jobs: Map<string, JobRec>
+	jobs: Map<string, JobRec>,
+	seen = new Map<string, Review>()
 ): Promise<BatchView> {
 	const job = jobs.get(batch.receiptId);
 	const status =
@@ -296,7 +385,7 @@ async function readBatch(
 		id: batch.id,
 		name: batch.input.name,
 		key: batch.plan.cell,
-		count: batch.plan.count - batch.accepted.length,
+		count: remainingCount(batch),
 		slot: batch.input.slot,
 		status,
 		candidates: []
@@ -308,17 +397,16 @@ async function readBatch(
 	const sourceArt = new Set(batch.acceptedArt);
 	for (let index = 0; index < batch.plan.count; index++) {
 		const id = candidateKey(batch.id, index);
-		if (batch.accepted.includes(id) || ctx.rec.manifest.items.some((item) => item.id === id))
+		if (removedCandidate(batch, id) || ctx.rec.manifest.items.some((item) => item.id === id))
 			continue;
 		const attempt = batch.finishes[id];
 		try {
-			const draft =
-				attempt?.draft ?? (await draftItemVariant(ctx, batch.plan, batch.receiptId, index, id));
-			nameCandidate(draft, batch, index);
+			const draft = await loadCandidate(ctx, batch, index, id);
 			const review = await evaluateItem(draft, ctx);
-			const source = review.cells.find(({ key, area }) => key === batch.plan.cell && area > 0);
+			const source = sourceCell(review, batch);
 			if (!review.preview || !source) continue;
 			const pixels = await cellHash(source.layer);
+			if (batch.discardedArt?.includes(pixels)) continue;
 			if (!attempt && sourceArt.has(pixels)) continue;
 			sourceArt.add(pixels);
 			const complete =
@@ -326,7 +414,7 @@ async function readBatch(
 				!hasStructuralFailure(review) &&
 				!incompleteCoverage(draft, ctx.rec.manifest.rig, review) &&
 				(!attempt ? batch.plan.finishGens === 0 : true);
-			reviews.set(id, { draft, result: review });
+			seen.set(id, { draft, result: review });
 			result.candidates.push({
 				id,
 				name: draft.spec.name,
@@ -343,7 +431,10 @@ async function readBatch(
 								? 'preview'
 								: 'stopped'
 						: 'preview',
-				warning: !isClean(review)
+				warning: !isClean(review),
+				discardable:
+					!activeFinishes.has(id) &&
+					!attempt?.draft.calls.some((call) => running(jobs.get(call.recId ?? '')))
 			});
 		} catch (cause) {
 			console.error('item draft candidate', cause);
@@ -352,30 +443,50 @@ async function readBatch(
 	if (!result.candidates.length) result.status = 'stopped';
 	return result;
 }
+function publishViews(projectId: string, batches: BatchView[], seen: Map<string, Review>) {
+	for (const [id, review] of reviews) if (review.draft.rigId === projectId) reviews.delete(id);
+	for (const batch of batches) {
+		for (const { id } of batch.candidates) {
+			const review = seen.get(id);
+			if (review) reviews.set(id, review);
+		}
+	}
+	if (batches.length) cache.set(projectId, batches);
+	else cache.delete(projectId);
+	if (
+		currentPreview?.projectId === projectId &&
+		currentPreview.item &&
+		!reviews.has(currentPreview.item)
+	)
+		clearItemVariationPreview();
+}
 export async function refreshItemVariations(projectId: string, known?: StoredProject) {
 	if (!projectId || projectId.startsWith('fixture:') || workspaceCopy) return;
 	// A newly loaded character with no cases already supplied the answer. Paid updates read storage directly.
 	if (known && !Object.keys(known.itemVariations ?? {}).length && !cache.has(projectId)) return;
-	const sequence = ++refreshSequence;
+	const sequence = (refreshSequences.get(projectId) ?? 0) + 1;
+	refreshSequences.set(projectId, sequence);
+	const latest = () => refreshSequences.get(projectId) === sequence;
 	try {
 		const rec = await db.get<StoredProject>('projects', projectId);
 		if (!rec) return;
 		const batches = Object.values(rec.itemVariations ?? {});
 		if (!batches.length) {
-			if (sequence === refreshSequence) cache.delete(projectId);
+			if (latest()) publishViews(projectId, [], new Map());
 			return;
 		}
 		const ctx = await loadProject(projectId);
 		const jobs = new Map(queue.snapshot().jobs.map((job) => [job.id, job]));
+		const seen = new Map<string, Review>();
 		const results = await Promise.all(
 			batches.map((batch) =>
-				readBatch(ctx, batch, jobs).catch((cause) => {
+				readBatch(ctx, batch, jobs, seen).catch((cause) => {
 					console.error('item draft review', cause);
 					return {
 						id: batch.id,
 						name: batch.input.name,
 						key: batch.plan.cell,
-						count: batch.plan.count - batch.accepted.length,
+						count: remainingCount(batch),
 						slot: batch.input.slot,
 						status: 'stopped' as const,
 						candidates: []
@@ -383,31 +494,42 @@ export async function refreshItemVariations(projectId: string, known?: StoredPro
 				})
 			)
 		);
-		const published = await savePaidFinishes(ctx, results);
-		if (sequence === refreshSequence && doc.id === projectId)
-			cache.set(
+		const published = await savePaidFinishes(ctx, results, seen);
+		if (latest() && doc.id === projectId)
+			publishViews(
 				projectId,
-				results.filter((batch) => batch.count)
+				results.filter((batch) => batch.count),
+				seen
 			);
-		if (published.length && doc.id === projectId) {
-			await openProject(projectId, { quiet: true });
-			for (const name of published)
-				toast(message('itemDrafts.added', { name }), { tone: 'success' });
+		if (published.length) {
+			if (await refreshAfterSaving(projectId)) {
+				for (const name of published)
+					toast(message('itemDrafts.added', { name }), { tone: 'success' });
+			}
 		}
 	} catch (cause) {
-		if (doc.id === projectId && sequence === refreshSequence)
-			toast(errorMessage(cause), { tone: 'danger' });
+		if (doc.id === projectId && latest()) toast(errorMessage(cause), { tone: 'danger' });
 	}
 }
 
+async function refreshAfterSaving(projectId: string) {
+	const opening = openingProjectId();
+	if (doc.id !== projectId || (opening && opening !== projectId)) {
+		await syncStoredProject(projectId);
+		return false;
+	}
+	await openProject(projectId, { quiet: true });
+	return doc.id === projectId;
+}
+
 /** Finish approval covers publication. Recovery uses the same settled receipts after a reload. */
-async function savePaidFinishes(ctx: RigCtx, results: BatchView[]) {
+async function savePaidFinishes(ctx: RigCtx, results: BatchView[], seen: Map<string, Review>) {
 	const published: string[] = [];
 	for (const result of results) {
 		const batch = ctx.rec.itemVariations?.[result.id];
 		for (const candidate of result.candidates) {
 			const id = candidate.id;
-			const review = reviews.get(id);
+			const review = seen.get(id);
 			if (
 				!batch?.finishes[id] ||
 				candidate.phase !== 'complete' ||
@@ -429,6 +551,9 @@ async function savePaidFinishes(ctx: RigCtx, results: BatchView[]) {
 	}
 	return published;
 }
+draftChanges?.addEventListener('message', (event: MessageEvent<unknown>) => {
+	if (event.data === doc.id) void refreshItemVariations(doc.id);
+});
 queue.subscribe((snapshot) => {
 	const next = snapshot.jobs
 		.filter((job) => job.tag === tag || job.activityScope?.startsWith('item-variation:'))
@@ -445,16 +570,17 @@ async function currentDraft(batchId: string, candidateId: string) {
 	const index = Number(candidateId.split('_').at(-1));
 	if (
 		!batch ||
+		!Number.isInteger(index) ||
+		index < 0 ||
+		index >= batch.plan.count ||
 		candidateId !== candidateKey(batchId, index) ||
-		batch.accepted.includes(candidateId) ||
+		removedCandidate(batch, candidateId) ||
 		ctx.rec.manifest.items.some((item) => item.id === candidateId)
 	)
 		throw error();
 	const attempt = batch.finishes[candidateId];
-	const draft =
-		attempt?.draft ??
-		(await draftItemVariant(ctx, batch.plan, batch.receiptId, index, candidateId));
-	return { ctx, batch, draft: nameCandidate(draft, batch, index), attempt };
+	const draft = await loadCandidate(ctx, batch, index, candidateId);
+	return { ctx, batch, draft, attempt };
 }
 
 function offerFor(full: Draft, ctx: RigCtx): FinishOffer | null {
@@ -480,17 +606,20 @@ function offerFor(full: Draft, ctx: RigCtx): FinishOffer | null {
 		])
 	};
 }
-async function assertUsableSource(ctx: RigCtx, draft: Draft, batch: StoredVariationBatch) {
+function evaluateSource(ctx: RigCtx, draft: Draft) {
 	const sourceOnly = { ...draft, calls: draft.calls.slice(0, 1) };
-	const review = await evaluateItem(sourceOnly, ctx);
-	const source = review.cells.find(({ key, area }) => key === batch.plan.cell && area > 0);
+	return evaluateItem(sourceOnly, ctx);
+}
+async function assertUsableSource(ctx: RigCtx, draft: Draft, batch: StoredVariationBatch) {
+	const review = await evaluateSource(ctx, draft);
+	const source = sourceCell(review, batch);
 	if (hasStructuralFailure(review) || !source)
 		throw new LocalizedError(
 			'This variation has a missing or malformed frame.',
 			'itemRoute.errors.variantOutput'
 		);
 	const pixels = await cellHash(source.layer);
-	if (batch.acceptedArt?.includes(pixels)) throw error();
+	if (removedArt(batch, pixels)) throw error();
 	return pixels;
 }
 export async function itemVariationFinishQuote(
@@ -512,24 +641,24 @@ export async function finishItemVariation(
 	const projectId = doc.id;
 	return paid(offer.name, offer.gens, offer.tier, async (revision) => {
 		if (doc.id !== projectId || activeFinishes.has(candidateId)) throw error();
-		const current = await currentDraft(batchId, candidateId);
-		const pixels = await assertUsableSource(current.ctx, current.draft, current.batch);
-		const planned = await planFinish(current.ctx, current.draft);
-		if (stableStringify(offerFor(planned, current.ctx)) !== stableStringify(offer)) throw error();
-		assertPurchaseAccount(revision);
-		const slot = planned.spec.slot;
-		const version = itemVariantVersionInput(current.ctx.rec, slot);
-		planned.activityScope = 'item-variation:' + candidateId;
 		activeFinishes.add(candidateId);
 		try {
+			const current = await currentDraft(batchId, candidateId);
+			const pixels = await assertUsableSource(current.ctx, current.draft, current.batch);
+			const planned = await planFinish(current.ctx, current.draft);
+			if (stableStringify(offerFor(planned, current.ctx)) !== stableStringify(offer)) throw error();
+			assertPurchaseAccount(revision);
+			const slot = planned.spec.slot;
+			const version = itemVariantVersionInput(current.ctx.rec, slot);
+			planned.activityScope = 'item-variation:' + candidateId;
 			await db.update<StoredProject>('projects', projectId, (rec) =>
 				replaceBatch(rec, batchId, (value) => {
 					assertPurchaseAccount(revision);
 					if (
 						!rec ||
 						itemVariantVersionInput(rec, slot) !== version ||
-						value.accepted.includes(candidateId) ||
-						value.acceptedArt?.includes(pixels)
+						removedCandidate(value, candidateId) ||
+						removedArt(value, pixels)
 					)
 						throw error();
 					const priorCalls = value.finishes[candidateId]?.draft.calls;
@@ -543,7 +672,7 @@ export async function finishItemVariation(
 					.update<StoredProject>('projects', projectId, (rec) =>
 						replaceBatch(rec, batchId, (value) => {
 							const previous = value.finishes[candidateId];
-							if (!previous) throw error();
+							if (!previous || removedCandidate(value, candidateId)) throw error();
 							value.finishes[candidateId] = {
 								draft: {
 									...planned,
@@ -570,7 +699,8 @@ export async function finishItemVariation(
 							if (
 								!rec ||
 								itemVariantVersionInput(rec, slot) !== version ||
-								value.acceptedArt?.includes(pixels) ||
+								removedCandidate(value, candidateId) ||
+								removedArt(value, pixels) ||
 								!call ||
 								call.recId ||
 								candidate.activityScope !== scope ||
@@ -589,6 +719,109 @@ export async function finishItemVariation(
 		}
 	});
 }
+export async function discardItemVariation(batchId: string, candidateId: string): Promise<void> {
+	if (!currentContext() || activeFinishes.has(candidateId) || savingVariations.has(candidateId))
+		throw error();
+	const { ctx, batch, draft } = await currentDraft(batchId, candidateId);
+	const projectId = ctx.rec.id;
+	const version = itemVariantVersionInput(ctx.rec, batch.input.slot);
+	const snapshot = stableStringify(batch);
+	const sourceJob = await db.get<JobRec>('jobs', batch.receiptId);
+	if (sourceJob?.state !== 'done') throw error();
+	await assertItemVariantPlan(ctx.rec, batch.plan);
+	const art = new Map<string, string>();
+	let allAccountedFor = true;
+	for (let index = 0; index < batch.plan.count; index++) {
+		const id = candidateKey(batchId, index);
+		if (removedCandidate(batch, id) || ctx.rec.manifest.items.some((item) => item.id === id))
+			continue;
+		try {
+			const design = id === candidateId ? draft : await loadCandidate(ctx, batch, index, id);
+			const source = sourceCell(await evaluateSource(ctx, design), batch);
+			if (source) art.set(id, await cellHash(source.layer));
+		} catch (cause) {
+			if (id === candidateId) throw cause;
+			allAccountedFor = false;
+			console.error('item draft discard source', cause);
+		}
+	}
+	const pixels = art.get(candidateId);
+	if (!pixels) throw error();
+	const discarded = [...art].filter(([, hash]) => hash === pixels).map(([id]) => id);
+	const possiblyAffected = Object.keys(batch.finishes).filter(
+		(id) => discarded.includes(id) || !art.has(id)
+	);
+	const finishReceipts = possiblyAffected.flatMap((id) =>
+		batch.finishes[id].draft.calls.slice(1).flatMap((call) => call.recId ?? [])
+	);
+	const paidJobs = await Promise.all(finishReceipts.map((id) => db.get<JobRec>('jobs', id)));
+	if (paidJobs.some((job) => !job || running(job))) throw error();
+	await db.update<StoredProject>('projects', projectId, (rec) =>
+		replaceBatch(rec, batchId, (current) => {
+			if (
+				!rec ||
+				doc.id !== projectId ||
+				itemVariantVersionInput(rec, current.input.slot) !== version ||
+				stableStringify(current) !== snapshot ||
+				possiblyAffected.some((id) => activeFinishes.has(id) || savingVariations.has(id)) ||
+				discarded.some(
+					(id) =>
+						activeFinishes.has(id) ||
+						savingVariations.has(id) ||
+						rec.manifest.items.some((item) => item.id === id)
+				)
+			)
+				throw error();
+			(current.discarded ??= []).push(...discarded);
+			(current.discardedArt ??= []).push(pixels);
+			for (const id of discarded) delete current.finishes[id];
+			// Duplicates of already consumed art can still occupy positions in the original paid grid.
+			if (
+				!remainingCount(current) ||
+				(allAccountedFor &&
+					Object.keys(current.finishes).length === 0 &&
+					[...art.values()].every((hash) => removedArt(current, hash)))
+			)
+				delete rec.itemVariations![batchId];
+		})
+	);
+	for (const id of discarded) reviews.delete(id);
+	if (currentPreview?.item && discarded.includes(currentPreview.item)) clearItemVariationPreview();
+	draftChanges?.postMessage(projectId);
+	await refreshItemVariations(projectId);
+}
+
+export async function discardStoppedItemVariationBatch(batchId: string) {
+	const projectId = doc.id;
+	const view = itemVariationBatches().find((batch) => batch.id === batchId);
+	if (!currentContext() || view?.status !== 'stopped' || view.candidates.length) throw error();
+	const rec = await db.get<StoredProject>('projects', projectId);
+	const batch = rec?.itemVariations?.[batchId];
+	if (!batch) throw error();
+	const finishes = Object.entries(batch.finishes);
+	const receipts = [
+		batch.receiptId,
+		...finishes.flatMap(([, { draft }]) => draft.calls.flatMap((call) => call.recId ?? []))
+	];
+	const jobs = await Promise.all(receipts.map((id) => db.get<JobRec>('jobs', id)));
+	if (jobs.some(running)) throw error();
+	const snapshot = stableStringify(batch);
+	await db.update<StoredProject>('projects', projectId, (current) =>
+		replaceBatch(current, batchId, (value) => {
+			if (
+				!current ||
+				doc.id !== projectId ||
+				stableStringify(value) !== snapshot ||
+				finishes.some(([id]) => activeFinishes.has(id) || savingVariations.has(id))
+			)
+				throw error();
+			delete current.itemVariations![batchId];
+		})
+	);
+	draftChanges?.postMessage(projectId);
+	await refreshItemVariations(projectId);
+}
+
 export async function acceptItemVariation(batchId: string, candidateId: string) {
 	const { ctx, batch, draft, attempt } = await currentDraft(batchId, candidateId);
 	if (activeFinishes.has(candidateId)) throw error();
@@ -605,7 +838,7 @@ export async function acceptItemVariation(batchId: string, candidateId: string) 
 	const result = await evaluateItem(full, ctx);
 	if (!(await saveVariation(ctx, batch, { draft: full, result }, onlyCandidate))) return;
 	clearItemVariationPreview();
-	if (doc.id === ctx.rec.id) await openProject(ctx.rec.id, { quiet: true });
+	await refreshAfterSaving(ctx.rec.id);
 	await refreshItemVariations(ctx.rec.id);
 }
 
@@ -622,13 +855,12 @@ async function saveVariation(
 		const pixels = await assertUsableSource(ctx, draft, batch);
 		await acceptItem(draft, ctx, result, false, (rec) => {
 			replaceBatch(rec, batch.id, (current) => {
-				if (current.accepted.includes(candidateId) || current.acceptedArt?.includes(pixels))
-					throw error();
+				if (removedCandidate(current, candidateId) || removedArt(current, pixels)) throw error();
 				current.accepted.push(candidateId);
 				(current.acceptedArt ??= []).push(pixels);
 				delete current.finishes[candidateId];
 				if (
-					current.accepted.length >= current.plan.count ||
+					!remainingCount(current) ||
 					(onlyCandidate && Object.keys(current.finishes).length === 0)
 				)
 					delete rec.itemVariations![batch.id];

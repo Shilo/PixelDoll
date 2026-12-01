@@ -619,7 +619,10 @@ export async function saveIdleCharacter(
 		id,
 		action,
 		(projects, records) => {
-			if (records.some((record) => withoutCharacters(record, new Set([id]))))
+			const current = asLoaded(records.find((record) => record?.id === id));
+			const hasShopDrafts =
+				action !== 'restore' && !!Object.keys(current?.itemVariations ?? {}).length;
+			if (hasShopDrafts || records.some((record) => withoutCharacters(record, new Set([id]))))
 				throw frames
 					? new LocalizedError(
 							'Keep or dismiss this character’s item drafts before replacing body frames.',
@@ -638,7 +641,7 @@ export async function saveIdleCharacter(
 							: new Error(
 									'Keep or dismiss this character’s item drafts before changing directions.'
 								);
-			if (stableStringify(asLoaded(records.find((record) => record?.id === id))) !== version)
+			if (stableStringify(current) !== version)
 				throw frames
 					? new LocalizedError(
 							'These frames changed since your review. Import the file again.',

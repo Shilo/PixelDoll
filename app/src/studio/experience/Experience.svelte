@@ -21,7 +21,11 @@
 		mockupLayer,
 		variationMockupEnabled
 	} from '../variationMockup.svelte.ts';
-	import { itemVariationPreview, refreshItemVariations } from '../itemVariations.svelte.ts';
+	import {
+		itemVariationBaseline,
+		itemVariationPreview,
+		refreshItemVariations
+	} from '../itemVariations.svelte.ts';
 	import WorldStage from './WorldStage.svelte';
 	import MissingItemsFit from '../MissingItemsFit.svelte';
 	import PopoverArrow from '../PopoverArrow.svelte';
@@ -213,9 +217,13 @@
 	});
 	const mockupAvailable = $derived(variationMockupEnabled && doc.id === 'fixture:s2');
 	$effect(() => {
-		if (experience.screen !== 'studio' || !panelOpen || ui.tab !== 'wardrobe') return;
-		const record = store.exportRecord;
-		if (record?.id === doc.id) untrack(() => void refreshItemVariations(record.id, record));
+		if (experience.screen !== 'studio' || doc.loading) return;
+		const projectId = doc.id;
+		void ui.tab;
+		untrack(() => {
+			const record = store.exportRecord;
+			if (record?.id === projectId) void refreshItemVariations(projectId, record);
+		});
 	});
 	const mockFitting = $derived(
 		mockupAvailable &&
@@ -232,18 +240,20 @@
 	);
 	const preview = $derived(itemVariationPreview());
 	const realFitting = $derived(
-		preview?.projectId === doc.id &&
-			experience.mode === 'preview' &&
+		experience.mode === 'preview' &&
 			panelOpen &&
-			ui.tab === 'wardrobe' &&
-			!ui.sheet
-			? preview
+			ui.tab === 'shop' &&
+			!ui.sheet &&
+			!(mockupAvailable && mockup.layout === 'shop')
+			? preview?.projectId === doc.id
+				? preview
+				: itemVariationBaseline()
 			: undefined
 	);
 	const fitting = $derived(realFitting ?? mockFitting);
 	const tabs = $derived([
 		['wardrobe', 'experience.tabWardrobe'],
-		...(mockupAvailable ? [['shop', null] as const] : []),
+		['shop', 'experience.tabShop'],
 		['colors', 'experience.tabColors'],
 		['outfits', 'experience.tabOutfits'],
 		['moves', 'experience.tabMoves'],
@@ -626,7 +636,6 @@
 		document
 			.querySelectorAll<HTMLElement>('[popover]:popover-open')
 			.forEach((el) => el.hidePopover());
-		if (id === 'shop') mockup.layout = 'shop';
 		ui.tab = id;
 		hiddenScroll = undefined;
 	}
@@ -799,7 +808,7 @@
 				hiddenScroll = previewContext.scroll;
 				leavePanelFocus();
 			}
-			if (ui.tab === 'moves' || ui.tab === 'states') panel('wardrobe');
+			if (ui.tab === 'moves' || ui.tab === 'states' || ui.tab === 'shop') panel('wardrobe');
 		} else if (mode === 'preview') {
 			experience.livePanelOpen = null;
 			if (previewContext?.project === doc.id) {
@@ -1341,7 +1350,9 @@
 				<!-- Moves stays in place in the live views, aria-disabled: there movement picks idle or walk. It stays in the Tab
 				     order so keyboard and screen reader users reach its reason (arrows step past it, Studio.svelte). -->
 				{#each tabs as [id, label] (id)}{@const off =
-						(id === 'moves' || id === 'states') && experience.mode !== 'preview'}{@const work =
+						(id === 'moves' || id === 'states' || id === 'shop') &&
+						experience.mode !== 'preview'}{@const offReason =
+						id === 'shop' ? message('itemDrafts.shopPreviewOnly') : movesOff}{@const work =
 						!off && id in tabWork ? tabWork[id as keyof typeof tabWork] : undefined}<button
 						class="bu-action"
 						data-variant="tab"
@@ -1351,19 +1362,23 @@
 						aria-selected={ui.tab === id}
 						aria-controls="customization-panel"
 						aria-disabled={off || undefined}
-						aria-describedby={[off && 'moves-tab-note', work && `tab-work-${work}`]
+						aria-describedby={[
+							off && (id === 'shop' ? 'shop-tab-note' : 'moves-tab-note'),
+							work && `tab-work-${work}`
+						]
 							.filter(Boolean)
 							.join(' ') || undefined}
 						data-activity={work}
-						title={off ? displayMessage(movesOff) : undefined}
+						title={off ? displayMessage(offReason) : undefined}
 						tabindex={ui.tab === id || off ? 0 : -1}
 						onclick={() => {
-							if (off) toast(movesOff);
+							if (off) toast(offReason);
 							else panel(id);
-						}}><span class="bu-tab-label">{label ? t(label) : mockText('shop')}</span></button
+						}}><span class="bu-tab-label">{t(label)}</span></button
 					>{/each}
 			</div>
 			<span class="sr" id="moves-tab-note">{displayMessage(movesOff)}</span>
+			<span class="sr" id="shop-tab-note">{t('itemDrafts.shopPreviewOnly')}</span>
 			<span hidden id="tab-work-busy">{t('experience.tabWorkRunning')}</span>
 			<span hidden id="tab-work-stopped">{t('experience.tabWorkAttention')}</span>
 			<PhonePanel {wardrobeScroll} {mockupAvailable} />

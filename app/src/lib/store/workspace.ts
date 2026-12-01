@@ -163,6 +163,7 @@ function recoverRecords(
 				throw new Error('Unsupported character record.');
 			delete record.stateGenerations;
 			delete record.appearanceEdits;
+			delete record.itemVariations;
 			manifestShape(manifest);
 			if (pruneHistory(manifest, () => true)) trimmed.add(key);
 			for (const [hash, frame] of artworkRefs(manifest)) add(hash, frame);

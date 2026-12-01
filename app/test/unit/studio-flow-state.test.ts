@@ -129,6 +129,7 @@ beforeAll(async () => {
 beforeEach(() => {
 	vi.resetModules();
 	Object.values(mocks).forEach((m) => m.mockReset());
+	ledger.jobs = [];
 	mockAccount.key = '';
 	mockAccount.balance = null;
 	mocks.put.mockResolvedValue(undefined);
@@ -2282,7 +2283,11 @@ test('Try again keeps the draft when Connect is closed without a key', async () 
 	expect(draftsSaved()).toHaveLength(0);
 });
 
+const finishedJob = (id: string): JobRec => ({ id, state: 'done', createdAt: 0 }) as JobRec;
+
 test('Clear finished waits for the stored drafts, so their records are kept', async () => {
+	const job = finishedJob('paid-call');
+	ledger.jobs = [job];
 	const stored = pending<unknown>();
 	mocks.get.mockImplementation(async (_store, key) =>
 		key === 'studio-drafts' ? stored.promise : undefined
@@ -2309,11 +2314,19 @@ test('Clear finished waits for the stored drafts, so their records are kept', as
 	});
 	await cleared;
 	expect(mocks.clear).toHaveBeenCalled();
-	for (const [keep] of mocks.clear.mock.calls)
-		expect(keep({ id: 'paid-call', createdAt: 0 })).toBe(true);
+	for (const [keep] of mocks.clear.mock.calls) expect(keep(job)).toBe(true);
 });
 
 test('Clear finished keeps all batches for pending State reviews, but not saved attempts', async () => {
+	const record = (activityScope: string): JobRec => ({
+		...finishedJob(activityScope),
+		tag: 'studio-state',
+		activityScope
+	});
+	const first = record('state:pending:0'),
+		second = record('state:pending:1'),
+		saved = record('state:saved:0');
+	ledger.jobs = [first, second, saved];
 	mocks.all.mockResolvedValue([
 		{
 			id: 'rig-pending',
@@ -2324,15 +2337,48 @@ test('Clear finished keeps all batches for pending State reviews, but not saved 
 	const s = await import('../../src/studio/state.svelte.ts');
 	await s.cleanUp(0, false);
 	const [[keep]] = mocks.clear.mock.calls;
-	const record = (activityScope: string) => ({
-		id: activityScope,
-		tag: 'studio-state',
-		activityScope,
-		createdAt: 0
+	expect(keep(first)).toBe(true);
+	expect(keep(second)).toBe(true);
+	expect(keep(saved)).toBe(false);
+});
+
+test('Clear finished preserves Shop jobs for a character in Trash and jobs admitted during cleanup', async () => {
+	const receipt = finishedJob('shop-receipt'),
+		finish = finishedJob('shop-finish'),
+		replaced = finishedJob('shop-replaced-finish'),
+		unreferenced = finishedJob('shop-discarded'),
+		newPurchase = finishedJob('shop-new-purchase');
+	ledger.jobs = [receipt, finish, replaced, unreferenced];
+	const character = {
+		id: 'recently-deleted:shop',
+		version: 1,
+		kind: 'character',
+		projectId: 'rig-shop',
+		lineageId: 'rig-shop',
+		name: 'Shop character',
+		context: '',
+		deletedAt: new Date().toISOString(),
+		scope: {},
+		before: {
+			id: 'rig-shop',
+			manifest: fixtureManifest(),
+			itemVariations: {
+				batch: {
+					receiptId: receipt.id,
+					finishes: { hat: { draft: { calls: [{ recId: finish.id, old: [replaced.id] }] } } }
+				}
+			}
+		}
+	};
+	mocks.all.mockResolvedValue([character]);
+	mocks.clear.mockImplementationOnce(async () => {
+		ledger.jobs.push(newPurchase);
+		return 0;
 	});
-	expect(keep(record('state:pending:0'))).toBe(true);
-	expect(keep(record('state:pending:1'))).toBe(true);
-	expect(keep(record('state:saved:0'))).toBe(false);
+	const s = await import('../../src/studio/state.svelte.ts');
+	await s.cleanUp(0, false);
+	const [[keep]] = mocks.clear.mock.calls;
+	expect(ledger.jobs.filter(keep)).toEqual([receipt, finish, replaced, newPurchase]);
 });
 
 test('a failed read of the stored drafts is reported and a new item cannot overwrite them', async () => {

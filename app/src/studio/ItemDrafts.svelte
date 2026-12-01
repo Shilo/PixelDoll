@@ -1,22 +1,34 @@
 <script lang="ts">
-	import { onDestroy, tick, untrack } from 'svelte';
-	import { MediaQuery } from 'svelte/reactivity';
+	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
 	import { formatNumber, t } from 'svelte-whisper';
 	import { app } from '../lib/app.svelte.ts';
-	import { errorMessage } from '../lib/i18n.ts';
+	import { displayMessage, errorMessage } from '../lib/i18n.ts';
+	import { defaultItemVariantCount } from '../lib/items/variations.ts';
 	import { accountTier } from '../lib/pixellab/plans.ts';
 	import type { DirectionName } from '../lib/rig/rig.ts';
 	import type { CellKey } from '../lib/store/manifest.ts';
-	import travelCase from '../ui/variation-case.png?url';
 	import { displayDirection } from './displayDirection.ts';
 	import { displayMove } from './displayMove.ts';
 	import { popoverFocus } from './experience/focus.ts';
 	import { croppedThumbnail } from './experience/thumbnails.svelte.ts';
-	import { CircleAlert, Plus, X } from './icons.ts';
+	import {
+		ArrowLeft,
+		Ban,
+		ChevronRight,
+		CircleAlert,
+		EllipsisVertical,
+		FolderOpen,
+		Plus,
+		Shirt,
+		Trash2
+	} from './icons.ts';
+	import ConfirmDialog from './ConfirmDialog.svelte';
 	import {
 		acceptItemVariation,
 		clearItemVariationPreview,
-		compareItemVariationOutfit,
+		compareItemVariationBatch,
+		discardItemVariation,
+		discardStoppedItemVariationBatch,
 		itemVariationReviewPoses,
 		finishItemVariation,
 		itemVariationBatches,
@@ -27,26 +39,35 @@
 		startItemVariations,
 		type ItemVariationInput
 	} from './itemVariations.svelte.ts';
+	import { itemNameFrom } from './model.ts';
 	import PopoverArrow from './PopoverArrow.svelte';
+	import type { EnhanceSpec } from './promptEnhance.ts';
+	import PromptField from './PromptField.svelte';
 	import Sprite from './Sprite.svelte';
-	import { store, toast } from './state.svelte.ts';
+	import { slotLabel } from './slots.ts';
+	import { store, toast, ui } from './state.svelte.ts';
 
-	let { slot, label, query }: { slot: string; label: string; query: string } = $props();
+	let { slot, label, categoryPicker }: { slot: string; label: string; categoryPicker: Snippet } =
+		$props();
 	type Batch = ReturnType<typeof itemVariationBatches>[number];
 	type Candidate = Batch['candidates'][number];
 	type FinishOffer = NonNullable<Awaited<ReturnType<typeof itemVariationFinishQuote>>>;
 
 	const uid = $props.id();
 	const caseId = uid + '-case';
+	const reviewLabel = (name: string, gens: number) =>
+		t('itemDrafts.reviewFinish', { name, estimate: estimate(gens) });
 	const createId = uid + '-create';
-	const portrait = new MediaQuery('(max-width: 900px) and (orientation: portrait)');
-	const placement = $derived(portrait.current ? 'bottom-start' : 'left-start');
-	const batches = $derived(itemVariationBatches(slot, query, label));
+	const batches = $derived(itemVariationBatches());
 	let panel = $state<HTMLElement>();
 	let createButton = $state<HTMLButtonElement>();
 	let activeId = $state('');
 	let selectedId = $state('');
 	let selectedPose = $state<CellKey>();
+	let empty = $state(false);
+	let discard = $state<{ name: string; candidateId?: string }>();
+	let discarding = $state(false);
+	let discardProblem = $state('');
 	const batch = $derived(batches.find((item) => item.id === activeId));
 	const selected = $derived(batch?.candidates.find((item) => item.id === selectedId));
 	const reviewPoses = $derived(
@@ -59,28 +80,46 @@
 	let creating = $state(false);
 	let createOpen = $state(false);
 	let announcement = $state('');
+	let mounted = true;
 	let request = 0;
 	let name = $state('');
 	let prompt = $state('');
 	let count = $state<number>();
-	const singleQuote = $derived(itemVariationQuote({ slot, name: '', prompt: '', count: 1 }));
-	const counts = $derived(singleQuote?.counts ?? [1]);
-	const defaultCount = $derived.by(() => {
-		const tier = Math.max(1, accountTier(app.balance) ?? 1);
-		return (
-			counts.findLast((candidate) => {
-				const quote = itemVariationQuote({ slot, name: '', prompt: '', count: candidate });
-				return quote && quote.tier <= tier;
-			}) ?? 1
-		);
+	let enhancing = $state(false);
+	let advanced = $state(false);
+	const choices = $derived.by(() => {
+		if (!createOpen) return [];
+		const quoteAt = (count: number) => itemVariationQuote({ slot, name: '', prompt: '', count });
+		const single = quoteAt(1);
+		return (single?.counts ?? []).flatMap((count) => {
+			const price = count === 1 ? single : quoteAt(count);
+			return price ? [{ ...price, count }] : [];
+		});
 	});
+	const defaultCount = $derived(defaultItemVariantCount(choices, accountTier(app.balance)));
+	const choiceIndex = $derived.by(() => {
+		const selected = choices.findIndex((choice) => choice.count === count);
+		return selected >= 0 ? selected : choices.findIndex((choice) => choice.count === defaultCount);
+	});
+	const quote = $derived(choices[choiceIndex]);
+	const suggestedName = $derived(itemNameFrom(prompt) || label);
 	const input: ItemVariationInput = $derived({
 		slot,
-		name: name.trim(),
+		name: name.trim() || suggestedName,
 		prompt: prompt.trim(),
-		count: count ?? defaultCount
+		count: quote?.count ?? 1
 	});
-	const quote = $derived(input.name && input.prompt ? itemVariationQuote(input) : null);
+	const cell = $derived(store.project?.manifest.rig.cell);
+	const enhanceSpec = $derived<EnhanceSpec | null>(
+		cell
+			? { kind: 'item', width: cell.w, height: cell.h, view: store.project?.manifest.rig.view }
+			: null
+	);
+	const promptLimit = 600;
+	const promptId = createId + '-prompt';
+	const countId = createId + '-count';
+	const costId = createId + '-cost';
+	const enhanceScope = `item-draft-enhance:${crypto.randomUUID()}`;
 	const estimate = (gens: number) => t('moves.estimate', { gens: formatNumber(gens) });
 	const draftCount = (count: number) => t('itemDrafts.count', { count, n: formatNumber(count) });
 	const status = (value: Batch['status'] | Candidate['phase']) => {
@@ -105,30 +144,10 @@
 			number: formatNumber(Number(frame) + 1)
 		});
 	}
-	function position(event: {
-		currentTarget: HTMLElement;
-		newState: string;
-		source?: Element | null;
-	}) {
-		const element = event.currentTarget;
-		const rail = portrait.current && element.closest('.equipment-rail')?.getBoundingClientRect();
-		const dock = event.newState === 'open' && rail;
-		if (dock) element.style.setProperty('--draft-deck', Math.max(0, dock.height - 16) + 'px');
-		else element.style.removeProperty('--draft-deck');
-		popoverFocus(event, false, dock ? new DOMRect(dock.left + 8, dock.top, 0, 0) : undefined);
-	}
-	function reposition() {
-		requestAnimationFrame(() => {
-			for (const id of [caseId, createId]) {
-				const element = document.getElementById(id);
-				if (element?.matches(':popover-open'))
-					position({ currentTarget: element, newState: 'open' });
-			}
-		});
-	}
-	function currentOutfit(keepPose = false) {
+	function currentOutfit(compare = false, remove = false) {
 		request++;
-		if (keepPose) compareItemVariationOutfit();
+		empty = remove;
+		if (compare) compareItemVariationBatch(activeId, remove);
 		else clearItemVariationPreview();
 		selectedPose = undefined;
 		selectedId = '';
@@ -136,30 +155,58 @@
 		reviewing = false;
 		pricing = false;
 	}
-	function beforeCaseToggle(event: ToggleEvent) {
-		if (event.newState !== 'closed') return;
+	async function closeCase() {
+		const opener = uid + '-' + activeId;
 		currentOutfit();
 		activeId = '';
+		await tick();
+		(document.getElementById(opener) || createButton)?.focus();
 	}
 	onDestroy(() => {
-		if (activeId) currentOutfit();
-		for (const id of [caseId, createId]) {
-			const element = document.getElementById(id);
-			if (element?.matches(':popover-open')) {
-				element.hidePopover();
-				position({ currentTarget: element, newState: 'closed' });
-			}
-		}
+		mounted = false;
+		clearItemVariationPreview();
 	});
 	const focusHeading = (element: HTMLElement) =>
 		element.querySelector<HTMLElement>('h3')?.focus({ preventScroll: true });
-	function panelToggle(event: ToggleEvent & { currentTarget: HTMLElement }) {
-		position(event);
-		const element = event.currentTarget;
-		if (event.newState === 'open')
-			requestAnimationFrame(() => {
-				if (element.matches(':popover-open')) focusHeading(element);
-			});
+	async function openCase(item: Batch) {
+		activeId = item.id;
+		currentOutfit(true);
+		await tick();
+		if (!panel) return;
+		focusHeading(panel);
+		panel.scrollIntoView({ block: 'nearest' });
+	}
+	async function discardSelected() {
+		if (!batch || !discard) return;
+		const batchId = batch.id;
+		const { candidateId } = discard;
+		discarding = true;
+		discardProblem = '';
+		try {
+			if (candidateId) await discardItemVariation(batchId, candidateId);
+			else await discardStoppedItemVariationBatch(batchId);
+			discard = undefined;
+			if (selectedId === candidateId) currentOutfit(true);
+			if (!batches.some((entry) => entry.id === batchId)) await closeCase();
+			else {
+				await tick();
+				if (panel) focusHeading(panel);
+			}
+		} catch (error) {
+			discardProblem = displayMessage(errorMessage(error));
+		} finally {
+			discarding = false;
+		}
+	}
+	async function openCreate() {
+		createOpen = true;
+		await tick();
+		document.getElementById(createId + '-title')?.focus();
+	}
+	async function closeCreate() {
+		createOpen = false;
+		await tick();
+		createButton?.focus();
 	}
 	async function choose(batch: Batch, candidate: Candidate) {
 		const chosenRequest = ++request;
@@ -180,10 +227,33 @@
 			if (chosenRequest === request) pricing = false;
 		}
 	}
+	function stepBack() {
+		if (createOpen) void closeCreate();
+		else if (reviewing) void review(false);
+		else void closeCase();
+	}
+	function shopEscape(node: HTMLElement) {
+		function back(event: KeyboardEvent) {
+			if (
+				event.key !== 'Escape' ||
+				event.repeat ||
+				event.defaultPrevented ||
+				document.fullscreenElement ||
+				ui.sheet ||
+				document.querySelector(':popover-open, dialog:modal') ||
+				(event.target as HTMLElement).closest('select')
+			)
+				return;
+			event.preventDefault();
+			stepBack();
+		}
+		node.addEventListener('keydown', back);
+		return () => node.removeEventListener('keydown', back);
+	}
 	async function review(show: boolean) {
 		reviewing = show;
 		await tick();
-		if (panel?.matches(':popover-open')) focusHeading(panel);
+		if (panel) focusHeading(panel);
 	}
 	async function finish(batch: Batch, candidate: Candidate, offer: FinishOffer) {
 		busy = true;
@@ -205,11 +275,7 @@
 			await review(false);
 			return;
 		}
-		const grid = panel?.closest('.slot-tiles');
-		panel?.hidePopover();
-		await tick();
-		const tile = grid?.querySelector<HTMLElement>(`[data-tile="${CSS.escape(id)}"]`);
-		(tile || grid?.querySelector<HTMLElement>('[data-item-draft-case]') || createButton)?.focus();
+		await closeCase();
 	}
 	$effect(() => {
 		if (busy || !activeId || !panel) return;
@@ -217,7 +283,8 @@
 		if (saved) {
 			const batchId = activeId;
 			untrack(() => void leaveSaved(batchId, saved.id));
-		} else if (!batch && !selectedId) untrack(() => panel?.hidePopover());
+		} else if (!batch) untrack(() => void closeCase());
+		else if (selectedId && !selected) untrack(() => currentOutfit(true));
 	});
 	async function add(batch: Batch, candidate: Candidate) {
 		busy = true;
@@ -233,411 +300,512 @@
 	}
 	async function create(event: SubmitEvent) {
 		event.preventDefault();
-		if (!quote || creating) return;
-		const formPanel = (event.currentTarget as HTMLElement).closest<HTMLElement>('[popover]');
-		const before = new Set(batches.map((entry) => entry.id));
+		if (!quote || !input.prompt || creating || enhancing) return;
 		creating = true;
 		try {
-			if (!(await startItemVariations(input, quote))) return;
-			name = '';
-			prompt = '';
-			count = undefined;
-			if (formPanel?.matches(':popover-open')) {
-				formPanel.hidePopover();
-				await tick();
-				const added = batches.find((entry) => !before.has(entry.id));
-				if (added) document.getElementById(uid + '-' + added.id)?.focus();
-			}
+			await startItemVariations(
+				input,
+				quote,
+				(id) => void created(id),
+				(preparing) => {
+					if (mounted) creating = preparing;
+				}
+			);
 		} catch (error) {
 			toast(errorMessage(error), { tone: 'danger', error });
 		} finally {
 			creating = false;
 		}
 	}
+	async function created(id: string) {
+		if (!mounted) return;
+		name = '';
+		prompt = '';
+		count = undefined;
+		advanced = false;
+		if (!createOpen) return;
+		await closeCreate();
+		document.getElementById(uid + '-' + id)?.focus();
+	}
 </script>
 
-<svelte:window onresize={reposition} />
-
-{#snippet closeButton(id: string)}
-	<button
-		class="bu-action icon"
-		data-variant="quiet"
-		type="button"
-		aria-label={t('common.close')}
-		popovertarget={id}
-		popovertargetaction="hide"><X size={16} /></button
-	>
-{/snippet}
-
-{#each batches as item (item.id)}
-	{@const countText = draftCount(item.candidates.length)}
-	{@const stateText = item.status === 'ready' ? countText : status(item.status)}
-	<button
-		id={uid + '-' + item.id}
-		class="bu-tile item-tile"
-		type="button"
-		popovertarget={caseId}
-		aria-expanded={activeId === item.id}
-		data-item-draft-case
-		onclick={() => {
-			if (!panel?.matches(':popover-open')) activeId = item.id;
-		}}
-	>
-		<span class="bu-tile-art case-art" aria-hidden="true"><img src={travelCase} alt="" /></span>
-		<span
-			class={[
-				'tile-caption generation-caption',
-				{ 'with-diacritics': /\p{M}/u.test((item.name + stateText).normalize('NFD')) }
-			]}
-		>
-			<span class="generation-time bu-muted small">{stateText}</span>
-			<span class="bu-tile-label tile-name">{item.name}</span>
-		</span>
-	</button>
-{/each}
-
-<div
-	id={caseId}
-	bind:this={panel}
-	class={['bu-popover-anchor item-drafts', { docked: portrait.current }]}
-	data-placement={placement}
-	popover
-	role="dialog"
-	aria-labelledby={caseId + '-title'}
-	onbeforetoggle={beforeCaseToggle}
-	ontoggle={panelToggle}
->
-	<PopoverArrow />
-	<div class="bu-popover-surface bu-floating draft-surface">
-		<header>
-			<h3 id={caseId + '-title'} tabindex="-1">
-				{reviewing && selected
-					? t('itemDrafts.finish', { name: selected.name })
-					: batch
-						? t('itemDrafts.tryOn', { name: batch.name })
-						: t('itemDrafts.previews')}
-			</h3>
-			{@render closeButton(caseId)}
-		</header>
-		{#if batch}
-			<div class="draft-scroll">
-				{#if reviewing && selected && finishOffer}
-					<p class="muted small">{t('itemDrafts.sourcePose', { pose: pose(batch.key) })}</p>
-					<p>{t('moves.frames', { count: finishOffer.frames })}</p>
-					<p class="muted small">{t('itemDrafts.preserve')}</p>
-					{#if selected.warning}
-						<p class="draft-warning"><CircleAlert size={16} />{t('studioModel.health.look')}</p>
-					{/if}
-					<div class="draft-actions">
-						<button
-							class="bu-action"
-							data-variant="quiet"
-							type="button"
-							onclick={() => review(false)}
-						>
-							{t('common.back')}
-						</button>
-						<button
-							class="bu-action"
-							data-variant="primary"
-							type="button"
-							disabled={busy || selected.phase === 'finishing'}
-							onclick={() => selected && finishOffer && finish(batch, selected, finishOffer)}
-						>
-							{busy || selected.phase === 'finishing'
-								? status('finishing')
-								: t('itemDrafts.generateFrames', { estimate: estimate(finishOffer.gens) })}
-						</button>
-					</div>
-				{:else}
-					<div class="pose-line">
-						<p class="muted small">
-							{batch.status === 'ready'
-								? t('itemDrafts.sourcePose', { pose: pose(batch.key) })
-								: status(batch.status)}
-						</p>
-						<button
-							class="bu-action"
-							data-variant="quiet"
-							type="button"
-							aria-pressed={!selected}
-							disabled={busy}
-							onclick={() => currentOutfit(true)}>{t('itemDrafts.currentOutfit')}</button
-						>
-					</div>
-					{#if selected && reviewPoses.length > 1}
-						<select
-							class="bu-select"
-							aria-label={t('generationDetails.settings.frame')}
-							bind:value={selectedPose}
-							onchange={() => selected && previewItemVariation(batch.id, selected.id, selectedPose)}
-						>
-							{#each reviewPoses as key (key)}<option value={key}>{pose(key)}</option>{/each}
-						</select>
-					{/if}
-					{#if batch.candidates.length}
-						<div class="draft-grid" role="group" aria-label={t('itemDrafts.previews')}>
-							{#each batch.candidates as candidate (candidate.id)}
-								{@const img = candidate.image
-									? (croppedThumbnail(candidate.image) ?? candidate.image)
-									: null}
-								<button
-									class="bu-tile draft-tile"
-									type="button"
-									aria-pressed={selectedId === candidate.id}
-									disabled={!img || busy}
-									onclick={() => choose(batch, candidate)}
-								>
-									<span class="bu-tile-art" aria-hidden="true">
-										{#if img}<Sprite {img} k={3} limit={42} label="" />{/if}
-									</span>
-									<span class="bu-tile-label">{candidate.name}</span>
-									{#if candidate.phase === 'finishing' || candidate.phase === 'stopped' || candidate.warning}
-										<span class="small muted draft-status">
-											{#if candidate.phase === 'finishing' || candidate.phase === 'stopped'}
-												{status(candidate.phase)}
-											{/if}
-											{#if candidate.warning}
-												<span class="draft-warning">
-													<CircleAlert size={13} />{t('studioModel.health.look')}
-												</span>
-											{/if}
-										</span>
-									{/if}
-								</button>
-							{/each}
-						</div>
-					{/if}
-					{#if selected}
-						<div class="draft-actions">
-							{#if selected.phase === 'complete' || (selected.phase === 'preview' && finishOffer?.gens === 0)}
-								<button
-									class="bu-action"
-									type="button"
-									data-variant="primary"
-									disabled={busy}
-									onclick={() => selected && add(batch, selected)}>{t('itemDrafts.addFree')}</button
-								>
-							{:else if pricing}
-								<p class="small muted" role="status">{t('common.preparing')}</p>
-							{:else if selected.phase === 'preview' && finishOffer}
-								<button
-									class="bu-action"
-									type="button"
-									data-variant="primary"
-									disabled={busy}
-									onclick={() => review(true)}
-								>
-									{t('itemDrafts.reviewFinish', {
-										name: selected.name,
-										estimate: estimate(finishOffer.gens)
-									})}
-								</button>
-							{:else if selected.phase === 'preview'}
-								<p class="small muted" role="status">{t('itemDrafts.finishUnavailable')}</p>
-							{/if}
-						</div>
-					{/if}
-				{/if}
-			</div>
+{#if !batch && !createOpen}
+	{#if !batches.length}
+		<p class="shop-note">{t(slot ? 'itemDrafts.shopEmpty' : 'itemRoute.errors.variantSource')}</p>
+	{/if}
+	<div class="slot-tiles">
+		{#if itemVariationEligible(slot)}
+			<button
+				bind:this={createButton}
+				class="bu-tile item-tile"
+				type="button"
+				data-variant="add"
+				data-trail="shop.newDrafts"
+				onclick={openCreate}
+			>
+				<span class="bu-tile-art" aria-hidden="true"><Plus size={26} /></span>
+				<span class="tile-caption"
+					><span class="bu-tile-label">{t('itemDrafts.newPreviews')}</span></span
+				>
+			</button>
 		{/if}
+		{#each batches as item (item.id)}
+			<button
+				id={uid + '-' + item.id}
+				class="bu-tile item-tile"
+				type="button"
+				data-item-draft-case
+				onclick={() => openCase(item)}
+			>
+				<span class="bu-tile-art case-art" aria-hidden="true">
+					{#each item.candidates
+						.filter((candidate) => candidate.image)
+						.slice(0, 3) as candidate (candidate.id)}
+						{#if candidate.image}<Sprite
+								img={croppedThumbnail(candidate.image) ?? candidate.image}
+								k={2}
+								limit={27}
+								label=""
+							/>{/if}
+					{:else}
+						<FolderOpen size={25} />
+					{/each}
+				</span>
+				<span
+					class="tile-caption generation-caption"
+					title={slotLabel(store.project?.manifest, item.slot)}
+				>
+					<span class="generation-time bu-muted small">
+						{item.status === 'ready' ? draftCount(item.candidates.length) : status(item.status)}
+					</span>
+					<span class="bu-tile-label tile-name">{item.name}</span>
+				</span>
+			</button>
+		{/each}
 	</div>
-</div>
-
-{#if (!query.trim() && itemVariationEligible(slot)) || creating || createOpen}
-	<button
-		bind:this={createButton}
-		class="bu-tile item-tile"
-		type="button"
-		data-variant="add"
-		data-trail="wardrobe.newPreviews"
-		popovertarget={createId}
+{:else if batch}
+	<section
+		class="draft-case"
+		id={caseId}
+		bind:this={panel}
+		aria-labelledby={caseId + '-title'}
+		{@attach shopEscape}
 	>
-		<span class="bu-tile-art" aria-hidden="true"><Plus size={26} /></span>
-		<span class="tile-caption"
-			><span class="bu-tile-label">{t('itemDrafts.newPreviews')}</span></span
-		>
-	</button>
-	<div
-		id={createId}
-		class={['bu-popover-anchor item-drafts', { docked: portrait.current }]}
-		data-placement={placement}
-		popover
-		role="dialog"
-		aria-labelledby={createId + '-title'}
-		onbeforetoggle={(event) => (createOpen = event.newState === 'open')}
-		ontoggle={panelToggle}
-	>
-		<PopoverArrow />
-		<form class="bu-popover-surface bu-floating draft-surface" onsubmit={create}>
-			<header>
-				<h3 id={createId + '-title'} tabindex="-1">
-					{t('itemDrafts.newInSlot', { slot: label })}
-				</h3>
-				{@render closeButton(createId)}
-			</header>
-			<div class="draft-scroll create">
-				<label>
-					{t('itemDrafts.itemName')}
-					<input class="bu-input" bind:value={name} required />
-				</label>
-				<label>
-					{t('common.prompt')}
-					<textarea class="bu-input" bind:value={prompt} rows="2" required></textarea>
-				</label>
-				<label>
-					{t('itemDrafts.quantity')}
-					<select
-						class="bu-select"
-						value={input.count}
-						onchange={(event) => (count = Number(event.currentTarget.value))}
-					>
-						{#each counts as amount (amount)}
-							<option value={amount}>{formatNumber(amount)}</option>
-						{/each}
-					</select>
-				</label>
-				{#if quote}<p class="muted small">
-						{t('itemDrafts.sourcePose', { pose: pose(quote.key) })}
-					</p>{/if}
+		<header class="shop-header">
+			<button
+				class="bu-action icon"
+				data-variant="quiet"
+				type="button"
+				aria-label={t('common.back')}
+				onclick={stepBack}
+			>
+				<ArrowLeft size={18} />
+			</button>
+			<h3 id={caseId + '-title'} tabindex="-1">
+				{reviewing && selected ? t('itemDrafts.finish', { name: selected.name }) : batch.name}
+			</h3>
+		</header>
+		<div class="draft-scroll">
+			{#if reviewing && selected && finishOffer}
+				<p class="muted small">{t('itemDrafts.sourcePose', { pose: pose(batch.key) })}</p>
+				<p>{t('moves.frames', { count: finishOffer.frames })}</p>
+				<p class="muted small">{t('itemDrafts.preserve')}</p>
+				{#if selected.warning}
+					<p class="draft-warning"><CircleAlert size={16} />{t('studioModel.health.look')}</p>
+				{/if}
 				<div class="draft-actions">
 					<button
 						class="bu-action"
 						data-variant="primary"
-						type="submit"
-						disabled={!quote || creating}
+						type="button"
+						disabled={busy || selected.phase === 'finishing'}
+						onclick={() => selected && finishOffer && finish(batch, selected, finishOffer)}
 					>
-						{creating
-							? t('common.preparing')
-							: quote
-								? t('itemDrafts.generateCost', { estimate: estimate(quote.gens) })
-								: t('itemDrafts.generate')}
+						{busy || selected.phase === 'finishing'
+							? status('finishing')
+							: t('itemDrafts.generateFrames', { estimate: estimate(finishOffer.gens) })}
 					</button>
 				</div>
+			{:else}
+				{#if batch.status !== 'ready'}
+					<p class="muted small" role="status">{status(batch.status)}</p>
+					{#if batch.status === 'stopped' && !batch.candidates.length}
+						<button
+							class="bu-action"
+							data-variant="quiet"
+							type="button"
+							onclick={() => {
+								discardProblem = '';
+								discard = { name: batch.name };
+							}}><Trash2 size={16} />{t('itemDrafts.discardDraft')}</button
+						>
+					{/if}
+				{/if}
+				{#if batch.candidates.length}
+					<div class="slot-tiles" role="group" aria-label={t('itemDrafts.previews')}>
+						{#each [false, true] as remove (remove)}
+							<button
+								class="bu-tile item-tile"
+								type="button"
+								data-variant="empty"
+								aria-pressed={!selectedId && empty === remove}
+								disabled={busy}
+								onclick={() => currentOutfit(true, remove)}
+							>
+								<span class="bu-tile-art" aria-hidden="true">
+									{#if remove}<Ban size={24} />{:else}<Shirt size={24} />{/if}
+								</span>
+								<span class="tile-caption"
+									><span class="bu-tile-label">
+										{remove ? t('wardrobe.empty') : t('itemDrafts.currentOutfit')}
+									</span></span
+								>
+							</button>
+						{/each}
+						{#each batch.candidates as candidate (candidate.id)}
+							{@const moreId = uid + '-options-' + candidate.id}
+							<div class="tile-wrap">
+								<button
+									class="bu-tile item-tile"
+									type="button"
+									aria-pressed={selectedId === candidate.id}
+									disabled={!candidate.image || busy}
+									onclick={() => choose(batch, candidate)}
+								>
+									<span class="bu-tile-art" aria-hidden="true">
+										{#if candidate.image}<Sprite
+												img={croppedThumbnail(candidate.image) ?? candidate.image}
+												k={3}
+												limit={65}
+												label=""
+											/>{/if}
+									</span>
+									<span class="tile-caption generation-caption">
+										{#if candidate.phase === 'finishing' || candidate.phase === 'stopped' || candidate.warning}
+											<span class="generation-time bu-muted small">
+												{candidate.phase === 'finishing' || candidate.phase === 'stopped'
+													? status(candidate.phase)
+													: t('studioModel.health.look')}
+											</span>
+										{/if}
+										<span class="bu-tile-label tile-name">{candidate.name}</span>
+									</span>
+								</button>
+								{#if candidate.discardable}
+									<button
+										class="bu-tile-more tile-more"
+										type="button"
+										popovertarget={moreId}
+										aria-label={t('wardrobe.moreOptionsForName', { name: candidate.name })}
+										><EllipsisVertical size={16} /></button
+									>
+									<div
+										id={moreId}
+										popover
+										class="bu-popover-anchor"
+										data-placement="bottom-end"
+										ontoggle={(event) => popoverFocus(event)}
+									>
+										<PopoverArrow />
+										<div class="bu-popover-surface bu-floating">
+											<button
+												class="bu-action"
+												data-variant="quiet"
+												type="button"
+												onclick={(event) => {
+													event.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover();
+													discardProblem = '';
+													discard = { name: candidate.name, candidateId: candidate.id };
+												}}><Trash2 size={16} />{t('itemDrafts.discardDraft')}</button
+											>
+										</div>
+									</div>
+								{/if}
+							</div>
+						{/each}
+					</div>
+				{/if}
+			{/if}
+			{#if selected && reviewPoses.length > 1}
+				<select
+					class="bu-select"
+					aria-label={t('generationDetails.settings.frame')}
+					bind:value={selectedPose}
+					onchange={() => selected && previewItemVariation(batch.id, selected.id, selectedPose)}
+				>
+					{#each reviewPoses as key (key)}
+						<option value={key}>{pose(key)}</option>
+					{/each}
+				</select>
+			{/if}
+			{#if selected?.phase === 'preview' && !pricing && !finishOffer}
+				<p class="small muted" role="status">{t('itemDrafts.finishUnavailable')}</p>
+			{/if}
+		</div>
+		{#if !reviewing && selected}
+			<div class="selection-action">
+				{#if selected.phase === 'complete' || (selected.phase === 'preview' && finishOffer?.gens === 0)}
+					<button
+						class="bu-action"
+						data-variant="primary"
+						type="button"
+						aria-label={t('itemDrafts.addFree')}
+						disabled={busy}
+						onclick={() => selected && add(batch, selected)}
+					>
+						{t('itemDrafts.addShort')}
+					</button>
+				{:else if pricing}
+					<span class="sr" role="status">{t('common.preparing')}</span>
+				{:else if selected.phase === 'preview' && finishOffer}
+					<button
+						class="bu-action"
+						data-variant="primary"
+						type="button"
+						aria-label={reviewLabel(selected.name, finishOffer.gens)}
+						disabled={busy}
+						onclick={() => review(true)}
+					>
+						{t('itemDrafts.finishShort', { estimate: estimate(finishOffer.gens) })}
+					</button>
+				{/if}
 			</div>
-		</form>
-	</div>
+		{/if}
+	</section>
+{:else if createOpen}
+	<form id={createId} {@attach shopEscape} onsubmit={create} aria-labelledby={createId + '-title'}>
+		<header class="shop-header">
+			<button
+				class="bu-action icon"
+				data-variant="quiet"
+				type="button"
+				aria-label={t('common.back')}
+				onclick={stepBack}
+			>
+				<ArrowLeft size={18} />
+			</button>
+			<h3 id={createId + '-title'} tabindex="-1">{t('itemDrafts.newPreviews')}</h3>
+		</header>
+		<div class="draft-scroll create">
+			{@render categoryPicker()}
+
+			{#if quote}
+				<div class="pose-line">
+					<label for={countId}>{t('itemDrafts.quantity')}</label>
+					<span aria-hidden="true">{formatNumber(quote.count)}</span>
+				</div>
+				<input
+					id={countId}
+					class="bu-focus draft-count"
+					type="range"
+					min={0}
+					max={choices.length - 1}
+					step={1}
+					value={choiceIndex}
+					aria-valuetext={formatNumber(quote.count)}
+					aria-describedby={costId}
+					disabled={creating || choices.length < 2}
+					oninput={(event) => (count = choices[event.currentTarget.valueAsNumber]?.count)}
+				/>
+				<p id={costId} class="pose-line muted small">
+					<span
+						>{t(quote.count === 1 ? 'itemDrafts.editAnimationPro' : 'itemDrafts.inpaintPro')}</span
+					>
+					<span>{estimate(quote.gens)}</span>
+				</p>
+				{#if quote.tier > Math.max(1, accountTier(app.balance) ?? 1)}
+					<p class="muted small">{t('tierNotice.requiredTitle', { tier: quote.tier })}</p>
+				{/if}
+				<p class="muted small">
+					{t('itemDrafts.sourcePose', { pose: pose(quote.key) })}
+				</p>
+			{/if}
+			<div class="draft-prompt">
+				<label for={promptId}>{t('common.prompt')}</label>
+				<PromptField
+					id={promptId}
+					value={prompt}
+					onvalue={(text) => (prompt = text)}
+					spec={enhanceSpec}
+					activity={{ scope: enhanceScope, label: t('create.form.enhancePrompt') }}
+					bind:busy={enhancing}
+					disabled={creating}
+					maxOutput={promptLimit}
+					maxlength={promptLimit}
+					rows={2}
+				/>
+			</div>
+			<details class="disclosure" bind:open={advanced}>
+				<summary><ChevronRight size={14} />{t('common.advanced')}</summary>
+				<div>
+					<label class="draft-name">
+						{t('itemDrafts.itemName')}
+						<input
+							class="bu-input"
+							bind:value={name}
+							placeholder={suggestedName}
+							disabled={creating}
+						/>
+					</label>
+				</div>
+			</details>
+			<div class="draft-actions">
+				<button
+					class="bu-action"
+					data-variant="primary"
+					type="submit"
+					disabled={!quote || !input.prompt || creating || enhancing}
+				>
+					{creating
+						? t('common.preparing')
+						: quote
+							? t('itemDrafts.generateCost', { estimate: estimate(quote.gens) })
+							: t('itemDrafts.generate')}
+				</button>
+			</div>
+		</div>
+	</form>
+{/if}
+
+{#if discard}
+	<ConfirmDialog
+		title={t('itemDrafts.discardNamed', { name: discard.name })}
+		action={t('common.discard')}
+		busy={discarding}
+		problem={discardProblem}
+		onconfirm={discardSelected}
+		oncancel={() => (discard = undefined)}
+	>
+		<p>{t('itemDrafts.discardNote')}</p>
+	</ConfirmDialog>
 {/if}
 
 <span class="sr" role="status">{announcement}</span>
 
 <style>
-	.case-art img {
-		width: min(64px, 100%);
-		height: auto;
-	}
-	.item-drafts {
-		width: min(350px, calc(100vw - 16px));
-	}
-	.docked :global(.bu-popover-arrow) {
-		visibility: hidden;
-	}
-	.docked .draft-surface {
-		/* Keep the portrait deck below the stage. Floating UI also caps the surface to the viewport. */
-		max-height: var(--draft-deck) !important;
-	}
-	.draft-surface {
+	.case-art {
 		display: flex;
-		flex-direction: column;
-		overflow: hidden;
+		align-items: center;
+		justify-content: center;
+		gap: 1px;
 	}
-	header {
+	.case-art > :global(*) {
+		min-width: 0;
+		max-width: 33%;
+	}
+	.shop-header {
 		display: flex;
-		flex: none;
-		justify-content: space-between;
 		align-items: center;
 		gap: 8px;
-		padding: 4px 12px;
+		margin-block-end: 6px;
 	}
-	header h3 {
+	.shop-header h3 {
 		min-width: 0;
 		margin: 0;
 		font-size: 1rem;
 		overflow-wrap: anywhere;
 	}
-	header button {
+	.shop-header button {
 		flex: none;
 		min-width: 44px;
 		min-height: 44px;
 	}
 	.draft-scroll {
 		display: grid;
-		grid-auto-rows: max-content;
 		gap: 8px;
-		min-height: 0;
-		overflow: auto;
-		padding: 3px 12px 12px;
+		min-width: 0;
+		padding-block-end: 4px;
 	}
 	p {
 		margin: 0;
 	}
-	.pose-line,
+	.pose-line {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+	.draft-count {
+		min-height: 44px;
+		accent-color: var(--bu-accent);
+	}
+	.draft-prompt {
+		min-width: 0;
+		display: grid;
+		gap: 5px;
+	}
+	.shop-note {
+		margin-block: 4px 12px;
+	}
+	.draft-case {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-rows: auto minmax(0, 1fr);
+		height: 100%;
+		align-items: center;
+		column-gap: 6px;
+	}
+	.draft-case .shop-header {
+		grid-area: 1 / 1;
+		margin-block-end: 0;
+	}
+	.draft-case .shop-header h3 {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.draft-case .draft-scroll {
+		grid-area: 2 / 1 / auto / -1;
+		align-self: stretch;
+		align-content: start;
+		min-height: 0;
+		overflow: auto;
+		padding: 6px 3px 4px;
+	}
+	.selection-action {
+		grid-area: 1 / 2;
+	}
+	.selection-action button {
+		min-height: 44px;
+		max-width: min(46vw, 160px);
+		padding-inline: 8px;
+		font-size: 0.85rem;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	.slot-tiles {
+		grid-template-columns: repeat(auto-fill, minmax(max(82px, calc((100% - 24px) / 4)), 1fr));
+	}
+	@media (max-width: 360px) {
+		.draft-case .slot-tiles {
+			grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+		}
+	}
+
 	.draft-actions {
 		display: flex;
+		justify-content: flex-end;
 		align-items: center;
 		flex-wrap: wrap;
 		gap: 4px 8px;
 	}
-	.pose-line {
-		justify-content: space-between;
-	}
-	.draft-actions {
-		justify-content: flex-end;
-	}
-	.draft-actions:empty {
-		display: none;
-	}
-	:is(.draft-actions, .pose-line) button {
+	.draft-actions button {
 		min-height: 44px;
 		max-width: 100%;
 		white-space: normal;
 		overflow-wrap: anywhere;
 	}
-	.draft-grid {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 6px;
-		padding: 3px;
-	}
-	.draft-tile {
-		min-width: 0;
-		padding: 4px;
-		font-size: 0.8rem;
-	}
-	.draft-tile .bu-tile-label {
-		max-width: 100%;
-		white-space: normal;
-		overflow-wrap: anywhere;
-	}
-	.draft-tile .bu-tile-art {
-		min-height: 42px;
-	}
 	.draft-warning {
 		display: flex;
 		align-items: center;
-		justify-content: center;
 		gap: 4px;
-	}
-	.draft-warning :global(svg) {
-		flex: none;
-	}
-	.draft-status {
-		max-width: 100%;
-		overflow-wrap: anywhere;
 	}
 	.create label {
 		display: grid;
 		gap: 5px;
 	}
-	.create :is(input, textarea, select) {
+	.create input {
 		width: 100%;
-	}
-	@media (max-width: 360px) {
-		.docked .draft-grid {
-			grid-auto-flow: column;
-			grid-auto-columns: minmax(74px, 31%);
-			grid-template-columns: none;
-			overflow-x: auto;
-		}
 	}
 </style>

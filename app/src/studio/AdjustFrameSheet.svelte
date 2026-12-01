@@ -25,6 +25,7 @@
 	import { downloadCharacterZip } from './download.svelte.ts';
 	import { ArrowDown, ArrowUp, Download, WandSparkles } from './icons.ts';
 	import NumberStepper from './NumberStepper.svelte';
+	import { experience, setMode } from './experience/state.svelte.ts';
 	import {
 		adjustCharacter,
 		blockedByWork,
@@ -52,7 +53,16 @@
 	const inRange = $derived(!!facts && size >= facts.min && size <= facts.max);
 	const issue = $derived(facts && valid ? frameIssue(facts, { size, dy }) : undefined);
 	const changed = $derived(!!facts && valid && (size !== current || dy !== 0));
-	const blocked = $derived(frameEditsBlocked(id));
+	const shopDrafts = $derived(!!Object.keys(loaded?.rec.itemVariations ?? {}).length);
+	const blocked = $derived(
+		frameEditsBlocked(id) ||
+			(shopDrafts
+				? new LocalizedError(
+						'Keep or dismiss this character’s item drafts before adjusting the frame.',
+						'adjustFrame.errors.resolveDrafts'
+					)
+				: '')
+	);
 	const short = $derived(!!facts?.room && roomShort(facts.room));
 	// The highest cost step the new frame crosses that the current one stays under: one consequence, at the decision.
 	const step = $derived(
@@ -281,7 +291,16 @@
 				{#if blocked}<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
 						{displayError(blocked)}
 					</p>{/if}
-				{#if blockedByWork(blocked)}<button
+				{#if shopDrafts && doc.id === id && experience.screen === 'studio'}
+					<button
+						class="bu-btn"
+						onclick={() => {
+							ui.sheet = null;
+							setMode('preview');
+							ui.tab = 'shop';
+						}}>{openerLabel(t('experience.tabShop'))}<SurfaceChevron /></button
+					>
+				{:else if blockedByWork(blocked)}<button
 						class="bu-btn"
 						data-trail="adjustFrame.viewPendingWork"
 						onclick={() =>

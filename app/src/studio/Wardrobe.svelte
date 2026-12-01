@@ -80,8 +80,6 @@
 	import { openGenerationReview } from './state.svelte.ts';
 	import { watchListSpacer } from './listSpacer.ts';
 	import Thumb from './Thumb.svelte';
-	import ItemDrafts from './ItemDrafts.svelte';
-	import { itemVariationBatches } from './itemVariations.svelte.ts';
 	import VariationMockup from './VariationMockup.svelte';
 	import VariationFolderMockup from './VariationFolderMockup.svelte';
 	import type { FolderStyle } from './variationMockup.svelte.ts';
@@ -563,9 +561,7 @@
 					others: s.others.filter((x) => matchesSearch([x.item.name, s.label, x.sourceName], query))
 				};
 			})
-			.filter(
-				(s) => s.items.length + s.pending.length + s.others.length + itemDraftCount(s, query) > 0
-			);
+			.filter((s) => s.items.length + s.pending.length + s.others.length > 0);
 	});
 	const filteredNotShown = $derived(
 		favoritesOnly
@@ -574,22 +570,11 @@
 				? notShown.filter((c) => matchesSearch([c.label], query))
 				: notShown
 	);
-	function itemDraftCount(s: Section, search = '') {
-		return favoritesOnly || s.fromOthers || folderTreatment
-			? 0
-			: itemVariationBatches(s.key, search, s.label).length;
-	}
 	const searchTotal = $derived(
-		sections.reduce(
-			(n, s) => n + s.items.length + s.pending.length + s.others.length + itemDraftCount(s),
-			0
-		)
+		sections.reduce((n, s) => n + s.items.length + s.pending.length + s.others.length, 0)
 	);
 	const searchShown = $derived(
-		filteredSections.reduce(
-			(n, s) => n + s.items.length + s.pending.length + s.others.length + itemDraftCount(s, query),
-			0
-		)
+		filteredSections.reduce((n, s) => n + s.items.length + s.pending.length + s.others.length, 0)
 	);
 	// The summary counts Not shown as one row: a hidden slot can match a category word without being a searchable item.
 	const summaryTotal = $derived(
@@ -1596,11 +1581,6 @@
 				><span class="bu-tile-art tile-art" aria-hidden="true"><Plus size={26} /></span
 				>{@render tileCaption(t('common.new'), false)}</button
 			>
-		{/if}
-		{#if !picked && !s.fromOthers && !favoritesOnly && !folderTreatment && !isDemo()}
-			{#key doc.id}
-				<ItemDrafts slot={s.key} label={s.label} {query} />
-			{/key}
 		{/if}
 	</div>
 {/snippet}

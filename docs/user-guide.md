@@ -263,13 +263,14 @@ and asks for standing views. Missing item frames stay hidden in preview and empt
 
 ### Try on item drafts
 
-Use **New previews** in an eligible Wardrobe category to draw one or more designs on one saved character pose. The
-form shows the source and generation estimate. It defaults to the largest sheet your PixelLab plan supports.
-A 64 × 64 frame fits 16 previews on a Tier 1 sheet or 64 on a Tier 2 or higher sheet.
+Open **Shop** in Preview and choose **New drafts**. Pick a category and describe the item. The slider shows
+how many drafts PixelLab can draw on one saved character pose and estimates the cost before you enter a prompt.
+A 64 × 64 character starts with 16 drafts for about 10 gens. The prompt supplies the name unless you enter one under
+**Advanced**.
 
-The results arrive in a travel case in that category. Open it and select a draft to try it on. The case stays open
-while you compare. **Current outfit** shows the same pose with your saved equipment. Click outside or press Escape
-to end the try-on.
+The results arrive in a folder in Shop. Its cover shows up to three drafts. Open it and select a draft to try it on.
+**Current outfit** shows the same pose with your saved equipment. **Empty** takes off the item in that category
+for comparison. Back closes the folder. Use a draft's options to discard it.
 
 Choose **Finish** to review the missing frames and their cost. PixelDoll keeps the chosen preview and generates only
 the remaining independently drawn frames. Mirrored views reuse their source. Once those frames are ready, the finished

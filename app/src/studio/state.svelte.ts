@@ -5266,9 +5266,19 @@ export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number;
 	await loadGens(); // before the drafts load, `gens` is empty and their records would look unreferenced
 	const drafts = [...gens.map((g) => g.draft), ...(await loadDrafts())];
 	const refs = new Set(drafts.flatMap((d) => d.calls.flatMap((c) => [c.recId, ...c.old])));
+	const now = Date.now();
+	// Shop claims publish the job and its project reference atomically. Collect the deletion candidates first so a
+	// later claim cannot be pruned using a projects snapshot that predates it.
+	const candidates = new Set(
+		queue
+			.snapshot()
+			.jobs.filter((job) => !live(job))
+			.map((job) => job.id)
+	);
 	const projects = await db.all<unknown>('projects');
+	const entries = listEntries(projects, now);
 	// A deleted character keeps its drafts in its entry: those paid results must survive until the entry goes.
-	for (const entry of listEntries(projects)) for (const id of draftCallIds(entry)) refs.add(id);
+	for (const entry of entries) for (const id of draftCallIds(entry)) refs.add(id);
 	const flow = !!(
 		heldCreate() ||
 		moving.spec ||
@@ -5277,7 +5287,8 @@ export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number;
 		(await db.get('projects', MOVE_KEY)) ||
 		(await db.get('projects', SETUP_KEY))
 	);
-	for (const project of projects)
+	const deletedCharacters = entries.filter((entry) => entry.kind === 'character');
+	for (const project of [...projects, ...deletedCharacters.map((entry) => entry.before)])
 		for (const batch of Object.values(
 			(project as Partial<StoredProject> | null)?.itemVariations ?? {}
 		)) {
@@ -5288,7 +5299,7 @@ export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number;
 					for (const id of call.old) refs.add(id);
 				}
 		}
-	const cutoff = Date.now() - maxAge;
+	const cutoff = now - maxAge;
 	const stateScopes = new Set(
 		projects.flatMap((value) =>
 			stateAttempts(value as StoredProject).flatMap((attempt) =>
@@ -5305,6 +5316,7 @@ export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number;
 	);
 	const jobs = await queue.clearFinished(
 		(r) =>
+			!candidates.has(r.id) ||
 			refs.has(r.id) ||
 			(r.tag === 'studio-state' && !!r.activityScope && stateScopes.has(r.activityScope)) ||
 			(r.tag === 'studio-appearance' &&
