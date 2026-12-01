@@ -12396,6 +12396,31 @@ test('standing-first items quote standing and draw selected custom moves togethe
 		exact: true
 	});
 	await customWalkActions.scrollIntoViewIfNeeded();
+	// Rechecking the anchor after a layout change must reuse the row's gear eligibility.
+	const anchorChecks = await customWalkActions.evaluate(async (trigger) => {
+		const statePath = '/src/studio/state.svelte.ts';
+		const catalogPath = '/src/studio/tips/catalog.svelte.ts';
+		const { store } = await import(statePath);
+		const { catalog } = await import(catalogPath);
+		const tip = catalog.find(({ id }: { id: string }) => id === 'generate-items');
+		const images = store.project.images as Map<string, unknown>;
+		const get = images.get;
+		let reads = 0;
+		images.get = (key) => {
+			reads++;
+			return get.call(images, key);
+		};
+		try {
+			const first = tip.anchor() === trigger;
+			const planned = reads > 0;
+			reads = 0;
+			const second = tip.anchor() === trigger;
+			return { first, planned, second, repeatedReads: reads };
+		} finally {
+			Reflect.deleteProperty(images, 'get');
+		}
+	});
+	expect(anchorChecks).toEqual({ first: true, planned: true, second: true, repeatedReads: 0 });
 	await page.evaluate(() => {
 		const key = 'pixeldoll.tips';
 		const saved: string[] = JSON.parse(localStorage.getItem(key) ?? '[]');

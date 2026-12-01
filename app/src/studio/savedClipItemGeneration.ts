@@ -15,6 +15,9 @@ const emptyGeneration = {
 	unavailableReason: undefined
 };
 
+/** Move rows expose their lazy eligibility to the tip host. */
+export const gearTipCandidates = new WeakMap<HTMLElement, () => boolean>();
+
 export function pendingClipItems(projectId: string, clipId: string) {
 	return new Set(
 		pendingMoves(projectId)
