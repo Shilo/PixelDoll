@@ -14445,6 +14445,21 @@ test('Fix frames opens the selected source cell in the unified Frame Editor', as
 		);
 		await state.openProject(id);
 	});
+	const stageFrames = await page.evaluateHandle(() => {
+		const count = { value: 0 };
+		const request = window.requestAnimationFrame;
+		window.requestAnimationFrame = (frame) => {
+			if (frame.name !== 'animate' || !frame.toString().includes('paint.commit()'))
+				return request(frame);
+			return request((time) => {
+				count.value++;
+				frame(time);
+			});
+		};
+		return count;
+	});
+	const countStageFrames = () => stageFrames.evaluate(({ value }) => value);
+	await expect.poll(countStageFrames).toBeGreaterThan(0);
 	const details = await openItemDetails(page, 'Steel helmet');
 	await openItemSection(details, 'Quality');
 	await expect(details.getByRole('button', { name: 'Edit frame', exact: true })).toHaveCount(0);
@@ -14480,9 +14495,18 @@ test('Fix frames opens the selected source cell in the unified Frame Editor', as
 			activeOccurrence: 4,
 			tool: 'move'
 		});
+	const suspendedAt = await countStageFrames();
+	await page.evaluate(
+		() =>
+			new Promise<void>((resolve) =>
+				requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+			)
+	);
+	expect(await countStageFrames()).toBe(suspendedAt);
 	await host.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(editor).toHaveCount(0);
 	await expect(opener).toBeFocused();
+	await expect.poll(countStageFrames).toBeGreaterThan(suspendedAt);
 });
 
 test('unified Studio editor publishes range Move, body pixels and a measured joint together', async ({

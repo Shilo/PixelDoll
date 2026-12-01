@@ -518,12 +518,14 @@ export function projectUnifiedEditor(
 					const item = lookup(change)?.piece.item;
 					const data = proposal.readProposed(change)?.data;
 					if (!item || !data) continue;
-					if (item === body && !data.some((byte, index) => index % 4 === 3 && byte !== 0))
-						return options.messages?.bodyEmpty ?? false;
 					const colors = colorsByItem.get(item);
-					for (let i = 0; i < data.length; i += 4)
-						if (data[i + 3] && !colors?.has(colorAt(data, i)))
-							return options.messages?.palette ?? false;
+					let visible = false;
+					for (let i = 0; i < data.length; i += 4) {
+						if (!data[i + 3]) continue;
+						visible = true;
+						if (!colors?.has(colorAt(data, i))) return options.messages?.palette ?? false;
+					}
+					if (item === body && !visible) return options.messages?.bodyEmpty ?? false;
 				}
 			}
 		};
@@ -542,7 +544,7 @@ export function projectUnifiedEditor(
 		function display(
 			context: UnifiedContext,
 			readCel: ReadCel,
-			layerView?: (layerId: string) => Pick<HostLayerInfo, 'opacity' | 'visible'> | undefined
+			layerViews?: () => readonly Pick<HostLayerInfo, 'id' | 'opacity' | 'visible'>[]
 		): DisplaySource | null {
 			if (context.facing === context.sourceFacing) return null;
 			return {
@@ -571,13 +573,14 @@ export function projectUnifiedEditor(
 									bounds.y - reference.bounds.y
 								);
 						} else {
+							const views = new Map(layerViews?.().map((view) => [view.id, view]));
 							const equipped: Preset['items'] = {};
 							const layerImages: NonNullable<Project['layerImages']> = new Map();
 							const visibility = new Map<Layer, number>();
 							const viewItems = items.map((item) => {
 								const layers = item.layers.map((layer) => {
 									const raster = rows.find((r) => r.piece.item === item && r.piece.layer === layer);
-									const view = raster && layerView?.(mapping.layers[raster.piece.key]);
+									const view = raster && views.get(mapping.layers[raster.piece.key]);
 									if (!(view?.visible ?? initiallyVisible(item))) return layer;
 									const current = raster?.writable ? readCel(addressOf(raster)) : undefined;
 									const stored = layer.cells?.[source.clip]?.[context.facing];
@@ -717,11 +720,25 @@ export function projectUnifiedEditor(
 			);
 		}
 
+		function restoredAddresses(edits: readonly UnifiedRasterEdit[]) {
+			return edits.flatMap((edit) => groups.get(groupKey(edit))?.rasters.map(addressOf) ?? []);
+		}
+
 		const palette = (address: CelAddress) => {
 			const r = lookup(address);
 			return r ? [...(colorsByItem.get(r.piece.item) ?? [])].sort((a, b) => a - b).map(toHex) : [];
 		};
-		return { clips, target, locate, display, edits, readEdits, movePlan, palette };
+		return {
+			clips,
+			target,
+			locate,
+			display,
+			edits,
+			readEdits,
+			restoredAddresses,
+			movePlan,
+			palette
+		};
 	}
 
 	return { projectId: intent.projectId, bounds, session, contexts, initial, memory, bind };

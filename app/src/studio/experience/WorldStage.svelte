@@ -3,6 +3,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { displayNestedMessage } from '../../lib/i18n.ts';
 	import MissingItemsFit from '../MissingItemsFit.svelte';
+	import { unifiedEditorLaunch } from '../unifiedEditorLaunch.svelte.ts';
 	import { nextLiveHidden, type LiveHidden } from './liveHidden.ts';
 	import { ui, doc, view, toast, stepPreviewFrame, activeStoredProject } from '../state.svelte.ts';
 	import { experience, characters, sharedZoom, type WorldMode } from './state.svelte.ts';
@@ -460,7 +461,8 @@
 			);
 	});
 	$effect(() => {
-		if (ui.sheet) {
+		if (unifiedEditorLaunch.intent) untrack(stop);
+		else if (ui.sheet) {
 			keys.clear();
 			release();
 			letGo();
@@ -1870,12 +1872,16 @@
 			paint.commit();
 			raf = requestAnimationFrame(animate);
 		};
-		raf = requestAnimationFrame(animate);
+		$effect(() => {
+			if (unifiedEditorLaunch.intent) return;
+			last = performance.now();
+			raf = requestAnimationFrame(animate);
+			return () => cancelAnimationFrame(raf);
+		});
 		return () => {
 			disposed = true;
 			experience.mountLegIssue = '';
 			experience.sceneCamera = null;
-			cancelAnimationFrame(raf);
 			canvas.removeEventListener('contextrestored', restored);
 			ground?.destroy();
 			document.removeEventListener('pointerdown', secondaryDown, true);

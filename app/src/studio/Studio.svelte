@@ -230,7 +230,7 @@
 	// one playback clock for every visible sprite (D1 §3.6 rule 5)
 	$effect(() => {
 		const a = view.anim;
-		if (!a || !ui.playing) return;
+		if (!a || !ui.playing || unifiedEditorLaunch.intent) return;
 		const t = setTimeout(() => ui.frame++, a.frames[ui.frame % a.frames.length].ms);
 		return () => clearTimeout(t);
 	});

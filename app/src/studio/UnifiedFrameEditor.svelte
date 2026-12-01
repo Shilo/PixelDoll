@@ -566,11 +566,7 @@
 					? bound.target(next, index, bodyId)
 					: bound.target(next, index, selected.itemId, selected.layerId);
 				if (address) controller.setTarget(address);
-				controller.setDisplay(
-					bound.display(next, readCel, (id) =>
-						controller.getState().layers.find((layer) => layer.id === id)
-					)
-				);
+				controller.setDisplay(bound.display(next, readCel, () => controller.getState().layers));
 				if (next.facing !== next.sourceFacing) controller.setOnionSkin(false);
 				settingTarget = false;
 				controller.invalidateOverlays();
@@ -589,10 +585,11 @@
 				projection = p;
 				const mapping = controller.load(projection.session);
 				bound = projection.bind(mapping, () => {
-					const current = controller.getState();
-					return context && range && current.activeOccurrence !== null
-						? { contextKey: context.key, occurrence: current.activeOccurrence, ...range }
-						: undefined;
+					if (!context || !range) return;
+					const occurrence = controller.getState().activeOccurrence;
+					return occurrence === null
+						? undefined
+						: { contextKey: context.key, occurrence, ...range };
 				});
 				controller.setClips(bound.clips);
 				if (!workspaceCopy) controller.setHostTools([joints.tool]);
@@ -655,8 +652,8 @@
 					ref = restored.ref;
 					install(projectionFor(restored), target.occurrence);
 					draftToken = controller.getState().token;
-					for (const cel of controller.capture().cels)
-						if (cel.writable) changed.set(JSON.stringify(cel.address), cel.address);
+					for (const address of bound.restoredAddresses(restored.edits))
+						changed.set(JSON.stringify(address), address);
 					recoveries = recoveries.filter(({ session }) => session !== entry.session);
 					bodyChanged = restored.edits.some(({ itemId }) => itemId === bodyId);
 					dirty = draftSaved = true;
@@ -829,7 +826,7 @@
 						event.type === 'target' ||
 						event.type === 'tool' ||
 						event.type === 'clip' ||
-						event.type === 'commit' ||
+						(event.type === 'commit' && event.changes.some(({ kind }) => kind !== 'pixels')) ||
 						event.type === 'playback'
 					)
 						sync();
