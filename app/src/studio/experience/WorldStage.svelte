@@ -53,6 +53,7 @@
 		type MountViewResult
 	} from './mounts.ts';
 	import type { Img } from '../../lib/image/png.ts';
+	import { addMockupLayer } from '../variationMockup.svelte.ts';
 	import { splitMountedRider } from './mountLegs.ts';
 	import { activeRiderPose, legsKept } from './riderPose.ts';
 	import { currentLiveClips, currentLiveLayering } from './liveViews.ts';
@@ -104,6 +105,7 @@
 	} from './movement.ts';
 	let {
 		missing = $bindable(null),
+		fitting,
 		place,
 		inputLayout,
 		panelFit,
@@ -114,6 +116,7 @@
 		oncharacteractions
 	}: {
 		missing: { clip: string; direction: DirectionName; items: Item[] } | null;
+		fitting?: { direction: DirectionName; layer: Img | null };
 		place: Layout;
 		inputLayout: Layout;
 		panelFit?: { open: Layout; closed: Layout };
@@ -991,6 +994,7 @@
 			}
 			return { mounted, source: legs ? mountCanvas(legs.image) : source, legs };
 		};
+		let mockupPaintedLayer: Img | null | undefined;
 		const drawActor = (
 			actor: ReturnType<typeof prepareActor>,
 			left: number,
@@ -1067,8 +1071,9 @@
 			// Preview fills a wide stage with a lineup of facings; the live views keep one moving actor.
 			const fittedRow =
 				!live && fitFrame ? (sliding?.lineup ?? previewLineup(place, fitFrame, dpr, room)) : null;
-			const row =
-				inspecting && fittedRow && fitFrame
+			const row = fitting
+				? undefined
+				: inspecting && fittedRow && fitFrame
 					? inspectionLineup({
 							available: lineupDirections,
 							selected: ui.dir,
@@ -1449,7 +1454,14 @@
 			experience.mountLegIssue = '';
 			delete host.dataset.mountLegIssue;
 			if (a) {
-				let p = loco ?? resolvePreview(a, { clip: ui.anim, direction: ui.dir }),
+				let p =
+						loco ??
+						resolvePreview(
+							a,
+							fitting
+								? { clip: 'walk', direction: fitting.direction }
+								: { clip: ui.anim, direction: ui.dir }
+						),
 					actionCell: number | null = null;
 				if (loco) {
 					const flying = airborne(actions.jump);
@@ -1474,11 +1486,13 @@
 					);
 				}
 				experience.presentation = p.kind;
-				const cell = live
-					? (actionCell ?? clock?.cell ?? p.cell)
-					: p.kind === 'animation'
-						? view.cell
-						: p.cell;
+				const cell = fitting
+					? 0
+					: live
+						? (actionCell ?? clock?.cell ?? p.cell)
+						: p.kind === 'animation'
+							? view.cell
+							: p.cell;
 				if (layeredAttack !== actions.attack) {
 					layeredAttack = actions.attack;
 					const layering = currentLiveLayering(doc.id);
@@ -1515,10 +1529,14 @@
 					cell,
 					view.items,
 					doc.rev,
+					fitting?.direction,
 					lower && [lower.pose.clip, lower.pose.direction, lower.cell, lower.waist]
 				]);
-				if (lastProject !== a || nextKey !== renderKey) {
+				if (lastProject !== a || nextKey !== renderKey || fitting?.layer !== mockupPaintedLayer) {
+					mockupPaintedLayer = fitting?.layer;
 					imageCache = renderPresentation(a, view.items, p, cell, undefined, lower);
+					if (fitting?.layer && imageCache.image)
+						imageCache.image = addMockupLayer(imageCache.image, imageCache.frame, fitting.layer);
 					if (lower && !imageCache.attackLayered) {
 						attackLayerFallback = imageCache.attackFallback ?? '';
 						attackLower = undefined;

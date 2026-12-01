@@ -80,6 +80,9 @@
 	import { openGenerationReview } from './state.svelte.ts';
 	import { watchListSpacer } from './listSpacer.ts';
 	import Thumb from './Thumb.svelte';
+	import VariationMockup from './VariationMockup.svelte';
+	import VariationFolderMockup from './VariationFolderMockup.svelte';
+	import type { FolderStyle } from './variationMockup.svelte.ts';
 	import Sprite from './Sprite.svelte';
 	import GroupIcon from './GroupIcon.svelte';
 	import SharedThumb from './SharedThumb.svelte';
@@ -111,7 +114,19 @@
 
 	const artSize = 78;
 	const outcomeFormatters = { render: displayNestedMessage, formatNumber };
-	let { initialScroll, favorites }: { initialScroll?: number; favorites: ItemFavorites } = $props();
+	let {
+		initialScroll,
+		favorites,
+		fitting = false,
+		closeFitting,
+		folderTreatment
+	}: {
+		initialScroll?: number;
+		favorites: ItemFavorites;
+		fitting?: boolean;
+		closeFitting?: () => void;
+		folderTreatment?: FolderStyle;
+	} = $props();
 	const m = $derived(store.project?.manifest);
 	const formatList = (parts: string[]) =>
 		new Intl.ListFormat(getLocale(), { type: 'unit' }).format(parts);
@@ -1550,6 +1565,9 @@
 				{@render sharedTile(tile.entry, wardrobeKey(tile.position))}
 			{/if}
 		{/each}
+		{#if !picked && s.key === 'legs' && folderTreatment && !searching && !favoritesOnly}
+			<VariationFolderMockup treatment={folderTreatment} />
+		{/if}
 		{#if !hasGear && !s.fromOthers}
 			<button
 				class="bu-tile item-tile"
@@ -1799,6 +1817,10 @@
 							{#if s.holder}<p class="section-note faint small">
 									{t('wardrobe.heldBy', { name: s.holder.name })}
 								</p>{/if}
+							{#if fitting && s.key === 'legs' && closeFitting}<VariationMockup
+									inline
+									close={closeFitting}
+								/>{/if}
 							{@render slotTiles(s, false)}
 						</div>
 					</section>

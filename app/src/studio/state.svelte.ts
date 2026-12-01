@@ -369,7 +369,7 @@ export const ui = $state({
 	size: sizeNow(),
 	dpr: devicePixelRatio || 1,
 	theme: (lsGet(K.theme) === 'light' ? 'light' : 'dark') as 'light' | 'dark',
-	tab: 'wardrobe' as 'wardrobe' | 'colors' | 'outfits' | 'states' | 'moves', // phone
+	tab: 'wardrobe' as 'wardrobe' | 'colors' | 'outfits' | 'states' | 'moves' | 'shop', // phone
 	colorsFocus: null as { project: string; item: string } | null, // one Recolor shortcut to a section
 	group: 'head', // a Wardrobe category: its slot key
 	wardrobeOpenRevision: 0,
