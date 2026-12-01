@@ -621,8 +621,9 @@ test('another character’s item on the same body is worn for free, survives rel
 	]);
 	const all = others.locator('.bu-tile');
 	expect(await all.evaluateAll((el) => el.map((e) => e.classList.contains('shared-tile')))).toEqual(
-		[false, false, false, true, true, true]
+		[false, false, false, true, true, true, false]
 	);
+	await expect(all.last()).toHaveAccessibleName('New previews');
 	// Every tile keeps the same height, whatever it says.
 	expect(
 		new Set(await all.evaluateAll((el) => el.map((e) => e.getBoundingClientRect().height))).size
