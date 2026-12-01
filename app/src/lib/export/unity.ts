@@ -6,8 +6,8 @@ import { handHides, hidesOf, layerFrame, variantCovers } from '../compose/compos
 import { portableAssetName } from './paths.ts';
 import { exportUnit } from '../rig/rig.ts';
 
-const UNITY_RUNTIME_REVISION = 2;
-const UNITY_RUNTIME_FORMAT = 1;
+const UNITY_RUNTIME_REVISION = 3;
+const UNITY_RUNTIME_FORMAT = 2;
 
 function exportId(m: Manifest): string {
 	// Namespace + assembly identity: importing different characters must not define duplicate C# types.
@@ -167,7 +167,9 @@ namespace PixelDoll
         double actionElapsed, actionDuration;
         readonly List<SpriteRenderer> upperNodes = new List<SpriteRenderer>();
 
-        public SpriteRenderer Body => nodes.Find(n => n.slot == "body" && n.role == "fg")?.renderer;
+        /// The base's category: body in older exports, base since categories export under their English names.
+        public string BaseSlot => Item(data.baseItem)?.slot ?? "body";
+        public SpriteRenderer Body => nodes.Find(n => n.slot == BaseSlot && n.role == "fg")?.renderer;
 
         /// Selects the generated state, preserving active playback and replaying a completed non-looping clip.
         public bool Play(string anim, string dir, bool restart = false)
@@ -270,7 +272,7 @@ namespace PixelDoll
         public bool Equip(string slot, string itemId)
         {
             var item = Item(itemId);
-            if (slot == "body" || Slot(slot) == null || (!string.IsNullOrEmpty(itemId) && (item == null || item.slot != slot || !string.IsNullOrEmpty(item.variantOf)))) { Debug.LogWarning("PixelDoll: invalid equipment for " + slot, this); return false; }
+            if (slot == BaseSlot || Slot(slot) == null || (!string.IsNullOrEmpty(itemId) && (item == null || item.slot != slot || !string.IsNullOrEmpty(item.variantOf)))) { Debug.LogWarning("PixelDoll: invalid equipment for " + slot, this); return false; }
             var e = equipped.Find(x => x.slot == slot);
             if (e == null) equipped.Add(e = new PdEquip { slot = slot });
             e.item = itemId ?? "";
@@ -294,8 +296,8 @@ namespace PixelDoll
             var p = Array.Find(data.presets, x => x.id == id);
             if (p == null) { Debug.LogWarning("PixelDoll: unknown outfit " + id, this); return false; }
             equipped = new List<PdEquip>();
-            foreach (var e in p.items) if (e.slot != "body") equipped.Add(new PdEquip { slot = e.slot, item = e.item });
-            equipped.Add(new PdEquip { slot = "body", item = data.baseItem });
+            foreach (var e in p.items) if (e.slot != BaseSlot) equipped.Add(new PdEquip { slot = e.slot, item = e.item });
+            equipped.Add(new PdEquip { slot = BaseSlot, item = data.baseItem });
             variants = new List<PdVariant>();
             foreach (var v in p.variants) variants.Add(new PdVariant { id = v.id, variant = v.variant });
             CheckActionOutfit();
@@ -388,11 +390,11 @@ namespace PixelDoll
             var hidden = new HashSet<string>();
             var baseItem = Item(data.baseItem);
             if (baseItem != null)
-                foreach (var h in baseItem.hasHides ? baseItem.hides : Slot("body")?.hides ?? Array.Empty<string>()) hidden.Add(h);
+                foreach (var h in baseItem.hasHides ? baseItem.hides : Slot(BaseSlot)?.hides ?? Array.Empty<string>()) hidden.Add(h);
             var worn = new List<PdItem>();
             foreach (var e in equipped)
             {
-                if (e.slot == "body") continue;
+                if (e.slot == BaseSlot) continue;
                 var it = Item(e.item);
                 if (it != null) worn.Add(it);
             }
@@ -413,7 +415,7 @@ namespace PixelDoll
             for (int i = 0; i < nodes.Count; i++)
             {
                 var n = nodes[i];
-                var it = Item(Shown(n.slot == "body" ? data.baseItem : equipped.Find(x => x.slot == n.slot)?.item));
+                var it = Item(Shown(n.slot == BaseSlot ? data.baseItem : equipped.Find(x => x.slot == n.slot)?.item));
                 var layer = it == null ? null : Array.Find(it.layers, l => l.role == n.role);
                 var renderer = upper ? UpperNode(i) : n.renderer;
                 renderer.enabled = false;
@@ -909,7 +911,7 @@ ${
             doll.data = d;
             doll.library = library;${folder ? '\n            doll.importDigest = digest;' : ''}
             if (d.presets.Length > 0) doll.ApplyPreset(d.presets[0].id);
-            else doll.equipped.Add(new PdEquip { slot = "body", item = d.baseItem });
+            else doll.equipped.Add(new PdEquip { slot = doll.BaseSlot, item = d.baseItem });
             var clock = new GameObject("clock");
             clock.transform.SetParent(go.transform, false);
             doll.clock = clock.AddComponent<SpriteRenderer>();

@@ -316,11 +316,12 @@ limits of what PixelLab provides:
   skeleton, dressing and motion tools stop at 256 px, so PixelDoll keeps 256 px cells. A move direction or item frame
   whose art reaches past the cell is left out with a note; the rest of the character imports.
 
-- **Characters saved before 2026-11-30 keep the old Hands key.** Hands was keyed `arms` and is now `hands`, with `arms`
-  the new hidden Arms category (preview policy: no migration). Such a character still wears its gloves, but its old
-  category shows beside the new Hands as a second English "Hands" with the arm icon; sharing its gloves to a newer
-  character puts them in Arms, and a paper doll imported earlier, whose bracers sat in a custom Arms category, cannot share
-  them. Re-import the character to get the new categories.
+- **Characters saved on 2026-11-30 while Hands was keyed `hands` keep that key.** For about two hours Hands was saved as
+  `hands` and Arms as `arms`; both are back to `arms` (Hands) and `arm_acc` (Arms), with no migration (owner decision).
+  Such a character loads, wears and exports everything, but its gloves show in an extra "Hands" category (exported as
+  `hands_2`), and bracers saved then stay in the Hands key, which keeps the label Arms. That extra "Hands" category,
+  and the custom "Arms" category of a paper doll imported that morning, cannot share their items to another character
+  until the category is renamed. Re-import the character to sort them.
 
 ## Shared items between characters
 

@@ -1865,7 +1865,7 @@
 			"waist": "Waist",
 			"neck": "Neck",
 			"shoulders": "Shoulders",
-			"arms": "Arms",
+			"arm_acc": "Arms",
 			"accessory": "Accessory"
 		},
 		"icons": {
@@ -1890,8 +1890,8 @@
 			"neck": ["gold amulet", "wool scarf", "bead necklace"],
 			"shoulders": ["steel pauldrons", "fur mantle"],
 			"accessory": ["brass brooch", "ribbon bow", "charm pouch"],
-			"hands": ["leather gloves", "iron gauntlets", "cloth wraps"],
-			"arms": ["leather bracers", "steel vambraces", "cloth arm wraps"]
+			"arms": ["leather gloves", "iron gauntlets", "cloth wraps"],
+			"arm_acc": ["leather bracers", "steel vambraces", "cloth arm wraps"]
 		},
 		"enterName": "Enter a name.",
 		"nameExists": "{name} already exists.",

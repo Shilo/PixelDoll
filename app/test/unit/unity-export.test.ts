@@ -168,7 +168,7 @@ test('Unity resolves a clipped canonical body for both the prefab preview and ru
 	const exported = await exportFiles(project, { engines: ['unity'], baked: true });
 	expect(exported.errors).toEqual([]);
 	const files = new Map(exported.entries.map((entry) => [entry.name, entry.data]));
-	const clipped = await decodePngBytes(files.get('layers/body/base~hat/main/idle.png')!);
+	const clipped = await decodePngBytes(files.get('layers/base/base~hat/main/idle.png')!);
 	expect([...clipped.data.slice((5 * 64 + 10) * 4, (5 * 64 + 10) * 4 + 4)]).toEqual([0, 0, 0, 0]);
 	expect([...clipped.data.slice((30 * 64 + 10) * 4, (30 * 64 + 10) * 4 + 4)]).toEqual([
 		255, 0, 0, 255
@@ -187,7 +187,7 @@ test('Unity resolves a clipped canonical body for both the prefab preview and ru
 	// The generated C# cannot be executed by Vitest: guard the resolver integration as well as the actual PNGs.
 	const runtime = text.decode(files.get('unity/Runtime/Paperdoll.cs'));
 	expect(runtime).toMatch(
-		/Item\(Shown\(n\.slot == "body" \? data\.baseItem : equipped\.Find\(x => x\.slot == n\.slot\)\?\.item\)\)/
+		/Item\(Shown\(n\.slot == BaseSlot \? data\.baseItem : equipped\.Find\(x => x\.slot == n\.slot\)\?\.item\)\)/
 	);
 	const importer = text.decode(files.get('unity/Editor/PixelDollImporter.cs'));
 	expect(importer.indexOf('doll.Sync();')).toBeGreaterThan(

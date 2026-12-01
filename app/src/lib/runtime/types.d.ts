@@ -10,7 +10,7 @@ export interface Manifest {
 	rig: Rig;
 	materials: Material[];
 	slots: Slot[]; // array order = tie-break for equal z
-	items: Item[]; // includes the base (slot "body")
+	items: Item[]; // includes the base (saved slot "body", exported as "base")
 	presets: Preset[]; // presets[0] = default
 	export?: ExportInfo;
 	/** Precut, source-color layers and frame-pair registration, present in enabled engine exports. */
@@ -56,7 +56,7 @@ export type SlotProfile =
 	| 'waist'
 	| 'torso_outer'
 	| 'shoulders'
-	| 'hands'
+	| 'arm_acc'
 	| 'arms'
 	| 'neck'
 	| 'back'

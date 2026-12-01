@@ -3,6 +3,7 @@ import { bakedFrame, cellImg, composeCell } from '../../src/lib/compose/compose.
 import { recolor } from '../../src/lib/dress/dress.ts';
 import { exportFiles, exportZip } from '../../src/lib/export/export.ts';
 import { exportManifest, validate } from '../../src/lib/export/generic.ts';
+import { projectExportIdentity } from '../../src/lib/export/identity.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { decodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
@@ -159,7 +160,7 @@ async function fixture(): Promise<Project> {
 test('public export materializes procedural defaults, linked defaults and every preset without changing the source', async () => {
 	const p = await fixture(),
 		before = structuredClone(p.manifest);
-	const { manifest: m } = exportManifest(p, opts());
+	const { manifest: m } = exportManifest(projectExportIdentity(p), opts());
 	for (const mat of m.materials) {
 		expect(mat.variants.azure).toHaveLength(1);
 		expect(mat.variants['tint:#ff0000']).toHaveLength(1);

@@ -81,7 +81,7 @@ test('reserved immutable move and outfit IDs export with portable collision-free
 	});
 	expect(result.errors).toEqual([]);
 	expect(result.entries.some((entry) => entry.name === 'baked/_aux/_con.png')).toBe(true);
-	expect(result.entries.some((entry) => entry.name === 'layers/body/base/main/_con.png')).toBe(
+	expect(result.entries.some((entry) => entry.name === 'layers/base/base/main/_con.png')).toBe(
 		true
 	);
 	for (const entry of result.entries)
@@ -94,7 +94,7 @@ test('reserved immutable move and outfit IDs export with portable collision-free
 	const bakedPath = bakedSheetPath(manifest.export.baked[0], manifest.rig.animations[0].id);
 	expect(bakedPath).toBe('baked/_aux/_con.png');
 	expect(result.entries.find((entry) => entry.name === bakedPath)?.data.length).toBeGreaterThan(0);
-	expect(manifest.items[0].layers[0].sheets.con).toBe('layers/body/base/main/_con.png');
+	expect(manifest.items[0].layers[0].sheets.con).toBe('layers/base/base/main/_con.png');
 });
 
 test('display names become portable Unity asset and Aseprite file names', async () => {

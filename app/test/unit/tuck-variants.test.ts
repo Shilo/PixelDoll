@@ -55,7 +55,7 @@ test('public IDs reach paths and runtime equipment without rekeying the editable
 	});
 	expect(validEquipment(exported, 'hair', 'travel_hair')).toBe(true);
 	expect(validEquipment(exported, 'hair', hair)).toBe(false);
-	expect(resolvePreset(exported, exported.presets[0]).items.body).toBe('travel_body');
+	expect(resolvePreset(exported, exported.presets[0]).items.base).toBe('travel_body');
 	for (const item of exported.items)
 		for (const layer of item.layers)
 			for (const path of Object.values(layer.sheets ?? {})) expect(paths.has(path)).toBe(true);
