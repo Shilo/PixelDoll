@@ -6,6 +6,7 @@ import {
 	type UnifiedMoveRange
 } from '../../src/lib/frames/unified-projection.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
+import { flipH } from '../../src/lib/rig/mirror.ts';
 import { cellHash, DEFAULT_MOVE } from '../../src/lib/rig/rig.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
 
@@ -187,6 +188,60 @@ test('projects native source cells, occurrence ranges, live mirrors and accepted
 	expect(undo).toHaveLength(1);
 	expect(undo[0].pieces.get('main')?.data).toEqual(pad.data);
 });
+
+test.each(['east', 'west'] as const)(
+	'keeps an independent stored facing protected when %s is the drawn source',
+	async (source) => {
+		const linked = source === 'east' ? 'west' : 'east';
+		const project = await equipmentFixture();
+		const { rig, items } = project.manifest;
+		const [body, hat] = items;
+		const bodyLayer = body.layers[0];
+		const hatLayer = hat.layers[0];
+		const bodyHash = bodyLayer.cells!.rest.south![0]!;
+		const hatHash = hatLayer.cells!.rest.south![0]!;
+		const flip = flipH(project.images.get(hatHash)!);
+		const baked = await cellHash(flip);
+		project.images.set(baked, flip);
+		rig.directions = [{ id: source }, { id: linked, mirrorOf: source }];
+		rig.animations[0] = {
+			id: 'walk',
+			cells: 2,
+			frames: [
+				{ cell: 0, ms: 100 },
+				{ cell: 1, ms: 100 }
+			],
+			loop: true
+		};
+		bodyLayer.cells = { walk: { [source]: [bodyHash, bodyHash] } };
+		hatLayer.cells = { walk: { [source]: [hatHash, hatHash], [linked]: [baked, hatHash] } };
+		hat.coverage = [`walk/${source}/0`, `walk/${source}/1`];
+		const projection = projectUnifiedEditor(project, {
+			projectId: 'rig-projection',
+			itemId: hat.id,
+			clip: 'walk',
+			facing: linked,
+			occurrence: 0,
+			tool: 'pencil'
+		});
+		const bound = projection.bind({
+			sessionId: 'test',
+			frames: Object.fromEntries(projection.session.frames.map(({ key }, i) => [key, `f${i}`])),
+			layers: Object.fromEntries(projection.session.layers.map(({ key }, i) => [key, `l${i}`]))
+		});
+		const context = projection.initial;
+		const original = projection.contexts.find(({ facing }) => facing === source)!;
+		const exact = bound.target(context, 0)!;
+		const independent = bound.target(context, 1)!;
+		const display = bound.display(context, () => undefined)!;
+		expect(exact).toEqual(bound.target(original, 0));
+		expect(display.editable?.(exact)).toEqual({ reflectX: { x: 0, width: 64 } });
+		expect(display.editable?.(independent)).toBeNull();
+		expect(
+			bound.movePlan(exact, { contextKey: context.key, occurrence: 0, start: 0, end: 1 })
+		).toBeUndefined();
+	}
+);
 
 test('targets the equipment layer on a frame without equipment artwork and denies writes', async () => {
 	const project = await equipmentFixture();
