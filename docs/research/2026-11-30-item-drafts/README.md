@@ -6,7 +6,7 @@ The production popover holds the source move, facing, and frame while the user c
 
 ## Live PixelLab verification
 
-The agent ledger reported **110 generations across 11 requests**, all on isolated 64 px test characters. The cap was 500. All jobs settled. The routes below used the published [Inpaint v3](https://www.pixellab.ai/docs/tools/inpaint-v3) and [Edit Animation Pro](https://www.pixellab.ai/docs/tools/edit-animation-pro) APIs.
+The agent ledger reported **170 generations across 15 requests** on isolated 64, 80, and 160 px test characters. The cap was 500. All jobs settled. The routes below used the published [Inpaint v3](https://www.pixellab.ai/docs/tools/inpaint-v3) and [Edit Animation Pro](https://www.pixellab.ai/docs/tools/edit-animation-pro) APIs.
 
 | Test | Billed gens | Result |
 | --- | ---: | --- |
@@ -17,10 +17,16 @@ The agent ledger reported **110 generations across 11 requests**, all on isolate
 | Three drawn views and eight Walk frames per view | 30 | Ten gens for the preview and twenty for 26 missing frames. All 27 physical cells were saved. East Walk was flagged for size variation. The body and selected South layer retained their hashes. |
 | Six East hat previews through Wardrobe | 10 | A 192 × 128 sheet delivered six usable designs with distinct silhouettes. |
 | Three South previews and selected design completion | 20 | Ten gens for three distinct pants. Ten gens finished East and North. The published South layer matched the approved source hash and two siblings remained available. The South preview had a cell-border warning. |
+| Eight-direction 80 px character | 20 | Three distinct jackets for 10 gens, then four missing authored views for 10. The chosen design passed QA, retained its source pixels, and saved five authored views. The other three views are mirrors. |
+| 160 px character | 40 | Six distinct hats in a 480 × 320 Tier 2 sheet for 25 gens. Finishing East and North cost 15. Source pixels were preserved and five siblings remained. North carried a palette-distance warning. |
 
 The measured three-view case cost 20 gens for three previews and one finished standing design. At the same request size, three separate 10-gen standing designs would cost 30. A single trial can cost more when finishing needs a second request. Characters with many moves may also need multiple finish batches.
 
-The live fixtures covered pants and hats. The current route uses a saved joint mask for three- and six-preview batches and offers a single preview when the pose lacks usable joints. Held equipment stays in the regular generator. A partially populated body row with visible frames blocks the draft quote until coverage can be established. The offline tests check original grid indexes, incomplete output, exact source preservation, mirroring, and repeatable admission. The live tests measure the cases above. Larger native canvases and all slot combinations remain unqualified by these experiments.
+The live fixtures covered pants, hats, and jackets. The current route uses a saved joint mask for three- and six-preview batches and offers a single preview when the pose lacks usable joints. Held equipment stays in the regular generator. A partially populated body row with visible frames blocks the draft quote until coverage can be established. The offline tests check original grid indexes, incomplete output, exact source preservation, mirroring, and repeatable admission. The live tests measure the cases above. Other canvas sizes and slot combinations remain outside the live sample.
+
+Reconnecting the same isolated agent credential during each preparation path rejected both purchases before admission.
+The local ledger recorded zero additional jobs. Changing a copied character’s pivot invalidated the cached try-on and
+marked its case stopped. Restoring the pivot recovered the five available drafts.
 
 ## Studio captures
 

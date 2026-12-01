@@ -10478,12 +10478,12 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 					decodePngBytes(base64ToBytes(image.base64))
 				)
 			);
-			expect([sheet.w, sheet.h, mask.w, mask.h]).toEqual([128, 128, 128, 128]);
-			// Leave the second cell without gear and keep the protected fourth cell intact.
-			for (const [index, color] of [rust, null, blue].entries()) {
+			expect([sheet.w, sheet.h, mask.w, mask.h]).toEqual([192, 128, 192, 128]);
+			// The empty cells and the repeated rust design should never become extra drafts.
+			for (const [index, color] of [rust, null, blue, rust, null, null].entries()) {
 				if (!color) continue;
-				const dx = (index % 2) * size;
-				const dy = Math.floor(index / 2) * size;
+				const dx = (index % 3) * size;
+				const dy = Math.floor(index / 3) * size;
 				for (let y = 0; y < size; y++)
 					for (let x = 0; x < size; x++) {
 						const p = ((dy + y) * sheet.w + dx + x) * 4;
@@ -10538,9 +10538,9 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 		const form = page.getByRole('dialog', { name: 'New previews · Legs', exact: true });
 		await form.getByRole('textbox', { name: 'Item name', exact: true }).fill(batchName);
 		await form.getByRole('textbox', { name: 'Prompt', exact: true }).fill('Tailored trousers');
-		await expect(
-			form.getByRole('combobox', { name: 'Number of previews', exact: true })
-		).toHaveValue('3');
+		const quantity = form.getByRole('combobox', { name: 'Number of previews', exact: true });
+		await expect(quantity).toHaveValue('3');
+		await quantity.selectOption('6');
 		expect(posts).toEqual([]);
 		await form.getByRole('button', { name: 'Generate previews · ~10 gens', exact: true }).click();
 	}

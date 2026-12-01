@@ -213,6 +213,7 @@
 	});
 	const mockupAvailable = $derived(variationMockupEnabled && doc.id === 'fixture:s2');
 	$effect(() => {
+		void store.exportRecord;
 		void refreshItemVariations(doc.id);
 	});
 	const mockFitting = $derived(

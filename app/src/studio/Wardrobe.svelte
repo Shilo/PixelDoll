@@ -1597,7 +1597,7 @@
 				>{@render tileCaption(t('common.new'), false)}</button
 			>
 		{/if}
-		{#if !picked && !s.fromOthers && !favoritesOnly && !folderTreatment}
+		{#if !picked && !s.fromOthers && !favoritesOnly && !folderTreatment && !isDemo()}
 			{#key doc.id}
 				<ItemDrafts slot={s.key} label={s.label} {query} />
 			{/key}
