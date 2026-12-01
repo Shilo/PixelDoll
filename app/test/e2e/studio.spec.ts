@@ -11146,6 +11146,38 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	await equipped.click();
 	await expect(stage).toHaveAttribute('data-lineup', /\S+ \S+/);
 	await expect.poll(framing).toEqual(desktopFraming);
+
+	const originalZoom = Number(await stage.getAttribute('data-scene-zoom'));
+	const zoom = async () => Number(await stage.getAttribute('data-scene-zoom'));
+	await stage.press('+');
+	await expect.poll(zoom).toBeGreaterThan(originalZoom);
+	const chosenZoom = await zoom();
+	const zoomedFraming = await framing();
+	await shop.click();
+	await expect(stage).toHaveAttribute('data-lineup', 'south');
+	await expect.poll(framing).toEqual(zoomedFraming);
+	const modes = page.getByRole('group', { name: 'Character view', exact: true });
+	for (const mode of ['Top-down', 'Side-scroller']) {
+		await modes.getByRole('button', { name: mode, exact: true }).click();
+		await expect(stage).toHaveAttribute('data-feet-y', /\d/);
+		await expect(shop).toHaveCount(0);
+		await expect.poll(zoom).toBe(chosenZoom);
+	}
+	await modes.getByRole('button', { name: 'Preview', exact: true }).click();
+	await expect(shop).toHaveAttribute('aria-selected', 'true');
+	await expect.poll(framing).toEqual(zoomedFraming);
+	await stage.press('+');
+	await expect.poll(zoom).toBeGreaterThan(chosenZoom);
+	await stage.press('-');
+	await expect.poll(zoom).toBe(chosenZoom);
+	await stage.press('-');
+	await expect.poll(zoom).toBe(originalZoom);
+	const manualFraming = await framing();
+	await equipped.click();
+	await expect.poll(framing).toEqual(manualFraming);
+	await page.getByRole('button', { name: 'Reset scene zoom', exact: true }).click();
+	await expect.poll(framing).toEqual(desktopFraming);
+
 	await page.setViewportSize({ width: 320, height: 568 });
 	await expect(experience).toHaveClass(/sheet-layout/);
 	await expect(stage).toHaveAttribute('data-lineup', 'south');
