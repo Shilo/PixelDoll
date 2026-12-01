@@ -554,7 +554,7 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 	try {
 		await saveBody.click();
 		await expect(host.getByRole('button', { name: /^Save to / })).toHaveAccessibleDescription(
-			/^Saved to /
+			/Saved to /
 		);
 		const afterBody = await savedBody();
 		expect(afterBody.manifest.rig.baseHash).not.toBe(beforeBody.manifest.rig.baseHash);

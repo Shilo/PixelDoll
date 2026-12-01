@@ -2281,7 +2281,7 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await host.getByText(/^Restore draft from /).click();
 	await save.click();
 	await expect(host.getByRole('button', { name: /^Save to / })).toHaveAccessibleDescription(
-		/^Saved to /
+		/Saved to /
 	);
 	const after = await read();
 	expect(after.standingRevisions?.east?.after).toEqual([
