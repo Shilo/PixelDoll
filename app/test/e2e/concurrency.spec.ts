@@ -454,6 +454,9 @@ test('an open Directions dialog unblocks after the idle queue owner closes', asy
 			return started;
 		})
 	).toBe(false);
+	// The rejected action has its own notification. Dismiss it so the final count tests the recovery guard.
+	await directions.getByRole('button', { name: 'Dismiss notification', exact: true }).click();
+	await expect(blocked).toHaveText('Checking for saved work in this tab.');
 	await recovery.evaluate(({ release }) => release());
 
 	await expect(blocked).toHaveCount(0);
