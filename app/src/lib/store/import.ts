@@ -239,7 +239,8 @@ export async function projectEntries(
 					manifest: p.manifest,
 					images: new Map([...(historyArtwork ?? []), ...p.images])
 				});
-	const editorState = fitting ? { ...standing, bodyFitting: fitting } : standing;
+	const editorState =
+		fitting || standing ? { ...standing, bodyFitting: fitting ?? null } : undefined;
 	readAnimationJointObservations(p.manifest, fitting);
 	const entries: ZipEntry[] = [
 		{
@@ -506,11 +507,12 @@ async function editable(files: Map<string, Uint8Array>): Promise<ImportedCharact
 		const { editorState } = data;
 		if (
 			!plainObject(editorState) ||
-			Object.keys(editorState).length === 0 ||
+			!('bodyFitting' in editorState) ||
+			(editorState.bodyFitting === null && !('standingRevisions' in editorState)) ||
 			Object.keys(editorState).some((key) => key !== 'bodyFitting' && key !== 'standingRevisions')
 		)
 			throw invalidEditorState();
-		if ('bodyFitting' in editorState)
+		if (editorState.bodyFitting !== null)
 			extra.bodyFitting = await readBodyFitting(editorState.bodyFitting, { manifest: m, images });
 		if ('standingRevisions' in editorState)
 			extra.standingRevisions = readStandingRevisions(editorState.standingRevisions, {

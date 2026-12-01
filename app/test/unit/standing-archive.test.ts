@@ -124,7 +124,7 @@ test('v1 remains the editable format without heads and engine entries are byte-i
 	});
 	expect(editable(edited.entries)).toMatchObject({
 		format: 'pixeldoll-project/3',
-		editorState: { standingRevisions: extra.standingRevisions }
+		editorState: { standingRevisions: extra.standingRevisions, bodyFitting: null }
 	});
 	const otherFiles = (entries: typeof old.entries) =>
 		entries.filter(({ name }) => name !== 'project.json');
@@ -169,8 +169,9 @@ test('the current editor archive rejects malformed heads and the retired Standin
 		withHead({ after: [head.after[0], head.after[0]] })
 	];
 	for (const editorState of malformed) {
+		const invalid = editorState === undefined ? undefined : { bodyFitting: null, ...editorState };
 		const bytes = await zip([
-			{ ...editable, data: encode.encode(JSON.stringify({ ...data, editorState })) },
+			{ ...editable, data: encode.encode(JSON.stringify({ ...data, editorState: invalid })) },
 			...cells
 		]);
 		await expect(readCharacterZip(bytes)).rejects.toMatchObject({
