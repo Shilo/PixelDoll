@@ -3080,6 +3080,27 @@
 			"itemSheetNoView": "PixelLab hiçbir görünümde eşya çizmedi, bu yüzden hiçbir şey tutulmadı. Sayfa Etkinlik bölümünde kalır."
 		}
 	},
+	"bulkEdit": {
+		"edit": "Düzenle",
+		"selected": "{n} seçili",
+		"trash": "Çöp Kutusuna…",
+		"from": "{name} · {selection}",
+		"restore": "Seçimi Ayarlar → Çöp Kutusu bölümünden geri yükleyebilirsiniz.",
+		"restoreWorn": "Takılı eşya çıkarılacak. Seçimi Ayarlar → Çöp Kutusu bölümünden geri yükleyebilirsiniz.",
+		"changed": "Seçim değişti. Kontrol edip tekrar deneyin.",
+		"itemCount": {
+			"one": "{n} eşya",
+			"other": "{n} eşya"
+		},
+		"lookCount": {
+			"one": "{n} görünüm",
+			"other": "{n} görünüm"
+		},
+		"folderCount": {
+			"one": "{n} klasör",
+			"other": "{n} klasör"
+		}
+	},
 	"itemDrafts": {
 		"fitPreview": "Uyum önizlemesi",
 		"uncheckedFit": "Bu görünüm mevcut duruşa uymayabilir.",

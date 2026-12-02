@@ -3080,6 +3080,27 @@
 			"itemSheetNoView": "PixelLab no dibujó el objeto en ninguna vista, así que no se conservó nada. La hoja sigue en Actividad."
 		}
 	},
+	"bulkEdit": {
+		"edit": "Editar",
+		"selected": "Selección: {n}",
+		"trash": "Papelera…",
+		"from": "{selection} de {name}",
+		"restore": "Puedes recuperar la selección en Ajustes → Papelera.",
+		"restoreWorn": "Se quitará el objeto equipado. Puedes recuperar la selección en Ajustes → Papelera.",
+		"changed": "La selección cambió. Revísala y vuelve a intentarlo.",
+		"itemCount": {
+			"one": "{n} objeto",
+			"other": "{n} objetos"
+		},
+		"lookCount": {
+			"one": "{n} variante",
+			"other": "{n} variantes"
+		},
+		"folderCount": {
+			"one": "{n} carpeta",
+			"other": "{n} carpetas"
+		}
+	},
 	"itemDrafts": {
 		"fitPreview": "Vista previa del ajuste",
 		"uncheckedFit": "Es posible que este aspecto no encaje con la pose actual.",

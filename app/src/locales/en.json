@@ -3080,6 +3080,27 @@
 			"itemSheetNoView": "PixelLab drew no item in any view, so nothing was kept. The sheet stays in Activity."
 		}
 	},
+	"bulkEdit": {
+		"edit": "Edit",
+		"selected": "{n} selected",
+		"trash": "Trash…",
+		"from": "{selection} from {name}",
+		"restore": "You can restore the selection from Settings → Trash.",
+		"restoreWorn": "The equipped item will be taken off. You can restore the selection from Settings → Trash.",
+		"changed": "The selection changed. Review it and try again.",
+		"itemCount": {
+			"one": "{n} item",
+			"other": "{n} items"
+		},
+		"lookCount": {
+			"one": "{n} look",
+			"other": "{n} looks"
+		},
+		"folderCount": {
+			"one": "{n} folder",
+			"other": "{n} folders"
+		}
+	},
 	"itemDrafts": {
 		"fitPreview": "Fit preview",
 		"uncheckedFit": "This look may not line up with the current pose.",

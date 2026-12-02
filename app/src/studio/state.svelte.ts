@@ -2775,9 +2775,9 @@ async function restoreDeletedEntry(
 			const out = await restoreParts(id);
 			await refreshRecentlyDeleted();
 			notifyLibraryChanged(out.projectId);
+			if (doc.id === out.projectId) await openProject(out.projectId, { quiet: true });
 			if (doc.id === out.projectId) {
-				await openProject(out.projectId, { quiet: true });
-				// A quiet open keeps the live outfit: wear what the restore put back, where nothing newer holds the slot.
+				// The quiet reload preserves the live outfit. Wear the restored item only in an empty slot.
 				let changed = false;
 				for (const { slot, item } of out.worn)
 					if (!doc.items[slot]) {
@@ -2785,10 +2785,8 @@ async function restoreDeletedEntry(
 						delete doc.drafts[slot];
 						changed = true;
 					}
-				if (changed) {
-					bump();
-					save();
-				}
+				// The restore already saved the outfit. Saving this view could overwrite another tab's changes.
+				if (changed) bump();
 			}
 			toast(
 				message(out.skipped ? 'recentlyDeleted.restoredPartly' : 'recentlyDeleted.restored', {
@@ -3960,6 +3958,96 @@ export async function removeItem(itemId: string) {
 		bump();
 		save();
 		if (kept) pushRecovery(message('history.deleteItem', { name: it.name }), kept.id);
+	}
+}
+
+export async function trashWardrobeItems(slot: string, ids: readonly string[]) {
+	const projectId = doc.id;
+	const request = openRequest;
+	const m = store.project?.manifest;
+	const initialDress = (record: StoredProject) => {
+		const preset = record.manifest.presets[0];
+		return { current: { items: { ...preset?.items }, variants: { ...preset?.variants } } };
+	};
+	const changed = () =>
+		new LocalizedError('The selection changed. Review it and try again.', 'bulkEdit.changed');
+	const items = ids.map((id) => itemById(id));
+	if (!ids.length || isDemo() || !m || items.some((item) => item?.slot !== slot)) throw changed();
+	const startingEdits = edits;
+	await flushSave();
+	if (savedEdits < startingEdits)
+		throw new LocalizedError(
+			'Your latest changes could not be saved. Resolve the storage error, then try again.',
+			'history.saveFailed'
+		);
+	const stillCurrent = () => doc.id === projectId && request === openRequest;
+	if (!stillCurrent()) throw changed();
+	let entry: RecentlyDeleted | undefined;
+	try {
+		entry = await deleteItems<RecentlyDeleted>(
+			projectId,
+			ids,
+			(rec, related) => {
+				const moves = related<QueuedMove & { queued?: QueuedMove[] }>(MOVE_KEY);
+				if (
+					!stillCurrent() ||
+					[moves, ...(moves?.queued ?? [])].some(
+						(move) =>
+							move?.projectId === projectId && move.spec?.items?.some((id) => ids.includes(id))
+					)
+				)
+					throw changed();
+				if (!rec.dress?.current) rec.dress = initialDress(rec);
+			},
+			(rec) => {
+				if (ids.some((id) => rec.appearanceEdits?.[id])) throw appearanceReviewHold();
+				if (
+					ids.some(
+						(id) =>
+							pendingMoves(projectId, id).length ||
+							!rec.manifest.items.some((item) => item.id === id && item.slot === slot)
+					)
+				)
+					throw changed();
+				const entry = deletedEntry({
+					kind: 'items',
+					record: rec.dress?.current ? rec : { ...rec, dress: initialDress(rec) },
+					name:
+						ids.length === 1
+							? items[0]!.name
+							: displayMessage(
+									message('bulkEdit.itemCount', { count: ids.length, n: formatNumber(ids.length) })
+								),
+					context: rec.manifest.name,
+					scope: { itemIds: [...ids] }
+				});
+				return { key: entry.id, entry };
+			},
+			[MOVE_KEY]
+		);
+	} catch (error) {
+		if ((error as DOMException)?.name === 'QuotaExceededError') throw quotaError();
+		throw error;
+	}
+	await refreshRecentlyDeleted();
+	notifyLibraryChanged(projectId);
+	if (entry) {
+		const id = entry.id;
+		if (stillCurrent()) {
+			await openProject(projectId, { quiet: true });
+			const worn = doc.items[slot];
+			// The transaction already stored this outfit. A second save could overwrite a newer outfit in another tab.
+			const current = store.exportRecord as DressedRecord | undefined;
+			if (current?.id === projectId && worn && ids.includes(worn) && !itemById(worn))
+				doc.items[slot] = current.dress?.current?.items[slot] ?? null;
+			if (doc.id === projectId)
+				pushRecovery(message('history.deleteItem', { name: entry.name }), id);
+		}
+		toast(message('state.removedName', { name: entry.name }), {
+			duration: 10000,
+			actionLabel: message('common.undo'),
+			action: () => void restoreDeleted(id)
+		});
 	}
 }
 

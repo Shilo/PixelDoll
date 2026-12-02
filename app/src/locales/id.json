@@ -2995,6 +2995,24 @@
 			"itemSheetNoView": "PixelLab tidak menggambar item di tampilan mana pun, jadi tidak ada yang disimpan. Sheet tetap ada di Aktivitas."
 		}
 	},
+	"bulkEdit": {
+		"edit": "Edit",
+		"selected": "{n} dipilih",
+		"trash": "Sampah…",
+		"from": "{selection} dari {name}",
+		"restore": "Anda dapat memulihkan pilihan dari Pengaturan → Sampah.",
+		"restoreWorn": "Item yang dipakai akan dilepas. Anda dapat memulihkan pilihan dari Pengaturan → Sampah.",
+		"changed": "Pilihan berubah. Periksa dan coba lagi.",
+		"itemCount": {
+			"other": "{n} item"
+		},
+		"lookCount": {
+			"other": "{n} tampilan"
+		},
+		"folderCount": {
+			"other": "{n} folder"
+		}
+	},
 	"itemDrafts": {
 		"fitPreview": "Pratinjau penyesuaian",
 		"uncheckedFit": "Tampilan ini mungkin tidak pas dengan pose saat ini.",

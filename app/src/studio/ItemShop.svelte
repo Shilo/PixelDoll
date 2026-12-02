@@ -27,6 +27,8 @@
 	let drafts = $state<ReturnType<typeof ItemDrafts>>();
 	export const headerState = () => drafts?.headerState();
 	export const toggleCreate = (opener: HTMLButtonElement) => drafts?.toggleCreate(opener);
+	export const exitEdit = (restoreFocus?: boolean) => drafts?.exitEdit(restoreFocus) ?? false;
+	export const editFolders = (opener: HTMLElement | null) => drafts?.editFolders(opener);
 	export const shuffleLook = () => drafts?.shuffleLook();
 	export const takeOffLook = () => drafts?.takeOffLook();
 	export const handleEscape = (event: KeyboardEvent) => drafts?.handleEscape(event);
@@ -47,7 +49,13 @@
 		<p>{t('itemDrafts.shopDemo')}</p>
 		<DemoCopyRow id={doc.id} close={() => {}} menuItem={false} />
 	{:else}
-		<ItemDrafts bind:this={drafts} bind:form slot={active?.key ?? ''} label={active?.label ?? ''}>
+		<ItemDrafts
+			bind:this={drafts}
+			bind:form
+			{visible}
+			slot={active?.key ?? ''}
+			label={active?.label ?? ''}
+		>
 			{#snippet categoryPicker()}
 				{#if active}
 					<SlotPicker

@@ -2995,6 +2995,24 @@
 			"itemSheetNoView": "PixelLab 没有在任何视图中绘制装备，因此没有保留任何内容。图集仍保留在活动中。"
 		}
 	},
+	"bulkEdit": {
+		"edit": "编辑",
+		"selected": "已选 {n} 项",
+		"trash": "移到废纸篓…",
+		"from": "{name}中的{selection}",
+		"restore": "可在“设置 → 废纸篓”中恢复所选内容。",
+		"restoreWorn": "当前装备的物品会被卸下。可在“设置 → 废纸篓”中恢复所选内容。",
+		"changed": "所选内容已发生变化。请检查后重试。",
+		"itemCount": {
+			"other": "{n} 件装备"
+		},
+		"lookCount": {
+			"other": "{n} 个试穿效果"
+		},
+		"folderCount": {
+			"other": "{n} 个文件夹"
+		}
+	},
 	"itemDrafts": {
 		"fitPreview": "贴合预览",
 		"uncheckedFit": "此外观可能与当前姿势不贴合。",

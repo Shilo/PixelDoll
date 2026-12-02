@@ -743,7 +743,7 @@ export function asLoaded(record: StoredProject | undefined): StoredProject | und
 	};
 }
 
-type RelatedRecord = <R>(key: string) => R | undefined;
+export type RelatedRecord = <R>(key: string) => R | undefined;
 type PreserveRecord<T> = (previous: T | undefined) => { key: string; record: unknown } | undefined;
 
 export function update<T>(
