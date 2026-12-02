@@ -118,6 +118,18 @@ An Ubuntu 24.04 x64 container built the isolated release executables from `b7b32
 
 A separate Ubuntu 24.04 x64 container built the production Debian package from the same commit. Offline `dpkg -i` installed both binaries as executable siblings under `/usr/bin` and installed a desktop entry. The unprivileged SDK harness repeated the closed-app consent, concurrent cold launch, and 164 × 95 PNG checks against those installed paths. The 12,249,424-byte package was removed with the disposable container. Runtime dependencies were already installed in the container.
 
+### December 2 integration review
+
+The branch includes main through `220a749bb`, including its new export defaults, Try On flows, and credential-bound template registration. Review found that MCP needed to reconcile transient previews separately from saved equipment, return the exact destination and outcome when saving an outfit, and carry requester metadata per approval request. The tool changes preserve the shared Studio save path, report a competing prompt as busy, and pass cancellation to the ZIP download boundary. The connection sheet discloses the client settings edits and backups.
+
+Character ZIPs now accept an `engine` option. The Windows SDK test used two concurrent clients to save and read the same outfit. It inspected the Godot ZIP signature and scene entry at the download boundary. It also exercised client labels, competing approvals, cold launch, renderer recovery, and one hidden mocked PixelLab generation without a duplicate POST. No live PixelLab generations ran. [Integration scenario](../../../desktop/test/README.md) · [Available and proposed tools](../../agent-integration.md#tool-coverage)
+
+On the updated branch, Claude Code 2.1.332 used an isolated per-run MCP config and returned the demo PNG on a cold call. It identified red in the preview and exited 0 in 16.5 seconds. OpenCode 2.2.6 completed the same free call in 8.6 seconds in a disposable profile and delivered the 574 × 146 PNG to its loopback provider. A separate OpenCode Go DeepSeek 4.1 Flash low trial reported `Model unavailable` before calling the tool. The browser checked the Studio and Godot export sheet at desktop and phone widths. The opt-in browser adapter discovered 25 tools and returned PNG data through `window.pixeldoll`. The preview browser did not provide a native WebMCP discovery API.
+
+Compared with main at `220a749bb`, the standard web build matched all 257 normalized file paths and their raw sizes, totaling 11,035,597 bytes. The startup references and precache matched, with 169 required and 11 optional entries. All 168 stable checksums matched. The branch added no code or assets to the default web preload or precache. `npm run check` and 4,121 app unit tests passed, with four expected failures and two skips.
+
+Template registration is available in Studio. The current MCP move planner uses verified links where available and can quote standalone motion separately. Extending it to offer registration would need a combined quote and charge receipt under one explicit approval.
+
 ### Not verified
 
 - The production installer in a fresh Windows profile with WebView2 bootstrap, release signing, shortcuts, downgrades, WiX migration, and display scaling. The NSIS runs used a separate test identifier and the installed WebView2 runtime.
