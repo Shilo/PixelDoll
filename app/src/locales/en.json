@@ -3048,7 +3048,7 @@
 	},
 	"itemDrafts": {
 		"fitPreview": "Fit preview",
-		"noFit": "No fit is available. The original stays in Try on.",
+		"uncheckedFit": "This look may not line up with the current pose. Keep saves the original artwork for this view.",
 		"count": {
 			"one": "{n} look",
 			"other": "{n} looks"

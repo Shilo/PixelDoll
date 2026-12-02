@@ -348,10 +348,15 @@ export function previewItemVariation(batchId: string, candidateId: string, key?:
 	};
 }
 
-type DirectionLookFit = NonNullable<Awaited<ReturnType<typeof fitStandingDirection>>> & {
+type DirectionLookFit = Pick<
+	NonNullable<Awaited<ReturnType<typeof fitStandingDirection>>>,
+	'images'
+> & {
+	unchecked?: true;
 	item: Item;
 	projectId: string;
 	version: string;
+	cell: number;
 	clip: string;
 	direction: DirectionName;
 	batchId: string;
@@ -359,7 +364,10 @@ type DirectionLookFit = NonNullable<Awaited<ReturnType<typeof fitStandingDirecti
 };
 export type { DirectionLookFit };
 
-export async function directionFits(batchId: string, candidateId: string) {
+export async function directionFits(
+	batchId: string,
+	candidateId: string
+): Promise<DirectionLookFit[]> {
 	const ctx = currentContext();
 	const batch = ctx?.rec.itemVariations?.[batchId];
 	const review = ctx && reviews.get(reviewKey(ctx.rec.id, candidateId))?.result;
@@ -373,24 +381,27 @@ export async function directionFits(batchId: string, candidateId: string) {
 	const version = previewVersion(ctx, item.slot);
 	if (!version) return [];
 	const sourcePixels = await cellHash(sourceFrame.layer);
+	const itemDetails = {
+		id: candidateId,
+		name: item.name,
+		slot: item.slot,
+		prompt: item.prompt,
+		materials: item.materials,
+		status: 'accepted',
+		mirror: rig.directions.some(({ mirrorOf }) => mirrorOf) ? 'flip' : 'generate',
+		baseHash: rig.baseHash,
+		provenance: item.provenance
+	} satisfies Omit<Item, 'layers'>;
 	const fits = await Promise.all(
 		rig.directions.map(async (view) => {
 			const fit = await fitStandingDirection(source, item, direction, ctx.project, view, clip);
 			if (!fit?.alignedOutline || !standingFitMirrors(ctx.project, clip, fit.authored, fit.layers))
 				return;
 			const fitted: Item = {
-				id: candidateId,
-				name: item.name,
-				slot: item.slot,
-				prompt: item.prompt,
-				materials: item.materials,
-				status: 'accepted',
-				mirror: rig.directions.some(({ mirrorOf }) => mirrorOf) ? 'flip' : 'generate',
+				...itemDetails,
 				layers: fit.layers,
 				...(fit.cut && { baseCut: { [clip]: { [fit.authored]: [fit.cut] } } }),
-				baseHash: rig.baseHash,
-				coverage: [`${clip}/${fit.authored}/0`],
-				provenance: item.provenance
+				coverage: [`${clip}/${fit.authored}/0`]
 			};
 			return {
 				...fit,
@@ -398,13 +409,15 @@ export async function directionFits(batchId: string, candidateId: string) {
 				projectId: ctx.rec.id,
 				version,
 				clip,
+				cell: 0,
 				direction: view.id,
 				batchId,
 				sourcePixels
 			};
 		})
 	);
-	const mismatch = ({ alignment }: DirectionLookFit) => alignment.different / alignment.union;
+	const mismatch = (fit: NonNullable<(typeof fits)[number]>) =>
+		fit.alignment.different / fit.alignment.union;
 	const ranked = fits
 		.filter((fit) => fit !== undefined)
 		.sort(
@@ -415,7 +428,44 @@ export async function directionFits(batchId: string, candidateId: string) {
 	const groups = new Map<DirectionName, DirectionLookFit>();
 	// A mirrored facing and its authored source share the same saved coverage.
 	for (const fit of ranked) if (!groups.has(fit.authored)) groups.set(fit.authored, fit);
-	return [...groups.values()];
+	if (groups.size) return [...groups.values()];
+
+	// Keep the generated layers at their original offsets when registration cannot be verified.
+	const pose =
+		itemVariationBaseline(item.slot, batch.plan.cell) ?? itemVariationBaseline(item.slot);
+	if (!pose || pose.projectId !== ctx.rec.id) return [];
+	const target = rig.animations.find(({ id }) => id === pose.clip);
+	if (!target) return [];
+	const images: DirectionLookFit['images'] = new Map();
+	const layers = await Promise.all(
+		item.layers.map(async (layer) => {
+			const artwork = cellImg(source, layer, clip, direction, cell);
+			const hash = artwork ? await cellHash(artwork) : null;
+			if (artwork && hash) images.set(hash, artwork);
+			const cells = Array<NonNullable<typeof hash> | null>(target.cells).fill(null);
+			cells[pose.cell] = hash;
+			return { ...layer, cells: { [pose.clip]: { [pose.direction]: cells } } };
+		})
+	);
+	if (!images.size) return [];
+	return [
+		{
+			unchecked: true,
+			projectId: ctx.rec.id,
+			version,
+			clip: pose.clip,
+			direction: pose.direction,
+			cell: pose.cell,
+			batchId,
+			sourcePixels,
+			images,
+			item: {
+				...itemDetails,
+				layers,
+				coverage: [`${pose.clip}/${pose.direction}/${pose.cell}`]
+			}
+		}
+	];
 }
 
 export function directionFitVersion(slot: string) {
@@ -445,7 +495,7 @@ export function previewDirectionFit(fit: DirectionLookFit) {
 		item: fit.item.id,
 		clip: fit.clip,
 		direction: fit.direction,
-		cell: 0,
+		cell: fit.cell,
 		project: { manifest, images: new Map([...ctx.project.images, ...fit.images]) }
 	};
 	return true;

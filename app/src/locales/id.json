@@ -2963,7 +2963,7 @@
 	},
 	"itemDrafts": {
 		"fitPreview": "Pratinjau penyesuaian",
-		"noFit": "Tidak ada kecocokan. Tampilan asli tetap ada di Coba.",
+		"uncheckedFit": "Tampilan ini mungkin tidak pas dengan pose saat ini. Simpan menyimpan gambar asli untuk tampilan ini.",
 		"count": {
 			"other": "{n} desain"
 		},

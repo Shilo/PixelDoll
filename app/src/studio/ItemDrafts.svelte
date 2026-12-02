@@ -17,6 +17,7 @@
 	import type { NewLooksDraft } from './formDrafts.ts';
 	import { generationWorkStatus } from './generationStatus.ts';
 	import GroupIcon from './GroupIcon.svelte';
+	import Help from './Help.svelte';
 	import { ArrowLeft, Ban, ChevronRight, Briefcase, Plus } from './icons.ts';
 	import ItemTileFrame, { openTileMenu } from './ItemTileFrame.svelte';
 	import ItemTileProgress from './ItemTileProgress.svelte';
@@ -311,7 +312,7 @@
 	function currentOutfit(compare = false, remove = false) {
 		request++;
 		if (compare && selectedFit)
-			selectedPose = `${selectedFit.clip}/${selectedFit.direction}/0` as CellKey;
+			selectedPose = `${selectedFit.clip}/${selectedFit.direction}/${selectedFit.cell}`;
 		retainedFits = [];
 		fitDirection = '';
 		checkingFit = false;
@@ -467,10 +468,11 @@
 	function menuAdd(batch: Batch, candidate: Candidate) {
 		if (!candidate.image || busy) return;
 		const current = selectedId === candidate.id;
-		if (current && (pricing || !canAdd)) return;
-		if (candidate.phase !== 'complete' && candidate.phase !== 'preview') return;
+		if (current && (pricing || (batch.originalPose ? !selectedFit : !canAdd))) return;
+		if (!batch.originalPose && candidate.phase !== 'complete' && candidate.phase !== 'preview')
+			return;
 		const label =
-			candidate.phase === 'complete' || (current && addPrice === 0)
+			batch.originalPose || candidate.phase === 'complete' || (current && addPrice === 0)
 				? t('itemDrafts.keep')
 				: current && addPrice
 					? t('itemDrafts.finishShort', { estimate: estimate(addPrice) })
@@ -544,7 +546,7 @@
 			if (fit) {
 				await saveDirectionFit(fit);
 				if (activeId === batch.id && selectedId === candidate.id)
-					selectedPose = `${fit.clip}/${fit.direction}/0`;
+					selectedPose = `${fit.clip}/${fit.direction}/${fit.cell}`;
 			} else await acceptItemVariation(batch.id, candidate.id);
 			announcement = t('itemDrafts.added', { name: candidate.name });
 			await leaveSaved(batch.id, candidate.id);
@@ -660,15 +662,13 @@
 						<option value={fit.direction}>{displayDirection(fit.direction)}</option>
 					{/each}
 				</select>
-			{:else if selected && batch.originalPose && !checkingFit && !availableFits.length}
-				<p
-					id={panelId(batch.id) + '-fit'}
-					class="muted small fit-unavailable"
-					role="status"
-					title={t('itemDrafts.noFit')}
-				>
-					{t('itemDrafts.noFit')}
-				</p>
+			{:else if selectedFit?.unchecked}
+				<Help
+					title={t('studioModel.health.look')}
+					text={t('itemDrafts.uncheckedFit')}
+					iconOnly
+					warning
+				/>
 			{/if}
 			{#if selected}
 				<button
@@ -676,9 +676,6 @@
 					data-variant="primary"
 					type="button"
 					aria-busy={pricing || checkingFit}
-					aria-describedby={selected && batch.originalPose && !checkingFit && !availableFits.length
-						? panelId(batch.id) + '-fit'
-						: undefined}
 					aria-label={addPrice && selected ? reviewLabel(selected.name, addPrice) : undefined}
 					disabled={busy || (batch.originalPose ? !selectedFit : !pricing && !canAdd)}
 					onclick={() => addSelected(batch)}
@@ -1256,13 +1253,6 @@
 	.fit-select-label selectedcontent {
 		display: block;
 		min-inline-size: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.fit-unavailable {
-		min-inline-size: 0;
-		align-self: center;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;

@@ -3048,7 +3048,7 @@
 	},
 	"itemDrafts": {
 		"fitPreview": "Aperçu de l’ajustement",
-		"noFit": "Aucun ajustement disponible. L’original reste dans Essayer.",
+		"uncheckedFit": "Ce look peut être mal aligné sur la pose actuelle. Conserver enregistre le dessin original pour cette vue.",
 		"count": {
 			"one": "{n} modèle",
 			"other": "{n} modèles"

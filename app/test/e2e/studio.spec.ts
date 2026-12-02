@@ -10993,6 +10993,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	const second = candidate(3);
 	const third = candidate(5);
 	const firstName = `${batchName} 1`;
+	const uncheckedName = `${batchName} 3`;
 	const addToWardrobe = review.getByRole('button', { name: 'Keep', exact: true });
 	const groupTitle = review.getByRole('heading', { name: batchName, exact: true });
 	const selectedLook = drafts.locator(
@@ -11170,7 +11171,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 			await openItemSection(details, 'Frame & directions');
 			await details.getByRole('button', { name: /^Directions/ }).click();
 			const directions = copy.getByRole('dialog', { name: 'Directions', exact: true });
-			await directions.getByRole('button', { name: name + ' direction', exact: true }).click();
+			await directions.getByRole('button', { name: new RegExp(`^${name} direction\\b`) }).click();
 			await directions.getByRole('button', { name: /^Review removal/ }).click();
 			await copy
 				.getByRole('alertdialog', { name: 'Remove direction?', exact: true })
@@ -11234,6 +11235,36 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		await equipmentGroup(copy, 'Legs');
 		await expect(
 			section(copy, 'Legs').locator('button[data-tile]').filter({ hasText: firstName })
+		).toBeVisible();
+
+		await removeFacing('East');
+		await copy.getByRole('tab', { name: 'Try on', exact: true }).click();
+		if ((await copiedBatch.getAttribute('aria-expanded')) !== 'true') await copiedBatch.click();
+		const uncheckedLook = copiedReview.getByRole('button', {
+			name: new RegExp(`^${uncheckedName}\\b`)
+		});
+		await uncheckedLook.click();
+		const fitWarning = copiedReview.getByRole('button', { name: 'Needs a look', exact: true });
+		await expect(fitWarning).toBeVisible();
+		await expect(fitPreview).toHaveCount(0);
+		await expect(addFit).toBeEnabled();
+		await expect(copiedStage).toHaveAttribute('data-facing', 'west');
+		await expect.poll(() => tryOnStageShowsColor(copy, blue)).toBe(true);
+		await fitWarning.hover();
+		const details = copy
+			.getByRole('tooltip')
+			.filter({ hasText: 'Keep saves the original artwork' });
+		await expect(details).toBeVisible();
+		await copy.keyboard.press('Escape');
+		await expect(details).toBeHidden();
+		await fitWarning.click();
+		await expect(details).toBeVisible();
+		await addFit.click();
+		await expect(copiedBatch).toHaveAccessibleDescription('1 look');
+		await expect(uncheckedLook).toHaveCount(0);
+		await equipmentGroup(copy, 'Legs');
+		await expect(
+			section(copy, 'Legs').locator('button[data-tile]').filter({ hasText: uncheckedName })
 		).toBeVisible();
 		expect(copyRequests).toEqual([]);
 	} finally {

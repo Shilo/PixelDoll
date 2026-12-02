@@ -3048,7 +3048,7 @@
 	},
 	"itemDrafts": {
 		"fitPreview": "Vista previa del ajuste",
-		"noFit": "No hay un ajuste disponible. El original se conserva en Probador.",
+		"uncheckedFit": "Es posible que este aspecto no encaje con la pose actual. Conservar guarda el arte original para esta vista.",
 		"count": {
 			"one": "{n} diseño",
 			"other": "{n} diseños"

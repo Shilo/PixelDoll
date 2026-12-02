@@ -3048,7 +3048,7 @@
 	},
 	"itemDrafts": {
 		"fitPreview": "Uyum önizlemesi",
-		"noFit": "Uygun bir görünüm yok. Orijinali Dene bölümünde kalır.",
+		"uncheckedFit": "Bu görünüm mevcut duruşa uymayabilir. Sakla, bu görünüm için orijinal çizimi kaydeder.",
 		"count": {
 			"one": "{n} tasarım",
 			"other": "{n} tasarım"
