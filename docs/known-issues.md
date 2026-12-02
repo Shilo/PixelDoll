@@ -40,9 +40,9 @@ Cloud Sync is visible to everyone. Until the owner registers the Google, Dropbox
 - **iPhone Home Screen sign-in is unproven.** The sign-in is a full-page redirect. Reports up to 2026 say it can land in
   Safari instead of the installed app. If it does, connect from Safari, or from the app after the owner's phone test
   settles a fallback.
-- **Merges are per item.** Different items, outfits and moves edited on two devices merge. Two different changes to the
-  same item keep one live and the other in a conflict note (Keep this one, Keep the other, Keep both); frames are never
-  mixed.
+- **Merges preserve complete versions.** Independent items and outfits can merge. Two changes to the same item keep one
+  live and the other in a conflict note. When a merge would separate a move from its body frames or an equipped look from
+  its artwork, Cloud Sync keeps both character versions for review.
 - **A character deleted and then removed from Recently deleted before the next sync comes back from the cloud.** Sync
   reads a delete from its Recently deleted entry, so nothing else (eviction, Delete local work) can delete cloud copies.
 - **Try on batches stay on the device that generated them.** Accepted Wardrobe items sync, and completed Try on looks can travel in a manual Library backup.
@@ -51,6 +51,8 @@ Cloud Sync is visible to everyone. Until the owner registers the Google, Dropbox
 - **Import a downloaded copy adds only characters this device lacks,** and reads ZIPs up to 64 MB and 5,000 files each.
 - **Version history requires an online connection and a character in the local library.** Recover locally deleted characters
   from Recently deleted, or import a downloaded copy that still contains the character.
+- **Personal cloud copy deletion uses PixelDoll's reserved paths.** Keep unrelated files outside the marker path and the
+  generated sync filenames under `devices/`, `revs/`, `objects/` and `packs/` in that folder.
 - **A missing Google Drive folder** pauses a device that has published to that destination. Confirm Rebuild to republish
   the copies and history still available on the device. Writers can also rebuild a missing GitHub team library after confirming its repository.
 - **Two first-time Drive connections can create separate folders** if Drive has yet to show each device the other's folder.

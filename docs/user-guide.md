@@ -444,7 +444,8 @@ With PixelDoll open, saved edits usually sync after five seconds. It checks for 
 every one to five minutes, depending on activity. Offline work syncs when you return online. If the same item was
 changed on two devices, the section shows **Needs your attention**. Choose **Keep this one**, **Keep the other** or
 **Keep both**. A saved edit wins over a concurrent deletion. **Restore an earlier version** lists earlier saves with
-available artwork. A remote deletion waits while the character is open in another tab on this device.
+available artwork for a character in your library. For characters deleted on this device, use Trash while the entry is
+available. A remote deletion waits while the character is open in another tab on this device.
 
 **Disconnect this device** stops syncing here and keeps the cloud copy. To withdraw access from every device, open
 **Manage connected apps** and remove PixelDoll in your provider account. **Delete cloud copy** removes the Cloud Sync files

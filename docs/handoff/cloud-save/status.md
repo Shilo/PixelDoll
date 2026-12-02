@@ -1,12 +1,24 @@
 # Cloud Sync iteration status
 
-Updated 2026-12-01. Branch `feat/cloud-save`, [PR #8](https://github.com/Shilo/PixelDoll/pull/8).
+Updated 2026-12-02. Branch `feat/cloud-save`, [PR #8](https://github.com/Shilo/PixelDoll/pull/8).
 
 ## Current phase
 
 Cloud Sync supports personal Google Drive and Dropbox libraries, private GitHub team libraries, and standalone GitHub exports.
 The parent roadmap card is in Progress for live provider registration and verification. See the
 [handoff](../2026-11-29-cloud-sync-full-iteration.md), [review](review-2026-11-29.md), and [decisions](decisions.md).
+
+## Main integration on 2026-12-02
+
+The merge brought in main's shared outfit equipment, paid Try on preservation during rig setup, and portable export
+layout. The Trash conflict was resolved by carrying main's outfit-only items and materials into the branch's lazy
+recovery module. GitHub publishes the engine files and a matching README. An editable copy stays in the ZIP if selected.
+
+Credential-free requests from `https://pixeldoll.app` passed preflight on GitHub GraphQL, Drive resumable creation,
+and Dropbox's RPC and content endpoints. In the preview browser, GitHub returned a public slash-named branch,
+exposed its ETag, and returned `304` for a conditional read. The branch has no configured provider IDs, Worker URL,
+or disposable provider refresh tokens. The owner checklist still covers authenticated writes, Drive resume headers,
+the deployed Worker and installed-phone callbacks.
 
 ## Main integration on 2026-12-01
 
