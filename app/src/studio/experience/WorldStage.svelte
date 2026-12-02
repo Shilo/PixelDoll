@@ -112,6 +112,7 @@
 	let {
 		missing = $bindable(null),
 		fitting,
+		emptySlot,
 		place,
 		inputLayout,
 		panelFit,
@@ -130,10 +131,11 @@
 					cell: number;
 					slot: string;
 					item?: string;
-					empty?: boolean;
+					solo?: boolean;
 					project: Project;
 			  };
 
+		emptySlot?: string;
 		place: Layout;
 		inputLayout: Layout;
 		panelFit?: { open: Layout; closed: Layout };
@@ -143,6 +145,7 @@
 		onmode: (mode: WorldMode) => void;
 		oncharacteractions: (source: HTMLElement, at: DOMRect) => void;
 	} = $props();
+	const previewItems = $derived(emptySlot ? { ...view.items, [emptySlot]: null } : view.items);
 	let note = $state('');
 	let liveHidden = $state.raw<LiveHidden>(null);
 	let host: HTMLDivElement,
@@ -565,10 +568,10 @@
 			if (!e.repeat) actions.hold('key', keyAim);
 		} else if (!e.repeat && k === ' ' && experience.mode === 'preview') {
 			e.preventDefault();
-			ui.playing = !ui.playing;
+			if (!(fitting && 'project' in fitting)) ui.playing = !ui.playing;
 		} else if ((k === ',' || k === '.') && experience.mode === 'preview') {
 			e.preventDefault();
-			stepPreviewFrame(k === '.' ? 1 : -1);
+			if (!(fitting && 'project' in fitting)) stepPreviewFrame(k === '.' ? 1 : -1);
 		}
 	}
 	type HitBox = { l: number; r: number; t: number; b: number };
@@ -600,7 +603,7 @@
 			return;
 		host.focus({ preventScroll: true });
 		touchInput = e.pointerType !== 'mouse';
-		const direction = picked(e);
+		const direction = fitting && 'project' in fitting ? undefined : picked(e);
 		if (experience.mode === 'preview' && e.pointerType === 'touch') {
 			pendingTap = e.isPrimary
 				? { pointerId: e.pointerId, x: e.clientX, y: e.clientY, direction }
@@ -732,6 +735,7 @@
 				e.type === 'pointerup' &&
 				Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= 8 &&
 				tap.direction &&
+				!(fitting && 'project' in fitting) &&
 				picked(e) === tap.direction
 			)
 				ui.dir = tap.direction;
@@ -932,10 +936,10 @@
 		) => {
 			const p = resolvePreview(a, { clip: ui.anim, direction }),
 				cell = p.kind === 'animation' ? playing : p.cell,
-				key = JSON.stringify([p.kind, p.clip, cell, view.items, doc.rev]);
+				key = JSON.stringify([p.kind, p.clip, cell, previewItems, doc.rev]);
 			const cached = companions.get(direction);
 			if (cached?.key === key && cached.availability === a) return cached;
-			const result = renderPresentation(a, view.items, p, cell),
+			const result = renderPresentation(a, previewItems, p, cell),
 				image = result.image;
 			let canvas = cached?.canvas ?? null;
 			if (image) {
@@ -1570,7 +1574,7 @@
 					p.clip,
 					p.direction,
 					cell,
-					view.items,
+					previewItems,
 					doc.rev,
 					fitting?.direction,
 					lower && [lower.pose.clip, lower.pose.direction, lower.cell, lower.waist]
@@ -1578,7 +1582,7 @@
 				if (lastProject !== a || nextKey !== renderKey || fitting !== paintedFitting) {
 					paintedFitting = fitting;
 					paintedProject = undefined;
-					imageCache = renderPresentation(a, view.items, p, cell, undefined, lower);
+					imageCache = renderPresentation(a, previewItems, p, cell, undefined, lower);
 					if (fittingPose) {
 						const candidate = fittingPose.project.manifest.items.find(
 							(entry) => entry.id === fittingPose.item
@@ -1597,15 +1601,15 @@
 								}
 							: a.project;
 						paintedProject = project;
-						const items = fittingPose.empty
-							? { ...view.items, [fittingPose.slot]: null }
-							: candidate
-								? settleHands(
-										project.manifest,
-										{ ...view.items, [fittingPose.slot]: candidate.id },
-										fittingPose.slot
-									).items
-								: view.items;
+						const items = candidate
+							? settleHands(
+									project.manifest,
+									fittingPose.solo
+										? { [fittingPose.slot]: candidate.id }
+										: { ...view.items, [fittingPose.slot]: candidate.id },
+									fittingPose.slot
+								).items
+							: view.items;
 						const frame = bakedFrame(project.manifest);
 						imageCache = {
 							...imageCache,
@@ -1699,7 +1703,7 @@
 						? airborne(actions.jump)
 							? 0 // the mount's gait holds in the air
 							: travelDelta(velocity, dt, travelRate)
-						: ui.playing
+						: ui.playing && !fittingPose
 							? dt
 							: 0;
 				delete host.dataset.mountLegs;

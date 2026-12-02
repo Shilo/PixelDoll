@@ -10,7 +10,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { contextMenu } from '../../lib/input/contextMenu.ts';
 	import Toolbar from '../Toolbar.svelte';
-	import { openSettings } from '../settingsNavigation.svelte.ts';
+	import { openSettings, settingsNavigation } from '../settingsNavigation.svelte.ts';
 	import CharacterActions from '../CharacterActions.svelte';
 	import CharacterName from '../CharacterName.svelte';
 	import PhonePanel from '../PhonePanel.svelte';
@@ -22,8 +22,9 @@
 		variationMockupEnabled
 	} from '../variationMockup.svelte.ts';
 	import {
-		itemVariationBaseline,
-		itemVariationPreview,
+		activeEmptyItemSlot,
+		activeItemVariationComparison,
+		endItemVariationComparison,
 		refreshItemVariations
 	} from '../itemVariations.svelte.ts';
 	import WorldStage from './WorldStage.svelte';
@@ -79,6 +80,7 @@
 	import { WORLDS, worldArt } from './config.ts';
 	import { heroScale, placeWorld, slideStage } from './geometry.ts';
 	import {
+		ArrowLeft,
 		ChevronDown,
 		ChevronLeft,
 		ChevronRight,
@@ -238,20 +240,30 @@
 				}
 			: undefined
 	);
-	const preview = $derived(itemVariationPreview());
+	const comparison = $derived(activeItemVariationComparison());
 	const realFitting = $derived(
-		experience.mode === 'preview' &&
-			panelOpen &&
-			ui.tab === 'wardrobe' &&
-			ui.tryOnCharacter === doc.id &&
-			!ui.sheet &&
+		(!ui.sheet || (ui.sheet === 'settings' && settingsNavigation.section === 'mount')) &&
 			!(mockupAvailable && mockup.layout === 'shop')
-			? preview?.projectId === doc.id
-				? preview
-				: itemVariationBaseline()
+			? comparison
 			: undefined
 	);
-	const fitting = $derived(realFitting ?? mockFitting);
+	let equippedLook = '';
+	$effect(() => {
+		const next = JSON.stringify([doc.id, doc.items, doc.drafts]);
+		if (equippedLook && next !== equippedLook) untrack(endItemVariationComparison);
+		equippedLook = next;
+	});
+	let playbackBar = $state<HTMLDivElement>();
+	let lookOnly = $state(false);
+	$effect(() => {
+		if (!comparison) lookOnly = false;
+	});
+	async function showEquipped() {
+		endItemVariationComparison();
+		await tick();
+		playbackBar?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+	}
+	const fitting = $derived(realFitting ? { ...realFitting, solo: lookOnly } : mockFitting);
 	const tabs = $derived([
 		['wardrobe', 'experience.tabWardrobe'],
 		['colors', 'experience.tabColors'],
@@ -260,12 +272,6 @@
 		['states', 'experience.tabStates']
 	] as const);
 	const g = $derived(experienceLayout(viewportWidth, viewportHeight));
-	// Try on can use the playback space for the sheet while the scene keeps its Preview framing.
-	const sheetHeight = $derived(
-		realFitting && g.sheet && !g.panelOnly
-			? experienceLayout(viewportWidth, viewportHeight, panelShown, false).sheetHeight
-			: g.sheetHeight
-	);
 	let panelProgress = $state<number | null>(null);
 	let panelFit = $state.raw<{ open: typeof g; closed: typeof g }>();
 	const closedLayout = $derived(experienceLayout(viewportWidth, viewportHeight, false));
@@ -438,7 +444,7 @@
 			['--header-bottom', g.headerBottom],
 			['--rail', g.rail],
 			['--rail-top', g.railTop],
-			['--sheet-height', sheetHeight],
+			['--sheet-height', g.sheetHeight],
 			['--stage-left', stageLayout.stage.l],
 			['--stage-right', stageLayout.w - stageLayout.stage.r],
 			['--stage-top', stageLayout.stage.t],
@@ -806,6 +812,7 @@
 	function changeMode(mode: WorldMode, pointer = '') {
 		if (experience.mode === mode) return;
 		if (experience.mode === 'preview') {
+			endItemVariationComparison();
 			previewContext = { project: doc.id, tab: ui.tab, scroll: readPanelScroll() };
 			const touch = pointer ? pointer !== 'mouse' : matchMedia('(pointer: coarse)').matches;
 			experience.livePanelOpen =
@@ -1140,6 +1147,7 @@
 			<WorldStage
 				place={stageLayout}
 				{fitting}
+				emptySlot={activeEmptyItemSlot()}
 				{inputLayout}
 				{panelFit}
 				{panelProgress}
@@ -1156,18 +1164,42 @@
 			</div>
 		{/if}
 		{#if experience.mode === 'preview' && m}
-			<div
-				class="experience-playback"
-				style:visibility={realFitting ? 'hidden' : undefined}
-				inert={!!realFitting}
-				bind:offsetHeight={experience.playbackHeight}
-			>
+			<div class="experience-playback" bind:offsetHeight={experience.playbackHeight}>
 				<div
 					class="playback-bar bu-floating"
+					class:comparison-bar={!!realFitting}
+					bind:this={playbackBar}
 					role="toolbar"
 					aria-label={t('stage.previewControls')}
 				>
-					{#if mockFitting && !realFitting}
+					{#if realFitting}
+						{@const candidate = realFitting.project.manifest.items.find(
+							(item) => item.id === realFitting.item
+						)}
+						<button
+							class="bu-action comparison-back"
+							data-variant="outline"
+							aria-label={t('itemDrafts.backToEquipped')}
+							title={t('itemDrafts.backToEquipped')}
+							onclick={showEquipped}><ArrowLeft size={18} aria-hidden="true" /></button
+						>
+						<div class="comparison-details" role="status">
+							<strong>{t('itemDrafts.tryingOnName', { name: candidate?.name ?? '' })}</strong>
+							<span class="small bu-muted"
+								>{displayMove(realFitting.clip, moveRefs)} · {displayDirection(
+									realFitting.direction
+								)}</span
+							>
+						</div>
+						{@render mountButton(true)}
+						<button
+							class="bu-action comparison-solo"
+							data-variant="outline"
+							aria-pressed={lookOnly}
+							title={t('itemDrafts.lookOnlyHint')}
+							onclick={() => (lookOnly = !lookOnly)}>{t('itemDrafts.lookOnly')}</button
+						>
+					{:else if mockFitting}
 						<span class="small"
 							>{mockText(mockFitting.direction === 'east' ? 'east' : 'south')}</span
 						>
@@ -1214,7 +1246,7 @@
 							>
 						{:else}
 							<div class="facing-buttons" role="group" aria-label={t('common.direction')}>
-								{#each m.rig.directions as d}<button
+								{#each m.rig.directions as d (d.id)}<button
 										class="bu-action"
 										data-variant="direction"
 										aria-pressed={ui.dir === d.id}
@@ -1233,20 +1265,7 @@
 							title={t('experience.inspect')}
 							onclick={() => (ui.sheet = 'inspect')}><Grid2x2 size={16} /></button
 						>
-						<button
-							class="bu-action playback-mount test-mount-toggle"
-							data-trail="playback.mount"
-							data-variant="quiet"
-							aria-label={t('toolbar.mountSettings')}
-							aria-haspopup="dialog"
-							aria-keyshortcuts="F"
-							data-active={experience.testMount || undefined}
-							title={hoverPointer.current
-								? t('liveViews.withShortcut', { action: mountTitle, key: 'F' })
-								: mountTitle}
-							onclick={() => openSettings('mount')}
-							><PawPrint size={16} aria-hidden="true" /></button
-						>
+						{@render mountButton(false)}
 						{#if problems}
 							{@const coverageLabel =
 								missing && !colorDrift
@@ -1386,7 +1405,47 @@
 	{/if}
 </div>
 
+{#snippet mountButton(comparisonMode: boolean)}
+	<button
+		class="bu-action test-mount-toggle"
+		class:playback-mount={!comparisonMode}
+		data-trail="playback.mount"
+		data-variant="quiet"
+		aria-label={t('toolbar.mountSettings')}
+		aria-haspopup="dialog"
+		aria-keyshortcuts="F"
+		data-active={experience.testMount || undefined}
+		title={hoverPointer.current
+			? t('liveViews.withShortcut', { action: mountTitle, key: 'F' })
+			: mountTitle}
+		onclick={() => openSettings('mount')}><PawPrint size={16} aria-hidden="true" /></button
+	>
+{/snippet}
+
 <style>
+	.comparison-bar {
+		flex-wrap: nowrap;
+	}
+	.comparison-details {
+		display: grid;
+		min-width: 0;
+		flex: 1 1 180px;
+		padding-inline: 4px;
+		text-align: start;
+		line-height: 1.2;
+	}
+	.comparison-details > * {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.playback-bar .comparison-solo {
+		flex: none;
+		max-width: 42%;
+		padding-inline: 6px;
+		line-height: 1.1;
+	}
+
 	.pending-character > .character-thumbnail {
 		width: 64px;
 		flex: none;

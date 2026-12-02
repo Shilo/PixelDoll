@@ -9,6 +9,7 @@
 	import { categories, shownCategories } from './slots.ts';
 	import { busySlots, doc, isDemo, store } from './state.svelte.ts';
 
+	let { visible }: { visible: boolean } = $props();
 	const savedForms = (formDrafts.newLooks ??= new Map());
 	const projectId = doc.id; // Wardrobe keys this component by the current character.
 	let form: NewLooksDraft = $state(
@@ -41,7 +42,7 @@
 	);
 </script>
 
-<div class="shop">
+<div class="shop" hidden={!visible} inert={!visible}>
 	{#if isDemo()}
 		<p>{t('itemDrafts.shopDemo')}</p>
 		<DemoCopyRow id={doc.id} close={() => {}} menuItem={false} />

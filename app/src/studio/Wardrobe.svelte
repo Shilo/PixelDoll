@@ -138,7 +138,8 @@
 	} = $props();
 	const m = $derived(store.project?.manifest);
 	const canTryOn = $derived(experience.mode === 'preview');
-	const tryingOn = $derived(canTryOn && ui.tryOnCharacter === doc.id);
+	const browsingLooks = $derived(ui.tryOnCharacter === doc.id);
+	const tryingOn = $derived(canTryOn && browsingLooks);
 	const overviewLabel = $derived(t(tryingOn ? 'experience.tabShop' : 'wardrobe.equippedTitle'));
 	let shop = $state<ReturnType<typeof ItemShop>>();
 	const tryOnHeader = $derived(shop?.headerState());
@@ -791,7 +792,7 @@
 		}
 	}
 	$effect(() => {
-		if (!tryingOn || !list) return;
+		if (!browsingLooks || !list) return;
 		// The Adjust frame shortcut can open Try on while the list is looking at a lower category.
 		const scroller = list;
 		queueMicrotask(async () => {
@@ -1705,7 +1706,8 @@
 				class="section-list equipment-scroll"
 				id="wardrobe-list"
 				bind:this={list}
-				style:scroll-padding-block-start={tryingOn ? overviewHeight + 'px' : undefined}
+				class:try-on-list={tryingOn}
+				style:--try-on-header-height={overviewHeight + 'px'}
 				onscroll={scrolled}
 				{@attach stickyFade({ inside: 6, outside: 10 })}
 			>
@@ -1847,8 +1849,8 @@
 							role={canTryOn ? 'tabpanel' : undefined}
 							aria-labelledby={canTryOn ? (tryingOn ? tryOnTitle : equippedTitle) : undefined}
 						>
-							{#if tryingOn}
-								{#key doc.id}<ItemShop bind:this={shop} />{/key}
+							{#if browsingLooks}
+								{#key doc.id}<ItemShop bind:this={shop} visible={tryingOn} />{/key}
 							{/if}
 							<!-- One fixed tile per shown slot: equipping changes the tile and leaves the grid steady. -->
 							<ul
@@ -2544,6 +2546,19 @@
 	/* Leave room for Bronze's focus outlines inside the scroll viewport in every sticky header. */
 	.wardrobe-section-head {
 		padding-block: 6px;
+	}
+	.try-on-list {
+		scroll-padding-block-start: var(--try-on-header-height);
+	}
+	@media (max-width: 430px) and (max-height: 650px) and (orientation: portrait) {
+		.try-on-list {
+			scroll-padding-block-start: 0;
+		}
+		/* Leave room to reveal a look below the wrapped header with the stage controls visible. */
+		.try-on-list .overview-head {
+			position: relative;
+			inset-block-start: auto;
+		}
 	}
 	.overview-head {
 		flex-wrap: wrap;
