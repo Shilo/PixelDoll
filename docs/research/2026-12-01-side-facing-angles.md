@@ -37,3 +37,9 @@ The 18-case browser matrix cost 58 generations. Two additional creator runs cost
 The browser qualification cost 65 generations. Including the earlier animation and equipment tests, live usage totaled 206.55 of the approved 500 generations.
 
 The selector fit at 375 px in light and dark themes. Live Side-scroller playback selected west on Left and east on Right for the 96 px mirrored pair. Phaser 3.90 native Canvas and WebGL export checks passed.
+
+## AI Model follow-up
+
+V3, Pro, Pro Flash, and Standard each used their own base drawing endpoint. We tested both angles with one facing at 64 px and with independently drawn east and west facings at 96 px. Three-quarter passed all eight cases and reused the diagonal artwork. Both mirror directions produced exact pixel flips for all four models and both angles in 16 cached checks.
+
+Slight turn passed seven of eight cases on the first attempt. The 96 px Pro Flash pair returned visible streaks in the west clip, which PixelDoll rejected. Retrying west alone succeeded for one generation and reused the paid east result. A fresh Pro Flash pair passed on the first attempt. Slight turn remains approximate, and individual views can need a retry. These results support keeping the current prompt and recovery flow. This follow-up used 67 generations.
