@@ -606,7 +606,10 @@ test('unselected demo shows its facts after reload', async ({ page }, info) => {
 		'64×64 px frame · 4 directions · 2 moves · 6 items'
 	);
 	await page.getByRole('tab', { name: 'Moves', exact: true }).click();
-	const moveDetails = page.locator('.colors details').filter({ hasText: 'pivot' });
+	const moveDetails = page
+		.getByRole('tabpanel', { name: 'Moves', exact: true })
+		.locator('details')
+		.filter({ hasText: 'pivot' });
 	await expect(moveDetails.locator('summary')).not.toContainText('…');
 	await moveDetails.locator('summary').click();
 	await expect(moveDetails.getByText(/^64×64 px, pivot /)).toBeVisible();
@@ -3711,7 +3714,7 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 		expect(cells['rest-pose'][direction]).toEqual([cells.idle[direction]![chosenCell]]);
 	const panel = page.getByRole('tabpanel', { name: 'States', exact: true });
 	const addState = panel.getByRole('button', { name: 'New state…', exact: true });
-	await expect(panel.locator('.cta + details')).toBeVisible();
+	await expect(panel.locator('[data-trail="moves.addState"] + details')).toBeVisible();
 	await addState.click();
 	await createState.getByRole('button', { name: 'Source: Standing', exact: true }).click();
 	const sources = page.getByRole('menu', { name: 'Source' });
@@ -3739,7 +3742,9 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await expect(addState).toBeFocused();
 	await equipmentMode(page, 'Moves');
 	await expect(
-		page.getByRole('tabpanel', { name: 'Moves', exact: true }).locator('.cta + details')
+		page
+			.getByRole('tabpanel', { name: 'Moves', exact: true })
+			.locator('[data-trail="moves.add"] + details')
 	).toBeVisible();
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const moveSheet = page.getByRole('dialog', { name: 'New move' });
