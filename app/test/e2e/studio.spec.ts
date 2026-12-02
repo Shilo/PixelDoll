@@ -1405,7 +1405,8 @@ test('Settings saves creation choices across reload and resets them by scope', a
 		['Move', 'move-model', 'v3', 'skeleton-v3', 'picker'],
 		['Move', 'move-frames', '6', 'auto', 'select'],
 		['Move', 'item-drawing', 'sheet', 'skeleton', 'picker'],
-		['State', 'state-model', 'pixen', 'pro', 'picker']
+		['State', 'state-model', 'pixen', 'pro', 'picker'],
+		['Item', 'item-model', 'pro-flash', 'automatic', 'picker']
 	] as const;
 	const controlAt = async (section: string, field: string, tab = page) => {
 		const settings = sheet(tab);
@@ -1522,8 +1523,8 @@ test('Settings saves creation choices across reload and resets them by scope', a
 		.getByRole('alertdialog', { name: 'Reset Item settings?' })
 		.getByRole('button', { name: 'Reset this page', exact: true })
 		.click();
-	await expect(settings.locator('.model-trigger')).toHaveCount(0);
-	await expect(sheet(second).locator('.model-trigger')).toHaveCount(0);
+	await expect(modelPicker(settings)).toHaveAttribute('value', 'automatic');
+	await expect(modelPicker(sheet(second))).toHaveAttribute('value', 'automatic');
 	await expect(titles(second).first()).toHaveValue('iron knight helmet');
 	await picker.selectOption('hair');
 	await expect(titles().first()).toHaveValue('short spiky hair');
@@ -5157,8 +5158,9 @@ test('New item submits with Ctrl+Enter or Cmd+Enter without replacing plain Retu
 	await newItem(page, 'Head');
 	await page.getByRole('button', { name: 'Copy the demo body', exact: true }).click();
 	const item = page.getByRole('dialog', { name: 'New item', exact: true });
+	await expect(modelPicker(item)).toBeHidden();
 	await item.getByText('Advanced', { exact: true }).click();
-	await expect(item.locator('.model-trigger')).toHaveCount(0);
+	await expect(modelPicker(item)).toHaveAttribute('value', 'automatic');
 	await item.getByText('Advanced', { exact: true }).click();
 	const prompt = item.getByRole('textbox', { name: 'What is it?', exact: true });
 	const make = item.getByRole('button', { name: /^Make/ });
@@ -6003,11 +6005,11 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await newItem(page, 'Head');
 	const item = page.getByRole('dialog', { name: 'New item', exact: true });
 	await item.getByText('Advanced', { exact: true }).click();
-	await expect(item.locator('.model-trigger')).toHaveCount(0);
+	await expect(modelPicker(item)).toHaveAttribute('value', 'automatic');
 	await page.keyboard.press('Escape');
 	await newItem(page, 'Head');
 	await item.getByText('Advanced', { exact: true }).click();
-	await expect(item.locator('.model-trigger')).toHaveCount(0);
+	await expect(modelPicker(item)).toHaveAttribute('value', 'automatic');
 	await page.keyboard.press('Escape');
 	await equipmentMode(page, 'Moves');
 	await page.locator('.project-btn').click();
@@ -7976,7 +7978,7 @@ test('item tile cancellation confirms cost, retries failed saves and stays cance
 			return (await import(path)).ui.sheet;
 		})
 	).toBeNull();
-	expect(requests).toEqual(['POST /v2/edit-animation-v2']);
+	expect(requests).toEqual(['POST /v2/edit-image-pro-flash']);
 });
 
 test('cancel during the initial item save never starts a paid runner', async ({ page }, info) => {
@@ -8040,7 +8042,7 @@ test('an accepted item failure shows the reported charge and saved job without a
 					credits: { type: 'usd', usd: 0 }
 				}
 			});
-		if (path === '/v2/edit-animation-v2')
+		if (path === '/v2/edit-image-pro-flash')
 			return route.fulfill({ status: 202, json: { background_job_id: 'offline-dress-failure' } });
 		if (path === '/v2/background-jobs/offline-dress-failure')
 			return route.fulfill({
@@ -8110,7 +8112,7 @@ test('an accepted item failure shows the reported charge and saved job without a
 	await page.keyboard.press('Escape');
 	await review.getByRole('button', { name: 'Cancel', exact: true }).click();
 	await expect(page.getByRole('dialog', { name: 'Item review', exact: true })).toBeHidden();
-	expect(posts).toEqual(['/v2/edit-animation-v2']);
+	expect(posts).toEqual(['/v2/edit-image-pro-flash']);
 });
 
 test('new item progress, previews and completion survive reload without submitting completed jobs again', async ({
@@ -8120,7 +8122,7 @@ test('new item progress, previews and completion survive reload without submitti
 	let completed = false;
 	const posts: string[] = [],
 		errors: string[] = [];
-	let images: { type: string; base64: string }[] = [];
+	let image: { type: string; base64: string } | undefined;
 	page.on('pageerror', (error) => errors.push(error.message));
 	await context.route('https://api.pixellab.ai/**', async (route) => {
 		const request = route.request(),
@@ -8134,11 +8136,8 @@ test('new item progress, previews and completion survive reload without submitti
 			});
 		if (request.method() === 'POST') {
 			posts.push(path);
-			if (path === '/v2/edit-animation-v2') {
-				images = request.postDataJSON().frames.map((frame: { image: { base64: string } }) => ({
-					type: 'base64',
-					base64: frame.image.base64
-				}));
+			if (path === '/v2/edit-image-pro-flash') {
+				image = request.postDataJSON().image;
 				return route.fulfill({ status: 202, json: { background_job_id: 'offline-item-progress' } });
 			}
 		}
@@ -8148,8 +8147,8 @@ test('new item progress, previews and completion survive reload without submitti
 					id: 'offline-item-progress',
 					status: completed ? 'completed' : 'processing',
 					created_at: '',
-					usage: { type: 'generations', generations: 1 },
-					last_response: completed ? { images } : { progress: 0.5 }
+					usage: { type: 'generations', generations: 5 },
+					last_response: completed ? { images: [image] } : { progress: 0.5 }
 				}
 			});
 		return route.abort();
@@ -8257,7 +8256,7 @@ test('new item progress, previews and completion survive reload without submitti
 		phase: 'review',
 		draft: { calls: [{ recId: pending.draft.calls[0].recId }] }
 	});
-	expect(posts).toEqual(['/v2/edit-animation-v2']);
+	expect(posts).toEqual(['/v2/edit-image-pro-flash']);
 	expect(errors).toEqual([]);
 });
 
