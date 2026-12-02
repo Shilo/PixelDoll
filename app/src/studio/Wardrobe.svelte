@@ -423,7 +423,7 @@
 		itemVariationBatches().reduce((sum, batch) => sum + batch.candidates.length, 0)
 	);
 	const overviewCountWidth = $derived(
-		Math.max(3, formatNumber(Math.max(wornSlots.length, lookCount)).length) + 'ch'
+		Math.max(2, formatNumber(Math.max(wornSlots.length, lookCount)).length) + 'ch'
 	);
 	/** What a slot wears now, for its Equipped cell: the worn draft (its first frame, else its preview, like its
 	 *  tile), else the worn saved item. */
@@ -2549,7 +2549,7 @@
 	}
 	.overview-tabs {
 		flex-wrap: wrap;
-		gap: 8px;
+		gap: 8px 16px;
 		min-width: 0;
 	}
 	.overview-tab {
@@ -2573,7 +2573,7 @@
 	}
 	.overview-actions {
 		/* Reserve both action targets and the count so switching tabs cannot rewrap the header. */
-		min-inline-size: calc(88px + var(--overview-count-width) + 8px);
+		min-inline-size: calc(88px + max(3ch, var(--overview-count-width)) + 8px);
 		justify-content: flex-end;
 		margin-inline-start: auto;
 	}
@@ -2600,7 +2600,7 @@
 			column-gap: 0;
 		}
 		.overview-tabs {
-			column-gap: 6px;
+			column-gap: 12px;
 		}
 		.overview-actions {
 			min-inline-size: calc(88px + var(--overview-count-width));
