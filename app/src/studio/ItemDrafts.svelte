@@ -2,9 +2,11 @@
 	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
 	import { formatNumber, t } from 'svelte-whisper';
 	import { app } from '../lib/app.svelte.ts';
-	import { errorMessage } from '../lib/i18n.ts';
+	import { displayMessage, errorMessage } from '../lib/i18n.ts';
 	import { defaultItemVariantCount } from '../lib/items/variations.ts';
+	import { message } from '../lib/message.ts';
 	import { accountTier, tierDecision } from '../lib/pixellab/plans.ts';
+	import { live, queue } from '../lib/pixellab/queue.ts';
 	import type { DirectionName } from '../lib/rig/rig.ts';
 	import type { CellKey } from '../lib/store/manifest.ts';
 	import { displayDirection } from './displayDirection.ts';
@@ -13,9 +15,11 @@
 	import { experience, panelIsOpen } from './experience/state.svelte.ts';
 	import { croppedThumbnail } from './experience/thumbnails.svelte.ts';
 	import type { NewLooksDraft } from './formDrafts.ts';
+	import { generationWorkStatus } from './generationStatus.ts';
 	import GroupIcon from './GroupIcon.svelte';
 	import { ArrowLeft, Ban, ChevronRight, Briefcase, Plus } from './icons.ts';
 	import ItemTileFrame, { openTileMenu } from './ItemTileFrame.svelte';
+	import ItemTileProgress from './ItemTileProgress.svelte';
 	import {
 		acceptItemVariation,
 		clearItemVariationPreview,
@@ -68,6 +72,14 @@
 		t('itemDrafts.reviewFinish', { name, estimate: estimate(gens) });
 	const createId = uid + '-create';
 	const batches = $derived(itemVariationBatches());
+	let now = $state(Date.now());
+	const pending = $derived(batches.some((item) => item.status === 'generating'));
+	$effect(() => {
+		if (!pending) return;
+		now = Date.now();
+		const timer = setInterval(() => (now = Date.now()), 15_000);
+		return () => clearInterval(timer);
+	});
 	const canCreate = $derived(itemVariationEligible(slot));
 	const showCreateTile = $derived(canCreate && batches.length === 0);
 	const lookCount = $derived(batches.reduce((sum, item) => sum + item.candidates.length, 0));
@@ -267,6 +279,7 @@
 		clearItemVariationPreview();
 	});
 	async function toggleCase(item: Batch) {
+		if (item.status === 'generating') return;
 		if (activeId === item.id) {
 			await closeCase();
 			return;
@@ -715,11 +728,67 @@
 				{@render folderPanel(entry.item)}
 			{:else}
 				{@const item = entry.item}
+				{@const working = item.status === 'generating'}
+				{@const job = working ? $queue.jobs.find((job) => job.id === item.receiptId) : undefined}
+				{@const stopped =
+					item.status === 'stopped' || (!!job && job.state !== 'done' && !live(job))}
+				{@const progress =
+					job?.state === 'done'
+						? 100
+						: job?.state === 'running'
+							? Math.round(100 * Math.min(0.95, job.jobs[0]?.progress ?? 0.1))
+							: 0}
+				{@const count = formatNumber(working ? item.count : item.candidates.length)}
+				{@const caption = stopped
+					? status('stopped')
+					: working
+						? displayMessage(
+								generationWorkStatus(
+									job ? [job] : [],
+									1,
+									now,
+									!!app.key,
+									$queue.paused,
+									message('generation.status.preparing')
+								).text
+							)
+						: undefined}
 				{@const covers = item.candidates
 					.flatMap((candidate) =>
 						candidate.image ? [{ id: candidate.id, image: candidate.image }] : []
 					)
 					.slice(0, 4)}
+				{#snippet caseCaption()}
+					<span
+						class={[
+							'tile-caption',
+							{
+								'generation-caption': !!caption,
+								'case-caption': !stopped,
+								'pending-caption': working,
+								'with-diacritics': /\p{M}/u.test((item.name + (caption ?? '')).normalize('NFD'))
+							}
+						]}
+						data-count={count}
+						title={slotLabel(store.project?.manifest, item.slot)}
+					>
+						{#if caption}
+							<span
+								class="generation-time bu-muted small"
+								id={stopped ? folderId(item.id) + '-status' : undefined}
+							>
+								{caption}
+							</span>
+						{/if}
+						<span class="bu-tile-label tile-name">{item.name}</span>
+						{#if !stopped}
+							<span class="case-count bu-muted" aria-hidden="true">{count}</span>
+							<span class="sr" id={folderId(item.id) + '-status'}>
+								{draftCount(working ? item.count : item.candidates.length)}
+							</span>
+						{/if}
+					</span>
+				{/snippet}
 				<ItemTileFrame
 					id={uid + '-tile-' + item.id}
 					tile={item.id}
@@ -734,6 +803,8 @@
 						aria-label={item.name}
 						aria-describedby={folderId(item.id) + '-status'}
 						aria-expanded={activeId === item.id}
+						aria-disabled={working || undefined}
+						title={working ? caption : undefined}
 						aria-controls={activeId === item.id ? panelId(item.id) : undefined}
 						onclick={() => toggleCase(item)}
 					>
@@ -746,30 +817,19 @@
 									label=""
 								/>
 							{:else}
-								<Briefcase size={25} />
+								{#if !working || stopped}<Briefcase size={25} />{/if}
 							{/each}
 						</span>
-						<span
-							class="tile-caption generation-caption"
-							class:case-caption={item.status === 'ready'}
-							title={slotLabel(store.project?.manifest, item.slot)}
-						>
-							{#if item.status !== 'ready'}
-								<span class="generation-time bu-muted small" id={folderId(item.id) + '-status'}>
-									{status(item.status)}
-								</span>
-							{/if}
-							<span class="bu-tile-label tile-name">{item.name}</span>
-							{#if item.status === 'ready'}
-								<span class="case-count bu-muted" aria-hidden="true">
-									{formatNumber(item.candidates.length)}
-								</span>
-								<span class="sr" id={folderId(item.id) + '-status'}>
-									{draftCount(item.candidates.length)}
-								</span>
-							{/if}
-						</span>
+						{#if !working}{@render caseCaption()}{/if}
 					</button>
+					{#if working}
+						{@render caseCaption()}
+						{#if !stopped && caption}<ItemTileProgress
+								name={item.name}
+								pct={progress}
+								status={caption}
+							/>{/if}
+					{/if}
 					{#if activeId !== item.id}
 						<ShopTileMenu
 							name={item.name}
@@ -944,13 +1004,47 @@
 		grid-row: span 2;
 	}
 	.case-caption {
-		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-columns: auto minmax(0, 1fr) auto;
 		align-items: baseline;
-		gap: 4px;
+		column-gap: 4px;
 		padding-inline: 4px;
 	}
-	.case-count {
+	.pending-caption {
+		position: absolute;
+		inset-inline: 5px;
+		inset-block-end: 5px;
+		width: auto;
+		font-size: calc(2rem / 3);
+		line-height: 1.2;
+		text-align: center;
+		pointer-events: none;
+	}
+	.pending-caption .tile-name {
+		overflow: hidden;
+		font-size: inherit;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.case-caption .generation-time {
+		grid-column: 1 / -1;
+	}
+	.case-caption .tile-name {
+		grid-column: 2;
+		grid-row: 2;
+		text-align: center;
+	}
+	.case-count,
+	.case-caption::before {
 		font-variant-numeric: tabular-nums;
+		grid-row: 2;
+	}
+	.case-count {
+		grid-column: 3;
+	}
+	.case-caption::before {
+		content: attr(data-count);
+		visibility: hidden;
+		grid-column: 1;
 	}
 	.slot-tiles.shop-tiles {
 		grid-template-columns: repeat(var(--shop-columns), minmax(0, 1fr));

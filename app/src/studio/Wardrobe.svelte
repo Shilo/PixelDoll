@@ -76,6 +76,7 @@
 	import { extendable } from './movePricing.ts';
 	import { clipFitOffers } from './itemFitLabels.ts';
 	import { queue } from '../lib/pixellab/queue.ts';
+	import ItemTileProgress from './ItemTileProgress.svelte';
 	import { app } from '../lib/app.svelte.ts';
 	import { generationStatus } from './generationStatus.ts';
 	import { openGenerationReview } from './state.svelte.ts';
@@ -1532,13 +1533,7 @@
 							{:else if x.phase === 'failed'}<CircleAlert size={24} />
 							{:else if x.phase !== 'running'}<GroupIcon group={s.key} surface="thumbnail" />{/if}
 						</span>
-						{#if x.phase === 'running'}<span class="bu-ring ring generation-ring" style:--p={p.pct}
-							></span>{/if}
 					</span>
-					{#if x.phase === 'running'}<span
-							class="generation-percent bu-muted small num"
-							aria-hidden="true">{formatPercent(p.pct / 100)}</span
-						>{/if}
 					{@render tileCaption(x.input.name, true, status)}
 					<TileMarks
 						marks={sortMarks([
@@ -1547,18 +1542,9 @@
 						])}
 					/>
 				</button>
-				{#if x.phase === 'running'}<span
-						class="sr"
-						role="progressbar"
-						aria-label={t('wardrobe.nameProgress', { name: x.input.name })}
-						aria-valuenow={p.pct}
-						aria-valuemin={0}
-						aria-valuemax={100}
-						aria-valuetext={t('wardrobe.generationProgress', {
-							percent: formatPercent(p.pct / 100),
-							status
-						})}
-					></span>{/if}
+				{#if x.phase === 'running'}
+					<ItemTileProgress name={x.input.name} pct={p.pct} {status} />
+				{/if}
 				<button
 					class="bu-tile-more tile-more hover-actions-button"
 					popovertarget="item-menu"
