@@ -10965,7 +10965,8 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(batch).toHaveAttribute('aria-expanded', 'false');
 	await expect(page.locator('[data-item-draft-panel]')).toHaveCount(0);
 	batchComplete = true;
-	await expect(progress).toHaveCount(0);
+	// The next queue poll can take 5 seconds, with more time to save and render the completed looks.
+	await expect(progress).toHaveCount(0, { timeout: 15_000 });
 	await expect(batch).toBeFocused();
 	await expect(batch).toHaveAccessibleDescription('3 looks');
 	const readyTile = (await batch.boundingBox())!;
