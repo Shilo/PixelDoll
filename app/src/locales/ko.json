@@ -707,8 +707,7 @@
 		"opensInANewTab": "(새 탭에서 열림)"
 	},
 	"outfits": {
-		"saveWithShared": "공유 아이템과 함께 의상 저장",
-		"includesShared": "이 의상은 {names}의 이미지를 보관합니다.",
+		"includesShared": "이 의상에 {names} 아이템이 포함돼요.",
 		"outfits": "코디",
 		"saveALookToSwitchBetweenOutfits": "게임에서 코디를 바꿀 수 있도록 룩을 저장해 보세요.",
 		"outfitName": "코디 이름",
@@ -922,11 +921,8 @@
 	},
 	"wardrobe": {
 		"sharedPreviewOnly": "미리 보기 전용",
-		"sharedPreviewNotice": "{source}의 {name} 착용 미리 보기.",
-		"sharedPreviewFit": "이 캐릭터에 잘 맞는지 확인하세요.",
 		"sharedPreviewFailed": "아이템을 미리 볼 수 없습니다: {reason}",
 		"sharedPreviewUnavailable": "이 아이템은 여기서 더 이상 착용할 수 없습니다.",
-		"sharedSourcePreview": "{from}의 아이템입니다. 옷장에 추가하기 전에 입어 보세요.",
 		"addFavorite": "즐겨찾기에 추가",
 		"removeFavorite": "즐겨찾기에서 삭제",
 		"favorite": "즐겨찾기",

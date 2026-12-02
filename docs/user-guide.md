@@ -138,9 +138,10 @@ A tile's icons sit in its top-left corner, up to four to a row, in this order, a
 | Clapperboard, amber     | Missing frames in some moves; it hides there                          |
 | Crossed-out eye, grey   | Hidden by another worn item (its tile dims)                           |
 
-Tap a shared item to see it on the character. The tile says **Preview only** while it is on. Tap it again or choose
-**Take off** to restore the earlier look. Previews clear when you switch characters or reload. Choose **Add to Wardrobe**
-to keep an independent item with its own colors and settings. Both previewing and adding are free.
+Click, right-click, tap, or long-press a shared item to preview it and open its menu. The tile says
+**Preview only** while it is on. Choose another item or **Empty** to replace it or clear the slot. Previews clear when you
+switch characters or reload. Choose **Add to Wardrobe** in the item menu to keep an independent item with its own colors
+and settings. Both previewing and adding are free.
 
 - **Same body**: the preview uses the original artwork and colors.
 - **Main hand and Off hand on a different body**: when the frame size, camera, views and moves match, PixelDoll can fit

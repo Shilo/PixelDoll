@@ -61,7 +61,6 @@
 		addShared,
 		previewShared,
 		sharedPreviews,
-		discardSharedPreview,
 		removeItem,
 		itemSlotTargets,
 		moveItemToSlot,
@@ -444,8 +443,7 @@
 	const overviewCountWidth = $derived(
 		Math.max(2, formatNumber(Math.max(wornSlots.length, lookCount)).length) + 'ch'
 	);
-	/** What a slot wears now, for its Equipped cell: the worn draft (its first frame, else its preview, like its
-	 *  tile), else the worn saved item. */
+	/** What a slot wears now, for its Equipped cell, including shared previews from the stage view. */
 	function wornIn(key: string) {
 		const draft = doc.drafts[key];
 		if (draft) {
@@ -542,16 +540,31 @@
 			);
 		return tiles;
 	}
+	let sharedMenuOpener: HTMLButtonElement | undefined;
 	// A saved copy takes over its offer's position and starts with its visible artwork already enabled.
-	function keepShared(entry: SharedItem) {
+	async function keepShared(entry: SharedItem) {
 		if (shared.adding) return;
+		const opener = sharedMenuOpener;
+		const fromPicker = opener && picker?.contains(opener);
+		if (fromPicker && pickerOpen) {
+			closePicker();
+			list
+				?.querySelector<HTMLElement>(`[data-equipped-slot="${CSS.escape(entry.item.slot)}"]`)
+				?.focus({ preventScroll: true });
+		}
 		const section = sections.find((s) => s.key === entry.item.slot);
 		if (section && !isDemo())
 			tileOrders.set(
 				wardrobeKey(section.key),
 				new Map(tilesFor(section).map((tile, index) => [tile.position, index]))
 			);
-		return addShared(entry);
+		const item = await addShared(entry);
+		if (!item || fromPicker || !opener) return;
+		await tick();
+		if (!opener.isConnected && document.activeElement === document.body)
+			list?.querySelector<HTMLElement>(`[data-tile="${CSS.escape(item.id)}"]`)?.focus({
+				preventScroll: true
+			});
 	}
 	/** This character's slots Wardrobe doesn't show, listed under Not shown at the bottom. */
 	const notShown = $derived(
@@ -643,10 +656,7 @@
 					x.fit === 'remake'
 						? t('wardrobe.source', { from: x.sourceName })
 						: t('wardrobe.sourceFree', { from: x.sourceName }),
-				text:
-					x.fit === 'remake'
-						? t('wardrobe.sourceNote', { from: x.sourceName })
-						: t('wardrobe.sharedSourcePreview', { from: x.sourceName })
+				text: t('wardrobe.sourceNote', { from: x.sourceName })
 			},
 			x.fit === 'remake' && {
 				kind: 'blocked',
@@ -1370,7 +1380,7 @@
 		role="group"
 		aria-label={t('wardrobe.labelItems', { label: s.label })}
 	>
-		{#if (picked || !favoritesOnly) && !s.fromOthers && hasGear}
+		{#if (picked || !favoritesOnly) && hasGear}
 			<button
 				class="bu-tile item-tile"
 				data-variant="empty"
@@ -1599,22 +1609,14 @@
 						previewing ? t('wardrobe.sharedPreviewOnly') : ''
 					)}
 					aria-busy={adding}
-					aria-haspopup={remake ? 'menu' : undefined}
-					aria-expanded={remake ? menuOpen && menuFor === key : undefined}
-					onclick={(e) => {
-						if (remake) openMenu(e.currentTarget.parentElement!);
-						else {
-							if (picked) closePicker();
-							void previewShared(x).then(async () => {
-								if (!isPreviewing(x)) return;
-								await tick();
-								list
-									?.querySelector<HTMLElement>(
-										'[data-shared-preview-slot="' + CSS.escape(x.item.slot) + '"]'
-									)
-									?.scrollIntoView({ block: 'nearest' });
-							});
-						}
+					aria-haspopup="menu"
+					aria-expanded={menuOpen && menuFor === key}
+					popovertarget="item-menu"
+					onclick={(event) => {
+						// The tile participates in native light dismissal during a long press.
+						// Route activation through ⋯ to keep the same anchor and focus for every gesture.
+						event.preventDefault();
+						openMenu(event.currentTarget.parentElement!);
 					}}
 				>
 					<span class="bu-tile-art tile-art" aria-hidden="true" {@attach lazyArt(artKey)}
@@ -1631,9 +1633,11 @@
 					popovertarget="item-menu"
 					aria-expanded={menuOpen && menuFor === key}
 					data-trail="wardrobe.sharedItemMenu"
-					onclick={() => {
+					onclick={(event) => {
 						if (menuOpen && menuFor !== key) document.getElementById('item-menu')?.hidePopover();
 						menuFor = key;
+						sharedMenuOpener = event.currentTarget;
+						if (!remake) void previewShared(x);
 					}}
 				/>
 			</ItemTileFrame>
@@ -1995,57 +1999,6 @@
 									close={closeFitting}
 								/>{/if}
 							{@render slotTiles(s, false)}
-							{#if sharedPreviews.slots[s.key]}
-								{@const preview = sharedPreviews.slots[s.key]}
-								<div
-									class="bu-notice shared-preview"
-									data-shared-preview-slot={s.key}
-									data-size="compact"
-									data-tone={preview.copy.item.unfitted || preview.copy.item.refit
-										? 'warning'
-										: 'info'}
-								>
-									<div class="shared-preview-content">
-										<p role="status">
-											{t('wardrobe.sharedPreviewNotice', {
-												name: preview.entry.item.name,
-												source: preview.entry.sourceName
-											})}
-										</p>
-										{#if preview.copy.item.unfitted || preview.copy.item.refit}<p class="small">
-												{t('wardrobe.sharedPreviewFit')}
-											</p>{/if}
-										<div class="shared-preview-actions">
-											<button
-												class="bu-action"
-												data-variant="primary"
-												data-trail="wardrobe.keepShared"
-												disabled={!!shared.adding}
-												onclick={() => void keepShared(preview.entry)}>{t('itemDrafts.add')}</button
-											>
-											<button
-												class="bu-action"
-												data-variant="quiet"
-												onclick={() => {
-													const tile = list?.querySelector<HTMLElement>(
-														'[data-tile="' + CSS.escape(sharedKey(preview.entry)) + '"]'
-													);
-													discardSharedPreview(s.key);
-													void tick().then(() =>
-														tile?.isConnected
-															? tile.focus()
-															: list
-																	?.querySelector<HTMLElement>(
-																		'[data-slot-button="' + CSS.escape(s.key) + '"]'
-																	)
-																	?.focus()
-													);
-												}}>{t('common.takeOff')}</button
-											>
-										</div>
-									</div>
-								</div>
-							{/if}
 						</div>
 					</section>
 				{/each}
@@ -2603,26 +2556,6 @@
 {/if}
 
 <style>
-	.shared-preview {
-		margin-block-start: 8px;
-	}
-	.shared-preview-content {
-		inline-size: 100%;
-		min-inline-size: 0;
-	}
-	.shared-preview p {
-		margin: 0;
-	}
-	.shared-preview-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px;
-		margin-block-start: 4px;
-	}
-	.shared-preview-actions button {
-		min-block-size: 44px;
-	}
-
 	.wardrobe[data-favorites-only] :is(.section-menu, .slot-tab[data-sortable]) {
 		cursor: pointer;
 	}

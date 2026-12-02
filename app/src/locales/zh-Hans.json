@@ -707,8 +707,7 @@
 		"opensInANewTab": "（在新标签页中打开）"
 	},
 	"outfits": {
-		"saveWithShared": "保存含共享物品的套装",
-		"includesShared": "此套装会保留 {names} 的图像。",
+		"includesShared": "此套装将包含 {names}。",
 		"outfits": "套装",
 		"saveALookToSwitchBetweenOutfits": "保存外观，以便在游戏中的套装之间切换。",
 		"outfitName": "套装名称",
@@ -922,11 +921,8 @@
 	},
 	"wardrobe": {
 		"sharedPreviewOnly": "仅预览",
-		"sharedPreviewNotice": "正在试戴来自 {source} 的 {name}。",
-		"sharedPreviewFit": "请检查物品是否适合此角色。",
 		"sharedPreviewFailed": "无法预览物品：{reason}",
 		"sharedPreviewUnavailable": "此物品已无法在此穿戴。",
-		"sharedSourcePreview": "来自 {from}。可先试穿，再添加到衣橱。",
 		"addFavorite": "加入收藏",
 		"removeFavorite": "取消收藏",
 		"favorite": "已收藏",

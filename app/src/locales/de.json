@@ -730,8 +730,7 @@
 		"opensInANewTab": "(öffnet in einem neuen Tab)"
 	},
 	"outfits": {
-		"saveWithShared": "Outfit mit geteilten Gegenständen speichern",
-		"includesShared": "Dieses Outfit speichert die Grafiken für {names}.",
+		"includesShared": "Dieses Outfit enthält {names}.",
 		"outfits": "Outfits",
 		"saveALookToSwitchBetweenOutfits": "Speichere einen Look, um in deinem Spiel zwischen Outfits zu wechseln.",
 		"outfitName": "Outfitname",
@@ -948,11 +947,8 @@
 	},
 	"wardrobe": {
 		"sharedPreviewOnly": "Nur Vorschau",
-		"sharedPreviewNotice": "Vorschau von {name} aus {source}.",
-		"sharedPreviewFit": "Prüfe, wie es an dieser Figur sitzt.",
 		"sharedPreviewFailed": "Vorschau nicht möglich: {reason}",
 		"sharedPreviewUnavailable": "Dieser Gegenstand kann hier nicht mehr getragen werden.",
-		"sharedSourcePreview": "Von {from}. Probiere es an, bevor du es zur Garderobe hinzufügst.",
 		"addFavorite": "Zu Favoriten hinzufügen",
 		"removeFavorite": "Aus Favoriten entfernen",
 		"favorite": "Favorit",

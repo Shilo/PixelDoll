@@ -730,8 +730,7 @@
 		"opensInANewTab": "(yeni sekmede açılır)"
 	},
 	"outfits": {
-		"saveWithShared": "Kıyafeti paylaşılan öğelerle kaydet",
-		"includesShared": "Bu kıyafet {names} için çizimleri saklar.",
+		"includesShared": "Bu kıyafet {names} öğelerini içerecek.",
 		"outfits": "Kıyafetler",
 		"saveALookToSwitchBetweenOutfits": "Oyununuzda farklı kıyafetler arasında geçiş yapmak için bir görünüm kaydedin.",
 		"outfitName": "Kıyafet adı",
@@ -948,11 +947,8 @@
 	},
 	"wardrobe": {
 		"sharedPreviewOnly": "Yalnızca önizleme",
-		"sharedPreviewNotice": "{source} karakterinden {name} deneniyor.",
-		"sharedPreviewFit": "Bu karaktere nasıl oturduğunu kontrol et.",
 		"sharedPreviewFailed": "Öğe önizlenemedi: {reason}",
 		"sharedPreviewUnavailable": "Bu öğe artık burada giyilemiyor.",
-		"sharedSourcePreview": "{from} karakterinden. Gardıroba eklemeden önce dene.",
 		"addFavorite": "Favorilere ekle",
 		"removeFavorite": "Favorilerden kaldır",
 		"favorite": "Favori",

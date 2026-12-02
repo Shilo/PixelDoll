@@ -730,8 +730,7 @@
 		"opensInANewTab": "(abre em uma nova aba)"
 	},
 	"outfits": {
-		"saveWithShared": "Salvar traje com itens compartilhados",
-		"includesShared": "Este traje guarda a arte de {names}.",
+		"includesShared": "Este traje incluirá {names}.",
 		"outfits": "Trajes",
 		"saveALookToSwitchBetweenOutfits": "Salve um visual para alternar entre trajes no seu jogo.",
 		"outfitName": "Nome do traje",
@@ -949,11 +948,8 @@
 	},
 	"wardrobe": {
 		"sharedPreviewOnly": "Só prévia",
-		"sharedPreviewNotice": "Experimentando {name} de {source}.",
-		"sharedPreviewFit": "Confira o ajuste neste personagem.",
 		"sharedPreviewFailed": "Não foi possível visualizar o item: {reason}",
 		"sharedPreviewUnavailable": "Este item não pode mais ser usado aqui.",
-		"sharedSourcePreview": "De {from}. Experimente antes de adicionar ao guarda-roupa.",
 		"addFavorite": "Adicionar aos favoritos",
 		"removeFavorite": "Remover dos favoritos",
 		"favorite": "Favorito",

@@ -707,8 +707,7 @@
 		"opensInANewTab": "(terbuka di tab baru)"
 	},
 	"outfits": {
-		"saveWithShared": "Simpan setelan dengan item bersama",
-		"includesShared": "Setelan ini menyimpan gambar untuk {names}.",
+		"includesShared": "Setelan ini akan menyertakan {names}.",
 		"outfits": "Setelan",
 		"saveALookToSwitchBetweenOutfits": "Simpan penampilan agar Anda dapat berganti setelan di game.",
 		"outfitName": "Nama setelan",
@@ -922,11 +921,8 @@
 	},
 	"wardrobe": {
 		"sharedPreviewOnly": "Hanya pratinjau",
-		"sharedPreviewNotice": "Mencoba {name} dari {source}.",
-		"sharedPreviewFit": "Periksa kecocokannya pada karakter ini.",
 		"sharedPreviewFailed": "Item tidak dapat dipratinjau: {reason}",
 		"sharedPreviewUnavailable": "Item ini tidak lagi dapat dipakai di sini.",
-		"sharedSourcePreview": "Dari {from}. Coba sebelum menambahkannya ke lemari.",
 		"addFavorite": "Tambahkan ke favorit",
 		"removeFavorite": "Hapus dari favorit",
 		"favorite": "Favorit",

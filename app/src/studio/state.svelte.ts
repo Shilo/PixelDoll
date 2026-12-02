@@ -974,15 +974,19 @@ class SharedPreviews {
 	pending = $state.raw<Record<string, string>>({});
 }
 export const sharedPreviews = new SharedPreviews();
-const previewRequests = new Map<string, number>();
+const previewRequests = new Map<string, { attempt: number; done: Promise<void> }>();
 let previewSequence = 0;
 
-export function discardSharedPreview(slot: string) {
+function cancelPendingPreview(slot: string) {
 	previewRequests.delete(slot);
 	if (sharedPreviews.pending[slot]) {
 		const { [slot]: _pending, ...rest } = sharedPreviews.pending;
 		sharedPreviews.pending = rest;
 	}
+}
+
+export function discardSharedPreview(slot: string) {
+	cancelPendingPreview(slot);
 	if (!sharedPreviews.slots[slot]) return;
 	const { [slot]: _removed, ...rest } = sharedPreviews.slots;
 	sharedPreviews.slots = rest;
@@ -1005,13 +1009,13 @@ function preparedOffer(entry: SharedItem, target: Manifest) {
 	);
 }
 
-export async function previewShared(entry: SharedItem) {
+export function previewShared(entry: SharedItem) {
 	const slot = entry.item.slot;
-	if (
-		sharedPreviews.slots[slot] &&
-		sharedKey(sharedPreviews.slots[slot].entry) === sharedKey(entry)
-	) {
-		discardSharedPreview(slot);
+	const key = sharedKey(entry);
+	if (sharedPreviews.pending[slot] === key) return previewRequests.get(slot)?.done;
+	const active = sharedPreviews.slots[slot];
+	if (active && sharedKey(active.entry) === key) {
+		cancelPendingPreview(slot);
 		return;
 	}
 	const project = store.project,
@@ -1019,14 +1023,26 @@ export async function previewShared(entry: SharedItem) {
 		request = openRequest;
 	if (!project || !viewing(id) || shared.adding || sharedItemsHidden(id)) return;
 	const attempt = ++previewSequence;
-	previewRequests.set(slot, attempt);
-	sharedPreviews.pending = { ...sharedPreviews.pending, [slot]: sharedKey(entry) };
+	sharedPreviews.pending = { ...sharedPreviews.pending, [slot]: key };
+	const done = preparePreview(entry, project.manifest, id, request, attempt);
+	previewRequests.set(slot, { attempt, done });
+	return done;
+}
+
+async function preparePreview(
+	entry: SharedItem,
+	manifest: Manifest,
+	id: string,
+	request: number,
+	attempt: number
+) {
+	const slot = entry.item.slot;
 	try {
-		const copy = await preparedOffer(entry, project.manifest);
+		const copy = await preparedOffer(entry, manifest);
 		if (
 			request !== openRequest ||
 			!viewing(id) ||
-			attempt !== previewRequests.get(slot) ||
+			attempt !== previewRequests.get(slot)?.attempt ||
 			sharedItemsHidden(id)
 		)
 			return;
@@ -1056,17 +1072,13 @@ export async function previewShared(entry: SharedItem) {
 		}
 		playAudioCue('equip');
 	} catch (error) {
-		if (viewing(id) && attempt === previewRequests.get(slot))
+		if (viewing(id) && attempt === previewRequests.get(slot)?.attempt)
 			toast(message('wardrobe.sharedPreviewFailed', { reason: errorMessage(error) }), {
 				error,
 				tone: 'danger'
 			});
 	} finally {
-		if (previewRequests.get(slot) === attempt) {
-			previewRequests.delete(slot);
-			const { [slot]: _pending, ...rest } = sharedPreviews.pending;
-			sharedPreviews.pending = rest;
-		}
+		if (previewRequests.get(slot)?.attempt === attempt) cancelPendingPreview(slot);
 	}
 }
 
@@ -4228,7 +4240,7 @@ export async function addShared(entry: SharedItem) {
 		await previewShared(entry);
 		preview = sharedPreviews.slots[slot];
 	}
-	if (!preview || sharedKey(preview.entry) !== key || !viewing(id)) return;
+	if (shared.adding || !preview || sharedKey(preview.entry) !== key || !viewing(id)) return;
 	const request = openRequest;
 	const selected = preview;
 	shared.adding = key;
@@ -4261,6 +4273,7 @@ export async function addShared(entry: SharedItem) {
 		if (viewing(id) && stillWorn && previewSequence === sequence && doc.items[slot] === savedWear)
 			announceSharedKeep(entry, item);
 		void refreshShared();
+		if (viewing(id)) return item;
 	} catch (error) {
 		toast(message('state.couldNotSaveReason', { reason: errorMessage(error) }), {
 			error,

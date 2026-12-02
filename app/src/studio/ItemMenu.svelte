@@ -24,6 +24,7 @@
 		ui,
 		store,
 		view,
+		shared,
 		openNewItem,
 		cancelGen,
 		editRecoveryBlock,
@@ -104,10 +105,12 @@
 		close();
 		fn();
 	}
-	// A press on a tile while the menu is open only dismisses the menu; other ⋮ buttons keep their own click (they reopen
-	// the menu for their tile).
 	$effect(() => {
-		if (open) return swallowTilePress(() => menu);
+		if (open)
+			return swallowTilePress(
+				() => menu,
+				() => !!entry
+			);
 	});
 	// Keep focus inside the menu when a row appears in place of another.
 	const focusKeep = (node: HTMLElement) => {
@@ -246,7 +249,10 @@
 						data-variant="quiet"
 						role="menuitem"
 						data-trail="itemMenu.keepShared"
-						onclick={() => act(() => onkeep(entry))}
+						aria-disabled={!!shared.adding}
+						onclick={() => {
+							if (!shared.adding) act(() => onkeep(entry));
+						}}
 					>
 						<Check size={16} aria-hidden="true" />{t('itemDrafts.add')}
 					</button>

@@ -707,8 +707,7 @@
 		"opensInANewTab": "（新しいタブで開きます）"
 	},
 	"outfits": {
-		"saveWithShared": "共有アイテムと一緒にコーデを保存",
-		"includesShared": "このコーデに{names}の画像を保存します。",
+		"includesShared": "このコーデには{names}が含まれます。",
 		"outfits": "コーディネート",
 		"saveALookToSwitchBetweenOutfits": "見た目を保存すると、ゲーム内でコーディネートを切り替えられます。",
 		"outfitName": "コーディネート名",
@@ -922,11 +921,8 @@
 	},
 	"wardrobe": {
 		"sharedPreviewOnly": "プレビューのみ",
-		"sharedPreviewNotice": "{source}の{name}を試着中。",
-		"sharedPreviewFit": "このキャラクターでのフィット感を確認してください。",
 		"sharedPreviewFailed": "アイテムをプレビューできませんでした：{reason}",
 		"sharedPreviewUnavailable": "このアイテムはここでは着用できなくなりました。",
-		"sharedSourcePreview": "{from}から。ワードローブに追加する前に試着できます。",
 		"addFavorite": "お気に入りに追加",
 		"removeFavorite": "お気に入りから削除",
 		"favorite": "お気に入り",

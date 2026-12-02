@@ -730,8 +730,7 @@
 		"opensInANewTab": "(opens in a new tab)"
 	},
 	"outfits": {
-		"saveWithShared": "Save outfit with shared items",
-		"includesShared": "This outfit keeps the artwork for {names}.",
+		"includesShared": "This outfit will include {names}.",
 		"outfits": "Outfits",
 		"saveALookToSwitchBetweenOutfits": "Save a look to switch between outfits in your game.",
 		"outfitName": "Outfit name",
@@ -948,11 +947,8 @@
 	},
 	"wardrobe": {
 		"sharedPreviewOnly": "Preview only",
-		"sharedPreviewNotice": "Previewing {name} from {source}.",
-		"sharedPreviewFit": "Check the fit on this body.",
 		"sharedPreviewFailed": "Could not preview the item: {reason}",
 		"sharedPreviewUnavailable": "This item can no longer be worn here.",
-		"sharedSourcePreview": "From {from}. Try it on before adding it to Wardrobe.",
 		"addFavorite": "Add to favorites",
 		"removeFavorite": "Remove from favorites",
 		"favorite": "Favorite",

@@ -730,8 +730,7 @@
 		"opensInANewTab": "(s’ouvre dans un nouvel onglet)"
 	},
 	"outfits": {
-		"saveWithShared": "Enregistrer la tenue avec les objets partagés",
-		"includesShared": "Cette tenue conserve les images de {names}.",
+		"includesShared": "Cette tenue inclura {names}.",
 		"outfits": "Tenues",
 		"saveALookToSwitchBetweenOutfits": "Enregistrez un look pour passer d’une tenue à l’autre dans votre jeu.",
 		"outfitName": "Nom de la tenue",
@@ -948,11 +947,8 @@
 	},
 	"wardrobe": {
 		"sharedPreviewOnly": "Aperçu uniquement",
-		"sharedPreviewNotice": "Essai de {name} de {source}.",
-		"sharedPreviewFit": "Vérifiez le rendu sur ce personnage.",
 		"sharedPreviewFailed": "Impossible de prévisualiser cet objet : {reason}",
 		"sharedPreviewUnavailable": "Cet objet ne peut plus être porté ici.",
-		"sharedSourcePreview": "De {from}. Essayez-le avant de l’ajouter à la garde-robe.",
 		"addFavorite": "Ajouter aux favoris",
 		"removeFavorite": "Retirer des favoris",
 		"favorite": "Favori",

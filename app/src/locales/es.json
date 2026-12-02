@@ -730,8 +730,7 @@
 		"opensInANewTab": "(se abre en una pestaña nueva)"
 	},
 	"outfits": {
-		"saveWithShared": "Guardar atuendo con objetos compartidos",
-		"includesShared": "Este atuendo conserva el material gráfico de {names}.",
+		"includesShared": "El atuendo incluirá {names}.",
 		"outfits": "Atuendos",
 		"saveALookToSwitchBetweenOutfits": "Guarda un look para cambiar entre atuendos en tu juego.",
 		"outfitName": "Nombre del atuendo",
@@ -948,11 +947,8 @@
 	},
 	"wardrobe": {
 		"sharedPreviewOnly": "Solo vista previa",
-		"sharedPreviewNotice": "Probando {name} de {source}.",
-		"sharedPreviewFit": "Comprueba cómo le queda al personaje.",
 		"sharedPreviewFailed": "No se pudo previsualizar el objeto: {reason}",
 		"sharedPreviewUnavailable": "Ya no se puede usar este objeto aquí.",
-		"sharedSourcePreview": "De {from}. Pruébatelo antes de añadirlo al vestuario.",
 		"addFavorite": "Añadir a favoritos",
 		"removeFavorite": "Quitar de favoritos",
 		"favorite": "Favorito",

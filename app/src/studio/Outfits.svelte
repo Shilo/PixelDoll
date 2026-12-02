@@ -154,7 +154,6 @@
 					<!-- svelte-ignore a11y_no_noninteractive_element_interactions (Handle Escape from any focused form control.) -->
 					<form
 						class="inline-form"
-						class:with-shared={included.length > 0}
 						data-update-draft
 						onkeydown={(event) => {
 							if (saving || event.key !== 'Escape' || event.isComposing) return;
@@ -175,20 +174,12 @@
 							aria-label={t('outfits.outfitName')}
 							autofocus
 						/>
-						{#if included.length}<p
-								class="bu-notice outfit-shared-note"
-								data-size="compact"
-								data-tone="info"
-							>
-								{t('outfits.includesShared', { names: formatList(included) })}
-							</p>{/if}
 						<button
 							class="bu-action btn primary"
 							data-variant="primary"
 							data-trail="outfits.save"
 							type="submit"
-							disabled={saving}
-							>{included.length ? t('outfits.saveWithShared') : t('common.save')}</button
+							disabled={saving}>{t('common.save')}</button
 						>
 						<button
 							class="bu-action btn icon plain"
@@ -200,6 +191,9 @@
 							onclick={closeForm}><X size={14} /></button
 						>
 					</form>
+					{#if included.length}<p class="muted small outfit-shared-note">
+							{t('outfits.includesShared', { names: formatList(included) })}
+						</p>{/if}
 				{:else}
 					<button
 						class="bu-action add-row"
@@ -215,17 +209,8 @@
 {/if}
 
 <style>
-	.with-shared {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-	}
-	.with-shared .outfit-shared-note,
-	.with-shared button[type='submit'] {
-		grid-column: 1 / -1;
-	}
-	.with-shared button[type='button'] {
-		grid-column: 2;
-		grid-row: 1;
+	.outfit-shared-note {
+		margin: 4px 8px 0;
 	}
 
 	.add-row {
