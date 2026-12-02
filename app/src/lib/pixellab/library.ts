@@ -32,6 +32,10 @@ export const listCharacters = (
 		{ label: 'Browse characters', background: false, ...context }
 	);
 
+export const isCharacterId = (value: unknown): value is string =>
+	typeof value === 'string' &&
+	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+
 /** Accept only an ID or an actual PixelLab creator link, never arbitrary fetch destinations. */
 export function characterId(value: string): string {
 	let id = value.trim();
@@ -48,12 +52,9 @@ export function characterId(value: string): string {
 			...url.pathname.split('/'),
 			...url.hash.split(/[/?=&]/)
 		];
-		id =
-			candidates.find(
-				(s) => s && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)
-			) ?? '';
+		id = candidates.find(isCharacterId) ?? '';
 	}
-	if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
+	if (!isCharacterId(id))
 		throw new Error('Enter the character’s UUID from PixelLab or its creator link.');
 	return id;
 }

@@ -614,31 +614,25 @@
 		cause?: unknown;
 	}>();
 	let motionProbe = $state(0);
-	const managedMotionId = $derived(
-		(describing || !isAuthoredAction(action) || !!MOVE_TEMPLATES[action]) &&
-			!startFrom &&
-			rec?.manifest.rig.sideFacingAngle !== 22.5 &&
-			!draft?.skeletonRetry &&
-			!targetDirs.some((direction) => frameReferences[direction]?.start)
+	const templateStartBlocked = $derived(
+		!!startFrom || targetDirs.some((direction) => !!frameReferences[direction]?.start)
+	);
+	const standingMotionId = $derived(
+		!templateStartBlocked && rec?.manifest.rig.sideFacingAngle !== 22.5
 			? rec?.character?.id
+			: undefined
+	);
+	const managedMotionId = $derived(
+		(describing || !isAuthoredAction(action) || !!MOVE_TEMPLATES[action]) && !draft?.skeletonRetry
+			? standingMotionId
 			: undefined
 	);
 	const managedFor = (option: MoveAnimationModel) =>
 		option === 'skeleton-v3' ? managedMotionId : undefined;
 	const managedId = $derived(managedFor(model));
-	// The Advanced picker asks whether this character can run a template before any is chosen. Its availability also
-	// mirrors the route's own rules: no start frame and no uploaded start, which the picker cannot grant.
-	const templateStartBlocked = $derived(
-		!!startFrom || targetDirs.some((direction) => !!frameReferences[direction]?.start)
-	);
+	// Check access for the picker even when the selected pill uses local poses and needs no PixelLab character.
 	const templateAccessId = $derived(
-		model === 'skeleton-v3' &&
-			advancedOpen &&
-			!replacing &&
-			!templateStartBlocked &&
-			rec?.manifest.rig.sideFacingAngle !== 22.5
-			? rec?.character?.id
-			: undefined
+		model === 'skeleton-v3' && advancedOpen && !replacing ? standingMotionId : undefined
 	);
 	// The open Model list prices Skeleton V3 too, which needs the same free motion check.
 	let pricingModels = $state(false);
@@ -669,19 +663,17 @@
 		managedMotion?.id === managed && managedMotion?.key === app.key ? managedMotion : undefined;
 	const motionAccess = $derived(accessFor(managedId));
 	const templateAccess = $derived(accessFor(templateAccessId));
-	// A template runs only on the character PixelLab registered, with no start frame of its own.
 	const templatesAvailable = $derived(templateAccess?.source === 'managed');
-	// The reason, once the record and the probe can give one; a pending check says nothing yet.
-	const templatesBlocked = $derived(
-		recFor === doc.id &&
-			(!rec?.character?.id ||
-				rec?.manifest.rig.sideFacingAngle === 22.5 ||
-				templateStartBlocked ||
-				(!!templateAccess && templateAccess.source !== 'managed'))
-	);
-	const templateNote = $derived(
-		templateAccess?.error ? 'error' : templatesBlocked ? 'blocked' : undefined
-	);
+	const templateNote = $derived.by(() => {
+		if (recFor !== doc.id || !advancedOpen || templatesAvailable || templateAccess?.error) return;
+		if (rec?.manifest.rig.sideFacingAngle === 22.5)
+			return 'moveSheet.templateUnavailableSlightTurn';
+		if (templateStartBlocked) return 'moveSheet.templateNeedsStanding';
+		if (!standingMotionId) return 'moveSheet.templateNeedsCharacter';
+		if (!app.key || app.keyRejected) return 'moveSheet.templateConnect';
+		if (templateAccess?.source === 'standalone') return 'moveSheet.templateAccessDenied';
+		return 'moveSheet.templateChecking';
+	});
 	const advancedNote = $derived(
 		[
 			choiceLabel('move', model),
@@ -731,7 +723,12 @@
 	// The picker shows a template only while that template is the route, so editing the prompt or passing its frame
 	// count leaves the field empty and picking the same template again works.
 	const pickerValue = $derived(
-		action && moveTemplate(motion) && pickerTemplates.some(([key]) => key === action) ? action : ''
+		templatesAvailable &&
+			action &&
+			moveTemplate(motion) &&
+			pickerTemplates.some(([key]) => key === action)
+			? action
+			: ''
 	);
 	const regeneration = $derived(draftRegeneration?.id === id ? draftRegeneration : undefined);
 	const skeletonRetry = draft?.skeletonRetry;
@@ -2033,7 +2030,9 @@
 				class="bu-select input"
 				value={pickerValue}
 				disabled={!templatesAvailable}
-				aria-describedby={templateNote ? `${advancedId}-template-note` : undefined}
+				aria-describedby={templateNote || templateAccess?.error
+					? `${advancedId}-template-note`
+					: undefined}
 				onchange={(event) => chooseTemplate(event.currentTarget.value)}
 			>
 				<option value="">{t('moveSheet.chooseTemplate')}</option>
@@ -2043,7 +2042,7 @@
 					>
 				{/each}
 			</select>
-			{#if templateNote === 'error'}
+			{#if templateAccess?.error}
 				<p
 					class="bu-notice"
 					data-size="compact"
@@ -2051,15 +2050,16 @@
 					id={`${advancedId}-template-note`}
 					role="status"
 				>
-					<CircleAlert size={14} />{templateAccess?.error}
+					<CircleAlert size={14} />{templateAccess.error}
 				</p>
-			{:else if templateNote === 'blocked'}
+				{#if !motionAccess?.error}
+					<button class="bu-action" type="button" data-variant="quiet" onclick={() => motionProbe++}
+						>{t('common.tryAgain')}</button
+					>
+				{/if}
+			{:else if templateNote}
 				<p class="faint small" id={`${advancedId}-template-note`} role="status">
-					{t(
-						m?.rig.sideFacingAngle === 22.5
-							? 'moveSheet.templateUnavailableSlightTurn'
-							: 'moveSheet.templateUnavailable'
-					)}
+					{t(templateNote)}
 				</p>
 			{/if}
 		</div>

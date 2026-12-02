@@ -3,6 +3,7 @@ import { decodePng, makeImg, pngSize, type Img } from '../image/png.ts';
 import { encodePngBytes } from '../image/pngraw.ts';
 import { detectUpscale } from '../image/upscale.ts';
 import { ALPHA_THRESHOLD, detectCompressedPalette } from '../image/resampling.ts';
+import { isCharacterId } from '../pixellab/library.ts';
 import { cellImg, layerFrame } from '../compose/compose.ts';
 import { validate } from '../export/generic.ts';
 import {
@@ -1056,6 +1057,8 @@ async function pixelLab(
 		};
 		const name = projectName ?? meta.name ?? meta.character?.name ?? 'Imported character',
 			prompt = meta.prompt ?? meta.character?.prompt ?? name;
+		// For a multi-state ZIP, meta.character now describes the selected standing artwork.
+		const managedId = [meta.character?.id, meta.id, stateId].find(isCharacterId);
 		const standing = async (path: string) => (await put(path))!;
 		const restId = DEFAULT_MOVE;
 		// Where each source frame landed, so a paper-doll layer drawn on it lands on the same cell.
@@ -1064,9 +1067,15 @@ async function pixelLab(
 			{ move: string; dir: DirectionName; index: number; length: number }
 		>();
 		cells[restId] = {};
+		const artOffset: NonNullable<Manifest['rig']['artOffset']> = {};
 		for (const r of rotations) {
 			cells[restId][r.dir] = [await standing(r.path)];
 			sourceCells.set(r.path, { move: restId, dir: r.dir, index: 0, length: 1 });
+			if (managedId) {
+				// Managed motion is centered on the PixelLab canvas. Keep the vertical padding applied to Standing.
+				const rows = placedAt.get(r.path)![1] - Math.floor((frame - frameSize(r.path).h) / 2);
+				if (rows) artOffset[r.dir] = rows;
+			}
 		}
 		const animations: Manifest['rig']['animations'] = [
 			{ id: restId, cells: 1, loop: true, frames: playlist(1, 150) }
@@ -1150,6 +1159,7 @@ async function pixelLab(
 			baseItem: 'base',
 			baseHash: 'sha256:' as Sha256,
 			...(view && { view }),
+			...(Object.keys(artOffset).length && { artOffset }),
 			template
 		};
 		const hashes: Record<string, Sha256> = {};
@@ -1274,7 +1284,7 @@ async function pixelLab(
 		return {
 			format: 'pixellab',
 			project: { manifest, images },
-			extra: {},
+			extra: managedId ? { character: { id: managedId, looks: prompt } } : {},
 			states,
 			stateId,
 			warnings: [

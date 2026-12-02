@@ -1153,7 +1153,7 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 	const bytes = await zip([
 		{
 			name: 'metadata.json',
-			data: new TextEncoder().encode(JSON.stringify({ name: 'Drop preview' }))
+			data: new TextEncoder().encode(JSON.stringify({ id: ID, name: 'Drop preview' }))
 		},
 		{ name: 'rotations/south.png', data: await encodePngBytes(image) }
 	]);
@@ -1217,6 +1217,13 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 	await expect(page.locator('.project-btn')).toContainText('Drop preview');
 	await expect(dialog).toHaveCount(0);
 	await expect(page.getByRole('dialog', { name: 'Set up character', exact: true })).toHaveCount(0);
+	await equipmentMode(page, 'Moves');
+	await page.getByRole('button', { name: 'New move…', exact: true }).click();
+	const move = page.getByRole('dialog', { name: 'New move', exact: true });
+	await move.getByRole('button', { name: /^Advanced/ }).click();
+	await expect(
+		move.getByRole('combobox', { name: 'More templates', exact: true })
+	).toHaveAccessibleDescription('Connect PixelLab to check which templates you can use.');
 	await transfer.dispose();
 	expect(requests).toEqual([]);
 });
@@ -3120,6 +3127,7 @@ test('PixelLab library connection, pagination and direct import use only free re
 			expect(req.headers().authorization).toBeUndefined();
 			return route.fulfill({ contentType: 'application/zip', body: Buffer.from(data) });
 		}
+		if (url.pathname === `/v2/characters/${ID}`) return route.fulfill({ json: { id: ID } });
 		return route.abort();
 	});
 	await openStudio(page, '/');
@@ -3274,6 +3282,23 @@ test('PixelLab library connection, pagination and direct import use only free re
 	await expect(page.locator('.project-btn')).toContainText('Library hero');
 	await expect(page.getByRole('dialog', { name: 'Set up character', exact: true })).toHaveCount(0);
 	await expect(page.locator('.world-loading')).toBeHidden();
+	await equipmentMode(page, 'Moves');
+	await page.getByRole('button', { name: 'New move…', exact: true }).click();
+	const move = page.getByRole('dialog', { name: 'New move', exact: true });
+	await move.locator('summary', { hasText: /^Advanced/ }).click();
+	const templates = move.getByRole('combobox', { name: 'More templates', exact: true });
+	await expect(templates).toBeEnabled();
+	const walk = move.getByRole('button', { name: 'Walk', exact: true });
+	await walk.click();
+	await expect(walk).toHaveAttribute('aria-pressed', 'true');
+	await expect(walk).not.toHaveAttribute('data-described');
+	await templates.selectOption('getting-up');
+	await expect(move.getByRole('button', { name: 'Getting up', exact: true })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	await move.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(move).toHaveCount(0);
 	await page.locator('.project-btn').click();
 	await currentCharacterAction(page, 'Move to Trash…');
 	// Queue state is persisted by the real application, and deletion must refuse in-flight paid work.
@@ -3307,6 +3332,7 @@ test('PixelLab library connection, pagination and direct import use only free re
 	await expect(page.getByRole('alert')).toContainText('pending generation work');
 	expect(calls.every((c) => c.startsWith('GET '))).toBe(true);
 	expect(calls).toContain(`GET /v2/characters/${ID}/zip`);
+	expect(calls).toContain(`GET /v2/characters/${ID}`);
 });
 
 test('imported artwork gets the shared rig, weapon plan and new-move pipeline', async ({
