@@ -42,7 +42,8 @@ export interface ToolMetadata {
 export type ToolHandler = (
 	args: Record<string, unknown>,
 	signal: AbortSignal,
-	session?: string
+	session?: string,
+	clientName?: string
 ) => Promise<ToolResult>;
 
 /** A refusal the agent can act on: what was wrong and what to do next. Never carries secrets. */

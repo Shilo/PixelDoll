@@ -7,7 +7,6 @@ import {
 } from '../../src/studio/automation/paid/approval.ts';
 import { GRANT_DURATION_MS, Grant } from '../../src/studio/automation/paid/ledger.ts';
 import {
-	labelPaidSession,
 	paidActivity,
 	paidTools,
 	reconcilePaidActivity,
@@ -122,17 +121,21 @@ async function request(session: string, generations: number) {
 }
 
 test('distinguishes client-reported labels and refuses a competing spending prompt as busy', async () => {
-	labelPaidSession('client-a', ' Fixture A\u202e\n ');
-	labelPaidSession('client-b', 'Fixture B');
-	const ask = (session: string) =>
-		paidTools.request_budget({ generations: 2, purpose: 'Draw a knight' }, signal(), session);
-	await ask('client-a');
+	const ask = (session: string, name?: string) =>
+		paidTools.request_budget({ generations: 2, purpose: 'Draw a knight' }, signal(), session, name);
+	await ask('client-a', ' Fixture A\u202e\n ');
 	expect(visible?.clientLabel).toBe('Fixture A');
 	const first = visible!;
-	await expect(ask('client-b')).rejects.toMatchObject({ code: 'busy' });
+	await expect(ask('client-b', 'Fixture B')).rejects.toMatchObject({ code: 'busy' });
 	expect(visible).toEqual(first);
 	expect(answerApproval(first.id, false)).toBe(true);
-	await ask('client-b');
+	await vi.waitFor(async () =>
+		expect((await paidActivity('client-a')).budget).toMatchObject({ request: { answer: 'denied' } })
+	);
+	await ask('client-a');
+	expect(visible?.clientLabel).toBe('AI app');
+	expect(answerApproval(visible!.id, false)).toBe(true);
+	await ask('client-b', 'Fixture B');
 	expect(visible?.clientLabel).toBe('Fixture B');
 });
 

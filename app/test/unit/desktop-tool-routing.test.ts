@@ -98,7 +98,8 @@ test('validates explicit character guards and snapshots arguments before queuein
 	expect(handlers.set_outfit).toHaveBeenCalledWith(
 		{ characterId: 'one', wear: ['hat'] },
 		signal,
-		'second'
+		'second',
+		undefined
 	);
 	expect(activity).toHaveBeenCalledWith({}, signal, 'second');
 });
@@ -128,6 +129,8 @@ test('cancels queued tools before invoking any handler and passes the caller to 
 	await call;
 	await expect(canceled).rejects.toMatchObject({ code: 'canceled' });
 	expect(paidHandler).not.toHaveBeenCalled();
-	await expect(callTool('create_item', args, signal, 'second')).resolves.toEqual({ data: 'quote' });
-	expect(paidHandler).toHaveBeenCalledWith(args, signal, 'second');
+	await expect(callTool('create_item', args, signal, 'second', 'Fixture client')).resolves.toEqual({
+		data: 'quote'
+	});
+	expect(paidHandler).toHaveBeenCalledWith(args, signal, 'second', 'Fixture client');
 });

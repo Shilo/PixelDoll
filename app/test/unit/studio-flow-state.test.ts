@@ -4441,6 +4441,9 @@ describe('optional review', () => {
 		await s.openProject('fixture:s2');
 		expect(s.doc.id).toBe('fixture:s2');
 		expect(s.ui.toast).toMatchObject({ key: 'state.demoOutfitsUnread' });
+		const onSaved = vi.fn();
+		await expect(s.savePreset('Unavailable save', onSaved)).resolves.toBe(false);
+		expect(onSaved).not.toHaveBeenCalled();
 		s.setVariant('any-material', 'azure');
 		await s.flushSave();
 		const dressWrites = [...mocks.put.mock.calls, ...mocks.update.mock.calls].filter(

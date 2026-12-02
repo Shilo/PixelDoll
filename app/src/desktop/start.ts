@@ -16,12 +16,9 @@ async function respond(call: Call, signal: AbortSignal) {
 	let value;
 	try {
 		const { callTool } = await import('../studio/automation/tools.ts');
-		if (call.name === 'request_budget' && call.client_name) {
-			const { labelPaidSession } = await import('../studio/automation/paid/index.ts');
-			if (signal.aborted) return;
-			labelPaidSession(call.session, call.client_name);
-		}
-		value = await mcpResult(await callTool(call.name, call.arguments, signal, call.session));
+		value = await mcpResult(
+			await callTool(call.name, call.arguments, signal, call.session, call.client_name)
+		);
 	} catch (error) {
 		value = mcpError(error);
 	}

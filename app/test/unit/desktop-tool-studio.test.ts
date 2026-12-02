@@ -40,8 +40,11 @@ const { doc, openProject, view, paidActivity, gens, commit, redo, undo, save, do
 		};
 	});
 const savePreset = vi.hoisted(() =>
-	vi.fn<(name: string, onSaved?: (id: string) => void) => Promise<boolean>>()
+	vi.fn<
+		(name: string, onSaved?: (outfitId: string, characterId: string) => void) => Promise<boolean>
+	>()
 );
+const reconcileWornPreview = vi.hoisted(() => vi.fn());
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: {} }));
 vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
 vi.mock('../../src/studio/download.svelte.ts', () => ({ downloadCharacterZip: download }));
@@ -62,6 +65,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	paidStudioReady: () => true,
 	prepareWorkspaceExport: save,
 	readCharacterForExport: () => ({ project: view.project }),
+	reconcileWornPreview,
 	refreshProjects: vi.fn(async () => true),
 	redo,
 	savePreset,
@@ -121,12 +125,12 @@ test('waits for Studio to identify the exact saved outfit and rejects a refused 
 	const args = { characterId: doc.id, name: 'Saved in Studio' };
 	savePreset.mockResolvedValueOnce(false).mockImplementationOnce(async (_name, onSaved) => {
 		await Promise.resolve();
-		onSaved?.('saved-in-studio-2');
+		onSaved?.('saved-in-studio-2', 'rig-copy');
 		return true;
 	});
 	await expect(callTool('save_outfit', args, signal)).rejects.toMatchObject({ code: 'failed' });
 	await expect(callTool('save_outfit', args, signal)).resolves.toEqual({
-		data: { outfitId: 'saved-in-studio-2', saved: true }
+		data: { outfitId: 'saved-in-studio-2', characterId: 'rig-copy', saved: true }
 	});
 });
 
@@ -386,16 +390,33 @@ test.each([
 	await expect(callTool('export_character', args, signal)).resolves.toEqual({
 		data: { ...args, result, engine: 'generic' }
 	});
-	expect(download).toHaveBeenCalledWith(doc.id, undefined);
+	expect(download).toHaveBeenCalledWith(doc.id, undefined, signal);
 });
 
 test('routes an engine ZIP request through the shared Studio download', async () => {
 	const args = { characterId: doc.id, engine: 'godot' };
+	const { signal } = new AbortController();
 	download.mockResolvedValue('saved');
-	await expect(callTool('export_character', args, new AbortController().signal)).resolves.toEqual({
+	await expect(callTool('export_character', args, signal)).resolves.toEqual({
 		data: { ...args, result: 'started' }
 	});
-	expect(download).toHaveBeenCalledWith(doc.id, 'godot');
+	expect(download).toHaveBeenCalledWith(doc.id, 'godot', signal);
+});
+
+test('keeps an already-saved selection visible by applying Studio hand preview rules', async () => {
+	const project = await openDemoFixture();
+	const item = project.manifest.items.find(({ slot }) => slot === 'main_hand')!;
+	doc.items = { main_hand: item.id };
+	view.items.off_hand = 'shared-preview';
+	reconcileWornPreview.mockImplementation((slot) => {
+		expect(slot).toBe('main_hand');
+		delete view.items.off_hand;
+		view.items.main_hand = item.id;
+	});
+	await expect(
+		callTool('set_outfit', { characterId: doc.id, wear: [item.id] }, new AbortController().signal)
+	).resolves.toMatchObject({ data: { changed: true, worn: { main_hand: item.id } } });
+	expect(commit).not.toHaveBeenCalled();
 });
 
 test('shows shared drafts without disclosing their paid receipt lookup identifiers', async () => {

@@ -3007,6 +3007,11 @@ export function clearSlots(slots: string[]) {
 		});
 	if (hadItem || hadDraft) playAudioCue('unequip');
 }
+/* @automation-only */
+export function reconcileWornPreview(slot: string) {
+	displaceSharedPreviews(slot, doc.items);
+}
+/* @end-automation-only */
 export function setVariant(matId: string, name: string | null) {
 	const changed = (doc.variants[matId] ?? null) !== name;
 	commit(message('history.changeColor'), () => {
@@ -3187,19 +3192,25 @@ function namedPreset(m: Manifest, name: string, look: Pick<Preset, 'items' | 'va
 
 export async function savePreset(
 	name: string,
-	/* @automation-only */ onSaved?: (id: string) => void /* @end-automation-only */
+	/* @automation-only */ onSaved?: (
+		outfitId: string,
+		characterId: string
+	) => void /* @end-automation-only */
 ) {
 	const p = store.project;
 	if (!p) return false;
 	const snapshot = lookWithSharedPreviews(p);
 	if (!snapshot.copies.length) {
+		/* @automation-only */
+		if (onSaved && dressUnread === doc.id) return false;
+		/* @end-automation-only */
 		commit(message('history.saveOutfit'), () => {
 			p.manifest.presets = [
 				...p.manifest.presets,
 				namedPreset(p.manifest, name, currentLook(p.manifest))
 			];
 			/* @automation-only */
-			onSaved?.(p.manifest.presets.at(-1)!.id);
+			onSaved?.(p.manifest.presets.at(-1)!.id, doc.id);
 			/* @end-automation-only */
 		});
 		return true;
@@ -3284,7 +3295,7 @@ export async function savePreset(
 		notifyLibraryChanged(id);
 		if (viewing(id)) await openProject(id, { quiet: true });
 		/* @automation-only */
-		onSaved?.(saved!.id);
+		onSaved?.(saved!.id, id);
 		/* @end-automation-only */
 		return true;
 	} catch (error) {

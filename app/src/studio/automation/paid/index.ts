@@ -38,7 +38,6 @@ type Request = {
 };
 type Session = {
 	grant?: Grant;
-	label?: string;
 	request?: Request;
 	pending?: AbortController;
 	refusals: number;
@@ -53,14 +52,6 @@ const rateUsd = (generations: number) =>
 
 function sessionId(session?: string) {
 	return session || (import.meta.env.MODE === 'webmcp' ? BROWSER_SESSION : undefined);
-}
-
-/** A transport may supply a client label for the approval dialog and revoke its scope on disconnect. */
-export function labelPaidSession(id: string, label: string) {
-	sessionFor(id).label = label
-		.replace(/[\p{Cc}\p{Cf}]/gu, '')
-		.trim()
-		.slice(0, 80);
 }
 
 export function revokePaidSession(id: string) {
@@ -105,7 +96,7 @@ function preflight(minimumTier: number) {
 		throw new AgentError(`This requires PixelLab Tier ${minimumTier} or higher.`, 'needs_user');
 }
 
-const ask: ToolHandler = async (args, signal, session) => {
+const ask: ToolHandler = async (args, signal, session, clientName) => {
 	const id = sessionId(session);
 	if (!id) throw new AgentError('Reconnect this AI app before requesting spending.', 'not_ready');
 	checkAbort(signal);
@@ -147,7 +138,11 @@ const ask: ToolHandler = async (args, signal, session) => {
 				purpose,
 				generations,
 				usd: accountTier(app.balance) == null ? undefined : request.approxUsd,
-				clientLabel: scope.label || (import.meta.env.MODE === 'webmcp' ? 'Browser AI' : 'AI app')
+				clientLabel:
+					clientName
+						?.replace(/[\p{Cc}\p{Cf}]/gu, '')
+						.trim()
+						.slice(0, 80) || 'AI app'
 			},
 			AbortSignal.any([signal, controller.signal])
 		);

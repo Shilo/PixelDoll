@@ -32,6 +32,7 @@ import {
 	prepareWorkspaceExport,
 	readCharacterForExport,
 	readGenReview,
+	reconcileWornPreview,
 	redo,
 	refreshProjects,
 	savePreset,
@@ -761,6 +762,8 @@ export const freeTools: Record<string, ToolHandler> = {
 				},
 				{ quiet: true }
 			);
+		for (const [slot, itemId] of Object.entries(change.items))
+			if (itemId && doc.items[slot] === itemId) reconcileWornPreview(slot);
 		// Studio treats draft previews as temporary. A preview-only change should not consume an Undo step.
 		for (const [slot, draftId] of drafts)
 			if (draftId) wearDraft(draftId);
@@ -828,13 +831,13 @@ export const freeTools: Record<string, ToolHandler> = {
 		editing(args.characterId);
 		const name = String(args.name).trim();
 		if (!name) throw new AgentError('input.name must not be empty.');
-		let outfitId: string | undefined;
-		const applied = await savePreset(name, (id) => {
-			outfitId = id;
+		let destination: { outfitId: string; characterId: string } | undefined;
+		const applied = await savePreset(name, (outfitId, characterId) => {
+			destination = { outfitId, characterId };
 		});
-		if (!applied || !outfitId)
+		if (!applied || !destination)
 			throw new AgentError('PixelDoll could not save the outfit. Check the Studio.', 'failed');
-		return { data: { outfitId, ...(await saved()) } };
+		return { data: { ...destination, ...(await saved()) } };
 	},
 	async undo(args, signal) {
 		await ready(signal);
@@ -888,7 +891,8 @@ export const freeTools: Record<string, ToolHandler> = {
 		await listed(id);
 		checkAbort(signal);
 		const engine = args.engine as Engine | undefined;
-		const status = await downloadCharacterZip(id, engine);
+		const status = await downloadCharacterZip(id, engine, signal);
+		if (status === 'canceled') checkAbort(signal);
 		if (!status)
 			throw new AgentError('Download status is unavailable in this build.', 'unsupported');
 		const result =

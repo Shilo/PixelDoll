@@ -19,7 +19,8 @@ export async function callTool(
 	name: string,
 	args: unknown,
 	signal: AbortSignal,
-	session?: string
+	session?: string,
+	clientName?: string
 ): Promise<ToolResult> {
 	checkAbort(signal);
 	const tool = metadata.get(name);
@@ -49,6 +50,6 @@ export async function callTool(
 		}
 		if (!handler) throw new AgentError(`"${name}" is unavailable in this build.`, 'unsupported');
 		checkAbort(signal);
-		return handler(input, signal, session);
+		return handler(input, signal, session, clientName);
 	}, signal);
 }

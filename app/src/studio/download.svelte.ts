@@ -187,7 +187,8 @@ async function download(
 	action: DownloadAction,
 	id: string,
 	label: string,
-	build: (mark: MarkStep) => Promise<Awaited<ReturnType<typeof zipOf>> & { name: string }>
+	build: (mark: MarkStep) => Promise<Awaited<ReturnType<typeof zipOf>> & { name: string }>,
+	/* @automation-only */ signal?: AbortSignal /* @end-automation-only */
 ) {
 	const key = `${action}:${id}`;
 	if (pending.has(key))
@@ -195,10 +196,15 @@ async function download(
 			? 'pending'
 			: undefined; /* @end-automation-only */
 	pending.add(key);
-	toast(message('download.preparing', { label }), { pending: true });
+	/* @automation-only */ if (!signal)
+		/* @end-automation-only */
+		toast(message('download.preparing', { label }), { pending: true });
 	let step: DownloadStep = 'source';
 	try {
 		const { zip, name, recovery, hasNotes, problem } = await build((next) => (step = next));
+		/* @automation-only */
+		if (signal?.aborted) return 'canceled';
+		/* @end-automation-only */
 		if (!zip) {
 			toast(problem ?? message('download.failed', { label }), {
 				tone: 'danger',
@@ -222,6 +228,9 @@ async function download(
 		return reportDownloadResult ? (recovery ? 'recovery' : 'saved') : undefined;
 		/* @end-automation-only */
 	} catch (e) {
+		/* @automation-only */
+		if (signal?.aborted) return 'canceled';
+		/* @end-automation-only */
 		downloadFailed(action, label, e, step);
 		/* @automation-only */
 		return reportDownloadResult ? 'failed' : undefined;
@@ -233,19 +242,26 @@ async function download(
 
 export function downloadCharacterZip(
 	projectId: string,
-	/* @automation-only */ engine?: Engine /* @end-automation-only */
+	/* @automation-only */ engine?: Engine,
+	signal?: AbortSignal /* @end-automation-only */
 ) {
 	const name = store.projects.find((p) => p.id === projectId)?.name ?? 'Character';
-	return download('character', projectId, name, async (mark) => {
-		const snapshot = await exportSource(projectId, true);
-		return {
-			...(await zipOf(snapshot, mark /* @automation-only */, engine /* @end-automation-only */)),
-			name:
-				/* @automation-only */ engine && engine !== 'generic'
-					? `${characterZipId(snapshot.project.manifest)}-${engine}`
-					: /* @end-automation-only */ characterZipId(snapshot.project.manifest)
-		};
-	});
+	return download(
+		'character',
+		projectId,
+		name,
+		async (mark) => {
+			const snapshot = await exportSource(projectId, true);
+			return {
+				...(await zipOf(snapshot, mark /* @automation-only */, engine /* @end-automation-only */)),
+				name:
+					/* @automation-only */ engine && engine !== 'generic'
+						? `${characterZipId(snapshot.project.manifest)}-${engine}`
+						: /* @end-automation-only */ characterZipId(snapshot.project.manifest)
+			};
+		} /* @automation-only */,
+		signal /* @end-automation-only */
+	);
 }
 
 export function downloadDirectionVersion(
