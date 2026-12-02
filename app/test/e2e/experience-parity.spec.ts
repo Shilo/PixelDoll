@@ -62,6 +62,20 @@ test('anchored popovers point at their triggers on all four sides', async ({ pag
 				point.matrixTransform(transform)
 			);
 			const side = node.getAttribute('data-side');
+			const fill = node
+				.querySelector<SVGPathElement>('.bu-popover-arrow path:first-child')!
+				.getBBox();
+			const base = new DOMPoint(fill.x + fill.width / 2, fill.y + fill.height).matrixTransform(
+				transform
+			);
+			const overlap =
+				side === 'bottom'
+					? base.y - panel.top
+					: side === 'top'
+						? panel.bottom - base.y
+						: side === 'right'
+							? base.x - panel.left
+							: panel.right - base.x;
 			const border =
 				side === 'bottom'
 					? panel.top + 0.5
@@ -78,12 +92,14 @@ test('anchored popovers point at their triggers on all four sides', async ({ pag
 				pointer: pointer.toJSON(),
 				delta: Math.abs(pointerCenter - triggerCenter),
 				seam,
+				overlap,
 				hidden: node.hasAttribute('data-arrow-hidden')
 			};
 		}, triggerSelector);
 		expect(geometry.hidden).toBe(false);
 		expect(geometry.delta).toBeLessThanOrEqual(12);
 		expect(geometry.seam).toBeLessThanOrEqual(1);
+		expect(geometry.overlap, 'The arrow fill stays within the panel rim').toBeLessThanOrEqual(1.05);
 		if (side === 'bottom')
 			expect(geometry.pointer.bottom).toBeLessThanOrEqual(geometry.panel.top + 4);
 		if (side === 'top')
@@ -3824,13 +3840,16 @@ test('category menu Random is one named undo step and Equipped keeps Random look
 	await equipmentMode(page, 'Wardrobe');
 
 	const equippedCount = page.locator('.overview-head .bu-section-count > [aria-hidden="true"]');
+	await expect(equippedCount).toBeVisible();
 	await expect(equippedCount).toHaveText('5');
 	// Phones move lower-frequency actions into More, so the character name stays whole.
 	for (const width of [390, 320]) {
 		await page.setViewportSize({ width, height: 568 });
 		await page.mouse.move(0, 0);
-		await expect(equippedCount).toBeVisible();
+		// The Try on tabs give up the visible count before their labels, so phone panels keep the spoken count only.
+		await expect(equippedCount).toBeHidden();
 		await expect(equippedCount).toHaveText('5');
+		await expect(page.locator('.overview-head .bu-section-count .sr')).toHaveText('5 items worn');
 		await expect(
 			page.getByRole('button', { name: 'More actions for Head', exact: true })
 		).toHaveCSS('pointer-events', 'auto');
@@ -3857,8 +3876,8 @@ test('category menu Random is one named undo step and Equipped keeps Random look
 	await expect(equippedCount).toHaveCount(0);
 	await moreOptions.click();
 	await menu.getByRole('button', { name: /^Undo Take off/ }).click();
-	await expect(equippedCount).toBeVisible();
 	await expect(equippedCount).toHaveText('5');
+	await expect(page.locator('.overview-head .bu-section-count .sr')).toHaveText('5 items worn');
 	await equippedMore.click();
 	await page.getByRole('menuitem', { name: 'Random look', exact: true }).click();
 	await moreOptions.click();

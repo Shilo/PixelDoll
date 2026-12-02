@@ -1,6 +1,13 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { equipmentFixture, bodyOnly } from './equipment-fixture.ts';
-import { acceptCopy, flipper, freeItemName, prepareCopy } from '../../src/lib/equipment/copy.ts';
+import {
+	acceptCopy,
+	flipper,
+	freeItemName,
+	installSharedSnapshot,
+	prepareCopy,
+	prepareSharedCopy
+} from '../../src/lib/equipment/copy.ts';
 import { assessCopy } from '../../src/lib/equipment/compatibility.ts';
 import { forgetFits, listShared } from '../../src/lib/equipment/shared.ts';
 import { loadProject, type StoredProject } from '../../src/lib/store/project.ts';
@@ -72,6 +79,30 @@ const named = (p: Project, name: string) => {
 const hatOf = (p: Project) => p.manifest.items.find((it) => it.id === 'hat')!;
 const worn = (p: Project, items: Preset['items'], variants: Preset['variants'] = {}) =>
 	composeCell(recolor(p, variants), items, 'rest', 'south', 0);
+
+test('a shared preview does not write and rechecks a new category name before keeping it', async () => {
+	const source = await equipmentFixture();
+	const target = bodyOnly(await equipmentFixture());
+	const head = source.manifest.slots.find(({ id }) => id === 'head')!;
+	const slot = { ...head, id: 'custom-crown', label: 'Crowns', origin: 'head' as const };
+	source.manifest.slots.push(slot);
+	const hat = hatOf(source);
+	hat.slot = slot.id;
+	const copy = await prepareSharedCopy(
+		'rig-source',
+		source.manifest,
+		hat,
+		{},
+		target.manifest,
+		source.images
+	);
+	expect(copy).not.toBeNull();
+	expect(memory.writes).toBe(0);
+	expect(target.manifest.items.some(({ slot: id }) => id === slot.id)).toBe(false);
+	target.manifest.slots.push({ ...slot, id: 'same-label' });
+	expect(() => installSharedSnapshot(target.manifest, copy!)).toThrow(/already called Crowns/);
+	expect(target.manifest.items.some(({ slot: id }) => id === slot.id)).toBe(false);
+});
 
 test('other characters’ finished items are listed once, without this character’s own duplicates', async () => {
 	const target = named(await equipmentFixture(), 'Target');

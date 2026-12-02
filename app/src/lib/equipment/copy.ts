@@ -21,6 +21,7 @@ import type {
 	Manifest,
 	Material,
 	Preset,
+	Project,
 	Sha256,
 	UnfitNote
 } from '../store/manifest.ts';
@@ -40,6 +41,7 @@ import {
 } from './compatibility.ts';
 import { onTarget, refitCells, refitShared, refittable, standingMove } from './refit.ts';
 import { actionOf } from '../rig/clips.ts';
+import { outfitOnlyItem } from './outfit-items.ts';
 import type { BundledSource } from './shared.ts';
 
 export interface CopyCandidate {
@@ -432,6 +434,143 @@ export function freeItemName(name: string, items: readonly Pick<Item, 'name'>[])
 	for (let n = 2; ; n++) if (!taken.has(`${stem} ${n}`.toLowerCase())) return `${stem} ${n}`;
 }
 
+/** Target-ready artwork prepared without writing to the character. */
+export interface SharedCopy {
+	item: Item;
+	materials: Material[];
+	slotPlan: SlotCopyPlan;
+	bodyVersion: string;
+	images: Map<Sha256, Img>;
+}
+
+export async function prepareSharedCopy(
+	sourceId: string,
+	source: Manifest,
+	original: Item,
+	variants: Preset['variants'],
+	target: Manifest,
+	sourceImages?: ReadonlyMap<string, Img>,
+	loadAll = true
+): Promise<SharedCopy | null> {
+	const itemId = original.id;
+	const bodyVersion = body(target);
+	// Refuse a same-ID category with another meaning before doing any work: the item cannot be renamed onto it without
+	// breaking later source-frame and re-fit lookups, which resolve by the item's own slot ID.
+	const slotPlan = structuredClone(copySlotPlan(source, target, original.slot, source.name));
+	const { load } = stored(original, sourceImages);
+	const frames = flipper(load),
+		{ flip, made } = frames;
+	const copy = await prepareCopy(source, itemId, variants, target, frames),
+		fitted: { refit?: CopyCandidate | null } = {};
+	const { fit: how } = await choose(
+		source,
+		original,
+		target,
+		copy?.item.coverage ?? null,
+		async () =>
+			(fitted.refit = await refitShared(source, itemId, variants, target, load))?.item.coverage ??
+			null
+	);
+	const candidate =
+		how === 'copy'
+			? copy
+			: how === 'refit'
+				? fitted.refit
+				: how === 'unfitted'
+					? await unfittedCopy(
+							source,
+							original,
+							variants,
+							target,
+							flip,
+							async (h) => made.get(h) ?? (await load(h))
+						)
+					: null;
+	if (!candidate) return null;
+	const { item, materials } = candidate;
+	retargetDepth(item, slotPlan);
+	// The paid calls were made for the first character an item was copied from. An exact copy of a re-fit keeps the re-fit's
+	// notes too: its pixels and body are identical, so they still name exactly the frames to check.
+	item.copiedFrom = completeCopyOrigin(original.copiedFrom) ?? {
+		id: sourceId,
+		name: source.name,
+		item: original.id
+	};
+	const images = new Map<Sha256, Img>();
+	await Promise.all(
+		itemHashes(item).map(async (hash) => {
+			const image = made.get(hash) ?? candidate.images?.get(hash) ?? sourceImages?.get(hash);
+			if (image || loadAll) images.set(hash, image ?? (await load(hash)));
+		})
+	);
+	return { item, materials, slotPlan, bodyVersion, images };
+}
+
+function insertSnapshot(manifest: Manifest, copy: SharedCopy, forOutfit: boolean): Item {
+	const held = manifest.items.find((it) => it.id === copy.item.id);
+	if (held && (forOutfit || !outfitOnlyItem(held))) return held;
+	const item = structuredClone(copy.item);
+	item.exportId = held?.exportId ?? newItemExportId(manifest.items, item.id);
+	putItem(manifest, forOutfit ? Object.assign(item, { outfitOnly: true }) : item, [
+		...slotLadder(manifest.rig),
+		...(copy.slotPlan.add ? [copy.slotPlan.add] : [])
+	]);
+	if (!held) manifest.materials = [...manifest.materials, ...structuredClone(copy.materials)];
+	return item;
+}
+
+/** Check that a prepared copy still fits the saved target before making it permanent. */
+export function installSharedSnapshot(
+	manifest: Manifest,
+	copy: SharedCopy,
+	forOutfit = false
+): Item {
+	if (body(manifest) !== copy.bodyVersion)
+		throw new Error('This character changed while the item was being added. Try again.');
+	const { slotPlan } = copy;
+	const current = manifest.slots.find((s) => s.id === copy.item.slot);
+	if (current ? !sameSlotDefinition(current, slotPlan.to) : !slotPlan.add)
+		throw new Error('The equipment category changed while its item was previewed. Try again.');
+	if (current) return insertSnapshot(manifest, copy, forOutfit);
+	// Another tab may have created a differently keyed category with the same name.
+	const source = { ...manifest, slots: [slotPlan.from] };
+	const fresh = copySlotPlan(source, manifest, copy.item.slot, copy.item.copiedFrom?.name);
+	return insertSnapshot(manifest, { ...copy, slotPlan: fresh }, forOutfit);
+}
+
+/** The stage or an export can use the candidate without publishing it to storage. */
+export function projectWithSharedCopies(
+	project: Project,
+	copies: readonly SharedCopy[],
+	forOutfit = false
+): Project {
+	if (!copies.length) return project;
+	const manifest = { ...project.manifest };
+	const images = new Map(project.images);
+	for (const copy of copies) {
+		insertSnapshot(manifest, copy, forOutfit);
+		for (const [hash, image] of copy.images) images.set(hash, image);
+	}
+	return { ...project, manifest, images };
+}
+
+export async function sharedCopyBlobs(copies: readonly SharedCopy[]): Promise<Map<string, Blob>> {
+	const images = new Map(copies.flatMap((copy) => [...copy.images]));
+	return new Map(
+		await Promise.all(
+			[...images].map(
+				async ([hash, image]) =>
+					[
+						hash.slice(7),
+						new Blob([(await encodePngBytes(image)) as Uint8Array<ArrayBuffer>], {
+							type: 'image/png'
+						})
+					] as const
+			)
+		)
+	);
+}
+
 /** Copy an item of another saved character into `targetId` in one transaction: exact on an identical body, otherwise a free
  *  approximate fit when one exists, otherwise the item as drawn for the other body (both marked for review). Returns the new item, the copy this character already holds of it
  *  (a second tap while the first was saving), or null when it does not fit (nothing is written). Never generates anything.
@@ -458,63 +597,23 @@ export async function acceptCopy(
 		original = source?.manifest.items.find((it) => it.id === itemId);
 	if (!source || !original) throw new Error('That character or item was removed.');
 	if (!target) throw new Error('This character was removed.');
-	// Refuse a same-ID category with another meaning before doing any work: the item cannot be renamed onto it without
-	// breaking later source-frame and re-fit lookups, which resolve by the item's own slot ID.
-	const slotPlan = copySlotPlan(
-		source.manifest,
-		target.manifest,
-		original.slot,
-		source.manifest.name
-	);
-	const variants =
-		bundled?.variants ??
-		record?.dress?.current?.variants ??
-		source.manifest.presets[0]?.variants ??
-		{};
-	const { missing, load } = stored(original, bundled?.images);
-	const frames = flipper(load),
-		{ flip, made } = frames;
-	const copy = await prepareCopy(source.manifest, itemId, variants, target.manifest, frames),
-		fitted: { refit?: CopyCandidate | null } = {};
-	const { fit: how } = await choose(
+	const prepared = await prepareSharedCopy(
+		sourceId,
 		source.manifest,
 		original,
+		bundled?.variants ??
+			record?.dress?.current?.variants ??
+			source.manifest.presets[0]?.variants ??
+			{},
 		target.manifest,
-		copy?.item.coverage ?? null,
-		async () =>
-			(fitted.refit = await refitShared(source.manifest, itemId, variants, target.manifest, load))
-				?.item.coverage ?? null
+		bundled?.images,
+		false
 	);
-	const candidate =
-		how === 'copy'
-			? copy
-			: how === 'refit'
-				? fitted.refit
-				: how === 'unfitted'
-					? await unfittedCopy(
-							source.manifest,
-							original,
-							variants,
-							target.manifest,
-							flip,
-							async (h) => made.get(h) ?? (await load(h))
-						)
-					: null;
-	if (!candidate) return null;
-	const { item, materials } = candidate;
-	retargetDepth(item, slotPlan);
-	// The paid calls were made for the first character an item was copied from. An exact copy of a re-fit keeps the re-fit's
-	// notes too: its pixels and body are identical, so they still name exactly the frames to check.
-	item.copiedFrom = completeCopyOrigin(original.copiedFrom) ?? {
-		id: sourceId,
-		name: source.manifest.name,
-		item: original.id
-	};
+	if (!prepared) return null;
+	const { item, materials, slotPlan } = prepared;
+	const { missing } = stored(original, bundled?.images);
 	// A bundled source's images are not stored: they are written with the copy.
-	const { blobs, keys } = await blobsOf(
-		item,
-		(h) => made.get(h) ?? candidate.images?.get(h) ?? bundled?.images.get(h)
-	);
+	const { blobs, keys } = await blobsOf(item, (h) => prepared.images.get(h));
 	let added = item;
 	await db.updateCharacter<StoredProject>(
 		targetId,
@@ -526,6 +625,7 @@ export async function acceptCopy(
 			const held = rec.manifest.items.find(
 				(it) =>
 					it.status === 'accepted' &&
+					!outfitOnlyItem(it) &&
 					it.copiedFrom?.id === item.copiedFrom!.id &&
 					itemKey(it) === itemKey(item)
 			);

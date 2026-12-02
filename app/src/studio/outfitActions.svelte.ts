@@ -1,7 +1,8 @@
 // Moving a saved outfit to the Trash, like a move or a State: it leaves the character's saved record with an entry the
 // Trash keeps (and its notice can undo), and only its saved choices go: the items it named stay in the Wardrobe.
 import * as db from '../lib/store/db.ts';
-import type { StoredProject } from '../lib/store/project.ts';
+import { pruneOutfitItems } from '../lib/equipment/outfit-items.ts';
+import type { DressedRecord, StoredProject } from '../lib/store/project.ts';
 import { deletedEntry, quotaError, type RecentlyDeleted } from '../lib/store/recently-deleted.ts';
 import { fixtureManifest } from '../lib/dress/project.ts';
 import { LocalizedError, message } from '../lib/message.ts';
@@ -87,6 +88,7 @@ export async function removeOutfit(id: string) {
 				if (!record?.manifest)
 					throw new LocalizedError('This character is no longer saved.', 'detailsSheet.notSaved');
 				record.manifest.presets = record.manifest.presets.filter((preset) => preset.id !== id);
+				pruneOutfitItems(record.manifest, (record as DressedRecord).dress?.current);
 				record.savedAt = new Date().toISOString();
 				return record;
 			},

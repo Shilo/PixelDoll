@@ -25,8 +25,13 @@
 	import { createItemFavorites } from './itemFavorites.svelte.ts';
 	let {
 		wardrobeScroll,
-		mockupAvailable = false
-	}: { wardrobeScroll?: number; mockupAvailable?: boolean } = $props();
+		mockupAvailable = false,
+		hideEquippedForTryOn
+	}: {
+		wardrobeScroll?: number;
+		mockupAvailable?: boolean;
+		hideEquippedForTryOn: boolean;
+	} = $props();
 	let layoutPicker = $state<HTMLSelectElement>();
 	let artworkFailed = $state(false);
 	let folder = $state<FolderStyle>();
@@ -141,6 +146,7 @@
 		<Wardrobe
 			initialScroll={wardrobeScroll}
 			{favorites}
+			{hideEquippedForTryOn}
 			fitting={mockupAvailable && mockup.layout === 'inline' && !treatment}
 			folderTreatment={mockupAvailable ? treatment : undefined}
 			closeFitting={dismissMockup}

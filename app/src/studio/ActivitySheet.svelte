@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { outfitOnlyItem } from '../lib/equipment/outfit-items.ts';
 	import { onMount } from 'svelte';
 	import {
 		activityStopError,
@@ -184,6 +185,7 @@
 		return m.items.filter(
 			(item) =>
 				item.id !== m.rig.baseItem &&
+				!outfitOnlyItem(item) &&
 				healthOf(m, item) === 'look' &&
 				!pendingMoves(doc.id, item.id).length
 		);

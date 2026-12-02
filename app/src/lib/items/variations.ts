@@ -39,7 +39,7 @@ import {
 } from './items.ts';
 import { availableStandingCoverage } from './coverage.ts';
 import type { RigCtx } from './run.ts';
-import { behaviorOf, handOf, requireSlot, specSlot } from './slots.ts';
+import { behaviorOf, handOf, requireSlot, SLOTS, specSlot } from './slots.ts';
 
 export interface ItemVariantInput {
 	name: string;
@@ -108,6 +108,83 @@ export async function assertItemVariantPlan(rec: StoredProject, plan: ItemVarian
 		(await sha256(itemVariantVersionInput(rec, plan.spec.slot))) !== plan.version
 	)
 		throw changedItemVariant();
+}
+
+/** Setup records joints and a new registration against frozen artwork. Refresh the version of paid looks
+ *  that matched before setup, including looks reviewed using their saved direction snapshot. */
+export async function prepareRigSetupLooks(before: StoredProject, after: StoredProject) {
+	const frozenArtwork = (record: StoredProject) => {
+		const { cell, pivot, directions, sideFacingAngle } = record.manifest.rig;
+		return stableStringify({
+			cell,
+			pivot,
+			directions,
+			sideFacingAngle,
+			cells: bodyLayer(record)?.cells
+		});
+	};
+	const versions = new Map<
+		string,
+		{ old: string; request: string; input: string; version: string; slot: string }
+	>();
+	const hasSlot = (rec: StoredProject, slot: string) =>
+		rec.manifest.slots?.some(({ id }) => id === slot) || SLOTS.some(({ id }) => id === slot);
+	if (before.id === after.id && frozenArtwork(before) === frozenArtwork(after)) {
+		await Promise.all(
+			Object.entries(before.itemVariations ?? {}).map(async ([id, batch]) => {
+				const oldSource = { ...before, ...batch.directionSource };
+				const newSource = { ...after, ...batch.directionSource };
+				const slot = batch.plan.spec.slot;
+				if (
+					!hasSlot(oldSource, slot) ||
+					!hasSlot(newSource, slot) ||
+					batch.plan.rigId !== before.id
+				)
+					return;
+				const oldInput = itemVariantVersionInput(oldSource, slot);
+				if ((await sha256(oldInput)) !== batch.plan.version) return;
+				const input = itemVariantVersionInput(newSource, slot);
+				if (input === oldInput) return;
+				versions.set(id, {
+					old: batch.plan.version,
+					request: batch.plan.requestHash,
+					input,
+					version: await sha256(input),
+					slot
+				});
+			})
+		);
+	}
+	return (record: StoredProject) => {
+		if (record.id !== after.id) return;
+		for (const [id, change] of versions) {
+			const batch = record.itemVariations?.[id];
+			if (
+				!batch ||
+				batch.plan.rigId !== record.id ||
+				batch.plan.version !== change.old ||
+				batch.plan.requestHash !== change.request ||
+				batch.plan.spec.slot !== change.slot
+			)
+				continue;
+			const source = { ...record, ...batch.directionSource };
+			if (
+				!hasSlot(source, change.slot) ||
+				itemVariantVersionInput(source, change.slot) !== change.input
+			)
+				continue;
+			batch.plan = { ...batch.plan, version: change.version };
+			for (const { draft } of Object.values(batch.finishes)) {
+				const stored = draft.variation?.plan;
+				if (
+					draft.variation &&
+					stored?.version === change.old &&
+					stored.requestHash === change.request
+				)
+					draft.variation.plan = { ...stored, version: change.version };
+			}
+		}
+	};
 }
 
 export function itemVariantPhrase(spec: Pick<ItemSpec, 'prompt' | 'slot' | 'slotConfig'>) {

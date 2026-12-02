@@ -6,7 +6,9 @@ import type { ActionSheetOptions } from './sheets.ts';
 import { exportZip, type ExportResult, type NoteTerm } from './export.ts';
 import { errorTranslation, message, type Message } from '../message.ts';
 import { coverageGaps, missingFrames, moveDirs, storeVariants, variantOf } from '../dress/dress.ts';
+import { pruneOutfitItems } from '../equipment/outfit-items.ts';
 import { itemHashes } from '../equipment/copy.ts';
+import { artworkRefs } from '../store/workspace.ts';
 import { SLOTS } from '../items/slots.ts';
 import { retainMoves } from '../rig/moves.ts';
 import { cellHash, DEFAULT_MOVE, pinnedArtwork } from '../rig/rig.ts';
@@ -286,10 +288,27 @@ async function requestedExport(
 
 const SKIPPED_SOURCES = 'Some source images could not be included.';
 
+function withoutUnusedOutfitItems(project: Project, look: Look): Project {
+	const manifest = project.manifest;
+	const next = {
+		...manifest,
+		presets: manifest.presets.filter(({ id }) => id !== CURRENT_OUTFIT_ID && id !== look.id)
+	};
+	pruneOutfitItems(next, look);
+	if (next.items === manifest.items) return project;
+	const needed = new Set([...artworkRefs(next)].map(([hash]) => hash));
+	const omitted = new Set(
+		[...artworkRefs(manifest)].map(([hash]) => hash).filter((hash) => !needed.has(hash))
+	);
+	const images = new Map([...project.images].filter(([hash]) => !omitted.has(hash)));
+	return { ...project, manifest: next, images };
+}
+
 export async function buildExport(
 	project: Project,
 	options: Parameters<typeof requestedExport>[1]
 ) {
+	project = withoutUnusedOutfitItems(project, options.look);
 	let problem = 'Could not build this export.';
 	let problemMessage = message('export.problem.buildFailed');
 	let errors: string[] = [];

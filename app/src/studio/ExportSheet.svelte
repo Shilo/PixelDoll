@@ -19,6 +19,7 @@
 	import { tick, untrack } from 'svelte';
 	import { exportFormatNames } from './exportFormatNames.ts';
 	import { buildExport } from '../lib/export/build.ts';
+	import { outfitOnlyItem, usedOutfitItems } from '../lib/equipment/outfit-items.ts';
 	import { characterZipId, editableData, saveZip } from './download.svelte.ts';
 	import { ROWS as RPG_ROWS, walkMoves } from '../lib/export/rpg-maker.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
@@ -38,11 +39,12 @@
 		type ExportSettings
 	} from '../lib/store/export-settings.ts';
 	import type { DirectionName, Engine } from '../lib/store/manifest.ts';
-	import { ui, doc, store, toast, currentLook } from './state.svelte.ts';
+	import { ui, doc, store, toast, lookWithSharedPreviews } from './state.svelte.ts';
 	import { displayMove } from './displayMove.ts';
 	import { ChevronRight, Download, Settings2, TriangleAlert } from './icons.ts';
 	import ExportVersionCard from './ExportVersionCard.svelte';
 	import { getLocale, t } from 'svelte-whisper';
+	import { formatList } from './displayDirectionProblem.ts';
 	import ReportButton from './ReportButton.svelte';
 	import type { WhisperKey } from 'svelte-whisper';
 	import { displayMessage } from '../lib/i18n.ts';
@@ -273,7 +275,17 @@
 	let busy = $state(false);
 	let attempt = $state(0);
 	let includeEditable = $state(false);
-	const m = $derived(store.project?.manifest);
+	const exportView = $derived(store.project && lookWithSharedPreviews(store.project));
+	const m = $derived(exportView?.project.manifest);
+	const sharedNames = $derived(
+		exportView
+			? [
+					...new Set(
+						usedOutfitItems(exportView.project.manifest, exportView.look).map(({ name }) => name)
+					)
+				]
+			: []
+	);
 	const moveRefs = $derived(m?.rig.animations ?? []);
 	const baked = $derived(preferences?.dressedCharacterSheets ?? false);
 	const catalog = $derived.by(() => {
@@ -323,7 +335,14 @@
 				? t('export.outfits.saved')
 				: t('export.outfits.current')
 	);
-	const items = $derived(m ? m.items.filter((i) => i.slot !== 'body') : []);
+	const items = $derived(
+		m && exportView
+			? [
+					...m.items.filter((i) => i.slot !== 'body' && !outfitOnlyItem(i)),
+					...usedOutfitItems(m, exportView.look)
+				]
+			: []
+	);
 	// Studio also flags saved reviews whose findings cannot be attributed to exact artwork in this package.
 	const reviewItems = $derived(
 		(m?.items ?? [])
@@ -537,7 +556,9 @@
 		};
 		// RPG Maker draws only the outfits it exports (current look and saved outfits), so an item none of them wears is not in a sheet
 		const worn = new Set(
-			[doc.items, ...outfits.map((x) => x.items)].flatMap((o) => Object.values(o))
+			[exportView?.look.items ?? doc.items, ...outfits.map((x) => x.items)].flatMap((o) =>
+				Object.values(o)
+			)
 		);
 		for (const it of items.filter((i) => worn.has(i.id))) {
 			const whole: string[] = [];
@@ -569,13 +590,13 @@
 			b = baked,
 			editable = includeEditable,
 			w = rpgWalk,
-			p = store.project;
+			prepared = exportView;
 		const rec = store.exportRecord,
 			exportPreferences = preferences;
-		if (!p || !ready || saving) return;
+		if (!prepared || !ready || saving) return;
 		busy = true;
 		result = null;
-		const look = currentLook(p.manifest);
+		const { project: p, look } = prepared;
 		const snapshot = { ...p, manifest: structuredClone(p.manifest) };
 		const actionLayering = exportActionLayering(
 			doc.id,
@@ -1073,6 +1094,9 @@
 						</p>
 					{/if}
 					{#if m && result?.kind === 'requested'}
+						{#if sharedNames.length}<p class="bu-notice" data-size="compact" data-tone="info">
+								{t('export.includesShared', { names: formatList(sharedNames) })}
+							</p>{/if}
 						{#if rpg}<p class="muted">
 								{outfits.length
 									? t('export.summary.rpgOutfits', {

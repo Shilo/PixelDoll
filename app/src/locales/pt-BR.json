@@ -730,6 +730,8 @@
 		"opensInANewTab": "(abre em uma nova aba)"
 	},
 	"outfits": {
+		"sharedItemFrom": "{name} de {character}",
+		"includesShared": "Este traje incluirá {names}.",
 		"outfits": "Trajes",
 		"saveALookToSwitchBetweenOutfits": "Salve um visual para alternar entre trajes no seu jogo.",
 		"outfitName": "Nome do traje",
@@ -796,6 +798,7 @@
 		"thisRemovesTheMoveFromTheBody": "O corpo e cada item perdem seus quadros. Você pode recuperar o movimento por até 30 dias.",
 		"demoRenameLocked": "Movimentos e estados da demo não podem ser renomeados",
 		"removeOutfit": "Os itens continuam no guarda-roupa. Você pode recuperá-lo da Lixeira por até 30 dias.",
+		"removeOutfitWithShared": "Você pode recuperá-lo da Lixeira por até 30 dias.",
 		"demoOutfitLocked": "Os trajes próprios da demo não podem ser excluídos",
 		"labelDeleteDemoOutfit": "Excluir…",
 		"deleteDemoOutfit": "A demo não tem lixeira, então este traje é excluído. Desfazer o traz de volta até você recarregar.",
@@ -945,6 +948,9 @@
 		"ownItemsOnly": "Só itens próprios"
 	},
 	"wardrobe": {
+		"sharedPreviewOnly": "Só prévia",
+		"sharedPreviewFailed": "Não foi possível visualizar o item: {reason}",
+		"sharedPreviewUnavailable": "Este item não pode mais ser usado aqui.",
 		"addFavorite": "Adicionar aos favoritos",
 		"removeFavorite": "Remover dos favoritos",
 		"favorite": "Favorito",
@@ -991,14 +997,13 @@
 		"copiedFrom": "Cópia de {from}",
 		"copiedFree": "Cópia gratuita de {from}.",
 		"statusNote": "{status}.",
+		"hiddenForTryOn": "Oculto durante a prova",
 		"hiddenNote": "Oculto por outro item.",
 		"twoHandedNote": "Ocupa as duas mãos.",
 		"fromOthers": "De {sources}. Equipar um item adiciona esta categoria a {name}.",
 		"source": "De {from}",
 		"sourceFree": "De {from}, grátis",
 		"sourceNote": "De {from}.",
-		"sourceSameBody": "De {from}, com o mesmo corpo: equipar o item cria aqui uma cópia idêntica e gratuita.",
-		"sourceCopy": "De {from}. Equipar o item cria aqui uma cópia gratuita.",
 		"cannotWear": "Não dá para equipar",
 		"cannotWearNote": "Não dá para equipar este item em {name}: faltam quadros compatíveis com as animações e vistas deste personagem, ou a arte é grande demais para exportar. Crie um item para este personagem.",
 		"checkFit": "Conferir encaixe",
@@ -1286,6 +1291,7 @@
 		"trimUnder": "Recortar {name} embaixo"
 	},
 	"export": {
+		"includesShared": "Inclui a arte compartilhada de {names}.",
 		"sheet": {
 			"title": "Exportar",
 			"back": "Voltar",
@@ -3083,25 +3089,27 @@
 	},
 	"itemDrafts": {
 		"fitPreview": "Prévia do ajuste",
-		"originalPose": "Pose original",
-		"addFittedCopy": "Adicionar cópia ajustada ao guarda-roupa",
+		"uncheckedFit": "Este visual pode não se encaixar na pose atual.",
 		"count": {
 			"one": "{n} design",
 			"other": "{n} designs"
 		},
 		"preview": "Experimentar",
 		"sourcePose": "Pose de origem · {pose}",
-		"finish": "Adicionar {name} ao guarda-roupa",
-		"preserve": "Vamos desenhar este design de pé nos outros ângulos. Você pode adicioná-lo aos movimentos pelo guarda-roupa mais tarde.",
-		"generateFrames": "Adicionar ao guarda-roupa · {estimate}",
+		"finish": "Finalizar {name}",
+		"preserve": "Desenha as vistas em pé restantes e salva o visual no guarda-roupa.",
 		"currentOutfit": "Traje atual",
 		"previews": "Designs",
 		"add": "Adicionar ao guarda-roupa",
-		"addFree": "Adicionar ao guarda-roupa · Grátis",
-		"reviewFinish": "Adicionar {name} ao guarda-roupa… · {estimate}",
+		"keep": "Guardar",
+		"finishAction": "Finalizar",
+		"reviewFinish": "Finalizar {name} · {estimate}",
 		"finishUnavailable": "Não dá para adicionar este design agora.",
 		"newPreviews": "Novos designs",
 		"newLooksDescription": "Veja vários designs para o mesmo item e depois finalize seus favoritos.",
+		"tryingOnName": "Experimentando {name}",
+		"backToEquipped": "Voltar ao visual equipado",
+		"showEquippedItems": "Mostrar itens equipados",
 		"referenceSent": "O PixelLab receberá sua imagem de referência.",
 		"itemName": "Nome do item",
 		"quantity": "Quantos designs?",
@@ -3115,7 +3123,7 @@
 		"trashPendingWork": "Espere o PixelLab terminar de desenhar antes de mover isto para a lixeira.",
 		"restoreFolderFirst": "Recupere a mala primeiro e depois este design.",
 		"restoreConflict": "Este design ou mala entra em conflito com algo já salvo.",
-		"finishShort": "Adicionar ao guarda-roupa… · {estimate}",
+		"finishShort": "Finalizar · {estimate}",
 		"fittingStage": "Prévia da prova no personagem"
 	},
 	"newItem": {

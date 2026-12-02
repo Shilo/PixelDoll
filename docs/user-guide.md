@@ -123,8 +123,8 @@ item as that character wears it, with its name only, and a people icon saying it
 this character already has (same slot and description) are not repeated, nor items it is making right now; when several
 characters have the same item, the one that fits this character best is listed. Fitted free items come first, then free
 items not fitted to this body. Nothing needs saving, and showing them never spends anything. Every tile has a ⋮ menu: it
-explains each of the tile's icons (which character the item is from, how it fits, any moves it hides in), wears it, and
-offers **Make one for <this character>…** (priced in **New item** before anything is generated).
+explains where the item is from, how it fits, and which moves lack frames. It also offers **Add to Wardrobe** and
+**Make one for <this character>…** (priced in **New item** before anything is generated).
 
 A tile's icons sit in its top-left corner, up to four to a row, in this order, and each explains itself on hover:
 
@@ -138,19 +138,16 @@ A tile's icons sit in its top-left corner, up to four to a row, in this order, a
 | Clapperboard, amber     | Missing frames in some moves; it hides there                          |
 | Crossed-out eye, grey   | Hidden by another worn item (its tile dims)                           |
 
-- **Same body** (an editable copy of the same character, or a re-import): no fit icon. Tapping it adds an exact
-  copy and wears it, for free: "Copied <item> from <character>. No generations used." The copy is an ordinary item of
-  this character with its own colors, starting from the colors the other character wears. Undo takes it off again;
-  **Remove** in its details deletes it. Its details say the source calls were made for the other character and copied
-  here for free.
-- **Main hand and Off hand on a different body:** the tile shows the warning triangle when both characters have the same
-  frame size, camera and views and share the item's moves. Tapping it adds a free copy moved to this character's hand in
-  every frame: "Fitted <item> from <character> for free. Check it in each move." When some frames fit less well, its
-  details mark it **Needs a look** and list them; tap one to show that frame on the stage. **Make one for <this
-  character>** in its details makes a version for this body.
-- **Any other body, frame size, camera or moves:** the tile shows the puzzle piece.
-  Tapping it still wears the item, for free, drawn as it was for the other body: "Wearing <item> as drawn for
-  <character>. It may not line up with this body. No generations used." Its pixels are never scaled or moved: on the
+Click, right-click, tap, or long-press a shared item to preview it and open its menu. The tile says
+**Preview only** while it is on. Choose another item or **Empty** to replace it or clear the slot. Previews clear when you
+switch characters or reload. Choose **Add to Wardrobe** in the item menu to keep an independent item with its own colors
+and settings. Both previewing and adding are free.
+
+- **Same body**: the preview uses the original artwork and colors.
+- **Main hand and Off hand on a different body**: when the frame size, camera, views and moves match, PixelDoll can fit
+  the item to the target hand for free. Check the fit across moves before keeping it.
+- **Any other body, frame size, camera or moves**: the preview shows the item as drawn for the source character. Its pixels are never scaled or moved.
+  On the
   same frame size they keep their place in the frame; on another size the item keeps its own canvas, centered and
   standing on the same ground. A move with another frame count is spread over this character's frames, a move the item
   lacks uses one of the same kind (any walk for a walk), and a standing move shows the item's standing frame. Anywhere else
@@ -162,8 +159,7 @@ A tile's icons sit in its top-left corner, up to four to a row, in this order, a
 - **Can't be worn:** only an item that would show in no frame here (it has no art for any of this character's moves and
   views) or could not be exported here (wider than 256 px) says so with the red no-entry icon; tapping it opens its ⋮ menu
   with **Make one for <this character>…**.
-- **On the demo:** the demo never changes, so tapping a tile saves an editable copy of the demo on this device (or
-  opens the copy made before) and wears the item there: "Opened your editable copy of the demo. …" Nothing is generated.
+- **On the demo:** preview items directly. Adding one to Wardrobe or saving it with an outfit opens an editable copy of the demo.
   Bundled demo items are hidden on saved characters by default. To browse them, open **More options → Wardrobe settings → Hide shared items** and turn off **Adventurer (Demo)**. You can also change this preference while choosing a character or from the shirt button on the New character screen. It is saved in your browser. The demo's own gear and any items you have already copied stay unchanged.
 
 A copy with the same standing views as its source gets moves added later like any item (a missing-frames notice with a
@@ -439,6 +435,11 @@ Export is free and runs on your device. Turn on **Include editable PixelDoll sou
 For PNG + JSON, **Include direction strips** adds horizontal PNGs for importers such as GameMaker.
 In Export settings, **Include dressed character sheets** adds a ready-made sheet per outfit and clip.
 Linked project folders publish the same character asset paths and omit editable PixelDoll source.
+
+Shared equipment used in the current look or a saved outfit ships with the ZIP.
+The Export sheet lists that artwork. Saving a look keeps the previewed artwork with the outfit so it can be worn after the
+source is removed. Shared offers that no exported look uses stay out of the ZIP. Layered exports also include saved wardrobe
+items for equipment swaps.
 
 If some frames or equipment are missing, check **Export notes** for what was left out. Build warnings also appear in
 `Export notes.txt` inside the ZIP and the published Project folder. Accepted artwork findings name the item, move and
