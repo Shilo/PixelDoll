@@ -42,6 +42,16 @@ To remove access, select **Disconnect** in PixelDoll and remove manual entries f
 
 The tools cover library discovery, previews, dressing, ordinary draft and move review, text-based generation, and character ZIP downloads. The desktop library lives in IndexedDB in its own webview profile. A ZIP is a portable copy. A linked project receives generated assets through Studio's folder publisher.
 
+| What you want to do | Available tools |
+| --- | --- |
+| Discover and inspect | `pixeldoll_overview`, `list_characters`, `inspect_character`, `inspect_item`, `render_frames` |
+| Open or copy | `open_character`, `copy_demo_character` |
+| Dress and recolor | `set_outfit`, `set_color`, `apply_outfit`, `save_outfit`, `undo`, `redo` |
+| Approve and follow work | `request_budget`, `get_activity` |
+| Generate | `create_character`, `create_item`, `add_move`, `pose_equipment` |
+| Review | `accept_draft`, `discard_draft`, `cancel_draft`, `accept_move`, `discard_move` |
+| Download ZIP | `export_character` |
+
 | Workflow | Integration needed |
 | --- | --- |
 | Import and link | Reuse Studio's verified PixelLab import and link checks. For a local archive, let the user select one file and pass an opaque selection ID to the tool. Validate and preview the import before saving. |
