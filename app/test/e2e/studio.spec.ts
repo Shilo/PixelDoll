@@ -10679,8 +10679,16 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	const railOverview = page.locator('[data-rail-equipped]');
 	await expect(equipped).toHaveAttribute('aria-selected', 'true');
 	await expect(railOverview).toHaveAccessibleName('Equipped');
+	const overview = page.getByRole('tabpanel', { name: 'Equipped', exact: true });
+	const equippedGrid = overview.getByRole('list', { name: 'Equipped', exact: true });
+	const { height: equippedHeight } = (await equippedGrid.boundingBox())!;
+	const equippedPanelBox = (await overview.boundingBox())!;
+	const firstSlotBox = (await equippedGrid.getByRole('button').first().boundingBox())!;
 	await shop.click();
 	await expect(shop).toHaveAttribute('aria-selected', 'true');
+	const tryOnPanel = page.getByRole('tabpanel', { name: 'Try on', exact: true });
+	await expect(tryOnPanel.getByRole('list', { name: 'Equipped', exact: true })).toHaveCount(0);
+	expect((await tryOnPanel.boundingBox())!.height).toBeGreaterThanOrEqual(equippedHeight);
 	const playback = page.getByRole('toolbar', { name: 'Preview controls', exact: true });
 	await expect(playback).toHaveCount(0);
 	await expect(railOverview).toHaveAccessibleName('Try on');
@@ -10714,6 +10722,12 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await expect(shopTip).toBeVisible();
 	await expect(page.locator('[data-tip]')).toContainText('variations');
 	await expect(newLooksTile).toBeVisible();
+	const tryOnPanelBox = (await tryOnPanel.boundingBox())!;
+	const firstLookBox = (await newLooksTile.boundingBox())!;
+	expect([firstLookBox.x - tryOnPanelBox.x, firstLookBox.y - tryOnPanelBox.y]).toEqual([
+		firstSlotBox.x - equippedPanelBox.x,
+		firstSlotBox.y - equippedPanelBox.y
+	]);
 	await expect(newLooks).toBeEnabled();
 	await expect(tryOnHeader.locator('.bu-section-count > [aria-hidden]')).toHaveText('0');
 	await tryOnMore.click();
@@ -10723,6 +10737,7 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	async function requestPreviews(rememberedCount: string) {
 		if (!(await form.isVisible())) await newLooksTile.click();
 		await expect(closeLooks).toHaveAttribute('aria-expanded', 'true');
+		expect((await tryOnPanel.boundingBox())!.height).toBeGreaterThan(equippedHeight);
 		await expect(shopTip).toBeHidden();
 		await form.getByRole('button', { name: /^Where does it go\?: / }).click();
 		await page

@@ -66,7 +66,6 @@
 	const batches = $derived(itemVariationBatches());
 	const canCreate = $derived(itemVariationEligible(slot));
 	const showCreateTile = $derived(canCreate && batches.length === 0);
-	const lookCount = $derived(batches.reduce((sum, item) => sum + item.candidates.length, 0));
 	const shuffleChoices = $derived(
 		batches.flatMap((item) =>
 			item.candidates.flatMap((candidate) => (candidate.image ? [{ item, candidate }] : []))
@@ -129,7 +128,6 @@
 	let busy = $state(false);
 	export function headerState() {
 		return {
-			lookCount,
 			canCreate: canCreate && !form.open && !form.creating,
 			createOpen: form.open,
 			createId,

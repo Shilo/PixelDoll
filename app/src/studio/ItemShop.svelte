@@ -66,7 +66,6 @@
 <style>
 	.shop {
 		--wardrobe-art-size: 78px;
-		padding-block: 4px 8px;
 	}
 	@media (max-height: 650px) and (orientation: portrait) {
 		.shop {
