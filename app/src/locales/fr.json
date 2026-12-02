@@ -121,6 +121,7 @@
 			"title": "Supprimer tout le travail local ?",
 			"body": "Les personnages, tenues, brouillons, la corbeille et l’activité de cet appareil sont supprimés définitivement. Action irréversible. PixelDoll se recharge ensuite.",
 			"generating": "Terminez ou ignorez les générations en attente avant de supprimer le travail local. Rien n’a été supprimé.",
+			"review": "Enregistrez ou abandonnez vos aperçus dans Activité avant de supprimer le travail local. Rien n’a été supprimé.",
 			"uncertain": "Certains appels PixelLab ont peut-être été facturés sans résultat. Vérifiez-les et effacez-les d’abord dans Activité. Rien n’a été supprimé.",
 			"otherTabs": "Fermez les autres onglets et fenêtres PixelDoll, puis réessayez. Rien n’a été supprimé.",
 			"unsupported": "Ce navigateur ne peut pas confirmer que les autres onglets PixelDoll sont fermés : rien n’a été supprimé.",
@@ -3171,7 +3172,7 @@
 		"changed": "Le graphisme ou l’estimation a changé. Vérifiez à nouveau la modification.",
 		"keptDirections": "La copie conserve le dessin original pour ces directions : {directions}.",
 		"incomplete": "Certaines vues modifiées sont indisponibles. Ouvrez Activité pour voir les détails ou téléchargez les résultats reçus.",
-		"reviewPending": "Enregistrez ou abandonnez l’aperçu avant de modifier sa source.",
+		"reviewPending": "Enregistrez ou abandonnez l’aperçu dans Activité avant de modifier sa source.",
 		"discardNotice": "Abandonner l’aperçu ? Les frais PixelLab restent dus.",
 		"titleOf": "Copie modifiée de {name}"
 	},

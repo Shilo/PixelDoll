@@ -114,6 +114,7 @@
 			"title": "Hapus semua pekerjaan lokal?",
 			"body": "Karakter, pakaian, draf, tempat sampah, dan aktivitas di perangkat ini dihapus permanen. Ini tidak dapat dibatalkan. PixelDoll dimuat ulang setelahnya.",
 			"generating": "Selesaikan atau abaikan pekerjaan pembuatan yang tertunda sebelum menghapus pekerjaan lokal. Tidak ada yang dihapus.",
+			"review": "Simpan atau buang pratinjau Anda di Aktivitas sebelum menghapus pekerjaan lokal. Tidak ada yang dihapus.",
 			"uncertain": "Beberapa panggilan PixelLab mungkin telah ditagih tanpa hasil. Tinjau dan bersihkan dulu di Aktivitas. Tidak ada yang dihapus.",
 			"otherTabs": "Tutup tab dan jendela PixelDoll lainnya, lalu coba lagi. Tidak ada yang dihapus.",
 			"unsupported": "Browser ini tidak dapat memastikan bahwa tab PixelDoll lainnya sudah ditutup, jadi tidak ada yang dihapus.",
@@ -3085,7 +3086,7 @@
 		"changed": "Gambar atau perkiraan biaya berubah. Tinjau lagi perubahan ini.",
 		"keptDirections": "Salinan ini menyimpan gambar asli untuk arah berikut: {directions}.",
 		"incomplete": "Beberapa tampilan hasil edit tidak tersedia. Buka Aktivitas untuk melihat detail atau unduh hasil yang diterima.",
-		"reviewPending": "Simpan atau buang pratinjau tampilan sebelum mengubah sumbernya.",
+		"reviewPending": "Simpan atau buang pratinjau tampilan di Aktivitas sebelum mengubah sumbernya.",
 		"discardNotice": "Buang pratinjau? Biaya PixelLab tetap berlaku.",
 		"titleOf": "Salinan {name} yang diedit"
 	},
