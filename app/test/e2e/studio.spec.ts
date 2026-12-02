@@ -5809,7 +5809,7 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await setup
 		.getByRole('textbox', { name: /Existing appearance/ })
 		.fill('Blue vest, bald, gray shorts');
-	await setup.getByRole('button', { name: /^Reconnect to PixelLab.*0\.25 gens$/ }).click();
+	await setup.getByRole('button', { name: /^Register with PixelLab.*0\.25 gens$/ }).click();
 	await page
 		.getByRole('dialog', { name: 'Connect PixelLab' })
 		.getByRole('button', { name: 'Close', exact: true })
@@ -8585,6 +8585,7 @@ test('the priced rig setup preflight names a move it will skip for an empty fram
 	await page.locator('.project-btn').click();
 	await page.getByRole('menuitem', { name: 'Set up character…', exact: true }).click();
 	const setup = page.getByRole('dialog', { name: 'Set up character', exact: true });
+	await setup.locator('summary', { hasText: 'Details' }).click();
 	await expect(setup).toContainText(/Joint checks before registration · \d+/);
 	await expect(
 		setup.getByText(

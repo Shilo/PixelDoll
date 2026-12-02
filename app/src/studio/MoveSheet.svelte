@@ -2042,31 +2042,35 @@
 		/>
 	</div>
 	{#if model === 'skeleton-v3' && !replacing && !isDemo()}
+		{@const needsLink = templateNote === 'moveSheet.templateNeedsCharacter'}
+		{@const canManageLink = needsLink || templateNote === 'moveSheet.templateAccessDenied'}
 		<div class="advanced-field">
 			<div class="advanced-label">
-				<label for={`${advancedId}-template`}>{t('moveSheet.moreTemplates')}</label>
+				{#if templatesAvailable}
+					<label for={`${advancedId}-template`}>{t('moveSheet.moreTemplates')}</label>
+				{:else}
+					<span>{t('moveSheet.moreTemplates')}</span>
+				{/if}
 				<Help
 					iconOnly
 					title={t('moveSheet.moreTemplates')}
 					text={t('moveSheet.moreTemplatesHelp')}
 				/>
 			</div>
-			<select
-				id={`${advancedId}-template`}
-				class="bu-select input"
-				value={pickerValue}
-				disabled={!templatesAvailable}
-				aria-describedby={templateNote || templateError ? `${advancedId}-template-note` : undefined}
-				onchange={(event) => chooseTemplate(event.currentTarget.value)}
-			>
-				<option value="">{t('moveSheet.chooseTemplate')}</option>
-				{#each pickerTemplates as [key, entry] (key)}
-					<option value={key}
-						>{nice(key)} · {t('moveSheet.framesValue', { count: entry.frames })}</option
-					>
-				{/each}
-			</select>
-			{#if templateError}
+			{#if templatesAvailable}<select
+					id={`${advancedId}-template`}
+					class="bu-select input"
+					value={pickerValue}
+					onchange={(event) => chooseTemplate(event.currentTarget.value)}
+				>
+					<option value="">{t('moveSheet.chooseTemplate')}</option>
+					{#each pickerTemplates as [key, entry] (key)}
+						<option value={key}
+							>{nice(key)} · {t('moveSheet.framesValue', { count: entry.frames })}</option
+						>
+					{/each}
+				</select>
+			{:else if templateError}
 				<p
 					class="bu-notice"
 					data-size="compact"
@@ -2082,28 +2086,32 @@
 					>
 				{/if}
 			{:else if templateNote}
-				<p class="faint small" id={`${advancedId}-template-note`} role="status">
-					{t(templateNote)}
-				</p>
 				{#if templateNote === 'moveSheet.templateConnect'}
 					<button
-						class="bu-action"
+						class="bu-action template-recovery"
 						type="button"
-						data-variant="quiet"
+						data-variant="outline"
+						aria-describedby={`${advancedId}-template-note`}
 						onclick={() => connectForMove()}
 					>
 						{t('toolbar.connectPixelLab2')}
+						<ChevronRight size={16} aria-hidden="true" />
 					</button>
-				{:else if templateNote === 'moveSheet.templateNeedsCharacter' || templateNote === 'moveSheet.templateAccessDenied'}
+				{:else if canManageLink}
 					<button
-						class="bu-action manage-character-link"
+						class="bu-action template-recovery"
 						type="button"
-						data-variant="quiet"
+						data-variant="outline"
+						aria-describedby={`${advancedId}-template-note`}
 						onclick={manageCharacterLink}
 					>
-						{t('setup.managePixelLabLink')}
+						{t(needsLink ? 'moveSheet.templateLink' : 'setup.managePixelLabLink')}
+						<ChevronRight size={16} aria-hidden="true" />
 					</button>
 				{/if}
+				<p class="muted small" id={`${advancedId}-template-note`} role="status">
+					{t(templateNote)}
+				</p>
 			{/if}
 		</div>
 	{/if}
@@ -3194,8 +3202,11 @@
 {/if}
 
 <style>
-	.manage-character-link {
+	.template-recovery {
 		min-block-size: 44px;
+		justify-content: space-between;
+		text-align: start;
+		gap: 8px;
 	}
 
 	.move-main,

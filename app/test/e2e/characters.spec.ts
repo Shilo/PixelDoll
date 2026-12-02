@@ -1237,24 +1237,32 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 			body: Buffer.from(route.request().url().includes(wrongId) ? wrongZip : bytes)
 		});
 	});
-	await move.getByRole('button', { name: 'Manage PixelLab link…', exact: true }).click();
+	const motion = move.getByRole('textbox', { name: 'Describe the motion' });
+	await motion.fill('A move draft to keep while linking');
+	await expect(move.getByRole('combobox', { name: 'More templates' })).toHaveCount(0);
+	await move.getByRole('button', { name: 'Link PixelLab character', exact: true }).click();
 	const setup = page.getByRole('dialog', { name: 'Set up character', exact: true });
-	const link = setup.getByLabel('PixelLab character ID or creator link', { exact: true });
+	const linking = page.getByRole('dialog', { name: 'PixelLab link', exact: true });
+	const link = linking.getByLabel('PixelLab character ID or creator link', { exact: true });
+	const viewLink = (dialog: Locator) =>
+		dialog.getByRole('link', { name: 'View in PixelLab', exact: true });
 	await expect(link).toBeFocused();
+	await expect(linking.locator('[data-trail="setup.start"]')).toHaveCount(0);
 	await link.fill('invalid-character');
 	await link.press('Enter');
 	await expect(
-		setup.getByText('Enter a PixelLab character ID or creator link.', { exact: true })
+		linking.getByText('Enter a PixelLab character ID or creator link.', { exact: true })
 	).toBeVisible();
 	await link.fill(wrongId);
 	await link.press('Enter');
-	await expect(setup.getByText(/^The standing views don’t match/)).toBeVisible();
+	await expect(linking.getByText(/^The standing views don’t match/)).toBeVisible();
 	await link.fill(`https://www.pixellab.ai/create-character/${ID}`);
 	await link.press('Enter');
-	await expect(setup.getByRole('link', { name: ID, exact: true })).toBeVisible();
-	await setup.getByRole('button', { name: 'Back to New move', exact: true }).click();
+	await expect(viewLink(linking)).toHaveAttribute('href', new RegExp(ID));
+	await linking.getByRole('button', { name: 'Done', exact: true }).click();
+	await expect(motion).toHaveValue('A move draft to keep while linking');
 	await expect(
-		move.getByRole('combobox', { name: 'More templates', exact: true })
+		move.getByRole('button', { name: 'Connect PixelLab…', exact: true })
 	).toHaveAccessibleDescription('Connect PixelLab to check which templates you can use.');
 	await move.getByRole('button', { name: 'Close', exact: true }).click();
 	await page.locator('.project-btn').click();
@@ -1263,11 +1271,11 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 	await setup.getByRole('button', { name: 'Replace link', exact: true }).click();
 	await link.fill(wrongId);
 	await link.press('Enter');
-	await expect(setup.getByText(/^The standing views don’t match/)).toBeVisible();
-	await expect(setup.getByRole('link', { name: ID, exact: true })).toBeVisible();
+	await expect(linking.getByText(/^The standing views don’t match/)).toBeVisible();
+	await expect(viewLink(linking)).toHaveAttribute('href', new RegExp(ID));
 	await link.fill(replacementId);
 	await link.press('Enter');
-	await expect(setup.getByRole('link', { name: replacementId, exact: true })).toBeVisible();
+	await expect(viewLink(setup)).toHaveAttribute('href', new RegExp(replacementId));
 	const imported = await page.evaluate(async () => {
 		const db = await new Promise<IDBDatabase>((resolve, reject) => {
 			const request = indexedDB.open('pixeldoll');
@@ -3611,12 +3619,19 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await page.getByRole('menuitem', { name: 'Set up character…', exact: true }).click();
 	const setup = page.getByRole('dialog', { name: 'Set up character', exact: true });
 	await expect(
-		setup.getByRole('button', { name: /^Reconnect to PixelLab.*0.25 gens$/ })
+		setup.getByRole('button', { name: /^Register with PixelLab.*0.25 gens$/ })
 	).toBeEnabled();
 	await expect(setup.getByRole('combobox', { name: 'Standing reference' })).toHaveCount(0);
 	const appearance = setup.getByRole('textbox', { name: /Existing appearance/ });
 	await expect(appearance).toHaveValue('red hair, blue coat and boots');
 	await appearance.fill('bald, gray tunic, bare feet');
+	const replaceLink = setup.getByRole('button', { name: 'Replace link', exact: true });
+	await replaceLink.click();
+	const linkEditor = page.getByRole('dialog', { name: 'PixelLab link', exact: true });
+	await expect(linkEditor.getByRole('button', { name: /^Register with PixelLab/ })).toHaveCount(0);
+	await linkEditor.getByRole('button', { name: 'Back to Set up character', exact: true }).click();
+	await expect(replaceLink).toBeFocused();
+	await expect(appearance).toHaveValue('bald, gray tunic, bare feet');
 	await setup.getByRole('button', { name: 'Save description', exact: true }).click();
 	await expect(setup).toContainText('Description saved. New moves use it.');
 	await expect(setup.getByRole('button', { name: 'Save description', exact: true })).toBeDisabled();
@@ -3627,7 +3642,7 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	// Setting up a rigged character again only reconnects it: no joint check, and every pose, anchor and skeleton stays.
 	const rigged = await read(),
 		checks = posts.filter((p) => p.path.endsWith('/estimate-skeleton')).length;
-	await setup.getByRole('button', { name: /^Reconnect to PixelLab.*0.25 gens$/ }).click();
+	await setup.getByRole('button', { name: /^Register with PixelLab.*0.25 gens$/ }).click();
 	await expect(setup).toContainText(
 		'Ready. You can add equipment and moves fitted to this character.',
 		{ timeout: 30_000 }

@@ -1825,7 +1825,7 @@ function offlineCreation(config: CreationCase) {
 			await page.locator('.project-btn').click();
 			await page.getByRole('menuitem', { name: /Set up character/ }).click();
 			const setup = page.getByRole('dialog', { name: 'Set up character', exact: true });
-			await setup.getByRole('button', { name: /^Reconnect to PixelLab.*0\.25 gens$/ }).click();
+			await setup.getByRole('button', { name: /^Register with PixelLab.*0\.25 gens$/ }).click();
 			await connect(page);
 			await expect(setup).toContainText('Ready. You can add equipment', { timeout: 60_000 });
 			const registrations = api.calls.filter(
