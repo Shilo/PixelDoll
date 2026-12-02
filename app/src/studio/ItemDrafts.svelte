@@ -141,6 +141,7 @@
 	export async function shuffleLook() {
 		if (!headerState().canShuffle) return;
 		const { item, candidate } = nextLooks[Math.floor(Math.random() * nextLooks.length)];
+		if (activeId !== item.id) selectedPose = undefined;
 		activeId = item.id;
 		const choosing = choose(item, candidate);
 		await tick();
@@ -233,9 +234,11 @@
 	function currentOutfit(compare = false, remove = false) {
 		request++;
 		empty = remove || !equippedName;
-		if (compare) compareItemVariationBatch(activeId, empty);
-		else clearItemVariationPreview();
-		selectedPose = undefined;
+		if (compare) compareItemVariationBatch(activeId, empty, selectedPose);
+		else {
+			clearItemVariationPreview();
+			selectedPose = undefined;
+		}
 		selectedId = '';
 		finishOffer = null;
 		pricing = false;
@@ -258,6 +261,7 @@
 			return;
 		}
 		activeId = item.id;
+		selectedPose = undefined;
 		currentOutfit(true);
 		await tick();
 		document
@@ -319,11 +323,12 @@
 	async function choose(batch: Batch, candidate: Candidate) {
 		const chosenRequest = ++request;
 		selectedId = candidate.id;
-		selectedPose = batch.key as CellKey;
+		if (!selectedPose || !itemVariationReviewPoses(candidate.id).includes(selectedPose))
+			selectedPose = batch.key as CellKey;
 		pricing = candidate.phase === 'preview';
 		if (!pricing) finishOffer = null;
 		try {
-			previewItemVariation(batch.id, candidate.id);
+			previewItemVariation(batch.id, candidate.id, selectedPose);
 			if (pricing) {
 				const offer = await itemVariationFinishQuote(batch.id, candidate.id);
 				if (chosenRequest === request) finishOffer = offer;

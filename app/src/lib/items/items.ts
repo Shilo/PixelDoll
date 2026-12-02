@@ -11,6 +11,7 @@ import {
 } from './slots.ts';
 export { SLOTS, slotOf, slotLadder } from './slots.ts';
 import { artFacing, type SideFacingAngle } from '../rig/sideFacing.ts';
+import { opaqueBox } from '../rig/normalize.ts';
 import { centroid, maskOf, simAligned } from '../image/similarity.ts';
 export { simAligned } from '../image/similarity.ts';
 // Item lab core (architecture §3.1–3.4, §4): slot ladder, call packing, prompts, per-cell extraction, gates G1–G8, fg/bg split,
@@ -2199,6 +2200,72 @@ export function translate(im: Img, dx: number, dy: number): Img {
 				);
 		}
 	return o;
+}
+
+/** Correct a small, unambiguous translation of a Try on mannequin. A cell never takes pixels from its neighbors. */
+export function registerTryOnFrame(base: Img, output: Img, key: Key): Img {
+	const { w, h } = base;
+	if (output.w !== w || output.h !== h) return output;
+	const box = opaqueBox(output);
+	// Ink at a cut edge could be clipped or belong to the adjacent cell.
+	if (!box || box.x0 === 0 || box.y0 === 0 || box.x1 === w - 1 || box.y1 === h - 1) return output;
+
+	const item = chromaMask(output, key);
+	const mannequin: [number, number][] = [];
+	const original: [number, number][] = [];
+	for (let p = 0; p < w * h; p++) {
+		const x = p % w,
+			y = Math.floor(p / w);
+		if (base.data[p * 4 + 3]) original.push([x, y]);
+		if (!item[p] && output.data[p * 4 + 3] >= 128) mannequin.push([x, y]);
+	}
+	if (mannequin.length < Math.max(16, Math.ceil(original.length * 0.15))) return output;
+
+	const errors = (dx: number, dy: number) => {
+		let count = 0;
+		for (const [x, y] of mannequin) {
+			const bx = x - dx,
+				by = y - dy;
+			if (bx < 0 || by < 0 || bx >= w || by >= h || !base.data[(by * w + bx) * 4 + 3]) count++;
+		}
+		// Equipment can occlude a body pixel. Transparent holes in the returned body are still evidence.
+		for (const [x, y] of original) {
+			const ox = x + dx,
+				oy = y + dy;
+			if (ox < 0 || oy < 0 || ox >= w || oy >= h || !output.data[(oy * w + ox) * 4 + 3]) count++;
+		}
+		return count;
+	};
+	const gain = Math.max(4, Math.ceil(mannequin.length * 0.04));
+	// Missing body pixels alone can be a redraw or occlusion. Actual key pixels must be visibly displaced.
+	const displaced = mannequin.filter(([x, y]) => !base.data[(y * w + x) * 4 + 3]).length;
+	if (displaced < gain) return output;
+	const nominal = errors(0, 0);
+	let best = nominal,
+		second = Infinity,
+		offset: [number, number] = [0, 0];
+	for (let dy = -4; dy <= 4; dy++)
+		for (let dx = -4; dx <= 4; dx++) {
+			if (!dx && !dy) continue;
+			const score = errors(dx, dy);
+			if (score < best) {
+				second = best;
+				best = score;
+				offset = [dx, dy];
+			} else second = Math.min(second, score);
+		}
+	const [dx, dy] = offset;
+	if (
+		nominal - best < gain ||
+		second - best < Math.max(2, Math.ceil(mannequin.length * 0.02)) ||
+		best > Math.floor(mannequin.length * 0.04) ||
+		box.x0 - dx < 0 ||
+		box.y0 - dy < 0 ||
+		box.x1 - dx >= w ||
+		box.y1 - dy >= h
+	)
+		return output;
+	return translate(output, -dx, -dy);
 }
 
 export function extractCell(o: {

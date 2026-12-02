@@ -151,6 +151,7 @@ import {
 	itemSheetPrompt,
 	itemSheetWindows,
 	sheetOffset,
+	registerTryOnFrame,
 	uncropCell,
 	type CallKind,
 	type CellOut,
@@ -174,6 +175,7 @@ import {
 	assertItemVariantPlan,
 	changedItemVariant,
 	itemVariantPhrase,
+	itemVariationFit,
 	itemVariantVersionInput,
 	variantStandingTargets,
 	type ItemVariantPlan
@@ -486,21 +488,30 @@ function cutVariantFrame(variation: NonNullable<Draft['variation']>, image: Img)
 	return cutGridCell(image, index + offset, w, h, layout.cols);
 }
 
-async function decodedOutputFrame(d: Draft, k: number, sha: string): Promise<Img | Error> {
+async function decodedOutputFrame(ctx: RigCtx, d: Draft, k: number, key: string, sha: string) {
 	const image = await decodedFrame(sha);
-	if (image instanceof Error || k !== 0 || !d.variation) return image;
+	if (image instanceof Error || !d.variation) return image;
 	try {
-		return cutVariantFrame(d.variation, image);
+		const frame = k === 0 ? cutVariantFrame(d.variation, image) : image;
+		if (!d.variation.plan.register || d.spec.key === 'none') return frame;
+		const pad = draftPad(d, ctx.rec.manifest.rig);
+		return registerTryOnFrame(padImg(baseCell(ctx, key), pad), frame, d.spec.key);
 	} catch (error) {
 		return error instanceof Error ? error : new Error(String(error));
 	}
+}
+
+async function outputImage(ctx: RigCtx, d: Draft, k: number, key: string, sha: string) {
+	const image = await decodedOutputFrame(ctx, d, k, key, sha);
+	if (image instanceof Error) throw image;
+	return image;
 }
 
 async function verifyItemVariantFrame(ctx: RigCtx, draft: Draft) {
 	const receipt = recOf(draft.calls[0]?.recId);
 	const output = receipt?.state === 'done' ? identifiedOutputs(draft, 0, receipt)?.[0] : undefined;
 	if (!output) throw variantOutputError();
-	const image = await decodedOutputFrame(draft, 0, output.sha);
+	const image = await decodedOutputFrame(ctx, draft, 0, draft.calls[0].cells[0], output.sha);
 	const { rig } = ctx.rec.manifest,
 		pad = draftPad(draft, rig);
 	if (
@@ -969,16 +980,13 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 					'The design call returned no dressed frame.',
 					'itemRoute.errors.designFrameMissing'
 				);
-			const variation = d.variation;
-			frames.push(
-				variation?.plan.layout
-					? bytesToBase64(
-							await encodePngBytes(
-								cutVariantFrame(variation, await decodePng(await storedFrame(dressed.sha)))
-							)
-						)
-					: await blobB64(dressed.sha)
-			);
+			if (d.variation?.plan.register) {
+				const frame = await outputImage(ctx, d, 0, d.calls[0].cells[0], dressed.sha);
+				frames.push(bytesToBase64(await encodePngBytes(frame)));
+			} else if (d.variation?.plan.layout) {
+				const frame = cutVariantFrame(d.variation, await decodePng(await storedFrame(dressed.sha)));
+				frames.push(bytesToBase64(await encodePngBytes(frame)));
+			} else frames.push(await blobB64(dressed.sha));
 		}
 		const mark =
 			c.kind === 'dress' && heldSkel(requireSlot(ctx.rec.manifest, d.spec.slot), d.spec.method);
@@ -998,16 +1006,19 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 		}
 		// held (S5): dress the marked rest views on the padded canvas, held naturally, one held item
 		const spec = { ...d.spec, slotConfig: requireSlot(ctx.rec.manifest, d.spec.slot) };
+		const description = itemPrompt(
+			d.variation ? itemVariantPhrase(spec) : dressItem(spec),
+			route,
+			c.cells,
+			c.reference?.cell ?? (anchored(k, c.kind) ? d.calls[0].cells[0] : undefined),
+			c.concept,
+			rig.sideFacingAngle
+		);
 		req = itemRoute.edit(
 			frames,
-			itemPrompt(
-				d.variation ? itemVariantPhrase(spec) : dressItem(spec),
-				route,
-				c.cells,
-				c.reference?.cell ?? (anchored(k, c.kind) ? d.calls[0].cells[0] : undefined),
-				c.concept,
-				rig.sideFacingAngle
-			),
+			d.variation?.plan.register
+				? `${description} ${itemVariationFit(spec.slotConfig)}`
+				: description,
 			c.seed,
 			cell
 		);
@@ -1338,9 +1349,11 @@ export async function runItem(
 			const pad = draftPad(d, ctx.rec.manifest.rig);
 			const designIntact =
 				!!designOuts &&
-				(await Promise.all(designOuts.map((o) => img(o.sha, d)))).every(
-					(im) => im.w === cell.w + 2 * pad && im.h === cell.h + 2 * pad
-				);
+				(
+					await Promise.all(
+						designOuts.map((o, index) => outputImage(ctx, d, 0, d.calls[0].cells[index], o.sha))
+					)
+				).every((im) => im.w === cell.w + 2 * pad && im.h === cell.h + 2 * pad);
 			const anchoredCallReady = (c: CallState) => !!c.recId || designIntact;
 			await Promise.all(
 				d.calls.slice(1, nd).map((c, i) => {
@@ -1414,8 +1427,8 @@ export async function runItem(
 
 // ---------- extraction + QA (re-derived from the ledger) ----------
 const decoded = new Map<string, Img>();
-async function img(sha: string, draft?: Draft, call = 0) {
-	const im = draft ? await decodedOutputFrame(draft, call, sha) : await decodedFrame(sha);
+async function img(sha: string) {
+	const im = await decodedFrame(sha);
 	if (im instanceof Error) throw im;
 	return im;
 }
@@ -1617,7 +1630,7 @@ export async function evaluateItem(
 		// blocks keeping the draft (availableGaps).
 		for (const [i, key] of c.cells.entries()) {
 			if (d.variation && k > 0 && !variantCellInScope(d, key)) continue;
-			const im = await decodedOutputFrame(d, k, o[i].sha);
+			const im = await decodedOutputFrame(ctx, d, k, key, o[i].sha);
 			if (im instanceof Error) {
 				g1.set(
 					k,
@@ -2072,7 +2085,7 @@ export async function acceptItem(
 	const keepDressed = async (k: number, kept: (key: string) => boolean) => {
 		for (const [key, out] of identifiedCells(d, k)) {
 			if (!kept(key)) continue;
-			const im = await img(out.sha, d, k);
+			const im = await outputImage(ctx, d, k, key, out.sha);
 			if (im.w === rig.cell.w + 2 * pad && im.h === rig.cell.h + 2 * pad)
 				dressed[key.split('/')[1] as DirectionName] = im;
 		}
