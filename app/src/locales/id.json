@@ -2963,15 +2963,7 @@
 	},
 	"itemDrafts": {
 		"fitPreview": "Pratinjau penyesuaian",
-		"directionOriginal": "{direction} · Asli",
-		"directionSuggested": "{direction} · Kecocokan yang disarankan",
-		"directionMirror": "{direction} · Pratinjau cermin",
-		"checkingFit": "Memeriksa tampilan saat ini…",
-		"addStandingView": "Hanya menambahkan tampilan berdiri.",
-		"addStandingMirror": "Menambahkan tampilan berdiri dan cerminnya.",
-		"chooseFit": "Pilih arah saat ini untuk menambahkan tampilan ini.",
 		"noFit": "Tidak ada kecocokan. Tampilan asli tetap ada di Coba.",
-		"addFittedCopy": "Tambahkan salinan yang disesuaikan ke Lemari",
 		"count": {
 			"other": "{n} desain"
 		},

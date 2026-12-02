@@ -89,6 +89,7 @@ import {
 	type RecentlyDeleted
 } from '../lib/store/recently-deleted.ts';
 import { incompatibleKind } from '../lib/store/incompatible.ts';
+import { lookArtworkRefs } from '../lib/store/backup-looks.ts';
 import { artworkRefs } from '../lib/store/workspace.ts';
 import { sameClipName } from './clipName.ts';
 import {
@@ -1622,11 +1623,12 @@ export async function prepareArtworkStep(
 	const { projectId, before, after, action, itemId } = o;
 	// The artwork itself, not every hash-like string (a body hash or rig version names no stored image).
 	const refs = (r: StoredProject) =>
-			new Set(
-				[...artworkRefs(r.manifest)].flatMap(([hash]) =>
+			new Set([
+				...[...artworkRefs(r.manifest)].flatMap(([hash]) =>
 					typeof hash === 'string' && hash.startsWith('sha256:') ? [hash.slice(7)] : []
-				)
-			),
+				),
+				...[...lookArtworkRefs(r)].map(([hash]) => hash)
+			]),
 		a = refs(before),
 		b = refs(after),
 		keys = [...a, ...b].filter((key) => a.has(key) !== b.has(key));

@@ -3048,15 +3048,7 @@
 	},
 	"itemDrafts": {
 		"fitPreview": "Fit preview",
-		"directionOriginal": "{direction} · Original",
-		"directionSuggested": "{direction} · Suggested fit",
-		"directionMirror": "{direction} · Mirror preview",
-		"checkingFit": "Checking the current views…",
-		"addStandingView": "Adds the standing view only.",
-		"addStandingMirror": "Adds the standing view and its mirror.",
-		"chooseFit": "Choose a current direction to add this look.",
 		"noFit": "No fit is available. The original stays in Try on.",
-		"addFittedCopy": "Add fitted copy to Wardrobe",
 		"count": {
 			"one": "{n} look",
 			"other": "{n} looks"

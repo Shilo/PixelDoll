@@ -3048,15 +3048,7 @@
 	},
 	"itemDrafts": {
 		"fitPreview": "Vista previa del ajuste",
-		"directionOriginal": "{direction} · Original",
-		"directionSuggested": "{direction} · Ajuste sugerido",
-		"directionMirror": "{direction} · Vista reflejada",
-		"checkingFit": "Comprobando las vistas actuales…",
-		"addStandingView": "Añade solo la vista de pie.",
-		"addStandingMirror": "Añade la vista de pie y su reflejo.",
-		"chooseFit": "Elige una dirección actual para añadir este look.",
 		"noFit": "No hay un ajuste disponible. El original se conserva en Probador.",
-		"addFittedCopy": "Añadir copia ajustada al armario",
 		"count": {
 			"one": "{n} diseño",
 			"other": "{n} diseños"

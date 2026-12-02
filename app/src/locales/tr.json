@@ -3048,15 +3048,7 @@
 	},
 	"itemDrafts": {
 		"fitPreview": "Uyum önizlemesi",
-		"directionOriginal": "{direction} · Orijinal",
-		"directionSuggested": "{direction} · Önerilen uyum",
-		"directionMirror": "{direction} · Yansıma önizlemesi",
-		"checkingFit": "Mevcut görünümler kontrol ediliyor…",
-		"addStandingView": "Yalnızca ayakta duruşu ekler.",
-		"addStandingMirror": "Ayakta duruşu ve yansımasını ekler.",
-		"chooseFit": "Bu görünümü eklemek için mevcut bir yön seçin.",
 		"noFit": "Uygun bir görünüm yok. Orijinali Dene bölümünde kalır.",
-		"addFittedCopy": "Uyarlanmış kopyayı gardıroba ekle",
 		"count": {
 			"one": "{n} tasarım",
 			"other": "{n} tasarım"

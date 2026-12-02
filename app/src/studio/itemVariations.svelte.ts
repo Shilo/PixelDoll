@@ -129,7 +129,6 @@ type Quote = {
 };
 type FinishOffer = { name: string; gens: number; frames: number; tier: number; signature: string };
 type Preview = {
-	originalPose?: true;
 	fitted?: true;
 	projectId: string;
 	version?: string;
@@ -171,7 +170,6 @@ function previewVersionMatches(ctx: RigCtx, slot: string, version: string) {
 export function itemVariationPreview() {
 	const preview = currentPreview;
 	if (!preview || preview.projectId !== doc.id) return;
-	if (preview.originalPose) return preview;
 	if (preview.version === undefined)
 		return itemVariationBaseline(
 			preview.slot,
@@ -213,7 +211,7 @@ function currentContext(): RigCtx | null {
 	const rec = store.exportRecord;
 	return project && rec && rec.id === doc.id && !isDemo() ? { rec, project } : null;
 }
-export function poseFrom(key: CellKey) {
+function poseFrom(key: CellKey) {
 	const [clip, direction, cell] = key.split('/');
 	return { clip, direction: direction as DirectionName, cell: Number(cell) };
 }
@@ -334,11 +332,11 @@ export function previewItemVariation(batchId: string, candidateId: string, key?:
 		!batch.candidates.some((item) => item.id === candidateId) ||
 		!review?.result.preview ||
 		review.draft.rigId !== doc.id ||
-		(!batch.originalPose && !previewVersionMatches(ctx, batch.slot, batch.version))
+		batch.originalPose ||
+		!previewVersionMatches(ctx, batch.slot, batch.version)
 	)
 		return;
 	currentPreview = {
-		originalPose: batch.originalPose,
 		projectId: doc.id,
 		version: batch.version,
 		project: review.result.preview,
@@ -356,29 +354,32 @@ type DirectionLookFit = NonNullable<Awaited<ReturnType<typeof fitStandingDirecti
 	version: string;
 	clip: string;
 	direction: DirectionName;
-	mirrorOf?: DirectionName;
+	batchId: string;
+	sourcePixels: Awaited<ReturnType<typeof cellHash>>;
 };
 export type { DirectionLookFit };
 
 export async function directionFits(batchId: string, candidateId: string) {
 	const ctx = currentContext();
 	const batch = ctx?.rec.itemVariations?.[batchId];
-	const source = ctx && reviews.get(reviewKey(ctx.rec.id, candidateId))?.result.preview;
+	const review = ctx && reviews.get(reviewKey(ctx.rec.id, candidateId))?.result;
+	const source = review?.preview;
 	const item = source?.manifest.items.find(({ id }) => id === candidateId);
-	if (!ctx || !batch?.directionSource || !source || !item) return;
+	if (!ctx || !batch?.directionSource || !review || !source || !item) return [];
 	const { clip, direction, cell } = poseFrom(batch.plan.cell);
-	if (cell !== 0) return { options: [], suggested: undefined };
+	const sourceFrame = sourceCell(review, batch);
+	if (cell !== 0 || !sourceFrame) return [];
 	const rig = ctx.rec.manifest.rig;
 	const version = previewVersion(ctx, item.slot);
-	if (!version) return;
-	const id = `item-${crypto.randomUUID()}`;
+	if (!version) return [];
+	const sourcePixels = await cellHash(sourceFrame.layer);
 	const fits = await Promise.all(
 		rig.directions.map(async (view) => {
 			const fit = await fitStandingDirection(source, item, direction, ctx.project, view, clip);
 			if (!fit?.alignedOutline || !standingFitMirrors(ctx.project, clip, fit.authored, fit.layers))
 				return;
 			const fitted: Item = {
-				id,
+				id: candidateId,
 				name: item.name,
 				slot: item.slot,
 				prompt: item.prompt,
@@ -391,31 +392,30 @@ export async function directionFits(batchId: string, candidateId: string) {
 				coverage: [`${clip}/${fit.authored}/0`],
 				provenance: item.provenance
 			};
-			return { ...fit, item: fitted, projectId: ctx.rec.id, version, clip, direction: view.id };
+			return {
+				...fit,
+				item: fitted,
+				projectId: ctx.rec.id,
+				version,
+				clip,
+				direction: view.id,
+				batchId,
+				sourcePixels
+			};
 		})
 	);
 	const mismatch = ({ alignment }: DirectionLookFit) => alignment.different / alignment.union;
-	const ranked = fits.filter((fit) => fit !== undefined).sort((a, b) => mismatch(a) - mismatch(b));
+	const ranked = fits
+		.filter((fit) => fit !== undefined)
+		.sort(
+			(a, b) =>
+				mismatch(a) - mismatch(b) ||
+				Number(b.direction === direction) - Number(a.direction === direction)
+		);
 	const groups = new Map<DirectionName, DirectionLookFit>();
-	for (const fit of ranked) {
-		const chosen = groups.get(fit.authored);
-		if (!chosen || (fit.direction === direction && mismatch(fit) === mismatch(chosen)))
-			groups.set(fit.authored, fit);
-	}
-	const choices = [...groups.values()];
-	const exact = choices.filter(({ alignment }) => alignment.different === 0);
-	// Near matches can be previewed on request. Only preselect one when there is no competing fit.
-	const suggested =
-		exact.find((fit) => fit.direction === direction)?.direction ??
-		(exact.length === 1 ? exact[0].direction : undefined) ??
-		(choices.length === 1 && mismatch(choices[0]) < 0.5 ? choices[0].direction : undefined);
-	const options = choices.flatMap((fit) => [
-		fit,
-		...rig.directions
-			.filter((view) => view.id !== fit.direction && (view.mirrorOf ?? view.id) === fit.authored)
-			.map(({ id }) => ({ ...fit, direction: id, mirrorOf: fit.direction }))
-	]);
-	return { options, suggested };
+	// A mirrored facing and its authored source share the same saved coverage.
+	for (const fit of ranked) if (!groups.has(fit.authored)) groups.set(fit.authored, fit);
+	return [...groups.values()];
 }
 
 export function directionFitVersion(slot: string) {
@@ -465,7 +465,27 @@ export async function saveDirectionFit(fit: DirectionLookFit) {
 		before.manifest.items.some(({ id }) => id === fit.item.id)
 	)
 		throw error();
+	const batch = before.itemVariations?.[fit.batchId];
+	if (
+		!batch?.directionSource ||
+		removedCandidate(batch, fit.item.id) ||
+		removedArt(batch, fit.sourcePixels)
+	)
+		throw error();
+	const checked = new Map<string, Review>();
+	const jobs = new Map(queue.snapshot().jobs.map((job) => [job.id, job]));
+	const remaining = await readBatch({ ...ctx, rec: before }, batch, jobs, checked);
+	const review = checked.get(fit.item.id);
+	const source = review && sourceCell(review.result, batch);
+	if (!source || (await cellHash(source.layer)) !== fit.sourcePixels) throw error();
 	const after = structuredClone(before);
+	consumeVariation(
+		after,
+		fit.batchId,
+		fit.item.id,
+		fit.sourcePixels,
+		remaining.candidates.length === 1 ? stableStringify(batch) : undefined
+	);
 	const item = { ...fit.item, exportId: newItemExportId(after.manifest.items, fit.item.id) };
 	putItem(after.manifest, item, [
 		...slotLadder(after.manifest.rig),
@@ -476,7 +496,7 @@ export async function saveDirectionFit(fit: DirectionLookFit) {
 	const step = await prepareArtworkStep(
 		{
 			projectId: fit.projectId,
-			label: message('itemDrafts.addFittedCopy'),
+			label: message('itemDrafts.add'),
 			before,
 			after,
 			action: 'restore'
@@ -486,6 +506,7 @@ export async function saveDirectionFit(fit: DirectionLookFit) {
 	await duringCharacterEdit(() => db.saveIdleCharacter(before, after, blobs, 'restore'));
 	recordArtworkStep(fit.projectId, step);
 	await refreshAfterSaving(fit.projectId);
+	await refreshItemVariations(fit.projectId);
 }
 
 const error = changedItemVariant;
@@ -1175,6 +1196,26 @@ export async function acceptItemVariation(batchId: string, candidateId: string) 
 	await refreshItemVariations(ctx.rec.id);
 }
 
+function consumeVariation(
+	rec: StoredProject | undefined,
+	batchId: string,
+	candidateId: string,
+	pixels: string,
+	lastCandidateSnapshot?: string
+) {
+	replaceBatch(rec, batchId, (current) => {
+		if (removedCandidate(current, candidateId) || removedArt(current, pixels)) throw error();
+		// A Restore may have brought back a sibling while this candidate was being saved.
+		const stillLast =
+			lastCandidateSnapshot !== undefined && lastCandidateSnapshot === stableStringify(current);
+		current.accepted.push(candidateId);
+		(current.acceptedArt ??= []).push(pixels);
+		delete current.finishes[candidateId];
+		if (!remainingCount(current) || (stillLast && Object.keys(current.finishes).length === 0))
+			delete rec!.itemVariations![batchId];
+	});
+}
+
 async function saveVariation(
 	ctx: RigCtx,
 	batch: StoredVariationBatch,
@@ -1188,17 +1229,7 @@ async function saveVariation(
 		const pixels = await assertUsableSource(ctx, draft, batch);
 		const lastCandidateSnapshot = onlyCandidate ? stableStringify(batch) : undefined;
 		await acceptItem(draft, ctx, result, false, (rec) => {
-			replaceBatch(rec, batch.id, (current) => {
-				if (removedCandidate(current, candidateId) || removedArt(current, pixels)) throw error();
-				// A Restore may have brought back a sibling while this candidate was being saved.
-				const stillLast =
-					lastCandidateSnapshot !== undefined && lastCandidateSnapshot === stableStringify(current);
-				current.accepted.push(candidateId);
-				(current.acceptedArt ??= []).push(pixels);
-				delete current.finishes[candidateId];
-				if (!remainingCount(current) || (stillLast && Object.keys(current.finishes).length === 0))
-					delete rec.itemVariations![batch.id];
-			});
+			consumeVariation(rec, batch.id, candidateId, pixels, lastCandidateSnapshot);
 		});
 		if (currentPreview?.projectId === ctx.rec.id && currentPreview.item === candidateId)
 			clearItemVariationPreview();

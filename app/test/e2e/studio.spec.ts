@@ -10999,7 +10999,15 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		'button[aria-pressed="true"]:not(.baseline-equipped, .baseline-empty)'
 	);
 	await expect(selectedLook).toHaveCount(1);
-	await expect(groupTitle).toHaveCount(0);
+	await expect(groupTitle).toBeVisible();
+	const folderActions = review.locator('.folder-header > .tile-more');
+	const folderActionPosition = () =>
+		folderActions.evaluate((el) => {
+			const box = el.getBoundingClientRect();
+			const row = el.parentElement!.getBoundingClientRect();
+			return { x: box.x - row.x, y: box.y - row.y, width: box.width, height: box.height };
+		});
+	const actionsBox = await folderActionPosition();
 	const firstDrawName = await selectedLook.textContent();
 	await chooseLookAction(randomLook);
 	await expect(selectedLook).toHaveCount(1);
@@ -11011,6 +11019,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(review).toBeVisible();
 	await expect(groupTitle).toBeVisible();
 	await expect(groupTitle.locator('[data-icon]')).toBeVisible();
+	expect(await folderActionPosition()).toEqual(actionsBox);
 	await tryOnMore.press('Escape');
 	await expect(review).toBeHidden();
 	await expect(batch).toBeFocused();
@@ -11112,7 +11121,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 			section(copy, 'Legs').locator('button[data-tile]').filter({ hasText: firstName })
 		).toBeVisible();
 
-		// Build a second backup with a separately authored West and mirrored East, leaving South as the paid source.
+		// West and East share a fit. Add independent North coverage to exercise a meaningful choice.
 		const files = await unzip(readFileSync((await backup.path())!));
 		const index = JSON.parse(new TextDecoder().decode(files.get('backup.json'))) as {
 			characters: [string, StoredProject][];
@@ -11139,7 +11148,8 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		const savedJeans = savedCharacter.manifest.items.find(({ name }) => name === 'Jeans')!;
 		savedJeans.layers[0].cells!.default.west = [jeansHash];
 		savedJeans.coverage?.push('default/west/0');
-		savedRig.directions.push({ id: 'west' }, { id: 'east', mirrorOf: 'west' });
+		bodyCells.north = [...bodyCells.south!];
+		savedRig.directions.push({ id: 'west' }, { id: 'east', mirrorOf: 'west' }, { id: 'north' });
 		for (const folder of Object.values(savedCharacter.itemVariations ?? {}))
 			folder.plan.version = await sha256(
 				itemVariantVersionInput(savedCharacter, folder.input.slot)
@@ -11153,59 +11163,74 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 			buffer: Buffer.from(sideCopy)
 		});
 		await enterStudio(copy);
-		await copy.locator('.project-btn').click();
-		await currentCharacterAction(copy, 'View and edit…');
-		const directionDetails = copy.getByRole('dialog', { name: manifest.name, exact: true });
-		await openItemSection(directionDetails, 'Frame & directions');
-		await directionDetails.getByRole('button', { name: /^Directions/ }).click();
-		const directions = copy.getByRole('dialog', { name: 'Directions', exact: true });
-		await directions.getByRole('button', { name: 'South direction', exact: true }).click();
-		await directions.getByRole('button', { name: /^Review removal/ }).click();
-		const removal = copy.getByRole('alertdialog', { name: 'Remove direction?', exact: true });
-		await removal.getByRole('button', { name: 'Remove', exact: true }).click();
-		await expect(directions).toBeHidden();
+		const removeFacing = async (name: string) => {
+			await copy.locator('.project-btn').click();
+			await currentCharacterAction(copy, 'View and edit…');
+			const details = copy.getByRole('dialog', { name: manifest.name, exact: true });
+			await openItemSection(details, 'Frame & directions');
+			await details.getByRole('button', { name: /^Directions/ }).click();
+			const directions = copy.getByRole('dialog', { name: 'Directions', exact: true });
+			await directions.getByRole('button', { name: name + ' direction', exact: true }).click();
+			await directions.getByRole('button', { name: /^Review removal/ }).click();
+			await copy
+				.getByRole('alertdialog', { name: 'Remove direction?', exact: true })
+				.getByRole('button', { name: 'Remove', exact: true })
+				.click();
+			await expect(directions).toBeHidden();
+		};
+		await removeFacing('South');
 		await copy.getByRole('tab', { name: 'Try on', exact: true }).click();
 		await expect(copiedBatch).toHaveAccessibleDescription('3 looks');
 		await copiedBatch.click();
 		await copiedReview.getByRole('button', { name: new RegExp(`^${firstName}\\b`) }).click();
 		const fitPreview = copiedReview.getByRole('combobox', { name: 'Fit preview' });
-		await expect(fitPreview).toHaveValue('east');
-		await expect.poll(() => tryOnStageShowsColor(copy, rust)).toBe(true);
 		const copiedStage = copy.locator('.experience-stage .world-stage');
 		const addFit = copiedReview.getByRole('button', { name: 'Add to Wardrobe', exact: true });
-		await expect(addFit).toHaveAccessibleDescription('Adds the standing view and its mirror.');
-		await expect(fitPreview.locator('option')).toHaveText([
-			'East · Suggested fit',
-			'West · Mirror preview',
-			'South · Original'
-		]);
-		await expect.poll(() => tryOnStageShowsColor(copy, fittedBodyColor)).toBe(true);
+		const folderMore = copiedReview.locator('.folder-header > .tile-more');
+		await expect(fitPreview.locator('option')).toHaveText(['North', 'East']);
+		await expect(copiedReview.getByRole('heading', { name: batchName })).toBeVisible();
 		const fitBox = (await fitPreview.boundingBox())!;
-		expect(fitBox.height).toBe((await addFit.boundingBox())!.height);
-		await fitPreview.selectOption('west');
-		expect((await fitPreview.boundingBox())!.width).toBe(fitBox.width);
-		await expect(copiedStage).toHaveAttribute('data-facing', 'west');
-		await expect.poll(() => tryOnStageShowsColor(copy, rust)).toBe(true);
-		await fitPreview.selectOption('');
-		await expect(copiedStage).toHaveAttribute('data-facing', 'south');
-		await expect(addFit).toBeDisabled();
-		await expect.poll(() => tryOnStageShowsColor(copy, fittedBodyColor)).toBe(false);
-		const bodyPixel = source.data.findIndex((alpha, index) => index % 4 === 3 && alpha === 255);
-		const bodyColor = [...source.data.slice(bodyPixel - 3, bodyPixel + 1)];
-		await expect.poll(() => tryOnStageShowsColor(copy, bodyColor)).toBe(true);
-		await expect.poll(() => tryOnStageShowsColor(copy, rust)).toBe(true);
+		const addBox = (await addFit.boundingBox())!;
+		const moreBox = (await folderMore.boundingBox())!;
+		expect(fitBox.height).toBe(addBox.height);
+		expect(fitBox.x + fitBox.width).toBeLessThan(addBox.x);
+		expect(addBox.x + addBox.width).toBeLessThan(moreBox.x);
+		expect(moreBox.y).toBe(addBox.y);
+		await copiedReview.locator('.folder-header').hover();
+		await folderMore.click();
+		await expect(
+			copiedReview.getByRole('menu', { name: `More options for ${batchName}` })
+		).toBeVisible();
+		await copy.keyboard.press('Escape');
 		await fitPreview.selectOption('east');
+		expect((await fitPreview.boundingBox())!.width).toBe(fitBox.width);
+		await expect(copiedStage).toHaveAttribute('data-facing', 'east');
+		await expect.poll(() => tryOnStageShowsColor(copy, fittedBodyColor)).toBe(true);
+		await fitPreview.selectOption('north');
+		await expect(copiedStage).toHaveAttribute('data-facing', 'north');
+		await expect.poll(() => tryOnStageShowsColor(copy, rust)).toBe(true);
+
+		await removeFacing('North');
+		await copy.getByRole('tab', { name: 'Try on', exact: true }).click();
+		if ((await copiedBatch.getAttribute('aria-expanded')) !== 'true') await copiedBatch.click();
+		const fittedLook = copiedReview.getByRole('button', { name: new RegExp(`^${firstName}\\b`) });
+		await fittedLook.click();
+		await expect(addFit).toBeEnabled();
+		await expect(fitPreview).toHaveCount(0);
+		await expect(copiedStage).toHaveAttribute('data-facing', 'east');
+		await expect.poll(() => tryOnStageShowsColor(copy, rust)).toBe(true);
 		await copiedReview.getByRole('button', { name: 'Jeans', exact: true }).click();
 		await expect(copiedStage).toHaveAttribute('data-facing', 'east');
 		await expect.poll(() => tryOnStageShowsColor(copy, jeansColor)).toBe(true);
 		await copiedReview.getByRole('button', { name: 'Empty', exact: true }).click();
 		await expect(copiedStage).toHaveAttribute('data-facing', 'east');
 		await expect.poll(() => tryOnStageShowsColor(copy, jeansColor)).toBe(false);
-		await copiedReview.getByRole('button', { name: new RegExp(`^${firstName}\\b`) }).click();
-		await fitPreview.selectOption('west');
+		await fittedLook.click();
 		await addFit.click();
+		await expect(copiedBatch).toHaveAccessibleDescription('2 looks');
+		await expect(fittedLook).toHaveCount(0);
 		await expect(copiedBatch).toBeFocused();
-		await expect(copiedStage).toHaveAttribute('data-facing', 'west');
+		await expect(copiedStage).toHaveAttribute('data-facing', 'east');
 		await equipmentGroup(copy, 'Legs');
 		await expect(
 			section(copy, 'Legs').locator('button[data-tile]').filter({ hasText: firstName })

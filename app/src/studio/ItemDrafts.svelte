@@ -27,7 +27,6 @@
 		currentDirectionFit,
 		directionFits,
 		directionFitVersion,
-		poseFrom,
 		itemVariationReviewPoses,
 		itemVariationBatches,
 		itemVariationEligible,
@@ -108,7 +107,6 @@
 	let selectedPose = $state<CellKey>();
 	let retainedFits = $state.raw<DirectionLookFit[]>([]);
 	let fitDirection = $state('');
-	let suggestedFit = $state<string>();
 	let checkingFit = $state(false);
 	let checkedFitVersion = $state<string>();
 	const availableFits = $derived(retainedFits.filter(currentDirectionFit));
@@ -316,7 +314,6 @@
 			selectedPose = `${selectedFit.clip}/${selectedFit.direction}/0` as CellKey;
 		retainedFits = [];
 		fitDirection = '';
-		suggestedFit = undefined;
 		checkingFit = false;
 		empty = remove || !equippedName;
 		if (compare) compareItemVariationBatch(activeId, empty, selectedPose);
@@ -413,7 +410,6 @@
 		const chosenRequest = ++request;
 		retainedFits = [];
 		fitDirection = '';
-		suggestedFit = undefined;
 		checkingFit = !!batch.originalPose;
 		checkedFitVersion = batch.originalPose ? directionFitVersion(batch.slot) : undefined;
 		selectedId = candidate.id;
@@ -422,17 +418,14 @@
 		pricing = candidate.phase === 'preview';
 		if (!pricing) finishOffer = null;
 		try {
-			previewItemVariation(batch.id, candidate.id, selectedPose);
 			if (batch.originalPose) {
+				compareItemVariationBatch(batch.id);
 				const fits = await directionFits(batch.id, candidate.id);
-				if (chosenRequest === request && fits) {
-					retainedFits = fits.options.filter(currentDirectionFit);
-					suggestedFit = retainedFits.some(({ direction }) => direction === fits.suggested)
-						? fits.suggested
-						: undefined;
-					if (suggestedFit) selectFit(batch, suggestedFit);
+				if (chosenRequest === request) {
+					retainedFits = fits.filter(currentDirectionFit);
+					if (retainedFits[0]) selectFit(retainedFits[0].direction);
 				}
-			}
+			} else previewItemVariation(batch.id, candidate.id, selectedPose);
 			if (pricing) {
 				const offer = await itemVariationFinishQuote(batch.id, candidate.id);
 				if (chosenRequest === request) finishOffer = offer;
@@ -458,34 +451,18 @@
 			untrack(() => void choose(folder, look));
 		}
 	});
-	function selectFit(batch: Batch, direction: string) {
+	function selectFit(direction: string) {
 		const fit = availableFits.find((option) => option.direction === direction);
 		fitDirection = fit && previewDirectionFit(fit) ? fit.direction : '';
-		if (!fitDirection && selected) previewItemVariation(batch.id, selected.id);
-	}
-	async function addFittedCopy(fit: DirectionLookFit) {
-		const savingRequest = request;
-		busy = true;
-		try {
-			await saveDirectionFit(fit);
-			announcement = t('itemDrafts.added', { name: fit.item.name });
-			if (savingRequest === request) {
-				const opener = folderId(activeId);
-				selectedPose = `${fit.clip}/${fit.direction}/0`;
-				currentOutfit(true);
-				await tick();
-				document.getElementById(opener)?.focus();
-			}
-		} catch (error) {
-			toast(errorMessage(error), { tone: 'danger', error });
-		} finally {
-			busy = false;
-		}
 	}
 	function addSelected(batch: Batch) {
-		if (!selected || !canAdd || pricing || busy) return;
-		if (addPrice === 0) void add(batch, selected);
-		else if (finishOffer) openItemVariationFinish(batch.id, selected.id, finishOffer);
+		if (!selected || pricing || busy) return;
+		if (batch.originalPose) {
+			if (selectedFit) void add(batch, selected, selectedFit);
+		} else if (canAdd) {
+			if (addPrice === 0) void add(batch, selected);
+			else if (finishOffer) openItemVariationFinish(batch.id, selected.id, finishOffer);
+		}
 	}
 	function menuAdd(batch: Batch, candidate: Candidate) {
 		if (!candidate.image || busy) return;
@@ -561,10 +538,14 @@
 		} else if (!batch) untrack(() => void closeCase());
 		else if (selectedId && !selected) untrack(() => currentOutfit(true));
 	});
-	async function add(batch: Batch, candidate: Candidate) {
+	async function add(batch: Batch, candidate: Candidate, fit?: DirectionLookFit) {
 		busy = true;
 		try {
-			await acceptItemVariation(batch.id, candidate.id);
+			if (fit) {
+				await saveDirectionFit(fit);
+				if (activeId === batch.id && selectedId === candidate.id)
+					selectedPose = `${fit.clip}/${fit.direction}/0`;
+			} else await acceptItemVariation(batch.id, candidate.id);
 			announcement = t('itemDrafts.added', { name: candidate.name });
 			await leaveSaved(batch.id, candidate.id);
 		} catch (error) {
@@ -642,10 +623,11 @@
 		style:--folder-arrow-position={((activeIndex % columns) + 0.5) / columns}
 	>
 		<PopoverArrow />
-		<header class="folder-header" class:direction-review={selected && batch.originalPose}>
-			{#if batch.status !== 'ready'}
-				<p class="muted small" role="status">{status(batch.status)}</p>
-			{/if}
+		<header class="folder-header" class:direction-review={batch.originalPose}>
+			<h3 class="bu-section-title folder-title">
+				<GroupIcon group={batch.slot} surface="header" />
+				<span>{batch.name}</span>
+			</h3>
 			{#if selected && !batch.originalPose && reviewPoses.length > 1}
 				<select
 					class="bu-select"
@@ -658,23 +640,48 @@
 					{/each}
 				</select>
 			{/if}
-			<div class="folder-primary">
-				{#if !selected}
-					<h3 class="bu-section-title folder-title">
-						<GroupIcon group={batch.slot} surface="header" />
-						<span>{batch.name}</span>
-					</h3>
-				{/if}
+			{#if selected && batch.originalPose && availableFits.length > 1}
+				<select
+					class="bu-select"
+					aria-label={t('itemDrafts.fitPreview')}
+					value={fitDirection}
+					disabled={busy || checkingFit}
+					onchange={(event) => selectFit(event.currentTarget.value)}
+				>
+					<button type="button" class="fit-select-label">
+						<selectedcontent></selectedcontent>
+						<span class="fit-select-width" aria-hidden="true">
+							{#each availableFits as fit (fit.direction)}
+								<span>{displayDirection(fit.direction)}</span>
+							{/each}
+						</span>
+					</button>
+					{#each availableFits as fit (fit.direction)}
+						<option value={fit.direction}>{displayDirection(fit.direction)}</option>
+					{/each}
+				</select>
+			{:else if selected && batch.originalPose && !checkingFit && !availableFits.length}
+				<p
+					id={panelId(batch.id) + '-fit'}
+					class="muted small fit-unavailable"
+					role="status"
+					title={t('itemDrafts.noFit')}
+				>
+					{t('itemDrafts.noFit')}
+				</p>
+			{/if}
+			{#if selected}
 				<button
 					class="bu-action selection-action"
-					class:action-hidden={!selected}
 					data-variant="primary"
 					type="button"
 					aria-busy={pricing || checkingFit}
-					aria-describedby={selected && batch.originalPose ? panelId(batch.id) + '-fit' : undefined}
+					aria-describedby={selected && batch.originalPose && !checkingFit && !availableFits.length
+						? panelId(batch.id) + '-fit'
+						: undefined}
 					aria-label={addPrice && selected ? reviewLabel(selected.name, addPrice) : undefined}
 					disabled={busy || (batch.originalPose ? !selectedFit : !pricing && !canAdd)}
-					onclick={() => (selectedFit ? void addFittedCopy(selectedFit) : addSelected(batch))}
+					onclick={() => addSelected(batch)}
 				>
 					{batch.originalPose || addPrice === undefined
 						? t('itemDrafts.add')
@@ -682,70 +689,16 @@
 							? t('itemDrafts.addFree')
 							: t('itemDrafts.finishShort', { estimate: estimate(addPrice) })}
 				</button>
-			</div>
-			{#if selected && batch.originalPose && (checkingFit || availableFits.length)}
-				{@const choices = [
-					...availableFits.map((fit) => {
-						const direction = displayDirection(fit.direction);
-						return {
-							value: fit.direction,
-							label: fit.mirrorOf
-								? t('itemDrafts.directionMirror', { direction })
-								: fit.direction === suggestedFit
-									? t('itemDrafts.directionSuggested', { direction })
-									: direction
-						};
-					}),
-					{
-						value: '',
-						label: t('itemDrafts.directionOriginal', {
-							direction: displayDirection(poseFrom(batch.key as CellKey).direction)
-						})
-					}
-				]}
-				<select
-					class="bu-select"
-					aria-label={t('itemDrafts.fitPreview')}
-					value={fitDirection}
-					disabled={busy || checkingFit}
-					onchange={(event) => selectFit(batch, event.currentTarget.value)}
-				>
-					<button type="button" class="fit-select-label">
-						<selectedcontent></selectedcontent>
-						<span class="fit-select-width" aria-hidden="true">
-							{#each choices as choice (choice.value)}
-								<span>{choice.label}</span>
-							{/each}
-						</span>
-					</button>
-					{#each choices as choice (choice.value)}
-						<option value={choice.value}>{choice.label}</option>
-					{/each}
-				</select>
 			{/if}
 			<ShopTileMenu
 				id={folderMenuId(batch.id)}
 				name={batch.name}
 				ontrash={() => (trash = { name: batch.name, batchId: batch.id })}
 			/>
-			{#if selected && batch.originalPose}
-				<p id={panelId(batch.id) + '-fit'} class="muted small fit-scope" role="status">
-					{checkingFit
-						? t('itemDrafts.checkingFit')
-						: selectedFit
-							? t(
-									availableFits.some(
-										(fit) => fit.authored === selectedFit?.authored && fit.mirrorOf
-									)
-										? 'itemDrafts.addStandingMirror'
-										: 'itemDrafts.addStandingView'
-								)
-							: availableFits.length
-								? t('itemDrafts.chooseFit')
-								: t('itemDrafts.noFit')}
-				</p>
-			{/if}
 		</header>
+		{#if batch.status !== 'ready'}
+			<p class="muted small" role="status">{status(batch.status)}</p>
+		{/if}
 		<div class="slot-tiles" data-rows role="group" aria-label={t('itemDrafts.previews')}>
 			<div class="baseline-tile" data-split={!!equippedName || undefined}>
 				{#if equippedName}
@@ -1271,21 +1224,16 @@
 	.folder-header {
 		display: flex;
 		align-items: center;
-		flex-wrap: wrap;
 		gap: 4px 8px;
 	}
 	.folder-header > :global(.tile-more) {
-		margin-inline-start: auto;
+		flex: none;
 		min-width: 44px;
 		min-height: 44px;
 	}
-	.folder-header.direction-review {
-		display: grid;
-		grid-template-columns: max-content minmax(0, 1fr);
-	}
 	.direction-review select {
-		align-self: stretch;
-		justify-self: end;
+		flex: 0 1 auto;
+		min-inline-size: 36px;
 		min-block-size: 44px;
 		inline-size: max-content;
 		field-sizing: fixed;
@@ -1314,41 +1262,26 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	.direction-review > :global(.tile-more) {
-		grid-area: 2 / 2;
-		justify-self: end;
-	}
-	.fit-scope {
-		grid-area: 2 / 1 / 3 / -1;
-		padding-inline-end: 44px;
+	.fit-unavailable {
+		min-inline-size: 0;
+		align-self: center;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	@container (width < 240px) {
-		.direction-review select {
-			grid-area: 2 / 1 / 3 / -1;
-		}
-		.direction-review > :global(.tile-more) {
-			grid-area: 1 / 2;
-		}
-		.fit-scope {
-			grid-row: 3;
-			padding-inline-end: 0;
+		.folder-header {
+			column-gap: 4px;
 		}
 	}
 	.folder-header select {
 		min-width: 0;
 		max-width: 100%;
 	}
-	.folder-primary {
-		display: grid;
-		align-items: center;
-		min-width: 0;
-		flex: 1;
-	}
-	.folder-primary > * {
-		grid-area: 1 / 1;
-	}
 	.folder-title {
 		display: flex;
+		flex: 1 1 0;
+		overflow: hidden;
 		align-items: center;
 		gap: 6px;
 		min-width: 0;
@@ -1362,16 +1295,14 @@
 		flex: none;
 	}
 	.selection-action {
-		justify-self: start;
+		flex: 0 1 auto;
+		min-width: 0;
 		min-height: 44px;
 		max-width: 100%;
 		padding-inline: 8px;
 		font-size: 0.85rem;
 		white-space: normal;
 		overflow-wrap: anywhere;
-	}
-	.selection-action.action-hidden {
-		visibility: hidden;
 	}
 	.baseline-tile[data-split] {
 		display: grid;
