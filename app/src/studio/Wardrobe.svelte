@@ -144,6 +144,7 @@
 	let overviewMenuOpen = $state(false);
 	const closeOverviewMenu = () => overviewMenu?.hidePopover();
 	$effect(() => {
+		// These can change from shortcuts or other Studio panels without a click outside the menu.
 		void doc.id;
 		void tryingOn;
 		void searching;
@@ -560,6 +561,12 @@
 	function setQuery(value: string) {
 		query = value;
 		if (value.trim() && ui.tryOnCharacter === doc.id) ui.tryOnCharacter = '';
+	}
+	function createInCategory(key: string) {
+		// Show the full list so the result can appear even if it does not match the filters.
+		if (favoritesOnly) favorites.setOnly(false);
+		setQuery('');
+		openNewItem(key);
 	}
 	const favoriteTotal = $derived(
 		own.reduce((count, s) => count + s.items.filter((it) => favorites.has(it.id)).length, 0)
@@ -1916,7 +1923,7 @@
 									data-trail="wardrobe.newItem"
 									aria-label={t('wardrobe.newLowerItem', { lower })}
 									title={t('wardrobe.newLowerItem', { lower })}
-									onclick={() => openNewItem(s.key)}><Plus size={18} /></button
+									onclick={() => createInCategory(s.key)}><Plus size={18} /></button
 								>
 								<button
 									class="bu-action section-action section-more hover-actions-button"
@@ -2109,6 +2116,7 @@
 						role="menuitem"
 						data-trail="wardrobe.randomLook"
 						aria-disabled={(tryingOn && !tryOnHeader?.canShuffle) || undefined}
+						title={tryingOn ? undefined : t('toolbar.titleRandomLookItemsAndColors')}
 						onclick={() => {
 							if (tryingOn && !tryOnHeader?.canShuffle) return;
 							closeOverviewMenu();
@@ -2121,7 +2129,7 @@
 							class="row"
 							data-variant="quiet"
 							role="menuitem"
-							data-trail="wardrobe.takeOffAll"
+							data-trail={tryingOn ? 'wardrobe.takeOffLook' : 'wardrobe.takeOffAll'}
 							onclick={() => {
 								closeOverviewMenu();
 								if (tryingOn) shop?.takeOffLook();

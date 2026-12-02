@@ -3516,6 +3516,11 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	const headMenu = page.locator('#slot-menu');
 	const equippedMore = page.getByRole('button', { name: 'More actions for Equipped', exact: true });
 	const equippedMenu = page.getByRole('menu', { name: 'Actions for Equipped', exact: true });
+	await page.getByRole('button', { name: 'More options', exact: true }).focus();
+	await page.mouse.move(0, 0);
+	await expect(equippedMore).toHaveCSS('opacity', '0');
+	await equipped.locator('[data-equipped-slot="head"]').hover();
+	await expect(equippedMore).toHaveCSS('opacity', '1');
 	await expect(section(page, 'Head').getByRole('button', { name: 'Random head item' })).toHaveCount(
 		0
 	);
@@ -3542,7 +3547,12 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	assert.equal(await pressed('Empty head'), 'false');
 	await page.getByRole('button', { name: /^Undo/ }).click();
 	assert.equal(await pressed('Empty head'), 'true');
-	await equippedMore.click();
+	await equippedMore.click({ button: 'right' });
+	await expect(
+		equippedMenu.getByRole('menuitem', { name: 'Random look', exact: true })
+	).toBeFocused();
+	await page.keyboard.press('Escape');
+	await equippedMore.press('Shift+F10');
 	await equippedMenu.getByRole('menuitem', { name: 'Take off all', exact: true }).click();
 	await expect(equipped.getByRole('button', { name: /: empty$/ })).toHaveCount(10);
 	await expect(equippedMore).toBeFocused();
@@ -10820,6 +10830,7 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await expect(newLooks).toHaveCount(0);
 	await tryOnMore.click();
 	await expect(randomLook).toBeDisabled();
+	await expect(takeOffLook).toHaveCount(0);
 	await page.keyboard.press('Escape');
 	await expect(tryOnMenu).toBeHidden();
 	await expect(form).toBeVisible();
