@@ -959,7 +959,7 @@ at most 16 × 64 = 1024 px wide and 8 × 64 = 512 px tall at the v1 limits. Fram
 ### 6.2 Godot 4 — `SpriteFrames` `.tres` + scene + sync script
 
 Verified [M5]: Godot 4.7.1 imports with 0 errors (relative `ext_resource` paths), stays in sync over 540 ticks incl. a per-cell
-z override, and renders 0 differing px vs `baked/`.
+z override, and renders 0 differing pixels against the flattened outfit sheets in that v1 fixture.
 
 - One `SpriteFrames` per (item, layer). Animation name `<anim>_<dir>`, `loop` from the rig, `speed = 1000 / msBase` where
   `msBase` = smallest `ms` in the playlist; each playlist entry → frame `{texture: AtlasTexture(region = cell rect), duration:
@@ -1059,15 +1059,15 @@ prepare })` takes the folder's `manifest.json` (a static JSON import, so a headl
   for a person's files, the Pro `upload` command, is not used.
 
 2026-11-26 native run: AE engine v3-82bf126 (kernel 3.0.0-2), side-on and top-down worlds, WebGL2, every outfit, move,
-direction and playlist entry of three synthetic archives and the demo export pixel-equal to `baked/`; overlap (including
+direction and playlist entry of three synthetic archives and the demo export pixel-equal to the v1 flattened outfit sheets; overlap (including
 dolls level at their feet and a prop at the feet), collision, clock order, lifecycle, retry, translucent recolor,
 turning, rejection and recolor checks with negative controls.
 See [Phaser AE export](testing/phaser-ae-export-2026-11-26.md).
 
 ### 6.5 Aseprite — layered `.aseprite` as the zero-code alternative (B11)
 
-Verified [B11]: Aseprite 1.3.18 CLI (batch) reads the file; per-layer frames match `layers/` and the flattened frames match
-`baked/<presets[0]>` with 0 differing px (S1, S2, S5 fixtures). Writer: `lib/export/aseprite.ts`, from the ase spec.
+Verified [B11]: Aseprite 1.3.18 CLI (batch) reads the file. Per-layer frames match the layer grids and flattened frames
+match the first outfit's sheets with 0 differing pixels in the v1 S1, S2 and S5 fixtures. Writer: `lib/export/aseprite.ts`.
 
 - **One file per character** (`aseprite/<name>.aseprite`, RGBA): one Aseprite layer per exported (item, layer), named
   `<slot>.<item>` (`<slot>.<item>.fg` / `.bg` for split items), stacked in draw order by static z (inv. 7 tie-breaks; bottom =
@@ -1077,7 +1077,7 @@ Verified [B11]: Aseprite 1.3.18 CLI (batch) reads the file; per-layer frames mat
   rig order, each with its `ms`; one tag `<anim>_<dir>` per move-direction (forward; repeat 1 when `loop` is false). A cell that
   repeats inside a playlist is a linked cel; a transparent cell has no cel.
 - **Canvas / pivot convention**: canvas = `export.bakedCell`; a layer's cel sits at `bakedPivot − layer.pivot`, so oversize
-  (96) layers and 64 layers line up by pivot exactly as in `baked/`. One slice `pivot` = the whole canvas with pivot
+  (96) layers and 64 layers line up by pivot exactly as in `sprites/outfits/`. One slice `pivot` = the whole canvas with pivot
   `bakedPivot` (frame 0, valid for all frames).
 - **zOverrides** become cel z-indexes (Aseprite ≥ 1.3 draws by layer index + z-index): each cel's z-index is its position in
   that frame's resolved draw order minus its layer index, so the flattened frame equals `composeCell` on the baked frame.

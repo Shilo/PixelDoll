@@ -1,5 +1,5 @@
 // Run the browser exporter on the demo fixture: `node --experimental-transform-types scripts/export-fixture.ts <outDir> [engines]`
-// Writes <outDir>/<name>.pixeldoll.zip and the unzipped tree <outDir>/<name>/ (for engine tests).
+// Writes the ZIP and unpacked tree with flattened outfit sheets for engine pixel comparisons.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { loadFixture } from '../src/lib/compose/fixture.ts';
