@@ -302,7 +302,8 @@ export function compareItemVariationBatch(batchId: string, empty = false, key?: 
 	currentPreview =
 		batch &&
 		((key ? itemVariationBaseline(batch.slot, key, empty) : undefined) ??
-			itemVariationBaseline(batch.slot, batch.key as CellKey, empty));
+			itemVariationBaseline(batch.slot, batch.key as CellKey, empty) ??
+			itemVariationBaseline(batch.slot, undefined, empty));
 }
 
 export function itemVariationReviewPoses(candidateId: string) {

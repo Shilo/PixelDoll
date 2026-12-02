@@ -10,6 +10,7 @@ import { editFrameCap, png, routes, type InpaintV3, type Req } from '../pixellab
 import { fromApi, hasAll } from '../rig/poses.ts';
 import type { Skeleton } from '../rig/skeleton.ts';
 import { cellKey, matchesStanding, PORTRAIT_FACINGS, rigArtworkVersion } from '../rig/rig.ts';
+import { artFacing } from '../rig/sideFacing.ts';
 import type { CellKey, DirectionName, Slot, SlotProfile } from '../store/manifest.ts';
 import type { StoredProject } from '../store/project.ts';
 import {
@@ -458,7 +459,9 @@ export async function planItemVariants(
 	const mannequin = padImg(inputCell(source.base, key), pad);
 	const item = itemVariantPhrase(spec);
 	const color = KEY_NAME[key];
-	const facing = cell.split('/')[1];
+	const { rig } = ctx.rec.manifest;
+	const [, direction] = cell.split('/') as [string, DirectionName];
+	const facing = artFacing(rig, direction);
 	const fit =
 		behaviorOf(slot) === 'back' && ['south', 'south-east', 'south-west'].includes(facing)
 			? `${itemVariationFit(slot)} ${FRONT_BACK_GEAR_FIT}`
@@ -497,8 +500,8 @@ export async function planItemVariants(
 		const frames = reference ? [bytesToBase64(await encodePngBytes(reference)), image] : [image];
 		const description =
 			(reference
-				? `Frame 1 shows the reference item only. Draw only ${item} on the ${color} pixel art mannequin in frame 2. ${REFERENCE_FIT} Frame 2 is the only target. ${cellsNote([cell])}`
-				: `Draw only ${item} on this ${color} pixel art mannequin. Draw one equipment design, following the requested description. ${cellsNote([cell])}All input frames show that same pose. `) +
+				? `Frame 1 shows the reference item only. Draw only ${item} on the ${color} pixel art mannequin in frame 2. ${REFERENCE_FIT} Frame 2 is the only target. ${cellsNote([cell], undefined, rig.sideFacingAngle)}`
+				: `Draw only ${item} on this ${color} pixel art mannequin. Draw one equipment design, following the requested description. ${cellsNote([cell], undefined, rig.sideFacingAngle)}All input frames show that same pose. `) +
 			`${fit} Keep the mannequin color, pose, scale, outline and transparent background unchanged. Do not use ${color} for the equipment.`;
 		request = itemRoute.edit(frames, description, seed, size);
 	}

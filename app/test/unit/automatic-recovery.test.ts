@@ -986,6 +986,15 @@ test('Try on keeps front-facing capes behind the mannequin without giving rear v
 	const body = ctx.rec.manifest.items[0].layers[0];
 	body.cells!.default!.north = body.cells!.default!.south;
 	expect(await planCape(3)).not.toContain('Keep the original front of the character visible');
+	rig.view = 'side';
+	rig.directions = [{ id: 'east' }];
+	body.cells!.default!.east = body.cells!.default!.south;
+	rig.sideFacingAngle = 22.5;
+	expect(await planCape(1)).toContain('facing east with the slight turn toward the viewer');
+	rig.sideFacingAngle = 45;
+	expect(await planCape(1)).toContain('facing south-east (front three-quarter view)');
+	for (const count of [1, 3])
+		expect(await planCape(count)).toContain('The gear hangs behind the torso and arms');
 });
 
 test('Try on keeps intentionally wide gear, clipped cells and weak alignment evidence as returned', async () => {
@@ -1230,6 +1239,14 @@ test('finishing one indexed variation preserves its selected pixels and buys onl
 	delete oldPlan.register;
 	const old = await draftItemVariant(f.ctx, oldPlan, receipt.id, 2, 'old');
 	expect((await evaluateItem(old, f.ctx)).cells[0].out).toEqual(translate(f.dressed, 2, -1));
+	const archivedReceipt = { ...structuredClone(receipt), params: {}, inputs: [] };
+	ledger.records.delete(receipt.id);
+	for (const cb of ledger.listeners) cb({ jobs: [...ledger.records.values()] });
+	const restored = await draftItemVariant(f.ctx, plan, receipt.id, 2, 'restored', archivedReceipt);
+	expect((await evaluateItem(restored, f.ctx)).cells[0].out).toEqual(f.dressed);
+	expect(ledger.enqueues).toBe(1);
+	ledger.records.set(receipt.id, receipt);
+	for (const cb of ledger.listeners) cb({ jobs: [...ledger.records.values()] });
 
 	const full = await finishItemVariant(f.ctx, JSON.parse(JSON.stringify(selected)));
 	full.activityScope = 'item-variation:selected';

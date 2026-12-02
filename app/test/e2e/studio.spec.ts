@@ -10945,6 +10945,15 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		const westHash = await cellHash(west);
 		files.set(`blobs/${westHash.slice(7)}`, await encodePngBytes(west));
 		bodyCells.west = [westHash];
+		const jeansColor = [19, 144, 213, 255];
+		const westJeans = flipH(trousers);
+		for (let i = 0; i < westJeans.data.length; i += 4)
+			if (westJeans.data[i + 3]) westJeans.data.set(jeansColor, i);
+		const jeansHash = await cellHash(westJeans);
+		files.set(`blobs/${jeansHash.slice(7)}`, await encodePngBytes(westJeans));
+		const savedJeans = savedCharacter.manifest.items.find(({ name }) => name === 'Jeans')!;
+		savedJeans.layers[0].cells!.default.west = [jeansHash];
+		savedJeans.coverage?.push('default/west/0');
 		savedRig.directions.push({ id: 'west' }, { id: 'east', mirrorOf: 'west' });
 		for (const folder of Object.values(savedCharacter.itemVariations ?? {}))
 			folder.plan.version = await sha256(
@@ -10978,6 +10987,15 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		await expect(fitPreview).toHaveValue('');
 		await fitPreview.selectOption('east');
 		await expect.poll(() => tryOnStageShowsColor(copy, rust)).toBe(true);
+		const copiedStage = copy.locator('.experience-stage .world-stage');
+		await copiedReview.getByRole('button', { name: 'Jeans', exact: true }).click();
+		await expect(copiedStage).toHaveAttribute('data-facing', 'east');
+		await expect.poll(() => tryOnStageShowsColor(copy, jeansColor)).toBe(true);
+		await copiedReview.getByRole('button', { name: 'Empty', exact: true }).click();
+		await expect(copiedStage).toHaveAttribute('data-facing', 'east');
+		await expect.poll(() => tryOnStageShowsColor(copy, jeansColor)).toBe(false);
+		await copiedReview.getByRole('button', { name: new RegExp(`^${firstName}\\b`) }).click();
+		await fitPreview.selectOption('east');
 		await copiedReview
 			.getByRole('button', { name: 'Add fitted copy to Wardrobe', exact: true })
 			.click();

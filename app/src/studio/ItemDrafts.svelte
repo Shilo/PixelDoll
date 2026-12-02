@@ -240,6 +240,8 @@
 	}
 	function currentOutfit(compare = false, remove = false) {
 		request++;
+		if (compare && selectedFit)
+			selectedPose = `${selectedFit.clip}/${selectedFit.direction}/0` as CellKey;
 		retainedFits = [];
 		fitDirection = '';
 		empty = remove || !equippedName;
