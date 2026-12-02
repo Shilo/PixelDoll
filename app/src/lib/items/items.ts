@@ -73,6 +73,7 @@ import { EDIT_MIN_FRAMES, editFrameCap, png, routes, type Req } from '../pixella
 import {
 	INPAINT_TIER_ONE_SIDE,
 	inpaintTier,
+	STANDING_ITEM_FLASH_MINIMUM_TIER,
 	localizedPlanRestriction,
 	workflowTier
 } from '../pixellab/plans.ts';
@@ -120,8 +121,21 @@ export const ITEM_GRID_REGISTRATION_NOTICE =
  */
 export type Method = 'skel' | 'anchor';
 export type CallKind = 'edit' | 'dress' | 'pose' | 'grid'; // grid: B14 per clip-direction fallback (inpaint-v3)
+export interface ItemCall {
+	kind: CallKind;
+	cells: string[];
+	flashGens?: 5 | 6;
+}
 export const itemRoute = {
 	name: 'skeleton-posed keyframe / edit-animation-v2',
+	flash: (source: string, item: string, key: Key, seed?: number): Req =>
+		routes.editImageProFlash({
+			image: png(source),
+			method: 'text',
+			description: `Add only ${item} to this pixel-art character. The ${KEY_NAME[key]} mannequin color is a chroma key. Keep it out of the item and preserve every other pixel, the pose, outline, position and transparent background.`,
+			...(seed === undefined ? {} : { seed }),
+			no_background: true
+		}),
 	edit: (
 		framesPngB64: string[],
 		description: string,
@@ -648,7 +662,7 @@ export function planItem(
 		slot?: string;
 		slotConfig?: Slot;
 	}
-): { kind: CallKind; cells: string[] }[] {
+): ItemCall[] {
 	if (spec.reference) {
 		const pad = spec.slot ? padOf(specSlot(spec), spec.method, rig.cell) : 0;
 		const width = rig.cell.w + 2 * pad;
@@ -659,6 +673,30 @@ export function planItem(
 				'itemRoute.errors.referenceTooLarge',
 				{ width, height }
 			);
+	}
+	// Use quoted native edit presets. Other sizes depend on PixelLab's custom-size beta.
+	const { w, h } = rig.cell;
+	const flashGens = w !== h ? undefined : [32, 64, 96].includes(w) ? 5 : w === 128 ? 6 : undefined;
+	if (
+		flashGens &&
+		spec.standing &&
+		spec.dirs.length === 1 &&
+		rig.directions.length <= 2 &&
+		rig.directions.every(({ id, mirrorOf }) => (mirrorOf ?? id) === spec.dirs[0]) &&
+		spec.anims.every((anim) => reusesStanding(rig, spec, anim, spec.dirs[0])) &&
+		!spec.reference &&
+		spec.key !== 'none' &&
+		spec.slot
+	) {
+		const slot = specSlot(spec);
+		if (slot.class === 'worn' || slot.class === 'rigid') {
+			const dir = spec.dirs[0];
+			return [
+				spec.method === 'skel'
+					? { kind: 'dress', cells: [restKey(dir)], flashGens }
+					: { kind: 'edit', cells: [cellKey(spec.standing, dir, 0)], flashGens }
+			];
+		}
 	}
 	if (spec.method !== 'skel' || spec.key === 'none')
 		return planCalls(
@@ -771,24 +809,22 @@ export const editGens = (canvas: { w: number; h: number }) => {
 };
 export const itemGenerationMinutes = (calls: number) => 5 + Math.ceil(calls / 3) * 2;
 
-export function planGens(
-	p: { kind: CallKind; cells: string[] }[],
-	gridCell = { w: 64, h: 64 }
-): number {
+export function planGens(p: ItemCall[], gridCell = { w: 64, h: 64 }): number {
 	return p.reduce(
 		(s, c) =>
 			s +
-			(c.kind === 'pose'
-				? poseCallGens(c.cells.length)
-				: c.kind === 'grid'
-					? gridEstimate(gridCell, c.cells.length, 1).gens
-					: editGens(gridCell)),
+			(c.flashGens ??
+				(c.kind === 'pose'
+					? poseCallGens(c.cells.length)
+					: c.kind === 'grid'
+						? gridEstimate(gridCell, c.cells.length, 1).gens
+						: editGens(gridCell))),
 		0
 	);
 }
 
 export function itemPlanMinimumTier(
-	calls: { kind?: CallKind; cells: string[] }[],
+	calls: (Omit<ItemCall, 'kind'> & { kind?: CallKind })[],
 	cell: { w: number; h: number },
 	repair = false
 ): number {
@@ -807,8 +843,13 @@ export function itemPlanMinimumTier(
 			}
 			return {
 				method: 'POST' as const,
-				endpoint: call.kind === 'pose' ? '/animate-with-skeleton-v3' : '/edit-animation-v2',
-				params: {}
+				endpoint: call.flashGens
+					? '/edit-image-pro-flash'
+					: call.kind === 'pose'
+						? '/animate-with-skeleton-v3'
+						: '/edit-animation-v2',
+				params: {},
+				...(call.flashGens ? { minimumTier: STANDING_ITEM_FLASH_MINIMUM_TIER } : {})
 			};
 		})
 	);

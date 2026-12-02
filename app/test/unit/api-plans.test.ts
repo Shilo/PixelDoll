@@ -95,17 +95,54 @@ test('item preflight contains only the requested plan and no automatic paid fall
 		input = { name: 'Hood', slot: 'head', prompt: 'brown hood' };
 	const plan = itemPlan(ctx, input),
 		expected = itemRoute.plan(project.manifest.rig, ctx, input);
-	const baseline = plan.filter(
-		(c) => c.path === '/edit-animation-v2' || c.path === '/animate-with-skeleton-v3'
-	);
+	const baseline = plan.filter((c) => c.method === 'POST');
 	expect(baseline).toHaveLength(expected.calls);
+	expect(baseline.map((c) => c.path)).toEqual(['/edit-image-pro-flash']);
 	expect(baseline.reduce((sum, call) => sum + (call.generations ?? 0), 0)).toBe(expected.gens);
 	expect(baseline[0].body).toHaveProperty('description');
 	expect(baseline[0].body).not.toHaveProperty('frames');
 	expect(plan.find((c) => c.path === '/inpaint-v3')).toBeUndefined();
-	expect(plan.filter((c) => c.method === 'POST')).toHaveLength(expected.calls);
 	expect(itemPlan(null, input)).toEqual([]);
 });
+
+test.each([
+	['east only', 64, 5],
+	['mirrored west', 64, 5],
+	['drawn west', 64, 10],
+	['east only', 48, 10],
+	['mirrored west', 128, 6]
+] as const)(
+	'standing equipment quotes and drafts the same endpoint for %s at %i px',
+	async (mode, size, gens) => {
+		const project = await equipmentFixture();
+		const { manifest } = project;
+		const rig = manifest.rig;
+		rig.cell = { w: size, h: size };
+		rig.directions = [{ id: 'east' }];
+		if (mode === 'mirrored west') rig.directions.push({ id: 'west', mirrorOf: 'east' });
+		if (mode === 'drawn west') rig.directions.push({ id: 'west' });
+		const layer = manifest.items[0].layers[0];
+		const rest = layer.cells!.rest!;
+		rest.east = rest.south;
+		rest.west = rest.south;
+		const ctx: RigCtx = {
+			rec: { id: 'fixture', savedAt: '', origin: 'studio', manifest },
+			project
+		};
+		const input = { name: 'Hat', slot: 'head', prompt: 'red wizard hat' };
+		const independent = mode === 'drawn west';
+		const quote = itemRoute.plan(rig, ctx, input);
+		const draft = itemRoute.draft(ctx, input, []);
+		expect(quote.gens).toBe(gens);
+		expect(quote.minimumTier).toBe(1);
+		expect(draft.calls).toHaveLength(1);
+		expect(draft.calls[0].cells).toHaveLength(independent ? 2 : 1);
+		expect(itemPlan(ctx, input)[0].path).toBe(
+			gens === 10 ? '/edit-animation-v2' : '/edit-image-pro-flash'
+		);
+		expect(itemPlan(ctx, input)[0].generations).toBe(quote.gens);
+	}
+);
 
 test('described move lists each generated direction and measurement at the displayed baseline cost', async () => {
 	const project = await equipmentFixture(),

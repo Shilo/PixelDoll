@@ -154,6 +154,7 @@ import {
 	uncropCell,
 	type CallKind,
 	type CellOut,
+	type ItemCall,
 	type ItemSheetCell,
 	type ItemSpec,
 	type QaResult
@@ -181,8 +182,7 @@ import {
 import { availableStandingCoverage, standingCoverage } from './coverage.ts';
 
 /** kind: 'edit' (packed edit-animation-v2, anchor cell after the first), 'dress' (rest keyframes), 'pose' (one clip x dir). */
-interface CallState {
-	cells: string[];
+interface CallState extends Omit<ItemCall, 'kind'> {
 	seed: number;
 	recId?: string;
 	rerolls: number;
@@ -401,9 +401,11 @@ const hasAnchor = (k: number, c: CallState) => !!(c.reference || c.concept || an
 const cellOuts = (k: number, c: CallState, r: JobRec) =>
 	outputsOf(r).slice(hasAnchor(k, c) ? 1 : 0);
 const expectedCellOutputs = (k: number, c: CallState) =>
-	c.kind === 'pose'
-		? Math.max(3, c.cells.length)
-		: Math.max(EDIT_MIN_FRAMES - Number(hasAnchor(k, c)), c.cells.length);
+	c.flashGens
+		? 1
+		: c.kind === 'pose'
+			? Math.max(3, c.cells.length)
+			: Math.max(EDIT_MIN_FRAMES - Number(hasAnchor(k, c)), c.cells.length);
 
 function indexedOutputs(r: JobRec, count: number) {
 	const outputs = outputsOf(r);
@@ -433,6 +435,7 @@ function identifiedOutputs(d: Draft, k: number, r: JobRec) {
 		return output ? [output] : undefined;
 	}
 	const anchor = Number(hasAnchor(k, c));
+	if (c.flashGens && r.endpoint !== '/edit-image-pro-flash') return undefined;
 	return indexedOutputs(r, expectedCellOutputs(k, c) + anchor)?.slice(anchor);
 }
 /** Dressed keyframe outputs of dress call k, per rest cell (the call must be done). */
@@ -916,9 +919,29 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 	const c = d.calls[k],
 		route = d.spec.key,
 		{ rig } = ctx.rec.manifest,
-		pad = draftPad(d, rig, requireSlot(ctx.rec.manifest, d.spec.slot));
+		slot = requireSlot(ctx.rec.manifest, d.spec.slot),
+		pad = draftPad(d, rig, slot);
 	let req;
-	if (c.kind === 'grid') {
+	if (c.flashGens) {
+		if (
+			route === 'none' ||
+			c.cells.length !== 1 ||
+			(slot.class !== 'rigid' && slot.class !== 'worn') ||
+			pad ||
+			hasAnchor(k, c)
+		)
+			throw new LocalizedError(
+				'The source or quote changed. Check the cost again before generating.',
+				'stateGeneration.changed'
+			);
+		const image = inputCell(baseCell(ctx, c.cells[0], c.kind === 'dress'), route);
+		req = itemRoute.flash(
+			bytesToBase64(await encodePngBytes(image)),
+			dressItem({ ...d.spec, slotConfig: slot }),
+			route,
+			c.seed
+		);
+	} else if (c.kind === 'grid') {
 		// A grid only consumes the design for its own view.
 		const dir = c.cells[0].split('/')[1] as DirectionName;
 		const kf = keyframeOf(d.calls, dir);
