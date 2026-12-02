@@ -1283,6 +1283,10 @@ const viewing = (id: string) => doc.id === id && (!opening || opening === id);
 export async function refreshCharacterDirections(id: string): Promise<boolean> {
 	const reload = viewing(id);
 	if (reload) await openProject(id, { quiet: true });
+	if (viewing(id) && Object.keys(store.exportRecord?.itemVariations ?? {}).length) {
+		const { refreshItemVariations } = await import('./itemVariations.svelte.ts');
+		await refreshItemVariations(id);
+	}
 	const listed = await refreshProjects();
 	return listed && (!reload || doc.id === id || !!opening);
 }
@@ -1589,7 +1593,8 @@ const historyChanged = () =>
 		'This step was removed from the history: the character changed since, so it can no longer be undone or redone.',
 		'history.changed'
 	);
-type ArtworkAction = 'change the frame of' | 'change directions for' | 'replace body frames of';
+type ArtworkAction =
+	'change the frame of' | 'change directions for' | 'replace body frames of' | 'restore';
 /** Why the edit `action` names cannot be written again now: the same checks as the edit itself. */
 const artworkBlocked = (action: ArtworkAction, id: string) =>
 	action === 'change the frame of'

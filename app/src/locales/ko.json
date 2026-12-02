@@ -455,6 +455,10 @@
 		"noGenerationDetailsWereSavedForThis": "이 캐릭터에 저장된 생성 세부 정보가 없어요."
 	},
 	"directionsSheet": {
+		"earlierArtwork": "이전 방향 다운로드",
+		"skipFit": "맞춤 건너뛰기",
+		"fitDirection": "{from}에서 {to}로 미리 보기",
+		"keepsLooks": "착용해 보기의 룩은 원래 포즈로 저장됩니다.",
 		"previewLabel": "기본 캐릭터 미리보기",
 		"previewRemoved": "{direction} 방향이 제거됩니다",
 		"confirmUnlink": "{directions}의 미러링을 끄면 현재 프레임이 독립된 방향으로 유지됩니다.",
@@ -2958,6 +2962,9 @@
 		}
 	},
 	"itemDrafts": {
+		"fitPreview": "맞춤 미리 보기",
+		"originalPose": "원래 포즈",
+		"addFittedCopy": "맞춤 사본을 옷장에 추가",
 		"count": {
 			"other": "디자인 {n}개"
 		},

@@ -2,6 +2,7 @@
 import { sha256, stableStringify } from '../image/hash.ts';
 import { LocalizedError } from '../message.ts';
 import type { StoredProject } from './project.ts';
+import type { JobRec } from '../pixellab/queue.ts';
 import {
 	blobReferences,
 	CREATE_DRAFT_PREFIX,
@@ -242,7 +243,11 @@ export async function readDebugSnapshot() {
 
 export async function readWorkspaceSnapshot(
 	select: (key: string, value: unknown) => boolean,
-	references: (records: Map<string, unknown>) => ReadonlyMap<string, unknown>
+	references: (
+		records: Map<string, unknown>,
+		jobs?: ReadonlyMap<string, JobRec>
+	) => ReadonlyMap<string, unknown>,
+	includeJobs = false
 ) {
 	const db = await open();
 	return new Promise<{
@@ -250,7 +255,11 @@ export async function readWorkspaceSnapshot(
 		blobs: Map<string, Blob>;
 		retainedIds: string[];
 	}>((resolve, reject) => {
-		const transaction = db.transaction(['projects', 'blobs'], 'readonly');
+		const transaction = db.transaction(
+			includeJobs ? ['projects', 'blobs', 'jobs'] : ['projects', 'blobs'],
+			'readonly'
+		);
+		const ledger = includeJobs ? transaction.objectStore('jobs').getAll() : undefined;
 		const projects = new Map<string, unknown>();
 		const blobs = new Map<string, Blob>();
 		const retainedIds: string[] = [];
@@ -267,7 +276,8 @@ export async function readWorkspaceSnapshot(
 					row.continue();
 				} else {
 					const images = transaction.objectStore('blobs');
-					for (const hash of references(projects).keys()) {
+					const jobs = new Map<string, JobRec>((ledger?.result ?? []).map((job) => [job?.id, job]));
+					for (const hash of references(projects, jobs).keys()) {
 						const image = images.get(hash);
 						image.onsuccess = () => {
 							if (image.result instanceof Blob) blobs.set(hash, image.result);
@@ -315,10 +325,13 @@ export interface CharacterSnapshot {
 	records: Map<string, unknown>;
 	/** Which of the asked hashes have a stored blob. */
 	stored: Set<string>;
+	/** Optional ledger snapshot for comparing completed looks beside the characters that own them. */
+	jobs?: ReadonlyMap<string, JobRec>;
 }
 
 /** One consistent read of every saved character and of which `hashes` are stored. */
-export const readCharacters = (hashes: readonly string[]) => characterBatch(hashes);
+export const readCharacters = (hashes: readonly string[], includeJobs = false) =>
+	characterBatch(hashes, undefined, undefined, includeJobs);
 
 /** Read as readCharacters does, then add what `add` returns in the same transaction: a restore decides against exactly what it
  *  writes beside. Nothing is overwritten (an existing record or blob key aborts), `add` may throw to abort, and any failure,
@@ -327,13 +340,15 @@ export const readCharacters = (hashes: readonly string[]) => characterBatch(hash
 export const addCharacters = (
 	hashes: readonly string[],
 	add: (snapshot: CharacterSnapshot) => { records: Map<string, unknown>; blobs: Map<string, Blob> },
-	opaque: ReadonlyMap<string, { id: string; data: Uint8Array }> = new Map()
-) => characterBatch(hashes, add, opaque);
+	opaque: ReadonlyMap<string, { id: string; data: Uint8Array }> = new Map(),
+	includeJobs = false
+) => characterBatch(hashes, add, opaque, includeJobs);
 
 async function characterBatch(
 	hashes: readonly string[],
 	add?: Parameters<typeof addCharacters>[1],
-	opaque: Parameters<typeof addCharacters>[2] = new Map()
+	opaque: Parameters<typeof addCharacters>[2] = new Map(),
+	includeJobs = false
 ): Promise<CharacterSnapshot> {
 	if (copy) {
 		if (opaque.size) throw new Error('Cannot retain archives in a backup copy.');
@@ -342,7 +357,11 @@ async function characterBatch(
 				.filter(([key]) => key.startsWith('rig-'))
 				.map(([key, value]) => [key, structuredClone(value)])
 		);
-		const snapshot = { records, stored: new Set(hashes.filter((hash) => copy!.blobs.has(hash))) };
+		const snapshot = {
+			records,
+			stored: new Set(hashes.filter((hash) => copy!.blobs.has(hash))),
+			...(includeJobs && { jobs: new Map(copy.jobs as Map<string, JobRec>) })
+		};
 		if (add) {
 			const out = add(snapshot);
 			for (const id of out.records.keys())
@@ -354,7 +373,9 @@ async function characterBatch(
 	}
 	const db = await open();
 	return new Promise((resolve, reject) => {
-		const t = add ? writable(db, ['projects', 'blobs']) : db.transaction(['projects', 'blobs']),
+		const stores: StoreName[] = includeJobs ? ['projects', 'blobs', 'jobs'] : ['projects', 'blobs'];
+		const t = add ? writable(db, stores) : db.transaction(stores),
+			ledger = includeJobs ? t.objectStore('jobs').getAll() : undefined,
 			projects = t.objectStore('projects'),
 			images = t.objectStore('blobs'),
 			range = IDBKeyRange.bound('rig-', 'rig.', false, true),
@@ -371,6 +392,7 @@ async function characterBatch(
 					snapshot.records.set(String(key), values.result[index])
 				);
 				for (const [hash, count] of counts) if (count.result) snapshot.stored.add(hash);
+				if (ledger) snapshot.jobs = new Map(ledger.result.map((job) => [job?.id, job]));
 				if (!add) return;
 				const out = add(snapshot);
 				for (const [hash, blob] of out.blobs)
@@ -655,8 +677,17 @@ export async function saveIdleCharacter(
 		action,
 		(projects, records) => {
 			const current = asLoaded(records.find((record) => record?.id === id));
+			const pendingLooks = Object.entries(current?.itemVariations ?? {});
 			const hasShopDrafts =
-				action !== 'restore' && !!Object.keys(current?.itemVariations ?? {}).length;
+				action !== 'restore' &&
+				pendingLooks.some(([id, batch]) => {
+					const retained = next.itemVariations?.[id];
+					return (
+						action !== 'change directions for' ||
+						!retained ||
+						(!batch.directionSource && !retained.directionSource)
+					);
+				});
 			if (hasShopDrafts || records.some((record) => withoutCharacters(record, new Set([id]))))
 				throw frames
 					? new LocalizedError(
@@ -673,8 +704,9 @@ export async function saveIdleCharacter(
 									'Keep or dismiss this character’s item drafts before importing moves.',
 									'moveImport.errors.resolveDrafts'
 								)
-							: new Error(
-									'Keep or dismiss this character’s item drafts before changing directions.'
+							: new LocalizedError(
+									'Keep or dismiss this character’s item drafts before changing directions.',
+									'directionsSheet.resolveDrafts'
 								);
 			if (stableStringify(current) !== version)
 				throw frames

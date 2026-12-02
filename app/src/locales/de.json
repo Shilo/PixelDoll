@@ -463,6 +463,10 @@
 		"noGenerationDetailsWereSavedForThis": "Für diese Figur wurden keine Generierungsdetails gespeichert."
 	},
 	"directionsSheet": {
+		"earlierArtwork": "Frühere Richtungen herunterladen",
+		"skipFit": "Anpassung überspringen",
+		"fitDirection": "{from} in {to} ansehen",
+		"keepsLooks": "Anprobierte Looks bleiben in ihrer ursprünglichen Pose gespeichert.",
 		"previewLabel": "Vorschau der Basisfigur",
 		"previewRemoved": "{direction} wird entfernt",
 		"confirmUnlink": "Wenn du die Spiegelung für {directions} ausschaltest, bleiben die aktuellen Bilder als eigenständige Ansicht erhalten.",
@@ -3043,6 +3047,9 @@
 		}
 	},
 	"itemDrafts": {
+		"fitPreview": "Passformvorschau",
+		"originalPose": "Ursprüngliche Pose",
+		"addFittedCopy": "Angepasste Kopie zur Garderobe hinzufügen",
 		"count": {
 			"one": "{n} Look",
 			"other": "{n} Looks"

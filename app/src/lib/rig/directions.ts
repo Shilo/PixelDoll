@@ -1,6 +1,7 @@
-import { layerFrame } from '../compose/compose.ts';
+import { cellImg, layerFrame } from '../compose/compose.ts';
 import { hasCells } from '../dress/dress.ts';
 import type { Img } from '../image/png.ts';
+import { translate } from '../items/items.ts';
 import { retainItemQa } from '../items/qa-summary.ts';
 import { retainSlotDirections } from '../items/slots.ts';
 import { LocalizedError } from '../message.ts';
@@ -29,6 +30,138 @@ export const directionLabel = (id: DirectionName) =>
 	id[0].toUpperCase() + id.slice(1).replace('-', ' ');
 
 const visibleCells = new WeakMap<Img, boolean>();
+
+/** Compare the visible pixels in frame coordinates. The placement is a suggestion even when
+ * the colors differ. Only exact matches are eligible for automatic reuse. */
+export function directionAlignment(source: Img, target: Img) {
+	const from = opaqueBox(source),
+		to = opaqueBox(target);
+	if (!from || !to || source.w !== target.w || source.h !== target.h) return;
+	const dx = to.x0 - from.x0,
+		dy = to.y0 - from.y0;
+	let different = 0;
+	let union = 0;
+	for (let y = Math.min(0, dy); y < Math.max(target.h, source.h + dy); y++) {
+		for (let x = Math.min(0, dx); x < Math.max(target.w, source.w + dx); x++) {
+			const sx = x - dx,
+				sy = y - dy;
+			const a = (sy * source.w + sx) * 4;
+			const b = (y * target.w + x) * 4;
+			const aa = sx >= 0 && sx < source.w && sy >= 0 && sy < source.h ? source.data[a + 3] : 0;
+			const ba = x >= 0 && x < target.w && y >= 0 && y < target.h ? target.data[b + 3] : 0;
+			if (!aa && !ba) continue;
+			union++;
+			if (
+				aa !== ba ||
+				source.data[a] !== target.data[b] ||
+				source.data[a + 1] !== target.data[b + 1] ||
+				source.data[a + 2] !== target.data[b + 2]
+			)
+				different++;
+		}
+	}
+	return { dx, dy, different, union };
+}
+
+/** Never cut through visible artwork. An empty layer stays empty. */
+export function translateDirectionArtwork(image: Img, dx: number, dy: number): Img | undefined {
+	if (!dx && !dy) return image;
+	const box = opaqueBox(image);
+	if (!box) return image;
+	if (box.x0 + dx < 0 || box.y0 + dy < 0 || box.x1 + dx >= image.w || box.y1 + dy >= image.h)
+		return;
+	return translate(image, dx, dy);
+}
+
+/** One standing fit. The caller chooses the destination and decides whether to apply the preview. */
+export async function fitStandingDirection(
+	source: Project,
+	item: Item,
+	from: DirectionName,
+	target: Project,
+	view: RigDirection,
+	clip = DEFAULT_MOVE
+) {
+	const sourceRig = source.manifest.rig,
+		targetRig = target.manifest.rig;
+	const sourceBody = source.manifest.items.find(({ id }) => id === sourceRig.baseItem)?.layers[0];
+	const targetBody = target.manifest.items.find(({ id }) => id === targetRig.baseItem)?.layers[0];
+	const slot = source.manifest.slots.find(({ id }) => id === item.slot);
+	if (
+		!sourceBody ||
+		!targetBody ||
+		!slot ||
+		slot.class === 'held' ||
+		item.hides?.length ||
+		sourceRig.pivot.x !== targetRig.pivot.x ||
+		sourceRig.pivot.y !== targetRig.pivot.y ||
+		sourceRig.animations.find(({ id }) => id === clip)?.cells !== 1 ||
+		targetRig.animations.find(({ id }) => id === clip)?.cells !== 1
+	)
+		return;
+	const a = cellImg(source, sourceBody, clip, from, 0);
+	const b = cellImg(target, targetBody, clip, view.id, 0);
+	if (!a || !b) return;
+	const alignment = directionAlignment(a, b);
+	if (!alignment) return;
+	const { dx, dy } = alignment;
+	const authored = view.mirrorOf ?? view.id;
+	const mirroredSource = sourceRig.directions.find(({ id }) => id === from)?.mirrorOf;
+	const ownCut = item.baseCut?.[clip]?.[from];
+	const cut = (ownCut ?? item.baseCut?.[clip]?.[mirroredSource ?? from])?.[0];
+	const cutIndices: number[] = [];
+	for (const index of cut ?? []) {
+		const x = index % a.w;
+		const movedX = (mirroredSource && !ownCut ? flipX(x, a.w) : x) + dx;
+		const movedY = Math.floor(index / a.w) + dy;
+		if (movedX < 0 || movedX >= b.w || movedY < 0 || movedY >= b.h) return;
+		const originalX = mirroredSource && !ownCut ? flipX(x, a.w) : x;
+		const original = (Math.floor(index / a.w) * a.w + originalX) * 4;
+		const destination = (movedY * b.w + movedX) * 4;
+		if (!b.data[destination + 3]) continue;
+		if (
+			[0, 1, 2, 3].some((channel) => a.data[original + channel] !== b.data[destination + channel])
+		)
+			return;
+		cutIndices.push(movedY * b.w + (view.mirrorOf ? flipX(movedX, b.w) : movedX));
+	}
+	const images = new Map<Sha256, Img>();
+	const layers: Item['layers'] = [];
+	for (const layer of item.layers) {
+		const image = cellImg(source, layer, clip, from, 0);
+		let hash: Sha256 | null = null;
+		if (image) {
+			if (view.mirrorOf && !centeredMirrorFrame(targetRig, layerFrame(targetRig, layer))) return;
+			const moved = translateDirectionArtwork(image, dx, dy);
+			if (!moved) return;
+			const stored = view.mirrorOf ? flipH(moved) : moved;
+			hash = await cellHash(stored);
+			images.set(hash, stored);
+		}
+		layers.push({ ...layer, cells: { [clip]: { [authored]: [hash] } } });
+	}
+	if (!images.size) return;
+	return {
+		alignment,
+		authored,
+		layers,
+		images,
+		cut: cutIndices.length ? cutIndices.sort((a, b) => a - b) : undefined
+	};
+}
+
+export function addStandingDirectionFit(
+	item: Item,
+	fit: NonNullable<Awaited<ReturnType<typeof fitStandingDirection>>>,
+	clip = DEFAULT_MOVE
+) {
+	for (const [index, layer] of item.layers.entries())
+		((layer.cells ??= {})[clip] ??= {})[fit.authored] =
+			fit.layers[index].cells![clip][fit.authored];
+	const coverage = `${clip}/${fit.authored}/0` as const;
+	if (!(item.coverage ??= []).includes(coverage)) item.coverage.push(coverage);
+	if (fit.cut) ((item.baseCut ??= {})[clip] ??= {})[fit.authored] = [fit.cut];
+}
 
 export function directionArtwork(original: readonly RigDirection[], direction: RigDirection) {
 	const existing = original.find(({ id }) => id === direction.id);
@@ -242,7 +375,10 @@ function keepStandingReferences(manifest: Manifest, retained: Set<DirectionName>
 	}
 }
 
-type DirectionData = Pick<StoredProject, 'manifest' | 'skeletons' | 'rigQa' | 'moveRecovery'>;
+type DirectionData = Pick<
+	StoredProject,
+	'manifest' | 'skeletons' | 'rigQa' | 'moveRecovery' | 'itemVariations'
+>;
 
 export async function configureDirections<Data extends DirectionData>(
 	record: Data,
@@ -252,6 +388,16 @@ export async function configureDirections<Data extends DirectionData>(
 	const problem = directionProblemError(record.manifest, directions);
 	if (problem) throw problem;
 	const result = structuredClone(record);
+	for (const batch of Object.values(result.itemVariations ?? {})) {
+		batch.directionSource ??= {
+			manifest: structuredClone({
+				...record.manifest,
+				items: record.manifest.items.filter(({ id }) => id === record.manifest.rig.baseItem),
+				presets: []
+			}),
+			skeletons: structuredClone(record.skeletons)
+		};
+	}
 	const { manifest } = result;
 	const original = record.manifest.rig;
 	const { rig } = manifest;

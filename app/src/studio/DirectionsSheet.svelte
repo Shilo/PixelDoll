@@ -16,10 +16,12 @@
 	import { flipH } from '../lib/rig/mirror.ts';
 	import {
 		availableDirectionViews,
+		addStandingDirectionFit,
 		configureDirections,
 		directionArtwork,
 		directionProblemError,
 		editDirectionChoice,
+		fitStandingDirection,
 		itemsLosingArtwork
 	} from '../lib/rig/directions.ts';
 	import {
@@ -29,10 +31,12 @@
 	} from './displayDirectionProblem.ts';
 	import { displayDirection, displayDirectionShort } from './displayDirection.ts';
 	import { DEFAULT_MOVE, type DirectionName, type RigDirection } from '../lib/rig/rig.ts';
+	import type { Item } from '../lib/store/manifest.ts';
 	import { COMPASS } from './characterConfig.ts';
 	import * as db from '../lib/store/db.ts';
 	import { loadProject, pngBlobs } from '../lib/store/project.ts';
-	import { downloadCharacterZip } from './download.svelte.ts';
+	import { downloadCharacterZip, downloadDirectionVersion } from './download.svelte.ts';
+	import { displayDate } from '../lib/i18n.ts';
 	import {
 		blockedByWork,
 		directionEditsBlocked,
@@ -58,6 +62,16 @@
 	let confirm = $state(false);
 	let busy = $state(false);
 	let error = $state<string | Message>('');
+	type Fit = NonNullable<Awaited<ReturnType<typeof fitStandingDirection>>>;
+	type Offer = {
+		item: Item;
+		from: DirectionName;
+		to: DirectionName;
+		fit: Fit;
+		image: ReturnType<typeof composeCell>;
+	};
+	let offers = $state.raw<Offer[]>([]);
+	let chosenFits = $state<Record<string, string>>({});
 	const retained = $derived(choices ?? original);
 	const selected = $derived(retained.map(({ id }) => id));
 	const excluded = $derived(originalIds.filter((id) => !selected.includes(id)));
@@ -86,6 +100,7 @@
 			)
 	);
 	const blocked = $derived(directionEditsBlocked(id));
+	const keepsLooks = $derived(!!Object.keys(record?.itemVariations ?? {}).length);
 	const problem = $derived(
 		record && changed ? directionProblemError(record.manifest, retained) : undefined
 	);
@@ -151,6 +166,65 @@
 		error = '';
 		choices = editDirectionChoice(original, retained, direction, control);
 	}
+	async function review() {
+		if (!loaded || !record || busy) return;
+		busy = true;
+		error = '';
+		chosenFits = {};
+		try {
+			const { project } = loaded;
+			const { record: next, newImages } = await configureDirections(
+				record,
+				retained,
+				project.images
+			);
+			const target = {
+				manifest: next.manifest,
+				images: new Map([...project.images, ...newImages])
+			};
+			const found: Offer[] = [];
+			for (const item of lostArtwork) {
+				const kept = next.manifest.items.find(({ id }) => id === item.id)!;
+				for (const from of excluded) {
+					for (const view of retained) {
+						const authored = view.mirrorOf ?? view.id;
+						if (
+							kept.layers.some((layer) =>
+								[authored, view.id].some((direction) =>
+									Object.hasOwn(layer.cells?.[DEFAULT_MOVE] ?? {}, direction)
+								)
+							)
+						)
+							continue;
+						const fit = await fitStandingDirection(project, item, from, target, view);
+						if (!fit) continue;
+						const fitted = structuredClone(kept);
+						addStandingDirectionFit(fitted, fit);
+						const preview = {
+							manifest: {
+								...target.manifest,
+								items: target.manifest.items.map((entry) => (entry.id === item.id ? fitted : entry))
+							},
+							images: new Map([...target.images, ...fit.images])
+						};
+						found.push({
+							item,
+							from,
+							to: view.id,
+							fit,
+							image: composeCell(preview, { [item.slot]: item.id }, DEFAULT_MOVE, view.id, 0)
+						});
+					}
+				}
+			}
+			offers = found;
+			confirm = true;
+		} catch (failure) {
+			error = errorMessage(failure);
+		} finally {
+			busy = false;
+		}
+	}
 	async function save() {
 		if (!loaded || !record || !changed || problem || blocked || busy) return;
 		busy = true;
@@ -163,6 +237,21 @@
 				retained,
 				loaded.project.images
 			);
+			if (
+				(excluded.length || replaced.length) &&
+				record.manifest.items.some(({ slot }) => slot !== 'body')
+			)
+				(next.directionVersions ??= []).push({
+					manifest: structuredClone(record.manifest),
+					skeletons: structuredClone(record.skeletons),
+					savedAt: new Date().toISOString()
+				});
+			for (const { item, from, to, fit } of offers) {
+				if (chosenFits[item.id] !== `${from}/${to}`) continue;
+				const saved = next.manifest.items.find(({ id }) => id === item.id)!;
+				addStandingDirectionFit(saved, fit);
+				for (const [hash, img] of fit.images) newImages.set(hash, img);
+			}
 			const blobs = await pngBlobs(newImages);
 			const reason = directionEditsBlocked(id);
 			if (reason) throw reason;
@@ -256,6 +345,24 @@
 			<TabHandoff />
 		{:else if !problem && blockedByWork(blocked)}{@render viewPending()}{/if}
 		{#if lostArtwork.length}{@render artworkWarning()}{/if}
+		{#if keepsLooks}<p>{t('directionsSheet.keepsLooks')}</p>{/if}
+		{#if record.directionVersions?.length}
+			<details>
+				<summary>{t('directionsSheet.earlierArtwork')}</summary>
+				{#each record.directionVersions.toReversed() as previous (previous.savedAt)}
+					<button
+						class="bu-btn"
+						type="button"
+						onclick={() => record && void downloadDirectionVersion(record, previous)}
+					>
+						<Download size={16} aria-hidden="true" />{displayDate(new Date(previous.savedAt), {
+							dateStyle: 'medium',
+							timeStyle: 'short'
+						})}
+					</button>
+				{/each}
+			</details>
+		{/if}
 		{#if error && !confirm}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
 				{displayTabMessage(error, displayDirectionProblem)}<ReportButton {error} />
 			</p>{/if}
@@ -279,10 +386,7 @@
 			data-variant="primary"
 			disabled={!changed || !!problem || !!blocked || busy}
 			data-trail="directions.save"
-			onclick={() => {
-				error = '';
-				confirm = true;
-			}}
+			onclick={() => void review()}
 			>{openerLabel(
 				t(removalOnly ? 'directionsSheet.reviewRemoval' : 'directionsSheet.reviewChanges')
 			)}<SurfaceChevron /></button
@@ -376,6 +480,26 @@
 				{t('directionsSheet.confirmUnlink', { directions: displayDirectionList(unlinked) })}
 			</p>{/if}
 		{#if lostArtwork.length}{@render artworkWarning()}{/if}
+		{#if keepsLooks}<p>{t('directionsSheet.keepsLooks')}</p>{/if}
+		{#each lostArtwork.filter( (item) => offers.some((offer) => offer.item.id === item.id) ) as item (item.id)}
+			{@const itemOffers = offers.filter((offer) => offer.item.id === item.id)}
+			{@const shown = itemOffers.find(({ from, to }) => chosenFits[item.id] === `${from}/${to}`)}
+			<label>
+				{item.name}
+				<select class="bu-select" bind:value={chosenFits[item.id]}>
+					<option value="">{t('directionsSheet.skipFit')}</option>
+					{#each itemOffers as { from, to } (`${from}/${to}`)}
+						<option value={`${from}/${to}`}
+							>{t('directionsSheet.fitDirection', {
+								from: displayDirection(from),
+								to: displayDirection(to)
+							})}</option
+						>
+					{/each}
+				</select>
+			</label>
+			{#if shown}<Sprite img={shown.image} k={2} label={displayDirection(shown.to)} />{/if}
+		{/each}
 		{#if losesCardinal}<p>{t('directionsSheet.rPGMakerExportNeedsAllFourCardinal')}</p>{/if}
 	</ConfirmDialog>
 {/if}

@@ -24,6 +24,7 @@
 		acceptItemVariation,
 		clearItemVariationPreview,
 		compareItemVariationBatch,
+		directionFits,
 		itemVariationReviewPoses,
 		itemVariationBatches,
 		itemVariationEligible,
@@ -32,9 +33,12 @@
 		itemVariationSaving,
 		openItemVariationFinish,
 		previewItemVariation,
+		previewDirectionFit,
+		saveDirectionFit,
 		startItemVariations,
 		trashItemVariation,
 		trashItemVariationBatch,
+		type DirectionLookFit,
 		type ItemVariationInput
 	} from './itemVariations.svelte.ts';
 	import { itemNameFrom } from './model.ts';
@@ -95,6 +99,9 @@
 	let activeId = $state('');
 	let selectedId = $state('');
 	let selectedPose = $state<CellKey>();
+	let retainedFits = $state.raw<DirectionLookFit[]>([]);
+	let fitDirection = $state('');
+	const selectedFit = $derived(retainedFits.find(({ direction }) => direction === fitDirection));
 	let empty = $state(false);
 	let trash = $state<{ name: string; batchId: string; candidateId?: string }>();
 	const trashLocked = $derived.by(() => {
@@ -243,6 +250,10 @@
 	}
 	function currentOutfit(compare = false, remove = false) {
 		request++;
+		if (compare && selectedFit)
+			selectedPose = `${selectedFit.clip}/${selectedFit.direction}/0` as CellKey;
+		retainedFits = [];
+		fitDirection = '';
 		empty = remove || !equippedName;
 		if (compare) compareItemVariationBatch(activeId, empty, selectedPose);
 		else {
@@ -333,6 +344,8 @@
 	}
 	async function choose(batch: Batch, candidate: Candidate) {
 		const chosenRequest = ++request;
+		retainedFits = [];
+		fitDirection = '';
 		selectedId = candidate.id;
 		if (!selectedPose || !itemVariationReviewPoses(candidate.id).includes(selectedPose))
 			selectedPose = batch.key as CellKey;
@@ -340,6 +353,10 @@
 		if (!pricing) finishOffer = null;
 		try {
 			previewItemVariation(batch.id, candidate.id, selectedPose);
+			if (batch.originalPose) {
+				const fits = await directionFits(batch.id, candidate.id);
+				if (chosenRequest === request) retainedFits = fits;
+			}
 			if (pricing) {
 				const offer = await itemVariationFinishQuote(batch.id, candidate.id);
 				if (chosenRequest === request) finishOffer = offer;
@@ -351,6 +368,20 @@
 			}
 		} finally {
 			if (chosenRequest === request) pricing = false;
+		}
+	}
+	async function addFittedCopy(fit: DirectionLookFit) {
+		busy = true;
+		try {
+			await saveDirectionFit(fit);
+			announcement = t('itemDrafts.added', { name: fit.item.name });
+			retainedFits = [];
+			fitDirection = '';
+			if (selected) previewItemVariation(activeId, selected.id);
+		} catch (error) {
+			toast(errorMessage(error), { tone: 'danger', error });
+		} finally {
+			busy = false;
 		}
 	}
 	function addSelected(batch: Batch) {
@@ -513,7 +544,24 @@
 			{#if batch.status !== 'ready'}
 				<p class="muted small" role="status">{status(batch.status)}</p>
 			{/if}
-			{#if selected && reviewPoses.length > 1}
+			{#if selected && batch.originalPose && retainedFits.length}
+				<select
+					class="bu-select"
+					aria-label={t('itemDrafts.fitPreview')}
+					value={fitDirection}
+					onchange={(event) => {
+						fitDirection = event.currentTarget.value;
+						const fit = retainedFits.find(({ direction }) => direction === fitDirection);
+						if (fit) previewDirectionFit(fit);
+						else if (selected) previewItemVariation(batch.id, selected.id);
+					}}
+				>
+					<option value="">{t('itemDrafts.originalPose')}</option>
+					{#each retainedFits as fit (fit.direction)}
+						<option value={fit.direction}>{displayDirection(fit.direction)}</option>
+					{/each}
+				</select>
+			{:else if selected && reviewPoses.length > 1}
 				<select
 					class="bu-select"
 					aria-label={t('generationDetails.settings.frame')}
@@ -532,22 +580,31 @@
 						<span>{batch.name}</span>
 					</h3>
 				{/if}
-				<button
-					class="bu-action selection-action"
-					class:action-hidden={!selected}
-					data-variant="primary"
-					type="button"
-					aria-busy={pricing}
-					aria-label={addPrice && selected ? reviewLabel(selected.name, addPrice) : undefined}
-					disabled={busy || (!pricing && !canAdd)}
-					onclick={() => addSelected(batch)}
-				>
-					{addPrice === undefined
-						? t('itemDrafts.add')
-						: addPrice === 0
-							? t('itemDrafts.addFree')
-							: t('itemDrafts.finishShort', { estimate: estimate(addPrice) })}
-				</button>
+				{#if selectedFit}
+					<button
+						class="bu-action selection-action"
+						data-variant="primary"
+						type="button"
+						disabled={busy}
+						onclick={() => selectedFit && void addFittedCopy(selectedFit)}
+						>{t('itemDrafts.addFittedCopy')}</button
+					>
+				{:else}<button
+						class="bu-action selection-action"
+						class:action-hidden={!selected}
+						data-variant="primary"
+						type="button"
+						aria-busy={pricing}
+						aria-label={addPrice && selected ? reviewLabel(selected.name, addPrice) : undefined}
+						disabled={busy || (!pricing && !canAdd)}
+						onclick={() => addSelected(batch)}
+					>
+						{addPrice === undefined
+							? t('itemDrafts.add')
+							: addPrice === 0
+								? t('itemDrafts.addFree')
+								: t('itemDrafts.finishShort', { estimate: estimate(addPrice) })}
+					</button>{/if}
 			</div>
 			<ShopTileMenu
 				id={folderMenuId(batch.id)}
@@ -610,7 +667,7 @@
 								/>{/if}
 						</span>
 						<span class="tile-caption generation-caption">
-							{#if candidate.phase === 'finishing' || candidate.phase === 'stopped' || candidate.warning}
+							{#if !batch.originalPose && (candidate.phase === 'finishing' || candidate.phase === 'stopped' || candidate.warning)}
 								<span class="generation-time bu-muted small">
 									{candidate.phase === 'finishing' || candidate.phase === 'stopped'
 										? status(candidate.phase)

@@ -455,6 +455,10 @@
 		"noGenerationDetailsWereSavedForThis": "Tidak ada detail generasi yang tersimpan untuk karakter ini."
 	},
 	"directionsSheet": {
+		"earlierArtwork": "Unduh arah sebelumnya",
+		"skipFit": "Lewati penyesuaian",
+		"fitDirection": "Pratinjau {from} pada {to}",
+		"keepsLooks": "Tampilan coba tetap tersimpan dalam pose aslinya.",
 		"previewLabel": "Pratinjau karakter dasar",
 		"previewRemoved": "Arah {direction} akan dihapus",
 		"confirmUnlink": "Menonaktifkan pencerminan untuk {directions} mempertahankan bingkai saat ini sebagai tampilan mandiri.",
@@ -2958,6 +2962,9 @@
 		}
 	},
 	"itemDrafts": {
+		"fitPreview": "Pratinjau penyesuaian",
+		"originalPose": "Pose asli",
+		"addFittedCopy": "Tambahkan salinan yang disesuaikan ke Lemari",
 		"count": {
 			"other": "{n} desain"
 		},

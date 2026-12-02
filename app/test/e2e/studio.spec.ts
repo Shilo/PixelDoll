@@ -34,6 +34,10 @@ import { base64ToBytes, makeImg, type Img } from '../../src/lib/image/png.ts';
 import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { over } from '../../src/lib/compose/compose.ts';
 import { baseHashOf, cellHash, storedCellHashes } from '../../src/lib/rig/rig.ts';
+import { sha256 } from '../../src/lib/image/hash.ts';
+import { flipH } from '../../src/lib/rig/mirror.ts';
+import { itemVariantVersionInput } from '../../src/lib/items/variations.ts';
+import type { StoredProject } from '../../src/lib/store/project.ts';
 import type { EditAnimationV2, InpaintV3 } from '../../src/lib/pixellab/routes.ts';
 import { CharacterApi } from '../fixtures/character-api.ts';
 import { itemSheetCells, itemSheetLayout, itemSheetWindows } from '../../src/lib/items/items.ts';
@@ -10602,7 +10606,8 @@ function tryOnStageShowsColor(page: Page, color: number[]) {
 		}, color);
 }
 
-test('item drafts share one paid request and survive trying on, adding and reloading', async ({
+test('item drafts share one paid request and saved looks survive backup, adding and reloading', async ({
+	browser,
 	page,
 	context
 }) => {
@@ -11041,6 +11046,121 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 		.getByRole('button', { name: 'Empty', exact: true })
 		.and(page.locator('button'));
 	const showsColor = (color: number[]) => tryOnStageShowsColor(page, color);
+	await openTrash();
+	await settings.getByRole('button', { name: 'Library', exact: true }).click();
+	const nextBackup = page.waitForEvent('download');
+	await settings.getByRole('button', { name: 'Back up library', exact: true }).click();
+	const backup = await nextBackup;
+	await settings.getByRole('button', { name: 'Close', exact: true }).click();
+	const copy = await browser.newPage({ locale: 'en-US', viewport: page.viewportSize()! });
+	try {
+		const copyRequests: string[] = [];
+		await copy.route('https://*.pixellab.ai/**', (route) => {
+			copyRequests.push(route.request().method());
+			return route.abort();
+		});
+		await copy.addInitScript(() => {
+			localStorage.setItem('pixeldoll.agentKey', 'off');
+			localStorage.setItem('pixeldoll.developerMode', '1');
+		});
+		await copy.goto(new URL('?workspace-copy', page.url()).href);
+		await copy.getByLabel('Choose backup ZIP').setInputFiles({
+			name: backup.suggestedFilename(),
+			mimeType: 'application/zip',
+			buffer: readFileSync((await backup.path())!)
+		});
+		await enterStudio(copy);
+		await copy.getByRole('tab', { name: 'Try on', exact: true }).click();
+		const copiedBatch = copy.locator('button[data-item-draft-case]').filter({ hasText: batchName });
+		await expect(copiedBatch).toHaveAccessibleDescription('3 looks');
+		await copiedBatch.click();
+		const copiedReview = copy.locator('[data-item-draft-panel]');
+		await copiedReview.getByRole('button', { name: new RegExp(`^${firstName}\\b`) }).click();
+		await expect.poll(() => tryOnStageShowsColor(copy, rust)).toBe(true);
+		await copiedReview.getByRole('button', { name: 'Add to Wardrobe · Free', exact: true }).click();
+		await copy.getByRole('tab', { name: 'Wardrobe', exact: true }).click();
+		await equipmentGroup(copy, 'Legs');
+		await expect(
+			section(copy, 'Legs').locator('button[data-tile]').filter({ hasText: firstName })
+		).toBeVisible();
+
+		// Build a second backup with a separately authored West and mirrored East, leaving South as the paid source.
+		const files = await unzip(readFileSync((await backup.path())!));
+		const index = JSON.parse(new TextDecoder().decode(files.get('backup.json'))) as {
+			characters: [string, StoredProject][];
+		};
+		const savedCharacter = index.characters.find(
+			([, record]) => record.manifest.name === manifest.name
+		)![1];
+		const savedRig = savedCharacter.manifest.rig;
+		const savedBody = savedCharacter.manifest.items.find(({ id }) => id === savedRig.baseItem)!;
+		const bodyCells = savedBody.layers[0].cells!.default;
+		const west = flipH(await decodePngBytes(files.get(`blobs/${bodyCells.south![0]!.slice(7)}`)!));
+		const westHash = await cellHash(west);
+		files.set(`blobs/${westHash.slice(7)}`, await encodePngBytes(west));
+		bodyCells.west = [westHash];
+		const jeansColor = [19, 144, 213, 255];
+		const westJeans = flipH(trousers);
+		for (let i = 0; i < westJeans.data.length; i += 4)
+			if (westJeans.data[i + 3]) westJeans.data.set(jeansColor, i);
+		const jeansHash = await cellHash(westJeans);
+		files.set(`blobs/${jeansHash.slice(7)}`, await encodePngBytes(westJeans));
+		const savedJeans = savedCharacter.manifest.items.find(({ name }) => name === 'Jeans')!;
+		savedJeans.layers[0].cells!.default.west = [jeansHash];
+		savedJeans.coverage?.push('default/west/0');
+		savedRig.directions.push({ id: 'west' }, { id: 'east', mirrorOf: 'west' });
+		for (const folder of Object.values(savedCharacter.itemVariations ?? {}))
+			folder.plan.version = await sha256(
+				itemVariantVersionInput(savedCharacter, folder.input.slot)
+			);
+		files.set('backup.json', new TextEncoder().encode(JSON.stringify(index)));
+		const sideCopy = await zip([...files].map(([name, data]) => ({ name, data })));
+		await copy.reload();
+		await copy.getByLabel('Choose backup ZIP').setInputFiles({
+			name: backup.suggestedFilename(),
+			mimeType: 'application/zip',
+			buffer: Buffer.from(sideCopy)
+		});
+		await enterStudio(copy);
+		await copy.locator('.project-btn').click();
+		await currentCharacterAction(copy, 'View and edit…');
+		const directionDetails = copy.getByRole('dialog', { name: manifest.name, exact: true });
+		await openItemSection(directionDetails, 'Frame & directions');
+		await directionDetails.getByRole('button', { name: /^Directions/ }).click();
+		const directions = copy.getByRole('dialog', { name: 'Directions', exact: true });
+		await directions.getByRole('button', { name: 'South direction', exact: true }).click();
+		await directions.getByRole('button', { name: /^Review removal/ }).click();
+		const removal = copy.getByRole('alertdialog', { name: 'Remove direction?', exact: true });
+		await removal.getByRole('button', { name: 'Remove', exact: true }).click();
+		await expect(directions).toBeHidden();
+		await copy.getByRole('tab', { name: 'Try on', exact: true }).click();
+		await expect(copiedBatch).toHaveAccessibleDescription('3 looks');
+		await copiedBatch.click();
+		await copiedReview.getByRole('button', { name: new RegExp(`^${firstName}\\b`) }).click();
+		const fitPreview = copiedReview.getByRole('combobox', { name: 'Fit preview' });
+		await expect(fitPreview).toHaveValue('');
+		await fitPreview.selectOption('east');
+		await expect.poll(() => tryOnStageShowsColor(copy, rust)).toBe(true);
+		const copiedStage = copy.locator('.experience-stage .world-stage');
+		await copiedReview.getByRole('button', { name: 'Jeans', exact: true }).click();
+		await expect(copiedStage).toHaveAttribute('data-facing', 'east');
+		await expect.poll(() => tryOnStageShowsColor(copy, jeansColor)).toBe(true);
+		await copiedReview.getByRole('button', { name: 'Empty', exact: true }).click();
+		await expect(copiedStage).toHaveAttribute('data-facing', 'east');
+		await expect.poll(() => tryOnStageShowsColor(copy, jeansColor)).toBe(false);
+		await copiedReview.getByRole('button', { name: new RegExp(`^${firstName}\\b`) }).click();
+		await fitPreview.selectOption('east');
+		await copiedReview
+			.getByRole('button', { name: 'Add fitted copy to Wardrobe', exact: true })
+			.click();
+		await equipmentGroup(copy, 'Legs');
+		await expect(
+			section(copy, 'Legs').locator('button[data-tile]').filter({ hasText: firstName })
+		).toBeVisible();
+		expect(copyRequests).toEqual([]);
+	} finally {
+		await copy.close();
+	}
 	const cover = batch.locator('[data-covers]');
 	await expect(cover).toHaveAttribute('data-covers', '3');
 	await expect(cover.locator('canvas')).toHaveCount(3);

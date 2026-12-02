@@ -463,6 +463,10 @@
 		"noGenerationDetailsWereSavedForThis": "No generation details were saved for this character."
 	},
 	"directionsSheet": {
+		"earlierArtwork": "Download earlier directions",
+		"skipFit": "Skip fitting",
+		"fitDirection": "Preview {from} on {to}",
+		"keepsLooks": "Try on looks stay saved on their original pose.",
 		"previewLabel": "Character base preview",
 		"previewRemoved": "{direction} will be removed",
 		"confirmUnlink": "Turning off mirroring for {directions} keeps the current frames as an independent view.",
@@ -3043,6 +3047,9 @@
 		}
 	},
 	"itemDrafts": {
+		"fitPreview": "Fit preview",
+		"originalPose": "Original pose",
+		"addFittedCopy": "Add fitted copy to Wardrobe",
 		"count": {
 			"one": "{n} look",
 			"other": "{n} looks"

@@ -463,6 +463,10 @@
 		"noGenerationDetailsWereSavedForThis": "Aucun détail de génération n’a été enregistré pour ce personnage."
 	},
 	"directionsSheet": {
+		"earlierArtwork": "Télécharger les directions précédentes",
+		"skipFit": "Passer l’ajustement",
+		"fitDirection": "Aperçu de {from} sur {to}",
+		"keepsLooks": "Les looks à essayer restent enregistrés dans leur pose d’origine.",
 		"previewLabel": "Aperçu du personnage de base",
 		"previewRemoved": "La direction {direction} sera supprimée",
 		"confirmUnlink": "Désactiver la symétrie pour {directions} conserve les images actuelles comme vue indépendante.",
@@ -3043,6 +3047,9 @@
 		}
 	},
 	"itemDrafts": {
+		"fitPreview": "Aperçu de l’ajustement",
+		"originalPose": "Pose d’origine",
+		"addFittedCopy": "Ajouter la copie ajustée à la garde-robe",
 		"count": {
 			"one": "{n} modèle",
 			"other": "{n} modèles"
