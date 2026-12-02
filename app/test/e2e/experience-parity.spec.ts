@@ -622,7 +622,8 @@ test('full screen stays reachable from the header or More on narrow and landscap
 			if (studio) await page.locator('.customize-action').click();
 			const toggle = page.getByRole('button', { name: 'Enter full screen', exact: true });
 			const more = page.getByRole('button', { name: 'More options', exact: true });
-			if (!(await toggle.isVisible())) await more.click();
+			const headerAction = page.locator('[data-trail="toolbar.fullscreen"]');
+			if (!(await headerAction.isVisible())) await more.click();
 			await expect(toggle).toBeInViewport();
 			const box = (await toggle.boundingBox())!;
 			expect(box.width).toBeGreaterThanOrEqual(44);
@@ -634,8 +635,10 @@ test('full screen stays reachable from the header or More on narrow and landscap
 				.poll(() => page.evaluate(() => document.fullscreenElement === document.documentElement))
 				.toBe(true);
 			const exit = page.getByRole('button', { name: 'Exit full screen', exact: true });
-			if (!(await exit.isVisible())) await more.click();
+			// Fullscreen enters before the button label updates. Choose its placement independently.
+			if (!(await headerAction.isVisible())) await more.click();
 			await exit.click();
+			await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
 			if (studio) await page.locator('.header-back').click();
 		}
 	}
