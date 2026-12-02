@@ -1,3 +1,12 @@
+import {
+	retargetShopBatches,
+	shopCandidateIndex,
+	shopCandidateKey,
+	stringList,
+	validShopBatch,
+	type ShopBatch
+} from './shop-batches.ts';
+export { shopCandidateKey } from './shop-batches.ts';
 // Recently deleted: one durable entry per deletion, written in the same transaction as the delete. It holds the saved
 // record exactly as it was (JSON and artwork hashes only, never pixel copies), so a restore can put back what was removed
 // after a reload, a later delete or an accidental tap. The entry is a projects-store record, and blobs are kept alive by
@@ -72,15 +81,11 @@ const KIND_NAMES: readonly DeletedKind[] = [
 ];
 const isShopKind = (kind: DeletedKind | undefined): kind is 'shop-draft' | 'shop-folder' =>
 	kind === 'shop-draft' || kind === 'shop-folder';
-type ShopBatch = NonNullable<StoredProject['itemVariations']>[string];
 
 /** A character's lineage: the original it was restored from, or itself. */
 export const lineageOf = (record: StoredProject) => record.restoredFrom?.id ?? record.id;
 
 export const entryKey = () => `${RECENTLY_DELETED_PREFIX}${crypto.randomUUID()}`;
-
-export const shopCandidateKey = (batchId: string, index: number) =>
-	`draft_${batchId.replaceAll('-', '')}_${index}`;
 
 /** The ledger record ids a deleted character entry's drafts still need, so pruning never sweeps the paid results they
  *  resolve to while the entry can still bring the drafts back. */
@@ -298,72 +303,6 @@ export function readEntry(value: unknown): RecentlyDeleted | undefined {
 		return undefined;
 	const entry = e as RecentlyDeleted;
 	return !isShopKind(entry.kind) || readShopBatch(entry) ? entry : undefined;
-}
-
-const stringList = (value: unknown): value is string[] =>
-	Array.isArray(value) && value.every((entry) => typeof entry === 'string');
-
-function shopCandidateIndex(batch: ShopBatch, id: string): number {
-	const index = Number(id.split('_').at(-1));
-	return Number.isInteger(index) &&
-		index >= 0 &&
-		index < batch.plan.count &&
-		shopCandidateKey(batch.id, index) === id
-		? index
-		: -1;
-}
-
-function validShopBatch(
-	batch: ShopBatch | undefined,
-	id: string,
-	projectId: string
-): batch is ShopBatch {
-	if (
-		!batch ||
-		batch.id !== id ||
-		!batch.receiptId ||
-		typeof batch.receiptId !== 'string' ||
-		batch.plan?.rigId !== projectId ||
-		!Number.isSafeInteger(batch.plan.count) ||
-		batch.plan.count < 1 ||
-		!batch.plan.spec ||
-		typeof batch.plan.spec.slot !== 'string' ||
-		batch.input?.slot !== batch.plan.spec.slot ||
-		batch.input.count !== batch.plan.count ||
-		!stringList(batch.accepted) ||
-		(batch.discarded !== undefined && !stringList(batch.discarded)) ||
-		(batch.acceptedArt !== undefined && !stringList(batch.acceptedArt)) ||
-		(batch.discardedArt !== undefined && !stringList(batch.discardedArt)) ||
-		!batch.finishes ||
-		typeof batch.finishes !== 'object' ||
-		Array.isArray(batch.finishes)
-	)
-		return false;
-	const removed = [...batch.accepted, ...(batch.discarded ?? [])];
-	return (
-		removed.length === new Set(removed).size &&
-		removed.every((candidate) => shopCandidateIndex(batch, candidate) >= 0) &&
-		Object.entries(batch.finishes).every(([candidate, finish]) => {
-			const index = shopCandidateIndex(batch, candidate);
-			const draft = finish?.draft;
-			return (
-				index >= 0 &&
-				!removed.includes(candidate) &&
-				draft?.spec?.id === candidate &&
-				draft.rigId === projectId &&
-				draft.variation?.index === index &&
-				draft.variation.plan?.rigId === projectId &&
-				Array.isArray(draft.calls) &&
-				draft.calls[0]?.recId === batch.receiptId &&
-				draft.calls.every(
-					(call) =>
-						call &&
-						(call.recId === undefined || typeof call.recId === 'string') &&
-						stringList(call.old)
-				)
-			);
-		})
-	);
 }
 
 function readShopBatch(entry: RecentlyDeleted): ShopBatch | undefined {
@@ -812,16 +751,6 @@ export interface RestoredCharacter {
 
 const draftId = (d: any) =>
 	d?.draft?.spec?.id ?? d?.id ?? (typeof d === 'object' && d ? JSON.stringify(d) : String(d));
-
-function retargetShopBatches(record: StoredProject, rigId: string): void {
-	for (const batch of Object.values(record.itemVariations ?? {})) {
-		batch.plan.rigId = rigId;
-		for (const { draft } of Object.values(batch.finishes)) {
-			draft.rigId = rigId;
-			if (draft.variation) draft.variation.plan.rigId = rigId;
-		}
-	}
-}
 
 /** Restore a deleted character: under its own key, or as a copy when that key is taken, together with the drafts its
  *  delete removed and the child entries that belong to it. One transaction: all of it comes back or none does. */

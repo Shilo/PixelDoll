@@ -1,6 +1,7 @@
 import { layerFrame } from '../compose/compose.ts';
 import { pngSize } from '../image/png.ts';
 import { decodePngBytes } from '../image/pngraw.ts';
+import { sha256 } from '../image/hash.ts';
 import { cellHash, pinnedArtwork } from '../rig/rig.ts';
 import { readWorkspaceSnapshot } from './db.ts';
 import { manifestShape } from './import.ts';
@@ -14,6 +15,8 @@ import {
 import type { StoredProject } from './project.ts';
 import { MAX_ZIP_BYTES, MAX_ZIP_ENTRIES, zip } from './zip.ts';
 import { LocalizedError } from '../message.ts';
+import type { JobRec } from '../pixellab/queue.ts';
+import { backupLooks, lookArtworkRefs } from './backup-looks.ts';
 
 const hashPattern = /^(?:sha256:)?([a-f0-9]{64})$/;
 const maxRecords = 500;
@@ -52,6 +55,7 @@ export const studioCharacter = (key: string, value: unknown) =>
 	key.startsWith('rig-') && (value as Partial<StoredProject> | undefined)?.origin === 'studio';
 
 type FrameSize = { w: number; h: number };
+type ArtworkRef = { frame?: FrameSize; pixelHash?: true; fileHash?: true };
 /** Characters an archive left out because they failed validation. */
 type Omitted = { characters: number };
 
@@ -142,19 +146,29 @@ export function pruneHistory(manifest: Manifest, has: (hex: string) => boolean):
 function recoverRecords(
 	projects: Map<string, unknown>,
 	omitted: Omitted,
-	trimmed = new Set<string>()
+	trimmed = new Set<string>(),
+	jobs: ReadonlyMap<string, JobRec> = new Map()
 ) {
-	const found = new Map<string, FrameSize | undefined>();
+	const found = new Map<string, ArtworkRef>();
+	let discardedLooks = false;
 	for (const [key, value] of projects) {
-		const local = new Map<string, FrameSize | undefined>();
-		const add = (value: unknown, frame?: FrameSize) => {
+		const local = new Map<string, ArtworkRef>();
+		const add = (value: unknown, frame?: FrameSize, fileHash = false) => {
 			if (value == null) return;
 			const hash = typeof value === 'string' && hashPattern.exec(value)?.[1];
 			if (!hash) throw new Error('This archive has an invalid artwork reference.');
 			const previous = local.get(hash) ?? found.get(hash);
-			if (previous && frame && (previous.w !== frame.w || previous.h !== frame.h))
+			if (
+				previous?.frame &&
+				frame &&
+				(previous.frame.w !== frame.w || previous.frame.h !== frame.h)
+			)
 				throw new Error('This archive has conflicting artwork dimensions.');
-			local.set(hash, frame ?? previous);
+			local.set(hash, {
+				...previous,
+				frame: frame ?? previous?.frame,
+				[fileHash ? 'fileHash' : 'pixelHash']: true
+			});
 		};
 		try {
 			const record = value as StoredProject;
@@ -163,18 +177,22 @@ function recoverRecords(
 				throw new Error('Unsupported character record.');
 			delete record.stateGenerations;
 			delete record.appearanceEdits;
-			delete record.itemVariations;
 			delete record.shopTrashFolders;
 			manifestShape(manifest);
 			if (pruneHistory(manifest, () => true)) trimmed.add(key);
 			for (const [hash, frame] of artworkRefs(manifest)) add(hash, frame);
+			const looks = backupLooks(record, jobs);
+			discardedLooks ||= looks.discarded;
+			if (looks.batches) record.itemVariations = looks.batches;
+			else delete record.itemVariations;
+			for (const [hash, frame] of lookArtworkRefs(record)) add(hash, frame, true);
 			for (const [hash, frame] of local) found.set(hash, frame);
 		} catch {
 			projects.delete(key);
 			omitted.characters++;
 		}
 	}
-	return found;
+	return { found, discardedLooks };
 }
 
 /** Prune the history of each validated character to the artwork `has` holds: every hash the characters still reference, and
@@ -187,12 +205,14 @@ function prunedReferences(
 	const refs = new Set<string>();
 	for (const [key, value] of projects) {
 		if (!key.startsWith('rig-')) continue;
-		const { manifest } = value as StoredProject;
+		const record = value as StoredProject;
+		const { manifest } = record;
 		if (pruneHistory(manifest, has)) trimmed.add(key);
 		for (const [hash] of artworkRefs(manifest)) {
 			const hex = typeof hash === 'string' && hashPattern.exec(hash)?.[1];
 			if (hex) refs.add(hex);
 		}
+		for (const [hash] of lookArtworkRefs(record)) refs.add(hash);
 	}
 	return refs;
 }
@@ -213,11 +233,23 @@ export async function packArchive(
 	attachments: readonly { name: string; data: Uint8Array }[] = []
 ) {
 	const omitted: Omitted = { characters: 0 };
-	let references = new Map<string, FrameSize | undefined>();
-	const snapshot = await readWorkspaceSnapshot(select, (projects) => {
-		references = recoverRecords(projects, omitted);
-		return references;
-	});
+	let references = new Map<string, ArtworkRef>();
+	let discardedLooks = false;
+	const snapshot = await readWorkspaceSnapshot(
+		select,
+		(projects, jobs) => {
+			const { found, discardedLooks: discarded } = recoverRecords(
+				projects,
+				omitted,
+				undefined,
+				jobs
+			);
+			references = found;
+			discardedLooks = discarded;
+			return references;
+		},
+		true
+	);
 	const { blobs, projects } = snapshot;
 	if (projects.size > maxRecords) throw errors.tooLarge();
 	for (const value of projects.values()) {
@@ -276,18 +308,22 @@ export async function packArchive(
 		throw errors.tooLarge();
 	const packed = await zip([{ name, data }, ...artwork, ...attachments]);
 	if (packed.length > MAX_ZIP_BYTES) throw errors.tooLarge();
-	return { bytes: packed, hasOmissions: !!omissions || !!missing.length, records: projects.size };
+	return {
+		bytes: packed,
+		hasOmissions: !!omissions || !!missing.length || discardedLooks,
+		records: projects.size
+	};
 }
 
 async function recoverArtwork(
 	data: Uint8Array,
 	hash: string,
 	remaining: number,
-	frame: FrameSize | undefined,
+	ref: ArtworkRef | undefined,
 	errors: ArchiveErrors
 ) {
 	try {
-		return await verifyArtwork(data, hash, remaining, frame);
+		return await verifyArtwork(data, hash, remaining, ref);
 	} catch (error) {
 		if (error instanceof ArtworkLimitError) throw errors.tooLarge();
 		return undefined;
@@ -298,8 +334,9 @@ async function verifyArtwork(
 	data: Uint8Array,
 	hash: string,
 	remaining: number,
-	frame?: FrameSize
+	ref?: ArtworkRef
 ): Promise<number> {
+	const frame = ref?.frame;
 	const size = pngSize(data);
 	if (!size || size.w < 1 || size.h < 1 || size.w > 2048 || size.h > 2048)
 		throw new Error('This archive contains invalid artwork.');
@@ -307,14 +344,15 @@ async function verifyArtwork(
 		throw new Error('Archive artwork does not match its saved frame dimensions.');
 	const pixels = size.w * size.h;
 	if (pixels > remaining) throw new ArtworkLimitError();
-	let actual: string;
+	if (ref?.fileHash && (await sha256(data)) !== hash)
+		throw new Error('Archive artwork does not match its saved file hash.');
 	try {
-		actual = await cellHash(await decodePngBytes(data));
+		const image = await decodePngBytes(data);
+		if ((!ref?.fileHash || ref.pixelHash) && (await cellHash(image)) !== `sha256:${hash}`)
+			throw new Error('Archive artwork does not match its saved pixel hash.');
 	} catch (cause) {
 		throw new Error('This archive contains an unreadable PNG.', { cause });
 	}
-	if (actual !== `sha256:${hash}`)
-		throw new Error('Archive artwork does not match its saved pixel hash.');
 	return pixels;
 }
 
@@ -367,9 +405,10 @@ export async function readArchiveFiles(
 	}
 	const previousOmissions = omitted.characters;
 	const trimmed = new Set<string>();
-	const references = recoverRecords(projects, omitted, trimmed);
+	const { found: references, discardedLooks } = recoverRecords(projects, omitted, trimmed);
 	// What a left-out character or dropped history referenced may still be listed or packed.
-	const skippedCharacter = omitted.characters > previousOmissions || trimmed.size > 0;
+	const skippedCharacter =
+		omitted.characters > previousOmissions || trimmed.size > 0 || discardedLooks;
 	const absent = new Set<unknown>(listed);
 	if (
 		absent.size !== listed.length ||
