@@ -28,7 +28,16 @@
 	import { untrack } from 'svelte';
 	import { handSide } from '../lib/compose/compose.ts';
 	import { referenceKey } from '../lib/image/chroma.ts';
+	import { stableStringify } from '../lib/image/hash.ts';
 	import { itemMethod, itemRoute, newItemSpec, type NewItemInput } from './itemRoute.ts';
+	import { openingCreationSettings } from './creationSettings.ts';
+	import ModelPicker from './ModelPicker.svelte';
+	import { MODEL_NAMES, standingModelPrice } from './modelPickers.ts';
+	import {
+		finishItemVariation,
+		itemVariationBatches,
+		itemVariationFinishQuote
+	} from './itemVariations.svelte.ts';
 	import { quoteItemJoints, type ItemJointQuote } from './itemJointFit.ts';
 	import {
 		ui,
@@ -62,7 +71,18 @@
 	import { displayError, displayMessage, errorMessage } from '../lib/i18n.ts';
 	import { formatNumber, getLocale, t } from 'svelte-whisper';
 
+	const variation = untrack(() => ui.newItem.variation);
+	const openedProject = untrack(() => doc.id);
+	let finishOffer = $state(variation?.offer);
+	let finishNotice = $state('');
+	const candidate = $derived(
+		variation &&
+			itemVariationBatches()
+				.find((batch) => batch.id === variation.batchId)
+				?.candidates.find((draft) => draft.id === variation.candidateId)
+	);
 	const draft =
+		!variation &&
 		formDrafts.item?.projectId === doc.id &&
 		formDrafts.item.sourceGroup === ui.newItem.group &&
 		formDrafts.item.sourcePrompt === ui.newItem.prompt &&
@@ -84,6 +104,9 @@
 	let color = $state(draft?.color ?? '');
 	let name = $state(draft?.name ?? ui.newItem.name);
 	let methodChoice = $state<Method | undefined>(draft?.method);
+	const savedModel = openingCreationSettings('items').model;
+	let modelChoice = $state(draft?.model);
+	let advanced = $state(!!draft?.method || (draft?.model ?? savedModel) !== 'automatic');
 	let busy = $state(false);
 	let reference = $state(draft?.reference);
 	/** The reference the sheet opened with (a draft's, or Make copy for self's), which closing does not lose. */
@@ -179,17 +202,32 @@ ${name}` !== typedAtStart || reference !== openedReference
 		...input,
 		...(requestedMethod ? { method: requestedMethod } : {})
 	});
-	const planned = $derived.by(() => {
+	function modelPlan(choice: NewItemInput['model']) {
+		if (variation) return { plan: null, error: '' };
 		try {
 			return {
-				plan: context ? itemRoute.plan(context.rec.manifest.rig, context, plannedInput) : null,
+				plan: context
+					? itemRoute.plan(context.rec.manifest.rig, context, { ...plannedInput, model: choice })
+					: null,
 				error: ''
 			};
 		} catch (error) {
 			return { plan: null, error: displayError(error) };
 		}
-	});
+	}
+	const automaticRoute = $derived(modelPlan('automatic'));
+	const flash = $derived(modelPlan('pro-flash'));
+	const pro = $derived(modelPlan('pro'));
+	const savedModelUnavailable = $derived(!modelChoice && savedModel === 'pro-flash' && !flash.plan);
+	const model = $derived(modelChoice ?? (savedModelUnavailable ? 'automatic' : savedModel));
+	const planned = $derived(
+		model === 'automatic' ? automaticRoute : model === 'pro-flash' ? flash : pro
+	);
 	const plan = $derived(planned.plan);
+	const automaticModel = $derived(
+		automaticRoute.plan &&
+			(automaticRoute.plan.model === 'pro-flash' ? MODEL_NAMES.proFlash : MODEL_NAMES.pro)
+	);
 	const jointHashes = $derived(plan?.jointViews.map(({ hash }) => hash).join(',') ?? '');
 	let jointQuote = $state.raw<{ hashes: string; quote?: ItemJointQuote; error?: unknown }>();
 	$effect(() => {
@@ -216,14 +254,33 @@ ${name}` !== typedAtStart || reference !== openedReference
 	const joints = $derived(
 		jointHashes && jointQuote?.hashes === jointHashes ? jointQuote : undefined
 	);
+	function priceFor(candidate: typeof plan) {
+		if (candidate?.jointViews.length && !joints?.quote) return { kind: 'pending' } as const;
+		return standingModelPrice(
+			candidate ? +(candidate.gens + (joints?.quote?.generations ?? 0)).toFixed(2) : undefined
+		);
+	}
+	const modelPrices = $derived({
+		automatic: priceFor(automaticRoute.plan),
+		'pro-flash': priceFor(flash.plan),
+		pro: priceFor(pro.plan)
+	});
 	const jointsStopped = $derived(joints?.quote?.checks.some(({ status }) => status === 'stopped'));
 	const gens = $derived(
 		plan && (!jointHashes || joints?.quote)
 			? +(plan.gens + (joints?.quote?.generations ?? 0)).toFixed(2)
 			: undefined
 	);
+	const minimumTier = $derived(finishOffer?.tier ?? plan?.minimumTier ?? 0);
 	const tierBlocked = $derived(
-		tierDecision(app.balance, { required: plan?.minimumTier ?? 0 }).kind === 'required'
+		tierDecision(app.balance, { required: minimumTier }).kind === 'required'
+	);
+	const canFinish = $derived(
+		!!finishOffer &&
+			!tierBlocked &&
+			!busy &&
+			(candidate?.phase === 'preview' ||
+				(candidate?.phase === 'complete' && finishOffer.gens === 0))
 	);
 	const canMake = $derived(
 		!!prompt.trim() &&
@@ -275,7 +332,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 	);
 
 	// Import: a page of this sheet (a ZIP dropped on the Wardrobe opens on it); Back keeps the form as it was.
-	const opening = takeImport('items');
+	const opening = variation ? undefined : takeImport('items');
 	let importing = $state(!!opening);
 	const importer = new ItemImporter();
 	if (opening?.files) void importer.read(opening.files);
@@ -318,6 +375,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 				const slot = itemGenerations.find((g) => g.draft.spec.id === id)?.draft.spec.slot;
 				if (wearNew && slot && !doc.drafts[slot]) wearDraft(id);
 				ui.tab = 'wardrobe';
+				ui.tryOnCharacter = '';
 			} else if (doc.id === consent.projectId && !ui.sheet) ui.sheet = 'newitem';
 		} catch (error) {
 			toast(errorMessage(error), { tone: 'danger', error });
@@ -334,7 +392,45 @@ ${name}` !== typedAtStart || reference !== openedReference
 			busy = false;
 		}
 	}
+	async function finishDraft() {
+		if (!variation || !canFinish || !finishOffer) return;
+		const { batchId, candidateId } = variation;
+		const keyRevision = getKeyRevision();
+		const stillReviewing = () =>
+			ui.sheet === 'newitem' &&
+			doc.id === openedProject &&
+			ui.newItem.variation?.batchId === batchId &&
+			ui.newItem.variation.candidateId === candidateId;
+		busy = true;
+		finishNotice = '';
+		try {
+			const fresh = await itemVariationFinishQuote(batchId, candidateId);
+			if (!stillReviewing()) return;
+			if (getKeyRevision() !== keyRevision) {
+				finishNotice = t('connectSheet.connectionChanged');
+				return;
+			}
+			if (!fresh || stableStringify(fresh) !== stableStringify(finishOffer)) {
+				finishOffer = fresh ?? undefined;
+				finishNotice = t(
+					fresh ? 'state.theAttemptPriceChangedReviewTheCurrent' : 'itemDrafts.finishUnavailable'
+				);
+				return;
+			}
+			await finishItemVariation(batchId, candidateId, fresh, () => {
+				if (stillReviewing()) ui.sheet = null;
+			});
+		} catch (error) {
+			if (stillReviewing()) finishNotice = displayError(error);
+		} finally {
+			busy = false;
+		}
+	}
 	function go() {
+		if (variation) {
+			void finishDraft();
+			return;
+		}
 		if (!canMake || !plan || !m || gens === undefined) return;
 		busy = true;
 		formDrafts.item = {
@@ -348,9 +444,10 @@ ${name}` !== typedAtStart || reference !== openedReference
 			color,
 			name,
 			method: plan.method,
+			model: modelChoice,
 			...(reference ? { reference } : {})
 		};
-		const i = { ...$state.snapshot(plannedInput), method: plan.method };
+		const i = { ...$state.snapshot(plannedInput), method: plan.method, model };
 		const consent = {
 			projectId: doc.id,
 			gens,
@@ -384,14 +481,24 @@ ${name}` !== typedAtStart || reference !== openedReference
 		><button
 			class="bu-action btn primary lg"
 			data-variant="primary"
-			disabled={!canMake}
+			disabled={variation ? !canFinish : !canMake}
 			aria-describedby={tierBlocked ? 'new-item-tier' : undefined}
 			data-trail="newItem.make"
 			onclick={go}
-			>{t('newItem.make')}
-			<span class="cost"
-				>{t('moves.estimate', { gens: gens === undefined ? '–' : formatNumber(gens) })}</span
-			></button
+			>{#if variation}
+				{#if finishOffer?.gens === 0}{t('itemDrafts.addFree')}{:else}
+					{t('itemDrafts.generateFrames', {
+						estimate: t('moves.estimate', {
+							gens: finishOffer ? formatNumber(finishOffer.gens) : '–'
+						})
+					})}
+				{/if}
+			{:else}
+				{t('newItem.make')}
+				<span class="cost"
+					>{t('moves.estimate', { gens: gens === undefined ? '–' : formatNumber(gens) })}</span
+				>
+			{/if}</button
 		></span
 	>
 {/snippet}
@@ -404,31 +511,36 @@ ${name}` !== typedAtStart || reference !== openedReference
 {/snippet}
 
 <Sheet
-	title={importing ? t('itemImport.title') : t('newItem.title')}
+	title={variation
+		? t('itemDrafts.finish', { name: variation.offer.name })
+		: importing
+			? t('itemImport.title')
+			: t('newItem.title')}
 	className={importing ? 'importing' : ''}
 	{dirty}
 	onclose={() => (ui.sheet = null)}
 	back={importing ? () => page(false) : undefined}
 	backTo={t('newItem.title')}
-	opener={isDemo() || importing
+	opener={isDemo() || importing || variation
 		? undefined
-		: { label: t('itemImport.title'), icon: Import, iconOnly: true, onclick: () => page(true) }}
+		: { label: t('moveImport.import'), icon: Import, compact: true, onclick: () => page(true) }}
 	locked={importing && importer.busy && !!importer.review}
 	footer={isDemo() ? undefined : importing ? (importer.ready ? importFoot : undefined) : foot}
 >
 	{#snippet developer()}
-		{#if !importing}<ApiPeek
+		{#if !importing && !variation}<ApiPeek
 				targets={[
 					{
 						scope: 'item-make',
 						label: t('newItem.makeLabel'),
-						plan: itemPlan(context, plannedInput, joints?.quote)
+						plan: itemPlan(context, { ...plannedInput, model }, joints?.quote)
 					}
 				]}
 			/>{/if}
 	{/snippet}
 
 	{#if importing}<ImportItemsPane {importer} onmake={makeFrom} />{/if}
+	{#if !isDemo()}<TierNotice id="new-item-tier" {minimumTier} feature={t('newItem.feature')} />{/if}
 	{#if isDemo()}
 		<div class="bu-notice" data-size="compact" data-tone="neutral">
 			<Sparkles size={16} />
@@ -453,16 +565,54 @@ ${name}` !== typedAtStart || reference !== openedReference
 				<span class:copy-hidden={!busy}>{t('common.copying')}</span>
 			</button>
 		</div>
+	{:else if variation}
+		<div class="form">
+			<p class="muted small">{t('itemDrafts.preserve')}</p>
+			<div class="field">
+				<SlotPicker
+					manifest={m}
+					categories={all}
+					{shown}
+					value={group}
+					label={t('newItem.where')}
+					disabled
+					onselect={(key) => (group = key)}
+				/>
+			</div>
+			<details class="disclosure">
+				<summary><ChevronRight size={14} />{t('common.advanced')}</summary>
+				<div class="field">
+					<span class="label">{t('newItem.drawing')}</span>
+					<span>{t('newItem.direct')}</span>
+				</div>
+			</details>
+			{#if finishNotice}
+				<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
+					{finishNotice}
+				</p>
+			{/if}
+			{#if candidate?.warning}<p class="bu-notice" data-size="compact" data-tone="warning">
+					<TriangleAlert size={16} /><span>{t('studioModel.health.look')}</span>
+				</p>{/if}
+		</div>
 	{:else}
-		<TierNotice
-			id="new-item-tier"
-			minimumTier={plan?.minimumTier ?? 0}
-			feature={t('newItem.feature')}
-		/>
 		<PoseIssues issues={plan?.poseIssues ?? []} />
 		{#if replacing}<p class="small bu-muted">
 				{t('newItem.replaces', { name: replacing.name })}
 			</p>{/if}
+		{#if savedModelUnavailable && automaticRoute.plan}
+			<p class="faint small" role="status">
+				{t('creationSettings.fallback', {
+					setting: t('modelPicker.title'),
+					value: t('modelPicker.itemStanding.automatic')
+				})}
+			</p>
+		{/if}
+		{#if joints?.quote?.generations}
+			<p id="new-item-joint-cost" class="faint small">
+				{t('newItem.jointChecks', { gens: formatNumber(joints.quote.generations) })}
+			</p>
+		{/if}
 		{#if planned.error || joints?.error || jointsStopped}<p
 				class="bu-notice"
 				data-size="compact"
@@ -501,27 +651,6 @@ ${name}` !== typedAtStart || reference !== openedReference
 				<!-- Always present and only filled while the hint shows: announced once, not on every keystroke. -->
 				<span class="sr" aria-live="polite">{offHandHint ? t('newItem.offHandHint') : ''}</span>
 			</div>
-			{#if canFit || requestedMethod === 'skel'}
-				<div class="field">
-					<label for="new-item-method" class="label">{t('newItem.drawing')}</label>
-					<select
-						id="new-item-method"
-						class="bu-select input"
-						value={requestedMethod ?? automatic ?? 'anchor'}
-						disabled={busy}
-						aria-describedby={joints?.quote?.generations ? 'new-item-joint-cost' : undefined}
-						onchange={(event) => (methodChoice = event.currentTarget.value as Method)}
-					>
-						<option value="anchor">{t('newItem.direct')}</option>
-						<option value="skel" disabled={!canFit}>{t('newItem.skeleton')}</option>
-					</select>
-					{#if joints?.quote?.generations}
-						<span id="new-item-joint-cost" class="faint small"
-							>{t('newItem.jointChecks', { gens: formatNumber(joints.quote.generations) })}</span
-						>
-					{/if}
-				</div>
-			{/if}
 			<div class="field">
 				<label class="label" for="item-prompt">{t('newItem.what')}</label>
 				<PromptField
@@ -597,9 +726,40 @@ ${name}` !== typedAtStart || reference !== openedReference
 			<p class="faint small">
 				{t('newItem.checksNote')}
 			</p>
-			<details class="disclosure">
+			<details class="disclosure" bind:open={advanced}>
 				<summary><ChevronRight size={14} />{t('common.advanced')}</summary>
 				<div>
+					{#if canFit || requestedMethod === 'skel'}
+						<div class="field">
+							<label for="new-item-method" class="label">{t('newItem.drawing')}</label>
+							<select
+								id="new-item-method"
+								class="bu-select input"
+								value={requestedMethod ?? automatic ?? 'anchor'}
+								disabled={busy}
+								aria-describedby={joints?.quote?.generations ? 'new-item-joint-cost' : undefined}
+								onchange={(event) => (methodChoice = event.currentTarget.value as Method)}
+							>
+								<option value="anchor">{t('newItem.direct')}</option>
+								<option value="skel" disabled={!canFit}>{t('newItem.skeleton')}</option>
+							</select>
+						</div>
+					{/if}
+					<label for="new-item-model" class="label">{t('modelPicker.title')}</label>
+					<ModelPicker
+						picker="itemStanding"
+						id="new-item-model"
+						placement="top-start"
+						value={model}
+						prices={modelPrices}
+						planned={automaticModel ? { automatic: { model: automaticModel } } : undefined}
+						unavailable={flash.plan ? undefined : { 'pro-flash': flash.error }}
+						disabled={busy}
+						onpick={(next) => (modelChoice = next)}
+					/>
+					{#if model === 'pro-flash' && !flash.plan}
+						<p class="faint small">{t('modelPicker.itemStanding.choose')}</p>
+					{/if}
 					<label class="field"
 						><span class="label small">{t('common.name')}</span><input
 							class="bu-input input"

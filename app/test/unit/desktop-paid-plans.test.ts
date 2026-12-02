@@ -8,6 +8,7 @@ import { LABELS } from '../../src/lib/rig/poses.ts';
 import { itemRoute } from '../../src/studio/itemRoute.ts';
 import { clipItemOffer } from '../../src/studio/itemGeneration.ts';
 import { estimate, moveEstimate } from '../../src/studio/movePricing.ts';
+import * as characterLink from '../../src/studio/pixelLabCharacterLink.ts';
 import type { CreateSpec, MoveSpec } from '../../src/studio/create.ts';
 import {
 	characterPlan,
@@ -19,13 +20,14 @@ import type { Receipt } from '../../src/studio/automation/paid/ledger.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
 
 const fixture = vi.hoisted(() => ({
+	app: { key: '', keyRejected: false },
 	project: undefined as Project | undefined,
 	record: undefined as StoredProject | undefined,
 	startCreate: vi.fn(),
 	startItem: vi.fn(),
 	startMove: vi.fn()
 }));
-vi.mock('../../src/lib/app.svelte.ts', () => ({ app: { key: '', keyRejected: false } }));
+vi.mock('../../src/lib/app.svelte.ts', () => ({ app: fixture.app }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	doc: { id: 'rig-fixture' },
 	flushSave: async () => {},
@@ -63,6 +65,7 @@ const launch = (kind: Receipt['kind']) => ({
 
 beforeEach(async () => {
 	vi.clearAllMocks();
+	fixture.app.key = '';
 	const project = (fixture.project = await equipmentFixture());
 	const { rig, items } = project.manifest;
 	rig.animations[0].id = DEFAULT_MOVE;
@@ -124,10 +127,44 @@ test('item automation passes the current standing quote and its credential revis
 	const [[input, consent]] = fixture.startItem.mock.calls;
 	const ctx = { rec: fixture.record!, project: fixture.project! };
 	expect(result.plan.maximum).toBe(itemRoute.plan(ctx.rec.manifest.rig, ctx, input).gens);
-	expect(result.plan.price).toMatchObject({ standingClip: DEFAULT_MOVE, directions: ['south'] });
+	expect(result.plan.price).toMatchObject({
+		standingClip: DEFAULT_MOVE,
+		directions: ['south'],
+		model: input.model
+	});
 	expect(result.plan.price.clipDirections).toEqual({ [DEFAULT_MOVE]: ['south'] });
 	expect(consent).toMatchObject({ projectId: characterId, keyRevision: 9, paidScope: activityId });
 	expect(setTarget).toHaveBeenCalledWith('hood');
+});
+
+test('a linked move only uses a managed template for verified target directions', async () => {
+	fixture.app.key = 'offline-test-key';
+	fixture.record!.character = { id: 'linked-test', looks: '', verifyStanding: true };
+	const probe = vi.spyOn(characterLink, 'managedMoveAccess').mockResolvedValue({
+		source: 'managed',
+		templateDirections: []
+	});
+	const args = { characterId, action: 'run', model: 'skeleton-v3', acceptWarnings: true };
+	const described = await movePlan(args, signal);
+	if (!('plan' in described)) throw new Error('Expected a described move quote.');
+	await described.plan.start(launch('move'));
+	expect(fixture.startMove.mock.calls[0][1]).toMatchObject({ motionSource: 'managed' });
+	expect(fixture.startMove.mock.calls[0][1].action).toBeUndefined();
+	expect(probe).toHaveBeenCalledWith(
+		fixture.app.key,
+		fixture.record!.character,
+		fixture.project,
+		signal
+	);
+
+	probe.mockResolvedValue({ source: 'managed', templateDirections: ['south'] });
+	const verified = await movePlan(args, signal);
+	if (!('plan' in verified)) throw new Error('Expected a verified template quote.');
+	await verified.plan.start(launch('move'));
+	expect(fixture.startMove.mock.calls[1][1]).toMatchObject({
+		motionSource: 'managed',
+		action: 'run'
+	});
 });
 
 test('move automation stages a body review and retains the priced starting views', async () => {

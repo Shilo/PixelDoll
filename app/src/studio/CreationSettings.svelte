@@ -31,6 +31,7 @@
 	const character = $derived(currentCreationSettings('characters').values);
 	const move = $derived(currentCreationSettings('moves').values);
 	const stateChoices = $derived(currentCreationSettings('states').values);
+	const itemChoices = $derived(currentCreationSettings('items').values);
 	const status = $derived(currentCreationSettings(section));
 	const valid = $derived(status.valid);
 	let error = $state<string>();
@@ -282,6 +283,17 @@
 			/>
 		{/snippet}
 		{@render field('state-model', 'modelPicker.title', model)}
+	{:else if section === 'items'}
+		{#snippet model(inputId: string)}
+			<ModelPicker
+				picker="itemStanding"
+				id={inputId}
+				value={itemChoices.model}
+				prices={varies('itemStanding')}
+				onpick={(next) => change('items', { model: next })}
+			/>
+		{/snippet}
+		{@render field('item-model', 'modelPicker.title', model)}
 	{/if}
 </fieldset>
 {#if error && valid && errorRevision === creationSettingsRevision()}<p class="note" role="alert">

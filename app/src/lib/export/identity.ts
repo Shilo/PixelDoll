@@ -1,7 +1,32 @@
 import { tuckedId } from '../compose/compose.ts';
 import { itemExportId } from '../store/identity.ts';
-import type { Layer, Manifest, Project } from '../store/manifest.ts';
+import type { Layer, Manifest, Project, Slot } from '../store/manifest.ts';
+import { behaviorOf, EXPORT_SLOT_NAMES } from '../items/slots.ts';
 import { playbackClips } from '../runtime/timeline.js';
+
+/** Export names of a character's categories: built-ins by their English label, custom ones by their key. A custom key equal
+ *  to any built-in's export name (present here or not) or already taken gets the first free numeric suffix (face_2). */
+export function exportSlotIds(slots: readonly Pick<Slot, 'id'>[]): Map<string, string> {
+	const builtins = new Set(EXPORT_SLOT_NAMES.values());
+	const customs = slots.map(({ id }) => id).filter((id) => !EXPORT_SLOT_NAMES.has(id));
+	const taken = new Set([...builtins, ...customs]);
+	const ids = new Map<string, string>();
+	for (const { id } of slots) {
+		const name = EXPORT_SLOT_NAMES.get(id);
+		if (name) ids.set(id, name);
+	}
+	for (const id of customs) {
+		if (!builtins.has(id)) {
+			ids.set(id, id);
+			continue;
+		}
+		let n = 2;
+		while (taken.has(`${id}_${n}`)) n++;
+		ids.set(id, `${id}_${n}`);
+		taken.add(`${id}_${n}`);
+	}
+	return ids;
+}
 
 export function projectExportIdentity(project: Project): Project {
 	const source = project.manifest;
@@ -77,6 +102,25 @@ export function projectExportIdentity(project: Project): Project {
 		for (const override of slot.zOverrides ?? [])
 			if (override.anim) override.anim = clipId(override.anim);
 	manifest.rig.baseItem = mapId(manifest.rig.baseItem);
+	const slotIds = exportSlotIds(source.slots);
+	const slotId = (id: string) => slotIds.get(id) ?? EXPORT_SLOT_NAMES.get(id) ?? id;
+	const slotList = (ids: string[] | undefined) => ids?.map(slotId);
+	for (const slot of manifest.slots) {
+		// Behavior stays in saved vocabulary: a renamed key can no longer name its own built-in profile.
+		slot.profile = behaviorOf(slot);
+		slot.id = slotId(slot.id);
+		if (slot.hides) slot.hides = slotList(slot.hides);
+		if (slot.clips) slot.clips = slotList(slot.clips);
+	}
+	for (const item of manifest.items) {
+		item.slot = slotId(item.slot);
+		if (item.hides) item.hides = slotList(item.hides);
+		if (item.untucks) item.untucks = slotList(item.untucks);
+	}
+	for (const preset of manifest.presets)
+		preset.items = Object.fromEntries(
+			Object.entries(preset.items).map(([slot, id]) => [slotId(slot), id])
+		);
 	for (const material of manifest.materials) material.owner = mapId(material.owner);
 	for (const preset of manifest.presets)
 		for (const [slot, id] of Object.entries(preset.items))

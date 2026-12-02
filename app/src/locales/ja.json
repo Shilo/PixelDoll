@@ -17,7 +17,7 @@
 		"open": "開く"
 	},
 	"recentlyDeleted": {
-		"empty": "ゴミ箱は空です。ゴミ箱に移動したキャラクター、アイテム、カテゴリ、モーション、ステートは 最大 30 日間残ります。",
+		"empty": "ゴミ箱は空です。",
 		"kept": "最大 30 日間、最大 50 件まで保管されます。",
 		"restoreNamed": "{name} を復元",
 		"deleteForeverNamed": "{name} を完全に削除",
@@ -38,7 +38,9 @@
 			"category": "カテゴリ",
 			"move": "モーション",
 			"state": "ステート",
-			"outfit": "衣装"
+			"outfit": "衣装",
+			"shopDraft": "デザイン",
+			"shopFolder": "スーツケース"
 		},
 		"errors": {
 			"gone": "これはゴミ箱にありません。",
@@ -54,8 +56,6 @@
 		},
 		"restoring": "復元中…",
 		"confirmBodyCharacter": "ゴミ箱にあるこのキャラクターの他のものもすべて削除されます。元に戻せません。",
-		"confirmRestore": "もう一度押すと復元します",
-		"confirmRestoreNamed": "もう一度押すと {name} を復元します",
 		"daysLeft": {
 			"other": "残り {count} 日"
 		},
@@ -114,6 +114,7 @@
 			"title": "ローカルの作業をすべて削除しますか？",
 			"body": "このデバイスのキャラクター、衣装、下書き、ゴミ箱、アクティビティが完全に削除されます。元に戻せません。その後 PixelDoll が再読み込みします。",
 			"generating": "ローカルの作業を削除する前に、保留中の生成作業を完了するか破棄してください。何も削除されていません。",
+			"review": "ローカルの作業を削除する前に、アクティビティでプレビューを保存するか破棄してください。何も削除されていません。",
 			"uncertain": "一部の PixelLab 呼び出しは結果なしで課金された可能性があります。先にアクティビティで確認して消去してください。何も削除されていません。",
 			"otherTabs": "ほかの PixelDoll のタブとウィンドウを閉じてから、もう一度お試しください。何も削除されていません。",
 			"unsupported": "このブラウザーではほかの PixelDoll タブが閉じていることを確認できないため、何も削除されていません。",
@@ -320,13 +321,14 @@
 		"mirrorFrom": "{source}を反転して{name}にする"
 	},
 	"directionProblem": {
+		"slightTurnMirror": "反転の向きはそのままにしてください。個別に使うには、その向き専用のやや斜めの画像が必要です。",
 		"offCenterLayer": "このキャラクターには中央からずれているため反転できないレイヤーがあります。",
 		"keepOne": "少なくとも1つの向きを残してください。",
 		"duplicate": "同じ向きは1回しか使えません。",
 		"unavailable": "その向きはこのキャラクターでは利用できません。",
 		"mirrorSource": "{source}を残すか、{mirror}の反転をオフにしてください。",
 		"moveArtwork": "{moves}のアートワークがある向きを残してください。",
-		"equipmentArtwork": "{items} の画像がある向きを 1 つ残すか、先にそれらのアイテムをゴミ箱に移動してください。"
+		"equipmentArtwork": "{items} の画像がある向きを 1 つ残してください。"
 	},
 	"directionNames": {
 		"south": "南",
@@ -453,6 +455,14 @@
 		"noGenerationDetailsWereSavedForThis": "このキャラクターの生成の詳細は保存されていません。"
 	},
 	"directionsSheet": {
+		"earlierArtwork": "以前の方向をダウンロード",
+		"skipFit": "調整をスキップ",
+		"fitDirection": "{from} を {to} に合わせてプレビュー",
+		"keepsLooks": "試着用のルックは元のポーズのまま保存されます。",
+		"previewLabel": "素体のプレビュー",
+		"previewRemoved": "{direction} は削除されます",
+		"confirmUnlink": "{directions} のミラーを解除すると、現在のフレームが独立した向きとして保持されます。",
+		"itemsWithoutArtwork": "次のアイテムはワードローブに残りますが、保持した向きに画像がありません：{items}。",
 		"characterUnavailable": "この保存済みキャラクターは利用できなくなりました。",
 		"removed": {
 			"other": "{count}方向を削除しました"
@@ -683,7 +693,8 @@
 		"titleDrawBehindThePreviousLayer": "前のレイヤーの奥に描画",
 		"backward": "背面へ",
 		"makeFor": "{move}用に作成",
-		"hideWhenWorn": "チェックしたアイテムは、{name}の装備中は非表示になります。"
+		"hideWhenWorn": "チェックしたアイテムは、{name}の装備中は非表示になります。",
+		"showWholeUnder": "下の{slot}をすべて表示"
 	},
 	"newCharacterButton": {
 		"newCharacter": "新しいキャラクター",
@@ -700,7 +711,12 @@
 		"saveALookToSwitchBetweenOutfits": "見た目を保存すると、ゲーム内でコーディネートを切り替えられます。",
 		"outfitName": "コーディネート名",
 		"saveCurrentLook": "今の見た目を保存",
-		"noMatchingOutfits": "一致するコーデはありません"
+		"noMatchingOutfits": "一致するコーデはありません",
+		"noItems": "アイテムなし",
+		"defaultColors": "デフォルトの色",
+		"colorsChanged": {
+			"other": "{count} 色変更"
+		}
 	},
 	"pwaNotice": {
 		"readyToUpdateReloading": "更新の準備ができました。再読み込みしています…",
@@ -833,6 +849,16 @@
 		"makeYourOwn": "自分で作成",
 		"labelMakeMissingEquipmentFrames": "不足している装備のフレームを作成"
 	},
+	"tabGuidance": {
+		"ownerChanged": "PixelDoll を管理するタブが変わりました。開いている PixelDoll のタブやウィンドウを確認して、もう一度お試しください。",
+		"checking": "このタブで保存済みの作業を確認しています。",
+		"storageBlocked": "古い PixelDoll のタブまたはウィンドウを閉じてから、このタブを再読み込みしてください。",
+		"findOwner": "ブラウザーのタブやウィンドウで 「{title}」 を探してください。",
+		"findStorage": "開いている PixelDoll のタブやウィンドウには {titles} が含まれます。",
+		"continueHere": "このタブで続ける",
+		"waiting": "別のタブの作業が終わるまで待っています。",
+		"unavailable": "このタブに切り替えられませんでした。別のタブの作業や確認待ちの項目を確認して、もう一度お試しください。"
+	},
 	"studio": {
 		"workspaceCopyTabTitle": "ワークスペースのコピー・PixelDoll",
 		"previewTitle": "プレリリース版・v{version}",
@@ -867,6 +893,7 @@
 		"riderPoseMissing": "{directions}なし",
 		"riderPoseHides": "騎乗中は非表示（このポーズの画像がありません）: {items}",
 		"otherTab": "別のタブ",
+		"tabTitle": "タブ · {title}",
 		"updateToVVersion": "v{version}に更新",
 		"pixelLabAccount": "PixelLabアカウント",
 		"lightMode": "ライトモード",
@@ -985,6 +1012,7 @@
 		"movesOffMounted": "モーションはプレビューで選びます。騎乗中の移動は、乗り物の設定の騎乗ポーズに従います。",
 		"movesOffWalking": "モーションはプレビューで選びます。ここで再生されるモーションはプレイモードの設定で選べます。",
 		"tabWardrobe": "装備",
+		"tabShop": "試着",
 		"tabColors": "カラー",
 		"tabOutfits": "コーデ一覧",
 		"tabStates": "ステート",
@@ -1214,7 +1242,9 @@
 		"notRecorded": "保存しましたが、この変更は元に戻せません。一部のフレームが保存されていません。",
 		"busy": "直前の「元に戻す」または「やり直す」が終わるまでお待ちください。終わらない場合は、ページを再読み込みしてください。",
 		"notInHistory": "この操作はもう履歴にありません。",
-		"saveFailed": "最新の変更を保存できませんでした。ストレージのエラーを解決してから、もう一度お試しください。"
+		"saveFailed": "最新の変更を保存できませんでした。ストレージのエラーを解決してから、もう一度お試しください。",
+		"showWholeUnder": "下の{name}をすべて表示",
+		"trimUnder": "下の{name}をトリミング"
 	},
 	"export": {
 		"sheet": {
@@ -1441,7 +1471,7 @@
 		"standingState": "立ちポーズのステート",
 		"standingStateHint": "このステートの各向きの静止画像を使います。",
 		"movesTitle": "インポートするモーション",
-		"movesHint": "モーションは元のステートの見た目を引き継ぎます。不要なバージョンはチェックを外してください。",
+		"movesHint": "モーションはそのステートの見た目を引き継ぎます。",
 		"stateMoves": {
 			"other": "{name}・{count}個のモーション"
 		},
@@ -1466,13 +1496,12 @@
 		"previewNamed": "{name}をプレビュー",
 		"character": "キャラクター",
 		"untitledCharacter": "無題のキャラクター",
-		"libraryCounts": "{directions}・{moves}",
 		"count": {
 			"states": {
 				"other": "ステート{count}個"
 			},
 			"separateItems": {
-				"other": "素体とは別のアイテム{count}個"
+				"other": "装備アイテム{count}個"
 			}
 		},
 		"previousCharacterPage": "キャラクター一覧の前のページ",
@@ -1486,23 +1515,20 @@
 		"previewZip": "キャラクターのZIPをプレビュー",
 		"previewCharacter": "キャラクターをプレビュー",
 		"preview": "プレビュー",
-		"appearanceTip": "描かれた服は装備の下から見えることがあります。",
-		"appearanceTipPath": "インポート後に服を脱がせたり変えたりするには：",
-		"appearanceTipSteps": "上部バーの{name}を押す → {action}を押す",
+		"appearanceTip": "体に描かれた服は装備の下から見えることがあります。後で変えるには {action} を使います。",
 		"previewArtwork": "キャラクターのインポートのプレビュー",
 		"stalePreview": "前回のプレビューを表示しています。続けるには選択内容を更新してください。",
 		"previewSummary": "{directions}・{states}・{moves}・{items}",
+		"previewSummaryNoItems": "{directions} · {states} · {moves}",
 		"updatingPreview": "プレビューを更新中…",
 		"characterName": "キャラクター名",
-		"directionsHint": "矢印で取り込む向きを選びます。反転ボタンで反対向きの画像を左右反転します。取り込み前に解除すると元の画像を残します。元の画像がない場合は、反転フレームを独立したビューとして残します。",
+		"directionsHint": "矢印で取り込む向きを選びます。反転ボタンで反対向きの画像を左右反転します。",
 		"replaceDirectionArt": "取り込むと、このコピーの{directions}の元の画像が置き換わります。取り込み元は変更されません。",
 		"unavailablePresets": "利用できないプリセットには、このZIPに含まれていない方向の画像が必要です。",
 		"directionsToImport": "インポートする向き",
 		"previewDirection": "プレビュー：{direction}",
 		"noDirections": "向きが選択されていません",
 		"previewDirectionLabel": "プレビューの向き",
-		"setupNext": "インポート後にリグ設定を確認",
-		"setupNextHint": "着せ替え、プレビュー、書き出し、モーション作成はすぐに使えます。リグ設定は後からキャラクターメニューで確認できます。",
 		"saving": "ローカルのコピーを保存中…",
 		"preparing": "キャラクターを準備中…",
 		"note": "無料・新しいローカルコピーを保存します",
@@ -1512,7 +1538,6 @@
 		"untitledState": "無題のステート",
 		"warning": {
 			"noRoom": "このキャラクターは画像のピクセル数が多すぎるため、モーション用の余白を追加しませんでした。読み込み後に「フレームを調整」で追加できます。",
-			"fixedBase": "装備を合わせるにはポーズリグを設定します。動きと状態は設定前でも作れます。",
 			"frameCounts": "「{move}」は向きによってフレーム数が異なります。元のフレームと各向きの再生時間を保つため、向きごとに別々のモーションとしてインポートしました。",
 			"skippedMove": "「{move}」は除外されました。アニメーションのフレームを読み取れませんでした。番号付きの個別フレームで書き出し直してください。",
 			"skippedDirection": "「{move}」の{direction}向きは除外されました。フレームが空、不足、または順番どおりではありません。",
@@ -1520,7 +1545,14 @@
 			"semiAlpha": "半透明の縁をピクセルアート向けの透明度に変換しました。",
 			"upscaledBase": "立ち絵は {scale}x に拡大されたもののようです。そのまま保持されます。ここから作る装備はピクセル数が増え、ピクセルサイズが混在し、色の置き換えもきれいに行えません。可能なら元の 1x の画像をインポートしてください。",
 			"detailsDropped": "保存されたキャラクター情報の一部が破損していたため、取り込みませんでした。必要に応じてポーズ用のリグをもう一度セットアップしてください。",
-			"compressedBase": "立ち絵が圧縮または再スケールされた可能性があります。多くの色が一度しか使われていません。そのまま取り込みますが、そこから作るアイテムは切り抜き・再配色・位置合わせが難しくなります。可能なら元の画像を取り込んでください。"
+			"compressedBase": "立ち絵が圧縮または再スケールされた可能性があります。多くの色が一度しか使われていません。そのまま取り込みますが、そこから作るアイテムは切り抜き・再配色・位置合わせが難しくなります。可能なら元の画像を取り込んでください。",
+			"stateMovesLeftOut": "「{state}」のモーションは除外されました。このステートはキャラクターのサイズまたはカメラビューが異なります。別のキャラクターとしてインポートしてください。",
+			"paperDollPoses": "基本ポーズのみをインポートしました。着せ替えキャラクターのほかのポーズは除外されました。",
+			"paperDollVariant": "「{item}」は除外されました。このエクスポートに画像がありません。",
+			"paperDollLayers": "「{item}」の一部のフレームは除外されました。キャラクターのフレームに収まりません。",
+			"tooManyMoves": "最初の{kept}個のモーションのみインポートしました。残りの{left}個は除外されました。キャラクターには立ち姿のほかに最大99個のモーションを追加できます。",
+			"obliqueView": "PixelLab はこのキャラクターを斜投影で描いています。画像はそのまま保持されます。新しいアイテムとモーションはハイアングルの見下ろしカメラを使うため、位置が合っているか確認してください。",
+			"skippedOversized": "「{move}」の{direction}向きは除外されました。画像がキャラクターのフレームからはみ出しています。"
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1572,9 +1604,43 @@
 			"frameImage": "{path}はPNGではないか、インポートのサイズ上限を超えています。",
 			"cutPixels": "{path}は{frame} pxのセルに収めると、表示されているピクセルが{cut}個失われます。小さいキャラクターをインポートしてください。アートワークが拡大・縮小されることはありません。",
 			"emptyFrame": "{path}は空のフレームです。",
-			"nameLength": "キャラクター名は1～60文字で入力してください。"
+			"nameLength": "キャラクター名は1～60文字で入力してください。",
+			"paperDollShape": "この着せ替えキャラクターのエクスポートには無効な paperdoll.json が含まれています。PixelLab から再度ダウンロードしてください。",
+			"paperDollFile": "この着せ替えキャラクターのエクスポートには {path} がありません。PixelLab から再度ダウンロードしてください。",
+			"pixelLabPending": "PixelLab はまだこのキャラクターを生成中です。完了してから再度インポートしてください。",
+			"pixelLabNotFound": "PixelLab でこのキャラクターが見つかりませんでした。",
+			"pixelLabFailed": "PixelLab がこのキャラクターの生成を完了できなかったため、インポートするものがありません。",
+			"pixelLabExport": "PixelLab のエクスポートに失敗しました（{status}）。しばらくしてから再試行してください。",
+			"pixelLabTooLarge": "このキャラクター ZIP はインポート上限の 64 MB を超えています。",
+			"pixelLabEmpty": "PixelLab から空のエクスポートが返されました。",
+			"noEquipment": "この ZIP には PixelLab のアイテムがありません。PixelLab で Export → Equipment spritesheets (ZIP) を選んでください。"
 		},
-		"titleFile": "ファイルからインポート"
+		"titleFile": "ファイルからインポート",
+		"movesLeftOut": "これらの向きに画像がないモーションとステートは除外されます: {moves}。",
+		"movesMismatch": "これらのモーションはキャラクターのサイズまたはカメラビューが異なります。そのステートを別のキャラクターとしてインポートしてください。",
+		"equipment": {
+			"title": "個別の装備アイテム（任意）",
+			"hint": "ペーパードールの場合は、PixelLab から Equipment spritesheets の ZIP を書き出してここにドロップすると、装備を個別のアイテムとして追加できます。",
+			"instructions": "手順",
+			"steps": {
+				"open": "{open} を選びます。",
+				"export": "キャラクターのページ上部の {export} を選び、{equipment} を選びます。",
+				"drop": "ダウンロードした ZIP をここのどこかにドロップするか、{drop} を選びます。"
+			},
+			"example": "PixelLab での例",
+			"menuImage": "Equipment spritesheets (ZIP) が強調表示された PixelLab の Export メニュー",
+			"open": "キャラクターを PixelLab で開く",
+			"openName": "キャラクターを PixelLab で開く",
+			"zip": "装備 ZIP",
+			"drop": "ZIP をここにドロップするか、ファイルを選択",
+			"release": "離すと装備を追加します",
+			"added": {
+				"other": "装備アイテムを {count}個追加しました。"
+			},
+			"mismatch": {
+				"other": "この ZIP は別の体を示しています。同じキャラクターか確認してください。装備アイテムを {count}個追加しました。"
+			}
+		}
 	},
 	"incompatible": {
 		"error": {
@@ -1764,6 +1830,7 @@
 			"waist": "腰",
 			"neck": "首",
 			"shoulders": "肩",
+			"arm_acc": "腕",
 			"accessory": "アクセサリー"
 		},
 		"icons": {
@@ -1776,7 +1843,6 @@
 			"hair": ["長い三つ編み", "ツンツンした短髪", "ポニーテール"],
 			"face_acc": ["丸メガネ", "眼帯", "盗賊のマスク"],
 			"torso_inner": ["革のベスト", "鎖かたびらのシャツ", "青いチュニック"],
-			"arms": ["革の手袋", "鉄の籠手", "手に巻く布"],
 			"legs": ["茶色のズボン", "鋼のすね当て", "プリーツスカート"],
 			"feet": ["革のブーツ", "サンダル", "鉄製の足甲"],
 			"back": ["赤いマント", "旅のリュック", "矢筒"],
@@ -1788,7 +1854,9 @@
 			"waist": ["革のベルト", "赤い飾り帯", "ベルトポーチ"],
 			"neck": ["金のアミュレット", "ウールのマフラー", "ビーズのネックレス"],
 			"shoulders": ["鋼の肩当て", "毛皮のマント"],
-			"accessory": ["真鍮のブローチ", "リボン", "お守り袋"]
+			"accessory": ["真鍮のブローチ", "リボン", "お守り袋"],
+			"arms": ["革の手袋", "鉄の籠手", "手に巻く布"],
+			"arm_acc": ["革の腕当て", "鋼の腕甲", "布の腕巻き"]
 		},
 		"enterName": "名前を入力してください。",
 		"nameExists": "{name}はすでに存在します。",
@@ -1982,6 +2050,7 @@
 			"downloadZip": "キャラクターのZIPをダウンロード",
 			"downloadZipNote": "有効なキャラクターUUIDまたはPixelLabの作成画面のリンクが必要です。公開ZIPのダウンロードにトークンは送信せず、生成回数も消費しません。ZIPの内容を確認してから、このデバイスに保存します。",
 			"createBase": "素体を作成",
+			"facingRotation": "やや斜めの画像を作成 · {direction}",
 			"dressFrozen": {
 				"other": "固定したフレームに着せる・{count}フレーム"
 			},
@@ -2076,6 +2145,7 @@
 		"titleSetup": "{name}：キャラクターのセットアップ",
 		"titleRegistering": "{name}：向きを準備",
 		"titleDrawing": "{name}：キャラクターを描画",
+		"titleFacingRotation": "{name}：{direction}の画像を回転中",
 		"titleMoveMotion": "{name}：{move}の動き、{direction}",
 		"titleMoveView": "{name}：{move}、{direction}",
 		"state": {
@@ -2277,6 +2347,19 @@
 		}
 	},
 	"setup": {
+		"pixelLabLink": "PixelLab キャラクターのリンク",
+		"pixelLabCharacterId": "PixelLab キャラクター ID",
+		"showPixelLabCharacterId": "キャラクター ID を表示",
+		"hidePixelLabCharacterId": "キャラクター ID を非表示",
+		"managePixelLabLink": "PixelLab のリンクを管理…",
+		"replacePixelLabLink": "リンクを変更",
+		"pixelLabUnlinked": "未リンク",
+		"pixelLabLinked": "リンク済み",
+		"viewPixelLabCharacter": "PixelLab で見る",
+		"pixelLabLinkHelp": "立ち姿が一致する元のキャラクターを使ってください。",
+		"pixelLabLinkSaved": "PixelLab のリンクを保存しました。",
+		"pixelLabLinkBusy": "実行中の生成が終わってから PixelLab のリンクを変更してください。",
+		"pixelLabLinkReview": "保留中のモーションの確認を終えてから PixelLab のリンクを変更してください。",
 		"warnings": {
 			"headroom": "{direction}向きでは頭上の余白が{count} pxです。高さのある髪型や帽子には、より大きなフレームが必要な場合があります。",
 			"keptFrames": "{name}の既存のフレームはそのまま残ります。今後追加するモーションでも動くようにするには、セットアップ後に作り直してください。",
@@ -2292,7 +2375,7 @@
 		"cameraDefault": "カメラ設定が保存されていないため、ポーズの登録には「低い見下ろし」と人型のリグを使います。セットアップ前に、この角度がアートワークと合っているか確認してください。",
 		"previewLabel": "リグのセットアップに使う立ちポーズの参照画像",
 		"standingHelp": "装備を合わせるための基本ポーズ。",
-		"reconnect": "PixelLab に再接続",
+		"reconnect": "PixelLab に登録",
 		"standingReference": "立ちポーズの参照画像",
 		"changeStanding": "別の立ちポーズを選ぶ",
 		"chooseRest": "すべての向きがそろった、はっきりした立ちポーズを使ってください。最初のフレームが参照画像になります。",
@@ -2312,7 +2395,6 @@
 		"keepWorking": "作業を続けられます。セットアップは再読み込み後に再開します。",
 		"pixelsUnchanged": "既存のピクセルは変わりません",
 		"setUpRig": "リグをセットアップ",
-		"setUp": "セットアップ",
 		"steps": {
 			"joints": "すべてのフレームで関節を検出中",
 			"register": "立ちポーズの画像を登録中",
@@ -2347,6 +2429,8 @@
 			"creationIdentityBelongsAnother": "この作成IDは別の保存済みキャラクターのものです。両方を残すには、新しいキャラクターを始めてください。",
 			"creationAttemptSavedFingerprint": "この作成の試行には、保存されたフィンガープリントがありません。",
 			"creationAttemptInvalidProject": "この作成の試行のプロジェクトIDが無効です。新しいキャラクターを始めてください。",
+			"facingAngleUnavailable": "向きの角度を設定するには、横視点と東または西だけを選んでください。",
+			"facingAngleFrame": "PixelLabで{direction}のやや斜めの画像を作成できませんでした。",
 			"reviewedJointCheckHashes": "確認済みの関節チェックのハッシュが無効です。体のフレームと費用をもう一度確認してください。",
 			"jointCheckRecoveryIntent": "関節チェックの復旧の指定が無効です。",
 			"bodyColorRepairIntent": "体の色の修復の指定が無効です。",
@@ -2579,6 +2663,14 @@
 			"directionsSection": "キャラクターの向き",
 			"directionsHelp": "残してアニメーションさせる向きを選びます。V3は、まず元の8方向すべての画像を作成します。向きの横にある反転ボタンを使うと、左右の対になる向きの画像を反転します。青いボタンは反転で作った向きで、持ち手が左右で入れ替わります（メインハンドの剣が左手に表示されます）。「個別8方向」で作成した場合、向きを変えても持ち手は変わりません。反転をオフにすると、その向きの元の画像を使います。1方向だけにするには、「横スクロール2方向」を選び、西をオフにしてください。",
 			"directionPresets": "向きのプリセット",
+			"facingAngle": {
+				"help": "キャラクターの描画には詳細設定のAIモデルを使用します。軽いひねりにはPixMiniMaxを使用し、22.5°を目指します。実際の角度は異なる場合があります。",
+				"label": "向きの角度",
+				"profile": "真横",
+				"slight": "やや斜め",
+				"threeQuarter": "斜め向き",
+				"degrees": "{angle}°"
+			},
 			"facingDirections": "向き",
 			"modelHelp": "キャラクターを描画するPixelLabのモデルです。モデルごとに対応する体のサイズやオプションが異なるため、設定項目も変わります。どのモデルでもキャラクターはV3で登録されるため、モーションとアイテムは同じように使えます。",
 			"outlineHelp": "Character V3向けのアウトラインのスタイルの指定です。モデルが正確に従わない場合があります。",
@@ -2781,7 +2873,20 @@
 		"moreTemplates": "その他のテンプレート",
 		"moreTemplatesHelp": "PixelLab 独自のモーションです。テンプレートはテキストの代わりに使われ、PixelLab に登録済みのキャラクターが必要で、テキストから作るモーションより費用がかかります。",
 		"chooseTemplate": "テンプレートを選択…",
-		"templateUnavailable": "テンプレートには、PixelLab に登録済みのキャラクターでの Skeleton V3 モーションと、開始フレームなしが必要です。",
+		"templateUnavailableSlightTurn": "軽くひねったキャラクターの動きには保存済みの画像を使います。「説明」を選んで動きを作成してください。",
+		"templateNeedsStanding": "テンプレートを使うには、立ち姿を選び、アップロードした開始フレームを外してください。",
+		"templateNeedsCharacter": "テンプレートには元のキャラクターの立ち姿を使います。",
+		"templateLink": "PixelLab キャラクターをリンク",
+		"templateLinkInput": "PixelLab キャラクター ID または作成ページのリンク",
+		"templateLinkInvalid": "PixelLab キャラクター ID または作成ページのリンクを入力してください。",
+		"templateLinkMismatch": "立ち姿が一致しません。元のキャラクターとポーズのリンクを確認してください。",
+		"templateLinkChanged": "確認中にキャラクターが変わりました。キャラクター設定を開き直してお試しください。",
+		"templateScope": "PixelLab テンプレートには、マネキンキャラクターの一致する立ち姿が必要です。",
+		"templateAccessChanged": "PixelLab テンプレートへのアクセスが変わりました。新規モーションを開いて見積もりを確認し直してください。",
+		"templateRedrawAll": "残す向きには別の動きが使われています。このモーションを描き直すにはすべての向きを選んでください。",
+		"templateConnect": "PixelLab に接続して、テンプレートを使えるか確認してください。",
+		"templateAccessDenied": "PixelLab でこのキャラクターを開けませんでした。キャラクターがまだ存在することを確認し、所有者のアカウントに接続してください。",
+		"templateChecking": "PixelLab でこのキャラクターへのアクセスを確認中…",
 		"describeMotion": "動きを説明",
 		"motionOnly": "体の動きだけを説明してください。武器や小道具はアイテムとして追加します。",
 		"motionModelHelp": "Skeleton V3 は体と装備に同じポーズを使います。V3 と PixMiniMax は先に体を描き、その後 PixelDoll が装備用のポーズを検出します。",
@@ -2871,10 +2976,50 @@
 			"itemMoveSaveConflictAlso": "フレームの生成中にこのキャラクターまたはアイテムが変更されました。既存のアートはそのままです。完成したフレームはアクティビティに残っています。ほかの向きも停止しました：{reason}",
 			"keepWithoutStanding": "このアイテムはデザインの元になったモーションのフレームが不足しているため、そのモーションなしでは残せません。そのモーションを表示して、表示される場合は「アイテムを修復」か「アイテムを描き直す」を使うか、アイテムをもう一度作成してください。",
 			"keepWithoutNothingLeft": "このアイテムには残せる完全なモーションがありません。代わりに不足しているフレームを作成してください。",
+			"variantChanged": "キャラクターまたは装備カテゴリが変更されました。現在のキャラクターでバリエーションを作り直してください。",
+			"variantCount": "この装備フレームに収まるプレビュー数を選んでください。",
+			"variantSource": "デザインを作るには、キャラクターの立ち姿が必要です。",
+			"variantOutput": "このプレビューのフレームが欠落しているか無効です。",
 			"savedFrameMissing": "このアイテムの保存済みフレームがストレージにありません。",
 			"itemSheetChanged": "シートの価格を計算した後に、このアイテムまたはモーションが変更されました。アイテムを開き直して、もう一度確認してください。生成はリクエストしていません。",
 			"itemSheetNoView": "PixelLabはどの向きにもアイテムを描かなかったため、何も保存していません。シートはアクティビティに残っています。"
 		}
+	},
+	"itemDrafts": {
+		"fitPreview": "フィットのプレビュー",
+		"originalPose": "元のポーズ",
+		"addFittedCopy": "調整したコピーをワードローブに追加",
+		"count": {
+			"other": "{n} 点のデザイン"
+		},
+		"preview": "試着",
+		"sourcePose": "元のポーズ · {pose}",
+		"finish": "{name}をワードローブに追加",
+		"preserve": "このデザインの立ち姿をほかの角度から描きます。動きへの追加は後からワードローブで行えます。",
+		"generateFrames": "ワードローブに追加 · {estimate}",
+		"currentOutfit": "現在のコーディネート",
+		"previews": "デザイン",
+		"add": "ワードローブに追加",
+		"addFree": "装備に追加 · 無料",
+		"reviewFinish": "{name}をワードローブに追加… · {estimate}",
+		"finishUnavailable": "現在このデザインは追加できません。",
+		"newPreviews": "新しいデザイン",
+		"newLooksDescription": "同じアイテムのデザインをいくつかプレビューして、気に入ったものを仕上げましょう。",
+		"referenceSent": "参照画像はPixelLabに送信されます。",
+		"itemName": "アイテム名",
+		"quantity": "デザインの数",
+		"generateCost": "デザインを作成 · {estimate}",
+		"generate": "デザインを作成",
+		"what": "これは何ですか？",
+		"added": "{name}を装備に追加しました。",
+		"shopDemo": "キャラクターをコピーすると、自分のデザインを試着できます。",
+		"trashDraftBody": "設定 → ゴミ箱からこのデザインを復元できます。",
+		"trashFolderBody": "スーツケースと中のデザインをまとめてゴミ箱に移します。設定 → ゴミ箱から復元できます。",
+		"trashPendingWork": "PixelLabが描き終わってから、ゴミ箱に移してください。",
+		"restoreFolderFirst": "先にスーツケースを復元してから、このデザインを戻してください。",
+		"restoreConflict": "このデザインまたはスーツケースは保存済みの項目と競合します。",
+		"finishShort": "ワードローブに追加… · {estimate}",
+		"fittingStage": "キャラクターの試着プレビュー"
 	},
 	"newItem": {
 		"drawing": "フィット方法",
@@ -2970,7 +3115,7 @@
 		"changed": "画像または見積もりが変わりました。編集内容を再確認してください。",
 		"keptDirections": "このコピーでは次の向きに元の絵を使います：{directions}。",
 		"incomplete": "一部の編集画像を取得できませんでした。アクティビティで詳細を確認するか、取得済みの結果をダウンロードしてください。",
-		"reviewPending": "元の画像を変更する前に、見た目のプレビューを保存するか破棄してください。",
+		"reviewPending": "元の画像を変更する前に、アクティビティで見た目のプレビューを保存するか破棄してください。",
 		"discardNotice": "プレビューを破棄しますか？PixelLabの料金は発生します。",
 		"titleOf": "{name}の編集コピー"
 	},
@@ -3286,6 +3431,8 @@
 		"notLiftable": "持ち上げても収まりません：モーションが横か上で切れています。"
 	},
 	"createReview": {
+		"keepThreeQuarter": "斜め向きの画像を使う",
+		"retrySlightTurn": "やや斜めの画像を作り直す",
 		"resume": "支払い済みの結果で続ける",
 		"lift": "持ち上げて収める",
 		"liftDetail": "すべての向きで、{size} px のフレーム内の画像を {px} px 上げます。",
@@ -3522,7 +3669,12 @@
 	},
 	"itemImport": {
 		"title": "アイテムを読み込む",
-		"intro": "キャラクターのZIP、バックアップ、共有されたキャラクター。アイテムがこのキャラクターに合うなら無料です。",
+		"intro": "PixelDoll の ZIP、バックアップ、共有キャラクター、または PixelLab のペーパードールの Equipment spritesheets ZIP。アイテムがこのキャラクターに合えば無料です。",
+		"drop": "ここに ZIP をドロップ",
+		"steps": {
+			"open": "PixelLab でキャラクターを開きます。",
+			"drop": "ダウンロードした ZIP をここにドロップするか、{choose} を選びます。"
+		},
 		"empty": "このZIPには完成したアイテムがありません。",
 		"skipped": {
 			"other": "{count}個のアイテムを読み込めませんでした。"
@@ -3790,10 +3942,28 @@
 		"generateItemsBody": "このモーションの**{menu} その他のオプション**を開いて**表示・編集**を選び、**アイテムを生成**を選ぶと、このモーションでの装備を描きます。",
 		"addMoveTitle": "モーションを追加",
 		"addMoveBody": "Idle、Walk、Attackなどでキャラクターを動かしましょう。",
+		"addDraftsTitle": "いろいろなデザインを試着",
+		"addDraftsBody": "**新しいデザイン**でアイテムを一つ説明すると、バリエーションを作れます。試着して、お気に入りをワードローブに追加しましょう。",
 		"addStateTitle": "ステートを追加",
 		"addStateBody": "攻撃の構えや歩行の途中、座った姿勢など、モーションの起点になる**新しい静止ポーズ**を作ります。"
 	},
 	"modelPicker": {
+		"itemStanding": {
+			"automatic": "おまかせ",
+			"autoDetail": "アイテムと作成する見た目の数に合わせてモデルを選びます。",
+			"autoLimit": "リクエストによって使うモデルが変わります。",
+			"flash": "一方向の装備",
+			"flashDetail": "横スクロールなど、一方向のキャラクターの装備をコストを抑えて作成します。",
+			"flashLimit": "細かい部分が省かれたり追加されたりすることがあります。",
+			"pro": "あらゆるキャラクターの装備",
+			"proDetail": "対応するすべてのキャラクターで使え、参考画像も手がかりにできます。",
+			"proLimit": "一度に作成できる見た目は1つです。",
+			"unavailable": "このアイテムでは Pro Flash を使えません。",
+			"categoryLimit": "Pro Flash はキャラクターが身につけるアイテムに使えます。",
+			"sizeLimit": "このフレームサイズでは Pro Flash を使えません。",
+			"viewLimit": "一方向だけで描かれたキャラクターに使えます。",
+			"choose": "続けるには詳細設定で別の AI モデルを選んでください。"
+		},
 		"title": "AIモデル",
 		"itemMoveTitle": "AIモデル",
 		"itemMoveSettingsTitle": "動きへのアイテム追加",

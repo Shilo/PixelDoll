@@ -3,6 +3,7 @@
 import type { CreateSpec, MoveSpec } from './create.ts';
 import type { DirectionName, Item, Manifest } from '../lib/store/manifest.ts';
 import type { ItemDrawing, Rig, RigAnimation } from '../lib/rig/rig.ts';
+import { artFacing } from '../lib/rig/sideFacing.ts';
 import { ACTIONS, authoredPoses, fromApi, hasAll } from '../lib/rig/poses.ts';
 import { poseCallGens } from '../lib/rig/clips.ts';
 import {
@@ -25,6 +26,7 @@ import { defaultMoveFrameCount } from './moveAnimationOptions.ts';
 import { LocalizedError } from '../lib/message.ts';
 import { MOVE_TEMPLATES, type BaseAnim } from '../lib/pixellab/routes.ts';
 import { moveReferenceView } from './moveSource.ts';
+import { FACING_ROTATION_GENS, sideRotationDirections } from './facingRotation.ts';
 
 /** Generations per uncached estimate-skeleton joint check. */
 export const EST = 0.1;
@@ -47,14 +49,19 @@ export function proDrawGens(size: number): { lo: number; hi: number } {
 
 /** Cost to draw standing artwork. Later actions quote their own preparation when needed. */
 export function estimate(
-	spec: Pick<CreateSpec, 'size' | 'model' | 'reference'> & Partial<Pick<CreateSpec, 'directions'>>
+	spec: Pick<CreateSpec, 'size' | 'model' | 'reference' | 'sideFacingAngle'> &
+		Partial<Pick<CreateSpec, 'directions'>>
 ) {
 	const size = costBody(spec.size, spec.model);
+	const rotationGens =
+		spec.sideFacingAngle === 22.5
+			? sideRotationDirections(spec.directions ?? []).length * FACING_ROTATION_GENS
+			: 0;
 	// Pro Flash's first image (GET /pro-flash/cost, provisional, 2026-11-12): 5 gens to 96 px, 6 to 208 px, then 9; V3's
 	// costs 1. The eight rotations are priced alike.
 	if (spec.model === 'pro') {
 		const draw = proDrawGens(size);
-		return { gens: draw.lo, maxGens: draw.hi, minutes: 5 };
+		return { gens: draw.lo + rotationGens, maxGens: draw.hi + rotationGens, minutes: 5 };
 	}
 	const source = !spec.model ? spec.reference : undefined;
 	const first = source ? 0 : spec.model !== 'pro-flash' ? 1 : size <= 96 ? 5 : size <= 208 ? 6 : 9;
@@ -63,7 +70,8 @@ export function estimate(
 		? Math.min(source.width, characterReference.v3.max) *
 			Math.min(source.height, characterReference.v3.max)
 		: size * size;
-	const gens = spec.model === 'standard' ? 1 : first + Math.ceil((area * 8) / 65536);
+	const gens =
+		(spec.model === 'standard' ? 1 : first + Math.ceil((area * 8) / 65536)) + rotationGens;
 	return { gens, maxGens: gens, minutes: 5 };
 }
 
@@ -117,6 +125,39 @@ export function moveTemplate(spec: MoveFrameSpec): BaseAnim | undefined {
 		return undefined;
 	return template;
 }
+
+/** The motions of existing independent views a partial redraw will keep, including described views. */
+export function retainedTemplateRoutes(
+	manifest: Manifest,
+	id: string,
+	redraw: readonly DirectionName[]
+) {
+	const clip = manifest.rig.animations.find((animation) => animation.id === id);
+	const cells = manifest.items.find((item) => item.id === manifest.rig.baseItem)?.layers[0]
+		?.cells?.[id];
+	return manifest.rig.directions.flatMap(({ id: direction, mirrorOf }) => {
+		if (mirrorOf || redraw.includes(direction) || !cells?.[direction]?.some(Boolean)) return [];
+		const source = clip?.sources?.[direction];
+		const template = source
+			? source.motion?.match(/^managed-skeleton-v3:(.+)$/)?.[1]
+			: clip?.source?.template_animation_id;
+		return [template ?? null];
+	});
+}
+
+export function partialMoveTemplateIssue(
+	manifest: Manifest,
+	spec: MoveFrameSpec & { id: string; replace?: boolean },
+	directions: readonly DirectionName[]
+) {
+	if (!spec.replace) return;
+	const intended = moveTemplate(spec)?.template ?? null;
+	if (retainedTemplateRoutes(manifest, spec.id, directions).some((route) => route !== intended))
+		return new LocalizedError(
+			'The kept directions use a different motion. Select all directions to redraw this move.',
+			'moveSheet.templateRedrawAll'
+		);
+}
 /** Moves whose joints are known before any request: an authored action, or a move's motion imported from another body.
  *  They buy no motion request; only the body render and its checks. An authored action that a template animates instead
  *  (moveTemplate) is not fixed. */
@@ -133,6 +174,15 @@ export type MoveFrameSpec = Pick<
 	'action' | 'frames' | 'animation' | 'motionSource' | 'startFrom' | 'poses'
 >;
 export const moveAnimationModel = (spec: MoveFrameSpec) => spec.animation?.model ?? 'skeleton-v3';
+
+/** Managed motions start from the registered compass view. A slight turn uses its own frozen artwork. */
+export function moveSpecForFacing<T extends MoveFrameSpec>(manifest: Manifest, spec: T): T {
+	return manifest.rig.sideFacingAngle === 22.5 &&
+		moveAnimationModel(spec) === 'skeleton-v3' &&
+		spec.motionSource !== 'standalone'
+		? { ...spec, motionSource: 'standalone' }
+		: spec;
+}
 
 /** A Skeleton V3 render needs joints on its first image. Native image models only check the output frames. */
 export function moveChecksStart(
@@ -170,7 +220,12 @@ export const moveFrames = (m: Manifest, s: MoveFrameSpec) => {
 		: template
 			? template.frames
 			: isAuthoredAction(s.action) && r && dir && hasAll(r.keypoints)
-				? authoredPoses(s.action, fromApi(r.keypoints, m.rig.cell), dir, m.rig.cell.w).length
+				? authoredPoses(
+						s.action,
+						fromApi(r.keypoints, m.rig.cell),
+						artFacing(m.rig, dir),
+						m.rig.cell.w
+					).length
 				: s.frames;
 	const model = moveAnimationModel(s);
 	return (
@@ -261,6 +316,7 @@ export function moveEstimate(
 		| 'replaceItemFrames'
 	>
 ) {
+	s = moveSpecForFacing(m, s);
 	const frameIssue = itemMoveFrameIssue(m, s);
 	if (frameIssue) throw frameIssue;
 	const n = s.itemsOnly ? s.frames : moveFrames(m, s),

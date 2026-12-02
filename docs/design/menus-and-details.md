@@ -37,6 +37,12 @@ but not changes. The stage's frame-by-frame window, formerly Inspect, is now **V
 
 ## Applied
 
+In Wardrobe and Colors, keep applicable actions visible when their prerequisites are missing, such as
+**Take off all** on an empty outfit or **Reset** on unchanged colors. Use `aria-disabled` so users can
+reach the action with the arrow keys and hear its state. Guard activation before closing the menu or
+changing anything. Omit actions that belong to a different target or workflow, such as an item's
+**Add to favorites** on the Character colors section.
+
 Every menu ends with **Rename…, Download ZIP, Move to Trash…**, in that order.
 
 **Recolor** opens an item's Colors section from its menu. For an unworn item, Colors adds a temporary **Not worn**

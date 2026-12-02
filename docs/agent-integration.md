@@ -4,7 +4,7 @@ This guide describes the Windows desktop preview's setup. For recorded results b
 
 ## Register the local MCP server
 
-Install PixelDoll and open **Settings > General > Connect AI apps**. Select **Connect** to enable access and register eligible clients. Use **Enable access and copy setup** when a client needs manual configuration. While access is on, programs running under your sign-in on this device can use the companion to read and edit the local library. AI apps may send tool results, including previews, to their providers. PixelLab spending requires a budget you approve in PixelDoll. Settings changes may take a new client session or a reload. [Desktop installation](user-guide.md#use-the-windows-desktop-app-with-ai-apps)
+Install PixelDoll and open **Settings > Appearance > Connect AI apps**. Select **Connect** to enable access and register eligible clients. Use **Enable access and copy setup** when a client needs manual configuration. While access is on, programs running under your sign-in on this device can use the companion to read and edit the local library. AI apps may send tool results, including previews, to their providers. PixelLab spending requires a budget you approve in PixelDoll. Settings changes may take a new client session or a reload. [Desktop installation](user-guide.md#use-the-windows-desktop-app-with-ai-apps)
 
 For manual setup, register a **stdio** server named `pixeldoll` in the configuration the client actually uses. Set its command to the absolute path of the installed `pixeldoll-mcp.exe`, alongside `pixeldoll.exe`, with an empty argument list. Pass the path as a single value. JSON strings require escaped backslashes, as in `"C:\\Path To\\PixelDoll\\pixeldoll-mcp.exe"`. Leave credentials out of the command and config.
 

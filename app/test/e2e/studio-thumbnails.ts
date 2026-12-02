@@ -126,27 +126,50 @@ test('move and outfit thumbnails load only with their tab and preserve saved col
 		if (!material || !Object.values(preset.items).includes(material.owner))
 			throw new Error('The color regression must exercise equipped cape material');
 		preset.variants = { ...preset.variants, cape_red_1: 'azure' };
+		const base = state.store.project.manifest.presets.find(
+			({ id }: { id: string }) => id === 'base-only'
+		);
+		state.applyPreset({ ...base, items: { ...base.items, back: 'cape_red' } });
+		state.savePreset('Cape only');
 	});
 	await equipmentMode(page, 'Outfits');
 	await expect(page.locator('.outfit-thumb canvas').first()).toBeVisible();
 	expect(await rowHeight('.outfits .row')).toBe(characterHeight);
-	await expectFixedRow('.outfits .row', '.row-name');
+	await expectFixedRow('.outfits .row', '.move-text > *');
+	const outfitLines = (name: string) =>
+		page
+			.locator('[data-trail="outfits.apply"]', { has: page.getByText(name, { exact: true }) })
+			.locator('.move-text > *');
+	await expect(outfitLines('Adventurer')).toHaveText([
+		'Adventurer',
+		'Leather vest · Red cape · Messy brown hair · Steel helmet · Steel longsword',
+		'5 items · Default colors'
+	]);
+	await expect(outfitLines('Base only')).toHaveText(['Base only', 'No items', 'Default colors']);
+	await expect(outfitLines('Cape only')).toHaveText([
+		'Cape only',
+		'Red cape',
+		'1 item · Default colors'
+	]);
+	await expect(outfitLines('Thumbnail colors').last()).toHaveText('5 items · 1 color changed');
 	await expect(page.locator('.move-thumb')).toHaveCount(0);
 	expect(await page.evaluate(() => Reflect.get(window, '__moveThumbnailDraws'))).toBe(0);
 	const pixels = await page.evaluate(async () => {
 		const statePath = '/src/studio/state.svelte.ts',
 			state = await import(statePath);
 		const presentationPath = '/src/studio/experience/presentation.ts',
-			{ buildPresentation, southStill, renderPresentation } = await import(presentationPath);
+			{ buildPresentation, portraitStill, renderPresentation } = await import(presentationPath);
 		const dressPath = '/src/lib/dress/dress.ts',
 			{ recolor } = await import(dressPath);
 		const modelPath = '/src/studio/model.ts',
 			{ crop } = await import(modelPath);
 		return state.store.project.manifest.presets.map((preset: any, index: number) => {
 			const assets = buildPresentation(recolor(state.store.project, preset.variants));
-			const image = crop(renderPresentation(assets, preset.items, southStill(assets)).image);
+			const image = crop(renderPresentation(assets, preset.items, portraitStill(assets)).image);
 			const source = buildPresentation(state.store.project);
-			const sourceImage = crop(renderPresentation(source, preset.items, southStill(source)).image);
+			const sourceImage = crop(
+				renderPresentation(source, preset.items, portraitStill(source)).image
+			);
 			const canvas = document.querySelectorAll<HTMLCanvasElement>('.outfit-thumb canvas')[index];
 			const actual = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
 			const bounds = canvas.getBoundingClientRect();
@@ -278,7 +301,7 @@ test('move and outfit thumbnails load only with their tab and preserve saved col
 		await equipmentMode(page, 'Outfits');
 		await expect(saved).toHaveAttribute('aria-pressed', 'true');
 		expect(await rowHeight('.outfits .row')).toBe(characterHeight);
-		await expectFixedRow('.outfits .row', '.row-name');
+		await expectFixedRow('.outfits .row', '.move-text > *');
 		await expect(page.locator('.move-thumb')).toHaveCount(0);
 		const hiddenWork = await page.evaluate(async () => {
 			const before = Reflect.get(window, '__moveThumbnailDraws');

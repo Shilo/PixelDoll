@@ -23,6 +23,8 @@ namespace PixelDollNativeReview
         public static Report report = new Report();
         public static void Check(bool ok, string name, string detail = "") { report.checks.Add(new Observation { name = name, passed = ok, detail = detail }); }
         public static object Field(object instance, string name) => instance.GetType().GetField(name).GetValue(instance);
+        // The base's slot as the runtime resolves it: base in current exports, body in exports before English category names.
+        public static string BaseSlotOf(object doll) => (string)doll.GetType().GetProperty("BaseSlot").GetValue(doll);
         public static object Invoke(object instance, string name, params object[] args)
         {
             var method = instance.GetType().GetMethod(name);
@@ -77,7 +79,7 @@ namespace PixelDollNativeReview
                             Check(renderer.sprite != null && renderer.sprite.name == expected, label + ": synchronized layer " + state + " at " + time);
                             var slot = (string)Field(node, "slot");
                             var equipped = ((IEnumerable)Field(doll, "equipped")).Cast<object>().FirstOrDefault(entry => (string)Field(entry, "slot") == slot);
-                            var equippedId = slot == "body" ? data.baseItem : (string)Field(equipped, "item");
+                            var equippedId = slot == BaseSlotOf(doll) ? data.baseItem : (string)Field(equipped, "item");
                             var shownId = (string)doll.GetType().GetMethod("Shown", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(doll, new object[] { equippedId });
                             var item = data.items.First(entry => entry.id == shownId);
                             var layer = item.layers.First(entry => entry.role == (string)Field(node, "role"));
@@ -146,11 +148,11 @@ namespace PixelDollNativeReview
             Check((string)Invoke(doll, "PlayAction", "jump", "south") == "layered", label + ": enabled action uses precut textures");
             var renderers = ((Component)doll).GetComponentsInChildren<SpriteRenderer>();
             Check(renderers.Any(r => r.enabled && r.name.StartsWith("action_upper_") && r.sprite.name == "jump_south_0"), label + ": upper renderers display the action");
-            Check(renderers.Any(r => r.enabled && r.name == "body_fg" && r.sprite.name == "walk_south_1"), label + ": lower renderer displays the current gait");
+            Check(renderers.Any(r => r.enabled && r.name == BaseSlotOf(doll) + "_fg" && r.sprite.name == "walk_south_1"), label + ": lower renderer displays the current gait");
             Check((string)Invoke(doll, "PlayAction", "missing", "south") == "" && Playing(), label + ": invalid action preserves playback");
             Invoke(doll, "SetActionLayering", false);
             var elapsed = doll.GetType().GetField("actionElapsed", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-            string Lower() => renderers.Single(r => r.name == "body_fg").sprite.name;
+            string Lower() => renderers.Single(r => r.name == BaseSlotOf(doll) + "_fg").sprite.name;
             bool UsesUpper(string frame = null) => renderers.Any(r => r.enabled && r.name.StartsWith("action_upper_") && (frame == null || r.sprite.name == frame));
             var held = Lower();
             var normalized = animator.GetCurrentAnimatorStateInfo(0).normalizedTime;
@@ -170,7 +172,7 @@ namespace PixelDollNativeReview
                 Invoke(doll, "Sync");
                 phases.Add(clock.sprite.name);
                 Check(Playing() && renderers.Any(r => r.enabled && r.name.StartsWith("action_upper_") && r.sprite.name.StartsWith("jump_south_")), label + ": layered throughout action at " + ms);
-                Check(renderers.Any(r => r.enabled && r.name == "body_fg" && r.sprite.name == clock.sprite.name), label + ": gait still displayed at " + ms);
+                Check(renderers.Any(r => r.enabled && r.name == BaseSlotOf(doll) + "_fg" && r.sprite.name == clock.sprite.name), label + ": gait still displayed at " + ms);
             }
             Check(phases.Count > 1, label + ": layered action crosses gait cells");
             var walkFrame = clock.sprite.name;
@@ -260,21 +262,21 @@ namespace PixelDollNativeReview
             Invoke(doll, "Equip", "weapon_extra", null); Invoke(doll, "Sync");
             Check(renderer("shield_extra").enabled, label + ": removing custom weapon restores copied off-hand slot");
             Invoke(doll, "Equip", "shield_extra", null); Invoke(doll, "Sync");
-            var original = renderer("body").sprite.texture;
+            var original = renderer(BaseSlotOf(doll)).sprite.texture;
             var peerInstance = UnityEngine.Object.Instantiate(prefab);
             var peer = peerInstance.GetComponents<MonoBehaviour>().First(component => component.GetType() == doll.GetType());
             peerInstance.GetComponent<Animator>().Update(0); Invoke(peer, "Sync");
             var peerBody = (SpriteRenderer)peer.GetType().GetProperty("Body").GetValue(peer);
             var peerTexture = peerBody.sprite.texture;
             Invoke(doll, "SetVariant", "skin", "red"); Invoke(doll, "Sync");
-            Check(renderer("body").sprite.texture != original && renderer("body").sprite.name == frame, label + ": palette replaces native texture without moving frame");
+            Check(renderer(BaseSlotOf(doll)).sprite.texture != original && renderer(BaseSlotOf(doll)).sprite.name == frame, label + ": palette replaces native texture without moving frame");
             Check(peerBody.sprite.texture == peerTexture, label + ": palette stays instance-local");
             Invoke(doll, "SetVariant", "skin", null); Invoke(doll, "Sync");
-            Check(renderer("body").sprite.texture == original, label + ": default palette restores cached texture");
+            Check(renderer(BaseSlotOf(doll)).sprite.texture == original, label + ": default palette restores cached texture");
             Invoke(doll, "SetVariant", "skin", ""); Invoke(doll, "Sync");
-            Check(renderer("body").sprite.texture != original && clock.sprite.name == frame, label + ": empty selection restores source colors without moving frame");
+            Check(renderer(BaseSlotOf(doll)).sprite.texture != original && clock.sprite.name == frame, label + ": empty selection restores source colors without moving frame");
             Invoke(doll, "SetVariant", "skin", null); Invoke(doll, "Sync");
-            Check(renderer("body").sprite.texture == original, label + ": null restores default after source colors");
+            Check(renderer(BaseSlotOf(doll)).sprite.texture == original, label + ": null restores default after source colors");
             var unchanged = JsonUtility.ToJson(doll);
             var unchangedFrame = clock.sprite;
             var unchangedTime = animator.GetCurrentAnimatorStateInfo(0).normalizedTime;
@@ -286,7 +288,7 @@ namespace PixelDollNativeReview
                 Check(!(bool)Invoke(doll, "Play", "missing", "south"), label + ": unavailable animation reports failure");
                 Check(!(bool)Invoke(doll, "Play", data.animations[0].id, "missing"), label + ": unavailable direction reports failure");
                 Check(!(bool)Invoke(doll, "SetDirection", "missing"), label + ": unavailable turn reports failure");
-                Check(!(bool)Invoke(doll, "Equip", "body", null), label + ": body mutation reports failure");
+                Check(!(bool)Invoke(doll, "Equip", BaseSlotOf(doll), null), label + ": base mutation reports failure");
                 Check(!(bool)Invoke(doll, "Equip", "head", data.baseItem), label + ": wrong-slot equipment reports failure");
                 Check(!(bool)Invoke(doll, "ApplyPreset", "missing"), label + ": unknown outfit reports failure");
                 Check(!(bool)Invoke(doll, "SetVariant", "missing", "red"), label + ": unknown material reports failure");

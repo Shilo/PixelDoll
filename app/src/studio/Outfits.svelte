@@ -1,14 +1,16 @@
 <script lang="ts">
 	import { t } from 'svelte-whisper';
 	// Saved looks (presets) for the customization panel's Outfits tab.
-	import { store, doc, applyPreset, savePreset, sameOutfit, openRename } from './state.svelte.ts';
+	import { store, doc, applyPreset, savePreset, sameOutfit, lookOf } from './state.svelte.ts';
 	import type { Img } from '../lib/image/png.ts';
-	import { buildPresentation, southStill } from './experience/presentation.ts';
+	import type { Manifest, Preset } from '../lib/store/manifest.ts';
+	import { equipped, settleHands } from '../lib/compose/compose.ts';
+	import { variantRampOf } from '../lib/dress/dress.ts';
+	import { buildPresentation, portraitStill } from './experience/presentation.ts';
 	import OutfitThumb from './OutfitThumb.svelte';
 	import { tick } from 'svelte';
 	import { Plus, X } from './icons.ts';
 	import OutfitActions from './OutfitActions.svelte';
-	import { downloadOutfitZip } from './download.svelte.ts';
 	import ListSearch from './ListSearch.svelte';
 	import { createSearchVisibility } from './searchVisibility.svelte.ts';
 	import { matchesSearch } from '../lib/search/match.ts';
@@ -16,6 +18,18 @@
 	let query = $state('');
 	let list = $state<HTMLElement>();
 	const matched = $derived((m?.presets ?? []).filter((p) => matchesSearch([p.name], query)));
+	function outfitDetails(manifest: Manifest, preset: Preset) {
+		const { items } = settleHands(manifest, preset.items, 'main_hand');
+		const names = equipped(manifest, items)
+			.filter((item) => item.id !== manifest.rig.baseItem)
+			.map((item) => item.name);
+		const { variants } = lookOf(manifest, items, preset.variants);
+		const colors = manifest.materials.filter((material) => {
+			const variant = variants[material.id];
+			return variant && variant !== material.defaultVariant && variantRampOf(material, variant);
+		}).length;
+		return { names, colors };
+	}
 	const visibility = createSearchVisibility({
 		element: () => list,
 		total: () => m?.presets.length ?? 0,
@@ -30,7 +44,7 @@
 		void doc.rev;
 		if (!store.project) return null;
 		const assets = buildPresentation(store.project);
-		const pose = southStill(assets);
+		const pose = portraitStill(assets);
 		const images = new Map<string, Img>();
 		if (pose.clip)
 			for (const item of store.project.manifest.items)
@@ -77,6 +91,11 @@
 			<section class="group outfits" aria-label={t('outfits.outfits')}>
 				<ul class="rows" data-rows>
 					{#each matched as p (p.id)}
+						{@const { names, colors } = outfitDetails(m, p)}
+						{@const itemList = names.join(' · ')}
+						{@const colorSummary = colors
+							? t('outfits.colorsChanged', { count: colors })
+							: t('outfits.defaultColors')}
 						<li>
 							<OutfitActions id={p.id} name={p.name} fallback={() => addButton}>
 								<button
@@ -85,10 +104,20 @@
 									aria-pressed={sameOutfit(p)}
 									data-trail="outfits.apply"
 									onclick={() => applyPreset(p)}
-									>{#if preview}<OutfitThumb {preview} preset={p} />{/if}<span class="row-name"
-										>{p.name}</span
-									></button
 								>
+									{#if preview}<OutfitThumb {preview} preset={p} />{/if}
+									<span class="move-text">
+										<b>{p.name}</b>
+										<span class="muted small" title={itemList || undefined}>
+											{itemList || t('outfits.noItems')}
+										</span>
+										<span class="muted small">
+											{names.length
+												? `${t('export.count.items', { count: names.length })} · ${colorSummary}`
+												: colorSummary}
+										</span>
+									</span>
+								</button>
 							</OutfitActions>
 						</li>
 					{:else}
@@ -100,9 +129,15 @@
 					{/each}
 				</ul>
 				{#if naming}
+					<!-- svelte-ignore a11y_no_noninteractive_element_interactions (Handle Escape from any focused form control.) -->
 					<form
 						class="inline-form"
 						data-update-draft
+						onkeydown={(event) => {
+							if (event.key !== 'Escape' || event.isComposing) return;
+							event.preventDefault();
+							void closeForm();
+						}}
 						onsubmit={(e) => {
 							e.preventDefault();
 							saveOutfit();

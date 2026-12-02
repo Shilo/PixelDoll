@@ -78,7 +78,8 @@ export function panelIsOpen() {
 export function experienceLayout(
 	width: number,
 	height: number,
-	panelReserved = panelIsOpen() || experience.panelClosing
+	panelReserved = panelIsOpen() || experience.panelClosing,
+	showPlayback = true
 ) {
 	return layout(
 		width,
@@ -86,6 +87,7 @@ export function experienceLayout(
 		experience.screen,
 		experience.mode === 'preview' ? experience.playbackHeight : 0,
 		panelReserved,
-		panelSettings.side
+		panelSettings.side,
+		showPlayback
 	);
 }

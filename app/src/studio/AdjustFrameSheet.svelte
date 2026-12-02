@@ -1,4 +1,6 @@
 <script lang="ts">
+	import TabHandoff from './TabHandoff.svelte';
+	import { displayTabError, displayTabMessage, queueTabBlock } from './tabGuidance.svelte.ts';
 	// Adjust frame: move the character (every item, layer, frame and joint) up or down and change its frame, free and lossless
 	// (lib/rig/reframe.ts). One preview of the worn outfit inside the frame outline; nothing is saved until Save.
 	import SurfaceChevron from './SurfaceChevron.svelte';
@@ -8,7 +10,7 @@
 	import { LocalizedError, errorMessage, type Message } from '../lib/message.ts';
 	import { formatNumber, t } from 'svelte-whisper';
 	import ReportButton from './ReportButton.svelte';
-	import { displayError, displayMessage, displayNestedMessage } from '../lib/i18n.ts';
+	import { displayError, displayMessage } from '../lib/i18n.ts';
 	import { composeCell } from '../lib/compose/compose.ts';
 	import { makeImg, type Img } from '../lib/image/png.ts';
 	import { loadProject, readStoredImage } from '../lib/store/project.ts';
@@ -25,6 +27,7 @@
 	import { downloadCharacterZip } from './download.svelte.ts';
 	import { ArrowDown, ArrowUp, Download, WandSparkles } from './icons.ts';
 	import NumberStepper from './NumberStepper.svelte';
+	import { experience, setMode, setPanelOpen } from './experience/state.svelte.ts';
 	import {
 		adjustCharacter,
 		blockedByWork,
@@ -52,7 +55,16 @@
 	const inRange = $derived(!!facts && size >= facts.min && size <= facts.max);
 	const issue = $derived(facts && valid ? frameIssue(facts, { size, dy }) : undefined);
 	const changed = $derived(!!facts && valid && (size !== current || dy !== 0));
-	const blocked = $derived(frameEditsBlocked(id));
+	const shopDrafts = $derived(!!Object.keys(loaded?.rec.itemVariations ?? {}).length);
+	const blocked = $derived(
+		frameEditsBlocked(id) ||
+			(shopDrafts
+				? new LocalizedError(
+						'Keep or dismiss this character’s item drafts before adjusting the frame.',
+						'adjustFrame.errors.resolveDrafts'
+					)
+				: '')
+	);
 	const short = $derived(!!facts?.room && roomShort(facts.room));
 	// The highest cost step the new frame crosses that the current one stays under: one consequence, at the decision.
 	const step = $derived(
@@ -279,9 +291,21 @@
 					</p>{/if}
 				{#if changed}<p class="muted small">{t('adjustFrame.consequences')}</p>{/if}
 				{#if blocked}<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
-						{displayError(blocked)}
+						{displayTabError(blocked)}
 					</p>{/if}
-				{#if blockedByWork(blocked)}<button
+				{#if queueTabBlock(blocked)}<TabHandoff
+					/>{:else if shopDrafts && doc.id === id && experience.screen === 'studio'}
+					<button
+						class="bu-btn"
+						onclick={() => {
+							ui.sheet = null;
+							setMode('preview');
+							setPanelOpen(true);
+							ui.tab = 'wardrobe';
+							ui.tryOnCharacter = doc.id;
+						}}>{openerLabel(t('experience.tabShop'))}<SurfaceChevron /></button
+					>
+				{:else if blockedByWork(blocked)}<button
 						class="bu-btn"
 						data-trail="adjustFrame.viewPendingWork"
 						onclick={() =>
@@ -291,12 +315,12 @@
 							})}>{openerLabel(t('deleteSheet.viewPendingWork'))}<SurfaceChevron /></button
 					>{/if}
 				{#if error}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
-						{displayNestedMessage(error)}<ReportButton {error} />
+						{displayTabMessage(error)}<ReportButton {error} />
 					</p>{/if}
 			</div>
 		</div>
 	{:else if error}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
-			{displayNestedMessage(error)}<ReportButton {error} />
+			{displayTabMessage(error)}<ReportButton {error} />
 		</p>
 	{:else}<p class="muted" role="status">{t('adjustFrame.loading')}</p>{/if}
 	{#snippet footer()}

@@ -5,7 +5,7 @@ import { spriteScale } from '../spriteScale.ts';
 import { crop, characterFacts } from '../model.ts';
 import { stableStringify } from '../../lib/image/hash.ts';
 import type { Preset, Project } from '../../lib/store/manifest.ts';
-import { buildPresentation, southStill, renderPresentation } from './presentation.ts';
+import { buildPresentation, portraitStill, renderPresentation } from './presentation.ts';
 import { characterBodySize, standingFrame, paintedPixels } from './bounds.ts';
 
 const cropped = new WeakMap<Img, Img | null>();
@@ -44,7 +44,7 @@ export function characterStill(
 	const cached = rendered.get(project);
 	if (cached?.key === key) return cached.still;
 	const assets = buildPresentation(project);
-	const pose = southStill(assets);
+	const pose = portraitStill(assets);
 	const { image, frame } = renderPresentation(assets, items, pose);
 	const still = {
 		image,

@@ -99,7 +99,7 @@ test('refuses while a Studio call may have been charged without a result', () =>
 });
 
 test.each(['stateGenerations', 'appearanceEdits'])(
-	'refuses while a completed paid %s attempt still awaits review',
+	'identifies an unreviewed %s attempt separately from active work',
 	(field) => {
 		expect(() =>
 			selectLocalWork(
@@ -118,7 +118,7 @@ test.each(['stateGenerations', 'appearanceEdits'])(
 			)
 		).toThrow(
 			expect.objectContaining({
-				translation: expect.objectContaining({ key: 'librarySettings.deleteWork.generating' })
+				translation: expect.objectContaining({ key: 'librarySettings.deleteWork.review' })
 			})
 		);
 	}

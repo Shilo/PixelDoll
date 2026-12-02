@@ -57,6 +57,23 @@ async function queueFixture(
 const request = { method: 'POST', path: '/create-character-v3', body: { seed: 42 } } as const;
 const activityScope = 'paid:test-fixture';
 
+test('a different activity cannot reuse a pending credential-bound purchase or bypass approval', async () => {
+	const api = vi.fn(async () => ({}));
+	const h = await queueFixture(api);
+	const queue = await h.connect();
+	const revoke = h.authorizePaidScope(activityScope, () => true);
+	const binding = { bindSubmitCredential: true };
+	const job = await queue.enqueue(request, { ...binding, activityScope });
+	expect(job).toMatchObject({ boundActivity: true, activityScope });
+	expect((await queue.enqueue(request, { ...binding, activityScope })).id).toBe(job.id);
+	await expect(
+		queue.enqueue(request, { ...binding, activityScope: 'paid:another-activity' })
+	).rejects.toThrow(/approval ended/);
+	expect(h.records.size).toBe(1);
+	expect(api).not.toHaveBeenCalled();
+	revoke();
+});
+
 test('a grant expiring after the send marker is saved still prevents the POST', async () => {
 	const api = vi.fn(async () => ({}));
 	const now = Date.now();

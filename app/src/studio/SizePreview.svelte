@@ -2,7 +2,16 @@
 	import { ui } from './state.svelte.ts';
 	import { formatNumber, t } from 'svelte-whisper';
 	import RichMessage from './RichMessage.svelte';
-	let { body, frame }: { body: number; frame: number } = $props();
+	import { displayDirection } from './displayDirection.ts';
+	let {
+		body,
+		frame,
+		side
+	}: {
+		body: number;
+		frame: number;
+		side?: { direction: 'east' | 'west'; angle: number; label: string };
+	} = $props();
 	const bodySize = $derived(body ? formatNumber(body) : '—');
 	const frameSize = $derived(frame ? formatNumber(frame) : '—');
 	let canvas: HTMLCanvasElement;
@@ -24,6 +33,31 @@
 				Math.max(1, Math.round(w * u)),
 				Math.max(1, Math.round(h * u))
 			);
+		if (side) {
+			const angle = (side.angle * Math.PI) / 180,
+				across = Math.sin(angle),
+				forward = Math.cos(angle);
+			ctx.save();
+			if (side.direction === 'west') {
+				ctx.translate(cell, 0);
+				ctx.scale(-1, 1);
+			}
+			// Project the same body proportions around the same floor and center at each angle.
+			const part = (width: number, depth: number, offset: number, y: number, height: number) => {
+				const span = width * across + depth * forward;
+				rect(8 + offset - span / 2, y, span, height);
+			};
+			part(2, 1.7, -4 * across - forward, 6, 6);
+			part(2, 1.7, -2 * across - forward, 11, 5);
+			part(6, 3.2, 0, 6, 5);
+			part(2, 1.7, 2 * across + forward, 11, 5);
+			part(2, 1.7, 4 * across + forward, 6, 6);
+			part(4, 3.8, 0, 1, 4);
+			// Keep a small nose in silhouette so the direction reads even at the smallest body size.
+			part(1, 1, 2 * across + 1.9 * forward, 2.6, 1);
+			ctx.restore();
+			return;
+		}
 		rect(6, 1, 4, 4);
 		rect(5, 6, 6, 5);
 		rect(3, 6, 2, 6);
@@ -36,7 +70,13 @@
 <div
 	class="size-guide"
 	role="img"
-	aria-label={t('sizePreview.label', { body: bodySize, frame: frameSize })}
+	aria-label={[
+		t('sizePreview.label', { body: bodySize, frame: frameSize }),
+		side && displayDirection(side.direction),
+		side?.label
+	]
+		.filter(Boolean)
+		.join(' · ')}
 >
 	<div class="preview-box"><canvas bind:this={canvas}></canvas></div>
 	<div class="sizes">

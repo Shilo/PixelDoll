@@ -30,6 +30,7 @@
 		resolved,
 		planned,
 		fieldModel,
+		placement = 'bottom-start',
 		alike = false,
 		compare = true,
 		disabled = false,
@@ -58,6 +59,7 @@
 		planned?: Partial<Record<Id, { model: string; detail?: WhisperKey; con?: WhisperKey }>>;
 		/** The models the job will really run when that is not the chosen option's (such as per-item choices), for the field. */
 		fieldModel?: string;
+		placement?: 'bottom-start' | 'top-start';
 		/** Every price range widens for the same possible extras, so Lowest cost may compare their ends pairwise. */
 		alike?: boolean;
 		/** False when the choices would not do the same work for this job, so no price is called the lowest. */
@@ -91,7 +93,10 @@
 		prices && compare
 			? lowestCost(
 					prices,
-					options.map((option) => option.id as Id).filter((option) => !unavailable?.[option]),
+					options
+						.filter((option) => picker !== 'itemStanding' || option.id !== 'automatic')
+						.map((option) => option.id as Id)
+						.filter((option) => !unavailable?.[option]),
 					alike
 				)
 			: []
@@ -142,7 +147,7 @@
 <div
 	id={`${menuId}-menu`}
 	class="menu model-menu bu-popover-anchor"
-	data-placement="bottom-start"
+	data-placement={placement}
 	popover
 	role="menu"
 	aria-label={name}

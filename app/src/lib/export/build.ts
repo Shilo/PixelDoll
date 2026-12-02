@@ -223,6 +223,12 @@ async function requestedExport(
 				'Missing body reference images were left out of the editable copy.',
 				message('export.warnings.bodyReferences')
 			);
+		} else if (rest?.registrationImage && !(await include(rest.registrationImage))) {
+			delete rest.registrationImage;
+			note(
+				'Missing body reference images were left out of the editable copy.',
+				message('export.warnings.bodyReferences')
+			);
 		}
 	}
 	// A move started from another move's frame keeps that frame even when the other move is left out or changed.

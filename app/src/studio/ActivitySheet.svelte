@@ -1,4 +1,12 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import {
+		activityStopError,
+		otherQueueTab,
+		ownerGuidance,
+		ownerTabTitle
+	} from './tabGuidance.svelte.ts';
+	import RichMessage from './RichMessage.svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { closeSettingsActivity, settingsNavigation } from './settingsNavigation.svelte.ts';
 	import { openerLabel } from './openerLabel.ts';
@@ -6,7 +14,9 @@
 	import PixelLabUsage from './PixelLabUsage.svelte';
 	import { default as ApiPeek } from './ApiPeek.svelte';
 	import { balancePlan, cancelPlan, queuedPlan } from './apiPlans.ts';
-	import { queue, type JobRec } from '../lib/pixellab/queue.ts';
+	import { live, queue, type JobRec } from '../lib/pixellab/queue.ts';
+	import * as db from '../lib/store/db.ts';
+	import { savedGenerationReviews } from '../lib/store/local-work.ts';
 	import { jobLabel as nice, jobModelLabel, jobStateText as stateText } from './activityLabels.ts';
 	import { app, refreshBalance } from '../lib/app.svelte.ts';
 	import { localizedPlanRestriction, planMayExplain, requestTier } from '../lib/pixellab/plans.ts';
@@ -21,6 +31,13 @@
 	import { displayMoveJob, HEALTH_LABEL, healthOf } from './model.ts';
 	import { displayDirection } from './displayDirection.ts';
 	import type { MoveSpec } from './create.ts';
+	import { appearanceReceipts } from './appearanceEdit.ts';
+	import {
+		openStateReview,
+		refreshStateAttempts,
+		stateProgress,
+		stateStatusText
+	} from './stateJobs.svelte.ts';
 	import {
 		ui,
 		doc,
@@ -32,6 +49,7 @@
 		dismissSetup,
 		gens,
 		openDraft,
+		openAppearance,
 		openProject,
 		cleanUp,
 		toast,
@@ -64,12 +82,14 @@
 		);
 	}
 	import { ChevronRight, CircleAlert, CircleCheck, RefreshCw } from './icons.ts';
-	import { LocalizedError, message } from '../lib/message.ts';
+	import { errorMessage, LocalizedError, message } from '../lib/message.ts';
 	/** A cancel whose save fails stays canceled in this tab (nothing is sent from here); say so and offer to save it again. */
 	function cancelRecord(id: string) {
+		const target = otherQueueTab();
 		queue.cancel(id).catch((error: unknown) => {
 			console.error('cancel', error);
-			if (error instanceof LocalizedError) toast(displayError(error), { tone: 'danger', error });
+			if (error instanceof LocalizedError)
+				toast(activityStopError(error, target), { tone: 'danger', error });
 			else cancelNotSaved(id);
 		});
 	}
@@ -95,6 +115,50 @@
 		return () => clearInterval(timer);
 	});
 	const jobs = $derived([...$queue.jobs].reverse());
+	type SavedReview = ReturnType<typeof savedGenerationReviews>[number];
+	let savedReviews = $state.raw<SavedReview[]>([]);
+	let reviewsUnread = $state(false);
+	onMount(() => {
+		let mounted = true;
+		void db.all<unknown>('projects').then(
+			(projects) => {
+				if (mounted) savedReviews = savedGenerationReviews(projects);
+			},
+			(error: unknown) => {
+				console.error('load saved generation reviews', error);
+				if (mounted) reviewsUnread = true;
+			}
+		);
+		return () => {
+			mounted = false;
+		};
+	});
+	function savedReviewStatus(review: SavedReview) {
+		if (review.kind === 'state') return stateStatusText(stateProgress(review.attempt, jobs));
+		const receipts = appearanceReceipts(review.attempt, jobs);
+		if (receipts.some(({ record }) => live(record))) return t('activity.inProgress');
+		return receipts.some(
+			({ record }) => record.state === 'done' && record.jobs.some(({ results }) => results.length)
+		)
+			? t('activity.readyToReview')
+			: t('generation.status.needsAttention');
+	}
+	async function openSavedReview(review: SavedReview) {
+		if (review.kind === 'appearance') {
+			openAppearance(review.projectId, review.attempt.target.itemId);
+			return;
+		}
+		const { projectId, attempt } = review;
+		if (doc.id !== projectId) await openProject(projectId);
+		if (doc.id !== projectId || ui.sheet !== 'activity') return;
+		await refreshStateAttempts(projectId);
+		if (
+			doc.id === projectId &&
+			ui.sheet === 'activity' &&
+			Object.hasOwn(store.stateAttempts, attempt.token)
+		)
+			openStateReview(attempt.token);
+	}
 	const running = $derived(jobs.filter((r) => r.state === 'running' || r.state === 'submitting'));
 	const queued = $derived(jobs.filter((r) => r.state === 'queued'));
 	const done = $derived(
@@ -125,7 +189,8 @@
 		);
 	});
 	const flowsPending = $derived(
-		creatingPending.length ||
+		savedReviews.length ||
+			creatingPending.length ||
 			moveReviews.length ||
 			itemReviews.length ||
 			movingPending ||
@@ -254,10 +319,25 @@
 	{/snippet}
 
 	<div class="act-list">
+		{#if reviewsUnread}<ProblemNotice error={message('paidReview.loadFailed')} />{/if}
 		{#if flowsPending}
 			<section class="act-group" aria-label={t('activity.pendingWork')}>
 				<span class="section-title">{t('activity.pendingWork')}</span>
 				<ul>
+					{#each savedReviews as review (review.attempt)}
+						{@const subject =
+							review.kind === 'state' ? displayMove(review.attempt.id) : review.itemName}
+						{@const label =
+							review.kind === 'state' ? t('creationSettings.state') : t('appearance.title')}
+						{@render workRow(
+							[label, subject, review.characterName].filter(Boolean).join(' · '),
+							savedReviewStatus(review),
+							() =>
+								void openSavedReview(review).catch((error: unknown) =>
+									toast(errorMessage(error), { tone: 'danger', error })
+								)
+						)}
+					{/each}
 					{#each creatingPending as run (run.id)}
 						{@render workRow(
 							`${t('newCharacterButton.newCharacter')} · ${run.spec.name}`,
@@ -326,12 +406,19 @@
 				</ul>
 			</section>
 		{/if}
+		{#if $queue.recovering && !ui.waitingForTab}
+			<p class="bu-notice" data-size="compact" data-tone="neutral" role="status">
+				{t('tabGuidance.checking')}
+			</p>
+		{/if}
 		{#if ui.waitingForTab}
 			<div class="bu-notice" data-size="compact" data-tone="warning" role="status">
 				<CircleAlert size={18} />
 				<div class="waiting-copy">
-					<h3 class="section-title">{t('activity.waitingTitle')}</h3>
-					<p>{t('activity.waitingBody')}</p>
+					<h3 class="section-title">
+						{t($queue.recovering ? 'tabGuidance.checking' : 'activity.waitingTitle')}
+					</h3>
+					{#if !$queue.recovering}<p>{@render switchTabCopy(t('activity.waitingBody'))}</p>{/if}
 					<!-- Leaving Activity cancels the waiting click (Studio.svelte), so this leaves it the same way: back to
 					     New character when it waited there, so its draft stays. -->
 					<button
@@ -384,7 +471,7 @@
 		{/if}
 		{#if $queue.role === 'follower' && !ui.waitingForTab}
 			<p class="bu-notice" data-size="compact" data-tone="neutral">
-				<CircleAlert size={14} />{t('activity.follower')}
+				<CircleAlert size={14} /><span>{@render switchTabCopy(t('activity.follower'))}</span>
 			</p>
 		{/if}
 		{#if $queue.paused}
@@ -546,8 +633,9 @@
 						data-trail="activity.clear"
 						onclick={clear}
 						disabled={$queue.role === 'follower'}
-						title={$queue.role === 'follower' ? t('activity.clearFollower') : undefined}
-						>{t('activity.clear')}</button
+						title={$queue.role === 'follower'
+							? ownerGuidance(t('activity.clearFollower'), true)
+							: undefined}>{t('activity.clear')}</button
 					>
 				</div>
 				<div style="overflow:auto;max-height:240px">
@@ -577,6 +665,16 @@
 		</details>
 	</div>
 </Sheet>
+
+{#snippet switchTabCopy(text: string)}
+	{text}{#if $queue.role === 'follower'}
+		{@const tab = ownerTabTitle()}
+		{#if tab}
+			{#snippet title()}<strong>{tab}</strong>{/snippet}
+			{' '}<RichMessage key="tabGuidance.findOwner" slots={{ title }} />
+		{/if}
+	{/if}
+{/snippet}
 
 {#snippet modelNote(job: JobRec)}
 	{@const model = jobModelLabel(job)}

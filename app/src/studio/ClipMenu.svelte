@@ -9,11 +9,10 @@
 	import DeleteRow from './DeleteRow.svelte';
 	import RenameRow from './RenameRow.svelte';
 	import { Download, Eye } from './icons.ts';
-	import { displayError } from '../lib/i18n.ts';
-	import { doc, isDemo, openRename, store, ui } from './state.svelte.ts';
+	import { displayTabError } from './tabGuidance.svelte.ts';
+	import { doc, isDemo, openRename, ui } from './state.svelte.ts';
 	import { downloadMoveZip } from './download.svelte.ts';
 	import { moveDeletionBlocked } from './moveActions.svelte.ts';
-	import { savedClipItemGeneration } from './savedClipItemGeneration.ts';
 
 	let {
 		id,
@@ -35,17 +34,12 @@
 		/** Asks before moving it to the Trash. */
 		ontrash: () => void;
 	} = $props();
-	const trashLocked = $derived(displayError(moveDeletionBlocked(id)));
-	// The Fit gear tip points here when View and edit actually offers a generation.
-	const fitsGear = $derived(
-		!inWindow && kind === 'move' && savedClipItemGeneration(store.project, doc.id, id).available
-	);
+	const trashLocked = $derived(displayTabError(moveDeletionBlocked(id)));
 </script>
 
 {#if !inWindow}<button
 		class="row"
 		role="menuitem"
-		data-tip-anchor={fitsGear ? 'generate-items' : undefined}
 		data-trail="clipMenu.details"
 		onclick={() => {
 			close();

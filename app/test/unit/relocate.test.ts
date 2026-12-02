@@ -18,6 +18,7 @@ test('Face to Hair keeps frame references and outfits without losing painted bac
 		...cape,
 		slot: face.id,
 		exportId: 'same-export-id',
+		untucks: ['hair'], // a setting about the slot it moves into is dropped
 		layers: [
 			{
 				...cape.layers[0],
@@ -48,6 +49,7 @@ test('Face to Hair keeps frame references and outfits without losing painted bac
 	const moved = relocateItem(manifest, faceItem, hair)!;
 	expect(moved).toEqual({
 		...faceItem,
+		untucks: undefined,
 		slot: hair.id,
 		layers: [
 			{ ...faceItem.layers[0], id: 'fg', z: hair.z + 2 },

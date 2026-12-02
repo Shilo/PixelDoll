@@ -34,7 +34,8 @@ export const DEFAULT_WARDROBE_ORDER = [
 	'underwear',
 	'waist',
 	'neck',
-	'shoulders'
+	'shoulders',
+	'arm_acc'
 ] as const;
 const LABELS: Record<SlotProfile, string> = {
 	body: 'Base',
@@ -43,6 +44,7 @@ const LABELS: Record<SlotProfile, string> = {
 	face_acc: 'Face',
 	torso_inner: 'Body',
 	arms: 'Hands',
+	arm_acc: 'Arms',
 	legs: 'Legs',
 	feet: 'Feet',
 	back: 'Back',
@@ -76,6 +78,8 @@ const BUILTINS: Slot[] = [
 	{ id: 'torso_outer', z: 60, class: 'worn', anchor: 'neck' },
 	{ id: 'shoulders', z: 65, class: 'worn', anchor: 'neck' },
 	{ id: 'arms', z: 70, class: 'worn', anchor: 'hand_r' },
+	// Bracers and armguards: drawn over gloves, as PixelLab draws its Arms slot over Hands.
+	{ id: 'arm_acc', z: 72, class: 'worn', anchor: 'hand_r' },
 	{ id: 'neck', z: 80, class: 'rigid', anchor: 'neck' },
 	{ id: 'back', z: 90, bgZ: 4, class: 'worn', anchor: 'neck' },
 	{ id: 'facial_hair', z: 100, class: 'rigid', anchor: 'head' },
@@ -132,6 +136,16 @@ export const SLOTS: Slot[] = BUILTINS.map((slot) => {
 	};
 });
 
+/** Exports name each built-in category after its English label in snake_case (Hands: `hands`); saved characters keep
+ *  the permanent keys above (Hands: `arms`), so exports can change their names without touching saved work. */
+export const EXPORT_SLOT_NAMES: ReadonlyMap<string, string> = new Map(
+	BUILTINS.map((slot) => [
+		slot.id,
+		LABELS[slot.id as SlotProfile].toLowerCase().replaceAll(' ', '_')
+	])
+);
+export const exportSlotName = (id: string) => EXPORT_SLOT_NAMES.get(id) ?? id;
+
 export function requireSlot(source: SlotSource, id: string): Slot {
 	const slots: readonly Slot[] = Array.isArray(source)
 		? source
@@ -156,10 +170,16 @@ export function slotOf(slot: SlotRef, source: SlotSource = SLOTS): Slot {
 	return typeof slot === 'string' ? requireSlot(source, slot) : slot;
 }
 
+/** Characters saved on 2026-11-30 may record Hands' behavior, origin or icon as `hands`; it is read as Hands (`arms`)
+ *  without rewriting the character. See docs/known-issues.md. */
+export const savedProfile = <T extends string | undefined>(value: T): T =>
+	(value === 'hands' ? 'arms' : value) as T;
+
 export function behaviorOf(slot: SlotRef): SlotProfile {
 	const resolved = slotOf(slot);
-	const profile =
-		resolved.profile ?? (SLOTS.some((entry) => entry.id === resolved.id) ? resolved.id : undefined);
+	const profile = savedProfile(
+		resolved.profile ?? (SLOTS.some((entry) => entry.id === resolved.id) ? resolved.id : undefined)
+	);
 	if (!profile || !Object.hasOwn(LABELS, profile))
 		throw new Error(`Slot ${resolved.id} has no supported behavior profile.`);
 	return profile as SlotProfile;
@@ -186,7 +206,7 @@ export function createSlot(
 		label: label ?? LABELS[profile],
 		profile,
 		...(template.origin
-			? { origin: template.origin }
+			? { origin: savedProfile(template.origin) }
 			: profile !== 'accessory'
 				? { origin: profile }
 				: {}),

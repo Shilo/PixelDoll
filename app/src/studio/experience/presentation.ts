@@ -8,7 +8,7 @@ import {
 	shownItems,
 	type Frame
 } from '../../lib/compose/compose.ts';
-import { DEFAULT_MOVE } from '../../lib/rig/rig.ts';
+import { DEFAULT_MOVE, PORTRAIT_FACINGS } from '../../lib/rig/rig.ts';
 import { liveClips, type LiveClips } from './liveRoles.ts';
 import { moveLabel } from '../model.ts';
 import type { Img } from '../../lib/image/png.ts';
@@ -594,23 +594,27 @@ export function itemsHiddenIn(a: PresentationAvailability, items: Preset['items'
 	);
 }
 
-/** Exact south still for current-outfit thumbnails; never labels another facing as south. */
-export function southStill(a: PresentationAvailability): Presentation {
-	const base = initial(a, DEFAULT_MOVE, 'south');
-	const sequence =
-		a.animations.get(DEFAULT_MOVE)?.get('south') ??
-		a.animations.get('idle')?.get('south') ??
-		[...a.animations.values()].map((dirs) => dirs.get('south')).find(Boolean);
-	if (sequence)
-		return {
-			...base,
-			kind: 'still',
-			direction: 'south',
-			clip: sequence.clip,
-			cell: sequence.frames[0].cell
-		};
-	const pose = a.stills.get('south');
-	return pose ? { ...base, kind: 'still', direction: 'south', ...pose } : base;
+/** The still for character and outfit thumbnails: the Default (else Idle, else any move) pose in the most front-facing
+ *  view the character has, labeled with that view. */
+export function portraitStill(a: PresentationAvailability): Presentation {
+	for (const direction of PORTRAIT_FACINGS.filter((dir) => a.directions.includes(dir))) {
+		const base = initial(a, DEFAULT_MOVE, direction);
+		const sequence =
+			a.animations.get(DEFAULT_MOVE)?.get(direction) ??
+			a.animations.get('idle')?.get(direction) ??
+			[...a.animations.values()].map((dirs) => dirs.get(direction)).find(Boolean);
+		if (sequence)
+			return {
+				...base,
+				kind: 'still',
+				direction,
+				clip: sequence.clip,
+				cell: sequence.frames[0].cell
+			};
+		const pose = a.stills.get(direction);
+		if (pose) return { ...base, kind: 'still', direction, ...pose };
+	}
+	return initial(a, DEFAULT_MOVE, a.directions[0] ?? null);
 }
 
 export interface PlaybackClock {

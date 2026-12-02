@@ -99,10 +99,14 @@ export function layout(
 	screen: Screen,
 	measuredPlaybackHeight = 0,
 	panelOpen = true,
-	panelSide: PanelSide = 'right'
+	panelSide: PanelSide = 'right',
+	showPlayback = true
 ): Layout {
-	const playbackHeight =
-		screen === 'studio' ? Math.max(PLAYBACK_HEIGHT, measuredPlaybackHeight) : PLAYBACK_HEIGHT;
+	const playbackHeight = !showPlayback
+		? 0
+		: screen === 'studio'
+			? Math.max(PLAYBACK_HEIGHT, measuredPlaybackHeight)
+			: PLAYBACK_HEIGHT;
 	const short = h <= 540,
 		phone = w <= 600;
 	const edge = phone ? 16 : w < 1100 ? 20 : w >= 1920 ? 32 : 24;
@@ -119,7 +123,8 @@ export function layout(
 	// Phone widths and sheets float the view tabs in a row under the bar.
 	const tabs = studio && (sheet || phone) ? VIEW_TABS : 0;
 	// Compact heights (320×568) give the stage enough room for a 2x hero above the playback bar before the sheet grows.
-	const heroFloor = headerBottom + tabs + 16 + PHONE_HERO / 0.75 + 14 + PLAYBACK_HEIGHT + 10;
+	const heroFloor =
+		headerBottom + tabs + 16 + PHONE_HERO / 0.75 + 14 + (showPlayback ? PLAYBACK_HEIGHT : 0) + 10;
 	let sheetHeight = sheet
 		? Math.round(Math.min(h - 250, Math.max(240, h * 0.45), Math.max(200, h - heroFloor)))
 		: 0;

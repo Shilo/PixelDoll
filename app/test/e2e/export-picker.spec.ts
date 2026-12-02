@@ -93,7 +93,7 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 			db = await import(dbPath),
 			{ decodePngBytes, encodePngBytes } = await import(pngPath),
 			{ cellHash } = await import(rigPath);
-		const id = await saveCopy(state.store.project, 'Workspace Alpha');
+		const id = await saveCopy(state.store.project, 'Workspace Alpha', 'walk');
 		const saved = await db.get('projects', id);
 		const other = structuredClone(saved);
 		other.id = 'rig-workspace-beta';
@@ -509,6 +509,14 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 	expect(await readSettings()).toEqual(originalSettings);
 	await sharedVisibility.uncheck();
 	await copySettings.getByRole('button', { name: 'Close', exact: true }).click();
+	await enterStudio(copy);
+	const tryOnTab = copy.getByRole('tab', { name: 'Try on', exact: true });
+	await tryOnTab.click();
+	const looksHeader = copy.locator('[data-try-on-header]');
+	await tryOnTab.hover();
+	await looksHeader.getByRole('button', { name: 'New looks', exact: true }).click();
+	await expect(copy.getByRole('form', { name: 'New looks', exact: true })).toBeVisible();
+	await looksHeader.getByRole('button', { name: 'Close', exact: true }).click();
 	expect(await readSettings()).toEqual(originalSettings);
 	expect(requests).toEqual([]);
 	const copyKey = 'synthetic-workspace-tab-key';
@@ -527,6 +535,8 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 		expect(request.headers().authorization === `Bearer ${expectedCopyKey}`).toBe(true);
 		copyRequests.push(`${request.method()} ${path}`);
 		if (path === '/v2/balance') return route.fulfill({ json: balance });
+		if (path === '/v2/edit-animation-v2')
+			return route.fulfill({ status: 400, json: { detail: 'Synthetic look failure' } });
 		await estimate;
 		return route.fulfill({ status: 400, json: { detail: 'Synthetic estimate failure' } });
 	});
@@ -549,6 +559,22 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 		copy.getByRole('status').filter({ hasText: 'Workspace copy · PixelLab off' })
 	).toBeHidden();
 	expect(copyRequests).toEqual(['GET /v2/balance']);
+	await tryOnTab.hover();
+	await looksHeader.getByRole('button', { name: 'New looks', exact: true }).click();
+	const looksForm = copy.getByRole('form', { name: 'New looks', exact: true });
+	await looksForm.getByRole('slider', { name: 'How many looks?' }).press('Home');
+	await looksForm.getByRole('textbox', { name: 'What is this?' }).fill('Leather vest');
+	await looksForm.getByRole('button', { name: /^Create looks ·/ }).click();
+	await expect
+		.poll(() =>
+			copy.evaluate(async () => {
+				const dbPath = '/src/lib/store/db.ts';
+				const db = await import(dbPath);
+				const jobs = (await db.all('jobs')) as { tag?: string; state: string }[];
+				return jobs.filter((job) => job.tag === 'studio-item-variations').map((job) => job.state);
+			})
+		)
+		.toEqual(['failed']);
 	const job = await copy.evaluate(async () => {
 		const queuePath = '/src/lib/pixellab/queue.ts';
 		const { queue } = await import(queuePath);
@@ -559,7 +585,7 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 	try {
 		await expect
 			.poll(() => copyRequests.filter((request) => request.startsWith('POST ')))
-			.toEqual(['POST /v2/estimate-skeleton']);
+			.toEqual(['POST /v2/edit-animation-v2', 'POST /v2/estimate-skeleton']);
 		await expect.poll(() => blocksUnload(copy)).toBe(true);
 	} finally {
 		releaseEstimate();
@@ -2071,7 +2097,7 @@ test('Settings search opens the shared Export settings from the Studio menu', as
 	const folderAvailable = await page.evaluate(
 		() => 'showDirectoryPicker' in globalThis || 'brave' in navigator
 	);
-	const placeholder = `Search (${folderAvailable ? 47 : 46})`;
+	const placeholder = `Search (${folderAvailable ? 48 : 47})`;
 	await expect(search).toHaveAttribute('placeholder', placeholder);
 	await search.fill('no such preference');
 	await expect(settings.getByRole('status')).toHaveText('No settings match your search.');

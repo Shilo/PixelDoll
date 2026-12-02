@@ -5,6 +5,7 @@ import { loadProject, type StoredProject } from '../../../lib/store/project.ts';
 import * as db from '../../../lib/store/db.ts';
 import { requireSlot } from '../../../lib/items/slots.ts';
 import { PreflightWarning } from '../../../lib/message.ts';
+import { MOVE_TEMPLATES } from '../../../lib/pixellab/routes.ts';
 import { moveLooks } from '../../appearanceDescription.ts';
 import {
 	autoFrame,
@@ -27,7 +28,6 @@ import {
 	movePreflightWarnings,
 	partialMoveFrameIssue,
 	reservedMove,
-	resolveMoveMotionSource,
 	type CreateSpec,
 	type MoveSpec
 } from '../../create.ts';
@@ -43,11 +43,16 @@ import {
 	dirsToCheckStart,
 	estimate,
 	genDirs,
+	isAuthoredAction,
 	moveEstimate,
-	moveFrames
+	moveFrames,
+	moveTemplate,
+	partialMoveTemplateIssue,
+	retainedTemplateRoutes
 } from '../../movePricing.ts';
 import { moveReferenceView, moveStartImages, savedReplacementSource } from '../../moveSource.ts';
 import { nameFrom } from '../../model.ts';
+import { managedMoveAccess } from '../../pixelLabCharacterLink.ts';
 import { promptSuggestions } from '../../promptSuggestions.svelte.ts';
 import { moveRigVersion } from '../../replaceMove.ts';
 import { currentItemDrawing } from '../../settingsDefaults.svelte.ts';
@@ -174,7 +179,7 @@ export async function itemPlan(args: Args): Promise<Planned> {
 		input.method = 'anchor';
 		quote = itemRoute.plan(manifest.rig, ctx, input);
 	}
-	const { gens, minimumTier, calls, cells, minutes, method, poseIssues } = quote;
+	const { gens, minimumTier, calls, cells, minutes, method, model, poseIssues } = quote;
 	const { anims, dirs, clipDirs, standing } = standingCoverage(ctx);
 	const price = {
 		calls,
@@ -183,12 +188,14 @@ export async function itemPlan(args: Args): Promise<Planned> {
 		minutes,
 		minimumTier,
 		method,
+		model,
 		standingClip: standing!,
 		directions: dirs,
 		clipDirections: Object.fromEntries(anims.map((clip) => [clip, clipDirs?.[clip] ?? dirs]))
 	};
 	if (poseIssues.length) return { blocked: { ...price, warnings: poseIssues } };
 	input.method = method;
+	input.model = model;
 	return {
 		plan: {
 			kind: 'item',
@@ -269,15 +276,21 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 	)?.prompt;
 	const description = prompt || prior?.source?.action_description || suggested || canonical;
 	const builtIn = (action || redraw) && description.trim() === canonical;
-	const source = model === 'skeleton-v3' && !startFrom && rec.character?.id;
-	if (source && (!app.key || app.keyRejected))
+	const motionAction = builtIn ? action || redraw : undefined;
+	const linked =
+		model === 'skeleton-v3' &&
+		!startFrom &&
+		manifest.rig.sideFacingAngle !== 22.5 &&
+		(!isAuthoredAction(motionAction) || Object.hasOwn(MOVE_TEMPLATES, motionAction))
+			? rec.character
+			: undefined;
+	if (linked?.id && (!app.key || app.keyRejected))
 		throw new AgentError(
 			'Connect PixelLab in Studio to check the saved character skeleton.',
 			'needs_user'
 		);
-	const motionSource = source
-		? await resolveMoveMotionSource(app.key, source, signal)
-		: 'standalone';
+	const access = linked?.id ? await managedMoveAccess(app.key, linked, project, signal) : undefined;
+	const motionSource = access?.source ?? 'standalone';
 	const counts = moveFrameCounts(model, manifest.rig.cell.w);
 	const keptFrames = prior && dirs.length < drawn.length ? prior.cells : undefined;
 	const frames =
@@ -295,7 +308,7 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 		throw new AgentError(`Choose a supported frame count: ${keptFrames ?? counts.join(', ')}.`);
 	const spec: MoveSpec = {
 		id,
-		action: builtIn ? action || redraw : undefined,
+		action: motionAction,
 		text: description,
 		frames: prior?.cells ?? 8,
 		animation: {
@@ -314,11 +327,20 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 		poseStyle: 'visible-side-v1',
 		seed: freshSeed()
 	};
+	if (
+		moveTemplate(spec) &&
+		((spec.replace && retainedTemplateRoutes(manifest, id, dirs).includes(null)) ||
+			(access && dirs.some((direction) => !access.templateDirections.includes(direction))))
+	)
+		delete spec.action;
 	spec.appearance = moveLooks(rec, spec);
 	spec.approvedStartChecks = dirsToCheckStart(manifest, spec);
 	if (motionSource === 'standalone' && spec.approvedStartChecks.length)
 		spec.animation!.frameCount = moveFrames(manifest, spec);
-	const issue = bodyMoveIssue(manifest, spec) ?? partialMoveFrameIssue(manifest, spec, dirs.length);
+	const issue =
+		bodyMoveIssue(manifest, spec) ??
+		partialMoveTemplateIssue(manifest, spec, dirs) ??
+		partialMoveFrameIssue(manifest, spec, dirs.length);
 	if (issue) throw issue;
 	if (
 		dirs.some((dir) => {
@@ -358,6 +380,7 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 				if (
 					!now ||
 					moveRigVersion(now) !== version ||
+					now.character?.verifyStanding !== rec.character?.verifyStanding ||
 					moveLooks(now) !== moveLooks(rec) ||
 					Object.hasOwn(now.moveReviews ?? {}, id) ||
 					stoppedMove() ||

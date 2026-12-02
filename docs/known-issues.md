@@ -18,6 +18,9 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
   update. A navigation that starts within a few milliseconds of that close sometimes never sees the activation and spins
   until reload; a reload or a new tab then loads normally. No PixelDoll worker code runs in that window, and a person
   reopening by hand is far slower. The end-to-end test waits for activation before reopening (2026-11-10 stress runs).
+- **Tab names during an update.** Tabs from before and after the change to numbered titles use general guidance when
+  pointing to each other. Reloading the older tabs restores named guidance. If another tab takes a number during a
+  reload, the reloading tab uses the lowest available number.
 
 ## Desktop app and MCP
 
@@ -44,10 +47,11 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
   but before its queue record is written, Studio will not resend it. Review Activity before deciding whether to discard
   the attempt and approve a new generation.
   Library backups preserve saved art, not pending State attempts or their job receipts.
-- **Original generations are not archived.** The Library download zips the raw results still kept in this device's jobs
+- **Original generations depend on the device.** The Library download zips the raw results still kept in this device's jobs
   ledger for requests a saved character names. Finished records are pruned after a week and "Clear finished" sweeps their
-  images, so older results, discarded drafts and deleted items cannot be recovered. Library backups carry artwork and
-  receipts, never raw results.
+  images, so older results, discarded drafts and deleted items cannot be recovered. Library backups carry saved
+  characters and completed Try on artwork, including completed frames from partial fits. Restoring a backup keeps those
+  results available without restarting their requests. The generation ledger stays on the device.
 - **Canceling a managed State does not guarantee a refund.** In a trial-account check, PixelLab reported cancellation
   and $0 job usage, but the child later completed and the balance fell by 10 generations. Do not retry uncertain jobs
   or use that cancellation receipt as proof of no charge.
@@ -111,6 +115,11 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
 
 - **Generation is not bit-repeatable.** Same request + seed ≠ same pixels, so base frames are frozen and never
   regenerated; changing the base (`baseHash`) makes existing items stale.
+- **Standing gear models can produce different designs.** Automatic uses Pro Flash for eligible characters with one drawn
+  direction, including a mirrored opposite direction. The live samples confirm charges and usable output on the tested
+  gear. They do not establish matching design quality between Pro Flash and Pro across all categories or prompts. The
+  AI model choice in Advanced offers Pro for the standing design. See the
+  [live routing and item evidence](research/2026-12-01-low-direction-items/README.md).
 - **Mirrored directions flip handedness and one-sided items** (west holds the sword in the left hand; an eyepatch, a single
   pauldron, a side part or a quiver on one shoulder moves to the other side). New forms default to Top-down 8, which
   mirrors the west views; Unique 8 or turning off a mirror gives independent views, and old projects stay mirrored.
@@ -294,6 +303,40 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
   need a user-confirmed layout mapper.
 - If PixelLab cannot find joints on a saved standing original that is separate from the Standing clip, Fix frames
   cannot replace that original. Import a new copy with clearer standing artwork to use pose setup.
+
+### PixelLab characters and paper dolls
+
+Verified on 2026-11-30 against every character on the owner's accounts and live website downloads (PR 10). These are
+limits of what PixelLab provides:
+
+- **Separate equipment needs one manual download.** PixelLab's API, its character ZIP and an import by ID or from the
+  library carry the body only (a paper-doll base comes in bare). Items are handed out only by the website's Export →
+  **Equipment spritesheets (ZIP)**, the same file as the Equipment section's **Download everything**
+  (`layers/paperdoll.json`). Import from PixelLab therefore offers **Open character in
+  PixelLab** plus a drop for that ZIP. It is not picked up from the Downloads folder automatically: Chrome and Edge
+  refuse to share the Downloads folder itself (folders inside it work), and browsers save there by default.
+- **Worn outfit comes from the outfit sheet.** `paperdoll.json` does not say which variant is worn. PixelDoll matches each
+  slot against the download's "with the outfit" standing sheet; without that sheet it falls back to the variant drawn on
+  the most frames.
+- **The name is the state's.** The download has no character name; PixelDoll uses the name in its sheet files (often
+  `Idle`). Rename during import.
+- **Only the base pose.** The format allows more paper-doll poses, but PixelLab's website cannot make them yet, so extra
+  poses are left out with a note and that path is untested on real data.
+- **PixelLab artifacts stay.** Moves are imported exactly as drawn, including stray marks PixelLab sometimes paints
+  above a character.
+- **Oblique characters** import as high top-down, as PixelLab's own ZIP labels them; PixelLab's v3 calls have no oblique
+  camera for new items and moves.
+- **Directions without a move canvas offset** (older PixelLab data) are centered by size, as other PixelLab ZIPs are.
+- **256 px frames.** PixelLab grows a move's canvas past a 256 px character when the motion needs room, but its own
+  skeleton, dressing and motion tools stop at 256 px, so PixelDoll keeps 256 px cells. A move direction or item frame
+  whose art reaches past the cell is left out with a note; the rest of the character imports.
+
+- **Characters saved on 2026-11-30 while Hands was keyed `hands` keep that key.** For about two hours Hands was saved as
+  `hands` and Arms as `arms`; both are back to `arms` (Hands) and `arm_acc` (Arms), with no migration (owner decision).
+  Such a character loads, wears and exports everything, but its gloves show in an extra "Hands" category (exported as
+  `hands_2`), and bracers saved then stay in the Hands key, which keeps the label Arms. That extra "Hands" category,
+  and the custom "Arms" category of a paper doll imported that morning, cannot share their items to another character
+  until the category is renamed. Re-import the character to sort them.
 
 ## Shared items between characters
 

@@ -17,7 +17,7 @@
 		"open": "Buka"
 	},
 	"recentlyDeleted": {
-		"empty": "Tempat sampah kosong. Karakter, item, kategori, gerakan, dan status yang Anda pindahkan ke sini disimpan hingga 30 hari.",
+		"empty": "Tempat sampah kosong.",
 		"kept": "Disimpan hingga 30 hari, maksimal 50 entri.",
 		"restoreNamed": "Pulihkan {name}",
 		"deleteForeverNamed": "Hapus {name} permanen",
@@ -38,7 +38,9 @@
 			"category": "Kategori",
 			"move": "Gerakan",
 			"state": "Status",
-			"outfit": "Pakaian"
+			"outfit": "Pakaian",
+			"shopDraft": "Desain",
+			"shopFolder": "Koper"
 		},
 		"errors": {
 			"gone": "Ini tidak lagi ada di tempat sampah.",
@@ -54,8 +56,6 @@
 		},
 		"restoring": "Memulihkan…",
 		"confirmBodyCharacter": "Semua bagiannya yang lain di tempat sampah juga dihapus. Tindakan ini tidak dapat dibatalkan.",
-		"confirmRestore": "Tekan lagi untuk memulihkan",
-		"confirmRestoreNamed": "Tekan lagi untuk memulihkan {name}",
 		"daysLeft": {
 			"other": "tersisa {count} hari"
 		},
@@ -114,6 +114,7 @@
 			"title": "Hapus semua pekerjaan lokal?",
 			"body": "Karakter, pakaian, draf, tempat sampah, dan aktivitas di perangkat ini dihapus permanen. Ini tidak dapat dibatalkan. PixelDoll dimuat ulang setelahnya.",
 			"generating": "Selesaikan atau abaikan pekerjaan pembuatan yang tertunda sebelum menghapus pekerjaan lokal. Tidak ada yang dihapus.",
+			"review": "Simpan atau buang pratinjau Anda di Aktivitas sebelum menghapus pekerjaan lokal. Tidak ada yang dihapus.",
 			"uncertain": "Beberapa panggilan PixelLab mungkin telah ditagih tanpa hasil. Tinjau dan bersihkan dulu di Aktivitas. Tidak ada yang dihapus.",
 			"otherTabs": "Tutup tab dan jendela PixelDoll lainnya, lalu coba lagi. Tidak ada yang dihapus.",
 			"unsupported": "Browser ini tidak dapat memastikan bahwa tab PixelDoll lainnya sudah ditutup, jadi tidak ada yang dihapus.",
@@ -320,13 +321,14 @@
 		"mirrorFrom": "Cerminkan {name} dari {source}"
 	},
 	"directionProblem": {
+		"slightTurnMirror": "Pertahankan tampilan cermin. Agar bisa dipakai sendiri, tampilan ini perlu gambar putaran kecilnya sendiri.",
 		"offCenterLayer": "Karakter ini memiliki lapisan yang tidak terpusat dan tidak dapat dicerminkan.",
 		"keepOne": "Pertahankan setidaknya satu arah.",
 		"duplicate": "Setiap arah hanya dapat digunakan sekali.",
 		"unavailable": "Arah tersebut tidak tersedia untuk karakter ini.",
 		"mirrorSource": "Pertahankan arah {source} atau nonaktifkan cerminan untuk arah {mirror}.",
 		"moveArtwork": "Pertahankan arah yang memiliki gambar untuk {moves}.",
-		"equipmentArtwork": "Pertahankan satu arah yang punya gambar untuk {items}, atau pindahkan item itu ke tempat sampah dulu."
+		"equipmentArtwork": "Pertahankan satu arah yang punya gambar untuk {items}."
 	},
 	"directionNames": {
 		"south": "Selatan",
@@ -453,6 +455,14 @@
 		"noGenerationDetailsWereSavedForThis": "Tidak ada detail generasi yang tersimpan untuk karakter ini."
 	},
 	"directionsSheet": {
+		"earlierArtwork": "Unduh arah sebelumnya",
+		"skipFit": "Lewati penyesuaian",
+		"fitDirection": "Pratinjau {from} pada {to}",
+		"keepsLooks": "Tampilan coba tetap tersimpan dalam pose aslinya.",
+		"previewLabel": "Pratinjau karakter dasar",
+		"previewRemoved": "Arah {direction} akan dihapus",
+		"confirmUnlink": "Menonaktifkan pencerminan untuk {directions} mempertahankan bingkai saat ini sebagai tampilan mandiri.",
+		"itemsWithoutArtwork": "Item berikut tetap ada di lemari, tetapi tidak memiliki gambar di arah yang dipertahankan: {items}.",
 		"characterUnavailable": "Karakter tersimpan ini tidak lagi tersedia.",
 		"removed": {
 			"other": "{count} arah dihapus"
@@ -683,7 +693,8 @@
 		"titleDrawBehindThePreviousLayer": "Gambar di belakang lapisan sebelumnya",
 		"backward": "Ke belakang",
 		"makeFor": "Buat untuk animasi {move}",
-		"hideWhenWorn": "Item yang dicentang disembunyikan saat {name} dikenakan."
+		"hideWhenWorn": "Item yang dicentang disembunyikan saat {name} dikenakan.",
+		"showWholeUnder": "Tampilkan {slot} utuh di bawahnya"
 	},
 	"newCharacterButton": {
 		"newCharacter": "Karakter baru",
@@ -700,7 +711,12 @@
 		"saveALookToSwitchBetweenOutfits": "Simpan penampilan agar Anda dapat berganti setelan di game.",
 		"outfitName": "Nama setelan",
 		"saveCurrentLook": "Simpan penampilan ini",
-		"noMatchingOutfits": "Tidak ada setelan yang cocok"
+		"noMatchingOutfits": "Tidak ada setelan yang cocok",
+		"noItems": "Tanpa item",
+		"defaultColors": "Warna bawaan",
+		"colorsChanged": {
+			"other": "{count} warna diubah"
+		}
 	},
 	"pwaNotice": {
 		"readyToUpdateReloading": "Siap diperbarui. Memuat ulang…",
@@ -833,6 +849,16 @@
 		"makeYourOwn": "Buat sendiri",
 		"labelMakeMissingEquipmentFrames": "Buat frame perlengkapan yang belum ada"
 	},
+	"tabGuidance": {
+		"ownerChanged": "Tab yang menjalankan PixelDoll telah berubah. Periksa tab atau jendela PixelDoll yang terbuka, lalu coba lagi.",
+		"checking": "Memeriksa pekerjaan yang tersimpan di tab ini.",
+		"storageBlocked": "Tutup tab atau jendela PixelDoll yang lebih lama, lalu muat ulang tab ini.",
+		"findOwner": "Cari “{title}” di tab atau jendela browser.",
+		"findStorage": "Tab atau jendela PixelDoll yang terbuka mencakup {titles}.",
+		"continueHere": "Lanjutkan di tab ini",
+		"waiting": "Menunggu tab lain menyelesaikan pekerjaannya.",
+		"unavailable": "Tab ini tidak dapat mengambil alih. Periksa pekerjaan atau tinjauan di tab lain, lalu coba lagi."
+	},
 	"studio": {
 		"workspaceCopyTabTitle": "Salinan ruang kerja · PixelDoll",
 		"previewTitle": "Prarilis · v{version}",
@@ -867,6 +893,7 @@
 		"riderPoseMissing": "Tanpa {directions}",
 		"riderPoseHides": "Disembunyikan saat menunggang, tidak ada gambar untuk pose ini: {items}",
 		"otherTab": "Tab lain",
+		"tabTitle": "Tab · {title}",
 		"updateToVVersion": "Perbarui ke v{version}",
 		"pixelLabAccount": "Akun PixelLab",
 		"lightMode": "Mode terang",
@@ -985,6 +1012,7 @@
 		"movesOffMounted": "Pilih animasi di Pratinjau. Saat menunggang, gerakan mengikuti Pose penunggang di pengaturan tunggangan.",
 		"movesOffWalking": "Pilih animasi di Pratinjau. Pengaturan Mode bermain menentukan animasi yang diputar di sini.",
 		"tabWardrobe": "Lemari",
+		"tabShop": "Coba pakai",
 		"tabColors": "Warna",
 		"tabOutfits": "Setelan",
 		"tabStates": "Keadaan",
@@ -1214,7 +1242,9 @@
 		"notRecorded": "Tersimpan, tetapi perubahan ini tidak dapat dibatalkan: beberapa frame-nya tidak lagi tersimpan.",
 		"busy": "Tunggu hingga Urungkan atau Ulangi terakhir selesai. Jika tidak pernah selesai, muat ulang halaman.",
 		"notInHistory": "Langkah ini sudah tidak ada di riwayat.",
-		"saveFailed": "Perubahan terakhir Anda tidak dapat disimpan. Atasi kesalahan penyimpanan, lalu coba lagi."
+		"saveFailed": "Perubahan terakhir Anda tidak dapat disimpan. Atasi kesalahan penyimpanan, lalu coba lagi.",
+		"showWholeUnder": "Tampilkan {name} utuh di bawahnya",
+		"trimUnder": "Pangkas {name} di bawahnya"
 	},
 	"export": {
 		"sheet": {
@@ -1441,7 +1471,7 @@
 		"standingState": "Varian pose berdiri",
 		"standingStateHint": "Menggunakan tampilan statis dari tiap arah pada varian ini.",
 		"movesTitle": "Animasi yang akan diimpor",
-		"movesHint": "Animasi mempertahankan tampilan varian asalnya. Hapus centang pada versi yang tidak Anda inginkan.",
+		"movesHint": "Animasi mempertahankan tampilan variannya.",
 		"stateMoves": {
 			"other": "{name} · {count} animasi"
 		},
@@ -1466,13 +1496,12 @@
 		"previewNamed": "Pratinjau {name}",
 		"character": "karakter",
 		"untitledCharacter": "Karakter tanpa nama",
-		"libraryCounts": "{directions} · {moves}",
 		"count": {
 			"states": {
 				"other": "{count} keadaan"
 			},
 			"separateItems": {
-				"other": "{count} item terpisah"
+				"other": "{count} item perlengkapan"
 			}
 		},
 		"previousCharacterPage": "Halaman karakter sebelumnya",
@@ -1486,23 +1515,20 @@
 		"previewZip": "Pratinjau ZIP karakter",
 		"previewCharacter": "Pratinjau karakter",
 		"preview": "Pratinjau",
-		"appearanceTip": "Pakaian yang digambar bisa terlihat di balik perlengkapan.",
-		"appearanceTipPath": "Untuk melepas atau mengubahnya setelah impor:",
-		"appearanceTipSteps": "Tekan {name} di bilah atas → tekan {action}",
+		"appearanceTip": "Pakaian yang digambar di tubuh bisa terlihat di balik perlengkapan. Untuk mengubahnya nanti, gunakan {action}.",
 		"previewArtwork": "Pratinjau impor karakter",
 		"stalePreview": "Menampilkan pratinjau terakhir. Perbarui pilihan Anda untuk melanjutkan.",
 		"previewSummary": "{directions} · {states} · {moves} · {items}",
+		"previewSummaryNoItems": "{directions} · {states} · {moves}",
 		"updatingPreview": "Memperbarui pratinjau…",
 		"characterName": "Nama karakter",
-		"directionsHint": "Gunakan panah untuk mempertahankan atau melewati tampilan. Tombol cermin membalik tampilan dari arah berlawanan. Nonaktifkan sebelum mengimpor untuk mempertahankan gambar asli. Jika tidak ada gambar asli, frame terbalik menjadi tampilan tersendiri.",
+		"directionsHint": "Gunakan panah untuk mempertahankan atau melewati tampilan. Tombol cermin membalik tampilan dari arah berlawanan.",
 		"replaceDirectionArt": "Impor ini mengganti gambar asli untuk {directions} dalam salinan ini. Sumbernya tidak berubah.",
 		"unavailablePresets": "Prasetel yang tidak tersedia memerlukan tampilan yang tidak ada dalam ZIP ini.",
 		"directionsToImport": "Arah yang akan diimpor",
 		"previewDirection": "Pratinjau: {direction}",
 		"noDirections": "Tidak ada arah yang dipilih",
 		"previewDirectionLabel": "Arah pratinjau",
-		"setupNext": "Tinjau penyiapan rig setelah impor",
-		"setupNextHint": "Anda bisa langsung mengenakan perlengkapan, melihat pratinjau, mengekspor, atau membuat animasi. Anda dapat meninjau penyiapan rig nanti dari menu karakter.",
 		"saving": "Menyimpan salinan lokal Anda…",
 		"preparing": "Menyiapkan karakter Anda…",
 		"note": "Gratis · Menyimpan salinan lokal baru",
@@ -1512,7 +1538,6 @@
 		"untitledState": "Varian tanpa nama",
 		"warning": {
 			"noRoom": "Ruang untuk animasi tidak ditambahkan karena karakter ini memiliki terlalu banyak piksel gambar. Gunakan Sesuaikan frame setelah mengimpor untuk menambahkannya.",
-			"fixedBase": "Siapkan rig pose untuk menyesuaikan perlengkapan. Gerakan dan status dapat dibuat sebelum penyiapan.",
 			"frameCounts": "Jumlah frame “{move}” berbeda di setiap arah. Setiap arah diimpor sebagai animasi terpisah agar semua frame asli dan durasi tiap arah tetap utuh.",
 			"skippedMove": "“{move}” tidak disertakan: frame animasinya tidak bisa dibaca. Ekspor lagi dengan frame bernomor satu per satu.",
 			"skippedDirection": "“{move}” yang menghadap {direction} tidak disertakan: frame-nya kosong, hilang, atau tidak berurutan.",
@@ -1520,7 +1545,14 @@
 			"semiAlpha": "Tepi yang transparan sebagian diubah menjadi transparansi khas pixel art.",
 			"upscaledBase": "Gambar berdiri tampak diperbesar {scale}x. Gambar tetap seperti apa adanya: item yang dibuat darinya memakai lebih banyak piksel, mencampur ukuran piksel, dan pewarnaan ulang kurang bersih. Impor gambar asli 1x jika ada.",
 			"detailsDropped": "Beberapa detail karakter yang tersimpan rusak dan tidak disertakan. Siapkan rig pose-nya lagi jika perlu.",
-			"compressedBase": "Gambar berdiri tampak terkompresi atau diskalakan ulang: banyak warnanya hanya muncul sekali. Gambar tetap seperti apa adanya: item yang dibuat darinya lebih sulit dipotong, diwarnai ulang, dan disejajarkan. Impor gambar aslinya jika bisa."
+			"compressedBase": "Gambar berdiri tampak terkompresi atau diskalakan ulang: banyak warnanya hanya muncul sekali. Gambar tetap seperti apa adanya: item yang dibuat darinya lebih sulit dipotong, diwarnai ulang, dan disejajarkan. Impor gambar aslinya jika bisa.",
+			"stateMovesLeftOut": "Animasi dari “{state}” tidak disertakan: varian itu memakai ukuran karakter atau sudut kamera yang berbeda. Impor sebagai karakter terpisah.",
+			"paperDollPoses": "Hanya pose dasar yang diimpor. Pose boneka kertas lainnya tidak disertakan.",
+			"paperDollVariant": "“{item}” tidak disertakan: tidak ada gambarnya dalam ekspor ini.",
+			"paperDollLayers": "Beberapa frame “{item}” tidak disertakan: tidak pas dengan frame karakter.",
+			"tooManyMoves": "Hanya {kept} animasi pertama yang diimpor; {left} lainnya tidak disertakan. Karakter dapat memiliki hingga 99 animasi selain pose berdiri.",
+			"obliqueView": "PixelLab menggambar karakter ini dalam tampilan oblik. Gambarnya tetap seperti aslinya; item dan animasi baru memakai kamera atas tinggi, jadi periksa kecocokannya.",
+			"skippedOversized": "“{move}” yang menghadap {direction} tidak disertakan: gambarnya keluar dari frame karakter."
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1572,9 +1604,43 @@
 			"frameImage": "{path} bukan PNG atau melebihi batas ukuran impor.",
 			"cutPixels": "{path} akan kehilangan {cut} piksel terlihat dalam sel berukuran {frame} px. Impor karakter yang lebih kecil. Skala gambar tidak pernah diubah.",
 			"emptyFrame": "{path} adalah frame kosong.",
-			"nameLength": "Masukkan nama karakter sepanjang 1–60 karakter."
+			"nameLength": "Masukkan nama karakter sepanjang 1–60 karakter.",
+			"paperDollShape": "Ekspor boneka kertas ini memiliki paperdoll.json yang tidak valid. Unduh lagi dari PixelLab.",
+			"paperDollFile": "Ekspor boneka kertas ini tidak memiliki {path}. Unduh lagi dari PixelLab.",
+			"pixelLabPending": "PixelLab masih membuat karakter ini. Coba impor lagi setelah selesai.",
+			"pixelLabNotFound": "PixelLab tidak dapat menemukan karakter ini.",
+			"pixelLabFailed": "PixelLab tidak dapat menyelesaikan karakter ini, jadi tidak ada yang bisa diimpor.",
+			"pixelLabExport": "Ekspor PixelLab gagal ({status}). Coba lagi nanti.",
+			"pixelLabTooLarge": "ZIP karakter ini melebihi batas impor 64 MB.",
+			"pixelLabEmpty": "PixelLab mengembalikan ekspor kosong.",
+			"noEquipment": "ZIP ini tidak berisi item PixelLab. Di PixelLab, pilih Export → Equipment spritesheets (ZIP)."
 		},
-		"titleFile": "Impor dari file"
+		"titleFile": "Impor dari file",
+		"movesLeftOut": "Animasi dan varian tanpa gambar di arah ini tidak disertakan: {moves}.",
+		"movesMismatch": "Animasi ini memakai ukuran karakter atau sudut kamera yang berbeda. Impor varian itu sebagai karakter terpisah.",
+		"equipment": {
+			"title": "Item perlengkapan terpisah (opsional)",
+			"hint": "Untuk paper doll, ekspor ZIP Equipment spritesheets dari PixelLab lalu letakkan di sini untuk menambahkan perlengkapannya sebagai item terpisah.",
+			"instructions": "Petunjuk",
+			"steps": {
+				"open": "Pilih {open} di PixelLab.",
+				"export": "Di halaman karakter, pilih {export} di bagian atas, lalu {equipment}.",
+				"drop": "Letakkan ZIP yang diunduh di mana saja di sini, atau pilih {drop}."
+			},
+			"example": "Contoh dari PixelLab",
+			"menuImage": "Menu Export PixelLab dengan Equipment spritesheets (ZIP) disorot",
+			"open": "Buka karakter di PixelLab",
+			"openName": "Buka karakter",
+			"zip": "ZIP perlengkapan",
+			"drop": "Letakkan ZIP di sini atau pilih file",
+			"release": "Lepas untuk menambahkan perlengkapan",
+			"added": {
+				"other": "{count} item perlengkapan ditambahkan."
+			},
+			"mismatch": {
+				"other": "ZIP ini menunjukkan tubuh yang berbeda. Pastikan karakternya sama. {count} item perlengkapan ditambahkan."
+			}
+		}
 	},
 	"incompatible": {
 		"error": {
@@ -1764,6 +1830,7 @@
 			"waist": "Pinggang",
 			"neck": "Leher",
 			"shoulders": "Bahu",
+			"arm_acc": "Lengan",
 			"accessory": "Aksesori"
 		},
 		"icons": {
@@ -1776,7 +1843,6 @@
 			"hair": ["rambut panjang dikepang", "rambut pendek runcing", "rambut ekor kuda"],
 			"face_acc": ["kacamata bulat", "penutup mata", "topeng bandit"],
 			"torso_inner": ["rompi kulit", "baju zirah rantai", "tunik biru"],
-			"arms": ["sarung tangan kulit", "sarung tangan zirah besi", "balutan kain"],
 			"legs": ["celana panjang cokelat", "pelindung tulang kering dari pelat", "rok lipit"],
 			"feet": ["bot kulit", "sandal", "pelindung kaki dari besi"],
 			"back": ["jubah merah", "ransel perjalanan", "wadah anak panah"],
@@ -1788,7 +1854,9 @@
 			"waist": ["ikat pinggang kulit", "selempang merah", "kantong ikat pinggang"],
 			"neck": ["jimat emas", "syal wol", "kalung manik-manik"],
 			"shoulders": ["pelindung bahu dari baja", "mantel bahu berbulu"],
-			"accessory": ["bros kuningan", "pita berbentuk kupu-kupu", "kantong jimat"]
+			"accessory": ["bros kuningan", "pita berbentuk kupu-kupu", "kantong jimat"],
+			"arms": ["sarung tangan kulit", "sarung tangan zirah besi", "balutan kain"],
+			"arm_acc": ["pelindung lengan kulit", "pelindung lengan baja", "balutan kain lengan"]
 		},
 		"enterName": "Masukkan nama.",
 		"nameExists": "{name} sudah ada.",
@@ -1982,6 +2050,7 @@
 			"downloadZip": "Unduh ZIP karakter",
 			"downloadZipNote": "Memerlukan UUID karakter yang valid atau tautan pembuat karakter PixelLab. Unduhan publik tanpa token akun dan tanpa generasi. ZIP diperiksa dan disimpan secara lokal.",
 			"createBase": "Buat karakter dasar",
+			"facingRotation": "Buat putaran kecil · {direction}",
 			"dressFrozen": {
 				"other": "Kenakan perlengkapan pada frame terkunci · {count} frame"
 			},
@@ -2076,6 +2145,7 @@
 		"titleSetup": "{name}: penyiapan karakter",
 		"titleRegistering": "{name}: menyiapkan tampilan",
 		"titleDrawing": "{name}: menggambar karakter",
+		"titleFacingRotation": "{name}: memutar tampilan {direction}",
 		"titleMoveMotion": "{name}: gerakan {move}, {direction}",
 		"titleMoveView": "{name}: {move}, {direction}",
 		"state": {
@@ -2277,6 +2347,19 @@
 		}
 	},
 	"setup": {
+		"pixelLabLink": "Tautan karakter PixelLab",
+		"pixelLabCharacterId": "ID karakter PixelLab",
+		"showPixelLabCharacterId": "Tampilkan ID karakter",
+		"hidePixelLabCharacterId": "Sembunyikan ID karakter",
+		"managePixelLabLink": "Kelola tautan PixelLab…",
+		"replacePixelLabLink": "Ganti tautan",
+		"pixelLabUnlinked": "Belum tertaut",
+		"pixelLabLinked": "Tertaut",
+		"viewPixelLabCharacter": "Lihat di PixelLab",
+		"pixelLabLinkHelp": "Gunakan karakter asli dengan tampilan berdiri yang cocok.",
+		"pixelLabLinkSaved": "Tautan PixelLab disimpan.",
+		"pixelLabLinkBusy": "Selesaikan proses pembuatan yang tertunda sebelum mengganti tautan PixelLab.",
+		"pixelLabLinkReview": "Selesaikan peninjauan gerakan yang tertunda sebelum mengganti tautan PixelLab.",
 		"warnings": {
 			"headroom": "Arah {direction} menyisakan {count} px di atas kepala; tatanan rambut yang tinggi atau topi mungkin memerlukan ukuran frame yang lebih besar.",
 			"keptFrames": "{name} mempertahankan frame yang sudah ada. Buat lagi setelah penyiapan agar item ini ikut dianimasikan pada animasi berikutnya.",
@@ -2292,7 +2375,7 @@
 		"cameraDefault": "Pendaftaran pose memakai rig humanoid dengan kamera agak dari atas karena tidak ada sudut kamera yang tersimpan. Pastikan sudutnya cocok dengan gambar sebelum memulai penyiapan.",
 		"previewLabel": "Referensi berdiri untuk penyiapan rig",
 		"standingHelp": "Pose netral untuk menyesuaikan perlengkapan.",
-		"reconnect": "Hubungkan kembali ke PixelLab",
+		"reconnect": "Daftarkan ke PixelLab",
 		"standingReference": "Referensi berdiri",
 		"changeStanding": "Pilih pose berdiri lain",
 		"chooseRest": "Gunakan pose berdiri yang jelas dari setiap arah. Frame pertama menjadi referensi.",
@@ -2312,7 +2395,6 @@
 		"keepWorking": "Anda bisa terus bekerja. Penyiapan dilanjutkan setelah memuat ulang.",
 		"pixelsUnchanged": "Piksel yang sudah ada tidak berubah",
 		"setUpRig": "Siapkan rig",
-		"setUp": "Siapkan",
 		"steps": {
 			"joints": "Mencari sendi di setiap frame",
 			"register": "Menghubungkan tampilan berdiri",
@@ -2347,6 +2429,8 @@
 			"creationIdentityBelongsAnother": "Identitas pembuatan ini milik karakter tersimpan lain. Mulai karakter baru untuk menyimpan keduanya.",
 			"creationAttemptSavedFingerprint": "Percobaan pembuatan ini tidak memiliki sidik data tersimpan.",
 			"creationAttemptInvalidProject": "Identitas proyek pada percobaan pembuatan ini tidak valid. Mulai karakter baru.",
+			"facingAngleUnavailable": "Pilih kamera samping dan hanya arah timur atau barat untuk mengatur sudut hadap.",
+			"facingAngleFrame": "PixelLab tidak bisa membuat putaran kecil yang layak untuk {direction}.",
 			"reviewedJointCheckHashes": "Hash pemeriksaan sendi yang ditinjau tidak valid. Tinjau ulang frame tubuh dan biayanya.",
 			"jointCheckRecoveryIntent": "Instruksi pemulihan pemeriksaan sendi tidak valid.",
 			"bodyColorRepairIntent": "Instruksi perbaikan warna tubuh tidak valid.",
@@ -2579,6 +2663,14 @@
 			"directionsSection": "Arah karakter",
 			"directionsHelp": "Pilih tampilan yang ingin dipertahankan dan dianimasikan. V3 terlebih dahulu membuat kedelapan tampilan asli. Tombol cermin di sebelah arah membalik tampilan pasangannya secara horizontal. Tombol biru menandai tampilan hasil cerminan, sehingga tangan bertukar sisi di sana (pedang di Tangan utama terlihat di tangan kiri). Karakter dengan 8 arah unik mempertahankan masing-masing tangan. Nonaktifkan cerminan untuk memakai gambar asli arah itu. Untuk satu arah hadap, pilih Gulir samping 2 arah lalu nonaktifkan B.",
 			"directionPresets": "Prasetel arah",
+			"facingAngle": {
+				"help": "Model AI di pengaturan Lanjutan tetap menggambar karakter. Putar sedikit memakai PixMiniMax dengan target 22,5°. Sudutnya bisa berbeda.",
+				"label": "Sudut hadap",
+				"profile": "Tampak samping",
+				"slight": "Sedikit menoleh",
+				"threeQuarter": "Tiga perempat",
+				"degrees": "{angle}°"
+			},
 			"facingDirections": "Arah hadap",
 			"modelHelp": "Model PixelLab yang menggambar karakter. Pilihan ukuran tubuh dan opsi berbeda untuk tiap model, jadi kontrolnya ikut berubah. Semua model mendaftarkan karakter dengan V3, sehingga animasi dan item bekerja dengan cara yang sama.",
 			"outlineHelp": "Petunjuk gaya garis tepi untuk Character V3. Model mungkin tidak mengikutinya secara persis.",
@@ -2781,7 +2873,20 @@
 		"moreTemplates": "Templat lainnya",
 		"moreTemplatesHelp": "Gerakan bawaan PixelLab. Templat menggantikan teks, memerlukan karakter yang terdaftar di PixelLab, dan lebih mahal daripada gerakan yang dijelaskan.",
 		"chooseTemplate": "Pilih templat…",
-		"templateUnavailable": "Templat memerlukan gerakan Skeleton V3 pada karakter yang terdaftar di PixelLab, tanpa bingkai awal.",
+		"templateUnavailableSlightTurn": "Karakter yang sedikit berputar menggunakan gambar tersimpan untuk gerakan. Pilih Deskripsikan untuk membuat gerakan.",
+		"templateNeedsStanding": "Pilih pose berdiri dan hapus bingkai awal yang diunggah untuk memakai templat.",
+		"templateNeedsCharacter": "Templat memakai gambar berdiri karakter asli.",
+		"templateLink": "Tautkan karakter PixelLab",
+		"templateLinkInput": "ID karakter PixelLab atau tautan kreator",
+		"templateLinkInvalid": "Masukkan ID karakter PixelLab atau tautan kreator.",
+		"templateLinkMismatch": "Tampilan berdiri berbeda. Periksa tautan karakter dan pose aslinya.",
+		"templateLinkChanged": "Karakter berubah selama pemeriksaan. Buka kembali pengaturan karakter dan coba lagi.",
+		"templateScope": "Templat PixelLab memerlukan tampilan berdiri yang cocok pada karakter maneken.",
+		"templateAccessChanged": "Akses templat PixelLab berubah. Buka Gerakan baru untuk memeriksa perkiraannya lagi.",
+		"templateRedrawAll": "Arah yang dipertahankan menggunakan gerakan lain. Pilih semua arah untuk menggambar ulang gerakan ini.",
+		"templateConnect": "Hubungkan PixelLab untuk memeriksa akses ke templat.",
+		"templateAccessDenied": "PixelLab tidak dapat membuka karakter ini. Pastikan karakternya masih ada dan hubungkan akun pemiliknya.",
+		"templateChecking": "Memeriksa akses ke karakter ini di PixelLab…",
 		"describeMotion": "Deskripsikan gerakannya",
 		"motionOnly": "Jelaskan gerakan tubuh saja. Tambahkan senjata dan properti sebagai item.",
 		"motionModelHelp": "Skeleton V3 memakai pose yang sama untuk tubuh dan perlengkapan. V3 dan PixMiniMax menggambar tubuh terlebih dahulu, lalu PixelDoll mendeteksi pose untuk perlengkapan.",
@@ -2871,10 +2976,50 @@
 			"itemMoveSaveConflictAlso": "Karakter atau item ini berubah saat frame-nya sedang dibuat. Gambar yang ada tetap disimpan; frame yang selesai tetap ada di Aktivitas. Tampilan lain juga berhenti: {reason}",
 			"keepWithoutStanding": "Item ini kehilangan frame pada animasi yang menjadi dasar desainnya, jadi tidak dapat disimpan tanpa animasi itu. Tampilkan animasi itu lalu gunakan Perbaiki item atau Gambar ulang item jika tersedia, atau buat item lagi.",
 			"keepWithoutNothingLeft": "Item ini tidak punya animasi lengkap untuk disimpan. Buat frame yang hilang sebagai gantinya.",
+			"variantChanged": "Karakter atau kategori perlengkapan berubah. Buat variasi baru untuk karakter saat ini.",
+			"variantCount": "Pilih jumlah pratinjau yang muat pada frame perlengkapan ini.",
+			"variantSource": "Karakter ini perlu tampak berdiri sebelum Anda bisa membuat desain.",
+			"variantOutput": "Frame pada pratinjau ini hilang atau tidak valid.",
 			"savedFrameMissing": "Sebuah frame tersimpan dari item ini tidak ada di penyimpanan.",
 			"itemSheetChanged": "Item atau animasi ini berubah sejak harga sheet-nya dihitung. Buka kembali item untuk memeriksanya lagi. Tidak ada pembuatan yang diminta.",
 			"itemSheetNoView": "PixelLab tidak menggambar item di tampilan mana pun, jadi tidak ada yang disimpan. Sheet tetap ada di Aktivitas."
 		}
+	},
+	"itemDrafts": {
+		"fitPreview": "Pratinjau penyesuaian",
+		"originalPose": "Pose asli",
+		"addFittedCopy": "Tambahkan salinan yang disesuaikan ke Lemari",
+		"count": {
+			"other": "{n} desain"
+		},
+		"preview": "Coba pakai",
+		"sourcePose": "Pose sumber · {pose}",
+		"finish": "Tambahkan {name} ke Lemari",
+		"preserve": "Kami akan menggambar desain ini dari sudut berdiri lainnya. Anda bisa menambahkannya ke gerakan nanti dari Lemari.",
+		"generateFrames": "Tambahkan ke Lemari · {estimate}",
+		"currentOutfit": "Setelan saat ini",
+		"previews": "Desain",
+		"add": "Tambahkan ke Lemari",
+		"addFree": "Tambahkan ke Lemari · Gratis",
+		"reviewFinish": "Tambahkan {name} ke Lemari… · {estimate}",
+		"finishUnavailable": "Desain ini belum bisa ditambahkan.",
+		"newPreviews": "Desain baru",
+		"newLooksDescription": "Pratinjau beberapa desain untuk item yang sama, lalu selesaikan desain favoritmu.",
+		"referenceSent": "PixelLab akan menerima gambar referensimu.",
+		"itemName": "Nama item",
+		"quantity": "Berapa desain?",
+		"generateCost": "Buat desain · {estimate}",
+		"generate": "Buat desain",
+		"what": "Apa ini?",
+		"added": "{name} ditambahkan ke Lemari.",
+		"shopDemo": "Buat salinan karakter ini untuk mencoba desain Anda sendiri.",
+		"trashDraftBody": "Anda bisa memulihkan desain ini dari Pengaturan → Sampah.",
+		"trashFolderBody": "Koper dan desainnya masuk ke Sampah bersama. Anda bisa memulihkannya dari Pengaturan → Sampah.",
+		"trashPendingWork": "Tunggu PixelLab selesai menggambar sebelum memindahkan ini ke Sampah.",
+		"restoreFolderFirst": "Pulihkan koper terlebih dahulu, lalu pulihkan desain ini.",
+		"restoreConflict": "Desain atau koper ini bertentangan dengan sesuatu yang sudah disimpan.",
+		"finishShort": "Tambahkan ke Lemari… · {estimate}",
+		"fittingStage": "Pratinjau uji pakai karakter"
 	},
 	"newItem": {
 		"drawing": "Metode pemasangan",
@@ -2970,7 +3115,7 @@
 		"changed": "Gambar atau perkiraan biaya berubah. Tinjau lagi perubahan ini.",
 		"keptDirections": "Salinan ini menyimpan gambar asli untuk arah berikut: {directions}.",
 		"incomplete": "Beberapa tampilan hasil edit tidak tersedia. Buka Aktivitas untuk melihat detail atau unduh hasil yang diterima.",
-		"reviewPending": "Simpan atau buang pratinjau tampilan sebelum mengubah sumbernya.",
+		"reviewPending": "Simpan atau buang pratinjau tampilan di Aktivitas sebelum mengubah sumbernya.",
 		"discardNotice": "Buang pratinjau? Biaya PixelLab tetap berlaku.",
 		"titleOf": "Salinan {name} yang diedit"
 	},
@@ -3286,6 +3431,8 @@
 		"notLiftable": "Menaikkan tidak cukup: gerakan terpotong di sisi atau di atas."
 	},
 	"createReview": {
+		"keepThreeQuarter": "Gunakan tampilan tiga perempat",
+		"retrySlightTurn": "Buat ulang putaran kecil",
 		"resume": "Lanjutkan dengan hasil berbayar",
 		"lift": "Naikkan agar muat",
 		"liftDetail": "Mengangkat semua tampilan {px} px di dalam bingkai {size} px.",
@@ -3522,7 +3669,12 @@
 	},
 	"itemImport": {
 		"title": "Impor item",
-		"intro": "ZIP unduhan karakter, cadangan, atau karakter yang dibagikan. Gratis jika item-nya cocok dengan karakter ini.",
+		"intro": "ZIP PixelDoll, cadangan, karakter yang dibagikan, atau ZIP Equipment spritesheets paper doll dari PixelLab. Gratis jika itemnya cocok dengan karakter ini.",
+		"drop": "Letakkan ZIP di sini",
+		"steps": {
+			"open": "Buka karakter di PixelLab.",
+			"drop": "Letakkan ZIP yang diunduh di sini, atau pilih {choose}."
+		},
 		"empty": "ZIP ini tidak berisi item yang sudah selesai.",
 		"skipped": {
 			"other": "{count} item tidak dapat dibaca."
@@ -3790,10 +3942,28 @@
 		"generateItemsBody": "Buka **{menu} opsi lainnya** pada animasi ini, pilih **Lihat dan edit**, lalu **Buat item** untuk menggambar perlengkapan Anda di animasi ini.",
 		"addMoveTitle": "Tambah animasi",
 		"addMoveBody": "Animasikan karakter Anda, misalnya Idle, Walk, atau Attack.",
+		"addDraftsTitle": "Coba beberapa desain",
+		"addDraftsBody": "Pilih **Desain baru** dan deskripsikan satu benda untuk membuat variasi. Coba variasinya, lalu tambahkan favorit Anda ke Lemari.",
 		"addStateTitle": "Tambah status",
 		"addStateBody": "Buat **pose diam baru** sebagai awal animasi, seperti ancang-ancang serangan, langkah di tengah berjalan, atau sikap duduk."
 	},
 	"modelPicker": {
+		"itemStanding": {
+			"automatic": "Pilihkan untuk saya",
+			"autoDetail": "Memilih model sesuai item dan jumlah tampilan yang diinginkan.",
+			"autoLimit": "Model dapat berubah dari satu permintaan ke permintaan berikutnya.",
+			"flash": "Perlengkapan satu arah",
+			"flashDetail": "Hemat biaya untuk membuat perlengkapan karakter satu arah, seperti dalam game gulir samping.",
+			"flashLimit": "Dapat melewatkan atau menambahkan detail kecil.",
+			"pro": "Perlengkapan untuk semua karakter",
+			"proDetail": "Berfungsi dengan karakter yang didukung dan dapat mengikuti gambar referensi.",
+			"proLimit": "Membuat satu tampilan dalam sekali proses.",
+			"unavailable": "Pro Flash tidak tersedia untuk item ini.",
+			"categoryLimit": "Gunakan Pro Flash untuk item yang dikenakan karakter.",
+			"sizeLimit": "Pro Flash tidak tersedia pada ukuran bingkai ini.",
+			"viewLimit": "Hanya untuk karakter yang digambar dalam satu arah.",
+			"choose": "Pilih model AI lain di Lanjutan untuk melanjutkan."
+		},
 		"title": "Model AI",
 		"itemMoveTitle": "Model AI",
 		"itemMoveSettingsTitle": "Menambahkan item ke gerakan",

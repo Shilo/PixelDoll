@@ -277,7 +277,7 @@
 			id: 'items',
 			label: settingsLabels.items,
 			icon: Layers2,
-			entries: []
+			entries: [{ id: 'item-model', label: 'modelPicker.title', ...pickerSearch('itemStanding') }]
 		},
 		{
 			id: 'export',

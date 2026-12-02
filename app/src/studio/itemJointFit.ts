@@ -273,7 +273,7 @@ export function applyStandingItemJoints(
 			source !== 'state' &&
 			(!rest || (!rest.registrationOnly && rest.image === hash && !hasAll(rest.keypoints)))
 		)
-			(rig.rest ??= {})[direction] = { image: hash, keypoints };
+			(rig.rest ??= {})[direction] = { ...rest, image: hash, keypoints };
 		const provenance = provOf(receipt);
 		let index = base.provenance.findIndex(
 			(entry) =>

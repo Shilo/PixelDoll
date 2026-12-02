@@ -3,9 +3,10 @@
 import type { Look } from '../lib/export/build.ts';
 import { lazy, LoadError } from '../lib/lazy.ts';
 import { readExportSettings } from '../lib/store/export-settings.ts';
-import type { StoredProject } from '../lib/store/project.ts';
+import { loadProjectRecord, type StoredProject } from '../lib/store/project.ts';
 import type { Manifest, Project } from '../lib/store/manifest.ts';
 import { itemExportId, moveExportId } from '../lib/store/identity.ts';
+import { exportSlotName } from '../lib/items/slots.ts';
 import { retainMoveMetadata } from '../lib/rig/moves.ts';
 import { moveLabel } from './model.ts';
 import { currentLook, lookOf, doc, store, readCharacterForExport, toast } from './state.svelte.ts';
@@ -50,7 +51,7 @@ export async function downloadFrames(itemId: string, anim: string) {
 			lazy(() => import('../lib/store/zip.ts'))
 		]);
 		const move = m.rig.animations.find((entry) => entry.id === anim);
-		const stem = `${characterZipId(m)}-${item.id === m.rig.baseItem ? 'body' : itemExportId(item)}-${fileSlug(move ? moveExportId(move, m.rig.animations) : anim)}`;
+		const stem = `${characterZipId(m)}-${item.id === m.rig.baseItem ? exportSlotName('body') : itemExportId(item)}-${fileSlug(move ? moveExportId(move, m.rig.animations) : anim)}`;
 		const files = await Promise.all(
 			frameSheets(p, itemId, anim).map(async ({ layerId, image }) => ({
 				name: `${stem}${layerSuffix(item, layerId)}.png`,
@@ -212,6 +213,32 @@ export function downloadCharacterZip(projectId: string) {
 			name: characterZipId(snapshot.project.manifest)
 		};
 	});
+}
+
+export function downloadDirectionVersion(
+	record: StoredProject,
+	previous: NonNullable<StoredProject['directionVersions']>[number]
+) {
+	return download(
+		'character',
+		`${record.id}/${previous.savedAt}`,
+		previous.manifest.name,
+		async (mark) => {
+			const { project, rec } = await loadProjectRecord({ ...record, ...previous });
+			const outfit = project.manifest.presets[0];
+			return {
+				...(await zipOf(
+					{
+						project,
+						record: rec,
+						look: lookOf(project.manifest, { ...outfit?.items }, { ...outfit?.variants })
+					},
+					mark
+				)),
+				name: `${characterZipId(project.manifest)}-earlier-directions`
+			};
+		}
+	);
 }
 
 /** An item of the open character, worn on the base body in its current colors. */
