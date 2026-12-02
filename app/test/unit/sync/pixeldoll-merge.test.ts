@@ -107,7 +107,7 @@ test('equipping an outfit-only item conflicts with removing its last saved outfi
 	const { a, b, id } = await devices();
 	const initial = a.library.records.get(id) as DressedRecord;
 	const hat = initial.manifest.items.find((item) => item.id === 'hat')!;
-	hat.outfitOnly = true;
+	Object.assign(hat, { outfitOnly: true });
 	initial.dress = { current: { items: { head: null }, variants: {} } };
 	a.library.records.set(id, initial);
 	expect(await a.engine.sync()).toBe('synced');

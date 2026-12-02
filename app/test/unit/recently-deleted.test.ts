@@ -45,7 +45,9 @@ vi.mock(import('../../src/lib/store/db.ts'), async (original) => ({
 	readWorkspaceSnapshot: async (select: (key: string, value: unknown) => boolean) => ({
 		projects: structuredClone(
 			new Map([...saved.projects].filter(([key, value]) => select(key, value)))
-		)
+		),
+		blobs: new Map<string, Blob>(),
+		retainedIds: []
 	}),
 	deleteProjectRecords: async (select: (values: readonly unknown[]) => Iterable<string>) => {
 		for (const key of select([...saved.projects.values()])) saved.projects.delete(key);

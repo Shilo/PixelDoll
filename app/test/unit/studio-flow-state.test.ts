@@ -1549,7 +1549,7 @@ test('a palette refresh re-reads export preferences saved after its project read
 	s.store.project = structuredClone(original);
 	mocks.match.mockResolvedValue(undefined);
 	mocks.load.mockReturnValueOnce(first.promise).mockImplementationOnce(async () => {
-		const project = structuredClone(s.store.project);
+		const project = structuredClone(s.store.project!);
 		return { project, rec: { manifest: project.manifest } };
 	});
 	const refreshing = s.matchItemPalette('project', 'sword', 'walk', 'south', itemColorPlan);
