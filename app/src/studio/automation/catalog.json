@@ -749,7 +749,7 @@
 	{
 		"name": "export_character",
 		"title": "Export character",
-		"description": "Start a PixelDoll ZIP download for the user without opening the character. Reports started, recovery_started (artwork only), pending (already being prepared), or failed. A started result confirms the download request.",
+		"description": "Start an editable PixelDoll or engine-specific ZIP download for the user without opening the character. Reports started, recovery_started (artwork only), pending (already being prepared), or failed. A started result confirms the download request.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -757,6 +757,21 @@
 					"type": "string",
 					"description": "Character id from list_characters. Omit for the character open in the Studio. Reading another character never opens it.",
 					"maxLength": 200
+				},
+				"engine": {
+					"type": "string",
+					"description": "ZIP destination engine. Omit for the generic PNG + JSON PixelDoll archive.",
+					"enum": [
+						"generic",
+						"godot",
+						"unity",
+						"phaser",
+						"phaser-ae",
+						"gdevelop",
+						"aseprite",
+						"rpg-maker",
+						"rpg-maker-xp"
+					]
 				}
 			},
 			"additionalProperties": false

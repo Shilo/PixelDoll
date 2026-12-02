@@ -17,13 +17,14 @@ import {
 } from '../../lib/compose/compose.ts';
 import { SWATCHES, recolor, variantRampOf } from '../../lib/dress/dress.ts';
 import { validEquipment } from '../../lib/runtime/paperdoll.js';
-import type { Item, Preset, Project } from '../../lib/store/manifest.ts';
+import type { Engine, Item, Preset, Project } from '../../lib/store/manifest.ts';
 import { generationDetails } from '../../lib/store/generation.ts';
 import { DEFAULT_MOVE, type DirectionName } from '../../lib/rig/rig.ts';
 import {
 	DEMO,
 	applyPreset,
 	commit,
+	discardSharedPreview,
 	doc,
 	gens,
 	openingProjectId,
@@ -37,7 +38,8 @@ import {
 	setVariant,
 	store,
 	undo,
-	view
+	view,
+	wearDraft
 } from '../state.svelte.ts';
 import { categories } from '../slots.ts';
 import { healthOf } from '../model.ts';
@@ -745,19 +747,10 @@ export const freeTools: Record<string, ToolHandler> = {
 		const drafts = Object.entries(change.drafts).filter(
 			([slot, draftId]) => (doc.drafts[slot] ?? null) !== draftId
 		);
-		const before = { ...doc.items, ...doc.drafts };
+		const before = { ...view.items };
 		const requestedItems = { ...doc.items, ...change.items };
 		const slots = Object.keys({ ...change.items, ...change.drafts });
-		if (!edits.length && !drafts.length)
-			return {
-				data: {
-					changed: false,
-					changes: [],
-					unchanged: slots,
-					alsoTookOff: [],
-					worn: { ...view.items }
-				}
-			};
+		for (const slot of slots) discardSharedPreview(slot);
 		if (edits.length)
 			commit(
 				names.length
@@ -770,9 +763,9 @@ export const freeTools: Record<string, ToolHandler> = {
 			);
 		// Studio treats draft previews as temporary. A preview-only change should not consume an Undo step.
 		for (const [slot, draftId] of drafts)
-			if (draftId) doc.drafts[slot] = draftId;
+			if (draftId) wearDraft(draftId);
 			else delete doc.drafts[slot];
-		const after = { ...doc.items, ...doc.drafts };
+		const after = { ...view.items };
 		const changes = [...new Set([...Object.keys(before), ...Object.keys(after)])].flatMap(
 			(slot) => {
 				const from = before[slot] ?? null,
@@ -785,7 +778,7 @@ export const freeTools: Record<string, ToolHandler> = {
 		);
 		return {
 			data: {
-				worn: { ...view.items } as Json,
+				worn: after as Json,
 				changed: changes.length > 0,
 				changes,
 				unchanged: slots.filter((slot) => !changes.some((change) => change.slot === slot)),
@@ -832,11 +825,16 @@ export const freeTools: Record<string, ToolHandler> = {
 	},
 	async save_outfit(args, signal) {
 		await ready(signal);
-		const { project } = editing(args.characterId);
+		editing(args.characterId);
 		const name = String(args.name).trim();
 		if (!name) throw new AgentError('input.name must not be empty.');
-		savePreset(name);
-		return { data: { outfitId: project.manifest.presets.at(-1)!.id, ...(await saved()) } };
+		let outfitId: string | undefined;
+		const applied = await savePreset(name, (id) => {
+			outfitId = id;
+		});
+		if (!applied || !outfitId)
+			throw new AgentError('PixelDoll could not save the outfit. Check the Studio.', 'failed');
+		return { data: { outfitId, ...(await saved()) } };
 	},
 	async undo(args, signal) {
 		await ready(signal);
@@ -889,11 +887,12 @@ export const freeTools: Record<string, ToolHandler> = {
 		const id = typeof args.characterId === 'string' && args.characterId ? args.characterId : doc.id;
 		await listed(id);
 		checkAbort(signal);
-		const status = await downloadCharacterZip(id);
+		const engine = args.engine as Engine | undefined;
+		const status = await downloadCharacterZip(id, engine);
 		if (!status)
 			throw new AgentError('Download status is unavailable in this build.', 'unsupported');
 		const result =
 			status === 'saved' ? 'started' : status === 'recovery' ? 'recovery_started' : status;
-		return { data: { result, characterId: id } };
+		return { data: { result, characterId: id, engine: engine ?? 'generic' } };
 	}
 };

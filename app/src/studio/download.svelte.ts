@@ -5,6 +5,9 @@ import { lazy, LoadError } from '../lib/lazy.ts';
 import { readExportSettings } from '../lib/store/export-settings.ts';
 import { loadProjectRecord, type StoredProject } from '../lib/store/project.ts';
 import type { Manifest, Project } from '../lib/store/manifest.ts';
+/* @automation-only */
+import type { Engine } from '../lib/store/manifest.ts';
+/* @end-automation-only */
 import { itemExportId, moveExportId } from '../lib/store/identity.ts';
 import { exportSlotName } from '../lib/items/slots.ts';
 import { retainMoveMetadata } from '../lib/rig/moves.ts';
@@ -115,7 +118,11 @@ export const loadExportBuild = () => lazy(() => import('../lib/export/build.ts')
 /** Names the step a download is on, so its report can say where it failed. */
 type MarkStep = (step: DownloadStep) => void;
 
-async function zipOf({ project, look, record }: DownloadSource, mark: MarkStep) {
+async function zipOf(
+	{ project, look, record }: DownloadSource,
+	mark: MarkStep,
+	/* @automation-only */ engine?: Engine /* @end-automation-only */
+) {
 	mark('builder');
 	const { buildExport } = await loadExportBuild();
 	mark('settings');
@@ -127,9 +134,12 @@ async function zipOf({ project, look, record }: DownloadSource, mark: MarkStep) 
 		...retainMoveMetadata(original, new Set(project.manifest.rig.animations.map((move) => move.id)))
 	};
 	const r = await buildExport(project, {
-		engine: 'generic',
+		engine: /* @automation-only */ engine ?? /* @end-automation-only */ 'generic',
 		baked: false,
 		includeEditable: true,
+		/* @automation-only */
+		...(engine ? { directionStrips: settings.directionStrips } : {}),
+		/* @end-automation-only */
 		look,
 		settings,
 		projectData: extra
@@ -221,13 +231,19 @@ async function download(
 	}
 }
 
-export function downloadCharacterZip(projectId: string) {
+export function downloadCharacterZip(
+	projectId: string,
+	/* @automation-only */ engine?: Engine /* @end-automation-only */
+) {
 	const name = store.projects.find((p) => p.id === projectId)?.name ?? 'Character';
 	return download('character', projectId, name, async (mark) => {
 		const snapshot = await exportSource(projectId, true);
 		return {
-			...(await zipOf(snapshot, mark)),
-			name: characterZipId(snapshot.project.manifest)
+			...(await zipOf(snapshot, mark /* @automation-only */, engine /* @end-automation-only */)),
+			name:
+				/* @automation-only */ engine && engine !== 'generic'
+					? `${characterZipId(snapshot.project.manifest)}-${engine}`
+					: /* @end-automation-only */ characterZipId(snapshot.project.manifest)
 		};
 	});
 }

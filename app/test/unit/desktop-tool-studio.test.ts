@@ -16,7 +16,7 @@ const { doc, openProject, view, paidActivity, gens, commit, redo, undo, save, do
 			error: '',
 			variants: {},
 			items: {},
-			drafts: {},
+			drafts: {} as Record<string, string>,
 			undo: [] as { label: Message }[],
 			redo: [] as { label: Message }[]
 		};
@@ -28,7 +28,7 @@ const { doc, openProject, view, paidActivity, gens, commit, redo, undo, save, do
 				phase: 'review';
 			}[],
 			commit: vi.fn(),
-			view: { project: null as Project | null, items: {} },
+			view: { project: null as Project | null, items: {} as Record<string, string> },
 			paidActivity: vi.fn(),
 			redo: vi.fn<(onApplied?: () => void) => Promise<void>>(),
 			undo: vi.fn<(onApplied?: () => void) => Promise<void>>(),
@@ -39,6 +39,9 @@ const { doc, openProject, view, paidActivity, gens, commit, redo, undo, save, do
 			})
 		};
 	});
+const savePreset = vi.hoisted(() =>
+	vi.fn<(name: string, onSaved?: (id: string) => void) => Promise<boolean>>()
+);
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: {} }));
 vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
 vi.mock('../../src/studio/download.svelte.ts', () => ({ downloadCharacterZip: download }));
@@ -47,6 +50,9 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	DEMO: 'fixture:s2',
 	commit,
 	creates: [],
+	discardSharedPreview: (slot: string) => {
+		if (view.items[slot] === 'shared-preview') delete view.items[slot];
+	},
 	doc,
 	genProgress: () => ({ pct: 100 }),
 	gens,
@@ -58,6 +64,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	readCharacterForExport: () => ({ project: view.project }),
 	refreshProjects: vi.fn(async () => true),
 	redo,
+	savePreset,
 	store: {
 		get project() {
 			return view.project;
@@ -66,12 +73,18 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 		projects: [{ id: 'fixture:s2' }, { id: 'rig-other' }]
 	},
 	undo,
-	view
+	view,
+	wearDraft: (id: string) => {
+		const slot = gens.find(({ draft }) => draft.spec.id === id)!.draft.spec.slot;
+		doc.drafts[slot] = view.items[slot] = id;
+	}
 }));
 
 beforeEach(() => {
 	gens.length = 0;
 	doc.id = 'fixture:s2';
+	doc.items = {};
+	doc.drafts = {};
 	doc.undo = [];
 	doc.redo = [];
 	vi.resetAllMocks();
@@ -89,6 +102,33 @@ async function openDemoFixture() {
 	view.items = { body: project.manifest.rig.baseItem };
 	return project;
 }
+
+test('takes off shared preview artwork without adding an undo step', async () => {
+	const project = await openDemoFixture();
+	const slot = project.manifest.slots.find(({ class: kind }) => kind !== 'base')!.id;
+	view.items[slot] = 'shared-preview';
+	await expect(
+		callTool('set_outfit', { characterId: doc.id, takeOff: [slot] }, new AbortController().signal)
+	).resolves.toMatchObject({
+		data: { changed: true, changes: [{ slot, from: 'shared-preview', to: null }] }
+	});
+	expect(commit).not.toHaveBeenCalled();
+});
+
+test('waits for Studio to identify the exact saved outfit and rejects a refused save', async () => {
+	await openDemoFixture();
+	const signal = new AbortController().signal;
+	const args = { characterId: doc.id, name: 'Saved in Studio' };
+	savePreset.mockResolvedValueOnce(false).mockImplementationOnce(async (_name, onSaved) => {
+		await Promise.resolve();
+		onSaved?.('saved-in-studio-2');
+		return true;
+	});
+	await expect(callTool('save_outfit', args, signal)).rejects.toMatchObject({ code: 'failed' });
+	await expect(callTool('save_outfit', args, signal)).resolves.toEqual({
+		data: { outfitId: 'saved-in-studio-2', saved: true }
+	});
+});
 
 test('renders real demo frames and checks that another client cannot edit the wrong character', async () => {
 	const project = await openDemoFixture();
@@ -344,8 +384,18 @@ test.each([
 	const args = { characterId: doc.id };
 	download.mockResolvedValue(status);
 	await expect(callTool('export_character', args, signal)).resolves.toEqual({
-		data: { ...args, result }
+		data: { ...args, result, engine: 'generic' }
 	});
+	expect(download).toHaveBeenCalledWith(doc.id, undefined);
+});
+
+test('routes an engine ZIP request through the shared Studio download', async () => {
+	const args = { characterId: doc.id, engine: 'godot' };
+	download.mockResolvedValue('saved');
+	await expect(callTool('export_character', args, new AbortController().signal)).resolves.toEqual({
+		data: { ...args, result: 'started' }
+	});
+	expect(download).toHaveBeenCalledWith(doc.id, 'godot');
 });
 
 test('shows shared drafts without disclosing their paid receipt lookup identifiers', async () => {

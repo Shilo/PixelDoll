@@ -597,6 +597,43 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	t.diagnostic('Two clients shared one Studio and received the demo PNG.');
 
 	cdp = await f.attach();
+	// Capture the requested archive before WebView2 can open its save UI.
+	await cdp.evaluate(`(() => {
+		const originalUrl = URL.createObjectURL;
+		const originalClick = HTMLAnchorElement.prototype.click;
+		const archives = new Map();
+		URL.createObjectURL = function (blob) {
+			const url = originalUrl.call(this, blob);
+			if (blob.type === 'application/zip') archives.set(url, blob);
+			return url;
+		};
+		HTMLAnchorElement.prototype.click = function () {
+			const blob = archives.get(this.href);
+			if (!blob) return originalClick.call(this);
+			const filename = this.download;
+			window.__desktopTestExport = blob.arrayBuffer().then((data) => ({
+				filename,
+				magic: new DataView(data).getUint32(0, true),
+				engineScene: new TextDecoder().decode(data).includes('godot/Paperdoll.tscn')
+			}));
+		};
+		window.__restoreDesktopTestExport = () => {
+			URL.createObjectURL = originalUrl;
+			HTMLAnchorElement.prototype.click = originalClick;
+		};
+	})()`);
+	try {
+		const exported = data(await runTool(b, 'export_character', { characterId: demo.id, engine: 'godot' }));
+		assert.equal(exported.result, 'started');
+		assert.equal(exported.engine, 'godot');
+		const archive = await cdp.evaluate('window.__desktopTestExport');
+		assert.match(archive.filename, /-godot\.pixeldoll\.zip$/);
+		assert.equal(archive.magic, 0x04034b50, 'The generated download is a ZIP.');
+		assert.equal(archive.engineScene, true, 'The archive contains the requested engine scene.');
+	} finally {
+		await cdp.evaluate('window.__restoreDesktopTestExport()');
+	}
+	t.diagnostic('The Godot MCP export prepared an engine ZIP and requested its download.');
 	const callRender = () => runTool(b, 'render_frames', renderArgs).then(
 		(result) => ({ result }),
 		(error) => ({ error })

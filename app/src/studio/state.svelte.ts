@@ -3185,7 +3185,10 @@ function namedPreset(m: Manifest, name: string, look: Pick<Preset, 'items' | 'va
 	return { id, name, ...look };
 }
 
-export async function savePreset(name: string) {
+export async function savePreset(
+	name: string,
+	/* @automation-only */ onSaved?: (id: string) => void /* @end-automation-only */
+) {
 	const p = store.project;
 	if (!p) return false;
 	const snapshot = lookWithSharedPreviews(p);
@@ -3195,6 +3198,9 @@ export async function savePreset(name: string) {
 				...p.manifest.presets,
 				namedPreset(p.manifest, name, currentLook(p.manifest))
 			];
+			/* @automation-only */
+			onSaved?.(p.manifest.presets.at(-1)!.id);
+			/* @end-automation-only */
 		});
 		return true;
 	}
@@ -3277,6 +3283,9 @@ export async function savePreset(name: string) {
 		});
 		notifyLibraryChanged(id);
 		if (viewing(id)) await openProject(id, { quiet: true });
+		/* @automation-only */
+		onSaved?.(saved!.id);
+		/* @end-automation-only */
 		return true;
 	} catch (error) {
 		toast(message('state.couldNotSaveReason', { reason: errorMessage(error) }), {

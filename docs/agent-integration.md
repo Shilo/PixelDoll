@@ -26,6 +26,8 @@ Ask the client to call `pixeldoll_overview`, `list_characters`, then `render_fra
 
 For a large character, `inspect_character` provides a `pagination` entry for each incomplete list. Use its section name and `nextOffset` to continue. If an individual entry is split, use `entry.nextPart` to retrieve its remaining JSON fragments in order before advancing to the next entry.
 
+Ask `export_character` for an editable PNG + JSON ZIP, or pass an `engine` such as `godot`, `unity` or `phaser` for a target-specific ZIP. PixelDoll reports when it requests the download. Check the desktop download location for the archive. `recovery_started` means PixelDoll offered an artwork-only recovery ZIP.
+
 For paid work, connect PixelLab in PixelDoll. Ask for a `dryRun` estimate, then have the AI app call `request_budget` with the proposed generations and purpose. Review the reason and cap in PixelDoll on the host. The AI app can check the approval with `get_activity`. When it starts approved work, keep the returned `activityId` and use `get_activity` to follow the job and receipt. PixelLab account charges are separate from your AI app subscription.
 
 Have the client generate a random v4 UUID for `requestId` before any paid start and retain it with the exact tool arguments. If it loses its connection, it can call `get_activity` with the original activity ID, or repeat that exact request and UUID to recover the retained receipt. A paid request already sent can finish or charge. If neither recovery identifier is available, check **Activity** in PixelDoll before asking for new work. Follow-up requests with a different ID can start new paid work and need a current budget.
@@ -35,6 +37,18 @@ If PixelDoll reports a damaged receipt, check **Activity** for the original job 
 If tools are missing, open a fresh client session and verify the active configuration and the absolute executable path. If the catalog appears but a call fails, check that the desktop connection is enabled. Open PixelDoll directly to check the installation, then try a free tool again. Inspect the client's MCP output if the problem persists. [Client diagnostics](research/2026-11-29-desktop-mcp/notes/clients.md#registration-isolation-and-diagnostics)
 
 To remove access, select **Disconnect** in PixelDoll and remove manual entries from the clients where you added them. Reload the affected clients. [Uninstall and backup](user-guide.md#use-the-windows-desktop-app-with-ai-apps)
+
+## Tool coverage
+
+The tools cover library discovery, previews, dressing, ordinary draft and move review, text-based generation, and character ZIP downloads. The desktop library lives in IndexedDB in its own webview profile. A ZIP is a portable copy. A linked project receives generated assets through Studio's folder publisher.
+
+| Workflow | Integration needed |
+| --- | --- |
+| Import and link | Reuse Studio's verified PixelLab import and link checks. For a local archive, let the user select one file and pass an opaque selection ID to the tool. Validate and preview the import before saving. |
+| Try On | List compatible shared assets and generated candidates separately. Return fit warnings and image evidence. Bind adoption and any paid finishing step to the exact reviewed candidate. |
+| Deliver assets | Add a confirmed save result for ZIP and Share media. For project folders, publish only to an existing user-granted link and return the publisher's conflict status. Keep linking and overwrite review in Studio. |
+| Expand generation | Add reference images and rig setup first. Reuse Studio's eligibility and pricing for model choices, States, repairs, and variation workflows. |
+| Library maintenance | Prioritize backup and restore preview. Keep credential setup, permission grants, and permanent deletion in Studio. |
 
 ## Use your phone through the desktop host
 
