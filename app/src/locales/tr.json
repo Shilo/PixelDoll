@@ -730,6 +730,7 @@
 		"opensInANewTab": "(yeni sekmede açılır)"
 	},
 	"outfits": {
+		"sharedItemFrom": "{character} karakterinden {name}",
 		"includesShared": "Bu kıyafet {names} öğelerini içerecek.",
 		"outfits": "Kıyafetler",
 		"saveALookToSwitchBetweenOutfits": "Oyununuzda farklı kıyafetler arasında geçiş yapmak için bir görünüm kaydedin.",

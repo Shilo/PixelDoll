@@ -730,6 +730,7 @@
 		"opensInANewTab": "(abre em uma nova aba)"
 	},
 	"outfits": {
+		"sharedItemFrom": "{name} de {character}",
 		"includesShared": "Este traje incluirá {names}.",
 		"outfits": "Trajes",
 		"saveALookToSwitchBetweenOutfits": "Salve um visual para alternar entre trajes no seu jogo.",

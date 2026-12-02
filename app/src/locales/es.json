@@ -730,6 +730,7 @@
 		"opensInANewTab": "(se abre en una pestaña nueva)"
 	},
 	"outfits": {
+		"sharedItemFrom": "{name} de {character}",
 		"includesShared": "El atuendo incluirá {names}.",
 		"outfits": "Atuendos",
 		"saveALookToSwitchBetweenOutfits": "Guarda un look para cambiar entre atuendos en tu juego.",

@@ -707,6 +707,7 @@
 		"opensInANewTab": "（在新标签页中打开）"
 	},
 	"outfits": {
+		"sharedItemFrom": "来自 {character} 的 {name}",
 		"includesShared": "此套装将包含 {names}。",
 		"outfits": "套装",
 		"saveALookToSwitchBetweenOutfits": "保存外观，以便在游戏中的套装之间切换。",

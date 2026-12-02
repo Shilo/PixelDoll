@@ -1488,7 +1488,11 @@ test('shared preview stays out of Wardrobe while the current look and saved outf
 	await expect(hat).toHaveAttribute('aria-pressed', 'true');
 	await page.getByRole('tab', { name: 'Outfits', exact: true }).click();
 	await page.getByRole('button', { name: 'Save current look', exact: true }).click();
-	await expect(page.getByText('This outfit will include Traveling wizard hat.')).toBeVisible();
+	await expect(
+		page
+			.locator('.bu-notice[data-size="compact"]')
+			.getByText('This outfit will include Traveling wizard hat from Twin.', { exact: true })
+	).toBeVisible();
 	await page.getByRole('textbox', { name: 'Outfit name' }).fill('Traveling outfit');
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
 	const outfit = page.getByRole('button', { name: /^Traveling outfit/ });

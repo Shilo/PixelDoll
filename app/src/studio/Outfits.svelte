@@ -9,7 +9,8 @@
 		savePreset,
 		sameOutfit,
 		lookOf,
-		lookWithSharedPreviews
+		lookWithSharedPreviews,
+		sharedPreviews
 	} from './state.svelte.ts';
 	import type { Img } from '../lib/image/png.ts';
 	import type { Manifest, Preset } from '../lib/store/manifest.ts';
@@ -72,7 +73,12 @@
 	let saving = $state(false);
 	const included = $derived(
 		naming && store.project
-			? lookWithSharedPreviews(store.project).copies.map(({ item }) => item.name)
+			? lookWithSharedPreviews(store.project).copies.map(({ item }) => {
+					const source = sharedPreviews.slots[item.slot]?.entry.sourceName;
+					return source
+						? t('outfits.sharedItemFrom', { name: item.name, character: source })
+						: item.name;
+				})
 			: []
 	);
 	let outfitName = $state('');
@@ -165,6 +171,13 @@
 							saveOutfit();
 						}}
 					>
+						{#if included.length}<p
+								class="bu-notice outfit-shared-note"
+								data-size="compact"
+								data-tone="info"
+							>
+								{t('outfits.includesShared', { names: formatList(included) })}
+							</p>{/if}
 						<!-- svelte-ignore a11y_autofocus -->
 						<input
 							class="bu-input input"
@@ -191,9 +204,6 @@
 							onclick={closeForm}><X size={14} /></button
 						>
 					</form>
-					{#if included.length}<p class="muted small outfit-shared-note">
-							{t('outfits.includesShared', { names: formatList(included) })}
-						</p>{/if}
 				{:else}
 					<button
 						class="bu-action add-row"
@@ -210,7 +220,8 @@
 
 <style>
 	.outfit-shared-note {
-		margin: 4px 8px 0;
+		grid-column: 1 / -1;
+		margin: 0;
 	}
 
 	.add-row {

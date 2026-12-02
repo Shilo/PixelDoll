@@ -730,6 +730,7 @@
 		"opensInANewTab": "(opens in a new tab)"
 	},
 	"outfits": {
+		"sharedItemFrom": "{name} from {character}",
 		"includesShared": "This outfit will include {names}.",
 		"outfits": "Outfits",
 		"saveALookToSwitchBetweenOutfits": "Save a look to switch between outfits in your game.",

@@ -707,6 +707,7 @@
 		"opensInANewTab": "（新しいタブで開きます）"
 	},
 	"outfits": {
+		"sharedItemFrom": "「{character}」の「{name}」",
 		"includesShared": "このコーデには{names}が含まれます。",
 		"outfits": "コーディネート",
 		"saveALookToSwitchBetweenOutfits": "見た目を保存すると、ゲーム内でコーディネートを切り替えられます。",

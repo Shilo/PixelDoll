@@ -707,6 +707,7 @@
 		"opensInANewTab": "(새 탭에서 열림)"
 	},
 	"outfits": {
+		"sharedItemFrom": "{character}의 {name}",
 		"includesShared": "이 의상에 {names} 아이템이 포함돼요.",
 		"outfits": "코디",
 		"saveALookToSwitchBetweenOutfits": "게임에서 코디를 바꿀 수 있도록 룩을 저장해 보세요.",

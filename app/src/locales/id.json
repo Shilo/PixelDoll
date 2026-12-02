@@ -707,6 +707,7 @@
 		"opensInANewTab": "(terbuka di tab baru)"
 	},
 	"outfits": {
+		"sharedItemFrom": "{name} dari {character}",
 		"includesShared": "Setelan ini akan menyertakan {names}.",
 		"outfits": "Setelan",
 		"saveALookToSwitchBetweenOutfits": "Simpan penampilan agar Anda dapat berganti setelan di game.",
