@@ -272,6 +272,11 @@ export const pixeldollLibrary: Library = {
 		if (typeof record?.id !== 'string' || !studioCharacter(record.id, record)) return 'invalid';
 		try {
 			manifestShape(manifest);
+			if (
+				manifest.rig.directions.some((direction) => typeof direction?.id !== 'string') ||
+				manifest.rig.animations.some((clip) => typeof clip.id !== 'string')
+			)
+				return 'invalid';
 			if (record.directionVersions !== undefined) {
 				if (!Array.isArray(record.directionVersions)) return 'invalid';
 				for (const version of record.directionVersions) {
@@ -293,6 +298,7 @@ export const pixeldollLibrary: Library = {
 		}
 	},
 	checkMerge(body, a, b) {
+		if (body === a || body === b) return true;
 		const { manifest: merged, dress } = body as StoredProject;
 		const parents = [a as StoredProject | undefined, b as StoredProject | undefined];
 		const base = merged.items.find(({ id }) => id === merged.rig.baseItem);
