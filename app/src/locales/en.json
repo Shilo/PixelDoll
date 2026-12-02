@@ -3429,6 +3429,7 @@
 			"noJoints": "This frame has no eligible joint measurements.",
 			"jointTool": "Joints",
 			"jointEdit": "Adjust joint",
+			"jointPosition": "X {x} · Y {y} px",
 			"jointHelp": "Correct measured joints on this frame.",
 			"draftConflict": "The saved editor draft has changed.",
 			"draftLimit": "This edit is too large to recover automatically.",

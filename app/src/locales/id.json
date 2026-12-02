@@ -3342,6 +3342,7 @@
 			"noJoints": "Frame ini tidak memiliki hasil pengukuran sendi yang bisa diedit.",
 			"jointTool": "Sendi",
 			"jointEdit": "Sesuaikan sendi",
+			"jointPosition": "X {x} · Y {y} px",
 			"jointHelp": "Koreksi posisi sendi yang terukur pada frame ini.",
 			"draftConflict": "Draf edit yang tersimpan telah berubah.",
 			"draftLimit": "Edit ini terlalu besar untuk dipulihkan secara otomatis.",

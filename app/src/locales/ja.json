@@ -3342,6 +3342,7 @@
 			"noJoints": "このフレームには編集できる関節の計測データがありません。",
 			"jointTool": "関節",
 			"jointEdit": "関節を調整",
+			"jointPosition": "X {x} · Y {y} px",
 			"jointHelp": "このフレームで計測された関節の位置を修正します。",
 			"draftConflict": "保存済みの編集の下書きが変更されました。",
 			"draftLimit": "編集内容が大きすぎるため、自動で復元できません。",

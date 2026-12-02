@@ -3429,6 +3429,7 @@
 			"noJoints": "Este fotograma no tiene mediciones de articulaciones que se puedan editar.",
 			"jointTool": "Articulaciones",
 			"jointEdit": "Ajustar articulación",
+			"jointPosition": "X {x} · Y {y} px",
 			"jointHelp": "Corrige la posición medida de las articulaciones en este fotograma.",
 			"draftConflict": "El borrador guardado en el editor ha cambiado.",
 			"draftLimit": "Esta edición es demasiado grande para recuperarla automáticamente.",

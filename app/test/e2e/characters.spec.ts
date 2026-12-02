@@ -2576,7 +2576,10 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await options.click();
 	const tools = host.getByRole('dialog', { name: 'Tool options' });
 	await tools.getByRole('combobox', { name: 'Choose a joint' }).selectOption('NOSE');
+	const position = editor.locator('[data-joint-position]');
+	await expect(position).toHaveText('Nose. X 32 · Y 3.2 px');
 	await tools.getByRole('button', { name: 'Right', exact: true }).click();
+	await expect(position).toHaveText('Nose. X 33 · Y 3.2 px');
 	await page.keyboard.press('Escape');
 	await expect(tools).toBeHidden();
 	await expect(save).toHaveAccessibleDescription(/Draft saved\./);
@@ -2620,6 +2623,7 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await expect(save).toHaveAccessibleDescription(/Draft saved\./);
 
 	await host.getByRole('button', { name: 'Undo', exact: true }).click();
+	await expect(position).toHaveText('Nose. X 32 · Y 3.2 px');
 	const hideBody = host.getByRole('button', { name: 'Hide Body', exact: true });
 	if (!(await hideBody.isVisible())) await host.getByRole('button', { name: 'Layers' }).click();
 	await hideBody.click();

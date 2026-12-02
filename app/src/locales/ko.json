@@ -3342,6 +3342,7 @@
 			"noJoints": "이 프레임에는 편집할 수 있는 관절 측정값이 없어요.",
 			"jointTool": "관절",
 			"jointEdit": "관절 조정",
+			"jointPosition": "X {x} · Y {y} px",
 			"jointHelp": "이 프레임에서 측정한 관절 위치를 보정하세요.",
 			"draftConflict": "저장된 편집 초안이 변경됐어요.",
 			"draftLimit": "편집 내용이 너무 커서 자동으로 복구할 수 없어요.",

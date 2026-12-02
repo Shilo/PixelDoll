@@ -348,6 +348,7 @@ export interface UnifiedJointTarget {
 export interface UnifiedJointView {
 	readonly joints: readonly { readonly label: string; readonly point: DocumentPoint }[];
 	readonly selected: string | null;
+	readonly selectedPosition: DocumentPoint | undefined;
 	readonly editable: boolean;
 }
 
@@ -415,12 +416,14 @@ export function createUnifiedJoints(options: UnifiedJointOptions) {
 			drag?.key === current.key && controller.sameState(drag.token, state.token)
 				? drag.preview
 				: undefined;
+		const points = skeleton(current, preview);
 		return {
-			joints: Object.entries(skeleton(current, preview)).map(([label, { x, y }]) => ({
+			joints: Object.entries(points).map(([label, { x, y }]) => ({
 				label,
 				point: { x: x + current.origin.x, y: y + current.origin.y }
 			})),
 			selected,
+			selectedPosition: selected ? points[selected] : undefined,
 			editable: current.editable
 		};
 	}

@@ -3429,6 +3429,7 @@
 			"noJoints": "Cette image ne contient aucune mesure d’articulation modifiable.",
 			"jointTool": "Articulations",
 			"jointEdit": "Ajuster l’articulation",
+			"jointPosition": "X {x} · Y {y} px",
 			"jointHelp": "Corrigez la position mesurée des articulations dans cette image.",
 			"draftConflict": "Le brouillon enregistré dans l’éditeur a changé.",
 			"draftLimit": "Cette modification est trop volumineuse pour être récupérée automatiquement.",

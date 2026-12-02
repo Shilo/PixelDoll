@@ -3429,6 +3429,7 @@
 			"noJoints": "Dieser Frame enthält keine bearbeitbaren Gelenkmesswerte.",
 			"jointTool": "Gelenke",
 			"jointEdit": "Gelenk anpassen",
+			"jointPosition": "X {x} · Y {y} px",
 			"jointHelp": "Korrigiere die gemessenen Gelenkpositionen in diesem Frame.",
 			"draftConflict": "Der gespeicherte Editorentwurf wurde geändert.",
 			"draftLimit": "Diese Bearbeitung ist zu umfangreich für die automatische Wiederherstellung.",

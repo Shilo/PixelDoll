@@ -3429,6 +3429,7 @@
 			"noJoints": "Bu karede düzenlenebilecek eklem ölçümü yok.",
 			"jointTool": "Eklemler",
 			"jointEdit": "Eklemi ayarla",
+			"jointPosition": "X {x} · Y {y} px",
 			"jointHelp": "Bu karede ölçülen eklem konumlarını düzeltin.",
 			"draftConflict": "Düzenleyicide kaydedilen taslak değişti.",
 			"draftLimit": "Bu düzenleme otomatik olarak geri yüklenemeyecek kadar büyük.",

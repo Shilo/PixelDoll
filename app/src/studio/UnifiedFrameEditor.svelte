@@ -14,6 +14,7 @@
 	import { displayMessage } from '../lib/i18n.ts';
 	import { errorMessage, LocalizedError } from '../lib/message.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
+	import { MOTION_EDGES } from '../lib/rig/motion.ts';
 	import { loadProject } from '../lib/store/project.ts';
 	import {
 		unifiedDraftBinding,
@@ -324,6 +325,36 @@
 		view: UnifiedJointView
 	) {
 		const style = getComputedStyle(host);
+		const points = new Map(view.joints.map(({ label, point }) => [label, point]));
+		const midpoint = (left: string, right: string) => {
+			const a = points.get(left);
+			const b = points.get(right);
+			return a && b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : undefined;
+		};
+		const pelvis = midpoint('LEFT HIP', 'RIGHT HIP');
+		const head = midpoint('LEFT EAR', 'RIGHT EAR');
+		const pointFor = (label: string) =>
+			label === 'PELVIS' ? pelvis : label === 'HEAD' ? head : points.get(label);
+		ctx.save();
+		ctx.beginPath();
+		for (const [from, to] of MOTION_EDGES) {
+			const a = pointFor(from);
+			const b = pointFor(to);
+			if (!a || !b) continue;
+			const start = documentToCanvas(a);
+			const end = documentToCanvas(b);
+			ctx.moveTo(start.x, start.y);
+			ctx.lineTo(end.x, end.y);
+		}
+		ctx.lineCap = 'round';
+		ctx.lineWidth = 2.5 * dpr;
+		ctx.globalAlpha = 0.75;
+		ctx.strokeStyle = style.getPropertyValue('--pe-surface-solid');
+		ctx.stroke();
+		ctx.lineWidth = 1 * dpr;
+		ctx.strokeStyle = style.getPropertyValue('--pe-label');
+		ctx.stroke();
+		ctx.restore();
 		for (const { label, point } of view.joints) {
 			const selected = view.selected === label;
 			const { x, y } = documentToCanvas(point);
@@ -1040,6 +1071,15 @@
 	}}
 >
 	<div class="editor-mount" class:opening={loading || !!error} {@attach mountEditor}></div>
+	<div class="sr" role="status" aria-atomic="true" data-joint-position>
+		{#if jointView?.selected && jointView.selectedPosition}
+			{jointNames[jointView.selected] ?? jointView.selected}.
+			{t('frameEditor.unified.jointPosition', {
+				x: formatNumber(jointView.selectedPosition.x, { maximumFractionDigits: 1 }),
+				y: formatNumber(jointView.selectedPosition.y, { maximumFractionDigits: 1 })
+			})}
+		{/if}
+	</div>
 	{#if loading || error}
 		<div class="editor-failure">
 			<p role={error ? 'alert' : 'status'}>{error || t('frameEditor.unified.loading')}</p>
