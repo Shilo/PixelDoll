@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import {
 		activityStopError,
 		otherQueueTab,
@@ -13,7 +14,9 @@
 	import PixelLabUsage from './PixelLabUsage.svelte';
 	import { default as ApiPeek } from './ApiPeek.svelte';
 	import { balancePlan, cancelPlan, queuedPlan } from './apiPlans.ts';
-	import { queue, type JobRec } from '../lib/pixellab/queue.ts';
+	import { live, queue, type JobRec } from '../lib/pixellab/queue.ts';
+	import * as db from '../lib/store/db.ts';
+	import { savedGenerationReviews } from '../lib/store/local-work.ts';
 	import { jobLabel as nice, jobModelLabel, jobStateText as stateText } from './activityLabels.ts';
 	import { app, refreshBalance } from '../lib/app.svelte.ts';
 	import { localizedPlanRestriction, planMayExplain, requestTier } from '../lib/pixellab/plans.ts';
@@ -28,6 +31,13 @@
 	import { displayMoveJob, HEALTH_LABEL, healthOf } from './model.ts';
 	import { displayDirection } from './displayDirection.ts';
 	import type { MoveSpec } from './create.ts';
+	import { appearanceReceipts } from './appearanceEdit.ts';
+	import {
+		openStateReview,
+		refreshStateAttempts,
+		stateProgress,
+		stateStatusText
+	} from './stateJobs.svelte.ts';
 	import {
 		ui,
 		doc,
@@ -39,6 +49,7 @@
 		dismissSetup,
 		gens,
 		openDraft,
+		openAppearance,
 		openProject,
 		cleanUp,
 		toast,
@@ -71,7 +82,7 @@
 		);
 	}
 	import { ChevronRight, CircleAlert, CircleCheck, RefreshCw } from './icons.ts';
-	import { LocalizedError, message } from '../lib/message.ts';
+	import { errorMessage, LocalizedError, message } from '../lib/message.ts';
 	/** A cancel whose save fails stays canceled in this tab (nothing is sent from here); say so and offer to save it again. */
 	function cancelRecord(id: string) {
 		const target = otherQueueTab();
@@ -104,6 +115,50 @@
 		return () => clearInterval(timer);
 	});
 	const jobs = $derived([...$queue.jobs].reverse());
+	type SavedReview = ReturnType<typeof savedGenerationReviews>[number];
+	let savedReviews = $state.raw<SavedReview[]>([]);
+	let reviewsUnread = $state(false);
+	onMount(() => {
+		let mounted = true;
+		void db.all<unknown>('projects').then(
+			(projects) => {
+				if (mounted) savedReviews = savedGenerationReviews(projects);
+			},
+			(error: unknown) => {
+				console.error('load saved generation reviews', error);
+				if (mounted) reviewsUnread = true;
+			}
+		);
+		return () => {
+			mounted = false;
+		};
+	});
+	function savedReviewStatus(review: SavedReview) {
+		if (review.kind === 'state') return stateStatusText(stateProgress(review.attempt, jobs));
+		const receipts = appearanceReceipts(review.attempt, jobs);
+		if (receipts.some(({ record }) => live(record))) return t('activity.inProgress');
+		return receipts.some(
+			({ record }) => record.state === 'done' && record.jobs.some(({ results }) => results.length)
+		)
+			? t('activity.readyToReview')
+			: t('generation.status.needsAttention');
+	}
+	async function openSavedReview(review: SavedReview) {
+		if (review.kind === 'appearance') {
+			openAppearance(review.projectId, review.attempt.target.itemId);
+			return;
+		}
+		const { projectId, attempt } = review;
+		if (doc.id !== projectId) await openProject(projectId);
+		if (doc.id !== projectId || ui.sheet !== 'activity') return;
+		await refreshStateAttempts(projectId);
+		if (
+			doc.id === projectId &&
+			ui.sheet === 'activity' &&
+			Object.hasOwn(store.stateAttempts, attempt.token)
+		)
+			openStateReview(attempt.token);
+	}
 	const running = $derived(jobs.filter((r) => r.state === 'running' || r.state === 'submitting'));
 	const queued = $derived(jobs.filter((r) => r.state === 'queued'));
 	const done = $derived(
@@ -134,7 +189,8 @@
 		);
 	});
 	const flowsPending = $derived(
-		creatingPending.length ||
+		savedReviews.length ||
+			creatingPending.length ||
 			moveReviews.length ||
 			itemReviews.length ||
 			movingPending ||
@@ -263,10 +319,25 @@
 	{/snippet}
 
 	<div class="act-list">
+		{#if reviewsUnread}<ProblemNotice error={message('paidReview.loadFailed')} />{/if}
 		{#if flowsPending}
 			<section class="act-group" aria-label={t('activity.pendingWork')}>
 				<span class="section-title">{t('activity.pendingWork')}</span>
 				<ul>
+					{#each savedReviews as review (review.attempt)}
+						{@const subject =
+							review.kind === 'state' ? displayMove(review.attempt.id) : review.itemName}
+						{@const label =
+							review.kind === 'state' ? t('creationSettings.state') : t('appearance.title')}
+						{@render workRow(
+							[label, subject, review.characterName].filter(Boolean).join(' · '),
+							savedReviewStatus(review),
+							() =>
+								void openSavedReview(review).catch((error: unknown) =>
+									toast(errorMessage(error), { tone: 'danger', error })
+								)
+						)}
+					{/each}
 					{#each creatingPending as run (run.id)}
 						{@render workRow(
 							`${t('newCharacterButton.newCharacter')} · ${run.spec.name}`,

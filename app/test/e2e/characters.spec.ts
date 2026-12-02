@@ -4505,7 +4505,14 @@ test('a paid State review keeps its usable facings and names missing, undownload
 	}, result.projectId);
 	await reloadStudio(page);
 	await equipmentMode(page, 'States');
-	await states.getByRole('button', { name: /^Wave/ }).click();
+	await expect(states.getByRole('button', { name: /^Wave/ })).toContainText('Ready to review');
+	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	await page.getByRole('button', { name: /^Activity/ }).click();
+	const pending = page
+		.getByRole('dialog', { name: 'Activity', exact: true })
+		.getByRole('region', { name: 'Pending work' });
+	await expect(pending).toContainText('Ready to review');
+	await pending.getByRole('button', { name: /^Open State · Wave/ }).click();
 	const canceledReview = page.getByRole('dialog', { name: 'Wave', exact: true });
 	await expect(canceledReview.getByText('Review Wave before saving.')).toBeVisible();
 	await expect(
