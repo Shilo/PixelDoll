@@ -11,6 +11,7 @@ export { shopCandidateKey } from './shop-batches.ts';
 // after a reload, a later delete or an accidental tap. The entry is a projects-store record, and blobs are kept alive by
 // reference (gcBlobs scans every record), so the artwork a restore needs cannot be swept while the entry lives.
 import * as db from './db.ts';
+import { outfitOnlyItem } from '../equipment/outfit-items.ts';
 import { LocalizedError } from '../message.ts';
 import type { StoredProject } from './project.ts';
 import { supportedFormat } from './manifest.ts';
@@ -180,9 +181,15 @@ function trimBefore(record: StoredProject, kind: DeletedKind, scope: DeletedScop
 	delete trimmed.itemVariations;
 	delete trimmed.shopTrashFolders;
 	if (kind === 'outfit') {
-		// An outfit is only its saved choices: its items and their artwork stay live on the character.
-		m.items = [];
 		m.presets = m.presets.filter((preset) => preset.id === scope.presetId);
+		const worn = new Set(m.presets.flatMap((preset) => Object.values(preset.items)));
+		m.items = m.items.filter((item) => outfitOnlyItem(item) && worn.has(item.id));
+		const owners = new Set(m.items.map(({ id }) => id));
+		const slots = new Set(m.items.map(({ slot }) => slot));
+		m.materials = m.materials.filter(({ owner }) => owners.has(owner));
+		m.slots = m.slots.filter(({ id }) => slots.has(id));
+		m.rig = { ...m.rig, rest: undefined, animations: [] };
+		delete trimmed.directionVersions;
 		return trimmed;
 	}
 	if (kind === 'move') {

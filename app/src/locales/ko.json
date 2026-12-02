@@ -707,6 +707,8 @@
 		"opensInANewTab": "(새 탭에서 열림)"
 	},
 	"outfits": {
+		"sharedItemFrom": "{character}의 {name}",
+		"includesShared": "이 의상에 {names} 아이템이 포함돼요.",
 		"outfits": "코디",
 		"saveALookToSwitchBetweenOutfits": "게임에서 코디를 바꿀 수 있도록 룩을 저장해 보세요.",
 		"outfitName": "코디 이름",
@@ -772,6 +774,7 @@
 		"thisRemovesTheMoveFromTheBody": "몸과 모든 아이템에서 프레임이 빠집니다. 최대 30일 동안 되돌릴 수 있습니다.",
 		"demoRenameLocked": "데모의 동작과 상태는 이름을 바꿀 수 없습니다",
 		"removeOutfit": "아이템은 옷장에 남습니다. 30일 동안 휴지통에서 되돌릴 수 있습니다.",
+		"removeOutfitWithShared": "30일 동안 휴지통에서 되돌릴 수 있습니다.",
 		"demoOutfitLocked": "데모 기본 코디는 삭제할 수 없습니다",
 		"labelDeleteDemoOutfit": "삭제…",
 		"deleteDemoOutfit": "데모에는 휴지통이 없어 이 코디가 삭제됩니다. 새로고침하기 전까지는 실행 취소로 되돌릴 수 있습니다.",
@@ -918,6 +921,9 @@
 		"ownItemsOnly": "내 아이템만"
 	},
 	"wardrobe": {
+		"sharedPreviewOnly": "미리 보기 전용",
+		"sharedPreviewFailed": "아이템을 미리 볼 수 없습니다: {reason}",
+		"sharedPreviewUnavailable": "이 아이템은 여기서 더 이상 착용할 수 없습니다.",
 		"addFavorite": "즐겨찾기에 추가",
 		"removeFavorite": "즐겨찾기에서 삭제",
 		"favorite": "즐겨찾기",
@@ -964,14 +970,13 @@
 		"copiedFrom": "복사 원본: {from}",
 		"copiedFree": "{from} 캐릭터에서 무료로 복사했어요.",
 		"statusNote": "{status}.",
+		"hiddenForTryOn": "착용해 보는 동안 숨김",
 		"hiddenNote": "다른 아이템에 가려짐.",
 		"twoHandedNote": "양손을 사용합니다.",
 		"fromOthers": "출처: {sources}. 아이템을 착용하면 {name} 캐릭터에 이 카테고리가 추가돼요.",
 		"source": "출처: {from}",
 		"sourceFree": "{from} 캐릭터에서 무료로 가져옴",
 		"sourceNote": "출처: {from}.",
-		"sourceSameBody": "출처: {from}, 같은 몸체예요. 착용하면 여기로 똑같이 무료로 복사돼요.",
-		"sourceCopy": "출처: {from}. 착용하면 여기로 무료로 복사돼요.",
 		"cannotWear": "착용할 수 없음",
 		"cannotWearNote": "{name} 캐릭터에는 착용할 수 없어요. 이 캐릭터의 동작과 뷰에 맞는 프레임이 없거나, 아트워크가 너무 커서 내보낼 수 없어요. 대신 이 캐릭터용으로 만들어 보세요.",
 		"checkFit": "맞춤 확인",
@@ -1247,6 +1252,7 @@
 		"trimUnder": "아래의 {name} 다듬기"
 	},
 	"export": {
+		"includesShared": "{names}의 공유 이미지가 포함됩니다.",
 		"sheet": {
 			"title": "내보내기",
 			"back": "뒤로",
@@ -2987,24 +2993,26 @@
 	},
 	"itemDrafts": {
 		"fitPreview": "맞춤 미리 보기",
-		"originalPose": "원래 포즈",
-		"addFittedCopy": "맞춤 사본을 옷장에 추가",
+		"uncheckedFit": "이 외형은 현재 자세와 맞지 않을 수 있습니다.",
 		"count": {
 			"other": "디자인 {n}개"
 		},
 		"preview": "입어 보기",
 		"sourcePose": "원본 자세 · {pose}",
-		"finish": "{name}을(를) 옷장에 추가",
-		"preserve": "이 디자인의 서 있는 모습을 다른 각도에서도 그립니다. 나중에 옷장에서 동작에 추가할 수 있어요.",
-		"generateFrames": "옷장에 추가 · {estimate}",
+		"finish": "{name} 완성",
+		"preserve": "남은 서 있는 방향을 그린 뒤 옷장에 저장합니다.",
 		"currentOutfit": "현재 코디",
 		"previews": "디자인",
 		"add": "옷장에 추가",
-		"addFree": "옷장에 추가 · 무료",
-		"reviewFinish": "{name}을(를) 옷장에 추가… · {estimate}",
+		"keep": "보관",
+		"finishAction": "완성",
+		"reviewFinish": "{name} 완성 · {estimate}",
 		"finishUnavailable": "지금은 이 디자인을 추가할 수 없어요.",
 		"newPreviews": "새 디자인",
 		"newLooksDescription": "같은 아이템의 여러 디자인을 미리 보고, 마음에 드는 디자인을 완성하세요.",
+		"tryingOnName": "{name} 착용해 보는 중",
+		"backToEquipped": "장착한 모습으로 돌아가기",
+		"showEquippedItems": "장착한 아이템 표시",
 		"referenceSent": "참조 이미지가 PixelLab로 전송됩니다.",
 		"itemName": "아이템 이름",
 		"quantity": "디자인 개수",
@@ -3018,7 +3026,7 @@
 		"trashPendingWork": "PixelLab이 다 그린 후에 휴지통으로 옮기세요.",
 		"restoreFolderFirst": "여행 가방을 먼저 복원한 다음 이 디자인을 복원하세요.",
 		"restoreConflict": "이 디자인이나 여행 가방이 이미 저장된 항목과 충돌합니다.",
-		"finishShort": "옷장에 추가… · {estimate}",
+		"finishShort": "완성 · {estimate}",
 		"fittingStage": "캐릭터 착용 미리보기"
 	},
 	"newItem": {

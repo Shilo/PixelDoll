@@ -730,6 +730,8 @@
 		"opensInANewTab": "(s’ouvre dans un nouvel onglet)"
 	},
 	"outfits": {
+		"sharedItemFrom": "{name} de {character}",
+		"includesShared": "Cette tenue inclura {names}.",
 		"outfits": "Tenues",
 		"saveALookToSwitchBetweenOutfits": "Enregistrez un look pour passer d’une tenue à l’autre dans votre jeu.",
 		"outfitName": "Nom de la tenue",
@@ -796,6 +798,7 @@
 		"thisRemovesTheMoveFromTheBody": "Le corps et chaque objet perdent leurs images. Vous pouvez récupérer le mouvement pendant jusqu’à 30 jours.",
 		"demoRenameLocked": "Les mouvements et états de la démo ne peuvent pas être renommés",
 		"removeOutfit": "Ses objets restent dans la garde-robe. Vous pouvez le récupérer dans la corbeille pendant 30 jours.",
+		"removeOutfitWithShared": "Vous pouvez le récupérer dans la corbeille pendant 30 jours.",
 		"demoOutfitLocked": "Les tenues propres à la démo ne peuvent pas être supprimées",
 		"labelDeleteDemoOutfit": "Supprimer…",
 		"deleteDemoOutfit": "La démo n’a pas de corbeille : cette tenue est supprimée. Annuler la récupère jusqu’au rechargement.",
@@ -944,6 +947,9 @@
 		"ownItemsOnly": "Ses propres objets uniquement"
 	},
 	"wardrobe": {
+		"sharedPreviewOnly": "Aperçu uniquement",
+		"sharedPreviewFailed": "Impossible de prévisualiser cet objet : {reason}",
+		"sharedPreviewUnavailable": "Cet objet ne peut plus être porté ici.",
 		"addFavorite": "Ajouter aux favoris",
 		"removeFavorite": "Retirer des favoris",
 		"favorite": "Favori",
@@ -990,14 +996,13 @@
 		"copiedFrom": "Copié depuis {from}",
 		"copiedFree": "Copié gratuitement depuis {from}.",
 		"statusNote": "{status}.",
+		"hiddenForTryOn": "Masqué pendant l’essayage",
 		"hiddenNote": "Masqué par un autre objet.",
 		"twoHandedNote": "Occupe les deux mains.",
 		"fromOthers": "Provenance : {sources}. Porter un objet ajoute cette catégorie à {name}.",
 		"source": "Provenance : {from}",
 		"sourceFree": "Objet gratuit provenant de {from}",
 		"sourceNote": "Provenance : {from}.",
-		"sourceSameBody": "Objet de {from}, qui a le même corps. Pour le porter, il sera copié ici à l’identique, sans frais.",
-		"sourceCopy": "Objet de {from}. Pour le porter, il sera copié ici sans frais.",
 		"cannotWear": "Ne peut pas être porté",
 		"cannotWearNote": "Impossible de porter cet objet sur {name} : il n’a pas d’images pour les animations et directions de ce personnage, ou son visuel est trop grand pour être exporté. Créez plutôt une version adaptée à ce personnage.",
 		"checkFit": "Vérifier l’ajustement",
@@ -1284,6 +1289,7 @@
 		"trimUnder": "Rogner {name} dessous"
 	},
 	"export": {
+		"includesShared": "Inclut les images partagées de {names}.",
 		"sheet": {
 			"title": "Export",
 			"back": "Retour",
@@ -3072,25 +3078,27 @@
 	},
 	"itemDrafts": {
 		"fitPreview": "Aperçu de l’ajustement",
-		"originalPose": "Pose d’origine",
-		"addFittedCopy": "Ajouter la copie ajustée à la garde-robe",
+		"uncheckedFit": "Ce look peut être mal aligné sur la pose actuelle.",
 		"count": {
 			"one": "{n} modèle",
 			"other": "{n} modèles"
 		},
 		"preview": "Essayer",
 		"sourcePose": "Pose source · {pose}",
-		"finish": "Ajouter {name} à la garde-robe",
-		"preserve": "Nous dessinerons ce modèle sous les autres angles en position debout. Vous pourrez l’ajouter aux mouvements depuis la garde-robe.",
-		"generateFrames": "Ajouter à la garde-robe · {estimate}",
+		"finish": "Terminer {name}",
+		"preserve": "Dessine les vues debout restantes, puis enregistre le look dans la garde-robe.",
 		"currentOutfit": "Tenue actuelle",
 		"previews": "Modèles",
 		"add": "Ajouter à la garde-robe",
-		"addFree": "Ajouter à la garde-robe · Gratuit",
-		"reviewFinish": "Ajouter {name} à la garde-robe… · {estimate}",
+		"keep": "Garder",
+		"finishAction": "Terminer",
+		"reviewFinish": "Terminer {name} · {estimate}",
 		"finishUnavailable": "Ce modèle ne peut pas être ajouté pour le moment.",
 		"newPreviews": "Nouveaux modèles",
 		"newLooksDescription": "Prévisualisez plusieurs modèles d’un même objet, puis finalisez vos préférés.",
+		"tryingOnName": "Essayage de {name}",
+		"backToEquipped": "Revenir à l’équipement",
+		"showEquippedItems": "Afficher les objets équipés",
 		"referenceSent": "PixelLab recevra votre image de référence.",
 		"itemName": "Nom de l’objet",
 		"quantity": "Combien de modèles ?",
@@ -3104,7 +3112,7 @@
 		"trashPendingWork": "Attendez que PixelLab ait fini de dessiner avant de placer cet élément dans la corbeille.",
 		"restoreFolderFirst": "Récupérez d’abord la valise, puis ce modèle.",
 		"restoreConflict": "Ce modèle ou cette valise est en conflit avec un élément déjà enregistré.",
-		"finishShort": "Ajouter à la garde-robe… · {estimate}",
+		"finishShort": "Terminer · {estimate}",
 		"fittingStage": "Aperçu de l’essayage"
 	},
 	"newItem": {

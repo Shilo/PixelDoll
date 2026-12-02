@@ -730,6 +730,8 @@
 		"opensInANewTab": "(opens in a new tab)"
 	},
 	"outfits": {
+		"sharedItemFrom": "{name} from {character}",
+		"includesShared": "This outfit will include {names}.",
 		"outfits": "Outfits",
 		"saveALookToSwitchBetweenOutfits": "Save a look to switch between outfits in your game.",
 		"outfitName": "Outfit name",
@@ -796,6 +798,7 @@
 		"thisRemovesTheMoveFromTheBody": "The body and every item lose the frames for this move. You can bring it back for up to 30 days.",
 		"demoRenameLocked": "The demo’s moves and states can’t be renamed",
 		"removeOutfit": "Its items stay in the Wardrobe. You can bring it back from the Trash for up to 30 days.",
+		"removeOutfitWithShared": "You can bring it back from the Trash for up to 30 days.",
 		"demoOutfitLocked": "The demo’s own outfits can’t be deleted",
 		"labelDeleteDemoOutfit": "Delete…",
 		"deleteDemoOutfit": "The demo has no Trash, so this outfit is deleted. Undo brings it back until you reload.",
@@ -944,6 +947,9 @@
 		"ownItemsOnly": "Own items only"
 	},
 	"wardrobe": {
+		"sharedPreviewOnly": "Preview only",
+		"sharedPreviewFailed": "Could not preview the item: {reason}",
+		"sharedPreviewUnavailable": "This item can no longer be worn here.",
 		"addFavorite": "Add to favorites",
 		"removeFavorite": "Remove from favorites",
 		"favorite": "Favorite",
@@ -990,14 +996,13 @@
 		"copiedFrom": "Copied from {from}",
 		"copiedFree": "Copied from {from} for free.",
 		"statusNote": "{status}.",
+		"hiddenForTryOn": "Hidden during try-on",
 		"hiddenNote": "Hidden by another item.",
 		"twoHandedNote": "Uses both hands.",
 		"fromOthers": "From {sources}. Wearing an item adds this category to {name}.",
 		"source": "From {from}",
 		"sourceFree": "Free from {from}",
 		"sourceNote": "From {from}.",
-		"sourceSameBody": "From {from}, the same body: wearing it copies it here exactly, for free.",
-		"sourceCopy": "From {from}. Wearing it copies it here for free.",
 		"cannotWear": "Can’t be worn",
 		"cannotWearNote": "It can’t be worn on {name}: it has no frames for this character’s moves and views, or its art is too large to export. Make one for this character instead.",
 		"checkFit": "Check fit",
@@ -1284,6 +1289,7 @@
 		"trimUnder": "Trim {name} under it"
 	},
 	"export": {
+		"includesShared": "Includes shared artwork for {names}.",
 		"sheet": {
 			"title": "Export",
 			"back": "Back",
@@ -3072,25 +3078,27 @@
 	},
 	"itemDrafts": {
 		"fitPreview": "Fit preview",
-		"originalPose": "Original pose",
-		"addFittedCopy": "Add fitted copy to Wardrobe",
+		"uncheckedFit": "This look may not line up with the current pose.",
 		"count": {
 			"one": "{n} look",
 			"other": "{n} looks"
 		},
 		"preview": "Try on",
 		"sourcePose": "Source pose · {pose}",
-		"finish": "Add {name} to Wardrobe",
-		"preserve": "We’ll draw the other standing angles for this look. You can add it to moves later from the Wardrobe.",
-		"generateFrames": "Add to Wardrobe · {estimate}",
+		"finish": "Finish {name}",
+		"preserve": "Draws the remaining standing views, then saves the look to Wardrobe.",
 		"currentOutfit": "Current outfit",
 		"previews": "Looks",
 		"add": "Add to Wardrobe",
-		"addFree": "Add to Wardrobe · Free",
-		"reviewFinish": "Add {name} to Wardrobe… · {estimate}",
+		"keep": "Keep",
+		"finishAction": "Finish",
+		"reviewFinish": "Finish {name} · {estimate}",
 		"finishUnavailable": "This look can’t be added right now.",
 		"newPreviews": "New looks",
 		"newLooksDescription": "Preview several designs for the same item, then finish your favorites.",
+		"tryingOnName": "Trying on {name}",
+		"backToEquipped": "Back to equipped outfit",
+		"showEquippedItems": "Show equipped items",
 		"referenceSent": "PixelLab will receive your reference image.",
 		"itemName": "Item name",
 		"quantity": "How many looks?",
@@ -3104,7 +3112,7 @@
 		"trashPendingWork": "Wait until PixelLab is done drawing before moving this to Trash.",
 		"restoreFolderFirst": "Bring back the suitcase first, then restore this look.",
 		"restoreConflict": "This look or suitcase conflicts with something already saved.",
-		"finishShort": "Add to Wardrobe… · {estimate}",
+		"finishShort": "Finish · {estimate}",
 		"fittingStage": "Character fitting preview"
 	},
 	"newItem": {

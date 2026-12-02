@@ -35,6 +35,7 @@ import * as db from '../lib/store/db.ts';
 import { LocalizedError, message } from '../lib/message.ts';
 import { moveName, type MoveRef } from './model.ts';
 import { EST } from './movePricing.ts';
+import { prepareRigSetupLooks } from '../lib/items/variations.ts';
 
 /** Move names in the user's words for setup's messages. */
 const moveWordsOf = (project: { manifest: { rig: { animations: MoveRef[] } } }) => (id: string) =>
@@ -268,6 +269,13 @@ async function reconnect(
 ): Promise<void> {
 	const { id, record } = await register(saved, plan, spec, progress);
 	progress({ step: 'check', done: 0, total: 1, recIds: [] });
+	const rig = { ...saved.rec.manifest.rig, template: 'mannequin' as const };
+	delete rig.artOffset;
+	const updateLooks = await prepareRigSetupLooks(saved.rec, {
+		...saved.rec,
+		character: { id, looks: spec.looks },
+		manifest: { ...saved.rec.manifest, rig }
+	});
 	await db.updateCharacter(spec.projectId, new Map(), (current: StoredProject | undefined) => {
 		if (current && setupPublished(current, spec)) return current;
 		assertSetupUnchanged(current, saved.rec);
@@ -276,6 +284,7 @@ async function reconnect(
 		delete rig.artOffset;
 		current.manifest.items.find((i) => i.id === rig.baseItem)!.provenance.push(record);
 		publishRegistration(current, saved.rec, id, spec);
+		updateLooks(current);
 		current.savedAt = new Date().toISOString();
 		return current;
 	});
@@ -414,6 +423,12 @@ export async function setupCharacter(
 	result.manifest.rig.template = 'mannequin';
 	// PixelLab now holds exactly these standing views: managed motion needs no Adjust frame offset any more.
 	delete result.manifest.rig.artOffset;
+	const updateLooks = await prepareRigSetupLooks(rec, {
+		...rec,
+		character: { id, looks: spec.looks },
+		manifest: result.manifest,
+		skeletons: result.skeletons
+	});
 	// A single transaction publishes new rest blobs and metadata together; current outfits/items are retained.
 	const blobs = new Map<string, Blob>();
 	for (const rest of Object.values(result.manifest.rig.rest ?? {}))
@@ -448,6 +463,7 @@ export async function setupCharacter(
 		}
 		publishRegistration(current, rec, id, spec);
 		current.skeletons = result.skeletons;
+		updateLooks(current);
 		current.rigQa = result.rigQa;
 		current.savedAt = new Date().toISOString();
 		return current;

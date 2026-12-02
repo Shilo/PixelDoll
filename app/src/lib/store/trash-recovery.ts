@@ -1,4 +1,7 @@
 import * as db from './db.ts';
+import { outfitOnlyItem } from '../equipment/outfit-items.ts';
+import { sameSlotDefinition } from '../equipment/compatibility.ts';
+import { putItem } from '../items/items.ts';
 import { LocalizedError } from '../message.ts';
 import { restoreRemoved, type DressedRecord, type StoredProject } from './project.ts';
 import { artworkRefs, pruneHistory } from './workspace.ts';
@@ -231,6 +234,23 @@ export async function restoreOutfitEntry(
 					'recentlyDeleted.errors.outfitPresent'
 				);
 			const back = structuredClone(preset);
+			const archived = fresh.before.manifest;
+			for (const item of archived.items) {
+				if (!outfitOnlyItem(item) || rec.manifest.items.some(({ id }) => id === item.id)) continue;
+				const slot = archived.slots.find(({ id }) => id === item.slot);
+				const current = rec.manifest.slots.find(({ id }) => id === item.slot);
+				if (
+					!slot ||
+					item.baseHash !== rec.manifest.rig.baseHash ||
+					(current && !sameSlotDefinition(current, slot))
+				)
+					throw new LocalizedError(
+						'This character changed after the outfit was removed.',
+						'history.changed'
+					);
+				putItem(rec.manifest, item, [slot]);
+				rec.manifest.materials.push(...archived.materials.filter(({ owner }) => owner === item.id));
+			}
 			reconcileItemSlots(
 				back.items,
 				new Map(rec.manifest.items.map((item) => [item.id, item.slot]))

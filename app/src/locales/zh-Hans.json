@@ -707,6 +707,8 @@
 		"opensInANewTab": "（在新标签页中打开）"
 	},
 	"outfits": {
+		"sharedItemFrom": "来自 {character} 的 {name}",
+		"includesShared": "此套装将包含 {names}。",
 		"outfits": "套装",
 		"saveALookToSwitchBetweenOutfits": "保存外观，以便在游戏中的套装之间切换。",
 		"outfitName": "套装名称",
@@ -772,6 +774,7 @@
 		"thisRemovesTheMoveFromTheBody": "身体和每个物品都会失去它的帧。最多 30 天内可以恢复。",
 		"demoRenameLocked": "演示的动作和状态无法重命名",
 		"removeOutfit": "其中的物品留在衣橱中。30 天内可从废纸篓中恢复。",
+		"removeOutfitWithShared": "30 天内可从废纸篓中恢复。",
 		"demoOutfitLocked": "演示自带的套装无法删除",
 		"labelDeleteDemoOutfit": "删除…",
 		"deleteDemoOutfit": "演示没有回收站，因此此套装会被删除。重新加载前可撤销恢复。",
@@ -918,6 +921,9 @@
 		"ownItemsOnly": "仅自己的装备"
 	},
 	"wardrobe": {
+		"sharedPreviewOnly": "仅预览",
+		"sharedPreviewFailed": "无法预览物品：{reason}",
+		"sharedPreviewUnavailable": "此物品已无法在此穿戴。",
 		"addFavorite": "加入收藏",
 		"removeFavorite": "取消收藏",
 		"favorite": "已收藏",
@@ -964,14 +970,13 @@
 		"copiedFrom": "复制自{from}",
 		"copiedFree": "已免费从{from}复制。",
 		"statusNote": "{status}。",
+		"hiddenForTryOn": "试穿时隐藏",
 		"hiddenNote": "被另一件装备遮挡。",
 		"twoHandedNote": "需要双手持握。",
 		"fromOthers": "来自{sources}。穿戴一件装备会在{name}上显示此类别。",
 		"source": "来自{from}",
 		"sourceFree": "免费来自{from}",
 		"sourceNote": "来自{from}。",
-		"sourceSameBody": "来自{from}，同一身体：穿戴它会原样复制到此处，免费。",
-		"sourceCopy": "来自{from}。穿戴它会免费复制到此处。",
 		"cannotWear": "无法穿戴",
 		"cannotWearNote": "无法穿在{name}上：它没有覆盖此角色动作和朝向的帧，或者其图像过大无法导出。请为此角色另做一件。",
 		"checkFit": "检查适配",
@@ -1247,6 +1252,7 @@
 		"trimUnder": "裁剪下方的{name}"
 	},
 	"export": {
+		"includesShared": "包含 {names} 的共享图像。",
 		"sheet": {
 			"title": "导出",
 			"back": "返回",
@@ -2987,24 +2993,26 @@
 	},
 	"itemDrafts": {
 		"fitPreview": "贴合预览",
-		"originalPose": "原始姿势",
-		"addFittedCopy": "将调整后的副本添加到衣柜",
+		"uncheckedFit": "此外观可能与当前姿势不贴合。",
 		"count": {
 			"other": "{n} 个款式"
 		},
 		"preview": "试穿",
 		"sourcePose": "源姿势 · {pose}",
-		"finish": "将{name}加入衣柜",
-		"preserve": "我们会为这个款式绘制其他站立角度。之后可以在衣柜中为它添加动作。",
-		"generateFrames": "加入衣柜 · {estimate}",
+		"finish": "完成{name}",
+		"preserve": "绘制剩余的站立视图，然后将此外观保存到衣柜。",
 		"currentOutfit": "当前套装",
 		"previews": "款式",
 		"add": "加入衣柜",
-		"addFree": "添加到衣橱 · 免费",
-		"reviewFinish": "将{name}加入衣柜… · {estimate}",
+		"keep": "保留",
+		"finishAction": "完成",
+		"reviewFinish": "完成{name} · {estimate}",
 		"finishUnavailable": "暂时无法添加这个款式。",
 		"newPreviews": "新款式",
 		"newLooksDescription": "预览同一件装备的多种设计，再完成你最喜欢的款式。",
+		"tryingOnName": "正在试穿{name}",
+		"backToEquipped": "返回当前装备",
+		"showEquippedItems": "显示已装备的物品",
 		"referenceSent": "你的参考图片将发送给 PixelLab。",
 		"itemName": "装备名称",
 		"quantity": "需要几个款式？",
@@ -3018,7 +3026,7 @@
 		"trashPendingWork": "等 PixelLab 画完后，再将其移到回收站。",
 		"restoreFolderFirst": "请先找回行李箱，再恢复这个款式。",
 		"restoreConflict": "这个款式或行李箱与已保存的内容冲突。",
-		"finishShort": "加入衣柜… · {estimate}",
+		"finishShort": "完成 · {estimate}",
 		"fittingStage": "角色试穿预览"
 	},
 	"newItem": {

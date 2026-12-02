@@ -1,5 +1,6 @@
 // PixelLab prices of creating a character and adding a move, shared by the Studio's quotes and the cost estimate. Pure: no
 // queue, transport or storage, so the lazily loaded cost estimate can price hypothetical characters without them.
+import { outfitOnlyItem } from '../lib/equipment/outfit-items.ts';
 import type { CreateSpec, MoveSpec } from './create.ts';
 import type { DirectionName, Item, Manifest } from '../lib/store/manifest.ts';
 import type { ItemDrawing, Rig, RigAnimation } from '../lib/rig/rig.ts';
@@ -91,6 +92,7 @@ export function moveDirections(m: Manifest, dirs?: readonly DirectionName[]): Di
 
 /** The item, when frames for more moves can be made for it from its own standing design (copies without one cannot). */
 export const extendable = (m: Manifest, itemId: string) =>
+	!m.items.some((item) => item.id === itemId && outfitOnlyItem(item)) &&
 	[...posable(m), ...anchorable(m)].find((i) => i.id === itemId);
 
 /** Upper bound for the approved joint checks. Repeated frozen frames share a check. */

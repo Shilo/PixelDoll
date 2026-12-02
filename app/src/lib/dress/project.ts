@@ -1,3 +1,4 @@
+import { pruneOutfitItems } from '../equipment/outfit-items.ts';
 // Dress-up persistence (browser): open a fixture or an IndexedDB project, save outfit presets + materials + z overrides.
 // IndexedDB projects (records with a manifest) are written back in place; fixtures get a side record "dress-<source>".
 import { loadFixture } from '../compose/fixture.ts';
@@ -459,6 +460,7 @@ export async function saveDress(
 				if (!materialIds.has(material)) delete preset.variants[material];
 		}
 		applyDress(manifest, cleaned);
+		pruneOutfitItems(manifest, current);
 		rec.dress = { current };
 		return rec;
 	});
