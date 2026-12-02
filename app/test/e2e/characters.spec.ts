@@ -758,18 +758,23 @@ test('character rows keep their ⋮ out of sight until hover or keyboard focus o
 	});
 	await page.goto('/');
 	const row = page.locator('.cast-library .character-entry').first();
+	const pick = row.locator('.character-row');
 	const more = row.locator('.character-more');
-	await expect(row.locator('.character-row')).toBeVisible();
+	await expect(pick).toBeVisible();
 	await page.mouse.move(0, 0);
 	await expect(more).toHaveCSS('opacity', '0');
-	await row.locator('.character-row').hover();
+	await expect(pick).toHaveCSS('padding-right', '12px');
+	await pick.hover();
 	await expect(more).toHaveCSS('opacity', '1');
+	await expect(pick).toHaveCSS('padding-right', '48px');
 	await page.mouse.move(0, 0);
 	await expect(more).toHaveCSS('opacity', '0');
+	await expect(pick).toHaveCSS('padding-right', '12px');
 	// Keyboard focus reveals it, Tab reaches it, and Enter opens it.
 	await page.keyboard.press('Tab');
-	await row.locator('.character-row').focus();
+	await pick.focus();
 	await expect(more).toHaveCSS('opacity', '1');
+	await expect(pick).toHaveCSS('padding-right', '48px');
 	await page.keyboard.press('Tab');
 	await expect(more).toBeFocused();
 	await expect(more).toHaveCSS('opacity', '1');
@@ -784,6 +789,21 @@ test('character rows keep their ⋮ out of sight until hover or keyboard focus o
 	await expect(more).toHaveAttribute('aria-expanded', 'true');
 	await page.mouse.move(0, 0);
 	await expect(more).toHaveCSS('opacity', '1');
+	await expect(pick).toHaveCSS('padding-right', '48px');
+
+	await page.keyboard.press('Escape');
+	await page.locator('.customize-action').click();
+	await page.locator('.name-menu').click();
+	const menuRow = page.locator('#project-menu .character-entry').first();
+	const menuPick = menuRow.getByRole('menuitemradio');
+	const menuMore = menuRow.locator('.character-more');
+	await expect(menuMore).toHaveCSS('opacity', '0');
+	await expect(menuPick).toHaveCSS('padding-right', '12px');
+	await menuPick.hover();
+	await expect(menuMore).toHaveCSS('opacity', '1');
+	await expect(menuPick).toHaveCSS('padding-right', '48px');
+	await menuMore.click();
+	await expect(menuMore).toHaveAttribute('aria-expanded', 'true');
 });
 
 test.describe('character actions on a touch screen', () => {
@@ -802,6 +822,10 @@ test.describe('character actions on a touch screen', () => {
 		const more = page.locator('.cast-library .character-more').first();
 		await expect(more).toBeVisible();
 		await expect(more).toHaveCSS('opacity', '1');
+		await expect(page.locator('.cast-library .character-row').first()).toHaveCSS(
+			'padding-right',
+			'48px'
+		);
 		expect(
 			await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)
 		).toBe(false);

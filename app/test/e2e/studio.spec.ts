@@ -15492,6 +15492,59 @@ test('a hand item can be two-handed, takes both hands, and offers a matching ite
 	expect(posts).toEqual([]);
 });
 
+async function copyDemoForRowActions(page: Page) {
+	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	await page.getByRole('button', { name: 'Make editable copy', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'Adventurer copy', exact: true })).toBeVisible();
+}
+
+test('Outfits, Moves and States give names room until More is visible on desktop', async ({
+	page
+}) => {
+	await page.addInitScript(() => localStorage.setItem('pixeldoll.agentKey', 'off'));
+	await openStudio(page, '/#/');
+	await copyDemoForRowActions(page);
+	for (const tab of ['Outfits', 'Moves', 'States'] as const) {
+		await equipmentMode(page, tab);
+		const row = page.locator('.equipment-scroll .character-entry:visible').first();
+		const pick = row.locator(':is(.row, .move-row)');
+		const title = pick.locator('.move-text > b');
+		const more = row.locator('.character-more');
+		await page.mouse.move(0, 0);
+		await expect(more).toHaveCSS('opacity', '0');
+		await expect(title).toHaveCSS('text-overflow', 'ellipsis');
+		const idleWidth = (await title.boundingBox())!.width;
+		const rowBounds = await pick.boundingBox();
+
+		await title.hover();
+		await expect(more).toHaveCSS('opacity', '1');
+		const shown = (await title.boundingBox())!;
+		const moreBounds = (await more.boundingBox())!;
+		expect(shown.width).toBeLessThan(idleWidth);
+		expect(shown.x + shown.width).toBeLessThanOrEqual(moreBounds.x);
+		expect(await pick.boundingBox()).toEqual(rowBounds);
+
+		await page.mouse.move(0, 0);
+		await expect(more).toHaveCSS('opacity', '0');
+		expect((await title.boundingBox())!.width).toBe(idleWidth);
+
+		await page.keyboard.press('Tab');
+		await pick.focus();
+		await expect(more).toHaveCSS('opacity', '1');
+		expect((await title.boundingBox())!.width).toBe(shown.width);
+		await page.keyboard.press('Tab');
+		await expect(more).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(more).toHaveAttribute('aria-expanded', 'true');
+		await expect(more).toHaveCSS('opacity', '1');
+		expect((await title.boundingBox())!.width).toBe(shown.width);
+		await page.keyboard.press('Escape');
+		await expect(more).toBeFocused();
+		await expect(more).toHaveCSS('opacity', '1');
+		expect((await title.boundingBox())!.width).toBe(shown.width);
+	}
+});
+
 test.describe('row and tile actions on a touch screen', () => {
 	test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
@@ -15509,10 +15562,19 @@ test.describe('row and tile actions on a touch screen', () => {
 			.getByRole('button', { name: /^More options for / })
 			.first();
 		await expect(tile).toHaveCSS('opacity', '1');
-		await equipmentMode(page, 'Outfits');
-		await expect(page.locator('.outfits .character-more').first()).toHaveCSS('opacity', '1');
-		await equipmentMode(page, 'Moves');
-		await expect(page.locator('.move-list .character-more').first()).toHaveCSS('opacity', '1');
+		await copyDemoForRowActions(page);
+		for (const tab of ['Outfits', 'Moves', 'States'] as const) {
+			await equipmentMode(page, tab);
+			const row = page.locator('.equipment-scroll .character-entry:visible').first();
+			const more = row.locator('.character-more');
+			await expect(more).toHaveCSS('opacity', '1');
+			const title = (await row.locator('.move-text > b').boundingBox())!;
+			expect(title.x + title.width).toBeLessThanOrEqual((await more.boundingBox())!.x);
+			await more.tap();
+			await expect(more).toHaveAttribute('aria-expanded', 'true');
+			await page.keyboard.press('Escape');
+			await expect(more).toHaveAttribute('aria-expanded', 'false');
+		}
 		expect(
 			await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)
 		).toBe(false);
