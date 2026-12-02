@@ -173,9 +173,10 @@ const ask: ToolHandler = async (args, signal, session) => {
 				scope.pending = undefined;
 			});
 		return { data: { ...request, budget: budgetView(scope) } };
-	} catch {
+	} catch (error) {
 		stopWatching();
 		scope.pending = undefined;
+		if (error instanceof AgentError) throw error;
 		throw new AgentError('A spending prompt could not open. Check PixelDoll.', 'needs_user');
 	}
 };

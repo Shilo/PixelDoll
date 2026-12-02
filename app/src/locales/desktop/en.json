@@ -1,6 +1,7 @@
 {
 	"title": "Connect AI apps",
-	"intro": "While access is enabled, programs running under your sign-in on this device can read and edit your local library. Your AI provider can receive tool outputs. PixelLab spending requires your approval in PixelDoll.",
+	"intro": "While access is enabled, programs running under your sign-in on this device can read and edit your local library. Your AI provider can receive tool outputs. PixelLab spending requires your approval in PixelDoll. Connect adds a PixelDoll entry to eligible apps’ settings and backs up the original files.",
+	"clientReported": "Name reported by the requesting app",
 	"accessOn": "Local AI access is on",
 	"accessOff": "Local AI access is off",
 	"accessUnknown": "Local AI access status is unavailable. Check again.",

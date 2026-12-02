@@ -1,6 +1,7 @@
 {
 	"title": "Conectar apps de IA",
-	"intro": "Enquanto o acesso estiver ativado, programas executados com sua conta de usuário neste dispositivo podem ler e editar sua biblioteca local. Seu provedor de IA pode receber os resultados das ferramentas. Gastos no PixelLab exigem sua aprovação no PixelDoll.",
+	"intro": "Enquanto o acesso estiver ativado, programas executados com sua conta de usuário neste dispositivo podem ler e editar sua biblioteca local. Seu provedor de IA pode receber os resultados das ferramentas. Gastos no PixelLab exigem sua aprovação no PixelDoll. Ao conectar, o PixelDoll adiciona uma entrada às configurações dos apps compatíveis e faz uma cópia dos arquivos originais.",
+	"clientReported": "Nome informado pelo app solicitante",
 	"accessOn": "O acesso local para IA está ativado",
 	"accessOff": "O acesso local para IA está desativado",
 	"accessUnknown": "O status do acesso local para IA está indisponível. Verifique novamente.",

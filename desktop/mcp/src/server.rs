@@ -107,6 +107,18 @@ impl ServerHandler for PixelDoll {
         let call = Call {
             id: uuid::Uuid::new_v4().to_string(),
             session: self.session.id.clone(),
+            client_name: if request.name == "request_budget" {
+                context.client_info().map(|client| {
+                    client
+                        .name
+                        .chars()
+                        .filter(|c| !c.is_control())
+                        .take(80)
+                        .collect()
+                })
+            } else {
+                None
+            },
             name: request.name.into_owned(),
             arguments: serde_json::Value::Object(request.arguments.unwrap_or_default()),
         };

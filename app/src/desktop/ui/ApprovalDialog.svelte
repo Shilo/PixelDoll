@@ -56,9 +56,12 @@
 >
 	<div class="approval-details">
 		<p>
-			{text('requestFrom', {
-				app: requester && requester !== 'AI app' ? requester : text('genericRequester')
-			})}
+			{#if requester && requester !== 'AI app'}
+				<strong>{text('clientReported')}</strong>
+				<bdi>{requester}</bdi>
+			{:else}
+				{text('requestFrom', { app: text('genericRequester') })}
+			{/if}
 		</p>
 		<p class="purpose">
 			<strong>{text('purposeProvided')}</strong>

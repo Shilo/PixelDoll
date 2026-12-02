@@ -7,6 +7,7 @@ import {
 } from '../../src/studio/automation/paid/approval.ts';
 import { GRANT_DURATION_MS, Grant } from '../../src/studio/automation/paid/ledger.ts';
 import {
+	labelPaidSession,
 	paidActivity,
 	paidTools,
 	reconcilePaidActivity,
@@ -119,6 +120,21 @@ async function request(session: string, generations: number) {
 	expect(visible).toMatchObject({ purpose: 'Draw a knight', generations, clientLabel: 'AI app' });
 	return visible!.id;
 }
+
+test('distinguishes client-reported labels and refuses a competing spending prompt as busy', async () => {
+	labelPaidSession('client-a', ' Fixture A\u202e\n ');
+	labelPaidSession('client-b', 'Fixture B');
+	const ask = (session: string) =>
+		paidTools.request_budget({ generations: 2, purpose: 'Draw a knight' }, signal(), session);
+	await ask('client-a');
+	expect(visible?.clientLabel).toBe('Fixture A');
+	const first = visible!;
+	await expect(ask('client-b')).rejects.toMatchObject({ code: 'busy' });
+	expect(visible).toEqual(first);
+	expect(answerApproval(first.id, false)).toBe(true);
+	await ask('client-b');
+	expect(visible?.clientLabel).toBe('Fixture B');
+});
 
 async function approve(session = 'client-a', generations = 5) {
 	answerApproval(await request(session, generations), true);

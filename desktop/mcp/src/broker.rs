@@ -31,6 +31,8 @@ const QUEUE_LIMIT: usize = 8;
 pub struct Call {
     pub id: String,
     pub session: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_name: Option<String>,
     pub name: String,
     pub arguments: Value,
 }
@@ -40,6 +42,7 @@ impl Call {
         Self {
             id,
             session,
+            client_name: None,
             name: name.into(),
             arguments: Value::Object(Default::default()),
         }
@@ -589,6 +592,7 @@ mod tests {
         Call {
             id: uuid::Uuid::new_v4().to_string(),
             session,
+            client_name: None,
             name: "pixeldoll_overview".into(),
             arguments: json!({}),
         }

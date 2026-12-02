@@ -1,6 +1,7 @@
 {
 	"title": "KI-Apps verbinden",
-	"intro": "Solange der Zugriff aktiviert ist, können Programme unter deinem Benutzerkonto auf diesem Gerät deine lokale Bibliothek lesen und bearbeiten. Dein KI-Anbieter kann Tool-Ausgaben erhalten. Ausgaben für PixelLab musst du in PixelDoll genehmigen.",
+	"intro": "Solange der Zugriff aktiviert ist, können Programme unter deinem Benutzerkonto auf diesem Gerät deine lokale Bibliothek lesen und bearbeiten. Dein KI-Anbieter kann Tool-Ausgaben erhalten. Ausgaben für PixelLab musst du in PixelDoll genehmigen. Beim Verbinden fügt PixelDoll den Einstellungen geeigneter Apps einen Eintrag hinzu und sichert die ursprünglichen Dateien.",
+	"clientReported": "Vom anfragenden Programm gemeldeter Name",
 	"accessOn": "Lokaler KI-Zugriff ist aktiviert",
 	"accessOff": "Lokaler KI-Zugriff ist deaktiviert",
 	"accessUnknown": "Der Status des lokalen KI-Zugriffs ist nicht verfügbar. Prüfe ihn erneut.",

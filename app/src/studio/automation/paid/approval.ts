@@ -1,3 +1,5 @@
+import { AgentError } from '../contract.ts';
+
 export interface Approval {
 	id: string;
 	purpose: string;
@@ -34,7 +36,11 @@ export function answerApproval(id: string, approved: boolean): boolean {
 }
 
 export function askApproval(approval: Approval, signal: AbortSignal): Promise<ApprovalAnswer> {
-	if (pending) throw new Error('Another spending approval is pending.');
+	if (pending)
+		throw new AgentError(
+			'Another spending approval is open in PixelDoll. Wait for it to close.',
+			'busy'
+		);
 	if (signal.aborted) return Promise.resolve('canceled');
 	if (!listeners.size) throw new Error('Open PixelDoll to review spending.');
 	return new Promise((resolve) => {

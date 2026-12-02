@@ -1,6 +1,7 @@
 {
 	"title": "Hubungkan aplikasi AI",
-	"intro": "Selama akses aktif, program yang berjalan dengan akun pengguna Anda di perangkat ini dapat membaca dan mengedit pustaka lokal Anda. Penyedia AI Anda dapat menerima hasil dari alat. Pengeluaran PixelLab memerlukan persetujuan Anda di PixelDoll.",
+	"intro": "Selama akses aktif, program yang berjalan dengan akun pengguna Anda di perangkat ini dapat membaca dan mengedit pustaka lokal Anda. Penyedia AI Anda dapat menerima hasil dari alat. Pengeluaran PixelLab memerlukan persetujuan Anda di PixelDoll. Tombol Hubungkan menambahkan entri PixelDoll ke pengaturan aplikasi yang didukung dan mencadangkan berkas aslinya.",
+	"clientReported": "Nama yang dilaporkan aplikasi peminta",
 	"accessOn": "Akses AI lokal aktif",
 	"accessOff": "Akses AI lokal nonaktif",
 	"accessUnknown": "Status akses AI lokal tidak tersedia. Periksa lagi.",

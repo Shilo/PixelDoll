@@ -1,6 +1,7 @@
 {
 	"title": "连接 AI 应用",
-	"intro": "访问权限开启时，在此设备上以你的用户账户运行的程序可以读取和编辑本地素材库。你的 AI 服务提供商可能会收到工具输出。PixelLab 支出需要你在 PixelDoll 中批准。",
+	"intro": "访问权限开启时，在此设备上以你的用户账户运行的程序可以读取和编辑本地素材库。你的 AI 服务提供商可能会收到工具输出。PixelLab 支出需要你在 PixelDoll 中批准。 连接会在符合条件的应用设置中添加 PixelDoll 条目，并备份原始文件。",
+	"clientReported": "请求应用提供的名称",
 	"accessOn": "本地 AI 访问已开启",
 	"accessOff": "本地 AI 访问已关闭",
 	"accessUnknown": "无法获取本地 AI 访问状态。请重新检查。",

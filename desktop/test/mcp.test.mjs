@@ -184,9 +184,9 @@ async function fixture(t) {
 		].join(' ')
 	};
 
-	async function connect() {
+	async function connect(name = 'PixelDoll desktop integration') {
 		assert(!cleanupPromise, 'The desktop fixture is shutting down.');
-		const client = new Client({ name: 'PixelDoll desktop integration', version: '1.0.0' });
+		const client = new Client({ name, version: '1.0.0' });
 		const transport = new StdioClientTransport({
 			command: launcher,
 			cwd: root,
@@ -682,11 +682,14 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	const quote = data(await runTool(b, 'create_character', { ...create, dryRun: true }));
 	assert(quote.dryRun && quote.maxGenerations > 0);
 	const generations = Math.ceil(quote.maxGenerations);
-	const lostClient = await f.connect();
+	const lostClient = await f.connect('Isolated budget requester');
 	const purpose = 'Close the fixture companion before approving';
 	const visibleApproval = () => cdp.evaluate(`Array.from(document.querySelectorAll('dialog[open][role="alertdialog"]')).some((dialog) => dialog.textContent.includes(${JSON.stringify(purpose)}))`);
 	assert.equal(data(await runTool(lostClient, 'request_budget', { generations, purpose })).answer, 'pending');
 	await until('the lost client approval to appear', visibleApproval);
+	assert(await cdp.evaluate(`Array.from(document.querySelectorAll('dialog[open] bdi')).some((label) => label.textContent === 'Isolated budget requester')`));
+	errorMatching(await runTool(b, 'request_budget', { generations, purpose: 'Competing fixture approval' }), /another spending approval/i);
+	assert(await visibleApproval(), 'The competing request leaves the original approval open.');
 	await f.killCompanion(lostClient);
 	await until('the lost client approval to close', async () => !(await visibleApproval()));
 	assert.equal(cdp.mocks.creates, 0);
