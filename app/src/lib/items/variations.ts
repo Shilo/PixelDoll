@@ -375,6 +375,9 @@ export function itemVariationFit(slot: Slot) {
 	return `Fit the gear to the mannequin at its original pixel scale. Keep the coverage and silhouette requested for the gear. ${fitRegion[behaviorOf(slot)] ?? 'Keep the design attached to the intended part of the body.'}`;
 }
 
+const FRONT_BACK_GEAR_FIT =
+	'Keep the mannequin facing exactly as shown. The gear hangs behind the torso and arms, with only the edges and fastenings visible where they would actually show from this angle. Keep the original front of the character visible unless the requested design wraps around it.';
+
 const REFERENCE_FIT = 'Use the reference for the design and colors. Size it for the mannequin.';
 
 function variationGridPrompt(
@@ -455,6 +458,11 @@ export async function planItemVariants(
 	const mannequin = padImg(inputCell(source.base, key), pad);
 	const item = itemVariantPhrase(spec);
 	const color = KEY_NAME[key];
+	const facing = cell.split('/')[1];
+	const fit =
+		behaviorOf(slot) === 'back' && ['south', 'south-east', 'south-west'].includes(facing)
+			? `${itemVariationFit(slot)} ${FRONT_BACK_GEAR_FIT}`
+			: itemVariationFit(slot);
 	let request: Req;
 	if (route.layout) {
 		const mask = bandMask(bandOf(slot, skeleton, size.h, 'repair'), size.w, size.h);
@@ -470,14 +478,7 @@ export async function planItemVariants(
 			cols
 		);
 		const body: InpaintV3 & { crop_to_mask: false } = {
-			description: variationGridPrompt(
-				item,
-				color,
-				input.count,
-				cols,
-				refs,
-				itemVariationFit(slot)
-			),
+			description: variationGridPrompt(item, color, input.count, cols, refs, fit),
 			inpainting_image: {
 				image: png(bytesToBase64(await encodePngBytes(grid.image))),
 				size: { width: w, height: h }
@@ -498,7 +499,7 @@ export async function planItemVariants(
 			(reference
 				? `Frame 1 shows the reference item only. Draw only ${item} on the ${color} pixel art mannequin in frame 2. ${REFERENCE_FIT} Frame 2 is the only target. ${cellsNote([cell])}`
 				: `Draw only ${item} on this ${color} pixel art mannequin. Draw one equipment design, following the requested description. ${cellsNote([cell])}All input frames show that same pose. `) +
-			`${itemVariationFit(slot)} Keep the mannequin color, pose, scale, outline and transparent background unchanged. Do not use ${color} for the equipment.`;
+			`${fit} Keep the mannequin color, pose, scale, outline and transparent background unchanged. Do not use ${color} for the equipment.`;
 		request = itemRoute.edit(frames, description, seed, size);
 	}
 	const remaining = batches.map((cells) => ({ kind: 'edit' as const, cells }));

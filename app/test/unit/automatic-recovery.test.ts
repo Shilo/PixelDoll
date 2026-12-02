@@ -967,6 +967,27 @@ test('Try on fits armor and pants to the mannequin at its original scale', async
 	}
 });
 
+test('Try on keeps front-facing capes behind the mannequin without giving rear views front instructions', async () => {
+	const { ctx } = await fixture();
+	shopStanding(ctx);
+	const planCape = async (count: number) => {
+		const { request } = await planItemVariants(
+			ctx,
+			{ name: 'Cape', slot: 'back', prompt: 'red cape', count },
+			29
+		);
+		return (request.body as InpaintV3 | EditAnimationV2).description;
+	};
+	for (const count of [1, 3]) {
+		expect(await planCape(count)).toContain('The gear hangs behind the torso and arms');
+	}
+	const rig = ctx.rec.manifest.rig;
+	rig.directions = [{ id: 'north' }];
+	const body = ctx.rec.manifest.items[0].layers[0];
+	body.cells!.default!.north = body.cells!.default!.south;
+	expect(await planCape(3)).not.toContain('Keep the original front of the character visible');
+});
+
 test('Try on keeps intentionally wide gear, clipped cells and weak alignment evidence as returned', async () => {
 	const { ctx, dressed } = await fixture();
 	const base = ctx.project.images.get(ctx.rec.manifest.rig.baseHash)!;
