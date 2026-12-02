@@ -2049,10 +2049,8 @@ function save() {
 		m = store.project?.manifest;
 	if (!m || dressUnread === id) return;
 	const n = ++edits;
-	const snapshot = () => ({
-		items: $state.snapshot(doc.items),
-		variants: $state.snapshot(doc.variants)
-	});
+	// Both maps contain only strings or null, so a shallow copy detaches the outfit from the live view.
+	const snapshot = () => ({ items: { ...doc.items }, variants: { ...doc.variants } });
 	const scheduled = snapshot();
 	pendingSave = async () => {
 		// An earlier queued save may have adopted cloud changes since this one was scheduled.

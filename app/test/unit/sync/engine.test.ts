@@ -747,7 +747,10 @@ describe('sync engine', () => {
 		};
 		expect(await desktop.sync()).toBe('missing');
 		remote.list = list;
+		remote.files.clear();
+		remote.resetStats();
 		expect(await desktop.sync()).toBe('missing');
+		expect(remote.stats.puts).toBe(0);
 		await desktop.engine.rebuild();
 		expect(await desktop.sync()).toBe('synced');
 	});
