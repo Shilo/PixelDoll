@@ -33,7 +33,7 @@ import { CURRENT_FORMAT, type Manifest } from '../../src/lib/store/manifest.ts';
 import { base64ToBytes, makeImg, type Img } from '../../src/lib/image/png.ts';
 import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { over } from '../../src/lib/compose/compose.ts';
-import { baseHashOf, cellHash, storedCellHashes } from '../../src/lib/rig/rig.ts';
+import { baseHashOf, cellHash, DIRECTIONS, storedCellHashes } from '../../src/lib/rig/rig.ts';
 import { sha256 } from '../../src/lib/image/hash.ts';
 import { flipH } from '../../src/lib/rig/mirror.ts';
 import { itemVariantVersionInput } from '../../src/lib/items/variations.ts';
@@ -5032,6 +5032,14 @@ test('picking the opening gait template after turning Loop off keeps the templat
 	await expect(move.getByRole('button', { name: /^Generate Run/ })).toBeVisible();
 });
 
+const templateFixtureDetail = {
+	id: 'offline-repair-fixture',
+	template_id: 'mannequin',
+	rotation_urls: Object.fromEntries(
+		DIRECTIONS.map((dir) => [dir, `https://example.com/${dir}.png`])
+	)
+};
+
 test('Advanced picks a qualified template for a registered character and shows its route', async ({
 	page,
 	context
@@ -5047,7 +5055,7 @@ test('Advanced picks a qualified template for a registered character and shows i
 				}
 			});
 		if (request.method() === 'GET' && path.includes('/characters/'))
-			return route.fulfill({ json: { id: 'template-fixture' } });
+			return route.fulfill({ json: templateFixtureDetail });
 		return route.abort();
 	});
 	await page.addInitScript(() => {
@@ -5116,7 +5124,7 @@ test('a picked template reaches PixelLab as a template request', async ({
 				}
 			});
 		if (request.method() === 'GET' && path.includes('/characters/'))
-			return route.fulfill({ json: { id: 'template-fixture' } });
+			return route.fulfill({ json: templateFixtureDetail });
 		if (request.method() === 'POST' && path.endsWith('/characters/animations'))
 			motionBodies.push(request.postDataJSON() as Record<string, unknown>);
 		return route.abort();
@@ -5817,7 +5825,7 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await setup
 		.getByRole('textbox', { name: /Existing appearance/ })
 		.fill('Blue vest, bald, gray shorts');
-	await setup.getByRole('button', { name: /^Reconnect to PixelLab.*0\.25 gens$/ }).click();
+	await setup.getByRole('button', { name: /^Register with PixelLab.*0\.25 gens$/ }).click();
 	await page
 		.getByRole('dialog', { name: 'Connect PixelLab' })
 		.getByRole('button', { name: 'Close', exact: true })
@@ -8590,6 +8598,7 @@ test('the priced rig setup preflight names a move it will skip for an empty fram
 	await page.locator('.project-btn').click();
 	await page.getByRole('menuitem', { name: 'Set up character…', exact: true }).click();
 	const setup = page.getByRole('dialog', { name: 'Set up character', exact: true });
+	await setup.locator('summary', { hasText: 'Details' }).click();
 	await expect(setup).toContainText(/Joint checks before registration · \d+/);
 	await expect(
 		setup.getByText(

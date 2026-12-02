@@ -179,6 +179,7 @@ for (const tier of [3, 1] as const)
 			await page.locator('.project-btn').click();
 			await page.getByRole('menuitem', { name: 'Set up character…', exact: true }).click();
 			const setup = page.getByRole('dialog', { name: 'Set up character', exact: true });
+			await setup.locator('summary', { hasText: 'Details' }).click();
 			await expect(setup).toContainText('Joint checks before registration · 41');
 			const before = await projectSnapshot(page, name);
 			expect(before.ready).toBe(false);

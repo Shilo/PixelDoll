@@ -162,12 +162,37 @@ test('current PixelLab multi-state ZIP preserves independent directions and spar
 		west = images.get(base.cells!.default.west![0]!)!;
 	expect(east.data).not.toEqual(west.data);
 	expect(images.get(base.cells!.default.south![0]!)!.data[(27 * 64 + 26) * 4]).toBe(100); // exact 48 -> 64 padding +8,+12
-	expect(imported.extra.character).toBeUndefined();
+	expect(imported.extra.character).toEqual({ id, looks: 'test base', verifyStanding: true });
+	expect(m.rig.artOffset).toEqual({ south: 4, east: 4, west: 4 });
 	expect(m.rig.rest).toBeUndefined();
 	expect(imported.warnings).toEqual([]);
 	expect(imported.warningKeys).toEqual([]);
 	expect((await readCharacterZip(bytes, 'second')).project.manifest.rig.animations).toHaveLength(1);
 	await expect(readCharacterZip(bytes, 'missing')).rejects.toThrow('selected character state');
+});
+
+test('PixelLab imports retain the selected standing state ID and only use valid character UUIDs', async () => {
+	const entries = await pixelLabFiles();
+	const metadata = JSON.parse(new TextDecoder().decode(entries[0].data));
+	const second = '10000000-0000-4000-8000-000000000002';
+	metadata.states[1].character.id = second;
+	entries[0].data = enc.encode(JSON.stringify({ ...metadata, group_id: second }));
+	const bytes = await zip(entries);
+	expect((await readCharacterZip(bytes)).extra.character?.id).toBe(id);
+	expect((await readCharacterZip(bytes, second, 'all')).extra.character?.id).toBe(second);
+
+	const flat = async (meta: object) =>
+		zip([
+			{ name: 'metadata.json', data: enc.encode(JSON.stringify(meta)) },
+			{ name: 'rotations/south.png', data: await encodePngBytes(sprite(100)) }
+		]);
+	expect((await readCharacterZip(await flat({}), id)).extra.character?.id).toBe(id);
+	expect((await readCharacterZip(await flat({ id: second }), id)).extra.character?.id).toBe(id);
+	expect((await readCharacterZip(await flat({ character: { id } }))).extra.character?.id).toBe(id);
+	expect((await readCharacterZip(await flat({ id }))).extra.character?.id).toBe(id);
+	expect(
+		(await readCharacterZip(await flat({ id: 'local-id', group_id: id }))).extra.character
+	).toBeUndefined();
 });
 
 test('an import replaces a supplied mirror, preserves sparse moves and round-trips the selected artwork', async () => {

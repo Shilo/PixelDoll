@@ -10,7 +10,7 @@ import {
 	type JobRec
 } from '../lib/pixellab/queue.ts';
 import { reportedUsage } from '../lib/pixellab/activity.ts';
-import { api, ApiError } from '../lib/pixellab/client.ts';
+import { managedMoveAccess } from './pixelLabCharacterLink.ts';
 import {
 	PaidStepError,
 	RequestStoppedError,
@@ -233,6 +233,7 @@ import {
 	moveMotionGens,
 	moveMotionSource,
 	moveSpecForFacing,
+	partialMoveTemplateIssue,
 	moveChecksStart,
 	dirsToCheckStart,
 	moveTemplate,
@@ -4381,21 +4382,6 @@ export function moveMotionRequest(
 	);
 }
 
-export async function resolveMoveMotionSource(
-	key: string,
-	characterId: string | undefined,
-	signal: AbortSignal
-): Promise<NonNullable<MoveSpec['motionSource']>> {
-	if (!characterId) return 'standalone';
-	try {
-		await api(key, 'GET', routes.getCharacter(characterId).path, undefined, signal);
-		return 'managed';
-	} catch (error) {
-		if (error instanceof ApiError && (error.status === 403 || error.status === 404))
-			return 'standalone';
-		throw error;
-	}
-}
 /** A per-view re-roll salts only that view's failed step, so every other view and step keeps reusing what it bought. */
 const viewSeed = (
 	spec: Pick<MoveRequestSpec, 'seed' | 'reroll'>,
@@ -5490,6 +5476,17 @@ async function addBodyClip(
 		affected = affectedMoveDirections(rig, dirs),
 		n = moveFrames(m, spec),
 		name = m.name;
+	// A new form approval must match the views it keeps. Reviewed continuations bind to the receipts they already bought.
+	if (
+		spec.approvedStartImages &&
+		!spec.moveReplay &&
+		!recovery &&
+		!spec.keepUnposed &&
+		!spec.finishedViews
+	) {
+		const templateIssue = partialMoveTemplateIssue(m, spec, dirs);
+		if (templateIssue) throw templateIssue;
+	}
 	const plan = bodyClipPlan(rec, project, spec),
 		{ model, authored } = plan;
 	const sourceChanged = (manifest: Manifest) =>
@@ -5586,6 +5583,26 @@ async function addBodyClip(
 		checkHashes: new Set(recovery.checkHashes),
 		tail: Promise.resolve()
 	};
+	// The account can change while a move waits in the queue or before Generate again. Check before paying for joints.
+	const noNewCalls = cacheOnly || spec.moveReplay?.views.every(({ gens }) => gens === 0);
+	if (spec.motionSource === 'managed' && moveTemplate(spec) && queue.key && !noNewCalls) {
+		const revision = queue.credentialRevision;
+		const access = await managedMoveAccess(
+			queue.key,
+			rec.character,
+			project,
+			AbortSignal.timeout(120_000)
+		);
+		if (access.templateError) throw access.templateError;
+		if (
+			revision !== queue.credentialRevision ||
+			dirs.some((dir) => !access.templateDirections.includes(dir))
+		)
+			throw new LocalizedError(
+				'PixelLab template access changed. Open New move to review the estimate again.',
+				'moveSheet.templateAccessChanged'
+			);
+	}
 	const startPoses = startChecks.length
 		? await parallelGeneration(
 				dirs.map((direction, index) => async (signal) => {
