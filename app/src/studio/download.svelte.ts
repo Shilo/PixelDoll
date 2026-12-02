@@ -9,7 +9,15 @@ import { itemExportId, moveExportId } from '../lib/store/identity.ts';
 import { exportSlotName } from '../lib/items/slots.ts';
 import { retainMoveMetadata } from '../lib/rig/moves.ts';
 import { moveLabel } from './model.ts';
-import { currentLook, lookOf, doc, store, readCharacterForExport, toast } from './state.svelte.ts';
+import {
+	currentLook,
+	lookOf,
+	lookWithSharedPreviews,
+	doc,
+	store,
+	readCharacterForExport,
+	toast
+} from './state.svelte.ts';
 import { errorTranslation, message, type Message } from '../lib/message.ts';
 import type { DownloadAction, DownloadStep } from '../lib/report/report.ts';
 import { playAudioCue } from './audio.svelte.ts';
@@ -74,13 +82,21 @@ export type DownloadSource = {
 	missingImages?: number;
 };
 
-export async function exportSource(projectId: string): Promise<DownloadSource> {
-	if (projectId === doc.id && store.project && !doc.loading)
+export async function exportSource(
+	projectId: string,
+	includePreview = false
+): Promise<DownloadSource> {
+	if (projectId === doc.id && store.project && !doc.loading) {
+		const live = store.project;
+		const { project, look } = includePreview
+			? lookWithSharedPreviews(live)
+			: { project: live, look: currentLook(live.manifest) };
 		return {
-			project: { ...store.project, manifest: structuredClone(store.project.manifest) },
+			project: { ...project, manifest: structuredClone(project.manifest) },
 			record: store.exportRecord,
-			look: currentLook(store.project.manifest)
+			look
 		};
+	}
 	const r = await readCharacterForExport(projectId);
 	const outfit = r.current ?? r.project.manifest.presets[0];
 	return {
@@ -192,7 +208,7 @@ async function download(
 export function downloadCharacterZip(projectId: string) {
 	const name = store.projects.find((p) => p.id === projectId)?.name ?? 'Character';
 	return download('character', projectId, name, async (mark) => {
-		const snapshot = await exportSource(projectId);
+		const snapshot = await exportSource(projectId, true);
 		return {
 			...(await zipOf(snapshot, mark)),
 			name: characterZipId(snapshot.project.manifest)

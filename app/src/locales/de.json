@@ -730,6 +730,8 @@
 		"opensInANewTab": "(öffnet in einem neuen Tab)"
 	},
 	"outfits": {
+		"sharedItemFrom": "{name} von {character}",
+		"includesShared": "Dieses Outfit enthält {names}.",
 		"outfits": "Outfits",
 		"saveALookToSwitchBetweenOutfits": "Speichere einen Look, um in deinem Spiel zwischen Outfits zu wechseln.",
 		"outfitName": "Outfitname",
@@ -796,6 +798,7 @@
 		"thisRemovesTheMoveFromTheBody": "Körper und jeder Gegenstand verlieren die Frames dieser Bewegung. bis zu 30 Tage lang kannst du sie zurückholen.",
 		"demoRenameLocked": "Bewegungen und Zustände der Demo lassen sich nicht umbenennen",
 		"removeOutfit": "Seine Gegenstände bleiben in der Garderobe. Du kannst es bis zu 30 Tage aus dem Papierkorb zurückholen.",
+		"removeOutfitWithShared": "Du kannst es bis zu 30 Tage aus dem Papierkorb zurückholen.",
 		"demoOutfitLocked": "Die eigenen Outfits der Demo lassen sich nicht löschen",
 		"labelDeleteDemoOutfit": "Löschen…",
 		"deleteDemoOutfit": "Die Demo hat keinen Papierkorb, daher wird dieses Outfit gelöscht. Rückgängig holt es bis zum Neuladen zurück.",
@@ -944,6 +947,9 @@
 		"ownItemsOnly": "Nur eigene Gegenstände"
 	},
 	"wardrobe": {
+		"sharedPreviewOnly": "Nur Vorschau",
+		"sharedPreviewFailed": "Vorschau nicht möglich: {reason}",
+		"sharedPreviewUnavailable": "Dieser Gegenstand kann hier nicht mehr getragen werden.",
 		"addFavorite": "Zu Favoriten hinzufügen",
 		"removeFavorite": "Aus Favoriten entfernen",
 		"favorite": "Favorit",
@@ -996,8 +1002,6 @@
 		"source": "Von {from}",
 		"sourceFree": "Kostenlos von {from}",
 		"sourceNote": "Von {from}.",
-		"sourceSameBody": "Von {from}, mit demselben Grundkörper: Beim Anlegen wird der Gegenstand kostenlos und unverändert hierher kopiert.",
-		"sourceCopy": "Von {from}. Beim Anlegen wird der Gegenstand kostenlos hierher kopiert.",
 		"cannotWear": "Kann nicht angelegt werden",
 		"cannotWearNote": "Kann bei {name} nicht angelegt werden: Es fehlen Frames für die Animationen und Ansichten dieser Figur oder die Grafik ist zu groß für den Export. Erstelle den Gegenstand stattdessen für diese Figur.",
 		"checkFit": "Passform prüfen",
@@ -1284,6 +1288,7 @@
 		"trimUnder": "{name} darunter kürzen"
 	},
 	"export": {
+		"includesShared": "Enthält geteilte Grafiken für {names}.",
 		"sheet": {
 			"title": "Export",
 			"back": "Zurück",

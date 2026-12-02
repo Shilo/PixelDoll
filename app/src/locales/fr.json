@@ -730,6 +730,8 @@
 		"opensInANewTab": "(s’ouvre dans un nouvel onglet)"
 	},
 	"outfits": {
+		"sharedItemFrom": "{name} de {character}",
+		"includesShared": "Cette tenue inclura {names}.",
 		"outfits": "Tenues",
 		"saveALookToSwitchBetweenOutfits": "Enregistrez un look pour passer d’une tenue à l’autre dans votre jeu.",
 		"outfitName": "Nom de la tenue",
@@ -796,6 +798,7 @@
 		"thisRemovesTheMoveFromTheBody": "Le corps et chaque objet perdent leurs images. Vous pouvez récupérer le mouvement pendant jusqu’à 30 jours.",
 		"demoRenameLocked": "Les mouvements et états de la démo ne peuvent pas être renommés",
 		"removeOutfit": "Ses objets restent dans la garde-robe. Vous pouvez le récupérer dans la corbeille pendant 30 jours.",
+		"removeOutfitWithShared": "Vous pouvez le récupérer dans la corbeille pendant 30 jours.",
 		"demoOutfitLocked": "Les tenues propres à la démo ne peuvent pas être supprimées",
 		"labelDeleteDemoOutfit": "Supprimer…",
 		"deleteDemoOutfit": "La démo n’a pas de corbeille : cette tenue est supprimée. Annuler la récupère jusqu’au rechargement.",
@@ -944,6 +947,9 @@
 		"ownItemsOnly": "Ses propres objets uniquement"
 	},
 	"wardrobe": {
+		"sharedPreviewOnly": "Aperçu uniquement",
+		"sharedPreviewFailed": "Impossible de prévisualiser cet objet : {reason}",
+		"sharedPreviewUnavailable": "Cet objet ne peut plus être porté ici.",
 		"addFavorite": "Ajouter aux favoris",
 		"removeFavorite": "Retirer des favoris",
 		"favorite": "Favori",
@@ -996,8 +1002,6 @@
 		"source": "Provenance : {from}",
 		"sourceFree": "Objet gratuit provenant de {from}",
 		"sourceNote": "Provenance : {from}.",
-		"sourceSameBody": "Objet de {from}, qui a le même corps. Pour le porter, il sera copié ici à l’identique, sans frais.",
-		"sourceCopy": "Objet de {from}. Pour le porter, il sera copié ici sans frais.",
 		"cannotWear": "Ne peut pas être porté",
 		"cannotWearNote": "Impossible de porter cet objet sur {name} : il n’a pas d’images pour les animations et directions de ce personnage, ou son visuel est trop grand pour être exporté. Créez plutôt une version adaptée à ce personnage.",
 		"checkFit": "Vérifier l’ajustement",
@@ -1284,6 +1288,7 @@
 		"trimUnder": "Rogner {name} dessous"
 	},
 	"export": {
+		"includesShared": "Inclut les images partagées de {names}.",
 		"sheet": {
 			"title": "Export",
 			"back": "Retour",

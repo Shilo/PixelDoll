@@ -1,3 +1,4 @@
+import { outfitOnlyItem, pruneOutfitItems } from '../../src/lib/equipment/outfit-items.ts';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { equipmentFixture } from './equipment-fixture.ts';
 import {
@@ -590,6 +591,44 @@ test('a deleted outfit keeps only its choices and comes back without items delet
 		body: record.manifest.rig.baseItem
 	});
 	expect(out.preset).toEqual(back.manifest.presets.find((preset) => preset.id === 'look'));
+	expect(saved.projects.has(entry.id)).toBe(false);
+});
+
+test('outfit-only artwork follows its last saved look into and out of Trash', async () => {
+	const live = await stored();
+	const m = live.manifest;
+	const hat = m.items.find((item) => item.id === 'hat')!;
+	Object.assign(hat, { outfitOnly: true });
+	for (const preset of m.presets) delete preset.items.head;
+	const look = {
+		id: 'shared-look',
+		name: 'Shared look',
+		items: { head: 'hat' },
+		variants: { hat: 'blue' }
+	};
+	m.presets.push(look);
+	const entry = deletedEntry({
+		kind: 'outfit',
+		record: live,
+		name: look.name,
+		context: m.name,
+		scope: { presetId: look.id }
+	});
+	expect(entry.before.manifest.items).toEqual([hat]);
+	expect(entry.before.manifest.materials.map(({ id }) => id)).toEqual(['hat']);
+	m.presets = m.presets.filter(({ id }) => id !== look.id);
+	pruneOutfitItems(m, { items: look.items });
+	expect(m.items).toContain(hat);
+	pruneOutfitItems(m);
+	expect(m.items).not.toContain(hat);
+	expect(m.materials.some(({ owner }) => owner === hat.id)).toBe(false);
+	saved.projects.set(live.id, live);
+	saved.projects.set(entry.id, entry);
+	const { preset } = await restoreOutfitEntry(entry.id);
+	expect(preset).toEqual(look);
+	const restored = saved.projects.get(live.id) as StoredProject;
+	expect(restored.manifest.items.filter(outfitOnlyItem)).toEqual([hat]);
+	expect(restored.manifest.materials.some(({ owner }) => owner === hat.id)).toBe(true);
 	expect(saved.projects.has(entry.id)).toBe(false);
 });
 

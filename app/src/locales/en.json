@@ -730,6 +730,8 @@
 		"opensInANewTab": "(opens in a new tab)"
 	},
 	"outfits": {
+		"sharedItemFrom": "{name} from {character}",
+		"includesShared": "This outfit will include {names}.",
 		"outfits": "Outfits",
 		"saveALookToSwitchBetweenOutfits": "Save a look to switch between outfits in your game.",
 		"outfitName": "Outfit name",
@@ -796,6 +798,7 @@
 		"thisRemovesTheMoveFromTheBody": "The body and every item lose the frames for this move. You can bring it back for up to 30 days.",
 		"demoRenameLocked": "The demo’s moves and states can’t be renamed",
 		"removeOutfit": "Its items stay in the Wardrobe. You can bring it back from the Trash for up to 30 days.",
+		"removeOutfitWithShared": "You can bring it back from the Trash for up to 30 days.",
 		"demoOutfitLocked": "The demo’s own outfits can’t be deleted",
 		"labelDeleteDemoOutfit": "Delete…",
 		"deleteDemoOutfit": "The demo has no Trash, so this outfit is deleted. Undo brings it back until you reload.",
@@ -944,6 +947,9 @@
 		"ownItemsOnly": "Own items only"
 	},
 	"wardrobe": {
+		"sharedPreviewOnly": "Preview only",
+		"sharedPreviewFailed": "Could not preview the item: {reason}",
+		"sharedPreviewUnavailable": "This item can no longer be worn here.",
 		"addFavorite": "Add to favorites",
 		"removeFavorite": "Remove from favorites",
 		"favorite": "Favorite",
@@ -996,8 +1002,6 @@
 		"source": "From {from}",
 		"sourceFree": "Free from {from}",
 		"sourceNote": "From {from}.",
-		"sourceSameBody": "From {from}, the same body: wearing it copies it here exactly, for free.",
-		"sourceCopy": "From {from}. Wearing it copies it here for free.",
 		"cannotWear": "Can’t be worn",
 		"cannotWearNote": "It can’t be worn on {name}: it has no frames for this character’s moves and views, or its art is too large to export. Make one for this character instead.",
 		"checkFit": "Check fit",
@@ -1284,6 +1288,7 @@
 		"trimUnder": "Trim {name} under it"
 	},
 	"export": {
+		"includesShared": "Includes shared artwork for {names}.",
 		"sheet": {
 			"title": "Export",
 			"back": "Back",
