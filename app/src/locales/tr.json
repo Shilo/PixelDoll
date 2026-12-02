@@ -121,6 +121,7 @@
 			"title": "Tüm yerel çalışma silinsin mi?",
 			"body": "Bu cihazdaki karakterler, kıyafetler, taslaklar, çöp kutusu ve etkinlik kalıcı olarak silinir. Bu geri alınamaz. Ardından PixelDoll yeniden yüklenir.",
 			"generating": "Yerel çalışmayı silmeden önce bekleyen oluşturma işlerini tamamlayın veya kapatın. Hiçbir şey silinmedi.",
+			"review": "Yerel çalışmayı silmeden önce önizlemelerinizi Etkinlik bölümünde kaydedin veya atın. Hiçbir şey silinmedi.",
 			"uncertain": "Bazı PixelLab çağrıları sonuç vermeden ücretlendirilmiş olabilir. Önce Etkinlik bölümünde inceleyip temizleyin. Hiçbir şey silinmedi.",
 			"otherTabs": "Diğer PixelDoll sekmelerini ve pencerelerini kapatıp yeniden deneyin. Hiçbir şey silinmedi.",
 			"unsupported": "Bu tarayıcı diğer PixelDoll sekmelerinin kapalı olduğunu doğrulayamıyor, bu yüzden hiçbir şey silinmedi.",
@@ -3171,7 +3172,7 @@
 		"changed": "Çizim veya tahmini ücret değişti. Düzenlemeyi yeniden inceleyin.",
 		"keptDirections": "Bu kopya şu yönlerde özgün çizimi korur: {directions}.",
 		"incomplete": "Düzenlenmiş görünümlerin bir kısmı kullanılamıyor. Ayrıntılar için Etkinlik bölümünü açın veya alınan sonuçları indirin.",
-		"reviewPending": "Kaynağı değiştirmeden önce görünüm önizlemesini kaydedin veya atın.",
+		"reviewPending": "Kaynağı değiştirmeden önce görünüm önizlemesini Etkinlik bölümünde kaydedin veya atın.",
 		"discardNotice": "Önizleme atılsın mı? PixelLab ücretleri geçerliliğini korur.",
 		"titleOf": "{name} düzenlenmiş kopyası"
 	},

@@ -191,8 +191,7 @@ export const catalog: TipSpec[] = [
 		id: 'add-item',
 		title: 'tips.addItemTitle',
 		body: () => 'tips.addItemBody',
-		// The + in a slot's header: the empty slot's New tile is easy to find and disappears once the slot has gear,
-		// while + stays and is easy to miss.
+		// Point at the category header where the + is revealed on hover or keyboard focus.
 		anchor: () => first('#customization-panel [data-tip-anchor="new-item"]'),
 		placement: 'top',
 		onePerVisit: true,
@@ -203,7 +202,9 @@ export const catalog: TipSpec[] = [
 		id: 'add-drafts',
 		title: 'tips.addDraftsTitle',
 		body: () => 'tips.addDraftsBody',
-		anchor: () => first('#customization-panel [data-tip-anchor="add-drafts"]'),
+		anchor: () =>
+			first('#customization-panel [data-tip-anchor="add-drafts"]') ??
+			first('#customization-panel [data-tip-anchor="add-drafts-header"]'),
 		onePerVisit: true,
 		when: () => calm() && ui.tab === 'wardrobe' && ui.tryOnCharacter === doc.id && ownOpen(),
 		doneOn: '[data-tip-anchor="add-drafts"], [data-trail="shop.newDraftsHeader"]'

@@ -121,6 +121,7 @@
 			"title": "Alle lokale Arbeit löschen?",
 			"body": "Charaktere, Outfits, Entwürfe, Papierkorb und Verlauf auf diesem Gerät werden dauerhaft gelöscht. Das lässt sich nicht rückgängig machen. PixelDoll lädt danach neu.",
 			"generating": "Schließe ausstehende Generierungen ab oder verwirf sie, bevor du lokale Arbeit löschst. Es wurde nichts gelöscht.",
+			"review": "Speichere oder verwirf deine Vorschauen unter Aktivität, bevor du lokale Arbeit löschst. Es wurde nichts gelöscht.",
 			"uncertain": "Einige PixelLab-Aufrufe wurden eventuell ohne Ergebnis berechnet. Prüfe und entferne sie zuerst unter Aktivität. Es wurde nichts gelöscht.",
 			"otherTabs": "Schließe andere PixelDoll-Tabs und -Fenster und versuche es erneut. Es wurde nichts gelöscht.",
 			"unsupported": "Dieser Browser kann nicht bestätigen, dass andere PixelDoll-Tabs geschlossen sind. Es wurde nichts gelöscht.",
@@ -3171,7 +3172,7 @@
 		"changed": "Die Grafik oder der Kostenvoranschlag hat sich geändert. Prüfe die Änderung erneut.",
 		"keptDirections": "Die Kopie behält das Original für diese Richtungen: {directions}.",
 		"incomplete": "Einige bearbeitete Ansichten fehlen. Öffne die Aktivität für Details oder lade die vorhandenen Ergebnisse herunter.",
-		"reviewPending": "Speichere oder verwirf die Änderungsvorschau, bevor du die Quelle änderst.",
+		"reviewPending": "Speichere oder verwirf die Änderungsvorschau unter „Aktivität“, bevor du die Quelle änderst.",
 		"discardNotice": "Vorschau verwerfen? Die PixelLab-Kosten bleiben bestehen.",
 		"titleOf": "Bearbeitete Kopie von {name}"
 	},

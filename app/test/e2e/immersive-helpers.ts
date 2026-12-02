@@ -121,7 +121,9 @@ export const section = (page: Page, name: string) =>
 
 export async function newItem(page: Page, group = 'Head') {
 	await equipmentGroup(page, group);
-	await section(page, group)
+	const category = section(page, group);
+	await category.getByRole('button', { name: group, exact: true }).hover();
+	await category
 		.getByRole('button', { name: `New ${group.toLowerCase()} item`, exact: true })
 		.first()
 		.click();

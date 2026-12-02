@@ -2984,6 +2984,7 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	const favorites = page.getByRole('button', { name: 'Favorites', exact: true });
 	await favorites.click();
 	await expect(favorites).toHaveAttribute('aria-pressed', 'true');
+	await page.locator('[data-slot-button="head"]').hover();
 	await page.getByRole('button', { name: 'New head item', exact: true }).first().click();
 	const itemSheet = page.getByRole('dialog', { name: 'New item', exact: true });
 	const prompt = itemSheet.getByRole('textbox', { name: 'What is it?', exact: true });
@@ -3000,6 +3001,7 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	await itemSheet.getByRole('button', { name: 'Close', exact: true }).click();
 	const headMore = page.getByRole('button', { name: 'More actions for Head', exact: true });
 	const importFromCategory = page.getByRole('menuitem', { name: 'Import items…', exact: true });
+	await page.locator('[data-slot-button="head"]').hover();
 	await headMore.click();
 	await importFromCategory.click();
 	await expect(items.getByRole('heading', { name: 'Import items', exact: true })).toBeFocused();
@@ -4505,7 +4507,14 @@ test('a paid State review keeps its usable facings and names missing, undownload
 	}, result.projectId);
 	await reloadStudio(page);
 	await equipmentMode(page, 'States');
-	await states.getByRole('button', { name: /^Wave/ }).click();
+	await expect(states.getByRole('button', { name: /^Wave/ })).toContainText('Ready to review');
+	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	await page.getByRole('button', { name: /^Activity/ }).click();
+	const pending = page
+		.getByRole('dialog', { name: 'Activity', exact: true })
+		.getByRole('region', { name: 'Pending work' });
+	await expect(pending).toContainText('Ready to review');
+	await pending.getByRole('button', { name: /^Open State · Wave/ }).click();
 	const canceledReview = page.getByRole('dialog', { name: 'Wave', exact: true });
 	await expect(canceledReview.getByText('Review Wave before saving.')).toBeVisible();
 	await expect(
