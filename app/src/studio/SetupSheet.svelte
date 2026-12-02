@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDestroy, tick } from 'svelte';
 	import Sheet from './Sheet.svelte';
 	import { customize } from './experience/state.svelte.ts';
 	import { default as ApiPeek } from './ApiPeek.svelte';
@@ -32,20 +33,25 @@
 		dismissSetup,
 		saveDescription,
 		withKey,
+		duringCharacterEdit,
+		openProject,
+		pixelLabLinkBlocked,
 		openFrames
 	} from './state.svelte.ts';
-	import { Check, TriangleAlert } from './icons.ts';
+	import { Check, Copy, ExternalLink, Eye, EyeOff, TriangleAlert } from './icons.ts';
 	import { displayMove } from './displayMove.ts';
 	import { displayDirection } from './displayDirection.ts';
 	import { formatList } from './displayDirectionProblem.ts';
 	import { moveName, setupWarningNote } from './model.ts';
-	import { displayMessage, errorMessage } from '../lib/i18n.ts';
+	import { displayError, displayMessage, errorMessage } from '../lib/i18n.ts';
 	import { errorKey, errorTranslation, LocalizedError, type Message } from '../lib/message.ts';
 	import { displayNestedMessage } from './nestedMessage.ts';
 	import { formatNumber, getLocale, t } from 'svelte-whisper';
 	import ProblemNotice from './ProblemNotice.svelte';
 	import { cameraMessage } from '../lib/store/generation.ts';
 	import { characterLooks } from './appearanceDescription.ts';
+	import { isCharacterId, pixelLabCharacterPage } from '../lib/pixellab/library.ts';
+	import { linkPixelLabCharacter } from './pixelLabCharacterLink.ts';
 	const m = $derived(store.project?.manifest);
 	const camera = $derived(
 		m?.rig.view && getLocale() !== 'en' ? cameraMessage(m.rig.view) : undefined
@@ -54,6 +60,87 @@
 	let rec = $state.raw<StoredProject | null>(null),
 		plan = $state.raw<SetupPlan | null>(null);
 	const draft = formDrafts.setup?.projectId === doc.id ? formDrafts.setup : undefined;
+	const linkFromMove = formDrafts.setupLinkFromMove === doc.id;
+	if (linkFromMove) delete formDrafts.setupLinkFromMove;
+	const linkId = $props.id();
+	let linkOpen = $state(linkFromMove);
+	const linkPage = $derived(linkFromMove || linkOpen);
+	let linkInput = $state<HTMLInputElement>();
+	let linkTrigger = $state<HTMLButtonElement>();
+	let linkValue = $state('');
+	let linkBusy = $state(false);
+	let linkSaved = $state(false);
+	let linkError = $state('');
+	let showLinkedId = $state(false);
+	const linkLifetime = new AbortController();
+	onDestroy(() => linkLifetime.abort());
+	const linkedId = $derived(rec?.character?.id || undefined);
+	const linkBlock = $derived(pixelLabLinkBlocked(doc.id));
+	$effect(() => {
+		if (linkInput && matchMedia('(pointer: fine)').matches) linkInput.focus();
+	});
+
+	function returnToMove() {
+		if (formDrafts.move?.projectId === doc.id) formDrafts.move.reopen = true;
+		ui.sheet = 'move';
+	}
+
+	function openLink() {
+		showLinkedId = false;
+		linkSaved = false;
+		linkOpen = true;
+	}
+
+	async function copyLinkedId() {
+		if (!linkedId || !showLinkedId) return;
+		try {
+			await navigator.clipboard.writeText(linkedId);
+			toast(t('developer.idCopied'));
+		} catch {
+			toast(t('developer.idCopyFailed'), { tone: 'warning' });
+		}
+	}
+
+	function closeLink() {
+		if (linkFromMove) {
+			returnToMove();
+			return;
+		}
+		linkOpen = false;
+		linkError = '';
+		linkValue = '';
+		void tick().then(() => linkTrigger?.focus());
+	}
+
+	async function saveLink() {
+		const projectId = doc.id;
+		const project = store.project;
+		if (!rec || !project || linkBusy || submitting || !linkValue.trim()) return;
+		linkError = '';
+		linkSaved = false;
+		linkBusy = true;
+		try {
+			await duringCharacterEdit(async () => {
+				await linkPixelLabCharacter(projectId, project, linkValue, {
+					expectedId: linkedId,
+					signal: linkLifetime.signal,
+					assertAvailable: () => {
+						const block = pixelLabLinkBlocked(projectId);
+						if (block) throw block;
+					}
+				});
+				if (doc.id === projectId) await openProject(projectId, { quiet: true });
+			});
+			linkOpen = false;
+			linkValue = '';
+			linkSaved = true;
+			if (!linkFromMove) void tick().then(() => linkTrigger?.focus());
+		} catch (error) {
+			if (!linkLifetime.signal.aborted) linkError = displayError(error);
+		} finally {
+			linkBusy = false;
+		}
+	}
 	let error = $state.raw<Message | string>(''),
 		looks = $state(
 			draft?.looks ?? store.project?.manifest.items.find((i) => i.slot === 'body')?.prompt ?? ''
@@ -279,7 +366,7 @@
 	});
 	let submitting = $state(false);
 	async function go() {
-		if (!m || !plan || !looks.trim() || submitting || gens === undefined) return;
+		if (!m || !plan || !looks.trim() || linkBusy || submitting || gens === undefined) return;
 		const price = gens;
 		const reviewed = plan;
 		const spec = {
@@ -317,49 +404,104 @@
 </script>
 
 <Sheet
-	title={t('setup.title')}
+	title={t(linkPage ? 'setup.pixelLabLink' : 'setup.title')}
+	back={linkPage ? closeLink : undefined}
+	backTo={linkPage ? t(linkFromMove ? 'moves.add' : 'setup.title') : undefined}
+	locked={linkBusy}
 	exitNote={active ? 'sheet-exit-note' : undefined}
 	onclose={() => (ui.sheet = null)}
 >
 	{#snippet developer()}
-		<ApiPeek
-			targets={mine && settingUp.spec
-				? [
-						{
-							scope: 'character-setup-progress',
-							label: t('setup.currentRigSetup'),
-							plan: setupPeekPlan(plan, settingUp.spec.looks),
-							activityScope: settingUp.spec.activityScope
-						},
-						...(settingUp.error && !settingUp.done
-							? [
-									{
-										scope: 'character-setup-resume',
-										label: t('setup.resumeRigSetup'),
-										plan: setupPeekPlan(plan, settingUp.spec?.looks ?? looks),
-										activityScope: settingUp.spec?.activityScope
-									}
-								]
-							: [])
-					]
-				: active
-					? []
-					: [
+		{#if !linkPage}<ApiPeek
+				targets={mine && settingUp.spec
+					? [
 							{
-								scope: 'character-setup',
-								label: t('setup.setUpRig'),
-								plan: setupPeekPlan(plan, looks)
-							}
-						]}
-		/>
+								scope: 'character-setup-progress',
+								label: t('setup.currentRigSetup'),
+								plan: setupPeekPlan(plan, settingUp.spec.looks),
+								activityScope: settingUp.spec.activityScope
+							},
+							...(settingUp.error && !settingUp.done
+								? [
+										{
+											scope: 'character-setup-resume',
+											label: t('setup.resumeRigSetup'),
+											plan: setupPeekPlan(plan, settingUp.spec?.looks ?? looks),
+											activityScope: settingUp.spec?.activityScope
+										}
+									]
+								: [])
+						]
+					: active
+						? []
+						: [
+								{
+									scope: 'character-setup',
+									label: t('setup.setUpRig'),
+									plan: setupPeekPlan(plan, looks)
+								}
+							]}
+			/>{/if}
 	{/snippet}
-	{#if mine && settingUp.spec}
+	{#if linkPage}
+		<div class="link-editor">
+			<div class="character-reference">
+				{#if preview}<Sprite img={preview} k={2} limit={68} label={t('setup.previewLabel')} />{/if}
+				<div>
+					<p class="label">{m?.name}</p>
+					{@render linkStatus()}
+					{@render viewLinkedCharacter()}
+				</div>
+			</div>
+			{#if linkSaved}<p class="bu-notice" data-size="compact" data-tone="success" role="status">
+					<Check size={16} />{t('setup.pixelLabLinkSaved')}
+				</p>{/if}
+			{#if rec && linkOpen}
+				<form
+					id={linkId}
+					class="link-editor"
+					aria-busy={linkBusy}
+					onsubmit={(event) => {
+						event.preventDefault();
+						void saveLink();
+					}}
+				>
+					<label class="field" for={`${linkId}-input`}>
+						<span class="label">{t('moveSheet.templateLinkInput')}</span>
+						<input
+							class="bu-input input"
+							id={`${linkId}-input`}
+							bind:this={linkInput}
+							bind:value={linkValue}
+							readonly={linkBusy}
+							aria-describedby={`${linkId}-help`}
+							spellcheck="false"
+							autocomplete="off"
+						/>
+					</label>
+					<p class="muted small" id={`${linkId}-help`}>{t('setup.pixelLabLinkHelp')}</p>
+					{#if linkError || linkBlock}<p
+							class="bu-notice"
+							data-size="compact"
+							data-tone="warning"
+							role="alert"
+						>
+							{linkError || displayError(linkBlock)}
+						</p>{/if}
+				</form>
+			{/if}
+		</div>
+	{:else if mine && settingUp.spec}
 		{#if settingUp.done}<p class="bu-notice" data-size="compact" data-tone="success">
 				<Check size={16} />{t('setup.ready')}
 			</p>
 		{:else}
 			<ol class="steps-list">
-				{#each SETUP_STEPS as s, i (s.id)}<li class:done={i < step} class:now={i === step}>
+				{#each SETUP_STEPS as s, i (s.id)}<li
+						class:done={i < step}
+						class:now={i === step}
+						aria-current={i === step ? 'step' : undefined}
+					>
 						{#if i < step}<Check size={16} />{:else if i === step && !settingUp.error}<span
 								class="bu-ring ring spin"
 								aria-hidden="true"
@@ -395,10 +537,10 @@
 				<Check size={16} />{t('setup.alreadyRigged')}
 			</p>{/if}
 		{#if !plan?.reconnect}<p class="muted">{t('setup.intro')}</p>{/if}
-		{#if preview && !chooseStanding}<div class="setup-preview">
-				<Sprite img={preview} k={2} limit={88} label={t('setup.previewLabel')} />
+		{#if preview && !chooseStanding}<div class="character-reference">
+				<Sprite img={preview} k={2} limit={68} label={t('setup.previewLabel')} />
 				<div>
-					<div class="label">{t('setup.standingReference')}</div>
+					<p class="label">{t('setup.standingReference')}</p>
 					<p class="muted small">{t('setup.standingHelp')}</p>
 				</div>
 			</div>{/if}
@@ -427,7 +569,7 @@
 		{#if plan || !error}<label class="field"
 				><span class="label">{t('setup.appearance')}</span><textarea
 					class="bu-input input"
-					rows="2"
+					rows="3"
 					maxlength="2000"
 					bind:value={looks}
 					oninput={() => {
@@ -439,13 +581,16 @@
 				></label
 			>
 		{/if}
+		{#if ready}<button
+				class="bu-action setup-field-action"
+				type="button"
+				data-variant="outline"
+				disabled={!looksChanged || saving}
+				data-trail="setup.saveDescription"
+				onclick={save}>{t('setup.saveDescription')}</button
+			>{/if}
 		{#if savedNote}<p class="bu-notice" data-size="compact" data-tone="success" role="status">
 				<Check size={16} />{t('setup.descriptionSaved')}
-			</p>{/if}
-		{#if plan && !plan.reconnect}<p class="faint small">
-				{t('setup.estimate', {
-					frames: formatNumber(plan.frames.size)
-				})}
 			</p>{/if}
 		{#if plan?.skipped.length}<p class="bu-notice" data-size="compact" data-tone="warning">
 				<TriangleAlert size={14} /><span
@@ -454,9 +599,69 @@
 					})}</span
 				>
 			</p>{/if}
+		{#if rec}
+			<section class="pixel-lab-link" aria-labelledby={`${linkId}-heading`}>
+				<div>
+					<h3 id={`${linkId}-heading`} class="label">{t('setup.pixelLabLink')}</h3>
+					{@render linkStatus()}
+				</div>
+				{#if linkedId}
+					<div class="linked-id-field">
+						<input
+							class="bu-input input"
+							type={showLinkedId ? 'text' : 'password'}
+							aria-label={t('setup.pixelLabCharacterId')}
+							value={linkedId}
+							autocomplete="off"
+							spellcheck="false"
+							readonly
+						/>
+						<button
+							class="bu-action"
+							type="button"
+							data-variant="quiet"
+							aria-label={t(
+								showLinkedId ? 'setup.hidePixelLabCharacterId' : 'setup.showPixelLabCharacterId'
+							)}
+							onclick={() => (showLinkedId = !showLinkedId)}
+						>
+							{#if showLinkedId}<EyeOff size={16} aria-hidden="true" />{:else}<Eye
+									size={16}
+									aria-hidden="true"
+								/>{/if}
+						</button>
+						<button
+							class="bu-action"
+							type="button"
+							data-variant="quiet"
+							aria-label={t('developer.copyId')}
+							disabled={!showLinkedId}
+							onclick={copyLinkedId}><Copy size={16} aria-hidden="true" /></button
+						>
+					</div>
+				{/if}
+				<div class="pixel-lab-link-actions">
+					{@render viewLinkedCharacter()}
+					<button
+						bind:this={linkTrigger}
+						class="bu-action"
+						type="button"
+						data-variant="outline"
+						onclick={openLink}
+						>{t(linkedId ? 'setup.replacePixelLabLink' : 'moveSheet.templateLink')}</button
+					>
+				</div>
+				{#if linkSaved}<p class="bu-notice" data-size="compact" data-tone="success" role="status">
+						<Check size={16} />{t('setup.pixelLabLinkSaved')}
+					</p>{/if}
+			</section>
+		{/if}
 		{#if plan}
 			<details>
 				<summary>{t('common.details')}</summary>
+				{#if !plan.reconnect}<p class="muted small">
+						{t('setup.estimate', { frames: formatNumber(plan.frames.size) })}
+					</p>{/if}
 				<p class="muted small">
 					{m?.rig.view
 						? t('setup.cameraSaved', { view: camera ? displayMessage(camera) : m.rig.view })
@@ -490,7 +695,32 @@
 	{/if}
 	{#if active}<p class="muted small" id="sheet-exit-note">{t('setup.keepWorking')}</p>{/if}
 	{#snippet footer()}
-		{#if mine && settingUp.done}<button
+		{#if linkPage}
+			{#if rec && linkOpen}
+				<button
+					class="bu-action btn primary"
+					type="submit"
+					data-variant="primary"
+					form={linkId}
+					disabled={linkBusy || submitting || !!linkBlock || !linkValue.trim()}
+					>{t(
+						linkBusy
+							? 'moveSheet.templateChecking'
+							: linkedId
+								? 'setup.replacePixelLabLink'
+								: 'moveSheet.templateLink'
+					)}
+					{#if !linkBusy}<span class="cost">{t('common.free')}</span>{/if}</button
+				>
+			{:else if linkFromMove && linkSaved}
+				<button
+					class="bu-action btn primary"
+					type="button"
+					data-variant="primary"
+					onclick={returnToMove}>{t('common.done')}</button
+				>
+			{/if}
+		{:else if mine && settingUp.done}<button
 				class="bu-action btn primary"
 				data-variant="primary"
 				data-trail="setup.startDressing"
@@ -581,20 +811,20 @@
 					{/if}
 				</div>
 			</div>
-		{:else if !active}<span class="foot-note">{t('setup.pixelsUnchanged')}</span>{#if ready}<button
-					class="bu-action btn"
-					data-variant="outline"
-					disabled={!looksChanged || saving}
-					data-trail="setup.saveDescription"
-					onclick={save}>{t('setup.saveDescription')}</button
-				>{/if}<span class="api-action"
+		{:else if !active}<span class="foot-note">{t('setup.pixelsUnchanged')}</span><span
+				class="api-action"
 				><button
 					class="bu-action btn primary"
 					data-variant="primary"
-					disabled={!plan || gens === undefined || !looks.trim() || busyElsewhere || submitting}
+					disabled={!plan ||
+						gens === undefined ||
+						!looks.trim() ||
+						busyElsewhere ||
+						submitting ||
+						linkBusy}
 					data-trail="setup.start"
 					onclick={go}
-					>{t(plan?.reconnect ? 'setup.reconnect' : 'setup.setUp')}
+					>{t(plan?.reconnect ? 'setup.reconnect' : 'setup.setUpRig')}
 					<span class="cost"
 						>{t('moves.estimate', {
 							gens: gens !== undefined ? formatNumber(gens, { maximumFractionDigits: 2 }) : '–'
@@ -605,19 +835,89 @@
 	{/snippet}
 </Sheet>
 
+{#snippet linkStatus()}
+	<p class="muted small">{t(linkedId ? 'setup.pixelLabLinked' : 'setup.pixelLabUnlinked')}</p>
+{/snippet}
+
+{#snippet viewLinkedCharacter()}
+	{#if linkedId && isCharacterId(linkedId)}
+		<a
+			class="bu-action view-linked-character"
+			data-variant="outline"
+			href={pixelLabCharacterPage(linkedId)}
+			target="_blank"
+			rel="noopener noreferrer"
+		>
+			{t('setup.viewPixelLabCharacter')}<ExternalLink size={13} aria-hidden="true" />
+		</a>
+	{/if}
+{/snippet}
+
 <style>
+	.link-editor,
+	.pixel-lab-link {
+		display: grid;
+		gap: 8px;
+	}
+	.link-editor > .character-reference {
+		margin-block-end: 8px;
+	}
+	.pixel-lab-link {
+		border-block-start: 1px solid var(--line);
+		padding-block-start: 12px;
+	}
+	.pixel-lab-link-actions {
+		display: flex;
+		justify-content: flex-end;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.linked-id-field {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 44px 44px;
+		gap: 4px;
+	}
+	.linked-id-field input {
+		min-inline-size: 0;
+	}
+	.linked-id-field .bu-action {
+		padding-inline: 0;
+	}
+	.pixel-lab-link h3,
+	.pixel-lab-link p,
+	.link-editor p,
+	.character-reference p {
+		margin: 0;
+	}
+	.pixel-lab-link .bu-action,
+	.setup-field-action {
+		min-block-size: 44px;
+	}
+	.setup-field-action {
+		justify-self: start;
+	}
+	.view-linked-character {
+		gap: 5px;
+		justify-self: start;
+		min-block-size: 44px;
+		max-inline-size: 100%;
+		text-decoration: none;
+	}
 	.setup-reference-views {
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: center;
 		gap: 8px;
 	}
-	.setup-preview {
+	.character-reference {
 		display: flex;
 		align-items: center;
-		gap: 12px;
-		background: var(--bg-hover);
-		border-radius: var(--r-ctl);
-		padding: 8px;
+		gap: 16px;
+		min-inline-size: 0;
+		overflow-wrap: anywhere;
+	}
+	.character-reference > div {
+		display: grid;
+		gap: 4px;
 	}
 </style>

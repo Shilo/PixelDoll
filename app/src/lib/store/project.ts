@@ -43,7 +43,7 @@ export interface StoredProject {
 	manifest: Manifest;
 	skeletons?: Record<string, Skeleton>; // cell key -> keypoints (mirrored cells flipped)
 	rigQa?: unknown;
-	character?: { id: string; looks: string };
+	character?: { id: string; looks: string; verifyStanding?: true };
 	/** Set by a restore: the backup's character ID and content fingerprint, so restoring that backup again can tell an
 	 *  untouched copy (skipped) from one edited since (explained before another copy is added). */
 	restoredFrom?: RestoredFrom;

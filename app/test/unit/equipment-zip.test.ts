@@ -1,11 +1,24 @@
-import { expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
+import { splitBase } from '../../src/lib/dress/regions.ts';
 import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { pixelLabCharacterPage, previewUrls } from '../../src/lib/pixellab/library.ts';
 import { listShared } from '../../src/lib/equipment/shared.ts';
 import { readCharacterZip } from '../../src/lib/store/import.ts';
+import * as db from '../../src/lib/store/db.ts';
+import type { StoredProject } from '../../src/lib/store/project.ts';
 import { zip } from '../../src/lib/store/zip.ts';
-import { isEquipmentZip, sameStandingArt } from '../../src/studio/equipmentZip.ts';
+import {
+	isEquipmentZip,
+	registrationOffsets,
+	sameStandingArt
+} from '../../src/studio/equipmentZip.ts';
+import {
+	linkPixelLabCharacter,
+	managedMoveAccess
+} from '../../src/studio/pixelLabCharacterLink.ts';
+
+afterEach(() => vi.restoreAllMocks());
 
 const enc = new TextEncoder();
 const id = '5352683c-54aa-4617-b303-e942e472c66d';
@@ -62,6 +75,96 @@ test('an equipment ZIP is recognized and matched to the picked character by its 
 	expect(
 		sameStandingArt(picked, (await readCharacterZip(await equipmentZip(body(200)))).project)
 	).toBe(false);
+});
+
+test('a PixelLab link follows matching artwork through padding, and requires every independent view', async () => {
+	const picked = (await readCharacterZip(await characterZip(body(100)), id)).project;
+	const same = (await readCharacterZip(await equipmentZip(body(100)))).project;
+	expect(registrationOffsets(picked, same)).toEqual({ east: 4 });
+
+	const wider = makeImg(96, 96);
+	const original = body(100);
+	for (let y = 0; y < original.h; y++)
+		wider.data.set(original.data.subarray(y * 48 * 4, (y + 1) * 48 * 4), ((y + 24) * 96 + 24) * 4);
+	expect(
+		registrationOffsets(picked, (await readCharacterZip(await equipmentZip(wider))).project)
+	).toEqual({});
+	expect(
+		registrationOffsets(picked, (await readCharacterZip(await equipmentZip(body(200)))).project)
+	).toBeUndefined();
+
+	same.manifest.rig.directions.push({ id: 'west', mirrorOf: 'east' });
+	expect(registrationOffsets(picked, same)).toEqual({ east: 4 });
+	same.manifest.rig.directions[1] = { id: 'west' };
+	expect(registrationOffsets(picked, same)).toBeUndefined();
+});
+
+test('an uploaded ZIP can use templates only for matching registered mannequin views', async () => {
+	const bytes = await characterZip(body(100));
+	const { project, extra } = await readCharacterZip(bytes, id);
+	const remote = {
+		id,
+		template_id: 'mannequin',
+		rotation_urls: { east: 'https://example.com/east.png' }
+	};
+	const fetch = vi.spyOn(globalThis, 'fetch');
+	const access = () =>
+		managedMoveAccess('test-key', extra.character, project, new AbortController().signal);
+
+	fetch.mockResolvedValueOnce(Response.json({ ...remote, template_id: 'quadruped' }));
+	expect(await access()).toMatchObject({ source: 'managed', templateDirections: [] });
+	fetch
+		.mockResolvedValueOnce(Response.json(remote))
+		.mockResolvedValueOnce(new Response(Buffer.from(bytes)));
+	expect(await access()).toMatchObject({ source: 'managed', templateDirections: ['east'] });
+	fetch
+		.mockResolvedValueOnce(Response.json(remote))
+		.mockResolvedValueOnce(new Response(Buffer.from(await characterZip(body(200)))));
+	expect(await access()).toMatchObject({ source: 'managed', templateDirections: [] });
+});
+
+test('link verification matches standing artwork after Studio marks its garment colors', async () => {
+	const gray = body(100);
+	gray.data.set([171, 171, 171, 255], (18 * 48 + 19) * 4);
+	const bytes = await characterZip(gray);
+	const { project: source } = await readCharacterZip(bytes, id);
+	const { project: saved } = await readCharacterZip(bytes);
+	expect((await splitBase(saved)).changed).toBeGreaterThan(0);
+	expect(registrationOffsets(source, saved)).toEqual({ east: 4 });
+
+	gray.data.set([175, 171, 171, 255], (18 * 48 + 19) * 4);
+	const { project: different } = await readCharacterZip(await characterZip(gray), id);
+	expect(registrationOffsets(different, saved)).toBeUndefined();
+});
+
+test('replacing a verified link preserves the latest saved character when the prior link changed', async () => {
+	const bytes = await characterZip(body(100));
+	const { project } = await readCharacterZip(bytes);
+	const priorId = '00000000-0000-4000-8000-000000000001';
+	let record: StoredProject = {
+		id: 'rig-link-test',
+		savedAt: '',
+		origin: 'studio',
+		manifest: project.manifest,
+		character: { id: priorId, looks: 'Keep my description' }
+	};
+	vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(Buffer.from(bytes)));
+	vi.spyOn(db, 'updateCharacter').mockImplementation(async (_id, _blobs, apply) => {
+		record = apply(record) as StoredProject;
+	});
+	const replace = () =>
+		linkPixelLabCharacter(record.id, project, id, {
+			expectedId: priorId,
+			signal: new AbortController().signal,
+			assertAvailable: () => {}
+		});
+	await replace();
+	expect(record.character).toEqual({ id, looks: 'Keep my description' });
+	const latest = record;
+	await expect(replace()).rejects.toMatchObject({
+		translation: { key: 'moveSheet.templateLinkChanged' }
+	});
+	expect(record).toBe(latest);
 });
 
 test('a library preview falls back to the views a 2-direction character has', () => {

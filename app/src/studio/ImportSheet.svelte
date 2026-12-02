@@ -29,7 +29,6 @@
 	import { displayMove } from './displayMove.ts';
 	import { flipH } from '../lib/rig/mirror.ts';
 	import type { DirectionName, RigDirection } from '../lib/rig/rig.ts';
-	import type { Project } from '../lib/store/manifest.ts';
 	import {
 		characterId,
 		downloadCharacter,
@@ -37,7 +36,7 @@
 		pixelLabCharacterPage,
 		type LibraryCharacter
 	} from '../lib/pixellab/library.ts';
-	import { isEquipmentZip, sameStandingArt } from './equipmentZip.ts';
+	import { isEquipmentZip, registrationOffsets, sameStandingArt } from './equipmentZip.ts';
 	import {
 		CharacterImportError,
 		readCharacterZip,
@@ -164,7 +163,7 @@
 	// through its website's Export → Equipment spritesheets (ZIP). That ZIP is an optional second step, dropped anywhere
 	// on the dialog or chosen, and then replaces the body-only import.
 	let picked = $state(''),
-		pickedProject: Project | null = null;
+		pickedImport: ImportedCharacter | null = null;
 	let equipment = $state<'none' | 'added' | 'mismatch'>('none');
 	let equipmentInput = $state<HTMLInputElement>();
 	let equipmentDragging = $state(false);
@@ -182,11 +181,21 @@
 			);
 		const result = await readCharacterZip(data, undefined, 'all');
 		if (!alive) return;
-		const same = !!pickedProject && sameStandingArt(pickedProject, result.project);
+		const same = !!pickedImport && sameStandingArt(pickedImport.project, result.project);
 		// The equipment ZIP names no camera or template; the picked character's own are the truth for the same body.
-		if (same && pickedProject) {
-			const { view, template } = pickedProject.manifest.rig;
+		if (same && pickedImport) {
+			const { view, template } = pickedImport.project.manifest.rig;
 			result.project.manifest.rig = { ...result.project.manifest.rig, view, template };
+		}
+		for (const source of [prepared, pickedImport]) {
+			const character = source?.extra.character;
+			if (!source || !character?.id) continue;
+			const artOffset = registrationOffsets(source.project, result.project);
+			if (!artOffset) continue;
+			const { view, template } = source.project.manifest.rig;
+			result.project.manifest.rig = { ...result.project.manifest.rig, view, template, artOffset };
+			result.extra.character = character;
+			break;
 		}
 		bytes = data;
 		prepared = result;
@@ -297,7 +306,7 @@
 	});
 	function reset() {
 		picked = '';
-		pickedProject = null;
+		pickedImport = null;
 		equipment = 'none';
 		prepared = null;
 		directionChoices = null;
@@ -367,13 +376,15 @@
 	async function prepare(
 		data: Uint8Array,
 		selected?: string,
-		selection?: readonly string[] | 'all'
+		selection?: readonly string[] | 'all',
+		fromLibrary = !!picked
 	) {
 		bytes = data;
 		previewValid = false;
 		try {
 			const result = await readCharacterZip(data, selected, selection, { exclude: excludedPoses });
 			if (!alive) return;
+			if (fromLibrary && result.extra.character) delete result.extra.character.verifyStanding;
 			if (prepared?.stateId !== result.stateId) {
 				directionChoices = null;
 				facing = 'south';
@@ -429,11 +440,12 @@
 			await prepare(
 				await downloadCharacter(selected, reads.signal, { activityScope: zipScope(selected) }),
 				selected,
-				'all'
+				'all',
+				true
 			);
 			if (alive) {
 				picked = selected;
-				pickedProject = prepared?.project ?? null;
+				pickedImport = prepared;
 			}
 		} catch (e) {
 			if (alive) fail(e);
