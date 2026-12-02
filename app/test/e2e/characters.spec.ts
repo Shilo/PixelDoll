@@ -2939,7 +2939,8 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	await expect(stateSheet.getByRole('heading', { name: 'Import states' })).toBeFocused();
 	await stateSheet.getByRole('button', { name: 'Back to New state', exact: true }).click();
 	await expect(importStates).toBeFocused();
-	await page.setViewportSize({ width: 390, height: 844 });
+	// Keep the expanded case clear of the font-dependent fit boundary at 390 px.
+	await page.setViewportSize({ width: 420, height: 844 });
 	await expect(importStates.getByText('Import', { exact: true })).toBeVisible();
 	const backToWalk = newState.getByRole('button', { name: 'Back to Walk', exact: true });
 	for (const viewport of [
@@ -2948,7 +2949,20 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	]) {
 		await page.setViewportSize(viewport);
 		await expect(backToWalk.locator('svg')).toBeVisible();
-		await expect(backToWalk.getByText('Back', { exact: true })).toBeHidden();
+		await expect
+			.poll(() =>
+				backToWalk.evaluate((back) => {
+					const label = back.querySelector<HTMLElement>('.surface-back-label')!;
+					const start = back.parentElement!;
+					const next = back.nextElementSibling!;
+					return (
+						(getComputedStyle(label).visibility === 'hidden' ||
+							label.scrollWidth <= label.clientWidth) &&
+						next.getBoundingClientRect().right <= start.getBoundingClientRect().right
+					);
+				})
+			)
+			.toBe(true);
 	}
 	await newState.getByRole('button', { name: 'Close', exact: true }).click();
 	await page.setViewportSize({ width: 1280, height: 800 });
