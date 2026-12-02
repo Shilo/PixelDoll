@@ -3071,8 +3071,6 @@
 		"itemName": "Eşya adı",
 		"quantity": "Kaç tasarım?",
 		"generateCost": "Tasarım oluştur · {estimate}",
-		"editAnimationPro": "Animasyonu düzenle (Pro)",
-		"inpaintPro": "Maskeli düzenleme (Pro)",
 		"generate": "Tasarım oluştur",
 		"what": "Bu nedir?",
 		"added": "Gardıroba eklendi: {name}",
@@ -4036,6 +4034,22 @@
 		"addStateBody": "Animasyonlara başlangıç olacak **yeni bir duruş pozu** oluştur: örneğin saldırıya hazırlık, yürüyüşün ortası veya oturma duruşu."
 	},
 	"modelPicker": {
+		"itemStanding": {
+			"automatic": "Benim için seç",
+			"autoDetail": "Eşyaya ve istediğiniz görünüm sayısına uygun bir model seçer.",
+			"autoLimit": "Model her istekte değişebilir.",
+			"flash": "Tek yönlü ekipman",
+			"flashDetail": "Yandan kaydırmalı oyunlardakiler gibi tek yönlü karakterler için düşük maliyetle ekipman oluşturur.",
+			"flashLimit": "Küçük ayrıntıları atlayabilir veya ekleyebilir.",
+			"pro": "Her karakter için ekipman",
+			"proDetail": "Desteklenen her karakterle çalışır ve bir referans görselini izleyebilir.",
+			"proLimit": "Bir seferde bir görünüm oluşturur.",
+			"unavailable": "Pro Flash bu eşya için kullanılamıyor.",
+			"categoryLimit": "Pro Flash’ı karakterin giydiği eşyalar için kullanın.",
+			"sizeLimit": "Pro Flash bu kare boyutunda kullanılamıyor.",
+			"viewLimit": "Yalnızca tek yönde çizilmiş karakterler için.",
+			"choose": "Devam etmek için Gelişmiş bölümünden başka bir yapay zekâ modeli seçin."
+		},
 		"title": "Yapay zekâ modeli",
 		"itemMoveTitle": "Yapay zekâ modeli",
 		"itemMoveSettingsTitle": "Hareketlere eşya ekleme",

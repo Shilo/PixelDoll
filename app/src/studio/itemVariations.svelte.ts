@@ -5,7 +5,7 @@ import { LocalizedError, message } from '../lib/message.ts';
 import { stableStringify } from '../lib/image/hash.ts';
 import type { Img } from '../lib/image/png.ts';
 import { cellImg, composeCell } from '../lib/compose/compose.ts';
-import { editGens, putItem } from '../lib/items/items.ts';
+import { editGens, putItem, type StandingItemModel } from '../lib/items/items.ts';
 import { requireSlot, slotLadder, SLOTS } from '../lib/items/slots.ts';
 import { fitStandingDirection } from '../lib/rig/directions.ts';
 import {
@@ -20,6 +20,7 @@ import {
 	changedItemVariant,
 	itemVariantVersionInput,
 	quoteItemVariants,
+	itemVariantFlashReason,
 	planItemVariants,
 	type ItemVariantInput,
 	type ItemVariantPlan
@@ -115,6 +116,8 @@ type BatchView = {
 	candidates: Candidate[];
 };
 type Quote = {
+	model: StandingItemModel;
+	endpoint: ItemVariantPlan['endpoint'];
 	gens: number;
 	tier: number;
 	key: string;
@@ -269,16 +272,24 @@ export function itemVariationEligible(slot: string) {
 	const ctx = currentContext();
 	return !!slot && !!ctx && !!quoteItemVariants(ctx, slot);
 }
+
+export function itemVariationFlashReason(slot: string, hasReference: boolean) {
+	const ctx = currentContext();
+	return ctx && slot ? itemVariantFlashReason(ctx, slot, hasReference) : undefined;
+}
 export function itemVariationQuote(
 	slot: string,
 	count: number,
-	hasReference: boolean
+	hasReference: boolean,
+	model: StandingItemModel = 'automatic'
 ): Quote | null {
 	const ctx = currentContext();
 	if (!ctx) return null;
-	const quoted = quoteItemVariants(ctx, slot, count, hasReference);
+	const quoted = quoteItemVariants(ctx, slot, count, hasReference, model);
 	if (!quoted) return null;
 	return {
+		model,
+		endpoint: quoted.endpoint,
 		gens: quoted.gens,
 		tier: quoted.minimumTier,
 		key: quoted.cell,
@@ -496,6 +507,7 @@ export async function startItemVariations(
 		!input.prompt.trim() ||
 		!itemVariationEligible(input.slot) ||
 		input.count !== quote.count ||
+		(input.model ?? 'automatic') !== quote.model ||
 		!!reference !== quote.hasReference
 	)
 		throw error();
@@ -510,7 +522,12 @@ export async function startItemVariations(
 			try {
 				const ctx = await loadProject(projectId);
 				const { plan, request } = await planItemVariants(ctx, input, seed);
-				if (plan.gens !== quote.gens || plan.cell !== quote.key || plan.minimumTier !== quote.tier)
+				if (
+					plan.gens !== quote.gens ||
+					plan.cell !== quote.key ||
+					plan.minimumTier !== quote.tier ||
+					plan.endpoint !== quote.endpoint
+				)
 					throw error();
 				const version = itemVariantVersionInput(ctx.rec, input.slot);
 				if (version !== quote.version) throw error();

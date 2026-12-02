@@ -2985,8 +2985,6 @@
 		"itemName": "Nama item",
 		"quantity": "Berapa desain?",
 		"generateCost": "Buat desain · {estimate}",
-		"editAnimationPro": "Edit animasi (Pro)",
-		"inpaintPro": "Edit dengan mask (Pro)",
 		"generate": "Buat desain",
 		"what": "Apa ini?",
 		"added": "{name} ditambahkan ke Lemari.",
@@ -3926,6 +3924,22 @@
 		"addStateBody": "Buat **pose diam baru** sebagai awal animasi, seperti ancang-ancang serangan, langkah di tengah berjalan, atau sikap duduk."
 	},
 	"modelPicker": {
+		"itemStanding": {
+			"automatic": "Pilihkan untuk saya",
+			"autoDetail": "Memilih model sesuai item dan jumlah tampilan yang diinginkan.",
+			"autoLimit": "Model dapat berubah dari satu permintaan ke permintaan berikutnya.",
+			"flash": "Perlengkapan satu arah",
+			"flashDetail": "Hemat biaya untuk membuat perlengkapan karakter satu arah, seperti dalam game gulir samping.",
+			"flashLimit": "Dapat melewatkan atau menambahkan detail kecil.",
+			"pro": "Perlengkapan untuk semua karakter",
+			"proDetail": "Berfungsi dengan karakter yang didukung dan dapat mengikuti gambar referensi.",
+			"proLimit": "Membuat satu tampilan dalam sekali proses.",
+			"unavailable": "Pro Flash tidak tersedia untuk item ini.",
+			"categoryLimit": "Gunakan Pro Flash untuk item yang dikenakan karakter.",
+			"sizeLimit": "Pro Flash tidak tersedia pada ukuran bingkai ini.",
+			"viewLimit": "Hanya untuk karakter yang digambar dalam satu arah.",
+			"choose": "Pilih model AI lain di Lanjutan untuk melanjutkan."
+		},
 		"title": "Model AI",
 		"itemMoveTitle": "Model AI",
 		"itemMoveSettingsTitle": "Menambahkan item ke gerakan",

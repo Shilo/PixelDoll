@@ -10857,7 +10857,9 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 			.click();
 		const quantity = form.getByRole('slider', { name: 'How many looks?', exact: true });
 		await expect(quantity).toHaveAttribute('aria-valuetext', rememberedCount);
-		await expect(form.getByText('~10 gens', { exact: true })).toBeVisible();
+		await expect(
+			form.getByRole('button', { name: 'Create looks · ~10 gens', exact: true })
+		).toBeVisible();
 		if (rememberedCount === '16') {
 			await expect(form.getByRole('textbox', { name: 'Item name', exact: true })).toBeHidden();
 			await quantity.press('End');
@@ -10872,6 +10874,32 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 				buffer: Buffer.from(await encodePngBytes(trousers))
 			});
 			await expect(form.getByText('PixelLab will receive your reference image.')).toBeVisible();
+			await form.getByText('Advanced', { exact: true }).click();
+			const model = form.getByRole('button', { name: /^AI model:/ });
+			const models = page.getByRole('menu', { name: 'AI model', exact: true });
+			await model.click();
+			await expect(models.getByRole('menuitemradio', { name: /Pro Flash/ })).toHaveAttribute(
+				'aria-disabled',
+				'true'
+			);
+			const pro = models.getByRole('menuitemradio', { name: /Gear for any character, Pro/ });
+			await expect(pro).toHaveAttribute('aria-disabled', 'true');
+			await page.keyboard.press('Escape');
+			await quantity.press('Home');
+			await model.click();
+			await expect(
+				models
+					.getByRole('menuitemradio', { name: /Pro Flash/ })
+					.getByText('Remove the picture to use this model.')
+			).toBeVisible();
+			await pro.click();
+			await expect(quantity).toHaveAttribute('aria-valuetext', '1');
+			await model.click();
+			await models.getByRole('menuitemradio', { name: /Choose for me/ }).click();
+			await quantity.press('ArrowRight');
+			await quantity.press('ArrowRight');
+			await expect(quantity).toHaveAttribute('aria-valuetext', '6');
+			await form.getByText('Advanced', { exact: true }).click();
 		}
 		const prompt = form.getByRole('textbox', { name: 'What is this?', exact: true });
 		await prompt.fill(batchName);

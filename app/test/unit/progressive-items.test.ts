@@ -94,9 +94,9 @@ test.each([0, 1, 40])(
 		expect(draft.spec).toMatchObject({ ...scope, method: 'skel' });
 		expect(draft.calls.map((c) => c.kind)).toEqual(['dress']);
 		const calls = itemPlan(ctx, input).filter((c) => c.method === 'POST');
-		expect(calls.map((c) => c.path)).toEqual(['/edit-animation-v2']);
-		expect(calls.reduce((sum, c) => sum + c.generations!, 0)).toBe(10);
-		expect(itemRoute.plan(ctx.rec.manifest.rig, ctx, input).gens).toBe(10);
+		expect(calls.map((c) => c.path)).toEqual(['/edit-image-pro-flash']);
+		expect(calls.reduce((sum, c) => sum + c.generations!, 0)).toBe(5);
+		expect(itemRoute.plan(ctx.rec.manifest.rig, ctx, input).gens).toBe(5);
 		expect(itemRoute.plan(ctx.rec.manifest.rig, ctx, input).minimumTier).toBe(1);
 		expect(missingItemMoves(ctx.rec.manifest, 'hat', 'anchor').map((s) => s.id)).toEqual(
 			Array.from({ length: count }, (_, i) => `custom_action_${i}`)

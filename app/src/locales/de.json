@@ -3071,8 +3071,6 @@
 		"itemName": "Name des Gegenstands",
 		"quantity": "Wie viele Looks?",
 		"generateCost": "Looks erstellen · {estimate}",
-		"editAnimationPro": "Animation bearbeiten (Pro)",
-		"inpaintPro": "Inpainting (Pro)",
 		"generate": "Looks erstellen",
 		"what": "Was ist das?",
 		"added": "{name} ist jetzt in der Garderobe.",
@@ -4036,6 +4034,22 @@
 		"addStateBody": "Erstelle eine **neue Standpose** als Start für Animationen, etwa das Ausholen zum Angriff, einen Schritt mitten im Gehen oder eine Sitzhaltung."
 	},
 	"modelPicker": {
+		"itemStanding": {
+			"automatic": "Für mich auswählen",
+			"autoDetail": "Wählt ein Modell für deinen Gegenstand und die Anzahl der Looks.",
+			"autoLimit": "Das Modell kann sich von Auftrag zu Auftrag ändern.",
+			"flash": "Ausrüstung für eine Richtung",
+			"flashDetail": "Erstellt kosteneffizient Ausrüstung für Figuren mit einer Richtung, etwa in Side-Scrollern.",
+			"flashLimit": "Kann kleine Details auslassen oder hinzufügen.",
+			"pro": "Ausrüstung für jede Figur",
+			"proDetail": "Funktioniert mit jeder unterstützten Figur und kann einem Referenzbild folgen.",
+			"proLimit": "Erstellt jeweils einen Look.",
+			"unavailable": "Pro Flash ist für diesen Gegenstand nicht verfügbar.",
+			"categoryLimit": "Nutze Pro Flash für Gegenstände, die die Figur trägt.",
+			"sizeLimit": "Pro Flash ist für diese Bildgröße nicht verfügbar.",
+			"viewLimit": "Nur für Figuren, die in einer Richtung gezeichnet sind.",
+			"choose": "Wähle unter Erweitert ein anderes KI-Modell, um fortzufahren."
+		},
 		"title": "KI-Modell",
 		"itemMoveTitle": "KI-Modell",
 		"itemMoveSettingsTitle": "Gegenstände zu Bewegungen hinzufügen",

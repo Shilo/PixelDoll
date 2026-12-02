@@ -2985,8 +2985,6 @@
 		"itemName": "装备名称",
 		"quantity": "需要几个款式？",
 		"generateCost": "创建款式 · {estimate}",
-		"editAnimationPro": "编辑动画（Pro）",
-		"inpaintPro": "局部重绘（Pro）",
 		"generate": "创建款式",
 		"what": "这是什么？",
 		"added": "{name} 已添加到衣橱。",
@@ -3926,6 +3924,22 @@
 		"addStateBody": "创建一个**新的静止姿势**作为动作的起点，例如攻击的起手、行走中途或坐姿。"
 	},
 	"modelPicker": {
+		"itemStanding": {
+			"automatic": "帮我选择",
+			"autoDetail": "根据物品和所需的造型数量选择模型。",
+			"autoLimit": "每次请求使用的模型可能不同。",
+			"flash": "单方向装备",
+			"flashDetail": "以较低成本为单方向角色制作装备，例如横版卷轴游戏中的角色。",
+			"flashLimit": "可能遗漏或添加小细节。",
+			"pro": "适用于各类角色的装备",
+			"proDetail": "适用于所有受支持的角色，也可以参考图片。",
+			"proLimit": "每次制作一个造型。",
+			"unavailable": "此物品无法使用 Pro Flash。",
+			"categoryLimit": "Pro Flash 适用于角色穿戴的物品。",
+			"sizeLimit": "此帧尺寸无法使用 Pro Flash。",
+			"viewLimit": "仅适用于只绘制了一个方向的角色。",
+			"choose": "请在高级选项中选择其他 AI 模型以继续。"
+		},
 		"title": "AI 模型",
 		"itemMoveTitle": "AI 模型",
 		"itemMoveSettingsTitle": "为动作添加物品",

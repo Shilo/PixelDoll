@@ -3071,8 +3071,6 @@
 		"itemName": "Nom de l’objet",
 		"quantity": "Combien de modèles ?",
 		"generateCost": "Créer des modèles · {estimate}",
-		"editAnimationPro": "Modifier l’animation (Pro)",
-		"inpaintPro": "Retouche par masque (Pro)",
 		"generate": "Créer des modèles",
 		"what": "Qu’est-ce que c’est ?",
 		"added": "{name} a été ajouté à la garde-robe.",
@@ -4036,6 +4034,22 @@
 		"addStateBody": "Créez une **nouvelle pose fixe** d’où partiront des animations, comme l’élan d’une attaque, un pas en pleine marche ou une position assise."
 	},
 	"modelPicker": {
+		"itemStanding": {
+			"automatic": "Choisir pour moi",
+			"autoDetail": "Choisit un modèle selon votre objet et le nombre de styles souhaité.",
+			"autoLimit": "Le modèle peut varier d’une demande à l’autre.",
+			"flash": "Équipement pour une direction",
+			"flashDetail": "Crée des équipements à moindre coût pour les personnages à une direction, comme dans les jeux à défilement latéral.",
+			"flashLimit": "Peut omettre ou ajouter de petits détails.",
+			"pro": "Équipement pour tout personnage",
+			"proDetail": "Fonctionne avec tout personnage compatible et peut suivre une image de référence.",
+			"proLimit": "Crée un style à la fois.",
+			"unavailable": "Pro Flash est indisponible pour cet objet.",
+			"categoryLimit": "Utilisez Pro Flash pour les objets que le personnage porte sur lui.",
+			"sizeLimit": "Pro Flash est indisponible pour cette taille d’image.",
+			"viewLimit": "Uniquement pour les personnages dessinés dans une direction.",
+			"choose": "Pour continuer, choisissez un autre modèle d’IA dans les options avancées."
+		},
 		"title": "Modèle d’IA",
 		"itemMoveTitle": "Modèle d’IA",
 		"itemMoveSettingsTitle": "Ajouter des objets aux mouvements",
