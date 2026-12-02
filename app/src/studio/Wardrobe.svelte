@@ -86,12 +86,14 @@
 	import type { FolderStyle } from './variationMockup.svelte.ts';
 	import Sprite from './Sprite.svelte';
 	import GroupIcon from './GroupIcon.svelte';
+	import { SLOT_ICON_SIZES } from './slotIcons.ts';
 	import SharedThumb from './SharedThumb.svelte';
 	import { croppedThumbnail } from './experience/thumbnails.svelte.ts';
 	import ItemMenu from './ItemMenu.svelte';
 	import ItemTileFrame from './ItemTileFrame.svelte';
 	import ItemTileMore from './ItemTileMore.svelte';
 	import ItemChoiceMenu from './ItemChoiceMenu.svelte';
+	import { itemVariationBatches } from './itemVariations.svelte.ts';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import ListSearch from './ListSearch.svelte';
 	import ItemShop from './ItemShop.svelte';
@@ -417,6 +419,12 @@
 	const sections = $derived([...own, ...fromOthers]);
 	/** Slots with something on, drafts included: what the Equipped reset takes off in one Undo step. */
 	const wornSlots = $derived(own.filter((s) => s.worn).map((s) => s.key));
+	const lookCount = $derived(
+		itemVariationBatches().reduce((sum, batch) => sum + batch.candidates.length, 0)
+	);
+	const overviewCountWidth = $derived(
+		Math.max(2, formatNumber(Math.max(wornSlots.length, lookCount)).length) + 'ch'
+	);
 	/** What a slot wears now, for its Equipped cell: the worn draft (its first frame, else its preview, like its
 	 *  tile), else the worn saved item. */
 	function wornIn(key: string) {
@@ -1723,19 +1731,23 @@
 									<button
 										id={equippedTitle}
 										type="button"
-										class="bu-action"
+										class="bu-action overview-tab"
 										data-variant="tab"
 										role="tab"
 										aria-selected={!tryingOn}
 										aria-controls={overviewPanel}
 										tabindex={tryingOn ? -1 : 0}
 										onclick={() => (ui.tryOnCharacter = '')}
-										><span class="bu-tab-label">{t('wardrobe.equippedTitle')}</span></button
+										><span class="bu-tab-label bu-section-title"
+											><PersonStanding size={SLOT_ICON_SIZES.header} aria-hidden="true" />{t(
+												'wardrobe.equippedTitle'
+											)}</span
+										></button
 									>
 									<button
 										id={tryOnTitle}
 										type="button"
-										class="bu-action"
+										class="bu-action overview-tab"
 										data-variant="tab"
 										role="tab"
 										aria-selected={tryingOn}
@@ -1743,7 +1755,11 @@
 										tabindex={tryingOn ? 0 : -1}
 										data-trail="wardrobe.tryOn"
 										onclick={() => (ui.tryOnCharacter = doc.id)}
-										><span class="bu-tab-label">{t('experience.tabShop')}</span></button
+										><span class="bu-tab-label bu-section-title"
+											><Briefcase size={SLOT_ICON_SIZES.header} aria-hidden="true" />{t(
+												'experience.tabShop'
+											)}</span
+										></button
 									>
 								</div>
 							{:else}
@@ -1752,16 +1768,20 @@
 									{t('wardrobe.equippedTitle')}
 								</h3>
 							{/if}
-							<div class="overview-actions" data-try-on-header={tryingOn || undefined}>
+							<div
+								class="overview-actions"
+								data-try-on-header={tryingOn || undefined}
+								style:--overview-count-width={overviewCountWidth}
+							>
 								{#if tryingOn}
 									{#if tryOnHeader}
-										{#if tryOnHeader.lookCount}
+										{#if lookCount}
 											<span class="bu-section-count">
-												<span aria-hidden="true">{formatNumber(tryOnHeader.lookCount)}</span>
+												<span aria-hidden="true">{formatNumber(lookCount)}</span>
 												<span class="sr"
 													>{t('itemDrafts.count', {
-														count: tryOnHeader.lookCount,
-														n: formatNumber(tryOnHeader.lookCount)
+														count: lookCount,
+														n: formatNumber(lookCount)
 													})}</span
 												>
 											</span>
@@ -1822,45 +1842,50 @@
 							</div>
 						</div>
 						<div
+							class="overview-content"
 							id={overviewPanel}
 							role={canTryOn ? 'tabpanel' : undefined}
 							aria-labelledby={canTryOn ? (tryingOn ? tryOnTitle : equippedTitle) : undefined}
 						>
 							{#if tryingOn}
 								{#key doc.id}<ItemShop bind:this={shop} />{/key}
-							{:else}
-								<!-- One fixed tile per shown slot: equipping changes the tile and leaves the grid steady. -->
-								<ul class="equipped-slots" role="list" aria-label={t('wardrobe.equippedTitle')}>
-									{#each own as s (s.key)}
-										{@const on = wornIn(s.key)}
-										<li>
-											<button
-												class="bu-tile item-tile equipped-slot"
-												data-variant={on ? undefined : 'empty'}
-												data-equipped-slot={s.key}
-												data-trail="wardrobe.equippedSlot"
-												popovertarget="equipped-picker"
-												aria-haspopup="dialog"
-												aria-expanded={pickerOpen && pickerFor === s.key}
-												aria-label={on
-													? t('wardrobe.equippedSlotWorn', { label: s.label, name: on.name })
-													: t('wardrobe.equippedSlotEmpty', { label: s.label })}
-												title={on ? on.name : undefined}
-												onclick={() => {
-													fitPicker();
-													// The same cell toggles the picker closed; another cell reopens it for its slot.
-													if (pickerOpen && pickerFor !== s.key) closePicker();
-													pickerFor = s.key;
-													pickerProject = doc.id;
-												}}
-												><span class="bu-tile-art tile-art" aria-hidden="true"
-													>{@render wornArt(on, s.key)}</span
-												>{@render tileCaption(s.label, false)}</button
-											>
-										</li>
-									{/each}
-								</ul>
 							{/if}
+							<!-- One fixed tile per shown slot: equipping changes the tile and leaves the grid steady. -->
+							<ul
+								class="equipped-slots"
+								inert={tryingOn}
+								role="list"
+								aria-label={t('wardrobe.equippedTitle')}
+							>
+								{#each own as s (s.key)}
+									{@const on = tryingOn ? null : wornIn(s.key)}
+									<li>
+										<button
+											class="bu-tile item-tile equipped-slot"
+											data-variant={on ? undefined : 'empty'}
+											data-equipped-slot={s.key}
+											data-trail="wardrobe.equippedSlot"
+											popovertarget="equipped-picker"
+											aria-haspopup="dialog"
+											aria-expanded={pickerOpen && pickerFor === s.key}
+											aria-label={on
+												? t('wardrobe.equippedSlotWorn', { label: s.label, name: on.name })
+												: t('wardrobe.equippedSlotEmpty', { label: s.label })}
+											title={on ? on.name : undefined}
+											onclick={() => {
+												fitPicker();
+												// The same cell toggles the picker closed; another cell reopens it for its slot.
+												if (pickerOpen && pickerFor !== s.key) closePicker();
+												pickerFor = s.key;
+												pickerProject = doc.id;
+											}}
+											><span class="bu-tile-art tile-art" aria-hidden="true"
+												>{#if !tryingOn}{@render wornArt(on, s.key)}{/if}</span
+											>{@render tileCaption(s.label, false)}</button
+										>
+									</li>
+								{/each}
+							</ul>
 						</div>
 					</section>
 				{/if}
@@ -2530,14 +2555,33 @@
 		align-items: center;
 	}
 	.overview-tabs {
-		gap: 8px;
+		flex-wrap: wrap;
+		gap: 8px 16px;
 		min-width: 0;
 	}
-	.overview-tabs button {
+	.overview-tab {
 		min-height: 44px;
-		padding-inline: 4px;
+		padding-inline: 0;
+	}
+	.overview-tab :global(svg) {
+		flex: none;
+	}
+	.overview-content {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		align-items: start;
+	}
+	.overview-content > :global(*) {
+		grid-area: 1 / 1;
+	}
+	/* Keep the slot grid in layout so its wrapped rows set Try on's minimum height. Only the active tab draws its art. */
+	.equipped-slots[inert] {
+		visibility: hidden;
 	}
 	.overview-actions {
+		/* Reserve both action targets and the count so switching tabs cannot rewrap the header. */
+		min-inline-size: calc(88px + max(3ch, var(--overview-count-width)) + 8px);
+		justify-content: flex-end;
 		margin-inline-start: auto;
 	}
 	.overview-head .overview-actions .bu-section-count {
@@ -2549,12 +2593,28 @@
 	.wardrobe-section-head[data-slot-head] {
 		column-gap: 2px;
 	}
+	.wardrobe-section-head :is(.section-menu, .overview-tab) {
+		column-gap: 6px;
+	}
 	.wardrobe-section-head .section-menu {
 		margin-block: 0;
-		column-gap: 6px;
 	}
 	.wardrobe-section-head .bu-section-count:not(.not-shown-count) {
 		padding-inline-end: 8px;
+	}
+	@container wardrobe-list (max-width: 290px) {
+		.overview-head {
+			column-gap: 0;
+		}
+		.overview-tabs {
+			column-gap: 12px;
+		}
+		.overview-actions {
+			min-inline-size: calc(88px + var(--overview-count-width));
+		}
+		.overview-head .overview-actions .bu-section-count {
+			padding-inline-end: 0;
+		}
 	}
 	.wardrobe-section-head .section-action {
 		margin: 0;
