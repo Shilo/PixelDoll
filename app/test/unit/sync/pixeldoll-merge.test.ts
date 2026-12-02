@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { encodePngBytes } from '../../../src/lib/image/pngraw.ts';
-import type { StoredProject } from '../../../src/lib/store/project.ts';
+import type { DressedRecord, StoredProject } from '../../../src/lib/store/project.ts';
 import { Engine } from '../../../src/lib/sync/core/engine.ts';
 import { MemoryStore } from '../../../src/lib/sync/core/store.ts';
 import { pixeldollLibrary, syncedBody } from '../../../src/lib/sync/pixeldoll.ts';
@@ -75,7 +75,7 @@ test('concurrent moves keep their clip definitions and body frames together', as
 
 test('same-length move replacements retain the frames and pose data of one complete version', async () => {
 	const { a, b, id } = await devices();
-	const initial = a.library.records.get(id) as StoredProject;
+	const initial = a.library.records.get(id) as DressedRecord;
 	const { items, rig } = initial.manifest;
 	const base = items.find(({ id }) => id === rig.baseItem)!;
 	rig.animations.push(...['walk', 'jump'].map((id) => ({ ...rig.animations[0], id })));
@@ -105,7 +105,7 @@ test('same-length move replacements retain the frames and pose data of one compl
 
 test('equipping an outfit-only item conflicts with removing its last saved outfit', async () => {
 	const { a, b, id } = await devices();
-	const initial = a.library.records.get(id) as StoredProject;
+	const initial = a.library.records.get(id) as DressedRecord;
 	const hat = initial.manifest.items.find((item) => item.id === 'hat')!;
 	hat.outfitOnly = true;
 	initial.dress = { current: { items: { head: null }, variants: {} } };

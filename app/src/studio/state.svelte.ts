@@ -3814,7 +3814,8 @@ async function refreshSaved(projectId: string, request: number) {
 		store.project = fresh.project;
 		store.exportRecord = fresh.rec;
 		const manifest = fresh.project.manifest;
-		const current = fresh.rec.dress?.current ?? manifest.presets[0] ?? { items: {}, variants: {} };
+		const current = (fresh.rec as DressedRecord).dress?.current ??
+			manifest.presets[0] ?? { items: {}, variants: {} };
 		if (dressBase?.id === projectId) adoptOutfit(current, dressBase.current);
 		dressBase = {
 			id: projectId,

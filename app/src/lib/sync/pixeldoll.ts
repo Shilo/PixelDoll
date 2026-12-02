@@ -11,7 +11,7 @@ import * as db from '../store/db.ts';
 import { blobReferences } from '../store/incompatible.ts';
 import { manifestShape } from '../store/import.ts';
 import { CURRENT_FORMAT, supportedFormat } from '../store/manifest.ts';
-import type { StoredProject } from '../store/project.ts';
+import type { DressedRecord, StoredProject } from '../store/project.ts';
 import { retainShopDirectionSource, shopDirectionSource } from '../store/shop-batches.ts';
 import {
 	deletedEntry,
@@ -332,7 +332,7 @@ export const pixeldollLibrary: Library = {
 	},
 	checkMerge(body, a, b) {
 		if (body === a || body === b) return true;
-		const record = body as StoredProject;
+		const record = body as DressedRecord;
 		const { manifest: merged, dress } = record;
 		const parents = [a as StoredProject | undefined, b as StoredProject | undefined];
 		const previousArt = parents.map((parent) => parent && moveArt(parent));
