@@ -10811,7 +10811,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		name: 'Back to equipped outfit',
 		exact: true
 	});
-	const lookOnly = playback.getByRole('button', { name: 'Look only', exact: true });
+	const equippedItems = playback.getByRole('button', { name: 'Show equipped items', exact: true });
 	await expect(showEquipped).toHaveCount(0);
 	await expect(railOverview).toHaveAccessibleName('Try on');
 	await expect(page.locator('.equipment-modes [role="tab"]')).toHaveCount(5);
@@ -11228,6 +11228,10 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		await tryOnMore.press('Enter');
 		await expect(randomLook).toBeFocused();
 		await randomLook.press('Enter');
+		const dividers = playback.locator('.playback-sep');
+		await expect(dividers).toHaveCount(2);
+		await expect(dividers.first()).toBeVisible();
+		await expect(dividers.last()).toBeVisible();
 		await expect
 			.poll(() =>
 				selectedLook.evaluate((tile) => {
@@ -11286,14 +11290,27 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(playback.getByRole('button', { name: 'Mount settings', exact: true })).toBeVisible();
 	await expect(playback.getByRole('button', { name: 'View frames', exact: true })).toHaveCount(0);
 	await expect.poll(() => showsColor(equipmentColor)).toBe(true);
-	await expect(lookOnly).toHaveAttribute('aria-pressed', 'false');
-	await lookOnly.click();
-	await expect(lookOnly).toHaveAttribute('aria-pressed', 'true');
+	const headGear = section(page, 'Head').locator('button[data-tile="fixture-hat"]');
+	await section(page, 'Head').getByRole('button', { name: 'Empty head', exact: true }).click();
+	await expect(headGear).toHaveAttribute('aria-pressed', 'false');
+	await expect(second).toHaveAttribute('aria-pressed', 'true');
+	await expect(playback).toContainText(`Trying on ${batchName} 3`);
 	await expect.poll(() => showsColor(equipmentColor)).toBe(false);
 	await expect.poll(() => showsColor(blue)).toBe(true);
-	await lookOnly.click();
+	await headGear.click();
+	await expect(headGear).toHaveAttribute('aria-pressed', 'true');
+	await expect(second).toHaveAttribute('aria-pressed', 'true');
 	await expect.poll(() => showsColor(equipmentColor)).toBe(true);
-	await lookOnly.click();
+	await expect.poll(() => showsColor(blue)).toBe(true);
+	await expect(equippedItems).toHaveAttribute('title', 'Show equipped items');
+	await expect(equippedItems).toHaveAttribute('aria-pressed', 'true');
+	await equippedItems.click();
+	await expect(equippedItems).toHaveAttribute('aria-pressed', 'false');
+	await expect.poll(() => showsColor(equipmentColor)).toBe(false);
+	await expect.poll(() => showsColor(blue)).toBe(true);
+	await equippedItems.click();
+	await expect.poll(() => showsColor(equipmentColor)).toBe(true);
+	await equippedItems.click();
 	const comparedPlayer = (await playback.boundingBox())!;
 	await showEquipped.click();
 	await expect(showEquipped).toHaveCount(0);
@@ -11304,7 +11321,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	for (const viewName of ['Top-down', 'Side-scroller']) {
 		await second.click();
 		await expect(showEquipped).toBeVisible();
-		await expect(lookOnly).toHaveAttribute('aria-pressed', 'false');
+		await expect(equippedItems).toHaveAttribute('aria-pressed', 'true');
 		await page.getByRole('button', { name: viewName, exact: true }).click();
 		await expect(playback).toHaveCount(0);
 		await page.getByRole('button', { name: 'Preview', exact: true }).click();
@@ -11318,7 +11335,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await empty.click();
 	await expect(empty).toHaveAttribute('aria-pressed', 'true');
 	await expect(showEquipped).toHaveCount(0);
-	await expect(lookOnly).toHaveCount(0);
+	await expect(equippedItems).toHaveCount(0);
 	await expect(playback.getByRole('button', { name: 'View frames', exact: true })).toBeVisible();
 	await expect.poll(() => showsColor(blue)).toBe(false);
 	await expect.poll(() => showsColor([58, 84, 150, 255])).toBe(false);

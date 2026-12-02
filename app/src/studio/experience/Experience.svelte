@@ -247,23 +247,25 @@
 			? comparison
 			: undefined
 	);
-	let equippedLook = '';
+	let comparisonCharacter = '';
 	$effect(() => {
-		const next = JSON.stringify([doc.id, doc.items, doc.drafts]);
-		if (equippedLook && next !== equippedLook) untrack(endItemVariationComparison);
-		equippedLook = next;
+		const next = doc.id;
+		if (comparisonCharacter && next !== comparisonCharacter) untrack(endItemVariationComparison);
+		comparisonCharacter = next;
 	});
 	let playbackBar = $state<HTMLDivElement>();
-	let lookOnly = $state(false);
+	let showEquippedItems = $state(true);
 	$effect(() => {
-		if (!comparison) lookOnly = false;
+		if (!comparison) showEquippedItems = true;
 	});
 	async function showEquipped() {
 		endItemVariationComparison();
 		await tick();
 		playbackBar?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
 	}
-	const fitting = $derived(realFitting ? { ...realFitting, solo: lookOnly } : mockFitting);
+	const fitting = $derived(
+		realFitting ? { ...realFitting, solo: !showEquippedItems } : mockFitting
+	);
 	const tabs = $derived([
 		['wardrobe', 'experience.tabWardrobe'],
 		['colors', 'experience.tabColors'],
@@ -1177,27 +1179,32 @@
 							(item) => item.id === realFitting.item
 						)}
 						<button
-							class="bu-action comparison-back"
-							data-variant="outline"
+							class="bu-action"
+							data-variant="quiet"
 							aria-label={t('itemDrafts.backToEquipped')}
 							title={t('itemDrafts.backToEquipped')}
-							onclick={showEquipped}><ArrowLeft size={18} aria-hidden="true" /></button
+							onclick={showEquipped}><ArrowLeft size={16} aria-hidden="true" /></button
 						>
+						<span class="playback-sep" aria-hidden="true"></span>
+						{@const lookTitle = t('itemDrafts.tryingOnName', { name: candidate?.name ?? '' })}
 						<div class="comparison-details" role="status">
-							<strong>{t('itemDrafts.tryingOnName', { name: candidate?.name ?? '' })}</strong>
+							<strong title={lookTitle}>{lookTitle}</strong>
 							<span class="small bu-muted"
 								>{displayMove(realFitting.clip, moveRefs)} · {displayDirection(
 									realFitting.direction
 								)}</span
 							>
 						</div>
+						<span class="playback-sep" aria-hidden="true"></span>
 						{@render mountButton(true)}
 						<button
-							class="bu-action comparison-solo"
-							data-variant="outline"
-							aria-pressed={lookOnly}
-							title={t('itemDrafts.lookOnlyHint')}
-							onclick={() => (lookOnly = !lookOnly)}>{t('itemDrafts.lookOnly')}</button
+							class="bu-action"
+							data-variant="quiet"
+							aria-label={t('itemDrafts.showEquippedItems')}
+							aria-pressed={showEquippedItems}
+							title={t('itemDrafts.showEquippedItems')}
+							onclick={() => (showEquippedItems = !showEquippedItems)}
+							><PersonStanding size={16} aria-hidden="true" /></button
 						>
 					{:else if mockFitting}
 						<span class="small"
@@ -1426,6 +1433,9 @@
 	.comparison-bar {
 		flex-wrap: nowrap;
 	}
+	.comparison-bar > .playback-sep {
+		flex: none;
+	}
 	.comparison-details {
 		display: grid;
 		min-width: 0;
@@ -1439,13 +1449,6 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	.playback-bar .comparison-solo {
-		flex: none;
-		max-width: 42%;
-		padding-inline: 6px;
-		line-height: 1.1;
-	}
-
 	.pending-character > .character-thumbnail {
 		width: 64px;
 		flex: none;
