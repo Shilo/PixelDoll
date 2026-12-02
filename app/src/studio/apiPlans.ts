@@ -49,6 +49,8 @@ import {
 	planGens,
 	padOf,
 	dressItem,
+	itemRoute as itemRequests,
+	type ItemCall,
 	type ItemSpec
 } from '../lib/items/items.ts';
 import type { Draft, RigCtx } from '../lib/items/run.ts';
@@ -260,12 +262,24 @@ export function createPlan(spec: CreateSpec, freshSeed = false): PeekCall[] {
 
 function itemCalls(
 	spec: Pick<ItemSpec, 'prompt' | 'key' | 'slot' | 'slotConfig' | 'method'>,
-	calls: { kind?: string; cells: string[]; seed?: number; concept?: boolean }[],
+	calls: (Omit<ItemCall, 'kind'> & { kind?: ItemCall['kind']; seed?: number; concept?: boolean })[],
 	cell?: { w: number; h: number },
 	sideFacingAngle?: SideFacingAngle
 ): PeekCall[] {
 	const pad = padOf(specSlot(spec), spec.method, cell);
 	return calls.map((call, index) => {
+		if (call.flashGens && spec.key !== 'none')
+			return shown(
+				{
+					...itemRequests.flash('[chroma standing image]', dressItem(spec), spec.key, call.seed),
+					label: 'Dress standing views · 1 frame',
+					note: `Coverage: ${call.cells.join(', ')}.`,
+					generations: call.flashGens
+				},
+				({ t }) =>
+					t('apiPeek.plan.actionFrames', { action: t('apiPeek.plan.dressStanding'), count: 1 }),
+				({ t }) => t('apiPeek.plan.coverage', { cells: call.cells.join(', ') })
+			);
 		if (call.kind === 'grid') {
 			return shown(
 				{

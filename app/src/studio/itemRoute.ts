@@ -24,7 +24,8 @@ import {
 	planItem,
 	poseFitIssues,
 	type ItemSpec,
-	type Method
+	type Method,
+	type StandingItemModel
 } from '../lib/items/items.ts';
 import type { Item, Rig } from '../lib/store/manifest.ts';
 import { standingCoverage } from '../lib/items/coverage.ts';
@@ -38,6 +39,7 @@ export interface NewItemInput {
 	prompt: string;
 	key?: Key;
 	method?: Method;
+	model?: StandingItemModel;
 	/** The item this one replaces once it is kept (Redraw: an item without a design to pose gets a new one). */
 	supersedes?: string;
 } // key: measured by a previous attempt (Try again); method: chosen in Advanced (absent = automatic)
@@ -53,6 +55,7 @@ export interface ItemRoute {
 		cells: number;
 		gens: number;
 		method: Method;
+		model: 'pro-flash' | 'pro';
 		jointViews: NonNullable<ReturnType<typeof standingItemJointSources>>;
 		minutes: number;
 		minimumTier: number;
@@ -79,6 +82,7 @@ export const newItemSpec = (ctx: RigCtx, i: NewItemInput): Omit<ItemSpec, 'id'> 
 	...(i.reference ? { reference: i.reference } : {}),
 	key: i.key ?? pickKey(i.prompt),
 	...(i.method ? { method: i.method } : {}),
+	...(i.model ? { model: i.model } : {}),
 	...standingCoverage(ctx)
 });
 /** A chosen skeleton fits to the exact standing source. A held item defaults to the padded route where it can fit. */
@@ -117,6 +121,7 @@ export const chromaEdit: ItemRoute = {
 				h: rig.cell.h + 2 * pad
 			}),
 			method,
+			model: p.some((call) => call.flashGens) ? 'pro-flash' : 'pro',
 			jointViews:
 				method === 'skel' ? standingItemJointSources(ctx.rec.manifest, s.standing!, s.dirs)! : [],
 			...(pad ? { cell: rig.cell.w + 2 * pad } : {}),

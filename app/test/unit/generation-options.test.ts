@@ -276,7 +276,7 @@ test('the item animation method is honored, previewed and never silently replace
 	expect(itemRoute.draft(ctx, input, []).spec.method).toBe('skel');
 	expect(itemRoute.draft(ctx, { ...input, method: 'anchor' }, []).spec.method).toBe('anchor');
 	expect(itemPlan(ctx, { ...input, method: 'anchor' }).map((c) => c.path)).toContain(
-		'/edit-animation-v2'
+		'/edit-image-pro-flash'
 	);
 	// A registration-only view cannot supply the artwork for the local skeleton fitting route.
 	ctx.rec.manifest.rig.rest!.south!.registrationOnly = true;

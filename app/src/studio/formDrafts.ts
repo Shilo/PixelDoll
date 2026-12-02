@@ -1,12 +1,15 @@
 import type { PickedReference } from '../lib/image/reference.ts';
 import type { ItemDrawing } from '../lib/rig/rig.ts';
 import type { CharacterDraft } from './characterConfig.ts';
+import type { StandingItemModel } from '../lib/items/items.ts';
 export interface NewLooksDraft {
 	open: boolean;
 	category: string;
 	name: string;
 	prompt: string;
 	count?: number;
+	model?: StandingItemModel;
+	defaultModel?: StandingItemModel;
 	reference?: PickedReference;
 	advanced: boolean;
 	creating: boolean;
@@ -27,6 +30,7 @@ export const formDrafts: {
 		color: string;
 		name: string;
 		method?: import('../lib/items/items.ts').Method;
+		model?: StandingItemModel;
 		reference?: import('../lib/image/reference.ts').PickedReference;
 	};
 	character?: CharacterDraft;

@@ -73,6 +73,8 @@
 	let root = $state<HTMLElement>();
 	const back = $derived(inDetails ? ('item' as const) : undefined);
 	const targets = $derived(itemSlotTargets(m, it));
+	const recolorable = $derived(canRecolor(m, it.id));
+	const appearanceEditable = $derived(canEditItemAppearance(m, it));
 	const remakeOnly = $derived(!!it.copiedFrom && !extendable(m, it.id));
 	async function showTargets(show: boolean) {
 		picking = show;
@@ -147,37 +149,45 @@
 							hidden>{attention}</span
 						>{/if}<SurfaceChevron /></button
 				>{/if}
-			{#if canRecolor(m, it.id)}<button
-					class="row bu-action"
-					data-variant="quiet"
-					role="menuitem"
-					data-trail="itemActions.recolor"
-					onclick={() => act(() => recolorItem(it.id))}
-					><Palette size={16} aria-hidden="true" />{t('itemPane.recolor')}</button
-				>{/if}
-			{#if !isDemo() && !it.variantOf && canEditItemAppearance(m, it)}<button
+			<button
+				class="row bu-action"
+				data-variant="quiet"
+				role="menuitem"
+				data-trail="itemActions.recolor"
+				aria-disabled={!recolorable || undefined}
+				onclick={() => {
+					if (recolorable) act(() => recolorItem(it.id));
+				}}><Palette size={16} aria-hidden="true" />{t('itemPane.recolor')}</button
+			>
+			{#if !isDemo() && !it.variantOf}<button
 					class="row bu-action"
 					data-variant="quiet"
 					role="menuitem"
 					aria-haspopup="dialog"
 					data-trail="itemActions.appearance"
-					onclick={() => act(() => leave(() => openAppearance(doc.id, it.id, back)))}
+					aria-disabled={!appearanceEditable || undefined}
+					onclick={() => {
+						if (appearanceEditable) act(() => leave(() => openAppearance(doc.id, it.id, back)));
+					}}
 					><Sparkles size={16} aria-hidden="true" />{t('appearance.action')}<SurfaceChevron
 					/></button
 				>{/if}
-			{#if !isDemo() && it.prompt}
+			{#if !isDemo()}
 				<!-- The New item sheet that opens next prices the attempt before anything is spent. -->
 				<button
 					class="row bu-action"
 					data-variant="quiet"
 					role="menuitem"
 					data-trail="itemActions.remake"
-					onclick={() =>
+					aria-disabled={!it.prompt || undefined}
+					onclick={() => {
+						if (!it.prompt) return;
 						act(() =>
 							remakeOnly
 								? openCopyForSelf(it)
 								: openNewItem(it.slot, { slot: it.slot, prompt: it.prompt })
-						)}
+						);
+					}}
 					><RefreshCw size={16} aria-hidden="true" />{openerLabel(
 						remakeOnly ? t('itemMenu.remake') : t('itemMenu.createVariant')
 					)}<SurfaceChevron /></button
@@ -193,20 +203,21 @@
 						? t('wardrobe.removeFavorite')
 						: t('wardrobe.addFavorite')}</button
 				>{/if}
-			{#if targets.length}
-				<button
-					class="row bu-action"
-					data-variant="quiet"
-					role="menuitem"
-					data-move-trigger
-					data-trail="itemActions.move"
-					onclick={() => void showTargets(true)}
-				>
-					<ArrowRightLeft size={16} aria-hidden="true" />{openerLabel(
-						t('wardrobe.moveItemTo')
-					)}<SurfaceChevron />
-				</button>
-			{/if}
+			<button
+				class="row bu-action"
+				data-variant="quiet"
+				role="menuitem"
+				data-move-trigger
+				data-trail="itemActions.move"
+				aria-disabled={!targets.length || undefined}
+				onclick={() => {
+					if (targets.length) void showTargets(true);
+				}}
+			>
+				<ArrowRightLeft size={16} aria-hidden="true" />{openerLabel(
+					t('wardrobe.moveItemTo')
+				)}<SurfaceChevron />
+			</button>
 			{#if !it.variantOf}<RenameRow
 					trail="itemActions.rename"
 					class="bu-action"

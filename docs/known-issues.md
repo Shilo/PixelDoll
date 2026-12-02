@@ -109,6 +109,11 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
 
 - **Generation is not bit-repeatable.** Same request + seed ≠ same pixels, so base frames are frozen and never
   regenerated; changing the base (`baseHash`) makes existing items stale.
+- **Standing gear models can produce different designs.** Automatic uses Pro Flash for eligible characters with one drawn
+  direction, including a mirrored opposite direction. The live samples confirm charges and usable output on the tested
+  gear. They do not establish matching design quality between Pro Flash and Pro across all categories or prompts. The
+  AI model choice in Advanced offers Pro for the standing design. See the
+  [live routing and item evidence](research/2026-12-01-low-direction-items/README.md).
 - **Mirrored directions flip handedness and one-sided items** (west holds the sword in the left hand; an eyepatch, a single
   pauldron, a side part or a quiver on one shoulder moves to the other side). New forms default to Top-down 8, which
   mirrors the west views; Unique 8 or turning off a mirror gives independent views, and old projects stay mirrored.

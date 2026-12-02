@@ -43,6 +43,7 @@ export const GENERATION_RECOMMENDATION = {
 } as const;
 
 export const PIXMINIMAX_MINIMUM_TIER = 1;
+export const STANDING_ITEM_FLASH_MINIMUM_TIER = 1;
 
 export const ENDPOINT_MINIMUM_TIERS: Readonly<Record<string, number>> = {
 	'/animate-pixminimax': PIXMINIMAX_MINIMUM_TIER,
