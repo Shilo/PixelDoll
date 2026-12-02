@@ -192,7 +192,7 @@
 		shown={visibility.visible}
 	/>
 	<div class="equipment-scroll panel-list" bind:this={list}>
-		<div class="colors">
+		<div class="clip-panel">
 			{#if m && view.project && thumbnails}
 				<div class="move-list" data-rows>
 					{#if query && rowMatches === 0}
@@ -377,14 +377,14 @@
 					{/each}
 				</div>
 				{#if kind === 'move' && !isDemo()}<button
-						class="bu-action add-row cta"
+						class="bu-action add-row"
 						data-variant="outline"
 						data-tip-anchor="add-move"
 						data-trail="moves.add"
 						onclick={() => (ui.sheet = 'move')}
 						><Plus size={16} />{openerLabel(t('moves.add'))}<SurfaceChevron /></button
 					>{:else if kind === 'state' && onaddstate}<button
-						class="bu-action add-row cta"
+						class="bu-action add-row"
 						data-variant="outline"
 						data-tip-anchor="add-state"
 						data-trail="moves.addState"
@@ -466,9 +466,12 @@
 		white-space: nowrap;
 	}
 
-	/* The list gap already separates the CTA from the rows above it. */
-	.cta {
-		margin-top: 0;
+	.clip-panel {
+		display: flex;
+		flex-direction: column;
+	}
+	.disclosure {
+		margin-top: 14px;
 	}
 
 	/* Another tab's rows are informative: no hover, click or pointer, so they cannot start or queue anything here. */
