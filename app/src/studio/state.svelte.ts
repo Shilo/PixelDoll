@@ -1131,6 +1131,9 @@ class View {
 		return store.project && projectWithSharedCopies(store.project, previewCopies());
 	});
 	recolored = $derived.by(() => {
+		// A manifest edit is announced by doc.rev, and withPreviews returns the unchanged project object when no shared
+		// copy is shown, so the derived value alone would not wake this one.
+		void doc.rev;
 		const p = this.withPreviews,
 			preview = doc.colorPreview;
 		if (!p) return null;
