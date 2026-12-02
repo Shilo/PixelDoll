@@ -490,7 +490,7 @@ class ResultNotStored extends Error {
 
 /* @automation-only */
 const paidScopes =
-	import.meta.env.MODE === 'desktop' || import.meta.env.MODE === 'webmcp'
+	import.meta.env?.MODE === 'desktop' || import.meta.env?.MODE === 'webmcp'
 		? new Map<
 				string,
 				{ approved: () => boolean; verify?: () => Promise<boolean>; postInvoked: boolean }
