@@ -96,7 +96,7 @@
 	import ItemTileFrame from './ItemTileFrame.svelte';
 	import ItemTileMore from './ItemTileMore.svelte';
 	import ItemChoiceMenu from './ItemChoiceMenu.svelte';
-	import { itemVariationBatches } from './itemVariations.svelte.ts';
+	import { activeItemVariationComparison, itemVariationBatches } from './itemVariations.svelte.ts';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import ListSearch from './ListSearch.svelte';
 	import ItemShop from './ItemShop.svelte';
@@ -146,6 +146,20 @@
 	const browsingLooks = $derived(ui.tryOnCharacter === doc.id);
 	const tryingOn = $derived(canTryOn && browsingLooks);
 	const overviewLabel = $derived(t(tryingOn ? 'experience.tabShop' : 'wardrobe.equippedTitle'));
+	const tryOnPreview = $derived(tryingOn ? activeItemVariationComparison() : undefined);
+	const tryOnItem = $derived(
+		tryOnPreview?.project.manifest.items.find((item) => item.id === tryOnPreview.item)
+	);
+	const equippedCount = $derived(
+		m ? equipped(m, doc.items).filter((item) => item.id !== m.rig.baseItem).length : 0
+	);
+	const overviewStatus = $derived(
+		tryingOn
+			? tryOnItem && t('itemDrafts.tryingOnName', { name: tryOnItem.name })
+			: equippedCount
+				? t('wardrobe.wornCount', { count: equippedCount, n: formatNumber(equippedCount) })
+				: undefined
+	);
 	let shop = $state<ReturnType<typeof ItemShop>>();
 	const tryOnHeader = $derived(shop?.headerState());
 	let overviewMenu = $state<HTMLElement>();
@@ -473,6 +487,7 @@
 	const uid = $props.id();
 	const equippedTitle = `${uid}-equipped`;
 	const tryOnTitle = `${uid}-try-on`;
+	const overviewStatusId = `${uid}-overview-status`;
 	const overviewPanel = `${uid}-overview`;
 	const overviewMenuId = `${uid}-overview-menu`;
 	let picker = $state<HTMLElement>();
@@ -2458,8 +2473,9 @@
 									data-variant="rail"
 									data-rail-equipped
 									data-trail="wardrobe.railEquipped"
-									data-filled={(!tryingOn && wornSlots.length > 0) || undefined}
+									data-filled={(tryingOn ? !!tryOnPreview : equippedCount > 0) || undefined}
 									aria-current={equippedCurrent ? 'true' : undefined}
+									aria-describedby={overviewStatus ? overviewStatusId : undefined}
 									tabindex={equippedCurrent ? 0 : -1}
 									onclick={() => void showEquipped()}
 									>{#if tryingOn}<Briefcase size={24} aria-hidden="true" />{:else}<PersonStanding
@@ -2470,6 +2486,8 @@
 										aria-hidden="true"
 									></i></button
 								>
+								{#if overviewStatus}<span class="sr" id={overviewStatusId}>{overviewStatus}</span
+									>{/if}
 							</li>{/if}
 						{#each filteredSections as s (s.key)}
 							<li>
