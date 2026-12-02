@@ -21,15 +21,20 @@ import {
 } from '../../src/lib/store/trash-recovery.ts';
 import { restoreRemoved, type DressedRecord } from '../../src/lib/store/project.ts';
 import { retainMoveMetadata, retainMoves, restoreMove } from '../../src/lib/rig/moves.ts';
-import { stableStringify } from '../../src/lib/image/hash.ts';
+import { sha256, stableStringify } from '../../src/lib/image/hash.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
 import { pixeldollLibrary, syncedBody } from '../../src/lib/sync/pixeldoll.ts';
 import type { Preset, Sha256 } from '../../src/lib/store/manifest.ts';
-import type { ItemVariantPlan } from '../../src/lib/items/variations.ts';
+import {
+	assertItemVariantPlan,
+	itemVariantVersionInput,
+	type ItemVariantPlan
+} from '../../src/lib/items/variations.ts';
 import { artworkRefs } from '../../src/lib/store/workspace.ts';
 
 // IndexedDB is a browser API: this stand-in keeps the saved records and artwork the Trash restores read and write.
 const saved = vi.hoisted(() => ({
+	beforeIdleEdit: undefined as (() => void) | undefined,
 	projects: new Map<string, unknown>(),
 	blobs: new Set<string>()
 }));
@@ -37,6 +42,11 @@ vi.mock(import('../../src/lib/store/db.ts'), async (original) => ({
 	...(await original()),
 	get: async <T>(_store: string, key: string) =>
 		structuredClone(saved.projects.get(key)) as T | undefined,
+	readWorkspaceSnapshot: async (select: (key: string, value: unknown) => boolean) => ({
+		projects: structuredClone(
+			new Map([...saved.projects].filter(([key, value]) => select(key, value)))
+		)
+	}),
 	deleteProjectRecords: async (select: (values: readonly unknown[]) => Iterable<string>) => {
 		for (const key of select([...saved.projects.values()])) saved.projects.delete(key);
 	},
@@ -52,6 +62,9 @@ vi.mock(import('../../src/lib/store/db.ts'), async (original) => ({
 			records: unknown[]
 		) => void
 	) {
+		const beforeIdleEdit = saved.beforeIdleEdit;
+		saved.beforeIdleEdit = undefined;
+		beforeIdleEdit?.();
 		edit(
 			{
 				delete: (key) => saved.projects.delete(key),
@@ -81,6 +94,7 @@ vi.mock(import('../../src/lib/store/db.ts'), async (original) => ({
 	}
 }));
 beforeEach(() => {
+	saved.beforeIdleEdit = undefined;
 	saved.projects.clear();
 	saved.blobs.clear();
 });
@@ -830,6 +844,85 @@ test('pulling a direction edit retains the original Try on pose and local paid r
 	expect(batch.directionSource?.manifest.items.map(({ id }) => id)).toEqual([
 		local.manifest.rig.baseItem
 	]);
+});
+
+test.each([
+	'live',
+	'revival',
+	'saved directions',
+	'concurrent edit',
+	'category edit',
+	'plain link'
+])('pulling a rig registration handles existing paid Try on (%s)', async (scenario) => {
+	const { record, folder } = await shopWithTrash();
+	await restoreShopEntry(folder.id);
+	const local = saved.projects.get(record.id) as StoredProject;
+	delete local.manifest.rig.template;
+	local.setupReceipt = 'local-setup-receipt';
+	const batch = local.itemVariations![batchId];
+	if (scenario === 'saved directions')
+		batch.directionSource = { manifest: structuredClone(local.manifest), skeletons: {} };
+	const source = { ...local, ...batch.directionSource };
+	batch.plan.version = await sha256(itemVariantVersionInput(source, batch.plan.spec.slot));
+	const finish = Object.values(batch.finishes)[0].draft;
+	finish.variation!.plan = structuredClone(batch.plan);
+
+	const pulled = structuredClone(local);
+	delete pulled.itemVariations;
+	pulled.setupReceipt = 'remote-setup-receipt';
+	pulled.character = { id: 'new-registration', looks: 'Original character' };
+	pulled.manifest.rig.template = 'mannequin';
+	pulled.skeletons = {};
+	if (scenario !== 'plain link')
+		pulled.manifest.items
+			.find(({ id }) => id === pulled.manifest.rig.baseItem)!
+			.provenance.push({
+				endpoint: '/create-character-v3',
+				params: { template_id: 'mannequin', direction_images: { east: { $blob: 'east' } } },
+				seed: 1,
+				requestHash: `sha256:${'c'.repeat(64)}`,
+				createdAt: pulled.savedAt,
+				produced: []
+			});
+	if (scenario === 'category edit')
+		pulled.manifest.slots.find(({ id }) => id === batch.plan.spec.slot)!.z++;
+	if (scenario === 'revival') {
+		const trash = deletedEntry({
+			kind: 'character',
+			record: local,
+			name: local.manifest.name,
+			context: '',
+			scope: {}
+		});
+		saved.projects.set(trash.id, trash);
+		saved.projects.delete(record.id);
+	}
+
+	const expected = scenario === 'revival' ? undefined : syncedBody(local);
+	if (scenario === 'concurrent edit') {
+		saved.beforeIdleEdit = () => batch.acceptedArt!.push('locally-accepted-art');
+		expect(await pixeldollLibrary.apply(record.id, expected, pulled, new Map())).toBe(false);
+		expect(saved.projects.get(record.id)).toBe(local);
+	}
+	expect(await pixeldollLibrary.apply(record.id, expected, pulled, new Map())).toBe(true);
+	const updated = saved.projects.get(record.id) as StoredProject;
+	const paid = updated.itemVariations![batchId];
+	const updatedFinish = Object.values(paid.finishes)[0].draft;
+	if (scenario === 'category edit' || scenario === 'plain link') {
+		expect(paid.plan.version).toBe(batch.plan.version);
+		expect(updatedFinish.variation?.plan).toEqual(finish.variation?.plan);
+	} else {
+		const updatedSource = { ...updated, ...paid.directionSource };
+		await assertItemVariantPlan(updatedSource, paid.plan);
+		await assertItemVariantPlan(updatedSource, updatedFinish.variation!.plan);
+		expect(paid.plan.version).not.toBe(batch.plan.version);
+	}
+	expect(paid.receiptId).toBe(batch.receiptId);
+	expect(paid.acceptedArt).toEqual(batch.acceptedArt);
+	expect(paid.plan.requestHash).toBe(batch.plan.requestHash);
+	expect(paid.directionSource).toEqual(batch.directionSource);
+	expect(updatedFinish.calls).toEqual(finish.calls);
+	expect(updated.setupReceipt).toBe(local.setupReceipt);
 });
 
 test('a cloud link change waits for local move reviews', async () => {

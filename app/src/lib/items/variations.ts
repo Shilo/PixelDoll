@@ -141,6 +141,12 @@ export async function prepareRigSetupLooks(before: StoredProject, after: StoredP
 					batch.plan.rigId !== before.id
 				)
 					return;
+				// A pulled revision may include a category edit alongside setup.
+				if (
+					stableStringify(slotVersion(requireSlot(oldSource.manifest, slot))) !==
+					stableStringify(slotVersion(requireSlot(newSource.manifest, slot)))
+				)
+					return;
 				const oldInput = itemVariantVersionInput(oldSource, slot);
 				if ((await sha256(oldInput)) !== batch.plan.version) return;
 				const input = itemVariantVersionInput(newSource, slot);

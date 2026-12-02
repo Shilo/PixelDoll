@@ -5,6 +5,7 @@ import { hasCompleteCells } from '../dress/dress.ts';
 import { stableStringify } from '../image/hash.ts';
 import { LocalizedError } from '../message.ts';
 import { decodePngBytes } from '../image/pngraw.ts';
+import { prepareRigSetupLooks } from '../items/variations.ts';
 import { cellHash } from '../rig/rig.ts';
 import * as db from '../store/db.ts';
 import { blobReferences } from '../store/incompatible.ts';
@@ -43,6 +44,68 @@ const formatNumber = (format: unknown) =>
 	typeof format === 'string' ? Number(/^pixeldoll\/(\d+)$/.exec(format)?.[1] ?? NaN) : NaN;
 
 class Refused extends Error {}
+
+const revivedCharacters = (records: readonly unknown[], id: string) =>
+	listEntries(records).filter((entry) => entry.kind === 'character' && entry.projectId === id);
+
+function setupRegistrations(record: StoredProject) {
+	const base = record.manifest.items.find(({ id }) => id === record.manifest.rig.baseItem);
+	if (!Array.isArray(base?.provenance)) return [];
+	// Setup registers existing views and appends the call; linking an existing registration adds no call.
+	return base.provenance.flatMap((call) =>
+		call?.endpoint === '/create-character-v3' &&
+		call.params?.template_id === 'mannequin' &&
+		call.params?.direction_images &&
+		typeof call.requestHash === 'string'
+			? [call.requestHash]
+			: []
+	);
+}
+
+async function readSetupSource(id: string, reviving: boolean) {
+	if (!reviving) return db.get<StoredProject>('projects', id);
+	const { projects } = await db.readWorkspaceSnapshot(
+		(key, value) =>
+			key.startsWith(RECENTLY_DELETED_PREFIX) &&
+			(value as Partial<RecentlyDeleted> | null)?.projectId === id,
+		() => new Map()
+	);
+	return revivedCharacters([...projects.values()], id)[0]?.before;
+}
+
+async function preparePulledSetup(id: string, expected: unknown, pulled: StoredProject) {
+	const registration = pulled.character?.id;
+	if (
+		!registration ||
+		(expected as StoredProject | undefined)?.character?.id === registration ||
+		pulled.manifest.rig.template !== 'mannequin' ||
+		pulled.manifest.rig.artOffset
+	)
+		return;
+	const registrations = setupRegistrations(pulled);
+	if (!registrations.length) return;
+
+	// Web Crypto must finish before opening the write transaction.
+	const before = await readSetupSource(id, expected === undefined);
+	const oldRegistrations = new Set(before && setupRegistrations(before));
+	const updateLooks =
+		before &&
+		before.character?.id !== registration &&
+		registrations.some((hash) => !oldRegistrations.has(hash))
+			? await prepareRigSetupLooks(before, pulled)
+			: undefined;
+	const snapshot =
+		before && stableStringify({ body: syncedBody(before), looks: before.itemVariations });
+	return (local: StoredProject | undefined, record: StoredProject) => {
+		// Paid data can change without invalidating the engine's shared-body comparison.
+		if (
+			(local && stableStringify({ body: syncedBody(local), looks: local.itemVariations })) !==
+			snapshot
+		)
+			throw new Refused();
+		updateLooks?.(record);
+	};
+}
 
 function hasUnloadSnapshot(id: string): boolean {
 	try {
@@ -107,7 +170,8 @@ export const pixeldollLibrary: Library = {
 				new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/png' })
 			])
 		);
-		const write = () =>
+		const pulled = next as StoredProject | undefined;
+		const write = (updateLooks?: Awaited<ReturnType<typeof preparePulledSetup>>) =>
 			db.editIdleCharacter(
 				id,
 				'restore',
@@ -115,7 +179,7 @@ export const pixeldollLibrary: Library = {
 					const current = records.find((r) => r?.id === id) as StoredProject | undefined;
 					const now = current && studioCharacter(id, current) ? syncedBody(current) : undefined;
 					if (stableStringify(now) !== stableStringify(expected)) throw new Refused();
-					if (next === undefined) {
+					if (!pulled) {
 						// Deleted on another device: keep it in Recently deleted here too, as a delete on this device would. The
 						// entry also makes the delete stick (read() reports it), so the cloud copy does not come back.
 						if (current) {
@@ -139,29 +203,31 @@ export const pixeldollLibrary: Library = {
 					}
 					// When a pull revives a character, carry its local recovery data forward in the same
 					// transaction. Its shared data comes from the winning revision.
-					const revived = current
-						? []
-						: listEntries(records).filter(
-								(entry) => entry.kind === 'character' && entry.projectId === id
-							);
+					const revived = current ? [] : revivedCharacters(records, id);
 					const local = current ?? revived[0]?.before;
-					const pulled = next as StoredProject;
-					if (local) {
-						// The local link action also waits for pending reviews before changing ownership.
-						if (
-							Object.keys(local.moveReviews ?? {}).length &&
-							local.character?.id !== pulled.character?.id
-						)
-							throw new Refused();
-						if (
-							stableStringify(local.manifest.rig.directions) !==
-							stableStringify(pulled.manifest.rig.directions)
-						)
-							retainShopDirectionSource(local.itemVariations, local);
-					}
+					// The local link action also waits for pending reviews before changing ownership.
+					if (
+						local &&
+						Object.keys(local.moveReviews ?? {}).length &&
+						local.character?.id !== pulled.character?.id
+					)
+						throw new Refused();
 					const kept: Record<string, unknown> = {};
 					for (const field of LOCAL_FIELDS)
 						if (local?.[field] !== undefined) kept[field] = local[field];
+					const updated = {
+						...syncedBody(pulled),
+						...kept,
+						id,
+						savedAt: new Date().toISOString()
+					} as StoredProject;
+					updateLooks?.(local, updated);
+					if (
+						local &&
+						stableStringify(local.manifest.rig.directions) !==
+							stableStringify(pulled.manifest.rig.directions)
+					)
+						retainShopDirectionSource(updated.itemVariations, local);
 					if (revived.length) {
 						restoreDeletedDrafts(
 							projects,
@@ -171,12 +237,12 @@ export const pixeldollLibrary: Library = {
 						);
 						for (const entry of revived) projects.delete(entry.id);
 					}
-					projects.put({ ...syncedBody(pulled), ...kept, savedAt: new Date().toISOString() }, id);
+					projects.put(updated, id);
 				},
 				blobs
 			);
 		try {
-			if (next !== undefined) await write();
+			if (pulled) await write(await preparePulledSetup(id, expected, pulled));
 			else {
 				// Keep remote deletes deferred on browsers without cross-tab locks, and while any view is open,
 				// even hidden. An unload may have left a snapshot after the browser released the view's lock.
@@ -226,11 +292,6 @@ export const pixeldollLibrary: Library = {
 			return 'invalid';
 		}
 	},
-	policy: {
-		// What a character wears right now: the latest pick wins, it is never worth a question.
-		quiet: (path: Path) => path.length === 1 && path[0] === 'dress'
-	}
-};
 	checkMerge(body, a, b) {
 		const { manifest: merged, dress } = body as StoredProject;
 		const parents = [a as StoredProject | undefined, b as StoredProject | undefined];
@@ -262,3 +323,8 @@ export const pixeldollLibrary: Library = {
 				!parents.some((parent) => parent?.manifest.items.some((item) => item.id === id))
 		);
 	},
+	policy: {
+		// What a character wears right now: the latest pick wins, it is never worth a question.
+		quiet: (path: Path) => path.length === 1 && path[0] === 'dress'
+	}
+};
