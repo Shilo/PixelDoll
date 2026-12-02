@@ -2124,20 +2124,27 @@
 							else randomize();
 						}}><Shuffle size={16} aria-hidden="true" />{t('common.randomLook')}</button
 					>
-					{#if tryingOn ? tryOnHeader?.canTakeOff : wornSlots.length}
+					{#if tryingOn && tryOnHeader?.canTakeOff}
 						<button
 							class="row"
 							data-variant="quiet"
 							role="menuitem"
-							data-trail={tryingOn ? 'wardrobe.takeOffLook' : 'wardrobe.takeOffAll'}
+							data-trail="wardrobe.takeOffLook"
 							onclick={() => {
 								closeOverviewMenu();
-								if (tryingOn) shop?.takeOffLook();
-								else clearSlots(wornSlots);
-							}}
-							><RotateCcw size={16} aria-hidden="true" />{t(
-								tryingOn ? 'common.takeOff' : 'wardrobe.takeOffAll'
-							)}</button
+								shop?.takeOffLook();
+							}}><RotateCcw size={16} aria-hidden="true" />{t('common.takeOff')}</button
+						>
+					{:else if !tryingOn && wornSlots.length}
+						<button
+							class="row"
+							data-variant="quiet"
+							role="menuitem"
+							data-trail="wardrobe.takeOffAll"
+							onclick={() => {
+								closeOverviewMenu();
+								clearSlots(wornSlots);
+							}}><RotateCcw size={16} aria-hidden="true" />{t('wardrobe.takeOffAll')}</button
 						>
 					{/if}
 				</div>
