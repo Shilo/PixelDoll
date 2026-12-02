@@ -24,6 +24,7 @@ import {
 	itemHides,
 	archiveFixtureDress,
 	mergeSlotEdits,
+	mergeMaterialEdits,
 	openSource,
 	openFixture,
 	reconcileItemSlots,
@@ -1353,14 +1354,18 @@ export async function openProject(
 		const pr = r.current ?? m.presets[0] ?? { items: {}, variants: {} };
 		const savedSlots = structuredClone(m.slots),
 			savedPresets = structuredClone(m.presets),
-			savedHides = structuredClone(itemHides(m.items));
+			savedHides = structuredClone(itemHides(m.items)),
+			savedMaterials = structuredClone(m.materials);
 		const unsaved = takeUnsaved(id, m),
-			current = unsaved ?? pr; // replace, never merge: a reset or removal deletes keys
+			current = unsaved?.current ?? pr; // replace, never merge: a reset or removal deletes keys
 		if (!quiet) {
 			doc.items = { ...current.items };
 			reconcileItemSlots(doc.items, new Map(m.items.map((it) => [it.id, it.slot])));
 			doc.variants = { ...current.variants };
-		} // in place: keep the live outfit
+		} else if (dressBase?.id === id)
+			// In place: keep the live outfit, but take back any slot or color it had not changed since its last save: a pull
+			// or a restore may have replaced them, and keeping the stale value would let the next autosave write it back.
+			adoptOutfit(pr, dressBase.current);
 		if (id !== doc.id) {
 			doc.drafts = {};
 			discardSharedPreviews();
@@ -1415,7 +1420,14 @@ export async function openProject(
 		if (r.dressUnread && dressUnread !== id)
 			toast(message('state.demoOutfitsUnread'), { tone: 'danger' });
 		dressUnread = r.dressUnread ? id : '';
-		dressBase = { id, slots: savedSlots, presets: savedPresets, hides: savedHides };
+		dressBase = {
+			id,
+			slots: savedSlots,
+			presets: savedPresets,
+			hides: savedHides,
+			materials: savedMaterials,
+			current: unsaved?.base ?? pr
+		};
 		if (!m.rig.directions.some((d) => d.id === ui.dir)) ui.dir = m.rig.directions[0].id;
 		if (!quiet) ui.frame = 0;
 		store.project = r.project;
@@ -1944,8 +1956,30 @@ export async function refreshRestoredLibrary() {
 	identityChannel?.postMessage({ libraryRestored: true });
 	await refreshProjects();
 }
-/** The last saved slot definitions, outfits and hide rules this view continues from. */
-let dressBase: ({ id: string } & Pick<DressState, 'slots' | 'presets' | 'hides'>) | null = null;
+/** The last saved slot definitions, outfits, hides and current outfit this view continues from. */
+let dressBase:
+	| ({ id: string } & Pick<DressState, 'slots' | 'presets' | 'hides' | 'materials'> & {
+				current: Outfit;
+			})
+	| null = null;
+/** Bring a saved outfit into the live one: a quiet reload or a landed save keeps the outfit in view, but a slot or color it
+ *  had not changed since `seen` (what that view last read or saved) may have been replaced by a pull, a restore or another
+ *  tab. Drafts are a display-only overlay and keep their place over the saved outfit. */
+function adoptOutfit(
+	theirs: Pick<Preset, 'items' | 'variants'>,
+	seen: Pick<Preset, 'items' | 'variants'>
+) {
+	for (const slot of new Set([...Object.keys(seen.items), ...Object.keys(theirs.items)])) {
+		if ((doc.items[slot] ?? null) !== (seen.items[slot] ?? null)) continue;
+		doc.items[slot] = theirs.items[slot] ?? null;
+	}
+	for (const id of new Set([...Object.keys(seen.variants), ...Object.keys(theirs.variants)])) {
+		if ((doc.variants[id] ?? null) !== (seen.variants[id] ?? null)) continue;
+		const value = theirs.variants[id];
+		if (value) doc.variants[id] = value;
+		else delete doc.variants[id];
+	}
+}
 /** Save the view's edits over the latest record, then bring its changes into the view alongside newer local edits. */
 async function saveSlotsAndDress(id: string, m: Manifest, cur: Outfit) {
 	// The view's slots now: a save that finished after this one was scheduled may have brought in others' changes.
@@ -1953,7 +1987,8 @@ async function saveSlotsAndDress(id: string, m: Manifest, cur: Outfit) {
 		mine = structuredClone(here.slots),
 		baseline = dressBase?.id === id ? dressBase : undefined,
 		base = baseline?.slots ?? mine,
-		minePresets = structuredClone(here.presets);
+		minePresets = structuredClone(here.presets),
+		mineMaterials = structuredClone(m.materials);
 	const keep = new Set(gens.filter((g) => g.draft.rigId === id).map((g) => g.input.slot));
 	if (base.some((s) => !mine.some((x) => x.id === s.id))) {
 		// A removal (an undone or deleted empty category) also spares slots that attempts saved by other tabs use. Unreadable:
@@ -1970,12 +2005,17 @@ async function saveSlotsAndDress(id: string, m: Manifest, cur: Outfit) {
 		base,
 		keep,
 		presets: baseline?.presets,
-		hides: baseline?.hides ?? mineHides
+		hides: baseline?.hides ?? mineHides,
+		current: baseline?.current,
+		materials: baseline?.materials
 	});
 	if (doc.id !== id || !store.project) return;
 	const live = store.project.manifest,
 		next = mergeSlotEdits(mine, live.slots, saved.slots, busySlots(live)),
 		presets = mergePresetEdits(minePresets, live.presets, saved.presets),
+		owners = new Set(live.items.map((item) => item.id)),
+		savedMaterials = saved.materials.filter((mat) => owners.has(mat.owner)),
+		materials = mergeMaterialEdits(mineMaterials, live.materials, savedMaterials),
 		liveHides = itemHides(live.items),
 		pendingHides = hideEdits(mineHides, liveHides);
 	applyItemHides(live.items, saved.hides);
@@ -1984,15 +2024,18 @@ async function saveSlotsAndDress(id: string, m: Manifest, cur: Outfit) {
 	const savedHides = Object.fromEntries(
 		Object.entries(itemHides(live.items)).filter(([id]) => Object.hasOwn(saved.hides, id))
 	);
-	dressBase = { id, ...saved, hides: { ...mineHides, ...savedHides } };
+	dressBase = { id, ...saved, materials: savedMaterials, hides: { ...mineHides, ...savedHides } };
+	// Take back the saved slot and color values this view left unchanged (a pull, restore or another tab may have replaced
+	// them): the view then shows what is saved, and its next autosave never writes the stale values back.
+	adoptOutfit(saved.current, cur);
 	applyItemHides(live.items, pendingHides);
 	if (
 		stableStringify(liveHides) !== stableStringify(itemHides(live.items)) ||
 		stableStringify(next) !== stableStringify(live.slots) ||
-		stableStringify(presets) !== stableStringify(live.presets)
+		stableStringify(presets) !== stableStringify(live.presets) ||
+		stableStringify(materials) !== stableStringify(live.materials)
 	) {
-		live.slots = next;
-		live.presets = presets;
+		applyDress(live, { ...dressOf(live), slots: next, presets, materials });
 		bump();
 	}
 }
@@ -2005,12 +2048,19 @@ function save() {
 	const id = doc.id,
 		m = store.project?.manifest;
 	if (!m || dressUnread === id) return;
-	const n = ++edits,
-		cur = { items: $state.snapshot(doc.items), variants: $state.snapshot(doc.variants) };
+	const n = ++edits;
+	const snapshot = () => ({
+		items: $state.snapshot(doc.items),
+		variants: $state.snapshot(doc.variants)
+	});
+	const scheduled = snapshot();
 	pendingSave = async () => {
-		storeVariants(m, cur.variants);
+		// An earlier queued save may have adopted cloud changes since this one was scheduled.
+		const manifest = doc.id === id ? (store.project?.manifest ?? m) : m;
+		const cur = doc.id === id ? snapshot() : scheduled;
+		storeVariants(manifest, cur.variants);
 		try {
-			await saveSlotsAndDress(id, m, cur);
+			await saveSlotsAndDress(id, manifest, cur);
 			doc.saved = Date.now();
 			if (n === edits) {
 				savedEdits = n;
@@ -2041,14 +2091,19 @@ function keepUnsaved() {
 				...JSON.parse(snap()),
 				slotBase: base?.slots,
 				presetBase: base?.presets,
-				hideBase: base?.hides
+				hideBase: base?.hides,
+				outfitBase: base?.current,
+				materialBase: base?.materials
 			})
 		);
 	} catch (e) {
 		console.error('unsaved snapshot', e);
 	}
 }
-function takeUnsaved(id: string, m: Manifest): Pick<Preset, 'items' | 'variants'> | null {
+function takeUnsaved(
+	id: string,
+	m: Manifest
+): { current: Pick<Preset, 'items' | 'variants'>; base?: Outfit } | null {
 	const key = unsavedDressKey(id),
 		raw = lsGet(key);
 	if (raw === null) return null;
@@ -2058,7 +2113,13 @@ function takeUnsaved(id: string, m: Manifest): Pick<Preset, 'items' | 'variants'
 		return null;
 	};
 	let d:
-		| (DressState & { slotBase?: Slot[]; presetBase?: Preset[]; hideBase?: DressState['hides'] })
+		| (DressState & {
+				slotBase?: Slot[];
+				presetBase?: Preset[];
+				hideBase?: DressState['hides'];
+				outfitBase?: Outfit;
+				materialBase?: DressState['materials'];
+		  })
 		| null;
 	try {
 		d = JSON.parse(raw);
@@ -2087,7 +2148,9 @@ function takeUnsaved(id: string, m: Manifest): Pick<Preset, 'items' | 'variants'
 		(d.slotBase != null && !ids(d.slotBase)) ||
 		(d.presetBase != null && (!ids(d.presetBase) || !d.presetBase.every(preset))) ||
 		(d.hides != null && !hidesValid(d.hides)) ||
-		(d.hideBase != null && !hidesValid(d.hideBase))
+		(d.hideBase != null && !hidesValid(d.hideBase)) ||
+		(d.outfitBase != null && !preset(d.outfitBase)) ||
+		(d.materialBase != null && !ids(d.materialBase))
 	)
 		return discard();
 	try {
@@ -2100,15 +2163,21 @@ function takeUnsaved(id: string, m: Manifest): Pick<Preset, 'items' | 'variants'
 		// Likewise only its outfit changes: an outfit moved to the Trash or restored since stays that way.
 		const presets = d.presetBase ? mergePresetEdits(d.presetBase, d.presets, m.presets) : m.presets;
 		const hides = d.hideBase && d.hides ? hideEdits(d.hideBase, d.hides) : {};
-		applyDress(m, { ...d, slots, presets, hides });
+		const materials = d.materialBase
+			? mergeMaterialEdits(d.materialBase, d.materials, m.materials)
+			: m.materials;
+		applyDress(m, { ...d, slots, presets, hides, materials });
 		// An item deleted since (another tab) is dropped rather than worn as a dangling id.
 		return {
-			items: Object.fromEntries(
-				Object.entries(current.items).filter(
-					([, it]) => it == null || m.items.some((i) => i.id === it)
-				)
-			),
-			variants: { ...current.variants }
+			current: {
+				items: Object.fromEntries(
+					Object.entries(current.items).filter(
+						([, it]) => it == null || m.items.some((i) => i.id === it)
+					)
+				),
+				variants: { ...current.variants }
+			},
+			base: d.outfitBase
 		};
 	} catch (error) {
 		console.error('restore unsaved snapshot', error);
@@ -3744,11 +3813,16 @@ async function refreshSaved(projectId: string, request: number) {
 		if (doc.rev !== revision) continue;
 		store.project = fresh.project;
 		store.exportRecord = fresh.rec;
+		const manifest = fresh.project.manifest;
+		const current = fresh.rec.dress?.current ?? manifest.presets[0] ?? { items: {}, variants: {} };
+		if (dressBase?.id === projectId) adoptOutfit(current, dressBase.current);
 		dressBase = {
 			id: projectId,
-			slots: structuredClone(fresh.project.manifest.slots),
-			presets: structuredClone(fresh.project.manifest.presets),
-			hides: structuredClone(itemHides(fresh.project.manifest.items))
+			slots: structuredClone(manifest.slots),
+			presets: structuredClone(manifest.presets),
+			hides: structuredClone(itemHides(manifest.items)),
+			materials: structuredClone(manifest.materials),
+			current
 		};
 		doc.rev++;
 		return;
