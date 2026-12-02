@@ -11293,6 +11293,17 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		await uncheckedLook.click();
 		const fitWarning = copiedReview.getByRole('button', { name: 'Needs a look', exact: true });
 		await expect(fitWarning).toBeVisible();
+		const tileWarning = uncheckedLook.locator('[data-kind="check"]');
+		await expect(tileWarning).toBeVisible();
+		await expect(tileWarning).toHaveAttribute('title', /Keep saves the original artwork/);
+		await expect(uncheckedLook).toHaveAccessibleDescription(/Keep saves the original artwork/);
+		const uncheckedTile = uncheckedLook.locator('..');
+		await uncheckedTile.getByRole('button', { name: /More options for/ }).press('Enter');
+		await expect(uncheckedTile.locator('.item-menu-marks')).toBeVisible();
+		await expect(uncheckedTile.locator('.item-menu-marks')).toContainText(
+			'Keep saves the original artwork'
+		);
+		await copy.keyboard.press('Escape');
 		await expect(fitPreview).toHaveCount(0);
 		await expect(addFit).toBeEnabled();
 		await expect(copiedStage).toHaveAttribute('data-facing', 'west');
@@ -11321,13 +11332,32 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(cover).toHaveAttribute('data-covers', '3');
 	await expect(cover.locator('canvas')).toHaveCount(3);
 	const startingViewport = page.viewportSize()!;
+	const overviewList = page.locator('#wardrobe-list');
+	const overviewTabs = overviewList.getByRole('tablist', { name: 'Wardrobe' });
+	const overviewIcons = overviewTabs.locator('.overview-tab svg');
+	const overviewCount = tryOnHeader.locator('.bu-section-count > [aria-hidden]');
+	await overviewList.evaluate((list) => (list.style.maxInlineSize = '280px'));
+	await expect(overviewCount).toBeHidden();
+	await expect(overviewIcons.first()).toBeVisible();
+	await overviewList.evaluate((list) => (list.style.maxInlineSize = '250px'));
+	await expect(overviewIcons.first()).toBeHidden();
+	await expect(overviewTabs.getByRole('tab', { name: 'Equipped' })).toBeVisible();
+	await expect(overviewTabs.getByRole('tab', { name: 'Try on' })).toBeVisible();
+	await expect(tryOnMore).toBeVisible();
+	const tabsBox = (await overviewTabs.boundingBox())!;
+	const overviewActionsBox = (await tryOnHeader.boundingBox())!;
+	expect(
+		Math.abs(tabsBox.y + tabsBox.height / 2 - overviewActionsBox.y - overviewActionsBox.height / 2)
+	).toBeLessThan(2);
+	expect(tabsBox.x + tabsBox.width).toBeLessThanOrEqual(overviewActionsBox.x);
+	await overviewList.evaluate((list) => list.style.removeProperty('max-inline-size'));
 	for (const viewport of [
 		{ width: 320, height: 568 },
 		{ width: 844, height: 390 }
 	]) {
 		await page.setViewportSize(viewport);
 		await expect(review).toBeVisible();
-		await expect(tryOnHeader.locator('.bu-section-count > [aria-hidden]')).toBeVisible();
+		await expect(tryOnHeader.locator('.bu-section-count .sr')).toHaveText('3 looks');
 		await expectTakeOffDisabled();
 		await tryOnMore.press('Enter');
 		await expect(randomLook).toBeFocused();

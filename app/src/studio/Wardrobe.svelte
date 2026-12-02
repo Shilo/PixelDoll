@@ -2659,6 +2659,26 @@
 			padding-inline-end: 0;
 		}
 	}
+	@container wardrobe-list (max-width: 300px) {
+		.overview-head:has(> .overview-tabs) .overview-actions {
+			min-inline-size: 88px;
+		}
+		.overview-head:has(> .overview-tabs) .overview-actions .bu-section-count {
+			position: absolute;
+			padding: 0;
+		}
+		.overview-head:has(> .overview-tabs)
+			.overview-actions
+			.bu-section-count
+			> [aria-hidden='true'] {
+			display: none;
+		}
+	}
+	@container wardrobe-list (max-width: 265px) {
+		.overview-tab :global(svg) {
+			display: none;
+		}
+	}
 	.wardrobe-section-head .section-action {
 		margin: 0;
 	}
@@ -2677,7 +2697,7 @@
 				inset-inline-end: 0;
 			}
 			/* On a narrow desktop dock, the count has room once the actions are out of the flow. */
-			& .bu-section-count > [aria-hidden='true'] {
+			&:not(:has(> .overview-tabs)) .bu-section-count > [aria-hidden='true'] {
 				display: inline;
 			}
 		}

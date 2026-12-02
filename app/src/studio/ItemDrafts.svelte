@@ -60,6 +60,7 @@
 	import { slotLabel } from './slots.ts';
 	import { gens, store, toast, ui, view } from './state.svelte.ts';
 	import Thumb from './Thumb.svelte';
+	import TileMarks, { type Mark } from './TileMarks.svelte';
 	import TrashDialog from './TrashDialog.svelte';
 
 	let {
@@ -120,6 +121,7 @@
 	let checkedFitVersion = $state<string>();
 	const availableFits = $derived(retainedFits.filter(currentDirectionFit));
 	const selectedFit = $derived(availableFits.find((fit) => fit.direction === fitDirection));
+	const uncheckedFitText = $derived(t('itemDrafts.uncheckedFit'));
 	let empty = $state(false);
 	let trash = $state<{ name: string; batchId: string; candidateId?: string }>();
 	const trashLocked = $derived.by(() => {
@@ -309,6 +311,18 @@
 				return t('itemDrafts.preview');
 		}
 	};
+	function candidateMarks(batch: Batch, candidate: Candidate): Mark[] {
+		const unchecked = selectedId === candidate.id && selectedFit?.unchecked;
+		if (!unchecked && (batch.originalPose || !candidate.warning)) return [];
+		const label = t('studioModel.health.look');
+		return [
+			{
+				kind: 'check',
+				label,
+				text: unchecked ? uncheckedFitText : t('wardrobe.statusNote', { status: label })
+			}
+		];
+	}
 	function pose(key: string) {
 		const [move, direction, frame] = key.split('/') as [string, DirectionName, string];
 		return t('moveSheet.frameLabel', {
@@ -666,12 +680,7 @@
 					{/each}
 				</select>
 			{:else if selectedFit?.unchecked}
-				<Help
-					title={t('studioModel.health.look')}
-					text={t('itemDrafts.uncheckedFit')}
-					iconOnly
-					warning
-				/>
+				<Help title={t('studioModel.health.look')} text={uncheckedFitText} iconOnly warning />
 			{/if}
 			{#if selected}
 				<button
@@ -735,11 +744,13 @@
 				</button>
 			</div>
 			{#each batch.candidates as candidate (candidate.id)}
+				{@const marks = candidateMarks(batch, candidate)}
 				<ItemTileFrame id={uid + '-tile-' + candidate.id} tile={candidate.id}>
 					<button
 						class="bu-tile item-tile"
 						type="button"
 						aria-pressed={selectedId === candidate.id}
+						aria-describedby={marks[0] ? uid + '-warning-' + candidate.id : undefined}
 						disabled={!candidate.image || busy}
 						onclick={() => choose(batch, candidate)}
 					>
@@ -752,18 +763,19 @@
 								/>{/if}
 						</span>
 						<span class="tile-caption generation-caption">
-							{#if !batch.originalPose && (candidate.phase === 'finishing' || candidate.phase === 'stopped' || candidate.warning)}
-								<span class="generation-time bu-muted small">
-									{candidate.phase === 'finishing' || candidate.phase === 'stopped'
-										? status(candidate.phase)
-										: t('studioModel.health.look')}
-								</span>
+							{#if !batch.originalPose && (candidate.phase === 'finishing' || candidate.phase === 'stopped')}
+								<span class="generation-time bu-muted small">{status(candidate.phase)}</span>
 							{/if}
 							<span class="bu-tile-label tile-name">{candidate.name}</span>
 						</span>
+						<TileMarks {marks} />
+						{#if marks[0]}
+							<span id={uid + '-warning-' + candidate.id} hidden>{marks[0].text}</span>
+						{/if}
 					</button>
 					<ShopTileMenu
 						name={candidate.name}
+						{marks}
 						add={menuAdd(batch, candidate)}
 						ontrash={() =>
 							(trash = { name: candidate.name, batchId: batch.id, candidateId: candidate.id })}
