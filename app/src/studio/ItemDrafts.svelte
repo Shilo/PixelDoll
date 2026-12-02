@@ -1247,7 +1247,10 @@
 		padding: 0 8px 8px;
 	}
 	.draft-case > :global(.bu-popover-arrow) {
-		inset-block-start: -9px;
+		/* The header starts at the panel edge, so trim the part the arrow normally overlaps. */
+		--folder-arrow-rise: 9px;
+		inset-block-start: calc(-1 * var(--folder-arrow-rise));
+		clip-path: inset(0 0 calc(100% - var(--folder-arrow-rise) + 1px));
 		inset-inline-start: calc(
 			(100% + var(--shop-gap)) * var(--folder-arrow-position) - var(--shop-gap) / 2 - 6px
 		);

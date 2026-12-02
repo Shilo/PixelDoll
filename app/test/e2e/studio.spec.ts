@@ -11248,6 +11248,31 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		expect(fitBox.x + fitBox.width).toBeLessThan(addBox.x);
 		expect(addBox.x + addBox.width).toBeLessThan(moreBox.x);
 		expect(moreBox.y).toBe(addBox.y);
+		const folderArrow = copiedReview.locator(':scope > .bu-popover-arrow');
+		const arrowStyle = await folderArrow.evaluate(
+			(arrow: SVGElement, center) => {
+				const original = arrow.getAttribute('style');
+				arrow.style.insetInlineStart = `${center - arrow.parentElement!.getBoundingClientRect().left - 6}px`;
+				return original;
+			},
+			addBox.x + addBox.width / 2
+		);
+		const withArrow = await addFit.screenshot({ animations: 'disabled' });
+		await folderArrow.evaluate((arrow: SVGElement) => (arrow.style.visibility = 'hidden'));
+		const withoutArrow = await addFit.screenshot({ animations: 'disabled' });
+		if (!withArrow.equals(withoutArrow)) {
+			await test
+				.info()
+				.attach('Keep with folder arrow', { body: withArrow, contentType: 'image/png' });
+			await test
+				.info()
+				.attach('Keep without folder arrow', { body: withoutArrow, contentType: 'image/png' });
+		}
+		expect(withArrow.equals(withoutArrow), 'The folder arrow must not paint on Keep').toBe(true);
+		await folderArrow.evaluate((arrow, original) => {
+			if (original === null) arrow.removeAttribute('style');
+			else arrow.setAttribute('style', original);
+		}, arrowStyle);
 		await copiedReview.locator('.folder-header').hover();
 		await folderMore.click();
 		await expect(
