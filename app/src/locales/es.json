@@ -121,6 +121,7 @@
 			"title": "¿Eliminar todo el trabajo local?",
 			"body": "Los personajes, conjuntos, borradores, la papelera y la actividad de este dispositivo se eliminan para siempre. Esto no se puede deshacer. PixelDoll se recarga después.",
 			"generating": "Termina o descarta el trabajo de generación pendiente antes de eliminar el trabajo local. No se eliminó nada.",
+			"review": "Guarda o descarta tus vistas previas en Actividad antes de eliminar el trabajo local. No se eliminó nada.",
 			"uncertain": "Es posible que algunas llamadas a PixelLab se hayan cobrado sin resultado. Revísalas y bórralas primero en Actividad. No se eliminó nada.",
 			"otherTabs": "Cierra las demás pestañas y ventanas de PixelDoll e inténtalo de nuevo. No se eliminó nada.",
 			"unsupported": "Este navegador no puede confirmar que las demás pestañas de PixelDoll estén cerradas, así que no se eliminó nada.",
@@ -3178,7 +3179,7 @@
 		"changed": "Los gráficos o el presupuesto han cambiado. Revisa la edición de nuevo.",
 		"keptDirections": "Al guardar la copia se conserva la imagen original en estas direcciones: {directions}.",
 		"incomplete": "Faltan algunas vistas editadas. Abre Actividad para ver los detalles o descarga los resultados recibidos.",
-		"reviewPending": "Guarda o descarta la vista previa antes de cambiar su origen.",
+		"reviewPending": "Guarda o descarta la vista previa en Actividad antes de cambiar su origen.",
 		"discardNotice": "¿Descartar la vista previa? Los cargos de PixelLab se mantienen.",
 		"titleOf": "Copia editada de {name}"
 	},

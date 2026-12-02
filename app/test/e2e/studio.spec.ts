@@ -1188,6 +1188,77 @@ test('Library deletes local work only after confirmation and offers a backup fir
 	await remove.click();
 	await cancel.click();
 	expect(await saved()).toEqual(original);
+
+	// The paid call is finished and the preview belongs to a character other than the one on screen.
+	await page.evaluate(async (projectId) => {
+		const dbPath = '/src/lib/store/db.ts';
+		const statePath = '/src/studio/state.svelte.ts';
+		const appearancePath = '/src/studio/appearanceEdit.ts';
+		const queuePath = '/src/lib/pixellab/queue.ts';
+		const pngPath = '/src/lib/image/pngraw.ts';
+		const db = await import(dbPath);
+		const state = await import(statePath);
+		const { encodePngBytes } = await import(pngPath);
+		const target = { projectId };
+		const { source, rec } = await (await import(appearancePath)).loadAppearance(target);
+		const { direction, image } = source.views[0];
+		const sha = await db.putBlob(await encodePngBytes(image));
+		const id = 'offline-appearance';
+		const endpoint = '/edit-images-v2';
+		rec.appearanceEdits = {
+			'': {
+				id,
+				target: { ...target, clip: source.clip },
+				sourceVersion: source.version,
+				description: 'Change the shirt',
+				choice: 'underwear',
+				model: 'pro',
+				plan: {
+					kind: 'ready',
+					endpoint,
+					method: 'text',
+					cellSize: source.size,
+					batches: [{ transport: 'cells', facingIds: [direction] }],
+					warnings: [],
+					cost: { kind: 'estimate', minGenerations: 10, maxGenerations: 10 }
+				}
+			}
+		};
+		await db.put('projects', projectId, rec);
+		await db.put('jobs', id, {
+			id,
+			state: 'done',
+			label: 'Edited copy',
+			endpoint,
+			method: 'POST',
+			tag: 'studio-appearance',
+			activityScope: `appearance:${id}:0`,
+			createdAt: Date.now(),
+			finishedAt: Date.now(),
+			jobs: [{ done: true, results: [{ label: '0', sha }] }]
+		});
+		await (await import(queuePath)).queue.load();
+		await state.openProject('fixture:s2');
+	}, character);
+	await remove.click();
+	await deleteButton.click();
+	await confirmDelete.click();
+	await expect(confirmation).toContainText('Save or discard your previews in Activity');
+	expect(await saved()).toEqual(original);
+	await confirmation.getByRole('button', { name: 'Activity', exact: true }).click();
+	const activity = page.getByRole('dialog', { name: 'Activity', exact: true });
+	const pending = activity.getByRole('region', { name: 'Pending work' });
+	await expect(pending).toContainText('Ready to review');
+	await pending.getByRole('button', { name: 'Open Edited copy · Adventurer copy' }).click();
+	const appearance = page.getByRole('dialog', { name: /Edited copy/ });
+	await appearance.getByRole('button', { name: 'Discard', exact: true }).click();
+	await appearance.getByRole('button', { name: 'Confirm discard', exact: true }).click();
+	await expect(
+		appearance.getByRole('button', { name: 'Confirm discard', exact: true })
+	).toHaveCount(0);
+	await appearance.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	await page.getByRole('button', { name: 'Settings…', exact: true }).click();
 	await remove.click();
 	const downloading = page.waitForEvent('download');
 	await confirmation.getByRole('button', { name: 'Back up library', exact: true }).click();

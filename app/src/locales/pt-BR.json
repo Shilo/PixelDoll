@@ -121,6 +121,7 @@
 			"title": "Excluir todo o trabalho local?",
 			"body": "Personagens, roupas, rascunhos, a lixeira e a atividade deste dispositivo são excluídos permanentemente. Isso não pode ser desfeito. O PixelDoll recarrega depois.",
 			"generating": "Conclua ou descarte o trabalho de geração pendente antes de excluir o trabalho local. Nada foi excluído.",
+			"review": "Salve ou descarte suas prévias em Atividade antes de excluir o trabalho local. Nada foi excluído.",
 			"uncertain": "Algumas chamadas ao PixelLab podem ter sido cobradas sem resultado. Revise e limpe-as primeiro em Atividade. Nada foi excluído.",
 			"otherTabs": "Feche as outras abas e janelas do PixelDoll e tente novamente. Nada foi excluído.",
 			"unsupported": "Este navegador não consegue confirmar que as outras abas do PixelDoll estão fechadas, então nada foi excluído.",
@@ -3186,7 +3187,7 @@
 		"changed": "A imagem ou o orçamento mudou. Revise a edição novamente.",
 		"keptDirections": "A cópia mantém a arte original nestas direções: {directions}.",
 		"incomplete": "Algumas vistas editadas estão indisponíveis. Abra Atividade para ver os detalhes ou baixe os resultados recebidos.",
-		"reviewPending": "Salve ou descarte a prévia da aparência antes de alterar a origem.",
+		"reviewPending": "Salve ou descarte a prévia da aparência em Atividade antes de alterar a origem.",
 		"discardNotice": "Descartar a prévia? As cobranças do PixelLab continuam valendo.",
 		"titleOf": "Cópia editada de {name}"
 	},

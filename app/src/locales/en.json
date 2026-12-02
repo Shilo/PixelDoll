@@ -121,6 +121,7 @@
 			"title": "Delete all local work?",
 			"body": "Characters, outfits, drafts, Trash and Activity on this device are deleted permanently. This cannot be undone. PixelDoll reloads afterward.",
 			"generating": "Finish or dismiss pending generation work before deleting local work. Nothing was deleted.",
+			"review": "Save or discard your previews in Activity before deleting local work. Nothing was deleted.",
 			"uncertain": "Some PixelLab calls may have been charged without a result. Review and clear them in Activity first. Nothing was deleted.",
 			"otherTabs": "Close other PixelDoll tabs and windows, then try again. Nothing was deleted.",
 			"unsupported": "This browser cannot confirm that other PixelDoll tabs are closed, so nothing was deleted.",
@@ -3178,7 +3179,7 @@
 		"changed": "The artwork or quote changed. Review the edit again.",
 		"keptDirections": "Saving this copy keeps the original artwork for these directions: {directions}.",
 		"incomplete": "Some edited views are unavailable. Open Activity for details or download the results you received.",
-		"reviewPending": "Save or discard the appearance preview before changing its source.",
+		"reviewPending": "Save or discard the appearance preview in Activity before changing its source.",
 		"discardNotice": "Discard the preview? PixelLab charges still apply.",
 		"titleOf": "Edited copy of {name}"
 	},

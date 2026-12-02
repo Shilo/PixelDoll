@@ -196,14 +196,8 @@ export async function generateAppearance(
 	});
 }
 
-export async function readAppearance(
-	attempt: AppearanceAttempt,
-	source?: AppearanceSource | null
-): Promise<AppearanceReview> {
-	const ledger = await db.all<JobRec>('jobs');
-	const records: JobRec[] = [];
-	const views: AppearanceReview['views'] = [];
-	for (const [index, batch] of attempt.plan.batches.entries()) {
+export function appearanceReceipts(attempt: AppearanceAttempt, ledger: readonly JobRec[]) {
+	return attempt.plan.batches.flatMap((batch, index) => {
 		const matches = ledger.filter(
 			({ activityScope }) => activityScope === appearanceBatchScope(attempt.id, index)
 		);
@@ -214,8 +208,18 @@ export async function readAppearance(
 			record.method !== 'POST' ||
 			record.endpoint !== attempt.plan.endpoint
 		)
-			continue;
-		records.push(record);
+			return [];
+		return [{ batch, record }];
+	});
+}
+
+export async function readAppearance(
+	attempt: AppearanceAttempt,
+	source?: AppearanceSource | null
+): Promise<AppearanceReview> {
+	const receipts = appearanceReceipts(attempt, await db.all<JobRec>('jobs'));
+	const views: AppearanceReview['views'] = [];
+	for (const { batch, record } of receipts) {
 		if (record.state !== 'done') continue;
 		try {
 			const images = await imagesOf(record);
@@ -241,8 +245,8 @@ export async function readAppearance(
 	}
 	return {
 		views,
-		records,
-		running: records.some((record) => live(record)),
+		records: receipts.map(({ record }) => record),
+		running: receipts.some(({ record }) => live(record)),
 		complete:
 			views.length === attempt.plan.batches.reduce((sum, batch) => sum + batch.facingIds.length, 0)
 	};
