@@ -2963,7 +2963,14 @@
 	},
 	"itemDrafts": {
 		"fitPreview": "フィットのプレビュー",
-		"originalPose": "元のポーズ",
+		"directionOriginal": "{direction} · 元のポーズ",
+		"directionSuggested": "{direction} · おすすめの向き",
+		"directionMirror": "{direction} · 反転プレビュー",
+		"checkingFit": "現在の向きを確認中…",
+		"addStandingView": "立ち姿のみ追加します。",
+		"addStandingMirror": "立ち姿とその左右反転を追加します。",
+		"chooseFit": "追加するには現在の向きから選んでください。",
+		"noFit": "合う向きがありません。元の見た目は試着に残ります。",
 		"addFittedCopy": "調整したコピーをワードローブに追加",
 		"count": {
 			"other": "{n} 点のデザイン"

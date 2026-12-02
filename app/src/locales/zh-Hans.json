@@ -2963,7 +2963,14 @@
 	},
 	"itemDrafts": {
 		"fitPreview": "贴合预览",
-		"originalPose": "原始姿势",
+		"directionOriginal": "{direction} · 原始姿势",
+		"directionSuggested": "{direction} · 建议适配",
+		"directionMirror": "{direction} · 镜像预览",
+		"checkingFit": "正在检查当前朝向…",
+		"addStandingView": "仅添加站立视图。",
+		"addStandingMirror": "添加站立视图及其镜像。",
+		"chooseFit": "选择一个当前朝向即可添加此外观。",
+		"noFit": "暂无可用的适配。原始外观仍保留在试穿中。",
 		"addFittedCopy": "将调整后的副本添加到衣柜",
 		"count": {
 			"other": "{n} 个款式"

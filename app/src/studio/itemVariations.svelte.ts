@@ -7,7 +7,7 @@ import type { Img } from '../lib/image/png.ts';
 import { cellImg, composeCell } from '../lib/compose/compose.ts';
 import { editGens, putItem, type StandingItemModel } from '../lib/items/items.ts';
 import { requireSlot, slotLadder, SLOTS } from '../lib/items/slots.ts';
-import { fitStandingDirection } from '../lib/rig/directions.ts';
+import { fitStandingDirection, standingFitMirrors } from '../lib/rig/directions.ts';
 import {
 	cellHash,
 	cellKey,
@@ -158,12 +158,15 @@ const draftChanges =
 const refreshSequences = new Map<string, number>();
 let ledgerVersion = '';
 let currentPreview = $state.raw<Preview | undefined>();
+function previewVersion(ctx: RigCtx, slot: string) {
+	if (
+		ctx.rec.manifest.slots.some((entry) => entry.id === slot) ||
+		SLOTS.some((entry) => entry.id === slot)
+	)
+		return itemVariantVersionInput(ctx.rec, slot);
+}
 function previewVersionMatches(ctx: RigCtx, slot: string, version: string) {
-	return (
-		(ctx.rec.manifest.slots.some((entry) => entry.id === slot) ||
-			SLOTS.some((entry) => entry.id === slot)) &&
-		itemVariantVersionInput(ctx.rec, slot) === version
-	);
+	return previewVersion(ctx, slot) === version;
 }
 export function itemVariationPreview() {
 	const preview = currentPreview;
@@ -210,7 +213,7 @@ function currentContext(): RigCtx | null {
 	const rec = store.exportRecord;
 	return project && rec && rec.id === doc.id && !isDemo() ? { rec, project } : null;
 }
-function poseFrom(key: CellKey) {
+export function poseFrom(key: CellKey) {
 	const [clip, direction, cell] = key.split('/');
 	return { clip, direction: direction as DirectionName, cell: Number(cell) };
 }
@@ -347,21 +350,33 @@ export function previewItemVariation(batchId: string, candidateId: string, key?:
 	};
 }
 
+type DirectionLookFit = NonNullable<Awaited<ReturnType<typeof fitStandingDirection>>> & {
+	item: Item;
+	projectId: string;
+	version: string;
+	clip: string;
+	direction: DirectionName;
+	mirrorOf?: DirectionName;
+};
+export type { DirectionLookFit };
+
 export async function directionFits(batchId: string, candidateId: string) {
 	const ctx = currentContext();
 	const batch = ctx?.rec.itemVariations?.[batchId];
 	const source = ctx && reviews.get(reviewKey(ctx.rec.id, candidateId))?.result.preview;
 	const item = source?.manifest.items.find(({ id }) => id === candidateId);
-	if (!ctx || !batch?.directionSource || !source || !item) return [];
+	if (!ctx || !batch?.directionSource || !source || !item) return;
 	const { clip, direction, cell } = poseFrom(batch.plan.cell);
-	if (cell !== 0) return [];
+	if (cell !== 0) return { options: [], suggested: undefined };
 	const rig = ctx.rec.manifest.rig;
-	const version = itemVariantVersionInput(ctx.rec, item.slot);
+	const version = previewVersion(ctx, item.slot);
+	if (!version) return;
 	const id = `item-${crypto.randomUUID()}`;
 	const fits = await Promise.all(
 		rig.directions.map(async (view) => {
 			const fit = await fitStandingDirection(source, item, direction, ctx.project, view, clip);
-			if (!fit) return;
+			if (!fit?.alignedOutline || !standingFitMirrors(ctx.project, clip, fit.authored, fit.layers))
+				return;
 			const fitted: Item = {
 				id,
 				name: item.name,
@@ -379,15 +394,38 @@ export async function directionFits(batchId: string, candidateId: string) {
 			return { ...fit, item: fitted, projectId: ctx.rec.id, version, clip, direction: view.id };
 		})
 	);
-	return fits
-		.filter((fit) => fit !== undefined)
-		.sort(
-			(a, b) =>
-				a.alignment.different / a.alignment.union - b.alignment.different / b.alignment.union
-		);
+	const mismatch = ({ alignment }: DirectionLookFit) => alignment.different / alignment.union;
+	const ranked = fits.filter((fit) => fit !== undefined).sort((a, b) => mismatch(a) - mismatch(b));
+	const groups = new Map<DirectionName, DirectionLookFit>();
+	for (const fit of ranked) {
+		const chosen = groups.get(fit.authored);
+		if (!chosen || (fit.direction === direction && mismatch(fit) === mismatch(chosen)))
+			groups.set(fit.authored, fit);
+	}
+	const choices = [...groups.values()];
+	const exact = choices.filter(({ alignment }) => alignment.different === 0);
+	// Near matches can be previewed on request. Only preselect one when there is no competing fit.
+	const suggested =
+		exact.find((fit) => fit.direction === direction)?.direction ??
+		(exact.length === 1 ? exact[0].direction : undefined) ??
+		(choices.length === 1 && mismatch(choices[0]) < 0.5 ? choices[0].direction : undefined);
+	const options = choices.flatMap((fit) => [
+		fit,
+		...rig.directions
+			.filter((view) => view.id !== fit.direction && (view.mirrorOf ?? view.id) === fit.authored)
+			.map(({ id }) => ({ ...fit, direction: id, mirrorOf: fit.direction }))
+	]);
+	return { options, suggested };
 }
 
-export type DirectionLookFit = Awaited<ReturnType<typeof directionFits>>[number];
+export function directionFitVersion(slot: string) {
+	const ctx = currentContext();
+	return ctx ? previewVersion(ctx, slot) : undefined;
+}
+
+export function currentDirectionFit(fit: DirectionLookFit) {
+	return doc.id === fit.projectId && directionFitVersion(fit.item.slot) === fit.version;
+}
 
 export function previewDirectionFit(fit: DirectionLookFit) {
 	const ctx = currentContext();
@@ -410,6 +448,7 @@ export function previewDirectionFit(fit: DirectionLookFit) {
 		cell: 0,
 		project: { manifest, images: new Map([...ctx.project.images, ...fit.images]) }
 	};
+	return true;
 }
 
 export async function saveDirectionFit(fit: DirectionLookFit) {

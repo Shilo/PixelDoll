@@ -3048,7 +3048,14 @@
 	},
 	"itemDrafts": {
 		"fitPreview": "Aperçu de l’ajustement",
-		"originalPose": "Pose d’origine",
+		"directionOriginal": "{direction} · Original",
+		"directionSuggested": "{direction} · Ajustement suggéré",
+		"directionMirror": "{direction} · Aperçu miroir",
+		"checkingFit": "Vérification des vues actuelles…",
+		"addStandingView": "Ajoute uniquement la vue debout.",
+		"addStandingMirror": "Ajoute la vue debout et son miroir.",
+		"chooseFit": "Choisissez une direction actuelle pour ajouter ce look.",
+		"noFit": "Aucun ajustement disponible. L’original reste dans Essayer.",
 		"addFittedCopy": "Ajouter la copie ajustée à la garde-robe",
 		"count": {
 			"one": "{n} modèle",

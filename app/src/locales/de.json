@@ -3048,7 +3048,14 @@
 	},
 	"itemDrafts": {
 		"fitPreview": "Passformvorschau",
-		"originalPose": "Ursprüngliche Pose",
+		"directionOriginal": "{direction} · Original",
+		"directionSuggested": "{direction} · Empfohlene Passform",
+		"directionMirror": "{direction} · Spiegelvorschau",
+		"checkingFit": "Aktuelle Ansichten werden geprüft…",
+		"addStandingView": "Fügt nur die Standansicht hinzu.",
+		"addStandingMirror": "Fügt die Standansicht und ihre Spiegelung hinzu.",
+		"chooseFit": "Wähle eine aktuelle Richtung, um diesen Look hinzuzufügen.",
+		"noFit": "Keine Passform verfügbar. Das Original bleibt in der Anprobe.",
 		"addFittedCopy": "Angepasste Kopie zur Garderobe hinzufügen",
 		"count": {
 			"one": "{n} Look",

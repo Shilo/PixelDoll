@@ -131,6 +131,7 @@
 					slot: string;
 					item?: string;
 					empty?: boolean;
+					originalPose?: true;
 					project: Project;
 			  };
 
@@ -1583,29 +1584,35 @@
 						const candidate = fittingPose.project.manifest.items.find(
 							(entry) => entry.id === fittingPose.item
 						);
-						const project = candidate
-							? {
-									manifest: {
-										...a.project.manifest,
-										slots: a.project.manifest.slots.some((slot) => slot.id === fittingPose.slot)
-											? a.project.manifest.slots
-											: fittingPose.project.manifest.slots,
-										items: [...a.project.manifest.items, candidate]
-									},
-									images: new Map([...fittingPose.project.images, ...a.project.images]),
-									layerImages: a.project.layerImages
-								}
-							: a.project;
-						paintedProject = project;
-						const items = fittingPose.empty
-							? { ...view.items, [fittingPose.slot]: null }
+						const project = fittingPose.originalPose
+							? fittingPose.project
 							: candidate
-								? settleHands(
-										project.manifest,
-										{ ...view.items, [fittingPose.slot]: candidate.id },
-										fittingPose.slot
-									).items
-								: view.items;
+								? {
+										manifest: {
+											...a.project.manifest,
+											slots: a.project.manifest.slots.some((slot) => slot.id === fittingPose.slot)
+												? a.project.manifest.slots
+												: fittingPose.project.manifest.slots,
+											items: [...a.project.manifest.items, candidate]
+										},
+										images: new Map([...fittingPose.project.images, ...a.project.images]),
+										layerImages: a.project.layerImages
+									}
+								: a.project;
+						paintedProject = project;
+						const items = fittingPose.originalPose
+							? candidate && !fittingPose.empty
+								? { [fittingPose.slot]: candidate.id }
+								: {}
+							: fittingPose.empty
+								? { ...view.items, [fittingPose.slot]: null }
+								: candidate
+									? settleHands(
+											project.manifest,
+											{ ...view.items, [fittingPose.slot]: candidate.id },
+											fittingPose.slot
+										).items
+									: view.items;
 						const frame = bakedFrame(project.manifest);
 						imageCache = {
 							...imageCache,

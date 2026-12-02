@@ -11124,6 +11124,9 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		const savedBody = savedCharacter.manifest.items.find(({ id }) => id === savedRig.baseItem)!;
 		const bodyCells = savedBody.layers[0].cells!.default;
 		const west = flipH(await decodePngBytes(files.get(`blobs/${bodyCells.south![0]!.slice(7)}`)!));
+		const fittedBodyColor = [17, 161, 119, 255];
+		const marker = west.data.findIndex((alpha, index) => index % 4 === 3 && alpha === 255);
+		west.data.set(fittedBodyColor, marker - 3);
 		const westHash = await cellHash(west);
 		files.set(`blobs/${westHash.slice(7)}`, await encodePngBytes(west));
 		bodyCells.west = [westHash];
@@ -11166,10 +11169,29 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		await copiedBatch.click();
 		await copiedReview.getByRole('button', { name: new RegExp(`^${firstName}\\b`) }).click();
 		const fitPreview = copiedReview.getByRole('combobox', { name: 'Fit preview' });
-		await expect(fitPreview).toHaveValue('');
-		await fitPreview.selectOption('east');
+		await expect(fitPreview).toHaveValue('east');
 		await expect.poll(() => tryOnStageShowsColor(copy, rust)).toBe(true);
 		const copiedStage = copy.locator('.experience-stage .world-stage');
+		const addFit = copiedReview.getByRole('button', { name: 'Add to Wardrobe', exact: true });
+		await expect(addFit).toHaveAccessibleDescription('Adds the standing view and its mirror.');
+		await expect(fitPreview.locator('option')).toHaveText([
+			'East · Suggested fit',
+			'West · Mirror preview',
+			'South · Original'
+		]);
+		await expect.poll(() => tryOnStageShowsColor(copy, fittedBodyColor)).toBe(true);
+		await fitPreview.selectOption('west');
+		await expect(copiedStage).toHaveAttribute('data-facing', 'west');
+		await expect.poll(() => tryOnStageShowsColor(copy, rust)).toBe(true);
+		await fitPreview.selectOption('');
+		await expect(copiedStage).toHaveAttribute('data-facing', 'south');
+		await expect(addFit).toBeDisabled();
+		await expect.poll(() => tryOnStageShowsColor(copy, fittedBodyColor)).toBe(false);
+		const bodyPixel = source.data.findIndex((alpha, index) => index % 4 === 3 && alpha === 255);
+		const bodyColor = [...source.data.slice(bodyPixel - 3, bodyPixel + 1)];
+		await expect.poll(() => tryOnStageShowsColor(copy, bodyColor)).toBe(true);
+		await expect.poll(() => tryOnStageShowsColor(copy, rust)).toBe(true);
+		await fitPreview.selectOption('east');
 		await copiedReview.getByRole('button', { name: 'Jeans', exact: true }).click();
 		await expect(copiedStage).toHaveAttribute('data-facing', 'east');
 		await expect.poll(() => tryOnStageShowsColor(copy, jeansColor)).toBe(true);
@@ -11177,10 +11199,10 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		await expect(copiedStage).toHaveAttribute('data-facing', 'east');
 		await expect.poll(() => tryOnStageShowsColor(copy, jeansColor)).toBe(false);
 		await copiedReview.getByRole('button', { name: new RegExp(`^${firstName}\\b`) }).click();
-		await fitPreview.selectOption('east');
-		await copiedReview
-			.getByRole('button', { name: 'Add fitted copy to Wardrobe', exact: true })
-			.click();
+		await fitPreview.selectOption('west');
+		await addFit.click();
+		await expect(copiedBatch).toBeFocused();
+		await expect(copiedStage).toHaveAttribute('data-facing', 'west');
 		await equipmentGroup(copy, 'Legs');
 		await expect(
 			section(copy, 'Legs').locator('button[data-tile]').filter({ hasText: firstName })
