@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { formatNumber, t } from 'svelte-whisper';
 	import { app } from '../lib/app.svelte.ts';
 	import { displayMessage, errorMessage } from '../lib/i18n.ts';
@@ -34,6 +35,7 @@
 		itemVariationFlashReason,
 		itemVariationFinishQuote,
 		itemVariationQuote,
+		itemVariationPreview,
 		itemVariationSaving,
 		openItemVariationFinish,
 		previewItemVariation,
@@ -60,7 +62,7 @@
 	import { slotLabel } from './slots.ts';
 	import { gens, store, toast, ui, view } from './state.svelte.ts';
 	import Thumb from './Thumb.svelte';
-	import TileMarks, { type Mark } from './TileMarks.svelte';
+	import TileMarks, { sortMarks, type Mark } from './TileMarks.svelte';
 	import TrashDialog from './TrashDialog.svelte';
 
 	let {
@@ -122,6 +124,18 @@
 	const availableFits = $derived(retainedFits.filter(currentDirectionFit));
 	const selectedFit = $derived(availableFits.find((fit) => fit.direction === fitDirection));
 	const uncheckedFitText = $derived(t('itemDrafts.uncheckedFit'));
+	const uncheckedFits = new SvelteMap<string, string>();
+	const previewingId = $derived(itemVariationPreview()?.item);
+	const wornMark: Mark = $derived({
+		kind: 'worn',
+		label: t('wardrobe.wearing'),
+		text: t('wardrobe.wearingNote')
+	});
+	const emptyMark: Mark = $derived({
+		kind: 'worn',
+		label: t('wardrobe.empty'),
+		text: t('wardrobe.titleNothingWornHere')
+	});
 	let empty = $state(false);
 	let trash = $state<{ name: string; batchId: string; candidateId?: string }>();
 	const trashLocked = $derived.by(() => {
@@ -135,6 +149,7 @@
 					folder?.candidates.some((item) => itemVariationSaving(item.id));
 	});
 	const batch = $derived(batches.find((item) => item.id === activeId));
+	const fitVersion = $derived(batch?.originalPose ? directionFitVersion(batch.slot) : undefined);
 	const activeIndex = $derived(batches.findIndex((item) => item.id === activeId));
 	const entries = $derived.by(() => {
 		const list: { kind: 'folder' | 'panel'; item: Batch }[] = [];
@@ -312,16 +327,16 @@
 		}
 	};
 	function candidateMarks(batch: Batch, candidate: Candidate): Mark[] {
-		const unchecked = selectedId === candidate.id && selectedFit?.unchecked;
-		if (!unchecked && (batch.originalPose || !candidate.warning)) return [];
+		const unchecked = !!fitVersion && uncheckedFits.get(candidate.id) === fitVersion;
 		const label = t('studioModel.health.look');
-		return [
-			{
+		return sortMarks([
+			previewingId === candidate.id && wornMark,
+			(unchecked || (!batch.originalPose && candidate.warning)) && {
 				kind: 'check',
 				label,
 				text: unchecked ? uncheckedFitText : t('wardrobe.statusNote', { status: label })
 			}
-		];
+		]);
 	}
 	function pose(key: string) {
 		const [move, direction, frame] = key.split('/') as [string, DirectionName, string];
@@ -442,7 +457,10 @@
 				const fits = await directionFits(batch.id, candidate.id);
 				if (chosenRequest === request) {
 					retainedFits = fits.filter(currentDirectionFit);
-					if (retainedFits[0]) selectFit(retainedFits[0].direction);
+					const fit = retainedFits[0];
+					if (fit?.unchecked) uncheckedFits.set(candidate.id, fit.version);
+					else uncheckedFits.delete(candidate.id);
+					if (fit) selectFit(fit.direction);
 				}
 			} else previewItemVariation(batch.id, candidate.id, selectedPose);
 			if (pricing) {
@@ -728,6 +746,7 @@
 							{:else}<GroupIcon group={batch.slot} surface="thumbnail" />{/if}
 						</span>
 						<span class="tile-caption"><span class="bu-tile-label">{equippedName}</span></span>
+						{#if !selectedId && !empty}<TileMarks marks={[wornMark]} />{/if}
 					</button>
 					<span class="sr" id={panelId(batch.id) + '-outfit'}>{t('itemDrafts.currentOutfit')}</span>
 				{/if}
@@ -741,16 +760,18 @@
 				>
 					<span class="bu-tile-art" aria-hidden="true"><Ban size={equippedName ? 14 : 24} /></span>
 					<span class="tile-caption"><span class="bu-tile-label">{t('wardrobe.empty')}</span></span>
+					{#if !selectedId && (empty || !equippedName)}<TileMarks marks={[emptyMark]} />{/if}
 				</button>
 			</div>
 			{#each batch.candidates as candidate (candidate.id)}
 				{@const marks = candidateMarks(batch, candidate)}
+				{@const warning = marks.find(({ kind }) => kind === 'check')}
 				<ItemTileFrame id={uid + '-tile-' + candidate.id} tile={candidate.id}>
 					<button
 						class="bu-tile item-tile"
 						type="button"
 						aria-pressed={selectedId === candidate.id}
-						aria-describedby={marks[0] ? uid + '-warning-' + candidate.id : undefined}
+						aria-describedby={warning ? uid + '-warning-' + candidate.id : undefined}
 						disabled={!candidate.image || busy}
 						onclick={() => choose(batch, candidate)}
 					>
@@ -769,8 +790,8 @@
 							<span class="bu-tile-label tile-name">{candidate.name}</span>
 						</span>
 						<TileMarks {marks} />
-						{#if marks[0]}
-							<span id={uid + '-warning-' + candidate.id} hidden>{marks[0].text}</span>
+						{#if warning}
+							<span id={uid + '-warning-' + candidate.id} hidden>{warning.text}</span>
 						{/if}
 					</button>
 					<ShopTileMenu
@@ -1223,7 +1244,7 @@
 		min-width: 0;
 		gap: 6px;
 		margin-block-start: 2px;
-		padding: 4px 8px 8px;
+		padding: 0 8px 8px;
 	}
 	.draft-case > :global(.bu-popover-arrow) {
 		inset-block-start: -9px;
@@ -1303,7 +1324,7 @@
 		min-height: 44px;
 		max-width: 100%;
 		padding-inline: 8px;
-		font-size: 0.85rem;
+		font-size: inherit;
 		white-space: normal;
 		overflow-wrap: anywhere;
 	}

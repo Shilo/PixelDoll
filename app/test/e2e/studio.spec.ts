@@ -3648,6 +3648,7 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	await equippedMore.press('Shift+F10');
 	await equippedMenu.getByRole('menuitem', { name: 'Take off all', exact: true }).click();
 	await expect(equipped.getByRole('button', { name: /: empty$/ })).toHaveCount(10);
+	await expect(page.locator('[data-rail-equipped]')).not.toHaveAttribute('data-filled');
 	await expect(page.locator('.overview-head .bu-section-count')).toHaveCount(0);
 	await expect(equippedMore).toBeFocused();
 	await equippedMore.click();
@@ -10817,6 +10818,8 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	const railOverview = page.locator('[data-rail-equipped]');
 	await expect(equipped).toHaveAttribute('aria-selected', 'true');
 	await expect(railOverview).toHaveAccessibleName('Equipped');
+	await expect(railOverview).toHaveAttribute('data-filled');
+	await expect(railOverview.locator('.bu-rail-dot')).toHaveCSS('opacity', '0.9');
 	const overview = page.getByRole('tabpanel', { name: 'Equipped', exact: true });
 	const equippedGrid = overview.getByRole('list', { name: 'Equipped', exact: true });
 	const { height: equippedHeight } = (await equippedGrid.boundingBox())!;
@@ -10836,6 +10839,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	const equippedItems = playback.getByRole('button', { name: 'Show equipped items', exact: true });
 	await expect(showEquipped).toHaveCount(0);
 	await expect(railOverview).toHaveAccessibleName('Try on');
+	await expect(railOverview).not.toHaveAttribute('data-filled');
 	await expect(page.locator('.equipment-modes [role="tab"]')).toHaveCount(5);
 	const batchName = 'Tailored trousers';
 	const batch = page
@@ -11297,6 +11301,24 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		await expect(tileWarning).toBeVisible();
 		await expect(tileWarning).toHaveAttribute('title', /Keep saves the original artwork/);
 		await expect(uncheckedLook).toHaveAccessibleDescription(/Keep saves the original artwork/);
+		const wornCheck = uncheckedLook.locator('.bu-tile-check');
+		await expect(wornCheck).toBeVisible();
+		const selectedWarningX = (await tileWarning.boundingBox())!.x;
+		const copiedDrafts = copiedReview.getByRole('group', { name: 'Looks', exact: true });
+		const currentOutfit = copiedDrafts.getByRole('button', { name: 'Jeans', exact: true });
+		const emptyTile = copiedDrafts.getByRole('button', { name: 'Empty', exact: true });
+		await expect(currentOutfit.locator('.bu-tile-check')).toHaveCount(0);
+		await currentOutfit.click();
+		await expect(currentOutfit.locator('.bu-tile-check')).toBeVisible();
+		await expect(wornCheck).toHaveCount(0);
+		await expect(tileWarning).toBeVisible();
+		expect((await tileWarning.boundingBox())!.x).toBeLessThan(selectedWarningX);
+		await emptyTile.click();
+		await expect(emptyTile.locator('.bu-tile-check')).toBeVisible();
+		await expect(currentOutfit.locator('.bu-tile-check')).toHaveCount(0);
+		await uncheckedLook.click();
+		await expect(wornCheck).toBeVisible();
+		await expect(emptyTile.locator('.bu-tile-check')).toHaveCount(0);
 		const uncheckedTile = uncheckedLook.locator('..');
 		await uncheckedTile.getByRole('button', { name: /More options for/ }).press('Enter');
 		await expect(uncheckedTile.locator('.item-menu-marks')).toBeVisible();
@@ -11420,6 +11442,8 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(second).toHaveAttribute('aria-pressed', 'true');
 	await expect.poll(() => showsColor(blue)).toBe(true);
 	await expect(playback).toContainText(`Trying on ${batchName} 3`);
+	await expect(railOverview).toHaveAttribute('data-filled');
+	await expect(railOverview).toHaveAccessibleDescription(`Trying on ${batchName} 3`);
 	await expect(playback).toContainText('Standing · South');
 	await expect(playback.getByRole('button', { name: 'Mount settings', exact: true })).toBeVisible();
 	await expect(playback.getByRole('button', { name: 'View frames', exact: true })).toHaveCount(0);
@@ -11436,6 +11460,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(fittingStage).not.toHaveAttribute('data-mount');
 	await expect.poll(() => showsColor(equipmentColor)).toBe(true);
 	const headGear = section(page, 'Head').locator('button[data-tile="fixture-hat"]');
+	await equipmentGroup(page, 'Head');
 	await section(page, 'Head').getByRole('button', { name: 'Empty head', exact: true }).click();
 	await expect(headGear).toHaveAttribute('aria-pressed', 'false');
 	await expect(second).toHaveAttribute('aria-pressed', 'true');
@@ -11445,6 +11470,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await headGear.click();
 	await expect(headGear).toHaveAttribute('aria-pressed', 'true');
 	await expect(second).toHaveAttribute('aria-pressed', 'true');
+	await expect(railOverview.locator('.bu-rail-dot')).toHaveCSS('opacity', '0.9');
 	await expect.poll(() => showsColor(equipmentColor)).toBe(true);
 	await expect.poll(() => showsColor(blue)).toBe(true);
 	await expect(equippedItems).toHaveAttribute('title', 'Show equipped items');
@@ -11464,6 +11490,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	const comparedPlayer = (await playback.boundingBox())!;
 	await showEquipped.click();
 	await expect(showEquipped).toHaveCount(0);
+	await expect(railOverview).not.toHaveAttribute('data-filled');
 	await expect(tryOnHidden).toHaveCount(0);
 	await expect.poll(() => showsColor(equipmentColor)).toBe(true);
 	await expect(review).toBeVisible();
@@ -11488,6 +11515,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	const secondY = (await second.boundingBox())!.y;
 	await empty.click();
 	await expect(empty).toHaveAttribute('aria-pressed', 'true');
+	await expect(railOverview).not.toHaveAttribute('data-filled');
 	await expect(showEquipped).toHaveCount(0);
 	await expect(equippedItems).toHaveCount(0);
 	await expect(playback.getByRole('button', { name: 'View frames', exact: true })).toBeVisible();
