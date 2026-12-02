@@ -1303,7 +1303,7 @@
 			"editableSource": "Include editable PixelDoll source",
 			"editableSourceHint": "Adds original artwork and editing data so you can reopen this ZIP in PixelDoll.",
 			"directionStrips": "Include direction strips",
-			"directionStripsHint": "Adds horizontal PNGs for importers such as GameMaker.",
+			"directionStripsHint": "Adds horizontal PNGs for tools such as GameMaker to the ZIP and linked project folder.",
 			"downloadArtwork": "Download artwork ZIP",
 			"downloadSize": "Download ZIP · {size} KB",
 			"description": "{name}: {detail}"

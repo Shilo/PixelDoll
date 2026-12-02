@@ -1303,7 +1303,7 @@
 			"editableSource": "Incluir datos editables de PixelDoll",
 			"editableSourceHint": "Añade los gráficos originales y los datos de edición para que puedas volver a abrir este ZIP en PixelDoll.",
 			"directionStrips": "Incluir tiras por dirección",
-			"directionStripsHint": "Añade archivos PNG horizontales para importadores como GameMaker.",
+			"directionStripsHint": "Añade al ZIP y a la carpeta de proyecto vinculada archivos PNG horizontales para herramientas como GameMaker.",
 			"downloadArtwork": "Descargar ZIP de imágenes",
 			"downloadSize": "Descargar ZIP · {size} KB",
 			"description": "{name}: {detail}"

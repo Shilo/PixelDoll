@@ -1266,7 +1266,7 @@
 			"editableSource": "편집 가능한 PixelDoll 데이터 포함",
 			"editableSourceHint": "원본 이미지와 편집 데이터를 추가해 PixelDoll에서 이 ZIP을 다시 열 수 있게 합니다.",
 			"directionStrips": "방향별 스트립 포함",
-			"directionStripsHint": "GameMaker 등의 가져오기 도구에 사용할 가로 PNG를 추가합니다.",
+			"directionStripsHint": "GameMaker 등의 도구에 사용할 가로 PNG를 ZIP과 연결된 프로젝트 폴더에 추가합니다.",
 			"downloadArtwork": "아트워크 ZIP 다운로드",
 			"downloadSize": "ZIP 다운로드 · {size}KB",
 			"description": "{name}: {detail}"

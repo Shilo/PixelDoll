@@ -432,14 +432,14 @@ for larger libraries, export individual character ZIPs. Uncommitted edits outsid
 Open **Export** from the toolbar or **More options**, choose an **Export format**, and download the ZIP.
 **Engines and frameworks** lists Godot, Unity, Phaser, GDevelop and RPG Maker. **Assets** lists Aseprite and PNG + JSON.
 Export is free and runs on your device. Turn on **Include editable PixelDoll source** to reopen the ZIP in PixelDoll.
-For PNG + JSON, **Include direction strips** adds horizontal PNGs for importers such as GameMaker.
+For PNG + JSON, **Include direction strips** adds horizontal PNGs to ZIPs and linked project folders for importers such as GameMaker.
 In Export settings, **Include dressed character sheets** adds a ready-made sheet per outfit and clip.
 Linked project folders publish the same character asset paths and omit editable PixelDoll source.
 
 Shared equipment used in the current look or a saved outfit ships with the ZIP.
 The Export sheet lists that artwork. Saving a look keeps the previewed artwork with the outfit so it can be worn after the
-source is removed. Shared offers that no exported look uses stay out of the ZIP. Layered exports also include saved wardrobe
-items for equipment swaps.
+source is removed. Save an outfit or add the item to Wardrobe to include it in linked project updates.
+Unused shared offers stay out of the export. Layered exports also include saved wardrobe items for equipment swaps.
 
 If some frames or equipment are missing, check **Export notes** for what was left out. Build warnings also appear in
 `Export notes.txt` inside the ZIP and the published Project folder. Accepted artwork findings name the item, move and
@@ -522,8 +522,9 @@ under **Project folder** to bring those updates into your game.
 If files change outside PixelDoll, open **Review** to see which files need attention before publishing. Download a ZIP
 on browsers without folder access.
 
-Publishing keeps existing files. A folder published with an earlier layout can still contain older sheets or an
-older editable copy. To reopen the current character in PixelDoll, download a ZIP with **Include editable PixelDoll source**.
+Publishing keeps existing files. Turning off a file option stops publishing those files. Copies already on disk stay
+there, including older strips, sheets or editable copies. To reopen the current character in PixelDoll, download a ZIP
+with **Include editable PixelDoll source**.
 
 ## Good to know
 

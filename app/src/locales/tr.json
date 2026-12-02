@@ -1303,7 +1303,7 @@
 			"editableSource": "Düzenlenebilir PixelDoll verilerini ekle",
 			"editableSourceHint": "Bu ZIP’i PixelDoll’da yeniden açabilmen için özgün görselleri ve düzenleme verilerini ekler.",
 			"directionStrips": "Yön şeritlerini ekle",
-			"directionStripsHint": "GameMaker gibi içe aktarma araçları için yatay PNG dosyaları ekler.",
+			"directionStripsHint": "GameMaker gibi araçlar için yatay PNG dosyalarını ZIP’e ve bağlı proje klasörüne ekler.",
 			"downloadArtwork": "Görsellerin ZIP dosyasını indirin",
 			"downloadSize": "ZIP indirin · {size} KB",
 			"description": "{name}: {detail}"

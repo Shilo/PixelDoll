@@ -1266,7 +1266,7 @@
 			"editableSource": "PixelDollの編集用データを含める",
 			"editableSourceHint": "元の画像と編集データを追加し、このZIPをPixelDollで開き直せるようにします。",
 			"directionStrips": "方向別のストリップを含める",
-			"directionStripsHint": "GameMakerなどのインポーター向けに横長のPNGを追加します。",
+			"directionStripsHint": "GameMakerなどのツール向けの横長PNGを、ZIPとリンク済みのプロジェクトフォルダーに追加します。",
 			"downloadArtwork": "アートワークのZIPをダウンロード",
 			"downloadSize": "ZIPをダウンロード・{size} KB",
 			"description": "{name}：{detail}"

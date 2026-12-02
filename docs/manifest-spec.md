@@ -411,7 +411,8 @@ built-ins already match. A custom category keeps its key unless that is a built-
 the first free suffix (`face_2`). Runtimes find the base as the slot of `rig.baseItem`, so they also play characters
 exported before this rename, whose base slot is `body`. The reverse does not hold: runtimes from before this rename
 treat `body` as the base, so ship new exports with their updated `pixeldoll-<engine>/` runtime (project folder
-publishing does this).
+publishing does this). When you republish an older linked character, update any hard-coded category keys in your game
+to match its new manifest. For example, change `equip('torso_inner', item)` to `equip('body', item)`.
 
 ---
 

@@ -11,7 +11,8 @@ import {
 import { assessCopy } from '../../src/lib/equipment/compatibility.ts';
 import { forgetFits, listShared } from '../../src/lib/equipment/shared.ts';
 import { loadProject, type StoredProject } from '../../src/lib/store/project.ts';
-import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
+import { itemExportId, moveExportId } from '../../src/lib/store/identity.ts';
+import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
@@ -20,7 +21,7 @@ import * as core from '../../src/lib/runtime/paperdoll.js';
 import { PAPERDOLL_JS } from '../../src/lib/export/phaser.ts';
 import { decodePng } from '../../src/lib/image/png.ts';
 import { recolor } from '../../src/lib/dress/dress.ts';
-import type { Item, Preset, Project } from '../../src/lib/store/manifest.ts';
+import type { Item, Manifest, Preset, Project } from '../../src/lib/store/manifest.ts';
 import { healthOf, unfitText } from '../../src/studio/model.ts';
 import { exportManifest, validate } from '../../src/lib/export/generic.ts';
 import { exportFiles } from '../../src/lib/export/export.ts';
@@ -673,8 +674,31 @@ test('the exported runtime equips an unfitted copy and draws it exactly as the a
 	const app = (await loadProject('rig-giant')).project;
 	const out = await exportFiles(app, { engines: ['phaser'], baked: false, includeEditable: true });
 	expect(out.errors).toEqual([]);
-	// The game loads the exported editable project: its manifest and its cells.
 	const file = (name: string) => out.entries.find((e) => e.name === name)!.data;
+	const manifest: Manifest = JSON.parse(new TextDecoder().decode(file('manifest.json')));
+	const exportId = itemExportId(item);
+	const exportedItem = manifest.items.find(({ id }) => id === exportId)!;
+	expect(core.validEquipment(manifest, 'head', exportId)).toBe(true);
+	const layer = item.layers[0];
+	const { w, h } = core.layerFrame(app.manifest.rig, layer);
+	for (const [clip, path] of Object.entries(exportedItem.layers[0].sheets!)) {
+		const grid = await decodePngBytes(file(path));
+		const moves = app.manifest.rig.animations;
+		const { id: savedClip, cells } = moves.find((move) => moveExportId(move, moves) === clip)!;
+		expect({ w: grid.w, h: grid.h }).toEqual({ w: cells * w, h: 2 * h });
+		for (const [row, { id: dir }] of manifest.rig.directions.entries())
+			for (let cell = 0; cell < cells; cell++) {
+				const expected = core.cellImg(app, layer, savedClip, dir, cell) ?? makeImg(w, h);
+				const pixels = makeImg(w, h);
+				for (let y = 0; y < h; y++) {
+					const start = ((row * h + y) * grid.w + cell * w) * 4;
+					pixels.data.set(grid.data.subarray(start, start + w * 4), y * w * 4);
+				}
+				expect(pixels).toEqual(expected);
+			}
+	}
+
+	// The separate editable copy preserves the saved representation for a PixelDoll round-trip.
 	const exported: Project = {
 		manifest: JSON.parse(new TextDecoder().decode(file('source/project.json'))).manifest,
 		images: new Map()

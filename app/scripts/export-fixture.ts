@@ -1,4 +1,4 @@
-// Runs the browser export code in node on the demo fixture: `node scripts/export-fixture.ts <outDir> [engines]`
+// Run the browser exporter on the demo fixture: `node --experimental-transform-types scripts/export-fixture.ts <outDir> [engines]`
 // Writes <outDir>/<name>.pixeldoll.zip and the unzipped tree <outDir>/<name>/ (for engine tests).
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

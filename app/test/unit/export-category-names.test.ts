@@ -3,11 +3,11 @@ import { readFile } from 'node:fs/promises';
 import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import { exportFiles } from '../../src/lib/export/export.ts';
 import { validate } from '../../src/lib/export/generic.ts';
-import { exportSlotIds, projectExportIdentity } from '../../src/lib/export/identity.ts';
-import { behaviorOf, EXPORT_SLOT_NAMES, SLOTS } from '../../src/lib/items/slots.ts';
+import { projectExportIdentity } from '../../src/lib/export/identity.ts';
+import { behaviorOf, exportSlotIds, EXPORT_SLOT_NAMES, SLOTS } from '../../src/lib/items/slots.ts';
 import { baseSlot, composeCell, resolvePreset } from '../../src/lib/runtime/paperdoll.js';
 import type { Manifest, Project } from '../../src/lib/store/manifest.ts';
-import { categories, iconOf, profileOf } from '../../src/studio/slots.ts';
+import { addCustom, categories, iconOf, profileOf } from '../../src/studio/slots.ts';
 
 const fixture = () =>
 	loadFixture(
@@ -170,6 +170,17 @@ test('characters saved while Hands was keyed hands still load, validate and expo
 	);
 	expect(manifest.items.find((item) => item.id === gloves.id)?.slot).toBe('hands_2');
 	expect(resolvePreset(manifest, manifest.presets[0]).items.hands_2).toBe(gloves.id);
+
+	addCustom(m, { label: 'Hands 2' }, new Set());
+	const next = await exportFiles(p, { engines: ['generic'], baked: false });
+	expect(next.errors).toEqual([]);
+	const nextManifest: Manifest = decode(
+		next.entries.find(({ name }) => name === 'manifest.json')!.data
+	);
+	expect(resolvePreset(nextManifest, nextManifest.presets[0]).items.hands_2).toBe(gloves.id);
+	expect(nextManifest.items.find(({ id }) => id === gloves.id)?.layers[0].sheets).toEqual(
+		manifest.items.find(({ id }) => id === gloves.id)?.layers[0].sheets
+	);
 });
 
 test('saved characters keep Base under body: a renamed base category is rejected', async () => {

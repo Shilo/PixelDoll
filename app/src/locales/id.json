@@ -1266,7 +1266,7 @@
 			"editableSource": "Sertakan data PixelDoll yang dapat diedit",
 			"editableSourceHint": "Menambahkan gambar asli dan data pengeditan agar kamu bisa membuka kembali ZIP ini di PixelDoll.",
 			"directionStrips": "Sertakan strip per arah",
-			"directionStripsHint": "Menambahkan PNG horizontal untuk alat impor seperti GameMaker.",
+			"directionStripsHint": "Menambahkan PNG horizontal untuk alat seperti GameMaker ke ZIP dan folder proyek tertaut.",
 			"downloadArtwork": "Unduh ZIP gambar",
 			"downloadSize": "Unduh ZIP · {size} KB",
 			"description": "{name}: {detail}"

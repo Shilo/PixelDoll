@@ -1266,7 +1266,7 @@
 			"editableSource": "包含可编辑的 PixelDoll 源数据",
 			"editableSourceHint": "加入原始图像和编辑数据，以便在 PixelDoll 中重新打开这个 ZIP。",
 			"directionStrips": "包含各方向的条带",
-			"directionStripsHint": "为 GameMaker 等导入工具添加横向 PNG。",
+			"directionStripsHint": "将适用于 GameMaker 等工具的横向 PNG 添加到 ZIP 和已关联的项目文件夹。",
 			"downloadArtwork": "下载图像 ZIP",
 			"downloadSize": "下载 ZIP · {size} KB",
 			"description": "{name}：{detail}"
