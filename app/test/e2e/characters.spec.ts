@@ -1238,11 +1238,16 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 			body: Buffer.from(route.request().url().includes(wrongId) ? wrongZip : bytes)
 		});
 	});
-	const motion = move.getByRole('textbox', { name: 'Describe the motion' });
-	await motion.fill('A move draft to keep while linking');
 	await expect(move.getByRole('combobox', { name: 'More templates' })).toBeDisabled();
-	await move.getByRole('button', { name: 'Link PixelLab character', exact: true }).click();
+	await expect(
+		move.getByRole('button', { name: 'Link PixelLab character', exact: true })
+	).toHaveCount(0);
+	await expect(move).not.toContainText('Templates use the original character’s standing artwork.');
+	await move.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.locator('.project-btn').click();
+	await page.getByRole('menuitem', { name: 'Set up character…', exact: true }).click();
 	const setup = page.getByRole('dialog', { name: 'Set up character', exact: true });
+	await setup.getByRole('button', { name: 'Link PixelLab character', exact: true }).click();
 	const linking = page.getByRole('dialog', { name: 'PixelLab character link', exact: true });
 	const link = linking.getByLabel('PixelLab character ID or creator link', { exact: true });
 	const viewLink = (dialog: Locator) =>
@@ -1259,9 +1264,10 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 	await expect(linking.getByText(/^The standing views don’t match/)).toBeVisible();
 	await link.fill(`https://www.pixellab.ai/create-character/${ID}`);
 	await link.press('Enter');
-	await expect(viewLink(linking)).toHaveAttribute('href', new RegExp(ID));
-	await linking.getByRole('button', { name: 'Done', exact: true }).click();
-	await expect(motion).toHaveValue('A move draft to keep while linking');
+	await expect(viewLink(setup)).toHaveAttribute('href', new RegExp(ID));
+	await setup.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: 'New move…', exact: true }).click();
+	await move.getByRole('button', { name: /^Advanced/ }).click();
 	await expect(
 		move.getByRole('button', { name: 'Connect PixelLab…', exact: true })
 	).toHaveAccessibleDescription('Connect PixelLab to check which templates you can use.');
