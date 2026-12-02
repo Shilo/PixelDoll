@@ -506,6 +506,7 @@ test('Export commits a prepared format to a GitHub destination', async ({ browse
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
 	const sheet = page.getByRole('dialog', { name: 'Export', exact: true });
 	await sheet.getByRole('radio', { name: 'RPG Maker', exact: true }).check();
+	await sheet.getByRole('checkbox', { name: 'Include editable PixelDoll source' }).check();
 	await sheet.getByRole('button', { name: 'Commit to GitHub', exact: true }).click();
 	const publish = page.getByRole('dialog', { name: 'Commit to GitHub', exact: true });
 	await publish.getByLabel('Repository', { exact: true }).selectOption({ label: 'game-team/game' });
@@ -514,15 +515,17 @@ test('Export commits a prepared format to a GitHub destination', async ({ browse
 	await publish.getByRole('button', { name: 'Commit to GitHub', exact: true }).click();
 	await expect(publish.getByRole('link', { name: 'View commit' })).toBeVisible({ timeout: 45000 });
 	await expect.poll(() => repo.commits.size).toBe(2);
-	const uploadedPaths = github.requests.flatMap(({ method, path, body }) =>
+	const uploaded = github.requests.flatMap(({ method, path, body }) =>
 		method === 'POST' && path.endsWith('/git/trees')
-			? (body as { tree: { path: string }[] }).tree.map((entry) => entry.path)
+			? (body as { tree: { path: string; sha: string }[] }).tree
 			: []
 	);
-	expect(uploadedPaths.some((path) => path.endsWith('.png'))).toBe(true);
-	expect(uploadedPaths.some((path) => path === 'project.json' || path.startsWith('cells/'))).toBe(
-		false
-	);
+	expect(uploaded.some(({ path }) => path.endsWith('.png'))).toBe(true);
+	expect(uploaded.some(({ path }) => path === 'source' || path.startsWith('source/'))).toBe(false);
+	const readme = uploaded.find(({ path }) => path === 'README.txt');
+	const guide = readme && repo.blobs.get(readme.sha)?.toString();
+	expect(guide).toContain('Package contents');
+	expect(guide).not.toContain('source/project.json');
 	await page.context().close();
 });
 

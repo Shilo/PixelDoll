@@ -80,8 +80,8 @@ export interface ExportOptions {
 }
 export interface ExportResult {
 	entries: ZipEntry[];
-	/** Entries used to reopen the original editable project in PixelDoll. */
-	editableEntries?: readonly ZipEntry[];
+	/** Publishable files when the downloadable ZIP also contains editable source. */
+	withoutEditable?: readonly ZipEntry[];
 	bundle?: RuntimeBundle;
 	warnings: string[];
 	errors: string[];
@@ -392,6 +392,17 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 						: await encodePngBytes(f.data)
 		}))
 	);
+	const withoutEditable = projectFiles.length
+		? [
+				{
+					name: 'README.txt',
+					data: enc.encode(
+						packageReadme(m, files, { runtimePath, includeEditable: false, rpgGuide })
+					)
+				},
+				...entries.slice(1)
+			]
+		: undefined;
 	entries.push(...projectFiles);
 	// Only files built from text can carry the export time; their sources are kept so another time costs no encoding.
 	const text = new Map<number, string>();
@@ -400,7 +411,7 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 	});
 	return {
 		entries,
-		editableEntries: projectFiles,
+		withoutEditable,
 		...(runtime && runtimeEngine
 			? {
 					bundle: {

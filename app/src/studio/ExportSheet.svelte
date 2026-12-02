@@ -649,13 +649,11 @@
 			.then((r) => {
 				if (stale) return;
 				// Repository publishing only needs engine assets. The editable source stays in the ZIP.
-				const editable = new Set(r.kind === 'requested' ? r.editableEntries : undefined);
 				result = {
 					zip: r.zip,
 					fileId: characterZipId(snapshot.manifest),
 					files: r.entries.map((x) => x.name),
-					entries:
-						r.kind === 'requested' ? r.entries.filter((entry) => !editable.has(entry)) : undefined,
+					entries: r.kind === 'requested' ? (r.withoutEditable ?? r.entries) : undefined,
 					warnings: r.warnings,
 					warningMessages: r.kind === 'failed' ? undefined : r.warningMessages,
 					appearanceNotes: r.kind === 'requested' ? (r.appearanceNotes ?? []) : [],
