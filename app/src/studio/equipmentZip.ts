@@ -1,6 +1,7 @@
 // PixelLab hands out a paper doll's separate items only through its website (Export → Equipment spritesheets (ZIP));
 // the API key reaches the body alone. Import from PixelLab therefore takes that ZIP as an optional second step.
 import { cellImg } from '../lib/compose/compose.ts';
+import { withoutRegions } from '../lib/dress/regions.ts';
 import type { Img } from '../lib/image/png.ts';
 import { opaqueBox } from '../lib/rig/normalize.ts';
 import { DEFAULT_MOVE, type DirectionName } from '../lib/rig/rig.ts';
@@ -13,9 +14,10 @@ import { moveReferenceView } from './moveSource.ts';
 export const isEquipmentZip = async (bytes: Uint8Array) =>
 	paperDollRoot(await unzip(bytes)) !== undefined;
 
-function standingArt(im: Img | null | undefined) {
+function standingArt(im: Img | null | undefined, ignoreRegionMarks = false) {
 	const box = im && opaqueBox(im);
 	if (!im || !box) return null;
+	if (ignoreRegionMarks) im = withoutRegions(im);
 	const rows = [String(box.x1 - box.x0 + 1)];
 	// Import binarizes alpha and clears the color under clear pixels, so equal art gives equal bytes.
 	for (let y = box.y0; y <= box.y1; y++)
@@ -60,11 +62,17 @@ export function registrationOffsets(
 	const dy = (rig.cell.h - sourceRig.cell.h) / 2;
 	// With different cell parity the exact centering depends on the provider's original canvas size.
 	if (!Number.isInteger(dx) || !Number.isInteger(dy) || rig.sideFacingAngle === 22.5) return;
+	// Studio marks garment regions when a character first opens. Those bits carry no standing-art identity.
+	const marked = [registered, target].some(({ manifest }) =>
+		manifest.items.some(
+			(item) => item.id === manifest.rig.baseItem && item.regions === 'shirt-shorts'
+		)
+	);
 	const offsets: NonNullable<typeof rig.artOffset> = {};
 	for (const id of directions) {
-		const source = standingArt(standingCell(registered, id));
+		const source = standingArt(standingCell(registered, id), marked);
 		const view = moveReferenceView(target.manifest, {}, id);
-		const saved = standingArt(view && target.images.get(view.image));
+		const saved = standingArt(view && target.images.get(view.image), marked);
 		if (!source || !saved || source.pixels !== saved.pixels || saved.box.x0 - source.box.x0 !== dx)
 			return;
 		const rows = (sourceRig.artOffset?.[id] ?? 0) + saved.box.y0 - source.box.y0 - dy;

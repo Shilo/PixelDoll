@@ -2347,6 +2347,14 @@
 		}
 	},
 	"setup": {
+		"pixelLabLink": "PixelLab 关联",
+		"managePixelLabLink": "管理 PixelLab 关联…",
+		"replacePixelLabLink": "更换关联",
+		"pixelLabUnlinked": "未关联",
+		"pixelLabLinkHelp": "免费。站立视图必须匹配。",
+		"pixelLabLinkSaved": "已保存 PixelLab 关联。",
+		"pixelLabLinkBusy": "请先完成待处理的生成任务，再更换 PixelLab 关联。",
+		"pixelLabLinkReview": "请先完成待处理的动作审核，再更换 PixelLab 关联。",
 		"warnings": {
 			"headroom": "朝向{direction}时头顶空间只有 {count} px；高发型或帽子可能需要更大的帧。",
 			"keptFrames": "{name}将保留现有帧。设置完成后请重新制作它，以便在以后的动作中为它添加动画。",
@@ -2868,7 +2876,7 @@
 		"templateLinkInput": "PixelLab 角色 ID 或创建页面链接",
 		"templateLinkInvalid": "请输入 PixelLab 角色 ID 或创建页面链接。",
 		"templateLinkMismatch": "站立视图不匹配。请确认链接指向原始角色和姿势。",
-		"templateLinkChanged": "检查链接时角色发生变化。请打开新建动作并重试。",
+		"templateLinkChanged": "检查链接时角色发生变化。请重新打开角色设置并重试。",
 		"templateScope": "PixelLab 模板需要匹配的人偶角色站立视图。",
 		"templateAccessChanged": "PixelLab 模板访问权限已更改。请打开新建动作重新查看估算。",
 		"templateRedrawAll": "保留的朝向使用了不同的动作。请选择所有朝向以重绘此动作。",

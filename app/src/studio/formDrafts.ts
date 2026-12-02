@@ -44,6 +44,7 @@ export const formDrafts: {
 		failedReference?: string;
 		recoveryAlternates?: string[];
 	};
+	setupLinkFromMove?: string;
 	move?: {
 		projectId: string;
 		reopen?: true;

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import Sheet from './Sheet.svelte';
 	import { customize } from './experience/state.svelte.ts';
 	import { default as ApiPeek } from './ApiPeek.svelte';
@@ -32,6 +33,9 @@
 		dismissSetup,
 		saveDescription,
 		withKey,
+		duringCharacterEdit,
+		openProject,
+		pixelLabLinkBlocked,
 		openFrames
 	} from './state.svelte.ts';
 	import { Check, TriangleAlert } from './icons.ts';
@@ -39,13 +43,15 @@
 	import { displayDirection } from './displayDirection.ts';
 	import { formatList } from './displayDirectionProblem.ts';
 	import { moveName, setupWarningNote } from './model.ts';
-	import { displayMessage, errorMessage } from '../lib/i18n.ts';
+	import { displayError, displayMessage, errorMessage } from '../lib/i18n.ts';
 	import { errorKey, errorTranslation, LocalizedError, type Message } from '../lib/message.ts';
 	import { displayNestedMessage } from './nestedMessage.ts';
 	import { formatNumber, getLocale, t } from 'svelte-whisper';
 	import ProblemNotice from './ProblemNotice.svelte';
 	import { cameraMessage } from '../lib/store/generation.ts';
 	import { characterLooks } from './appearanceDescription.ts';
+	import { isCharacterId, pixelLabCharacterPage } from '../lib/pixellab/library.ts';
+	import { linkPixelLabCharacter } from './pixelLabCharacterLink.ts';
 	const m = $derived(store.project?.manifest);
 	const camera = $derived(
 		m?.rig.view && getLocale() !== 'en' ? cameraMessage(m.rig.view) : undefined
@@ -54,6 +60,56 @@
 	let rec = $state.raw<StoredProject | null>(null),
 		plan = $state.raw<SetupPlan | null>(null);
 	const draft = formDrafts.setup?.projectId === doc.id ? formDrafts.setup : undefined;
+	const linkFromMove = formDrafts.setupLinkFromMove === doc.id;
+	if (linkFromMove) delete formDrafts.setupLinkFromMove;
+	const linkId = $props.id();
+	let linkOpen = $state(linkFromMove);
+	let linkInput = $state<HTMLInputElement>();
+	let linkValue = $state('');
+	let linkBusy = $state(false);
+	let linkSaved = $state(false);
+	let linkError = $state('');
+	const linkLifetime = new AbortController();
+	onDestroy(() => linkLifetime.abort());
+	const linkedId = $derived(rec?.character?.id || undefined);
+	const linkBlock = $derived(pixelLabLinkBlocked(doc.id));
+	$effect(() => {
+		if (linkInput && matchMedia('(pointer: fine)').matches) linkInput.focus();
+	});
+
+	function returnToMove() {
+		if (formDrafts.move?.projectId === doc.id) formDrafts.move.reopen = true;
+		ui.sheet = 'move';
+	}
+
+	async function saveLink() {
+		const projectId = doc.id;
+		const project = store.project;
+		if (!rec || !project || linkBusy || submitting || !linkValue.trim()) return;
+		linkError = '';
+		linkSaved = false;
+		linkBusy = true;
+		try {
+			await duringCharacterEdit(async () => {
+				await linkPixelLabCharacter(projectId, project, linkValue, {
+					expectedId: linkedId,
+					signal: linkLifetime.signal,
+					assertAvailable: () => {
+						const block = pixelLabLinkBlocked(projectId);
+						if (block) throw block;
+					}
+				});
+				if (doc.id === projectId) await openProject(projectId, { quiet: true });
+			});
+			linkOpen = false;
+			linkValue = '';
+			linkSaved = true;
+		} catch (error) {
+			if (!linkLifetime.signal.aborted) linkError = displayError(error);
+		} finally {
+			linkBusy = false;
+		}
+	}
 	let error = $state.raw<Message | string>(''),
 		looks = $state(
 			draft?.looks ?? store.project?.manifest.items.find((i) => i.slot === 'body')?.prompt ?? ''
@@ -279,7 +335,7 @@
 	});
 	let submitting = $state(false);
 	async function go() {
-		if (!m || !plan || !looks.trim() || submitting || gens === undefined) return;
+		if (!m || !plan || !looks.trim() || linkBusy || submitting || gens === undefined) return;
 		const price = gens;
 		const reviewed = plan;
 		const spec = {
@@ -318,6 +374,8 @@
 
 <Sheet
 	title={t('setup.title')}
+	back={linkFromMove ? returnToMove : undefined}
+	backTo={linkFromMove ? t('moves.add') : undefined}
 	exitNote={active ? 'sheet-exit-note' : undefined}
 	onclose={() => (ui.sheet = null)}
 >
@@ -353,6 +411,100 @@
 						]}
 		/>
 	{/snippet}
+	{#if rec}
+		<section class="pixel-lab-link" aria-labelledby={`${linkId}-heading`}>
+			<div class="pixel-lab-link-heading">
+				<h3 id={`${linkId}-heading`} class="label">{t('setup.pixelLabLink')}</h3>
+				{#if !linkOpen}
+					<button
+						class="bu-action"
+						type="button"
+						data-variant="outline"
+						onclick={() => {
+							linkOpen = true;
+							linkSaved = false;
+						}}
+					>
+						{t(linkedId ? 'setup.replacePixelLabLink' : 'moveSheet.templateLink')}
+					</button>
+				{/if}
+			</div>
+			{#if linkedId}
+				{#if isCharacterId(linkedId)}
+					<a
+						class="linked-id small"
+						href={pixelLabCharacterPage(linkedId)}
+						target="_blank"
+						rel="noopener noreferrer">{linkedId}</a
+					>
+				{:else}
+					<span class="linked-id small">{linkedId}</span>
+				{/if}
+			{:else}
+				<p class="muted small">{t('setup.pixelLabUnlinked')}</p>
+			{/if}
+			{#if linkSaved}<p class="bu-notice" data-size="compact" data-tone="success" role="status">
+					<Check size={16} />{t('setup.pixelLabLinkSaved')}
+				</p>{/if}
+			{#if linkOpen}
+				<form
+					class="pixel-lab-link"
+					onsubmit={(event) => {
+						event.preventDefault();
+						void saveLink();
+					}}
+				>
+					<label class="field" for={`${linkId}-input`}>
+						<span class="label">{t('moveSheet.templateLinkInput')}</span>
+						<input
+							class="bu-input input"
+							id={`${linkId}-input`}
+							bind:this={linkInput}
+							bind:value={linkValue}
+							disabled={linkBusy}
+							spellcheck="false"
+							autocomplete="off"
+						/>
+					</label>
+					<p class="muted small">{t('setup.pixelLabLinkHelp')}</p>
+					{#if linkError || linkBlock}<p
+							class="bu-notice"
+							data-size="compact"
+							data-tone="warning"
+							role="alert"
+						>
+							{linkError || displayError(linkBlock)}
+						</p>{/if}
+					<div class="pixel-lab-link-actions">
+						<button
+							class="bu-action"
+							type="button"
+							data-variant="quiet"
+							disabled={linkBusy}
+							onclick={() => {
+								linkOpen = false;
+								linkError = '';
+								linkValue = '';
+							}}>{t('common.cancel')}</button
+						>
+						<button
+							class="bu-action"
+							type="submit"
+							data-variant="outline"
+							disabled={linkBusy || submitting || !!linkBlock || !linkValue.trim()}
+							>{t(
+								linkBusy
+									? 'moveSheet.templateChecking'
+									: linkedId
+										? 'setup.replacePixelLabLink'
+										: 'moveSheet.templateLink'
+							)}</button
+						>
+					</div>
+				</form>
+			{/if}
+		</section>
+	{/if}
 	{#if mine && settingUp.spec}
 		{#if settingUp.done}<p class="bu-notice" data-size="compact" data-tone="success">
 				<Check size={16} />{t('setup.ready')}
@@ -591,7 +743,12 @@
 				><button
 					class="bu-action btn primary"
 					data-variant="primary"
-					disabled={!plan || gens === undefined || !looks.trim() || busyElsewhere || submitting}
+					disabled={!plan ||
+						gens === undefined ||
+						!looks.trim() ||
+						busyElsewhere ||
+						submitting ||
+						linkBusy}
 					data-trail="setup.start"
 					onclick={go}
 					>{t(plan?.reconnect ? 'setup.reconnect' : 'setup.setUp')}
@@ -606,6 +763,37 @@
 </Sheet>
 
 <style>
+	.pixel-lab-link {
+		display: grid;
+		gap: 8px;
+	}
+	.pixel-lab-link-heading,
+	.pixel-lab-link-actions {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.pixel-lab-link-actions {
+		justify-content: flex-end;
+	}
+	.pixel-lab-link h3,
+	.pixel-lab-link p {
+		margin: 0;
+	}
+	.pixel-lab-link .bu-action,
+	a.linked-id {
+		min-block-size: 44px;
+	}
+	a.linked-id {
+		display: inline-flex;
+		align-items: center;
+	}
+	.linked-id {
+		overflow-wrap: anywhere;
+		justify-self: start;
+	}
 	.setup-reference-views {
 		display: flex;
 		flex-wrap: wrap;

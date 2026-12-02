@@ -2431,6 +2431,14 @@
 		}
 	},
 	"setup": {
+		"pixelLabLink": "Vínculo com o PixelLab",
+		"managePixelLabLink": "Gerenciar vínculo com o PixelLab…",
+		"replacePixelLabLink": "Trocar vínculo",
+		"pixelLabUnlinked": "Sem vínculo",
+		"pixelLabLinkHelp": "Grátis. As vistas da pose em pé precisam coincidir.",
+		"pixelLabLinkSaved": "Vínculo com o PixelLab salvo.",
+		"pixelLabLinkBusy": "Conclua as gerações pendentes antes de trocar o vínculo com o PixelLab.",
+		"pixelLabLinkReview": "Conclua as revisões de movimentos pendentes antes de trocar o vínculo com o PixelLab.",
 		"warnings": {
 			"headroom": "Na direção {direction}, sobram {count} px acima da cabeça. Penteados altos ou chapéus podem precisar de um quadro maior.",
 			"keptFrames": "Os quadros atuais de {name} serão mantidos. Recrie o item depois de configurar o rig para que ele acompanhe os movimentos do personagem nas próximas animações.",
@@ -2957,7 +2965,7 @@
 		"templateLinkInput": "ID do personagem do PixelLab ou link do criador",
 		"templateLinkInvalid": "Digite um ID de personagem do PixelLab ou um link do criador.",
 		"templateLinkMismatch": "As vistas em pé não coincidem. Confira se o link é do personagem e da pose originais.",
-		"templateLinkChanged": "O personagem mudou durante a verificação. Abra Novo movimento e tente novamente.",
+		"templateLinkChanged": "O personagem mudou durante a verificação. Reabra a configuração do personagem e tente novamente.",
 		"templateScope": "Os modelos do PixelLab exigem vistas em pé que correspondam a um personagem manequim.",
 		"templateAccessChanged": "O acesso aos modelos do PixelLab mudou. Abra Novo movimento para revisar a estimativa novamente.",
 		"templateRedrawAll": "As direções mantidas usam outro movimento. Selecione todas as direções para redesenhar este movimento.",

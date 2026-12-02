@@ -102,11 +102,7 @@
 		moveEstimate
 	} from './movePricing.ts';
 	import { MOVE_TEMPLATES } from '../lib/pixellab/routes.ts';
-	import {
-		linkPixelLabCharacter,
-		managedMoveAccess,
-		type ManagedMoveAccess
-	} from './pixelLabCharacterLink.ts';
+	import { managedMoveAccess, type ManagedMoveAccess } from './pixelLabCharacterLink.ts';
 	import {
 		ui,
 		doc,
@@ -697,26 +693,6 @@
 		if (templateAccess?.access) return 'moveSheet.templateScope';
 		return 'moveSheet.templateChecking';
 	});
-	let linkValue = $state('');
-	let linkBusy = $state(false);
-	let linkError = $state('');
-	async function linkStanding() {
-		const project = store.project;
-		const projectId = doc.id;
-		if (!project || linkBusy || !linkValue.trim()) return;
-		linkError = '';
-		linkBusy = true;
-		try {
-			await duringCharacterEdit(async () => {
-				await linkPixelLabCharacter(projectId, project, linkValue, fitLifetime.signal);
-				if (doc.id === projectId) await openProject(projectId, { quiet: true });
-			});
-		} catch (error) {
-			if (!fitLifetime.signal.aborted) linkError = displayError(error);
-		} finally {
-			linkBusy = false;
-		}
-	}
 	const advancedNote = $derived(
 		[
 			choiceLabel('move', model),
@@ -1369,6 +1345,11 @@
 		});
 	}
 
+	function manageCharacterLink() {
+		rememberMoveForm(doc.id);
+		formDrafts.setupLinkFromMove = doc.id;
+		ui.sheet = 'setup';
+	}
 	function go() {
 		if (fitBusy) return;
 		const projectId = doc.id;
@@ -2113,40 +2094,15 @@
 					>
 						{t('toolbar.connectPixelLab2')}
 					</button>
-				{:else if templateNote === 'moveSheet.templateNeedsCharacter'}
-					<details class="disclosure">
-						<summary><ChevronRight size={14} />{t('moveSheet.templateLink')}</summary>
-						<form
-							class="advanced-field"
-							onsubmit={(event) => {
-								event.preventDefault();
-								void linkStanding();
-							}}
-						>
-							<label for={`${advancedId}-character-link`}>{t('moveSheet.templateLinkInput')}</label>
-							<input
-								class="bu-input input"
-								id={`${advancedId}-character-link`}
-								bind:value={linkValue}
-								disabled={linkBusy}
-							/>
-							<button
-								class="bu-action"
-								data-variant="outline"
-								disabled={linkBusy || !linkValue.trim()}
-							>
-								{t(linkBusy ? 'moveSheet.templateChecking' : 'moveSheet.templateLink')}
-							</button>
-							{#if linkError}<p
-									class="bu-notice"
-									data-size="compact"
-									data-tone="warning"
-									role="alert"
-								>
-									{linkError}
-								</p>{/if}
-						</form>
-					</details>
+				{:else if templateNote === 'moveSheet.templateNeedsCharacter' || templateNote === 'moveSheet.templateAccessDenied'}
+					<button
+						class="bu-action manage-character-link"
+						type="button"
+						data-variant="quiet"
+						onclick={manageCharacterLink}
+					>
+						{t('setup.managePixelLabLink')}
+					</button>
 				{/if}
 			{/if}
 		</div>
@@ -3238,6 +3194,10 @@
 {/if}
 
 <style>
+	.manage-character-link {
+		min-block-size: 44px;
+	}
+
 	.move-main,
 	.move-start,
 	.move-edit,

@@ -2423,6 +2423,14 @@
 		}
 	},
 	"setup": {
+		"pixelLabLink": "PixelLab bağlantısı",
+		"managePixelLabLink": "PixelLab bağlantısını yönet…",
+		"replacePixelLabLink": "Bağlantıyı değiştir",
+		"pixelLabUnlinked": "Bağlantı yok",
+		"pixelLabLinkHelp": "Ücretsiz. Ayakta durma görünümleri eşleşmeli.",
+		"pixelLabLinkSaved": "PixelLab bağlantısı kaydedildi.",
+		"pixelLabLinkBusy": "PixelLab bağlantısını değiştirmeden önce bekleyen üretimleri tamamla.",
+		"pixelLabLinkReview": "PixelLab bağlantısını değiştirmeden önce bekleyen hareket incelemelerini tamamla.",
 		"warnings": {
 			"headroom": "Yön: {direction}. Başın üstünde {count} px boşluk kalıyor; yüksek saç modelleri veya şapkalar için daha büyük bir kare boyutu gerekebilir.",
 			"keptFrames": "{name} mevcut karelerini koruyor. Sonraki animasyonlarda canlandırmak için kurulumdan sonra yeniden üretin.",
@@ -2949,7 +2957,7 @@
 		"templateLinkInput": "PixelLab karakter kimliği veya oluşturucu bağlantısı",
 		"templateLinkInvalid": "Bir PixelLab karakter kimliği veya oluşturucu bağlantısı gir.",
 		"templateLinkMismatch": "Ayakta durma görünümleri eşleşmiyor. Orijinal karakter ve pozun bağlantısını kontrol et.",
-		"templateLinkChanged": "Bağlantı kontrol edilirken karakter değişti. Yeni hareketi açıp tekrar dene.",
+		"templateLinkChanged": "Bağlantı kontrol edilirken karakter değişti. Karakter kurulumunu tekrar aç ve yeniden dene.",
 		"templateScope": "PixelLab şablonları, manken karakterin ayakta durma görünümlerinin eşleşmesini gerektirir.",
 		"templateAccessChanged": "PixelLab şablon erişimi değişti. Tahmini yeniden incelemek için Yeni hareketi aç.",
 		"templateRedrawAll": "Korunan yönler farklı bir hareket kullanıyor. Bu hareketi yeniden çizmek için tüm yönleri seç.",

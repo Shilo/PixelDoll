@@ -1924,7 +1924,8 @@ function characterEditBlocked(
 		| 'change directions for'
 		| 'fix frames of'
 		| 'change the frame of'
-		| 'import moves into',
+		| 'import moves into'
+		| 'change the PixelLab link for',
 	id: string,
 	stoppedMove = false
 ): LocalizedError | '' {
@@ -1974,11 +1975,26 @@ function characterEditBlocked(
 									'Finish or dismiss pending generation work before importing moves.',
 									'state.finishBeforeMoveImport'
 								)
-							: new LocalizedError(
-									'Finish or dismiss pending generation work before changing directions.',
-									'state.finishBeforeDirectionRemoval'
-								);
+							: action === 'change the PixelLab link for'
+								? pixelLabLinkBusy()
+								: new LocalizedError(
+										'Finish or dismiss pending generation work before changing directions.',
+										'state.finishBeforeDirectionRemoval'
+									);
 	return '';
+}
+
+const pixelLabLinkBusy = () =>
+	new LocalizedError(
+		'Finish pending generation before changing the PixelLab link.',
+		'setup.pixelLabLinkBusy'
+	);
+
+export function pixelLabLinkBlocked(id: string) {
+	return (
+		characterEditBlocked('change the PixelLab link for', id) ||
+		(paidStates ? pixelLabLinkBusy() : '')
+	);
 }
 
 export function deletionBlocked(

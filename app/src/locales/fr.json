@@ -2423,6 +2423,14 @@
 		}
 	},
 	"setup": {
+		"pixelLabLink": "Lien PixelLab",
+		"managePixelLabLink": "Gérer le lien PixelLab…",
+		"replacePixelLabLink": "Remplacer le lien",
+		"pixelLabUnlinked": "Sans lien",
+		"pixelLabLinkHelp": "Gratuit. Les vues debout doivent correspondre.",
+		"pixelLabLinkSaved": "Lien PixelLab enregistré.",
+		"pixelLabLinkBusy": "Terminez les générations en cours avant de changer le lien PixelLab.",
+		"pixelLabLinkReview": "Terminez les vérifications de mouvements avant de changer le lien PixelLab.",
 		"warnings": {
 			"headroom": "Dans la direction {direction}, il reste {count} px au-dessus de la tête ; une coiffure haute ou un chapeau peut nécessiter un cadre plus grand.",
 			"keptFrames": "Les images existantes de {name} sont conservées. Recréez cet objet après la configuration du rig pour pouvoir l’intégrer aux prochaines animations.",
@@ -2949,7 +2957,7 @@
 		"templateLinkInput": "Identifiant du personnage PixelLab ou lien de création",
 		"templateLinkInvalid": "Saisissez un identifiant de personnage PixelLab ou un lien de création.",
 		"templateLinkMismatch": "Les vues debout diffèrent. Vérifiez le lien du personnage et de la pose d’origine.",
-		"templateLinkChanged": "Le personnage a changé pendant la vérification. Ouvrez Nouveau mouvement et réessayez.",
+		"templateLinkChanged": "Le personnage a changé pendant la vérification. Rouvrez la configuration du personnage et réessayez.",
 		"templateScope": "Les modèles PixelLab nécessitent des vues debout qui correspondent à un personnage mannequin.",
 		"templateAccessChanged": "L’accès aux modèles PixelLab a changé. Ouvrez Nouveau mouvement pour revoir l’estimation.",
 		"templateRedrawAll": "Les orientations conservées utilisent un autre mouvement. Sélectionnez toutes les orientations pour redessiner ce mouvement.",

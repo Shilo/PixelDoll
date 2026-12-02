@@ -2347,6 +2347,14 @@
 		}
 	},
 	"setup": {
+		"pixelLabLink": "Tautan PixelLab",
+		"managePixelLabLink": "Kelola tautan PixelLab…",
+		"replacePixelLabLink": "Ganti tautan",
+		"pixelLabUnlinked": "Belum tertaut",
+		"pixelLabLinkHelp": "Gratis. Gambar pose berdiri harus cocok.",
+		"pixelLabLinkSaved": "Tautan PixelLab disimpan.",
+		"pixelLabLinkBusy": "Selesaikan proses pembuatan yang tertunda sebelum mengganti tautan PixelLab.",
+		"pixelLabLinkReview": "Selesaikan peninjauan gerakan yang tertunda sebelum mengganti tautan PixelLab.",
 		"warnings": {
 			"headroom": "Arah {direction} menyisakan {count} px di atas kepala; tatanan rambut yang tinggi atau topi mungkin memerlukan ukuran frame yang lebih besar.",
 			"keptFrames": "{name} mempertahankan frame yang sudah ada. Buat lagi setelah penyiapan agar item ini ikut dianimasikan pada animasi berikutnya.",
@@ -2868,7 +2876,7 @@
 		"templateLinkInput": "ID karakter PixelLab atau tautan kreator",
 		"templateLinkInvalid": "Masukkan ID karakter PixelLab atau tautan kreator.",
 		"templateLinkMismatch": "Tampilan berdiri berbeda. Periksa tautan karakter dan pose aslinya.",
-		"templateLinkChanged": "Karakter berubah selama pemeriksaan. Buka Gerakan baru dan coba lagi.",
+		"templateLinkChanged": "Karakter berubah selama pemeriksaan. Buka kembali pengaturan karakter dan coba lagi.",
 		"templateScope": "Templat PixelLab memerlukan tampilan berdiri yang cocok pada karakter maneken.",
 		"templateAccessChanged": "Akses templat PixelLab berubah. Buka Gerakan baru untuk memeriksa perkiraannya lagi.",
 		"templateRedrawAll": "Arah yang dipertahankan menggunakan gerakan lain. Pilih semua arah untuk menggambar ulang gerakan ini.",

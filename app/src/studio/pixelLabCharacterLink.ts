@@ -88,8 +88,17 @@ export async function linkPixelLabCharacter(
 	projectId: string,
 	project: Project,
 	value: string,
-	signal: AbortSignal
+	{
+		expectedId,
+		signal,
+		assertAvailable
+	}: {
+		expectedId?: string;
+		signal: AbortSignal;
+		assertAvailable: () => void;
+	}
 ) {
+	assertAvailable();
 	let id: string;
 	try {
 		id = characterId(value);
@@ -110,10 +119,20 @@ export async function linkPixelLabCharacter(
 		);
 	await db.updateCharacter<StoredProject>(projectId, new Map(), (current) => {
 		signal.throwIfAborted();
-		if (!current || current.character?.id || standingVersion(current.manifest) !== version)
+		assertAvailable();
+		if (
+			!current ||
+			(current.character?.id || undefined) !== expectedId ||
+			standingVersion(current.manifest) !== version
+		)
 			throw new LocalizedError(
-				'The character changed while the link was being checked. Open New move and try again.',
+				'The character changed while the link was being checked. Reopen Set up character and try again.',
 				'moveSheet.templateLinkChanged'
+			);
+		if (Object.keys(current.moveReviews ?? {}).length)
+			throw new LocalizedError(
+				'Finish pending move reviews before changing the PixelLab link.',
+				'setup.pixelLabLinkReview'
 			);
 		return {
 			...current,

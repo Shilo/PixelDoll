@@ -2423,6 +2423,14 @@
 		}
 	},
 	"setup": {
+		"pixelLabLink": "Enlace de PixelLab",
+		"managePixelLabLink": "Gestionar enlace de PixelLab…",
+		"replacePixelLabLink": "Reemplazar enlace",
+		"pixelLabUnlinked": "Sin vincular",
+		"pixelLabLinkHelp": "Gratis. Las vistas de pie deben coincidir.",
+		"pixelLabLinkSaved": "Enlace de PixelLab guardado.",
+		"pixelLabLinkBusy": "Termina las generaciones pendientes antes de cambiar el enlace de PixelLab.",
+		"pixelLabLinkReview": "Termina las revisiones de animaciones pendientes antes de cambiar el enlace de PixelLab.",
 		"warnings": {
 			"headroom": "En la dirección {direction} quedan {count} px sobre la cabeza; los peinados altos o los sombreros pueden necesitar un marco más grande.",
 			"keptFrames": "{name} conserva sus fotogramas actuales. Vuelve a crearlo después de la configuración para animarlo en futuras animaciones.",
@@ -2949,7 +2957,7 @@
 		"templateLinkInput": "ID del personaje de PixelLab o enlace del creador",
 		"templateLinkInvalid": "Introduce un ID de personaje de PixelLab o un enlace del creador.",
 		"templateLinkMismatch": "Las vistas de pie no coinciden. Comprueba que el enlace corresponda al personaje y la pose originales.",
-		"templateLinkChanged": "El personaje cambió durante la comprobación. Abre Nueva animación y vuelve a intentarlo.",
+		"templateLinkChanged": "El personaje cambió durante la comprobación. Vuelve a abrir la configuración del personaje e inténtalo de nuevo.",
 		"templateScope": "Las plantillas de PixelLab requieren vistas de pie que coincidan con un personaje maniquí.",
 		"templateAccessChanged": "El acceso a las plantillas de PixelLab cambió. Abre Nueva animación para volver a revisar la estimación.",
 		"templateRedrawAll": "Las direcciones conservadas usan otro movimiento. Selecciona todas las direcciones para volver a dibujar la animación.",

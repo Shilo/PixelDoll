@@ -2347,6 +2347,14 @@
 		}
 	},
 	"setup": {
+		"pixelLabLink": "PixelLab のリンク",
+		"managePixelLabLink": "PixelLab のリンクを管理…",
+		"replacePixelLabLink": "リンクを変更",
+		"pixelLabUnlinked": "未リンク",
+		"pixelLabLinkHelp": "無料です。立ち姿が一致している必要があります。",
+		"pixelLabLinkSaved": "PixelLab のリンクを保存しました。",
+		"pixelLabLinkBusy": "実行中の生成が終わってから PixelLab のリンクを変更してください。",
+		"pixelLabLinkReview": "保留中のモーションの確認を終えてから PixelLab のリンクを変更してください。",
 		"warnings": {
 			"headroom": "{direction}向きでは頭上の余白が{count} pxです。高さのある髪型や帽子には、より大きなフレームが必要な場合があります。",
 			"keptFrames": "{name}の既存のフレームはそのまま残ります。今後追加するモーションでも動くようにするには、セットアップ後に作り直してください。",
@@ -2868,7 +2876,7 @@
 		"templateLinkInput": "PixelLab キャラクター ID または作成ページのリンク",
 		"templateLinkInvalid": "PixelLab キャラクター ID または作成ページのリンクを入力してください。",
 		"templateLinkMismatch": "立ち姿が一致しません。元のキャラクターとポーズのリンクを確認してください。",
-		"templateLinkChanged": "確認中にキャラクターが変わりました。新規モーションを開いてもう一度お試しください。",
+		"templateLinkChanged": "確認中にキャラクターが変わりました。キャラクター設定を開き直してお試しください。",
 		"templateScope": "PixelLab テンプレートには、マネキンキャラクターの一致する立ち姿が必要です。",
 		"templateAccessChanged": "PixelLab テンプレートへのアクセスが変わりました。新規モーションを開いて見積もりを確認し直してください。",
 		"templateRedrawAll": "残す向きには別の動きが使われています。このモーションを描き直すにはすべての向きを選んでください。",

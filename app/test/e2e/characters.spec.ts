@@ -1237,16 +1237,37 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 			body: Buffer.from(route.request().url().includes(wrongId) ? wrongZip : bytes)
 		});
 	});
-	await move.locator('summary', { hasText: 'Link PixelLab character' }).click();
-	const link = move.getByLabel('PixelLab character ID or creator link', { exact: true });
+	await move.getByRole('button', { name: 'Manage PixelLab link…', exact: true }).click();
+	const setup = page.getByRole('dialog', { name: 'Set up character', exact: true });
+	const link = setup.getByLabel('PixelLab character ID or creator link', { exact: true });
+	await expect(link).toBeFocused();
+	await link.fill('invalid-character');
+	await link.press('Enter');
+	await expect(
+		setup.getByText('Enter a PixelLab character ID or creator link.', { exact: true })
+	).toBeVisible();
 	await link.fill(wrongId);
 	await link.press('Enter');
-	await expect(move.getByRole('alert')).toContainText('The standing views don’t match.');
+	await expect(setup.getByText(/^The standing views don’t match/)).toBeVisible();
 	await link.fill(`https://www.pixellab.ai/create-character/${ID}`);
 	await link.press('Enter');
+	await expect(setup.getByRole('link', { name: ID, exact: true })).toBeVisible();
+	await setup.getByRole('button', { name: 'Back to New move', exact: true }).click();
 	await expect(
 		move.getByRole('combobox', { name: 'More templates', exact: true })
 	).toHaveAccessibleDescription('Connect PixelLab to check which templates you can use.');
+	await move.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.locator('.project-btn').click();
+	await page.getByRole('menuitem', { name: 'Set up character…', exact: true }).click();
+	const replacementId = '00000000-0000-4000-8000-000000000002';
+	await setup.getByRole('button', { name: 'Replace link', exact: true }).click();
+	await link.fill(wrongId);
+	await link.press('Enter');
+	await expect(setup.getByText(/^The standing views don’t match/)).toBeVisible();
+	await expect(setup.getByRole('link', { name: ID, exact: true })).toBeVisible();
+	await link.fill(replacementId);
+	await link.press('Enter');
+	await expect(setup.getByRole('link', { name: replacementId, exact: true })).toBeVisible();
 	const imported = await page.evaluate(async () => {
 		const db = await new Promise<IDBDatabase>((resolve, reject) => {
 			const request = indexedDB.open('pixeldoll');
@@ -1263,7 +1284,7 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 			.filter((rec) => rec.manifest?.name === 'Drop preview')
 			.map((rec) => rec.character?.id);
 	});
-	expect(imported).toEqual([ID]);
+	expect(imported).toEqual([replacementId]);
 	await context.route('https://api.pixellab.ai/v2/balance', (route) =>
 		route.fulfill({
 			json: {
@@ -1272,15 +1293,18 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 			}
 		})
 	);
-	await context.route(`https://api.pixellab.ai/v2/characters/${ID}`, (route) =>
+	await context.route(`https://api.pixellab.ai/v2/characters/${replacementId}`, (route) =>
 		route.fulfill({
 			json: {
-				id: ID,
+				id: replacementId,
 				template_id: 'mannequin',
 				rotation_urls: { south: 'https://example.com/south.png' }
 			}
 		})
 	);
+	await setup.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: 'New move…', exact: true }).click();
+	await move.getByRole('button', { name: /^Advanced/ }).click();
 	await move.getByRole('button', { name: 'Connect PixelLab…', exact: true }).click();
 	await page
 		.getByLabel('Paste your Secret API key', { exact: true })
