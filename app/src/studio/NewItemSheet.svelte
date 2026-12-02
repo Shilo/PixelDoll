@@ -104,8 +104,9 @@
 	let color = $state(draft?.color ?? '');
 	let name = $state(draft?.name ?? ui.newItem.name);
 	let methodChoice = $state<Method | undefined>(draft?.method);
-	let model = $state(draft?.model ?? openingCreationSettings('items').model);
-	let advanced = $state(untrack(() => model === 'pro-flash'));
+	const savedModel = openingCreationSettings('items').model;
+	let modelChoice = $state(draft?.model);
+	let advanced = $state(!!draft?.method || (draft?.model ?? savedModel) !== 'automatic');
 	let busy = $state(false);
 	let reference = $state(draft?.reference);
 	/** The reference the sheet opened with (a draft's, or Make copy for self's), which closing does not lose. */
@@ -199,35 +200,33 @@ ${name}` !== typedAtStart || reference !== openedReference
 	);
 	const plannedInput = $derived<NewItemInput>({
 		...input,
-		model,
 		...(requestedMethod ? { method: requestedMethod } : {})
 	});
 	function modelPlan(choice: NewItemInput['model']) {
-		if (!context || variation) return null;
-		try {
-			return itemRoute.plan(context.rec.manifest.rig, context, { ...plannedInput, model: choice });
-		} catch {
-			return null;
-		}
-	}
-	const planned = $derived.by(() => {
 		if (variation) return { plan: null, error: '' };
 		try {
 			return {
-				plan: context ? itemRoute.plan(context.rec.manifest.rig, context, plannedInput) : null,
+				plan: context
+					? itemRoute.plan(context.rec.manifest.rig, context, { ...plannedInput, model: choice })
+					: null,
 				error: ''
 			};
 		} catch (error) {
 			return { plan: null, error: displayError(error) };
 		}
-	});
+	}
+	const automaticRoute = $derived(modelPlan('automatic'));
+	const flash = $derived(modelPlan('pro-flash'));
+	const pro = $derived(modelPlan('pro'));
+	const savedModelUnavailable = $derived(!modelChoice && savedModel === 'pro-flash' && !flash.plan);
+	const model = $derived(modelChoice ?? (savedModelUnavailable ? 'automatic' : savedModel));
+	const planned = $derived(
+		model === 'automatic' ? automaticRoute : model === 'pro-flash' ? flash : pro
+	);
 	const plan = $derived(planned.plan);
-	const automaticPlan = $derived(model === 'automatic' ? plan : modelPlan('automatic'));
-	const flashPlan = $derived(model === 'pro-flash' ? plan : modelPlan('pro-flash'));
-	const proPlan = $derived(model === 'pro' ? plan : modelPlan('pro'));
 	const automaticModel = $derived(
-		automaticPlan &&
-			(automaticPlan.model === 'pro-flash' ? MODEL_NAMES.proFlash : MODEL_NAMES.proV2)
+		automaticRoute.plan &&
+			(automaticRoute.plan.model === 'pro-flash' ? MODEL_NAMES.proFlash : MODEL_NAMES.pro)
 	);
 	const jointHashes = $derived(plan?.jointViews.map(({ hash }) => hash).join(',') ?? '');
 	let jointQuote = $state.raw<{ hashes: string; quote?: ItemJointQuote; error?: unknown }>();
@@ -262,9 +261,9 @@ ${name}` !== typedAtStart || reference !== openedReference
 		);
 	}
 	const modelPrices = $derived({
-		automatic: priceFor(automaticPlan),
-		'pro-flash': priceFor(flashPlan),
-		pro: priceFor(proPlan)
+		automatic: priceFor(automaticRoute.plan),
+		'pro-flash': priceFor(flash.plan),
+		pro: priceFor(pro.plan)
 	});
 	const jointsStopped = $derived(joints?.quote?.checks.some(({ status }) => status === 'stopped'));
 	const gens = $derived(
@@ -445,10 +444,10 @@ ${name}` !== typedAtStart || reference !== openedReference
 			color,
 			name,
 			method: plan.method,
-			model,
+			model: modelChoice,
 			...(reference ? { reference } : {})
 		};
-		const i = { ...$state.snapshot(plannedInput), method: plan.method };
+		const i = { ...$state.snapshot(plannedInput), method: plan.method, model };
 		const consent = {
 			projectId: doc.id,
 			gens,
@@ -534,7 +533,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 					{
 						scope: 'item-make',
 						label: t('newItem.makeLabel'),
-						plan: itemPlan(context, plannedInput, joints?.quote)
+						plan: itemPlan(context, { ...plannedInput, model }, joints?.quote)
 					}
 				]}
 			/>{/if}
@@ -601,6 +600,19 @@ ${name}` !== typedAtStart || reference !== openedReference
 		{#if replacing}<p class="small bu-muted">
 				{t('newItem.replaces', { name: replacing.name })}
 			</p>{/if}
+		{#if savedModelUnavailable && automaticRoute.plan}
+			<p class="faint small" role="status">
+				{t('creationSettings.fallback', {
+					setting: t('modelPicker.title'),
+					value: t('modelPicker.itemStanding.automatic')
+				})}
+			</p>
+		{/if}
+		{#if joints?.quote?.generations}
+			<p id="new-item-joint-cost" class="faint small">
+				{t('newItem.jointChecks', { gens: formatNumber(joints.quote.generations) })}
+			</p>
+		{/if}
 		{#if planned.error || joints?.error || jointsStopped}<p
 				class="bu-notice"
 				data-size="compact"
@@ -639,27 +651,6 @@ ${name}` !== typedAtStart || reference !== openedReference
 				<!-- Always present and only filled while the hint shows: announced once, not on every keystroke. -->
 				<span class="sr" aria-live="polite">{offHandHint ? t('newItem.offHandHint') : ''}</span>
 			</div>
-			{#if canFit || requestedMethod === 'skel'}
-				<div class="field">
-					<label for="new-item-method" class="label">{t('newItem.drawing')}</label>
-					<select
-						id="new-item-method"
-						class="bu-select input"
-						value={requestedMethod ?? automatic ?? 'anchor'}
-						disabled={busy}
-						aria-describedby={joints?.quote?.generations ? 'new-item-joint-cost' : undefined}
-						onchange={(event) => (methodChoice = event.currentTarget.value as Method)}
-					>
-						<option value="anchor">{t('newItem.direct')}</option>
-						<option value="skel" disabled={!canFit}>{t('newItem.skeleton')}</option>
-					</select>
-					{#if joints?.quote?.generations}
-						<span id="new-item-joint-cost" class="faint small"
-							>{t('newItem.jointChecks', { gens: formatNumber(joints.quote.generations) })}</span
-						>
-					{/if}
-				</div>
-			{/if}
 			<div class="field">
 				<label class="label" for="item-prompt">{t('newItem.what')}</label>
 				<PromptField
@@ -738,18 +729,35 @@ ${name}` !== typedAtStart || reference !== openedReference
 			<details class="disclosure" bind:open={advanced}>
 				<summary><ChevronRight size={14} />{t('common.advanced')}</summary>
 				<div>
+					{#if canFit || requestedMethod === 'skel'}
+						<div class="field">
+							<label for="new-item-method" class="label">{t('newItem.drawing')}</label>
+							<select
+								id="new-item-method"
+								class="bu-select input"
+								value={requestedMethod ?? automatic ?? 'anchor'}
+								disabled={busy}
+								aria-describedby={joints?.quote?.generations ? 'new-item-joint-cost' : undefined}
+								onchange={(event) => (methodChoice = event.currentTarget.value as Method)}
+							>
+								<option value="anchor">{t('newItem.direct')}</option>
+								<option value="skel" disabled={!canFit}>{t('newItem.skeleton')}</option>
+							</select>
+						</div>
+					{/if}
+					<label for="new-item-model" class="label">{t('modelPicker.title')}</label>
 					<ModelPicker
 						picker="itemStanding"
+						id="new-item-model"
+						placement="top-start"
 						value={model}
 						prices={modelPrices}
 						planned={automaticModel ? { automatic: { model: automaticModel } } : undefined}
-						unavailable={flashPlan
-							? undefined
-							: { 'pro-flash': t('modelPicker.itemStanding.unavailable') }}
+						unavailable={flash.plan ? undefined : { 'pro-flash': flash.error }}
 						disabled={busy}
-						onpick={(next) => (model = next)}
+						onpick={(next) => (modelChoice = next)}
 					/>
-					{#if model === 'pro-flash' && !flashPlan}
+					{#if model === 'pro-flash' && !flash.plan}
 						<p class="faint small">{t('modelPicker.itemStanding.choose')}</p>
 					{/if}
 					<label class="field"

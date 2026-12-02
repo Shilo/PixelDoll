@@ -34,7 +34,6 @@ export type Picker = keyof PickerChoices;
 export const MODEL_NAMES = {
 	v3: 'V3',
 	pro: 'Pro',
-	proV2: 'Pro V2',
 	proFlash: 'Pro Flash',
 	standard: 'Standard',
 	pixminimax: 'PixMiniMax',
@@ -192,11 +191,11 @@ export const PICKERS: {
 				model: 'proFlash',
 				label: 'modelPicker.itemStanding.flash',
 				detail: 'modelPicker.itemStanding.flashDetail',
-				con: 'modelPicker.itemStanding.proLimit'
+				con: 'modelPicker.itemStanding.flashLimit'
 			},
 			{
 				id: 'pro',
-				model: 'proV2',
+				model: 'pro',
 				label: 'modelPicker.itemStanding.pro',
 				detail: 'modelPicker.itemStanding.proDetail',
 				con: 'modelPicker.itemStanding.proLimit'

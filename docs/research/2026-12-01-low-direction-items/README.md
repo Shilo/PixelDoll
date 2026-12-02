@@ -68,9 +68,26 @@ In the agent browser, a 64 px east-only wizard hat and a 64 px east-plus-mirrore
 
 ### Model choice follow-up
 
-Items settings now save a browser default for New item and New looks. Advanced can override that default for the current request. Automatic uses Pro Flash for an eligible text-only single design, Pro V2 for other single designs, and Inpaint V3 for several looks together. The explicit choices make one look at a time. An incompatible Flash choice requires another selection before purchase. The chosen model and price travel with the request, including through Connect.
+Item settings save a browser default for New item and New looks. Advanced can override it for the current request. Choose for me uses Pro Flash for an eligible single design from text, Pro for other single designs, and Inpaint V3 for several looks together. The requested number of looks stays under the user's control. A saved model that cannot do the current job uses Choose for me and shows a notice. If an explicit Flash override becomes incompatible with the draft, the form explains why before purchase. The chosen model and price travel with the request, including through Connect.
 
 Six browser generations at 64 px billed 45 generations. New item saved an east-only Pro V2 cap for 10 and a Pro Flash headband for 5. New looks billed 10 for Pro V2 with a reference, 5 for explicit Pro Flash, 5 for Automatic with one look, and 10 for Automatic with three looks through Inpaint V3. The Flash vest was added to a mirrored character's Wardrobe for free and rendered an exact pixel flip for west.
+
+Four follow-up Studio requests billed 26 generations, matching all four estimates. Flash returned a 32 px east-only cap draft for 5, a 96 px vest draft for 5, and a 128 px cap for 6 on a character with east mirroring west. The 128 px cap passed QA. The 96 px vest carried a review notice and could be added to Wardrobe for free. Adding a reference to the 96 px New item form while Flash was the saved preference selected Pro and showed the fallback notice before purchase. That request billed 10, and QA flagged the output for covering most of the body. No paid retry ran. Those samples check routing, billing and review behavior. They do not establish quality parity across models.
+
+### Paired standing design check
+
+The browser used the Studio single-look request planner, queue, and item evaluator for six text-only pairs. Each pair shared a frozen base, equipment category, prompt, and numeric seed. The 32 px base was reduced from the 64 px fixture, and the 96 and 128 px bases used extra canvas around the same body. The 128 px fixture drew west and mirrored east. Each model drew all six requests once.
+
+|  Frame | Design                                    | Seed | Pro review                                                               | Pro Flash review                                                           |
+| -----: | ----------------------------------------- | ---: | ------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+|  32 px | Red knit cap with thin gold stripe        | 2301 | Passed QA. Gold detail visible.                                          | Passed QA. The gold stripe was missing.                                    |
+|  64 px | Rust quilted waistcoat with brass buttons | 2302 | Passed QA. Bulkier cut.                                                  | Passed QA. Buttons and vest shape read clearly.                            |
+|  64 px | Bronze goggles with blue lenses           | 2303 | Passed QA.                                                               | Passed QA. Blue lens read clearly.                                         |
+|  96 px | Forest green cap with silver buckle       | 2304 | Passed QA. Larger cap.                                                   | Passed QA. Narrower cap.                                                   |
+|  96 px | Navy vest with cream trim                 | 2305 | Passed QA.                                                               | Review flagged key color outside the body. The vest and trim were visible. |
+| 128 px | Violet hood with gold edging              | 2306 | Review flagged key loss and bleed. The hood floated above the character. | Passed QA. Hood aligned with the head.                                     |
+
+Each model passed QA without warnings on five of its six requests. Both returned structurally valid output on every request. Pro billed 60 generations and Pro Flash billed 31, for 91 total and no retries. Flash remains the lower-cost Automatic route for eligible standing designs. One shared body and one seed per prompt limit what this says about design fidelity across characters.
 
 ### Reproduction
 

@@ -23,6 +23,7 @@
 		itemVariationReviewPoses,
 		itemVariationBatches,
 		itemVariationEligible,
+		itemVariationFlashReason,
 		itemVariationFinishQuote,
 		itemVariationQuote,
 		itemVariationSaving,
@@ -159,7 +160,7 @@
 	let mounted = true;
 	let request = 0;
 	let enhancing = $state(false);
-	const model = $derived(form.model ?? form.defaultModel ?? 'automatic');
+	const preferredModel = $derived(form.model ?? form.defaultModel ?? 'automatic');
 	const automaticSingle = $derived(
 		form.open ? itemVariationQuote(slot, 1, !!form.reference) : null
 	);
@@ -183,15 +184,31 @@
 		automaticChoices.find((choice) => choice.count === form.count) ??
 			automaticChoices.find((choice) => choice.count === defaultCount)
 	);
+	const multipleLooks = $derived((automaticQuote?.count ?? 1) > 1);
+	const savedModelUnavailable = $derived(
+		!form.model &&
+			preferredModel !== 'automatic' &&
+			(multipleLooks || (preferredModel === 'pro-flash' && !flashQuote))
+	);
+	const model = $derived(multipleLooks || savedModelUnavailable ? 'automatic' : preferredModel);
+	const flashReason = $derived(
+		multipleLooks
+			? t('modelPicker.itemStanding.proLimit')
+			: !flashQuote
+				? t(
+						itemVariationFlashReason(slot, !!form.reference) ??
+							'modelPicker.itemStanding.unavailable'
+					)
+				: undefined
+	);
 	const quote = $derived(
 		model === 'automatic' ? automaticQuote : model === 'pro-flash' ? flashQuote : proQuote
 	);
-	const choices = $derived(model === 'automatic' ? automaticChoices : quote ? [quote] : []);
-	const choiceIndex = $derived(quote ? choices.indexOf(quote) : -1);
+	const choiceIndex = $derived(automaticQuote ? automaticChoices.indexOf(automaticQuote) : -1);
 	const modelPrices = $derived({
 		automatic: standingModelPrice(automaticQuote?.gens),
-		'pro-flash': standingModelPrice(flashQuote?.gens),
-		pro: standingModelPrice(proQuote?.gens)
+		'pro-flash': standingModelPrice(multipleLooks ? undefined : flashQuote?.gens),
+		pro: standingModelPrice(multipleLooks ? undefined : proQuote?.gens)
 	});
 	const automaticModel = $derived(
 		!automaticQuote
@@ -200,7 +217,7 @@
 				? MODEL_NAMES.proFlash
 				: automaticQuote.endpoint === '/inpaint-v3'
 					? `${MODEL_NAMES.inpaintV3} (${draftCount(automaticQuote.count)})`
-					: MODEL_NAMES.proV2
+					: MODEL_NAMES.pro
 	);
 	const referenceIssue = $derived(
 		form.reference &&
@@ -342,7 +359,7 @@
 		createOpener = opener;
 		form.defaultModel = openingCreationSettings('items').model;
 		form.open = true;
-		if (model === 'pro-flash' && !flashQuote) form.advanced = true;
+		if (preferredModel !== 'automatic') form.advanced = true;
 		await tick();
 		document.getElementById(createId + '-title')?.focus();
 	}
@@ -785,25 +802,26 @@
 			</p>
 			{@render categoryPicker()}
 
-			{#if quote}
+			{#if automaticQuote}
 				<div class="pose-line">
 					<label for={countId}>{t('itemDrafts.quantity')}</label>
-					<span aria-hidden="true">{formatNumber(quote.count)}</span>
+					<span aria-hidden="true">{formatNumber(automaticQuote.count)}</span>
 				</div>
 				<input
 					id={countId}
 					class="bu-focus draft-count"
 					type="range"
 					min={0}
-					max={choices.length - 1}
+					max={automaticChoices.length - 1}
 					step={1}
 					value={choiceIndex}
-					aria-valuetext={formatNumber(quote.count)}
+					aria-valuetext={formatNumber(automaticQuote.count)}
 					aria-describedby={costId}
-					disabled={form.creating || choices.length < 2}
-					oninput={(event) => (form.count = choices[event.currentTarget.valueAsNumber]?.count)}
+					disabled={form.creating || automaticChoices.length < 2}
+					oninput={(event) =>
+						(form.count = automaticChoices[event.currentTarget.valueAsNumber]?.count)}
 				/>
-				<p id={costId} class="muted small">{estimate(quote.gens)}</p>
+				<p id={costId} class="muted small">{quote ? estimate(quote.gens) : ''}</p>
 			{/if}
 			<div class="draft-prompt">
 				<label for={promptId}>{t('itemDrafts.what')}</label>
@@ -842,19 +860,20 @@
 							<span>{t('itemDrafts.sourcePose', { pose: pose(quote.key) })}</span>
 						</p>
 					{/if}
+					<label for={createId + '-model'}>{t('modelPicker.title')}</label>
 					<ModelPicker
 						picker="itemStanding"
+						id={createId + '-model'}
 						value={model}
 						prices={modelPrices}
 						planned={automaticModel ? { automatic: { model: automaticModel } } : undefined}
-						unavailable={flashQuote
-							? undefined
-							: { 'pro-flash': t('modelPicker.itemStanding.unavailable') }}
-						compare={automaticQuote?.count === 1}
+						unavailable={{
+							'pro-flash': flashReason,
+							pro: multipleLooks ? t('modelPicker.itemStanding.proLimit') : undefined
+						}}
 						disabled={form.creating}
 						onpick={(next) => (form.model = next)}
 					/>
-					<p class="muted small">{t('modelPicker.itemStanding.looks')}</p>
 					<label class="draft-name">
 						{t('itemDrafts.itemName')}
 						<input
@@ -867,9 +886,17 @@
 				</div>
 			</details>
 			<div class="draft-actions">
+				{#if savedModelUnavailable}
+					<p class="muted small" role="status">
+						{t('creationSettings.fallback', {
+							setting: t('modelPicker.title'),
+							value: t('modelPicker.itemStanding.automatic')
+						})}
+					</p>
+				{/if}
 				{#if automaticSingle && !quote && model === 'pro-flash'}
 					<p class="muted small" role="status">
-						{t('modelPicker.itemStanding.unavailable')}
+						{flashReason}
 						{t('modelPicker.itemStanding.choose')}
 					</p>
 				{/if}

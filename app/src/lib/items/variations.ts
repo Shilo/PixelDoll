@@ -30,7 +30,7 @@ import {
 	padImg,
 	padOf,
 	planGens,
-	standingItemFlashGens,
+	standingItemFlashEligibility,
 	standingItemFlashUnavailable,
 	type ItemSpec,
 	type StandingItemModel
@@ -312,6 +312,15 @@ export function itemVariantCounts(ctx: RigCtx, slot: string): number[] {
 	return variantOptions(ctx, slot).counts;
 }
 
+export function itemVariantFlashReason(ctx: RigCtx, slot: string, hasReference: boolean) {
+	return standingItemFlashEligibility(
+		ctx.rec.manifest.rig,
+		availableStandingCoverage(ctx),
+		variantCanvas(ctx, slot).slot,
+		hasReference
+	).reason;
+}
+
 export function defaultItemVariantCount(
 	choices: readonly { count: number; gens: number; tier: number }[],
 	accountTier: number | null,
@@ -336,7 +345,12 @@ export function quoteItemVariants(
 ) {
 	const { counts, source, size, scope, slot: category } = variantOptions(ctx, slot, hasReference);
 	if (!counts.includes(count) || !source) return null;
-	const flash = scope && standingItemFlashGens(ctx.rec.manifest.rig, scope, category, hasReference);
+	const flash = standingItemFlashEligibility(
+		ctx.rec.manifest.rig,
+		scope,
+		category,
+		hasReference
+	).gens;
 	if ((model !== 'automatic' && count !== 1) || (model === 'pro-flash' && !flash)) return null;
 	return {
 		counts: model === 'automatic' ? counts : [1],
@@ -449,7 +463,8 @@ export async function planItemVariants(
 	};
 	const quote = quoteItemVariants(ctx, input.slot, input.count, hasReference, input.model);
 	if (!quote) {
-		if (input.model === 'pro-flash') throw standingItemFlashUnavailable();
+		if (input.model === 'pro-flash' && input.count === 1)
+			throw standingItemFlashUnavailable(itemVariantFlashReason(ctx, input.slot, hasReference));
 		throw variantCountError();
 	}
 	const { counts: _counts, size: _size, cell: _cell, ...route } = quote;

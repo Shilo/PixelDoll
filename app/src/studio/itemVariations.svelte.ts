@@ -13,6 +13,7 @@ import {
 	changedItemVariant,
 	itemVariantVersionInput,
 	quoteItemVariants,
+	itemVariantFlashReason,
 	planItemVariants,
 	type ItemVariantInput,
 	type ItemVariantPlan
@@ -244,6 +245,11 @@ export function itemVariationBaseline(
 export function itemVariationEligible(slot: string) {
 	const ctx = currentContext();
 	return !!slot && !!ctx && !!quoteItemVariants(ctx, slot);
+}
+
+export function itemVariationFlashReason(slot: string, hasReference: boolean) {
+	const ctx = currentContext();
+	return ctx && slot ? itemVariantFlashReason(ctx, slot, hasReference) : undefined;
 }
 export function itemVariationQuote(
 	slot: string,

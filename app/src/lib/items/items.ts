@@ -656,32 +656,35 @@ export interface ItemSpec {
 }
 
 /** Native presets, using one independently drawn standing view. Mirror aliases reuse it locally. */
-export function standingItemFlashGens(
+export function standingItemFlashEligibility(
 	rig: Rig,
-	scope: Pick<ItemSpec, 'dirs' | 'standing' | 'anims'>,
+	scope: Pick<ItemSpec, 'dirs' | 'standing' | 'anims'> | undefined,
 	slot: Slot,
 	hasReference: boolean
-): 5 | 6 | undefined {
+) {
 	const { w, h } = rig.cell;
+	if (w !== h || ![32, 64, 96, 128].includes(w))
+		return { reason: 'modelPicker.itemStanding.sizeLimit' } as const;
 	if (
-		w !== h ||
-		hasReference ||
-		!scope.standing ||
+		!scope?.standing ||
 		scope.dirs.length !== 1 ||
 		rig.directions.length > 2 ||
-		!rig.directions.every(({ id, mirrorOf }) => (mirrorOf ?? id) === scope.dirs[0]) ||
-		!scope.anims.every((anim) => reusesStanding(rig, scope, anim, scope.dirs[0])) ||
-		(slot.class !== 'worn' && slot.class !== 'rigid')
+		!rig.directions.every(({ id, mirrorOf }) => (mirrorOf ?? id) === scope.dirs[0])
 	)
-		return undefined;
-	return w === 128 ? 6 : [32, 64, 96].includes(w) ? 5 : undefined;
+		return { reason: 'modelPicker.itemStanding.viewLimit' } as const;
+	if (!scope.anims.every((anim) => reusesStanding(rig, scope, anim, scope.dirs[0])))
+		return { reason: 'modelPicker.itemStanding.unavailable' } as const;
+	if (slot.class !== 'worn' && slot.class !== 'rigid')
+		return { reason: 'modelPicker.itemStanding.categoryLimit' } as const;
+	if (hasReference) return { reason: 'modelPicker.removePicture' } as const;
+	return { gens: w === 128 ? 6 : 5 } as const;
 }
 
-export const standingItemFlashUnavailable = () =>
-	new LocalizedError(
-		'Pro Flash needs one drawn facing, a supported frame size, and a text-only worn item.',
-		'modelPicker.itemStanding.unavailable'
-	);
+export const standingItemFlashUnavailable = (
+	reason: ReturnType<
+		typeof standingItemFlashEligibility
+	>['reason'] = 'modelPicker.itemStanding.unavailable'
+) => new LocalizedError('Pro Flash is unavailable for this item.', reason);
 
 /** Calls of an item. skel: [dress the rest cells (chunked to the frame cap), pose clip × dir ...]; anchor: packed edit calls (planCalls). */
 export function planItem(
@@ -705,10 +708,11 @@ export function planItem(
 				{ width, height }
 			);
 	}
-	const flashGens =
+	const flash =
 		spec.model !== 'pro' && spec.slot && spec.key !== 'none'
-			? standingItemFlashGens(rig, spec, specSlot(spec), !!spec.reference)
+			? standingItemFlashEligibility(rig, spec, specSlot(spec), !!spec.reference)
 			: undefined;
+	const flashGens = flash?.gens;
 	if (flashGens && spec.standing) {
 		const dir = spec.dirs[0];
 		return [
@@ -717,7 +721,7 @@ export function planItem(
 				: { kind: 'edit', cells: [cellKey(spec.standing, dir, 0)], flashGens }
 		];
 	}
-	if (spec.model === 'pro-flash') throw standingItemFlashUnavailable();
+	if (spec.model === 'pro-flash') throw standingItemFlashUnavailable(flash?.reason);
 	if (spec.method !== 'skel' || spec.key === 'none')
 		return planCalls(
 			rig,

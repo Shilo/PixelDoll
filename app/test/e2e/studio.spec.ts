@@ -10653,10 +10653,22 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 				'aria-disabled',
 				'true'
 			);
-			await models.getByRole('menuitemradio', { name: /Edit animation, Pro V2/ }).click();
+			const pro = models.getByRole('menuitemradio', { name: /Gear for any character, Pro/ });
+			await expect(pro).toHaveAttribute('aria-disabled', 'true');
+			await page.keyboard.press('Escape');
+			await quantity.press('Home');
+			await model.click();
+			await expect(
+				models
+					.getByRole('menuitemradio', { name: /Pro Flash/ })
+					.getByText('Remove the picture to use this model.')
+			).toBeVisible();
+			await pro.click();
 			await expect(quantity).toHaveAttribute('aria-valuetext', '1');
 			await model.click();
-			await models.getByRole('menuitemradio', { name: /Choose automatically/ }).click();
+			await models.getByRole('menuitemradio', { name: /Choose for me/ }).click();
+			await quantity.press('ArrowRight');
+			await quantity.press('ArrowRight');
 			await expect(quantity).toHaveAttribute('aria-valuetext', '6');
 			await form.getByText('Advanced', { exact: true }).click();
 		}

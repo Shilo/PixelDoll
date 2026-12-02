@@ -150,6 +150,23 @@ test.each([
 			generations: 10
 		});
 		const flash = { ...input, model: 'pro-flash' as const };
+		expect(() =>
+			itemRoute.draft(
+				ctx,
+				{ ...flash, reference: { base64: 'aW1hZ2U=', width: 16, height: 16 } },
+				[]
+			)
+		).toThrow(
+			expect.objectContaining({
+				translation: expect.objectContaining({
+					key: independent
+						? 'modelPicker.itemStanding.viewLimit'
+						: size === 48
+							? 'modelPicker.itemStanding.sizeLimit'
+							: 'modelPicker.removePicture'
+				})
+			})
+		);
 		if (gens === 10) {
 			expect(() => itemRoute.draft(ctx, flash, [])).toThrow(/Pro Flash/);
 		} else {
