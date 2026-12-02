@@ -12,6 +12,7 @@ import {
 	nativeMoveRequest
 } from './create.ts';
 import { moveLooks } from './appearanceDescription.ts';
+import { STANDING_REGISTRATION_GENS } from './moveRegistration.ts';
 import {
 	FACING_ROTATION_GENS,
 	facingRotationRequest,
@@ -417,7 +418,8 @@ export const draftQueueIds = (draft: Draft): string[] =>
 
 export function movePlan(
 	rec: Pick<StoredProject, 'manifest' | 'character'> | null,
-	spec: Omit<MoveSpec, 'seed'> & { seed?: number }
+	spec: Omit<MoveSpec, 'seed'> & { seed?: number },
+	registration?: { looks: string; directions: number }
 ): PeekCall[] {
 	if (!rec || spec.reuseItemFrames || itemMoveFrameIssue(rec.manifest, spec)) return [];
 	spec = moveSpecForFacing(rec.manifest, spec);
@@ -455,6 +457,8 @@ export function movePlan(
 	if (bodyNeeded) {
 		if (bodyMoveIssue(m, spec) || partialMoveFrameIssue(m, spec, generatedDirections.length))
 			return [];
+		if (!rec.character?.id && (registration || spec.templateRegistration))
+			calls.push(standingRegistrationCall(registration?.looks, registration?.directions));
 		const authored = fixedPoses(spec);
 		for (const direction of generatedDirections) {
 			const customStart = spec.animation?.references?.[direction]?.start;
@@ -738,6 +742,26 @@ export function movePlan(
 	}
 	return [...calls, ...lifecycle()];
 }
+function standingRegistrationCall(looks?: string, directions?: number): PeekCall {
+	return shown(
+		{
+			method: 'POST',
+			path: '/create-character-v3',
+			label: 'Register existing standing views',
+			generations: STANDING_REGISTRATION_GENS,
+			body: {
+				description: looks?.trim(),
+				n_directions: directions,
+				template_id: 'mannequin',
+				no_background: true
+			},
+			note: `Known fields only. Existing standing reference images and camera view are added on submission. ${selectedSeed} Existing artwork is preserved.`
+		},
+		({ t }) => t('apiPeek.plan.registerExisting'),
+		({ t }) => t('apiPeek.plan.registerExistingNote', { seed: selectedSeedText(t) })
+	);
+}
+
 export function setupPeekPlan(plan: SetupPlan | null, looks: string): PeekCall[] {
 	if (!plan) return [];
 	return [
@@ -758,23 +782,7 @@ export function setupPeekPlan(plan: SetupPlan | null, looks: string): PeekCall[]
 				({ t }) => t('apiPeek.plan.measureFrameNote', { hash })
 			)
 		),
-		shown(
-			{
-				method: 'POST',
-				path: '/create-character-v3',
-				label: 'Register existing standing views',
-				generations: 0.25,
-				body: {
-					description: looks.trim(),
-					n_directions: plan.registrationDirections,
-					template_id: 'mannequin',
-					no_background: true
-				},
-				note: `Known fields only. Existing standing reference images and camera view are added on submission. ${selectedSeed} Existing artwork is preserved.`
-			},
-			({ t }) => t('apiPeek.plan.registerExisting'),
-			({ t }) => t('apiPeek.plan.registerExistingNote', { seed: selectedSeedText(t) })
-		),
+		standingRegistrationCall(looks, plan.registrationDirections),
 		...lifecycle()
 	];
 }

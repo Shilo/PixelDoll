@@ -60,11 +60,8 @@
 	let rec = $state.raw<StoredProject | null>(null),
 		plan = $state.raw<SetupPlan | null>(null);
 	const draft = formDrafts.setup?.projectId === doc.id ? formDrafts.setup : undefined;
-	const linkFromMove = formDrafts.setupLinkFromMove === doc.id;
-	if (linkFromMove) delete formDrafts.setupLinkFromMove;
 	const linkId = $props.id();
-	let linkOpen = $state(linkFromMove);
-	const linkPage = $derived(linkFromMove || linkOpen);
+	let linkPage = $state(false);
 	let linkInput = $state<HTMLInputElement>();
 	let linkTrigger = $state<HTMLButtonElement>();
 	let linkValue = $state('');
@@ -80,15 +77,10 @@
 		if (linkInput && matchMedia('(pointer: fine)').matches) linkInput.focus();
 	});
 
-	function returnToMove() {
-		if (formDrafts.move?.projectId === doc.id) formDrafts.move.reopen = true;
-		ui.sheet = 'move';
-	}
-
 	function openLink() {
 		showLinkedId = false;
 		linkSaved = false;
-		linkOpen = true;
+		linkPage = true;
 	}
 
 	async function copyLinkedId() {
@@ -102,11 +94,7 @@
 	}
 
 	function closeLink() {
-		if (linkFromMove) {
-			returnToMove();
-			return;
-		}
-		linkOpen = false;
+		linkPage = false;
 		linkError = '';
 		linkValue = '';
 		void tick().then(() => linkTrigger?.focus());
@@ -131,10 +119,10 @@
 				});
 				if (doc.id === projectId) await openProject(projectId, { quiet: true });
 			});
-			linkOpen = false;
+			linkPage = false;
 			linkValue = '';
 			linkSaved = true;
-			if (!linkFromMove) void tick().then(() => linkTrigger?.focus());
+			void tick().then(() => linkTrigger?.focus());
 		} catch (error) {
 			if (!linkLifetime.signal.aborted) linkError = displayError(error);
 		} finally {
@@ -406,7 +394,7 @@
 <Sheet
 	title={t(linkPage ? 'setup.pixelLabLink' : 'setup.title')}
 	back={linkPage ? closeLink : undefined}
-	backTo={linkPage ? t(linkFromMove ? 'moves.add' : 'setup.title') : undefined}
+	backTo={linkPage ? t('setup.title') : undefined}
 	locked={linkBusy}
 	exitNote={active ? 'sheet-exit-note' : undefined}
 	onclose={() => (ui.sheet = null)}
@@ -453,10 +441,7 @@
 					{@render viewLinkedCharacter()}
 				</div>
 			</div>
-			{#if linkSaved}<p class="bu-notice" data-size="compact" data-tone="success" role="status">
-					<Check size={16} />{t('setup.pixelLabLinkSaved')}
-				</p>{/if}
-			{#if rec && linkOpen}
+			{#if rec}
 				<form
 					id={linkId}
 					class="link-editor"
@@ -696,7 +681,7 @@
 	{#if active}<p class="muted small" id="sheet-exit-note">{t('setup.keepWorking')}</p>{/if}
 	{#snippet footer()}
 		{#if linkPage}
-			{#if rec && linkOpen}
+			{#if rec}
 				<button
 					class="bu-action btn primary"
 					type="submit"
@@ -711,13 +696,6 @@
 								: 'moveSheet.templateLink'
 					)}
 					{#if !linkBusy}<span class="cost">{t('common.free')}</span>{/if}</button
-				>
-			{:else if linkFromMove && linkSaved}
-				<button
-					class="bu-action btn primary"
-					type="button"
-					data-variant="primary"
-					onclick={returnToMove}>{t('common.done')}</button
 				>
 			{/if}
 		{:else if mine && settingUp.done}<button
