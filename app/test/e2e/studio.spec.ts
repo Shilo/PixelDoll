@@ -10497,6 +10497,18 @@ test('paid item repair review survives reload and both decisions send no extra r
 	expect(posts).toEqual(['/v2/inpaint-v3', '/v2/inpaint-v3', '/v2/edit-images-v2']);
 });
 
+function tryOnStageShowsColor(page: Page, color: number[]) {
+	return page
+		.locator('.experience-stage .world-actors')
+		.evaluate((canvas: HTMLCanvasElement, [r, g, b, a]) => {
+			const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+			for (let i = 0; i < data.length; i += 4)
+				if (data[i] === r && data[i + 1] === g && data[i + 2] === b && data[i + 3] === a)
+					return true;
+			return false;
+		}, color);
+}
+
 test('item drafts share one paid request and survive trying on, adding and reloading', async ({
 	page,
 	context
@@ -10874,15 +10886,7 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	const empty = drafts
 		.getByRole('button', { name: 'Empty', exact: true })
 		.and(page.locator('button'));
-	const stage = page.locator('.experience-stage .world-actors');
-	const showsColor = (color: number[]) =>
-		stage.evaluate((canvas: HTMLCanvasElement, [r, g, b, a]) => {
-			const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
-			for (let i = 0; i < data.length; i += 4)
-				if (data[i] === r && data[i + 1] === g && data[i + 2] === b && data[i + 3] === a)
-					return true;
-			return false;
-		}, color);
+	const showsColor = (color: number[]) => tryOnStageShowsColor(page, color);
 	const cover = batch.locator('[data-covers]');
 	await expect(cover).toHaveAttribute('data-covers', '3');
 	await expect(cover.locator('canvas')).toHaveCount(3);
@@ -11383,7 +11387,40 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	await pendingTrash.getByRole('button', { name: 'Cancel', exact: true }).click();
 	await reloadStudio(page);
 	await equipmentGroup(page, 'Legs');
+	// A failed local publish leaves the paid look available for comparison in all returned views.
+	await page.evaluate((itemName) => {
+		const put = IDBObjectStore.prototype.put;
+		IDBObjectStore.prototype.put = function (value, key) {
+			if (
+				this.name === 'projects' &&
+				value?.manifest?.items?.some((item: { name: string }) => item.name === itemName)
+			)
+				throw new DOMException('Fixture publish failure', 'QuotaExceededError');
+			return put.call(this, value, key);
+		};
+	}, name);
 	finishSettled = true;
+	await shop.click();
+	await draftCase.click();
+	const look = drafts.getByRole('button', { name: /^Finished trousers\b/ });
+	await look.click();
+	const frame = panel.getByRole('combobox', { name: 'Frame', exact: true });
+	const eastJeans = jeans('east', 0);
+	const sample = (47 * eastJeans.w + 45) * 4;
+	const denim = Array.from(eastJeans.data.slice(sample, sample + 4));
+	const showsJeans = () => tryOnStageShowsColor(page, denim);
+	await frame.selectOption('default/east/0');
+	await expect(stage).toHaveAttribute('data-facing', 'east');
+	await expect.poll(showsJeans).toBe(true);
+	await drafts.getByRole('button', { name: 'Empty', exact: true }).click();
+	await expect.poll(showsJeans).toBe(false);
+	await expect(stage).toHaveAttribute('data-facing', 'east');
+	await look.click();
+	await expect(frame).toHaveValue('default/east/0');
+	await expect.poll(showsJeans).toBe(true);
+
+	await reloadStudio(page);
+	await equipmentGroup(page, 'Legs');
 	await expect(saved).toHaveCount(1);
 	await shop.click();
 	await expect(draftCase).toHaveCount(0);

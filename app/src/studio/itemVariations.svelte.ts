@@ -7,7 +7,13 @@ import type { Img } from '../lib/image/png.ts';
 import { cellImg, composeCell } from '../lib/compose/compose.ts';
 import { editGens } from '../lib/items/items.ts';
 import { SLOTS } from '../lib/items/slots.ts';
-import { cellHash, DEFAULT_MOVE, matchesStanding, PORTRAIT_FACINGS } from '../lib/rig/rig.ts';
+import {
+	cellHash,
+	cellKey,
+	DEFAULT_MOVE,
+	matchesStanding,
+	PORTRAIT_FACINGS
+} from '../lib/rig/rig.ts';
 import {
 	assertItemVariantPlan,
 	changedItemVariant,
@@ -272,10 +278,14 @@ export function itemVariationSaving(candidateId: string) {
 export function clearItemVariationPreview() {
 	currentPreview = undefined;
 }
-export function compareItemVariationBatch(batchId: string, empty = false) {
+export function compareItemVariationBatch(batchId: string, empty = false, key?: CellKey) {
 	const batch = cache.get(doc.id)?.find((entry) => entry.id === batchId);
-	currentPreview = batch && itemVariationBaseline(batch.slot, batch.key as CellKey, empty);
+	currentPreview =
+		batch &&
+		((key ? itemVariationBaseline(batch.slot, key, empty) : undefined) ??
+			itemVariationBaseline(batch.slot, batch.key as CellKey, empty));
 }
+
 export function itemVariationReviewPoses(candidateId: string) {
 	return reviews.get(candidateId)?.result.cells.map(({ key }) => key) ?? [];
 }
@@ -513,12 +523,16 @@ function publishViews(projectId: string, batches: BatchView[], seen: Map<string,
 	}
 	if (batches.length) cache.set(projectId, batches);
 	else cache.delete(projectId);
-	if (
-		currentPreview?.projectId === projectId &&
-		currentPreview.item &&
-		!reviews.has(currentPreview.item)
-	)
-		clearItemVariationPreview();
+	const preview = currentPreview;
+	if (preview?.projectId !== projectId || !preview.item) return;
+	const batch = batches.find(({ candidates }) => candidates.some(({ id }) => id === preview.item));
+	if (!batch) clearItemVariationPreview();
+	else
+		previewItemVariation(
+			batch.id,
+			preview.item,
+			cellKey(preview.clip, preview.direction, preview.cell) as CellKey
+		);
 }
 export async function refreshItemVariations(projectId: string, known?: StoredProject) {
 	if (!projectId || projectId.startsWith('fixture:') || workspaceCopy) return;
