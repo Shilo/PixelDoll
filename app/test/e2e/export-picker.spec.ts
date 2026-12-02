@@ -510,8 +510,10 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 	await sharedVisibility.uncheck();
 	await copySettings.getByRole('button', { name: 'Close', exact: true }).click();
 	await enterStudio(copy);
-	await copy.getByRole('tab', { name: 'Try on', exact: true }).click();
+	const tryOnTab = copy.getByRole('tab', { name: 'Try on', exact: true });
+	await tryOnTab.click();
 	const looksHeader = copy.locator('[data-try-on-header]');
+	await tryOnTab.hover();
 	await looksHeader.getByRole('button', { name: 'New looks', exact: true }).click();
 	await expect(copy.getByRole('form', { name: 'New looks', exact: true })).toBeVisible();
 	await looksHeader.getByRole('button', { name: 'Close', exact: true }).click();
@@ -557,6 +559,7 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 		copy.getByRole('status').filter({ hasText: 'Workspace copy · PixelLab off' })
 	).toBeHidden();
 	expect(copyRequests).toEqual(['GET /v2/balance']);
+	await tryOnTab.hover();
 	await looksHeader.getByRole('button', { name: 'New looks', exact: true }).click();
 	const looksForm = copy.getByRole('form', { name: 'New looks', exact: true });
 	await looksForm.getByRole('slider', { name: 'How many looks?' }).press('Home');
