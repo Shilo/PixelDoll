@@ -1766,7 +1766,7 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 			await expect(dialog.getByRole('radio', { name: 'RPG Maker', exact: true })).toBeChecked();
 			continue;
 		}
-		await dialog.getByRole('checkbox', { name: 'Include editable PixelDoll source' }).check();
+		await dialog.getByRole('checkbox', { name: 'Reopen in PixelDoll' }).check();
 		await expect(button).toBeEnabled();
 		const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
 		await download.saveAs(info.outputPath(`${engine}.pixeldoll.zip`));
@@ -2082,10 +2082,14 @@ test('Export settings persist explicit None, list and All choices, and toggle co
 	}
 	await dressed.check();
 	await expect(dressed).toBeEnabled();
+	const strips = dialog.getByRole('checkbox', { name: 'Include direction strips' });
+	await expect(strips).toHaveAccessibleDescription(/For PNG \+ JSON only/);
+	await strips.check();
+	await expect(strips).toBeEnabled();
 	await back();
 	await expect(summary).toHaveText(['None', 'Current look + saved outfits']);
-	await dialog.getByRole('checkbox', { name: 'Include direction strips' }).check();
-	await dialog.getByRole('checkbox', { name: 'Include editable PixelDoll source' }).check();
+	await expect(strips).toHaveCount(0);
+	await dialog.getByRole('checkbox', { name: 'Reopen in PixelDoll' }).check();
 	await dialog.getByText('Files included', { exact: true }).click();
 	await expect(dialog.locator('pre')).toContainText('sprites/outfits/current/');
 	const on = await downloadZip();
@@ -2120,7 +2124,7 @@ test('Settings search opens the shared Export settings from the Studio menu', as
 	const folderAvailable = await page.evaluate(
 		() => 'showDirectoryPicker' in globalThis || 'brave' in navigator
 	);
-	const placeholder = `Search (${folderAvailable ? 49 : 48})`;
+	const placeholder = `Search (${folderAvailable ? 50 : 49})`;
 	await expect(search).toHaveAttribute('placeholder', placeholder);
 	await search.fill('no such preference');
 	await expect(settings.getByRole('status')).toHaveText('No settings match your search.');
@@ -2136,6 +2140,11 @@ test('Settings search opens the shared Export settings from the Studio menu', as
 	const actionLayers = settings.getByRole('checkbox', { name: 'Moving attack layers' });
 	await expect(actionLayers).toBeFocused();
 	await page.setViewportSize({ width: 320, height: 640 });
+	await page.goBack();
+	await expect(search).toBeFocused();
+	await search.fill('direction strips');
+	await settings.getByRole('button', { name: /Include direction strips/ }).click();
+	await expect(settings.getByRole('checkbox', { name: 'Include direction strips' })).toBeFocused();
 	await page.goBack();
 	await expect(search).toBeFocused();
 	await search.fill('png json');
@@ -3858,7 +3867,7 @@ test('Share resets to Standing when switching characters', async ({ page, contex
 	await page.getByRole('button', { name: 'Make editable copy', exact: true }).click();
 	await expect(page.locator('.project-btn')).toContainText('Adventurer copy');
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
-	await page.getByRole('checkbox', { name: 'Include editable PixelDoll source' }).check();
+	await page.getByRole('checkbox', { name: 'Reopen in PixelDoll' }).check();
 	const download = page.waitForEvent('download');
 	await page.getByRole('button', { name: /Download ZIP/ }).click();
 	const bytes = await readFile((await (await download).path())!);
@@ -4263,6 +4272,12 @@ test('a linked project folder publishes, updates after changes, pauses on game e
 	await row.getByRole('button', { name: 'Update now' }).click();
 	await expect(row.getByRole('status')).toHaveText('Already up to date');
 	expect(await folderText(page, manifestPath)).toBe(first);
+
+	const stripPath = `game/${sub}/extras/strips/base/base/main/walk_south_strip2.png`;
+	expect(await folderText(page, stripPath)).toBeNull();
+	await dialog.getByRole('checkbox', { name: 'Include direction strips' }).check();
+	await expect.poll(() => folderText(page, stripPath)).not.toBeNull();
+	expect(await folderText(page, `game/${sub}/source/project.json`)).toBeNull();
 
 	// A saved change republishes by itself.
 	await page.getByRole('button', { name: 'Close', exact: true }).click();

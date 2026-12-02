@@ -904,6 +904,23 @@
 			</p>
 		</div>
 		<hr class="bu-separator export-divider" />
+		<div class="export-dressed" data-setting="direction-strips" tabindex="-1">
+			<label class="check">
+				<input
+					type="checkbox"
+					checked={preferences?.directionStrips ?? false}
+					disabled={saving || !ready}
+					aria-describedby="export-strips-description"
+					onchange={(e) =>
+						changeSetting(e.currentTarget, { directionStrips: e.currentTarget.checked })}
+				/>
+				<span class="settings-label">{t('export.settings.directionStrips')}</span>
+			</label>
+			<p class="bu-muted settings-description" id="export-strips-description">
+				{t('export.settings.directionStripsHint')}
+			</p>
+		</div>
+		<hr class="bu-separator export-divider" />
 		<div class="export-dressed" data-setting="action-layers" tabindex="-1">
 			<label class="check">
 				<input
@@ -1061,24 +1078,6 @@
 									>{/each}</select
 							></label
 						>{/if}
-					{#if engine === 'generic'}
-						<div class="export-dressed">
-							<label class="check">
-								<input
-									type="checkbox"
-									checked={preferences?.directionStrips ?? false}
-									disabled={saving || !ready}
-									aria-describedby="export-strips-description"
-									onchange={(e) =>
-										changeSetting(e.currentTarget, { directionStrips: e.currentTarget.checked })}
-								/>
-								<span class="settings-label">{t('export.sheet.directionStrips')}</span>
-							</label>
-							<p class="bu-muted settings-description" id="export-strips-description">
-								{t('export.sheet.directionStripsHint')}
-							</p>
-						</div>
-					{/if}
 					<div class="export-dressed">
 						<label class="check">
 							<input

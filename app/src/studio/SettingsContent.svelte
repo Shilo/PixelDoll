@@ -294,6 +294,11 @@
 				},
 				{ id: 'sheets', label: 'export.settings.dressed', terms: ['export.settings.dressedHint'] },
 				{
+					id: 'direction-strips',
+					label: 'export.settings.directionStrips',
+					terms: ['export.settings.directionStripsHint']
+				},
+				{
 					id: 'action-layers',
 					label: 'export.settings.actionLayers',
 					terms: ['export.settings.actionLayersHint']

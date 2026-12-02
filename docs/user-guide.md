@@ -183,7 +183,7 @@ Supported ZIP layouts:
 | Current PixelLab export       | `metadata.json` with its state/frame paths, plus those PNGs. State folders and frame filenames can vary because the metadata maps them. |
 | Older PixelLab frame export   | `metadata.json`, `rotations/<direction>.png`, and optional `animations/<move>/<direction>/frame_<number>.png`.                          |
 | PixelLab paper-doll download  | The website's layered download of a paper-doll character: `layers/paperdoll.json` with its base and slot layer PNGs.                    |
-| PixelDoll ZIP with editable source | The ZIP contains an editable project and its original cells. Turn on **Include editable PixelDoll source** in Export, or use a character, item, move or outfit menu's **Download ZIP**. |
+| PixelDoll ZIP with editable source | The ZIP contains an editable project and its original cells. Turn on **Reopen in PixelDoll** in Export, or use a character, item, move or outfit menu's **Download ZIP**. |
 
 These layouts may sit inside enclosing folders. Several candidate enclosing character folders are refused rather than guessed. For a PixelLab character with multiple states, choose the **Standing pose**. Device ZIPs and PixelLab link or library imports select all available Moves and compatible States by default. A state drawn at another size or camera view can't add its moves to this character, so it starts unchecked with a note; import it as its own character instead. Uncheck anything you don't want. Moves keep their source state's appearance, including any clothes or hair. States containing only standing artwork add no invented animations.
 
@@ -211,7 +211,7 @@ Each character has its own fitted equipment layers. Imported and created charact
 
 Setup supports square 32–256 px humanoid frames with all four cardinal views or saved original views for reconnection. Missing views and empty frames are reported before spending. Little space above the head produces a warning about tall hair or hats, without rejecting a contained body. Clothes and hair baked into an imported base remain part of it, and must be described as such. After setup, new equipment uses the shared chroma-key, skeleton posing, quality checks and oversize weapon pipeline; new moves use the existing appearance and camera view. Original clips retain their measured joints; pose adherence is unavailable because those frames have no original requested pose to compare against.
 
-Editable PixelDoll ZIPs carry the original rig, equipment keyframes, layers, colors and outfits. If a ZIP contains only game assets, export again with **Include editable PixelDoll source** to reopen it in Studio. Unknown or failed setup requests stop for review in **Activity** instead of being sent again after reload.
+Editable PixelDoll ZIPs carry the original rig, equipment keyframes, layers, colors and outfits. If a ZIP contains only game assets, export again with **Reopen in PixelDoll** to reopen it in Studio. Unknown or failed setup requests stop for review in **Activity** instead of being sent again after reload.
 
 ## Delete a character
 
@@ -459,14 +459,14 @@ Drafts, PixelLab keys, settings and the generation history stay on each device. 
 
 Choose a private dedicated GitHub repository in **Settings → Cloud Sync → GitHub team library**. Install the PixelDoll GitHub App only on the repositories you intend to use. Confirm the destination before connecting. Existing local characters can be uploaded to the team library when you have write access. Read-only access downloads the library and keeps your edits on this device. A teammate with write access can resolve team conflicts, restore earlier versions, and rebuild a missing library after confirming the repository. Use separate browser profiles to keep a personal library and a team library separate. The first upload can take several minutes for a large library. To remove it, disconnect all collaborators and remove the PixelDoll App's access to the repository before deleting the `pixeldoll-sync` directory in GitHub. Earlier copies remain in Git history. To recover from a repository ZIP, choose **Import a downloaded copy** in Cloud Sync. After disconnecting the team library, **Sign out of GitHub** removes this browser's GitHub grant. Keep the grant to continue exporting to GitHub.
 
-Connect GitHub once in **Settings → Cloud Sync**. From **Export**, choose the desired game format and **Commit to GitHub**. Select a repository, branch and folder, then review the destination. The commit contains the game export files. Choose **Include editable PixelDoll source** to add the editable project to a downloaded ZIP. If the folder exists, the new export replaces its contents. A protected target can use a pull request, and GitHub handles review and merge. The Project folder and Download ZIP destinations are also available.
+Connect GitHub once in **Settings → Cloud Sync**. From **Export**, choose the desired game format and **Commit to GitHub**. Select a repository, branch and folder, then review the destination. The commit contains the game export files. Choose **Reopen in PixelDoll** to add the editable project to a downloaded ZIP. If the folder exists, the new export replaces its contents. A protected target can use a pull request, and GitHub handles review and merge. The Project folder and Download ZIP destinations are also available.
 
 ## Export
 
 Open **Export** from the toolbar or **More options**, choose an **Export format**, and download the ZIP.
 **Engines and frameworks** lists Godot, Unity, Phaser, GDevelop and RPG Maker. **Assets** lists Aseprite and PNG + JSON.
-Export is free and runs on your device. Turn on **Include editable PixelDoll source** to reopen the ZIP in PixelDoll.
-For PNG + JSON, **Include direction strips** adds horizontal PNGs to ZIPs and linked project folders for importers such as GameMaker.
+Export is free and runs on your device. Turn on **Reopen in PixelDoll** to include the original artwork and editing data in the ZIP.
+In **Settings → Export**, **Include direction strips** adds horizontal PNGs to PNG + JSON ZIPs and linked project folders for importers such as GameMaker.
 In Export settings, **Include dressed character sheets** adds a ready-made sheet per outfit and clip.
 Linked project folders publish the same character asset paths and omit editable PixelDoll source.
 
@@ -558,7 +558,7 @@ on browsers without folder access.
 
 Publishing keeps existing files. Turning off a file option stops publishing those files. Copies already on disk stay
 there, including older strips, sheets or editable copies. To reopen the current character in PixelDoll, download a ZIP
-with **Include editable PixelDoll source**.
+with **Reopen in PixelDoll**.
 
 ## Good to know
 

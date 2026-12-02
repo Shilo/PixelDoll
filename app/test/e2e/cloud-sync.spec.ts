@@ -509,7 +509,7 @@ test('Export commits a prepared format to a GitHub destination', async ({ browse
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
 	const sheet = page.getByRole('dialog', { name: 'Export', exact: true });
 	await sheet.getByRole('radio', { name: 'RPG Maker', exact: true }).check();
-	await sheet.getByRole('checkbox', { name: 'Include editable PixelDoll source' }).check();
+	await sheet.getByRole('checkbox', { name: 'Reopen in PixelDoll' }).check();
 	await sheet.getByRole('button', { name: 'Commit to GitHub', exact: true }).click();
 	const publish = page.getByRole('dialog', { name: 'Commit to GitHub', exact: true });
 	await publish.getByLabel('Repository', { exact: true }).selectOption({ label: 'game-team/game' });
