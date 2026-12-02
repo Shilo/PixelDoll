@@ -44,7 +44,7 @@ test('accepted appearance exceptions survive frame replacement, all-QA invalidat
 	expect(item.qa).toBeUndefined();
 	expect(item.designWarnings).toEqual(warnings);
 	expect(healthOf(p.manifest, item)).toBe('accepted');
-	const out = await exportFiles(p, { engines: ['generic'], baked: false });
+	const out = await exportFiles(p, { engines: ['generic'], baked: false, includeEditable: true });
 	expect(out.errors).toEqual([]);
 	const restored = (await readCharacterZip(await zip(out.entries))).project;
 	const saved = restored.manifest.items.find((it) => it.id === item.id)!;

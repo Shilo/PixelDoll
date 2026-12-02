@@ -13,6 +13,7 @@ import type {
 import {
 	createSlot,
 	DEFAULT_WARDROBE_ORDER,
+	exportSlotIds,
 	EXPORT_SLOT_NAMES,
 	savedProfile,
 	SLOTS,
@@ -270,6 +271,8 @@ export function keyFor(m: Pick<Manifest, 'slots'>, label: string): string {
 	else if (!/^[a-z]/.test(base)) base = `slot_${base}`.slice(0, 32);
 	if (reservedPathSegment(base)) base = `${base}_slot`;
 	const taken = new Set([...RESERVED, ...m.slots.map((s) => s.id.toLowerCase())]);
+	// Adding a category must leave existing exported category names and sheet paths usable.
+	for (const id of exportSlotIds(m.slots).values()) taken.add(id.toLowerCase());
 	for (let i = 1; ; i++) {
 		const key = i === 1 ? base : `${base}_${i}`;
 		if (!taken.has(key)) return key;

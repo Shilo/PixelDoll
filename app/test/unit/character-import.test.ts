@@ -231,7 +231,11 @@ test('an import replaces a supplied mirror, preserves sparse moves and round-tri
 	const eastOnly = await configureImportedDirections(project, [{ id: 'east' }]);
 	expect(eastOnly.manifest.rig.animations.map((a) => a.id)).toEqual(['default']);
 	expect(validate(eastOnly)).toEqual([]);
-	const exported = await exportFiles(next, { engines: ['generic'], baked: false });
+	const exported = await exportFiles(next, {
+		engines: ['generic'],
+		baked: false,
+		includeEditable: true
+	});
 	expect(exported.errors).toEqual([]);
 	expect((await readCharacterZip(await zip(exported.entries))).project.manifest).toEqual(
 		next.manifest
@@ -1565,7 +1569,12 @@ test('PixelDoll export restores editable original cells, outfits, rest rig and d
 		skeletons: {},
 		rigQa: { warnings: [] }
 	};
-	const out = await exportFiles(p, { engines: ['generic'], baked: false, projectData: extra });
+	const out = await exportFiles(p, {
+		engines: ['generic'],
+		baked: false,
+		includeEditable: true,
+		projectData: extra
+	});
 	expect(out.errors).toEqual([]);
 	const result = await readCharacterZip(await zip(out.entries, { deflate: true }));
 	expect(result.project.manifest).toEqual(p.manifest);
@@ -1575,9 +1584,14 @@ test('PixelDoll export restores editable original cells, outfits, rest rig and d
 		if (result.project.images.has(h)) expectPixels(result.project.images.get(h), im, h);
 });
 
-test('current PixelDoll ZIPs support one enclosing folder containing both manifests', async () => {
+test('editable engine ZIPs support an enclosing folder above the nested source', async () => {
 	const { project } = await readCharacterZip(await zip(await pixelLabFiles()));
-	const exported = await exportFiles(project, { engines: ['generic'], baked: false });
+	const exported = await exportFiles(project, {
+		engines: ['generic'],
+		baked: false,
+		includeEditable: true
+	});
+	expect(exported.entries.some(({ name }) => name === 'source/project.json')).toBe(true);
 	const wrapped = exported.entries.map((e) => ({ ...e, name: `My character/${e.name}` }));
 	expect((await readCharacterZip(await zip(wrapped))).project.manifest).toEqual(project.manifest);
 });
@@ -1601,7 +1615,11 @@ test('editable character and move ZIPs retain pinned artwork after the source St
 		provenance: []
 	};
 	for (const source of [project, await moveProject(project, move.id)]) {
-		const out = await exportFiles(source, { engines: ['generic'], baked: false });
+		const out = await exportFiles(source, {
+			engines: ['generic'],
+			baked: false,
+			includeEditable: true
+		});
 		expect(out.errors).toEqual([]);
 		const restored = (await readCharacterZip(await zip(out.entries))).project;
 		expectPixels(restored.images.get(reference), artwork);
@@ -1613,6 +1631,7 @@ test('editable character and move ZIPs retain pinned artwork after the source St
 		const built = await buildExport(source, {
 			engine: 'generic',
 			baked: false,
+			includeEditable: true,
 			look: { items: preset.items, variants: preset.variants },
 			settings: defaultExportSettings()
 		});
@@ -1644,7 +1663,7 @@ test('editable projects preserve slot metadata while the runtime manifest keeps 
 		anchor: 'neck' as const
 	};
 	p.manifest.slots.push(slot);
-	const out = await exportFiles(p, { engines: ['generic'], baked: false });
+	const out = await exportFiles(p, { engines: ['generic'], baked: false, includeEditable: true });
 	expect(out.errors).toEqual([]);
 	const reimported = await readCharacterZip(await zip(out.entries, { deflate: true }));
 	expect(reimported.project.manifest.slots.find((entry) => entry.id === 'quiver')).toEqual(slot);

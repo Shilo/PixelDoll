@@ -1,4 +1,3 @@
-import { atlasName } from '../../src/lib/export/phaser.ts';
 import { expect, test } from 'vitest';
 import { buildRig, type SourceAnim } from '../../src/lib/rig/freeze.ts';
 import {
@@ -11,6 +10,7 @@ import {
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { flipH } from '../../src/lib/rig/mirror.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
+import { decodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { cellImg } from '../../src/lib/compose/compose.ts';
 import { exportFiles } from '../../src/lib/export/export.ts';
 import { readAseprite } from '../../src/lib/export/aseprite.ts';
@@ -232,6 +232,7 @@ test.each(cases)(
 		const out = await exportFiles(p, {
 			engines: ['generic', 'godot', 'phaser', 'unity', 'aseprite'],
 			baked: true,
+			includeEditable: true,
 			projectData: { skeletons }
 		});
 		expect(out.errors).toEqual([]);
@@ -248,10 +249,15 @@ test.each(cases)(
 		const unity = JSON.parse(text.decode(files.get('unity/pixeldoll_unity.json')));
 		expect(unity.directions).toEqual(requested);
 		const visibleBody = m.items.find((it) => it.id === m.presets[0].items.base)!;
-		const atlas = JSON.parse(
-			text.decode(files.get(`phaser/${atlasName(visibleBody.id, 'main', 'idle')}`))
-		);
-		expect(atlas.frames.idle_west_0.frame.y).toBe(requested.indexOf('west') * 64);
+		const grid = await decodePngBytes(files.get(visibleBody.layers[0].sheets!.idle)!);
+		expect(grid).toMatchObject({ w: 128, h: requested.length * 64 });
+		const westY = requested.indexOf('west') * 64;
+		for (let y = 0; y < 64; y++) {
+			const start = (westY + y) * grid.w * 4;
+			expect(grid.data.subarray(start, start + 64 * 4)).toEqual(
+				west.data.subarray(y * 64 * 4, (y + 1) * 64 * 4)
+			);
+		}
 		expect(text.decode(files.get(`godot/${visibleBody.id}_main.tres`))).toContain('&"idle_west"');
 		const ase = await readAseprite(out.entries.find((e) => e.name.endsWith('.aseprite'))!.data);
 		expect(ase.frames).toHaveLength(2 * requested.length * 2);

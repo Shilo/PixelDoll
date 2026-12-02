@@ -53,8 +53,9 @@ test('a move export ID renames every exported reference exactly like an internal
 	// PixelLab's template name is provenance, not a move ID.
 	jab.source!.template_animation_id = 'cross-punch';
 
-	const a = await exportFiles(renamed, engines);
-	const b = await exportFiles(oracle, engines);
+	const options = { ...engines, includeEditable: true };
+	const a = await exportFiles(renamed, options);
+	const b = await exportFiles(oracle, options);
 	expect(a.errors).toEqual([]);
 	expect(a.warnings).toEqual(b.warnings);
 	const files = (r: typeof a) =>
@@ -64,11 +65,11 @@ test('a move export ID renames every exported reference exactly like an internal
 	expect([...actual.keys()].sort()).toEqual([...expected.keys()].sort());
 	expect([...actual.keys()].some((name) => name.includes('stride'))).toBe(true);
 	expect([...actual.keys()].some((name) => /walk|cross-punch/.test(name))).toBe(false);
-	// project.json is the editable copy: it keeps internal IDs, so frames, jobs and drafts still find their move.
+	// The editable manifest keeps internal IDs so frames, jobs and drafts still find their move.
 	for (const [name, data] of actual)
-		if (name !== 'project.json') expect(data, name).toBe(expected.get(name));
+		if (name !== 'source/project.json') expect(data, name).toBe(expected.get(name));
 	const editable = JSON.parse(
-		new TextDecoder().decode(a.entries.find((entry) => entry.name === 'project.json')!.data)
+		new TextDecoder().decode(a.entries.find((entry) => entry.name === 'source/project.json')!.data)
 	);
 	expect(editable.manifest.rig.animations[0]).toMatchObject({
 		id: 'walk',
@@ -242,7 +243,9 @@ test('renamed outfits reach exports under their new IDs', async () => {
 		'knight_set',
 		'Knight'
 	]);
-	expect(result.entries.some((entry) => entry.name.startsWith('baked/knight_set/'))).toBe(true);
+	expect(result.entries.some((entry) => entry.name.startsWith('sprites/outfits/knight_set/'))).toBe(
+		true
+	);
 	expect(result.entries.some((entry) => entry.name.includes('adventurer'))).toBe(false);
 });
 

@@ -707,6 +707,8 @@
 		"opensInANewTab": "（新しいタブで開きます）"
 	},
 	"outfits": {
+		"sharedItemFrom": "「{character}」の「{name}」",
+		"includesShared": "このコーデには{names}が含まれます。",
 		"outfits": "コーディネート",
 		"saveALookToSwitchBetweenOutfits": "見た目を保存すると、ゲーム内でコーディネートを切り替えられます。",
 		"outfitName": "コーディネート名",
@@ -772,6 +774,7 @@
 		"thisRemovesTheMoveFromTheBody": "体とすべてのアイテムからフレームが外れます。最大 30 日間は元に戻せます。",
 		"demoRenameLocked": "デモの動きと状態は名前を変えられません",
 		"removeOutfit": "アイテムはワードローブに残ります。30日間はゴミ箱から戻せます。",
+		"removeOutfitWithShared": "30日間はゴミ箱から戻せます。",
 		"demoOutfitLocked": "デモ付属のコーディネートは削除できません",
 		"labelDeleteDemoOutfit": "削除…",
 		"deleteDemoOutfit": "デモにはゴミ箱がないため、このコーディネートは削除されます。再読み込みするまでは元に戻せます。",
@@ -918,6 +921,9 @@
 		"ownItemsOnly": "自分のアイテムのみ"
 	},
 	"wardrobe": {
+		"sharedPreviewOnly": "プレビューのみ",
+		"sharedPreviewFailed": "アイテムをプレビューできませんでした：{reason}",
+		"sharedPreviewUnavailable": "このアイテムはここでは着用できなくなりました。",
 		"addFavorite": "お気に入りに追加",
 		"removeFavorite": "お気に入りから削除",
 		"favorite": "お気に入り",
@@ -964,14 +970,13 @@
 		"copiedFrom": "{from}からコピー",
 		"copiedFree": "{from}から無料でコピーしました。",
 		"statusNote": "{status}。",
+		"hiddenForTryOn": "試着中は非表示",
 		"hiddenNote": "他のアイテムで隠れています。",
 		"twoHandedNote": "両手を使います。",
 		"fromOthers": "{sources}のアイテムです。装備すると、この装備カテゴリーが{name}に追加されます。",
 		"source": "{from}から",
 		"sourceFree": "{from}から無料でコピー",
 		"sourceNote": "{from}から。",
-		"sourceSameBody": "{from}と素体が同じなので、装備するとアイテムをそのまま無料でコピーできます。",
-		"sourceCopy": "{from}のアイテムです。装備すると、このキャラクターに無料でコピーされます。",
 		"cannotWear": "装備できません",
 		"cannotWearNote": "{name}には装備できません。このキャラクターのモーションと向きに対応するフレームがないか、画像が大きすぎてエクスポートできません。代わりに、このキャラクター用に作成してください。",
 		"checkFit": "フィットを確認",
@@ -1247,6 +1252,7 @@
 		"trimUnder": "下の{name}をトリミング"
 	},
 	"export": {
+		"includesShared": "{names}の共有画像が含まれます。",
 		"sheet": {
 			"title": "エクスポート",
 			"back": "戻る",
@@ -1257,7 +1263,10 @@
 			"noZip": "利用できるZIPはありません",
 			"readyNotes": "準備完了・",
 			"seeNotes": "エクスポートの注意事項を確認してください",
-			"free": "無料・編集用のコピーを含みます",
+			"editableSource": "PixelDollの編集用データを含める",
+			"editableSourceHint": "元の画像と編集データを追加し、このZIPをPixelDollで開き直せるようにします。",
+			"directionStrips": "方向別のストリップを含める",
+			"directionStripsHint": "GameMakerなどのツール向けの横長PNGを、ZIPとリンク済みのプロジェクトフォルダーに追加します。",
 			"downloadArtwork": "アートワークのZIPをダウンロード",
 			"downloadSize": "ZIPをダウンロード・{size} KB",
 			"description": "{name}：{detail}"
@@ -1317,7 +1326,7 @@
 			},
 			"generic": {
 				"sub": "カスタム連携",
-				"detail": "レイヤーごとのシートと横並びのフレーム画像に加え、タイミング、ピボット、装備、パレットのデータを出力します。ゲームエンジン側には、これらのルールを読み込むコードが必要です。"
+				"detail": "レイヤー別のスプライトシートに、タイミング、ピボット、装備、パレットのデータが付きます。エンジン側でこれらを読み取るコードが必要です。"
 			},
 			"rpgMaker": {
 				"sub": "歩行シート",
@@ -1572,7 +1581,7 @@
 			"tooManyPixels": "このキャラクターは、繰り返し参照されるフレームを含めて画像のピクセル数が多すぎます。アイテムまたはモーションを減らしてエクスポートしてください。",
 			"tooManyPixelsStates": "このキャラクターは、繰り返し参照されるフレームを含めて画像のピクセル数が多すぎます。ステートを減らして選択するか、モーションを減らしてエクスポートしてください。",
 			"multipleFolders": "このZIPには複数のキャラクターフォルダーが含まれています。キャラクターフォルダーが1つだけのZIPを選んでください。1つのmetadata.jsonに含まれるPixelLabの複数のステートには対応しています。",
-			"unsupportedArchive": "このZIPにはPixelLabのmetadata.jsonまたはPixelDollのproject.jsonが必要です。任意のPNGフォルダーやスプライトシートのZIPには向きとフレームのレイアウトが必要なため、まだ対応していません。",
+			"unsupportedArchive": "このZIPにはPixelLabのmetadata.jsonまたはPixelDollのproject.jsonが必要です。任意のPNGフォルダーやスプライトシートのZIPには向きとフレームのレイアウトが必要なため、まだ対応していません。 PixelDollのエクスポートを開き直すには、ダウンロード前に「PixelDollの編集用データを含める」をオンにしてください。",
 			"incompatible": "このキャラクターには互換性がありません：{details}",
 			"noVisibleBase": "キャラクターに表示可能な素体のフレームがありません。",
 			"archivePixels": "このアーカイブは画像のピクセル数が多すぎます。小さいキャラクターにするか、モーションを減らしてエクスポートしてください。",
@@ -2987,24 +2996,26 @@
 	},
 	"itemDrafts": {
 		"fitPreview": "フィットのプレビュー",
-		"originalPose": "元のポーズ",
-		"addFittedCopy": "調整したコピーをワードローブに追加",
+		"uncheckedFit": "この見た目は現在のポーズに合わない場合があります。",
 		"count": {
 			"other": "{n} 点のデザイン"
 		},
 		"preview": "試着",
 		"sourcePose": "元のポーズ · {pose}",
-		"finish": "{name}をワードローブに追加",
-		"preserve": "このデザインの立ち姿をほかの角度から描きます。動きへの追加は後からワードローブで行えます。",
-		"generateFrames": "ワードローブに追加 · {estimate}",
+		"finish": "{name}を仕上げる",
+		"preserve": "残りの立ち姿を描画し、ワードローブに保存します。",
 		"currentOutfit": "現在のコーディネート",
 		"previews": "デザイン",
 		"add": "ワードローブに追加",
-		"addFree": "装備に追加 · 無料",
-		"reviewFinish": "{name}をワードローブに追加… · {estimate}",
+		"keep": "保存",
+		"finishAction": "仕上げる",
+		"reviewFinish": "{name}を仕上げる · {estimate}",
 		"finishUnavailable": "現在このデザインは追加できません。",
 		"newPreviews": "新しいデザイン",
 		"newLooksDescription": "同じアイテムのデザインをいくつかプレビューして、気に入ったものを仕上げましょう。",
+		"tryingOnName": "{name}を試着中",
+		"backToEquipped": "装備中の見た目に戻る",
+		"showEquippedItems": "装備中のアイテムを表示",
 		"referenceSent": "参照画像はPixelLabに送信されます。",
 		"itemName": "アイテム名",
 		"quantity": "デザインの数",
@@ -3018,7 +3029,7 @@
 		"trashPendingWork": "PixelLabが描き終わってから、ゴミ箱に移してください。",
 		"restoreFolderFirst": "先にスーツケースを復元してから、このデザインを戻してください。",
 		"restoreConflict": "このデザインまたはスーツケースは保存済みの項目と競合します。",
-		"finishShort": "ワードローブに追加… · {estimate}",
+		"finishShort": "仕上げる · {estimate}",
 		"fittingStage": "キャラクターの試着プレビュー"
 	},
 	"newItem": {

@@ -19,6 +19,7 @@
 	import { tick, untrack } from 'svelte';
 	import { exportFormatNames } from './exportFormatNames.ts';
 	import { buildExport } from '../lib/export/build.ts';
+	import { outfitOnlyItem, usedOutfitItems } from '../lib/equipment/outfit-items.ts';
 	import { characterZipId, editableData, saveZip } from './download.svelte.ts';
 	import { ROWS as RPG_ROWS, walkMoves } from '../lib/export/rpg-maker.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
@@ -38,11 +39,12 @@
 		type ExportSettings
 	} from '../lib/store/export-settings.ts';
 	import type { DirectionName, Engine } from '../lib/store/manifest.ts';
-	import { ui, doc, store, toast, currentLook } from './state.svelte.ts';
+	import { ui, doc, store, toast, lookWithSharedPreviews } from './state.svelte.ts';
 	import { displayMove } from './displayMove.ts';
 	import { ChevronRight, Download, Settings2, TriangleAlert } from './icons.ts';
 	import ExportVersionCard from './ExportVersionCard.svelte';
 	import { getLocale, t } from 'svelte-whisper';
+	import { formatList } from './displayDirectionProblem.ts';
 	import ReportButton from './ReportButton.svelte';
 	import type { WhisperKey } from 'svelte-whisper';
 	import { displayMessage } from '../lib/i18n.ts';
@@ -272,9 +274,20 @@
 	} | null>(null);
 	let busy = $state(false);
 	let attempt = $state(0);
-	const m = $derived(store.project?.manifest);
+	let includeEditable = $state(false);
+	const exportView = $derived(store.project && lookWithSharedPreviews(store.project));
+	const m = $derived(exportView?.project.manifest);
+	const sharedNames = $derived(
+		exportView
+			? [
+					...new Set(
+						usedOutfitItems(exportView.project.manifest, exportView.look).map(({ name }) => name)
+					)
+				]
+			: []
+	);
 	const moveRefs = $derived(m?.rig.animations ?? []);
-	const baked = $derived(preferences?.dressedCharacterSheets ?? true);
+	const baked = $derived(preferences?.dressedCharacterSheets ?? false);
 	const catalog = $derived.by(() => {
 		if (!preferences || !ready) return { names: [], warningMessages: [] };
 		const others = savedProjects.filter((p) => p.id !== doc.id).map((p) => p.manifest);
@@ -322,7 +335,14 @@
 				? t('export.outfits.saved')
 				: t('export.outfits.current')
 	);
-	const items = $derived(m ? m.items.filter((i) => i.slot !== 'body') : []);
+	const items = $derived(
+		m && exportView
+			? [
+					...m.items.filter((i) => i.slot !== 'body' && !outfitOnlyItem(i)),
+					...usedOutfitItems(m, exportView.look)
+				]
+			: []
+	);
 	// Studio also flags saved reviews whose findings cannot be attributed to exact artwork in this package.
 	const reviewItems = $derived(
 		(m?.items ?? [])
@@ -536,7 +556,9 @@
 		};
 		// RPG Maker draws only the outfits it exports (current look and saved outfits), so an item none of them wears is not in a sheet
 		const worn = new Set(
-			[doc.items, ...outfits.map((x) => x.items)].flatMap((o) => Object.values(o))
+			[exportView?.look.items ?? doc.items, ...outfits.map((x) => x.items)].flatMap((o) =>
+				Object.values(o)
+			)
 		);
 		for (const it of items.filter((i) => worn.has(i.id))) {
 			const whole: string[] = [];
@@ -566,14 +588,15 @@
 		void attempt;
 		const e = engine,
 			b = baked,
+			editable = includeEditable,
 			w = rpgWalk,
-			p = store.project;
+			prepared = exportView;
 		const rec = store.exportRecord,
 			exportPreferences = preferences;
-		if (!p || !ready || saving) return;
+		if (!prepared || !ready || saving) return;
 		busy = true;
 		result = null;
-		const look = currentLook(p.manifest);
+		const { project: p, look } = prepared;
 		const snapshot = { ...p, manifest: structuredClone(p.manifest) };
 		const actionLayering = exportActionLayering(
 			doc.id,
@@ -604,9 +627,11 @@
 				...(await buildExport(snapshot, {
 					engine: e,
 					baked: b,
+					includeEditable: editable,
+					directionStrips: exportPreferences?.directionStrips,
 					look,
 					settings: exportPreferences!,
-					projectData: editableData(rec),
+					projectData: editable ? editableData(rec) : undefined,
 					rpgWalk: w,
 					actionLayering
 				})),
@@ -721,11 +746,7 @@
 					? t('export.sheet.sourceOnly')
 					: result?.kind === 'failed'
 						? t('export.sheet.noZip')
-						: hasNotes
-							? ''
-							: t(
-									'export.sheet.free'
-								)}{#if ready && !pendingExport && result?.kind !== 'recovery' && result?.kind !== 'failed' && hasNotes}<span
+						: ''}{#if ready && !pendingExport && result?.kind !== 'recovery' && result?.kind !== 'failed' && hasNotes}<span
 				>{t('export.sheet.readyNotes')}
 				<button type="button" class="btn link notes-link" onclick={showNotes}
 					>{t('export.sheet.seeNotes')}</button
@@ -1016,6 +1037,38 @@
 									>{/each}</select
 							></label
 						>{/if}
+					{#if engine === 'generic'}
+						<div class="export-dressed">
+							<label class="check">
+								<input
+									type="checkbox"
+									checked={preferences?.directionStrips ?? false}
+									disabled={saving || !ready}
+									aria-describedby="export-strips-description"
+									onchange={(e) =>
+										changeSetting(e.currentTarget, { directionStrips: e.currentTarget.checked })}
+								/>
+								<span class="settings-label">{t('export.sheet.directionStrips')}</span>
+							</label>
+							<p class="bu-muted settings-description" id="export-strips-description">
+								{t('export.sheet.directionStripsHint')}
+							</p>
+						</div>
+					{/if}
+					<div class="export-dressed">
+						<label class="check">
+							<input
+								type="checkbox"
+								bind:checked={includeEditable}
+								disabled={!ready}
+								aria-describedby="export-editable-description"
+							/>
+							<span class="settings-label">{t('export.sheet.editableSource')}</span>
+						</label>
+						<p class="bu-muted settings-description" id="export-editable-description">
+							{t('export.sheet.editableSourceHint')}
+						</p>
+					</div>
 					<!-- Optional and separate from downloading: its own heading, after the formats it publishes. -->
 					<ProjectFolderButton onopen={() => openSettings('export', 'project-folder')} />
 					{#if ready && !pendingExport && (result?.kind === 'recovery' || result?.kind === 'failed')}
@@ -1041,6 +1094,9 @@
 						</p>
 					{/if}
 					{#if m && result?.kind === 'requested'}
+						{#if sharedNames.length}<p class="bu-notice" data-size="compact" data-tone="info">
+								{t('export.includesShared', { names: formatList(sharedNames) })}
+							</p>{/if}
 						{#if rpg}<p class="muted">
 								{outfits.length
 									? t('export.summary.rpgOutfits', {

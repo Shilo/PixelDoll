@@ -37,7 +37,8 @@ test('public IDs reach paths and runtime equipment without rekeying the editable
 		expect(() => editIdentity(source, internal, hat, undefined, invalid)).toThrow(/Invalid/);
 	const result = await exportFiles(project, {
 		engines: ['phaser', 'godot', 'unity', 'gdevelop'],
-		baked: true
+		baked: true,
+		includeEditable: true
 	});
 	expect(result.errors).toEqual([]);
 	const paths = new Set(result.entries.map((entry) => entry.name));

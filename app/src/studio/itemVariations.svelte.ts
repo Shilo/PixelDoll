@@ -1,3 +1,4 @@
+import { experience } from './experience/state.svelte.ts';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { app, getKeyRevision } from '../lib/app.svelte.ts';
 import { errorMessage } from '../lib/i18n.ts';
@@ -7,7 +8,7 @@ import type { Img } from '../lib/image/png.ts';
 import { cellImg, composeCell } from '../lib/compose/compose.ts';
 import { editGens, putItem, type StandingItemModel } from '../lib/items/items.ts';
 import { requireSlot, slotLadder, SLOTS } from '../lib/items/slots.ts';
-import { fitStandingDirection } from '../lib/rig/directions.ts';
+import { fitStandingDirection, standingFitMirrors } from '../lib/rig/directions.ts';
 import {
 	cellHash,
 	cellKey,
@@ -75,6 +76,7 @@ import {
 	store,
 	syncStoredProject,
 	toast,
+	ui,
 	withKey
 } from './state.svelte.ts';
 
@@ -129,14 +131,12 @@ type Quote = {
 };
 type FinishOffer = { name: string; gens: number; frames: number; tier: number; signature: string };
 type Preview = {
-	originalPose?: true;
 	fitted?: true;
 	projectId: string;
 	version?: string;
 	project: Project;
 	slot: string;
-	item?: string;
-	empty?: boolean;
+	item: string;
 	clip: string;
 	direction: DirectionName;
 	cell: number;
@@ -158,25 +158,43 @@ const draftChanges =
 const refreshSequences = new Map<string, number>();
 let ledgerVersion = '';
 let currentPreview = $state.raw<Preview | undefined>();
+let comparisonExit = $state(0);
+let emptyPreview = $state.raw<{ projectId: string; slot: string }>();
+function previewVersion(ctx: RigCtx, slot: string) {
+	if (
+		ctx.rec.manifest.slots.some((entry) => entry.id === slot) ||
+		SLOTS.some((entry) => entry.id === slot)
+	)
+		return itemVariantVersionInput(ctx.rec, slot);
+}
 function previewVersionMatches(ctx: RigCtx, slot: string, version: string) {
-	return (
-		(ctx.rec.manifest.slots.some((entry) => entry.id === slot) ||
-			SLOTS.some((entry) => entry.id === slot)) &&
-		itemVariantVersionInput(ctx.rec, slot) === version
-	);
+	return previewVersion(ctx, slot) === version;
 }
 export function itemVariationPreview() {
 	const preview = currentPreview;
 	if (!preview || preview.projectId !== doc.id) return;
-	if (preview.originalPose) return preview;
-	if (preview.version === undefined)
-		return itemVariationBaseline(
-			preview.slot,
-			`${preview.clip}/${preview.direction}/${preview.cell}`,
-			preview.empty
-		);
 	const ctx = currentContext();
-	if (ctx && previewVersionMatches(ctx, preview.slot, preview.version)) return preview;
+	if (ctx && preview.version && previewVersionMatches(ctx, preview.slot, preview.version))
+		return preview;
+}
+
+function tryingOn() {
+	return experience.mode === 'preview' && ui.tab === 'wardrobe' && ui.tryOnCharacter === doc.id;
+}
+
+export function activeItemVariationComparison() {
+	if (tryingOn()) return itemVariationPreview();
+}
+
+export function activeEmptyItemSlot() {
+	if (tryingOn() && emptyPreview?.projectId === doc.id) return emptyPreview.slot;
+}
+
+export const itemVariationComparisonExit = () => comparisonExit;
+
+export function endItemVariationComparison() {
+	clearItemVariationPreview();
+	comparisonExit++;
 }
 
 function nameCandidate(draft: Draft, batch: StoredVariationBatch, index: number) {
@@ -214,60 +232,38 @@ function poseFrom(key: CellKey) {
 	const [clip, direction, cell] = key.split('/');
 	return { clip, direction: direction as DirectionName, cell: Number(cell) };
 }
-export function itemVariationBaseline(
-	slot = '',
-	key?: CellKey,
-	empty = false
-): Preview | undefined {
-	const project = store.project;
-	if (!project || doc.loading) return;
+
+function uncheckedFitPose(project: Project, key: CellKey) {
 	const { rig, items } = project.manifest;
-	const body = items.find((item) => item.id === rig.baseItem)?.layers[0];
+	const body = items.find(({ id }) => id === rig.baseItem)?.layers[0];
 	if (!body) return;
 	const hasFrame = (clip: string, direction: DirectionName, cell: number) =>
 		cellImg(project, body, clip, direction, cell)?.data.some((alpha, i) => i % 4 === 3 && alpha);
-	let pose = key && poseFrom(key);
-	if (pose) {
-		const { clip: id, direction, cell } = pose;
-		const clip = rig.animations.find((entry) => entry.id === id);
-		if (
-			!clip ||
-			!Number.isInteger(cell) ||
-			cell < 0 ||
-			cell >= clip.cells ||
-			!rig.directions.some((dir) => dir.id === direction) ||
-			!hasFrame(id, direction, cell)
-		)
-			return;
-	} else {
-		const south =
-			rig.animations.find((clip) => clip.id === DEFAULT_MOVE && hasFrame(clip.id, 'south', 0)) ??
-			rig.animations.find(
-				(clip) =>
-					matchesStanding(rig, clip, 'south', body.cells?.[clip.id]?.south?.[0]) &&
-					hasFrame(clip.id, 'south', 0)
+	const pose = poseFrom(key);
+	if (
+		rig.directions.some(({ id }) => id === pose.direction) &&
+		hasFrame(pose.clip, pose.direction, pose.cell)
+	)
+		return pose;
+	const south =
+		rig.animations.find((clip) => clip.id === DEFAULT_MOVE && hasFrame(clip.id, 'south', 0)) ??
+		rig.animations.find(
+			(clip) =>
+				matchesStanding(rig, clip, 'south', body.cells?.[clip.id]?.south?.[0]) &&
+				hasFrame(clip.id, 'south', 0)
+		);
+	if (south) return { clip: south.id, direction: 'south' as const, cell: 0 };
+	for (const direction of PORTRAIT_FACINGS) {
+		if (!rig.directions.some((dir) => dir.id === direction && !dir.mirrorOf)) continue;
+		for (const clip of rig.animations) {
+			const frame = clip.frames.find(
+				({ cell }) => cell >= 0 && cell < clip.cells && hasFrame(clip.id, direction, cell)
 			);
-		if (south) pose = { clip: south.id, direction: 'south', cell: 0 };
-		else
-			for (const direction of PORTRAIT_FACINGS) {
-				if (!rig.directions.some((dir) => dir.id === direction && !dir.mirrorOf)) continue;
-				for (const clip of rig.animations) {
-					const frame = clip.frames.find(
-						({ cell }) =>
-							Number.isInteger(cell) &&
-							cell >= 0 &&
-							cell < clip.cells &&
-							hasFrame(clip.id, direction, cell)
-					);
-					if (!frame) continue;
-					pose = { clip: clip.id, direction, cell: frame.cell };
-					break;
-				}
-				if (pose) break;
-			}
+			if (frame) return { clip: clip.id, direction, cell: frame.cell };
+		}
 	}
-	if (pose) return { projectId: doc.id, project, slot, empty, ...pose };
 }
+
 export function itemVariationEligible(slot: string) {
 	const ctx = currentContext();
 	return !!slot && !!ctx && !!quoteItemVariants(ctx, slot);
@@ -308,14 +304,11 @@ export function itemVariationSaving(candidateId: string) {
 }
 export function clearItemVariationPreview() {
 	currentPreview = undefined;
+	emptyPreview = undefined;
 }
-export function compareItemVariationBatch(batchId: string, empty = false, key?: CellKey) {
-	const batch = cache.get(doc.id)?.find((entry) => entry.id === batchId);
-	currentPreview =
-		batch &&
-		((key ? itemVariationBaseline(batch.slot, key, empty) : undefined) ??
-			itemVariationBaseline(batch.slot, batch.key as CellKey, empty) ??
-			itemVariationBaseline(batch.slot, undefined, empty));
+
+export function previewEmptyItemSlot(slot: string) {
+	emptyPreview = { projectId: doc.id, slot };
 }
 
 export function itemVariationReviewPoses(candidateId: string) {
@@ -331,11 +324,12 @@ export function previewItemVariation(batchId: string, candidateId: string, key?:
 		!batch.candidates.some((item) => item.id === candidateId) ||
 		!review?.result.preview ||
 		review.draft.rigId !== doc.id ||
-		(!batch.originalPose && !previewVersionMatches(ctx, batch.slot, batch.version))
+		batch.originalPose ||
+		!previewVersionMatches(ctx, batch.slot, batch.version)
 	)
 		return;
+	emptyPreview = undefined;
 	currentPreview = {
-		originalPose: batch.originalPose,
 		projectId: doc.id,
 		version: batch.version,
 		project: review.result.preview,
@@ -347,47 +341,133 @@ export function previewItemVariation(batchId: string, candidateId: string, key?:
 	};
 }
 
-export async function directionFits(batchId: string, candidateId: string) {
+type DirectionLookFit = Pick<
+	NonNullable<Awaited<ReturnType<typeof fitStandingDirection>>>,
+	'images'
+> & {
+	unchecked?: true;
+	item: Item;
+	projectId: string;
+	version: string;
+	cell: number;
+	clip: string;
+	direction: DirectionName;
+	batchId: string;
+	sourcePixels: Awaited<ReturnType<typeof cellHash>>;
+};
+export type { DirectionLookFit };
+
+export async function directionFits(
+	batchId: string,
+	candidateId: string
+): Promise<DirectionLookFit[]> {
 	const ctx = currentContext();
 	const batch = ctx?.rec.itemVariations?.[batchId];
-	const source = ctx && reviews.get(reviewKey(ctx.rec.id, candidateId))?.result.preview;
+	const review = ctx && reviews.get(reviewKey(ctx.rec.id, candidateId))?.result;
+	const source = review?.preview;
 	const item = source?.manifest.items.find(({ id }) => id === candidateId);
-	if (!ctx || !batch?.directionSource || !source || !item) return [];
+	if (!ctx || !batch?.directionSource || !review || !source || !item) return [];
 	const { clip, direction, cell } = poseFrom(batch.plan.cell);
-	if (cell !== 0) return [];
+	const sourceFrame = sourceCell(review, batch);
+	if (cell !== 0 || !sourceFrame) return [];
 	const rig = ctx.rec.manifest.rig;
-	const version = itemVariantVersionInput(ctx.rec, item.slot);
-	const id = `item-${crypto.randomUUID()}`;
+	const version = previewVersion(ctx, item.slot);
+	if (!version) return [];
+	const sourcePixels = await cellHash(sourceFrame.layer);
+	const itemDetails = {
+		id: candidateId,
+		name: item.name,
+		slot: item.slot,
+		prompt: item.prompt,
+		materials: item.materials,
+		status: 'accepted',
+		mirror: rig.directions.some(({ mirrorOf }) => mirrorOf) ? 'flip' : 'generate',
+		baseHash: rig.baseHash,
+		provenance: item.provenance
+	} satisfies Omit<Item, 'layers'>;
 	const fits = await Promise.all(
 		rig.directions.map(async (view) => {
 			const fit = await fitStandingDirection(source, item, direction, ctx.project, view, clip);
-			if (!fit) return;
+			if (!fit?.alignedOutline || !standingFitMirrors(ctx.project, clip, fit.authored, fit.layers))
+				return;
 			const fitted: Item = {
-				id,
-				name: item.name,
-				slot: item.slot,
-				prompt: item.prompt,
-				materials: item.materials,
-				status: 'accepted',
-				mirror: rig.directions.some(({ mirrorOf }) => mirrorOf) ? 'flip' : 'generate',
+				...itemDetails,
 				layers: fit.layers,
 				...(fit.cut && { baseCut: { [clip]: { [fit.authored]: [fit.cut] } } }),
-				baseHash: rig.baseHash,
-				coverage: [`${clip}/${fit.authored}/0`],
-				provenance: item.provenance
+				coverage: [`${clip}/${fit.authored}/0`]
 			};
-			return { ...fit, item: fitted, projectId: ctx.rec.id, version, clip, direction: view.id };
+			return {
+				...fit,
+				item: fitted,
+				projectId: ctx.rec.id,
+				version,
+				clip,
+				cell: 0,
+				direction: view.id,
+				batchId,
+				sourcePixels
+			};
 		})
 	);
-	return fits
+	const mismatch = (fit: NonNullable<(typeof fits)[number]>) =>
+		fit.alignment.different / fit.alignment.union;
+	const ranked = fits
 		.filter((fit) => fit !== undefined)
 		.sort(
 			(a, b) =>
-				a.alignment.different / a.alignment.union - b.alignment.different / b.alignment.union
+				mismatch(a) - mismatch(b) ||
+				Number(b.direction === direction) - Number(a.direction === direction)
 		);
+	const groups = new Map<DirectionName, DirectionLookFit>();
+	// A mirrored facing and its authored source share the same saved coverage.
+	for (const fit of ranked) if (!groups.has(fit.authored)) groups.set(fit.authored, fit);
+	if (groups.size) return [...groups.values()];
+
+	// Keep the generated layers at their original offsets when registration cannot be verified.
+	const pose = uncheckedFitPose(ctx.project, batch.plan.cell);
+	if (!pose) return [];
+	const target = rig.animations.find(({ id }) => id === pose.clip);
+	if (!target) return [];
+	const images: DirectionLookFit['images'] = new Map();
+	const layers = await Promise.all(
+		item.layers.map(async (layer) => {
+			const artwork = cellImg(source, layer, clip, direction, cell);
+			const hash = artwork ? await cellHash(artwork) : null;
+			if (artwork && hash) images.set(hash, artwork);
+			const cells = Array<NonNullable<typeof hash> | null>(target.cells).fill(null);
+			cells[pose.cell] = hash;
+			return { ...layer, cells: { [pose.clip]: { [pose.direction]: cells } } };
+		})
+	);
+	if (!images.size) return [];
+	return [
+		{
+			unchecked: true,
+			projectId: ctx.rec.id,
+			version,
+			clip: pose.clip,
+			direction: pose.direction,
+			cell: pose.cell,
+			batchId,
+			sourcePixels,
+			images,
+			item: {
+				...itemDetails,
+				layers,
+				coverage: [`${pose.clip}/${pose.direction}/${pose.cell}`]
+			}
+		}
+	];
 }
 
-export type DirectionLookFit = Awaited<ReturnType<typeof directionFits>>[number];
+export function directionFitVersion(slot: string) {
+	const ctx = currentContext();
+	return ctx ? previewVersion(ctx, slot) : undefined;
+}
+
+export function currentDirectionFit(fit: DirectionLookFit) {
+	return doc.id === fit.projectId && directionFitVersion(fit.item.slot) === fit.version;
+}
 
 export function previewDirectionFit(fit: DirectionLookFit) {
 	const ctx = currentContext();
@@ -399,6 +479,7 @@ export function previewDirectionFit(fit: DirectionLookFit) {
 		return;
 	const manifest = structuredClone(ctx.project.manifest);
 	putItem(manifest, fit.item, [...slotLadder(manifest.rig), requireSlot(manifest, fit.item.slot)]);
+	emptyPreview = undefined;
 	currentPreview = {
 		fitted: true,
 		projectId: ctx.rec.id,
@@ -407,9 +488,10 @@ export function previewDirectionFit(fit: DirectionLookFit) {
 		item: fit.item.id,
 		clip: fit.clip,
 		direction: fit.direction,
-		cell: 0,
+		cell: fit.cell,
 		project: { manifest, images: new Map([...ctx.project.images, ...fit.images]) }
 	};
+	return true;
 }
 
 export async function saveDirectionFit(fit: DirectionLookFit) {
@@ -426,7 +508,27 @@ export async function saveDirectionFit(fit: DirectionLookFit) {
 		before.manifest.items.some(({ id }) => id === fit.item.id)
 	)
 		throw error();
+	const batch = before.itemVariations?.[fit.batchId];
+	if (
+		!batch?.directionSource ||
+		removedCandidate(batch, fit.item.id) ||
+		removedArt(batch, fit.sourcePixels)
+	)
+		throw error();
+	const checked = new Map<string, Review>();
+	const jobs = new Map(queue.snapshot().jobs.map((job) => [job.id, job]));
+	const remaining = await readBatch({ ...ctx, rec: before }, batch, jobs, checked);
+	const review = checked.get(fit.item.id);
+	const source = review && sourceCell(review.result, batch);
+	if (!source || (await cellHash(source.layer)) !== fit.sourcePixels) throw error();
 	const after = structuredClone(before);
+	consumeVariation(
+		after,
+		fit.batchId,
+		fit.item.id,
+		fit.sourcePixels,
+		remaining.candidates.length === 1 ? stableStringify(batch) : undefined
+	);
 	const item = { ...fit.item, exportId: newItemExportId(after.manifest.items, fit.item.id) };
 	putItem(after.manifest, item, [
 		...slotLadder(after.manifest.rig),
@@ -437,7 +539,7 @@ export async function saveDirectionFit(fit: DirectionLookFit) {
 	const step = await prepareArtworkStep(
 		{
 			projectId: fit.projectId,
-			label: message('itemDrafts.addFittedCopy'),
+			label: message('itemDrafts.add'),
 			before,
 			after,
 			action: 'restore'
@@ -447,6 +549,7 @@ export async function saveDirectionFit(fit: DirectionLookFit) {
 	await duringCharacterEdit(() => db.saveIdleCharacter(before, after, blobs, 'restore'));
 	recordArtworkStep(fit.projectId, step);
 	await refreshAfterSaving(fit.projectId);
+	await refreshItemVariations(fit.projectId);
 }
 
 const error = changedItemVariant;
@@ -1136,6 +1239,26 @@ export async function acceptItemVariation(batchId: string, candidateId: string) 
 	await refreshItemVariations(ctx.rec.id);
 }
 
+function consumeVariation(
+	rec: StoredProject | undefined,
+	batchId: string,
+	candidateId: string,
+	pixels: string,
+	lastCandidateSnapshot?: string
+) {
+	replaceBatch(rec, batchId, (current) => {
+		if (removedCandidate(current, candidateId) || removedArt(current, pixels)) throw error();
+		// A Restore may have brought back a sibling while this candidate was being saved.
+		const stillLast =
+			lastCandidateSnapshot !== undefined && lastCandidateSnapshot === stableStringify(current);
+		current.accepted.push(candidateId);
+		(current.acceptedArt ??= []).push(pixels);
+		delete current.finishes[candidateId];
+		if (!remainingCount(current) || (stillLast && Object.keys(current.finishes).length === 0))
+			delete rec!.itemVariations![batchId];
+	});
+}
+
 async function saveVariation(
 	ctx: RigCtx,
 	batch: StoredVariationBatch,
@@ -1149,17 +1272,7 @@ async function saveVariation(
 		const pixels = await assertUsableSource(ctx, draft, batch);
 		const lastCandidateSnapshot = onlyCandidate ? stableStringify(batch) : undefined;
 		await acceptItem(draft, ctx, result, false, (rec) => {
-			replaceBatch(rec, batch.id, (current) => {
-				if (removedCandidate(current, candidateId) || removedArt(current, pixels)) throw error();
-				// A Restore may have brought back a sibling while this candidate was being saved.
-				const stillLast =
-					lastCandidateSnapshot !== undefined && lastCandidateSnapshot === stableStringify(current);
-				current.accepted.push(candidateId);
-				(current.acceptedArt ??= []).push(pixels);
-				delete current.finishes[candidateId];
-				if (!remainingCount(current) || (stillLast && Object.keys(current.finishes).length === 0))
-					delete rec.itemVariations![batch.id];
-			});
+			consumeVariation(rec, batch.id, candidateId, pixels, lastCandidateSnapshot);
 		});
 		if (currentPreview?.projectId === ctx.rec.id && currentPreview.item === candidateId)
 			clearItemVariationPreview();

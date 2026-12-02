@@ -146,6 +146,29 @@ export const EXPORT_SLOT_NAMES: ReadonlyMap<string, string> = new Map(
 );
 export const exportSlotName = (id: string) => EXPORT_SLOT_NAMES.get(id) ?? id;
 
+/** Existing custom keys that overlap a built-in export name take the first free numeric suffix. */
+export function exportSlotIds(slots: readonly Pick<Slot, 'id'>[]): Map<string, string> {
+	const builtins = new Set(EXPORT_SLOT_NAMES.values());
+	const customs = slots.map(({ id }) => id).filter((id) => !EXPORT_SLOT_NAMES.has(id));
+	const taken = new Set([...builtins, ...customs]);
+	const ids = new Map<string, string>();
+	for (const { id } of slots) {
+		const name = EXPORT_SLOT_NAMES.get(id);
+		if (name) ids.set(id, name);
+	}
+	for (const id of customs) {
+		if (!builtins.has(id)) {
+			ids.set(id, id);
+			continue;
+		}
+		let n = 2;
+		while (taken.has(`${id}_${n}`)) n++;
+		ids.set(id, `${id}_${n}`);
+		taken.add(`${id}_${n}`);
+	}
+	return ids;
+}
+
 export function requireSlot(source: SlotSource, id: string): Slot {
 	const slots: readonly Slot[] = Array.isArray(source)
 		? source

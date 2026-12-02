@@ -1,4 +1,3 @@
-import { atlasName } from '../../src/lib/export/phaser.ts';
 import { expect, test } from 'vitest';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { decodePngBytes } from '../../src/lib/image/pngraw.ts';
@@ -92,7 +91,8 @@ test('all engine exports preserve body and equipment palettes, tuck masks, mirro
 		before = structuredClone(p.manifest);
 	const exported = await exportFiles(p, {
 		engines: ['generic', 'godot', 'unity', 'phaser', 'aseprite'],
-		baked: true
+		baked: true,
+		includeEditable: true
 	});
 	expect(exported.errors).toEqual([]);
 	expect(p.manifest).toEqual(before);
@@ -109,7 +109,7 @@ test('all engine exports preserve body and equipment palettes, tuck masks, mirro
 				0,
 				bakedFrame(p.manifest)
 			);
-			const baked = await decodePngBytes(files.get(`baked/${preset.id}/idle.png`)!);
+			const baked = await decodePngBytes(files.get(`sprites/outfits/${preset.id}/idle.png`)!);
 			const row = p.manifest.rig.directions.findIndex((d) => d.id === dir);
 			expectBytes(baked.data.slice(row * 64 * 64 * 4, (row + 1) * 64 * 64 * 4), expected.data, dir);
 		}
@@ -122,10 +122,15 @@ test('all engine exports preserve body and equipment palettes, tuck masks, mirro
 	const unity = JSON.parse(text.decode(files.get('unity/pixeldoll_unity.json')));
 	expect(unity.preset).toContainEqual({ slot: 'base', item: overlay.id });
 	expect(unity.items.find((it: { id: string }) => it.id === overlay.id)).toBeTruthy();
-	const phaser = JSON.parse(
-		text.decode(files.get(`phaser/${atlasName(overlay.id, 'main', 'idle')}`))
-	);
-	expect(phaser.frames.idle_west_0.pivot).toEqual({ x: 0.5, y: 60 / 64 });
+	const layer = overlay.layers[0];
+	expect(layer.pivot).toEqual({ x: 32, y: 60 });
+	expect(layer.cell).toEqual({ w: 64, h: 64 });
+	expect(await decodePngBytes(files.get(layer.sheets!.idle)!)).toMatchObject({
+		w: 64,
+		h: 192
+	});
+	expect(files.has('phaser/PaperdollContainer.js')).toBe(true);
+	expect([...files.keys()].filter((name) => /^phaser\/.*\.json$/.test(name))).toEqual([]);
 	const ase = await readAseprite(files.get('aseprite/Colored.aseprite')!);
 	expect(ase.layers.find((l) => l.name === 'base.base')!.visible).toBe(true);
 	const flat = makeImg(ase.w, ase.h);

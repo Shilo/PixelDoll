@@ -11,6 +11,8 @@ The [shared JavaScript runtime and cross-engine API contract](architecture/javas
 
 For the Windows desktop preview, see [installation and first use](user-guide.md#use-the-windows-desktop-app-with-ai-apps), [AI client setup](agent-integration.md), and [desktop and MCP architecture](architecture/desktop-mcp.md).
 
+The [export style guide](architecture/export-style-guide.md) defines the character package layout, optional files and native entry points shared by ZIPs and linked project folders.
+
 To diagnose and fix what a user reported (a Library backup with or without debugging details, a problem report, pasted errors), hand it to an agent with the [debug-user-report skill](../.agents/skills/debug-user-report/SKILL.md); see [how to use it](handoff/debug-user-report-skill.md#using-the-skill).
 
 For a new agent-led research and implementation cycle, invoke the [repeatable paper-doll improvement workflow](handoff/paperdoll-improvement-cycle.md). It covers repository review, online discovery, local source and tool experiments, independent challenge, live PixelLab testing, and verified improvements.

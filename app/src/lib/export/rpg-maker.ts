@@ -205,7 +205,7 @@ export const walkMove = (m: Manifest, id?: string) => {
 	return all.find((a) => a.id === id) ?? all[0];
 };
 
-/** One sheet per outfit in `layout`, at the zip root, plus a README; or an Error whose message starts with "RPG Maker: ".
+/** One sheet per outfit in `layout`, at the package root, plus instructions for its README.
  *  Steps come from the walk move `walkId` (see `walkMove`). Moves, views and keypoints come from the source project (the
  *  exported manifest drops cells); outfits, colors and the baked frame from the exported manifest `m`. */
 export function rpgMakerFiles(
@@ -214,7 +214,7 @@ export function rpgMakerFiles(
 	layout: RpgLayout,
 	walkId?: string | { publicWalkId: string | null; sourceKeys: ReadonlyMap<string, string> },
 	appearanceCells?: Map<string, Set<string>>
-): { files: OutFile[]; warnings: string[]; warningMessages: Map<string, Message> } {
+): { files: OutFile[]; guide: string; warnings: string[]; warningMessages: Map<string, Message> } {
 	const src = p.manifest,
 		{ rig } = src,
 		have = new Set(rig.directions.map((d) => d.id)),
@@ -387,29 +387,25 @@ export function rpgMakerFiles(
 			);
 		files.push({ name: layout === 'vx' ? `$${base}.png` : `${base}.png`, data });
 	}
-	files.push({
-		name: 'README.txt',
-		data:
-			(layout === 'vx'
-				? `Copy the PNG files at the top of this export into img/characters (RPG Maker MZ, MV) or Graphics/Characters
+	const guide =
+		(layout === 'vx'
+			? `Copy the PNG files at the top of this export into img/characters (RPG Maker MZ, MV) or Graphics/Characters
 (VX Ace, VX), then pick one as an actor or event image. One sheet per outfit (outfits that look the same share one); the
 "$" prefix tells the engine the image holds one character.
 Rows: down, left, right, up. The middle column is the standing frame, the outer ones are walk steps.
 MZ and MV use 48 px tiles, VX Ace and VX 32 px tiles; their built-in characters are about one tile tall.
 `
-				: `Copy the PNG files at the top of this export into Graphics/Characters (RPG Maker XP or Pokemon Essentials), then pick one
+			: `Copy the PNG files at the top of this export into Graphics/Characters (RPG Maker XP or Pokemon Essentials), then pick one
 as an actor or event image. One sheet per outfit (outfits that look the same share one).
 Rows: down, left, right, up. The first column is the standing frame, then step, passing, other step.
 XP uses 32 px tiles; its built-in characters are 32 x 48.
 `) +
-			`Sheets keep your character's own size (PixelDoll never scales pixel art): a larger Body stands taller than built-in characters.
+		`Sheets keep your character's own size (PixelDoll never scales pixel art): a larger Body stands taller than built-in characters.
 The steps are picked from your walk move automatically, where the feet are furthest apart, with the feet-together frames
 between them. Feet sit on the bottom row, centered; empty space around the art is trimmed, so speech balloons sit just
 above the head. Diagonal views, idle and action moves have no place in this format.
-project.json and cells/ are PixelDoll's editable copy (Import it to keep working); the game does not need them.
-`
-	});
-	return { files, warnings, warningMessages };
+`;
+	return { files, guide, warnings, warningMessages };
 }
 
 type Placed = { im: Img; dy: number };

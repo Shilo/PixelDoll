@@ -4,7 +4,8 @@ import { translate } from '../../src/lib/items/items.ts';
 import {
 	addStandingDirectionFit,
 	configureDirections,
-	fitStandingDirection
+	fitStandingDirection,
+	standingFitMirrors
 } from '../../src/lib/rig/directions.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { flipH } from '../../src/lib/rig/mirror.ts';
@@ -38,7 +39,19 @@ test('South-only standing gear can be previewed on mirrored East without replaci
 	const fit = await fitStandingDirection(project, hat, 'south', target, east, 'rest');
 	expect(fit?.alignment).toEqual({ dx: -1, dy: 1, different: 0, union: 1 });
 	expect(fit?.authored).toBe('west');
+	expect(fit?.alignedOutline).toBe(true);
 	expect(fit?.cut).toEqual([51 * 64 + 44]);
+	expect(standingFitMirrors(target, 'rest', 'west', fit!.layers)).toBe(true);
+	const targetBody = target.manifest.items.find(({ id }) => id === rig.baseItem)!;
+	const transparentRgb = flipH(west);
+	transparentRgb.data[0] = 200;
+	const transparentRgbHash = await cellHash(transparentRgb);
+	target.images.set(transparentRgbHash, transparentRgb);
+	targetBody.layers[0].cells!.rest.east = [transparentRgbHash];
+	expect(standingFitMirrors(target, 'rest', 'west', fit!.layers)).toBe(true);
+	targetBody.layers[0].cells!.rest.east = [hash];
+	expect(standingFitMirrors(target, 'rest', 'west', fit!.layers)).toBe(false);
+	delete targetBody.layers[0].cells!.rest.east;
 	const sourceHat = cellImg(project, hat.layers[0], 'rest', 'south', 0)!;
 	const authored = fit!.images.get(fit!.layers[0].cells!.rest.west![0]!)!;
 	expect(flipH(authored).data).toEqual(translate(sourceHat, -1, 1).data);
@@ -61,4 +74,49 @@ test('South-only standing gear can be previewed on mirrored East without replaci
 	project.images.set(edgeHash, atEdge);
 	hat.layers[0].cells!.rest.south = [edgeHash];
 	expect(await fitStandingDirection(project, hat, 'south', target, east, 'rest')).toBeUndefined();
+});
+
+test('standing fit distinguishes an outline variation from a displaced silhouette', async () => {
+	const source = await equipmentFixture();
+	const [body, item] = source.manifest.items;
+	const hash = body.layers[0].cells!.rest.south![0]!;
+	const makeBody = (x: number, y: number) => {
+		const image = makeImg(64, 64);
+		for (let dy = 0; dy < 3; dy++)
+			for (let dx = 0; dx < 3; dx++)
+				image.data.set([80, 40, 20, 255], ((y + dy) * image.w + x + dx) * 4);
+		return image;
+	};
+	const from = makeBody(20, 50);
+	source.images.set(hash, from);
+	const target = structuredClone(source);
+	const to = makeBody(20, 50);
+	to.data.set([80, 40, 20, 255], (52 * to.w + 23) * 4);
+	target.images.set(hash, to);
+	const view = { id: 'south' } as const;
+	expect(
+		(await fitStandingDirection(source, item, 'south', target, view, 'rest'))?.alignedOutline
+	).toBe(true);
+	const stray = makeBody(20, 50);
+	stray.data.set([80, 40, 20, 255], (52 * stray.w + 19) * 4);
+	target.images.set(hash, stray);
+	const stable = await fitStandingDirection(source, item, 'south', target, view, 'rest');
+	expect(stable?.alignment).toEqual({ dx: 0, dy: 0, different: 1, union: 10 });
+	const diagonal = makeBody(20, 50);
+	diagonal.data.set([80, 40, 20, 255], (53 * diagonal.w + 23) * 4);
+	target.images.set(hash, diagonal);
+	expect(
+		(await fitStandingDirection(source, item, 'south', target, view, 'rest'))?.alignedOutline
+	).toBe(true);
+	const hole = makeBody(20, 50);
+	hole.data[(51 * hole.w + 21) * 4 + 3] = 0;
+	target.images.set(hash, hole);
+	expect(
+		(await fitStandingDirection(source, item, 'south', target, view, 'rest'))?.alignedOutline
+	).toBe(false);
+	target.images.set(hash, to);
+	to.data.set([80, 40, 20, 255], (52 * to.w + 27) * 4);
+	expect(
+		(await fitStandingDirection(source, item, 'south', target, view, 'rest'))?.alignedOutline
+	).toBe(false);
 });

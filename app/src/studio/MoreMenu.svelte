@@ -13,6 +13,7 @@
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { popoverFocus } from './experience/focus.ts';
 	import { experience } from './experience/state.svelte.ts';
+	import { activeItemVariationComparison } from './itemVariations.svelte.ts';
 	import { showTipsAgain, tipsEnabled } from './tips/tips.svelte.ts';
 	import DemoCopyRow from './DemoCopyRow.svelte';
 	import PopoverArrow from './PopoverArrow.svelte';
@@ -146,7 +147,7 @@
 		{#if studio}<FullscreenButton row onactivate={closeOptions} />{/if}
 		{#if studio && hasEnabledAudio()}<AudioSettingsButton row onactivate={closeOptions} />{/if}
 		<!-- Narrow phones move Inspect here from the playback bar so its controls keep full-size targets. -->
-		{#if studio && experience.mode === 'preview'}<button
+		{#if studio && experience.mode === 'preview' && !activeItemVariationComparison()}<button
 				class="row bu-action mobile-inspect"
 				data-trail="more.inspect"
 				data-variant="quiet"

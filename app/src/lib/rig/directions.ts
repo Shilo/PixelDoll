@@ -39,28 +39,78 @@ export function directionAlignment(source: Img, target: Img) {
 	if (!from || !to || source.w !== target.w || source.h !== target.h) return;
 	const dx = to.x0 - from.x0,
 		dy = to.y0 - from.y0;
-	let different = 0;
-	let union = 0;
-	for (let y = Math.min(0, dy); y < Math.max(target.h, source.h + dy); y++) {
-		for (let x = Math.min(0, dx); x < Math.max(target.w, source.w + dx); x++) {
-			const sx = x - dx,
-				sy = y - dy;
-			const a = (sy * source.w + sx) * 4;
-			const b = (y * target.w + x) * 4;
-			const aa = sx >= 0 && sx < source.w && sy >= 0 && sy < source.h ? source.data[a + 3] : 0;
-			const ba = x >= 0 && x < target.w && y >= 0 && y < target.h ? target.data[b + 3] : 0;
-			if (!aa && !ba) continue;
-			union++;
+	const compare = (dx: number, dy: number) => {
+		let different = 0;
+		let union = 0;
+		for (let y = Math.min(0, dy); y < Math.max(target.h, source.h + dy); y++) {
+			for (let x = Math.min(0, dx); x < Math.max(target.w, source.w + dx); x++) {
+				const sx = x - dx,
+					sy = y - dy;
+				const a = (sy * source.w + sx) * 4;
+				const b = (y * target.w + x) * 4;
+				const aa = sx >= 0 && sx < source.w && sy >= 0 && sy < source.h ? source.data[a + 3] : 0;
+				const ba = x >= 0 && x < target.w && y >= 0 && y < target.h ? target.data[b + 3] : 0;
+				if (!aa && !ba) continue;
+				union++;
+				if (
+					aa !== ba ||
+					source.data[a] !== target.data[b] ||
+					source.data[a + 1] !== target.data[b + 1] ||
+					source.data[a + 2] !== target.data[b + 2]
+				)
+					different++;
+			}
+		}
+		return { dx, dy, different, union };
+	};
+	let best = compare(dx, dy);
+	if (!best.different) return best;
+	// A stray outline pixel can move the bounding box without moving the body.
+	for (let y = dy - 1; y <= dy + 1; y++) {
+		for (let x = dx - 1; x <= dx + 1; x++) {
+			if (x === dx && y === dy) continue;
+			const candidate = compare(x, y);
+			const score = candidate.different * best.union - best.different * candidate.union;
 			if (
-				aa !== ba ||
-				source.data[a] !== target.data[b] ||
-				source.data[a + 1] !== target.data[b + 1] ||
-				source.data[a + 2] !== target.data[b + 2]
+				score < 0 ||
+				(score === 0 && Math.abs(x) + Math.abs(y) < Math.abs(best.dx) + Math.abs(best.dy))
 			)
-				different++;
+				best = candidate;
 		}
 	}
-	return { dx, dy, different, union };
+	return best;
+}
+
+/** Small changes along the pixel outline can keep the same fit. A displaced interior cannot. */
+function standingOutlinesAlign(source: Img, target: Img, dx: number, dy: number) {
+	const opaque = (image: Img, x: number, y: number) =>
+		x >= 0 && y >= 0 && x < image.w && y < image.h && image.data[(y * image.w + x) * 4 + 3] > 0;
+	const outline = (image: Img, x: number, y: number) =>
+		!opaque(image, x - 1, y) ||
+		!opaque(image, x + 1, y) ||
+		!opaque(image, x, y - 1) ||
+		!opaque(image, x, y + 1);
+	const near = (image: Img, x: number, y: number) => {
+		for (let sy = y - 1; sy <= y + 1; sy++)
+			for (let sx = x - 1; sx <= x + 1; sx++) if (opaque(image, sx, sy)) return true;
+		return false;
+	};
+	for (let y = Math.min(0, dy); y < Math.max(target.h, source.h + dy); y++) {
+		for (let x = Math.min(0, dx); x < Math.max(target.w, source.w + dx); x++) {
+			const sx = x - dx;
+			const sy = y - dy;
+			const a = opaque(source, sx, sy);
+			const b = opaque(target, x, y);
+			if (
+				a !== b &&
+				!(a
+					? outline(source, sx, sy) && near(target, x, y)
+					: outline(target, x, y) && near(source, sx, sy))
+			)
+				return false;
+		}
+	}
+	return true;
 }
 
 /** Never cut through visible artwork. An empty layer stays empty. */
@@ -143,11 +193,34 @@ export async function fitStandingDirection(
 	if (!images.size) return;
 	return {
 		alignment,
+		alignedOutline: standingOutlinesAlign(a, b, dx, dy),
 		authored,
 		layers,
 		images,
 		cut: cutIndices.length ? cutIndices.sort((a, b) => a - b) : undefined
 	};
+}
+
+/** A linked view can display the same fit when the body and item frames share the rig's reflection. */
+export function standingFitMirrors(
+	project: Project,
+	clip: string,
+	authored: DirectionName,
+	layers: Item['layers']
+) {
+	const { rig, items } = project.manifest;
+	const mirrored = rig.directions.filter(({ mirrorOf }) => mirrorOf === authored);
+	if (!mirrored.length) return true;
+	const body = items.find(({ id }) => id === rig.baseItem)?.layers[0];
+	const source = body && cellImg(project, body, clip, authored, 0);
+	if (!source || !layers.every((layer) => centeredMirrorFrame(rig, layerFrame(rig, layer))))
+		return false;
+	const flipped = flipH(source);
+	return mirrored.every(({ id }) => {
+		const target = cellImg(project, body, clip, id, 0);
+		const alignment = target && directionAlignment(flipped, target);
+		return alignment?.dx === 0 && alignment.dy === 0 && alignment.different === 0;
+	});
 }
 
 export function addStandingDirectionFit(

@@ -1,5 +1,5 @@
 // Real pinned engines, no PixelLab calls or application dependencies installed.
-// node --experimental-transform-types app/scripts/verify-phaser-export.mjs [--zip actual-ui-export.zip]
+// node --experimental-transform-types app/scripts/verify-phaser-export.mjs [--zip actual-ui-export.zip] [--legacy-zip earlier-export.zip]
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { unzip } from '../src/lib/store/zip.ts';
 import { bakedSheetPath } from '../src/lib/export/paths.ts';
+import { PAPERDOLL_JS } from '../src/lib/export/phaser.ts';
 import { reviewArchives } from './export-review-fixtures.mjs';
 
 const app = fileURLToPath(new URL('..', import.meta.url));
@@ -17,7 +18,8 @@ const { values } = parseArgs({
 		versions: { type: 'string' },
 		'vendor-dir': { type: 'string' },
 		output: { type: 'string' },
-		zip: { type: 'string', multiple: true }
+		zip: { type: 'string', multiple: true },
+		'legacy-zip': { type: 'string', multiple: true }
 	}
 });
 const versions = (values.versions ?? process.env.PHASER_VERSIONS ?? '3.80.1,3.90.0,4.1.0').split(
@@ -61,6 +63,15 @@ for (const file of values.zip ?? [])
 		fixture: false,
 		zip: new Uint8Array(await readFile(file))
 	});
+for (const file of values['legacy-zip'] ?? [])
+	archives.push({
+		label: basename(file) + ' with current shared runtime',
+		fixture: false,
+		legacy: true,
+		zip: new Uint8Array(await readFile(file))
+	});
+const embeddedRuntimePath = '/hero/phaser/PaperdollContainer.js';
+const sharedRuntimePath = '/pixeldoll-phaser/PaperdollContainer.js';
 for (const archive of archives) {
 	archive.files = await unzip(archive.zip);
 	const manifest = JSON.parse(new TextDecoder().decode(archive.files.get('manifest.json')));
@@ -68,15 +79,29 @@ for (const archive of archives) {
 		manifest.presets.map((preset) => [
 			preset.id,
 			Object.fromEntries(
-				manifest.rig.animations.map((move) => [move.id, bakedSheetPath(preset.id, move.id)])
+				manifest.rig.animations.map((move) => {
+					const path = bakedSheetPath(preset.id, move.id);
+					return [
+						move.id,
+						archive.files.has(path) ? path : path.replace(/^sprites\/outfits\//, 'baked/')
+					];
+				})
 			)
 		])
 	);
 	archive.sha256 = sha(archive.zip);
-	assert(
-		archive.files.has('phaser/PaperdollContainer.js'),
-		`${archive.label} must contain a Phaser export.`
-	);
+	if (archive.legacy)
+		assert(
+			[...archive.files.keys()].some(
+				(path) => path.startsWith('phaser/') && path.endsWith('.json')
+			),
+			`${archive.label} must contain earlier Phaser atlas files.`
+		);
+	else
+		assert(
+			archive.files.has('phaser/PaperdollContainer.js'),
+			`${archive.label} must contain a Phaser export.`
+		);
 }
 
 const browser = await chromium.launch({ headless: true }),
@@ -106,9 +131,10 @@ try {
 						label = `${bundle.version} ${renderer} ${archive.label} ${control}`;
 					page.on('pageerror', (error) => errors.push(error.message));
 					try {
-						let runtime = new TextDecoder().decode(
-							archive.files.get('phaser/PaperdollContainer.js')
-						);
+						const runtimePath = archive.legacy ? sharedRuntimePath : embeddedRuntimePath;
+						let runtime = archive.legacy
+							? PAPERDOLL_JS
+							: new TextDecoder().decode(archive.files.get('phaser/PaperdollContainer.js'));
 						if (control === 'old-duration') {
 							assert(
 								runtime.includes('duration: f.ms }'),
@@ -168,6 +194,7 @@ try {
 								image.data.set(applyPalette({ ...source, data: rounded.data }, table).data);`
 							);
 						}
+						const atlasRequests = [];
 						await page.route('**/*', (route) => {
 							const url = new URL(route.request().url());
 							if (url.origin !== 'https://game.test') return route.abort();
@@ -177,8 +204,10 @@ try {
 									body: '<!doctype html><html><body style="margin:0"></body></html>'
 								});
 							const name = decodeURIComponent(url.pathname.slice('/hero/'.length));
+							if (archive.legacy && name.startsWith('phaser/') && name.endsWith('.json'))
+								atlasRequests.push(name);
 							const bytes =
-								name === 'phaser/PaperdollContainer.js'
+								url.pathname === runtimePath
 									? new TextEncoder().encode(runtime)
 									: archive.files.get(name);
 							return bytes
@@ -197,8 +226,16 @@ try {
 						let data, failure;
 						try {
 							data = await page.evaluate(
-								async ({ renderer, fixture, control, bakedPaths, stateMove, turns }) => {
-									const api = await import('/hero/phaser/PaperdollContainer.js');
+								async ({
+									renderer,
+									fixture,
+									control,
+									bakedPaths,
+									stateMove,
+									turns,
+									runtimePath
+								}) => {
+									const api = await import(runtimePath);
 									return new Promise((resolve, reject) => {
 										const timeout = setTimeout(
 											() => reject(new Error('Engine initialization timeout')),
@@ -762,7 +799,8 @@ try {
 									control,
 									bakedPaths: archive.bakedPaths,
 									stateMove: archive.state ? 'ready-stance' : null,
-									turns: !!archive.adversarial
+									turns: !!archive.adversarial,
+									runtimePath
 								}
 							);
 						} catch (error) {
@@ -801,6 +839,7 @@ try {
 							assert.equal(data.version, bundle.version);
 							assert.equal(data.renderer, renderer === 'CANVAS' ? 1 : 2);
 							assert.deepEqual(errors, []);
+							assert.deepEqual(atlasRequests, [], 'The shared runtime fetched legacy atlas JSON.');
 							results.push({ label, passed: true, ...data, errors });
 						}
 						console.log('PASS ' + label);

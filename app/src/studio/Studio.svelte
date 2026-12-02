@@ -21,6 +21,7 @@
 	import { alertOnTop, sheetBrowserBack } from './sheetExit.ts';
 	import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
 	import Experience from './experience/Experience.svelte';
+	import { activeItemVariationComparison } from './itemVariations.svelte.ts';
 	import { onMount, untrack } from 'svelte';
 	import { app, refreshBalance } from '../lib/app.svelte.ts';
 	import { queue } from '../lib/pixellab/queue.ts';
@@ -231,7 +232,7 @@
 	// one playback clock for every visible sprite (D1 §3.6 rule 5)
 	$effect(() => {
 		const a = view.anim;
-		if (!a || !ui.playing) return;
+		if (!a || !ui.playing || activeItemVariationComparison()) return;
 		const t = setTimeout(() => ui.frame++, a.frames[ui.frame % a.frames.length].ms);
 		return () => clearTimeout(t);
 	});
@@ -492,7 +493,8 @@
 		}
 		if (mod && e.altKey && e.key.toLowerCase() === 'i') {
 			e.preventDefault();
-			if (m) ui.sheet = ui.sheet === 'inspect' ? null : 'inspect';
+			if (m && !activeItemVariationComparison())
+				ui.sheet = ui.sheet === 'inspect' ? null : 'inspect';
 			return;
 		}
 		if (mod || e.altKey || !m) return;

@@ -730,6 +730,8 @@
 		"opensInANewTab": "(s’ouvre dans un nouvel onglet)"
 	},
 	"outfits": {
+		"sharedItemFrom": "{name} de {character}",
+		"includesShared": "Cette tenue inclura {names}.",
 		"outfits": "Tenues",
 		"saveALookToSwitchBetweenOutfits": "Enregistrez un look pour passer d’une tenue à l’autre dans votre jeu.",
 		"outfitName": "Nom de la tenue",
@@ -796,6 +798,7 @@
 		"thisRemovesTheMoveFromTheBody": "Le corps et chaque objet perdent leurs images. Vous pouvez récupérer le mouvement pendant jusqu’à 30 jours.",
 		"demoRenameLocked": "Les mouvements et états de la démo ne peuvent pas être renommés",
 		"removeOutfit": "Ses objets restent dans la garde-robe. Vous pouvez le récupérer dans la corbeille pendant 30 jours.",
+		"removeOutfitWithShared": "Vous pouvez le récupérer dans la corbeille pendant 30 jours.",
 		"demoOutfitLocked": "Les tenues propres à la démo ne peuvent pas être supprimées",
 		"labelDeleteDemoOutfit": "Supprimer…",
 		"deleteDemoOutfit": "La démo n’a pas de corbeille : cette tenue est supprimée. Annuler la récupère jusqu’au rechargement.",
@@ -944,6 +947,9 @@
 		"ownItemsOnly": "Ses propres objets uniquement"
 	},
 	"wardrobe": {
+		"sharedPreviewOnly": "Aperçu uniquement",
+		"sharedPreviewFailed": "Impossible de prévisualiser cet objet : {reason}",
+		"sharedPreviewUnavailable": "Cet objet ne peut plus être porté ici.",
 		"addFavorite": "Ajouter aux favoris",
 		"removeFavorite": "Retirer des favoris",
 		"favorite": "Favori",
@@ -990,14 +996,13 @@
 		"copiedFrom": "Copié depuis {from}",
 		"copiedFree": "Copié gratuitement depuis {from}.",
 		"statusNote": "{status}.",
+		"hiddenForTryOn": "Masqué pendant l’essayage",
 		"hiddenNote": "Masqué par un autre objet.",
 		"twoHandedNote": "Occupe les deux mains.",
 		"fromOthers": "Provenance : {sources}. Porter un objet ajoute cette catégorie à {name}.",
 		"source": "Provenance : {from}",
 		"sourceFree": "Objet gratuit provenant de {from}",
 		"sourceNote": "Provenance : {from}.",
-		"sourceSameBody": "Objet de {from}, qui a le même corps. Pour le porter, il sera copié ici à l’identique, sans frais.",
-		"sourceCopy": "Objet de {from}. Pour le porter, il sera copié ici sans frais.",
 		"cannotWear": "Ne peut pas être porté",
 		"cannotWearNote": "Impossible de porter cet objet sur {name} : il n’a pas d’images pour les animations et directions de ce personnage, ou son visuel est trop grand pour être exporté. Créez plutôt une version adaptée à ce personnage.",
 		"checkFit": "Vérifier l’ajustement",
@@ -1284,6 +1289,7 @@
 		"trimUnder": "Rogner {name} dessous"
 	},
 	"export": {
+		"includesShared": "Inclut les images partagées de {names}.",
 		"sheet": {
 			"title": "Export",
 			"back": "Retour",
@@ -1294,7 +1300,10 @@
 			"noZip": "Aucun ZIP disponible",
 			"readyNotes": "Prêt ·",
 			"seeNotes": "voir les notes d’export",
-			"free": "Gratuit · inclut une copie modifiable",
+			"editableSource": "Inclure les données modifiables de PixelDoll",
+			"editableSourceHint": "Ajoute les images originales et les données d’édition pour que tu puisses rouvrir ce ZIP dans PixelDoll.",
+			"directionStrips": "Inclure les bandes par direction",
+			"directionStripsHint": "Ajoute au ZIP et au dossier de projet lié des PNG horizontaux pour des outils comme GameMaker.",
 			"downloadArtwork": "Télécharger le ZIP des visuels",
 			"downloadSize": "Télécharger le ZIP · {size} Ko",
 			"description": "{name} : {detail}"
@@ -1354,7 +1363,7 @@
 			},
 			"generic": {
 				"sub": "Intégration personnalisée",
-				"detail": "Feuilles de sprites et bandes d’animation par calque, avec durées, pivots, données d’équipement et palettes. Votre moteur a besoin de code pour interpréter ces données."
+				"detail": "Planches de sprites par calque avec durées, pivots, équipement et palettes. Ton moteur a besoin de code pour lire ces règles."
 			},
 			"rpgMaker": {
 				"sub": "Sprites de marche",
@@ -1623,7 +1632,7 @@
 			"tooManyPixels": "Ce personnage contient trop de pixels d’image, références d’images répétées comprises. Exportez moins d’objets ou d’animations.",
 			"tooManyPixelsStates": "Ce personnage contient trop de pixels d’image, références d’images répétées comprises. Sélectionnez moins d’états ou exportez moins d’animations.",
 			"multipleFolders": "Ce ZIP contient plusieurs dossiers de personnages. Choisissez un ZIP contenant un seul dossier de personnage ; les états PixelLab d’un même metadata.json sont pris en charge.",
-			"unsupportedArchive": "Ce ZIP nécessite un metadata.json PixelLab ou un project.json PixelDoll. Les dossiers de PNG quelconques et les ZIP de feuilles de sprites nécessitent une disposition des directions et des images ; ils ne sont pas encore pris en charge.",
+			"unsupportedArchive": "Ce ZIP nécessite un metadata.json PixelLab ou un project.json PixelDoll. Les dossiers de PNG quelconques et les ZIP de feuilles de sprites nécessitent une disposition des directions et des images ; ils ne sont pas encore pris en charge. Pour rouvrir une exportation PixelDoll, active « Inclure les données modifiables de PixelDoll » avant de la télécharger.",
 			"incompatible": "Le personnage n’est pas compatible : {details}",
 			"noVisibleBase": "Le personnage n’a aucune image de base visible.",
 			"archivePixels": "Cette archive contient trop de pixels d’image. Exportez un personnage plus petit ou moins d’animations.",
@@ -3072,25 +3081,27 @@
 	},
 	"itemDrafts": {
 		"fitPreview": "Aperçu de l’ajustement",
-		"originalPose": "Pose d’origine",
-		"addFittedCopy": "Ajouter la copie ajustée à la garde-robe",
+		"uncheckedFit": "Ce look peut être mal aligné sur la pose actuelle.",
 		"count": {
 			"one": "{n} modèle",
 			"other": "{n} modèles"
 		},
 		"preview": "Essayer",
 		"sourcePose": "Pose source · {pose}",
-		"finish": "Ajouter {name} à la garde-robe",
-		"preserve": "Nous dessinerons ce modèle sous les autres angles en position debout. Vous pourrez l’ajouter aux mouvements depuis la garde-robe.",
-		"generateFrames": "Ajouter à la garde-robe · {estimate}",
+		"finish": "Terminer {name}",
+		"preserve": "Dessine les vues debout restantes, puis enregistre le look dans la garde-robe.",
 		"currentOutfit": "Tenue actuelle",
 		"previews": "Modèles",
 		"add": "Ajouter à la garde-robe",
-		"addFree": "Ajouter à la garde-robe · Gratuit",
-		"reviewFinish": "Ajouter {name} à la garde-robe… · {estimate}",
+		"keep": "Garder",
+		"finishAction": "Terminer",
+		"reviewFinish": "Terminer {name} · {estimate}",
 		"finishUnavailable": "Ce modèle ne peut pas être ajouté pour le moment.",
 		"newPreviews": "Nouveaux modèles",
 		"newLooksDescription": "Prévisualisez plusieurs modèles d’un même objet, puis finalisez vos préférés.",
+		"tryingOnName": "Essayage de {name}",
+		"backToEquipped": "Revenir à l’équipement",
+		"showEquippedItems": "Afficher les objets équipés",
 		"referenceSent": "PixelLab recevra votre image de référence.",
 		"itemName": "Nom de l’objet",
 		"quantity": "Combien de modèles ?",
@@ -3104,7 +3115,7 @@
 		"trashPendingWork": "Attendez que PixelLab ait fini de dessiner avant de placer cet élément dans la corbeille.",
 		"restoreFolderFirst": "Récupérez d’abord la valise, puis ce modèle.",
 		"restoreConflict": "Ce modèle ou cette valise est en conflit avec un élément déjà enregistré.",
-		"finishShort": "Ajouter à la garde-robe… · {estimate}",
+		"finishShort": "Terminer · {estimate}",
 		"fittingStage": "Aperçu de l’essayage"
 	},
 	"newItem": {

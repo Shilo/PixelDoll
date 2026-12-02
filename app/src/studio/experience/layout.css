@@ -461,7 +461,8 @@
 .compact-playback .playback-move {
 	flex: 1 1 auto;
 }
-.compact-playback :is(.playback-inspect, .playback-mount, .playback-still, .playback-sep) {
+.compact-playback :is(.playback-inspect, .playback-mount, .playback-still),
+.compact-playback .playback-bar:not(.comparison-bar) > .playback-sep {
 	display: none !important;
 }
 .compact-playback :is(.mobile-inspect, .mobile-mount) {

@@ -486,8 +486,8 @@ ${name}` !== typedAtStart || reference !== openedReference
 			data-trail="newItem.make"
 			onclick={go}
 			>{#if variation}
-				{#if finishOffer?.gens === 0}{t('itemDrafts.addFree')}{:else}
-					{t('itemDrafts.generateFrames', {
+				{#if finishOffer?.gens === 0}{t('itemDrafts.keep')}{:else}
+					{t('itemDrafts.finishShort', {
 						estimate: t('moves.estimate', {
 							gens: finishOffer ? formatNumber(finishOffer.gens) : '–'
 						})

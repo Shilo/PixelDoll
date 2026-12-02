@@ -64,7 +64,7 @@ test('every engine export carries the agent map and its own engine reference', a
 	for (const engine of engines) {
 		const doc = text(result.entries as { name: string; data: unknown }[], `docs/${engine}.md`);
 		expect(doc, engine).toContain('#');
-		expect(doc, engine).toContain(`${engine}/README`);
+		expect(doc, engine).toContain(engine === 'generic' ? 'manifest.json' : `${engine}/README`);
 	}
 	// Only the selected engines get a reference.
 	expect(result.entries.some((entry) => entry.name === 'docs/rpg-maker.md')).toBe(false);
@@ -106,10 +106,9 @@ test('the agent files cover every engine the app can export', () => {
 	for (const file of files) expect(typeof file.data).toBe('string');
 });
 
-// Every path an engine doc sends a reader to must be in that engine's ZIP, and the root README must name the moves and
-// outfits the manifest carries. This is what keeps the shipped docs honest as the exporters change.
+// The files named as integration entry points must exist in their target package.
 const ENGINE_FILES: Record<string, string[]> = {
-	generic: ['generic/README.txt'],
+	generic: ['sprites/layers/base/base/main/idle.png'],
 	godot: ['godot/Paperdoll.tscn', 'godot/paperdoll.gd', 'godot/library.tres'],
 	unity: ['unity/Runtime/Paperdoll.cs', 'unity/Editor/PixelDollImporter.cs'],
 	phaser: ['phaser/PaperdollContainer.js', 'phaser/types.d.ts'],
@@ -133,7 +132,7 @@ test('each engine doc names files that the export really contains', async () => 
 			`docs/${engine}.md`,
 			'README.txt',
 			'manifest.json',
-			`${engine}/README.txt`,
+			...(engine === 'generic' ? [] : [`${engine}/README.txt`]),
 			...expected
 		]) {
 			expect(names.has(path), `${engine}: ${path}`).toBe(true);
@@ -143,24 +142,24 @@ test('each engine doc names files that the export really contains', async () => 
 	}
 });
 
-test('the root README names every move and outfit the manifest carries', async () => {
+test('the first entry guides readers to the manifest and the files actually included', async () => {
 	const project = await fixture();
-	const result = await exportFiles(project, { engines: ['generic'], baked: false });
-	expect(result.errors).toEqual([]);
-	const readme = text(result.entries as { name: string; data: unknown }[], 'README.txt');
-	const manifest = JSON.parse(
-		text(result.entries as { name: string; data: unknown }[], 'manifest.json')
-	) as {
-		rig: { animations: { id: string }[] };
-		presets: { id: string; name: string }[];
-		materials: unknown[];
-	};
-	for (const move of manifest.rig.animations) expect(readme, move.id).toContain(move.id);
-	const outfits = readme.slice(readme.indexOf('Outfits:'));
-	for (const [index, preset] of manifest.presets.entries()) {
-		expect(outfits, preset.id).toContain(`(${preset.id})`);
-		if (index === 0) expect(outfits).toContain('starts the character');
+	const lean = await exportFiles(project, { engines: ['generic'], baked: false });
+	const expanded = await exportFiles(project, {
+		engines: ['generic'],
+		baked: true,
+		directionStrips: true,
+		includeEditable: true
+	});
+	for (const result of [lean, expanded]) {
+		expect(result.errors).toEqual([]);
+		expect(result.entries[0].name).toBe('README.txt');
+		const readme = new TextDecoder().decode(result.entries[0].data);
+		expect(readme).toContain('Read manifest.json');
+		expect(readme).toContain('docs/generic.md');
+		expect(readme).toContain('sprites/layers/');
+		expect(readme).not.toContain('sprites/palettes/');
+		for (const path of ['sprites/outfits/', 'extras/strips/', 'source/project.json'])
+			expect(readme.includes(path), path).toBe(result === expanded);
 	}
-	// A character with no named variants must say so instead of promising a recolor that selects nothing.
-	expect(readme).toContain('no named color variants');
 });

@@ -50,7 +50,7 @@ import { directoryTarget, type FolderTarget } from '../lib/project-folder/target
 import { readExportSettings } from '../lib/store/export-settings.ts';
 import type { Engine } from '../lib/store/manifest.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
-import { characterZipId, editableData, exportSource } from './download.svelte.ts';
+import { characterZipId, exportSource } from './download.svelte.ts';
 import { exportActionLayering } from './exportLayering.ts';
 import { openSettings } from './settingsNavigation.svelte.ts';
 import {
@@ -259,14 +259,13 @@ export async function loadFolderLink(characterId: string) {
 async function snapshot(id: string) {
 	if (doc.id === id) await prepareWorkspaceExport();
 	else if (!store.projects.some((p) => p.id === id)) return null;
-	const { project, look, record, missingImages } = await exportSource(id);
+	const { project, look, missingImages } = await exportSource(id);
 	// A saved character whose artwork cannot all be read would publish a broken export over a working one.
 	if (missingImages) return null;
 	const manifest = structuredClone(project.manifest);
 	return {
 		project: { ...project, manifest },
 		look,
-		projectData: editableData(record),
 		actionLayering: exportActionLayering(id, manifest.rig.animations, true)
 	};
 }
@@ -289,7 +288,6 @@ const fingerprint = (
 				input.project.manifest,
 				[...input.project.images].map(([hash, image]) => [hash, image.w, image.h]),
 				input.look,
-				input.projectData,
 				input.actionLayering
 			])
 		)
@@ -323,10 +321,10 @@ async function buildFiles(
 		]);
 	const result = await buildExport(input.project, {
 		engine: link.engine,
-		baked: settings.dressedCharacterSheets ?? true,
+		baked: settings.dressedCharacterSheets,
+		directionStrips: settings.directionStrips,
 		look: input.look,
 		settings,
-		projectData: input.projectData,
 		rpgWalk: rpg ? walkMoves(input.project.manifest)[0]?.id : undefined,
 		actionLayering:
 			settings.actionLayers && ACTION_LAYER_ENGINES.includes(link.engine)

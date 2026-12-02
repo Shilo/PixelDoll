@@ -11,7 +11,8 @@
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import { successorFocus } from './experience/focus.ts';
 	import { Download } from './icons.ts';
-	import { doc, openRename } from './state.svelte.ts';
+	import { outfitOnlyItem } from '../lib/equipment/outfit-items.ts';
+	import { doc, openRename, store } from './state.svelte.ts';
 	import { downloadOutfitZip } from './download.svelte.ts';
 	import {
 		outfitHasTrash,
@@ -32,6 +33,12 @@
 		fallback: () => HTMLElement | undefined;
 		children: Snippet;
 	} = $props();
+	const hasSharedArtwork = $derived.by(() => {
+		const m = store.project?.manifest;
+		const look = m?.presets.find((preset) => preset.id === id);
+		const worn = new Set(Object.values(look?.items ?? {}));
+		return m?.items.some((item) => outfitOnlyItem(item) && worn.has(item.id)) ?? false;
+	});
 	let entry = $state<HTMLElement>();
 	let trashing = $state(false),
 		deleting = $state(false);
@@ -96,7 +103,9 @@
 {#if trashing}
 	<TrashDialog
 		{name}
-		body={t('savedActions.removeOutfit')}
+		body={hasSharedArtwork
+			? t('savedActions.removeOutfitWithShared')
+			: t('savedActions.removeOutfit')}
 		oncancel={() => (trashing = false)}
 		onconfirm={async () => {
 			const land = successorFocus(entry, fallback);
