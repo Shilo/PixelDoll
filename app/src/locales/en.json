@@ -18,7 +18,7 @@
 		"open": "Open"
 	},
 	"recentlyDeleted": {
-		"empty": "Nothing here. Characters, items, categories, moves and states you move to Trash stay for up to 30 days.",
+		"empty": "Trash is empty.",
 		"kept": "Kept for up to 30 days, up to 50 entries.",
 		"restoreNamed": "Restore {name}",
 		"deleteForeverNamed": "Delete {name} forever",
@@ -41,7 +41,9 @@
 			"category": "Category",
 			"move": "Move",
 			"state": "State",
-			"outfit": "Outfit"
+			"outfit": "Outfit",
+			"shopDraft": "Look",
+			"shopFolder": "Suitcase"
 		},
 		"errors": {
 			"gone": "This is no longer in Trash.",
@@ -57,8 +59,6 @@
 		},
 		"restoring": "Restoring…",
 		"confirmBodyCharacter": "Everything else of it in the Trash is deleted too. This cannot be undone.",
-		"confirmRestore": "Press again to restore",
-		"confirmRestoreNamed": "Press again to restore {name}",
 		"daysLeft": {
 			"one": "{count} day left",
 			"other": "{count} days left"
@@ -121,6 +121,7 @@
 			"title": "Delete all local work?",
 			"body": "Characters, outfits, drafts, Trash and Activity on this device are deleted permanently. This cannot be undone. PixelDoll reloads afterward.",
 			"generating": "Finish or dismiss pending generation work before deleting local work. Nothing was deleted.",
+			"review": "Save or discard your previews in Activity before deleting local work. Nothing was deleted.",
 			"uncertain": "Some PixelLab calls may have been charged without a result. Review and clear them in Activity first. Nothing was deleted.",
 			"otherTabs": "Close other PixelDoll tabs and windows, then try again. Nothing was deleted.",
 			"unsupported": "This browser cannot confirm that other PixelDoll tabs are closed, so nothing was deleted.",
@@ -327,13 +328,14 @@
 		"mirrorFrom": "Mirror {name} from {source}"
 	},
 	"directionProblem": {
+		"slightTurnMirror": "Keep the mirrored facing. It needs its own slight-turn artwork to be used independently.",
 		"offCenterLayer": "This character has an off-center layer that cannot be mirrored.",
 		"keepOne": "Keep at least one direction.",
 		"duplicate": "A direction can only be used once.",
 		"unavailable": "That direction is not available for this character.",
 		"mirrorSource": "Keep {source} or turn off its {mirror} mirror.",
 		"moveArtwork": "Keep a direction with artwork for {moves}.",
-		"equipmentArtwork": "Keep a direction with artwork for {items}, or move those items to the Trash first."
+		"equipmentArtwork": "Keep a direction with artwork for {items}."
 	},
 	"directionNames": {
 		"south": "South",
@@ -461,6 +463,14 @@
 		"noGenerationDetailsWereSavedForThis": "No generation details were saved for this character."
 	},
 	"directionsSheet": {
+		"earlierArtwork": "Download earlier directions",
+		"skipFit": "Skip fitting",
+		"fitDirection": "Preview {from} on {to}",
+		"keepsLooks": "Try on looks stay saved on their original pose.",
+		"previewLabel": "Character base preview",
+		"previewRemoved": "{direction} will be removed",
+		"confirmUnlink": "Turning off mirroring for {directions} keeps the current frames as an independent view.",
+		"itemsWithoutArtwork": "These items stay in your wardrobe but will have no artwork in the kept directions: {items}.",
 		"characterUnavailable": "This saved character is no longer available.",
 		"removed": {
 			"one": "Removed {count} direction",
@@ -706,7 +716,8 @@
 		"titleDrawBehindThePreviousLayer": "Draw behind the previous layer",
 		"backward": "Backward",
 		"makeFor": "Make for {move}",
-		"hideWhenWorn": "Checked items are hidden while {name} is worn."
+		"hideWhenWorn": "Checked items are hidden while {name} is worn.",
+		"showWholeUnder": "Show all of {slot} under it"
 	},
 	"newCharacterButton": {
 		"newCharacter": "New character",
@@ -719,11 +730,19 @@
 		"opensInANewTab": "(opens in a new tab)"
 	},
 	"outfits": {
+		"sharedItemFrom": "{name} from {character}",
+		"includesShared": "This outfit will include {names}.",
 		"outfits": "Outfits",
 		"saveALookToSwitchBetweenOutfits": "Save a look to switch between outfits in your game.",
 		"outfitName": "Outfit name",
 		"saveCurrentLook": "Save current look",
-		"noMatchingOutfits": "No matching outfits"
+		"noMatchingOutfits": "No matching outfits",
+		"noItems": "No items",
+		"defaultColors": "Default colors",
+		"colorsChanged": {
+			"one": "{count} color changed",
+			"other": "{count} colors changed"
+		}
 	},
 	"pwaNotice": {
 		"readyToUpdateReloading": "Ready to update. Reloading…",
@@ -779,6 +798,7 @@
 		"thisRemovesTheMoveFromTheBody": "The body and every item lose the frames for this move. You can bring it back for up to 30 days.",
 		"demoRenameLocked": "The demo’s moves and states can’t be renamed",
 		"removeOutfit": "Its items stay in the Wardrobe. You can bring it back from the Trash for up to 30 days.",
+		"removeOutfitWithShared": "You can bring it back from the Trash for up to 30 days.",
 		"demoOutfitLocked": "The demo’s own outfits can’t be deleted",
 		"labelDeleteDemoOutfit": "Delete…",
 		"deleteDemoOutfit": "The demo has no Trash, so this outfit is deleted. Undo brings it back until you reload.",
@@ -857,6 +877,16 @@
 		"makeYourOwn": "Make your own",
 		"labelMakeMissingEquipmentFrames": "Make missing equipment frames"
 	},
+	"tabGuidance": {
+		"ownerChanged": "The tab running PixelDoll changed. Check your open PixelDoll tabs or windows and try again.",
+		"checking": "Checking for saved work in this tab.",
+		"storageBlocked": "Close the older PixelDoll tabs or windows, then reload this one.",
+		"findOwner": "Look for “{title}” in your browser’s tabs or windows.",
+		"findStorage": "Open PixelDoll tabs or windows include {titles}.",
+		"continueHere": "Continue in this tab",
+		"waiting": "Waiting for the other tab to finish its work.",
+		"unavailable": "This tab couldn’t take over. Check the other tab for work or reviews, then try again."
+	},
 	"studio": {
 		"workspaceCopyTabTitle": "Workspace copy · PixelDoll",
 		"previewTitle": "Pre-release · v{version}",
@@ -891,6 +921,7 @@
 		"riderPoseMissing": "No {directions}",
 		"riderPoseHides": "Hidden while riding, no art for this pose: {items}",
 		"otherTab": "Other tab",
+		"tabTitle": "Tab · {title}",
 		"updateToVVersion": "Update to v{version}",
 		"pixelLabAccount": "PixelLab account",
 		"lightMode": "Light mode",
@@ -916,6 +947,9 @@
 		"ownItemsOnly": "Own items only"
 	},
 	"wardrobe": {
+		"sharedPreviewOnly": "Preview only",
+		"sharedPreviewFailed": "Could not preview the item: {reason}",
+		"sharedPreviewUnavailable": "This item can no longer be worn here.",
 		"addFavorite": "Add to favorites",
 		"removeFavorite": "Remove from favorites",
 		"favorite": "Favorite",
@@ -962,14 +996,13 @@
 		"copiedFrom": "Copied from {from}",
 		"copiedFree": "Copied from {from} for free.",
 		"statusNote": "{status}.",
+		"hiddenForTryOn": "Hidden during try-on",
 		"hiddenNote": "Hidden by another item.",
 		"twoHandedNote": "Uses both hands.",
 		"fromOthers": "From {sources}. Wearing an item adds this category to {name}.",
 		"source": "From {from}",
 		"sourceFree": "Free from {from}",
 		"sourceNote": "From {from}.",
-		"sourceSameBody": "From {from}, the same body: wearing it copies it here exactly, for free.",
-		"sourceCopy": "From {from}. Wearing it copies it here for free.",
 		"cannotWear": "Can’t be worn",
 		"cannotWearNote": "It can’t be worn on {name}: it has no frames for this character’s moves and views, or its art is too large to export. Make one for this character instead.",
 		"checkFit": "Check fit",
@@ -1012,6 +1045,7 @@
 		"movesOffMounted": "Moves are picked in Preview. Mounted movement follows the Riding pose in Mount settings.",
 		"movesOffWalking": "Moves are picked in Preview. Play mode settings choose what plays here.",
 		"tabWardrobe": "Wardrobe",
+		"tabShop": "Try on",
 		"tabColors": "Colors",
 		"tabOutfits": "Outfits",
 		"tabStates": "States",
@@ -1250,9 +1284,12 @@
 		"notRecorded": "Saved, but this change cannot be undone: some of its frames are no longer stored.",
 		"busy": "Wait for the last Undo or Redo to finish. If it never does, reload the page.",
 		"notInHistory": "This step is no longer in the history.",
-		"saveFailed": "Your latest changes could not be saved. Resolve the storage error, then try again."
+		"saveFailed": "Your latest changes could not be saved. Resolve the storage error, then try again.",
+		"showWholeUnder": "Show all of {name} under it",
+		"trimUnder": "Trim {name} under it"
 	},
 	"export": {
+		"includesShared": "Includes shared artwork for {names}.",
 		"sheet": {
 			"title": "Export",
 			"back": "Back",
@@ -1490,7 +1527,7 @@
 		"standingState": "Standing pose state",
 		"standingStateHint": "Uses this state’s static directional views.",
 		"movesTitle": "Moves to import",
-		"movesHint": "Moves keep the appearance of their source state. Uncheck any versions you do not want.",
+		"movesHint": "Moves keep their state’s look.",
 		"stateMoves": {
 			"one": "{name} · {count} move",
 			"other": "{name} · {count} moves"
@@ -1516,15 +1553,14 @@
 		"previewNamed": "Preview {name}",
 		"character": "character",
 		"untitledCharacter": "Untitled character",
-		"libraryCounts": "{directions} · {moves}",
 		"count": {
 			"states": {
 				"one": "{count} state",
 				"other": "{count} states"
 			},
 			"separateItems": {
-				"one": "{count} separate item",
-				"other": "{count} separate items"
+				"one": "{count} equipment item",
+				"other": "{count} equipment items"
 			}
 		},
 		"previousCharacterPage": "Previous character page",
@@ -1538,23 +1574,20 @@
 		"previewZip": "Preview character ZIP",
 		"previewCharacter": "Preview character",
 		"preview": "Preview",
-		"appearanceTip": "Clothes drawn on the character can show under gear.",
-		"appearanceTipPath": "To remove or change them after import:",
-		"appearanceTipSteps": "Press {name} in top bar → press {action}",
+		"appearanceTip": "Clothes drawn on the body can show under gear. To change them later, use {action}.",
 		"previewArtwork": "Character import preview",
 		"stalePreview": "Showing the last preview. Update your selections to continue.",
 		"previewSummary": "{directions} · {states} · {moves} · {items}",
+		"previewSummaryNoItems": "{directions} · {states} · {moves}",
 		"updatingPreview": "Updating preview…",
 		"characterName": "Character name",
-		"directionsHint": "Use the arrows to keep or skip views. A mirror button flips the opposite view. Turn it off before importing to keep the original artwork, or keep the flipped frames as an independent view when there’s no original.",
+		"directionsHint": "Keep or skip views with the arrows. A mirror button flips the opposite view.",
 		"replaceDirectionArt": "This import replaces the original artwork for {directions} in this copy. The source is unchanged.",
 		"unavailablePresets": "Unavailable presets need views that this ZIP is missing.",
 		"directionsToImport": "Directions to import",
 		"previewDirection": "Preview: {direction}",
 		"noDirections": "No directions selected",
 		"previewDirectionLabel": "Preview direction",
-		"setupNext": "Review pose setup after import",
-		"setupNextHint": "Dress, preview, export, or make a move right away. You can review pose setup later from the character menu.",
 		"saving": "Saving your local copy…",
 		"preparing": "Preparing your character…",
 		"note": "Free · saves a new local copy",
@@ -1564,7 +1597,6 @@
 		"untitledState": "Untitled state",
 		"warning": {
 			"noRoom": "Room for moves was not added because this character has too many image pixels. Use Adjust frame after importing to add it.",
-			"fixedBase": "Set up the pose rig to fit gear. You can make moves and states before setup.",
 			"frameCounts": "“{move}” has different frame counts by direction. Its directions were imported as separate moves to keep every original frame and direction length.",
 			"skippedMove": "“{move}” was left out: its animation frames could not be read. Export it again with individual numbered frames.",
 			"skippedDirection": "“{move}” facing {direction} was left out: its frames are empty, missing or out of order.",
@@ -1573,7 +1605,14 @@
 			"upscaledBase": "The standing artwork looks like a {scale}x upscale. It is kept as it is: items made from it cost more pixels, mix pixel sizes and recolor less cleanly. Import the original 1x art if you can.",
 			"detailsDropped": "Some saved character details were damaged and were left out. Set up its pose rig again if needed.",
 			"historyDropped": "Some edit history could not be kept. This can limit restoring original artwork.",
-			"compressedBase": "The standing artwork looks compressed or resampled: many of its colors appear only once. It is kept as it is: items made from it are harder to cut out, recolor and line up. Import the original art if you can."
+			"compressedBase": "The standing artwork looks compressed or resampled: many of its colors appear only once. It is kept as it is: items made from it are harder to cut out, recolor and line up. Import the original art if you can.",
+			"stateMovesLeftOut": "Moves from “{state}” were left out: that state uses a different character size or camera view. Import it as its own character.",
+			"paperDollPoses": "Only the base pose was imported. Other paper-doll poses were left out.",
+			"paperDollVariant": "“{item}” was left out: it has no artwork in this export.",
+			"paperDollLayers": "Some frames of “{item}” were left out: they do not fit the character's frames.",
+			"tooManyMoves": "Only the first {kept} moves were imported; {left} more were left out. A character holds up to 99 moves besides Standing.",
+			"obliqueView": "PixelLab drew this character in oblique view. Its artwork is kept as is; new items and moves use the high top-down camera, so check how they line up.",
+			"skippedOversized": "“{move}” facing {direction} was left out: its art reaches outside the character's frame."
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1625,9 +1664,45 @@
 			"frameImage": "{path} is not a PNG or exceeds the import size limit.",
 			"cutPixels": "{path} would lose {cut} visible pixels in a {frame} px cell. Import a smaller character; artwork is never rescaled.",
 			"emptyFrame": "{path} is an empty frame.",
-			"nameLength": "Enter a character name of 1–60 characters."
+			"nameLength": "Enter a character name of 1–60 characters.",
+			"paperDollShape": "This paper-doll export has an invalid paperdoll.json. Download it again from PixelLab.",
+			"paperDollFile": "This paper-doll export is missing {path}. Download it again from PixelLab.",
+			"pixelLabPending": "PixelLab is still generating this character. Try importing again when it finishes.",
+			"pixelLabNotFound": "PixelLab could not find this character.",
+			"pixelLabFailed": "PixelLab could not finish generating this character, so there is nothing to import.",
+			"pixelLabExport": "PixelLab export failed ({status}). Try again later.",
+			"pixelLabTooLarge": "This character ZIP exceeds the 64 MB import limit.",
+			"pixelLabEmpty": "PixelLab returned an empty export.",
+			"noEquipment": "This ZIP has no PixelLab items. In PixelLab, choose Export → Equipment spritesheets (ZIP)."
 		},
-		"titleFile": "Import from file"
+		"titleFile": "Import from file",
+		"movesLeftOut": "Moves and States without artwork in these directions are left out: {moves}.",
+		"movesMismatch": "These moves use a different character size or camera view. Import that state as its own character.",
+		"equipment": {
+			"title": "Separate equipment items (optional)",
+			"hint": "For a paper doll, export its Equipment spritesheets ZIP from PixelLab and drop it here to add its equipment as separate items.",
+			"instructions": "Instructions",
+			"steps": {
+				"open": "Select {open} in PixelLab.",
+				"export": "On the character’s page, select {export} at the top, then {equipment}.",
+				"drop": "Drop the downloaded ZIP anywhere here, or select {drop}."
+			},
+			"example": "Example from PixelLab",
+			"menuImage": "PixelLab’s Export menu with Equipment spritesheets (ZIP) highlighted",
+			"open": "Open character in PixelLab",
+			"openName": "Open character",
+			"zip": "Equipment ZIP",
+			"drop": "Drop the ZIP here or choose a file",
+			"release": "Release to add equipment",
+			"added": {
+				"one": "Added {count} equipment item.",
+				"other": "Added {count} equipment items."
+			},
+			"mismatch": {
+				"one": "This ZIP shows a different body. Check it’s the same character. {count} equipment item added.",
+				"other": "This ZIP shows a different body. Check it’s the same character. {count} equipment items added."
+			}
+		}
 	},
 	"incompatible": {
 		"error": {
@@ -1823,6 +1898,7 @@
 			"waist": "Waist",
 			"neck": "Neck",
 			"shoulders": "Shoulders",
+			"arm_acc": "Arms",
 			"accessory": "Accessory"
 		},
 		"icons": {
@@ -1835,7 +1911,6 @@
 			"hair": ["long braided hair", "short spiky hair", "ponytail"],
 			"face_acc": ["round glasses", "eye patch", "bandit mask"],
 			"torso_inner": ["leather vest", "chainmail shirt", "blue tunic"],
-			"arms": ["leather gloves", "iron gauntlets", "cloth wraps"],
 			"legs": ["brown trousers", "plate greaves", "pleated skirt"],
 			"feet": ["leather boots", "sandals", "iron sabatons"],
 			"back": ["red cape", "travel backpack", "quiver of arrows"],
@@ -1847,7 +1922,9 @@
 			"waist": ["leather belt", "red sash", "belt pouch"],
 			"neck": ["gold amulet", "wool scarf", "bead necklace"],
 			"shoulders": ["steel pauldrons", "fur mantle"],
-			"accessory": ["brass brooch", "ribbon bow", "charm pouch"]
+			"accessory": ["brass brooch", "ribbon bow", "charm pouch"],
+			"arms": ["leather gloves", "iron gauntlets", "cloth wraps"],
+			"arm_acc": ["leather bracers", "steel vambraces", "cloth arm wraps"]
 		},
 		"enterName": "Enter a name.",
 		"nameExists": "{name} already exists.",
@@ -2046,6 +2123,7 @@
 			"downloadZip": "Download character ZIP",
 			"downloadZipNote": "Requires a valid character UUID or PixelLab creator link. Public download without an account token; no generations. The ZIP is inspected and saved locally.",
 			"createBase": "Create base character",
+			"facingRotation": "Draw slight turn · {direction}",
 			"dressFrozen": {
 				"one": "Dress frozen frames · {count} frame",
 				"other": "Dress frozen frames · {count} frames"
@@ -2144,6 +2222,7 @@
 		"titleSetup": "{name}: character setup",
 		"titleRegistering": "{name}: preparing the views",
 		"titleDrawing": "{name}: drawing the character",
+		"titleFacingRotation": "{name}: turning the {direction} view",
 		"titleMoveMotion": "{name}: {move} motion, {direction}",
 		"titleMoveView": "{name}: {move}, {direction}",
 		"state": {
@@ -2353,6 +2432,19 @@
 		}
 	},
 	"setup": {
+		"pixelLabLink": "PixelLab character link",
+		"pixelLabCharacterId": "PixelLab character ID",
+		"showPixelLabCharacterId": "Show character ID",
+		"hidePixelLabCharacterId": "Hide character ID",
+		"managePixelLabLink": "Manage PixelLab link…",
+		"replacePixelLabLink": "Replace link",
+		"pixelLabUnlinked": "Unlinked",
+		"pixelLabLinked": "Linked",
+		"viewPixelLabCharacter": "View in PixelLab",
+		"pixelLabLinkHelp": "Use the original character with matching standing artwork.",
+		"pixelLabLinkSaved": "PixelLab link saved.",
+		"pixelLabLinkBusy": "Finish pending generation before changing the PixelLab link.",
+		"pixelLabLinkReview": "Finish pending move reviews before changing the PixelLab link.",
 		"warnings": {
 			"headroom": "{direction} leaves {count} px above the head; tall hair or hats may need a larger frame.",
 			"keptFrames": "{name} keeps its existing frames. Make it again after setup to animate it onto future moves.",
@@ -2368,7 +2460,7 @@
 		"cameraDefault": "Pose registration uses a humanoid rig with a low top-down camera because no camera was saved. Check that this view matches the artwork before starting setup.",
 		"previewLabel": "Standing reference for rig setup",
 		"standingHelp": "The neutral pose used to fit gear.",
-		"reconnect": "Reconnect to PixelLab",
+		"reconnect": "Register with PixelLab",
 		"standingReference": "Standing reference",
 		"changeStanding": "Choose another standing pose",
 		"chooseRest": "Use a clear standing pose with every direction. The first frame is the reference.",
@@ -2388,7 +2480,6 @@
 		"keepWorking": "You can keep working. Setup resumes after reload.",
 		"pixelsUnchanged": "Existing pixels stay unchanged",
 		"setUpRig": "Set up rig",
-		"setUp": "Set up",
 		"steps": {
 			"joints": "Finding joints on every frame",
 			"register": "Connecting the standing views",
@@ -2423,6 +2514,8 @@
 			"creationIdentityBelongsAnother": "This creation identity belongs to another saved character. Start a new character to keep both.",
 			"creationAttemptSavedFingerprint": "This creation attempt has no saved fingerprint.",
 			"creationAttemptInvalidProject": "This creation attempt has an invalid project identity. Start a new character.",
+			"facingAngleUnavailable": "Choose a Side camera and only east or west to set a facing angle.",
+			"facingAngleFrame": "PixelLab could not produce a usable slight turn for {direction}.",
 			"reviewedJointCheckHashes": "The reviewed joint-check hashes are invalid. Review the body frames and cost again.",
 			"jointCheckRecoveryIntent": "The joint-check recovery intent is invalid.",
 			"bodyColorRepairIntent": "The body color-repair intent is invalid.",
@@ -2655,6 +2748,14 @@
 			"directionsSection": "Character directions",
 			"directionsHelp": "Choose the views to keep and animate. V3 first creates all eight original views. Attached mirror buttons mirror a horizontal partner; a blue mirror button marks a derived view, so hands swap there (a Main hand sword appears in the left hand). Characters made with Unique 8 keep each hand. Turning it off uses that view’s original artwork. For one facing, choose Side-scroller 2 and turn W off.",
 			"directionPresets": "Direction presets",
+			"facingAngle": {
+				"help": "The AI model in Advanced still draws the character. Slight turn uses PixMiniMax to aim for 22.5°. The exact angle can vary.",
+				"label": "Facing angle",
+				"profile": "Side profile",
+				"slight": "Slight turn",
+				"threeQuarter": "Three-quarter",
+				"degrees": "{angle}°"
+			},
 			"facingDirections": "Facing directions",
 			"modelHelp": "The PixelLab model that draws the character. Each model accepts its own body sizes and options, so the controls change with it. Every model registers the character with V3, so moves and items work the same.",
 			"outlineHelp": "Outline style guidance for Character V3. The model may not follow it exactly.",
@@ -2862,7 +2963,20 @@
 		"moreTemplates": "More templates",
 		"moreTemplatesHelp": "PixelLab's own motions. A template replaces the prompt, needs a character registered with PixelLab and costs more than a described move.",
 		"chooseTemplate": "Choose a template…",
-		"templateUnavailable": "Templates need a Skeleton V3 move on a character registered with PixelLab, with no start frame.",
+		"templateUnavailableSlightTurn": "Slight-turn characters use their saved artwork for motion. Choose Describe to make a move.",
+		"templateNeedsStanding": "Choose Standing and clear any uploaded start frames to use templates.",
+		"templateNeedsCharacter": "Templates use the original character’s standing artwork.",
+		"templateLink": "Link PixelLab character",
+		"templateLinkInput": "PixelLab character ID or creator link",
+		"templateLinkInvalid": "Enter a PixelLab character ID or creator link.",
+		"templateLinkMismatch": "The standing views don’t match. Check that you used the link for the original character and pose.",
+		"templateLinkChanged": "The character changed while the link was being checked. Reopen Set up character and try again.",
+		"templateScope": "PixelLab templates require matching standing views on a mannequin character.",
+		"templateAccessChanged": "PixelLab template access changed. Open New move to review the estimate again.",
+		"templateRedrawAll": "The kept directions use a different motion. Select all directions to redraw this move.",
+		"templateConnect": "Connect PixelLab to check which templates you can use.",
+		"templateAccessDenied": "PixelLab couldn’t open this character. Check that it still exists and connect the account that owns it.",
+		"templateChecking": "Checking access to this character on PixelLab…",
 		"describeMotion": "Describe the motion",
 		"motionOnly": "Describe body motion only. Add weapons and props as items.",
 		"motionModelHelp": "Skeleton V3 uses shared poses for the body and equipment. V3 and PixMiniMax draw the body first, then PixelDoll finds poses for equipment.",
@@ -2956,10 +3070,53 @@
 			"itemMoveSaveConflictAlso": "This character or item changed while its frames were generating. Existing artwork was kept; finished frames stay in Activity. Another view also stopped: {reason}",
 			"keepWithoutStanding": "This item is missing frames in the move it is designed from, so it cannot be kept without it. Show that move and use Repair item or Redraw item if offered, or make the item again.",
 			"keepWithoutNothingLeft": "This item has no complete move to keep. Make the missing frames instead.",
+			"variantChanged": "The character or equipment category changed. Make variations again for the current character.",
+			"variantCount": "Choose a preview count that fits this equipment frame.",
+			"variantSource": "This character needs a standing view before you can create looks.",
+			"variantOutput": "This preview has a missing or malformed frame.",
 			"savedFrameMissing": "A saved frame of this item is missing from storage.",
 			"itemSheetChanged": "This item or move changed since its sheet was priced. Reopen the item to review it again. No generation was requested.",
 			"itemSheetNoView": "PixelLab drew no item in any view, so nothing was kept. The sheet stays in Activity."
 		}
+	},
+	"itemDrafts": {
+		"fitPreview": "Fit preview",
+		"uncheckedFit": "This look may not line up with the current pose.",
+		"count": {
+			"one": "{n} look",
+			"other": "{n} looks"
+		},
+		"preview": "Try on",
+		"sourcePose": "Source pose · {pose}",
+		"finish": "Finish {name}",
+		"preserve": "Draws the remaining standing views, then saves the look to Wardrobe.",
+		"currentOutfit": "Current outfit",
+		"previews": "Looks",
+		"add": "Add to Wardrobe",
+		"keep": "Keep",
+		"finishAction": "Finish",
+		"reviewFinish": "Finish {name} · {estimate}",
+		"finishUnavailable": "This look can’t be added right now.",
+		"newPreviews": "New looks",
+		"newLooksDescription": "Preview several designs for the same item, then finish your favorites.",
+		"tryingOnName": "Trying on {name}",
+		"backToEquipped": "Back to equipped outfit",
+		"showEquippedItems": "Show equipped items",
+		"referenceSent": "PixelLab will receive your reference image.",
+		"itemName": "Item name",
+		"quantity": "How many looks?",
+		"generateCost": "Create looks · {estimate}",
+		"generate": "Create looks",
+		"what": "What is this?",
+		"added": "{name} added to Wardrobe.",
+		"shopDemo": "Make a copy of this character to try on your own looks.",
+		"trashDraftBody": "You can bring this look back from Settings → Trash.",
+		"trashFolderBody": "The suitcase and its looks go to Trash together. You can bring them back from Settings → Trash.",
+		"trashPendingWork": "Wait until PixelLab is done drawing before moving this to Trash.",
+		"restoreFolderFirst": "Bring back the suitcase first, then restore this look.",
+		"restoreConflict": "This look or suitcase conflicts with something already saved.",
+		"finishShort": "Finish · {estimate}",
+		"fittingStage": "Character fitting preview"
 	},
 	"newItem": {
 		"drawing": "Fit method",
@@ -3055,7 +3212,7 @@
 		"changed": "The artwork or quote changed. Review the edit again.",
 		"keptDirections": "Saving this copy keeps the original artwork for these directions: {directions}.",
 		"incomplete": "Some edited views are unavailable. Open Activity for details or download the results you received.",
-		"reviewPending": "Save or discard the appearance preview before changing its source.",
+		"reviewPending": "Save or discard the appearance preview in Activity before changing its source.",
 		"discardNotice": "Discard the preview? PixelLab charges still apply.",
 		"titleOf": "Edited copy of {name}"
 	},
@@ -3477,6 +3634,8 @@
 		"notLiftable": "Lifting cannot fit this motion: it is cut at a side or at the top."
 	},
 	"createReview": {
+		"keepThreeQuarter": "Use three-quarter views",
+		"retrySlightTurn": "Draw the slight turn again",
 		"resume": "Continue with paid results",
 		"lift": "Raise to fit",
 		"liftDetail": "Raises all views {px} px in their {size} px frame.",
@@ -3722,7 +3881,12 @@
 	},
 	"itemImport": {
 		"title": "Import items",
-		"intro": "A character’s Download ZIP, a backup or a shared character. Free when its items fit this character.",
+		"intro": "A PixelDoll ZIP, a backup, a shared character, or a paper doll’s Equipment spritesheets ZIP from PixelLab. Free when its items fit this character.",
+		"drop": "Drop a ZIP here",
+		"steps": {
+			"open": "Open the character on PixelLab.",
+			"drop": "Drop the downloaded ZIP here, or select {choose}."
+		},
 		"empty": "This ZIP has no finished items.",
 		"skipped": {
 			"one": "{count} item couldn’t be read.",
@@ -3994,10 +4158,28 @@
 		"generateItemsBody": "Open this move's **{menu} more options**, choose **View and edit**, then **Generate items** to draw your gear in this move.",
 		"addMoveTitle": "Add a move",
 		"addMoveBody": "Animate your character, such as Idle, Walk or Attack.",
+		"addDraftsTitle": "Try a few looks",
+		"addDraftsBody": "Choose **New looks** and describe one item to make variations. Try them on, then add your favorite to Wardrobe.",
 		"addStateTitle": "Add a state",
 		"addStateBody": "Make a **new still pose** to start moves from, such as an attack wind-up, mid-walk step or sitting stance."
 	},
 	"modelPicker": {
+		"itemStanding": {
+			"automatic": "Choose for me",
+			"autoDetail": "Picks a model for your item and how many looks you want.",
+			"autoLimit": "The model can change from one request to the next.",
+			"flash": "One-direction gear",
+			"flashDetail": "Cost-efficiently makes gear for one-direction characters, like side-scrollers.",
+			"flashLimit": "Can miss or add small details.",
+			"pro": "Gear for any character",
+			"proDetail": "Works with any supported character and can follow a reference image.",
+			"proLimit": "Makes one look at a time.",
+			"unavailable": "Pro Flash is unavailable for this item.",
+			"categoryLimit": "Use Pro Flash for items the character wears.",
+			"sizeLimit": "Pro Flash is unavailable at this frame size.",
+			"viewLimit": "Only for characters drawn in one direction.",
+			"choose": "Choose another AI model in Advanced to continue."
+		},
 		"title": "AI model",
 		"itemMoveTitle": "AI model",
 		"itemMoveSettingsTitle": "Adding items to moves",

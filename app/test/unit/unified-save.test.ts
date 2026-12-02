@@ -5,6 +5,7 @@ import {
 	type UnifiedFrameCheckpoint,
 	type UnifiedRasterEdit
 } from '../../src/lib/frames/unified-save.ts';
+import { restoreFrameEdit } from '../../src/lib/frames/restore-frame-edit.ts';
 import { projectUnifiedEditor } from '../../src/lib/frames/unified-projection.ts';
 import { unifiedDraftBinding, unifiedDraftStore } from '../../src/lib/frames/unified-draft.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
@@ -217,6 +218,50 @@ test('publishes mixed native cells in one durable revision with replayable fitti
 		)
 	).toEqual({ status: 'already-applied', revisionId: 'mixed-save' });
 	expect(transform).toHaveBeenCalledTimes(1);
+});
+
+test('protects a Shop draft from body edits and Undo while allowing equipment edits', async () => {
+	const { record, images, edits, read } = await fixture('shop-draft');
+	const [bodyEdit, , gearEdit] = edits;
+	const itemVariations = {
+		draft: { id: 'draft', plan: { spec: { slot: 'head' } } } as NonNullable<
+			StoredProject['itemVariations']
+		>[string]
+	};
+	const withDraft = { ...record, itemVariations };
+	await db.put('projects', record.id, withDraft);
+	const resolveDrafts = { translation: { key: 'fixFrames.errors.resolveDrafts' } };
+	expect(await publishUnifiedFrameEdit(record, images, [bodyEdit], 'refused-body')).toMatchObject({
+		status: 'conflict',
+		cause: resolveDrafts
+	});
+	expect(
+		await publishUnifiedFrameEdit(
+			record,
+			images,
+			[],
+			'refused-guide',
+			undefined,
+			(_live, staged) => {
+				staged.skeletons = { 'rest/south/0': { NOSE: { x: 30, y: 25, z: 0 } } };
+			}
+		)
+	).toMatchObject({ status: 'conflict', cause: resolveDrafts });
+	expect(await read()).toEqual(withDraft);
+	expect((await publishUnifiedFrameEdit(record, images, [gearEdit], 'allowed-gear')).status).toBe(
+		'applied'
+	);
+	expect((await read()).itemVariations).toEqual(itemVariations);
+
+	await db.put('projects', record.id, record);
+	const changedBody = await publishUnifiedFrameEdit(record, images, [bodyEdit], 'accepted-body');
+	if (changedBody.status !== 'applied') throw new Error(changedBody.status);
+	const after = { ...changedBody.change.after, itemVariations };
+	await db.put('projects', record.id, after);
+	await expect(
+		restoreFrameEdit(after, { ...record, itemVariations }, new Map())
+	).rejects.toMatchObject(resolveDrafts);
+	expect(await read()).toEqual(after);
 });
 
 test('refuses a mixed save after a native binding changes or the checkpoint is taken over', async () => {

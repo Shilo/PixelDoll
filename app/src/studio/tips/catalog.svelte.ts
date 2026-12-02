@@ -5,8 +5,9 @@ import { app } from '../../lib/app.svelte.ts';
 import { DEMO, creates, doc, pendingConnectionPurchase, store, ui } from '../state.svelte.ts';
 import { experience } from '../experience/state.svelte.ts';
 import { missingMoves } from '../model.ts';
+import { gearTipCandidates } from '../savedClipItemGeneration.ts';
 import { tips, type TipId } from './tips.svelte.ts';
-import { fullyVisible } from './visibility.ts';
+import { coveredByLayer, fullyVisible } from './visibility.ts';
 
 export type Side = 'bottom' | 'top' | 'left' | 'right';
 
@@ -172,7 +173,7 @@ export const catalog: TipSpec[] = [
 		body: () => 'tips.gearBody',
 		anchor: gearAnchor,
 		placement: 'top',
-		when: () => calm() && ui.tab === 'wardrobe',
+		when: () => calm() && ui.tab === 'wardrobe' && ui.tryOnCharacter !== doc.id,
 		doneWhen: () =>
 			!!visit.outfit.key && visit.outfit.key === outfitKey() && outfitNow() !== visit.outfit.value
 	},
@@ -190,13 +191,23 @@ export const catalog: TipSpec[] = [
 		id: 'add-item',
 		title: 'tips.addItemTitle',
 		body: () => 'tips.addItemBody',
-		// The + in a slot's header: the empty slot's New tile is easy to find and disappears once the slot has gear,
-		// while + stays and is easy to miss.
+		// Point at the category header where the + is revealed on hover or keyboard focus.
 		anchor: () => first('#customization-panel [data-tip-anchor="new-item"]'),
 		placement: 'top',
 		onePerVisit: true,
-		when: () => calm() && ui.tab === 'wardrobe' && ownOpen(),
+		when: () => calm() && ui.tab === 'wardrobe' && ui.tryOnCharacter !== doc.id && ownOpen(),
 		doneWhen: () => ui.sheet === 'newitem'
+	},
+	{
+		id: 'add-drafts',
+		title: 'tips.addDraftsTitle',
+		body: () => 'tips.addDraftsBody',
+		anchor: () =>
+			first('#customization-panel [data-tip-anchor="add-drafts"]') ??
+			first('#customization-panel [data-tip-anchor="add-drafts-header"]'),
+		onePerVisit: true,
+		when: () => calm() && ui.tab === 'wardrobe' && ui.tryOnCharacter === doc.id && ownOpen(),
+		doneOn: '[data-tip-anchor="add-drafts"], [data-trail="shop.newDraftsHeader"]'
 	},
 	{
 		id: 'generate-items',
@@ -205,12 +216,12 @@ export const catalog: TipSpec[] = [
 		// The ⋮ of a move missing some gear: its View and edit window offers Generate items. With a mouse the ⋮ shows only
 		// on hover, so the tip keeps it shown while pointing at it.
 		anchor: () => {
-			for (const action of document.querySelectorAll<HTMLElement>(
-				'#customization-panel [data-tip-anchor="generate-items"]'
-			)) {
-				const id = action.closest('[popover]')?.id;
-				const trigger = id ? document.querySelector<HTMLElement>(`[popovertarget="${id}"]`) : null;
-				if (trigger && fullyVisible(trigger, true)) return trigger;
+			for (const row of document.querySelectorAll<HTMLElement>('#customization-panel [data-row]')) {
+				const eligible = gearTipCandidates.get(row);
+				if (!eligible) continue;
+				const trigger = row.querySelector<HTMLElement>('[data-trail="rowActions.more"]');
+				if (trigger && fullyVisible(trigger, true) && !coveredByLayer(trigger) && eligible())
+					return trigger;
 			}
 			return null;
 		},

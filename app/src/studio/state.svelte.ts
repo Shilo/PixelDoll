@@ -2,6 +2,7 @@
 // item generations (drafts) and the create-character run. Pixel data lives in $state.raw (deep proxies over the manifest
 // made recolor/compose take seconds, B5); manifest edits bump doc.rev.
 import type { Snippet } from 'svelte';
+import { displayTabError, ownerGuidance, queueTabBlock } from './tabGuidance.svelte.ts';
 import { playAudioCue } from './audio.svelte.ts';
 import {
 	errorMessage,
@@ -76,7 +77,6 @@ import type { BodySaveChange } from '../lib/frames/body-save.ts';
 import {
 	deleteForever as discardDeleted,
 	deletedEntry,
-	keysToPrune,
 	listEntries,
 	pruneKeys,
 	readDeleted,
@@ -85,11 +85,13 @@ import {
 	restoreMoveEntry,
 	restoreOutfitEntry,
 	restoreParts,
+	restoreShopEntry,
 	draftCallIds,
 	quotaError,
 	type RecentlyDeleted
 } from '../lib/store/recently-deleted.ts';
 import { incompatibleKind } from '../lib/store/incompatible.ts';
+import { lookArtworkRefs } from '../lib/store/backup-looks.ts';
 import { artworkRefs } from '../lib/store/workspace.ts';
 import { sameClipName } from './clipName.ts';
 import {
@@ -163,7 +165,7 @@ import {
 	slotUseMessages,
 	type SlotUse
 } from './slots.ts';
-import { live, queue, type JobRec } from '../lib/pixellab/queue.ts';
+import { live, queue, queueOwnershipYield, type JobRec } from '../lib/pixellab/queue.ts';
 import { itemJobs } from './itemJobs.ts';
 import { mirroredMove, type ElsewhereMove } from './elsewhereMove.ts';
 import { appearanceBatchScope, stateBatchScope } from '../lib/pixellab/activity.ts';
@@ -185,8 +187,19 @@ import {
 	type BundledSource,
 	type SharedItem
 } from '../lib/equipment/shared.ts';
-import { acceptCopy, copyMoreFrames, freeFrames, itemKey } from '../lib/equipment/copy.ts';
-import { demoItemsShown } from './wardrobeVisibility.svelte.ts';
+import {
+	acceptCopy,
+	copyMoreFrames,
+	freeFrames,
+	installSharedSnapshot,
+	itemKey,
+	prepareSharedCopy,
+	projectWithSharedCopies,
+	sharedCopyBlobs,
+	type SharedCopy
+} from '../lib/equipment/copy.ts';
+import { outfitOnlyItem, pruneOutfitItems } from '../lib/equipment/outfit-items.ts';
+import { demoItemsShown, sharedItemsHidden } from './wardrobeVisibility.svelte.ts';
 import { lazy, LoadError } from '../lib/lazy.ts';
 import { knownErrorName, onceShown, type Problem } from '../lib/report/report.ts';
 import { track } from '../lib/report/trail.ts';
@@ -373,6 +386,7 @@ export const ui = $state({
 	dpr: devicePixelRatio || 1,
 	theme: (lsGet(K.theme) === 'light' ? 'light' : 'dark') as 'light' | 'dark',
 	tab: 'wardrobe' as 'wardrobe' | 'colors' | 'outfits' | 'states' | 'moves', // phone
+	tryOnCharacter: '',
 	colorsFocus: null as { project: string; item: string } | null, // one Recolor shortcut to a section
 	group: 'head', // a Wardrobe category: its slot key
 	wardrobeOpenRevision: 0,
@@ -443,6 +457,13 @@ export const ui = $state({
 		supersedes?: { id: string; name: string };
 		/** Wear the new item as it generates (started from Wardrobe's Equipped). */
 		wear?: boolean;
+		variation?: {
+			batchId: string;
+			candidateId: string;
+			offer: NonNullable<
+				Awaited<ReturnType<typeof import('./itemVariations.svelte.ts').itemVariationFinishQuote>>
+			>;
+		};
 	},
 	anim: '',
 	dir: 'south' as DirectionName,
@@ -463,18 +484,18 @@ export const ui = $state({
 	toastProblem: null as Problem | null,
 	waitingForTab: false // a spending action waits for the other tab that runs the jobs
 });
-type ConnectionPurchase = { name: string; estimate: Message };
+type ConnectionPurchase = { name: string; estimate: Message; includesReference?: boolean };
 export function generationPurchase(name: string, gens: number): ConnectionPurchase {
 	return {
 		name,
 		estimate: message('generationDetails.gens', { value: formatNumber(gens) })
 	};
 }
-let afterConnect: {
+let afterConnect = $state.raw<{
 	run: () => void;
 	minimumTier: number;
 	purchase?: ConnectionPurchase;
-} | null = null;
+} | null>(null);
 let afterTakeOver: (() => void) | null = null;
 let handoffPanel: SheetId = null;
 let waitingNotice: ReturnType<typeof setTimeout> | undefined;
@@ -781,7 +802,12 @@ const follower = (
 	return true;
 };
 export function withStateHandoff(run: () => void) {
-	if (follower(run, () => toast(message('activity.waitingTitle'), { report: false }))) {
+	if (reportEditRecovery()) return;
+	if (
+		follower(run, () =>
+			toast(ownerGuidance(displayMessage(message('activity.waitingTitle'))), { report: false })
+		)
+	) {
 		handoffPanel = ui.sheet;
 		return;
 	}
@@ -790,7 +816,12 @@ export function withStateHandoff(run: () => void) {
 /** Run the waiting click: only in the lead, after takeOver resumed the stored create, move and setup (so it queues behind
  *  them instead of overwriting them). */
 function runWaiting() {
-	if (!afterTakeOver || queue.role === 'follower' || !resumedHere) return;
+	if (connectionReadyRevision !== undefined) {
+		if (connectionReadyRevision !== getKeyRevision() || !app.key || app.keyRejected)
+			clearPendingConnection();
+		else if (editRecoveryBlock() !== 'tabGuidance.checking') connected();
+	}
+	if (!afterTakeOver || queue.role === 'follower' || !resumedHere || editRecoveryBlock()) return;
 	const run = afterTakeOver;
 	cancelWaitingForTab();
 	run();
@@ -818,32 +849,40 @@ function allowsTier(minimumTier: number): boolean {
 	return true;
 }
 export function withKey(fn: () => void, minimumTier = 0, purchase?: ConnectionPurchase) {
+	if (reportEditRecovery()) return;
 	if (moveReviewPublishing) {
 		toast(message('directionsSheet.waitForGeneration'), { tone: 'warning', report: false });
 		return;
 	}
 	if (follower(() => withKey(fn, minimumTier, purchase))) return;
 	if (app.key && !app.keyRejected && !allowsTier(minimumTier)) {
-		afterConnect = null;
+		clearPendingConnection();
 		return;
 	}
 	if (app.key && !app.keyRejected) return fn();
+	connectionReadyRevision = undefined;
 	afterConnect = { run: fn, minimumTier, purchase };
 	ui.sheet = 'connect';
 }
+let connectionReadyRevision: number | undefined;
 export function connected() {
+	if (afterConnect && editRecoveryBlock() === 'tabGuidance.checking') {
+		connectionReadyRevision = getKeyRevision();
+		return;
+	}
 	const f = afterConnect;
-	afterConnect = null;
+	clearPendingConnection();
 	// Connected from New character's More: back to it, as its Back would.
 	if (canReturnToCreator()) returnToCreator();
 	else ui.sheet = null;
-	if (f && allowsTier(f.minimumTier)) f.run();
+	if (f && !reportEditRecovery() && allowsTier(f.minimumTier)) f.run();
 }
 export const pendingConnectionMinimumTier = () => afterConnect?.minimumTier ?? null;
 export const pendingConnectionPurchase = () => afterConnect?.purchase;
 /** Closing Connect cancels its spending action, including when the balance request is still in flight. */
 export function clearPendingConnection() {
 	afterConnect = null;
+	connectionReadyRevision = undefined;
 }
 
 // ---------- project + outfit ----------
@@ -939,12 +978,168 @@ export function openAppearance(projectId: string, itemId?: string, back?: 'item'
 	ui.sheet = 'appearance';
 }
 
+class SharedPreviews {
+	slots = $state.raw<Record<string, { entry: SharedItem; copy: SharedCopy }>>({});
+	pending = $state.raw<Record<string, string>>({});
+}
+export const sharedPreviews = new SharedPreviews();
+const previewRequests = new Map<string, { attempt: number; done: Promise<void> }>();
+let previewSequence = 0;
+
+function cancelPendingPreview(slot: string) {
+	previewRequests.delete(slot);
+	if (sharedPreviews.pending[slot]) {
+		const { [slot]: _pending, ...rest } = sharedPreviews.pending;
+		sharedPreviews.pending = rest;
+	}
+}
+
+export function discardSharedPreview(slot: string) {
+	cancelPendingPreview(slot);
+	if (!sharedPreviews.slots[slot]) return;
+	const { [slot]: _removed, ...rest } = sharedPreviews.slots;
+	sharedPreviews.slots = rest;
+}
+
+function discardSharedPreviews() {
+	previewRequests.clear();
+	sharedPreviews.pending = {};
+	sharedPreviews.slots = {};
+}
+
+function preparedOffer(entry: SharedItem, target: Manifest) {
+	return prepareSharedCopy(
+		entry.sourceId,
+		entry.source,
+		entry.item,
+		entry.variants,
+		target,
+		entry.images
+	);
+}
+
+export function previewShared(entry: SharedItem) {
+	const slot = entry.item.slot;
+	const key = sharedKey(entry);
+	if (sharedPreviews.pending[slot] === key) return previewRequests.get(slot)?.done;
+	const active = sharedPreviews.slots[slot];
+	if (active && sharedKey(active.entry) === key) {
+		cancelPendingPreview(slot);
+		return;
+	}
+	const project = store.project,
+		id = doc.id,
+		request = openRequest;
+	if (!project || !viewing(id) || shared.adding || sharedItemsHidden(id)) return;
+	const attempt = ++previewSequence;
+	sharedPreviews.pending = { ...sharedPreviews.pending, [slot]: key };
+	const done = preparePreview(entry, project.manifest, id, request, attempt);
+	previewRequests.set(slot, { attempt, done });
+	return done;
+}
+
+async function preparePreview(
+	entry: SharedItem,
+	manifest: Manifest,
+	id: string,
+	request: number,
+	attempt: number
+) {
+	const slot = entry.item.slot;
+	try {
+		const copy = await preparedOffer(entry, manifest);
+		if (
+			request !== openRequest ||
+			!viewing(id) ||
+			attempt !== previewRequests.get(slot)?.attempt ||
+			sharedItemsHidden(id)
+		)
+			return;
+		if (!copy) {
+			ui.selected = sharedKey(entry);
+			return;
+		}
+		// Validate against the currently open character as other tabs can update the target.
+		const target = store.project;
+		if (!target) return;
+		installSharedSnapshot({ ...target.manifest }, copy);
+		delete doc.drafts[slot];
+		const { [slot]: _replaced, ...rest } = sharedPreviews.slots;
+		sharedPreviews.slots = { ...rest, [slot]: { entry, copy } };
+		const m = view.project?.manifest;
+		if (m) displaceSharedPreviews(slot, { ...doc.items, [slot]: copy.item.id });
+		const shown = m && experience.mode === 'preview' ? wearClip(m, copy.item, ui.anim) : undefined;
+		if (shown) {
+			ui.anim = shown;
+			ui.frame = 0;
+		}
+		if (m && experience.mode === 'preview' && missingFrames(m, copy.item, ui.anim, ui.dir).length) {
+			const facing = m.rig.directions.find(
+				(d) => !missingFrames(m, copy.item, ui.anim, d.id).length
+			);
+			if (facing) ui.dir = facing.id;
+		}
+		playAudioCue('equip');
+	} catch (error) {
+		if (viewing(id) && attempt === previewRequests.get(slot)?.attempt)
+			toast(message('wardrobe.sharedPreviewFailed', { reason: errorMessage(error) }), {
+				error,
+				tone: 'danger'
+			});
+	} finally {
+		if (previewRequests.get(slot)?.attempt === attempt) cancelPendingPreview(slot);
+	}
+}
+
+const previewCopies = () => Object.values(sharedPreviews.slots).map(({ copy }) => copy);
+const newestPreviewHand = (m: Manifest) =>
+	Object.keys(sharedPreviews.slots)
+		.reverse()
+		.find((slot) => handSide(m, slot));
+
+/** The newest hand selection wins, including against the transient equipment in the other hand. */
+function displaceSharedPreviews(slot: string, worn: Preset['items']) {
+	const m = view.project?.manifest;
+	if (!m || !handSide(m, slot) || !worn[slot]) return;
+	const previews = previewCopies();
+	const previewItems = Object.fromEntries(previews.map(({ item }) => [item.slot, item.id]));
+	const items = settleHands(m, { ...worn, ...previewItems, [slot]: worn[slot] }, slot).items;
+	for (const { item } of previews)
+		if (item.slot !== slot && !items[item.slot]) discardSharedPreview(item.slot);
+}
+
+/** An explicit download or Save outfit captures the worn shared art, skipping dress previews hidden by a hand conflict. */
+export function lookWithSharedPreviews(project: Project) {
+	const copies = previewCopies();
+	if (!copies.length) return { project, look: currentLook(project.manifest), copies };
+	const expanded = projectWithSharedCopies(project, copies, true);
+	const items = settleHands(
+		expanded.manifest,
+		{
+			...$state.snapshot(doc.items),
+			...Object.fromEntries(copies.map(({ item }) => [item.slot, item.id]))
+		},
+		newestPreviewHand(expanded.manifest)
+	).items;
+	const used = copies.filter(({ item }) => items[item.slot] === item.id);
+	const finalProject =
+		used.length === copies.length ? expanded : projectWithSharedCopies(project, used, true);
+	return {
+		project: finalProject,
+		look: lookOf(finalProject.manifest, items, $state.snapshot(doc.variants)),
+		copies: used
+	};
+}
+
 /** What the stage shows: the project with the selected color variants swapped in (exact ramp swap) and the worn drafts' current
  *  previews, the outfit with those drafts on, and the playing cell. */
 class View {
-	recolored = $derived.by(() => {
+	withPreviews = $derived.by(() => {
 		void doc.rev;
-		const p = store.project,
+		return store.project && projectWithSharedCopies(store.project, previewCopies());
+	});
+	recolored = $derived.by(() => {
+		const p = this.withPreviews,
 			preview = doc.colorPreview;
 		if (!p) return null;
 		const variants = $state.snapshot(doc.variants);
@@ -954,12 +1149,16 @@ class View {
 	// a worn draft is never invisible: a draft in the other hand shows instead of a two-handed item (display only)
 	items = $derived.by(() => {
 		const m = this.project?.manifest,
-			on = { ...doc.items, ...doc.drafts };
+			on = {
+				...doc.items,
+				...Object.fromEntries(previewCopies().map(({ item }) => [item.slot, item.id])),
+				...doc.drafts
+			};
 		return m
 			? settleHands(
 					m,
 					on,
-					Object.keys(doc.drafts).find((s) => handSide(m, s))
+					Object.keys(doc.drafts).find((s) => handSide(m, s)) ?? newestPreviewHand(m)
 				).items
 			: on;
 	});
@@ -1019,6 +1218,8 @@ function syncProjectRef(p: StoredProject) {
  *  only opening it reloads the record. The summary is not work the save depends on, so a read failure is logged, never
  *  reported as a failed save. */
 export async function syncStoredProject(id: string) {
+	// The pending open may have read its record before the background save committed.
+	if (opening === id) openingIdentityRevision++;
 	const record = await db.get<StoredProject>('projects', id).catch((error: unknown) => {
 		console.error('saved character summary', error);
 		return undefined;
@@ -1132,7 +1333,18 @@ export async function openProject(
 			reconcileItemSlots(doc.items, new Map(m.items.map((it) => [it.id, it.slot])));
 			doc.variants = { ...current.variants };
 		} // in place: keep the live outfit
-		if (id !== doc.id) doc.drafts = {};
+		if (id !== doc.id) {
+			doc.drafts = {};
+			discardSharedPreviews();
+		} else {
+			for (const [slot, { copy }] of Object.entries(sharedPreviews.slots)) {
+				try {
+					installSharedSnapshot({ ...m }, copy);
+				} catch {
+					discardSharedPreview(slot);
+				}
+			}
+		}
 		doc.colorPreview = null;
 		// Items put on by this open (Keep it, an accepted worn draft) are replayed below as one undoable edit, which also says
 		// what a two-handed item took off.
@@ -1262,6 +1474,10 @@ const viewing = (id: string) => doc.id === id && (!opening || opening === id);
 export async function refreshCharacterDirections(id: string): Promise<boolean> {
 	const reload = viewing(id);
 	if (reload) await openProject(id, { quiet: true });
+	if (viewing(id) && Object.keys(store.exportRecord?.itemVariations ?? {}).length) {
+		const { refreshItemVariations } = await import('./itemVariations.svelte.ts');
+		await refreshItemVariations(id);
+	}
 	const listed = await refreshProjects();
 	return listed && (!reload || doc.id === id || !!opening);
 }
@@ -1278,6 +1494,7 @@ const slotsNow = () => JSON.stringify(store.project!.manifest.slots);
 /** Apply an undo or redo step. A slot the step removes stays while it holds items or item attempts (an attempt's own
  *  definition must not disappear under it), and the person is told. */
 function restore(e: UndoStep) {
+	discardSharedPreviews();
 	const d = JSON.parse(e.snap!) as DressState,
 		m = store.project!.manifest;
 	const keep = busySlots(m),
@@ -1328,6 +1545,7 @@ export function commit(
 		doc.items,
 		o.keepHand ?? (changed.length === 1 ? changed[0] : undefined)
 	);
+	for (const slot of changed) displaceSharedPreviews(slot, doc.items);
 	let note: Message | undefined;
 	if (hands.removed) {
 		doc.items = hands.items;
@@ -1339,6 +1557,8 @@ export function commit(
 				: message('state.tookOffForTwoHanded', { names, name: hands.by!.name });
 		if (!o.quiet) toast(note);
 	}
+	for (const slot of Object.keys(sharedPreviews.slots))
+		if ((doc.items[slot] ?? null) !== (before[slot] ?? null)) discardSharedPreview(slot);
 	// a saved item put on or taken off a slot replaces the draft worn there
 	for (const slot of Object.keys(doc.drafts))
 		if ((doc.items[slot] ?? null) !== (before[slot] ?? null)) delete doc.drafts[slot];
@@ -1569,7 +1789,11 @@ const historyChanged = () =>
 		'history.changed'
 	);
 type ArtworkAction =
-	'change the frame of' | 'change directions for' | 'replace body frames of' | 'calibrate';
+	| 'change the frame of'
+	| 'change directions for'
+	| 'replace body frames of'
+	| 'calibrate'
+	| 'restore';
 /** Why the edit `action` names cannot be written again now: the same checks as the edit itself. */
 const artworkBlocked = (action: ArtworkAction, id: string) =>
 	action === 'change the frame of'
@@ -1597,11 +1821,12 @@ export async function prepareArtworkStep(
 	const { projectId, before, after, action, itemId } = o;
 	// The artwork itself, not every hash-like string (a body hash or rig version names no stored image).
 	const refs = (r: StoredProject) =>
-			new Set(
-				[...artworkRefs(r.manifest)].flatMap(([hash]) =>
+			new Set([
+				...[...artworkRefs(r.manifest)].flatMap(([hash]) =>
 					typeof hash === 'string' && hash.startsWith('sha256:') ? [hash.slice(7)] : []
-				)
-			),
+				),
+				...[...lookArtworkRefs(r)].map(([hash]) => hash)
+			]),
 		a = refs(before),
 		b = refs(after),
 		keys = [...a, ...b].filter((key) => a.has(key) !== b.has(key));
@@ -1627,12 +1852,16 @@ export async function prepareArtworkStep(
 			if (action) {
 				const current = db.asLoaded(await db.get<StoredProject>('projects', projectId));
 				if (!current?.manifest || artworkOf(current) !== artworkOf(expect)) throw historyChanged();
-				const replacement = withLiveParts(target, expect, current);
-				if (action === 'calibrate') {
-					const restored = await restoreFrameEdit(current, replacement, blobs);
-					if (restored === 'active-work') throw standingSaveHeld();
-					if (restored === 'conflict') throw historyChanged();
-				} else await db.saveIdleCharacter(current, replacement, blobs, action);
+				const blocked = artworkBlocked(action, projectId);
+				if (blocked) throw blocked;
+				await duringCharacterEdit(async () => {
+					const replacement = withLiveParts(target, expect, current);
+					if (action === 'calibrate') {
+						const restored = await restoreFrameEdit(current, replacement, blobs);
+						if (restored === 'active-work') throw standingSaveHeld();
+						if (restored === 'conflict') throw historyChanged();
+					} else await db.saveIdleCharacter(current, replacement, blobs, action);
+				});
 			} else
 				await db.updateCharacter<StoredProject>(projectId, blobs, (stored) => {
 					const current = db.asLoaded(stored);
@@ -1845,7 +2074,29 @@ const DELETE_GENERATION_BLOCK = new LocalizedError(
 );
 
 let characterJobsPending = $state(false),
-	characterJobsInOtherTab = $state(false);
+	characterJobsInOtherTab = $state(false),
+	queueLedgerRecovering = $state(false),
+	queueRecoveryFailed = $state(false);
+
+export function editRecoveryBlock() {
+	if (
+		takeOverFailed ||
+		draftRecoveryFailed ||
+		queueRecoveryFailed ||
+		(!workspaceCopy && studioStartup === 'failed')
+	)
+		return 'state.update.loadFailed';
+	if (takeOverRunning || queueLedgerRecovering || (!workspaceCopy && studioStartup === 'loading'))
+		return 'tabGuidance.checking';
+	return '';
+}
+
+function reportEditRecovery(): boolean {
+	const recovery = editRecoveryBlock();
+	if (!recovery) return false;
+	toast(message(recovery), { tone: 'warning', report: false });
+	return true;
+}
 
 /** Running work can write to any character, so it holds them all. Stopped work waits for the user and holds only its own
  *  character: a failed move or setup must not lock every other character until it is found and dismissed. */
@@ -1878,7 +2129,8 @@ function characterEditBlocked(
 		| 'change directions for'
 		| 'fix frames of'
 		| 'change the frame of'
-		| 'import moves into',
+		| 'import moves into'
+		| 'change the PixelLab link for',
 	id: string,
 	stoppedMove = false
 ): LocalizedError | '' {
@@ -1886,6 +2138,14 @@ function characterEditBlocked(
 		return new LocalizedError(
 			'Wait for the character to finish loading.',
 			'state.waitForCharacter'
+		);
+	const recovery = editRecoveryBlock();
+	if (recovery)
+		return new LocalizedError(
+			recovery === 'tabGuidance.checking'
+				? 'Checking for saved work in this tab.'
+				: 'PixelDoll could not finish loading your saved work.',
+			recovery
 		);
 	if (characterJobsInOtherTab)
 		return action === 'delete move'
@@ -1920,11 +2180,26 @@ function characterEditBlocked(
 									'Finish or dismiss pending generation work before importing moves.',
 									'state.finishBeforeMoveImport'
 								)
-							: new LocalizedError(
-									'Finish or dismiss pending generation work before changing directions.',
-									'state.finishBeforeDirectionRemoval'
-								);
+							: action === 'change the PixelLab link for'
+								? pixelLabLinkBusy()
+								: new LocalizedError(
+										'Finish or dismiss pending generation work before changing directions.',
+										'state.finishBeforeDirectionRemoval'
+									);
 	return '';
+}
+
+const pixelLabLinkBusy = () =>
+	new LocalizedError(
+		'Finish pending generation before changing the PixelLab link.',
+		'setup.pixelLabLinkBusy'
+	);
+
+export function pixelLabLinkBlocked(id: string) {
+	return (
+		characterEditBlocked('change the PixelLab link for', id) ||
+		(paidStates ? pixelLabLinkBusy() : '')
+	);
 }
 
 export function deletionBlocked(
@@ -2039,7 +2314,9 @@ export async function adjustCharacter(
 	);
 	if (continuing) await (await createFlow()).assertReframedMoveReplay(next, continuing);
 	blocked();
-	await db.saveIdleCharacter(rec, next, blobs, 'change the frame of', stoppedMove);
+	await duringCharacterEdit(() =>
+		db.saveIdleCharacter(rec, next, blobs, 'change the frame of', stoppedMove)
+	);
 	recordArtworkStep(id, step);
 	await refreshCharacterDirections(id);
 	// Without a step, its notice already said the change was saved but cannot be undone.
@@ -2123,11 +2400,13 @@ export async function importMoves(
 	);
 	const blobs = await pngBlobs(images);
 	blocked();
-	await db.saveIdleCharacter(
-		rec,
-		{ ...rec, ...record, savedAt: new Date().toISOString() },
-		blobs,
-		'import moves into'
+	await duringCharacterEdit(() =>
+		db.saveIdleCharacter(
+			rec,
+			{ ...rec, ...record, savedAt: new Date().toISOString() },
+			blobs,
+			'import moves into'
+		)
 	);
 	notifyLibraryChanged(id);
 	await refreshCharacterDirections(id);
@@ -2138,6 +2417,8 @@ function generationSettled() {
 }
 let paidStates = $state(0);
 export async function withPaidStateOwnership<T>(run: () => Promise<T>): Promise<T> {
+	const recovery = editRecoveryBlock();
+	if (recovery) throw new LocalizedError('Saved work is not ready in this tab.', recovery);
 	if (queue.role === 'follower')
 		throw new LocalizedError(
 			'The source or quote changed. Check the cost again before generating.',
@@ -2159,7 +2440,8 @@ function activeGenerationSettled() {
 		!moveRunning &&
 		!moveReviewPublishing &&
 		!setupRunning &&
-		!takeOverRunning &&
+		!deferredPaidFlows.size &&
+		!editRecoveryBlock() &&
 		!itemStarting &&
 		!paidStates &&
 		!runningGens.size
@@ -2183,21 +2465,48 @@ function workIdle() {
 		!heldSetup()
 	);
 }
-queue.canYield = workIdle;
+let editingCharacter = 0;
+export async function duringCharacterEdit<T>(write: () => Promise<T>): Promise<T> {
+	editingCharacter++;
+	try {
+		return await write();
+	} finally {
+		editingCharacter--;
+	}
+}
+queue.canYieldToConnected = () =>
+	!afterConnect &&
+	!editingCharacter &&
+	!itemStarting &&
+	!paidStates &&
+	!settling.size &&
+	!creates.some((run) => run.running) &&
+	!moveRunning &&
+	!moveReviewPublishing &&
+	!setupRunning &&
+	!editRecoveryBlock() &&
+	!ui.sheetBusy;
+queue.canYield = () => queue.canYieldToConnected() && workIdle();
 
-/** Why an update cannot reload this tab now, with English for logs and a translation for display. An idle queue alone
- *  says nothing about unsaved forms or local writes. */
-function updateBlocker(allowAbout?: () => boolean): LocalizedError | undefined {
-	if (studioStartup === 'failed')
+function savedWorkLoadBlocker(): LocalizedError | undefined {
+	const recovery = editRecoveryBlock();
+	if (recovery === 'state.update.loadFailed' || studioStartup === 'failed')
 		return new LocalizedError(
 			'PixelDoll could not finish loading your saved work.',
 			'state.update.loadFailed'
 		);
-	if (studioStartup === 'loading' || doc.loading)
+	if (studioStartup !== 'ready' || doc.loading || recovery)
 		return new LocalizedError(
 			'Wait for your character and saved work to finish loading.',
 			'state.update.loading'
 		);
+}
+
+/** Why an update cannot reload this tab now, with English for logs and a translation for display. An idle queue alone
+ *  says nothing about unsaved forms or local writes. */
+function updateBlocker(allowAbout?: () => boolean): LocalizedError | undefined {
+	const load = savedWorkLoadBlocker();
+	if (load) return load;
 	// Standalone About has no editable form. Export and a suspended creator still own their work.
 	if (
 		ui.sheetBusy ||
@@ -2327,11 +2636,8 @@ export async function prepareForUpdate(allowAbout?: () => boolean): Promise<void
 /** Why this tab cannot delete its local work now: generation work here could write deleted work back. Other tabs and
  *  saved jobs are checked when the deletion runs. */
 export function localWorkDeletionBlocked(): LocalizedError | '' {
-	if (studioStartup !== 'ready' || doc.loading)
-		return new LocalizedError(
-			'Wait for your character and saved work to finish loading.',
-			'state.update.loading'
-		);
+	const load = savedWorkLoadBlocker();
+	if (load) return load;
 	return !workIdle() || ui.waitingForTab || moving.resolvingRepair
 		? new LocalizedError(
 				'Finish or dismiss pending generation work before deleting local work. Nothing was deleted.',
@@ -2379,20 +2685,23 @@ export function notifyLibraryChanged(projectId?: string) {
 /** Read Recently deleted again, oldest entries past the cap or the 30 days removed. */
 export async function refreshRecentlyDeleted(): Promise<void> {
 	try {
-		const values = await db.all<unknown>('projects');
-		const stale = pruneKeys(values, Date.now(), 0);
-		// Pruning is permanent too: forget the pose of every entry that leaves.
-		for (const value of values)
-			if (stale.includes((value as { id?: string })?.id ?? '')) {
-				const gone = readEntry(value);
-				if (gone) forgetPose(gone);
-			}
+		let stale: string[] = [];
+		let removed: RecentlyDeleted[] = [];
+		let retained: RecentlyDeleted[] = [];
+		await db.deleteProjectRecords((values) => {
+			const now = Date.now();
+			stale = pruneKeys(values, now);
+			const keys = new Set(stale);
+			removed = values.flatMap((value) => {
+				const entry = readEntry(value);
+				return entry && keys.has(entry.id) ? [entry] : [];
+			});
+			retained = listEntries(values, now).filter((entry) => !keys.has(entry.id));
+			return stale;
+		});
+		for (const entry of removed) forgetPose(entry);
 		dropTrashSteps(stale);
-		await Promise.all(stale.map((key) => db.del('projects', key)));
-		deleted.entries = listEntries(
-			values.filter((value) => !stale.includes((value as { id?: string })?.id ?? '')),
-			Date.now()
-		);
+		deleted.entries = retained;
 		deleted.ready = true;
 		deleted.loadFailed = false;
 	} catch (error) {
@@ -2414,7 +2723,10 @@ function dropTrashSteps(keys: Iterable<string>) {
 	}
 }
 
-async function restoreDeletedEntry(id: string): Promise<boolean> {
+async function restoreDeletedEntry(
+	id: string,
+	onError?: (text: Message | string, cause: unknown) => void
+): Promise<boolean> {
 	try {
 		const entry =
 			deleted.entries.find((e) => e.id === id) ?? (await readDeleted()).find((e) => e.id === id);
@@ -2440,6 +2752,14 @@ async function restoreDeletedEntry(id: string): Promise<boolean> {
 					: new LocalizedError('This character is no longer saved.', 'detailsSheet.notSaved');
 			}
 		}
+		if (entry.kind === 'shop-draft' || entry.kind === 'shop-folder') {
+			const { refreshShopAfterTrash } = await import('./itemVariations.svelte.ts');
+			const out = await restoreShopEntry(id);
+			await refreshShopAfterTrash(out.projectId);
+			await refreshRecentlyDeleted();
+			toast(message('recentlyDeleted.restored', { name: out.name }), { tone: 'success' });
+			return true;
+		}
 		if (entry.kind === 'outfit') {
 			const out = await restoreOutfitEntry(id);
 			syncOutfitSteps(out.projectId, out.preset.id, out.preset);
@@ -2458,7 +2778,7 @@ async function restoreDeletedEntry(id: string): Promise<boolean> {
 					'Finish or discard this character’s item drafts before restoring a move.',
 					'moveRemoval.resolveDrafts'
 				);
-			const out = await restoreMoveEntry(id);
+			const out = await duringCharacterEdit(() => restoreMoveEntry(id));
 			await refreshRecentlyDeleted();
 			notifyLibraryChanged(out.projectId);
 			if (doc.id === out.projectId) await openProject(out.projectId, { quiet: true });
@@ -2519,36 +2839,28 @@ async function restoreDeletedEntry(id: string): Promise<boolean> {
 		);
 		return true;
 	} catch (error) {
-		toast(errorTranslation(error) ?? errorMessage(error), { tone: 'danger', error });
+		const text = queueTabBlock(error)
+			? displayTabError(error)
+			: (errorTranslation(error) ?? errorMessage(error));
+		if (onError) onError(text, error);
+		else toast(text, { tone: 'danger', error });
 		return false;
 	}
 }
 
-/** Delete one entry for good. Its artwork goes with it when the queue is idle, which is when a sweep is safe. */
-/** Keys a new entry pushes out, forgetting their riding poses first: these entries are removed by the delete's own transaction. */
-export async function keysToPruneAndForget(): Promise<string[]> {
-	const values = await db.all<unknown>('projects');
-	const keys = pruneKeys(values);
-	const gone = new Set(keys);
-	for (const value of values) {
-		if (!gone.has((value as { id?: string })?.id ?? '')) continue;
-		const entry = readEntry(value);
-		if (entry) forgetPose(entry);
-	}
-	return keys;
-}
-
-export async function restoreDeleted(id: string): Promise<boolean> {
-	const restored = await restoreDeletedEntry(id);
+export async function restoreDeleted(
+	id: string,
+	onError?: (text: Message | string, cause: unknown) => void
+): Promise<boolean> {
+	const restored = await restoreDeletedEntry(id, onError);
 	if (restored) dropTrashSteps([id]);
 	return restored;
 }
 
 export async function deleteDeletedForever(id: string): Promise<void> {
 	// Forgetting the riding pose belongs here, not on the recoverable delete: a restore keeps it, a permanent one does not.
-	const entry = readEntry(await db.get<unknown>('projects', id).catch(() => undefined));
+	const entry = await discardDeleted(id);
 	if (entry) forgetPose(entry);
-	await discardDeleted(id);
 	dropTrashSteps([id]);
 	await refreshRecentlyDeleted();
 	notifyLibraryChanged(id);
@@ -2575,22 +2887,24 @@ export async function removeProject(id = doc.id): Promise<void> {
 			store.projects.find((p) => p.id === id)?.name ??
 			'Character';
 	await flushSave();
-	// Entries this deletion pushes past the cap go in its own transaction, so the list never outgrows it.
-	const prune = await keysToPruneAndForget();
 	let kept: RecentlyDeleted | undefined;
 	try {
-		kept = await db.deleteCharacter<RecentlyDeleted>(id, (record, drafts) => {
-			if (Object.keys(record.appearanceEdits ?? {}).length) throw appearanceReviewHold();
-			const entry = deletedEntry({
-				kind: 'character',
-				record,
-				name: record.manifest.name || name,
-				context: '',
-				scope: {},
-				drafts
-			});
-			return { key: entry.id, entry, prune };
-		});
+		kept = await duringCharacterEdit(() =>
+			db.deleteCharacter<RecentlyDeleted>(id, (record, drafts) => {
+				const blocked = deletionBlocked(id);
+				if (blocked) throw blocked;
+				if (Object.keys(record.appearanceEdits ?? {}).length) throw appearanceReviewHold();
+				const entry = deletedEntry({
+					kind: 'character',
+					record,
+					name: record.manifest.name || name,
+					context: '',
+					scope: {},
+					drafts
+				});
+				return { key: entry.id, entry };
+			})
+		);
 	} catch (error) {
 		if ((error as DOMException)?.name === 'QuotaExceededError') throw quotaError();
 		throw error;
@@ -2633,7 +2947,12 @@ export function showStanding() {
 export function wear(id: string, quiet = false): Message | undefined {
 	const it = itemById(id);
 	if (!it) return;
-	const on = doc.items[it.slot] === id && !doc.drafts[it.slot];
+	const hadPreview = !!sharedPreviews.slots[it.slot];
+	const displayed = Object.keys(sharedPreviews.slots).length
+		? view.items[it.slot] === id
+		: doc.items[it.slot] === id && !doc.drafts[it.slot];
+	if (hadPreview || sharedPreviews.pending[it.slot]) discardSharedPreview(it.slot);
+	const on = displayed && !hadPreview;
 	const hadDraft = !!doc.drafts[it.slot];
 	delete doc.drafts[it.slot]; // a saved item put on or taken off replaces the draft worn in its slot
 	ui.selected = id;
@@ -2660,12 +2979,17 @@ export function wear(id: string, quiet = false): Message | undefined {
 				{ quiet }
 			)
 		: undefined;
-	if (!quiet && (changed || hadDraft)) playAudioCue(on ? 'unequip' : 'equip');
+	if (!on) displaceSharedPreviews(it.slot, doc.items);
+	if (!quiet && (changed || hadDraft || hadPreview || !displayed))
+		playAudioCue(on ? 'unequip' : 'equip');
 	return note;
 }
 export function clearSlots(slots: string[]) {
-	const hadDraft = slots.some((s) => doc.drafts[s]);
-	for (const s of slots) delete doc.drafts[s];
+	const hadDraft = slots.some((s) => doc.drafts[s] || sharedPreviews.slots[s]);
+	for (const s of slots) {
+		delete doc.drafts[s];
+		if (sharedPreviews.slots[s] || sharedPreviews.pending[s]) discardSharedPreview(s);
+	}
 	const hadItem = slots.some((s) => doc.items[s]);
 	if (hadItem)
 		commit(message('history.takeOff'), () => {
@@ -2712,7 +3036,7 @@ export function resetColors(matIds?: string[], label = message('history.resetCol
 export function groupRandomChoices(groupId: string) {
 	const m = store.project?.manifest;
 	if (!m) return [];
-	const items = m.items.filter((i) => i.slot === groupId),
+	const items = m.items.filter((i) => i.slot === groupId && !outfitOnlyItem(i)),
 		others = items.filter((i) => doc.items[i.slot] !== i.id);
 	if (others.length) return others;
 	// Nothing else to switch to: the worn item stays and only its colors re-roll (when it has any).
@@ -2725,6 +3049,7 @@ export function randomizeGroup(groupId: string) {
 		choices = groupRandomChoices(groupId);
 	if (!m || !choices.length) return;
 	const it = choices[Math.floor(Math.random() * choices.length)];
+	discardSharedPreview(groupId);
 	const wearing = doc.items[it.slot] !== it.id;
 	const variants = randomVariants(
 		m,
@@ -2810,9 +3135,13 @@ function wearLook(m: Manifest, items: Preset['items'], variants: Preset['variant
 }
 
 export function randomize() {
+	discardSharedPreviews();
 	const manifest = store.project?.manifest;
 	if (!manifest) return;
-	const r = randomOutfit(manifest);
+	const r = randomOutfit({
+		...manifest,
+		items: manifest.items.filter((item) => !outfitOnlyItem(item))
+	});
 	commit(
 		message('common.randomLook'),
 		() => wearLook(manifest, { ...r.items, body: manifest.rig.baseItem }, r.variants),
@@ -2821,6 +3150,7 @@ export function randomize() {
 	playAudioCue('recolor');
 }
 export function applyPreset(p: Preset) {
+	discardSharedPreviews();
 	const m = store.project?.manifest;
 	if (!m) return;
 	commit(message('history.wear', { name: p.name }), () => wearLook(m, { ...p.items }, p.variants), {
@@ -2832,8 +3162,7 @@ export function applyPreset(p: Preset) {
 		ui.frame = 0;
 	}
 }
-export function savePreset(name: string) {
-	const m = store.project!.manifest;
+function namedPreset(m: Manifest, name: string, look: Pick<Preset, 'items' | 'variants'>): Preset {
 	// Never replaces a saved outfit (a repeated or non-Latin name, a default name after a deletion); 'current' is the export's live look.
 	const base =
 		name
@@ -2843,10 +3172,109 @@ export function savePreset(name: string) {
 	let id = base;
 	for (let n = 2; id === CURRENT_OUTFIT_ID || m.presets.some((p) => p.id === id); n++)
 		id = `${base}-${n}`;
-	commit(message('history.saveOutfit'), () => {
-		const pr: Preset = { id, name, ...currentLook(m) };
-		m.presets = [...m.presets, pr];
-	});
+	return { id, name, ...look };
+}
+
+export async function savePreset(name: string) {
+	const p = store.project;
+	if (!p) return false;
+	const snapshot = lookWithSharedPreviews(p);
+	if (!snapshot.copies.length) {
+		commit(message('history.saveOutfit'), () => {
+			p.manifest.presets = [
+				...p.manifest.presets,
+				namedPreset(p.manifest, name, currentLook(p.manifest))
+			];
+		});
+		return true;
+	}
+	const initialId = doc.id;
+	try {
+		const hand = newestPreviewHand(snapshot.project.manifest);
+		let id = initialId,
+			copies = snapshot.copies,
+			look = snapshot.look;
+		if (isDemo()) {
+			const entries = Object.values(sharedPreviews.slots).filter(({ copy }) =>
+				copies.includes(copy)
+			);
+			id = await copyDemo();
+			const target = store.project;
+			if (!viewing(id) || !target) return false;
+			copies = await Promise.all(
+				entries.map(async ({ entry }) => {
+					const copy = await preparedOffer(entry, target.manifest);
+					if (!copy)
+						throw new LocalizedError(
+							'This item can no longer be worn here.',
+							'wardrobe.sharedPreviewUnavailable'
+						);
+					return copy;
+				})
+			);
+			const project = projectWithSharedCopies(target, copies, true);
+			look = lookOf(
+				project.manifest,
+				settleHands(
+					project.manifest,
+					{
+						...snapshot.look.items,
+						...Object.fromEntries(copies.map(({ item }) => [item.slot, item.id]))
+					},
+					hand
+				).items,
+				snapshot.look.variants
+			);
+		}
+		const blobs = await sharedCopyBlobs(copies);
+		await prepareWorkspaceExport();
+		if (!viewing(id)) return false;
+		let saved: Preset;
+		await db.updateCharacter<StoredProject>(id, blobs, (record) => {
+			if (!record) throw new Error('This character was removed.');
+			const m = record.manifest;
+			for (const copy of copies) installSharedSnapshot(m, copy, true);
+			const items = { ...look.items };
+			reconcileItemSlots(items, new Map(m.items.map((item) => [item.id, item.slot])));
+			saved = namedPreset(m, name, lookOf(m, items, look.variants));
+			m.presets = [...m.presets, saved];
+			record.savedAt = new Date().toISOString();
+			return record;
+		});
+		pushStep(id, {
+			label: message('history.saveOutfit'),
+			edit: async (redo) => {
+				await prepareWorkspaceExport();
+				await db.updateCharacter<StoredProject>(id, redo ? blobs : new Map(), (record) => {
+					if (!record) throw historyChanged();
+					const m = record.manifest;
+					const existing = m.presets.find((preset) => preset.id === saved.id);
+					if (redo ? !!existing : stableStringify(existing) !== stableStringify(saved))
+						throw historyChanged();
+					if (redo) {
+						for (const copy of copies) installSharedSnapshot(m, copy, true);
+						m.presets = [...m.presets, saved];
+					} else {
+						m.presets = m.presets.filter((preset) => preset.id !== saved.id);
+						pruneOutfitItems(m, (record as DressedRecord).dress?.current);
+					}
+					record.savedAt = new Date().toISOString();
+					return record;
+				});
+				notifyLibraryChanged(id);
+				if (viewing(id)) await openProject(id, { quiet: true });
+			}
+		});
+		notifyLibraryChanged(id);
+		if (viewing(id)) await openProject(id, { quiet: true });
+		return true;
+	} catch (error) {
+		toast(message('state.couldNotSaveReason', { reason: errorMessage(error) }), {
+			error,
+			tone: 'danger'
+		});
+		return false;
+	}
 }
 export const sameOutfit = (p: Preset) => {
 	// an outfit saved before one of its hand items became two-handed is worn with the Main hand kept
@@ -2869,6 +3297,24 @@ export function toggleHide(itemId: string, slot: string) {
 		message(shows ? 'history.show' : 'history.hide', { name: slotLabel(m, slot) }),
 		() => {
 			it.hides = shows ? withoutHide(m, it, slot) : [...cur, slot];
+		},
+		{ keepHand: it.slot }
+	);
+}
+
+/** Show a slot this item's slot would tuck in full under it (a crown over full hair). Off by default: the slot is tucked. */
+export function toggleUntuck(itemId: string, slot: string) {
+	const m = store.project!.manifest,
+		it = itemById(itemId)!;
+	const whole = !!it.untucks?.includes(slot);
+	commit(
+		message(whole ? 'history.trimUnder' : 'history.showWholeUnder', { name: slotLabel(m, slot) }),
+		() => {
+			const next = whole
+				? it.untucks!.filter((target) => target !== slot)
+				: [...(it.untucks ?? []), slot];
+			if (next.length) it.untucks = next;
+			else delete it.untucks;
 		},
 		{ keepHand: it.slot }
 	);
@@ -3400,15 +3846,14 @@ export async function replaceFrames(
 	const request = openRequest,
 		{ projectId, plan } = prepared;
 	assertSetupIdle(projectId);
-	const { step } = await withItemStep(
-		projectId,
-		plan.itemId,
-		message('fixFrames.title'),
-		async (beforeWrite) => {
+	const blocked = characterEditBlocked('fix frames of', projectId);
+	if (blocked) throw blocked;
+	const { step } = await duringCharacterEdit(() =>
+		withItemStep(projectId, plan.itemId, message('fixFrames.title'), async (beforeWrite) => {
 			const frames = await framesModule();
 			assertSetupIdle(projectId);
 			return frames.saveFrames(prepared, beforeWrite);
-		}
+		})
 	);
 	onCommitted?.();
 	await refreshSaved(projectId, request);
@@ -3561,11 +4006,12 @@ export async function restoreFrames(projectId: string, itemId: string) {
 	try {
 		await flushSave();
 		assertSetupIdle(projectId);
-		const { result: count, step } = await withItemStep(
-			projectId,
-			itemId,
-			message('history.restoreOriginals'),
-			async (beforeWrite) => (await framesModule()).restoreFrames(projectId, itemId, beforeWrite)
+		const blocked = characterEditBlocked('fix frames of', projectId);
+		if (blocked) throw blocked;
+		const { result: count, step } = await duringCharacterEdit(() =>
+			withItemStep(projectId, itemId, message('history.restoreOriginals'), async (beforeWrite) =>
+				(await framesModule()).restoreFrames(projectId, itemId, beforeWrite)
+			)
 		);
 		await refreshSaved(projectId, request);
 		if (step) toast(message('fixFrames.restored', { count }), { tone: 'success' });
@@ -3585,27 +4031,21 @@ async function trashStoredItem(
 	name: string,
 	beforeToast?: () => void
 ) {
-	const prune = await keysToPruneAndForget();
 	let kept: RecentlyDeleted | undefined;
 	try {
-		kept = await deleteItem<RecentlyDeleted>(
-			projectId,
-			itemId,
-			(rec) => {
-				if (rec.appearanceEdits?.[itemId]) throw appearanceReviewHold();
-				// Another tab may have deleted it already: nothing was removed, so nothing needs an entry.
-				if (!rec.manifest.items.some((item) => item.id === itemId)) return undefined;
-				const entry = deletedEntry({
-					kind: 'items',
-					record: rec,
-					name,
-					context: rec.manifest.name,
-					scope: { itemIds: [itemId] }
-				});
-				return { key: entry.id, entry, prune };
-			},
-			prune
-		);
+		kept = await deleteItem<RecentlyDeleted>(projectId, itemId, (rec) => {
+			if (rec.appearanceEdits?.[itemId]) throw appearanceReviewHold();
+			// Another tab may have deleted it already: nothing was removed, so nothing needs an entry.
+			if (!rec.manifest.items.some((item) => item.id === itemId)) return undefined;
+			const entry = deletedEntry({
+				kind: 'items',
+				record: rec,
+				name,
+				context: rec.manifest.name,
+				scope: { itemIds: [itemId] }
+			});
+			return { key: entry.id, entry };
+		});
 	} catch (error) {
 		if ((error as DOMException)?.name === 'QuotaExceededError') throw quotaError();
 		throw error;
@@ -3930,25 +4370,95 @@ function refreshSharedSoon() {
 	clearTimeout(sharedSoon);
 	sharedSoon = setTimeout(() => void refreshShared(), 1500);
 }
-/** Free: wear a copy when the bodies match, a re-fitted copy of a held item to check, or else a copy as drawn for the other
- *  body. An item to make new (or one that turns out not to fit after all) is selected instead, so the wardrobe offers to make
- *  it for this character; so is any item on the demo, which offers to copy itself first. The tile stays busy until the list
- *  no longer offers what was added. */
 export async function addShared(entry: SharedItem) {
 	if (shared.adding) return;
-	const key = sharedKey(entry);
-	if (entry.fit === 'remake') {
-		ui.selected = key;
-		return;
-	}
 	if (isDemo()) return copyDemoAndAdd(entry);
+	const id = doc.id,
+		slot = entry.item.slot,
+		key = sharedKey(entry);
+	let preview = sharedPreviews.slots[slot];
+	if (!preview || sharedKey(preview.entry) !== key) {
+		await previewShared(entry);
+		preview = sharedPreviews.slots[slot];
+	}
+	if (shared.adding || !preview || sharedKey(preview.entry) !== key || !viewing(id)) return;
+	const request = openRequest;
+	const selected = preview;
 	shared.adding = key;
 	try {
-		await addEntry(entry);
+		const blobs = await sharedCopyBlobs([preview.copy]);
+		await prepareWorkspaceExport();
+		if (request !== openRequest || !viewing(id)) return;
+		const { copy } = preview;
+		let item = copy.item;
+		await db.updateCharacter<StoredProject>(id, blobs, (record) => {
+			if (!record) throw new Error('This character was removed.');
+			const existing = record.manifest.items.find(
+				(it) =>
+					!outfitOnlyItem(it) &&
+					it.status === 'accepted' &&
+					it.copiedFrom?.id === copy.item.copiedFrom?.id &&
+					itemKey(it, id) === itemKey(copy.item, id)
+			);
+			item = existing ?? installSharedSnapshot(record.manifest, copy);
+			record.savedAt = new Date().toISOString();
+			return record;
+		});
+		notifyLibraryChanged(id);
+		if (request !== openRequest || !viewing(id)) return;
+		const stillWorn = sharedPreviews.slots[slot] === selected;
+		if (stillWorn) discardSharedPreview(slot);
+		const sequence = previewSequence;
+		const savedWear = doc.items[slot];
+		await openProject(id, { quiet: true });
+		if (viewing(id) && stillWorn && previewSequence === sequence && doc.items[slot] === savedWear)
+			announceSharedKeep(entry, item);
+		void refreshShared();
+		if (viewing(id)) return item;
+	} catch (error) {
+		toast(message('state.couldNotSaveReason', { reason: errorMessage(error) }), {
+			error,
+			tone: 'danger'
+		});
 	} finally {
 		shared.adding = '';
 	}
 }
+
+function announceSharedKeep(entry: SharedItem, item: Item, openedDemoCopy = false) {
+	const projectId = doc.id;
+	const note = doc.id === projectId ? wear(item.id, true) : undefined,
+		shown = doc.id === projectId ? revealSlot(item.slot) : undefined;
+	const sourceFrame = entry.source.rig.cell;
+	const targetFrame = store.project?.manifest.rig.cell;
+	const status = message(
+		item.unfitted
+			? sourceFrame.w === targetFrame?.w && sourceFrame.h === targetFrame.h
+				? 'state.wearingUnfitted'
+				: 'state.wearingUnfittedAtSize'
+			: item.refit
+				? 'state.fittedItem'
+				: 'state.copiedSharedItem',
+		{ name: item.name, sourceName: entry.sourceName, size: pixelSize(sourceFrame) }
+	);
+	const notices = openedDemoCopy ? [message('state.openedDemoCopy'), status] : [status];
+	if (doc.id === projectId && store.project) {
+		const manifest = store.project.manifest;
+		const gaps = missingMoves(manifest, item);
+		if (gaps.length) {
+			const ids = manifest.rig.animations;
+			notices.push(
+				gaps.length === 1
+					? message('state.copyMissingOneMove', { move: displayMove(gaps[0], ids) })
+					: message('state.copyMissingFrames', { moves: gaps.map((id) => displayMove(id, ids)) })
+			);
+		}
+	}
+	if (note) notices.push(note);
+	if (shown) notices.push(shown);
+	toast(notices, item.unfitted ? { tone: 'warning' } : undefined);
+}
+
 /** addShared's work, run while the caller holds `shared.adding`. `lead` opens its toast (what happened first). */
 async function addEntry(entry: SharedItem, openedDemoCopy = false) {
 	const key = sharedKey(entry),
@@ -3979,36 +4489,7 @@ async function addEntry(entry: SharedItem, openedDemoCopy = false) {
 			return;
 		}
 		await openProject(projectId, { quiet: true });
-		const note = doc.id === projectId ? wear(item.id, true) : undefined,
-			shown = doc.id === projectId ? revealSlot(item.slot) : undefined;
-		const sourceFrame = entry.source.rig.cell;
-		const targetFrame = store.project?.manifest.rig.cell;
-		const status = message(
-			item.unfitted
-				? sourceFrame.w === targetFrame?.w && sourceFrame.h === targetFrame.h
-					? 'state.wearingUnfitted'
-					: 'state.wearingUnfittedAtSize'
-				: item.refit
-					? 'state.fittedItem'
-					: 'state.copiedSharedItem',
-			{ name: item.name, sourceName: entry.sourceName, size: pixelSize(sourceFrame) }
-		);
-		const notices = openedDemoCopy ? [message('state.openedDemoCopy'), status] : [status];
-		if (doc.id === projectId && store.project) {
-			const manifest = store.project.manifest;
-			const gaps = missingMoves(manifest, item);
-			if (gaps.length) {
-				const ids = manifest.rig.animations;
-				notices.push(
-					gaps.length === 1
-						? message('state.copyMissingOneMove', { move: displayMove(gaps[0], ids) })
-						: message('state.copyMissingFrames', { moves: gaps.map((id) => displayMove(id, ids)) })
-				);
-			}
-		}
-		if (note) notices.push(note);
-		if (shown) notices.push(shown);
-		toast(notices, item.unfitted ? { tone: 'warning' } : undefined);
+		if (viewing(projectId)) announceSharedKeep(entry, item, openedDemoCopy);
 		await refreshShared();
 	} catch (e) {
 		toast(
@@ -4077,9 +4558,9 @@ export async function importItems(
 /** Where an import starts: the New item, New move or New State sheet opens on its Import page, reading a dropped ZIP. */
 export type ImportKind = 'items' | 'moves' | 'states';
 let importOpening: { kind: ImportKind; projectId: string; files?: File[] } | undefined;
-export function openImport(kind: ImportKind, files?: File[]) {
+export function openImport(kind: ImportKind, files?: File[], itemGroup = ui.group) {
 	importOpening = { kind, projectId: doc.id, files };
-	if (kind === 'items') openNewItem(ui.group);
+	if (kind === 'items') openNewItem(itemGroup);
 	else if (kind === 'moves') {
 		ui.redrawMove = '';
 		ui.sheet = 'move';
@@ -4422,8 +4903,8 @@ const STOPPED = GENERATION_STOPPED;
 const SETUP_STOPPED = 'Setup stopped. Review Activity before trying again.';
 const REPAIR_REVIEW_RECOVERY =
 	'The review could not be saved. Use saved frames to recover it without another charge.';
-const halted = (r: { status?: string; requestText?: number }) =>
-	r.status === 'failed' || r.status === 'review' || r.requestText !== REQUEST_TEXT;
+const halted = (r: { status?: string; requestText?: number }, requestText = REQUEST_TEXT) =>
+	r.status === 'failed' || r.status === 'review' || r.requestText !== requestText;
 export interface Gen {
 	draft: Draft;
 	input: NewItemInput;
@@ -4456,12 +4937,18 @@ let loading: Promise<void> | null = null,
 	gensReady = false,
 	driving = false,
 	takingOver = false,
-	takeOverRunning = false,
 	resumedHere = false,
 	mirrored = '',
 	mirrorAt = 0;
+let takeOverRunning = $state(false);
+let takeOverFailed = $state(false);
+let draftRecoveryFailed = $state(false);
+const deferredPaidFlows = new SvelteSet<'create' | 'move' | 'setup'>();
 let itemStarting = $state(0);
-let studioStartup = $state<'loading' | 'ready' | 'failed'>('loading');
+let studioStartup = $state<'unmounted' | 'loading' | 'ready' | 'failed'>('unmounted');
+export function startupBegan() {
+	studioStartup = 'loading';
+}
 // A failed read rejects: an empty list would let the next save overwrite the stored drafts and cleanUp prune their records.
 const readGens = async () =>
 	uniqueBy(
@@ -4485,7 +4972,15 @@ function takeOffGone() {
 export function loadGens(): Promise<void> {
 	if (hmrReloading) return Promise.resolve();
 	return (loading ??= (async () => {
-		setGens(await readGens());
+		try {
+			const wasFollower = queue.role === 'follower';
+			const drafts = await readGens();
+			// The previous owner could have written another draft before releasing the queue lock.
+			setGens(wasFollower && queue.role !== 'follower' ? await readGens() : drafts);
+		} catch (error) {
+			draftRecoveryFailed = true;
+			throw error;
+		}
 		gensReady = true;
 		if (queue.role !== 'follower') drive();
 		else {
@@ -4536,16 +5031,29 @@ export async function mirrorElsewhereMove() {
 queue.subscribe((s) => {
 	characterJobsPending = !queue.idle();
 	characterJobsInOtherTab = s.role === 'follower';
-	// This tab handed the jobs to another (only ever while idle): mirror its drafts again, and resume again when it leads.
-	if (s.role === 'follower' && driving)
-		driving = takingOver = resumedHere = createResumed = moveResumed = setupResumed = false;
+	queueLedgerRecovering = s.recovering;
+	queueRecoveryFailed = s.recoveryFailed;
+	if (s.recoveryFailed && afterTakeOver) {
+		cancelWaitingForTab();
+		toast(message('state.update.loadFailed'), { tone: 'danger' });
+	}
+	if (s.role === 'follower') {
+		deferredPaidFlows.clear();
+		if (driving)
+			driving = takingOver = resumedHere = createResumed = moveResumed = setupResumed = false;
+		// A keyless owner can hand over existing receipts while an item runner is waiting for them.
+		for (const controller of generationControllers.values()) controller.abort(queueOwnershipYield);
+	}
+	void resumeDeferredPaidFlows();
 	runWaiting();
-	if (!gensReady || driving) return;
+	if (driving) return;
 	if (s.role !== 'follower') {
+		if (!gensReady && (!draftRecoveryFailed || studioStartup !== 'ready')) return;
 		clearElsewhereMove();
 		void takeOver();
 		return;
 	}
+	if (!gensReady) return;
 	if (Date.now() - mirrorAt < 2000) return;
 	mirrorAt = Date.now();
 	void mirrorElsewhereMove();
@@ -4564,24 +5072,74 @@ queue.subscribe((s) => {
 async function takeOver() {
 	if (driving || takingOver) return;
 	takingOver = takeOverRunning = true;
+	takeOverFailed = false;
 	clearElsewhereMove(); // this tab now runs the stored move itself (resumeMove below)
 	try {
-		const list = await readGens();
-		if (driving) return; // startup drove first; its own resumes follow and call startupResumed
-		setGens(list);
-		drive();
+		if (!draftRecoveryFailed) {
+			const list = await readGens().catch((error: unknown) => {
+				draftRecoveryFailed = true;
+				cancelWaitingForTab();
+				toast(message('state.savedItemDraftsCouldNotBeRead', { reason: errorMessage(error) }), {
+					error,
+					tone: 'danger'
+				});
+			});
+			if (driving) return; // startup drove first; its own resumes follow and call startupResumed
+			if (list) {
+				setGens(list);
+				drive();
+			}
+		}
 		await resumeCreate();
 		await resumeMove();
 		await resumeSetup();
 		resumedHere = true;
 	} catch (e) {
-		cancelWaitingForTab(); // never run a click on top of work this tab could not resume
-		toast(message('state.thisTabCouldNotTakeOverThe', { reason: errorMessage(e) }), {
-			error: e,
-			tone: 'danger'
-		});
+		failTakeOver(e);
 	} finally {
 		takeOverRunning = false;
+	}
+	void resumeDeferredPaidFlows();
+	runWaiting();
+}
+
+function failTakeOver(error: unknown) {
+	takeOverFailed = true;
+	cancelWaitingForTab();
+	toast(message('state.thisTabCouldNotTakeOverThe', { reason: errorMessage(error) }), {
+		error,
+		tone: 'danger'
+	});
+}
+
+/** Allow a connected follower to take over before starting a runner whose next paid step needs a key. */
+function deferKeylessFlow(flow: 'create' | 'move' | 'setup'): boolean {
+	if (queue.role !== 'leader' || queue.key) return false;
+	deferredPaidFlows.add(flow);
+	queue.setSavedWorkNeedsKey(true);
+	return true;
+}
+
+async function resumeDeferredPaidFlows() {
+	if (
+		!deferredPaidFlows.size ||
+		!queue.key ||
+		queue.role === 'follower' ||
+		studioStartup !== 'ready' ||
+		takeOverRunning ||
+		takeOverFailed
+	)
+		return;
+	takeOverRunning = true;
+	try {
+		if (deferredPaidFlows.has('create')) await resumeCreate();
+		if (deferredPaidFlows.has('move')) await resumeMove();
+		if (deferredPaidFlows.has('setup')) await resumeSetup();
+	} catch (error) {
+		failTakeOver(error);
+	} finally {
+		takeOverRunning = false;
+		if (!deferredPaidFlows.size) queue.setSavedWorkNeedsKey(false);
 	}
 	runWaiting();
 }
@@ -4589,9 +5147,11 @@ async function takeOver() {
 export function startupResumed() {
 	studioStartup = 'ready';
 	if (queue.role !== 'follower') {
+		if (draftRecoveryFailed) void takeOver();
 		resumedHere = true;
 		announceStoppedWork();
 	}
+	void resumeDeferredPaidFlows();
 	runWaiting();
 }
 /** Stopped item drafts, moves, setups and new characters: each waits for the user and blocks related edits. */
@@ -4915,6 +5475,7 @@ async function fitItemStanding(
 async function runGen(g: Gen, ctx?: Awaited<ReturnType<typeof loadProject>>, announce = false) {
 	const id = g.draft.spec.id;
 	if (
+		queue.role === 'follower' ||
 		runningGens.has(id) ||
 		cancellationRequested.has(id) ||
 		g.canceled ||
@@ -4933,6 +5494,11 @@ async function runGen(g: Gen, ctx?: Awaited<ReturnType<typeof loadProject>>, ann
 		runningGens.delete(id);
 		generationControllers.delete(id);
 		generationRuns.delete(id);
+		// A rapid return to ownership can load the replacement draft before this runner has exited.
+		if (controller.signal.reason === queueOwnershipYield && driving) {
+			const restored = gens.find((draft) => draft !== g && draft.draft.spec.id === id);
+			if (restored) void runGen(restored);
+		}
 	}
 }
 async function runGenOnce(
@@ -4943,9 +5509,14 @@ async function runGenOnce(
 ) {
 	g.phase = 'running';
 	g.error = undefined;
+	const persist = () => {
+		signal.throwIfAborted();
+		return duringCharacterEdit(saveGens);
+	};
 	// a draft saved or discarded meanwhile keeps no result: a late preview must not bring it back
 	const result = (r: ItemResult | null) => {
-		if (gens.includes(g)) store.results = { ...store.results, [g.draft.spec.id]: r };
+		if (!signal.aborted && gens.includes(g))
+			store.results = { ...store.results, [g.draft.spec.id]: r };
 	};
 	try {
 		ctx ??= await loadProject(g.draft.rigId);
@@ -4956,7 +5527,7 @@ async function runGenOnce(
 			status: (s) =>
 				(g.status =
 					s === 'design call' ? GENERATION_PHASES.designing : GENERATION_PHASES.addingMoves),
-			persist: saveGens,
+			persist,
 			result
 		});
 		if (!gens.includes(g) || signal?.aborted) return;
@@ -4976,7 +5547,8 @@ async function runGenOnce(
 		g.error = errorMessage(e);
 	}
 	takeOffGone();
-	await saveGens();
+	await persist();
+	if (signal.aborted) return;
 	if (announce && !signal.aborted && gens.includes(g)) {
 		if (g.phase === 'review') playAudioCue('item');
 		else if (!isGenerationCancellation(g.error)) playAudioCue('failure');
@@ -4991,7 +5563,8 @@ async function runGenOnce(
 	if (g.phase !== 'review') return;
 	// Review is optional (round 10, changes D7): a clean draft saves itself; warned or failed ones wait with their badge.
 	const res = store.results[g.draft.spec.id];
-	if (res && (await itemRun()).isClean(res) && (await autoSave(g))) return;
+	const clean = res && (await itemRun()).isClean(res);
+	if (signal.aborted || (clean && (await autoSave(g)))) return;
 	toast(message('state.nameHasIssuesToReviewNoPaid', { name: g.input.name }), {
 		tone: 'warning',
 		report: false,
@@ -5006,6 +5579,7 @@ export async function openGenerationReview(id: string) {
 	if (!gens.includes(g) || doc.id !== g.draft.rigId) return;
 	ui.sheet = 'gen';
 	ui.tab = 'wardrobe';
+	ui.tryOnCharacter = '';
 	ui.group = g.input.slot;
 	ui.selected = `gen:${id}`;
 }
@@ -5016,6 +5590,7 @@ export async function openDraft(g: Gen) {
 	if (!gens.includes(g) || doc.id !== g.draft.rigId) return;
 	ui.sheet = null;
 	ui.tab = 'wardrobe';
+	ui.tryOnCharacter = '';
 	setPanelOpen(true);
 	ui.group = g.input.slot;
 	ui.selected = `gen:${g.draft.spec.id}`;
@@ -5053,6 +5628,10 @@ export async function openPendingWork(
 	if (move !== undefined && !moving.error && (flows || ours(move))) return openFlow('move', move);
 	if (setup !== undefined && !settingUp.error && (flows || ours(setup)))
 		return openFlow('setup', setup);
+	if (deferredPaidFlows.size && !queue.key && queue.role !== 'follower') {
+		ui.sheet = 'connect';
+		return;
+	}
 	ui.sheet = 'activity';
 }
 export async function acceptItemIssues(
@@ -5082,6 +5661,7 @@ export async function openItemReview(projectId: string, itemId: string, anim?: s
 	ui.selected = item.id;
 	ui.group = item.slot;
 	ui.tab = 'wardrobe';
+	ui.tryOnCharacter = '';
 	if (anim) {
 		ui.anim = anim;
 		ui.frame = 0;
@@ -5123,9 +5703,13 @@ export function wearDraft(id: string) {
 	const g = gens.find((x) => x.draft.spec.id === id);
 	if (!g || g.draft.rigId !== doc.id) return;
 	const slot = g.draft.spec.slot;
+	if (sharedPreviews.slots[slot] || sharedPreviews.pending[slot]) discardSharedPreview(slot);
 	const on = doc.drafts[slot] === id;
 	if (on) delete doc.drafts[slot];
-	else doc.drafts[slot] = id;
+	else {
+		doc.drafts[slot] = id;
+		displaceSharedPreviews(slot, { ...doc.items, ...doc.drafts });
+	}
 	ui.selected = `gen:${id}`;
 	playAudioCue(on ? 'unequip' : 'equip');
 }
@@ -5256,17 +5840,21 @@ export async function acceptGen(
 	}
 }
 export async function cancelGen(g: Gen): Promise<boolean> {
+	const recovery = editRecoveryBlock();
+	if (recovery) throw new LocalizedError('Saved work is not ready in this tab.', recovery);
 	const id = g.draft.spec.id;
 	if (queue.role === 'follower')
 		throw new LocalizedError(
 			'Cancel this item in the tab that is generating it. This tab has not stopped the generation.',
 			'state.cancelThisItemInTheTabThat'
 		);
-	if (settling.has(id) || (g.phase !== 'running' && !g.canceled)) return false;
+	if (!gens.includes(g) || settling.has(id) || (g.phase !== 'running' && !g.canceled)) return false;
 	settling.add(id);
 	cancellationRequested.add(id);
 	try {
-		const controller = generationControllers.get(id) ?? new AbortController();
+		const previous = generationControllers.get(id);
+		const controller =
+			previous && previous.signal.reason !== queueOwnershipYield ? previous : new AbortController();
 		for (const call of g.draft.calls)
 			if (call.recId) queue.observeScope(call.recId, controller.signal);
 		controller.abort();
@@ -5424,9 +6012,19 @@ export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number;
 	await loadGens(); // before the drafts load, `gens` is empty and their records would look unreferenced
 	const drafts = [...gens.map((g) => g.draft), ...(await loadDrafts())];
 	const refs = new Set(drafts.flatMap((d) => d.calls.flatMap((c) => [c.recId, ...c.old])));
+	const now = Date.now();
+	// Shop claims publish the job and its project reference atomically. Collect the deletion candidates first so a
+	// later claim cannot be pruned using a projects snapshot that predates it.
+	const candidates = new Set(
+		queue
+			.snapshot()
+			.jobs.filter((job) => !live(job))
+			.map((job) => job.id)
+	);
 	const projects = await db.all<unknown>('projects');
+	const entries = listEntries(projects, now);
 	// A deleted character keeps its drafts in its entry: those paid results must survive until the entry goes.
-	for (const entry of listEntries(projects)) for (const id of draftCallIds(entry)) refs.add(id);
+	for (const entry of entries) for (const id of draftCallIds(entry)) refs.add(id);
 	const flow = !!(
 		heldCreate() ||
 		moving.spec ||
@@ -5435,7 +6033,22 @@ export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number;
 		(await db.get('projects', MOVE_KEY)) ||
 		(await db.get('projects', SETUP_KEY))
 	);
-	const cutoff = Date.now() - maxAge;
+	const shopArchives = entries.filter(
+		(entry) =>
+			entry.kind === 'character' || entry.kind === 'shop-draft' || entry.kind === 'shop-folder'
+	);
+	for (const project of [...projects, ...shopArchives.map((entry) => entry.before)])
+		for (const batch of Object.values(
+			(project as Partial<StoredProject> | null)?.itemVariations ?? {}
+		)) {
+			refs.add(batch.receiptId);
+			for (const attempt of Object.values(batch.finishes))
+				for (const call of attempt.draft.calls) {
+					refs.add(call.recId);
+					for (const id of call.old) refs.add(id);
+				}
+		}
+	const cutoff = now - maxAge;
 	const stateScopes = new Set(
 		projects.flatMap((value) =>
 			stateAttempts(value as StoredProject).flatMap((attempt) =>
@@ -5452,6 +6065,7 @@ export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number;
 	);
 	const jobs = await queue.clearFinished(
 		(r) =>
+			!candidates.has(r.id) ||
 			refs.has(r.id) ||
 			(r.tag === 'studio-state' && !!r.activityScope && stateScopes.has(r.activityScope)) ||
 			(r.tag === 'studio-appearance' &&
@@ -5475,6 +6089,7 @@ export function openNewItem(
 		supersedes?: { id: string; name: string };
 		wear?: boolean;
 		redrawRoute?: Item['route'];
+		variation?: typeof ui.newItem.variation;
 	}
 ) {
 	ui.newItem = {
@@ -5485,7 +6100,8 @@ export function openNewItem(
 		...(prefill?.referenceFrom ? { referenceFrom: prefill.referenceFrom } : {}),
 		...(prefill?.supersedes ? { supersedes: prefill.supersedes } : {}),
 		...(prefill?.wear ? { wear: true } : {}),
-		...(prefill?.redrawRoute ? { redrawRoute: prefill.redrawRoute } : {})
+		...(prefill?.redrawRoute ? { redrawRoute: prefill.redrawRoute } : {}),
+		...(prefill?.variation ? { variation: prefill.variation } : {})
 	};
 	ui.sheet = 'newitem';
 }
@@ -5662,7 +6278,6 @@ export async function deleteSlot(key: string, items = 0): Promise<Message | stri
 		return message('state.categoryItemsGettingMoves', { label });
 	if (isDemo()) return message('slotsSheet.demoDeleteLocked');
 	const definition = JSON.stringify(m.slots.find((s) => s.id === key));
-	const prune = await keysToPruneAndForget();
 	let kept: RecentlyDeleted | undefined;
 	try {
 		kept = await deleteItems<RecentlyDeleted>(
@@ -5692,9 +6307,8 @@ export async function deleteSlot(key: string, items = 0): Promise<Message | stri
 					context: rec.manifest.name,
 					scope: { itemIds: owned, slot: key }
 				});
-				return { key: entry.id, entry, prune };
-			},
-			prune
+				return { key: entry.id, entry };
+			}
 		);
 	} catch (e) {
 		if ((e as DOMException)?.name === 'QuotaExceededError')
@@ -5870,6 +6484,8 @@ interface CreateAttempt {
 }
 export const creates = $state<CreateAttempt[]>([]);
 const createDraftKey = (id: string) => `${db.CREATE_DRAFT_PREFIX}${id}`;
+// Older tabs cannot interpret the angle. Keep them from automatically resuming this paid draft as a profile.
+const createRequestText = (spec: CreateSpec) => REQUEST_TEXT + (spec.sideFacingAngle ? 1 : 0);
 async function readCreateDrafts() {
 	return (await db.all<FlowDraft<CreateSpec> & { id: string }>('projects')).filter(
 		(record) =>
@@ -5901,8 +6517,15 @@ export function reviewFailedCreate(id: string) {
 	createPresentation.id = id;
 }
 const canDriveCreate = () => !hmrReloading && queue.role !== 'follower';
-export async function startCreate(input: CreateSpec, present = false, attemptId?: string) {
+export async function startCreate(
+	input: CreateSpec,
+	present = false,
+	attemptId?: string,
+	publishedOnly = false,
+	reuseOnly = false
+) {
 	if (!canDriveCreate()) return;
+	const revision = queue.credentialRevision;
 	// A new creation fixes its placement now (absent when 0, like other defaults); a resumed one keeps the lift its
 	// registration was sent with.
 	const lift = input.projectId || !input.frame ? input.lift : canvasLift(input.size, input.frame);
@@ -5932,7 +6555,7 @@ export async function startCreate(input: CreateSpec, present = false, attemptId?
 			id: key,
 			spec,
 			status: 'running',
-			requestText: REQUEST_TEXT
+			requestText: createRequestText(spec)
 		});
 		const flow = await createFlow();
 		if (!current()) return;
@@ -5943,7 +6566,11 @@ export async function startCreate(input: CreateSpec, present = false, attemptId?
 			},
 			(views) => {
 				if (current() && !callbacksDone) run.views = views;
-			}
+			},
+			undefined,
+			publishedOnly,
+			reuseOnly,
+			revision
 		);
 		if (!current()) return;
 		callbacksDone = true;
@@ -5997,11 +6624,12 @@ function refreshAfterCreate() {
 	createRefresh = refresh.catch(() => false);
 	return refresh;
 }
-let createResumed = false,
-	createRestoring = false;
+let createResumed = false;
+let createRestoring = $state(false);
 export async function resumeCreate() {
 	if (!canDriveCreate() || createResumed || createRestoring) return;
 	createRestoring = true;
+	deferredPaidFlows.delete('create');
 	try {
 		const records = await readCreateDrafts();
 		if (!canDriveCreate()) return;
@@ -6009,8 +6637,22 @@ export async function resumeCreate() {
 		for (const record of records) {
 			const id = record.id.slice(db.CREATE_DRAFT_PREFIX.length);
 			if (creates.some((run) => run.id === id)) continue;
-			if (!halted(record)) void startCreate(record.spec, false, id);
-			else {
+			if (!halted(record, createRequestText(record.spec))) {
+				const projectId = queue.role === 'leader' && !queue.key ? record.spec.projectId : undefined;
+				// The Create pipeline checks the exact publication receipt before it can request anything.
+				const published =
+					projectId && (await db.get<StoredProject>('projects', projectId))?.creationSpec;
+				if (!canDriveCreate()) return;
+				if (!published && deferKeylessFlow('create')) createResumed = false;
+				else
+					void startCreate(
+						record.spec,
+						false,
+						id,
+						!!published,
+						record.spec.sideFacingAngle === 22.5
+					);
+			} else {
 				const run = addCreate(id, record.spec);
 				run.progress = record.progress ?? null;
 				run.error = restoredFlowError(record, STOPPED);
@@ -6091,32 +6733,52 @@ function storeMove(record = moveRecord) {
  * is retried (the queue continues) or dismissed (the queue is dropped). */
 export async function queueMoves(projectId: string, specs: MoveSpec[]) {
 	if (hmrReloading || !specs.length) return;
-	if (specs.some((spec) => !spec.itemsOnly && spec.appearance === undefined)) {
-		const rec = await db.get<StoredProject>('projects', projectId);
-		if (rec) {
-			specs = specs.map((spec) =>
-				spec.itemsOnly ? spec : { ...spec, appearance: moveLooks(rec, spec) }
-			);
-		}
-	}
-	const added = specs.map((spec) => {
-		const entry = $state<QueuedMove>({ projectId, spec });
-		localQueuedMoves.add(entry);
-		return entry;
-	});
-	moving.queued = [...moving.queued, ...added];
-	if (moveRunning || (moving.spec && !moving.done)) {
-		await storeMove();
+	if (reportEditRecovery()) return;
+	if (queue.role === 'follower') {
+		toast(ownerGuidance(displayMessage(message('state.manageMovesInOtherTab'))), {
+			tone: 'warning',
+			report: false
+		});
 		return;
 	}
-	await startQueuedMove();
+	await duringCharacterEdit(async () => {
+		if (specs.some((spec) => !spec.itemsOnly && spec.appearance === undefined)) {
+			const rec = await db.get<StoredProject>('projects', projectId);
+			if (rec) {
+				specs = specs.map((spec) =>
+					spec.itemsOnly ? spec : { ...spec, appearance: moveLooks(rec, spec) }
+				);
+			}
+		}
+		const added = specs.map((spec) => {
+			const entry = $state<QueuedMove>({ projectId, spec });
+			localQueuedMoves.add(entry);
+			return entry;
+		});
+		moving.queued = [...moving.queued, ...added];
+		if (moveRunning || (moving.spec && !moving.done)) {
+			await storeMove();
+			return;
+		}
+		await startQueuedMove();
+	});
 }
 
 async function startQueuedMove() {
-	const [next, ...rest] = moving.queued;
-	moving.queued = rest;
+	const next = moving.queued[0];
+	if (!next || queue.role === 'follower') return;
+	if (queue.role === 'leader' && !queue.key && !savedMoveOnly(next.spec)) {
+		await duringCharacterEdit(async () => {
+			await storeMove(null);
+			if (deferKeylessFlow('move')) moveResumed = false;
+		});
+		if (!queue.key || moving.queued[0] !== next) return;
+	}
+	moving.queued = moving.queued.slice(1);
 	await startMove(next.projectId, next.spec, localQueuedMoves.has(next));
 }
+
+const savedMoveOnly = (spec: MoveSpec) => spec.reuseItemFrames || spec.measurementRecovery?.keep;
 
 export async function refreshMoveReviews(projectId: string) {
 	const record = await db.get<StoredProject>('projects', projectId);
@@ -6218,6 +6880,8 @@ export function queueQuickFit(
 }
 
 export function moveReviewBlocked(projectId: string) {
+	const recovery = editRecoveryBlock();
+	if (recovery) return recovery;
 	if (characterJobsInOtherTab) return 'state.manageMovesInOtherTab';
 	if (workHolds(projectId)) return 'directionsSheet.waitForGeneration';
 	return '';
@@ -6304,7 +6968,10 @@ export async function startMove(projectId: string, spec: MoveSpec, announce = tr
 		return;
 	}
 	if (spec.reuseItemFrames && queue.role === 'follower') {
-		toast(message('state.useSavedFramesInTheTabThat'), { tone: 'warning', report: false });
+		toast(ownerGuidance(displayMessage(message('state.useSavedFramesInTheTabThat'))), {
+			tone: 'warning',
+			report: false
+		});
 		return;
 	}
 	if (moveRunning || moveReviewPublishing) {
@@ -6739,8 +7406,10 @@ export async function matchMoveBodyColors(
 }
 let moveResumed = false;
 export async function resumeMove() {
-	if (hmrReloading || moveResumed || queue.role === 'follower') return;
+	const ownsQueue = () => !hmrReloading && queue.role !== 'follower';
+	if (moveResumed || !ownsQueue()) return;
 	moveResumed = true;
+	deferredPaidFlows.delete('move');
 	// An unreadable record is not an empty one: fail startup or takeover visibly instead of resuming as if no move were saved,
 	// and stay unresumed so a later resume reads it again.
 	const r = await db
@@ -6755,7 +7424,7 @@ export async function resumeMove() {
 			moveResumed = false;
 			throw error;
 		});
-	if (!r?.spec || (moving.spec && !moving.done)) return;
+	if (!r?.spec || !ownsQueue() || (moving.spec && !moving.done)) return;
 	// A move whose character is gone can never be opened to retry or dismiss. Moves queued behind it wait for a decision.
 	if (
 		r.projectId?.startsWith('rig-') &&
@@ -6763,6 +7432,7 @@ export async function resumeMove() {
 		!(await db.get('projects', r.projectId).catch(() => true))
 	) {
 		try {
+			if (!ownsQueue()) return;
 			await db.del('projects', MOVE_KEY);
 			console.warn('Removed saved move with no character to resume.');
 			return;
@@ -6770,9 +7440,6 @@ export async function resumeMove() {
 			console.error('Could not remove a saved move with no character', error); // kept and shown as stopped
 		}
 	}
-	const { queued, ...record } = r;
-	moving.queued = queued ?? [];
-	moveRecord = record; // a halted move keeps its stored record while moves are queued behind it
 	let applied = false,
 		repairError: string | LocalizedError = '';
 	if (r.repairReview) {
@@ -6782,6 +7449,14 @@ export async function resumeMove() {
 			repairError = error instanceof LocalizedError ? error : errorText(error);
 		}
 	}
+	if (!ownsQueue()) return;
+	if (!halted(r) && !savedMoveOnly(r.spec) && deferKeylessFlow('move')) {
+		moveResumed = false;
+		return;
+	}
+	const { queued, ...record } = r;
+	moving.queued = queued ?? [];
+	moveRecord = record; // a halted move keeps its stored record while moves are queued behind it
 	if (halted(r))
 		Object.assign(moving, {
 			spec: r.spec,
@@ -6953,6 +7628,7 @@ export async function startSetup(spec: SetupSpec, announce = true, retryOf?: Set
 export async function resumeSetup() {
 	if (hmrReloading || setupResumed || queue.role === 'follower') return;
 	setupResumed = true;
+	deferredPaidFlows.delete('setup');
 	const revision = setupRevision;
 	const current = () => revision === setupRevision && queue.role !== 'follower';
 	setupRecovering = true;
@@ -6967,6 +7643,7 @@ export async function resumeSetup() {
 		if (!rec?.spec || !current() || (settingUp.spec && !settingUp.done)) return;
 		const { projectId } = rec.spec;
 		let needsReview = halted(rec);
+		let published = false;
 		try {
 			const project =
 				typeof projectId === 'string' && projectId.startsWith('rig-')
@@ -6980,8 +7657,8 @@ export async function resumeSetup() {
 				console.warn('Removed saved setup with no character to resume.');
 				return;
 			}
-			if (rec.spec.activityScope && project?.setupReceipt === rec.spec.activityScope)
-				needsReview = false;
+			published = !!rec.spec.activityScope && project?.setupReceipt === rec.spec.activityScope;
+			if (published) needsReview = false;
 		} catch (error) {
 			console.error('Could not check or remove stale character setup', error);
 			needsReview = true;
@@ -6995,6 +7672,7 @@ export async function resumeSetup() {
 				done: false,
 				warnings: []
 			});
+		else if (!published && deferKeylessFlow('setup')) setupResumed = false;
 		else void startSetup(rec.spec, false);
 	} finally {
 		setupRecovering = false;

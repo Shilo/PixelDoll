@@ -30,6 +30,7 @@ import { stateAttempts } from './stateRecovery.ts';
 export { clipNameId as stateCaptureId } from './clipName.ts';
 import {
 	deletionBlocked,
+	duringCharacterEdit,
 	directionEditsBlocked,
 	doc,
 	store,
@@ -40,7 +41,6 @@ import {
 	syncStoredProject,
 	pendingBodyMoveName,
 	pushRecovery,
-	keysToPruneAndForget,
 	refreshRecentlyDeleted,
 	restoreDeleted,
 	toast
@@ -387,48 +387,48 @@ export async function removeMove(id: string) {
 		throw new LocalizedError('Keep at least one move on this character.', 'moveRemoval.keepOne');
 	const manifest = await retainMoves(snapshot.manifest, ids);
 	await flushSave();
-	const prune = await keysToPruneAndForget();
 	let kept: RecentlyDeleted | undefined;
 	try {
-		await db.update<StoredProject>(
-			'projects',
-			projectId,
-			(record) => {
-				const changed = moveDeletionBlocked(id);
-				if (changed) throw changed;
-				if (doc.id !== projectId)
-					throw new LocalizedError(
-						'The selected character changed.',
-						'moveRemoval.selectedCharacterChanged'
-					);
-				if (!record)
-					throw new LocalizedError('This character is no longer saved.', 'detailsSheet.notSaved');
-				if (Object.values(record.appearanceEdits ?? {}).some(({ target }) => target.clip === id))
-					throw appearanceReviewHold();
-				if (stableStringify(record.manifest) !== version)
-					throw new LocalizedError(
-						'This character changed before the move could go to the Trash. Try again.',
-						'moveRemoval.concurrentEdit'
-					);
-				record.manifest = manifest;
-				Object.assign(record, retainMoveMetadata(record, ids));
-				record.savedAt = new Date().toISOString();
-				return record;
-			},
-			[],
-			(previous) => {
-				if (!previous?.manifest.rig.animations.some((clip) => clip.id === id)) return undefined;
-				const entry = deletedEntry({
-					kind: 'move',
-					record: previous,
-					name: displayName,
-					context: previous.manifest.name,
-					scope: { moveId: id }
-				});
-				kept = entry;
-				return { key: entry.id, record: entry };
-			},
-			prune
+		await duringCharacterEdit(() =>
+			db.update<StoredProject>(
+				'projects',
+				projectId,
+				(record) => {
+					const changed = moveDeletionBlocked(id);
+					if (changed) throw changed;
+					if (doc.id !== projectId)
+						throw new LocalizedError(
+							'The selected character changed.',
+							'moveRemoval.selectedCharacterChanged'
+						);
+					if (!record)
+						throw new LocalizedError('This character is no longer saved.', 'detailsSheet.notSaved');
+					if (Object.values(record.appearanceEdits ?? {}).some(({ target }) => target.clip === id))
+						throw appearanceReviewHold();
+					if (stableStringify(record.manifest) !== version)
+						throw new LocalizedError(
+							'This character changed before the move could go to the Trash. Try again.',
+							'moveRemoval.concurrentEdit'
+						);
+					record.manifest = manifest;
+					Object.assign(record, retainMoveMetadata(record, ids));
+					record.savedAt = new Date().toISOString();
+					return record;
+				},
+				[],
+				(previous) => {
+					if (!previous?.manifest.rig.animations.some((clip) => clip.id === id)) return undefined;
+					const entry = deletedEntry({
+						kind: 'move',
+						record: previous,
+						name: displayName,
+						context: previous.manifest.name,
+						scope: { moveId: id }
+					});
+					kept = entry;
+					return { key: entry.id, record: entry };
+				}
+			)
 		);
 	} catch (error) {
 		if ((error as DOMException)?.name === 'QuotaExceededError') throw quotaError();

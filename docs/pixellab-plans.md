@@ -36,6 +36,8 @@ maximum on Tier 1 and a 512 px per-side maximum on Tier 2 and above.
 
 `requestTier` combines endpoint rules, actual inpaint dimensions and the workflow's declared minimum. Activity tags never grant or restrict access. `workflowTier` takes the maximum across mandatory requests. Item planning uses its actual grid layout; move repair layouts and item-creation layouts are deliberately different. Preflight must use the same geometry as submission, including padding and protected reference cells.
 
+Standalone PixMiniMax requires Tier 1. Slight turn checks that tier before buying the base draw. A paid base draw can still supply free Three-quarter views if a turn stops. [PixelLab API catalog](https://www.pixellab.ai/pixellab-api#animate-with-text-pixminimax)
+
 Compute the requirement before the first generation request, not after charging an allowed first step. Preserve it in queue metadata and recheck every actual request before transport. Optional grid repairs do not increase an otherwise eligible workflow's minimum. Their own explicit action is priced and checked separately. Do not change packing or quality gates merely to fit a lower tier.
 
 Explicit Studio repair can divide one facing across Tier 1 canvases without resizing the target frames or standing reference. The quote includes every batch. Each request uses its own protected copy of the same reference. PixelDoll evaluates the assembled facing before saving, including palette drift between batches. Tier 2 can use a larger single canvas when it fits. If one full frame plus its reference cannot fit within 256 px per side, the action still needs Tier 2. Draft and imported frozen-grid workflows are separate from explicit repair.

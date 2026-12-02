@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ownerTabTitle } from './tabGuidance.svelte.ts';
 	// The More menu: one instance at a time, in the top bar or in the New character screen's own bar while that
 	// screen covers it (a modal makes everything outside it inert), so Full screen and More are always in reach.
 	import SurfaceChevron from './SurfaceChevron.svelte';
@@ -12,6 +13,7 @@
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { popoverFocus } from './experience/focus.ts';
 	import { experience } from './experience/state.svelte.ts';
+	import { activeItemVariationComparison } from './itemVariations.svelte.ts';
 	import { showTipsAgain, tipsEnabled } from './tips/tips.svelte.ts';
 	import DemoCopyRow from './DemoCopyRow.svelte';
 	import PopoverArrow from './PopoverArrow.svelte';
@@ -145,7 +147,7 @@
 		{#if studio}<FullscreenButton row onactivate={closeOptions} />{/if}
 		{#if studio && hasEnabledAudio()}<AudioSettingsButton row onactivate={closeOptions} />{/if}
 		<!-- Narrow phones move Inspect here from the playback bar so its controls keep full-size targets. -->
-		{#if studio && experience.mode === 'preview'}<button
+		{#if studio && experience.mode === 'preview' && !activeItemVariationComparison()}<button
 				class="row bu-action mobile-inspect"
 				data-trail="more.inspect"
 				data-variant="quiet"
@@ -210,8 +212,12 @@
 				ui.sheet = 'activity';
 			}}
 			><Activity size={18} /><span class="row-name">{openerLabel(t('activity.title'))}</span
-			>{#if $queue.role === 'follower'}<span class="small">{t('toolbar.otherTab')}</span
-				>{/if}{#if activityStatus.stopped}<span class="badge danger"
+			>{#if $queue.role === 'follower'}
+				{@const title = ownerTabTitle()}
+				<span class="faint small"
+					>{title ? t('toolbar.tabTitle', { title }) : t('toolbar.otherTab')}</span
+				>
+			{/if}{#if activityStatus.stopped}<span class="badge danger"
 					>{formatNumber(activityStatus.stopped)}</span
 				>{:else if activityStatus.active}<span class="badge accent"
 					>{formatNumber(activityStatus.active)}</span

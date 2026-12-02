@@ -525,3 +525,15 @@ test.each([
 		expect(stored.manifest.materials.find((m) => m.owner === saved.id)?.ramp).toEqual(['#787878']);
 	}
 );
+
+test('turning on Show all of a slot under the item while its move generates keeps the finished frames', async () => {
+	const ctx = await fixture(),
+		item = ctx.rec.manifest.items[1],
+		stored = structuredClone(ctx.rec);
+	stored.manifest.items[1].untucks = ['hair'];
+	const save = vi.mocked(saveItem);
+	save.mockImplementationOnce(async (_id, _item, _images, _ladder, guard) => guard!(stored));
+	await animateAnchoredItem(ctx, item, 'custom_18', ['east'], 99);
+	expect(save.mock.calls.at(-1)![1].layers[0].cells!.custom_18?.east).toHaveLength(18);
+	expect(save.mock.calls.at(-1)![1].untucks).toEqual(['hair']);
+});

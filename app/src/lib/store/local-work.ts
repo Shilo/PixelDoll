@@ -21,23 +21,45 @@ const workKey = (key: string) =>
 const studioJob = (job: { tag?: unknown }) =>
 	job?.tag !== MOTION_LAB_TAG && job?.tag !== ITEM_TRIAL_TAG;
 
+/** Saved previews hold their source artwork until they are saved or discarded, even after their jobs settle. */
+export function savedGenerationReviews(values: Iterable<unknown>) {
+	const reviews = [];
+	for (const value of values) {
+		const project = value as Partial<StoredProject> | undefined;
+		if (
+			typeof project?.id !== 'string' ||
+			!project.id.startsWith('rig-') ||
+			!project.manifest ||
+			incompatibleKind(project)
+		)
+			continue;
+		const source = { projectId: project.id, characterName: project.manifest.name };
+		for (const attempt of Object.values(project.stateGenerations ?? {}))
+			reviews.push({ ...source, kind: 'state' as const, attempt });
+		for (const attempt of Object.values(project.appearanceEdits ?? {}))
+			reviews.push({
+				...source,
+				kind: 'appearance' as const,
+				attempt,
+				itemName: project.manifest.items?.find(({ id }) => id === attempt.target?.itemId)?.name
+			});
+	}
+	return reviews;
+}
+
 /** What Delete local work removes from `stored`, or why it must not run. Archived records from earlier versions are kept:
  *  they are downloadable data, not work. Blobs are swept by what is left (deleteStoredWork). */
 export function selectLocalWork({ projects, jobs }: StoredWork) {
 	const ledger = [...jobs.values()] as { tag?: unknown; state?: unknown }[];
-	const pendingReview = [...projects].some(([key, value]) => {
-		const record = value as Partial<StoredProject> | undefined;
-		return (
-			key.startsWith('rig-') &&
-			!incompatibleKind(value) &&
-			(Object.keys(record?.stateGenerations ?? {}).length ||
-				Object.keys(record?.appearanceEdits ?? {}).length)
-		);
-	});
-	if (pendingReview || generationWork([...projects.values()], ledger, runningFlow))
+	if (generationWork([...projects.values()], ledger, runningFlow))
 		throw new LocalizedError(
 			'Finish or dismiss pending generation work before deleting local work. Nothing was deleted.',
 			'librarySettings.deleteWork.generating'
+		);
+	if (savedGenerationReviews(projects.values()).length)
+		throw new LocalizedError(
+			'Save or discard your previews in Activity before deleting local work. Nothing was deleted.',
+			'librarySettings.deleteWork.review'
 		);
 	// A lost call may have been charged; its record is the only evidence on this device.
 	if (ledger.some((job) => studioJob(job) && job.state === 'lost'))

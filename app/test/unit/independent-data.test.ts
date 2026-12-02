@@ -247,7 +247,7 @@ test.each(cases)(
 		const m = JSON.parse(text.decode(files.get('manifest.json'))) as Manifest;
 		const unity = JSON.parse(text.decode(files.get('unity/pixeldoll_unity.json')));
 		expect(unity.directions).toEqual(requested);
-		const visibleBody = m.items.find((it) => it.id === m.presets[0].items.body)!;
+		const visibleBody = m.items.find((it) => it.id === m.presets[0].items.base)!;
 		const atlas = JSON.parse(
 			text.decode(files.get(`phaser/${atlasName(visibleBody.id, 'main', 'idle')}`))
 		);

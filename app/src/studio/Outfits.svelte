@@ -1,14 +1,26 @@
 <script lang="ts">
 	import { t } from 'svelte-whisper';
+	import { formatList } from './displayDirectionProblem.ts';
 	// Saved looks (presets) for the customization panel's Outfits tab.
-	import { store, doc, applyPreset, savePreset, sameOutfit, openRename } from './state.svelte.ts';
+	import {
+		store,
+		doc,
+		applyPreset,
+		savePreset,
+		sameOutfit,
+		lookOf,
+		lookWithSharedPreviews,
+		sharedPreviews
+	} from './state.svelte.ts';
 	import type { Img } from '../lib/image/png.ts';
-	import { buildPresentation, southStill } from './experience/presentation.ts';
+	import type { Manifest, Preset } from '../lib/store/manifest.ts';
+	import { equipped, settleHands } from '../lib/compose/compose.ts';
+	import { variantRampOf } from '../lib/dress/dress.ts';
+	import { buildPresentation, portraitStill } from './experience/presentation.ts';
 	import OutfitThumb from './OutfitThumb.svelte';
 	import { tick } from 'svelte';
 	import { Plus, X } from './icons.ts';
 	import OutfitActions from './OutfitActions.svelte';
-	import { downloadOutfitZip } from './download.svelte.ts';
 	import ListSearch from './ListSearch.svelte';
 	import { createSearchVisibility } from './searchVisibility.svelte.ts';
 	import { matchesSearch } from '../lib/search/match.ts';
@@ -16,6 +28,18 @@
 	let query = $state('');
 	let list = $state<HTMLElement>();
 	const matched = $derived((m?.presets ?? []).filter((p) => matchesSearch([p.name], query)));
+	function outfitDetails(manifest: Manifest, preset: Preset) {
+		const { items } = settleHands(manifest, preset.items, 'main_hand');
+		const names = equipped(manifest, items)
+			.filter((item) => item.id !== manifest.rig.baseItem)
+			.map((item) => item.name);
+		const { variants } = lookOf(manifest, items, preset.variants);
+		const colors = manifest.materials.filter((material) => {
+			const variant = variants[material.id];
+			return variant && variant !== material.defaultVariant && variantRampOf(material, variant);
+		}).length;
+		return { names, colors };
+	}
 	const visibility = createSearchVisibility({
 		element: () => list,
 		total: () => m?.presets.length ?? 0,
@@ -30,7 +54,7 @@
 		void doc.rev;
 		if (!store.project) return null;
 		const assets = buildPresentation(store.project);
-		const pose = southStill(assets);
+		const pose = portraitStill(assets);
 		const images = new Map<string, Img>();
 		if (pose.clip)
 			for (const item of store.project.manifest.items)
@@ -46,6 +70,17 @@
 		};
 	});
 	let naming = $state(false);
+	let saving = $state(false);
+	const included = $derived(
+		naming && store.project
+			? lookWithSharedPreviews(store.project).copies.map(({ item }) => {
+					const source = sharedPreviews.slots[item.slot]?.entry.sourceName;
+					return source
+						? t('outfits.sharedItemFrom', { name: item.name, character: source })
+						: item.name;
+				})
+			: []
+	);
 	let outfitName = $state('');
 	let addButton = $state<HTMLButtonElement>();
 	// The form leaves with its focused control; hand focus back to the button that opened it.
@@ -54,12 +89,19 @@
 		await tick();
 		addButton?.focus();
 	}
-	function saveOutfit() {
+	async function saveOutfit() {
+		if (saving) return;
+		saving = true;
 		let n = (m?.presets.length ?? 0) + 1;
 		while (m?.presets.some((p) => p.name === `Outfit ${n}`)) n++; // a default name after a deletion stays distinct
-		savePreset(outfitName.trim() || `Outfit ${n}`);
-		outfitName = '';
-		void closeForm();
+		try {
+			if (await savePreset(outfitName.trim() || 'Outfit ' + n)) {
+				outfitName = '';
+				await closeForm();
+			}
+		} finally {
+			saving = false;
+		}
 	}
 </script>
 
@@ -77,6 +119,11 @@
 			<section class="group outfits" aria-label={t('outfits.outfits')}>
 				<ul class="rows" data-rows>
 					{#each matched as p (p.id)}
+						{@const { names, colors } = outfitDetails(m, p)}
+						{@const itemList = names.join(' · ')}
+						{@const colorSummary = colors
+							? t('outfits.colorsChanged', { count: colors })
+							: t('outfits.defaultColors')}
 						<li>
 							<OutfitActions id={p.id} name={p.name} fallback={() => addButton}>
 								<button
@@ -85,10 +132,20 @@
 									aria-pressed={sameOutfit(p)}
 									data-trail="outfits.apply"
 									onclick={() => applyPreset(p)}
-									>{#if preview}<OutfitThumb {preview} preset={p} />{/if}<span class="row-name"
-										>{p.name}</span
-									></button
 								>
+									{#if preview}<OutfitThumb {preview} preset={p} />{/if}
+									<span class="move-text">
+										<b>{p.name}</b>
+										<span class="muted small" title={itemList || undefined}>
+											{itemList || t('outfits.noItems')}
+										</span>
+										<span class="muted small">
+											{names.length
+												? `${t('export.count.items', { count: names.length })} · ${colorSummary}`
+												: colorSummary}
+										</span>
+									</span>
+								</button>
 							</OutfitActions>
 						</li>
 					{:else}
@@ -100,18 +157,32 @@
 					{/each}
 				</ul>
 				{#if naming}
+					<!-- svelte-ignore a11y_no_noninteractive_element_interactions (Handle Escape from any focused form control.) -->
 					<form
 						class="inline-form"
 						data-update-draft
+						onkeydown={(event) => {
+							if (saving || event.key !== 'Escape' || event.isComposing) return;
+							event.preventDefault();
+							void closeForm();
+						}}
 						onsubmit={(e) => {
 							e.preventDefault();
 							saveOutfit();
 						}}
 					>
+						{#if included.length}<p
+								class="bu-notice outfit-shared-note"
+								data-size="compact"
+								data-tone="info"
+							>
+								{t('outfits.includesShared', { names: formatList(included) })}
+							</p>{/if}
 						<!-- svelte-ignore a11y_autofocus -->
 						<input
 							class="bu-input input"
 							bind:value={outfitName}
+							disabled={saving}
 							placeholder={t('outfits.outfitName')}
 							aria-label={t('outfits.outfitName')}
 							autofocus
@@ -120,13 +191,15 @@
 							class="bu-action btn primary"
 							data-variant="primary"
 							data-trail="outfits.save"
-							type="submit">{t('common.save')}</button
+							type="submit"
+							disabled={saving}>{t('common.save')}</button
 						>
 						<button
 							class="bu-action btn icon plain"
 							data-variant="quiet"
 							type="button"
 							aria-label={t('common.cancel')}
+							disabled={saving}
 							data-trail="outfits.cancelSave"
 							onclick={closeForm}><X size={14} /></button
 						>
@@ -146,6 +219,11 @@
 {/if}
 
 <style>
+	.outfit-shared-note {
+		grid-column: 1 / -1;
+		margin: 0;
+	}
+
 	.add-row {
 		justify-content: flex-start;
 		text-align: start;

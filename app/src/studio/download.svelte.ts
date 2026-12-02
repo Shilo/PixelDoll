@@ -3,11 +3,21 @@
 import type { buildExport, Look } from '../lib/export/build.ts';
 import { lazy, LoadError } from '../lib/lazy.ts';
 import { readExportSettings } from '../lib/store/export-settings.ts';
-import { readStoredImage, type StoredProject } from '../lib/store/project.ts';
+import { loadProjectRecord, readStoredImage, type StoredProject } from '../lib/store/project.ts';
 import type { Manifest, Project } from '../lib/store/manifest.ts';
 import { itemExportId, moveExportId } from '../lib/store/identity.ts';
+import { exportSlotName } from '../lib/items/slots.ts';
+import { retainMoveMetadata } from '../lib/rig/moves.ts';
 import { moveLabel } from './model.ts';
-import { currentLook, lookOf, doc, store, readCharacterForExport, toast } from './state.svelte.ts';
+import {
+	currentLook,
+	lookOf,
+	lookWithSharedPreviews,
+	doc,
+	store,
+	readCharacterForExport,
+	toast
+} from './state.svelte.ts';
 import { errorTranslation, message, type Message } from '../lib/message.ts';
 import type { DownloadAction, DownloadStep } from '../lib/report/report.ts';
 import { playAudioCue } from './audio.svelte.ts';
@@ -51,7 +61,7 @@ export async function downloadFrames(itemId: string, anim: string) {
 			lazy(() => import('../lib/store/zip.ts'))
 		]);
 		const move = m.rig.animations.find((entry) => entry.id === anim);
-		const stem = `${characterZipId(m)}-${item.id === m.rig.baseItem ? 'body' : itemExportId(item)}-${fileSlug(move ? moveExportId(move, m.rig.animations) : anim)}`;
+		const stem = `${characterZipId(m)}-${item.id === m.rig.baseItem ? exportSlotName('body') : itemExportId(item)}-${fileSlug(move ? moveExportId(move, m.rig.animations) : anim)}`;
 		const files = await Promise.all(
 			frameSheets(p, itemId, anim).map(async ({ layerId, image }) => ({
 				name: `${stem}${layerSuffix(item, layerId)}.png`,
@@ -74,13 +84,21 @@ export type DownloadSource = {
 	missingImages?: number;
 };
 
-export async function exportSource(projectId: string): Promise<DownloadSource> {
-	if (projectId === doc.id && store.project && !doc.loading)
+export async function exportSource(
+	projectId: string,
+	includePreview = false
+): Promise<DownloadSource> {
+	if (projectId === doc.id && store.project && !doc.loading) {
+		const live = store.project;
+		const { project, look } = includePreview
+			? lookWithSharedPreviews(live)
+			: { project: live, look: currentLook(live.manifest) };
 		return {
-			project: { ...store.project, manifest: structuredClone(store.project.manifest) },
+			project: { ...project, manifest: structuredClone(project.manifest) },
 			record: store.exportRecord,
-			look: currentLook(store.project.manifest)
+			look
 		};
+	}
 	const r = await readCharacterForExport(projectId);
 	const outfit = r.current ?? r.project.manifest.presets[0];
 	return {
@@ -193,12 +211,43 @@ async function download(
 export function downloadCharacterZip(projectId: string) {
 	const name = store.projects.find((p) => p.id === projectId)?.name ?? 'Character';
 	return download('character', projectId, name, async (mark) => {
-		const snapshot = await exportSource(projectId);
+		const snapshot = await exportSource(projectId, true);
 		return {
 			...(await zipOf(snapshot, mark)),
 			name: characterZipId(snapshot.project.manifest)
 		};
 	});
+}
+
+export function downloadDirectionVersion(
+	record: StoredProject,
+	previous: NonNullable<StoredProject['directionVersions']>[number]
+) {
+	return download(
+		'character',
+		`${record.id}/${previous.savedAt}`,
+		previous.manifest.name,
+		async (mark) => {
+			const { project, rec } = await loadProjectRecord({
+				...record,
+				...previous,
+				standingRevisions: previous.standingRevisions,
+				bodyFitting: undefined
+			});
+			const outfit = project.manifest.presets[0];
+			return {
+				...(await zipOf(
+					{
+						project,
+						record: rec,
+						look: lookOf(project.manifest, { ...outfit?.items }, { ...outfit?.variants })
+					},
+					mark
+				)),
+				name: `${characterZipId(project.manifest)}-earlier-directions`
+			};
+		}
+	);
 }
 
 /** An item of the open character, worn on the base body in its current colors. */

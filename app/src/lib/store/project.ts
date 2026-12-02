@@ -23,6 +23,18 @@ export interface StoredProject {
 	moveReviews?: Record<string, import('../../studio/replaceMove.ts').MoveCandidate>;
 	/** Unsaved State attempts by token. */
 	stateGenerations?: Record<string, import('../../studio/stateGeneration.ts').StateAttempt>;
+	itemVariations?: Record<
+		string,
+		import('../../studio/itemVariations.svelte.ts').StoredVariationBatch
+	>;
+	directionVersions?: {
+		manifest: Manifest;
+		skeletons?: Record<string, Skeleton>;
+		savedAt: string;
+		standingRevisions?: StoredProject['standingRevisions'];
+	}[];
+	/** The current Trash entry for each archived Shop folder. */
+	shopTrashFolders?: Record<string, string>;
 	appearanceEdits?: Record<string, import('../../studio/appearanceEdit.ts').AppearanceAttempt>;
 	managedStates?: Record<string, string>;
 	moveRecovery?: {
@@ -37,7 +49,7 @@ export interface StoredProject {
 	standingRevisions?: Partial<Record<DirectionName, StandingRevision>>;
 	bodyFitting?: BodyFitting;
 	rigQa?: unknown;
-	character?: { id: string; looks: string };
+	character?: { id: string; looks: string; verifyStanding?: true };
 	/** Set by a restore: the backup's character ID and content fingerprint, so restoring that backup again can tell an
 	 *  untouched copy (skipped) from one edited since (explained before another copy is added). */
 	restoredFrom?: RestoredFrom;
@@ -142,6 +154,15 @@ export async function loadProject(
 	const rec = await db.get<StoredProject>('projects', id);
 	signal?.throwIfAborted();
 	if (!rec) throw new ProjectNotFoundError(`project ${id} not found`);
+	return loadProjectRecord(rec, signal, { allowMissingImages });
+}
+
+export async function loadProjectRecord(
+	rec: StoredProject,
+	signal?: AbortSignal,
+	{ allowMissingImages = false } = {}
+): Promise<{ rec: StoredProject; project: Project; missingImages?: number }> {
+	const { id } = rec;
 	if (!supportedFormat(rec.manifest?.format)) throw new Error(OUTDATED);
 	rec.manifest.exportId ??= defaultCharacterExportId(id);
 	const images = new Map<string, Img>();
@@ -290,8 +311,7 @@ export async function repointItem(id: string, from: string, to: string) {
 	});
 }
 
-/** What a deletion keeps for a restore: the entry, and any old entries it pushes past the cap. */
-export type KeptDeletion<T> = { key: string; entry: T; prune?: readonly string[] };
+export type KeptDeletion<T> = { key: string; entry: T };
 
 const kept = <T>(out: KeptDeletion<T> | undefined) =>
 	out && { key: out.key, record: out.entry as unknown };
@@ -347,11 +367,12 @@ export function restoreRemoved(
 	// A category can also be hidden by an item, and the delete stripped those edges from the other items.
 	for (const item of m.items) {
 		const was = b.items.find((it) => it.id === item.id);
-		if (!was?.hides?.length) continue;
-		const back = was.hides.filter(
-			(key) => categories.has(key) && !(item.hides ?? []).includes(key)
-		);
-		if (back.length) item.hides = [...(item.hides ?? []), ...back];
+		for (const field of ['hides', 'untucks'] as const) {
+			const back = (was?.[field] ?? []).filter(
+				(key) => categories.has(key) && !(item[field] ?? []).includes(key)
+			);
+			if (back.length) item[field] = [...(item[field] ?? []), ...back];
+		}
 	}
 	// The items, at the place they held, with an export ID nothing here uses.
 	let items = 0,
@@ -436,8 +457,7 @@ export function restoreRemoved(
 export async function deleteItem<T>(
 	id: string,
 	itemId: string,
-	keep?: (rec: DressedRecord) => KeptDeletion<T> | undefined,
-	prune?: readonly string[]
+	keep?: (rec: DressedRecord) => KeptDeletion<T> | undefined
 ): Promise<T | undefined> {
 	let keptOut: T | undefined;
 	await db.update<DressedRecord>(
@@ -457,8 +477,7 @@ export async function deleteItem<T>(
 					keptOut = out.entry;
 					return kept(out);
 				}
-			: undefined,
-		prune
+			: undefined
 	);
 	return keptOut;
 }
@@ -470,8 +489,7 @@ export async function deleteItems<T>(
 	id: string,
 	itemIds: readonly string[],
 	finish: (rec: DressedRecord) => void,
-	keep?: (rec: DressedRecord) => KeptDeletion<T>,
-	prune?: readonly string[]
+	keep?: (rec: DressedRecord) => KeptDeletion<T>
 ): Promise<T | undefined> {
 	let keptOut: T | undefined;
 	await db.update<DressedRecord>(
@@ -497,8 +515,7 @@ export async function deleteItems<T>(
 					keptOut = out.entry;
 					return kept(out);
 				}
-			: undefined,
-		prune
+			: undefined
 	);
 	return keptOut;
 }

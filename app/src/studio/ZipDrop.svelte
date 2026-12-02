@@ -8,12 +8,15 @@
 		busy,
 		dragging,
 		intro,
+		drop = t('moveImport.drop'),
 		compact = false,
 		onfiles
 	}: {
 		busy: boolean;
 		dragging: boolean;
 		intro: string;
+		/** What the drop area asks for, when it takes more than a PixelDoll ZIP. */
+		drop?: string;
 		compact?: boolean;
 		onfiles: (files: File[]) => void;
 	} = $props();
@@ -46,7 +49,7 @@
 	>
 		<FileArchive size={32} />
 		<strong aria-live="polite"
-			>{busy ? t('import.reading') : dragging ? t('import.release') : t('moveImport.drop')}</strong
+			>{busy ? t('import.reading') : dragging ? t('import.release') : drop}</strong
 		>
 		<span class="muted small">{intro}</span>
 		<button

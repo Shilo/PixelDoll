@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ownTabTitle, trackTabGuidance } from './tabGuidance.svelte.ts';
 	import { message } from '../lib/message.ts';
 	import { t } from 'svelte-whisper';
 	import './studio.css';
@@ -20,6 +21,7 @@
 	import { alertOnTop, sheetBrowserBack } from './sheetExit.ts';
 	import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
 	import Experience from './experience/Experience.svelte';
+	import { activeItemVariationComparison } from './itemVariations.svelte.ts';
 	import { onMount, untrack } from 'svelte';
 	import { app, refreshBalance } from '../lib/app.svelte.ts';
 	import { queue } from '../lib/pixellab/queue.ts';
@@ -148,6 +150,7 @@
 				loadGens
 			};
 		const off = initUi();
+		const stopTabGuidance = trackTabGuidance();
 		const stopTrail = installTrail();
 		const previewNotice = () =>
 			toast(previewNoticeDetails, { ...PREVIEW_NOTICE, action: downloadLibraryBackupWithFeedback });
@@ -216,6 +219,7 @@
 		})().catch(startupFailed);
 		return () => {
 			stopReleaseNews?.();
+			stopTabGuidance?.();
 			off();
 			stopTrail();
 			delete document.documentElement.dataset.app;
@@ -230,7 +234,7 @@
 	// one playback clock for every visible sprite (D1 §3.6 rule 5)
 	$effect(() => {
 		const a = view.anim;
-		if (!a || !ui.playing || unifiedEditorLaunch.intent) return;
+		if (!a || !ui.playing || unifiedEditorLaunch.intent || activeItemVariationComparison()) return;
 		const t = setTimeout(() => ui.frame++, a.frames[ui.frame % a.frames.length].ms);
 		return () => clearTimeout(t);
 	});
@@ -461,8 +465,8 @@
 		document.title = workspaceCopy
 			? t('studio.workspaceCopyTabTitle')
 			: running
-				? `(${running}) PixelDoll`
-				: 'PixelDoll';
+				? `${ownTabTitle()} [${running}]`
+				: ownTabTitle();
 	});
 
 	function onkey(e: KeyboardEvent) {
@@ -526,7 +530,8 @@
 		}
 		if (mod && e.altKey && e.key.toLowerCase() === 'i') {
 			e.preventDefault();
-			if (m) ui.sheet = ui.sheet === 'inspect' ? null : 'inspect';
+			if (m && !activeItemVariationComparison())
+				ui.sheet = ui.sheet === 'inspect' ? null : 'inspect';
 			return;
 		}
 		if (mod || e.altKey || !m) return;

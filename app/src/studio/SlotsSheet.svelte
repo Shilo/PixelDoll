@@ -15,6 +15,7 @@
 	import GroupIcon from './GroupIcon.svelte';
 	import * as db from '../lib/store/db.ts';
 	import type { SlotIcon, SlotProfile } from '../lib/store/manifest.ts';
+	import { savedProfile } from '../lib/items/slots.ts';
 	import {
 		ui,
 		doc,
@@ -166,7 +167,7 @@
 	const order = $derived(m && edited ? drawingOrder(m).filter((x) => x.key !== edited.key) : []);
 	/** The behavior's own definition: the edited slot for its current behavior, else the built-in it copies. */
 	const behaviorDef = (p: SlotProfile) =>
-		editedDef && p === (editedDef.profile ?? 'accessory')
+		editedDef && p === (savedProfile(editedDef.profile) ?? 'accessory')
 			? editedDef
 			: p === 'accessory'
 				? undefined
@@ -181,8 +182,8 @@
 		if (!m || !edited || !def) return;
 		form = {
 			name: def.label ?? edited.key,
-			behavior: def.profile ?? 'accessory',
-			icon: def.icon ?? def.profile ?? 'accessory',
+			behavior: savedProfile(def.profile) ?? 'accessory',
+			icon: savedProfile(def.icon ?? def.profile) ?? 'accessory',
 			hand: def.anchor === 'hand_l' ? 'left' : 'right',
 			above: drawsAbove(m, edited.key),
 			hint: def.promptTemplate ?? ''

@@ -62,6 +62,20 @@ test('anchored popovers point at their triggers on all four sides', async ({ pag
 				point.matrixTransform(transform)
 			);
 			const side = node.getAttribute('data-side');
+			const fill = node
+				.querySelector<SVGPathElement>('.bu-popover-arrow path:first-child')!
+				.getBBox();
+			const base = new DOMPoint(fill.x + fill.width / 2, fill.y + fill.height).matrixTransform(
+				transform
+			);
+			const overlap =
+				side === 'bottom'
+					? base.y - panel.top
+					: side === 'top'
+						? panel.bottom - base.y
+						: side === 'right'
+							? base.x - panel.left
+							: panel.right - base.x;
 			const border =
 				side === 'bottom'
 					? panel.top + 0.5
@@ -78,12 +92,14 @@ test('anchored popovers point at their triggers on all four sides', async ({ pag
 				pointer: pointer.toJSON(),
 				delta: Math.abs(pointerCenter - triggerCenter),
 				seam,
+				overlap,
 				hidden: node.hasAttribute('data-arrow-hidden')
 			};
 		}, triggerSelector);
 		expect(geometry.hidden).toBe(false);
 		expect(geometry.delta).toBeLessThanOrEqual(12);
 		expect(geometry.seam).toBeLessThanOrEqual(1);
+		expect(geometry.overlap, 'The arrow fill stays within the panel rim').toBeLessThanOrEqual(1.05);
 		if (side === 'bottom')
 			expect(geometry.pointer.bottom).toBeLessThanOrEqual(geometry.panel.top + 4);
 		if (side === 'top')
@@ -622,7 +638,8 @@ test('full screen stays reachable from the header or More on narrow and landscap
 			if (studio) await page.locator('.customize-action').click();
 			const toggle = page.getByRole('button', { name: 'Enter full screen', exact: true });
 			const more = page.getByRole('button', { name: 'More options', exact: true });
-			if (!(await toggle.isVisible())) await more.click();
+			const headerAction = page.locator('[data-trail="toolbar.fullscreen"]');
+			if (!(await headerAction.isVisible())) await more.click();
 			await expect(toggle).toBeInViewport();
 			const box = (await toggle.boundingBox())!;
 			expect(box.width).toBeGreaterThanOrEqual(44);
@@ -634,8 +651,10 @@ test('full screen stays reachable from the header or More on narrow and landscap
 				.poll(() => page.evaluate(() => document.fullscreenElement === document.documentElement))
 				.toBe(true);
 			const exit = page.getByRole('button', { name: 'Exit full screen', exact: true });
-			if (!(await exit.isVisible())) await more.click();
+			// Fullscreen enters before the button label updates. Choose its placement independently.
+			if (!(await headerAction.isVisible())) await more.click();
 			await exit.click();
+			await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
 			if (studio) await page.locator('.header-back').click();
 		}
 	}
@@ -877,10 +896,9 @@ test('screen transitions preserve world keyboard focus while creator fields rema
 	for (const mode of ['Preview', 'Top-down', 'Side-scroller']) {
 		await page.getByRole('button', { name: mode, exact: true }).click();
 		// A dress step to undo, made with Equipped's Random look; the bar's history keeps the world's focus.
-		await page
-			.locator('.equipped-section')
-			.getByRole('button', { name: 'Random look', exact: true })
-			.click();
+		await page.locator('.overview-head').hover();
+		await page.getByRole('button', { name: 'More actions for Equipped', exact: true }).click();
+		await page.getByRole('menuitem', { name: 'Random look', exact: true }).click();
 		await world(page).focus();
 		await page.keyboard.down('a');
 		await expect(world(page)).toHaveAttribute('data-facing', 'west');
@@ -3771,7 +3789,7 @@ for (const screen of [
 		});
 	});
 
-test('category Random is one named undo step and Equipped keeps Random look reachable on a 320 px phone', async ({
+test('category menu Random is one named undo step and Equipped keeps Random look reachable on a 320 px phone', async ({
 	page
 }) => {
 	// Not about onboarding: the first-visit tips are already done.
@@ -3788,13 +3806,18 @@ test('category Random is one named undo step and Equipped keeps Random look reac
 	const undo = page.locator('.header-undo'),
 		redo = page.locator('.header-redo');
 	await expect(undo).toBeDisabled();
-	await page.getByRole('button', { name: 'Random head item', exact: true }).click();
+	const slotMenu = page.locator('#slot-menu');
+	await page.locator('[data-slot-button="head"]').hover();
+	await page.getByRole('button', { name: 'More actions for Head', exact: true }).click();
+	await slotMenu.getByRole('menuitem', { name: 'Random head item', exact: true }).click();
 	await expect(undo).toHaveAccessibleName('Undo Random head item');
 	await undo.click();
 	await expect(undo).toBeDisabled();
 	await expect(redo).toHaveAccessibleName('Redo Random head item');
 	// The demo wears its only body item: Random keeps it and re-rolls its colors, as one named undo step.
-	const bodyRandom = page.getByRole('button', { name: 'Random body item', exact: true });
+	await page.locator('[data-slot-button="torso_inner"]').hover();
+	await page.getByRole('button', { name: 'More actions for Body', exact: true }).click();
+	const bodyRandom = slotMenu.getByRole('menuitem', { name: 'Random body item', exact: true });
 	await expect(bodyRandom).toBeEnabled();
 	await bodyRandom.click();
 	await expect(undo).toHaveAccessibleName('Undo Random body item');
@@ -3816,9 +3839,21 @@ test('category Random is one named undo step and Equipped keeps Random look reac
 	await expect(saveLook).toBeFocused();
 	await equipmentMode(page, 'Wardrobe');
 
+	const equippedCount = page.locator('.overview-head .bu-section-count > [aria-hidden="true"]');
+	await expect(equippedCount).toHaveText('5');
 	// Phones move lower-frequency actions into More, so the character name stays whole.
 	for (const width of [390, 320]) {
 		await page.setViewportSize({ width, height: 568 });
+		await page.mouse.move(0, 0);
+		await expect(equippedCount).toBeVisible();
+		await expect(equippedCount).toHaveText('5');
+		await expect(
+			page.getByRole('button', { name: 'More actions for Head', exact: true })
+		).toHaveCSS('pointer-events', 'auto');
+		await expect(page.getByRole('button', { name: 'New head item', exact: true })).toHaveCSS(
+			'pointer-events',
+			'auto'
+		);
 		await expect
 			.poll(() =>
 				page.locator('.name-line .name-text').evaluate((h) => h.scrollWidth <= h.clientWidth)
@@ -3828,12 +3863,21 @@ test('category Random is one named undo step and Equipped keeps Random look reac
 	await page
 		.locator('#wardrobe-list')
 		.evaluate((list) => list.scrollTo({ top: 0, behavior: 'instant' }));
-	await page
-		.locator('.equipped-section')
-		.getByRole('button', { name: 'Random look', exact: true })
-		.click();
-	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	const equippedMore = page.getByRole('button', { name: 'More actions for Equipped', exact: true });
+	await page.mouse.move(0, 0);
+	await expect(equippedMore).toHaveCSS('pointer-events', 'auto');
+	const moreOptions = page.getByRole('button', { name: 'More options', exact: true });
 	const menu = page.locator('#experience-options');
+	await equippedMore.click();
+	await page.getByRole('menuitem', { name: 'Take off all', exact: true }).click();
+	await expect(equippedCount).toHaveCount(0);
+	await moreOptions.click();
+	await menu.getByRole('button', { name: /^Undo Take off/ }).click();
+	await expect(equippedCount).toBeVisible();
+	await expect(equippedCount).toHaveText('5');
+	await equippedMore.click();
+	await page.getByRole('menuitem', { name: 'Random look', exact: true }).click();
+	await moreOptions.click();
 	await expect(menu.getByRole('button', { name: 'Undo Random look', exact: true })).toBeEnabled();
 	await page.keyboard.press('Escape');
 });
@@ -3956,27 +4000,35 @@ test('leaving a live view clears its sky so Preview never shows a stale one', as
 	await expect.poll(painted).toBe(false);
 });
 
-test('translated State and Move tabs do not overlap on a 320px phone', async ({ page }) => {
-	await page.setViewportSize({ width: 320, height: 568 });
-	await page.addInitScript(() => localStorage.setItem('pixeldoll.locale', 'tr'));
-	await page.goto('/');
-	await page.locator('.customize-action').click();
-	const labels = page.locator('.equipment-modes [role="tab"] .bu-tab-label');
-	await expect(labels).toHaveCount(5);
-	const boxes = await labels.evaluateAll((elements) =>
-		elements.map((element) => {
-			const range = document.createRange();
-			range.selectNodeContents(element);
-			return range.getBoundingClientRect().toJSON();
-		})
-	);
-	for (const [index, box] of boxes.entries()) {
-		expect(box.left).toBeGreaterThanOrEqual(16);
-		expect(box.right).toBeLessThanOrEqual(304);
-		for (const next of boxes.slice(index + 1))
-			expect(box.right <= next.left || box.bottom <= next.top).toBe(true);
-	}
-});
+for (const locale of ['pt-BR', 'tr'])
+	test(`translated customization tabs fit one row on a 320px phone (${locale})`, async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 320, height: 568 });
+		await page.addInitScript(
+			(language) => localStorage.setItem('pixeldoll.locale', language),
+			locale
+		);
+		await page.goto('/');
+		await page.locator('.customize-action').click();
+		const labels = page.locator('.equipment-modes [role="tab"] .bu-tab-label');
+		await expect(labels).toHaveCount(5);
+		const boxes = await labels.evaluateAll((elements) =>
+			elements.map((element) => {
+				const range = document.createRange();
+				range.selectNodeContents(element);
+				return range.getBoundingClientRect().toJSON();
+			})
+		);
+		for (const [index, box] of boxes.entries()) {
+			expect(box.left).toBeGreaterThanOrEqual(16);
+			expect(box.right).toBeLessThanOrEqual(304);
+			for (const next of boxes.slice(index + 1)) {
+				expect(box.right).toBeLessThanOrEqual(next.left);
+				expect(box.top).toBe(next.top);
+			}
+		}
+	});
 
 test('a 320px bar keeps Export and the panel toggle reachable for a long name', async ({
 	page
@@ -4043,14 +4095,21 @@ test('a 320px bar keeps Export and the panel toggle reachable for a long name', 
 test('Moves stays in place, disabled with its reason, in the live views', async ({ page }) => {
 	await customize(page);
 	const tabs = page.getByRole('tablist', { name: 'Customization panels' });
+	const equipped = page.locator('.equipped-section');
+	const equippedHeading = equipped.getByRole('heading', { name: 'Equipped', exact: true });
+	const equippedMore = equipped.getByRole('button', { name: 'More actions for Equipped' });
+	const slotGrid = equipped.getByRole('list', { name: 'Equipped', exact: true });
 	const moves = tabs.getByRole('tab', { name: 'Moves', exact: true });
 	const states = tabs.getByRole('tab', { name: 'States', exact: true });
+	const tryOn = page.getByRole('tab', { name: 'Try on', exact: true });
+	await expect(tryOn).toBeVisible();
 	const before = (await moves.boundingBox())!;
 	const views = page.getByRole('group', { name: 'Character view', exact: true });
 	for (const view of ['Top-down', 'Side-scroller']) {
 		await views.getByRole('button', { name: view, exact: true }).click();
 		await expect(moves).toHaveAttribute('aria-disabled', 'true');
 		await expect(states).toHaveAttribute('aria-disabled', 'true');
+		await expect(tryOn).toHaveCount(0);
 		await expect(moves).toHaveAccessibleDescription(/Moves are picked in Preview/);
 		const box = (await moves.boundingBox())!;
 		expect(Math.abs(box.x - before.x) + Math.abs(box.width - before.width)).toBeLessThan(1);
@@ -4063,6 +4122,14 @@ test('Moves stays in place, disabled with its reason, in the live views', async 
 		await outfits.click();
 		await page.keyboard.press('ArrowRight');
 		await expect(tabs.getByRole('tab', { name: 'Wardrobe', exact: true })).toBeFocused();
+		// Revealing the live Equipped actions leaves the title and first row in place.
+		await page.mouse.move(0, 0);
+		await expect(equippedMore).toHaveCSS('pointer-events', 'none');
+		const resting = [await equippedHeading.boundingBox(), await slotGrid.boundingBox()];
+		await equippedHeading.hover();
+		await expect(equippedMore).toHaveCSS('pointer-events', 'auto');
+		expect([await equippedHeading.boundingBox(), await slotGrid.boundingBox()]).toEqual(resting);
+
 		// Tab still reaches it, so keyboard and screen reader users get its reason, and arrows step on from it without
 		// selecting it.
 		await outfits.click();
@@ -4080,6 +4147,8 @@ test('Moves stays in place, disabled with its reason, in the live views', async 
 	await expect(page.locator('.world-notes')).not.toContainText('missing —');
 	await views.getByRole('button', { name: 'Preview', exact: true }).click();
 	await expect(moves).not.toHaveAttribute('aria-disabled', 'true');
+	await tabs.getByRole('tab', { name: 'Wardrobe', exact: true }).click();
+	await expect(tryOn).toBeVisible();
 });
 
 test('customization panel docks on either side, gives the stage its width back and resets on reload', async ({

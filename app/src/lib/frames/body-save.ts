@@ -1,4 +1,6 @@
 import { hidesOf } from '../compose/compose.ts';
+import { itemVariantVersionInput } from '../items/variations.ts';
+import { LocalizedError } from '../message.ts';
 import { clipKeypoints } from '../items/items.ts';
 import { ANCHORS, type AnchorId, type DirectionName } from '../rig/rig.ts';
 import { reviewedSeatPoint } from '../rig/riderSeat.ts';
@@ -25,6 +27,21 @@ export interface BodySaveChange {
 	readonly before: StoredProject;
 	readonly after: StoredProject;
 	readonly blobs: ReadonlyMap<string, Blob>;
+}
+
+export function assertFrameEditPreservesShopDrafts(before: StoredProject, after: StoredProject) {
+	const slots = new Set(
+		Object.values(before.itemVariations ?? {}).map(({ plan }) => plan.spec.slot)
+	);
+	if (
+		[...slots].some(
+			(slot) => itemVariantVersionInput(before, slot) !== itemVariantVersionInput(after, slot)
+		)
+	)
+		throw new LocalizedError(
+			'Keep or dismiss this character’s item drafts before replacing body frames.',
+			'fixFrames.errors.resolveDrafts'
+		);
 }
 
 export function retainedWork(record: StoredProject, records: unknown[]) {

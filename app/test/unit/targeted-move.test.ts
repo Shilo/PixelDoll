@@ -17,7 +17,6 @@ import {
 	resolveMoveCandidate,
 	reviewMoveRecovery,
 	reviewMoveResults,
-	resolveMoveMotionSource,
 	skeletonMoveReview,
 	trimStandingSeam
 } from '../../src/studio/create.ts';
@@ -28,6 +27,7 @@ import {
 	moveFrames,
 	moveMotionGens,
 	moveTemplate,
+	partialMoveTemplateIssue,
 	nativeMoveGens
 } from '../../src/studio/movePricing.ts';
 import {
@@ -41,6 +41,7 @@ import {
 	moveStartImages,
 	resolveMoveSource
 } from '../../src/studio/moveSource.ts';
+import { managedMoveAccess } from '../../src/studio/pixelLabCharacterLink.ts';
 import { movePlan } from '../../src/studio/apiPlans.ts';
 import { withClipWriteLock } from '../../src/studio/clipName.ts';
 import { queue, requestIdentity, type JobRec } from '../../src/lib/pixellab/queue.ts';
@@ -77,20 +78,29 @@ vi.mock('svelte-whisper', () => ({
 afterEach(() => vi.restoreAllMocks());
 
 test('managed ownership decides the quoted source without sending any generation', async () => {
-	const { original } = await fixture();
+	const { original, images } = await fixture();
+	const project = { manifest: original.manifest, images };
 	const controller = new AbortController();
 	const fetch = vi.spyOn(globalThis, 'fetch');
-	const route = () => resolveMoveMotionSource('test-key', 'test-character', controller.signal);
-	expect(await resolveMoveMotionSource('test-key', undefined, controller.signal)).toBe(
+	const route = () =>
+		managedMoveAccess('test-key', { id: 'test-character', looks: '' }, project, controller.signal);
+	expect((await managedMoveAccess('test-key', undefined, project, controller.signal)).source).toBe(
 		'standalone'
 	);
 	expect(fetch).not.toHaveBeenCalled();
-	fetch.mockResolvedValueOnce(Response.json({ id: 'test-character' }));
-	const managed = await route();
+	fetch.mockResolvedValueOnce(
+		Response.json({
+			id: 'test-character',
+			template_id: 'mannequin',
+			rotation_urls: { east: 'https://example.com/east.png' }
+		})
+	);
+	const { source: managed, templateDirections } = await route();
 	expect(managed).toBe('managed');
+	expect(templateDirections).toEqual(['east']);
 	for (const status of [403, 404]) {
 		fetch.mockResolvedValueOnce(Response.json({ detail: 'unavailable' }, { status }));
-		expect(await route()).toBe('standalone');
+		expect((await route()).source).toBe('standalone');
 	}
 	fetch.mockResolvedValueOnce(Response.json({ detail: 'unauthorized' }, { status: 401 }));
 	await expect(route()).rejects.toMatchObject({ status: 401 });
@@ -129,6 +139,40 @@ test('managed ownership decides the quoted source without sending any generation
 		}
 	});
 	expect(standalone.body).not.toHaveProperty('character_id');
+});
+
+test('a partial redraw keeps the exact template used by its retained independent view', async () => {
+	const { original } = await fixture();
+	const manifest = original.manifest;
+	const clip = manifest.rig.animations[0];
+	clip.id = 'walk';
+	const base = manifest.items.find(({ id }) => id === manifest.rig.baseItem)!;
+	const east = base.layers[0].cells!.idle.east![0]!;
+	clip.sources = {
+		east: {
+			route: 'skeleton-v3',
+			reference: east,
+			provenance: [],
+			motion: 'managed-skeleton-v3:walking-8-frames'
+		}
+	};
+	base.layers[0].cells!.walk = { east: [east], south: [east] };
+	manifest.rig.directions = [{ id: 'east' }, { id: 'south' }];
+	const spec = {
+		id: 'walk',
+		action: 'walk',
+		frames: 8,
+		replace: true,
+		motionSource: 'managed' as const
+	};
+	expect(partialMoveTemplateIssue(manifest, spec, ['south'])).toBeUndefined();
+	expect(
+		partialMoveTemplateIssue(manifest, { ...spec, motionSource: 'standalone' }, ['south'])
+	).toBeDefined();
+	expect(partialMoveTemplateIssue(manifest, spec, ['east'])).toBeDefined();
+	expect(
+		partialMoveTemplateIssue(manifest, { ...spec, motionSource: 'standalone' }, ['south', 'east'])
+	).toBeUndefined();
 });
 
 test('a suggestion animates with its PixelLab template only when the template can honor the request', async () => {

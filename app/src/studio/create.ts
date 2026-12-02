@@ -1,6 +1,7 @@
 // Character creation freezes standing art. Generation measures missing joints for the exact source it uses.
 import { bodyMoveReviewBinding } from '../lib/frames/body-move-input.ts';
 import {
+	canReuseActivity,
 	live,
 	queue,
 	reopenableCancellation,
@@ -10,7 +11,7 @@ import {
 	type JobRec
 } from '../lib/pixellab/queue.ts';
 import { reportedUsage } from '../lib/pixellab/activity.ts';
-import { api, ApiError } from '../lib/pixellab/client.ts';
+import { managedMoveAccess } from './pixelLabCharacterLink.ts';
 import {
 	PaidStepError,
 	RequestStoppedError,
@@ -56,6 +57,14 @@ import { HEADROOM_MIN, buildRig } from '../lib/rig/freeze.ts';
 import { liftToFit, normalize, opaqueBox } from '../lib/rig/normalize.ts';
 import { maskIoU } from '../lib/image/similarity.ts';
 import { flipH } from '../lib/rig/mirror.ts';
+import {
+	artFacing,
+	isHorizontalFacing,
+	sideFacingAvailable,
+	southDiagonal,
+	type HorizontalFacing,
+	type SideFacingAngle
+} from '../lib/rig/sideFacing.ts';
 import {
 	ANCHORS,
 	DEFAULT_MOVE,
@@ -159,6 +168,13 @@ import {
 import { baseClothesIn, basePrompt, looksOf, moveName, withoutBaseBody } from './model.ts';
 import { moveLooks } from './appearanceDescription.ts';
 import {
+	FACING_ROTATION_GENS,
+	facingRotationRequest,
+	rotationAnchors,
+	rotationMidpoint,
+	sideRotationDirections
+} from './facingRotation.ts';
+import {
 	moveReferenceView,
 	moveRequestReference,
 	moveStandingInputs,
@@ -218,7 +234,7 @@ import {
 	sameMessage,
 	type Message
 } from '../lib/message.ts';
-import { localizedPlanRestriction } from '../lib/pixellab/plans.ts';
+import { localizedPlanRestriction, PIXMINIMAX_MINIMUM_TIER } from '../lib/pixellab/plans.ts';
 import {
 	EST,
 	estimate,
@@ -236,6 +252,8 @@ import {
 	moveMotionFrames,
 	moveMotionGens,
 	moveMotionSource,
+	moveSpecForFacing,
+	partialMoveTemplateIssue,
 	moveChecksStart,
 	dirsToCheckStart,
 	moveTemplate,
@@ -246,7 +264,12 @@ import { activityStateMessage } from './generationStatus.ts';
 import type { WhisperKey } from 'svelte-whisper';
 
 /** The form sends an exact prompt, frame, camera and explicit direction plan. */
+export const createMinimumTier = (spec: Pick<CreateSpec, 'sideFacingAngle'>) =>
+	spec.sideFacingAngle === 22.5 ? PIXMINIMAX_MINIMUM_TIER : 0;
+
 export interface CreateSpec {
+	sideFacingAngle?: SideFacingAngle;
+	facingRerolls?: Partial<Record<HorizontalFacing, number>>;
 	reference?: ImageReference;
 	description: string;
 	name: string;
@@ -368,10 +391,11 @@ interface MoveReplayApproval {
 }
 const reviewedMoveReplays = new WeakMap<AbortSignal, MoveReplayView>();
 interface CreateRecoveryApproval {
-	id: string;
-	hash: string;
+	receipts: { id: string; hash: string }[];
+	rotations: string[];
 }
 const reviewedCreateRuns = new WeakMap<AbortSignal, CreateRecoveryApproval>();
+const createPurchaseScopes = new WeakMap<AbortSignal, { revision: number; reuseOnly: boolean }>();
 const missingCreateReceipt = () =>
 	new LocalizedError(
 		'A paid result is missing from this browser’s storage.',
@@ -388,6 +412,7 @@ class Unpaid extends Error {
 }
 /** One direction replayed from the request cache only: the completed records it reused and the joint checks still unbought. */
 interface DryRun {
+	creationActivity?: { scope: string; bound: boolean };
 	/** A persisted continuation can already have submitted requests that were still unbought in its review. */
 	resuming?: { scope: string; receipts: MoveReplayView['receipts'] };
 	records: JobRec[];
@@ -450,6 +475,10 @@ async function requestMatches(req: Req): Promise<JobRec[]> {
 /** The completed record a real run of `req` would reuse, or why it cannot: Unpaid, or the stopped record it would replay. */
 async function dryRecord(req: Req, label: string, dry: DryRun): Promise<JobRec> {
 	let matches = await requestMatches(req);
+	if (dry.creationActivity) {
+		const { scope, bound } = dry.creationActivity;
+		matches = matches.filter((record) => canReuseActivity(record, scope, bound));
+	}
 	if (dry.resuming) {
 		const { scope, receipts } = dry.resuming;
 		// Reconstruct the approved quote. Dispatch still goes through the queue, which reuses live or done
@@ -535,6 +564,48 @@ export const jobTitle = (jobLabel: Exclude<JobLabel, string>, activityScope?: st
 	const subject = jobLabel === FINDING_JOINTS && activityScope && scopeSubjects.get(activityScope);
 	return subject ? message('activity.findingJointsFor', { name: subject }) : jobLabel.title;
 };
+async function settleCreatePurchase(
+	record: JobRec,
+	req: Req,
+	signal: AbortSignal,
+	revision: number,
+	activityScope?: string
+): Promise<JobRec> {
+	const owned = record.activityScope === activityScope;
+	if (owned && record.state === 'queued' && !(await queue.canResumeBoundSubmission(record.id)))
+		await queue.cancel(record.id, true);
+	const wait = new AbortController();
+	let canceling = false;
+	const unsubscribe = queue.subscribe(({ jobs }) => {
+		if (canceling || jobs.find(({ id }) => id === record.id)?.state !== 'queued') return;
+		const minimum = generationMinimumTiers.get(signal) ?? 0;
+		const restriction = queue.planBlocks(req, minimum);
+		const sameCredential = revision === queue.credentialRevision;
+		if (sameCredential && !restriction) return;
+		if (!owned) {
+			wait.abort(
+				restriction
+					? (localizedPlanRestriction(restriction) ?? new Error(restriction))
+					: createCredentialChanged()
+			);
+			return;
+		}
+		canceling = true;
+		void queue.cancel(record.id, true).catch((error: unknown) => wait.abort(error));
+	});
+	try {
+		return await queue.settled(record.id, AbortSignal.any([signal, wait.signal]));
+	} finally {
+		unsubscribe();
+	}
+}
+
+const createCredentialChanged = () =>
+	new LocalizedError(
+		'Reconnect the original PixelLab account to continue this request.',
+		'connectSheet.reconnect'
+	);
+
 export async function run(
 	req: Req,
 	jobLabel: JobLabel,
@@ -557,14 +628,17 @@ export async function run(
 	const createReview = signal && reviewedCreateRuns.get(signal);
 	if (createReview) {
 		const { requestHash } = await requestIdentity(req);
-		if (requestHash !== createReview.hash) throw missingCreateReceipt();
-		const saved = queue
-			.snapshot()
-			.jobs.find((r) => r.id === createReview.id && r.requestHash === requestHash);
-		if (!saved) throw missingCreateReceipt();
-		const result = live(saved) ? await queue.settled(saved.id) : saved;
-		if (result.state !== 'done') throw missingCreateReceipt();
-		return result;
+		const receipt = createReview.receipts.find(({ hash }) => hash === requestHash);
+		if (receipt) {
+			const saved = queue
+				.snapshot()
+				.jobs.find((r) => r.id === receipt.id && r.requestHash === requestHash);
+			if (!saved) throw missingCreateReceipt();
+			const result = live(saved) ? await queue.settled(saved.id) : saved;
+			if (result.state !== 'done') throw missingCreateReceipt();
+			return result;
+		}
+		if (!createReview.rotations.includes(requestHash)) throw missingCreateReceipt();
 	}
 	const replay = signal && reviewedMoveReplays.get(signal);
 	if (replay) {
@@ -621,6 +695,33 @@ export async function run(
 		await guard();
 		signal?.throwIfAborted();
 	}
+	const createPurchase = signal && createPurchaseScopes.get(signal);
+	if (createPurchase?.reuseOnly && signal) {
+		const matches = await requestMatches(req);
+		const cached = matches.find((record) => record.state === 'done');
+		if (cached) return cached;
+		const active = matches.find((record) => record.activityScope === activityScope && live(record));
+		if (active) {
+			const saved = await settleCreatePurchase(
+				active,
+				req,
+				signal,
+				createPurchase.revision,
+				activityScope
+			);
+			if (saved.state === 'done') return saved;
+		}
+		throw new LocalizedError(
+			'Review the character before continuing. No request was sent.',
+			'create.errors.requestStoppedResume',
+			{ state: activityStateMessage('canceled'), error: '' }
+		);
+	}
+	if (createPurchase) {
+		if (createPurchase.revision !== queue.credentialRevision) throw createCredentialChanged();
+		const restriction = queue.planBlocks(req, signal ? generationMinimumTiers.get(signal) : 0);
+		if (restriction) throw localizedPlanRestriction(restriction) ?? new Error(restriction);
+	}
 	const rec = await queue.enqueue(req, {
 		label,
 		...(typeof jobLabel === 'string' ? {} : { title: jobTitle(jobLabel, activityScope) }),
@@ -630,6 +731,7 @@ export async function run(
 		signal,
 		activityScope,
 		minimumTier: signal ? (generationMinimumTiers.get(signal) ?? 0) : 0,
+		...(createPurchase && { bindSubmitCredential: true }),
 		attempt: approval?.attempt ?? (signal ? generationAttempts.get(signal) : undefined),
 		quotedEstimate: approval?.quotedEstimate,
 		projectAdmission: projectAdmission ?? approval?.projectAdmission,
@@ -638,7 +740,11 @@ export async function run(
 	});
 	// Queue cancellation is consumer-aware: a failed flow cannot cancel deduplicated work another flow still needs.
 	signal?.throwIfAborted();
-	const r = live(rec) ? await queue.settled(rec.id, approval ? signal : undefined) : rec;
+	const r = !live(rec)
+		? rec
+		: createPurchase && signal
+			? await settleCreatePurchase(rec, req, signal, createPurchase.revision, activityScope)
+			: await queue.settled(rec.id, approval ? signal : undefined);
 	signal?.throwIfAborted();
 	if (r.state !== 'done')
 		throw new RequestStoppedError(
@@ -777,6 +883,7 @@ export async function joints(
 
 // ---------- one clip-direction: raw skeleton-v3 on the rest view + structural checks + observations ----------
 interface ClipJob {
+	artDirection?: DirectionName;
 	anim: string;
 	dir: Direction;
 	rest: Img;
@@ -829,7 +936,7 @@ async function renderClip(j: ClipJob): Promise<ClipOut> {
 				keypoints: j.keypoints,
 				description: j.looks,
 				action: j.action,
-				dir: j.dir,
+				dir: j.artDirection ?? j.dir,
 				seed: j.seed,
 				view: j.view
 			}),
@@ -1250,7 +1357,8 @@ async function normalizeMotionFrames(
 ): Promise<{ frames: Img[]; motionEcho?: ClipSource['motionEcho']; short?: true }> {
 	const rejected = (failure: PaidFailure) => ({ step, failure, recordId: r.id });
 	const got = (r.response as SubmitResponse | undefined)?.directions;
-	if (got && !got.includes(dir))
+	const sent = (r.params as { directions?: Direction[] } | undefined)?.directions;
+	if (got && !got.includes(sent?.length === 1 ? sent[0] : dir))
 		throw new PaidStepError(
 			`${label}: PixelLab dropped the direction (busy). Try again.`,
 			'create.errors.pixellabDroppedDirectionBusy',
@@ -1374,7 +1482,65 @@ export interface CreatePaidOption extends PaidOption {
 }
 export interface CreatePaidReview extends PaidReview {
 	options: CreatePaidOption[];
+	running: string[];
 }
+type DrawnViews = { label: string; img: Img }[];
+
+async function rotationImages(record: JobRec): Promise<Img[]> {
+	try {
+		return (await imagesOf(record)).map(({ img }) => img);
+	} catch (error) {
+		if (
+			!(error instanceof LocalizedError) ||
+			error.translation.key !== 'create.errors.resultMissingStorage'
+		)
+			throw error;
+		throw new PaidStepError(error.message, error.translation.key, error.translation.vars, {
+			step: 'facing-angle',
+			failure: 'dropped',
+			recordId: record.id
+		});
+	}
+}
+
+async function plannedFacingRotations(spec: CreateSpec, drawn: DrawnViews) {
+	if (spec.sideFacingAngle !== 22.5) return [];
+	return Promise.all(
+		sideRotationDirections(spec.directions).map(async (direction) => {
+			const start = drawn.find(({ label }) => label === direction);
+			const end = drawn.find(({ label }) => label === southDiagonal(direction));
+			if (!start || !end) throw missingCreateReceipt();
+			const [first, last] = rotationAnchors(start.img, end.img);
+			const seed = spec.seed + (spec.facingRerolls?.[direction] ?? 0);
+			const request = facingRotationRequest(direction, await b64(first), await b64(last), seed);
+			return { direction, first, last, request };
+		})
+	);
+}
+
+async function quoteCreateOption(
+	option: Omit<CreatePaidOption, 'gens' | 'paid'>,
+	drawn: DrawnViews,
+	records: readonly JobRec[]
+): Promise<CreatePaidOption> {
+	const rotationPlans = await plannedFacingRotations(option.spec, drawn);
+	const missing = (await Promise.all(rotationPlans.map(({ request }) => requestIdentity(request))))
+		.map(({ requestHash }) => requestHash)
+		.filter((hash) => !records.some((record) => record.requestHash === hash));
+	return {
+		...option,
+		gens: missing.length * FACING_ROTATION_GENS,
+		paid: missing.length > 0,
+		spec: {
+			...option.spec,
+			approvedRecovery: {
+				receipts: records.map(({ id, requestHash: hash }) => ({ id, hash })),
+				rotations: missing
+			}
+		}
+	};
+}
+
 /** Review a paid draw from the cache and offer ways to save its artwork without another purchase. */
 export async function reviewCreateResults(spec: CreateSpec): Promise<CreatePaidReview | undefined> {
 	const { dry, outcome } = await replayCreate(spec);
@@ -1404,23 +1570,125 @@ export async function reviewCreateResults(spec: CreateSpec): Promise<CreatePaidR
 	});
 	const options: CreatePaidOption[] = [];
 	const paid = outcome instanceof PaidStepError ? outcome.paid : undefined;
-	if (outcome instanceof Unpaid) {
-		options.push({
-			id: 'resume',
-			label: message('createReview.resume'),
-			gens: 0,
-			paid: false,
-			primary: true,
-			spec: approveCreateRecovery(spec, base)
+	const running = dry.inFlight ?? [];
+	const previous = spec.approvedRecovery?.receipts ?? [];
+	const receipts = receiptsOf([
+		...dry.records,
+		...(dry.stopped ?? []),
+		...running,
+		...queue
+			.snapshot()
+			.jobs.filter((job) =>
+				previous.some(({ id, hash }) => job.id === id && job.requestHash === hash)
+			)
+	]);
+	for (const rotation of receipts.filter(({ endpoint }) => endpoint === '/animate-pixminimax')) {
+		const direction = (rotation.params as { direction: HorizontalFacing }).direction;
+		const rotationLabel = message('apiPeek.plan.facingRotation', {
+			direction: viewInline(direction)
 		});
-	} else if (paid?.step === 'draw' && paid.failure === 'overflow')
-		options.push(...(await placementOptions(spec, drawn, base)));
-	const receipts = receiptsOf([...dry.records, ...(dry.stopped ?? [])]);
+		let frames: Img[] = [];
+		let problem: Message | undefined;
+		try {
+			frames = await rotationImages(rotation);
+		} catch (error) {
+			if (!(error instanceof PaidStepError)) throw error;
+			problem = error.translation;
+		}
+		views.push({
+			label: rotationLabel,
+			state: live(rotation)
+				? 'running'
+				: problem || rotation.id === paid?.recordId
+					? 'failed'
+					: 'ready',
+			frames: frames.map((img, index) => ({
+				img,
+				label: message('fixFrames.frameLabel', { dir: rotationLabel, n: index + 1 })
+			})),
+			notes:
+				rotation.id === paid?.recordId && outcome instanceof PaidStepError
+					? [outcome.translation]
+					: problem
+						? [problem]
+						: []
+		});
+	}
+	if (outcome instanceof Unpaid && !running.length) {
+		options.push(
+			await quoteCreateOption(
+				{
+					id: 'resume',
+					label: message('createReview.resume'),
+					primary: true,
+					spec
+				},
+				drawn,
+				receipts
+			)
+		);
+	} else if (
+		paid?.failure === 'overflow' &&
+		(paid.step === 'draw' || paid.step === 'facing-angle')
+	) {
+		const rotations = [];
+		if (paid.step === 'facing-angle') {
+			for (const { request, first, last } of await plannedFacingRotations(spec, drawn)) {
+				const { requestHash } = await requestIdentity(request);
+				const receipt = dry.records.find((job) => job.requestHash === requestHash);
+				if (receipt) rotations.push({ first, last, frames: await rotationImages(receipt) });
+			}
+		}
+		options.push(...(await placementOptions(spec, drawn, base, rotations)));
+	}
+	if (
+		spec.sideFacingAngle === 22.5 &&
+		!running.length &&
+		(paid?.step === 'facing-angle' ||
+			paid?.step === '/animate-pixminimax' ||
+			(outcome instanceof Unpaid && outcome.path !== 'publish'))
+	) {
+		const rejected = receipts.find(({ id }) => id === paid?.recordId);
+		const direction = (rejected?.params as { direction?: HorizontalFacing } | undefined)?.direction;
+		if (direction) {
+			const retry = {
+				...spec,
+				facingRerolls: {
+					...spec.facingRerolls,
+					[direction]: (spec.facingRerolls?.[direction] ?? 0) + 7919
+				}
+			};
+			options.push(
+				await quoteCreateOption(
+					{
+						id: 'reroll',
+						label: message('createReview.retrySlightTurn'),
+						spec: retry
+					},
+					drawn,
+					receipts
+				)
+			);
+		}
+		options.push(
+			await quoteCreateOption(
+				{
+					id: 'keep-available',
+					label: message('createReview.keepThreeQuarter'),
+					primary: !options.length,
+					spec: { ...spec, sideFacingAngle: 45 }
+				},
+				drawn,
+				receipts
+			)
+		);
+	}
 	return {
 		views,
 		spent: spentGens(receipts),
 		...(costUnknown(receipts) ? { spentUnknown: true } : {}),
 		recordIds: receipts.map((r) => r.id),
+		running: running.map(({ id }) => id),
 		options
 	};
 }
@@ -1437,15 +1705,12 @@ async function replayCreate(spec: CreateSpec): Promise<{ dry: DryRun; outcome: u
 		return { dry, outcome: error };
 	}
 }
-function approveCreateRecovery(spec: CreateSpec, draw: JobRec): CreateSpec {
-	return { ...spec, approvedRecovery: { id: draw.id, hash: draw.requestHash } };
-}
-
 /** The draw is independent of placement. Fit the saved artwork in the same frame or the smallest larger frame. */
 async function placementOptions(
 	spec: CreateSpec,
-	drawn: { label: string; img: Img }[],
-	base: JobRec
+	drawn: DrawnViews,
+	base: JobRec,
+	rotations: { first: Img; last: Img; frames: Img[] }[]
 ): Promise<CreatePaidOption[]> {
 	const cell = spec.frame ?? CELL,
 		views = DIRECTIONS.map((d) => drawn.find((view) => view.label === d)?.img);
@@ -1454,7 +1719,10 @@ async function placementOptions(
 		views.every((img) => {
 			const placed = drawnView(candidate, img!, frame);
 			return !placed.cutPx && !!opaqueBox(placed.img);
-		});
+		}) &&
+		rotations.every(({ first, last, frames }) =>
+			rotationMidpoint(frames, first, last, (img) => !drawnView(candidate, img, frame).cutPx)
+		);
 	const candidates: Omit<CreatePaidOption, 'gens' | 'paid' | 'primary'>[] = [];
 	const raise = views.map((img) =>
 		liftToFit(img!, cell, cell, 128, drawnCanvas(spec, img!, cell), -(spec.lift ?? 0))
@@ -1491,14 +1759,22 @@ async function placementOptions(
 	for (const candidate of candidates) {
 		const { dry, outcome } = await replayCreate(candidate.spec);
 		// The paid draw must be reused, never bought again; anything but a completion or an unbought step is no way on.
-		if (dry.records[0]?.id !== base.id || (outcome && !(outcome instanceof Unpaid))) continue;
-		options.push({
-			...candidate,
-			spec: approveCreateRecovery(candidate.spec, base),
-			gens: 0,
-			paid: false,
-			primary: !options.length
-		});
+		if (
+			dry.records[0]?.id !== base.id ||
+			(outcome && !(outcome instanceof Unpaid)) ||
+			dry.inFlight?.length
+		)
+			continue;
+		options.push(
+			await quoteCreateOption(
+				{
+					...candidate,
+					primary: !options.length
+				},
+				drawn,
+				dry.records
+			)
+		);
 	}
 	return options;
 }
@@ -1545,9 +1821,13 @@ export async function createCharacter(
 	onProgress: (p: Progress) => void = () => {},
 	onViews: (views: { id: DirectionName; img: Img }[]) => void = () => {},
 	/** A review's dry run (reviewCreateResults): every request is read from the cache and nothing is published. */
-	signal?: AbortSignal
+	signal?: AbortSignal,
+	publishedOnly = false,
+	reuseOnly = false,
+	revision = queue.credentialRevision
 ): Promise<string> {
 	const projectId = spec.projectId ?? `rig-${crypto.randomUUID()}`;
+	const activityScope = spec.activityScope ?? projectId;
 	if (!/^rig-[a-z0-9-]+$/.test(projectId))
 		throw new LocalizedError(
 			'This creation attempt has an invalid project identity. Start a new character.',
@@ -1561,6 +1841,17 @@ export async function createCharacter(
 	];
 	const errors = [
 		...facingErrors(directions),
+		...(spec.sideFacingAngle !== undefined &&
+		((spec.sideFacingAngle !== 22.5 && spec.sideFacingAngle !== 45) ||
+			!sideFacingAvailable(
+				spec.view,
+				directions.map(({ id }) => id)
+			))
+			? invalid(
+					'Choose a Side camera and only east or west to set a facing angle.',
+					'create.errors.facingAngleUnavailable'
+				)
+			: []),
 		...(spec.frame !== undefined
 			? sizeErrors(spec.size, cell, spec.model)
 			: bodyErrors(spec.size, spec.model)),
@@ -1612,6 +1903,7 @@ export async function createCharacter(
 		})
 	);
 	if (await completedCreation(projectId, creationSpec)) return projectId; // completion may have committed before its UI acknowledgment
+	if (publishedOnly) throw missingCreateReceipt();
 	const approved = signal && dryRuns.has(signal) ? undefined : spec.approvedRecovery;
 	if (approved) {
 		signal ??= new AbortController().signal;
@@ -1619,12 +1911,24 @@ export async function createCharacter(
 	}
 	const looks = creationLooks(spec),
 		view = spec.view ?? 'low top-down';
-	onProgress({ step: 'draw', done: 0, total: 1, recIds: [] });
+	const rotationDirections =
+		spec.sideFacingAngle === 22.5 ? sideRotationDirections(directions) : [];
+	const drawTotal = 1 + rotationDirections.length;
+	onProgress({ step: 'draw', done: 0, total: drawTotal, recIds: [] });
 	const drawSpec =
 		spec.model === 'standard' && spec.reference
 			? { ...spec, reference: await padStandardReference(spec.reference, spec.size) }
 			: spec;
 	const draw = drawRequest(drawSpec, spec.seed);
+	// A new slight turn must be eligible for its full workflow before the base draw can charge.
+	const minimumTier = createMinimumTier(spec);
+	const dry = signal && dryRuns.get(signal);
+	if (dry) dry.creationActivity = { scope: activityScope, bound: minimumTier > 0 };
+	if (minimumTier && !dry) {
+		signal ??= new AbortController().signal;
+		generationMinimumTiers.set(signal, minimumTier);
+		createPurchaseScopes.set(signal, { revision, reuseOnly });
+	}
 	const base = await run(
 		draw,
 		{
@@ -1635,7 +1939,7 @@ export async function createCharacter(
 		false,
 		true,
 		signal,
-		spec.activityScope
+		activityScope
 	);
 	const drew = (failure: PaidFailure) => ({ step: 'draw', failure, recordId: base.id });
 
@@ -1676,10 +1980,82 @@ export async function createCharacter(
 		rest[d] = n.img;
 		pad = n.offset;
 	}
+	const registrationViews = new Map<HorizontalFacing, Img>();
+	const rotationRecords: JobRec[] = [];
+	if (spec.sideFacingAngle) {
+		for (const d of ['east', 'west'] as const) registrationViews.set(d, rest[d]);
+		if (spec.sideFacingAngle === 45) {
+			for (const d of registrationViews.keys()) rest[d] = rest[southDiagonal(d)];
+		} else {
+			onProgress({ step: 'draw', done: 1, total: drawTotal, recIds: [base.id] });
+			for (const { direction: d, first, last, request } of await plannedFacingRotations(
+				spec,
+				rots
+			)) {
+				const record = await run(
+					request,
+					{
+						text: `${spec.name} · slight turn ${d}`,
+						title: message('activity.titleFacingRotation', {
+							name: spec.name,
+							direction: viewInline(d)
+						})
+					},
+					'studio-base',
+					true,
+					true,
+					signal,
+					activityScope
+				);
+				rotationRecords.push(record);
+				const frames = await rotationImages(record);
+				let overflow = false;
+				const picked = rotationMidpoint(frames, first, last, (frame) => {
+					const fits = !drawnView(spec, frame, cell).cutPx;
+					overflow ||= !fits;
+					return fits;
+				});
+				if (!picked)
+					throw new PaidStepError(
+						`PixelLab could not produce a usable slight turn for ${d}.`,
+						'create.errors.facingAngleFrame',
+						{ direction: viewInline(d) },
+						{
+							step: 'facing-angle',
+							failure: overflow ? 'overflow' : 'dropped',
+							recordId: record.id
+						}
+					);
+				rest[d] = drawnView(spec, picked, cell).img;
+				onProgress({
+					step: 'draw',
+					done: 1 + rotationRecords.length,
+					total: drawTotal,
+					recIds: [base.id, ...rotationRecords.map(({ id }) => id)]
+				});
+			}
+			// Retain a matching opposite standing view for direction changes after creation.
+			if (rotationDirections.length === 1) {
+				const drawn = rotationDirections[0];
+				rest[drawn === 'east' ? 'west' : 'east'] = flipH(rest[drawn]);
+			}
+		}
+	}
+	const records = [base, ...rotationRecords];
+	const abandoned = approved
+		? queue
+				.snapshot()
+				.jobs.filter(
+					(job) =>
+						job.endpoint === '/animate-pixminimax' &&
+						!records.some(({ id }) => id === job.id) &&
+						approved.receipts.some(({ id, hash }) => id === job.id && hash === job.requestHash)
+				)
+		: [];
 	onViews(
 		directions.map((d) => ({ id: d.id, img: d.mirrorOf ? flipH(rest[d.mirrorOf]) : rest[d.id] }))
 	);
-	onProgress({ step: 'save', done: 0, total: 1, recIds: [base.id] });
+	onProgress({ step: 'save', done: 0, total: 1, recIds: records.map(({ id }) => id) });
 	const built = await buildRig(
 		[{ id: DEFAULT_MOVE, dirs: Object.fromEntries(DIRS.map((d) => [d, [rest[d]]])) }],
 		{ size: cell, directions }
@@ -1692,15 +2068,25 @@ export async function createCharacter(
 		);
 	const rig = built.rig;
 	rig.view = view;
+	if (spec.sideFacingAngle) rig.sideFacingAngle = spec.sideFacingAngle;
 	rig.template = 'mannequin';
 	rig.pad = { x: pad[0], y: pad[1] };
 	rig.rest = {};
 	for (const d of DIRECTIONS) rig.rest[d] = { image: await cellHash(rest[d]), keypoints: [] };
+	for (const [d, image] of registrationViews)
+		rig.rest[d]!.registrationImage = await cellHash(image);
 	// Color preparation can recolor the saved frame without changing the original standing pose.
 	rig.animations[0].sources = Object.fromEntries(
 		DIRS.map((direction) => [
 			direction,
-			importedClipSource(rig.rest![direction]!.image, [], [0], true)
+			importedClipSource(
+				rig.rest![direction]!.image,
+				[],
+				rotationDirections.includes(direction as HorizontalFacing)
+					? [0, rotationDirections.indexOf(direction as HorizontalFacing) + 1]
+					: [0],
+				true
+			)
 		])
 	);
 	const cells: Record<string, Partial<Record<DirectionName, Sha256[]>>> = {};
@@ -1734,7 +2120,10 @@ export async function createCharacter(
 				prompt: spec.description,
 				baseHash: rig.baseHash,
 				layers: [{ id: 'main', role: 'fg', z: 10, cells }],
-				provenance: [provOf(base)]
+				provenance: [
+					...records.map((record) => provOf(record)),
+					...abandoned.map((record) => ({ ...provOf(record), replaced: true as const }))
+				]
 			}
 		],
 		presets: [{ id: 'default', name: 'Base', items: { body: 'base' }, variants: {} }]
@@ -1754,6 +2143,7 @@ export async function createCharacter(
 	};
 	const images = new Map<Sha256, Img>(Object.values(built.cells).map((c) => [c.hash, c.img]));
 	for (const d of Object.keys(rig.rest) as DirectionName[]) images.set(rig.rest[d]!.image, rest[d]);
+	for (const [d, image] of registrationViews) images.set(rig.rest[d]!.registrationImage!, image);
 	if (signal && dryRuns.get(signal)) throw new Unpaid('publish');
 	await publishCreatedCharacter(rec, images);
 	db.askPersist();
@@ -2349,6 +2739,7 @@ async function inspectMeasurementRecovery(
 	candidates?: CachedBodyClip[]
 ): Promise<MeasurementRecoveryPlan> {
 	const { rec, jobs } = context;
+	spec = moveSpecForFacing(rec.manifest, spec);
 	const rig = rec.manifest.rig,
 		rigVersion = moveRigVersion(rec),
 		model = moveAnimationModel(spec),
@@ -2424,10 +2815,10 @@ async function inspectMeasurementRecovery(
 			keypoints = authoredPoses(
 				spec.action!,
 				fromApi(hasAll(rest.keypoints) ? rest.keypoints : startPoints!, rig.cell),
-				d,
+				artFacing(rig, d),
 				rig.cell.w,
 				spec.poseStyle
-			).map((p) => armDepth(toApi(p, rig.cell), d));
+			).map((p) => armDepth(toApi(p, rig.cell), artFacing(rig, d)));
 		else if (model === 'skeleton-v3') {
 			const motionStart = start ?? restImg;
 			const request = moveMotionRequest(rec, spec, d as Direction, await b64(motionStart)),
@@ -2510,7 +2901,7 @@ async function inspectMeasurementRecovery(
 							keypoints: keypoints!,
 							description: moveLooks(rec, spec),
 							action: bodyAction(spec),
-							dir: d,
+							dir: artFacing(rig, d),
 							seed: viewSeed(spec, d, 'render')! + attempt * 7919,
 							view: rig.view
 						});
@@ -3015,8 +3406,15 @@ export function moveMinimumTier(
 	const frameIssue = itemMoveFrameIssue(manifest, spec);
 	if (frameIssue) throw frameIssue;
 	if (spec.reuseItemFrames) return 0;
+	spec = moveSpecForFacing(manifest, spec);
 	const existing = manifest.rig.animations.find((animation) => animation.id === spec.id),
 		redraw = spec.replace || !existing,
+		model = moveAnimationModel(spec),
+		needsPixMiniMax =
+			redraw &&
+			!spec.itemsOnly &&
+			(model === 'pixminimax' ||
+				(model === 'skeleton-v3' && !fixedPoses(spec) && moveMotionSource(spec) === 'standalone')),
 		frames = redraw ? moveFrames(manifest, spec) : existing.cells,
 		rig = redraw
 			? {
@@ -3025,7 +3423,7 @@ export function moveMinimumTier(
 				}
 			: manifest.rig;
 	return Math.max(
-		0,
+		needsPixMiniMax ? PIXMINIMAX_MINIMUM_TIER : 0,
 		...spec.items.map((id) => {
 			const item = manifest.items.find((candidate) => candidate.id === id);
 			if (!item)
@@ -3487,6 +3885,7 @@ async function prepareItemJoints(
 			'The move’s joints could not be found reliably. Your artwork was kept.',
 			'itemGeneration.jointsUnavailable'
 		);
+	if (spec.reuseItemFrames) throw unavailable();
 	if (frames.some((frame) => !opaqueBox(frame))) throw unavailable();
 	const report = () =>
 		onProgress({
@@ -3620,6 +4019,7 @@ async function addMoveUnlocked(
 			'create.errors.keepingReviewedBodyFrames'
 		);
 	const { rec, project: loaded } = await loadProject(projectId);
+	spec = moveSpecForFacing(rec.manifest, spec);
 	checkedReviewChoices(rec.manifest, spec);
 	checkedPoses(rec.manifest, spec);
 	// A staged review of this move decides first: a direct run would buy frames that could not be saved beside it.
@@ -4123,6 +4523,7 @@ export function moveMotionRequest(
 	first = '[starting artwork]',
 	preview = false
 ): Req {
+	spec = moveSpecForFacing(rec.manifest, spec);
 	if (moveMotionSource(spec) === 'standalone') {
 		return nativeMoveRequest(
 			rec,
@@ -4142,13 +4543,14 @@ export function moveMotionRequest(
 		);
 	}
 	const template = moveTemplate(spec);
+	const direction = artFacing(rec.manifest.rig, dir);
 	return routes.animateCharacter(
 		template
 			? baseAnimation(
 					'skeleton-v3',
 					rec.character?.id ?? '',
 					template,
-					[dir],
+					[direction],
 					viewSeed(spec, dir, 'motion')
 				)
 			: {
@@ -4158,27 +4560,12 @@ export function moveMotionRequest(
 					frame_count: moveMotionFrames(rec.manifest, spec),
 					keep_first_frame: false,
 					animation_name: spec.id,
-					directions: [dir],
+					directions: [direction],
 					seed: viewSeed(spec, dir, 'motion')
 				}
 	);
 }
 
-export async function resolveMoveMotionSource(
-	key: string,
-	characterId: string | undefined,
-	signal: AbortSignal
-): Promise<NonNullable<MoveSpec['motionSource']>> {
-	if (!characterId) return 'standalone';
-	try {
-		await api(key, 'GET', routes.getCharacter(characterId).path, undefined, signal);
-		return 'managed';
-	} catch (error) {
-		if (error instanceof ApiError && (error.status === 403 || error.status === 404))
-			return 'standalone';
-		throw error;
-	}
-}
 /** A per-view re-roll salts only that view's failed step, so every other view and step keeps reusing what it bought. */
 const viewSeed = (
 	spec: Pick<MoveRequestSpec, 'seed' | 'reroll'>,
@@ -4198,6 +4585,12 @@ export function nativeMoveRequest(
 	preview = false
 ): Req {
 	const motion = moveMotionText(spec);
+	const rig = rec.manifest.rig;
+	const direction = artFacing(rig, dir);
+	const retainAngle =
+		rig.sideFacingAngle === 22.5 && isHorizontalFacing(dir)
+			? ', keep the slight turn toward the viewer from the starting frame'
+			: '';
 	const reference = spec.animation?.references?.[dir];
 	const start = reference?.start
 		? preview
@@ -4223,11 +4616,11 @@ export function nativeMoveRequest(
 	return model === 'v3'
 		? routes.animateWithTextV3({
 				...body,
-				action: `${motion.slice(0, 900)}${guard}, keep facing ${dir}`
+				action: `${motion.slice(0, retainAngle ? 800 : 900)}${guard}, keep facing ${direction}${retainAngle}`
 			})
 		: routes.animatePixminimax({
 				...body,
-				description: `${motion.slice(0, 900)}${guard}`,
+				description: `${motion.slice(0, retainAngle ? 800 : 900)}${guard}${retainAngle}`,
 				subject_description: moveLooks(rec, spec).slice(0, 300),
 				...(!reference?.start
 					? {
@@ -4237,7 +4630,7 @@ export function nativeMoveRequest(
 						}
 					: {}),
 				view: rec.manifest.rig.view ?? 'low top-down',
-				direction: dir
+				direction
 			});
 }
 
@@ -4378,6 +4771,7 @@ interface BodyClipPlan {
 	n: number;
 }
 function bodyClipPlan(rec: StoredProject, project: Project, spec: MoveSpec): BodyClipPlan {
+	spec = moveSpecForFacing(rec.manifest, spec);
 	const model = moveAnimationModel(spec);
 	return {
 		rec,
@@ -4469,10 +4863,10 @@ async function bodyClip(
 		keypoints = authoredPoses(
 			authored,
 			fromApi(hasAll(restKps) ? restKps : start!.keypoints, rig.cell),
-			d,
+			artFacing(rig, d),
 			rig.cell.w,
 			spec.poseStyle
-		).map((p) => armDepth(toApi(p, rig.cell), d));
+		).map((p) => armDepth(toApi(p, rig.cell), artFacing(rig, d)));
 	else {
 		const motionStart = startImage ?? restImg;
 		const request = moveMotionRequest(
@@ -4523,6 +4917,7 @@ async function bodyClip(
 		...(motionEcho ? { motionEcho } : {}),
 		...(motionBridged ? { motionBridged } : {}),
 		out: await renderClip({
+			artDirection: artFacing(rig, d),
 			anim: spec.id,
 			dir: d,
 			rest: restImg,
@@ -5274,6 +5669,17 @@ async function addBodyClip(
 		affected = affectedMoveDirections(rig, dirs),
 		n = moveFrames(m, spec),
 		name = m.name;
+	// A new form approval must match the views it keeps. Reviewed continuations bind to the receipts they already bought.
+	if (
+		spec.approvedStartImages &&
+		!spec.moveReplay &&
+		!recovery &&
+		!spec.keepUnposed &&
+		!spec.finishedViews
+	) {
+		const templateIssue = partialMoveTemplateIssue(m, spec, dirs);
+		if (templateIssue) throw templateIssue;
+	}
 	const plan = bodyClipPlan(rec, project, spec),
 		{ model, authored } = plan;
 	const sourceChanged = (current: StoredProject) =>
@@ -5387,6 +5793,26 @@ async function addBodyClip(
 		checkHashes: new Set(recovery.checkHashes),
 		tail: Promise.resolve()
 	};
+	// The account can change while a move waits in the queue or before Generate again. Check before paying for joints.
+	const noNewCalls = cacheOnly || spec.moveReplay?.views.every(({ gens }) => gens === 0);
+	if (spec.motionSource === 'managed' && moveTemplate(spec) && queue.key && !noNewCalls) {
+		const revision = queue.credentialRevision;
+		const access = await managedMoveAccess(
+			queue.key,
+			rec.character,
+			project,
+			AbortSignal.timeout(120_000)
+		);
+		if (access.templateError) throw access.templateError;
+		if (
+			revision !== queue.credentialRevision ||
+			dirs.some((dir) => !access.templateDirections.includes(dir))
+		)
+			throw new LocalizedError(
+				'PixelLab template access changed. Open New move to review the estimate again.',
+				'moveSheet.templateAccessChanged'
+			);
+	}
 	const startPoses = startChecks.length
 		? await parallelGeneration(
 				dirs.map((direction, index) => async (signal) => {

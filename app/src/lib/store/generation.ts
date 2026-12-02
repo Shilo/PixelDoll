@@ -13,6 +13,7 @@ const TOOLS: Record<string, string> = {
 	'/animate-with-text-v3': 'Animation V3',
 	'/animate-pixminimax': 'PixMiniMax',
 	'/edit-animation-v2': 'Edit animation V2',
+	'/edit-image-pro-flash': 'Edit image Pro Flash',
 	'/inpaint-v3': 'Inpaint V3',
 	'/transfer-outfit-v2': 'Transfer outfit V2'
 };

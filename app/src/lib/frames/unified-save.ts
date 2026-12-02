@@ -24,6 +24,7 @@ import { bodyEditorFrame } from './body-editor.ts';
 import { rebindCarriedArtwork, unresolvedFittingScopes } from './body-fit-record.ts';
 import { applyBodyEdit, type UnresolvedBodyFitting } from './body-revision.ts';
 import {
+	assertFrameEditPreservesShopDrafts,
 	guideInputs,
 	invalidateGuides,
 	retainedWork,
@@ -558,6 +559,7 @@ export async function publishUnifiedFrameEdit(
 					}
 
 					transform?.(live, staged);
+					assertFrameEditPreservesShopDrafts(live, staged);
 					if (stableStringify(staged) === version) {
 						result = { status: 'unchanged' };
 						return false;

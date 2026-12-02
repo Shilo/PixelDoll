@@ -1,7 +1,7 @@
 import { stableStringify } from '../image/hash.ts';
 import { asLoaded, editIdleCharacter, IdleCharacterWorkError } from '../store/db.ts';
 import type { StoredProject } from '../store/project.ts';
-import { retainedWork } from './body-save.ts';
+import { assertFrameEditPreservesShopDrafts, retainedWork } from './body-save.ts';
 
 /** Reverse the whole saved edit under the same work guard as forward publication. */
 export async function restoreFrameEdit(
@@ -22,6 +22,7 @@ export async function restoreFrameEdit(
 					records.find((record) => record?.id === id) as StoredProject | undefined
 				);
 				if (!live || stableStringify(live) !== version) return false;
+				assertFrameEditPreservesShopDrafts(live, replacement);
 				if (retainedWork(live, records)) {
 					result = 'active-work';
 					return false;

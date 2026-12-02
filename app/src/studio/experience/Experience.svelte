@@ -10,10 +10,23 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { contextMenu } from '../../lib/input/contextMenu.ts';
 	import Toolbar from '../Toolbar.svelte';
-	import { openSettings } from '../settingsNavigation.svelte.ts';
+	import { openSettings, settingsNavigation } from '../settingsNavigation.svelte.ts';
 	import CharacterActions from '../CharacterActions.svelte';
 	import CharacterName from '../CharacterName.svelte';
 	import PhonePanel from '../PhonePanel.svelte';
+	import {
+		mockup,
+		mockText,
+		mockupDirection,
+		mockupLayer,
+		variationMockupEnabled
+	} from '../variationMockup.svelte.ts';
+	import {
+		activeEmptyItemSlot,
+		activeItemVariationComparison,
+		endItemVariationComparison,
+		refreshItemVariations
+	} from '../itemVariations.svelte.ts';
 	import WorldStage from './WorldStage.svelte';
 	import MissingItemsFit from '../MissingItemsFit.svelte';
 	import PopoverArrow from '../PopoverArrow.svelte';
@@ -68,6 +81,7 @@
 	import { WORLDS, worldArt } from './config.ts';
 	import { heroScale, placeWorld, slideStage } from './geometry.ts';
 	import {
+		ArrowLeft,
 		ChevronDown,
 		ChevronLeft,
 		ChevronRight,
@@ -204,13 +218,59 @@
 		Object.assign(workTabs, { wardrobe: shown, moves: clips, states: clips });
 		return () => Object.assign(workTabs, { wardrobe: false, moves: false, states: false });
 	});
-	const tabs = [
+	const mockupAvailable = $derived(variationMockupEnabled && doc.id === 'fixture:s2');
+	$effect(() => {
+		if (experience.screen !== 'studio' || doc.loading) return;
+		const projectId = doc.id;
+		void ui.tab;
+		untrack(() => {
+			const record = store.exportRecord;
+			if (record?.id === projectId) void refreshItemVariations(projectId, record);
+		});
+	});
+	const mockFitting = $derived(
+		mockupAvailable &&
+			experience.mode === 'preview' &&
+			panelOpen &&
+			ui.tab === 'wardrobe' &&
+			(mockup.layout === 'inline' || mockup.layout === 'wardrobe' || mockup.layout === 'shop') &&
+			mockup.step !== 'prompt'
+			? {
+					direction: mockupDirection(),
+					layer: mockup.baseline ? null : mockupLayer(mockup.selected)
+				}
+			: undefined
+	);
+	const comparison = $derived(activeItemVariationComparison());
+	const realFitting = $derived(
+		(!ui.sheet || (ui.sheet === 'settings' && settingsNavigation.section === 'mount')) &&
+			!(mockupAvailable && mockup.layout === 'shop')
+			? comparison
+			: undefined
+	);
+	let comparisonCharacter = '';
+	$effect(() => {
+		const next = doc.id;
+		if (comparisonCharacter && next !== comparisonCharacter) untrack(endItemVariationComparison);
+		comparisonCharacter = next;
+	});
+	let playbackBar = $state<HTMLDivElement>();
+	const hideEquippedForTryOn = $derived(!!realFitting && !experience.showEquippedItems);
+	async function showEquipped() {
+		endItemVariationComparison();
+		await tick();
+		playbackBar?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+	}
+	const fitting = $derived(
+		realFitting ? { ...realFitting, solo: hideEquippedForTryOn } : mockFitting
+	);
+	const tabs = $derived([
 		['wardrobe', 'experience.tabWardrobe'],
 		['colors', 'experience.tabColors'],
 		['outfits', 'experience.tabOutfits'],
 		['moves', 'experience.tabMoves'],
 		['states', 'experience.tabStates']
-	] as const;
+	] as const);
 	const g = $derived(experienceLayout(viewportWidth, viewportHeight));
 	let panelProgress = $state<number | null>(null);
 	let panelFit = $state.raw<{ open: typeof g; closed: typeof g }>();
@@ -752,6 +812,7 @@
 	function changeMode(mode: WorldMode, pointer = '') {
 		if (experience.mode === mode) return;
 		if (experience.mode === 'preview') {
+			endItemVariationComparison();
 			previewContext = { project: doc.id, tab: ui.tab, scroll: readPanelScroll() };
 			const touch = pointer ? pointer !== 'mouse' : matchMedia('(pointer: coarse)').matches;
 			experience.livePanelOpen =
@@ -777,6 +838,7 @@
 		coveragePopover?.hidePopover();
 		ui.group = item.slot;
 		ui.tab = 'wardrobe';
+		ui.tryOnCharacter = '';
 		ui.selected = item.id;
 		if (ui.anim !== missing.clip) {
 			ui.anim = missing.clip;
@@ -1084,6 +1146,8 @@
 		<div class="experience-stage" inert={g.panelOnly}>
 			<WorldStage
 				place={stageLayout}
+				{fitting}
+				emptySlot={activeEmptyItemSlot()}
 				{inputLayout}
 				{panelFit}
 				{panelProgress}
@@ -1103,168 +1167,197 @@
 			<div class="experience-playback" bind:offsetHeight={experience.playbackHeight}>
 				<div
 					class="playback-bar bu-floating"
+					class:comparison-bar={!!realFitting}
+					bind:this={playbackBar}
 					role="toolbar"
 					aria-label={t('stage.previewControls')}
 				>
-					{#if canPlay}
+					{#if realFitting}
+						{@const candidate = realFitting.project.manifest.items.find(
+							(item) => item.id === realFitting.item
+						)}
 						<button
 							class="bu-action"
 							data-variant="quiet"
-							aria-label={ui.playing ? t('common.pause') : t('common.play')}
-							data-trail="playback.play"
-							onclick={() => (ui.playing = !ui.playing)}
-							>{#if ui.playing}<Pause size={18} />{:else}<Play size={18} />{/if}</button
+							aria-label={t('itemDrafts.backToEquipped')}
+							title={t('itemDrafts.backToEquipped')}
+							onclick={showEquipped}><ArrowLeft size={16} aria-hidden="true" /></button
 						>
-					{/if}
-					<PlaybackPicker
-						{clips}
-						{moveRefs}
-						selected={ui.anim}
-						compact={g.compactPlayback}
-						thumbnail={(key) =>
-							view.project &&
-							lookClipThumbnail(
-								view.project,
-								view.items,
-								key,
-								ui.dir,
-								activeStoredProject()?.bodyFitting
-							)}
-						onselect={(clip) => {
-							ui.anim = clip;
-							ui.frame = 0;
-						}}
-					/>
-					{#if experience.presentation !== 'animation'}<span class="small muted playback-still"
-							>{experience.presentation === 'unavailable'
-								? t('common.unavailable')
-								: t('experience.still')}</span
-						>{/if}
-					<span class="playback-sep" aria-hidden="true"></span>
-					{#if g.cycleFacing}
-						<!-- Too narrow for a button per direction: one button steps through them, so the bar stays one row. -->
-						{@const dirs = m.rig.directions.map((d) => d.id)}
+						<span class="playback-sep" aria-hidden="true"></span>
+						{@const lookTitle = t('itemDrafts.tryingOnName', { name: candidate?.name ?? '' })}
+						<div class="comparison-details" role="status">
+							<strong title={lookTitle}>{lookTitle}</strong>
+							<span class="small bu-muted"
+								>{displayMove(realFitting.clip, moveRefs)} · {displayDirection(
+									realFitting.direction
+								)}</span
+							>
+						</div>
+						<span class="playback-sep" aria-hidden="true"></span>
 						<button
-							class="bu-action facing-cycle"
-							data-trail="playback.nextDirection"
-							data-variant="direction"
-							aria-label={t('experience.facing', { direction: displayDirection(ui.dir) })}
-							title={t('experience.nextDirection', { direction: displayDirection(ui.dir) })}
-							onclick={() => (ui.dir = dirs[(dirs.indexOf(ui.dir) + 1) % dirs.length] ?? dirs[0])}
-							>{displayDirectionShort(ui.dir)}</button
+							class="bu-action"
+							data-variant="quiet"
+							aria-label={t('itemDrafts.showEquippedItems')}
+							aria-pressed={experience.showEquippedItems}
+							title={t('itemDrafts.showEquippedItems')}
+							onclick={() => (experience.showEquippedItems = !experience.showEquippedItems)}
+							><PersonStanding size={16} aria-hidden="true" /></button
+						>
+						{@render mountButton(true)}
+					{:else if mockFitting}
+						<span class="small"
+							>{mockText(mockFitting.direction === 'east' ? 'east' : 'south')}</span
 						>
 					{:else}
-						<div class="facing-buttons" role="group" aria-label={t('common.direction')}>
-							{#each m.rig.directions as d}<button
-									class="bu-action"
-									data-variant="direction"
-									aria-pressed={ui.dir === d.id}
-									data-trail="playback.direction"
-									aria-label={t('stage.faceId', { id: displayDirectionInSentence(d.id) })}
-									onclick={() => (ui.dir = d.id)}>{displayDirectionShort(d.id)}</button
-								>{/each}
-						</div>
-					{/if}
-					<span class="playback-sep" aria-hidden="true"></span>
-					<button
-						class="bu-action playback-inspect"
-						data-trail="playback.inspect"
-						data-variant="quiet"
-						aria-label={t('experience.inspect')}
-						title={t('experience.inspect')}
-						onclick={() => (ui.sheet = 'inspect')}><Grid2x2 size={16} /></button
-					>
-					<button
-						class="bu-action playback-mount test-mount-toggle"
-						data-trail="playback.mount"
-						data-variant="quiet"
-						aria-label={t('toolbar.mountSettings')}
-						aria-haspopup="dialog"
-						aria-keyshortcuts="F"
-						data-active={experience.testMount || undefined}
-						title={hoverPointer.current
-							? t('liveViews.withShortcut', { action: mountTitle, key: 'F' })
-							: mountTitle}
-						onclick={() => openSettings('mount')}><PawPrint size={16} aria-hidden="true" /></button
-					>
-					{#if problems}
-						{@const coverageLabel =
-							missing && !colorDrift
-								? t('experience.missingEquippedFrames', {
-										count: missing.items.length,
-										n: formatNumber(missing.items.length)
-									})
-								: t('experience.previewProblems', { count: problems, n: formatNumber(problems) })}
-						<button
-							class="bu-action"
-							data-variant="quiet"
-							aria-label={coverageLabel}
-							title={coverageLabel}
-							popovertarget="preview-coverage"
-							data-trail="playback.problems"
-							><TriangleAlert size={16} /><span>{formatNumber(problems)}</span></button
-						>
-						<div
-							id="preview-coverage"
-							class="menu preview-coverage bu-popover-anchor"
-							data-placement="top-end"
-							popover
-							bind:this={coveragePopover}
-							ontoggle={popoverFocus}
-						>
-							<PopoverArrow />
-							<div class="menu-surface bu-popover-surface bu-floating">
-								{#if missing}
-									<p class="menu-sec">
-										{t('experience.missingFramesForMove', {
-											move: displayMove(missing.clip, moveRefs),
-											direction: displayDirection(missing.direction)
-										})}
-									</p>
-									{#each missing.items as item (item.id)}
-										{@const saved = m.items.find((i) => i.id === (item.variantOf ?? item.id))}
-										{#if saved}<button
-												class="row bu-action"
-												data-variant="quiet"
-												data-trail="playback.showMissingItem"
-												onclick={() => showMissingItem(saved)}
-												>{item.name}<ChevronRight size={16} aria-hidden="true" /></button
-											>
-										{:else}<p class="menu-sec">{item.name}</p>{/if}
-									{/each}
-									<MissingItemsFit
-										clip={missing.clip}
-										items={[
-											...new Set(
-												missing.items
-													.map((item) => item.variantOf ?? item.id)
-													.filter((id) => m.items.some((saved) => saved.id === id))
-											)
-										]}
-										onopen={() => coveragePopover?.hidePopover()}
-									/>
-								{/if}
-								{#if colorDrift && selectedMove}
-									{@const stateName = displayMove(selectedMove.id, moveRefs)}
-									<p class="menu-sec">{t('stateColors.drift', { name: stateName })}</p>
-									<button
-										class="row bu-action"
-										data-variant="quiet"
-										disabled={matchingColors}
-										data-trail="playback.matchColors"
-										onclick={async () => {
-											coveragePopover?.hidePopover();
-											matchingColors = true;
-											try {
-												await matchStateColors(selectedMove.id, stateName);
-											} finally {
-												matchingColors = false;
-											}
-										}}>{t('stateColors.match')}<span class="cost">{t('common.free')}</span></button
-									>
-								{/if}
+						{#if canPlay}
+							<button
+								class="bu-action"
+								data-variant="quiet"
+								aria-label={ui.playing ? t('common.pause') : t('common.play')}
+								data-trail="playback.play"
+								onclick={() => (ui.playing = !ui.playing)}
+								>{#if ui.playing}<Pause size={18} />{:else}<Play size={18} />{/if}</button
+							>
+						{/if}
+						<PlaybackPicker
+							{clips}
+							{moveRefs}
+							selected={ui.anim}
+							compact={g.compactPlayback}
+							thumbnail={(key) =>
+								view.project &&
+								lookClipThumbnail(
+									view.project,
+									view.items,
+									key,
+									ui.dir,
+									activeStoredProject()?.bodyFitting
+								)}
+							onselect={(clip) => {
+								ui.anim = clip;
+								ui.frame = 0;
+							}}
+						/>
+						{#if experience.presentation !== 'animation'}<span class="small muted playback-still"
+								>{experience.presentation === 'unavailable'
+									? t('common.unavailable')
+									: t('experience.still')}</span
+							>{/if}
+						<span class="playback-sep" aria-hidden="true"></span>
+						{#if g.cycleFacing}
+							<!-- Too narrow for a button per direction: one button steps through them, so the bar stays one row. -->
+							{@const dirs = m.rig.directions.map((d) => d.id)}
+							<button
+								class="bu-action facing-cycle"
+								data-trail="playback.nextDirection"
+								data-variant="direction"
+								aria-label={t('experience.facing', { direction: displayDirection(ui.dir) })}
+								title={t('experience.nextDirection', { direction: displayDirection(ui.dir) })}
+								onclick={() => (ui.dir = dirs[(dirs.indexOf(ui.dir) + 1) % dirs.length] ?? dirs[0])}
+								>{displayDirectionShort(ui.dir)}</button
+							>
+						{:else}
+							<div class="facing-buttons" role="group" aria-label={t('common.direction')}>
+								{#each m.rig.directions as d (d.id)}<button
+										class="bu-action"
+										data-variant="direction"
+										aria-pressed={ui.dir === d.id}
+										data-trail="playback.direction"
+										aria-label={t('stage.faceId', { id: displayDirectionInSentence(d.id) })}
+										onclick={() => (ui.dir = d.id)}>{displayDirectionShort(d.id)}</button
+									>{/each}
 							</div>
-						</div>
+						{/if}
+						<span class="playback-sep" aria-hidden="true"></span>
+						<button
+							class="bu-action playback-inspect"
+							data-trail="playback.inspect"
+							data-variant="quiet"
+							aria-label={t('experience.inspect')}
+							title={t('experience.inspect')}
+							onclick={() => (ui.sheet = 'inspect')}><Grid2x2 size={16} /></button
+						>
+						{@render mountButton(false)}
+						{#if problems}
+							{@const coverageLabel =
+								missing && !colorDrift
+									? t('experience.missingEquippedFrames', {
+											count: missing.items.length,
+											n: formatNumber(missing.items.length)
+										})
+									: t('experience.previewProblems', { count: problems, n: formatNumber(problems) })}
+							<button
+								class="bu-action"
+								data-variant="quiet"
+								aria-label={coverageLabel}
+								title={coverageLabel}
+								popovertarget="preview-coverage"
+								data-trail="playback.problems"
+								><TriangleAlert size={16} /><span>{formatNumber(problems)}</span></button
+							>
+							<div
+								id="preview-coverage"
+								class="menu preview-coverage bu-popover-anchor"
+								data-placement="top-end"
+								popover
+								bind:this={coveragePopover}
+								ontoggle={popoverFocus}
+							>
+								<PopoverArrow />
+								<div class="menu-surface bu-popover-surface bu-floating">
+									{#if missing}
+										<p class="menu-sec">
+											{t('experience.missingFramesForMove', {
+												move: displayMove(missing.clip, moveRefs),
+												direction: displayDirection(missing.direction)
+											})}
+										</p>
+										{#each missing.items as item (item.id)}
+											{@const saved = m.items.find((i) => i.id === (item.variantOf ?? item.id))}
+											{#if saved}<button
+													class="row bu-action"
+													data-variant="quiet"
+													data-trail="playback.showMissingItem"
+													onclick={() => showMissingItem(saved)}
+													>{item.name}<ChevronRight size={16} aria-hidden="true" /></button
+												>
+											{:else}<p class="menu-sec">{item.name}</p>{/if}
+										{/each}
+										<MissingItemsFit
+											clip={missing.clip}
+											items={[
+												...new Set(
+													missing.items
+														.map((item) => item.variantOf ?? item.id)
+														.filter((id) => m.items.some((saved) => saved.id === id))
+												)
+											]}
+											onopen={() => coveragePopover?.hidePopover()}
+										/>
+									{/if}
+									{#if colorDrift && selectedMove}
+										{@const stateName = displayMove(selectedMove.id, moveRefs)}
+										<p class="menu-sec">{t('stateColors.drift', { name: stateName })}</p>
+										<button
+											class="row bu-action"
+											data-variant="quiet"
+											disabled={matchingColors}
+											data-trail="playback.matchColors"
+											onclick={async () => {
+												coveragePopover?.hidePopover();
+												matchingColors = true;
+												try {
+													await matchStateColors(selectedMove.id, stateName);
+												} finally {
+													matchingColors = false;
+												}
+											}}
+											>{t('stateColors.match')}<span class="cost">{t('common.free')}</span></button
+										>
+									{/if}
+								</div>
+							</div>
+						{/if}
 					{/if}
 				</div>
 			</div>
@@ -1316,7 +1409,7 @@
 			<span class="sr" id="moves-tab-note">{displayMessage(movesOff)}</span>
 			<span hidden id="tab-work-busy">{t('experience.tabWorkRunning')}</span>
 			<span hidden id="tab-work-stopped">{t('experience.tabWorkAttention')}</span>
-			<PhonePanel {wardrobeScroll} />
+			<PhonePanel {wardrobeScroll} {mockupAvailable} {hideEquippedForTryOn} />
 		</aside>
 	{/if}
 	{#if doc.error && experience.screen !== 'studio'}
@@ -1324,7 +1417,43 @@
 	{/if}
 </div>
 
+{#snippet mountButton(comparisonMode: boolean)}
+	<button
+		class="bu-action test-mount-toggle"
+		class:playback-mount={!comparisonMode}
+		data-trail="playback.mount"
+		data-variant="quiet"
+		aria-label={t('toolbar.mountSettings')}
+		aria-haspopup="dialog"
+		aria-keyshortcuts="F"
+		data-active={experience.testMount || undefined}
+		title={hoverPointer.current
+			? t('liveViews.withShortcut', { action: mountTitle, key: 'F' })
+			: mountTitle}
+		onclick={() => openSettings('mount')}><PawPrint size={16} aria-hidden="true" /></button
+	>
+{/snippet}
+
 <style>
+	.comparison-bar {
+		flex-wrap: nowrap;
+	}
+	.comparison-bar > .playback-sep {
+		flex: none;
+	}
+	.comparison-details {
+		display: grid;
+		min-width: 0;
+		flex: 1 1 180px;
+		padding-inline: 4px;
+		text-align: start;
+		line-height: 1.2;
+	}
+	.comparison-details > * {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
 	.pending-character > .character-thumbnail {
 		width: 64px;
 		flex: none;

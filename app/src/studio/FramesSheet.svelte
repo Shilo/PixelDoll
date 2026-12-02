@@ -1,4 +1,6 @@
 <script lang="ts">
+	import TabHandoff from './TabHandoff.svelte';
+	import { displayTabError, queueTabBlock } from './tabGuidance.svelte.ts';
 	// Fix frames: every frame of one item (or the body) in one move, as the PNG it downloads as. Download, edit anywhere,
 	// import, review what changed, then replace. Free and local; Undo in the toast and Restore originals here.
 	import { formatNumber, t } from 'svelte-whisper';
@@ -13,7 +15,6 @@
 	import { formatList } from './displayDirectionProblem.ts';
 	import { displayMove } from './displayMove.ts';
 	import { downloadFrames } from './download.svelte.ts';
-	import { displayError } from '../lib/i18n.ts';
 	import { errorTranslation } from '../lib/message.ts';
 	import { Download, RotateCcw, TriangleAlert, Upload } from './icons.ts';
 	import {
@@ -462,10 +463,12 @@
 					data-tone="warning"
 					role="status"
 				>
-					{displayError(blocked)}
-				</p>{/if}
+					{displayTabError(blocked)}
+				</p>
+				{#if queueTabBlock(blocked)}<TabHandoff />{/if}
+			{/if}
 			{#if error}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
-					{displayError(error)}<ReportButton {error} />
+					{displayTabError(error)}<ReportButton {error} />
 				</p>{/if}
 		</div>
 		<input

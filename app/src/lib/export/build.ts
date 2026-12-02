@@ -6,7 +6,9 @@ import type { ActionSheetOptions } from './sheets.ts';
 import { exportZip, type ExportResult, type NoteTerm } from './export.ts';
 import { errorTranslation, message, type Message } from '../message.ts';
 import { coverageGaps, missingFrames, moveDirs, storeVariants, variantOf } from '../dress/dress.ts';
+import { pruneOutfitItems } from '../equipment/outfit-items.ts';
 import { itemHashes } from '../equipment/copy.ts';
+import { artworkRefs } from '../store/workspace.ts';
 import { SLOTS } from '../items/slots.ts';
 import { retainMoveMetadata, retainMoves } from '../rig/moves.ts';
 import { cellHash, DEFAULT_MOVE, pinnedArtwork } from '../rig/rig.ts';
@@ -248,6 +250,12 @@ async function requestedExport(
 				'Missing body reference images were left out of the editable copy.',
 				message('export.warnings.bodyReferences')
 			);
+		} else if (rest?.registrationImage && !(await include(rest.registrationImage))) {
+			delete rest.registrationImage;
+			note(
+				'Missing body reference images were left out of the editable copy.',
+				message('export.warnings.bodyReferences')
+			);
 		}
 	}
 	// A move started from another move's frame keeps that frame even when the other move is left out or changed.
@@ -352,6 +360,22 @@ async function requestedExport(
 
 const SKIPPED_SOURCES = 'Some source images could not be included.';
 
+function withoutUnusedOutfitItems(project: Project, look: Look): Project {
+	const manifest = project.manifest;
+	const next = {
+		...manifest,
+		presets: manifest.presets.filter(({ id }) => id !== CURRENT_OUTFIT_ID && id !== look.id)
+	};
+	pruneOutfitItems(next, look);
+	if (next.items === manifest.items) return project;
+	const needed = new Set([...artworkRefs(next)].map(([hash]) => hash));
+	const omitted = new Set(
+		[...artworkRefs(manifest)].map(([hash]) => hash).filter((hash) => !needed.has(hash))
+	);
+	const images = new Map([...project.images].filter(([hash]) => !omitted.has(hash)));
+	return { ...project, manifest: next, images };
+}
+
 export async function buildExport(
 	project: Project,
 	options: Parameters<typeof requestedExport>[1]
@@ -379,6 +403,12 @@ export async function buildExport(
 		if (projectData?.bodyFitting !== undefined) fittingSource = project;
 		project = selected.project;
 		options = { ...options, look: selected.look };
+	}
+	// Pruning outfit-only gear changes the retained items, so saved fitting is replayed against the full source.
+	const pruned = withoutUnusedOutfitItems(project, options.look);
+	if (pruned !== project) {
+		if (projectData?.bodyFitting !== undefined) fittingSource ??= project;
+		project = pruned;
 	}
 	let problem = 'Could not build this export.';
 	let problemMessage = message('export.problem.buildFailed');

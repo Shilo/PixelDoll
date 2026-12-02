@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ownerGuidance } from './tabGuidance.svelte.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
 	import { t } from 'svelte-whisper';
@@ -23,8 +24,10 @@
 		ui,
 		store,
 		view,
+		shared,
 		openNewItem,
 		cancelGen,
+		editRecoveryBlock,
 		openGenerationReview,
 		type Gen
 	} from './state.svelte.ts';
@@ -35,6 +38,7 @@
 		entry,
 		marks,
 		onremove,
+		onkeep,
 		onmove,
 		favorite,
 		ontogglefavorite,
@@ -50,6 +54,7 @@
 		marks: Mark[];
 		/** Removes the item for good once confirmed (Wardrobe moves focus to a neighbor afterwards). */
 		onremove: (id: string) => void;
+		onkeep: (entry: SharedItem) => void;
 		onmove: (id: string, target: string) => void;
 		favorite: boolean;
 		ontogglefavorite: (id: string) => void;
@@ -64,8 +69,17 @@
 	let cancelling = $state(false);
 	let cancelBusy = $state(false);
 	let cancelError = $state<Message | string>('');
+	const cancelReasonId = $props.id();
+	const recovery = $derived(editRecoveryBlock());
+	const cancelBlocked = $derived(
+		$queue.role === 'follower'
+			? ownerGuidance(t('itemMenu.cancelFromTheTabThatIsGenerating'))
+			: recovery
+				? t(recovery)
+				: ''
+	);
 	async function cancel() {
-		if (!generation) return;
+		if (!generation || cancelBusy) return;
 		cancelBusy = true;
 		cancelError = '';
 		try {
@@ -92,10 +106,12 @@
 		close();
 		fn();
 	}
-	// A press on a tile while the menu is open only dismisses the menu; other ⋮ buttons keep their own click (they reopen
-	// the menu for their tile).
 	$effect(() => {
-		if (open) return swallowTilePress(() => menu);
+		if (open)
+			return swallowTilePress(
+				() => menu,
+				() => !!entry
+			);
 	});
 	// Keep focus inside the menu when a row appears in place of another.
 	const focusKeep = (node: HTMLElement) => {
@@ -165,7 +181,7 @@
 							class="row bu-action"
 							data-variant="quiet"
 							role="menuitem"
-							disabled={cancelBusy}
+							aria-disabled={cancelBusy || undefined}
 							data-trail="itemMenu.saveCancellation"
 							onclick={cancel}
 							><Check size={16} aria-hidden="true" />{t(
@@ -190,22 +206,26 @@
 						onclick={() => act(() => (ui.sheet = 'activity'))}
 						><Info size={16} />{openerLabel(t('itemMenu.activity'))}<SurfaceChevron /></button
 					>
-					{#if generation.phase === 'running' && $queue.role !== 'follower'}
+					{#if generation.phase === 'running'}
 						<button
 							{@attach focusKeep}
 							class="row bu-action danger"
 							data-variant="quiet"
 							role="menuitem"
 							data-trail="itemMenu.cancelGeneration"
-							onclick={() => ask(() => (cancelling = true))}
+							aria-disabled={!!cancelBlocked || undefined}
+							aria-describedby={cancelBlocked ? cancelReasonId : undefined}
+							onclick={() => {
+								if (!cancelBlocked) ask(() => (cancelling = true));
+							}}
 							><Trash size={16} />{openerLabel(t('itemMenu.cancelGeneration'))}<SurfaceChevron
 							/></button
 						>
 					{/if}
 				</div>
-				{#if generation.phase === 'running' && $queue.role === 'follower'}<p class="small">
-						{t('itemMenu.cancelFromTheTabThatIsGenerating')}
-					</p>{/if}
+				{#if generation.phase === 'running' && cancelBlocked}
+					<p class="small" id={cancelReasonId}>{cancelBlocked}</p>
+				{/if}
 				{#if cancelError && !cancelling}<p
 						class="bu-notice"
 						data-size="compact"
@@ -228,7 +248,20 @@
 			</div>
 			<TileMarks {marks} list />
 			<div role="menu" aria-labelledby="item-menu-name">
-				<!-- A tap on its tile wears it (a free copy): the menu explains it and offers the paid copy for this body. -->
+				{#if !remake}
+					<button
+						class="row bu-action"
+						data-variant="quiet"
+						role="menuitem"
+						data-trail="itemMenu.keepShared"
+						aria-disabled={!!shared.adding}
+						onclick={() => {
+							if (!shared.adding) act(() => onkeep(entry));
+						}}
+					>
+						<Check size={16} aria-hidden="true" />{t('itemDrafts.add')}
+					</button>
+				{/if}
 				<!-- The New item sheet that opens next prices it before anything is spent. -->
 				<button
 					class="row bu-action"
@@ -296,7 +329,8 @@
 		busyAction={t('itemMenu.canceling')}
 		cancel={t('itemMenu.keep')}
 		busy={cancelBusy}
-		problem={displayMessage(cancelError)}
+		blocked={!!cancelBlocked}
+		problem={cancelBlocked || displayMessage(cancelError)}
 		oncancel={() => {
 			cancelling = false;
 			cancelError = '';

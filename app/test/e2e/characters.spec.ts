@@ -606,7 +606,10 @@ test('unselected demo shows its facts after reload', async ({ page }, info) => {
 		'64×64 px frame · 4 directions · 2 moves · 6 items'
 	);
 	await page.getByRole('tab', { name: 'Moves', exact: true }).click();
-	const moveDetails = page.locator('.colors details').filter({ hasText: 'pivot' });
+	const moveDetails = page
+		.getByRole('tabpanel', { name: 'Moves', exact: true })
+		.locator('details')
+		.filter({ hasText: 'pivot' });
 	await expect(moveDetails.locator('summary')).not.toContainText('…');
 	await moveDetails.locator('summary').click();
 	await expect(moveDetails.getByText(/^64×64 px, pivot /)).toBeVisible();
@@ -755,18 +758,23 @@ test('character rows keep their ⋮ out of sight until hover or keyboard focus o
 	});
 	await page.goto('/');
 	const row = page.locator('.cast-library .character-entry').first();
+	const pick = row.locator('.character-row');
 	const more = row.locator('.character-more');
-	await expect(row.locator('.character-row')).toBeVisible();
+	await expect(pick).toBeVisible();
 	await page.mouse.move(0, 0);
 	await expect(more).toHaveCSS('opacity', '0');
-	await row.locator('.character-row').hover();
+	await expect(pick).toHaveCSS('padding-right', '12px');
+	await pick.hover();
 	await expect(more).toHaveCSS('opacity', '1');
+	await expect(pick).toHaveCSS('padding-right', '48px');
 	await page.mouse.move(0, 0);
 	await expect(more).toHaveCSS('opacity', '0');
+	await expect(pick).toHaveCSS('padding-right', '12px');
 	// Keyboard focus reveals it, Tab reaches it, and Enter opens it.
 	await page.keyboard.press('Tab');
-	await row.locator('.character-row').focus();
+	await pick.focus();
 	await expect(more).toHaveCSS('opacity', '1');
+	await expect(pick).toHaveCSS('padding-right', '48px');
 	await page.keyboard.press('Tab');
 	await expect(more).toBeFocused();
 	await expect(more).toHaveCSS('opacity', '1');
@@ -781,6 +789,21 @@ test('character rows keep their ⋮ out of sight until hover or keyboard focus o
 	await expect(more).toHaveAttribute('aria-expanded', 'true');
 	await page.mouse.move(0, 0);
 	await expect(more).toHaveCSS('opacity', '1');
+	await expect(pick).toHaveCSS('padding-right', '48px');
+
+	await page.keyboard.press('Escape');
+	await page.locator('.customize-action').click();
+	await page.locator('.name-menu').click();
+	const menuRow = page.locator('#project-menu .character-entry').first();
+	const menuPick = menuRow.getByRole('menuitemradio');
+	const menuMore = menuRow.locator('.character-more');
+	await expect(menuMore).toHaveCSS('opacity', '0');
+	await expect(menuPick).toHaveCSS('padding-right', '12px');
+	await menuPick.hover();
+	await expect(menuMore).toHaveCSS('opacity', '1');
+	await expect(menuPick).toHaveCSS('padding-right', '48px');
+	await menuMore.click();
+	await expect(menuMore).toHaveAttribute('aria-expanded', 'true');
 });
 
 test.describe('character actions on a touch screen', () => {
@@ -799,6 +822,10 @@ test.describe('character actions on a touch screen', () => {
 		const more = page.locator('.cast-library .character-more').first();
 		await expect(more).toBeVisible();
 		await expect(more).toHaveCSS('opacity', '1');
+		await expect(page.locator('.cast-library .character-row').first()).toHaveCSS(
+			'padding-right',
+			'48px'
+		);
 		expect(
 			await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)
 		).toBe(false);
@@ -1175,7 +1202,142 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 		await choosing
 	).setFiles({ name: 'character.ZIP', mimeType: 'application/zip', buffer: Buffer.from(bytes) });
 	await expect(dialog.getByLabel('Character name', { exact: true })).toHaveValue('Drop preview');
+	await dialog.getByRole('button', { name: 'Back', exact: true }).click();
+	await page
+		.getByRole('alertdialog', { name: 'Discard changes?', exact: true })
+		.getByRole('button', { name: 'Discard', exact: true })
+		.click();
+	await drop.dispatchEvent('drop', { dataTransfer: transfer });
 	await expect(dialog.getByRole('button', { name: 'Import character', exact: true })).toBeEnabled();
+	await expect(dialog.getByRole('switch', { name: 'Review pose setup after import' })).toHaveCount(
+		0
+	);
+	await expect(dialog).not.toContainText('Set up the pose rig to fit gear');
+	await dialog.getByRole('button', { name: 'Import character', exact: true }).click();
+	await expect(page.locator('.project-btn')).toContainText('Drop preview');
+	await expect(dialog).toHaveCount(0);
+	await expect(page.getByRole('dialog', { name: 'Set up character', exact: true })).toHaveCount(0);
+	await equipmentMode(page, 'Moves');
+	await page.getByRole('button', { name: 'New move…', exact: true }).click();
+	const move = page.getByRole('dialog', { name: 'New move', exact: true });
+	await move.getByRole('button', { name: /^Advanced/ }).click();
+	expect(requests).toEqual([]);
+	const wrongId = '00000000-0000-4000-8000-000000000001';
+	const wrongImage = makeImg(48, 48);
+	wrongImage.data.set([100, 150, 20, 255], (30 * 48 + 24) * 4);
+	const wrongZip = await zip([
+		{ name: 'metadata.json', data: new TextEncoder().encode('{}') },
+		{ name: 'rotations/south.png', data: await encodePngBytes(wrongImage) }
+	]);
+	await context.route('https://api.pixellab.ai/v2/characters/*/zip', (route) => {
+		expect(route.request().method()).toBe('GET');
+		expect(route.request().headers().authorization).toBeUndefined();
+		return route.fulfill({
+			contentType: 'application/zip',
+			body: Buffer.from(route.request().url().includes(wrongId) ? wrongZip : bytes)
+		});
+	});
+	const motion = move.getByRole('textbox', { name: 'Describe the motion' });
+	await motion.fill('A move draft to keep while linking');
+	await expect(move.getByRole('combobox', { name: 'More templates' })).toBeDisabled();
+	await move.getByRole('button', { name: 'Link PixelLab character', exact: true }).click();
+	const setup = page.getByRole('dialog', { name: 'Set up character', exact: true });
+	const linking = page.getByRole('dialog', { name: 'PixelLab character link', exact: true });
+	const link = linking.getByLabel('PixelLab character ID or creator link', { exact: true });
+	const viewLink = (dialog: Locator) =>
+		dialog.getByRole('link', { name: 'View in PixelLab', exact: true });
+	await expect(link).toBeFocused();
+	await expect(linking.locator('[data-trail="setup.start"]')).toHaveCount(0);
+	await link.fill('invalid-character');
+	await link.press('Enter');
+	await expect(
+		linking.getByText('Enter a PixelLab character ID or creator link.', { exact: true })
+	).toBeVisible();
+	await link.fill(wrongId);
+	await link.press('Enter');
+	await expect(linking.getByText(/^The standing views don’t match/)).toBeVisible();
+	await link.fill(`https://www.pixellab.ai/create-character/${ID}`);
+	await link.press('Enter');
+	await expect(viewLink(linking)).toHaveAttribute('href', new RegExp(ID));
+	await linking.getByRole('button', { name: 'Done', exact: true }).click();
+	await expect(motion).toHaveValue('A move draft to keep while linking');
+	await expect(
+		move.getByRole('button', { name: 'Connect PixelLab…', exact: true })
+	).toHaveAccessibleDescription('Connect PixelLab to check which templates you can use.');
+	await move.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.locator('.project-btn').click();
+	await page.getByRole('menuitem', { name: 'Set up character…', exact: true }).click();
+	const replacementId = '00000000-0000-4000-8000-000000000002';
+	await setup.getByRole('button', { name: 'Replace link', exact: true }).click();
+	await link.fill(wrongId);
+	await link.press('Enter');
+	await expect(linking.getByText(/^The standing views don’t match/)).toBeVisible();
+	await expect(viewLink(linking)).toHaveAttribute('href', new RegExp(ID));
+	await link.fill(replacementId);
+	await link.press('Enter');
+	await expect(viewLink(setup)).toHaveAttribute('href', new RegExp(replacementId));
+	const savedLink = setup.getByRole('region', { name: 'PixelLab character link' });
+	await expect(savedLink.getByText('Linked', { exact: true })).toBeVisible();
+	const savedId = savedLink.getByLabel('PixelLab character ID', { exact: true });
+	const copyId = savedLink.getByRole('button', { name: 'Copy ID', exact: true });
+	await expect(savedId).toHaveAttribute('type', 'password');
+	await expect(savedId).not.toBeEditable();
+	await expect(copyId).toBeDisabled();
+	await savedLink.getByRole('button', { name: 'Show character ID', exact: true }).click();
+	await expect(savedId).toHaveAttribute('type', 'text');
+	await expect(savedId).toHaveValue(replacementId);
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+	await copyId.click();
+	await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(replacementId);
+	await savedLink.getByRole('button', { name: 'Hide character ID', exact: true }).click();
+	await expect(savedId).toHaveAttribute('type', 'password');
+	await expect(copyId).toBeDisabled();
+	const imported = await page.evaluate(async () => {
+		const db = await new Promise<IDBDatabase>((resolve, reject) => {
+			const request = indexedDB.open('pixeldoll');
+			request.onsuccess = () => resolve(request.result);
+			request.onerror = () => reject(request.error);
+		});
+		const records = await new Promise<StoredProject[]>((resolve, reject) => {
+			const request = db.transaction('projects').objectStore('projects').getAll();
+			request.onsuccess = () => resolve(request.result);
+			request.onerror = () => reject(request.error);
+		});
+		db.close();
+		return records
+			.filter((rec) => rec.manifest?.name === 'Drop preview')
+			.map((rec) => rec.character?.id);
+	});
+	expect(imported).toEqual([replacementId]);
+	await context.route('https://api.pixellab.ai/v2/balance', (route) =>
+		route.fulfill({
+			json: {
+				credits: { type: 'usd', usd: 0 },
+				subscription: { type: 'generations', status: 'active', generations: 100, total: 100 }
+			}
+		})
+	);
+	await context.route(`https://api.pixellab.ai/v2/characters/${replacementId}`, (route) =>
+		route.fulfill({
+			json: {
+				id: replacementId,
+				template_id: 'mannequin',
+				rotation_urls: { south: 'https://example.com/south.png' }
+			}
+		})
+	);
+	await setup.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: 'New move…', exact: true }).click();
+	await move.getByRole('button', { name: /^Advanced/ }).click();
+	await move.getByRole('button', { name: 'Connect PixelLab…', exact: true }).click();
+	await page
+		.getByLabel('Paste your Secret API key', { exact: true })
+		.fill('test-only-not-a-real-key');
+	await page.getByRole('dialog').getByRole('button', { name: 'Connect', exact: true }).click();
+	const templates = move.getByRole('combobox', { name: 'More templates', exact: true });
+	await expect(templates).toBeEnabled();
+	await templates.selectOption('getting-up');
+	await expect(move.getByRole('button', { name: /^Generate Getting up/ })).toBeEnabled();
 	await transfer.dispose();
 	expect(requests).toEqual([]);
 });
@@ -1346,7 +1508,7 @@ test('device import includes sibling moves and preserves explicit selections whe
 	await expect(dialog.locator('.import-preview')).toContainText('3 states · 2 moves');
 	await punchState.uncheck();
 	await expect(dialog.locator('.import-preview')).toContainText('2 states · 2 moves');
-	await expect(moves).toContainText('Moves keep the appearance of their source state.');
+	await expect(moves).toContainText('Moves keep their state’s look.');
 	await expect(base).toBeChecked();
 	await expect(base).toBeEnabled();
 	await expect(punch).toBeChecked();
@@ -1533,14 +1695,24 @@ test('character directions can be mirrored and unlinked on import and after savi
 		'aria-pressed',
 		'true'
 	);
-	await settings.getByRole('button', { name: 'Save', exact: true }).click();
+	const reviewChanges = settings.getByRole('button', { name: 'Review changes' });
+	await reviewChanges.click();
+	const replacement = page.getByRole('alertdialog', { name: 'Change directions?', exact: true });
+	await expect(replacement).toContainText(
+		'Turning off mirroring for West keeps the current frames'
+	);
+	await expect(replacement.getByRole('img', { name: 'West', exact: true })).toBeVisible();
+	await expect(replacement.getByRole('button', { name: 'Cancel' })).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(settings).toBeVisible();
+	await reviewChanges.click();
+	await replacement.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(settings).toBeHidden();
 	await reloadStudio(page);
 	await openDirections();
 	await expect(savedWestMirror).toHaveAttribute('aria-pressed', 'false');
 	await savedWestMirror.click();
-	await settings.getByRole('button', { name: 'Review changes' }).click();
-	const replacement = page.getByRole('alertdialog', { name: 'Change directions?', exact: true });
+	await reviewChanges.click();
 	await expect(replacement).toContainText('replaces the artwork for West');
 	await replacement.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(settings).toBeHidden();
@@ -1594,8 +1766,16 @@ test('character directions can be mirrored and unlinked on import and after savi
 	await expect(west).toHaveAttribute('aria-pressed', 'true');
 	await northWest.click();
 	await southEast.click();
+	await expect(settings.getByRole('img', { name: 'North-west will be removed' })).toBeVisible();
+	await page.setViewportSize({ width: 320, height: 568 });
+	const preview = settings.getByRole('list', { name: 'Character base preview' });
+	await expect.poll(() => preview.evaluate((strip) => strip.clientHeight >= 72)).toBe(true);
+	await page.setViewportSize(viewport);
 	await review.click();
 	const confirmation = page.getByRole('alertdialog', { name: 'Remove 2 directions?', exact: true });
+	await expect(
+		confirmation.getByRole('list', { name: 'Character base preview' }).getByRole('listitem')
+	).toHaveText(['N', 'NE', 'W', 'E', 'SW', 'S']);
 	await expect(confirmation).toContainText('North west');
 	await expect(confirmation).toContainText('South east');
 	await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -1703,6 +1883,24 @@ test('character directions can be mirrored and unlinked on import and after savi
 	await expect(page.locator('.header-undo')).toHaveAccessibleName('Undo Adjust frame');
 	frame = await openFrame();
 	await expect(size).toHaveValue('64');
+	await page.keyboard.press('Escape');
+	await expect(frame).toBeHidden();
+	await openDirections();
+	for (const name of [/^North direction/, /^North east direction/, /^South west direction/]) {
+		await kept.getByRole('button', { name }).click();
+	}
+	await review.click();
+	const sparseReview = page.getByRole('alertdialog', { name: 'Remove 3 directions?' });
+	const sparsePreview = sparseReview.getByRole('list', { name: 'Character base preview' });
+	await expect(sparsePreview.getByRole('img').nth(0)).toHaveAccessibleName(
+		'West direction · Mirrors East'
+	);
+	await expect(sparsePreview.getByRole('img').nth(1)).toHaveAccessibleName('South');
+	await expect(sparsePreview.getByRole('img').nth(2)).toHaveAccessibleName('East');
+	await sparseReview.getByRole('button', { name: 'Remove', exact: true }).click();
+	await expect(settings).toBeHidden();
+	await openDirections();
+	await expect(preview.getByRole('img').nth(1)).toHaveAccessibleName('South');
 });
 
 test('browser Back respects an atomic import and closes sheets after it finishes', async ({
@@ -1867,12 +2065,8 @@ test('failed standing state updates retain the old preview but block saving unti
 		mimeType: 'application/zip',
 		buffer: Buffer.from(bytes)
 	});
-	await expect(dialog.getByRole('alert')).toBeVisible();
-	await dialog
-		.getByRole('group', { name: 'Moves to import' })
-		.getByRole('checkbox', { name: /^Punch appearance/ })
-		.uncheck();
 	await expect(dialog.locator('.import-preview')).toContainText('1 move');
+	await expect(dialog.getByRole('alert')).toHaveCount(0);
 	await dialog.getByLabel('Character name', { exact: true }).fill('Preserved through failure');
 	const bounds = await dialog.boundingBox();
 	const state = dialog.getByRole('combobox', { name: 'Standing pose state', exact: true });
@@ -1921,7 +2115,7 @@ test('a single-state import can exclude its own animation and retain static Defa
 	await expect(dialog.getByRole('button', { name: 'Import character', exact: true })).toBeEnabled();
 });
 
-test('an incompatible sibling move can be unchecked after the initial import error', async ({
+test('an incompatible sibling state starts unchecked with a note instead of blocking the import', async ({
 	page
 }) => {
 	const bytes = await multiStateImportZip(true);
@@ -1938,22 +2132,21 @@ test('an incompatible sibling move can be unchecked after the initial import err
 		mimeType: 'application/zip',
 		buffer: Buffer.from(bytes)
 	});
-	await expect(dialog.getByRole('alert')).toContainText('Uncheck that state to continue');
+	await expect(dialog.locator('.import-preview')).toContainText('1 move');
+	await expect(dialog.getByRole('alert')).toHaveCount(0);
+	await expect(dialog).toContainText('Moves from “Punch appearance” were left out');
 	const incompatible = dialog
 		.getByRole('group', { name: 'Also import as states' })
 		.getByRole('checkbox', { name: 'Punch appearance', exact: true });
 	await expect(incompatible).not.toBeChecked();
 	await expect(incompatible).toBeDisabled();
 	await expect(incompatible).toHaveAccessibleDescription(/Import it as a separate character/);
-	await expect(
-		dialog.getByRole('button', { name: 'Import character', exact: true })
-	).toBeDisabled();
-	await dialog
+	const moves = dialog
 		.getByRole('group', { name: 'Moves to import' })
-		.getByRole('checkbox', { name: /^Punch appearance/ })
-		.uncheck();
-	await expect(dialog.getByRole('alert')).toHaveCount(0);
-	await expect(dialog.locator('.import-preview')).toContainText('1 move');
+		.getByRole('checkbox', { name: /^Punch appearance/ });
+	await expect(moves).not.toBeChecked();
+	await expect(moves).toBeDisabled();
+	await expect(moves).toHaveAccessibleDescription(/Import that state as its own character/);
 	await expect(dialog.getByRole('button', { name: 'Import character', exact: true })).toBeEnabled();
 });
 
@@ -2023,6 +2216,123 @@ test('PixelLab link import initially selects all compatible states and sibling m
 	await expect(dialog.locator('.import-preview')).toContainText('1 move');
 	await expect(punchState).toBeChecked();
 	expect(requests).toEqual(['GET']);
+});
+
+test('a character picked from PixelLab gains its equipment items from the Equipment spritesheets ZIP', async ({
+	page,
+	context
+}) => {
+	const body = makeImg(48, 48),
+		cap = makeImg(48, 48);
+	body.data.set([180, 100, 80, 255], (30 * 48 + 24) * 4);
+	cap.data.set([40, 160, 60, 255], (29 * 48 + 24) * 4);
+	const character = await zip([
+		{
+			name: 'metadata.json',
+			data: new TextEncoder().encode(JSON.stringify({ name: 'Paper hero', view: 'high top-down' }))
+		},
+		{ name: 'rotations/south.png', data: await encodePngBytes(body) }
+	]);
+	const equipment = await zip([
+		{
+			name: 'layers/paperdoll.json',
+			data: new TextEncoder().encode(
+				JSON.stringify({
+					size: { width: 48, height: 48 },
+					directions: ['south'],
+					slots: [{ name: 'head', variants: [{ description: 'Cap', folder: 'head/1_Cap' }] }],
+					poses: [{ name: 'Base', description: null, folder: 'base' }],
+					animations: []
+				})
+			)
+		},
+		{ name: 'layers/poses/base/south.png', data: await encodePngBytes(body) },
+		{ name: 'layers/layers/head/1_Cap/base/south.png', data: await encodePngBytes(cap) }
+	]);
+	await context.route('https://api.pixellab.ai/**', (route) =>
+		route.fulfill({ contentType: 'application/zip', body: Buffer.from(character) })
+	);
+	await context.route('https://www.pixellab.ai/**', (route) =>
+		route.fulfill({ contentType: 'text/html', body: '' })
+	);
+	await openStudio(page, '/');
+	await page.locator('.project-btn').click();
+	await page
+		.locator('#project-menu')
+		.getByRole('button', { name: 'Add character', exact: true })
+		.click();
+	await page.getByRole('menuitem', { name: 'From PixelLab…', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Import from PixelLab', exact: true });
+	await dialog.getByLabel('Direct import (connection optional)', { exact: true }).fill(ID);
+	await dialog.getByRole('button', { name: 'Preview character', exact: true }).click();
+	await expect(dialog.locator('.import-preview')).toContainText('1 direction');
+	await expect(dialog.locator('.import-preview')).not.toContainText('equipment item');
+	const step = dialog.getByRole('region', {
+		name: 'Separate equipment items (optional)',
+		exact: true
+	});
+	const popup = page.waitForEvent('popup');
+	await step.getByRole('link', { name: 'Open character in PixelLab', exact: true }).click();
+	expect((await popup).url()).toContain(`pixellab.ai/create-character/${ID}`);
+	// Closing the file picker fires a bubbling cancel; it must not ask to discard the review.
+	await step
+		.getByLabel('Equipment ZIP', { exact: true })
+		.evaluate((input) => input.dispatchEvent(new Event('cancel', { bubbles: true })));
+	await expect(page.getByRole('alertdialog', { name: 'Discard changes?' })).toHaveCount(0);
+	// A ZIP dropped anywhere on the dialog is read as equipment: the body-only ZIP is refused.
+	await dialog.getByRole('heading', { name: 'Import from PixelLab' }).evaluate((target, bytes) => {
+		const files = new DataTransfer();
+		files.items.add(new File([new Uint8Array(bytes)], 'Hero.zip', { type: 'application/zip' }));
+		for (const type of ['dragenter', 'dragover', 'drop'])
+			target.dispatchEvent(
+				new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: files })
+			);
+	}, Array.from(character));
+	await expect(dialog).toContainText('This ZIP has no PixelLab items.');
+	const chooser = page.waitForEvent('filechooser');
+	await step
+		.getByRole('button', { name: 'Drop the ZIP here or choose a file', exact: true })
+		.click();
+	await (
+		await chooser
+	).setFiles({
+		name: 'Paper_hero.zip',
+		mimeType: 'application/zip',
+		buffer: Buffer.from(equipment)
+	});
+	await expect(dialog).toContainText('Added 1 equipment item.');
+	await expect(dialog.locator('.import-preview')).toContainText('1 equipment item');
+	await expect(step).toHaveCount(0);
+	await expect(dialog.getByLabel('Character name', { exact: true })).toHaveValue('Paper hero');
+	await expect(dialog).not.toContainText('Set up the pose rig to fit gear');
+	await dialog.getByRole('button', { name: 'Import character', exact: true }).click();
+	await expect(page.locator('.project-btn')).toContainText('Paper hero');
+	// The matching artwork keeps the picked character's camera and PixelLab registration.
+	await expect
+		.poll(() =>
+			page.evaluate(
+				() =>
+					new Promise<unknown[]>((resolve, reject) => {
+						const request = indexedDB.open('pixeldoll');
+						request.onerror = () => reject(request.error);
+						request.onsuccess = () => {
+							const q = request.result.transaction('projects').objectStore('projects').getAll();
+							q.onsuccess = () => {
+								request.result.close();
+								resolve(
+									q.result
+										.filter((value) => value?.manifest?.name === 'Paper hero')
+										.map((value) => [value.manifest.rig.view, value.character?.id])
+								);
+							};
+							q.onerror = () => reject(q.error);
+						};
+					})
+			)
+		)
+		.toEqual([['high top-down', ID]]);
+	await expect(dialog).toHaveCount(0);
+	await expect(page.getByRole('dialog', { name: 'Set up character', exact: true })).toHaveCount(0);
 });
 
 test('a canceled library error cannot affect a newly opened device ZIP preview', async ({
@@ -2845,12 +3155,11 @@ test('device import roundtrip, duplicate copies, persistence and local deletion'
 		await expect(page.getByRole('img', { name: 'Character import preview' })).toBeVisible();
 		const appearanceNote = page
 			.locator('.bu-notice[data-size="compact"]')
-			.filter({ hasText: 'Clothes drawn on the character' });
-		await expect(appearanceNote).toContainText('To remove or change them after import:');
+			.filter({ hasText: 'Clothes drawn on the body' });
 		await page.getByLabel('Character name', { exact: true }).fill(name);
-		await expect(appearanceNote.locator('code')).toHaveText([name, 'Make copy with new look…']);
+		await expect(appearanceNote.locator('code')).toHaveText(['Make copy with new look…']);
 		const setup = page.getByRole('switch', { name: 'Review pose setup after import' });
-		await expect(setup).not.toBeChecked();
+		await expect(setup).toHaveCount(0);
 		await page.getByRole('button', { name: 'Import character', exact: true }).click();
 		// Saving then reopening a full character decodes every frame; parallel workers can stretch it past 10s.
 		await expect(page.locator('.project-btn')).toContainText(name, { timeout: 30_000 });
@@ -2990,7 +3299,9 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	// New move pages to Import and back, then browses for the ZIP there.
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const moveSheet = page.getByRole('dialog', { name: 'New move', exact: true });
-	const importMoves = moveSheet.getByRole('button', { name: 'Import moves', exact: true });
+	const importMoves = moveSheet.getByRole('button', { name: 'Import', exact: true });
+	await expect(importMoves.locator('svg')).toBeVisible();
+	await expect(importMoves.getByText('Import', { exact: true })).toBeVisible();
 	await importMoves.click();
 	const sheet = page.getByRole('dialog', { name: 'Import moves', exact: true });
 	await expect(sheet.getByRole('heading', { name: 'Import moves', exact: true })).toBeFocused();
@@ -3024,11 +3335,55 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	const stateSheet = page.getByRole('dialog', { name: 'Import states', exact: true });
 	await expect(stateSheet.getByRole('status')).toHaveText(sameBody);
 	await stateSheet.getByRole('button', { name: 'Back to New state', exact: true }).click();
-	await expect(page.getByRole('dialog', { name: 'New state', exact: true })).toBeVisible();
+	const newState = page.getByRole('dialog', { name: 'New state', exact: true });
+	const importStates = newState.getByRole('button', { name: 'Import', exact: true });
+	await expect(importStates).toBeFocused();
+	await importStates.click();
+	await expect(stateSheet.getByRole('heading', { name: 'Import states' })).toBeFocused();
+	await stateSheet.getByRole('button', { name: 'Close', exact: true }).click();
+	// A state opened from a move has Back beside Import. The label follows the available header space.
+	await equipmentMode(page, 'Moves');
+	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'View and edit…', exact: true }).click();
+	const capture = page.locator('dialog[open] [data-trail="clipWindow.addState"]');
 	await page
-		.getByRole('dialog', { name: 'New state', exact: true })
-		.getByRole('button', { name: 'Close', exact: true })
+		.locator('dialog[open] details:has([data-trail="clipWindow.addState"]) > summary')
 		.click();
+	await capture.click();
+	await page.setViewportSize({ width: 320, height: 568 });
+	await expect(importStates.getByText('Import', { exact: true })).toBeHidden();
+	await expect(importStates.locator('svg')).toBeVisible();
+	await importStates.click();
+	await expect(stateSheet.getByRole('heading', { name: 'Import states' })).toBeFocused();
+	await stateSheet.getByRole('button', { name: 'Back to New state', exact: true }).click();
+	await expect(importStates).toBeFocused();
+	// Keep the expanded case clear of the font-dependent fit boundary at 390 px.
+	await page.setViewportSize({ width: 420, height: 844 });
+	await expect(importStates.getByText('Import', { exact: true })).toBeVisible();
+	const backToWalk = newState.getByRole('button', { name: 'Back to Walk', exact: true });
+	for (const viewport of [
+		{ width: 568, height: 320 },
+		{ width: 844, height: 390 }
+	]) {
+		await page.setViewportSize(viewport);
+		await expect(backToWalk.locator('svg')).toBeVisible();
+		await expect
+			.poll(() =>
+				backToWalk.evaluate((back) => {
+					const label = back.querySelector<HTMLElement>('.surface-back-label')!;
+					const start = back.parentElement!;
+					const next = back.nextElementSibling!;
+					return (
+						(getComputedStyle(label).visibility === 'hidden' ||
+							label.scrollWidth <= label.clientWidth) &&
+						next.getBoundingClientRect().right <= start.getBoundingClientRect().right
+					);
+				})
+			)
+			.toBe(true);
+	}
+	await newState.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.setViewportSize({ width: 1280, height: 800 });
 	// Items: trash one, then New item pages to Import, keeping its typed draft, and takes the ZIP dropped on the page.
 	await equipmentMode(page, 'Wardrobe');
 	const hat = page.locator('.equipment-scroll .item-tile', { hasText: 'Wizard hat' });
@@ -3039,16 +3394,32 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 		.getByRole('button', { name: 'Move to Trash', exact: true })
 		.click();
 	await expect(hat).toHaveCount(0);
+	await page.getByRole('button', { name: 'More options for Steel helmet', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Add to favorites', exact: true }).click();
+	const favorites = page.getByRole('button', { name: 'Favorites', exact: true });
+	await favorites.click();
+	await expect(favorites).toHaveAttribute('aria-pressed', 'true');
+	await page.locator('[data-slot-button="head"]').hover();
 	await page.getByRole('button', { name: 'New head item', exact: true }).first().click();
 	const itemSheet = page.getByRole('dialog', { name: 'New item', exact: true });
 	const prompt = itemSheet.getByRole('textbox', { name: 'What is it?', exact: true });
 	await prompt.fill('a straw hat');
-	await itemSheet.getByRole('button', { name: 'Import items', exact: true }).click();
+	const importItems = itemSheet.getByRole('button', { name: 'Import', exact: true });
+	await expect(importItems.locator('svg')).toBeVisible();
+	await importItems.click();
 	const items = page.getByRole('dialog', { name: 'Import items', exact: true });
 	await expect(items.getByRole('heading', { name: 'Import items', exact: true })).toBeFocused();
 	await items.getByRole('button', { name: 'Back to New item', exact: true }).click();
 	await expect(prompt).toHaveValue('a straw hat');
-	await itemSheet.getByRole('button', { name: 'Import items', exact: true }).click();
+	await expect(importItems).toBeFocused();
+	await prompt.fill('');
+	await itemSheet.getByRole('button', { name: 'Close', exact: true }).click();
+	const headMore = page.getByRole('button', { name: 'More actions for Head', exact: true });
+	const importFromCategory = page.getByRole('menuitem', { name: 'Import items…', exact: true });
+	await page.locator('[data-slot-button="head"]').hover();
+	await headMore.click();
+	await importFromCategory.click();
+	await expect(items.getByRole('heading', { name: 'Import items', exact: true })).toBeFocused();
 	const area = items.getByRole('region', { name: 'PixelDoll ZIP drop area', exact: true });
 	drop = await dragZip(area);
 	await expect(area).toContainText('Release ZIP to preview');
@@ -3059,6 +3430,7 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	await items.getByRole('button', { name: 'Import', exact: true }).click();
 	await expect(items).toBeHidden({ timeout: 30_000 });
 	await expect(hat).toHaveCount(1);
+	await expect(favorites).toHaveAttribute('aria-pressed', 'false');
 	// Dropped on the Wardrobe, the ZIP opens Import items with nothing left to bring.
 	drop = await dragZip(panel);
 	await expect(hint).toHaveText('Drop to import items');
@@ -3139,6 +3511,14 @@ test('PixelLab library connection, pagination and direct import use only free re
 			expect(req.headers().authorization).toBeUndefined();
 			return route.fulfill({ contentType: 'application/zip', body: Buffer.from(data) });
 		}
+		if (url.pathname === `/v2/characters/${ID}`)
+			return route.fulfill({
+				json: {
+					id: ID,
+					template_id: 'mannequin',
+					rotation_urls: { south: 'https://example.com/south.png' }
+				}
+			});
 		return route.abort();
 	});
 	await openStudio(page, '/');
@@ -3153,7 +3533,9 @@ test('PixelLab library connection, pagination and direct import use only free re
 		.getByLabel('Paste your Secret API key', { exact: true })
 		.fill('test-only-not-a-real-key');
 	await page.getByRole('dialog').getByRole('button', { name: 'Connect', exact: true }).click();
-	await expect(page.getByRole('button', { name: /Library hero 1 direction ·/ })).toBeVisible();
+	await expect(
+		page.getByRole('button', { name: 'Library hero 1 direction', exact: true })
+	).toBeVisible();
 	await expect(page.locator('.character-library .library-character')).toHaveCount(20);
 	const dialog = page.getByRole('dialog', { name: 'Import from PixelLab', exact: true }),
 		library = dialog.locator('.character-library');
@@ -3263,7 +3645,7 @@ test('PixelLab library connection, pagination and direct import use only free re
 	await expect(
 		dialog
 			.locator('.bu-notice[data-size="compact"]')
-			.filter({ hasText: 'Clothes drawn on the character' })
+			.filter({ hasText: 'Clothes drawn on the body' })
 	).toBeVisible();
 	// Back drops the staged review, so it asks first.
 	await dialog.getByRole('button', { name: 'Back', exact: true }).click();
@@ -3283,9 +3665,31 @@ test('PixelLab library connection, pagination and direct import use only free re
 	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: /Page two hero/ }).click();
 	await expect(page.getByRole('img', { name: 'Character import preview' })).toBeVisible();
+	await expect(dialog).not.toContainText('Set up the pose rig to fit gear');
+	await expect(dialog.getByRole('switch', { name: 'Review pose setup after import' })).toHaveCount(
+		0
+	);
 	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await expect(page.locator('.project-btn')).toContainText('Library hero');
+	await expect(page.getByRole('dialog', { name: 'Set up character', exact: true })).toHaveCount(0);
 	await expect(page.locator('.world-loading')).toBeHidden();
+	await equipmentMode(page, 'Moves');
+	await page.getByRole('button', { name: 'New move…', exact: true }).click();
+	const move = page.getByRole('dialog', { name: 'New move', exact: true });
+	await move.locator('summary', { hasText: /^Advanced/ }).click();
+	const templates = move.getByRole('combobox', { name: 'More templates', exact: true });
+	await expect(templates).toBeEnabled();
+	const walk = move.getByRole('button', { name: 'Walk', exact: true });
+	await walk.click();
+	await expect(walk).toHaveAttribute('aria-pressed', 'true');
+	await expect(walk).not.toHaveAttribute('data-described');
+	await templates.selectOption('getting-up');
+	await expect(move.getByRole('button', { name: 'Getting up', exact: true })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	await move.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(move).toHaveCount(0);
 	await page.locator('.project-btn').click();
 	await currentCharacterAction(page, 'Move to Trash…');
 	// Queue state is persisted by the real application, and deletion must refuse in-flight paid work.
@@ -3319,6 +3723,7 @@ test('PixelLab library connection, pagination and direct import use only free re
 	await expect(page.getByRole('alert')).toContainText('pending generation work');
 	expect(calls.every((c) => c.startsWith('GET '))).toBe(true);
 	expect(calls).toContain(`GET /v2/characters/${ID}/zip`);
+	expect(calls).toContain(`GET /v2/characters/${ID}`);
 });
 
 test('imported artwork gets the shared rig, weapon plan and new-move pipeline', async ({
@@ -3450,8 +3855,10 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await page
 		.getByLabel('Character ZIP', { exact: true })
 		.setInputFiles({ name: 'hero.zip', mimeType: 'application/zip', buffer: Buffer.from(data) });
-	await page.getByRole('switch', { name: 'Review pose setup after import' }).check();
 	await page.getByRole('button', { name: 'Import character', exact: true }).click();
+	await expect(page.locator('.project-btn')).toContainText('Rig parity fixture');
+	await page.locator('.project-btn').click();
+	await page.getByRole('menuitem', { name: 'Set up character…', exact: true }).click();
 	await expect(page.getByRole('button', { name: /^Set up.*0.35 gens$/ })).toBeEnabled();
 	await expect(page.getByLabel('Existing appearance')).toHaveValue('red hair, blue coat and boots');
 	await page.getByRole('button', { name: /^Set up.*0.35 gens$/ }).click();
@@ -3498,12 +3905,19 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await page.getByRole('menuitem', { name: 'Set up character…', exact: true }).click();
 	const setup = page.getByRole('dialog', { name: 'Set up character', exact: true });
 	await expect(
-		setup.getByRole('button', { name: /^Reconnect to PixelLab.*0.25 gens$/ })
+		setup.getByRole('button', { name: /^Register with PixelLab.*0.25 gens$/ })
 	).toBeEnabled();
 	await expect(setup.getByRole('combobox', { name: 'Standing reference' })).toHaveCount(0);
 	const appearance = setup.getByRole('textbox', { name: /Existing appearance/ });
 	await expect(appearance).toHaveValue('red hair, blue coat and boots');
 	await appearance.fill('bald, gray tunic, bare feet');
+	const replaceLink = setup.getByRole('button', { name: 'Replace link', exact: true });
+	await replaceLink.click();
+	const linkEditor = page.getByRole('dialog', { name: 'PixelLab character link', exact: true });
+	await expect(linkEditor.getByRole('button', { name: /^Register with PixelLab/ })).toHaveCount(0);
+	await linkEditor.getByRole('button', { name: 'Back to Set up character', exact: true }).click();
+	await expect(replaceLink).toBeFocused();
+	await expect(appearance).toHaveValue('bald, gray tunic, bare feet');
 	await setup.getByRole('button', { name: 'Save description', exact: true }).click();
 	await expect(setup).toContainText('Description saved. New moves use it.');
 	await expect(setup.getByRole('button', { name: 'Save description', exact: true })).toBeDisabled();
@@ -3514,7 +3928,7 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	// Setting up a rigged character again only reconnects it: no joint check, and every pose, anchor and skeleton stays.
 	const rigged = await read(),
 		checks = posts.filter((p) => p.path.endsWith('/estimate-skeleton')).length;
-	await setup.getByRole('button', { name: /^Reconnect to PixelLab.*0.25 gens$/ }).click();
+	await setup.getByRole('button', { name: /^Register with PixelLab.*0.25 gens$/ }).click();
 	await expect(setup).toContainText(
 		'Ready. You can add equipment and moves fitted to this character.',
 		{ timeout: 30_000 }
@@ -3750,7 +4164,7 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 		expect(cells['rest-pose'][direction]).toEqual([cells.idle[direction]![chosenCell]]);
 	const panel = page.getByRole('tabpanel', { name: 'States', exact: true });
 	const addState = panel.getByRole('button', { name: 'New state…', exact: true });
-	await expect(panel.locator('.cta + details')).toBeVisible();
+	await expect(panel.locator('[data-trail="moves.addState"] + details')).toBeVisible();
 	await addState.click();
 	await createState.getByRole('button', { name: 'Source: Standing', exact: true }).click();
 	const sources = page.getByRole('menu', { name: 'Source' });
@@ -3778,7 +4192,9 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await expect(addState).toBeFocused();
 	await equipmentMode(page, 'Moves');
 	await expect(
-		page.getByRole('tabpanel', { name: 'Moves', exact: true }).locator('.cta + details')
+		page
+			.getByRole('tabpanel', { name: 'Moves', exact: true })
+			.locator('[data-trail="moves.add"] + details')
 	).toBeVisible();
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const moveSheet = page.getByRole('dialog', { name: 'New move' });
@@ -4539,7 +4955,14 @@ test('a paid State review keeps its usable facings and names missing, undownload
 	}, result.projectId);
 	await reloadStudio(page);
 	await equipmentMode(page, 'States');
-	await states.getByRole('button', { name: /^Wave/ }).click();
+	await expect(states.getByRole('button', { name: /^Wave/ })).toContainText('Ready to review');
+	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	await page.getByRole('button', { name: /^Activity/ }).click();
+	const pending = page
+		.getByRole('dialog', { name: 'Activity', exact: true })
+		.getByRole('region', { name: 'Pending work' });
+	await expect(pending).toContainText('Ready to review');
+	await pending.getByRole('button', { name: /^Open State · Wave/ }).click();
 	const canceledReview = page.getByRole('dialog', { name: 'Wave', exact: true });
 	await expect(canceledReview.getByText('Review Wave before saving.')).toBeVisible();
 	await expect(

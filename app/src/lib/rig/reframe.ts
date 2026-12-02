@@ -139,7 +139,10 @@ type FrameRecord = Pick<
 function storedImages(m: Manifest): Sha256[] {
 	const out = new Set<Sha256>();
 	const add = (h: Sha256 | null | undefined) => h && out.add(h);
-	for (const rest of Object.values(m.rig.rest ?? {})) add(rest?.image);
+	for (const rest of Object.values(m.rig.rest ?? {})) {
+		add(rest?.image);
+		add(rest?.registrationImage);
+	}
 	for (const a of m.rig.animations)
 		for (const s of Object.values(a.sources ?? {})) add(s?.reference);
 	for (const item of m.items) {
@@ -482,6 +485,7 @@ export async function reframeCharacter<R extends FrameRecord>(
 	for (const rest of Object.values(rig.rest ?? {}))
 		if (rest) {
 			rest.image = await move(rest.image);
+			if (rest.registrationImage) rest.registrationImage = await move(rest.registrationImage);
 			rest.keypoints = keypoints(rest.keypoints);
 		}
 	for (const a of rig.animations)

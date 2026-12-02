@@ -5,7 +5,7 @@ import type { StoredProject } from '../lib/store/project.ts';
 import type { Project } from '../lib/store/manifest.ts';
 import { unposedItemMoves } from './create.ts';
 import { clipMissingItems } from './itemGeneration.ts';
-import { clipFitOffers } from './itemFitLabels.ts';
+import { clipFitOffers, hasOtherWays } from './itemFitLabels.ts';
 import { currentItemDrawing } from './settingsDefaults.svelte.ts';
 import { activeStoredProject, isDemo, pendingMoves } from './state.svelte.ts';
 
@@ -16,12 +16,35 @@ const emptyGeneration = {
 	unavailableReason: undefined
 };
 
+/** Move rows expose their lazy eligibility to the tip host. */
+export const gearTipCandidates = new WeakMap<HTMLElement, () => boolean>();
+
 export function pendingClipItems(projectId: string, clipId: string) {
 	return new Set(
 		pendingMoves(projectId)
 			.filter((spec) => spec.id === clipId)
 			.flatMap((spec) => spec.items)
 	);
+}
+
+/** The tip only needs one actionable item. Build the full offer list when the picker opens. */
+export function hasSavedClipItemGeneration(
+	project: Project | null,
+	projectId: string,
+	clipId: string
+) {
+	if (isDemo() || !project || clipId === DEFAULT_MOVE) return false;
+	const { manifest, images } = project;
+	const pending = pendingClipItems(projectId, clipId);
+	const candidates = clipMissingItems(manifest, clipId)
+		.filter(({ id }) => !pending.has(id))
+		.map(({ id }) => id);
+	const record = activeStoredProject(projectId);
+	return hasOtherWays(manifest, candidates, clipId, {
+		images,
+		record,
+		redo: setupRedoMoves(record)
+	});
 }
 
 /** Missing artwork and priced offers answer different questions. A missing item may be pending or have no usable route. */

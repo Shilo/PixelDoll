@@ -16,7 +16,7 @@ export async function followerTab(page: Page, context: BrowserContext): Promise<
 	const follower = await context.newPage();
 	await openStudio(follower, '/');
 	await follower.getByRole('button', { name: 'More options', exact: true }).click();
-	await expect(follower.locator('#experience-options')).toContainText('Other tab');
+	await expect(follower.locator('#experience-options')).toContainText('Tab · PixelDoll');
 	await follower.keyboard.press('Escape');
 	return follower;
 }

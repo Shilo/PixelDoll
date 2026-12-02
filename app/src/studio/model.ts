@@ -1,3 +1,4 @@
+import { outfitOnlyItem } from '../lib/equipment/outfit-items.ts';
 // Studio model helpers (pure, node-runnable): item thumbnails, base prompts, wording for
 // QA and costs. Frame placement lives in lib/rig/normalize.ts (one rule for M2/M3/Studio).
 import { makeImg, type Img } from '../lib/image/png.ts';
@@ -14,7 +15,13 @@ import type {
 import { GATES, isAction, ITEM_GRID_REGISTRATION_NOTICE, SLOTS } from '../lib/items/items.ts';
 import { appearanceFinding } from '../lib/items/appearance-findings.ts';
 import { coverageGaps, missingFrames } from '../lib/dress/dress.ts';
-import { DEFAULT_MOVE, DIRECTIONS, type Rig, type RigAnimation } from '../lib/rig/rig.ts';
+import {
+	DEFAULT_MOVE,
+	DIRECTIONS,
+	PORTRAIT_FACINGS,
+	type Rig,
+	type RigAnimation
+} from '../lib/rig/rig.ts';
 import { opaqueBox } from '../lib/rig/normalize.ts';
 import { moveExportId } from '../lib/store/identity.ts';
 import { stateClipName } from '../lib/rig/poses.ts';
@@ -126,7 +133,7 @@ export function characterFacts(m: Manifest): { frame: string; counts: Message[] 
 			message('export.count.directions', { count: m.rig.directions.length }),
 			...clipCounts(m),
 			message('export.count.items', {
-				count: m.items.filter((item) => item.id !== m.rig.baseItem).length
+				count: m.items.filter((item) => item.id !== m.rig.baseItem && !outfitOnlyItem(item)).length
 			})
 		]
 	};
@@ -159,13 +166,13 @@ export function itemReferenceFrame(p: Project, it: Item): Img | undefined {
 		return itemCell(p, it, anim, dir, cell);
 }
 
-/** Cells with stored item art in thumbnail order (south first), with the images each needs. */
+/** Cells with stored item art in thumbnail order (most front-facing view first), with the images each needs. */
 export function* thumbCells(
 	m: Manifest,
 	it: Item
 ): Generator<{ anim: string; dir: DirectionName; cell: number; hashes: string[] }> {
 	const dirs = [...m.rig.directions].sort(
-		(a, b) => Number(b.id === 'south') - Number(a.id === 'south')
+		(a, b) => PORTRAIT_FACINGS.indexOf(a.id) - PORTRAIT_FACINGS.indexOf(b.id)
 	);
 	for (const a of m.rig.animations)
 		for (const d of dirs)

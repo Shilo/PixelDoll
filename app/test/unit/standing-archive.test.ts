@@ -21,7 +21,11 @@ import type { StoredProject } from '../../src/lib/store/project.ts';
 import { zip } from '../../src/lib/store/zip.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
 
-vi.mock('../../src/lib/store/db.ts', () => ({ putCharacter: vi.fn(), askPersist: vi.fn() }));
+vi.mock('../../src/lib/store/db.ts', () => ({
+	putCharacter: vi.fn(),
+	askPersist: vi.fn(),
+	getBlob: vi.fn()
+}));
 
 const encode = new TextEncoder();
 const decode = new TextDecoder();

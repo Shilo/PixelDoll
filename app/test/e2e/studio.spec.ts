@@ -8,6 +8,7 @@ import {
 	selectedItemDetails,
 	openClipTool,
 	openItemSection,
+	currentCharacterAction,
 	inspectStage,
 	openAccount,
 	pickItem,
@@ -27,12 +28,20 @@ import { modelPicker } from './model-picker.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { unzip, zip } from '../../src/lib/store/zip.ts';
+import { projectEntries } from '../../src/lib/store/import.ts';
 import { CURRENT_FORMAT, type Manifest } from '../../src/lib/store/manifest.ts';
-import { makeImg } from '../../src/lib/image/png.ts';
+import { base64ToBytes, makeImg, type Img } from '../../src/lib/image/png.ts';
 import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
+import { over } from '../../src/lib/compose/compose.ts';
+import { baseHashOf, cellHash, DIRECTIONS, storedCellHashes } from '../../src/lib/rig/rig.ts';
+import { sha256 } from '../../src/lib/image/hash.ts';
+import { flipH } from '../../src/lib/rig/mirror.ts';
+import { itemVariantVersionInput } from '../../src/lib/items/variations.ts';
+import type { StoredProject } from '../../src/lib/store/project.ts';
+import type { EditAnimationV2, InpaintV3 } from '../../src/lib/pixellab/routes.ts';
 import { CharacterApi } from '../fixtures/character-api.ts';
 import { itemSheetCells, itemSheetLayout, itemSheetWindows } from '../../src/lib/items/items.ts';
-import { answer, sheetCharacter } from '../fixtures/item-sheet.ts';
+import { answer, FRAME, sheetCharacter } from '../fixtures/item-sheet.ts';
 import './studio-thumbnails.ts';
 import './dialog-dismissal.ts';
 
@@ -981,8 +990,8 @@ test('tips point at each control in order, end on their action, and come back in
 	await page.getByRole('button', { name: 'Make editable copy', exact: true }).click();
 	await expect(page.locator('h1')).toHaveText('Adventurer copy');
 	await expect(heading('Add gear')).toBeVisible();
-	// The slot's + in its header, which stays when the slot has gear, not the New tile that goes away.
-	await pointsAt(page.getByRole('button', { name: 'New head item', exact: true }).first());
+	// The tip points at the category title where hover or keyboard focus reveals the plus.
+	await pointsAt(page.locator('[data-slot-button="head"]'));
 	await tip.getByRole('button', { name: 'Close tip' }).click();
 	await page.getByRole('tab', { name: 'Moves', exact: true }).click();
 	// The editable demo has missing artwork, but none of it can be generated yet.
@@ -1102,12 +1111,18 @@ test('the startup notice and More menu download a library backup with archives',
 });
 
 test('Library deletes local work only after confirmation and offers a backup first', async ({
-	page
+	page,
+	context
 }, info) => {
 	const dev = info.config.projects.find((project) => project.name === 'browser-selftests')!.use
 		.baseURL!;
-	await page.route('https://api.pixellab.ai/v2/balance', (route) =>
-		route.fulfill({ json: { credits: { usd: 0 } } })
+	await context.route('https://api.pixellab.ai/v2/balance', (route) =>
+		route.fulfill({
+			json: {
+				credits: { type: 'usd', usd: 0 },
+				subscription: { type: 'generations', status: 'active', generations: 0, total: 100 }
+			}
+		})
 	);
 	await openStudio(page, dev);
 	const character = await page.evaluate(async () => {
@@ -1173,6 +1188,77 @@ test('Library deletes local work only after confirmation and offers a backup fir
 	await remove.click();
 	await cancel.click();
 	expect(await saved()).toEqual(original);
+
+	// The paid call is finished and the preview belongs to a character other than the one on screen.
+	await page.evaluate(async (projectId) => {
+		const dbPath = '/src/lib/store/db.ts';
+		const statePath = '/src/studio/state.svelte.ts';
+		const appearancePath = '/src/studio/appearanceEdit.ts';
+		const queuePath = '/src/lib/pixellab/queue.ts';
+		const pngPath = '/src/lib/image/pngraw.ts';
+		const db = await import(dbPath);
+		const state = await import(statePath);
+		const { encodePngBytes } = await import(pngPath);
+		const target = { projectId };
+		const { source, rec } = await (await import(appearancePath)).loadAppearance(target);
+		const { direction, image } = source.views[0];
+		const sha = await db.putBlob(await encodePngBytes(image));
+		const id = 'offline-appearance';
+		const endpoint = '/edit-images-v2';
+		rec.appearanceEdits = {
+			'': {
+				id,
+				target: { ...target, clip: source.clip },
+				sourceVersion: source.version,
+				description: 'Change the shirt',
+				choice: 'underwear',
+				model: 'pro',
+				plan: {
+					kind: 'ready',
+					endpoint,
+					method: 'text',
+					cellSize: source.size,
+					batches: [{ transport: 'cells', facingIds: [direction] }],
+					warnings: [],
+					cost: { kind: 'estimate', minGenerations: 10, maxGenerations: 10 }
+				}
+			}
+		};
+		await db.put('projects', projectId, rec);
+		await db.put('jobs', id, {
+			id,
+			state: 'done',
+			label: 'Edited copy',
+			endpoint,
+			method: 'POST',
+			tag: 'studio-appearance',
+			activityScope: `appearance:${id}:0`,
+			createdAt: Date.now(),
+			finishedAt: Date.now(),
+			jobs: [{ done: true, results: [{ label: '0', sha }] }]
+		});
+		await (await import(queuePath)).queue.load();
+		await state.openProject('fixture:s2');
+	}, character);
+	await remove.click();
+	await deleteButton.click();
+	await confirmDelete.click();
+	await expect(confirmation).toContainText('Save or discard your previews in Activity');
+	expect(await saved()).toEqual(original);
+	await confirmation.getByRole('button', { name: 'Activity', exact: true }).click();
+	const activity = page.getByRole('dialog', { name: 'Activity', exact: true });
+	const pending = activity.getByRole('region', { name: 'Pending work' });
+	await expect(pending).toContainText('Ready to review');
+	await pending.getByRole('button', { name: 'Open Edited copy · Adventurer copy' }).click();
+	const appearance = page.getByRole('dialog', { name: /Edited copy/ });
+	await appearance.getByRole('button', { name: 'Discard', exact: true }).click();
+	await appearance.getByRole('button', { name: 'Confirm discard', exact: true }).click();
+	await expect(
+		appearance.getByRole('button', { name: 'Confirm discard', exact: true })
+	).toHaveCount(0);
+	await appearance.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	await page.getByRole('button', { name: 'Settings…', exact: true }).click();
 	await remove.click();
 	const downloading = page.waitForEvent('download');
 	await confirmation.getByRole('button', { name: 'Back up library', exact: true }).click();
@@ -1185,6 +1271,23 @@ test('Library deletes local work only after confirmation and offers a backup fir
 	await deleteButton.press('Enter');
 	await expect(confirmDelete).toBeFocused();
 	expect(await saved()).toEqual(original);
+	const other = await context.newPage();
+	await openStudio(other, dev);
+	await expect(other).toHaveTitle('PixelDoll (2)');
+	const third = await context.newPage();
+	await openStudio(third, dev);
+	await expect(third).toHaveTitle('PixelDoll (3)');
+	await confirmDelete.press('Enter');
+	await expect(confirmation).toContainText('Close other PixelDoll tabs and windows');
+	await expect(confirmation).toContainText(
+		'Open PixelDoll tabs or windows include PixelDoll (2) and PixelDoll (3).'
+	);
+	await expect(confirmation.getByRole('button', { name: 'Continue in this tab' })).toHaveCount(0);
+	expect(await saved()).toEqual(original);
+	await other.close();
+	await third.close();
+	await deleteButton.press('Enter');
+	await expect(confirmDelete).toBeFocused();
 	const reloaded = page.waitForEvent('load');
 	await confirmDelete.press('Enter');
 	await reloaded;
@@ -1302,7 +1405,8 @@ test('Settings saves creation choices across reload and resets them by scope', a
 		['Move', 'move-model', 'v3', 'skeleton-v3', 'picker'],
 		['Move', 'move-frames', '6', 'auto', 'select'],
 		['Move', 'item-drawing', 'sheet', 'skeleton', 'picker'],
-		['State', 'state-model', 'pixen', 'pro', 'picker']
+		['State', 'state-model', 'pixen', 'pro', 'picker'],
+		['Item', 'item-model', 'pro-flash', 'automatic', 'picker']
 	] as const;
 	const controlAt = async (section: string, field: string, tab = page) => {
 		const settings = sheet(tab);
@@ -1419,8 +1523,8 @@ test('Settings saves creation choices across reload and resets them by scope', a
 		.getByRole('alertdialog', { name: 'Reset Item settings?' })
 		.getByRole('button', { name: 'Reset this page', exact: true })
 		.click();
-	await expect(settings.locator('.model-trigger')).toHaveCount(0);
-	await expect(sheet(second).locator('.model-trigger')).toHaveCount(0);
+	await expect(modelPicker(settings)).toHaveAttribute('value', 'automatic');
+	await expect(modelPicker(sheet(second))).toHaveAttribute('value', 'automatic');
 	await expect(titles(second).first()).toHaveValue('iron knight helmet');
 	await picker.selectOption('hair');
 	await expect(titles().first()).toHaveValue('short spiky hair');
@@ -2245,6 +2349,10 @@ test.describe('Wardrobe favorites', () => {
 		await expect(tiles).toHaveCount(2);
 		await expect(section(page, 'Head')).toBeVisible();
 		await expect(section(page, 'Hair')).toBeVisible();
+		await section(page, 'Head').getByRole('button', { name: 'Head', exact: true }).hover();
+		await expect(
+			section(page, 'Head').getByRole('button', { name: 'New head item', exact: true })
+		).toBeVisible();
 		const headHeader = section(page, 'Head').getByRole('button', { name: 'Head', exact: true });
 		const headCount = headHeader.locator('.bu-section-count [aria-hidden]');
 		const headBox = (await headHeader.boundingBox())!;
@@ -2823,7 +2931,7 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	await addSheet.getByRole('button', { name: 'Close', exact: true }).click();
 	const disclosure = page.getByRole('button', { name: /^Not shown \d+$/ });
 	const disclosureHead = list.locator('.not-shown > .bu-section-head');
-	const hiddenShortcut = page.getByRole('button', { name: 'Not shown, 6 slots', exact: true });
+	const hiddenShortcut = page.getByRole('button', { name: 'Not shown, 7 slots', exact: true });
 	const footer = page.locator('.slot-rail-footer');
 	await expect(footer.locator('.slot-add')).toHaveCount(1);
 	await expect(page.locator('.slot-rail .slot-add')).toHaveCount(0);
@@ -2844,7 +2952,7 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	});
 	expect((await add.boundingBox())!.y).toBe(addBounds.y);
 	await hiddenShortcut.click();
-	await expect(disclosure).toHaveAccessibleName('Not shown 6');
+	await expect(disclosure).toHaveAccessibleName('Not shown 7');
 	await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
 	await expect(hiddenShortcut).toBeFocused();
 	await expect(hiddenShortcut).toHaveAttribute('aria-current', 'true');
@@ -3067,7 +3175,7 @@ test('studio demo: slot header dragging and not-shown restoration are tolerant a
 	await expect.poll(keys).toEqual(['hair', ...original.filter((key) => key !== 'hair')]);
 	await page.locator('.header-undo').click();
 	await expect.poll(keys).toEqual(original);
-	const fixedHidden = page.getByRole('button', { name: 'Not shown, 6 slots', exact: true });
+	const fixedHidden = page.getByRole('button', { name: 'Not shown, 7 slots', exact: true });
 	const fixedBounds = (await page.locator('.slot-add').boundingBox())!;
 	const rejectSource = (await railHair.boundingBox())!;
 	await page.mouse.move(rejectSource.x + 20, rejectSource.y + rejectSource.height / 2);
@@ -3184,7 +3292,7 @@ test('studio demo: touch slot headers scroll before a hold and drag after arming
 	page
 }) => {
 	const finish = await demoGuard(context);
-	await page.setViewportSize({ width: 390, height: 844 });
+	await page.setViewportSize({ width: 390, height: 780 });
 	await openDemo(page);
 	await page.getByRole('button', { name: 'Pause', exact: true }).click();
 	await page.clock.install();
@@ -3267,6 +3375,7 @@ test('studio demo: touch slot headers scroll before a hold and drag after arming
 	).resolves.toEqual(['hair', 'head']);
 	await expect(page.locator('.slot-drag-preview')).not.toBeVisible();
 	await expect(page.locator('#slot-menu')).not.toBeVisible();
+	await page.setViewportSize({ width: 390, height: 844 });
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
 	await page.locator('#experience-options .mobile-undo').click();
 	await expect.poll(keys).toEqual(original);
@@ -3327,7 +3436,37 @@ test('studio demo: touch slot headers scroll before a hold and drag after arming
 	expect(await keys()).toEqual(beforeHold);
 	await page.keyboard.press('Escape');
 	await expect(railHead).toBeFocused();
-	await page.getByRole('button', { name: 'Not shown, 6 slots', exact: true }).click();
+	await page.getByRole('button', { name: 'More options', exact: true }).focus();
+	const more = section(page, 'Head').getByRole('button', { name: 'More actions for Head' });
+	await expect(more).toHaveCSS('pointer-events', 'auto');
+	const plus = section(page, 'Head').getByRole('button', { name: 'New head item' });
+	await expect(plus).toHaveCSS('pointer-events', 'auto');
+	const moreBox = (await more.boundingBox())!;
+	await touch('touchStart', [
+		{ x: moreBox.x + moreBox.width / 2, y: moreBox.y + moreBox.height / 2, id: 7 }
+	]);
+	await touch('touchEnd', []);
+	await page.clock.runFor(32);
+	await expect(slotMenu).toHaveAccessibleName('Head slot');
+	const takeOff = slotMenu.getByRole('menuitem', { name: 'Take off head item' });
+	const takeOffBox = (await takeOff.boundingBox())!;
+	await touch('touchStart', [
+		{ x: takeOffBox.x + takeOffBox.width / 2, y: takeOffBox.y + takeOffBox.height / 2, id: 8 }
+	]);
+	await touch('touchEnd', []);
+	await page.clock.runFor(32);
+	await expect(slotMenu).toBeHidden();
+	await expect(page.locator('[data-equipped-slot="head"]')).toHaveAccessibleName('Head: empty');
+	const plusBox = (await plus.boundingBox())!;
+	await touch('touchStart', [
+		{ x: plusBox.x + plusBox.width / 2, y: plusBox.y + plusBox.height / 2, id: 9 }
+	]);
+	await touch('touchEnd', []);
+	await page.clock.runFor(32);
+	const newItem = page.getByRole('dialog', { name: 'New item', exact: true });
+	await expect(newItem).toBeVisible();
+	await newItem.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: 'Not shown, 7 slots', exact: true }).click();
 	const hiddenShow = page.getByRole('button', { name: 'Show Underwear', exact: true });
 	await hiddenShow.scrollIntoViewIfNeeded();
 	const holdHidden = (await hiddenShow.boundingBox())!;
@@ -3461,13 +3600,66 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	assert.equal(await pressed('Steel helmet'), 'true');
 	// Worn in place: the list stays at Equipped instead of revealing the item's tile.
 	expect(await wardrobeList.evaluate((list) => list.scrollTop)).toBe(0);
-	const takeOffHead = page.getByRole('button', { name: 'Take off head item', exact: true });
+	const headMore = section(page, 'Head').getByRole('button', { name: 'More actions for Head' });
+	const headMenu = page.locator('#slot-menu');
+	const equippedMore = page.getByRole('button', { name: 'More actions for Equipped', exact: true });
+	const equippedMenu = page.getByRole('menu', { name: 'Actions for Equipped', exact: true });
+	await page.getByRole('button', { name: 'More options', exact: true }).focus();
+	await page.mouse.move(0, 0);
+	const equippedPlus = page.locator('[data-trail="wardrobe.equippedNewItem"]');
+	await expect(equippedMore).toHaveCSS('pointer-events', 'none');
+	await expect(equippedPlus).toHaveCSS('pointer-events', 'none');
+	await equipped.locator('[data-equipped-slot="head"]').hover();
+	await expect(equippedMore).toHaveCSS('pointer-events', 'auto');
+	await expect(equippedPlus).toHaveCSS('pointer-events', 'auto');
+	await expect(section(page, 'Head').getByRole('button', { name: 'Random head item' })).toHaveCount(
+		0
+	);
+	await expect(
+		section(page, 'Head').getByRole('button', { name: 'Take off head item' })
+	).toHaveCount(0);
+	const randomHead = headMenu.getByRole('menuitem', { name: 'Random head item', exact: true });
+	await section(page, 'Head').getByRole('button', { name: 'Head', exact: true }).hover();
+	await headMore.click({ button: 'right' });
+	await expect(randomHead).toBeFocused();
+	await page.keyboard.press('Shift+Tab');
+	await expect(headMenu).toBeHidden();
+	await headMore.click();
+	await expect(headMenu).toBeVisible();
+	await expect(headMenu.getByRole('menuitem', { name: 'New head item' })).toHaveCount(0);
+	const takeOffHead = headMenu.getByRole('menuitem', { name: 'Take off head item', exact: true });
 	await takeOffHead.click();
 	assert.equal(await pressed('Empty head'), 'true');
-	await expect(takeOffHead).toHaveCount(0);
-	await page.getByRole('button', { name: 'Take off all', exact: true }).click();
+	await expect(headMenu).toBeHidden();
+	await expect(headMore).toBeFocused();
+	await headMore.click();
+	await expect(takeOffHead).toBeDisabled();
+	await randomHead.click();
+	await expect(headMenu).toBeHidden();
+	assert.equal(await pressed('Empty head'), 'false');
+	await page.getByRole('button', { name: /^Undo/ }).click();
+	assert.equal(await pressed('Empty head'), 'true');
+	await page.getByRole('tab', { name: 'Equipped', exact: true }).hover();
+	await equippedMore.click({ button: 'right' });
+	await expect(
+		equippedMenu.getByRole('menuitem', { name: 'Random look', exact: true })
+	).toBeFocused();
+	await page.keyboard.press('Escape');
+	await equippedMore.press('Shift+F10');
+	await equippedMenu.getByRole('menuitem', { name: 'Take off all', exact: true }).click();
 	await expect(equipped.getByRole('button', { name: /: empty$/ })).toHaveCount(10);
-	await expect(page.getByRole('button', { name: 'Take off all', exact: true })).toHaveCount(0);
+	await expect(page.locator('[data-rail-equipped]')).not.toHaveAttribute('data-filled');
+	await expect(page.locator('.overview-head .bu-section-count')).toHaveCount(0);
+	await expect(equippedMore).toBeFocused();
+	await equippedMore.click();
+	const takeOffAll = equippedMenu.getByRole('menuitem', { name: 'Take off all', exact: true });
+	await expect(takeOffAll).toBeDisabled();
+	await expect(equippedMenu.getByRole('menuitem', { name: 'Random look' })).toBeFocused();
+	await page.keyboard.press('End');
+	await expect(takeOffAll).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(equippedMenu).toBeVisible();
+	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: /^Undo/ }).click();
 	await expect(
 		equipped.getByRole('button', { name: 'Hair: Messy brown hair', exact: true })
@@ -3475,16 +3667,35 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	assert.equal(await pressed('Empty head'), 'true');
 	for (let i = 0; i < 2; i++) await page.getByRole('button', { name: /^Undo/ }).click();
 	assert.equal(await pressed('Wizard hat'), 'true');
-	step('Equipped picks per slot and its resets take off one slot or everything in one step');
+	step(
+		'Equipped picks per slot, the category menu changes one slot, and Take off all clears the look'
+	);
 
 	await equipmentGroup(page, 'Main hand');
 	await expect(page.getByRole('heading', { name: 'Main hand', exact: true })).toBeVisible();
 	assert.equal(await pressed('Steel longsword'), 'true');
 	await equipmentGroup(page, 'Off hand');
 	await expect(page.getByRole('heading', { name: 'Off hand', exact: true })).toBeVisible();
-	// The empty slot has one New tile and no duplicate header action.
+	// Both the empty category's New tile and its revealed header plus target Off hand.
 	await expect(page.getByRole('group', { name: 'Off hand items', exact: true })).toHaveText('New');
-	await expect(page.getByRole('button', { name: 'New off hand item', exact: true })).toHaveCount(1);
+	const offHandPlus = page
+		.locator('[data-group="off_hand"] .wardrobe-section-head')
+		.getByRole('button', { name: 'New off hand item', exact: true });
+	await expect(page.locator('[data-group="off_hand"] .bu-section-count')).toHaveCount(0);
+	await page.locator('[data-slot-button="off_hand"]').hover();
+	await expect(offHandPlus).toBeVisible();
+	await offHandPlus.click();
+	const demoNewItem = page.getByRole('dialog', { name: 'New item', exact: true });
+	await expect(demoNewItem).toBeVisible();
+	await demoNewItem.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.locator('[data-slot-button="off_hand"]').hover();
+	await page.getByRole('button', { name: 'More actions for Off hand', exact: true }).click();
+	await expect(headMenu.getByRole('menuitem', { name: 'Hide slot' })).toBeEnabled();
+	const emptySlotActions = headMenu.getByRole('menuitem', { name: /Random|Take off/ });
+	await expect(emptySlotActions).toHaveCount(2);
+	await expect(emptySlotActions.nth(0)).toBeDisabled();
+	await expect(emptySlotActions.nth(1)).toBeDisabled();
+	await page.keyboard.press('Escape');
 	await equipmentGroup(page, 'Head');
 	step('held items have separate Main hand and Off hand groups');
 
@@ -3671,7 +3882,7 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	await expect(shirtPicker).toBeHidden();
 	step('a dragged custom color previews live and commits as one undo step');
 
-	// Each section header opens its menu: Reset is offered only while a color is changed, and the Character menu
+	// Each section header opens its menu: Reset becomes available after a color changes, and the Character menu
 	// also holds every listed color at once.
 	const colorMenu = page.getByRole('menu', { name: 'Actions for Character', exact: true });
 	await colorSection('Character').getByRole('button', { name: 'Character', exact: true }).click();
@@ -3682,9 +3893,16 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 		'Random all colors',
 		'Reset all colors'
 	]);
-	await expect(
-		colorMenu.getByRole('menuitem', { name: 'Reset character colors', exact: true })
-	).toHaveAttribute('aria-disabled', 'true');
+	const resetCharacter = colorMenu.getByRole('menuitem', {
+		name: 'Reset character colors',
+		exact: true
+	});
+	await expect(resetCharacter).toBeDisabled();
+	await expect(colorMenu.getByRole('menuitem').first()).toBeFocused();
+	await page.keyboard.press('ArrowDown');
+	await expect(resetCharacter).toBeFocused();
+	await page.keyboard.press('Space');
+	await expect(colorMenu).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(colorMenu).toBeHidden();
 	await shirtTile.click();
@@ -3692,7 +3910,7 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	await page.keyboard.press('Escape');
 	await colorSection('Character').locator('.color-section-head').click({ button: 'right' });
 	await expect(colorMenu).toBeVisible();
-	await colorMenu.getByRole('menuitem', { name: 'Reset character colors', exact: true }).click();
+	await resetCharacter.click();
 	await expect(colorMenu).toBeHidden();
 	await expect(shirtTile).toHaveAccessibleName('Character: Shirt');
 	await page.getByRole('button', { name: /^Undo/ }).click();
@@ -4113,14 +4331,13 @@ for (const [name, viewport] of [
 				).toBeVisible();
 				await p.keyboard.press('Escape');
 			}
-			// Random look sits in Wardrobe's Equipped header at every size.
+			// Random look is reachable from Equipped's menu at every size.
 			await p
 				.locator('#wardrobe-list')
 				.evaluate((list) => list.scrollTo({ top: 0, behavior: 'instant' }));
-			await p
-				.locator('.equipped-section')
-				.getByRole('button', { name: 'Random look', exact: true })
-				.click();
+			await p.locator('.overview-head').hover();
+			await p.getByRole('button', { name: 'More actions for Equipped', exact: true }).click();
+			await p.getByRole('menuitem', { name: 'Random look', exact: true }).click();
 			// Narrow phones keep Undo in More.
 			if (await p.locator('.header-undo').isVisible())
 				assert.ok(
@@ -4816,6 +5033,14 @@ test('picking the opening gait template after turning Loop off keeps the templat
 	await expect(move.getByRole('button', { name: /^Generate Run/ })).toBeVisible();
 });
 
+const templateFixtureDetail = {
+	id: 'offline-repair-fixture',
+	template_id: 'mannequin',
+	rotation_urls: Object.fromEntries(
+		DIRECTIONS.map((dir) => [dir, `https://example.com/${dir}.png`])
+	)
+};
+
 test('Advanced picks a qualified template for a registered character and shows its route', async ({
 	page,
 	context
@@ -4831,7 +5056,7 @@ test('Advanced picks a qualified template for a registered character and shows i
 				}
 			});
 		if (request.method() === 'GET' && path.includes('/characters/'))
-			return route.fulfill({ json: { id: 'template-fixture' } });
+			return route.fulfill({ json: templateFixtureDetail });
 		return route.abort();
 	});
 	await page.addInitScript(() => {
@@ -4900,7 +5125,7 @@ test('a picked template reaches PixelLab as a template request', async ({
 				}
 			});
 		if (request.method() === 'GET' && path.includes('/characters/'))
-			return route.fulfill({ json: { id: 'template-fixture' } });
+			return route.fulfill({ json: templateFixtureDetail });
 		if (request.method() === 'POST' && path.endsWith('/characters/animations'))
 			motionBodies.push(request.postDataJSON() as Record<string, unknown>);
 		return route.abort();
@@ -4956,8 +5181,9 @@ test('New item submits with Ctrl+Enter or Cmd+Enter without replacing plain Retu
 	await newItem(page, 'Head');
 	await page.getByRole('button', { name: 'Copy the demo body', exact: true }).click();
 	const item = page.getByRole('dialog', { name: 'New item', exact: true });
+	await expect(modelPicker(item)).toBeHidden();
 	await item.getByText('Advanced', { exact: true }).click();
-	await expect(item.locator('.model-trigger')).toHaveCount(0);
+	await expect(modelPicker(item)).toHaveAttribute('value', 'automatic');
 	await item.getByText('Advanced', { exact: true }).click();
 	const prompt = item.getByRole('textbox', { name: 'What is it?', exact: true });
 	const make = item.getByRole('button', { name: /^Make/ });
@@ -5600,7 +5826,7 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await setup
 		.getByRole('textbox', { name: /Existing appearance/ })
 		.fill('Blue vest, bald, gray shorts');
-	await setup.getByRole('button', { name: /^Reconnect to PixelLab.*0\.25 gens$/ }).click();
+	await setup.getByRole('button', { name: /^Register with PixelLab.*0\.25 gens$/ }).click();
 	await page
 		.getByRole('dialog', { name: 'Connect PixelLab' })
 		.getByRole('button', { name: 'Close', exact: true })
@@ -5802,11 +6028,11 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await newItem(page, 'Head');
 	const item = page.getByRole('dialog', { name: 'New item', exact: true });
 	await item.getByText('Advanced', { exact: true }).click();
-	await expect(item.locator('.model-trigger')).toHaveCount(0);
+	await expect(modelPicker(item)).toHaveAttribute('value', 'automatic');
 	await page.keyboard.press('Escape');
 	await newItem(page, 'Head');
 	await item.getByText('Advanced', { exact: true }).click();
-	await expect(item.locator('.model-trigger')).toHaveCount(0);
+	await expect(modelPicker(item)).toHaveAttribute('value', 'automatic');
 	await page.keyboard.press('Escape');
 	await equipmentMode(page, 'Moves');
 	await page.locator('.project-btn').click();
@@ -6256,7 +6482,7 @@ async function busyFirstTab(
 	const second = await context.newPage();
 	await openStudio(second, '/');
 	await second.getByRole('button', { name: 'More options', exact: true }).click();
-	await expect(second.locator('#experience-options')).toContainText('Other tab');
+	await expect(second.locator('#experience-options')).toContainText('Tab · PixelDoll');
 	await second.keyboard.press('Escape');
 	await second.locator('.project-btn').click();
 	await second
@@ -6273,6 +6499,7 @@ async function busyFirstTab(
 	const notice = activity.locator('.act-list > :first-child');
 	await expect(notice.getByRole('heading', { name: 'Waiting for another tab' })).toBeVisible();
 	await expect(notice).toContainText('Keep Activity open');
+	await expect(notice.locator('strong').filter({ hasText: /^PixelDoll$/ })).toBeVisible();
 	await expect(activity.getByText('Nothing generating.', { exact: true })).toHaveCount(0);
 	await expect(activity.getByRole('button', { name: 'Cancel request', exact: true })).toBeVisible();
 	return { second, activity };
@@ -6350,7 +6577,7 @@ test('a tab that is not running the generations still opens New item from an ite
 	const second = await context.newPage();
 	await openStudio(second, '/');
 	await second.getByRole('button', { name: 'More options', exact: true }).click();
-	await expect(second.locator('#experience-options')).toContainText('Other tab');
+	await expect(second.locator('#experience-options')).toContainText('Tab · PixelDoll');
 	await second.keyboard.press('Escape');
 	await equipmentGroup(second, 'Head');
 	await second.getByRole('button', { name: 'More options for Steel helmet', exact: true }).click();
@@ -6389,7 +6616,7 @@ test('Create in a second tab takes the jobs from the idle first tab at once and 
 	});
 	await openStudio(follower, '/');
 	await follower.getByRole('button', { name: 'More options', exact: true }).click();
-	await expect(follower.locator('#experience-options')).toContainText('Other tab');
+	await expect(follower.locator('#experience-options')).toContainText('Tab · PixelDoll');
 	await follower.keyboard.press('Escape');
 	async function openCreate() {
 		await follower.locator('.project-btn').click();
@@ -6412,7 +6639,7 @@ test('Create in a second tab takes the jobs from the idle first tab at once and 
 	await expect(connect).toBeVisible({ timeout: 15000 });
 	expect(await follower.evaluate(() => 'sawActivity' in window)).toBe(false);
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
-	await expect(page.locator('#experience-options')).toContainText('Other tab');
+	await expect(page.locator('#experience-options')).toContainText('Tab · PixelDoll (2)');
 	await page.keyboard.press('Escape');
 	await connect.getByRole('button', { name: 'Close', exact: true }).click();
 	create = await openCreate();
@@ -7423,6 +7650,7 @@ test('Activity distinguishes unknown progress and credits while item guidance ke
 		});
 		s.ui.selected = 'gen:' + it.id;
 	});
+	await expect(page).toHaveTitle('PixelDoll [1]');
 	await expect(page.locator('.gen')).toHaveCount(0);
 	await page.getByRole('button', { name: 'More options for Waiting fixture', exact: true }).click();
 	const menu = page.locator('#item-menu');
@@ -7773,7 +8001,7 @@ test('item tile cancellation confirms cost, retries failed saves and stays cance
 			return (await import(path)).ui.sheet;
 		})
 	).toBeNull();
-	expect(requests).toEqual(['POST /v2/edit-animation-v2']);
+	expect(requests).toEqual(['POST /v2/edit-image-pro-flash']);
 });
 
 test('cancel during the initial item save never starts a paid runner', async ({ page }, info) => {
@@ -7837,7 +8065,7 @@ test('an accepted item failure shows the reported charge and saved job without a
 					credits: { type: 'usd', usd: 0 }
 				}
 			});
-		if (path === '/v2/edit-animation-v2')
+		if (path === '/v2/edit-image-pro-flash')
 			return route.fulfill({ status: 202, json: { background_job_id: 'offline-dress-failure' } });
 		if (path === '/v2/background-jobs/offline-dress-failure')
 			return route.fulfill({
@@ -7907,7 +8135,7 @@ test('an accepted item failure shows the reported charge and saved job without a
 	await page.keyboard.press('Escape');
 	await review.getByRole('button', { name: 'Cancel', exact: true }).click();
 	await expect(page.getByRole('dialog', { name: 'Item review', exact: true })).toBeHidden();
-	expect(posts).toEqual(['/v2/edit-animation-v2']);
+	expect(posts).toEqual(['/v2/edit-image-pro-flash']);
 });
 
 test('new item progress, previews and completion survive reload without submitting completed jobs again', async ({
@@ -7917,7 +8145,7 @@ test('new item progress, previews and completion survive reload without submitti
 	let completed = false;
 	const posts: string[] = [],
 		errors: string[] = [];
-	let images: { type: string; base64: string }[] = [];
+	let image: { type: string; base64: string } | undefined;
 	page.on('pageerror', (error) => errors.push(error.message));
 	await context.route('https://api.pixellab.ai/**', async (route) => {
 		const request = route.request(),
@@ -7931,11 +8159,8 @@ test('new item progress, previews and completion survive reload without submitti
 			});
 		if (request.method() === 'POST') {
 			posts.push(path);
-			if (path === '/v2/edit-animation-v2') {
-				images = request.postDataJSON().frames.map((frame: { image: { base64: string } }) => ({
-					type: 'base64',
-					base64: frame.image.base64
-				}));
+			if (path === '/v2/edit-image-pro-flash') {
+				image = request.postDataJSON().image;
 				return route.fulfill({ status: 202, json: { background_job_id: 'offline-item-progress' } });
 			}
 		}
@@ -7945,8 +8170,8 @@ test('new item progress, previews and completion survive reload without submitti
 					id: 'offline-item-progress',
 					status: completed ? 'completed' : 'processing',
 					created_at: '',
-					usage: { type: 'generations', generations: 1 },
-					last_response: completed ? { images } : { progress: 0.5 }
+					usage: { type: 'generations', generations: 5 },
+					last_response: completed ? { images: [image] } : { progress: 0.5 }
 				}
 			});
 		return route.abort();
@@ -8054,7 +8279,7 @@ test('new item progress, previews and completion survive reload without submitti
 		phase: 'review',
 		draft: { calls: [{ recId: pending.draft.calls[0].recId }] }
 	});
-	expect(posts).toEqual(['/v2/edit-animation-v2']);
+	expect(posts).toEqual(['/v2/edit-image-pro-flash']);
 	expect(errors).toEqual([]);
 });
 
@@ -8374,6 +8599,7 @@ test('the priced rig setup preflight names a move it will skip for an empty fram
 	await page.locator('.project-btn').click();
 	await page.getByRole('menuitem', { name: 'Set up character…', exact: true }).click();
 	const setup = page.getByRole('dialog', { name: 'Set up character', exact: true });
+	await setup.locator('summary', { hasText: 'Details' }).click();
 	await expect(setup).toContainText(/Joint checks before registration · \d+/);
 	await expect(
 		setup.getByText(
@@ -10391,6 +10617,1442 @@ test('paid item repair review survives reload and both decisions send no extra r
 	expect(posts).toEqual(['/v2/inpaint-v3', '/v2/inpaint-v3', '/v2/edit-images-v2']);
 });
 
+function tryOnStageShowsColor(page: Page, color: number[]) {
+	return page
+		.locator('.experience-stage .world-actors')
+		.evaluate((canvas: HTMLCanvasElement, [r, g, b, a]) => {
+			const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+			for (let i = 0; i < data.length; i += 4)
+				if (data[i] === r && data[i + 1] === g && data[i + 2] === b && data[i + 3] === a)
+					return true;
+			return false;
+		}, color);
+}
+
+test('item drafts share one paid request and saved looks survive backup, adding and reloading', async ({
+	browser,
+	page,
+	context
+}) => {
+	const { manifest, images, jeans } = await sheetCharacter();
+	const [body, original] = manifest.items;
+	const size = 64;
+	const atFixtureSize = (image: Img) => {
+		const out = makeImg(size, size);
+		for (let y = 0; y < size; y++)
+			for (let x = 0; x < size; x++) {
+				const p =
+					(Math.floor((y * image.h) / size) * image.w + Math.floor((x * image.w) / size)) * 4;
+				out.data.set(image.data.subarray(p, p + 4), (y * size + x) * 4);
+			}
+		return out;
+	};
+	const source = atFixtureSize(images.get(body.layers[0].cells!.default.south![0]!)!);
+	const sourceHash = await cellHash(source);
+	const trousers = atFixtureSize(jeans('south', 0));
+	manifest.name = 'Standing draft fixture';
+	manifest.rig.cell = { w: size, h: size };
+	manifest.rig.pivot = { x: 32, y: 60 };
+	manifest.rig.directions = [{ id: 'south' }];
+	manifest.rig.animations = [manifest.rig.animations[0]];
+	const { LABELS } = await import('../../src/lib/rig/poses.ts');
+	const joints: [number, number][] = [
+		[46, 13],
+		[46, 21],
+		[34, 24],
+		[34, 35],
+		[34, 45],
+		[58, 24],
+		[58, 35],
+		[58, 45],
+		[41, 48],
+		[41, 65],
+		[41, 81],
+		[51, 48],
+		[51, 65],
+		[51, 81],
+		[44, 12],
+		[48, 12],
+		[41, 14],
+		[51, 14]
+	];
+	manifest.rig.rest = {
+		south: {
+			image: sourceHash,
+			keypoints: LABELS.map((label, index) => ({
+				label,
+				x: joints[index][0] / FRAME,
+				y: joints[index][1] / FRAME
+			}))
+		}
+	};
+	body.layers[0].cells = { default: { south: [sourceHash] } };
+	manifest.rig.baseHash = body.baseHash = await baseHashOf(manifest.rig, {
+		'default/south/0': sourceHash
+	});
+	const originalHash = await cellHash(trousers);
+	original.baseHash = body.baseHash;
+	original.layers[0].cells = { default: { south: [originalHash] } };
+	original.coverage = ['default/south/0'];
+	delete original.dressed;
+	const equipmentColor = [207, 11, 239, 255];
+	const hat = makeImg(size, size);
+	for (let y = 10; y < 16; y++)
+		for (let x = 29; x < 35; x++) hat.data.set(equipmentColor, (y * size + x) * 4);
+	const hatHash = await cellHash(hat);
+	const { SLOTS } = await import('../../src/lib/items/slots.ts');
+	manifest.slots.push(SLOTS.find((slot) => slot.id === 'head')!);
+	manifest.items.push({
+		...original,
+		id: 'fixture-hat',
+		name: 'Fixture hat',
+		slot: 'head',
+		layers: [{ id: 'main', role: 'fg', z: 30, cells: { default: { south: [hatHash] } } }]
+	});
+	const archive = await zip(
+		await projectEntries({
+			manifest,
+			images: new Map([
+				[sourceHash, source],
+				[originalHash, trousers],
+				[hatHash, hat]
+			])
+		})
+	);
+	const rust = [205, 46, 62, 255];
+	const blue = [47, 78, 201, 255];
+	const olive = [118, 138, 42, 255];
+	let plan = 'Tier 1';
+	const posts: string[] = [];
+	const jobId = 'offline-item-drafts';
+	let batchComplete = false;
+	let responseImage: { type: string; base64: string } | undefined;
+	await context.route('https://api.pixellab.ai/**', async (route) => {
+		const request = route.request();
+		const path = new URL(request.url()).pathname;
+		if (request.method() === 'GET' && path === '/v2/balance')
+			return route.fulfill({
+				json: {
+					subscription: {
+						plan,
+						type: 'generations',
+						status: 'active',
+						generations: 100,
+						total: 100
+					},
+					credits: { type: 'usd', usd: 0 }
+				}
+			});
+		if (request.method() === 'POST') {
+			posts.push(path);
+			if (path !== '/v2/inpaint-v3' || posts.length !== 1) return route.abort();
+			const { inpainting_image, mask_image } = request.postDataJSON() as InpaintV3;
+			const [sheet, mask] = await Promise.all(
+				[inpainting_image, mask_image].map(({ image }) =>
+					decodePngBytes(base64ToBytes(image.base64))
+				)
+			);
+			expect([sheet.w, sheet.h, mask.w, mask.h]).toEqual([192, 128, 192, 128]);
+			// Empty cells and repeated designs should never become extra drafts.
+			for (const [index, color] of [rust, null, blue, rust, olive, blue].entries()) {
+				if (!color) continue;
+				const dx = (index % 3) * size;
+				const dy = Math.floor(index / 3) * size;
+				for (let y = 0; y < size; y++)
+					for (let x = 0; x < size; x++) {
+						const p = ((dy + y) * sheet.w + dx + x) * 4;
+						if (mask.data[p] === 255 && trousers.data[(y * size + x) * 4 + 3])
+							sheet.data.set(color, p);
+					}
+			}
+			responseImage = {
+				type: 'base64',
+				base64: Buffer.from(await encodePngBytes(sheet)).toString('base64')
+			};
+			return route.fulfill({ status: 202, json: { background_job_id: jobId } });
+		}
+		if (path === `/v2/background-jobs/${jobId}`)
+			return route.fulfill({
+				json: {
+					id: jobId,
+					status: batchComplete ? 'completed' : 'processing',
+					created_at: '',
+					usage: { type: 'generations', generations: 10 },
+					last_response: batchComplete ? { image: responseImage } : { progress: 0.42 }
+				}
+			});
+		return route.abort();
+	});
+	await page.addInitScript(
+		(done) => {
+			localStorage.setItem('pixeldoll.agentKey', 'off');
+			localStorage.setItem('pixeldoll.visited', '1');
+			if (!sessionStorage.getItem('shop-tip-test')) {
+				localStorage.setItem('pixeldoll.tips', JSON.stringify(done));
+				sessionStorage.setItem('shop-tip-test', '1');
+			}
+		},
+		(await import('../../src/studio/tips/ids.ts')).TIP_IDS.filter((id) => id !== 'add-drafts')
+	);
+	await openStudio(page, '/');
+	await page.locator('.project-btn').click();
+	await page
+		.locator('#project-menu')
+		.getByRole('button', { name: 'Add character', exact: true })
+		.click();
+	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
+	await page.getByLabel('Character ZIP', { exact: true }).setInputFiles({
+		name: 'standing.zip',
+		mimeType: 'application/zip',
+		buffer: Buffer.from(archive)
+	});
+	await page.getByRole('img', { name: 'Character import preview', exact: true }).waitFor();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
+	await expect(page.locator('.project-btn')).toContainText(manifest.name);
+	await equipmentGroup(page, 'Legs');
+	await section(page, 'Legs').locator('button[data-tile="jeans"]').click();
+	await equipmentGroup(page, 'Head');
+	await section(page, 'Head').locator('button[data-tile="fixture-hat"]').click();
+	const shop = page.getByRole('tab', { name: 'Try on', exact: true });
+	const equipped = page.getByRole('tab', { name: 'Equipped', exact: true });
+	const railOverview = page.locator('[data-rail-equipped]');
+	await expect(equipped).toHaveAttribute('aria-selected', 'true');
+	await expect(railOverview).toHaveAccessibleName('Equipped');
+	await expect(railOverview).toHaveAttribute('data-filled');
+	await expect(railOverview.locator('.bu-rail-dot')).toHaveCSS('opacity', '0.9');
+	const overview = page.getByRole('tabpanel', { name: 'Equipped', exact: true });
+	const equippedGrid = overview.getByRole('list', { name: 'Equipped', exact: true });
+	const { height: equippedHeight } = (await equippedGrid.boundingBox())!;
+	const equippedPanelBox = (await overview.boundingBox())!;
+	const firstSlotBox = (await equippedGrid.getByRole('button').first().boundingBox())!;
+	await shop.click();
+	await expect(shop).toHaveAttribute('aria-selected', 'true');
+	const tryOnPanel = page.getByRole('tabpanel', { name: 'Try on', exact: true });
+	await expect(tryOnPanel.getByRole('list', { name: 'Equipped', exact: true })).toHaveCount(0);
+	expect((await tryOnPanel.boundingBox())!.height).toBeGreaterThanOrEqual(equippedHeight);
+	const playback = page.getByRole('toolbar', { name: 'Preview controls', exact: true });
+	await expect(playback).toBeVisible();
+	const showEquipped = playback.getByRole('button', {
+		name: 'Back to equipped outfit',
+		exact: true
+	});
+	const equippedItems = playback.getByRole('button', { name: 'Show equipped items', exact: true });
+	await expect(showEquipped).toHaveCount(0);
+	await expect(railOverview).toHaveAccessibleName('Try on');
+	await expect(railOverview).not.toHaveAttribute('data-filled');
+	await expect(page.locator('.equipment-modes [role="tab"]')).toHaveCount(5);
+	const batchName = 'Tailored trousers';
+	const batch = page
+		.getByRole('button', { name: batchName, exact: true })
+		.and(page.locator('[data-item-draft-case]'));
+	const tryOnHeader = page.locator('[data-try-on-header]');
+	const tryOnMore = tryOnHeader.getByRole('button', {
+		name: 'More actions for Try on',
+		exact: true
+	});
+	const tryOnMenu = page.getByRole('menu', { name: 'Actions for Try on', exact: true });
+	const newLooks = tryOnHeader.getByRole('button', { name: 'New looks', exact: true });
+	const closeLooks = tryOnHeader.getByRole('button', { name: 'Close', exact: true });
+	const newLooksTile = page.locator('[data-trail="shop.newDrafts"]');
+	const randomLook = tryOnMenu.getByRole('menuitem', { name: 'Random look', exact: true });
+	const takeOffLook = tryOnMenu.getByRole('menuitem', { name: 'Take off', exact: true });
+	const openLookMenu = async () => {
+		await shop.hover();
+		await tryOnMore.click();
+	};
+	const chooseLookAction = async (action: Locator) => {
+		await openLookMenu();
+		await action.click();
+	};
+	const expectTakeOffDisabled = async () => {
+		await openLookMenu();
+		await expect(takeOffLook).toBeDisabled();
+		await page.keyboard.press('Escape');
+	};
+	const saved = section(page, 'Legs').locator('button[data-tile]').filter({ hasText: batchName });
+	const form = page.getByRole('form', { name: 'New looks', exact: true });
+	const tierNotice = form.getByText('PixelLab Tier 2 required', { exact: true });
+	const shopTip = page.locator('[data-tip]').getByRole('heading', { name: 'Try a few looks' });
+	await expect(shopTip).toBeVisible();
+	await expect(page.locator('[data-tip]')).toContainText('variations');
+	await expect(newLooksTile).toBeVisible();
+	const tryOnPanelBox = (await tryOnPanel.boundingBox())!;
+	const firstLookBox = (await newLooksTile.boundingBox())!;
+	expect([firstLookBox.x - tryOnPanelBox.x, firstLookBox.y - tryOnPanelBox.y]).toEqual([
+		firstSlotBox.x - equippedPanelBox.x,
+		firstSlotBox.y - equippedPanelBox.y
+	]);
+	await page.getByRole('tab', { name: 'Wardrobe', exact: true }).focus();
+	await page.mouse.move(0, 0);
+	await expect(newLooks).toHaveCSS('pointer-events', 'none');
+	await expect(tryOnMore).toHaveCSS('pointer-events', 'none');
+	await expect(tryOnHeader.locator('.bu-section-count')).toHaveCount(0);
+	await shop.hover();
+	await expect(newLooks).toBeEnabled();
+	await expect(newLooks).toHaveCSS('pointer-events', 'auto');
+	await tryOnMore.click();
+	await expect(randomLook).toBeDisabled();
+	await expect(takeOffLook).toBeDisabled();
+	await page.keyboard.press('Escape');
+	async function requestPreviews(rememberedCount: string) {
+		if (!(await form.isVisible())) await newLooksTile.click();
+		await expect(closeLooks).toHaveAttribute('aria-expanded', 'true');
+		expect((await tryOnPanel.boundingBox())!.height).toBeGreaterThan(equippedHeight);
+		await expect(shopTip).toBeHidden();
+		await form.getByRole('button', { name: /^Where does it go\?: / }).click();
+		await page
+			.getByRole('menu', { name: 'Where does it go?' })
+			.getByRole('menuitemradio', { name: 'Legs', exact: true })
+			.click();
+		const quantity = form.getByRole('slider', { name: 'How many looks?', exact: true });
+		await expect(quantity).toHaveAttribute('aria-valuetext', rememberedCount);
+		await expect(
+			form.getByRole('button', { name: 'Create looks · ~10 gens', exact: true })
+		).toBeVisible();
+		if (rememberedCount === '16') {
+			await expect(form.getByRole('textbox', { name: 'Item name', exact: true })).toBeHidden();
+			await quantity.press('End');
+			await expect(tierNotice).toBeHidden();
+			await quantity.press('Home');
+			await quantity.press('ArrowRight');
+			await quantity.press('ArrowRight');
+			await expect(quantity).toHaveAttribute('aria-valuetext', '6');
+			await form.locator('input[type="file"]').setInputFiles({
+				name: 'trousers.png',
+				mimeType: 'image/png',
+				buffer: Buffer.from(await encodePngBytes(trousers))
+			});
+			await expect(form.getByText('PixelLab will receive your reference image.')).toBeVisible();
+			await form.getByText('Advanced', { exact: true }).click();
+			const model = form.getByRole('button', { name: /^AI model:/ });
+			const models = page.getByRole('menu', { name: 'AI model', exact: true });
+			await model.click();
+			await expect(models.getByRole('menuitemradio', { name: /Pro Flash/ })).toHaveAttribute(
+				'aria-disabled',
+				'true'
+			);
+			const pro = models.getByRole('menuitemradio', { name: /Gear for any character, Pro/ });
+			await expect(pro).toHaveAttribute('aria-disabled', 'true');
+			await page.keyboard.press('Escape');
+			await quantity.press('Home');
+			await model.click();
+			await expect(
+				models
+					.getByRole('menuitemradio', { name: /Pro Flash/ })
+					.getByText('Remove the picture to use this model.')
+			).toBeVisible();
+			await pro.click();
+			await expect(quantity).toHaveAttribute('aria-valuetext', '1');
+			await model.click();
+			await models.getByRole('menuitemradio', { name: /Choose for me/ }).click();
+			await quantity.press('ArrowRight');
+			await quantity.press('ArrowRight');
+			await expect(quantity).toHaveAttribute('aria-valuetext', '6');
+			await form.getByText('Advanced', { exact: true }).click();
+		}
+		const prompt = form.getByRole('textbox', { name: 'What is this?', exact: true });
+		await prompt.fill(batchName);
+		if (rememberedCount === '16') {
+			await page.getByRole('tab', { name: 'Colors', exact: true }).click();
+			await expect(form).toBeHidden();
+			await page.getByRole('tab', { name: 'Wardrobe', exact: true }).click();
+			await expect(form).toBeVisible();
+			await expect(prompt).toHaveValue(batchName);
+			await expect(quantity).toHaveAttribute('aria-valuetext', '6');
+			await expect(form.getByRole('button', { name: /^Where does it go.*Legs/ })).toBeVisible();
+			await expect(
+				form.getByRole('button', { name: 'Remove reference', exact: true })
+			).toBeVisible();
+		}
+		expect(posts).toEqual([]);
+		await form.getByRole('button', { name: 'Create looks · ~10 gens', exact: true }).click();
+	}
+	const connect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
+	await requestPreviews('16');
+	await expect(connect).toContainText(`Connecting starts generation for ${batchName}.`);
+	await expect(connect).toContainText('PixelLab will receive your reference image.');
+	await expect(connect.getByRole('button', { name: /^Connect/ })).toHaveAccessibleDescription(
+		/PixelLab will receive your reference image/
+	);
+	await connect.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(batch).toHaveCount(0);
+	await form.getByRole('button', { name: 'Remove reference', exact: true }).click();
+	await requestPreviews('6');
+	await connect.getByLabel('Paste your Secret API key', { exact: true }).fill('fixture-draft-key');
+	await connect.getByRole('button', { name: 'Connect', exact: true }).click();
+	const progress = page.getByRole('progressbar', { name: `${batchName} progress` });
+	await expect(progress).toHaveAttribute('aria-valuenow', '42');
+	await expect(batch).toHaveAccessibleDescription('6 looks');
+	await expect(batch).toHaveAttribute('aria-disabled', 'true');
+	const tile = batch.locator('..');
+	await expect(tile.locator('.generation-time')).toHaveText(/min left/);
+	const originalViewport = page.viewportSize()!;
+	await page.setViewportSize({ width: 320, height: 568 });
+	const percentBox = (await tile.locator('.generation-percent').boundingBox())!;
+	const ringBox = (await tile.locator('.generation-ring').boundingBox())!;
+	const etaBox = (await tile.locator('.generation-time').boundingBox())!;
+	expect(percentBox.y + percentBox.height).toBeLessThanOrEqual(ringBox.y);
+	expect(ringBox.y + ringBox.height).toBeLessThanOrEqual(etaBox.y);
+	await page.setViewportSize(originalViewport);
+	await batch.click({ force: true });
+	await batch.focus();
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('Space');
+	await expect(batch).toHaveAttribute('aria-expanded', 'false');
+	await expect(page.locator('[data-item-draft-panel]')).toHaveCount(0);
+	batchComplete = true;
+	// The next queue poll can take 5 seconds, with more time to save and render the completed looks.
+	await expect(progress).toHaveCount(0, { timeout: 15_000 });
+	await expect(batch).toBeFocused();
+	await expect(batch).toHaveAccessibleDescription('3 looks');
+	const readyTile = (await batch.boundingBox())!;
+	const name = (await batch.locator('.tile-name').boundingBox())!;
+	expect(Math.abs(name.x + name.width / 2 - readyTile.x - readyTile.width / 2)).toBeLessThan(1);
+	await expect(batch.locator('.case-count')).toHaveText('3');
+	await expect(newLooksTile).toHaveCount(0);
+	await expect(tryOnHeader.locator('.bu-section-count > [aria-hidden]')).toHaveText('3');
+	await expect(batch).toHaveAttribute('aria-expanded', 'false');
+	await expect(page.locator('[data-item-draft-panel] .bu-popover-arrow')).toHaveCount(0);
+	expect(posts).toEqual(['/v2/inpaint-v3']);
+	await expect(saved).toHaveCount(0);
+	const review = page
+		.getByRole('region', { name: batchName, exact: true })
+		.and(page.locator('[data-item-draft-panel]'));
+	await batch.click();
+	await expect(batch).toHaveAttribute('aria-expanded', 'true');
+	await expect(batch).toBeVisible();
+	await expect(review).toHaveAttribute('aria-labelledby', (await batch.getAttribute('id'))!);
+	await expect(review).toBeVisible();
+	await expect(showEquipped).toHaveCount(0);
+	const arrow = review.locator(':scope > .bu-popover-arrow');
+	await expect(arrow).toBeVisible();
+	await expect(batch).toHaveAttribute('data-selected', 'true');
+	const folderBox = (await batch.boundingBox())!;
+	const arrowBox = (await arrow.boundingBox())!;
+	expect(
+		Math.abs(arrowBox.x + arrowBox.width / 2 - folderBox.x - folderBox.width / 2)
+	).toBeLessThan(2);
+	await batch.click();
+	await expect(review).toHaveCount(0);
+	await expect(batch).not.toHaveAttribute('data-selected');
+	await chooseLookAction(randomLook);
+	await expect(review.getByRole('button', { name: 'Back', exact: true })).toHaveCount(0);
+	const drafts = review.getByRole('group', { name: 'Looks', exact: true });
+	const candidate = (index: number) =>
+		drafts.getByRole('button', { name: new RegExp(`^${batchName} ${index}\\b`) });
+	const first = candidate(1);
+	const second = candidate(3);
+	const third = candidate(5);
+	const firstName = `${batchName} 1`;
+	const uncheckedName = `${batchName} 3`;
+	const addToWardrobe = review.getByRole('button', { name: 'Keep', exact: true });
+	const groupTitle = review.getByRole('heading', { name: batchName, exact: true });
+	const selectedLook = drafts.locator(
+		'button[aria-pressed="true"]:not(.baseline-equipped, .baseline-empty)'
+	);
+	await expect(selectedLook).toHaveCount(1);
+	await expect(groupTitle).toBeVisible();
+	const folderActions = review.locator('.folder-header > .tile-more');
+	const folderActionPosition = () =>
+		folderActions.evaluate((el) => {
+			const box = el.getBoundingClientRect();
+			const row = el.parentElement!.getBoundingClientRect();
+			return { x: box.x - row.x, y: box.y - row.y, width: box.width, height: box.height };
+		});
+	const actionsBox = await folderActionPosition();
+	const firstDrawName = await selectedLook.textContent();
+	await chooseLookAction(randomLook);
+	await expect(selectedLook).toHaveCount(1);
+	expect(await selectedLook.textContent()).not.toBe(firstDrawName);
+	await chooseLookAction(takeOffLook);
+	await expect(selectedLook).toHaveCount(0);
+	await expect(tryOnMore).toBeFocused();
+	await expectTakeOffDisabled();
+	await expect(review).toBeVisible();
+	await expect(groupTitle).toBeVisible();
+	await expect(groupTitle.locator('[data-icon]')).toBeVisible();
+	expect(await folderActionPosition()).toEqual(actionsBox);
+	await tryOnMore.press('Escape');
+	await expect(review).toBeHidden();
+	await expect(batch).toBeFocused();
+	await chooseLookAction(randomLook);
+	await chooseLookAction(takeOffLook);
+	await shop.hover();
+	await newLooks.click();
+	await expect(form).toBeVisible();
+	await expect(closeLooks).toHaveAttribute('aria-controls', (await form.getAttribute('id'))!);
+	await page.mouse.move(0, 0);
+	await page.keyboard.press('Escape');
+	await expect(form).toBeHidden();
+	await expect(newLooks).toBeFocused();
+	await newLooks.press('Enter');
+	await expect(form).toBeVisible();
+	await expect(newLooks).toHaveCount(0);
+	await openLookMenu();
+	await expect(randomLook).toBeDisabled();
+	await expect(takeOffLook).toBeDisabled();
+	await page.keyboard.press('Escape');
+	await expect(tryOnMenu).toBeHidden();
+	await expect(form).toBeVisible();
+	await expect(tryOnMore).toBeFocused();
+	await closeLooks.press('Enter');
+	await expect(form).toBeHidden();
+	await expect(newLooks).toHaveAttribute('aria-expanded', 'false');
+	await expect(newLooks).toBeFocused();
+	await newLooks.click();
+	await form.getByRole('button', { name: 'Back', exact: true }).click();
+	await expect(newLooks).toBeFocused();
+	expect(posts).toEqual(['/v2/inpaint-v3']);
+	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+	const trash = settings.getByRole('region', { name: 'Trash', exact: true });
+	const restoreRow = (name: string) =>
+		trash.getByRole('button', { name: `Restore ${name}`, exact: true });
+	const trashAction = page
+		.getByRole('menu')
+		.getByRole('menuitem', { name: 'Move to Trash…', exact: true });
+	async function moveToTrash(name: string) {
+		await trashAction.click();
+		const dialog = page.getByRole('alertdialog', { name: `Move ${name} to Trash?`, exact: true });
+		await dialog.getByRole('button', { name: 'Move to Trash', exact: true }).click();
+		await expect(dialog).toHaveCount(0);
+	}
+	async function openTrash() {
+		await page.getByRole('button', { name: 'More options', exact: true }).click();
+		await page
+			.locator('#experience-options')
+			.getByRole('button', { name: 'Settings…', exact: true })
+			.click();
+		await settings
+			.getByRole('navigation', { name: 'Settings', exact: true })
+			.getByRole('button', { name: 'Trash', exact: true })
+			.click();
+	}
+	async function restoreFromTrash(name: string) {
+		await restoreRow(name).click();
+	}
+	const outfit = drafts.getByRole('button', { name: original.name, exact: true });
+	const empty = drafts
+		.getByRole('button', { name: 'Empty', exact: true })
+		.and(page.locator('button'));
+	const showsColor = (color: number[]) => tryOnStageShowsColor(page, color);
+	await openTrash();
+	await settings.getByRole('button', { name: 'Library', exact: true }).click();
+	const nextBackup = page.waitForEvent('download');
+	await settings.getByRole('button', { name: 'Back up library', exact: true }).click();
+	const backup = await nextBackup;
+	await settings.getByRole('button', { name: 'Close', exact: true }).click();
+	const copy = await browser.newPage({ locale: 'en-US', viewport: page.viewportSize()! });
+	try {
+		const copyRequests: string[] = [];
+		await copy.route('https://*.pixellab.ai/**', (route) => {
+			copyRequests.push(route.request().method());
+			return route.abort();
+		});
+		await copy.addInitScript(() => {
+			localStorage.setItem('pixeldoll.agentKey', 'off');
+			localStorage.setItem('pixeldoll.developerMode', '1');
+		});
+		await copy.goto(new URL('?workspace-copy', page.url()).href);
+		await copy.getByLabel('Choose backup ZIP').setInputFiles({
+			name: backup.suggestedFilename(),
+			mimeType: 'application/zip',
+			buffer: readFileSync((await backup.path())!)
+		});
+		await enterStudio(copy);
+		await copy.getByRole('tab', { name: 'Try on', exact: true }).click();
+		const copiedBatch = copy.locator('button[data-item-draft-case]').filter({ hasText: batchName });
+		await expect(copiedBatch).toHaveAccessibleDescription('3 looks');
+		await copiedBatch.click();
+		const copiedReview = copy.locator('[data-item-draft-panel]');
+		await copiedReview.getByRole('button', { name: new RegExp(`^${firstName}\\b`) }).click();
+		await expect.poll(() => tryOnStageShowsColor(copy, rust)).toBe(true);
+		await copiedReview.getByRole('button', { name: 'Keep', exact: true }).click();
+		await copy.getByRole('tab', { name: 'Wardrobe', exact: true }).click();
+		await equipmentGroup(copy, 'Legs');
+		await expect(
+			section(copy, 'Legs').locator('button[data-tile]').filter({ hasText: firstName })
+		).toBeVisible();
+
+		// West and East share a fit. Add independent North coverage to exercise a meaningful choice.
+		const files = await unzip(readFileSync((await backup.path())!));
+		const index = JSON.parse(new TextDecoder().decode(files.get('backup.json'))) as {
+			characters: [string, StoredProject][];
+		};
+		const savedCharacter = index.characters.find(
+			([, record]) => record.manifest.name === manifest.name
+		)![1];
+		const savedRig = savedCharacter.manifest.rig;
+		const savedBody = savedCharacter.manifest.items.find(({ id }) => id === savedRig.baseItem)!;
+		const bodyCells = savedBody.layers[0].cells!.default;
+		const west = flipH(await decodePngBytes(files.get(`blobs/${bodyCells.south![0]!.slice(7)}`)!));
+		const fittedBodyColor = [17, 161, 119, 255];
+		const marker = west.data.findIndex((alpha, index) => index % 4 === 3 && alpha === 255);
+		west.data.set(fittedBodyColor, marker - 3);
+		const westHash = await cellHash(west);
+		files.set(`blobs/${westHash.slice(7)}`, await encodePngBytes(west));
+		bodyCells.west = [westHash];
+		const jeansColor = [19, 144, 213, 255];
+		const westJeans = flipH(trousers);
+		for (let i = 0; i < westJeans.data.length; i += 4)
+			if (westJeans.data[i + 3]) westJeans.data.set(jeansColor, i);
+		const jeansHash = await cellHash(westJeans);
+		files.set(`blobs/${jeansHash.slice(7)}`, await encodePngBytes(westJeans));
+		const savedJeans = savedCharacter.manifest.items.find(({ name }) => name === 'Jeans')!;
+		savedJeans.layers[0].cells!.default.west = [jeansHash];
+		savedJeans.coverage?.push('default/west/0');
+		bodyCells.north = [...bodyCells.south!];
+		savedRig.directions.push({ id: 'west' }, { id: 'east', mirrorOf: 'west' }, { id: 'north' });
+		for (const folder of Object.values(savedCharacter.itemVariations ?? {}))
+			folder.plan.version = await sha256(
+				itemVariantVersionInput(savedCharacter, folder.input.slot)
+			);
+		files.set('backup.json', new TextEncoder().encode(JSON.stringify(index)));
+		const sideCopy = await zip([...files].map(([name, data]) => ({ name, data })));
+		await copy.reload();
+		await copy.getByLabel('Choose backup ZIP').setInputFiles({
+			name: backup.suggestedFilename(),
+			mimeType: 'application/zip',
+			buffer: Buffer.from(sideCopy)
+		});
+		await enterStudio(copy);
+		const removeFacing = async (name: string) => {
+			await copy.locator('.project-btn').click();
+			await currentCharacterAction(copy, 'View and edit…');
+			const details = copy.getByRole('dialog', { name: manifest.name, exact: true });
+			await openItemSection(details, 'Frame & directions');
+			await details.getByRole('button', { name: /^Directions/ }).click();
+			const directions = copy.getByRole('dialog', { name: 'Directions', exact: true });
+			await directions.getByRole('button', { name: new RegExp(`^${name} direction\\b`) }).click();
+			await directions.getByRole('button', { name: /^Review removal/ }).click();
+			await copy
+				.getByRole('alertdialog', { name: 'Remove direction?', exact: true })
+				.getByRole('button', { name: 'Remove', exact: true })
+				.click();
+			await expect(directions).toBeHidden();
+		};
+		await removeFacing('South');
+		await copy.getByRole('tab', { name: 'Try on', exact: true }).click();
+		await expect(copiedBatch).toHaveAccessibleDescription('3 looks');
+		await copiedBatch.click();
+		await copiedReview.getByRole('button', { name: new RegExp(`^${firstName}\\b`) }).click();
+		const fitPreview = copiedReview.getByRole('combobox', { name: 'Fit preview' });
+		const copiedStage = copy.locator('.experience-stage .world-stage');
+		const addFit = copiedReview.getByRole('button', { name: 'Keep', exact: true });
+		const folderMore = copiedReview.locator('.folder-header > .tile-more');
+		await expect(fitPreview.locator('option')).toHaveText(['North', 'East']);
+		await expect(copiedReview.getByRole('heading', { name: batchName })).toBeVisible();
+		const fitBox = (await fitPreview.boundingBox())!;
+		const addBox = (await addFit.boundingBox())!;
+		const moreBox = (await folderMore.boundingBox())!;
+		expect(fitBox.height).toBe(addBox.height);
+		expect(fitBox.x + fitBox.width).toBeLessThan(addBox.x);
+		expect(addBox.x + addBox.width).toBeLessThan(moreBox.x);
+		expect(moreBox.y).toBe(addBox.y);
+		const folderArrow = copiedReview.locator(':scope > .bu-popover-arrow');
+		const arrowStyle = await folderArrow.evaluate(
+			(arrow: SVGElement, center) => {
+				const original = arrow.getAttribute('style');
+				arrow.style.insetInlineStart = `${center - arrow.parentElement!.getBoundingClientRect().left - 6}px`;
+				return original;
+			},
+			addBox.x + addBox.width / 2
+		);
+		const withArrow = await addFit.screenshot({ animations: 'disabled' });
+		await folderArrow.evaluate((arrow: SVGElement) => (arrow.style.visibility = 'hidden'));
+		const withoutArrow = await addFit.screenshot({ animations: 'disabled' });
+		if (!withArrow.equals(withoutArrow)) {
+			await test
+				.info()
+				.attach('Keep with folder arrow', { body: withArrow, contentType: 'image/png' });
+			await test
+				.info()
+				.attach('Keep without folder arrow', { body: withoutArrow, contentType: 'image/png' });
+		}
+		expect(withArrow.equals(withoutArrow), 'The folder arrow must not paint on Keep').toBe(true);
+		await folderArrow.evaluate((arrow, original) => {
+			if (original === null) arrow.removeAttribute('style');
+			else arrow.setAttribute('style', original);
+		}, arrowStyle);
+		await copiedReview.locator('.folder-header').hover();
+		await folderMore.click();
+		await expect(
+			copiedReview.getByRole('menu', { name: `More options for ${batchName}` })
+		).toBeVisible();
+		await copy.keyboard.press('Escape');
+		await fitPreview.selectOption('east');
+		expect((await fitPreview.boundingBox())!.width).toBe(fitBox.width);
+		await expect(copiedStage).toHaveAttribute('data-facing', 'east');
+		await expect.poll(() => tryOnStageShowsColor(copy, fittedBodyColor)).toBe(true);
+		await fitPreview.selectOption('north');
+		await expect(copiedStage).toHaveAttribute('data-facing', 'north');
+		await expect.poll(() => tryOnStageShowsColor(copy, rust)).toBe(true);
+
+		await removeFacing('North');
+		await copy.getByRole('tab', { name: 'Try on', exact: true }).click();
+		if ((await copiedBatch.getAttribute('aria-expanded')) !== 'true') await copiedBatch.click();
+		const fittedLook = copiedReview.getByRole('button', { name: new RegExp(`^${firstName}\\b`) });
+		await fittedLook.click();
+		await expect(addFit).toBeEnabled();
+		await expect(fitPreview).toHaveCount(0);
+		await expect(copiedStage).toHaveAttribute('data-facing', 'east');
+		await expect.poll(() => tryOnStageShowsColor(copy, rust)).toBe(true);
+		await copiedReview.getByRole('button', { name: 'Jeans', exact: true }).click();
+		await expect(copiedStage).toHaveAttribute('data-facing', 'east');
+		await expect.poll(() => tryOnStageShowsColor(copy, jeansColor)).toBe(true);
+		await copiedReview.getByRole('button', { name: 'Empty', exact: true }).click();
+		await expect(copiedStage).toHaveAttribute('data-facing', 'east');
+		await expect.poll(() => tryOnStageShowsColor(copy, jeansColor)).toBe(false);
+		await fittedLook.click();
+		await addFit.click();
+		await expect(copiedBatch).toHaveAccessibleDescription('2 looks');
+		await expect(fittedLook).toHaveCount(0);
+		await expect(copiedBatch).toBeFocused();
+		await expect(copiedStage).toHaveAttribute('data-facing', 'east');
+		await equipmentGroup(copy, 'Legs');
+		await expect(
+			section(copy, 'Legs').locator('button[data-tile]').filter({ hasText: firstName })
+		).toBeVisible();
+
+		await removeFacing('East');
+		await copy.getByRole('tab', { name: 'Try on', exact: true }).click();
+		if ((await copiedBatch.getAttribute('aria-expanded')) !== 'true') await copiedBatch.click();
+		const uncheckedLook = copiedReview.getByRole('button', {
+			name: new RegExp(`^${uncheckedName}\\b`)
+		});
+		await uncheckedLook.click();
+		const fitWarning = copiedReview.getByRole('button', { name: 'Needs a look', exact: true });
+		await expect(fitWarning).toBeVisible();
+		const warningText = 'This look may not line up with the current pose.';
+		const tileWarning = uncheckedLook.locator('[data-kind="check"]');
+		await expect(tileWarning).toBeVisible();
+		await expect(tileWarning).toHaveAttribute('title', warningText);
+		await expect(uncheckedLook).toHaveAccessibleDescription(warningText);
+		const wornCheck = uncheckedLook.locator('.bu-tile-check');
+		await expect(wornCheck).toBeVisible();
+		const selectedWarningX = (await tileWarning.boundingBox())!.x;
+		const copiedDrafts = copiedReview.getByRole('group', { name: 'Looks', exact: true });
+		const currentOutfit = copiedDrafts.getByRole('button', { name: 'Jeans', exact: true });
+		const emptyTile = copiedDrafts.getByRole('button', { name: 'Empty', exact: true });
+		await expect(currentOutfit.locator('.bu-tile-check')).toHaveCount(0);
+		await currentOutfit.click();
+		await expect(currentOutfit.locator('.bu-tile-check')).toBeVisible();
+		await expect(wornCheck).toHaveCount(0);
+		await expect(tileWarning).toBeVisible();
+		expect((await tileWarning.boundingBox())!.x).toBeLessThan(selectedWarningX);
+		await emptyTile.click();
+		await expect(emptyTile.locator('.bu-tile-check')).toBeVisible();
+		await expect(currentOutfit.locator('.bu-tile-check')).toHaveCount(0);
+		await uncheckedLook.click();
+		await expect(wornCheck).toBeVisible();
+		await expect(emptyTile.locator('.bu-tile-check')).toHaveCount(0);
+		const uncheckedTile = uncheckedLook.locator('..');
+		await uncheckedTile.getByRole('button', { name: /More options for/ }).press('Enter');
+		await expect(uncheckedTile.locator('.item-menu-marks')).toBeVisible();
+		await expect(
+			uncheckedTile.locator('.item-menu-marks li').filter({ hasText: warningText })
+		).toHaveText(warningText);
+		await copy.keyboard.press('Escape');
+		await expect(fitPreview).toHaveCount(0);
+		await expect(addFit).toBeEnabled();
+		await expect(copiedStage).toHaveAttribute('data-facing', 'west');
+		await expect.poll(() => tryOnStageShowsColor(copy, blue)).toBe(true);
+		await fitWarning.hover();
+		const details = copy.getByRole('tooltip').filter({ hasText: warningText });
+		await expect(details).toBeVisible();
+		await expect(details).toHaveText(warningText);
+		await copy.keyboard.press('Escape');
+		await expect(details).toBeHidden();
+		await fitWarning.click();
+		await expect(details).toBeVisible();
+		await addFit.click();
+		await expect(copiedBatch).toHaveAccessibleDescription('1 look');
+		await expect(uncheckedLook).toHaveCount(0);
+		await equipmentGroup(copy, 'Legs');
+		await expect(
+			section(copy, 'Legs').locator('button[data-tile]').filter({ hasText: uncheckedName })
+		).toBeVisible();
+		expect(copyRequests).toEqual([]);
+	} finally {
+		await copy.close();
+	}
+	const cover = batch.locator('[data-covers]');
+	await expect(cover).toHaveAttribute('data-covers', '3');
+	await expect(cover.locator('canvas')).toHaveCount(3);
+	const startingViewport = page.viewportSize()!;
+	const overviewList = page.locator('#wardrobe-list');
+	const overviewTabs = overviewList.getByRole('tablist', { name: 'Wardrobe' });
+	const overviewIcons = overviewTabs.locator('.overview-tab svg');
+	const overviewCount = tryOnHeader.locator('.bu-section-count > [aria-hidden]');
+	await overviewList.evaluate((list) => (list.style.maxInlineSize = '280px'));
+	await expect(overviewCount).toBeHidden();
+	await expect(overviewIcons.first()).toBeVisible();
+	await overviewList.evaluate((list) => (list.style.maxInlineSize = '250px'));
+	await expect(overviewIcons.first()).toBeHidden();
+	await expect(overviewTabs.getByRole('tab', { name: 'Equipped' })).toBeVisible();
+	await expect(overviewTabs.getByRole('tab', { name: 'Try on' })).toBeVisible();
+	await expect(tryOnMore).toBeVisible();
+	const tabsBox = (await overviewTabs.boundingBox())!;
+	const overviewActionsBox = (await tryOnHeader.boundingBox())!;
+	expect(
+		Math.abs(tabsBox.y + tabsBox.height / 2 - overviewActionsBox.y - overviewActionsBox.height / 2)
+	).toBeLessThan(2);
+	expect(tabsBox.x + tabsBox.width).toBeLessThanOrEqual(overviewActionsBox.x);
+	await overviewList.evaluate((list) => list.style.removeProperty('max-inline-size'));
+	for (const viewport of [
+		{ width: 320, height: 568 },
+		{ width: 844, height: 390 }
+	]) {
+		await page.setViewportSize(viewport);
+		await expect(review).toBeVisible();
+		await expect(tryOnHeader.locator('.bu-section-count .sr')).toHaveText('3 looks');
+		await expectTakeOffDisabled();
+		await tryOnMore.press('Enter');
+		await expect(randomLook).toBeFocused();
+		await randomLook.press('Enter');
+		const dividers = playback.locator('.playback-sep');
+		await expect(dividers).toHaveCount(2);
+		await expect(dividers.first()).toBeVisible();
+		await expect(dividers.last()).toBeVisible();
+		await expect
+			.poll(() =>
+				selectedLook.evaluate((tile) => {
+					const rect = tile.getBoundingClientRect();
+					return tile.contains(
+						document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
+					);
+				})
+			)
+			.toBe(true);
+		await expect(tryOnMore).toBeFocused();
+		const plusBox = (await newLooks.boundingBox())!;
+		const moreBox = (await tryOnMore.boundingBox())!;
+		expect(plusBox.x + plusBox.width).toBeLessThanOrEqual(moreBox.x);
+		await tryOnMore.click();
+		for (const control of [newLooks, tryOnMore, randomLook, takeOffLook]) {
+			await expect(control).toBeVisible();
+			await expect
+				.poll(async () => (await control.boundingBox())?.width)
+				.toBeGreaterThanOrEqual(44);
+			await expect
+				.poll(async () => (await control.boundingBox())?.height)
+				.toBeGreaterThanOrEqual(44);
+		}
+		await takeOffLook.click();
+		await expectTakeOffDisabled();
+		await expect.poll(async () => (await outfit.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+		await expect.poll(async () => (await empty.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+		await expect
+			.poll(async () => {
+				const folder = await batch.boundingBox();
+				const panel = await review.boundingBox();
+				return !!folder && !!panel && panel.y >= folder.y + folder.height;
+			})
+			.toBe(true);
+	}
+	await page.setViewportSize(startingViewport);
+	await expect
+		.poll(async () => {
+			const upper = await outfit.boundingBox();
+			const lower = await empty.boundingBox();
+			const draft = await first.boundingBox();
+			return !!upper && !!lower && !!draft && draft.height <= upper.height + lower.height + 8;
+		})
+		.toBe(true);
+	await expect(outfit).toHaveAttribute('aria-pressed', 'true');
+	await expect.poll(() => showsColor([58, 84, 150, 255])).toBe(true);
+	await first.click();
+	await expect.poll(() => showsColor(rust)).toBe(true);
+	await second.click();
+	await expect(first).toHaveAttribute('aria-pressed', 'false');
+	await expect(second).toHaveAttribute('aria-pressed', 'true');
+	await expect.poll(() => showsColor(blue)).toBe(true);
+	await expect(playback).toContainText(`Trying on ${batchName} 3`);
+	await expect(railOverview).toHaveAttribute('data-filled');
+	await expect(railOverview).toHaveAccessibleDescription(`Trying on ${batchName} 3`);
+	await expect(playback).toContainText('Standing · South');
+	await expect(playback.getByRole('button', { name: 'Mount settings', exact: true })).toBeVisible();
+	await expect(playback.getByRole('button', { name: 'View frames', exact: true })).toHaveCount(0);
+	const fittingStage = page.locator('.experience-stage .world-stage');
+	await fittingStage.press('f');
+	await expect(fittingStage).toHaveAttribute('data-mount', /^narrow-saddle south \d+$/);
+	const mountFrame = await fittingStage.getAttribute('data-mount');
+	await expect(fittingStage).not.toHaveAttribute('data-mount', mountFrame!, { timeout: 3500 });
+	await expect(fittingStage).toHaveAttribute('data-mount', /^narrow-saddle south \d+$/);
+	await expect(fittingStage).toHaveAttribute('data-clip', 'default');
+	await expect(fittingStage).toHaveAttribute('data-cell', '0');
+	await expect.poll(() => showsColor(blue)).toBe(true);
+	await fittingStage.press('f');
+	await expect(fittingStage).not.toHaveAttribute('data-mount');
+	await expect.poll(() => showsColor(equipmentColor)).toBe(true);
+	const headGear = section(page, 'Head').locator('button[data-tile="fixture-hat"]');
+	await equipmentGroup(page, 'Head');
+	await section(page, 'Head').getByRole('button', { name: 'Empty head', exact: true }).click();
+	await expect(headGear).toHaveAttribute('aria-pressed', 'false');
+	await expect(second).toHaveAttribute('aria-pressed', 'true');
+	await expect(playback).toContainText(`Trying on ${batchName} 3`);
+	await expect.poll(() => showsColor(equipmentColor)).toBe(false);
+	await expect.poll(() => showsColor(blue)).toBe(true);
+	await headGear.click();
+	await expect(headGear).toHaveAttribute('aria-pressed', 'true');
+	await expect(second).toHaveAttribute('aria-pressed', 'true');
+	await expect(railOverview.locator('.bu-rail-dot')).toHaveCSS('opacity', '0.9');
+	await expect.poll(() => showsColor(equipmentColor)).toBe(true);
+	await expect.poll(() => showsColor(blue)).toBe(true);
+	await expect(equippedItems).toHaveAttribute('title', 'Show equipped items');
+	await expect(equippedItems).toHaveAttribute('aria-pressed', 'true');
+	await equippedItems.click();
+	await expect(equippedItems).toHaveAttribute('aria-pressed', 'false');
+	const tryOnHidden = headGear.locator('[data-kind="hidden"][title="Hidden during try-on"]');
+	await expect(tryOnHidden).toBeVisible();
+	await expect(headGear).toHaveAccessibleName(/hidden during try-on/);
+	await expect(headGear).toHaveAttribute('aria-pressed', 'true');
+	await expect.poll(() => showsColor(equipmentColor)).toBe(false);
+	await expect.poll(() => showsColor(blue)).toBe(true);
+	await equippedItems.click();
+	await expect(tryOnHidden).toHaveCount(0);
+	await expect.poll(() => showsColor(equipmentColor)).toBe(true);
+	await equippedItems.click();
+	const comparedPlayer = (await playback.boundingBox())!;
+	await showEquipped.click();
+	await expect(showEquipped).toHaveCount(0);
+	await expect(railOverview).not.toHaveAttribute('data-filled');
+	await expect(tryOnHidden).toHaveCount(0);
+	await expect.poll(() => showsColor(equipmentColor)).toBe(true);
+	await expect(review).toBeVisible();
+	await expect(selectedLook).toHaveCount(0);
+	await expect.poll(() => showsColor(blue)).toBe(false);
+	expect((await playback.boundingBox())!.height).toBe(comparedPlayer.height);
+	for (const viewName of ['Top-down', 'Side-scroller']) {
+		await second.click();
+		await expect(showEquipped).toBeVisible();
+		await expect(equippedItems).toHaveAttribute('aria-pressed', 'false');
+		await expect(tryOnHidden).toHaveCount(1);
+		await page.getByRole('button', { name: viewName, exact: true }).click();
+		await expect(playback).toHaveCount(0);
+		await expect(tryOnHidden).toHaveCount(0);
+		await page.getByRole('button', { name: 'Preview', exact: true }).click();
+		await expect(review).toBeVisible();
+		await expect(showEquipped).toHaveCount(0);
+		await expect(selectedLook).toHaveCount(0);
+		await expect.poll(() => showsColor(blue)).toBe(false);
+	}
+	await second.click();
+	const secondY = (await second.boundingBox())!.y;
+	await empty.click();
+	await expect(empty).toHaveAttribute('aria-pressed', 'true');
+	await expect(railOverview).not.toHaveAttribute('data-filled');
+	await expect(showEquipped).toHaveCount(0);
+	await expect(equippedItems).toHaveCount(0);
+	await expect(playback.getByRole('button', { name: 'View frames', exact: true })).toBeVisible();
+	await expect.poll(() => showsColor(blue)).toBe(false);
+	await expect.poll(() => showsColor([58, 84, 150, 255])).toBe(false);
+	await outfit.click();
+	await expect(outfit).toHaveAttribute('aria-pressed', 'true');
+	expect((await second.boundingBox())!.y).toBe(secondY);
+	await expect.poll(() => showsColor([58, 84, 150, 255])).toBe(true);
+	await empty.click();
+	await chooseLookAction(takeOffLook);
+	await expectTakeOffDisabled();
+	await expect.poll(() => showsColor([58, 84, 150, 255])).toBe(true);
+	await second.click();
+	await second.press('Escape');
+	await expect(review).toBeHidden();
+	await expect(batch).toHaveAttribute('aria-expanded', 'false');
+	await expect(batch).toBeFocused();
+	await batch.click();
+	await second.click();
+	await shop.press('ArrowLeft');
+	await expect(equipped).toBeFocused();
+	await expect(equipped).toHaveAttribute('aria-selected', 'true');
+	await expect(playback).toBeVisible();
+	await expect(railOverview).toHaveAccessibleName('Equipped');
+	await expect(batch).toHaveCount(0);
+	await expect.poll(() => showsColor(blue)).toBe(false);
+	await expect.poll(() => showsColor([58, 84, 150, 255])).toBe(true);
+	await shop.click();
+	await batch.click();
+	await first.click({ button: 'right' });
+	await expect(page.getByRole('menuitem', { name: 'Keep', exact: true })).toBeFocused();
+	await second.click();
+	await expect(trashAction).toBeHidden();
+	await expect(second).toHaveAttribute('aria-pressed', 'false');
+	await first.click({ button: 'right' });
+	const touch = await page.context().newCDPSession(page);
+	await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+	const secondName = `${batchName} 3`;
+	const secondMore = drafts.getByRole('button', {
+		name: `More options for ${secondName}`,
+		exact: true
+	});
+	await expect(secondMore).toHaveCSS('opacity', '1');
+	await expect
+		.poll(async () => (await secondMore.boundingBox())?.height)
+		.toBeGreaterThanOrEqual(44);
+	const secondBox = (await second.boundingBox())!;
+	await touch.send('Input.dispatchTouchEvent', {
+		type: 'touchStart',
+		touchPoints: [{ x: secondBox.x + secondBox.width / 3, y: secondBox.y + secondBox.height / 2 }]
+	});
+	await expect(
+		page.getByRole('menu', { name: `More options for ${secondName}`, exact: true })
+	).toBeVisible();
+	await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+	await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+	await expect(second).toHaveAttribute('aria-pressed', 'false');
+	await trashAction.press('Escape');
+	await expect(trashAction).toBeHidden();
+	await first.press('Shift+F10');
+	await moveToTrash(firstName);
+	await expect(first).toHaveCount(0);
+	await expect(candidate(4)).toHaveCount(0);
+	await page.evaluate(() => {
+		localStorage.setItem('pixeldoll.theme', 'light');
+		localStorage.setItem('pixellabApiKey', 'fixture-draft-key');
+	});
+	await reloadStudio(page);
+	await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+	await shop.click();
+	await expect(batch).toHaveAccessibleDescription('2 looks');
+	await expect(cover).toHaveAttribute('data-covers', '2');
+	await page.locator('.project-btn').click();
+	await currentCharacterAction(page, 'View and edit…');
+	const details = page.getByRole('dialog', { name: manifest.name, exact: true });
+	await openItemSection(details, 'Frame & directions');
+	await details.getByRole('button', { name: /^Adjust frame/ }).click();
+	const frame = page.getByRole('dialog', { name: 'Adjust frame', exact: true });
+	await expect(frame).toContainText(
+		'Keep or dismiss this character’s item drafts before adjusting the frame.'
+	);
+	await expect(frame.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+	await frame.getByRole('button', { name: /^Try on/ }).click();
+	await expect(frame).toBeHidden();
+	await batch.click();
+	await expect(first).toHaveCount(0);
+	await second.click();
+	await expect(equippedItems).toHaveAttribute('aria-pressed', 'true');
+	await expect(tryOnHidden).toHaveCount(0);
+	await expect.poll(() => showsColor(blue)).toBe(true);
+	await addToWardrobe.click();
+	await expect(second).toHaveCount(0);
+	await expect(candidate(6)).toHaveCount(0);
+	await expect(third).toBeVisible();
+	await batch.click();
+	await expect(batch).toHaveAttribute('aria-expanded', 'false');
+	await expect(review).toBeHidden();
+	await expect(batch).toHaveAccessibleDescription('1 look');
+	await expect(cover).toHaveAttribute('data-covers', '1');
+	await batch.click();
+	await batch.click({ button: 'right' });
+	await expect(trashAction).toBeVisible();
+	await expect(batch).toHaveAttribute('aria-expanded', 'true');
+	await trashAction.press('Escape');
+	await review.getByRole('button', { name: `More options for ${batchName}`, exact: true }).click();
+	await moveToTrash(batchName);
+	await expect(batch).toHaveCount(0);
+
+	// Clear finished while the paid receipt is referenced only by the Trash.
+	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	await page
+		.locator('#experience-options')
+		.getByRole('button', { name: /^Activity/ })
+		.click();
+	const activity = page.getByRole('dialog', { name: 'Activity', exact: true });
+	await activity.getByText('Details', { exact: true }).click();
+	const receipt = activity.getByRole('row').filter({ hasText: batchName });
+	await expect(receipt).toContainText('inpaint-v3');
+	await activity.getByRole('button', { name: 'Clear finished', exact: true }).click();
+	await expect(page.locator('.bu-toast-region')).toContainText('Cleared 0 finished jobs');
+	await expect(receipt).toContainText('inpaint-v3');
+	await activity.getByRole('button', { name: 'Close', exact: true }).click();
+
+	await openTrash();
+	await expect(restoreRow(batchName)).toBeVisible();
+	await restoreFromTrash(firstName);
+	await expect(trash.getByRole('alert')).toContainText(
+		'Bring back the suitcase first, then restore this look.'
+	);
+	await expect(restoreRow(firstName)).toBeFocused();
+	await restoreFromTrash(batchName);
+	await expect(restoreRow(batchName)).toHaveCount(0);
+	await expect(restoreRow(firstName)).toBeVisible();
+	await expect(trash.getByRole('alert')).toHaveCount(0);
+	await settings.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(batch).toHaveAccessibleDescription('1 look');
+
+	await openTrash();
+	await restoreFromTrash(firstName);
+	await expect(restoreRow(firstName)).toHaveCount(0);
+	await settings.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(batch).toHaveAccessibleDescription('2 looks');
+	await batch.click();
+	await expect(candidate(4)).toHaveCount(0);
+	await expect(second).toHaveCount(0);
+	await expect(candidate(6)).toHaveCount(0);
+	await first.click();
+	await expect.poll(() => showsColor(rust)).toBe(true);
+	await addToWardrobe.click();
+	await expect(first).toHaveCount(0);
+	await expect(candidate(4)).toHaveCount(0);
+	await third.click({ button: 'right' });
+	await page.getByRole('menuitem', { name: /^(Keep|Finish…)/ }).click();
+	await expect(review).toBeHidden();
+	await expect(batch).toHaveCount(0);
+	await expect(newLooksTile).toBeVisible();
+	await page.getByRole('tab', { name: 'Wardrobe', exact: true }).click();
+	await equipmentGroup(page, 'Legs');
+	await expect(saved).toHaveCount(3);
+	await shop.click();
+	await shop.hover();
+	await newLooks.click();
+	await form.getByRole('slider', { name: 'How many looks?', exact: true }).press('End');
+	await form.getByRole('textbox', { name: 'What is this?', exact: true }).fill(batchName);
+	const createDrafts = form.getByRole('button', { name: /^Create looks/ });
+	await expect(tierNotice).toBeVisible();
+	await expect(createDrafts).toBeDisabled();
+	const noticeBox = (await tierNotice.boundingBox())!;
+	const actionBox = (await createDrafts.boundingBox())!;
+	expect(noticeBox.x + noticeBox.width).toBeLessThan(actionBox.x);
+	expect(noticeBox.y + noticeBox.height / 2).toBeCloseTo(actionBox.y + actionBox.height / 2, 0);
+	for (const tier of ['Tier 2', 'Tier 3']) {
+		plan = tier;
+		await page.getByRole('button', { name: 'More options', exact: true }).click();
+		await page
+			.locator('#experience-options')
+			.getByRole('button', { name: /^Activity/ })
+			.click();
+		const balance = page.waitForResponse((response) => response.url().endsWith('/v2/balance'));
+		await activity.getByRole('button', { name: 'Refresh balance', exact: true }).click();
+		await balance;
+		await activity.getByRole('button', { name: 'Close', exact: true }).click();
+		await expect(tierNotice).toBeHidden();
+		await expect(createDrafts).toBeEnabled();
+		expect(await createDrafts.boundingBox()).toEqual(actionBox);
+	}
+	expect(posts).toEqual(['/v2/inpaint-v3']);
+	await page.reload();
+	await shop.click();
+	await expect(form).toBeHidden();
+	await shop.hover();
+	await newLooks.click();
+	await expect(form.getByRole('textbox', { name: 'What is this?', exact: true })).toHaveValue('');
+});
+
+test('a paid item draft saves to Wardrobe when its finish settles after reload', async ({
+	page,
+	context
+}) => {
+	const { manifest, images, jeans } = await sheetCharacter();
+	const body = manifest.items[0];
+	manifest.name = 'Finish recovery fixture';
+	manifest.items = [body];
+	manifest.rig.animations.push({
+		id: 'crouch',
+		kind: 'state',
+		cells: 1,
+		loop: true,
+		frames: [{ cell: 0, ms: 100 }]
+	});
+	const cells = body.layers[0].cells!;
+	cells.crouch = Object.fromEntries(
+		Object.entries(cells.walk).map(([direction, frames]) => [direction, [frames[1]]])
+	);
+	manifest.rig.baseHash = body.baseHash = await baseHashOf(
+		manifest.rig,
+		storedCellHashes(manifest.rig, cells)
+	);
+	const archive = await zip(await projectEntries({ manifest, images }));
+	const name = 'Finished trousers';
+	const api = new CharacterApi();
+	const posts: string[] = [];
+	const outputs = new Map<string, { type: string; base64: string }[]>();
+	let finishSettled = false;
+	await context.route('https://api.pixellab.ai/**', async (route) => {
+		const request = route.request();
+		const url = new URL(request.url());
+		if (request.method() === 'GET' && url.pathname === '/v2/balance')
+			return route.fulfill({ json: await (await api.handle('GET', request.url())).json() });
+		if (request.method() === 'POST') {
+			posts.push(url.pathname);
+			if (url.pathname !== '/v2/edit-animation-v2' || posts.length > 2) return route.abort();
+			const id = posts.length === 1 ? 'preview' : 'paid-finish';
+			const { description, frames } = request.postDataJSON() as EditAnimationV2;
+			const directions =
+				id === 'preview' ? (['south', 'south'] as const) : (['south', 'east', 'north'] as const);
+			expect(frames).toHaveLength(directions.length);
+			if (id === 'preview') expect(description).toContain('Frame 1 shows the reference item only.');
+			expect(description).toContain(
+				id === 'preview'
+					? '1 cells default facing south (front view).'
+					: '1 cells default facing east (side view), 1 cells default facing north (back view).'
+			);
+			outputs.set(
+				id,
+				await Promise.all(
+					frames.map(async ({ image }, index) => {
+						const result = await decodePngBytes(base64ToBytes(image.base64));
+						if (id !== 'preview' || index > 0) over(result, jeans(directions[index], 0));
+						return {
+							type: 'base64',
+							base64: Buffer.from(await encodePngBytes(result)).toString('base64')
+						};
+					})
+				)
+			);
+			return route.fulfill({ status: 202, json: { background_job_id: id } });
+		}
+		const id = url.pathname.split('/').at(-1) ?? '';
+		const output = outputs.get(id);
+		if (url.pathname.startsWith('/v2/background-jobs/') && output) {
+			if (id === 'paid-finish' && !finishSettled)
+				return route.fulfill({ json: { id, status: 'processing', created_at: '' } });
+			return route.fulfill({
+				json: {
+					id,
+					status: 'completed',
+					created_at: '',
+					usage: { type: 'generations', generations: 10 },
+					last_response: { images: output }
+				}
+			});
+		}
+		return route.abort();
+	});
+	await page.addInitScript(() => {
+		localStorage.setItem('pixeldoll.agentKey', 'off');
+		localStorage.setItem('pixeldoll.visited', '1');
+		localStorage.setItem('pixellabApiKey', 'fixture-draft-key');
+	});
+	await openStudio(page, '/');
+	await page.locator('.project-btn').click();
+	await page
+		.locator('#project-menu')
+		.getByRole('button', { name: 'Add character', exact: true })
+		.click();
+	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
+	await page.getByLabel('Character ZIP', { exact: true }).setInputFiles({
+		name: 'finish.zip',
+		mimeType: 'application/zip',
+		buffer: Buffer.from(archive)
+	});
+	await page.getByRole('img', { name: 'Character import preview', exact: true }).waitFor();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
+	await expect(page.locator('.project-btn')).toContainText(manifest.name);
+	const shop = page.getByRole('tab', { name: 'Try on', exact: true });
+	const equipped = page.getByRole('tab', { name: 'Equipped', exact: true });
+	const experience = page.locator('.experience');
+	const stage = page.locator('.world-stage');
+	const framing = () =>
+		experience.evaluate((element) =>
+			['--feet-x', '--feet-y', '--world-x', '--world-y', '--world-w', '--world-h'].map((key) =>
+				getComputedStyle(element).getPropertyValue(key)
+			)
+		);
+	const viewport = page.viewportSize()!;
+	await expect(stage).toHaveAttribute('data-lineup', /\S+ \S+/);
+	const desktopFraming = await framing();
+	const desktopLineup = (await stage.getAttribute('data-lineup'))!;
+	await shop.click();
+	await expect(stage).toHaveAttribute('data-lineup', desktopLineup);
+	await expect.poll(framing).toEqual(desktopFraming);
+	await equipped.click();
+	await expect(stage).toHaveAttribute('data-lineup', /\S+ \S+/);
+	await expect.poll(framing).toEqual(desktopFraming);
+
+	const originalZoom = Number(await stage.getAttribute('data-scene-zoom'));
+	const zoom = async () => Number(await stage.getAttribute('data-scene-zoom'));
+	await stage.press('+');
+	await expect.poll(zoom).toBeGreaterThan(originalZoom);
+	const chosenZoom = await zoom();
+	const zoomedFraming = await framing();
+	const zoomedLineup = (await stage.getAttribute('data-lineup'))!;
+	await shop.click();
+	await expect(stage).toHaveAttribute('data-lineup', zoomedLineup);
+	await expect.poll(framing).toEqual(zoomedFraming);
+	const modes = page.getByRole('group', { name: 'Character view', exact: true });
+	for (const mode of ['Top-down', 'Side-scroller']) {
+		await modes.getByRole('button', { name: mode, exact: true }).click();
+		await expect(stage).toHaveAttribute('data-feet-y', /\d/);
+		await expect(shop).toHaveCount(0);
+		await expect.poll(zoom).toBe(chosenZoom);
+	}
+	await modes.getByRole('button', { name: 'Preview', exact: true }).click();
+	await expect(shop).toHaveAttribute('aria-selected', 'true');
+	await expect.poll(framing).toEqual(zoomedFraming);
+	await stage.press('+');
+	await expect.poll(zoom).toBeGreaterThan(chosenZoom);
+	await stage.press('-');
+	await expect.poll(zoom).toBe(chosenZoom);
+	await stage.press('-');
+	await expect.poll(zoom).toBe(originalZoom);
+	const manualFraming = await framing();
+	await equipped.click();
+	await expect.poll(framing).toEqual(manualFraming);
+	await page.getByRole('button', { name: 'Reset scene zoom', exact: true }).click();
+	await expect.poll(framing).toEqual(desktopFraming);
+
+	await page.setViewportSize({ width: 320, height: 568 });
+	await expect(experience).toHaveClass(/sheet-layout/);
+	await expect(stage).toHaveAttribute('data-lineup', 'south');
+	const phoneFraming = await framing();
+	await shop.click();
+	await expect.poll(framing).toEqual(phoneFraming);
+	await equipped.click();
+	await expect.poll(framing).toEqual(phoneFraming);
+	await page.setViewportSize(viewport);
+	await shop.click();
+	const draftCase = page.locator('button[data-item-draft-case]').filter({ hasText: name });
+	const panel = page
+		.getByRole('region', { name, exact: true })
+		.and(page.locator('[data-item-draft-panel]'));
+	const saved = section(page, 'Legs').locator('button[data-tile]').filter({ hasText: name });
+	await page.locator('[data-trail="shop.newDrafts"]').click();
+	const form = page.getByRole('form', { name: 'New looks', exact: true });
+	await form.getByRole('button', { name: /^Where does it go\?: / }).click();
+	await page
+		.getByRole('menu', { name: 'Where does it go?' })
+		.getByRole('menuitemradio', { name: 'Legs', exact: true })
+		.click();
+	await form.getByText('Advanced', { exact: true }).click();
+	await form.getByRole('textbox', { name: 'Item name', exact: true }).fill(name);
+	await form.getByRole('textbox', { name: 'What is this?', exact: true }).fill('blue jeans');
+	await form.getByRole('slider', { name: 'How many looks?', exact: true }).press('Home');
+	await form.locator('input[type="file"]').setInputFiles({
+		name: 'jeans.png',
+		mimeType: 'image/png',
+		buffer: Buffer.from(await encodePngBytes(jeans('south', 0)))
+	});
+	await expect(form.getByText('PixelLab will receive your reference image.')).toBeVisible();
+	await form.getByRole('button', { name: /^Create looks/ }).click();
+	await expect(draftCase).toHaveAccessibleDescription('1 look');
+	await draftCase.click();
+	const drafts = panel.getByRole('group', { name: 'Looks', exact: true });
+	await expect(drafts.getByRole('button', { name: 'Empty', exact: true })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	const beforeComparison = await framing();
+	await drafts.getByRole('button', { name: /^Finished trousers\b/ }).click();
+	await expect(stage).toHaveAttribute('data-lineup', 'south');
+	await expect.poll(framing).toEqual(beforeComparison);
+	const addLook = panel.getByRole('button', {
+		name: 'Finish Finished trousers · ~10 gens',
+		exact: true
+	});
+	await addLook.evaluate((button) => button.setAttribute('data-test-original-action', ''));
+	await drafts.getByRole('button', { name: /^Finished trousers\b/ }).click();
+	await expect(addLook).toHaveAttribute('aria-busy', 'false');
+	await expect(addLook).toHaveAttribute('data-test-original-action', '');
+	await drafts.getByRole('button', { name: 'Empty', exact: true }).click();
+	await drafts.getByRole('button', { name: /^Finished trousers\b/ }).click({ button: 'right' });
+	await page.getByRole('menuitem', { name: 'Finish…', exact: true }).click();
+	const finish = page.getByRole('dialog', {
+		name: 'Finish Finished trousers',
+		exact: true
+	});
+	await expect(finish).toContainText(
+		'Draws the remaining standing views, then saves the look to Wardrobe.'
+	);
+	await expect(
+		finish.getByRole('button', { name: 'Where does it go?: Legs', exact: true })
+	).toBeDisabled();
+	await finish.getByText('Advanced', { exact: true }).click();
+	await expect(finish.getByText('Fit method', { exact: true })).toBeVisible();
+	await expect(finish.getByText('Direct edit', { exact: true })).toBeVisible();
+	await expect(finish.getByRole('combobox')).toHaveCount(0);
+	expect(posts).toEqual(['/v2/edit-animation-v2']);
+	await finish.getByRole('button', { name: 'Finish · ~10 gens', exact: true }).click();
+	await expect(finish).toBeHidden();
+	await expect.poll(() => outputs.size).toBe(2);
+	await expect(saved).toHaveCount(0);
+	await draftCase.click();
+	await expect(draftCase).toHaveAttribute('aria-expanded', 'false');
+	await expect(panel).toBeHidden();
+	await page.getByRole('button', { name: `More options for ${name}`, exact: true }).click();
+	await page
+		.getByRole('menu', { name: `More options for ${name}`, exact: true })
+		.getByRole('menuitem', { name: 'Move to Trash…', exact: true })
+		.click();
+	const pendingTrash = page.getByRole('alertdialog', { name: `Move ${name} to Trash?` });
+	await expect(
+		pendingTrash.getByRole('button', { name: 'Move to Trash', exact: true })
+	).toBeDisabled();
+	await expect(pendingTrash).toContainText('Wait until PixelLab is done drawing');
+	await pendingTrash.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await reloadStudio(page);
+	await equipmentGroup(page, 'Legs');
+	// A failed local publish leaves the paid look available for comparison in all returned views.
+	await page.evaluate((itemName) => {
+		const put = IDBObjectStore.prototype.put;
+		IDBObjectStore.prototype.put = function (value, key) {
+			if (
+				this.name === 'projects' &&
+				value?.manifest?.items?.some((item: { name: string }) => item.name === itemName)
+			)
+				throw new DOMException('Fixture publish failure', 'QuotaExceededError');
+			return put.call(this, value, key);
+		};
+	}, name);
+	finishSettled = true;
+	await shop.click();
+	await draftCase.click();
+	const normalFacing = (await stage.getAttribute('data-facing'))!;
+	const look = drafts.getByRole('button', { name: /^Finished trousers\b/ });
+	await look.click();
+	const frame = panel.getByRole('combobox', { name: 'Frame', exact: true });
+	const eastJeans = jeans('east', 0);
+	const sample = (47 * eastJeans.w + 45) * 4;
+	const denim = Array.from(eastJeans.data.slice(sample, sample + 4));
+	const showsJeans = () => tryOnStageShowsColor(page, denim);
+	await frame.selectOption('default/east/0');
+	await expect(stage).toHaveAttribute('data-facing', 'east');
+	await expect.poll(showsJeans).toBe(true);
+	await drafts.getByRole('button', { name: 'Empty', exact: true }).click();
+	await expect.poll(showsJeans).toBe(false);
+	await expect(stage).toHaveAttribute('data-facing', normalFacing);
+	await look.click();
+	await expect(frame).toHaveValue('default/east/0');
+	await expect.poll(showsJeans).toBe(true);
+
+	await reloadStudio(page);
+	await equipmentGroup(page, 'Legs');
+	await expect(saved).toHaveCount(1);
+	await shop.click();
+	await expect(draftCase).toHaveCount(0);
+	expect(posts).toEqual(['/v2/edit-animation-v2', '/v2/edit-animation-v2']);
+	const persisted = await page.evaluate(
+		({ projectName, itemName }) =>
+			new Promise<Manifest>((resolve, reject) => {
+				const open = indexedDB.open('pixeldoll');
+				open.onerror = () => reject(open.error);
+				open.onsuccess = () => {
+					const db = open.result;
+					const read = db.transaction('projects').objectStore('projects').getAll();
+					read.onerror = () => reject(read.error);
+					read.onsuccess = () => {
+						const records: { manifest?: Manifest }[] = read.result;
+						db.close();
+						const manifest = records.find(
+							(record) =>
+								record.manifest?.name === projectName &&
+								record.manifest.items.some((item) => item.name === itemName)
+						)?.manifest;
+						if (manifest) resolve(manifest);
+						else reject(new Error(`Saved item ${itemName} not found`));
+					};
+				};
+			}),
+		{ projectName: manifest.name, itemName: name }
+	);
+	expect(persisted.rig.animations.map(({ id }) => id)).toEqual(['default', 'walk', 'crouch']);
+	const item = persisted.items.find((item) => item.name === name)!;
+	expect(item.coverage?.slice().sort()).toEqual([
+		'default/east/0',
+		'default/north/0',
+		'default/south/0'
+	]);
+	expect(item.layers.map((layer) => Object.keys(layer.cells ?? {}))).toEqual([['default']]);
+});
+
 test('the item sheet offers one priced edit-images-v2 request and holds its result for review', async ({
 	page,
 	context
@@ -11552,6 +13214,31 @@ test('standing-first items quote standing and draw selected custom moves togethe
 		exact: true
 	});
 	await customWalkActions.scrollIntoViewIfNeeded();
+	// Rechecking the anchor after a layout change must reuse the row's gear eligibility.
+	const anchorChecks = await customWalkActions.evaluate(async (trigger) => {
+		const statePath = '/src/studio/state.svelte.ts';
+		const catalogPath = '/src/studio/tips/catalog.svelte.ts';
+		const { store } = await import(statePath);
+		const { catalog } = await import(catalogPath);
+		const tip = catalog.find(({ id }: { id: string }) => id === 'generate-items');
+		const images = store.project.images as Map<string, unknown>;
+		const get = images.get;
+		let reads = 0;
+		images.get = (key) => {
+			reads++;
+			return get.call(images, key);
+		};
+		try {
+			const first = tip.anchor() === trigger;
+			const planned = reads > 0;
+			reads = 0;
+			const second = tip.anchor() === trigger;
+			return { first, planned, second, repeatedReads: reads };
+		} finally {
+			Reflect.deleteProperty(images, 'get');
+		}
+	});
+	expect(anchorChecks).toEqual({ first: true, planned: true, second: true, repeatedReads: 0 });
 	await page.evaluate(() => {
 		const key = 'pixeldoll.tips';
 		const saved: string[] = JSON.parse(localStorage.getItem(key) ?? '[]');
@@ -11560,11 +13247,8 @@ test('standing-first items quote standing and draw selected custom moves togethe
 		window.dispatchEvent(new StorageEvent('storage', { key, newValue: next }));
 	});
 	await expect(page.getByRole('heading', { name: 'Fit gear to this move' })).toBeVisible();
-	await page.getByRole('button', { name: 'More actions for Custom walk', exact: true }).click();
-	await expect(page.getByRole('menuitem', { name: 'View and edit…', exact: true })).toHaveAttribute(
-		'data-tip-anchor',
-		'generate-items'
-	);
+	await expect(customWalkActions).toHaveAttribute('data-tip-revealed', '');
+	await customWalkActions.click();
 	await openClipTool(page, /^Generate items/);
 	const picker = page.getByRole('dialog', { name: 'Generate items for Custom walk', exact: true });
 	await expect(page.getByRole('heading', { name: 'Fit gear to this move' })).toHaveCount(0);
@@ -12728,6 +14412,36 @@ async function openItemDetails(page: Page, name: string) {
 
 const itemMenu = (page: Page) => page.locator('#item-menu');
 
+test('Studio list actions have consistent spacing and room for keyboard focus', async ({
+	page
+}) => {
+	await editableCopy(page);
+	for (const [tab, label] of [
+		['Outfits', 'Save current look'],
+		['Moves', 'New move…'],
+		['States', 'New state…']
+	] as const) {
+		await equipmentMode(page, tab);
+		const action = page.getByRole('button', { name: label, exact: true });
+		await page.keyboard.press('Tab');
+		await action.focus();
+		await expect(action).toHaveCSS('outline-style', 'solid');
+		const geometry = await action.evaluate((button) => {
+			const bounds = button.getBoundingClientRect();
+			const list = button.previousElementSibling!.getBoundingClientRect();
+			const scroll = button.closest('.panel-list')!.getBoundingClientRect();
+			const ring = getComputedStyle(button);
+			return {
+				gap: bounds.top - list.bottom,
+				clearance: bounds.left - scroll.left,
+				outline: parseFloat(ring.outlineWidth) + parseFloat(ring.outlineOffset)
+			};
+		});
+		expect.soft(geometry.gap, tab).toBeCloseTo(8);
+		expect.soft(geometry.clearance, tab).toBeGreaterThanOrEqual(geometry.outline);
+	}
+});
+
 for (const kind of ['outfit', 'move'] as const) {
 	test(`${kind} actions share mouse, keyboard and touch menus, download scoped ZIPs, and delete safely`, async ({
 		page
@@ -12741,8 +14455,14 @@ for (const kind of ['outfit', 'move'] as const) {
 				.getByRole('button', { name: /^Wizard hat(,|$)/ })
 				.click();
 			await equipmentMode(page, 'Outfits');
-			await page.getByRole('button', { name: 'Save current look', exact: true }).click();
-			await page.getByRole('textbox', { name: 'Outfit name' }).fill(name);
+			const saveLook = page.getByRole('button', { name: 'Save current look', exact: true });
+			const outfitName = page.getByRole('textbox', { name: 'Outfit name' });
+			await saveLook.click();
+			await outfitName.press('Escape');
+			await expect(outfitName).toHaveCount(0);
+			await expect(saveLook).toBeFocused();
+			await saveLook.click();
+			await outfitName.fill(name);
 			await page.getByRole('button', { name: 'Save', exact: true }).click();
 		} else name = 'Walk';
 		const row =
@@ -13114,10 +14834,33 @@ test('item tiles open their own menu by ⋮, right-click and Shift+F10, and Esca
 	expect(status.x).toBeCloseTo(tile.x + 7, 0);
 	expect(status.x + status.width).toBeLessThan(hit.x);
 	// Category actions retain their contextual 44 px targets.
-	for (const name of ['Random head item', 'New head item']) {
+	const categoryMore = head.getByRole('button', { name: 'More actions for Head', exact: true });
+	const categoryPlus = head.getByRole('button', { name: 'New head item', exact: true });
+	const title = head.locator('[data-slot-button="head"]');
+	const header = head.locator('.wardrobe-section-head');
+	await expect(categoryMore).toHaveCSS('pointer-events', 'none');
+	await expect(categoryPlus).toHaveCSS('pointer-events', 'none');
+	await expect(title.locator('.bu-section-count > [aria-hidden]')).toHaveText('2');
+	const restingWidth = (await title.boundingBox())!.width;
+	expect(restingWidth).toBeCloseTo((await header.boundingBox())!.width, 0);
+	await page.keyboard.press('Tab');
+	await title.focus();
+	await page.keyboard.press('Tab');
+	await expect(categoryPlus).toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(categoryMore).toBeFocused();
+	await page.getByRole('tab', { name: 'Wardrobe', exact: true }).focus();
+	await hat.hover();
+	await expect(categoryMore).toHaveCSS('pointer-events', 'auto');
+	expect((await title.boundingBox())!.width).toBeLessThan(restingWidth);
+	for (const name of ['New head item', 'More actions for Head']) {
 		const box = (await head.getByRole('button', { name, exact: true }).boundingBox())!;
 		expect(Math.min(box.width, box.height), name).toBeGreaterThanOrEqual(44);
 	}
+	const plus = (await head
+		.getByRole('button', { name: 'New head item', exact: true })
+		.boundingBox())!;
+	expect((await categoryMore.boundingBox())!.x - (plus.x + plus.width)).toBeCloseTo(2, 0);
 	// Empty and New tiles have no menu.
 	await expect(head.getByRole('button', { name: /^More options for Empty/ })).toHaveCount(0);
 
@@ -13233,13 +14976,15 @@ test('item tiles open their own menu by ⋮, right-click and Shift+F10, and Esca
 	const deleteAlert = page.getByRole('alertdialog', { name: 'Move Wizard hat to Trash?' });
 	await expect(itemMenu(page)).not.toBeVisible();
 	await expect(deleteAlert.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
-	// Focus then lands on the next tile in the category, else the previous one (Empty at least), never the paid
-	// New item button.
+	// Focus lands on an item or Empty. Creation controls are outside the equipment sequence.
 	const neighbor = await hat.evaluate((tile) => {
-		const tiles = [...tile.closest('.slot-tiles')!.querySelectorAll<HTMLElement>('.bu-tile')];
+		const tiles = [
+			...tile.closest('.slot-tiles')!.querySelectorAll<HTMLElement>('[data-row], [data-tile]')
+		];
 		const at = tiles.indexOf(tile as HTMLElement);
 		return (tiles[at + 1] ?? tiles[at - 1]).getAttribute('aria-label')!;
 	});
+	expect(neighbor).toBeTruthy();
 	await deleteAlert.getByRole('button', { name: 'Move to Trash', exact: true }).click();
 	await expect(hat).toHaveCount(0);
 	await expect(grid.locator('.shared-tile', { hasText: 'Wizard hat' })).toHaveAccessibleName(
@@ -13289,6 +15034,15 @@ test('tile status shows on the tile and in its name, and Recolor opens the item�
 		.getByRole('group', { name: 'Hide other items while worn', exact: true })
 		.getByRole('switch', { name: 'Hair', exact: true });
 	await expect(hairChip).not.toBeChecked();
+	// Hair is trimmed under the helmet by default; showing all of it is an explicit, undoable choice.
+	const wholeHair = details.getByRole('switch', { name: 'Show all of Hair under it', exact: true });
+	await expect(wholeHair).not.toBeChecked();
+	await expect(details).toContainText('This item may partly cover Hair.');
+	await wholeHair.click();
+	await expect(wholeHair).toBeChecked();
+	await expect(details).not.toContainText('This item may partly cover Hair.');
+	await wholeHair.click();
+	await expect(wholeHair).not.toBeChecked();
 	await hairChip.click();
 	// The chip itself shows the saved hide (the manifest is raw state, refreshed through doc.rev).
 	await expect(hairChip).toBeChecked();
@@ -14056,6 +15810,59 @@ test('a hand item can be two-handed, takes both hands, and offers a matching ite
 	expect(posts).toEqual([]);
 });
 
+async function copyDemoForRowActions(page: Page) {
+	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	await page.getByRole('button', { name: 'Make editable copy', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'Adventurer copy', exact: true })).toBeVisible();
+}
+
+test('Outfits, Moves and States give names room until More is visible on desktop', async ({
+	page
+}) => {
+	await page.addInitScript(() => localStorage.setItem('pixeldoll.agentKey', 'off'));
+	await openStudio(page, '/#/');
+	await copyDemoForRowActions(page);
+	for (const tab of ['Outfits', 'Moves', 'States'] as const) {
+		await equipmentMode(page, tab);
+		const row = page.locator('.equipment-scroll .character-entry:visible').first();
+		const pick = row.locator(':is(.row, .move-row)');
+		const title = pick.locator('.move-text > b');
+		const more = row.locator('.character-more');
+		await page.mouse.move(0, 0);
+		await expect(more).toHaveCSS('opacity', '0');
+		await expect(title).toHaveCSS('text-overflow', 'ellipsis');
+		const idleWidth = (await title.boundingBox())!.width;
+		const rowBounds = await pick.boundingBox();
+
+		await title.hover();
+		await expect(more).toHaveCSS('opacity', '1');
+		const shown = (await title.boundingBox())!;
+		const moreBounds = (await more.boundingBox())!;
+		expect(shown.width).toBeLessThan(idleWidth);
+		expect(shown.x + shown.width).toBeLessThanOrEqual(moreBounds.x);
+		expect(await pick.boundingBox()).toEqual(rowBounds);
+
+		await page.mouse.move(0, 0);
+		await expect(more).toHaveCSS('opacity', '0');
+		expect((await title.boundingBox())!.width).toBe(idleWidth);
+
+		await page.keyboard.press('Tab');
+		await pick.focus();
+		await expect(more).toHaveCSS('opacity', '1');
+		expect((await title.boundingBox())!.width).toBe(shown.width);
+		await page.keyboard.press('Tab');
+		await expect(more).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(more).toHaveAttribute('aria-expanded', 'true');
+		await expect(more).toHaveCSS('opacity', '1');
+		expect((await title.boundingBox())!.width).toBe(shown.width);
+		await page.keyboard.press('Escape');
+		await expect(more).toBeFocused();
+		await expect(more).toHaveCSS('opacity', '1');
+		expect((await title.boundingBox())!.width).toBe(shown.width);
+	}
+});
+
 test.describe('row and tile actions on a touch screen', () => {
 	test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
@@ -14073,10 +15880,19 @@ test.describe('row and tile actions on a touch screen', () => {
 			.getByRole('button', { name: /^More options for / })
 			.first();
 		await expect(tile).toHaveCSS('opacity', '1');
-		await equipmentMode(page, 'Outfits');
-		await expect(page.locator('.outfits .character-more').first()).toHaveCSS('opacity', '1');
-		await equipmentMode(page, 'Moves');
-		await expect(page.locator('.move-list .character-more').first()).toHaveCSS('opacity', '1');
+		await copyDemoForRowActions(page);
+		for (const tab of ['Outfits', 'Moves', 'States'] as const) {
+			await equipmentMode(page, tab);
+			const row = page.locator('.equipment-scroll .character-entry:visible').first();
+			const more = row.locator('.character-more');
+			await expect(more).toHaveCSS('opacity', '1');
+			const title = (await row.locator('.move-text > b').boundingBox())!;
+			expect(title.x + title.width).toBeLessThanOrEqual((await more.boundingBox())!.x);
+			await more.tap();
+			await expect(more).toHaveAttribute('aria-expanded', 'true');
+			await page.keyboard.press('Escape');
+			await expect(more).toHaveAttribute('aria-expanded', 'false');
+		}
 		expect(
 			await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)
 		).toBe(false);
@@ -14293,21 +16109,11 @@ test('a deleted item comes back from the notice, the history and the Trash after
 	await settings.getByRole('button', { name: 'Trash', exact: true }).click();
 	const recently = settings.getByRole('region', { name: 'Trash', exact: true });
 	await expect(recently).toContainText('Red cape');
-	// The first press only asks, in place; Escape takes the question back and a second press restores.
+	// A single keyboard activation restores a recoverable row.
 	const row = recently.getByRole('button', { name: 'Restore Red cape', exact: true });
-	const asking = recently.getByRole('button', {
-		name: 'Press again to restore Red cape',
-		exact: true
-	});
-	await row.click();
-	await expect(asking).toBeFocused();
-	await expect(asking).toContainText('Press again to restore');
-	await page.keyboard.press('Escape');
-	await expect(row).toBeFocused();
-	await expect(settings).toBeVisible();
-	await page.keyboard.press('Enter');
-	await expect(asking).toBeFocused();
-	await page.keyboard.press('Enter');
+	await expect(row.getByText('Restore', { exact: true })).toBeVisible();
+	await row.press('Enter');
+	await expect(row).toHaveCount(0);
 	await expect(page.getByText('Restored Red cape')).toBeVisible();
 	await settings.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(tile()).toHaveCount(1);

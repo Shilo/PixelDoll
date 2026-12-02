@@ -557,9 +557,9 @@
 	opener={importing || isDemo()
 		? undefined
 		: {
-				label: t('moveImport.importStates'),
+				label: t('moveImport.import'),
 				icon: Import,
-				iconOnly: true,
+				compact: true,
 				onclick: () => page(true)
 			}}
 	footer={importing ? (importer.ready ? importFoot : undefined) : footer}

@@ -1,5 +1,6 @@
 // Every finished item of the user's other saved characters, offered in the wardrobe. Built from the saved records only:
 // nothing is persisted. Fit checks read the frames they compare, and thumbnails load lazily.
+import { outfitOnlyItem } from './outfit-items.ts';
 import * as db from '../store/db.ts';
 import { decodePng, type Img } from '../image/png.ts';
 import { recolor } from '../dress/dress.ts';
@@ -41,6 +42,7 @@ const BUNDLED_AT = '1970-01-01T00:00:00.000Z';
 
 const shareable = (m: Manifest, item: Item) =>
 	item.status === 'accepted' &&
+	!outfitOnlyItem(item) &&
 	item.id !== m.rig.baseItem &&
 	item.slot !== 'body' &&
 	!item.variantOf &&
@@ -63,7 +65,9 @@ export const forgetFits = () => {
 /** Accepted items that suppress the matching offers from other characters. */
 export const ownedItemKeys = (targetId: string, target: Manifest | null) =>
 	new Set(
-		target?.items.filter((it) => it.status === 'accepted').map((it) => itemKey(it, targetId))
+		target?.items
+			.filter((it) => it.status === 'accepted' && !outfitOnlyItem(it))
+			.map((it) => itemKey(it, targetId))
 	);
 
 /** Items of the other characters, saved and `bundled` (the demo, an imported ZIP), without ones this character already has;

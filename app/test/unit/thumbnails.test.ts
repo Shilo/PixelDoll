@@ -18,7 +18,7 @@ import { crop } from '../../src/studio/model.ts';
 import {
 	buildPresentation,
 	renderPresentation,
-	southStill
+	portraitStill
 } from '../../src/studio/experience/presentation.ts';
 
 test('selected thumbnails share composition and cropping until their outfit or artwork changes', async () => {
@@ -113,7 +113,7 @@ test('static outfit trimming preserves the full padded weapon silhouette and fai
 		}
 	];
 	const assets = buildPresentation(project);
-	const still = renderPresentation(assets, { main_hand: weapon.id }, southStill(assets));
+	const still = renderPresentation(assets, { main_hand: weapon.id }, portraitStill(assets));
 	const trimmed = crop(still.image!)!;
 	expect([still.image!.w, still.image!.h]).toEqual([160, 96]);
 	expect([trimmed.w, trimmed.h]).toEqual([156, 86]);

@@ -31,7 +31,7 @@ Do not claim these rules establish which categories are statistically most commo
 
 ## 2. Built-in catalog and production defaults
 
-Keep current readable keys while presenting clear labels. Cosmetic cleanup does not justify rekeying exports. `arms` means Hands in the UI; `torso_inner` now means Body. Call the frozen character Base in user-facing equipment discussion to distinguish it from the Body slot. The catalog and behavior resolver now live in `app/src/lib/items/slots.ts`, re-exported by `items.ts`. Underwear is implemented as a new profile, but new AI-generated underwear quality remains unqualified.
+Keep current readable keys while presenting clear labels. Cosmetic cleanup does not justify rekeying exports. `torso_inner` means Body. `arms` means Hands and `arm_acc` the hidden Arms category for bracers. Exports name every built-in category after its English label in snake case (`torso_inner` exports as `body`, `arms` as `hands`, Base as `base`); saved keys never change (`EXPORT_SLOT_NAMES` in `app/src/lib/items/slots.ts`). Call the frozen character Base in user-facing equipment discussion to distinguish it from the Body slot. The catalog and behavior resolver now live in `app/src/lib/items/slots.ts`, re-exported by `items.ts`. Underwear is implemented as a new profile, but new AI-generated underwear quality remains unqualified.
 
 | Label       | Permanent key | Initially | Class | Authoring anchor | Foreground z | Background z |
 | ----------- | ------------- | --------- | ----- | ---------------- | ------------ | ------------ |
@@ -50,6 +50,7 @@ Keep current readable keys while presenting clear labels. Cosmetic cleanup does 
 | Waist       | `waist`       | Hidden    | worn  | hip              | 50           | none         |
 | Neck        | `neck`        | Hidden    | rigid | neck             | 80           | none         |
 | Shoulders   | `shoulders`   | Hidden    | worn  | neck             | 65           | none         |
+| Arms        | `arm_acc`     | Hidden    | worn  | hand_r           | 72           | none         |
 | Underwear   | `underwear`   | Hidden    | worn  | hip              | 15 proposed  | none         |
 
 The body is z10. Hair declares bg3 in SLOTS but the current unconditional ladder override resolves it to 5. Both held background layers become z5 for south, southeast, east, west and southwest. For original non-mirrored west, southwest and northwest, off-hand foreground becomes z155; its background is ordered above the main-hand background (6 for west/southwest and 2 for northwest). Preserve source-facing and mirroring semantics rather than flattening these into one depth.
