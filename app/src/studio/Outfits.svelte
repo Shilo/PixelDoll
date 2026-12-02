@@ -129,9 +129,15 @@
 					{/each}
 				</ul>
 				{#if naming}
+					<!-- svelte-ignore a11y_no_noninteractive_element_interactions (Handle Escape from any focused form control.) -->
 					<form
 						class="inline-form"
 						data-update-draft
+						onkeydown={(event) => {
+							if (event.key !== 'Escape' || event.isComposing) return;
+							event.preventDefault();
+							void closeForm();
+						}}
 						onsubmit={(e) => {
 							e.preventDefault();
 							saveOutfit();

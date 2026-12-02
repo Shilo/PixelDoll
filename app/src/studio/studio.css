@@ -875,7 +875,8 @@ dialog select option {
 	min-width: 0;
 	width: auto;
 }
-.panel-list:has(> .outfits) {
+/* Give outlines room inside the scroll box while keeping the rows aligned with the tabs. */
+.panel-list:has(> :is(.outfits, .clip-panel)) {
 	margin-left: -5px;
 	padding-left: 5px;
 }
