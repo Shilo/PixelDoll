@@ -449,17 +449,17 @@ test('exports ship precut source layers and exact integer hip registration only 
 	expect(
 		on.entries.filter(({ name }) => name.startsWith('sprites/actions/')).map(({ name }) => name)
 	).toEqual([
-		'sprites/actions/lower/body/base/main/walk.png',
-		'sprites/actions/upper/body/base/main/slash.png'
+		'sprites/actions/lower/base/base/main/walk.png',
+		'sprites/actions/upper/base/base/main/slash.png'
 	]);
 	expect(m.items.find(({ id }) => id === 'base')?.layers[0].actionSheets).toEqual({
-		lower: { walk: 'sprites/actions/lower/body/base/main/walk.png' },
-		upper: { slash: 'sprites/actions/upper/body/base/main/slash.png' }
+		lower: { walk: 'sprites/actions/lower/base/base/main/walk.png' },
+		upper: { slash: 'sprites/actions/upper/base/base/main/slash.png' }
 	});
 	expect(m.items.find(({ id }) => id === 'sword')?.layers[0].actionSheets?.upper?.slash).toBe(
 		'sprites/layers/main_hand/sword/main/slash.png'
 	);
-	const upper = on.entries.find((f) => f.name === 'sprites/actions/upper/body/base/main/slash.png');
+	const upper = on.entries.find((f) => f.name === 'sprites/actions/upper/base/base/main/slash.png');
 	expect(upper).toBeDefined();
 	const image = await decodePngBytes(upper!.data);
 	expect(image.data[(40 * image.w + 32) * 4 + 3]).toBe(0);

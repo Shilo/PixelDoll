@@ -48,7 +48,7 @@ export function appearanceCopyViews(
 
 export const appearanceReviewHold = () =>
 	new LocalizedError(
-		'Save or discard the appearance preview before changing its source.',
+		'Save or discard the appearance preview in Activity before changing its source.',
 		'appearance.reviewPending'
 	);
 

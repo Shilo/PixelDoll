@@ -248,7 +248,7 @@ test.each(cases)(
 		const m = JSON.parse(text.decode(files.get('manifest.json'))) as Manifest;
 		const unity = JSON.parse(text.decode(files.get('unity/pixeldoll_unity.json')));
 		expect(unity.directions).toEqual(requested);
-		const visibleBody = m.items.find((it) => it.id === m.presets[0].items.body)!;
+		const visibleBody = m.items.find((it) => it.id === m.presets[0].items.base)!;
 		const grid = await decodePngBytes(files.get(visibleBody.layers[0].sheets!.idle)!);
 		expect(grid).toMatchObject({ w: 128, h: requested.length * 64 });
 		const westY = requested.indexOf('west') * 64;

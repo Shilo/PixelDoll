@@ -29,8 +29,14 @@
 	import { LoaderCircle } from '../icons.ts';
 	import StageLoading from './StageLoading.svelte';
 	import { displayDirection, displayDirectionInSentence } from '../displayDirection.ts';
-	import type { DirectionName, Item } from '../../lib/store/manifest.ts';
-	import { bakedFrame, unionFrame, type Frame } from '../../lib/compose/compose.ts';
+	import type { DirectionName, Item, Project } from '../../lib/store/manifest.ts';
+	import {
+		bakedFrame,
+		composeCell,
+		settleHands,
+		unionFrame,
+		type Frame
+	} from '../../lib/compose/compose.ts';
 	import { paintedFrame, reachFrame, actorScale, previewBounds, framePosition } from './bounds.ts';
 	import { inspectionLineup, planLineup, slideLineup } from './lineup.ts';
 	import {
@@ -53,6 +59,7 @@
 		type MountViewResult
 	} from './mounts.ts';
 	import type { Img } from '../../lib/image/png.ts';
+	import { addMockupLayer } from '../variationMockup.svelte.ts';
 	import { splitMountedRider } from './mountLegs.ts';
 	import { activeRiderPose, legsKept } from './riderPose.ts';
 	import { currentLiveClips, currentLiveLayering } from './liveViews.ts';
@@ -104,6 +111,7 @@
 	} from './movement.ts';
 	let {
 		missing = $bindable(null),
+		fitting,
 		place,
 		inputLayout,
 		panelFit,
@@ -114,6 +122,18 @@
 		oncharacteractions
 	}: {
 		missing: { clip: string; direction: DirectionName; items: Item[] } | null;
+		fitting?:
+			| { direction: DirectionName; layer: Img | null }
+			| {
+					direction: DirectionName;
+					clip: string;
+					cell: number;
+					slot: string;
+					item?: string;
+					empty?: boolean;
+					project: Project;
+			  };
+
 		place: Layout;
 		inputLayout: Layout;
 		panelFit?: { open: Layout; closed: Layout };
@@ -464,6 +484,7 @@
 	function previewFacing() {
 		if (
 			experience.mode !== 'preview' ||
+			(fitting && 'project' in fitting) ||
 			!availability ||
 			ui.sheet ||
 			document.activeElement !== host
@@ -957,7 +978,8 @@
 			presentation: Presentation,
 			mounted: ReturnType<typeof mountedPresentation>,
 			result: ReturnType<typeof renderPresentation>,
-			source: HTMLCanvasElement
+			source: HTMLCanvasElement,
+			project = available.project
 		) => {
 			let legs: ReturnType<typeof splitMountedRider> | null = null;
 			if (mounted?.view && result.image && presentation.clip && presentation.direction) {
@@ -973,7 +995,7 @@
 					legs = cached.result;
 				} else {
 					legs = splitMountedRider(
-						available.project,
+						project,
 						result.image,
 						result.frame,
 						clip,
@@ -991,6 +1013,8 @@
 			}
 			return { mounted, source: legs ? mountCanvas(legs.image) : source, legs };
 		};
+		let paintedFitting: typeof fitting;
+		let paintedProject: Project | undefined;
 		const drawActor = (
 			actor: ReturnType<typeof prepareActor>,
 			left: number,
@@ -1058,6 +1082,8 @@
 			// The feet sit just above the playback bar in every view; only a Preview lineup lifts them to clear its ring.
 			const anchor = { x: place.feet.x, y: place.feet.y };
 			const live = experience.mode !== 'preview';
+			const fittingPose = fitting && 'project' in fitting ? fitting : undefined;
+			const stageDirection = fittingPose?.direction ?? ui.dir;
 			const room = heroRoom(place);
 			const inspecting = !live && experience.sceneZoom !== null;
 			const sliding =
@@ -1067,16 +1093,20 @@
 			// Preview fills a wide stage with a lineup of facings; the live views keep one moving actor.
 			const fittedRow =
 				!live && fitFrame ? (sliding?.lineup ?? previewLineup(place, fitFrame, dpr, room)) : null;
-			const row =
-				inspecting && fittedRow && fitFrame
-					? inspectionLineup({
-							available: lineupDirections,
-							selected: ui.dir,
-							body: fitFrame,
-							reach: reach ?? fitFrame,
-							scale: fittedRow.scale
-						})
-					: fittedRow;
+			// Try on draws one actor in the same slot and scale as the selected Preview facing.
+			const framingRow =
+				fitting && !fittingPose
+					? undefined
+					: inspecting && fittedRow && fitFrame
+						? inspectionLineup({
+								available: lineupDirections,
+								selected: ui.dir,
+								body: fitFrame,
+								reach: reach ?? fitFrame,
+								scale: fittedRow.scale
+							})
+						: fittedRow;
+			const row = fitting ? undefined : framingRow;
 			// The live views stand the body at the stage's middle with its whole reach in view: every wardrobe item (worn
 			// or not, so dressing never reframes the scene), the mount and the jump's apex (geometry.ts liveFrame).
 			const standing = bodyBounds?.facings.get(ui.dir)?.standingHeight ?? fitFrame?.h ?? 0;
@@ -1089,7 +1119,7 @@
 					}
 				: null;
 			const fit =
-				row?.scale ??
+				framingRow?.scale ??
 				(fitFrame
 					? liveReach
 						? // Never larger than Preview's own fit of the body, unless Preview has no room at all (a squat window).
@@ -1147,7 +1177,7 @@
 			};
 			// Use the selected facing, not a lineup's center: even-count lineups place it away from the middle.
 			const focus = {
-				x: anchor.x + (row?.offsets[row.facings.indexOf(ui.dir)] ?? 0),
+				x: anchor.x + (framingRow?.offsets[framingRow.facings.indexOf(ui.dir)] ?? 0),
 				y: anchor.y
 			};
 			// The selected facing's fit in CSS px per art px; the shared zoom is absolute (zoom.ts).
@@ -1201,8 +1231,8 @@
 					? cameraFramePosition(frame, point, scale, zoom, dpr)
 					: framePosition(frame, point, scale, dpr);
 			const horizontal = { ...clearance, t: -Infinity, b: Infinity };
-			const visibleFacings = (row?.facings ?? [ui.dir]).filter((direction) => {
-				if (direction === ui.dir || !inspecting) return true;
+			const visibleFacings = (row?.facings ?? [stageDirection]).filter((direction) => {
+				if (direction === stageDirection || !inspecting) return true;
 				const box =
 					mountedReach.get(direction) ??
 					shownReach.get(direction) ??
@@ -1449,9 +1479,32 @@
 			experience.mountLegIssue = '';
 			delete host.dataset.mountLegIssue;
 			if (a) {
-				let p = loco ?? resolvePreview(a, { clip: ui.anim, direction: ui.dir }),
+				let p: Presentation,
 					actionCell: number | null = null;
-				if (loco) {
+				if (fittingPose) {
+					const { clip, direction, cell } = fittingPose;
+					p = {
+						kind: 'still',
+						moving: false,
+						requestedClip: clip,
+						intendedDirection: direction,
+						direction,
+						clip,
+						cell,
+						issue: null,
+						issueKey: null,
+						loading: a.loading
+					};
+				} else
+					p =
+						loco ??
+						resolvePreview(
+							a,
+							fitting
+								? { clip: 'walk', direction: fitting.direction }
+								: { clip: ui.anim, direction: ui.dir }
+						);
+				if (!fittingPose && loco) {
 					const flying = airborne(actions.jump);
 					// The shown action: an attack, else the Jump art for the walking facing, else the walk itself.
 					const flight =
@@ -1474,11 +1527,15 @@
 					);
 				}
 				experience.presentation = p.kind;
-				const cell = live
-					? (actionCell ?? clock?.cell ?? p.cell)
-					: p.kind === 'animation'
-						? view.cell
-						: p.cell;
+				const cell = fitting
+					? 'cell' in fitting
+						? fitting.cell
+						: 0
+					: live
+						? (actionCell ?? clock?.cell ?? p.cell)
+						: p.kind === 'animation'
+							? view.cell
+							: p.cell;
 				if (layeredAttack !== actions.attack) {
 					layeredAttack = actions.attack;
 					const layering = currentLiveLayering(doc.id);
@@ -1515,10 +1572,58 @@
 					cell,
 					view.items,
 					doc.rev,
+					fitting?.direction,
 					lower && [lower.pose.clip, lower.pose.direction, lower.cell, lower.waist]
 				]);
-				if (lastProject !== a || nextKey !== renderKey) {
+				if (lastProject !== a || nextKey !== renderKey || fitting !== paintedFitting) {
+					paintedFitting = fitting;
+					paintedProject = undefined;
 					imageCache = renderPresentation(a, view.items, p, cell, undefined, lower);
+					if (fittingPose) {
+						const candidate = fittingPose.project.manifest.items.find(
+							(entry) => entry.id === fittingPose.item
+						);
+						const project = candidate
+							? {
+									manifest: {
+										...a.project.manifest,
+										slots: a.project.manifest.slots.some((slot) => slot.id === fittingPose.slot)
+											? a.project.manifest.slots
+											: fittingPose.project.manifest.slots,
+										items: [...a.project.manifest.items, candidate]
+									},
+									images: new Map([...fittingPose.project.images, ...a.project.images]),
+									layerImages: a.project.layerImages
+								}
+							: a.project;
+						paintedProject = project;
+						const items = fittingPose.empty
+							? { ...view.items, [fittingPose.slot]: null }
+							: candidate
+								? settleHands(
+										project.manifest,
+										{ ...view.items, [fittingPose.slot]: candidate.id },
+										fittingPose.slot
+									).items
+								: view.items;
+						const frame = bakedFrame(project.manifest);
+						imageCache = {
+							...imageCache,
+							frame,
+							composition: { items, cell },
+							image: composeCell(
+								project,
+								items,
+								fittingPose.clip,
+								fittingPose.direction,
+								fittingPose.cell,
+								frame
+							),
+							hiddenItems: [],
+							loadingItems: []
+						};
+					} else if (fitting && 'layer' in fitting && fitting.layer && imageCache.image)
+						imageCache.image = addMockupLayer(imageCache.image, imageCache.frame, fitting.layer);
 					if (lower && !imageCache.attackLayered) {
 						attackLayerFallback = imageCache.attackFallback ?? '';
 						attackLower = undefined;
@@ -1581,10 +1686,10 @@
 				host.dataset.attackCell = actionCell === null || !actions.attack ? '' : String(actionCell);
 				host.dataset.attackLayered = String(!!lower && imageCache?.attackLayered === true);
 				host.dataset.attackFallback = attackLayerFallback;
-				const intendedMount = loco?.intendedDirection ?? loco?.direction ?? ui.dir;
+				const intendedMount = loco?.intendedDirection ?? loco?.direction ?? stageDirection;
 				const mountFacing = mountSupportsFacing(intendedMount)
 					? intendedMount
-					: (loco?.direction ?? ui.dir);
+					: (loco?.direction ?? stageDirection);
 				host.dataset.mountFacing = mountVisible ? mountFacing : '';
 				const mounted = mountedPresentation(mountFacing, p);
 				mountIssue =
@@ -1599,7 +1704,7 @@
 							: 0;
 				delete host.dataset.mountLegs;
 				delete host.dataset.mountLegSource;
-				const actor = result ? prepareActor(a, p, mounted, result, source) : null;
+				const actor = result ? prepareActor(a, p, mounted, result, source, paintedProject) : null;
 				const legResult = actor?.legs;
 				if (legResult) {
 					const axial =
@@ -1643,17 +1748,19 @@
 								? zoomPoint(anchor, options.zoom.anchor, options.zoom.value, options.zoom.offset)
 								: anchor;
 					const fit = fitFrame ?? frame,
-						scale = live ? shared.scale : (row?.scale ?? actorScale(fit, room, dpr)),
+						scale = live ? shared.scale : (framingRow?.scale ?? actorScale(fit, room, dpr)),
 						hero = heroNow;
 					if (hero !== experience.heroHeight) experience.heroHeight = hero;
 					const snap = (n: number) => Math.round(n * dpr) / dpr;
 					const facings = visibleFacings,
-						at = (d: DirectionName) => point.x + (row?.offsets[row.facings.indexOf(d)] ?? 0);
+						at = (d: DirectionName) =>
+							point.x +
+							(fittingPose ? focus.x - anchor.x : (row?.offsets[row.facings.indexOf(d)] ?? 0));
 					const origin = (d: DirectionName) => grounding?.facings.get(d),
 						selectedOrigin = origin((mounted?.view && mountFacing) || p.direction || ui.dir);
 					const { x, y } = drawPosition(
 						{ x: frame.x + (selectedOrigin?.x ?? 0), y: frame.y + (selectedOrigin?.y ?? 0) },
-						{ x: at(ui.dir), y: point.y },
+						{ x: at(stageDirection), y: point.y },
 						scale
 					);
 					// A jump lifts the drawn actor (and its mount) off the floor point; the pivot never moves.
@@ -1663,36 +1770,37 @@
 					actorAt = live
 						? { x: point.x, y: point.y - lift - standing / 2, r: Math.max(12, standing / 5) }
 						: null;
-					picks = live
-						? []
-						: facings.map((direction) => {
-								const box =
-									mountedReach.get(direction) ?? facingReach.get(direction) ?? reach ?? fit;
-								const pivot = {
-									x: frame.x + (origin(direction)?.x ?? 0),
-									y: frame.y + (origin(direction)?.y ?? 0)
-								};
-								const drawn = drawPosition(pivot, { x: at(direction), y: point.y }, scale);
-								const left = drawn.x + (pivot.x - box.x) * scale;
-								const top = drawn.y + (pivot.y - box.y) * scale;
-								return {
-									direction,
-									...zoomBox(
-										{
-											l: left,
-											r: left + box.w * scale,
-											t: top,
-											b: top + box.h * scale
-										},
-										zoom.anchor,
-										zoom.value,
-										zoom.offset
-									)
-								};
-							});
+					picks =
+						live || fittingPose
+							? []
+							: facings.map((direction) => {
+									const box =
+										mountedReach.get(direction) ?? facingReach.get(direction) ?? reach ?? fit;
+									const pivot = {
+										x: frame.x + (origin(direction)?.x ?? 0),
+										y: frame.y + (origin(direction)?.y ?? 0)
+									};
+									const drawn = drawPosition(pivot, { x: at(direction), y: point.y }, scale);
+									const left = drawn.x + (pivot.x - box.x) * scale;
+									const top = drawn.y + (pivot.y - box.y) * scale;
+									return {
+										direction,
+										...zoomBox(
+											{
+												l: left,
+												r: left + box.w * scale,
+												t: top,
+												b: top + box.h * scale
+											},
+											zoom.anchor,
+											zoom.value,
+											zoom.offset
+										)
+									};
+								});
 					updateHover();
 					const others = facings
-						.filter((direction) => direction !== ui.dir)
+						.filter((direction) => direction !== stageDirection)
 						.map((direction) => {
 							const entry = companion(a, direction, view.cell);
 							if (entry.result.notice)
@@ -1823,7 +1931,7 @@
 					const mountIndex = actor ? drawActor(actor, x, y - lift, scale) : null;
 					host.dataset.mountedLineup = facings
 						.filter((direction) =>
-							direction === ui.dir
+							direction === stageDirection
 								? mountIndex !== null
 								: others.some(
 										(other) =>
@@ -1845,7 +1953,7 @@
 					host.dataset.clip = p.clip ?? '';
 					host.dataset.jump = live ? actions.jump.height.toFixed(3) : '';
 					host.dataset.sprint = sprinting ? 'true' : '';
-					host.dataset.cell = live ? String(cell) : '';
+					host.dataset.cell = live || fittingPose ? String(cell) : '';
 					// Where the live actor stands and how high its reach goes on screen, for framing checks.
 					host.dataset.feetY = live ? point.y.toFixed(1) : '';
 					// The gear's top as drawn now: the reach above the feet without the jump allowance, raised by the lift.
@@ -1926,7 +2034,11 @@
 	role="application"
 	tabindex="0"
 	aria-label={experience.mode === 'preview'
-		? t('worldStage.characterPreviewWASDOrArrowsChangeFacing')
+		? t(
+				fitting && 'project' in fitting
+					? 'itemDrafts.fittingStage'
+					: 'worldStage.characterPreviewWASDOrArrowsChangeFacing'
+			)
 		: experience.mode === 'side'
 			? t('liveViews.stageSide')
 			: t('liveViews.stageTopDown')}

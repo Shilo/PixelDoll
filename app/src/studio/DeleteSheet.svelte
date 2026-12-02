@@ -1,8 +1,10 @@
 <script lang="ts">
+	import TabHandoff from './TabHandoff.svelte';
+	import { displayTabError, displayTabMessage, queueTabBlock } from './tabGuidance.svelte.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
 	import { t } from 'svelte-whisper';
-	import { displayMessage, displayError, errorMessage } from '../lib/i18n.ts';
+	import { errorMessage } from '../lib/i18n.ts';
 	import type { Message } from '../lib/message.ts';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import { rowOf, successorFocus } from './experience/focus.ts';
@@ -43,6 +45,7 @@
 	}
 </script>
 
+{#snippet handoff()}<TabHandoff />{/snippet}
 {#snippet viewPending()}
 	<button
 		class="bu-btn"
@@ -59,8 +62,8 @@
 	action={t('common.moveToTrash')}
 	busyAction={t('common.movingToTrash')}
 	{busy}
-	problem={error ? displayMessage(error) : displayError(reason)}
-	problemAction={blockedByWork(reason) ? viewPending : undefined}
+	problem={error ? displayTabMessage(error) : displayTabError(reason)}
+	problemAction={queueTabBlock(reason) ? handoff : blockedByWork(reason) ? viewPending : undefined}
 	blocked={!!reason}
 	oncancel={() => (ui.sheet = ui.returnTo === 'details' && ui.details === id ? 'details' : null)}
 	onconfirm={() => void remove()}

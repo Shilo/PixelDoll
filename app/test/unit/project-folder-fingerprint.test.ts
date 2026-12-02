@@ -313,7 +313,7 @@ it('rebuilds when the decoded reference dimensions change under the same RGBA ha
 	await api.linkProjectFolder('generic');
 	const initialInputs = link()?.inputs;
 	expect(initialInputs).toEqual(expect.any(String));
-	expect(folder.files.has('sprites/layers/body/base/main/idle.png')).toBe(true);
+	expect(folder.files.has('sprites/layers/base/base/main/idle.png')).toBe(true);
 	expect([...folder.files.keys()].some((name) => name.startsWith('source/'))).toBe(false);
 	const writes = [...folder.log];
 

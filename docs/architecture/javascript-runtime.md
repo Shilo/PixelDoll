@@ -156,7 +156,7 @@ implement those same decisions in their host language; changing JavaScript does 
 | Apply complete outfit                        | `applyPreset(idOrObject)`                           | `set_preset(id)`                              | `ApplyPreset(id)`                        |
 | Change color selections                      | `setVariants(map)` replaces all explicit selections | `set_variant(material, name)` changes one     | `SetVariant(material, name)` changes one |
 | Remove explicit color                        | Omit the key or use `null` in the replacement map   | `set_variant(material, null)`                 | `SetVariant(material, null)`             |
-| Unequip a non-body slot                      | `null`                                              | `""`                                          | `null` or `""`                           |
+| Unequip a non-base slot                      | `null`                                              | `""`                                          | `null` or `""`                           |
 | Invalid move, direction, equipment or outfit | Throws before mutation                              | Warning and `false`, before mutation          | Warning and `false`, before mutation     |
 | Turn with no active move                     | Throws before mutation                              | Warning and `false`, before mutation          | Warning and `false`, before mutation     |
 | Disposal                                     | `destroy()`                                         | Native `queue_free()`                         | Native `Destroy(gameObject)`             |

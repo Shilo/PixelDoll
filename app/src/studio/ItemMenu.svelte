@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ownerGuidance } from './tabGuidance.svelte.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
 	import { t } from 'svelte-whisper';
@@ -25,6 +26,7 @@
 		view,
 		openNewItem,
 		cancelGen,
+		editRecoveryBlock,
 		openGenerationReview,
 		type Gen
 	} from './state.svelte.ts';
@@ -64,8 +66,17 @@
 	let cancelling = $state(false);
 	let cancelBusy = $state(false);
 	let cancelError = $state<Message | string>('');
+	const cancelReasonId = $props.id();
+	const recovery = $derived(editRecoveryBlock());
+	const cancelBlocked = $derived(
+		$queue.role === 'follower'
+			? ownerGuidance(t('itemMenu.cancelFromTheTabThatIsGenerating'))
+			: recovery
+				? t(recovery)
+				: ''
+	);
 	async function cancel() {
-		if (!generation) return;
+		if (!generation || cancelBusy) return;
 		cancelBusy = true;
 		cancelError = '';
 		try {
@@ -165,7 +176,7 @@
 							class="row bu-action"
 							data-variant="quiet"
 							role="menuitem"
-							disabled={cancelBusy}
+							aria-disabled={cancelBusy || undefined}
 							data-trail="itemMenu.saveCancellation"
 							onclick={cancel}
 							><Check size={16} aria-hidden="true" />{t(
@@ -190,22 +201,26 @@
 						onclick={() => act(() => (ui.sheet = 'activity'))}
 						><Info size={16} />{openerLabel(t('itemMenu.activity'))}<SurfaceChevron /></button
 					>
-					{#if generation.phase === 'running' && $queue.role !== 'follower'}
+					{#if generation.phase === 'running'}
 						<button
 							{@attach focusKeep}
 							class="row bu-action danger"
 							data-variant="quiet"
 							role="menuitem"
 							data-trail="itemMenu.cancelGeneration"
-							onclick={() => ask(() => (cancelling = true))}
+							aria-disabled={!!cancelBlocked || undefined}
+							aria-describedby={cancelBlocked ? cancelReasonId : undefined}
+							onclick={() => {
+								if (!cancelBlocked) ask(() => (cancelling = true));
+							}}
 							><Trash size={16} />{openerLabel(t('itemMenu.cancelGeneration'))}<SurfaceChevron
 							/></button
 						>
 					{/if}
 				</div>
-				{#if generation.phase === 'running' && $queue.role === 'follower'}<p class="small">
-						{t('itemMenu.cancelFromTheTabThatIsGenerating')}
-					</p>{/if}
+				{#if generation.phase === 'running' && cancelBlocked}
+					<p class="small" id={cancelReasonId}>{cancelBlocked}</p>
+				{/if}
 				{#if cancelError && !cancelling}<p
 						class="bu-notice"
 						data-size="compact"
@@ -296,7 +311,8 @@
 		busyAction={t('itemMenu.canceling')}
 		cancel={t('itemMenu.keep')}
 		busy={cancelBusy}
-		problem={displayMessage(cancelError)}
+		blocked={!!cancelBlocked}
+		problem={cancelBlocked || displayMessage(cancelError)}
 		oncancel={() => {
 			cancelling = false;
 			cancelError = '';

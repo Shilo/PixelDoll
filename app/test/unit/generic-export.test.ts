@@ -3,6 +3,7 @@ import { bakedFrame, cellImg, composeCell } from '../../src/lib/compose/compose.
 import { recolor } from '../../src/lib/dress/dress.ts';
 import { exportFiles, exportZip } from '../../src/lib/export/export.ts';
 import { exportManifest, validate } from '../../src/lib/export/generic.ts';
+import { projectExportIdentity } from '../../src/lib/export/identity.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { decodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
@@ -159,7 +160,7 @@ async function fixture(): Promise<Project> {
 test('public export materializes procedural defaults, linked defaults and every preset without changing the source', async () => {
 	const p = await fixture(),
 		before = structuredClone(p.manifest);
-	const { manifest: m } = exportManifest(p, opts());
+	const { manifest: m } = exportManifest(projectExportIdentity(p), opts());
 	for (const mat of m.materials) {
 		expect(mat.variants.azure).toHaveLength(1);
 		expect(mat.variants['tint:#ff0000']).toHaveLength(1);
@@ -224,7 +225,7 @@ test('encoded strips and oversized baked sheets match the compositor, including 
 	);
 	expect(strips).toContain('extras/strips/main_hand/sword/main/walk_west_strip2.png');
 	expect(strips).not.toContain('extras/strips/main_hand/sword/main/strike_south_strip2.png');
-	expect(strips).not.toContain('extras/strips/body/base/main/strike_east_strip2.png');
+	expect(strips).not.toContain('extras/strips/base/base/main/strike_east_strip2.png');
 	const west = await decodePngBytes(
 		files.get('extras/strips/main_hand/sword/main/walk_west_strip2.png')!
 	);
@@ -350,7 +351,7 @@ test('sparse moves remain exportable and empty moves produce an explicit playbac
 	expect(result.errors).toEqual([]);
 	expect(result.warnings).toContain('strike: No body frames to play.');
 	expect(
-		result.entries.some((e) => e.name === 'extras/strips/body/base/main/walk_south_strip2.png')
+		result.entries.some((e) => e.name === 'extras/strips/base/base/main/walk_south_strip2.png')
 	).toBe(true);
 });
 

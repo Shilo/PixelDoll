@@ -144,7 +144,7 @@ test('all independent body cuts are baked and selected regardless of equipment o
 	expect(output.errors).toEqual([]);
 	expect(output.warnings).not.toContain(expect.stringContaining('game engines hide only one'));
 	const files = new Map(output.entries.map((entry) => [entry.name, entry.data]));
-	const body = await decodePngBytes(files.get('sprites/layers/body/base~cape~hood/main/idle.png')!);
+	const body = await decodePngBytes(files.get('sprites/layers/base/base~cape~hood/main/idle.png')!);
 	expect(body.data.some((value, index) => index % 4 === 3 && value)).toBe(false);
 	const json = JSON.parse(new TextDecoder().decode(files.get('unity/pixeldoll_unity.json')!));
 	expect(json.items.find((item: Item) => item.id === combined.id).underAll).toEqual([
@@ -324,7 +324,7 @@ test.each([
 		expect(output.errors).toEqual([]);
 		const sheet = await decodePngBytes(
 			output.entries.find(
-				(entry) => entry.name === 'sprites/layers/body/base~cape~hood/main/idle.png'
+				(entry) => entry.name === 'sprites/layers/base/base~cape~hood/main/idle.png'
 			)!.data
 		);
 		expect(sheet.w).toBe(w);

@@ -405,7 +405,8 @@ export async function attachImportedRig(
 		const im = plan.rest[d.id]!,
 			{ hash, keypoints } = await get(im);
 		images.set(hash, im);
-		rig.rest[d.id] = { image: hash, keypoints };
+		const registrationImage = rig.rest[d.id]?.registrationImage;
+		rig.rest[d.id] = { image: hash, keypoints, ...(registrationImage && { registrationImage }) };
 	}
 	const built: Built = {
 		rig,

@@ -1,5 +1,13 @@
-import { equipmentMode, newItem, openStudio, reloadStudio } from './immersive-helpers.ts';
-import { followerTab } from './queue-lock.ts';
+import {
+	enterStudio,
+	equipmentMode,
+	newItem,
+	openItemSection,
+	openStudio,
+	reloadStudio
+} from './immersive-helpers.ts';
+import { followerTab, queueOwner } from './queue-lock.ts';
+import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 
 for (const labFirst of [true, false])
@@ -368,4 +376,234 @@ test('a follower tab lists the move another tab is running in Moves, read-only',
 	await expect(rows.filter({ hasText: 'Spin' })).toHaveCount(0, { timeout: 10_000 });
 	await expect(rows.filter({ hasText: 'Jump' })).toHaveCount(0);
 	expect(requests).toEqual([]);
+});
+
+async function openFollowerDirections(page: Page, follower: Page) {
+	await newItem(page, 'Head');
+	await page.getByRole('button', { name: 'Copy the demo body', exact: true }).click();
+	await expect(page.locator('.project-btn')).toContainText('Adventurer copy');
+	await page.keyboard.press('Escape');
+	await reloadStudio(follower);
+	await follower.locator('.project-btn').click();
+	await follower
+		.getByRole('button', { name: 'More actions for Adventurer copy', exact: true })
+		.click();
+	await follower.getByRole('menuitem', { name: 'View and edit…', exact: true }).click();
+	const details = follower.locator('dialog.character-window[open]');
+	await openItemSection(details, 'Frame & directions');
+	await details.getByRole('button', { name: /^Directions/ }).click();
+	const directions = follower.getByRole('dialog', { name: 'Directions', exact: true });
+	await expect(page).toHaveTitle('PixelDoll');
+	await expect(directions).toContainText('Manage characters in the other PixelDoll tab');
+	await expect(directions).toContainText('Look for “PixelDoll” in your browser');
+	await directions.getByRole('button', { name: 'North direction', exact: true }).click();
+	const review = directions.getByRole('button', { name: 'Review removal' });
+	await expect(review).toBeDisabled();
+	return { directions, review };
+}
+
+test('tab titles stay unique through simultaneous opens, slot reuse, and reload', async ({
+	page,
+	context
+}) => {
+	await context.addInitScript(() => localStorage.setItem('pixeldoll.agentKey', 'off'));
+	await context.route('https://api.pixellab.ai/**', (route) => route.abort());
+	await openStudio(page, '/');
+	await page.waitForFunction(() => sessionStorage.getItem('pixeldoll.tabNumber') === '1');
+	await expect(page).toHaveTitle('PixelDoll');
+
+	const followers = await Promise.all([context.newPage(), context.newPage()]);
+	await Promise.all(followers.map((tab) => openStudio(tab, '/')));
+	await expect
+		.poll(async () => (await Promise.all(followers.map((tab) => tab.title()))).sort())
+		.toEqual(['PixelDoll (2)', 'PixelDoll (3)']);
+
+	await page.close();
+	await Promise.all(
+		followers.map(async (tab) => {
+			const title = await tab.title();
+			await reloadStudio(tab);
+			await expect(tab).toHaveTitle(title);
+		})
+	);
+
+	// A popup inherits the opener's session storage, including its tab number preference.
+	const opened = followers[0].waitForEvent('popup');
+	await followers[0].evaluate(() => {
+		window.open(location.href);
+	});
+	const reopened = await opened;
+	await enterStudio(reopened);
+	await reopened.waitForFunction(() => sessionStorage.getItem('pixeldoll.tabNumber') === '1');
+	await expect(reopened).toHaveTitle('PixelDoll');
+	await expect
+		.poll(async () => (await Promise.all(followers.map((tab) => tab.title()))).sort())
+		.toEqual(['PixelDoll (2)', 'PixelDoll (3)']);
+
+	await reopened.close();
+	await openStudio(followers[0], '/?fresh-navigation');
+	await followers[0].waitForFunction(() => sessionStorage.getItem('pixeldoll.tabNumber') === '1');
+	await expect(followers[0]).toHaveTitle('PixelDoll');
+});
+
+test('an open Directions dialog unblocks after the idle queue owner closes', async ({
+	page,
+	context
+}) => {
+	await context.addInitScript(() => localStorage.setItem('pixeldoll.agentKey', 'off'));
+	await context.route('https://api.pixellab.ai/**', (route) => route.abort());
+	const follower = await followerTab(page, context);
+	const { directions, review } = await openFollowerDirections(page, follower);
+	const blocked = directions.getByRole('status');
+
+	// Pause delivery of the last takeover read so the open sheet observes the guard while recovery is in progress.
+	const recovery = await follower.evaluateHandle(() => {
+		const get = IDBObjectStore.prototype.get;
+		let markReady!: () => void;
+		let release!: () => void;
+		const ready = new Promise<void>((resolve) => (markReady = resolve));
+		const released = new Promise<void>((resolve) => (release = resolve));
+		IDBObjectStore.prototype.get = function (key) {
+			const request = get.call(this, key);
+			if (this.name === 'projects' && key === 'studio-setup') {
+				IDBObjectStore.prototype.get = get;
+				const transaction = this.transaction;
+				transaction.addEventListener(
+					'complete',
+					(event) => {
+						event.stopImmediatePropagation();
+						markReady();
+						void released.then(() => transaction.oncomplete?.call(transaction, event));
+					},
+					{ once: true }
+				);
+			}
+			return request;
+		};
+		return { ready, release };
+	});
+	await page.close();
+	await recovery.evaluate(({ ready }) => ready);
+	await expect(blocked).toHaveText('Checking for saved work in this tab.');
+	await expect(review).toBeDisabled();
+	expect(
+		await follower.evaluate(async () => {
+			const path = '/src/studio/state.svelte.ts';
+			const { withStateHandoff } = (await import(
+				path
+			)) as typeof import('../../src/studio/state.svelte.ts');
+			let started = false;
+			withStateHandoff(() => {
+				started = true;
+			});
+			return started;
+		})
+	).toBe(false);
+	// The rejected action has its own notification. Dismiss it so the final count tests the recovery guard.
+	await directions.getByRole('button', { name: 'Dismiss notification', exact: true }).click();
+	await expect(blocked).toHaveText('Checking for saved work in this tab.');
+	await recovery.evaluate(({ release }) => release());
+
+	await expect(blocked).toHaveCount(0);
+	await expect(directions.getByRole('button', { name: 'View pending work' })).toHaveCount(0);
+	await expect(review).toBeEnabled();
+});
+
+test('Continue in this tab waits for consent to yield and skips an earlier passive follower', async ({
+	page,
+	context
+}) => {
+	const requests: string[] = [];
+	await context.addInitScript(() => localStorage.setItem('pixeldoll.agentKey', 'off'));
+	await context.route('https://api.pixellab.ai/**', (route) => {
+		requests.push(route.request().url());
+		return route.abort();
+	});
+	const passive = await followerTab(page, context);
+	const requester = await context.newPage();
+	await openStudio(requester, '/');
+	const { directions, review } = await openFollowerDirections(page, requester);
+	const original = await queueOwner(page);
+	const permit = await page.evaluateHandle(() => {
+		const { __queue: queue } = window as unknown as {
+			__queue: typeof import('../../src/lib/pixellab/queue.ts').queue;
+		};
+		const canYield = queue.canYield;
+		queue.canYield = () => false;
+		return () => {
+			queue.canYield = canYield;
+		};
+	});
+	const continueHere = directions.getByRole('button', { name: 'Continue in this tab' });
+	await continueHere.click();
+	await expect(directions).toContainText('Waiting for the other tab to finish its work.');
+	await expect(review).toBeDisabled();
+	await requester.setViewportSize({ width: 390, height: 844 });
+	expect(await queueOwner(requester)).toBe(original);
+	await directions.getByRole('button', { name: 'Cancel request' }).click();
+	await expect(continueHere).toBeVisible();
+	await continueHere.focus();
+	await continueHere.press('Enter');
+	await permit.evaluate((allow) => allow());
+	await expect(review).toBeEnabled();
+	await expect(directions.getByRole('heading', { name: 'Directions', exact: true })).toBeFocused();
+	const current = await queueOwner(requester);
+	expect(current).toBeTruthy();
+	expect(current).not.toBe(original);
+	await expect(requester.getByRole('alertdialog', { name: /Remove.*direction/ })).toHaveCount(0);
+	await passive.getByRole('button', { name: 'More options', exact: true }).click();
+	await expect(requester).toHaveTitle('PixelDoll (3)');
+	const menu = passive.locator('#experience-options');
+	const tabLabel = menu.getByText('Tab · PixelDoll (3)', { exact: true });
+	const languageLabel = menu
+		.getByRole('button', { name: /^Language/ })
+		.getByText('English', { exact: true });
+	await expect(tabLabel).toBeVisible();
+	const typography = (element: Element) => {
+		const { color, fontSize } = getComputedStyle(element);
+		return { color, fontSize };
+	};
+	expect(await tabLabel.evaluate(typography)).toEqual(await languageLabel.evaluate(typography));
+	await menu.getByRole('button', { name: /^Activity/ }).click();
+	const activity = passive.getByRole('dialog', { name: 'Activity', exact: true });
+	await expect(activity.locator('strong').filter({ hasText: /^PixelDoll \(3\)$/ })).toBeVisible();
+	expect(requests).toEqual([]);
+});
+
+test('Continue in this tab falls back safely if an older queued tab takes ownership', async ({
+	page,
+	context
+}) => {
+	await context.addInitScript(() => localStorage.setItem('pixeldoll.agentKey', 'off'));
+	await context.route('https://api.pixellab.ai/**', (route) => route.abort());
+	await context.route('**/older-queue.html', (route) =>
+		route.fulfill({
+			contentType: 'text/html',
+			body: '<!doctype html><title>Older PixelDoll</title>'
+		})
+	);
+	await openStudio(page, '/');
+	const older = await context.newPage();
+	await older.goto('/older-queue.html');
+	await older.evaluate(() => {
+		const id = 'abcdef12-3456-4789-a123-456789abcdef';
+		document.title = 'PixelDoll · ABCDEF12';
+		void navigator.locks.request('pixeldoll-studio-title:' + id, () => new Promise<void>(() => {}));
+		void navigator.locks.request('pixeldoll-queue', () => new Promise<void>(() => {}));
+	});
+	await expect
+		.poll(() =>
+			older.evaluate(async () =>
+				(await navigator.locks.query()).pending?.some(({ name }) => name === 'pixeldoll-queue')
+			)
+		)
+		.toBe(true);
+
+	const requester = await context.newPage();
+	await openStudio(requester, '/');
+	const { directions, review } = await openFollowerDirections(page, requester);
+	await directions.getByRole('button', { name: 'Continue in this tab' }).click();
+	await expect(directions).toContainText('The tab running PixelDoll changed.', { timeout: 12_000 });
+	await expect(review).toBeDisabled();
+	await expect(directions).not.toContainText('Look for “PixelDoll');
 });

@@ -9,7 +9,6 @@ import {
 	commit,
 	doc,
 	flushSave,
-	keysToPruneAndForget,
 	notifyLibraryChanged,
 	openProject,
 	pushRecovery,
@@ -78,7 +77,6 @@ export async function removeOutfit(id: string) {
 			'savedActions.demoOutfitLocked'
 		);
 	await flushSave();
-	const prune = await keysToPruneAndForget();
 	let kept: RecentlyDeleted | undefined;
 	let name = '';
 	try {
@@ -109,8 +107,7 @@ export async function removeOutfit(id: string) {
 				});
 				kept = entry;
 				return { key: entry.id, record: entry };
-			},
-			prune
+			}
 		);
 	} catch (error) {
 		if ((error as DOMException)?.name === 'QuotaExceededError') throw quotaError();

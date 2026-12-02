@@ -461,17 +461,32 @@ test('Forget in Reconnect discards the action waiting for a key', async ({ page 
 		page,
 		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
 	);
-	await page.evaluate(async () => {
-		const appPath = '/src/lib/app.svelte.ts';
-		const studioPath = '/src/studio/state.svelte.ts';
-		const { app } = await import(appPath);
-		const { withKey } = await import(studioPath);
-		app.key = 'synthetic-rejected';
-		app.keyRejected = true;
-		withKey(() => document.body.setAttribute('data-resumed-generation', ''), 1);
-	});
+	const approve = () =>
+		page.evaluate(async () => {
+			const appPath = '/src/lib/app.svelte.ts';
+			const studioPath = '/src/studio/state.svelte.ts';
+			const { app } = await import(appPath);
+			const { generationPurchase, withKey } = await import(studioPath);
+			app.key = 'synthetic-rejected';
+			app.keyRejected = true;
+			withKey(
+				() => document.body.setAttribute('data-resumed-generation', ''),
+				1,
+				generationPurchase('Adventurer', 5)
+			);
+		});
 
+	await approve();
 	const reconnect = page.getByRole('dialog', { name: 'Reconnect PixelLab', exact: true });
+	const purchase = reconnect.getByText('Connecting starts generation for Adventurer.');
+	await expect(purchase).toBeVisible();
+	await page.evaluate(async () => {
+		const studioPath = '/src/studio/state.svelte.ts';
+		(await import(studioPath)).clearPendingConnection();
+	});
+	await expect(purchase).toHaveCount(0);
+	await approve();
+	await expect(purchase).toBeVisible();
 	await reconnect.getByRole('button', { name: 'Forget key', exact: true }).click();
 	const connect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
 	expect(

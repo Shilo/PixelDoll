@@ -1,10 +1,12 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import {
+	b64,
 	createCharacter,
 	drawRequest,
 	reviewCreateResults,
 	type CreateSpec
 } from '../../src/studio/create.ts';
+import { facingRotationRequest } from '../../src/studio/facingRotation.ts';
 import * as queueModule from '../../src/lib/pixellab/queue.ts';
 import { queue, type JobRec } from '../../src/lib/pixellab/queue.ts';
 import * as db from '../../src/lib/store/db.ts';
@@ -160,4 +162,74 @@ test('fits the original paid artwork in a different frame for free', async () =>
 		return blob;
 	});
 	await expect(reviewCreateResults(spec)).rejects.toThrow('Interrupted placement artwork read');
+});
+
+test('a missing slight-turn result still leaves the paid base available for a free three-quarter recovery', async () => {
+	vi.spyOn(db, 'get').mockResolvedValue(undefined);
+	const image = (width: number) => {
+		const img = makeImg(48, 48);
+		for (let y = 8; y < 44; y++)
+			for (let x = 16; x < 16 + width; x++) img.data.set([170, 120, 90, 255], (y * 48 + x) * 4);
+		return img;
+	};
+	const start = image(8);
+	const end = image(14);
+	const directionBlobs = new Map([
+		['east', new Blob([(await encodePngBytes(start)) as Uint8Array<ArrayBuffer>])],
+		['south-east', new Blob([(await encodePngBytes(end)) as Uint8Array<ArrayBuffer>])]
+	]);
+	vi.spyOn(db, 'getBlob').mockImplementation(async (hash) =>
+		hash === 'lost' ? undefined : (directionBlobs.get(hash) ?? directionBlobs.get('east'))
+	);
+	const spec: CreateSpec = {
+		name: 'Fixture',
+		description: 'body',
+		view: 'side',
+		sideFacingAngle: 22.5,
+		seed: 7,
+		size: 48,
+		directions: [{ id: 'east' }]
+	};
+	const draw = await queueModule.requestIdentity(drawRequest(spec, spec.seed));
+	const rotation = await queueModule.requestIdentity(
+		facingRotationRequest('east', await b64(start), await b64(end), spec.seed)
+	);
+	vi.spyOn(queue, 'snapshot').mockReturnValue({
+		jobs: [
+			record('draw', draw.requestHash, {
+				gens: 2,
+				jobs: [
+					{
+						id: 'base',
+						status: 'completed',
+						done: true,
+						results: DIRECTIONS.map((label) => ({ label, sha: label }))
+					}
+				]
+			}),
+			record('rotation', rotation.requestHash, {
+				endpoint: '/animate-pixminimax',
+				params: { direction: 'east' },
+				gens: 1,
+				jobs: [
+					{ id: 'turn', status: 'completed', done: true, results: [{ label: '2', sha: 'lost' }] }
+				]
+			})
+		]
+	} as ReturnType<typeof queue.snapshot>);
+	const enqueue = vi.spyOn(queue, 'enqueue');
+	const review = (await reviewCreateResults(spec))!;
+	expect(review.spent).toBe(3);
+	expect(review.views.at(-1)).toMatchObject({ state: 'failed', frames: [] });
+	expect(review.options).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({
+				id: 'keep-available',
+				paid: false,
+				gens: 0,
+				spec: expect.objectContaining({ sideFacingAngle: 45 })
+			})
+		])
+	);
+	expect(enqueue).not.toHaveBeenCalled();
 });

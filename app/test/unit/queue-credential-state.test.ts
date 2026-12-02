@@ -64,6 +64,10 @@ test('reloaded State purchases wait for the original credential while unrelated 
 	});
 	const state = await f.q.enqueue(stateRequest, { tag: 'studio-state' });
 	const second = await f.q.enqueue({ ...stateRequest, body: { seed: 2 } }, { tag: 'studio-state' });
+	const turn = await f.q.enqueue(
+		{ method: 'POST', path: '/animate-pixminimax', body: {} },
+		{ tag: 'studio-base', bindSubmitCredential: true }
+	);
 	const other = await f.q.enqueue({ method: 'POST', path: '/unrelated', body: {} });
 	const saved = await f.deps.get!(state.id);
 	expect(saved?.submitCredential).toBeDefined();
@@ -75,15 +79,18 @@ test('reloaded State purchases wait for the original credential while unrelated 
 	expect((await f.deps.get!(other.id))?.submitCredential).toBeUndefined();
 	q.setKey('replacement-key');
 	await q.load();
+	expect(await q.canResumeBoundSubmission(turn.id)).toBe(false);
 	await expect(q.enqueue(stateRequest, { tag: 'studio-state' })).rejects.toThrow('original');
 	await q.tick();
 	expect(sent).toEqual([{ key: 'replacement-key', path: '/unrelated' }]);
 	expect(await f.deps.get!(state.id)).toEqual(saved);
 	q.setKey('synthetic-key');
+	expect(await q.canResumeBoundSubmission(turn.id)).toBe(true);
 	await q.tick();
 	expect(sent.slice(1)).toEqual([
 		{ key: 'synthetic-key', path: stateRequest.path },
-		{ key: 'synthetic-key', path: stateRequest.path }
+		{ key: 'synthetic-key', path: stateRequest.path },
+		{ key: 'synthetic-key', path: '/animate-pixminimax' }
 	]);
 });
 
@@ -126,6 +133,51 @@ test('a credential change during the last pre-submit write rolls a State purchas
 	q.setKey('original-key');
 	await q.tick();
 	expect(posts).toEqual(['original-key']);
+});
+
+test('a running bound turn can still be fetched after temporarily switching accounts', async () => {
+	const f = fixture();
+	const polls: string[] = [];
+	const q = new Queue({
+		...f.deps,
+		api: async <T>(key: string, method: string, path: string) => {
+			if (path === '/balance') return accountBalance as T;
+			if (method === 'POST') return { background_job_id: 'job-turn' } as T;
+			polls.push(key);
+			return { status: 'processing' } as T;
+		}
+	});
+	q.setKey('original-key');
+	const turn = await q.enqueue(
+		{ method: 'POST', path: '/animate-pixminimax', body: {} },
+		{ tag: 'studio-base', bindSubmitCredential: true }
+	);
+	await q.tick();
+	expect((await f.deps.get!(turn.id))?.state).toBe('running');
+	polls.length = 0;
+	q.setKey('replacement-key');
+	for (let i = 0; i < 3; i++) f.advance();
+	await q.tick();
+	expect(polls).toEqual([]);
+	expect((await f.deps.get!(turn.id))?.state).toBe('running');
+	q.setKey('original-key');
+	await q.tick();
+	expect(polls).toEqual(['original-key']);
+});
+
+test('an unfinished bound character draw does not change another creation with the same inputs', async () => {
+	const f = fixture();
+	const request = { method: 'POST', path: '/create-character-v3', body: { seed: 42 } } as const;
+	const profile = await f.q.enqueue(request, { activityScope: 'profile', tag: 'studio-base' });
+	const turn = await f.q.enqueue(request, {
+		activityScope: 'slight-turn',
+		tag: 'studio-base',
+		minimumTier: 1,
+		bindSubmitCredential: true
+	});
+	expect(turn.id).not.toBe(profile.id);
+	expect((await f.deps.get!(profile.id))?.minimumTier).toBeUndefined();
+	expect((await f.q.enqueue(request, { activityScope: 'another-profile' })).id).toBe(profile.id);
 });
 
 test.each([401, 402, 0])(

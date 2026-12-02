@@ -13,7 +13,9 @@ import {
 	makeImg,
 	type Img
 } from '../image/png.ts';
+import { itemReferenceFrame } from '../image/reference.ts';
 import { normalize, opaqueBox } from '../rig/normalize.ts';
+import { artFacing } from '../rig/sideFacing.ts';
 import { sha256, stableStringify } from '../image/hash.ts';
 import { cellHash, cellKey, matchesStanding, rigArtworkVersion, type Sha256 } from '../rig/rig.ts';
 import {
@@ -103,6 +105,7 @@ import {
 	repairGridPlan,
 	bandMask,
 	cutGrid,
+	cutGridCell,
 	g2Fails,
 	automaticRepairError,
 	localizedAutomaticRepairError,
@@ -148,9 +151,11 @@ import {
 	itemSheetPrompt,
 	itemSheetWindows,
 	sheetOffset,
+	registerTryOnFrame,
 	uncropCell,
 	type CallKind,
 	type CellOut,
+	type ItemCall,
 	type ItemSheetCell,
 	type ItemSpec,
 	type QaResult
@@ -167,12 +172,23 @@ import {
 	type Message
 } from '../message.ts';
 import { localizedPlanRestriction } from '../pixellab/plans.ts';
+import {
+	assertItemVariantPlan,
+	changedItemVariant,
+	itemVariantPhrase,
+	itemVariationFit,
+	itemVariantVersionInput,
+	variantStandingTargets,
+	type ItemVariantPlan
+} from './variations.ts';
+import { availableStandingCoverage, standingCoverage } from './coverage.ts';
 
 /** kind: 'edit' (packed edit-animation-v2, anchor cell after the first), 'dress' (rest keyframes), 'pose' (one clip x dir). */
-interface CallState {
-	cells: string[];
+interface CallState extends Omit<ItemCall, 'kind'> {
 	seed: number;
 	recId?: string;
+	/** Completed artwork carried by a Library backup, outside the generation ledger. */
+	savedResult?: JobRec;
 	rerolls: number;
 	old: string[];
 	kind?: CallKind;
@@ -190,6 +206,13 @@ export interface Draft {
 	activityScope?: string;
 	/** Each call's Activity title, when the call draws one view of a move (else "request k of n"). */
 	titles?: Message[];
+	/** Call 0 is an indexed result in the set's shared paid receipt. */
+	variation?: {
+		plan: ItemVariantPlan;
+		index: number;
+		/** Standing aliases for a finish. The original plan still identifies the paid preview. */
+		standingAliases?: ItemVariantPlan['aliases'];
+	};
 }
 export interface ItemResult {
 	cells: CellOut[];
@@ -240,7 +263,7 @@ export function availableGaps(
 		!r.qa ||
 		!missing ||
 		structuralReason(r.g1.get(0) ?? '') ||
-		recOf(d.calls[0]?.recId)?.state !== 'done' ||
+		itemCallReceipt(d.calls[0])?.state !== 'done' ||
 		missingCells(d, rig, r, [draftStanding(d)])?.length !== 0
 	)
 		return undefined;
@@ -295,12 +318,11 @@ export function defaultMethod(
 	return 'skel';
 }
 
-/** New draft with a unique id and its call plan (spec.id is derived from name/prompt when empty; method defaults per rig). */
-export function newDraft(
+function uniqueItemSpec(
 	ctx: RigCtx,
 	spec: Omit<ItemSpec, 'id'> & { id?: string },
-	taken: string[] = []
-): Draft {
+	taken: string[]
+): ItemSpec {
 	let id = spec.id || slug(spec.name || spec.prompt.split(/\s+/).slice(0, 3).join(' '));
 	while (
 		taken.includes(id) ||
@@ -317,6 +339,16 @@ export function newDraft(
 	};
 	if (s.method === 'skel' && (s.key === 'none' || !canPose(ctx.rec.manifest.rig, s)))
 		s.method = 'anchor';
+	return s;
+}
+
+/** New draft with a unique id and its call plan (spec.id is derived from name/prompt when empty; method defaults per rig). */
+export function newDraft(
+	ctx: RigCtx,
+	spec: Omit<ItemSpec, 'id'> & { id?: string },
+	taken: string[] = []
+): Draft {
+	const s = uniqueItemSpec(ctx, spec, taken);
 	return {
 		spec: s,
 		rigId: ctx.rec.id,
@@ -332,9 +364,13 @@ export function newDraft(
 	};
 }
 
+const draftPad = (d: Draft, rig: Rig, slot = specSlot(d.spec)) =>
+	d.variation?.plan.pad ?? padOf(slot, d.spec.method, rig.cell);
+
 export function draftMinimumTier(draft: Draft, rig: Rig): number {
-	const pad = padOf(specSlot(draft.spec), draft.spec.method, rig.cell);
-	return itemPlanMinimumTier(draft.calls, { w: rig.cell.w + 2 * pad, h: rig.cell.h + 2 * pad });
+	const pad = draftPad(draft, rig);
+	const calls = draft.variation ? [draft.calls[0], ...itemVariantWork(draft)] : draft.calls;
+	return itemPlanMinimumTier(calls, { w: rig.cell.w + 2 * pad, h: rig.cell.h + 2 * pad });
 }
 
 // ---------- ledger access ----------
@@ -342,6 +378,7 @@ let jobs: JobRec[] = [];
 queue.subscribe((s) => (jobs = s.jobs));
 const recIn = (list: JobRec[], id?: string) => (id ? list.find((j) => j.id === id) : undefined);
 const recOf = (id?: string) => recIn(jobs, id);
+export const itemCallReceipt = (call?: CallState) => call?.savedResult ?? recOf(call?.recId);
 const terminal = (r?: JobRec) => !!r && !['queued', 'submitting', 'running'].includes(r.state);
 const settled = (id: string, signal?: AbortSignal) =>
 	new Promise<JobRec>((res, reject) => {
@@ -369,17 +406,43 @@ const hasAnchor = (k: number, c: CallState) => !!(c.reference || c.concept || an
 const cellOuts = (k: number, c: CallState, r: JobRec) =>
 	outputsOf(r).slice(hasAnchor(k, c) ? 1 : 0);
 const expectedCellOutputs = (k: number, c: CallState) =>
-	c.kind === 'pose'
-		? Math.max(3, c.cells.length)
-		: Math.max(EDIT_MIN_FRAMES - Number(hasAnchor(k, c)), c.cells.length);
+	c.flashGens
+		? 1
+		: c.kind === 'pose'
+			? Math.max(3, c.cells.length)
+			: Math.max(EDIT_MIN_FRAMES - Number(hasAnchor(k, c)), c.cells.length);
 
-function identifiedOutputs(k: number, c: CallState, r: JobRec) {
+function indexedOutputs(r: JobRec, count: number) {
 	const outputs = outputsOf(r);
 	return r.jobs.length === 1 &&
-		outputs.length === expectedCellOutputs(k, c) + Number(hasAnchor(k, c)) &&
+		outputs.length === count &&
 		outputs.every((frame, index) => frame.label.split('/').at(-1) === String(index))
-		? outputs.slice(Number(hasAnchor(k, c)))
+		? outputs
 		: undefined;
+}
+
+export function identifiedOutputs(d: Draft, k: number, r: JobRec) {
+	const c = d.calls[k];
+	if (k === 0 && d.variation) {
+		const { plan, index } = d.variation;
+		if (
+			r.method !== 'POST' ||
+			r.endpoint !== plan.endpoint ||
+			r.requestHash !== plan.requestHash ||
+			!Number.isInteger(index) ||
+			index < 0 ||
+			index >= plan.count
+		)
+			return undefined;
+		const output =
+			plan.layout || plan.endpoint === '/edit-image-pro-flash'
+				? indexedOutputs(r, 1)?.[0]
+				: indexedOutputs(r, EDIT_MIN_FRAMES)?.[index + Number(!!plan.referenceCell)];
+		return output ? [output] : undefined;
+	}
+	const anchor = Number(hasAnchor(k, c));
+	if (c.flashGens && r.endpoint !== '/edit-image-pro-flash') return undefined;
+	return indexedOutputs(r, expectedCellOutputs(k, c) + anchor)?.slice(anchor);
 }
 /** Dressed keyframe outputs of dress call k, per rest cell (the call must be done). */
 function chunkOuts(
@@ -409,10 +472,175 @@ const keyframeOf = (calls: CallState[], dir: DirectionName) => {
 /** Call k's outputs by cell when it finished and its labels prove each frame's cell (a pose call's in request order). */
 const identifiedCells = (d: Draft, k: number): [string, { sha: string }][] => {
 	const c = d.calls[k],
-		r = recOf(c.recId),
-		o = r?.state === 'done' ? identifiedOutputs(k, c, r) : undefined;
+		r = itemCallReceipt(c),
+		o = r?.state === 'done' ? identifiedOutputs(d, k, r) : undefined;
 	return o ? c.cells.map((key, i) => [key, o[i]]) : [];
 };
+
+const variantOutputError = () =>
+	new LocalizedError(
+		'This variation has a missing or malformed frame.',
+		'itemRoute.errors.variantOutput'
+	);
+
+function cutVariantFrame(variation: NonNullable<Draft['variation']>, image: Img) {
+	const { plan, index } = variation;
+	const layout = plan.layout;
+	if (!layout) return image;
+	if (image.w !== layout.w || image.h !== layout.h) throw variantOutputError();
+	const offset = Number(!!plan.referenceCell);
+	const w = layout.w / layout.cols;
+	const h = layout.h / Math.ceil((plan.count + offset) / layout.cols);
+	if (!Number.isInteger(w) || !Number.isInteger(h)) throw variantOutputError();
+	return cutGridCell(image, index + offset, w, h, layout.cols);
+}
+
+async function decodedOutputFrame(ctx: RigCtx, d: Draft, k: number, key: string, sha: string) {
+	const image = await decodedFrame(sha);
+	if (image instanceof Error || !d.variation) return image;
+	try {
+		const frame = k === 0 ? cutVariantFrame(d.variation, image) : image;
+		if (!d.variation.plan.register || d.spec.key === 'none') return frame;
+		const pad = draftPad(d, ctx.rec.manifest.rig);
+		return registerTryOnFrame(padImg(baseCell(ctx, key), pad), frame, d.spec.key);
+	} catch (error) {
+		return error instanceof Error ? error : new Error(String(error));
+	}
+}
+
+async function outputImage(ctx: RigCtx, d: Draft, k: number, key: string, sha: string) {
+	const image = await decodedOutputFrame(ctx, d, k, key, sha);
+	if (image instanceof Error) throw image;
+	return image;
+}
+
+async function verifyItemVariantFrame(ctx: RigCtx, draft: Draft) {
+	const receipt = itemCallReceipt(draft.calls[0]);
+	const output = receipt?.state === 'done' ? identifiedOutputs(draft, 0, receipt)?.[0] : undefined;
+	if (!output) throw variantOutputError();
+	const image = await decodedOutputFrame(ctx, draft, 0, draft.calls[0].cells[0], output.sha);
+	const { rig } = ctx.rec.manifest,
+		pad = draftPad(draft, rig);
+	if (
+		image instanceof Error ||
+		image.w !== rig.cell.w + 2 * pad ||
+		image.h !== rig.cell.h + 2 * pad
+	)
+		throw variantOutputError();
+}
+
+/** Turn one verified result into a draft. Other concepts in the paid set keep their own indexes. */
+export async function draftItemVariant(
+	ctx: RigCtx,
+	plan: ItemVariantPlan,
+	receiptId: string,
+	index: number,
+	id: string,
+	savedResult?: JobRec
+): Promise<Draft> {
+	await assertItemVariantPlan(ctx.rec, plan);
+	const snapshot = JSON.parse(JSON.stringify(plan)) as ItemVariantPlan;
+	const draft: Draft = {
+		rigId: ctx.rec.id,
+		spec: uniqueItemSpec(ctx, { ...snapshot.spec, id }, []),
+		calls: [
+			{
+				kind: 'edit',
+				cells: [plan.cell],
+				seed: plan.seed,
+				recId: receiptId,
+				rerolls: 0,
+				old: [],
+				...(savedResult && { savedResult })
+			}
+		],
+		log: [],
+		variation: { plan: snapshot, index }
+	};
+	await verifyItemVariantFrame(ctx, draft);
+	return draft;
+}
+
+function inItemScope(spec: ItemSpec, key: string): boolean {
+	const [anim, dir] = key.split('/') as [string, DirectionName];
+	return spec.anims.includes(anim) && (spec.clipDirs?.[anim] ?? spec.dirs).includes(dir);
+}
+
+function inVariantStanding(spec: ItemSpec, key: string): boolean {
+	return inItemScope(spec, key) && (!spec.standing || key.split('/')[0] === spec.standing);
+}
+
+export function itemVariantWork(draft: Draft) {
+	return draft.calls.slice(1).filter((call) => variantCallInScope(draft, call));
+}
+
+function variantCellInScope(draft: Draft, key: string) {
+	return (
+		inVariantStanding(draft.spec, key) ||
+		!!draft.variation?.standingAliases?.some(
+			({ from, to }) => from === key && inVariantStanding(draft.spec, to)
+		)
+	);
+}
+
+function variantCallInScope(draft: Draft, call: CallState) {
+	return call.cells.some((key) => variantCellInScope(draft, key));
+}
+
+/** Keep admitted calls in their original positions so their labels, receipts and Activity scopes still match. */
+export function standingItemVariantFinish(ctx: RigCtx, draft: Draft): Draft | undefined {
+	const variation = draft.variation;
+	if (!variation) return undefined;
+	if (variation.standingAliases) return draft;
+	const scope = availableStandingCoverage(ctx);
+	if (!scope) return undefined;
+	const spec = { ...draft.spec, ...scope };
+	const calls = draft.calls.map((call, index) =>
+		index === 0 || call.recId || call.cells.every((key) => inVariantStanding(spec, key))
+			? { ...call, old: [...call.old] }
+			: { ...call, cells: [], old: [...call.old] }
+	);
+	// An admitted legacy call may have drawn the exact standing base under another clip's key.
+	const retained = calls.slice(1).flatMap((call) => call.cells);
+	const { aliases, batches } = variantStandingTargets(
+		ctx,
+		scope,
+		variation.plan.cell,
+		variation.plan.pad,
+		retained
+	);
+	for (const cells of batches) {
+		calls.push({
+			kind: 'edit',
+			cells,
+			seed: seedOf(
+				`${spec.id}/variation/${variation.plan.seed}/${variation.index}/${calls.length - 1}`
+			),
+			old: [],
+			rerolls: 0
+		});
+	}
+	return {
+		...draft,
+		spec,
+		variation: { ...variation, standingAliases: aliases },
+		log: [...draft.log],
+		calls
+	};
+}
+
+/** Prepare only the remaining paid calls. The caller persists the draft before running it. */
+export async function finishItemVariant(ctx: RigCtx, draft: Draft): Promise<Draft> {
+	if (!draft.variation) throw variantOutputError();
+	await assertItemVariantPlan(ctx.rec, draft.variation.plan);
+	await verifyItemVariantFrame(ctx, draft);
+	const full = standingItemVariantFinish(ctx, draft);
+	if (!full) {
+		standingCoverage(ctx);
+		throw variantOutputError();
+	}
+	return full;
+}
 /** Generations spent on a draft, re-rolls included. */
 const draftRecords = (d: Draft) => [
 	...new Set(d.calls.flatMap((c) => [c.recId, ...c.old]).filter((id): id is string => !!id))
@@ -678,7 +906,8 @@ async function gridReq(
 			refs: refs.map((r) => r.dir),
 			cell,
 			cols,
-			parts: callParts(cells)
+			parts: callParts(cells),
+			sideFacingAngle: rig.sideFacingAngle
 		}),
 		inpainting_image: { image: await b64(g.image), size: { width: g.image.w, height: g.image.h } },
 		mask_image: { image: await b64(g.mask), size: { width: g.mask.w, height: g.mask.h } },
@@ -707,6 +936,7 @@ const drops = new WeakMap<CallState, number>();
 function drop(c: CallState) {
 	if (c.recId) c.old.push(c.recId);
 	c.recId = undefined;
+	delete c.savedResult;
 	drops.set(c, (drops.get(c) ?? 0) + 1);
 }
 async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
@@ -714,9 +944,29 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 	const c = d.calls[k],
 		route = d.spec.key,
 		{ rig } = ctx.rec.manifest,
-		pad = padOf(requireSlot(ctx.rec.manifest, d.spec.slot), d.spec.method, rig.cell);
+		slot = requireSlot(ctx.rec.manifest, d.spec.slot),
+		pad = draftPad(d, rig, slot);
 	let req;
-	if (c.kind === 'grid') {
+	if (c.flashGens) {
+		if (
+			route === 'none' ||
+			c.cells.length !== 1 ||
+			(slot.class !== 'rigid' && slot.class !== 'worn') ||
+			pad ||
+			hasAnchor(k, c)
+		)
+			throw new LocalizedError(
+				'The source or quote changed. Check the cost again before generating.',
+				'stateGeneration.changed'
+			);
+		const image = inputCell(baseCell(ctx, c.cells[0], c.kind === 'dress'), route);
+		req = itemRoute.flash(
+			bytesToBase64(await encodePngBytes(image)),
+			dressItem({ ...d.spec, slotConfig: slot }),
+			route,
+			c.seed
+		);
+	} else if (c.kind === 'grid') {
 		// A grid only consumes the design for its own view.
 		const dir = c.cells[0].split('/')[1] as DirectionName;
 		const kf = keyframeOf(d.calls, dir);
@@ -743,7 +993,7 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 			slot: requireSlot(ctx.rec.manifest, d.spec.slot),
 			key: route,
 			anim,
-			dir,
+			dir: artFacing(rig, dir),
 			seed: c.seed,
 			cell: rig.cell,
 			pad,
@@ -759,15 +1009,21 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 			);
 		} else if (anchored(k, c.kind)) {
 			// anchor cell: the design call's dressed cell 0 (cross-call design lock, S2; B16: dress chunks too)
-			const a = recOf(d.calls[0].recId);
+			const a = itemCallReceipt(d.calls[0]);
 			if (a?.state !== 'done') throw new Error('design call not done');
-			const dressed = identifiedOutputs(0, d.calls[0], a)?.[0];
+			const dressed = identifiedOutputs(d, 0, a)?.[0];
 			if (!dressed)
 				throw new LocalizedError(
 					'The design call returned no dressed frame.',
 					'itemRoute.errors.designFrameMissing'
 				);
-			frames.push(await blobB64(dressed.sha));
+			if (d.variation?.plan.register) {
+				const frame = await outputImage(ctx, d, 0, d.calls[0].cells[0], dressed.sha);
+				frames.push(bytesToBase64(await encodePngBytes(frame)));
+			} else if (d.variation?.plan.layout) {
+				const frame = cutVariantFrame(d.variation, await decodePng(await storedFrame(dressed.sha)));
+				frames.push(bytesToBase64(await encodePngBytes(frame)));
+			} else frames.push(await blobB64(dressed.sha));
 		}
 		const mark =
 			c.kind === 'dress' && heldSkel(requireSlot(ctx.rec.manifest, d.spec.slot), d.spec.method);
@@ -786,15 +1042,20 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 			);
 		}
 		// held (S5): dress the marked rest views on the padded canvas, held naturally, one held item
+		const spec = { ...d.spec, slotConfig: requireSlot(ctx.rec.manifest, d.spec.slot) };
+		const description = itemPrompt(
+			d.variation ? itemVariantPhrase(spec) : dressItem(spec),
+			route,
+			c.cells,
+			c.reference?.cell ?? (anchored(k, c.kind) ? d.calls[0].cells[0] : undefined),
+			c.concept,
+			rig.sideFacingAngle
+		);
 		req = itemRoute.edit(
 			frames,
-			itemPrompt(
-				dressItem({ ...d.spec, slotConfig: requireSlot(ctx.rec.manifest, d.spec.slot) }),
-				route,
-				c.cells,
-				c.reference?.cell ?? (anchored(k, c.kind) ? d.calls[0].cells[0] : undefined),
-				c.concept
-			),
+			d.variation?.plan.register
+				? `${description} ${itemVariationFit(spec.slotConfig)}`
+				: description,
 			c.seed,
 			cell
 		);
@@ -802,31 +1063,18 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 	return req;
 }
 
-export async function itemReferenceFrame(
-	reference: ItemSpec['reference'],
-	cell: { w: number; h: number }
-): Promise<Img> {
-	if (!reference)
-		throw new LocalizedError('The item reference is missing.', 'itemRoute.errors.referenceMissing');
-	const image = await decodePng(base64ToBytes(reference.base64));
-	const prepared = normalize(image, cell.w, cell.h, 128, cell.h);
-	if (
-		image.w !== reference.width ||
-		image.h !== reference.height ||
-		prepared.cutPx ||
-		!opaqueBox(prepared.img)
-	)
-		throw new LocalizedError(
-			'The item reference does not fit the frame.',
-			'itemRoute.errors.referenceNoFit'
-		);
-	return prepared.img;
-}
+export { itemReferenceFrame };
 
 /** The Activity title of an item request for one view of a move, in the user's words; the Studio names moves and views. */
 export type ItemViewTitle = (anim: string, dir: DirectionName) => Message;
 /** A dropped call keeps its paid record in `old` so its previous design or key never lands in the current draft. */
-async function submit(d: Draft, k: number, ctx: RigCtx, signal?: AbortSignal): Promise<string> {
+async function submit(
+	d: Draft,
+	k: number,
+	ctx: RigCtx,
+	signal?: AbortSignal,
+	admission?: RunHooks['admission']
+): Promise<string> {
 	const c = d.calls[k],
 		dropped = drops.get(c),
 		route = d.spec.key;
@@ -850,8 +1098,13 @@ async function submit(d: Draft, k: number, ctx: RigCtx, signal?: AbortSignal): P
 					index: k + 1,
 					total: d.calls.length
 				}),
-			tag: d.activityScope ? 'studio-move' : 'm3',
-			activityScope: d.activityScope,
+			...(admission
+				? {
+						tag: 'studio-item-variations',
+						activityScope: `${d.activityScope}:${k}`,
+						projectAdmission: admission(k)
+					}
+				: { tag: d.activityScope ? 'studio-move' : 'm3', activityScope: d.activityScope }),
 			minimumTier: draftMinimumTier(d, ctx.rec.manifest.rig)
 		})
 	).id;
@@ -864,16 +1117,19 @@ async function runCall(
 	k: number,
 	ctx: RigCtx,
 	persist: () => Promise<unknown>,
-	signal?: AbortSignal
+	signal?: AbortSignal,
+	admission?: RunHooks['admission']
 ): Promise<JobRec> {
 	signal?.throwIfAborted();
+	const saved = d.calls[k].savedResult;
+	if (saved) return saved;
 	let id = d.calls[k].recId;
 	if (id && !recOf(id))
 		throw new Error(
 			'The saved generation record is unavailable. No request was resent. Review this item before starting a new attempt.'
 		);
 	if (!id) {
-		id = await submit(d, k, ctx, signal);
+		id = await submit(d, k, ctx, signal, admission);
 		signal?.throwIfAborted();
 		await persist();
 	}
@@ -893,6 +1149,7 @@ const callStopped = (call: number, r: JobRec): LoggedMessage => ({
 
 /** New seed for call k (k = 0 also drops the later calls: their anchor came from the old design). */
 export function rerollCall(d: Draft, k: number, why: string) {
+	if (k === 0 && d.variation) throw variantOutputError();
 	const c = d.calls[k];
 	drop(c);
 	c.seed = seed();
@@ -916,7 +1173,7 @@ export function rerollCall(d: Draft, k: number, why: string) {
  *  malformed frames (G1). Every other completed call stays reusable from its record. */
 export function failedCalls(d: Draft, res: Pick<ItemResult, 'g1'> | null): number[] {
 	return d.calls.flatMap((c, k) => {
-		const r = recOf(c.recId);
+		const r = itemCallReceipt(c);
 		return (terminal(r) && r!.state !== 'done') || structuralReason(res?.g1.get(k) ?? '')
 			? [k]
 			: [];
@@ -926,11 +1183,11 @@ export function failedCalls(d: Draft, res: Pick<ItemResult, 'g1'> | null): numbe
  *  completed calls that keep their records are free. */
 export function rerollFailed(d: Draft, ks: number[], rig: Rig): { draft: Draft; gens: number } {
 	const draft = structuredClone(d),
-		pad = padOf(specSlot(draft.spec), draft.spec.method, rig.cell);
+		pad = draftPad(draft, rig);
 	for (const k of ks) rerollCall(draft, k, 'player re-roll of a failed call');
 	const unbought = draft.calls
 		.filter((c) => !c.recId)
-		.map((c) => ({ kind: c.kind ?? ('edit' as const), cells: c.cells }));
+		.map(({ kind = 'edit', cells, flashGens }) => ({ kind, cells, flashGens }));
 	return {
 		draft,
 		gens: planGens(unbought, { w: rig.cell.w + 2 * pad, h: rig.cell.h + 2 * pad })
@@ -942,7 +1199,9 @@ export function rerollFailed(d: Draft, ks: number[], rig: Rig): { draft: Draft; 
 export function finishedPart(d: Draft, rig: Rig, r: ItemResult): Draft | undefined {
 	const covered = new Set(r.cells.map((c) => c.key)),
 		broken = new Set(failedCalls(d, r).flatMap((k) => d.calls[k].cells)),
-		unfinished = new Set(d.calls.flatMap((c) => (recOf(c.recId)?.state === 'done' ? [] : c.cells)));
+		unfinished = new Set(
+			d.calls.flatMap((c) => (itemCallReceipt(c)?.state === 'done' ? [] : c.cells))
+		);
 	const complete = d.spec.anims.filter((anim) => {
 		const clip = rig.animations.find((a) => a.id === anim);
 		return (
@@ -983,6 +1242,8 @@ export interface RunHooks {
 	persist?: () => Promise<unknown>;
 	result?: (r: ItemResult) => void;
 	standingPalettes?: ReadonlyMap<DirectionName, number[]>;
+	/** Atomically associate each newly enqueued variation finish with its saved draft call. */
+	admission?: (callIndex: number) => db.JobProjectAdmission<JobRec>;
 }
 
 /** Every check passed with nothing to look at: such a draft saves itself (round 10: review is optional). */
@@ -996,6 +1257,10 @@ export async function runItem(
 	h: RunHooks = {}
 ): Promise<ItemResult | null> {
 	h.signal?.throwIfAborted();
+	if (d.variation) {
+		await assertItemVariantPlan(savedCtx.rec, d.variation.plan);
+		if (!d.calls[0]?.recId) throw variantOutputError();
+	}
 	const ctx = draftContext(d, savedCtx);
 	if (d.rigId !== ctx.rec.id)
 		throw new Error(`${d.spec.id} belongs to ${d.rigId}, not ${ctx.rec.id}`);
@@ -1050,7 +1315,7 @@ export async function runItem(
 	// dress chunks report through their gate evaluation (poseEarly)
 	const started: Promise<JobRec>[] = [];
 	const call = (k: number) => {
-		const pending = runCall(d, k, ctx, persist, h.signal).then((r) => {
+		const pending = runCall(d, k, ctx, persist, h.signal, h.admission).then((r) => {
 			if (r.state === 'done' && d.calls[k]?.kind !== 'dress') landed();
 			return r;
 		});
@@ -1120,14 +1385,16 @@ export async function runItem(
 			const gates = [poseEarly(early, 0, r0)];
 			// Re-rolling call 1 drops every later call (rerollCall), so nothing after it is bought unless each of its requested
 			// frames is identified and of the item's size, not only the anchor frame.
-			const designOuts = identifiedOutputs(0, d.calls[0], r0)?.slice(0, d.calls[0].cells.length);
+			const designOuts = identifiedOutputs(d, 0, r0)?.slice(0, d.calls[0].cells.length);
 			const { cell } = ctx.rec.manifest.rig;
-			const pad = padOf(specSlot(d.spec), d.spec.method, cell);
+			const pad = draftPad(d, ctx.rec.manifest.rig);
 			const designIntact =
 				!!designOuts &&
-				(await Promise.all(designOuts.map((o) => img(o.sha)))).every(
-					(im) => im.w === cell.w + 2 * pad && im.h === cell.h + 2 * pad
-				);
+				(
+					await Promise.all(
+						designOuts.map((o, index) => outputImage(ctx, d, 0, d.calls[0].cells[index], o.sha))
+					)
+				).every((im) => im.w === cell.w + 2 * pad && im.h === cell.h + 2 * pad);
 			const anchoredCallReady = (c: CallState) => !!c.recId || designIntact;
 			await Promise.all(
 				d.calls.slice(1, nd).map((c, i) => {
@@ -1165,6 +1432,7 @@ export async function runItem(
 			const stopped = await Promise.all(
 				d.calls.slice(nd).map(async (c, i) => {
 					const k = i + nd;
+					if (d.variation && !variantCallInScope(d, c)) return false;
 					if (!c.recId && !designReady) return true;
 					if (!anchoredCallReady(c)) return true;
 					if (c.kind === 'pose' || c.kind === 'grid') {
@@ -1292,6 +1560,7 @@ export async function evaluateItem(
 	savedCtx: RigCtx,
 	standingPalettes?: ReadonlyMap<DirectionName, number[]>
 ): Promise<ItemResult> {
+	if (d.variation) await assertItemVariantPlan(savedCtx.rec, d.variation.plan);
 	const ctx = draftContext(d, savedCtx);
 	if (d.rigId !== ctx.rec.id)
 		throw new Error(`${d.spec.id} belongs to ${d.rigId}, not ${ctx.rec.id}`);
@@ -1301,6 +1570,7 @@ export async function evaluateItem(
 		out: Img;
 		posed: boolean;
 		rec: string;
+		variantIndex?: number;
 		stencil?: Uint8Array;
 		stencilHash?: string;
 	};
@@ -1309,8 +1579,8 @@ export async function evaluateItem(
 		g1 = new Map<number, string>(),
 		outs: Out[] = [],
 		dressOuts: Out[] = [];
-	const pad = padOf(requireSlot(ctx.rec.manifest, d.spec.slot), d.spec.method, rig.cell),
-		slot = requireSlot(ctx.rec.manifest, d.spec.slot),
+	const slot = requireSlot(ctx.rec.manifest, d.spec.slot),
+		pad = draftPad(d, rig, slot),
 		W = rig.cell.w + 2 * pad,
 		H = rig.cell.h + 2 * pad;
 	const dirOf = (key: string) => key.split('/')[1] as DirectionName;
@@ -1326,12 +1596,13 @@ export async function evaluateItem(
 			.map((a) => `${a.id}/${dir}/0` as CellKey);
 	const pending: CellKey[] = []; // cells of calls that have not landed: previews show them as loading, not as transparent
 	for (const [k, c] of d.calls.entries()) {
-		const r = recOf(c.recId);
+		if (d.variation && k > 0 && !variantCallInScope(d, c)) continue;
+		const r = itemCallReceipt(c);
 		if (r?.state !== 'done') {
 			pending.push(
 				...(c.kind === 'dress'
 					? c.cells.flatMap((x) => restCells(dirOf(x)))
-					: (c.cells as CellKey[]))
+					: (c.cells.filter((key) => !d.variation || variantCellInScope(d, key)) as CellKey[]))
 			);
 			continue;
 		}
@@ -1372,9 +1643,14 @@ export async function evaluateItem(
 			);
 			continue;
 		}
-		let o = identifiedOutputs(k, c, r);
+		let o = identifiedOutputs(d, k, r);
 		if (!o) {
-			g1.set(k, `G1 expected ${expectedCellOutputs(k, c)} identifiable frame outputs`);
+			g1.set(
+				k,
+				k === 0 && d.variation
+					? 'G1 the selected variation output could not be identified'
+					: `G1 expected ${expectedCellOutputs(k, c)} identifiable frame outputs`
+			);
 			continue;
 		}
 		if (c.kind === 'pose') {
@@ -1394,7 +1670,8 @@ export async function evaluateItem(
 		// A frame that cannot be decoded is named with its own reason, like a wrong size. A standing frame it hides still
 		// blocks keeping the draft (availableGaps).
 		for (const [i, key] of c.cells.entries()) {
-			const im = await decodedFrame(o[i].sha);
+			if (d.variation && k > 0 && !variantCellInScope(d, key)) continue;
+			const im = await decodedOutputFrame(ctx, d, k, key, o[i].sha);
 			if (im instanceof Error) {
 				g1.set(
 					k,
@@ -1411,11 +1688,12 @@ export async function evaluateItem(
 				key,
 				out: im,
 				posed: c.kind === 'pose',
-				rec: r.id
+				rec: r.id,
+				...(k === 0 && d.variation ? { variantIndex: d.variation.index } : {})
 			});
 		}
 	}
-	if (d.spec.standing && d.spec.method !== 'skel')
+	if (!d.variation && d.spec.standing && d.spec.method !== 'skel')
 		for (const o of [...outs]) {
 			const dir = dirOf(o.key);
 			for (const key of restCells(dir)) if (key !== o.key) outs.push({ ...o, key });
@@ -1431,6 +1709,7 @@ export async function evaluateItem(
 			d,
 			[
 				o.rec,
+				o.variantIndex,
 				d.spec.slot,
 				o.key,
 				o.k,
@@ -1535,15 +1814,39 @@ export async function evaluateItem(
 		if (cc.reduce((s, c) => s + c.area, 0) * 0.75 > cells.reduce((s, c) => s + c.area, 0))
 			cells = cc;
 	}
-	postProcess(rig, slot, cells, keys, pad);
+	if (d.variation) {
+		// Clean the chosen result the same way before and after fitting, regardless of neighboring paid frames.
+		const chosen = cells.filter((cell) => cell.call === 0);
+		postProcess(rig, slot, chosen, keys, pad);
+		postProcess(
+			rig,
+			slot,
+			cells.filter((cell) => cell.call !== 0),
+			keys,
+			pad
+		);
+		const byKey = new Map(cells.map((cell) => [cell.key, cell]));
+		for (const { from, to } of d.variation.standingAliases ?? d.variation.plan.aliases) {
+			if (byKey.has(to)) continue;
+			const source = byKey.get(from);
+			if (source) {
+				const alias = { ...source, key: to };
+				byKey.set(to, alias);
+				cells.push(alias);
+			} else if (pending.includes(from)) pending.push(to);
+		}
+	} else postProcess(rig, slot, cells, keys, pad);
+	const scoped = d.variation ? cells.filter(({ key }) => inItemScope(d.spec, key)) : cells;
+	// Before its standing fits land, an older preview can still be reviewed at its original anchor.
+	const checked = scoped.length ? scoped : cells;
 	const kOut = d.spec.method === 'skel' ? GATES.keyOutsidePosed : GATES.keyOutside;
-	const qa = cells.length
+	const qa = checked.length
 		? withH4(
 				itemQa(
 					rig,
 					slot,
 					route,
-					cells,
+					checked,
 					d.calls.reduce((s, c) => s + c.old.length, 0),
 					kOut,
 					pad,
@@ -1551,7 +1854,7 @@ export async function evaluateItem(
 					standingPalettes
 				),
 				slot,
-				cells,
+				checked,
 				keys,
 				rig,
 				referenceBodies(rig, ctx.project.images),
@@ -1566,12 +1869,13 @@ export async function evaluateItem(
 		discloseJoints(
 			qa,
 			rig,
-			d.calls.filter((c) => recOf(c.recId)?.state === 'done')
+			d.calls.filter((c) => itemCallReceipt(c)?.state === 'done')
 		);
 	// Dressed item pixels can land before any target animation cell exists. Expose them without waiting for pose coverage.
-	const thumbnail = (
-		kfCells.find((c) => c.area && c.key.split('/')[1] === 'south') ?? kfCells.find((c) => c.area)
-	)?.layer;
+	const thumbnail =
+		(d.variation ? cells.find((c) => c.call === 0 && c.area)?.layer : undefined) ??
+		(kfCells.find((c) => c.area && c.key.split('/')[1] === 'south') ?? kfCells.find((c) => c.area))
+			?.layer;
 	return {
 		cells,
 		qa,
@@ -1699,14 +2003,21 @@ async function previewProject(
 	qa: QaResult,
 	pending: CellKey[]
 ): Promise<Project> {
+	const source = d.variation?.plan.cell;
+	const spec = { ...d.spec, slotConfig: slot };
+	if (source && !inItemScope(spec, source)) {
+		const [anim, dir] = source.split('/') as [string, DirectionName];
+		spec.anims = [...spec.anims, anim];
+		spec.clipDirs = { ...spec.clipDirs, [anim]: [dir] };
+	}
 	const { item, images } = await buildItem({
-		spec: JSON.parse(JSON.stringify({ ...d.spec, slotConfig: slot })) as ItemSpec,
+		spec: JSON.parse(JSON.stringify(spec)) as ItemSpec,
 		rig: ctx.rec.manifest.rig,
 		cells,
 		route: d.spec.key,
 		provenance: [],
 		qa: qa.qa,
-		pad: padOf(slot, d.spec.method, ctx.rec.manifest.rig.cell),
+		pad: draftPad(d, ctx.rec.manifest.rig, slot),
 		pending
 	});
 	const m: Manifest = structuredClone({ ...ctx.rec.manifest, slots: ctx.rec.manifest.slots ?? [] });
@@ -1736,12 +2047,18 @@ const toProv = (r: JobRec, c: CallState): Provenance => ({
 function draftProvenance(d: Draft): { provenance: Provenance[]; index: Map<number, number> } {
 	const index = new Map<number, number>();
 	const current = d.calls.flatMap((c, k) => {
-		const r = recOf(c.recId);
+		const r = itemCallReceipt(c);
 		if (r?.state !== 'done') return [];
 		index.set(k, index.size);
-		return [toProv(r, c)];
+		const provenance = toProv(r, c);
+		if (d.variation)
+			for (const { from, to } of d.variation.standingAliases ?? d.variation.plan.aliases)
+				if (c.cells.includes(from) && inItemScope(d.spec, to)) provenance.produced.push(to);
+		return [provenance];
 	});
-	const used = new Set(d.calls.flatMap((c) => (recOf(c.recId)?.state === 'done' ? [c.recId] : [])));
+	const used = new Set(
+		d.calls.flatMap((c) => (itemCallReceipt(c)?.state === 'done' ? [c.recId] : []))
+	);
 	const replaced = [...new Set(d.calls.flatMap((c) => [...c.old, ...(c.recId ? [c.recId] : [])]))]
 		.filter((id) => !used.has(id))
 		.map(recOf)
@@ -1768,8 +2085,10 @@ export async function acceptItem(
 	d: Draft,
 	savedCtx: RigCtx,
 	res?: ItemResult,
-	available = false
+	available = false,
+	finalize?: (rec: StoredProject) => void
 ): Promise<{ item: Item; cells: number }> {
+	if (d.variation) await assertItemVariantPlan(savedCtx.rec, d.variation.plan);
 	const ctx = draftContext(d, savedCtx),
 		rig = ctx.rec.manifest.rig;
 	if (d.rigId !== ctx.rec.id)
@@ -1777,18 +2096,19 @@ export async function acceptItem(
 	const r = res ?? (await evaluateItem(d, savedCtx));
 	if (available) {
 		if (!availableGaps(d, rig, r)) throw keepWithoutStandingError();
-		if (d.calls.some((c) => c.recId && !terminal(recOf(c.recId))))
+		if (d.calls.some((c) => c.recId && !terminal(itemCallReceipt(c))))
 			throw new Error(`${d.spec.id}: not all calls are done`);
 	} else {
 		if (hasStructuralFailure(r) || incompleteCoverage(d, rig, r))
 			throw new Error(
 				`${d.spec.id}: a batch has missing or malformed frames. Try again before keeping this item.`
 			);
-		if (d.calls.some((c) => recOf(c.recId)?.state !== 'done'))
+		const calls = d.variation ? [d.calls[0], ...itemVariantWork(d)] : d.calls;
+		if (calls.some((c) => itemCallReceipt(c)?.state !== 'done'))
 			throw new Error(`${d.spec.id}: not all calls are done`);
 	}
 	if (!r.qa) throw new Error(`${d.spec.id}: not all calls are done`);
-	const pad = padOf(requireSlot(ctx.rec.manifest, d.spec.slot), d.spec.method, rig.cell);
+	const pad = draftPad(d, rig, requireSlot(ctx.rec.manifest, d.spec.slot));
 	const { provenance, index } = draftProvenance(d);
 	// Fresh cells, remapped from the review's own call numbers: the review stays intact for a Keep retried after a failed save.
 	const qa = {
@@ -1808,7 +2128,7 @@ export async function acceptItem(
 	const keepDressed = async (k: number, kept: (key: string) => boolean) => {
 		for (const [key, out] of identifiedCells(d, k)) {
 			if (!kept(key)) continue;
-			const im = await img(out.sha);
+			const im = await outputImage(ctx, d, k, key, out.sha);
 			if (im.w === rig.cell.w + 2 * pad && im.h === rig.cell.h + 2 * pad)
 				dressed[key.split('/')[1] as DirectionName] = im;
 		}
@@ -1821,7 +2141,14 @@ export async function acceptItem(
 	// selected standing body frames still exactly match the registered references.
 	else if (d.spec.standing && d.spec.key !== 'none')
 		for (const k of d.calls.keys())
-			await keepDressed(k, (key) => key.startsWith(`${d.spec.standing}/`));
+			await keepDressed(
+				k,
+				(key) =>
+					key.startsWith(`${d.spec.standing}/`) ||
+					!!d.variation?.standingAliases?.some(
+						({ from, to }) => from === key && to.startsWith(`${d.spec.standing}/`)
+					)
+			);
 	// A kept draft saves only the moves and views it has frames in; the others stay missing coverage like any gap.
 	const covered = [...new Set(r.cells.map((c) => c.key))];
 	const has = (anim: string, dir?: string) =>
@@ -1851,7 +2178,10 @@ export async function acceptItem(
 		...(Object.keys(dressed).length ? { dressed } : {}),
 		pad,
 		provenance,
-		anchorCell: d.calls.length > 1 ? d.calls[0].cells[0] : undefined
+		anchorCell:
+			d.calls.length > 1 && (!d.variation || inItemScope(d.spec, d.calls[0].cells[0]))
+				? d.calls[0].cells[0]
+				: undefined
 	});
 	// Accepted keyframe issues, and the dark-patch review notes, stay with the saved item (2026-11-07 session counter-review F2).
 	// Malformed frames are not design issues: a kept draft lists them as missing coverage instead.
@@ -1874,12 +2204,16 @@ export async function acceptItem(
 	const made = ctx.rec.manifest,
 		anims = made.rig.animations.map((a) => a.id);
 	const slot = specSlot(d.spec, made);
+	const variantVersion = d.variation && itemVariantVersionInput(savedCtx.rec, d.spec.slot);
 	await saveItem(d.rigId, item, images, [...slotLadder(made.rig), slot], (cur) => {
+		if (variantVersion && itemVariantVersionInput(cur, d.spec.slot) !== variantVersion)
+			throw changedItemVariant();
 		const current = specSlot({ slot: slot.id, slotConfig: slot }, cur.manifest);
 		if (current.z !== slot.z || current.bgZ !== slot.bgZ)
 			throw new Error(
 				`${d.spec.name}: the category depth changed while this item was being kept. Nothing was saved; try again.`
 			);
+		finalize?.(cur);
 		if (cur.manifest.rig.baseHash === item.baseHash) return;
 		if (bodyCells(cur.manifest, anims) !== bodyCells(made, anims))
 			throw new Error(
@@ -2308,7 +2642,7 @@ export async function poseItemClip(
 						slot: requireSlot(ctx.rec.manifest, item.slot),
 						key,
 						anim,
-						dir,
+						dir: artFacing(rig, dir),
 						seed,
 						cell: rig.cell,
 						pad,
@@ -2506,7 +2840,7 @@ export async function poseItemClip(
 export const ITEM_MOVE_SAVE_CONFLICT =
 	'This character or item changed while its frames were generating. Existing artwork was kept; finished frames stay in Activity.';
 function clipArtwork(item: Item) {
-	const { materials: _materials, hides: _hides, ...artwork } = itemContent(item);
+	const { materials: _materials, hides: _hides, untucks: _untucks, ...artwork } = itemContent(item);
 	return stableStringify(artwork);
 }
 
@@ -2754,6 +3088,8 @@ async function publishClip(
 		}
 		if (currentItem.hides === undefined) delete out.hides;
 		else out.hides = currentItem.hides;
+		if (currentItem.untucks === undefined) delete out.untucks;
+		else out.untucks = currentItem.untucks;
 	});
 }
 
@@ -3417,7 +3753,8 @@ export async function itemSheetRequest(
 			anim,
 			dirs,
 			frames,
-			cell
+			cell,
+			sideFacingAngle: m.rig.sideFacingAngle
 		}),
 		edit_images: [{ ...size, image: png(bytesToBase64(await encodePngBytes(sent))) }],
 		image_size: size,

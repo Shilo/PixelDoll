@@ -108,7 +108,7 @@ test('the agent files cover every engine the app can export', () => {
 
 // The files named as integration entry points must exist in their target package.
 const ENGINE_FILES: Record<string, string[]> = {
-	generic: ['sprites/layers/body/base/main/idle.png'],
+	generic: ['sprites/layers/base/base/main/idle.png'],
 	godot: ['godot/Paperdoll.tscn', 'godot/paperdoll.gd', 'godot/library.tres'],
 	unity: ['unity/Runtime/Paperdoll.cs', 'unity/Editor/PixelDollImporter.cs'],
 	phaser: ['phaser/PaperdollContainer.js', 'phaser/types.d.ts'],

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { ownerGuidance } from './tabGuidance.svelte.ts';
+	import TabHandoff from './TabHandoff.svelte';
 	import { currentItemDrawing } from './settingsDefaults.svelte.ts';
 	import { onMount, tick, untrack } from 'svelte';
 	import { formatNumber, t } from 'svelte-whisper';
@@ -517,8 +519,10 @@
 				data-tone="neutral"
 				role="status"
 			>
-				{t(blocked)}
-			</p>{/if}
+				{blocked === 'state.manageMovesInOtherTab' ? ownerGuidance(t(blocked)) : t(blocked)}
+			</p>
+			{#if blocked === 'state.manageMovesInOtherTab'}<TabHandoff />{/if}
+		{/if}
 	{:else}
 		<p class="bu-notice" data-size="compact" data-tone="neutral">
 			{t('moveSheet.checkpoint.changed')}

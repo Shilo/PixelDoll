@@ -1010,7 +1010,7 @@ for (const sameUrl of [false, true])
 			failPreview = 'http';
 			await page.getByRole('button', { name: 'Refresh', exact: true }).click();
 			await expect(
-				page.getByText('Preview unavailable. Refresh to retry.', { exact: true })
+				page.getByRole('img', { name: 'Preview unavailable. Refresh to retry.', exact: true })
 			).toBeVisible();
 			await expect(image).toBeHidden();
 			failPreview = false;
@@ -1022,12 +1022,12 @@ for (const sameUrl of [false, true])
 				)
 				.toBe(1);
 			await expect(
-				page.getByText('Preview unavailable. Refresh to retry.', { exact: true })
+				page.getByRole('img', { name: 'Preview unavailable. Refresh to retry.', exact: true })
 			).toHaveCount(0);
 			failPreview = 'image';
 			await page.getByRole('button', { name: 'Refresh', exact: true }).click();
 			await expect(
-				page.getByText('Preview unavailable. Refresh to retry.', { exact: true })
+				page.getByRole('img', { name: 'Preview unavailable. Refresh to retry.', exact: true })
 			).toBeVisible();
 			await expect(image).toBeHidden();
 			failPreview = false;

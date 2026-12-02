@@ -93,6 +93,37 @@ test('item ZIP imports back with only body and item without mutating source', as
 	expect(source.manifest).toEqual(before);
 });
 
+test('editable export retains the original compass artwork and active angled artwork', async () => {
+	const source = await project();
+	const rig = source.manifest.rig;
+	const compass = makeImg(32, 32);
+	compass.data.set([20, 40, 60, 255], 0);
+	const registrationImage = await cellHash(compass);
+	source.images.set(registrationImage, compass);
+	rig.view = 'side';
+	rig.sideFacingAngle = 45;
+	rig.directions = [{ id: 'east' }];
+	rig.rest = { east: { image: rig.baseHash, keypoints: [], registrationImage } };
+	for (const item of source.manifest.items) {
+		const idle = item.layers[0].cells!.idle!;
+		idle.east = idle.south;
+		delete idle.south;
+	}
+
+	const result = await buildExport(source, {
+		engine: 'generic',
+		baked: false,
+		includeEditable: true,
+		look: { items: { body: 'base' }, variants: {} },
+		settings: defaultExportSettings()
+	});
+	expect(result.kind).toBe('requested');
+	const { project: imported } = await readCharacterZip(result.zip!);
+	expect(imported.manifest.rig.sideFacingAngle).toBe(45);
+	expect(imported.manifest.rig.rest?.east).toEqual(rig.rest.east);
+	expect(imported.images.get(registrationImage)).toEqual(compass);
+});
+
 test('detaching omitted palette owner preserves uncolored selection', async () => {
 	const source = await project();
 	const hair = source.manifest.materials.find((material) => material.id === 'hair_tone')!;
@@ -195,7 +226,7 @@ test('PNG + JSON starts with only playback essentials and adds strips on request
 		'README.txt',
 		'docs/generic.md',
 		'manifest.json',
-		'sprites/layers/body/base/main/idle.png',
+		'sprites/layers/base/base/main/idle.png',
 		'sprites/layers/hair/hair/main/idle.png',
 		'sprites/layers/head/hat/main/idle.png'
 	]);
@@ -215,7 +246,7 @@ test('PNG + JSON starts with only playback essentials and adds strips on request
 	expect(strips.errors).toEqual([]);
 	const stripFiles = await unzip(strips.zip!);
 	expect([...stripFiles.keys()].filter((name) => !files.has(name)).sort()).toEqual([
-		'extras/strips/body/base/main/idle_south_strip1.png',
+		'extras/strips/base/base/main/idle_south_strip1.png',
 		'extras/strips/hair/hair/main/idle_south_strip1.png',
 		'extras/strips/head/hat/main/idle_south_strip1.png'
 	]);

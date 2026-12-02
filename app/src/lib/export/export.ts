@@ -150,7 +150,8 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 						it.slot === s.id &&
 						!it.variantOf &&
 						it.baseHash === source.rig.baseHash &&
-						!(it.hides ?? s.hides ?? []).includes(target.id)
+						!(it.hides ?? s.hides ?? []).includes(target.id) &&
+						!it.untucks?.includes(target.id)
 				)
 		);
 		if (new Set(covers.map((s) => s.id)).size > 1) {
@@ -178,7 +179,7 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 			problemMessage: message('export.problem.bodyMismatch')
 		};
 	const p = projectExportIdentity(await withTuckVariants(src)); // B14: hair under a helmet ships as a baked "<hair>~<helmet>" item; engines swap to it
-	const errors = validate(p);
+	const errors = validate(p, { exported: true });
 	const errorMessages: (Message | undefined)[] = errors.map(() => undefined);
 	if (errors.length) return { entries: [], warnings: [], errors };
 	const exportedBase = p.manifest.items.find((item) => item.id === p.manifest.rig.baseItem);

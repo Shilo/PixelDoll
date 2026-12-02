@@ -25,9 +25,9 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	store: { project: null },
 	gens: [],
 	deletionBlocked: vi.fn(() => ''),
+	duringCharacterEdit: <T>(write: () => Promise<T>) => write(),
 	flushSave: vi.fn(),
 	openProject: vi.fn(),
-	keysToPruneAndForget: vi.fn(async () => []),
 	refreshRecentlyDeleted: vi.fn(),
 	restoreDeleted: vi.fn(),
 	toast: vi.fn()

@@ -805,6 +805,31 @@ test('all direction presets, reverse mirrors and source promotion keep a valid p
 		await sheet.getByRole('button', { name: preset, exact: true }).click();
 		await expect(sheet.locator('.direction[aria-pressed=true]')).toHaveCount(selected);
 		await expect(sheet.locator('.mirror[aria-pressed=true]')).toHaveCount(selected - unique);
+		const angle = sheet.getByRole('radiogroup', { name: 'Facing angle' });
+		if (preset !== 'Side-scroller 2') {
+			await expect(angle).toHaveCount(0);
+			continue;
+		}
+		await expect(angle.locator('label')).toHaveText([
+			'Side profile 0°',
+			'Slight turn 22.5°',
+			'Three-quarter 45°'
+		]);
+		const lines = await angle.getByText('Three-quarter', { exact: true }).evaluate((label) => {
+			const text = document.createRange();
+			text.selectNodeContents(label);
+			return text.getClientRects().length;
+		});
+		expect(lines).toBe(1);
+		await expect(angle.getByRole('radio', { name: 'Side profile 0°' })).toBeChecked();
+		const canvas = sheet.getByRole('img', { name: /Side profile/ }).locator('canvas');
+		const profile = await canvas.evaluate((image: HTMLCanvasElement) => image.toDataURL());
+		await angle.getByRole('radio', { name: 'Slight turn 22.5°' }).check();
+		const slightTurn = await sheet
+			.getByRole('img', { name: /Slight turn/ })
+			.locator('canvas')
+			.evaluate((image: HTMLCanvasElement) => image.toDataURL());
+		expect(slightTurn).not.toBe(profile);
 	}
 	await sheet.getByRole('button', { name: 'Top-down 8', exact: true }).click();
 	for (const [east, west] of [
@@ -1736,6 +1761,7 @@ function offlineCreation(config: CreationCase) {
 		await expect(page.locator('.project-btn')).toContainText('Offline creator test');
 		await page.getByRole('button', { name: 'Export', exact: true }).click();
 		await page.getByRole('radio', { name: /PNG \+ JSON/ }).click();
+		await page.getByRole('checkbox', { name: 'Include editable PixelDoll source' }).check();
 		const downloaded = page.waitForEvent('download');
 		await page.getByRole('button', { name: /Download ZIP/ }).click();
 		const zipBytes = await readFile((await (await downloaded).path())!);
@@ -1745,7 +1771,7 @@ function offlineCreation(config: CreationCase) {
 		expect(manifest.rig.cell).toEqual({ w: config.frame, h: config.frame });
 		expect(manifest.rig.directions).toHaveLength(config.rows);
 		expect(Object.keys(manifest.rig.rest!)).toHaveLength(8);
-		const image = await decodePngBytes(entries.get('layers/body/base/main/idle.png')!);
+		const image = await decodePngBytes(entries.get('sprites/layers/base/base/main/idle.png')!);
 		// The first standalone Idle keeps its approved eight-frame count while it fits Standing.
 		expect(image.w).toBe(config.frame * 8);
 		expect(image.h).toBe(config.frame * config.rows);
@@ -1800,7 +1826,7 @@ function offlineCreation(config: CreationCase) {
 			await page.locator('.project-btn').click();
 			await page.getByRole('menuitem', { name: /Set up character/ }).click();
 			const setup = page.getByRole('dialog', { name: 'Set up character', exact: true });
-			await setup.getByRole('button', { name: /^Reconnect to PixelLab.*0\.25 gens$/ }).click();
+			await setup.getByRole('button', { name: /^Register with PixelLab.*0\.25 gens$/ }).click();
 			await connect(page);
 			await expect(setup).toContainText('Ready. You can add equipment', { timeout: 60_000 });
 			const registrations = api.calls.filter(

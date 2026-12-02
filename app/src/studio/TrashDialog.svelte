@@ -1,17 +1,20 @@
 <script lang="ts">
+	import TabHandoff from './TabHandoff.svelte';
+	import { displayTabMessage } from './tabGuidance.svelte.ts';
 	// "Move {name} to Trash?" for anything the Trash keeps: what it removes, why it cannot go yet (with a way to the work
 	// that blocks it), and the error when moving it fails, so the dialog stays open to say so.
 	import { t } from 'svelte-whisper';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
-	import { displayMessage, errorMessage } from '../lib/i18n.ts';
+	import { errorMessage } from '../lib/i18n.ts';
 	import type { Message } from '../lib/message.ts';
 
 	let {
 		name,
 		body,
 		locked = '',
+		allowHandoff = false,
 		onlocked,
 		onconfirm,
 		oncancel
@@ -21,6 +24,7 @@
 		body: string;
 		/** Why it cannot be moved yet. */
 		locked?: string;
+		allowHandoff?: boolean;
 		/** Opens what blocks it, when that can be shown. */
 		onlocked?: () => void;
 		onconfirm: () => void | Promise<void>;
@@ -41,6 +45,7 @@
 	}
 </script>
 
+{#snippet handoff()}<TabHandoff />{/snippet}
 {#snippet viewLock()}
 	<button
 		class="bu-btn"
@@ -55,9 +60,9 @@
 	title={t('common.deleteNamed', { name })}
 	action={t('common.moveToTrash')}
 	{busy}
-	problem={displayMessage(problem)}
+	problem={displayTabMessage(problem)}
 	blocked={!!locked}
-	problemAction={locked && onlocked ? viewLock : undefined}
+	problemAction={allowHandoff ? handoff : locked && onlocked ? viewLock : undefined}
 	{oncancel}
 	onconfirm={confirm}
 >

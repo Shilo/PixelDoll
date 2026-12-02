@@ -78,7 +78,7 @@ Full guide: phaser/README.txt. The loader registers Phaser atlases from the PNG 
     const doll = new Paperdoll(this, 200, 150, model)                // 200,150 is the pivot: the feet
     doll.play('walk', 'south')
     doll.applyPreset(model.presets[0].id)                            // items and colors together; it also replaces setVariants choices
-    doll.equip('torso_inner', 'vest_leather')                        // after a preset; null empties a slot
+    doll.equip('body', 'vest_leather')                               // after a preset; null empties a slot
     doll.setVariants({ '<material-id>': '<variant-id>' })             // only ids listed in manifest.json
 
 setVariants replaces the whole selection map, so passing only one material clears the others' choices; pass every material

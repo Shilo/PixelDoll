@@ -97,6 +97,7 @@
 		wear,
 		toast,
 		toggleHide,
+		toggleUntuck,
 		toggleTwoHanded,
 		otherHandOf,
 		itemHiders,
@@ -798,6 +799,11 @@
 					(s) => others.includes(s) && !hides.includes(s)
 				)
 			: [];
+	});
+	// The slots this item still trims; one shown whole under it is not "partly covered".
+	const trimmed = $derived.by(() => {
+		void doc.rev;
+		return tucks.filter((slot) => !it?.untucks?.includes(slot));
 	});
 
 	// ---------- header ----------
@@ -1873,10 +1879,24 @@
 								</div>
 								<p class="faint small">
 									{#if !on}{t('itemPane.hideRulesLater', { name: it.name })}{/if}
-									{#if tucks.length}{t('itemPane.tuckNote', {
-											slots: formatList(tucks.map(slotName))
+									{#if trimmed.length}{t('itemPane.tuckNote', {
+											slots: formatList(trimmed.map(slotName))
 										})}{/if}
 								</p>
+								{#if tucks.length}<div class="switch-list">
+										{#each tucks as slot (slot)}
+											<label class="switch-row bu-check">
+												<span>{t('itemPane.showWholeUnder', { slot: slotName(slot) })}</span>
+												<input
+													class="bu-switch"
+													type="checkbox"
+													role="switch"
+													checked={!!it.untucks?.includes(slot)}
+													onchange={() => toggleUntuck(it.id, slot)}
+												/>
+											</label>
+										{/each}
+									</div>{/if}
 							</section>
 						{/if}
 					</div>

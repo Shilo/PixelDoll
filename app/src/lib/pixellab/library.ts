@@ -2,6 +2,7 @@
 import { api, API_BASE } from './client.ts';
 import { MAX_ZIP_BYTES } from '../store/zip.ts';
 import { beginActivityCall, finishActivityCall, type ActivityContext } from './activity.ts';
+import { LocalizedError } from '../message.ts';
 
 export interface LibraryCharacter {
 	id: string;
@@ -31,6 +32,10 @@ export const listCharacters = (
 		{ label: 'Browse characters', background: false, ...context }
 	);
 
+export const isCharacterId = (value: unknown): value is string =>
+	typeof value === 'string' &&
+	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+
 /** Accept only an ID or an actual PixelLab creator link, never arbitrary fetch destinations. */
 export function characterId(value: string): string {
 	let id = value.trim();
@@ -47,15 +52,32 @@ export function characterId(value: string): string {
 			...url.pathname.split('/'),
 			...url.hash.split(/[/?=&]/)
 		];
-		id =
-			candidates.find(
-				(s) => s && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)
-			) ?? '';
+		id = candidates.find(isCharacterId) ?? '';
 	}
-	if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
+	if (!isCharacterId(id))
 		throw new Error('Enter the character’s UUID from PixelLab or its creator link.');
 	return id;
 }
+
+/** Where a library preview may be: PixelLab's preview_url always names the south view, which a 2-direction (east/west)
+ *  character does not have, so its other standing views are tried after it. */
+export function previewUrls(url: string): string[] {
+	const view = /\/rotations\/(south|east|west|north)\.png$/,
+		named = URL.canParse(url) && new URL(url).pathname.match(view)?.[1];
+	if (!named) return [url];
+	return [named, ...['south', 'east', 'west', 'north'].filter((dir) => dir !== named)].map(
+		(dir) => {
+			const next = new URL(url);
+			next.pathname = next.pathname.replace(view, `/rotations/${dir}.png`);
+			return next.href;
+		}
+	);
+}
+
+/** The character's page on PixelLab. Its Export → Equipment spritesheets (ZIP) is the only download of a paper doll's
+ *  separate items: the API and the character ZIP carry the body alone. */
+export const pixelLabCharacterPage = (id: string) =>
+	`https://www.pixellab.ai/create-character/${characterId(id)}`;
 
 export async function downloadCharacter(
 	id: string,
@@ -81,17 +103,34 @@ export async function downloadCharacter(
 		});
 		status = response.status;
 		if (!response.ok)
-			throw new Error(
-				response.status === 423
-					? 'PixelLab is still generating this character. Try importing again when it finishes.'
-					: response.status === 404
-						? 'PixelLab could not find this character.'
-						: `PixelLab export failed (${response.status}). Try again later.`
-			);
+			throw response.status === 423
+				? new LocalizedError(
+						'PixelLab is still generating this character. Try importing again when it finishes.',
+						'import.error.pixelLabPending'
+					)
+				: response.status === 404
+					? new LocalizedError(
+							'PixelLab could not find this character.',
+							'import.error.pixelLabNotFound'
+						)
+					: response.status === 422
+						? new LocalizedError(
+								'PixelLab could not finish generating this character, so there is nothing to import.',
+								'import.error.pixelLabFailed'
+							)
+						: new LocalizedError(
+								`PixelLab export failed (${response.status}). Try again later.`,
+								'import.error.pixelLabExport',
+								{ status: response.status }
+							);
 		if (Number(response.headers.get('content-length')) > MAX_ZIP_BYTES)
-			throw new Error('This character ZIP exceeds the 64 MB import limit.');
+			throw new LocalizedError(
+				'This character ZIP exceeds the 64 MB import limit.',
+				'import.error.pixelLabTooLarge'
+			);
 		const reader = response.body?.getReader();
-		if (!reader) throw new Error('PixelLab returned an empty export.');
+		if (!reader)
+			throw new LocalizedError('PixelLab returned an empty export.', 'import.error.pixelLabEmpty');
 		const chunks: Uint8Array[] = [];
 		let size = 0;
 		try {
@@ -100,7 +139,10 @@ export async function downloadCharacter(
 				if (r.done) break;
 				size += r.value.length;
 				if (size > MAX_ZIP_BYTES)
-					throw new Error('This character ZIP exceeds the 64 MB import limit.');
+					throw new LocalizedError(
+						'This character ZIP exceeds the 64 MB import limit.',
+						'import.error.pixelLabTooLarge'
+					);
 				chunks.push(r.value);
 			}
 		} finally {

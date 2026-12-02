@@ -1,5 +1,6 @@
 import { authoredPoses, fromApi, hasAll, toApi } from '../lib/rig/poses.ts';
 import { DEFAULT_MOVE, matchesStanding, type Keypoint, type Rig } from '../lib/rig/rig.ts';
+import { artFacing } from '../lib/rig/sideFacing.ts';
 import type { StateGenerationSource, StateSourceFrame } from './stateGenerationSource.ts';
 import { ridingStateCost, type StateGenerationPlan } from './stateGenerationPlan.ts';
 
@@ -49,10 +50,11 @@ export function ridingStatePlan(
 	if (!input || input.missing.length) return;
 	const guides: NonNullable<ReturnType<typeof ridingStatePlan>>['guides'][number][] = [];
 	for (const { direction, hash, joints } of input.fitted) {
+		const artDirection = artFacing(rig, direction);
 		const [pose] = authoredPoses(
 			'ride',
 			fromApi(joints, rig.cell),
-			direction,
+			artDirection,
 			rig.cell.w,
 			'riding-state'
 		);
@@ -89,7 +91,13 @@ export function ridingStatePlan(
 			}
 		}
 		const target = toApi(pose, rig.cell);
-		guides.push({ direction, reference: hash, joints, poses: [target, target, target] });
+		guides.push({
+			direction,
+			...(artDirection !== direction && { artDirection }),
+			reference: hash,
+			joints,
+			poses: [target, target, target]
+		});
 	}
 	return {
 		kind: 'ready',

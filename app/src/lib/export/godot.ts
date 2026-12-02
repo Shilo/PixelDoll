@@ -3,6 +3,7 @@
 import type { Manifest } from '../store/manifest.ts';
 import type { OutFile } from './generic.ts';
 import { layerFrame, resolveZ } from '../compose/compose.ts';
+import { baseSlot } from '../runtime/paperdoll.js';
 import { boundedFileStem } from './paths.ts';
 
 const q = JSON.stringify;
@@ -65,7 +66,7 @@ export function paperdollTscn(m: Manifest, folder = false): string {
 		for (const it of m.items.filter((i) => i.slot === s.id))
 			for (const l of it.layers) {
 				const key = `${s.id}_${l.role}`;
-				const on = (preset?.items[s.id] ?? (s.id === 'body' ? rig.baseItem : null)) === it.id;
+				const on = (preset?.items[s.id] ?? (s.id === baseSlot(m) ? rig.baseItem : null)) === it.id;
 				const n = nodes.get(key) ?? { slot: s.id, role: l.role, z: l.z, pivot: rig.pivot };
 				if (on)
 					Object.assign(n, {
@@ -119,7 +120,7 @@ export function paperdollTscn(m: Manifest, folder = false): string {
 }
 
 export const PAPERDOLL_GD = `extends Node2D
-## PixelDoll paperdoll (pixeldoll/3). body_fg is the clock: every other layer copies its animation, frame and
+## PixelDoll paperdoll (pixeldoll/3). The base's foreground layer (base_fg, or body_fg in older exports) is the clock: every other layer copies its animation, frame and
 ## progress on frame_changed, so layers cannot drift. library.tres retains every equipment dependency in game builds.
 ## Oversize layers (e.g. a 96x96 sword) have their own cell and pivot: equip sets each node's offset to -layer.pivot, so
 ## every layer's pivot lands on the node origin.
@@ -144,16 +145,17 @@ var _layer_actions := false
 var _action_dir := ""
 var _action_lower_index := 0
 var _action_nodes: Array[Sprite2D] = []
-@onready var body: AnimatedSprite2D = $body_fg
+var body: AnimatedSprite2D
 
 
 func _ready() -> void:
 	set_process(false)
 	manifest = library.get_meta("manifest")
+	body = get_node(NodePath("%s_fg" % _base_slot()))
 	body.frame_changed.connect(_sync)
 	body.animation_changed.connect(_sync)
 	if manifest["presets"].is_empty():
-		equipped["body"] = manifest["rig"]["baseItem"]
+		equipped[_base_slot()] = manifest["rig"]["baseItem"]
 		_refresh()
 	else:
 		set_preset(manifest["presets"][0]["id"])
@@ -357,9 +359,14 @@ func _action_stack(draws: Array, a: String, d: String, index: int, part: String,
 		})
 
 
+## The base's category: body in older exports, base since categories export under their English names.
+func _base_slot() -> String:
+	return _find(manifest["items"], manifest["rig"]["baseItem"]).get("slot", "body")
+
+
 ## Equips item_id in slot ("" = empty), then re-applies hides.
 func equip(slot: String, item_id: String) -> bool:
-	if slot == "body" or _find(manifest["slots"], slot).is_empty():
+	if slot == _base_slot() or _find(manifest["slots"], slot).is_empty():
 		push_warning("PixelDoll: invalid equipment for %s" % slot)
 		return false
 	var item := _find(manifest["items"], item_id)
@@ -380,7 +387,7 @@ func set_preset(preset_id: String) -> bool:
 	var items: Dictionary = preset.get("items", {})
 	for slot in manifest["slots"]:
 		equipped[slot["id"]] = items.get(slot["id"], "") if items.get(slot["id"]) != null else ""
-	equipped["body"] = manifest["rig"]["baseItem"]
+	equipped[_base_slot()] = manifest["rig"]["baseItem"]
 	variants = preset.get("variants", {}).duplicate()
 	_frame_cache.clear()
 	_texture_cache.clear()
@@ -610,7 +617,7 @@ func _find(list: Array, id: String, key := "id") -> Dictionary:
 `;
 
 export const godotRuntime = {
-	revision: 1,
+	revision: 2,
 	files: [{ name: 'paperdoll.gd', data: PAPERDOLL_GD }]
 };
 
@@ -656,7 +663,7 @@ play_anim preserves active progress, starts changed moves/directions at the begi
 set_direction turns the active move (e.g. an aimed attack) and keeps its frame, progress and completion without replaying it; the current direction is a no-op.
 These methods return true on success; invalid move/direction, equipment, outfit or material IDs, or set_direction without an active move, return false and emit an engine warning before changing state.
 set_variant changes one explicit selection; null removes it and restores the material default, while "" uses source colors. Linked materials follow their target's selection.
-The frozen base body stays equipped. body_fg is the clock; other layers follow it. Palette swaps use exact source RGBs,
+The frozen base body stays equipped. base_fg is the clock; other layers follow it. Palette swaps use exact source RGBs,
 owner-local materials, linked selections and defaults; variant names must exist in exported materials[].variants.
 library.tres retains the manifest and all equipment resources, including for selected-scene game exports.
 Manifest depths become compact native z_index ranks, preserving slot order/bg-before-fg ties and per-cell overrides.

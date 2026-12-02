@@ -113,14 +113,14 @@ test('all engine exports preserve body and equipment palettes, tuck masks, mirro
 			const row = p.manifest.rig.directions.findIndex((d) => d.id === dir);
 			expectBytes(baked.data.slice(row * 64 * 64 * 4, (row + 1) * 64 * 64 * 4), expected.data, dir);
 		}
-	const overlay = m.items.find((it) => it.id === m.presets[0].items.body)!;
-	expect(overlay.slot).toBe('body');
-	expect(m.items.filter((it) => it.slot === 'body')).toHaveLength(1);
+	const overlay = m.items.find((it) => it.id === m.presets[0].items.base)!;
+	expect(overlay.slot).toBe('base');
+	expect(m.items.filter((it) => it.slot === 'base')).toHaveLength(1);
 	expect(text.decode(files.get(`godot/${overlay.id}_main.tres`))).toContain(
 		overlay.layers[0].sheets!.idle
 	);
 	const unity = JSON.parse(text.decode(files.get('unity/pixeldoll_unity.json')));
-	expect(unity.preset).toContainEqual({ slot: 'body', item: overlay.id });
+	expect(unity.preset).toContainEqual({ slot: 'base', item: overlay.id });
 	expect(unity.items.find((it: { id: string }) => it.id === overlay.id)).toBeTruthy();
 	const layer = overlay.layers[0];
 	expect(layer.pivot).toEqual({ x: 32, y: 60 });
@@ -132,7 +132,7 @@ test('all engine exports preserve body and equipment palettes, tuck masks, mirro
 	expect(files.has('phaser/PaperdollContainer.js')).toBe(true);
 	expect([...files.keys()].filter((name) => /^phaser\/.*\.json$/.test(name))).toEqual([]);
 	const ase = await readAseprite(files.get('aseprite/Colored.aseprite')!);
-	expect(ase.layers.find((l) => l.name === 'body.base')!.visible).toBe(true);
+	expect(ase.layers.find((l) => l.name === 'base.base')!.visible).toBe(true);
 	const flat = makeImg(ase.w, ase.h);
 	for (const cel of [...ase.frames[0].cels].sort((a, b) => a.layer + a.z - (b.layer + b.z)))
 		if (ase.layers[cel.layer].visible && cel.img) over(flat, cel.img, cel.x, cel.y);

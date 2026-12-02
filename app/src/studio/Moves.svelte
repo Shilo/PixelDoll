@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ownerGuidance } from './tabGuidance.svelte.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
 	import Sprite from './Sprite.svelte';
@@ -191,7 +192,7 @@
 		shown={visibility.visible}
 	/>
 	<div class="equipment-scroll panel-list" bind:this={list}>
-		<div class="colors">
+		<div class="clip-panel">
 			{#if m && view.project && thumbnails}
 				<div class="move-list" data-rows>
 					{#if query && rowMatches === 0}
@@ -359,7 +360,7 @@
 							>
 							<span class="move-text"
 								><b>{jobName(elsewhereRunning)}</b><span class="muted small"
-									>{t('moves.inAnotherTab')}</span
+									>{ownerGuidance(t('moves.inAnotherTab'), true)}</span
 								></span
 							>
 						</div>
@@ -369,21 +370,21 @@
 							<span class="move-thumb"><span class="bu-ring ring" aria-hidden="true"></span></span>
 							<span class="move-text"
 								><b>{jobName(q.spec)}</b><span class="muted small"
-									>{t('moves.queuedInAnotherTab')}</span
+									>{ownerGuidance(t('moves.queuedInAnotherTab'), true)}</span
 								></span
 							>
 						</div>
 					{/each}
 				</div>
 				{#if kind === 'move' && !isDemo()}<button
-						class="bu-action add-row cta"
+						class="bu-action add-row"
 						data-variant="outline"
 						data-tip-anchor="add-move"
 						data-trail="moves.add"
 						onclick={() => (ui.sheet = 'move')}
 						><Plus size={16} />{openerLabel(t('moves.add'))}<SurfaceChevron /></button
 					>{:else if kind === 'state' && onaddstate}<button
-						class="bu-action add-row cta"
+						class="bu-action add-row"
 						data-variant="outline"
 						data-tip-anchor="add-state"
 						data-trail="moves.addState"
@@ -465,9 +466,12 @@
 		white-space: nowrap;
 	}
 
-	/* The list gap already separates the CTA from the rows above it. */
-	.cta {
-		margin-top: 0;
+	.clip-panel {
+		display: flex;
+		flex-direction: column;
+	}
+	.disclosure {
+		margin-top: 14px;
 	}
 
 	/* Another tab's rows are informative: no hover, click or pointer, so they cannot start or queue anything here. */

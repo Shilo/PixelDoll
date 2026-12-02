@@ -1,7 +1,24 @@
+import type { PickedReference } from '../lib/image/reference.ts';
 import type { ItemDrawing } from '../lib/rig/rig.ts';
 import type { CharacterDraft } from './characterConfig.ts';
-// In-memory form values survive the Connect sheet replacing their form. Never persisted or exported.
+import type { StandingItemModel } from '../lib/items/items.ts';
+export interface NewLooksDraft {
+	open: boolean;
+	category: string;
+	name: string;
+	prompt: string;
+	count?: number;
+	model?: StandingItemModel;
+	defaultModel?: StandingItemModel;
+	reference?: PickedReference;
+	advanced: boolean;
+	creating: boolean;
+	referenceLoading: boolean;
+}
+
+// In-memory form values survive switching Studio tabs or opening Connect. Never persisted or exported.
 export const formDrafts: {
+	newLooks?: Map<string, NewLooksDraft>;
 	item?: {
 		projectId: string;
 		sourceGroup: string;
@@ -13,6 +30,7 @@ export const formDrafts: {
 		color: string;
 		name: string;
 		method?: import('../lib/items/items.ts').Method;
+		model?: StandingItemModel;
 		reference?: import('../lib/image/reference.ts').PickedReference;
 	};
 	character?: CharacterDraft;
@@ -30,6 +48,7 @@ export const formDrafts: {
 		failedReference?: string;
 		recoveryAlternates?: string[];
 	};
+	setupLinkFromMove?: string;
 	move?: {
 		projectId: string;
 		reopen?: true;

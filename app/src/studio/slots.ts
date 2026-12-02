@@ -10,7 +10,14 @@ import type {
 	SlotProfile,
 	ZOverride
 } from '../lib/store/manifest.ts';
-import { createSlot, DEFAULT_WARDROBE_ORDER, SLOTS, slotLadder } from '../lib/items/slots.ts';
+import {
+	createSlot,
+	DEFAULT_WARDROBE_ORDER,
+	EXPORT_SLOT_NAMES,
+	savedProfile,
+	SLOTS,
+	slotLadder
+} from '../lib/items/slots.ts';
 import { reservedPathSegment } from '../lib/export/paths.ts';
 import { BASE_CLOTHES, UNDERWEAR_CLOTHES } from './model.ts';
 import { LocalizedError, message, type Message } from '../lib/message.ts';
@@ -35,15 +42,22 @@ export interface Category {
 
 const BUILTIN = new Map(SLOTS.map((s) => [s.id, s]));
 export const isBuiltin = (key: string) => key !== BASE_KEY && BUILTIN.has(key);
-/** Keys no custom slot may take: every built-in (shown or not) and Base, even when absent from this character. */
-const RESERVED = new Set<string>([BASE_KEY, 'base', ...BUILTIN.keys(), ...DEFAULT_WARDROBE_ORDER]);
+/** Keys no custom slot may take: every built-in (shown or not) and Base, even when absent from this character, and every
+ *  built-in's export name (Hands exports as hands), so a new custom category never needs an export suffix. */
+const RESERVED = new Set<string>([
+	BASE_KEY,
+	'base',
+	...BUILTIN.keys(),
+	...DEFAULT_WARDROBE_ORDER,
+	...EXPORT_SLOT_NAMES.values()
+]);
 
 /** The character's own definition, else the catalog default (not a copy: never mutate the result). */
 export const slotDef = (m: Pick<Manifest, 'slots'> | undefined, key: string): Slot | undefined =>
 	m?.slots.find((s) => s.id === key) ?? BUILTIN.get(key);
 export const profileOf = (m: Pick<Manifest, 'slots'> | undefined, key: string): SlotProfile => {
 	const def = slotDef(m, key);
-	return def?.profile ?? (isBuiltin(key) ? (key as SlotProfile) : 'accessory');
+	return savedProfile(def?.profile) ?? (isBuiltin(key) ? (key as SlotProfile) : 'accessory');
 };
 export function slotLabel(m: Pick<Manifest, 'slots'> | undefined, key: string): string {
 	if (key === BASE_KEY) return BASE_LABEL;
@@ -57,6 +71,7 @@ export const slotProfileLabelKeys = {
 	face_acc: 'studioSlots.labels.face',
 	torso_inner: 'studioSlots.labels.body',
 	arms: 'itemPane.hands',
+	arm_acc: 'studioSlots.labels.arm_acc',
 	legs: 'studioSlots.labels.legs',
 	feet: 'studioSlots.labels.feet',
 	back: 'studioSlots.labels.back',
@@ -98,6 +113,7 @@ export const ICON_CHOICES = [
 	'waist',
 	'neck',
 	'shoulders',
+	'arm_acc',
 	'accessory',
 	'tag',
 	'star',
@@ -114,7 +130,7 @@ export const iconLabelMessage = (icon: SlotIcon): Message => message(ICON_LABEL_
 
 /** A slot's drawing: its own custom choice, else its behavior's icon (old custom slots, built-ins). */
 export const iconOf = (m: Pick<Manifest, 'slots'> | undefined, key: string): SlotIcon =>
-	slotDef(m, key)?.icon ?? (key === BASE_KEY ? 'body' : profileOf(m, key));
+	savedProfile(slotDef(m, key)?.icon) ?? (key === BASE_KEY ? 'body' : profileOf(m, key));
 
 const defaultOrder = (key: string) => {
 	const i = (DEFAULT_WARDROBE_ORDER as readonly string[]).indexOf(key);
@@ -563,7 +579,7 @@ export function changesAttachment(
 ): boolean {
 	const s = m.slots.find((x) => x.id === key);
 	if (!s) return false;
-	if (o.profile !== (s.profile ?? 'accessory')) return true;
+	if (o.profile !== (savedProfile(s.profile) ?? 'accessory')) return true;
 	return s.class === 'held' && !!o.hand && o.hand !== sideOf(s);
 }
 /** Apply a custom category's whole settings form as one edit: callers run it on a copy, so a refused part changes nothing. */
@@ -575,7 +591,7 @@ export function applySettings(m: Editable, key: string, o: SlotSettings) {
 			'studioSlots.errors.fixedSettings'
 		);
 	if (cleanLabel(o.label) !== s.label) renameCustom(m, key, o.label);
-	if (o.profile !== (s.profile ?? 'accessory')) setBehavior(m, key, o.profile);
+	if (o.profile !== (savedProfile(s.profile) ?? 'accessory')) setBehavior(m, key, o.profile);
 	const now = m.slots.find((x) => x.id === key)!;
 	if (now.class === 'held' && o.hand) setHand(m, key, o.hand);
 	if (o.above && o.above !== drawsAbove(m, key)) setDrawsAbove(m, key, o.above);
@@ -605,7 +621,13 @@ export function deleteCustom(m: Editable, key: string) {
 			'studioSlots.errors.nonemptyRemoval'
 		);
 	m.slots = m.slots.filter((s) => s.id !== key);
-	for (const item of m.items) if (item.hides) item.hides = item.hides.filter((id) => id !== key);
+	for (const item of m.items) {
+		if (item.hides) item.hides = item.hides.filter((id) => id !== key);
+		if (item.untucks) {
+			item.untucks = item.untucks.filter((id) => id !== key);
+			if (!item.untucks.length) delete item.untucks;
+		}
+	}
 	for (const slot of m.slots) {
 		if (slot.hides) slot.hides = slot.hides.filter((id) => id !== key);
 		if (slot.clips) slot.clips = slot.clips.filter((id) => id !== key);

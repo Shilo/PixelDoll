@@ -410,6 +410,7 @@ See the [slot implementation contract](design/2026-11-16-slot-system/plan.md) fo
 | `torso_outer` | worn | neck | 60 | — | — |
 | `shoulders` | worn | neck | 65 | — | — |
 | `arms` | worn | hand | 70 | — | — |
+| `arm_acc` | worn | hand | 72 | — | — |
 | `neck` | worn | neck | 80 | — | — |
 | `back` | worn | neck | 90 | 4 | — |
 | `facial_hair` | head | head | 100 | — | — |

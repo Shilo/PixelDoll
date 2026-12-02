@@ -24,8 +24,12 @@ contents and linked character folder use the same character-relative paths.
   docs/<target>.md
 ```
 
-Use lowercase ASCII stable IDs for generated path segments. Keep display names
-in metadata. Escape Windows device names, bound generated names and reject
+Use lowercase ASCII stable IDs for generated path segments. Built-in category
+segments use the snake-case form of their fixed English labels. For instance,
+`sprites/layers/base/` holds the base and `sprites/layers/body/` holds Body
+equipment. Custom categories use their saved keys with numeric suffixes for
+collisions. Editable source retains saved category IDs. Escape Windows device
+names, bound generated names and reject
 collisions case-insensitively. Keep each segment meaningful and avoid encoding
 multiple independent IDs in one filename. Preserve engine-defined filenames and
 established native entry points, including their case.
@@ -61,8 +65,9 @@ the manifest. Do not derive runtime paths from IDs.
   importers such as GameMaker. Neither affects equipment playback.
 - Offer editable PixelDoll data separately from additional game artwork. The
   game does not require raw authoring cells and reference images. The runtime
-  manifest carries existing item provenance. Engine project publishing omits
-  the editable copy. A ZIP with
+  manifest carries existing provenance, including authoring image hashes.
+  Playback resolves the sheet paths. The editable copy supplies original
+  images and is available only in ZIP downloads. A ZIP with
   `source/project.json` can be opened in PixelDoll. Scoped quick downloads keep
   their editable workflow.
 - Preserve native import requirements. GDevelop uses registered frame resources
@@ -98,7 +103,8 @@ fixtures.
 ### Bundled character comparison
 
 The same S2 character and outfit demonstrate the change from the former default
-to the new default. Sizes are compressed ZIP bytes. The counts include documentation.
+to the initial v2 default, before the English category naming change was merged.
+Sizes are compressed ZIP bytes. The counts include documentation.
 
 | Target | Previous files | Current files | Previous ZIP bytes | Current ZIP bytes |
 | --- | ---: | ---: | ---: | ---: |
