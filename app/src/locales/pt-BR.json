@@ -997,6 +997,7 @@
 		"copiedFrom": "Cópia de {from}",
 		"copiedFree": "Cópia gratuita de {from}.",
 		"statusNote": "{status}.",
+		"hiddenForTryOn": "Oculto durante a prova",
 		"hiddenNote": "Oculto por outro item.",
 		"twoHandedNote": "Ocupa as duas mãos.",
 		"fromOthers": "De {sources}. Equipar um item adiciona esta categoria a {name}.",

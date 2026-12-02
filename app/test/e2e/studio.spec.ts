@@ -11421,14 +11421,21 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(equippedItems).toHaveAttribute('aria-pressed', 'true');
 	await equippedItems.click();
 	await expect(equippedItems).toHaveAttribute('aria-pressed', 'false');
+	const tryOnHidden = headGear.locator('[data-kind="hidden"][title="Hidden during try-on"]');
+	await expect(tryOnHidden).toBeVisible();
+	await expect(headGear).toHaveAccessibleName(/hidden during try-on/);
+	await expect(headGear).toHaveAttribute('aria-pressed', 'true');
 	await expect.poll(() => showsColor(equipmentColor)).toBe(false);
 	await expect.poll(() => showsColor(blue)).toBe(true);
 	await equippedItems.click();
+	await expect(tryOnHidden).toHaveCount(0);
 	await expect.poll(() => showsColor(equipmentColor)).toBe(true);
 	await equippedItems.click();
 	const comparedPlayer = (await playback.boundingBox())!;
 	await showEquipped.click();
 	await expect(showEquipped).toHaveCount(0);
+	await expect(tryOnHidden).toHaveCount(0);
+	await expect.poll(() => showsColor(equipmentColor)).toBe(true);
 	await expect(review).toBeVisible();
 	await expect(selectedLook).toHaveCount(0);
 	await expect.poll(() => showsColor(blue)).toBe(false);
@@ -11436,9 +11443,11 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	for (const viewName of ['Top-down', 'Side-scroller']) {
 		await second.click();
 		await expect(showEquipped).toBeVisible();
-		await expect(equippedItems).toHaveAttribute('aria-pressed', 'true');
+		await expect(equippedItems).toHaveAttribute('aria-pressed', 'false');
+		await expect(tryOnHidden).toHaveCount(1);
 		await page.getByRole('button', { name: viewName, exact: true }).click();
 		await expect(playback).toHaveCount(0);
+		await expect(tryOnHidden).toHaveCount(0);
 		await page.getByRole('button', { name: 'Preview', exact: true }).click();
 		await expect(review).toBeVisible();
 		await expect(showEquipped).toHaveCount(0);
@@ -11537,6 +11546,8 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await batch.click();
 	await expect(first).toHaveCount(0);
 	await second.click();
+	await expect(equippedItems).toHaveAttribute('aria-pressed', 'true');
+	await expect(tryOnHidden).toHaveCount(0);
 	await expect.poll(() => showsColor(blue)).toBe(true);
 	await addToWardrobe.click();
 	await expect(second).toHaveCount(0);

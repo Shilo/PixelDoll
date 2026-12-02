@@ -970,6 +970,7 @@
 		"copiedFrom": "{from}からコピー",
 		"copiedFree": "{from}から無料でコピーしました。",
 		"statusNote": "{status}。",
+		"hiddenForTryOn": "試着中は非表示",
 		"hiddenNote": "他のアイテムで隠れています。",
 		"twoHandedNote": "両手を使います。",
 		"fromOthers": "{sources}のアイテムです。装備すると、この装備カテゴリーが{name}に追加されます。",

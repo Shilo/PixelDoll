@@ -996,6 +996,7 @@
 		"copiedFrom": "Copied from {from}",
 		"copiedFree": "Copied from {from} for free.",
 		"statusNote": "{status}.",
+		"hiddenForTryOn": "Hidden during try-on",
 		"hiddenNote": "Hidden by another item.",
 		"twoHandedNote": "Uses both hands.",
 		"fromOthers": "From {sources}. Wearing an item adds this category to {name}.",

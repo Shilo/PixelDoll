@@ -19,6 +19,7 @@ export const experience = $state({
 	panelClosing: false,
 	playbackHeight: 0,
 	testMount: saved.show,
+	showEquippedItems: true,
 	mountLegs: saved.legs as MountLegMode,
 	/** The Riding pose per character ID; a character without one rides with Ride or Standing. */
 	ridingPoses: saved.poses,

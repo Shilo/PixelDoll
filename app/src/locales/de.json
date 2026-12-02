@@ -996,6 +996,7 @@
 		"copiedFrom": "Von {from} kopiert",
 		"copiedFree": "Kostenlos von {from} kopiert.",
 		"statusNote": "{status}.",
+		"hiddenForTryOn": "Beim Anprobieren ausgeblendet",
 		"hiddenNote": "Von einem anderen Gegenstand verdeckt.",
 		"twoHandedNote": "Belegt beide Hände.",
 		"fromOthers": "Von {sources}. Beim Anlegen eines Gegenstands wird diese Kategorie zu {name} hinzugefügt.",

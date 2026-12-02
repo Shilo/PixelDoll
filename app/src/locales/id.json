@@ -970,6 +970,7 @@
 		"copiedFrom": "Disalin dari {from}",
 		"copiedFree": "Disalin dari {from} secara gratis.",
 		"statusNote": "{status}.",
+		"hiddenForTryOn": "Disembunyikan saat mencoba",
 		"hiddenNote": "Tertutup oleh item lain.",
 		"twoHandedNote": "Memakai kedua tangan.",
 		"fromOthers": "Dari {sources}. Mengenakan item akan menambahkan kategori ini ke {name}.",

@@ -129,12 +129,14 @@
 	let {
 		initialScroll,
 		favorites,
+		hideEquippedForTryOn,
 		fitting = false,
 		closeFitting,
 		folderTreatment
 	}: {
 		initialScroll?: number;
 		favorites: ItemFavorites;
+		hideEquippedForTryOn: boolean;
 		fitting?: boolean;
 		closeFitting?: () => void;
 		folderTreatment?: FolderStyle;
@@ -263,8 +265,10 @@
 	function marksOf(it: NonNullable<typeof m>['items'][number]): Mark[] {
 		const st = statusOf(it);
 		const from = it.copiedFrom?.name;
+		const worn = view.items[it.slot] === it.id;
+		const hiddenForTryOn = worn && hideEquippedForTryOn;
 		return sortMarks([
-			view.items[it.slot] === it.id && wornMark,
+			worn && wornMark,
 			favorites.has(it.id) && {
 				kind: 'favorite',
 				label: t('wardrobe.favorite'),
@@ -282,17 +286,23 @@
 				text: t('wardrobe.statusNote', { status: st.look })
 			},
 			missingMark(st.missing),
-			st.hidden
+			hiddenForTryOn
 				? {
 						kind: 'hidden',
-						label: t('itemPane.hiddenByAnotherItem'),
-						text: t('wardrobe.hiddenNote')
+						label: t('wardrobe.hiddenForTryOn'),
+						text: t('wardrobe.hiddenForTryOn')
 					}
-				: st.unseen && {
-						kind: 'hidden',
-						label: t('wardrobe.notShownInMove'),
-						text: t('wardrobe.notShownInMoveNote')
-					},
+				: st.hidden
+					? {
+							kind: 'hidden',
+							label: t('itemPane.hiddenByAnotherItem'),
+							text: t('wardrobe.hiddenNote')
+						}
+					: st.unseen && {
+							kind: 'hidden',
+							label: t('wardrobe.notShownInMove'),
+							text: t('wardrobe.notShownInMoveNote')
+						},
 			!!m &&
 				twoHanded(m, it) && {
 					kind: 'twoHanded',

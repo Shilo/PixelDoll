@@ -970,6 +970,7 @@
 		"copiedFrom": "复制自{from}",
 		"copiedFree": "已免费从{from}复制。",
 		"statusNote": "{status}。",
+		"hiddenForTryOn": "试穿时隐藏",
 		"hiddenNote": "被另一件装备遮挡。",
 		"twoHandedNote": "需要双手持握。",
 		"fromOthers": "来自{sources}。穿戴一件装备会在{name}上显示此类别。",

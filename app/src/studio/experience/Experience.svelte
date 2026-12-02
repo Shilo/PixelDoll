@@ -254,17 +254,14 @@
 		comparisonCharacter = next;
 	});
 	let playbackBar = $state<HTMLDivElement>();
-	let showEquippedItems = $state(true);
-	$effect(() => {
-		if (!comparison) showEquippedItems = true;
-	});
+	const hideEquippedForTryOn = $derived(!!realFitting && !experience.showEquippedItems);
 	async function showEquipped() {
 		endItemVariationComparison();
 		await tick();
 		playbackBar?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
 	}
 	const fitting = $derived(
-		realFitting ? { ...realFitting, solo: !showEquippedItems } : mockFitting
+		realFitting ? { ...realFitting, solo: hideEquippedForTryOn } : mockFitting
 	);
 	const tabs = $derived([
 		['wardrobe', 'experience.tabWardrobe'],
@@ -1196,16 +1193,16 @@
 							>
 						</div>
 						<span class="playback-sep" aria-hidden="true"></span>
-						{@render mountButton(true)}
 						<button
 							class="bu-action"
 							data-variant="quiet"
 							aria-label={t('itemDrafts.showEquippedItems')}
-							aria-pressed={showEquippedItems}
+							aria-pressed={experience.showEquippedItems}
 							title={t('itemDrafts.showEquippedItems')}
-							onclick={() => (showEquippedItems = !showEquippedItems)}
+							onclick={() => (experience.showEquippedItems = !experience.showEquippedItems)}
 							><PersonStanding size={16} aria-hidden="true" /></button
 						>
+						{@render mountButton(true)}
 					{:else if mockFitting}
 						<span class="small"
 							>{mockText(mockFitting.direction === 'east' ? 'east' : 'south')}</span
@@ -1404,7 +1401,7 @@
 			<span class="sr" id="moves-tab-note">{displayMessage(movesOff)}</span>
 			<span hidden id="tab-work-busy">{t('experience.tabWorkRunning')}</span>
 			<span hidden id="tab-work-stopped">{t('experience.tabWorkAttention')}</span>
-			<PhonePanel {wardrobeScroll} {mockupAvailable} />
+			<PhonePanel {wardrobeScroll} {mockupAvailable} {hideEquippedForTryOn} />
 		</aside>
 	{/if}
 	{#if doc.error && experience.screen !== 'studio'}
