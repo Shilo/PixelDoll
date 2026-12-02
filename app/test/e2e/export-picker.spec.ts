@@ -2128,7 +2128,7 @@ test('Settings search opens the shared Export settings from the Studio menu', as
 	await page.setViewportSize({ width: 320, height: 640 });
 	await search.fill('dropbox');
 	await settings.getByRole('button', { name: /Cloud/ }).click();
-	await expect(settings.getByRole('button', { name: 'Connect Dropbox' })).toBeVisible();
+	await expect(settings.getByRole('button', { name: 'Import a downloaded copy' })).toBeVisible();
 	await page.goBack();
 	await expect(search).toBeFocused();
 	await search.fill('moving attack layers');
