@@ -1801,7 +1801,7 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 		wardrobe.setSharedItemsHiddenForCharacter(state.doc.id, true);
 		wardrobe.setDemoItemsShown(true);
 		const exports = await import(exportPath);
-		await exports.saveExportSetting({ dressedCharacterSheets: false });
+		await exports.saveExportSetting({ dressedCharacterSheets: true });
 		await exports.saveExportSetting({ animation: 'walk', playOnce: true });
 	});
 	await expect.poll(saved).toEqual(changed);
