@@ -977,6 +977,46 @@ test('a cloud link change waits for local move reviews', async () => {
 	expect((saved.projects.get(record.id) as StoredProject).character).toEqual(pulled.character);
 });
 
+test('a grouped folder restore leaves every folder in Trash when one conflicts', async () => {
+	const { record, a, folder } = await shopWithTrash();
+	await restoreShopEntry(folder.id);
+	const live = saved.projects.get(record.id) as StoredProject;
+	const firstFolder = live.itemVariations![batchId];
+	const otherId = 'another-batch';
+	const other = {
+		...firstFolder,
+		id: otherId,
+		receiptId: 'other-preview',
+		accepted: [],
+		discarded: [],
+		discardedArt: [],
+		finishes: {}
+	};
+	const group = deletedEntry({
+		kind: 'shop-folder',
+		record: { ...live, itemVariations: { [batchId]: firstFolder, [otherId]: other } },
+		name: '2 folders',
+		context: live.manifest.name,
+		scope: { shopBatchIds: [batchId, otherId] }
+	});
+	saved.projects.set(group.id, group);
+	live.shopTrashFolders = { [batchId]: group.id, [otherId]: group.id };
+	live.itemVariations = { [otherId]: other };
+	await expect(restoreShopEntry(group.id)).rejects.toMatchObject({
+		translation: { key: 'itemDrafts.restoreConflict' }
+	});
+	expect(savedBatch(record.id)).toBeUndefined();
+	expect(saved.projects.has(group.id)).toBe(true);
+	await expect(restoreShopEntry(a.id)).rejects.toMatchObject({
+		translation: { key: 'itemDrafts.restoreFolderFirst' }
+	});
+	delete live.itemVariations[otherId];
+	await restoreShopEntry(group.id);
+	expect(savedBatch(record.id)).toEqual(firstFolder);
+	expect((saved.projects.get(record.id) as StoredProject).itemVariations?.[otherId]).toEqual(other);
+	expect(saved.projects.has(group.id)).toBe(false);
+});
+
 test('a stale permanent delete cannot erase a Shop folder trashed again after restore', async () => {
 	const { record, a, folder } = await shopWithTrash();
 	await restoreShopEntry(folder.id);

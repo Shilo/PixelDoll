@@ -3088,6 +3088,27 @@
 			"itemSheetNoView": "O PixelLab não desenhou o item em nenhuma vista, então nada foi mantido. A folha continua em Atividade."
 		}
 	},
+	"bulkEdit": {
+		"edit": "Editar",
+		"selected": "Seleção: {n}",
+		"trash": "Lixeira…",
+		"from": "{selection} de {name}",
+		"restore": "Você pode restaurar a seleção em Configurações → Lixeira.",
+		"restoreWorn": "O item equipado será removido. Você pode restaurar a seleção em Configurações → Lixeira.",
+		"changed": "A seleção mudou. Confira e tente novamente.",
+		"itemCount": {
+			"one": "{n} item",
+			"other": "{n} itens"
+		},
+		"lookCount": {
+			"one": "{n} prévia",
+			"other": "{n} prévias"
+		},
+		"folderCount": {
+			"one": "{n} pasta",
+			"other": "{n} pastas"
+		}
+	},
 	"itemDrafts": {
 		"fitPreview": "Prévia do ajuste",
 		"uncheckedFit": "Este visual pode não se encaixar na pose atual.",

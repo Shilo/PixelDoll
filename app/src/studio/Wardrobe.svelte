@@ -62,6 +62,7 @@
 		previewShared,
 		sharedPreviews,
 		removeItem,
+		trashWardrobeItems,
 		itemSlotTargets,
 		moveItemToSlot,
 		busySlots,
@@ -98,6 +99,9 @@
 	import ItemChoiceMenu from './ItemChoiceMenu.svelte';
 	import { activeItemVariationComparison, itemVariationBatches } from './itemVariations.svelte.ts';
 	import PopoverArrow from './PopoverArrow.svelte';
+	import TileEditBar from './TileEditBar.svelte';
+	import TileSelectionMark from './TileSelectionMark.svelte';
+	import { TileSelection } from './tileSelection.svelte.ts';
 	import ListSearch from './ListSearch.svelte';
 	import ItemShop from './ItemShop.svelte';
 	import { itemSuccessor, popoverFocus } from './experience/focus.ts';
@@ -162,6 +166,7 @@
 	);
 	let shop = $state<ReturnType<typeof ItemShop>>();
 	const tryOnHeader = $derived(shop?.headerState());
+	const shopEditing = $derived(tryingOn && tryOnHeader?.editing);
 	let overviewMenu = $state<HTMLElement>();
 	let overviewMenuOpen = $state(false);
 	const closeOverviewMenu = () => overviewMenu?.hidePopover();
@@ -178,6 +183,27 @@
 		node.addEventListener('keydown', keydown);
 		return () => node.removeEventListener('keydown', keydown);
 	}
+
+	function editEscape(event: KeyboardEvent) {
+		if (
+			event.key !== 'Escape' ||
+			event.defaultPrevented ||
+			event.repeat ||
+			event.ctrlKey ||
+			event.metaKey ||
+			event.altKey ||
+			document.fullscreenElement ||
+			ui.sheet ||
+			document.querySelector('dialog:modal, :popover-open') ||
+			(event.target instanceof HTMLElement &&
+				event.target.closest('input, textarea, select, [contenteditable]'))
+		)
+			return;
+		if (edit.scope) void edit.finish(focusAfterEdit);
+		else if (!shop?.exitEdit()) return;
+		event.preventDefault();
+	}
+
 	const formatList = (parts: string[]) =>
 		new Intl.ListFormat(getLocale(), { type: 'unit' }).format(parts);
 	let list = $state<HTMLElement>();
@@ -602,7 +628,31 @@
 	);
 	/** Search and Favorites narrow the same list and rail without changing their order. */
 	const searching = $derived(query.trim() !== '');
+	const edit = new TileSelection();
+	const focusAfterEdit = () =>
+		document.querySelector<HTMLElement>('.wardrobe .list-search input:not([hidden])') ??
+		document.getElementById('customization-tab-wardrobe');
+	const editableItems = (section: Section) =>
+		section.items
+			.filter(
+				(item) =>
+					!jobOf(item.id) &&
+					!pendingMoves(doc.id, item.id).length &&
+					!store.exportRecord?.appearanceEdits?.[item.id]
+			)
+			.map((item) => item.id);
+	let editProject = '';
+	$effect(() => {
+		if (
+			edit.scope &&
+			(doc.id !== editProject ||
+				tryingOn ||
+				!filteredSections.some((section) => section.key === edit.scope))
+		)
+			edit.end();
+	});
 	function setQuery(value: string) {
+		edit.end();
 		query = value;
 		if (value.trim() && ui.tryOnCharacter === doc.id) ui.tryOnCharacter = '';
 	}
@@ -724,16 +774,16 @@
 		// A category is current once its section reaches the bottom of the sticky header.
 		const current = sectionInView(
 			list,
-			list.querySelectorAll<HTMLElement>('[data-group]'),
+			list.querySelectorAll<HTMLElement>('[data-group]:not([hidden])'),
 			(section) => section.dataset.group,
 			sections[0]?.key ?? ui.group
 		);
-		const notShownSection = list.querySelector<HTMLElement>('.not-shown');
+		const notShownSection = list.querySelector<HTMLElement>('.not-shown:not([hidden])');
 		notShownCurrent =
 			!!notShownSection && notShownSection.getBoundingClientRect().top <= stickyTopOf(list);
-		const firstSlot = list.querySelector<HTMLElement>('section[data-group]');
+		const firstSlot = list.querySelector<HTMLElement>('section[data-group]:not([hidden])');
 		equippedCurrent =
-			!!list.querySelector('.equipped-section') &&
+			!!list.querySelector('.equipped-section:not([hidden])') &&
 			!!firstSlot &&
 			firstSlot.getBoundingClientRect().top > stickyTopOf(list);
 		if (current !== ui.group) {
@@ -784,8 +834,13 @@
 	/** `top`: the first slot rests at the very top of the list (opening a character), above it Equipped; any other request
 	 *  for the first slot brings its own header to the top. */
 	async function show(id: string, instant = false, top = false) {
+		if (shop?.exitEdit(false)) await tick();
 		const section = list?.querySelector<HTMLElement>(`[data-group="${CSS.escape(id)}"]`);
 		if (!list || !section) return;
+		if (edit.scope && edit.scope !== id) {
+			edit.end();
+			await tick();
+		}
 		notShownCurrent = false;
 		// Equipped stays current only where the list rests at its very top (a character just opened).
 		equippedCurrent = top && id === sections[0]?.key && !!list.querySelector('.equipped-section');
@@ -809,6 +864,10 @@
 	}
 	/** Bring Equipped back to the top of the list, smoothly like a slot. */
 	async function showEquipped() {
+		if (edit.scope) {
+			edit.end();
+			await tick();
+		}
 		const section = list?.querySelector<HTMLElement>('.equipped-section');
 		if (!list || !section) return;
 		equippedCurrent = true;
@@ -1087,6 +1146,8 @@
 		spy();
 	}
 	async function showNotShown() {
+		edit.end();
+		shop?.exitEdit(false);
 		notShownOpen = true;
 		await tick();
 		const section = list?.querySelector<HTMLElement>('.not-shown');
@@ -1393,6 +1454,8 @@
 <!-- One slot's tiles (Empty, its items, drafts and other characters' offers, or New): the same tiles in the list and in
 	 the Equipped picker, menus included. `picked`: a choice wears in place and closes the picker. -->
 {#snippet slotTiles(s: Section, picked: boolean)}
+	{@const editing = !picked && edit.scope === s.key}
+	{@const eligible = editing ? editableItems(s) : []}
 	{@const lower = getLocale() === 'en' ? s.label.toLowerCase() : s.label}
 	{@const hasGear = sectionHasGear(s)}
 	<div
@@ -1401,7 +1464,7 @@
 		role="group"
 		aria-label={t('wardrobe.labelItems', { label: s.label })}
 	>
-		{#if (picked || !favoritesOnly) && hasGear}
+		{#if !editing && (picked || !favoritesOnly) && hasGear}
 			<button
 				class="bu-tile item-tile"
 				data-variant="empty"
@@ -1438,6 +1501,7 @@
 							menu: openMenu,
 							allowStart: (target) =>
 								target instanceof Element &&
+								!edit.scope &&
 								!!target.closest('.item-tile') &&
 								!!m &&
 								itemSlotTargets(m, it).length > 0
@@ -1446,14 +1510,19 @@
 			>
 				<button
 					class="bu-tile item-tile"
-					data-selected={ui.selected === it.id || armedItem === it.id || undefined}
+					data-selected={(editing
+						? edit.ids.has(it.id)
+						: ui.selected === it.id || armedItem === it.id) || undefined}
 					data-item-armed={armedItem === it.id || undefined}
 					data-tile={it.id}
 					data-trail="wardrobe.item"
 					data-dim={shownHidden || away || undefined}
-					aria-pressed={on}
-					aria-haspopup={chooses ? 'menu' : undefined}
-					aria-expanded={chooses ? choiceOpen && choiceFor === it.id : undefined}
+					role={editing ? 'checkbox' : undefined}
+					aria-checked={editing ? edit.ids.has(it.id) : undefined}
+					aria-pressed={editing ? undefined : on}
+					disabled={editing && !eligible.includes(it.id)}
+					aria-haspopup={!editing && chooses ? 'menu' : undefined}
+					aria-expanded={!editing && chooses ? choiceOpen && choiceFor === it.id : undefined}
 					aria-label={tileName(
 						it.name,
 						marks,
@@ -1468,7 +1537,13 @@
 								: undefined
 					)}
 					onclick={(event) =>
-						picked ? pick(it) : chooses ? tapDimmed(it, event.currentTarget) : wear(it.id)}
+						editing
+							? edit.toggle(it.id)
+							: picked
+								? pick(it)
+								: chooses
+									? tapDimmed(it, event.currentTarget)
+									: wear(it.id)}
 				>
 					<span class="bu-tile-art tile-art" aria-hidden="true" {@attach lazyArt(artKey)}
 						>{#if view.project && seen.has(artKey)}<Thumb
@@ -1485,19 +1560,22 @@
 							? `${job.status === 'drawing' ? formatPercent(job.percent / 100) : t('generation.status.queued')} · ${jobMove}`
 							: undefined
 					)}
-					<TileMarks {marks} />
+					{#if editing}<TileSelectionMark checked={edit.ids.has(it.id)} />{:else}<TileMarks
+							{marks}
+						/>{/if}
 				</button>
-				<ItemTileMore
-					name={it.name}
-					popovertarget="item-menu"
-					aria-expanded={menuOpen && menuFor === it.id}
-					data-trail="wardrobe.itemMenu"
-					onclick={() => {
-						// The same ⋮ toggles the menu closed; another tile's ⋮ reopens it for that tile.
-						if (menuOpen && menuFor !== it.id) document.getElementById('item-menu')?.hidePopover();
-						menuFor = it.id;
-					}}
-				/>
+				{#if !editing}<ItemTileMore
+						name={it.name}
+						popovertarget="item-menu"
+						aria-expanded={menuOpen && menuFor === it.id}
+						data-trail="wardrobe.itemMenu"
+						onclick={() => {
+							// The same ⋮ toggles the menu closed; another tile's ⋮ reopens it for that tile.
+							if (menuOpen && menuFor !== it.id)
+								document.getElementById('item-menu')?.hidePopover();
+							menuFor = it.id;
+						}}
+					/>{/if}
 			</div>
 		{/snippet}
 		{#snippet draftTile(x: (typeof gens)[number])}
@@ -1669,16 +1747,16 @@
 					tile.item,
 					tile.position === tile.key ? tile.item.id : wardrobeKey(tile.position)
 				)}
-			{:else if tile.kind === 'draft'}
+			{:else if !editing && tile.kind === 'draft'}
 				{@render draftTile(tile.gen)}
-			{:else}
+			{:else if !editing && tile.kind === 'shared'}
 				{@render sharedTile(tile.entry, wardrobeKey(tile.position))}
 			{/if}
 		{/each}
 		{#if !picked && s.key === 'legs' && folderTreatment && !searching && !favoritesOnly}
 			<VariationFolderMockup treatment={folderTreatment} />
 		{/if}
-		{#if !hasGear && !s.fromOthers}
+		{#if !editing && !hasGear && !s.fromOthers}
 			<button
 				class="bu-tile item-tile"
 				data-variant="add"
@@ -1721,6 +1799,8 @@
 	</span>
 {/snippet}
 
+<svelte:window onkeydowncapture={editEscape} />
+
 {#if m && view.project}
 	<div
 		class="wardrobe"
@@ -1736,15 +1816,20 @@
 			summary={t('search.results', { count: summaryShown, total: summaryTotal })}
 			shown={searchVisibility.visible}
 			{favoriteTotal}
-			onToggleFavorites={favorites.setOnly}
+			onToggleFavorites={(value) => {
+				edit.end();
+				favorites.setOnly(value);
+			}}
 			onSearchLayout={searchVisibility.setLayoutVisible}
 		/>
 		<div class="wardrobe-panes">
 			<div
-				class="section-list equipment-scroll"
+				class={[
+					'section-list equipment-scroll',
+					{ 'try-on-list': tryingOn, 'editing-list': !!edit.scope }
+				]}
 				id="wardrobe-list"
 				bind:this={list}
-				class:try-on-list={tryingOn}
 				style:--try-on-header-height={overviewHeight + 'px'}
 				onscroll={scrolled}
 				{@attach stickyFade({ inside: 6, outside: 10 })}
@@ -1752,19 +1837,20 @@
 				{#if !searching}
 					<section
 						class="slot-section equipped-section"
+						hidden={!!edit.scope}
 						aria-labelledby={tryingOn ? tryOnTitle : equippedTitle}
 					>
 						<div
 							class="bu-section-head wardrobe-section-head overview-head"
 							data-current={equippedCurrent || undefined}
 							bind:clientHeight={overviewHeight}
+							{@attach overviewKeys}
 							data-tip-anchor={tryingOn &&
 							tryOnHeader &&
 							!tryOnHeader.createOpen &&
 							!tryOnHeader.hasEmptyTile
 								? 'add-drafts-header'
 								: undefined}
-							{@attach overviewKeys}
 						>
 							{#if canTryOn}
 								<div class="overview-tabs" role="tablist" aria-label={t('experience.tabWardrobe')}>
@@ -1934,13 +2020,17 @@
 					{@const count = s.fromOthers ? s.others.length : s.items.length + s.pending.length}
 					<section
 						class="slot-section"
+						hidden={shopEditing || (!!edit.scope && edit.scope !== s.key)}
 						data-group={s.key}
 						data-own={!s.fromOthers || undefined}
 						id={sectionId(s.key)}
 						aria-labelledby="{sectionId(s.key)}-title"
 					>
 						<div
-							class="bu-section-head wardrobe-section-head"
+							class={[
+								'bu-section-head wardrobe-section-head',
+								{ 'editing-category': edit.scope === s.key }
+							]}
 							data-current={(drag?.source.item
 								? itemDrop === s.key
 								: !notShownCurrent && !equippedCurrent && ui.group === s.key) || undefined}
@@ -1950,7 +2040,7 @@
 						>
 							{#if s.fromOthers}<GroupIcon group={s.key} surface="header" />{/if}
 							<h3 class="bu-section-title" id="{sectionId(s.key)}-title" aria-label={s.label}>
-								{#if s.fromOthers}{s.label}{:else}<button
+								{#if s.fromOthers || edit.scope === s.key}{s.label}{:else}<button
 										class="bu-action section-menu"
 										aria-label={s.label}
 										aria-describedby={count ? `${sectionId(s.key)}-count` : undefined}
@@ -1988,7 +2078,7 @@
 										>{t('wardrobe.itemCount', { count, n: formatNumber(count) })}</span
 									></span
 								>{/if}
-							{#if !s.fromOthers}
+							{#if !s.fromOthers && edit.scope !== s.key}
 								<button
 									class="bu-action section-action"
 									data-variant="quiet"
@@ -2009,6 +2099,17 @@
 									{@attach contextMenu((button) => openSlotMenu(s.key, button))}
 									onclick={() => selectSlotMenu(s.key)}><EllipsisVertical size={18} /></button
 								>
+							{/if}
+							{#if edit.scope === s.key}
+								<TileEditBar
+									selection={edit}
+									kind="items"
+									name={s.label}
+									eligible={editableItems(s)}
+									worn={view.items[s.key]}
+									ontrash={(ids) => trashWardrobeItems(s.key, ids)}
+									ondone={() => void edit.finish(focusAfterEdit)}
+								/>
 							{/if}
 						</div>
 						<div class="section-body">
@@ -2035,7 +2136,7 @@
 						{t('wardrobe.noSlotsAreShownShowOneBelow')}
 					</p>{/if}
 				{#if filteredNotShown.length}
-					<div class="not-shown">
+					<div class="not-shown" hidden={shopEditing || !!edit.scope}>
 						<div class="bu-section-head wardrobe-section-head">
 							<button
 								class="bu-action not-shown-toggle"
@@ -2197,6 +2298,20 @@
 						}}><Shuffle size={16} aria-hidden="true" />{t('common.randomLook')}</button
 					>
 					{#if tryingOn}
+						{#if tryOnHeader?.canEdit}
+							<button
+								class="row"
+								data-variant="quiet"
+								role="menuitem"
+								onclick={() => {
+									const opener = document.querySelector<HTMLElement>(
+										'[data-trail="wardrobe.overviewMore"]'
+									);
+									closeOverviewMenu();
+									shop?.editFolders(opener);
+								}}><Pencil size={16} aria-hidden="true" />{t('bulkEdit.edit')}</button
+							>
+						{/if}
 						<button
 							class="row"
 							data-variant="quiet"
@@ -2303,6 +2418,26 @@
 									><RotateCcw size={16} aria-hidden="true" />{t('wardrobe.takeOffLower', {
 										lower
 									})}</button
+								>
+							{/if}
+							{#if !tryingOn && !isDemo() && 'items' in s && editableItems(s).length}
+								<button
+									class="row"
+									data-variant="quiet"
+									role="menuitem"
+									onclick={() => {
+										closeSlotMenu();
+										closePicker();
+										editProject = doc.id;
+										edit.start(
+											s.key,
+											() =>
+												document
+													.getElementById(sectionId(s.key) + '-title')
+													?.querySelector('button') ?? null
+										);
+										void tick().then(spy);
+									}}><Pencil size={16} aria-hidden="true" />{t('bulkEdit.edit')}</button
 								>
 							{/if}
 							{#if canImport}
@@ -2585,6 +2720,27 @@
 {/if}
 
 <style>
+	.section-list > [hidden] {
+		display: none;
+	}
+	.editing-list {
+		scroll-padding-block-start: 104px;
+	}
+	.editing-category {
+		flex-wrap: wrap;
+	}
+	.editing-category :global(.edit-bar) {
+		flex-basis: 100%;
+	}
+	@media (max-width: 420px) {
+		.editing-list {
+			scroll-padding-block-start: 64px;
+		}
+		.editing-category > .bu-section-title {
+			display: none;
+		}
+	}
+
 	.wardrobe[data-favorites-only] :is(.section-menu, .slot-tab[data-sortable]) {
 		cursor: pointer;
 	}

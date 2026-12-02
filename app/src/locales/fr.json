@@ -3080,6 +3080,27 @@
 			"itemSheetNoView": "PixelLab n’a dessiné l’objet dans aucune vue, rien n’a donc été conservé. La feuille reste dans Activité."
 		}
 	},
+	"bulkEdit": {
+		"edit": "Modifier",
+		"selected": "Sélection : {n}",
+		"trash": "Corbeille…",
+		"from": "{selection} de {name}",
+		"restore": "Vous pouvez restaurer la sélection depuis Paramètres → Corbeille.",
+		"restoreWorn": "L’objet équipé sera retiré. Vous pouvez restaurer la sélection depuis Paramètres → Corbeille.",
+		"changed": "La sélection a changé. Vérifiez-la et réessayez.",
+		"itemCount": {
+			"one": "{n} objet",
+			"other": "{n} objets"
+		},
+		"lookCount": {
+			"one": "{n} aperçu",
+			"other": "{n} aperçus"
+		},
+		"folderCount": {
+			"one": "{n} dossier",
+			"other": "{n} dossiers"
+		}
+	},
 	"itemDrafts": {
 		"fitPreview": "Aperçu de l’ajustement",
 		"uncheckedFit": "Ce look peut être mal aligné sur la pose actuelle.",

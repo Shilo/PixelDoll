@@ -45,6 +45,8 @@
 		startItemVariations,
 		trashItemVariation,
 		trashItemVariationBatch,
+		trashItemVariationBatches,
+		trashItemVariations,
 		type DirectionLookFit,
 		type ItemVariationInput
 	} from './itemVariations.svelte.ts';
@@ -63,14 +65,24 @@
 	import { gens, store, toast, ui, view } from './state.svelte.ts';
 	import Thumb from './Thumb.svelte';
 	import TileMarks, { sortMarks, type Mark } from './TileMarks.svelte';
+	import TileEditBar from './TileEditBar.svelte';
+	import TileSelectionMark from './TileSelectionMark.svelte';
+	import { TileSelection } from './tileSelection.svelte.ts';
 	import TrashDialog from './TrashDialog.svelte';
 
 	let {
 		slot,
 		label,
 		form = $bindable(),
-		categoryPicker
-	}: { slot: string; label: string; form: NewLooksDraft; categoryPicker: Snippet } = $props();
+		categoryPicker,
+		visible
+	}: {
+		slot: string;
+		label: string;
+		form: NewLooksDraft;
+		categoryPicker: Snippet;
+		visible: boolean;
+	} = $props();
 	type Batch = ReturnType<typeof itemVariationBatches>[number];
 	type Candidate = Batch['candidates'][number];
 	type FinishOffer = NonNullable<Awaited<ReturnType<typeof itemVariationFinishQuote>>>;
@@ -83,6 +95,32 @@
 		t('itemDrafts.reviewFinish', { name, estimate: estimate(gens) });
 	const createId = uid + '-create';
 	const batches = $derived(itemVariationBatches());
+	const edit = new TileSelection();
+	const canTrashFolder = (item: Batch) =>
+		item.trashable && !item.candidates.some((candidate) => itemVariationSaving(candidate.id));
+	const editableFolders = $derived(batches.filter(canTrashFolder).map((item) => item.id));
+	const editableLooks = (item: Batch) =>
+		item.candidates
+			.filter((candidate) => candidate.discardable && !itemVariationSaving(candidate.id))
+			.map((candidate) => candidate.id);
+	const editingFolders = $derived(edit.scope === 'folders');
+	$effect(() => {
+		if (
+			edit.scope &&
+			(!visible || (!editingFolders && !batches.some((batch) => batch.id === edit.scope)))
+		)
+			edit.end();
+	});
+	export function editFolders(opener: HTMLElement | null) {
+		if (headerState().canEdit) edit.start('folders', () => opener);
+	}
+	export function exitEdit(restoreFocus = true) {
+		if (!visible || !edit.scope) return false;
+		if (restoreFocus) void edit.finish();
+		else edit.end();
+		return true;
+	}
+
 	let now = $state(Date.now());
 	const pending = $derived(batches.some((item) => item.status === 'generating'));
 	$effect(() => {
@@ -159,7 +197,7 @@
 		);
 		for (const [index, item] of batches.entries()) {
 			list.push({ kind: 'folder', item });
-			if (batch && index === rowEnd) list.push({ kind: 'panel', item: batch });
+			if (!editingFolders && batch && index === rowEnd) list.push({ kind: 'panel', item: batch });
 		}
 		return list;
 	});
@@ -182,12 +220,15 @@
 	let busy = $state(false);
 	export function headerState() {
 		return {
-			canCreate: canCreate && !form.open && !form.creating,
+			editing: !!edit.scope,
+			canEdit: !edit.scope && !form.open && !busy && editableFolders.length > 0,
+			canCreate: !edit.scope && canCreate && !form.open && !form.creating,
 			createOpen: form.open,
 			createId,
 			hasEmptyTile: showCreateTile,
-			canShuffle: !form.open && !busy && nextLooks.length > 0,
-			canTakeOff: !form.open && !busy && (!!selected || (!!batch && empty && !!equippedName))
+			canShuffle: !edit.scope && !form.open && !busy && nextLooks.length > 0,
+			canTakeOff:
+				!edit.scope && !form.open && !busy && (!!selected || (!!batch && empty && !!equippedName))
 		};
 	}
 	export async function shuffleLook() {
@@ -539,7 +580,7 @@
 	}
 	export function handleEscape(event: KeyboardEvent) {
 		if (
-			(!activeId && !form.open) ||
+			(!edit.scope && !activeId && !form.open) ||
 			event.key !== 'Escape' ||
 			event.repeat ||
 			event.defaultPrevented ||
@@ -550,7 +591,7 @@
 		)
 			return;
 		event.preventDefault();
-		stepBack();
+		if (!exitEdit()) stepBack();
 	}
 	function shopEscape(node: HTMLElement) {
 		node.addEventListener('keydown', handleEscape);
@@ -568,7 +609,7 @@
 	}
 	$effect(() => {
 		// Paid finishing and changes from another tab can remove the selection while this panel is open.
-		if (busy || trash || !activeId) return;
+		if (busy || trash || !activeId || edit.scope) return;
 		const saved = store.project?.manifest.items.find((item) => item.id === selectedId);
 		if (saved) {
 			const batchId = activeId;
@@ -652,6 +693,8 @@
 </script>
 
 {#snippet folderPanel(batch: Batch)}
+	{@const editing = edit.scope === batch.id}
+	{@const eligible = editableLooks(batch)}
 	<section
 		class="draft-case bu-floating hover-actions-section"
 		id={panelId(batch.id)}
@@ -665,104 +708,133 @@
 				<GroupIcon group={batch.slot} surface="header" />
 				<span>{batch.name}</span>
 			</h3>
-			{#if selected && !batch.originalPose && reviewPoses.length > 1}
-				<select
-					class="bu-select"
-					aria-label={t('generationDetails.settings.frame')}
-					bind:value={selectedPose}
-					onchange={() => selected && previewItemVariation(batch.id, selected.id, selectedPose)}
-				>
-					{#each reviewPoses as key (key)}
-						<option value={key}>{pose(key)}</option>
-					{/each}
-				</select>
-			{/if}
-			{#if selected && batch.originalPose && availableFits.length > 1}
-				<select
-					class="bu-select"
-					aria-label={t('itemDrafts.fitPreview')}
-					value={fitDirection}
-					disabled={busy || checkingFit}
-					onchange={(event) => selectFit(event.currentTarget.value)}
-				>
-					<button type="button" class="fit-select-label">
-						<selectedcontent></selectedcontent>
-						<span class="fit-select-width" aria-hidden="true">
-							{#each availableFits as fit (fit.direction)}
-								<span>{displayDirection(fit.direction)}</span>
-							{/each}
-						</span>
+			{#if !editing}
+				{#if selected && !batch.originalPose && reviewPoses.length > 1}
+					<select
+						class="bu-select"
+						aria-label={t('generationDetails.settings.frame')}
+						bind:value={selectedPose}
+						onchange={() => selected && previewItemVariation(batch.id, selected.id, selectedPose)}
+					>
+						{#each reviewPoses as key (key)}
+							<option value={key}>{pose(key)}</option>
+						{/each}
+					</select>
+				{/if}
+				{#if selected && batch.originalPose && availableFits.length > 1}
+					<select
+						class="bu-select"
+						aria-label={t('itemDrafts.fitPreview')}
+						value={fitDirection}
+						disabled={busy || checkingFit}
+						onchange={(event) => selectFit(event.currentTarget.value)}
+					>
+						<button type="button" class="fit-select-label">
+							<selectedcontent></selectedcontent>
+							<span class="fit-select-width" aria-hidden="true">
+								{#each availableFits as fit (fit.direction)}
+									<span>{displayDirection(fit.direction)}</span>
+								{/each}
+							</span>
+						</button>
+						{#each availableFits as fit (fit.direction)}
+							<option value={fit.direction}>{displayDirection(fit.direction)}</option>
+						{/each}
+					</select>
+				{:else if selectedFit?.unchecked}
+					<Help title={t('studioModel.health.look')} text={uncheckedFitText} iconOnly warning />
+				{/if}
+				{#if selected}
+					<button
+						class="bu-action selection-action"
+						data-variant="primary"
+						type="button"
+						aria-busy={pricing || checkingFit}
+						aria-label={addPrice && selected ? reviewLabel(selected.name, addPrice) : undefined}
+						disabled={busy || (batch.originalPose ? !selectedFit : !pricing && !canAdd)}
+						onclick={() => addSelected(batch)}
+					>
+						{!batch.originalPose && addPrice
+							? t('itemDrafts.finishShort', { estimate: estimate(addPrice) })
+							: t('itemDrafts.keep')}
 					</button>
-					{#each availableFits as fit (fit.direction)}
-						<option value={fit.direction}>{displayDirection(fit.direction)}</option>
-					{/each}
-				</select>
-			{:else if selectedFit?.unchecked}
-				<Help title={t('studioModel.health.look')} text={uncheckedFitText} iconOnly warning />
+				{/if}
+				<ShopTileMenu
+					id={folderMenuId(batch.id)}
+					name={batch.name}
+					ontrash={() => (trash = { name: batch.name, batchId: batch.id })}
+					onedit={eligible.length && !busy
+						? () =>
+								edit.start(
+									batch.id,
+									() =>
+										document.getElementById(folderMenuId(batch.id)) ??
+										document.getElementById(folderId(batch.id)) ??
+										selectedTab()
+								)
+						: undefined}
+				/>
 			{/if}
-			{#if selected}
-				<button
-					class="bu-action selection-action"
-					data-variant="primary"
-					type="button"
-					aria-busy={pricing || checkingFit}
-					aria-label={addPrice && selected ? reviewLabel(selected.name, addPrice) : undefined}
-					disabled={busy || (batch.originalPose ? !selectedFit : !pricing && !canAdd)}
-					onclick={() => addSelected(batch)}
-				>
-					{!batch.originalPose && addPrice
-						? t('itemDrafts.finishShort', { estimate: estimate(addPrice) })
-						: t('itemDrafts.keep')}
-				</button>
-			{/if}
-			<ShopTileMenu
-				id={folderMenuId(batch.id)}
-				name={batch.name}
-				ontrash={() => (trash = { name: batch.name, batchId: batch.id })}
-			/>
 		</header>
+		{#if editing}
+			<div class="folder-edit-bar">
+				<TileEditBar
+					selection={edit}
+					kind="looks"
+					name={batch.name}
+					{eligible}
+					ontrash={(ids) => trashItemVariations(batch.id, ids)}
+					ondone={() => void edit.finish()}
+				/>
+			</div>
+		{/if}
 		{#if batch.status !== 'ready'}
 			<p class="muted small" role="status">{status(batch.status)}</p>
 		{/if}
 		<div class="slot-tiles" data-rows role="group" aria-label={t('itemDrafts.previews')}>
-			<div class="baseline-tile" data-split={!!equippedName || undefined}>
-				{#if equippedName}
+			{#if !editing}<div class="baseline-tile" data-split={!!equippedName || undefined}>
+					{#if equippedName}
+						<button
+							class="bu-tile item-tile baseline-equipped"
+							type="button"
+							aria-describedby={panelId(batch.id) + '-outfit'}
+							aria-pressed={!selectedId && !empty}
+							disabled={busy}
+							onclick={() => currentOutfit(false, true)}
+						>
+							<span class="bu-tile-art" aria-hidden="true">
+								{#if equippedFrame}<Sprite
+										img={croppedThumbnail(equippedFrame) ?? equippedFrame}
+										k={1}
+										fitToBox
+										label=""
+									/>
+								{:else if equipped && view.project}<Thumb project={view.project} item={equipped} />
+								{:else}<GroupIcon group={batch.slot} surface="thumbnail" />{/if}
+							</span>
+							<span class="tile-caption"><span class="bu-tile-label">{equippedName}</span></span>
+							{#if !selectedId && !empty}<TileMarks marks={[wornMark]} />{/if}
+						</button>
+						<span class="sr" id={panelId(batch.id) + '-outfit'}
+							>{t('itemDrafts.currentOutfit')}</span
+						>
+					{/if}
 					<button
-						class="bu-tile item-tile baseline-equipped"
+						class="bu-tile item-tile baseline-empty"
 						type="button"
-						aria-describedby={panelId(batch.id) + '-outfit'}
-						aria-pressed={!selectedId && !empty}
+						data-variant="empty"
+						aria-pressed={!selectedId && (empty || !equippedName)}
 						disabled={busy}
-						onclick={() => currentOutfit(false, true)}
+						onclick={() => currentOutfit(true, true)}
 					>
-						<span class="bu-tile-art" aria-hidden="true">
-							{#if equippedFrame}<Sprite
-									img={croppedThumbnail(equippedFrame) ?? equippedFrame}
-									k={1}
-									fitToBox
-									label=""
-								/>
-							{:else if equipped && view.project}<Thumb project={view.project} item={equipped} />
-							{:else}<GroupIcon group={batch.slot} surface="thumbnail" />{/if}
-						</span>
-						<span class="tile-caption"><span class="bu-tile-label">{equippedName}</span></span>
-						{#if !selectedId && !empty}<TileMarks marks={[wornMark]} />{/if}
+						<span class="bu-tile-art" aria-hidden="true"><Ban size={equippedName ? 14 : 24} /></span
+						>
+						<span class="tile-caption"
+							><span class="bu-tile-label">{t('wardrobe.empty')}</span></span
+						>
+						{#if !selectedId && (empty || !equippedName)}<TileMarks marks={[emptyMark]} />{/if}
 					</button>
-					<span class="sr" id={panelId(batch.id) + '-outfit'}>{t('itemDrafts.currentOutfit')}</span>
-				{/if}
-				<button
-					class="bu-tile item-tile baseline-empty"
-					type="button"
-					data-variant="empty"
-					aria-pressed={!selectedId && (empty || !equippedName)}
-					disabled={busy}
-					onclick={() => currentOutfit(true, true)}
-				>
-					<span class="bu-tile-art" aria-hidden="true"><Ban size={equippedName ? 14 : 24} /></span>
-					<span class="tile-caption"><span class="bu-tile-label">{t('wardrobe.empty')}</span></span>
-					{#if !selectedId && (empty || !equippedName)}<TileMarks marks={[emptyMark]} />{/if}
-				</button>
-			</div>
+				</div>{/if}
 			{#each batch.candidates as candidate (candidate.id)}
 				{@const marks = candidateMarks(batch, candidate)}
 				{@const warning = marks.find(({ kind }) => kind === 'check')}
@@ -770,10 +842,13 @@
 					<button
 						class="bu-tile item-tile"
 						type="button"
-						aria-pressed={selectedId === candidate.id}
+						role={editing ? 'checkbox' : undefined}
+						aria-checked={editing ? edit.ids.has(candidate.id) : undefined}
+						data-selected={(editing && edit.ids.has(candidate.id)) || undefined}
+						aria-pressed={editing ? undefined : selectedId === candidate.id}
 						aria-describedby={warning ? uid + '-warning-' + candidate.id : undefined}
-						disabled={!candidate.image || busy}
-						onclick={() => choose(batch, candidate)}
+						disabled={editing ? !eligible.includes(candidate.id) : !candidate.image || busy}
+						onclick={() => (editing ? edit.toggle(candidate.id) : choose(batch, candidate))}
 					>
 						<span class="bu-tile-art" aria-hidden="true">
 							{#if candidate.image}<Sprite
@@ -789,18 +864,20 @@
 							{/if}
 							<span class="bu-tile-label tile-name">{candidate.name}</span>
 						</span>
-						<TileMarks {marks} />
+						{#if editing}<TileSelectionMark checked={edit.ids.has(candidate.id)} />{:else}<TileMarks
+								{marks}
+							/>{/if}
 						{#if warning}
 							<span id={uid + '-warning-' + candidate.id} hidden>{warning.text}</span>
 						{/if}
 					</button>
-					<ShopTileMenu
-						name={candidate.name}
-						{marks}
-						add={menuAdd(batch, candidate)}
-						ontrash={() =>
-							(trash = { name: candidate.name, batchId: batch.id, candidateId: candidate.id })}
-					/>
+					{#if !editing}<ShopTileMenu
+							name={candidate.name}
+							{marks}
+							add={menuAdd(batch, candidate)}
+							ontrash={() =>
+								(trash = { name: candidate.name, batchId: batch.id, candidateId: candidate.id })}
+						/>{/if}
 				</ItemTileFrame>
 			{/each}
 		</div>
@@ -811,6 +888,21 @@
 {/snippet}
 
 {#if !form.open}
+	{#if editingFolders}
+		<div class="folder-edit-bar">
+			<TileEditBar
+				selection={edit}
+				kind="folders"
+				eligible={editableFolders}
+				ontrash={async (ids) => {
+					await trashItemVariationBatches(ids);
+					// Close the old preview before Edit restores focus to the overview menu.
+					if (activeId && !batch) await closeCase(false);
+				}}
+				ondone={() => void edit.finish()}
+			/>
+		</div>
+	{/if}
 	{#if !batches.length && !slot}
 		<p class="shop-note">{t('itemRoute.errors.variantSource')}</p>
 	{/if}
@@ -908,21 +1000,30 @@
 				<ItemTileFrame
 					id={uid + '-tile-' + item.id}
 					tile={item.id}
-					onmenu={(node) => openFolderMenu(item, node)}
+					onmenu={(node) => {
+						if (!edit.scope) openFolderMenu(item, node);
+					}}
 				>
 					<button
 						id={folderId(item.id)}
 						class="bu-tile item-tile"
 						type="button"
 						data-item-draft-case
-						data-selected={activeId === item.id || undefined}
+						data-selected={(editingFolders ? edit.ids.has(item.id) : activeId === item.id) ||
+							undefined}
 						aria-label={item.name}
 						aria-describedby={folderId(item.id) + '-status'}
-						aria-expanded={activeId === item.id}
-						aria-disabled={working || undefined}
+						role={editingFolders ? 'checkbox' : undefined}
+						aria-checked={editingFolders ? edit.ids.has(item.id) : undefined}
+						aria-expanded={editingFolders ? undefined : activeId === item.id}
+						aria-disabled={(edit.scope && !editingFolders) || working || undefined}
+						disabled={editingFolders && !editableFolders.includes(item.id)}
 						title={working ? caption : undefined}
-						aria-controls={activeId === item.id ? panelId(item.id) : undefined}
-						onclick={() => toggleCase(item)}
+						aria-controls={!editingFolders && activeId === item.id ? panelId(item.id) : undefined}
+						onclick={() => {
+							if (editingFolders) edit.toggle(item.id);
+							else if (!edit.scope) void toggleCase(item);
+						}}
 					>
 						<span class="bu-tile-art case-art" aria-hidden="true" data-covers={covers.length}>
 							{#each covers as cover (cover.id)}
@@ -937,6 +1038,7 @@
 							{/each}
 						</span>
 						{#if !working}{@render caseCaption()}{/if}
+						{#if editingFolders}<TileSelectionMark checked={edit.ids.has(item.id)} />{/if}
 					</button>
 					{#if working}
 						{@render caseCaption()}
@@ -946,7 +1048,7 @@
 								status={caption}
 							/>{/if}
 					{/if}
-					{#if activeId !== item.id}
+					{#if !edit.scope && activeId !== item.id}
 						<ShopTileMenu
 							name={item.name}
 							ontrash={() => (trash = { name: item.name, batchId: item.id })}
@@ -1128,6 +1230,18 @@
 <span class="sr" role="status">{announcement}</span>
 
 <style>
+	.folder-edit-bar {
+		position: sticky;
+		inset-block-start: var(--try-on-header-height, 0);
+		z-index: 2;
+		background: var(--bu-surface);
+	}
+	@media (max-width: 430px) and (max-height: 650px) and (orientation: portrait) {
+		.folder-edit-bar {
+			inset-block-start: 0;
+		}
+	}
+
 	.item-tile > .case-art {
 		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 		width: 100%;

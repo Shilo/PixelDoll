@@ -36,8 +36,9 @@ export interface DeletedScope {
 	moveId?: string;
 	presetId?: string;
 	shopBatchId?: string;
+	shopBatchIds?: string[];
 	shopCandidateIds?: string[];
-	shopArt?: string;
+	shopArt?: string | string[];
 }
 
 /** One removed draft entry, with the shared list it came from. */
@@ -105,6 +106,11 @@ export function draftCallIds(entry: RecentlyDeleted): string[] {
 	return [...out];
 }
 
+export const shopBatchIds = (scope: DeletedScope) =>
+	scope.shopBatchIds ?? (scope.shopBatchId ? [scope.shopBatchId] : []);
+export const shopArtHashes = (scope: DeletedScope) =>
+	typeof scope.shopArt === 'string' ? [scope.shopArt] : (scope.shopArt ?? []);
+
 /** Build the entry for a deletion. `record` is the character exactly as it was before the delete. */
 export function deletedEntry(o: {
 	kind: DeletedKind;
@@ -128,7 +134,7 @@ export function deletedEntry(o: {
 			o.kind === 'character' ? structuredClone(o.record) : trimBefore(o.record, o.kind, o.scope),
 		...(o.drafts?.length ? { drafts: structuredClone(o.drafts) } : {})
 	};
-	if (isShopKind(entry.kind) && !readShopBatch(entry)) throw shopConflict();
+	if (isShopKind(entry.kind) && !readShopBatches(entry)) throw shopConflict();
 	return entry;
 }
 
@@ -138,9 +144,10 @@ function trimBefore(record: StoredProject, kind: DeletedKind, scope: DeletedScop
 	if (isShopKind(kind)) {
 		const { id, savedAt, origin, restoredFrom, manifest } = record;
 		const { format, name, app, rig } = manifest;
-		const batch = scope.shopBatchId && record.itemVariations?.[scope.shopBatchId];
 		const itemVariations: StoredProject['itemVariations'] = {};
-		if (batch) {
+		for (const id of shopBatchIds(scope)) {
+			const batch = record.itemVariations?.[id];
+			if (!batch) continue;
 			const snapshot = structuredClone(batch);
 			if (kind === 'shop-draft') {
 				const ids = new Set(scope.shopCandidateIds);
@@ -304,22 +311,36 @@ export function readEntry(value: unknown): RecentlyDeleted | undefined {
 	)
 		return undefined;
 	const entry = e as RecentlyDeleted;
-	return !isShopKind(entry.kind) || readShopBatch(entry) ? entry : undefined;
+	return !isShopKind(entry.kind) || readShopBatches(entry) ? entry : undefined;
 }
 
-export function readShopBatch(entry: RecentlyDeleted): ShopBatch | undefined {
-	const { shopBatchId: id, shopCandidateIds: candidates, shopArt: art } = entry.scope;
-	if (typeof id !== 'string' || !id) return;
+export function readShopBatches(entry: RecentlyDeleted): ShopBatch[] | undefined {
+	const ids = shopBatchIds(entry.scope);
 	const batches = entry.before.itemVariations;
-	if (!batches || Object.keys(batches).length !== 1) return;
-	const batch = batches[id];
-	if (!validShopBatch(batch, id, entry.projectId)) return;
-	if (entry.kind === 'shop-folder') return batch;
 	if (
+		!stringList(ids) ||
+		!ids.length ||
+		new Set(ids).size !== ids.length ||
+		!batches ||
+		Object.keys(batches).length !== ids.length
+	)
+		return;
+	const snapshots = [];
+	for (const id of ids) {
+		const batch = batches[id];
+		if (!validShopBatch(batch, id, entry.projectId)) return;
+		snapshots.push(batch);
+	}
+	if (entry.kind === 'shop-folder') return snapshots;
+	const [batch] = snapshots;
+	const candidates = entry.scope.shopCandidateIds;
+	const art = shopArtHashes(entry.scope);
+	if (
+		ids.length === 1 &&
 		stringList(candidates) &&
 		candidates.length > 0 &&
 		new Set(candidates).size === candidates.length &&
-		typeof art === 'string' &&
+		stringList(art) &&
 		art.length > 0 &&
 		candidates.every(
 			(candidate) =>
@@ -329,7 +350,7 @@ export function readShopBatch(entry: RecentlyDeleted): ShopBatch | undefined {
 		) &&
 		Object.keys(batch.finishes).every((candidate) => candidates.includes(candidate))
 	)
-		return batch;
+		return snapshots;
 }
 
 export const expired = (e: RecentlyDeleted, now = Date.now()) =>

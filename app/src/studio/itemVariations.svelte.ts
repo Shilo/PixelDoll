@@ -1,7 +1,8 @@
+import { formatNumber } from 'svelte-whisper';
 import { experience } from './experience/state.svelte.ts';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { app, getKeyRevision } from '../lib/app.svelte.ts';
-import { errorMessage } from '../lib/i18n.ts';
+import { displayMessage, errorMessage } from '../lib/i18n.ts';
 import { LocalizedError, message } from '../lib/message.ts';
 import { stableStringify } from '../lib/image/hash.ts';
 import type { Img } from '../lib/image/png.ts';
@@ -1107,13 +1108,14 @@ async function moveShopToTrash(
 	});
 }
 
-export async function trashItemVariation(batchId: string, candidateId: string): Promise<void> {
-	if (
-		!currentContext() ||
-		activeFinishes.has(reviewKey(doc.id, candidateId)) ||
-		savingVariations.has(reviewKey(doc.id, candidateId))
-	)
-		throw error();
+export const trashItemVariation = (batchId: string, candidateId: string) =>
+	trashItemVariations(batchId, [candidateId]);
+
+export async function trashItemVariations(batchId: string, candidateIds: readonly string[]) {
+	const [candidateId] = candidateIds;
+	const blocked = (id: string) =>
+		activeFinishes.has(reviewKey(doc.id, id)) || savingVariations.has(reviewKey(doc.id, id));
+	if (!candidateId || !currentContext() || candidateIds.some(blocked)) throw error();
 	const { ctx, batch, draft } = await currentDraft(batchId, candidateId);
 	const projectId = ctx.rec.id;
 	const version = itemVariantVersionInput(ctx.rec, batch.input.slot);
@@ -1132,14 +1134,18 @@ export async function trashItemVariation(batchId: string, candidateId: string): 
 			const source = sourceCell(await evaluateSource(ctx, design), batch);
 			if (source) art.set(id, await cellHash(source.layer));
 		} catch (cause) {
-			if (id === candidateId) throw cause;
+			if (candidateIds.includes(id)) throw cause;
 			allAccountedFor = false;
 			console.error('item draft discard source', cause);
 		}
 	}
-	const pixels = art.get(candidateId);
-	if (!pixels) throw error();
-	const discarded = [...art].filter(([, hash]) => hash === pixels).map(([id]) => id);
+	const pixels = new Set<string>();
+	for (const id of candidateIds) {
+		const hash = art.get(id);
+		if (!hash) throw error();
+		pixels.add(hash);
+	}
+	const discarded = [...art].filter(([, hash]) => pixels.has(hash)).map(([id]) => id);
 	const possiblyAffected = Object.keys(batch.finishes).filter(
 		(id) => discarded.includes(id) || !art.has(id)
 	);
@@ -1153,9 +1159,17 @@ export async function trashItemVariation(batchId: string, candidateId: string): 
 	const entry = deletedEntry({
 		kind: 'shop-draft',
 		record: ctx.rec,
-		name: draft.spec.name,
+		name:
+			candidateIds.length === 1
+				? draft.spec.name
+				: displayMessage(
+						message('bulkEdit.lookCount', {
+							count: candidateIds.length,
+							n: formatNumber(candidateIds.length)
+						})
+					),
 		context: ctx.rec.manifest.name,
-		scope: { shopBatchId: batchId, shopCandidateIds: discarded, shopArt: pixels }
+		scope: { shopBatchId: batchId, shopCandidateIds: discarded, shopArt: [...pixels] }
 	});
 	await moveShopToTrash(entry, (rec) =>
 		replaceBatch(rec, batchId, (current) => {
@@ -1178,7 +1192,7 @@ export async function trashItemVariation(batchId: string, candidateId: string): 
 			)
 				throw error();
 			(current.discarded ??= []).push(...discarded);
-			(current.discardedArt ??= []).push(pixels);
+			(current.discardedArt ??= []).push(...pixels);
 			for (const id of discarded) delete current.finishes[id];
 			// Duplicates of already consumed art can still occupy positions in the original paid grid.
 			if (
@@ -1192,35 +1206,52 @@ export async function trashItemVariation(batchId: string, candidateId: string): 
 	);
 }
 
-export async function trashItemVariationBatch(batchId: string) {
+export const trashItemVariationBatch = (batchId: string) => trashItemVariationBatches([batchId]);
+
+export async function trashItemVariationBatches(batchIds: readonly string[]) {
 	const projectId = doc.id;
-	if (!currentContext()) throw error();
+	if (!batchIds.length || !currentContext()) throw error();
 	const rec = await db.get<StoredProject>('projects', projectId);
-	const batch = rec?.itemVariations?.[batchId];
-	if (!rec || !batch) throw error();
-	const jobs = await Promise.all(folderReceipts(batch).map((id) => db.get<JobRec>('jobs', id)));
-	if (jobs.some(running) || folderHasLocalWork(batch)) throw error();
-	const snapshot = stableStringify(batch);
+	if (!rec) throw error();
+	const snapshots = new Map<string, string>();
+	for (const batchId of new Set(batchIds)) {
+		const batch = rec.itemVariations?.[batchId];
+		if (!batch) throw error();
+		const jobs = await Promise.all(folderReceipts(batch).map((id) => db.get<JobRec>('jobs', id)));
+		if (jobs.some(running) || folderHasLocalWork(batch)) throw error();
+		snapshots.set(batchId, stableStringify(batch));
+	}
 	const entry = deletedEntry({
 		kind: 'shop-folder',
 		record: rec,
-		name: batch.input.name,
+		name:
+			snapshots.size === 1
+				? rec.itemVariations![batchIds[0]].input.name
+				: displayMessage(
+						message('bulkEdit.folderCount', {
+							count: snapshots.size,
+							n: formatNumber(snapshots.size)
+						})
+					),
 		context: rec.manifest.name,
-		scope: { shopBatchId: batchId }
+		scope: { shopBatchIds: [...snapshots.keys()] }
 	});
-	await moveShopToTrash(entry, (current) =>
-		replaceBatch(current, batchId, (value) => {
-			if (
-				!current ||
-				doc.id !== projectId ||
-				stableStringify(value) !== snapshot ||
-				folderHasLocalWork(value)
-			)
-				throw error();
-			(current.shopTrashFolders ??= {})[batchId] = entry.id;
-			delete current.itemVariations![batchId];
-		})
-	);
+	await moveShopToTrash(entry, (current) => {
+		for (const [batchId, snapshot] of snapshots)
+			replaceBatch(current, batchId, (value) => {
+				if (
+					!current ||
+					doc.id !== projectId ||
+					stableStringify(value) !== snapshot ||
+					folderHasLocalWork(value)
+				)
+					throw error();
+				(current.shopTrashFolders ??= {})[batchId] = entry.id;
+				delete current.itemVariations![batchId];
+			});
+		if (!current) throw error();
+		return current;
+	});
 }
 
 export async function acceptItemVariation(batchId: string, candidateId: string) {

@@ -17,7 +17,9 @@ import {
 	expired,
 	lineageOf,
 	isShopKind,
-	readShopBatch,
+	readShopBatches,
+	shopBatchIds,
+	shopArtHashes,
 	shopConflict,
 	readEntry,
 	restoreDeletedDrafts,
@@ -275,85 +277,96 @@ export async function restoreShopEntry(id: string): Promise<{ name: string; proj
 	const entry = readEntry(await db.get<unknown>('projects', id));
 	if (!entry || !isShopKind(entry.kind)) throw gone(id);
 	if (expired(entry)) throw expiredError();
-	const batchId = entry.scope.shopBatchId!;
+	const batchIds = shopBatchIds(entry.scope);
 	const project = await db.get<StoredProject>('projects', entry.projectId);
-	const folderId = project?.shopTrashFolders?.[batchId];
+	const folderIds = batchIds.map((batchId) => project?.shopTrashFolders?.[batchId]);
 	let name = entry.name;
 	await db.update<StoredProject>(
 		'projects',
 		entry.projectId,
 		(rec, related) => {
 			const fresh = readEntry(related(id));
-			if (!fresh || fresh.kind !== entry.kind || fresh.scope.shopBatchId !== batchId)
+			if (
+				!fresh ||
+				fresh.kind !== entry.kind ||
+				stableStringify(shopBatchIds(fresh.scope)) !== stableStringify(batchIds)
+			)
 				throw gone(id);
 			if (expired(fresh)) throw expiredError();
 			if (!rec?.manifest || fresh.projectId !== rec.id || fresh.lineageId !== lineageOf(rec))
 				throw new LocalizedError('This character is no longer saved.', 'detailsSheet.notSaved');
-			if (rec.shopTrashFolders?.[batchId] !== folderId) throw shopConflict();
-			if (fresh.kind === 'shop-draft') {
-				const folder = folderId ? readEntry(related(folderId)) : undefined;
-				if (
-					folder?.kind === 'shop-folder' &&
-					folder.scope.shopBatchId === batchId &&
-					folder.projectId === fresh.projectId &&
-					folder.lineageId === fresh.lineageId &&
-					!expired(folder)
-				)
-					throw new LocalizedError(
-						'Restore the folder first, then restore this draft.',
-						'itemDrafts.restoreFolderFirst'
-					);
-			}
-			const snapshot = readShopBatch(fresh)!;
-			const current = rec.itemVariations?.[batchId];
-			const keys = Array.from({ length: snapshot.plan.count }, (_, i) =>
-				shopCandidateKey(batchId, i)
-			);
-			const selected =
-				fresh.kind === 'shop-draft'
-					? fresh.scope.shopCandidateIds!
-					: keys.filter(
-							(key) => !snapshot.accepted.includes(key) && !snapshot.discarded?.includes(key)
-						);
-			const wardrobe = rec.manifest.items;
-			if (
-				selected.some(
-					(key) => wardrobe.some((item) => item.id === key) || itemExportIdTaken(wardrobe, key, key)
-				)
-			)
-				throw shopConflict();
-			if (fresh.kind === 'shop-folder') {
-				if (current || folderId !== id) throw shopConflict();
-			} else {
-				const art = fresh.scope.shopArt!;
-				if (current) {
+			for (const [index, snapshot] of readShopBatches(fresh)!.entries()) {
+				const batchId = snapshot.id;
+				const folderId = folderIds[index];
+				if (rec.shopTrashFolders?.[batchId] !== folderId) throw shopConflict();
+				if (fresh.kind === 'shop-draft') {
+					const folder = folderId ? readEntry(related(folderId)) : undefined;
 					if (
-						!validShopBatch(current, batchId, rec.id) ||
-						current.receiptId !== snapshot.receiptId ||
-						stableStringify([current.input, current.plan]) !==
-							stableStringify([snapshot.input, snapshot.plan]) ||
-						selected.some((key) => !current.discarded?.includes(key)) ||
-						(current.acceptedArt?.includes(art) && !snapshot.acceptedArt?.includes(art))
+						folder?.kind === 'shop-folder' &&
+						shopBatchIds(folder.scope).includes(batchId) &&
+						folder.projectId === fresh.projectId &&
+						folder.lineageId === fresh.lineageId &&
+						!expired(folder)
 					)
-						throw shopConflict();
-					current.discarded = current.discarded?.filter((key) => !selected.includes(key));
-					current.discardedArt = current.discardedArt?.filter((hash) => hash !== art);
-					Object.assign(current.finishes, snapshot.finishes);
-				} else {
-					// Missing siblings can be restored separately from their own entries. Accepted siblings stay accepted.
-					snapshot.discarded = keys.filter(
-						(key) => !selected.includes(key) && !snapshot.accepted.includes(key)
-					);
-					snapshot.discardedArt = snapshot.discardedArt?.filter((hash) => hash !== art);
+						throw new LocalizedError(
+							'Restore the folder first, then restore this draft.',
+							'itemDrafts.restoreFolderFirst'
+						);
 				}
+				const current = rec.itemVariations?.[batchId];
+				const keys = Array.from({ length: snapshot.plan.count }, (_, i) =>
+					shopCandidateKey(batchId, i)
+				);
+				const selected =
+					fresh.kind === 'shop-draft'
+						? fresh.scope.shopCandidateIds!
+						: keys.filter(
+								(key) => !snapshot.accepted.includes(key) && !snapshot.discarded?.includes(key)
+							);
+				const wardrobe = rec.manifest.items;
+				if (
+					selected.some(
+						(key) =>
+							wardrobe.some((item) => item.id === key) || itemExportIdTaken(wardrobe, key, key)
+					)
+				)
+					throw shopConflict();
+				if (fresh.kind === 'shop-folder') {
+					if (current || folderId !== id) throw shopConflict();
+				} else {
+					const art = shopArtHashes(fresh.scope);
+					if (current) {
+						if (
+							!validShopBatch(current, batchId, rec.id) ||
+							current.receiptId !== snapshot.receiptId ||
+							stableStringify([current.input, current.plan]) !==
+								stableStringify([snapshot.input, snapshot.plan]) ||
+							selected.some((key) => !current.discarded?.includes(key)) ||
+							art.some(
+								(hash) =>
+									current.acceptedArt?.includes(hash) && !snapshot.acceptedArt?.includes(hash)
+							)
+						)
+							throw shopConflict();
+						current.discarded = current.discarded?.filter((key) => !selected.includes(key));
+						current.discardedArt = current.discardedArt?.filter((hash) => !art.includes(hash));
+						Object.assign(current.finishes, snapshot.finishes);
+					} else {
+						// Missing siblings can be restored separately from their own entries. Accepted siblings stay accepted.
+						snapshot.discarded = keys.filter(
+							(key) => !selected.includes(key) && !snapshot.accepted.includes(key)
+						);
+						snapshot.discardedArt = snapshot.discardedArt?.filter((hash) => !art.includes(hash));
+					}
+				}
+				(rec.itemVariations ??= {})[batchId] = current ?? snapshot;
+				if (rec.shopTrashFolders) delete rec.shopTrashFolders[batchId];
 			}
-			(rec.itemVariations ??= {})[batchId] = current ?? snapshot;
-			if (rec.shopTrashFolders) delete rec.shopTrashFolders[batchId];
 			rec.savedAt = new Date().toISOString();
 			name = fresh.name;
 			return rec;
 		},
-		entry.kind === 'shop-draft' && folderId ? [id, folderId] : [id],
+		entry.kind === 'shop-draft' ? [id, ...folderIds.filter((key): key is string => !!key)] : [id],
 		undefined,
 		[id]
 	);
