@@ -1405,7 +1405,8 @@ test('Settings saves creation choices across reload and resets them by scope', a
 		['Move', 'move-model', 'v3', 'skeleton-v3', 'picker'],
 		['Move', 'move-frames', '6', 'auto', 'select'],
 		['Move', 'item-drawing', 'sheet', 'skeleton', 'picker'],
-		['State', 'state-model', 'pixen', 'pro', 'picker']
+		['State', 'state-model', 'pixen', 'pro', 'picker'],
+		['Item', 'item-model', 'pro-flash', 'automatic', 'picker']
 	] as const;
 	const controlAt = async (section: string, field: string, tab = page) => {
 		const settings = sheet(tab);
@@ -1522,8 +1523,8 @@ test('Settings saves creation choices across reload and resets them by scope', a
 		.getByRole('alertdialog', { name: 'Reset Item settings?' })
 		.getByRole('button', { name: 'Reset this page', exact: true })
 		.click();
-	await expect(settings.locator('.model-trigger')).toHaveCount(0);
-	await expect(sheet(second).locator('.model-trigger')).toHaveCount(0);
+	await expect(modelPicker(settings)).toHaveAttribute('value', 'automatic');
+	await expect(modelPicker(sheet(second))).toHaveAttribute('value', 'automatic');
 	await expect(titles(second).first()).toHaveValue('iron knight helmet');
 	await picker.selectOption('hair');
 	await expect(titles().first()).toHaveValue('short spiky hair');
@@ -3650,9 +3651,13 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	await expect(page.locator('.overview-head .bu-section-count')).toHaveCount(0);
 	await expect(equippedMore).toBeFocused();
 	await equippedMore.click();
-	await expect(
-		equippedMenu.getByRole('menuitem', { name: 'Take off all', exact: true })
-	).toHaveCount(0);
+	const takeOffAll = equippedMenu.getByRole('menuitem', { name: 'Take off all', exact: true });
+	await expect(takeOffAll).toBeDisabled();
+	await expect(equippedMenu.getByRole('menuitem', { name: 'Random look' })).toBeFocused();
+	await page.keyboard.press('End');
+	await expect(takeOffAll).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(equippedMenu).toBeVisible();
 	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: /^Undo/ }).click();
 	await expect(
@@ -3685,7 +3690,10 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	await page.locator('[data-slot-button="off_hand"]').hover();
 	await page.getByRole('button', { name: 'More actions for Off hand', exact: true }).click();
 	await expect(headMenu.getByRole('menuitem', { name: 'Hide slot' })).toBeEnabled();
-	await expect(headMenu.getByRole('menuitem', { name: /Random|Take off/ })).toHaveCount(0);
+	const emptySlotActions = headMenu.getByRole('menuitem', { name: /Random|Take off/ });
+	await expect(emptySlotActions).toHaveCount(2);
+	await expect(emptySlotActions.nth(0)).toBeDisabled();
+	await expect(emptySlotActions.nth(1)).toBeDisabled();
 	await page.keyboard.press('Escape');
 	await equipmentGroup(page, 'Head');
 	step('held items have separate Main hand and Off hand groups');
@@ -3873,7 +3881,7 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	await expect(shirtPicker).toBeHidden();
 	step('a dragged custom color previews live and commits as one undo step');
 
-	// Each section header opens its menu: Reset is offered only while a color is changed, and the Character menu
+	// Each section header opens its menu: Reset becomes available after a color changes, and the Character menu
 	// also holds every listed color at once.
 	const colorMenu = page.getByRole('menu', { name: 'Actions for Character', exact: true });
 	await colorSection('Character').getByRole('button', { name: 'Character', exact: true }).click();
@@ -3884,9 +3892,16 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 		'Random all colors',
 		'Reset all colors'
 	]);
-	await expect(
-		colorMenu.getByRole('menuitem', { name: 'Reset character colors', exact: true })
-	).toHaveAttribute('aria-disabled', 'true');
+	const resetCharacter = colorMenu.getByRole('menuitem', {
+		name: 'Reset character colors',
+		exact: true
+	});
+	await expect(resetCharacter).toBeDisabled();
+	await expect(colorMenu.getByRole('menuitem').first()).toBeFocused();
+	await page.keyboard.press('ArrowDown');
+	await expect(resetCharacter).toBeFocused();
+	await page.keyboard.press('Space');
+	await expect(colorMenu).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(colorMenu).toBeHidden();
 	await shirtTile.click();
@@ -3894,7 +3909,7 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	await page.keyboard.press('Escape');
 	await colorSection('Character').locator('.color-section-head').click({ button: 'right' });
 	await expect(colorMenu).toBeVisible();
-	await colorMenu.getByRole('menuitem', { name: 'Reset character colors', exact: true }).click();
+	await resetCharacter.click();
 	await expect(colorMenu).toBeHidden();
 	await expect(shirtTile).toHaveAccessibleName('Character: Shirt');
 	await page.getByRole('button', { name: /^Undo/ }).click();
@@ -5157,8 +5172,9 @@ test('New item submits with Ctrl+Enter or Cmd+Enter without replacing plain Retu
 	await newItem(page, 'Head');
 	await page.getByRole('button', { name: 'Copy the demo body', exact: true }).click();
 	const item = page.getByRole('dialog', { name: 'New item', exact: true });
+	await expect(modelPicker(item)).toBeHidden();
 	await item.getByText('Advanced', { exact: true }).click();
-	await expect(item.locator('.model-trigger')).toHaveCount(0);
+	await expect(modelPicker(item)).toHaveAttribute('value', 'automatic');
 	await item.getByText('Advanced', { exact: true }).click();
 	const prompt = item.getByRole('textbox', { name: 'What is it?', exact: true });
 	const make = item.getByRole('button', { name: /^Make/ });
@@ -6003,11 +6019,11 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await newItem(page, 'Head');
 	const item = page.getByRole('dialog', { name: 'New item', exact: true });
 	await item.getByText('Advanced', { exact: true }).click();
-	await expect(item.locator('.model-trigger')).toHaveCount(0);
+	await expect(modelPicker(item)).toHaveAttribute('value', 'automatic');
 	await page.keyboard.press('Escape');
 	await newItem(page, 'Head');
 	await item.getByText('Advanced', { exact: true }).click();
-	await expect(item.locator('.model-trigger')).toHaveCount(0);
+	await expect(modelPicker(item)).toHaveAttribute('value', 'automatic');
 	await page.keyboard.press('Escape');
 	await equipmentMode(page, 'Moves');
 	await page.locator('.project-btn').click();
@@ -7976,7 +7992,7 @@ test('item tile cancellation confirms cost, retries failed saves and stays cance
 			return (await import(path)).ui.sheet;
 		})
 	).toBeNull();
-	expect(requests).toEqual(['POST /v2/edit-animation-v2']);
+	expect(requests).toEqual(['POST /v2/edit-image-pro-flash']);
 });
 
 test('cancel during the initial item save never starts a paid runner', async ({ page }, info) => {
@@ -8040,7 +8056,7 @@ test('an accepted item failure shows the reported charge and saved job without a
 					credits: { type: 'usd', usd: 0 }
 				}
 			});
-		if (path === '/v2/edit-animation-v2')
+		if (path === '/v2/edit-image-pro-flash')
 			return route.fulfill({ status: 202, json: { background_job_id: 'offline-dress-failure' } });
 		if (path === '/v2/background-jobs/offline-dress-failure')
 			return route.fulfill({
@@ -8110,7 +8126,7 @@ test('an accepted item failure shows the reported charge and saved job without a
 	await page.keyboard.press('Escape');
 	await review.getByRole('button', { name: 'Cancel', exact: true }).click();
 	await expect(page.getByRole('dialog', { name: 'Item review', exact: true })).toBeHidden();
-	expect(posts).toEqual(['/v2/edit-animation-v2']);
+	expect(posts).toEqual(['/v2/edit-image-pro-flash']);
 });
 
 test('new item progress, previews and completion survive reload without submitting completed jobs again', async ({
@@ -8120,7 +8136,7 @@ test('new item progress, previews and completion survive reload without submitti
 	let completed = false;
 	const posts: string[] = [],
 		errors: string[] = [];
-	let images: { type: string; base64: string }[] = [];
+	let image: { type: string; base64: string } | undefined;
 	page.on('pageerror', (error) => errors.push(error.message));
 	await context.route('https://api.pixellab.ai/**', async (route) => {
 		const request = route.request(),
@@ -8134,11 +8150,8 @@ test('new item progress, previews and completion survive reload without submitti
 			});
 		if (request.method() === 'POST') {
 			posts.push(path);
-			if (path === '/v2/edit-animation-v2') {
-				images = request.postDataJSON().frames.map((frame: { image: { base64: string } }) => ({
-					type: 'base64',
-					base64: frame.image.base64
-				}));
+			if (path === '/v2/edit-image-pro-flash') {
+				image = request.postDataJSON().image;
 				return route.fulfill({ status: 202, json: { background_job_id: 'offline-item-progress' } });
 			}
 		}
@@ -8148,8 +8161,8 @@ test('new item progress, previews and completion survive reload without submitti
 					id: 'offline-item-progress',
 					status: completed ? 'completed' : 'processing',
 					created_at: '',
-					usage: { type: 'generations', generations: 1 },
-					last_response: completed ? { images } : { progress: 0.5 }
+					usage: { type: 'generations', generations: 5 },
+					last_response: completed ? { images: [image] } : { progress: 0.5 }
 				}
 			});
 		return route.abort();
@@ -8257,7 +8270,7 @@ test('new item progress, previews and completion survive reload without submitti
 		phase: 'review',
 		draft: { calls: [{ recId: pending.draft.calls[0].recId }] }
 	});
-	expect(posts).toEqual(['/v2/edit-animation-v2']);
+	expect(posts).toEqual(['/v2/edit-image-pro-flash']);
 	expect(errors).toEqual([]);
 });
 
@@ -10838,9 +10851,9 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		await openLookMenu();
 		await action.click();
 	};
-	const expectNoTakeOff = async () => {
+	const expectTakeOffDisabled = async () => {
 		await openLookMenu();
-		await expect(takeOffLook).toHaveCount(0);
+		await expect(takeOffLook).toBeDisabled();
 		await page.keyboard.press('Escape');
 	};
 	const saved = section(page, 'Legs').locator('button[data-tile]').filter({ hasText: batchName });
@@ -10866,7 +10879,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(newLooks).toHaveCSS('pointer-events', 'auto');
 	await tryOnMore.click();
 	await expect(randomLook).toBeDisabled();
-	await expect(takeOffLook).toHaveCount(0);
+	await expect(takeOffLook).toBeDisabled();
 	await page.keyboard.press('Escape');
 	async function requestPreviews(rememberedCount: string) {
 		if (!(await form.isVisible())) await newLooksTile.click();
@@ -10975,7 +10988,8 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(batch).toHaveAttribute('aria-expanded', 'false');
 	await expect(page.locator('[data-item-draft-panel]')).toHaveCount(0);
 	batchComplete = true;
-	await expect(progress).toHaveCount(0);
+	// The next queue poll can take 5 seconds, with more time to save and render the completed looks.
+	await expect(progress).toHaveCount(0, { timeout: 15_000 });
 	await expect(batch).toBeFocused();
 	await expect(batch).toHaveAccessibleDescription('3 looks');
 	const readyTile = (await batch.boundingBox())!;
@@ -11040,7 +11054,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await chooseLookAction(takeOffLook);
 	await expect(selectedLook).toHaveCount(0);
 	await expect(tryOnMore).toBeFocused();
-	await expectNoTakeOff();
+	await expectTakeOffDisabled();
 	await expect(review).toBeVisible();
 	await expect(groupTitle).toBeVisible();
 	await expect(groupTitle.locator('[data-icon]')).toBeVisible();
@@ -11063,7 +11077,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(newLooks).toHaveCount(0);
 	await openLookMenu();
 	await expect(randomLook).toBeDisabled();
-	await expect(takeOffLook).toHaveCount(0);
+	await expect(takeOffLook).toBeDisabled();
 	await page.keyboard.press('Escape');
 	await expect(tryOnMenu).toBeHidden();
 	await expect(form).toBeVisible();
@@ -11305,7 +11319,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		await page.setViewportSize(viewport);
 		await expect(review).toBeVisible();
 		await expect(tryOnHeader.locator('.bu-section-count > [aria-hidden]')).toBeVisible();
-		await expectNoTakeOff();
+		await expectTakeOffDisabled();
 		await tryOnMore.press('Enter');
 		await expect(randomLook).toBeFocused();
 		await randomLook.press('Enter');
@@ -11338,7 +11352,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 				.toBeGreaterThanOrEqual(44);
 		}
 		await takeOffLook.click();
-		await expectNoTakeOff();
+		await expectTakeOffDisabled();
 		await expect.poll(async () => (await outfit.boundingBox())?.height).toBeGreaterThanOrEqual(44);
 		await expect.poll(async () => (await empty.boundingBox())?.height).toBeGreaterThanOrEqual(44);
 		await expect
@@ -11437,7 +11451,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect.poll(() => showsColor([58, 84, 150, 255])).toBe(true);
 	await empty.click();
 	await chooseLookAction(takeOffLook);
-	await expectNoTakeOff();
+	await expectTakeOffDisabled();
 	await expect.poll(() => showsColor([58, 84, 150, 255])).toBe(true);
 	await second.click();
 	await second.press('Escape');
