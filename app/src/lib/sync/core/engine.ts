@@ -68,6 +68,8 @@ export interface Library {
 	): Promise<boolean>;
 	/** 'newer': made by a newer build (this device must update); 'invalid': breaks the format's own rules. */
 	check(body: unknown): 'ok' | 'invalid' | 'newer';
+	/** Whether a structurally valid merge preserves the relationships between fields in its two parents. */
+	checkMerge?(body: unknown, a: unknown, b: unknown): boolean;
 	policy: MergePolicy;
 }
 
@@ -775,9 +777,12 @@ export class Engine {
 		const value = (r: Rev | undefined) => (r && !r.deleted ? r.body : undefined);
 		const found: Conflict[] = [];
 		let body = merge3(value(base), value(a), value(b), this.library.policy, [], found);
-		if (body !== undefined && this.library.check(body) !== 'ok') {
-			// A field merge broke the format's rules (an outfit naming an item the other side removed): keep A whole, B
-			// whole in the note.
+		if (
+			body !== undefined &&
+			(this.library.check(body) !== 'ok' ||
+				this.library.checkMerge?.(body, value(a), value(b)) === false)
+		) {
+			// Keep both versions whole when a field merge breaks a dependency between them.
 			found.length = 0;
 			found.push({ path: [], base: value(base), a: value(a), b: value(b) });
 			body = value(a) ?? value(b);

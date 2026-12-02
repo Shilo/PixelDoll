@@ -1,0 +1,89 @@
+import { expect, test } from 'vitest';
+import { encodePngBytes } from '../../../src/lib/image/pngraw.ts';
+import type { StoredProject } from '../../../src/lib/store/project.ts';
+import { Engine } from '../../../src/lib/sync/core/engine.ts';
+import { MemoryStore } from '../../../src/lib/sync/core/store.ts';
+import { pixeldollLibrary, syncedBody } from '../../../src/lib/sync/pixeldoll.ts';
+import { SimProvider } from '../../../src/lib/sync/providers/sim.ts';
+import { equipmentFixture } from '../equipment-fixture.ts';
+import { MemLibrary } from './devices.ts';
+
+async function devices() {
+	const remote = new SimProvider();
+	const device = () => {
+		const library = Object.assign(new MemLibrary(), {
+			check: pixeldollLibrary.check,
+			checkMerge: pixeldollLibrary.checkMerge,
+			refs: pixeldollLibrary.refs,
+			verify: pixeldollLibrary.verify,
+			policy: pixeldollLibrary.policy
+		});
+		return { library, engine: new Engine(new MemoryStore(), remote, library) };
+	};
+	const a = device();
+	const b = device();
+	const { manifest, images } = await equipmentFixture();
+	const initial: StoredProject = { id: 'rig-test', origin: 'studio', savedAt: '', manifest };
+	const id = initial.id;
+	for (const [hash, img] of images)
+		a.library.blobs.set(hash.slice('sha256:'.length), await encodePngBytes(img));
+	a.library.records.set(id, syncedBody(initial));
+	expect(await a.engine.sync()).toBe('synced');
+	expect(await b.engine.sync()).toBe('synced');
+	return { a, b, id };
+}
+
+test('concurrent moves keep their clip definitions and body frames together', async () => {
+	const { a, b, id } = await devices();
+	const addMove = (d: typeof a, name: string) => {
+		const record = structuredClone(d.library.records.get(id)) as StoredProject;
+		const { items, rig } = record.manifest;
+		rig.animations.push({ ...rig.animations[0], id: name });
+		const layer = items.find(({ id }) => id === rig.baseItem)!.layers[0];
+		layer.cells![name] = layer.cells!.rest;
+		d.library.records.set(id, record);
+	};
+	addMove(a, 'walk');
+	addMove(b, 'jump');
+	expect(await a.engine.sync()).toBe('synced');
+	expect(await b.engine.sync()).toBe('conflict');
+	expect(await a.engine.sync()).toBe('conflict');
+
+	const live = a.library.records.get(id) as StoredProject;
+	const note = (await a.engine.conflicts()).get(id)?.find(({ path }) => !path.length);
+	expect(note).toBeDefined();
+	for (const record of [live, note!.a as StoredProject, note!.b as StoredProject]) {
+		const { items, rig } = record.manifest;
+		const layer = items.find(({ id }) => id === rig.baseItem)!.layers[0];
+		expect(rig.animations.map(({ id }) => id)).toEqual(Object.keys(layer.cells!));
+	}
+	expect(b.library.records.get(id)).toEqual(live);
+	expect((await b.engine.conflicts()).get(id)).toEqual([note]);
+});
+
+test('equipping an outfit-only item conflicts with removing its last saved outfit', async () => {
+	const { a, b, id } = await devices();
+	const initial = a.library.records.get(id) as StoredProject;
+	const hat = initial.manifest.items.find((item) => item.id === 'hat')!;
+	hat.outfitOnly = true;
+	initial.dress = { current: { items: { head: null }, variants: {} } };
+	a.library.records.set(id, initial);
+	expect(await a.engine.sync()).toBe('synced');
+	expect(await b.engine.sync()).toBe('synced');
+
+	const aEdit = structuredClone(initial);
+	aEdit.manifest.presets = [];
+	aEdit.manifest.items = aEdit.manifest.items.filter((item) => item.id !== 'hat');
+	aEdit.manifest.materials = aEdit.manifest.materials.filter(
+		(material) => material.owner !== 'hat'
+	);
+	const bEdit = structuredClone(initial);
+	bEdit.dress!.current!.items.head = 'hat';
+	a.library.records.set(id, aEdit);
+	b.library.records.set(id, bEdit);
+	expect(await a.engine.sync()).toBe('synced');
+	expect(await b.engine.sync()).toBe('conflict');
+
+	const note = (await b.engine.conflicts()).get(id)?.find(({ path }) => !path.length);
+	expect([note?.a, note?.b]).toEqual(expect.arrayContaining([aEdit, bEdit]));
+});

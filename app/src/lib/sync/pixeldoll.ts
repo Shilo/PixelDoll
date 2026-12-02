@@ -1,6 +1,7 @@
 // The only part of sync that knows PixelDoll's data: which records sync, which fields stay on this device, how a
 // character's artwork is found and verified, and how a remote change is written (through the same idle-character write
 // as local edits, refused while generation work holds the character).
+import { hasCompleteCells } from '../dress/dress.ts';
 import { stableStringify } from '../image/hash.ts';
 import { LocalizedError } from '../message.ts';
 import { decodePngBytes } from '../image/pngraw.ts';
@@ -230,3 +231,34 @@ export const pixeldollLibrary: Library = {
 		quiet: (path: Path) => path.length === 1 && path[0] === 'dress'
 	}
 };
+	checkMerge(body, a, b) {
+		const { manifest: merged, dress } = body as StoredProject;
+		const parents = [a as StoredProject | undefined, b as StoredProject | undefined];
+		const base = merged.items.find(({ id }) => id === merged.rig.baseItem);
+		for (const clip of merged.rig.animations) {
+			for (const { id: direction } of merged.rig.directions) {
+				if (base && hasCompleteCells(merged, base, clip.id, direction)) continue;
+				if (
+					parents.some((parent) => {
+						const manifest = parent?.manifest;
+						const source = manifest?.items.find(({ id }) => id === manifest.rig.baseItem);
+						const sourceClip = manifest?.rig.animations.find(({ id }) => id === clip.id);
+						return (
+							manifest &&
+							source &&
+							sourceClip?.cells === clip.cells &&
+							hasCompleteCells(manifest, source, clip.id, direction)
+						);
+					})
+				)
+					return false;
+			}
+		}
+		// Deleting the last saved outfit can prune shared gear that another device has just equipped.
+		return Object.values(dress?.current?.items ?? {}).every(
+			(id) =>
+				!id ||
+				merged.items.some((item) => item.id === id) ||
+				!parents.some((parent) => parent?.manifest.items.some((item) => item.id === id))
+		);
+	},
