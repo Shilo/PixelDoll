@@ -13938,6 +13938,36 @@ async function openItemDetails(page: Page, name: string) {
 
 const itemMenu = (page: Page) => page.locator('#item-menu');
 
+test('Studio list actions have consistent spacing and room for keyboard focus', async ({
+	page
+}) => {
+	await editableCopy(page);
+	for (const [tab, label] of [
+		['Outfits', 'Save current look'],
+		['Moves', 'New move…'],
+		['States', 'New state…']
+	] as const) {
+		await equipmentMode(page, tab);
+		const action = page.getByRole('button', { name: label, exact: true });
+		await page.keyboard.press('Tab');
+		await action.focus();
+		await expect(action).toHaveCSS('outline-style', 'solid');
+		const geometry = await action.evaluate((button) => {
+			const bounds = button.getBoundingClientRect();
+			const list = button.previousElementSibling!.getBoundingClientRect();
+			const scroll = button.closest('.panel-list')!.getBoundingClientRect();
+			const ring = getComputedStyle(button);
+			return {
+				gap: bounds.top - list.bottom,
+				clearance: bounds.left - scroll.left,
+				outline: parseFloat(ring.outlineWidth) + parseFloat(ring.outlineOffset)
+			};
+		});
+		expect.soft(geometry.gap, tab).toBeCloseTo(8);
+		expect.soft(geometry.clearance, tab).toBeGreaterThanOrEqual(geometry.outline);
+	}
+});
+
 for (const kind of ['outfit', 'move'] as const) {
 	test(`${kind} actions share mouse, keyboard and touch menus, download scoped ZIPs, and delete safely`, async ({
 		page
@@ -13951,8 +13981,14 @@ for (const kind of ['outfit', 'move'] as const) {
 				.getByRole('button', { name: /^Wizard hat(,|$)/ })
 				.click();
 			await equipmentMode(page, 'Outfits');
-			await page.getByRole('button', { name: 'Save current look', exact: true }).click();
-			await page.getByRole('textbox', { name: 'Outfit name' }).fill(name);
+			const saveLook = page.getByRole('button', { name: 'Save current look', exact: true });
+			const outfitName = page.getByRole('textbox', { name: 'Outfit name' });
+			await saveLook.click();
+			await outfitName.press('Escape');
+			await expect(outfitName).toHaveCount(0);
+			await expect(saveLook).toBeFocused();
+			await saveLook.click();
+			await outfitName.fill(name);
 			await page.getByRole('button', { name: 'Save', exact: true }).click();
 		} else name = 'Walk';
 		const row =
