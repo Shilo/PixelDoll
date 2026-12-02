@@ -880,6 +880,7 @@ test('screen transitions preserve world keyboard focus while creator fields rema
 	for (const mode of ['Preview', 'Top-down', 'Side-scroller']) {
 		await page.getByRole('button', { name: mode, exact: true }).click();
 		// A dress step to undo, made with Equipped's Random look; the bar's history keeps the world's focus.
+		await page.locator('.overview-head').hover();
 		await page.getByRole('button', { name: 'More actions for Equipped', exact: true }).click();
 		await page.getByRole('menuitem', { name: 'Random look', exact: true }).click();
 		await world(page).focus();
@@ -3790,6 +3791,7 @@ test('category menu Random is one named undo step and Equipped keeps Random look
 		redo = page.locator('.header-redo');
 	await expect(undo).toBeDisabled();
 	const slotMenu = page.locator('#slot-menu');
+	await page.locator('[data-slot-button="head"]').hover();
 	await page.getByRole('button', { name: 'More actions for Head', exact: true }).click();
 	await slotMenu.getByRole('menuitem', { name: 'Random head item', exact: true }).click();
 	await expect(undo).toHaveAccessibleName('Undo Random head item');
@@ -3797,6 +3799,7 @@ test('category menu Random is one named undo step and Equipped keeps Random look
 	await expect(undo).toBeDisabled();
 	await expect(redo).toHaveAccessibleName('Redo Random head item');
 	// The demo wears its only body item: Random keeps it and re-rolls its colors, as one named undo step.
+	await page.locator('[data-slot-button="torso_inner"]').hover();
 	await page.getByRole('button', { name: 'More actions for Body', exact: true }).click();
 	const bodyRandom = slotMenu.getByRole('menuitem', { name: 'Random body item', exact: true });
 	await expect(bodyRandom).toBeEnabled();
@@ -3820,13 +3823,21 @@ test('category menu Random is one named undo step and Equipped keeps Random look
 	await expect(saveLook).toBeFocused();
 	await equipmentMode(page, 'Wardrobe');
 
+	const equippedCount = page.locator('.overview-head .bu-section-count > [aria-hidden="true"]');
+	await expect(equippedCount).toHaveText('5');
 	// Phones move lower-frequency actions into More, so the character name stays whole.
 	for (const width of [390, 320]) {
 		await page.setViewportSize({ width, height: 568 });
 		await page.mouse.move(0, 0);
+		await expect(equippedCount).toBeVisible();
+		await expect(equippedCount).toHaveText('5');
 		await expect(
 			page.getByRole('button', { name: 'More actions for Head', exact: true })
-		).toHaveCSS('opacity', '1');
+		).toHaveCSS('pointer-events', 'auto');
+		await expect(page.getByRole('button', { name: 'New head item', exact: true })).toHaveCSS(
+			'pointer-events',
+			'auto'
+		);
 		await expect
 			.poll(() =>
 				page.locator('.name-line .name-text').evaluate((h) => h.scrollWidth <= h.clientWidth)
@@ -3838,11 +3849,19 @@ test('category menu Random is one named undo step and Equipped keeps Random look
 		.evaluate((list) => list.scrollTo({ top: 0, behavior: 'instant' }));
 	const equippedMore = page.getByRole('button', { name: 'More actions for Equipped', exact: true });
 	await page.mouse.move(0, 0);
-	await expect(equippedMore).toHaveCSS('opacity', '1');
+	await expect(equippedMore).toHaveCSS('pointer-events', 'auto');
+	const moreOptions = page.getByRole('button', { name: 'More options', exact: true });
+	const menu = page.locator('#experience-options');
+	await equippedMore.click();
+	await page.getByRole('menuitem', { name: 'Take off all', exact: true }).click();
+	await expect(equippedCount).toHaveCount(0);
+	await moreOptions.click();
+	await menu.getByRole('button', { name: /^Undo Take off/ }).click();
+	await expect(equippedCount).toBeVisible();
+	await expect(equippedCount).toHaveText('5');
 	await equippedMore.click();
 	await page.getByRole('menuitem', { name: 'Random look', exact: true }).click();
-	await page.getByRole('button', { name: 'More options', exact: true }).click();
-	const menu = page.locator('#experience-options');
+	await moreOptions.click();
 	await expect(menu.getByRole('button', { name: 'Undo Random look', exact: true })).toBeEnabled();
 	await page.keyboard.press('Escape');
 });

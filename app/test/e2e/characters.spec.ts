@@ -2984,6 +2984,7 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	const favorites = page.getByRole('button', { name: 'Favorites', exact: true });
 	await favorites.click();
 	await expect(favorites).toHaveAttribute('aria-pressed', 'true');
+	await page.locator('[data-slot-button="head"]').hover();
 	await page.getByRole('button', { name: 'New head item', exact: true }).first().click();
 	const itemSheet = page.getByRole('dialog', { name: 'New item', exact: true });
 	const prompt = itemSheet.getByRole('textbox', { name: 'What is it?', exact: true });
@@ -3000,6 +3001,7 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	await itemSheet.getByRole('button', { name: 'Close', exact: true }).click();
 	const headMore = page.getByRole('button', { name: 'More actions for Head', exact: true });
 	const importFromCategory = page.getByRole('menuitem', { name: 'Import items…', exact: true });
+	await page.locator('[data-slot-button="head"]').hover();
 	await headMore.click();
 	await importFromCategory.click();
 	await expect(items.getByRole('heading', { name: 'Import items', exact: true })).toBeFocused();

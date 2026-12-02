@@ -1703,13 +1703,19 @@
 			>
 				{#if !searching}
 					<section
-						class="slot-section equipped-section hover-actions-section"
+						class="slot-section equipped-section"
 						aria-labelledby={tryingOn ? tryOnTitle : equippedTitle}
 					>
 						<div
 							class="bu-section-head wardrobe-section-head overview-head"
 							data-current={equippedCurrent || undefined}
 							bind:clientHeight={overviewHeight}
+							data-tip-anchor={tryingOn &&
+							tryOnHeader &&
+							!tryOnHeader.createOpen &&
+							!tryOnHeader.hasEmptyTile
+								? 'add-drafts-header'
+								: undefined}
 							{@attach overviewKeys}
 						>
 							{#if canTryOn}
@@ -1749,22 +1755,21 @@
 							<div class="overview-actions" data-try-on-header={tryingOn || undefined}>
 								{#if tryingOn}
 									{#if tryOnHeader}
-										<span class="bu-section-count">
-											<span aria-hidden="true">{formatNumber(tryOnHeader.lookCount)}</span>
-											<span class="sr"
-												>{t('itemDrafts.count', {
-													count: tryOnHeader.lookCount,
-													n: formatNumber(tryOnHeader.lookCount)
-												})}</span
-											>
-										</span>
+										{#if tryOnHeader.lookCount}
+											<span class="bu-section-count">
+												<span aria-hidden="true">{formatNumber(tryOnHeader.lookCount)}</span>
+												<span class="sr"
+													>{t('itemDrafts.count', {
+														count: tryOnHeader.lookCount,
+														n: formatNumber(tryOnHeader.lookCount)
+													})}</span
+												>
+											</span>
+										{/if}
 										<button
 											type="button"
 											class="bu-action section-action"
 											data-variant="quiet"
-											data-tip-anchor={!tryOnHeader.createOpen && !tryOnHeader.hasEmptyTile
-												? 'add-drafts'
-												: undefined}
 											data-trail="shop.newDraftsHeader"
 											aria-label={t(
 												tryOnHeader.createOpen ? 'common.close' : 'itemDrafts.newPreviews'
@@ -1780,15 +1785,17 @@
 										>
 									{/if}
 								{:else}
-									<span class="bu-section-count"
-										><span aria-hidden="true">{formatNumber(wornSlots.length)}</span><span
-											class="sr"
-											>{t('wardrobe.wornCount', {
-												count: wornSlots.length,
-												n: formatNumber(wornSlots.length)
-											})}</span
-										></span
-									>
+									{#if wornSlots.length}
+										<span class="bu-section-count"
+											><span aria-hidden="true">{formatNumber(wornSlots.length)}</span><span
+												class="sr"
+												>{t('wardrobe.wornCount', {
+													count: wornSlots.length,
+													n: formatNumber(wornSlots.length)
+												})}</span
+											></span
+										>
+									{/if}
 									<button
 										class="bu-action section-action"
 										data-variant="quiet"
@@ -1801,7 +1808,7 @@
 								{/if}
 								<button
 									type="button"
-									class="bu-action section-action section-more hover-actions-button"
+									class="bu-action section-action section-more"
 									data-variant="quiet"
 									data-trail="wardrobe.overviewMore"
 									popovertarget={overviewMenuId}
@@ -1861,7 +1868,7 @@
 					{@const lower = getLocale() === 'en' ? s.label.toLowerCase() : s.label}
 					{@const count = s.fromOthers ? s.others.length : s.items.length + s.pending.length}
 					<section
-						class={['slot-section', !s.fromOthers && 'hover-actions-section']}
+						class="slot-section"
 						data-group={s.key}
 						data-own={!s.fromOthers || undefined}
 						id={sectionId(s.key)}
@@ -1881,7 +1888,8 @@
 								{#if s.fromOthers}{s.label}{:else}<button
 										class="bu-action section-menu"
 										aria-label={s.label}
-										aria-describedby={`${sectionId(s.key)}-count`}
+										aria-describedby={count ? `${sectionId(s.key)}-count` : undefined}
+										data-tip-anchor="new-item"
 										data-slot-button={s.key}
 										data-trail="wardrobe.slotMenu"
 										popovertarget="slot-menu"
@@ -1901,16 +1909,16 @@
 											><GroupIcon group={s.key} surface="header" /><GripVertical
 												class="slot-grip"
 											/></span
-										><span class="section-menu-name">{s.label}</span><span
-											class="bu-section-count"
-											id={`${sectionId(s.key)}-count`}
-											><span aria-hidden="true">{formatNumber(count)}</span><span class="sr"
-												>{t('wardrobe.itemCount', { count, n: formatNumber(count) })}</span
-											></span
-										></button
+										><span class="section-menu-name">{s.label}</span>{#if count}<span
+												class="bu-section-count"
+												id={`${sectionId(s.key)}-count`}
+												><span aria-hidden="true">{formatNumber(count)}</span><span class="sr"
+													>{t('wardrobe.itemCount', { count, n: formatNumber(count) })}</span
+												></span
+											>{/if}</button
 									>{/if}
 							</h3>
-							{#if s.fromOthers}<span class="bu-section-count"
+							{#if s.fromOthers && count}<span class="bu-section-count"
 									><span aria-hidden="true">{formatNumber(count)}</span><span class="sr"
 										>{t('wardrobe.itemCount', { count, n: formatNumber(count) })}</span
 									></span
@@ -1919,14 +1927,13 @@
 								<button
 									class="bu-action section-action"
 									data-variant="quiet"
-									data-tip-anchor="new-item"
 									data-trail="wardrobe.newItem"
 									aria-label={t('wardrobe.newLowerItem', { lower })}
 									title={t('wardrobe.newLowerItem', { lower })}
 									onclick={() => createInCategory(s.key)}><Plus size={18} /></button
 								>
 								<button
-									class="bu-action section-action section-more hover-actions-button"
+									class="bu-action section-action section-more"
 									data-variant="quiet"
 									data-trail="wardrobe.slotMore"
 									popovertarget="slot-menu"
@@ -2533,10 +2540,10 @@
 	.overview-actions {
 		margin-inline-start: auto;
 	}
-	.overview-head .overview-actions[data-try-on-header] .bu-section-count {
+	.overview-head .overview-actions .bu-section-count {
 		margin-inline-start: 0;
 	}
-	.overview-head .overview-actions[data-try-on-header] .bu-section-count > [aria-hidden='true'] {
+	.overview-head .overview-actions .bu-section-count > [aria-hidden='true'] {
 		display: inline;
 	}
 	.wardrobe-section-head[data-slot-head] {
@@ -2552,9 +2559,22 @@
 	.wardrobe-section-head .section-action {
 		margin: 0;
 	}
-	/* Keep the category action visible in the phone layout even when a mouse is connected. */
-	:global(.phone-layout) .wardrobe .slot-section .wardrobe-section-head .section-more {
-		opacity: 1;
+	/* Keep the native tab stops and return-focus targets while removing the idle actions from the row. */
+	@media (hover: hover) and (pointer: fine) {
+		:global(.experience:not(.phone-layout))
+			.slot-section:not(:hover, :has(:focus-visible, .section-more[aria-expanded='true']))
+			> .wardrobe-section-head {
+			& .section-action {
+				position: absolute;
+				inset-inline-end: 0;
+				clip-path: inset(50%);
+				pointer-events: none;
+			}
+			/* On a narrow desktop dock, the count has room once the actions are out of the flow. */
+			& .bu-section-count > [aria-hidden='true'] {
+				display: inline;
+			}
+		}
 	}
 	.not-shown-toggle > :global(svg) {
 		flex: none;

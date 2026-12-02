@@ -253,6 +253,7 @@ for (const tier of [3, 1] as const)
 			}
 			await activity.getByRole('button', { name: 'Close', exact: true }).click();
 			// A dress step made while setup runs survives the reload its finish makes.
+			await page.locator('.overview-head').hover();
 			await page.getByRole('button', { name: 'More actions for Equipped', exact: true }).click();
 			await page.getByRole('menuitem', { name: 'Random look', exact: true }).click();
 			await expect(page.locator('.header-undo')).toHaveAccessibleName('Undo Random look');
