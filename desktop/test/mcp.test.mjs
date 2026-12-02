@@ -591,6 +591,14 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	const opened = data(await runTool(a, 'open_character', { characterId }));
 	assert.equal(opened.id, characterId);
 	assert.equal(data(await runTool(b, 'list_characters')).open, characterId, 'Both clients see one live Studio.');
+	const changed = data(await runTool(b, 'set_outfit', { characterId, takeOff: ['head'] }));
+	assert.equal(changed.changed, true);
+	assert.equal(changed.saved, true);
+	const outfit = data(await runTool(b, 'save_outfit', { characterId, name: 'MCP test look' }));
+	assert.equal(outfit.characterId, characterId);
+	assert.equal(outfit.saved, true);
+	const inspectedCopy = data(await runTool(a, 'inspect_character', { characterId }));
+	assert(inspectedCopy.outfits.some(({ id }) => id === outfit.outfitId), 'The other client can read the exact saved outfit.');
 	await a.close();
 	assert.equal(data(await runTool(b, 'inspect_character', { characterId })).editable, true);
 	assert.deepEqual((await f.appProcesses()).map(({ ProcessId }) => ProcessId), [owner.ProcessId]);
