@@ -59,6 +59,8 @@ test('concurrent moves keep their clip definitions and body frames together', as
 	}
 	expect(b.library.records.get(id)).toEqual(live);
 	expect((await b.engine.conflicts()).get(id)).toEqual([note]);
+	expect(await b.engine.resolve(id, note!, 'other')).toBe(true);
+	expect(b.library.records.get(id)).toEqual(note!.b);
 });
 
 test('equipping an outfit-only item conflicts with removing its last saved outfit', async () => {
