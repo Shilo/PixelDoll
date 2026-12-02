@@ -213,7 +213,10 @@ test('a character saved on one device appears on another, and an edit there come
 	await phone.context().close();
 
 	const archive = await zip(
-		[...cloud.files].map(([path, file]) => ({ name: `PixelDoll${path}`, data: file.bytes }))
+		[...cloud.files].map(([path, file]) => ({
+			name: `team-repo-main/pixeldoll-sync${path}`,
+			data: file.bytes
+		}))
 	);
 	const history = await openCloudSync(desktop);
 	await history
@@ -237,7 +240,7 @@ test('a character saved on one device appears on another, and an edit there come
 	await (
 		await selecting
 	).setFiles({
-		name: 'PixelDoll.zip',
+		name: 'team-repo-main.zip',
 		mimeType: 'application/zip',
 		buffer: Buffer.from(archive)
 	});

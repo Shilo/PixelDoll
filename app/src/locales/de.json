@@ -4221,6 +4221,8 @@
 		"readOnlyHint": "Dieses Gerät lädt die Teambibliothek herunter. Lokale Änderungen bleiben hier.",
 		"readOnlyConflicts": "Ein Teammitglied mit Schreibzugriff kann die Konflikte lösen.",
 		"readOnlySynced": "Teambibliothek geprüft",
+		"readOnlyOffline": "Offline. Die Team-Bibliothek wird aktualisiert, sobald du wieder online bist.",
+		"readOnlyFailed": "Die Team-Bibliothek konnte nicht heruntergeladen werden.",
 		"connectLibrary": "Teambibliothek verbinden",
 		"commit": "Auf GitHub committen",
 		"viewPullRequest": "Pull Request ansehen",
@@ -4293,6 +4295,8 @@
 			"unnamed": "Unbenannte Figur",
 			"keepThis": "Diese behalten",
 			"keepOther": "Die andere behalten",
+			"keepDeletion": "Löschung beibehalten",
+			"deleteHint": "Die Löschung wird mit den anderen Geräten synchronisiert, die diese Cloud-Bibliothek verwenden.",
 			"keepBoth": "Beide behalten",
 			"failed": "Diese Auswahl konnte gerade nicht gespeichert werden. Versuche es gleich noch einmal."
 		},

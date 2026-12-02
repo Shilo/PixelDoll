@@ -1,9 +1,16 @@
 // The research's twelve sync scenarios and its robustness cases, against the simulated cloud folder.
 import { describe, expect, it, vi } from 'vitest';
 import { Engine, type Rev } from '../../../src/lib/sync/core/engine.ts';
+import {
+	AMBIGUOUS_SYNC_FOLDERS,
+	CONFLICTING_SYNC_FILES,
+	NOT_A_SYNC_FOLDER,
+	readDownloadedFolder
+} from '../../../src/lib/sync/downloaded-folder.ts';
 import { GitHubApi } from '../../../src/lib/sync/providers/github-api.ts';
 import { GitHubProvider } from '../../../src/lib/sync/providers/github.ts';
 import { SimProvider } from '../../../src/lib/sync/providers/sim.ts';
+import { zip } from '../../../src/lib/store/zip.ts';
 import { character, Device, type Character } from './devices.ts';
 import { GitHubFake } from './fakes/github-fake.ts';
 
@@ -165,6 +172,31 @@ describe('sync engine', () => {
 		expect(await desktop.sync()).toBe('synced');
 		const fresh = new Device(remote);
 		await fresh.sync();
+		expect(fresh.library.get(C)).toEqual(desktop.library.get(C));
+	});
+
+	it('resumes a missing destination when the folder is restored, without a rebuild', async () => {
+		const { remote, desktop } = await pair();
+		const snapshot = new Map(remote.files);
+		remote.files.clear();
+		expect(await desktop.sync()).toBe('missing');
+
+		remote.files = new Map(snapshot);
+		remote.resetStats();
+		expect(await desktop.sync()).toBe('synced');
+		expect(remote.stats.puts).toBe(0);
+	});
+
+	it('re-uploads when only the restored marker of a missing folder is back', async () => {
+		const { remote, desktop } = await pair();
+		const marker = remote.files.get('pixeldoll-sync.json')!;
+		remote.files.clear();
+		expect(await desktop.sync()).toBe('missing');
+
+		remote.files.set('pixeldoll-sync.json', marker);
+		expect(await desktop.sync()).toBe('synced');
+		const fresh = new Device(remote);
+		expect(await fresh.sync()).toBe('synced');
 		expect(fresh.library.get(C)).toEqual(desktop.library.get(C));
 	});
 
@@ -589,6 +621,7 @@ describe('sync engine', () => {
 			expect(await desktop.sync()).toBe('synced');
 
 			expect(await phone.sync()).toBe('failed');
+			expect(phone.engine.failedRecord).toBe(C);
 			expect(phone.library.get(C)).toEqual(working);
 			expect(phone.library.get(D)).toEqual(desktop.library.get(D));
 			await remote.put(path, pack);
@@ -1017,4 +1050,58 @@ describe('sync fuzz', () => {
 		}
 		expect(failures).toEqual([]);
 	}, 120_000);
+});
+
+describe('downloaded Cloud Sync folder', () => {
+	const bytes = (text: string) => new TextEncoder().encode(text);
+
+	it('reads a GitHub downloaded ZIP that wraps the team sync folder', async () => {
+		const archive = await zip([
+			{ name: 'PixelDoll-main/pixeldoll-sync/pixeldoll-sync.json', data: bytes('{}') },
+			{ name: 'PixelDoll-main/pixeldoll-sync/devices/one.json', data: bytes('device') },
+			{ name: 'PixelDoll-main/README.md', data: bytes('not sync data') },
+			{ name: 'devices/unrelated.json', data: bytes('outside the selected library') }
+		]);
+		expect([...(await readDownloadedFolder([archive])).keys()].sort()).toEqual([
+			'devices/one.json',
+			'pixeldoll-sync.json'
+		]);
+	});
+
+	it('merges one downloaded folder split across several ZIPs', async () => {
+		const first = await zip([
+			{ name: 'PixelDoll/pixeldoll-sync.json', data: bytes('{}') },
+			{ name: 'PixelDoll/devices/one.json', data: bytes('device') }
+		]);
+		const second = await zip([
+			{ name: 'PixelDoll/revs/rig-c1/1.abc.json.gz', data: bytes('revision') }
+		]);
+		expect([...(await readDownloadedFolder([first, second])).keys()].sort()).toEqual([
+			'devices/one.json',
+			'pixeldoll-sync.json',
+			'revs/rig-c1/1.abc.json.gz'
+		]);
+	});
+
+	it('rejects a download with more than one library root', async () => {
+		const archive = await zip([
+			{ name: 'first/pixeldoll-sync.json', data: bytes('one') },
+			{ name: 'second/pixeldoll-sync.json', data: bytes('two') }
+		]);
+		await expect(readDownloadedFolder([archive])).rejects.toThrow(AMBIGUOUS_SYNC_FOLDERS);
+	});
+
+	it('rejects conflicting copies of one downloaded file', async () => {
+		const first = await zip([
+			{ name: 'PixelDoll/pixeldoll-sync.json', data: bytes('{}') },
+			{ name: 'PixelDoll/devices/one.json', data: bytes('first') }
+		]);
+		const second = await zip([{ name: 'PixelDoll/devices/one.json', data: bytes('second') }]);
+		await expect(readDownloadedFolder([first, second])).rejects.toThrow(CONFLICTING_SYNC_FILES);
+	});
+
+	it('rejects a download without a library marker', async () => {
+		const archive = await zip([{ name: 'PixelDoll/devices/one.json', data: bytes('device') }]);
+		await expect(readDownloadedFolder([archive])).rejects.toThrow(NOT_A_SYNC_FOLDER);
+	});
 });

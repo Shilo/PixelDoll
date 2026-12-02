@@ -4111,6 +4111,8 @@
 		"readOnlyHint": "チームライブラリをこのデバイスにダウンロードします。編集内容はここにだけ保存されます。",
 		"readOnlyConflicts": "書き込み権限のあるチームメンバーが競合を解決できます。",
 		"readOnlySynced": "チームライブラリを確認しました",
+		"readOnlyOffline": "オフラインです。再接続するとチームライブラリが更新されます。",
+		"readOnlyFailed": "チームライブラリをダウンロードできませんでした。",
 		"connectLibrary": "チームライブラリに接続",
 		"commit": "GitHub にコミット",
 		"viewPullRequest": "プルリクエストを表示",
@@ -4183,6 +4185,8 @@
 			"unnamed": "名前のないキャラクター",
 			"keepThis": "こちらを残す",
 			"keepOther": "もう一方を残す",
+			"keepDeletion": "削除を維持",
+			"deleteHint": "このクラウドライブラリを使うほかのデバイスにも削除が同期されます。",
 			"keepBoth": "両方残す",
 			"failed": "今はこの選択を保存できませんでした。少し待ってからもう一度お試しください。"
 		},

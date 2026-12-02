@@ -4221,6 +4221,8 @@
 		"readOnlyHint": "El dispositivo descarga la biblioteca del equipo. Los cambios locales se quedan aquí.",
 		"readOnlyConflicts": "Un miembro del equipo con permiso de escritura puede resolver los conflictos.",
 		"readOnlySynced": "Biblioteca del equipo comprobada",
+		"readOnlyOffline": "Sin conexión. La biblioteca del equipo se actualizará cuando vuelvas a conectarte.",
+		"readOnlyFailed": "No se pudo descargar la biblioteca del equipo.",
 		"connectLibrary": "Conectar biblioteca de equipo",
 		"commit": "Publicar commit en GitHub",
 		"viewPullRequest": "Ver solicitud de cambios",
@@ -4293,6 +4295,8 @@
 			"unnamed": "Personaje sin nombre",
 			"keepThis": "Conservar este",
 			"keepOther": "Conservar el otro",
+			"keepDeletion": "Mantener la eliminación",
+			"deleteHint": "La eliminación se sincronizará con los demás dispositivos que usan esta biblioteca en la nube.",
 			"keepBoth": "Conservar ambos",
 			"failed": "No se pudo guardar esta elección ahora. Inténtalo de nuevo en un momento."
 		},

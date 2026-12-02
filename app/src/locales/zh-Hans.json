@@ -4111,6 +4111,8 @@
 		"readOnlyHint": "此设备下载团队角色库。你在本地所做的修改会留在这里。",
 		"readOnlyConflicts": "具有写入权限的团队成员可以解决冲突。",
 		"readOnlySynced": "已检查团队库",
+		"readOnlyOffline": "当前离线。重新连接后将更新团队素材库。",
+		"readOnlyFailed": "无法下载团队素材库。",
 		"connectLibrary": "连接团队角色库",
 		"commit": "提交到 GitHub",
 		"viewPullRequest": "查看拉取请求",
@@ -4183,6 +4185,8 @@
 			"unnamed": "未命名角色",
 			"keepThis": "保留这个",
 			"keepOther": "保留另一个",
+			"keepDeletion": "保留删除",
+			"deleteHint": "此删除操作将同步到使用此云端素材库的其他设备。",
 			"keepBoth": "两个都保留",
 			"failed": "暂时无法保存此选择。请稍后再试。"
 		},

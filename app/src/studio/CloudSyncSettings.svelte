@@ -20,6 +20,10 @@
 		type CloudState
 	} from '../lib/sync/client.ts';
 	import { CANCELED, NO_DRIVE_ACCESS, NOT_CONFIGURED, SUPERSEDED } from '../lib/sync/auth/auth.ts';
+	import { SYNC_CONFIG } from '../lib/sync/config.ts';
+	import { stableStringify } from '../lib/image/hash.ts';
+	import { displayMove } from './displayMove.ts';
+	import { formatList } from './displayDirectionProblem.ts';
 	import { connectGitHub } from '../lib/sync/github-connection.ts';
 	import type { ConflictNote } from '../lib/sync/core/engine.ts';
 	import { conflictChoices } from '../lib/sync/core/merge.ts';
@@ -74,14 +78,17 @@
 		[SUPERSEDED]: 'connectSheet.connectionChanged',
 		[NO_DRIVE_ACCESS]: 'cloudSync.noDriveAccess'
 	};
-	const IMPORT_NOT_A_FOLDER = 'This is not a downloaded Cloud Sync folder.';
 
+	const googleAvailable = !!(SYNC_CONFIG.googleClientId && SYNC_CONFIG.tokenEndpoint);
+	const dropboxAvailable = !!SYNC_CONFIG.dropboxAppKey;
+	const githubAvailable = !!(SYNC_CONFIG.githubClientId && SYNC_CONFIG.tokenEndpoint);
 	const provider = $derived($cloudSync.provider);
 	const readOnly = $derived(provider === 'github' && $cloudSync.readOnly);
 	let busy = $state(false);
 	let ready = $state(false);
 	let connectingTeam = $state(false);
 	let problem = $state('');
+	let problemNotice = $state<HTMLParagraphElement>();
 	let done = $state('');
 	let now = $state(Date.now());
 	let pending = $state.raw<[string, ConflictNote[]][]>([]);
@@ -90,6 +97,7 @@
 	let restoring = $state<Version>();
 	let confirmingDelete = $state.raw<{ destination: string; remove: () => Promise<void> }>();
 	let confirmingRebuild = $state.raw<CloudState>();
+	let confirmingConflictDelete = $state.raw<{ record: string; note: ConflictNote }>();
 	let readingHistory = $state(false);
 	let picker = $state<HTMLInputElement>();
 	let openPicker = $state<HTMLButtonElement>();
@@ -176,6 +184,8 @@
 			if (status === 'syncing') return t('github.working');
 			if (status === 'conflict') return t('github.readOnlyConflicts');
 			if (status === 'synced') return t('github.readOnlySynced');
+			if (status === 'offline') return t('github.readOnlyOffline');
+			if (status === 'failed') return t('github.readOnlyFailed');
 		}
 		return status === 'synced' && syncedAt ? savedAgo(syncedAt) : t(statusLabels[status]);
 	});
@@ -190,6 +200,10 @@
 			if (success) done = success();
 		} catch (error) {
 			problem = error instanceof SyncError ? signInError(error.message) : displayError(error);
+			if (!restoring && !confirmingDelete && !confirmingRebuild && !confirmingConflictDelete) {
+				await tick();
+				problemNotice?.scrollIntoView({ block: 'nearest' });
+			}
 		} finally {
 			busy = false;
 		}
@@ -234,14 +248,47 @@
 		});
 	}
 
-	function describeChoice(value: unknown) {
+	function summaryManifest(value: unknown) {
+		const manifest = (value as DressedRecord | undefined)?.manifest;
+		return Array.isArray(manifest?.rig?.animations) &&
+			manifest.rig.animations.every((clip) => typeof clip?.id === 'string') &&
+			Array.isArray(manifest.items) &&
+			manifest.items.every((item) => Array.isArray(item?.layers) && item.layers.every(Boolean))
+			? manifest
+			: undefined;
+	}
+
+	function describeChoice(value: unknown, note: ConflictNote) {
 		if (typeof value === 'string' || typeof value === 'number') return String(value);
-		if (value && typeof value === 'object') {
-			const entry = value as { name?: unknown; manifest?: { name?: unknown } };
-			const name = entry.name ?? entry.manifest?.name;
-			if (typeof name === 'string') return name;
-		}
-		return '';
+		if (!value || typeof value !== 'object') return '';
+		const entry = value as Partial<DressedRecord> & { name?: unknown };
+		if (typeof entry.name === 'string') return entry.name;
+		const manifest = note.path.length ? undefined : summaryManifest(entry);
+		if (!manifest) return '';
+		const before = summaryManifest(note.base);
+		const clips = manifest.rig.animations;
+		const base = manifest.items.find(({ id }) => id === manifest.rig.baseItem);
+		const original = before?.items.find(({ id }) => id === before.rig.baseItem);
+		const changes = clips
+			.filter(
+				(clip) =>
+					stableStringify([clip, base?.layers.map((layer) => layer.cells?.[clip.id])]) !==
+					stableStringify([
+						before?.rig.animations.find(({ id }) => id === clip.id),
+						original?.layers.map((layer) => layer.cells?.[clip.id])
+					])
+			)
+			.map((clip) => displayMove(clip.id, clips));
+		const equipped = new Set(Object.values(entry.dress?.current?.items ?? {}));
+		const items = manifest.items
+			.filter(({ id }) => id !== manifest.rig.baseItem && equipped.has(id))
+			.map(({ name }) => name);
+		return [
+			typeof manifest.name === 'string' ? manifest.name : '',
+			formatList([...new Set([...changes, ...items])].slice(0, 4))
+		]
+			.filter(Boolean)
+			.join(' · ');
 	}
 
 	function chooseOther(record: string, note: ConflictNote) {
@@ -267,6 +314,7 @@
 						: await resolve(record, note, 'live');
 			if (!settled) throw new Error(t('cloudSync.conflicts.failed'));
 			pending = [...(await openConflicts())];
+			confirmingConflictDelete = undefined;
 		});
 	}
 
@@ -298,8 +346,6 @@
 				} catch (error) {
 					if (error instanceof SyncError && error.code === 'update')
 						throw new Error(t('cloudSync.status.update'));
-					if (error instanceof SyncError && error.message === IMPORT_NOT_A_FOLDER)
-						throw new Error(t('cloudSync.import.invalid'));
 					throw error;
 				}
 			},
@@ -325,17 +371,27 @@
 </script>
 
 <div class="cloud-sync" aria-busy={busy}>
+	{#if problem}<p class="notice bad small action-problem" role="alert" bind:this={problemNotice}>
+			<TriangleAlert size={14} aria-hidden="true" />{problem}
+		</p>{/if}
 	{#if !provider}
 		<section class="cloud-task">
 			<p class="bu-muted settings-description">{t('cloudSync.intro')}</p>
-			<SettingsItemButton disabled={busy || connectingTeam} onclick={() => connectTo('google')}>
-				<Cloud size={18} aria-hidden="true" />
-				{t('cloudSync.connectGoogle')}
-			</SettingsItemButton>
-			<SettingsItemButton disabled={busy || connectingTeam} onclick={() => connectTo('dropbox')}>
-				<Cloud size={18} aria-hidden="true" />
-				{t('cloudSync.connectDropbox')}
-			</SettingsItemButton>
+			{#if googleAvailable}
+				<SettingsItemButton disabled={busy || connectingTeam} onclick={() => connectTo('google')}>
+					<Cloud size={18} aria-hidden="true" />
+					{t('cloudSync.connectGoogle')}
+				</SettingsItemButton>
+			{/if}
+			{#if dropboxAvailable}
+				<SettingsItemButton disabled={busy || connectingTeam} onclick={() => connectTo('dropbox')}>
+					<Cloud size={18} aria-hidden="true" />
+					{t('cloudSync.connectDropbox')}
+				</SettingsItemButton>
+			{/if}
+			{#if !googleAvailable && !dropboxAvailable && !githubAvailable}
+				<p class="bu-muted settings-description">{t('cloudSync.notConfigured')}</p>
+			{/if}
 			<p class="bu-muted settings-description" aria-live="polite">
 				{t('cloudSync.status.local')}
 			</p>
@@ -368,6 +424,9 @@
 			{/if}
 			{#if $cloudSync.status === 'failed'}
 				{#if $cloudSync.error}<p class="bu-muted settings-description">
+						{#if $cloudSync.failedRecord}<strong
+								><bdi>{characterLabel($cloudSync.failedRecord)}</bdi></strong
+							><br />{/if}
 						{signInError($cloudSync.error)}
 					</p>{/if}
 				<SettingsItemButton disabled={busy} onclick={() => run(retrySync)}>
@@ -384,18 +443,22 @@
 				</SettingsItemButton>
 			{:else if $cloudSync.status === 'update'}
 				<p class="bu-muted settings-description">{t('cloudSync.updateHint')}</p>
-			{:else if $cloudSync.status === 'missing' && readOnly}
+			{:else if $cloudSync.status === 'missing'}
 				<SettingsItemButton disabled={busy} onclick={() => run(syncNow)}>
 					<RefreshCw size={18} aria-hidden="true" />{t('cloudSync.retry')}
 				</SettingsItemButton>
-			{:else if $cloudSync.status === 'missing'}
-				<p class="bu-muted settings-description">{t('cloudSync.missingHint')}</p>
-				<SettingsItemButton
-					disabled={busy || !characters.length}
-					onclick={() => (confirmingRebuild = $cloudSync)}
-				>
-					<RefreshCw size={18} aria-hidden="true" />{openerLabel(t('cloudSync.rebuild'))}
-				</SettingsItemButton>
+				{#if !readOnly}
+					<p class="bu-muted settings-description">{t('cloudSync.missingHint')}</p>
+					<SettingsItemButton
+						disabled={busy || !characters.length}
+						onclick={() => {
+							problem = '';
+							confirmingRebuild = $cloudSync;
+						}}
+					>
+						<RefreshCw size={18} aria-hidden="true" />{openerLabel(t('cloudSync.rebuild'))}
+					</SettingsItemButton>
+				{/if}
 			{/if}
 		</section>
 
@@ -419,16 +482,26 @@
 										disabled={busy}
 										onclick={() => choose(record, note, 'live')}
 										>{t('cloudSync.conflicts.keepThis')}
-										{#if describeChoice(live)}<bdi>{describeChoice(live)}</bdi>{/if}</button
+										{#if describeChoice(live, note)}<bdi>{describeChoice(live, note)}</bdi
+											>{/if}</button
 									>
 									<button
 										type="button"
 										class="bu-btn"
 										data-variant="outline"
 										disabled={busy}
-										onclick={() => choose(record, note, 'other')}
-										>{t(other === undefined ? 'common.delete' : 'cloudSync.conflicts.keepOther')}
-										{#if describeChoice(other)}<bdi>{describeChoice(other)}</bdi>{/if}</button
+										onclick={() => {
+											if (other !== undefined) return choose(record, note, 'other');
+											problem = '';
+											confirmingConflictDelete = { record, note };
+										}}
+										>{t(
+											other === undefined
+												? 'cloudSync.conflicts.keepDeletion'
+												: 'cloudSync.conflicts.keepOther'
+										)}
+										{#if describeChoice(other, note)}<bdi>{describeChoice(other, note)}</bdi
+											>{/if}</button
 									>
 									{#if isItem(note) && note.a !== undefined && note.b !== undefined}
 										<button
@@ -473,8 +546,10 @@
 								class="bu-btn"
 								data-variant="outline"
 								disabled={busy}
-								onclick={() => (restoring = version)}
-								>{openerLabel(t('cloudSync.restore.action'))}</button
+								onclick={() => {
+									problem = '';
+									restoring = version;
+								}}>{openerLabel(t('cloudSync.restore.action'))}</button
 							>
 						</div>
 					{:else}
@@ -485,7 +560,7 @@
 		{/if}
 	{/if}
 
-	{#if ready && provider !== 'github'}
+	{#if ready && githubAvailable && provider !== 'github'}
 		<hr class="bu-separator" />
 		<GitHubTeamSettings
 			disabled={busy}
@@ -552,11 +627,13 @@
 				class="bu-btn delete-cloud"
 				data-variant="danger"
 				disabled={busy}
-				onclick={() =>
-					(confirmingDelete = {
+				onclick={() => {
+					problem = '';
+					confirmingDelete = {
 						destination: $cloudSync.email || providers[provider].name,
 						remove: prepareCloudDeletion()
-					})}
+					};
+				}}
 			>
 				<span class="row-name">{openerLabel(t('cloudSync.delete.action'))}</span>
 				<SurfaceChevron />
@@ -564,11 +641,24 @@
 		</section>
 	{/if}
 
-	{#if problem}<p class="notice bad small" role="alert">
-			<TriangleAlert size={14} aria-hidden="true" />{problem}
-		</p>{/if}
 	{#if done}<p class="settings-description" role="status">{done}</p>{/if}
 </div>
+
+{#if confirmingConflictDelete && !readOnly}
+	{@const target = confirmingConflictDelete}
+	<ConfirmDialog
+		title={t('cloudSync.conflicts.keepDeletion')}
+		action={t('common.delete')}
+		busyAction={t('common.deleting')}
+		{busy}
+		{problem}
+		oncancel={() => (confirmingConflictDelete = undefined)}
+		onconfirm={() => void choose(target.record, target.note, 'other')}
+	>
+		<p><bdi>{characterLabel(target.record)} · {describe(target.note)}</bdi></p>
+		<p>{t('cloudSync.conflicts.deleteHint')}</p>
+	</ConfirmDialog>
+{/if}
 
 {#if restoring && !readOnly}
 	{@const version = restoring}
@@ -643,6 +733,10 @@
 {/if}
 
 <style>
+	.action-problem,
+	.settings-description {
+		overflow-wrap: anywhere;
+	}
 	.cloud-sync {
 		display: grid;
 		gap: 16px;

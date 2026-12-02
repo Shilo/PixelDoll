@@ -17,7 +17,9 @@ recovery module. GitHub publishes the engine files and a matching README. An edi
 Credential-free requests from `https://pixeldoll.app` passed preflight on GitHub GraphQL, Drive resumable creation,
 and Dropbox's RPC and content endpoints. In the preview browser, GitHub returned a public slash-named branch,
 exposed its ETag, and returned `304` for a conditional read. The branch has no configured provider IDs, Worker URL,
-or disposable provider refresh tokens. The owner checklist still covers authenticated writes, Drive resume headers,
+or disposable provider refresh tokens. The token Worker ran in local Cloudflare workerd with its rate-limit binding.
+Allowed origins passed preflight, disallowed origins were refused, oversized bodies returned `413`, and the limiter
+returned `429` without any upstream call. The owner checklist still covers authenticated writes, Drive resume headers,
 the deployed Worker and installed-phone callbacks.
 
 ## Main integration on 2026-12-01

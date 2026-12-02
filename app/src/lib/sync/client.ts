@@ -18,7 +18,7 @@ import type { GitHubRepository } from './providers/github-api.ts';
 import { SimProvider } from './providers/sim.ts';
 import { SyncError, type Provider } from './providers/types.ts';
 import { SyncSchedule } from './schedule.ts';
-import { unzip } from '../store/zip.ts';
+import { readDownloadedFolder } from './downloaded-folder.ts';
 import { LocalizedError } from '../message.ts';
 import { projectWrites } from '../store/db.ts';
 import { CLOUD_SYNC_USED, CONNECTED_HINT, studioHooks } from './connection.ts';
@@ -32,6 +32,7 @@ export interface CloudState {
 	status: Status | 'local';
 	/** What went wrong, for 'failed' (provider text) and sign-in errors. */
 	error?: string;
+	failedRecord?: string;
 	syncedAt?: number;
 	conflicts: number;
 }
@@ -84,6 +85,7 @@ const ATTENTION = new Set<CloudState['status']>([
 ]);
 function publish(next: Partial<CloudState>, broadcast = true) {
 	state = { ...state, ...next };
+	if (next.status && !next.failedRecord) delete state.failedRecord;
 	studioHooks.attention(!!state.provider && (ATTENTION.has(state.status) || state.conflicts > 0));
 	for (const listener of listeners) listener(state);
 	if (broadcast) channel?.postMessage({ state });
@@ -190,6 +192,7 @@ export function syncNow(): Promise<unknown> {
 		publish({
 			status,
 			error: current.error,
+			failedRecord: current.failedRecord,
 			...(complete ? { syncedAt: Date.now() } : {})
 		});
 		await refreshConflicts();
@@ -574,17 +577,8 @@ export const restoreVersion = (record: string, rev: string) =>
  *  the folder; a connected device then syncs the result as usual. Returns how many characters were added. */
 export async function importFolder(zips: Uint8Array[]): Promise<number> {
 	const folder = new SimProvider();
-	for (const bytes of zips)
-		for (const [name, data] of await unzip(bytes)) {
-			// Provider downloads wrap the files in the folder's name ("PixelDoll/devices/…").
-			const path = name.replace(
-				/^(?:[^/]*\/)?(?=pixeldoll-sync\.json$|devices\/|revs\/|objects\/|packs\/)/,
-				''
-			);
-			folder.files.set(path, { bytes: data, etag: path });
-		}
-	if (!folder.files.has('pixeldoll-sync.json'))
-		throw new SyncError('failed', 'This is not a downloaded Cloud Sync folder.');
+	for (const [path, data] of await readDownloadedFolder(zips))
+		folder.files.set(path, { bytes: data, etag: path });
 	// Only characters this device does not have are added: the import has no shared history with local work, so a merge
 	// could pick its side without keeping the other.
 	const restored: string[] = [];

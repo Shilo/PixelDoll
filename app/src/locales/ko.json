@@ -4111,6 +4111,8 @@
 		"readOnlyHint": "팀 라이브러리를 이 기기에 다운로드해요. 로컬 편집 내용은 이 기기에 남아요.",
 		"readOnlyConflicts": "쓰기 권한이 있는 팀원이 충돌을 해결할 수 있어요.",
 		"readOnlySynced": "팀 라이브러리를 확인했어요",
+		"readOnlyOffline": "오프라인입니다. 다시 연결하면 팀 라이브러리가 업데이트됩니다.",
+		"readOnlyFailed": "팀 라이브러리를 다운로드하지 못했습니다.",
 		"connectLibrary": "팀 라이브러리 연결",
 		"commit": "GitHub에 커밋",
 		"viewPullRequest": "풀 리퀘스트 보기",
@@ -4183,6 +4185,8 @@
 			"unnamed": "이름 없는 캐릭터",
 			"keepThis": "이쪽 유지",
 			"keepOther": "다른 쪽 유지",
+			"keepDeletion": "삭제 유지",
+			"deleteHint": "이 클라우드 라이브러리를 사용하는 다른 기기에도 삭제가 동기화됩니다.",
 			"keepBoth": "둘 다 유지",
 			"failed": "지금은 이 선택을 저장하지 못했어요. 잠시 후 다시 시도하세요."
 		},

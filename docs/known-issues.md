@@ -34,8 +34,8 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
   changed blob through GitHub's rate-limited API. Git history keeps old snapshots. To start a smaller history, use a
   fresh private repository and keep the original available as long as collaborators need it.
 
-Cloud Sync is visible to everyone. Until the owner registers the Google, Dropbox and GitHub sign-ins
-(docs/handoff/cloud-save/owner-checklist.md), its Connect buttons say this version has no cloud sign-in set up yet.
+Cloud Sync is visible to everyone and offers recovery from a downloaded copy. Connection options appear as the owner
+registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner-checklist.md).
 
 - **iPhone Home Screen sign-in is unproven.** The sign-in is a full-page redirect. Reports up to 2026 say it can land in
   Safari instead of the installed app. If it does, connect from Safari, or from the app after the owner's phone test

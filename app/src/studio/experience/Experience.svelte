@@ -1131,7 +1131,7 @@
 						>
 					</CharacterActions>
 				{/each}
-				{#if cloudConfigured && saved.every((p) => p.demo)}
+				{#if !workspaceCopy && cloudConfigured && saved.every((p) => p.demo)}
 					<button
 						class="bu-action btn"
 						data-variant="outline"

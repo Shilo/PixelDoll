@@ -4111,6 +4111,8 @@
 		"readOnlyHint": "Perangkat ini mengunduh pustaka tim. Edit lokal tetap di sini.",
 		"readOnlyConflicts": "Anggota tim dengan akses tulis dapat menyelesaikan konflik.",
 		"readOnlySynced": "Pustaka tim sudah diperiksa",
+		"readOnlyOffline": "Offline. Pustaka tim akan diperbarui saat Anda terhubung kembali.",
+		"readOnlyFailed": "Pustaka tim tidak dapat diunduh.",
 		"connectLibrary": "Hubungkan pustaka tim",
 		"commit": "Kirim commit ke GitHub",
 		"viewPullRequest": "Lihat pull request",
@@ -4183,6 +4185,8 @@
 			"unnamed": "Karakter tanpa nama",
 			"keepThis": "Simpan yang ini",
 			"keepOther": "Simpan yang lain",
+			"keepDeletion": "Pertahankan penghapusan",
+			"deleteHint": "Penghapusan akan disinkronkan ke perangkat lain yang menggunakan pustaka cloud ini.",
 			"keepBoth": "Simpan keduanya",
 			"failed": "Pilihan ini tidak dapat disimpan sekarang. Coba lagi sebentar lagi."
 		},

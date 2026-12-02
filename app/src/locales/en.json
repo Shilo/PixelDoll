@@ -4221,6 +4221,8 @@
 		"readOnlyHint": "This device downloads the team library. Local edits stay here.",
 		"readOnlyConflicts": "A teammate with write access can resolve the conflicts.",
 		"readOnlySynced": "Team library checked",
+		"readOnlyOffline": "Offline. The team library will update when you reconnect.",
+		"readOnlyFailed": "Couldn’t download the team library.",
 		"connectLibrary": "Connect team library",
 		"commit": "Commit to GitHub",
 		"viewPullRequest": "View pull request",
@@ -4293,6 +4295,8 @@
 			"unnamed": "Unnamed character",
 			"keepThis": "Keep this one",
 			"keepOther": "Keep the other",
+			"keepDeletion": "Keep the deletion",
+			"deleteHint": "The deletion will sync to the other devices using this cloud library.",
 			"keepBoth": "Keep both",
 			"failed": "This choice could not be saved right now. Try again in a moment."
 		},

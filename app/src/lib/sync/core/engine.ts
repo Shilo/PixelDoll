@@ -173,6 +173,7 @@ export function newDevice(): string {
 export class Engine {
 	status: Status = 'idle';
 	error?: string;
+	failedRecord?: string;
 	private state!: State;
 	private formatChecked = false;
 	/** Revision graphs listed during this sync. */
@@ -197,6 +198,7 @@ export class Engine {
 	async sync(): Promise<Status> {
 		this.status = 'syncing';
 		this.error = undefined;
+		this.failedRecord = undefined;
 		this.dag.clear();
 		this.art.clear();
 		this.failures.clear();
@@ -205,9 +207,12 @@ export class Engine {
 			this.state = await this.load();
 			loaded = true;
 			this.remoteObjects = new Set(this.state.objects);
-			if (this.state.missing && this.remote.kind !== 'github') return (this.status = 'missing');
+			// A vanished folder is rebuilt only after the user confirms. Re-read the marker while it is missing so an
+			// actually restored folder (or a restored snapshot) resumes by itself, without pulling the whole folder.
+			if (this.state.missing) this.formatChecked = false;
 			await this.remote.refresh?.();
 			const needsMarker = await this.checkFormat();
+			if (this.state.missing) return (this.status = 'missing');
 			if (needsMarker && !this.remote.commitBatch) {
 				await this.remote.put(MARKER, this.formatMarker());
 				this.formatChecked = true;
@@ -219,7 +224,8 @@ export class Engine {
 				else await this.push();
 				await this.releaseStagedArt();
 			}
-			this.error = this.failures.values().next().value;
+			const failure = this.failures.entries().next().value;
+			if (failure) [this.failedRecord, this.error] = failure;
 			const conflicted = Object.values(this.state.records).some((m) => m.conflicts.length);
 			this.status = this.failures.size ? 'failed' : conflicted ? 'conflict' : 'synced';
 		} catch (error) {
@@ -281,7 +287,7 @@ export class Engine {
 			return false;
 		if (next !== current) {
 			const art = next === undefined ? new Map() : await this.download(this.library.refs(next));
-			if (!art || (!saved.path.length && !(await this.preserveDisplaced(record, current))))
+			if (!art || (keep === 'other' && !(await this.preserveDisplaced(record, current))))
 				return false;
 			if (!(await this.library.apply(record, current, next, art))) return false;
 		}

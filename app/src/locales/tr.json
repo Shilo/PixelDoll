@@ -4221,6 +4221,8 @@
 		"readOnlyHint": "Bu cihaz ekip kitaplığını indirir. Yerel düzenlemeler burada kalır.",
 		"readOnlyConflicts": "Yazma erişimi olan bir ekip üyesi çakışmaları çözebilir.",
 		"readOnlySynced": "Ekip kitaplığı kontrol edildi",
+		"readOnlyOffline": "Çevrimdışı. Yeniden bağlandığınızda ekip kitaplığı güncellenecek.",
+		"readOnlyFailed": "Ekip kitaplığı indirilemedi.",
 		"connectLibrary": "Ekip kitaplığını bağla",
 		"commit": "GitHub’a commit gönder",
 		"viewPullRequest": "Pull request’i görüntüle",
@@ -4293,6 +4295,8 @@
 			"unnamed": "Adsız karakter",
 			"keepThis": "Bunu tut",
 			"keepOther": "Diğerini tut",
+			"keepDeletion": "Silmeyi koru",
+			"deleteHint": "Silme işlemi, bu bulut kitaplığını kullanan diğer cihazlarla eşitlenecek.",
 			"keepBoth": "İkisini de tut",
 			"failed": "Bu seçim şu anda kaydedilemedi. Birazdan yeniden deneyin."
 		},

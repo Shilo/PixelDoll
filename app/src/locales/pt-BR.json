@@ -4229,6 +4229,8 @@
 		"readOnlyHint": "Este dispositivo baixa a biblioteca de equipe. As edições locais ficam aqui.",
 		"readOnlyConflicts": "Um membro da equipe com acesso de gravação pode resolver os conflitos.",
 		"readOnlySynced": "Biblioteca da equipe verificada",
+		"readOnlyOffline": "Offline. A biblioteca da equipe será atualizada quando você se reconectar.",
+		"readOnlyFailed": "Não foi possível baixar a biblioteca da equipe.",
 		"connectLibrary": "Conectar biblioteca de equipe",
 		"commit": "Enviar commit ao GitHub",
 		"viewPullRequest": "Ver pull request",
@@ -4301,6 +4303,8 @@
 			"unnamed": "Personagem sem nome",
 			"keepThis": "Manter este",
 			"keepOther": "Manter o outro",
+			"keepDeletion": "Manter a exclusão",
+			"deleteHint": "A exclusão será sincronizada com os outros dispositivos que usam esta biblioteca na nuvem.",
 			"keepBoth": "Manter os dois",
 			"failed": "Não foi possível salvar esta escolha agora. Tente de novo em instantes."
 		},
