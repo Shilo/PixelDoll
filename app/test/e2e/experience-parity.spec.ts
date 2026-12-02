@@ -62,6 +62,20 @@ test('anchored popovers point at their triggers on all four sides', async ({ pag
 				point.matrixTransform(transform)
 			);
 			const side = node.getAttribute('data-side');
+			const fill = node
+				.querySelector<SVGPathElement>('.bu-popover-arrow path:first-child')!
+				.getBBox();
+			const base = new DOMPoint(fill.x + fill.width / 2, fill.y + fill.height).matrixTransform(
+				transform
+			);
+			const overlap =
+				side === 'bottom'
+					? base.y - panel.top
+					: side === 'top'
+						? panel.bottom - base.y
+						: side === 'right'
+							? base.x - panel.left
+							: panel.right - base.x;
 			const border =
 				side === 'bottom'
 					? panel.top + 0.5
@@ -78,12 +92,14 @@ test('anchored popovers point at their triggers on all four sides', async ({ pag
 				pointer: pointer.toJSON(),
 				delta: Math.abs(pointerCenter - triggerCenter),
 				seam,
+				overlap,
 				hidden: node.hasAttribute('data-arrow-hidden')
 			};
 		}, triggerSelector);
 		expect(geometry.hidden).toBe(false);
 		expect(geometry.delta).toBeLessThanOrEqual(12);
 		expect(geometry.seam).toBeLessThanOrEqual(1);
+		expect(geometry.overlap, 'The arrow fill stays within the panel rim').toBeLessThanOrEqual(1.05);
 		if (side === 'bottom')
 			expect(geometry.pointer.bottom).toBeLessThanOrEqual(geometry.panel.top + 4);
 		if (side === 'top')
