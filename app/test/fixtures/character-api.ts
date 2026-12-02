@@ -4,6 +4,7 @@ import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { DIRECTIONS, type DirectionName, type Keypoint } from '../../src/lib/rig/rig.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { opaqueBox } from '../../src/lib/rig/normalize.ts';
+import { zip } from '../../src/lib/store/zip.ts';
 type Image = { base64: string };
 interface Input {
 	description?: string;
@@ -13,6 +14,7 @@ interface Input {
 	image_size?: { width: number };
 	reference_image?: Image;
 	direction_images?: Partial<Record<DirectionName, Image>>;
+	n_directions?: number;
 	first_frame?: Image;
 	frame_count?: number;
 	keypoints?: Keypoint[][];
@@ -117,6 +119,7 @@ export class CharacterApi {
 			const standing = new Map<DirectionName, { image: Img; points: Keypoint[] }>();
 			for (const dir of DIRECTIONS) {
 				const ref = dir === 'south' ? body.reference_image : body.direction_images?.[dir];
+				if (!ref && body.n_directions === 4 && dir.includes('-')) continue;
 				if (!ref) return this.json({ detail: `Missing original ${dir}` }, 422);
 				const image = await decodePngBytes(base64ToBytes(ref.base64));
 				standing.set(dir, { image, points: this.points(image) });
@@ -146,9 +149,29 @@ export class CharacterApi {
 			return this.job({ storage_urls: urls });
 		}
 		if (path.startsWith('/v2/characters/') && method === 'GET') {
-			const standing = this.standing.get(path.split('/').pop()!);
+			const [, , , id, suffix] = path.split('/');
+			const standing = this.standing.get(id);
 			if (!standing) return this.json({ detail: 'Offline fixture character not found' }, 404);
+			if (suffix === 'zip')
+				return new Response(
+					(await zip([
+						{ name: 'metadata.json', data: new TextEncoder().encode('{}') },
+						...(await Promise.all(
+							[...standing].map(async ([direction, { image }]) => ({
+								name: `rotations/${direction}.png`,
+								data: await encodePngBytes(image)
+							}))
+						))
+					])) as Uint8Array<ArrayBuffer>,
+					{ headers: { 'content-type': 'application/zip' } }
+				);
 			return this.json({
+				id,
+				status: 'completed',
+				template_id: 'mannequin',
+				rotation_urls: Object.fromEntries(
+					[...standing.keys()].map((dir) => [dir, `https://cdn.pixellab.ai/${dir}.png`])
+				),
 				skeletons: {
 					'2d_references': Object.fromEntries(
 						[...standing].map(([dir, { points }]) => [

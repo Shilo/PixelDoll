@@ -1801,7 +1801,7 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 		wardrobe.setSharedItemsHiddenForCharacter(state.doc.id, true);
 		wardrobe.setDemoItemsShown(true);
 		const exports = await import(exportPath);
-		await exports.saveExportSetting({ dressedCharacterSheets: false });
+		await exports.saveExportSetting({ dressedCharacterSheets: true });
 		await exports.saveExportSetting({ animation: 'walk', playOnce: true });
 	});
 	await expect.poll(saved).toEqual(changed);
@@ -5110,12 +5110,17 @@ test('Advanced picks a qualified template for a registered character and shows i
 	await expect(move.getByRole('combobox', { name: 'More templates', exact: true })).toHaveCount(0);
 });
 
-test('a picked template reaches PixelLab as a template request', async ({
+test('a picked template registers an unlinked character before requesting motion', async ({
 	page,
 	context
 }, info) => {
 	const motionBodies: Record<string, unknown>[] = [];
-	await context.route('https://api.pixellab.ai/**', (route) => {
+	const characterId = '00000000-0000-4000-8000-000000000001';
+	let standingZip: Uint8Array | undefined;
+	let registrations = 0;
+	let standingReady = false;
+	const registrationSeeds: number[] = [];
+	await context.route('https://api.pixellab.ai/**', async (route) => {
 		const request = route.request(),
 			path = new URL(request.url()).pathname;
 		if (path.endsWith('/balance'))
@@ -5125,8 +5130,35 @@ test('a picked template reaches PixelLab as a template request', async ({
 					credits: { usd: 1 }
 				}
 			});
+		if (request.method() === 'POST' && path.endsWith('/create-character-v3')) {
+			registrations++;
+			const body = request.postDataJSON();
+			registrationSeeds.push(body.seed);
+			expect(body.n_directions).toBe(4);
+			expect(body.template_id).toBe('mannequin');
+			const images = { south: body.reference_image, ...body.direction_images };
+			expect(Object.keys(images).sort()).toEqual(['east', 'north', 'south', 'west']);
+			if (registrations === 1)
+				return route.fulfill({ status: 500, json: { detail: 'Unknown registration outcome' } });
+			standingZip = await zip([
+				{ name: 'metadata.json', data: new TextEncoder().encode('{}') },
+				...Object.entries<{ base64: string }>(images).map(([direction, image]) => ({
+					name: `rotations/${direction}.png`,
+					data: Buffer.from(image.base64.replace(/^data:[^,]+,/, ''), 'base64')
+				}))
+			]);
+			return route.fulfill({ json: { character_id: characterId } });
+		}
+		if (request.method() === 'GET' && path.endsWith('/zip') && standingZip)
+			return route.fulfill({ contentType: 'application/zip', body: Buffer.from(standingZip) });
 		if (request.method() === 'GET' && path.includes('/characters/'))
-			return route.fulfill({ json: templateFixtureDetail });
+			return route.fulfill({
+				json: {
+					...templateFixtureDetail,
+					id: characterId,
+					status: standingReady ? 'completed' : 'processing'
+				}
+			});
 		if (request.method() === 'POST' && path.endsWith('/characters/animations'))
 			motionBodies.push(request.postDataJSON() as Record<string, unknown>);
 		return route.abort();
@@ -5145,19 +5177,64 @@ test('a picked template reaches PixelLab as a template request', async ({
 		info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
 	);
 	await targetedRepairFixture(page);
+	await page.evaluate(async () => {
+		const studioPath = '/src/studio/state.svelte.ts';
+		const dbPath = '/src/lib/store/db.ts';
+		const s = await import(studioPath);
+		const db = await import(dbPath);
+		const rec = await db.get('projects', s.doc.id);
+		rec.character.id = '';
+		rec.manifest.rig.directions = [{ id: 'south' }];
+		for (const [direction, rest] of Object.entries(rec.manifest.rig.rest))
+			if (direction !== 'south') Object.assign(rest as object, { registrationOnly: true });
+		await db.put('projects', rec.id, rec);
+		await s.openProject(rec.id);
+	});
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
+	const picker = move.getByRole('combobox', { name: 'More templates', exact: true });
 	await move.getByRole('button', { name: /^Advanced/ }).click();
-	await move
-		.getByRole('combobox', { name: 'More templates', exact: true })
-		.selectOption('getting-up');
-	await move.getByRole('button', { name: /^Generate Getting up/ }).click();
+	await picker.selectOption('getting-up');
+	await expect(
+		move.getByText('Includes 0.25 gens to register this character with PixelLab.')
+	).toBeVisible();
+	await move.getByRole('button', { name: 'Close', exact: true }).click();
+	expect(registrations).toBe(0);
+	expect(motionBodies).toHaveLength(0);
+	await page.getByRole('button', { name: 'New move…', exact: true }).click();
+	if (!(await picker.isVisible())) await move.getByRole('button', { name: /^Advanced/ }).click();
+	await picker.selectOption('getting-up');
+	const generate = move.getByRole('button', { name: /^Generate Getting up/ });
+	const fullPrice = (await generate.locator('.cost').innerText()).trim();
+	await generate.click();
+	const registerAgain = move.getByRole('button', { name: /^Register again/ });
+	await expect(registerAgain).toBeVisible();
+	expect(registrations).toBe(1);
+	expect(motionBodies).toHaveLength(0);
+	await move.locator('[data-trail="move.newSetup"]').click();
+	await generate.click();
+	await expect(registerAgain).toContainText(fullPrice);
+	expect(registrations).toBe(1);
+	await registerAgain.click();
+	await expect(
+		move.getByText(/PixelLab could not verify the registered standing views/)
+	).toBeVisible();
+	await expect(move.getByRole('button', { name: 'Continue with paid results' })).toHaveCount(0);
+	expect(registrations).toBe(2);
+	expect(new Set(registrationSeeds).size).toBe(2);
+	expect(motionBodies).toHaveLength(0);
+	standingReady = true;
+	const retry = move.getByRole('button', { name: /^Try again/ });
+	await expect(retry).toContainText(/~[\d.]+ gens/);
+	await retry.click();
 	await expect.poll(() => motionBodies.length, { timeout: 15_000 }).toBeGreaterThan(0);
+	expect(registrations).toBe(2);
 	// The motion request names the template, not the prompt, and asks for no described action or frame count.
 	for (const body of motionBodies)
 		expect(body).toMatchObject({
 			mode: 'skeleton-v3',
+			character_id: characterId,
 			template_animation_id: 'getting-up',
 			animation_name: 'getting-up'
 		});
