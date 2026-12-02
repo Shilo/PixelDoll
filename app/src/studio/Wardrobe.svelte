@@ -945,11 +945,6 @@
 	const slotEntry = $derived(
 		own.find((slot) => slot.key === slotFor) ?? notShown.find((slot) => slot.key === slotFor)
 	);
-	const slotItemActions = $derived(
-		!favoritesOnly && slotAt >= 0
-			? filteredSections.find((s) => s.key === slotFor && sectionHasGear(s))
-			: undefined
-	);
 	const slotCustom = $derived(!!m && categories(m).some((c) => c.key === slotFor && c.custom));
 	/** Why a slot can't be hidden now (it holds items or attempts), or '' when it is empty. */
 	function hideBlock(key: string, label: string) {
@@ -2156,24 +2151,28 @@
 							else randomize();
 						}}><Shuffle size={16} aria-hidden="true" />{t('common.randomLook')}</button
 					>
-					{#if tryingOn && tryOnHeader?.canTakeOff}
+					{#if tryingOn}
 						<button
 							class="row"
 							data-variant="quiet"
 							role="menuitem"
 							data-trail="wardrobe.takeOffLook"
+							aria-disabled={!tryOnHeader?.canTakeOff || undefined}
 							onclick={() => {
+								if (!tryOnHeader?.canTakeOff) return;
 								closeOverviewMenu();
 								shop?.takeOffLook();
 							}}><RotateCcw size={16} aria-hidden="true" />{t('common.takeOff')}</button
 						>
-					{:else if !tryingOn && wornSlots.length}
+					{:else}
 						<button
 							class="row"
 							data-variant="quiet"
 							role="menuitem"
 							data-trail="wardrobe.takeOffAll"
+							aria-disabled={!wornSlots.length || undefined}
 							onclick={() => {
+								if (!wornSlots.length) return;
 								closeOverviewMenu();
 								clearSlots(wornSlots);
 							}}><RotateCcw size={16} aria-hidden="true" />{t('wardrobe.takeOffAll')}</button
@@ -2227,17 +2226,17 @@
 							>
 						{:else}
 							{@const canImport = !isDemo() && !favoritesOnly}
-							{#if slotItemActions}
-								{@const actions = slotItemActions}
+							{#if !favoritesOnly}
+								{@const actions = own[slotAt]}
 								{@const lower = getLocale() === 'en' ? s.label.toLowerCase() : s.label}
 								<button
 									class="row"
 									data-variant="quiet"
 									role="menuitem"
 									data-trail="wardrobe.randomSlot"
-									aria-disabled={!actions.choices || undefined}
+									aria-disabled={!actions?.choices || undefined}
 									onclick={() => {
-										if (!actions.choices) return;
+										if (!actions?.choices) return;
 										closeSlotMenu();
 										randomizeGroup(s.key);
 									}}
@@ -2250,9 +2249,9 @@
 									data-variant="quiet"
 									role="menuitem"
 									data-trail="wardrobe.takeOffSlot"
-									aria-disabled={!actions.worn || undefined}
+									aria-disabled={!actions?.worn || undefined}
 									onclick={() => {
-										if (!actions.worn) return;
+										if (!actions?.worn) return;
 										closeSlotMenu();
 										clearSlots([s.key]);
 									}}
@@ -2276,7 +2275,7 @@
 									)}<SurfaceChevron /></button
 								>
 							{/if}
-							{#if slotItemActions || canImport}<hr />{/if}
+							{#if !favoritesOnly}<hr />{/if}
 							<button
 								class="row"
 								data-variant="quiet"
