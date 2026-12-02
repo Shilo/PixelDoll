@@ -177,9 +177,7 @@ const newSeed = () => (crypto.getRandomValues(new Uint32Array(1))[0] % 2_000_000
 function currentContext(): RigCtx | null {
 	const project = store.project;
 	const rec = store.exportRecord;
-	return project && rec && rec.id === doc.id && !isDemo() && !workspaceCopy
-		? { rec, project }
-		: null;
+	return project && rec && rec.id === doc.id && !isDemo() ? { rec, project } : null;
 }
 function poseFrom(key: CellKey) {
 	const [clip, direction, cell] = key.split('/');
@@ -521,7 +519,7 @@ function publishViews(projectId: string, batches: BatchView[], seen: Map<string,
 		clearItemVariationPreview();
 }
 export async function refreshItemVariations(projectId: string, known?: StoredProject) {
-	if (!projectId || projectId.startsWith('fixture:') || workspaceCopy) return;
+	if (!projectId || projectId.startsWith('fixture:')) return;
 	// A newly loaded character with no cases already supplied the answer. Paid updates read storage directly.
 	if (known && !Object.keys(known.itemVariations ?? {}).length && !cache.has(projectId)) return;
 	const sequence = (refreshSequences.get(projectId) ?? 0) + 1;
