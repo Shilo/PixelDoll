@@ -36,6 +36,7 @@ import { LocalizedError, message } from '../lib/message.ts';
 import { moveName, type MoveRef } from './model.ts';
 import { EST } from './movePricing.ts';
 import { prepareRigSetupLooks } from '../lib/items/variations.ts';
+import { standingRegistrationRequest, STANDING_REGISTRATION_GENS } from './moveRegistration.ts';
 
 /** Move names in the user's words for setup's messages. */
 const moveWordsOf = (project: { manifest: { rig: { animations: MoveRef[] } } }) => (id: string) =>
@@ -95,28 +96,15 @@ async function registration(
 ) {
 	const directions =
 		plan.registrationDirections === 8 ? DIRECTIONS : (['south', 'east', 'north', 'west'] as const);
-	const direction_images = Object.fromEntries(
-		await Promise.all(
-			directions
-				.filter((d) => d !== 'south')
-				.map(async (d) => {
-					const original = project.manifest.rig.rest?.[d]?.registrationImage;
-					const image = original ? project.images.get(original) : plan.rest[d];
-					if (!image) throw new Error(`Missing standing registration artwork for ${d}.`);
-					return [d, png(await b64(image))];
-				})
-		)
+	const views = new Map(
+		directions.map((d) => {
+			const original = d !== 'south' && project.manifest.rig.rest?.[d]?.registrationImage;
+			const image = original ? project.images.get(original) : plan.rest[d];
+			if (!image) throw new Error(`Missing standing registration artwork for ${d}.`);
+			return [d, image] as const;
+		})
 	);
-	return routes.createCharacterV3({
-		description: spec.looks.trim(),
-		reference_image: png(await b64(plan.rest.south!)),
-		direction_images,
-		n_directions: plan.registrationDirections,
-		view: project.manifest.rig.view,
-		template_id: 'mannequin',
-		no_background: true,
-		seed: spec.seed
-	});
+	return standingRegistrationRequest(views, spec.looks, project.manifest.rig.view, spec.seed);
 }
 /** Request hashes the queue already completed: a setup reuses them instead of buying them again. */
 const completed = () =>
@@ -154,7 +142,7 @@ async function setupRemainingGens(project: Project, plan: SetupPlan, spec: Setup
 	const done = completed();
 	let gens = await jointCheckGens(plan, done);
 	if (!done.has((await requestIdentity(await registration(project, plan, spec))).requestHash))
-		gens += 0.25;
+		gens += STANDING_REGISTRATION_GENS;
 	return +gens.toFixed(2);
 }
 
@@ -205,7 +193,7 @@ export async function setupRegistrationStuck(spec: SetupSpec): Promise<boolean> 
 /** API-free: what a new setup would charge now. Completed joint checks are reused; the registration always sends, as a new
  *  setup has a new seed. */
 export async function setupGens(plan: SetupPlan): Promise<number> {
-	return +((await jointCheckGens(plan, completed())) + 0.25).toFixed(2);
+	return +((await jointCheckGens(plan, completed())) + STANDING_REGISTRATION_GENS).toFixed(2);
 }
 
 /** Edit the local generation description without registering again. Returns the previous text for undo. */
