@@ -4079,6 +4079,10 @@ test('a 320px bar keeps Export and the panel toggle reachable for a long name', 
 test('Moves stays in place, disabled with its reason, in the live views', async ({ page }) => {
 	await customize(page);
 	const tabs = page.getByRole('tablist', { name: 'Customization panels' });
+	const equipped = page.locator('.equipped-section');
+	const equippedHeading = equipped.getByRole('heading', { name: 'Equipped', exact: true });
+	const equippedMore = equipped.getByRole('button', { name: 'More actions for Equipped' });
+	const slotGrid = equipped.getByRole('list', { name: 'Equipped', exact: true });
 	const moves = tabs.getByRole('tab', { name: 'Moves', exact: true });
 	const states = tabs.getByRole('tab', { name: 'States', exact: true });
 	const tryOn = page.getByRole('tab', { name: 'Try on', exact: true });
@@ -4102,6 +4106,14 @@ test('Moves stays in place, disabled with its reason, in the live views', async 
 		await outfits.click();
 		await page.keyboard.press('ArrowRight');
 		await expect(tabs.getByRole('tab', { name: 'Wardrobe', exact: true })).toBeFocused();
+		// Revealing the live Equipped actions leaves the title and first row in place.
+		await page.mouse.move(0, 0);
+		await expect(equippedMore).toHaveCSS('pointer-events', 'none');
+		const resting = [await equippedHeading.boundingBox(), await slotGrid.boundingBox()];
+		await equippedHeading.hover();
+		await expect(equippedMore).toHaveCSS('pointer-events', 'auto');
+		expect([await equippedHeading.boundingBox(), await slotGrid.boundingBox()]).toEqual(resting);
+
 		// Tab still reaches it, so keyboard and screen reader users get its reason, and arrows step on from it without
 		// selecting it.
 		await outfits.click();

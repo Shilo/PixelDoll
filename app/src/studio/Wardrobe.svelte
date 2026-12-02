@@ -2625,10 +2625,13 @@
 			.slot-section:not(:hover, :has(:focus-visible, .section-more[aria-expanded='true']))
 			> .wardrobe-section-head {
 			& .section-action {
-				position: absolute;
-				inset-inline-end: 0;
 				clip-path: inset(50%);
 				pointer-events: none;
+			}
+			/* The live Equipped heading relies on the action row to keep its height. */
+			&:not(.overview-head:has(> .bu-section-title)) .section-action {
+				position: absolute;
+				inset-inline-end: 0;
 			}
 			/* On a narrow desktop dock, the count has room once the actions are out of the flow. */
 			& .bu-section-count > [aria-hidden='true'] {
