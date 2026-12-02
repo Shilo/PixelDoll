@@ -68,6 +68,8 @@ async function requestedExport(
 	o: {
 		engine: Engine;
 		baked: boolean;
+		includeEditable?: boolean;
+		directionStrips?: boolean;
 		look: Look;
 		settings: ExportSettings;
 		projectData?: ImportedCharacter['extra'];
@@ -198,6 +200,7 @@ async function requestedExport(
 	if (!hasVisibleBase({ manifest, images: p.images }))
 		return blocked('The body has no visible frames.', message('export.problem.noVisibleFrames'));
 	const images: Project['images'] = new Map();
+	const includeEditable = o.includeEditable === true && o.layout !== 'folder';
 	const missing = new Set<string>();
 	async function include(hash: string) {
 		if (images.has(hash)) return true;
@@ -221,26 +224,29 @@ async function requestedExport(
 		const rest = manifest.rig.rest?.[view];
 		if (rest && !(await include(rest.image))) {
 			delete manifest.rig.rest![view];
-			note(
-				'Missing body reference images were left out of the editable copy.',
-				message('export.warnings.bodyReferences')
-			);
+			if (includeEditable)
+				note(
+					'Missing body reference images were left out of the editable copy.',
+					message('export.warnings.bodyReferences')
+				);
 		} else if (rest?.registrationImage && !(await include(rest.registrationImage))) {
 			delete rest.registrationImage;
-			note(
-				'Missing body reference images were left out of the editable copy.',
-				message('export.warnings.bodyReferences')
-			);
+			if (includeEditable)
+				note(
+					'Missing body reference images were left out of the editable copy.',
+					message('export.warnings.bodyReferences')
+				);
 		}
 	}
 	// A move started from another move's frame keeps that frame even when the other move is left out or changed.
 	for (const source of manifest.rig.animations.flatMap((a) => Object.values(a.sources ?? {})))
 		if (source?.referenceKeypoints && !(await include(source.reference))) {
 			delete source.referenceKeypoints;
-			note(
-				'Missing body reference images were left out of the editable copy.',
-				message('export.warnings.bodyReferences')
-			);
+			if (includeEditable)
+				note(
+					'Missing body reference images were left out of the editable copy.',
+					message('export.warnings.bodyReferences')
+				);
 		}
 	for (const item of manifest.items) {
 		for (const facing of Object.keys(item.dressed ?? {}) as (keyof NonNullable<
@@ -249,10 +255,11 @@ async function requestedExport(
 			const hash = item.dressed?.[facing];
 			if (hash && !(await include(hash))) {
 				delete item.dressed![facing];
-				note(
-					`${item.name}: Missing reference images were left out of the editable copy.`,
-					message('export.warnings.itemReferences', { item: item.name })
-				);
+				if (includeEditable)
+					note(
+						`${item.name}: Missing reference images were left out of the editable copy.`,
+						message('export.warnings.itemReferences', { item: item.name })
+					);
 			}
 		}
 		for (const hash of itemHashes(item))
@@ -264,6 +271,8 @@ async function requestedExport(
 		{
 			engines: [o.engine],
 			baked: o.baked,
+			includeEditable,
+			directionStrips: o.directionStrips,
 			projectData: o.projectData,
 			rpgWalk: o.rpgWalk,
 			actionLayering: o.actionLayering,

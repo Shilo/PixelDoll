@@ -1300,7 +1300,10 @@
 			"noZip": "No hay ZIP disponible",
 			"readyNotes": "Listo ·",
 			"seeNotes": "consulta las notas de exportación",
-			"free": "Gratis · incluye una copia editable",
+			"editableSource": "Incluir datos editables de PixelDoll",
+			"editableSourceHint": "Añade los gráficos originales y los datos de edición para que puedas volver a abrir este ZIP en PixelDoll.",
+			"directionStrips": "Incluir tiras por dirección",
+			"directionStripsHint": "Añade al ZIP y a la carpeta de proyecto vinculada archivos PNG horizontales para herramientas como GameMaker.",
 			"downloadArtwork": "Descargar ZIP de imágenes",
 			"downloadSize": "Descargar ZIP · {size} KB",
 			"description": "{name}: {detail}"
@@ -1360,7 +1363,7 @@
 			},
 			"generic": {
 				"sub": "Integración personalizada",
-				"detail": "Hojas y tiras por capa con datos de tiempos, pivotes, equipamiento y paleta. Tu motor necesita código para leer estas reglas."
+				"detail": "Hojas de sprites por capa con tiempos, pivotes, equipo y datos de paleta. Tu motor necesita código para leer estas reglas."
 			},
 			"rpgMaker": {
 				"sub": "Hojas de caminata",
@@ -1629,7 +1632,7 @@
 			"tooManyPixels": "Este personaje contiene demasiados píxeles de imagen, contando las referencias repetidas a fotogramas. Exporta menos objetos o animaciones.",
 			"tooManyPixelsStates": "Este personaje contiene demasiados píxeles de imagen, contando las referencias repetidas a fotogramas. Selecciona menos estados o exporta menos animaciones.",
 			"multipleFolders": "Este ZIP contiene varias carpetas de personaje. Elige un ZIP con una sola carpeta de personaje; se admiten los estados de PixelLab dentro de un mismo metadata.json.",
-			"unsupportedArchive": "Este ZIP necesita un metadata.json de PixelLab o un project.json de PixelDoll. Las carpetas de PNG arbitrarias y los ZIP de hojas de sprites necesitan un diseño de direcciones y fotogramas; aún no se admiten.",
+			"unsupportedArchive": "Este ZIP necesita un metadata.json de PixelLab o un project.json de PixelDoll. Las carpetas de PNG arbitrarias y los ZIP de hojas de sprites necesitan un diseño de direcciones y fotogramas; aún no se admiten. Para volver a abrir una exportación de PixelDoll, activa «Incluir datos editables de PixelDoll» antes de descargarla.",
 			"incompatible": "El personaje no es compatible: {details}",
 			"noVisibleBase": "El personaje no tiene fotogramas base visibles.",
 			"archivePixels": "Este archivo contiene demasiados píxeles de imagen. Exporta un personaje más pequeño o menos animaciones.",

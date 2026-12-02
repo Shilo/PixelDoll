@@ -1300,7 +1300,10 @@
 			"noZip": "ZIP yok",
 			"readyNotes": "Hazır ·",
 			"seeNotes": "Dışa aktarım notlarını okuyun",
-			"free": "Ücretsiz · Düzenlenebilir kopya dahil",
+			"editableSource": "Düzenlenebilir PixelDoll verilerini ekle",
+			"editableSourceHint": "Bu ZIP’i PixelDoll’da yeniden açabilmen için özgün görselleri ve düzenleme verilerini ekler.",
+			"directionStrips": "Yön şeritlerini ekle",
+			"directionStripsHint": "GameMaker gibi araçlar için yatay PNG dosyalarını ZIP’e ve bağlı proje klasörüne ekler.",
 			"downloadArtwork": "Görsellerin ZIP dosyasını indirin",
 			"downloadSize": "ZIP indirin · {size} KB",
 			"description": "{name}: {detail}"
@@ -1360,7 +1363,7 @@
 			},
 			"generic": {
 				"sub": "Özel entegrasyon",
-				"detail": "Zamanlama, pivot noktaları, ekipman ve palet verileriyle katman sayfaları ve şeritleri. Oyun motorunuzun bu kuralları okuyacak koda ihtiyacı var."
+				"detail": "Zamanlama, pivot, ekipman ve palet verileri içeren katman sayfaları. Oyun motorunun bu kuralları okumak için koda ihtiyacı var."
 			},
 			"rpgMaker": {
 				"sub": "Yürüme sayfaları",
@@ -1629,7 +1632,7 @@
 			"tooManyPixels": "Yinelenen kare referansları dahil, bu karakterde çok fazla görsel pikseli var. Daha az eşya veya animasyon dışa aktarın.",
 			"tooManyPixelsStates": "Yinelenen kare referansları dahil, bu karakterde çok fazla görsel pikseli var. Daha az durum seçin veya daha az animasyon dışa aktarın.",
 			"multipleFolders": "Bu ZIP birden fazla karakter klasörü içeriyor. Tek karakter klasörü içeren bir ZIP seçin. Tek metadata.json dosyasındaki PixelLab durumları desteklenir.",
-			"unsupportedArchive": "Bu ZIP için PixelLab metadata.json veya PixelDoll project.json dosyası gerekir. Diğer PNG klasörleri ve sprite sayfası ZIP dosyaları yön ve kare düzeni gerektirir; henüz desteklenmez.",
+			"unsupportedArchive": "Bu ZIP için PixelLab metadata.json veya PixelDoll project.json dosyası gerekir. Diğer PNG klasörleri ve sprite sayfası ZIP dosyaları yön ve kare düzeni gerektirir; henüz desteklenmez. Bir PixelDoll dışa aktarımını yeniden açmak için indirmeden önce “Düzenlenebilir PixelDoll verilerini ekle” seçeneğini aç.",
 			"incompatible": "Karakter uyumlu değil: {details}",
 			"noVisibleBase": "Karakterin görünür temel gövde karesi yok.",
 			"archivePixels": "Bu arşivde çok fazla görsel pikseli var. Daha küçük bir karakter veya daha az animasyon dışa aktarın.",

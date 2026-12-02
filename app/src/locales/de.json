@@ -1300,7 +1300,10 @@
 			"noZip": "Kein ZIP verfügbar",
 			"readyNotes": "Bereit ·",
 			"seeNotes": "siehe Exporthinweise",
-			"free": "Kostenlos · enthält eine bearbeitbare Kopie",
+			"editableSource": "Bearbeitbare PixelDoll-Daten einschließen",
+			"editableSourceHint": "Fügt Originalgrafiken und Bearbeitungsdaten hinzu, damit du diese ZIP-Datei in PixelDoll öffnen kannst.",
+			"directionStrips": "Richtungsstreifen einschließen",
+			"directionStripsHint": "Fügt der ZIP-Datei und dem verknüpften Projektordner horizontale PNGs für Werkzeuge wie GameMaker hinzu.",
 			"downloadArtwork": "Grafiken als ZIP herunterladen",
 			"downloadSize": "ZIP herunterladen · {size} KB",
 			"description": "{name}: {detail}"
@@ -1360,7 +1363,7 @@
 			},
 			"generic": {
 				"sub": "Eigene Integration",
-				"detail": "Spritesheets und Streifen pro Ebene mit Frame-Dauer, Drehpunkten, Ausrüstungs- und Palettendaten. Deine Engine braucht Code, der diese Regeln liest."
+				"detail": "Ebenen-Spritesheets mit Frame-Zeiten, Drehpunkten, Ausrüstung und Palettendaten. Deine Engine braucht Code, um diese Regeln zu lesen."
 			},
 			"rpgMaker": {
 				"sub": "Geh-Spritesheets",
@@ -1629,7 +1632,7 @@
 			"tooManyPixels": "Diese Figur enthält zu viele Bildpixel, einschließlich mehrfach referenzierter Frames. Exportiere weniger Gegenstände oder Animationen.",
 			"tooManyPixelsStates": "Diese Figur enthält zu viele Bildpixel, einschließlich mehrfach referenzierter Frames. Wähle weniger Zustände oder exportiere weniger Animationen.",
 			"multipleFolders": "Dieses ZIP enthält mehrere Figurenordner. Wähle ein ZIP mit genau einem Figurenordner. PixelLab-Zustände innerhalb einer einzigen metadata.json werden unterstützt.",
-			"unsupportedArchive": "Dieses ZIP benötigt eine PixelLab-Datei metadata.json oder eine PixelDoll-Datei project.json. Beliebige PNG-Ordner und ZIPs mit Spritesheets brauchen ein Layout für Blickrichtungen und Frames und werden noch nicht unterstützt.",
+			"unsupportedArchive": "Dieses ZIP benötigt eine PixelLab-Datei metadata.json oder eine PixelDoll-Datei project.json. Beliebige PNG-Ordner und ZIPs mit Spritesheets brauchen ein Layout für Blickrichtungen und Frames und werden noch nicht unterstützt. Aktiviere vor dem Download „Bearbeitbare PixelDoll-Daten einschließen“, um einen PixelDoll-Export erneut zu öffnen.",
 			"incompatible": "Die Figur ist nicht kompatibel: {details}",
 			"noVisibleBase": "Die Figur hat keine sichtbaren Frames für den Grundkörper.",
 			"archivePixels": "Dieses Archiv enthält zu viele Bildpixel. Exportiere eine kleinere Figur oder weniger Animationen.",

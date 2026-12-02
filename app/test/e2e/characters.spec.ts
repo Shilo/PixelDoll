@@ -1097,10 +1097,11 @@ test('experimental native attack imports with warnings and exact frame stepping 
 		.getByRole('dialog')
 		.getByRole('button', { name: 'Back to Export', exact: true })
 		.click();
+	await page.getByRole('checkbox', { name: 'Include editable PixelDoll source' }).check();
 	const downloading = page.waitForEvent('download');
 	await page.getByRole('button', { name: /Download ZIP/ }).click();
 	const exported = await unzip(await readFile((await (await downloading).path())!)),
-		project = JSON.parse(new TextDecoder().decode(exported.get('project.json')!));
+		project = JSON.parse(new TextDecoder().decode(exported.get('source/project.json')!));
 	expect(
 		project.manifest.items.every(
 			(item: { qa: { status: string; unmeasured: boolean } }) =>
@@ -2869,6 +2870,7 @@ test('device import roundtrip, duplicate copies, persistence and local deletion'
 	await openStudio(page, '/');
 	await expect(page.locator('.world-actors').first()).toBeVisible();
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	await page.getByRole('checkbox', { name: 'Include editable PixelDoll source' }).check();
 	const download = page.waitForEvent('download');
 	await page.getByRole('button', { name: /Download ZIP/ }).click();
 	const bytes = await readFile((await (await download).path())!);
@@ -2988,6 +2990,7 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	await openStudio(page, '/');
 	await expect(page.locator('.world-actors').first()).toBeVisible();
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	await page.getByRole('checkbox', { name: 'Include editable PixelDoll source' }).check();
 	const download = page.waitForEvent('download');
 	await page.getByRole('button', { name: /Download ZIP/ }).click();
 	const bytes = await readFile((await (await download).path())!);

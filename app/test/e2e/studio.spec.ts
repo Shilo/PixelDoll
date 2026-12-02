@@ -4643,10 +4643,11 @@ test('Inspector animation stays stable and eight-direction previews fit the pane
 
 	// Disposable layout fixture: duplicate stored east artwork into the extra directions, without generation.
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	await page.getByRole('checkbox', { name: 'Include editable PixelDoll source' }).check();
 	const download = page.waitForEvent('download');
 	await page.getByRole('button', { name: /Download ZIP/ }).click();
 	const files = await unzip(new Uint8Array(readFileSync((await (await download).path())!)));
-	const data = JSON.parse(new TextDecoder().decode(files.get('project.json')));
+	const data = JSON.parse(new TextDecoder().decode(files.get('source/project.json')));
 	data.manifest.rig.directions = [
 		'south',
 		'south-east',
@@ -4672,7 +4673,7 @@ test('Inspector animation stays stable and eight-direction previews fit the pane
 		}
 		if (it.coverage) it.coverage = [...covered];
 	}
-	files.set('project.json', new TextEncoder().encode(JSON.stringify(data)));
+	files.set('source/project.json', new TextEncoder().encode(JSON.stringify(data)));
 	const bytes = await zip([...files].map(([name, data]) => ({ name, data })));
 	await page.locator('.project-btn').click();
 	await page
@@ -5763,10 +5764,11 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await openStudio(page, '/');
 	await page.locator('.world-actors').first().waitFor();
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	await page.getByRole('checkbox', { name: 'Include editable PixelDoll source' }).check();
 	const downloading = page.waitForEvent('download');
 	await page.getByRole('button', { name: /Download ZIP/ }).click();
 	const files = await unzip(new Uint8Array(readFileSync((await (await downloading).path())!)));
-	const data = JSON.parse(new TextDecoder().decode(files.get('project.json')));
+	const data = JSON.parse(new TextDecoder().decode(files.get('source/project.json')));
 	const m = data.manifest;
 	m.name = 'Connection draft fixture';
 	const poses = JSON.parse(readFileSync('dev-fixtures/s4rig/keypoints.json', 'utf8'));
@@ -5803,7 +5805,7 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 		Object.entries(m.rig.rest).map(([d, r]) => [d, (r as { image: string }).image])
 	);
 	data.character = { id: 'offline-draft-fixture', looks: 'Stored offline test artwork' };
-	files.set('project.json', new TextEncoder().encode(JSON.stringify(data)));
+	files.set('source/project.json', new TextEncoder().encode(JSON.stringify(data)));
 	const archive = await zip([...files].map(([name, data]) => ({ name, data })));
 	await page.locator('.project-btn').click();
 	await page

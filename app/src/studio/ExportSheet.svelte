@@ -282,6 +282,7 @@
 	const loadGitHubExport = () => import('./PublishGitHub.svelte');
 	let busy = $state(false);
 	let attempt = $state(0);
+	let includeEditable = $state(false);
 	const exportView = $derived(store.project && lookWithSharedPreviews(store.project));
 	const m = $derived(exportView?.project.manifest);
 	const sharedNames = $derived(
@@ -294,7 +295,7 @@
 			: []
 	);
 	const moveRefs = $derived(m?.rig.animations ?? []);
-	const baked = $derived(preferences?.dressedCharacterSheets ?? true);
+	const baked = $derived(preferences?.dressedCharacterSheets ?? false);
 	const catalog = $derived.by(() => {
 		if (!preferences || !ready) return { names: [], warningMessages: [] };
 		const others = savedProjects.filter((p) => p.id !== doc.id).map((p) => p.manifest);
@@ -595,6 +596,7 @@
 		void attempt;
 		const e = engine,
 			b = baked,
+			editable = includeEditable,
 			w = rpgWalk,
 			prepared = exportView;
 		const rec = store.exportRecord,
@@ -633,9 +635,11 @@
 				...(await buildExport(snapshot, {
 					engine: e,
 					baked: b,
+					includeEditable: editable,
+					directionStrips: exportPreferences?.directionStrips,
 					look,
 					settings: exportPreferences!,
-					projectData: editableData(rec),
+					projectData: editable ? editableData(rec) : undefined,
 					rpgWalk: w,
 					actionLayering
 				})),
@@ -754,11 +758,7 @@
 					? t('export.sheet.sourceOnly')
 					: result?.kind === 'failed'
 						? t('export.sheet.noZip')
-						: hasNotes
-							? ''
-							: t(
-									'export.sheet.free'
-								)}{#if ready && !pendingExport && result?.kind !== 'recovery' && result?.kind !== 'failed' && hasNotes}<span
+						: ''}{#if ready && !pendingExport && result?.kind !== 'recovery' && result?.kind !== 'failed' && hasNotes}<span
 				>{t('export.sheet.readyNotes')}
 				<button type="button" class="btn link notes-link" onclick={showNotes}
 					>{t('export.sheet.seeNotes')}</button
@@ -1063,6 +1063,38 @@
 									>{/each}</select
 							></label
 						>{/if}
+					{#if engine === 'generic'}
+						<div class="export-dressed">
+							<label class="check">
+								<input
+									type="checkbox"
+									checked={preferences?.directionStrips ?? false}
+									disabled={saving || !ready}
+									aria-describedby="export-strips-description"
+									onchange={(e) =>
+										changeSetting(e.currentTarget, { directionStrips: e.currentTarget.checked })}
+								/>
+								<span class="settings-label">{t('export.sheet.directionStrips')}</span>
+							</label>
+							<p class="bu-muted settings-description" id="export-strips-description">
+								{t('export.sheet.directionStripsHint')}
+							</p>
+						</div>
+					{/if}
+					<div class="export-dressed">
+						<label class="check">
+							<input
+								type="checkbox"
+								bind:checked={includeEditable}
+								disabled={!ready}
+								aria-describedby="export-editable-description"
+							/>
+							<span class="settings-label">{t('export.sheet.editableSource')}</span>
+						</label>
+						<p class="bu-muted settings-description" id="export-editable-description">
+							{t('export.sheet.editableSourceHint')}
+						</p>
+					</div>
 					<!-- Optional and separate from downloading: its own heading, after the formats it publishes. -->
 					<ProjectFolderButton onopen={() => openSettings('export', 'project-folder')} />
 					{#if ready && !pendingExport && (result?.kind === 'recovery' || result?.kind === 'failed')}

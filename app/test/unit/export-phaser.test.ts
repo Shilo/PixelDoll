@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, expect, test, vi } from 'vitest';
-import { atlasJson, atlasName, phaserFiles, PAPERDOLL_JS } from '../../src/lib/export/phaser.ts';
+import { phaserFiles, PAPERDOLL_JS } from '../../src/lib/export/phaser.ts';
 import type { Manifest } from '../../src/lib/store/manifest.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
 import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
@@ -122,6 +122,7 @@ function sceneHarness(sourcePixels = [100, 100, 100, 255]) {
 				if (this.fail && i === 1) this.emit('loaderror', { key: e.key, src: e.url });
 				else
 					textures.set(e.key, {
+						atlas: e.data,
 						getSourceImage: () => ({ width: 1, height: 1, pixels: sourcePixels })
 					});
 			});
@@ -218,14 +219,16 @@ function browserHarness(m: Manifest, pixels = [100, 100, 100, 255]) {
 	let png: ReturnType<typeof encodePngBytes> | undefined;
 	vi.stubGlobal(
 		'fetch',
-		vi.fn(async (url: string) => ({
-			ok: true,
-			arrayBuffer: async () =>
-				(await (png ??= encodePngBytes({ w: 1, h: 1, data: new Uint8ClampedArray(pixels) })))
-					.buffer,
-			json: async () =>
-				url.endsWith('manifest.json') ? structuredClone(m) : atlasJson(m, ...atlasArgs(url, m))
-		}))
+		vi.fn(async (url: string) => {
+			if (url.endsWith('/manifest.json')) return { ok: true, json: async () => structuredClone(m) };
+			if (!url.endsWith('.png')) return { ok: false, status: 404 };
+			return {
+				ok: true,
+				arrayBuffer: async () =>
+					(await (png ??= encodePngBytes({ w: 1, h: 1, data: new Uint8ClampedArray(pixels) })))
+						.buffer
+			};
+		})
 	);
 	vi.stubGlobal('document', {
 		baseURI: 'https://game.test/',
@@ -249,10 +252,6 @@ function browserHarness(m: Manifest, pixels = [100, 100, 100, 255]) {
 			return canvas;
 		}
 	});
-}
-function atlasArgs(url: string, m: Manifest): [string, string, string] {
-	const item = m.items.find((it) => url.endsWith(atlasName(it.id, 'main', 'walk')))!;
-	return [item.id, 'main', 'walk'];
 }
 afterEach(() => vi.unstubAllGlobals());
 
@@ -369,18 +368,96 @@ test('Phaser quick start selects the first playable move and its supported direc
 	expect(readme.data).toContain('doll.play("walk", "south")');
 });
 
-test('atlas filenames cannot collide when item and move identifiers contain underscores', () => {
-	expect(atlasName('a', 'main', 'main_walk')).not.toBe(atlasName('a_main', 'main', 'walk'));
+test('Phaser ZIPs embed the runtime and linked characters carry only the Phaser guide', () => {
+	const m = fixture();
+	m.items[0].layers[0].actionSheets = { lower: { walk: 'sprites/actions/lower/walk.png' } };
+	expect(phaserFiles(m).map((file) => file.name)).toEqual([
+		'phaser/PaperdollContainer.js',
+		'phaser/types.d.ts',
+		'phaser/README.txt'
+	]);
+	expect(phaserFiles(m, true).map((file) => file.name)).toEqual(['phaser/README.txt']);
 });
 
-test('atlas metadata points to the same source-color sheet used by the loader', () => {
-	const m = fixture();
-	for (const item of m.items)
-		for (const layer of item.layers)
-			expect(atlasJson(m, item.id, layer.id, 'walk').meta.image).toBe(
-				`../${layer.sourceSheets?.walk ?? layer.sheets!.walk}`
-			);
-});
+test.each([
+	{
+		layout: 'legacy linked',
+		layers: 'layers',
+		palettes: 'sources/layers',
+		actions: 'action/upper/layers'
+	},
+	{
+		layout: 'current',
+		layers: 'sprites/layers',
+		palettes: 'sprites/palettes',
+		actions: 'sprites/actions/upper'
+	}
+])(
+	'Phaser plays $layout sheet grids without downloading atlas JSON',
+	async ({ layers, palettes, actions }) => {
+		const m = fixture(),
+			api = runtime(),
+			h = sceneHarness();
+		for (const item of m.items)
+			item.layers[0].sheets = { walk: `${layers}/${item.slot}/${item.id}/main/walk.png` };
+		const body = m.items[0].layers[0],
+			source = `${palettes}/body/base/main/walk.png`,
+			upper = `${actions}/body/base/main/walk.png`;
+		body.sourceSheets = { walk: source };
+		body.actionSheets = { lower: { walk: source }, upper: { walk: upper } };
+		browserHarness(m);
+		const loaded = await api.loadPaperdoll(h.scene, '/hero/');
+		const doll = new api.Paperdoll(h.scene, 0, 0, loaded);
+		doll.play('walk', 'south');
+		expect(doll.body.frame).toBe('walk_south_1');
+		const url = (path: string) => `https://game.test/hero/${path}`;
+		expect(vi.mocked(fetch).mock.calls.map(([path]) => path)).toEqual([
+			url('manifest.json'),
+			url(source),
+			url(upper),
+			url(m.items[1].layers[0].sheets!.walk),
+			url(m.items[3].layers[0].sheets!.walk)
+		]);
+		for (const [clip, sheet] of [
+			['walk', source],
+			['lower:walk', source],
+			['upper:walk', upper]
+		]) {
+			const key = api.texKey(loaded, 'base', 'main', clip);
+			expect(h.scene.load.queued.find((entry) => entry.key === key)?.url).toBe(url(sheet));
+			const { atlas } = h.textures.get(key);
+			expect(atlas.meta.image).toBe(`../${sheet}`);
+			expect(atlas.meta.size).toEqual({ w: 128, h: 128 });
+			expect(atlas.pixeldoll).toEqual({
+				item: 'base',
+				layer: 'main',
+				slot: 'body',
+				role: 'fg',
+				z: 10,
+				anim: 'walk'
+			});
+			expect(Object.keys(atlas.frames)).toEqual([
+				'walk_south_0',
+				'walk_south_1',
+				'walk_east_0',
+				'walk_east_1'
+			]);
+			expect(atlas.frames.walk_east_1).toMatchObject({
+				frame: { x: 64, y: 64, w: 64, h: 64 },
+				pivot: { x: 0.5, y: 60 / 64 }
+			});
+		}
+		const hat = h.textures.get(api.texKey(loaded, 'hat', 'main', 'walk')).atlas;
+		expect(hat.meta.size).toEqual({ w: 192, h: 192 });
+		expect(hat.frames.walk_east_1).toMatchObject({
+			frame: { x: 96, y: 96, w: 96, h: 96 },
+			pivot: { x: 0.5, y: 76 / 96 }
+		});
+		const paintedUpper = doll.texture(loaded.items[0], loaded.items[0].layers[0], 'walk', 'upper');
+		expect([...h.textures.get(paintedUpper).canvas.pixels]).toEqual([0, 0, 255, 255]);
+		expect(h.textures.get(paintedUpper).atlas.meta.image).toBe(`../${upper}`);
+	}
+);
 
 test.each([
 	{ durations: [80, 180, 100] },

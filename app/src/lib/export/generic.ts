@@ -6,7 +6,7 @@ import type { Engine, Item, Manifest, Preset, Project } from '../store/manifest.
 import { mountSeatOffset, reviewedSeatPoint, riderSeatOffset } from '../rig/riderSeat.ts';
 import { CURRENT_FORMAT } from '../store/manifest.ts';
 import { behaviorOf, exportSlotName, savedProfile, SLOTS } from '../items/slots.ts';
-import { bakedSheet, layerSheet, sheetPath, sheetRow } from './sheets.ts';
+import { bakedSheet, layerSheet, sheetLayerPath, sheetPath, sheetRow } from './sheets.ts';
 import { moveDirs, recolor, storeVariants, variantOf, variantRampOf } from '../dress/dress.ts';
 import { bakedFrame, layerFrame, tuckedId, variantCovers } from '../compose/compose.ts';
 import { validFrameEdits, validPaletteRepairs } from '../dress/item-palette.ts';
@@ -461,7 +461,7 @@ export function exportManifest(
 			l.sheets = Object.fromEntries(m.rig.animations.map((a) => [a.id, sheetPath(it, l, a.id)]));
 			if (it.materials.some((id) => variantOf(m, {}, id)))
 				l.sourceSheets = Object.fromEntries(
-					m.rig.animations.map((a) => [a.id, `sources/${sheetPath(it, l, a.id)}`])
+					m.rig.animations.map((a) => [a.id, sheetPath(it, l, a.id, 'palettes')])
 				);
 			else delete l.sourceSheets;
 			Object.assign(l, { cell: { w: f.w, h: f.h }, pivot: { x: f.x, y: f.y } }); // explicit in manifest.json: readers never default
@@ -492,7 +492,7 @@ export function exportManifest(
 	}
 	m.export = {
 		exportedAt: o.exportedAt ?? new Date().toISOString(),
-		layout: 'pixeldoll-sheets/1',
+		layout: 'pixeldoll-sheets/2',
 		engines: o.engines,
 		pixelsPerUnit: o.pixelsPerUnit ?? exportUnit(m.rig),
 		...(o.baked
@@ -506,82 +506,9 @@ export function exportManifest(
 	return { manifest: m, warnings, warningMessages };
 }
 
-const ENGINE_START: Record<string, string> = {
-	godot:
-		'Godot 4: copy this folder into your project and instance godot/Paperdoll.tscn (see godot/README.txt).',
-	unity:
-		'Unity 6: copy this folder under Assets/; the importer builds a prefab in unity/Generated/ (see unity/README.txt).',
-	phaser:
-		'Phaser 3.80+ / 4: copy this folder into your assets and use phaser/PaperdollContainer.js (see phaser/README.txt).',
-	'phaser-ae':
-		'Phaser AE: copy this folder into the game folder and use phaser-ae/paperdoll.js (see phaser-ae/README.txt).',
-	gdevelop:
-		'GDevelop: open gdevelop/game.json for an editable Sprite project with a paperdoll controller (see gdevelop/README.txt).',
-	aseprite:
-		'Aseprite 1.3+ / zero code: open aseprite/<name>.aseprite, one layer per item (see aseprite/README.txt).',
-	generic:
-		'Any engine: one PNG strip per layer, move and direction in generic/ (see generic/README.txt).'
-};
-
-/** Root README.txt: what is in the folder and how to start (T1 P2-6). */
-export function readme(m: Manifest, runtimePath?: string): string {
-	const moves = m.rig.animations.map((a) => {
-		const d = (a as { directions?: string[] }).directions;
-		return `${a.id} (${a.cells} frames${d && d.length < m.rig.directions.length ? `, ${d.join(' + ')} only` : ''})`;
-	});
-	return `${m.name}: a paperdoll character exported by PixelDoll (${m.format}).
-
-Quick start
-${
-	runtimePath
-		? `  Follow ${m.export!.engines[0]}/README.txt to add the character to your game.
-  The runtime is at ${runtimePath}. When copying this character, copy ${runtimePath.split('/')[1]} too
-  and keep them in the same parent folder.`
-		: (m.export?.engines ?? []).map((e) => `  ${ENGINE_START[e] ?? e}`).join('\n')
-}
-
-What is inside
-  manifest.json   rig (cell ${m.rig.cell.w}x${m.rig.cell.h}, pivot ${m.rig.pivot.x},${m.rig.pivot.y}), moves, slots, items, materials and outfits
-  layers/         one sheet per item layer and move: layers/<slot>/<item>/<layer>/<move>.png
-                  rows = directions (${m.rig.directions.map((d) => d.id).join(', ')}), columns = frames${
-										m.export?.baked
-											? `
-  baked/          the finished character per outfit: baked/<outfit>/<move>.png`
-											: ''
-									}
-  project.json    editable character for importing back into PixelDoll
-  cells/          original frame and rest images for the editable copy
-
-Path segments derived from IDs prefix Windows device names (con, prn, aux, nul, com0-com9,
-lpt0-lpt9) with an underscore, case-insensitively. IDs in manifest.json stay unchanged.
-For example, outfit aux and move con use baked/_aux/_con.png. Layer sheets have explicit manifest paths.
-
-${
-	m.materials.length && m.materials.some((mat) => Object.keys(mat.variants ?? {}).length)
-		? `Outfit colors are exact palette swaps (materials[].ramp and variants, presets[].variants); the runtimes swap them
-while the character plays, so a game can change them.`
-		: `This character ships no named color variants, so every sheet already carries its final colors and there is nothing
-to recolor at runtime. Do not call the recolor API with invented material or variant ids.`
-}
-
-Moves: ${moves.join(', ')}.
-Outfits: ${m.presets
-		.map((p, i) => `${p.name} (${p.id})${i === 0 ? ' starts the character' : ''}`)
-		.join(', ')}.
-An item id containing ~ is a baked tuck variant (for example hair under a hat): the runtime applies it automatically when
-the covering item is worn, and the equipment API refuses it if you equip it yourself (each engine reference says whether
-that throws or returns an error).
-A move lists the directions it has in rig.animations[].directions; its other sheet rows are empty.
-Pixel art: use nearest-neighbor filtering and whole-pixel positions.
-`;
-}
-
-/** Layer sheets (all engines need them) + README + manifest. */
-export function coreFiles(p: Project, m: Manifest, runtimePath?: string): OutFile[] {
-	const files: OutFile[] = [
-		{ name: 'README.txt', data: readme(m, runtimePath) },
-		{ name: 'manifest.json', data: JSON.stringify(m, null, 2) + '\n' }
-	];
+/** Runtime manifest and layer grids, with original palette pixels as needed. */
+export function coreFiles(p: Project, m: Manifest): OutFile[] {
+	const files: OutFile[] = [{ name: 'manifest.json', data: JSON.stringify(m, null, 2) + '\n' }];
 	const byId = new Map(p.manifest.items.map((i) => [i.id, i]));
 	const defaults = recolor(p, {});
 	for (const it of m.items)
@@ -599,8 +526,7 @@ export function coreFiles(p: Project, m: Manifest, runtimePath?: string): OutFil
 	return files;
 }
 
-/** generic/<item>_<layer>/<anim>_<dir>_strip<N>.png and baked/<preset>/<anim>.png (reuses the layer sheets already built).
- * Canonical layer sheets render approved defaults; sourceSheets retain source ramps. Baked sheets apply each preset. */
+/** Optional direction strips and flattened outfit grids. Strips reuse the default-color layer grids. */
 export function genericFiles(
 	p: Project,
 	m: Manifest,
@@ -617,26 +543,10 @@ export function genericFiles(
 						const strip = sheetRow(sheets.get(l.sheets![a.id])!, r, layerFrame(rig, l).h);
 						if (strip.data.some((v, i) => i % 4 === 3 && v))
 							files.push({
-								name: `generic/${portablePathId(`${it.id}_${l.id}`)}/${a.id}_${d.id}_strip${a.cells}.png`,
+								name: `extras/strips/${sheetLayerPath(it, l)}/${portablePathId(a.id)}_${d.id}_strip${a.cells}.png`,
 								data: strip
 							}); // no empty strips
 					});
-	if (o.strips)
-		files.push({
-			name: 'generic/README.txt',
-			data: `One PNG strip per item layer, move and direction: <item>_<layer>/<move>_<direction>_strip<frames>.png.
-Frames sit left to right, each one cell of the layer (manifest.json items[].layers[].cell); columns are zero-based source cell indices.
-Play rig.animations[].frames in order: use each entry's cell column for ms milliseconds, including repeated indices. Repeat only when loop is true.
-The _stripN suffix lets GameMaker split the image on import; it does not encode the playlist, frame durations or origin.
-Place every layer at character position minus layers[].pivot; oversize layers have their own cell and pivot.
-The base is always worn. Resolve slot hiding, tucked variants (variantOf/under) and z order (layers[].z, slots[].zOverrides) from manifest.json.
-A strip a move does not have (rig.animations[].directions) or an item has no frames for is left out. Mirrored rows are already flipped.
-These strips and layers/ render approved default colorways. To recolor, start from sourceSheets when present (otherwise sheets),
-replace each item's material ramp by the selected variant ramp, and follow linkTo/defaultVariant. All outfit ramps are stored in materials[].variants.
-Baked sheets in baked/ apply the outfit's colors and layer visibility; their cell and pivot are export.bakedCell and export.bakedPivot.
-Use nearest-neighbor filtering, whole-pixel positions and straight RGBA alpha. This is a PNG + JSON interchange format; engine playback needs integration.
-`
-		});
 	const bf = bakedFrame(m);
 	if (o.baked)
 		for (const pr of m.presets)
@@ -752,7 +662,7 @@ export function selfTest() {
 	);
 	console.assert(
 		!m.items[0].layers[0].cells &&
-			m.items[0].layers[0].sheets!.walk === 'layers/body/base/main/walk.png',
+			m.items[0].layers[0].sheets!.walk === 'sprites/layers/body/base/main/walk.png',
 		'cells -> sheets'
 	);
 	console.assert(
@@ -762,9 +672,8 @@ export function selfTest() {
 		'export info, source untouched'
 	);
 	console.assert(
-		(m.rig.animations[0] as { directions?: string[] }).directions!.length === 0 &&
-			readme(m).includes('Quick start'),
-		'move directions (empty base = none) + README'
+		(m.rig.animations[0] as { directions?: string[] }).directions!.length === 0,
+		'move directions (empty base = none)'
 	);
 	console.assert(
 		m.items[0].layers[0].cell!.w === 64 &&

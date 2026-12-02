@@ -301,7 +301,7 @@ export type Engine = (readonly [
 
 export interface ExportInfo {
 	exportedAt: string;
-	layout: 'pixeldoll-sheets/1';
+	layout: 'pixeldoll-sheets/1' | 'pixeldoll-sheets/2';
 	engines: Engine[];
 	pixelsPerUnit: number;
 	baked?: string[];

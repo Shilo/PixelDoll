@@ -1352,7 +1352,7 @@ test('two tabs merge independent Export saves and refresh on reactivation withou
 	const zip = await unzip(new Uint8Array(await readFile((await download.path())!)));
 	const manifest = JSON.parse(new TextDecoder().decode(zip.get('manifest.json')!));
 	expect(manifest.export.engines).toEqual(['generic']);
-	expect([...zip.keys()].some((name) => name.startsWith('baked/'))).toBe(false);
+	expect([...zip.keys()].some((name) => name.startsWith('sprites/outfits/'))).toBe(false);
 	expect(manifest.rig.animations.find((move: { id: string }) => move.id === 'walk').loop).toBe(
 		false
 	);
@@ -1531,7 +1531,7 @@ test('an older ZIP finishing last cannot replace the latest engine and settings 
 		)
 		.toBe(entries);
 	await dialog.getByText('Files included', { exact: true }).click();
-	await expect(dialog.locator('pre')).toContainText('generic/');
+	await expect(dialog.locator('pre')).toContainText('sprites/layers/');
 	await expect(dialog.locator('pre')).not.toContainText('unity/');
 	const [file] = await Promise.all([page.waitForEvent('download'), download.click()]);
 	const zip = await unzip(new Uint8Array(await readFile((await file.path())!)));
@@ -1602,6 +1602,11 @@ test('Export takes the live current look and keeps a different saved outfit in t
 	const dialog = page.getByRole('dialog'),
 		button = dialog.getByRole('button', { name: /^Download ZIP/ });
 	await dialog.getByRole('radio', { name: 'PNG + JSON', exact: true }).check();
+	await dialog.getByRole('button', { name: 'Settings', exact: true }).click();
+	await dialog
+		.getByRole('checkbox', { name: 'Include dressed character sheets', exact: true })
+		.check();
+	await dialog.getByRole('button', { name: 'Back to Export', exact: true }).click();
 	await expect(button).toBeEnabled();
 	const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
 	const entries = await unzip(new Uint8Array(await readFile((await download.path())!)));
@@ -1612,8 +1617,8 @@ test('Export takes the live current look and keeps a different saved outfit in t
 	expect(
 		manifest.presets.find((p: { id: string }) => p.id === 'audit-saved').variants[sample.material]
 	).toBe('audit-saved');
-	const current = await decodePngBytes(entries.get('baked/current/walk.png')!),
-		saved = await decodePngBytes(entries.get('baked/audit-saved/walk.png')!);
+	const current = await decodePngBytes(entries.get('sprites/outfits/current/walk.png')!),
+		saved = await decodePngBytes(entries.get('sprites/outfits/audit-saved/walk.png')!);
 	expect([
 		...current.data.slice(
 			(sample.y * current.w + sample.x) * 4,
@@ -1665,7 +1670,7 @@ test('the UI exports the canonical JavaScript runtime with full dressed demo she
 	expect(manifest.export.baked).toContain('current');
 	for (const preset of manifest.export.baked)
 		for (const move of manifest.rig.animations)
-			expect(files.has(`baked/${preset}/${move.id}.png`)).toBe(true);
+			expect(files.has(`sprites/outfits/${preset}/${move.id}.png`)).toBe(true);
 });
 
 test('actual UI ZIPs materialize global playback in every engine and asset format', async ({
@@ -1741,7 +1746,12 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 			const card = engine === 'phaser' ? 'Phaser' : 'RPG Maker';
 			await dialog.getByRole('button', { name: new RegExp(`^${card} version`) }).click();
 			await page.getByRole('menuitemradio', { name: label }).click();
-		} else await dialog.getByRole('radio', { name: label, exact: true }).check();
+		} else {
+			const target = dialog.getByRole('radio', { name: label, exact: true });
+			// The default radio can appear checked before the saved format has loaded.
+			await expect(target).toBeEnabled();
+			await target.check();
+		}
 		const button = dialog.getByRole('button', { name: /^Download ZIP/ });
 		if (engine === 'rpg-maker' || engine === 'rpg-maker-xp') {
 			await expect(dialog.getByText(/RPG Maker needs front, side and back views/)).toBeVisible();
@@ -1756,6 +1766,7 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 			await expect(dialog.getByRole('radio', { name: 'RPG Maker', exact: true })).toBeChecked();
 			continue;
 		}
+		await dialog.getByRole('checkbox', { name: 'Include editable PixelDoll source' }).check();
 		await expect(button).toBeEnabled();
 		const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
 		await download.saveAs(info.outputPath(`${engine}.pixeldoll.zip`));
@@ -1769,8 +1780,10 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 		const manifest = JSON.parse(text('manifest.json'));
 		expect(manifest.export.engines).toEqual([engine]);
 		expect(playback(manifest.rig.animations)).toEqual(expected);
-		expect(playback(JSON.parse(text('project.json')).manifest.rig.animations)).toEqual(expected);
-		expect([...entries.keys()].some((name) => name.startsWith('baked/'))).toBe(false);
+		expect(playback(JSON.parse(text('source/project.json')).manifest.rig.animations)).toEqual(
+			expected
+		);
+		expect([...entries.keys()].some((name) => name.startsWith('sprites/outfits/'))).toBe(false);
 		if (engine === 'godot') {
 			const layers = [...entries].filter(
 				([name, data]) =>
@@ -2057,13 +2070,10 @@ test('Export settings persist explicit None, list and All choices, and toggle co
 		manifest = JSON.parse(new TextDecoder().decode(off.get('manifest.json')!));
 	expect(manifest.rig.animations.every((a: { loop: boolean }) => a.loop === false)).toBe(true);
 	expect(manifest.presets.length).toBeGreaterThan(1);
-	expect([...off.keys()].some((name) => name.startsWith('baked/'))).toBe(false);
-	expect([...off.keys()].some((name) => name.startsWith('layers/'))).toBe(true);
-	expect(
-		JSON.parse(new TextDecoder().decode(off.get('project.json')!)).manifest.rig.animations.every(
-			(move: { loop: boolean }) => !move.loop
-		)
-	).toBe(true);
+	expect([...off.keys()].some((name) => name.startsWith('sprites/outfits/'))).toBe(false);
+	expect([...off.keys()].some((name) => name.startsWith('sprites/layers/'))).toBe(true);
+	expect([...off.keys()].some((name) => name.startsWith('source/'))).toBe(false);
+	expect([...off.keys()].some((name) => name.startsWith('extras/strips/'))).toBe(false);
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
 	await openSettings();
 	for (let i = 0; i < count; i++) {
@@ -2074,10 +2084,20 @@ test('Export settings persist explicit None, list and All choices, and toggle co
 	await expect(dressed).toBeEnabled();
 	await back();
 	await expect(summary).toHaveText(['None', 'Current look + saved outfits']);
+	await dialog.getByRole('checkbox', { name: 'Include direction strips' }).check();
+	await dialog.getByRole('checkbox', { name: 'Include editable PixelDoll source' }).check();
 	await dialog.getByText('Files included', { exact: true }).click();
-	await expect(dialog.locator('pre')).toContainText('baked/current/');
+	await expect(dialog.locator('pre')).toContainText('sprites/outfits/current/');
 	const on = await downloadZip();
-	expect([...on.keys()].some((name) => name.startsWith('baked/current/'))).toBe(true);
+	expect([...on.keys()].some((name) => name.startsWith('sprites/outfits/current/'))).toBe(true);
+	expect(
+		[...on.keys()].some((name) => name.startsWith('extras/strips/') && name.endsWith('.png'))
+	).toBe(true);
+	expect(
+		JSON.parse(
+			new TextDecoder().decode(on.get('source/project.json')!)
+		).manifest.rig.animations.every((move: { loop: boolean }) => move.loop)
+	).toBe(true);
 	expect(
 		JSON.parse(new TextDecoder().decode(on.get('manifest.json')!)).rig.animations.every(
 			(a: { loop: boolean }) => a.loop === true
@@ -2289,10 +2309,7 @@ for (const corruption of ['unsupported-format', 'sparse-array'] as const)
 		await expect(reset).toHaveCount(0);
 		await expect(dialog.getByRole('alert')).toHaveCount(0);
 		await expect(dialog.getByRole('radio', { name: 'PNG + JSON', exact: true })).toBeChecked();
-		await expect(dialog.locator('.export-summary dd')).toHaveText([
-			'None',
-			'Current look + saved outfits'
-		]);
+		await expect(dialog.locator('.export-summary dd')).toHaveText(['None', 'None']);
 		await expect(dialog.getByRole('button', { name: /^Download ZIP/ })).toBeEnabled();
 		expect(
 			await page.evaluate(async () => {
@@ -2602,6 +2619,9 @@ test('Export navigation and settings fit phones, landscape and both themes, incl
 	});
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
 	const dialog = page.getByRole('dialog');
+	await dialog.getByRole('button', { name: 'Settings', exact: true }).click();
+	await dialog.getByRole('checkbox', { name: 'Include dressed character sheets' }).check();
+	await dialog.getByRole('button', { name: 'Back to Export', exact: true }).click();
 	await expect(dialog.locator('.export-summary dd').nth(1)).toHaveText('Current look');
 	for (const theme of ['light', 'dark'])
 		for (const viewport of [
@@ -3838,6 +3858,7 @@ test('Share resets to Standing when switching characters', async ({ page, contex
 	await page.getByRole('button', { name: 'Make editable copy', exact: true }).click();
 	await expect(page.locator('.project-btn')).toContainText('Adventurer copy');
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	await page.getByRole('checkbox', { name: 'Include editable PixelDoll source' }).check();
 	const download = page.waitForEvent('download');
 	await page.getByRole('button', { name: /Download ZIP/ }).click();
 	const bytes = await readFile((await (await download).path())!);
@@ -3932,7 +3953,7 @@ test('export picker has accessible categories, local icons and a native GDevelop
 		expect(response.ok()).toBe(true);
 		expect(await response.text()).toContain('<svg');
 	}
-	// Changing engines prepares a complete ZIP, including baked outfits, asynchronously.
+	// Changing engines prepares a complete ZIP asynchronously.
 	await expect(dialog.getByRole('button', { name: /Download ZIP/ })).toBeEnabled({
 		timeout: 30_000
 	});
@@ -3959,7 +3980,7 @@ test('export picker has accessible categories, local icons and a native GDevelop
 	expect(download.suggestedFilename()).toContain('-gdevelop.pixeldoll.zip');
 	const entries = await unzip(new Uint8Array(await readFile((await download.path())!)));
 	expect(entries.has('gdevelop/game.json')).toBe(true);
-	expect(entries.has('project.json')).toBe(true);
+	expect([...entries.keys()].some((name) => name.startsWith('source/'))).toBe(false);
 	const nativeProject = JSON.parse(
 		new TextDecoder().decode(entries.get('gdevelop/game.json')!)
 	) as { layouts: unknown[]; resources: { resources: unknown[] } };
@@ -4039,19 +4060,12 @@ test('export picker has accessible categories, local icons and a native GDevelop
 		const fileName = engine;
 		expect(rpg.suggestedFilename()).toContain(`-${fileName}.pixeldoll.zip`);
 		const rpgEntries = await unzip(new Uint8Array(await readFile((await rpg.path())!)));
-		const top = [...rpgEntries.keys()].filter((entry) => !entry.startsWith('cells/'));
+		const top = [...rpgEntries.keys()];
 		const sheets = top.filter((entry) => entry.endsWith('.png'));
 		expect(sheets.length).toBeGreaterThan(0);
 		expect(sheets.every((entry) => name.test(entry))).toBe(true);
 		expect(top.filter((entry) => !entry.endsWith('.png')).sort()).toEqual(
-			[
-				'Export notes.txt',
-				'README.txt',
-				'AGENTS.md',
-				'CLAUDE.md',
-				`docs/${fileName}.md`,
-				'project.json'
-			].sort()
+			['Export notes.txt', 'README.txt', 'AGENTS.md', 'CLAUDE.md', `docs/${fileName}.md`].sort()
 		);
 		expect(new TextDecoder().decode(rpgEntries.get('Export notes.txt')!)).toContain(
 			'RPG Maker: cross-punch is left out'
@@ -4383,7 +4397,7 @@ test('a project folder never replaces files changed outside PixelDoll without ap
 	);
 	expect(await folderText(page, at('manifest.json'))).toBe('my own manifest');
 	expect(await folderText(page, at('.pixeldoll-publish.json'))).toBeNull();
-	expect(await folderText(page, at('project.json'))).toBeNull();
+	expect(await folderText(page, at('README.txt'))).toBeNull();
 	// Every step below is a click, so a background update cannot land between a folder change and the next click.
 	await row.getByRole('checkbox', { name: 'Update automatically' }).uncheck();
 
@@ -4399,21 +4413,21 @@ test('a project folder never replaces files changed outside PixelDoll without ap
 	);
 
 	// A published file the user deleted is not quietly put back.
-	await changeFolder(page, at('project.json'), { remove: true });
+	await changeFolder(page, at('README.txt'), { remove: true });
 	await row.getByRole('button', { name: 'Update now' }).click();
 	await expect(row.getByRole('alert')).toContainText('Updates paused');
-	await expect(row.getByRole('alert')).toContainText('project.json');
-	expect(await folderText(page, at('project.json'))).toBeNull();
+	await expect(row.getByRole('alert')).toContainText('README.txt');
+	expect(await folderText(page, at('README.txt'))).toBeNull();
 	await row.getByRole('button', { name: 'Replace listed files' }).click();
 	await expect(row.getByRole('status')).toHaveText('Up to date');
-	expect(await folderText(page, at('project.json'))).not.toBeNull();
+	expect(await folderText(page, at('README.txt'))).not.toBeNull();
 
 	// A folder where a file belongs is never replaced: the user is asked to move it.
-	await changeFolder(page, at('project.json'), { folder: true });
+	await changeFolder(page, at('README.txt'), { folder: true });
 	await row.getByRole('button', { name: 'Update now' }).click();
 	await expect(row.getByRole('alert')).toContainText('A folder is in the way');
 	await expect(row.getByRole('button', { name: 'Replace listed files' })).toHaveCount(0);
-	await changeFolder(page, at('project.json'), { remove: true });
+	await changeFolder(page, at('README.txt'), { remove: true });
 	// After moving it away, Try again finds the file now missing, which is the user's change too.
 	await row.getByRole('button', { name: 'Try again' }).click();
 	await expect(row.getByRole('alert')).toContainText('Updates paused');
@@ -4487,7 +4501,7 @@ test.describe('quick ZIP after a deploy', () => {
 			.click();
 		await expect(page.locator('.toast')).toContainText(/download started/i);
 		const entries = await unzip(new Uint8Array(await readFile((await (await downloaded).path())!)));
-		expect(entries.has('project.json')).toBe(true);
+		expect(entries.has('source/project.json')).toBe(true);
 		expect([...entries.keys()].some((name) => name.endsWith('.png'))).toBe(true);
 	});
 });

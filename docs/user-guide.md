@@ -183,8 +183,7 @@ Supported ZIP layouts:
 | Current PixelLab export       | `metadata.json` with its state/frame paths, plus those PNGs. State folders and frame filenames can vary because the metadata maps them. |
 | Older PixelLab frame export   | `metadata.json`, `rotations/<direction>.png`, and optional `animations/<move>/<direction>/frame_<number>.png`.                          |
 | PixelLab paper-doll download  | The website's layered download of a paper-doll character: `layers/paperdoll.json` with its base and slot layer PNGs.                    |
-| Current PixelDoll export      | Editable `project.json` and original `cells/` images, alongside any engine files. This is PixelDoll's documented open format.           |
-| Older PixelDoll engine export | PixelDoll `manifest.json` and its referenced spritesheets. An arbitrary game-engine ZIP without that manifest is not supported.         |
+| PixelDoll ZIP with editable source | The ZIP contains an editable project and its original cells. Turn on **Include editable PixelDoll source** in Export, or use a character, item, move or outfit menu's **Download ZIP**. |
 
 These layouts may sit inside enclosing folders. Several candidate enclosing character folders are refused rather than guessed. For a PixelLab character with multiple states, choose the **Standing pose**. Device ZIPs and PixelLab link or library imports select all available Moves and compatible States by default. A state drawn at another size or camera view can't add its moves to this character, so it starts unchecked with a note; import it as its own character instead. Uncheck anything you don't want. Moves keep their source state's appearance, including any clothes or hair. States containing only standing artwork add no invented animations.
 
@@ -212,7 +211,7 @@ Each character has its own fitted equipment layers. Imported and created charact
 
 Setup supports square 32–256 px humanoid frames with all four cardinal views or saved original views for reconnection. Missing views and empty frames are reported before spending. Little space above the head produces a warning about tall hair or hats, without rejecting a contained body. Clothes and hair baked into an imported base remain part of it, and must be described as such. After setup, new equipment uses the shared chroma-key, skeleton posing, quality checks and oversize weapon pipeline; new moves use the existing appearance and camera view. Original clips retain their measured joints; pose adherence is unavailable because those frames have no original requested pose to compare against.
 
-New PixelDoll exports include an editable copy with their original rig, equipment keyframes, layers, colors and outfits. Older exports restore their sheets and outfits; setup can recover the body pose rig, but equipment without its original dressed reference must be made again before it can follow future moves. Unknown or failed setup requests stop for review in **Activity** instead of being sent again after reload.
+Editable PixelDoll ZIPs carry the original rig, equipment keyframes, layers, colors and outfits. If a ZIP contains only game assets, export again with **Include editable PixelDoll source** to reopen it in Studio. Unknown or failed setup requests stop for review in **Activity** instead of being sent again after reload.
 
 ## Delete a character
 
@@ -465,11 +464,15 @@ Connect GitHub once in **Settings → Cloud Sync**. From **Export**, choose the 
 
 Open **Export** from the toolbar or **More options**, choose an **Export format**, and download the ZIP.
 **Engines and frameworks** lists Godot, Unity, Phaser, GDevelop and RPG Maker. **Assets** lists Aseprite and PNG + JSON.
-Export is free and runs on your device. Shared equipment used in the current look or a saved outfit ships with the export.
+Export is free and runs on your device. Turn on **Include editable PixelDoll source** to reopen the ZIP in PixelDoll.
+For PNG + JSON, **Include direction strips** adds horizontal PNGs to ZIPs and linked project folders for importers such as GameMaker.
+In Export settings, **Include dressed character sheets** adds a ready-made sheet per outfit and clip.
+Linked project folders publish the same character asset paths and omit editable PixelDoll source.
+
+Shared equipment used in the current look or a saved outfit ships with the ZIP.
 The Export sheet lists that artwork. Saving a look keeps the previewed artwork with the outfit so it can be worn after the
-source is removed. Shared offers that no exported look uses stay out of the ZIP. Layered exports also include saved wardrobe
-items for equipment swaps. **Include dressed character sheets** adds combined PNGs
-for the current look and saved outfits.
+source is removed. Save an outfit or add the item to Wardrobe to include it in linked project updates.
+Unused shared offers stay out of the export. Layered exports also include saved wardrobe items for equipment swaps.
 
 If some frames or equipment are missing, check **Export notes** for what was left out. Build warnings also appear in
 `Export notes.txt` inside the ZIP and the published Project folder. Accepted artwork findings name the item, move and
@@ -489,7 +492,7 @@ These integrations keep the layers synchronized and expose equipment and outfit 
 
 Use the version button on the **Phaser** card to choose your integration:
 
-- **3 & 4** includes atlases and a Container runtime for Phaser 3.80 or later and Phaser 4. Serve your game over HTTP.
+- **3 & 4** includes shared PNG sheets and a Container runtime that builds atlases in memory for Phaser 3.80 or later and Phaser 4. Serve your game over HTTP.
   Follow `phaser/README.txt` to load the character.
 - **AE** is the default. It includes layer sheets and a runtime for Phaser Game Agent projects. Follow
   `phaser-ae/README.txt` to register the assets in `game/manifest.json` and load the character.
@@ -551,6 +554,10 @@ under **Project folder** to bring those updates into your game.
 
 If files change outside PixelDoll, open **Review** to see which files need attention before publishing. Download a ZIP
 on browsers without folder access.
+
+Publishing keeps existing files. Turning off a file option stops publishing those files. Copies already on disk stay
+there, including older strips, sheets or editable copies. To reopen the current character in PixelDoll, download a ZIP
+with **Include editable PixelDoll source**.
 
 ## Good to know
 

@@ -2,7 +2,6 @@
 // image sizes), plus adoption and save edge cases.
 import { afterEach, expect, it, vi } from 'vitest';
 import { makeImg } from '../../src/lib/image/png.ts';
-import { decodePngBytes } from '../../src/lib/image/pngraw.ts';
 import type { FolderLink } from '../../src/lib/project-folder/links.ts';
 import type { FolderRecord } from '../../src/lib/project-folder/plan.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
@@ -308,18 +307,20 @@ it('rebuilds when the decoded reference dimensions change under the same RGBA ha
 		look: { items: {}, variants: {} }
 	};
 	studio.build.mockImplementation(async (input, { exportedAt }) =>
-		buildExport(input as Project, { ...options, exportedAt, filesOnly: true })
+		buildExport(input as Project, { ...options, exportedAt, layout: 'folder' })
 	);
 	studio.source = project;
 	await api.linkProjectFolder('generic');
-	expect(link()?.inputs).toEqual(expect.any(String));
-	const path = `cells/${referenceHash.slice(7)}.png`;
-	expect(await decodePngBytes(folder.files.get(path)!)).toMatchObject({ w: 8, h: 4 });
+	const initialInputs = link()?.inputs;
+	expect(initialInputs).toEqual(expect.any(String));
+	expect(folder.files.has('sprites/layers/base/base/main/idle.png')).toBe(true);
+	expect([...folder.files.keys()].some((name) => name.startsWith('source/'))).toBe(false);
+	const writes = [...folder.log];
 
 	// A valid editable ZIP can supply different PNG dimensions under the same RGBA hash. Import saves these blobs by
 	// hash in shared storage. A later tab can therefore decode the new image for the original character's manifest.
 	const changed = { ...project, images: new Map(project.images).set(referenceHash, reshaped) };
-	const built = await buildExport(changed, options);
+	const built = await buildExport(changed, { ...options, includeEditable: true });
 	expect(built.kind).toBe('requested');
 	const imported = await readCharacterZip(built.zip!);
 	expect(imported.project.images.get(referenceHash)).toMatchObject({ w: 4, h: 8 });
@@ -327,8 +328,9 @@ it('rebuilds when the decoded reference dimensions change under the same RGBA ha
 	const fresh = await openTab();
 	await background(fresh);
 
-	expect(await decodePngBytes(folder.files.get(path)!)).toMatchObject({ w: 4, h: 8 });
-	// One build per publish: the new export time is retimed from the build made with the last one, never built again.
+	expect(link()?.inputs).not.toEqual(initialInputs);
+	expect(folder.log).toEqual(writes);
+	// Reshaping an authoring reference invalidates the fingerprint but leaves the published gameplay files identical.
 	expect(studio.build).toHaveBeenCalledTimes(2);
 });
 
