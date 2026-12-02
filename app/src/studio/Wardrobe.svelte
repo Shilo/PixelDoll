@@ -139,8 +139,16 @@
 	const tryingOn = $derived(canTryOn && ui.tryOnCharacter === doc.id);
 	const overviewLabel = $derived(t(tryingOn ? 'experience.tabShop' : 'wardrobe.equippedTitle'));
 	let shop = $state<ReturnType<typeof ItemShop>>();
-	let tryOnShuffle = $state<HTMLButtonElement>();
 	const tryOnHeader = $derived(shop?.headerState());
+	let overviewMenu = $state<HTMLElement>();
+	let overviewMenuOpen = $state(false);
+	const closeOverviewMenu = () => overviewMenu?.hidePopover();
+	$effect(() => {
+		void doc.id;
+		void tryingOn;
+		void searching;
+		untrack(closeOverviewMenu);
+	});
 	let overviewHeight = $state(0);
 	function overviewKeys(node: HTMLElement) {
 		const keydown = (event: KeyboardEvent) => shop?.handleEscape(event);
@@ -425,22 +433,11 @@
 		const item = m?.items.find((i) => i.id === doc.items[key]);
 		return item ? { name: item.name, project: view.project, item, thumbnail: null } : null;
 	}
-	/** Takes a slot off from its header reset, keeping focus in the header when the reset hides itself. */
-	function takeOff(slots: string[], button: HTMLElement) {
-		if (document.activeElement === button) {
-			let next = button.nextElementSibling;
-			while (next instanceof HTMLButtonElement && next.disabled) next = next.nextElementSibling;
-			(next instanceof HTMLElement
-				? next
-				: button.parentElement?.querySelector<HTMLElement>('h3 button, h3')
-			)?.focus({ preventScroll: true });
-		}
-		clearSlots(slots);
-	}
 	const uid = $props.id();
 	const equippedTitle = `${uid}-equipped`;
 	const tryOnTitle = `${uid}-try-on`;
 	const overviewPanel = `${uid}-overview`;
+	const overviewMenuId = `${uid}-overview-menu`;
 	let picker = $state<HTMLElement>();
 	let pickerFor = $state(''),
 		pickerProject = $state(''),
@@ -1304,8 +1301,9 @@
 	}
 	onMount(() => () => {
 		cancelAnimationFrame(dragFrame);
-		// Closed before it leaves the page, so its placement stops with it.
+		// Stop tracking the anchors as their controls leave the page.
 		closePicker();
+		closeOverviewMenu();
 	});
 	// A filter can remove rows under anything anchored to them: close the slot and item menus, drop an armed tile and
 	// cancel a drag (the same reset its own end(false) does). A category filtered out of the list would leave the rail
@@ -1698,7 +1696,7 @@
 			>
 				{#if !searching}
 					<section
-						class="slot-section equipped-section"
+						class="slot-section equipped-section hover-actions-section"
 						aria-labelledby={tryingOn ? tryOnTitle : equippedTitle}
 					>
 						<div
@@ -1741,9 +1739,9 @@
 									{t('wardrobe.equippedTitle')}
 								</h3>
 							{/if}
-							{#if tryingOn}
-								{#if tryOnHeader}
-									<div class="overview-actions" data-try-on-header>
+							<div class="overview-actions" data-try-on-header={tryingOn || undefined}>
+								{#if tryingOn}
+									{#if tryOnHeader}
 										<span class="bu-section-count">
 											<span aria-hidden="true">{formatNumber(tryOnHeader.lookCount)}</span>
 											<span class="sr"
@@ -1753,30 +1751,6 @@
 												})}</span
 											>
 										</span>
-										{#if tryOnHeader.canTakeOff}
-											<button
-												type="button"
-												class="bu-action section-action"
-												data-variant="quiet"
-												aria-label={t('common.takeOff')}
-												title={t('common.takeOff')}
-												onclick={(event) => {
-													shop?.takeOffLook();
-													if (document.activeElement === event.currentTarget)
-														tryOnShuffle?.focus({ preventScroll: true });
-												}}><RotateCcw size={16} /></button
-											>
-										{/if}
-										<button
-											bind:this={tryOnShuffle}
-											type="button"
-											class="bu-action section-action"
-											data-variant="quiet"
-											aria-label={t('common.randomLook')}
-											aria-disabled={!tryOnHeader.canShuffle}
-											title={t('common.randomLook')}
-											onclick={() => void shop?.shuffleLook()}><Shuffle size={16} /></button
-										>
 										<button
 											type="button"
 											class="bu-action section-action"
@@ -1797,9 +1771,8 @@
 													size={18}
 												/>{/if}</button
 										>
-									</div>
-								{/if}
-							{:else}<div class="overview-actions">
+									{/if}
+								{:else}
 									<span class="bu-section-count"
 										><span aria-hidden="true">{formatNumber(wornSlots.length)}</span><span
 											class="sr"
@@ -1808,25 +1781,6 @@
 												n: formatNumber(wornSlots.length)
 											})}</span
 										></span
-									>
-									{#if wornSlots.length}
-										<button
-											class="bu-action section-action"
-											data-variant="quiet"
-											aria-label={t('wardrobe.takeOffAll')}
-											title={t('wardrobe.takeOffAll')}
-											data-trail="wardrobe.takeOffAll"
-											onclick={(e) => takeOff(wornSlots, e.currentTarget)}
-											><RotateCcw size={16} /></button
-										>
-									{/if}
-									<button
-										class="bu-action section-action"
-										data-variant="quiet"
-										aria-label={t('common.randomLook')}
-										title={t('toolbar.titleRandomLookItemsAndColors')}
-										data-trail="wardrobe.randomLook"
-										onclick={randomize}><Shuffle size={16} /></button
 									>
 									<button
 										class="bu-action section-action"
@@ -1837,7 +1791,21 @@
 										onclick={() => openNewItem(own[0]?.key ?? 'head', { wear: true })}
 										><Plus size={18} /></button
 									>
-								</div>{/if}
+								{/if}
+								<button
+									type="button"
+									class="bu-action section-action section-more hover-actions-button"
+									data-variant="quiet"
+									data-trail="wardrobe.overviewMore"
+									popovertarget={overviewMenuId}
+									aria-haspopup="menu"
+									aria-expanded={overviewMenuOpen}
+									aria-label={t('experience.moreActionsFor', { name: overviewLabel })}
+									title={t('experience.moreActionsFor', { name: overviewLabel })}
+									{@attach contextMenu((source) => overviewMenu?.showPopover({ source }))}
+									><EllipsisVertical size={18} /></button
+								>
+							</div>
 						</div>
 						<div
 							id={overviewPanel}
@@ -1940,7 +1908,7 @@
 										>{t('wardrobe.itemCount', { count, n: formatNumber(count) })}</span
 									></span
 								>{/if}
-							{#if !favoritesOnly && !s.fromOthers && sectionHasGear(s)}
+							{#if !s.fromOthers}
 								<button
 									class="bu-action section-action"
 									data-variant="quiet"
@@ -1950,8 +1918,6 @@
 									title={t('wardrobe.newLowerItem', { lower })}
 									onclick={() => openNewItem(s.key)}><Plus size={18} /></button
 								>
-							{/if}
-							{#if !s.fromOthers}
 								<button
 									class="bu-action section-action section-more hover-actions-button"
 									data-variant="quiet"
@@ -2109,6 +2075,62 @@
 						</span>
 					{:else}
 						<GripVertical size={18} />{drag?.source.label}
+					{/if}
+				</div>
+			</div>
+			<div
+				id={overviewMenuId}
+				class="menu bu-popover-anchor"
+				data-placement="bottom-end"
+				popover
+				role="menu"
+				aria-label={t('experience.actionsFor', { name: overviewLabel })}
+				bind:this={overviewMenu}
+				onfocusout={(event) => {
+					const to = event.relatedTarget;
+					if (
+						overviewMenuOpen &&
+						to instanceof HTMLElement &&
+						!event.currentTarget.contains(to) &&
+						!(to.getAttribute('popovertarget') === overviewMenuId && to.matches(':active'))
+					)
+						closeOverviewMenu();
+				}}
+				ontoggle={(event) => {
+					overviewMenuOpen = event.newState === 'open';
+					popoverFocus(event);
+				}}
+			>
+				<PopoverArrow />
+				<div class="menu-surface bu-popover-surface bu-floating">
+					<button
+						class="row"
+						data-variant="quiet"
+						role="menuitem"
+						data-trail="wardrobe.randomLook"
+						aria-disabled={(tryingOn && !tryOnHeader?.canShuffle) || undefined}
+						onclick={() => {
+							if (tryingOn && !tryOnHeader?.canShuffle) return;
+							closeOverviewMenu();
+							if (tryingOn) void shop?.shuffleLook();
+							else randomize();
+						}}><Shuffle size={16} aria-hidden="true" />{t('common.randomLook')}</button
+					>
+					{#if tryingOn ? tryOnHeader?.canTakeOff : wornSlots.length}
+						<button
+							class="row"
+							data-variant="quiet"
+							role="menuitem"
+							data-trail="wardrobe.takeOffAll"
+							onclick={() => {
+								closeOverviewMenu();
+								if (tryingOn) shop?.takeOffLook();
+								else clearSlots(wornSlots);
+							}}
+							><RotateCcw size={16} aria-hidden="true" />{t(
+								tryingOn ? 'common.takeOff' : 'wardrobe.takeOffAll'
+							)}</button
+						>
 					{/if}
 				</div>
 			</div>
