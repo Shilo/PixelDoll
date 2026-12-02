@@ -17,7 +17,7 @@
 		"open": "열기"
 	},
 	"recentlyDeleted": {
-		"empty": "휴지통이 비었습니다. 휴지통으로 이동한 캐릭터, 아이템, 카테고리, 모션, 상태는 최대 30일 동안 남습니다.",
+		"empty": "휴지통이 비어 있어요.",
 		"kept": "최대 30일 동안 최대 50개까지 보관됩니다.",
 		"restoreNamed": "{name} 복원",
 		"deleteForeverNamed": "{name} 영구 삭제",
@@ -38,7 +38,9 @@
 			"category": "카테고리",
 			"move": "모션",
 			"state": "상태",
-			"outfit": "의상"
+			"outfit": "의상",
+			"shopDraft": "디자인",
+			"shopFolder": "여행 가방"
 		},
 		"errors": {
 			"gone": "이 항목은 더 이상 휴지통에 없습니다.",
@@ -54,8 +56,6 @@
 		},
 		"restoring": "복원 중…",
 		"confirmBodyCharacter": "휴지통에 있는 이 캐릭터의 다른 항목도 모두 삭제됩니다. 되돌릴 수 없습니다.",
-		"confirmRestore": "한 번 더 누르면 복원됩니다",
-		"confirmRestoreNamed": "한 번 더 누르면 {name}을(를) 복원합니다",
 		"daysLeft": {
 			"other": "{count}일 남음"
 		},
@@ -114,6 +114,7 @@
 			"title": "모든 로컬 작업을 삭제할까요?",
 			"body": "이 기기의 캐릭터, 의상, 초안, 휴지통, 활동 기록이 영구 삭제됩니다. 되돌릴 수 없습니다. 이후 PixelDoll이 새로고침됩니다.",
 			"generating": "로컬 작업을 삭제하기 전에 대기 중인 생성 작업을 완료하거나 취소하세요. 아무것도 삭제되지 않았습니다.",
+			"review": "로컬 작업을 삭제하기 전에 활동에서 미리보기를 저장하거나 버리세요. 아무것도 삭제되지 않았어요.",
 			"uncertain": "일부 PixelLab 호출이 결과 없이 청구되었을 수 있습니다. 먼저 활동에서 확인하고 지우세요. 아무것도 삭제되지 않았습니다.",
 			"otherTabs": "다른 PixelDoll 탭과 창을 닫은 후 다시 시도하세요. 아무것도 삭제되지 않았습니다.",
 			"unsupported": "이 브라우저에서는 다른 PixelDoll 탭이 닫혔는지 확인할 수 없어 아무것도 삭제되지 않았습니다.",
@@ -320,13 +321,14 @@
 		"mirrorFrom": "{name} 대칭 원본: {source}"
 	},
 	"directionProblem": {
+		"slightTurnMirror": "대칭 방향을 유지하세요. 독립적으로 사용하려면 이 방향에도 살짝 돌린 그림이 필요해요.",
 		"offCenterLayer": "이 캐릭터에는 중앙에서 벗어나 대칭을 적용할 수 없는 레이어가 있어요.",
 		"keepOne": "방향을 하나 이상 유지하세요.",
 		"duplicate": "한 방향은 한 번만 사용할 수 있어요.",
 		"unavailable": "이 캐릭터에는 해당 방향을 사용할 수 없어요.",
 		"mirrorSource": "{source} 방향을 유지하거나 {mirror} 대칭을 끄세요.",
 		"moveArtwork": "{moves} 동작에 아트워크가 있는 방향을 유지하세요.",
-		"equipmentArtwork": "{items}의 그림이 있는 방향을 하나 남기거나, 먼저 그 아이템을 휴지통으로 옮기세요."
+		"equipmentArtwork": "{items}의 그림이 있는 방향을 하나 남기세요."
 	},
 	"directionNames": {
 		"south": "남쪽",
@@ -390,9 +392,6 @@
 		"resetLowerColors": "{lower} 색상 초기화",
 		"resetCharacterColors": "캐릭터 색상 초기화",
 		"wearSomethingToChangeItsColors": "색상을 바꾸려면 아이템을 착용해 보세요.",
-		"changedCount": {
-			"other": "색상 {n}개 변경됨"
-		},
 		"resetAllColors": "모든 색상 초기화",
 		"randomAllColors": "모든 색상 무작위",
 		"materialOf": "{owner}: {material}",
@@ -456,6 +455,14 @@
 		"noGenerationDetailsWereSavedForThis": "이 캐릭터에 저장된 생성 세부 정보가 없어요."
 	},
 	"directionsSheet": {
+		"earlierArtwork": "이전 방향 다운로드",
+		"skipFit": "맞춤 건너뛰기",
+		"fitDirection": "{from}에서 {to}로 미리 보기",
+		"keepsLooks": "착용해 보기의 룩은 원래 포즈로 저장됩니다.",
+		"previewLabel": "기본 캐릭터 미리보기",
+		"previewRemoved": "{direction} 방향이 제거됩니다",
+		"confirmUnlink": "{directions}의 미러링을 끄면 현재 프레임이 독립된 방향으로 유지됩니다.",
+		"itemsWithoutArtwork": "다음 아이템은 옷장에 남지만 유지한 방향에는 그림이 없습니다: {items}.",
 		"characterUnavailable": "이 저장된 캐릭터는 더 이상 사용할 수 없어요.",
 		"removed": {
 			"other": "방향 {count}개를 제거했어요"
@@ -686,7 +693,8 @@
 		"titleDrawBehindThePreviousLayer": "이전 레이어 뒤에 그리기",
 		"backward": "뒤로",
 		"makeFor": "{move} 동작용 만들기",
-		"hideWhenWorn": "{name} 착용 중에는 선택한 아이템이 가려져요."
+		"hideWhenWorn": "{name} 착용 중에는 선택한 아이템이 가려져요.",
+		"showWholeUnder": "아래의 {slot} 전체 표시"
 	},
 	"newCharacterButton": {
 		"newCharacter": "새 캐릭터",
@@ -703,7 +711,12 @@
 		"saveALookToSwitchBetweenOutfits": "게임에서 코디를 바꿀 수 있도록 룩을 저장해 보세요.",
 		"outfitName": "코디 이름",
 		"saveCurrentLook": "현재 룩 저장",
-		"noMatchingOutfits": "일치하는 코디가 없어요"
+		"noMatchingOutfits": "일치하는 코디가 없어요",
+		"noItems": "아이템 없음",
+		"defaultColors": "기본 색상",
+		"colorsChanged": {
+			"other": "색상 {count}개 변경"
+		}
 	},
 	"pwaNotice": {
 		"readyToUpdateReloading": "업데이트 준비 완료. 다시 불러오는 중…",
@@ -836,6 +849,16 @@
 		"makeYourOwn": "직접 만들기",
 		"labelMakeMissingEquipmentFrames": "빠진 장비 프레임 만들기"
 	},
+	"tabGuidance": {
+		"ownerChanged": "PixelDoll을 관리하는 탭이 바뀌었습니다. 열려 있는 PixelDoll 탭이나 창을 확인한 후 다시 시도하세요.",
+		"checking": "이 탭에서 저장된 작업을 확인하는 중입니다.",
+		"storageBlocked": "이전 PixelDoll 탭이나 창을 닫은 후 이 탭을 새로고침하세요.",
+		"findOwner": "브라우저 탭이나 창에서 “{title}”을 찾아보세요.",
+		"findStorage": "열려 있는 PixelDoll 탭이나 창에는 {titles}이 포함됩니다.",
+		"continueHere": "이 탭에서 계속",
+		"waiting": "다른 탭에서 작업을 마칠 때까지 기다리는 중입니다.",
+		"unavailable": "이 탭에서 작업을 이어받지 못했습니다. 다른 탭에 작업이나 검토 항목이 있는지 확인한 후 다시 시도하세요."
+	},
 	"studio": {
 		"workspaceCopyTabTitle": "워크스페이스 사본 · PixelDoll",
 		"previewTitle": "출시 전 · v{version}",
@@ -870,6 +893,7 @@
 		"riderPoseMissing": "{directions} 없음",
 		"riderPoseHides": "탑승 중 숨김, 이 자세의 그림 없음: {items}",
 		"otherTab": "다른 탭",
+		"tabTitle": "탭 · {title}",
 		"updateToVVersion": "v{version} 버전으로 업데이트",
 		"pixelLabAccount": "PixelLab 계정",
 		"lightMode": "라이트 모드",
@@ -988,6 +1012,7 @@
 		"movesOffMounted": "동작은 미리보기에서 선택해요. 탑승 이동은 탈것 설정의 탑승 포즈를 따라요.",
 		"movesOffWalking": "동작은 미리보기에서 선택해요. 여기서 재생할 동작은 플레이 모드 설정에서 골라요.",
 		"tabWardrobe": "옷장",
+		"tabShop": "입어 보기",
 		"tabColors": "색상",
 		"tabOutfits": "코디",
 		"tabStates": "상태",
@@ -1217,7 +1242,9 @@
 		"notRecorded": "저장했지만 이 변경은 되돌릴 수 없어요. 일부 프레임이 더 이상 저장되어 있지 않아요.",
 		"busy": "마지막 실행 취소나 다시 실행이 끝날 때까지 기다려 주세요. 끝나지 않으면 페이지를 새로고침하세요.",
 		"notInHistory": "이 단계는 더 이상 기록에 없어요.",
-		"saveFailed": "최근 변경을 저장하지 못했어요. 저장소 오류를 해결한 다음 다시 시도하세요."
+		"saveFailed": "최근 변경을 저장하지 못했어요. 저장소 오류를 해결한 다음 다시 시도하세요.",
+		"showWholeUnder": "아래의 {name} 전체 표시",
+		"trimUnder": "아래의 {name} 다듬기"
 	},
 	"export": {
 		"sheet": {
@@ -1444,7 +1471,7 @@
 		"standingState": "서 있는 자세 상태",
 		"standingStateHint": "이 상태의 정적 방향 뷰를 사용해요.",
 		"movesTitle": "가져올 동작",
-		"movesHint": "동작은 원본 상태의 모습을 유지해요. 원하지 않는 버전은 선택을 해제하세요.",
+		"movesHint": "동작은 해당 상태의 모습을 유지해요.",
 		"stateMoves": {
 			"other": "{name} · 동작 {count}개"
 		},
@@ -1469,13 +1496,12 @@
 		"previewNamed": "{name} 미리보기",
 		"character": "캐릭터",
 		"untitledCharacter": "제목 없는 캐릭터",
-		"libraryCounts": "{directions} · {moves}",
 		"count": {
 			"states": {
 				"other": "상태 {count}개"
 			},
 			"separateItems": {
-				"other": "별도 아이템 {count}개"
+				"other": "장비 아이템 {count}개"
 			}
 		},
 		"previousCharacterPage": "이전 캐릭터 페이지",
@@ -1489,23 +1515,20 @@
 		"previewZip": "캐릭터 ZIP 미리보기",
 		"previewCharacter": "캐릭터 미리보기",
 		"preview": "미리보기",
-		"appearanceTip": "캐릭터에 그려진 옷은 장비 아래로 보일 수 있습니다.",
-		"appearanceTipPath": "가져온 후 옷을 벗기거나 바꾸려면:",
-		"appearanceTipSteps": "상단 바에서 {name} 누르기 → {action} 누르기",
+		"appearanceTip": "몸에 그려진 옷은 장비 아래로 보일 수 있어요. 나중에 바꾸려면 {action}을 사용하세요.",
 		"previewArtwork": "캐릭터 가져오기 미리보기",
 		"stalePreview": "마지막 미리보기를 표시하고 있어요. 계속하려면 선택을 업데이트하세요.",
 		"previewSummary": "{directions} · {states} · {moves} · {items}",
+		"previewSummaryNoItems": "{directions} · {states} · {moves}",
 		"updatingPreview": "미리보기 업데이트 중…",
 		"characterName": "캐릭터 이름",
-		"directionsHint": "화살표로 뷰를 유지하거나 건너뛰세요. 대칭 버튼은 반대쪽 뷰를 뒤집어요. 가져오기 전에 끄면 원본이 유지돼요. 원본이 없으면 뒤집힌 프레임이 독립 뷰로 남아요.",
+		"directionsHint": "화살표로 뷰를 유지하거나 건너뛰세요. 대칭 버튼은 반대쪽 뷰를 뒤집어요.",
 		"replaceDirectionArt": "이 사본의 {directions} 방향 원본이 가져오기로 대체돼요. 가져오기 원본은 바뀌지 않아요.",
 		"unavailablePresets": "사용할 수 없는 프리셋에는 이 ZIP에 없는 방향의 이미지가 필요합니다.",
 		"directionsToImport": "가져올 방향",
 		"previewDirection": "미리보기: {direction}",
 		"noDirections": "선택한 방향이 없어요",
 		"previewDirectionLabel": "미리보기 방향",
-		"setupNext": "가져온 뒤 포즈 리그 설정 검토",
-		"setupNextHint": "바로 장비를 착용하고, 미리 보고, 내보내거나 동작을 만들 수 있어요. 포즈 리그 설정은 나중에 캐릭터 메뉴에서 검토할 수 있어요.",
 		"saving": "로컬 사본 저장 중…",
 		"preparing": "캐릭터 준비 중…",
 		"note": "무료 · 새 로컬 사본 저장",
@@ -1515,7 +1538,6 @@
 		"untitledState": "제목 없는 상태",
 		"warning": {
 			"noRoom": "이 캐릭터는 이미지 픽셀이 너무 많아 동작용 공간을 추가하지 않았어요. 가져온 뒤 프레임 조정에서 추가하세요.",
-			"fixedBase": "장비를 맞추려면 자세 리그를 설정하세요. 동작과 상태는 설정 전에도 만들 수 있어요.",
 			"frameCounts": "“{move}” 동작은 방향마다 프레임 수가 달라요. 모든 원본 프레임과 방향 길이를 유지하려고 방향을 별도 동작으로 가져왔어요.",
 			"skippedMove": "“{move}”은(는) 제외됐어요. 애니메이션 프레임을 읽을 수 없어요. 번호가 붙은 개별 프레임으로 다시 내보내세요.",
 			"skippedDirection": "“{move}”의 {direction} 방향은 제외됐어요. 프레임이 비어 있거나, 빠져 있거나, 순서가 맞지 않아요.",
@@ -1523,7 +1545,14 @@
 			"semiAlpha": "부분적으로 투명한 가장자리를 픽셀 아트 투명도로 변환했어요.",
 			"upscaledBase": "서 있는 그림이 {scale}배 확대된 것 같습니다. 그대로 유지됩니다. 여기서 만든 아이템은 픽셀이 더 많이 들고 픽셀 크기가 섞이며 색상 교체도 덜 깔끔합니다. 가능하면 원본 1x 이미지를 가져오세요.",
 			"detailsDropped": "저장된 캐릭터 정보 일부가 손상되어 제외했어요. 필요하면 자세 리그를 다시 설정하세요.",
-			"compressedBase": "서 있는 그림이 압축되거나 다시 조정된 것 같습니다. 많은 색이 한 번만 쓰였습니다. 그대로 가져오지만, 여기서 만든 아이템은 잘라내기, 색 변경, 정렬이 더 어렵습니다. 가능하면 원본을 가져오세요."
+			"compressedBase": "서 있는 그림이 압축되거나 다시 조정된 것 같습니다. 많은 색이 한 번만 쓰였습니다. 그대로 가져오지만, 여기서 만든 아이템은 잘라내기, 색 변경, 정렬이 더 어렵습니다. 가능하면 원본을 가져오세요.",
+			"stateMovesLeftOut": "“{state}” 상태의 동작은 제외됐어요. 이 상태는 다른 캐릭터 크기나 카메라 뷰를 사용해요. 별도의 캐릭터로 가져오세요.",
+			"paperDollPoses": "기본 포즈만 가져왔어요. 종이 인형의 다른 포즈는 제외됐어요.",
+			"paperDollVariant": "“{item}” 항목은 제외됐어요. 이 내보내기에 이미지가 없어요.",
+			"paperDollLayers": "“{item}” 항목의 일부 프레임이 제외됐어요. 캐릭터 프레임에 맞지 않아요.",
+			"tooManyMoves": "처음 {kept}개의 동작만 가져왔어요. 나머지 {left}개는 제외됐어요. 캐릭터에는 서 있기 외에 동작을 최대 99개까지 넣을 수 있어요.",
+			"obliqueView": "PixelLab이 이 캐릭터를 사선 투영으로 그렸어요. 이미지는 그대로 유지돼요. 새 아이템과 동작은 높은 탑다운 카메라를 사용하니 잘 맞는지 확인하세요.",
+			"skippedOversized": "“{move}”의 {direction} 방향은 제외됐어요. 이미지가 캐릭터 프레임 밖으로 나가요."
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1575,9 +1604,43 @@
 			"frameImage": "{path} 파일이 PNG가 아니거나 가져오기 크기 한도를 넘어요.",
 			"cutPixels": "{path} 파일은 {frame}px 셀에서 표시 픽셀 {cut}개를 잃게 돼요. 더 작은 캐릭터를 가져오세요. 아트워크 크기는 조정되지 않아요.",
 			"emptyFrame": "{path} 파일은 빈 프레임이에요.",
-			"nameLength": "캐릭터 이름은 1–60자로 입력하세요."
+			"nameLength": "캐릭터 이름은 1–60자로 입력하세요.",
+			"paperDollShape": "이 종이 인형 내보내기의 paperdoll.json이 올바르지 않아요. PixelLab에서 다시 다운로드하세요.",
+			"paperDollFile": "이 종이 인형 내보내기에 {path} 파일이 없어요. PixelLab에서 다시 다운로드하세요.",
+			"pixelLabPending": "PixelLab이 아직 이 캐릭터를 만드는 중이에요. 완료된 후 다시 가져오세요.",
+			"pixelLabNotFound": "PixelLab에서 이 캐릭터를 찾을 수 없어요.",
+			"pixelLabFailed": "PixelLab이 이 캐릭터 생성을 끝내지 못해 가져올 것이 없어요.",
+			"pixelLabExport": "PixelLab 내보내기에 실패했어요({status}). 나중에 다시 시도하세요.",
+			"pixelLabTooLarge": "이 캐릭터 ZIP이 가져오기 한도인 64 MB를 넘어요.",
+			"pixelLabEmpty": "PixelLab이 빈 내보내기를 반환했어요.",
+			"noEquipment": "이 ZIP에는 PixelLab 아이템이 없어요. PixelLab에서 Export → Equipment spritesheets (ZIP)를 선택하세요."
 		},
-		"titleFile": "파일에서 가져오기"
+		"titleFile": "파일에서 가져오기",
+		"movesLeftOut": "이 방향에 이미지가 없는 동작과 상태는 제외돼요: {moves}.",
+		"movesMismatch": "이 동작들은 다른 캐릭터 크기나 카메라 뷰를 사용해요. 해당 상태를 별도의 캐릭터로 가져오세요.",
+		"equipment": {
+			"title": "개별 장비 아이템(선택)",
+			"hint": "페이퍼 돌이라면 PixelLab에서 Equipment spritesheets ZIP을 내보낸 뒤 여기에 놓아 장비를 개별 아이템으로 추가하세요.",
+			"instructions": "안내",
+			"steps": {
+				"open": "PixelLab에서 {open}를 선택하세요.",
+				"export": "캐릭터 페이지 위쪽의 {export}를 선택한 다음 {equipment}을 선택하세요.",
+				"drop": "내려받은 ZIP을 여기 아무 곳에나 놓거나 {drop}을 선택하세요."
+			},
+			"example": "PixelLab 예시",
+			"menuImage": "Equipment spritesheets (ZIP)이 강조된 PixelLab의 Export 메뉴",
+			"open": "PixelLab에서 캐릭터 열기",
+			"openName": "캐릭터 열기",
+			"zip": "장비 ZIP",
+			"drop": "ZIP을 여기에 놓거나 파일을 선택하세요",
+			"release": "놓으면 장비를 추가해요",
+			"added": {
+				"other": "장비 아이템 {count}개를 추가했어요."
+			},
+			"mismatch": {
+				"other": "이 ZIP은 다른 몸을 보여 줘요. 같은 캐릭터인지 확인하세요. 장비 아이템 {count}개를 추가했어요."
+			}
+		}
 	},
 	"incompatible": {
 		"error": {
@@ -1767,6 +1830,7 @@
 			"waist": "허리",
 			"neck": "목",
 			"shoulders": "어깨",
+			"arm_acc": "팔",
 			"accessory": "액세서리"
 		},
 		"icons": {
@@ -1779,7 +1843,6 @@
 			"hair": ["긴 땋은 머리", "짧은 뾰족 머리", "포니테일"],
 			"face_acc": ["둥근 안경", "안대", "도적 가면"],
 			"torso_inner": ["가죽 조끼", "사슬 갑옷 상의", "파란 튜닉"],
-			"arms": ["가죽 장갑", "철 건틀릿", "천 붕대"],
 			"legs": ["갈색 바지", "판금 정강이 보호대", "주름 치마"],
 			"feet": ["가죽 부츠", "샌들", "철 사바톤"],
 			"back": ["빨간 망토", "여행 배낭", "화살통"],
@@ -1791,7 +1854,9 @@
 			"waist": ["가죽 벨트", "빨간 띠", "벨트 파우치"],
 			"neck": ["금 목걸이", "울 스카프", "구슬 목걸이"],
 			"shoulders": ["강철 견갑", "털 망토"],
-			"accessory": ["황동 브로치", "리본 나비매듭", "부적 주머니"]
+			"accessory": ["황동 브로치", "리본 나비매듭", "부적 주머니"],
+			"arms": ["가죽 장갑", "철 건틀릿", "천 붕대"],
+			"arm_acc": ["가죽 팔 보호대", "강철 완갑", "천 팔 감개"]
 		},
 		"enterName": "이름을 입력하세요.",
 		"nameExists": "{name} 항목이 이미 있어요.",
@@ -1985,6 +2050,7 @@
 			"downloadZip": "캐릭터 ZIP 다운로드",
 			"downloadZipNote": "유효한 캐릭터 UUID나 PixelLab 크리에이터 링크가 필요해요. 계정 토큰 없이 공개 다운로드하며 생성은 없어요. ZIP은 검사 후 로컬에 저장돼요.",
 			"createBase": "기본 캐릭터 생성",
+			"facingRotation": "살짝 돌린 모습 그리기 · {direction}",
 			"dressFrozen": {
 				"other": "고정된 프레임에 입히기 · 프레임 {count}개"
 			},
@@ -2079,6 +2145,7 @@
 		"titleSetup": "{name}: 캐릭터 설정",
 		"titleRegistering": "{name}: 방향 준비",
 		"titleDrawing": "{name}: 캐릭터 그리기",
+		"titleFacingRotation": "{name}: {direction} 뷰를 돌리는 중",
 		"titleMoveMotion": "{name}: {move} 움직임, {direction}",
 		"titleMoveView": "{name}: {move}, {direction}",
 		"state": {
@@ -2280,6 +2347,19 @@
 		}
 	},
 	"setup": {
+		"pixelLabLink": "PixelLab 캐릭터 링크",
+		"pixelLabCharacterId": "PixelLab 캐릭터 ID",
+		"showPixelLabCharacterId": "캐릭터 ID 표시",
+		"hidePixelLabCharacterId": "캐릭터 ID 숨기기",
+		"managePixelLabLink": "PixelLab 링크 관리…",
+		"replacePixelLabLink": "링크 바꾸기",
+		"pixelLabUnlinked": "연결되지 않음",
+		"pixelLabLinked": "연결됨",
+		"viewPixelLabCharacter": "PixelLab에서 보기",
+		"pixelLabLinkHelp": "서 있는 모습이 일치하는 원본 캐릭터를 사용하세요.",
+		"pixelLabLinkSaved": "PixelLab 링크를 저장했어요.",
+		"pixelLabLinkBusy": "진행 중인 생성을 마친 후 PixelLab 링크를 바꾸세요.",
+		"pixelLabLinkReview": "보류 중인 모션 검토를 마친 후 PixelLab 링크를 바꾸세요.",
 		"warnings": {
 			"headroom": "{direction} 방향은 머리 위 여유가 {count} px뿐이에요. 높은 헤어스타일이나 모자에는 더 큰 프레임이 필요할 수 있어요.",
 			"keptFrames": "{name}: 기존 프레임을 유지해요. 설정 후 다시 만들면 이후 동작에도 애니메이션을 적용할 수 있어요.",
@@ -2295,7 +2375,7 @@
 		"cameraDefault": "저장된 카메라가 없어 자세 등록은 낮은 탑다운 카메라의 휴머노이드 리그를 사용해요. 설정을 시작하기 전에 이 뷰가 아트워크와 맞는지 확인하세요.",
 		"previewLabel": "리그 설정용 서 있는 참조",
 		"standingHelp": "장비를 맞출 때 쓰는 기본 자세예요.",
-		"reconnect": "PixelLab에 다시 연결",
+		"reconnect": "PixelLab에 등록",
 		"standingReference": "서 있는 참조",
 		"changeStanding": "다른 서 있는 자세 선택",
 		"chooseRest": "모든 방향이 있는 선명한 서 있는 자세를 사용하세요. 첫 프레임이 참조예요.",
@@ -2315,7 +2395,6 @@
 		"keepWorking": "계속 작업할 수 있어요. 다시 불러오면 설정이 재개돼요.",
 		"pixelsUnchanged": "기존 픽셀은 그대로 유지돼요",
 		"setUpRig": "리그 설정",
-		"setUp": "설정",
 		"steps": {
 			"joints": "모든 프레임에서 관절 찾는 중",
 			"register": "서 있는 뷰 연결 중",
@@ -2350,6 +2429,8 @@
 			"creationIdentityBelongsAnother": "이 생성 ID는 다른 저장 캐릭터에 속해 있어요. 둘 다 보관하려면 새 캐릭터를 시작하세요.",
 			"creationAttemptSavedFingerprint": "이 생성 시도에 저장된 지문이 없어요.",
 			"creationAttemptInvalidProject": "이 생성 시도의 프로젝트 ID가 잘못됐어요. 새 캐릭터를 시작하세요.",
+			"facingAngleUnavailable": "각도를 설정하려면 측면 카메라를 선택하고 동쪽이나 서쪽만 선택하세요.",
+			"facingAngleFrame": "PixelLab에서 {direction} 방향의 살짝 돌린 모습을 만들지 못했어요.",
 			"reviewedJointCheckHashes": "검토한 관절 검사 해시가 잘못됐어요. 몸체 프레임과 비용을 다시 검토하세요.",
 			"jointCheckRecoveryIntent": "관절 검사 복구 의도가 잘못됐어요.",
 			"bodyColorRepairIntent": "몸체 색상 복구 의도가 잘못됐어요.",
@@ -2582,6 +2663,14 @@
 			"directionsSection": "캐릭터 방향",
 			"directionsHelp": "유지하고 애니메이션할 뷰를 선택하세요. V3는 먼저 여덟 개 원본 뷰를 모두 만들어요. 연결된 대칭 버튼은 가로 파트너를 대칭 복사하고, 파란 대칭 버튼은 파생 뷰를 표시하므로 그곳에서는 손이 바뀌어요(주 손 검은 왼손에 나타나요). 독립 8로 만든 캐릭터는 각 손을 유지해요. 끄면 해당 뷰의 원본 아트워크를 사용해요. 한 방향만 쓰려면 사이드 스크롤러 2를 선택하고 W를 끄세요.",
 			"directionPresets": "방향 프리셋",
+			"facingAngle": {
+				"help": "고급 설정의 AI 모델로 캐릭터를 그립니다. 살짝 돌리기는 PixMiniMax로 22.5°를 목표로 합니다. 실제 각도는 달라질 수 있습니다.",
+				"label": "캐릭터 각도",
+				"profile": "측면",
+				"slight": "살짝 돌림",
+				"threeQuarter": "사선",
+				"degrees": "{angle}°"
+			},
 			"facingDirections": "방향",
 			"modelHelp": "캐릭터를 그리는 PixelLab 모델이에요. 모델마다 지원하는 몸체 크기와 옵션이 달라서 컨트롤도 함께 바뀌어요. 모든 모델이 V3로 캐릭터를 등록하므로 동작과 아이템은 같게 작동해요.",
 			"outlineHelp": "Character V3용 외곽선 스타일 안내예요. 모델이 정확히 따르지 않을 수 있어요.",
@@ -2784,7 +2873,20 @@
 		"moreTemplates": "더 많은 템플릿",
 		"moreTemplatesHelp": "PixelLab 자체 모션이에요. 템플릿은 텍스트 대신 사용되고, PixelLab에 등록된 캐릭터가 필요하며, 설명으로 만드는 모션보다 비용이 더 들어요.",
 		"chooseTemplate": "템플릿 선택…",
-		"templateUnavailable": "템플릿을 쓰려면 PixelLab에 등록된 캐릭터의 Skeleton V3 모션이 필요하고, 시작 프레임이 없어야 해요.",
+		"templateUnavailableSlightTurn": "살짝 돌린 캐릭터의 모션에는 저장된 이미지를 사용합니다. 모션을 만들려면 설명을 선택하세요.",
+		"templateNeedsStanding": "템플릿을 사용하려면 서 있는 자세를 선택하고 업로드한 시작 프레임을 지우세요.",
+		"templateNeedsCharacter": "템플릿은 원본 캐릭터의 서 있는 이미지를 사용합니다.",
+		"templateLink": "PixelLab 캐릭터 연결",
+		"templateLinkInput": "PixelLab 캐릭터 ID 또는 제작 페이지 링크",
+		"templateLinkInvalid": "PixelLab 캐릭터 ID 또는 제작 페이지 링크를 입력하세요.",
+		"templateLinkMismatch": "서 있는 모습이 일치하지 않아요. 원본 캐릭터와 자세의 링크인지 확인하세요.",
+		"templateLinkChanged": "확인하는 동안 캐릭터가 바뀌었어요. 캐릭터 설정을 다시 열고 시도하세요.",
+		"templateScope": "PixelLab 템플릿을 쓰려면 마네킹 캐릭터의 서 있는 모습이 일치해야 해요.",
+		"templateAccessChanged": "PixelLab 템플릿 접근 권한이 바뀌었어요. 새 모션을 열어 예상 비용을 다시 확인하세요.",
+		"templateRedrawAll": "유지할 방향에는 다른 모션이 쓰였어요. 이 모션을 다시 그리려면 모든 방향을 선택하세요.",
+		"templateConnect": "PixelLab에 연결해 템플릿을 사용할 수 있는지 확인하세요.",
+		"templateAccessDenied": "PixelLab에서 이 캐릭터를 열 수 없었어요. 캐릭터가 아직 있는지 확인하고 소유한 계정에 연결하세요.",
+		"templateChecking": "PixelLab에서 이 캐릭터에 접근할 수 있는지 확인 중…",
 		"describeMotion": "움직임 설명",
 		"motionOnly": "몸체의 움직임만 설명하세요. 무기와 소품은 아이템으로 추가하세요.",
 		"motionModelHelp": "Skeleton V3는 몸과 장비에 같은 포즈를 사용해요. V3와 PixMiniMax는 몸을 먼저 그리고, 이후 PixelDoll이 장비에 사용할 포즈를 찾아요.",
@@ -2874,10 +2976,50 @@
 			"itemMoveSaveConflictAlso": "프레임을 생성하는 동안 이 캐릭터나 아이템이 바뀌었어요. 기존 그림은 그대로 두었고, 완성된 프레임은 활동에 남아 있어요. 다른 방향도 멈췄어요: {reason}",
 			"keepWithoutStanding": "이 아이템은 디자인의 기준이 된 동작에 빠진 프레임이 있어 그 동작 없이 유지할 수 없어요. 그 동작을 표시하고 아이템 복구나 아이템 다시 그리기가 있으면 사용하거나, 아이템을 다시 만드세요.",
 			"keepWithoutNothingLeft": "이 아이템에는 유지할 수 있는 완전한 동작이 없어요. 대신 빠진 프레임을 만드세요.",
+			"variantChanged": "캐릭터 또는 장비 카테고리가 변경됐어요. 현재 캐릭터의 변형을 다시 만들어 주세요.",
+			"variantCount": "이 장비 프레임에 맞는 미리보기 수를 선택해 주세요.",
+			"variantSource": "디자인을 만들려면 캐릭터의 서 있는 모습이 필요해요.",
+			"variantOutput": "이 미리보기의 프레임이 누락되었거나 잘못됐어요.",
 			"savedFrameMissing": "이 아이템의 저장된 프레임이 저장소에 없어요.",
 			"itemSheetChanged": "시트 가격을 계산한 뒤 이 아이템이나 동작이 바뀌었어요. 아이템을 다시 열어 한 번 더 검토하세요. 생성은 요청하지 않았어요.",
 			"itemSheetNoView": "PixelLab이 어떤 뷰에도 아이템을 그리지 않아 아무것도 보관하지 않았어요. 시트는 활동에 남아 있어요."
 		}
+	},
+	"itemDrafts": {
+		"fitPreview": "맞춤 미리 보기",
+		"originalPose": "원래 포즈",
+		"addFittedCopy": "맞춤 사본을 옷장에 추가",
+		"count": {
+			"other": "디자인 {n}개"
+		},
+		"preview": "입어 보기",
+		"sourcePose": "원본 자세 · {pose}",
+		"finish": "{name}을(를) 옷장에 추가",
+		"preserve": "이 디자인의 서 있는 모습을 다른 각도에서도 그립니다. 나중에 옷장에서 동작에 추가할 수 있어요.",
+		"generateFrames": "옷장에 추가 · {estimate}",
+		"currentOutfit": "현재 코디",
+		"previews": "디자인",
+		"add": "옷장에 추가",
+		"addFree": "옷장에 추가 · 무료",
+		"reviewFinish": "{name}을(를) 옷장에 추가… · {estimate}",
+		"finishUnavailable": "지금은 이 디자인을 추가할 수 없어요.",
+		"newPreviews": "새 디자인",
+		"newLooksDescription": "같은 아이템의 여러 디자인을 미리 보고, 마음에 드는 디자인을 완성하세요.",
+		"referenceSent": "참조 이미지가 PixelLab로 전송됩니다.",
+		"itemName": "아이템 이름",
+		"quantity": "디자인 개수",
+		"generateCost": "디자인 만들기 · {estimate}",
+		"generate": "디자인 만들기",
+		"what": "이것은 무엇인가요?",
+		"added": "옷장에 추가했어요 · {name}",
+		"shopDemo": "캐릭터를 복사해 나만의 디자인을 입어 보세요.",
+		"trashDraftBody": "설정 → 휴지통에서 이 디자인을 복원할 수 있어요.",
+		"trashFolderBody": "여행 가방과 안의 디자인을 함께 휴지통으로 옮깁니다. 설정 → 휴지통에서 복원할 수 있어요.",
+		"trashPendingWork": "PixelLab이 다 그린 후에 휴지통으로 옮기세요.",
+		"restoreFolderFirst": "여행 가방을 먼저 복원한 다음 이 디자인을 복원하세요.",
+		"restoreConflict": "이 디자인이나 여행 가방이 이미 저장된 항목과 충돌합니다.",
+		"finishShort": "옷장에 추가… · {estimate}",
+		"fittingStage": "캐릭터 착용 미리보기"
 	},
 	"newItem": {
 		"drawing": "맞춤 방식",
@@ -2973,7 +3115,7 @@
 		"changed": "이미지나 예상 비용이 바뀌었어요. 편집 내용을 다시 확인하세요.",
 		"keptDirections": "이 사본은 다음 방향에 원본 그림을 유지합니다: {directions}.",
 		"incomplete": "일부 편집 이미지를 가져오지 못했어요. 활동에서 세부 정보를 보거나 받은 결과를 다운로드하세요.",
-		"reviewPending": "원본을 변경하기 전에 외형 미리보기를 저장하거나 버리세요.",
+		"reviewPending": "원본을 변경하기 전에 활동에서 외형 미리보기를 저장하거나 버리세요.",
 		"discardNotice": "미리보기를 버릴까요? PixelLab 요금은 그대로 적용돼요.",
 		"titleOf": "{name}의 편집된 복사본"
 	},
@@ -3289,6 +3431,8 @@
 		"notLiftable": "올려도 맞지 않아요: 모션이 옆이나 위에서 잘려 있어요."
 	},
 	"createReview": {
+		"keepThreeQuarter": "사선 뷰 사용",
+		"retrySlightTurn": "살짝 돌린 모습 다시 그리기",
 		"resume": "결제된 결과로 계속",
 		"lift": "올려서 맞추기",
 		"liftDetail": "{size}px 프레임 안에서 모든 방향의 이미지를 {px}px 올려요.",
@@ -3525,7 +3669,12 @@
 	},
 	"itemImport": {
 		"title": "아이템 가져오기",
-		"intro": "캐릭터의 ZIP, 백업 또는 공유된 캐릭터. 아이템이 이 캐릭터에 맞으면 무료예요.",
+		"intro": "PixelDoll ZIP, 백업, 공유된 캐릭터 또는 PixelLab 페이퍼 돌의 Equipment spritesheets ZIP. 아이템이 이 캐릭터에 맞으면 무료예요.",
+		"drop": "여기에 ZIP을 놓으세요",
+		"steps": {
+			"open": "PixelLab에서 캐릭터를 여세요.",
+			"drop": "내려받은 ZIP을 여기에 놓거나 {choose}을 선택하세요."
+		},
 		"empty": "이 ZIP에는 완성된 아이템이 없어요.",
 		"skipped": {
 			"other": "아이템 {count}개를 읽을 수 없어요."
@@ -3796,10 +3945,28 @@
 		"generateItemsBody": "이 동작의 **{menu} 더 많은 옵션**을 열고 **보기 및 편집**을 선택한 뒤 **아이템 생성**을 선택하면 이 동작에 맞는 장비를 그려 줘요.",
 		"addMoveTitle": "동작 추가",
 		"addMoveBody": "Idle, Walk, Attack 같은 동작으로 캐릭터를 움직여 보세요.",
+		"addDraftsTitle": "여러 디자인 입어 보기",
+		"addDraftsBody": "**새 디자인**을 선택하고 아이템 하나를 설명해 여러 변형을 만들어 보세요. 입어 보고 마음에 드는 것을 옷장에 추가하세요.",
 		"addStateTitle": "상태 추가",
 		"addStateBody": "공격 준비 자세, 걷는 도중, 앉은 자세처럼 동작의 시작점이 될 **새 정지 포즈**를 만들어요."
 	},
 	"modelPicker": {
+		"itemStanding": {
+			"automatic": "자동으로 선택",
+			"autoDetail": "아이템과 만들 외형 수에 맞춰 모델을 선택합니다.",
+			"autoLimit": "요청마다 사용하는 모델이 달라질 수 있습니다.",
+			"flash": "한 방향 장비",
+			"flashDetail": "횡스크롤처럼 한 방향 캐릭터의 장비를 적은 비용으로 만듭니다.",
+			"flashLimit": "작은 세부 요소가 빠지거나 추가될 수 있습니다.",
+			"pro": "모든 캐릭터용 장비",
+			"proDetail": "지원되는 모든 캐릭터에 사용할 수 있으며 참고 이미지를 따를 수 있습니다.",
+			"proLimit": "한 번에 외형을 하나만 만듭니다.",
+			"unavailable": "이 아이템에는 Pro Flash를 사용할 수 없습니다.",
+			"categoryLimit": "캐릭터가 착용하는 아이템에 Pro Flash를 사용하세요.",
+			"sizeLimit": "이 프레임 크기에서는 Pro Flash를 사용할 수 없습니다.",
+			"viewLimit": "한 방향으로 그린 캐릭터에서만 사용할 수 있습니다.",
+			"choose": "계속하려면 고급 설정에서 다른 AI 모델을 선택하세요."
+		},
 		"title": "AI 모델",
 		"itemMoveTitle": "AI 모델",
 		"itemMoveSettingsTitle": "동작에 아이템 추가",

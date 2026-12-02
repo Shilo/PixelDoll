@@ -59,6 +59,7 @@
 	);
 	const offer = $derived(fits?.[choice]);
 	const access = $derived(itemOfferAccess(m, offer?.specs ?? []));
+	const canGenerate = $derived(offer?.gens != null && !access.error && !ui.waitingForTab);
 
 	/** Opens the menu for an item, anchored to its tile. */
 	export function show(id: string, tile: HTMLElement, wrap?: (change: () => void) => void) {
@@ -83,7 +84,7 @@
 			close();
 	});
 	function generate() {
-		if (!offer?.specs.length || access.error) return;
+		if (!canGenerate || !offer?.specs.length) return;
 		const fit = [projectId, clip, offer.specs, access.minimumTier] as const;
 		close();
 		queueQuickFit(...fit);
@@ -130,7 +131,7 @@
 					class="row bu-action"
 					data-variant="quiet"
 					role="menuitem"
-					disabled={offer?.gens == null || !!access.error || ui.waitingForTab}
+					aria-disabled={!canGenerate || undefined}
 					data-trail="itemChoice.generate"
 					onclick={generate}
 					><Sparkles size={16} aria-hidden="true" />{t('itemGeneration.methodOnMove', {

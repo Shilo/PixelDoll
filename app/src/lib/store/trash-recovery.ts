@@ -5,12 +5,17 @@ import { artworkRefs, pruneHistory } from './workspace.ts';
 import { restoreMove } from '../rig/moves.ts';
 import { stableStringify } from '../image/hash.ts';
 import { reconcileItemSlots } from '../dress/project.ts';
+import { itemExportIdTaken } from './identity.ts';
+import { retargetShopBatches, shopCandidateKey, validShopBatch } from './shop-batches.ts';
 import type { Preset } from './manifest.ts';
 import {
 	RECENTLY_DELETED_PREFIX,
 	claimedId,
 	expired,
 	lineageOf,
+	isShopKind,
+	readShopBatch,
+	shopConflict,
 	readEntry,
 	restoreDeletedDrafts,
 	type RecentlyDeleted
@@ -18,23 +23,27 @@ import {
 
 /** Permanently delete one entry, with the child entries of a character (they could never be restored without it). Its
  *  artwork is released by the next idle sweep, which is where every delete leaves it. */
-export async function deleteForever(id: string): Promise<void> {
+export async function deleteForever(id: string): Promise<RecentlyDeleted | undefined> {
 	if (!id.startsWith(RECENTLY_DELETED_PREFIX)) throw new Error('Not a recently deleted entry.');
-	const values = await db.all<unknown>('projects');
-	const entry = readEntry(values.find((value) => claimedId(value) === id));
-	const doomed = new Set([id]);
-	if (entry?.kind === 'character')
-		for (const value of values) {
-			const child = readEntry(value);
-			const loose = value as { kind?: unknown; projectId?: unknown };
-			const projectId = child?.projectId ?? loose?.projectId;
-			const kind = child?.kind ?? loose?.kind;
-			if (kind === 'character' || projectId !== entry.projectId) continue;
-			if (child && child.lineageId !== entry.lineageId) continue;
-			const childId = child?.id ?? claimedId(value);
-			if (childId && childId !== entry.id) doomed.add(childId);
-		}
-	await Promise.all([...doomed].map((key) => db.del('projects', key)));
+	let removed: RecentlyDeleted | undefined;
+	await db.deleteProjectRecords((values) => {
+		const entry = readEntry(values.find((value) => claimedId(value) === id));
+		removed = entry;
+		const doomed = new Set([id]);
+		if (entry?.kind === 'character')
+			for (const value of values) {
+				const child = readEntry(value);
+				const loose = value as { kind?: unknown; projectId?: unknown };
+				const projectId = child?.projectId ?? loose?.projectId;
+				const kind = child?.kind ?? loose?.kind;
+				if (kind === 'character' || projectId !== entry.projectId) continue;
+				if (child && child.lineageId !== entry.lineageId) continue;
+				const childId = child?.id ?? claimedId(value);
+				if (childId && childId !== entry.id) doomed.add(childId);
+			}
+		return doomed;
+	});
+	return removed;
 }
 
 const artworkHexes = (e: RecentlyDeleted) => {
@@ -60,25 +69,25 @@ async function availableArtwork(e: RecentlyDeleted): Promise<(hex: string) => bo
 	return has;
 }
 
-const gone = (key: string) =>
+export const gone = (key: string) =>
 	new LocalizedError('This is no longer in Trash.', 'recentlyDeleted.errors.gone', {
 		key
 	}) as LocalizedError & { key: string };
 
-const expiredError = () =>
+export const expiredError = () =>
 	new LocalizedError(
 		'Deleted items are kept for 30 days. This one has expired.',
 		'recentlyDeleted.errors.expired'
 	);
 
-const missingArtworkError = (name: string, count: number) =>
+export const missingArtworkError = (name: string, count: number) =>
 	new LocalizedError(
 		'Some saved artwork for this is no longer on this device, so it cannot be restored.',
 		'recentlyDeleted.errors.missingArtwork',
 		{ name, count }
 	);
 
-const wrongKind = () =>
+export const wrongKind = () =>
 	new LocalizedError(
 		'That deleted item belongs to a character. Restore the character first.',
 		'recentlyDeleted.errors.wrongKind'
@@ -94,7 +103,7 @@ export async function restoreParts(id: string): Promise<{
 }> {
 	const entry = readEntry(await db.get<unknown>('projects', id));
 	if (!entry) throw gone(id);
-	if (entry.kind === 'character') throw wrongKind();
+	if (entry.kind === 'character' || isShopKind(entry.kind)) throw wrongKind();
 	if (expired(entry)) throw expiredError();
 	const has = await availableArtwork(entry);
 	let out:
@@ -113,7 +122,8 @@ export async function restoreParts(id: string): Promise<{
 		(rec, related) => {
 			const e = readEntry(related(id));
 			if (!e) throw gone(id);
-			if (e.kind === 'character') throw wrongKind();
+			if (expired(e)) throw expiredError();
+			if (e.kind === 'character' || isShopKind(e.kind)) throw wrongKind();
 			pruneHistory(e.before.manifest, has);
 			if (!rec?.manifest)
 				throw new LocalizedError('This character is no longer saved.', 'detailsSheet.notSaved');
@@ -178,7 +188,9 @@ export async function restoreMoveEntry(id: string): Promise<{ name: string; proj
 					'This character changed before the move could be restored. Try again.',
 					'moveRemoval.concurrentEdit'
 				);
-			if (!readEntry(related(id))) throw gone(id);
+			const fresh = readEntry(related(id));
+			if (!fresh) throw gone(id);
+			if (expired(fresh)) throw expiredError();
 			rec.manifest = next.manifest;
 			rec.skeletons = next.skeletons;
 			rec.rigQa = next.rigQa;
@@ -209,6 +221,7 @@ export async function restoreOutfitEntry(
 		(rec, related) => {
 			const fresh = readEntry(related(id));
 			if (!fresh) throw gone(id);
+			if (expired(fresh)) throw expiredError();
 			// The key may now hold another character (this one restored as a copy elsewhere): only its own lineage takes it.
 			if (!rec?.manifest || fresh.projectId !== rec.id || fresh.lineageId !== lineageOf(rec))
 				throw new LocalizedError('This character is no longer saved.', 'detailsSheet.notSaved');
@@ -237,7 +250,97 @@ export async function restoreOutfitEntry(
 	return { name: entry.name, projectId: entry.projectId, preset: restored! };
 }
 
-interface RestoredCharacter {
+/** Restore just what's in the entry. The shared paid preview keeps its original indices. */
+export async function restoreShopEntry(id: string): Promise<{ name: string; projectId: string }> {
+	const entry = readEntry(await db.get<unknown>('projects', id));
+	if (!entry || !isShopKind(entry.kind)) throw gone(id);
+	if (expired(entry)) throw expiredError();
+	const batchId = entry.scope.shopBatchId!;
+	const project = await db.get<StoredProject>('projects', entry.projectId);
+	const folderId = project?.shopTrashFolders?.[batchId];
+	let name = entry.name;
+	await db.update<StoredProject>(
+		'projects',
+		entry.projectId,
+		(rec, related) => {
+			const fresh = readEntry(related(id));
+			if (!fresh || fresh.kind !== entry.kind || fresh.scope.shopBatchId !== batchId)
+				throw gone(id);
+			if (expired(fresh)) throw expiredError();
+			if (!rec?.manifest || fresh.projectId !== rec.id || fresh.lineageId !== lineageOf(rec))
+				throw new LocalizedError('This character is no longer saved.', 'detailsSheet.notSaved');
+			if (rec.shopTrashFolders?.[batchId] !== folderId) throw shopConflict();
+			if (fresh.kind === 'shop-draft') {
+				const folder = folderId ? readEntry(related(folderId)) : undefined;
+				if (
+					folder?.kind === 'shop-folder' &&
+					folder.scope.shopBatchId === batchId &&
+					folder.projectId === fresh.projectId &&
+					folder.lineageId === fresh.lineageId &&
+					!expired(folder)
+				)
+					throw new LocalizedError(
+						'Restore the folder first, then restore this draft.',
+						'itemDrafts.restoreFolderFirst'
+					);
+			}
+			const snapshot = readShopBatch(fresh)!;
+			const current = rec.itemVariations?.[batchId];
+			const keys = Array.from({ length: snapshot.plan.count }, (_, i) =>
+				shopCandidateKey(batchId, i)
+			);
+			const selected =
+				fresh.kind === 'shop-draft'
+					? fresh.scope.shopCandidateIds!
+					: keys.filter(
+							(key) => !snapshot.accepted.includes(key) && !snapshot.discarded?.includes(key)
+						);
+			const wardrobe = rec.manifest.items;
+			if (
+				selected.some(
+					(key) => wardrobe.some((item) => item.id === key) || itemExportIdTaken(wardrobe, key, key)
+				)
+			)
+				throw shopConflict();
+			if (fresh.kind === 'shop-folder') {
+				if (current || folderId !== id) throw shopConflict();
+			} else {
+				const art = fresh.scope.shopArt!;
+				if (current) {
+					if (
+						!validShopBatch(current, batchId, rec.id) ||
+						current.receiptId !== snapshot.receiptId ||
+						stableStringify([current.input, current.plan]) !==
+							stableStringify([snapshot.input, snapshot.plan]) ||
+						selected.some((key) => !current.discarded?.includes(key)) ||
+						(current.acceptedArt?.includes(art) && !snapshot.acceptedArt?.includes(art))
+					)
+						throw shopConflict();
+					current.discarded = current.discarded?.filter((key) => !selected.includes(key));
+					current.discardedArt = current.discardedArt?.filter((hash) => hash !== art);
+					Object.assign(current.finishes, snapshot.finishes);
+				} else {
+					// Missing siblings can be restored separately from their own entries. Accepted siblings stay accepted.
+					snapshot.discarded = keys.filter(
+						(key) => !selected.includes(key) && !snapshot.accepted.includes(key)
+					);
+					snapshot.discardedArt = snapshot.discardedArt?.filter((hash) => hash !== art);
+				}
+			}
+			(rec.itemVariations ??= {})[batchId] = current ?? snapshot;
+			if (rec.shopTrashFolders) delete rec.shopTrashFolders[batchId];
+			rec.savedAt = new Date().toISOString();
+			name = fresh.name;
+			return rec;
+		},
+		entry.kind === 'shop-draft' && folderId ? [id, folderId] : [id],
+		undefined,
+		[id]
+	);
+	return { name, projectId: entry.projectId };
+}
+
+export interface RestoredCharacter {
 	/** The key it is saved under now: its own, or a new one when that key was taken meanwhile. */
 	id: string;
 	name: string;
@@ -268,6 +371,7 @@ export async function restoreCharacter(
 		record.id = next;
 		// The key is a fresh one, so the character is a copy from here on: it says so, and its name says why.
 		if (taken) {
+			retargetShopBatches(record, next);
 			record.manifest.name = options.copyName(record.manifest.name);
 			record.restoredFrom = {
 				id: e.lineageId,
@@ -283,8 +387,16 @@ export async function restoreCharacter(
 		// readEntry would reject them against their new key and they would vanish from the list.
 		for (const r of records) {
 			const child = readEntry(r);
-			if (!child || child.kind === 'character' || child.projectId !== e.projectId) continue;
-			projects.put({ ...child, projectId: next, before: { ...child.before, id: next } }, child.id);
+			if (
+				!child ||
+				child.kind === 'character' ||
+				child.projectId !== e.projectId ||
+				child.lineageId !== e.lineageId
+			)
+				continue;
+			child.projectId = child.before.id = next;
+			if (taken) retargetShopBatches(child.before, next);
+			projects.put(child, child.id);
 		}
 		const drafts = restoreDeletedDrafts(
 			projects,

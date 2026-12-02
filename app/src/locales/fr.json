@@ -18,7 +18,7 @@
 		"open": "Ouvrir"
 	},
 	"recentlyDeleted": {
-		"empty": "Rien ici. Les personnages, objets, catégories, mouvements et états que vous déplacez vers la corbeille restent jusqu’à 30 jours.",
+		"empty": "La corbeille est vide.",
 		"kept": "Conservé jusqu’à 30 jours, jusqu’à 50 entrées.",
 		"restoreNamed": "Restaurer {name}",
 		"deleteForeverNamed": "Supprimer {name} définitivement",
@@ -41,7 +41,9 @@
 			"category": "Catégorie",
 			"move": "Mouvement",
 			"state": "État",
-			"outfit": "Tenue"
+			"outfit": "Tenue",
+			"shopDraft": "Modèle",
+			"shopFolder": "Valise"
 		},
 		"errors": {
 			"gone": "Ce n’est plus dans la corbeille.",
@@ -57,8 +59,6 @@
 		},
 		"restoring": "Restauration…",
 		"confirmBodyCharacter": "Tout le reste de ce personnage dans la corbeille est aussi supprimé. Action irréversible.",
-		"confirmRestore": "Appuyez à nouveau pour restaurer",
-		"confirmRestoreNamed": "Appuyez à nouveau pour restaurer {name}",
 		"daysLeft": {
 			"one": "reste {count} jour",
 			"other": "restent {count} jours"
@@ -121,6 +121,7 @@
 			"title": "Supprimer tout le travail local ?",
 			"body": "Les personnages, tenues, brouillons, la corbeille et l’activité de cet appareil sont supprimés définitivement. Action irréversible. PixelDoll se recharge ensuite.",
 			"generating": "Terminez ou ignorez les générations en attente avant de supprimer le travail local. Rien n’a été supprimé.",
+			"review": "Enregistrez ou abandonnez vos aperçus dans Activité avant de supprimer le travail local. Rien n’a été supprimé.",
 			"uncertain": "Certains appels PixelLab ont peut-être été facturés sans résultat. Vérifiez-les et effacez-les d’abord dans Activité. Rien n’a été supprimé.",
 			"otherTabs": "Fermez les autres onglets et fenêtres PixelDoll, puis réessayez. Rien n’a été supprimé.",
 			"unsupported": "Ce navigateur ne peut pas confirmer que les autres onglets PixelDoll sont fermés : rien n’a été supprimé.",
@@ -327,13 +328,14 @@
 		"mirrorFrom": "Vue {name} en miroir de la vue {source}"
 	},
 	"directionProblem": {
+		"slightTurnMirror": "Gardez la vue en miroir. Elle a besoin de sa propre image légèrement tournée pour être utilisée seule.",
 		"offCenterLayer": "Ce personnage possède un calque décentré qui ne peut pas être retourné.",
 		"keepOne": "Conservez au moins une direction.",
 		"duplicate": "Chaque direction ne peut être utilisée qu’une seule fois.",
 		"unavailable": "Cette direction n’est pas disponible pour ce personnage.",
 		"mirrorSource": "Conservez la vue {source} ou désactivez le miroir pour la vue {mirror}.",
 		"moveArtwork": "Conservez une direction avec des images pour {moves}.",
-		"equipmentArtwork": "Gardez une direction avec un visuel pour {items}, ou placez d’abord ces objets dans la corbeille."
+		"equipmentArtwork": "Gardez une direction avec un visuel pour {items}."
 	},
 	"directionNames": {
 		"south": "Sud",
@@ -397,10 +399,6 @@
 		"resetLowerColors": "Réinitialiser les couleurs : {lower}",
 		"resetCharacterColors": "Rétablir les couleurs du personnage",
 		"wearSomethingToChangeItsColors": "Portez un objet pour changer ses couleurs.",
-		"changedCount": {
-			"one": "{n} couleur modifiée",
-			"other": "{n} couleurs modifiées"
-		},
 		"resetAllColors": "Réinitialiser toutes les couleurs",
 		"randomAllColors": "Toutes les couleurs au hasard",
 		"materialOf": "{owner} : {material}",
@@ -465,6 +463,14 @@
 		"noGenerationDetailsWereSavedForThis": "Aucun détail de génération n’a été enregistré pour ce personnage."
 	},
 	"directionsSheet": {
+		"earlierArtwork": "Télécharger les directions précédentes",
+		"skipFit": "Passer l’ajustement",
+		"fitDirection": "Aperçu de {from} sur {to}",
+		"keepsLooks": "Les looks à essayer restent enregistrés dans leur pose d’origine.",
+		"previewLabel": "Aperçu du personnage de base",
+		"previewRemoved": "La direction {direction} sera supprimée",
+		"confirmUnlink": "Désactiver la symétrie pour {directions} conserve les images actuelles comme vue indépendante.",
+		"itemsWithoutArtwork": "Ces objets restent dans votre garde-robe, mais n’auront plus de visuel dans les directions conservées : {items}.",
 		"characterUnavailable": "Ce personnage enregistré n’est plus disponible.",
 		"removed": {
 			"one": "{count} direction supprimée",
@@ -710,7 +716,8 @@
 		"titleDrawBehindThePreviousLayer": "Placer derrière le calque précédent",
 		"backward": "Reculer",
 		"makeFor": "Créer pour {move}",
-		"hideWhenWorn": "Les objets cochés sont masqués quand {name} est porté."
+		"hideWhenWorn": "Les objets cochés sont masqués quand {name} est porté.",
+		"showWholeUnder": "Afficher {slot} en entier dessous"
 	},
 	"newCharacterButton": {
 		"newCharacter": "Nouveau personnage",
@@ -727,7 +734,13 @@
 		"saveALookToSwitchBetweenOutfits": "Enregistrez un look pour passer d’une tenue à l’autre dans votre jeu.",
 		"outfitName": "Nom de la tenue",
 		"saveCurrentLook": "Enregistrer le look actuel",
-		"noMatchingOutfits": "Aucune tenue correspondante"
+		"noMatchingOutfits": "Aucune tenue correspondante",
+		"noItems": "Aucun objet",
+		"defaultColors": "Couleurs par défaut",
+		"colorsChanged": {
+			"one": "{count} couleur modifiée",
+			"other": "{count} couleurs modifiées"
+		}
 	},
 	"pwaNotice": {
 		"readyToUpdateReloading": "Prêt pour la mise à jour. Rechargement…",
@@ -861,6 +874,16 @@
 		"makeYourOwn": "Créer le vôtre",
 		"labelMakeMissingEquipmentFrames": "Créer les images d’équipement manquantes"
 	},
+	"tabGuidance": {
+		"ownerChanged": "L’onglet qui gère PixelDoll a changé. Vérifiez vos onglets ou fenêtres PixelDoll, puis réessayez.",
+		"checking": "Vérification du travail enregistré dans cet onglet.",
+		"storageBlocked": "Fermez les anciens onglets ou fenêtres PixelDoll, puis rechargez celui-ci.",
+		"findOwner": "Cherchez « {title} » dans les onglets ou fenêtres du navigateur.",
+		"findStorage": "Parmi les onglets ou fenêtres ouverts de PixelDoll figurent {titles}.",
+		"continueHere": "Continuer dans cet onglet",
+		"waiting": "En attente de la fin du travail dans l’autre onglet.",
+		"unavailable": "Cet onglet n’a pas pu prendre le relais. Vérifiez les tâches ou éléments à examiner dans l’autre onglet, puis réessayez."
+	},
 	"studio": {
 		"workspaceCopyTabTitle": "Copie de l’espace de travail · PixelDoll",
 		"previewTitle": "Préversion · v{version}",
@@ -895,6 +918,7 @@
 		"riderPoseMissing": "Sans {directions}",
 		"riderPoseHides": "Masqués en selle, aucun dessin pour cette pose : {items}",
 		"otherTab": "Autre onglet",
+		"tabTitle": "Onglet · {title}",
 		"updateToVVersion": "Mettre à jour vers v{version}",
 		"pixelLabAccount": "Compte PixelLab",
 		"lightMode": "Mode clair",
@@ -1016,6 +1040,7 @@
 		"movesOffMounted": "Choisissez les animations dans « Aperçu ». Le déplacement à dos de monture suit la pose du cavalier des réglages de la monture.",
 		"movesOffWalking": "Choisissez les animations dans Aperçu. Les réglages du mode jeu définissent les animations jouées ici.",
 		"tabWardrobe": "Garde-robe",
+		"tabShop": "Essayer",
 		"tabColors": "Couleurs",
 		"tabOutfits": "Tenues",
 		"tabStates": "États",
@@ -1254,7 +1279,9 @@
 		"notRecorded": "Enregistré, mais cette modification ne peut pas être annulée : certaines de ses images ne sont plus enregistrées.",
 		"busy": "Attendez la fin du dernier Annuler ou Rétablir. S’il ne se termine jamais, rechargez la page.",
 		"notInHistory": "Cette étape n’est plus dans l’historique.",
-		"saveFailed": "Vos dernières modifications n’ont pas pu être enregistrées. Corrigez l’erreur de stockage, puis réessayez."
+		"saveFailed": "Vos dernières modifications n’ont pas pu être enregistrées. Corrigez l’erreur de stockage, puis réessayez.",
+		"showWholeUnder": "Afficher {name} en entier dessous",
+		"trimUnder": "Rogner {name} dessous"
 	},
 	"export": {
 		"sheet": {
@@ -1492,7 +1519,7 @@
 		"standingState": "État à utiliser pour la pose debout",
 		"standingStateHint": "Les vues fixes de cet état servent de pose debout pour chaque direction.",
 		"movesTitle": "Animations à importer",
-		"movesHint": "Les animations conservent l’apparence de leur état source. Décochez les versions dont vous ne voulez pas.",
+		"movesHint": "Les animations gardent l’apparence de leur état.",
 		"stateMoves": {
 			"one": "{name} · {count} animation",
 			"other": "{name} · {count} animations"
@@ -1518,15 +1545,14 @@
 		"previewNamed": "Prévisualiser {name}",
 		"character": "personnage",
 		"untitledCharacter": "Personnage sans titre",
-		"libraryCounts": "{directions} · {moves}",
 		"count": {
 			"states": {
 				"one": "{count} état",
 				"other": "{count} états"
 			},
 			"separateItems": {
-				"one": "{count} objet séparé",
-				"other": "{count} objets séparés"
+				"one": "{count} objet d’équipement",
+				"other": "{count} objets d’équipement"
 			}
 		},
 		"previousCharacterPage": "Page de personnages précédente",
@@ -1540,23 +1566,20 @@
 		"previewZip": "Prévisualiser le ZIP de personnage",
 		"previewCharacter": "Prévisualiser le personnage",
 		"preview": "Prévisualiser",
-		"appearanceTip": "Les vêtements dessinés peuvent rester visibles sous l’équipement.",
-		"appearanceTipPath": "Pour les retirer ou les changer après l’import :",
-		"appearanceTipSteps": "Appuyez sur {name} dans la barre supérieure → appuyez sur {action}",
+		"appearanceTip": "Les vêtements dessinés sur le corps peuvent rester visibles sous l’équipement. Pour les changer plus tard, utilisez {action}.",
 		"previewArtwork": "Aperçu de l’import du personnage",
 		"stalePreview": "Affichage du dernier aperçu. Mettez à jour vos sélections pour continuer.",
 		"previewSummary": "{directions} · {states} · {moves} · {items}",
+		"previewSummaryNoItems": "{directions} · {states} · {moves}",
 		"updatingPreview": "Mise à jour de l’aperçu…",
 		"characterName": "Nom du personnage",
-		"directionsHint": "Utilisez les flèches pour garder ou ignorer des vues. Le bouton miroir retourne la vue opposée. Désactivez-le avant l’importation pour garder le visuel d’origine. S’il n’existe pas, les images retournées forment une vue indépendante.",
+		"directionsHint": "Utilisez les flèches pour garder ou ignorer des vues. Le bouton miroir retourne la vue opposée.",
 		"replaceDirectionArt": "L’importation remplace les visuels d’origine pour {directions} dans cette copie. La source reste inchangée.",
 		"unavailablePresets": "Les préréglages indisponibles nécessitent des vues absentes de ce ZIP.",
 		"directionsToImport": "Directions à importer",
 		"previewDirection": "Aperçu : {direction}",
 		"noDirections": "Aucune direction sélectionnée",
 		"previewDirectionLabel": "Direction de l’aperçu",
-		"setupNext": "Examiner le rig après l’importation",
-		"setupNextHint": "Vous pouvez habiller, prévisualiser, exporter ou animer le personnage dès maintenant. Vous pourrez examiner le rig plus tard depuis le menu du personnage.",
 		"saving": "Enregistrement de votre copie locale…",
 		"preparing": "Préparation de votre personnage…",
 		"note": "Gratuit · enregistre une nouvelle copie locale",
@@ -1566,7 +1589,6 @@
 		"untitledState": "État sans titre",
 		"warning": {
 			"noRoom": "L’espace pour les animations n’a pas été ajouté, car ce personnage a trop de pixels d’image. Utilisez Ajuster le cadre après l’import pour l’ajouter.",
-			"fixedBase": "Configurez le squelette de pose pour ajuster l’équipement. Vous pouvez déjà créer des mouvements et des états.",
 			"frameCounts": "« {move} » a un nombre d’images différent selon la direction. Ses directions ont été importées comme animations distinctes pour conserver chaque image et la durée d’origine de chaque direction.",
 			"skippedMove": "« {move} » a été laissée de côté : ses images d’animation sont illisibles. Exportez-la à nouveau avec des images numérotées individuelles.",
 			"skippedDirection": "« {move} » vers {direction} a été laissée de côté : ses images sont vides, manquantes ou dans le désordre.",
@@ -1574,7 +1596,14 @@
 			"semiAlpha": "Les pixels partiellement transparents en bordure ont été convertis en pixels opaques ou transparents, comme en pixel art.",
 			"upscaledBase": "L’illustration debout semble agrandie {scale} fois. Elle est conservée telle quelle : les objets qui en dérivent utilisent plus de pixels, mélangent des tailles de pixel et se recolorent moins proprement. Importez l’original en 1x si possible.",
 			"detailsDropped": "Certaines informations enregistrées du personnage étaient endommagées et ont été ignorées. Configurez de nouveau son rig de pose si nécessaire.",
-			"compressedBase": "L'illustration debout semble compressée ou redimensionnée : beaucoup de ses couleurs n'apparaissent qu'une fois. Elle est conservée telle quelle : les objets qui en dérivent sont plus difficiles à détourer, recolorer et aligner. Importez l'original si possible."
+			"compressedBase": "L'illustration debout semble compressée ou redimensionnée : beaucoup de ses couleurs n'apparaissent qu'une fois. Elle est conservée telle quelle : les objets qui en dérivent sont plus difficiles à détourer, recolorer et aligner. Importez l'original si possible.",
+			"stateMovesLeftOut": "Les animations de « {state} » ont été laissées de côté : cet état utilise une autre taille de personnage ou une autre vue de caméra. Importez-le comme personnage distinct.",
+			"paperDollPoses": "Seule la pose de base a été importée. Les autres poses de la poupée à habiller ont été laissées de côté.",
+			"paperDollVariant": "« {item} » a été laissé de côté : cet export ne contient aucune image pour lui.",
+			"paperDollLayers": "Certaines images de « {item} » ont été laissées de côté : elles ne correspondent pas au cadre du personnage.",
+			"tooManyMoves": "Seules les {kept} premières animations ont été importées ; {left} autres ont été laissées de côté. Un personnage peut avoir jusqu’à 99 animations en plus de la pose debout.",
+			"obliqueView": "PixelLab a dessiné ce personnage en vue oblique. Ses images restent telles quelles ; les nouveaux objets et animations utilisent la caméra en vue de dessus haute, vérifiez donc leur alignement.",
+			"skippedOversized": "« {move} » vers {direction} a été laissée de côté : ses images sortent du cadre du personnage."
 		},
 		"error": {
 			"detail": "{detail}",
@@ -1626,9 +1655,45 @@
 			"frameImage": "{path} n’est pas un PNG ou dépasse la taille limite d’import.",
 			"cutPixels": "{path} perdrait {cut} pixels visibles dans une cellule de {frame} px. Importez un personnage plus petit ; les visuels ne sont jamais redimensionnés.",
 			"emptyFrame": "{path} est une image vide.",
-			"nameLength": "Saisissez un nom de personnage de 1 à 60 caractères."
+			"nameLength": "Saisissez un nom de personnage de 1 à 60 caractères.",
+			"paperDollShape": "Cet export de poupée à habiller contient un paperdoll.json invalide. Téléchargez-le à nouveau depuis PixelLab.",
+			"paperDollFile": "Il manque {path} dans cet export de poupée à habiller. Téléchargez-le à nouveau depuis PixelLab.",
+			"pixelLabPending": "PixelLab génère encore ce personnage. Réessayez l’importation lorsqu’il sera terminé.",
+			"pixelLabNotFound": "PixelLab n’a pas trouvé ce personnage.",
+			"pixelLabFailed": "PixelLab n’a pas pu terminer la génération de ce personnage : il n’y a rien à importer.",
+			"pixelLabExport": "L’export PixelLab a échoué ({status}). Réessayez plus tard.",
+			"pixelLabTooLarge": "Ce ZIP de personnage dépasse la limite d’importation de 64 Mo.",
+			"pixelLabEmpty": "PixelLab a renvoyé un export vide.",
+			"noEquipment": "Ce ZIP ne contient aucun objet PixelLab. Dans PixelLab, choisissez Export → Equipment spritesheets (ZIP)."
 		},
-		"titleFile": "Importer depuis un fichier"
+		"titleFile": "Importer depuis un fichier",
+		"movesLeftOut": "Les animations et les états sans image dans ces directions sont laissés de côté : {moves}.",
+		"movesMismatch": "Ces animations utilisent une autre taille de personnage ou une autre vue de caméra. Importez cet état comme personnage distinct.",
+		"equipment": {
+			"title": "Objets d’équipement séparés (facultatif)",
+			"hint": "Pour un paper doll, exportez son ZIP Equipment spritesheets depuis PixelLab et déposez-le ici pour ajouter son équipement en objets séparés.",
+			"instructions": "Instructions",
+			"steps": {
+				"open": "Sélectionnez {open} dans PixelLab.",
+				"export": "Sur la page du personnage, sélectionnez {export} en haut, puis {equipment}.",
+				"drop": "Déposez le ZIP téléchargé n’importe où ici, ou sélectionnez {drop}."
+			},
+			"example": "Exemple tiré de PixelLab",
+			"menuImage": "Menu Export de PixelLab avec Equipment spritesheets (ZIP) en surbrillance",
+			"open": "Ouvrir le personnage dans PixelLab",
+			"openName": "Ouvrir le personnage",
+			"zip": "ZIP d’équipement",
+			"drop": "Déposez le ZIP ici ou choisissez un fichier",
+			"release": "Relâchez pour ajouter l’équipement",
+			"added": {
+				"one": "{count} objet d’équipement ajouté.",
+				"other": "{count} objets d’équipement ajoutés."
+			},
+			"mismatch": {
+				"one": "Ce ZIP montre un autre corps. Vérifiez qu’il s’agit du même personnage. {count} objet d’équipement ajouté.",
+				"other": "Ce ZIP montre un autre corps. Vérifiez qu’il s’agit du même personnage. {count} objets d’équipement ajoutés."
+			}
+		}
 	},
 	"incompatible": {
 		"error": {
@@ -1824,6 +1889,7 @@
 			"waist": "Taille",
 			"neck": "Cou",
 			"shoulders": "Épaules",
+			"arm_acc": "Bras",
 			"accessory": "Accessoire"
 		},
 		"icons": {
@@ -1836,7 +1902,6 @@
 			"hair": ["longs cheveux tressés", "cheveux courts en pointes", "queue de cheval"],
 			"face_acc": ["lunettes rondes", "cache-œil", "masque de bandit"],
 			"torso_inner": ["gilet en cuir", "cotte de mailles", "tunique bleue"],
-			"arms": ["gants en cuir", "gantelets en fer", "bandages en tissu"],
 			"legs": ["pantalon marron", "jambières en plaques", "jupe plissée"],
 			"feet": ["bottes en cuir", "sandales", "solerets en fer"],
 			"back": ["cape rouge", "sac à dos de voyage", "carquois de flèches"],
@@ -1848,7 +1913,9 @@
 			"waist": ["ceinture en cuir", "ceinture-écharpe rouge", "bourse de ceinture"],
 			"neck": ["amulette en or", "écharpe en laine", "collier de perles"],
 			"shoulders": ["spalières en acier", "mantelet en fourrure"],
-			"accessory": ["broche en laiton", "nœud de ruban", "bourse à porte-bonheur"]
+			"accessory": ["broche en laiton", "nœud de ruban", "bourse à porte-bonheur"],
+			"arms": ["gants en cuir", "gantelets en fer", "bandages en tissu"],
+			"arm_acc": ["brassards en cuir", "canons d’avant-bras en acier", "bandes de tissu aux bras"]
 		},
 		"enterName": "Saisissez un nom.",
 		"nameExists": "{name} existe déjà.",
@@ -2047,6 +2114,7 @@
 			"downloadZip": "Télécharger le ZIP du personnage",
 			"downloadZipNote": "Nécessite un UUID de personnage valide ou un lien du créateur PixelLab. Téléchargement public sans jeton de compte ; aucune génération. Le ZIP est inspecté et enregistré localement.",
 			"createBase": "Créer le personnage de base",
+			"facingRotation": "Créer une légère rotation · {direction}",
 			"dressFrozen": {
 				"one": "Habiller les images figées · {count} image",
 				"other": "Habiller les images figées · {count} images"
@@ -2145,6 +2213,7 @@
 		"titleSetup": "{name} : configuration du personnage",
 		"titleRegistering": "{name} : préparation des vues",
 		"titleDrawing": "{name} : dessin du personnage",
+		"titleFacingRotation": "{name} : rotation de la vue {direction}",
 		"titleMoveMotion": "{name} : mouvement de {move}, {direction}",
 		"titleMoveView": "{name} : {move}, {direction}",
 		"state": {
@@ -2354,6 +2423,19 @@
 		}
 	},
 	"setup": {
+		"pixelLabLink": "Lien du personnage PixelLab",
+		"pixelLabCharacterId": "ID du personnage PixelLab",
+		"showPixelLabCharacterId": "Afficher l’identifiant du personnage",
+		"hidePixelLabCharacterId": "Masquer l’identifiant du personnage",
+		"managePixelLabLink": "Gérer le lien PixelLab…",
+		"replacePixelLabLink": "Remplacer le lien",
+		"pixelLabUnlinked": "Sans lien",
+		"pixelLabLinked": "Lié",
+		"viewPixelLabCharacter": "Voir dans PixelLab",
+		"pixelLabLinkHelp": "Utilisez le personnage d’origine dont les vues debout correspondent.",
+		"pixelLabLinkSaved": "Lien PixelLab enregistré.",
+		"pixelLabLinkBusy": "Terminez les générations en cours avant de changer le lien PixelLab.",
+		"pixelLabLinkReview": "Terminez les vérifications de mouvements avant de changer le lien PixelLab.",
 		"warnings": {
 			"headroom": "Dans la direction {direction}, il reste {count} px au-dessus de la tête ; une coiffure haute ou un chapeau peut nécessiter un cadre plus grand.",
 			"keptFrames": "Les images existantes de {name} sont conservées. Recréez cet objet après la configuration du rig pour pouvoir l’intégrer aux prochaines animations.",
@@ -2369,7 +2451,7 @@
 		"cameraDefault": "Aucune vue de caméra n’est enregistrée : les poses sont associées à un rig humanoïde en légère plongée. Vérifiez que cette vue correspond au visuel avant de lancer la configuration.",
 		"previewLabel": "Référence debout pour la configuration du rig",
 		"standingHelp": "La pose neutre utilisée pour ajuster l’équipement.",
-		"reconnect": "Reconnecter à PixelLab",
+		"reconnect": "Enregistrer dans PixelLab",
 		"standingReference": "Référence debout",
 		"changeStanding": "Choisir une autre pose debout",
 		"chooseRest": "Utilisez une pose debout claire avec toutes les directions. La première image sert de référence.",
@@ -2389,7 +2471,6 @@
 		"keepWorking": "Vous pouvez continuer à travailler. La configuration reprend après rechargement.",
 		"pixelsUnchanged": "Les pixels existants restent inchangés",
 		"setUpRig": "Configurer le rig",
-		"setUp": "Configurer",
 		"steps": {
 			"joints": "Recherche des articulations sur chaque image",
 			"register": "Connexion des vues debout",
@@ -2424,6 +2505,8 @@
 			"creationIdentityBelongsAnother": "Cette identité de création appartient à un autre personnage enregistré. Créez un nouveau personnage pour garder les deux.",
 			"creationAttemptSavedFingerprint": "Cette tentative de création n’a pas d’empreinte enregistrée.",
 			"creationAttemptInvalidProject": "Cette tentative de création a une identité de projet invalide. Créez un nouveau personnage.",
+			"facingAngleUnavailable": "Choisissez la caméra latérale et les directions est ou ouest pour régler l’angle.",
+			"facingAngleFrame": "PixelLab n’a pas pu créer de légère rotation utilisable pour {direction}.",
 			"reviewedJointCheckHashes": "Les empreintes des contrôles d’articulations vérifiés sont invalides. Vérifiez à nouveau les images du corps et le coût.",
 			"jointCheckRecoveryIntent": "L’intention de récupération du contrôle des articulations est invalide.",
 			"bodyColorRepairIntent": "L’intention de réparation des couleurs du corps est invalide.",
@@ -2656,6 +2739,14 @@
 			"directionsSection": "Directions du personnage",
 			"directionsHelp": "Choisissez les vues à conserver et à animer. V3 crée d’abord les huit vues d’origine. Un bouton miroir reprend la vue opposée sur l’axe horizontal. S’il est bleu, la vue est en miroir et les mains y sont inversées : une épée en main principale apparaît dans la main gauche. Le préréglage « 8 vues distinctes » garde les objets dans la même main. Pour rétablir le visuel d’origine d’une vue, désactivez son bouton miroir. Pour garder une seule direction, choisissez « Défilement horizontal · 2 » et désactivez la direction ouest.",
 			"directionPresets": "Préréglages de directions",
+			"facingAngle": {
+				"help": "Le modèle IA des options avancées dessine toujours le personnage. Le léger pivot utilise PixMiniMax et vise 22,5°. L’angle exact peut varier.",
+				"label": "Angle du personnage",
+				"profile": "Profil",
+				"slight": "Légère rotation",
+				"threeQuarter": "Trois quarts",
+				"degrees": "{angle}°"
+			},
 			"facingDirections": "Orientations",
 			"modelHelp": "Le modèle PixelLab dessine le personnage. Chaque modèle accepte ses propres tailles de corps et options, ce qui change les réglages proposés. Tous les personnages sont enregistrés avec V3, pour que les animations et les objets fonctionnent de la même manière.",
 			"outlineHelp": "Indication de style de contour pour Character V3. Le modèle peut ne pas la suivre exactement.",
@@ -2863,7 +2954,20 @@
 		"moreTemplates": "Autres modèles",
 		"moreTemplatesHelp": "Des mouvements propres à PixelLab. Un modèle remplace le texte, exige un personnage enregistré auprès de PixelLab et coûte plus cher qu’un mouvement décrit.",
 		"chooseTemplate": "Choisir un modèle…",
-		"templateUnavailable": "Les modèles exigent un mouvement Skeleton V3 sur un personnage enregistré auprès de PixelLab, sans image de départ.",
+		"templateUnavailableSlightTurn": "Les personnages légèrement tournés utilisent leur image enregistrée pour les mouvements. Choisissez Décrire pour créer un mouvement.",
+		"templateNeedsStanding": "Choisissez la pose debout et retirez les images de départ importées pour utiliser les modèles.",
+		"templateNeedsCharacter": "Les modèles utilisent les vues debout du personnage d’origine.",
+		"templateLink": "Associer le personnage PixelLab",
+		"templateLinkInput": "Identifiant du personnage PixelLab ou lien de création",
+		"templateLinkInvalid": "Saisissez un identifiant de personnage PixelLab ou un lien de création.",
+		"templateLinkMismatch": "Les vues debout diffèrent. Vérifiez le lien du personnage et de la pose d’origine.",
+		"templateLinkChanged": "Le personnage a changé pendant la vérification. Rouvrez la configuration du personnage et réessayez.",
+		"templateScope": "Les modèles PixelLab nécessitent des vues debout qui correspondent à un personnage mannequin.",
+		"templateAccessChanged": "L’accès aux modèles PixelLab a changé. Ouvrez Nouveau mouvement pour revoir l’estimation.",
+		"templateRedrawAll": "Les orientations conservées utilisent un autre mouvement. Sélectionnez toutes les orientations pour redessiner ce mouvement.",
+		"templateConnect": "Connectez PixelLab pour vérifier votre accès aux modèles.",
+		"templateAccessDenied": "PixelLab n’a pas pu ouvrir ce personnage. Vérifiez qu’il existe toujours et connectez le compte qui le possède.",
+		"templateChecking": "Vérification de l’accès à ce personnage dans PixelLab…",
 		"describeMotion": "Décrivez le mouvement",
 		"motionOnly": "Décrivez uniquement le mouvement du corps. Ajoutez les armes et accessoires comme objets.",
 		"motionModelHelp": "Skeleton V3 utilise les mêmes poses pour le corps et l’équipement. V3 et PixMiniMax dessinent d’abord le corps, puis PixelDoll détecte les poses pour l’équipement.",
@@ -2957,10 +3061,51 @@
 			"itemMoveSaveConflictAlso": "Ce personnage ou cet objet a changé pendant la génération de ses images. Les images existantes ont été conservées ; les images terminées restent dans Activité. Une autre vue s’est aussi arrêtée : {reason}",
 			"keepWithoutStanding": "Il manque des images à cet objet dans l’animation dont il est conçu, il ne peut donc pas être gardé sans elle. Affichez cette animation et utilisez Réparer l’objet ou Redessiner l’objet s’ils sont proposés, ou recréez l’objet.",
 			"keepWithoutNothingLeft": "Cet objet n’a aucune animation complète à garder. Créez plutôt les images manquantes.",
+			"variantChanged": "Le personnage ou la catégorie d’équipement a changé. Créez de nouvelles variantes pour le personnage actuel.",
+			"variantCount": "Choisissez un nombre d’aperçus adapté à cette image d’équipement.",
+			"variantSource": "Votre personnage a besoin d’une vue debout pour créer des modèles.",
+			"variantOutput": "Une image de cet aperçu est manquante ou invalide.",
 			"savedFrameMissing": "Une image enregistrée de cet objet est introuvable dans le stockage.",
 			"itemSheetChanged": "Cet objet ou cette animation a changé depuis le calcul du prix de sa feuille. Rouvrez l’objet pour le vérifier à nouveau. Aucune génération n’a été demandée.",
 			"itemSheetNoView": "PixelLab n’a dessiné l’objet dans aucune vue, rien n’a donc été conservé. La feuille reste dans Activité."
 		}
+	},
+	"itemDrafts": {
+		"fitPreview": "Aperçu de l’ajustement",
+		"originalPose": "Pose d’origine",
+		"addFittedCopy": "Ajouter la copie ajustée à la garde-robe",
+		"count": {
+			"one": "{n} modèle",
+			"other": "{n} modèles"
+		},
+		"preview": "Essayer",
+		"sourcePose": "Pose source · {pose}",
+		"finish": "Ajouter {name} à la garde-robe",
+		"preserve": "Nous dessinerons ce modèle sous les autres angles en position debout. Vous pourrez l’ajouter aux mouvements depuis la garde-robe.",
+		"generateFrames": "Ajouter à la garde-robe · {estimate}",
+		"currentOutfit": "Tenue actuelle",
+		"previews": "Modèles",
+		"add": "Ajouter à la garde-robe",
+		"addFree": "Ajouter à la garde-robe · Gratuit",
+		"reviewFinish": "Ajouter {name} à la garde-robe… · {estimate}",
+		"finishUnavailable": "Ce modèle ne peut pas être ajouté pour le moment.",
+		"newPreviews": "Nouveaux modèles",
+		"newLooksDescription": "Prévisualisez plusieurs modèles d’un même objet, puis finalisez vos préférés.",
+		"referenceSent": "PixelLab recevra votre image de référence.",
+		"itemName": "Nom de l’objet",
+		"quantity": "Combien de modèles ?",
+		"generateCost": "Créer des modèles · {estimate}",
+		"generate": "Créer des modèles",
+		"what": "Qu’est-ce que c’est ?",
+		"added": "{name} a été ajouté à la garde-robe.",
+		"shopDemo": "Créez une copie de ce personnage pour essayer vos propres modèles.",
+		"trashDraftBody": "Vous pouvez récupérer ce modèle dans Paramètres → Corbeille.",
+		"trashFolderBody": "La valise et ses modèles vont ensemble à la corbeille. Vous pouvez les récupérer dans Paramètres → Corbeille.",
+		"trashPendingWork": "Attendez que PixelLab ait fini de dessiner avant de placer cet élément dans la corbeille.",
+		"restoreFolderFirst": "Récupérez d’abord la valise, puis ce modèle.",
+		"restoreConflict": "Ce modèle ou cette valise est en conflit avec un élément déjà enregistré.",
+		"finishShort": "Ajouter à la garde-robe… · {estimate}",
+		"fittingStage": "Aperçu de l’essayage"
 	},
 	"newItem": {
 		"drawing": "Méthode d’ajustement",
@@ -3056,7 +3201,7 @@
 		"changed": "Le graphisme ou l’estimation a changé. Vérifiez à nouveau la modification.",
 		"keptDirections": "La copie conserve le dessin original pour ces directions : {directions}.",
 		"incomplete": "Certaines vues modifiées sont indisponibles. Ouvrez Activité pour voir les détails ou téléchargez les résultats reçus.",
-		"reviewPending": "Enregistrez ou abandonnez l’aperçu avant de modifier sa source.",
+		"reviewPending": "Enregistrez ou abandonnez l’aperçu dans Activité avant de modifier sa source.",
 		"discardNotice": "Abandonner l’aperçu ? Les frais PixelLab restent dus.",
 		"titleOf": "Copie modifiée de {name}"
 	},
@@ -3383,6 +3528,8 @@
 		"notLiftable": "Relever ne suffit pas : le mouvement est coupé sur un côté ou en haut."
 	},
 	"createReview": {
+		"keepThreeQuarter": "Utiliser les vues de trois quarts",
+		"retrySlightTurn": "Recréer la légère rotation",
 		"resume": "Continuer avec les résultats payés",
 		"lift": "Remonter pour faire tenir",
 		"liftDetail": "Remonte toutes les vues de {px} px dans leur cadre de {size} px.",
@@ -3628,7 +3775,12 @@
 	},
 	"itemImport": {
 		"title": "Importer des objets",
-		"intro": "Le ZIP d’un personnage, une sauvegarde ou un personnage partagé. Gratuit si ses objets conviennent à ce personnage.",
+		"intro": "Un ZIP PixelDoll, une sauvegarde, un personnage partagé ou le ZIP Equipment spritesheets d’un paper doll de PixelLab. Gratuit si ses objets vont à ce personnage.",
+		"drop": "Déposez un ZIP ici",
+		"steps": {
+			"open": "Ouvrez le personnage sur PixelLab.",
+			"drop": "Déposez ici le ZIP téléchargé, ou sélectionnez {choose}."
+		},
 		"empty": "Ce ZIP ne contient aucun objet terminé.",
 		"skipped": {
 			"one": "{count} objet n’a pas pu être lu.",
@@ -3903,10 +4055,28 @@
 		"generateItemsBody": "Ouvrez **{menu} plus d’options** de cette animation, choisissez **Voir et modifier**, puis **Générer des objets** pour dessiner votre équipement dans cette animation.",
 		"addMoveTitle": "Ajoutez une animation",
 		"addMoveBody": "Animez votre personnage, par exemple avec Idle, Walk ou Attack.",
+		"addDraftsTitle": "Essayez plusieurs modèles",
+		"addDraftsBody": "Choisissez **Nouveaux modèles** et décrivez un objet pour en créer des variantes. Essayez-les et ajoutez votre préférée à la garde-robe.",
 		"addStateTitle": "Ajoutez un état",
 		"addStateBody": "Créez une **nouvelle pose fixe** d’où partiront des animations, comme l’élan d’une attaque, un pas en pleine marche ou une position assise."
 	},
 	"modelPicker": {
+		"itemStanding": {
+			"automatic": "Choisir pour moi",
+			"autoDetail": "Choisit un modèle selon votre objet et le nombre de styles souhaité.",
+			"autoLimit": "Le modèle peut varier d’une demande à l’autre.",
+			"flash": "Équipement pour une direction",
+			"flashDetail": "Crée des équipements à moindre coût pour les personnages à une direction, comme dans les jeux à défilement latéral.",
+			"flashLimit": "Peut omettre ou ajouter de petits détails.",
+			"pro": "Équipement pour tout personnage",
+			"proDetail": "Fonctionne avec tout personnage compatible et peut suivre une image de référence.",
+			"proLimit": "Crée un style à la fois.",
+			"unavailable": "Pro Flash est indisponible pour cet objet.",
+			"categoryLimit": "Utilisez Pro Flash pour les objets que le personnage porte sur lui.",
+			"sizeLimit": "Pro Flash est indisponible pour cette taille d’image.",
+			"viewLimit": "Uniquement pour les personnages dessinés dans une direction.",
+			"choose": "Pour continuer, choisissez un autre modèle d’IA dans les options avancées."
+		},
 		"title": "Modèle d’IA",
 		"itemMoveTitle": "Modèle d’IA",
 		"itemMoveSettingsTitle": "Ajouter des objets aux mouvements",

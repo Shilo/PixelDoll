@@ -13,6 +13,11 @@ import {
 } from './create.ts';
 import { moveLooks } from './appearanceDescription.ts';
 import {
+	FACING_ROTATION_GENS,
+	facingRotationRequest,
+	sideRotationDirections
+} from './facingRotation.ts';
+import {
 	estimate,
 	fixedPoses,
 	EST,
@@ -24,11 +29,13 @@ import {
 	moveAnimationModel,
 	moveMotionFrames,
 	moveMotionGens,
+	moveSpecForFacing,
 	nativeMoveGens,
 	PRO_RECEIPTS,
 	proDrawGens
 } from './movePricing.ts';
 import { poseCallGens } from '../lib/rig/clips.ts';
+import { artFacing, type SideFacingAngle } from '../lib/rig/sideFacing.ts';
 import {
 	gridEstimate,
 	clipKeypoints,
@@ -42,6 +49,8 @@ import {
 	planGens,
 	padOf,
 	dressItem,
+	itemRoute as itemRequests,
+	type ItemCall,
 	type ItemSpec
 } from '../lib/items/items.ts';
 import type { Draft, RigCtx } from '../lib/items/run.ts';
@@ -212,7 +221,7 @@ export function createPlan(spec: CreateSpec, freshSeed = false): PeekCall[] {
 					seed
 				),
 				label: 'Create base character',
-				generations: estimate(spec).gens,
+				generations: estimate({ ...spec, sideFacingAngle: undefined }).gens,
 				...(freshSeed || pro
 					? {
 							note: [freshSeed ? `Known fields only. ${selectedSeed}` : '', pro?.text ?? '']
@@ -230,16 +239,47 @@ export function createPlan(spec: CreateSpec, freshSeed = false): PeekCall[] {
 				: undefined
 		)
 	];
+	if (spec.sideFacingAngle === 22.5)
+		for (const direction of sideRotationDirections(spec.directions))
+			calls.push(
+				shown(
+					{
+						...facingRotationRequest(
+							direction,
+							'[profile artwork]',
+							'[three-quarter artwork]',
+							seed === undefined ? undefined : seed + (spec.facingRerolls?.[direction] ?? 0)
+						),
+						label: 'Draw slight turn',
+						generations: FACING_ROTATION_GENS
+					},
+					({ t, displayDirection }) =>
+						t('apiPeek.plan.facingRotation', { direction: displayDirection(direction) })
+				)
+			);
 	return [...calls, ...lifecycle()];
 }
 
 function itemCalls(
 	spec: Pick<ItemSpec, 'prompt' | 'key' | 'slot' | 'slotConfig' | 'method'>,
-	calls: { kind?: string; cells: string[]; seed?: number; concept?: boolean }[],
-	cell?: { w: number; h: number }
+	calls: (Omit<ItemCall, 'kind'> & { kind?: ItemCall['kind']; seed?: number; concept?: boolean })[],
+	cell?: { w: number; h: number },
+	sideFacingAngle?: SideFacingAngle
 ): PeekCall[] {
 	const pad = padOf(specSlot(spec), spec.method, cell);
 	return calls.map((call, index) => {
+		if (call.flashGens && spec.key !== 'none')
+			return shown(
+				{
+					...itemRequests.flash('[chroma standing image]', dressItem(spec), spec.key, call.seed),
+					label: 'Dress standing views · 1 frame',
+					note: `Coverage: ${call.cells.join(', ')}.`,
+					generations: call.flashGens
+				},
+				({ t }) =>
+					t('apiPeek.plan.actionFrames', { action: t('apiPeek.plan.dressStanding'), count: 1 }),
+				({ t }) => t('apiPeek.plan.coverage', { cells: call.cells.join(', ') })
+			);
 		if (call.kind === 'grid') {
 			return shown(
 				{
@@ -290,7 +330,8 @@ function itemCalls(
 									spec.key,
 									call.cells,
 									anchor,
-									call.concept
+									call.concept,
+									sideFacingAngle
 								),
 								...(call.seed === undefined ? {} : { seed: call.seed }),
 								...(cell
@@ -355,7 +396,8 @@ export function itemPlan(
 			...itemCalls(
 				{ ...spec, method },
 				calls.map((call, index) => ({ ...call, concept: index === 0 && !!spec.reference })),
-				ctx.rec.manifest.rig.cell
+				ctx.rec.manifest.rig.cell,
+				ctx.rec.manifest.rig.sideFacingAngle
 			),
 			...lifecycle()
 		];
@@ -378,6 +420,7 @@ export function movePlan(
 	spec: Omit<MoveSpec, 'seed'> & { seed?: number }
 ): PeekCall[] {
 	if (!rec || spec.reuseItemFrames || itemMoveFrameIssue(rec.manifest, spec)) return [];
+	spec = moveSpecForFacing(rec.manifest, spec);
 	const m = rec.manifest,
 		bodyNeeded =
 			spec.itemMethod !== 'grid' &&
@@ -490,7 +533,7 @@ export function movePlan(
 							body: {
 								description: moveLooks(rec, spec),
 								action: bodyAction(spec),
-								direction,
+								direction: artFacing(m.rig, direction),
 								view: m.rig.view ?? 'low top-down',
 								...(spec.seed === undefined ? {} : { seed: spec.seed + 101 }),
 								no_background: true

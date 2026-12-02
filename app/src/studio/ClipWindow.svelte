@@ -10,6 +10,7 @@
 </script>
 
 <script lang="ts">
+	import { displayTabError, queueTabBlock } from './tabGuidance.svelte.ts';
 	// A move's or State's View and edit window, laid out like an item's and a character's: the character as dressed now in
 	// every facing of it (the first frame; any facing opens it playing), then Frames & Quality, Items and About, each tool
 	// beside what it changes. Its footer shows it on the stage.
@@ -46,7 +47,7 @@
 	import { cropAll } from './model.ts';
 	import { displayMove } from './displayMove.ts';
 	import { displayDirection } from './displayDirection.ts';
-	import { displayError, displayNestedMessage } from '../lib/i18n.ts';
+	import { displayNestedMessage } from '../lib/i18n.ts';
 	import type { Img } from '../lib/image/png.ts';
 	import type { RigDirection } from '../lib/store/manifest.ts';
 	import {
@@ -412,7 +413,8 @@
 			body={t(
 				kind === 'state' ? 'savedActions.removeState' : 'savedActions.thisRemovesTheMoveFromTheBody'
 			)}
-			locked={displayError(lock)}
+			locked={displayTabError(lock)}
+			allowHandoff={queueTabBlock(lock)}
 			onlocked={blockedByWork(lock)
 				? () =>
 						void openPendingWork({

@@ -1,3 +1,11 @@
+import {
+	shopCandidateIndex,
+	shopCandidateKey,
+	stringList,
+	validShopBatch,
+	type ShopBatch
+} from './shop-batches.ts';
+export { shopCandidateKey } from './shop-batches.ts';
 // Recently deleted: one durable entry per deletion, written in the same transaction as the delete. It holds the saved
 // record exactly as it was (JSON and artwork hashes only, never pixel copies), so a restore can put back what was removed
 // after a reload, a later delete or an accidental tap. The entry is a projects-store record, and blobs are kept alive by
@@ -17,7 +25,8 @@ export const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 export const MAX_ENTRIES = 50;
 
 /** What was deleted. `character` removes a whole saved character; the rest are parts of one. */
-export type DeletedKind = 'character' | 'items' | 'category' | 'move' | 'outfit';
+export type DeletedKind =
+	'character' | 'items' | 'category' | 'move' | 'outfit' | 'shop-draft' | 'shop-folder';
 
 /** Exactly what was removed inside the character record. */
 export interface DeletedScope {
@@ -25,6 +34,9 @@ export interface DeletedScope {
 	slot?: string;
 	moveId?: string;
 	presetId?: string;
+	shopBatchId?: string;
+	shopCandidateIds?: string[];
+	shopArt?: string;
 }
 
 /** One removed draft entry, with the shared list it came from. */
@@ -47,13 +59,23 @@ export interface RecentlyDeleted {
 	context: string;
 	deletedAt: string;
 	scope: DeletedScope;
-	/** The whole character record as it was just before the delete. */
+	/** The saved character record as it was just before the delete, trimmed to the scope of this entry. */
 	before: StoredProject;
 	/** A character's unkept item drafts, which its delete removed with it. */
 	drafts?: DeletedDraft[];
 }
 
-const KIND_NAMES: readonly DeletedKind[] = ['character', 'items', 'category', 'move', 'outfit'];
+const KIND_NAMES: readonly DeletedKind[] = [
+	'character',
+	'items',
+	'category',
+	'move',
+	'outfit',
+	'shop-draft',
+	'shop-folder'
+];
+export const isShopKind = (kind: DeletedKind | undefined): kind is 'shop-draft' | 'shop-folder' =>
+	kind === 'shop-draft' || kind === 'shop-folder';
 
 /** A character's lineage: the original it was restored from, or itself. */
 export const lineageOf = (record: StoredProject) => record.restoredFrom?.id ?? record.id;
@@ -91,7 +113,7 @@ export function deletedEntry(o: {
 	scope: DeletedScope;
 	drafts?: DeletedDraft[];
 }): RecentlyDeleted {
-	return {
+	const entry: RecentlyDeleted = {
 		id: entryKey(),
 		version: 1,
 		kind: o.kind,
@@ -105,14 +127,58 @@ export function deletedEntry(o: {
 			o.kind === 'character' ? structuredClone(o.record) : trimBefore(o.record, o.kind, o.scope),
 		...(o.drafts?.length ? { drafts: structuredClone(o.drafts) } : {})
 	};
+	if (isShopKind(entry.kind) && !readShopBatch(entry)) throw shopConflict();
+	return entry;
 }
 
 /** Keep only what this kind's inverse reads, so an entry does not pin the frame history of everything else on the
  *  character (which Adjust frame and Fix frames replace, doubling storage for no restore value). */
 function trimBefore(record: StoredProject, kind: DeletedKind, scope: DeletedScope): StoredProject {
+	if (isShopKind(kind)) {
+		const { id, savedAt, origin, restoredFrom, manifest } = record;
+		const { format, name, app, rig } = manifest;
+		const batch = scope.shopBatchId && record.itemVariations?.[scope.shopBatchId];
+		const itemVariations: StoredProject['itemVariations'] = {};
+		if (batch) {
+			const snapshot = structuredClone(batch);
+			if (kind === 'shop-draft') {
+				const ids = new Set(scope.shopCandidateIds);
+				snapshot.finishes = Object.fromEntries(
+					Object.entries(snapshot.finishes).filter(([id]) => ids.has(id))
+				);
+			}
+			itemVariations[batch.id] = snapshot;
+		}
+		return {
+			id,
+			savedAt,
+			origin,
+			restoredFrom,
+			itemVariations,
+			manifest: {
+				format,
+				name,
+				app,
+				items: [],
+				slots: [],
+				materials: [],
+				presets: [],
+				rig: {
+					cell: rig.cell,
+					pivot: rig.pivot,
+					directions: [],
+					animations: [],
+					baseItem: rig.baseItem,
+					baseHash: rig.baseHash
+				}
+			}
+		};
+	}
 	const trimmed = structuredClone(record),
 		m = trimmed.manifest,
 		ids = new Set(scope.itemIds ?? []);
+	delete trimmed.itemVariations;
+	delete trimmed.shopTrashFolders;
 	if (kind === 'outfit') {
 		// An outfit is only its saved choices: its items and their artwork stay live on the character.
 		m.items = [];
@@ -230,7 +296,33 @@ export function readEntry(value: unknown): RecentlyDeleted | undefined {
 				)))
 	)
 		return undefined;
-	return e as RecentlyDeleted;
+	const entry = e as RecentlyDeleted;
+	return !isShopKind(entry.kind) || readShopBatch(entry) ? entry : undefined;
+}
+
+export function readShopBatch(entry: RecentlyDeleted): ShopBatch | undefined {
+	const { shopBatchId: id, shopCandidateIds: candidates, shopArt: art } = entry.scope;
+	if (typeof id !== 'string' || !id) return;
+	const batches = entry.before.itemVariations;
+	if (!batches || Object.keys(batches).length !== 1) return;
+	const batch = batches[id];
+	if (!validShopBatch(batch, id, entry.projectId)) return;
+	if (entry.kind === 'shop-folder') return batch;
+	if (
+		stringList(candidates) &&
+		candidates.length > 0 &&
+		new Set(candidates).size === candidates.length &&
+		typeof art === 'string' &&
+		art.length > 0 &&
+		candidates.every(
+			(candidate) =>
+				shopCandidateIndex(batch, candidate) >= 0 &&
+				!batch.accepted.includes(candidate) &&
+				!batch.discarded?.includes(candidate)
+		) &&
+		Object.keys(batch.finishes).every((candidate) => candidates.includes(candidate))
+	)
+		return batch;
 }
 
 export const expired = (e: RecentlyDeleted, now = Date.now()) =>
@@ -257,24 +349,41 @@ const claimedAt = (value: unknown) => {
 	return Number.isFinite(at) ? at : undefined;
 };
 
-/** Keys to remove before writing one more entry: expired ones (readable or not), the oldest while at the cap, and the
- *  child entries of a character entry that goes, which could never be restored once their character is gone. */
-export function pruneKeys(values: readonly unknown[], now = Date.now(), room = 1): string[] {
+function expiredTrashKeys(values: readonly unknown[], now: number): string[] {
+	return values.flatMap((value) => {
+		const id = claimedId(value);
+		const at = claimedAt(value);
+		return id && at !== undefined && at + KEEP_MS <= now ? [id] : [];
+	});
+}
+
+/** Expire old entries and apply the cap and character cascades against the current transaction's records. */
+export function pruneKeys(values: readonly unknown[], now = Date.now()): string[] {
 	const all = readable(values).sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
-	const kept = all.filter((e) => !expired(e, now)).slice(0, Math.max(0, MAX_ENTRIES - room));
+	const kept = all.filter((e) => !expired(e, now)).slice(0, MAX_ENTRIES);
 	const keep = new Set(kept.map((e) => e.id));
 	const doomed = all.filter((e) => !keep.has(e.id));
-	const gone = new Set(doomed.map((e) => e.id));
-	for (const value of values) {
-		const id = claimedId(value);
-		if (!id || keep.has(id)) continue;
-		const at = claimedAt(value);
-		if (at !== undefined && at + KEEP_MS <= now) gone.add(id);
-	}
+	const gone = new Set([...doomed.map((e) => e.id), ...expiredTrashKeys(values, now)]);
 	// A child entry is useless without the character it came from, so it leaves with it rather than lingering as an error.
 	// Only entries of the same saved character: a copy restored under a new key keeps its own children.
 	for (const e of all) {
 		if (e.kind === 'character') continue;
+		if (isShopKind(e.kind)) {
+			const hasCharacter = values.some((value) => {
+				const project = value as StoredProject | undefined;
+				return (
+					project?.id === e.projectId && !!project.manifest && lineageOf(project) === e.lineageId
+				);
+			});
+			const recoverableCharacter = kept.some(
+				(parent) =>
+					parent.kind === 'character' &&
+					parent.projectId === e.projectId &&
+					parent.lineageId === e.lineageId
+			);
+			if (!hasCharacter && !recoverableCharacter) gone.add(e.id);
+			continue;
+		}
 		if (
 			doomed.some(
 				(d) => d.kind === 'character' && d.projectId === e.projectId && d.lineageId === e.lineageId
@@ -296,10 +405,11 @@ export async function readDeleted(): Promise<RecentlyDeleted[]> {
 	return listEntries(await db.all<unknown>('projects'));
 }
 
-/** Entries a new one would push out, so a delete can remove them in its own transaction. */
-export async function keysToPrune(): Promise<string[]> {
-	return pruneKeys(await db.all<unknown>('projects'));
-}
+export const shopConflict = () =>
+	new LocalizedError(
+		'This draft or folder conflicts with saved Shop drafts or Wardrobe items.',
+		'itemDrafts.restoreConflict'
+	);
 
 export const quotaError = () =>
 	new LocalizedError(

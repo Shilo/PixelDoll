@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { displayStorageTabMessage, refreshTabGuidance } from './tabGuidance.svelte.ts';
 	import SettingsBackupCopy from './SettingsBackupCopy.svelte';
 	import SettingsItemButton from './SettingsItemButton.svelte';
 	import SettingsItemToggle from './SettingsItemToggle.svelte';
@@ -34,7 +35,8 @@
 	import {
 		deleteLocalWorkAndReload,
 		localWorkDeletionBlocked,
-		refreshRestoredLibrary
+		refreshRestoredLibrary,
+		ui
 	} from './state.svelte.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { downloadLibraryBackup } from './downloadLibraryBackup.ts';
@@ -141,6 +143,15 @@
 	let deleteNote = $state<Message>();
 	let backingUp = $state(false);
 	const deleteBlocked = $derived(confirmingDelete ? localWorkDeletionBlocked() : '');
+	const reviewBlocksDelete = $derived(
+		typeof deleteError === 'object' && deleteError.key === 'librarySettings.deleteWork.review'
+	);
+
+	function reviewBeforeDelete() {
+		confirmingDelete = false;
+		ui.settingsOverlay = false;
+		ui.sheet = 'activity';
+	}
 
 	function openDeleteConfirm() {
 		deleteError = undefined;
@@ -166,6 +177,7 @@
 			await deleteLocalWorkAndReload(); // the page reloads, so busy stays set
 		} catch (cause) {
 			deleteError = errorMessage(cause);
+			void refreshTabGuidance();
 			busy = false;
 		}
 	}
@@ -449,7 +461,7 @@
 			busyAction={backingUp ? t('librarySettings.deleteWork.deleteAll') : t('common.deleting')}
 			busy={busy || backingUp}
 			problem={deleteError
-				? displayMessage(deleteError)
+				? displayStorageTabMessage(deleteError)
 				: deleteBlocked
 					? displayError(deleteBlocked)
 					: ''}
@@ -471,6 +483,11 @@
 			<p class="bu-muted">{t('librarySettings.deleteWork.kept')}</p>
 			<!-- While it runs, the dialog stays open and Delete waits, so the deletion never races its own backup. -->
 			<LibraryBackupButton disabled={busy} bind:pending={backingUp} onbackup={backupBeforeDelete} />
+			{#if reviewBlocksDelete}
+				<button class="bu-action" data-variant="outline" onclick={reviewBeforeDelete}>
+					{t('activity.title')}
+				</button>
+			{/if}
 			{#if deleteNote}<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
 					<TriangleAlert size={14} aria-hidden="true" />{displayMessage(deleteNote)}
 				</p>{/if}

@@ -67,6 +67,10 @@ export const bakedFrame = (m) =>
 		rigFrame(m.rig),
 		...m.items.flatMap((it) => it.layers.map((l) => layerFrame(m.rig, l)))
 	]);
+/** The base's category: saved characters call it body, exports name it after its English label. @param {Manifest} manifest */
+export function baseSlot(manifest) {
+	return manifest.items.find((item) => item.id === manifest.rig.baseItem)?.slot;
+}
 /**
  * @param {Manifest} m
  * @param {Preset['items']} items
@@ -84,9 +88,10 @@ export function resolvePreset(manifest, preset) {
 	const selected =
 		typeof preset === 'string' ? manifest.presets.find((entry) => entry.id === preset) : preset;
 	if (!selected) throw new Error('PixelDoll: unknown outfit');
-	const items = { ...selected.items, body: manifest.rig.baseItem };
+	const base = baseSlot(manifest) ?? 'body';
+	const items = { ...selected.items, [base]: manifest.rig.baseItem };
 	for (const [slot, itemId] of Object.entries(items)) {
-		if (slot === 'body') continue;
+		if (slot === base) continue;
 		if (!validEquipment(manifest, slot, itemId))
 			throw new Error('PixelDoll: invalid equipment for ' + slot);
 	}
@@ -228,7 +233,10 @@ export function settleHands(m, items, keep) {
  */
 export const tuckers = (m, on, slot) =>
 	on.filter(
-		(c) => c.slot !== slot && (m.slots.find((s) => s.id === c.slot)?.clips ?? []).includes(slot)
+		(c) =>
+			c.slot !== slot &&
+			(m.slots.find((s) => s.id === c.slot)?.clips ?? []).includes(slot) &&
+			!c.untucks?.includes(slot)
 	);
 /**
  * @param {string} item
@@ -274,7 +282,8 @@ export const shownItems = (m, on) =>
  * @param {Item} item
  */
 export const affectsBody = (m, item) =>
-	!!item.baseCut || (m.slots.find((s) => s.id === item.slot)?.clips ?? []).includes('body');
+	!!item.baseCut ||
+	(m.slots.find((s) => s.id === item.slot)?.clips ?? []).includes(baseSlot(m) ?? 'body');
 /**
  * @param {Manifest} m
  * @param {Item} item
@@ -906,7 +915,7 @@ const actionSets = new WeakMap();
 /** @param {Project} project @param {Item} item @param {Layer} layer @param {DollActionCell} pose */
 export function actionGearAvailable(project, item, layer, { clip, direction, cell }) {
 	if (!cellImg(project, layer, clip, direction, cell)) return false;
-	if (!item.coverage || item.slot === 'body') return true;
+	if (!item.coverage || item.id === project.manifest.rig.baseItem) return true;
 	if (item.coverage.includes(`${clip}/${direction}/${cell}`)) return true;
 	const mirror = project.manifest.rig.directions.find(({ id }) => id === direction)?.mirrorOf;
 	return (

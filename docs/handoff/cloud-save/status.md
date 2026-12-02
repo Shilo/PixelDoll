@@ -1,12 +1,23 @@
 # Cloud Sync iteration status
 
-Updated 2026-11-29. Branch `feat/cloud-save`, [PR #8](https://github.com/Shilo/PixelDoll/pull/8).
+Updated 2026-12-01. Branch `feat/cloud-save`, [PR #8](https://github.com/Shilo/PixelDoll/pull/8).
 
 ## Current phase
 
 Cloud Sync supports personal Google Drive and Dropbox libraries, private GitHub team libraries, and standalone GitHub exports.
 The parent roadmap card is in Progress for live provider registration and verification. See the
 [handoff](../2026-11-29-cloud-sync-full-iteration.md), [review](review-2026-11-29.md), and [decisions](decisions.md).
+
+## Main integration on 2026-12-01
+
+Merged main at `aa1930359` into `feat/cloud-save`. Kept main's startup and tab handoff, atomic Trash procedures,
+Shop recovery, direction versions, and verified PixelLab linking. Cloud Sync retains its startup boundary, atomic per-draft
+writes, and revision recovery. Shared direction versions carry artwork. Try on batches and Trash references stay local,
+and a pending local move review defers an incoming PixelLab relink.
+Local verification passed `npm run check`, 4,293 unit tests (four expected failures and 12 skips), and the 14-case
+browser run covering Cloud Sync, direction editing, PixelLab import, Share acceptance, and Trash. The browser build
+passed the distribution guard. Verification used fake provider and PixelLab responses.
+
 
 ## Latest hardening
 

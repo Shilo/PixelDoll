@@ -1,7 +1,11 @@
 # PixelDoll docs index
 
 Start with [architecture.md](architecture.md) (v1.3, current pipeline) and [manifest-spec.md](manifest-spec.md) (export
-format). Project state and decisions D1–D17: [PLAN.md](../PLAN.md). Open work: the [board](https://github.com/users/Shilo/projects/7); accepted limits: [known-issues.md](known-issues.md). Casual users: [user-guide.md](user-guide.md).
+format). Project decisions are in [PLAN.md](../PLAN.md). See the [board](https://github.com/users/Shilo/projects/7) for open
+work and [known issues](known-issues.md) for accepted limits.
+
+For the Studio workflow, see the [user guide](user-guide.md). For local setup, testing and deployment, see the
+[development guide](development.md).
 
 The [shared JavaScript runtime and cross-engine API contract](architecture/javascript-runtime.md) documents canonical application/JavaScript behavior, native-port responsibilities and required parity checks. The [cross-engine audit](testing/cross-engine-api-contract-2026-11-12.md) records the challenged fixes and verification.
 
@@ -58,6 +62,7 @@ tracked on `main`; links in these docs point to that commit. README images: [med
 
 ## Current review handoffs and research
 
+- [Low-direction equipment cost](research/2026-12-01-low-direction-items/README.md) measures the standing item charge for one, two and more authored facings and tests separate equipment designs in shared paid requests.
 - [PixelDoll example games](research/2026-11-28-example-games.md) compares repository layouts and ranks 12 paper-doll game concepts, including four ways to use a land-and-flight mount. It recommends Guild Trials for a wardrobe-first pilot or Saddle Sprint for a mount-first pilot.
 - [Simplicity-first review of the whole app](handoff/simplicity-first-app-review.md): brief for a paired Claude and GPT session to review every surface for clutter, clarity and readability, using the practices from the [item details rework](design/2026-11-26-item-details/README.md), then make them permanent in the usability principles and AGENTS.md.
 - [Engine priority (2026-11-26)](research/2026-11-26-engine-priority.md) ranks Phaser (with Phaser AE as the default Phaser export), then Godot 4, then Unity 6 for PixelDoll's 2D, pixel-art and AI-built-game niche, from jam, itch.io, Steam and npm data.

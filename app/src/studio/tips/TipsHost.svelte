@@ -124,15 +124,17 @@
 	});
 
 	/** Where the person is: closing a tip keeps the others away until this changes. */
+	const panel = () =>
+		ui.tab === 'wardrobe' && ui.tryOnCharacter === doc.id ? 'wardrobe-try-on' : ui.tab;
 	const context = () =>
-		`${experience.screen}|${experience.mode}|${ui.tab}|${ui.sheet}|${doc.id}|${tips.request}`;
+		`${experience.screen}|${experience.mode}|${panel()}|${ui.sheet}|${doc.id}|${tips.request}`;
 	let quietIn = $state<string | null>(null);
 
 	/** Counts arrivals on a screen and tab, so a one-per-visit tip can wait for the next one. */
 	let arrival = $state(0);
 	let place = '';
 	$effect(() => {
-		const now = `${experience.screen}|${ui.tab}|${doc.id}`;
+		const now = `${experience.screen}|${panel()}|${doc.id}`;
 		if (now === place) return;
 		place = now;
 		untrack(() => arrival++);

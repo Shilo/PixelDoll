@@ -1,0 +1,1311 @@
+<script lang="ts">
+	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
+	import { formatNumber, t } from 'svelte-whisper';
+	import { app } from '../lib/app.svelte.ts';
+	import { displayMessage, errorMessage } from '../lib/i18n.ts';
+	import { defaultItemVariantCount } from '../lib/items/variations.ts';
+	import { message } from '../lib/message.ts';
+	import { accountTier, tierDecision } from '../lib/pixellab/plans.ts';
+	import { live, queue } from '../lib/pixellab/queue.ts';
+	import type { DirectionName } from '../lib/rig/rig.ts';
+	import type { CellKey } from '../lib/store/manifest.ts';
+	import { displayDirection } from './displayDirection.ts';
+	import { displayMove } from './displayMove.ts';
+	import { selectedTab, successorFocus } from './experience/focus.ts';
+	import { experience, panelIsOpen } from './experience/state.svelte.ts';
+	import { croppedThumbnail } from './experience/thumbnails.svelte.ts';
+	import type { NewLooksDraft } from './formDrafts.ts';
+	import { generationWorkStatus } from './generationStatus.ts';
+	import GroupIcon from './GroupIcon.svelte';
+	import { ArrowLeft, Ban, ChevronRight, Briefcase, Plus } from './icons.ts';
+	import ItemTileFrame, { openTileMenu } from './ItemTileFrame.svelte';
+	import ItemTileProgress from './ItemTileProgress.svelte';
+	import {
+		acceptItemVariation,
+		clearItemVariationPreview,
+		compareItemVariationBatch,
+		directionFits,
+		itemVariationReviewPoses,
+		itemVariationBatches,
+		itemVariationEligible,
+		itemVariationFlashReason,
+		itemVariationFinishQuote,
+		itemVariationQuote,
+		itemVariationSaving,
+		openItemVariationFinish,
+		previewItemVariation,
+		previewDirectionFit,
+		saveDirectionFit,
+		startItemVariations,
+		trashItemVariation,
+		trashItemVariationBatch,
+		type DirectionLookFit,
+		type ItemVariationInput
+	} from './itemVariations.svelte.ts';
+	import { itemNameFrom } from './model.ts';
+	import ModelPicker from './ModelPicker.svelte';
+	import { MODEL_NAMES, standingModelPrice } from './modelPickers.ts';
+	import { openingCreationSettings } from './creationSettings.ts';
+	import { openerLabel } from './openerLabel.ts';
+	import PopoverArrow from './PopoverArrow.svelte';
+	import type { EnhanceSpec } from './promptEnhance.ts';
+	import PromptField from './PromptField.svelte';
+	import ReferenceField from './ReferenceField.svelte';
+	import ShopTileMenu from './ShopTileMenu.svelte';
+	import Sprite from './Sprite.svelte';
+	import { slotLabel } from './slots.ts';
+	import { gens, store, toast, ui, view } from './state.svelte.ts';
+	import Thumb from './Thumb.svelte';
+	import TrashDialog from './TrashDialog.svelte';
+
+	let {
+		slot,
+		label,
+		form = $bindable(),
+		categoryPicker
+	}: { slot: string; label: string; form: NewLooksDraft; categoryPicker: Snippet } = $props();
+	type Batch = ReturnType<typeof itemVariationBatches>[number];
+	type Candidate = Batch['candidates'][number];
+	type FinishOffer = NonNullable<Awaited<ReturnType<typeof itemVariationFinishQuote>>>;
+
+	const uid = $props.id();
+	const folderId = (id: string) => uid + '-' + id;
+	const panelId = (id: string) => folderId(id) + '-panel';
+	const folderMenuId = (id: string) => folderId(id) + '-menu';
+	const reviewLabel = (name: string, gens: number) =>
+		t('itemDrafts.reviewFinish', { name, estimate: estimate(gens) });
+	const createId = uid + '-create';
+	const batches = $derived(itemVariationBatches());
+	let now = $state(Date.now());
+	const pending = $derived(batches.some((item) => item.status === 'generating'));
+	$effect(() => {
+		if (!pending) return;
+		now = Date.now();
+		const timer = setInterval(() => (now = Date.now()), 15_000);
+		return () => clearInterval(timer);
+	});
+	const canCreate = $derived(itemVariationEligible(slot));
+	const showCreateTile = $derived(canCreate && batches.length === 0);
+	const shuffleChoices = $derived(
+		batches.flatMap((item) =>
+			item.candidates.flatMap((candidate) => (candidate.image ? [{ item, candidate }] : []))
+		)
+	);
+	const nextLooks = $derived(shuffleChoices.filter(({ candidate }) => candidate.id !== selectedId));
+	const tileGap = 8;
+	const minFolderWidth = 82;
+	let gridWidth = $state(0);
+	const columns = $derived(
+		Math.max(1, Math.min(4, Math.floor((gridWidth + tileGap) / (minFolderWidth + tileGap))))
+	);
+	let createButton = $state<HTMLButtonElement>();
+	let createOpener: HTMLButtonElement | undefined;
+	let activeId = $state('');
+	let selectedId = $state('');
+	let selectedPose = $state<CellKey>();
+	let retainedFits = $state.raw<DirectionLookFit[]>([]);
+	let fitDirection = $state('');
+	const selectedFit = $derived(retainedFits.find(({ direction }) => direction === fitDirection));
+	let empty = $state(false);
+	let trash = $state<{ name: string; batchId: string; candidateId?: string }>();
+	const trashLocked = $derived.by(() => {
+		const target = trash;
+		if (!target) return false;
+		const folder = batches.find((item) => item.id === target.batchId);
+		return target.candidateId
+			? itemVariationSaving(target.candidateId) ||
+					folder?.candidates.find((item) => item.id === target.candidateId)?.discardable === false
+			: folder?.trashable === false ||
+					folder?.candidates.some((item) => itemVariationSaving(item.id));
+	});
+	const batch = $derived(batches.find((item) => item.id === activeId));
+	const activeIndex = $derived(batches.findIndex((item) => item.id === activeId));
+	const entries = $derived.by(() => {
+		const list: { kind: 'folder' | 'panel'; item: Batch }[] = [];
+		const rowEnd = Math.min(
+			batches.length - 1,
+			(Math.floor(activeIndex / columns) + 1) * columns - 1
+		);
+		for (const [index, item] of batches.entries()) {
+			list.push({ kind: 'folder', item });
+			if (batch && index === rowEnd) list.push({ kind: 'panel', item: batch });
+		}
+		return list;
+	});
+	const selected = $derived(batch?.candidates.find((item) => item.id === selectedId));
+	const equippedId = $derived(batch && view.items[batch.slot]);
+	const equipped = $derived(view.project?.manifest.items.find((item) => item.id === equippedId));
+	const equippedName = $derived(
+		equipped?.name ?? gens.find((gen) => gen.draft.spec.id === equippedId)?.input.name
+	);
+	const equippedFrame = $derived(equippedId ? store.results[equippedId]?.thumbnail : undefined);
+	const reviewPoses = $derived(
+		selected?.phase === 'complete' ? itemVariationReviewPoses(selected.id) : []
+	);
+	let finishOffer = $state<FinishOffer | null>(null);
+	let pricing = $state(false);
+	const addPrice = $derived(selected?.phase === 'complete' ? 0 : finishOffer?.gens);
+	const canAdd = $derived(
+		selected?.phase === 'complete' || (selected?.phase === 'preview' && !!finishOffer)
+	);
+	let busy = $state(false);
+	export function headerState() {
+		return {
+			canCreate: canCreate && !form.open && !form.creating,
+			createOpen: form.open,
+			createId,
+			hasEmptyTile: showCreateTile,
+			canShuffle: !form.open && !busy && nextLooks.length > 0,
+			canTakeOff: !form.open && !busy && (!!selected || (!!batch && empty && !!equippedName))
+		};
+	}
+	export async function shuffleLook() {
+		if (!headerState().canShuffle) return;
+		const { item, candidate } = nextLooks[Math.floor(Math.random() * nextLooks.length)];
+		if (activeId !== item.id) selectedPose = undefined;
+		activeId = item.id;
+		const choosing = choose(item, candidate);
+		await tick();
+		if (activeId === item.id && selectedId === candidate.id) {
+			document.getElementById(uid + '-tile-' + candidate.id)?.scrollIntoView({ block: 'start' });
+			announcement = candidate.name;
+		}
+		await choosing;
+	}
+	export function takeOffLook() {
+		if (headerState().canTakeOff) currentOutfit(true);
+	}
+	let announcement = $state('');
+	let mounted = true;
+	let request = 0;
+	let enhancing = $state(false);
+	const preferredModel = $derived(form.model ?? form.defaultModel ?? 'automatic');
+	const automaticSingle = $derived(
+		form.open ? itemVariationQuote(slot, 1, !!form.reference) : null
+	);
+	const automaticChoices = $derived.by(() => {
+		if (!automaticSingle) return [];
+		return automaticSingle.counts.flatMap(
+			(count) =>
+				(count === 1 ? automaticSingle : itemVariationQuote(slot, count, !!form.reference)) ?? []
+		);
+	});
+	const flashQuote = $derived(
+		form.open ? itemVariationQuote(slot, 1, !!form.reference, 'pro-flash') : null
+	);
+	const proQuote = $derived(
+		form.open ? itemVariationQuote(slot, 1, !!form.reference, 'pro') : null
+	);
+	const defaultCount = $derived(
+		defaultItemVariantCount(automaticChoices, accountTier(app.balance), proQuote?.gens)
+	);
+	const automaticQuote = $derived(
+		automaticChoices.find((choice) => choice.count === form.count) ??
+			automaticChoices.find((choice) => choice.count === defaultCount)
+	);
+	const multipleLooks = $derived((automaticQuote?.count ?? 1) > 1);
+	const savedModelUnavailable = $derived(
+		!form.model &&
+			preferredModel !== 'automatic' &&
+			(multipleLooks || (preferredModel === 'pro-flash' && !flashQuote))
+	);
+	const model = $derived(multipleLooks || savedModelUnavailable ? 'automatic' : preferredModel);
+	const flashReason = $derived(
+		multipleLooks
+			? t('modelPicker.itemStanding.proLimit')
+			: !flashQuote
+				? t(
+						itemVariationFlashReason(slot, !!form.reference) ??
+							'modelPicker.itemStanding.unavailable'
+					)
+				: undefined
+	);
+	const quote = $derived(
+		model === 'automatic' ? automaticQuote : model === 'pro-flash' ? flashQuote : proQuote
+	);
+	const choiceIndex = $derived(automaticQuote ? automaticChoices.indexOf(automaticQuote) : -1);
+	const modelPrices = $derived({
+		automatic: standingModelPrice(automaticQuote?.gens),
+		'pro-flash': standingModelPrice(multipleLooks ? undefined : flashQuote?.gens),
+		pro: standingModelPrice(multipleLooks ? undefined : proQuote?.gens)
+	});
+	const automaticModel = $derived(
+		!automaticQuote
+			? undefined
+			: automaticQuote.endpoint === '/edit-image-pro-flash'
+				? MODEL_NAMES.proFlash
+				: automaticQuote.endpoint === '/inpaint-v3'
+					? `${MODEL_NAMES.inpaintV3} (${draftCount(automaticQuote.count)})`
+					: MODEL_NAMES.pro
+	);
+	const referenceIssue = $derived(
+		form.reference &&
+			automaticSingle &&
+			(form.reference.width > automaticSingle.size.w ||
+				form.reference.height > automaticSingle.size.h)
+			? t('itemRoute.errors.referenceNoFit')
+			: ''
+	);
+	const tierBlocked = $derived(
+		!!quote &&
+			tierDecision(app.key && !app.keyRejected ? app.balance : null, { required: quote.tier })
+				.kind === 'required'
+	);
+	const suggestedName = $derived(itemNameFrom(form.prompt) || label);
+	const input: ItemVariationInput = $derived({
+		slot,
+		name: form.name.trim() || suggestedName,
+		prompt: form.prompt.trim(),
+		model,
+		count: quote?.count ?? 1,
+		reference: form.reference && {
+			base64: form.reference.base64,
+			width: form.reference.width,
+			height: form.reference.height
+		}
+	});
+	const cell = $derived(store.project?.manifest.rig.cell);
+	const enhanceSpec = $derived<EnhanceSpec | null>(
+		cell
+			? { kind: 'item', width: cell.w, height: cell.h, view: store.project?.manifest.rig.view }
+			: null
+	);
+	const promptLimit = 600;
+	const promptId = createId + '-prompt';
+	const countId = createId + '-count';
+	const costId = createId + '-cost';
+	const tierId = createId + '-tier';
+	const referenceId = createId + '-reference';
+	const enhanceScope = `item-draft-enhance:${crypto.randomUUID()}`;
+	const estimate = (gens: number) => t('moves.estimate', { gens: formatNumber(gens) });
+	function draftCount(count: number) {
+		return t('itemDrafts.count', { count, n: formatNumber(count) });
+	}
+	const status = (value: Batch['status'] | Candidate['phase']) => {
+		switch (value) {
+			case 'generating':
+			case 'finishing':
+				return t('activity.generating');
+			case 'stopped':
+				return t('paidReview.state.failed');
+			case 'complete':
+			case 'ready':
+				return t('paidReview.state.ready');
+			case 'preview':
+				return t('itemDrafts.preview');
+		}
+	};
+	function pose(key: string) {
+		const [move, direction, frame] = key.split('/') as [string, DirectionName, string];
+		return t('moveSheet.frameLabel', {
+			move: displayMove(move, store.project?.manifest.rig.animations),
+			direction: displayDirection(direction),
+			number: formatNumber(Number(frame) + 1)
+		});
+	}
+	function currentOutfit(compare = false, remove = false) {
+		request++;
+		if (compare && selectedFit)
+			selectedPose = `${selectedFit.clip}/${selectedFit.direction}/0` as CellKey;
+		retainedFits = [];
+		fitDirection = '';
+		empty = remove || !equippedName;
+		if (compare) compareItemVariationBatch(activeId, empty, selectedPose);
+		else {
+			clearItemVariationPreview();
+			selectedPose = undefined;
+		}
+		selectedId = '';
+		finishOffer = null;
+		pricing = false;
+	}
+	async function closeCase(restoreFocus = true) {
+		const opener = folderId(activeId);
+		currentOutfit();
+		activeId = '';
+		if (!restoreFocus) return;
+		await tick();
+		if (!form.open) (document.getElementById(opener) ?? createButton ?? selectedTab())?.focus();
+	}
+	onDestroy(() => {
+		mounted = false;
+		clearItemVariationPreview();
+	});
+	async function toggleCase(item: Batch) {
+		if (item.status === 'generating') return;
+		if (activeId === item.id) {
+			await closeCase();
+			return;
+		}
+		activeId = item.id;
+		selectedPose = undefined;
+		currentOutfit(true);
+		await tick();
+		document
+			.getElementById(panelId(item.id))
+			?.querySelector('header')
+			?.scrollIntoView({ block: 'nearest' });
+	}
+	function openFolderMenu(item: Batch, node: HTMLElement) {
+		if (activeId !== item.id) {
+			openTileMenu(node.querySelector<HTMLButtonElement>(':scope > .tile-more'));
+			return;
+		}
+		const more = document.getElementById(folderMenuId(item.id));
+		if (!(more instanceof HTMLButtonElement)) return;
+		more.scrollIntoView({ block: 'nearest' });
+		openTileMenu(more);
+	}
+	async function moveToTrash() {
+		if (!trash || trashLocked) return;
+		const { batchId, candidateId } = trash;
+		const land = successorFocus(
+			document.getElementById(uid + '-tile-' + (candidateId ?? batchId)),
+			() => document.getElementById(folderId(activeId)) ?? createButton ?? selectedTab()
+		);
+		if (candidateId) await trashItemVariation(batchId, candidateId);
+		else await trashItemVariationBatch(batchId);
+		trash = undefined;
+		if (activeId === batchId) {
+			if (!batches.some((entry) => entry.id === batchId)) {
+				await closeCase(false);
+			}
+			if (selectedId === candidateId) currentOutfit(true);
+		}
+		await land();
+	}
+	export function toggleCreate(opener: HTMLButtonElement) {
+		if (form.open) {
+			createOpener = opener;
+			return closeCreate();
+		}
+		return openCreate(opener);
+	}
+	async function openCreate(opener: HTMLButtonElement) {
+		if (!headerState().canCreate) return;
+		createOpener = opener;
+		form.defaultModel = openingCreationSettings('items').model;
+		form.open = true;
+		if (preferredModel !== 'automatic') form.advanced = true;
+		await tick();
+		document.getElementById(createId + '-title')?.focus();
+	}
+	async function closeCreate() {
+		form.open = false;
+		await tick();
+		const opener = [createOpener, createButton].find(
+			(button) => button?.isConnected && !button.disabled
+		);
+		(opener ?? selectedTab())?.focus();
+		createOpener = undefined;
+	}
+	async function choose(batch: Batch, candidate: Candidate) {
+		const chosenRequest = ++request;
+		retainedFits = [];
+		fitDirection = '';
+		selectedId = candidate.id;
+		if (!selectedPose || !itemVariationReviewPoses(candidate.id).includes(selectedPose))
+			selectedPose = batch.key as CellKey;
+		pricing = candidate.phase === 'preview';
+		if (!pricing) finishOffer = null;
+		try {
+			previewItemVariation(batch.id, candidate.id, selectedPose);
+			if (batch.originalPose) {
+				const fits = await directionFits(batch.id, candidate.id);
+				if (chosenRequest === request) retainedFits = fits;
+			}
+			if (pricing) {
+				const offer = await itemVariationFinishQuote(batch.id, candidate.id);
+				if (chosenRequest === request) finishOffer = offer;
+			}
+		} catch (error) {
+			if (chosenRequest === request) {
+				finishOffer = null;
+				toast(errorMessage(error), { tone: 'danger', error });
+			}
+		} finally {
+			if (chosenRequest === request) pricing = false;
+		}
+	}
+	async function addFittedCopy(fit: DirectionLookFit) {
+		busy = true;
+		try {
+			await saveDirectionFit(fit);
+			announcement = t('itemDrafts.added', { name: fit.item.name });
+			retainedFits = [];
+			fitDirection = '';
+			if (selected) previewItemVariation(activeId, selected.id);
+		} catch (error) {
+			toast(errorMessage(error), { tone: 'danger', error });
+		} finally {
+			busy = false;
+		}
+	}
+	function addSelected(batch: Batch) {
+		if (!selected || !canAdd || pricing || busy) return;
+		if (addPrice === 0) void add(batch, selected);
+		else if (finishOffer) openItemVariationFinish(batch.id, selected.id, finishOffer);
+	}
+	function menuAdd(batch: Batch, candidate: Candidate) {
+		if (!candidate.image || busy) return;
+		const current = selectedId === candidate.id;
+		if (current && (pricing || !canAdd)) return;
+		if (candidate.phase !== 'complete' && candidate.phase !== 'preview') return;
+		const label =
+			candidate.phase === 'complete' || (current && addPrice === 0)
+				? t('itemDrafts.addFree')
+				: current && addPrice
+					? t('itemDrafts.finishShort', { estimate: estimate(addPrice) })
+					: openerLabel(t('itemDrafts.add'));
+		return {
+			label,
+			run: async () => {
+				if (selectedId === candidate.id) return addSelected(batch);
+				const choosing = choose(batch, candidate);
+				const selection = request;
+				await choosing;
+				if (
+					mounted &&
+					panelIsOpen() &&
+					experience.mode === 'preview' &&
+					!form.open &&
+					!ui.sheet &&
+					request === selection &&
+					activeId === batch.id
+				)
+					addSelected(batch);
+			}
+		};
+	}
+	function stepBack() {
+		if (form.open) void closeCreate();
+		else void closeCase();
+	}
+	export function handleEscape(event: KeyboardEvent) {
+		if (
+			(!activeId && !form.open) ||
+			event.key !== 'Escape' ||
+			event.repeat ||
+			event.defaultPrevented ||
+			document.fullscreenElement ||
+			ui.sheet ||
+			document.querySelector(':popover-open, dialog:modal') ||
+			(event.target as HTMLElement).closest('select')
+		)
+			return;
+		event.preventDefault();
+		stepBack();
+	}
+	function shopEscape(node: HTMLElement) {
+		node.addEventListener('keydown', handleEscape);
+		return () => node.removeEventListener('keydown', handleEscape);
+	}
+	async function leaveSaved(batchId: string, id: string) {
+		if (activeId !== batchId || selectedId !== id) return;
+		if (batches.some((entry) => entry.id === batchId)) {
+			currentOutfit(true);
+			await tick();
+			if (!form.open) document.getElementById(folderId(batchId))?.focus({ preventScroll: true });
+			return;
+		}
+		await closeCase();
+	}
+	$effect(() => {
+		// Paid finishing and changes from another tab can remove the selection while this panel is open.
+		if (busy || trash || !activeId) return;
+		const saved = store.project?.manifest.items.find((item) => item.id === selectedId);
+		if (saved) {
+			const batchId = activeId;
+			untrack(() => void leaveSaved(batchId, saved.id));
+		} else if (!batch) untrack(() => void closeCase());
+		else if (selectedId && !selected) untrack(() => currentOutfit(true));
+	});
+	async function add(batch: Batch, candidate: Candidate) {
+		busy = true;
+		try {
+			await acceptItemVariation(batch.id, candidate.id);
+			announcement = t('itemDrafts.added', { name: candidate.name });
+			await leaveSaved(batch.id, candidate.id);
+		} catch (error) {
+			toast(errorMessage(error), { tone: 'danger', error });
+		} finally {
+			busy = false;
+		}
+	}
+	async function create(event: SubmitEvent) {
+		event.preventDefault();
+		if (
+			!quote ||
+			!input.prompt ||
+			form.creating ||
+			enhancing ||
+			form.referenceLoading ||
+			tierBlocked ||
+			referenceIssue
+		)
+			return;
+		const { category, name, prompt, count, reference } = form;
+		const submittedModel = model;
+		form.creating = true;
+		try {
+			await startItemVariations(
+				input,
+				quote,
+				(id) => {
+					// Connect or a tab handoff can admit the approved request after the form was edited.
+					if (
+						form.category === category &&
+						form.name === name &&
+						form.prompt === prompt &&
+						form.count === count &&
+						form.reference === reference &&
+						model === submittedModel &&
+						!form.referenceLoading
+					)
+						void created(id);
+				},
+				(preparing) => {
+					form.creating = preparing;
+				}
+			);
+		} catch (error) {
+			toast(errorMessage(error), { tone: 'danger', error });
+		} finally {
+			form.creating = false;
+		}
+	}
+	async function created(id: string) {
+		form.name = '';
+		form.prompt = '';
+		form.reference = undefined;
+		form.count = undefined;
+		form.model = undefined;
+		form.defaultModel = undefined;
+		form.advanced = false;
+		if (!mounted) {
+			form.open = false;
+			return;
+		}
+		if (!form.open) return;
+		await closeCreate();
+		document.getElementById(folderId(id))?.focus();
+	}
+</script>
+
+{#snippet folderPanel(batch: Batch)}
+	<section
+		class="draft-case bu-floating hover-actions-section"
+		id={panelId(batch.id)}
+		data-item-draft-panel
+		aria-labelledby={folderId(batch.id)}
+		style:--folder-arrow-position={((activeIndex % columns) + 0.5) / columns}
+	>
+		<PopoverArrow />
+		<header class="folder-header">
+			{#if batch.status !== 'ready'}
+				<p class="muted small" role="status">{status(batch.status)}</p>
+			{/if}
+			{#if selected && batch.originalPose && retainedFits.length}
+				<select
+					class="bu-select"
+					aria-label={t('itemDrafts.fitPreview')}
+					value={fitDirection}
+					onchange={(event) => {
+						fitDirection = event.currentTarget.value;
+						const fit = retainedFits.find(({ direction }) => direction === fitDirection);
+						if (fit) previewDirectionFit(fit);
+						else if (selected) previewItemVariation(batch.id, selected.id);
+					}}
+				>
+					<option value="">{t('itemDrafts.originalPose')}</option>
+					{#each retainedFits as fit (fit.direction)}
+						<option value={fit.direction}>{displayDirection(fit.direction)}</option>
+					{/each}
+				</select>
+			{:else if selected && reviewPoses.length > 1}
+				<select
+					class="bu-select"
+					aria-label={t('generationDetails.settings.frame')}
+					bind:value={selectedPose}
+					onchange={() => selected && previewItemVariation(batch.id, selected.id, selectedPose)}
+				>
+					{#each reviewPoses as key (key)}
+						<option value={key}>{pose(key)}</option>
+					{/each}
+				</select>
+			{/if}
+			<div class="folder-primary">
+				{#if !selected}
+					<h3 class="bu-section-title folder-title">
+						<GroupIcon group={batch.slot} surface="header" />
+						<span>{batch.name}</span>
+					</h3>
+				{/if}
+				{#if selectedFit}
+					<button
+						class="bu-action selection-action"
+						data-variant="primary"
+						type="button"
+						disabled={busy}
+						onclick={() => selectedFit && void addFittedCopy(selectedFit)}
+						>{t('itemDrafts.addFittedCopy')}</button
+					>
+				{:else}<button
+						class="bu-action selection-action"
+						class:action-hidden={!selected}
+						data-variant="primary"
+						type="button"
+						aria-busy={pricing}
+						aria-label={addPrice && selected ? reviewLabel(selected.name, addPrice) : undefined}
+						disabled={busy || (!pricing && !canAdd)}
+						onclick={() => addSelected(batch)}
+					>
+						{addPrice === undefined
+							? t('itemDrafts.add')
+							: addPrice === 0
+								? t('itemDrafts.addFree')
+								: t('itemDrafts.finishShort', { estimate: estimate(addPrice) })}
+					</button>{/if}
+			</div>
+			<ShopTileMenu
+				id={folderMenuId(batch.id)}
+				name={batch.name}
+				ontrash={() => (trash = { name: batch.name, batchId: batch.id })}
+			/>
+		</header>
+		<div class="slot-tiles" data-rows role="group" aria-label={t('itemDrafts.previews')}>
+			<div class="baseline-tile" data-split={!!equippedName || undefined}>
+				{#if equippedName}
+					<button
+						class="bu-tile item-tile baseline-equipped"
+						type="button"
+						aria-describedby={panelId(batch.id) + '-outfit'}
+						aria-pressed={!selectedId && !empty}
+						disabled={busy}
+						onclick={() => currentOutfit(true)}
+					>
+						<span class="bu-tile-art" aria-hidden="true">
+							{#if equippedFrame}<Sprite
+									img={croppedThumbnail(equippedFrame) ?? equippedFrame}
+									k={1}
+									fitToBox
+									label=""
+								/>
+							{:else if equipped && view.project}<Thumb project={view.project} item={equipped} />
+							{:else}<GroupIcon group={batch.slot} surface="thumbnail" />{/if}
+						</span>
+						<span class="tile-caption"><span class="bu-tile-label">{equippedName}</span></span>
+					</button>
+					<span class="sr" id={panelId(batch.id) + '-outfit'}>{t('itemDrafts.currentOutfit')}</span>
+				{/if}
+				<button
+					class="bu-tile item-tile baseline-empty"
+					type="button"
+					data-variant="empty"
+					aria-pressed={!selectedId && (empty || !equippedName)}
+					disabled={busy}
+					onclick={() => currentOutfit(true, true)}
+				>
+					<span class="bu-tile-art" aria-hidden="true"><Ban size={equippedName ? 14 : 24} /></span>
+					<span class="tile-caption"><span class="bu-tile-label">{t('wardrobe.empty')}</span></span>
+				</button>
+			</div>
+			{#each batch.candidates as candidate (candidate.id)}
+				<ItemTileFrame id={uid + '-tile-' + candidate.id} tile={candidate.id}>
+					<button
+						class="bu-tile item-tile"
+						type="button"
+						aria-pressed={selectedId === candidate.id}
+						disabled={!candidate.image || busy}
+						onclick={() => choose(batch, candidate)}
+					>
+						<span class="bu-tile-art" aria-hidden="true">
+							{#if candidate.image}<Sprite
+									img={croppedThumbnail(candidate.image) ?? candidate.image}
+									k={1}
+									fitToBox
+									label=""
+								/>{/if}
+						</span>
+						<span class="tile-caption generation-caption">
+							{#if !batch.originalPose && (candidate.phase === 'finishing' || candidate.phase === 'stopped' || candidate.warning)}
+								<span class="generation-time bu-muted small">
+									{candidate.phase === 'finishing' || candidate.phase === 'stopped'
+										? status(candidate.phase)
+										: t('studioModel.health.look')}
+								</span>
+							{/if}
+							<span class="bu-tile-label tile-name">{candidate.name}</span>
+						</span>
+					</button>
+					<ShopTileMenu
+						name={candidate.name}
+						add={menuAdd(batch, candidate)}
+						ontrash={() =>
+							(trash = { name: candidate.name, batchId: batch.id, candidateId: candidate.id })}
+					/>
+				</ItemTileFrame>
+			{/each}
+		</div>
+		{#if selected?.phase === 'preview' && !pricing && !finishOffer}
+			<p class="small muted" role="status">{t('itemDrafts.finishUnavailable')}</p>
+		{/if}
+	</section>
+{/snippet}
+
+{#if !form.open}
+	{#if !batches.length && !slot}
+		<p class="shop-note">{t('itemRoute.errors.variantSource')}</p>
+	{/if}
+	<div
+		class="slot-tiles shop-tiles"
+		data-rows
+		bind:clientWidth={gridWidth}
+		style:--shop-columns={columns}
+		style:--shop-gap="{tileGap}px"
+		{@attach shopEscape}
+	>
+		{#if showCreateTile}
+			<button
+				bind:this={createButton}
+				class="bu-tile item-tile"
+				type="button"
+				data-variant="add"
+				data-trail="shop.newDrafts"
+				data-tip-anchor="add-drafts"
+				disabled={form.creating}
+				onclick={(event) => void openCreate(event.currentTarget)}
+			>
+				<span class="bu-tile-art" aria-hidden="true"><Plus size={26} /></span>
+				<span class="tile-caption"
+					><span class="bu-tile-label">{t('itemDrafts.newPreviews')}</span></span
+				>
+			</button>
+		{/if}
+		{#each entries as entry (entry.kind + ':' + entry.item.id)}
+			{#if entry.kind === 'panel'}
+				{@render folderPanel(entry.item)}
+			{:else}
+				{@const item = entry.item}
+				{@const working = item.status === 'generating'}
+				{@const job = working ? $queue.jobs.find((job) => job.id === item.receiptId) : undefined}
+				{@const stopped =
+					item.status === 'stopped' || (!!job && job.state !== 'done' && !live(job))}
+				{@const progress =
+					job?.state === 'done'
+						? 100
+						: job?.state === 'running'
+							? Math.round(100 * Math.min(0.95, job.jobs[0]?.progress ?? 0.1))
+							: 0}
+				{@const count = formatNumber(working ? item.count : item.candidates.length)}
+				{@const caption = stopped
+					? status('stopped')
+					: working
+						? displayMessage(
+								generationWorkStatus(
+									job ? [job] : [],
+									1,
+									now,
+									!!app.key,
+									$queue.paused,
+									message('generation.status.preparing')
+								).text
+							)
+						: undefined}
+				{@const covers = item.candidates
+					.flatMap((candidate) =>
+						candidate.image ? [{ id: candidate.id, image: candidate.image }] : []
+					)
+					.slice(0, 4)}
+				{#snippet caseCaption()}
+					<span
+						class={[
+							'tile-caption',
+							{
+								'generation-caption': !!caption,
+								'case-caption': !stopped,
+								'pending-caption': working,
+								'with-diacritics': /\p{M}/u.test((item.name + (caption ?? '')).normalize('NFD'))
+							}
+						]}
+						data-count={count}
+						title={slotLabel(store.project?.manifest, item.slot)}
+					>
+						{#if caption}
+							<span
+								class="generation-time bu-muted small"
+								id={stopped ? folderId(item.id) + '-status' : undefined}
+							>
+								{caption}
+							</span>
+						{/if}
+						<span class="bu-tile-label tile-name">{item.name}</span>
+						{#if !stopped}
+							<span class="case-count bu-muted" aria-hidden="true">{count}</span>
+							<span class="sr" id={folderId(item.id) + '-status'}>
+								{draftCount(working ? item.count : item.candidates.length)}
+							</span>
+						{/if}
+					</span>
+				{/snippet}
+				<ItemTileFrame
+					id={uid + '-tile-' + item.id}
+					tile={item.id}
+					onmenu={(node) => openFolderMenu(item, node)}
+				>
+					<button
+						id={folderId(item.id)}
+						class="bu-tile item-tile"
+						type="button"
+						data-item-draft-case
+						data-selected={activeId === item.id || undefined}
+						aria-label={item.name}
+						aria-describedby={folderId(item.id) + '-status'}
+						aria-expanded={activeId === item.id}
+						aria-disabled={working || undefined}
+						title={working ? caption : undefined}
+						aria-controls={activeId === item.id ? panelId(item.id) : undefined}
+						onclick={() => toggleCase(item)}
+					>
+						<span class="bu-tile-art case-art" aria-hidden="true" data-covers={covers.length}>
+							{#each covers as cover (cover.id)}
+								<Sprite
+									img={croppedThumbnail(cover.image) ?? cover.image}
+									k={1}
+									fitToBox
+									label=""
+								/>
+							{:else}
+								{#if !working || stopped}<Briefcase size={25} />{/if}
+							{/each}
+						</span>
+						{#if !working}{@render caseCaption()}{/if}
+					</button>
+					{#if working}
+						{@render caseCaption()}
+						{#if !stopped && caption}<ItemTileProgress
+								name={item.name}
+								pct={progress}
+								status={caption}
+							/>{/if}
+					{/if}
+					{#if activeId !== item.id}
+						<ShopTileMenu
+							name={item.name}
+							ontrash={() => (trash = { name: item.name, batchId: item.id })}
+						/>
+					{/if}
+				</ItemTileFrame>
+			{/if}
+		{/each}
+	</div>
+{:else}
+	<form
+		id={createId}
+		{@attach shopEscape}
+		onsubmit={create}
+		aria-labelledby={createId + '-title'}
+		aria-describedby={createId + '-description'}
+	>
+		<header class="shop-header">
+			<button
+				class="bu-action icon"
+				data-variant="quiet"
+				type="button"
+				aria-label={t('common.back')}
+				onclick={stepBack}
+			>
+				<ArrowLeft size={18} />
+			</button>
+			<h3 id={createId + '-title'} tabindex="-1">{t('itemDrafts.newPreviews')}</h3>
+		</header>
+		<div class="draft-scroll create">
+			<p id={createId + '-description'} class="muted small">
+				{t('itemDrafts.newLooksDescription')}
+			</p>
+			{@render categoryPicker()}
+
+			{#if automaticQuote}
+				<div class="pose-line">
+					<label for={countId}>{t('itemDrafts.quantity')}</label>
+					<span aria-hidden="true">{formatNumber(automaticQuote.count)}</span>
+				</div>
+				<input
+					id={countId}
+					class="bu-focus draft-count"
+					type="range"
+					min={0}
+					max={automaticChoices.length - 1}
+					step={1}
+					value={choiceIndex}
+					aria-valuetext={formatNumber(automaticQuote.count)}
+					aria-describedby={costId}
+					disabled={form.creating || automaticChoices.length < 2}
+					oninput={(event) =>
+						(form.count = automaticChoices[event.currentTarget.valueAsNumber]?.count)}
+				/>
+				<p id={costId} class="muted small">{quote ? estimate(quote.gens) : ''}</p>
+			{/if}
+			<div class="draft-prompt">
+				<label for={promptId}>{t('itemDrafts.what')}</label>
+				<PromptField
+					id={promptId}
+					value={form.prompt}
+					onvalue={(text) => (form.prompt = text)}
+					spec={enhanceSpec}
+					activity={{ scope: enhanceScope, label: t('create.form.enhancePrompt') }}
+					bind:busy={enhancing}
+					disabled={form.creating}
+					maxOutput={promptLimit}
+					maxlength={promptLimit}
+					rows={2}
+				/>
+			</div>
+			{#if automaticSingle}
+				<ReferenceField
+					bind:value={form.reference}
+					bind:loading={form.referenceLoading}
+					max={{ width: automaticSingle.size.w, height: automaticSingle.size.h }}
+					sideBySide
+					hint={t('newItem.referenceHint')}
+					issue={referenceIssue}
+					disabled={form.creating && !form.referenceLoading}
+				/>
+				{#if form.reference}<p class="muted small" id={referenceId}>
+						{t('itemDrafts.referenceSent')}
+					</p>{/if}
+			{/if}
+			<details class="disclosure" bind:open={form.advanced}>
+				<summary><ChevronRight size={14} />{t('common.advanced')}</summary>
+				<div>
+					{#if quote}
+						<p class="pose-line muted small">
+							<span>{t('itemDrafts.sourcePose', { pose: pose(quote.key) })}</span>
+						</p>
+					{/if}
+					<label for={createId + '-model'}>{t('modelPicker.title')}</label>
+					<ModelPicker
+						picker="itemStanding"
+						id={createId + '-model'}
+						value={model}
+						prices={modelPrices}
+						planned={automaticModel ? { automatic: { model: automaticModel } } : undefined}
+						unavailable={{
+							'pro-flash': flashReason,
+							pro: multipleLooks ? t('modelPicker.itemStanding.proLimit') : undefined
+						}}
+						disabled={form.creating}
+						onpick={(next) => (form.model = next)}
+					/>
+					<label class="draft-name">
+						{t('itemDrafts.itemName')}
+						<input
+							class="bu-input"
+							bind:value={form.name}
+							placeholder={suggestedName}
+							disabled={form.creating}
+						/>
+					</label>
+				</div>
+			</details>
+			<div class="draft-actions">
+				{#if savedModelUnavailable}
+					<p class="muted small" role="status">
+						{t('creationSettings.fallback', {
+							setting: t('modelPicker.title'),
+							value: t('modelPicker.itemStanding.automatic')
+						})}
+					</p>
+				{/if}
+				{#if automaticSingle && !quote && model === 'pro-flash'}
+					<p class="muted small" role="status">
+						{flashReason}
+						{t('modelPicker.itemStanding.choose')}
+					</p>
+				{/if}
+				<p
+					id={tierId}
+					class="draft-tier muted small"
+					class:reserved={!tierBlocked}
+					aria-hidden={!tierBlocked}
+				>
+					{#if quote}{t('tierNotice.requiredTitle', { tier: quote.tier })}{/if}
+				</p>
+				<button
+					class="bu-action"
+					data-variant="primary"
+					type="submit"
+					aria-describedby={[tierBlocked && tierId, form.reference && referenceId]
+						.filter(Boolean)
+						.join(' ') || undefined}
+					disabled={!quote ||
+						!input.prompt ||
+						form.creating ||
+						enhancing ||
+						form.referenceLoading ||
+						tierBlocked ||
+						!!referenceIssue}
+				>
+					{form.creating
+						? t('common.preparing')
+						: quote
+							? t('itemDrafts.generateCost', { estimate: estimate(quote.gens) })
+							: t('itemDrafts.generate')}
+				</button>
+			</div>
+		</div>
+	</form>
+{/if}
+
+{#if trash}
+	<TrashDialog
+		name={trash.name}
+		body={t(trash.candidateId ? 'itemDrafts.trashDraftBody' : 'itemDrafts.trashFolderBody')}
+		locked={trashLocked ? t('itemDrafts.trashPendingWork') : ''}
+		onlocked={() => (ui.sheet = 'activity')}
+		onconfirm={moveToTrash}
+		oncancel={() => (trash = undefined)}
+	/>
+{/if}
+
+<span class="sr" role="status">{announcement}</span>
+
+<style>
+	.item-tile > .case-art {
+		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+		width: 100%;
+		height: 100%;
+		gap: 2px;
+	}
+	.case-art:is([data-covers='2'], [data-covers='3'], [data-covers='4']) {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.case-art:is([data-covers='3'], [data-covers='4']) {
+		grid-template-rows: repeat(2, minmax(0, 1fr));
+	}
+	.case-art[data-covers='3'] > :global(:first-child) {
+		grid-row: span 2;
+	}
+	.case-caption {
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		align-items: baseline;
+		column-gap: 4px;
+		padding-inline: 4px;
+	}
+	.pending-caption {
+		position: absolute;
+		inset-inline: 5px;
+		inset-block-end: 5px;
+		width: auto;
+		font-size: calc(2rem / 3);
+		line-height: 1.2;
+		text-align: center;
+		pointer-events: none;
+	}
+	.pending-caption .tile-name {
+		overflow: hidden;
+		font-size: inherit;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.case-caption .generation-time {
+		grid-column: 1 / -1;
+	}
+	.case-caption .tile-name {
+		grid-column: 2;
+		grid-row: 2;
+		text-align: center;
+	}
+	.case-count,
+	.case-caption::before {
+		font-variant-numeric: tabular-nums;
+		grid-row: 2;
+	}
+	.case-count {
+		grid-column: 3;
+	}
+	.case-caption::before {
+		content: attr(data-count);
+		visibility: hidden;
+		grid-column: 1;
+	}
+	.slot-tiles.shop-tiles {
+		grid-template-columns: repeat(var(--shop-columns), minmax(0, 1fr));
+		gap: var(--shop-gap);
+	}
+	.shop-header {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-block-end: 6px;
+	}
+	.shop-header h3 {
+		min-width: 0;
+		margin: 0;
+		font-size: 1rem;
+		overflow-wrap: anywhere;
+	}
+	.shop-header button {
+		flex: none;
+		min-width: 44px;
+		min-height: 44px;
+	}
+	.draft-scroll {
+		display: grid;
+		gap: 8px;
+		min-width: 0;
+		padding-block-end: 4px;
+	}
+	p {
+		margin: 0;
+	}
+	.pose-line {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+	.draft-count {
+		min-height: 44px;
+		margin: 0;
+		accent-color: var(--bu-accent);
+	}
+	.draft-prompt {
+		min-width: 0;
+		display: grid;
+		gap: 5px;
+	}
+	.shop-note {
+		margin-block: 4px 12px;
+	}
+	.draft-case {
+		position: relative;
+		display: grid;
+		grid-column: 1 / -1;
+		min-width: 0;
+		gap: 6px;
+		margin-block-start: 2px;
+		padding: 4px 8px 8px;
+	}
+	.draft-case > :global(.bu-popover-arrow) {
+		inset-block-start: -9px;
+		inset-inline-start: calc(
+			(100% + var(--shop-gap)) * var(--folder-arrow-position) - var(--shop-gap) / 2 - 6px
+		);
+	}
+	.folder-header {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 4px 8px;
+	}
+	.folder-header > :global(.tile-more) {
+		margin-inline-start: auto;
+		min-width: 44px;
+		min-height: 44px;
+	}
+	.folder-header select {
+		min-width: 0;
+		max-width: 100%;
+	}
+	.folder-primary {
+		display: grid;
+		align-items: center;
+		min-width: 0;
+		flex: 1;
+	}
+	.folder-primary > * {
+		grid-area: 1 / 1;
+	}
+	.folder-title {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-width: 0;
+	}
+	.folder-title > span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.folder-title > :global(svg) {
+		flex: none;
+	}
+	.selection-action {
+		justify-self: start;
+		min-height: 44px;
+		max-width: 100%;
+		padding-inline: 8px;
+		font-size: 0.85rem;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	.selection-action.action-hidden {
+		visibility: hidden;
+	}
+	.baseline-tile[data-split] {
+		display: grid;
+		grid-template-rows: max(44px, calc(var(--wardrobe-art-size) - 24px)) 44px;
+		gap: 2px;
+	}
+	.baseline-equipped {
+		grid-template-rows: minmax(0, 1fr) var(--tile-caption-line);
+		min-height: 44px;
+	}
+	.baseline-equipped > .bu-tile-art {
+		height: 100%;
+	}
+	.baseline-tile[data-split] .baseline-empty {
+		display: flex;
+		flex-direction: row;
+		justify-content: center;
+		gap: 4px;
+		min-height: 44px;
+	}
+	.baseline-tile[data-split] .baseline-empty > .bu-tile-art {
+		height: auto;
+	}
+	.baseline-tile[data-split] .baseline-empty :is(.bu-tile-art, .tile-caption) {
+		flex: none;
+		width: auto;
+		align-self: center;
+	}
+	.draft-case :global(.tile-wrap > .item-tile) {
+		height: 100%;
+	}
+	.slot-tiles {
+		grid-template-columns: repeat(auto-fill, minmax(max(82px, calc((100% - 24px) / 4)), 1fr));
+	}
+	@media (max-width: 360px) {
+		.draft-case .slot-tiles {
+			grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+		}
+	}
+
+	.draft-actions {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) fit-content(65%);
+		align-items: center;
+		gap: 8px;
+	}
+	.draft-tier {
+		overflow-wrap: anywhere;
+	}
+	.draft-tier.reserved {
+		visibility: hidden;
+	}
+	.draft-actions button {
+		min-height: 44px;
+		max-width: 100%;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	.create label {
+		display: grid;
+		gap: 5px;
+	}
+	.create input {
+		width: 100%;
+	}
+</style>

@@ -65,7 +65,10 @@ conflict actions build their resolution inside the sync lock and use the library
 ## What syncs
 
 Studio characters (`rig-*`, origin `studio`) minus `creationSpec`, `moveRecovery`, `moveReviews`, `setupReceipt`,
-`stateGenerations`, `appearanceEdits`, and `savedAt`. Never jobs, drafts, flow records, settings or credentials. A character missing locally is a delete only while
+`stateGenerations`, `appearanceEdits`, `itemVariations`, `shopTrashFolders`, and `savedAt`. Saved direction versions include
+their artwork. Try on batches stay with the local job ledger, and a pulled direction change preserves the original pose
+for local batches. PixelLab links retain main’s account-access checks, and a changed link waits for pending local move
+reviews. Jobs, drafts, flow records, settings, and credentials stay local. A character missing locally is a delete only while
 its Recently deleted entry exists; any other absence restores it from the cloud.
 
 ## Changing the manifest

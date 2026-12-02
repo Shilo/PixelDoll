@@ -15,6 +15,17 @@ export const DIRECTIONS: DirectionName[] = [
 	'west',
 	'south-west'
 ];
+/** Thumbnail facings, most front-facing first: a character drawn only east and west, or only north, still gets a portrait. */
+export const PORTRAIT_FACINGS: readonly DirectionName[] = [
+	'south',
+	'south-east',
+	'south-west',
+	'east',
+	'west',
+	'north-east',
+	'north-west',
+	'north'
+];
 export type Sha256 = `sha256:${string}`;
 export type AnchorId = 'head' | 'neck' | 'hand_r' | 'hand_l' | 'hip' | 'foot_r' | 'foot_l';
 export const ANCHORS: AnchorId[] = ['head', 'neck', 'hand_r', 'hand_l', 'hip', 'foot_r', 'foot_l'];
@@ -35,6 +46,8 @@ export interface Keypoint {
 /** Padded rest rotation: first frame of every clip and the source of every item keyframe. */
 export interface RestView {
 	image: Sha256;
+	/** Original compass artwork retained for PixelLab's eight-view registration. */
+	registrationImage?: Sha256;
 	keypoints: Keypoint[];
 	registrationOnly?: true;
 }
@@ -111,6 +124,7 @@ export interface RigAnimation {
 /** points[anim][dir][cell] = [x, y] pixel index (column, row). Mirrored directions included. */
 export type AnchorTrack = Record<string, Partial<Record<DirectionName, [number, number][]>>>;
 export interface Rig {
+	sideFacingAngle?: 22.5 | 45;
 	view?: 'low top-down' | 'high top-down' | 'side';
 	template?: string;
 	cell: { w: number; h: number };
@@ -136,11 +150,16 @@ export interface Rig {
 export const DEFAULT_MOVE = 'default';
 
 export function pinnedArtwork(rig: Rig): Sha256[] {
-	return rig.animations.flatMap((animation) =>
-		Object.values(animation.sources ?? {}).flatMap((source) =>
-			source?.referenceKeypoints ? [source.reference] : []
+	return [
+		...Object.values(rig.rest ?? {}).flatMap((rest) =>
+			rest?.registrationImage ? [rest.registrationImage] : []
+		),
+		...rig.animations.flatMap((animation) =>
+			Object.values(animation.sources ?? {}).flatMap((source) =>
+				source?.referenceKeypoints ? [source.reference] : []
+			)
 		)
-	);
+	];
 }
 /** Stored standing provenance remains valid when local garment-region encoding changes only the base's color hashes. */
 export function matchesStanding(

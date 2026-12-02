@@ -367,6 +367,7 @@ async function routeState(
 	if (
 		sourceFrame.clip === DEFAULT_MOVE &&
 		sourceFrame.frame === 0 &&
+		!project.manifest.rig.sideFacingAngle &&
 		model === 'pro' &&
 		!reference &&
 		rec.character?.id &&

@@ -17,7 +17,7 @@ import {
 	itemsHiddenIn,
 	resolveLive,
 	resolvePreview,
-	southStill
+	portraitStill
 } from '../../src/studio/experience/presentation.ts';
 import { integrateMovement, keyboardVector } from '../../src/studio/experience/movement.ts';
 import { Joystick } from '../../src/lib/input/joystick.ts';
@@ -612,7 +612,7 @@ describe('synchronized production equipment', () => {
 			pivot: { x: 2, y: 2 }
 		});
 		const a = buildPresentation(project),
-			thumbnail = southStill(a);
+			thumbnail = portraitStill(a);
 		expect(thumbnail.kind).toBe('still');
 		const dressed = renderPresentation(a, { head: 'hat' }, thumbnail),
 			bare = renderPresentation(a, {}, thumbnail);
@@ -627,11 +627,23 @@ describe('synchronized production equipment', () => {
 		hat.layers[0].cells!.default = { south: [gearHash, gearHash] };
 		hat.coverage = ['default/south/0', 'default/south/1'];
 		const assets = buildPresentation(project);
-		const portrait = southStill(assets);
+		const portrait = portraitStill(assets);
 		expect(portrait).toMatchObject({ kind: 'still', clip: 'default', direction: 'south', cell: 0 });
 		expect(renderPresentation(assets, { head: 'hat' }, portrait).image?.data[4]).toBe(90);
 		delete project.manifest.items[0].layers[0].cells!.default;
-		expect(southStill(buildPresentation(project)).clip).toBe('idle');
+		expect(portraitStill(buildPresentation(project)).clip).toBe('idle');
+	});
+
+	test('a character without a south view still gets a portrait, in its most front-facing view', () => {
+		// A PixelLab side-scroller is drawn east and west only; its thumbnails used to come out empty.
+		expect(portraitStill(buildPresentation(fixture(['east', 'west'])))).toMatchObject({
+			kind: 'still',
+			direction: 'east'
+		});
+		expect(portraitStill(buildPresentation(fixture(['north', 'west'])))).toMatchObject({
+			kind: 'still',
+			direction: 'west'
+		});
 	});
 
 	test('a worn draft still generating a view shows as loading, never as a hidden or transparent item', () => {

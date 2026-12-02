@@ -185,7 +185,7 @@ export class Paperdoll {
         this.container.add(sprite);
       }
     }
-    const bodyNode = this.nodes.find((n) => n.slot.id === 'body' && n.role === 'fg');
+    const bodyNode = this.nodes.find((n) => n.slot.id === baseSlot(manifest) && n.role === 'fg');
     if (!bodyNode) throw new Error('PixelDoll: missing foreground body layer');
     this.body = bodyNode.sprite;
     for (const ev of ['animationstart', 'animationupdate', 'animationrepeat', 'animationrestart']) this.body.on(ev, () => this.sync());
@@ -242,7 +242,7 @@ export class Paperdoll {
   }
 
   equip(slot, itemId) {
-    if (slot === 'body' || !validEquipment(this.m, slot, itemId)) throw new Error('PixelDoll: invalid equipment for ' + slot);
+    if (slot === baseSlot(this.m) || !validEquipment(this.m, slot, itemId)) throw new Error('PixelDoll: invalid equipment for ' + slot);
     this.equipped[slot] = itemId; this.checkActionOutfit(); this.sync();
   }
 
@@ -342,7 +342,7 @@ export class Paperdoll {
 `;
 
 export const phaserRuntime = {
-	revision: 3,
+	revision: 7,
 	files: [
 		{ name: 'PaperdollContainer.js', data: PAPERDOLL_JS },
 		{ name: 'types.d.ts', data: runtimeTypes }
@@ -404,7 +404,7 @@ Call setActionLayering(true) to enable moving attacks when the ${folder ? 'chara
 
 play(anim, dir) preserves an active clip's progress, starts changed moves/directions at the beginning and replays a completed once-only clip. Pass true as the third argument to restart explicitly.
 doll.setDirection(dir) turns the active move (e.g. an aimed attack) while keeping its frame, time, loop position and completion; it emits no start or complete events. The current direction is a no-op; an unavailable direction or no active move throws before changing state.
-Invalid move/direction, equipment and outfit IDs throw before changing state. Equip an item with doll.equip(slot, itemId); null empties a non-body slot.
+Invalid move/direction, equipment and outfit IDs throw before changing state. Equip an item with doll.equip(slot, itemId); null empties any slot but the base.
 Recolor with doll.setVariants({ "<material-id>": "<variant-id>" }).
 setVariants replaces all explicit color selections. Omitted keys or null restore material defaults; an empty-string selection uses source colors. Linked materials follow their target's selection. Only variants listed in materials[].variants can be selected; an unknown material or variant id selects nothing.
 The loader decodes recolorable sheets from PNG bytes for exact source RGB matches, including translucent pixels. In Canvas and WebGL, the resulting palette textures preserve alpha and go through Phaser's normal texture upload.

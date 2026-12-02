@@ -1,15 +1,32 @@
 /* A row or tile's ⋮ actions button stays out of the way until its owner is hovered or holds keyboard focus.
    Contract: put .hover-actions on the row/tile wrapper and .hover-actions-button on its immediate child button, and
    keep aria-expanded on that button so an open menu stays visible after the pointer leaves. The button keeps its
-   size, place and accessible name, so nothing shifts and keyboard and screen-reader access stay intact. Devices
+   size, place and accessible name, so keyboard and screen-reader access stay intact. Devices
    whose primary pointer cannot hover (phones, tablets, touch-first layouts) always show it. A hybrid touchscreen
    with a mouse follows its primary pointer, so a tap still opens the menu even while the icon is hidden. */
+.character-entry > .row[role='menuitemradio'] {
+	padding-right: 48px;
+}
+
 @media (hover: hover) and (pointer: fine) {
 	.hover-actions:not(:hover):not(:has(:focus-visible))
 		> .hover-actions-button:not([aria-expanded='true']),
-	/* A whole section's ⋮ (Colors), which sits in its header rather than as an immediate child. */
+	/* A category's ⋮ sits inside its header, which is nested in the section. */
 	.hover-actions-section:not(:hover):not(:has(:focus-visible))
 		.hover-actions-button:not([aria-expanded='true']) {
 		opacity: 0;
+	}
+
+	/* Character, outfit, move and state rows use their standard inset while More is hidden. */
+	.character-entry:not(
+		:hover,
+		:has(:focus-visible, > .hover-actions-button:is([aria-expanded='true'], [data-tip-revealed]))
+	) {
+		> :is(.character-row, .row[role='menuitemradio']) {
+			padding-right: 12px;
+		}
+		> :is(.move-row, .row:not([role='menuitemradio'])) {
+			padding-right: 10px;
+		}
 	}
 }

@@ -546,7 +546,6 @@
 }
 .equipment-modes {
 	display: flex;
-	flex-wrap: wrap;
 	flex: none;
 	container: equipment-tabs / inline-size;
 	/* The tab row is the panel's other drag surface: a pull toward the dock edge closes the panel. */
@@ -570,9 +569,8 @@
 }
 @container equipment-tabs (max-width: 370px) {
 	.equipment-modes button {
-		flex: 1 0 auto;
-		padding-inline: 2px;
-		font-size: clamp(12px, 4cqi, 15px);
+		flex: 1 1 auto;
+		font-size: clamp(11px, 3.8cqi, 15px);
 	}
 }
 /* Work on a Wardrobe, Moves or States tab: a 6px dot 4px after its label (the flex label sets the gap and centers it),
@@ -719,18 +717,23 @@
 :is(.wardrobe .section-list, .color-sections) {
 	container: wardrobe-list / inline-size;
 }
-/* Like Wardrobe's: the count keeps clear of the title button's hover edge. */
-.color-section-head .bu-section-count {
-	padding-inline-end: 8px;
-}
 @container wardrobe-list (max-width: 250px) {
 	.bu-section-head .bu-section-count {
 		min-width: 0;
-		padding-inline-end: 0;
 		/* Takes back the header gap before it, so the title gets all of the room. */
 		margin-inline-start: -8px;
 	}
 	.bu-section-head .bu-section-count > [aria-hidden='true'] {
+		display: none;
+	}
+}
+/* Equipped's longer title and three actions need the room sooner (a 390 px phone). */
+@container wardrobe-list (max-width: 290px) {
+	.equipped-section .bu-section-head .bu-section-count {
+		min-width: 0;
+		margin-inline-start: -8px;
+	}
+	.equipped-section .bu-section-head .bu-section-count > [aria-hidden='true'] {
 		display: none;
 	}
 }
@@ -1098,6 +1101,12 @@
 	min-width: 0;
 	height: 25px;
 	min-height: 0;
+}
+@media (pointer: coarse) {
+	.tile-wrap > .tile-more {
+		min-width: 44px;
+		min-height: 44px;
+	}
 }
 /* Cover only the top and right border gaps; the left and bottom follow the visible button. */
 .tile-wrap > .tile-more::before {

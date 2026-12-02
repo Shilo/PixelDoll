@@ -127,6 +127,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUILT_SHA: ${{ github.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           # The live build is the newest deployment that ever succeeded with a page URL (a later deploy marks it inactive).
           # This job's own record is not successful yet, so it never counts. Every lookup must succeed: an API error fails
@@ -143,7 +144,13 @@ jobs:
           done
           status=identical
           if [[ -n "$live_sha" && "$live_sha" != "$BUILT_SHA" ]]; then
-            status=$(gh api "/repos/$GITHUB_REPOSITORY/compare/$live_sha...$BUILT_SHA" --jq '.status')
+            if ! status=$(gh api "/repos/$GITHUB_REPOSITORY/compare/$live_sha...$BUILT_SHA" --jq '.status' 2> compare.err); then
+              # A live build with no common ancestor cannot be ordered against this one. Only the current tip of the
+              # default branch may replace it then; any other error still fails the job.
+              grep -q 'No common ancestor' compare.err || { cat compare.err >&2; exit 1; }
+              head_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$DEFAULT_BRANCH" --jq '.sha')
+              status=$([[ "$head_sha" == "$BUILT_SHA" ]] && echo ahead || echo unrelated)
+            fi
           fi
           if [[ "$status" == ahead || "$status" == identical ]]; then
             echo 'deploy=true' >> "$GITHUB_OUTPUT"

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatNumber, t } from 'svelte-whisper';
+	import { t } from 'svelte-whisper';
 	import { message } from '../lib/message.ts';
 	// The character and worn items each show their materials as palette tiles; a tile opens that material's colors in
 	// place. Wardrobe Recolor can bring one unworn item into the list.
@@ -58,9 +58,7 @@
 							mats,
 							names: itemMaterialNames(it, mats, m),
 							free: mats.some((x) => !x.linkTo),
-							changed: mats.some((x) => doc.variants[x.id] !== undefined),
-							/** Materials whose color is changed from their default (Original or saved color). */
-							changedCount: mats.filter((x) => doc.variants[x.id] !== undefined).length
+							changed: mats.some((x) => doc.variants[x.id] !== undefined)
 						};
 					})
 					.filter((s) => s.mats.length)
@@ -311,7 +309,6 @@
 								aria-haspopup="menu"
 								aria-expanded={menuOpen && menuFor === s.it.id}
 								aria-label={s.name}
-								aria-describedby="colors-count-{s.it.id}"
 								onclick={() => {
 									// The same header toggles the menu closed; another header reopens it for its item.
 									if (menuOpen && menuFor !== s.it.id) closeMenu();
@@ -322,14 +319,7 @@
 									>{s.name}</span
 								>{#if s.unworn}<span class="muted small not-worn" id="colors-status-{s.it.id}"
 										>{t('colorSections.notWorn')}</span
-									>{/if}<span class="bu-section-count" id="colors-count-{s.it.id}"
-									><span aria-hidden="true">{formatNumber(s.changedCount)}</span><span class="sr"
-										>{t('colorSections.changedCount', {
-											count: s.changedCount,
-											n: formatNumber(s.changedCount)
-										})}</span
-									></span
-								></button
+									>{/if}</button
 							>
 						</h3>
 						<button
@@ -442,7 +432,7 @@
 	<!-- One shared section menu, its arrow on the ⋮ of the section that opened it. -->
 	<div
 		id="color-menu"
-		class="menu bu-popover-anchor"
+		class="menu item-menu bu-popover-anchor"
 		data-placement="bottom-end"
 		popover
 		role="menu"

@@ -14,7 +14,7 @@ import { supportedFormat } from './manifest.ts';
 import type { RestoredFrom, StoredProject } from './project.ts';
 import {
 	archiveBuild,
-	artworkRefs,
+	characterArtworkRefs,
 	DEVICE_LOCAL_CHARACTER_FIELDS,
 	packArchive,
 	parseIndex,
@@ -25,6 +25,9 @@ import {
 } from './workspace.ts';
 import { MAX_ZIP_BYTES, unzip } from './zip.ts';
 import { DEBUG_FOLDER } from '../debug/flags.ts';
+import type { JobRec } from '../pixellab/queue.ts';
+import { backupLooks, lookArtworkRefs } from './backup-looks.ts';
+import { retargetShopBatches } from './shop-batches.ts';
 
 export const BACKUP_FORMAT = 'pixeldoll-backup/1';
 const indexPath = 'backup.json';
@@ -130,9 +133,9 @@ const backupErrors: ArchiveErrors = {
 		)
 };
 
-/** Every saved Studio character with its artwork, read in one snapshot. Preferences, the demo outfit, export settings,
- *  drafts, jobs, credentials and diagnostics stay out. `keys`: the connected and remembered PixelLab keys, refused if any
- *  saved field holds one. hasOmissions: a character or some artwork failed verification and was left out. */
+/** Saved Studio characters and completed Try on looks with their artwork, read in one snapshot. Preferences, the demo
+ *  outfit, export settings, unfinished drafts, the job ledger and credentials stay out. `keys`: the connected and
+ *  remembered PixelLab keys, refused if any saved field holds one. hasOmissions: some saved data failed verification. */
 export async function exportBackup(
 	keys: readonly string[],
 	debug: readonly { name: string; data: Uint8Array }[] = []
@@ -265,10 +268,14 @@ export async function readBackupCopy(bytes: Uint8Array): Promise<CopyArchive> {
 
 /** What describes the character itself: not where or when it was saved, what it wears right now, internal receipts, where it
  *  was restored from or its Undo history (which an archive may lack). */
-function canonical(record: StoredProject & { dress?: unknown }) {
+function canonical(
+	record: StoredProject & { dress?: unknown },
+	jobs?: ReadonlyMap<string, JobRec>
+) {
 	const {
 		id: _id,
 		savedAt: _savedAt,
+		itemVariations: _itemVariations,
 		restoredFrom: _restoredFrom,
 		dress: _dress,
 		origin: _origin,
@@ -278,23 +285,39 @@ function canonical(record: StoredProject & { dress?: unknown }) {
 	const items = content.manifest.items.map(
 		({ frameEdits: _frameEdits, paletteRepairs: _paletteRepairs, ...item }) => item
 	);
-	return stableStringify({ ...content, manifest: { ...content.manifest, items } });
+	const normalized = {
+		...content,
+		manifest: { ...content.manifest, items },
+		itemVariations: backupLooks(record, jobs ?? new Map()).batches
+	};
+	if (normalized.itemVariations) {
+		normalized.itemVariations = structuredClone(normalized.itemVariations);
+		retargetShopBatches(normalized, '');
+	}
+	return stableStringify(normalized);
 }
 
 /** Equal for two characters with the same content, whatever their IDs. */
-export const characterFingerprint = async (record: StoredProject) =>
-	`sha256:${await sha256(canonical(record))}`;
+export const characterFingerprint = async (
+	record: StoredProject,
+	jobs?: ReadonlyMap<string, JobRec>
+) => `sha256:${await sha256(canonical(record, jobs))}`;
 
 /** Every input of a plan's decision about a saved record; synchronous, so a restore checks it inside its transaction. */
-const stateKey = (record: unknown) =>
+const stateKey = (record: unknown, jobs?: ReadonlyMap<string, JobRec>) =>
 	supportedFormat((record as Partial<StoredProject> | undefined)?.manifest?.format)
-		? stableStringify({ ...(record as object), savedAt: undefined, dress: undefined })
+		? stableStringify({
+				...(record as object),
+				savedAt: undefined,
+				dress: undefined,
+				itemVariations: backupLooks(record as StoredProject, jobs ?? new Map()).batches
+			})
 		: 'unsupported';
 
 const hexHash = /^(?:sha256:)?([a-f0-9]{64})$/;
 const refsOf = (record: StoredProject) => [
 	...new Set(
-		[...artworkRefs(record.manifest)].flatMap(([hash]) => {
+		[...characterArtworkRefs(record), ...lookArtworkRefs(record)].flatMap(([hash]) => {
 			const hex = typeof hash === 'string' && hexHash.exec(hash)?.[1];
 			return hex ? [hex] : [];
 		})
@@ -344,23 +367,30 @@ export async function planRestore(source: RestoreSource): Promise<RestorePlan> {
 			id,
 			record,
 			fingerprint: await characterFingerprint(record),
-			refs: refsOf(record)
+			refs: refsOf(record),
+			lookRefs: [...lookArtworkRefs(record)].map(([hash]) => hash)
 		}))
 	);
 	const borrowed = [
-		...new Set(characters.flatMap(({ refs }) => refs.filter((hash) => !source.blobs.has(hash))))
+		...new Set(
+			characters.flatMap(({ refs, lookRefs }) => [
+				...refs.filter((hash) => !source.blobs.has(hash)),
+				...lookRefs
+			])
+		)
 	];
-	const { records, stored } = await db.readCharacters(borrowed);
+	const includeJobs = characters.some(({ lookRefs }) => lookRefs.length > 0);
+	const { records, stored, jobs } = await db.readCharacters(borrowed, includeJobs);
 	const local = new Map<string, { fingerprint?: string; restoredFrom?: RestoredFrom }>();
 	const basis: RestorePlan['basis'] = { records: new Map(), refs: new Map() };
 	for (const [id, value] of records) {
-		basis.records.set(id, stateKey(value));
+		basis.records.set(id, stateKey(value, jobs));
 		const record = value as StoredProject;
 		const from = record?.restoredFrom;
 		local.set(id, {
 			fingerprint:
 				studioCharacter(id, record) && supportedFormat(record.manifest?.format)
-					? await characterFingerprint(record)
+					? await characterFingerprint(record, jobs)
 					: undefined,
 			restoredFrom:
 				typeof from?.id === 'string' && typeof from.fingerprint === 'string' ? from : undefined
@@ -369,7 +399,7 @@ export async function planRestore(source: RestoreSource): Promise<RestorePlan> {
 	const plan: RestorePlan = { source, entries: [], warnings: [], blockers: [], basis };
 	if (source.unreadable) plan.warnings.push({ code: 'unreadable', count: source.unreadable });
 	if (source.trimmed) plan.warnings.push({ code: 'trimmedHistory', count: source.trimmed });
-	for (const { id, record, fingerprint, refs } of characters) {
+	for (const { id, record, fingerprint, refs, lookRefs } of characters) {
 		basis.refs.set(id, refs);
 		const entry = { id, name: record.manifest.name, fingerprint };
 		// Only the same character counts: its original ID, or a copy restored from it. Equal content under another ID is an
@@ -377,13 +407,15 @@ export async function planRestore(source: RestoreSource): Promise<RestorePlan> {
 		const lineage = [...local].filter(
 			([localId, { restoredFrom }]) => localId === id || restoredFrom?.id === id
 		);
-		const match = lineage.find(
-			([, saved]) =>
-				saved.fingerprint === fingerprint ||
-				(saved.restoredFrom?.fingerprint === fingerprint &&
-					saved.fingerprint !== undefined &&
-					saved.fingerprint === saved.restoredFrom.copyFingerprint)
-		)?.[0];
+		const match =
+			lookRefs.every((hash) => stored.has(hash)) &&
+			lineage.find(
+				([, saved]) =>
+					saved.fingerprint === fingerprint ||
+					(saved.restoredFrom?.fingerprint === fingerprint &&
+						saved.fingerprint !== undefined &&
+						saved.fingerprint === saved.restoredFrom.copyFingerprint)
+			)?.[0];
 		if (match) {
 			plan.entries.push({ ...entry, action: 'skip', match });
 			continue;
@@ -454,10 +486,10 @@ export async function restoreCharacters(
 	try {
 		await db.addCharacters(
 			hashes,
-			({ records, stored }) => {
+			({ records, stored, jobs }) => {
 				if (
 					records.size !== basis.records.size ||
-					[...records].some(([id, record]) => basis.records.get(id) !== stateKey(record)) ||
+					[...records].some(([id, record]) => basis.records.get(id) !== stateKey(record, jobs)) ||
 					hashes.some((hash) => !source.blobs.has(hash) && !stored.has(hash))
 				)
 					throw stale;
@@ -468,6 +500,7 @@ export async function restoreCharacters(
 						do id = `rig-${crypto.randomUUID()}`;
 						while (records.has(id) || out.records.has(id));
 					const record = structuredClone(source.characters.get(from)!);
+					retargetShopBatches(record, id);
 					const renamed = renamedCopies.get(from);
 					if (renamed) record.manifest.name = renamed.name;
 					for (const field of DEVICE_LOCAL_CHARACTER_FIELDS) delete record[field];
@@ -492,7 +525,8 @@ export async function restoreCharacters(
 				}
 				return out;
 			},
-			opaque
+			opaque,
+			[...source.characters.values()].some((record) => !!record.itemVariations)
 		);
 	} catch (error) {
 		if (error === stale) throw new RestoreChangedError(await planRestore(source));

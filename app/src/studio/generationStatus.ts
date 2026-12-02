@@ -159,6 +159,24 @@ export function generationStatus(
 				message('generation.status.needsAttentionDetail'),
 			attention: true
 		};
+	return generationWorkStatus(
+		records,
+		g.draft.calls.length,
+		now,
+		connected,
+		paused,
+		generationPhaseMessage(g.status)
+	);
+}
+
+export function generationWorkStatus(
+	records: readonly JobRec[],
+	calls: number,
+	now: number,
+	connected: boolean,
+	paused: string | null,
+	fallback: string | Message
+) {
 	if (!connected)
 		return {
 			text: message('generation.status.connect'),
@@ -180,11 +198,7 @@ export function generationStatus(
 								: message('generation.status.pausedQueue', { reason: paused }),
 			attention: true
 		};
-	if (
-		records.length === g.draft.calls.length &&
-		records.length &&
-		records.every((job) => job.state === 'done')
-	)
+	if (records.length === calls && records.length && records.every((job) => job.state === 'done'))
 		return {
 			text: message('generation.status.checking'),
 			detail: message('generation.status.checkingDetail'),
@@ -204,13 +218,12 @@ export function generationStatus(
 		};
 	if (!submitted.length)
 		return {
-			text: generationPhaseMessage(g.status),
+			text: fallback,
 			detail: message('generation.status.preparingDetail'),
 			attention: false
 		};
 	const remaining =
-		itemGenerationMinutes(g.draft.calls.length) * 60_000 -
-		Math.max(0, now - Math.min(...submitted));
+		itemGenerationMinutes(calls) * 60_000 - Math.max(0, now - Math.min(...submitted));
 	return {
 		text:
 			remaining > 0

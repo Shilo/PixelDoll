@@ -8,8 +8,9 @@ import { cellHash } from '../rig/rig.ts';
 import * as db from '../store/db.ts';
 import { blobReferences } from '../store/incompatible.ts';
 import { manifestShape } from '../store/import.ts';
-import { CURRENT_FORMAT, supportedFormat, type Manifest } from '../store/manifest.ts';
+import { CURRENT_FORMAT, supportedFormat } from '../store/manifest.ts';
 import type { StoredProject } from '../store/project.ts';
+import { retainShopDirectionSource } from '../store/shop-batches.ts';
 import {
 	deletedEntry,
 	listEntries,
@@ -18,14 +19,18 @@ import {
 	RECENTLY_DELETED_PREFIX,
 	type RecentlyDeleted
 } from '../store/recently-deleted.ts';
-import { artworkRefs, DEVICE_LOCAL_CHARACTER_FIELDS, studioCharacter } from '../store/workspace.ts';
+import {
+	characterArtworkRefs,
+	DEVICE_LOCAL_CHARACTER_FIELDS,
+	studioCharacter
+} from '../store/workspace.ts';
 import type { Library } from './core/engine.ts';
 import type { Path } from './core/merge.ts';
 import { studioHooks } from './connection.ts';
 import { characterViewLock, unsavedDressKey } from './character-view.ts';
 
-/** Archive receipt policy plus the local timestamp, which changes on every write. */
-const LOCAL_FIELDS = [...DEVICE_LOCAL_CHARACTER_FIELDS, 'savedAt'] as const;
+/** Manual backups can sanitize completed Shop looks with the local job ledger. Sync keeps those batches here. */
+const LOCAL_FIELDS = [...DEVICE_LOCAL_CHARACTER_FIELDS, 'itemVariations', 'savedAt'] as const;
 
 export function syncedBody(record: StoredProject): Record<string, unknown> {
 	const body: Record<string, unknown> = { ...record };
@@ -68,10 +73,10 @@ export const pixeldollLibrary: Library = {
 	// no stored image.
 	refs(body) {
 		const out = new Set<string>();
-		const manifest = (body as { manifest?: Manifest } | null)?.manifest;
+		const record = body as StoredProject | null;
 		// Conflict values (an item, a whole other version) are only uploaded: every hash in them that has a stored image.
-		if (!manifest) return [...blobReferences([body])];
-		for (const [hash] of artworkRefs(manifest)) {
+		if (!record?.manifest) return [...blobReferences([body])];
+		for (const [hash] of characterArtworkRefs(record)) {
 			const hex = typeof hash === 'string' && /^(?:sha256:)?([a-f0-9]{64})$/.exec(hash)?.[1];
 			if (hex) out.add(hex);
 		}
@@ -139,10 +144,23 @@ export const pixeldollLibrary: Library = {
 								(entry) => entry.kind === 'character' && entry.projectId === id
 							);
 					const local = current ?? revived[0]?.before;
+					const pulled = next as StoredProject;
+					if (local) {
+						// The local link action also waits for pending reviews before changing ownership.
+						if (
+							Object.keys(local.moveReviews ?? {}).length &&
+							local.character?.id !== pulled.character?.id
+						)
+							throw new Refused();
+						if (
+							stableStringify(local.manifest.rig.directions) !==
+							stableStringify(pulled.manifest.rig.directions)
+						)
+							retainShopDirectionSource(local.itemVariations, local);
+					}
 					const kept: Record<string, unknown> = {};
 					for (const field of LOCAL_FIELDS)
 						if (local?.[field] !== undefined) kept[field] = local[field];
-					const pulled = next as StoredProject;
 					if (revived.length) {
 						restoreDeletedDrafts(
 							projects,
@@ -187,7 +205,15 @@ export const pixeldollLibrary: Library = {
 		if (typeof record?.id !== 'string' || !studioCharacter(record.id, record)) return 'invalid';
 		try {
 			manifestShape(manifest);
-			for (const [hash] of artworkRefs(manifest))
+			if (record.directionVersions !== undefined) {
+				if (!Array.isArray(record.directionVersions)) return 'invalid';
+				for (const version of record.directionVersions) {
+					if (typeof version?.savedAt !== 'string' || !Number.isFinite(Date.parse(version.savedAt)))
+						return 'invalid';
+					manifestShape(version.manifest);
+				}
+			}
+			for (const [hash] of characterArtworkRefs(record as StoredProject))
 				if (hash != null && (typeof hash !== 'string' || !/^(?:sha256:)?[a-f0-9]{64}$/.test(hash)))
 					return 'invalid';
 			const items = new Set(manifest.items.map((item) => item.id));

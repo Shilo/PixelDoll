@@ -7,6 +7,7 @@ export const TIP_IDS = [
 	'gear',
 	'export',
 	'add-item',
+	'add-drafts',
 	'generate-items',
 	'add-move',
 	'add-state'
