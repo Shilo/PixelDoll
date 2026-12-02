@@ -3620,6 +3620,71 @@ test('studio demo: touch slot headers scroll before a hold and drag after arming
 	finish();
 });
 
+test('Wardrobe keyboard navigation browses without edits and uses one Tab stop for Equipped', async ({
+	context,
+	page
+}) => {
+	const finish = await demoGuard(context);
+	await openDemo(page);
+	const grid = page.getByRole('grid', { name: 'Equipped', exact: true });
+	const cell = (slot: string) => grid.locator(`[data-equipped-slot="${slot}"]`);
+	const head = cell('head');
+	const hair = cell('hair');
+	const category = section(page, 'Head');
+	const helmet = category.getByRole('button', { name: 'Steel helmet', exact: true });
+	const hat = category.getByRole('button', { name: /^Wizard hat(,|$)/ });
+	const undo = page.locator('.header-undo');
+
+	await expect(grid.locator('button[tabindex="0"]')).toHaveCount(1);
+	await expect(grid.getByRole('gridcell')).toHaveCount(10);
+	await page.getByRole('button', { name: 'More actions for Equipped', exact: true }).focus();
+	await page.keyboard.press('Tab');
+	await expect(head).toBeFocused();
+	await page.keyboard.press('ArrowRight');
+	await expect(hair).toBeFocused();
+	await expect(hair).toHaveAttribute('tabindex', '0');
+	await page.keyboard.press('Tab');
+	await expect(category.getByRole('button', { name: 'Head', exact: true })).toBeFocused();
+	await page.keyboard.press('Shift+Tab');
+	await expect(hair).toBeFocused();
+	await page.keyboard.press('Control+End');
+	await expect(cell('off_hand')).toBeFocused();
+	const viewport = page.viewportSize()!;
+	await page.setViewportSize({ width: 320, height: 568 });
+	await expect(grid.getByRole('row')).toHaveCount(3);
+	await expect(cell('off_hand')).toBeFocused();
+	await page.setViewportSize(viewport);
+	await page.keyboard.press('Control+Home');
+	await expect(head).toBeFocused();
+	await page.keyboard.press('ArrowLeft');
+	await expect(head).toBeFocused();
+	await page.keyboard.press('Enter');
+	const picker = page.getByRole('dialog', { name: 'Head items', exact: true });
+	const pickerHelmet = picker.getByRole('button', { name: 'Steel helmet', exact: true });
+	await expect(pickerHelmet).toBeFocused();
+	await page.keyboard.press('ArrowLeft');
+	const pickerEmpty = picker.getByRole('button', { name: 'Empty head', exact: true });
+	await expect(pickerEmpty).toBeFocused();
+	await expect(undo).toBeHidden();
+	await page.keyboard.press('Escape');
+	await expect(head).toBeFocused();
+
+	await helmet.focus();
+	await page.keyboard.press('ArrowRight');
+	await expect(hat).toBeFocused();
+	await expect(helmet).toHaveAttribute('aria-pressed', 'true');
+	await expect(undo).toBeHidden();
+	await page.keyboard.press('Enter');
+	await expect(hat).toHaveAttribute('aria-pressed', 'true');
+	await page.keyboard.press('Space');
+	await expect(category.getByRole('button', { name: 'Empty head' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	await expect(hat).toBeFocused();
+	await finish();
+});
+
 test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme survive a reload and export', async ({
 	context,
 	page
@@ -3691,7 +3756,7 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 
 	// Equipped holds one cell per shown slot; a cell's picker wears in place, a header reset takes off its slot, and the
 	// Equipped reset takes off everything in one Undo step.
-	const equipped = page.getByRole('list', { name: 'Equipped', exact: true });
+	const equipped = page.getByRole('grid', { name: 'Equipped', exact: true });
 	await expect(equipped.getByRole('button')).toHaveCount(10);
 	const wardrobeList = page.locator('#wardrobe-list');
 	await wardrobeList.evaluate((list) => list.scrollTo({ top: 0, behavior: 'instant' }));
@@ -11311,14 +11376,14 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(railOverview).toHaveAttribute('data-filled');
 	await expect(railOverview.locator('.bu-rail-dot')).toHaveCSS('opacity', '0.9');
 	const overview = page.getByRole('tabpanel', { name: 'Equipped', exact: true });
-	const equippedGrid = overview.getByRole('list', { name: 'Equipped', exact: true });
+	const equippedGrid = overview.getByRole('grid', { name: 'Equipped', exact: true });
 	const { height: equippedHeight } = (await equippedGrid.boundingBox())!;
 	const equippedPanelBox = (await overview.boundingBox())!;
 	const firstSlotBox = (await equippedGrid.getByRole('button').first().boundingBox())!;
 	await shop.click();
 	await expect(shop).toHaveAttribute('aria-selected', 'true');
 	const tryOnPanel = page.getByRole('tabpanel', { name: 'Try on', exact: true });
-	await expect(tryOnPanel.getByRole('list', { name: 'Equipped', exact: true })).toHaveCount(0);
+	await expect(tryOnPanel.getByRole('grid', { name: 'Equipped', exact: true })).toHaveCount(0);
 	expect((await tryOnPanel.boundingBox())!.height).toBeGreaterThanOrEqual(equippedHeight);
 	const playback = page.getByRole('toolbar', { name: 'Preview controls', exact: true });
 	await expect(playback).toBeVisible();
@@ -11546,6 +11611,28 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	const selectedLook = drafts.locator(
 		'button[aria-pressed="true"]:not(.baseline-equipped, .baseline-empty)'
 	);
+	await batch.press('Escape');
+	await expect(batch).toBeFocused();
+	await page.keyboard.down('Enter');
+	await expect(first).toBeFocused();
+	await page.keyboard.down('Enter');
+	await page.keyboard.up('Enter');
+	await expect(selectedLook).toHaveCount(0);
+	await page.keyboard.press('Control+End');
+	await expect(third).toBeFocused();
+	await expect(selectedLook).toHaveCount(0);
+	await page.keyboard.press('Space');
+	await expect(third).toHaveAttribute('aria-pressed', 'true');
+	await expect(addToWardrobe).toBeEnabled();
+	await page.keyboard.press('Tab');
+	await expect(
+		review.getByRole('button', { name: `More options for ${batchName} 5` })
+	).toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(addToWardrobe).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(batch).toBeFocused();
+	await chooseLookAction(randomLook);
 	await expect(selectedLook).toHaveCount(1);
 	await expect(groupTitle).toBeVisible();
 	// The overview action edits individual looks in the open folder.
@@ -11788,8 +11875,8 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		const moreBox = (await folderMore.boundingBox())!;
 		expect(fitBox.height).toBe(addBox.height);
 		expect(fitBox.x + fitBox.width).toBeLessThan(addBox.x);
-		expect(addBox.x + addBox.width).toBeLessThan(moreBox.x);
-		expect(moreBox.y).toBe(addBox.y);
+		expect(fitBox.y).toBe(addBox.y);
+		expect(moreBox.y + moreBox.height).toBeLessThan(fitBox.y);
 		const folderArrow = copiedReview.locator(':scope > .bu-popover-arrow');
 		const arrowStyle = await folderArrow.evaluate(
 			(arrow: SVGElement, center) => {
@@ -18262,6 +18349,7 @@ test.describe('bulk Wardrobe Edit on touch', () => {
 		const hatBox = head.getByRole('checkbox', { name: /^Wizard hat/ });
 		const helmetBox = head.getByRole('checkbox', { name: /^Steel helmet/ });
 		await page.locator('[data-rail-equipped]').tap();
+		await page.locator('[data-equipped-slot="face"]').focus();
 		await page.getByRole('button', { name: 'More actions for Equipped', exact: true }).tap();
 		await edit.tap();
 		const slots = page.locator('.equipped-slots');
@@ -18276,6 +18364,9 @@ test.describe('bulk Wardrobe Edit on touch', () => {
 		const face = slots.getByRole('button', { name: 'Face items', exact: true });
 		await expect(face).toBeDisabled();
 		await expect(face).toHaveAccessibleDescription('No selectable items');
+		// The last visited slot is disabled now, so the grid's one Tab stop moves to a slot that opens.
+		await expect(slots.locator('button[tabindex="0"]')).toHaveCount(1);
+		await expect(slots.locator('button[tabindex="0"]')).toBeEnabled();
 		await headSlot.press('Enter');
 		const picker = page.getByRole('dialog', { name: 'Head items', exact: true });
 		const pickerHat = picker.getByRole('checkbox', { name: /^Wizard hat/ });

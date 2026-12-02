@@ -1137,6 +1137,7 @@
 		"generationProgress": "{percent}, {status}",
 		"itemDrawing": "wird für {move} gezeichnet, {percent}",
 		"itemQueued": "wartet darauf, für {move} gezeichnet zu werden",
+		"tileKeyboard": "Pfeiltasten zum Durchsehen. Eingabetaste zum Auswählen.",
 		"equippedTitle": "Angelegt",
 		"wornCount": {
 			"one": "{n} Gegenstand angelegt",

@@ -1137,6 +1137,7 @@
 		"generationProgress": "{percent}, {status}",
 		"itemDrawing": "{move} için çiziliyor, {percent}",
 		"itemQueued": "{move} için sırada",
+		"tileKeyboard": "Kutucuklarda ok tuşlarıyla gezinin. Seçmek için Enter tuşuna basın.",
 		"equippedTitle": "Takılı",
 		"wornCount": {
 			"one": "{n} eşya takılı",

@@ -1,0 +1,153 @@
+const collection = '[data-tile-nav]';
+const tile = 'button.item-tile';
+const ring = 6;
+
+export function tileButtons(group: HTMLElement) {
+	return [...group.querySelectorAll<HTMLButtonElement>(tile)].filter(
+		(button) =>
+			button.closest(collection) === group &&
+			!button.matches(':disabled') &&
+			!button.closest('[hidden], [inert]') &&
+			button.getClientRects().length > 0
+	);
+}
+
+export function focusTile(button: HTMLElement) {
+	button.focus({ preventScroll: true });
+	if (document.activeElement !== button) return false;
+	revealTile(button);
+	return true;
+}
+
+/** Reveal keyboard focus inside the tile's own scroller, leaving room for the sticky header and focus ring. */
+export function revealTile(button: HTMLElement) {
+	const scroller = button.closest<HTMLElement>('[data-tile-scroll]');
+	if (!scroller) return false;
+	const section = button.closest('.slot-section');
+	const header = section?.querySelector<HTMLElement>(':scope > .bu-section-head');
+	const inset = header && getComputedStyle(header).position === 'sticky' ? header.offsetHeight : 0;
+	const box = scroller.getBoundingClientRect();
+	const bounds = button.getBoundingClientRect();
+	const top = box.top + inset + ring;
+	const bottom = box.top + scroller.clientHeight - ring;
+	const delta =
+		bounds.top < top
+			? bounds.top - top
+			: bounds.bottom > bottom
+				? Math.min(bounds.bottom - bottom, bounds.top - top)
+				: 0;
+	if (delta) scroller.scrollTop += delta;
+	return delta !== 0;
+}
+
+function visualTiles(group: HTMLElement) {
+	const equipped = group.getAttribute('role') === 'grid';
+	return tileButtons(group).map((button) => {
+		// A split Try on baseline has two buttons in one cell. Its cell shares the row with the look tiles.
+		const cell = button.closest('.baseline-tile') ?? button;
+		const bounds = button.getBoundingClientRect();
+		return {
+			button,
+			cell,
+			row: equipped ? cell.closest('[role=row]')! : Math.round(cell.getBoundingClientRect().top),
+			x: (bounds.left + bounds.right) / 2,
+			y: (bounds.top + bounds.bottom) / 2
+		};
+	});
+}
+
+/** Arrow navigation owns only primary tiles in this collection. Enter, Space, Tab and context menus stay native. */
+export function tileFocus(group: HTMLElement) {
+	function focusin(event: FocusEvent) {
+		const target = event.target;
+		if (
+			target instanceof HTMLElement &&
+			target.matches(`${tile}:focus-visible`) &&
+			target.closest(collection) === group
+		)
+			revealTile(target);
+	}
+	function keydown(event: KeyboardEvent) {
+		const key = event.key;
+		const edge = key === 'Home' || key === 'End';
+		if (
+			event.defaultPrevented ||
+			event.isComposing ||
+			!(event.target instanceof HTMLButtonElement) ||
+			!event.target.matches(tile) ||
+			event.target.closest(collection) !== group
+		)
+			return;
+		// A held Enter that opened a folder can repeat on the look that just received focus.
+		if (key === 'Enter' && event.repeat) {
+			event.preventDefault();
+			return;
+		}
+		if (
+			event.altKey ||
+			event.metaKey ||
+			event.shiftKey ||
+			(event.ctrlKey && !edge) ||
+			(!edge && !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(key))
+		)
+			return;
+		const tiles = visualTiles(group);
+		const from = tiles.find(({ button }) => button === event.target);
+		if (!from) return;
+		function ownKey() {
+			event.preventDefault();
+			event.stopPropagation();
+		}
+		const row = tiles.filter((entry) => entry.row === from.row);
+		if (edge) {
+			ownKey();
+			const scope = event.ctrlKey ? tiles : row;
+			const target = key === 'Home' ? scope[0] : scope.at(-1);
+			if (target && target !== from) focusTile(target.button);
+			return;
+		}
+		const forward = key === 'ArrowRight' || key === 'ArrowDown';
+		const direction = forward ? 1 : -1;
+		const horizontal = key === 'ArrowLeft' || key === 'ArrowRight';
+		const closest = (entries: typeof tiles, axis: 'x' | 'y') =>
+			entries.sort((a, b) => Math.abs(a[axis] - from[axis]) - Math.abs(b[axis] - from[axis]))[0];
+		let target: (typeof tiles)[number] | undefined;
+		if (horizontal) {
+			const nextColumn = closest(
+				row.filter((entry) => (entry.x - from.x) * direction > 1),
+				'x'
+			);
+			if (nextColumn)
+				target = closest(
+					row.filter((entry) => entry.cell === nextColumn.cell),
+					'y'
+				);
+		} else {
+			target = closest(
+				row.filter((entry) => entry.cell === from.cell && (entry.y - from.y) * direction > 1),
+				'y'
+			);
+			if (!target) {
+				const rows = [...new Set(tiles.map((entry) => entry.row))];
+				const next = rows[rows.indexOf(from.row) + direction];
+				const nextColumn = closest(
+					tiles.filter((entry) => entry.row === next),
+					'x'
+				);
+				if (nextColumn)
+					target = tiles
+						.filter((entry) => entry.cell === nextColumn.cell)
+						.sort((a, b) => (a.y - b.y) * direction)[0];
+			}
+		}
+		// A semantic grid owns its boundary keys. In a native tile group, the browser can still scroll at an edge.
+		if (target || group.getAttribute('role') === 'grid') ownKey();
+		if (target) focusTile(target.button);
+	}
+	group.addEventListener('focusin', focusin);
+	group.addEventListener('keydown', keydown);
+	return () => {
+		group.removeEventListener('focusin', focusin);
+		group.removeEventListener('keydown', keydown);
+	};
+}
