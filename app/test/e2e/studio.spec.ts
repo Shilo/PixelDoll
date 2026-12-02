@@ -1588,7 +1588,7 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 		await state.copyDemo();
 		(await import(wardrobePath)).setSharedItemsHiddenForCharacter(state.doc.id, true);
 		await exports.saveExportSetting({ engine: 'unity' });
-		await exports.saveExportSetting({ dressedCharacterSheets: false });
+		await exports.saveExportSetting({ dressedCharacterSheets: true });
 		await exports.saveExportSetting({ actionLayers: true });
 		await exports.saveExportSetting({ animation: 'walk', playOnce: true });
 		return state.doc.id as string;
@@ -1620,7 +1620,7 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 		developer: '1',
 		exports: {
 			engine: 'unity',
-			dressedCharacterSheets: false,
+			dressedCharacterSheets: true,
 			actionLayers: true,
 			playOnce: ['walk']
 		}
@@ -1632,7 +1632,7 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 		export: {
 			exports: {
 				engine: 'generic',
-				dressedCharacterSheets: true,
+				dressedCharacterSheets: false,
 				actionLayers: false,
 				playOnce: []
 			}

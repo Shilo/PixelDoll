@@ -2929,6 +2929,7 @@ test('selection wheel preserves fast input, normalizes deltas, and respects nati
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
 	const exportDialog = page.getByRole('dialog', { name: 'Export', exact: true });
 	await exportDialog.getByRole('radio', { name: 'PNG + JSON', exact: true }).click();
+	await exportDialog.getByRole('checkbox', { name: 'Include editable PixelDoll source' }).check();
 	const download = exportDialog.getByRole('button', { name: /^Download ZIP/ });
 	await expect(download).toBeEnabled({ timeout: 30_000 });
 	const downloaded = page.waitForEvent('download');
