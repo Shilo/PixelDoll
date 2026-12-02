@@ -10672,12 +10672,27 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	original.layers[0].cells = { default: { south: [originalHash] } };
 	original.coverage = ['default/south/0'];
 	delete original.dressed;
+	const equipmentColor = [207, 11, 239, 255];
+	const hat = makeImg(size, size);
+	for (let y = 10; y < 16; y++)
+		for (let x = 29; x < 35; x++) hat.data.set(equipmentColor, (y * size + x) * 4);
+	const hatHash = await cellHash(hat);
+	const { SLOTS } = await import('../../src/lib/items/slots.ts');
+	manifest.slots.push(SLOTS.find((slot) => slot.id === 'head')!);
+	manifest.items.push({
+		...original,
+		id: 'fixture-hat',
+		name: 'Fixture hat',
+		slot: 'head',
+		layers: [{ id: 'main', role: 'fg', z: 30, cells: { default: { south: [hatHash] } } }]
+	});
 	const archive = await zip(
 		await projectEntries({
 			manifest,
 			images: new Map([
 				[sourceHash, source],
-				[originalHash, trousers]
+				[originalHash, trousers],
+				[hatHash, hat]
 			])
 		})
 	);
@@ -10773,6 +10788,8 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(page.locator('.project-btn')).toContainText(manifest.name);
 	await equipmentGroup(page, 'Legs');
 	await section(page, 'Legs').locator('button[data-tile="jeans"]').click();
+	await equipmentGroup(page, 'Head');
+	await section(page, 'Head').locator('button[data-tile="fixture-hat"]').click();
 	const shop = page.getByRole('tab', { name: 'Try on', exact: true });
 	const equipped = page.getByRole('tab', { name: 'Equipped', exact: true });
 	const railOverview = page.locator('[data-rail-equipped]');
@@ -10789,7 +10806,13 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(tryOnPanel.getByRole('list', { name: 'Equipped', exact: true })).toHaveCount(0);
 	expect((await tryOnPanel.boundingBox())!.height).toBeGreaterThanOrEqual(equippedHeight);
 	const playback = page.getByRole('toolbar', { name: 'Preview controls', exact: true });
-	await expect(playback).toHaveCount(0);
+	await expect(playback).toBeVisible();
+	const showEquipped = playback.getByRole('button', {
+		name: 'Back to equipped outfit',
+		exact: true
+	});
+	const equippedItems = playback.getByRole('button', { name: 'Show equipped items', exact: true });
+	await expect(showEquipped).toHaveCount(0);
 	await expect(railOverview).toHaveAccessibleName('Try on');
 	await expect(page.locator('.equipment-modes [role="tab"]')).toHaveCount(5);
 	const batchName = 'Tailored trousers';
@@ -10973,6 +10996,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(batch).toBeVisible();
 	await expect(review).toHaveAttribute('aria-labelledby', (await batch.getAttribute('id'))!);
 	await expect(review).toBeVisible();
+	await expect(showEquipped).toHaveCount(0);
 	const arrow = review.locator(':scope > .bu-popover-arrow');
 	await expect(arrow).toBeVisible();
 	await expect(batch).toHaveAttribute('data-selected', 'true');
@@ -11285,6 +11309,10 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		await tryOnMore.press('Enter');
 		await expect(randomLook).toBeFocused();
 		await randomLook.press('Enter');
+		const dividers = playback.locator('.playback-sep');
+		await expect(dividers).toHaveCount(2);
+		await expect(dividers.first()).toBeVisible();
+		await expect(dividers.last()).toBeVisible();
 		await expect
 			.poll(() =>
 				selectedLook.evaluate((tile) => {
@@ -11338,9 +11366,69 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(first).toHaveAttribute('aria-pressed', 'false');
 	await expect(second).toHaveAttribute('aria-pressed', 'true');
 	await expect.poll(() => showsColor(blue)).toBe(true);
+	await expect(playback).toContainText(`Trying on ${batchName} 3`);
+	await expect(playback).toContainText('Standing · South');
+	await expect(playback.getByRole('button', { name: 'Mount settings', exact: true })).toBeVisible();
+	await expect(playback.getByRole('button', { name: 'View frames', exact: true })).toHaveCount(0);
+	const fittingStage = page.locator('.experience-stage .world-stage');
+	await fittingStage.press('f');
+	await expect(fittingStage).toHaveAttribute('data-mount', /^narrow-saddle south \d+$/);
+	const mountFrame = await fittingStage.getAttribute('data-mount');
+	await expect(fittingStage).not.toHaveAttribute('data-mount', mountFrame!, { timeout: 3500 });
+	await expect(fittingStage).toHaveAttribute('data-mount', /^narrow-saddle south \d+$/);
+	await expect(fittingStage).toHaveAttribute('data-clip', 'default');
+	await expect(fittingStage).toHaveAttribute('data-cell', '0');
+	await expect.poll(() => showsColor(blue)).toBe(true);
+	await fittingStage.press('f');
+	await expect(fittingStage).not.toHaveAttribute('data-mount');
+	await expect.poll(() => showsColor(equipmentColor)).toBe(true);
+	const headGear = section(page, 'Head').locator('button[data-tile="fixture-hat"]');
+	await section(page, 'Head').getByRole('button', { name: 'Empty head', exact: true }).click();
+	await expect(headGear).toHaveAttribute('aria-pressed', 'false');
+	await expect(second).toHaveAttribute('aria-pressed', 'true');
+	await expect(playback).toContainText(`Trying on ${batchName} 3`);
+	await expect.poll(() => showsColor(equipmentColor)).toBe(false);
+	await expect.poll(() => showsColor(blue)).toBe(true);
+	await headGear.click();
+	await expect(headGear).toHaveAttribute('aria-pressed', 'true');
+	await expect(second).toHaveAttribute('aria-pressed', 'true');
+	await expect.poll(() => showsColor(equipmentColor)).toBe(true);
+	await expect.poll(() => showsColor(blue)).toBe(true);
+	await expect(equippedItems).toHaveAttribute('title', 'Show equipped items');
+	await expect(equippedItems).toHaveAttribute('aria-pressed', 'true');
+	await equippedItems.click();
+	await expect(equippedItems).toHaveAttribute('aria-pressed', 'false');
+	await expect.poll(() => showsColor(equipmentColor)).toBe(false);
+	await expect.poll(() => showsColor(blue)).toBe(true);
+	await equippedItems.click();
+	await expect.poll(() => showsColor(equipmentColor)).toBe(true);
+	await equippedItems.click();
+	const comparedPlayer = (await playback.boundingBox())!;
+	await showEquipped.click();
+	await expect(showEquipped).toHaveCount(0);
+	await expect(review).toBeVisible();
+	await expect(selectedLook).toHaveCount(0);
+	await expect.poll(() => showsColor(blue)).toBe(false);
+	expect((await playback.boundingBox())!.height).toBe(comparedPlayer.height);
+	for (const viewName of ['Top-down', 'Side-scroller']) {
+		await second.click();
+		await expect(showEquipped).toBeVisible();
+		await expect(equippedItems).toHaveAttribute('aria-pressed', 'true');
+		await page.getByRole('button', { name: viewName, exact: true }).click();
+		await expect(playback).toHaveCount(0);
+		await page.getByRole('button', { name: 'Preview', exact: true }).click();
+		await expect(review).toBeVisible();
+		await expect(showEquipped).toHaveCount(0);
+		await expect(selectedLook).toHaveCount(0);
+		await expect.poll(() => showsColor(blue)).toBe(false);
+	}
+	await second.click();
 	const secondY = (await second.boundingBox())!.y;
 	await empty.click();
 	await expect(empty).toHaveAttribute('aria-pressed', 'true');
+	await expect(showEquipped).toHaveCount(0);
+	await expect(equippedItems).toHaveCount(0);
+	await expect(playback.getByRole('button', { name: 'View frames', exact: true })).toBeVisible();
 	await expect.poll(() => showsColor(blue)).toBe(false);
 	await expect.poll(() => showsColor([58, 84, 150, 255])).toBe(false);
 	await outfit.click();
@@ -11645,8 +11733,9 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	const viewport = page.viewportSize()!;
 	await expect(stage).toHaveAttribute('data-lineup', /\S+ \S+/);
 	const desktopFraming = await framing();
+	const desktopLineup = (await stage.getAttribute('data-lineup'))!;
 	await shop.click();
-	await expect(stage).toHaveAttribute('data-lineup', 'south');
+	await expect(stage).toHaveAttribute('data-lineup', desktopLineup);
 	await expect.poll(framing).toEqual(desktopFraming);
 	await equipped.click();
 	await expect(stage).toHaveAttribute('data-lineup', /\S+ \S+/);
@@ -11658,8 +11747,9 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	await expect.poll(zoom).toBeGreaterThan(originalZoom);
 	const chosenZoom = await zoom();
 	const zoomedFraming = await framing();
+	const zoomedLineup = (await stage.getAttribute('data-lineup'))!;
 	await shop.click();
-	await expect(stage).toHaveAttribute('data-lineup', 'south');
+	await expect(stage).toHaveAttribute('data-lineup', zoomedLineup);
 	await expect.poll(framing).toEqual(zoomedFraming);
 	const modes = page.getByRole('group', { name: 'Character view', exact: true });
 	for (const mode of ['Top-down', 'Side-scroller']) {
@@ -11723,7 +11813,10 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 		'aria-pressed',
 		'true'
 	);
+	const beforeComparison = await framing();
 	await drafts.getByRole('button', { name: /^Finished trousers\b/ }).click();
+	await expect(stage).toHaveAttribute('data-lineup', 'south');
+	await expect.poll(framing).toEqual(beforeComparison);
 	const addLook = panel.getByRole('button', {
 		name: 'Finish Finished trousers · ~10 gens',
 		exact: true
@@ -11785,6 +11878,7 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	finishSettled = true;
 	await shop.click();
 	await draftCase.click();
+	const normalFacing = (await stage.getAttribute('data-facing'))!;
 	const look = drafts.getByRole('button', { name: /^Finished trousers\b/ });
 	await look.click();
 	const frame = panel.getByRole('combobox', { name: 'Frame', exact: true });
@@ -11797,7 +11891,7 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	await expect.poll(showsJeans).toBe(true);
 	await drafts.getByRole('button', { name: 'Empty', exact: true }).click();
 	await expect.poll(showsJeans).toBe(false);
-	await expect(stage).toHaveAttribute('data-facing', 'east');
+	await expect(stage).toHaveAttribute('data-facing', normalFacing);
 	await look.click();
 	await expect(frame).toHaveValue('default/east/0');
 	await expect.poll(showsJeans).toBe(true);

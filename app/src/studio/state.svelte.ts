@@ -185,8 +185,19 @@ import {
 	type BundledSource,
 	type SharedItem
 } from '../lib/equipment/shared.ts';
-import { acceptCopy, copyMoreFrames, freeFrames, itemKey } from '../lib/equipment/copy.ts';
-import { demoItemsShown } from './wardrobeVisibility.svelte.ts';
+import {
+	acceptCopy,
+	copyMoreFrames,
+	freeFrames,
+	installSharedSnapshot,
+	itemKey,
+	prepareSharedCopy,
+	projectWithSharedCopies,
+	sharedCopyBlobs,
+	type SharedCopy
+} from '../lib/equipment/copy.ts';
+import { outfitOnlyItem, pruneOutfitItems } from '../lib/equipment/outfit-items.ts';
+import { demoItemsShown, sharedItemsHidden } from './wardrobeVisibility.svelte.ts';
 import { lazy, LoadError } from '../lib/lazy.ts';
 import { knownErrorName, onceShown, type Problem } from '../lib/report/report.ts';
 import { track } from '../lib/report/trail.ts';
@@ -959,12 +970,168 @@ export function openAppearance(projectId: string, itemId?: string, back?: 'item'
 	ui.sheet = 'appearance';
 }
 
+class SharedPreviews {
+	slots = $state.raw<Record<string, { entry: SharedItem; copy: SharedCopy }>>({});
+	pending = $state.raw<Record<string, string>>({});
+}
+export const sharedPreviews = new SharedPreviews();
+const previewRequests = new Map<string, { attempt: number; done: Promise<void> }>();
+let previewSequence = 0;
+
+function cancelPendingPreview(slot: string) {
+	previewRequests.delete(slot);
+	if (sharedPreviews.pending[slot]) {
+		const { [slot]: _pending, ...rest } = sharedPreviews.pending;
+		sharedPreviews.pending = rest;
+	}
+}
+
+export function discardSharedPreview(slot: string) {
+	cancelPendingPreview(slot);
+	if (!sharedPreviews.slots[slot]) return;
+	const { [slot]: _removed, ...rest } = sharedPreviews.slots;
+	sharedPreviews.slots = rest;
+}
+
+function discardSharedPreviews() {
+	previewRequests.clear();
+	sharedPreviews.pending = {};
+	sharedPreviews.slots = {};
+}
+
+function preparedOffer(entry: SharedItem, target: Manifest) {
+	return prepareSharedCopy(
+		entry.sourceId,
+		entry.source,
+		entry.item,
+		entry.variants,
+		target,
+		entry.images
+	);
+}
+
+export function previewShared(entry: SharedItem) {
+	const slot = entry.item.slot;
+	const key = sharedKey(entry);
+	if (sharedPreviews.pending[slot] === key) return previewRequests.get(slot)?.done;
+	const active = sharedPreviews.slots[slot];
+	if (active && sharedKey(active.entry) === key) {
+		cancelPendingPreview(slot);
+		return;
+	}
+	const project = store.project,
+		id = doc.id,
+		request = openRequest;
+	if (!project || !viewing(id) || shared.adding || sharedItemsHidden(id)) return;
+	const attempt = ++previewSequence;
+	sharedPreviews.pending = { ...sharedPreviews.pending, [slot]: key };
+	const done = preparePreview(entry, project.manifest, id, request, attempt);
+	previewRequests.set(slot, { attempt, done });
+	return done;
+}
+
+async function preparePreview(
+	entry: SharedItem,
+	manifest: Manifest,
+	id: string,
+	request: number,
+	attempt: number
+) {
+	const slot = entry.item.slot;
+	try {
+		const copy = await preparedOffer(entry, manifest);
+		if (
+			request !== openRequest ||
+			!viewing(id) ||
+			attempt !== previewRequests.get(slot)?.attempt ||
+			sharedItemsHidden(id)
+		)
+			return;
+		if (!copy) {
+			ui.selected = sharedKey(entry);
+			return;
+		}
+		// Validate against the currently open character as other tabs can update the target.
+		const target = store.project;
+		if (!target) return;
+		installSharedSnapshot({ ...target.manifest }, copy);
+		delete doc.drafts[slot];
+		const { [slot]: _replaced, ...rest } = sharedPreviews.slots;
+		sharedPreviews.slots = { ...rest, [slot]: { entry, copy } };
+		const m = view.project?.manifest;
+		if (m) displaceSharedPreviews(slot, { ...doc.items, [slot]: copy.item.id });
+		const shown = m && experience.mode === 'preview' ? wearClip(m, copy.item, ui.anim) : undefined;
+		if (shown) {
+			ui.anim = shown;
+			ui.frame = 0;
+		}
+		if (m && experience.mode === 'preview' && missingFrames(m, copy.item, ui.anim, ui.dir).length) {
+			const facing = m.rig.directions.find(
+				(d) => !missingFrames(m, copy.item, ui.anim, d.id).length
+			);
+			if (facing) ui.dir = facing.id;
+		}
+		playAudioCue('equip');
+	} catch (error) {
+		if (viewing(id) && attempt === previewRequests.get(slot)?.attempt)
+			toast(message('wardrobe.sharedPreviewFailed', { reason: errorMessage(error) }), {
+				error,
+				tone: 'danger'
+			});
+	} finally {
+		if (previewRequests.get(slot)?.attempt === attempt) cancelPendingPreview(slot);
+	}
+}
+
+const previewCopies = () => Object.values(sharedPreviews.slots).map(({ copy }) => copy);
+const newestPreviewHand = (m: Manifest) =>
+	Object.keys(sharedPreviews.slots)
+		.reverse()
+		.find((slot) => handSide(m, slot));
+
+/** The newest hand selection wins, including against the transient equipment in the other hand. */
+function displaceSharedPreviews(slot: string, worn: Preset['items']) {
+	const m = view.project?.manifest;
+	if (!m || !handSide(m, slot) || !worn[slot]) return;
+	const previews = previewCopies();
+	const previewItems = Object.fromEntries(previews.map(({ item }) => [item.slot, item.id]));
+	const items = settleHands(m, { ...worn, ...previewItems, [slot]: worn[slot] }, slot).items;
+	for (const { item } of previews)
+		if (item.slot !== slot && !items[item.slot]) discardSharedPreview(item.slot);
+}
+
+/** An explicit download or Save outfit captures the worn shared art, skipping dress previews hidden by a hand conflict. */
+export function lookWithSharedPreviews(project: Project) {
+	const copies = previewCopies();
+	if (!copies.length) return { project, look: currentLook(project.manifest), copies };
+	const expanded = projectWithSharedCopies(project, copies, true);
+	const items = settleHands(
+		expanded.manifest,
+		{
+			...$state.snapshot(doc.items),
+			...Object.fromEntries(copies.map(({ item }) => [item.slot, item.id]))
+		},
+		newestPreviewHand(expanded.manifest)
+	).items;
+	const used = copies.filter(({ item }) => items[item.slot] === item.id);
+	const finalProject =
+		used.length === copies.length ? expanded : projectWithSharedCopies(project, used, true);
+	return {
+		project: finalProject,
+		look: lookOf(finalProject.manifest, items, $state.snapshot(doc.variants)),
+		copies: used
+	};
+}
+
 /** What the stage shows: the project with the selected color variants swapped in (exact ramp swap) and the worn drafts' current
  *  previews, the outfit with those drafts on, and the playing cell. */
 class View {
-	recolored = $derived.by(() => {
+	withPreviews = $derived.by(() => {
 		void doc.rev;
-		const p = store.project,
+		return store.project && projectWithSharedCopies(store.project, previewCopies());
+	});
+	recolored = $derived.by(() => {
+		const p = this.withPreviews,
 			preview = doc.colorPreview;
 		if (!p) return null;
 		const variants = $state.snapshot(doc.variants);
@@ -974,12 +1141,16 @@ class View {
 	// a worn draft is never invisible: a draft in the other hand shows instead of a two-handed item (display only)
 	items = $derived.by(() => {
 		const m = this.project?.manifest,
-			on = { ...doc.items, ...doc.drafts };
+			on = {
+				...doc.items,
+				...Object.fromEntries(previewCopies().map(({ item }) => [item.slot, item.id])),
+				...doc.drafts
+			};
 		return m
 			? settleHands(
 					m,
 					on,
-					Object.keys(doc.drafts).find((s) => handSide(m, s))
+					Object.keys(doc.drafts).find((s) => handSide(m, s)) ?? newestPreviewHand(m)
 				).items
 			: on;
 	});
@@ -1154,7 +1325,18 @@ export async function openProject(
 			reconcileItemSlots(doc.items, new Map(m.items.map((it) => [it.id, it.slot])));
 			doc.variants = { ...current.variants };
 		} // in place: keep the live outfit
-		if (id !== doc.id) doc.drafts = {};
+		if (id !== doc.id) {
+			doc.drafts = {};
+			discardSharedPreviews();
+		} else {
+			for (const [slot, { copy }] of Object.entries(sharedPreviews.slots)) {
+				try {
+					installSharedSnapshot({ ...m }, copy);
+				} catch {
+					discardSharedPreview(slot);
+				}
+			}
+		}
 		doc.colorPreview = null;
 		// Items put on by this open (Keep it, an accepted worn draft) are replayed below as one undoable edit, which also says
 		// what a two-handed item took off.
@@ -1304,6 +1486,7 @@ const slotsNow = () => JSON.stringify(store.project!.manifest.slots);
 /** Apply an undo or redo step. A slot the step removes stays while it holds items or item attempts (an attempt's own
  *  definition must not disappear under it), and the person is told. */
 function restore(e: UndoStep) {
+	discardSharedPreviews();
 	const d = JSON.parse(e.snap!) as DressState,
 		m = store.project!.manifest;
 	const keep = busySlots(m),
@@ -1354,6 +1537,7 @@ export function commit(
 		doc.items,
 		o.keepHand ?? (changed.length === 1 ? changed[0] : undefined)
 	);
+	for (const slot of changed) displaceSharedPreviews(slot, doc.items);
 	let note: Message | undefined;
 	if (hands.removed) {
 		doc.items = hands.items;
@@ -1365,6 +1549,8 @@ export function commit(
 				: message('state.tookOffForTwoHanded', { names, name: hands.by!.name });
 		if (!o.quiet) toast(note);
 	}
+	for (const slot of Object.keys(sharedPreviews.slots))
+		if ((doc.items[slot] ?? null) !== (before[slot] ?? null)) discardSharedPreview(slot);
 	// a saved item put on or taken off a slot replaces the draft worn there
 	for (const slot of Object.keys(doc.drafts))
 		if ((doc.items[slot] ?? null) !== (before[slot] ?? null)) delete doc.drafts[slot];
@@ -2728,7 +2914,12 @@ export function showStanding() {
 export function wear(id: string, quiet = false): Message | undefined {
 	const it = itemById(id);
 	if (!it) return;
-	const on = doc.items[it.slot] === id && !doc.drafts[it.slot];
+	const hadPreview = !!sharedPreviews.slots[it.slot];
+	const displayed = Object.keys(sharedPreviews.slots).length
+		? view.items[it.slot] === id
+		: doc.items[it.slot] === id && !doc.drafts[it.slot];
+	if (hadPreview || sharedPreviews.pending[it.slot]) discardSharedPreview(it.slot);
+	const on = displayed && !hadPreview;
 	const hadDraft = !!doc.drafts[it.slot];
 	delete doc.drafts[it.slot]; // a saved item put on or taken off replaces the draft worn in its slot
 	ui.selected = id;
@@ -2755,12 +2946,17 @@ export function wear(id: string, quiet = false): Message | undefined {
 				{ quiet }
 			)
 		: undefined;
-	if (!quiet && (changed || hadDraft)) playAudioCue(on ? 'unequip' : 'equip');
+	if (!on) displaceSharedPreviews(it.slot, doc.items);
+	if (!quiet && (changed || hadDraft || hadPreview || !displayed))
+		playAudioCue(on ? 'unequip' : 'equip');
 	return note;
 }
 export function clearSlots(slots: string[]) {
-	const hadDraft = slots.some((s) => doc.drafts[s]);
-	for (const s of slots) delete doc.drafts[s];
+	const hadDraft = slots.some((s) => doc.drafts[s] || sharedPreviews.slots[s]);
+	for (const s of slots) {
+		delete doc.drafts[s];
+		if (sharedPreviews.slots[s] || sharedPreviews.pending[s]) discardSharedPreview(s);
+	}
 	const hadItem = slots.some((s) => doc.items[s]);
 	if (hadItem)
 		commit(message('history.takeOff'), () => {
@@ -2807,7 +3003,7 @@ export function resetColors(matIds?: string[], label = message('history.resetCol
 export function groupRandomChoices(groupId: string) {
 	const m = store.project?.manifest;
 	if (!m) return [];
-	const items = m.items.filter((i) => i.slot === groupId),
+	const items = m.items.filter((i) => i.slot === groupId && !outfitOnlyItem(i)),
 		others = items.filter((i) => doc.items[i.slot] !== i.id);
 	if (others.length) return others;
 	// Nothing else to switch to: the worn item stays and only its colors re-roll (when it has any).
@@ -2820,6 +3016,7 @@ export function randomizeGroup(groupId: string) {
 		choices = groupRandomChoices(groupId);
 	if (!m || !choices.length) return;
 	const it = choices[Math.floor(Math.random() * choices.length)];
+	discardSharedPreview(groupId);
 	const wearing = doc.items[it.slot] !== it.id;
 	const variants = randomVariants(
 		m,
@@ -2905,9 +3102,13 @@ function wearLook(m: Manifest, items: Preset['items'], variants: Preset['variant
 }
 
 export function randomize() {
+	discardSharedPreviews();
 	const manifest = store.project?.manifest;
 	if (!manifest) return;
-	const r = randomOutfit(manifest);
+	const r = randomOutfit({
+		...manifest,
+		items: manifest.items.filter((item) => !outfitOnlyItem(item))
+	});
 	commit(
 		message('common.randomLook'),
 		() => wearLook(manifest, { ...r.items, body: manifest.rig.baseItem }, r.variants),
@@ -2916,6 +3117,7 @@ export function randomize() {
 	playAudioCue('recolor');
 }
 export function applyPreset(p: Preset) {
+	discardSharedPreviews();
 	const m = store.project?.manifest;
 	if (!m) return;
 	commit(message('history.wear', { name: p.name }), () => wearLook(m, { ...p.items }, p.variants), {
@@ -2927,8 +3129,7 @@ export function applyPreset(p: Preset) {
 		ui.frame = 0;
 	}
 }
-export function savePreset(name: string) {
-	const m = store.project!.manifest;
+function namedPreset(m: Manifest, name: string, look: Pick<Preset, 'items' | 'variants'>): Preset {
 	// Never replaces a saved outfit (a repeated or non-Latin name, a default name after a deletion); 'current' is the export's live look.
 	const base =
 		name
@@ -2938,10 +3139,109 @@ export function savePreset(name: string) {
 	let id = base;
 	for (let n = 2; id === CURRENT_OUTFIT_ID || m.presets.some((p) => p.id === id); n++)
 		id = `${base}-${n}`;
-	commit(message('history.saveOutfit'), () => {
-		const pr: Preset = { id, name, ...currentLook(m) };
-		m.presets = [...m.presets, pr];
-	});
+	return { id, name, ...look };
+}
+
+export async function savePreset(name: string) {
+	const p = store.project;
+	if (!p) return false;
+	const snapshot = lookWithSharedPreviews(p);
+	if (!snapshot.copies.length) {
+		commit(message('history.saveOutfit'), () => {
+			p.manifest.presets = [
+				...p.manifest.presets,
+				namedPreset(p.manifest, name, currentLook(p.manifest))
+			];
+		});
+		return true;
+	}
+	const initialId = doc.id;
+	try {
+		const hand = newestPreviewHand(snapshot.project.manifest);
+		let id = initialId,
+			copies = snapshot.copies,
+			look = snapshot.look;
+		if (isDemo()) {
+			const entries = Object.values(sharedPreviews.slots).filter(({ copy }) =>
+				copies.includes(copy)
+			);
+			id = await copyDemo();
+			const target = store.project;
+			if (!viewing(id) || !target) return false;
+			copies = await Promise.all(
+				entries.map(async ({ entry }) => {
+					const copy = await preparedOffer(entry, target.manifest);
+					if (!copy)
+						throw new LocalizedError(
+							'This item can no longer be worn here.',
+							'wardrobe.sharedPreviewUnavailable'
+						);
+					return copy;
+				})
+			);
+			const project = projectWithSharedCopies(target, copies, true);
+			look = lookOf(
+				project.manifest,
+				settleHands(
+					project.manifest,
+					{
+						...snapshot.look.items,
+						...Object.fromEntries(copies.map(({ item }) => [item.slot, item.id]))
+					},
+					hand
+				).items,
+				snapshot.look.variants
+			);
+		}
+		const blobs = await sharedCopyBlobs(copies);
+		await prepareWorkspaceExport();
+		if (!viewing(id)) return false;
+		let saved: Preset;
+		await db.updateCharacter<StoredProject>(id, blobs, (record) => {
+			if (!record) throw new Error('This character was removed.');
+			const m = record.manifest;
+			for (const copy of copies) installSharedSnapshot(m, copy, true);
+			const items = { ...look.items };
+			reconcileItemSlots(items, new Map(m.items.map((item) => [item.id, item.slot])));
+			saved = namedPreset(m, name, lookOf(m, items, look.variants));
+			m.presets = [...m.presets, saved];
+			record.savedAt = new Date().toISOString();
+			return record;
+		});
+		pushStep(id, {
+			label: message('history.saveOutfit'),
+			edit: async (redo) => {
+				await prepareWorkspaceExport();
+				await db.updateCharacter<StoredProject>(id, redo ? blobs : new Map(), (record) => {
+					if (!record) throw historyChanged();
+					const m = record.manifest;
+					const existing = m.presets.find((preset) => preset.id === saved.id);
+					if (redo ? !!existing : stableStringify(existing) !== stableStringify(saved))
+						throw historyChanged();
+					if (redo) {
+						for (const copy of copies) installSharedSnapshot(m, copy, true);
+						m.presets = [...m.presets, saved];
+					} else {
+						m.presets = m.presets.filter((preset) => preset.id !== saved.id);
+						pruneOutfitItems(m, (record as DressedRecord).dress?.current);
+					}
+					record.savedAt = new Date().toISOString();
+					return record;
+				});
+				notifyLibraryChanged(id);
+				if (viewing(id)) await openProject(id, { quiet: true });
+			}
+		});
+		notifyLibraryChanged(id);
+		if (viewing(id)) await openProject(id, { quiet: true });
+		return true;
+	} catch (error) {
+		toast(message('state.couldNotSaveReason', { reason: errorMessage(error) }), {
+			error,
+			tone: 'danger'
+		});
+		return false;
+	}
 }
 export const sameOutfit = (p: Preset) => {
 	// an outfit saved before one of its hand items became two-handed is worn with the Main hand kept
@@ -3931,25 +4231,95 @@ function refreshSharedSoon() {
 	clearTimeout(sharedSoon);
 	sharedSoon = setTimeout(() => void refreshShared(), 1500);
 }
-/** Free: wear a copy when the bodies match, a re-fitted copy of a held item to check, or else a copy as drawn for the other
- *  body. An item to make new (or one that turns out not to fit after all) is selected instead, so the wardrobe offers to make
- *  it for this character; so is any item on the demo, which offers to copy itself first. The tile stays busy until the list
- *  no longer offers what was added. */
 export async function addShared(entry: SharedItem) {
 	if (shared.adding) return;
-	const key = sharedKey(entry);
-	if (entry.fit === 'remake') {
-		ui.selected = key;
-		return;
-	}
 	if (isDemo()) return copyDemoAndAdd(entry);
+	const id = doc.id,
+		slot = entry.item.slot,
+		key = sharedKey(entry);
+	let preview = sharedPreviews.slots[slot];
+	if (!preview || sharedKey(preview.entry) !== key) {
+		await previewShared(entry);
+		preview = sharedPreviews.slots[slot];
+	}
+	if (shared.adding || !preview || sharedKey(preview.entry) !== key || !viewing(id)) return;
+	const request = openRequest;
+	const selected = preview;
 	shared.adding = key;
 	try {
-		await addEntry(entry);
+		const blobs = await sharedCopyBlobs([preview.copy]);
+		await prepareWorkspaceExport();
+		if (request !== openRequest || !viewing(id)) return;
+		const { copy } = preview;
+		let item = copy.item;
+		await db.updateCharacter<StoredProject>(id, blobs, (record) => {
+			if (!record) throw new Error('This character was removed.');
+			const existing = record.manifest.items.find(
+				(it) =>
+					!outfitOnlyItem(it) &&
+					it.status === 'accepted' &&
+					it.copiedFrom?.id === copy.item.copiedFrom?.id &&
+					itemKey(it, id) === itemKey(copy.item, id)
+			);
+			item = existing ?? installSharedSnapshot(record.manifest, copy);
+			record.savedAt = new Date().toISOString();
+			return record;
+		});
+		notifyLibraryChanged(id);
+		if (request !== openRequest || !viewing(id)) return;
+		const stillWorn = sharedPreviews.slots[slot] === selected;
+		if (stillWorn) discardSharedPreview(slot);
+		const sequence = previewSequence;
+		const savedWear = doc.items[slot];
+		await openProject(id, { quiet: true });
+		if (viewing(id) && stillWorn && previewSequence === sequence && doc.items[slot] === savedWear)
+			announceSharedKeep(entry, item);
+		void refreshShared();
+		if (viewing(id)) return item;
+	} catch (error) {
+		toast(message('state.couldNotSaveReason', { reason: errorMessage(error) }), {
+			error,
+			tone: 'danger'
+		});
 	} finally {
 		shared.adding = '';
 	}
 }
+
+function announceSharedKeep(entry: SharedItem, item: Item, openedDemoCopy = false) {
+	const projectId = doc.id;
+	const note = doc.id === projectId ? wear(item.id, true) : undefined,
+		shown = doc.id === projectId ? revealSlot(item.slot) : undefined;
+	const sourceFrame = entry.source.rig.cell;
+	const targetFrame = store.project?.manifest.rig.cell;
+	const status = message(
+		item.unfitted
+			? sourceFrame.w === targetFrame?.w && sourceFrame.h === targetFrame.h
+				? 'state.wearingUnfitted'
+				: 'state.wearingUnfittedAtSize'
+			: item.refit
+				? 'state.fittedItem'
+				: 'state.copiedSharedItem',
+		{ name: item.name, sourceName: entry.sourceName, size: pixelSize(sourceFrame) }
+	);
+	const notices = openedDemoCopy ? [message('state.openedDemoCopy'), status] : [status];
+	if (doc.id === projectId && store.project) {
+		const manifest = store.project.manifest;
+		const gaps = missingMoves(manifest, item);
+		if (gaps.length) {
+			const ids = manifest.rig.animations;
+			notices.push(
+				gaps.length === 1
+					? message('state.copyMissingOneMove', { move: displayMove(gaps[0], ids) })
+					: message('state.copyMissingFrames', { moves: gaps.map((id) => displayMove(id, ids)) })
+			);
+		}
+	}
+	if (note) notices.push(note);
+	if (shown) notices.push(shown);
+	toast(notices, item.unfitted ? { tone: 'warning' } : undefined);
+}
+
 /** addShared's work, run while the caller holds `shared.adding`. `lead` opens its toast (what happened first). */
 async function addEntry(entry: SharedItem, openedDemoCopy = false) {
 	const key = sharedKey(entry),
@@ -3980,36 +4350,7 @@ async function addEntry(entry: SharedItem, openedDemoCopy = false) {
 			return;
 		}
 		await openProject(projectId, { quiet: true });
-		const note = doc.id === projectId ? wear(item.id, true) : undefined,
-			shown = doc.id === projectId ? revealSlot(item.slot) : undefined;
-		const sourceFrame = entry.source.rig.cell;
-		const targetFrame = store.project?.manifest.rig.cell;
-		const status = message(
-			item.unfitted
-				? sourceFrame.w === targetFrame?.w && sourceFrame.h === targetFrame.h
-					? 'state.wearingUnfitted'
-					: 'state.wearingUnfittedAtSize'
-				: item.refit
-					? 'state.fittedItem'
-					: 'state.copiedSharedItem',
-			{ name: item.name, sourceName: entry.sourceName, size: pixelSize(sourceFrame) }
-		);
-		const notices = openedDemoCopy ? [message('state.openedDemoCopy'), status] : [status];
-		if (doc.id === projectId && store.project) {
-			const manifest = store.project.manifest;
-			const gaps = missingMoves(manifest, item);
-			if (gaps.length) {
-				const ids = manifest.rig.animations;
-				notices.push(
-					gaps.length === 1
-						? message('state.copyMissingOneMove', { move: displayMove(gaps[0], ids) })
-						: message('state.copyMissingFrames', { moves: gaps.map((id) => displayMove(id, ids)) })
-				);
-			}
-		}
-		if (note) notices.push(note);
-		if (shown) notices.push(shown);
-		toast(notices, item.unfitted ? { tone: 'warning' } : undefined);
+		if (viewing(projectId)) announceSharedKeep(entry, item, openedDemoCopy);
 		await refreshShared();
 	} catch (e) {
 		toast(
@@ -5187,9 +5528,13 @@ export function wearDraft(id: string) {
 	const g = gens.find((x) => x.draft.spec.id === id);
 	if (!g || g.draft.rigId !== doc.id) return;
 	const slot = g.draft.spec.slot;
+	if (sharedPreviews.slots[slot] || sharedPreviews.pending[slot]) discardSharedPreview(slot);
 	const on = doc.drafts[slot] === id;
 	if (on) delete doc.drafts[slot];
-	else doc.drafts[slot] = id;
+	else {
+		doc.drafts[slot] = id;
+		displaceSharedPreviews(slot, { ...doc.items, ...doc.drafts });
+	}
 	ui.selected = `gen:${id}`;
 	playAudioCue(on ? 'unequip' : 'equip');
 }

@@ -707,6 +707,8 @@
 		"opensInANewTab": "(terbuka di tab baru)"
 	},
 	"outfits": {
+		"sharedItemFrom": "{name} dari {character}",
+		"includesShared": "Setelan ini akan menyertakan {names}.",
 		"outfits": "Setelan",
 		"saveALookToSwitchBetweenOutfits": "Simpan penampilan agar Anda dapat berganti setelan di game.",
 		"outfitName": "Nama setelan",
@@ -772,6 +774,7 @@
 		"thisRemovesTheMoveFromTheBody": "Tubuh dan setiap item kehilangan bingkainya. Anda bisa memulihkan gerakan selama hingga 30 hari.",
 		"demoRenameLocked": "Gerakan dan status demo tidak bisa diganti namanya",
 		"removeOutfit": "Itemnya tetap di lemari. Kamu bisa mengembalikannya dari Sampah hingga 30 hari.",
+		"removeOutfitWithShared": "Kamu bisa mengembalikannya dari Sampah hingga 30 hari.",
 		"demoOutfitLocked": "Setelan bawaan demo tidak bisa dihapus",
 		"labelDeleteDemoOutfit": "Hapus…",
 		"deleteDemoOutfit": "Demo tidak punya tempat sampah, jadi setelan ini dihapus. Urungkan bisa mengembalikannya sampai Anda memuat ulang.",
@@ -918,6 +921,9 @@
 		"ownItemsOnly": "Hanya item sendiri"
 	},
 	"wardrobe": {
+		"sharedPreviewOnly": "Hanya pratinjau",
+		"sharedPreviewFailed": "Item tidak dapat dipratinjau: {reason}",
+		"sharedPreviewUnavailable": "Item ini tidak lagi dapat dipakai di sini.",
 		"addFavorite": "Tambahkan ke favorit",
 		"removeFavorite": "Hapus dari favorit",
 		"favorite": "Favorit",
@@ -970,8 +976,6 @@
 		"source": "Dari {from}",
 		"sourceFree": "Gratis dari {from}",
 		"sourceNote": "Dari {from}.",
-		"sourceSameBody": "Dari {from}, dengan tubuh yang sama: saat dikenakan, item disalin persis ke sini secara gratis.",
-		"sourceCopy": "Dari {from}. Saat dikenakan, item disalin ke sini secara gratis.",
 		"cannotWear": "Tidak dapat dikenakan",
 		"cannotWearNote": "Tidak dapat dikenakan oleh {name}: item tidak memiliki frame untuk animasi dan tampilan karakter ini, atau gambarnya terlalu besar untuk diekspor. Buat versi khusus untuk karakter ini.",
 		"checkFit": "Periksa kecocokan",
@@ -1247,6 +1251,7 @@
 		"trimUnder": "Pangkas {name} di bawahnya"
 	},
 	"export": {
+		"includesShared": "Menyertakan gambar bersama untuk {names}.",
 		"sheet": {
 			"title": "Ekspor",
 			"back": "Kembali",
@@ -2980,6 +2985,9 @@
 		"finishUnavailable": "Desain ini belum bisa ditambahkan.",
 		"newPreviews": "Desain baru",
 		"newLooksDescription": "Pratinjau beberapa desain untuk item yang sama, lalu selesaikan desain favoritmu.",
+		"tryingOnName": "Mencoba {name}",
+		"backToEquipped": "Kembali ke perlengkapan",
+		"showEquippedItems": "Tampilkan item yang dipakai",
 		"referenceSent": "PixelLab akan menerima gambar referensimu.",
 		"itemName": "Nama item",
 		"quantity": "Berapa desain?",

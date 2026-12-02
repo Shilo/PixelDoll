@@ -16,6 +16,9 @@ import { LocalizedError } from '../message.ts';
 import type { StoredProject } from './project.ts';
 import { restoreRemoved, type DressedRecord } from './project.ts';
 import { supportedFormat } from './manifest.ts';
+import { outfitOnlyItem } from '../equipment/outfit-items.ts';
+import { sameSlotDefinition } from '../equipment/compatibility.ts';
+import { putItem } from '../items/items.ts';
 import { artworkRefs, pruneHistory } from './workspace.ts';
 import { restoreMove } from '../rig/moves.ts';
 import { stableStringify } from '../image/hash.ts';
@@ -185,9 +188,15 @@ function trimBefore(record: StoredProject, kind: DeletedKind, scope: DeletedScop
 	delete trimmed.itemVariations;
 	delete trimmed.shopTrashFolders;
 	if (kind === 'outfit') {
-		// An outfit is only its saved choices: its items and their artwork stay live on the character.
-		m.items = [];
 		m.presets = m.presets.filter((preset) => preset.id === scope.presetId);
+		const worn = new Set(m.presets.flatMap((preset) => Object.values(preset.items)));
+		m.items = m.items.filter((item) => outfitOnlyItem(item) && worn.has(item.id));
+		const owners = new Set(m.items.map(({ id }) => id));
+		const slots = new Set(m.items.map(({ slot }) => slot));
+		m.materials = m.materials.filter(({ owner }) => owners.has(owner));
+		m.slots = m.slots.filter(({ id }) => slots.has(id));
+		m.rig = { ...m.rig, rest: undefined, animations: [] };
+		delete trimmed.directionVersions;
 		return trimmed;
 	}
 	if (kind === 'move') {
@@ -632,6 +641,23 @@ export async function restoreOutfitEntry(
 					'recentlyDeleted.errors.outfitPresent'
 				);
 			const back = structuredClone(preset);
+			const archived = fresh.before.manifest;
+			for (const item of archived.items) {
+				if (!outfitOnlyItem(item) || rec.manifest.items.some(({ id }) => id === item.id)) continue;
+				const slot = archived.slots.find(({ id }) => id === item.slot);
+				const current = rec.manifest.slots.find(({ id }) => id === item.slot);
+				if (
+					!slot ||
+					item.baseHash !== rec.manifest.rig.baseHash ||
+					(current && !sameSlotDefinition(current, slot))
+				)
+					throw new LocalizedError(
+						'This character changed after the outfit was removed.',
+						'history.changed'
+					);
+				putItem(rec.manifest, item, [slot]);
+				rec.manifest.materials.push(...archived.materials.filter(({ owner }) => owner === item.id));
+			}
 			reconcileItemSlots(
 				back.items,
 				new Map(rec.manifest.items.map((item) => [item.id, item.slot]))

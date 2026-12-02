@@ -24,10 +24,10 @@
 	import {
 		acceptItemVariation,
 		clearItemVariationPreview,
-		compareItemVariationBatch,
 		currentDirectionFit,
 		directionFits,
 		directionFitVersion,
+		itemVariationComparisonExit,
 		itemVariationReviewPoses,
 		itemVariationBatches,
 		itemVariationEligible,
@@ -38,6 +38,7 @@
 		openItemVariationFinish,
 		previewItemVariation,
 		previewDirectionFit,
+		previewEmptyItemSlot,
 		saveDirectionFit,
 		startItemVariations,
 		trashItemVariation,
@@ -104,6 +105,13 @@
 	let createButton = $state<HTMLButtonElement>();
 	let createOpener: HTMLButtonElement | undefined;
 	let activeId = $state('');
+	let handledComparisonExit = itemVariationComparisonExit();
+	$effect(() => {
+		const exit = itemVariationComparisonExit();
+		if (exit === handledComparisonExit) return;
+		handledComparisonExit = exit;
+		untrack(() => currentOutfit());
+	});
 	let selectedId = $state('');
 	let selectedPose = $state<CellKey>();
 	let retainedFits = $state.raw<DirectionLookFit[]>([]);
@@ -179,7 +187,7 @@
 		await choosing;
 	}
 	export function takeOffLook() {
-		if (headerState().canTakeOff) currentOutfit(true);
+		if (headerState().canTakeOff) currentOutfit();
 	}
 	let announcement = $state('');
 	let mounted = true;
@@ -309,19 +317,16 @@
 			number: formatNumber(Number(frame) + 1)
 		});
 	}
-	function currentOutfit(compare = false, remove = false) {
+	function currentOutfit(remove = false, compare = false) {
 		request++;
-		if (compare && selectedFit)
-			selectedPose = `${selectedFit.clip}/${selectedFit.direction}/${selectedFit.cell}`;
+		if (compare && selectedFit) ui.dir = selectedFit.direction;
 		retainedFits = [];
 		fitDirection = '';
 		checkingFit = false;
 		empty = remove || !equippedName;
-		if (compare) compareItemVariationBatch(activeId, empty, selectedPose);
-		else {
-			clearItemVariationPreview();
-			selectedPose = undefined;
-		}
+		clearItemVariationPreview();
+		if (remove && batch) previewEmptyItemSlot(batch.slot);
+		else selectedPose = undefined;
 		selectedId = '';
 		finishOffer = null;
 		pricing = false;
@@ -346,8 +351,7 @@
 			return;
 		}
 		activeId = item.id;
-		selectedPose = undefined;
-		currentOutfit(true);
+		currentOutfit();
 		await tick();
 		document
 			.getElementById(panelId(item.id))
@@ -378,7 +382,7 @@
 			if (!batches.some((entry) => entry.id === batchId)) {
 				await closeCase(false);
 			}
-			if (selectedId === candidateId) currentOutfit(true);
+			if (selectedId === candidateId) currentOutfit();
 		}
 		await land();
 	}
@@ -420,7 +424,7 @@
 		if (!pricing) finishOffer = null;
 		try {
 			if (batch.originalPose) {
-				compareItemVariationBatch(batch.id);
+				clearItemVariationPreview();
 				const fits = await directionFits(batch.id, candidate.id);
 				if (chosenRequest === request) {
 					retainedFits = fits.filter(currentDirectionFit);
@@ -523,7 +527,7 @@
 	async function leaveSaved(batchId: string, id: string) {
 		if (activeId !== batchId || selectedId !== id) return;
 		if (batches.some((entry) => entry.id === batchId)) {
-			currentOutfit(true);
+			currentOutfit();
 			await tick();
 			if (!form.open) document.getElementById(folderId(batchId))?.focus({ preventScroll: true });
 			return;
@@ -538,15 +542,14 @@
 			const batchId = activeId;
 			untrack(() => void leaveSaved(batchId, saved.id));
 		} else if (!batch) untrack(() => void closeCase());
-		else if (selectedId && !selected) untrack(() => currentOutfit(true));
+		else if (selectedId && !selected) untrack(() => currentOutfit());
 	});
 	async function add(batch: Batch, candidate: Candidate, fit?: DirectionLookFit) {
 		busy = true;
 		try {
 			if (fit) {
 				await saveDirectionFit(fit);
-				if (activeId === batch.id && selectedId === candidate.id)
-					selectedPose = `${fit.clip}/${fit.direction}/${fit.cell}`;
+				if (activeId === batch.id && selectedId === candidate.id) ui.dir = fit.direction;
 			} else await acceptItemVariation(batch.id, candidate.id);
 			announcement = t('itemDrafts.added', { name: candidate.name });
 			await leaveSaved(batch.id, candidate.id);
@@ -703,7 +706,7 @@
 						aria-describedby={panelId(batch.id) + '-outfit'}
 						aria-pressed={!selectedId && !empty}
 						disabled={busy}
-						onclick={() => currentOutfit(true)}
+						onclick={() => currentOutfit(false, true)}
 					>
 						<span class="bu-tile-art" aria-hidden="true">
 							{#if equippedFrame}<Sprite

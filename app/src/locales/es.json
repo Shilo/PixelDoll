@@ -730,6 +730,8 @@
 		"opensInANewTab": "(se abre en una pestaña nueva)"
 	},
 	"outfits": {
+		"sharedItemFrom": "{name} de {character}",
+		"includesShared": "El atuendo incluirá {names}.",
 		"outfits": "Atuendos",
 		"saveALookToSwitchBetweenOutfits": "Guarda un look para cambiar entre atuendos en tu juego.",
 		"outfitName": "Nombre del atuendo",
@@ -796,6 +798,7 @@
 		"thisRemovesTheMoveFromTheBody": "El cuerpo y cada objeto pierden sus fotogramas. Puedes recuperar el movimiento durante hasta 30 días.",
 		"demoRenameLocked": "Los movimientos y estados de la demo no se pueden renombrar",
 		"removeOutfit": "Sus objetos se quedan en el guardarropa. Puedes recuperarlo de la papelera durante 30 días.",
+		"removeOutfitWithShared": "Puedes recuperarlo de la papelera durante 30 días.",
 		"demoOutfitLocked": "Los atuendos propios de la demo no se pueden eliminar",
 		"labelDeleteDemoOutfit": "Eliminar…",
 		"deleteDemoOutfit": "La demo no tiene papelera, así que este atuendo se elimina. Deshacer lo recupera hasta que recargues.",
@@ -944,6 +947,9 @@
 		"ownItemsOnly": "Solo objetos propios"
 	},
 	"wardrobe": {
+		"sharedPreviewOnly": "Solo vista previa",
+		"sharedPreviewFailed": "No se pudo previsualizar el objeto: {reason}",
+		"sharedPreviewUnavailable": "Ya no se puede usar este objeto aquí.",
 		"addFavorite": "Añadir a favoritos",
 		"removeFavorite": "Quitar de favoritos",
 		"favorite": "Favorito",
@@ -996,8 +1002,6 @@
 		"source": "De {from}",
 		"sourceFree": "Gratis · De {from}",
 		"sourceNote": "De {from}.",
-		"sourceSameBody": "De {from}, con el mismo cuerpo: al ponerlo se copia aquí sin cambios y gratis.",
-		"sourceCopy": "De {from}. Al ponerlo se copia aquí gratis.",
 		"cannotWear": "No se puede poner",
 		"cannotWearNote": "No se le puede poner a {name}: no tiene fotogramas para las animaciones y vistas de este personaje o su imagen es demasiado grande para exportarla. Mejor crea uno para este personaje.",
 		"checkFit": "Revisar ajuste",
@@ -1284,6 +1288,7 @@
 		"trimUnder": "Recortar {name} debajo"
 	},
 	"export": {
+		"includesShared": "Incluye el material gráfico compartido de {names}.",
 		"sheet": {
 			"title": "Exportar",
 			"back": "Atrás",
@@ -3066,6 +3071,9 @@
 		"finishUnavailable": "Ahora mismo no se puede añadir este diseño.",
 		"newPreviews": "Nuevos diseños",
 		"newLooksDescription": "Previsualiza varios diseños de un mismo objeto y luego termina tus favoritos.",
+		"tryingOnName": "Probando {name}",
+		"backToEquipped": "Volver al equipo puesto",
+		"showEquippedItems": "Mostrar objetos equipados",
 		"referenceSent": "PixelLab recibirá tu imagen de referencia.",
 		"itemName": "Nombre del objeto",
 		"quantity": "¿Cuántos diseños?",

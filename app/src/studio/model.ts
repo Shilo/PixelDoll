@@ -1,3 +1,4 @@
+import { outfitOnlyItem } from '../lib/equipment/outfit-items.ts';
 // Studio model helpers (pure, node-runnable): item thumbnails, base prompts, wording for
 // QA and costs. Frame placement lives in lib/rig/normalize.ts (one rule for M2/M3/Studio).
 import { makeImg, type Img } from '../lib/image/png.ts';
@@ -132,7 +133,7 @@ export function characterFacts(m: Manifest): { frame: string; counts: Message[] 
 			message('export.count.directions', { count: m.rig.directions.length }),
 			...clipCounts(m),
 			message('export.count.items', {
-				count: m.items.filter((item) => item.id !== m.rig.baseItem).length
+				count: m.items.filter((item) => item.id !== m.rig.baseItem && !outfitOnlyItem(item)).length
 			})
 		]
 	};
