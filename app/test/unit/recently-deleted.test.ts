@@ -850,11 +850,16 @@ test.each([
 	'live',
 	'revival',
 	'saved directions',
+	'standing registration without a rig template',
+	'standing registration and new move',
+	'standing registration and new move with saved directions',
 	'setup and direction edit',
 	'concurrent edit',
 	'category edit',
 	'plain link'
 ])('pulling a rig registration handles existing paid Try on (%s)', async (scenario) => {
+	const standingRegistration = scenario.startsWith('standing registration');
+	const newMove = scenario.includes('new move');
 	const { record, folder } = await shopWithTrash();
 	await restoreShopEntry(folder.id);
 	const local = saved.projects.get(record.id) as StoredProject;
@@ -868,7 +873,7 @@ test.each([
 		const cells = base(local).layers[0].cells!.rest;
 		cells.north = [...cells.south!];
 	}
-	if (scenario === 'saved directions')
+	if (scenario.endsWith('saved directions'))
 		batch.directionSource = { manifest: structuredClone(local.manifest), skeletons: {} };
 	const source = { ...local, ...batch.directionSource };
 	batch.plan.version = await sha256(itemVariantVersionInput(source, batch.plan.spec.slot));
@@ -879,8 +884,16 @@ test.each([
 	delete pulled.itemVariations;
 	pulled.setupReceipt = 'remote-setup-receipt';
 	pulled.character = { id: 'new-registration', looks: 'Original character' };
-	pulled.manifest.rig.template = 'mannequin';
-	pulled.skeletons = {};
+	if (standingRegistration) pulled.character.verifyStanding = true;
+	else {
+		pulled.manifest.rig.template = 'mannequin';
+		pulled.skeletons = {};
+	}
+	if (newMove) {
+		pulled.manifest.rig.animations.push({ ...pulled.manifest.rig.animations[0], id: 'walk' });
+		const cells = base(pulled).layers[0].cells!;
+		cells.walk = structuredClone(cells.rest);
+	}
 	if (scenario === 'setup and direction edit') {
 		pulled.manifest.rig.directions.pop();
 		delete base(pulled).layers[0].cells!.rest.north;
@@ -918,7 +931,11 @@ test.each([
 	const updated = saved.projects.get(record.id) as StoredProject;
 	const paid = updated.itemVariations![batchId];
 	const updatedFinish = Object.values(paid.finishes)[0].draft;
-	if (scenario === 'category edit' || scenario === 'plain link') {
+	if (
+		scenario === 'category edit' ||
+		scenario === 'plain link' ||
+		(newMove && !batch.directionSource)
+	) {
 		expect(paid.plan.version).toBe(batch.plan.version);
 		expect(updatedFinish.variation?.plan).toEqual(finish.variation?.plan);
 	} else {
@@ -934,10 +951,11 @@ test.each([
 		expect(paid.directionSource?.manifest.rig).toEqual(local.manifest.rig);
 		expect(paid.directionSource?.manifest.items).toEqual([base(local)]);
 		expect(paid.directionSource?.skeletons).toEqual(local.skeletons);
+	} else expect(paid.directionSource).toEqual(batch.directionSource);
+	if (scenario === 'setup and direction edit' || newMove)
 		await expect(assertItemVariantPlan(updated, paid.plan)).rejects.toMatchObject({
 			translation: { key: 'itemRoute.errors.variantChanged' }
 		});
-	} else expect(paid.directionSource).toEqual(batch.directionSource);
 	expect(updatedFinish.calls).toEqual(finish.calls);
 	expect(updated.setupReceipt).toBe(local.setupReceipt);
 });

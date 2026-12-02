@@ -1481,7 +1481,7 @@ test('free item palette refresh preserves the outfit, selected view and inspecto
 		images: new Map()
 	};
 	mocks.match.mockResolvedValue(undefined);
-	mocks.load.mockResolvedValue({ project });
+	mocks.load.mockResolvedValue({ project, rec: { manifest: project.manifest } });
 	await s.matchItemPalette('project', 'sword', 'slash', 'west', itemColorPlan);
 	expect(mocks.match).toHaveBeenCalledWith(
 		'project',
@@ -1518,8 +1518,8 @@ test('free item palette cannot replace a newer pending navigation even while the
 });
 
 test('free item palette applies only the newest refresh when two item corrections complete close together', async () => {
-	const older = pending<{ project: any }>(),
-		newer = pending<{ project: any }>();
+	const older = pending<{ project: any; rec?: { manifest: unknown } }>(),
+		newer = pending<{ project: any; rec: { manifest: unknown } }>();
 	mocks.match.mockResolvedValue(undefined);
 	mocks.load.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
 	const s = await import('../../src/studio/state.svelte.ts');
@@ -1532,7 +1532,7 @@ test('free item palette applies only the newest refresh when two item correction
 		manifest: { ...fixtureManifest(), name: 'Both corrections' },
 		images: new Map()
 	};
-	newer.resolve({ project: currentProject });
+	newer.resolve({ project: currentProject, rec: { manifest: currentProject.manifest } });
 	await second;
 	older.resolve({
 		project: { manifest: { ...fixtureManifest(), name: 'Older snapshot' }, images: new Map() }
@@ -1548,9 +1548,10 @@ test('a palette refresh re-reads export preferences saved after its project read
 	s.doc.id = 'project';
 	s.store.project = structuredClone(original);
 	mocks.match.mockResolvedValue(undefined);
-	mocks.load
-		.mockReturnValueOnce(first.promise)
-		.mockImplementationOnce(async () => ({ project: structuredClone(s.store.project) }));
+	mocks.load.mockReturnValueOnce(first.promise).mockImplementationOnce(async () => {
+		const project = structuredClone(s.store.project);
+		return { project, rec: { manifest: project.manifest } };
+	});
 	const refreshing = s.matchItemPalette('project', 'sword', 'walk', 'south', itemColorPlan);
 	await vi.waitFor(() => expect(mocks.load).toHaveBeenCalledOnce());
 	s.store.project.manifest.rig.animations[0].loop = false;

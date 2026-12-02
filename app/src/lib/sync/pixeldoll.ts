@@ -82,7 +82,8 @@ async function preparePulledSetup(id: string, expected: unknown, pulled: StoredP
 	if (
 		!registration ||
 		(expected as StoredProject | undefined)?.character?.id === registration ||
-		pulled.manifest.rig.template !== 'mannequin' ||
+		(pulled.manifest.rig.template !== 'mannequin' &&
+			!(pulled.manifest.rig.template === undefined && pulled.character?.verifyStanding)) ||
 		pulled.manifest.rig.artOffset
 	)
 		return;
