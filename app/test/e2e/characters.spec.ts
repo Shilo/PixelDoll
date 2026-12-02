@@ -2976,6 +2976,11 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 		.getByRole('button', { name: 'Move to Trash', exact: true })
 		.click();
 	await expect(hat).toHaveCount(0);
+	await page.getByRole('button', { name: 'More options for Steel helmet', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Add to favorites', exact: true }).click();
+	const favorites = page.getByRole('button', { name: 'Favorites', exact: true });
+	await favorites.click();
+	await expect(favorites).toHaveAttribute('aria-pressed', 'true');
 	await page.getByRole('button', { name: 'New head item', exact: true }).first().click();
 	const itemSheet = page.getByRole('dialog', { name: 'New item', exact: true });
 	const prompt = itemSheet.getByRole('textbox', { name: 'What is it?', exact: true });
@@ -3005,6 +3010,7 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	await items.getByRole('button', { name: 'Import', exact: true }).click();
 	await expect(items).toBeHidden({ timeout: 30_000 });
 	await expect(hat).toHaveCount(1);
+	await expect(favorites).toHaveAttribute('aria-pressed', 'false');
 	// Dropped on the Wardrobe, the ZIP opens Import items with nothing left to bring.
 	drop = await dragZip(panel);
 	await expect(hint).toHaveText('Drop to import items');
