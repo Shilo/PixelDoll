@@ -1,7 +1,16 @@
 <script lang="ts">
 	import { t } from 'svelte-whisper';
+	import { formatList } from './displayDirectionProblem.ts';
 	// Saved looks (presets) for the customization panel's Outfits tab.
-	import { store, doc, applyPreset, savePreset, sameOutfit, lookOf } from './state.svelte.ts';
+	import {
+		store,
+		doc,
+		applyPreset,
+		savePreset,
+		sameOutfit,
+		lookOf,
+		lookWithSharedPreviews
+	} from './state.svelte.ts';
 	import type { Img } from '../lib/image/png.ts';
 	import type { Manifest, Preset } from '../lib/store/manifest.ts';
 	import { equipped, settleHands } from '../lib/compose/compose.ts';
@@ -60,6 +69,12 @@
 		};
 	});
 	let naming = $state(false);
+	let saving = $state(false);
+	const included = $derived(
+		naming && store.project
+			? lookWithSharedPreviews(store.project).copies.map(({ item }) => item.name)
+			: []
+	);
 	let outfitName = $state('');
 	let addButton = $state<HTMLButtonElement>();
 	// The form leaves with its focused control; hand focus back to the button that opened it.
@@ -68,12 +83,19 @@
 		await tick();
 		addButton?.focus();
 	}
-	function saveOutfit() {
+	async function saveOutfit() {
+		if (saving) return;
+		saving = true;
 		let n = (m?.presets.length ?? 0) + 1;
 		while (m?.presets.some((p) => p.name === `Outfit ${n}`)) n++; // a default name after a deletion stays distinct
-		savePreset(outfitName.trim() || `Outfit ${n}`);
-		outfitName = '';
-		void closeForm();
+		try {
+			if (await savePreset(outfitName.trim() || 'Outfit ' + n)) {
+				outfitName = '';
+				await closeForm();
+			}
+		} finally {
+			saving = false;
+		}
 	}
 </script>
 
@@ -132,9 +154,10 @@
 					<!-- svelte-ignore a11y_no_noninteractive_element_interactions (Handle Escape from any focused form control.) -->
 					<form
 						class="inline-form"
+						class:with-shared={included.length > 0}
 						data-update-draft
 						onkeydown={(event) => {
-							if (event.key !== 'Escape' || event.isComposing) return;
+							if (saving || event.key !== 'Escape' || event.isComposing) return;
 							event.preventDefault();
 							void closeForm();
 						}}
@@ -147,21 +170,32 @@
 						<input
 							class="bu-input input"
 							bind:value={outfitName}
+							disabled={saving}
 							placeholder={t('outfits.outfitName')}
 							aria-label={t('outfits.outfitName')}
 							autofocus
 						/>
+						{#if included.length}<p
+								class="bu-notice outfit-shared-note"
+								data-size="compact"
+								data-tone="info"
+							>
+								{t('outfits.includesShared', { names: formatList(included) })}
+							</p>{/if}
 						<button
 							class="bu-action btn primary"
 							data-variant="primary"
 							data-trail="outfits.save"
-							type="submit">{t('common.save')}</button
+							type="submit"
+							disabled={saving}
+							>{included.length ? t('outfits.saveWithShared') : t('common.save')}</button
 						>
 						<button
 							class="bu-action btn icon plain"
 							data-variant="quiet"
 							type="button"
 							aria-label={t('common.cancel')}
+							disabled={saving}
 							data-trail="outfits.cancelSave"
 							onclick={closeForm}><X size={14} /></button
 						>
@@ -181,6 +215,19 @@
 {/if}
 
 <style>
+	.with-shared {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+	.with-shared .outfit-shared-note,
+	.with-shared button[type='submit'] {
+		grid-column: 1 / -1;
+	}
+	.with-shared button[type='button'] {
+		grid-column: 2;
+		grid-row: 1;
+	}
+
 	.add-row {
 		justify-content: flex-start;
 		text-align: start;

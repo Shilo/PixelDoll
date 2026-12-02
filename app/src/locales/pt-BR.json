@@ -730,6 +730,8 @@
 		"opensInANewTab": "(abre em uma nova aba)"
 	},
 	"outfits": {
+		"saveWithShared": "Salvar traje com itens compartilhados",
+		"includesShared": "Este traje guarda a arte de {names}.",
 		"outfits": "Trajes",
 		"saveALookToSwitchBetweenOutfits": "Salve um visual para alternar entre trajes no seu jogo.",
 		"outfitName": "Nome do traje",
@@ -796,6 +798,7 @@
 		"thisRemovesTheMoveFromTheBody": "O corpo e cada item perdem seus quadros. Você pode recuperar o movimento por até 30 dias.",
 		"demoRenameLocked": "Movimentos e estados da demo não podem ser renomeados",
 		"removeOutfit": "Os itens continuam no guarda-roupa. Você pode recuperá-lo da Lixeira por até 30 dias.",
+		"removeOutfitWithShared": "Você pode recuperá-lo da Lixeira por até 30 dias.",
 		"demoOutfitLocked": "Os trajes próprios da demo não podem ser excluídos",
 		"labelDeleteDemoOutfit": "Excluir…",
 		"deleteDemoOutfit": "A demo não tem lixeira, então este traje é excluído. Desfazer o traz de volta até você recarregar.",
@@ -945,6 +948,12 @@
 		"ownItemsOnly": "Só itens próprios"
 	},
 	"wardrobe": {
+		"sharedPreviewOnly": "Só prévia",
+		"sharedPreviewNotice": "Experimentando {name} de {source}.",
+		"sharedPreviewFit": "Confira o ajuste neste personagem.",
+		"sharedPreviewFailed": "Não foi possível visualizar o item: {reason}",
+		"sharedPreviewUnavailable": "Este item não pode mais ser usado aqui.",
+		"sharedSourcePreview": "De {from}. Experimente antes de adicionar ao guarda-roupa.",
 		"addFavorite": "Adicionar aos favoritos",
 		"removeFavorite": "Remover dos favoritos",
 		"favorite": "Favorito",
@@ -997,8 +1006,6 @@
 		"source": "De {from}",
 		"sourceFree": "De {from}, grátis",
 		"sourceNote": "De {from}.",
-		"sourceSameBody": "De {from}, com o mesmo corpo: equipar o item cria aqui uma cópia idêntica e gratuita.",
-		"sourceCopy": "De {from}. Equipar o item cria aqui uma cópia gratuita.",
 		"cannotWear": "Não dá para equipar",
 		"cannotWearNote": "Não dá para equipar este item em {name}: faltam quadros compatíveis com as animações e vistas deste personagem, ou a arte é grande demais para exportar. Crie um item para este personagem.",
 		"checkFit": "Conferir encaixe",
@@ -1286,6 +1293,7 @@
 		"trimUnder": "Recortar {name} embaixo"
 	},
 	"export": {
+		"includesShared": "Inclui a arte compartilhada de {names}.",
 		"sheet": {
 			"title": "Exportar",
 			"back": "Voltar",

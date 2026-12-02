@@ -11,7 +11,9 @@ import {
 	selectPlaybackClip
 } from './immersive-helpers.ts';
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import type { Preset } from '../../src/lib/store/manifest.ts';
+import { readFile } from 'node:fs/promises';
+import { unzip } from '../../src/lib/store/zip.ts';
+import type { Manifest, Preset } from '../../src/lib/store/manifest.ts';
 
 test.beforeEach(async ({ context }) => {
 	await context.addInitScript(() => {
@@ -121,6 +123,9 @@ const ownTile = (page: Page) => page.locator('.bu-tile:not(.shared-tile)');
 /** Another character's item in a grid, by its name. */
 const sharedTile = (grid: Locator, name: string) => grid.locator('.shared-tile', { hasText: name });
 
+const addSharedToWardrobe = (page: Page) =>
+	page.getByRole('button', { name: 'Add to Wardrobe', exact: true }).click();
+
 async function openGlobalVisibility(page: Page) {
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
 	await page.getByRole('button', { name: 'Settings…', exact: true }).click();
@@ -219,6 +224,7 @@ test('demo offers are opt-in and both visibility choices survive reload', async 
 	await hideDemo.uncheck();
 	await page.keyboard.press('Escape');
 	await demoHelmet.click();
+	await addSharedToWardrobe(page);
 	const ownedHelmet = head.getByRole('button', { name: /^Steel helmet(,|$)/ }).and(ownTile(page));
 	await expect(ownedHelmet).toHaveAttribute('aria-pressed', 'true');
 	await openSettings();
@@ -494,6 +500,7 @@ test('a shared custom category appears before adoption and stays after wearing a
 	await expect(grid).toContainText('Traveling wizard hat');
 	await page.keyboard.press('Escape');
 	await sharedTile(grid, 'Traveling wizard hat').click();
+	await addSharedToWardrobe(page);
 	const adopted = grid
 		.getByRole('button', { name: /^Traveling wizard hat(,|$)/ })
 		.and(ownTile(page));
@@ -632,7 +639,7 @@ test('another character’s item on the same body is worn for free, survives rel
 	await expect(hat).toHaveAccessibleName(
 		/^Traveling wizard hat, free from Twin, missing frames in \d+ moves?$/
 	);
-	await expect(hat).not.toHaveAttribute('aria-pressed');
+	await expect(hat).toHaveAttribute('aria-pressed', 'false');
 	const artSize = (tile: Locator) =>
 		tile.locator('.tile-art canvas').evaluate((canvas: HTMLCanvasElement) => {
 			const { width, height } = canvas.getBoundingClientRect();
@@ -640,6 +647,7 @@ test('another character’s item on the same body is worn for free, survives rel
 		});
 	const offeredArtSize = await artSize(hat);
 	await hat.click();
+	await addSharedToWardrobe(page);
 	await expect(page.locator('.bu-toast')).toContainText(
 		'Copied Traveling wizard hat from Twin. No generations used.'
 	);
@@ -690,7 +698,7 @@ test('another character’s item on the same body is worn for free, survives rel
 	expect(errors).toEqual([]);
 });
 
-test('another character’s two-handed item shows the grip icon on its tile here too', async ({
+test('a shared two-handed preview shows its grip and yields to an owned item in the other hand', async ({
 	page
 }) => {
 	await threeCharacters(page);
@@ -702,11 +710,44 @@ test('another character’s two-handed item shows the grip icon on its tile here
 			request.onerror = () => reject(request.error);
 		});
 		const store = database.transaction('projects', 'readwrite').objectStore('projects');
-		const twin = await new Promise<any>((resolve, reject) => {
-			const read = store.get('rig-twin');
-			read.onsuccess = () => resolve(read.result);
+		const get = (key: string) =>
+			new Promise<any>((resolve, reject) => {
+				const read = store.get(key);
+				read.onsuccess = () => resolve(read.result);
+				read.onerror = () => reject(read.error);
+			});
+		const twin = await get('rig-twin');
+		const local = await new Promise<any>((resolve, reject) => {
+			const read = store.getAll();
+			read.onsuccess = () =>
+				resolve(
+					read.result.find(
+						(r: { manifest?: { name: string } }) => r.manifest?.name === 'Adventurer copy'
+					)
+				);
 			read.onerror = () => reject(read.error);
 		});
+		const sword = local.manifest.items.find((it: { slot: string }) => it.slot === 'main_hand');
+		if (!local.manifest.slots.some((slot: { id: string }) => slot.id === 'off_hand')) {
+			const hand = local.manifest.slots.find((slot: { id: string }) => slot.id === 'main_hand');
+			local.manifest.slots.push({
+				...hand,
+				id: 'off_hand',
+				origin: 'off_hand',
+				profile: 'off_hand',
+				anchor: 'hand_l'
+			});
+		}
+		local.manifest.items.push({
+			...sword,
+			id: 'local-shield',
+			exportId: undefined,
+			slot: 'off_hand',
+			name: 'Local shield',
+			prompt: 'a shield',
+			materials: []
+		});
+		store.put(local, local.id);
 		Object.assign(
 			twin.manifest.items.find((it: { slot: string }) => it.slot === 'main_hand'),
 			{ name: 'Twin greatsword', prompt: 'a greatsword', hides: ['off_hand'] }
@@ -725,6 +766,19 @@ test('another character’s two-handed item shows the grip icon on its tile here
 		'title',
 		'Uses both hands.'
 	);
+
+	await equipmentGroup(page, 'Off hand');
+	const shield = page.getByRole('button', { name: /^Local shield(,|$)/ });
+	await shield.click();
+	await expect(shield).toHaveAttribute('aria-pressed', 'true');
+	await equipmentGroup(page, 'Main hand');
+	await tile.click();
+	await expect(tile).toHaveAttribute('aria-pressed', 'true');
+	await expect(shield).toHaveAttribute('aria-pressed', 'false');
+	await equipmentGroup(page, 'Off hand');
+	await shield.click();
+	await expect(shield).toHaveAttribute('aria-pressed', 'true');
+	await expect(tile).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('a shared item’s ⋮ explains how it fits and makes one for this character, and nothing is submitted', async ({
@@ -754,7 +808,7 @@ test('a shared item’s ⋮ explains how it fits and makes one for this characte
 	);
 	// Each icon explains itself on hover, where it came from first; the ⋮ menu says the same, in the same order, for touch too.
 	const titles = [
-		'From Giant. Wearing it copies it here for free.',
+		'From Giant. Try it on before adding it to Wardrobe.',
 		// Its standing move shows the helmet's standing frame and its walk uses Giant's walk; the punch has no art, so it hides.
 		'Drawn for Giant’s body, so it may float, clip or leave gaps. Default uses the first Giant default frame; Walk uses Giant walk.',
 		'Not made for Cross punch yet; it hides there.'
@@ -765,9 +819,9 @@ test('a shared item’s ⋮ explains how it fits and makes one for this characte
 	await others.getByRole('button', { name: 'More options for Giant helmet', exact: true }).click();
 	const menu = page.locator('#item-menu');
 	await expect(menu.locator('.item-menu-marks li')).toHaveText(titles);
-	// A tap on the tile wears it; the menu has no Wear row.
+	// A tap previews it; the menu has a separate Add to Wardrobe action.
 	await expect(menu.getByRole('menuitem', { name: /^Wear/ })).toHaveCount(0);
-	await expect(menu.getByRole('menuitem', { name: /^Make copy for self/ })).toBeFocused();
+	await expect(menu.getByRole('menuitem', { name: 'Add to Wardrobe', exact: true })).toBeFocused();
 	await menu.getByRole('menuitem', { name: /^Make copy for self…/ }).click();
 	const sheet = page.getByRole('dialog', { name: 'New item', exact: true });
 	await expect(
@@ -837,6 +891,7 @@ test('an item drawn for another body on the same canvas is worn as drawn for fre
 		};
 	});
 	await helmet.click();
+	await addSharedToWardrobe(page);
 	await expect(page.locator('.bu-toast')).toContainText(
 		'Wearing Stout helmet, drawn for Stout. It may not line up on this body.'
 	);
@@ -891,7 +946,7 @@ test('an item drawn for another body on the same canvas is worn as drawn for fre
 	expect(requests).toEqual([]);
 });
 
-test('the demo lists items from other characters and wears one in a saved copy of itself in one tap', async ({
+test('the demo previews shared items in place and Add to Wardrobe opens an editable copy', async ({
 	page,
 	context
 }) => {
@@ -910,6 +965,9 @@ test('the demo lists items from other characters and wears one in a saved copy o
 	const others = page.locator('.equipment-scroll [role=group][aria-label="Head items"]');
 	await expect(others.locator('.shared-tile')).toHaveCount(3);
 	await sharedTile(others, 'Traveling wizard hat').click();
+	await expect(sharedTile(others, 'Traveling wizard hat')).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.locator('.project-btn')).not.toContainText('Adventurer copy');
+	await addSharedToWardrobe(page);
 	await expect(page.locator('.project-btn')).toContainText('Adventurer copy');
 	await expect(page.locator('.bu-toast').last()).toContainText(
 		'Opened your editable copy of the demo. Copied Traveling wizard hat from Twin. No generations used.'
@@ -1000,6 +1058,7 @@ test('a copy missing frames its source item has copies them for free into the sa
 	});
 	const others = await threeCharacters(page);
 	await sharedTile(others, 'Traveling wizard hat').click();
+	await addSharedToWardrobe(page);
 	await expect(page.locator('.bu-toast')).toContainText('No generations used.');
 	// As if the copy was made before Twin's hat had its walk: drop the copy's walk frames.
 	const dropped = await page.evaluate(async () => {
@@ -1227,6 +1286,7 @@ test('another character’s sword re-fits a body standing 1 px aside for free an
 		'Lefty sword, free from Lefty, check fit'
 	);
 	await sharedTile(others, 'Lefty sword').click();
+	await addSharedToWardrobe(page);
 	await expect(page.locator('.bu-toast')).toContainText(
 		'Fitted Lefty sword from Lefty for free. Check it in each move.'
 	);
@@ -1272,4 +1332,90 @@ test('another character’s sword re-fits a body standing 1 px aside for free an
 	).toEqual(['walk', 'south', 1, false]);
 	expect(requests).toEqual([]);
 	expect(errors).toEqual([]);
+});
+
+test('shared preview stays out of Wardrobe while the current look and saved outfit export its artwork', async ({
+	page
+}) => {
+	const head = await threeCharacters(page);
+	const hat = sharedTile(head, 'Traveling wizard hat');
+	const unused = sharedTile(head, 'Stout helmet');
+	const savedCount = section(page, 'Head').locator('.bu-section-count .sr');
+	await expect(hat).toBeVisible();
+	await expect(unused).toBeVisible();
+	await expect(savedCount).toHaveText('2 items');
+	const download = async () => {
+		await page.getByRole('button', { name: 'Export', exact: true }).click();
+		const sheet = page.getByRole('dialog', { name: 'Export', exact: true });
+		await expect(sheet).toContainText('Includes shared artwork for Traveling wizard hat.');
+		const [download] = await Promise.all([
+			page.waitForEvent('download'),
+			sheet.getByRole('button', { name: /^Download ZIP/ }).click()
+		]);
+		const zip = await unzip(new Uint8Array(await readFile((await download.path())!)));
+		await expect(sheet).toBeHidden();
+		const manifest = JSON.parse(new TextDecoder().decode(zip.get('manifest.json')!)) as Manifest;
+		const editable = JSON.parse(new TextDecoder().decode(zip.get('project.json')!))
+			.manifest as Manifest;
+		for (const m of [manifest, editable]) {
+			expect(m.items.some(({ name }) => name === 'Traveling wizard hat')).toBe(true);
+			expect(m.items.some(({ name }) => name === 'Stout helmet')).toBe(false);
+			expect(m.items.some(({ name }) => name === 'Steel helmet')).toBe(true);
+		}
+		return editable;
+	};
+
+	await hat.click();
+	await expect(hat).toHaveAttribute('aria-pressed', 'true');
+	await expect(hat).toContainText('Preview only');
+	await expect(savedCount).toHaveText('2 items');
+	const current = await download();
+	expect(current.presets[0].items.head).toBe(
+		current.items.find(({ name }) => name === 'Traveling wizard hat')?.id
+	);
+	await reloadStudio(page);
+	await equipmentGroup(page, 'Head');
+	await expect(hat).toHaveAttribute('aria-pressed', 'false');
+	await hat.click();
+	await expect(hat).toHaveAttribute('aria-pressed', 'true');
+	await page.getByRole('tab', { name: 'Outfits', exact: true }).click();
+	await page.getByRole('button', { name: 'Save current look', exact: true }).click();
+	await expect(
+		page.getByText('This outfit keeps the artwork for Traveling wizard hat.')
+	).toBeVisible();
+	await page.getByRole('textbox', { name: 'Outfit name' }).fill('Traveling outfit');
+	await page.getByRole('button', { name: 'Save outfit with shared items', exact: true }).click();
+	const outfit = page.getByRole('button', { name: /^Traveling outfit/ });
+	await expect(outfit).toContainText('Traveling wizard hat');
+	await page.getByRole('tab', { name: 'Wardrobe', exact: true }).click();
+	await expect(hat).toHaveAttribute('aria-pressed', 'true');
+	await section(page, 'Head').getByRole('button', { name: 'Take off', exact: true }).click();
+	await expect(hat).toHaveAttribute('aria-pressed', 'false');
+	await expect(savedCount).toHaveText('2 items');
+	const saved = await download();
+	const savedHat = saved.items.find(({ name }) => name === 'Traveling wizard hat');
+	expect(saved.presets[0].items.head).not.toBe(savedHat?.id);
+	expect(saved.presets.find(({ name }) => name === 'Traveling outfit')?.items.head).toBe(
+		savedHat?.id
+	);
+
+	// Delete the source and reload. The saved look can still equip its own retained artwork.
+	await page.locator('.project-btn').click();
+	await page.getByRole('menuitemradio', { name: 'Twin', exact: true }).click();
+	await page.locator('.project-btn').click();
+	await currentCharacterAction(page, 'Move to Trash…');
+	await page
+		.getByRole('alertdialog')
+		.getByRole('button', { name: 'Move to Trash', exact: true })
+		.click();
+	await page.locator('.project-btn').click();
+	await page.getByRole('menuitemradio', { name: 'Adventurer copy', exact: true }).click();
+	await reloadStudio(page);
+	await page.getByRole('tab', { name: 'Outfits', exact: true }).click();
+	await outfit.click();
+	await expect(outfit).toHaveAttribute('aria-pressed', 'true');
+	await page.getByRole('tab', { name: 'Wardrobe', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Head: Traveling wizard hat' })).toBeVisible();
+	await expect(savedCount).toHaveText('2 items');
+	await expect(hat).toHaveCount(0);
 });

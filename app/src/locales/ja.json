@@ -707,6 +707,8 @@
 		"opensInANewTab": "（新しいタブで開きます）"
 	},
 	"outfits": {
+		"saveWithShared": "共有アイテムと一緒にコーデを保存",
+		"includesShared": "このコーデに{names}の画像を保存します。",
 		"outfits": "コーディネート",
 		"saveALookToSwitchBetweenOutfits": "見た目を保存すると、ゲーム内でコーディネートを切り替えられます。",
 		"outfitName": "コーディネート名",
@@ -772,6 +774,7 @@
 		"thisRemovesTheMoveFromTheBody": "体とすべてのアイテムからフレームが外れます。最大 30 日間は元に戻せます。",
 		"demoRenameLocked": "デモの動きと状態は名前を変えられません",
 		"removeOutfit": "アイテムはワードローブに残ります。30日間はゴミ箱から戻せます。",
+		"removeOutfitWithShared": "30日間はゴミ箱から戻せます。",
 		"demoOutfitLocked": "デモ付属のコーディネートは削除できません",
 		"labelDeleteDemoOutfit": "削除…",
 		"deleteDemoOutfit": "デモにはゴミ箱がないため、このコーディネートは削除されます。再読み込みするまでは元に戻せます。",
@@ -918,6 +921,12 @@
 		"ownItemsOnly": "自分のアイテムのみ"
 	},
 	"wardrobe": {
+		"sharedPreviewOnly": "プレビューのみ",
+		"sharedPreviewNotice": "{source}の{name}を試着中。",
+		"sharedPreviewFit": "このキャラクターでのフィット感を確認してください。",
+		"sharedPreviewFailed": "アイテムをプレビューできませんでした：{reason}",
+		"sharedPreviewUnavailable": "このアイテムはここでは着用できなくなりました。",
+		"sharedSourcePreview": "{from}から。ワードローブに追加する前に試着できます。",
 		"addFavorite": "お気に入りに追加",
 		"removeFavorite": "お気に入りから削除",
 		"favorite": "お気に入り",
@@ -970,8 +979,6 @@
 		"source": "{from}から",
 		"sourceFree": "{from}から無料でコピー",
 		"sourceNote": "{from}から。",
-		"sourceSameBody": "{from}と素体が同じなので、装備するとアイテムをそのまま無料でコピーできます。",
-		"sourceCopy": "{from}のアイテムです。装備すると、このキャラクターに無料でコピーされます。",
 		"cannotWear": "装備できません",
 		"cannotWearNote": "{name}には装備できません。このキャラクターのモーションと向きに対応するフレームがないか、画像が大きすぎてエクスポートできません。代わりに、このキャラクター用に作成してください。",
 		"checkFit": "フィットを確認",
@@ -1247,6 +1254,7 @@
 		"trimUnder": "下の{name}をトリミング"
 	},
 	"export": {
+		"includesShared": "{names}の共有画像が含まれます。",
 		"sheet": {
 			"title": "エクスポート",
 			"back": "戻る",

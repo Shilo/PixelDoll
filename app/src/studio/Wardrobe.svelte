@@ -22,6 +22,7 @@
 	import { scrollToSection, sectionInView, stickyTopOf } from './sectionScroll.ts';
 	import { HEALTH_LABEL, healthOf, missingFramesNote, notShownIn, unfitText } from './model.ts';
 	import { itemKey } from '../lib/equipment/copy.ts';
+	import { outfitOnlyItem } from '../lib/equipment/outfit-items.ts';
 	import { matchesSearch } from '../lib/search/match.ts';
 	import { ownedItemKeys, type SharedItem } from '../lib/equipment/shared.ts';
 	import TileMarks, { sortMarks, type Mark } from './TileMarks.svelte';
@@ -58,6 +59,9 @@
 		shared,
 		sharedKey,
 		addShared,
+		previewShared,
+		sharedPreviews,
+		discardSharedPreview,
 		removeItem,
 		itemSlotTargets,
 		moveItemToSlot,
@@ -199,7 +203,7 @@
 			hidden: doc.items[it.slot] === it.id && hidden.has(it.slot),
 			// Worn, but the move Preview shows has no frame of it in any view: its tile is pressed while the stage shows
 			// nothing, and a tap to bring it back would take it off.
-			unseen: doc.items[it.slot] === it.id && !doc.drafts[it.slot] && offMove(it)
+			unseen: view.items[it.slot] === it.id && offMove(it)
 		};
 	}
 	/** Preview's move has no frame of the item in any view, so the stage would not show it there: its tile dims, worn
@@ -260,7 +264,7 @@
 		const st = statusOf(it);
 		const from = it.copiedFrom?.name;
 		return sortMarks([
-			doc.items[it.slot] === it.id && !doc.drafts[it.slot] && wornMark,
+			view.items[it.slot] === it.id && wornMark,
 			favorites.has(it.id) && {
 				kind: 'favorite',
 				label: t('wardrobe.favorite'),
@@ -321,9 +325,24 @@
 	const sharedHidden = $derived(sharedItemsHidden(doc.id));
 	// The manifest can publish a saved copy before the background offer list catches up.
 	const ownedKeys = $derived(ownedItemKeys(doc.id, m ?? null));
-	const visibleShared = $derived(
-		sharedHidden ? [] : shared.items.filter((x) => !ownedKeys.has(itemKey(x.item, x.sourceId)))
-	);
+	const visibleShared = $derived.by(() => {
+		const active = Object.values(sharedPreviews.slots).map(({ entry }) => entry);
+		const offers = sharedHidden
+			? []
+			: shared.items.filter((x) => !ownedKeys.has(itemKey(x.item, x.sourceId)));
+		const byKey = new Map(active.map((entry) => [sharedKey(entry), entry]));
+		const visible = offers.map((entry) => {
+			const key = sharedKey(entry),
+				worn = byKey.get(key);
+			byKey.delete(key);
+			return worn ?? entry;
+		});
+		return [...visible, ...byKey.values()];
+	});
+	function isPreviewing(entry: SharedItem) {
+		const preview = sharedPreviews.slots[entry.item.slot];
+		return !!preview && sharedKey(preview.entry) === sharedKey(entry);
+	}
 	const menuShared = $derived(visibleShared.find((x) => sharedKey(x) === menuFor));
 	const menuGeneration = $derived(genOf(menuFor));
 	// A menu whose generation or shared item is gone (finished, or added from another tab) closes rather than stay empty.
@@ -361,7 +380,7 @@
 		(m ? shownCategories(m, busySlots(m)) : []).map((c) => {
 			const key = c.key,
 				side = sideOf(key);
-			const items = m ? m.items.filter((i) => i.slot === key) : [];
+			const items = m ? m.items.filter((i) => i.slot === key && !outfitOnlyItem(i)) : [];
 			const pending = gens.filter((x) => x.draft.rigId === doc.id && x.input.slot === key);
 			const others = visibleShared.filter(
 				(x) => x.item.slot === key && (x.fit !== 'remake' || !making.has(itemKey(x.item)))
@@ -372,7 +391,7 @@
 				items,
 				pending,
 				others,
-				worn: items.some((i) => doc.items[i.slot] === i.id) || !!doc.drafts[key],
+				worn: !!view.items[key],
 				choices: m ? groupRandomChoices(key).length : 0,
 				// a two-handed item worn in the other hand holds this one too
 				holder:
@@ -409,7 +428,7 @@
 				items: [] as Item[],
 				pending: [] as typeof gens,
 				others,
-				worn: false,
+				worn: !!view.items[key],
 				choices: 0,
 				holder: undefined as Item | undefined,
 				fromOthers: t('wardrobe.fromOthers', { sources: formatList(names), name: m.name })
@@ -418,7 +437,7 @@
 	});
 	const sections = $derived([...own, ...fromOthers]);
 	/** Slots with something on, drafts included: what the Equipped reset takes off in one Undo step. */
-	const wornSlots = $derived(own.filter((s) => s.worn).map((s) => s.key));
+	const wornSlots = $derived(sections.filter((s) => s.worn).map((s) => s.key));
 	const lookCount = $derived(
 		itemVariationBatches().reduce((sum, batch) => sum + batch.candidates.length, 0)
 	);
@@ -439,7 +458,7 @@
 				thumbnail: frame ? croppedThumbnail(frame) : null
 			};
 		}
-		const item = m?.items.find((i) => i.id === doc.items[key]);
+		const item = view.project?.manifest.items.find((i) => i.id === view.items[key]);
 		return item ? { name: item.name, project: view.project, item, thumbnail: null } : null;
 	}
 	const uid = $props.id();
@@ -480,28 +499,6 @@
 	function fromPicker(change: () => void) {
 		closePicker();
 		keepInPlace(change);
-	}
-	/** Wears another character's item from the picker in place. Its copy is saved first, so until then only the selection
-	 *  that copy makes (the saved copy, or the offer itself when it needs a remake) is spared; anything chosen meanwhile
-	 *  is revealed as usual. */
-	let inPlaceOffer: SharedItem | null = null;
-	const madeByOffer = (key: string, entry: SharedItem) =>
-		key === sharedKey(entry) ||
-		(() => {
-			const copy = m?.items.find((it) => it.id === key);
-			return (
-				!!copy?.copiedFrom &&
-				offerTileKey(copy, doc.id) === offerTileKey(entry.item, entry.sourceId)
-			);
-		})();
-	function wearOfferInPlace(entry: SharedItem) {
-		closePicker();
-		inPlaceOffer = entry;
-		void Promise.resolve(wearShared(entry)).finally(() =>
-			tick().then(() => {
-				if (inPlaceOffer === entry) inPlaceOffer = null;
-			})
-		);
 	}
 	/** Wears an item from the picker; a dimmed one opens its own menu on the slot's cell, as its tile would. */
 	function pick(it: Item) {
@@ -546,7 +543,7 @@
 		return tiles;
 	}
 	// A saved copy takes over its offer's position and starts with its visible artwork already enabled.
-	function wearShared(entry: SharedItem) {
+	function keepShared(entry: SharedItem) {
 		if (shared.adding) return;
 		const section = sections.find((s) => s.key === entry.item.slot);
 		if (section && !isDemo())
@@ -649,9 +646,7 @@
 				text:
 					x.fit === 'remake'
 						? t('wardrobe.sourceNote', { from: x.sourceName })
-						: x.fit === 'copy'
-							? t('wardrobe.sourceSameBody', { from: x.sourceName })
-							: t('wardrobe.sourceCopy', { from: x.sourceName })
+						: t('wardrobe.sharedSourcePreview', { from: x.sourceName })
 			},
 			x.fit === 'remake' && {
 				kind: 'blocked',
@@ -846,7 +841,7 @@
 			return;
 		}
 		if (untrack(() => revealed.open === open && revealed.key === key)) return;
-		if (inPlace || (inPlaceOffer && madeByOffer(key, inPlaceOffer))) {
+		if (inPlace) {
 			revealed = { open, key };
 			return;
 		}
@@ -1394,7 +1389,7 @@
 			>
 		{/if}
 		{#snippet ownedTile(it: Item, artKey: string)}
-			{@const on = doc.items[it.slot] === it.id && !doc.drafts[it.slot]}
+			{@const on = view.items[it.slot] === it.id}
 			{@const marks = marksOf(it)}
 			{@const shownHidden = marks.some((x) => x.kind === 'hidden')}
 			{@const away = !shownHidden && offMove(it)}
@@ -1585,31 +1580,50 @@
 		{/snippet}
 		{#snippet sharedTile(x: SharedItem, artKey: string)}
 			{@const key = sharedKey(x)}
-			{@const adding = shared.adding === key}
+			{@const adding = shared.adding === key || sharedPreviews.pending[x.item.slot] === key}
+			{@const previewing = isPreviewing(x)}
 			{@const remake = x.fit === 'remake'}
 			{@const marks = sharedMarks(x)}
-			<!-- Like an own tile: the tile wears it (on the demo, in a saved copy), the ⋮ explains how it fits. -->
+			<!-- A shared tile previews the target fit. Saving belongs to the contextual action. -->
 			<ItemTileFrame onmenu={openMenu}>
 				<button
 					class="bu-tile item-tile shared-tile"
 					data-selected={ui.selected === key || undefined}
+					aria-pressed={remake ? undefined : previewing}
 					data-tile={key}
 					data-trail="wardrobe.sharedItem"
 					data-dim={remake || undefined}
-					aria-label={tileName(x.item.name, marks)}
+					aria-label={tileName(
+						x.item.name,
+						marks,
+						previewing ? t('wardrobe.sharedPreviewOnly') : ''
+					)}
 					aria-busy={adding}
 					aria-haspopup={remake ? 'menu' : undefined}
 					aria-expanded={remake ? menuOpen && menuFor === key : undefined}
-					onclick={(e) =>
-						remake
-							? openMenu(e.currentTarget.parentElement!)
-							: picked
-								? wearOfferInPlace(x)
-								: wearShared(x)}
+					onclick={(e) => {
+						if (remake) openMenu(e.currentTarget.parentElement!);
+						else {
+							if (picked) closePicker();
+							void previewShared(x).then(async () => {
+								if (!isPreviewing(x)) return;
+								await tick();
+								list
+									?.querySelector<HTMLElement>(
+										'[data-shared-preview-slot="' + CSS.escape(x.item.slot) + '"]'
+									)
+									?.scrollIntoView({ block: 'nearest' });
+							});
+						}
+					}}
 				>
 					<span class="bu-tile-art tile-art" aria-hidden="true" {@attach lazyArt(artKey)}
 						>{#if seen.has(artKey)}<SharedThumb entry={x} />{/if}</span
-					>{@render tileCaption(x.item.name)}
+					>{@render tileCaption(
+						x.item.name,
+						true,
+						previewing ? t('wardrobe.sharedPreviewOnly') : undefined
+					)}
 					<TileMarks {marks} />
 				</button>
 				<ItemTileMore
@@ -1981,6 +1995,57 @@
 									close={closeFitting}
 								/>{/if}
 							{@render slotTiles(s, false)}
+							{#if sharedPreviews.slots[s.key]}
+								{@const preview = sharedPreviews.slots[s.key]}
+								<div
+									class="bu-notice shared-preview"
+									data-shared-preview-slot={s.key}
+									data-size="compact"
+									data-tone={preview.copy.item.unfitted || preview.copy.item.refit
+										? 'warning'
+										: 'info'}
+								>
+									<div class="shared-preview-content">
+										<p role="status">
+											{t('wardrobe.sharedPreviewNotice', {
+												name: preview.entry.item.name,
+												source: preview.entry.sourceName
+											})}
+										</p>
+										{#if preview.copy.item.unfitted || preview.copy.item.refit}<p class="small">
+												{t('wardrobe.sharedPreviewFit')}
+											</p>{/if}
+										<div class="shared-preview-actions">
+											<button
+												class="bu-action"
+												data-variant="primary"
+												data-trail="wardrobe.keepShared"
+												disabled={!!shared.adding}
+												onclick={() => void keepShared(preview.entry)}>{t('itemDrafts.add')}</button
+											>
+											<button
+												class="bu-action"
+												data-variant="quiet"
+												onclick={() => {
+													const tile = list?.querySelector<HTMLElement>(
+														'[data-tile="' + CSS.escape(sharedKey(preview.entry)) + '"]'
+													);
+													discardSharedPreview(s.key);
+													void tick().then(() =>
+														tile?.isConnected
+															? tile.focus()
+															: list
+																	?.querySelector<HTMLElement>(
+																		'[data-slot-button="' + CSS.escape(s.key) + '"]'
+																	)
+																	?.focus()
+													);
+												}}>{t('common.takeOff')}</button
+											>
+										</div>
+									</div>
+								</div>
+							{/if}
 						</div>
 					</section>
 				{/each}
@@ -2393,6 +2458,7 @@
 			<ItemMenu
 				id={menuFor}
 				entry={menuShared}
+				onkeep={(entry) => void keepShared(entry)}
 				marks={menuShared ? sharedMarks(menuShared) : menuItem ? marksOf(menuItem) : []}
 				generation={menuGeneration}
 				generationInfo={menuGeneration
@@ -2537,6 +2603,26 @@
 {/if}
 
 <style>
+	.shared-preview {
+		margin-block-start: 8px;
+	}
+	.shared-preview-content {
+		inline-size: 100%;
+		min-inline-size: 0;
+	}
+	.shared-preview p {
+		margin: 0;
+	}
+	.shared-preview-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+		margin-block-start: 4px;
+	}
+	.shared-preview-actions button {
+		min-block-size: 44px;
+	}
+
 	.wardrobe[data-favorites-only] :is(.section-menu, .slot-tab[data-sortable]) {
 		cursor: pointer;
 	}

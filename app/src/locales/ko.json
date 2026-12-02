@@ -707,6 +707,8 @@
 		"opensInANewTab": "(새 탭에서 열림)"
 	},
 	"outfits": {
+		"saveWithShared": "공유 아이템과 함께 의상 저장",
+		"includesShared": "이 의상은 {names}의 이미지를 보관합니다.",
 		"outfits": "코디",
 		"saveALookToSwitchBetweenOutfits": "게임에서 코디를 바꿀 수 있도록 룩을 저장해 보세요.",
 		"outfitName": "코디 이름",
@@ -772,6 +774,7 @@
 		"thisRemovesTheMoveFromTheBody": "몸과 모든 아이템에서 프레임이 빠집니다. 최대 30일 동안 되돌릴 수 있습니다.",
 		"demoRenameLocked": "데모의 동작과 상태는 이름을 바꿀 수 없습니다",
 		"removeOutfit": "아이템은 옷장에 남습니다. 30일 동안 휴지통에서 되돌릴 수 있습니다.",
+		"removeOutfitWithShared": "30일 동안 휴지통에서 되돌릴 수 있습니다.",
 		"demoOutfitLocked": "데모 기본 코디는 삭제할 수 없습니다",
 		"labelDeleteDemoOutfit": "삭제…",
 		"deleteDemoOutfit": "데모에는 휴지통이 없어 이 코디가 삭제됩니다. 새로고침하기 전까지는 실행 취소로 되돌릴 수 있습니다.",
@@ -918,6 +921,12 @@
 		"ownItemsOnly": "내 아이템만"
 	},
 	"wardrobe": {
+		"sharedPreviewOnly": "미리 보기 전용",
+		"sharedPreviewNotice": "{source}의 {name} 착용 미리 보기.",
+		"sharedPreviewFit": "이 캐릭터에 잘 맞는지 확인하세요.",
+		"sharedPreviewFailed": "아이템을 미리 볼 수 없습니다: {reason}",
+		"sharedPreviewUnavailable": "이 아이템은 여기서 더 이상 착용할 수 없습니다.",
+		"sharedSourcePreview": "{from}의 아이템입니다. 옷장에 추가하기 전에 입어 보세요.",
 		"addFavorite": "즐겨찾기에 추가",
 		"removeFavorite": "즐겨찾기에서 삭제",
 		"favorite": "즐겨찾기",
@@ -970,8 +979,6 @@
 		"source": "출처: {from}",
 		"sourceFree": "{from} 캐릭터에서 무료로 가져옴",
 		"sourceNote": "출처: {from}.",
-		"sourceSameBody": "출처: {from}, 같은 몸체예요. 착용하면 여기로 똑같이 무료로 복사돼요.",
-		"sourceCopy": "출처: {from}. 착용하면 여기로 무료로 복사돼요.",
 		"cannotWear": "착용할 수 없음",
 		"cannotWearNote": "{name} 캐릭터에는 착용할 수 없어요. 이 캐릭터의 동작과 뷰에 맞는 프레임이 없거나, 아트워크가 너무 커서 내보낼 수 없어요. 대신 이 캐릭터용으로 만들어 보세요.",
 		"checkFit": "맞춤 확인",
@@ -1247,6 +1254,7 @@
 		"trimUnder": "아래의 {name} 다듬기"
 	},
 	"export": {
+		"includesShared": "{names}의 공유 이미지가 포함됩니다.",
 		"sheet": {
 			"title": "내보내기",
 			"back": "뒤로",

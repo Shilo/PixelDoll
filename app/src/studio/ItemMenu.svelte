@@ -37,6 +37,7 @@
 		entry,
 		marks,
 		onremove,
+		onkeep,
 		onmove,
 		favorite,
 		ontogglefavorite,
@@ -52,6 +53,7 @@
 		marks: Mark[];
 		/** Removes the item for good once confirmed (Wardrobe moves focus to a neighbor afterwards). */
 		onremove: (id: string) => void;
+		onkeep: (entry: SharedItem) => void;
 		onmove: (id: string, target: string) => void;
 		favorite: boolean;
 		ontogglefavorite: (id: string) => void;
@@ -238,7 +240,17 @@
 			</div>
 			<TileMarks {marks} list />
 			<div role="menu" aria-labelledby="item-menu-name">
-				<!-- A tap on its tile wears it (a free copy): the menu explains it and offers the paid copy for this body. -->
+				{#if !remake}
+					<button
+						class="row bu-action"
+						data-variant="quiet"
+						role="menuitem"
+						data-trail="itemMenu.keepShared"
+						onclick={() => act(() => onkeep(entry))}
+					>
+						<Check size={16} aria-hidden="true" />{t('itemDrafts.add')}
+					</button>
+				{/if}
 				<!-- The New item sheet that opens next prices it before anything is spent. -->
 				<button
 					class="row bu-action"
