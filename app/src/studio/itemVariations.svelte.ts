@@ -89,6 +89,7 @@ type Candidate = {
 };
 type BatchView = {
 	id: string;
+	receiptId: string;
 	name: string;
 	key: string;
 	count: number;
@@ -446,6 +447,7 @@ async function readBatch(
 		!job || !running(job) ? (job?.state === 'done' ? 'ready' : 'stopped') : 'generating';
 	const result: BatchView = {
 		id: batch.id,
+		receiptId: batch.receiptId,
 		name: batch.input.name,
 		key: batch.plan.cell,
 		count: remainingCount(batch),
@@ -558,6 +560,7 @@ export async function refreshItemVariations(projectId: string, known?: StoredPro
 					console.error('item draft review', cause);
 					return {
 						id: batch.id,
+						receiptId: batch.receiptId,
 						name: batch.input.name,
 						key: batch.plan.cell,
 						count: remainingCount(batch),

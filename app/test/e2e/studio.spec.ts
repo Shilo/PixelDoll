@@ -10589,6 +10589,7 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	let plan = 'Tier 1';
 	const posts: string[] = [];
 	const jobId = 'offline-item-drafts';
+	let batchComplete = false;
 	let responseImage: { type: string; base64: string } | undefined;
 	await context.route('https://api.pixellab.ai/**', async (route) => {
 		const request = route.request();
@@ -10638,10 +10639,10 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 			return route.fulfill({
 				json: {
 					id: jobId,
-					status: 'completed',
+					status: batchComplete ? 'completed' : 'processing',
 					created_at: '',
 					usage: { type: 'generations', generations: 10 },
-					last_response: { image: responseImage }
+					last_response: batchComplete ? { image: responseImage } : { progress: 0.42 }
 				}
 			});
 		return route.abort();
@@ -10686,7 +10687,9 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await expect(railOverview).toHaveAccessibleName('Try on');
 	await expect(page.locator('.equipment-modes [role="tab"]')).toHaveCount(5);
 	const batchName = 'Tailored trousers';
-	const batch = page.locator('button[data-item-draft-case]').filter({ hasText: batchName });
+	const batch = page
+		.getByRole('button', { name: batchName, exact: true })
+		.and(page.locator('[data-item-draft-case]'));
 	const tryOnHeader = page.locator('[data-try-on-header]');
 	const tryOnMore = tryOnHeader.getByRole('button', {
 		name: 'More actions for Try on',
@@ -10777,7 +10780,33 @@ test('item drafts share one paid request and survive trying on, adding and reloa
 	await requestPreviews('6');
 	await connect.getByLabel('Paste your Secret API key', { exact: true }).fill('fixture-draft-key');
 	await connect.getByRole('button', { name: 'Connect', exact: true }).click();
+	const progress = page.getByRole('progressbar', { name: `${batchName} progress` });
+	await expect(progress).toHaveAttribute('aria-valuenow', '42');
+	await expect(batch).toHaveAccessibleDescription('6 looks');
+	await expect(batch).toHaveAttribute('aria-disabled', 'true');
+	const tile = batch.locator('..');
+	await expect(tile.locator('.generation-time')).toHaveText(/min left/);
+	const originalViewport = page.viewportSize()!;
+	await page.setViewportSize({ width: 320, height: 568 });
+	const percentBox = (await tile.locator('.generation-percent').boundingBox())!;
+	const ringBox = (await tile.locator('.generation-ring').boundingBox())!;
+	const etaBox = (await tile.locator('.generation-time').boundingBox())!;
+	expect(percentBox.y + percentBox.height).toBeLessThanOrEqual(ringBox.y);
+	expect(ringBox.y + ringBox.height).toBeLessThanOrEqual(etaBox.y);
+	await page.setViewportSize(originalViewport);
+	await batch.click({ force: true });
+	await batch.focus();
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('Space');
+	await expect(batch).toHaveAttribute('aria-expanded', 'false');
+	await expect(page.locator('[data-item-draft-panel]')).toHaveCount(0);
+	batchComplete = true;
+	await expect(progress).toHaveCount(0);
+	await expect(batch).toBeFocused();
 	await expect(batch).toHaveAccessibleDescription('3 looks');
+	const readyTile = (await batch.boundingBox())!;
+	const name = (await batch.locator('.tile-name').boundingBox())!;
+	expect(Math.abs(name.x + name.width / 2 - readyTile.x - readyTile.width / 2)).toBeLessThan(1);
 	await expect(batch.locator('.case-count')).toHaveText('3');
 	await expect(newLooksTile).toHaveCount(0);
 	await expect(tryOnHeader.locator('.bu-section-count > [aria-hidden]')).toHaveText('3');
