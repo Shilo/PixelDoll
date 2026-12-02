@@ -10993,7 +10993,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	const second = candidate(3);
 	const third = candidate(5);
 	const firstName = `${batchName} 1`;
-	const addToWardrobe = review.getByRole('button', { name: 'Add to Wardrobe · Free', exact: true });
+	const addToWardrobe = review.getByRole('button', { name: 'Keep', exact: true });
 	const groupTitle = review.getByRole('heading', { name: batchName, exact: true });
 	const selectedLook = drafts.locator(
 		'button[aria-pressed="true"]:not(.baseline-equipped, .baseline-empty)'
@@ -11114,7 +11114,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		const copiedReview = copy.locator('[data-item-draft-panel]');
 		await copiedReview.getByRole('button', { name: new RegExp(`^${firstName}\\b`) }).click();
 		await expect.poll(() => tryOnStageShowsColor(copy, rust)).toBe(true);
-		await copiedReview.getByRole('button', { name: 'Add to Wardrobe · Free', exact: true }).click();
+		await copiedReview.getByRole('button', { name: 'Keep', exact: true }).click();
 		await copy.getByRole('tab', { name: 'Wardrobe', exact: true }).click();
 		await equipmentGroup(copy, 'Legs');
 		await expect(
@@ -11185,7 +11185,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		await copiedReview.getByRole('button', { name: new RegExp(`^${firstName}\\b`) }).click();
 		const fitPreview = copiedReview.getByRole('combobox', { name: 'Fit preview' });
 		const copiedStage = copy.locator('.experience-stage .world-stage');
-		const addFit = copiedReview.getByRole('button', { name: 'Add to Wardrobe', exact: true });
+		const addFit = copiedReview.getByRole('button', { name: 'Keep', exact: true });
 		const folderMore = copiedReview.locator('.folder-header > .tile-more');
 		await expect(fitPreview.locator('option')).toHaveText(['North', 'East']);
 		await expect(copiedReview.getByRole('heading', { name: batchName })).toBeVisible();
@@ -11338,9 +11338,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await shop.click();
 	await batch.click();
 	await first.click({ button: 'right' });
-	await expect(
-		page.getByRole('menuitem', { name: 'Add to Wardrobe · Free', exact: true })
-	).toBeFocused();
+	await expect(page.getByRole('menuitem', { name: 'Keep', exact: true })).toBeFocused();
 	await second.click();
 	await expect(trashAction).toBeHidden();
 	await expect(second).toHaveAttribute('aria-pressed', 'false');
@@ -11460,7 +11458,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(first).toHaveCount(0);
 	await expect(candidate(4)).toHaveCount(0);
 	await third.click({ button: 'right' });
-	await page.getByRole('menuitem', { name: /^Add to Wardrobe/ }).click();
+	await page.getByRole('menuitem', { name: /^(Keep|Finish…)/ }).click();
 	await expect(review).toBeHidden();
 	await expect(batch).toHaveCount(0);
 	await expect(newLooksTile).toBeVisible();
@@ -11696,7 +11694,7 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	);
 	await drafts.getByRole('button', { name: /^Finished trousers\b/ }).click();
 	const addLook = panel.getByRole('button', {
-		name: 'Add Finished trousers to Wardrobe… · ~10 gens',
+		name: 'Finish Finished trousers · ~10 gens',
 		exact: true
 	});
 	await addLook.evaluate((button) => button.setAttribute('data-test-original-action', ''));
@@ -11705,13 +11703,13 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	await expect(addLook).toHaveAttribute('data-test-original-action', '');
 	await drafts.getByRole('button', { name: 'Empty', exact: true }).click();
 	await drafts.getByRole('button', { name: /^Finished trousers\b/ }).click({ button: 'right' });
-	await page.getByRole('menuitem', { name: 'Add to Wardrobe…', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Finish…', exact: true }).click();
 	const finish = page.getByRole('dialog', {
-		name: 'Add Finished trousers to Wardrobe',
+		name: 'Finish Finished trousers',
 		exact: true
 	});
 	await expect(finish).toContainText(
-		'We’ll draw the other standing angles for this look. You can add it to moves later from the Wardrobe.'
+		'Draws the remaining standing views, then saves the look to Wardrobe.'
 	);
 	await expect(
 		finish.getByRole('button', { name: 'Where does it go?: Legs', exact: true })
@@ -11721,7 +11719,7 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	await expect(finish.getByText('Direct edit', { exact: true })).toBeVisible();
 	await expect(finish.getByRole('combobox')).toHaveCount(0);
 	expect(posts).toEqual(['/v2/edit-animation-v2']);
-	await finish.getByRole('button', { name: 'Add to Wardrobe · ~10 gens', exact: true }).click();
+	await finish.getByRole('button', { name: 'Finish · ~10 gens', exact: true }).click();
 	await expect(finish).toBeHidden();
 	await expect.poll(() => outputs.size).toBe(2);
 	await expect(saved).toHaveCount(0);

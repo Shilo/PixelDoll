@@ -471,10 +471,10 @@
 		if (candidate.phase !== 'complete' && candidate.phase !== 'preview') return;
 		const label =
 			candidate.phase === 'complete' || (current && addPrice === 0)
-				? t('itemDrafts.addFree')
+				? t('itemDrafts.keep')
 				: current && addPrice
 					? t('itemDrafts.finishShort', { estimate: estimate(addPrice) })
-					: openerLabel(t('itemDrafts.add'));
+					: openerLabel(t('itemDrafts.finishAction'));
 		return {
 			label,
 			run: async () => {
@@ -683,11 +683,9 @@
 					disabled={busy || (batch.originalPose ? !selectedFit : !pricing && !canAdd)}
 					onclick={() => addSelected(batch)}
 				>
-					{batch.originalPose || addPrice === undefined
-						? t('itemDrafts.add')
-						: addPrice === 0
-							? t('itemDrafts.addFree')
-							: t('itemDrafts.finishShort', { estimate: estimate(addPrice) })}
+					{!batch.originalPose && addPrice
+						? t('itemDrafts.finishShort', { estimate: estimate(addPrice) })
+						: t('itemDrafts.keep')}
 				</button>
 			{/if}
 			<ShopTileMenu
