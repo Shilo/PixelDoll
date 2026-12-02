@@ -74,7 +74,6 @@
 		partialMoveFrameIssue,
 		longItemPose,
 		reviewItemMove,
-		resolveMoveMotionSource,
 		reservedMove,
 		reviewMoveRecovery,
 		reviewMoveResults,
@@ -93,15 +92,21 @@
 		EST,
 		builtInMotion,
 		dirsToCheckStart,
-		fixedPoses,
 		moveFrames,
 		moveMotionFrames,
 		moveTemplate,
+		partialMoveTemplateIssue,
+		retainedTemplateRoutes,
 		isAuthoredAction,
 		itemFitEstimate,
 		moveEstimate
 	} from './movePricing.ts';
 	import { MOVE_TEMPLATES } from '../lib/pixellab/routes.ts';
+	import {
+		linkPixelLabCharacter,
+		managedMoveAccess,
+		type ManagedMoveAccess
+	} from './pixelLabCharacterLink.ts';
 	import {
 		ui,
 		doc,
@@ -339,18 +344,23 @@
 	let templatePicked = $state(
 		!!draft?.action || untrack(() => !!action && text !== moveTemplatePrompt(action))
 	);
-	// The three common templates have pills of their own; Advanced offers the qualified ones that have none and that
-	// this character does not already own.
+	// Advanced includes a qualified template when no pill offers its original motion.
 	const pickerTemplates = $derived(
 		Object.entries(MOVE_TEMPLATES).filter(
 			([key]) =>
-				!suggestions.some((entry) => entry.action === key) && !have.has(key) && !stateIds.has(key)
+				!suggestions.some(
+					(entry) => entry.action === key && entry.prompt === moveTemplatePrompt(key)
+				) &&
+				!have.has(key) &&
+				!stateIds.has(key)
 		)
 	);
 	// The chosen template keeps a pill of its own, so an edited prompt can show it as described and pressing it again
 	// releases the move, exactly like a suggestion.
 	const shownSuggestions = $derived(
-		action && pickerTemplates.some(([key]) => key === action)
+		action &&
+			pickerTemplates.some(([key]) => key === action) &&
+			!suggestions.some((entry) => entry.action === action)
 			? [...suggestions, { id: action, title: displayMove(action), prompt: text.trim(), action }]
 			: suggestions
 	);
@@ -608,7 +618,7 @@
 	let managedMotion = $state<{
 		id: string;
 		key: string;
-		source?: MoveSpec['motionSource'];
+		access?: ManagedMoveAccess;
 		error?: string;
 		/** The probe's own failure, for Report. */
 		cause?: unknown;
@@ -640,17 +650,19 @@
 		const id =
 			managedId ?? templateAccessId ?? (pricingModels ? managedFor('skeleton-v3') : undefined);
 		const key = app.key;
+		const project = store.project;
+		const character = rec?.character;
 		void motionProbe;
 		// Nothing may keep claiming the character's motion once its key or the character itself is gone.
-		if (!id || !key || app.keyRejected) {
+		if (!id || !key || app.keyRejected || !project || character?.id !== id) {
 			managedMotion = undefined;
 			return;
 		}
 		const controller = new AbortController();
 		managedMotion = undefined;
-		void resolveMoveMotionSource(key, id, controller.signal).then(
-			(source) => {
-				if (!controller.signal.aborted) managedMotion = { id, key, source };
+		void managedMoveAccess(key, character, project, controller.signal).then(
+			(access) => {
+				if (!controller.signal.aborted) managedMotion = { id, key, access };
 			},
 			(error: unknown) => {
 				if (!controller.signal.aborted)
@@ -663,17 +675,48 @@
 		managedMotion?.id === managed && managedMotion?.key === app.key ? managedMotion : undefined;
 	const motionAccess = $derived(accessFor(managedId));
 	const templateAccess = $derived(accessFor(templateAccessId));
-	const templatesAvailable = $derived(templateAccess?.source === 'managed');
+	const templateFits = (access: ManagedMoveAccess | undefined) =>
+		access?.source === 'managed' &&
+		targetDirs.length > 0 &&
+		targetDirs.every((direction) => access.templateDirections.includes(direction));
+	const templatesAvailable = $derived(templateFits(templateAccess?.access));
+	const templateError = $derived(
+		templateAccess?.error ??
+			(templateAccess?.access?.templateError
+				? displayError(templateAccess.access.templateError)
+				: undefined)
+	);
 	const templateNote = $derived.by(() => {
-		if (recFor !== doc.id || !advancedOpen || templatesAvailable || templateAccess?.error) return;
+		if (recFor !== doc.id || !advancedOpen || templatesAvailable || templateError) return;
 		if (rec?.manifest.rig.sideFacingAngle === 22.5)
 			return 'moveSheet.templateUnavailableSlightTurn';
 		if (templateStartBlocked) return 'moveSheet.templateNeedsStanding';
 		if (!standingMotionId) return 'moveSheet.templateNeedsCharacter';
 		if (!app.key || app.keyRejected) return 'moveSheet.templateConnect';
-		if (templateAccess?.source === 'standalone') return 'moveSheet.templateAccessDenied';
+		if (templateAccess?.access?.source === 'standalone') return 'moveSheet.templateAccessDenied';
+		if (templateAccess?.access) return 'moveSheet.templateScope';
 		return 'moveSheet.templateChecking';
 	});
+	let linkValue = $state('');
+	let linkBusy = $state(false);
+	let linkError = $state('');
+	async function linkStanding() {
+		const project = store.project;
+		const projectId = doc.id;
+		if (!project || linkBusy || !linkValue.trim()) return;
+		linkError = '';
+		linkBusy = true;
+		try {
+			await duringCharacterEdit(async () => {
+				await linkPixelLabCharacter(projectId, project, linkValue, fitLifetime.signal);
+				if (doc.id === projectId) await openProject(projectId, { quiet: true });
+			});
+		} catch (error) {
+			if (!fitLifetime.signal.aborted) linkError = displayError(error);
+		} finally {
+			linkBusy = false;
+		}
+	}
 	const advancedNote = $derived(
 		[
 			choiceLabel('move', model),
@@ -691,21 +734,15 @@
 	// Redrawing some views of a saved move keeps that move's route: when its kept views were not drawn by a PixelLab
 	// template, the redrawn views take the described route too, so one move never mixes two motions.
 	const keepsDescribedRoute = $derived(
-		replacing &&
-			targetDirs.length !== availableDirs.length &&
-			!!MOVE_TEMPLATES[action] &&
-			!Object.values(savedMove?.sources ?? {}).some((source) =>
-				source?.motion?.startsWith('managed-skeleton-v3:')
-			)
+		replacing && m && retainedTemplateRoutes(m, id, targetDirs).includes(null)
 	);
 	const motionFor = (option: MoveAnimationModel, animation = animationFor(option)) => {
 		const managed = managedFor(option);
+		const access = accessFor(managed)?.access;
 		const spec = {
 			id,
 			motionSource:
-				managed && app.key && !app.keyRejected
-					? accessFor(managed)?.source
-					: ('standalone' as const),
+				managed && app.key && !app.keyRejected ? access?.source : ('standalone' as const),
 			action: describing ? undefined : action,
 			text: text.trim(),
 			frames: baseFrames,
@@ -714,7 +751,9 @@
 			startFrom
 		};
 		// Only when the template would take over the redrawn views; any other route already matches the kept ones.
-		return keepsDescribedRoute && moveTemplate(spec) ? { ...spec, action: undefined } : spec;
+		return moveTemplate(spec) && (keepsDescribedRoute || (access && !templateFits(access)))
+			? { ...spec, action: undefined }
+			: spec;
 	};
 	const motion = $derived(motionFor(model, animationOptions));
 	// Resolve the same route as the request, without an explicit count.
@@ -737,7 +776,7 @@
 	const suggestionRoute = $derived.by(() => {
 		if (!action || skeletonRetry) return undefined;
 		if (describing) return 'described';
-		if (managedId && !motionAccess?.source) return undefined;
+		if (managedId && app.key && !app.keyRejected && !motionAccess?.access) return undefined;
 		return builtInMotion(motion) ? 'built-in' : 'described';
 	});
 	// The pill says which route it has in a tooltip and to screen readers; its fill and dashes carry it in the form.
@@ -764,6 +803,8 @@
 		)
 			return t('moveSheet.duplicateOption', { move: nice(id) });
 		if (!manifest || !id) return '';
+		const templateIssue = partialMoveTemplateIssue(manifest, motion, targetDirs);
+		if (templateIssue) return displayError(templateIssue);
 		if (
 			(!replacing && have.has(id)) ||
 			(!have.has(id) &&
@@ -1319,6 +1360,14 @@
 			animation: { model }
 		};
 	}
+	function connectForMove(projectId = doc.id) {
+		rememberMoveForm(projectId);
+		withKey(() => {
+			if (doc.id !== projectId || formDrafts.move?.projectId !== projectId) return;
+			formDrafts.move.reopen = true;
+			ui.sheet = 'move';
+		});
+	}
 
 	function go() {
 		if (fitBusy) return;
@@ -1395,16 +1444,12 @@
 		// Fitting Standing can change an automatic preset's frame count. A resumed request keeps the quoted count.
 		if (spec.motionSource === 'standalone' && startChecks.length && spec.animation)
 			spec.animation = { ...spec.animation, frameCount: moveFrames(m, spec) };
-		rememberMoveForm(projectId);
 		const needsManagedQuote = !!managedId;
 		if (needsManagedQuote && (!app.key || app.keyRejected)) {
-			withKey(() => {
-				if (doc.id !== projectId || formDrafts.move?.projectId !== projectId) return;
-				formDrafts.move.reopen = true;
-				ui.sheet = 'move';
-			});
+			connectForMove(projectId);
 			return;
 		}
+		rememberMoveForm(projectId);
 		const estimate = formEstimate;
 		const minimumTier = addTier;
 		const approvedDirs = [...targetDirs];
@@ -1722,7 +1767,7 @@
 			replaceSelected = !!spec.replace;
 			text = spec.text ?? templateText(action);
 			modelChoice = spec.animation?.model ?? 'skeleton-v3';
-			frameChoice = spec.animation?.frameCount ?? spec.frames;
+			frameChoice = spec.animation ? (spec.animation.frameCount ?? null) : spec.frames;
 			loopChoice = spec.animation?.loop;
 			selectedDirs = [...(spec.dirs ?? availableDirs)];
 			sourceId = spec.startFrom?.replacement ? undefined : spec.startFrom?.clip;
@@ -2030,9 +2075,7 @@
 				class="bu-select input"
 				value={pickerValue}
 				disabled={!templatesAvailable}
-				aria-describedby={templateNote || templateAccess?.error
-					? `${advancedId}-template-note`
-					: undefined}
+				aria-describedby={templateNote || templateError ? `${advancedId}-template-note` : undefined}
 				onchange={(event) => chooseTemplate(event.currentTarget.value)}
 			>
 				<option value="">{t('moveSheet.chooseTemplate')}</option>
@@ -2042,7 +2085,7 @@
 					>
 				{/each}
 			</select>
-			{#if templateAccess?.error}
+			{#if templateError}
 				<p
 					class="bu-notice"
 					data-size="compact"
@@ -2050,7 +2093,7 @@
 					id={`${advancedId}-template-note`}
 					role="status"
 				>
-					<CircleAlert size={14} />{templateAccess.error}
+					<CircleAlert size={14} />{templateError}
 				</p>
 				{#if !motionAccess?.error}
 					<button class="bu-action" type="button" data-variant="quiet" onclick={() => motionProbe++}
@@ -2061,6 +2104,50 @@
 				<p class="faint small" id={`${advancedId}-template-note`} role="status">
 					{t(templateNote)}
 				</p>
+				{#if templateNote === 'moveSheet.templateConnect'}
+					<button
+						class="bu-action"
+						type="button"
+						data-variant="quiet"
+						onclick={() => connectForMove()}
+					>
+						{t('toolbar.connectPixelLab2')}
+					</button>
+				{:else if templateNote === 'moveSheet.templateNeedsCharacter'}
+					<details class="disclosure">
+						<summary><ChevronRight size={14} />{t('moveSheet.templateLink')}</summary>
+						<form
+							class="advanced-field"
+							onsubmit={(event) => {
+								event.preventDefault();
+								void linkStanding();
+							}}
+						>
+							<label for={`${advancedId}-character-link`}>{t('moveSheet.templateLinkInput')}</label>
+							<input
+								class="bu-input input"
+								id={`${advancedId}-character-link`}
+								bind:value={linkValue}
+								disabled={linkBusy}
+							/>
+							<button
+								class="bu-action"
+								data-variant="outline"
+								disabled={linkBusy || !linkValue.trim()}
+							>
+								{t(linkBusy ? 'moveSheet.templateChecking' : 'moveSheet.templateLink')}
+							</button>
+							{#if linkError}<p
+									class="bu-notice"
+									data-size="compact"
+									data-tone="warning"
+									role="alert"
+								>
+									{linkError}
+								</p>{/if}
+						</form>
+					</details>
+				{/if}
 			{/if}
 		</div>
 	{/if}
@@ -3103,7 +3190,7 @@
 											? t('moveSheet.pipeline.template', {
 													template: moveTemplate(motion)!.template
 												})
-											: fixedPoses(motion)
+											: builtInMotion(motion)
 												? t('moveSheet.pipeline.authored')
 												: t('moveSheet.pipeline.described'),
 										affectedMirrors

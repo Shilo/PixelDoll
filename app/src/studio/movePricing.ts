@@ -125,6 +125,39 @@ export function moveTemplate(spec: MoveFrameSpec): BaseAnim | undefined {
 		return undefined;
 	return template;
 }
+
+/** The motions of existing independent views a partial redraw will keep, including described views. */
+export function retainedTemplateRoutes(
+	manifest: Manifest,
+	id: string,
+	redraw: readonly DirectionName[]
+) {
+	const clip = manifest.rig.animations.find((animation) => animation.id === id);
+	const cells = manifest.items.find((item) => item.id === manifest.rig.baseItem)?.layers[0]
+		?.cells?.[id];
+	return manifest.rig.directions.flatMap(({ id: direction, mirrorOf }) => {
+		if (mirrorOf || redraw.includes(direction) || !cells?.[direction]?.some(Boolean)) return [];
+		const source = clip?.sources?.[direction];
+		const template = source
+			? source.motion?.match(/^managed-skeleton-v3:(.+)$/)?.[1]
+			: clip?.source?.template_animation_id;
+		return [template ?? null];
+	});
+}
+
+export function partialMoveTemplateIssue(
+	manifest: Manifest,
+	spec: MoveFrameSpec & { id: string; replace?: boolean },
+	directions: readonly DirectionName[]
+) {
+	if (!spec.replace) return;
+	const intended = moveTemplate(spec)?.template ?? null;
+	if (retainedTemplateRoutes(manifest, spec.id, directions).some((route) => route !== intended))
+		return new LocalizedError(
+			'The kept directions use a different motion. Select all directions to redraw this move.',
+			'moveSheet.templateRedrawAll'
+		);
+}
 /** Moves whose joints are known before any request: an authored action, or a move's motion imported from another body.
  *  They buy no motion request; only the body render and its checks. An authored action that a template animates instead
  *  (moveTemplate) is not fixed. */

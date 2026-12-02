@@ -323,7 +323,11 @@ function savedDetails(data: Record<string, unknown>): {
 			typeof character.id === 'string' &&
 			typeof character.looks === 'string'
 		)
-			extra.character = { id: character.id, looks: character.looks };
+			extra.character = {
+				id: character.id,
+				looks: character.looks,
+				...(character.verifyStanding === true && { verifyStanding: true })
+			};
 		else dropped = true;
 	}
 	if (skeletons !== undefined) {
@@ -1058,7 +1062,7 @@ async function pixelLab(
 		const name = projectName ?? meta.name ?? meta.character?.name ?? 'Imported character',
 			prompt = meta.prompt ?? meta.character?.prompt ?? name;
 		// For a multi-state ZIP, meta.character now describes the selected standing artwork.
-		const managedId = [meta.character?.id, meta.id, stateId].find(isCharacterId);
+		const managedId = [stateId, meta.character?.id, meta.id].find(isCharacterId);
 		const standing = async (path: string) => (await put(path))!;
 		const restId = DEFAULT_MOVE;
 		// Where each source frame landed, so a paper-doll layer drawn on it lands on the same cell.
@@ -1284,7 +1288,7 @@ async function pixelLab(
 		return {
 			format: 'pixellab',
 			project: { manifest, images },
-			extra: managedId ? { character: { id: managedId, looks: prompt } } : {},
+			extra: managedId ? { character: { id: managedId, looks: prompt, verifyStanding: true } } : {},
 			states,
 			stateId,
 			warnings: [

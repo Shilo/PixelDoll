@@ -33,7 +33,7 @@ import { CURRENT_FORMAT, type Manifest } from '../../src/lib/store/manifest.ts';
 import { base64ToBytes, makeImg, type Img } from '../../src/lib/image/png.ts';
 import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { over } from '../../src/lib/compose/compose.ts';
-import { baseHashOf, cellHash, storedCellHashes } from '../../src/lib/rig/rig.ts';
+import { baseHashOf, cellHash, DIRECTIONS, storedCellHashes } from '../../src/lib/rig/rig.ts';
 import { sha256 } from '../../src/lib/image/hash.ts';
 import { flipH } from '../../src/lib/rig/mirror.ts';
 import { itemVariantVersionInput } from '../../src/lib/items/variations.ts';
@@ -5017,6 +5017,14 @@ test('picking the opening gait template after turning Loop off keeps the templat
 	await expect(move.getByRole('button', { name: /^Generate Run/ })).toBeVisible();
 });
 
+const templateFixtureDetail = {
+	id: 'offline-repair-fixture',
+	template_id: 'mannequin',
+	rotation_urls: Object.fromEntries(
+		DIRECTIONS.map((dir) => [dir, `https://example.com/${dir}.png`])
+	)
+};
+
 test('Advanced picks a qualified template for a registered character and shows its route', async ({
 	page,
 	context
@@ -5032,7 +5040,7 @@ test('Advanced picks a qualified template for a registered character and shows i
 				}
 			});
 		if (request.method() === 'GET' && path.includes('/characters/'))
-			return route.fulfill({ json: { id: 'template-fixture' } });
+			return route.fulfill({ json: templateFixtureDetail });
 		return route.abort();
 	});
 	await page.addInitScript(() => {
@@ -5101,7 +5109,7 @@ test('a picked template reaches PixelLab as a template request', async ({
 				}
 			});
 		if (request.method() === 'GET' && path.includes('/characters/'))
-			return route.fulfill({ json: { id: 'template-fixture' } });
+			return route.fulfill({ json: templateFixtureDetail });
 		if (request.method() === 'POST' && path.endsWith('/characters/animations'))
 			motionBodies.push(request.postDataJSON() as Record<string, unknown>);
 		return route.abort();

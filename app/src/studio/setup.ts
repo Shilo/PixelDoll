@@ -222,7 +222,7 @@ export async function saveLooks(
 			);
 		previous = rec.character?.looks ?? '';
 		check?.(previous);
-		rec.character = { id: rec.character?.id ?? '', looks: looks.trim() };
+		rec.character = { ...rec.character, id: rec.character?.id ?? '', looks: looks.trim() };
 		return rec;
 	});
 	return previous;

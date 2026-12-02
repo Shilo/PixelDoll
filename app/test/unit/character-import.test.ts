@@ -162,7 +162,7 @@ test('current PixelLab multi-state ZIP preserves independent directions and spar
 		west = images.get(base.cells!.default.west![0]!)!;
 	expect(east.data).not.toEqual(west.data);
 	expect(images.get(base.cells!.default.south![0]!)!.data[(27 * 64 + 26) * 4]).toBe(100); // exact 48 -> 64 padding +8,+12
-	expect(imported.extra.character).toEqual({ id, looks: 'test base' });
+	expect(imported.extra.character).toEqual({ id, looks: 'test base', verifyStanding: true });
 	expect(m.rig.artOffset).toEqual({ south: 4, east: 4, west: 4 });
 	expect(m.rig.rest).toBeUndefined();
 	expect(imported.warnings).toEqual([]);
@@ -187,6 +187,7 @@ test('PixelLab imports retain the selected standing state ID and only use valid 
 			{ name: 'rotations/south.png', data: await encodePngBytes(sprite(100)) }
 		]);
 	expect((await readCharacterZip(await flat({}), id)).extra.character?.id).toBe(id);
+	expect((await readCharacterZip(await flat({ id: second }), id)).extra.character?.id).toBe(id);
 	expect((await readCharacterZip(await flat({ character: { id } }))).extra.character?.id).toBe(id);
 	expect((await readCharacterZip(await flat({ id }))).extra.character?.id).toBe(id);
 	expect(

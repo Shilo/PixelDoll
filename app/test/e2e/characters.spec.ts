@@ -1153,7 +1153,7 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 	const bytes = await zip([
 		{
 			name: 'metadata.json',
-			data: new TextEncoder().encode(JSON.stringify({ id: ID, name: 'Drop preview' }))
+			data: new TextEncoder().encode(JSON.stringify({ name: 'Drop preview' }))
 		},
 		{ name: 'rotations/south.png', data: await encodePngBytes(image) }
 	]);
@@ -1221,9 +1221,75 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
 	await move.getByRole('button', { name: /^Advanced/ }).click();
+	expect(requests).toEqual([]);
+	const wrongId = '00000000-0000-4000-8000-000000000001';
+	const wrongImage = makeImg(48, 48);
+	wrongImage.data.set([100, 150, 20, 255], (30 * 48 + 24) * 4);
+	const wrongZip = await zip([
+		{ name: 'metadata.json', data: new TextEncoder().encode('{}') },
+		{ name: 'rotations/south.png', data: await encodePngBytes(wrongImage) }
+	]);
+	await context.route('https://api.pixellab.ai/v2/characters/*/zip', (route) => {
+		expect(route.request().method()).toBe('GET');
+		expect(route.request().headers().authorization).toBeUndefined();
+		return route.fulfill({
+			contentType: 'application/zip',
+			body: Buffer.from(route.request().url().includes(wrongId) ? wrongZip : bytes)
+		});
+	});
+	await move.locator('summary', { hasText: 'Link PixelLab character' }).click();
+	const link = move.getByLabel('PixelLab character ID or creator link', { exact: true });
+	await link.fill(wrongId);
+	await link.press('Enter');
+	await expect(move.getByRole('alert')).toContainText('The standing views don’t match.');
+	await link.fill(`https://www.pixellab.ai/create-character/${ID}`);
+	await link.press('Enter');
 	await expect(
 		move.getByRole('combobox', { name: 'More templates', exact: true })
 	).toHaveAccessibleDescription('Connect PixelLab to check which templates you can use.');
+	const imported = await page.evaluate(async () => {
+		const db = await new Promise<IDBDatabase>((resolve, reject) => {
+			const request = indexedDB.open('pixeldoll');
+			request.onsuccess = () => resolve(request.result);
+			request.onerror = () => reject(request.error);
+		});
+		const records = await new Promise<StoredProject[]>((resolve, reject) => {
+			const request = db.transaction('projects').objectStore('projects').getAll();
+			request.onsuccess = () => resolve(request.result);
+			request.onerror = () => reject(request.error);
+		});
+		db.close();
+		return records
+			.filter((rec) => rec.manifest?.name === 'Drop preview')
+			.map((rec) => rec.character?.id);
+	});
+	expect(imported).toEqual([ID]);
+	await context.route('https://api.pixellab.ai/v2/balance', (route) =>
+		route.fulfill({
+			json: {
+				credits: { type: 'usd', usd: 0 },
+				subscription: { type: 'generations', status: 'active', generations: 100, total: 100 }
+			}
+		})
+	);
+	await context.route(`https://api.pixellab.ai/v2/characters/${ID}`, (route) =>
+		route.fulfill({
+			json: {
+				id: ID,
+				template_id: 'mannequin',
+				rotation_urls: { south: 'https://example.com/south.png' }
+			}
+		})
+	);
+	await move.getByRole('button', { name: 'Connect PixelLab…', exact: true }).click();
+	await page
+		.getByLabel('Paste your Secret API key', { exact: true })
+		.fill('test-only-not-a-real-key');
+	await page.getByRole('dialog').getByRole('button', { name: 'Connect', exact: true }).click();
+	const templates = move.getByRole('combobox', { name: 'More templates', exact: true });
+	await expect(templates).toBeEnabled();
+	await templates.selectOption('getting-up');
+	await expect(move.getByRole('button', { name: /^Generate Getting up/ })).toBeEnabled();
 	await transfer.dispose();
 	expect(requests).toEqual([]);
 });
@@ -2193,7 +2259,7 @@ test('a character picked from PixelLab gains its equipment items from the Equipm
 	await expect(dialog).not.toContainText('Set up the pose rig to fit gear');
 	await dialog.getByRole('button', { name: 'Import character', exact: true }).click();
 	await expect(page.locator('.project-btn')).toContainText('Paper hero');
-	// The equipment ZIP names no camera: the saved character keeps the picked character's.
+	// The matching artwork keeps the picked character's camera and PixelLab registration.
 	await expect
 		.poll(() =>
 			page.evaluate(
@@ -2208,7 +2274,7 @@ test('a character picked from PixelLab gains its equipment items from the Equipm
 								resolve(
 									q.result
 										.filter((value) => value?.manifest?.name === 'Paper hero')
-										.map((value) => value.manifest.rig.view)
+										.map((value) => [value.manifest.rig.view, value.character?.id])
 								);
 							};
 							q.onerror = () => reject(q.error);
@@ -2216,7 +2282,7 @@ test('a character picked from PixelLab gains its equipment items from the Equipm
 					})
 			)
 		)
-		.toEqual(['high top-down']);
+		.toEqual([['high top-down', ID]]);
 	await expect(dialog).toHaveCount(0);
 	await expect(page.getByRole('dialog', { name: 'Set up character', exact: true })).toHaveCount(0);
 });
@@ -3127,7 +3193,14 @@ test('PixelLab library connection, pagination and direct import use only free re
 			expect(req.headers().authorization).toBeUndefined();
 			return route.fulfill({ contentType: 'application/zip', body: Buffer.from(data) });
 		}
-		if (url.pathname === `/v2/characters/${ID}`) return route.fulfill({ json: { id: ID } });
+		if (url.pathname === `/v2/characters/${ID}`)
+			return route.fulfill({
+				json: {
+					id: ID,
+					template_id: 'mannequin',
+					rotation_urls: { south: 'https://example.com/south.png' }
+				}
+			});
 		return route.abort();
 	});
 	await openStudio(page, '/');
