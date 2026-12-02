@@ -11289,6 +11289,17 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(playback).toContainText('Standing · South');
 	await expect(playback.getByRole('button', { name: 'Mount settings', exact: true })).toBeVisible();
 	await expect(playback.getByRole('button', { name: 'View frames', exact: true })).toHaveCount(0);
+	const fittingStage = page.locator('.experience-stage .world-stage');
+	await fittingStage.press('f');
+	await expect(fittingStage).toHaveAttribute('data-mount', /^narrow-saddle south \d+$/);
+	const mountFrame = await fittingStage.getAttribute('data-mount');
+	await expect(fittingStage).not.toHaveAttribute('data-mount', mountFrame!, { timeout: 3500 });
+	await expect(fittingStage).toHaveAttribute('data-mount', /^narrow-saddle south \d+$/);
+	await expect(fittingStage).toHaveAttribute('data-clip', 'default');
+	await expect(fittingStage).toHaveAttribute('data-cell', '0');
+	await expect.poll(() => showsColor(blue)).toBe(true);
+	await fittingStage.press('f');
+	await expect(fittingStage).not.toHaveAttribute('data-mount');
 	await expect.poll(() => showsColor(equipmentColor)).toBe(true);
 	const headGear = section(page, 'Head').locator('button[data-tile="fixture-hat"]');
 	await section(page, 'Head').getByRole('button', { name: 'Empty head', exact: true }).click();

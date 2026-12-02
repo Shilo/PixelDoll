@@ -1703,7 +1703,7 @@
 						? airborne(actions.jump)
 							? 0 // the mount's gait holds in the air
 							: travelDelta(velocity, dt, travelRate)
-						: ui.playing && !fittingPose
+						: ui.playing
 							? dt
 							: 0;
 				delete host.dataset.mountLegs;
