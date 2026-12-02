@@ -11180,7 +11180,10 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 			'South · Original'
 		]);
 		await expect.poll(() => tryOnStageShowsColor(copy, fittedBodyColor)).toBe(true);
+		const fitBox = (await fitPreview.boundingBox())!;
+		expect(fitBox.height).toBe((await addFit.boundingBox())!.height);
 		await fitPreview.selectOption('west');
+		expect((await fitPreview.boundingBox())!.width).toBe(fitBox.width);
 		await expect(copiedStage).toHaveAttribute('data-facing', 'west');
 		await expect.poll(() => tryOnStageShowsColor(copy, rust)).toBe(true);
 		await fitPreview.selectOption('');

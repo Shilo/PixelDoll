@@ -684,6 +684,25 @@
 				</button>
 			</div>
 			{#if selected && batch.originalPose && (checkingFit || availableFits.length)}
+				{@const choices = [
+					...availableFits.map((fit) => {
+						const direction = displayDirection(fit.direction);
+						return {
+							value: fit.direction,
+							label: fit.mirrorOf
+								? t('itemDrafts.directionMirror', { direction })
+								: fit.direction === suggestedFit
+									? t('itemDrafts.directionSuggested', { direction })
+									: direction
+						};
+					}),
+					{
+						value: '',
+						label: t('itemDrafts.directionOriginal', {
+							direction: displayDirection(poseFrom(batch.key as CellKey).direction)
+						})
+					}
+				]}
 				<select
 					class="bu-select"
 					aria-label={t('itemDrafts.fitPreview')}
@@ -691,22 +710,17 @@
 					disabled={busy || checkingFit}
 					onchange={(event) => selectFit(batch, event.currentTarget.value)}
 				>
-					{#each availableFits as fit (fit.direction)}
-						<option value={fit.direction}>
-							{fit.mirrorOf
-								? t('itemDrafts.directionMirror', { direction: displayDirection(fit.direction) })
-								: fit.direction === suggestedFit
-									? t('itemDrafts.directionSuggested', {
-											direction: displayDirection(fit.direction)
-										})
-									: displayDirection(fit.direction)}
-						</option>
+					<button type="button" class="fit-select-label">
+						<selectedcontent></selectedcontent>
+						<span class="fit-select-width" aria-hidden="true">
+							{#each choices as choice (choice.value)}
+								<span>{choice.label}</span>
+							{/each}
+						</span>
+					</button>
+					{#each choices as choice (choice.value)}
+						<option value={choice.value}>{choice.label}</option>
 					{/each}
-					<option value="">
-						{t('itemDrafts.directionOriginal', {
-							direction: displayDirection(poseFrom(batch.key as CellKey).direction)
-						})}
-					</option>
 				</select>
 			{/if}
 			<ShopTileMenu
@@ -1270,7 +1284,35 @@
 		grid-template-columns: max-content minmax(0, 1fr);
 	}
 	.direction-review select {
+		align-self: stretch;
 		justify-self: end;
+		min-block-size: 44px;
+		inline-size: max-content;
+		field-sizing: fixed;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.fit-select-label,
+	.fit-select-width {
+		display: grid;
+		min-inline-size: 0;
+	}
+	.fit-select-label > *,
+	.fit-select-width > span {
+		grid-area: 1 / 1;
+	}
+	/* Size the closed picker from every option while displaying only the selected label. */
+	.fit-select-width {
+		visibility: hidden;
+		block-size: 0;
+		overflow: hidden;
+	}
+	.fit-select-label selectedcontent {
+		display: block;
+		min-inline-size: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.direction-review > :global(.tile-more) {
 		grid-area: 2 / 2;
@@ -1283,7 +1325,6 @@
 	@container (width < 240px) {
 		.direction-review select {
 			grid-area: 2 / 1 / 3 / -1;
-			justify-self: stretch;
 		}
 		.direction-review > :global(.tile-more) {
 			grid-area: 1 / 2;
