@@ -13861,8 +13861,14 @@ for (const kind of ['outfit', 'move'] as const) {
 				.getByRole('button', { name: /^Wizard hat(,|$)/ })
 				.click();
 			await equipmentMode(page, 'Outfits');
-			await page.getByRole('button', { name: 'Save current look', exact: true }).click();
-			await page.getByRole('textbox', { name: 'Outfit name' }).fill(name);
+			const saveLook = page.getByRole('button', { name: 'Save current look', exact: true });
+			const outfitName = page.getByRole('textbox', { name: 'Outfit name' });
+			await saveLook.click();
+			await outfitName.press('Escape');
+			await expect(outfitName).toHaveCount(0);
+			await expect(saveLook).toBeFocused();
+			await saveLook.click();
+			await outfitName.fill(name);
 			await page.getByRole('button', { name: 'Save', exact: true }).click();
 		} else name = 'Walk';
 		const row =
