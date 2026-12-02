@@ -3078,7 +3078,7 @@
 	},
 	"itemDrafts": {
 		"fitPreview": "Vista previa del ajuste",
-		"uncheckedFit": "Es posible que este aspecto no encaje con la pose actual. Conservar guarda el arte original para esta vista.",
+		"uncheckedFit": "Es posible que este aspecto no encaje con la pose actual.",
 		"count": {
 			"one": "{n} diseño",
 			"other": "{n} diseños"

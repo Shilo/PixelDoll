@@ -3078,7 +3078,7 @@
 	},
 	"itemDrafts": {
 		"fitPreview": "Passformvorschau",
-		"uncheckedFit": "Dieses Aussehen passt möglicherweise nicht zur aktuellen Pose. Behalten speichert das Original für diese Ansicht.",
+		"uncheckedFit": "Dieses Aussehen passt möglicherweise nicht zur aktuellen Pose.",
 		"count": {
 			"one": "{n} Look",
 			"other": "{n} Looks"

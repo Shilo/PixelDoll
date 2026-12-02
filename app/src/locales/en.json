@@ -3078,7 +3078,7 @@
 	},
 	"itemDrafts": {
 		"fitPreview": "Fit preview",
-		"uncheckedFit": "This look may not line up with the current pose. Keep saves the original artwork for this view.",
+		"uncheckedFit": "This look may not line up with the current pose.",
 		"count": {
 			"one": "{n} look",
 			"other": "{n} looks"

@@ -2993,7 +2993,7 @@
 	},
 	"itemDrafts": {
 		"fitPreview": "贴合预览",
-		"uncheckedFit": "此外观可能与当前姿势不贴合。保留会将原始图像保存到此视角。",
+		"uncheckedFit": "此外观可能与当前姿势不贴合。",
 		"count": {
 			"other": "{n} 个款式"
 		},

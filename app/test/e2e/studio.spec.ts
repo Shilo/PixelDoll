@@ -11297,10 +11297,11 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		await uncheckedLook.click();
 		const fitWarning = copiedReview.getByRole('button', { name: 'Needs a look', exact: true });
 		await expect(fitWarning).toBeVisible();
+		const warningText = 'This look may not line up with the current pose.';
 		const tileWarning = uncheckedLook.locator('[data-kind="check"]');
 		await expect(tileWarning).toBeVisible();
-		await expect(tileWarning).toHaveAttribute('title', /Keep saves the original artwork/);
-		await expect(uncheckedLook).toHaveAccessibleDescription(/Keep saves the original artwork/);
+		await expect(tileWarning).toHaveAttribute('title', warningText);
+		await expect(uncheckedLook).toHaveAccessibleDescription(warningText);
 		const wornCheck = uncheckedLook.locator('.bu-tile-check');
 		await expect(wornCheck).toBeVisible();
 		const selectedWarningX = (await tileWarning.boundingBox())!.x;
@@ -11322,19 +11323,18 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		const uncheckedTile = uncheckedLook.locator('..');
 		await uncheckedTile.getByRole('button', { name: /More options for/ }).press('Enter');
 		await expect(uncheckedTile.locator('.item-menu-marks')).toBeVisible();
-		await expect(uncheckedTile.locator('.item-menu-marks')).toContainText(
-			'Keep saves the original artwork'
-		);
+		await expect(
+			uncheckedTile.locator('.item-menu-marks li').filter({ hasText: warningText })
+		).toHaveText(warningText);
 		await copy.keyboard.press('Escape');
 		await expect(fitPreview).toHaveCount(0);
 		await expect(addFit).toBeEnabled();
 		await expect(copiedStage).toHaveAttribute('data-facing', 'west');
 		await expect.poll(() => tryOnStageShowsColor(copy, blue)).toBe(true);
 		await fitWarning.hover();
-		const details = copy
-			.getByRole('tooltip')
-			.filter({ hasText: 'Keep saves the original artwork' });
+		const details = copy.getByRole('tooltip').filter({ hasText: warningText });
 		await expect(details).toBeVisible();
+		await expect(details).toHaveText(warningText);
 		await copy.keyboard.press('Escape');
 		await expect(details).toBeHidden();
 		await fitWarning.click();

@@ -3078,7 +3078,7 @@
 	},
 	"itemDrafts": {
 		"fitPreview": "Uyum önizlemesi",
-		"uncheckedFit": "Bu görünüm mevcut duruşa uymayabilir. Sakla, bu görünüm için orijinal çizimi kaydeder.",
+		"uncheckedFit": "Bu görünüm mevcut duruşa uymayabilir.",
 		"count": {
 			"one": "{n} tasarım",
 			"other": "{n} tasarım"
