@@ -12,7 +12,7 @@ import { blobReferences } from '../store/incompatible.ts';
 import { manifestShape } from '../store/import.ts';
 import { CURRENT_FORMAT, supportedFormat } from '../store/manifest.ts';
 import type { StoredProject } from '../store/project.ts';
-import { retainShopDirectionSource } from '../store/shop-batches.ts';
+import { retainShopDirectionSource, shopDirectionSource } from '../store/shop-batches.ts';
 import {
 	deletedEntry,
 	listEntries,
@@ -73,6 +73,10 @@ async function readSetupSource(id: string, reviving: boolean) {
 	return revivedCharacters([...projects.values()], id)[0]?.before;
 }
 
+const directionsChanged = (before: StoredProject, after: StoredProject) =>
+	stableStringify(before.manifest.rig.directions) !==
+	stableStringify(after.manifest.rig.directions);
+
 async function preparePulledSetup(id: string, expected: unknown, pulled: StoredProject) {
 	const registration = pulled.character?.id;
 	if (
@@ -92,18 +96,22 @@ async function preparePulledSetup(id: string, expected: unknown, pulled: StoredP
 		before &&
 		before.character?.id !== registration &&
 		registrations.some((hash) => !oldRegistrations.has(hash))
-			? await prepareRigSetupLooks(before, pulled)
+			? await prepareRigSetupLooks(
+					before,
+					// A direction edit pins the old pose for review. Only the registration changes in that view.
+					directionsChanged(before, pulled) ? { ...pulled, ...shopDirectionSource(before) } : pulled
+				)
 			: undefined;
 	const snapshot =
 		before && stableStringify({ body: syncedBody(before), looks: before.itemVariations });
-	return (local: StoredProject | undefined, record: StoredProject) => {
+	return (local: StoredProject | undefined) => {
 		// Paid data can change without invalidating the engine's shared-body comparison.
 		if (
 			(local && stableStringify({ body: syncedBody(local), looks: local.itemVariations })) !==
 			snapshot
 		)
 			throw new Refused();
-		updateLooks?.(record);
+		return updateLooks;
 	};
 }
 
@@ -113,6 +121,34 @@ function hasUnloadSnapshot(id: string): boolean {
 	} catch {
 		return false; // storage is unavailable, so the tab could not keep an unload snapshot
 	}
+}
+
+/** The pieces of a move that share one coordinate system and one set of body frames. */
+function moveArt(record: StoredProject) {
+	const { rig, items } = record.manifest;
+	const base = items.find(({ id }) => id === rig.baseItem);
+	const skeletons = new Map<string, Record<string, unknown>>();
+	for (const [key, pose] of Object.entries(record.skeletons ?? {})) {
+		const move = key.split('/', 1)[0];
+		const poses = skeletons.get(move) ?? {};
+		poses[key] = pose;
+		skeletons.set(move, poses);
+	}
+	return new Map(
+		rig.animations.map((clip) => [
+			clip.id,
+			stableStringify([
+				clip.cells,
+				clip.source,
+				clip.sources,
+				base?.layers.map((layer) => [layer.id, layer.cells?.[clip.id]]),
+				Object.fromEntries(
+					Object.entries(rig.anchors ?? {}).map(([name, track]) => [name, track?.[clip.id]])
+				),
+				skeletons.get(clip.id)
+			])
+		])
+	);
 }
 
 export const pixeldollLibrary: Library = {
@@ -171,7 +207,7 @@ export const pixeldollLibrary: Library = {
 			])
 		);
 		const pulled = next as StoredProject | undefined;
-		const write = (updateLooks?: Awaited<ReturnType<typeof preparePulledSetup>>) =>
+		const write = (checkSetupSource?: Awaited<ReturnType<typeof preparePulledSetup>>) =>
 			db.editIdleCharacter(
 				id,
 				'restore',
@@ -212,6 +248,7 @@ export const pixeldollLibrary: Library = {
 						local.character?.id !== pulled.character?.id
 					)
 						throw new Refused();
+					const updateLooks = checkSetupSource?.(local);
 					const kept: Record<string, unknown> = {};
 					for (const field of LOCAL_FIELDS)
 						if (local?.[field] !== undefined) kept[field] = local[field];
@@ -221,13 +258,9 @@ export const pixeldollLibrary: Library = {
 						id,
 						savedAt: new Date().toISOString()
 					} as StoredProject;
-					updateLooks?.(local, updated);
-					if (
-						local &&
-						stableStringify(local.manifest.rig.directions) !==
-							stableStringify(pulled.manifest.rig.directions)
-					)
+					if (local && directionsChanged(local, pulled))
 						retainShopDirectionSource(updated.itemVariations, local);
+					updateLooks?.(updated);
 					if (revived.length) {
 						restoreDeletedDrafts(
 							projects,
@@ -299,8 +332,12 @@ export const pixeldollLibrary: Library = {
 	},
 	checkMerge(body, a, b) {
 		if (body === a || body === b) return true;
-		const { manifest: merged, dress } = body as StoredProject;
+		const record = body as StoredProject;
+		const { manifest: merged, dress } = record;
 		const parents = [a as StoredProject | undefined, b as StoredProject | undefined];
+		const previousArt = parents.map((parent) => parent && moveArt(parent));
+		for (const [clip, art] of moveArt(record))
+			if (!previousArt.some((source) => source?.get(clip) === art)) return false;
 		const base = merged.items.find(({ id }) => id === merged.rig.baseItem);
 		for (const clip of merged.rig.animations) {
 			for (const { id: direction } of merged.rig.directions) {

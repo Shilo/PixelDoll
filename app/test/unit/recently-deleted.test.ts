@@ -850,6 +850,7 @@ test.each([
 	'live',
 	'revival',
 	'saved directions',
+	'setup and direction edit',
 	'concurrent edit',
 	'category edit',
 	'plain link'
@@ -860,6 +861,13 @@ test.each([
 	delete local.manifest.rig.template;
 	local.setupReceipt = 'local-setup-receipt';
 	const batch = local.itemVariations![batchId];
+	const base = (project: StoredProject) =>
+		project.manifest.items.find(({ id }) => id === project.manifest.rig.baseItem)!;
+	if (scenario === 'setup and direction edit') {
+		local.manifest.rig.directions.push({ id: 'north' });
+		const cells = base(local).layers[0].cells!.rest;
+		cells.north = [...cells.south!];
+	}
 	if (scenario === 'saved directions')
 		batch.directionSource = { manifest: structuredClone(local.manifest), skeletons: {} };
 	const source = { ...local, ...batch.directionSource };
@@ -873,17 +881,19 @@ test.each([
 	pulled.character = { id: 'new-registration', looks: 'Original character' };
 	pulled.manifest.rig.template = 'mannequin';
 	pulled.skeletons = {};
+	if (scenario === 'setup and direction edit') {
+		pulled.manifest.rig.directions.pop();
+		delete base(pulled).layers[0].cells!.rest.north;
+	}
 	if (scenario !== 'plain link')
-		pulled.manifest.items
-			.find(({ id }) => id === pulled.manifest.rig.baseItem)!
-			.provenance.push({
-				endpoint: '/create-character-v3',
-				params: { template_id: 'mannequin', direction_images: { east: { $blob: 'east' } } },
-				seed: 1,
-				requestHash: `sha256:${'c'.repeat(64)}`,
-				createdAt: pulled.savedAt,
-				produced: []
-			});
+		base(pulled).provenance.push({
+			endpoint: '/create-character-v3',
+			params: { template_id: 'mannequin', direction_images: { east: { $blob: 'east' } } },
+			seed: 1,
+			requestHash: `sha256:${'c'.repeat(64)}`,
+			createdAt: pulled.savedAt,
+			produced: []
+		});
 	if (scenario === 'category edit')
 		pulled.manifest.slots.find(({ id }) => id === batch.plan.spec.slot)!.z++;
 	if (scenario === 'revival') {
@@ -920,7 +930,14 @@ test.each([
 	expect(paid.receiptId).toBe(batch.receiptId);
 	expect(paid.acceptedArt).toEqual(batch.acceptedArt);
 	expect(paid.plan.requestHash).toBe(batch.plan.requestHash);
-	expect(paid.directionSource).toEqual(batch.directionSource);
+	if (scenario === 'setup and direction edit') {
+		expect(paid.directionSource?.manifest.rig).toEqual(local.manifest.rig);
+		expect(paid.directionSource?.manifest.items).toEqual([base(local)]);
+		expect(paid.directionSource?.skeletons).toEqual(local.skeletons);
+		await expect(assertItemVariantPlan(updated, paid.plan)).rejects.toMatchObject({
+			translation: { key: 'itemRoute.errors.variantChanged' }
+		});
+	} else expect(paid.directionSource).toEqual(batch.directionSource);
 	expect(updatedFinish.calls).toEqual(finish.calls);
 	expect(updated.setupReceipt).toBe(local.setupReceipt);
 });

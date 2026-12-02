@@ -281,9 +281,12 @@ export class Engine {
 			return false;
 		if (next !== current) {
 			const art = next === undefined ? new Map() : await this.download(this.library.refs(next));
-			if (!art || !(await this.library.apply(record, current, next, art))) return false;
+			if (!art || (!saved.path.length && !(await this.preserveDisplaced(record, current))))
+				return false;
+			if (!(await this.library.apply(record, current, next, art))) return false;
 		}
-		meta.conflicts = meta.conflicts.filter((n) => noteKey(n) !== noteKey(note));
+		const resolved = state.records[record];
+		resolved.conflicts = resolved.conflicts.filter((n) => noteKey(n) !== noteKey(note));
 		await this.save();
 		return true;
 	}
@@ -358,6 +361,12 @@ export class Engine {
 		const art = await this.download(this.library.refs(rev.body));
 		if (!art) return false;
 		const current = bodies.get(record);
+		if (!(await this.preserveDisplaced(record, current))) return false;
+		return this.library.apply(record, current, structuredClone(rev.body), art);
+	}
+
+	/** Preserve the working version before replacing it through a restore or a conflict choice. */
+	private async preserveDisplaced(record: string, current: unknown): Promise<boolean> {
 		const meta = this.state.records[record];
 		const conflicts = meta?.conflicts ?? [];
 		const digest = await digestOf(current, conflicts);
@@ -376,7 +385,7 @@ export class Engine {
 			this.state.records[record] = { ...meta, base: previous.id, digest, conflicts };
 			await this.save();
 		}
-		return this.library.apply(record, current, structuredClone(rev.body), art);
+		return true;
 	}
 
 	// ---- state ----

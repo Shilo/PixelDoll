@@ -59,8 +59,48 @@ test('concurrent moves keep their clip definitions and body frames together', as
 	}
 	expect(b.library.records.get(id)).toEqual(live);
 	expect((await b.engine.conflicts()).get(id)).toEqual([note]);
+	const beforeResolution = await b.engine.history(id);
+	const local = structuredClone(live);
+	local.manifest.name = 'Saved after the conflict appeared';
+	b.library.records.set(id, local);
 	expect(await b.engine.resolve(id, note!, 'other')).toBe(true);
 	expect(b.library.records.get(id)).toEqual(note!.b);
+	const previous = (await b.engine.history(id)).find(
+		(version) => !beforeResolution.some(({ id }) => id === version.id)
+	);
+	expect(previous).toBeDefined();
+	expect(await b.engine.restore(id, previous!.id)).toBe(true);
+	expect(b.library.records.get(id)).toEqual(local);
+});
+
+test('same-length move replacements retain the frames and pose data of one complete version', async () => {
+	const { a, b, id } = await devices();
+	const initial = a.library.records.get(id) as StoredProject;
+	const { items, rig } = initial.manifest;
+	const base = items.find(({ id }) => id === rig.baseItem)!;
+	rig.animations.push(...['walk', 'jump'].map((id) => ({ ...rig.animations[0], id })));
+	for (const name of ['walk', 'jump']) base.layers[0].cells![name] = base.layers[0].cells!.rest;
+	a.library.records.set(id, initial);
+	expect(await a.engine.sync()).toBe('synced');
+	expect(await b.engine.sync()).toBe('synced');
+
+	const replaceMove = (d: typeof a, name: string) => {
+		const record = structuredClone(initial);
+		const { items, rig } = record.manifest;
+		const clip = rig.animations.find(({ id }) => id === name)!;
+		clip.source = { endpoint: 'replacement' };
+		const body = items.find(({ id }) => id === rig.baseItem)!;
+		body.layers[0].cells![name] = items.find(({ id }) => id === 'hat')!.layers[0].cells!.rest;
+		d.library.records.set(id, record);
+		return record;
+	};
+	const aEdit = replaceMove(a, 'walk');
+	const bEdit = replaceMove(b, 'jump');
+	expect(await a.engine.sync()).toBe('synced');
+	expect(await b.engine.sync()).toBe('conflict');
+
+	const note = (await b.engine.conflicts()).get(id)?.find(({ path }) => !path.length);
+	expect([note?.a, note?.b]).toEqual(expect.arrayContaining([aEdit, bEdit]));
 });
 
 test('equipping an outfit-only item conflicts with removing its last saved outfit', async () => {
