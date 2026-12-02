@@ -11,7 +11,15 @@ import { cellHash, DIRECTIONS, type Keypoint } from '../../src/lib/rig/rig.ts';
 import { fromApi, LABELS } from '../../src/lib/rig/poses.ts';
 import { toChroma } from '../../src/lib/image/chroma.ts';
 import { over } from '../../src/lib/compose/compose.ts';
-import { cutGrid, HAND_MARK, itemRoute, packGrid, padImg } from '../../src/lib/items/items.ts';
+import {
+	cutGrid,
+	HAND_MARK,
+	itemRoute,
+	packGrid,
+	padImg,
+	registerTryOnFrame,
+	translate
+} from '../../src/lib/items/items.ts';
 import { clipAppearanceFindings } from '../../src/lib/items/appearance-findings.ts';
 import { acceptQa } from '../../src/lib/items/qa-summary.ts';
 import {
@@ -939,6 +947,73 @@ test('packs the maximum variation sheet at each tier even when the source pose h
 	expect(quoteItemVariants(ctx, 'torso_inner', 257)).toBeNull();
 });
 
+test('Try on fits armor and pants to the mannequin at its original scale', async () => {
+	const { ctx } = await fixture();
+	shopStanding(ctx);
+	for (const [slot, count, fit] of [
+		['torso_inner', 64, 'Fit the garment to the existing shoulders and torso.'],
+		['legs', 3, 'Fit the waistband to the existing hips.'],
+		['head', 1, 'Center the design on the existing head']
+	] as const) {
+		const { request } = await planItemVariants(
+			ctx,
+			{ name: 'Look', slot, prompt: 'steel armor', count },
+			29
+		);
+		const { description } = request.body as InpaintV3 | EditAnimationV2;
+		expect(description).toContain(fit);
+		expect(description).toContain('original pixel scale');
+		expect(description).not.toContain('Vary the cut, proportions');
+	}
+});
+
+test('Try on keeps front-facing capes behind the mannequin without giving rear views front instructions', async () => {
+	const { ctx } = await fixture();
+	shopStanding(ctx);
+	const planCape = async (count: number) => {
+		const { request } = await planItemVariants(
+			ctx,
+			{ name: 'Cape', slot: 'back', prompt: 'red cape', count },
+			29
+		);
+		return (request.body as InpaintV3 | EditAnimationV2).description;
+	};
+	for (const count of [1, 3]) {
+		expect(await planCape(count)).toContain('The gear hangs behind the torso and arms');
+	}
+	const rig = ctx.rec.manifest.rig;
+	rig.directions = [{ id: 'north' }];
+	const body = ctx.rec.manifest.items[0].layers[0];
+	body.cells!.default!.north = body.cells!.default!.south;
+	expect(await planCape(3)).not.toContain('Keep the original front of the character visible');
+});
+
+test('Try on keeps intentionally wide gear, clipped cells and weak alignment evidence as returned', async () => {
+	const { ctx, dressed } = await fixture();
+	const base = ctx.project.images.get(ctx.rec.manifest.rig.baseHash)!;
+	const wide = structuredClone(dressed);
+	paint(wide, 5, 5, 20, 3, [225, 140, 20]);
+	expect(registerTryOnFrame(base, wide, 'green')).toBe(wide);
+	const againstSeam = translate(dressed, 2, -1);
+	paint(againstSeam, 31, 12, 1, 1, [225, 140, 20]);
+	expect(registerTryOnFrame(base, againstSeam, 'green')).toBe(againstSeam);
+	const tooCovered = makeImg(32, 32);
+	paint(tooCovered, 12, 9, 13, 17, [220, 80, 50]);
+	paint(tooCovered, 16, 6, 3, 3, [10, 210, 10]);
+	expect(registerTryOnFrame(base, tooCovered, 'green')).toBe(tooCovered);
+
+	const rectangle = makeImg(32, 32);
+	paint(rectangle, 10, 8, 10, 14, [170, 130, 90]);
+	const occluded = makeImg(32, 32);
+	paint(occluded, 11, 8, 10, 14, [220, 80, 50]);
+	paint(occluded, 18, 8, 2, 14, [10, 210, 10]);
+	expect(registerTryOnFrame(rectangle, occluded, 'green')).toBe(occluded);
+
+	const atFloor = makeImg(32, 32);
+	paint(atFloor, 12, 19, 8, 13, [10, 210, 10]);
+	expect(registerTryOnFrame(atFloor, translate(atFloor, 0, -1), 'green')).toEqual(atFloor);
+});
+
 test('referenced looks price a protected source cell and publish only the selected dressed frame', async () => {
 	const f = await fixture();
 	shopStanding(f.ctx);
@@ -978,7 +1053,7 @@ test('referenced looks price a protected source cell and publish only the select
 			expect(frames).toHaveLength(2);
 			expect(description).toContain('Frame 2 is the only target');
 			expect(await decoded(frames[0].image.base64)).toEqual(expectedReference);
-			ledger.output = async () => [expectedReference, f.dressed];
+			ledger.output = async () => [expectedReference, translate(f.dressed, -2, 1)];
 		} else {
 			const { inpainting_image, mask_image } = request.body as InpaintV3;
 			const cols = count === 3 ? 2 : 3;
@@ -992,7 +1067,11 @@ test('referenced looks price a protected source cell and publish only the select
 			);
 			const grid = packGrid(
 				Array.from({ length: total }, (_, index) =>
-					index === 0 ? expectedReference : index === count ? f.dressed : f.missing
+					index === 0
+						? expectedReference
+						: index === count
+							? translate(f.dressed, -2, 1)
+							: f.missing
 				),
 				Array<null>(total).fill(null),
 				cols
@@ -1137,7 +1216,7 @@ test('finishing one indexed variation preserves its selected pixels and buys onl
 	});
 
 	const grid = packGrid([f.missing, f.missing, f.dressed, f.missing], Array(4).fill(null), 2);
-	ledger.output = async () => [grid.image];
+	ledger.output = async () => [translate(grid.image, 2, -1)];
 	const receipt = await queue.enqueue(request, { label: 'Variation set' });
 	receipt.requestHash = plan.requestHash;
 	const first = await draftItemVariant(f.ctx, plan, receipt.id, 0, 'first'),
@@ -1146,6 +1225,11 @@ test('finishing one indexed variation preserves its selected pixels and buys onl
 	const preview = await evaluateItem(selected, f.ctx);
 	const selection = preview.cells.find((cell) => cell.key === plan.cell)!;
 	expect(selection.area).toBeGreaterThan(area);
+	expect(selection.out).toEqual(f.dressed);
+	const oldPlan = { ...plan };
+	delete oldPlan.register;
+	const old = await draftItemVariant(f.ctx, oldPlan, receipt.id, 2, 'old');
+	expect((await evaluateItem(old, f.ctx)).cells[0].out).toEqual(translate(f.dressed, 2, -1));
 
 	const full = await finishItemVariant(f.ctx, JSON.parse(JSON.stringify(selected)));
 	full.activityScope = 'item-variation:selected';
@@ -1153,7 +1237,8 @@ test('finishing one indexed variation preserves its selected pixels and buys onl
 		projectId: full.rigId,
 		admit: () => undefined
 	}));
-	ledger.output = async (req) => (req.body as EditAnimationV2).frames.map(() => f.missing);
+	ledger.output = async (req) =>
+		(req.body as EditAnimationV2).frames.map(() => translate(f.missing, -2, 1));
 	const enqueue = vi.spyOn(queue, 'enqueue');
 	const result = (await runItem(full, f.ctx, { admission }))!;
 	expect(admission.mock.calls).toEqual([[1]]);
@@ -1172,6 +1257,7 @@ test('finishing one indexed variation preserves its selected pixels and buys onl
 	expect(result.cells.find((cell) => cell.key === plan.cell)?.layer.data).toEqual(
 		selection.layer.data
 	);
+	expect(result.cells.find((cell) => cell.key === 'default/east/0')?.out).toEqual(f.missing);
 	const { item } = await acceptItem(full, f.ctx, result);
 	expect(item.dressed?.south).toBe(await cellHash(f.dressed));
 	expect(item.coverage).toEqual([

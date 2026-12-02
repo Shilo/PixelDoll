@@ -622,7 +622,8 @@ test('full screen stays reachable from the header or More on narrow and landscap
 			if (studio) await page.locator('.customize-action').click();
 			const toggle = page.getByRole('button', { name: 'Enter full screen', exact: true });
 			const more = page.getByRole('button', { name: 'More options', exact: true });
-			if (!(await toggle.isVisible())) await more.click();
+			const headerAction = page.locator('[data-trail="toolbar.fullscreen"]');
+			if (!(await headerAction.isVisible())) await more.click();
 			await expect(toggle).toBeInViewport();
 			const box = (await toggle.boundingBox())!;
 			expect(box.width).toBeGreaterThanOrEqual(44);
@@ -634,8 +635,10 @@ test('full screen stays reachable from the header or More on narrow and landscap
 				.poll(() => page.evaluate(() => document.fullscreenElement === document.documentElement))
 				.toBe(true);
 			const exit = page.getByRole('button', { name: 'Exit full screen', exact: true });
-			if (!(await exit.isVisible())) await more.click();
+			// Fullscreen enters before the button label updates. Choose its placement independently.
+			if (!(await headerAction.isVisible())) await more.click();
 			await exit.click();
+			await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
 			if (studio) await page.locator('.header-back').click();
 		}
 	}
@@ -877,10 +880,8 @@ test('screen transitions preserve world keyboard focus while creator fields rema
 	for (const mode of ['Preview', 'Top-down', 'Side-scroller']) {
 		await page.getByRole('button', { name: mode, exact: true }).click();
 		// A dress step to undo, made with Equipped's Random look; the bar's history keeps the world's focus.
-		await page
-			.locator('.equipped-section')
-			.getByRole('button', { name: 'Random look', exact: true })
-			.click();
+		await page.getByRole('button', { name: 'More actions for Equipped', exact: true }).click();
+		await page.getByRole('menuitem', { name: 'Random look', exact: true }).click();
 		await world(page).focus();
 		await page.keyboard.down('a');
 		await expect(world(page)).toHaveAttribute('data-facing', 'west');
@@ -3835,10 +3836,11 @@ test('category menu Random is one named undo step and Equipped keeps Random look
 	await page
 		.locator('#wardrobe-list')
 		.evaluate((list) => list.scrollTo({ top: 0, behavior: 'instant' }));
-	await page
-		.locator('.equipped-section')
-		.getByRole('button', { name: 'Random look', exact: true })
-		.click();
+	const equippedMore = page.getByRole('button', { name: 'More actions for Equipped', exact: true });
+	await page.mouse.move(0, 0);
+	await expect(equippedMore).toHaveCSS('opacity', '1');
+	await equippedMore.click();
+	await page.getByRole('menuitem', { name: 'Random look', exact: true }).click();
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
 	const menu = page.locator('#experience-options');
 	await expect(menu.getByRole('button', { name: 'Undo Random look', exact: true })).toBeEnabled();

@@ -8,7 +8,13 @@ import { cellImg, composeCell } from '../lib/compose/compose.ts';
 import { editGens, putItem } from '../lib/items/items.ts';
 import { requireSlot, slotLadder, SLOTS } from '../lib/items/slots.ts';
 import { fitStandingDirection } from '../lib/rig/directions.ts';
-import { cellHash, DEFAULT_MOVE, matchesStanding, PORTRAIT_FACINGS } from '../lib/rig/rig.ts';
+import {
+	cellHash,
+	cellKey,
+	DEFAULT_MOVE,
+	matchesStanding,
+	PORTRAIT_FACINGS
+} from '../lib/rig/rig.ts';
 import {
 	assertItemVariantPlan,
 	changedItemVariant,
@@ -120,6 +126,7 @@ type Quote = {
 type FinishOffer = { name: string; gens: number; frames: number; tier: number; signature: string };
 type Preview = {
 	originalPose?: true;
+	fitted?: true;
 	projectId: string;
 	version?: string;
 	project: Project;
@@ -290,10 +297,14 @@ export function itemVariationSaving(candidateId: string) {
 export function clearItemVariationPreview() {
 	currentPreview = undefined;
 }
-export function compareItemVariationBatch(batchId: string, empty = false) {
+export function compareItemVariationBatch(batchId: string, empty = false, key?: CellKey) {
 	const batch = cache.get(doc.id)?.find((entry) => entry.id === batchId);
-	currentPreview = batch && itemVariationBaseline(batch.slot, batch.key as CellKey, empty);
+	currentPreview =
+		batch &&
+		((key ? itemVariationBaseline(batch.slot, key, empty) : undefined) ??
+			itemVariationBaseline(batch.slot, batch.key as CellKey, empty));
 }
+
 export function itemVariationReviewPoses(candidateId: string) {
 	return reviews.get(reviewKey(doc.id, candidateId))?.result.cells.map(({ key }) => key) ?? [];
 }
@@ -376,6 +387,7 @@ export function previewDirectionFit(fit: DirectionLookFit) {
 	const manifest = structuredClone(ctx.project.manifest);
 	putItem(manifest, fit.item, [...slotLadder(manifest.rig), requireSlot(manifest, fit.item.slot)]);
 	currentPreview = {
+		fitted: true,
 		projectId: ctx.rec.id,
 		version: fit.version,
 		slot: fit.item.slot,
@@ -645,12 +657,16 @@ function publishViews(projectId: string, batches: BatchView[], seen: Map<string,
 	}
 	if (batches.length) cache.set(projectId, batches);
 	else cache.delete(projectId);
-	if (
-		currentPreview?.projectId === projectId &&
-		currentPreview.item &&
-		!reviews.has(reviewKey(projectId, currentPreview.item))
-	)
-		clearItemVariationPreview();
+	const preview = currentPreview;
+	if (preview?.projectId !== projectId || !preview.item || preview.fitted) return;
+	const batch = batches.find(({ candidates }) => candidates.some(({ id }) => id === preview.item));
+	if (!batch) clearItemVariationPreview();
+	else
+		previewItemVariation(
+			batch.id,
+			preview.item,
+			cellKey(preview.clip, preview.direction, preview.cell) as CellKey
+		);
 }
 export async function refreshItemVariations(projectId: string, known?: StoredProject) {
 	if (!projectId || projectId.startsWith('fixture:')) return;

@@ -2277,6 +2277,9 @@ test.describe('Wardrobe favorites', () => {
 		await expect(tiles).toHaveCount(2);
 		await expect(section(page, 'Head')).toBeVisible();
 		await expect(section(page, 'Hair')).toBeVisible();
+		await expect(
+			section(page, 'Head').getByRole('button', { name: 'New head item', exact: true })
+		).toBeVisible();
 		const headHeader = section(page, 'Head').getByRole('button', { name: 'Head', exact: true });
 		const headCount = headHeader.locator('.bu-section-count [aria-hidden]');
 		const headBox = (await headHeader.boundingBox())!;
@@ -3515,7 +3518,13 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	expect(await wardrobeList.evaluate((list) => list.scrollTop)).toBe(0);
 	const headMore = section(page, 'Head').getByRole('button', { name: 'More actions for Head' });
 	const headMenu = page.locator('#slot-menu');
-	await expect(page.locator('.overview-head .section-more')).toHaveCount(0);
+	const equippedMore = page.getByRole('button', { name: 'More actions for Equipped', exact: true });
+	const equippedMenu = page.getByRole('menu', { name: 'Actions for Equipped', exact: true });
+	await page.getByRole('button', { name: 'More options', exact: true }).focus();
+	await page.mouse.move(0, 0);
+	await expect(equippedMore).toHaveCSS('opacity', '0');
+	await equipped.locator('[data-equipped-slot="head"]').hover();
+	await expect(equippedMore).toHaveCSS('opacity', '1');
 	await expect(section(page, 'Head').getByRole('button', { name: 'Random head item' })).toHaveCount(
 		0
 	);
@@ -3542,9 +3551,20 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	assert.equal(await pressed('Empty head'), 'false');
 	await page.getByRole('button', { name: /^Undo/ }).click();
 	assert.equal(await pressed('Empty head'), 'true');
-	await page.getByRole('button', { name: 'Take off all', exact: true }).click();
+	await equippedMore.click({ button: 'right' });
+	await expect(
+		equippedMenu.getByRole('menuitem', { name: 'Random look', exact: true })
+	).toBeFocused();
+	await page.keyboard.press('Escape');
+	await equippedMore.press('Shift+F10');
+	await equippedMenu.getByRole('menuitem', { name: 'Take off all', exact: true }).click();
 	await expect(equipped.getByRole('button', { name: /: empty$/ })).toHaveCount(10);
-	await expect(page.getByRole('button', { name: 'Take off all', exact: true })).toHaveCount(0);
+	await expect(equippedMore).toBeFocused();
+	await equippedMore.click();
+	await expect(
+		equippedMenu.getByRole('menuitem', { name: 'Take off all', exact: true })
+	).toHaveCount(0);
+	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: /^Undo/ }).click();
 	await expect(
 		equipped.getByRole('button', { name: 'Hair: Messy brown hair', exact: true })
@@ -3561,9 +3581,16 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	assert.equal(await pressed('Steel longsword'), 'true');
 	await equipmentGroup(page, 'Off hand');
 	await expect(page.getByRole('heading', { name: 'Off hand', exact: true })).toBeVisible();
-	// The empty slot has one New tile and no duplicate header action.
+	// Both the empty category's New tile and its persistent header plus target Off hand.
 	await expect(page.getByRole('group', { name: 'Off hand items', exact: true })).toHaveText('New');
-	await expect(page.getByRole('button', { name: 'New off hand item', exact: true })).toHaveCount(1);
+	const offHandPlus = page
+		.locator('[data-group="off_hand"] .wardrobe-section-head')
+		.getByRole('button', { name: 'New off hand item', exact: true });
+	await expect(offHandPlus).toBeVisible();
+	await offHandPlus.click();
+	const demoNewItem = page.getByRole('dialog', { name: 'New item', exact: true });
+	await expect(demoNewItem).toBeVisible();
+	await demoNewItem.getByRole('button', { name: 'Close', exact: true }).click();
 	await page.getByRole('button', { name: 'More actions for Off hand', exact: true }).click();
 	await expect(headMenu.getByRole('menuitem', { name: 'Hide slot' })).toBeEnabled();
 	await expect(headMenu.getByRole('menuitem', { name: /Random|Take off/ })).toHaveCount(0);
@@ -4196,14 +4223,12 @@ for (const [name, viewport] of [
 				).toBeVisible();
 				await p.keyboard.press('Escape');
 			}
-			// Random look sits in Wardrobe's Equipped header at every size.
+			// Random look is reachable from Equipped's menu at every size.
 			await p
 				.locator('#wardrobe-list')
 				.evaluate((list) => list.scrollTo({ top: 0, behavior: 'instant' }));
-			await p
-				.locator('.equipped-section')
-				.getByRole('button', { name: 'Random look', exact: true })
-				.click();
+			await p.getByRole('button', { name: 'More actions for Equipped', exact: true }).click();
+			await p.getByRole('menuitem', { name: 'Random look', exact: true }).click();
 			// Narrow phones keep Undo in More.
 			if (await p.locator('.header-undo').isVisible())
 				assert.ok(
@@ -10476,6 +10501,18 @@ test('paid item repair review survives reload and both decisions send no extra r
 	expect(posts).toEqual(['/v2/inpaint-v3', '/v2/inpaint-v3', '/v2/edit-images-v2']);
 });
 
+function tryOnStageShowsColor(page: Page, color: number[]) {
+	return page
+		.locator('.experience-stage .world-actors')
+		.evaluate((canvas: HTMLCanvasElement, [r, g, b, a]) => {
+			const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+			for (let i = 0; i < data.length; i += 4)
+				if (data[i] === r && data[i + 1] === g && data[i + 2] === b && data[i + 3] === a)
+					return true;
+			return false;
+		}, color);
+}
+
 test('item drafts share one paid request and saved looks survive backup, adding and reloading', async ({
 	browser,
 	page,
@@ -10656,12 +10693,25 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	const batchName = 'Tailored trousers';
 	const batch = page.locator('button[data-item-draft-case]').filter({ hasText: batchName });
 	const tryOnHeader = page.locator('[data-try-on-header]');
-	await expect(page.locator('.overview-head .section-more')).toHaveCount(0);
+	const tryOnMore = tryOnHeader.getByRole('button', {
+		name: 'More actions for Try on',
+		exact: true
+	});
+	const tryOnMenu = page.getByRole('menu', { name: 'Actions for Try on', exact: true });
 	const newLooks = tryOnHeader.getByRole('button', { name: 'New looks', exact: true });
 	const closeLooks = tryOnHeader.getByRole('button', { name: 'Close', exact: true });
 	const newLooksTile = page.locator('[data-trail="shop.newDrafts"]');
-	const randomLook = tryOnHeader.getByRole('button', { name: 'Random look', exact: true });
-	const takeOffLook = tryOnHeader.getByRole('button', { name: 'Take off', exact: true });
+	const randomLook = tryOnMenu.getByRole('menuitem', { name: 'Random look', exact: true });
+	const takeOffLook = tryOnMenu.getByRole('menuitem', { name: 'Take off', exact: true });
+	const chooseLookAction = async (action: Locator) => {
+		await tryOnMore.click();
+		await action.click();
+	};
+	const expectNoTakeOff = async () => {
+		await tryOnMore.click();
+		await expect(takeOffLook).toHaveCount(0);
+		await page.keyboard.press('Escape');
+	};
 	const saved = section(page, 'Legs').locator('button[data-tile]').filter({ hasText: batchName });
 	const form = page.getByRole('form', { name: 'New looks', exact: true });
 	const tierNotice = form.getByText('PixelLab Tier 2 required', { exact: true });
@@ -10671,8 +10721,10 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(newLooksTile).toBeVisible();
 	await expect(newLooks).toBeEnabled();
 	await expect(tryOnHeader.locator('.bu-section-count > [aria-hidden]')).toHaveText('0');
+	await tryOnMore.click();
 	await expect(randomLook).toBeDisabled();
 	await expect(takeOffLook).toHaveCount(0);
+	await page.keyboard.press('Escape');
 	async function requestPreviews(rememberedCount: string) {
 		if (!(await form.isVisible())) await newLooksTile.click();
 		await expect(closeLooks).toHaveAttribute('aria-expanded', 'true');
@@ -10757,7 +10809,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await batch.click();
 	await expect(review).toHaveCount(0);
 	await expect(batch).not.toHaveAttribute('data-selected');
-	await randomLook.click();
+	await chooseLookAction(randomLook);
 	await expect(review.getByRole('button', { name: 'Back', exact: true })).toHaveCount(0);
 	const drafts = review.getByRole('group', { name: 'Looks', exact: true });
 	const candidate = (index: number) =>
@@ -10774,25 +10826,32 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(selectedLook).toHaveCount(1);
 	await expect(groupTitle).toHaveCount(0);
 	const firstDrawName = await selectedLook.textContent();
-	await randomLook.click();
+	await chooseLookAction(randomLook);
 	await expect(selectedLook).toHaveCount(1);
 	expect(await selectedLook.textContent()).not.toBe(firstDrawName);
-	await takeOffLook.click();
+	await chooseLookAction(takeOffLook);
 	await expect(selectedLook).toHaveCount(0);
-	await expect(takeOffLook).toHaveCount(0);
-	await expect(randomLook).toBeFocused();
+	await expect(tryOnMore).toBeFocused();
+	await expectNoTakeOff();
 	await expect(review).toBeVisible();
 	await expect(groupTitle).toBeVisible();
 	await expect(groupTitle.locator('[data-icon]')).toBeVisible();
-	await randomLook.press('Escape');
+	await tryOnMore.press('Escape');
 	await expect(review).toBeHidden();
 	await expect(batch).toBeFocused();
-	await randomLook.click();
-	await takeOffLook.click();
+	await chooseLookAction(randomLook);
+	await chooseLookAction(takeOffLook);
 	await newLooks.click();
 	await expect(form).toBeVisible();
 	await expect(closeLooks).toHaveAttribute('aria-controls', (await form.getAttribute('id'))!);
 	await expect(newLooks).toHaveCount(0);
+	await tryOnMore.click();
+	await expect(randomLook).toBeDisabled();
+	await expect(takeOffLook).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await expect(tryOnMenu).toBeHidden();
+	await expect(form).toBeVisible();
+	await expect(tryOnMore).toBeFocused();
 	await closeLooks.press('Enter');
 	await expect(form).toBeHidden();
 	await expect(newLooks).toHaveAttribute('aria-expanded', 'false');
@@ -10832,15 +10891,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	const empty = drafts
 		.getByRole('button', { name: 'Empty', exact: true })
 		.and(page.locator('button'));
-	const stage = page.locator('.experience-stage .world-actors');
-	const showsColor = (color: number[], canvas = stage) =>
-		canvas.evaluate((canvas: HTMLCanvasElement, [r, g, b, a]) => {
-			const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
-			for (let i = 0; i < data.length; i += 4)
-				if (data[i] === r && data[i + 1] === g && data[i + 2] === b && data[i + 3] === a)
-					return true;
-			return false;
-		}, color);
+	const showsColor = (color: number[]) => tryOnStageShowsColor(page, color);
 	await openTrash();
 	await settings.getByRole('button', { name: 'Library', exact: true }).click();
 	const nextBackup = page.waitForEvent('download');
@@ -10871,9 +10922,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		await copiedBatch.click();
 		const copiedReview = copy.locator('[data-item-draft-panel]');
 		await copiedReview.getByRole('button', { name: new RegExp(`^${firstName}\\b`) }).click();
-		await expect
-			.poll(() => showsColor(rust, copy.locator('.experience-stage .world-actors')))
-			.toBe(true);
+		await expect.poll(() => tryOnStageShowsColor(copy, rust)).toBe(true);
 		await copiedReview.getByRole('button', { name: 'Add to Wardrobe · Free', exact: true }).click();
 		await copy.getByRole('tab', { name: 'Wardrobe', exact: true }).click();
 		await equipmentGroup(copy, 'Legs');
@@ -10928,9 +10977,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		const fitPreview = copiedReview.getByRole('combobox', { name: 'Fit preview' });
 		await expect(fitPreview).toHaveValue('');
 		await fitPreview.selectOption('east');
-		await expect
-			.poll(() => showsColor(rust, copy.locator('.experience-stage .world-actors')))
-			.toBe(true);
+		await expect.poll(() => tryOnStageShowsColor(copy, rust)).toBe(true);
 		await copiedReview
 			.getByRole('button', { name: 'Add fitted copy to Wardrobe', exact: true })
 			.click();
@@ -10953,7 +11000,9 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		await page.setViewportSize(viewport);
 		await expect(review).toBeVisible();
 		await expect(tryOnHeader.locator('.bu-section-count > [aria-hidden]')).toBeVisible();
-		await expect(takeOffLook).toHaveCount(0);
+		await expectNoTakeOff();
+		await tryOnMore.press('Enter');
+		await expect(randomLook).toBeFocused();
 		await randomLook.press('Enter');
 		await expect
 			.poll(() =>
@@ -10965,7 +11014,12 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 				})
 			)
 			.toBe(true);
-		for (const control of [newLooks, randomLook, takeOffLook]) {
+		await expect(tryOnMore).toBeFocused();
+		const plusBox = (await newLooks.boundingBox())!;
+		const moreBox = (await tryOnMore.boundingBox())!;
+		expect(plusBox.x + plusBox.width).toBeLessThanOrEqual(moreBox.x);
+		await tryOnMore.click();
+		for (const control of [newLooks, tryOnMore, randomLook, takeOffLook]) {
 			await expect(control).toBeVisible();
 			await expect
 				.poll(async () => (await control.boundingBox())?.width)
@@ -10975,7 +11029,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 				.toBeGreaterThanOrEqual(44);
 		}
 		await takeOffLook.click();
-		await expect(takeOffLook).toHaveCount(0);
+		await expectNoTakeOff();
 		await expect.poll(async () => (await outfit.boundingBox())?.height).toBeGreaterThanOrEqual(44);
 		await expect.poll(async () => (await empty.boundingBox())?.height).toBeGreaterThanOrEqual(44);
 		await expect
@@ -11013,8 +11067,8 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	expect((await second.boundingBox())!.y).toBe(secondY);
 	await expect.poll(() => showsColor([58, 84, 150, 255])).toBe(true);
 	await empty.click();
-	await takeOffLook.click();
-	await expect(takeOffLook).toHaveCount(0);
+	await chooseLookAction(takeOffLook);
+	await expectNoTakeOff();
 	await expect.poll(() => showsColor([58, 84, 150, 255])).toBe(true);
 	await second.click();
 	await second.press('Escape');
@@ -11435,7 +11489,40 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	await pendingTrash.getByRole('button', { name: 'Cancel', exact: true }).click();
 	await reloadStudio(page);
 	await equipmentGroup(page, 'Legs');
+	// A failed local publish leaves the paid look available for comparison in all returned views.
+	await page.evaluate((itemName) => {
+		const put = IDBObjectStore.prototype.put;
+		IDBObjectStore.prototype.put = function (value, key) {
+			if (
+				this.name === 'projects' &&
+				value?.manifest?.items?.some((item: { name: string }) => item.name === itemName)
+			)
+				throw new DOMException('Fixture publish failure', 'QuotaExceededError');
+			return put.call(this, value, key);
+		};
+	}, name);
 	finishSettled = true;
+	await shop.click();
+	await draftCase.click();
+	const look = drafts.getByRole('button', { name: /^Finished trousers\b/ });
+	await look.click();
+	const frame = panel.getByRole('combobox', { name: 'Frame', exact: true });
+	const eastJeans = jeans('east', 0);
+	const sample = (47 * eastJeans.w + 45) * 4;
+	const denim = Array.from(eastJeans.data.slice(sample, sample + 4));
+	const showsJeans = () => tryOnStageShowsColor(page, denim);
+	await frame.selectOption('default/east/0');
+	await expect(stage).toHaveAttribute('data-facing', 'east');
+	await expect.poll(showsJeans).toBe(true);
+	await drafts.getByRole('button', { name: 'Empty', exact: true }).click();
+	await expect.poll(showsJeans).toBe(false);
+	await expect(stage).toHaveAttribute('data-facing', 'east');
+	await look.click();
+	await expect(frame).toHaveValue('default/east/0');
+	await expect.poll(showsJeans).toBe(true);
+
+	await reloadStudio(page);
+	await equipmentGroup(page, 'Legs');
 	await expect(saved).toHaveCount(1);
 	await shop.click();
 	await expect(draftCase).toHaveCount(0);

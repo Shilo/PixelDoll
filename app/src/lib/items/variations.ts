@@ -10,7 +10,7 @@ import { editFrameCap, png, routes, type InpaintV3, type Req } from '../pixellab
 import { fromApi, hasAll } from '../rig/poses.ts';
 import type { Skeleton } from '../rig/skeleton.ts';
 import { cellKey, matchesStanding, PORTRAIT_FACINGS, rigArtworkVersion } from '../rig/rig.ts';
-import type { CellKey, DirectionName, Slot } from '../store/manifest.ts';
+import type { CellKey, DirectionName, Slot, SlotProfile } from '../store/manifest.ts';
 import type { StoredProject } from '../store/project.ts';
 import {
 	anchorChunks,
@@ -52,6 +52,8 @@ export interface ItemVariantPlan {
 	endpoint: '/edit-animation-v2' | '/inpaint-v3';
 	layout: { cols: number; w: number; h: number } | null;
 	referenceCell?: true;
+	/** Existing paid plans keep their original extracted artwork hashes. */
+	register?: true;
 	spec: Omit<ItemSpec, 'id'>;
 	seed: number;
 	count: number;
@@ -351,21 +353,49 @@ function variantRoute(
 	return { ...reference, endpoint: '/inpaint-v3', layout: { w, h, cols }, gens, minimumTier: tier };
 }
 
+const fitRegion: Partial<Record<SlotProfile, string>> = {
+	head: 'Center the design on the existing head and align any face opening to the face.',
+	hair: 'Start at the existing hairline and keep the roots attached to the head.',
+	face_acc: 'Align the design to the existing facial features.',
+	facial_hair: 'Align the design to the existing mouth and jaw.',
+	torso_inner: 'Fit the garment to the existing shoulders and torso.',
+	torso_outer: 'Fit the garment to the existing shoulders and torso.',
+	underwear: 'Fit the garment to the existing hips and body.',
+	legs: 'Fit the waistband to the existing hips. Follow the existing legs.',
+	feet: 'Fit each shoe to the existing foot and sole position.',
+	back: 'Attach the design to the existing back and shoulders.',
+	arms: 'Fit the design to the existing hands and wrists.',
+	arm_acc: 'Fit the design to the existing forearms.',
+	waist: 'Follow the existing waistline.',
+	neck: 'Fit the design around the existing neck.',
+	shoulders: 'Fit the design to the existing shoulders.'
+};
+
+export function itemVariationFit(slot: Slot) {
+	return `Fit the gear to the mannequin at its original pixel scale. Keep the coverage and silhouette requested for the gear. ${fitRegion[behaviorOf(slot)] ?? 'Keep the design attached to the intended part of the body.'}`;
+}
+
+const FRONT_BACK_GEAR_FIT =
+	'Keep the mannequin facing exactly as shown. The gear hangs behind the torso and arms, with only the edges and fastenings visible where they would actually show from this angle. Keep the original front of the character visible unless the requested design wraps around it.';
+
+const REFERENCE_FIT = 'Use the reference for the design and colors. Size it for the mannequin.';
+
 function variationGridPrompt(
 	item: string,
 	color: string,
 	count: number,
 	cols: number,
-	refs: number
+	refs: number,
+	fit: string
 ) {
 	const positions = cols === 2 ? ['left', 'right'] : ['left', 'center', 'right'];
 	const designs = [
-		'a simple, clean silhouette with minimal detail',
-		'a practical silhouette with distinct functional details',
-		'a tailored silhouette with clearly defined edges and trim',
-		'a bold silhouette with a strong accent',
-		'a classic silhouette with understated texture',
-		'a layered silhouette with distinct finishing details'
+		'clean construction with minimal detail',
+		'practical construction with functional details',
+		'clearly defined seams and trim',
+		'a distinct accent',
+		'classic construction with understated texture',
+		'distinct finishing details'
 	];
 	const rows = Math.ceil((count + refs) / cols);
 	const directions =
@@ -378,13 +408,13 @@ function variationGridPrompt(
 						return `${row} ${positions[cell % cols]}: ${design}.`;
 					})
 					.join(' ')
-			: 'Vary the cut, proportions, construction, accents and trim across all of the masked cells.';
+			: 'Vary construction, details, accents and trim across all of the masked cells.';
 	return (
 		(refs
-			? `This is a ${cols}-column, ${rows}-row sprite grid. The first cell shows the equipment reference. Use its design and colors, varying details for each masked mannequin. Leave the reference cell untouched. All masked cells show the same ${color} pixel art mannequin. `
+			? `This is a ${cols}-column, ${rows}-row sprite grid. The first cell shows the equipment reference. ${REFERENCE_FIT} Vary details for each masked mannequin. Leave the reference cell untouched. All masked cells show the same ${color} pixel art mannequin. `
 			: `This ${cols}-column, ${rows}-row sprite grid repeats the same ${color} pixel art mannequin. `) +
 		`Draw only ${item} in each masked cell. Each position is an independent design for the same request. ` +
-		`Follow the requested colors and features, and make the silhouettes and details clearly different. ` +
+		`Follow the requested colors and features. ${fit} ` +
 		`${directions} ` +
 		`Keep all artwork within its own cell. Preserve the mannequin color, pose, scale, unmasked pixels and transparent background. Do not use ${color} for the equipment.`
 	);
@@ -428,6 +458,11 @@ export async function planItemVariants(
 	const mannequin = padImg(inputCell(source.base, key), pad);
 	const item = itemVariantPhrase(spec);
 	const color = KEY_NAME[key];
+	const facing = cell.split('/')[1];
+	const fit =
+		behaviorOf(slot) === 'back' && ['south', 'south-east', 'south-west'].includes(facing)
+			? `${itemVariationFit(slot)} ${FRONT_BACK_GEAR_FIT}`
+			: itemVariationFit(slot);
 	let request: Req;
 	if (route.layout) {
 		const mask = bandMask(bandOf(slot, skeleton, size.h, 'repair'), size.w, size.h);
@@ -443,7 +478,7 @@ export async function planItemVariants(
 			cols
 		);
 		const body: InpaintV3 & { crop_to_mask: false } = {
-			description: variationGridPrompt(item, color, input.count, cols, refs),
+			description: variationGridPrompt(item, color, input.count, cols, refs, fit),
 			inpainting_image: {
 				image: png(bytesToBase64(await encodePngBytes(grid.image))),
 				size: { width: w, height: h }
@@ -462,9 +497,9 @@ export async function planItemVariants(
 		const frames = reference ? [bytesToBase64(await encodePngBytes(reference)), image] : [image];
 		const description =
 			(reference
-				? `Frame 1 shows the reference item only. Draw only ${item} on the ${color} pixel art mannequin in frame 2. Use the design and colors from frame 1. Frame 2 is the only target. ${cellsNote([cell])}`
+				? `Frame 1 shows the reference item only. Draw only ${item} on the ${color} pixel art mannequin in frame 2. ${REFERENCE_FIT} Frame 2 is the only target. ${cellsNote([cell])}`
 				: `Draw only ${item} on this ${color} pixel art mannequin. Draw one equipment design, following the requested description. ${cellsNote([cell])}All input frames show that same pose. `) +
-			`Keep the mannequin color, pose, scale, outline and transparent background unchanged. Do not use ${color} for the equipment.`;
+			`${fit} Keep the mannequin color, pose, scale, outline and transparent background unchanged. Do not use ${color} for the equipment.`;
 		request = itemRoute.edit(frames, description, seed, size);
 	}
 	const remaining = batches.map((cells) => ({ kind: 'edit' as const, cells }));
@@ -483,6 +518,7 @@ export async function planItemVariants(
 			count: input.count,
 			cell,
 			pad,
+			register: true,
 			aliases,
 			batches,
 			...route,
