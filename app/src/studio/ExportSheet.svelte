@@ -1,5 +1,6 @@
 <script lang="ts">
 	import '../lib/sync/cloud-copy.ts';
+	import { SYNC_CONFIG } from '../lib/sync/config.ts';
 	import { exportActionLayering } from './exportLayering.ts';
 	import { MediaQuery } from 'svelte/reactivity';
 	import SettingsItemButton from './SettingsItemButton.svelte';
@@ -764,7 +765,7 @@
 				></span
 			>{/if}</span
 	>
-	{#if !workspaceCopy && result?.kind === 'requested'}
+	{#if !workspaceCopy && SYNC_CONFIG.githubClientId && SYNC_CONFIG.tokenEndpoint && result?.kind === 'requested'}
 		<button
 			type="button"
 			class="bu-action btn lg"

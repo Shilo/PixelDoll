@@ -844,6 +844,9 @@ test('externally refreshed playback settings rebuild the already prepared ZIP', 
 	await dialog.getByRole('radio', { name: 'PNG + JSON', exact: true }).check();
 	const button = dialog.getByRole('button', { name: /^Download ZIP/ });
 	await expect(button).toBeEnabled();
+	await expect(dialog.getByRole('button', { name: 'Commit to GitHub', exact: true })).toHaveCount(
+		0
+	);
 	await page.evaluate(async () => {
 		const path = '/src/lib/store/export-settings.ts';
 		const { saveExportSetting } = await import(path);
