@@ -38,7 +38,7 @@
 		pixelLabLinkBlocked,
 		openFrames
 	} from './state.svelte.ts';
-	import { Check, ExternalLink, TriangleAlert } from './icons.ts';
+	import { Check, Copy, ExternalLink, Eye, EyeOff, TriangleAlert } from './icons.ts';
 	import { displayMove } from './displayMove.ts';
 	import { displayDirection } from './displayDirection.ts';
 	import { formatList } from './displayDirectionProblem.ts';
@@ -71,6 +71,7 @@
 	let linkBusy = $state(false);
 	let linkSaved = $state(false);
 	let linkError = $state('');
+	let showLinkedId = $state(false);
 	const linkLifetime = new AbortController();
 	onDestroy(() => linkLifetime.abort());
 	const linkedId = $derived(rec?.character?.id || undefined);
@@ -85,8 +86,19 @@
 	}
 
 	function openLink() {
+		showLinkedId = false;
 		linkSaved = false;
 		linkOpen = true;
+	}
+
+	async function copyLinkedId() {
+		if (!linkedId || !showLinkedId) return;
+		try {
+			await navigator.clipboard.writeText(linkedId);
+			toast(t('developer.idCopied'));
+		} catch {
+			toast(t('developer.idCopyFailed'), { tone: 'warning' });
+		}
 	}
 
 	function closeLink() {
@@ -438,6 +450,7 @@
 				<div>
 					<p class="label">{m?.name}</p>
 					{@render linkStatus()}
+					{@render viewLinkedCharacter()}
 				</div>
 			</div>
 			{#if linkSaved}<p class="bu-notice" data-size="compact" data-tone="success" role="status">
@@ -588,11 +601,47 @@
 			</p>{/if}
 		{#if rec}
 			<section class="pixel-lab-link" aria-labelledby={`${linkId}-heading`}>
-				<div class="pixel-lab-link-row">
-					<div>
-						<h3 id={`${linkId}-heading`} class="label">{t('setup.pixelLabLink')}</h3>
-						{@render linkStatus()}
+				<div>
+					<h3 id={`${linkId}-heading`} class="label">{t('setup.pixelLabLink')}</h3>
+					{@render linkStatus()}
+				</div>
+				{#if linkedId}
+					<div class="linked-id-field">
+						<input
+							class="bu-input input"
+							type={showLinkedId ? 'text' : 'password'}
+							aria-label={t('setup.pixelLabCharacterId')}
+							value={linkedId}
+							autocomplete="off"
+							spellcheck="false"
+							readonly
+						/>
+						<button
+							class="bu-action"
+							type="button"
+							data-variant="quiet"
+							aria-label={t(
+								showLinkedId ? 'setup.hidePixelLabCharacterId' : 'setup.showPixelLabCharacterId'
+							)}
+							onclick={() => (showLinkedId = !showLinkedId)}
+						>
+							{#if showLinkedId}<EyeOff size={16} aria-hidden="true" />{:else}<Eye
+									size={16}
+									aria-hidden="true"
+								/>{/if}
+						</button>
+						<button
+							class="bu-action"
+							type="button"
+							data-variant="quiet"
+							aria-label={t('developer.copyId')}
+							disabled={!showLinkedId}
+							onclick={copyLinkedId}><Copy size={16} aria-hidden="true" /></button
+						>
 					</div>
+				{/if}
+				<div class="pixel-lab-link-actions">
+					{@render viewLinkedCharacter()}
 					<button
 						bind:this={linkTrigger}
 						class="bu-action"
@@ -787,18 +836,20 @@
 </Sheet>
 
 {#snippet linkStatus()}
+	<p class="muted small">{t(linkedId ? 'setup.pixelLabLinked' : 'setup.pixelLabUnlinked')}</p>
+{/snippet}
+
+{#snippet viewLinkedCharacter()}
 	{#if linkedId && isCharacterId(linkedId)}
 		<a
-			class="linked-id small"
+			class="bu-action view-linked-character"
+			data-variant="outline"
 			href={pixelLabCharacterPage(linkedId)}
-			title={linkedId}
 			target="_blank"
 			rel="noopener noreferrer"
 		>
 			{t('setup.viewPixelLabCharacter')}<ExternalLink size={13} aria-hidden="true" />
 		</a>
-	{:else}
-		<p class="muted small">{t(linkedId ? 'setup.pixelLabLinked' : 'setup.pixelLabUnlinked')}</p>
 	{/if}
 {/snippet}
 
@@ -815,12 +866,22 @@
 		border-block-start: 1px solid var(--line);
 		padding-block-start: 12px;
 	}
-	.pixel-lab-link-row {
+	.pixel-lab-link-actions {
 		display: flex;
-		align-items: center;
-		justify-content: space-between;
+		justify-content: flex-end;
 		flex-wrap: wrap;
-		gap: 4px 16px;
+		gap: 8px;
+	}
+	.linked-id-field {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 44px 44px;
+		gap: 4px;
+	}
+	.linked-id-field input {
+		min-inline-size: 0;
+	}
+	.linked-id-field .bu-action {
+		padding-inline: 0;
 	}
 	.pixel-lab-link h3,
 	.pixel-lab-link p,
@@ -835,12 +896,12 @@
 	.setup-field-action {
 		justify-self: start;
 	}
-	.linked-id {
-		display: inline-flex;
-		align-items: center;
+	.view-linked-character {
 		gap: 5px;
+		justify-self: start;
 		min-block-size: 44px;
 		max-inline-size: 100%;
+		text-decoration: none;
 	}
 	.setup-reference-views {
 		display: flex;

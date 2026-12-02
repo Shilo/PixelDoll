@@ -2347,7 +2347,10 @@
 		}
 	},
 	"setup": {
-		"pixelLabLink": "Tautan PixelLab",
+		"pixelLabLink": "Tautan karakter PixelLab",
+		"pixelLabCharacterId": "ID karakter PixelLab",
+		"showPixelLabCharacterId": "Tampilkan ID karakter",
+		"hidePixelLabCharacterId": "Sembunyikan ID karakter",
 		"managePixelLabLink": "Kelola tautan PixelLab…",
 		"replacePixelLabLink": "Ganti tautan",
 		"pixelLabUnlinked": "Belum tertaut",

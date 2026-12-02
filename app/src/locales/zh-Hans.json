@@ -2347,7 +2347,10 @@
 		}
 	},
 	"setup": {
-		"pixelLabLink": "PixelLab 关联",
+		"pixelLabLink": "PixelLab 角色关联",
+		"pixelLabCharacterId": "PixelLab 角色 ID",
+		"showPixelLabCharacterId": "显示角色 ID",
+		"hidePixelLabCharacterId": "隐藏角色 ID",
 		"managePixelLabLink": "管理 PixelLab 关联…",
 		"replacePixelLabLink": "更换关联",
 		"pixelLabUnlinked": "未关联",

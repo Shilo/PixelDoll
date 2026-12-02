@@ -1239,10 +1239,10 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 	});
 	const motion = move.getByRole('textbox', { name: 'Describe the motion' });
 	await motion.fill('A move draft to keep while linking');
-	await expect(move.getByRole('combobox', { name: 'More templates' })).toHaveCount(0);
+	await expect(move.getByRole('combobox', { name: 'More templates' })).toBeDisabled();
 	await move.getByRole('button', { name: 'Link PixelLab character', exact: true }).click();
 	const setup = page.getByRole('dialog', { name: 'Set up character', exact: true });
-	const linking = page.getByRole('dialog', { name: 'PixelLab link', exact: true });
+	const linking = page.getByRole('dialog', { name: 'PixelLab character link', exact: true });
 	const link = linking.getByLabel('PixelLab character ID or creator link', { exact: true });
 	const viewLink = (dialog: Locator) =>
 		dialog.getByRole('link', { name: 'View in PixelLab', exact: true });
@@ -1276,6 +1276,22 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 	await link.fill(replacementId);
 	await link.press('Enter');
 	await expect(viewLink(setup)).toHaveAttribute('href', new RegExp(replacementId));
+	const savedLink = setup.getByRole('region', { name: 'PixelLab character link' });
+	await expect(savedLink.getByText('Linked', { exact: true })).toBeVisible();
+	const savedId = savedLink.getByLabel('PixelLab character ID', { exact: true });
+	const copyId = savedLink.getByRole('button', { name: 'Copy ID', exact: true });
+	await expect(savedId).toHaveAttribute('type', 'password');
+	await expect(savedId).not.toBeEditable();
+	await expect(copyId).toBeDisabled();
+	await savedLink.getByRole('button', { name: 'Show character ID', exact: true }).click();
+	await expect(savedId).toHaveAttribute('type', 'text');
+	await expect(savedId).toHaveValue(replacementId);
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+	await copyId.click();
+	await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(replacementId);
+	await savedLink.getByRole('button', { name: 'Hide character ID', exact: true }).click();
+	await expect(savedId).toHaveAttribute('type', 'password');
+	await expect(copyId).toBeDisabled();
 	const imported = await page.evaluate(async () => {
 		const db = await new Promise<IDBDatabase>((resolve, reject) => {
 			const request = indexedDB.open('pixeldoll');
@@ -3627,7 +3643,7 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await appearance.fill('bald, gray tunic, bare feet');
 	const replaceLink = setup.getByRole('button', { name: 'Replace link', exact: true });
 	await replaceLink.click();
-	const linkEditor = page.getByRole('dialog', { name: 'PixelLab link', exact: true });
+	const linkEditor = page.getByRole('dialog', { name: 'PixelLab character link', exact: true });
 	await expect(linkEditor.getByRole('button', { name: /^Register with PixelLab/ })).toHaveCount(0);
 	await linkEditor.getByRole('button', { name: 'Back to Set up character', exact: true }).click();
 	await expect(replaceLink).toBeFocused();

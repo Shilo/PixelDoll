@@ -2046,31 +2046,29 @@
 		{@const canManageLink = needsLink || templateNote === 'moveSheet.templateAccessDenied'}
 		<div class="advanced-field">
 			<div class="advanced-label">
-				{#if templatesAvailable}
-					<label for={`${advancedId}-template`}>{t('moveSheet.moreTemplates')}</label>
-				{:else}
-					<span>{t('moveSheet.moreTemplates')}</span>
-				{/if}
+				<label for={`${advancedId}-template`}>{t('moveSheet.moreTemplates')}</label>
 				<Help
 					iconOnly
 					title={t('moveSheet.moreTemplates')}
 					text={t('moveSheet.moreTemplatesHelp')}
 				/>
 			</div>
-			{#if templatesAvailable}<select
-					id={`${advancedId}-template`}
-					class="bu-select input"
-					value={pickerValue}
-					onchange={(event) => chooseTemplate(event.currentTarget.value)}
-				>
-					<option value="">{t('moveSheet.chooseTemplate')}</option>
-					{#each pickerTemplates as [key, entry] (key)}
-						<option value={key}
-							>{nice(key)} · {t('moveSheet.framesValue', { count: entry.frames })}</option
-						>
-					{/each}
-				</select>
-			{:else if templateError}
+			<select
+				id={`${advancedId}-template`}
+				class="bu-select input"
+				value={pickerValue}
+				disabled={!templatesAvailable}
+				aria-describedby={templateNote || templateError ? `${advancedId}-template-note` : undefined}
+				onchange={(event) => chooseTemplate(event.currentTarget.value)}
+			>
+				<option value="">{t('moveSheet.chooseTemplate')}</option>
+				{#each pickerTemplates as [key, entry] (key)}
+					<option value={key}
+						>{nice(key)} · {t('moveSheet.framesValue', { count: entry.frames })}</option
+					>
+				{/each}
+			</select>
+			{#if templateError}
 				<p
 					class="bu-notice"
 					data-size="compact"
@@ -2086,6 +2084,9 @@
 					>
 				{/if}
 			{:else if templateNote}
+				<p class="muted small" id={`${advancedId}-template-note`} role="status">
+					{t(templateNote)}
+				</p>
 				{#if templateNote === 'moveSheet.templateConnect'}
 					<button
 						class="bu-action template-recovery"
@@ -2109,9 +2110,6 @@
 						<ChevronRight size={16} aria-hidden="true" />
 					</button>
 				{/if}
-				<p class="muted small" id={`${advancedId}-template-note`} role="status">
-					{t(templateNote)}
-				</p>
 			{/if}
 		</div>
 	{/if}
@@ -3204,7 +3202,7 @@
 <style>
 	.template-recovery {
 		min-block-size: 44px;
-		justify-content: space-between;
+		justify-self: start;
 		text-align: start;
 		gap: 8px;
 	}

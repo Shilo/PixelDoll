@@ -2347,7 +2347,10 @@
 		}
 	},
 	"setup": {
-		"pixelLabLink": "PixelLab のリンク",
+		"pixelLabLink": "PixelLab キャラクターのリンク",
+		"pixelLabCharacterId": "PixelLab キャラクター ID",
+		"showPixelLabCharacterId": "キャラクター ID を表示",
+		"hidePixelLabCharacterId": "キャラクター ID を非表示",
 		"managePixelLabLink": "PixelLab のリンクを管理…",
 		"replacePixelLabLink": "リンクを変更",
 		"pixelLabUnlinked": "未リンク",

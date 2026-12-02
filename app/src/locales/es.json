@@ -2423,7 +2423,10 @@
 		}
 	},
 	"setup": {
-		"pixelLabLink": "Enlace de PixelLab",
+		"pixelLabLink": "Vínculo del personaje de PixelLab",
+		"pixelLabCharacterId": "ID del personaje de PixelLab",
+		"showPixelLabCharacterId": "Mostrar ID del personaje",
+		"hidePixelLabCharacterId": "Ocultar ID del personaje",
 		"managePixelLabLink": "Gestionar enlace de PixelLab…",
 		"replacePixelLabLink": "Reemplazar enlace",
 		"pixelLabUnlinked": "Sin vincular",

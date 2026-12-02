@@ -2423,7 +2423,10 @@
 		}
 	},
 	"setup": {
-		"pixelLabLink": "PixelLab bağlantısı",
+		"pixelLabLink": "PixelLab karakter bağlantısı",
+		"pixelLabCharacterId": "PixelLab karakter kimliği",
+		"showPixelLabCharacterId": "Karakter kimliğini göster",
+		"hidePixelLabCharacterId": "Karakter kimliğini gizle",
 		"managePixelLabLink": "PixelLab bağlantısını yönet…",
 		"replacePixelLabLink": "Bağlantıyı değiştir",
 		"pixelLabUnlinked": "Bağlantı yok",

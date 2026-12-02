@@ -2423,7 +2423,10 @@
 		}
 	},
 	"setup": {
-		"pixelLabLink": "PixelLab link",
+		"pixelLabLink": "PixelLab character link",
+		"pixelLabCharacterId": "PixelLab character ID",
+		"showPixelLabCharacterId": "Show character ID",
+		"hidePixelLabCharacterId": "Hide character ID",
 		"managePixelLabLink": "Manage PixelLab link…",
 		"replacePixelLabLink": "Replace link",
 		"pixelLabUnlinked": "Unlinked",
