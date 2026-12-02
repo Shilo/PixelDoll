@@ -454,6 +454,10 @@
 		"noGenerationDetailsWereSavedForThis": "このキャラクターの生成の詳細は保存されていません。"
 	},
 	"directionsSheet": {
+		"earlierArtwork": "以前の方向をダウンロード",
+		"skipFit": "調整をスキップ",
+		"fitDirection": "{from} を {to} に合わせてプレビュー",
+		"keepsLooks": "試着用のルックは元のポーズのまま保存されます。",
 		"previewLabel": "素体のプレビュー",
 		"previewRemoved": "{direction} は削除されます",
 		"confirmUnlink": "{directions} のミラーを解除すると、現在のフレームが独立した向きとして保持されます。",
@@ -2957,6 +2961,9 @@
 		}
 	},
 	"itemDrafts": {
+		"fitPreview": "フィットのプレビュー",
+		"originalPose": "元のポーズ",
+		"addFittedCopy": "調整したコピーをワードローブに追加",
 		"count": {
 			"other": "{n} 点のデザイン"
 		},

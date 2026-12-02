@@ -5,8 +5,9 @@ import { LocalizedError, message } from '../lib/message.ts';
 import { stableStringify } from '../lib/image/hash.ts';
 import type { Img } from '../lib/image/png.ts';
 import { cellImg, composeCell } from '../lib/compose/compose.ts';
-import { editGens } from '../lib/items/items.ts';
-import { SLOTS } from '../lib/items/slots.ts';
+import { editGens, putItem } from '../lib/items/items.ts';
+import { requireSlot, slotLadder, SLOTS } from '../lib/items/slots.ts';
+import { fitStandingDirection } from '../lib/rig/directions.ts';
 import { cellHash, DEFAULT_MOVE, matchesStanding, PORTRAIT_FACINGS } from '../lib/rig/rig.ts';
 import {
 	assertItemVariantPlan,
@@ -41,18 +42,27 @@ import {
 	shopCandidateKey as candidateKey,
 	type RecentlyDeleted
 } from '../lib/store/recently-deleted.ts';
-import { loadProject, type StoredProject } from '../lib/store/project.ts';
-import type { CellKey, DirectionName, Project } from '../lib/store/manifest.ts';
+import {
+	loadProject,
+	loadProjectRecord,
+	pngBlobs,
+	type StoredProject
+} from '../lib/store/project.ts';
+import { newItemExportId } from '../lib/store/identity.ts';
+import type { CellKey, DirectionName, Item, Project } from '../lib/store/manifest.ts';
 import { live as running, queue, type JobRec } from '../lib/pixellab/queue.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import {
 	doc,
+	duringCharacterEdit,
 	generationPurchase,
 	isDemo,
 	notifyLibraryChanged,
 	openingProjectId,
 	openNewItem,
 	openProject,
+	prepareArtworkStep,
+	recordArtworkStep,
 	refreshRecentlyDeleted,
 	restoreDeleted,
 	store,
@@ -64,6 +74,7 @@ import {
 export type ItemVariationInput = ItemVariantInput;
 type Finish = { draft: Draft };
 export type StoredVariationBatch = {
+	directionSource?: Pick<StoredProject, 'manifest' | 'skeletons'>;
 	id: string;
 	input: Omit<ItemVariationInput, 'reference'>;
 	plan: ItemVariantPlan;
@@ -85,6 +96,7 @@ type Candidate = {
 	discardable: boolean;
 };
 type BatchView = {
+	originalPose?: true;
 	id: string;
 	name: string;
 	key: string;
@@ -107,6 +119,7 @@ type Quote = {
 };
 type FinishOffer = { name: string; gens: number; frames: number; tier: number; signature: string };
 type Preview = {
+	originalPose?: true;
 	projectId: string;
 	version?: string;
 	project: Project;
@@ -144,6 +157,7 @@ function previewVersionMatches(ctx: RigCtx, slot: string, version: string) {
 export function itemVariationPreview() {
 	const preview = currentPreview;
 	if (!preview || preview.projectId !== doc.id) return;
+	if (preview.originalPose) return preview;
 	if (preview.version === undefined)
 		return itemVariationBaseline(
 			preview.slot,
@@ -293,10 +307,11 @@ export function previewItemVariation(batchId: string, candidateId: string, key?:
 		!batch.candidates.some((item) => item.id === candidateId) ||
 		!review?.result.preview ||
 		review.draft.rigId !== doc.id ||
-		!previewVersionMatches(ctx, batch.slot, batch.version)
+		(!batch.originalPose && !previewVersionMatches(ctx, batch.slot, batch.version))
 	)
 		return;
 	currentPreview = {
+		originalPose: batch.originalPose,
 		projectId: doc.id,
 		version: batch.version,
 		project: review.result.preview,
@@ -306,6 +321,107 @@ export function previewItemVariation(batchId: string, candidateId: string, key?:
 			key && review.result.cells.some((cell) => cell.key === key) ? key : (batch.key as CellKey)
 		)
 	};
+}
+
+export async function directionFits(batchId: string, candidateId: string) {
+	const ctx = currentContext();
+	const batch = ctx?.rec.itemVariations?.[batchId];
+	const source = ctx && reviews.get(reviewKey(ctx.rec.id, candidateId))?.result.preview;
+	const item = source?.manifest.items.find(({ id }) => id === candidateId);
+	if (!ctx || !batch?.directionSource || !source || !item) return [];
+	const { clip, direction, cell } = poseFrom(batch.plan.cell);
+	if (cell !== 0) return [];
+	const rig = ctx.rec.manifest.rig;
+	const version = itemVariantVersionInput(ctx.rec, item.slot);
+	const id = `item-${crypto.randomUUID()}`;
+	const fits = await Promise.all(
+		rig.directions.map(async (view) => {
+			const fit = await fitStandingDirection(source, item, direction, ctx.project, view, clip);
+			if (!fit) return;
+			const fitted: Item = {
+				id,
+				name: item.name,
+				slot: item.slot,
+				prompt: item.prompt,
+				materials: item.materials,
+				status: 'accepted',
+				mirror: rig.directions.some(({ mirrorOf }) => mirrorOf) ? 'flip' : 'generate',
+				layers: fit.layers,
+				...(fit.cut && { baseCut: { [clip]: { [fit.authored]: [fit.cut] } } }),
+				baseHash: rig.baseHash,
+				coverage: [`${clip}/${fit.authored}/0`],
+				provenance: item.provenance
+			};
+			return { ...fit, item: fitted, projectId: ctx.rec.id, version, clip, direction: view.id };
+		})
+	);
+	return fits
+		.filter((fit) => fit !== undefined)
+		.sort(
+			(a, b) =>
+				a.alignment.different / a.alignment.union - b.alignment.different / b.alignment.union
+		);
+}
+
+export type DirectionLookFit = Awaited<ReturnType<typeof directionFits>>[number];
+
+export function previewDirectionFit(fit: DirectionLookFit) {
+	const ctx = currentContext();
+	if (
+		!ctx ||
+		ctx.rec.id !== fit.projectId ||
+		!previewVersionMatches(ctx, fit.item.slot, fit.version)
+	)
+		return;
+	const manifest = structuredClone(ctx.project.manifest);
+	putItem(manifest, fit.item, [...slotLadder(manifest.rig), requireSlot(manifest, fit.item.slot)]);
+	currentPreview = {
+		projectId: ctx.rec.id,
+		version: fit.version,
+		slot: fit.item.slot,
+		item: fit.item.id,
+		clip: fit.clip,
+		direction: fit.direction,
+		cell: 0,
+		project: { manifest, images: new Map([...ctx.project.images, ...fit.images]) }
+	};
+}
+
+export async function saveDirectionFit(fit: DirectionLookFit) {
+	const ctx = currentContext();
+	if (
+		!ctx ||
+		ctx.rec.id !== fit.projectId ||
+		!previewVersionMatches(ctx, fit.item.slot, fit.version)
+	)
+		throw error();
+	const { rec: before } = await loadProject(fit.projectId);
+	if (
+		!previewVersionMatches({ ...ctx, rec: before }, fit.item.slot, fit.version) ||
+		before.manifest.items.some(({ id }) => id === fit.item.id)
+	)
+		throw error();
+	const after = structuredClone(before);
+	const item = { ...fit.item, exportId: newItemExportId(after.manifest.items, fit.item.id) };
+	putItem(after.manifest, item, [
+		...slotLadder(after.manifest.rig),
+		requireSlot(after.manifest, item.slot)
+	]);
+	after.savedAt = new Date().toISOString();
+	const blobs = await pngBlobs(fit.images);
+	const step = await prepareArtworkStep(
+		{
+			projectId: fit.projectId,
+			label: message('itemDrafts.addFittedCopy'),
+			before,
+			after,
+			action: 'restore'
+		},
+		blobs
+	);
+	await duringCharacterEdit(() => db.saveIdleCharacter(before, after, blobs, 'restore'));
+	recordArtworkStep(fit.projectId, step);
+	await refreshAfterSaving(fit.projectId);
 }
 
 const error = changedItemVariant;
@@ -437,10 +553,14 @@ async function readBatch(
 	jobs: Map<string, JobRec>,
 	seen = new Map<string, Review>()
 ): Promise<BatchView> {
+	const originalPose = batch.directionSource ? true : undefined;
+	const live = ctx.rec;
+	if (batch.directionSource) ctx = await loadProjectRecord({ ...live, ...batch.directionSource });
 	const job = batch.savedSource ?? jobs.get(batch.receiptId);
 	const status =
 		!job || !running(job) ? (job?.state === 'done' ? 'ready' : 'stopped') : 'generating';
 	const result: BatchView = {
+		originalPose,
 		id: batch.id,
 		name: batch.input.name,
 		key: batch.plan.cell,
@@ -457,8 +577,7 @@ async function readBatch(
 	const sourceArt = new Set(batch.acceptedArt);
 	for (let index = 0; index < batch.plan.count; index++) {
 		const id = candidateKey(batch.id, index);
-		if (removedCandidate(batch, id) || ctx.rec.manifest.items.some((item) => item.id === id))
-			continue;
+		if (removedCandidate(batch, id) || live.manifest.items.some((item) => item.id === id)) continue;
 		const attempt = batch.finishes[id];
 		try {
 			const candidate = await loadCandidate(ctx, batch, index, id);
@@ -491,15 +610,18 @@ async function readBatch(
 				image:
 					review.thumbnail ??
 					composeCell(review.preview, { [batch.input.slot]: id }, clip, direction, cell),
-				phase: complete
-					? 'complete'
-					: finishing
-						? 'finishing'
-						: finish && (!attempt || offerFor(finish, ctx)?.gens)
-							? 'preview'
-							: 'stopped',
+				phase: originalPose
+					? 'stopped'
+					: complete
+						? 'complete'
+						: finishing
+							? 'finishing'
+							: finish && (!attempt || offerFor(finish, ctx)?.gens)
+								? 'preview'
+								: 'stopped',
 				warning: !isClean(review),
 				discardable:
+					!originalPose &&
 					!activeFinishes.has(reviewKey(ctx.rec.id, id)) &&
 					!savingVariations.has(reviewKey(ctx.rec.id, id)) &&
 					!attempt?.draft.calls.some((call) =>

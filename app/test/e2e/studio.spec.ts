@@ -34,6 +34,10 @@ import { base64ToBytes, makeImg, type Img } from '../../src/lib/image/png.ts';
 import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { over } from '../../src/lib/compose/compose.ts';
 import { baseHashOf, cellHash, storedCellHashes } from '../../src/lib/rig/rig.ts';
+import { sha256 } from '../../src/lib/image/hash.ts';
+import { flipH } from '../../src/lib/rig/mirror.ts';
+import { itemVariantVersionInput } from '../../src/lib/items/variations.ts';
+import type { StoredProject } from '../../src/lib/store/project.ts';
 import type { EditAnimationV2, InpaintV3 } from '../../src/lib/pixellab/routes.ts';
 import { CharacterApi } from '../fixtures/character-api.ts';
 import { itemSheetCells, itemSheetLayout, itemSheetWindows } from '../../src/lib/items/items.ts';
@@ -10872,6 +10876,64 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 			.toBe(true);
 		await copiedReview.getByRole('button', { name: 'Add to Wardrobe · Free', exact: true }).click();
 		await copy.getByRole('tab', { name: 'Wardrobe', exact: true }).click();
+		await equipmentGroup(copy, 'Legs');
+		await expect(
+			section(copy, 'Legs').locator('button[data-tile]').filter({ hasText: firstName })
+		).toBeVisible();
+
+		// Build a second backup with a separately authored West and mirrored East, leaving South as the paid source.
+		const files = await unzip(readFileSync((await backup.path())!));
+		const index = JSON.parse(new TextDecoder().decode(files.get('backup.json'))) as {
+			characters: [string, StoredProject][];
+		};
+		const savedCharacter = index.characters.find(
+			([, record]) => record.manifest.name === manifest.name
+		)![1];
+		const savedRig = savedCharacter.manifest.rig;
+		const savedBody = savedCharacter.manifest.items.find(({ id }) => id === savedRig.baseItem)!;
+		const bodyCells = savedBody.layers[0].cells!.default;
+		const west = flipH(await decodePngBytes(files.get(`blobs/${bodyCells.south![0]!.slice(7)}`)!));
+		const westHash = await cellHash(west);
+		files.set(`blobs/${westHash.slice(7)}`, await encodePngBytes(west));
+		bodyCells.west = [westHash];
+		savedRig.directions.push({ id: 'west' }, { id: 'east', mirrorOf: 'west' });
+		for (const folder of Object.values(savedCharacter.itemVariations ?? {}))
+			folder.plan.version = await sha256(
+				itemVariantVersionInput(savedCharacter, folder.input.slot)
+			);
+		files.set('backup.json', new TextEncoder().encode(JSON.stringify(index)));
+		const sideCopy = await zip([...files].map(([name, data]) => ({ name, data })));
+		await copy.reload();
+		await copy.getByLabel('Choose backup ZIP').setInputFiles({
+			name: backup.suggestedFilename(),
+			mimeType: 'application/zip',
+			buffer: Buffer.from(sideCopy)
+		});
+		await enterStudio(copy);
+		await copy.locator('.project-btn').click();
+		await currentCharacterAction(copy, 'View and edit…');
+		const directionDetails = copy.getByRole('dialog', { name: manifest.name, exact: true });
+		await openItemSection(directionDetails, 'Frame & directions');
+		await directionDetails.getByRole('button', { name: /^Directions/ }).click();
+		const directions = copy.getByRole('dialog', { name: 'Directions', exact: true });
+		await directions.getByRole('button', { name: 'South direction', exact: true }).click();
+		await directions.getByRole('button', { name: /^Review removal/ }).click();
+		const removal = copy.getByRole('alertdialog', { name: 'Remove direction?', exact: true });
+		await removal.getByRole('button', { name: 'Remove', exact: true }).click();
+		await expect(directions).toBeHidden();
+		await copy.getByRole('tab', { name: 'Try on', exact: true }).click();
+		await expect(copiedBatch).toHaveAccessibleDescription('3 looks');
+		await copiedBatch.click();
+		await copiedReview.getByRole('button', { name: new RegExp(`^${firstName}\\b`) }).click();
+		const fitPreview = copiedReview.getByRole('combobox', { name: 'Fit preview' });
+		await expect(fitPreview).toHaveValue('');
+		await fitPreview.selectOption('east');
+		await expect
+			.poll(() => showsColor(rust, copy.locator('.experience-stage .world-actors')))
+			.toBe(true);
+		await copiedReview
+			.getByRole('button', { name: 'Add fitted copy to Wardrobe', exact: true })
+			.click();
 		await equipmentGroup(copy, 'Legs');
 		await expect(
 			section(copy, 'Legs').locator('button[data-tile]').filter({ hasText: firstName })

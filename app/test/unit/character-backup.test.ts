@@ -164,6 +164,7 @@ test('completed Try on artwork survives both backup readers and a renamed restor
 		usd: 0
 	});
 	saved.jobs.set('completed-receipt', receipt('completed-receipt', 'done'));
+	saved.jobs.set('fitted-west', receipt('fitted-west', 'done'));
 	saved.jobs.set('pending-receipt', receipt('pending-receipt', 'queued'));
 	const complete: ShopBatch = {
 		id: 'complete',
@@ -199,6 +200,18 @@ test('completed Try on artwork survives both backup readers and a renamed restor
 		accepted: []
 	};
 	const candidate = shopCandidateKey(complete.id, 0);
+	const oldBody = makeImg(64, 64);
+	oldBody.data.set([17, 24, 61, 255]);
+	const oldHash = await cellHash(oldBody);
+	const oldManifest = structuredClone(character.manifest);
+	oldManifest.items.find(({ id }) => id === oldManifest.rig.baseItem)!.layers[0].cells!.rest.south =
+		[oldHash];
+	saved.blobs.set(
+		oldHash.slice(7),
+		new Blob([(await encodePngBytes(oldBody)) as Uint8Array<ArrayBuffer>])
+	);
+	complete.directionSource = { manifest: oldManifest };
+	character.directionVersions = [{ manifest: oldManifest, savedAt: character.savedAt }];
 	character.itemVariations = {
 		complete: {
 			...complete,
@@ -206,7 +219,7 @@ test('completed Try on artwork survives both backup readers and a renamed restor
 				[candidate]: {
 					draft: {
 						rigId: character.id,
-						spec: { ...complete.plan.spec, id: candidate },
+						spec: { ...complete.plan.spec, id: candidate, dirs: ['south', 'west', 'east'] },
 						calls: [
 							{
 								kind: 'edit',
@@ -215,6 +228,22 @@ test('completed Try on artwork survives both backup readers and a renamed restor
 								recId: 'completed-receipt',
 								rerolls: 0,
 								old: ['pending-receipt']
+							},
+							{
+								kind: 'edit',
+								cells: ['rest/west/0'],
+								seed: 8,
+								recId: 'fitted-west',
+								rerolls: 0,
+								old: []
+							},
+							{
+								kind: 'edit',
+								cells: ['rest/east/0'],
+								seed: 9,
+								recId: 'pending-receipt',
+								rerolls: 0,
+								old: []
 							}
 						],
 						log: [],
@@ -232,6 +261,15 @@ test('completed Try on artwork survives both backup readers and a renamed restor
 	const looks = source.characters.get(character.id)!.itemVariations!;
 	expect(Object.keys(looks)).toEqual(['complete']);
 	expect(copy.projects.get(character.id)).toEqual(source.characters.get(character.id));
+	expect(source.characters.get(character.id)?.directionVersions).toEqual(
+		character.directionVersions
+	);
+	expect(looks.complete.directionSource).toEqual(complete.directionSource);
+	const archivedFinish = looks.complete.finishes[candidate].draft;
+	expect(archivedFinish.calls[1].savedResult?.id).toBe('fitted-west');
+	expect(archivedFinish.calls[2]).toMatchObject({ cells: ['rest/east/0'] });
+	expect(archivedFinish.calls[2].recId).toBeUndefined();
+	expect(copy.blobs.has(oldHash.slice(7))).toBe(true);
 	for (const hash of frames) {
 		expect(source.blobs.has(hash)).toBe(true);
 		expect(copy.blobs.has(hash)).toBe(true);

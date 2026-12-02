@@ -89,6 +89,11 @@ export function* artworkRefs(manifest: Manifest): Generator<[unknown, FrameSize 
 	}
 }
 
+export function* characterArtworkRefs(record: StoredProject) {
+	yield* artworkRefs(record.manifest);
+	for (const { manifest } of record.directionVersions ?? []) yield* artworkRefs(manifest);
+}
+
 /** Drop the Undo history (Fix frames edits and palette repairs) that is malformed or whose artwork `has` lacks, frame by frame.
  *  Compose and export never read it, so a character stays whole without it, while a reference to absent artwork would leave
  *  every later archive of the character incomplete. Returns whether anything was dropped. */
@@ -180,12 +185,30 @@ function recoverRecords(
 			delete record.shopTrashFolders;
 			manifestShape(manifest);
 			if (pruneHistory(manifest, () => true)) trimmed.add(key);
-			for (const [hash, frame] of artworkRefs(manifest)) add(hash, frame);
+			if (record.directionVersions !== undefined) {
+				const previous = record.directionVersions;
+				record.directionVersions = Array.isArray(previous)
+					? previous.filter((version) => {
+							try {
+								manifestShape(version.manifest);
+								return (
+									typeof version.savedAt === 'string' &&
+									Number.isFinite(Date.parse(version.savedAt))
+								);
+							} catch {
+								return false;
+							}
+						})
+					: [];
+				if (record.directionVersions.length !== previous?.length) trimmed.add(key);
+				if (!record.directionVersions.length) delete record.directionVersions;
+			}
+			for (const [hash, frame] of characterArtworkRefs(record)) add(hash, frame);
 			const looks = backupLooks(record, jobs);
 			discardedLooks ||= looks.discarded;
 			if (looks.batches) record.itemVariations = looks.batches;
 			else delete record.itemVariations;
-			for (const [hash, frame] of lookArtworkRefs(record)) add(hash, frame, true);
+			for (const [hash, frame, isFile = true] of lookArtworkRefs(record)) add(hash, frame, isFile);
 			for (const [hash, frame] of local) found.set(hash, frame);
 		} catch {
 			projects.delete(key);
@@ -208,7 +231,19 @@ function prunedReferences(
 		const record = value as StoredProject;
 		const { manifest } = record;
 		if (pruneHistory(manifest, has)) trimmed.add(key);
-		for (const [hash] of artworkRefs(manifest)) {
+		if (record.directionVersions) {
+			const previous = record.directionVersions;
+			record.directionVersions = previous.filter(({ manifest }) => {
+				pruneHistory(manifest, has);
+				return [...artworkRefs(manifest)].every(
+					([hash]) =>
+						hash == null || (typeof hash === 'string' && has(hash.replace(/^sha256:/, '')))
+				);
+			});
+			if (record.directionVersions.length !== previous.length) trimmed.add(key);
+			if (!record.directionVersions.length) delete record.directionVersions;
+		}
+		for (const [hash] of characterArtworkRefs(record)) {
 			const hex = typeof hash === 'string' && hashPattern.exec(hash)?.[1];
 			if (hex) refs.add(hex);
 		}
@@ -278,6 +313,12 @@ export async function packArchive(
 	}
 	// History whose artwork is gone from this device (or failed verification) is left out, so the archive never references
 	// artwork it lacks and its own restore accepts it.
+	const previousCount = () =>
+		[...projects.values()].reduce<number>(
+			(sum, value) => sum + ((value as StoredProject).directionVersions?.length ?? 0),
+			0
+		);
+	const earlier = previousCount();
 	const kept = prunedReferences(projects, (hash) => verified.has(hash));
 	const artwork: { name: string; data: Uint8Array }[] = [];
 	let artworkBytes = 0;
@@ -310,7 +351,7 @@ export async function packArchive(
 	if (packed.length > MAX_ZIP_BYTES) throw errors.tooLarge();
 	return {
 		bytes: packed,
-		hasOmissions: !!omissions || !!missing.length || discardedLooks,
+		hasOmissions: !!omissions || !!missing.length || discardedLooks || earlier !== previousCount(),
 		records: projects.size
 	};
 }

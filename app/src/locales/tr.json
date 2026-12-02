@@ -462,6 +462,10 @@
 		"noGenerationDetailsWereSavedForThis": "Bu karakterin üretim ayrıntıları kaydedilmemiş."
 	},
 	"directionsSheet": {
+		"earlierArtwork": "Önceki yönleri indir",
+		"skipFit": "Uyarlamayı atla",
+		"fitDirection": "{from} görünümünü {to} yönünde önizle",
+		"keepsLooks": "Deneme görünümleri özgün pozlarında kayıtlı kalır.",
 		"previewLabel": "Temel karakter önizlemesi",
 		"previewRemoved": "{direction} yönü kaldırılacak",
 		"confirmUnlink": "{directions} için yansıtmayı kapatmak mevcut kareleri bağımsız bir görünüm olarak korur.",
@@ -3042,6 +3046,9 @@
 		}
 	},
 	"itemDrafts": {
+		"fitPreview": "Uyum önizlemesi",
+		"originalPose": "Özgün poz",
+		"addFittedCopy": "Uyarlanmış kopyayı gardıroba ekle",
 		"count": {
 			"one": "{n} tasarım",
 			"other": "{n} tasarım"

@@ -454,6 +454,10 @@
 		"noGenerationDetailsWereSavedForThis": "未为此角色保存生成详情。"
 	},
 	"directionsSheet": {
+		"earlierArtwork": "下载之前的方向",
+		"skipFit": "跳过贴合调整",
+		"fitDirection": "在{to}方向预览{from}造型",
+		"keepsLooks": "试穿造型会保留在原始姿势中。",
 		"previewLabel": "基础角色预览",
 		"previewRemoved": "将移除{direction}方向",
 		"confirmUnlink": "关闭{directions}的镜像后，当前帧会保留为独立视角。",
@@ -2957,6 +2961,9 @@
 		}
 	},
 	"itemDrafts": {
+		"fitPreview": "贴合预览",
+		"originalPose": "原始姿势",
+		"addFittedCopy": "将调整后的副本添加到衣柜",
 		"count": {
 			"other": "{n} 个款式"
 		},

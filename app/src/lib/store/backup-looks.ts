@@ -2,6 +2,8 @@ import { identifiedOutputs, itemVariantWork, type Draft } from '../items/run.ts'
 import type { JobRec } from '../pixellab/queue.ts';
 import { frameOrder } from '../pixellab/routes.ts';
 import type { StoredProject } from './project.ts';
+import { manifestShape } from './import.ts';
+import { artworkRefs } from './workspace.ts';
 import { shopCandidateKey, validShopBatch, type ShopBatch } from './shop-batches.ts';
 
 const hash = /^[a-f0-9]{64}$/;
@@ -91,7 +93,8 @@ function archiveBatch(record: StoredProject, batch: ShopBatch, jobs: ReadonlyMap
 		!['/edit-animation-v2', '/inpaint-v3'].includes(plan.endpoint)
 	)
 		return undefined;
-	const frame = savingsFrame(record, batch);
+	if (batch.directionSource) manifestShape(batch.directionSource.manifest);
+	const frame = savingsFrame({ ...record, ...batch.directionSource }, batch);
 	const layout = plan.layout;
 	if (
 		plan.endpoint === '/inpaint-v3'
@@ -155,10 +158,10 @@ function archiveBatch(record: StoredProject, batch: ShopBatch, jobs: ReadonlyMap
 			continue;
 		const work = new Set(itemVariantWork(draft));
 		const calls = [sourceCall];
-		let complete = true;
+		let savedFinish = work.size === 0;
 		for (const [k, call] of draft.calls.entries()) {
 			if (k === 0) continue;
-			const output =
+			const result =
 				work.has(call) && call.recId
 					? savedResult(
 							call.savedResult ?? jobs.get(call.recId),
@@ -167,20 +170,18 @@ function archiveBatch(record: StoredProject, batch: ShopBatch, jobs: ReadonlyMap
 							frame
 						)
 					: undefined;
-			if (work.has(call) && (!output || !identifiedOutputs(draft, k, output))) {
-				complete = false;
-				break;
-			}
+			const output = result && identifiedOutputs(draft, k, result) ? result : undefined;
+			savedFinish ||= !!output;
 			calls.push({
 				kind: 'edit',
-				cells: output ? call.cells : [],
+				cells: work.has(call) ? call.cells : [],
 				seed: call.seed,
 				rerolls: 0,
 				old: [],
 				...(output && { recId: output.id, savedResult: output })
 			});
 		}
-		if (complete)
+		if (savedFinish)
 			finishes[candidate] = {
 				draft: {
 					rigId: record.id,
@@ -192,6 +193,7 @@ function archiveBatch(record: StoredProject, batch: ShopBatch, jobs: ReadonlyMap
 			};
 	}
 	return {
+		directionSource: batch.directionSource,
 		id,
 		input: { name: input.name, slot: input.slot, prompt: input.prompt, count: plan.count },
 		plan,
@@ -227,6 +229,11 @@ export function backupLooks(record: StoredProject, jobs: ReadonlyMap<string, Job
 
 export function* lookArtworkRefs(record: StoredProject) {
 	for (const batch of Object.values(record.itemVariations ?? {})) {
+		if (batch.directionSource)
+			for (const [value, size] of artworkRefs(batch.directionSource.manifest)) {
+				if (typeof value === 'string' && hash.test(value.slice(7)))
+					yield [value.slice(7), size, false] as const;
+			}
 		const results = [
 			batch.savedSource,
 			...Object.values(batch.finishes).flatMap(({ draft }) =>

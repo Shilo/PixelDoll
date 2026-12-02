@@ -25,6 +25,11 @@ export interface StoredProject {
 		string,
 		import('../../studio/itemVariations.svelte.ts').StoredVariationBatch
 	>;
+	directionVersions?: {
+		manifest: Manifest;
+		skeletons?: Record<string, Skeleton>;
+		savedAt: string;
+	}[];
 	/** The current Trash entry for each archived Shop folder. */
 	shopTrashFolders?: Record<string, string>;
 	appearanceEdits?: Record<string, import('../../studio/appearanceEdit.ts').AppearanceAttempt>;
@@ -143,6 +148,15 @@ export async function loadProject(
 	const rec = await db.get<StoredProject>('projects', id);
 	signal?.throwIfAborted();
 	if (!rec) throw new ProjectNotFoundError(`project ${id} not found`);
+	return loadProjectRecord(rec, signal, { allowMissingImages });
+}
+
+export async function loadProjectRecord(
+	rec: StoredProject,
+	signal?: AbortSignal,
+	{ allowMissingImages = false } = {}
+): Promise<{ rec: StoredProject; project: Project; missingImages?: number }> {
+	const { id } = rec;
 	if (!supportedFormat(rec.manifest?.format)) throw new Error(OUTDATED);
 	rec.manifest.exportId ??= defaultCharacterExportId(id);
 	const images = new Map<string, Img>();

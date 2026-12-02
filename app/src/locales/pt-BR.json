@@ -462,6 +462,10 @@
 		"noGenerationDetailsWereSavedForThis": "Nenhum detalhe de geração foi salvo para este personagem."
 	},
 	"directionsSheet": {
+		"earlierArtwork": "Baixar direções anteriores",
+		"skipFit": "Pular ajuste",
+		"fitDirection": "Prévia de {from} em {to}",
+		"keepsLooks": "Os visuais de prova ficam salvos na pose original.",
 		"previewLabel": "Prévia do personagem base",
 		"previewRemoved": "A direção {direction} será removida",
 		"confirmUnlink": "Desativar o espelhamento em {directions} mantém os quadros atuais como uma vista independente.",
@@ -3050,6 +3054,9 @@
 		}
 	},
 	"itemDrafts": {
+		"fitPreview": "Prévia do ajuste",
+		"originalPose": "Pose original",
+		"addFittedCopy": "Adicionar cópia ajustada ao guarda-roupa",
 		"count": {
 			"one": "{n} design",
 			"other": "{n} designs"

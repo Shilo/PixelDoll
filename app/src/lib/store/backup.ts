@@ -14,7 +14,7 @@ import { supportedFormat } from './manifest.ts';
 import type { RestoredFrom, StoredProject } from './project.ts';
 import {
 	archiveBuild,
-	artworkRefs,
+	characterArtworkRefs,
 	packArchive,
 	parseIndex,
 	readArchiveFiles,
@@ -321,7 +321,7 @@ const stateKey = (record: unknown, jobs?: ReadonlyMap<string, JobRec>) =>
 const hexHash = /^(?:sha256:)?([a-f0-9]{64})$/;
 const refsOf = (record: StoredProject) => [
 	...new Set(
-		[...artworkRefs(record.manifest), ...lookArtworkRefs(record)].flatMap(([hash]) => {
+		[...characterArtworkRefs(record), ...lookArtworkRefs(record)].flatMap(([hash]) => {
 			const hex = typeof hash === 'string' && hexHash.exec(hash)?.[1];
 			return hex ? [hex] : [];
 		})

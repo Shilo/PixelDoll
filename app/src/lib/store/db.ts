@@ -677,8 +677,17 @@ export async function saveIdleCharacter(
 		action,
 		(projects, records) => {
 			const current = asLoaded(records.find((record) => record?.id === id));
+			const pendingLooks = Object.entries(current?.itemVariations ?? {});
 			const hasShopDrafts =
-				action !== 'restore' && !!Object.keys(current?.itemVariations ?? {}).length;
+				action !== 'restore' &&
+				pendingLooks.some(([id, batch]) => {
+					const retained = next.itemVariations?.[id];
+					return (
+						action !== 'change directions for' ||
+						!retained ||
+						(!batch.directionSource && !retained.directionSource)
+					);
+				});
 			if (hasShopDrafts || records.some((record) => withoutCharacters(record, new Set([id]))))
 				throw frames
 					? new LocalizedError(
@@ -695,8 +704,9 @@ export async function saveIdleCharacter(
 									'Keep or dismiss this character’s item drafts before importing moves.',
 									'moveImport.errors.resolveDrafts'
 								)
-							: new Error(
-									'Keep or dismiss this character’s item drafts before changing directions.'
+							: new LocalizedError(
+									'Keep or dismiss this character’s item drafts before changing directions.',
+									'directionsSheet.resolveDrafts'
 								);
 			if (stableStringify(current) !== version)
 				throw frames

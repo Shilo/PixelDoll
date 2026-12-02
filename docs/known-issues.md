@@ -41,10 +41,11 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
   but before its queue record is written, Studio will not resend it. Review Activity before deciding whether to discard
   the attempt and approve a new generation.
   Library backups preserve saved art, not pending State attempts or their job receipts.
-- **Original generations are not archived.** The Library download zips the raw results still kept in this device's jobs
+- **Original generations depend on the device.** The Library download zips the raw results still kept in this device's jobs
   ledger for requests a saved character names. Finished records are pruned after a week and "Clear finished" sweeps their
   images, so older results, discarded drafts and deleted items cannot be recovered. Library backups carry saved
-  characters and completed Try on looks with their artwork. The generation ledger stays on the device.
+  characters and completed Try on artwork, including completed frames from partial fits. Restoring a backup keeps those
+  results available without restarting their requests. The generation ledger stays on the device.
 - **Canceling a managed State does not guarantee a refund.** In a trial-account check, PixelLab reported cancellation
   and $0 job usage, but the child later completed and the balance fell by 10 generations. Do not retry uncertain jobs
   or use that cancellation receipt as proof of no charge.
