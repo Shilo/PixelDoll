@@ -3063,8 +3063,6 @@
 		"itemName": "Name des Gegenstands",
 		"quantity": "Wie viele Looks?",
 		"generateCost": "Looks erstellen · {estimate}",
-		"editAnimationPro": "Animation bearbeiten (Pro)",
-		"inpaintPro": "Inpainting (Pro)",
 		"generate": "Looks erstellen",
 		"what": "Was ist das?",
 		"added": "{name} ist jetzt in der Garderobe.",
@@ -4028,6 +4026,19 @@
 		"addStateBody": "Erstelle eine **neue Standpose** als Start für Animationen, etwa das Ausholen zum Angriff, einen Schritt mitten im Gehen oder eine Sitzhaltung."
 	},
 	"modelPicker": {
+		"itemStanding": {
+			"choose": "Wähle unter Erweitert Automatisch oder Pro V2, um fortzufahren.",
+			"automatic": "Automatisch wählen",
+			"autoDetail": "Wählt das Modell passend zum Ausrüstungsteil und zur Anzahl der Looks.",
+			"autoLimit": "Der Preis hängt von der Bildgröße und dem Umfang ab.",
+			"flash": "Günstige Einzelansicht",
+			"flashDetail": "Zeichnet ein Standbild nach Text zu einem niedrigeren Preis.",
+			"unavailable": "Pro Flash benötigt reinen Text, tragbare Ausrüstung, eine gezeichnete Ansicht und einen quadratischen Rahmen mit 32, 64, 96 oder 128 px.",
+			"pro": "Animation bearbeiten",
+			"proDetail": "Unterstützt Referenzen und separat gezeichnete Ansichten.",
+			"proLimit": "Erstellt jeweils einen Look.",
+			"looks": "Wähle Automatisch für mehrere Looks. Beim Hinzufügen zur Garderobe werden fehlende Ansichten separat berechnet."
+		},
 		"title": "KI-Modell",
 		"itemMoveTitle": "KI-Modell",
 		"itemMoveSettingsTitle": "Gegenstände zu Bewegungen hinzufügen",

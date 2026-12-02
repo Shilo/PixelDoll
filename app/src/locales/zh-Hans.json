@@ -2977,8 +2977,6 @@
 		"itemName": "装备名称",
 		"quantity": "需要几个款式？",
 		"generateCost": "创建款式 · {estimate}",
-		"editAnimationPro": "编辑动画（Pro）",
-		"inpaintPro": "局部重绘（Pro）",
 		"generate": "创建款式",
 		"what": "这是什么？",
 		"added": "{name} 已添加到衣橱。",
@@ -3918,6 +3916,19 @@
 		"addStateBody": "创建一个**新的静止姿势**作为动作的起点，例如攻击的起手、行走中途或坐姿。"
 	},
 	"modelPicker": {
+		"itemStanding": {
+			"choose": "请在高级设置中选择自动或 Pro V2 后继续。",
+			"automatic": "自动选择",
+			"autoDetail": "根据装备和外观数量选择模型。",
+			"autoLimit": "费用取决于画布与生成范围。",
+			"flash": "较低成本的单一朝向",
+			"flashDetail": "从文字生成一个站姿装备设计，费用更低。",
+			"unavailable": "Pro Flash 需要纯文本、穿戴类装备、一个绘制朝向，以及 32、64、96 或 128 像素的方形画布。",
+			"pro": "编辑动画",
+			"proDetail": "支持参考图和分别绘制的朝向。",
+			"proLimit": "每次生成一个外观。",
+			"looks": "要生成多个外观，请选择自动。添加到衣柜时，剩余朝向将单独计价。"
+		},
 		"title": "AI 模型",
 		"itemMoveTitle": "AI 模型",
 		"itemMoveSettingsTitle": "为动作添加物品",

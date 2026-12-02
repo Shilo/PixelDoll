@@ -3063,8 +3063,6 @@
 		"itemName": "Eşya adı",
 		"quantity": "Kaç tasarım?",
 		"generateCost": "Tasarım oluştur · {estimate}",
-		"editAnimationPro": "Animasyonu düzenle (Pro)",
-		"inpaintPro": "Maskeli düzenleme (Pro)",
 		"generate": "Tasarım oluştur",
 		"what": "Bu nedir?",
 		"added": "Gardıroba eklendi: {name}",
@@ -4028,6 +4026,19 @@
 		"addStateBody": "Animasyonlara başlangıç olacak **yeni bir duruş pozu** oluştur: örneğin saldırıya hazırlık, yürüyüşün ortası veya oturma duruşu."
 	},
 	"modelPicker": {
+		"itemStanding": {
+			"choose": "Devam etmek için Gelişmiş altında Otomatik veya Pro V2’yi seç.",
+			"automatic": "Otomatik seç",
+			"autoDetail": "Ekipmana ve görünüm sayısına göre modeli seçer.",
+			"autoLimit": "Fiyat kare boyutuna ve kapsama göre değişir.",
+			"flash": "Daha düşük maliyetli tek yön",
+			"flashDetail": "Metinden daha düşük maliyetle tek bir ayakta duruş tasarımı çizer.",
+			"unavailable": "Pro Flash yalnızca metin, giyilebilir ekipman, çizilmiş tek yön ve 32, 64, 96 veya 128 px kare çerçeve gerektirir.",
+			"pro": "Animasyonu düzenle",
+			"proDetail": "Referansları ve ayrı çizilen yönleri destekler.",
+			"proLimit": "Her seferinde bir görünüm oluşturur.",
+			"looks": "Birden çok görünüm için Otomatik’i seç. Gardıroba eklerken kalan yönlerin ücreti ayrıca hesaplanır."
+		},
 		"title": "Yapay zekâ modeli",
 		"itemMoveTitle": "Yapay zekâ modeli",
 		"itemMoveSettingsTitle": "Hareketlere eşya ekleme",

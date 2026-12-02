@@ -2977,8 +2977,6 @@
 		"itemName": "아이템 이름",
 		"quantity": "디자인 개수",
 		"generateCost": "디자인 만들기 · {estimate}",
-		"editAnimationPro": "애니메이션 편집 (Pro)",
-		"inpaintPro": "인페인팅 (Pro)",
 		"generate": "디자인 만들기",
 		"what": "이것은 무엇인가요?",
 		"added": "옷장에 추가했어요 · {name}",
@@ -3918,6 +3916,19 @@
 		"addStateBody": "공격 준비 자세, 걷는 도중, 앉은 자세처럼 동작의 시작점이 될 **새 정지 포즈**를 만들어요."
 	},
 	"modelPicker": {
+		"itemStanding": {
+			"choose": "계속하려면 고급에서 자동 또는 Pro V2를 선택하세요.",
+			"automatic": "자동으로 선택",
+			"autoDetail": "장비와 디자인 개수에 맞는 모델을 선택합니다.",
+			"autoLimit": "비용은 프레임과 범위에 따라 달라집니다.",
+			"flash": "저비용 단일 방향",
+			"flashDetail": "텍스트로 서 있는 자세의 디자인 하나를 더 적은 비용으로 그립니다.",
+			"unavailable": "Pro Flash에는 텍스트만, 착용 장비, 그려진 방향 하나, 32, 64, 96 또는 128 px 정사각형 프레임이 필요합니다.",
+			"pro": "애니메이션 편집",
+			"proDetail": "참조 이미지와 개별 방향을 지원합니다.",
+			"proLimit": "한 번에 디자인 하나를 만듭니다.",
+			"looks": "여러 디자인에는 자동을 선택하세요. 옷장에 추가할 때 남은 방향의 비용은 별도로 계산됩니다."
+		},
 		"title": "AI 모델",
 		"itemMoveTitle": "AI 모델",
 		"itemMoveSettingsTitle": "동작에 아이템 추가",

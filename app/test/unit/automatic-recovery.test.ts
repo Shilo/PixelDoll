@@ -1065,8 +1065,9 @@ test('Shop uses published rectangular prices and defaults to the most drafts in 
 			const { gens, minimumTier: tier } = quoteItemVariants(ctx, slot, count)!;
 			return { count, gens, tier };
 		});
-		expect(defaultItemVariantCount(choices, 1), `${side} px on Tier 1`).toBe(tierOneCount);
-		expect(defaultItemVariantCount(choices, 2), `${side} px on Tier 2`).toBe(tierTwoCount);
+		const pro = quoteItemVariants(ctx, slot, 1, false, 'pro')!.gens;
+		expect(defaultItemVariantCount(choices, 1, pro), `${side} px on Tier 1`).toBe(tierOneCount);
+		expect(defaultItemVariantCount(choices, 2, pro), `${side} px on Tier 2`).toBe(tierTwoCount);
 		expect(choices.find(({ count }) => count === tierTwoCount)?.gens).toBe(10);
 	}
 });
@@ -1183,6 +1184,29 @@ test('finishing one indexed variation preserves its selected pixels and buys onl
 	const cell = item.layers[0].cells!.default!.south![0];
 	expect(cell).toBe(await cellHash(selection.layer));
 	expect(item.layers[0].cells!['still-alias']!.south![0]).toBe(cell);
+});
+
+test('Shop prices and recovers a single Flash look and keeps Pro V2 selectable', async () => {
+	const f = await fixture();
+	shopStanding(f.ctx);
+	ledger.project = structuredClone(f.ctx.rec);
+	const input = { name: 'Flash look', slot: 'torso_inner', prompt: 'gray suit', count: 1 };
+	const { plan, request } = await planItemVariants(f.ctx, input, 28);
+	expect(plan).toMatchObject({ endpoint: '/edit-image-pro-flash', gens: 5, minimumTier: 1 });
+	expect(request.body).toMatchObject({ method: 'text', seed: 28, no_background: true });
+	expect(request.body).not.toHaveProperty('frames');
+	expect(quoteItemVariants(f.ctx, input.slot, 1, false, 'pro')).toMatchObject({
+		endpoint: '/edit-animation-v2',
+		gens: 10
+	});
+	expect(quoteItemVariants(f.ctx, input.slot, 3, false, 'pro')).toBeNull();
+	expect(quoteItemVariants(f.ctx, input.slot, 1, true, 'pro-flash')).toBeNull();
+	ledger.output = async () => [f.dressed];
+	const receipt = await queue.enqueue(request, { label: input.name });
+	receipt.requestHash = plan.requestHash;
+	const draft = await draftItemVariant(f.ctx, plan, receipt.id, 0, 'flash');
+	expect(draft.spec.id).toBe('flash');
+	expect((await finishItemVariant(f.ctx, draft)).calls).toHaveLength(1);
 });
 
 test('older Shop previews can reuse a matching standing anchor and keep admitted finish receipts', async () => {

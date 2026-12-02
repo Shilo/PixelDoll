@@ -14,7 +14,7 @@ import { bodyAction } from '../../src/studio/create.ts';
 import { estimate, moveEstimate, moveFrames } from '../../src/studio/movePricing.ts';
 import { basePrompt } from '../../src/studio/model.ts';
 import { itemRoute } from '../../src/studio/itemRoute.ts';
-import type { Draft, RigCtx } from '../../src/lib/items/run.ts';
+import { rerollFailed, type Draft, type RigCtx } from '../../src/lib/items/run.ts';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
 import type { SetupPlan } from '../../src/lib/rig/setup.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
@@ -108,6 +108,7 @@ test('item preflight contains only the requested plan and no automatic paid fall
 test.each([
 	['east only', 64, 5],
 	['mirrored west', 64, 5],
+	['mirrored east', 64, 5],
 	['drawn west', 64, 10],
 	['east only', 48, 10],
 	['mirrored west', 128, 6]
@@ -120,6 +121,8 @@ test.each([
 		rig.cell = { w: size, h: size };
 		rig.directions = [{ id: 'east' }];
 		if (mode === 'mirrored west') rig.directions.push({ id: 'west', mirrorOf: 'east' });
+		if (mode === 'mirrored east')
+			rig.directions = [{ id: 'east', mirrorOf: 'west' }, { id: 'west' }];
 		if (mode === 'drawn west') rig.directions.push({ id: 'west' });
 		const layer = manifest.items[0].layers[0];
 		const rest = layer.cells!.rest!;
@@ -141,6 +144,23 @@ test.each([
 			gens === 10 ? '/edit-animation-v2' : '/edit-image-pro-flash'
 		);
 		expect(itemPlan(ctx, input)[0].generations).toBe(quote.gens);
+		const pro = { ...input, model: 'pro' as const };
+		expect(itemPlan(ctx, pro)[0]).toMatchObject({
+			path: '/edit-animation-v2',
+			generations: 10
+		});
+		const flash = { ...input, model: 'pro-flash' as const };
+		if (gens === 10) {
+			expect(() => itemRoute.draft(ctx, flash, [])).toThrow(/Pro Flash/);
+		} else {
+			expect(itemPlan(ctx, flash)[0]).toMatchObject({
+				path: '/edit-image-pro-flash',
+				generations: gens
+			});
+			const retry = rerollFailed(itemRoute.draft(ctx, flash, []), [0], rig);
+			expect(retry.gens).toBe(gens);
+			expect(retry.draft.calls[0].flashGens).toBe(gens);
+		}
 	}
 );
 

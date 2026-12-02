@@ -30,6 +30,9 @@
 	import { referenceKey } from '../lib/image/chroma.ts';
 	import { stableStringify } from '../lib/image/hash.ts';
 	import { itemMethod, itemRoute, newItemSpec, type NewItemInput } from './itemRoute.ts';
+	import { openingCreationSettings } from './creationSettings.ts';
+	import ModelPicker from './ModelPicker.svelte';
+	import { MODEL_NAMES, standingModelPrice } from './modelPickers.ts';
 	import {
 		finishItemVariation,
 		itemVariationBatches,
@@ -101,6 +104,8 @@
 	let color = $state(draft?.color ?? '');
 	let name = $state(draft?.name ?? ui.newItem.name);
 	let methodChoice = $state<Method | undefined>(draft?.method);
+	let model = $state(draft?.model ?? openingCreationSettings('items').model);
+	let advanced = $state(untrack(() => model === 'pro-flash'));
 	let busy = $state(false);
 	let reference = $state(draft?.reference);
 	/** The reference the sheet opened with (a draft's, or Make copy for self's), which closing does not lose. */
@@ -194,8 +199,17 @@ ${name}` !== typedAtStart || reference !== openedReference
 	);
 	const plannedInput = $derived<NewItemInput>({
 		...input,
+		model,
 		...(requestedMethod ? { method: requestedMethod } : {})
 	});
+	function modelPlan(choice: NewItemInput['model']) {
+		if (!context || variation) return null;
+		try {
+			return itemRoute.plan(context.rec.manifest.rig, context, { ...plannedInput, model: choice });
+		} catch {
+			return null;
+		}
+	}
 	const planned = $derived.by(() => {
 		if (variation) return { plan: null, error: '' };
 		try {
@@ -208,6 +222,13 @@ ${name}` !== typedAtStart || reference !== openedReference
 		}
 	});
 	const plan = $derived(planned.plan);
+	const automaticPlan = $derived(model === 'automatic' ? plan : modelPlan('automatic'));
+	const flashPlan = $derived(model === 'pro-flash' ? plan : modelPlan('pro-flash'));
+	const proPlan = $derived(model === 'pro' ? plan : modelPlan('pro'));
+	const automaticModel = $derived(
+		automaticPlan &&
+			(automaticPlan.model === 'pro-flash' ? MODEL_NAMES.proFlash : MODEL_NAMES.proV2)
+	);
 	const jointHashes = $derived(plan?.jointViews.map(({ hash }) => hash).join(',') ?? '');
 	let jointQuote = $state.raw<{ hashes: string; quote?: ItemJointQuote; error?: unknown }>();
 	$effect(() => {
@@ -234,6 +255,17 @@ ${name}` !== typedAtStart || reference !== openedReference
 	const joints = $derived(
 		jointHashes && jointQuote?.hashes === jointHashes ? jointQuote : undefined
 	);
+	function priceFor(candidate: typeof plan) {
+		if (candidate?.jointViews.length && !joints?.quote) return { kind: 'pending' } as const;
+		return standingModelPrice(
+			candidate ? +(candidate.gens + (joints?.quote?.generations ?? 0)).toFixed(2) : undefined
+		);
+	}
+	const modelPrices = $derived({
+		automatic: priceFor(automaticPlan),
+		'pro-flash': priceFor(flashPlan),
+		pro: priceFor(proPlan)
+	});
 	const jointsStopped = $derived(joints?.quote?.checks.some(({ status }) => status === 'stopped'));
 	const gens = $derived(
 		plan && (!jointHashes || joints?.quote)
@@ -413,6 +445,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 			color,
 			name,
 			method: plan.method,
+			model,
 			...(reference ? { reference } : {})
 		};
 		const i = { ...$state.snapshot(plannedInput), method: plan.method };
@@ -702,9 +735,23 @@ ${name}` !== typedAtStart || reference !== openedReference
 			<p class="faint small">
 				{t('newItem.checksNote')}
 			</p>
-			<details class="disclosure">
+			<details class="disclosure" bind:open={advanced}>
 				<summary><ChevronRight size={14} />{t('common.advanced')}</summary>
 				<div>
+					<ModelPicker
+						picker="itemStanding"
+						value={model}
+						prices={modelPrices}
+						planned={automaticModel ? { automatic: { model: automaticModel } } : undefined}
+						unavailable={flashPlan
+							? undefined
+							: { 'pro-flash': t('modelPicker.itemStanding.unavailable') }}
+						disabled={busy}
+						onpick={(next) => (model = next)}
+					/>
+					{#if model === 'pro-flash' && !flashPlan}
+						<p class="faint small">{t('modelPicker.itemStanding.choose')}</p>
+					{/if}
 					<label class="field"
 						><span class="label small">{t('common.name')}</span><input
 							class="bu-input input"

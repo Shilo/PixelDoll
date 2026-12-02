@@ -2977,8 +2977,6 @@
 		"itemName": "アイテム名",
 		"quantity": "デザインの数",
 		"generateCost": "デザインを作成 · {estimate}",
-		"editAnimationPro": "アニメーション編集（Pro）",
-		"inpaintPro": "インペイント（Pro）",
 		"generate": "デザインを作成",
 		"what": "これは何ですか？",
 		"added": "{name}を装備に追加しました。",
@@ -3918,6 +3916,19 @@
 		"addStateBody": "攻撃の構えや歩行の途中、座った姿勢など、モーションの起点になる**新しい静止ポーズ**を作ります。"
 	},
 	"modelPicker": {
+		"itemStanding": {
+			"choose": "続けるには、詳細設定で自動またはPro V2を選んでください。",
+			"automatic": "自動で選択",
+			"autoDetail": "アイテムとデザイン数に応じてモデルを選びます。",
+			"autoLimit": "料金はフレームと生成範囲によって変わります。",
+			"flash": "低コストの単一方向",
+			"flashDetail": "テキストから立ち姿のデザインを低コストで1つ描きます。",
+			"unavailable": "Pro Flashにはテキストのみ、着用装備、描画方向1つ、32、64、96、128 pxのいずれかの正方形フレームが必要です。",
+			"pro": "アニメーションを編集",
+			"proDetail": "参考画像と個別に描画する方向に対応します。",
+			"proLimit": "一度に1つのデザインを作成します。",
+			"looks": "複数のデザインには自動を選択してください。ワードローブに追加する際、残りの方向は別途見積もります。"
+		},
 		"title": "AIモデル",
 		"itemMoveTitle": "AIモデル",
 		"itemMoveSettingsTitle": "動きへのアイテム追加",

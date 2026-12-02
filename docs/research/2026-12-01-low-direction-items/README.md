@@ -66,6 +66,12 @@ Studio now selects `POST /edit-image-pro-flash` for text-only worn or rigid stan
 
 In the agent browser, a 64 px east-only wizard hat and a 64 px east-plus-mirrored-west travel cap and vest each showed a 5-generation estimate, completed one Pro Flash job, billed 5 and saved a QA-passing item. The mirrored project stored only east. The west preview drew the cap. Both mirrored items' west layers were pixel-for-pixel horizontal flips of the east layers.
 
+### Model choice follow-up
+
+Items settings now save a browser default for New item and New looks. Advanced can override that default for the current request. Automatic uses Pro Flash for an eligible text-only single design, Pro V2 for other single designs, and Inpaint V3 for several looks together. The explicit choices make one look at a time. An incompatible Flash choice requires another selection before purchase. The chosen model and price travel with the request, including through Connect.
+
+Six browser generations at 64 px billed 45 generations. New item saved an east-only Pro V2 cap for 10 and a Pro Flash headband for 5. New looks billed 10 for Pro V2 with a reference, 5 for explicit Pro Flash, 5 for Automatic with one look, and 10 for Automatic with three looks through Inpaint V3. The Flash vest was added to a mirrored character's Wardrobe for free and rendered an exact pixel flip for west.
+
 ### Reproduction
 
 From the repository root, use Node with TypeScript transformation enabled.

@@ -2,7 +2,7 @@
 // in which order they are listed. The English words live under "modelPicker" in locales/en.json; edit both here to
 // reword, reorder or re-recommend a choice everywhere it is offered (each window, Settings and the cost estimate).
 import { formatNumber, t, type WhisperKey } from 'svelte-whisper';
-import type { Method } from '../lib/items/items.ts';
+import type { Method, StandingItemModel } from '../lib/items/items.ts';
 import type { ItemDrawing } from '../lib/rig/rig.ts';
 import type { ItemFitMethod } from './create.ts';
 import { ITEM_FIT_ROUTES } from './itemFitRoutes.ts';
@@ -26,6 +26,7 @@ export type PickerChoices = {
 	state: StateGenerationModel;
 	look: StateGenerationModel;
 	itemMove: ItemDrawing;
+	itemStanding: StandingItemModel;
 };
 export type Picker = keyof PickerChoices;
 
@@ -33,6 +34,7 @@ export type Picker = keyof PickerChoices;
 export const MODEL_NAMES = {
 	v3: 'V3',
 	pro: 'Pro',
+	proV2: 'Pro V2',
 	proFlash: 'Pro Flash',
 	standard: 'Standard',
 	pixminimax: 'PixMiniMax',
@@ -174,6 +176,33 @@ export const PICKERS: {
 			}
 		]
 	},
+	itemStanding: {
+		title: 'modelPicker.title',
+		options: [
+			{
+				id: 'automatic',
+				model: 'automatic',
+				label: 'modelPicker.itemStanding.automatic',
+				detail: 'modelPicker.itemStanding.autoDetail',
+				con: 'modelPicker.itemStanding.autoLimit',
+				recommended: true
+			},
+			{
+				id: 'pro-flash',
+				model: 'proFlash',
+				label: 'modelPicker.itemStanding.flash',
+				detail: 'modelPicker.itemStanding.flashDetail',
+				con: 'modelPicker.itemStanding.proLimit'
+			},
+			{
+				id: 'pro',
+				model: 'proV2',
+				label: 'modelPicker.itemStanding.pro',
+				detail: 'modelPicker.itemStanding.proDetail',
+				con: 'modelPicker.itemStanding.proLimit'
+			}
+		]
+	},
 	itemMove: {
 		title: 'modelPicker.itemMoveTitle',
 		options: [
@@ -239,6 +268,9 @@ export function modelName(option: PickerOption, resolved?: Method): string {
 export type OptionPrice =
 	| { kind: 'priced'; min: number; max: number; fixed?: boolean }
 	| { kind: 'pending' | 'unavailable' | 'unfit' | 'connect' | 'varies' | 'none' };
+
+export const standingModelPrice = (gens: number | undefined): OptionPrice =>
+	gens === undefined ? { kind: 'unfit' } : { kind: 'priced', min: gens, max: gens };
 
 const PRICE_TEXT = {
 	pending: 'modelPicker.price.pending',

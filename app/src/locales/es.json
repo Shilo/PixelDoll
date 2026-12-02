@@ -3063,8 +3063,6 @@
 		"itemName": "Nombre del objeto",
 		"quantity": "¿Cuántos diseños?",
 		"generateCost": "Crear diseños · {estimate}",
-		"editAnimationPro": "Editar animación (Pro)",
-		"inpaintPro": "Relleno con máscara (Pro)",
 		"generate": "Crear diseños",
 		"what": "¿Qué es esto?",
 		"added": "Se añadió {name} al armario.",
@@ -4028,6 +4026,19 @@
 		"addStateBody": "Crea una **nueva pose fija** desde la que empezar animaciones, como el inicio de un ataque, un paso a mitad de caminar o una postura sentada."
 	},
 	"modelPicker": {
+		"itemStanding": {
+			"choose": "Elige Automático o Pro V2 en Avanzado para continuar.",
+			"automatic": "Elegir automáticamente",
+			"autoDetail": "Elige el modelo según el objeto y la cantidad de diseños.",
+			"autoLimit": "El precio depende del tamaño y el alcance.",
+			"flash": "Una vista de menor costo",
+			"flashDetail": "Dibuja un diseño en pose de pie a partir de texto por un costo menor.",
+			"unavailable": "Pro Flash requiere solo texto, equipo que se lleva puesto, una vista dibujada y un marco cuadrado de 32, 64, 96 o 128 px.",
+			"pro": "Editar animación",
+			"proDetail": "Admite referencias y vistas dibujadas por separado.",
+			"proLimit": "Crea un diseño a la vez.",
+			"looks": "Elige Automático para varios diseños. Al añadir uno al guardarropa se calcula por separado el costo de las vistas pendientes."
+		},
 		"title": "Modelo de IA",
 		"itemMoveTitle": "Modelo de IA",
 		"itemMoveSettingsTitle": "Añadir objetos a movimientos",

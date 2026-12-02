@@ -34,6 +34,9 @@
 		type ItemVariationInput
 	} from './itemVariations.svelte.ts';
 	import { itemNameFrom } from './model.ts';
+	import ModelPicker from './ModelPicker.svelte';
+	import { MODEL_NAMES, standingModelPrice } from './modelPickers.ts';
+	import { openingCreationSettings } from './creationSettings.ts';
 	import { openerLabel } from './openerLabel.ts';
 	import type { EnhanceSpec } from './promptEnhance.ts';
 	import PromptField from './PromptField.svelte';
@@ -156,22 +159,54 @@
 	let mounted = true;
 	let request = 0;
 	let enhancing = $state(false);
-	const choices = $derived.by(() => {
-		if (!form.open) return [];
-		const quoteAt = (count: number) => itemVariationQuote(slot, count, !!form.reference);
-		const single = quoteAt(1);
-		return (single?.counts ?? []).flatMap((count) => (count === 1 ? single : quoteAt(count)) ?? []);
+	const model = $derived(form.model ?? form.defaultModel ?? 'automatic');
+	const automaticSingle = $derived(
+		form.open ? itemVariationQuote(slot, 1, !!form.reference) : null
+	);
+	const automaticChoices = $derived.by(() => {
+		if (!automaticSingle) return [];
+		return automaticSingle.counts.flatMap(
+			(count) =>
+				(count === 1 ? automaticSingle : itemVariationQuote(slot, count, !!form.reference)) ?? []
+		);
 	});
-	const defaultCount = $derived(defaultItemVariantCount(choices, accountTier(app.balance)));
-	const choiceIndex = $derived.by(() => {
-		const selected = choices.findIndex((choice) => choice.count === form.count);
-		return selected >= 0 ? selected : choices.findIndex((choice) => choice.count === defaultCount);
+	const flashQuote = $derived(
+		form.open ? itemVariationQuote(slot, 1, !!form.reference, 'pro-flash') : null
+	);
+	const proQuote = $derived(
+		form.open ? itemVariationQuote(slot, 1, !!form.reference, 'pro') : null
+	);
+	const defaultCount = $derived(
+		defaultItemVariantCount(automaticChoices, accountTier(app.balance), proQuote?.gens)
+	);
+	const automaticQuote = $derived(
+		automaticChoices.find((choice) => choice.count === form.count) ??
+			automaticChoices.find((choice) => choice.count === defaultCount)
+	);
+	const quote = $derived(
+		model === 'automatic' ? automaticQuote : model === 'pro-flash' ? flashQuote : proQuote
+	);
+	const choices = $derived(model === 'automatic' ? automaticChoices : quote ? [quote] : []);
+	const choiceIndex = $derived(quote ? choices.indexOf(quote) : -1);
+	const modelPrices = $derived({
+		automatic: standingModelPrice(automaticQuote?.gens),
+		'pro-flash': standingModelPrice(flashQuote?.gens),
+		pro: standingModelPrice(proQuote?.gens)
 	});
-	const quote = $derived(choices[choiceIndex]);
+	const automaticModel = $derived(
+		!automaticQuote
+			? undefined
+			: automaticQuote.endpoint === '/edit-image-pro-flash'
+				? MODEL_NAMES.proFlash
+				: automaticQuote.endpoint === '/inpaint-v3'
+					? `${MODEL_NAMES.inpaintV3} (${draftCount(automaticQuote.count)})`
+					: MODEL_NAMES.proV2
+	);
 	const referenceIssue = $derived(
 		form.reference &&
-			quote &&
-			(form.reference.width > quote.size.w || form.reference.height > quote.size.h)
+			automaticSingle &&
+			(form.reference.width > automaticSingle.size.w ||
+				form.reference.height > automaticSingle.size.h)
 			? t('itemRoute.errors.referenceNoFit')
 			: ''
 	);
@@ -185,6 +220,7 @@
 		slot,
 		name: form.name.trim() || suggestedName,
 		prompt: form.prompt.trim(),
+		model,
 		count: quote?.count ?? 1,
 		reference: form.reference && {
 			base64: form.reference.base64,
@@ -206,7 +242,9 @@
 	const referenceId = createId + '-reference';
 	const enhanceScope = `item-draft-enhance:${crypto.randomUUID()}`;
 	const estimate = (gens: number) => t('moves.estimate', { gens: formatNumber(gens) });
-	const draftCount = (count: number) => t('itemDrafts.count', { count, n: formatNumber(count) });
+	function draftCount(count: number) {
+		return t('itemDrafts.count', { count, n: formatNumber(count) });
+	}
 	const status = (value: Batch['status'] | Candidate['phase']) => {
 		switch (value) {
 			case 'generating':
@@ -302,7 +340,9 @@
 	async function openCreate(opener: HTMLButtonElement) {
 		if (!headerState().canCreate) return;
 		createOpener = opener;
+		form.defaultModel = openingCreationSettings('items').model;
 		form.open = true;
+		if (model === 'pro-flash' && !flashQuote) form.advanced = true;
 		await tick();
 		document.getElementById(createId + '-title')?.focus();
 	}
@@ -440,6 +480,7 @@
 		)
 			return;
 		const { category, name, prompt, count, reference } = form;
+		const submittedModel = model;
 		form.creating = true;
 		try {
 			await startItemVariations(
@@ -453,6 +494,7 @@
 						form.prompt === prompt &&
 						form.count === count &&
 						form.reference === reference &&
+						model === submittedModel &&
 						!form.referenceLoading
 					)
 						void created(id);
@@ -472,6 +514,8 @@
 		form.prompt = '';
 		form.reference = undefined;
 		form.count = undefined;
+		form.model = undefined;
+		form.defaultModel = undefined;
 		form.advanced = false;
 		if (!mounted) {
 			form.open = false;
@@ -776,11 +820,11 @@
 					rows={2}
 				/>
 			</div>
-			{#if quote}
+			{#if automaticSingle}
 				<ReferenceField
 					bind:value={form.reference}
 					bind:loading={form.referenceLoading}
-					max={{ width: quote.size.w, height: quote.size.h }}
+					max={{ width: automaticSingle.size.w, height: automaticSingle.size.h }}
 					sideBySide
 					hint={t('newItem.referenceHint')}
 					issue={referenceIssue}
@@ -795,14 +839,22 @@
 				<div>
 					{#if quote}
 						<p class="pose-line muted small">
-							<span
-								>{t(
-									quote.count === 1 ? 'itemDrafts.editAnimationPro' : 'itemDrafts.inpaintPro'
-								)}</span
-							>
 							<span>{t('itemDrafts.sourcePose', { pose: pose(quote.key) })}</span>
 						</p>
 					{/if}
+					<ModelPicker
+						picker="itemStanding"
+						value={model}
+						prices={modelPrices}
+						planned={automaticModel ? { automatic: { model: automaticModel } } : undefined}
+						unavailable={flashQuote
+							? undefined
+							: { 'pro-flash': t('modelPicker.itemStanding.unavailable') }}
+						compare={automaticQuote?.count === 1}
+						disabled={form.creating}
+						onpick={(next) => (form.model = next)}
+					/>
+					<p class="muted small">{t('modelPicker.itemStanding.looks')}</p>
 					<label class="draft-name">
 						{t('itemDrafts.itemName')}
 						<input
@@ -815,6 +867,12 @@
 				</div>
 			</details>
 			<div class="draft-actions">
+				{#if automaticSingle && !quote && model === 'pro-flash'}
+					<p class="muted small" role="status">
+						{t('modelPicker.itemStanding.unavailable')}
+						{t('modelPicker.itemStanding.choose')}
+					</p>
+				{/if}
 				<p
 					id={tierId}
 					class="draft-tier muted small"

@@ -39,8 +39,9 @@ test('each picker lists its Recommended choice first, and it is the choice new w
 		state: creationDefaults.states.model,
 		// Copy with new look always opens on Pro (openAppearance).
 		look: 'pro',
-		itemMove: creationDefaults.moves.itemDrawing
-	};
+		itemMove: creationDefaults.moves.itemDrawing,
+		itemStanding: creationDefaults.items.model
+	} satisfies Record<keyof typeof PICKERS, string>;
 	for (const [name, picker] of Object.entries(PICKERS)) {
 		expect(picker.options[0].recommended, name).toBe(true);
 		expect(picker.options[0].id, name).toBe(defaults[name as keyof typeof defaults]);

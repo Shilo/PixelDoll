@@ -120,6 +120,8 @@ export const ITEM_GRID_REGISTRATION_NOTICE =
  * - `anchor` (S2): edit-animation-v2 on ≤16 packed chroma cells per call, later calls carry one dressed anchor cell.
  */
 export type Method = 'skel' | 'anchor';
+export const standingItemModels = ['automatic', 'pro-flash', 'pro'] as const;
+export type StandingItemModel = (typeof standingItemModels)[number];
 export type CallKind = 'edit' | 'dress' | 'pose' | 'grid'; // grid: B14 per clip-direction fallback (inpaint-v3)
 export interface ItemCall {
 	kind: CallKind;
@@ -649,15 +651,44 @@ export interface ItemSpec {
 	dirs: DirectionName[];
 	clipDirs?: Record<string, DirectionName[]>;
 	method?: Method;
+	model?: StandingItemModel;
 	standing?: string;
 }
+
+/** Native presets, using one independently drawn standing view. Mirror aliases reuse it locally. */
+export function standingItemFlashGens(
+	rig: Rig,
+	scope: Pick<ItemSpec, 'dirs' | 'standing' | 'anims'>,
+	slot: Slot,
+	hasReference: boolean
+): 5 | 6 | undefined {
+	const { w, h } = rig.cell;
+	if (
+		w !== h ||
+		hasReference ||
+		!scope.standing ||
+		scope.dirs.length !== 1 ||
+		rig.directions.length > 2 ||
+		!rig.directions.every(({ id, mirrorOf }) => (mirrorOf ?? id) === scope.dirs[0]) ||
+		!scope.anims.every((anim) => reusesStanding(rig, scope, anim, scope.dirs[0])) ||
+		(slot.class !== 'worn' && slot.class !== 'rigid')
+	)
+		return undefined;
+	return w === 128 ? 6 : [32, 64, 96].includes(w) ? 5 : undefined;
+}
+
+export const standingItemFlashUnavailable = () =>
+	new LocalizedError(
+		'Pro Flash needs one drawn facing, a supported frame size, and a text-only worn item.',
+		'modelPicker.itemStanding.unavailable'
+	);
 
 /** Calls of an item. skel: [dress the rest cells (chunked to the frame cap), pose clip × dir ...]; anchor: packed edit calls (planCalls). */
 export function planItem(
 	rig: Rig,
 	spec: Pick<
 		ItemSpec,
-		'anims' | 'dirs' | 'clipDirs' | 'method' | 'key' | 'standing' | 'reference'
+		'anims' | 'dirs' | 'clipDirs' | 'method' | 'key' | 'standing' | 'reference' | 'model'
 	> & {
 		slot?: string;
 		slotConfig?: Slot;
@@ -674,30 +705,19 @@ export function planItem(
 				{ width, height }
 			);
 	}
-	// Use quoted native edit presets. Other sizes depend on PixelLab's custom-size beta.
-	const { w, h } = rig.cell;
-	const flashGens = w !== h ? undefined : [32, 64, 96].includes(w) ? 5 : w === 128 ? 6 : undefined;
-	if (
-		flashGens &&
-		spec.standing &&
-		spec.dirs.length === 1 &&
-		rig.directions.length <= 2 &&
-		rig.directions.every(({ id, mirrorOf }) => (mirrorOf ?? id) === spec.dirs[0]) &&
-		spec.anims.every((anim) => reusesStanding(rig, spec, anim, spec.dirs[0])) &&
-		!spec.reference &&
-		spec.key !== 'none' &&
-		spec.slot
-	) {
-		const slot = specSlot(spec);
-		if (slot.class === 'worn' || slot.class === 'rigid') {
-			const dir = spec.dirs[0];
-			return [
-				spec.method === 'skel'
-					? { kind: 'dress', cells: [restKey(dir)], flashGens }
-					: { kind: 'edit', cells: [cellKey(spec.standing, dir, 0)], flashGens }
-			];
-		}
+	const flashGens =
+		spec.model !== 'pro' && spec.slot && spec.key !== 'none'
+			? standingItemFlashGens(rig, spec, specSlot(spec), !!spec.reference)
+			: undefined;
+	if (flashGens && spec.standing) {
+		const dir = spec.dirs[0];
+		return [
+			spec.method === 'skel'
+				? { kind: 'dress', cells: [restKey(dir)], flashGens }
+				: { kind: 'edit', cells: [cellKey(spec.standing, dir, 0)], flashGens }
+		];
 	}
+	if (spec.model === 'pro-flash') throw standingItemFlashUnavailable();
 	if (spec.method !== 'skel' || spec.key === 'none')
 		return planCalls(
 			rig,

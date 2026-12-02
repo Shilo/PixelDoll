@@ -3063,8 +3063,6 @@
 		"itemName": "Nom de l’objet",
 		"quantity": "Combien de modèles ?",
 		"generateCost": "Créer des modèles · {estimate}",
-		"editAnimationPro": "Modifier l’animation (Pro)",
-		"inpaintPro": "Retouche par masque (Pro)",
 		"generate": "Créer des modèles",
 		"what": "Qu’est-ce que c’est ?",
 		"added": "{name} a été ajouté à la garde-robe.",
@@ -4028,6 +4026,19 @@
 		"addStateBody": "Créez une **nouvelle pose fixe** d’où partiront des animations, comme l’élan d’une attaque, un pas en pleine marche ou une position assise."
 	},
 	"modelPicker": {
+		"itemStanding": {
+			"choose": "Choisissez Automatique ou Pro V2 dans les options avancées pour continuer.",
+			"automatic": "Choisir automatiquement",
+			"autoDetail": "Choisit le modèle selon l’équipement et le nombre de variantes.",
+			"autoLimit": "Le prix dépend du cadre et du périmètre.",
+			"flash": "Vue unique à moindre coût",
+			"flashDetail": "Dessine une variante debout à partir du texte à moindre coût.",
+			"unavailable": "Pro Flash nécessite du texte seul, un équipement porté, une seule vue dessinée et un cadre carré de 32, 64, 96 ou 128 px.",
+			"pro": "Modifier l’animation",
+			"proDetail": "Accepte les références et les vues dessinées séparément.",
+			"proLimit": "Crée une variante à la fois.",
+			"looks": "Choisissez Automatique pour plusieurs variantes. L’ajout à la garde-robe chiffre séparément les vues restantes."
+		},
 		"title": "Modèle d’IA",
 		"itemMoveTitle": "Modèle d’IA",
 		"itemMoveSettingsTitle": "Ajouter des objets aux mouvements",

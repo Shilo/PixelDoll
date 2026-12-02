@@ -30,7 +30,10 @@ import {
 	padImg,
 	padOf,
 	planGens,
-	type ItemSpec
+	standingItemFlashGens,
+	standingItemFlashUnavailable,
+	type ItemSpec,
+	type StandingItemModel
 } from './items.ts';
 import { availableStandingCoverage } from './coverage.ts';
 import type { RigCtx } from './run.ts';
@@ -42,6 +45,7 @@ export interface ItemVariantInput {
 	prompt: string;
 	count: number;
 	reference?: ImageReference;
+	model?: StandingItemModel;
 }
 
 /** Serializable paid intent. The request's image bytes live in the queue. */
@@ -49,7 +53,7 @@ export interface ItemVariantPlan {
 	rigId: string;
 	version: string;
 	requestHash: string;
-	endpoint: '/edit-animation-v2' | '/inpaint-v3';
+	endpoint: '/edit-animation-v2' | '/edit-image-pro-flash' | '/inpaint-v3';
 	layout: { cols: number; w: number; h: number } | null;
 	referenceCell?: true;
 	spec: Omit<ItemSpec, 'id'>;
@@ -310,23 +314,35 @@ export function itemVariantCounts(ctx: RigCtx, slot: string): number[] {
 
 export function defaultItemVariantCount(
 	choices: readonly { count: number; gens: number; tier: number }[],
-	accountTier: number | null
+	accountTier: number | null,
+	singleLookProGens?: number
 ): number | undefined {
 	const tier = Math.max(1, accountTier ?? 1);
+	// The single-look discount changes the route for a chosen quantity, not the initial quantity.
+	const price = (choice: (typeof choices)[number]) =>
+		choice.count === 1 ? (singleLookProGens ?? choice.gens) : choice.gens;
 	return choices
 		.filter((choice) => choice.tier <= tier)
-		.sort((a, b) => a.gens - b.gens || b.count - a.count)[0]?.count;
+		.sort((a, b) => price(a) - price(b) || b.count - a.count)[0]?.count;
 }
 
 /** Quote the same source, canvas and tier used to construct the paid request. */
-export function quoteItemVariants(ctx: RigCtx, slot: string, count = 1, hasReference = false) {
-	const { counts, source, size } = variantOptions(ctx, slot, hasReference);
+export function quoteItemVariants(
+	ctx: RigCtx,
+	slot: string,
+	count = 1,
+	hasReference = false,
+	model: StandingItemModel = 'automatic'
+) {
+	const { counts, source, size, scope, slot: category } = variantOptions(ctx, slot, hasReference);
 	if (!counts.includes(count) || !source) return null;
+	const flash = scope && standingItemFlashGens(ctx.rec.manifest.rig, scope, category, hasReference);
+	if ((model !== 'automatic' && count !== 1) || (model === 'pro-flash' && !flash)) return null;
 	return {
-		counts,
+		counts: model === 'automatic' ? counts : [1],
 		size,
 		cell: source.cell,
-		...variantRoute(size, source.cell, count, hasReference)
+		...variantRoute(size, source.cell, count, hasReference, model === 'pro' ? undefined : flash)
 	};
 }
 
@@ -334,9 +350,17 @@ function variantRoute(
 	size: { w: number; h: number },
 	cell: CellKey,
 	count: number,
-	hasReference: boolean
+	hasReference: boolean,
+	flashGens?: 5 | 6
 ): Pick<ItemVariantPlan, 'endpoint' | 'layout' | 'gens' | 'minimumTier' | 'referenceCell'> {
 	const reference = hasReference ? { referenceCell: true as const } : {};
+	if (count === 1 && flashGens)
+		return {
+			endpoint: '/edit-image-pro-flash',
+			layout: null,
+			gens: flashGens,
+			minimumTier: itemPlanMinimumTier([{ kind: 'edit', cells: [cell], flashGens }], size)
+		};
 	if (count === 1)
 		return {
 			...reference,
@@ -423,7 +447,12 @@ export async function planItemVariants(
 		key,
 		...scope
 	};
-	const route = variantRoute(size, cell, input.count, hasReference);
+	const quote = quoteItemVariants(ctx, input.slot, input.count, hasReference, input.model);
+	if (!quote) {
+		if (input.model === 'pro-flash') throw standingItemFlashUnavailable();
+		throw variantCountError();
+	}
+	const { counts: _counts, size: _size, cell: _cell, ...route } = quote;
 	const refs = Number(hasReference);
 	const mannequin = padImg(inputCell(source.base, key), pad);
 	const item = itemVariantPhrase(spec);
@@ -457,6 +486,8 @@ export async function planItemVariants(
 			seed
 		};
 		request = routes.inpaintV3(body);
+	} else if (route.endpoint === '/edit-image-pro-flash') {
+		request = itemRoute.flash(bytesToBase64(await encodePngBytes(mannequin)), item, key, seed);
 	} else {
 		const image = bytesToBase64(await encodePngBytes(mannequin));
 		const frames = reference ? [bytesToBase64(await encodePngBytes(reference)), image] : [image];

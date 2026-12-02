@@ -3062,8 +3062,6 @@
 		"referenceSent": "PixelLab will receive your reference image.",
 		"itemName": "Item name",
 		"quantity": "How many looks?",
-		"editAnimationPro": "Edit animation (Pro)",
-		"inpaintPro": "Inpaint (Pro)",
 		"generateCost": "Create looks · {estimate}",
 		"generate": "Create looks",
 		"what": "What is this?",
@@ -4028,6 +4026,19 @@
 		"addStateBody": "Make a **new still pose** to start moves from, such as an attack wind-up, mid-walk step or sitting stance."
 	},
 	"modelPicker": {
+		"itemStanding": {
+			"choose": "Choose Automatic or Pro V2 in Advanced to continue.",
+			"automatic": "Choose automatically",
+			"autoDetail": "Picks the model for the current item and number of looks.",
+			"autoLimit": "Price varies with the frame and scope.",
+			"flash": "Lower-cost single facing",
+			"flashDetail": "Draws one standing design from text at a lower cost.",
+			"unavailable": "Pro Flash needs text only, worn equipment, one drawn facing, and a 32, 64, 96, or 128 px square frame.",
+			"pro": "Edit animation",
+			"proDetail": "Supports references and independently drawn facings.",
+			"proLimit": "Creates one look at a time.",
+			"looks": "Choose Automatic for several looks. Adding a look to Wardrobe prices any remaining views separately."
+		},
 		"title": "AI model",
 		"itemMoveTitle": "AI model",
 		"itemMoveSettingsTitle": "Adding items to moves",

@@ -429,9 +429,10 @@ function identifiedOutputs(d: Draft, k: number, r: JobRec) {
 			index >= plan.count
 		)
 			return undefined;
-		const output = plan.layout
-			? indexedOutputs(r, 1)?.[0]
-			: indexedOutputs(r, EDIT_MIN_FRAMES)?.[index + Number(!!plan.referenceCell)];
+		const output =
+			plan.layout || plan.endpoint === '/edit-image-pro-flash'
+				? indexedOutputs(r, 1)?.[0]
+				: indexedOutputs(r, EDIT_MIN_FRAMES)?.[index + Number(!!plan.referenceCell)];
 		return output ? [output] : undefined;
 	}
 	const anchor = Number(hasAnchor(k, c));
@@ -1160,7 +1161,7 @@ export function rerollFailed(d: Draft, ks: number[], rig: Rig): { draft: Draft; 
 	for (const k of ks) rerollCall(draft, k, 'player re-roll of a failed call');
 	const unbought = draft.calls
 		.filter((c) => !c.recId)
-		.map((c) => ({ kind: c.kind ?? ('edit' as const), cells: c.cells }));
+		.map(({ kind = 'edit', cells, flashGens }) => ({ kind, cells, flashGens }));
 	return {
 		draft,
 		gens: planGens(unbought, { w: rig.cell.w + 2 * pad, h: rig.cell.h + 2 * pad })
