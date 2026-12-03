@@ -371,24 +371,20 @@ export function readOutfitExport(files: Map<string, Uint8Array>, root: string): 
 	// PixelLab draws each State's gear as its own items, so the same piece on two States is recognized by its slot, its full
 	// description (name holds it whole; description is cut short) and whether it covers the hair (said or not: an unsaid
 	// flag keeps the hair as it is, a false one shows all of it). A piece without a name is never taken for another's.
-	const gearKey = (
-		item: (typeof listed)[number]['item'],
-		label: string | undefined,
-		index: number
-	) =>
+	const gearKey = (item: (typeof listed)[number]['item'], label: string | undefined) =>
 		label
 			? [item.slot, label.toLowerCase().replace(/\s+/g, ' ').trim(), String(item.covers_hair)].join(
 					'\n'
 				)
-			: `\0${index}`;
+			: undefined;
 	const gear = new Map<string, number>();
 	const variants: PaperDollVariant[] = [];
-	for (const [index, { item }] of listed.entries()) {
+	for (const { item } of listed) {
 		const folder = item.folder.replace(/^\/+|\/+$/g, '');
 		const label = [item.name, item.description].find((value) => text(value) && value.trim());
 		const name = (label as string | undefined)?.trim().slice(0, 60) || item.slot;
-		const key = gearKey(item, label as string | undefined, index);
-		gear.set(key, (gear.get(key) ?? 0) + 1);
+		const key = gearKey(item, label as string | undefined);
+		if (key) gear.set(key, (gear.get(key) ?? 0) + 1);
 		const layers = new Map<string, string>();
 		for (const dir of views) {
 			const path = `${root}${folder}/rotations/${dir}.png`;
@@ -663,9 +659,9 @@ export async function mergeOutfitExports(
 			continue;
 		}
 		for (const variant of layered.variants) {
-			const key = variant.key!;
+			const key = variant.key;
 			const twin =
-				standing?.gear?.get(key) === 1 && layered.gear?.get(key) === 1
+				key && standing?.gear?.get(key) === 1 && layered.gear?.get(key) === 1
 					? combined.find((other) => other.key === key && standing!.variants.includes(other))
 					: undefined;
 			// A frame both States draw on (the same picture) keeps the standing State's art.
