@@ -13,7 +13,7 @@ use tokio::sync::{Mutex as AsyncMutex, watch};
 
 pub struct Desktop {
     broker: Arc<Broker>,
-    spending: crate::spending::Spending,
+    spending: Arc<crate::spending::Spending>,
     polling: AsyncMutex<()>,
     renderer: watch::Sender<u64>,
     registration: Arc<Mutex<Registration>>,
@@ -54,7 +54,7 @@ impl Desktop {
         let broker = async_runtime::block_on(async { Broker::new() })?;
         Ok(Self {
             broker: Arc::new(broker),
-            spending,
+            spending: Arc::new(spending),
             polling: AsyncMutex::new(()),
             renderer: watch::channel(0).0,
             registration: Arc::new(Mutex::new(registration)),
@@ -257,7 +257,7 @@ pub async fn desktop_enabled(state: State<'_, Desktop>) -> Result<bool, &'static
 }
 
 #[tauri::command]
-pub fn desktop_spending(
+pub async fn desktop_spending(
     window: WebviewWindow,
     state: State<'_, Desktop>,
     action: crate::spending::Action,
@@ -267,23 +267,28 @@ pub fn desktop_spending(
     use crate::spending::Action;
     let local = window.label() == crate::SETTINGS;
     let main = window.label() == crate::MAIN;
-    let generation = state.renderer.borrow();
-    match &action {
-        Action::Status if main || local => {}
-        Action::Settings { .. } if local => {}
-        Action::Request { .. } | Action::Manual { .. } | Action::Verify { .. }
-            if main
-                && renderer_generation.as_deref() == Some(generation.to_string().as_str())
-                && session
-                    .as_deref()
-                    .is_some_and(|id| state.broker.session_is_active(id)) => {}
-        Action::Cancel { .. } | Action::Settle { .. } | Action::Reset
-            if main && renderer_generation.as_deref() == Some(generation.to_string().as_str()) => {}
-        _ => return Err("spending_unavailable"),
-    }
-    state
-        .spending
-        .dispatch(action, session.as_deref(), Some(*generation))
+    let renderer = state.renderer.clone();
+    let broker = Arc::clone(&state.broker);
+    let spending = Arc::clone(&state.spending);
+    async_runtime::spawn_blocking(move || {
+        let generation = renderer.borrow();
+        let current = renderer_generation.as_deref() == Some(generation.to_string().as_str());
+        match &action {
+            Action::Status if main || local => {}
+            Action::Settings { .. } if local => {}
+            Action::Request { .. } | Action::Manual { .. } | Action::Verify { .. }
+                if main
+                    && current
+                    && session
+                        .as_deref()
+                        .is_some_and(|id| broker.session_is_active(id)) => {}
+            Action::Cancel { .. } | Action::Settle { .. } | Action::Reset if main && current => {}
+            _ => return Err("spending_unavailable"),
+        }
+        spending.dispatch(action, session.as_deref(), Some(*generation))
+    })
+    .await
+    .map_err(|_| "spending_unavailable")?
 }
 
 #[tauri::command]

@@ -736,6 +736,7 @@ test('hosted Studio starts offline, isolates native AI settings and updates with
 	t.diagnostic('Hosted Studio can read spending status and cannot use the Settings action.');
 	assert.equal(await readFile(f.config, 'utf8'), f.original);
 	await studio.invoke('desktop_show');
+	t.diagnostic('Hosted Studio window is visible.');
 	await studio.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', {
 		key: ',', ctrlKey: true, cancelable: true
 	}))`);
@@ -752,6 +753,7 @@ test('hosted Studio starts offline, isolates native AI settings and updates with
 		return true;
 	})()`));
 	const settings = await f.attach(`${origin}/settings.html`);
+	t.diagnostic('Opened separate bundled settings.');
 	await until('trusted AI settings', () =>
 		settings.evaluate('Boolean(document.querySelector("[data-setting=connect-ai-apps]"))')
 	);
@@ -761,8 +763,10 @@ test('hosted Studio starts offline, isolates native AI settings and updates with
 		`void (window.fixtureConfirmation = window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)})
 			.then(() => 'approved', (error) => String(error)))`
 	);
+	t.diagnostic('Trusted settings mounted and permission checks passed.');
 	await beginConfirmation('desktop_register_client', { clientId: 'claude-code', add: true });
 	await f.answerNativeConfirmation('Cancel');
+	t.diagnostic('Answered native registration confirmation.');
 	assert.equal(await settings.evaluate('window.fixtureConfirmation'), 'user_cancelled');
 	assert.equal(await readFile(f.config, 'utf8'), f.original);
 
