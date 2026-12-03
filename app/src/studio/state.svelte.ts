@@ -5304,8 +5304,7 @@ function assertRedrawSlot(record: StoredProject | undefined, input: NewItemInput
 const runningGens = new SvelteSet<string>();
 const generationControllers = new Map<string, AbortController>();
 const generationRuns = new Map<string, Promise<void>>();
-export const paidItemCompletion = (id: string) =>
-	automationEnabled() ? generationRuns.get(id) : undefined;
+export const paidItemCompletion = (id: string) => generationRuns.get(id);
 const cancellationRequested = new Set<string>();
 let loading: Promise<void> | null = null,
 	gensReady = false,
@@ -5696,7 +5695,7 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 		status: GENERATION_PHASES.starting,
 		requestText: REQUEST_TEXT
 	});
-	if (automationEnabled() && consent?.paidScope) g.draft.activityScope = consent.paidScope;
+	if (consent?.paidScope) g.draft.activityScope = consent.paidScope;
 	const index = replaced ? gens.indexOf(replaced) : -1;
 	if (replaced) gens.splice(index, 1, g);
 	else gens.push(g);
@@ -6376,8 +6375,7 @@ export function rerollGen(g: Gen, calls: number[], reviewedGens: number, minimum
 					return;
 				}
 				// This is a new, user-approved purchase. The old receipt still owns its original job records.
-				if (automationEnabled() && next.draft.activityScope?.startsWith('paid:'))
-					delete next.draft.activityScope;
+				if (next.draft.activityScope?.startsWith('paid:')) delete next.draft.activityScope;
 				const before = {
 					draft: g.draft,
 					phase: g.phase,
@@ -6867,7 +6865,7 @@ function withActivityScope<T extends { seed: number; activityScope?: string }>(
 	spec: T,
 	kind: string
 ): T {
-	if (automationEnabled() && spec.activityScope?.startsWith('paid:')) return { ...spec };
+	if (spec.activityScope?.startsWith('paid:')) return { ...spec };
 	const prefix = `${kind}:${spec.seed}:`;
 	return {
 		...spec,

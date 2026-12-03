@@ -9,7 +9,6 @@ import type { Engine } from '../lib/store/manifest.ts';
 import { automationEnabled } from '../lib/renderer.ts';
 import { itemExportId, moveExportId } from '../lib/store/identity.ts';
 import { exportSlotName } from '../lib/items/slots.ts';
-import { retainMoveMetadata } from '../lib/rig/moves.ts';
 import { moveLabel } from './model.ts';
 import {
 	currentLook,

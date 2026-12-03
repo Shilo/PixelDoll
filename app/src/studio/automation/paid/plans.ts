@@ -37,7 +37,8 @@ import {
 	resolveMoveFramePreference
 } from '../../creationSettings.ts';
 import { clipItemOffer } from '../../itemGeneration.ts';
-import { itemRoute, standingCoverage, type NewItemInput } from '../../itemRoute.ts';
+import { reviewItemStanding } from '../../../lib/items/run.ts';
+import { itemRoute, newItemSpec, standingCoverage, type NewItemInput } from '../../itemRoute.ts';
 import { moveFrameCounts, moveTemplatePrompt, templateLoops } from '../../moveAnimationOptions.ts';
 import {
 	dirsToCheckStart,
@@ -196,6 +197,7 @@ export async function itemPlan(args: Args): Promise<Planned> {
 	if (poseIssues.length) return { blocked: { ...price, warnings: poseIssues } };
 	input.method = method;
 	input.model = model;
+	const standingInputs = reviewItemStanding(ctx.rec, { ...newItemSpec(ctx, input), method });
 	return {
 		plan: {
 			kind: 'item',
@@ -210,6 +212,7 @@ export async function itemPlan(args: Args): Promise<Planned> {
 					gens: +gens.toFixed(2),
 					rig: JSON.stringify(manifest.rig),
 					keyRevision: revision,
+					standingInputs,
 					paidScope: receipt.activityId
 				});
 				if (typeof draft !== 'string') throw changed();

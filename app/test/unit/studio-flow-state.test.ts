@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { MoveSpec, Progress } from '../../src/studio/create.ts';
 import type { RepairReview } from '../../src/lib/items/run.ts';
+import type { StoredProject } from '../../src/lib/store/project.ts';
 import type { Manifest } from '../../src/lib/store/manifest.ts';
 import type { Balance } from '../../src/lib/pixellab/routes.ts';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
@@ -893,6 +894,21 @@ test('a fresh attempt of a failed move waits while one of its requests is still 
 	ledger.jobs = [];
 });
 
+test('an AI move retains its paid scope after the last assistant chat closes', async () => {
+	const { beginAssistantSession } = await import('../../src/lib/renderer.ts');
+	const chat = beginAssistantSession();
+	const s = await import('../../src/studio/state.svelte.ts');
+	const spec = { ...recoverySpec, activityScope: 'paid:closed-chat' };
+	mocks.move.mockResolvedValue({ warnings: [] });
+	chat.close();
+	await s.startMove('project', spec);
+	expect(mocks.move).toHaveBeenCalledWith(
+		'project',
+		expect.objectContaining({ activityScope: 'paid:closed-chat' }),
+		expect.anything()
+	);
+});
+
 test('explicit joint-check recovery preserves the body identity and persists one reviewed intent before work', async () => {
 	vi.stubGlobal('window', { __TAURI__: { core: { invoke: vi.fn() } } });
 	const paidSpec = { ...recoverySpec, activityScope: 'paid:expired-fixture' };
@@ -1613,6 +1629,33 @@ const fixtureManifest = () =>
 	JSON.parse(
 		readFileSync(new URL('../../public/fixtures/s2/fixture.json', import.meta.url), 'utf8')
 	);
+
+test('an AI item draft retains its paid scope if the last chat closes while loading', async () => {
+	const { beginAssistantSession } = await import('../../src/lib/renderer.ts');
+	const { reviewItemStanding } = await import('../../src/lib/items/run.ts');
+	const { itemRoute, newItemSpec } = await import('../../src/studio/itemRoute.ts');
+	const project = await equipmentFixture();
+	const rec = { id: 'project', manifest: project.manifest } as StoredProject;
+	const ctx = { rec, project };
+	const loaded = pending<typeof ctx>();
+	mocks.load.mockReturnValue(loaded.promise);
+	const s = await import('../../src/studio/state.svelte.ts');
+	s.doc.id = rec.id;
+	const input = { name: 'Hat', slot: 'head', prompt: 'a hat', method: 'anchor' } as const;
+	const chat = beginAssistantSession();
+	const starting = s.startItem(input, {
+		projectId: rec.id,
+		gens: itemRoute.plan(rec.manifest.rig, ctx, input).gens,
+		standingInputs: reviewItemStanding(rec, newItemSpec(ctx, input)),
+		paidScope: 'paid:closed-chat'
+	});
+	await vi.waitFor(() => expect(mocks.load).toHaveBeenCalled());
+	chat.close();
+	loaded.resolve(ctx);
+	expect(await starting).toBeTypeOf('string');
+	expect(s.gens[0]?.draft.activityScope).toBe('paid:closed-chat');
+	await vi.waitFor(() => expect(s.gens[0]?.phase).toBe('failed'));
+});
 
 test.each(['same character', 'another character', 'another selection'])(
 	'standing preview after draft persistence respects %s',
