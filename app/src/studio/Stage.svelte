@@ -186,6 +186,7 @@
 		const project = store.project;
 		const preview = view.project;
 		const items = view.items;
+		const savedItems = { ...doc.items };
 		const projectId = doc.id;
 		const clip = ui.anim;
 		const record = store.exportRecord;
@@ -198,7 +199,7 @@
 					key,
 					unifiedCompositeFrameIntent(
 						project,
-						{ project: preview, items },
+						{ project: preview, items, savedItems },
 						{ projectId, clip, facing, occurrence, tool: 'pencil' },
 						record
 					)

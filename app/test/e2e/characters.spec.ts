@@ -19,7 +19,7 @@ import { encodePngBytes, decodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { zip, unzip } from '../../src/lib/store/zip.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
-import type { StoredProject } from '../../src/lib/store/project.ts';
+import type { DressedRecord, StoredProject } from '../../src/lib/store/project.ts';
 import { projectEntries, readCharacterZip } from '../../src/lib/store/import.ts';
 import { splitBase } from '../../src/lib/dress/regions.ts';
 import { composeCell } from '../../src/lib/compose/compose.ts';
@@ -2498,6 +2498,37 @@ test('Character details opens measured animation joints without a Standing measu
 	expect(editorState).toEqual({ activeOccurrence: 2, hostTool: 'Joints' });
 	await editor.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(trigger).toBeFocused();
+	await character.getByRole('button', { name: 'Close', exact: true }).click();
+
+	await page.evaluate(async () => {
+		const state = (await import(
+			'/src/studio/state.svelte.ts' as string
+		)) as typeof import('../../src/studio/state.svelte.ts');
+		const db = (await import(
+			'/src/lib/store/db.ts' as string
+		)) as typeof import('../../src/lib/store/db.ts');
+		const other = state.doc.id;
+		await state.openProject(state.DEMO);
+		await db.update<DressedRecord>('projects', other, (record) => {
+			if (!record) throw new Error('Expected a saved fixture.');
+			const helmet = record.manifest.items.find(({ name }) => name === 'Steel helmet')!;
+			record.manifest.presets[0].items[helmet.slot] = helmet.id;
+			record.dress = { current: { items: {}, variants: {} } };
+			return record;
+		});
+		Object.assign(state.ui, { anim: 'walk', details: other, sheet: 'details' });
+	});
+	await character.getByRole('button', { name: /^More options for .* facing South$/ }).click();
+	await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+	await expect(editor.getByRole('combobox', { name: 'Facing' })).toBeVisible();
+	expect(
+		await editor.evaluate(async (node) => {
+			const { layers } = (
+				await (node as import('@pixeldoll/editor').PixelEditorElement).getController()
+			).getState();
+			return layers.find(({ name }) => name === 'Steel helmet')?.visible;
+		})
+	).toBe(false);
 });
 
 test('Character details edit and recover Standing joints on the drawn facing without equipment', async ({

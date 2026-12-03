@@ -147,7 +147,7 @@
 		if (doc.id !== projectId || !view.project || framesBlocked()) return;
 		return unifiedCompositeFrameIntent(
 			store.project,
-			{ project: view.project, items: view.items },
+			{ project: view.project, items: view.items, savedItems: doc.items },
 			{ projectId, clip: id, facing, occurrence, tool: 'pencil' },
 			store.exportRecord
 		);

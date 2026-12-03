@@ -170,7 +170,13 @@ export function firstUnifiedClipFrame(
 /** A composite preview can open saved artwork that contributes nontransparent pixels to the draw stack. */
 export function unifiedCompositeFrameIntent(
 	project: Project | null | undefined,
-	preview: { project: Project; items: Preset['items']; revealSlot?: string; isolatedItem?: Item },
+	preview: {
+		project: Project;
+		items: Preset['items'];
+		savedItems?: Preset['items'];
+		revealSlot?: string;
+		isolatedItem?: Item;
+	},
 	intent: Omit<UnifiedEditorIntent, 'itemId' | 'facing'> & { facing: string },
 	record?: StoredProject,
 	preferredItem?: string
@@ -231,10 +237,12 @@ export function unifiedCompositeFrameIntent(
 				record
 			);
 			if (target) {
-				const drawn = preview.project.manifest;
-				const hidden = hiddenSlots(drawn, equipped(drawn, preview.items));
+				// Try-on and draft artwork can guide the preview without taking a saved item's spot in Layers.
+				const outfit = preview.savedItems ?? preview.items;
+				const drawn = preview.savedItems ? manifest : preview.project.manifest;
+				const hidden = hiddenSlots(drawn, equipped(drawn, outfit));
 				const items = Object.fromEntries(
-					Object.entries(preview.items).filter(([slot]) => !hidden.has(slot))
+					Object.entries(outfit).filter(([slot]) => !hidden.has(slot))
 				);
 				return { ...target, outfit: { items, revealSlot: preview.revealSlot } };
 			}

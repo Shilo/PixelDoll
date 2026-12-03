@@ -16320,6 +16320,9 @@ test('enlarged previews keep padded artwork and can edit an accepted empty item 
 		await db.put('projects', s.doc.id, rec);
 		await s.openProject(s.doc.id);
 		Object.assign(s.ui, { anim: 'walk', dir: 'south', frame: 0, playing: false });
+		const helmet = rec.manifest.items.find(({ name }: { name: string }) => name === 'Steel helmet');
+		s.doc.items[helmet.slot] = helmet.id;
+		s.doc.drafts[helmet.slot] = 'pending-head';
 	}, vest);
 
 	await equipmentMode(page, 'Moves');
@@ -16347,8 +16350,25 @@ test('enlarged previews keep padded artwork and can edit an accepted empty item 
 			return false;
 		});
 	await expect.poll(hasPaddedPixel).toBe(true);
+	const host = page.getByRole('dialog', { name: /^Frame Editor/ }).locator('pixel-editor');
+	await viewer.getByRole('button', { name: 'Edit', exact: true }).click();
+	await expect(host.getByRole('combobox', { name: 'Facing' })).toBeVisible();
+	expect(
+		await host.evaluate(async (node) => {
+			const { layers } = (
+				await (node as import('@pixeldoll/editor').PixelEditorElement).getController()
+			).getState();
+			return layers.find(({ name }) => name === 'Steel helmet')?.visible;
+		})
+	).toBe(true);
+	await host.getByRole('button', { name: 'Close', exact: true }).click();
 	await viewer.getByRole('button', { name: 'Close', exact: true }).click();
 	await clip.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.evaluate(async () => {
+		const { doc } = await import('/src/studio/state.svelte.ts' as string);
+		for (const [slot, id] of Object.entries(doc.drafts))
+			if (id === 'pending-head') delete doc.drafts[slot];
+	});
 
 	const details = await openItemDetails(page, 'Leather vest');
 	await openItemSection(details, 'Outfit');
@@ -16364,7 +16384,6 @@ test('enlarged previews keep padded artwork and can edit an accepted empty item 
 	await viewer.locator('.sheet-title').press('.');
 	await expect(viewer.locator('.viewer-missing')).toBeVisible();
 	await viewer.getByRole('button', { name: 'Edit', exact: true }).click();
-	const host = page.getByRole('dialog', { name: /^Frame Editor/ }).locator('pixel-editor');
 	await expect
 		.poll(() =>
 			host.evaluate(async (node) => {

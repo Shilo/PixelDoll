@@ -15,7 +15,7 @@
 	import { errorMessage, LocalizedError } from '../lib/message.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import { MOTION_EDGES } from '../lib/rig/motion.ts';
-	import { loadProject } from '../lib/store/project.ts';
+	import { loadProject, type DressedRecord } from '../lib/store/project.ts';
 	import {
 		unifiedDraftBinding,
 		unifiedDraftContent,
@@ -482,7 +482,10 @@
 			) =>
 				projectUnifiedEditor(project.project, target, {
 					bodyOnly: workspaceCopy,
-					outfit: doc.id === target.projectId ? { ...doc.items } : undefined,
+					outfit:
+						doc.id === target.projectId
+							? { ...doc.items }
+							: (project.rec as DressedRecord).dress?.current?.items,
 					bodyFitting: project.rec.bodyFitting,
 					restored: restored?.edits,
 					drafts: restored?.joints,
