@@ -8,8 +8,10 @@
 	import { openerLabel } from './openerLabel.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { Sparkles } from './icons.ts';
+	import { displayMessage } from '../lib/i18n.ts';
 	import { setupRedoMoves } from '../lib/rig/setup.ts';
 	import {
+		activeStoredProject,
 		doc,
 		isDemo,
 		openItemGeneration,
@@ -38,6 +40,7 @@
 	const cls = $derived(variant === 'row' ? 'row bu-action' : 'bu-action btn sm');
 	const look = $derived(variant === 'row' ? 'quiet' : 'outline');
 	const m = $derived(store.project?.manifest);
+	const record = $derived(activeStoredProject());
 	const move = $derived(displayMove(clip, m?.rig.animations ?? []));
 	const choice = $derived(currentItemDrawing());
 	// Only items still worn and still missing frames there, and not already being fitted.
@@ -60,15 +63,16 @@
 	const offer = $derived(
 		m && !isDemo()
 			? quickFitOffer(m, ids, clip, choice, {
-					redo: setupRedoMoves(store.exportRecord),
-					images: store.project?.images
+					redo: setupRedoMoves(record),
+					images: store.project?.images,
+					record
 				})
 			: null
 	);
 	const hasWays = $derived(
-		!!m && !isDemo() && hasOtherWays(m, ids, clip, { images: store.project?.images })
+		!!m && !isDemo() && hasOtherWays(m, ids, clip, { images: store.project?.images, record })
 	);
-	const access = $derived(itemOfferAccess(m, offer?.specs ?? []));
+	const access = $derived(itemOfferAccess(m, offer?.specs ?? [], record));
 
 	function generate() {
 		if (!offer?.specs.length || access.error) return;
@@ -94,6 +98,11 @@
 	>{#if offer.reviewsInTurn}<p class="small muted fit-note">
 			{t('itemGeneration.reviewsInTurn')}
 		</p>{/if}{/if}
+{#if offer?.error || access.error}
+	<p class="small muted fit-note" role="status">
+		{offer?.error ? displayMessage(offer.error) : access.error}
+	</p>
+{/if}
 {#if hasWays}<button
 		class={cls}
 		data-variant={look}

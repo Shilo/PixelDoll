@@ -4,10 +4,14 @@
 // aligned by itself; a vertical move is recorded per direction in rig.artOffset, which places managed motion frames the same
 // rows lower (artOffset in create.ts), so cached motion requests stay valid either way. Horizontal moves are not offered:
 // mirrored views flip whole cells about the cell center, so moving the art sideways would make them jump.
+import {
+	animationJointObservation,
+	reframeAnimationJointObservation
+} from '../frames/animation-joints.ts';
 import { makeImg, type Img } from '../image/png.ts';
 import { padKeypoints } from '../items/items.ts';
 import { LocalizedError, message, type Message } from '../message.ts';
-import type { Item, Manifest } from '../store/manifest.ts';
+import type { Item, Layer, Manifest } from '../store/manifest.ts';
 import type { StoredProject } from '../store/project.ts';
 import { rehash } from './directions.ts';
 import { HEADROOM_MIN } from './freeze.ts';
@@ -125,7 +129,10 @@ export function standingViews(manifest: Manifest, images: ReadonlyMap<string, Im
 	});
 }
 
-type FrameRecord = Pick<StoredProject, 'manifest' | 'skeletons' | 'moveRecovery' | 'character'> & {
+type FrameRecord = Pick<
+	StoredProject,
+	'manifest' | 'skeletons' | 'moveRecovery' | 'character' | 'bodyFitting'
+> & {
 	savedAt?: string;
 };
 /** Every image hash a character stores, including Fix frames and palette history. */
@@ -212,18 +219,29 @@ function storedFree(record: FrameRecord, all: ReadonlyMap<Sha256, Img>): FrameFr
 	const edge = (x: number, y: number) => within(free, y, c - y, x, c - x); // pixel-edge points, 0..c
 	const kp = (k: Keypoint[] | undefined) => k?.forEach((point) => edge(point.x * c, point.y * c));
 	for (const rest of Object.values(rig.rest ?? {})) kp(rest?.keypoints);
-	for (const a of rig.animations)
+	for (const a of rig.animations) {
 		for (const s of Object.values(a.sources ?? {})) {
 			kp(s?.referenceKeypoints);
 			s?.keypoints?.forEach(kp);
 			s?.measured?.forEach(kp);
 		}
+		for (const { id: direction } of rig.directions)
+			for (const cell of Object.keys(a.jointObservations?.[direction] ?? {}).map(Number))
+				kp(
+					animationJointObservation(record.manifest, record.bodyFitting, {
+						clip: a.id,
+						direction,
+						cell
+					})?.points
+				);
+	}
 	for (const s of Object.values(record.skeletons ?? {}))
 		for (const point of Object.values(s)) edge(point.x, point.y);
 	const index = (x: number, y: number) => within(free, y, c - 1 - y, x, c - 1 - x); // pixel indices, 0..c-1
+	// Missing anchor cells leave holes in their rows so neighboring anchors keep their cell indices.
 	for (const track of Object.values(rig.anchors ?? {}))
 		for (const rows of Object.values(track ?? {}))
-			for (const pts of Object.values(rows ?? {})) for (const [x, y] of pts ?? []) index(x, y);
+			for (const pts of Object.values(rows ?? {})) pts?.forEach(([x, y]) => index(x, y));
 	for (const item of record.manifest.items)
 		for (const list of indexLists(item))
 			for (const i of list ?? []) index(i % c, Math.floor(i / c));
@@ -493,14 +511,26 @@ export async function reframeCharacter<R extends FrameRecord>(
 	for (const track of Object.values(rig.anchors ?? {}))
 		for (const rows of Object.values(track ?? {}))
 			for (const [dir, pts] of Object.entries(rows ?? {}))
-				rows![dir as keyof typeof rows] = pts!.map(([x, y]) => [x + p, y + q]);
+				if (pts) rows![dir as keyof typeof rows] = pts.map(([x, y]) => [x + p, y + q]);
 	for (const item of m.items) {
 		for (const layer of item.layers) {
 			if (layer.cell) layer.cell = { w: layer.cell.w + 2 * p, h: layer.cell.h + 2 * p };
 			if (layer.pivot) layer.pivot = { x: layer.pivot.x + p, y: layer.pivot.y + q };
-			for (const rows of Object.values(layer.cells ?? {}))
-				for (const [dir, row] of Object.entries(rows ?? {}))
-					rows![dir as keyof typeof rows] = await Promise.all((row ?? []).map(moveNull));
+			const marks = layer.independentMirrors;
+			const movedMarks: NonNullable<Layer['independentMirrors']> = {};
+			for (const [clip, rows] of Object.entries(layer.cells ?? {}))
+				for (const [dir, row] of Object.entries(rows)) {
+					const facing = dir as DirectionName;
+					const moved = await Promise.all((row ?? []).map(moveNull));
+					rows[facing] = moved;
+					if (marks && row)
+						for (const [index, hash] of row.entries()) {
+							const key = `${clip}/${facing}/${index}` as const;
+							if (hash !== undefined && marks[key] === hash) movedMarks[key] = moved[index];
+						}
+				}
+			if (Object.keys(movedMarks).length) layer.independentMirrors = movedMarks;
+			else delete layer.independentMirrors;
 		}
 		const dressed = item.dressed;
 		if (dressed)
@@ -538,6 +568,20 @@ export async function reframeCharacter<R extends FrameRecord>(
 			])
 		);
 	await rehash(m);
+	for (const clip of rig.animations)
+		for (const { id: direction } of rig.directions) {
+			const row = clip.jointObservations?.[direction];
+			if (!row) continue;
+			for (const cell of Object.keys(row).map(Number)) {
+				const next = reframeAnimationJointObservation(
+					record,
+					result,
+					{ clip: clip.id, direction, cell },
+					keypoints
+				);
+				if (next) row[cell] = next;
+			}
+		}
 	if (receiptMatches)
 		result.moveRecovery = {
 			...result.moveRecovery!,

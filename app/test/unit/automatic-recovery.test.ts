@@ -9,14 +9,18 @@ import { sha256 } from '../../src/lib/image/hash.ts';
 import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { cellHash, DIRECTIONS, type Keypoint } from '../../src/lib/rig/rig.ts';
 import { fromApi, LABELS } from '../../src/lib/rig/poses.ts';
+import { importedPoseIssues } from '../../src/lib/rig/pose-review.ts';
+import { readStandingInput } from '../../src/lib/rig/standing-input.ts';
 import { toChroma } from '../../src/lib/image/chroma.ts';
 import { over } from '../../src/lib/compose/compose.ts';
 import {
 	cutGrid,
 	HAND_MARK,
+	itemPoseBatches,
 	itemRoute,
 	packGrid,
 	padImg,
+	padKeypoints,
 	registerTryOnFrame,
 	translate
 } from '../../src/lib/items/items.ts';
@@ -57,6 +61,7 @@ import {
 	type MoveSpec
 } from '../../src/studio/create.ts';
 import { moveEstimate } from '../../src/studio/movePricing.ts';
+import { clipItemOffer } from '../../src/studio/itemGeneration.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
 
 const ledger = vi.hoisted(() => ({
@@ -68,9 +73,10 @@ const ledger = vi.hoisted(() => ({
 	next: 0,
 	enqueues: 0,
 	project: null as StoredProject | null,
-	output: null as null | ((req: Req) => Promise<Img[] | 'lost'>)
+	output: null as null | ((req: Req) => Promise<Img[] | 'lost' | { keypoints: Keypoint[] }>)
 }));
 vi.mock('../../src/lib/pixellab/queue.ts', () => ({
+	live: () => false,
 	requestIdentity: async (req: Req) => ({
 		requestHash: ledger.identities.get(JSON.stringify(req)) ?? 'never-sent'
 	}),
@@ -82,7 +88,7 @@ vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 			return () => ledger.listeners.delete(cb);
 		},
 		planBlocks: () => null,
-		async enqueue(req: Req, meta: { label: string }) {
+		async enqueue(req: Req, meta: { label: string; standingReview?: JobRec['standingReview'] }) {
 			ledger.enqueues++;
 			if (req.path === '/edit-animation-v2')
 				expect((req.body as { frames: unknown[] }).frames.length).toBeGreaterThanOrEqual(2);
@@ -92,7 +98,7 @@ vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 			const id = `automatic-${ledger.next++}`,
 				outputs = await ledger.output!(req),
 				results = [];
-			for (const [index, im] of (outputs === 'lost' ? [] : outputs).entries()) {
+			for (const [index, im] of (Array.isArray(outputs) ? outputs : []).entries()) {
 				const sha = `${id}-${index}`,
 					bytes = await encodePngBytes(im);
 				ledger.blobs.set(sha, new Blob([bytes as Uint8Array<ArrayBuffer>]));
@@ -118,6 +124,7 @@ vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 				params,
 				inputs,
 				requestHash: id,
+				standingReview: meta.standingReview,
 				state: outputs === 'lost' ? 'lost' : 'done',
 				attempts: 1,
 				nextAt: 0,
@@ -126,6 +133,7 @@ vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 				usd: 0,
 				jobs:
 					outputs === 'lost' ? [] : [{ id: `${id}-job`, done: true, status: 'completed', results }],
+				...(!Array.isArray(outputs) && outputs !== 'lost' ? { response: outputs } : {}),
 				...(outputs === 'lost' ? { gens: 0, costUnknown: true } : {})
 			} as JobRec;
 			ledger.identities.set(fingerprint, id);
@@ -140,6 +148,10 @@ vi.mock('../../src/lib/store/db.ts', () => ({
 	get: async (_store: string, id: string) =>
 		ledger.project?.id === id ? structuredClone(ledger.project) : undefined,
 	getBlob: async (sha: string) => ledger.blobs.get(sha),
+	async update(_store: string, id: string, fn: (p: StoredProject | undefined) => StoredProject) {
+		ledger.project = fn(ledger.project?.id === id ? structuredClone(ledger.project) : undefined);
+		return structuredClone(ledger.project);
+	},
 	async updateCharacter(
 		_id: string,
 		blobs: Map<string, Blob>,
@@ -2538,3 +2550,326 @@ test('a held dress keeps its hand wording and wrist dot on an unpadded 256 px ce
 	);
 	expect(await marked(req!)).toBe(0);
 });
+
+test('implicit standing equipment binds corrected joints through pose decoding and refuses a changed binding', async () => {
+	const { ctx, dressed } = await fixture();
+	const { rig } = ctx.rec.manifest;
+	const rest = rig.rest!.south!;
+	const poseSource = rig.animations[0].sources!.south!;
+	poseSource.keypoints = [
+		rest.keypoints,
+		rest.keypoints.map((point) => ({ ...point, x: point.x - 2 / 32 })),
+		rest.keypoints
+	];
+	rig.animations.push({ id: 'idle', cells: 1, loop: true, frames: [{ cell: 0, ms: 100 }] });
+	ctx.rec.manifest.items[0].layers[0].cells!.idle = { south: [rest.image] };
+	const historical = structuredClone(rig);
+	const original = readStandingInput(ctx.rec, 'south');
+	if (original.status !== 'ready') throw new Error('The fixture needs measured standing joints');
+	const corrected = rest.keypoints.map((point) => ({ ...point, x: point.x + 2 / 32 }));
+	const revision = {
+		version: 1 as const,
+		id: 'correction',
+		parentId: null,
+		target: { projectId: ctx.rec.id, direction: 'south' as const },
+		image: original.stamp.image,
+		measurement: original.stamp.measurement,
+		before: [],
+		after: corrected.map(({ label, x, y }) => ({ label, x, y }))
+	};
+	const input: Parameters<typeof newDraft>[1] = {
+		name: 'Sword',
+		slot: 'main_hand',
+		prompt: 'steel sword',
+		key: 'green',
+		standing: 'idle',
+		anims: ['idle', 'walking'],
+		dirs: ['south']
+	};
+	ctx.rec.standingRevisions = { south: { ...revision, measurement: 'obsolete' } };
+	expect(() => newDraft(ctx, input)).toThrow('Reopen it and review the attempt');
+
+	ctx.rec.standingRevisions = { south: revision };
+	const draft = JSON.parse(JSON.stringify(newDraft(ctx, input))) as Draft;
+	ledger.project = structuredClone(ctx.rec);
+	ledger.project.standingRevisions = { south: { ...revision, id: 'replacement' } };
+	await expect(runItem(draft, ctx)).rejects.toThrow('Reopen it and review the attempt');
+	expect(ledger.enqueues).toBe(0);
+
+	ledger.project = structuredClone(ctx.rec);
+	const frames = Array.from({ length: 3 }, (_, i) => {
+		const frame = padImg(dressed, 16);
+		paint(frame, 35, 35, 8, 2, [200 + i, 145, 100]);
+		return frame;
+	});
+	ledger.output = async (request) => {
+		if (request.path === '/edit-animation-v2') return [frames[0], frames[0]];
+		expect(request.path).toBe('/animate-with-skeleton-v3');
+		expect(request.body).toMatchObject({
+			first_frame_keypoints: padKeypoints(corrected, rig.cell, 16),
+			keypoints: poseSource.keypoints!.map((points) => padKeypoints(points, rig.cell, 16))
+		});
+		return frames;
+	};
+	const result = (await runItem(draft, ctx))!;
+	expect(result.cells.find((cell) => cell.key === 'walking/south/0')?.out.data).toEqual(
+		frames[0].data
+	);
+	expect(ctx.rec.manifest.rig).toEqual(historical);
+
+	ledger.project.standingRevisions = { south: { ...revision, id: 'replacement' } };
+	await expect(acceptItem(draft, ctx, result)).rejects.toThrow('Reopen it and review the attempt');
+	expect(ledger.project.manifest.items.some((item) => item.id === draft.spec.id)).toBe(false);
+});
+
+function correctFitStanding(rec: StoredProject) {
+	const input = readStandingInput(rec, 'south');
+	if (input.status !== 'ready') throw new Error('Expected measured Standing');
+	const neck = input.points.find(({ label }) => label === 'NECK')!;
+	const revision = {
+		version: 1 as const,
+		id: 'fit-standing-correction',
+		parentId: null,
+		target: { projectId: rec.id, direction: 'south' as const },
+		image: input.stamp.image,
+		measurement: input.stamp.measurement,
+		before: [],
+		after: [{ ...neck, y: neck.y + 4 / rec.manifest.rig.cell.h }]
+	};
+	rec.standingRevisions = { south: revision };
+	return revision;
+}
+
+test('a reviewed short equipment fit uses corrected Standing and the original selected move source', async () => {
+	const { ctx, item, dressed } = await fixture();
+	const { rec } = ctx;
+	const { rig } = rec.manifest;
+	const source = rig.animations[0].sources!.south!;
+	source.referenceKeypoints = source.keypoints![1].map((point) => ({
+		...point,
+		x: point.x + 1 / 32
+	}));
+	const historical = structuredClone(source);
+	const measured = structuredClone(rec.skeletons);
+	const revision = correctFitStanding(rec);
+	const effective = readStandingInput(rec, 'south');
+	if (effective.status !== 'ready') throw new Error('Expected corrected Standing');
+	ledger.project = structuredClone(rec);
+	const spec: MoveSpec = {
+		id: 'walking',
+		frames: 3,
+		items: [item.id],
+		itemsOnly: true,
+		fitItem: true,
+		seed: 81
+	};
+	const unbound = reviewItemMove(rec.manifest, spec);
+	await expect(addMove(rec.id, unbound)).rejects.toThrow('Reopen it and review the attempt');
+	expect(ledger.enqueues).toBe(0);
+	const reviewed = reviewItemMove(rec.manifest, spec, [], rec);
+	expect(itemMoveReviewMatches(rec.manifest, reviewed, [], rec)).toBe(true);
+	ledger.output = async (req) => {
+		expect(req.body).toMatchObject({
+			first_frame_keypoints: effective.points,
+			keypoints: historical.keypoints
+		});
+		return [dressed, dressed, dressed];
+	};
+	await addMove(rec.id, reviewed);
+	expect([...ledger.records.values()][0].standingReview).toMatchObject({
+		kind: 'equipment',
+		projectId: rec.id,
+		facings: { south: { revisionId: revision.id } }
+	});
+	expect(ledger.project!.manifest.items[1].provenance.at(-1)?.itemPoseInputs).toContain(
+		revision.id
+	);
+	expect(ledger.project!.manifest.rig.animations[0].sources!.south).toEqual(historical);
+	expect(ledger.project!.skeletons).toEqual(measured);
+});
+
+test('an implicit grid fit uses corrected Standing and keeps current art if the head changes before save', async () => {
+	const { ctx, item, dressed } = await fixture(true);
+	const { rec } = ctx;
+	const baseline = await gridRepairRequest(ctx, item, 'walking', 'south', 1);
+	const revision = correctFitStanding(rec);
+	const effective = readStandingInput(rec, 'south');
+	if (effective.status !== 'ready') throw new Error('Expected corrected Standing');
+	const corrected = structuredClone(rec.manifest);
+	corrected.rig.rest!.south!.keypoints = effective.points;
+	const correctedCtx = { ...ctx, rec: { ...rec, manifest: corrected } };
+	const expected = await gridRepairRequest(correctedCtx, item, 'walking', 'south', 1);
+	const mask = (req: Req) => (req.body as { mask_image: unknown }).mask_image;
+	expect(mask(baseline)).not.toEqual(mask(expected));
+	const before = structuredClone(rec.manifest);
+	ledger.project = structuredClone(rec);
+	ledger.output = async (req) => {
+		expect(req.path).toBe('/inpaint-v3');
+		expect(mask(req)).toEqual(mask(expected));
+		ledger.project!.standingRevisions = { south: { ...revision, id: 'changed-during-fit' } };
+		const { width } = (req.body as { inpainting_image: { size: { width: number } } })
+			.inpainting_image.size;
+		return [packGrid(Array(4).fill(dressed), Array(4).fill(null), width / 32).image];
+	};
+	await expect(poseItemClip(ctx, item, 'walking')).rejects.toMatchObject({
+		translation: { key: 'itemRoute.errors.itemMoveSaveConflict' }
+	});
+	expect(ledger.requests).toHaveLength(1);
+	expect(ledger.project!.manifest).toEqual(before);
+});
+
+test('a long fit keeps the old receipt identity on unchanged Standing and binds each corrected batch', async () => {
+	const { ctx, item, rig } = await longMoveFixture();
+	const { rec } = ctx;
+	const plan = (record?: StoredProject) =>
+		itemPoseBatches(rec.manifest, item, 'walking', 18, ['south'], undefined, record);
+	const historical = plan();
+	const rest = structuredClone(rig.rest);
+	expect(plan(rec).map(({ inputs }) => inputs)).toEqual(historical.map(({ inputs }) => inputs));
+	const revision = correctFitStanding(rec);
+	const corrected = plan(rec);
+	expect(corrected).toHaveLength(2);
+	for (const [index, batch] of corrected.entries()) {
+		expect(batch.inputs).toContain(revision.id);
+		expect(batch.observed).toEqual(historical[index].observed);
+	}
+	expect(rig.rest).toEqual(rest);
+});
+
+test('a clip fit and API plan quote the same remaining batches for corrected Standing', async () => {
+	const f = await longMoveFixture();
+	const revision = correctFitStanding(f.ctx.rec);
+	ledger.project = structuredClone(f.ctx.rec);
+	let requests = 0;
+	ledger.output = async (req) =>
+		++requests === 1
+			? Array((req.body as { keypoints: unknown[] }).keypoints.length).fill(f.missing)
+			: 'lost';
+	await expect(poseItemClip(f.ctx, f.item, 'walking')).rejects.toThrow();
+
+	const record = structuredClone(ledger.project!);
+	const quote = (rec: StoredProject) =>
+		clipItemOffer(rec.manifest, f.item.id, 'walking', 'skeleton', { record: rec });
+	const offer = quote(record)!;
+	const [approved] = offer.specs;
+	expect(offer.gens).toBe(3);
+	expect(approved.itemFitStanding?.[f.item.id].facings.south?.revisionId).toBe(revision.id);
+	expect(movePlan(record, approved).filter((call) => call.method === 'POST')).toMatchObject([
+		{ path: '/animate-with-skeleton-v3', label: expect.stringContaining('10–18'), generations: 3 }
+	]);
+	expect(itemMoveReviewMatches(record.manifest, approved, [], record)).toBe(true);
+
+	record.standingRevisions = { south: { ...revision, id: 'new-standing-head' } };
+	expect(quote(record)?.gens).toBe(6);
+	expect(itemMoveReviewMatches(record.manifest, approved, [], record)).toBe(false);
+	expect(ledger.requests).toHaveLength(2);
+});
+
+test.each(['unchanged', 'changed before admission', 'changed before save'] as const)(
+	'frozen move joint review uses effective Standing and its reviewed head (%s)',
+	async (scenario) => {
+		const { ctx, item } = await fixture();
+		const { rec } = ctx;
+		const { manifest } = rec;
+		const { rig } = manifest;
+		const [move] = rig.animations;
+		delete move.sources!.south;
+		delete rec.skeletons;
+		const rest = rig.rest!.south!;
+		const torso = rest.keypoints.filter(({ label }) => /SHOULDER|HIP/.test(label));
+		const measured = rest.keypoints.map(({ label, x, y }) => ({
+			label,
+			x: +(label === 'LEFT EAR' ? 19 / 32 : x).toFixed(4),
+			y: +(label === 'NECK' ? y + 1 / 32 : y).toFixed(4)
+		}));
+		rest.keypoints = rest.keypoints.map((point) =>
+			torso.includes(point) ? { ...point, x: 1 - point.x } : point
+		);
+		const input = readStandingInput(rec, 'south');
+		if (input.status !== 'ready') throw new Error('Expected measured Standing');
+		const revision = {
+			version: 1 as const,
+			id: 'standing-for-move-qa',
+			parentId: null,
+			target: { projectId: rec.id, direction: 'south' as const },
+			image: input.stamp.image,
+			measurement: input.stamp.measurement,
+			before: [],
+			after: torso
+		};
+		rec.standingRevisions = { south: revision };
+		const frozen = structuredClone(ctx.project.images.get(rest.image)!);
+		paint(frozen, 15, 14, 1, 1, [179, 129, 99]);
+		const hash = await cellHash(frozen);
+		ledger.blobs.set(
+			hash.slice(7),
+			new Blob([(await encodePngBytes(frozen)) as Uint8Array<ArrayBuffer>])
+		);
+		const track = manifest.items[0].layers[0].cells!.walking!;
+		track.south = Array(move.cells).fill(hash);
+		ledger.project = structuredClone(rec);
+		const [approved] = itemMoveOffer(
+			manifest,
+			[
+				{
+					id: move.id,
+					frames: move.cells,
+					items: [item.id],
+					dirs: ['south'],
+					itemsOnly: true,
+					fitItem: true,
+					itemMethod: 'grid',
+					measureItemJoints: true,
+					seed: 81
+				}
+			],
+			[],
+			rec
+		).specs;
+		expect(approved.itemJointStanding).toEqual({
+			south: { ...input.stamp, projectId: rec.id, direction: 'south', revisionId: revision.id }
+		});
+		const changeHead = () => {
+			ledger.project!.standingRevisions = { south: { ...revision, id: 'new-head' } };
+		};
+		ledger.output = async (request) => {
+			expect(request.path).toBe('/estimate-skeleton');
+			const { image } = request.body as { image: { base64: string } };
+			expect((await decodePngBytes(base64ToBytes(image.base64))).data).toEqual(frozen.data);
+			if (scenario === 'changed before save') changeHead();
+			return { keypoints: measured };
+		};
+		const stop = new Error('Stop after saving the frozen joints');
+		const attempt = addMove(rec.id, approved, (progress) => {
+			if (progress.step === 'items') throw stop;
+			if (scenario === 'changed before admission' && progress.step === 'joints') changeHead();
+		});
+		if (scenario === 'unchanged') {
+			await expect(attempt).rejects.toBe(stop);
+			const saved = ledger.project!;
+			const savedRig = saved.manifest.rig;
+			const source = savedRig.animations[0].sources!.south!;
+			const poses = Array(move.cells).fill(measured);
+			expect(source).toMatchObject({ reference: rest.image, keypoints: poses, measured: poses });
+			expect(saved.skeletons?.['walking/south/0']).toEqual(fromApi(measured, rig.cell));
+			expect(savedRig.rest).toEqual(rig.rest);
+			expect(importedPoseIssues(savedRig, { dirs: ['south'] })).not.toHaveLength(0);
+			const previewFit = (record?: StoredProject) =>
+				itemPoseBatches(saved.manifest, item, move.id, move.cells, ['south'], undefined, record);
+			expect(previewFit()).toMatchObject([{ kind: 'grid' }]);
+			expect(previewFit(saved)).toMatchObject([{ kind: 'pose' }]);
+			expect(saved.rigQa).toMatchObject({ clips: { 'walking/south': { warnings: [] } } });
+		} else {
+			await expect(attempt).rejects.toMatchObject({
+				translation: { key: 'moveSheet.checkpoint.changed' }
+			});
+			expect(ledger.project!.manifest).toEqual(rec.manifest);
+			expect(ledger.project!.skeletons).toBeUndefined();
+		}
+		expect(ledger.enqueues).toBe(scenario === 'changed before admission' ? 0 : 1);
+		if (scenario !== 'changed before admission')
+			expect([...ledger.records.values()][0].standingReview).toEqual(
+				approved.itemJointStanding?.south
+			);
+	}
+);

@@ -390,9 +390,13 @@ test('a deleted draft keeps the ledger ids its results resolve to', async () => 
 test('a deleted move comes back with its clip, item frames and pose records', async () => {
 	const project = await equipmentFixture();
 	const source = project.manifest;
+	source.rig.directions.push({ id: 'east' }, { id: 'west', mirrorOf: 'east' });
 	source.rig.animations.push({ ...source.rig.animations[0], id: 'walk' });
 	for (const item of source.items)
 		item.layers[0].cells!.walk = structuredClone(item.layers[0].cells!.rest);
+	const gear = source.items[1].layers[0];
+	gear.cells!.walk.west = [null];
+	gear.independentMirrors = { 'walk/west/0': null };
 	const before: Pick<StoredProject, 'manifest' | 'skeletons' | 'rigQa'> = {
 		manifest: structuredClone(source),
 		skeletons: { 'walk/south/0': { points: [] } as never },
@@ -404,11 +408,13 @@ test('a deleted move comes back with its clip, item frames and pose records', as
 		skeletons: {},
 		rigQa: { clips: {}, warnings: [] }
 	};
+	expect(record.manifest.items[1].layers[0].independentMirrors).toBeUndefined();
 	// What the hash is when the move was never removed: the body hash covers the restored clip again.
 	const whole = await retainMoves(before.manifest, new Set(['rest', 'walk']));
 	expect(await restoreMove(record, before, 'walk')).toBe('restored');
 	expect(record.manifest.rig.animations.map((clip) => clip.id)).toEqual(['rest', 'walk']);
 	expect(record.manifest.items[1].layers[0].cells?.walk).toBeDefined();
+	expect(record.manifest.items[1].layers[0].independentMirrors).toEqual({ 'walk/west/0': null });
 	expect(record.manifest.rig.baseHash).toBe(whole.rig.baseHash);
 	expect(record.skeletons?.['walk/south/0']).toBeDefined();
 	expect(record.rigQa).toMatchObject({ warnings: ['walk/south/0 smudge'] });

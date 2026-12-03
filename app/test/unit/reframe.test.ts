@@ -124,8 +124,38 @@ async function character(): Promise<{
 }
 const read = (history: Map<Sha256, Img>) => async (h: Sha256) => history.get(h)!;
 
+test('reframe keeps missing anchor cells and translates the occupied cells on either side', async () => {
+	const { rec, project, history } = await character();
+	const { rig } = rec.manifest;
+	const cells = rig.animations.find(({ id }) => id === 'walk')!.cells;
+	const points = Array.from({ length: cells }, (): [number, number] => [32, 10]);
+	points[0] = [0, 0];
+	delete points[1];
+	points[2] = [62, 61];
+	rig.anchors!.head!.walk.south = points;
+	const size = rig.cell.w + 2;
+	const facts = await frameFacts(rec, project.images, read(history));
+	expect(facts.free.top).toBe(0);
+	expect(facts.free.left).toBe(0);
+	const { record } = await reframeCharacter(rec, project.images, { size, dy: 1 }, read(history));
+	const shifted = record.manifest.rig.anchors!.head!.walk.south!;
+	expect(shifted).toHaveLength(cells);
+	expect(shifted[0]).toEqual([1, 2]);
+	expect(Object.hasOwn(shifted, 1)).toBe(false);
+	expect(shifted[2]).toEqual([63, 63]);
+	expect(points[0]).toEqual([0, 0]);
+});
+
 test('Frame size pads every layer, move, direction and frame by the same centered border', async () => {
 	const { rec, project, history } = await character();
+	const gearLayer = rec.manifest.items[1].layers[0];
+	const mirror = rec.manifest.rig.directions.find(({ mirrorOf }) => mirrorOf)!;
+	const rows = gearLayer.cells!.walk;
+	const original = rows[mirror.mirrorOf!]![0]!;
+	rows[mirror.id] = [original, null, ...rows[mirror.mirrorOf!]!.slice(2)];
+	const owned = `walk/${mirror.id}/0` as const;
+	const transparent = `walk/${mirror.id}/1` as const;
+	gearLayer.independentMirrors = { [owned]: original, [transparent]: null };
 	const body = rec.manifest.items[0].layers[0].cells!;
 	const seated = body.walk.south![0]!;
 	body.riding = { south: [seated] };
@@ -149,6 +179,12 @@ test('Frame size pads every layer, move, direction and frame by the same centere
 		images: new Map([...project.images, ...newImages])
 	};
 	const m = record.manifest;
+	const movedGear = m.items[1].layers[0];
+	expect(movedGear.independentMirrors).toEqual({
+		[owned]: movedGear.cells!.walk[mirror.id]![0],
+		[transparent]: null
+	});
+	expect(movedGear.independentMirrors?.[owned]).not.toBe(original);
 	expect(m.rig.cell).toEqual({ w: 112, h: 112 });
 	expect(m.rig.pivot).toEqual({ x: 32 + p, y: 64 + p });
 	expect(m.rig.pixelsPerUnit).toBe(64);

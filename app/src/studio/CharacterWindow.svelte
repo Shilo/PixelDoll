@@ -26,7 +26,7 @@
 	import GenerationDetails from './GenerationDetails.svelte';
 	import ApiPeek from './ApiPeek.svelte';
 	import ReportButton from './ReportButton.svelte';
-	import { ui, doc, store, openProject, saveDescription } from './state.svelte.ts';
+	import { ui, doc, framesBlocked, store, openProject, saveDescription } from './state.svelte.ts';
 	import { app } from '../lib/app.svelte.ts';
 	import { accountTier, planRate } from '../lib/pixellab/plans.ts';
 	import { fixtureManifest, openSource } from '../lib/dress/project.ts';
@@ -40,10 +40,21 @@
 	import { displayDirection } from './displayDirection.ts';
 	import { displayMessage, errorMessage } from '../lib/i18n.ts';
 	import { LocalizedError, type Message } from '../lib/message.ts';
-	import type { Manifest, Project } from '../lib/store/manifest.ts';
+	import type { DirectionName, Manifest, Project } from '../lib/store/manifest.ts';
 	import type { StoredProject } from '../lib/store/project.ts';
+	import { prepareStandingRevision } from '../lib/rig/standing-revision.ts';
 	import * as db from '../lib/store/db.ts';
-	import { Calculator, Compass, Frame, PersonStanding } from './icons.ts';
+	import { Calculator, Compass, Frame, Pencil, PersonStanding } from './icons.ts';
+	import {
+		canLaunchUnifiedEditor,
+		firstUnifiedBodyFrame,
+		firstUnifiedClipFrame,
+		launchUnifiedEditor,
+		unifiedFrameLaunchIntent,
+		unifiedPreviewFrameIntent
+	} from './unifiedEditorLaunch.svelte.ts';
+	import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
+	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import type { Img } from '../lib/image/png.ts';
 
 	const id = untrack(() => ui.details || doc.id);
@@ -53,6 +64,7 @@
 	const live = $derived(id === doc.id && !doc.loading ? store.project : null);
 	let saved = $state.raw<Manifest | null>(null),
 		loaded = $state.raw<Project | null>(null),
+		loadedRecord = $state.raw<StoredProject>(),
 		error = $state<Message | string>(''),
 		previewError = $state<Message | string>('');
 	// The failures behind them, for Report. They only happen for a character other than the open one, so its report carries
@@ -71,7 +83,10 @@
 			}
 		);
 		openSource(id, controller.signal).then(
-			(source) => (loaded = source.project),
+			(source) => {
+				loaded = source.project;
+				loadedRecord = source.record;
+			},
 			(failure: unknown) => {
 				if (controller.signal.aborted) return;
 				previewError = errorMessage(failure);
@@ -88,6 +103,7 @@
 		return rec.manifest;
 	}
 	const project = $derived(live ?? loaded);
+	const record = $derived(id === doc.id ? store.exportRecord : loadedRecord);
 	const m = $derived(live?.manifest ?? saved ?? loaded?.manifest);
 	const base = $derived(m?.items.find((item) => item.id === m.rig.baseItem));
 	const moveRefs = $derived(m?.rig.animations ?? []);
@@ -99,6 +115,35 @@
 		clips.some((clip) => clip.key === scopeAnim) ? scopeAnim : (clips[0]?.key ?? '')
 	);
 	const editable = id.startsWith('rig-');
+	let selectedStanding = $state<DirectionName>();
+	const standingTargets = $derived.by(() => {
+		if (
+			!editable ||
+			!project ||
+			!base?.layers.length ||
+			!canLaunchUnifiedEditor({ projectId: id, itemId: base.id, tool: 'joints' })
+		)
+			return [];
+		const { rig } = project.manifest;
+		return rig.directions.flatMap(({ id: facing, mirrorOf }) => {
+			const source = mirrorOf ?? facing;
+			const image = rig.rest?.[source]?.image;
+			const artwork = image && project.images.get(image);
+			if (!image || !artwork || artwork.w !== rig.cell.w || artwork.h !== rig.cell.h) return [];
+			const baseline = prepareStandingRevision({
+				rig,
+				image,
+				target: { projectId: id, direction: source },
+				current: record?.id === id ? record.standingRevisions?.[source] : undefined
+			});
+			return baseline ? [{ facing, source }] : [];
+		});
+	});
+	const standingChoice = $derived(
+		standingTargets.find(
+			({ facing }) => facing === (selectedStanding ?? (id === doc.id ? ui.dir : undefined))
+		) ?? standingTargets[0]
+	);
 	const open = $state(
 		resumed?.open ?? { frame: false, description: false, cost: false, about: false }
 	);
@@ -196,6 +241,75 @@
 			}));
 	});
 
+	function bodyEditIntent(clip: string, facing: string, occurrence: number, preview = false) {
+		if (!base || (preview && framesBlocked(id))) return;
+		const resolve = preview ? unifiedPreviewFrameIntent : unifiedFrameLaunchIntent;
+		return resolve(project, {
+			layerId: 'main',
+			projectId: id,
+			itemId: base.id,
+			clip,
+			facing,
+			occurrence,
+			tool: 'pencil'
+		});
+	}
+	const frameIntent = $derived.by((): UnifiedEditorIntent | undefined => {
+		if (
+			!editable ||
+			!project ||
+			!base ||
+			!canLaunchUnifiedEditor({ projectId: id, itemId: base.id, tool: 'pencil' })
+		)
+			return;
+		const preferred = id === doc.id ? ui.dir : undefined;
+		const selection =
+			(preferred ? bodyEditIntent(animId, preferred, 0) : undefined) ??
+			directions.map(({ id }) => bodyEditIntent(animId, id, 0)).find(Boolean);
+		if (selection || animId !== DEFAULT_MOVE) return selection;
+		const first = firstUnifiedBodyFrame(project, project.manifest.rig.directions, preferred);
+		if (first) return { ...first, projectId: id, tool: 'pencil' };
+	});
+	const animationJointIntent = $derived.by(() => {
+		if (!project || !base || record?.id !== id) return;
+		const facing = id === doc.id ? ui.dir : undefined;
+		for (const clip of new Set([animId, ...moveRefs.map(({ id }) => id)])) {
+			const count = moveRefs.find(({ id }) => id === clip)?.frames.length ?? 0;
+			if (clip === DEFAULT_MOVE || !count) continue;
+			const occurrence = id === doc.id && ui.anim === clip ? ui.frame % count : 0;
+			const intent = firstUnifiedClipFrame(
+				project,
+				{ projectId: id, itemId: base.id, clip, facing, occurrence, tool: 'joints' },
+				record
+			);
+			if (intent) return intent;
+		}
+	});
+	const standingEditIntent = $derived.by((): UnifiedEditorIntent | undefined => {
+		if (!standingChoice || !base) return;
+		const facing = standingChoice.source;
+		return {
+			projectId: id,
+			itemId: base.id,
+			clip: DEFAULT_MOVE,
+			facing,
+			occurrence: 0,
+			source: { facing, cell: 0 },
+			standing: true,
+			tool: 'joints'
+		};
+	});
+
+	function frameDetail(intent: UnifiedEditorIntent) {
+		return [
+			displayMove(intent.clip, moveRefs),
+			t('fixFrames.frameLabel', {
+				dir: displayDirection(intent.facing),
+				n: formatNumber(intent.occurrence + 1)
+			})
+		].join(' · ');
+	}
+
 	const bodySpend = $derived(m && characterRecordedCost(m, 'body'));
 	const totalSpend = $derived(m && characterRecordedCost(m));
 	const demoArt = $derived(id.startsWith('fixture:') || hasBundledArtwork(base));
@@ -282,7 +396,11 @@
 					{tile}
 					{k}
 					empty={t('itemPane.previewUnavailable')}
-					onopen={(view) => (viewer = { anim: animId, view })}
+					onopen={(view) => {
+						const anim = animId;
+						return () => (viewer = { anim, view });
+					}}
+					edit={editable ? (facing) => bodyEditIntent(animId, facing, 0, true) : undefined}
 				/>{:else if !previewError}<p class="faint small" role="status">
 					{t('common.loading')}
 				</p>{/if}
@@ -323,6 +441,71 @@
 										}}
 									/>
 								</div>
+								{#if frameIntent}
+									<ToolRow
+										icon={Pencil}
+										label={t('frameEditor.unified.openBody')}
+										aside=""
+										opens
+										trail="characterWindow.unifiedBody"
+										onclick={() => frameIntent && launchUnifiedEditor(frameIntent)}
+									/>
+								{/if}
+								{#if animationJointIntent}
+									<ToolRow
+										icon={PersonStanding}
+										label={t('frameEditor.unified.editJoints')}
+										detail={frameDetail(animationJointIntent)}
+										aside=""
+										opens
+										trail="characterWindow.unifiedJoints"
+										onclick={() =>
+											animationJointIntent && launchUnifiedEditor(animationJointIntent)}
+									/>
+								{/if}
+								{#if standingChoice}
+									{#if standingTargets.length > 1}
+										<select
+											class="bu-input input"
+											aria-label={t('common.direction')}
+											value={standingChoice.facing}
+											onchange={(event) => {
+												selectedStanding = standingTargets.find(
+													({ facing }) => facing === event.currentTarget.value
+												)?.facing;
+											}}
+										>
+											{#each standingTargets as { facing, source } (facing)}
+												<option value={facing}>
+													{facing === source
+														? displayDirection(source)
+														: t('directionCompass.mirroredDirection', {
+																name: displayDirection(facing),
+																source: displayDirection(source)
+															})}
+												</option>
+											{/each}
+										</select>
+									{/if}
+									<ToolRow
+										icon={PersonStanding}
+										label={t('frameEditor.standing.edit')}
+										detail={t('frameEditor.standing.context', {
+											dir: displayDirection(standingChoice.source)
+										})}
+										aside=""
+										opens
+										trail="characterWindow.standingJoints"
+										onclick={() =>
+											standingEditIntent &&
+											launchUnifiedEditor(
+												standingEditIntent,
+												body?.querySelector<HTMLElement>(
+													'[data-trail="characterWindow.standingJoints"]'
+												) ?? undefined
+											)}
+									/>
+								{/if}
 							</div>{:else}<p class="muted small">{t('characterWindow.frameLocked')}</p>{/if}
 					</div>
 				</WindowSection>
@@ -440,6 +623,10 @@
 					if (viewer) viewer = { ...viewer, anim: key };
 				}
 			}}
+			edit={editable
+				? (facing, occurrence) =>
+						viewer ? bodyEditIntent(viewer.anim, facing, occurrence, true) : undefined
+				: undefined}
 			onclose={() => (viewer = null)}
 		/>
 	{/if}

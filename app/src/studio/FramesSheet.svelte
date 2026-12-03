@@ -33,6 +33,7 @@
 	import { applyPlan, editedCount, editedFrames, frameTile } from '../lib/frames/fix.ts';
 	import type { PreparedFrames } from '../lib/frames/save.ts';
 	import type { DirectionName, Project } from '../lib/store/manifest.ts';
+	import { launchUnifiedEditor, unifiedFrameLaunchIntent } from './unifiedEditorLaunch.svelte.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 
 	const p = $derived(store.project);
@@ -53,6 +54,7 @@
 	let prepared = $state.raw<PreparedFrames | null>(null);
 	let working = $state<'' | 'reading' | 'saving' | 'restoring'>('');
 	const busy = $derived(!!working);
+	const editOnCanvas = $derived(!demo && !blocked && !busy && !prepared);
 	let error = $state<unknown>(null);
 	let dragging = $state(false);
 	let confirmRestore = $state(false);
@@ -316,6 +318,20 @@
 					>
 					{#each row.tiles as tile, c (c)}
 						{@const key = `${row.dir}/${c}`}
+						{@const intent =
+							editOnCanvas &&
+							unifiedFrameLaunchIntent(
+								p,
+								{
+									projectId: doc.id,
+									itemId: item.id,
+									clip: move.id,
+									facing: row.dir,
+									occurrence: move.frames.findIndex(({ cell }) => cell === c),
+									tool: 'move'
+								},
+								store.exportRecord
+							)}
 						{#if changed.has(key)}
 							<button
 								class="tile changed"
@@ -325,6 +341,17 @@
 								onclick={() => (selected = key)}
 							>
 								<Sprite img={tile} {k} limit={tileLimit} checker label="" />
+							</button>
+						{:else if intent}
+							<button
+								class="bu-action tile"
+								type="button"
+								aria-label={t('frameEditor.open', frameName(row.dir, c))}
+								onclick={(event) => launchUnifiedEditor(intent, event.currentTarget)}
+							>
+								<Sprite img={tile} {k} limit={tileLimit} checker label="" />
+								{#if isBody && edited.has(key)}<i class="dot" title={t('fixFrames.editedByYou')}
+									></i>{/if}
 							</button>
 						{:else}
 							<span class="tile" class:mirror={!!row.mirror}>

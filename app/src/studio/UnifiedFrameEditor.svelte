@@ -1,0 +1,1156 @@
+<script lang="ts">
+	import {
+		definePixelEditor,
+		type CelAddress,
+		type HostEditorController,
+		type HostChrome,
+		type HostChromeControl,
+		type ViewportInteraction,
+		type HostEditorState,
+		type OverlayRenderContext
+	} from 'pixiful';
+	import { tick, untrack } from 'svelte';
+	import { formatNumber, t } from 'svelte-whisper';
+	import { displayMessage } from '../lib/i18n.ts';
+	import { errorMessage, LocalizedError } from '../lib/message.ts';
+	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
+	import { MOTION_EDGES } from '../lib/rig/motion.ts';
+	import { loadProject, type DressedRecord } from '../lib/store/project.ts';
+	import {
+		unifiedDraftBinding,
+		unifiedDraftContent,
+		unifiedDraftStore
+	} from '../lib/frames/unified-draft.ts';
+	import {
+		animationJointBaseline,
+		applyUnifiedJointDrafts,
+		createUnifiedJoints,
+		rebaseUnifiedJointDrafts,
+		standingJointBaseline,
+		type UnifiedJointView
+	} from '../lib/frames/unified-joints.ts';
+	import {
+		projectUnifiedEditor,
+		type UnifiedContext,
+		type UnifiedEditorIntent
+	} from '../lib/frames/unified-projection.ts';
+	import { publishUnifiedFrameEdit } from '../lib/frames/unified-save.ts';
+	import { displayDirection } from './displayDirection.ts';
+	import { displayMove } from './displayMove.ts';
+	import {
+		assertSetupIdle,
+		bodyEditorEnabled,
+		doc,
+		flushSave,
+		finishUnifiedFrameSave,
+		ui
+	} from './state.svelte.ts';
+	import ConfirmDialog from './ConfirmDialog.svelte';
+	import { claimSheetExit } from './sheetExit.ts';
+	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
+
+	let {
+		intent,
+		close
+	}: {
+		intent: UnifiedEditorIntent;
+		close: () => void;
+	} = $props();
+	let contexts = $state.raw<readonly UnifiedContext[]>([]);
+	let paintPalette = $state.raw<readonly string[]>([]);
+	let context = $state.raw<UnifiedContext>();
+	let editorState = $state.raw<HostEditorState>();
+	let jointView = $state.raw<UnifiedJointView>();
+	let loading = $state(true);
+	let busy = $state(false);
+	let dirty = $state(false);
+	let draftSaved = $state(false);
+	let bodyChanged = $state(false);
+	let feedback = $state('');
+	let error = $state('');
+	let name = $state('');
+	let range = $state<{ start: number; end: number }>();
+	let pickContext: (next: UnifiedContext, position?: number) => void;
+	let pickArtwork: (next: UnifiedContext) => void;
+	let pickJoint: (label: string) => void;
+	let nudge: (dx: number, dy: number) => void;
+	let recover: (ref: Recovery) => Promise<void>;
+	let discard: (ref: Recovery) => Promise<void>;
+	let prepareClose: (() => boolean | Promise<boolean>) | undefined;
+	let checkingClose = false;
+	type Recovery = Awaited<ReturnType<ReturnType<typeof unifiedDraftStore>['list']>>[number];
+	let recoveries = $state.raw<Recovery[]>([]);
+	let discarding = $state.raw<Recovery>();
+	let confirmExit = $state(false);
+	let editorController = $state.raw<HostEditorController>();
+	let jointInteraction = $state.raw<ViewportInteraction>();
+	let moveScope = $state<'current' | 'all' | 'range'>('current');
+	let missingCel = $state(false);
+	const occurrence = $derived(editorState?.activeOccurrence ?? 0);
+	const moves = $derived(
+		contexts.filter(
+			(c, i) =>
+				contexts.findIndex((other) => other.clip === c.clip && other.standing === c.standing) === i
+		)
+	);
+	const facings = $derived(
+		contexts.filter((c) => c.clip === context?.clip && c.standing === context.standing)
+	);
+	const rangeCount = $derived(
+		range && context
+			? new Set(
+					context.occurrences.slice(range.start, range.end + 1).map(({ frameKey }) => frameKey)
+				).size
+			: 1
+	);
+	const jointNudges = $derived([
+		['left', -1, 0, t('frameEditor.left')],
+		['up', 0, -1, t('frameEditor.up')],
+		['down', 0, 1, t('frameEditor.down')],
+		['right', 1, 0, t('frameEditor.right')]
+	] as const);
+	const jointNames = $derived<Record<string, string>>({
+		NOSE: t('frameEditor.standing.nose'),
+		NECK: t('frameEditor.standing.neck'),
+		'RIGHT SHOULDER': t('frameEditor.standing.rightShoulder'),
+		'RIGHT ELBOW': t('frameEditor.standing.rightElbow'),
+		'RIGHT ARM': t('frameEditor.standing.rightWrist'),
+		'LEFT SHOULDER': t('frameEditor.standing.leftShoulder'),
+		'LEFT ELBOW': t('frameEditor.standing.leftElbow'),
+		'LEFT ARM': t('frameEditor.standing.leftWrist'),
+		'RIGHT HIP': t('frameEditor.standing.rightHip'),
+		'RIGHT KNEE': t('frameEditor.standing.rightKnee'),
+		'RIGHT LEG': t('frameEditor.standing.rightAnkle'),
+		'LEFT HIP': t('frameEditor.standing.leftHip'),
+		'LEFT KNEE': t('frameEditor.standing.leftKnee'),
+		'LEFT LEG': t('frameEditor.standing.leftAnkle'),
+		'RIGHT EYE': t('frameEditor.standing.rightEye'),
+		'LEFT EYE': t('frameEditor.standing.leftEye'),
+		'RIGHT EAR': t('frameEditor.standing.rightEar'),
+		'LEFT EAR': t('frameEditor.standing.leftEar')
+	});
+
+	async function requestClose() {
+		if (busy || discarding || confirmExit || checkingClose) return;
+		checkingClose = true;
+		try {
+			if (await prepareClose?.()) confirmExit = true;
+			else if (!busy && !discarding) close();
+		} finally {
+			checkingClose = false;
+		}
+	}
+
+	function requestSurfaceExit() {
+		if (!editorController?.dismissTransient()) requestClose();
+	}
+
+	function mountSurface(dialog: HTMLDialogElement) {
+		const release = claimSheetExit({ close: requestSurfaceExit });
+		const isolateKeys = (event: KeyboardEvent) => event.stopPropagation();
+		dialog.addEventListener('keydown', isolateKeys);
+		dialog.showModal();
+		return () => {
+			release();
+			dialog.removeEventListener('keydown', isolateKeys);
+			dialog.close();
+		};
+	}
+
+	function selectContext(value: string, apply: (next: UnifiedContext) => void) {
+		const next = contexts.find(({ key }) => key === value);
+		if (next) apply(next);
+	}
+
+	function moveOptions(current: UnifiedContext): HostChrome['toolOptions'] {
+		const controls: HostChromeControl[] = [
+			{
+				id: 'move-scope',
+				kind: 'select',
+				label: t('frameEditor.unified.range'),
+				value: moveScope,
+				options: [
+					{ value: 'current', label: t('frameEditor.unified.rangeSingle') },
+					{ value: 'all', label: t('frameEditor.unified.rangeAll') },
+					{ value: 'range', label: t('frameEditor.unified.rangeSelected') }
+				],
+				onChange(value) {
+					if (value === 'all') {
+						moveScope = value;
+						range = { start: 0, end: current.occurrences.length - 1 };
+					} else if (value === 'range') {
+						moveScope = value;
+						range = { start: occurrence, end: occurrence };
+					} else {
+						moveScope = 'current';
+						range = undefined;
+					}
+				}
+			}
+		];
+		if (moveScope === 'range' && range) {
+			const frames = current.occurrences.map((_, index) => ({
+				value: String(index),
+				label: formatNumber(index + 1)
+			}));
+			for (const [edge, label] of [
+				['start', t('frameEditor.unified.rangeStart')],
+				['end', t('frameEditor.unified.rangeEnd')]
+			] as const)
+				controls.push({
+					id: edge,
+					kind: 'select',
+					label,
+					value: String(range[edge]),
+					options: frames,
+					onChange(value) {
+						if (range) range[edge] = Number(value);
+					}
+				});
+		}
+		const detail =
+			range && (occurrence < range.start || occurrence > range.end)
+				? t('frameEditor.unified.rangeOutside')
+				: t('frameEditor.unified.rangeCount', { count: rangeCount, n: formatNumber(rangeCount) });
+		return { tool: 'move', controls, details: [detail] };
+	}
+
+	function jointOptions(): HostChrome['toolOptions'] {
+		if (!jointView) return { tool: jointInteraction, details: [t('frameEditor.unified.noJoints')] };
+		const chooseJoint = t('frameEditor.standing.chooseJoint');
+		return {
+			tool: jointInteraction,
+			controls: [
+				{
+					id: 'joint',
+					kind: 'select',
+					label: chooseJoint,
+					value: jointView.selected ?? '',
+					options: [
+						{ value: '', label: chooseJoint, disabled: true },
+						...jointView.joints.map(({ label }) => ({
+							value: label,
+							label: jointNames[label] ?? label
+						}))
+					],
+					onChange: (value) => pickJoint(value)
+				},
+				...jointNudges.map(([id, dx, dy, label]): HostChromeControl => ({
+					id,
+					kind: 'button',
+					label,
+					disabled: !jointView?.editable || !jointView.selected,
+					onClick: () => nudge(dx, dy)
+				}))
+			]
+		};
+	}
+
+	const chrome = $derived.by<HostChrome>(() => {
+		const controls: HostChromeControl[] = [];
+		let toolOptions: HostChrome['toolOptions'];
+		if (context && !loading && !error) {
+			controls.push(
+				{
+					id: 'artwork',
+					kind: 'select',
+					label: t('frameEditor.unified.context'),
+					value:
+						moves.find((c) => c.clip === context?.clip && c.standing === context.standing)?.key ??
+						'',
+					options: moves.map((move) => ({
+						value: move.key,
+						label: move.standing
+							? t('frameEditor.unified.standing')
+							: move.name.split(' · ').slice(0, -1).join(' · ')
+					})),
+					onChange: (value) => selectContext(value, pickArtwork)
+				},
+				{
+					id: 'facing',
+					kind: 'select',
+					label: t('frameEditor.unified.direction'),
+					value: context.key,
+					options: facings.map((facing) => ({
+						value: facing.key,
+						label: displayDirection(facing.facing)
+					})),
+					onChange: (value) =>
+						selectContext(value, (next) =>
+							pickContext(next, Math.min(occurrence, next.occurrences.length - 1))
+						)
+				}
+			);
+			if (editorState?.hostTool) toolOptions = jointOptions();
+			else if (
+				editorState?.tool === 'move' &&
+				context.clip !== DEFAULT_MOVE &&
+				context.occurrences.length > 1
+			)
+				toolOptions = moveOptions(context);
+		}
+		const message = error || feedback || (missingCel && t('frameEditor.unified.unavailable'));
+		return {
+			timelineControls: controls,
+			fullscreen: {
+				enterLabel: t('fullscreenButton.enterFullScreen'),
+				exitLabel: t('fullscreenButton.exitFullScreen')
+			},
+			paintPalette,
+			renameLayers: false,
+			toolOptions,
+			status: message ? { text: message, tone: error ? 'error' : 'info' } : undefined
+		};
+	});
+	$effect(() => editorController?.setHostChrome(chrome));
+
+	$effect(() => {
+		if (!editorController || loading || error) return;
+		const detail = [
+			draftSaved && !workspaceCopy && t('frameEditor.draftSaved'),
+			bodyChanged && t('frameEditor.unified.effect')
+		]
+			.filter(Boolean)
+			.join(' ');
+		editorController.setSaveControl({
+			label: t('common.save'),
+			feedback: 'button',
+			detail
+		});
+	});
+
+	function drawJoints(
+		host: HTMLElement,
+		{ ctx, documentToCanvas, dpr }: OverlayRenderContext,
+		view: UnifiedJointView
+	) {
+		const style = getComputedStyle(host);
+		const points = new Map(view.joints.map(({ label, point }) => [label, point]));
+		const midpoint = (left: string, right: string) => {
+			const a = points.get(left);
+			const b = points.get(right);
+			return a && b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : undefined;
+		};
+		const pelvis = midpoint('LEFT HIP', 'RIGHT HIP');
+		const head = midpoint('LEFT EAR', 'RIGHT EAR');
+		const pointFor = (label: string) =>
+			label === 'PELVIS' ? pelvis : label === 'HEAD' ? head : points.get(label);
+		ctx.save();
+		ctx.beginPath();
+		for (const [from, to] of MOTION_EDGES) {
+			const a = pointFor(from);
+			const b = pointFor(to);
+			if (!a || !b) continue;
+			const start = documentToCanvas(a);
+			const end = documentToCanvas(b);
+			ctx.moveTo(start.x, start.y);
+			ctx.lineTo(end.x, end.y);
+		}
+		ctx.lineCap = 'round';
+		ctx.lineWidth = 2.5 * dpr;
+		ctx.globalAlpha = 0.75;
+		ctx.strokeStyle = style.getPropertyValue('--pixiful-surface-solid');
+		ctx.stroke();
+		ctx.lineWidth = 1 * dpr;
+		ctx.strokeStyle = style.getPropertyValue('--pixiful-label');
+		ctx.stroke();
+		ctx.restore();
+		for (const { label, point } of view.joints) {
+			const selected = view.selected === label;
+			const { x, y } = documentToCanvas(point);
+			ctx.beginPath();
+			ctx.arc(x, y, (selected ? 6 : 3) * dpr, 0, Math.PI * 2);
+			ctx.lineWidth = 4 * dpr;
+			ctx.strokeStyle = style.getPropertyValue('--pixiful-surface-solid');
+			ctx.stroke();
+			ctx.lineWidth = (selected ? 2 : 1.5) * dpr;
+			ctx.strokeStyle = style.getPropertyValue(selected ? '--pixiful-accent' : '--pixiful-label');
+			ctx.stroke();
+		}
+	}
+
+	function mountEditor(container: HTMLDivElement) {
+		const target = untrack(() => intent);
+		const Editor = definePixelEditor('pixiful-editor');
+		const host = new Editor();
+		host.inert = true;
+		host.setAttribute('safe-area', '');
+		host.options = {
+			chrome: 'full',
+			onClose: requestClose,
+			closeLabel: untrack(() => t('common.close')),
+			theme: untrack(() => ui.theme),
+			projectDownload: false,
+			documentMenuItems: () =>
+				recoveries.flatMap((entry) => {
+					const when = new Date(entry.updatedAt).toLocaleString();
+					const remove = {
+						label: t(
+							entry.stale ? 'frameEditor.unified.discardStale' : 'frameEditor.unified.discardDraft',
+							{ when }
+						),
+						disabled: busy,
+						run: () => {
+							discarding = entry;
+						}
+					};
+					return entry.stale
+						? [remove]
+						: [
+								{
+									label: t('frameEditor.unified.recover', { when }),
+									disabled: busy || dirty,
+									run: () => recover(entry)
+								},
+								remove
+							];
+				})
+		};
+		container.append(host);
+		const listeners = new AbortController();
+		const activePointers = new Set<number>();
+		const pointerOptions = { capture: true, signal: listeners.signal };
+		host.addEventListener(
+			'pointerdown',
+			(event) => {
+				if (
+					event instanceof PointerEvent &&
+					event.composedPath().some((node) => node instanceof HTMLCanvasElement)
+				)
+					activePointers.add(event.pointerId);
+			},
+			pointerOptions
+		);
+		const endPointer = (event: PointerEvent) => activePointers.delete(event.pointerId);
+		window.addEventListener('pointerup', endPointer, pointerOptions);
+		window.addEventListener('pointercancel', endPointer, pointerOptions);
+		window.addEventListener('blur', () => activePointers.clear(), { signal: listeners.signal });
+		let active = true;
+		const drafts = unifiedDraftStore(target.projectId);
+		let timeout: ReturnType<typeof setTimeout> | undefined;
+		let unsubscribe: (() => void) | undefined;
+		let removeOverlay: (() => void) | undefined;
+		void start().catch((failure: unknown) => {
+			if (active) {
+				error = displayMessage(errorMessage(failure));
+				loading = false;
+			}
+		});
+
+		async function start() {
+			await flushSave();
+			const controller = await host.getController();
+			if (!active) return;
+			editorController = controller;
+			const opened = await loadProject(target.projectId);
+			if (!active) return;
+			let source = opened;
+			let baseline = source.rec;
+			let accepted = opened;
+			let binding = await unifiedDraftBinding(baseline);
+			const initialRecovery = await drafts.list(binding);
+			if (!active) return;
+			recoveries = initialRecovery;
+			name = baseline.manifest.name;
+			const positions = new Map<string, number>();
+			const clipKey = ({ clip, standing }: UnifiedContext) => JSON.stringify([clip, standing]);
+			const lastContext = new Map<string, UnifiedContext>();
+			const changed = new Map<string, CelAddress>();
+			let lastFrame: string | undefined;
+			let selected: { itemId?: string; layerId?: string } = target;
+			let records: Record<string, unknown> = {};
+			let acceptedRecords: Readonly<Record<string, unknown>> = {};
+			let ref: Pick<Recovery, 'session' | 'revision'> | undefined;
+			// Draft freshness follows publishable content, independent of native view history.
+			let editVersion = 0;
+			let draftVersion: number | undefined;
+			let pending: Promise<void> = Promise.resolve();
+			let editing = false;
+			let restoring = false;
+			let settingTarget = false;
+			let checkpoint: ReturnType<typeof drafts.checkpoint> | undefined;
+			let publication: string | undefined;
+			let publishing: ReturnType<HostEditorController['capture']> | undefined;
+			let stagedBinding: string | undefined;
+			const readCel = (address: CelAddress) => controller.readCel(address);
+			const readDisplayCel = (address: CelAddress) => controller.readDisplayCel(address);
+			const bodyId = baseline.manifest.rig.baseItem;
+
+			const projectionFor = (
+				restored?: Awaited<ReturnType<typeof drafts.resume>>,
+				project = source
+			) =>
+				projectUnifiedEditor(project.project, target, {
+					bodyOnly: workspaceCopy,
+					outfit:
+						doc.id === target.projectId
+							? { ...doc.items }
+							: (project.rec as DressedRecord).dress?.current?.items,
+					bodyFitting: project.rec.bodyFitting,
+					restored: restored?.edits,
+					drafts: restored?.joints,
+					clipName: ({ clip, facing, standing }) =>
+						`${standing ? t('frameEditor.unified.standing') : displayMove(clip, project.rec.manifest.rig.animations)} · ${displayDirection(facing)}`,
+					layerName: (item, part) =>
+						item.id === bodyId
+							? t('fixFrames.body')
+							: item.layers.length === 1
+								? item.name
+								: t('frameEditor.unified.piece', {
+										name: item.name,
+										piece: t(
+											part.role === 'bg'
+												? 'frameEditor.unified.backPiece'
+												: 'frameEditor.unified.frontPiece'
+										)
+									}),
+					messages: {
+						palette: t('frameEditor.unified.palette'),
+						bodyEmpty: t('frameEditor.body.empty'),
+						moveRange: t('frameEditor.unified.unavailable')
+					}
+				});
+			let projection = projectionFor();
+			let bound: ReturnType<typeof projection.bind>;
+			function jointTarget(address: CelAddress) {
+				const location = bound?.locate(address);
+				if (
+					!location ||
+					location.itemId !== bodyId ||
+					!location.hasCel ||
+					!context ||
+					!controller.active ||
+					workspaceCopy
+				)
+					return;
+				const facing = context.sourceFacing;
+				const joint = context.standing
+					? standingJointBaseline(baseline, facing)
+					: animationJointBaseline(baseline, {
+							clip: context.clip,
+							direction: facing,
+							cell: location.cell
+						});
+				if (!joint) return;
+				const { cell, pivot } = baseline.manifest.rig;
+				const mirrored = context.facing !== facing;
+				const index = context.occurrences.findIndex(
+					({ frameKey }) => frameKey === location.frameKey
+				);
+				const bodyAddress = bound.target(context, index, bodyId);
+				return {
+					baseline: joint,
+					cell,
+					origin: { x: projection.bounds.x - pivot.x, y: projection.bounds.y - pivot.y },
+					mirrored,
+					editable: !mirrored || (!!bodyAddress && bound.linkedTarget(context, bodyAddress))
+				};
+			}
+
+			let jointToolVisible: boolean | undefined;
+			const joints = createUnifiedJoints({
+				controller,
+				button: {
+					label: t('frameEditor.unified.jointTool'),
+					about: t('frameEditor.unified.jointHelp'),
+					key: 'J',
+					icon: [
+						'M7 18l10-12',
+						'M6 18h.01M18 6h.01',
+						'M6 22a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM18 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z'
+					]
+				},
+				editLabel: t('frameEditor.unified.jointEdit'),
+				hitRadiusCss: 12,
+				resolve: ({ target }) => jointTarget(target),
+				render: (ctx, view) => drawJoints(host, ctx, view),
+				onSelectionChange: () => (jointView = joints.getView()),
+				onRefusal: ({ reason }) => (feedback = reason.message)
+			});
+			jointInteraction = joints.tool.interaction;
+			pickJoint = (label) => joints.select(label);
+			nudge = (dx, dy) => {
+				joints.nudge(dx, dy);
+			};
+
+			function sync() {
+				let current = controller.getState();
+				if (
+					editorState?.selectedTool === 'move' &&
+					(current.selectedTool !== 'move' || current.hostTool)
+				) {
+					moveScope = 'current';
+					range = undefined;
+				}
+				const location = bound.locate(current.target);
+				const occurrence = current.activeOccurrence ?? 0;
+				if (
+					context &&
+					!settingTarget &&
+					(context.occurrences[occurrence]?.alternateKey ||
+						(lastFrame !== undefined && lastFrame !== current.target.frameId && !location?.hasCel))
+				) {
+					const fallback = bound.target(
+						context,
+						occurrence,
+						location?.itemId ?? selected.itemId,
+						location?.layerId ?? selected.layerId
+					);
+					if (
+						fallback &&
+						(fallback.frameId !== current.target.frameId ||
+							fallback.layerId !== current.target.layerId)
+					) {
+						settingTarget = true;
+						controller.setTarget(fallback);
+						settingTarget = false;
+						current = controller.getState();
+					}
+				}
+				lastFrame = current.target.frameId;
+				const next = bound.locate(current.target);
+				if (!settingTarget && next?.itemId && !context?.standing) {
+					if (next.itemId !== selected.itemId) {
+						moveScope = 'current';
+						range = undefined;
+					}
+					selected = next;
+				}
+				missingCel = next?.hasCel === false;
+				const showJoints = jointTarget(current.target)?.editable === true;
+				if (!showJoints && current.hostTool) {
+					controller.setInteraction(null);
+					current = controller.getState();
+				}
+				if (showJoints !== jointToolVisible) {
+					jointToolVisible = showJoints;
+					controller.setHostTools(showJoints ? [joints.tool] : []);
+				}
+				const colors = bound.palette(current.target);
+				if (colors !== paintPalette) paintPalette = colors;
+				editorState = current;
+				jointView = current.hostTool ? joints.getView() : undefined;
+			}
+
+			pickContext = (next, position) => {
+				controller.pause();
+				if (context && context.key !== next.key) {
+					positions.set(context.key, controller.getState().activeOccurrence ?? 0);
+					moveScope = 'current';
+					range = undefined;
+				}
+				const index = position ?? positions.get(next.key) ?? 0;
+				context = next;
+				lastContext.set(clipKey(next), next);
+				settingTarget = true;
+				const clip = bound.clips.find(({ key }) => key === next.key);
+				if (clip) controller.setActiveClip(clip.key, index);
+				else controller.setActiveClip(null);
+				const address = next.standing
+					? bound.target(next, index, bodyId)
+					: bound.target(next, index, selected.itemId, selected.layerId);
+				if (address) controller.setTarget(address);
+				controller.setDisplay(
+					bound.display(next, readDisplayCel, () => controller.getState().layers)
+				);
+				settingTarget = false;
+				controller.invalidateOverlays();
+				feedback = '';
+				sync();
+			};
+
+			pickArtwork = (next) =>
+				pickContext(
+					contexts.find((c) => clipKey(c) === clipKey(next) && c.facing === context?.facing) ??
+						lastContext.get(clipKey(next)) ??
+						next
+				);
+
+			function install(p: typeof projection, occurrence: number, nextSource = source) {
+				const mapping = controller.load(p.session);
+				projection = p;
+				source = nextSource;
+				baseline = source.rec;
+				bound = projection.bind(
+					mapping,
+					() => {
+						if (!context || !range) return;
+						const occurrence = controller.getState().activeOccurrence;
+						return occurrence === null
+							? undefined
+							: { contextKey: context.key, occurrence, ...range };
+					},
+					() => context
+				);
+				controller.setClips(bound.clips);
+				jointToolVisible = undefined;
+				contexts = projection.contexts;
+				pickContext(projection.initial, occurrence);
+				if (target.tool === 'joints' && jointToolVisible)
+					controller.setInteraction(joints.tool.interaction);
+				else controller.setTool(target.tool === 'joints' ? 'pencil' : target.tool);
+				controller.fit();
+				sync();
+			}
+
+			async function refreshRecoveries() {
+				const entries = await drafts.list(binding);
+				if (active) recoveries = entries.filter(({ session }) => session !== ref?.session);
+			}
+
+			async function reportDraftError(failure: unknown) {
+				if (!active) return;
+				feedback = displayMessage(errorMessage(failure));
+				await refreshRecoveries().catch((refreshFailure: unknown) => {
+					if (active) feedback = displayMessage(errorMessage(refreshFailure));
+				});
+			}
+
+			function readChanges() {
+				return {
+					edits: bound.readEdits(changed.values(), readCel, accepted.project),
+					joints: rebaseUnifiedJointDrafts(baseline, accepted.rec, records, acceptedRecords)
+				};
+			}
+
+			function updateDirty({ edits, joints }: ReturnType<typeof readChanges>) {
+				dirty = !!checkpoint || edits.length > 0 || Object.keys(joints).length > 0;
+				bodyChanged = edits.some(({ itemId }) => itemId === bodyId);
+			}
+
+			function reconcileDirty() {
+				try {
+					updateDirty(readChanges());
+				} catch (failure) {
+					dirty = true;
+					feedback = displayMessage(errorMessage(failure));
+				}
+			}
+
+			function autosave() {
+				clearTimeout(timeout);
+				draftSaved = false;
+				const version = editVersion;
+				const clean = !dirty;
+				const enqueue = () => {
+					pending = pending
+						.then(async () => {
+							if (version !== editVersion || editing || checkpoint) return;
+							if (!clean && (!active || restoring)) return;
+							const changes = clean ? undefined : readChanges();
+							if (changes) updateDirty(changes);
+							if (!dirty) {
+								// Finish clearing an undone draft even if the clean editor has closed.
+								if (ref) await drafts.clear(ref);
+								ref = draftVersion = undefined;
+							} else if (changes) {
+								ref = await drafts.write(binding, changes, ref);
+								draftVersion = version;
+								const recoverable = await drafts.recoverable(ref, binding);
+								if (active && version === editVersion) draftSaved = recoverable;
+							}
+						})
+						.catch(reportDraftError);
+				};
+				if (clean) enqueue();
+				else timeout = setTimeout(enqueue, 150);
+			}
+
+			discard = async (entry) => {
+				if (busy) return;
+				busy = true;
+				try {
+					await drafts.discard(entry);
+					if (active) feedback = '';
+					await refreshRecoveries();
+					if (active && dirty && !draftSaved) autosave();
+				} catch (failure) {
+					await reportDraftError(failure);
+				} finally {
+					if (active) {
+						discarding = undefined;
+						busy = false;
+					}
+				}
+			};
+
+			function hasLiveWork({ target }: HostEditorState) {
+				if (activePointers.size) return true;
+				try {
+					const committed = controller.readCel(target)?.data;
+					const preview = controller.readDisplayCel(target)?.data;
+					return (
+						!!committed && !!preview && committed.some((byte, index) => byte !== preview[index])
+					);
+				} catch (failure) {
+					feedback = displayMessage(errorMessage(failure));
+					return true;
+				}
+			}
+
+			prepareClose = () => {
+				if (hasLiveWork(controller.getState())) return true;
+				if (dirty && !draftSaved) {
+					reconcileDirty();
+					if (!dirty) autosave();
+				}
+				if (!dirty) return false;
+				if (workspaceCopy || !draftSaved || !ref) return true;
+				const version = editVersion;
+				return drafts
+					.recoverable(ref, binding)
+					.catch(() => false)
+					.then((recoverable) => {
+						if (!active) return false;
+						if (version !== editVersion || hasLiveWork(controller.getState())) return true;
+						draftSaved = recoverable;
+						return !recoverable;
+					});
+			};
+
+			recover = async (entry) => {
+				if (busy || dirty || entry.stale || !active) return;
+				const before = controller.getState();
+				if (hasLiveWork(before)) return;
+				host.inert = true;
+				busy = restoring = true;
+				feedback = '';
+				try {
+					await pending;
+					if (!active) return;
+					const restored = await drafts.resume(binding, entry);
+					const recoverable = active && (await drafts.recoverable(restored.ref, binding));
+					if (!active) return;
+					const current = controller.getState();
+					// A native commit can arrive while reading storage, even with user input disabled.
+					if (
+						!recoverable ||
+						dirty ||
+						current.sequence !== before.sequence ||
+						!controller.sameState(before.token, current.token) ||
+						hasLiveWork(current)
+					)
+						throw new LocalizedError(
+							'The saved editor draft has changed.',
+							'frameEditor.unified.draftConflict'
+						);
+					const next = projectionFor(restored, accepted);
+					unsubscribe?.();
+					try {
+						install(next, target.occurrence, accepted);
+					} finally {
+						subscribe();
+					}
+					changed.clear();
+					records = { ...restored.joints };
+					acceptedRecords = {};
+					ref = restored.ref;
+					draftVersion = ++editVersion;
+					for (const address of bound.restoredAddresses(restored.edits))
+						changed.set(JSON.stringify(address), address);
+					recoveries = recoveries.filter(({ session }) => session !== entry.session);
+					reconcileDirty();
+					draftSaved = dirty;
+				} catch (failure) {
+					await reportDraftError(failure);
+				} finally {
+					if (active) {
+						host.inert = false;
+						busy = restoring = false;
+						if (!draftSaved) autosave();
+						host.focus();
+					}
+				}
+			};
+
+			async function save(c: HostEditorController) {
+				if (busy || !dirty) return;
+				const version = editVersion;
+				let captured: ReturnType<HostEditorController['capture']> | undefined;
+				let change: Parameters<typeof finishUnifiedFrameSave>[1] | undefined;
+				editing = busy = true;
+				clearTimeout(timeout);
+				c.setSaveState({ status: 'saving' });
+				const unavailable = () =>
+					new LocalizedError(
+						'These frames changed after you opened the editor. Your draft is still available.',
+						'frameEditor.conflict'
+					);
+				try {
+					captured = publishing ?? c.capture();
+					await pending;
+					const edits = bound.edits(captured.cels, accepted.project);
+					const jointDrafts = rebaseUnifiedJointDrafts(
+						baseline,
+						accepted.rec,
+						captured.drafts,
+						acceptedRecords
+					);
+					if (
+						workspaceCopy &&
+						(!bodyEditorEnabled() ||
+							doc.id !== target.projectId ||
+							edits.some(({ itemId }) => itemId !== bodyId) ||
+							Object.keys(jointDrafts).length)
+					)
+						throw unavailable();
+					if (!checkpoint && (edits.length || Object.keys(jointDrafts).length)) {
+						ref = await drafts.write(binding, { edits, joints: jointDrafts }, ref);
+						draftVersion = version;
+						publication = crypto.randomUUID();
+						checkpoint = drafts.checkpoint(ref, publication);
+						publishing = captured;
+					}
+					if (checkpoint && publication) {
+						await flushSave();
+						const committed = await checkpoint.wasApplied();
+						if (!committed) {
+							assertSetupIdle(target.projectId);
+							const rev = publication;
+							const result = await publishUnifiedFrameEdit(
+								accepted.rec,
+								accepted.project.images,
+								edits,
+								rev,
+								checkpoint,
+								(live, staged) => {
+									if (unifiedDraftContent(live) !== unifiedDraftContent(accepted.rec))
+										throw unavailable();
+									const applied = applyUnifiedJointDrafts(
+										accepted.rec,
+										staged,
+										Object.values(jointDrafts),
+										rev,
+										live
+									);
+									if (applied.status !== 'ready')
+										throw new LocalizedError(
+											'Undo the artwork change or the joint correction on the affected frame before saving.',
+											'frameEditor.unified.jointConflict'
+										);
+									Object.assign(staged, applied.next);
+									stagedBinding = unifiedDraftContent(staged);
+								},
+								source.project
+							);
+							if (result.status === 'empty-body')
+								throw new LocalizedError(
+									'Keep at least one visible body pixel.',
+									'frameEditor.body.empty'
+								);
+							if (result.status === 'conflict' && result.cause instanceof LocalizedError)
+								throw result.cause;
+							if (result.status === 'applied') {
+								const { after } = result.change;
+								accepted = {
+									rec: after,
+									project: {
+										manifest: after.manifest,
+										images: new Map([...accepted.project.images, ...result.images])
+									}
+								};
+								change = result.change;
+							} else if (result.status === 'unchanged' && ref) {
+								await drafts.clear(ref);
+							} else if (result.status === 'already-applied') {
+								const saved = await loadProject(target.projectId);
+								if (stagedBinding !== unifiedDraftContent(saved.rec)) throw unavailable();
+								accepted = saved;
+							} else throw unavailable();
+						} else {
+							const saved = await loadProject(target.projectId);
+							if (stagedBinding !== unifiedDraftContent(saved.rec)) throw unavailable();
+							accepted = saved;
+						}
+						binding = await unifiedDraftBinding(accepted.rec);
+						ref = checkpoint = publication = publishing = stagedBinding = undefined;
+						draftVersion = undefined;
+						acceptedRecords = captured.drafts;
+					} else if (ref) {
+						await drafts.clear(ref);
+						ref = undefined;
+					}
+					if (change)
+						await finishUnifiedFrameSave(target.projectId, change).catch(
+							(failure: unknown) => (feedback = displayMessage(errorMessage(failure)))
+						);
+					if (!active) return;
+					const acknowledged = c.acknowledgeSaved(captured.token);
+					if (acknowledged.status !== 'saved') throw unavailable();
+					reconcileDirty();
+					draftSaved = false;
+					c.setSaveState({ status: 'saved', message: t('frameEditor.unified.saved', { name }) });
+					await refreshRecoveries().catch(reportDraftError);
+				} catch (failure) {
+					const retryApplied = checkpoint && (await checkpoint.wasApplied().catch(() => undefined));
+					if (!active) return;
+					if (retryApplied === false) {
+						checkpoint = publication = publishing = stagedBinding = undefined;
+						reconcileDirty();
+					}
+					draftSaved = false;
+					if (ref && draftVersion === editVersion && !retryApplied) {
+						const version = editVersion;
+						const recoverable = await drafts.recoverable(ref, binding).catch(() => false);
+						if (version === editVersion) draftSaved = recoverable;
+					}
+					await reportDraftError(failure);
+					if (active)
+						c.setSaveState({ status: 'error', message: displayMessage(errorMessage(failure)) });
+				} finally {
+					editing = false;
+					if (active) {
+						busy = false;
+						if (!draftSaved) autosave();
+					}
+				}
+			}
+
+			function subscribe() {
+				unsubscribe = controller.subscribe((event) => {
+					if (!active) return;
+					if (event.type === 'save-requested') {
+						void save(controller);
+						return;
+					}
+					if (event.type === 'commit') {
+						let contentChanged = false;
+						for (const change of event.changes) {
+							if (change.kind === 'pixels') {
+								const { frameId, layerId } = change;
+								changed.set(JSON.stringify({ frameId, layerId }), { frameId, layerId });
+								contentChanged = true;
+								if (bound.locate({ frameId, layerId })?.itemId === bodyId) bodyChanged = true;
+							} else if (change.kind === 'draft') {
+								contentChanged = true;
+								for (const key of change.keys) {
+									const value = controller.getDraft(key);
+									if (value === undefined) delete records[key];
+									else records[key] = value;
+								}
+							}
+						}
+						if (contentChanged) {
+							editVersion++;
+							dirty = true;
+							if (!busy) controller.setSaveState({ status: 'idle' });
+							autosave();
+						}
+					}
+					if (
+						event.type === 'target' ||
+						event.type === 'tool' ||
+						event.type === 'clip' ||
+						(event.type === 'commit' && event.changes.some(({ kind }) => kind !== 'pixels')) ||
+						event.type === 'playback'
+					)
+						sync();
+				});
+			}
+
+			install(projection, target.occurrence);
+			removeOverlay = controller.addOverlay(joints.overlay);
+			subscribe();
+			loading = false;
+			host.inert = false;
+			void tick().then(() => {
+				if (active) host.focus();
+			});
+		}
+		return () => {
+			active = false;
+			listeners.abort();
+			clearTimeout(timeout);
+			unsubscribe?.();
+			removeOverlay?.();
+			host.remove();
+		};
+	}
+</script>
+
+<dialog
+	class="unified-frame-editor"
+	aria-label={name ? t('frameEditor.unified.titleFor', { name }) : t('frameEditor.unified.title')}
+	{@attach mountSurface}
+	oncancel={(event) => {
+		event.preventDefault();
+		if (!document.fullscreenElement) requestSurfaceExit();
+	}}
+>
+	<div class="editor-mount" class:opening={loading || !!error} {@attach mountEditor}></div>
+	<div class="sr" role="status" aria-atomic="true" data-joint-position>
+		{#if jointView?.selected && jointView.selectedPosition}
+			{jointNames[jointView.selected] ?? jointView.selected}.
+			{t('frameEditor.unified.jointPosition', {
+				x: formatNumber(jointView.selectedPosition.x, { maximumFractionDigits: 1 }),
+				y: formatNumber(jointView.selectedPosition.y, { maximumFractionDigits: 1 })
+			})}
+		{/if}
+	</div>
+	{#if loading || error}
+		<div class="editor-failure">
+			<p role={error ? 'alert' : 'status'}>{error || t('frameEditor.unified.loading')}</p>
+			<button class="bu-btn" type="button" onclick={requestClose}>{t('common.close')}</button>
+		</div>
+	{/if}
+</dialog>
+
+{#if confirmExit}
+	<ConfirmDialog
+		title={t('common.discardChangesTitle')}
+		action={t('common.discard')}
+		cancel={t('common.keepEditing')}
+		oncancel={() => (confirmExit = false)}
+		onconfirm={close}
+	>
+		<p>{t('common.discardChangesBody')}</p>
+	</ConfirmDialog>
+{/if}
+
+{#if discarding}
+	<ConfirmDialog
+		title={t('common.discardChangesTitle')}
+		action={t('common.discard')}
+		{busy}
+		oncancel={() => (discarding = undefined)}
+		onconfirm={() => discarding && void discard(discarding)}
+	>
+		<p>{t('frameEditor.unified.discardDraftBody')}</p>
+	</ConfirmDialog>
+{/if}
+
+<style>
+	.unified-frame-editor {
+		position: fixed;
+		inset: 0;
+		box-sizing: border-box;
+		width: 100%;
+		height: 100%;
+		height: 100dvh;
+		max-width: none;
+		max-height: none;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		border-radius: 0;
+		overflow: hidden;
+		background: var(--bu-surface);
+	}
+	.editor-mount,
+	.editor-mount :global(pixiful-editor) {
+		display: block;
+		width: 100%;
+		height: 100%;
+	}
+	.editor-mount.opening {
+		visibility: hidden;
+	}
+	.editor-failure {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		align-content: center;
+		justify-items: center;
+		padding: 1rem;
+	}
+</style>

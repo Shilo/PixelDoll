@@ -13,6 +13,7 @@ import type { Layer, Manifest, Provenance } from '../lib/store/manifest.ts';
 import type { RigAnimation } from '../lib/rig/rig.ts';
 import type { ClipQa } from '../lib/rig/clips.ts';
 import type { MoveSpec } from './create.ts';
+import { moveSourceMatches, moveStartMatches } from './moveSource.ts';
 
 type MovePlayback = Pick<RigAnimation, 'loop' | 'moveLoop'>;
 
@@ -74,6 +75,16 @@ export function moveCandidateInput(record: StoredProject, id: string): string {
 					: [base?.layers[0].cells?.[DEFAULT_MOVE]?.[id]?.[0]]
 			)
 		]
+	);
+}
+
+export function moveCandidateMatches(record: StoredProject, candidate: MoveCandidate): boolean {
+	const { spec, dirs } = candidate;
+	return (
+		moveCandidateInput(record, spec.id) === candidate.input &&
+		moveStartMatches(record, spec, dirs) &&
+		(!spec.startFrom ||
+			moveSourceMatches(record.manifest, spec.startFrom, dirs, record.bodyFitting))
 	);
 }
 

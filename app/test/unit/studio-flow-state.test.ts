@@ -3640,6 +3640,86 @@ describe('accepted draft publication', () => {
 	});
 });
 
+test.each(['make', 'retry'] as const)(
+	'Connect refuses a changed Standing calibration before %s can start',
+	async (action) => {
+		const project = await equipmentFixture();
+		const { LABELS } = await import('../../src/lib/rig/poses.ts');
+		const { readStandingInput } = await import('../../src/lib/rig/standing-input.ts');
+		const { newItemSpec, itemRoute } = await import('../../src/studio/itemRoute.ts');
+		const { reviewItemStanding } = await import('../../src/lib/items/run.ts');
+		const s = await import('../../src/studio/state.svelte.ts');
+		const { rig } = project.manifest;
+		const body = project.manifest.items[0];
+		const standingCells = body.layers[0].cells!.rest!;
+		const image = standingCells.south![0]!;
+		const keypoints = LABELS.map((label) => ({ label, x: 0.5, y: 0.5 }));
+		rig.rest = { south: { image, keypoints } };
+		if (action === 'make') {
+			rig.directions.push({ id: 'east' });
+			standingCells.east = [image];
+		}
+		const rec = {
+			id: 'project',
+			manifest: project.manifest,
+			origin: 'studio' as const,
+			savedAt: new Date().toISOString()
+		};
+		const current = readStandingInput(rec, 'south');
+		if (current.status !== 'ready') throw new Error('The fixture needs measured Standing joints');
+		const fresh: import('../../src/lib/store/project.ts').StoredProject = {
+			...rec,
+			standingRevisions: {
+				south: {
+					version: 1,
+					id: 'new-review',
+					parentId: null,
+					target: { projectId: rec.id, direction: 'south' },
+					image,
+					measurement: current.stamp.measurement,
+					before: [],
+					after: [{ label: 'NOSE', x: 0.6, y: 0.5 }]
+				}
+			}
+		};
+		mocks.load.mockResolvedValue({ rec: fresh, project });
+		s.doc.id = rec.id;
+		const input = { name: 'Hat', slot: 'head', prompt: 'a hat', method: 'skel' as const };
+		const ctx = { rec, project };
+		const plan = itemRoute.plan(rig, ctx, input);
+		if (action === 'make') {
+			const outcome = pending<unknown>();
+			const standingInputs = reviewItemStanding(rec, newItemSpec(ctx, input));
+			expect(standingInputs).toMatchObject({ south: current, east: null });
+			expect(plan.jointViews).toEqual([{ direction: 'east', hash: image }]);
+			s.withKey(() => {
+				void s
+					.startItem(input, { projectId: rec.id, gens: plan.gens, standingInputs })
+					.then(outcome.resolve, outcome.reject);
+			});
+			expect(s.ui.sheet).toBe('connect');
+			s.connected();
+			await expect(outcome.promise).rejects.toMatchObject({
+				translation: { key: 'state.thisCharacterOrItemChangedReopenIt' }
+			});
+			expect(s.gens).toHaveLength(0);
+		} else {
+			const draft = itemRoute.draft(ctx, input, []);
+			const stopped: GenOf<typeof s> = { draft, input, phase: 'failed', status: '' };
+			s.gens.push(stopped);
+			s.retryGen(stopped, plan.gens);
+			expect(s.ui.sheet).toBe('connect');
+			s.connected();
+			await vi.waitFor(() =>
+				expect(s.ui.toast).toEqual(message('state.thisCharacterOrItemChangedReopenIt'))
+			);
+			expect(s.gens).toEqual([stopped]);
+		}
+		expect(draftsSaved()).toHaveLength(0);
+		expect(mocks.updateCharacter).not.toHaveBeenCalled();
+	}
+);
+
 describe('optional review', () => {
 	const clean = {
 		cells: [{}],

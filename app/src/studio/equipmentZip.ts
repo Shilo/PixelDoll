@@ -1,18 +1,11 @@
-// PixelLab hands out a paper doll's separate items only through its website (Export → Equipment spritesheets (ZIP));
-// the API key reaches the body alone. Import from PixelLab therefore takes that ZIP as an optional second step.
+// Whether a PixelLab character's standing art matches a saved character's, for linking it to PixelLab (pixelLabCharacterLink.ts).
 import { cellImg } from '../lib/compose/compose.ts';
 import { withoutRegions } from '../lib/dress/regions.ts';
 import type { Img } from '../lib/image/png.ts';
 import { opaqueBox } from '../lib/rig/normalize.ts';
 import { DEFAULT_MOVE, type DirectionName } from '../lib/rig/rig.ts';
 import type { Project } from '../lib/store/manifest.ts';
-import { paperDollRoot } from '../lib/store/paperdoll-import.ts';
-import { unzip } from '../lib/store/zip.ts';
 import { moveReferenceView } from './moveSource.ts';
-
-/** Whether a ZIP is PixelLab's layered equipment download. */
-export const isEquipmentZip = async (bytes: Uint8Array) =>
-	paperDollRoot(await unzip(bytes)) !== undefined;
 
 function standingArt(im: Img | null | undefined, ignoreRegionMarks = false) {
 	const box = im && opaqueBox(im);
@@ -29,23 +22,6 @@ function standingCell(p: Project, dir: DirectionName) {
 	const m = p.manifest;
 	const base = m.items.find(({ id }) => id === m.rig.baseItem);
 	return base && cellImg(p, base.layers[0], DEFAULT_MOVE, dir, 0);
-}
-
-/** Whether two imports show the same body: every original standing view both have is the same art. They may sit in
- *  different cell sizes (each import sizes its own frame), so the art is compared, not the cells. */
-export function sameStandingArt(a: Project, b: Project) {
-	const shared = a.manifest.rig.directions.filter(
-		(dir) =>
-			!dir.mirrorOf &&
-			b.manifest.rig.directions.some((other) => other.id === dir.id && !other.mirrorOf)
-	);
-	return (
-		shared.length > 0 &&
-		shared.every(({ id }) => {
-			const art = standingArt(standingCell(a, id));
-			return art !== null && art.pixels === standingArt(standingCell(b, id))?.pixels;
-		})
-	);
 }
 
 /** Managed motion can match vertical padding. Every requested view needs the same centered horizontal placement and art. */

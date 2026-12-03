@@ -49,6 +49,8 @@ import { folderSupport, type FolderSupport } from '../lib/project-folder/support
 import { directoryTarget, type FolderTarget } from '../lib/project-folder/target.ts';
 import { readExportSettings } from '../lib/store/export-settings.ts';
 import type { Engine } from '../lib/store/manifest.ts';
+import { editableData } from './download.svelte.ts';
+import { readStoredImage } from '../lib/store/project.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { characterZipId, exportSource } from './download.svelte.ts';
 import { exportActionLayering } from './exportLayering.ts';
@@ -269,13 +271,14 @@ export async function loadFolderLink(characterId: string) {
 async function snapshot(id: string) {
 	if (doc.id === id) await prepareWorkspaceExport();
 	else if (!store.projects.some((p) => p.id === id)) return null;
-	const { project, look, missingImages } = await exportSource(id);
+	const { project, look, record, missingImages } = await exportSource(id);
 	// A saved character whose artwork cannot all be read would publish a broken export over a working one.
 	if (missingImages) return null;
 	const manifest = structuredClone(project.manifest);
 	return {
 		project: { ...project, manifest },
 		look,
+		projectData: editableData(record),
 		actionLayering: exportActionLayering(id, manifest.rig.animations, true)
 	};
 }
@@ -298,6 +301,7 @@ const fingerprint = (
 				input.project.manifest,
 				[...input.project.images].map(([hash, image]) => [hash, image.w, image.h]),
 				input.look,
+				input.projectData?.bodyFitting,
 				input.actionLayering
 			])
 		)
@@ -335,6 +339,8 @@ async function buildFiles(
 		directionStrips: settings.directionStrips,
 		look: input.look,
 		settings,
+		projectData: input.projectData,
+		readFrameArtwork: input.projectData?.bodyFitting ? readStoredImage : undefined,
 		rpgWalk: rpg ? walkMoves(input.project.manifest)[0]?.id : undefined,
 		actionLayering:
 			settings.actionLayers && ACTION_LAYER_ENGINES.includes(link.engine)

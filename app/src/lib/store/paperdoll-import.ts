@@ -1,8 +1,9 @@
-// PixelLab's layered character download ("download everything" on a paper-doll character): `layers/paperdoll.json` plus
-// full-canvas, pixel-aligned PNGs for the base body and every slot variant, standing and per animation. The public API's
-// character ZIP has no layers, so this archive is the only source of separate equipment. It is read as a regular PixelLab
-// character (rotations/ and animations/ rebuilt from the base layers) plus one PixelDoll item per variant, so every layer
-// passes through the same placement as the base frame it was drawn on.
+// PixelLab's layered equipment downloads, both with full-canvas, pixel-aligned PNGs for the base body and every item,
+// standing and per animation: the website's "download everything" on a paper-doll character (`layers/paperdoll.json`)
+// and the API's GET /characters/{id}/equipment/export (`outfit.json`, with bare/, dressed/ and items/ folders). Either is
+// read as a regular PixelLab character (rotations/ and animations/ rebuilt from the base layers) plus one PixelDoll item
+// per variant, so every layer passes through the same placement as the base frame it was drawn on. Import from PixelLab
+// instead layers the API export onto PixelLab's character ZIP, which keeps every state, move and keypoint.
 import { createSlot, SLOTS } from '../items/slots.ts';
 import { LocalizedError, message, type Message } from '../message.ts';
 import { composeCell } from '../compose/compose.ts';
@@ -16,13 +17,18 @@ export interface PaperDollVariant {
 	name: string;
 	/** Rebuilt base frame path → this variant's layer drawn on that frame. */
 	layers: Map<string, string>;
+	/** Whether the character wears it, when the download says so (outfit.json); paperdoll.json leaves it to the worn sheet. */
+	worn?: boolean;
+	/** Whether headwear hides the hair under it, when the download says so (outfit.json's covers_hair). */
+	coversHair?: boolean;
 }
 export interface PaperDollArchive {
 	/** The base in PixelLab's character ZIP layout plus every layer PNG at its original path. */
 	files: Map<string, Uint8Array>;
 	variants: PaperDollVariant[];
-	/** Rebuilt move frame path → where the standing view's top-left sits on that move's canvas (paperdoll.json `canvas`). */
-	canvas: Map<string, { dir: DirectionName; dx: number; dy: number }>;
+	/** Rebuilt move frame path → where the standing view's top-left sits on that move's canvas (paperdoll.json `canvas`),
+	 *  and that view's path when it is not `rotations/<dir>.png`. */
+	canvas: Map<string, { dir: DirectionName; dx: number; dy: number; standing?: string }>;
 	/** The worn look's standing sheet (`with the outfit/<name>-Rotations-…png`): one `size` cell per direction, in order. */
 	outfitSheet?: string;
 	size: { width: number; height: number };
@@ -40,11 +46,42 @@ export function paperDollRoot(files: Map<string, Uint8Array>): string | undefine
 const object = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
 const text = (value: unknown): value is string => typeof value === 'string';
-const shapeError = () =>
+const shapeError = (file = 'paperdoll.json') =>
 	new LocalizedError(
-		'This paper-doll export has an invalid paperdoll.json. Download it again from PixelLab.',
-		'import.error.paperDollShape'
+		`This paper-doll export has an invalid ${file}. Download it again from PixelLab.`,
+		'import.error.paperDollShape',
+		{ file }
 	);
+const missingError = (path: string) =>
+	new LocalizedError(
+		`This paper-doll export is missing ${path}. Download it again from PixelLab.`,
+		'import.error.paperDollFile',
+		{ path }
+	);
+/** A move or item name PixelLab wrote, as a path-safe name that no earlier one in `used` has. */
+const uniqueName = (name: string, used: Set<string>) => {
+	let unique = name;
+	for (let n = 2; used.has(unique); n++) unique = `${name} ${n}`;
+	used.add(unique);
+	return unique;
+};
+/** The rebuilt character's metadata.json: its name, canvas, and side view when it faces only east and west. */
+function characterMetadata(
+	name: string,
+	size: { width: number; height: number },
+	views: readonly DirectionName[]
+) {
+	const side = views.every((dir) => dir === 'east' || dir === 'west');
+	return new TextEncoder().encode(
+		JSON.stringify({
+			character: {
+				name,
+				size: { width: size.width, height: size.height },
+				...(side && { view: 'side' })
+			}
+		})
+	);
+}
 
 export function readPaperDoll(files: Map<string, Uint8Array>, root: string): PaperDollArchive {
 	let data: unknown;
@@ -96,12 +133,7 @@ export function readPaperDoll(files: Map<string, Uint8Array>, root: string): Pap
 	for (const dir of views) {
 		const path = `${root}poses/${pose}/${dir}.png`;
 		const bytes = files.get(path);
-		if (!bytes)
-			throw new LocalizedError(
-				`This paper-doll export is missing ${path}. Download it again from PixelLab.`,
-				'import.error.paperDollFile',
-				{ path }
-			);
+		if (!bytes) throw missingError(path);
 		out.set(`rotations/${dir}.png`, bytes);
 	}
 	// animations/<n>_<action>/<dir>/<base | slot__folder>/<frame>.png; <n> counts paperdoll.json's animations from 1.
@@ -115,13 +147,11 @@ export function readPaperDoll(files: Map<string, Uint8Array>, root: string): Pap
 		).exec(path);
 		if (!match) continue;
 		const [, folder, index, dir, layer, frame] = match;
-		if (!moveNames.has(folder)) {
-			const action = actions[+index - 1]?.action.replace(/\//g, '-').trim() || folder;
-			let name = action;
-			for (let n = 2; used.has(name); n++) name = `${action} ${n}`;
-			used.add(name);
-			moveNames.set(folder, name);
-		}
+		if (!moveNames.has(folder))
+			moveNames.set(
+				folder,
+				uniqueName(actions[+index - 1]?.action.replace(/\//g, '-').trim() || folder, used)
+			);
 		frames.push({ folder, dir, layer, frame, path });
 	}
 	const framePath = (folder: string, dir: string, frame: string) =>
@@ -190,18 +220,9 @@ export function readPaperDoll(files: Map<string, Uint8Array>, root: string): Pap
 	const outfitSheet = [...files.keys()].find((path) =>
 		/(?:^|\/)with the outfit\/.+-Rotations-[A-Z-]+\.png$/.test(path)
 	);
-	const side = views.every((dir) => dir === 'east' || dir === 'west');
 	out.set(
 		'metadata.json',
-		new TextEncoder().encode(
-			JSON.stringify({
-				character: {
-					name,
-					size: { width: size.width, height: size.height },
-					...(side && { view: 'side' })
-				}
-			})
-		)
+		characterMetadata(name, { width: size.width as number, height: size.height as number }, views)
 	);
 	if (outfitSheet) out.set(outfitSheet, files.get(outfitSheet)!);
 	return {
@@ -213,6 +234,348 @@ export function readPaperDoll(files: Map<string, Uint8Array>, root: string): Pap
 		views,
 		warnings,
 		warningKeys
+	};
+}
+
+/** The folder holding the API equipment export's `outfit.json` when it is the only one, else undefined. */
+export function outfitRoot(files: Map<string, Uint8Array>): string | undefined {
+	const found = [...files.keys()].filter((path) => /(^|\/)outfit\.json$/.test(path));
+	return found.length === 1 ? found[0].slice(0, -'outfit.json'.length) : undefined;
+}
+
+/** PixelLab's API equipment export (GET /characters/{id}/equipment/export): `bare/` holds the body, `items/<folder>/` each
+ *  item aligned with it pixel for pixel, and outfit.json the canvas, directions, stacking order, which items are worn,
+ *  whether headwear covers the hair, and where each move's canvas sits on the standing one (`framing`). */
+export function readOutfitExport(files: Map<string, Uint8Array>, root: string): PaperDollArchive {
+	let data: unknown;
+	try {
+		data = JSON.parse(new TextDecoder().decode(files.get(`${root}outfit.json`)));
+	} catch {
+		throw shapeError('outfit.json');
+	}
+	if (!object(data)) throw shapeError('outfit.json');
+	const { character, canvas: size, directions, items, animations } = data;
+	const order = (field: unknown) => (Array.isArray(field) ? field.filter(text) : []);
+	if (
+		!object(size) ||
+		!Number.isInteger(size.width) ||
+		!Number.isInteger(size.height) ||
+		(size.width as number) < 1 ||
+		(size.height as number) < 1 ||
+		!Array.isArray(directions) ||
+		!directions.length ||
+		new Set(directions).size !== directions.length ||
+		directions.some((dir) => !DIRECTIONS.includes(dir)) ||
+		!Array.isArray(items) ||
+		(animations !== undefined && !Array.isArray(animations))
+	)
+		throw shapeError('outfit.json');
+	const width = size.width as number,
+		height = size.height as number;
+	const views = directions as DirectionName[];
+	const warnings: string[] = [],
+		warningKeys: Message[] = [];
+	const leftOut = (name: string) => {
+		warnings.push(`“${name}” was left out: it has no artwork in this export.`);
+		warningKeys.push(message('import.warning.paperDollVariant', { item: name }));
+	};
+	const out = new Map<string, Uint8Array>();
+	for (const dir of views) {
+		const path = `${root}bare/rotations/${dir}.png`;
+		const bytes = files.get(path);
+		if (!bytes) throw missingError(path);
+		out.set(`rotations/${dir}.png`, bytes);
+	}
+	// bare/animations/<folder>/<dir>/frame_NNN.png; every item's own frames sit at the same path under its folder. A move
+	// listed without a usable folder is still read from its frames, named after its folder.
+	const moves = (animations ?? []).filter(
+		(move): move is { folder: string; name?: unknown; framing?: unknown } =>
+			object(move) && text(move.folder) && !!move.folder
+	);
+	const used = new Set<string>(),
+		moveNames = new Map<string, string>();
+	for (const move of moves)
+		if (!moveNames.has(move.folder))
+			moveNames.set(
+				move.folder,
+				uniqueName((text(move.name) && move.name.replace(/\//g, '-').trim()) || move.folder, used)
+			);
+	const escaped = root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	const frames: { source: string; path: string }[] = [];
+	const canvas: PaperDollArchive['canvas'] = new Map();
+	for (const [source, bytes] of files) {
+		const match = new RegExp(
+			`^${escaped}bare/(animations/([^/]+)/([a-z-]+)/frame_\\d+\\.png)$`
+		).exec(source);
+		if (!match || !DIRECTIONS.includes(match[3] as DirectionName)) continue;
+		const [, relative, folder, dir] = match;
+		if (!moveNames.has(folder)) moveNames.set(folder, uniqueName(folder, used));
+		const path = `animations/${moveNames.get(folder)}/${relative.slice(`animations/${folder}/`.length)}`;
+		out.set(path, bytes);
+		frames.push({ source: relative, path });
+		const framing = moves.find((move) => move.folder === folder)?.framing;
+		const offset = object(framing) ? framing[dir] : undefined;
+		if (object(offset) && Number.isInteger(offset.dx) && Number.isInteger(offset.dy))
+			canvas.set(path, {
+				dir: dir as DirectionName,
+				dx: offset.dx as number,
+				dy: offset.dy as number
+			});
+	}
+	for (const move of moves)
+		if (!frames.some(({ source }) => source.startsWith(`animations/${move.folder}/`))) {
+			const name = moveNames.get(move.folder)!;
+			warnings.push(
+				`“${name}” was left out: its animation frames could not be read. Export it again with individual numbered frames.`
+			);
+			warningKeys.push(message('import.warning.skippedMove', { move: name }));
+		}
+	// PixelDoll draws variants in the order listed, so the items follow outfit.json's stacking order, bottom to top:
+	// draw_order orders the slots this character uses; a slot it leaves out goes after its nearest predecessor in
+	// slot_order_reference, which orders every slot.
+	const stack = order(data.draw_order);
+	const reference = order(data.slot_order_reference);
+	reference.forEach((slot, at) => {
+		if (stack.includes(slot)) return;
+		const before = reference.slice(0, at).findLast((other) => stack.includes(other));
+		stack.splice(before === undefined ? 0 : stack.indexOf(before) + 1, 0, slot);
+	});
+	const rank = (slot: string) => {
+		const at = stack.indexOf(slot);
+		return at >= 0 ? at : Infinity;
+	};
+	const listed = items
+		.map((item, index) => ({ item: item as unknown, index }))
+		.filter(({ item }) => {
+			if (object(item) && text(item.slot) && item.slot && text(item.folder) && item.folder)
+				return true;
+			leftOut(object(item) && text(item.name) ? item.name : 'An item');
+			return false;
+		}) as {
+		item: {
+			slot: string;
+			folder: string;
+			name?: unknown;
+			description?: unknown;
+			worn?: unknown;
+			covers_hair?: unknown;
+		};
+		index: number;
+	}[];
+	listed.sort((a, b) => rank(a.item.slot) - rank(b.item.slot) || a.index - b.index);
+	const variants: PaperDollVariant[] = [];
+	for (const { item } of listed) {
+		const folder = item.folder.replace(/^\/+|\/+$/g, '');
+		const label = [item.name, item.description].find((value) => text(value) && value.trim());
+		const name = (label as string | undefined)?.trim().slice(0, 60) || item.slot;
+		const layers = new Map<string, string>();
+		for (const dir of views) {
+			const path = `${root}${folder}/rotations/${dir}.png`;
+			if (files.has(path)) layers.set(`rotations/${dir}.png`, path);
+		}
+		for (const { source, path } of frames) {
+			const layer = `${root}${folder}/${source}`;
+			if (files.has(layer)) layers.set(path, layer);
+		}
+		if (!layers.size) {
+			leftOut(name);
+			continue;
+		}
+		for (const path of layers.values()) out.set(path, files.get(path)!);
+		variants.push({
+			slot: item.slot,
+			name,
+			layers,
+			worn: item.worn === true,
+			...(typeof item.covers_hair === 'boolean' && { coversHair: item.covers_hair })
+		});
+	}
+	const name = (text(character) && character.trim()) || 'Imported character';
+	out.set('metadata.json', characterMetadata(name, { width, height }, views));
+	return {
+		files: out,
+		variants,
+		canvas,
+		size: { width, height },
+		views,
+		warnings,
+		warningKeys
+	};
+}
+
+/** Where the API equipment export's items land in PixelLab's character ZIP. */
+export const EQUIPMENT_PREFIX = 'pixeldoll-equipment/';
+
+/** PixelLab's character ZIP (every state of a character, with its metadata and keypoints) plus one state's equipment
+ *  export, as one archive: the export's `bare/` pictures are that state's own frames, so each item layer is matched to the
+ *  frame it was drawn on by its pixels. A move only the export has (PixelLab's character ZIP can leave one out) is added
+ *  to that state. Undefined when the export's standing views are not that state's, so its items cannot line up. */
+export async function mergeOutfitExport(
+	files: Map<string, Uint8Array>,
+	equipment: Map<string, Uint8Array>,
+	stateId: string,
+	decode: (bytes: Uint8Array) => Promise<Img>
+): Promise<PaperDollArchive | undefined> {
+	const root = outfitRoot(equipment);
+	if (root === undefined) throw shapeError('outfit.json');
+	const exported = readOutfitExport(equipment, root);
+	let metadata: unknown;
+	try {
+		metadata = JSON.parse(new TextDecoder().decode(files.get('metadata.json')));
+	} catch {
+		return undefined;
+	}
+	const state =
+		object(metadata) && Array.isArray(metadata.states)
+			? metadata.states.find(
+					(state): state is { frames: Record<string, unknown> } =>
+						object(state) &&
+						object(state.character) &&
+						text(state.character.id) &&
+						state.character.id.toLowerCase() === stateId.toLowerCase() &&
+						object(state.frames)
+				)
+			: undefined;
+	if (!state) return undefined;
+	const rotations = object(state.frames.rotations) ? state.frames.rotations : {};
+	const clips = object(state.frames.animations) ? state.frames.animations : {};
+	const pictures = new Map<string, Promise<Img>>();
+	const picture = (path: string, bytes: Uint8Array) => {
+		let work = pictures.get(path);
+		if (!work) pictures.set(path, (work = decode(bytes)));
+		return work;
+	};
+	// How alike two pictures are: 2 the same art (read as straight alpha: PixelLab may store a clear pixel's color either
+	// way), 1 the same canvas with at most 1% of the visible pixels changed (a touch-up since the items were drawn, which
+	// they still fit), 0 different.
+	const likeness = async (a: string, aBytes: Uint8Array, b: string, bBytes: Uint8Array) => {
+		if (aBytes.length === bBytes.length && aBytes.every((byte, i) => byte === bBytes[i])) return 2;
+		const [x, y] = await Promise.all([picture(a, aBytes), picture(b, bBytes)]);
+		if (x.w !== y.w || x.h !== y.h) return 0;
+		let visible = 0,
+			changed = 0;
+		for (let i = 0; i < x.data.length; i += 4)
+			if (x.data[i + 3] || y.data[i + 3]) {
+				visible++;
+				if ([0, 1, 2, 3].some((k) => x.data[i + k] !== y.data[i + k])) changed++;
+			}
+		return !changed ? 2 : changed <= visible / 100 ? 1 : 0;
+	};
+	const targets = new Map<string, string[]>();
+	for (const dir of exported.views) {
+		const path = rotations[dir],
+			bytes = text(path) ? files.get(path) : undefined,
+			bare = exported.files.get(`rotations/${dir}.png`)!;
+		if (!bytes || !(await likeness(path as string, bytes, `bare:${dir}`, bare))) return undefined;
+		targets.set(`rotations/${dir}.png`, [path as string]);
+	}
+	// The export's moves by direction, each frame list in order: animations/<move>/<dir>/frame_NNN.png.
+	const exportedMoves = new Map<string, Map<string, string[]>>();
+	for (const path of exported.files.keys()) {
+		const match = /^animations\/([^/]+)\/([a-z-]+)\/frame_\d+\.png$/.exec(path);
+		if (!match) continue;
+		const dirs = exportedMoves.get(match[1]) ?? new Map<string, string[]>();
+		dirs.set(match[2], [...(dirs.get(match[2]) ?? []), path].sort());
+		exportedMoves.set(match[1], dirs);
+	}
+	const merged = new Map(files);
+	const added: Record<string, Record<string, string[]>> = {};
+	const names = new Set(Object.keys(clips));
+	const canvas: PaperDollArchive['canvas'] = new Map();
+	// Every clip drawn from an export move, in every direction the move has: 2 the same art, 1 a touched-up copy.
+	const words = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_');
+	const pairs: { move: string; clip: string; level: number; named: boolean }[] = [];
+	for (const [move, dirs] of exportedMoves)
+		for (const [name, clip] of Object.entries(clips)) {
+			if (!object(clip)) continue;
+			let least = 2;
+			for (const [dir, frames] of dirs) {
+				const paths = clip[dir];
+				if (!Array.isArray(paths) || paths.length !== frames.length || !paths.every(text))
+					least = 0;
+				else
+					for (const [index, path] of paths.entries()) {
+						const bytes = files.get(path);
+						const bare = exported.files.get(frames[index])!;
+						least = bytes
+							? Math.min(least, await likeness(path, bytes, `bare:${frames[index]}`, bare))
+							: 0;
+						if (!least) break;
+					}
+				if (!least) break;
+			}
+			// PixelLab names a ZIP clip after the start of its move's name.
+			const named = !!words(name) && words(move).startsWith(words(name));
+			if (least) pairs.push({ move, clip: name, level: least, named });
+		}
+	// The best pairs first (the same art, then a clip named after its move), one clip per move and one move per clip, so
+	// two moves on the same body each keep their own items. A clip left over (a ZIP can list the same frames twice) joins
+	// the move it matches as closely as that move's own clip.
+	pairs.sort((a, b) => b.level - a.level || Number(b.named) - Number(a.named));
+	const owner = new Map<string, string>(),
+		level = new Map<string, number>();
+	for (const pair of pairs)
+		if (!owner.has(pair.clip) && !level.has(pair.move)) {
+			owner.set(pair.clip, pair.move);
+			level.set(pair.move, pair.level);
+		}
+	for (const pair of pairs)
+		if (!owner.has(pair.clip) && level.get(pair.move) === pair.level)
+			owner.set(pair.clip, pair.move);
+	for (const [move, dirs] of exportedMoves) {
+		const matched = [...owner]
+			.filter(([, owned]) => owned === move)
+			.map(([name]) => clips[name] as Record<string, string[]>);
+		if (!matched.length) {
+			// A move PixelLab's character ZIP does not have: its bare frames join the state as a move of its own, placed
+			// against the standing view as the export frames them.
+			const clip: Record<string, string[]> = (added[uniqueName(move, names)] = {});
+			for (const [dir, frames] of dirs)
+				clip[dir] = frames.map((frame) => {
+					const path = `${EQUIPMENT_PREFIX}${frame}`;
+					merged.set(path, exported.files.get(frame)!);
+					const offset = exported.canvas.get(frame),
+						standing = rotations[dir];
+					if (offset && text(standing)) canvas.set(path, { ...offset, standing });
+					return path;
+				});
+			matched.push(clip);
+		}
+		for (const [dir, frames] of dirs)
+			for (const [index, frame] of frames.entries())
+				targets.set(
+					frame,
+					matched.map((clip) => clip[dir][index])
+				);
+	}
+	if (Object.keys(added).length) {
+		state.frames.animations = { ...clips, ...added };
+		merged.set('metadata.json', new TextEncoder().encode(JSON.stringify(metadata)));
+	}
+	// Layers sit outside any animations/ folder, which the character ZIP's reader takes for undeclared frames.
+	const renamed = new Map<string, string>();
+	const variants = exported.variants.map((variant) => {
+		const layers = new Map<string, string>();
+		for (const [base, layer] of variant.layers) {
+			let path = renamed.get(layer);
+			if (!path) {
+				renamed.set(layer, (path = `${EQUIPMENT_PREFIX}layers/${renamed.size}.png`));
+				merged.set(path, exported.files.get(layer)!);
+			}
+			for (const target of targets.get(base) ?? []) layers.set(target, path);
+		}
+		return { ...variant, layers };
+	});
+	return {
+		files: merged,
+		variants,
+		// PixelLab's character ZIP centers each move by size, as these frames are the same pictures; an added move keeps
+		// the export's placement.
+		canvas,
+		size: exported.size,
+		views: exported.views,
+		warnings: exported.warnings,
+		warningKeys: exported.warningKeys
 	};
 }
 
@@ -250,6 +613,9 @@ export async function wornVariants(
 	variants: readonly PaperDollVariant[],
 	decode: (path: string) => Promise<{ w: number; h: number; data: Uint8ClampedArray }>
 ): Promise<Set<PaperDollVariant> | undefined> {
+	// outfit.json states what is worn, so nothing is guessed from pictures.
+	if (variants.some(({ worn }) => worn !== undefined))
+		return new Set(variants.filter(({ worn }) => worn));
 	const { outfitSheet, size, views } = archive;
 	const columns = outfitSheet && sheetColumns(outfitSheet, views);
 	if (!outfitSheet || !columns) return undefined;
@@ -384,7 +750,7 @@ export function paperDollItems(
 			slotIds.set(variant.slot, id);
 			slots.push(slot);
 		}
-		const slotZ = slots.find((slot) => slot.id === id)!.z;
+		const slot = slots.find((slot) => slot.id === id)!;
 		const rows: NonNullable<Item['layers'][number]['cells']> = {};
 		const coverage: CellKey[] = [];
 		for (const [base, layer] of variant.layers) {
@@ -411,9 +777,11 @@ export function paperDollItems(
 			materials: [],
 			prompt: variant.name,
 			baseHash,
-			layers: [{ id: 'main', role: 'fg', z: slotZ, cells: rows }],
+			layers: [{ id: 'main', role: 'fg', z: slot.z, cells: rows }],
 			coverage,
-			provenance: []
+			provenance: [],
+			// Headwear that leaves the hair showing shows all of it, as PixelLab draws it.
+			...(variant.coversHair === false && slot.clips?.length && { untucks: [...slot.clips] })
 		});
 		if (worn?.has(variant)) outfit[id] = itemId;
 	}

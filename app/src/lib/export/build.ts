@@ -10,8 +10,10 @@ import { pruneOutfitItems } from '../equipment/outfit-items.ts';
 import { itemHashes } from '../equipment/copy.ts';
 import { artworkRefs } from '../store/workspace.ts';
 import { SLOTS } from '../items/slots.ts';
-import { retainMoves } from '../rig/moves.ts';
+import { retainMoveMetadata, retainMoves } from '../rig/moves.ts';
 import { cellHash, DEFAULT_MOVE, pinnedArtwork } from '../rig/rig.ts';
+import type { Img } from '../image/png.ts';
+import { MAX_ZIP_ENTRIES } from '../store/zip.ts';
 import { validEquipment } from '../runtime/paperdoll.js';
 import { leaveEmptyFrames, recoverArtwork } from './recovery.ts';
 import { applyExportSettings, type ExportSettings } from '../store/export-settings.ts';
@@ -20,9 +22,22 @@ import {
 	hashPattern,
 	hasVisibleBase,
 	manifestShape,
+	MAX_ARCHIVE_PIXELS,
 	type ImportedCharacter
 } from '../store/import.ts';
-import type { DirectionName, Engine, Item, Manifest, Preset, Project } from '../store/manifest.ts';
+import { DROPPED_EDIT_HISTORY, frameHistoryRefs, matchesArtworkSize } from '../store/artwork.ts';
+import { scopeBodyFitting } from '../store/body-fitting-archive.ts';
+import type {
+	DirectionName,
+	Engine,
+	Item,
+	Manifest,
+	Preset,
+	Project,
+	Sha256
+} from '../store/manifest.ts';
+
+type ExportScope = { itemId: string } | { outfitId: string } | { moveId: string };
 
 export type Look = Pick<Preset, 'items' | 'variants'> & Partial<Pick<Preset, 'id' | 'name'>>;
 
@@ -73,14 +88,19 @@ async function requestedExport(
 		look: Look;
 		settings: ExportSettings;
 		projectData?: ImportedCharacter['extra'];
+		scope?: ExportScope;
+		readFrameArtwork?: (hash: Sha256) => Promise<Img>;
 		rpgWalk?: string;
 		actionLayering?: ActionSheetOptions;
 		/** A fixed manifest timestamp, so a project folder republish of an unchanged character writes identical files. */
 		exportedAt?: string;
 		filesOnly?: boolean;
 		layout?: 'zip' | 'folder';
-	}
+	},
+	fittingSource?: Project
 ): Promise<ExportResult & { zip: Uint8Array | null }> {
+	const fittingMove =
+		o.projectData?.bodyFitting && o.scope && 'moveId' in o.scope ? o.scope.moveId : undefined;
 	const current: Preset = {
 		id: o.look.id ?? CURRENT_OUTFIT_ID,
 		name: o.look.name ?? 'Current look',
@@ -98,6 +118,11 @@ async function requestedExport(
 		warnings.add(text);
 		warningMessages.set(text, display);
 	};
+	if (fittingMove !== undefined)
+		note(
+			'The editable PixelDoll copy includes the full character and its fitting review. The game files include the selected move and its required reference moves.',
+			message('export.warnings.fullEditableMove')
+		);
 	for (const preset of manifest.presets) {
 		const omitted: string[] = [],
 			omittedSlots: NoteTerm[] = [];
@@ -266,6 +291,59 @@ async function requestedExport(
 			if (!(await include(hash)))
 				return blocked('Some saved images are damaged.', message('export.problem.damagedImages'));
 	}
+	const historyArtwork: Project['images'] = new Map();
+	if ((includeEditable && o.readFrameArtwork) || o.projectData?.bodyFitting) {
+		const unavailable = new Set<Sha256>();
+		let pixels = 0;
+		for (const im of images.values()) pixels += im.w * im.h;
+		for (const [hash, size] of frameHistoryRefs(manifest)) {
+			let im = images.get(hash) ?? historyArtwork.get(hash);
+			if (!im && !unavailable.has(hash)) {
+				try {
+					const candidate =
+						p.images.get(hash) ??
+						fittingSource?.images.get(hash) ??
+						(await o.readFrameArtwork?.(hash));
+					if (!candidate || !fitsEditableImage(candidate) || (await cellHash(candidate)) !== hash)
+						unavailable.add(hash);
+					else if (matchesArtworkSize(candidate, size)) {
+						pixels += candidate.w * candidate.h;
+						if (
+							pixels > MAX_ARCHIVE_PIXELS ||
+							images.size + historyArtwork.size + 1 >= MAX_ZIP_ENTRIES
+						)
+							return blocked('This export is too large.', message('export.problem.tooLarge'));
+						im = candidate;
+						historyArtwork.set(hash, im);
+					}
+				} catch (error) {
+					console.warn('Could not read saved frame edit artwork for the character ZIP', error);
+					unavailable.add(hash);
+				}
+			}
+			if (!im || !matchesArtworkSize(im, size))
+				note(DROPPED_EDIT_HISTORY, message('import.warning.historyDropped'));
+		}
+	}
+	let projectData = o.projectData;
+	if (fittingSource) {
+		// Body history was loaded for the scoped ZIP. The full replay still needs source gear
+		// for its receipts, and those images must stay out of the ZIP's artwork maps.
+		const fitting = await scopeBodyFitting(
+			projectData?.bodyFitting,
+			{
+				manifest: fittingSource.manifest,
+				images: new Map([...historyArtwork, ...fittingSource.images])
+			},
+			new Set(manifest.items.map(({ id }) => id))
+		);
+		if (!fitting)
+			return blocked(
+				'Could not read project.json.',
+				message('import.error.unreadableFile', { path: 'project.json' })
+			);
+		projectData = { ...projectData, bodyFitting: fitting };
+	}
 	return exportZip(
 		{ manifest, images },
 		{
@@ -273,7 +351,10 @@ async function requestedExport(
 			baked: o.baked,
 			includeEditable,
 			directionStrips: o.directionStrips,
-			projectData: o.projectData,
+			projectData,
+			scopeEngineProject:
+				fittingMove === undefined ? undefined : (project) => moveProject(project, fittingMove),
+			historyArtwork,
 			rpgWalk: o.rpgWalk,
 			actionLayering: o.actionLayering,
 			exportedAt: o.exportedAt,
@@ -308,7 +389,36 @@ export async function buildExport(
 	project: Project,
 	options: Parameters<typeof requestedExport>[1]
 ) {
-	project = withoutUnusedOutfitItems(project, options.look);
+	const { scope, projectData } = options;
+	let fittingSource: Project | undefined;
+	if (scope && 'moveId' in scope && !projectData?.bodyFitting) {
+		project = await moveProject(project, scope.moveId);
+		if (projectData)
+			options = {
+				...options,
+				projectData: {
+					...projectData,
+					...retainMoveMetadata(
+						projectData,
+						new Set(project.manifest.rig.animations.map(({ id }) => id))
+					)
+				}
+			};
+	} else if (scope && !('moveId' in scope)) {
+		const selected =
+			'itemId' in scope
+				? itemProject(project, scope.itemId, options.look)
+				: outfitProject(project, scope.outfitId);
+		if (projectData?.bodyFitting !== undefined) fittingSource = project;
+		project = selected.project;
+		options = { ...options, look: selected.look };
+	}
+	// Pruning outfit-only gear changes the retained items, so saved fitting is replayed against the full source.
+	const pruned = withoutUnusedOutfitItems(project, options.look);
+	if (pruned !== project) {
+		if (projectData?.bodyFitting !== undefined) fittingSource ??= project;
+		project = pruned;
+	}
 	let problem = 'Could not build this export.';
 	let problemMessage = message('export.problem.buildFailed');
 	let errors: string[] = [];
@@ -317,7 +427,7 @@ export async function buildExport(
 	let requestedWarningMessages: ExportResult['warningMessages'];
 	let retryable = false;
 	try {
-		const result = await requestedExport(project, options);
+		const result = await requestedExport(project, options, fittingSource);
 		if (result.zip) return { ...result, kind: 'requested' as const };
 		problem = result.problem ?? problem;
 		problemMessage = result.problemMessage ?? problemMessage;
@@ -327,6 +437,11 @@ export async function buildExport(
 		requestedWarningMessages = result.warningMessages;
 	} catch (error) {
 		console.error('Could not build export', error);
+		const translated = errorTranslation(error);
+		if (translated && error instanceof Error) {
+			problem = error.message;
+			problemMessage = translated;
+		}
 		retryable = true;
 	}
 	try {
@@ -415,7 +530,7 @@ function lookProject(
 			delete mat.linkTo;
 			delete mat.defaultVariant;
 		}
-		if (chosen && !mat.linkTo) variants[mat.id] = chosen;
+		if (chosen !== undefined && !mat.linkTo) variants[mat.id] = chosen;
 	}
 	const hashes = new Set<string>(items.flatMap(itemHashes));
 	for (const view of Object.values(m.rig.rest ?? {})) if (view?.image) hashes.add(view.image);

@@ -3,7 +3,7 @@ import type { JobRec } from '../pixellab/queue.ts';
 import { frameOrder } from '../pixellab/routes.ts';
 import type { StoredProject } from './project.ts';
 import { manifestShape } from './import.ts';
-import { artworkRefs } from './workspace.ts';
+import { artworkRefs } from './artwork.ts';
 import { shopCandidateKey, validShopBatch, type ShopBatch } from './shop-batches.ts';
 
 const hash = /^[a-f0-9]{64}$/;

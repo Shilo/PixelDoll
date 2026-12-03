@@ -9,6 +9,7 @@ import { validate } from '../export/generic.ts';
 import {
 	baseHashOf,
 	cellHash,
+	cellKey,
 	DEFAULT_MOVE,
 	DIRECTIONS,
 	pinnedArtwork,
@@ -19,21 +20,33 @@ import {
 import { normalize, opaqueBox, pivotOf } from '../rig/normalize.ts';
 import { stateClipId, stateClipName } from '../rig/poses.ts';
 import { roomFrame, standingRoom } from '../rig/reframe.ts';
-import type { Manifest, Project } from './manifest.ts';
+import type { CellKey, Layer, Manifest, Project } from './manifest.ts';
 import { CURRENT_FORMAT, supportedFormat } from './manifest.ts';
 import type { StoredProject } from './project.ts';
 import { checkExportIdentity, defaultCharacterExportId } from './identity.ts';
 import { unzip, type ZipEntry } from './zip.ts';
 import {
+	DROPPED_EDIT_HISTORY,
+	artworkRefs,
+	frameHistoryRefs,
+	matchesArtworkSize,
+	pruneHistory
+} from './artwork.ts';
+import { validateBodyFitting } from './body-fitting-archive.ts';
+import { rebindStandingRevisions, validateStandingRevisions } from './standing-archive.ts';
+import { validAnimationJointObservations } from './animation-joint-archive.ts';
+import {
+	mergeOutfitExport,
+	outfitRoot,
 	paperDollItems,
 	paperDollRoot,
+	readOutfitExport,
 	readPaperDoll,
 	sheetColumns,
 	untuckFromSheet,
 	wornVariants,
 	type PaperDollArchive
 } from './paperdoll-import.ts';
-import { pruneHistory } from './workspace.ts';
 import * as db from './db.ts';
 import type { WhisperKey, WhisperVars } from 'svelte-whisper';
 import { LocalizedError, errorMessage, errorText, message, type Message } from '../message.ts';
@@ -50,7 +63,10 @@ type PoseSelection = readonly string[] | { exclude: readonly string[] };
 export interface ImportedCharacter {
 	format?: 'pixellab';
 	project: Project;
-	extra: Pick<StoredProject, 'character' | 'skeletons' | 'rigQa'>;
+	extra: Pick<
+		StoredProject,
+		'character' | 'skeletons' | 'rigQa' | 'standingRevisions' | 'bodyFitting'
+	>;
 	warnings: string[];
 	/** Localized counterparts aligned with `warnings`; an empty slot keeps the English text. */
 	warningKeys?: (Message | undefined)[];
@@ -95,6 +111,78 @@ async function image(bytes: Uint8Array): Promise<Img> {
 	return decodePng(bytes);
 }
 const hasPixels = (im: Img) => !!opaqueBox(im);
+/** Editable JSON uses null for an absent anchor at that cell. Restore the holes before geometry readers use the rig. */
+function restoreAnchorHoles(anchors: unknown): void {
+	if (anchors === undefined) return;
+	const invalid = () =>
+		new LocalizedError('The character has an invalid or oversized rig.', 'import.error.invalidRig');
+	if (!plainObject(anchors)) throw invalid();
+	for (const track of Object.values(anchors)) {
+		if (track === undefined) continue;
+		if (!plainObject(track)) throw invalid();
+		for (const rows of Object.values(track)) {
+			if (!plainObject(rows)) throw invalid();
+			for (const row of Object.values(rows)) {
+				if (row === undefined) continue;
+				if (!Array.isArray(row)) throw invalid();
+				row.forEach((point: unknown, cell) => {
+					if (point === null) {
+						delete row[cell];
+						return;
+					}
+					// Patch tracking can place an anchor outside the artwork frame.
+					if (
+						!Array.isArray(point) ||
+						point.length !== 2 ||
+						!Number.isSafeInteger(point[0]) ||
+						!Number.isSafeInteger(point[1])
+					)
+						throw invalid();
+				});
+			}
+		}
+	}
+}
+
+/** Keep editable mirror marks only where the scoped rig still has that exact stored cell. */
+export function itemsWithValidMirrorOwnership({ rig, items }: Manifest): Manifest['items'] {
+	const hasMarks = (item: Manifest['items'][number]) =>
+		item.layers?.some((layer) => layer?.independentMirrors !== undefined);
+	if (!items.some(hasMarks)) return items;
+	const clips = new Map(rig.animations.map(({ id, cells }) => [id, cells]));
+	const mirrors = new Set(
+		rig.directions.filter((direction) => direction?.mirrorOf).map(({ id }) => id)
+	);
+	return items.map((item) =>
+		hasMarks(item) ? { ...item, layers: item.layers.map(retainMarks) } : item
+	);
+
+	function retainMarks(layer: Layer): Layer {
+		const { independentMirrors, ...rest } = layer;
+		if (independentMirrors === undefined) return layer;
+		if (!plainObject(independentMirrors)) return rest;
+		const marks: NonNullable<Layer['independentMirrors']> = {};
+		for (const [key, hash] of Object.entries(independentMirrors)) {
+			const [clip, facing, index] = key.split('/') as [string, DirectionName, string];
+			const cell = Number(index);
+			const stored = layer.cells?.[clip]?.[facing]?.[cell];
+			if (
+				key === cellKey(clip, facing, cell) &&
+				Number.isInteger(cell) &&
+				cell >= 0 &&
+				cell < (clips.get(clip) ?? 0) &&
+				mirrors.has(facing) &&
+				stored !== undefined &&
+				stored === hash &&
+				(stored === null || hashPattern.test(stored))
+			)
+				marks[key as CellKey] = stored;
+		}
+		return Object.keys(marks).length ? { ...rest, independentMirrors: marks } : rest;
+	}
+}
+
+/** Checks editable archive limits and restores the in-memory representation of indexed anchor absence. */
 export function manifestShape(m: Manifest) {
 	if (
 		!supportedFormat(m?.format) ||
@@ -154,6 +242,7 @@ export function manifestShape(m: Manifest) {
 			'import.error.duplicateItems'
 		);
 	checkExportIdentity(m);
+	restoreAnchorHoles(m.rig.anchors);
 	// Count logical cells, including repeated hash references: a tiny archive can otherwise request gigabytes of copies.
 	let pixels = 0;
 	for (const item of m.items)
@@ -184,25 +273,48 @@ export function manifestShape(m: Manifest) {
 					'import.error.tooManyPixels'
 				);
 		}
+	m.items = itemsWithValidMirrorOwnership(m);
 }
 
 /** Editable data travels alongside engine files; includes original cells, rest views and rig metadata. */
 const CELL_ENCODE_BATCH = 16;
 export async function projectEntries(
 	p: Project,
-	extra: ImportedCharacter['extra'] = {}
+	extra: ImportedCharacter['extra'] = {},
+	historyArtwork?: Project['images']
 ): Promise<ZipEntry[]> {
+	const { standingRevisions, bodyFitting, ...details } = extra;
+	const standing = Object.keys(standingRevisions ?? {}).length
+		? { standingRevisions: readStandingRevisions(standingRevisions, p) }
+		: undefined;
+	const fitting =
+		bodyFitting === undefined
+			? undefined
+			: await readBodyFitting(bodyFitting, {
+					manifest: p.manifest,
+					images: new Map([...(historyArtwork ?? []), ...p.images])
+				});
+	const editorState =
+		fitting || standing ? { ...standing, bodyFitting: fitting ?? null } : undefined;
+	readAnimationJointObservations(p.manifest, fitting);
 	const entries: ZipEntry[] = [
 		{
 			name: 'project.json',
 			data: new TextEncoder().encode(
-				JSON.stringify({ format: 'pixeldoll-project/1', manifest: p.manifest, ...extra })
+				JSON.stringify({
+					format: editorState ? 'pixeldoll-project/3' : 'pixeldoll-project/1',
+					// JSON writes empty anchor cells as null. manifestShape restores their holes on import.
+					manifest: { ...p.manifest, items: itemsWithValidMirrorOwnership(p.manifest) },
+					...details,
+					...(editorState && { editorState })
+				})
 			)
 		}
 	];
 	// Encoded a few at a time: the cells are independent, and one compression stream per cell at once costs more than
 	// these batches (measured 2.5x the batched time on a 341-cell character).
 	const cells = [...p.images];
+	for (const [hash, im] of historyArtwork ?? []) if (!p.images.has(hash)) cells.push([hash, im]);
 	for (let i = 0; i < cells.length; i += CELL_ENCODE_BATCH)
 		entries.push(
 			...(await Promise.all(
@@ -219,7 +331,9 @@ export async function readCharacterZip(
 	bytes: Uint8Array,
 	stateId?: string,
 	animationStateIds?: readonly string[] | 'all',
-	poseStateIds: PoseSelection = []
+	poseStateIds: PoseSelection = [],
+	/** The API equipment export of `stateId`, layered onto that state of PixelLab's character ZIP. */
+	equipment?: Uint8Array
 ): Promise<ImportedCharacter> {
 	let files = await unzip(bytes);
 	// Downloads often wrap the character in one enclosing folder.
@@ -241,15 +355,38 @@ export async function readCharacterZip(
 		}
 	}
 	let result: ImportedCharacter;
-	const layered =
-		!files.has('project.json') && !files.has('metadata.json') ? paperDollRoot(files) : undefined;
+	const plain = !files.has('project.json') && !files.has('metadata.json');
+	const layered = plain ? paperDollRoot(files) : undefined;
+	const outfit = plain && layered === undefined ? outfitRoot(files) : undefined;
 	if (files.has('project.json')) result = await editable(files);
 	else if (files.has('metadata.json')) {
 		checkArchivePixels(files.values());
-		result = await pixelLab(files, stateId, animationStateIds, poseStateIds);
-	} else if (layered !== undefined) {
+		let archive: PaperDollArchive | undefined;
+		if (equipment && stateId) {
+			const layers = await unzip(equipment);
+			checkArchivePixels(layers.values());
+			archive = await mergeOutfitExport(files, layers, stateId, image);
+		}
+		result = await pixelLab(
+			archive?.files ?? files,
+			stateId,
+			animationStateIds,
+			poseStateIds,
+			archive
+		);
+		if (archive) {
+			result.warnings.push(...archive.warnings);
+			result.warningKeys?.push(...archive.warningKeys);
+		} else if (equipment) {
+			result.warnings.push(
+				'PixelLab’s equipment for this character shows a different body, so its items were left out.'
+			);
+			result.warningKeys?.push(message('import.warning.equipmentMismatch'));
+		}
+	} else if (layered !== undefined || outfit !== undefined) {
 		checkArchivePixels(files.values());
-		const archive = readPaperDoll(files, layered);
+		const archive =
+			layered !== undefined ? readPaperDoll(files, layered) : readOutfitExport(files, outfit!);
 		result = await pixelLab(archive.files, undefined, undefined, [], archive);
 		result.warnings.push(...archive.warnings);
 		result.warningKeys?.push(...archive.warningKeys);
@@ -270,19 +407,31 @@ export async function readCharacterZip(
 			'The character has no visible base frames.',
 			'import.error.noVisibleBase'
 		);
-	// An editable ZIP carries only shown artwork (a loaded project holds no history images), so its valid Undo history may
-	// name images it lacks: the copy keeps only what Undo and Adjust frame can read.
-	const { images } = result.project;
-	pruneHistory(result.project.manifest, (hex) => images.has(`sha256:${hex}`));
+
+	const { manifest, images } = result.project;
+	if (
+		pruneHistory(manifest, (hex, size) => {
+			const im = images.get(`sha256:${hex}`);
+			return !!im && matchesArtworkSize(im, size);
+		})
+	) {
+		const reachable = new Set([...artworkRefs(manifest)].map(([hash]) => hash));
+		for (const hash of images.keys()) if (!reachable.has(hash)) images.delete(hash);
+		result.warnings.push(DROPPED_EDIT_HISTORY);
+		(result.warningKeys ??= []).push(message('import.warning.historyDropped'));
+	}
+
 	return result;
 }
+
+export const MAX_ARCHIVE_PIXELS = 64 * 1024 * 1024;
 
 export function checkArchivePixels(files: Iterable<Uint8Array>) {
 	let decodedPixels = 0;
 	for (const bytes of files) {
 		const size = pngSize(bytes);
 		if (size) decodedPixels += size.w * size.h;
-		if (decodedPixels > 64 * 1024 * 1024)
+		if (decodedPixels > MAX_ARCHIVE_PIXELS)
 			throw new LocalizedError(
 				'This archive contains too many image pixels. Export a smaller character or fewer moves.',
 				'import.error.archivePixels'
@@ -308,6 +457,48 @@ const plainObject = (value: unknown): value is Record<string, unknown> =>
 	!!value && typeof value === 'object' && !Array.isArray(value);
 const keypoint = (value: unknown) =>
 	plainObject(value) && Number.isFinite(value.x) && Number.isFinite(value.y);
+
+const invalidEditorState = () =>
+	new LocalizedError('Could not read project.json.', 'import.error.unreadableFile', {
+		path: 'project.json'
+	});
+
+function readStandingRevisions(value: unknown, { manifest: { rig }, images }: Project) {
+	const heads = validateStandingRevisions(value, rig);
+	if (!heads) throw invalidEditorState();
+	for (const { image } of Object.values(heads)) {
+		const artwork = images.get(image);
+		if (!artwork || !matchesArtworkSize(artwork, rig.cell)) throw invalidEditorState();
+	}
+	return heads;
+}
+
+function readAnimationJointObservations(
+	manifest: Manifest,
+	fitting: ImportedCharacter['extra']['bodyFitting']
+) {
+	try {
+		if (validAnimationJointObservations(manifest, fitting)) return;
+	} catch (cause) {
+		const error = invalidEditorState();
+		error.cause = cause;
+		throw error;
+	}
+	throw invalidEditorState();
+}
+
+async function readBodyFitting(value: unknown, project: Project) {
+	try {
+		const fitting = await validateBodyFitting(value, project);
+		if (fitting) return fitting;
+	} catch (cause) {
+		const error = invalidEditorState();
+		error.cause = cause;
+		throw error;
+	}
+	throw invalidEditorState();
+}
+
 /** The saved details an editable project carries, keeping only the ones shaped as the Studio reads them: a hand-edited file
  *  imports without them instead of failing later (Frame size reads every skeleton point). */
 function savedDetails(data: Record<string, unknown>): {
@@ -346,7 +537,10 @@ function savedDetails(data: Record<string, unknown>): {
 
 async function editable(files: Map<string, Uint8Array>): Promise<ImportedCharacter> {
 	const data = json(files, 'project.json') as unknown;
-	if (!plainObject(data) || data.format !== 'pixeldoll-project/1')
+	if (
+		!plainObject(data) ||
+		(data.format !== 'pixeldoll-project/1' && data.format !== 'pixeldoll-project/3')
+	)
 		throw new LocalizedError(
 			'This PixelDoll project version is not supported.',
 			'import.error.unsupportedProject'
@@ -364,14 +558,24 @@ async function editable(files: Map<string, Uint8Array>): Promise<ImportedCharact
 	for (const hash of pinnedArtwork(m.rig)) refs.add(hash);
 	const cells = new Map<string, Uint8Array>();
 	for (const h of refs) {
-		if (!hashPattern.test(h))
+		if (typeof h !== 'string' || !hashPattern.test(h))
 			throw new LocalizedError(
 				'The project contains an invalid image hash.',
 				'import.error.invalidHash'
 			);
 		cells.set(h, required(files, `cells/${h.slice(7)}.png`));
 	}
-	checkArchivePixels(cells.values());
+	// Older ZIPs omit some history images. Keep required/current images strict and read only referenced
+	// optional history PNGs whose headers fit the same artwork limits.
+	const history = new Map<string, Uint8Array>();
+	for (const [hash, expected] of frameHistoryRefs(m)) {
+		if (cells.has(hash) || history.has(hash)) continue;
+		const bytes = files.get(`cells/${hash.slice(7)}.png`);
+		const size = bytes && pngSize(bytes);
+		if (bytes && size && fitsEditableImage(size) && matchesArtworkSize(size, expected))
+			history.set(hash, bytes);
+	}
+	checkArchivePixels([...cells.values(), ...history.values()]);
 	const images = new Map<string, Img>();
 	for (const [h, bytes] of cells) {
 		const im = await image(bytes);
@@ -383,16 +587,43 @@ async function editable(files: Map<string, Uint8Array>): Promise<ImportedCharact
 		images.set(h, im);
 	}
 	const { extra, dropped } = savedDetails(data);
-	return {
-		project: { manifest: m, images },
-		extra,
-		warnings: dropped
-			? [
-					'Some saved character details were damaged and were left out. Set up its pose rig again if needed.'
-				]
-			: [],
-		...(dropped ? { warningKeys: [message('import.warning.detailsDropped')] } : {})
-	};
+	for (const [hash, bytes] of history) {
+		try {
+			const im = await image(bytes);
+			if ((await cellHash(im)) === hash) images.set(hash, im);
+		} catch (error) {
+			console.warn('Could not read frame edit artwork from the character ZIP', error);
+		}
+	}
+	if (data.format === 'pixeldoll-project/3') {
+		const { editorState } = data;
+		if (
+			!plainObject(editorState) ||
+			!('bodyFitting' in editorState) ||
+			(editorState.bodyFitting === null && !('standingRevisions' in editorState)) ||
+			Object.keys(editorState).some((key) => key !== 'bodyFitting' && key !== 'standingRevisions')
+		)
+			throw invalidEditorState();
+		if (editorState.bodyFitting !== null)
+			extra.bodyFitting = await readBodyFitting(editorState.bodyFitting, { manifest: m, images });
+		if ('standingRevisions' in editorState)
+			extra.standingRevisions = readStandingRevisions(editorState.standingRevisions, {
+				manifest: m,
+				images
+			});
+	}
+	readAnimationJointObservations(m, extra.bodyFitting);
+	const warnings: string[] = [];
+	const warningKeys: Message[] = [];
+	if (dropped) {
+		warnings.push(
+			'Some saved character details were damaged and were left out. Set up its pose rig again if needed.'
+		);
+		warningKeys.push(message('import.warning.detailsDropped'));
+	}
+	// Leave malformed record shapes for validate to reject as before. Availability is checked once
+	// the accepted artwork and metadata have passed validation.
+	return { project: { manifest: m, images }, extra, warnings, warningKeys };
 }
 
 interface PixelLabCharacter {
@@ -1024,7 +1255,7 @@ async function pixelLab(
 		const placedAt = new Map<string, readonly [number, number]>();
 		const movedAt = (path: string) => {
 			const offset = paperDoll?.canvas.get(path);
-			const standing = offset && placedAt.get(`rotations/${offset.dir}.png`);
+			const standing = offset && placedAt.get(offset.standing ?? `rotations/${offset.dir}.png`);
 			return standing && ([standing[0] - offset.dx, standing[1] - offset.dy] as const);
 		};
 		// A move frame whose art reaches past the cell (PixelLab grows move canvases past its 256 px characters) leaves that
@@ -1326,6 +1557,9 @@ export async function saveImportedCharacter(
 	manifest.name = name.trim();
 	const id = `rig-${crypto.randomUUID()}`; // Always a new copy; never overwrite another character with the same body.
 	manifest.exportId ??= defaultCharacterExportId(id, manifest.name);
+	const extra = { ...imported.extra };
+	if (extra.standingRevisions)
+		extra.standingRevisions = rebindStandingRevisions(extra.standingRevisions, id);
 	const blobs = new Map<string, Blob>();
 	for (const [h, im] of imported.project.images)
 		blobs.set(
@@ -1336,7 +1570,7 @@ export async function saveImportedCharacter(
 		id,
 		savedAt: new Date().toISOString(),
 		manifest,
-		...imported.extra,
+		...extra,
 		origin: 'studio'
 	};
 	await db.putCharacter(id, rec, blobs, beforeCommit);

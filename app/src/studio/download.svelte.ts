@@ -1,9 +1,9 @@
 // Download ZIP in the ⋮ menus: one click, no format choice. PNG + JSON works in any engine with a little code, and its
 // editable copy imports back into PixelDoll; engine formats stay in Export.
-import type { Look } from '../lib/export/build.ts';
+import type { buildExport, Look } from '../lib/export/build.ts';
 import { lazy, LoadError } from '../lib/lazy.ts';
 import { readExportSettings } from '../lib/store/export-settings.ts';
-import { loadProjectRecord, type StoredProject } from '../lib/store/project.ts';
+import { loadProjectRecord, readStoredImage, type StoredProject } from '../lib/store/project.ts';
 import type { Manifest, Project } from '../lib/store/manifest.ts';
 import type { Engine } from '../lib/store/manifest.ts';
 import { automationEnabled } from '../lib/renderer.ts';
@@ -32,6 +32,8 @@ export const editableData = (rec: StoredProject | undefined) =>
 				character: rec.character,
 				skeletons: rec.skeletons,
 				rigQa: rec.rigQa,
+				standingRevisions: rec.standingRevisions,
+				bodyFitting: rec.bodyFitting,
 				build: `${__APP_VERSION__} (${__APP_COMMIT__})`
 			}
 		: undefined;
@@ -117,17 +119,17 @@ export const loadExportBuild = () => lazy(() => import('../lib/export/build.ts')
 /** Names the step a download is on, so its report can say where it failed. */
 type MarkStep = (step: DownloadStep) => void;
 
-async function zipOf({ project, look, record }: DownloadSource, mark: MarkStep, engine?: Engine) {
+async function zipOf(
+	{ project, look, record }: DownloadSource,
+	mark: MarkStep,
+	engine?: Engine,
+	scope?: Parameters<typeof buildExport>[1]['scope']
+) {
 	mark('builder');
 	const { buildExport } = await loadExportBuild();
 	mark('settings');
 	const settings = await readExportSettings();
 	mark('build');
-	const original = editableData(record);
-	const extra = original && {
-		...original,
-		...retainMoveMetadata(original, new Set(project.manifest.rig.animations.map((move) => move.id)))
-	};
 	const r = await buildExport(project, {
 		engine: engine ?? 'generic',
 		baked: false,
@@ -135,7 +137,9 @@ async function zipOf({ project, look, record }: DownloadSource, mark: MarkStep, 
 		...(engine ? { directionStrips: settings.directionStrips } : {}),
 		look,
 		settings,
-		projectData: extra
+		projectData: editableData(record),
+		readFrameArtwork: record && readStoredImage,
+		scope
 	});
 	return {
 		zip: r.zip,
@@ -275,7 +279,12 @@ export function downloadDirectionVersion(
 		`${record.id}/${previous.savedAt}`,
 		previous.manifest.name,
 		async (mark) => {
-			const { project, rec } = await loadProjectRecord({ ...record, ...previous });
+			const { project, rec } = await loadProjectRecord({
+				...record,
+				...previous,
+				standingRevisions: previous.standingRevisions,
+				bodyFitting: undefined
+			});
 			const outfit = project.manifest.presets[0];
 			return {
 				...(await zipOf(
@@ -298,22 +307,17 @@ export function downloadItemZip(itemId: string, confirmed?: ScopedZipDelivery) {
 	const sourceProject = confirmed?.source.project ?? store.project;
 	const it = sourceProject?.manifest.items.find((i) => i.id === itemId);
 	if (!it) return Promise.resolve();
+	const variants = $state.snapshot(doc.variants);
 	return download(
 		'item',
 		`${projectId}/${itemId}`,
 		it.name,
 		async (mark) => {
-			const { project, look, record } = confirmed
-				? confirmed.source
-				: await exportSource(projectId);
-			mark('builder');
-			const { itemProject } = await loadExportBuild();
-			mark('build');
-			const selected = itemProject(project, itemId, look);
-			const item = project.manifest.items.find((entry) => entry.id === itemId)!;
+			const snapshot = confirmed?.source ?? (await exportSource(projectId));
+			const source = confirmed ? snapshot : { ...snapshot, look: { ...snapshot.look, variants } };
 			return {
-				...(await zipOf({ ...selected, record }, mark)),
-				name: `${characterZipId(project.manifest)}-${itemExportId(item)}`
+				...(await zipOf(source, mark, undefined, { itemId })),
+				name: `${characterZipId(snapshot.project.manifest)}-${itemExportId(it)}`
 			};
 		},
 		confirmed?.signal,
@@ -325,15 +329,11 @@ export function downloadOutfitZip(outfitId: string) {
 	const projectId = doc.id;
 	const outfit = store.project?.manifest.presets.find((preset) => preset.id === outfitId);
 	if (!outfit) return Promise.resolve();
-	const project = { ...store.project!, manifest: structuredClone(store.project!.manifest) };
-	const record = store.exportRecord;
 	return download('outfit', `${projectId}/${outfitId}`, outfit.name, async (mark) => {
-		mark('builder');
-		const { outfitProject } = await loadExportBuild();
-		mark('build');
+		const snapshot = await exportSource(projectId);
 		return {
-			...(await zipOf({ ...outfitProject(project, outfitId), record }, mark)),
-			name: `${characterZipId(project.manifest)}-${fileSlug(outfit.name)}`
+			...(await zipOf(snapshot, mark, { outfitId })),
+			name: `${characterZipId(snapshot.project.manifest)}-${fileSlug(outfit.name)}`
 		};
 	});
 }
@@ -351,22 +351,10 @@ export function downloadMoveZip(moveId: string, confirmed?: ScopedZipDelivery) {
 		`${projectId}/${moveId}`,
 		label,
 		async (mark) => {
-			const { project, look, record } = confirmed
-				? confirmed.source
-				: await exportSource(projectId);
-			mark('builder');
-			const { moveProject } = await loadExportBuild();
-			mark('build');
+			const snapshot = confirmed?.source ?? (await exportSource(projectId));
 			return {
-				...(await zipOf(
-					{
-						project: await moveProject(project, moveId),
-						look,
-						record
-					},
-					mark
-				)),
-				name: `${characterZipId(project.manifest)}-${fileSlug(move ? moveExportId(move, moves) : moveId)}`
+				...(await zipOf(snapshot, mark, undefined, { moveId })),
+				name: `${characterZipId(snapshot.project.manifest)}-${fileSlug(move ? moveExportId(move, moves) : moveId)}`
 			};
 		},
 		confirmed?.signal,

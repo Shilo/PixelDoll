@@ -8,13 +8,15 @@
 	// Sprite frames in the image viewer. The move or state and the direction are pickers in its header, and the arrows on
 	// the image's sides (or Left and Right) walk every view. The move plays at its own timing; a tap on the image, the corner button or
 	// Space pauses it, and , and . step frames. A missing frame says so in place.
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { t } from 'svelte-whisper';
 	import type { playbackClips } from '../lib/runtime/timeline.js';
 	import ImageViewer from './ImageViewer.svelte';
 	import PlaybackPicker from './experience/PlaybackPicker.svelte';
 	import type { MoveRef } from './model.ts';
-	import { Pause, Play } from './icons.ts';
+	import { Pause, Pencil, Play } from './icons.ts';
+	import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
+	import { launchUnifiedEditor } from './unifiedEditorLaunch.svelte.ts';
 
 	let {
 		title,
@@ -23,6 +25,7 @@
 		frame: initialFrame = 0,
 		durations,
 		moves,
+		edit,
 		onclose
 	}: {
 		title: string;
@@ -41,6 +44,7 @@
 			unavailable?: ReadonlyMap<string, string>;
 			onselect: (key: string) => void;
 		};
+		edit?: (facing: string, occurrence: number) => UnifiedEditorIntent | undefined;
 		onclose: () => void;
 	} = $props();
 
@@ -139,6 +143,26 @@
 		});
 	});
 	const canCycle = $derived(views.length > 1 || sequence.length > 1);
+	const editIntent = $derived(current ? edit?.(current.id, shown) : undefined);
+
+	function openEditor(intent: UnifiedEditorIntent | undefined, trigger: HTMLElement) {
+		if (!intent) return;
+		const stage = trigger.closest('dialog')?.querySelector<HTMLElement>('.viewer-stage');
+		const wasPlaying = playing;
+		if (
+			launchUnifiedEditor(intent, trigger, () => {
+				facing = intent.facing;
+				frame = intent.occurrence;
+				playing = wasPlaying;
+				void tick().then(() => {
+					if (!trigger.isConnected || trigger.matches(':disabled'))
+						stage?.focus({ preventScroll: true });
+				});
+			})
+		) {
+			playing = false;
+		}
+	}
 </script>
 
 <ImageViewer
@@ -158,7 +182,7 @@
 			}
 		: undefined}
 	ontap={count > 1 ? () => (playing = !playing) : undefined}
-	corner={count > 1 ? playButton : undefined}
+	corner={count > 1 || edit ? frameControls : undefined}
 	onkeydown={(event) => {
 		// Left and Right walk the views, , and . step frames and Space plays or pauses, anywhere but the pickers (and the
 		// image, where the arrows pan).
@@ -200,6 +224,23 @@
 	{/snippet}
 </ImageViewer>
 
+{#snippet frameControls()}
+	{#if edit}
+		<div class="viewer-edit bu-floating">
+			<button
+				class="bu-action btn"
+				data-variant="quiet"
+				aria-haspopup="dialog"
+				disabled={!editIntent}
+				title={editIntent ? undefined : t('frameEditor.unified.unavailable')}
+				onclick={(event) => openEditor(editIntent, event.currentTarget)}
+				><Pencil size={16} aria-hidden="true" />{t('frameEditor.unified.edit')}</button
+			>
+		</div>
+	{/if}
+	{#if count > 1}{@render playButton()}{/if}
+{/snippet}
+
 {#snippet playButton()}
 	<div class="viewer-play scene-zoom bu-floating">
 		<button
@@ -234,6 +275,18 @@
 		display: flex;
 		flex: none;
 		gap: 8px;
+	}
+	/* Keep the named edit target on its own line above playback and navigation. */
+	.viewer-edit {
+		position: absolute;
+		right: 0;
+		bottom: calc(100% + 8px);
+		inline-size: max-content;
+		max-inline-size: calc(100vw - 24px);
+	}
+	.viewer-edit .btn {
+		min-block-size: 44px;
+		white-space: normal;
 	}
 	/* The play control matches the zoom controls across the image (same floating material and target size). */
 	.viewer-play {

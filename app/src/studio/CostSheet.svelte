@@ -8,19 +8,26 @@
 	import Sheet from './Sheet.svelte';
 	import NumberStepper from './NumberStepper.svelte';
 	import DirectionCompass from './DirectionCompass.svelte';
-	import { ChevronRight, RotateCcw } from './icons.ts';
-	import { ui, doc, store } from './state.svelte.ts';
+	import { Check, ChevronRight, Copy, RotateCcw } from './icons.ts';
+	import { ui, doc, store, toast } from './state.svelte.ts';
 	import { app } from '../lib/app.svelte.ts';
 	import { accountTier, planRate, usdOf } from '../lib/pixellab/plans.ts';
 	import { recordedSpendUsd } from './displayCost.ts';
 	import { listProjects } from '../lib/store/project.ts';
 	import { recordedCost } from '../lib/store/generation.ts';
 	import { openSource } from '../lib/dress/project.ts';
-	import { errorMessage } from '../lib/message.ts';
+	import { errorMessage, message } from '../lib/message.ts';
 	import { displayMessage } from '../lib/i18n.ts';
 	import { displayMove } from './displayMove.ts';
+	import { directionNames } from './directionKeys.ts';
+	import {
+		discordMarkdown,
+		type Block,
+		type Inline,
+		type ListItem
+	} from '../lib/markdown/discord.ts';
 	import ModelPicker from './ModelPicker.svelte';
-	import { characterPrices, choiceLabel } from './modelPickers.ts';
+	import { characterPrices, choiceLabel, modelName, pickerOption } from './modelPickers.ts';
 	import { currentCreationSettings, currentItemDrawing } from './settingsDefaults.svelte.ts';
 	import { closeSettingsCost, settingsNavigation } from './settingsNavigation.svelte.ts';
 	import { characterDraftWithDefaults, openingCreationSettings } from './creationSettings.ts';
@@ -71,6 +78,7 @@
 	const id = ui.costProject || doc.id;
 	let selected = $state(id);
 	let roster = $state.raw<CostCharacter[]>([]);
+	let rosterLoaded = $state(false);
 	let opened = $state.raw<CostCharacter | null>(null);
 	let error = $state<unknown>();
 	async function manifestOf(projectId: string): Promise<Manifest> {
@@ -88,6 +96,7 @@
 					!!rec.character?.id
 				)
 			);
+			rosterLoaded = true;
 			opened = roster.find((c) => c.id === id) ?? characterOf(id, await manifestOf(id), defaults());
 		} catch (e) {
 			error = e;
@@ -302,6 +311,7 @@
 	let coverageLimit = $state<Record<number, number>>({});
 	function choose(next: typeof scope) {
 		scope = next;
+		copied = false;
 		moveLimit = itemLimit = PAGE;
 		coverageLimit = {};
 	}
@@ -325,6 +335,285 @@
 			? [{ key: 'characters', label: 'costSheet.characters', min: 1 } as const, ...PER_CHARACTER]
 			: PER_CHARACTER
 	);
+	// ---------- report ----------
+	// The open tab as a Discord message: every number the sheet shows, with every move and item listed (runs of identical
+	// added ones as one line) rather than only the rows paged into view.
+	/** Parts of one line, joined like the sheet's notes. */
+	const parts = (...items: (Inline | false | undefined)[]): Inline[] =>
+		items
+			.filter((item): item is Inline => !!item)
+			.flatMap((item, i) => (i ? [' · ', item] : [item]));
+	const priceOf = (value: number): Inline[] => [{ bold: listUsd(value) }, ' · ', gens(value)];
+	const tierName = (n: number) =>
+		n === 0 ? t('costSheet.tierFree') : t('costSheet.tierN', { n: formatNumber(n) });
+	/** Consecutive rows that `same` groups, as [first, end) index ranges. */
+	function runs(count: number, same: (index: number) => boolean) {
+		const ranges: [number, number][] = [];
+		for (let start = 0; start < count;) {
+			let end = start + 1;
+			if (same(start)) while (end < count && same(end)) end++;
+			ranges.push([start, end]);
+			start = end;
+		}
+		return ranges;
+	}
+	const rangeName = (
+		key: 'costSheet.report.moveRange' | 'costSheet.report.itemRange',
+		[start, end]: [number, number]
+	) => t(key, { from: formatNumber(start + 1), to: formatNumber(end) });
+	function recordedLine(): ListItem[] {
+		if (!spent) return [];
+		return [
+			parts(
+				t('costSheet.recordedUsage'),
+				t('costSheet.savedArtworkOnly'),
+				!!spent.generations && t('characterWindow.generationValue', { n: formatNumber(rate.tier) }),
+				!!spent.unknown &&
+					t('costSheet.unpriced', { count: spent.unknown, n: formatNumber(spent.unknown) }),
+				spent.calls && spent.unknown === spent.calls
+					? t('apiPeek.state.costUnknown')
+					: [{ bold: recordedSpendUsd(spent, rate) }, ' · ', gens(spent.generations)]
+			)
+		];
+	}
+	function detailLines(): { lines: ListItem[]; notes: string[] } {
+		if (scope === 'all')
+			return {
+				lines: [
+					...allResults.map(({ c, r }) =>
+						parts(nameOf(c.id), [
+							{ bold: usd(projectedUsd(c.spent, r.toGo, rate)) },
+							' · ',
+							gens(c.spent.generations + r.toGo)
+						])
+					),
+					...recordedLine()
+				],
+				notes: []
+			};
+		if (!result || !inputs || !character) return { lines: [], notes: [] };
+		const r = result,
+			c = character,
+			input = inputs;
+		const moves = runs(input.moves, (i) => {
+			const row = r.move(i);
+			return row.added && row.id === 'cost-move';
+		}).map((run): ListItem => {
+			const row = r.move(run[0]),
+				n = run[1] - run[0];
+			return parts(
+				n > 1 ? rangeName('costSheet.report.moveRange', run) : moveName(run[0]),
+				t('costSheet.moveSetting', {
+					frames: formatNumber(row.frames),
+					model: row.model === 'import' ? t('costSheet.imported') : choiceLabel('move', row.model)
+				}),
+				priceOf(row.gens * n)
+			);
+		});
+		const generic = (i: number) => i >= c.items.length && !input.coverage[i];
+		const items = runs(input.items, generic).map((run): ListItem => {
+			const index = run[0],
+				row = r.item(index),
+				n = run[1] - run[0];
+			const text = parts(
+				n > 1 ? rangeName('costSheet.report.itemRange', run) : itemName(index),
+				coverageText(row.covered, input.moves),
+				row.held && t('costSheet.held'),
+				row.remake && t(row.inherited ? 'costSheet.copiedRemade' : 'costSheet.remade'),
+				priceOf(row.gens * n)
+			);
+			const narrowed = !!input.coverage[index] && row.covered > 0 && row.covered < input.moves;
+			if (!narrowed) return text;
+			// The shorter side of the selection, so a long move list stays exact without listing every move.
+			const fitted = row.covered * 2 <= input.moves;
+			const moves = Array.from({ length: input.moves }, (_, i) => i)
+				.filter((i) => covers(input.coverage[index], i) === fitted)
+				.map(moveName)
+				.join(', ');
+			return {
+				text,
+				items: [
+					fitted
+						? parts(t('costSheet.fitToMoves'), moves)
+						: t('costSheet.report.allMovesExcept', { moves })
+				]
+			};
+		});
+		return {
+			lines: [
+				...(scope === 'new' && planned > 1
+					? [
+							parts(
+								t('costSheet.perCharacter', { n: formatNumber(planned) }),
+								t('costSheet.ownItems'),
+								priceOf(r.toGo)
+							)
+						]
+					: []),
+				parts(
+					t(c.setup.kind === 'import' ? 'costSheet.setupRecorded' : 'costSheet.setup'),
+					t('costSheet.setupNote', {
+						frame: formatNumber(c.manifest.rig.cell.w),
+						drawn: formatNumber(r.drawn.length)
+					}),
+					priceOf(c.setup.kind === 'import' ? c.setup.gens : r.setup.gens)
+				),
+				{
+					text: parts(
+						t('costSheet.moves'),
+						t('costSheet.moveCount', { count: input.moves, n: formatNumber(input.moves) }),
+						priceOf(r.moves.gens)
+					),
+					items: moves
+				},
+				{
+					text: parts(
+						t('costSheet.items'),
+						t('costSheet.itemCount', { count: input.items, n: formatNumber(input.items) }),
+						priceOf(r.items.gens)
+					),
+					items: [
+						...items,
+						...(r.itemJointGens > 0
+							? [parts(t('costSheet.itemJointChecks'), priceOf(r.itemJointGens))]
+							: [])
+					]
+				},
+				parts(
+					t('costSheet.states'),
+					t('costSheet.stateSetting', {
+						count: input.states,
+						n: formatNumber(input.states),
+						route: choiceLabel('state', r.states.route === 'managed' ? 'pro' : r.states.route)
+					}),
+					r.states.route === 'pro-flash' && t('costSheet.flashAsPro'),
+					r.states.assumed && t('costSheet.stateAssumed'),
+					priceOf(r.states.gens)
+				),
+				...(scope === 'new' ? [] : recordedLine())
+			],
+			notes: [
+				...(scope === 'new' ? [] : [t('costSheet.breakdownNote')]),
+				...(input.items > 0 ? [t('costSheet.itemEstimateNote')] : [])
+			]
+		};
+	}
+	function settingLines(): ListItem[] {
+		const lines: ListItem[] = [
+			parts(
+				t('costSheet.tier'),
+				tierName(tier),
+				t('costSheet.allowance', { count: rate.generations, n: formatNumber(rate.generations) })
+			),
+			parts(
+				t('costSheet.retries'),
+				formatNumber(scope === 'all' ? allRetries : (inputs?.retries ?? DEFAULT_RETRIES))
+			)
+		];
+		if (scope === 'all' || !inputs || !result) return lines;
+		for (const { key, label } of counts) lines.push(parts(t(label), formatNumber(inputs[key])));
+		if (scope === 'new')
+			lines.push(
+				parts(
+					t('create.form.bodySize'),
+					t('moves.bodySize', { w: formatNumber(plan.body), h: formatNumber(plan.body) }),
+					t('costSheet.frameHint', { n: formatNumber(planFrame) })
+				),
+				parts(
+					t('modelPicker.title'),
+					choiceLabel('character', plan.model),
+					modelName(pickerOption('character', plan.model)!)
+				)
+			);
+		const direction = (id: DirectionName) => t(directionNames[id]);
+		lines.push({
+			text: parts(
+				t('common.directions'),
+				t('costSheet.directionCount', {
+					count: inputs.directions.length,
+					n: formatNumber(inputs.directions.length),
+					drawn: formatNumber(result.drawn.length)
+				})
+			),
+			items: inputs.directions.map((d) =>
+				d.mirrorOf
+					? t('moves.mirrorOf', { direction: direction(d.id), source: direction(d.mirrorOf) })
+					: direction(d.id)
+			)
+		});
+		return lines;
+	}
+	function report(): string {
+		const scopeName =
+			scope === 'all'
+				? t('costSheet.scopeAll')
+				: scope === 'new'
+					? t('costSheet.scopePlan')
+					: nameOf(selected);
+		const details = detailLines();
+		const blocks: Block[] = [
+			{ heading: parts(t('costSheet.title'), scopeName) },
+			{ paragraph: { bold: usd(projected) } },
+			{ paragraph: range },
+			{ subtext: basis },
+			...(scope === 'new'
+				? []
+				: [
+						{
+							paragraph: t('costSheet.spentToGo', {
+								current: listUsd(current),
+								spent: recordedSpendUsd(paid, rate),
+								toGo: listUsd(toGo)
+							})
+						}
+					]),
+			...(paid.generations
+				? [{ subtext: t('characterWindow.generationValue', { n: formatNumber(rate.tier) }) }]
+				: []),
+			...(paid.unknown
+				? [
+						{
+							subtext: t('costSheet.unpriced', {
+								count: paid.unknown,
+								n: formatNumber(paid.unknown)
+							})
+						}
+					]
+				: []),
+			{ heading: t('costSheet.report.settings'), level: 3 },
+			{ list: settingLines() },
+			...(tips.length
+				? [
+						{ heading: t('costSheet.report.tips'), level: 3 } as const,
+						{
+							list: tips.map((tip) =>
+								t('costSheet.tips.saving', { tip: tipText(tip), saving: usd(tip.saving) })
+							)
+						}
+					]
+				: []),
+			{ heading: t('costSheet.details'), level: 3 },
+			...details.notes.map((note) => ({ subtext: note })),
+			{ list: details.lines }
+		];
+		return discordMarkdown(blocks);
+	}
+	// Its confirmation ends when another tab opens, so it never vouches for a report that was not copied.
+	let copied = $state(false);
+	// All characters reads as an empty $0.00 estimate until the saved roster has loaded.
+	const copyable = $derived(!priced.failure && (scope !== 'all' || rosterLoaded));
+	let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+	async function copyReport() {
+		try {
+			await navigator.clipboard.writeText(report());
+		} catch (e) {
+			toast(message('costSheet.copyReportFailed'), { tone: 'warning', error: e });
+			return;
+		}
+		copied = true;
+		clearTimeout(copiedTimer);
+		copiedTimer = setTimeout(() => (copied = false), 2000);
+	}
 </script>
 
 <Sheet
@@ -399,17 +688,34 @@
 								})}</span
 							>{/if}
 					</p>{/if}
-				<!-- Always in place, so changing an input never moves the page; disabled until something differs. -->
-				<button
-					type="button"
-					class="bu-action btn plain icon reset"
-					data-variant="quiet"
-					aria-label={t('costSheet.resetEstimate')}
-					data-trail="cost.reset"
-					title={t('costSheet.resetEstimate')}
-					aria-disabled={!edited}
-					onclick={() => edited && reset()}><RotateCcw size={18} aria-hidden="true" /></button
-				>
+				<div class="headline-actions">
+					<button
+						type="button"
+						class="bu-action btn plain icon"
+						data-variant="quiet"
+						aria-label={t('costSheet.copyReport')}
+						title={t('costSheet.copyReport')}
+						data-trail="cost.copy"
+						aria-disabled={!copyable}
+						onclick={() => copyable && copyReport()}
+						>{#if copied}<Check size={18} aria-hidden="true" />{:else}<Copy
+								size={18}
+								aria-hidden="true"
+							/>{/if}</button
+					>
+					<!-- Always in place, so changing an input never moves the page; disabled until something differs. -->
+					<button
+						type="button"
+						class="bu-action btn plain icon"
+						data-variant="quiet"
+						aria-label={t('costSheet.resetEstimate')}
+						data-trail="cost.reset"
+						title={t('costSheet.resetEstimate')}
+						aria-disabled={!edited}
+						onclick={() => edited && reset()}><RotateCcw size={18} aria-hidden="true" /></button
+					>
+					<span class="copy-status" role="status">{copied ? t('costSheet.copiedReport') : ''}</span>
+				</div>
 			</div>
 
 			<div class="controls">
@@ -894,10 +1200,18 @@
 		align-items: start;
 		gap: 8px;
 	}
-	.reset {
+	.headline-actions {
+		display: flex;
+		margin-inline-end: -10px;
+	}
+	.copy-status {
+		position: absolute;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	.headline-actions > .btn {
 		width: 44px;
 		height: 44px;
-		margin-inline-end: -10px;
 	}
 	.details > summary {
 		min-height: var(--ctl-h);

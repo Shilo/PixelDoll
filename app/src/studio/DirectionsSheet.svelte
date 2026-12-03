@@ -244,6 +244,7 @@
 				(next.directionVersions ??= []).push({
 					manifest: structuredClone(record.manifest),
 					skeletons: structuredClone(record.skeletons),
+					standingRevisions: structuredClone(record.standingRevisions),
 					savedAt: new Date().toISOString()
 				});
 			for (const { item, from, to, fit } of offers) {

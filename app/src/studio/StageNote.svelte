@@ -8,7 +8,8 @@
 	import type { Item } from '../lib/store/manifest.ts';
 	// B10 (T1 P1-1): a worn item missing frames for the shown view would silently vanish there. Say so, with one action to fix it.
 	import { missingAt, moveDirs } from '../lib/dress/dress.ts';
-	import { moveMinimumTier, unposedItemMoves } from './create.ts';
+	import { unposedItemMoves } from './create.ts';
+	import { itemOfferAccess } from './itemOfferAccess.ts';
 	import { setupRedoMoves } from '../lib/rig/setup.ts';
 	import { extendable } from './movePricing.ts';
 	import { fitMethodLabel, hasOtherWays, quickFitOffer } from './itemFitLabels.ts';
@@ -18,6 +19,7 @@
 	import { displayMove } from './displayMove.ts';
 	import { displayDirectionInSentence } from './displayDirection.ts';
 	import {
+		activeStoredProject,
 		ui,
 		doc,
 		store,
@@ -32,14 +34,13 @@
 		copyFromSource
 	} from './state.svelte.ts';
 	import { TriangleAlert } from './icons.ts';
-	import { app } from '../lib/app.svelte.ts';
-	import { tierDecision } from '../lib/pixellab/plans.ts';
 	import TierNotice from './TierNotice.svelte';
 	import PoseIssues from './PoseIssues.svelte';
 	import { default as ApiPeek } from './ApiPeek.svelte';
 	import { movePlan } from './apiPlans.ts';
 
 	const m = $derived(store.project?.manifest);
+	const record = $derived(activeStoredProject());
 	const moveRefs = $derived(m?.rig.animations ?? []);
 	const anim = $derived(m?.rig.animations.find((a) => a.id === ui.anim));
 	const views = $derived(m && anim ? (ui.all ? moveDirs(m, anim.id) : [ui.dir]) : []);
@@ -64,7 +65,7 @@
 					fitItems.map((item) => item.id),
 					anim.id,
 					currentItemDrawing(),
-					{ redo: setupRedoMoves(store.exportRecord), images: store.project?.images }
+					{ redo: setupRedoMoves(record), images: store.project?.images, record }
 				)
 			: null
 	);
@@ -76,7 +77,7 @@
 				m,
 				missing.map((item) => item.id),
 				anim.id,
-				{ images: store.project?.images }
+				{ images: store.project?.images, record }
 			)
 	);
 	const poseItems = $derived(new Set(poseSpecs.flatMap((spec) => spec.items)));
@@ -108,7 +109,7 @@
 	const unposedByItem = $derived(
 		m && anim
 			? missing.flatMap((item) =>
-					unposedItemMoves(m, item.id, currentItemDrawing(), setupRedoMoves(store.exportRecord))
+					unposedItemMoves(m, item.id, currentItemDrawing(), setupRedoMoves(record))
 						.filter((entry) => entry.move === anim.id)
 						.map((entry) => ({ id: item.id, note: entry.note }))
 				)
@@ -129,12 +130,9 @@
 	const freeCopy = $derived(missing.find((i) => shared.free[i.id]));
 	const remake = $derived(otherMissing.find((i) => i.prompt));
 	const copyOnly = $derived(!!m && !!remake?.copiedFrom && !extendable(m, remake.id));
-	const poseTier = $derived(
-		m ? Math.max(0, ...(poseOffer?.specs ?? []).map((s) => moveMinimumTier(m, s))) : 0
-	);
-	const poseBlocked = $derived(
-		tierDecision(app.balance, { required: poseTier }).kind === 'required'
-	);
+	const poseAccess = $derived(itemOfferAccess(m, poseOffer?.specs ?? [], record));
+	const poseTier = $derived(poseAccess.minimumTier);
+	const poseBlocked = $derived(!!poseAccess.error);
 	const busy = $derived(
 		!!moving.spec &&
 			moving.projectId === doc.id &&
@@ -147,7 +145,10 @@
 
 	function makePose() {
 		if (!poseOffer?.specs.length || !anim || poseBlocked || ui.waitingForTab) {
-			toast(poseOffer?.error || t('common.unavailable'), { tone: 'warning', report: false });
+			toast(poseOffer?.error || poseAccess.error || t('common.unavailable'), {
+				tone: 'warning',
+				report: false
+			});
 			return;
 		}
 		queueQuickFit(doc.id, anim.id, poseOffer.specs, poseTier);
@@ -168,7 +169,9 @@
 							scope: 'equipment-missing-move',
 							label: t('stageNote.labelMakeMissingEquipmentFrames'),
 							plan: m
-								? (poseOffer?.specs ?? []).flatMap((spec) => movePlan({ manifest: m }, spec))
+								? (poseOffer?.specs ?? []).flatMap((spec) =>
+										movePlan(record ?? { manifest: m }, spec)
+									)
 								: []
 						}
 					]
@@ -215,7 +218,7 @@
 						>{t('itemPane.copyFrom', { name: freeCopy.copiedFrom.name })}
 						<span class="cost">{t('common.free')}</span></button
 					>
-				{:else if hasWays || unposedNotes.length || remake}
+				{:else if hasWays || unposedNotes.length || remake || poseOffer?.error}
 					{#if poseSpecs.length}
 						<span class="api-action"
 							><button
@@ -241,7 +244,6 @@
 							></span
 						>
 						{#if poseOffer?.reviewsInTurn}<span>{t('itemGeneration.reviewsInTurn')}</span>{/if}
-						{#if poseOffer?.error}<span role="status">{displayMessage(poseOffer.error)}</span>{/if}
 						{#each poseOffer?.unposed ?? [] as note, i (i)}<span>{displayNestedMessage(note)}</span
 							>{/each}
 						<PoseIssues issues={poseOffer?.poseIssues ?? []} />
@@ -251,6 +253,8 @@
 								feature={t('stageNote.makingMissingFrames')}
 							/>{/if}
 					{/if}
+					{#if poseOffer?.error}<span role="status">{displayMessage(poseOffer.error)}</span>
+					{:else if poseAccess.error && !poseTier}<span role="status">{poseAccess.error}</span>{/if}
 					{#if hasWays}<button
 							class="bu-action btn sm"
 							data-variant="outline"

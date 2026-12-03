@@ -18,32 +18,58 @@ export type LiveRole = (typeof LIVE_ROLES)[number];
 /** The saved choice per role; a missing role plays its Automatic clip. */
 export type LiveRoleChoices = Partial<Record<LiveRole, string>>;
 
-/** Whole words in a Move's ID that name an action, tried after its exact ID. Idle and Walk keep their exact IDs only, so
- * a character's existing walk never changes to a "walk-attack". Run names only a sustained gait, never a dash. */
-const ROLE_WORDS: Record<'run' | 'attack' | 'jump', readonly string[]> = {
-	run: ['run', 'running', 'sprint', 'sprinting'],
-	attack: ['attack', 'slash', 'punch', 'strike', 'stab', 'swing', 'kick', 'shoot', 'cast'],
-	jump: ['jump', 'jumping', 'leap', 'hop']
+/** Words in a clip's ID or name that name an action; a trailing * also matches any word starting with it ("walk*" takes
+ * "walking" and "walkcycle"). Stab matches whole so "stable" never attacks. Run names only a sustained gait, never a
+ * dash. */
+const ROLE_WORDS: Record<Exclude<LiveRole, 'attackUp' | 'attackDown'>, readonly string[]> = {
+	idle: ['idl*', 'breath*'],
+	walk: ['walk*', 'stroll*'],
+	run: ['run*', 'jog*', 'sprint*'],
+	attack: [
+		'attack*',
+		'slash*',
+		'punch*',
+		'strik*',
+		'stab',
+		'stabs',
+		'stabbing',
+		'swing*',
+		'kick*',
+		'shoot*',
+		'cast*',
+		'thrust*'
+	],
+	jump: ['jump*', 'leap*', 'hop*']
 };
+const names = (words: readonly string[]) => (word: string) =>
+	words.some((w) => (w.endsWith('*') ? word.startsWith(w.slice(0, -1)) : word === w));
+const namesAction = names([...ROLE_WORDS.attack, ...ROLE_WORDS.jump]);
 
 /**
- * The clip Automatic plays for a role: the clip with the role's own ID, then for Run, Attack and Jump the first Move whose ID
- * names it, in the character's order. Attack up and down have none: they fall back to Attack.
+ * The clip Automatic plays for a role. Moves are searched first, then States (a State is one held pose, so any Move
+ * reads better): in each, the clip with the role's own ID, then the first whose ID or name has one of the role's words,
+ * in the character's order. Idle, Walk and Run skip clips that also name an attack or jump, so a "walk-attack" never
+ * stands in for the walk. Standing is never picked: it is the last fallback. Attack up and down have none: they fall
+ * back to Attack.
  */
 export function automaticClip(
 	animations: readonly RigAnimation[],
 	role: LiveRole
 ): string | undefined {
 	if (role === 'attackUp' || role === 'attackDown') return undefined;
-	if (animations.some((clip) => clip.id === role)) return role;
-	if (role === 'idle' || role === 'walk') return undefined;
-	const words = ROLE_WORDS[role];
-	return animations.find(
-		(clip) =>
-			clip.id !== DEFAULT_MOVE &&
-			clipKind(clip) === 'move' &&
-			moveWords(clip.id).some((word) => words.includes(word))
-	)?.id;
+	const namesRole = names(ROLE_WORDS[role]);
+	const gait = role !== 'attack' && role !== 'jump';
+	const find = (kind: 'move' | 'state') => {
+		const clips = animations.filter((clip) => clip.id !== DEFAULT_MOVE && clipKind(clip) === kind);
+		return (
+			clips.find((clip) => clip.id === role) ??
+			clips.find((clip) => {
+				const words = [...moveWords(clip.id), ...moveWords(clip.name ?? '')];
+				return words.some(namesRole) && !(gait && words.some(namesAction));
+			})
+		)?.id;
+	};
+	return find('move') ?? find('state');
 }
 
 /** A saved choice counts only while that clip exists, so a trashed clip plays Automatic until it is restored. */

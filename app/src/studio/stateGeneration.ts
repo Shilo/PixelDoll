@@ -112,6 +112,7 @@ export interface PreparedState {
 	description: string;
 	model: StateGenerationModel;
 	guided?: boolean;
+	guideBinding?: string;
 	reference?: ImageReference;
 	sourceVersion: string;
 	keyRevision: number;
@@ -315,13 +316,16 @@ function costWithJoints(cost: StateGenerationCost, jointFit: PreparedState['join
 		: cost;
 }
 
-async function routeRidingState(project: LoadedProject['project'], frame: StateSourceFrame) {
+async function routeRidingState(
+	rec: StoredProject,
+	project: LoadedProject['project'],
+	frame: StateSourceFrame
+) {
 	const source = stateGenerationSource(project, frame);
 	if (!source) throw missing();
-	const { rig } = project.manifest;
-	const joints = ridingStateJoints(rig, frame, source);
+	const joints = ridingStateJoints(rec, frame, source);
 	if (!joints) throw changed();
-	const candidate = joints.missing.length ? undefined : ridingStatePlan(rig, frame, source);
+	const candidate = joints.missing.length ? undefined : ridingStatePlan(rec, frame, source);
 	if (!joints.missing.length && !candidate) throw changed();
 	const cost = ridingStateCost(source.views.length);
 	const quote = joints.missing.length
@@ -341,6 +345,7 @@ async function routeRidingState(project: LoadedProject['project'], frame: StateS
 		candidate,
 		cost,
 		endpoint: '/animate-with-skeleton-v3' as const,
+		guideBinding: joints.binding,
 		parentName: undefined,
 		jointFit: quote && {
 			quote,
@@ -410,6 +415,7 @@ async function routeState(
 		candidate,
 		cost,
 		endpoint: candidate.endpoint,
+		guideBinding: undefined,
 		parentName: managedParent?.name ?? undefined,
 		jointFit: undefined
 	};
@@ -449,7 +455,7 @@ export async function quoteStateModels(
 			try {
 				const routed =
 					riding && model === 'pro' && !input.reference
-						? await routeRidingState(project, sourceFrame)
+						? await routeRidingState(rec, project, sourceFrame)
 						: await routeState(
 								rec,
 								project,
@@ -512,8 +518,8 @@ async function prepareStatePlan(
 		throw new LocalizedError('That State name is unavailable.', issue ?? 'stateCapture.takenName');
 	if (continuationToken && !rec.stateGenerations?.[continuationToken]) throw unfinished();
 	if (guided && (reference || (!continuationToken && model !== 'pro'))) throw changed();
-	const { source, candidate, cost, endpoint, parentName, jointFit } = guided
-		? await routeRidingState(project, sourceFrame)
+	const { source, candidate, cost, endpoint, parentName, jointFit, guideBinding } = guided
+		? await routeRidingState(rec, project, sourceFrame)
 		: await routeState(rec, project, sourceFrame, description, model, reference);
 	await refreshBalance();
 	if (app.keyRejected || app.balanceError)
@@ -537,7 +543,7 @@ async function prepareStatePlan(
 		source: { ...sourceFrame },
 		description,
 		model,
-		...(guided && { guided }),
+		...(guided && { guided, guideBinding }),
 		reference,
 		sourceVersion: source.version,
 		keyRevision,
@@ -727,6 +733,7 @@ async function beginState(prepared: PreparedState, token: string, riding: boolea
 	);
 	if (
 		fresh.sourceVersion !== prepared.sourceVersion ||
+		fresh.guideBinding !== prepared.guideBinding ||
 		fresh.cost.maxGenerations > prepared.cost.maxGenerations ||
 		(!prepared.jointFit &&
 			(fresh.jointFit || stableStringify(fresh.plan) !== stableStringify(prepared.plan)))
@@ -736,6 +743,18 @@ async function beginState(prepared: PreparedState, token: string, riding: boolea
 	const source = stateGenerationSource(project, sourceFrame);
 	if (source?.version !== fresh.sourceVersion) throw changed();
 	assertCurrent();
+	const assertReviewedGuide = (current: StoredProject | undefined) => {
+		if (!current?.manifest) throw changed();
+		const activeSource = stateGenerationSource(
+			{ ...project, manifest: current.manifest },
+			sourceFrame
+		);
+		const joints =
+			activeSource?.version === prepared.sourceVersion &&
+			ridingStateJoints(current, sourceFrame, activeSource);
+		if (!joints || joints.binding !== prepared.guideBinding) throw changed();
+		return joints;
+	};
 	let plan = fresh.plan;
 	let fits: (Parameters<typeof applyStandingItemJoints>[2][number] & {
 		source: 'rest' | 'active';
@@ -745,13 +764,11 @@ async function beginState(prepared: PreparedState, token: string, riding: boolea
 		return record;
 	};
 	if (prepared.guided) {
-		const joints = ridingStateJoints(project.manifest.rig, sourceFrame, source);
-		if (!joints) throw changed();
+		const joints = assertReviewedGuide(rec);
 		if (joints.missing.length) {
 			const approved = prepared.jointFit?.quote;
 			if (!approved) throw changed();
 			const wanted = new Set(joints.missing.map(({ measure }) => measure));
-			const manifestVersion = stableStringify(rec.manifest);
 			const measurements = await measureItemJoints(
 				project,
 				[...wanted],
@@ -764,8 +781,7 @@ async function beginState(prepared: PreparedState, token: string, riding: boolea
 					projectId,
 					admit: (current) => {
 						assertCurrent();
-						if (stableStringify(db.asLoaded(current)?.manifest) !== manifestVersion)
-							throw changed();
+						assertReviewedGuide(current);
 					}
 				}
 			);
@@ -787,7 +803,7 @@ async function beginState(prepared: PreparedState, token: string, riding: boolea
 					skeletons: { ...rec.skeletons }
 				})
 			: rec;
-		const guidedPlan = ridingStatePlan(fitted.manifest.rig, sourceFrame, source);
+		const guidedPlan = ridingStatePlan(fitted, sourceFrame, source);
 		if (!guidedPlan?.cost) throw unfinished();
 		plan = { ...guidedPlan, cost: guidedPlan.cost };
 		if (!prepared.jointFit && stableStringify(plan) !== stableStringify(prepared.plan))
@@ -830,21 +846,28 @@ async function beginState(prepared: PreparedState, token: string, riding: boolea
 		assertCurrent();
 		if (
 			!current ||
-			stableStringify(db.asLoaded(current)?.manifest) !== stableStringify(rec.manifest) ||
+			(!prepared.guided &&
+				stableStringify(db.asLoaded(current)?.manifest) !== stableStringify(rec.manifest)) ||
 			(current.character?.id || undefined) !== (rec.character?.id || undefined) ||
 			Object.hasOwn(current.moveReviews ?? {}, id)
 		)
 			throw changed();
+		if (prepared.guided) assertReviewedGuide(current);
 		// Another State started meanwhile, in this tab or another, may have taken the name.
 		if (
 			stateCaptureNameIssue(
-				rec.manifest,
+				current.manifest,
 				id,
 				stateAttempts(current).map(({ id }) => id)
 			)
 		)
 			throw new LocalizedError('That State name is unavailable.', 'stateCapture.takenName');
 		const fitted = applyFits(current);
+		if (
+			prepared.guided &&
+			stableStringify(ridingStatePlan(fitted, sourceFrame, source)) !== stableStringify(plan)
+		)
+			throw changed();
 		return { ...fitted, stateGenerations: { ...current.stateGenerations, [token]: attempt } };
 	});
 	return { attempt, requests };
