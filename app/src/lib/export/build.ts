@@ -118,7 +118,8 @@ async function requestedExport(
 		warnings.add(text);
 		warningMessages.set(text, display);
 	};
-	if (fittingMove !== undefined)
+	const includeEditable = o.includeEditable === true && o.layout !== 'folder';
+	if (fittingMove !== undefined && includeEditable)
 		note(
 			'The editable PixelDoll copy includes the full character and its fitting review. The game files include the selected move and its required reference moves.',
 			message('export.warnings.fullEditableMove')
@@ -225,7 +226,6 @@ async function requestedExport(
 	if (!hasVisibleBase({ manifest, images: p.images }))
 		return blocked('The body has no visible frames.', message('export.problem.noVisibleFrames'));
 	const images: Project['images'] = new Map();
-	const includeEditable = o.includeEditable === true && o.layout !== 'folder';
 	const missing = new Set<string>();
 	async function include(hash: string) {
 		if (images.has(hash)) return true;
