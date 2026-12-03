@@ -3081,6 +3081,9 @@
 		}
 	},
 	"bulkEdit": {
+		"keepCount": "{n} behalten",
+		"finishNeeded": "Fertigstellen nötig",
+		"selectAllScope": "Alle auswählen erfasst auch ausgefilterte Gegenstände und Looks in geschlossenen Ordnern.",
 		"keepAll": "Alle behalten",
 		"keepReady": "Fertige Looks behalten",
 		"selectAll": "Alle auswählen",

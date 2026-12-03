@@ -28,6 +28,7 @@
 	} = $props();
 
 	let target = $state.raw<string[]>();
+	let fromSelectAll = $state(false);
 	$effect(() => {
 		const available = eligible;
 		if (!keeping) untrack(() => selection.retain(available));
@@ -35,21 +36,23 @@
 	const chosen = $derived([...selection.ids].filter((id) => keeping || eligible.has(id)));
 	const chosenLooks = $derived(chosen.filter((id) => looks.has(id) || keepable.has(id)));
 	const ready = $derived(chosenLooks.filter((id) => keepable.has(id)));
-	const keepLabel = $derived(
-		t(
-			keeping
-				? 'directionsSheet.saving'
-				: ready.length === chosen.length
-					? 'itemDrafts.keep'
-					: 'bulkEdit.keepReady'
-		)
+	const onlySomeReady = $derived(ready.length > 0 && ready.length < chosen.length);
+	const keepShort = $derived(
+		onlySomeReady
+			? t('bulkEdit.keepCount', { n: formatNumber(ready.length) })
+			: t('itemDrafts.keep')
 	);
+	const keepLabel = $derived(
+		keeping ? t('directionsSheet.saving') : ready.length ? keepShort : t('bulkEdit.keepReady')
+	);
+
 	const title = $derived(
 		t('bulkEdit.itemCount', { count: target?.length ?? 0, n: formatNumber(target?.length ?? 0) })
 	);
 	const locked = $derived(target?.some((id) => !eligible.has(id)) ? t('bulkEdit.changed') : '');
 	const allSelected = $derived(eligible.size > 0 && chosen.length === eligible.size);
 	function toggleAll() {
+		fromSelectAll = !allSelected;
 		if (allSelected) selection.ids.clear();
 		else for (const id of eligible) selection.ids.add(id);
 	}
@@ -70,6 +73,7 @@
 		const ids = target;
 		await ontrash(ids);
 		for (const id of ids) selection.ids.delete(id);
+		if (!selection.ids.size) fromSelectAll = false;
 		target = undefined;
 		await tick();
 		if (done) focusDone(done);
@@ -84,6 +88,7 @@
 			data-variant="quiet"
 			type="button"
 			disabled={!eligible.size || keeping}
+			title={allSelected ? undefined : t('bulkEdit.selectAllScope')}
 			onclick={toggleAll}
 		>
 			{t(allSelected ? 'bulkEdit.clearSelection' : 'bulkEdit.selectAll')}
@@ -107,7 +112,9 @@
 				aria-busy={keeping || undefined}
 				disabled={!ready.length || keeping}
 				onclick={keep}
-				><Check size={16} aria-hidden="true" /><span class="action-label">{keepLabel}</span></button
+				><span class="keep-icon" aria-hidden="true"><Check size={16} /></span><span
+					class="action-label">{keepLabel}</span
+				><span class="keep-short" aria-hidden="true">{keepShort}</span></button
 			>
 		{/if}
 		<button
@@ -126,7 +133,8 @@
 {#if target}
 	<TrashDialog
 		name={title}
-		body={t(target.some((id) => worn.has(id)) ? 'bulkEdit.restoreWorn' : 'bulkEdit.restore')}
+		body={t(target.some((id) => worn.has(id)) ? 'bulkEdit.restoreWorn' : 'bulkEdit.restore') +
+			(fromSelectAll ? ' ' + t('bulkEdit.selectAllScope') : '')}
 		{locked}
 		onconfirm={confirm}
 		oncancel={() => (target = undefined)}
@@ -149,6 +157,12 @@
 	.edit-actions {
 		margin-inline-start: auto;
 	}
+	.keep-icon {
+		display: inline-flex;
+	}
+	.keep-short {
+		display: none;
+	}
 	@media (max-width: 420px), (max-width: 1000px) and (max-height: 540px) {
 		.edit-bar {
 			padding-inline: 0;
@@ -157,10 +171,18 @@
 		.edit-actions {
 			column-gap: 4px;
 		}
-		.action-label {
+		.action-label,
+		.keep-icon {
 			display: none;
 		}
-		button.bu-btn {
+		.keep-short {
+			display: inline;
+		}
+		button {
+			min-inline-size: 44px;
+			padding-inline: 6px;
+		}
+		button[data-variant='danger'] {
 			inline-size: 44px;
 			padding-inline: 0;
 		}

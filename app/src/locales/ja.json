@@ -2996,6 +2996,9 @@
 		}
 	},
 	"bulkEdit": {
+		"keepCount": "{n} 件保存",
+		"finishNeeded": "仕上げが必要",
+		"selectAllScope": "すべて選択には、フィルターで非表示のアイテムや閉じているフォルダー内のルックも含まれます。",
 		"keepAll": "すべて保存",
 		"keepReady": "準備済みのルックを保存",
 		"selectAll": "すべて選択",

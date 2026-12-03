@@ -563,7 +563,19 @@
 				ready.length === folder.candidates.length ? 'bulkEdit.keepAll' : 'bulkEdit.keepReady'
 			),
 			disabled: !ready.length || busy || keeping,
-			run: () => void onkeep(ready.map(({ id }) => id))
+			run: async () => {
+				const row = document.getElementById(uid + '-tile-' + folder.id);
+				const land = successorFocus(row, selectedTab);
+				await onkeep(ready.map(({ id }) => id));
+				await tick();
+				if (
+					visible &&
+					panelIsOpen() &&
+					!row?.isConnected &&
+					document.activeElement === document.body
+				)
+					await land();
+			}
 		};
 	}
 
@@ -811,6 +823,14 @@
 			{#each batch.candidates as candidate (candidate.id)}
 				{@const marks = candidateMarks(batch, candidate)}
 				{@const warning = marks.find(({ kind }) => kind === 'check')}
+				{@const readiness =
+					editing &&
+					(canBulkKeepLook(candidate)
+						? t('paidReview.state.ready')
+						: candidate.phase === 'preview'
+							? t('bulkEdit.finishNeeded')
+							: undefined)}
+				{@const statusId = uid + '-keep-' + candidate.id}
 				<ItemTileFrame id={uid + '-tile-' + candidate.id} tile={candidate.id}>
 					<button
 						class="bu-tile item-tile"
@@ -819,7 +839,12 @@
 						aria-checked={editing ? edit.ids.has(candidate.id) : undefined}
 						data-selected={(editing && edit.ids.has(candidate.id)) || undefined}
 						aria-pressed={editing ? undefined : selectedId === candidate.id}
-						aria-describedby={warning ? uid + '-warning-' + candidate.id : undefined}
+						aria-describedby={[
+							warning ? uid + '-warning-' + candidate.id : '',
+							readiness ? statusId : ''
+						]
+							.filter(Boolean)
+							.join(' ') || undefined}
 						disabled={editing ? !editableLook(candidate) : !candidate.image || busy}
 						onclick={() => (editing ? edit.toggle(candidate.id) : choose(batch, candidate))}
 					>
@@ -836,6 +861,11 @@
 								<span class="generation-time bu-muted small">{status(candidate.phase)}</span>
 							{/if}
 							<span class="bu-tile-label tile-name">{candidate.name}</span>
+							{#if readiness}<span
+									id={statusId}
+									class="generation-time bu-muted small"
+									aria-hidden="true">{readiness}</span
+								>{/if}
 						</span>
 						{#if editing}<TileSelectionMark checked={edit.ids.has(candidate.id)} />{:else}<TileMarks
 								{marks}

@@ -3081,6 +3081,9 @@
 		}
 	},
 	"bulkEdit": {
+		"keepCount": "{n} tane sakla",
+		"finishNeeded": "Tamamlama gerekli",
+		"selectAllScope": "Tümünü seç, filtrelerin gizlediği eşyaları ve kapalı klasörlerdeki görünümleri de kapsar.",
 		"keepAll": "Tümünü sakla",
 		"keepReady": "Hazır görünümleri sakla",
 		"selectAll": "Tümünü seç",

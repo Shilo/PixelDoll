@@ -3081,6 +3081,9 @@
 		}
 	},
 	"bulkEdit": {
+		"keepCount": "Keep {n}",
+		"finishNeeded": "Needs Finish",
+		"selectAllScope": "Select all includes items hidden by filters and looks in closed folders.",
 		"keepAll": "Keep all",
 		"keepReady": "Keep ready looks",
 		"selectAll": "Select all",

@@ -12090,6 +12090,9 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
 	await drafts.getByRole('checkbox', { name: /^Finished trousers\b/ }).click();
 	const bulk = page.getByRole('group', { name: 'Edit', exact: true });
+	await expect(
+		drafts.getByRole('checkbox', { name: /^Finished trousers\b/ })
+	).toHaveAccessibleDescription(/Needs Finish/);
 	await expect(bulk.getByRole('button', { name: 'Keep ready looks', exact: true })).toBeDisabled();
 	await bulk.getByRole('button', { name: 'Done', exact: true }).click();
 	await drafts.getByRole('button', { name: /^Finished trousers\b/ }).click({ button: 'right' });
@@ -16673,6 +16676,12 @@ test.describe('bulk Try on Edit on touch', () => {
 		await expect(hat).toBeChecked();
 		await tile(folders[0]).tap();
 		await expect(checkbox('Travel hats 2')).toBeChecked();
+		await trash.tap();
+		const allConfirm = page.getByRole('alertdialog');
+		await expect(allConfirm).toContainText(
+			'Select all includes items hidden by filters and looks in closed folders.'
+		);
+		await allConfirm.getByRole('button', { name: 'Cancel', exact: true }).tap();
 		await bar.getByRole('button', { name: 'Clear selection', exact: true }).tap();
 		await expect(trash).toBeDisabled();
 		await checkbox('Travel hats 2').tap();
@@ -16734,27 +16743,33 @@ test.describe('bulk Try on Edit on touch', () => {
 
 		await tryOn.tap();
 		const scout = tile(folders[1]);
+		const travel = tile(folders[0]);
 		if ((await scout.getAttribute('aria-expanded')) === 'true') await scout.tap();
 		await page.getByRole('button', { name: 'More options for Scout hats', exact: true }).tap();
 		await edit.tap();
 		await expect(bar).toContainText('0 selected');
 		await done.tap();
 		await page.getByRole('button', { name: 'More options for Scout hats', exact: true }).tap();
-		await page.getByRole('menuitem', { name: 'Keep all', exact: true }).tap();
+		await page.getByRole('menuitem', { name: 'Keep all', exact: true }).press('Enter');
 		await expect(scout).toHaveCount(0);
+		await expect(travel).toBeFocused();
 		await expect(head.getByRole('button', { name: /^Scout hats 1\b/ })).toHaveCount(1);
 		await expect(head.getByRole('button', { name: /^Scout hats 2\b/ })).toHaveCount(1);
 
-		const travel = tile(folders[0]);
 		if ((await travel.getAttribute('aria-expanded')) !== 'true') await travel.tap();
 		await page.getByRole('button', { name: 'More options for Travel hats 1', exact: true }).tap();
 		await edit.tap();
 		await expect(bar).toContainText('0 selected');
 		await checkbox('Travel hats 1').tap();
 		await checkbox('Travel hats 2').tap();
-		await bar.getByRole('button', { name: 'Keep', exact: true }).tap();
+		await page.setViewportSize({ width: 320, height: 568 });
+		const keep = bar.getByRole('button', { name: 'Keep', exact: true });
+		await expect(keep.getByText('Keep', { exact: true }).filter({ visible: true })).toBeVisible();
+		await expect(bar).toHaveCSS('height', '52px');
+		await keep.tap();
 		await expect(travel).toHaveCount(0);
 		await expect(bar).toContainText('0 selected');
+		await page.setViewportSize({ width: 390, height: 844 });
 		await done.tap();
 		await equipped.tap();
 		await expect(head.getByRole('button', { name: /^Travel hats 1\b/ })).toHaveAttribute(

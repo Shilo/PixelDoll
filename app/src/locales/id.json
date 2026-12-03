@@ -2996,6 +2996,9 @@
 		}
 	},
 	"bulkEdit": {
+		"keepCount": "Simpan {n}",
+		"finishNeeded": "Perlu diselesaikan",
+		"selectAllScope": "Pilih semua mencakup item yang tersembunyi oleh filter dan tampilan di folder tertutup.",
 		"keepAll": "Simpan semua",
 		"keepReady": "Simpan tampilan yang siap",
 		"selectAll": "Pilih semua",

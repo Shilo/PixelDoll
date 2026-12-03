@@ -687,14 +687,14 @@
 		try {
 			const { kept, failures } = await keepItemVariations(looks);
 			if (doc.id === project) for (const id of kept) edit.ids.delete(id);
-			if (kept.length)
-				toast(
-					message('itemDrafts.added', {
+			const added = kept.length
+				? message('itemDrafts.added', {
 						name: t('bulkEdit.itemCount', { count: kept.length, n: formatNumber(kept.length) })
-					}),
-					{ tone: 'success' }
-				);
-			if (failures.length) toast(errorMessage(failures[0]), { tone: 'danger', error: failures[0] });
+					})
+				: undefined;
+			if (failures.length)
+				toast(errorMessage(failures[0]), { title: added, tone: 'danger', error: failures[0] });
+			else if (added) toast(added, { tone: 'success' });
 		} catch (error) {
 			toast(errorMessage(error), { tone: 'danger', error });
 		} finally {

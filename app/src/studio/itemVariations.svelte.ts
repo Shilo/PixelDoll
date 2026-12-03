@@ -1263,8 +1263,7 @@ export async function acceptItemVariation(batchId: string, candidateId: string) 
 	const projectId = doc.id;
 	if (!(await keepVariation(projectId, batchId, candidateId))) return;
 	clearItemVariationPreview();
-	await refreshAfterSaving(projectId);
-	await refreshItemVariations(projectId);
+	await refreshKeptLooks(projectId, true);
 }
 
 export const canBulkKeepLook = (candidate: BatchView['candidates'][number]) =>
@@ -1279,16 +1278,28 @@ export async function keepItemVariations(looks: ReadonlyMap<string, string>) {
 			if (!(await keepVariation(projectId, batchId, candidateId))) throw error();
 			kept.push(candidateId);
 		} catch (cause) {
-			failures.push(cause);
+			failures.push(
+				cause instanceof LocalizedError &&
+					cause.translation.key === 'itemRoute.errors.variantChanged'
+					? new LocalizedError(
+							'The selection changed. Review it and try again.',
+							'bulkEdit.changed'
+						)
+					: cause
+			);
 		}
 	}
-	if (kept.length) {
-		await refreshAfterSaving(projectId);
-		await refreshItemVariations(projectId);
+	await refreshKeptLooks(projectId, kept.length > 0);
+	return { kept, failures };
+}
+
+async function refreshKeptLooks(projectId: string, saved: boolean) {
+	await refreshAfterSaving(projectId);
+	await refreshItemVariations(projectId);
+	if (saved) {
 		draftChanges?.postMessage(projectId);
 		notifyLibraryChanged(projectId);
 	}
-	return { kept, failures };
 }
 
 async function keepVariation(projectId: string, batchId: string, candidateId: string) {
