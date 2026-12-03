@@ -900,12 +900,16 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.equal(await cdp.invoke('desktop_enabled'), false, 'Removing an app does not grant consent.');
 	const [disabledOwner] = await f.appProcesses();
 	assert(disabledOwner, 'Studio is running with AI access off.');
+	await cdp.invoke('desktop_show');
+	await until('the visible Studio window', () => f.studioWindow(disabledOwner.ProcessId));
 	const { rendererGeneration } = await cdp.invoke('desktop_build');
 	await assert.rejects(cdp.invoke('desktop_close_response', {
 		requestId: '1', rendererGeneration, ready: true
 	}), /close_request_expired/);
 	await cdp.evaluate(`document.querySelector('dialog.settings-sheet[open]')?.requestClose()`);
 	await until('Settings to close', () => cdp.evaluate(`!document.querySelector('dialog.settings-sheet[open]')`));
+	await cdp.evaluate(`document.querySelector('.customize-action')?.click()`);
+	await until('the Outfits tab', () => cdp.evaluate(`Boolean(document.querySelector('#customization-tab-outfits'))`));
 	await cdp.evaluate(`document.querySelector('#customization-tab-outfits').click()`);
 	const outfitForm = '[data-update-draft]';
 	await until('the Save current look button', () => cdp.evaluate(
@@ -962,6 +966,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	cdp = await f.attach();
 	await cdp.invoke('desktop_register_client', { clientId: 'claude-code', add: true });
 	assert.equal(await cdp.invoke('desktop_enabled'), true);
+	await a.listTools(undefined, { timeout: childTimeout });
 	cdp.close();
 	await f.stopApp();
 	await f.waitForAppExit();
@@ -974,6 +979,20 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	]).catch(async (error) => {
 		const appCount = (await f.appProcesses()).length;
 		t.diagnostic(`Cold launch left ${appCount} fixture GUI process(es). Last bridge status: ${(await f.lastBridgeError()).trim()}`);
+		if (appCount) {
+			try {
+				const page = await f.attach();
+				const startup = await page.evaluate(`({
+					path: location.pathname, ready: document.readyState,
+					mounted: Boolean(document.querySelector('#app')?.children.length),
+					bridge: Boolean(window.__TAURI__?.core.invoke)
+				})`);
+				t.diagnostic(`Cold renderer: ${JSON.stringify(startup)}`);
+				page.close();
+			} catch (diagnosticError) {
+				t.diagnostic(`Cold renderer unavailable: ${diagnosticError.message}`);
+			}
+		}
 		throw error;
 	});
 	const [catalogA, catalogB] = cold;
@@ -1220,7 +1239,9 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	const visibleApproval = () => cdp.evaluate(`Array.from(document.querySelectorAll('dialog[open][role="alertdialog"]')).some((dialog) => dialog.textContent.includes(${JSON.stringify(purpose)}))`);
 	assert.equal(data(await runTool(lostClient, 'request_budget', { generations, purpose })).answer, 'pending');
 	await until('the lost client approval to appear', visibleApproval);
-	assert(await cdp.evaluate(`Array.from(document.querySelectorAll('dialog[open] bdi')).some((label) => label.textContent === 'Isolated budget requester')`));
+	assert(await cdp.evaluate(`[...document.querySelectorAll('dialog[open][role="alertdialog"]')].some(
+		(dialog) => dialog.textContent.replace(/[\\u2068\\u2069]/g, '').includes('Requested by Isolated budget requester')
+	)`));
 	errorMatching(await runTool(b, 'request_budget', { generations, purpose: 'Competing fixture approval' }), /another spending approval/i);
 	assert(await visibleApproval(), 'The competing request leaves the original approval open.');
 	await f.killCompanion(lostClient);
