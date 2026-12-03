@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import {
 	itemProject,
 	outfitProject,
@@ -152,6 +152,16 @@ test('Character ZIP keeps frame edit PNGs for Restore originals beside identical
 	expect(withHistory.entries.filter(({ name }) => !name.startsWith('source/cells/'))).toEqual(
 		withoutHistory.entries.filter(({ name }) => !name.startsWith('source/cells/'))
 	);
+	const readLeanHistory = vi.fn(async (hash: string) => saved.get(hash)!);
+	const lean = await buildExport(source, {
+		...options,
+		includeEditable: false,
+		readFrameArtwork: readLeanHistory
+	});
+	expect(lean.kind).toBe('requested');
+	expect(lean.entries.some(({ name }) => name.startsWith('source/'))).toBe(false);
+	expect(readLeanHistory).not.toHaveBeenCalled();
+
 	const imported = await readCharacterZip(withHistory.zip!);
 	expect(imported.warnings).toEqual([]);
 	const { manifest, images } = imported.project;

@@ -292,7 +292,7 @@ async function requestedExport(
 				return blocked('Some saved images are damaged.', message('export.problem.damagedImages'));
 	}
 	const historyArtwork: Project['images'] = new Map();
-	if (o.readFrameArtwork || o.projectData?.bodyFitting) {
+	if ((includeEditable && o.readFrameArtwork) || o.projectData?.bodyFitting) {
 		const unavailable = new Set<Sha256>();
 		let pixels = 0;
 		for (const im of images.values()) pixels += im.w * im.h;
