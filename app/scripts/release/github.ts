@@ -1,6 +1,12 @@
 export type Deployment = { id: number; sha: string; created_at: string };
 export type DeploymentStatus = { state: string; created_at: string; environment_url: string };
-export type Release = { id: number; draft: boolean; tag_name: string; upload_url: string };
+export type Release = {
+	id: number;
+	draft: boolean;
+	tag_name: string;
+	upload_url: string;
+	target_commitish?: string;
+};
 export type Asset = {
 	id: number;
 	name: string;
@@ -85,6 +91,14 @@ export class GitHub {
 
 	deploymentStatuses(id: number) {
 		return this.#pages<DeploymentStatus>(`/deployments/${id}/statuses`);
+	}
+
+	async workflowRunCreatedAt(runId: string) {
+		if (!/^\d+$/.test(runId)) throw new Error('Invalid release workflow run ID');
+		const { created_at } = await this.#json<{ created_at?: string }>(`/actions/runs/${runId}`);
+		if (typeof created_at !== 'string' || !Number.isFinite(Date.parse(created_at)))
+			throw new Error('GitHub did not report the release workflow creation time');
+		return created_at;
 	}
 
 	async tagCommit(tag: string) {
