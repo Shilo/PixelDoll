@@ -11186,7 +11186,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(bulkTrash).toBeDisabled();
 	await looksInEdit.nth(0).press('Space');
 	await looksInEdit.nth(1).click();
-	await expect(page.getByText('2 selected', { exact: true })).toBeVisible();
+	await expect(editBar.getByText('2 selected', { exact: true })).toBeVisible();
 	await expect(editBar.getByRole('button', { name: 'Keep', exact: true })).toBeEnabled();
 	await expect.poll(() => tryOnStageShowsColor(page, rust)).toBe(true);
 	await bulkTrash.click();
