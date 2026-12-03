@@ -520,13 +520,15 @@ export function initUi() {
 				void refreshRecentlyDeleted();
 				// A restore or delete touched this character's record: re-read it quietly so a stale outfit or outfit list is
 				// never saved over it. If it is gone, switch away instead of reporting that it could not be opened.
-				if (typeof data.projectId === 'string' && data.projectId === doc.id)
+				if (typeof data.projectId === 'string' && viewing(data.projectId))
 					void db.get<StoredProject>('projects', data.projectId).then(
 						async (record) => {
+							if (!viewing(data.projectId)) return;
 							if (record?.manifest) await openProject(data.projectId, { quiet: true });
-							else if (doc.id === data.projectId) {
+							else {
 								await refreshProjects();
-								await openProject(store.projects.find((p) => !p.demo && !p.dev)?.id ?? DEMO);
+								if (viewing(data.projectId))
+									await openProject(store.projects.find((p) => !p.demo && !p.dev)?.id ?? DEMO);
 							}
 						},
 						(error: unknown) => {
@@ -2797,7 +2799,8 @@ async function restoreDeletedEntry(
 				await refreshShopAfterTrash(out.projectId);
 			}
 			await refreshRecentlyDeleted();
-			notifyLibraryChanged(out.projectId);
+			if (!entry.scope.shopLooks || entry.scope.itemIds?.length)
+				notifyLibraryChanged(out.projectId);
 			toast(
 				message(out.skipped ? 'recentlyDeleted.restoredPartly' : 'recentlyDeleted.restored', {
 					name: out.name,
@@ -4082,7 +4085,7 @@ export async function trashWardrobeSelection(
 	}
 	await shop?.refreshShopAfterTrash(projectId);
 	await refreshRecentlyDeleted();
-	notifyLibraryChanged(projectId);
+	if (ids.length) notifyLibraryChanged(projectId);
 	if (entry) {
 		const id = entry.id;
 		toast(message('state.removedName', { name: entry.name }), {

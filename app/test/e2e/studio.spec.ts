@@ -11132,6 +11132,8 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(selectedLook).toHaveCount(1);
 	await expect(groupTitle).toBeVisible();
 	// The overview action edits individual looks in the open folder.
+	await first.click();
+	await expect.poll(() => tryOnStageShowsColor(page, rust)).toBe(true);
 	await openLookMenu();
 	await tryOnMenu.getByRole('menuitem', { name: 'Edit', exact: true }).click();
 	await expect(batch).toHaveAttribute('aria-expanded', 'true');

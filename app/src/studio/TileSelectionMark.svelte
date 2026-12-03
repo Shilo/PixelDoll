@@ -20,7 +20,7 @@
 	.selection-mark[data-checked] {
 		background: var(--bu-accent);
 		color: var(--bu-on-accent);
-		border-radius: var(--bu-radius-control);
+		border-radius: calc(var(--bu-radius-control) / 2);
 	}
 	.selection-mark :global(svg) {
 		inline-size: 18px;

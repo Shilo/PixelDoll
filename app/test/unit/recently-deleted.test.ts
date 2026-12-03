@@ -807,7 +807,7 @@ test('mixed Undo restores the saved gear and all look folders in one transaction
 	delete live.shopTrashFolders;
 	live.itemVariations = { [otherId]: otherBatch };
 	for (const [hash] of artworkRefs(group.before.manifest))
-		if (hash.startsWith('sha256:')) saved.blobs.add(hash.slice(7));
+		if (typeof hash === 'string' && hash.startsWith('sha256:')) saved.blobs.add(hash.slice(7));
 	saved.projects.set(group.id, group);
 	saved.projects.set(live.id, live);
 
@@ -827,6 +827,25 @@ test('mixed Undo restores the saved gear and all look folders in one transaction
 	expect(restored.manifest.items.some(({ id }) => id === 'hat')).toBe(true);
 	expect(restored.itemVariations?.[batchId]).toMatchObject({ discarded: [third, fourth] });
 	expect(restored.itemVariations?.[otherId]?.discarded).not.toContain(otherLook);
+	expect(saved.projects.has(group.id)).toBe(false);
+});
+
+test('a look-only selection can be restored after the character frame changed', async () => {
+	const { record, a } = await shopWithTrash();
+	const group = deletedEntry({
+		kind: 'items',
+		record: { ...record, itemVariations: a.before.itemVariations },
+		name: '1 item',
+		context: record.manifest.name,
+		scope: { shopLooks: { [batchId]: { ids: [first, second], art: ['first-art'] } } }
+	});
+	record.manifest.rig.cell.w += 2;
+	delete record.shopTrashFolders;
+	saved.projects.set(record.id, record);
+	saved.projects.set(group.id, group);
+
+	await expect(restoreParts(group.id)).resolves.toMatchObject({ items: 0, skipped: 0 });
+	expect(savedBatch(record.id)).toMatchObject({ discarded: [third, fourth] });
 	expect(saved.projects.has(group.id)).toBe(false);
 });
 

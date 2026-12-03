@@ -573,7 +573,8 @@ export async function restoreParts(id: string): Promise<{
 		? await db.get<StoredProject>('projects', entry.projectId)
 		: undefined;
 	const folderIds = batchIds.map((batchId) => project?.shopTrashFolders?.[batchId]);
-	const has = await availableArtwork(entry);
+	const lookOnly = !!entry.scope.shopLooks && !entry.scope.itemIds?.length;
+	const has = lookOnly ? undefined : await availableArtwork(entry);
 	let out:
 		| {
 				items: number;
@@ -593,7 +594,6 @@ export async function restoreParts(id: string): Promise<{
 			if (!e) throw gone(id);
 			if (expired(e)) throw expiredError();
 			if (e.kind === 'character' || isShopKind(e.kind)) throw wrongKind();
-			pruneHistory(e.before.manifest, has);
 			if (!rec?.manifest)
 				throw new LocalizedError('This character is no longer saved.', 'detailsSheet.notSaved');
 			if (e.scope.shopLooks) {
@@ -604,6 +604,20 @@ export async function restoreParts(id: string): Promise<{
 					throw shopConflict();
 				restoreShopBatches(rec, e, folderIds, related);
 			}
+			if (!has) {
+				rec.savedAt = new Date().toISOString();
+				out = {
+					items: 0,
+					outfits: 0,
+					skipped: 0,
+					worn: [],
+					variants: {},
+					name: e.name,
+					projectId: e.projectId
+				};
+				return rec;
+			}
+			pruneHistory(e.before.manifest, has);
 			const restored = restoreRemoved(rec, e.before as DressedRecord, {
 				itemIds: e.scope.itemIds ?? [],
 				slot: e.scope.slot
