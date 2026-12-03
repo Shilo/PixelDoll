@@ -1361,6 +1361,10 @@
 				"sub": "Intégration personnalisée",
 				"detail": "Planches de sprites par calque avec durées, pivots, équipement et palettes. Ton moteur a besoin de code pour lire ces règles."
 			},
+			"javascript": {
+				"sub": "Runtime autonome",
+				"detail": "Des planches de sprites par calque, un lecteur JavaScript sans dépendances et un exemple pour navigateur. Utilisez votre propre moteur de rendu."
+			},
 			"rpgMaker": {
 				"sub": "Sprites de marche",
 				"detail": "Une feuille de sprites de marche par tenue, à la taille d’origine de votre personnage. Copiez les fichiers PNG dans img/characters (MZ, MV) ou Graphics/Characters (VX Ace, VX). Les vues de face, de profil et de dos sont nécessaires."

@@ -12,6 +12,7 @@ const runtimeFiles = {
 	godot: ['paperdoll.gd', 'AGENTS.md', 'CLAUDE.md'],
 	phaser: ['PaperdollContainer.js', 'types.d.ts', 'AGENTS.md', 'CLAUDE.md'],
 	'phaser-ae': ['paperdoll.js', 'paperdoll.d.ts', 'types.d.ts', 'AGENTS.md', 'CLAUDE.md'],
+	javascript: ['paperdoll.mjs', 'paperdoll.d.mts', 'types.d.ts', 'AGENTS.md', 'CLAUDE.md'],
 	unity: [
 		'Runtime/Paperdoll.cs',
 		'Runtime/PixelDoll.Runtime.asmdef',
@@ -38,7 +39,8 @@ const revisionGoldens: Record<keyof typeof runtimeFiles, Record<number, string>>
 		6: '17d16364cdeb689395b8b6fecbd32b8d2cec558d3ecd8859cba0e57a30666789',
 		7: 'b72528eb6e3939b9f88cc684fd2d3d1842bb1eb40d8b527fa3dc00afd62cf34d',
 		8: 'c629327f85b5be8cc65a6ca1aef6155e19ee80f161591c1d6c907c154abba5b3',
-		9: '0f4c50e30d3c34d85f01b64b782273616527c97c2619fa44c0a7c3d880168b6d'
+		9: '0f4c50e30d3c34d85f01b64b782273616527c97c2619fa44c0a7c3d880168b6d',
+		10: '168518d713e795eb555e1592222e05338f73d476d00316451f65121e1b6c8cf8'
 	},
 	'phaser-ae': {
 		1: 'dd4f21b017a8a5fa43a356d7b9dc69dc7e24e3da63ba5207c873fec71b81fc1c',
@@ -49,7 +51,11 @@ const revisionGoldens: Record<keyof typeof runtimeFiles, Record<number, string>>
 		6: 'c8af0815bbfee04dd30fbaca276a559ef6938e27e744dcda010f75f711ec1f3d',
 		7: '05edd92a38185310d21e950452f6d076ba87f81b3a26b36a51a301390b625aa4',
 		8: '217f2cd034388f934f2f6675fad71aaf89802ce61decfe11ca7c37989de32a4f',
-		9: 'd4792961d28c146f9da69bde071a24e7c931761c21693a9393fcfb669728de76'
+		9: 'd4792961d28c146f9da69bde071a24e7c931761c21693a9393fcfb669728de76',
+		10: 'd441588668d638e318a0d886305abefd7d6c6d0cc4c90354201c2b65ba8ad2ae'
+	},
+	javascript: {
+		1: '8a446ecfb56566f7fae8da03b451fd8d0ecf06a0c6f8761467fc769a20dcc2ed'
 	},
 	unity: {
 		2: 'ada697c9ac5fef326e92340f94483bb8965ce9d75f7e9213ed83210e9e88058d',

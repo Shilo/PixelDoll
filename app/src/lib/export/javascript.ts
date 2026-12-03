@@ -1,0 +1,426 @@
+import { runtimeSources, runtimeTypes } from '../runtime/sources.ts';
+import type { OutFile } from './generic.ts';
+
+const runtime =
+	`/*
+MIT License
+
+Copyright (c) 2026 Shilo
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+` +
+	Object.values(runtimeSources).join('\n') +
+	'\n' +
+	`// PixelDoll for plain JavaScript. No renderer, DOM or game loop is required.
+export async function loadPaperdoll(manifestUrl, { signal } = {}) {
+  const read = async (url, decode) => {
+    try {
+      const response = await fetch(url, { signal });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      return await decode(response);
+    } catch (cause) {
+      throw new Error('PixelDoll: could not load ' + url + ' (' + cause.message + ')', { cause });
+    }
+  };
+  const { manifest, base } = await read(manifestUrl, async (response) => {
+    const manifest = await response.json();
+    if (manifest.export?.layout !== 'pixeldoll-sheets/2' || !manifest.rig?.animations?.length)
+      throw new Error('Expected a PixelDoll layer-sheet manifest');
+    return { manifest, base: response.url || manifestUrl };
+  });
+  const sheets = new Map();
+  const grids = new Map();
+  for (const { layers } of manifest.items) for (const layer of layers) {
+    const { w, h } = layerFrame(manifest.rig, layer);
+    for (const clip of manifest.rig.animations) {
+      for (const path of [layer.sourceSheets?.[clip.id] ?? layer.sheets[clip.id],
+        layer.actionSheets?.lower?.[clip.id], layer.actionSheets?.upper?.[clip.id]]) {
+        if (path) grids.set(path, { w: w * clip.cells, h: h * manifest.rig.directions.length });
+      }
+    }
+  }
+  // Bound simultaneous PNG inflation, and share the decoded sheets between dolls.
+  const pending = grids.entries();
+  await Promise.all(Array.from({ length: Math.min(4, grids.size) }, async () => {
+    for (const [path, size] of pending) {
+      const pixels = await read(new URL(path, base), async (response) => {
+        const image = await decodePngBytes(new Uint8Array(await response.arrayBuffer()), Math.max(size.w, size.h));
+        if (image.w !== size.w || image.h !== size.h) throw new Error('Unexpected sheet dimensions');
+        return image;
+      });
+      sheets.set(path, pixels);
+    }
+  }));
+  return { manifest, sheets };
+}
+
+export class Paperdoll {
+  #asset;
+  #items;
+  #variants;
+  #move = null;
+  #direction = null;
+  #elapsed = 0;
+  #action = null;
+  #layerActions = false;
+  #frame = null;
+  #poseKey = '';
+  #bounds;
+
+  constructor(asset, preset = asset.manifest.presets[0] ?? { items: {}, variants: {} }) {
+    this.#asset = asset;
+    this.#bounds = bakedFrame(asset.manifest);
+    this.applyPreset(preset);
+  }
+
+  get manifest() { return this.#asset.manifest; }
+  get completed() {
+    return !!this.#move && !this.#move.loop && this.#elapsed >= timelineDuration(this.#move.frames);
+  }
+  get actionPlaying() { return this.#action !== null; }
+  get cell() {
+    return this.#move ? sampleTimeline(this.#move.frames, this.#elapsed, this.#move.loop) : null;
+  }
+
+  #findMove(id, direction) {
+    const { rig } = this.manifest;
+    return rig.animations.find((move) => move.id === id && rig.directions.some((dir) => dir.id === direction)
+      && (!move.directions || move.directions.includes(direction)));
+  }
+  #requireMove(id, direction) {
+    const move = this.#findMove(id, direction);
+    if (!move) throw new Error('PixelDoll: unavailable move/direction ' + id + '/' + direction);
+    return move;
+  }
+  #walk() {
+    return this.#move ? { clip: this.#move.id, direction: this.#direction, cell: this.cell } : null;
+  }
+  #holdGait() {
+    const action = this.#action;
+    if (action?.layered) action.lower = holdActionWalk(action.lower, this.#walk(), action.direction);
+  }
+  #checkActionOutfit() {
+    const action = this.#action;
+    if (action?.layered)
+      action.layered = canExportLayerAction(this.manifest, this.#items, action.lower.clip, action.direction, action.move.id);
+  }
+  play(id, direction, restart = false) {
+    const move = this.#requireMove(id, direction);
+    if (restart || move !== this.#move || direction !== this.#direction || this.completed) this.#elapsed = 0;
+    this.#move = move;
+    this.#direction = direction;
+    this.cancelAction();
+  }
+  setDirection(direction) {
+    if (!this.#move) throw new Error('PixelDoll: no active move');
+    this.#requireMove(this.#move.id, direction);
+    this.#direction = direction;
+    this.#holdGait();
+  }
+  update(deltaMs) {
+    if (!Number.isFinite(deltaMs) || deltaMs < 0) throw new RangeError('PixelDoll: expected a finite, nonnegative delta in milliseconds');
+    const move = this.#move;
+    if (move) {
+      const duration = timelineDuration(move.frames);
+      this.#elapsed = move.loop
+        ? (this.#elapsed + deltaMs % duration) % duration
+        : Math.min(this.#elapsed + deltaMs, duration);
+    }
+    if (this.#action) {
+      this.#action.elapsed += deltaMs;
+      if (this.#action.elapsed >= timelineDuration(this.#action.move.frames)) this.#action = null;
+      this.#holdGait();
+    }
+  }
+  equip(slot, item) {
+    if (slot === baseSlot(this.manifest) || !validEquipment(this.manifest, slot, item))
+      throw new Error('PixelDoll: invalid equipment for ' + slot);
+    this.#items[slot] = item;
+    this.#checkActionOutfit();
+    this.#frame = null;
+  }
+  applyPreset(preset) {
+    const { items, variants } = resolvePreset(this.manifest, preset);
+    this.#items = items;
+    this.#checkActionOutfit();
+    this.setVariants(variants);
+  }
+  setVariants(variants) {
+    this.#variants = { ...variants };
+    this.#frame = null;
+  }
+  setActionLayering(enabled) { this.#layerActions = !!enabled; }
+  canLayerAction(id, direction) {
+    const walk = this.#walk();
+    return !!(walk && walk.direction === direction && this.#findMove(id, direction)
+      && canExportLayerAction(this.manifest, this.#items, walk.clip, direction, id));
+  }
+  playAction(id, direction) {
+    const move = this.#requireMove(id, direction);
+    const layered = this.#layerActions && this.canLayerAction(id, direction);
+    this.#action = { move, direction, elapsed: 0, layered, lower: layered ? this.#walk() : null };
+    return layered ? 'layered' : 'full';
+  }
+  cancelAction() { this.#action = null; }
+  #actionPose() {
+    const action = this.#action;
+    return action && { clip: action.move.id, direction: action.direction,
+      cell: sampleTimeline(action.move.frames, action.elapsed, false) };
+  }
+  layers() {
+    const walk = this.#walk(), action = this.#actionPose(), { rig } = this.manifest;
+    const draws = action
+      ? exportedActionDraws(this.manifest, this.#items, action, this.#action.lower, this.#action.layered)
+      : walk ? drawList(this.manifest, this.#items, walk.clip, walk.direction, walk.cell)
+        .map((draw) => ({ ...draw, ...walk, part: null, point: { x: 0, y: 0 } })) : [];
+    return draws.map(({ item, layer, clip, direction, cell, part, point, z }) => {
+      const { w, h, x, y } = layerFrame(rig, layer);
+      return {
+        sheet: part ? layer.actionSheets[part][clip] : layer.sourceSheets?.[clip] ?? layer.sheets[clip],
+        sx: cell * w, sy: rig.directions.findIndex((dir) => dir.id === direction) * h,
+        x: point.x - x, y: point.y - y, w, h, z, item: item.id, layer: layer.id,
+        colors: paletteMap(this.manifest, item, this.#variants)
+      };
+    });
+  }
+  frame() {
+    const { sheets } = this.#asset;
+    if (!sheets) throw new Error('PixelDoll: frame() needs decoded sheets; use loadPaperdoll() or render layers()');
+    const action = this.#action;
+    const key = JSON.stringify(action ? [this.#actionPose(), action.layered, action.lower] : this.#walk());
+    if (this.#frame && this.#poseKey === key) return this.#frame;
+    const layers = this.layers();
+    const bounds = action?.layered
+      ? unionFrame([this.#bounds, ...layers.map(({ w, h, x, y }) => ({ w, h, x: -x, y: -y }))])
+      : this.#bounds;
+    const frame = { ...bounds, data: new Uint8ClampedArray(bounds.w * bounds.h * 4) };
+    for (const { sheet, sx, sy, x, y, w, h, colors } of layers) {
+      const source = sheets.get(sheet);
+      if (!source) throw new Error('PixelDoll: missing decoded sheet ' + sheet);
+      const data = new Uint8ClampedArray(w * h * 4);
+      for (let row = 0; row < h; row++) {
+        const start = ((sy + row) * source.w + sx) * 4;
+        data.set(source.data.subarray(start, start + w * 4), row * w * 4);
+      }
+      const image = { w, h, data };
+      over(frame, colors.size ? applyPalette(image, colors) : image, bounds.x + x, bounds.y + y);
+    }
+    this.#poseKey = key;
+    this.#frame = frame;
+    return frame;
+  }
+}
+`;
+
+const declarations = `import type { DirectionName, Img, Manifest, Preset } from './types.d.ts';
+export type Outfit = Pick<Preset, 'items' | 'variants'> | string;
+export interface PaperdollAssets {
+  readonly manifest: Manifest;
+  readonly sheets: ReadonlyMap<string, Img>;
+}
+export interface LayerDraw {
+  sheet: string;
+  sx: number; sy: number; w: number; h: number;
+  x: number; y: number; z: number;
+  item: string; layer: string;
+  colors: ReadonlyMap<number, number>;
+}
+export interface PaperdollFrame extends Img { x: number; y: number }
+export function decodePngBytes(bytes: Uint8Array, limit?: number): Promise<Img>;
+export function applyPalette(image: Img, colors: ReadonlyMap<number, number>): Img;
+export function loadPaperdoll(url: URL | string, options?: { signal?: AbortSignal }): Promise<PaperdollAssets>;
+export class Paperdoll {
+  constructor(asset: PaperdollAssets | { readonly manifest: Manifest }, preset?: Outfit);
+  get manifest(): Manifest;
+  get completed(): boolean;
+  get cell(): number | null;
+  get actionPlaying(): boolean;
+  play(id: string, direction: DirectionName, restart?: boolean): void;
+  setDirection(direction: DirectionName): void;
+  update(deltaMs: number): void;
+  equip(slot: string, item: string | null): void;
+  applyPreset(preset: Outfit): void;
+  setVariants(variants: Record<string, string | null>): void;
+  setActionLayering(enabled: boolean): void;
+  canLayerAction(id: string, direction: DirectionName): boolean;
+  playAction(id: string, direction: DirectionName): 'layered' | 'full';
+  cancelAction(): void;
+  layers(): LayerDraw[];
+  frame(): PaperdollFrame;
+}
+`;
+
+export const javascriptRuntime = {
+	revision: 1,
+	files: [
+		{ name: 'paperdoll.mjs', data: runtime },
+		{ name: 'paperdoll.d.mts', data: declarations },
+		{ name: 'types.d.ts', data: runtimeTypes }
+	]
+};
+
+export function javascriptFiles(folder: boolean): OutFile[] {
+	const entry = folder ? '../../pixeldoll-javascript/paperdoll.mjs' : './paperdoll.mjs';
+	return [
+		...(folder ? [] : javascriptRuntime.files.map((f) => ({ ...f, name: 'javascript/' + f.name }))),
+		{
+			name: 'javascript/README.txt',
+			data: `PixelDoll for JavaScript
+
+Serve this export over HTTP from your game's static files and open javascript/example.html.
+Keep manifest.json and its sheets together. The server must serve .mjs as JavaScript.
+${
+	folder
+		? `The shared runtime is at ../pixeldoll-javascript/paperdoll.mjs, relative to this character folder.
+When copying this character, copy pixeldoll-javascript too and keep both folders together.
+`
+		: ''
+}
+
+From a module next to example.html:
+
+    import { loadPaperdoll, Paperdoll } from '${entry}';
+    const asset = await loadPaperdoll(new URL('../manifest.json', import.meta.url));
+    const doll = new Paperdoll(asset);
+    const move = asset.manifest.rig.animations[0];
+    doll.play(move.id, move.directions?.[0] ?? asset.manifest.rig.directions[0].id);
+    // Once per game tick, supply elapsed milliseconds.
+    doll.update(deltaMs);
+    const { data, w, h, x, y } = doll.frame();
+    // Canvas 2D example. Clear the previous sprite before painting.
+    context.putImageData(new ImageData(data, w, h), feetX - x, feetY - y);
+
+Each doll has its own clock, equipment and colors. Share one loaded asset across dolls.
+The loader fetches and decodes referenced sheets up front. It accepts an optional AbortSignal.
+The same module works without a DOM in a worker and in modern Node with Fetch and
+DecompressionStream. In Node, use an HTTP(S) URL or construct the asset with a manifest and
+a Map of decoded sheets from decodePngBytes. The runtime schedules no work or events.
+Release a doll and any asset references when finished so JavaScript can reclaim them.
+
+Use equip(slotId, itemIdOrNull), applyPreset(outfitIdOrObject), and setVariants(colorChoices).
+An outfit replaces both equipment and colors. Omit a color key or set it to null to restore its
+default. An empty string selects source colors. See manifest.json for the available IDs.
+play starts a changed move or direction, or replays a finished once-only clip. Pass true as the
+third argument to restart. setDirection keeps playback progress. Once-only clips hold their last
+cell. Invalid IDs throw before changing the doll.
+
+playAction(moveId, direction) runs a one-shot action over the active move. The move's clock keeps
+ticking. setActionLayering(true) enables precut moving attacks when included; canLayerAction checks
+eligibility and playAction returns 'layered' or 'full'. Read actionPlaying or call cancelAction().
+
+Use frame() for straight RGBA pixels and a pivot measured from the frame's top left. Treat the
+returned data and loaded assets as read-only. The current rendered frame is reused while its pose
+and appearance stay the same. For WebGL upload RGBA at native size with nearest filtering. For
+SVG or DOM, present the frame as a PNG or use the layer commands below. Canvas putImageData
+replaces pixels; composite it through a scratch canvas when drawing onto a scene.
+
+Use layers() to render the pieces yourself, back to front in the returned order. Each command gives
+a manifest-relative sheet path, a source rectangle (sx, sy, w, h) and a destination (x, y) relative to
+the doll's pivot. If your renderer manages its own textures, fetch the manifest and use
+new Paperdoll({ manifest }) to skip CPU decoding. Mirrors are already in the sheets.
+colors is a map of packed 0xRRGGBB
+replacements for that item. Use the decoded asset sheets and applyPalette on straight RGBA
+before compositing when colors is nonempty. Avoid canvas readback for exact palette matching.
+Use whole-pixel placement and nearest-neighbor sampling to keep the artwork crisp.
+`
+		},
+		{
+			name: 'javascript/example.html',
+			data: `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PixelDoll JavaScript example</title>
+<style>
+  :root { color-scheme: light dark; font: 1rem system-ui, sans-serif; }
+  body { max-width: 34rem; margin: 2rem auto; padding: 0 1rem; }
+  canvas:not([hidden]) { display: block; width: min(100%, 24rem); height: auto; image-rendering: pixelated; }
+  fieldset { display: flex; flex-wrap: wrap; gap: 1rem; border: 0; padding: 1rem 0; margin: 0; }
+  label { display: grid; gap: .25rem; }
+  select, button { font: inherit; min-height: 2.75rem; max-width: 100%; }
+  button { align-self: end; }
+</style>
+<h1>PixelDoll JavaScript example</h1>
+<p id="status" role="status">Loading character…</p>
+<canvas hidden aria-label="Animated character"></canvas>
+<fieldset disabled>
+  <label>Move <select id="move"></select></label>
+  <label>Direction <select id="direction"></select></label>
+  <label>Outfit <select id="outfit"></select></label>
+  <button id="pause" type="button">Pause</button>
+</fieldset>
+<p><a href="./README.txt">Runtime guide</a></p>
+<script type="module">
+  const $ = (selector) => document.querySelector(selector);
+  const status = $('#status');
+  try {
+    const { loadPaperdoll, Paperdoll } = await import('${entry}');
+    const asset = await loadPaperdoll(new URL('../manifest.json', import.meta.url));
+    const doll = new Paperdoll(asset);
+    const { rig, presets, name } = asset.manifest;
+    const canvas = $('canvas'), context = canvas.getContext('2d');
+    if (!context) throw new Error('Canvas 2D is unavailable');
+    const move = $('#move'), direction = $('#direction'), outfit = $('#outfit'), pause = $('#pause');
+    let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const showPause = () => { pause.textContent = playing ? 'Pause' : 'Play'; };
+    pause.onclick = () => { playing = !playing; showPause(); };
+    showPause();
+    const options = (select, entries) =>
+      select.replaceChildren(...entries.map(({ id, name }) => new Option(name ?? id, id)));
+    const chooseMove = () => {
+      const clip = rig.animations.find(({ id }) => id === move.value);
+      const previous = direction.value;
+      options(direction, rig.directions.filter(({ id }) => !clip.directions || clip.directions.includes(id)));
+      if ([...direction.options].some(({ value }) => value === previous)) direction.value = previous;
+      doll.play(clip.id, direction.value);
+    };
+    options(move, rig.animations);
+    options(outfit, presets.length ? presets : [{ id: '', name: 'Base body' }]);
+    outfit.disabled = presets.length < 2;
+    move.onchange = chooseMove;
+    direction.onchange = () => doll.setDirection(direction.value);
+    outfit.onchange = () => doll.applyPreset(outfit.value);
+    chooseMove();
+    status.textContent = name;
+    $('fieldset').disabled = false;
+    canvas.hidden = false;
+    let last, drawn;
+    function tick(now) {
+      if (last !== undefined && playing) doll.update(now - last);
+      last = now;
+      const frame = doll.frame();
+      if (frame !== drawn) {
+        if (canvas.width !== frame.w) canvas.width = frame.w;
+        if (canvas.height !== frame.h) canvas.height = frame.h;
+        context.putImageData(new ImageData(frame.data, frame.w, frame.h), 0, 0);
+        drawn = frame;
+      }
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  } catch (error) {
+    status.textContent = error.message + ' Serve the complete export over HTTP and reload.';
+  }
+</script>
+</html>
+`
+		}
+	];
+}

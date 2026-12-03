@@ -479,6 +479,59 @@ test('exports ship precut source layers and exact integer hip registration only 
 	expect(text('godot/paperdoll.gd')).toContain('func can_layer_action');
 	expect(text('unity/Runtime/Paperdoll.cs')).toContain('public string PlayAction');
 	expect(text('gdevelop/game.json')).toContain('upper_PD_');
+
+	// JavaScript reads the same prepared fragments and keeps the gait clock underneath the action.
+	const js = await exportFiles(p, {
+		engines: ['javascript'],
+		baked: false,
+		actionLayering: { waist: 0, walk: ['walk'], attacks: ['slash'] }
+	});
+	expect(js.errors).toEqual([]);
+	const files = new Map(js.entries.map(({ name, data }) => [name, data]));
+	const module = Buffer.from(files.get('javascript/paperdoll.mjs')!);
+	const { Paperdoll } = await import(`data:text/javascript;base64,${module.toString('base64')}`);
+	const manifest = JSON.parse(new TextDecoder().decode(files.get('manifest.json')));
+	const sheets = new Map(
+		await Promise.all(
+			[...files]
+				.filter(([name]) => name.endsWith('.png'))
+				.map(async ([name, data]) => [name, await decodePngBytes(data)] as const)
+		)
+	);
+	const doll = new Paperdoll(
+		{ manifest, sheets },
+		{ items: { feet: 'boots', main_hand: 'sword', legs: 'trousers', back: 'cape' }, variants: {} }
+	);
+	doll.play('walk', 'south');
+	doll.setActionLayering(true);
+	expect(doll.playAction('slash', 'south')).toBe('layered');
+	expect(
+		doll
+			.layers()
+			.map(({ sheet }: { sheet: string }) => sheet)
+			.filter((sheet: string) => sheet.startsWith('sprites/actions/'))
+	).toEqual([
+		'sprites/actions/lower/base/base/main/walk.png',
+		'sprites/actions/upper/base/base/main/slash.png'
+	]);
+	const frame = doll.frame();
+	const studio = composeLayeredAction(
+		p,
+		{ feet: 'boots', main_hand: 'sword', legs: 'trousers', back: 'cape' },
+		walk,
+		attack,
+		0,
+		frame
+	);
+	expect(studio.fallback).toBeNull();
+	const aligned = makeImg(studio.frame.w, studio.frame.h);
+	over(aligned, frame, studio.frame.x - frame.x, studio.frame.y - frame.y);
+	expect(aligned.data).toEqual(studio.image?.data);
+	doll.update(50);
+	expect(doll.actionPlaying).toBe(true);
+	expect(doll.cell).toBe(1);
+	doll.update(1000);
+	expect(doll.actionPlaying).toBe(false);
 });
 
 function withGearCoverageGaps(project: Project) {

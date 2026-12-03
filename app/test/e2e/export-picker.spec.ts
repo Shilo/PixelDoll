@@ -1670,6 +1670,185 @@ test('the UI exports the canonical JavaScript runtime with full dressed demo she
 			expect(files.has(`sprites/outfits/${preset}/${move.id}.png`)).toBe(true);
 });
 
+test('JavaScript ZIP plays its standalone example and matches baked pixels in four renderers', async ({
+	page
+}, info) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await openStudio(page, info.project.use.baseURL!);
+	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	const dialog = page.getByRole('dialog');
+	await dialog
+		.getByRole('region', { name: 'Engines and frameworks' })
+		.getByRole('radio', { name: 'JavaScript', exact: true })
+		.check();
+	await dialog.getByRole('button', { name: 'Settings', exact: true }).click();
+	await dialog
+		.getByRole('checkbox', { name: 'Include dressed character sheets', exact: true })
+		.check();
+	await dialog.getByRole('button', { name: 'Back to Export', exact: true }).click();
+	const [download] = await Promise.all([
+		page.waitForEvent('download'),
+		dialog.getByRole('button', { name: /^Download ZIP/ }).click()
+	]);
+	const packed = await unzip(new Uint8Array(await readFile((await download.path())!)));
+	const base = 'http://runtime.example.test/Characters%20%232/';
+	await page.context().route('http://runtime.example.test/**', async (route) => {
+		const name = new URL(route.request().url()).pathname.split('/').slice(2).join('/');
+		const data = packed.get(name);
+		const contentType = name.endsWith('.mjs')
+			? 'text/javascript'
+			: name.endsWith('.json')
+				? 'application/json'
+				: name.endsWith('.png')
+					? 'image/png'
+					: 'text/html';
+		if (data) await route.fulfill({ contentType, body: Buffer.from(data) });
+		else await route.fulfill({ status: 404 });
+	});
+	await page.goto(base + 'javascript/example.html');
+	await expect(page.getByRole('heading', { name: 'PixelDoll JavaScript example' })).toBeVisible();
+	await expect(page.getByRole('status')).toHaveText(/Adventurer/);
+	await expect(page.locator('canvas')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled();
+	await page.getByLabel('Direction').selectOption('west');
+	await page.getByLabel('Move').selectOption('cross-punch');
+	await expect(page.getByLabel('Move')).toHaveValue('cross-punch');
+	await page.getByRole('button', { name: 'Play', exact: true }).click();
+	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+
+	const results = await page.evaluate(async () => {
+		const moduleUrl = new URL('paperdoll.mjs', location.href).href;
+		const manifestUrl = new URL('../manifest.json', location.href).href;
+		const { loadPaperdoll, Paperdoll, applyPalette, decodePngBytes } = await import(moduleUrl);
+		const asset = await loadPaperdoll(manifestUrl);
+		const doll = new Paperdoll(asset, 'current');
+		doll.play('walk', 'west', true);
+		doll.update(
+			asset.manifest.rig.animations.find((clip: { id: string }) => clip.id === 'walk').frames[0].ms
+		);
+		const { data, w, h, x, y } = doll.frame();
+		const bakedUrl = new URL('sprites/outfits/current/walk.png', manifestUrl);
+		const baked = await decodePngBytes(new Uint8Array(await (await fetch(bakedUrl)).arrayBuffer()));
+		const row = asset.manifest.rig.directions.findIndex((dir: { id: string }) => dir.id === 'west');
+		const expected = new Uint8ClampedArray(w * h * 4);
+		for (let line = 0; line < h; line++) {
+			const start = ((row * h + line) * baked.w + doll.cell * w) * 4;
+			expected.set(baked.data.subarray(start, start + w * 4), line * w * 4);
+		}
+		const canvas = (width: number, height: number) => {
+			const surface = document.createElement('canvas');
+			surface.width = width;
+			surface.height = height;
+			return surface;
+		};
+		const baseline = canvas(w, h);
+		baseline.getContext('2d')!.putImageData(new ImageData(expected, w, h), 0, 0);
+		const canvas2d = canvas(w, h);
+		const ctx = canvas2d.getContext('2d')!;
+		const webgl = canvas(w, h);
+		const gl = webgl.getContext('webgl2', {
+			preserveDrawingBuffer: true,
+			premultipliedAlpha: false,
+			antialias: false
+		})!;
+		const texture = gl.createTexture();
+		gl.bindTexture(gl.TEXTURE_2D, texture);
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+		const buffer = gl.createFramebuffer();
+		gl.bindFramebuffer(gl.READ_FRAMEBUFFER, buffer);
+		gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+		gl.blitFramebuffer(0, h, w, 0, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+
+		const ns = 'http://www.w3.org/2000/svg';
+		const svg = document.createElementNS(ns, 'svg');
+		svg.setAttribute('width', String(w));
+		svg.setAttribute('height', String(h));
+		const dom = document.createElement('div');
+		dom.style.position = 'relative';
+		dom.style.overflow = 'hidden';
+		for (const draw of doll.layers()) {
+			const raw = asset.sheets.get(draw.sheet);
+			const sheet = draw.colors.size ? applyPalette(raw, draw.colors) : raw;
+			const source = canvas(sheet.w, sheet.h);
+			source.getContext('2d')!.putImageData(new ImageData(sheet.data, sheet.w, sheet.h), 0, 0);
+			const left = x + draw.x,
+				top = y + draw.y;
+			ctx.drawImage(source, draw.sx, draw.sy, draw.w, draw.h, left, top, draw.w, draw.h);
+			const url = source.toDataURL();
+			const viewport = document.createElementNS(ns, 'svg');
+			viewport.setAttribute('x', String(left));
+			viewport.setAttribute('y', String(top));
+			viewport.setAttribute('width', String(draw.w));
+			viewport.setAttribute('height', String(draw.h));
+			viewport.setAttribute('viewBox', `${draw.sx} ${draw.sy} ${draw.w} ${draw.h}`);
+			const svgImage = document.createElementNS(ns, 'image');
+			svgImage.setAttribute('href', url);
+			svgImage.setAttribute('width', String(sheet.w));
+			svgImage.setAttribute('height', String(sheet.h));
+			viewport.append(svgImage);
+			svg.append(viewport);
+			const clip = document.createElement('div');
+			clip.style.cssText = `position:absolute; overflow:hidden; left:${left}px; top:${top}px; width:${draw.w}px; height:${draw.h}px`;
+			const image = new Image();
+			image.style.cssText = `position:absolute; left:${-draw.sx}px; top:${-draw.sy}px; image-rendering:pixelated`;
+			image.src = url;
+			await image.decode();
+			clip.append(image);
+			dom.append(clip);
+		}
+		document.body.replaceChildren();
+		for (const [name, surface] of Object.entries({ baseline, canvas2d, webgl, svg, dom })) {
+			// Compare the displays at native resolution, with the same opaque backing and no layout scaling.
+			const holder = document.createElement('div');
+			holder.id = name;
+			holder.style.cssText = `width:${w}px; height:${h}px; background:white; overflow:hidden`;
+			surface.setAttribute(
+				'style',
+				(surface.getAttribute('style') ?? '') +
+					`;display:block; width:${w}px; height:${h}px; image-rendering:pixelated`
+			);
+			holder.append(surface);
+			document.body.append(holder);
+		}
+		const workerSrc = `
+			import { loadPaperdoll, Paperdoll } from ${JSON.stringify(moduleUrl)};
+			const doll = new Paperdoll(await loadPaperdoll(${JSON.stringify(manifestUrl)}), 'current');
+			doll.play('walk', 'west');
+			doll.update(${asset.manifest.rig.animations.find((clip: { id: string }) => clip.id === 'walk').frames[0].ms});
+			postMessage(doll.frame().data);
+		`;
+		const workerUrl = URL.createObjectURL(new Blob([workerSrc], { type: 'text/javascript' }));
+		const worker = new Worker(workerUrl, { type: 'module' });
+		try {
+			const workerPixels = await new Promise<Uint8ClampedArray>((resolve, reject) => {
+				worker.onmessage = ({ data }) => resolve(data);
+				worker.onerror = (event) => reject(new Error(event.message));
+			});
+			return {
+				matchesBake: expected.every((byte, index) => byte === data[index]),
+				matchesWorker: expected.every((byte, index) => byte === workerPixels[index]),
+				visible: expected.filter((byte, index) => index % 4 === 3 && byte !== 0).length,
+				glError: gl.getError()
+			};
+		} finally {
+			worker.terminate();
+			URL.revokeObjectURL(workerUrl);
+		}
+	});
+	expect(results).toEqual({
+		matchesBake: true,
+		matchesWorker: true,
+		visible: expect.any(Number),
+		glError: 0
+	});
+	expect(results.visible).toBeGreaterThan(100);
+	const baseline = await decodePngBytes(await page.locator('#baseline').screenshot());
+	for (const id of ['canvas2d', 'webgl', 'svg', 'dom']) {
+		const output = await decodePngBytes(await page.locator('#' + id).screenshot());
+		expect(output, id).toEqual(baseline);
+	}
+});
+
 test('actual UI ZIPs materialize global playback in every engine and asset format', async ({
 	page
 }, info) => {
@@ -3938,10 +4117,19 @@ test('export picker has accessible categories, local icons and a native GDevelop
 	).toBeVisible();
 	await expect(dialog.getByRole('heading', { name: 'Assets', exact: true })).toBeVisible();
 	const radios = dialog.getByRole('radio');
-	await expect(radios).toHaveCount(7);
+	await expect(radios).toHaveCount(8);
 	expect(
 		await radios.evaluateAll((inputs) => inputs.map((input) => input.getAttribute('aria-label')))
-	).toEqual(['Phaser', 'Godot', 'Unity', 'GDevelop', 'RPG Maker', 'Aseprite', 'PNG + JSON']);
+	).toEqual([
+		'Phaser',
+		'Godot',
+		'Unity',
+		'GDevelop',
+		'RPG Maker',
+		'JavaScript',
+		'Aseprite',
+		'PNG + JSON'
+	]);
 	await expect(dialog.getByRole('radio', { name: 'PNG + JSON', exact: true })).toBeChecked();
 	await dialog.getByRole('radio', { name: 'Godot', exact: true }).focus();
 	await page.keyboard.press('ArrowRight');

@@ -430,7 +430,7 @@ for larger libraries, export individual character ZIPs. Uncommitted edits outsid
 ## Export
 
 Open **Export** from the toolbar or **More options**, choose an **Export format**, and download the ZIP.
-**Engines and frameworks** lists Godot, Unity, Phaser, GDevelop and RPG Maker. **Assets** lists Aseprite and PNG + JSON.
+**Engines and frameworks** lists Godot, Unity, Phaser, GDevelop, RPG Maker and JavaScript. **Assets** lists Aseprite and PNG + JSON.
 Export is free and runs on your device. Turn on **Reopen in PixelDoll** to include the original artwork and editing data in the ZIP.
 In **Settings → Export**, **Include direction strips** adds horizontal PNGs to PNG + JSON ZIPs and linked project folders for importers such as GameMaker.
 In Export settings, **Include dressed character sheets** adds a ready-made sheet per outfit and clip.
@@ -463,6 +463,8 @@ Use the version button on the **Phaser** card to choose your integration:
   Follow `phaser/README.txt` to load the character.
 - **AE** is the default. It includes layer sheets and a runtime for Phaser Game Agent projects. Follow
   `phaser-ae/README.txt` to register the assets in `game/manifest.json` and load the character.
+- **JavaScript:** Serve the exported files over HTTP and open `javascript/example.html`. Import `javascript/paperdoll.mjs`
+  in your game for equipment, palettes and playback with any renderer. See `javascript/README.txt` for the API.
 
 ### Try the runtime in Godot
 

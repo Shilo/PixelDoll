@@ -1361,6 +1361,10 @@
 				"sub": "Custom integration",
 				"detail": "Layer sheets with timing, pivots, equipment and palette data. Your engine needs code to read these rules."
 			},
+			"javascript": {
+				"sub": "Standalone runtime",
+				"detail": "Layer sheets, a zero-dependency JavaScript player, and a browser example. Draw with your own renderer."
+			},
 			"rpgMaker": {
 				"sub": "Walking sheets",
 				"detail": "A walking sheet per outfit at your character’s own size. Copy the PNG files into img/characters (MZ, MV) or Graphics/Characters (VX Ace, VX). Needs front, side and back views."

@@ -56,7 +56,7 @@ the manifest. Do not derive runtime paths from IDs.
 ## Deliverables
 
 - Start with target essentials. The PNG + JSON package needs the shared grids
-  and manifest. Godot, Unity and both Phaser targets use those assets through
+  and manifest. JavaScript, Godot, Unity and both Phaser targets use those assets through
   their respective integrations. Native project and document formats can use
   their own asset representation where the host requires it.
 - Include flattened outfit sheets when requested. They serve engines and
