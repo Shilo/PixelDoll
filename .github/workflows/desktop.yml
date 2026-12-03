@@ -1,0 +1,51 @@
+name: Desktop verification
+
+on:
+  push:
+    branches: ["**"]
+    paths: [app/**, desktop/**, .github/workflows/desktop.yml]
+  pull_request:
+    paths: [app/**, desktop/**, .github/workflows/desktop.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  windows:
+    name: Windows desktop MCP
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            desktop/package-lock.json
+      - run: npm ci
+        working-directory: app
+      - run: npm ci
+        working-directory: desktop
+      - run: cargo test --locked --manifest-path desktop/mcp/Cargo.toml
+      - run: cargo test --locked --manifest-path desktop/registration/Cargo.toml
+      - name: Build isolated desktop pair
+        run: npm run build:isolated -- --no-bundle
+        working-directory: desktop
+      - name: Test isolated MCP with WebView2
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          $env:PIXELDOLL_DESKTOP_TEST_GUI = (Resolve-Path 'target/shell-isolated/release/pixeldoll.exe').Path
+          $env:PIXELDOLL_DESKTOP_TEST_MCP = (Resolve-Path 'target/shell-isolated/release/pixeldoll-mcp.exe').Path
+          npm run test:mcp
