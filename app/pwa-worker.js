@@ -237,20 +237,36 @@ async function verify(repair = true) {
 }
 
 let desktopWarm;
-/** Copy every desktop-only file into this release's cache, verifying it, so the shell works offline after one visit. */
-function warmDesktop() {
-	desktopWarm ??= (async () => {
-		const cache = await caches.open(CACHE);
-		let warmed = 0;
-		for (const file of DESKTOP_URLS) {
+async function cacheDesktopFiles() {
+	const cache = await caches.open(CACHE);
+	let warmed = 0;
+	for (const file of DESKTOP_URLS) {
+		try {
 			if (!(await verified(await cache.match(file.url), file))) await download(file, cache);
 			warmed++;
+		} catch (error) {
+			console.warn('PixelDoll could not cache a desktop file for offline use:', file.path, error);
 		}
-		return warmed;
-	})().finally(() => {
-		desktopWarm = undefined;
+	}
+	return warmed;
+}
+
+function warmDesktop(currentPage) {
+	if (desktopWarm && (!currentPage || desktopWarm.currentPage)) return desktopWarm.result;
+	const pending = desktopWarm?.result;
+	// The new page can arrive before staging finishes. Give any missing files another attempt afterwards.
+	const result = (
+		pending
+			? pending.then(
+					(warmed) => (warmed === DESKTOP_URLS.length ? warmed : cacheDesktopFiles()),
+					() => cacheDesktopFiles()
+				)
+			: cacheDesktopFiles()
+	).finally(() => {
+		if (desktopWarm?.result === result) desktopWarm = undefined;
 	});
-	return desktopWarm;
+	desktopWarm = { currentPage, result };
+	return result;
 }
 
 async function savePartial(cache) {
@@ -384,24 +400,22 @@ self.addEventListener('message', (event) => {
 	}
 	if (message?.type === 'WARM_DESKTOP') {
 		const port = event.ports[0];
-		event.waitUntil(
-			(async () => {
-				try {
-					await rememberClient(event);
-					if (message.build && message.build !== RELEASE.build)
-						throw new Error('The update changed. Try again.');
-					const warmed = await warmDesktop();
-					port?.postMessage({ warmed });
-				} catch (error) {
-					const message =
-						error instanceof Error
-							? error.message
-							: 'The desktop files could not be cached for offline use.';
-					if (port) port.postMessage({ error: message });
-					else console.warn('PixelDoll could not cache the desktop files for offline use:', error);
-				}
-			})()
-		);
+		// Optional warming may be interrupted by worker replacement. Extending the message lifetime
+		// could hold activation of the next release while an active worker is still warming.
+		void (async () => {
+			try {
+				if (message.build && message.build !== RELEASE.build)
+					throw new Error('The update changed. Try again.');
+				const warmed = await warmDesktop(message.clientBuild === RELEASE.build);
+				port?.postMessage({ warmed });
+			} catch (error) {
+				if (port)
+					port.postMessage({
+						error: error instanceof Error ? error.message : 'The desktop files could not be cached.'
+					});
+				else console.warn('PixelDoll could not cache the desktop files for offline use:', error);
+			}
+		})();
 		return;
 	}
 	const port = event.ports[0];

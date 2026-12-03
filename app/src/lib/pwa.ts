@@ -27,8 +27,7 @@ export function readRelease(value: unknown): Release {
 export function workerMessage(
 	worker: ServiceWorker,
 	type: string,
-	build?: string,
-	timeoutMs = 15_000
+	build?: string
 ): Promise<Record<string, unknown>> {
 	return new Promise((resolve, reject) => {
 		const channel = new MessageChannel();
@@ -40,7 +39,7 @@ export function workerMessage(
 		};
 		const timer = setTimeout(
 			() => done(new LocalizedError('The update did not respond. Try again.', 'pwa.noResponse')),
-			timeoutMs
+			15_000
 		);
 		channel.port1.onmessage = ({ data }: MessageEvent<unknown>) => {
 			if (!data || typeof data !== 'object')
@@ -216,10 +215,16 @@ function inspectWorker(): Promise<void> {
 	return result;
 }
 
-async function warmDesktopRelease(worker: ServiceWorker, build: string) {
-	const reply = await workerMessage(worker, 'WARM_DESKTOP', build, 90_000);
-	if (typeof reply.warmed !== 'number')
-		throw new LocalizedError('The downloaded app is incomplete.', 'pwa.downloadIncomplete');
+// The next document gets its own attempt even if this document already asked the waiting worker to warm.
+const desktopWarmRequests = new WeakSet<ServiceWorker>();
+function requestDesktopWarm(worker: ServiceWorker, build: string) {
+	if (desktopWarmRequests.has(worker)) return;
+	try {
+		worker.postMessage({ type: 'WARM_DESKTOP', build, clientBuild: __APP_BUILD__ });
+		desktopWarmRequests.add(worker);
+	} catch (error) {
+		console.warn('PixelDoll could not request offline AI apps tools.', error);
+	}
 }
 
 async function inspectRelease(worker: ServiceWorker, build: string | undefined) {
@@ -249,19 +254,7 @@ async function inspectRelease(worker: ServiceWorker, build: string | undefined) 
 			throw new LocalizedError('The downloaded app is incomplete.', 'pwa.downloadIncomplete');
 		if (release.build === __APP_BUILD__) pwa.update((s) => ({ ...s, offlineReady: true }));
 		if (worker === preferredWorker()) cacheLocale(worker);
-		if (isHostedDesktop()) {
-			// Studio can start while its own tools warm. The next release needs its tools before reload.
-			if (release.build === __APP_BUILD__) {
-				try {
-					worker.postMessage({ type: 'WARM_DESKTOP', clientBuild: __APP_BUILD__ });
-				} catch (error) {
-					console.warn('PixelDoll could not request offline AI apps tools.', error);
-				}
-			} else {
-				await warmDesktopRelease(worker, release.build);
-				if (!relevant()) return;
-			}
-		}
+		if (isHostedDesktop()) requestDesktopWarm(worker, release.build);
 	} catch (e) {
 		if (!relevant()) return;
 		if (worker === verifiedWorker) forgetVerifiedWorker();
@@ -513,7 +506,9 @@ interface StartupUpdate {
 export async function applyUpdate(
 	prepare: () => Promise<void>,
 	automatic?: StartupUpdate,
-	navigation?: 'fresh-navigation'
+	navigation: 'fresh-navigation' | undefined = automatic && isHostedDesktop()
+		? 'fresh-navigation'
+		: undefined
 ) {
 	await activateUpdate(
 		prepare,
@@ -586,7 +581,6 @@ async function activateUpdate(
 				'The update is incomplete. Reconnect and try again.',
 				'pwa.incomplete'
 			);
-		if (isHostedDesktop()) await warmDesktopRelease(worker, target.build);
 	} catch (error) {
 		if (worker === preferredWorker() && get(pwa).available?.build === target.build) {
 			forgetVerifiedWorker();
