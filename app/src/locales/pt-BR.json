@@ -3637,6 +3637,16 @@
 		"scopePlan": "Plano",
 		"characters": "Personagens",
 		"resetEstimate": "Redefinir estimativa",
+		"copyReport": "Copiar relatório como Markdown",
+		"copiedReport": "Relatório copiado",
+		"copyReportFailed": "Não foi possível copiar o relatório.",
+		"report": {
+			"settings": "Configurações",
+			"tips": "Formas de economizar",
+			"moveRange": "Animações {from} a {to}",
+			"itemRange": "Itens {from} a {to}",
+			"allMovesExcept": "Todas as animações, exceto {moves}"
+		},
 		"perCharacter": "Cada um dos {n} personagens",
 		"frameHint": "Quadro de {n} px",
 		"ownItems": "Cada personagem recebe seus próprios itens ajustados",

@@ -3531,6 +3531,16 @@
 		"scopePlan": "계획",
 		"characters": "캐릭터",
 		"resetEstimate": "예상 초기화",
+		"copyReport": "보고서를 Markdown으로 복사",
+		"copiedReport": "보고서를 복사했어요",
+		"copyReportFailed": "보고서를 복사할 수 없어요.",
+		"report": {
+			"settings": "설정",
+			"tips": "절약 방법",
+			"moveRange": "동작 {from}~{to}",
+			"itemRange": "아이템 {from}~{to}",
+			"allMovesExcept": "{moves} 외 모든 동작"
+		},
 		"perCharacter": "{n}명 각각",
 		"frameHint": "{n}px 프레임",
 		"ownItems": "캐릭터마다 맞춤 아이템이 따로 필요합니다",

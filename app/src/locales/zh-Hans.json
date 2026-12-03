@@ -3531,6 +3531,16 @@
 		"scopePlan": "规划",
 		"characters": "角色",
 		"resetEstimate": "重置估算",
+		"copyReport": "将报告复制为 Markdown",
+		"copiedReport": "报告已复制",
+		"copyReportFailed": "无法复制报告。",
+		"report": {
+			"settings": "设置",
+			"tips": "省钱方法",
+			"moveRange": "动作 {from}–{to}",
+			"itemRange": "装备 {from}–{to}",
+			"allMovesExcept": "除 {moves} 外的所有动作"
+		},
 		"perCharacter": "{n} 个角色中的每一个",
 		"frameHint": "{n} px 画框",
 		"ownItems": "每个角色都需要自己的适配物品",

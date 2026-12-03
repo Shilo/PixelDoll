@@ -3531,6 +3531,16 @@
 		"scopePlan": "Rencana",
 		"characters": "Karakter",
 		"resetEstimate": "Atur ulang perkiraan",
+		"copyReport": "Salin laporan sebagai Markdown",
+		"copiedReport": "Laporan disalin",
+		"copyReportFailed": "Tidak dapat menyalin laporan.",
+		"report": {
+			"settings": "Pengaturan",
+			"tips": "Cara berhemat",
+			"moveRange": "Animasi {from} sampai {to}",
+			"itemRange": "Item {from} sampai {to}",
+			"allMovesExcept": "Semua animasi kecuali {moves}"
+		},
 		"perCharacter": "Setiap dari {n} karakter",
 		"frameHint": "Frame {n} px",
 		"ownItems": "Setiap karakter mendapat item sendiri yang disesuaikan",

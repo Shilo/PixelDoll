@@ -3531,6 +3531,16 @@
 		"scopePlan": "計画",
 		"characters": "キャラクター",
 		"resetEstimate": "見積もりをリセット",
+		"copyReport": "レポートを Markdown でコピー",
+		"copiedReport": "レポートをコピーしました",
+		"copyReportFailed": "レポートをコピーできませんでした。",
+		"report": {
+			"settings": "設定",
+			"tips": "節約のヒント",
+			"moveRange": "モーション {from}〜{to}",
+			"itemRange": "アイテム {from}〜{to}",
+			"allMovesExcept": "{moves} 以外のすべてのモーション"
+		},
 		"perCharacter": "{n}体それぞれ",
 		"frameHint": "{n} px のフレーム",
 		"ownItems": "各キャラクターに専用の調整済みアイテムが必要です",

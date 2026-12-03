@@ -3629,6 +3629,16 @@
 		"scopePlan": "Plan",
 		"characters": "Figuren",
 		"resetEstimate": "Schätzung zurücksetzen",
+		"copyReport": "Bericht als Markdown kopieren",
+		"copiedReport": "Bericht kopiert",
+		"copyReportFailed": "Der Bericht konnte nicht kopiert werden.",
+		"report": {
+			"settings": "Einstellungen",
+			"tips": "Sparmöglichkeiten",
+			"moveRange": "Animationen {from} bis {to}",
+			"itemRange": "Gegenstände {from} bis {to}",
+			"allMovesExcept": "Alle Animationen außer {moves}"
+		},
 		"perCharacter": "Jede der {n} Figuren",
 		"frameHint": "{n}-px-Frame",
 		"ownItems": "Jede Figur bekommt eigene angepasste Gegenstände",

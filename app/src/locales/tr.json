@@ -3629,6 +3629,16 @@
 		"scopePlan": "Plan",
 		"characters": "Karakterler",
 		"resetEstimate": "Tahmini sıfırla",
+		"copyReport": "Raporu Markdown olarak kopyala",
+		"copiedReport": "Rapor kopyalandı",
+		"copyReportFailed": "Rapor kopyalanamadı.",
+		"report": {
+			"settings": "Ayarlar",
+			"tips": "Tasarruf yolları",
+			"moveRange": "Animasyonlar {from}-{to}",
+			"itemRange": "Eşyalar {from}-{to}",
+			"allMovesExcept": "{moves} dışındaki tüm animasyonlar"
+		},
 		"perCharacter": "{n} karakterin her biri",
 		"frameHint": "Kare boyutu: {n} px",
 		"ownItems": "Her karakter kendi uyarlanmış eşyalarını alır",

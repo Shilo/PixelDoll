@@ -541,6 +541,20 @@ test('unselected demo shows its facts after reload', async ({ page }, info) => {
 	await estimate.getByRole('button', { name: 'Increase Characters', exact: true }).click();
 	await expect(estimate.getByText('Estimate for 3 new characters', { exact: true })).toBeVisible();
 	expect(Math.abs((await cents()) - 3 * one)).toBeLessThanOrEqual(2);
+	// Copy hands over the open tab as Discord Markdown, without touching the system clipboard.
+	await page.evaluate(() => {
+		navigator.clipboard.writeText = async (value) => void ((window as any).costReport = value);
+	});
+	await estimate.getByRole('button', { name: 'Copy report as Markdown', exact: true }).click();
+	await expect(estimate.getByRole('status').filter({ hasText: 'Report copied' })).toHaveCount(1);
+	const report = await page.evaluate(() => (window as any).costReport as string);
+	expect(report.startsWith(`## Cost estimate · Plan\n**${await amount.textContent()}**\n`)).toBe(
+		true
+	);
+	expect(report).toContain('\n-# Estimate for 3 new characters\n');
+	expect(report).toContain('\n### Settings\n');
+	expect(report).toContain('\n- Characters · 3\n');
+	expect(report).toMatch(/\n- Moves · 1 move · \*\*\$\d+\.\d\d\*\* · [\d.,]+ gens?\n  - /);
 	// A much bigger planned character crosses the item design price bands (a 160 px frame).
 	const three = await cents();
 	await estimate.locator('input[aria-labelledby="cost-size"]').fill('128');
