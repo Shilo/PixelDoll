@@ -2369,7 +2369,6 @@
 			>
 				<PopoverArrow />
 				<div class="menu-surface bu-popover-surface bu-floating">
-					{@render editMenuItem(closeOverviewMenu, overviewSource)}
 					<button
 						class="row"
 						data-variant="quiet"
@@ -2411,6 +2410,7 @@
 							}}><RotateCcw size={16} aria-hidden="true" />{t('wardrobe.takeOffAll')}</button
 						>
 					{/if}
+					{@render editMenuItem(closeOverviewMenu, overviewSource)}
 				</div>
 			</div>
 			<!-- One shared slot menu, anchored to the header that opened it (like the item menu). -->
@@ -2445,7 +2445,6 @@
 			>
 				<PopoverArrow />
 				<div class="menu-surface bu-popover-surface bu-floating">
-					{@render editMenuItem(closeSlotMenu, slotSource)}
 					{#if slotEntry && slotFor !== notShownMenuKey && !sections.some((s) => s.key === slotFor && s.fromOthers)}
 						{@const s = slotEntry}
 						{#if slotAt < 0}
@@ -2563,6 +2562,7 @@
 								)}{/if}<SurfaceChevron /></button
 						>
 					{/if}
+					{@render editMenuItem(closeSlotMenu, slotSource)}
 				</div>
 			</div>
 			<!-- One shared slot picker, its arrow on the Equipped cell that opened it (like the slot menu). -->
