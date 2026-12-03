@@ -75,6 +75,9 @@ ${StrLoc}
 
 Var PassiveMode
 Var UpdateMode
+Var NativeRestart
+Var NativeUpdateLease
+Var NativeUpdateStage
 Var NoShortcutMode
 Var WixMode
 Var OldMainBinaryName
@@ -545,6 +548,8 @@ LangString pixelDollRegistrationRemains 0 "PixelDoll turned off AI access. Some 
 LangString pixelDollRepairBeforeUninstall 0 "PixelDoll.exe is missing. Run the PixelDoll installer and reinstall in the same folder, then uninstall again to remove owned MCP connections."
 LangString pixelDollDeleteAppData 0 "Delete app data (keep MCP recovery backups)"
 LangString pixelDollAppDataRemains 0 "PixelDoll was removed, but setup could not delete $0. Close any app using that folder and remove it in File Explorer."
+LangString pixelDollNativeUpdateBusy 0 "Close PixelDoll and any connected AI apps before updating again."
+LangString pixelDollNativeUpdateFailed 0 "PixelDoll could not replace the installed files. Close PixelDoll and any connected AI apps, then run setup again."
 {{/each}}
 !insertmacro MUI_RESERVEFILE_LANGDLL
 {{#each language_files}}
@@ -565,6 +570,12 @@ Function .onInit
   ${GetOptions} $CMDLINE "/UPDATE" $UpdateMode
   ${IfNot} ${Errors}
     StrCpy $UpdateMode 1
+  ${EndIf}
+
+  ${GetOptions} $CMDLINE "/PIXELDOLLNATIVERESTART" $NativeRestart
+  ${IfNot} ${Errors}
+  ${AndIf} $UpdateMode = 1
+    StrCpy $NativeRestart 1
   ${EndIf}
 
   !if "${DISPLAYLANGUAGESELECTOR}" == "true"
@@ -731,10 +742,33 @@ Section Install
     !insertmacro NSIS_HOOK_PREINSTALL
   !endif
 
-  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+  ${If} $NativeRestart <> 1
+    !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+  ${Else}
+    ClearErrors
+    GetTempFileName $NativeUpdateStage "$INSTDIR"
+    IfErrors pixeldoll_stage_abort
+    Delete "$NativeUpdateStage"
+    CreateDirectory "$NativeUpdateStage"
+    IfErrors pixeldoll_stage_abort
+    SetOutPath "$NativeUpdateStage"
+  ${EndIf}
 
-  ; Copy main executable
+  ; Extract the native pair together, in a staging folder during native restart.
+  ClearErrors
   File "${MAINBINARYSRCPATH}"
+  {{#each binaries}}
+    File /a "/oname={{this}}" "{{no-escape @key}}"
+  {{/each}}
+  ${If} $NativeRestart = 1
+    IfErrors pixeldoll_stage_abort
+    !insertmacro ReplaceNativePair
+  ${EndIf}
+  Goto pixeldoll_stage_done
+  pixeldoll_stage_abort:
+    SetErrorLevel 1
+    Abort "$(pixelDollNativeUpdateFailed)"
+  pixeldoll_stage_done:
 
   ; Copy resources
   {{#each resources_dirs}}
@@ -742,11 +776,6 @@ Section Install
   {{/each}}
   {{#each resources}}
     File /a "/oname={{this.[1]}}" "{{no-escape @key}}"
-  {{/each}}
-
-  ; Copy external binaries
-  {{#each binaries}}
-    File /a "/oname={{this}}" "{{no-escape @key}}"
   {{/each}}
 
   ; Create file associations
@@ -830,6 +859,9 @@ Section Install
 SectionEnd
 
 Function .onInstSuccess
+  ${If} $NativeRestart = 1
+    System::Call 'kernel32::CloseHandle(p $NativeUpdateLease)'
+  ${EndIf}
   ; Check for `/R` flag only in silent and passive installers because
   ; GUI installer has a toggle for the user to (re)start the app
   ${If} $PassiveMode = 1
@@ -837,7 +869,12 @@ Function .onInstSuccess
     ${GetOptions} $CMDLINE "/R" $R0
     ${IfNot} ${Errors}
       ${GetOptions} $CMDLINE "/ARGS" $R0
-      nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" "$R0"
+      ${If} $NativeRestart = 1
+        ; A user-approved restart opens Studio even if an AI app originally launched it hidden.
+        Exec '"$INSTDIR\${MAINBINARYNAME}.exe"'
+      ${Else}
+        nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" "$R0"
+      ${EndIf}
     ${EndIf}
   ${EndIf}
 FunctionEnd
@@ -873,6 +910,7 @@ Section Uninstall
   ; Delete the app directory and its content from disk
   ; Copy main executable
   Delete "$INSTDIR\${MAINBINARYNAME}.exe"
+  Delete "$INSTDIR\.pixeldoll-update.lock"
 
   ; Delete resources
   {{#each resources}}

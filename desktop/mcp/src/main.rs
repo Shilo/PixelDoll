@@ -1,6 +1,16 @@
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
+    #[cfg(windows)]
+    let _install_lease = match pixeldoll_mcp::install_lease(false) {
+        Ok(lease) => lease,
+        Err(error) => {
+            eprintln!(
+                "PixelDoll MCP: could not open the desktop installation. Try again after any update completes. {error}"
+            );
+            return ExitCode::FAILURE;
+        }
+    };
     let Ok(runtime) = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()

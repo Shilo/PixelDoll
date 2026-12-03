@@ -2,8 +2,9 @@
 	import { onMount } from 'svelte';
 	import { formatNumber } from 'svelte-whisper';
 	import { desktopText as text } from '../../locales/desktop/index.ts';
+	import SettingsItemButton from '../../studio/SettingsItemButton.svelte';
 	import SettingsItemToggle from '../../studio/SettingsItemToggle.svelte';
-	import { invoke } from '../native.ts';
+	import { invoke, listenDesktop } from '../native.ts';
 	import ConnectAiApps from './ConnectAiApps.svelte';
 	import DailyLimitField, { formatDailyLimit, parseDailyLimit } from './DailyLimitField.svelte';
 
@@ -66,12 +67,67 @@
 	}
 
 	onMount(() => void refresh());
+
+	let updateVersion = $state<string>();
+	let checking = $state(false);
+	let failed = $state(false);
+
+	async function updateStatus() {
+		const status = await invoke<{ kind: string; version?: string }>('desktop_native_update', {
+			retry: false
+		});
+		updateVersion = status.kind === 'ready' ? status.version : undefined;
+	}
+
+	function refreshStatus() {
+		void updateStatus().catch((error) =>
+			console.warn('PixelDoll desktop update status is unavailable.', error)
+		);
+	}
+
+	onMount(() => {
+		const subscription = listenDesktop(
+			'pixeldoll-native-update-status',
+			refreshStatus,
+			'ai-settings'
+		).catch((error) => console.warn('PixelDoll could not listen for desktop updates.', error));
+		void subscription.then(refreshStatus);
+		return () => {
+			void subscription.then((unlisten) => unlisten?.());
+		};
+	});
+
+	async function restart() {
+		if (checking) return;
+		checking = true;
+		failed = false;
+		try {
+			await invoke('desktop_authorize_update_restart');
+		} catch (error) {
+			failed = true;
+			if (error === 'update_changed' || error === 'update_unavailable') await updateStatus();
+		} finally {
+			checking = false;
+		}
+	}
 </script>
 
-<svelte:window onfocus={refresh} />
+<svelte:window
+	onfocus={() => {
+		void refresh();
+		refreshStatus();
+	}}
+/>
 
 <main>
 	<h1>{text('aiApps')}</h1>
+	{#if updateVersion}
+		<p role="status">{text('desktopUpdateAvailable', { version: updateVersion })}</p>
+		<SettingsItemButton disabled={checking} onclick={restart}>
+			{text(checking ? 'desktopCheckingForUpdates' : 'desktopRestartToUpdate')}
+		</SettingsItemButton>
+	{/if}
+	{#if failed}<p role="alert">{text('desktopRestartFailed')}</p>{/if}
 	<section class="spending" aria-labelledby="{id}-spending">
 		<h2 id="{id}-spending" class="settings-label">{text('pixelLabSpending')}</h2>
 		{#if status}

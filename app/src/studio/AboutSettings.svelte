@@ -117,7 +117,7 @@
 	<p class="settings-description about-description">{t('versionRow.description')}</p>
 	<AffiliationNotice />
 	<div class="about-actions">
-		{#if desktopBuild && desktopText && !desktopBuild.testIsolation}
+		{#if desktopBuild && desktopText && (!desktopBuild.testIsolation || desktopBuild.nativeUpdater)}
 			{#await import('../desktop/ui/DesktopUpdate.svelte') then { default: DesktopUpdate }}
 				<DesktopUpdate build={desktopBuild} />
 			{/await}

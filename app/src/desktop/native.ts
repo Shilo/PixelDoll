@@ -85,11 +85,15 @@ export async function checkDesktopRendererAbi() {
 	};
 }
 
-export function listenDesktop<T>(event: string, handle: (payload: T) => void) {
+export function listenDesktop<T>(
+	event: string,
+	handle: (payload: T) => void,
+	label: 'main' | 'ai-settings' = 'main'
+) {
 	const bridge = runtime()?.event;
 	if (!isDesktop() || !bridge)
 		return Promise.reject(new Error('PixelDoll desktop events are unavailable.'));
 	return bridge.listen<T>(event, ({ payload }) => handle(payload), {
-		target: { kind: 'Webview', label: 'main' }
+		target: { kind: 'Webview', label }
 	});
 }

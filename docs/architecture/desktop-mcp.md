@@ -17,6 +17,8 @@ The production main window grants the PixelDoll HTTPS origin `desktop_build`, `d
 
 Studio applies website releases through the PWA page reload. The broker fences new calls before the final save check. Calls already running can reply until navigation begins. During the gap, discovery and interrupted calls receive a retryable reload error. Paid calls may already have submitted work, so the error directs clients to Activity before retrying. The new page registers its catalog with the same shell and active MCP sessions.
 
+Signed Windows builds add a read-only updater status to both windows. Only the installed settings window can authorize a native restart. Studio uses the existing save and reload fence, then submits the restart request. The shell consumes the authorization once and checks that the current renderer is fenced and that companions have exited before launching the installer. The companion's installation lease spans its stdio session and the installer takes the lease through executable replacement.
+
 ## Consent, spending, and recovery
 
 **Settings → AI apps → Open AI app settings** opens a locally bundled window. The **AI apps** tray item opens the same window without loading Studio. Only that window has the consent and registration commands. Enabling access, Add, and Remove show a native confirmation. Turning access off revokes active sessions and remaining budgets and preserves client configuration. Add writes the selected eligible client’s `pixeldoll` entry, backs up the original file, and records ownership for Remove and the Windows uninstall hook. Ambiguous profiles use manual setup. [Registration contract](../../desktop/registration/README.md)
