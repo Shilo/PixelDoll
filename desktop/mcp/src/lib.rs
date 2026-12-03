@@ -26,6 +26,11 @@ pub fn install_lease(exclusive: bool) -> io::Result<std::fs::File> {
         .open(lock)
 }
 
+#[cfg(target_os = "macos")]
+pub fn install_lease(exclusive: bool) -> io::Result<std::fs::File> {
+    ipc::platform::install_lease(exclusive)
+}
+
 /// Version of the desktop webview's dispatcher commands and payloads.
 pub const RENDERER_ABI: u32 = 2;
 pub const RENDERER_ABI_MIN: u32 = 1;

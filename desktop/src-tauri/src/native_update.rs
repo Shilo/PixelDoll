@@ -43,6 +43,18 @@ const MAX_INSTALLER_BYTES: usize = 256 * 1024 * 1024;
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
 
+fn platform_target() -> &'static str {
+    if cfg!(target_os = "macos") {
+        if cfg!(target_arch = "aarch64") {
+            "macos-aarch64"
+        } else {
+            "macos-x86_64"
+        }
+    } else {
+        "windows-x86_64"
+    }
+}
+
 struct NativeUpdate {
     status: Mutex<Status>,
     authorization: Mutex<Option<Authorization>>,
@@ -97,11 +109,10 @@ impl<R: Runtime> Plugin<R> for NativeUpdaterPlugin<R> {
 }
 
 pub(super) fn start(app: &AppHandle) {
-    if cfg!(debug_assertions)
-        || !cfg!(all(windows, target_arch = "x86_64"))
-        || bundle_type() != Some(BundleType::Nsis)
-        || !app.config().plugins.0.contains_key("updater")
-    {
+    let supported = (cfg!(all(windows, target_arch = "x86_64"))
+        && bundle_type() == Some(BundleType::Nsis))
+        || (cfg!(target_os = "macos") && bundle_type() == Some(BundleType::App));
+    if cfg!(debug_assertions) || !supported || !app.config().plugins.0.contains_key("updater") {
         return;
     }
 
@@ -146,6 +157,8 @@ fn notify_settings(app: &AppHandle) {
 }
 
 fn prepare(app: &AppHandle) -> UpdateResult<NativeUpdate> {
+    #[cfg(target_os = "macos")]
+    writable_mac_bundle(app)?;
     let endpoint = Url::parse(CHANNEL.manifest_url)?;
     let raw = app
         .config()
@@ -169,13 +182,16 @@ fn prepare(app: &AppHandle) -> UpdateResult<NativeUpdate> {
     app.plugin(NativeUpdaterPlugin(
         tauri_plugin_updater::Builder::new().build(),
     ))?;
-    let updater = app
+    let builder = app
         .updater_builder()
         .endpoints(vec![endpoint])?
-        .target("windows-x86_64")
+        .target(platform_target());
+    #[cfg(windows)]
+    let builder = builder
         // Let the installer wait for this process. A failed launch leaves Studio visible.
         .on_before_exit(|| {})
-        .installer_arg("/PIXELDOLLNATIVERESTART")
+        .installer_arg("/PIXELDOLLNATIVERESTART");
+    let updater = builder
         .version_comparator(|current, release| {
             release.version.pre.is_empty()
                 && release.version.build.is_empty()
@@ -233,14 +249,26 @@ fn allowed_url(url: &Url) -> bool {
 }
 
 fn allowed_installer(url: &Url) -> bool {
+    let suffix = if cfg!(target_os = "macos") {
+        ".app.tar.gz"
+    } else {
+        "-setup.exe"
+    };
     #[cfg(feature = "test-isolation")]
-    let valid_path = url.path() == "/setup.exe";
+    let valid_path = url.path()
+        == if cfg!(target_os = "macos") {
+            "/update.app.tar.gz"
+        } else {
+            "/setup.exe"
+        };
     #[cfg(not(feature = "test-isolation"))]
     let valid_path = url.host_str() == Some("github.com")
         && url
             .path()
             .starts_with("/Shilo/PixelDoll/releases/download/")
-        && url.path().ends_with("-setup.exe");
+        && url.path().ends_with(suffix);
+    #[cfg(feature = "test-isolation")]
+    let _ = suffix;
     allowed_url(url) && valid_path && url.query().is_none()
 }
 
@@ -251,9 +279,10 @@ fn native_manifest(manifest: &[u8]) -> UpdateResult<serde_json::Value> {
     }
     // Other platforms may have manual release links without updater signatures.
     manifest
-        .pointer("/platforms/windows-x86_64")
+        .get("platforms")
+        .and_then(|platforms| platforms.get(platform_target()))
         .cloned()
-        .ok_or_else(|| "the desktop release manifest has no Windows updater entry".into())
+        .ok_or_else(|| "the desktop release manifest has no updater entry for this platform".into())
 }
 
 async fn fetch(
@@ -435,11 +464,33 @@ pub(super) fn desktop_native_update(
     window: WebviewWindow,
     retry: bool,
     renderer_ready: Option<bool>,
+    fixture_handoff: Option<String>,
 ) -> serde_json::Value {
     use serde_json::json;
     let Some(state) = app.try_state::<NativeUpdate>() else {
         return json!({ "kind": "unavailable" });
     };
+    #[cfg(all(target_os = "macos", feature = "test-isolation"))]
+    if window.label() == crate::MAIN && crate::live_studio_url().is_ok_and(|url| url.is_some()) {
+        match fixture_handoff.as_deref() {
+            Some("quit") => quit(&app),
+            Some("restart") => {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(error) = crate::show_settings(&app).await {
+                        eprintln!("PixelDoll updater fixture settings: {error}");
+                    } else if let Some(settings) = app.get_webview_window(crate::SETTINGS) {
+                        if let Err(error) = desktop_authorize_update_restart(settings, None).await {
+                            eprintln!("PixelDoll updater fixture restart: {error}");
+                        }
+                    }
+                });
+            }
+            _ => {}
+        }
+    }
+    #[cfg(not(all(target_os = "macos", feature = "test-isolation")))]
+    let _ = fixture_handoff;
     if renderer_ready == Some(true) && window.label() == crate::MAIN {
         state.renderer_ready.store(true, Ordering::Release);
         let app = app.clone();
@@ -703,12 +754,7 @@ pub(super) async fn desktop_restart_to_update(
             .and_then(|desktop| {
                 desktop.with_idle_restart(generation, || {
                     let _lease = exclusive_install_lease()?;
-                    let update = candidate
-                        .update
-                        .clone()
-                        .restart_after_install(authorization.handoff != Handoff::Quit);
-                    // On Windows the plugin exits only after a successful installer launch.
-                    update.install(&candidate.bytes).map_err(|error| {
+                    install(&app, candidate, authorization.handoff).map_err(|error| {
                         eprintln!("PixelDoll native update launch: {error}");
                         "update_failed"
                     })
@@ -729,18 +775,80 @@ pub(super) async fn desktop_restart_to_update(
     .map_err(|_| "update_failed")?
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn exclusive_install_lease() -> Result<File, &'static str> {
-    pixeldoll_mcp::install_lease(true).map_err(|error| match error.raw_os_error() {
-        Some(32 | 33) => "update_companion_running",
-        _ => {
+    pixeldoll_mcp::install_lease(true).map_err(|error| {
+        if error.kind() == io::ErrorKind::WouldBlock
+            || (cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33)))
+        {
+            "update_companion_running"
+        } else {
             eprintln!("PixelDoll native update companion: {error}");
             "update_failed"
         }
     })
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn exclusive_install_lease() -> Result<File, &'static str> {
     Err("update_unavailable")
+}
+
+#[cfg(windows)]
+fn install(_app: &AppHandle, candidate: &Staged, handoff: Handoff) -> UpdateResult<()> {
+    // On Windows the plugin exits only after a successful installer launch.
+    candidate
+        .update
+        .clone()
+        .restart_after_install(handoff != Handoff::Quit)
+        .install(&candidate.bytes)?;
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn writable_mac_bundle(app: &AppHandle) -> UpdateResult<PathBuf> {
+    let binary = tauri::process::current_binary(&app.env())?;
+    let contents = binary
+        .parent()
+        .filter(|path| path.ends_with("MacOS"))
+        .and_then(Path::parent);
+    let bundle = contents
+        .filter(|path| path.ends_with("Contents"))
+        .and_then(Path::parent)
+        .filter(|path| path.extension().is_some_and(|extension| extension == "app"))
+        .ok_or("native updates require an installed .app bundle")?;
+    // Prefer the manual download path for disk images, translocated apps and protected installs.
+    let _probe = tempfile::tempdir_in(bundle.parent().ok_or("missing application directory")?)?;
+    Ok(binary)
+}
+
+#[cfg(target_os = "macos")]
+fn install(app: &AppHandle, candidate: &Staged, handoff: Handoff) -> UpdateResult<()> {
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+
+    let binary = writable_mac_bundle(app)?;
+    candidate.update.install(&candidate.bytes)?;
+    if handoff != Handoff::Quit {
+        // Launch the new binary only after the old process releases the profile and broker locks.
+        let launch = Command::new("/bin/sh")
+            .args(["-c", "for n in 1 2 3 4 5 6 7 8 9 10; do if ! kill -0 \"$1\" 2>/dev/null; then exec \"$2\"; fi; sleep 1; done", "pixeldoll-relaunch"])
+            .arg(std::process::id().to_string())
+            .arg(binary)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .process_group(0)
+            .spawn();
+        if let Err(error) = launch {
+            eprintln!("PixelDoll was updated but could not relaunch: {error}");
+        }
+        app.exit(0);
+    }
+    Ok(())
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn install(_app: &AppHandle, _candidate: &Staged, _handoff: Handoff) -> UpdateResult<()> {
+    Err("native update unavailable".into())
 }

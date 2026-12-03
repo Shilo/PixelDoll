@@ -159,8 +159,16 @@ fn main() {
 
     app.run(|_app, _event| {
         #[cfg(target_os = "macos")]
-        if let tauri::RunEvent::Reopen { .. } = _event {
-            reopen(_app);
+        match _event {
+            tauri::RunEvent::Reopen { .. } => reopen(_app),
+            // Native Quit (including Cmd+Q) has no code. Programmatic exit after handoff does.
+            tauri::RunEvent::ExitRequested {
+                code: None, api, ..
+            } if native_update::enabled(_app) => {
+                api.prevent_exit();
+                native_update::quit(_app);
+            }
+            _ => {}
         }
     });
 }

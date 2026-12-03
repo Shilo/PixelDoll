@@ -1,0 +1,155 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { readFile, readdir, realpath } from 'node:fs/promises';
+import { createServer } from 'node:https';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { preview } from '../../app/node_modules/vite/dist/node/index.js';
+
+const app = fileURLToPath(new URL('../../app/', import.meta.url));
+const packages = fileURLToPath(new URL('../target/updater/', import.meta.url));
+const platform = process.arch === 'arm64' ? 'macos-aarch64' : 'macos-x86_64';
+const architecture = platform.slice('macos-'.length);
+const handoff = process.env.PIXELDOLL_UPDATER_HANDOFF;
+
+async function until(label, check, timeout = 40_000) {
+	const deadline = Date.now() + timeout;
+	do {
+		const value = await check();
+		if (value) return value;
+		await delay(200);
+	} while (Date.now() < deadline);
+	throw new Error(`Timed out waiting for ${label}.`);
+}
+
+function browserProbe() {
+	const ready = async () => {
+		const invoke = window.__TAURI__?.core?.invoke;
+		if (!invoke) return;
+		const build = await invoke('desktop_build');
+		if (!build.nativeUpdater) throw new Error('The signed Mac updater is unavailable.');
+		const key = 'pixeldoll.native-update-qualification';
+		if (build.version === '0.0.91') localStorage.setItem(key, 'kept');
+		await fetch('/__report', {
+			method: 'POST', body: JSON.stringify({ version: build.version, profile: localStorage.getItem(key) })
+		});
+		const timer = setInterval(async () => {
+			try {
+				const command = await fetch('/__command', { cache: 'no-store' }).then((response) => response.text());
+				if (!command) return;
+				clearInterval(timer);
+				await invoke('desktop_native_update', { retry: false, fixtureHandoff: command });
+			} catch (error) { console.error(error); }
+		}, 200);
+		let lastStatus;
+		const watch = setInterval(async () => {
+			const status = (await invoke('desktop_native_update', { retry: false })).kind;
+			if (status === lastStatus) return;
+			lastStatus = status;
+			await fetch('/__report', { method: 'POST', body: JSON.stringify({ status }) });
+			if (status === 'current' && build.version === '0.0.92') clearInterval(watch);
+		}, 200);
+	};
+	addEventListener('load', () => void ready().catch((error) => {
+		void fetch('/__report', { method: 'POST', body: JSON.stringify({ error: String(error) }) });
+	}));
+}
+
+test('signed Mac update replaces the app bundle and keeps the hosted Studio profile', { timeout: 160_000 }, async (t) => {
+	assert.equal(process.platform, 'darwin');
+	assert.equal(process.env.GITHUB_ACTIONS, 'true');
+	assert.equal(process.env.GITHUB_REPOSITORY, 'Shilo/pixeldoll-desktop-release-test');
+	assert(['restart', 'quit', 'deferred'].includes(handoff));
+	const root = await realpath(process.env.PIXELDOLL_UPDATER_TEST_ROOT);
+	assert.match(root, /^\/private\/tmp\/pd-mac-updater\./);
+	const archive = (version) => join(packages, `PixelDoll_${version}_${architecture}.app.tar.gz`);
+	const next = await readFile(archive('0.0.92'));
+	const signature = (await readFile(archive('0.0.92') + '.sig', 'utf8')).trim();
+	execFileSync('tar', ['-xzf', archive('0.0.91'), '-C', root]);
+	const [name] = (await readdir(root)).filter((file) => file.endsWith('.app'));
+	assert(name);
+	const bundle = join(root, name);
+	const shell = join(bundle, 'Contents/MacOS/pixeldoll');
+	const companion = join(bundle, 'Contents/MacOS/pixeldoll-mcp');
+	const oldCompanion = await readFile(companion);
+	const version = () => execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleShortVersionString', join(bundle, 'Contents/Info.plist')], { encoding: 'utf8' }).trim();
+	assert.equal(version(), '0.0.91');
+	let unavailable = false;
+	const feed = createServer({
+		cert: await readFile(join(root, 'localhost.pem')),
+		key: await readFile(join(root, 'localhost.key'))
+	}, (request, response) => {
+		if (request.url === '/desktop.json') {
+			if (unavailable) return response.writeHead(503).end();
+			return response.end(JSON.stringify({ schema: 1, platforms: {
+				[platform]: { version: '0.0.92', url: 'https://127.0.0.1:43179/update.app.tar.gz', signature }
+			} }));
+		}
+		if (request.url === '/update.app.tar.gz') return response.end(next);
+		response.writeHead(404).end();
+	});
+	feed.listen(43179, '127.0.0.1');
+	await once(feed, 'listening');
+	t.after(() => { feed.closeAllConnections(); feed.close(); });
+	const reports = [];
+	let command = '';
+	const html = (await readFile(join(app, 'dist/index.html'), 'utf8'))
+		.replace('</head>', '<script src="/__probe.js"></script></head>');
+	const pages = await preview({ root: app, configFile: false, preview: { host: '127.0.0.1', port: 4173, strictPort: true }, plugins: [{
+		name: 'mac-updater-fixture',
+		configurePreviewServer(server) {
+			server.middlewares.use((request, response, next) => {
+				if (request.url === '/') return response.writeHead(200, { 'Content-Type': 'text/html' }).end(html);
+				if (request.url === '/__probe.js') return response.writeHead(200, { 'Content-Type': 'text/javascript' }).end(`(${browserProbe.toString()})();`);
+				if (request.url === '/__command') {
+					response.end(command);
+					command = '';
+					return;
+				}
+				if (request.url !== '/__report') return next();
+				let body = '';
+				request.on('data', (chunk) => { body += chunk; });
+				request.on('end', () => { reports.push(JSON.parse(body)); response.writeHead(204).end(); });
+			});
+		}
+	}] });
+	t.after(async () => { pages.httpServer.closeAllConnections(); await pages.close(); });
+	const fixtureEnv = { PIXELDOLL_DESKTOP_TEST_ROOT: root, PIXELDOLL_DESKTOP_TEST_LIVE_URL: 'http://127.0.0.1:4173/' };
+	const env = { ...process.env, ...fixtureEnv };
+	const original = spawn(shell, { env, stdio: ['ignore', 'ignore', 'inherit'] });
+	t.after(() => { spawnSync('/usr/bin/pkill', ['-f', `^${shell}$`], { stdio: 'ignore' }); });
+	const report = (match) => {
+		const failure = reports.find(({ error }) => error);
+		if (failure) throw new Error(failure.error);
+		return reports.find(match);
+	};
+	await until('native staging', () => report(({ status }) => status === 'ready'));
+	assert.equal(version(), '0.0.91');
+	// Simulate an already-approved browser download without changing runner security settings.
+	execFileSync('xattr', ['-w', 'com.apple.quarantine', '0081;00000000;PixelDollFixture;', bundle]);
+	assert.match(execFileSync('xattr', ['-p', 'com.apple.quarantine', bundle], { encoding: 'utf8' }), /PixelDollFixture/);
+	unavailable = handoff === 'deferred';
+	command = handoff === 'restart' ? 'restart' : 'quit';
+	await until('old process to exit', () => original.exitCode !== null);
+	assert.equal(original.exitCode, 0);
+	if (handoff === 'deferred') {
+		assert.equal(await readFile(join(root, 'native-update.deferred'), 'utf8'), '0.0.92');
+		assert.equal(version(), '0.0.91');
+		unavailable = false;
+		spawn(shell, { env, stdio: ['ignore', 'ignore', 'inherit'] });
+	} else if (handoff === 'quit') {
+		assert.equal(version(), '0.0.92');
+		assert.equal(report(({ version }) => version === '0.0.92'), undefined);
+		execFileSync('/usr/bin/open', ['-n', ...Object.entries(fixtureEnv).flatMap(([key, value]) => ['--env', `${key}=${value}`]), bundle]);
+	}
+	const updated = await until('updated bundle to open hosted Studio', () => report(({ version }) => version === '0.0.92'));
+	assert.equal(updated.profile, 'kept');
+	assert.equal(version(), '0.0.92');
+	assert(!(await readFile(companion)).equals(oldCompanion));
+	execFileSync('codesign', ['--verify', '--deep', '--strict', bundle]);
+	assert(!execFileSync('xattr', ['-r', bundle], { encoding: 'utf8' }).includes('com.apple.quarantine'));
+	t.diagnostic(`${handoff}: Mac app and companion updated, hosted Studio kept its profile, and the bundle has no quarantine attribute.`);
+});

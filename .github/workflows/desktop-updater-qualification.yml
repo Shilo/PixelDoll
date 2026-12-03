@@ -2,14 +2,14 @@ name: Signed desktop update qualification
 
 on:
   push:
-    branches: [qualification/signed-native-updater]
+    branches: [qualification/signed-native-updater, qualification/signed-macos-updater]
 
 permissions:
   contents: read
 
 jobs:
   build:
-    if: github.repository == 'Shilo/pixeldoll-desktop-release-test'
+    if: github.repository == 'Shilo/pixeldoll-desktop-release-test' && github.ref_name == 'qualification/signed-native-updater'
     runs-on: windows-2025
     timeout-minutes: 35
     steps:
@@ -73,3 +73,76 @@ jobs:
           openssl x509 -req -in localhost.csr -CA updater-test-ca.pem -CAkey fixture-ca.key -CAcreateserial -days 1 -sha256 -extfile localhost.ext -out localhost.pem
           cd "$GITHUB_WORKSPACE"
           node --test desktop/test/native-update.test.mjs
+
+  macos-build:
+    if: github.repository == 'Shilo/pixeldoll-desktop-release-test' && github.ref_name == 'qualification/signed-macos-updater'
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            desktop/src-tauri -> ../target/shell-updater
+            desktop/mcp -> ../target/mcp-isolated
+      - run: npm ci --prefix app
+      - run: npm ci --prefix desktop
+      - run: npm run build:pages --prefix app
+      - name: Build and sign two isolated Mac app bundles with a disposable key
+        run: node desktop/scripts/build-signed-updater.mjs rehearsal
+      - uses: actions/upload-artifact@v7
+        with:
+          name: isolated-signed-macos-packages
+          path: desktop/target/updater
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-qualification-pages
+          path: app/dist
+          if-no-files-found: error
+          retention-days: 3
+
+  macos-upgrade:
+    needs: macos-build
+    runs-on: macos-15
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        handoff: [restart, quit, deferred]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+      - uses: actions/download-artifact@v8
+        with:
+          name: isolated-signed-macos-packages
+          path: desktop/target/updater
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos-qualification-pages
+          path: app/dist
+      - run: npm ci --prefix app
+      - name: Exercise the signed Mac app update
+        env:
+          PIXELDOLL_UPDATER_HANDOFF: ${{ matrix.handoff }}
+        run: |
+          export PIXELDOLL_UPDATER_TEST_ROOT="$(mktemp -d /tmp/pd-mac-updater.XXXXXXXX)"
+          cd "$PIXELDOLL_UPDATER_TEST_ROOT"
+          openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 1 -subj '/CN=PixelDoll Updater Rehearsal CA' -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign' -keyout fixture-ca.key -out updater-test-ca.pem
+          openssl req -new -newkey rsa:2048 -nodes -subj '/CN=127.0.0.1' -keyout localhost.key -out localhost.csr
+          printf '%s\n' 'basicConstraints=critical,CA:FALSE' 'subjectAltName=IP:127.0.0.1' 'extendedKeyUsage=serverAuth' > localhost.ext
+          openssl x509 -req -in localhost.csr -CA updater-test-ca.pem -CAkey fixture-ca.key -CAcreateserial -days 1 -sha256 -extfile localhost.ext -out localhost.pem
+          cd "$GITHUB_WORKSPACE"
+          node --test desktop/test/native-update-macos.test.mjs

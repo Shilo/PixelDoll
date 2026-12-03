@@ -1,7 +1,13 @@
-name: Prepare signed Windows desktop release
+name: Prepare signed desktop release
 
 on:
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Native installer platform
+        type: choice
+        required: true
+        options: [windows-x86_64, macos-aarch64]
 
 permissions:
   contents: read
@@ -9,7 +15,7 @@ permissions:
 jobs:
   package:
     if: github.repository == 'Shilo/PixelDoll' && github.ref == 'refs/heads/main'
-    runs-on: windows-2025
+    runs-on: ${{ inputs.platform == 'macos-aarch64' && 'macos-15' || 'windows-2025' }}
     environment: desktop-release
     timeout-minutes: 30
     steps:
@@ -27,7 +33,7 @@ jobs:
             desktop/package-lock.json
       - run: npm ci --prefix app
       - run: npm ci --prefix desktop
-      - name: Stage Windows installer and candidate feed
+      - name: Stage installer and candidate feed
         run: node desktop/scripts/build-signed-updater.mjs production
         env:
           PIXELDOLL_UPDATER_PUBLIC_KEY: ${{ vars.PIXELDOLL_UPDATER_PUBLIC_KEY }}
@@ -35,7 +41,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - uses: actions/upload-artifact@v7
         with:
-          name: signed-desktop-windows-x64
+          name: signed-desktop-${{ inputs.platform }}
           path: desktop/target/updater
           if-no-files-found: error
           retention-days: 7

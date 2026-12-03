@@ -109,6 +109,30 @@ fn runtime_directory() -> Result<PathBuf, BridgeError> {
     )))
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) fn install_lease(exclusive: bool) -> io::Result<File> {
+    let directory = runtime_directory().map_err(io::Error::other)?;
+    create_private_directory(&directory)?;
+    // The lease must outlive replacement of the entire application bundle.
+    let lock = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(directory.join("install.lock"))?;
+    if !plain_file(&lock.metadata()?) {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    if exclusive {
+        lock.try_lock()?;
+    } else {
+        lock.try_lock_shared()?;
+    }
+    Ok(lock)
+}
+
 pub fn private_directory_exists(path: &Path) -> io::Result<bool> {
     match fs::symlink_metadata(path) {
         Ok(metadata)

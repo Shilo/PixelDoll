@@ -1,7 +1,7 @@
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     let _install_lease = match pixeldoll_mcp::install_lease(false) {
         Ok(lease) => lease,
         Err(error) => {
