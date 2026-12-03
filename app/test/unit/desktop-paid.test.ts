@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
 import {
 	answerApproval,
+	askApproval,
 	subscribeApproval,
 	type Approval
 } from '../../src/studio/automation/paid/approval.ts';
@@ -137,6 +138,25 @@ test('distinguishes client-reported labels and refuses a competing spending prom
 	expect(answerApproval(visible!.id, false)).toBe(true);
 	await ask('client-b', 'Fixture B');
 	expect(visible?.clientLabel).toBe('Fixture B');
+});
+
+test('a failed policy write leaves only the approved request and consumes the opt-in once', async () => {
+	const record = vi.fn(async () => {
+		throw new Error('Journal could not be saved');
+	});
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	const decision = askApproval(
+		{ id: 'approval', purpose: 'Draw a knight', generations: 5, clientLabel: 'AI app' },
+		signal(),
+		record
+	);
+	expect(answerApproval('wrong-request', true, 0)).toBe(false);
+	expect(record).not.toHaveBeenCalled();
+	expect(answerApproval('approval', true, 100)).toBe(true);
+	answerApproval('approval', true, 0);
+	expect(record).toHaveBeenCalledExactlyOnceWith(100);
+	await expect(decision).resolves.toBe('allowed');
+	expect(visible).toBeNull();
 });
 
 async function approve(session = 'client-a', generations = 5) {
