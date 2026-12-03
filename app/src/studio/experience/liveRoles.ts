@@ -1,7 +1,7 @@
 // Which State or Move each Live Views action plays (docs/design/live-view-controls-plan.md). Pure: the saved choices
 // live in liveSettings.ts. Exports and generation never read these; they only drive Top-down and Side-scroller.
 import { clipKind } from '../../lib/runtime/timeline.js';
-import { moveWords } from '../../lib/rig/clips.ts';
+import { moveWords, RUN_WORDS, WALK_WORDS } from '../../lib/rig/clips.ts';
 import { DEFAULT_MOVE } from '../../lib/rig/rig.ts';
 import type { RigAnimation } from '../../lib/store/manifest.ts';
 
@@ -18,17 +18,37 @@ export type LiveRole = (typeof LIVE_ROLES)[number];
 /** The saved choice per role; a missing role plays its Automatic clip. */
 export type LiveRoleChoices = Partial<Record<LiveRole, string>>;
 
-/** Whole words in a Move's ID that name an action, tried after its exact ID. Idle and Walk keep their exact IDs only, so
- * a character's existing walk never changes to a "walk-attack". Run names only a sustained gait, never a dash. */
-const ROLE_WORDS: Record<'run' | 'attack' | 'jump', readonly string[]> = {
-	run: ['run', 'running', 'sprint', 'sprinting'],
-	attack: ['attack', 'slash', 'punch', 'strike', 'stab', 'swing', 'kick', 'shoot', 'cast'],
+/** Whole words in a Move's ID or name that name an action, tried after an exact ID. Run names only a sustained gait,
+ * never a dash. */
+const ROLE_WORDS: Record<Exclude<LiveRole, 'attackUp' | 'attackDown'>, readonly string[]> = {
+	idle: ['idle', 'idling', 'breathe', 'breathing'],
+	walk: [...WALK_WORDS, 'stroll', 'strolling'],
+	run: [...RUN_WORDS, 'jog', 'jogging', 'sprint', 'sprinting'],
+	attack: [
+		'attack',
+		'attacking',
+		'slash',
+		'slashing',
+		'punch',
+		'punching',
+		'strike',
+		'stab',
+		'swing',
+		'kick',
+		'shoot',
+		'shooting',
+		'cast',
+		'casting',
+		'thrust'
+	],
 	jump: ['jump', 'jumping', 'leap', 'hop']
 };
+const ACTION_WORDS = [...ROLE_WORDS.attack, ...ROLE_WORDS.jump];
 
 /**
- * The clip Automatic plays for a role: the clip with the role's own ID, then for Run, Attack and Jump the first Move whose ID
- * names it, in the character's order. Attack up and down have none: they fall back to Attack.
+ * The clip Automatic plays for a role: the clip with the role's own ID, then the first Move whose ID or name has one of
+ * the role's words, in the character's order. Idle, Walk and Run skip Moves that also name an attack or jump, so a
+ * "walk-attack" never stands in for the walk. Attack up and down have none: they fall back to Attack.
  */
 export function automaticClip(
 	animations: readonly RigAnimation[],
@@ -36,14 +56,16 @@ export function automaticClip(
 ): string | undefined {
 	if (role === 'attackUp' || role === 'attackDown') return undefined;
 	if (animations.some((clip) => clip.id === role)) return role;
-	if (role === 'idle' || role === 'walk') return undefined;
 	const words = ROLE_WORDS[role];
-	return animations.find(
-		(clip) =>
-			clip.id !== DEFAULT_MOVE &&
-			clipKind(clip) === 'move' &&
-			moveWords(clip.id).some((word) => words.includes(word))
-	)?.id;
+	const gait = role !== 'attack' && role !== 'jump';
+	return animations.find((clip) => {
+		if (clip.id === DEFAULT_MOVE || clipKind(clip) !== 'move') return false;
+		const named = [...moveWords(clip.id), ...moveWords(clip.name ?? '')];
+		return (
+			named.some((word) => words.includes(word)) &&
+			!(gait && named.some((word) => ACTION_WORDS.includes(word)))
+		);
+	})?.id;
 }
 
 /** A saved choice counts only while that clip exists, so a trashed clip plays Automatic until it is restored. */

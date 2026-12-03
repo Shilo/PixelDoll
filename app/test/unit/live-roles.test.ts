@@ -28,8 +28,7 @@ describe('Live views roles', () => {
 			clip('sword-slash'),
 			clip('big-leap')
 		];
-		// Idle and Walk keep their exact IDs, as before Live views settings.
-		expect(automaticClip(animations, 'walk')).toBeUndefined();
+		expect(automaticClip(animations, 'walk')).toBe('walk-cycle');
 		expect(automaticClip([...animations, clip('walk')], 'walk')).toBe('walk');
 		expect(automaticClip(animations, 'attack')).toBe('cross-punch');
 		// A State never stands in for an action, and whole words only.
@@ -41,6 +40,31 @@ describe('Live views roles', () => {
 		// Run names a sustained gait only: a dash is a burst, not a sprint.
 		expect(automaticClip([clip('dash'), clip('sprint-loop')], 'run')).toBe('sprint-loop');
 		expect(automaticClip([clip('dash')], 'run')).toBeUndefined();
+	});
+
+	test('Automatic reads common move names and display names for every role', () => {
+		const animations = [
+			clip('default', 'state'),
+			clip('walk_attack'),
+			clip('idle_breathing'),
+			clip('running'),
+			clip('cross_punch'),
+			clip('walking'),
+			{ ...clip('thrust-the'), name: 'Slash 2' },
+			{ ...clip('move-3'), name: 'Jumping' }
+		];
+		expect(liveClips(animations)).toMatchObject({
+			idle: ['idle_breathing', 'default'],
+			// A combined move never stands in for the gait.
+			walk: ['walking', 'idle_breathing', 'default'],
+			run: ['running', 'walking', 'idle_breathing', 'default'],
+			attack: ['walk_attack'],
+			jump: ['move-3']
+		});
+		expect(automaticClip([clip('IdleLoop'), clip('StrollSlow')], 'walk')).toBe('StrollSlow');
+		expect(automaticClip([clip('IdleLoop')], 'idle')).toBe('IdleLoop');
+		expect(automaticClip([{ ...clip('fast'), name: 'Sword thrust' }], 'attack')).toBe('fast');
+		expect(automaticClip([clip('walkway')], 'walk')).toBeUndefined();
 	});
 
 	test('chains fall back Run to Walk to Idle to Standing, and Attack up and down to Attack', () => {
