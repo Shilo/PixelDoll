@@ -5,719 +5,719 @@
 			"kind": "new",
 			"items": [
 				{
-					"sha": "334572e30ee6ada9f02cbfc5f6a824aa5da5fc7f",
+					"sha": "c6716139d5c6c6d01c0ee0b0234c796656d1abac",
 					"text": "Project-folder: Flat lowercase pixeldoll-<engine> runtime folders with agent docs"
 				},
 				{
-					"sha": "5f5d358154de080ad8e5384043680fdd879ff562",
+					"sha": "0e1e598e0139c433ab58727fb4cd85fa6986a0e3",
 					"text": "Project-folder: Share one engine runtime per linked folder"
 				},
 				{
-					"sha": "3106341bb2ea0675e0d24c285cce467eec40f7ec",
+					"sha": "5fa7746bf850e1e198e4e36479a9b1e48a1b5100",
 					"text": "Show Updating on the project folder button while it runs"
 				},
 				{
-					"sha": "2b148461daa97d45ff17d80d818ed9332d77c354",
+					"sha": "0bad7585588c7fc4fbafef8fcbbfb66a838f1b2c",
 					"text": "Add Update now beside the Project folder card and unify its path"
 				},
 				{
-					"sha": "22cfd374b384327b8c0512f80d656c33ac37e2ce",
+					"sha": "c8e4119d7aeb7ba422852c6fa541048b8486f3ef",
 					"text": "Show where a linked project folder's files land on its Export card"
 				},
 				{
-					"sha": "8bbd4fb77f517d9e6d6a0e0d2d2aff0659aa49ce",
+					"sha": "a15ac59e072d8020d343ade034b66407b0c3cd4d",
 					"text": "Offer to keep matching files updated after choosing a folder"
 				},
 				{
-					"sha": "4f73893a89f596893605a08f07a1ccf02bb37cfa",
+					"sha": "2870e17d643440a918d8abda1e6fd74ceaaf792e",
 					"text": "Open Settings at a section and clarify the project folder"
 				},
 				{
-					"sha": "86363db752e2c3e1bce847b1a561dafa1045c410",
+					"sha": "b5ecedf53e0d9701342d7f812b2b9bd720466266",
 					"text": "Publish exports to a linked project folder"
 				},
 				{
-					"sha": "b97f5fadcde37f225c1534a72de771bf62c84702",
+					"sha": "324a91ce9b0f4f44b3e5a205b5c539f8f2cca182",
 					"text": "Studio: Open character actions on right-click of a sprite or name"
 				},
 				{
-					"sha": "7354076c91dea0818221a26ac5a6f523b666d33d",
+					"sha": "8637b718f9870881f541cf49f6de54f33b75634c",
 					"text": "Studio: Rename Live views settings to Play mode"
 				},
 				{
-					"sha": "adc9bfb4fe865f7b11bddaa3a65c525af0687abe",
+					"sha": "1a376579e6199095a3445be2e5701d356a60fd5a",
 					"text": "Studio: Name the automatic riding pose"
 				},
 				{
-					"sha": "3e87e2fccbf9cbf2d47024006e131554d0ecea5f",
+					"sha": "380ec67c7495e80f6243d3171db530e6c520a72a",
 					"text": "Studio: Show enabled Sprint and Mount with a soft accent fill"
 				},
 				{
-					"sha": "511518b7a06c1fc69b502940136e4d611d9ca1d8",
+					"sha": "42033620df3aaa17df3561a98cb8dea3614e70fe",
 					"text": "Studio: Swap four slot icons for the owner's Lucide picks"
 				},
 				{
-					"sha": "d2d0eaf9efbf61deb611e47f42a9dbd0b858c874",
+					"sha": "1acd6433461ed6667f03e644007a6e02c14e8c1d",
 					"text": "Studio: Switch the slot icons to Lucide"
 				},
 				{
-					"sha": "25805011c352fe985b15638b56e2cf6d746af467",
+					"sha": "58a18e6690a9067f57aa4ae0bda4d80d6da057f2",
 					"text": "Export: Add a Phaser AE export with a shared version picker"
 				},
 				{
-					"sha": "43eb99ab54bda71faf81e3f5c2a93c0a8b61cc3d",
+					"sha": "08fba63bf3a2121192c70fc3afe12936ab15877b",
 					"text": "Studio: Clarify the add character menu and split its icons"
 				},
 				{
-					"sha": "f87ded71eb4fef8bf554713597f50939bc8cb974",
+					"sha": "9f1e1587ff3d1048ca3e0eb9731b1e4c75e7005b",
 					"text": "Import: Warn when standing art looks compressed or resampled"
 				},
 				{
-					"sha": "2d536eb96139c7788a1bd9121932b7496de0fdfa",
+					"sha": "0da66b3b6b4fc988a102768b64988e4723d928fc",
 					"text": "Studio: Bold keywords in tips, point Fit gear at the move's menu, one discovery tip per visit"
 				},
 				{
-					"sha": "d010e24e232dfa3c0e37e4a36b4700be1beafc5b",
+					"sha": "9cd1266771125043caf0ffe0c5a02dc0c969cb36",
 					"text": "Studio: Give tips the Bronze UI accent rim"
 				},
 				{
-					"sha": "595cadf26995f3dbc9314579aa172b8d005be7fb",
+					"sha": "3f5b72776228461bb392740a568f907ff2dd627e",
 					"text": "Studio: Point the first tip at Customize and make tips declarative"
 				},
 				{
-					"sha": "b86be197b0feb97a898de952e340f6688270b17b",
+					"sha": "499fa94f4bf85ec4d9b7c0811c7e158d3f0fa7e5",
 					"text": "Studio: Make tips a reusable module that points at each control"
 				},
 				{
-					"sha": "ba177d921e08bbad17f774aae423198ac9e3c67b",
+					"sha": "b15c693c4a4f84d1e629476b4974ee88728f1200",
 					"text": "Studio: Onboard first visits with two self-ending demo tips"
 				},
 				{
-					"sha": "89639d7f28882964723f03e8f121b8acea8cc72e",
+					"sha": "875739308fd2fe20d4bc43b6994f6fdcf6c4cfc9",
 					"text": "Studio: Another character's two-handed item shows the grip icon on its tile too"
 				},
 				{
-					"sha": "b9c576adf5fd5c98e6b0e1f488304ee498223019",
+					"sha": "a4d02aeac3ccb0a3c46ba074a0eb9ed24079fb0d",
 					"text": "Studio: Two-handed items show a grip icon on their Wardrobe tile, explained in its menu"
 				},
 				{
-					"sha": "54c492111eb68b047a89584361a5ad52ba570f59",
+					"sha": "443d928b9eba198ce086b4a0c39b1ae95a20f40e",
 					"text": "Studio: Outfits go to the Trash with a confirmation and come back from it or its notice"
 				},
 				{
-					"sha": "d140d1e11067288b4875b8756b0ad631d8b76668",
+					"sha": "42681927aaeb467ec4771939a478639715883cf6",
 					"text": "Studio: Move and State View and edit window; their menus keep View and edit, Rename, Download ZIP, Move to Trash"
 				},
 				{
-					"sha": "c24c9100668b89ee79ae6f043375496813f44295",
+					"sha": "430724fe87b383ff0573c28b1a0646e87ba4feff",
 					"text": "Studio: Character View and edit window with Frame & Directions, Cost and About; character menus keep whole-character commands"
 				},
 				{
-					"sha": "91d3c0dde7bf22505f873acb94278872896300fc",
+					"sha": "2b255f790a52e57f7b9bdb0289c6c095f4da7e79",
 					"text": "Studio: View and edit opens an object's window, View frames on the stage, one ellipsis character on every label"
 				},
 				{
-					"sha": "3b3e9a9ad7dd7efacfe38f18aa6443677e36b693",
+					"sha": "31bcdf08afd5b21b4eff0973423bf25a9ee22382",
 					"text": "Studio: Make copy for self attaches the item's first frame as its reference, plainer copy wording"
 				},
 				{
-					"sha": "82e01fc3cbba101b6aa730ce01b607d6e912e34f",
+					"sha": "834dc59dde5c70b3dd35012559ddfdda4adcd655",
 					"text": "Studio: Item details list moves and states in labeled groups with ready counts"
 				},
 				{
-					"sha": "e72cd95447be99f9fbe2e727ec2ae99d33544af6",
+					"sha": "be4dc6996e68321f315e61d88c15c26413e1356a",
 					"text": "Studio: Walk every view in the viewer, a full outfit checker and the layer number"
 				},
 				{
-					"sha": "fa19d7ae155760c2c0a84e7ac11ac8ac57042657",
+					"sha": "3441c2cdadc3ccff769d82926cfff844b5010777",
 					"text": "Studio: Zoomable image viewer, outfit viewer and theme-wide press, hover and select sizing"
 				},
 				{
-					"sha": "556bf137842f86d796565d9f6b93af60f740de24",
+					"sha": "560c50cef5cb170370a4e34433f1d34c441a2531",
 					"text": "Studio: Rework item details around preview, moves, quality and outfit"
 				},
 				{
-					"sha": "bcd6891748791473bf551345ece252b00de41b88",
+					"sha": "63a8cf9ac88f6e13da7b2e90d436be4424305ab5",
 					"text": "Studio: Draw distinct slot icons and let custom slots pick one"
 				},
 				{
-					"sha": "5880e299b91d787ab0257de4a7a0fa305db2ee79",
+					"sha": "c8f1de8db9935b4ae018c7c9e796c6cb31cfed7b",
 					"text": "Studio: Add a category rail to the Colors tab"
 				},
 				{
-					"sha": "f7c9dfc75eb16903bcc31b67ab8233a9ebd33961",
+					"sha": "e5304cec8f0150dbfeb0ad8f747901edc5272225",
 					"text": "Studio: Rebuild item details around a summary and primary action"
 				},
 				{
-					"sha": "da712918c16fea1efe7a8d09036458357714c2c5",
+					"sha": "07a1030b32e122fe37aae1168af52fa83c7006e7",
 					"text": "Export: Ship agent docs with every export"
 				},
 				{
-					"sha": "a282474ad84a1f55dcf9298d7e7f6934f6bfb600",
+					"sha": "fbcbb740a485b8dbb6c5e34a24dcc4b22c79d446",
 					"text": "Studio: Close the customization panel with a dock-edge drag"
 				},
 				{
-					"sha": "2cf0903bf364736ae35d3a99160b5d6a8275b592",
+					"sha": "b1e3d7f7efcfc599c611f226660856185333ab14",
 					"text": "Studio: Animate the customization sidebar and simplify its toggle"
 				},
 				{
-					"sha": "e7b5a45aa11ffea95a4fe72a17b95dd3b6d49537",
+					"sha": "773ba8c2034d005395a132dc089081aef4bfa165",
 					"text": "Studio: Make the customization panel collapsible"
 				},
 				{
-					"sha": "a7279012344552f454de2dbd6477b0dd89271190",
+					"sha": "b9b8e0ebdbf29a868688f48840a6e1862523561b",
 					"text": "Studio: Guide Riding states with saved joints"
 				},
 				{
-					"sha": "b9126d956da2ec74ed649fc92169a867d1ac5c09",
+					"sha": "8891d3cb1463a383b4a57741ac9d9f793e9eabf2",
 					"text": "Studio: Show appearance editing tips during character import"
 				},
 				{
-					"sha": "c0ffc20f4e0dd14a4f4732d2799ff82ccf84bae8",
+					"sha": "8736a94884688fea1b2c7666e3f5e708c0d2d418",
 					"text": "Studio: Load ambient music and varied cues on demand"
 				},
 				{
-					"sha": "4749686a61de1674e784f000229e1430b471bc1b",
+					"sha": "5337a692c9d3da6d1abcd37d597d88ddd6b7d1d3",
 					"text": "Studio: Refine audio controls and playback shortcut"
 				},
 				{
-					"sha": "70d3c8098a1e2bfcfc02277f956b2a697d8ab938",
+					"sha": "ad5809120e232b299fb51a5f9ce9d20c98690b14",
 					"text": "Studio: Add opt-in music and sound effects"
 				},
 				{
-					"sha": "d31f8c452edd01c80c7275ef0788d77660927398",
+					"sha": "3c1f2be4ecd98fc7965d57164d72b658f2bc6068",
 					"text": "Studio: Edit saved character and item appearances"
 				},
 				{
-					"sha": "6629c2461b75b01d3fb0c659121922c3e82950cb",
+					"sha": "2cda28947d60c6d74b351c8ac69a6543e62b06c2",
 					"text": "Studio: Refine the mount seat editor controls"
 				},
 				{
-					"sha": "b977e68ed9abd0f32d93f513c1869250c647bee1",
+					"sha": "2e614c4ea1588898ece52332faea516f9ee4faa0",
 					"text": "Studio: Explain when the rider seat cannot be edited"
 				},
 				{
-					"sha": "d542db87fbc8bc1d9cf6c6a0f82011b2c3ecf364",
+					"sha": "1e9599cfc9f319bf1c76f4cc37838b81e99553fe",
 					"text": "Studio: Clarify rider seat editing and stabilize the preview"
 				},
 				{
-					"sha": "9215cf6bc8a4aff8cb3c85119129dceba54410da",
+					"sha": "6a88361218b0fc4dfd61e874483259da08be336b",
 					"text": "Studio: Save rider seat points per facing"
 				},
 				{
-					"sha": "b0592381a34918b47a3c9eb800028a59809705be",
+					"sha": "ef839f45d887cfb6053ea46cc1e5dc5b56b63a5b",
 					"text": "Studio: Check and apply updates from About"
 				},
 				{
-					"sha": "1ef34db4f5acccd14e4f7f9c2ce22bcc41dd57bd",
+					"sha": "0dc33457654d4759f04d120bbeae6ae6b51ebcae",
 					"text": "Studio: Clarify the Live views waist control"
 				},
 				{
-					"sha": "4b1c875eeaa8863c8b9155f2af66b244650121a5",
+					"sha": "205728c32b958c00895ead671656c06daedb8957",
 					"text": "Studio: Hint the F shortcut on the preview mount button tooltip"
 				},
 				{
-					"sha": "0f18ddd6a829085b018860c8e5510b191e7091c7",
+					"sha": "a09677b018cae72478c8af5589ddd11283a72f6b",
 					"text": "Studio: Add one fuzzy search to Studio lists"
 				},
 				{
-					"sha": "aa451281f3129a7ea7cd15701c0b2d956cbc3144",
+					"sha": "f115e6b1c4d31300d4b7b8b36928b2fa62f9dbbb",
 					"text": "Export: Make moving attack layers a global setting"
 				},
 				{
-					"sha": "2cfc0b63e8479550b1222f1a8c4e6c009fec64c1",
+					"sha": "b95474b17f51edaeb7807700e661bebaf342d2e5",
 					"text": "Layer walking legs under same-facing attacks"
 				},
 				{
-					"sha": "f59e2b27fdd9449e792b6bc88fddd21f19fcd0c5",
+					"sha": "2518551a090ded338ac91c2946b855cd2fe09044",
 					"text": "Items: Show move coverage and fill missing moves together"
 				},
 				{
-					"sha": "b831078d8ba7ced7c904d8515cede6f958346446",
+					"sha": "570ab44233333c856d4bc3befb86edce5499fb14",
 					"text": "Import: Warn about upscaled standing art"
 				},
 				{
-					"sha": "811deda4acb5ee3f1389fc6181f75334df6979a0",
+					"sha": "bbd463d2fa1618796b4f8ac9c231450596e7d96f",
 					"text": "Report: Include safe character facts in problem reports"
 				},
 				{
-					"sha": "389cd677f4d2aee4e858e3a9f93a05cdb476e593",
+					"sha": "f638ff96cb9ec1707ec879849bcc483b4d7b41bd",
 					"text": "Studio: Show another tab's running move in Moves"
 				},
 				{
-					"sha": "872d3f9820c234969e4ad2175ff2c815d465d0fb",
+					"sha": "b0dec6467cea84afa8e5dc312f32678f3efaf711",
 					"text": "Studio: Hint the F shortcut on Show mount for mouse users"
 				},
 				{
-					"sha": "87a7212efc567115125a92fd3b1e458340154a16",
+					"sha": "10d522dbcf2ae064d545a7e2b6d8f174c6f139fd",
 					"text": "Moves: Offer qualified PixelLab templates in Advanced"
 				},
 				{
-					"sha": "eca9c50cee1ffea313500a6554b0350d76681d39",
+					"sha": "a9067048d737dd35e90351878540c8c11f9c4213",
 					"text": "Moves: Show when a move suggestion uses its built-in motion"
 				},
 				{
-					"sha": "02f2b8dabf0c855469b97e8e5c9bd31d463866bc",
+					"sha": "7ba5aaed794e01754d5d407855d1e4367a0d75dc",
 					"text": "Studio: Hold-to-act live controls, a resting Attack stick, sprint and a turn-in-place runtime API"
 				},
 				{
-					"sha": "5717c9981f8adf51ae61f772cb66addc66f4fe0b",
+					"sha": "c69f0205409709c168d438c5aa4671e2c8d64928",
 					"text": "Studio: Draw an item on every view of a move in one reviewed sheet"
 				},
 				{
-					"sha": "5d002c40814d5a183b50edfd3a2d06d9a363782e",
+					"sha": "63cd46dc98d4495bec36e3b4c092a4343ab3ebe1",
 					"text": "States: Offer a free Match colors for States saved off the body palette"
 				},
 				{
-					"sha": "113292027eb59e73ef0376e54488bbd252e90464",
+					"sha": "09a7a4e48629207e11ad125112c08c403ee711f6",
 					"text": "Download original PixelLab generations from the Library"
 				},
 				{
-					"sha": "9b3201a1e4a7e7622cd4f405a198d89f4de479d5",
+					"sha": "18d21054881e2325d04348c982847386f06d2a38",
 					"text": "Studio: Preview custom colors live while the picker is open"
 				},
 				{
-					"sha": "211e25c5bfc7a4f880fba6bdc5127a644e73923f",
+					"sha": "95cce15c1e19c63ae7504dc2f54c79cf899bc2fa",
 					"text": "Studio: Choose how items are drawn on moves"
 				},
 				{
-					"sha": "f7b9e160ae338a5b0174788ed31d9f94d60dab70",
+					"sha": "371078cc411c337e02daaaa7f7d644ae01dc394f",
 					"text": "Studio: Import items from ZIPs and page every import inside its New sheet"
 				},
 				{
-					"sha": "3edc43898da4db02d08a73f7df7f70de40d7c347",
+					"sha": "4948a8092f6ee33b4c14f8ffea61240f3772a7b2",
 					"text": "Studio: Mark Wardrobe with its item drafts and give every tab one dot rule"
 				},
 				{
-					"sha": "7833784930479cefa75f9fa0d12618fbbce96d44",
+					"sha": "0ca28c8e30879c293d3d34f554044a118df0c2f2",
 					"text": "Studio: Configurable Live views moves with attack, jump and mount actions"
 				},
 				{
-					"sha": "988e3872be538ae3c0bdedb62532955cf0d38d50",
+					"sha": "4bed8ad4a7d11e05d69c845176928edec3a7bd7e",
 					"text": "Moves: Animate Walk, Run and Jump with qualified PixelLab templates"
 				},
 				{
-					"sha": "8b3e60aa623406177eeab848d7017bbd2e98f74a",
+					"sha": "0c335a94bc5b22dcfe708ee898a6fa183f260297",
 					"text": "Library: Mark Back up library buttons that include debugging details"
 				},
 				{
-					"sha": "4f153bf722486a6ad0f00a3ec33064368c10df4a",
+					"sha": "19a911a0d09667caf9087e2e6027cc231038be54",
 					"text": "Library: Include debugging details in Library backups in Developer mode"
 				},
 				{
-					"sha": "f0793dc580fae3d4c2b922d4d2157a3b0d6d99c4",
+					"sha": "66f94eaee1588493d652718fa46aa06dbcf2ca91",
 					"text": "Studio: Mark Moves and States tabs with their work status"
 				},
 				{
-					"sha": "a68aed435f7dffb6136adbb2166e09f70dbdb6c5",
+					"sha": "6e68706af5ff92538d97c573e492ee94761553a7",
 					"text": "Studio: Show item generation progress on its move row and Wardrobe tile"
 				},
 				{
-					"sha": "a1af3792d48038ca53930751e253922da42a236b",
+					"sha": "e3a56409aeaf55924758ed54778b7cac3cc89f9c",
 					"text": "Studio: Give every reversible action an undo step"
 				},
 				{
-					"sha": "0537829cda990a806f0b06d3ea1682448541e7da",
+					"sha": "0b364d744397564db07eaa7bd5faf077da40f3a7",
 					"text": "Studio: Import moves and States from PixelDoll ZIPs"
 				},
 				{
-					"sha": "32b27bc30561c8d1aa8c8a23f65a031a7d1d28fb",
+					"sha": "89312786b87e8f93d4b61351f5d5379bd587f8a5",
 					"text": "Studio: Generate missing items per move or State in bulk"
 				},
 				{
-					"sha": "c66d9b26cd3f97b4fe577736c4ab2b34e68c83ec",
+					"sha": "d681fcd4587f5899a072ebed47a4104c93a613db",
 					"text": "Setup: List the moves rig setup will skip before spending"
 				},
 				{
-					"sha": "0a807dcc30918a5a001784025fe689a402974781",
+					"sha": "7141577ac9aa20a49f1858633acafd97c59eacf7",
 					"text": "Moves: Save the finished views of a new move whose other views stopped"
 				},
 				{
-					"sha": "1936c6e0bee7794aa3b499446b84416bc0272dde",
+					"sha": "16db5712148afe822e132dd947ca9f36c788edda",
 					"text": "Mount: Warn when the Riding pose hides equipped items"
 				},
 				{
-					"sha": "75578b13f95177a9b4f0143f997696932f3c627c",
+					"sha": "46d1bd1cb0ee74d6e4c043094fcdadeb9008701a",
 					"text": "Studio: Show each model's price in the Move and State model lists"
 				},
 				{
-					"sha": "77de7fcf4356b591e9eb05196d3cadb35eff51e5",
+					"sha": "3e3c1aa6572591da0ba020130b607828aee87356",
 					"text": "Studio: Allow Moves as the Riding pose"
 				},
 				{
-					"sha": "420afc35dafbd8c5fbb1ddc0e5de2841e5c79ec5",
+					"sha": "8659790e2cb6d7fe1dc688942a10f45ed31d4b59",
 					"text": "Moves: Keep a new move whose body frames have no joints, without fitting items"
 				},
 				{
-					"sha": "034fb1521a548ded79ee670cedf8ac9d2022d5a0",
+					"sha": "85cd6d8bc1e2fba868779871f01feae60fa14083",
 					"text": "States: Save a State whose source frame changed while it still lines up"
 				},
 				{
-					"sha": "61d53736fe5e49d7c1933a7e1ff5cc6077c22a6f",
+					"sha": "2f759c1f81e6318a85d6ce3c829d7a4a3bf6e7be",
 					"text": "Moves: Mark a move rig setup skipped as needing to be made again"
 				},
 				{
-					"sha": "a96bd7f5ca00206b760179c3889e3d2f0dadf17e",
+					"sha": "9ef4ef8f1373ea39bef14d4ad17edf8cc3bc8d6d",
 					"text": "Moves: A failed move holds only its own character"
 				},
 				{
-					"sha": "64baa1066df9109a78d088a2ef0bbcc9fc17b739",
+					"sha": "4cefbb2755d6100ad773a4c9910ee09aa9d33546",
 					"text": "Items: Keep a saved item without the moves it is missing frames in"
 				},
 				{
-					"sha": "522c7d1639c66be387ef5cba21b788f8ccb2da00",
+					"sha": "d4936149595d0e7fd23b4273d047792b5eff4822",
 					"text": "Setup: Skip a move whose frame has no joints instead of failing setup"
 				},
 				{
-					"sha": "8745016dd7710a06256b60070a249d1b94155d42",
+					"sha": "8f3d952817f532bed02f51ad2d1474bcb35387c3",
 					"text": "Studio: Show failures as a plain title and next step with Details"
 				},
 				{
-					"sha": "e44e4072e15194f2f0cd7d177d9c4c79cb49ddf0",
+					"sha": "7177fd635513c95d8bd3bb32bed679feb6afd729",
 					"text": "Moves: Record bridged motion frames as clip evidence"
 				},
 				{
-					"sha": "3b98560720af86875069939b2f7c69db4dcfcb11",
+					"sha": "4a80c544563740b10acda7ed6aba9725fd3bb510",
 					"text": "Create: Re-place an overflowing paid draw in a larger frame or lifted"
 				},
 				{
-					"sha": "250f4382ecfaeba5859d7c2d3971fd32b3c765fc",
+					"sha": "9f5e045653d2f30e24aa928bb7afad9410c5be93",
 					"text": "Selection: Ride the test mount on character selection"
 				},
 				{
-					"sha": "d5eee21908b5204df8b09f96a31936ddbe1ff19f",
+					"sha": "a575b9f7e79750de4587dadff492423ca1382806",
 					"text": "Studio: Offer Report when Recently deleted cannot load"
 				},
 				{
-					"sha": "442d85e101c00ba85cff605cb7f8809656cde58d",
+					"sha": "db92af851da9d2b0cdfb739cc642adca8fa7f095",
 					"text": "Studio: Report any failure to GitHub Issues from a privacy-safe preview"
 				},
 				{
-					"sha": "057a9f091ae17857b11af7fc12e62c747984ca7b",
+					"sha": "366404b28fd21c38bc558826f9ec5e39ffd8940c",
 					"text": "Settings: Reopen Settings on the page last shown this session"
 				},
 				{
-					"sha": "6c65420c379d1b49d5e85ada5fd1e8bed06b1715",
+					"sha": "ae6d3554a0abcf212d52c8df1b8ae98358636c59",
 					"text": "Settings: Show PixelLab usage above the connection buttons with dividers"
 				},
 				{
-					"sha": "23b0ef75a8fd2b465bde583b10c2d1af089d4411",
+					"sha": "917ec8531fff19066db069ad24641854f3908adc",
 					"text": "Studio: Order tabs Wardrobe, Colors, Outfits, Moves, States"
 				},
 				{
-					"sha": "678452b5008a5af43e9d2525620b7ffe83b58bbc",
+					"sha": "1f7edbd7eeac433269457ded5ec2c782f7e4e412",
 					"text": "Studio: Paste clipboard images into reference and Fix frames drop boxes"
 				},
 				{
-					"sha": "363dbe67b182e8ecb6c9f80c43bad2dbdbde8347",
+					"sha": "e0fbd4bd3a9b4667974b2277332bc4da229be087",
 					"text": "Studio: Mark not-shown wardrobe tiles with a dashed border and muted name"
 				},
 				{
-					"sha": "bb91bcb2c8c71b263269e6ceba1599427ba71d20",
+					"sha": "82a525f4e47072aeda84d7288d73ee5df2c60cbd",
 					"text": "Studio: Plan several characters in the cost estimate"
 				},
 				{
-					"sha": "c88bb39ded270867601cf805043942f9d31d9467",
+					"sha": "f8ee05d14274eab587bea05dec4a9fdb7064eedf",
 					"text": "Studio: Dim wardrobe tiles not shown in the Preview move"
 				},
 				{
-					"sha": "b3348a41cf3b6b8465119363a3bbd0a88016504b",
+					"sha": "121ee9e1683182ad4c83acfaab9f2d106017ce8e",
 					"text": "Studio: Generate States in the background and review them from the States list"
 				},
 				{
-					"sha": "03dc5251593ca65e52abd63c64debfe0c4481ef3",
+					"sha": "75d2eb8fd21b12750e5cdae28e4a09e8828be170",
 					"text": "Studio: Price New State automatically behind one Generate State button"
 				},
 				{
-					"sha": "43b118179d2fb0da09d1ec947f2ba1383b0fca38",
+					"sha": "7bfb6d898d8ad3267b22383f7b49f5ca769187d0",
 					"text": "Studio: Undo then Redo when usable; Activity status on More"
 				},
 				{
-					"sha": "4a824e6cf457d430cd278a49b57867b8da42c9b7",
+					"sha": "ce3000225354ad085303012edf05ee6afc5bf6e1",
 					"text": "Studio: Refine top bar order, Export Settings and New character layout"
 				},
 				{
-					"sha": "56fdba2577a589b9d27f58cc97479181bbf8e2b4",
+					"sha": "970b833884ff9a7da144541d531acfa351286415",
 					"text": "Studio: Standardize app bars, sheet headers and footers"
 				},
 				{
-					"sha": "4c81c7c3123e08892f6c5783962cfa9679e6740e",
+					"sha": "8f35349af821a5a0deb99380c0921d6c48d4b4dd",
 					"text": "Studio: Make the Trash confirm state neutral and unmistakable"
 				},
 				{
-					"sha": "e7b934bb92bab0ee22fbb8c283f267e5a537c883",
+					"sha": "73fb50eb6c9ba20cf80cc03356eacc4b12b0e68a",
 					"text": "Studio: Show days left in Trash and make confirming read as safe"
 				},
 				{
-					"sha": "573d9c5ffa886315dd32ee6ac2fb756b4e4bb56b",
+					"sha": "6b5cfdc604d6e9f445f05c5052af476c68c4541a",
 					"text": "Studio: Make Trash rows buttons and restore a two-press confirm"
 				},
 				{
-					"sha": "16bd6e3e24d5f8cd4fe052f381adf66dadff2d15",
+					"sha": "fb9e9954d5c2d5bdb6a14a5130a7382f6dc746f4",
 					"text": "Studio: Make the whole Trash row the recovery action"
 				},
 				{
-					"sha": "d5d02227a11323c230b95cafdafaa12faaac229b",
+					"sha": "6f4055ea0b554f439dddb75ace089b95a99a130f",
 					"text": "Studio: Make Trash read as a list with a gutter and hover actions"
 				},
 				{
-					"sha": "ee98c9198bc0f683f4f56042f864cfbed4f69468",
+					"sha": "e035900cb3529bede7c263bc61cb0923d9c6c52b",
 					"text": "Studio: Give Trash a scannable list with right-aligned actions"
 				},
 				{
-					"sha": "d55e1ed2b31d1c1fc67c88b5c00e2821c66af4b6",
+					"sha": "d7e4776efb76243a6f9c8fd9f13a9b63abe80fec",
 					"text": "Studio: Give the Trash its own settings page and one verb"
 				},
 				{
-					"sha": "88e63b5e7e84bf1c2cce62a0c033a414ee538a63",
+					"sha": "7bd670d6422d2d2a31a6661b379defb90a80f6fc",
 					"text": "Studio: Undo a deletion from the history, not only the toast"
 				},
 				{
-					"sha": "5694ff3b6fefd12d552fbc0d4a4d00ffe36b26bd",
+					"sha": "7dc543e4f9e3809d8fde158dda6ad314e95091ad",
 					"text": "Studio: Restore deleted characters, items, categories and moves"
 				},
 				{
-					"sha": "6efde5797aa3d76a1a20ec0f0710b3f7c5dc0dc2",
+					"sha": "630b3ecc01548900304341863c3f1ac4e6b42ac8",
 					"text": "Studio: Open Settings with Ctrl+, or Command+,"
 				},
 				{
-					"sha": "45365f564ee1a8696baf348f0523a96bdc86118b",
+					"sha": "a37bbcb98e757886c446dab6a541b0fac1f92a9e",
 					"text": "Studio: Project the end cost from spent money plus work to go"
 				},
 				{
-					"sha": "5033bffe766b957c1924260be0704f51e2ecb2e3",
+					"sha": "d83a8937797aef1c566b5224a9a8ade6786e3599",
 					"text": "Studio: Add the PixelLab cost estimate sheet"
 				},
 				{
-					"sha": "6396dccba9457d9a7cd67fb3ae823d3b057ab2e7",
+					"sha": "851330e55f3fd12b98f85b5112aa107707243f27",
 					"text": "Settings: Apply saved defaults to creation windows"
 				},
 				{
-					"sha": "6ff0567aa6a0bd4ddc2874a966394faf6f3e0ef5",
+					"sha": "f2d1a644e121bf32ddab83fb1a86ec3435f1b947",
 					"text": "Studio: Select idea pills by their text and keep Riding pressed through edits"
 				},
 				{
-					"sha": "ee0e03e04fcd618019ac162872c59169e959e96a",
+					"sha": "8cf9c5c787bc35556fef1eb2d1d01949d43b23b4",
 					"text": "Studio: Make prompt suggestions customizable"
 				},
 				{
-					"sha": "15ba34934ead710b7ba6e5bcee3873c8dfc261fc",
+					"sha": "76c53a7945b514f230452c1a66054563c0cf3490",
 					"text": "Studio: Suggest prompts under every prompt box and pick item slots from one field"
 				},
 				{
-					"sha": "2eaccea1c26fb9fb7fb3d3f278adee48252e5c32",
+					"sha": "ed576b2e76c216647df1b3567e3e32b53d9c480c",
 					"text": "Studio: Redraw a move from its menu and name sheets New item, New move, New State"
 				},
 				{
-					"sha": "874c0f90b3c52144a984350f078dafc86fb606d7",
+					"sha": "924667a0fee8b1869662e56a2c28ca541ac0d8b0",
 					"text": "Settings: Store creation defaults"
 				},
 				{
-					"sha": "f84f8c79d733643e3d825958d2c5471859c44ff5",
+					"sha": "71851644542e3a21d730ac33e206d3f67f431070",
 					"text": "Studio: Ride with the Riding State and name the default Automatic"
 				},
 				{
-					"sha": "5804c20ac9df1aaa5bf29a06ec0cdddcb9c5ead6",
+					"sha": "5b76d7a9b311c0e00ffdfc68392d4fe80b1a78dd",
 					"text": "Studio: Preview the mount and rider in Mount settings"
 				},
 				{
-					"sha": "d7fa2525ac4badb85bd243dc0c39a1c1418fccf8",
+					"sha": "2d1df8dbc1226d66e1729b26d45cb5e3246baf02",
 					"text": "Studio: Ride a mount with a saved Riding pose"
 				},
 				{
-					"sha": "0249d4dab1e172086546184173e13ffe0b5fd548",
+					"sha": "77fe2d9e813432255ce32b73702407cc34d0512e",
 					"text": "Studio: One prompt field with Copy and Enhance for every prompt"
 				},
 				{
-					"sha": "20a1597db79068b67efe3823a24510bf78299240",
+					"sha": "c5dcfb1a272c956f32bd28ac438ef23dfe6129f8",
 					"text": "Studio: Enhance every prompt from an icon inside its field"
 				},
 				{
-					"sha": "5d1844fadf476d8a1825a752af5cee06e6429212",
+					"sha": "8afaa9e122d9976801867ea143f8f4367bcc7d17",
 					"text": "Studio: Fit the move review to its cell and scroll long prompts"
 				},
 				{
-					"sha": "171bfb25230ae881b0e1771446a97495f55c120c",
+					"sha": "073d94dfd78dccb1dd988e63071a7a0f9ba2190b",
 					"text": "Studio: Show the prompt under review and put Enhance on the label row"
 				},
 				{
-					"sha": "cc4d6be64f19d5857c2395f7b27c0952f94d8f83",
+					"sha": "d139c24dcce494b71719b3ea9befdf23085b916a",
 					"text": "Studio: Fill the move review preview with the letterboxed cell"
 				},
 				{
-					"sha": "4990514a08dea03f84f33c553737f53314e7cc49",
+					"sha": "0a2efc35342daea1b749b9d8c1579e2b8c1bbd69",
 					"text": "Studio: Open edit and advanced options as a second column"
 				},
 				{
-					"sha": "2d2acbbd113974d5e110cb2eb7c3d8ee24475726",
+					"sha": "df58b971f042e04e0db063e9e242dbcf598dbbec",
 					"text": "Studio: Bring Add a move onto the shared start picker and preview"
 				},
 				{
-					"sha": "41d8d6005f394f382a71d5761cfd6be8a2663c6e",
+					"sha": "fe004574e85ed90a6a177d165a735559f6db420f",
 					"text": "Studio: Share the thumbnail clip picker and redesign State review"
 				},
 				{
-					"sha": "f856dbdad68c1941d30f0782945178b6174cb958",
+					"sha": "5421d84f8d628c9aa49fabe2efda014346b73c72",
 					"text": "Studio: Restore the turning State source preview"
 				},
 				{
-					"sha": "0b47f13ef4aa506ce50118219d05a875018e9b2b",
+					"sha": "ac3ea9815c75372ddd6f6c81586cdb16f6903758",
 					"text": "Studio: Unify State creation around one source frame"
 				},
 				{
-					"sha": "e213957144737ef650c4f5f4aa7414be833e838f",
+					"sha": "7bb2e90ce6b686b0dc2d3a39a7d97adb8acf9018",
 					"text": "Studio: Checkpoint State recovery and export verification"
 				},
 				{
-					"sha": "b8661e180f36db2ec68b46e88df77327bef226b1",
+					"sha": "ee05ec26a2eb51704008656da6dbd74c14e0408c",
 					"text": "States: Fit joints for state-derived moves"
 				},
 				{
-					"sha": "25cf0ef3825aedb7b495610ba7e8a7a6aae6ff52",
+					"sha": "a8746e57cc95832df68680d215c81d90eede8115",
 					"text": "States: Generate and recover quoted PixelLab variants"
 				},
 				{
-					"sha": "aa45d60edb5a4501557c96939d0f1ead4cf6edf4",
+					"sha": "814031253aa4de31d6b0702ac796ab22ab2b5662",
 					"text": "Group States and Moves in Share"
 				},
 				{
-					"sha": "5bc65df3ce1826ed4f9024108facb143d666cda7",
+					"sha": "f9fcea3c45c16c41e17a6041466197912728baa7",
 					"text": "Add saved-frame capture to States"
 				},
 				{
-					"sha": "e5240233c931a250425a362f8cf796128aaec8d3",
+					"sha": "790baa00af55e75f0146f88ea88a31032c12240a",
 					"text": "Rotate the state capture preview"
 				},
 				{
-					"sha": "fc3c46dff365da7cf92baf19b6f6a1e61122dc7c",
+					"sha": "d006b3fe65f0550667851cce248f2f634c54870f",
 					"text": "Create states from selected move frames"
 				},
 				{
-					"sha": "8b787db997a2dfa307736c62a59b8b9009323a2e",
+					"sha": "1cb002a6eca4b72dab01b4d45454cd9111d0d5e0",
 					"text": "Studio: Add character states and move sources"
 				},
 				{
-					"sha": "ddc0ee4b6431c1e2cd58543e6ff43b389293dd46",
+					"sha": "0af760d816d2c9558ec19a47b1ed1ed21dcd5ec2",
 					"text": "Studio: Add move looping and directional frame references"
 				},
 				{
-					"sha": "7187165496887dddf2b5f041bc8d193e252a33b6",
+					"sha": "7e7882ea2e7773258cc29ba4b176620981b8048c",
 					"text": "Studio: Rename outfits and moves and edit their export IDs"
 				},
 				{
-					"sha": "ca3f94ed1ef199cc75ac11e726d94f67cf4c3d0c",
+					"sha": "7fa65986e9faa2cbfa5fbce9382d09d48f68f615",
 					"text": "Wardrobe: Hide empty slots by dropping them on Not shown"
 				},
 				{
-					"sha": "5bd451e940bd0978a473843878c10a1d4bf426b9",
+					"sha": "d261e5a5ce80dbf8c1be7bf64b1bd5fe8cdf4dd6",
 					"text": "Studio: Replace Frame size with Adjust frame, which moves the character and makes room"
 				},
 				{
-					"sha": "a67b3bcdb7f76a845d66eec56e78d5bb11834048",
+					"sha": "f8f5209ed0dab2781d98301e16aa68d7c0a47b1f",
 					"text": "Moves: Check frame room before a move and offer a free enlarge"
 				},
 				{
-					"sha": "e7ff86b4e63434291c732e93142d4ff7e3690bef",
+					"sha": "fc7027f4f8b99876fa131ac58483c510917197fe",
 					"text": "Studio: Add Frame size to the character menu"
 				},
 				{
-					"sha": "54cb95f6387833e2905cd0f44dd50cb4de990fea",
+					"sha": "2bc33e93d5f0644209ad75919f82b7b5b049f4e9",
 					"text": "Import: Give PixelLab imports room for moves"
 				},
 				{
-					"sha": "fbab6016f38f7fbeee5e69ab47d1791d47b8af00",
+					"sha": "82930c71a107aced9920d0d4f139d7d8b1466e83",
 					"text": "Rig: Add a lossless frame resize and a room-for-moves rule"
 				},
 				{
-					"sha": "8bddfa9f832c2e969a559d6db9059af03d6b8366",
+					"sha": "0e9055b8a73fb0f3941f800554cfe9f52c905b16",
 					"text": "Export: Keep a resized character's world unit"
 				},
 				{
-					"sha": "9a991044c10b4eb4b31af9b1532df82923607768",
+					"sha": "2c184eedefe28cdb0bff4fa5522574cca4f9e64c",
 					"text": "Items: Re-roll only failed calls and keep finished paid frames"
 				},
 				{
-					"sha": "f368e37c8ee32592675d2b61545926d6fca90b16",
+					"sha": "8ed28844a58dbfea441a2189c722f26fb04b530b",
 					"text": "Moves: Reuse paid move and character results after a stop"
 				},
 				{
-					"sha": "99675b4f82ea1103bec9efe10e875cd1c57d6d26",
+					"sha": "60da170ed1d736b9146ec8bf81d904f7ff081705",
 					"text": "Studio: Add a shared review for paid results and preflight warnings"
 				},
 				{
-					"sha": "35318788e68df88377dc5a7d3e83c4cfe4168efd",
+					"sha": "4a4be6eecb21f0f2795b135d7ed5e7113540bb35",
 					"text": "Studio: Add a library backup shortcut to More"
 				},
 				{
-					"sha": "3e96252bb09b64d35df32af755f2c1c316bd3e1a",
+					"sha": "07a5bab4679494c50a7f81c626244c9978d2f439",
 					"text": "Studio: Guide first-time PixelLab connections"
 				},
 				{
-					"sha": "855a26ad7948a86b803a248b24c6ce252164828e",
+					"sha": "621ca9229ed1111b42592728fa6af49bc877e3ad",
 					"text": "Studio: Reveal row actions on hover on desktop"
 				},
 				{
-					"sha": "6dd10d85e592b884a88b68b97fcb06f3adc34a32",
+					"sha": "696f73519eb2448141b6178e51c6f0c9e4444a14",
 					"text": "Simplify move review and item selection"
 				},
 				{
-					"sha": "6e2ca1f0db3a4a86f8951c1b8175735733246516",
+					"sha": "f3f52840f751d2aa86003449659b76b9b05cd4f9",
 					"text": "Review moves before animating items"
 				},
 				{
-					"sha": "14105edb3c7fe394d592e28dcffc8136d5b48274",
+					"sha": "5f157b673070198f8973f930d89e7f87c7edd9ba",
 					"text": "Studio: Suggest Skeleton V3 after move quality failures"
 				},
 				{
-					"sha": "9889fa26164fba93151969f1be432ecc9683bda4",
+					"sha": "a6b705725a1094041c75cde58009fe8922944dcb",
 					"text": "Settings: Add guarded library deletion and scoped resets"
 				},
 				{
-					"sha": "a894a204cfac5f86526c682ed46f23b1ffeaa48f",
+					"sha": "94addb58dc501c23f54c134ab488e7095e02896b",
 					"text": "Settings: Show recent PixelLab activity"
 				},
 				{
-					"sha": "2f18d4544e0f30570dd5290352ddd376df5eee0d",
+					"sha": "46ff577ff2cc7abe5450b4e933ed4de00795e5b7",
 					"text": "Studio: Gate and group developer diagnostics"
 				},
 				{
-					"sha": "4165f841a55af7d6d0d0deda151a02c07ed28ea5",
+					"sha": "4302b74ebd1c66db5dde4ea73b377179f08f4bd5",
 					"text": "Studio: Add Library backup and append-only restore settings"
 				},
 				{
-					"sha": "fd5adb00e590629ef4cb658ba6723cc4fb8e13a6",
+					"sha": "bba725874d70b5261ea9e2e0eb09bee5683d69c0",
 					"text": "Store: Add character backup and restore engine"
 				},
 				{
-					"sha": "b15c8fd3ef171787b99442446c0c357093e89c5b",
+					"sha": "f54a2cb5cffe34329c4680283e9f7ab6bf33a5a5",
 					"text": "Store: Keep records from earlier versions instead of deleting them"
 				},
 				{
-					"sha": "c143ab30e92dd5eae4e27c89198672da040e7b6a",
+					"sha": "34944d3d84fea30368b529457fb153878f6ac18d",
 					"text": "I18n: Localize library backup and restore copy"
 				},
 				{
-					"sha": "285a0db733d495a75c14ebb246f93c61c8548ae2",
+					"sha": "69356d452d5abf5104e8bfad18b23e3a65c23c94",
 					"text": "Add public problem reporting from Help"
 				},
 				{
-					"sha": "09a715ab4c648da40a2e3732e1258de46fa3931a",
+					"sha": "9cf602298ce6f61f7aa5414ed22226b1257d4962",
 					"text": "Studio: Fix any frame by exporting and reimporting edited PNGs"
 				},
 				{
-					"sha": "e16b5198485ed7110dfbfd118fd5fa7b58a3f678",
+					"sha": "fbbd28aaee816430a4b4d0c3a81978b63c4ff661",
 					"text": "Workspace: Offer explicit saved PixelLab key reuse"
 				},
 				{
-					"sha": "049d34da75a9412f31e8db0113bb33e345847c36",
+					"sha": "3f049341d7b03bc0477fa35864a036023bea69ed",
 					"text": "Workspace: Connect tab-only PixelLab accounts"
 				},
 				{
-					"sha": "2bc614db7e74f2373aaee81554947a37852ae802",
+					"sha": "89072216147db21722fa34b681f20d377056b385",
 					"text": "Studio: Refine settings navigation and account details"
 				},
 				{
-					"sha": "25eca1b21772fd487397fc64bbee5d8f996ac78d",
+					"sha": "52f14772b917091e66c0a8276ff8ba641f83f5c9",
 					"text": "Studio: Unify settings and streamline the More menu"
 				}
 			]
@@ -726,19 +726,19 @@
 			"kind": "improved",
 			"items": [
 				{
-					"sha": "2aa8e5d83100779e77cec86b5bb54c096f495b4b",
+					"sha": "cff1aca2e90ab40beb8d6e9cd7f7a8d93b4801bb",
 					"text": "Write Godot's per-layer resources several at a time"
 				},
 				{
-					"sha": "decffb101551a8195156cd25c1dd5936f98d07bb",
+					"sha": "a97230b30d5c908019dfcf413e70426b5a2ac75c",
 					"text": "Write project folder images several at a time"
 				},
 				{
-					"sha": "e9b94c8de97ce29af9c0952d243cf90e4cff4f41",
+					"sha": "e080d35b777f7d28d941aa4f04ea1fe0486f3932",
 					"text": "Build a project folder export once per publish"
 				},
 				{
-					"sha": "64e2649702e6da1fe86bc11ccaf205ad2e9c4fde",
+					"sha": "9a9e61d242518d6e8aea58b7a557990c23327cc7",
 					"text": "Skip rebuilding an unchanged character for its project folder"
 				}
 			]
@@ -747,1599 +747,1599 @@
 			"kind": "fixed",
 			"items": [
 				{
-					"sha": "6a6f02c6e967f0968db82570c4f92589d9856480",
+					"sha": "fc85dd751acf9f9dfc6a25bf2891c93e4f057266",
 					"text": "Studio: Preload quick ZIP code before an update can replace it"
 				},
 				{
-					"sha": "d87ad33c0ee44c52ba31706a5433bdd3faa5617a",
+					"sha": "10c7489682adffd7239a196acda64c97e5cbefc7",
 					"text": "Report: Describe the failed download without unrelated context"
 				},
 				{
-					"sha": "97b89ff99f5dce1cabef94e57f571b8d6df23401",
+					"sha": "f15da19379c58a0cf1d40e3680bf0d87d4b94359",
 					"text": "Export: Guide quick ZIP users to reset invalid settings"
 				},
 				{
-					"sha": "0fdf7ddfd61287d1e43e597708f9bd64ad6dc426",
+					"sha": "fd109bc250350677fa6b4c7b6f38f380730e4dd5",
 					"text": "Studio: Preserve actionable download failure details"
 				},
 				{
-					"sha": "a8f2b3e162e5c90c2528bb6eff1b55a38f03359e",
+					"sha": "912aeb22b532e2efdd0cf87fdcd8a05d56ac460b",
 					"text": "Project-folder: Recheck every unwritten runtime file before dependent writes, and guide fixes"
 				},
 				{
-					"sha": "c42acf677dde190e4a4a275650bfa2f2632624dd",
+					"sha": "44a66138856f215aad83712c98abc38662bfe162",
 					"text": "Project-folder: Recheck kept runtime files before dependent writes, stricter Unity stock sheets, guide fixes"
 				},
 				{
-					"sha": "5df70c57c633ea2b1f879c42e85aab968c5693c2",
+					"sha": "5926b72b18215fe3c57ef3b3ea973ff6bb2aee75",
 					"text": "Project-folder: Per-engine manual steps, Phaser placeholder guidance, and untracked Unity sheet settings"
 				},
 				{
-					"sha": "27fc9314d1d38df7353a30380c5c9d53f5595742",
+					"sha": "5c8c8adaaa4a11fb2b9802cbd1393f219374db06",
 					"text": "Project-folder: Protect edited Unity sheet settings, settle kept runtime edge cases, and say which engines need a manual step"
 				},
 				{
-					"sha": "ad104f59f92122ce49fd32e8c26ab8279c655b24",
+					"sha": "1e4b70b9460825391ff128f1be5e7ea283a966de",
 					"text": "Project-folder: Read kept runtime files, check the floor first, and protect edited Unity outputs"
 				},
 				{
-					"sha": "8ba84f9efd15ff42af8741e64bdb41b85f9fc34e",
+					"sha": "ff8564e97f94c62b265de32419396d41cfa79afa",
 					"text": "Export: Give Phaser AE scene files imports that resolve from game/scenes/"
 				},
 				{
-					"sha": "9d06cf07e4585d66ab67ac5db59dbdbca2ca2dda",
+					"sha": "c76326b1f99e73d0ec261ac2d62f4e4963da8b64",
 					"text": "Give Export and Settings sheets one shared size"
 				},
 				{
-					"sha": "a3ee2edda46a7b243aba28ad767c8e86a37a2b65",
+					"sha": "9a715e28f594a9c1339d55f61b3d9bd9b33d2bb8",
 					"text": "Show the Brave flag as a code block in a note"
 				},
 				{
-					"sha": "3c74a0a0be028e1fe165ea3a43b29c94beb56747",
+					"sha": "fde124b8d648f049a298b7620444acd0bc64c300",
 					"text": "Keep a character's material order when an item is derived again"
 				},
 				{
-					"sha": "56a707cbcf1e854f0f996de64034da822a085520",
+					"sha": "182b4c5946c3ef709b6fcf8891ee6c2b49b28640",
 					"text": "Keep the Project folder card within narrow screens"
 				},
 				{
-					"sha": "7b849631604add712daff90bc080dad09f96fd87",
+					"sha": "78fef2907f07ec2fc014c99db75eb5ec498a1d04",
 					"text": "Put the linked folder's location on the card's second line"
 				},
 				{
-					"sha": "ae15e99cf8196f9705e4edbb3bfa9b4766e4b9b0",
+					"sha": "fedf7f9972111b082161564dc447afc796a1fc5d",
 					"text": "Say when a project folder link check cannot be read"
 				},
 				{
-					"sha": "d83cb99949d9f8cfbf201ef9c986fbec6c33abb7",
+					"sha": "8f5fb48ce8f862e44cb40dc1153c655e07eea56a",
 					"text": "Count this tab's project folder link changes per character"
 				},
 				{
-					"sha": "e702a8b742dadb58adacbe723a54718a8a1515f2",
+					"sha": "c05676aacd7c35791cfb13ca6e8dcacda74ebcbc",
 					"text": "Let a stored answer and the folder's own manifest time decide"
 				},
 				{
-					"sha": "718e251d9e073a41206e9ada90e80a22089a2d76",
+					"sha": "1f3fe06dadce50956abb205967c5051ae3f6146b",
 					"text": "Reuse the export time during approvals and finish the first check"
 				},
 				{
-					"sha": "e6f3b21228fa290a7351a2fce0cf4465103d8fa4",
+					"sha": "c38fa5a80ace0694970d3b7c07383188a21c962e",
 					"text": "Let Try again match the folder's manifest and keep the first-link offer"
 				},
 				{
-					"sha": "a7586e8aa1fb79978f1efcde7464c3fbdfbf1e6d",
+					"sha": "015f418f0d210f5079ca72ca71fa52352900222f",
 					"text": "Keep the first-link offer across reloads and offer Try again when paused"
 				},
 				{
-					"sha": "82010399626f5f3baf78d69f2d1932786388381c",
+					"sha": "3031c5e479d57c5e9fb2924530fc8ebf0bdc6fe0",
 					"text": "Check the record before skipping an unchanged project folder build"
 				},
 				{
-					"sha": "f05417042836fcc35c576493fd1f7c6e637ce170",
+					"sha": "8c7bdb2704c5b8d5a65a71188f4bf5808099c6e9",
 					"text": "Keep the first-link offer and export time until answered"
 				},
 				{
-					"sha": "78f2b4b081e942753abab3ca06e41b8d5dc3d0af",
+					"sha": "80a34b9a293352ff6f5800307ab2c44fea76070a",
 					"text": "Keep project folder problems until a publish checks the folder"
 				},
 				{
-					"sha": "e1bc97e7f6d190e448bc20612ad10cf6de848a11",
+					"sha": "264c4753d9d2ae2b76cf97487c8373867bfc1961",
 					"text": "Scope project folder problems to their link and character"
 				},
 				{
-					"sha": "e41330f5167b38595acdfe17946261cfe688972b",
+					"sha": "0fd4eafdfd2da7ea7022f97a8f8c6e17596201f8",
 					"text": "Keep each character's project folder problems and queue apart"
 				},
 				{
-					"sha": "a4dcbaa1f7eda51e96157a19dd4e9d92dafa0716",
+					"sha": "e1c7d862dabdb08b6e1db3faa59e31b70efb79e3",
 					"text": "Publish each character from its saved state"
 				},
 				{
-					"sha": "ac987564f0d4f8c6c6bd446835747ca6afff0e2e",
+					"sha": "c78cf17e7a82a8b5506fa19c43f7ab90325f57c9",
 					"text": "Close remaining project folder safety gaps from review"
 				},
 				{
-					"sha": "c870ed7f9191e8b6b9f01a8dad0dff5a7d49d9a8",
+					"sha": "90747519c8acffc5711f2e35f83aab6c8f98c9f2",
 					"text": "Keep project folder approvals and status honest"
 				},
 				{
-					"sha": "5254d500ffff61105b30a08090a72a6714803ba1",
+					"sha": "28ef5c3be4fc71a3b72b08480abb30c44c37f5ab",
 					"text": "Recover a recreated project folder and keep focus visible"
 				},
 				{
-					"sha": "eb0e6f457bc52397a3ca554724b2ec6d9fcdd0f8",
+					"sha": "7212422e3c2171785cfac0bf339f2c0c831c1d8e",
 					"text": "Close project folder races found in review"
 				},
 				{
-					"sha": "62103bddb5793f7dc44ec6cec8b10a7d71a40744",
+					"sha": "b4d83d804360f065b7bf32108b36b2c2925c30ea",
 					"text": "Separate the project folder in Export and tidy its actions"
 				},
 				{
-					"sha": "13f54cd9796d591893fbcb0a40fbad909f1ef451",
+					"sha": "a7be79b1addf8434bff144bd51e743280c879dd8",
 					"text": "Let users retry after moving a folder out of the way"
 				},
 				{
-					"sha": "323e9f7f735f9afa8afad6c9c1852d0543af848f",
+					"sha": "fd12eb71302197ed0e906c962b4bc8567d687ac8",
 					"text": "Never overwrite user changes in a linked project folder"
 				},
 				{
-					"sha": "2df3bc31fb3b46f1d92327551ccc6dd306fcd8d0",
+					"sha": "f12adf7cede51aeea0eeb529ee9f66c18c81070b",
 					"text": "Harden project folder publishing after review"
 				},
 				{
-					"sha": "6b49d01d9fa8410ee6b0f19583573995675b702c",
+					"sha": "a75a67d3d740f87a772533c5c43ea5f5838e46bd",
 					"text": "Studio: Keep right-click for attacking in the live views"
 				},
 				{
-					"sha": "2566834bc4caa202f229d035410337d205530b57",
+					"sha": "ff8fb7d68e7f23bd8bd9f8dbf96c06082e40ea26",
 					"text": "Studio: Name Walk while attacking in translated Export hints"
 				},
 				{
-					"sha": "acb38cc1db0d31a7fdad51a9bc3e8319ce460de6",
+					"sha": "e7213105c7b4f959612932249006d7ca51345a68",
 					"text": "Studio: Keep browser Back inside character navigation"
 				},
 				{
-					"sha": "ed4652f57354f541830d9408f0b0048fe2b4b33c",
+					"sha": "081a014d238bb57703cf1439efe87d0b1b11bb53",
 					"text": "Studio: Dismiss onboarding tips from the full callout"
 				},
 				{
-					"sha": "7a3dd9cb56ad00ca5918effcfeb585158b1538b9",
+					"sha": "001e63509c7628dbeb73fec5d29e2abccf1e5334",
 					"text": "Studio: Fit the Adjust frame preview inside narrow sheets"
 				},
 				{
-					"sha": "dcbfe1e62079c29fd9041942f8860e07c011d176",
+					"sha": "4234929edb6681fadcb3a3b110082c1844d4408d",
 					"text": "Studio: Keep Adjust frame controls compact"
 				},
 				{
-					"sha": "9688fa5118b1452c8dfecddb5cce777521ea70c1",
+					"sha": "7235b819aaa34b0ee5a27c0a3dece87d7f80505c",
 					"text": "Studio: Hide the slot drag grip until a slot is held"
 				},
 				{
-					"sha": "8059a4dd212037bbae855926f3f8582dfce5b141",
+					"sha": "dafac5c3cac34ff5bbddb2e055ac631b3370f19f",
 					"text": "Studio: Shorten the shared item fit warning"
 				},
 				{
-					"sha": "150e3b73b8ebbdfb5c9f436c3d6499090a49cd08",
+					"sha": "d6f374745ae6dd18afe739fa7c41d4b0ab99340a",
 					"text": "Studio: Prevent shared item tiles from briefly duplicating"
 				},
 				{
-					"sha": "21c4cdddfffca27eee0e6ab92c5aac9a77d4c875",
+					"sha": "6f3a20efbae649c51bc1b61affa8451248523ef8",
 					"text": "Export: Settle Unity actions and stopped Phaser scene loads"
 				},
 				{
-					"sha": "92f477cc970d1c170453e2deb62351cf3afdc1a1",
+					"sha": "69287468b258a90394fc6f41efb76094f8a3ea7c",
 					"text": "Export: Hold the gait pose through layered action turns"
 				},
 				{
-					"sha": "518a8eb09ba821d45875663348774cb13be02109",
+					"sha": "7bb021d3f9248f7f59f72d0ae39e81cce02653fd",
 					"text": "Export: Preserve translucent Phaser palette colors"
 				},
 				{
-					"sha": "979ce829f7c26fc245cafc19d4f4041046accdac",
+					"sha": "64179b9c678f2e496a7a8ec645e6b8a266ee5bf3",
 					"text": "Export: Let the Phaser AE actor own the doll and match colors exactly"
 				},
 				{
-					"sha": "0c9c8ed17fa0f206ec57694be27c52228dd7a064",
+					"sha": "a844bbc31e3e98112e1436bdcc9daa32113a1161",
 					"text": "Export: Draw each Phaser AE doll as one aggregate actor"
 				},
 				{
-					"sha": "342856366d70025a7538ac6906b7f2217f58a018",
+					"sha": "308de500dcf9d0c6f6bd2e473fffb1e5f851ee4a",
 					"text": "Studio: Drop the meaningless dot from the Colors rail"
 				},
 				{
-					"sha": "e0e50f611ea0070a29b40cfe32545d19b910e8ef",
+					"sha": "83ac29af80aa998b00067dc7d23c4e937b30453c",
 					"text": "Studio: Preserve rider equipment during mount occlusion"
 				},
 				{
-					"sha": "74fa2767bf094ccfc1ac1f1b2bcbe8b0d6e09c14",
+					"sha": "55e14b94e4cc55293fb2cd9b8b222df785acf33d",
 					"text": "Import: Give the color floor a real job"
 				},
 				{
-					"sha": "549c72e07958fc096578403b7e9be6a977c225f9",
+					"sha": "710bf91526faba48496cfce2056c2807a090ee6e",
 					"text": "Import: Judge each standing cell on its own palette"
 				},
 				{
-					"sha": "05ea8e3a3f0e0a4896d5250699d7838248150964",
+					"sha": "4de46346e249ecbea125652b582296d18d0d8a05",
 					"text": "Studio: Draw rail icons at 24 px so they land on whole pixels"
 				},
 				{
-					"sha": "77c0038b944b8cf57fd3c409958f2907c53b05c9",
+					"sha": "be752775964927de7981950f9f48afc55052c2e0",
 					"text": "Studio: Occlude rider legs behind the placed mount"
 				},
 				{
-					"sha": "0f9a6b562035ae71e7a1bcfa154eab8863669798",
+					"sha": "17420b475d895a550491cff45d82c1e987f86b49",
 					"text": "Play live control sounds on accepted presses"
 				},
 				{
-					"sha": "63a675bff35f2dfac5c46629cb7469928531e381",
+					"sha": "c8ee95aee4837d4546c25c97a6b03debaac5b975",
 					"text": "Studio: Say character in the Export tip and more options for both menu icons"
 				},
 				{
-					"sha": "6bd8d9e51174e7bb5bb9df627d283dccf764a80f",
+					"sha": "bf21d9c8d6dd98497447afeb0a57b512a4a57ca3",
 					"text": "Studio: Keep tips off the key field and behind sticky headers"
 				},
 				{
-					"sha": "9ba1570dc486f16940aa178207d406a139e2b6a3",
+					"sha": "62538157bda19d0cf1b41905ccd526b4ab656061",
 					"text": "Studio: Point Add gear at the slot +, and harden tips from edge-case review"
 				},
 				{
-					"sha": "5c3900eedc510dd6ab47303b44594a9023a0fb2c",
+					"sha": "0dbf1fd8949c70571d240e0ab482bedfb6b855e6",
 					"text": "Studio: Keep demo tips clear of the character and replays immediate"
 				},
 				{
-					"sha": "e2640f11c2a3886b257b9c0b4a5607e102324842",
+					"sha": "1b2f44c2a372d4f029a0594fef91a986bb2beb09",
 					"text": "Studio: Demo lock reasons read the same way in every menu and name Make an editable copy"
 				},
 				{
-					"sha": "e301f439ea1e000384dd31adb40118e81796e17b",
+					"sha": "afc022fe0d82b159b4a79e5e15867d2b30097968",
 					"text": "Studio: An item's menu keeps the same rows worn or not, with Recolor unavailable and saying why while it is off, and arrows reach every menu's unavailable rows"
 				},
 				{
-					"sha": "c3651e046dea9e656fc3bd1adf75b28bff118f99",
+					"sha": "f3b8b245d532628afd5cf07b647500e2c2953d60",
 					"text": "Studio: Two-handed tiles use a centered fist icon, and outfits saved on the demo are deleted (asking first) since the demo has no Trash"
 				},
 				{
-					"sha": "b1841283c6270a78c822ee707df300988abfbee6",
+					"sha": "a151527d9907afa886dabcaec436481d85c73460",
 					"text": "Studio: Every Move to Trash hands focus to the row that took its place, else the one before, else the list's own fallback"
 				},
 				{
-					"sha": "37eed94099b915da6eeaadef7888871dc426582d",
+					"sha": "7295974977adae60b2ab1a588e3447851e5aa200",
 					"text": "Studio: Say Move to Trash for everything the Trash keeps and Delete only for permanent removal"
 				},
 				{
-					"sha": "139b47cf7dabf4b1d1c7ddc17c195304a5187464",
+					"sha": "65e65fddc56e8ac7ec3af15e48243fcc123787bd",
 					"text": "Studio: An outfit in the Trash stays there across tabs, Undo and reloads, restores fit the character as it is now, and outfits saved on the demo can be removed again"
 				},
 				{
-					"sha": "9b26723c32ac03fbe7ee034adeafac5f4ecbe7db",
+					"sha": "054407917748e11e6e44d3ee8ee29cdc1ab0cece",
 					"text": "Studio: The header character picker uses each character's own menu instead of duplicate Rename, copy and Trash rows"
 				},
 				{
-					"sha": "0a9f12c9672ca1f79cd700028b4633f76eb1e3b7",
+					"sha": "58018c1f33b0d081ae809d8e263fcf8c235f5ae8",
 					"text": "Studio: Move windows stay with their character and pick a facing the move has, menus close on Tab, Items lists each item, State capture asks before Back discards, Make editable copy keeps the item open"
 				},
 				{
-					"sha": "96416d7e417da37fb559ea7c6c35440924e8750d",
+					"sha": "ed9384ebbf4e69676d69f8f2762308bf082bf58c",
 					"text": "Studio: Make editable copy, no Wear row for other characters' items, and the demo says why missing moves cannot be drawn"
 				},
 				{
-					"sha": "4bc08fcc3bb2741d32adcbb3f82d18552f7099da",
+					"sha": "c62c30126ce51f031e4fb6e809cb6018d1aa3b5b",
 					"text": "Studio: Window menus close when Tab leaves them, and Rename, Move to Trash and tools return to the character window where it was"
 				},
 				{
-					"sha": "09223dbeef9612c1570fb1af5726360d69ecb3a0",
+					"sha": "22c9ea60af4cbf84d392a1a43f2036893e62d2ef",
 					"text": "Studio: Demo details load without their artwork, and Rename stays in every menu (locked with a reason for the demo)"
 				},
 				{
-					"sha": "0f938bd8f4f592baa32968ade753a53cfa5d8c6b",
+					"sha": "4ee236dc621edab297fb8da01a0f6d26752c4038",
 					"text": "Studio: Character window follows the live character, keeps its sections when artwork fails, restores its place on Back and asks before Back discards edits"
 				},
 				{
-					"sha": "a26703ceadeee3cbeb75e3a9994f8e94aa223acf",
+					"sha": "d0360804bfcef0517886a0832c0e89eecaca1ca6",
 					"text": "Studio: Window sections keep their own layout (Outfit's two columns) and an empty scope takes no room"
 				},
 				{
-					"sha": "211841edaffa1275345cb2c00deed0e8fc3ba481",
+					"sha": "38cda80da541b11ec81d4bc0d3357964a76201ca",
 					"text": "Studio: Two-handed items still offer a copy for the other hand"
 				},
 				{
-					"sha": "7b291c5e1f65d078300c3a9d3e75bf558506b362",
+					"sha": "98a75741a62e8e451e6853c5a832bff989d856b3",
 					"text": "Studio: Hand settings lead the item details Outfit section"
 				},
 				{
-					"sha": "5917ad4d1acd91adca388ede53747b86cf9a1a70",
+					"sha": "6b134f7f283a2f20fb5f38f6a91b02b4405e91d2",
 					"text": "Studio: Facing switch grouped under layer order, outfit turn arrows keep still"
 				},
 				{
-					"sha": "a869efb980649a21e15bf8646582f11fe973c93e",
+					"sha": "7ace46dba3f2c7d5b74cb96d04c1a0068b32335b",
 					"text": "Studio: Layer steps judged in every facing they change, Reset only when changed, clearer slot layer order"
 				},
 				{
-					"sha": "c19156d808ce18b113e146f71153fa58c20703bf",
+					"sha": "97c2c5c4fa9c070f007ff86a1c2439ffbb669927",
 					"text": "Studio: Layer number counts only overlapping layers, icon layer controls and viewer mouse buttons"
 				},
 				{
-					"sha": "144a2424529d0a585f6e067557150973fee6a1a5",
+					"sha": "11cb8c43b83ad9f33669eacd25de7643722ff733",
 					"text": "Studio: Viewer previous and next beside play at the bottom right"
 				},
 				{
-					"sha": "10eacb350fa0e7fb37a67edff7b3f4000fd48653",
+					"sha": "95ebdd6018927f178ce8c2648da7e241ddaeba62",
 					"text": "Studio: Viewer arrows sit square above the bottom controls"
 				},
 				{
-					"sha": "afd704ef8d2218752e0af524c65565ca64838448",
+					"sha": "9953424bca2180f1a5814639087d239eb025fb5b",
 					"text": "Studio: A simpler viewer that plays the move, and menus that open inside nested dialogs"
 				},
 				{
-					"sha": "f613e08586c1b2605992de887706fdb9bb6d7ec9",
+					"sha": "48a087fbf389bfe8fb13edd63c043d3628a06a28",
 					"text": "Studio: One set of viewer arrows with the frame as a picker, and right-aligned layer order"
 				},
 				{
-					"sha": "cc3c3563d3e1666af2e537e232eafa0e7d222adc",
+					"sha": "9e2e57f3d230e80fe674c3c9cef53ef844546849",
 					"text": "Studio: Seamless facing strip with one fullscreen glyph"
 				},
 				{
-					"sha": "f17dab1356cf22752c57088b756d967ed9be76e8",
+					"sha": "feb64f180eedea52ccf368b6d3104afa5279580a",
 					"text": "Studio: Move picker in the item header, named fix views and no generic billing notes"
 				},
 				{
-					"sha": "c09f30baee11334b9cad623fe4b3ec33c10f7dde",
+					"sha": "4faf6d33cd7b71d71f5547442d3f11bc39b9d1d1",
 					"text": "Studio: Facing where it matters, a Details review dot and one section open on entry"
 				},
 				{
-					"sha": "430056584dc5a8393dd592cd454051eaaffac188",
+					"sha": "8a0c467307af3f37b7ce26f44e8038d106e8b7b7",
 					"text": "Studio: One-line item header, clearer missing views and shorter item copy"
 				},
 				{
-					"sha": "ba0160b8f87c361234a0684aa036d267cc3d0e26",
+					"sha": "a0c70bb5dfca750aa64bc434080a6b6cd9bfa7c4",
 					"text": "Studio: Stack the item Outfit controls on phones"
 				},
 				{
-					"sha": "ee7d306c9404fa194b155d0bc587352507cacbaf",
+					"sha": "f533fe3dd3208c9f68b0916dac1b48b330e15d35",
 					"text": "Studio: Finish the item details review and record the study"
 				},
 				{
-					"sha": "583ebace498c43859a8d1c8fd91916d428e55a58",
+					"sha": "c344108bd47909c63c434a129f6fd95fcefe881a",
 					"text": "Studio: Settle item details focus, header room and the fit remake"
 				},
 				{
-					"sha": "96dae7e2646d4ff5f4f4b51858e5912c4279e534",
+					"sha": "93b74f9173167e082574bf7b9843d9972cfe2e28",
 					"text": "Studio: Keep item details in step with its view and layer steps exact"
 				},
 				{
-					"sha": "53153775b4670c05f43ea2318b12de0ae91ee84c",
+					"sha": "f563dbd07eb92928e7733b374409abd20be58371",
 					"text": "Studio: Pair the creator traits wherever the column has room"
 				},
 				{
-					"sha": "3a06a5c77d758c066778abd6bf1a99743a590ab6",
+					"sha": "7889ea57cf4d2244d5bf4e97cc8b6544209b4ad1",
 					"text": "Mute audio in local agent and developer modes"
 				},
 				{
-					"sha": "85d5aa83aef88127f233bee56f70497701cd98bb",
+					"sha": "4fe34bdf98bf39a7d1be8d826f0bd574d831770a",
 					"text": "Studio: Fit the New character form on one desktop screen"
 				},
 				{
-					"sha": "448f49921377fd73422094dc11d468e2bd652386",
+					"sha": "b2301145d18ff87d63289cf5e8d043b70abb5f18",
 					"text": "Export: Correct agent doc facts and the recolor example"
 				},
 				{
-					"sha": "6945bc0120e00f2c82424cb0e53a17ac7fb0cd5b",
+					"sha": "64b1cfebf4602ba54c6473a25e6d1a26152a3ca3",
 					"text": "Studio: Align dropdown carets to the field edge"
 				},
 				{
-					"sha": "fde65951bb4e8df71a866568af86ee4a738dbb86",
+					"sha": "10b38468503f887ced5fc4fc299b57d549c9c0c9",
 					"text": "Studio: Mirror the panel and top bar insets"
 				},
 				{
-					"sha": "65cbd59cc89aaaa4a5374a29cfaf17d647482819",
+					"sha": "dfb12cc11b3778843a4726a464b9138fe3dfad66",
 					"text": "Studio: Align the top bar and dock the slot rail on the panel edge"
 				},
 				{
-					"sha": "3efc382b719f4f600a3f7a9f20120e18956d91ac",
+					"sha": "ed4e1feb956c12ca7bae49f02f601776231fa44d",
 					"text": "Studio: Use the recolor cue for every Random control"
 				},
 				{
-					"sha": "ac9c924d64dc2cc9ad0a2cf2293b290b8db58e8f",
+					"sha": "f8288379e8ad0d8753febb93a2f1bb0f4e3035d4",
 					"text": "Studio: Use the equip cue for look and item randomization"
 				},
 				{
-					"sha": "a8263ab781a0f2163059352857d0e3d0163e1a63",
+					"sha": "c2ac6a09ff052c4ba30ee91c15262d3ac378669c",
 					"text": "Studio: Use one new character action on selection"
 				},
 				{
-					"sha": "906cb098eb82cc7c743f429897dffc65bd3864c8",
+					"sha": "32f21ade873fb231215e2cde010b916d2607ebb6",
 					"text": "Studio: Fit top bar actions before the first paint"
 				},
 				{
-					"sha": "268e077a86ccc12255740760758e4540ac643539",
+					"sha": "f8feb0bccc449ed858abea345078ad143dfd0ed5",
 					"text": "Studio: Animate the customization panel for its full duration"
 				},
 				{
-					"sha": "a960b85e53940f22a348169c5db1563d0b606b8f",
+					"sha": "d2cebcc7d8a3f5ad8c01153db9a6d4e3b8b81d27",
 					"text": "Studio: Keep the current screen open under Settings"
 				},
 				{
-					"sha": "98cbd8e46008d20fc952ee0ce205fc09317422f0",
+					"sha": "542160604db7120aa63c1f40fc3538b1656646e3",
 					"text": "Studio: Show Audio only when a channel is audible"
 				},
 				{
-					"sha": "ae3a0b5933eefa8314e43a2c7e691c1fa2b0613d",
+					"sha": "355e44bd719f7682d913e6f28940f202dd57b65c",
 					"text": "Studio: Compress the import notice steps"
 				},
 				{
-					"sha": "9beb4a287f8d3390665b5c7baad06f5ec8db3fbf",
+					"sha": "2e3187c2fc8ed053d70e3ae65daff9169e27e1d6",
 					"text": "Studio: Set the import notice steps like instructions"
 				},
 				{
-					"sha": "aa78d521c34a65e6c23ef673838c685446d1ef63",
+					"sha": "9b70f33941e5358e8e9461f02e6e0dda2148b5d0",
 					"text": "Studio: Name the import notice's buttons"
 				},
 				{
-					"sha": "2f3d846a06668202ced025e7c4624f2efb087549",
+					"sha": "6fb428594a36526010ac1d368b23c9a1bc0e6a98",
 					"text": "Studio: Clarify the character import notice and setup switch"
 				},
 				{
-					"sha": "67b87224fdad6134ce014ff76dac1ffe10f8fd4e",
+					"sha": "86682c569293dd94d02ece6e96339d3d97d700eb",
 					"text": "Studio: Keep Audio on every app top bar"
 				},
 				{
-					"sha": "2993a69313e26adff4beccf24331e1d89305cae1",
+					"sha": "9dcdb0791003995a1feb80288f2a97fa8d4f3611",
 					"text": "Studio: Show Audio when either channel is enabled"
 				},
 				{
-					"sha": "ea8978e7b82942440b6307dc80321bb3bf33b3c1",
+					"sha": "d27cac6be2ad2a0ed8205339ed4cc985fa813ab9",
 					"text": "Studio: Raise the default audio mix for phone speakers"
 				},
 				{
-					"sha": "1e978a1fe9bb425edbba6698cce1c7590475e976",
+					"sha": "ad4161bef21a4996baf60ec0300b0eef733edb8f",
 					"text": "Studio: Use a padding-free soundtrack loop"
 				},
 				{
-					"sha": "4618c8af7f76600b490e2e0ec51fb7b471894d1f",
+					"sha": "dd7a97e5af0585fb4138955272a56b819fea2013",
 					"text": "Studio: Reduce repetitive audio and smooth music loops"
 				},
 				{
-					"sha": "59b0361af3d19897fb2b9422904c68fb399e4699",
+					"sha": "d00dfec9ce9fe32f5050071401bd1d5989094f42",
 					"text": "Studio: Calibrate audio at the slider midpoint"
 				},
 				{
-					"sha": "a52be7f9986edac5607bae301f401d8dc15bf7ad",
+					"sha": "b6801ec3d0378cd31773fda9c77e8a9ad0c26185",
 					"text": "Studio: Combine audio controls into channel rows"
 				},
 				{
-					"sha": "b8e2eda5d7d8feec09487c1e96efcb4526510a10",
+					"sha": "82b9a9390345a7651cb645f9c1d1a05238b12ca8",
 					"text": "Settings: Avoid search autofocus on touchscreens"
 				},
 				{
-					"sha": "a59544c33165c8e88c239a10d0d988d98dec1ed0",
+					"sha": "7bb23fd499030d083eddf8da3d09caf050c3043d",
 					"text": "Studio: Defer measured element size updates to the next frame"
 				},
 				{
-					"sha": "2bc4b8772b55c5b30eb1130ed233d6c1dd120c5e",
+					"sha": "1b51f9c5bb3b2382bc1518b0df7c52f6b8fc333e",
 					"text": "Studio: Fit appearance labels in phone landscape"
 				},
 				{
-					"sha": "2aaddf630cb20a0a28a53353051b0c9f290e0e41",
+					"sha": "f88097e4f583af2b407502dfd58c2c86d89de264",
 					"text": "Studio: Fit appearance labels on narrow screens"
 				},
 				{
-					"sha": "48b924272a6f2c263a37bbeccd45334429b6cba0",
+					"sha": "743a232eab1545f120de7c9b25d8b50d7c0758f2",
 					"text": "Studio: Match appearance segments to the character creator"
 				},
 				{
-					"sha": "0661567f5e96ce247197f3cb626ddbc233cca49b",
+					"sha": "903c532ddd30023c51ea7c184b1f248a8f6eeb4e",
 					"text": "Studio: Preserve useful results from partial appearance edits"
 				},
 				{
-					"sha": "8be0b228460ab95c48ae3114d70b20e657ce9394",
+					"sha": "83bbd1d958fdcfa36d7cb657abb667dfb33e53ab",
 					"text": "Studio: Keep appearance actions beside rename"
 				},
 				{
-					"sha": "c2f9fc45640eb76c067a514cb792bab82bdcf19d",
+					"sha": "68c690258e47e539cdaf15c8cc2b21b97b590b6f",
 					"text": "Studio: Edit imported characters without standing artwork"
 				},
 				{
-					"sha": "80611eb8a1bff267b8aa96f4e9baa2ec8dadefe1",
+					"sha": "b3d04eb6fa023d9e270e0eabc7910f7e6db14f53",
 					"text": "Studio: Keep stage notes concise and Preview controls fixed"
 				},
 				{
-					"sha": "caf0cd796e6f9479c37568280a6e232ee7de4c6a",
+					"sha": "61fa354c5744a90f6f5765ec559a854e11b48e75",
 					"text": "Studio: Anchor live view notices above the panel"
 				},
 				{
-					"sha": "0b4672fb27c785d4f932e07ca9c00d1a49efc9da",
+					"sha": "30dc7319e207f260dc1d4c2b1c76387baafb26e8",
 					"text": "Studio: Align toast action buttons"
 				},
 				{
-					"sha": "a4c68a8d670919dffa0ec37dba1709e7f2d2a1ca",
+					"sha": "a030874c15eed7b2914eef9d89069c72906a69b9",
 					"text": "Studio: Keep expected live view gaps out of toasts"
 				},
 				{
-					"sha": "90bbbcc37d59172a17a0c39eda7c4b899a3b1d18",
+					"sha": "e4dfb9c769c322632f61be6ff538d98be95929f1",
 					"text": "Studio: Allow playback while editing seat position"
 				},
 				{
-					"sha": "027b7a1fdc2e24c296ef966a679e0bde564e3d49",
+					"sha": "f7584a42cb66723cde6638f6bc7647c918da0c2a",
 					"text": "Studio: Align seat controls and pause while editing"
 				},
 				{
-					"sha": "f17148d31d92c8cf6e749d059092800841ee8d4f",
+					"sha": "48aedd985ef147b7ba321d7c74d3f9a7027252ac",
 					"text": "Studio: Keep seat editing on the selected direction"
 				},
 				{
-					"sha": "7191677086f4ccb817dabd7cb72e292936309676",
+					"sha": "ce22c0594093c16c03a4993587a2c1ff916de5b1",
 					"text": "Studio: Make seat position adjustable across character poses"
 				},
 				{
-					"sha": "a605c89966b30ac0ba20e2e45c9a67d64d8427af",
+					"sha": "8e85be57c072bcbf1b3865d4dfc0c79a202f9517",
 					"text": "Studio: Make the rider seat editor discoverable"
 				},
 				{
-					"sha": "d242c0fc9b482c3d537a0a4cd6d68e90724e4360",
+					"sha": "d128691d2a7f6d039f7678693c3ca19e1486eede",
 					"text": "Studio: Stabilize the mount direction dropdown"
 				},
 				{
-					"sha": "a1ce680c863c0dbf227ffc7150c61c965b2b8b92",
+					"sha": "89b254ac79b93a4202f76a5474867e82bed865c9",
 					"text": "Studio: Keep the Wardrobe search clear of short-sheet layout"
 				},
 				{
-					"sha": "9e3898ae0b55731d9b00565f7ddb8fcffc35912c",
+					"sha": "c72c33ac59338ce1c9a63734b47a431b5cd3e373",
 					"text": "Studio: Keep the list spacer out of resize observation loops"
 				},
 				{
-					"sha": "da5a84771887787b1743f506cf100077f6d02d72",
+					"sha": "b3c8013a9b645dde3616518fc51035bf7c2c9923",
 					"text": "Studio: Restore the Live views number stepper"
 				},
 				{
-					"sha": "2495992fd7d4907d32ecc8c9995cb29d8df9f0cf",
+					"sha": "8c1de5ef460c97a5f6d46326bae5a96d59f98849",
 					"text": "Studio: Align the walk-while-attacking toggle like Show mount"
 				},
 				{
-					"sha": "8094189b6b10e3bfb8c7d666b78839d6ac8e0d6a",
+					"sha": "e497dfed559daae60fa0706b62441ccb4d1dd73a",
 					"text": "Studio: Refine search empty states and placeholders"
 				},
 				{
-					"sha": "8d09dfdea65c8837f94917980e39fa13f06e88b1",
+					"sha": "16b8476b0f411b1c00bcea5df3a6370c09f9faf6",
 					"text": "Complete the real-data gear, hip and seam fixes"
 				},
 				{
-					"sha": "5f491383bd7ee4af4b043fae264888cd93ba022a",
+					"sha": "768404f28df8cc6fde24ca92c7f444bea00b312b",
 					"text": "Reject symmetric waist shifts in layered actions"
 				},
 				{
-					"sha": "92630302c83287f92ab3cc45b3206f44431b8f11",
+					"sha": "f3a1cf5ca493753aae150bd2d851784d67f3a3cc",
 					"text": "Bound layering to the hips and ship the passing sets"
 				},
 				{
-					"sha": "23281e1affe3e991214e579aca216f7df7968914",
+					"sha": "9ce70c026b04646d4ad52537668bc5c92b2c6b1a",
 					"text": "Latch layered actions and correct the split"
 				},
 				{
-					"sha": "292137be29b980034647698878f4696cd87b773c",
+					"sha": "5565fc5b462b7f763a934ec879b591c03dabc64d",
 					"text": "Studio: Keep the renderer failure warning on short screens"
 				},
 				{
-					"sha": "226cace2312655ef6b96858ef3b59b3832e78ca0",
+					"sha": "28c57a84ba7e49108f61c6f455cd10898b6a21e4",
 					"text": "A11y: Move menu focus with arrow keys"
 				},
 				{
-					"sha": "a5c9cf7f6a0c78bd4c432ba85a00870de8cb6ee2",
+					"sha": "8847165afac84c207af20099ba5b7906488d0e33",
 					"text": "Settings: Name each prompt suggestion row for screen readers"
 				},
 				{
-					"sha": "ffbd8398360de82279b15bbb53f78bb46a9e2076",
+					"sha": "fef5b28a0ada161902ab307d03a6ad30563b44f4",
 					"text": "Selection: Split painted cast gaps between neighboring hit areas"
 				},
 				{
-					"sha": "027fe417bb3dd05277100eaba6ac57c950e627fd",
+					"sha": "34ad1af17c516532e9c9872ae0a9018cf90fb493",
 					"text": "Studio: Attack with E and mount with F, beside WASD"
 				},
 				{
-					"sha": "a5c4ea77d3c355ad4e755e44d4a3ba722f82f819",
+					"sha": "f20a91debf2126935719d9955f4214b9bb7911f9",
 					"text": "Studio: Right-align the live game controls with the zoom controls beside the side panel"
 				},
 				{
-					"sha": "470f1ce5d52dbbc3313a441096a501eda4b8d86c",
+					"sha": "08032a04b413e503ffe4b44b2dd05e0b753dbfc1",
 					"text": "Studio: Size Sprint and Mount alike as the touch cluster's utility tier"
 				},
 				{
-					"sha": "a3f3e14126a8455eebce9b9752cedb12810a0cd2",
+					"sha": "6dd740b3d22bdb1bafbb073548bf6f8f65919a3e",
 					"text": "Studio: Keep Jump, Sprint and Mount in one arc around the Attack stick on every screen"
 				},
 				{
-					"sha": "43d7be2eebee8fd30cd8f0de5a300db95b4c396f",
+					"sha": "243aece2d72f77b4f47bff4b34fa9668ee3e639c",
 					"text": "Moves: Keep a Skeleton V3 retry's action when its redraw cannot use a template"
 				},
 				{
-					"sha": "e63b22ec9f2b86c7f4c33f9637c621084f948a79",
+					"sha": "4d5c3abd95007143f2d8936ab4cf8e0cbe3db50d",
 					"text": "Export: Share identical GDevelop frame files so large characters fit the ZIP entry limit"
 				},
 				{
-					"sha": "545a17c60f34aaf5641983c04122c359139599cf",
+					"sha": "48d6565fabb26e6fc8059a67c2b1f5c43c7e83a8",
 					"text": "Items: Flag held and rigid items that lose their fill in posed frames"
 				},
 				{
-					"sha": "977cf9d279f8b1d470fc7848ae5e20326c1b5c7e",
+					"sha": "f4cc83efeb52aca1b620a35bf84810869425bf28",
 					"text": "Studio: Stand the live-view character mid-stage with its whole reach in view"
 				},
 				{
-					"sha": "9eb0468e20128f967ef39900303b81086de7071e",
+					"sha": "094a598594605f5f667e9c6bddf8371ac3a8741a",
 					"text": "Studio: Keep the way on for a shown view the offer leaves out"
 				},
 				{
-					"sha": "56dba56afc688113d16d84317a9ffd43fccda385",
+					"sha": "a21d18fbe9502bfe6b07c1926547bbfa71abd187",
 					"text": "Studio: Make live-view jumps read as airborne and polish touch, aim and settings"
 				},
 				{
-					"sha": "cb6bde027e1d1f4b6ced3a8c73fb9b7f687d118a",
+					"sha": "72f957c80309ab405388c22b9e3996348ae7e7c0",
 					"text": "Studio: Keep every missing item's way on beside a subset offer"
 				},
 				{
-					"sha": "028310068064345c57d9d6c623e8f2ab046e5a21",
+					"sha": "63012047e8815c11ecd381fc216482c16cf705cc",
 					"text": "Studio: Keep the stage note's redraw instruction beside an item offer"
 				},
 				{
-					"sha": "be388cef83c758ed854795c4f737397b04e2ca25",
+					"sha": "65e9330a8ed26bb869c5da69556dd0a6fd8ccc9d",
 					"text": "Studio: Paste raw clipboard pixels into image drop boxes"
 				},
 				{
-					"sha": "551127e6ef054b47b89bd42d4fe660c5c69c14f4",
+					"sha": "d812d362f70dc42e149cb826cc44bc0e635d7f10",
 					"text": "Report: Accept report fields by origin, not shape"
 				},
 				{
-					"sha": "54cd9048214d1373a8170205d09fd2be7db4bfc2",
+					"sha": "9f099f45aef15295de92ddedf00c83a608ecf266",
 					"text": "Report: Show sizes and drop filler lines in problem reports"
 				},
 				{
-					"sha": "d19b865ac7f5900706015c999b6b290fbaeb3fbc",
+					"sha": "3f0b1b02641c5c432c8612b00379e5259281b8f4",
 					"text": "Studio: Keep posing as the default for items on moves"
 				},
 				{
-					"sha": "1b7d707001b77a3ad57ab4b5bc3bd4e6abfdd29e",
+					"sha": "e459c2b4736a7182dfbc500b87ba0b66c1363297",
 					"text": "Studio: Make every missing item view from the stage note"
 				},
 				{
-					"sha": "28ba08eaebc4f903a186b4f01be805fa2ddd264a",
+					"sha": "c575ba6286941701eb13a01fe60dc8b76c177369",
 					"text": "Studio: Keep both touch sticks, scope held input to the stage and name the aimed facing"
 				},
 				{
-					"sha": "71cf2a30da038957fd879fa61bd772e3891c8885",
+					"sha": "07db155a6b2dd38ab3351ec3b0f44693ce3f4e7b",
 					"text": "States: Snap saved State views to the body palette so recolors cover them"
 				},
 				{
-					"sha": "7bc36ad15d875f3709ed2923767f38e28adc0b39",
+					"sha": "d2772cd29bdebac94e7ca9a2aa3b3b0ff2d02b34",
 					"text": "Studio: Give More's dot only work no visible tab shows"
 				},
 				{
-					"sha": "99260cab0abe0ee1096cdc8e459132660ed7ca5c",
+					"sha": "9cf2e2c948c28f8cb4cff8611565523c95ab23f5",
 					"text": "Moves: Don't flash the setup notice while a set-up character's record loads"
 				},
 				{
-					"sha": "9d0238392e9e5565ef4292cb3bad2e8ff2ff366d",
+					"sha": "20c4713f666c50264170ea75e8da17cea02ca05a",
 					"text": "Studio: Leave tab work to the tab dots and match More's dot to them"
 				},
 				{
-					"sha": "36421b821c750ee74670c6eb56646f042eb68cea",
+					"sha": "7ab90fd266f8e56a916a6308a22932967ab3b908",
 					"text": "Studio: Lead the item drawing status with its percent"
 				},
 				{
-					"sha": "accbb7c0be6e114eeaabd2111bc5e1ca0574cfa7",
+					"sha": "2bae1a1afa01286ba060675b3f5d31db3385201b",
 					"text": "Studio: Keep older undo steps reachable and finished steps in history"
 				},
 				{
-					"sha": "3a3ac9e59620fe7eb686de7c39d20e26b363cf31",
+					"sha": "05f00bdbe4d1cfef8907e58290a6cb82318415db",
 					"text": "Studio: Align queued move rows and show live progress"
 				},
 				{
-					"sha": "efb02d411cb9664f6f9843e08088c12cf46e3f5f",
+					"sha": "4325e57e1f3f43ae139f4849fe74da02806353db",
 					"text": "Studio: Keep world keyboard control after a backdrop dismiss"
 				},
 				{
-					"sha": "262f3f9ab938116ba736a804b6ab563b8165a837",
+					"sha": "f5815de05deb4e69be372e4330d7f98b7ba77e91",
 					"text": "Studio: Keep an undo step on its stack until its write lands"
 				},
 				{
-					"sha": "9f14a49504b29ac814624c24b9303ee58353a052",
+					"sha": "66caeb10e8c53fdf08decc4a1d7fb3a04c913f00",
 					"text": "Studio: Show the dressed look in clip picker thumbnails"
 				},
 				{
-					"sha": "0ccefe42b0fb6f10138f3ce3ea0cdaab11473a1d",
+					"sha": "118bf17ca542c77d83e778520ba86e9796978583",
 					"text": "Setup: Keep the rig when setup runs on a set-up character"
 				},
 				{
-					"sha": "7ea8d3892f56df0c5df21bc4a541beecc9e8291e",
+					"sha": "7e117ec27a48d4a69701ce7124a3a0ff3af3ddc1",
 					"text": "Setup: Save a character's move description for free"
 				},
 				{
-					"sha": "4a171df1e1577ce90ee17ea504f69797066f2eb0",
+					"sha": "7130ae28a81c7325a634682c244b52de4cd0884c",
 					"text": "Queue: A Stop's Try again waits while this tab starts leading"
 				},
 				{
-					"sha": "0f8738ddc701c93abb74ff2a45ff0bd132bd1873",
+					"sha": "ddeef046d3da0960d4cd9fa1e2910399a9c9e8a1",
 					"text": "Queue: Keep a pending explicit Stop over an automatic cancel when this tab starts leading"
 				},
 				{
-					"sha": "81f897c93eeff8d692a7906aa60c08acd340511d",
+					"sha": "6106355f942d2af2d7feec7021276e56fe916c35",
 					"text": "Queue: Keep an explicit Stop over an automatic cancel in followers, settle either from a stored Stop, scope the storage exception to its probe"
 				},
 				{
-					"sha": "9d2a8314ba1ab99a0744e1061e77e974dac46a9f",
+					"sha": "d3a47fd09b2a06d316772456b42ca26d9c40926b",
 					"text": "Queue: Let a landed storage probe go on, and keep an explicit Stop distinct from an automatic cancel"
 				},
 				{
-					"sha": "d6efd481ff06ac2085d5df898590f66f85c4f9f0",
+					"sha": "6ccf1e46a8a4b95483692e7ee348f4a7df476b53",
 					"text": "Queue: Prove storage with one conditional submit and adopt a stop another tab stored"
 				},
 				{
-					"sha": "d8dbfb7e64b9e482688e9f6cfb70c3e920efa960",
+					"sha": "b32f9dffe667e1d0ee8eb8accb13dc0d9627b753",
 					"text": "States: Let the State review footer note wrap above the buttons on phones and offer Try again only for failed downloads"
 				},
 				{
-					"sha": "a96f96cf74aae74c48a5046ba5b3263b236520ed",
+					"sha": "089da963a1d1cccd877d2fd5b29c58c562fd9e07",
 					"text": "Items: Show the unposed-view note with its move and view names, and assert it in the UI"
 				},
 				{
-					"sha": "99c6ff7c98522c3b9fe8f239530d3e5adfcefd6c",
+					"sha": "7b7b901d4b72869643ee0cb5ea32aa503a7abdce",
 					"text": "Items: Name a move whose views were all kept without poses where equipment offers show"
 				},
 				{
-					"sha": "0f68a3d2d5c3a0f261dac63aa8e88517b6020aad",
+					"sha": "1fa720988d844a0924c6a67ba58680f2db19f474",
 					"text": "Moves: Name views kept without poses in equipment offers and lead with free keeps"
 				},
 				{
-					"sha": "d30b19503c51226dd9878153433fce301c1d5a1e",
+					"sha": "c56bb5d735964f00a4262a8c0e6f81e272014530",
 					"text": "Items: Lead item reviews with the free keep and fix review copy"
 				},
 				{
-					"sha": "c36559286ccf4c24148bb255e3481d4eca12107c",
+					"sha": "c7442403ccbd777b1e92af4eec3f60efa9fa21ce",
 					"text": "Queue: Return a failed submission to queued and keep a failed Stop unresolved until stored"
 				},
 				{
-					"sha": "b3ca836651f712059dca57e8558187cdcb63175d",
+					"sha": "5bcf58e8ce3587a3195f8bd232897a7d35fad9a8",
 					"text": "Queue: Retry only plain saves, take a stored row as authoritative in followers, and show a saving status"
 				},
 				{
-					"sha": "5549fab8077ab91573956d69e487ddabc846aee5",
+					"sha": "ae46c5d441a5b51096d5ce59e12c1ce44c166a9e",
 					"text": "Moves: Lock Generate again only while the paid review loads"
 				},
 				{
-					"sha": "4af7d6c44b34e865786bbe4a89a3485c12e82b7a",
+					"sha": "55643f508132dfdf6c92f33bf2ae49eff806bc0c",
 					"text": "Moves: Wait for a stopped move's live requests before a fresh paid attempt"
 				},
 				{
-					"sha": "8fa43377c0695745eacfd60c9aae3ef7e3c470aa",
+					"sha": "f6aaa1b24743d160b7bd327774c3549df44a2b78",
 					"text": "Queue: Track each record's latest write, keep unstored results out of cleanup, save locally while offline"
 				},
 				{
-					"sha": "c351f25cf9a73038e66116cfe7250cd2a07e29e7",
+					"sha": "9875a0411c9acd74211cb9a0b0d085e5b932b77e",
 					"text": "Moves: Hold a move review while a view still has a request at PixelLab"
 				},
 				{
-					"sha": "840736d956f36f9917c57f2079be4318e93c178b",
+					"sha": "7986b4e241f9cc94b913b7ff783b9ee41b6cad2a",
 					"text": "Queue: Show an outcome only once stored and save held results without a credential"
 				},
 				{
-					"sha": "072ed9e1c961902ad1a7de9f41ae5cee219015c5",
+					"sha": "bb4ca36e6bf70d9c7a3b9fdb2e04c8010958e109",
 					"text": "Items: Keep finished anchored batches and say truthfully what a retry redraws"
 				},
 				{
-					"sha": "93a8299490eb08aeac417afa794073dc4a5b9a9a",
+					"sha": "e6fddab35004af98dfb5ece32088fc426cc9e6a1",
 					"text": "Items: Say why a later repair batch stopped in the partial review"
 				},
 				{
-					"sha": "9c12c5abb34cf2c05f1ccf685283dbb2ccfe5516",
+					"sha": "e3296c4183c957437161cfd915984fb7517c93af",
 					"text": "Items: Keep joint findings of frames a partial replacement leaves"
 				},
 				{
-					"sha": "8d98df93ecdd4617261ff56c932016622f002506",
+					"sha": "7d7877a77b19745f470260ad1487c19b762b09e1",
 					"text": "Items: Keep storage read failures out of a frame's decode failure"
 				},
 				{
-					"sha": "4f14ec61db3cab5794552dbe22377dada2f82493",
+					"sha": "d7f27089de31ad51bb4fa0c4c5f0aa54d75fec64",
 					"text": "Moves: Settle every frame check of a replay before pricing a free keep or spending"
 				},
 				{
-					"sha": "629075b333086c1f941f4f6f589a4939988f8a5e",
+					"sha": "1235eb802f184fb29b629fdbcf12047c74ba27f9",
 					"text": "States: Refuse a stale partial State save after another tab finished more views"
 				},
 				{
-					"sha": "62a1325d03b6b3ff446c4d42b2e5eed47eee1e04",
+					"sha": "d609383d7cdab5318c039c1da1dbd9504e366b77",
 					"text": "Queue: Settle a waiter only on a stored outcome"
 				},
 				{
-					"sha": "074e94307e3c20b5ff6db0eaa7a75bcd695d4f7f",
+					"sha": "89ae61c762e75b5246f8fd27078637dc6ec9fd82",
 					"text": "Queue: Keep leading while holding unsaved paid results, prune stale held jobs and back off retries"
 				},
 				{
-					"sha": "603ae9fd4f5d2729e7178b2a1eba00712aa2bb5a",
+					"sha": "842b57f2ae9330955017072e1e19574e771ffd05",
 					"text": "Items: Keep a direction's finished pose batches when a later batch fails"
 				},
 				{
-					"sha": "045cf3f85753343189c65e75e1095221d04642fb",
+					"sha": "c3ae9075ae50830788d4a1ec3a45df8b152a56ea",
 					"text": "Items: Disclose suspicious joints on the move quote and keep them in saved checks"
 				},
 				{
-					"sha": "37b22ff7e85708987c99737aa928813c7d94b19b",
+					"sha": "3bc9308b43226b9eecbcad7500cd2801dd17afda",
 					"text": "Items: Show a free Try again when a review draft's frames cannot be read"
 				},
 				{
-					"sha": "abf87df2709deb05229ee1f5aa232930891ab922",
+					"sha": "8638917a58a6673bcdca17182935cd1f38534797",
 					"text": "Items: Name an undecodable frame on its own instead of failing the whole draft"
 				},
 				{
-					"sha": "9ba068e9cdeb76570b49e519acc68da60f1f43eb",
+					"sha": "45d7ac0bf82dc3c8b83bb1274b2cf93131546576",
 					"text": "Items: Classify stopped and lost item requests and wrong-size pose frames"
 				},
 				{
-					"sha": "e37b87ba6b4a06672d7491c034e8ac1fa5c6e251",
+					"sha": "6d0cffa0ec6a9146dcafb9fde90860bfd18445e2",
 					"text": "Items: Keep finished repair batches when the plan refuses a later one"
 				},
 				{
-					"sha": "b27fb405f99e7818c16bc3ec40c3719941547877",
+					"sha": "2dca736f57516f146cf93cb2b347063461f6cd04",
 					"text": "Items: Remap a kept draft's receipts on fresh checks so a retried Keep stays correct"
 				},
 				{
-					"sha": "b0f23cdd35bce949b6181051d9e4b4e4f15c3f66",
+					"sha": "16a206e2c7f8fae5c426bfd30514c29dc0350fef",
 					"text": "Items: Check every design-call frame before buying any later call"
 				},
 				{
-					"sha": "6ab9815217fc0ea36e3121d60922c73379fd7171",
+					"sha": "f6d13d69e60896d6c42ab56090104a96aa869e93",
 					"text": "Queue: Hold a finished job's unsaved results in memory and retry a failed record save every tick"
 				},
 				{
-					"sha": "b302d93c4cca6bbf8ce12ef3b3c58ad24d0964d8",
+					"sha": "3b87581e954edff92947543dff4a6da211e4a63b",
 					"text": "States: Review the finished batches of a State run a stopped batch ended, and quote the unsent ones separately"
 				},
 				{
-					"sha": "91081bb5ab232b649d39f0408c6a1d22760b5579",
+					"sha": "c3d379761f37c09ed5601f8b74209358f14d555e",
 					"text": "States: Keep State joint measurements when one facing's check fails or stopped"
 				},
 				{
-					"sha": "17cdf7926875d7c912d8d74834819f575e86a198",
+					"sha": "b0aab518fb3607981670ba0f9ded35bc4143f6f0",
 					"text": "States: Keep downloaded managed State views on Try again and fetch only the rest"
 				},
 				{
-					"sha": "61c618c9c2331f5b45a10e58479b0b149ca10361",
+					"sha": "34d33a174a9c791038cbd004b873e521c85984ec",
 					"text": "Setup: Treat a stored blank body row as a gap in the setup plan, as assembly does"
 				},
 				{
-					"sha": "0d679048e5d18111b3a4613fc86a09f2d588ff51",
+					"sha": "25d5cb1c4a28dfa760d5c8397d0fd2f5340a3fd6",
 					"text": "Import: Leave out a PixelLab animation direction whose declared frame is missing from the ZIP"
 				},
 				{
-					"sha": "0c63a1d9be33003987201bf6af9b34e2a4dd1845",
+					"sha": "91d18610d9b0fe42d391802470f693e28f428aa5",
 					"text": "Studio: Count reported charges of stopped requests in paid review spending"
 				},
 				{
-					"sha": "33424aa0944139fe1bd6f78399077d11b93cd09c",
+					"sha": "37c5f0579bd7d12b6adacd6a832ebb5ef3e1071c",
 					"text": "Equipment: Keep standing references when the target has a view without poses"
 				},
 				{
-					"sha": "eefa31e8a6025a52c4a903e9020fbac467c7572e",
+					"sha": "6db13e13f4ab89e62ff76639abcdbbb63262866f",
 					"text": "Moves: Keep redo entries with a move through delete and restore"
 				},
 				{
-					"sha": "af87b0649c2397a38b4a600f89917b0ddde4a388",
+					"sha": "05f868136359526f09b644d06bfdd7c67cf22c38",
 					"text": "Moves: Narrow an explicit start frame to the finished views that are saved"
 				},
 				{
-					"sha": "f2b28958d12a839ed03ae4925c353da112a8ec0a",
+					"sha": "af4ff0bf591c83907cf7251248e56afcca7256c9",
 					"text": "Moves: Run free keeps from the cache only and keep a render whose joint check stopped"
 				},
 				{
-					"sha": "5bf86eaa88d55788d251bd7594f129f476e22693",
+					"sha": "3ce6c732d0e739dda750d1a9c84461c0ece3667a",
 					"text": "Items: Give item posing and repair provider glitches a plain next step"
 				},
 				{
-					"sha": "b8f971290722e2ed3eac7cc6c63903b70bf6d19d",
+					"sha": "7594fd847b4146b00cb4f2f5dbf5f637f578d699",
 					"text": "Items: Match colors on the frames a view has and name the missing ones"
 				},
 				{
-					"sha": "b92d68a97c1025c53bc0d7bdd537e8f8237d7c12",
+					"sha": "fb6d056b4c63b6b98343f021acad49a079f9fa39",
 					"text": "Items: Disclose suspicious joints and failed re-fit checks instead of refusing"
 				},
 				{
-					"sha": "3bf0cb33147201232c9096b9174e1b9e2ce91885",
+					"sha": "029cc682042d35842f550a0b6e9ce96316f52819",
 					"text": "Items: Offer finished repair and redraw batches when a later batch fails"
 				},
 				{
-					"sha": "7e8545c65c6a1068420b6d7a61a3b0c77a961281",
+					"sha": "4296b8be5a597faa0b7e40ce43afec787b320bf7",
 					"text": "Items: Offer a free Try again when an item's paid review cannot be read"
 				},
 				{
-					"sha": "c56e712dd45e1c0593ea38f6ac8a53d399a6e5b5",
+					"sha": "dbdedc71f405200dbcb9a1f8ba5ed671267edf18",
 					"text": "Items: Keep verified frames from incomplete drafts"
 				},
 				{
-					"sha": "4812f1613b2308c4ebc5cc7f282b8416cecd159f",
+					"sha": "f771fc7e8962646d907c54a815fa93552efb59cb",
 					"text": "Items: Buy no later call while the design call is malformed"
 				},
 				{
-					"sha": "d0ec4021a7db1ebfd02cb7601053a0be0db96f65",
+					"sha": "3742690f9fc96f65d3590d8a5e19236e056e79e8",
 					"text": "Items: Ignore wrong-size padding outputs and stop only the calls a malformed dress chunk feeds"
 				},
 				{
-					"sha": "b146a49f0f9cd4df3e3bb3203a3554be7b2e8ab3",
+					"sha": "1d2df0f7998bd2eb66369270056ed53e1323783f",
 					"text": "States: Read the State review's blank views without a possibly null review"
 				},
 				{
-					"sha": "2f614430e7a05de3cc2ec6b06e8b7bdd48cb2059",
+					"sha": "6963ef37688c0420c5aef59379976ddd649e2c9f",
 					"text": "States: Name undownloaded and canceled State views apart and make saving without them an explicit choice"
 				},
 				{
-					"sha": "2da00d8d7a7c4d05bf4ccb6c7067e32632887d5a",
+					"sha": "a82fa7d42f896e4408ac97c7aa0ef6b87f844a64",
 					"text": "Items: Name the move and view to make again when equipment meets an unposed view"
 				},
 				{
-					"sha": "5d80f98f8c3b6330196810e4a07d27122a8a56e5",
+					"sha": "a051b08f32b3692137740b2737a5dae2216f5cf6",
 					"text": "Moves: Clear redo entries once the views have poses again"
 				},
 				{
-					"sha": "9e0e87c52f7883dd16a7bbc0ef714da60056d63e",
+					"sha": "657d3f8b1a7797e3f7de2b30f26999df0e57fd6e",
 					"text": "Moves: Carry a recovery receipt through a staged recovery result"
 				},
 				{
-					"sha": "e8278d190894ea299080a71a498c01814b020cfc",
+					"sha": "5391a8f89b5c485885fde2f427323db69876cd05",
 					"text": "Moves: Refuse a direct move run up front while its staged review waits"
 				},
 				{
-					"sha": "bad4ccb101337c29939705a68d1a113e02a3c5b6",
+					"sha": "cf069820ddecef601fd720b7c74cddff896c48c6",
 					"text": "Import: Leave out a bad PixelLab animation or direction with a warning instead of failing the character"
 				},
 				{
-					"sha": "741581b4eb47b5966333a688a813329dca1a6aa0",
+					"sha": "a6b02b195cef9b9377b056cece6c2f37803b02d2",
 					"text": "Setup: Skip a move with an empty frame or a later joint miss instead of stopping rig setup"
 				},
 				{
-					"sha": "bd725f43b1944d79bf99d00a4ae00c7b0ff1ab5c",
+					"sha": "af0eb857b1d9fbb84025b3911319b0121330f87f",
 					"text": "States: Keep a paid State's usable facings when one comes back blank, fails or cannot be read"
 				},
 				{
-					"sha": "67139204d92f95502bd89e879315afbc520ba785",
+					"sha": "85a98a88366fecb74f570bf40070725c29f4fc14",
 					"text": "States: Save the State facings whose joints were measured and name the others"
 				},
 				{
-					"sha": "991596f9a4b499b0842ed380e22c095dcae584de",
+					"sha": "b4757fbafec0afe6d8d01449956c96a95fce1f4f",
 					"text": "States: Guard sourceless attempts, keep the placement switch and read a drawing child as unfinished"
 				},
 				{
-					"sha": "0d200d5b82cf6e76f86fb82e8bcb5dfe21f1c121",
+					"sha": "d9ce93b2b87f3befa4c63ae9e7afe534f9f61936",
 					"text": "Problems: Stop leading with a paid retry for missing joints"
 				},
 				{
-					"sha": "7c3158a5945ba4e13f8921509f231d9ca49555b0",
+					"sha": "eb3e274d99f1244d7031f4975cb6dfaf991a88eb",
 					"text": "Moves: Keep views without poses per direction, free, and keep the rig ready"
 				},
 				{
-					"sha": "7611f4fb6b35314e95dd1e53c6b51251f3adc1b2",
+					"sha": "40c68875fdb3aa784c80ca70a9654e2b17bffa63",
 					"text": "Studio: Say when a create or move paid review's spent total is only a known part"
 				},
 				{
-					"sha": "fa1b87c52f914f4a1b970406e27ddfde95e2b93b",
+					"sha": "22ca865374ed33ddf3bc320aa3ecd3f76bb2b158",
 					"text": "Moves: Keep exactly N standalone PixMiniMax frames with a disclosed warning"
 				},
 				{
-					"sha": "b3a22e9d51a390247afd66e6f7e4821b0621117e",
+					"sha": "b2f6566de6ad361ff7b5e996183f19f102786ba7",
 					"text": "Moves: Bridge one empty interior motion frame like a joint gap"
 				},
 				{
-					"sha": "881d18450bde5782b12d38b5fe0f56c954f182f3",
+					"sha": "537d837b286a83b61e2aa2ed8508c404ee3a85b6",
 					"text": "Moves: Bridge only completed joint misses and disclose every bridged frame"
 				},
 				{
-					"sha": "8b710cb74e6668be36d21d71ec1fd11e58950968",
+					"sha": "13be0b8e3e2a4e73882e2d2510136c1b8f6631ad",
 					"text": "Create: Estimate standing joints when a managed reference is incomplete"
 				},
 				{
-					"sha": "b04f15ee456a5a8015a07070a4eff566794b149e",
+					"sha": "5469312e540426d6d28445ba256c5885815b474f",
 					"text": "Moves: Stage a replacement that misses only numerical body checks for a free review"
 				},
 				{
-					"sha": "c483c2f3647a45c0845b8875398fc07219aa8e67",
+					"sha": "f9c5f9176955e2409418398eda1ef4546312944a",
 					"text": "Queue: Back off unsaved downloads, hold the storage notice until a result saves, and report an unconfirmed stop on retry"
 				},
 				{
-					"sha": "d10b9edf2e1b4a9947c8015f38c8e2c6aad1de55",
+					"sha": "e48208e597bc177efba889f5836b6c59a27e931f",
 					"text": "Queue: Keep paid results a device fails to save, prove storage before lifting its notice, confirm cross-tab stops"
 				},
 				{
-					"sha": "1b39b3be8819fd79d3d86eb4c4425895acd6682e",
+					"sha": "30e2459746e8e8924eff3fd1b2a3a633f9ec1a00",
 					"text": "Problems: Show a catalog message in its own words and restore review-again steps for changed codes"
 				},
 				{
-					"sha": "b4f371cfc0c84f5fa586a4a0eda534e479c78085",
+					"sha": "1c4eba20cdaa51e188b94bdf4a7f707308da7dca",
 					"text": "Studio: Accept a dropped workspace ZIP anywhere on the open-copy page"
 				},
 				{
-					"sha": "2cf82f27be53d0549b30d0da0cdce116017d2acf",
+					"sha": "0aac3646f06d8e314c97eaf6225042e8fbbe0b59",
 					"text": "Studio: Treat lost requests as unknown cost and keep paid retries second where they cannot help"
 				},
 				{
-					"sha": "73974e802f1e9aae01ca289a6b215c66170cf06d",
+					"sha": "1a51bfecfc81f74a0032abc4443c61d979281330",
 					"text": "Studio: Keep paid retries secondary where they could charge twice or cannot help"
 				},
 				{
-					"sha": "950d75504e02da554a2a1a8173d8d01251942730",
+					"sha": "939873517bba5ee60f9a73a034f8fba342af58bc",
 					"text": "Studio: Make failures, accepts and Activity read in plain, continuable words"
 				},
 				{
-					"sha": "46df877c4b708473721dd9c01145c4b732409dd6",
+					"sha": "682c9f2031f35e4737d9de6b977ea741708072ac",
 					"text": "Activity: List a damaged saved request as unreadable instead of failing to open"
 				},
 				{
-					"sha": "2b16b68394abcf2653b5222fa960b791de60b53b",
+					"sha": "0b0add50034e472cdc520ca6bdaac056770b48cd",
 					"text": "Import: Drop undo history an editable character ZIP lacks images for"
 				},
 				{
-					"sha": "31ddbf0ef5526c26b4046bed8cfb4bd27d579c65",
+					"sha": "484dc696486993be69c8ee4e581b0f0002af4c72",
 					"text": "I18n: Show every price as gens with a tilde for estimates"
 				},
 				{
-					"sha": "f074f355e5d6c9d591612ba2cf111f518913aa97",
+					"sha": "affc67933a69179d81febc74c480639a677c28fe",
 					"text": "Trash: Restore entries without undo history their artwork lacks"
 				},
 				{
-					"sha": "16ad73eb0a5381c2e9aa5a48d73636c3eafeaa07",
+					"sha": "8741a4b7cc66d4d9cd1ef99c03e8e9157886248b",
 					"text": "Library: Restore backups without undo history their artwork lacks"
 				},
 				{
-					"sha": "eaea78b3128594195fde1eefac1914464fca3ad3",
+					"sha": "982bba576cd6ba4c0239ff019a0672e73b6fc918",
 					"text": "Items: Send a shifted repair batch to review with the rest it was approved for"
 				},
 				{
-					"sha": "a80ed53e85aad2d8175614c8516f79899d30b3da",
+					"sha": "2ba2393901fc9aa104bdf8e0a735f49fdc65146b",
 					"text": "Moves: Drop the walk template's extra leading frame by position too"
 				},
 				{
-					"sha": "8e09fb19726d8ff5f4082fd454bbb186800bcfb3",
+					"sha": "32fec0deb9440cedc5bf1656a51d8310124fbb09",
 					"text": "Problems: Give joint, unexpected and refused-request failures next steps that hold"
 				},
 				{
-					"sha": "7f101eea583bec19f11bc9936f8494366cbe5a91",
+					"sha": "11ba41d91c2b70a2f0bed86ab5146cfc70291453",
 					"text": "Items: Say why an item without complete moves cannot be kept"
 				},
 				{
-					"sha": "99723848a98c79559c14302ed04ad46b3c893e2e",
+					"sha": "8f45d8008c9f023a1947f4c7c9abd0efd2ace8b6",
 					"text": "Activity: Drop a refusal's kind once PixelLab accepts the request"
 				},
 				{
-					"sha": "72e04058d6b6cbcda2ba3fd5cbcea3230cb18724",
+					"sha": "ddf8d3e83e76c04a4935d217d83a0f4b0ff95f5c",
 					"text": "I18n: Name moves in setup messages and keep a save conflict's second stop"
 				},
 				{
-					"sha": "b01cfbe0469475016b5af130ff8772f7ebd47d62",
+					"sha": "0cda5c0f9d8a6918c268fb0968258beb7dfcd094",
 					"text": "Errors: Classify failures by an explicit code map only"
 				},
 				{
-					"sha": "6c8200df0ca16baf604021f3c63e9bb8f73c44ed",
+					"sha": "b401c3afc36a3730b55d4464729315d1970e756e",
 					"text": "Setup: Never skip the standing move or Default"
 				},
 				{
-					"sha": "e2f891d174c7d9c216561e4e5edb6ac0b31e5979",
+					"sha": "5f46848d57460928330fad30bc55cd56db577aaf",
 					"text": "Items: Keep without moves through retainItemMoves, never without the standing move"
 				},
 				{
-					"sha": "56788c65e5f1c72c7537b640bcbe94a94a2d2a18",
+					"sha": "4bdaf704bcd7a00d6d46fd12a61577600f3412cc",
 					"text": "Moves: Explain why new moves wait behind a failed move"
 				},
 				{
-					"sha": "b5860280ce5ca7f8bcd2e2f6cab47f58d4165684",
+					"sha": "0650c5f1906423ee6752724cbe7282809780b882",
 					"text": "Errors: Route recovery on error codes and drop internal request labels"
 				},
 				{
-					"sha": "3cbd86426a9c6cb20777d3edab6a4eabad7e8e7f",
+					"sha": "6954a9fb0b4d7392cc5b3d414364e67d730c1c76",
 					"text": "Create: Say a larger frame may make later moves and items cost more"
 				},
 				{
-					"sha": "456c0c9742f281df6e3b8be90a4b397b7f3212cf",
+					"sha": "8b98f305022cfae7539b962915ed85c8a9a42c43",
 					"text": "Moves: Plan Make room without the start frame a motion sent back"
 				},
 				{
-					"sha": "735787730b0988015a8e06d6b3e994748b8c525e",
+					"sha": "76ef79e5cadd88f0dc9cd5248a9ac71386205db9",
 					"text": "I18n: Keep partial-move reasons and item log errors translated"
 				},
 				{
-					"sha": "cc89b65077ab68142c72128800821ca1c95d8054",
+					"sha": "27e203b80a1f3ad856b1257a24c16adce368687a",
 					"text": "Moves: Keep the Fix frames echo match on the walk template route"
 				},
 				{
-					"sha": "bcd0cd106838e5fc94ff1775055056fa2c4316d3",
+					"sha": "b504525a4ca71fa04e212c4b204cee898e17ce76",
 					"text": "I18n: Name the move and view in motion errors and keep errors translated"
 				},
 				{
-					"sha": "9c65ea5b99afbaf74ad3d8df91a2ea66c6d778e1",
+					"sha": "15719a7e489024408b3905de7a531aa43d60aba6",
 					"text": "Moves: Bridge one unmeasured interior motion frame from its neighbors"
 				},
 				{
-					"sha": "79f4ac5849ae4efac7cd1b4f4ae0194fe7b0985e",
+					"sha": "fb4e3bcf7ecd31750ccb871d218193cd16744ec3",
 					"text": "Moves: Route a described move from a saved frame to standalone motion"
 				},
 				{
-					"sha": "5dcc284a71708202015259143d4f16a648565274",
+					"sha": "e10e016e1dbf887332a6e885debe5f2e3eab5067",
 					"text": "Moves: Drop the managed motion echo frame by position"
 				},
 				{
-					"sha": "23e317a03f92946d5f5bf87cdde1eef934be2d68",
+					"sha": "2c098e5ab1bae95843183868e4e794085ddd2ade",
 					"text": "Settings: Scroll the sidebar and page separately and fit the dialog to the sidebar"
 				},
 				{
-					"sha": "3995cbc32436baecb8678dd1f585ef29b7bbe8d5",
+					"sha": "a4c92f38d8380e5bc3e5d70f194b1c10a87d770e",
 					"text": "Mount: Keep the worn outfit on a rider standing in for a riding pose"
 				},
 				{
-					"sha": "90d0b33f3e2e75be352433859b77f3fb6726b531",
+					"sha": "5f32353555b4b7b04dde32abc4aadb0f85130dba",
 					"text": "Studio: Keep the startup page and update notice clear of problem reports"
 				},
 				{
-					"sha": "cf3f56157dba9ea776d3b4b6c6d30c22718022fc",
+					"sha": "4c984dc242ea84f9ca9e81c8bff92d0e5a5f6fb6",
 					"text": "Studio: Keep body activation on notices that offer Report"
 				},
 				{
-					"sha": "13b113400ce8d0a92c0f4d42814b10b594470905",
+					"sha": "ed01513a2bb6cece35ada6bfd2f066953ff291bc",
 					"text": "Studio: Tighten problem reports after the live review"
 				},
 				{
-					"sha": "4898bbfc2f47b417415574e11464bae2a9615091",
+					"sha": "fed9005fe587540c4d2cac17c7be1214c1753832",
 					"text": "States: Let a frame-edited State become a Move source by fitting its joints"
 				},
 				{
-					"sha": "f367a1cc981fe5e1bdde283deade40240e1ad963",
+					"sha": "a63e1dc2562469ea51113e487aec6967efd4f00c",
 					"text": "Moves: Accept the registered standing echo after Fix frames edits Standing"
 				},
 				{
-					"sha": "e0770035acacf736274f1a36479082418c9684cb",
+					"sha": "ddba32b1cf70547a3551b9e8bf309e44d6aa2db9",
 					"text": "Queue: Lift a storage pause once a tick succeeds and resave a stopped job as is"
 				},
 				{
-					"sha": "84adfe8de5ced64bd4989ac53e1962e7f087db5a",
+					"sha": "30a5090076cd7f89bbf387cc211f2c415ca71566",
 					"text": "Items: Flag unmeasurable bodies and report damaged storage and imports clearly"
 				},
 				{
-					"sha": "e12c064aa3e99f5cc5222dc6a3b2def7364171da",
+					"sha": "99c8e1667865e8d3f9391c86802da23f3d073501",
 					"text": "Studio: Claim re-rolls at once and stop hiding failed reads"
 				},
 				{
-					"sha": "a43b5a75bc3d8f07295d5b0f7c07d5551b726ce8",
+					"sha": "a18a9c2ad75fe6d04884fc5f0a613136f5874d7c",
 					"text": "Queue: Stop from any tab, report failed cancels and storage, keep busy refusals reopenable"
 				},
 				{
-					"sha": "c8856714279cac337a42b60227493ca656417a52",
+					"sha": "13452ce542309f7f500d86085ca9fdc3fe42689f",
 					"text": "Queue: Release the submit scope when a plan hold adopts a finished record"
 				},
 				{
-					"sha": "8b40ebc9044188a64bb9e41c6f7c8d5303fa0935",
+					"sha": "264d2f46ef20aaecc1b5943effac0acc00c62e07",
 					"text": "Queue: Never overwrite another tab's cancel with a plan hold"
 				},
 				{
-					"sha": "52914cdf16187e65866333b0321ab3620f0a3f94",
+					"sha": "0920f3441ca1dcef7f4b5b945130b17fb389a4fd",
 					"text": "Studio: Fail resume when a saved move or setup cannot be read"
 				},
 				{
-					"sha": "812df20dbfa05a1cd69569aaffd8d6580bf82510",
+					"sha": "217db07b0bc30b29956bb34edd5ba32a837b6a81",
 					"text": "Items: Keep dressed views when keeping finished moves"
 				},
 				{
-					"sha": "e2b1196f2f42c7541001a4e19d5f12c277f166de",
+					"sha": "11bbb13acc3f44f0574833bd8a656ef2a1171771",
 					"text": "Export: Keep move-source frames in editable ZIPs"
 				},
 				{
-					"sha": "1f79bf5cdc7481a5eeecb7b448d571110fc4060c",
+					"sha": "4cddadd0fa4c45ab9fbe9b0ca9fc1688db389fac",
 					"text": "Studio: Print character facts measurement first"
 				},
 				{
-					"sha": "142d1e8a2ae951cd4c04ad277240bc4c69bc5adc",
+					"sha": "8bf835076af0748eda08c54fe7e8873e0c649566",
 					"text": "Studio: Mark copied items with their own tile icon"
 				},
 				{
-					"sha": "daf12af56739901cad6d64da87d59e939b408a81",
+					"sha": "c96861a9871d0f6d1259fe8abcb50c9ba1bde116",
 					"text": "Studio: Open the editor help only from its help icon"
 				},
 				{
-					"sha": "b16290f57c8793a88449ef7d5ff6565d8c5db6c8",
+					"sha": "571affba015724a1d06d3a18d617f2d55239f1bc",
 					"text": "Studio: Name the item on queued item jobs for a move"
 				},
 				{
-					"sha": "214d2e852fd6a915f088e49c5862119cc283d235",
+					"sha": "6584fc7e5a64203850563cec9fe9eb7dcffb11fa",
 					"text": "Studio: Finish State continuations in the background and close review gaps"
 				},
 				{
-					"sha": "7559f4dad3af519dd10e185c1681fc7591d5f766",
+					"sha": "96c19f1ef5c1506e690c8764595b485ba822f653",
 					"text": "Studio: Name State jobs after the State, not its internal id"
 				},
 				{
-					"sha": "7a62a54607283aeb0d81731772b12142a4c30efe",
+					"sha": "c5171e1dcc1ef4ff4a1d9cc61bd6d13c7a1fbe56",
 					"text": "Studio: Let States use built-in move names and stop false source-changed errors"
 				},
 				{
-					"sha": "53c0a4d57b0244751899ee7fab2d54c99b3bd60f",
+					"sha": "a969ba6ef2995832cff05b67cae4493194dd75f7",
 					"text": "Studio: Say up to 30 days and cover the item-first move restore"
 				},
 				{
-					"sha": "35bd1df079a9cb1c5c9016447e2d8d711a352578",
+					"sha": "be2df1a1417affab02d55a4f5334a86137008f46",
 					"text": "Studio: Close the behaviour review findings"
 				},
 				{
-					"sha": "c4712590428adf0e6f48c63aa8445c2c1697dbff",
+					"sha": "a44c6bb73f86f2b4003ff1fae415d74a8fcc5a57",
 					"text": "Studio: Repair the merge review findings"
 				},
 				{
-					"sha": "6d2124933dcef69e7446e0cb0c97d408104da4de",
+					"sha": "b6ec248ef11d8a41f68eac23926e5916ac71ec41",
 					"text": "Studio: Compare New character edits with its saved defaults"
 				},
 				{
-					"sha": "4b8abddc510e09120ce92688af6be34c6c75de7d",
+					"sha": "21a50f272c3bc7b301dfd06f556f0aa5cc0c31eb",
 					"text": "Studio: Address final app bar reviews"
 				},
 				{
-					"sha": "7a53494f96a7a8518ece7ae869c19fce6af19b53",
+					"sha": "4003d51eab363355291937a5036fb4b81ef19c79",
 					"text": "Studio: Keep the Trash touch target and focus, and repair the stale specs"
 				},
 				{
-					"sha": "f2518e53e6dcf64411ab305e8afd84b509eb9885",
+					"sha": "4bd646097e89a8d848cdcd7dbb2ef0757b88d457",
 					"text": "Studio: Finish the Move to Trash wording in every dialog"
 				},
 				{
-					"sha": "cafdf911bf266896b8470721b6ffffb059151921",
+					"sha": "19dfb092e86bfda5b3a455ccbc49e84413422170",
 					"text": "Studio: Make empty categories recoverable and finish the Trash pass"
 				},
 				{
-					"sha": "8be7b35e6531674f6e6e78a447c8b8e0a3ff9f7b",
+					"sha": "c48311421bf447d36fa875d0b416fcd2d2a92851",
 					"text": "Studio: Date Trash rows readably and drop the library privacy note"
 				},
 				{
-					"sha": "b42e4bd7ec52df0343b9b6814f678174e3fbd8f2",
+					"sha": "05255ed6979627d01d68ece1e7646e8b4d1d50d6",
 					"text": "Studio: Show a deleted entry date in the app language"
 				},
 				{
-					"sha": "0efb6a53ddd0d49b15cacca6c938ef3ff2226246",
+					"sha": "50b5a6c77855adf23d42960918e0c7b8fa24ea67",
 					"text": "Studio: Keep a deleted draft recoverable and close review gaps"
 				},
 				{
-					"sha": "82ddd4030acde51230085c3b8d34f4de4a1ea3fe",
+					"sha": "884baba7fbe1277b8e465ad967248622849bae60",
 					"text": "Studio: Harden deletion recovery against copies, drafts and stale frames"
 				},
 				{
-					"sha": "80349b762d62015dba28309a82f1c7eab2031be9",
+					"sha": "b2705f8aa274e4c8edac936b7ad1b5c09b5d7984",
 					"text": "Studio: Make cost estimate remakes, setup and routes match the Studio"
 				},
 				{
-					"sha": "1fbe5823f21f64ee2aae37e5833f995d93dee9b6",
+					"sha": "e2891123985dd05dfbc54168809f82078fa15d77",
 					"text": "Studio: Price demo items without a standing design and use the account allowance"
 				},
 				{
-					"sha": "736909bd6ca3e75e910e0948451c78b012199a1a",
+					"sha": "0c65be53344e0b2ae38abfccfeb503b59e31a70b",
 					"text": "Studio: Price only changes for demo art and open the estimate from Settings"
 				},
 				{
-					"sha": "49ecdb3e1ac8a51ab546295de0fe2827689c0704",
+					"sha": "4e9b1b5b3fafaed3f2cccc96b84c5ac8c2856543",
 					"text": "Moves: Preserve template frame counts"
 				},
 				{
-					"sha": "ea9f67e429ed6146eec7ba4816771f79abf52c39",
+					"sha": "ade9100a10dd19ff80a560ee678a602a935e123d",
 					"text": "Studio: Give suggestion titles room and retry only the field that failed to save"
 				},
 				{
-					"sha": "22ada7eb40abb9badfa5a3cd6eccfa9b5e522e5d",
+					"sha": "fcbf8d963e4fa39132dbbe1dd3f4e25540be1e48",
 					"text": "Studio: Treat a customized opening template as picked and keep Loop on repick"
 				},
 				{
-					"sha": "20edde9233ff54dffcf29a2343b80b0c5d1e4ffa",
+					"sha": "27d6727fb250b8ce4d47fa9d8d1cc64073cb35b7",
 					"text": "Studio: Honor customized move suggestions and keep unsaved edits"
 				},
 				{
-					"sha": "2b9b3b525d16f808fff40b75e04c170b45d6509e",
+					"sha": "4eccc2e555af6ff1f55322ff18bf68f81d1348c1",
 					"text": "Studio: Never trim a pose sentence that only mentions the animation"
 				},
 				{
-					"sha": "1a32e70fe9b119f147a3922741593781e4e1c5ad",
+					"sha": "95fec3882ac7c51c275ec66fa604ad63ede198db",
 					"text": "Studio: Keep templates through Enhance and settle second review findings"
 				},
 				{
-					"sha": "353f4bc0f1bdbd774d520b9eb5c633c0af1b6355",
+					"sha": "4c32bf5a7b03fdd85d62f12d529e63af8d2a6804",
 					"text": "Studio: Address review of prompt suggestions and the slot picker"
 				},
 				{
-					"sha": "8079cc0d8ef9f173cd8418e8bfaa5d27467775cc",
+					"sha": "7a55e5ffca2f2ff58b5bb691ad525bd8b9db5af5",
 					"text": "Studio: Keep the Enhance wand and show Undo as its own button"
 				},
 				{
-					"sha": "f3d7f28ac434e8e9682229be2859b2246993149f",
+					"sha": "2259cc24d4969a227a4de9585604aa65f05c1192",
 					"text": "Studio: Leave mount preferences unwritten when nothing changed"
 				},
 				{
-					"sha": "8e23f5f10b68c67d29fd5ab57d543a94162d7b2c",
+					"sha": "7def9d6cd560e00ee9977c78504da2ab8c99ac9d",
 					"text": "Studio: Forget a Riding pose atomically and restart the preview clock per character"
 				},
 				{
-					"sha": "d30ca8e4df6f48946b7110ee6bf38de81878e0b7",
+					"sha": "0aa35a3c5b5e3d2ae71c0f846be8797950b78042",
 					"text": "Studio: Address Sol review of mounted riding"
 				},
 				{
-					"sha": "4ad9eea73f77b8eecd3440c38502c2d14bd674e8",
+					"sha": "b72f1dfc1935493d8b26c46d3b7b73c6aeb4f647",
 					"text": "Studio: Seat fitted States on their hips and refine the Riding template"
 				},
 				{
-					"sha": "f685301989be93d5d0f91bcbd4e5822973dd64f5",
+					"sha": "38024ce519f3217a69e6c16f30e787d12a374810",
 					"text": "Settings: Clarify frame defaults and verify persistence"
 				},
 				{
-					"sha": "e72c85b4f5635118b130b06180f64a06eb6d8f05",
+					"sha": "96ac1252009bd706f872f01dbe38ea6c33935593",
 					"text": "Settings: Clarify creation defaults"
 				},
 				{
-					"sha": "035772280d0120e52469cda6edc16c42d5c51ebb",
+					"sha": "fe9465870d2ff5e1d5486bf414309c058f3af347",
 					"text": "Studio: Harden Mount settings after review"
 				},
 				{
-					"sha": "cadc2e32d95189ee946f3709480ce8f6fd971931",
+					"sha": "6767148d2139bb9528a2e6751341eaee33be5da2",
 					"text": "Studio: Let State review frames fill their boxes again"
 				},
 				{
-					"sha": "fc89f54630ade6c06fd445c4b24eb3be9f1c674f",
+					"sha": "8b403f5e849f1b470378277730b54e97bc705ad0",
 					"text": "Studio: Show rest art for Standing and keep arrow focus on short clips"
 				},
 				{
-					"sha": "0941d916bd075a6b83e05bf8003c049af6626c93",
+					"sha": "7c61194a9c08ea74802b6c7c9141768b6ab92d00",
 					"text": "Studio: Keep Standing reachable in Add a move's start picker"
 				},
 				{
-					"sha": "7b6e17519c583efd74089b0e8b8745ccb84f029f",
+					"sha": "e8c56d3112c6952886b25325ec5df217344446c5",
 					"text": "Studio: Align a State only when every detached piece agrees"
 				},
 				{
-					"sha": "465924038949c731596a17763e108fbd602a3a28",
+					"sha": "5d670b7b169e9211dc260ad6f70d332d21d59490",
 					"text": "Studio: Require the whole picture to agree before aligning a State"
 				},
 				{
-					"sha": "935e0b19a407810005239d535a3ec562cdea49ba",
+					"sha": "f58d7da986b10cd543795841c54e7052f0a21d23",
 					"text": "Studio: Judge State alignment on the body, never a detached prop"
 				},
 				{
-					"sha": "27b8cd0643b71e7daa96bb6f0d35df9e599ce8f4",
+					"sha": "10d123f752146f29fde96b1d76118c62342cf2ae",
 					"text": "Studio: Make move prompts and frame controls reliable"
 				},
 				{
-					"sha": "1a0c3c22c76102c75906d6024fdc66b5b51566d3",
+					"sha": "3ca38945204e74e26ee6ff7e3952b413ab809253",
 					"text": "Studio: Align generated States only on a certain foot match"
 				},
 				{
-					"sha": "c874e98e49758c6e9317752352f80cc6372c536f",
+					"sha": "37847115af1512e15cc3e822e15f38dba8c4fbc5",
 					"text": "Studio: Let users keep PixelLab's placement for generated States"
 				},
 				{
-					"sha": "cd8e8d0fed8936357159f00bd1642ec9253814ab",
+					"sha": "d16875a37fcdb29fc70a715c38b64820b8907649",
 					"text": "Studio: Ground generated States and make their review exact"
 				},
 				{
-					"sha": "19562c667f3e18d0d08b0dd84eb45f9819298900",
+					"sha": "a0e7f3e5e76be9173b3c1db2ff50ebff5102acb3",
 					"text": "Queue: Make queued cancellation and submission exclusive"
 				},
 				{
-					"sha": "bb3fbec6bc78c61aa618416189028e5fda9a45ae",
+					"sha": "6b5abf2fd0ba83b3b08ce0c6ce2374b954d88a4d",
 					"text": "Shorten the combined Share option"
 				},
 				{
-					"sha": "fa73580b9e42f8c66897f85065490f60d386f1f3",
+					"sha": "cf1e55b1f15330970721ef0812cda478bcaaa264",
 					"text": "Unify State capture dialog and preview controls"
 				},
 				{
-					"sha": "756a1c7e65c2902829737fd469ea52eff9e391bc",
+					"sha": "62bf8c20b81a9f7b3c1269247cfe2bd400b33fed",
 					"text": "Left-align the outfit save action"
 				},
 				{
-					"sha": "f6050409057734bfba44f83a5628f2ee363837b6",
+					"sha": "8104c29b1e4cb3b2b8c93516fdaf966d3884c3b1",
 					"text": "Align the Create State dialog layout"
 				},
 				{
-					"sha": "21456e0a1c6654703e9aeb9b634e2486a59ad050",
+					"sha": "8873266f92f2e74e7c110652ccdf0cf585c38344",
 					"text": "Studio: Clarify state import and capture feedback"
 				},
 				{
-					"sha": "ba2b4382ae15f854752bfc3ece3f9629bc9d7d98",
+					"sha": "85344a67b1ebf040e8e3c42b9fc2ef9cf1cc4f3f",
 					"text": "Studio: Simplify state imports and playback controls"
 				},
 				{
-					"sha": "47d0d48a8ebbd317de0fbc60c6ae5587495bd858",
+					"sha": "b6797f16e3a294718fb37a10a4306f932fb11730",
 					"text": "Studio: Separate State IDs from Move presets"
 				},
 				{
-					"sha": "df816991a1922a56c3a4e8cdfef6bdcc2a83e5b1",
+					"sha": "769823f1ac6c3c5c17bc3cf8871fea56427c10ef",
 					"text": "Studio: Preserve spacing in reference help text"
 				},
 				{
-					"sha": "308f31e43bd59391af31b48a7754bc571df59b3c",
+					"sha": "3e8c3de1f3ae335ede69546fa6b41bd17e5556ac",
 					"text": "Studio: Keep every saved character's list row current"
 				},
 				{
-					"sha": "73811c632c9bbadef65e321a3a6bdb7652e75ad1",
+					"sha": "1ca010fc68fb384bd4310634b83491923671f525",
 					"text": "Studio: Keep item menu focus and blocked-move actions"
 				},
 				{
-					"sha": "74702126d82875aff4c7d4e1354186d717bef854",
+					"sha": "f5b6f471f6e465e2729e7fbd1e7ab3b3cb52118d",
 					"text": "Studio: Refresh a saved character's listed summary"
 				},
 				{
-					"sha": "75f239826c2b3545abf114645a2fe6b9036f783a",
+					"sha": "ac842227c2fdc6b0fd2f249a93a6235cb517a10e",
 					"text": "Create: Give new characters room below the feet for their moves"
 				},
 				{
-					"sha": "44e351b5d834fef41eb10a24849b723e8a09c8ae",
+					"sha": "163fae399b344298ea3712d22360c1fc81e4fe4e",
 					"text": "Studio: Restore spacing in optional reference labels"
 				},
 				{
-					"sha": "5011aa07b94a137188689dc170303215e23270de",
+					"sha": "34f53325995326e7bab2c360206b865184eb7edc",
 					"text": "Studio: Clarify Skeleton move retry and recovery limits"
 				},
 				{
-					"sha": "7c7f8028ce2a8eb425cabc2956e5fbe238089f7a",
+					"sha": "242dfa2d4f2c396c465676d008182907e57aa62a",
 					"text": "Studio: Polish move frame help and loop control"
 				},
 				{
-					"sha": "1f0864f4d10d067eab467f9401f60f1733747875",
+					"sha": "2987db9b33291e6dd00c29e744e6f5df3011e685",
 					"text": "Studio: Clarify start and end frame tabs"
 				},
 				{
-					"sha": "662509c6f18fb49fbb555f439535a7374d028c7a",
+					"sha": "5428f0851dab7ea5a9f483939cf374e3d0f506af",
 					"text": "Studio: Clarify directional move frame controls"
 				},
 				{
-					"sha": "527e5df5b55d3ef8848357910a3dd82c7ec815ed",
+					"sha": "cb2e511fc3fa9dbe379e0891c44e7b7dfc8a2705",
 					"text": "Export: Retain catalog order in playback summary"
 				},
 				{
-					"sha": "64fa0ba999ece71565055c3fe0f1ef5e9191d72b",
+					"sha": "f8adf08083cee84be152a4fafc7b4f33e1929848",
 					"text": "Studio: Harden move frame and playback controls"
 				},
 				{
-					"sha": "66c5da28e84831d02b2eb7fe54269c1f7dd35a1d",
+					"sha": "eab8ab29a6f3b4a28278539296df3b8b7fab1109",
 					"text": "Studio: Turn the cast the clicked way with two characters"
 				},
 				{
-					"sha": "9b91389e5f3d70a601c10763139e747b0e0d18fe",
+					"sha": "21724d5962cf4a54955b0add5b80756412aee72e",
 					"text": "Moves: Keep in-flight checks, unsent siblings and batch retries in the paid review"
 				},
 				{
-					"sha": "61bf05c21557c0430794753eff753b8b8a74dd69",
+					"sha": "afe83ffda37b21b8e40be5b5116a900ec33b5752",
 					"text": "Moves: Keep an accepted frame warning for the Skeleton V3 suggestion"
 				},
 				{
-					"sha": "67cd53206480c51eaeeb91de39b6719b8a68ea82",
+					"sha": "b1d043ff5bb4630d27a3727a1eb27e222fa81790",
 					"text": "Moves: Continue paid move reviews body-only into the staged review"
 				},
 				{
-					"sha": "c2dcb13dd747238b41686e33209895953f2c4b8f",
+					"sha": "fabf9d7e2719e8143e9c25772fe5f221a6851056",
 					"text": "Studio: Hold paid review choices while requests run and quote equipment"
 				},
 				{
-					"sha": "fd810d8616b660dbdae5969abf65251869437432",
+					"sha": "0cec8fcaebb50de11a7bd93cbde732c6f01f3ae0",
 					"text": "Studio: Save Adjust frame for characters without an export id"
 				},
 				{
-					"sha": "42d2daa7827bee461ac58aee9950ff3f0224d145",
+					"sha": "8a4d2eae38683e019aaaeb1c7d8bb991b97495d7",
 					"text": "Setup: Offer a new registration when one returned no character"
 				},
 				{
-					"sha": "7dc9ef9184e19cd4b70183adc9046afb20330389",
+					"sha": "3b06079865b53354f87d2f754194e96f39a1bfff",
 					"text": "Settings: Clarify reset and preserve review navigation"
 				},
 				{
-					"sha": "79a83f18352ebcef7688ce46ce546fdae09757b6",
+					"sha": "69a64545d3210f0c086b0f240bcdf30bf4b041b3",
 					"text": "Settings: Improve compact navigation and pane layout"
 				},
 				{
-					"sha": "e5ab884cff5c9dfc930d7f7d0822f1da5dd515fb",
+					"sha": "332f6fa37cf15daa5883efbce095f6cf6940c919",
 					"text": "Settings: Address final audit findings"
 				},
 				{
-					"sha": "384832632f93aea2eb969eab80cfd193daf0d920",
+					"sha": "a1910d39cc22a78877a198e18806a6996913c893",
 					"text": "Settings: Preserve export return and guard PixelLab reset"
 				},
 				{
-					"sha": "b3ab8a310e45e6c23c3c9dfa45519c04ec1c6290",
+					"sha": "9504e7e2f77bb90653333f9e4b8900ad13382903",
 					"text": "Settings: Reset wardrobe visibility within its scope"
 				},
 				{
-					"sha": "2b4d8d10fa02a5713aa174883e7d18de84bec69a",
+					"sha": "06d5cef1c498a97255e077f40d0f5234b7f9ec82",
 					"text": "Settings: Share wardrobe visibility controls across surfaces"
 				},
 				{
-					"sha": "51f201cffaafa4298f57c76f4ce0f1a1f53509f0",
+					"sha": "c963ac93ba773a2e76aef35f10d597753d2937bd",
 					"text": "Studio: Clarify PixelLab key setup"
 				},
 				{
-					"sha": "e4052fda11b5196dfda03a231b299ed2677b9d7e",
+					"sha": "bd1bc7b0686a7d90b9483e00c47001b3cc1d4ab2",
 					"text": "Studio: Simplify recovery action rows"
 				},
 				{
-					"sha": "1106af0ae3c272a0219b58fba6ac8c9283b2f615",
+					"sha": "5e2a1e6ccbcdf3b7c2ec1f43839de03458c4164d",
 					"text": "Studio: Clarify generation recovery actions"
 				},
 				{
-					"sha": "a4dabb38f7127d933ca0671c79cf37eb0e6136eb",
+					"sha": "b91011bf337eb31766c185c54ec86f1e81de2568",
 					"text": "Studio: Make the frames Undo a separate toast button"
 				},
 				{
-					"sha": "a55b23a2fa81839291530510fc9a44468ba571ef",
+					"sha": "57d4f494efa6a5ed99c3764f1e2c498f53236aaf",
 					"text": "Studio: Open move review on a redrawn direction"
 				},
 				{
-					"sha": "ce020e58a2d6a380ae177800817b1fa3bb5120b8",
+					"sha": "4420859cb38c6f9323d82b819d8b3b3dcd6227ae",
 					"text": "Show all move review directions and allow saving visual warnings"
 				},
 				{
-					"sha": "47f76d2e35c7f2f316a2258544566af085dd1a4b",
+					"sha": "6e48eb5613899e74643130c718240ad1baeab5ff",
 					"text": "Preserve move drafts and cancel pending item requests"
 				},
 				{
-					"sha": "c071fa4381470ec0d57d622782a44e5443d4aab2",
+					"sha": "2925413d1aa336ab02e6cf1c3bee75c6d435abef",
 					"text": "Studio: Preserve Skeleton V3 fallback consent after reconnect"
 				},
 				{
-					"sha": "8905730bb99b721871272e86efef7395fcef1812",
+					"sha": "c314e17d4d5269b2bc51d06b00f548a30fbf2f9c",
 					"text": "Settings: Unify backups and default to PNG exports"
 				},
 				{
-					"sha": "544aa8a76e166cbfe06b9a2cf479e5cd0ec92993",
+					"sha": "fd16dbc5c19861c8ed34df3da041e641b5e3ee15",
 					"text": "Settings: Refine navigation, backups, and preference reset"
 				},
 				{
-					"sha": "af359be6d386f864cb150fb05acb6124fb5927f9",
+					"sha": "ab64dbc7c3631ad75f420e16ebf4f4899f223dcb",
 					"text": "Settings: Teach Developer tools with a live practice panel"
 				},
 				{
-					"sha": "721f0b4ef55e216d0700016a8dc7104b720b49ba",
+					"sha": "b2aa8e3b6d25c9b1b8b7652e171675ff573b3ad5",
 					"text": "Settings: Unify page actions and isolate activity layout"
 				},
 				{
-					"sha": "1db579a641527f8cdde21bcfc481d4471ca5cb02",
+					"sha": "8acc616f66b0d7071d327218224f89236119deac",
 					"text": "Settings: Demonstrate job selection in Developer preview"
 				},
 				{
-					"sha": "aa51cfa47e06fce1b26451a0da57d3a1af66944f",
+					"sha": "d0872fdec6f1aa51d08a3e1b5388e8e951e15f2e",
 					"text": "Settings: Isolate the Developer sample and name where its tools appear"
 				},
 				{
-					"sha": "2bd69aed4afe61db433a7f5cfa817688b545a931",
+					"sha": "6b2957ea8e6561b66f17c6d150492d3f3a793486",
 					"text": "Settings: Center page titles and clarify page actions"
 				},
 				{
-					"sha": "2efdb759284bbf9e9bd451a89d495f60862d63eb",
+					"sha": "a11e0f6965977d39ed6761c567f3a4818667861e",
 					"text": "Settings: Preserve visible focus on compact pages"
 				},
 				{
-					"sha": "d4e4268a7ad6b5de7ad685de6a586883a4a108a2",
+					"sha": "906ec780af102cb24e06429c36f8a6f208d03e7f",
 					"text": "Settings: Align controls and accessibility across pages"
 				},
 				{
-					"sha": "d89723fdb86fabecb8384808cd047d0761197d07",
+					"sha": "902f5c8e0b43128d1296ed0d2ea3e802f2022f3b",
 					"text": "Studio: Simplify settings and More navigation"
 				},
 				{
-					"sha": "962854f33b9672ab2becea8e90f48310caaadc48",
+					"sha": "38650cd46a27c47d3130ace4140b8e47e1d62595",
 					"text": "Backup: Preserve and recover archived records safely"
 				},
 				{
-					"sha": "72789bd87634a398b2b32d99a716b03726de92d8",
+					"sha": "8639727257758799adcb9b2b27fc4944df069afb",
 					"text": "I18n: Clarify library backup privacy"
 				},
 				{
-					"sha": "f2c5130c28e9488e2b54e255b6a1de9a5f08f4c4",
+					"sha": "41351c1e4b0fc9c95dbbde5338592f76ac5c0c50",
 					"text": "Studio: Isolate backup tools and verify restore review"
 				},
 				{
-					"sha": "495a034ccd4c4628c7e72322ac4a8e79ced84081",
+					"sha": "4c1abbc8a75ba73921b68a562bdd47fb96a7c551",
 					"text": "Store: Preserve restorable archive downloads and copy identity"
 				},
 				{
-					"sha": "d4891ea9fd9023c4a554aa35159ed91b01cec3a7",
+					"sha": "549fe7314f0375a0e86b680c811daa46c27813da",
 					"text": "I18n: Update backup and developer copy"
 				},
 				{
-					"sha": "e5cc43032257094ad96c0239df47064333b2c06d",
+					"sha": "cb274ca4f56c36eba06a0684d066c15d9f2deced",
 					"text": "Studio: Preserve creator header geometry for developer tools"
 				},
 				{
-					"sha": "957debc472ca4ac42a03306de79014f5164bc6ab",
+					"sha": "ea549584caa478abb115054181489b27ede60e29",
 					"text": "Store: Handle cyclic records and skip unsupported drafts"
 				}
 			]
