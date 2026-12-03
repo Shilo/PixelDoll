@@ -3089,6 +3089,7 @@
 			"variantSource": "O personagem precisa de uma vista em pé para criar designs.",
 			"variantOutput": "Esta prévia tem um quadro ausente ou inválido.",
 			"savedFrameMissing": "Um quadro salvo deste item está faltando no armazenamento.",
+			"canvasWouldCutArtwork": "A tela da animação cortaria pixels desenhados. A arte salva continua intacta e nenhuma geração de item foi solicitada.",
 			"itemSheetChanged": "Este item ou esta animação mudou desde que o preço da folha foi calculado. Abra o item de novo para revisá-lo. Nenhuma geração foi solicitada.",
 			"itemSheetNoView": "O PixelLab não desenhou o item em nenhuma vista, então nada foi mantido. A folha continua em Atividade."
 		}

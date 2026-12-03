@@ -3081,6 +3081,7 @@
 			"variantSource": "This character needs a standing view before you can create looks.",
 			"variantOutput": "This preview has a missing or malformed frame.",
 			"savedFrameMissing": "A saved frame of this item is missing from storage.",
+			"canvasWouldCutArtwork": "The animation canvas would cut painted pixels. Your saved artwork is intact and no item generation was requested.",
 			"itemSheetChanged": "This item or move changed since its sheet was priced. Reopen the item to review it again. No generation was requested.",
 			"itemSheetNoView": "PixelLab drew no item in any view, so nothing was kept. The sheet stays in Activity."
 		}

@@ -2,6 +2,7 @@ import { layerFrame } from '../runtime/paperdoll.js';
 import { type Img, makeImg } from '../image/png.ts';
 import type { Rig } from '../rig/rig.ts';
 import type { Item } from '../store/manifest.ts';
+import { LocalizedError } from '../message.ts';
 
 type Frame = ReturnType<typeof layerFrame>;
 
@@ -55,7 +56,11 @@ export function alignItemFrame(image: Img, from: Frame, to: Frame): Img {
 				tx = x + dx,
 				ty = y + dy;
 			if (tx < 0 || tx >= to.w || ty < 0 || ty >= to.h) {
-				if (image.data[offset + 3]) throw new Error('Changing the frame would cut painted pixels.');
+				if (image.data[offset + 3])
+					throw new LocalizedError(
+						'The animation canvas would cut painted pixels. Your saved artwork is intact and no item generation was requested.',
+						'itemRoute.errors.canvasWouldCutArtwork'
+					);
 				continue;
 			}
 			result.data.set(image.data.subarray(offset, offset + 4), (ty * to.w + tx) * 4);

@@ -2997,6 +2997,7 @@
 			"variantSource": "先为角色添加站立视图，再创建设计款式。",
 			"variantOutput": "此预览缺少帧或包含无效帧。",
 			"savedFrameMissing": "此装备的一个已保存帧在存储中缺失。",
+			"canvasWouldCutArtwork": "动画画布会裁掉已绘制的像素。已保存的图像保持原样，未请求生成装备。",
 			"itemSheetChanged": "计算图集价格后，此装备或动作已更改。请重新打开该装备再检查一次。未请求任何生成。",
 			"itemSheetNoView": "PixelLab 没有在任何视图中绘制装备，因此没有保留任何内容。图集仍保留在活动中。"
 		}

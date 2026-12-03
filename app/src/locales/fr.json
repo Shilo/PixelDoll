@@ -3081,6 +3081,7 @@
 			"variantSource": "Votre personnage a besoin d’une vue debout pour créer des modèles.",
 			"variantOutput": "Une image de cet aperçu est manquante ou invalide.",
 			"savedFrameMissing": "Une image enregistrée de cet objet est introuvable dans le stockage.",
+			"canvasWouldCutArtwork": "Le canevas d’animation rognerait des pixels dessinés. Le dessin enregistré est intact et aucune génération d’objet n’a été demandée.",
 			"itemSheetChanged": "Cet objet ou cette animation a changé depuis le calcul du prix de sa feuille. Rouvrez l’objet pour le vérifier à nouveau. Aucune génération n’a été demandée.",
 			"itemSheetNoView": "PixelLab n’a dessiné l’objet dans aucune vue, rien n’a donc été conservé. La feuille reste dans Activité."
 		}

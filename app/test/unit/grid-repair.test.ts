@@ -341,11 +341,13 @@ test('a long blade widens the held repair disc beyond the former fixed 34 px, so
 test.each([false, true])(
 	'held repair uses the longest saved view before sending one reference (reassigned: %s)',
 	async (reassigned) => {
-		const { ctx, item, body } = await fixture();
+		const { ctx, item, body, current } = await fixture();
 		const m = ctx.rec.manifest;
-		const long = inputCell(padImg(body, 16), 'green');
-		for (let y = 46; y < 94; y++)
-			for (let x = 39; x < 42; x++) long.data.set([180, 180, 190, 255], (y * long.w + x) * 4);
+		const margin = reassigned ? 24 : 16;
+		const long = inputCell(padImg(body, margin), 'green');
+		for (let y = 30 + margin; y < long.h - 2; y++)
+			for (let x = 23 + margin; x < 26 + margin; x++)
+				long.data.set([180, 180, 190, 255], (y * long.w + x) * 4);
 		const hash = await cellHash(long);
 		ctx.project.images.set(hash, long);
 		item.dressed!.east = hash;
@@ -357,6 +359,8 @@ test.each([false, true])(
 		expect(mask.data[(91 * mask.w + 41) * 4]).toBe(255);
 		expect(grid.description).toContain('right hand');
 		expect(grid.description).not.toContain('east');
+		current().manifest.items = structuredClone(m.items);
+		expect((await regridClip(ctx, target, 'slash', 'west', 123)).saved).toBe(true);
 	}
 );
 test('successful fixed-frame repair retains96px pivot, other directions and idle while linking real grid provenance', async () => {

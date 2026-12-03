@@ -3081,6 +3081,7 @@
 			"variantSource": "Deine Figur braucht eine stehende Ansicht, bevor du Looks erstellen kannst.",
 			"variantOutput": "In dieser Vorschau fehlt ein Frame oder ein Frame ist beschädigt.",
 			"savedFrameMissing": "Ein gespeicherter Frame dieses Gegenstands fehlt im Speicher.",
+			"canvasWouldCutArtwork": "Die Animationsfläche würde gezeichnete Pixel abschneiden. Die gespeicherte Grafik bleibt erhalten und es wurde keine Gegenstandsgenerierung angefordert.",
 			"itemSheetChanged": "Dieser Gegenstand oder diese Animation hat sich geändert, seit das Sheet berechnet wurde. Öffne den Gegenstand erneut, um ihn noch einmal zu prüfen. Es wurde keine Generierung angefordert.",
 			"itemSheetNoView": "PixelLab hat in keiner Ansicht einen Gegenstand gezeichnet, daher wurde nichts übernommen. Das Sheet bleibt in der Aktivität."
 		}

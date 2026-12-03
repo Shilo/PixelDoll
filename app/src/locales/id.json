@@ -2997,6 +2997,7 @@
 			"variantSource": "Karakter ini perlu tampak berdiri sebelum Anda bisa membuat desain.",
 			"variantOutput": "Frame pada pratinjau ini hilang atau tidak valid.",
 			"savedFrameMissing": "Sebuah frame tersimpan dari item ini tidak ada di penyimpanan.",
+			"canvasWouldCutArtwork": "Kanvas animasi akan memotong piksel yang digambar. Gambar tersimpan tetap utuh dan tidak ada permintaan untuk membuat item.",
 			"itemSheetChanged": "Item atau animasi ini berubah sejak harga sheet-nya dihitung. Buka kembali item untuk memeriksanya lagi. Tidak ada pembuatan yang diminta.",
 			"itemSheetNoView": "PixelLab tidak menggambar item di tampilan mana pun, jadi tidak ada yang disimpan. Sheet tetap ada di Aktivitas."
 		}

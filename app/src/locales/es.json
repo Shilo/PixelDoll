@@ -3081,6 +3081,7 @@
 			"variantSource": "Tu personaje necesita una vista de pie para crear diseños.",
 			"variantOutput": "A esta vista previa le falta un fotograma o hay uno dañado.",
 			"savedFrameMissing": "Falta en el almacenamiento un fotograma guardado de este objeto.",
+			"canvasWouldCutArtwork": "El lienzo de animación recortaría píxeles dibujados. La ilustración guardada sigue intacta y no se solicitó generar el objeto.",
 			"itemSheetChanged": "Este objeto o esta animación cambió desde que se calculó el precio de su hoja. Vuelve a abrir el objeto para revisarlo de nuevo. No se solicitó ninguna generación.",
 			"itemSheetNoView": "PixelLab no dibujó el objeto en ninguna vista, así que no se conservó nada. La hoja sigue en Actividad."
 		}

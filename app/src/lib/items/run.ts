@@ -725,19 +725,33 @@ const cutFor = (
 };
 /** Dressed keyframe layers (H4, trims) and the body px they hide, per direction, for later moves and grid repairs. Every dressed
  * view, also when only some directions are posed: hidden views are judged over all of them. */
-async function dressedKeys(ctx: RigCtx, item: Item, pad: number) {
+async function dressedKeys(
+	ctx: RigCtx,
+	item: Item,
+	pad: number,
+	requested: readonly DirectionName[]
+) {
 	const keys: Partial<Record<DirectionName, Img>> = {},
 		cuts: Cuts = {},
 		H = ctx.rec.manifest.rig.cell.h + 2 * pad,
 		cells: CellOut[] = [];
 	for (const d of Object.keys(item.dressed ?? {}) as DirectionName[]) {
+		let reference: Img;
+		try {
+			reference = await moveReference(ctx, item.dressed![d]!, pad);
+		} catch (error) {
+			// An out-of-canvas design in another view is contextual QA, not part of this request.
+			if (!requested.includes(d) && errorKey(error) === 'itemRoute.errors.canvasWouldCutArtwork')
+				continue;
+			throw error;
+		}
 		const k = restKey(d),
 			standing = savedDesignBody(ctx, item, d),
 			c = extractCell({
 				key: k,
 				call: 0,
 				base: padImg(standing.body, pad),
-				out: await moveReference(ctx, item.dressed![d]!, pad),
+				out: reference,
 				route: item.key!,
 				band: bandOf(requireSlot(ctx.rec.manifest, item.slot), padSkeleton(standing.pose, pad), H),
 				cut: cutFor(ctx, item.slot, k, false, {}, true, pad)
@@ -759,10 +773,13 @@ function itemAnimationContext(ctx: RigCtx, item: Item): RigCtx {
 	return { ...ctx, rec: { ...ctx.rec, manifest: { ...manifest, slots } } };
 }
 
+const readMoveReference = async (ctx: RigCtx, hash: Sha256) =>
+	ctx.project.images.get(hash) ?? (await img(hash.slice(7)));
+
 /** Dressed references are centered on their body, including any older transparent margin. */
 async function moveReference(ctx: RigCtx, hash: Sha256, pad: number, original?: Img) {
 	const { rig } = ctx.rec.manifest;
-	const image = original ?? ctx.project.images.get(hash) ?? (await img(hash.slice(7)));
+	const image = original ?? (await readMoveReference(ctx, hash));
 	const from = {
 		w: image.w,
 		h: image.h,
@@ -773,7 +790,7 @@ async function moveReference(ctx: RigCtx, hash: Sha256, pad: number, original?: 
 }
 
 async function moveReferenceB64(ctx: RigCtx, hash: Sha256, pad: number) {
-	const original = ctx.project.images.get(hash) ?? (await img(hash.slice(7)));
+	const original = await readMoveReference(ctx, hash);
 	const reference = await moveReference(ctx, hash, pad, original);
 	return reference === original
 		? blobB64(hash.slice(7))
@@ -821,11 +838,13 @@ function standingViews(d: Draft, ctx: RigCtx, refs: { dir: DirectionName; im: Im
 export function heldRepairRadius(
 	ctx: RigCtx,
 	spec: Pick<ItemSpec, 'slot' | 'key'>,
-	refs: { dir: DirectionName; im: Img }[],
-	pad: number
+	refs: { dir: DirectionName; im: Img }[]
 ): number {
+	const { cell } = ctx.rec.manifest.rig;
 	let reach = 0;
 	for (const r of refs) {
+		const pad = (r.im.w - cell.w) / 2;
+		if (!Number.isInteger(pad) || pad < 0 || r.im.h !== cell.h + 2 * pad) continue;
 		const wrist = skelOf(ctx, restKey(r.dir), true)?.[
 			handOf(requireSlot(ctx.rec.manifest, spec.slot)) === 'left' ? 'LEFT ARM' : 'RIGHT ARM'
 		];
@@ -891,7 +910,7 @@ async function gridReq(
 	if (cells.some((k) => k.split('/')[1] !== dir))
 		throw new Error('Repair one independently drawn direction at a time.');
 	const held = requireSlot(ctx.rec.manifest, spec.slot).class === 'held';
-	const radius = held ? heldRepairRadius(ctx, spec, refs, pad) : 0;
+	const radius = held ? heldRepairRadius(ctx, spec, refs) : 0;
 	// Keep other views for QA; mixing front and back references can confuse the image editor.
 	refs = refs.filter((r) => r.dir === dir);
 	if (refs.length !== 1)
@@ -2658,7 +2677,7 @@ export async function poseItemClip(
 		true
 	);
 	const keys: Partial<Record<DirectionName, Img>> = {};
-	const { keys: k0, cuts, hidden } = await dressedKeys(ctx, item, pad);
+	const { keys: k0, cuts, hidden } = await dressedKeys(ctx, item, pad, dirs);
 	const bodies = referenceBodies(rig, ctx.project.images);
 	Object.assign(keys, k0);
 	const posed: { kind: 'pose'; cells: string[] }[] = [];
@@ -3266,7 +3285,8 @@ export async function restoreStandingViews(projectId: string, itemId: string): P
 	const ctx = itemAnimationContext(loaded, saved);
 	const slot = requireSlot(ctx.rec.manifest, saved.slot),
 		pad = itemMovePad(rig, saved);
-	const { keys, cuts, hidden } = await dressedKeys(ctx, saved, pad),
+	const dirs = views.map((view) => view.split('/')[1] as DirectionName);
+	const { keys, cuts, hidden } = await dressedKeys(ctx, saved, pad, dirs),
 		bodies = referenceBodies(rig, ctx.project.images);
 	let item = saved;
 	for (const anim of new Set(views.map((k) => k.split('/')[0]))) {
@@ -3499,7 +3519,10 @@ export async function gridRepairRequest(
 	const refs = await Promise.all(
 		(Object.entries(item.dressed) as [DirectionName, Sha256][])
 			.filter(([view]) => view === dir || slot.class === 'held')
-			.map(async ([view, hash]) => ({ dir: view, im: await moveReference(ctx, hash, pad) }))
+			.map(async ([view, hash]) => ({
+				dir: view,
+				im: await (view === dir ? moveReference(ctx, hash, pad) : readMoveReference(ctx, hash))
+			}))
 	);
 	return gridReq(
 		ctx,
@@ -3654,7 +3677,7 @@ export async function regridClip(
 	if (!item.key || !item.dressed?.[dir])
 		throw new Error(`${item.name}: no grid reference for this item`);
 	const pad = itemMovePad(rig, item);
-	const { keys, cuts, hidden } = await dressedKeys(ctx, item, pad);
+	const { keys, cuts, hidden } = await dressedKeys(ctx, item, pad, [dir]);
 	const frames = rig.animations.find((a) => a.id === anim)?.cells;
 	if (!frames)
 		throw new LocalizedError(
@@ -3900,7 +3923,7 @@ export async function readItemSheet(
 		targets = sheet.plan.filter((c) => !c.ref),
 		dirs = [...new Set(targets.map((c) => c.dir))];
 	const offset = sheetOffset(sheet.sent, sheet.got);
-	const { keys, hidden } = await dressedKeys(ctx, item, 0);
+	const { keys, hidden } = await dressedKeys(ctx, item, 0, dirs);
 	const designs = new Map(
 		await Promise.all(
 			dirs.map(
